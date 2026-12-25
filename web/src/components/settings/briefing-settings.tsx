@@ -121,7 +121,7 @@ export function BriefingSettings() {
           ? current
           : { ...next, connectors: current.connectors },
       );
-      // 저장하는 사이 바꾼 칸을 덮지 않게 고른 값은 그대로 둔다(rule-69).
+      // 저장하는 사이 바꾼 칸을 덮지 않게 고른 값은 그대로 둔다(rule-61).
       setJustSaved(true);
     } catch {
       setError(

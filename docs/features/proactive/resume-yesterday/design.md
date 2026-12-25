@@ -184,7 +184,7 @@ covers: `docs/features/proactive/resume-yesterday/spec.md`
 </external-data>
 ```
 
-이름 후보와 멈춘 자리에는 사용자의 질문, 모델이 쓴 카드 이름표, 사이트 이름이 들어가 `ExternalData` 로 감싼다(rule-57).
+이름 후보와 멈춘 자리에는 사용자의 질문, 모델이 쓴 카드 이름표, 사이트 이름이 들어가 `ExternalData` 로 감싼다(rule-55).
 `ProactiveCheckInstructions.briefing` 은 `stops` 가 있을 때만 아래 뜻의 지시를 더한다. 글은 plan 이 다듬는다.
 
 - "멈춘 일" 은 사용자가 시킨 일이 사람을 기다리다 멈춘 것이다. 입력과 최근 대화로 보아 이미 끝난 일은 넣지 않고 답 끝의 `<resume-done ids="r2 r3"/>` 한 줄로 번호를 알린다(스펙 DECISION19). 나머지는 다른 소식과 함께 맥락과 사용자 지침에 맞는 순서로 놓고, 항목마다 `resume` 속성에 받은 번호를 그대로 적는다
@@ -231,7 +231,7 @@ covers: `docs/features/proactive/resume-yesterday/spec.md`
 
 탭과 연결의 판정, 사이트 이름 읽기는 CDP 를 부르므로 잠금 밖에서 먼저 하고, 잠금 안에서는 DB 상태와 표시만 다시 본다(`HandoffButtons` 의 "탭 확인은 트랜잭션 밖에서" 와 같다).
 
-1. 그 메시지가 요청자 기본 대화의 답이고, 그 답의 실행이 루트인 브리핑 줄(`proactive_check.root_execution_id`)이 있고, 그 줄의 `resume_items` 에 그 항목이 있는지 본다. 아니면 지금 대화 경로처럼 `CONVERSATION_NOT_FOUND`(rule-49)
+1. 그 메시지가 요청자 기본 대화의 답이고, 그 답의 실행이 루트인 브리핑 줄(`proactive_check.root_execution_id`)이 있고, 그 줄의 `resume_items` 에 그 항목이 있는지 본다. 아니면 지금 대화 경로처럼 `CONVERSATION_NOT_FOUND`(rule-47)
 2. 트랜잭션 밖에서 `resumedAt` 이 있으면 `ALREADY_RUNNING` 이다. 없으면 항목의 멈춤마다 지금 상태를 읽어 아래 표로 나눈다. 넘기기는 `StoppedWorkReads` 의 이어 갈 수 있는지 판정을 쓴다
 3. 살아 있는 멈춤이 있으면 대표 멈춤 순서대로 맨 위의 것을 `LIVE` 로 돌려준다. 아무것도 바꾸지 않는다(스펙 DECISION18, 같은 멈춤)
 4. 모두 풀렸으면 풀린 까닭으로 답한다. 하나라도 그만둠이면 `STOPPED`, 끝남이 있으면 `FINISHED`, 그 밖(이어 가는 중)은 `ALREADY_RUNNING` 이다

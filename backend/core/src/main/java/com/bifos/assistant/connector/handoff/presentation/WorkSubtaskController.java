@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * 큰 작업 카드 줄 하나를 펼칠 때 읽는 경로다. 줄의 결과 글과 작업 과정을 준다(docs/features/agent/multi-task-card/design.md 의 「작업 과정과 조작 수」).
  *
- * <p>주소의 첫 번호는 대화의 공개 식별자다. 주인의 대화가 아니거나 그 대화의 일과 줄이 아니면 없는 대화와 같은 응답이다(rule-49).
+ * <p>주소의 첫 번호는 대화의 공개 식별자다. 주인의 대화가 아니거나 그 대화의 일과 줄이 아니면 없는 대화와 같은 응답이다(rule-47).
  */
 @RestController
 @RequiredArgsConstructor
