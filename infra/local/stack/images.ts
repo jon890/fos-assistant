@@ -31,8 +31,19 @@ export const KEPT_IMAGES: Record<string, number> = {
   "fos-local-sandbox": 2,
 };
 
+/** compose.env 에서 이미지 이름을 정하는 칸이다. */
+export type ImageTags = {
+  HERMES_TAG: string;
+  HERMES_DOCKERFILE_TAG: string;
+  BROWSER_BASE_IMAGE: string;
+  BROWSER_IMAGE: string;
+  CONNECTORS_TAG: string;
+  SANDBOX_IMAGE: string;
+  WEB_TAG: string;
+};
+
 /** compose.env 의 값이 가리키는 이미지 이름이다. 열쇠는 compose 의 서비스 이름이다. */
-export function stackImages(values: Record<string, string>) {
+export function stackImages(values: ImageTags) {
   return {
     "hermes-base": `fos-local-hermes-base:${values.HERMES_TAG}`,
     hermes: `fos-local-hermes:${values.HERMES_TAG}-${values.HERMES_DOCKERFILE_TAG}`,
@@ -89,9 +100,10 @@ export function recentStackImages(
   return composeEnvs.flatMap((file) => {
     const written = statSync(file, { throwIfNoEntry: false })?.mtimeMs;
     if (written === undefined || now - written > UP_WINDOW_MS) return [];
+    // 다른 브랜치가 적은 파일에는 없는 칸이 있을 수 있다. 빈 이름은 아래에서 뺀다
     const values = Object.fromEntries(
       parseEnvFile(readFileSync(file, "utf-8")),
-    );
+    ) as ImageTags;
     return Object.values(stackImages(values)).filter(Boolean);
   });
 }

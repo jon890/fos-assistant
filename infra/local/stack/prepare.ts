@@ -33,7 +33,7 @@ import {
   hermesRunning,
   removeStaleGatewaySocket,
 } from "./hermes-container.ts";
-import { imageExists, stackImages } from "./images.ts";
+import { type ImageTags, imageExists, stackImages } from "./images.ts";
 import { prepareLangfuse } from "./langfuse.ts";
 import { withBuildLock } from "./locks.ts";
 import { LOCAL_DIR, PATHS } from "./paths.ts";
@@ -43,11 +43,14 @@ import { localSecrets, readUserEnv, writeSecretEnvFiles } from "./secrets.ts";
 import { SANDBOX_NETWORK } from "./side-containers.ts";
 import { checkout, hermesPins } from "./sources.ts";
 
+/** compose.env 에 적는 값이다. 이미지 이름을 정하는 칸은 빠지면 안 된다. */
+export type ComposeValues = ImageTags & Record<string, string>;
+
 /** compose 를 부를 값을 준비한다. 사용자 파일 검사, 비밀값, 원본, 묶음, 이미지 태그다. 없는 빌드 전용 이미지는 여기서 만든다. */
 export function prepare(
   services: string[] = [],
   reattach = true,
-): Record<string, string> {
+): ComposeValues {
   // 띄울 수 없는 Docker 면 파일을 만들기 전에 멈춘다
   const host = currentDockerHost();
   const user = readUserEnv();
@@ -80,7 +83,7 @@ export function prepare(
     ),
   );
   const browserBase = `fos-local-browser:${contentHash(["browser-image"])}`;
-  const values: Record<string, string> = {
+  const values: ComposeValues = {
     FOS_LOCAL_PROJECT: SLOT.project,
     FOS_LOCAL_PREFIX: SLOT.containerPrefix,
     FOS_LOCAL_NETWORK: SLOT.network,

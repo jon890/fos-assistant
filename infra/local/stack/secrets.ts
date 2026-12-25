@@ -82,17 +82,25 @@ export function readUserEnv(): Map<string, string> {
   return values!;
 }
 
+/** 만든 값을 파일 하나에 두고 env 파일에 넣는 비밀값의 이름이다. 파일 이름과 같다. */
+const SECRET_NAMES = [
+  "jwt-secret",
+  "auth-secret",
+  "listener-key",
+  "mysql-password",
+  "mysql-root-password",
+] as const;
+
+/** 서비스의 env 파일에 넣을 로컬 비밀값이다. */
+export type LocalSecrets = Record<
+  (typeof SECRET_NAMES)[number] | "dashboard-token",
+  string
+>;
+
 /** 로컬에서만 쓰는 비밀값을 처음 한 번 만든다. 다시 띄워도 같은 값을 써야 로그인과 암호화한 데이터가 남는다. */
-export function localSecrets(): Record<string, string> {
-  const names = [
-    "jwt-secret",
-    "auth-secret",
-    "listener-key",
-    "mysql-password",
-    "mysql-root-password",
-  ];
-  const values: Record<string, string> = {};
-  for (const name of names) {
+export function localSecrets(): LocalSecrets {
+  const values: Partial<LocalSecrets> = {};
+  for (const name of SECRET_NAMES) {
     const file = join(PATHS.secrets, name);
     if (!existsSync(file))
       writeSecretFile(file, randomBytes(32).toString("hex"));
@@ -110,7 +118,7 @@ export function localSecrets(): Record<string, string> {
   const digestKey = join(PATHS.secrets, "financial-digest-key");
   if (!existsSync(digestKey))
     writeSecretFile(digestKey, randomBytes(32).toString("hex"));
-  return values;
+  return values as LocalSecrets;
 }
 
 /**
@@ -124,7 +132,7 @@ export function reattachEnv(on: boolean): Record<string, string> {
 /** 서비스마다 비밀값과 켤 때만 넣는 칸을 담은 env 파일이다. compose.yml 의 env_file 이 읽는다. */
 export function writeSecretEnvFiles(
   user: Map<string, string>,
-  secrets: Record<string, string>,
+  secrets: LocalSecrets,
   reattach: boolean,
 ): void {
   const files: Record<string, Record<string, string>> = {

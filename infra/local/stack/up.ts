@@ -29,7 +29,7 @@ import {
   restoreExistingSandboxDefaults,
   syncPolicyPluginProfiles,
 } from "./managed-profiles.ts";
-import { agentLogOffsets, ensureMcpReady } from "./mcp-ready.ts";
+import { type LogMark, agentLogOffsets, ensureMcpReady } from "./mcp-ready.ts";
 import {
   ensureModelRoute,
   modelRouteProblem,
@@ -102,7 +102,7 @@ export async function up(
   const backendName = `${CONTAINER_PREFIX}backend`;
   const backendBefore = containerStartedAt(backendName);
   let hermesStartedBefore = "";
-  let logOffsets = new Map<string, number>();
+  let logOffsets = new Map<string, LogMark>();
   let pluginSynced: string[] = [];
   const start = () => {
     beforePrepare?.();

@@ -36,11 +36,6 @@ function startedAfter(pid: number, since: number): boolean {
   return Date.parse(stdout ?? "") > since + 60_000;
 }
 
-/**
- * 슬롯끼리 이미지와 jar 빌드를 한 번에 하나만 한다. 슬롯 둘이 함께 이미지를 만들자 맥 부하가 100 까지 올라
- * 다른 슬롯의 Hermes 가 생존 확인에 답하지 못하고 내려갔다(2026-12-15). 잠금은 폴더 만들기로 잡고 잡은 pid 를 적는다.
- * 잡은 프로세스가 죽었으면 남은 잠금을 지우고 다시 잡는다.
- */
 /** 잠금 소유자 pid 다. 파일이 없거나 아직 비었거나 읽는 사이 지워졌으면 undefined 다. */
 function lockOwner(owner: string): number | undefined {
   try {
@@ -88,6 +83,11 @@ function reclaimLock(lock: string, owner: string): boolean {
   }
 }
 
+/**
+ * 슬롯끼리 이미지와 jar 빌드를 한 번에 하나만 한다. 슬롯 둘이 함께 이미지를 만들자 맥 부하가 100 까지 올라
+ * 다른 슬롯의 Hermes 가 생존 확인에 답하지 못하고 내려갔다(2026-12-15). 잠금은 폴더 만들기로 잡고 잡은 pid 를 적는다.
+ * 잡은 프로세스가 죽었으면 남은 잠금을 지우고 다시 잡는다.
+ */
 export function withBuildLock<T>(
   name: string,
   work: () => T,
