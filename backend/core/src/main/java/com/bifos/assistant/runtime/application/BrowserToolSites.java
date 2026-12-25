@@ -1,6 +1,5 @@
 package com.bifos.assistant.runtime.application;
 
-import com.bifos.assistant.runtime.application.dto.BrowserWaitDetail;
 import com.bifos.assistant.runtime.application.dto.RunEvent;
 import com.bifos.assistant.runtime.application.dto.RunEventKind;
 import com.bifos.assistant.runtime.domain.WithheldToolContent;
@@ -27,14 +26,12 @@ public class BrowserToolSites {
     private static final Pattern RULE = Pattern.compile("[a-z_]{1,40}(?::[a-z_]{1,40}){1,2}(?:,[a-z_]{1,40}){0,31}");
 
     /** {@code browser_turn_wait} 줄의 기다리는 까닭이다. */
-    public static final String HUMAN = "browser_human";
-    public static final String HELD = "browser_held";
     public static final String OTHER = "browser_other";
     public static final String GAVE_UP = "browser_gave_up";
 
     private final Map<String, String> sites = recent();
     /** 진행 중 답의 도구 줄에만 싣는 까닭 종류다. 저장하지 않는다. */
-    private final Map<String, BrowserWaitDetail> kinds = recent();
+    private final Map<String, String> kinds = recent();
     /** 중계 도구로 불러도 사이트와 섞이지 않게 서버가 정한 상태를 따로 둔다. */
     private final Map<String, String> decisions = recent();
     /** 화면 조작을 막은 규칙의 정해 둔 코드다. 사용자 화면의 사이트 이름과 섞지 않고 관리자용 오류 요약에만 쓴다. */
@@ -109,31 +106,20 @@ public class BrowserToolSites {
     }
 
 
-    /** 그 호출의 사이트와 까닭 종류를 함께 적는다. 종류는 {@link #HUMAN}, {@link #OTHER}, {@link #GAVE_UP} 가운데 하나다. */
+    /** 그 호출의 사이트와 까닭 종류를 함께 적는다. 종류는 {@link #OTHER}, {@link #GAVE_UP} 가운데 하나다. */
     public void record(Long executionId, String toolCallId, String site, String kind) {
-        record(executionId, toolCallId, site, kind, null);
-    }
-
-
-    /** 다른 일의 확인을 기다릴 때만 그 대화의 내부 번호를 함께 둔다. */
-    public void record(Long executionId, String toolCallId, String site, String kind, Long conversationId) {
         record(executionId, toolCallId, site);
         if (executionId == null || toolCallId == null || toolCallId.isBlank() || kind == null) {
             return;
         }
         synchronized (kinds) {
-            kinds.put(key(executionId, toolCallId), new BrowserWaitDetail(kind, conversationId));
+            kinds.put(key(executionId, toolCallId), kind);
         }
     }
 
 
     /** 그 실행의 그 호출에 적힌 까닭 종류다. */
     public Optional<String> kind(Long executionId, String toolCallId) {
-        return waitDetail(executionId, toolCallId).map(BrowserWaitDetail::kind);
-    }
-
-
-    public Optional<BrowserWaitDetail> waitDetail(Long executionId, String toolCallId) {
         if (executionId == null || toolCallId == null) {
             return Optional.empty();
         }

@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.browserlock;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.Agent;
@@ -89,12 +91,12 @@ class ConnectorBrowserOwnerLabelsTest {
     @Test
     @DisplayName("대화의 답이 쥐었으면 대화 제목과 그 대화의 공개 번호이고, 남의 실행 열쇠는 이름이 없다")
     void turnUsesConversationTitleOnlyForOwner() {
-        assertThat(labels.work(owner.id(), BrowserTurnKeys.of(origin)))
+        assertThat(labels.work(new BrowserKey(owner.id(), BrowserTurnKeys.of(origin)), BrowserTurnKeys.of(origin)))
             .contains(new BrowserWork(TITLE, conversation.publicId(), null));
 
         Conversation theirs = conversations.save(Conversation.startedBy(other.id(), OTHER_TITLE, agent.id(), NOW));
         AgentExecution theirRun = run(other, theirs);
-        assertThat(labels.work(owner.id(), BrowserTurnKeys.of(theirRun))).isEmpty();
+        assertThat(labels.work(new BrowserKey(owner.id(), BrowserTurnKeys.of(theirRun)), BrowserTurnKeys.of(theirRun))).isEmpty();
     }
 
 
@@ -104,7 +106,7 @@ class ConnectorBrowserOwnerLabelsTest {
         Conversation check = conversations.save(Conversation.startedForCheckRun(owner.id(), TITLE, agent.id(), NOW));
         AgentExecution checkRun = run(owner, check);
 
-        assertThat(labels.work(owner.id(), BrowserTurnKeys.of(checkRun))).contains(new BrowserWork("먼저 살펴보기", null, null));
+        assertThat(labels.work(new BrowserKey(owner.id(), BrowserTurnKeys.of(checkRun)), BrowserTurnKeys.of(checkRun))).contains(new BrowserWork("먼저 살펴보기", null, null));
     }
 
 
@@ -113,8 +115,8 @@ class ConnectorBrowserOwnerLabelsTest {
     void approvalUsesCardTitle() {
         UUID mine = card(owner, null, NOW.minusSeconds(10));
 
-        assertThat(labels.work(owner.id(), BrowserTurnKeys.action(mine))).contains(new BrowserWork(CONNECTOR, conversation.publicId(), null));
-        assertThat(labels.work(other.id(), BrowserTurnKeys.action(mine))).isEmpty();
+        assertThat(labels.work(new BrowserKey(owner.id(), BrowserTurnKeys.action(mine)), BrowserTurnKeys.action(mine))).contains(new BrowserWork(CONNECTOR, conversation.publicId(), null));
+        assertThat(labels.work(new BrowserKey(other.id(), BrowserTurnKeys.action(mine)), BrowserTurnKeys.action(mine))).isEmpty();
     }
 
 
@@ -126,9 +128,10 @@ class ConnectorBrowserOwnerLabelsTest {
         Conversation theirs = conversations.save(Conversation.startedBy(other.id(), OTHER_TITLE, agent.id(), NOW));
         cardIn(other, theirs, run(other, theirs), "CAPTCHA", NOW.minusSeconds(5));
 
-        assertThat(labels.handed(owner.id(), STARTED, null))
+        assertThat(labels.handed(BrowserTurnKeys.browser(origin), STARTED, null))
             .contains(new BrowserHandedWork(new BrowserWork(CONNECTOR + " 결제", conversation.publicId(), latest), 1));
-        assertThat(labels.handed(owner.id(), NOW, null)).isEmpty();
+        assertThat(labels.handed(BrowserTurnKeys.browser(origin), NOW, null)).isEmpty();
+        assertThat(labels.handed(browser(owner.id(), "subtask:1"), STARTED, null)).as("다른 일의 브라우저에는 이 카드가 보이지 않는다").isEmpty();
     }
 
 

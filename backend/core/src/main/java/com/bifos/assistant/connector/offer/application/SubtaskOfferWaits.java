@@ -31,6 +31,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -76,23 +77,19 @@ public class SubtaskOfferWaits {
     }
 
 
-    /** 이 일이 읽은 주문서가 아직 같은 화면에서 결제 승인을 기다리는가. */
-    @Transactional(readOnly = true)
-    public boolean waitingForPayment(Long userId, Long subtaskId, Long rootId, Instant since) {
-        return waitingSheets(userId, since)
-            .anyMatch(draft -> rootId != null ? rootId.equals(draft.rootId())
-                : executions.findById(draft.executionId()).filter(origin -> Objects.equals(origin.subtaskId(), subtaskId)).isPresent());
-    }
-
-
     /**
-     * 그 사용자가 고를 상품이나 구매 선택 카드, 오른 금액을 다시 확인할 카드, 승인할 주문서가 {@code since} 뒤에 생겨 기다리는가. 브라우저 자동 중지가 쓴다.
+     * 그 일이 고를 상품이나 구매 선택 카드, 오른 금액을 다시 확인할 카드, 승인할 주문서를 {@code since} 뒤에 띄워 사람을 기다리는가. 브라우저 자동 중지와 자리
+     * 정리가 쓴다.
+     *
+     * @param own 그 실행이 이 일의 것인가. 카드를 띄웠거나 주문서를 읽은 실행의 번호를 준다
      */
     @Transactional(readOnly = true)
-    public boolean waitingForPerson(Long userId, Instant since) {
-        return offers.existsByUserIdAndStatusAndExpiresAtAfterAndCreatedAtGreaterThanEqual(userId, OfferStatus.OPEN, clock.instant(), since)
-            || waitingSheets(userId, since).findAny().isPresent()
-            || offers.findLastChoices(userId, OfferStatus.CHOSEN).stream().anyMatch(offer -> confirmingPrice(offer, since));
+    public boolean waitingForPerson(Long userId, Instant since, Predicate<Long> own) {
+        return offers.findByUserIdAndStatusAndExpiresAtAfterAndCreatedAtGreaterThanEqual(userId, OfferStatus.OPEN, clock.instant(), since).stream()
+            .anyMatch(offer -> own.test(offer.originExecutionId()))
+            || waitingSheets(userId, since).anyMatch(draft -> own.test(draft.executionId()))
+            || offers.findLastChoices(userId, OfferStatus.CHOSEN).stream()
+                .anyMatch(offer -> own.test(offer.originExecutionId()) && confirmingPrice(offer, since));
     }
 
 

@@ -120,7 +120,8 @@ public class HandoffLogins implements LoginCardSignals {
             values.wipe();
             throw ex;
         }
-        if (!gate.enterCard(user.id())) {
+        BrowserKey browserKey = keys.of(action);
+        if (!gate.enterCard(browserKey)) {
             values.wipe();
             throw busy();
         }
@@ -129,7 +130,7 @@ public class HandoffLogins implements LoginCardSignals {
             return followed(action, logins.submit(keys.of(action), handoffId, action.handoff().tab(), values, action.originExecutionId()));
         } finally {
             values.wipe();
-            gate.leaveCard(user.id());
+            gate.leaveCard(browserKey);
         }
     }
 
@@ -138,14 +139,15 @@ public class HandoffLogins implements LoginCardSignals {
     public LoginCardState screen(CurrentUser user, Long conversationId, UUID handoffId) {
         ConnectorAction action = open(user, conversationId, handoffId);
         String tab = action.handoff().tab();
-        if (!gate.enterCard(user.id())) {
+        BrowserKey browserKey = keys.of(action);
+        if (!gate.enterCard(browserKey)) {
             throw busy();
         }
         try {
             touch(action);
             return logins.screen(keys.of(action), handoffId, tab, action.originExecutionId());
         } finally {
-            gate.leaveCard(user.id());
+            gate.leaveCard(browserKey);
         }
     }
 
@@ -178,14 +180,15 @@ public class HandoffLogins implements LoginCardSignals {
         if (relogins.running(handoffId)) {
             return relogging();
         }
-        if (!gate.enterCard(user.id())) {
+        BrowserKey browserKey = keys.of(opened);
+        if (!gate.enterCard(browserKey)) {
             throw busy();
         }
         try {
             touch(opened);
             return work.get();
         } finally {
-            gate.leaveCard(user.id());
+            gate.leaveCard(browserKey);
         }
     }
 
@@ -382,14 +385,15 @@ public class HandoffLogins implements LoginCardSignals {
             values.wipe();
             throw ex;
         }
-        if (!gate.enterCard(user.id())) {
+        BrowserKey browserKey = keys.of(action);
+        if (!gate.enterCard(browserKey)) {
             values.wipe();
             throw busy();
         }
         try {
             return simpleAuths.submit(keys.of(action), handoffId, site(plan), plan, action.handoff().tab(), values, null);
         } finally {
-            gate.leaveCard(user.id());
+            gate.leaveCard(browserKey);
         }
     }
 

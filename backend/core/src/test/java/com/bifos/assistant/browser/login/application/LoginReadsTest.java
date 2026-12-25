@@ -50,7 +50,7 @@ class LoginReadsTest {
     @BeforeEach
     void setUp() {
         BrowserTabControl tabs = mock(BrowserTabControl.class);
-        UserBrowser browser = UserBrowser.create(OWNER, "p7", Instant.parse("2026-12-16T00:00:00Z"));
+        UserBrowser browser = UserBrowser.seat(OWNER, 1, "p7", Instant.parse("2026-12-16T00:00:00Z"));
         ReflectionTestUtils.setField(browser, "id", 11L);
         when(tabs.running(browser(OWNER))).thenReturn(Optional.of(new RunningBrowser(browser, URI.create("http://192.0.2.10:9999"))));
         reads = new LoginReads(tabs, new BrowserUsage(), loginHold, service, screens);
@@ -168,7 +168,7 @@ class LoginReadsTest {
     @DisplayName("로그인 흐름은 잠금이 지키는 탭만 로그인 용도로 읽고, 결제와 주문서 판정은 늘 작업 탭을 system 으로 읽는다")
     void purposeFollowsGuardAndCaller() {
         service.handler = (action, request) -> FakeLoginLink.read("TOP", URL, form(URL), screen(true, URL, 1000.5, List.of(), 0));
-        loginHold.guard(OWNER, "LOGIN1");
+        loginHold.guard(browser(OWNER), "LOGIN1");
 
         elements.digest(browser(OWNER), "LOGIN1");
         elements.digest(browser(OWNER), "STUCK");

@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.workloop.application;
 
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.connector.workloop.application.dto.SiteChangeAnswer;
@@ -73,7 +74,7 @@ class SiteChangesTest {
             mock(ConnectorHandoffs.class), mock(AppUserRepository.class), runs, mock(ConversationAccess.class),
             new CardPlaceMessages(mock(ChatMessageRepository.class), runs, new ExecutionAgentQuery(runs)), mock(ConversationEntry.class),
             mock(ObjectProvider.class), mock(TransactionTemplate.class),
-            Clock.systemUTC(), mock(UserBrowserRepository.class),
+            Clock.systemUTC(), mock(UserBrowserRepository.class), mock(CardBrowserKeys.class),
             new ReloginGate(), mock(Subtasks.class));
         var user = mock(CurrentUser.class);
         when(user.id()).thenReturn(7L);
@@ -127,7 +128,7 @@ class SiteChangesTest {
         }).when(transactions).executeWithoutResult(any());
         var service = new SiteChanges(mock(ConnectorActionRepository.class), cards, mock(ConnectorActionBodies.class),
             mock(ConnectorHandoffs.class), users, runs, mock(ConversationAccess.class), mock(CardPlaceMessages.class), mock(ConversationEntry.class),
-            provider, transactions, Clock.systemUTC(), mock(UserBrowserRepository.class),
+            provider, transactions, Clock.systemUTC(), mock(UserBrowserRepository.class), mock(CardBrowserKeys.class),
             new ReloginGate(), mock(Subtasks.class));
         var card = mock(ConnectorAction.class);
         when(card.id()).thenReturn(12L);

@@ -54,7 +54,7 @@ public class ProviderRelogin {
      * @param entry 이 시도의 진행 기록. 멈춘 탭을 판단한 결과를 쥐고 로그인 탭은 아직 없다
      * @param tab 넘기기가 남긴 탭
      * @param chosen 멈춘 탭의 판단이 찾은 간편 로그인 단추
-     * @param started 실제로 시도하기 직전에 부른다. 같은 실행의 시도를 기억하고 사이트 쪽 시도를 센다
+     * @param started 실제로 시도하기 직전에 부른다. 그 일의 자동 로그인 기회를 쓴 것으로 적는다
      * @throws com.bifos.assistant.shared.error.ApiException 로그인 탭을 열 때 사람이 브라우저를 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
      */
     Relogin attempt(LoginEntry entry, String tab, LoginMethod.Option chosen, Runnable started) {

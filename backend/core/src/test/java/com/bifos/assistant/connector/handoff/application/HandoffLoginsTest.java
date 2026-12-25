@@ -5,7 +5,6 @@ import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -76,7 +75,7 @@ class HandoffLoginsTest {
 
     @BeforeEach
     void setUp() {
-        when(gate.enterCard(anyLong())).thenReturn(true);
+        when(gate.enterCard(any())).thenReturn(true);
         when(turns.touched(any())).thenReturn(true);
     }
 
@@ -124,7 +123,7 @@ class HandoffLoginsTest {
         assertThat(state.fields()).isEmpty();
         verify(logins, never()).view(any(), any(), anyString(), any());
 
-        when(gate.enterCard(OWNER.id())).thenReturn(false);
+        when(gate.enterCard(browser(OWNER.id()))).thenReturn(false);
         LoginValues values = values();
         assertThatThrownBy(() -> api.submit(OWNER, CONVERSATION, HANDOFF, values))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_BUSY));
@@ -165,7 +164,7 @@ class HandoffLoginsTest {
 
         assertThat(api.action(OWNER, CONVERSATION, HANDOFF, "0123456789abcdef")).isEqualTo(state);
         assertThat(api.retry(OWNER, CONVERSATION, HANDOFF)).isEqualTo(state);
-        verify(gate, times(2)).leaveCard(OWNER.id());
+        verify(gate, times(2)).leaveCard(browser(OWNER.id()));
     }
 
 
@@ -245,7 +244,7 @@ class HandoffLoginsTest {
         api.simpleAuthSubmit(OWNER, CONVERSATION, HANDOFF, values);
 
         verify(simpleAuths).submit(browser(OWNER.id()), HANDOFF, "example.com", PLAN, "TAB1", values, null);
-        verify(gate).leaveCard(OWNER.id());
+        verify(gate).leaveCard(browser(OWNER.id()));
     }
 
 

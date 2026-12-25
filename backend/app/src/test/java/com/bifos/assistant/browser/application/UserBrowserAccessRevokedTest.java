@@ -1,5 +1,7 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
@@ -13,6 +15,7 @@ import com.bifos.assistant.testsupport.FakeBrowserRuntime;
 import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -37,6 +40,9 @@ class UserBrowserAccessRevokedTest {
 
     @Autowired
     UserBrowserService browsers;
+
+    @Autowired
+    BrowserSeats seats;
 
     @Autowired
     UserBrowserRepository repository;
@@ -70,16 +76,21 @@ class UserBrowserAccessRevokedTest {
 
 
     @Test
-    @DisplayName("사용자를 끄면 그 사용자의 켜진 브라우저가 STOPPED 가 되고 컨테이너가 지워진다")
+    @DisplayName("사용자를 끄면 그 사용자의 켜진 브라우저가 모두 STOPPED 가 되고 컨테이너가 지워진다")
     void stopsBrowserWhenAccessRevoked() {
         AllowedPerson person = people.save(AllowedPerson.of(EMAIL, "x", "browser-revoked"));
         AppUser user = users.save(AppUser.of(EMAIL, "x", 1L, UserRole.MEMBER));
-        browsers.create(user.id());
-        assertThat(browsers.start(user.id()).status()).isEqualTo(UserBrowserStatus.RUNNING);
+        BrowserKey first = browser(user.id(), "subtask:1");
+        BrowserKey second = browser(user.id(), "subtask:2");
+        for (BrowserKey work : List.of(first, second)) {
+            assertThat(seats.assign(work)).isTrue();
+            assertThat(browsers.start(work).status()).isEqualTo(UserBrowserStatus.RUNNING);
+        }
 
         access.setEnabled(person.id(), false);
 
-        assertThat(repository.findByUserId(user.id()).orElseThrow().status()).isEqualTo(UserBrowserStatus.STOPPED);
+        assertThat(repository.findByUserIdOrderBySeatNoAsc(user.id())).hasSize(2)
+            .allSatisfy(seat -> assertThat(seat.status()).isEqualTo(UserBrowserStatus.STOPPED));
         assertThat(runtime.containers()).isEmpty();
     }
 }

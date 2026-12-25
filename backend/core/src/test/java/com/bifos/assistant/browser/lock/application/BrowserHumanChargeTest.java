@@ -1,12 +1,13 @@
 package com.bifos.assistant.browser.lock.application;
 
+import com.bifos.assistant.testsupport.TestBrowserTurns;
+import com.bifos.assistant.browser.domain.BrowserKey;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import com.bifos.assistant.browser.lock.application.dto.HumanCard;
 import com.bifos.assistant.browser.application.BrowserHumanStops;
 import com.bifos.assistant.browser.lock.application.port.BrowserHumanCards;
 import com.bifos.assistant.browser.application.dto.BrowserTurnReason;
@@ -14,13 +15,11 @@ import com.bifos.assistant.browser.application.port.BrowserTurnHolders.HolderSta
 import com.bifos.assistant.browser.config.BrowserTurnProperties;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
-import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.testsupport.TestClock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
-import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -30,7 +29,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 /** 겹친 읽기가 사람 차지의 마지막 판정을 바꾸는 순서를 본다. 규칙은 {@code docs/features/browser/browser-lock/design.md} 의 「차례 줄의 바뀜」 이다. */
 class BrowserHumanChargeTest {
 
-    private static final Long USER = 7L;
+    private static final BrowserKey USER = new BrowserKey(7L, "turn:1");
 
     private final TestClock clock = new TestClock();
     private final UserBrowserRepository browsers = mock(UserBrowserRepository.class);
@@ -42,17 +41,17 @@ class BrowserHumanChargeTest {
     @BeforeEach
     void setUp() {
         clock.set(Instant.parse("2026-12-05T00:00:00Z"));
-        charge = new BrowserHumanCharge(browsers, cards, userId -> false, mock(BrowserHumanStops.class), clock);
-        when(browsers.findByUserId(USER)).thenReturn(Optional.of(browser()));
+        charge = new BrowserHumanCharge(browsers, cards, mock(BrowserHumanStops.class), clock);
+        when(browsers.find(USER)).thenReturn(Optional.of(browser()));
         BrowserTurnProperties properties = new BrowserTurnProperties(Duration.ofSeconds(20), Duration.ofMinutes(5), Duration.ofMinutes(1),
-            Duration.ofMinutes(3), Duration.ofMinutes(10), Duration.ofSeconds(15), Duration.ofMinutes(30), Duration.ofMinutes(5));
-        turns = new BrowserTurns(charge, (userId, key, human) -> HolderState.ACTIVE, event -> {
-        }, LiveProperties.fixed(BrowserTurnProperties.class, properties), clock, mock(BrowserScreenLifecycle.class));
+            Duration.ofMinutes(3), Duration.ofMinutes(5), Duration.ofSeconds(15));
+        turns = TestBrowserTurns.turns(charge, (browserKey, human) -> HolderState.ACTIVE, event -> {
+        }, LiveProperties.fixed(BrowserTurnProperties.class, properties), clock);
     }
 
 
     @Test
-    @DisplayName("카드가 열리기 전에 시작한 읽기가 열린 뒤에 끝나도 사람 차지를 덮지 않아 다른 일이 차례를 받지 못하고, 카드가 끝난 뒤 다시 읽으면 받는다")
+    @DisplayName("카드가 열리기 전에 시작한 읽기가 열린 뒤에 끝나도 사람 차지를 덮지 않아 비서가 조작을 이어 가지 못하고, 카드가 끝난 뒤 다시 청하면 이어 간다")
     void staleReadDoesNotHideOpenedCard() {
         store(false);
         charge.refresh(USER);
@@ -61,19 +60,19 @@ class BrowserHumanChargeTest {
             store(true);
             charge.refresh(USER);
             charge.humanInput(USER);
-            return Set.of();
+            return false;
         });
 
         charge.refresh(USER);
 
-        assertThat(charge.lastKnown(USER)).map(HumanCharge::human).contains(true);
-        assertThat(turns.request(USER, "turn:1", null, false).reason()).isEqualTo(BrowserTurnReason.HUMAN);
-        assertThat(turns.holder(USER)).isEmpty();
+        assertThat(charge.cached(USER).human()).isTrue();
+        assertThat(turns.request(USER, false).reason()).isEqualTo(BrowserTurnReason.HANDED);
+        assertThat(turns.actor(USER)).isEmpty();
         assertThat(charge.read(USER).activeAt()).as("버린 읽기가 사람의 입력 시각도 지우지 않는다").isEqualTo(clock.instant());
 
         store(false);
         turns.refresh(USER);
-        assertThat(turns.holder(USER)).contains("turn:1");
+        assertThat(turns.request(USER, false).granted()).isTrue();
     }
 
 
@@ -83,10 +82,10 @@ class BrowserHumanChargeTest {
         when(cards.holding(any(), any(), any())).thenAnswer(call -> {
             store(true);
             charge.refresh(USER);
-            return Set.of();
+            return false;
         });
 
-        assertThat(charge.known(USER)).map(HumanCharge::human).contains(true);
+        assertThat(charge.cached(USER).human()).isTrue();
     }
 
 
@@ -100,13 +99,13 @@ class BrowserHumanChargeTest {
             store(true);
             charge.refresh(USER);
             store(false);
-            return Set.of();
+            return false;
         });
 
         charge.refresh(USER);
 
-        assertThat(charge.lastKnown(USER)).map(HumanCharge::human).contains(false);
-        assertThat(turns.request(USER, "turn:1", null, false).granted()).isTrue();
+        assertThat(charge.cached(USER).human()).isFalse();
+        assertThat(turns.request(USER, false).granted()).isTrue();
     }
 
 
@@ -120,7 +119,7 @@ class BrowserHumanChargeTest {
             charge.refresh(USER);
             // 같은 영속성 컨텍스트는 다시 읽어도 처음 올린 상태을 돌려준다
             store(false);
-            return Set.of();
+            return false;
         });
         TransactionSynchronizationManager.initSynchronization();
         try {
@@ -129,20 +128,20 @@ class BrowserHumanChargeTest {
             TransactionSynchronizationManager.clearSynchronization();
         }
 
-        assertThat(charge.lastKnown(USER)).map(HumanCharge::human).contains(true);
-        assertThat(turns.request(USER, "turn:1", null, false).reason()).isEqualTo(BrowserTurnReason.HUMAN);
+        assertThat(charge.cached(USER).human()).isTrue();
+        assertThat(turns.request(USER, false).reason()).isEqualTo(BrowserTurnReason.HANDED);
     }
 
 
     /** 사람이 쥔 열린 넘기기 카드가 있는지를 정한다. */
     private void store(boolean held) {
         // 이미 답을 정한 자리를 다시 정할 때 앞의 답이 돌지 않게 doReturn 을 쓴다
-        doReturn(held ? Set.of(new HumanCard("turn:9", 99L)) : Set.of()).when(cards).holding(any(), any(), any());
+        doReturn(held).when(cards).holding(any(), any(), any());
     }
 
 
     private UserBrowser browser() {
-        UserBrowser browser = UserBrowser.create(USER, "p7", clock.instant());
+        UserBrowser browser = UserBrowser.seat(USER.userId(), 1, "p7", clock.instant());
         browser.beginStart(clock.instant());
         browser.markRunning("c1", clock.instant());
         ReflectionTestUtils.setField(browser, "id", 11L);

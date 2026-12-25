@@ -60,7 +60,6 @@ public class BriefingBrowserScope implements BriefingWebOutcomes {
     public static final String SERVICE_TIME_UP = "service_time_up";
     public static final String RUN_TIME_UP = "run_time_up";
     public static final String LOGIN_CHECK_FAILED = "login_check_failed";
-    public static final String CAPACITY_WAIT = "capacity_wait";
     /** 실행 한도까지 이만큼 아래로 남으면 브라우저 도구를 받지 않는다. 모델이 답을 쓸 시간을 남긴다. */
     static final Duration RUN_MARGIN = Duration.ofMinutes(1);
     /** 범위가 없다고 기억한 루트를 메모리에 두는 시간이다. 사람이 연 실행의 한도보다 넉넉히 길다. */
@@ -173,7 +172,7 @@ public class BriefingBrowserScope implements BriefingWebOutcomes {
             Web chosen = matched.stream().filter(each -> url.startsWith(each.url())).findFirst().orElse(matched.get(0));
             root.current(chosen);
             root.openedAt(null);
-            root.deadlines().putIfAbsent(chosen.id(), earlier(now.plus(services.limits().readLimit()), root.runEnd()));
+            root.deadlines().putIfAbsent(chosen.id(), earlier(now.plus(services.readLimit()), root.runEnd()));
             return timeUp(root, now);
         }
     }
@@ -338,20 +337,6 @@ public class BriefingBrowserScope implements BriefingWebOutcomes {
     /** 누른 링크의 목적지가 사이트 밖이라 옮겨 가지 않았다는 결과다. */
     public Map<String, Object> outsideLink() {
         return outside(resources.text(BrowserToolText.OUTSIDE_SERVICE_LINK_MESSAGE));
-    }
-
-
-    /** 자리를 기다릴 상한이다. 지금 서비스의 마감보다 길게 기다리지 않는다. */
-    public Duration capacityWait(BrowserScopeRoot root) {
-        synchronized (root) {
-            Duration wait = services.limits().capacityWait();
-            Instant deadline = root.current() == null ? null : root.deadlines().get(root.current().id());
-            if (deadline == null) {
-                return wait;
-            }
-            Duration left = Duration.between(clock.instant(), deadline);
-            return left.isNegative() ? Duration.ZERO : left.compareTo(wait) < 0 ? left : wait;
-        }
     }
 
 

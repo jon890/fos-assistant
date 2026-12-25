@@ -1,5 +1,6 @@
 package com.bifos.assistant.usage.tree.application;
 
+import java.util.Optional;
 import com.bifos.assistant.usage.tree.application.dto.RunOrigin;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
@@ -97,6 +98,13 @@ public class UnattendedOrigins {
         return questionMessageId == null
             || executions.findFirstByUserIdAndConversationIdAndQuestionMessageIdOrderByIdAsc(userId, conversationId, questionMessageId)
                 .map(this::judge).orElse(true);
+    }
+
+
+    /** 그 질문에 처음 답한 실행이다. 다시 시도한 답이 그 실행의 브라우저를 이어 쓴다. 질문에 연결된 실행이 없으면 비어 있다. */
+    public Optional<Long> firstAnswerTo(Long userId, Long conversationId, Long questionMessageId) {
+        return executions.findFirstByUserIdAndConversationIdAndQuestionMessageIdOrderByIdAsc(userId, conversationId, questionMessageId)
+            .map(AgentExecution::id);
     }
 
 

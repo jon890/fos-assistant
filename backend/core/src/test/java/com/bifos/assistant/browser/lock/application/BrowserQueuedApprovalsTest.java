@@ -2,18 +2,18 @@ package com.bifos.assistant.browser.lock.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import com.bifos.assistant.browser.lock.application.dto.HumanCard;
 import com.bifos.assistant.browser.application.dto.BrowserTurnGranted;
 import com.bifos.assistant.browser.application.port.BrowserTurnHolders.HolderState;
 import com.bifos.assistant.browser.application.port.BrowserTurnHolders;
 import com.bifos.assistant.browser.config.BrowserTurnProperties;
 import com.bifos.assistant.browser.lock.application.dto.BrowserQueueView;
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
+import com.bifos.assistant.testsupport.TestBrowserTurns;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.testsupport.TestClock;
@@ -21,10 +21,7 @@ import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -40,17 +37,16 @@ import org.springframework.context.ApplicationEventPublisher;
 /** 승인한 실행이 브라우저 차례 줄에 서는 것을 본다. 규칙은 {@code docs/features/browser/browser-lock/design.md} 의 「승인한 실행의 줄 서기」 다. */
 class BrowserQueuedApprovalsTest {
 
-    private static final Long USER = 7L;
+    private static final BrowserKey WORK = new BrowserKey(7L, "turn:1");
     private static final String ACTION = "action:11111111-1111-1111-1111-111111111111";
     private final TestClock clock = new TestClock();
     private final AtomicReference<HumanCharge> human = new AtomicReference<>(HumanCharge.NOBODY);
-    private final Map<String, HolderState> states = new ConcurrentHashMap<>();
+    private final AtomicReference<HolderState> state = new AtomicReference<>(HolderState.ACTIVE);
     private final List<BrowserTurnGranted> granted = new CopyOnWriteArrayList<>();
     private final TrackingBackgroundTasks tasks = new TrackingBackgroundTasks();
-    private final BrowserScreenLifecycle screens = mock(BrowserScreenLifecycle.class);
     private final LiveProperties<BrowserTurnProperties> properties = LiveProperties.fixed(BrowserTurnProperties.class,
         new BrowserTurnProperties(Duration.ofMillis(300), Duration.ofMinutes(5), Duration.ofMinutes(1), Duration.ofMinutes(3),
-            Duration.ofMinutes(10), Duration.ofSeconds(15), Duration.ofMinutes(30), Duration.ofMinutes(5)));
+            Duration.ofMinutes(5), Duration.ofSeconds(15)));
     private BrowserTurns turns;
     private BrowserQueuedApprovals approvals;
 
@@ -59,33 +55,26 @@ class BrowserQueuedApprovalsTest {
     void setUp() {
         clock.set(Instant.parse("2026-12-08T00:00:00Z"));
         BrowserHumanCharge charge = mock(BrowserHumanCharge.class);
-        when(charge.known(anyLong())).thenAnswer(call -> Optional.of(human.get()));
-        when(charge.read(anyLong())).thenAnswer(call -> human.get());
+        when(charge.cached(any())).thenAnswer(call -> human.get());
+        when(charge.human(any())).thenAnswer(call -> human.get().human());
         BrowserTurnHolders holders = mock(BrowserTurnHolders.class);
-        when(holders.state(anyLong(), anyString(), any())).thenAnswer(call -> {
-            String key = call.getArgument(1);
-            if (key.startsWith("action:")) {
-                return approvals.active(USER, key) ? HolderState.ACTIVE : HolderState.GONE;
-            }
-            return states.getOrDefault(key, HolderState.ACTIVE);
-        });
+        when(holders.state(any(), any())).thenAnswer(call -> approvals.active(WORK, ACTION) ? HolderState.ACTIVE : state.get());
         ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
         Mockito.doAnswer(call -> granted.add(call.getArgument(0))).when(events).publishEvent(any(Object.class));
-        turns = new BrowserTurns(charge, holders, events, properties, clock, screens);
-        approvals = new BrowserQueuedApprovals(turns, new BrowserTurnSeats(turns), tasks, properties, clock);
+        turns = TestBrowserTurns.turns(charge, holders, events, properties, clock);
+        approvals = new BrowserQueuedApprovals(turns, tasks, properties, clock);
     }
 
 
     @Test
     @DisplayName("아무도 쓰지 않으면 승인한 실행은 바로 돌고, 끝나면 차례를 놓는다")
     void runsNowWhenFree() {
-        Optional<String> result = approvals.enter(USER, ACTION, () -> turns.holder(USER).orElseThrow(), () -> {
+        Optional<String> result = approvals.enter(WORK, ACTION, () -> turns.actor(WORK).orElseThrow(), () -> {
         });
 
         assertThat(result).contains(ACTION);
-        Mockito.verify(screens).trim(USER, true);
-        assertThat(turns.holder(USER)).isEmpty();
-        assertThat(approvals.state(USER, ACTION)).isEmpty();
+        assertThat(turns.actor(WORK)).isEmpty();
+        assertThat(approvals.state(WORK, ACTION)).isEmpty();
     }
 
 
@@ -95,19 +84,19 @@ class BrowserQueuedApprovalsTest {
         CountDownLatch release = new CountDownLatch(1);
         List<String> order = new CopyOnWriteArrayList<>();
 
-        approvals.enter(USER, ACTION, () -> approvals.handOffIfRunning(USER, ACTION, "test-continue", () -> {
-            boolean queued = approvals.handOffIfRunning(USER, ACTION, "test-nested", () -> order.add("다시 넘긴 일 " + turns.holder(USER).orElse("")));
+        approvals.enter(WORK, ACTION, () -> approvals.handOffIfRunning(WORK, ACTION, "test-continue", () -> {
+            boolean queued = approvals.handOffIfRunning(WORK, ACTION, "test-nested", () -> order.add("다시 넘긴 일 " + turns.actor(WORK).orElse("")));
             order.add("넘긴 일 " + queued);
             await(release);
         }), () -> {
         });
 
-        assertThat(turns.holder(USER)).as("넘긴 일이 도는 동안 승인 열쇠가 차례를 쥔다").contains(ACTION);
+        assertThat(turns.actor(WORK)).as("넘긴 일이 도는 동안 승인 열쇠가 차례를 쥔다").contains(ACTION);
         release.countDown();
         tasks.awaitIdle(Duration.ofSeconds(5));
         assertThat(order).containsExactly("넘긴 일 true", "다시 넘긴 일 " + ACTION);
-        assertThat(turns.holder(USER)).isEmpty();
-        assertThat(approvals.handOffIfRunning(USER, ACTION, "test-outside", () -> {
+        assertThat(turns.actor(WORK)).isEmpty();
+        assertThat(approvals.handOffIfRunning(WORK, ACTION, "test-outside", () -> {
         })).isFalse();
     }
 
@@ -116,54 +105,59 @@ class BrowserQueuedApprovalsTest {
     @DisplayName("넘긴 일이 15분을 넘겨 돌면 훑기가 차례만 놓아 다른 일이 차례를 받고, 그 일은 끝까지 돈다")
     void sweepReleasesLongHandOff() throws InterruptedException {
         CountDownLatch release = new CountDownLatch(1);
-        approvals.enter(USER, ACTION, () -> approvals.handOffIfRunning(USER, ACTION, "test-long", () -> await(release)), () -> {
+        approvals.enter(WORK, ACTION, () -> approvals.handOffIfRunning(WORK, ACTION, "test-long", () -> await(release)), () -> {
         });
-        assertThat(turns.holder(USER)).contains(ACTION);
+        assertThat(turns.actor(WORK)).contains(ACTION);
 
         Instant start = clock.instant();
         clock.set(start.plus(BrowserQueuedApprovals.HAND_OFF_MAX).minusSeconds(1));
         approvals.sweep();
-        assertThat(turns.holder(USER)).as("상한 전에는 쥔다").contains(ACTION);
+        assertThat(turns.actor(WORK)).as("상한 전에는 쥔다").contains(ACTION);
         clock.set(start.plus(BrowserQueuedApprovals.HAND_OFF_MAX).plusSeconds(1));
         approvals.sweep();
 
-        assertThat(turns.holder(USER)).isEmpty();
-        assertThat(turns.request(USER, "turn:after", null, false).granted()).isTrue();
+        assertThat(turns.actor(WORK)).isEmpty();
+        assertThat(turns.request(WORK, false).granted()).isTrue();
         release.countDown();
         tasks.awaitIdle(Duration.ofSeconds(5));
-        assertThat(turns.holder(USER)).as("뒤늦게 끝난 넘긴 일은 다른 일의 차례를 놓지 않는다").contains("turn:after");
+        assertThat(turns.actor(WORK)).as("뒤늦게 끝난 넘긴 일은 다른 일의 차례를 놓지 않는다").contains("turn:1");
     }
 
 
     @Test
-    @DisplayName("다른 일이 쓰는 중에 승인하면 줄에 서고, 앞 일이 놓으면 기다리던 비서 일보다 먼저 한 번만 돈다")
-    void queuedRunsOnceBeforeWaitingAgents() throws InterruptedException {
-        turns.request(USER, "turn:1", null, false);
-        turns.request(USER, "turn:2", null, false);
+    @DisplayName("비서가 조작하는 중에 승인하면 줄에 서고, 비서가 놓으면 한 번만 돈다")
+    void queuedRunsOnceAfterWorkReleases() throws InterruptedException {
+        turns.request(WORK, false);
         AtomicInteger runs = new AtomicInteger();
-        AtomicReference<Optional<String>> holderWhileRunning = new AtomicReference<>();
+        AtomicReference<Optional<String>> actorWhileRunning = new AtomicReference<>();
 
-        Optional<Integer> now = approvals.enter(USER, ACTION, () -> {
-            holderWhileRunning.set(turns.holder(USER));
+        Optional<Integer> now = approvals.enter(WORK, ACTION, () -> {
+            actorWhileRunning.set(turns.actor(WORK));
             return runs.incrementAndGet();
         }, () -> {
         });
 
         assertThat(now).isEmpty();
-        assertThat(approvals.state(USER, ACTION)).contains(BrowserQueueView.queued(1));
-        assertThat(turns.ahead(USER, "turn:2")).contains(2);
-        states.put("turn:1", HolderState.GONE);
-        turns.refresh(USER);
+        assertThat(approvals.state(WORK, ACTION)).contains(BrowserQueueView.queued(0));
+        turns.release(WORK);
         granted.forEach(approvals::onGranted);
         tasks.awaitIdle(Duration.ofSeconds(5));
 
         assertThat(runs).hasValue(1);
-        assertThat(holderWhileRunning.get()).contains(ACTION);
-        assertThat(granted).extracting(BrowserTurnGranted::holderKey).startsWith(ACTION);
-        assertThat(turns.holder(USER)).contains("turn:2");
-        approvals.onGranted(new BrowserTurnGranted(USER, ACTION));
+        assertThat(actorWhileRunning.get()).contains(ACTION);
+        approvals.onGranted(new BrowserTurnGranted(WORK, ACTION));
         tasks.awaitIdle(Duration.ofSeconds(5));
         assertThat(runs).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("한 일의 승인은 다른 일이 자기 브라우저를 쓰는 중이어도 기다리지 않고 바로 돈다")
+    void otherWorkDoesNotDelayApproval() {
+        turns.request(new BrowserKey(7L, "turn:2"), false);
+
+        assertThat(approvals.enter(WORK, ACTION, () -> true, () -> {
+        })).contains(true);
     }
 
 
@@ -172,12 +166,12 @@ class BrowserQueuedApprovalsTest {
     void releasesTurnWhenSameApprovalReentersAfterHandOffEndsFirst() throws InterruptedException {
         runQueuedWithHandOffEndingFirst();
 
-        Optional<String> again = approvals.enter(USER, ACTION, () -> turns.holder(USER).orElseThrow(), () -> {
+        Optional<String> again = approvals.enter(WORK, ACTION, () -> turns.actor(WORK).orElseThrow(), () -> {
         });
 
         assertThat(again).contains(ACTION);
-        assertThat(turns.holder(USER)).as("두 번째 실행이 끝나면 차례를 놓는다").isEmpty();
-        assertThat(turns.request(USER, "turn:after", null, false).granted()).isTrue();
+        assertThat(turns.actor(WORK)).as("두 번째 실행이 끝나면 차례를 놓는다").isEmpty();
+        assertThat(turns.request(WORK, false).granted()).isTrue();
     }
 
 
@@ -187,11 +181,11 @@ class BrowserQueuedApprovalsTest {
         runQueuedWithHandOffEndingFirst();
         AtomicInteger runs = new AtomicInteger();
 
-        runQueued("turn:2", runs::incrementAndGet);
+        runQueued(runs::incrementAndGet);
 
         assertThat(runs).hasValue(1);
-        assertThat(turns.holder(USER)).as("두 번째 실행이 끝나면 차례를 놓는다").isEmpty();
-        assertThat(turns.request(USER, "turn:after", null, false).granted()).isTrue();
+        assertThat(turns.actor(WORK)).as("두 번째 실행이 끝나면 차례를 놓는다").isEmpty();
+        assertThat(turns.request(WORK, false).granted()).isTrue();
     }
 
 
@@ -206,29 +200,28 @@ class BrowserQueuedApprovalsTest {
             }
             return thread;
         });
-        approvals = new BrowserQueuedApprovals(turns, new BrowserTurnSeats(turns), handOffEndsFirst, properties, clock);
+        approvals = new BrowserQueuedApprovals(turns, handOffEndsFirst, properties, clock);
         AtomicReference<Boolean> runningAfterHandOff = new AtomicReference<>();
 
-        runQueued("turn:1", () -> {
-            approvals.handOff(USER, ACTION, "test-fast", () -> {
+        runQueued(() -> {
+            approvals.handOff(WORK, ACTION, "test-fast", () -> {
             });
-            runningAfterHandOff.set(approvals.running(USER, ACTION));
+            runningAfterHandOff.set(approvals.running(WORK, ACTION));
             return true;
         });
 
         assertThat(runningAfterHandOff).as("승인의 길이 끝나기 전에 넘긴 일이 먼저 끝났다").hasValue(false);
-        assertThat(turns.holder(USER)).isEmpty();
+        assertThat(turns.actor(WORK)).isEmpty();
     }
 
 
-    /** {@code before} 가 차례를 쥔 동안 승인을 줄에 세우고, 그 일이 끝나 차례를 받은 승인의 실행이 끝날 때까지 기다린다. */
-    private void runQueued(String before, Supplier<?> run) throws InterruptedException {
-        turns.request(USER, before, null, false);
-        assertThat(approvals.enter(USER, ACTION, run, () -> {
+    /** 비서가 조작하는 동안 승인을 줄에 세우고, 비서가 놓아 차례를 받은 승인의 실행이 끝날 때까지 기다린다. */
+    private void runQueued(Supplier<?> run) throws InterruptedException {
+        turns.request(WORK, false);
+        assertThat(approvals.enter(WORK, ACTION, run, () -> {
         })).isEmpty();
         granted.clear();
-        states.put(before, HolderState.GONE);
-        turns.refresh(USER);
+        turns.release(WORK);
         granted.forEach(approvals::onGranted);
         tasks.awaitIdle(Duration.ofSeconds(5));
     }
@@ -237,26 +230,26 @@ class BrowserQueuedApprovalsTest {
     @Test
     @DisplayName("차례를 받아 실행하는 동안 줄을 다시 보아도 받은 차례를 놓지 않는다")
     void sweepKeepsGrantedApproval() throws InterruptedException {
-        turns.request(USER, "turn:1", null, false);
+        turns.request(WORK, false);
         CountDownLatch running = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
-        approvals.enter(USER, ACTION, () -> {
+        approvals.enter(WORK, ACTION, () -> {
             running.countDown();
             return await(release);
         }, () -> {
         });
-        states.put("turn:1", HolderState.GONE);
-        turns.refresh(USER);
+        turns.release(WORK);
+        state.set(HolderState.GONE);
         granted.forEach(approvals::onGranted);
         assertThat(running.await(5, TimeUnit.SECONDS)).isTrue();
 
         clock.advance(Duration.ofMinutes(2));
-        turns.refresh(USER);
+        turns.refresh(WORK);
 
-        assertThat(turns.holder(USER)).contains(ACTION);
+        assertThat(turns.actor(WORK)).contains(ACTION);
         release.countDown();
         tasks.awaitIdle(Duration.ofSeconds(5));
-        assertThat(turns.holder(USER)).isEmpty();
+        assertThat(turns.actor(WORK)).isEmpty();
     }
 
 
@@ -276,7 +269,7 @@ class BrowserQueuedApprovalsTest {
         CountDownLatch firstRunning = new CountDownLatch(1);
         CountDownLatch releaseFirst = new CountDownLatch(1);
         List<String> order = new CopyOnWriteArrayList<>();
-        Thread first = new Thread(() -> approvals.enter(USER, ACTION, () -> {
+        Thread first = new Thread(() -> approvals.enter(WORK, ACTION, () -> {
             order.add("first-start");
             firstRunning.countDown();
             await(releaseFirst);
@@ -286,7 +279,7 @@ class BrowserQueuedApprovalsTest {
         }));
         first.start();
         assertThat(firstRunning.await(5, TimeUnit.SECONDS)).isTrue();
-        Thread second = new Thread(() -> approvals.enter(USER, ACTION, () -> order.add("second"), () -> {
+        Thread second = new Thread(() -> approvals.enter(WORK, ACTION, () -> order.add("second"), () -> {
         }));
         second.start();
         second.join(200);
@@ -297,28 +290,29 @@ class BrowserQueuedApprovalsTest {
         second.join(5000);
 
         assertThat(order).containsExactly("first-start", "first-end", "second");
-        assertThat(turns.holder(USER)).isEmpty();
+        assertThat(turns.actor(WORK)).isEmpty();
     }
 
 
     @Test
     @DisplayName("청한 때부터 상한이 지나면 실행하지 않고 포기를 알리며 응답은 GAVE_UP 이다")
     void givesUpAfterLimit() {
-        turns.request(USER, "turn:1", null, false);
+        turns.request(WORK, false);
         AtomicInteger runs = new AtomicInteger();
         AtomicInteger gaveUp = new AtomicInteger();
-        approvals.enter(USER, ACTION, runs::incrementAndGet, gaveUp::incrementAndGet);
+        approvals.enter(WORK, ACTION, runs::incrementAndGet, gaveUp::incrementAndGet);
 
-        clock.advance(Duration.ofMinutes(9));
+        clock.advance(Duration.ofMinutes(4));
         approvals.sweep();
         assertThat(gaveUp).hasValue(0);
         clock.advance(Duration.ofMinutes(1));
         approvals.sweep();
 
         assertThat(gaveUp).hasValue(1);
-        assertThat(approvals.state(USER, ACTION)).contains(BrowserQueueView.gaveUp());
-        assertThat(turns.ahead(USER, ACTION)).isEmpty();
-        approvals.onGranted(new BrowserTurnGranted(USER, ACTION));
+        assertThat(approvals.state(WORK, ACTION)).contains(BrowserQueueView.gaveUp());
+        turns.release(WORK);
+        assertThat(turns.actor(WORK)).as("포기한 승인은 차례를 받지 않는다").isEmpty();
+        approvals.onGranted(new BrowserTurnGranted(WORK, ACTION));
         assertThat(runs).hasValue(0);
     }
 
@@ -326,15 +320,17 @@ class BrowserQueuedApprovalsTest {
     @Test
     @DisplayName("사람이 브라우저를 쥔 동안에도 승인은 줄에 남고 시계는 가며, 카드를 마치면 차례가 온다")
     void staysQueuedWhileHuman() {
-        human.set(new HumanCharge(true, false, clock.instant(), null, Set.of(new HumanCard("turn:1", 99L))));
-        approvals.enter(USER, ACTION, () -> true, () -> {
+        human.set(new HumanCharge(true, clock.instant(), null));
+        approvals.enter(WORK, ACTION, () -> true, () -> {
         });
-        assertThat(approvals.state(USER, ACTION)).isPresent();
+        turns.refresh(WORK);
+        assertThat(approvals.state(WORK, ACTION)).isPresent();
+        assertThat(granted).isEmpty();
 
         human.set(HumanCharge.NOBODY);
-        turns.refresh(USER);
+        turns.refresh(WORK);
 
-        assertThat(turns.holder(USER)).contains(ACTION);
+        assertThat(turns.actor(WORK)).contains(ACTION);
         assertThat(granted).extracting(BrowserTurnGranted::holderKey).contains(ACTION);
     }
 }

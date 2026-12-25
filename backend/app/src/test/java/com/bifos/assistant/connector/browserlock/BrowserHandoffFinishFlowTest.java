@@ -1,5 +1,24 @@
 package com.bifos.assistant.connector.browserlock;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.ParameterizedTest;
+import java.util.Map;
+import java.net.URI;
+import com.bifos.assistant.testsupport.TestClock;
+import com.bifos.assistant.shared.config.LiveProperties;
+import com.bifos.assistant.shared.concurrent.VirtualThreadBackgroundTasks;
+import com.bifos.assistant.browser.lock.application.dto.BrowserOwner;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
+import com.bifos.assistant.browser.config.BrowserProperties;
+import com.bifos.assistant.browser.application.dto.BrowserScreenInput.Kind;
+import com.bifos.assistant.browser.application.dto.BrowserScreenInput;
+import com.bifos.assistant.browser.application.RecordingScreenSink;
+import com.bifos.assistant.browser.application.FakeRemoteScreen;
+import com.bifos.assistant.browser.application.BrowserUsage;
+import com.bifos.assistant.browser.application.BrowserScreens;
+import com.bifos.assistant.browser.application.BrowserAgentTabs;
+import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -7,7 +26,6 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
-import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
 import com.bifos.assistant.browser.application.dto.BrowserTurnReason;
 import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
@@ -49,7 +67,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * 카드를 마치면 멈춘 일이 이어 가는지 실제 DB 로 본다. 규칙은 {@code docs/features/browser/browser-lock/flow.md} 의 「카드를 마친 뒤 이어 가기」 와 스펙
+ * 카드를 마치면 멈춘 일이 이어 가는지 실제 DB 로 본다. 규칙은 {@code docs/features/browser/browser-per-subtask/flow.md} 의 「한 브라우저 안의 조작」 와 스펙
  * REQ7, DECISION31, DECISION32 다. 서버가 넣은 글은 대기 줄에 있거나, 이미 다음 turn 이 열려 사람 메시지로 저장됐다.
  */
 @BackendIntegrationTest
@@ -58,6 +76,12 @@ class BrowserHandoffFinishFlowTest {
     private static final String PROFILE = "give-back-test";
     private static final String TITLE = "카드 마침 대화";
     private static final String CONTINUED = HandoffNeed.HUMAN_BROWSER.done();
+
+    @Autowired
+    TestClock clock;
+
+    @Autowired
+    LiveProperties<BrowserProperties> properties;
 
     @Autowired
     HandoffButtons buttons;
@@ -115,22 +139,28 @@ class BrowserHandoffFinishFlowTest {
             .timing(now.minus(Duration.ofMinutes(20)), now.minus(Duration.ofMinutes(10)))
             .build());
         Timestamp started = Timestamp.from(now.minus(Duration.ofHours(1)));
-        jdbc.update("INSERT INTO user_browser (user_id, status, profile_key, last_active_at, started_at, created_at, updated_at, version)"
-            + " VALUES (?, 'RUNNING', ?, ?, ?, ?, ?, 0)", owner.id(), "c".repeat(64), started, started, started, started);
+        jdbc.update("INSERT INTO user_browser (user_id, status, profile_key, last_active_at, started_at, created_at, updated_at, version,"
+            + " seat_no, work_key, assigned_at) VALUES (?, 'RUNNING', ?, ?, ?, ?, ?, 0, 1, ?, ?)", owner.id(), "c".repeat(64), started, started, started,
+            started, BrowserTurnKeys.of(origin), started);
         browserId = jdbc.queryForObject("SELECT id FROM user_browser WHERE user_id = ?", Long.class, owner.id());
     }
 
 
     @Test
-    @DisplayName("먼저 뜬 카드에 막힌 일의 카드에서 「다 했어요」 를 누르면 카드를 닫고, 이어 가는 글은 그 대화의 화면이 보내므로 서버는 넣지 않는다")
-    void blockedCardDoneContinuesFromScreen() {
+    @DisplayName("먼저 뜬 카드에 막힌 일의 카드에서 「다 했어요」 를 누르면 카드를 닫고, 사용자 메시지 없이 서버가 그 일을 이어 간다")
+    void blockedCardDoneContinuesByServer() {
         UUID card = card("HUMAN_BROWSER", now.minus(Duration.ofMinutes(4)));
 
         HandoffCloseResult result = buttons.close(user(), conversation.id(), card, HandoffCloseOutcome.DONE);
 
-        assertThat(result).isEqualTo(HandoffCloseResult.CONTINUE);
+        assertThat(result).isEqualTo(HandoffCloseResult.RESUMED);
         assertThat(outcomeOf(card)).isEqualTo("DONE");
-        assertThat(sent()).noneMatch(text -> text.contains(CONTINUED));
+        Instant until = Instant.now().plusSeconds(5);
+        while (resumedAfter(origin).isEmpty() && Instant.now().isBefore(until)) {
+            Thread.onSpinWait();
+        }
+        assertThat(resumedAfter(origin)).isNotEmpty();
+        assertThat(sent()).isEmpty();
     }
 
 
@@ -192,31 +222,73 @@ class BrowserHandoffFinishFlowTest {
 
         HandoffCloseView view = buttons.view(user(), conversation.id(), shown, HandoffCloseOutcome.DONE);
 
-        assertThat(view.result()).isEqualTo(HandoffCloseResult.CONTINUE);
+        assertThat(view.result()).isEqualTo(HandoffCloseResult.RESUMED);
         assertThat(outcomeOf(shown)).isEqualTo("DONE");
         assertThat(outcomeOf(other)).isNull();
     }
 
 
     @Test
-    @DisplayName("카드로 멈춘 답을 마치면 같은 대화의 이어 가는 답이 도구의 차례 청하기로 맡아 둔 차례를 받고, 다른 대화의 일은 기다린다")
-    void resumingAnswerTakesReservedTurn() {
+    @DisplayName("카드로 멈춘 답을 마치면 이어 가는 답이 그 브라우저를 물려받고, 다른 대화의 일은 그동안에도 자기 브라우저를 받는다")
+    void resumingAnswerInheritsBrowser() {
         AgentExecution stopped = McpCallSigner.running(executions, agents, owner.id(), conversation.id(), PROFILE, "fos-" + UUID.randomUUID());
+        BrowserKey browserKey = BrowserTurnKeys.browser(stopped);
+        jdbc.update("UPDATE user_browser SET work_key = ? WHERE id = ?", browserKey.work(), browserId);
         assertThat(turnRequests.request(stopped).granted()).isTrue();
 
         UUID card = card("HUMAN_STEP", Instant.now(), stopped, conversation);
-        owners.refreshed(owner.id());
+        owners.refreshed(browserKey);
         assertThat(turnRequests.request(stopped).reason()).isEqualTo(BrowserTurnReason.HANDED);
         jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", stopped.id());
-        buttons.close(user(), conversation.id(), card, HandoffCloseOutcome.DONE);
-
         Conversation elsewhere = conversations.save(Conversation.startedForRoom(owner.id(), TITLE, agent.id(), now.minus(Duration.ofHours(1))));
         AgentExecution other = McpCallSigner.running(executions, agents, owner.id(), elsewhere.id(), PROFILE, "fos-" + UUID.randomUUID());
-        AgentExecution resumed = McpCallSigner.running(executions, agents, owner.id(), conversation.id(), PROFILE, "fos-" + UUID.randomUUID());
-        BrowserTurnAnswer waiting = turnRequests.request(other);
-        assertThat(waiting.granted()).as("다른 대화의 일은 맡아 둔 차례 뒤에서 기다린다").isFalse();
-        assertThat(waiting.reason()).isEqualTo(BrowserTurnReason.OTHER);
-        assertThat(turnRequests.request(resumed).granted()).as("같은 대화의 이어 가는 답이 맡아 둔 차례를 받는다").isTrue();
+        assertThat(turnRequests.request(other).granted()).as("다른 대화의 일은 이 카드를 기다리지 않는다").isTrue();
+
+        assertThat(buttons.close(user(), conversation.id(), card, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.RESUMED);
+
+        Instant until = Instant.now().plusSeconds(5);
+        while (resumedAfter(stopped).isEmpty() && Instant.now().isBefore(until)) {
+            Thread.onSpinWait();
+        }
+        assertThat(resumedAfter(stopped)).isNotEmpty().allSatisfy(run -> assertThat(BrowserTurnKeys.browser(run)).isEqualTo(browserKey));
+    }
+
+
+    private List<AgentExecution> resumedAfter(AgentExecution stopped) {
+        return executions.findAll().stream().filter(run -> conversation.id().equals(run.conversationId()) && run.id() > stopped.id()).toList();
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"다 했어요", "그만두기", "10분 만료"})
+    @DisplayName("로그인 카드의 사람 차지가 끝나도 미처리 클릭으로 열린 확인 창에만 답할 수 있다")
+    void answersLoginDialogAfterCard(String end) {
+        clock.set(now);
+        UUID login = card("LOGIN", now.minusSeconds(30));
+        FakeRemoteScreen remote = new FakeRemoteScreen();
+        remote.autoAck = false;
+        try (var screens = new BrowserScreens(remote, new VirtualThreadBackgroundTasks(), new BrowserUsage(),
+            new BrowserAgentTabs(), owners, properties)) {
+            screens.open(browserId, BrowserTurnKeys.browser(origin), login, new Target("test", URI.create("http://browser.test")), new RecordingScreenSink());
+            assertThat(owners.owner(BrowserTurnKeys.browser(origin))).isEqualTo(BrowserOwner.HUMAN);
+            var click = new BrowserScreenInput(Kind.MOUSE, "up", 1, 1, 0, null, null, null, 0, 0);
+            screens.input(owner.id(), login, click);
+            remote.emit(Map.of("type", "dialog", "generation", 1, "open", true, "kind", "alert", "message", "확인"));
+            if ("10분 만료".equals(end)) {
+                clock.advance(Duration.ofMinutes(10));
+            } else {
+                buttons.close(user(), conversation.id(), login, "다 했어요".equals(end) ? HandoffCloseOutcome.DONE : HandoffCloseOutcome.STOP);
+                assertThat(outcomeOf(login)).isNotNull();
+            }
+            assertThat(owners.refreshed(BrowserTurnKeys.browser(origin))).isNotEqualTo(BrowserOwner.HUMAN);
+            screens.input(owner.id(), login, click);
+            screens.input(owner.id(), login, new BrowserScreenInput(Kind.DIALOG, "accept", 0, 0, 0, null, null, null, 0, 0));
+            assertThat(remote.inputs("mouse")).hasSize(1);
+            assertThat(remote.inputs("dialog")).hasSize(1);
+            remote.ack(2, "done");
+            remote.ack(1, "done");
+            screens.awaitInputs(BrowserTurnKeys.browser(origin));
+        }
     }
 
 

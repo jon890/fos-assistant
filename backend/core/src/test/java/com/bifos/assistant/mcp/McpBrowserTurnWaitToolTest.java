@@ -23,7 +23,7 @@ import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** 하위 작업이 아닌 실행이 브라우저 차례를 기다리는 도구다(docs/features/agent/multi-task-card/design.md 의 「브라우저 차례(PR3)」). */
+/** 하위 작업이 아닌 실행이 브라우저 차례를 기다리는 도구다(docs/features/browser/browser-per-subtask/flow.md 의 「자리와 대기」). */
 class McpBrowserTurnWaitToolTest {
 
     private static final CurrentUser OWNER = new CurrentUser(7L, "dad@example.com", "아빠", 1L, UserRole.MEMBER);
@@ -54,7 +54,7 @@ class McpBrowserTurnWaitToolTest {
         Map<String, Object> result = tool.await(caller);
 
         assertThat(text(result)).contains("\"status\":\"waiting\"", "\"ahead\":2", "다시 부른다");
-        verify(toolSites).record(31L, "call_1", "다른 작업이 브라우저를 쓰는 중이에요 · 앞에 2건", BrowserToolSites.OTHER);
+        verify(toolSites).record(31L, "call_1", "브라우저가 비기를 기다리고 있어요 · 앞에 2건", BrowserToolSites.OTHER);
     }
 
 
@@ -73,28 +73,15 @@ class McpBrowserTurnWaitToolTest {
 
 
     @Test
-    @DisplayName("사람이 쥔 동안이면 다시 부르라고 답하고 도구 줄에 카드를 마쳐 달라는 글과 사람 종류를 적는다")
-    void humanAnswer() {
+    @DisplayName("이 답이 띄운 카드가 열려 있으면 기다리지 말고 끝내며, 하지 못한 일이 있으면 카드를 마치면 이어 한다고 알리게 한다")
+    void handedAnswer() {
         McpCaller caller = caller(null);
-        when(turns.await(caller.originExecution())).thenReturn(BrowserTurnAnswer.refused(BrowserTurnReason.HUMAN, 0));
-
-        Map<String, Object> result = tool.await(caller);
-
-        assertThat(text(result)).contains("\"status\":\"waiting\"");
-        verify(toolSites).record(31L, "call_1", "먼저 뜬 카드를 마치시면 이어 할게요", BrowserToolSites.HUMAN);
-    }
-
-
-    @Test
-    @DisplayName("같은 대화의 앞 카드로 막혔으면 기다리지 말고 끝내며 다시 말해 달라고 안내하고, 이어 한다고 약속하지 않는다")
-    void earlierCardAnswer() {
-        McpCaller caller = caller(null);
-        when(turns.await(caller.originExecution())).thenReturn(BrowserTurnAnswer.refused(BrowserTurnReason.EARLIER_CARD, 0));
+        when(turns.await(caller.originExecution())).thenReturn(BrowserTurnAnswer.refused(BrowserTurnReason.HANDED, 0));
 
         Map<String, Object> result = tool.await(caller);
 
         assertThat(result.get("isError")).isEqualTo(true);
-        assertThat(text(result)).contains("다시 말해 달라", "짧게 끝낸다").doesNotContain("이어 한다", "이어 간다");
+        assertThat(text(result)).contains("짧게 끝낸다", "카드를 마치면 이어 한다");
     }
 
 

@@ -1,13 +1,19 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.browser.application.UserBrowserRevival;
+import com.bifos.assistant.browser.domain.BrowserUse;
+import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
+import com.bifos.assistant.browser.application.BrowserSeats;
+import com.bifos.assistant.browser.domain.BrowserKeys;
+import com.bifos.assistant.browser.domain.BrowserKey;
 import static org.assertj.core.api.Assertions.assertThat;
-import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.ToolPolicyDecision;
+import com.bifos.assistant.connector.action.domain.type.ActionDecision;
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
-import com.bifos.assistant.connector.action.domain.type.ActionDecision;
-import com.bifos.assistant.connector.action.domain.ToolPolicyDecision;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
@@ -26,15 +32,11 @@ import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.application.UserBrowserSweeper;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
-import com.bifos.assistant.mcp.application.dto.McpCallContext;
-import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.browser.application.BriefingBrowserScope;
-import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeAccess;
 import com.bifos.assistant.browser.login.application.SavedLogins;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
-import com.bifos.assistant.shared.error.ApiException;
 import java.util.ArrayList;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -58,8 +60,8 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.task.application.BriefingSchedules;
 import com.bifos.assistant.task.application.BriefingWebReads;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
-import com.bifos.assistant.testsupport.FakeCdpTargets;
 import com.bifos.assistant.testsupport.OverrideProperties;
+import com.bifos.assistant.testsupport.FakeCdpTargets;
 import com.bifos.assistant.testsupport.SwitchableLoginJudgeRuns;
 import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -91,7 +93,7 @@ import tools.jackson.databind.node.ObjectNode;
  * REQ7, REQ8, 설계 「브리핑 트리의 브라우저 경계」). Chrome 의 탭 창구와 컨테이너, 로그인 화면 판단만 대역이다. 주소는 지어낸 값이고 시간은 시계를 옮겨 본다.
  */
 @BackendIntegrationTest
-@OverrideProperties({"assistant.browser.enabled=true", "hermes.run-timeout=30m", "hermes.background-run-timeout=30m"})
+@OverrideProperties({"assistant.browser.enabled=true", "assistant.browser.max-running=4", "hermes.run-timeout=30m", "hermes.background-run-timeout=30m"})
 class BriefingBrowserToolsTest {
     private static final String PROFILE = "mcp-briefing-browser";
     private static final String TITLE_OF_CHAT = "브리핑 브라우저 대화";
@@ -184,6 +186,11 @@ class BriefingBrowserToolsTest {
 
     @Autowired
     BrowserOwnership owners;
+    @Autowired
+    BrowserSeats seats;
+
+    @Autowired
+    UserBrowserRevival revival;
 
     @Autowired
     BriefingBrowserScope scope;
@@ -225,7 +232,6 @@ class BriefingBrowserToolsTest {
         briefings.ensure(dad.id()).orElseThrow();
         webSettings.add(current(dad), null, MAIL, "오늘 일정");
         // 사용자가 에이전트의 브라우저 사용을 켰고 브라우저는 꺼져 있다
-        browsers.create(dad.id());
         control.setUser(current(dad), true);
     }
 
@@ -389,18 +395,17 @@ class BriefingBrowserToolsTest {
 
 
     @Test
-    @DisplayName("브라우저를 켤 자리가 없으면 브리핑 루트의 열기는 기다리다 capacity_wait 로 답하고, 기다리는 사이 자리가 나면 그 호출이 연다")
-    void waitsForBrowserCapacity() throws Exception {
+    @DisplayName("다른 일들이 브라우저를 모두 쓰면 브리핑 루트의 열기는 기다리라고 답하고, 기다리는 도구가 자리를 받으면 다시 부른 열기가 연다")
+    void waitsForBrowserSeat() throws Exception {
         briefing(CheckTrigger.BRIEFING);
         List<AppUser> others = fillCapacity();
         // 1분마다 도는 브라우저 정리가 기다리는 사이에 돌아도 채운 자리는 그대로다
         sweeper.sweep();
-        assertThat(text(call("browser_page_open", url(MAIL)))).contains("capacity_wait");
+        assertThat(text(call("browser_page_open", url(MAIL)))).contains("not_your_turn", "browser_turn_wait");
         assertThat(service.navigated).isEmpty();
 
-        // 두 번째 열기는 마감까지 1분이 남게 시계를 돌려, 설정한 자리 기다림(20초) 동안 2초마다 다시 켜 본다. 느린 CI 에서도 자리가 난 뒤 다시 켜 볼 차례가 남는다
-        clock.set(NOW.plus(Duration.ofMinutes(4)));
-        CompletableFuture.runAsync(() -> browsers.stop(others.get(0).id()), CompletableFuture.delayedExecutor(500, TimeUnit.MILLISECONDS));
+        CompletableFuture.runAsync(() -> browsers.vacate(BrowserKeys.browser(others.get(0).id())), CompletableFuture.delayedExecutor(500, TimeUnit.MILLISECONDS));
+        assertThat(text(call("browser_turn_wait", json.createObjectNode()))).contains("granted");
         JsonNode opened = call("browser_page_open", url(MAIL));
 
         assertThat(isError(opened)).as(text(opened)).isFalse();
@@ -409,10 +414,10 @@ class BriefingBrowserToolsTest {
 
 
     @Test
-    @DisplayName("사람이 화면을 쥐고 있어 차례를 받지 못하면 브리핑 루트의 열기는 거절되고 그 서비스의 결과는 읽지 못함이다")
+    @DisplayName("이 일이 사람에게 넘긴 카드가 열려 있으면 브리핑 루트의 열기는 거절되고 그 서비스의 결과는 읽지 못함이다")
     void humanHeldScreenLeavesServiceUnread() throws Exception {
         briefing(CheckTrigger.BRIEFING);
-        browsers.start(dad.id());
+        turnOn();
         openHandoff();
 
         JsonNode opened = call("browser_page_open", url(MAIL));
@@ -451,7 +456,7 @@ class BriefingBrowserToolsTest {
         assertThat(text(needed)).contains("\"status\":\"login_required\"", "\"card\":false");
         assertThat(cdp.created).as("로그인 탭을 열지 않는다").hasSize(tabsBefore);
         assertThat(service.acts).isEmpty();
-        assertThat(savedLogins.rows(dad.id(), List.of("example.com")).get("example.com").recentAttempts()).as("시도를 세지 않는다").isZero();
+        assertThat(jdbc.queryForObject("SELECT browser_logins FROM agent_execution WHERE id = ?", String.class, run.id())).as("자동 로그인의 기회를 쓰지 않는다").isNull();
         assertThat(actions.findAll()).isEmpty();
     }
 
@@ -519,7 +524,7 @@ class BriefingBrowserToolsTest {
         String id = briefings.withConnectors(dad.id(), briefings.get(current(dad))).webServices().get(0).id();
         webSettings.delete(current(dad), id);
         briefing(CheckTrigger.BRIEFING);
-        browsers.start(dad.id());
+        turnOn();
 
         JsonNode opened = call("browser_page_open", url(MAIL));
         JsonNode read = call("browser_page_read", json.createObjectNode());
@@ -574,6 +579,13 @@ class BriefingBrowserToolsTest {
     }
 
 
+    private void turnOn() {
+        BrowserKey key = BrowserTurnKeys.browser(run);
+        assertThat(seats.assign(key)).isTrue();
+        revival.ensureUsable(key, BrowserUse.AUTOMATION);
+    }
+
+
     /** 그 실행을 루트로 둔 살펴보기 줄을 만든다. */
     private void briefing(CheckTrigger trigger) {
         ProactiveCheck started = ProactiveCheck.started(dad.id(), run.agentId(), conversation.id(), trigger, true, NOW);
@@ -583,7 +595,7 @@ class BriefingBrowserToolsTest {
 
 
     /**
-     * 동시에 켤 수 있는 브라우저 수를 다른 사용자의 브라우저로 채운다. 그 뒤 서비스의 마감까지 1초만 남게 시계를 옮긴다.
+     * 동시에 켤 수 있는 브라우저 수를 다른 사용자의 브라우저로 채운다.
      *
      * @return 브라우저를 켠 사용자들
      */
@@ -593,19 +605,14 @@ class BriefingBrowserToolsTest {
             AppUser other = users.save(AppUser.of("briefing-web-other-" + UUID.randomUUID() + "@example.com", "가족", 4474L, UserRole.MEMBER));
             // 허용 목록에 없으면 1분마다 도는 브라우저 정리가 허용이 꺼진 사용자로 보고 끈다. 그러면 자리가 저절로 나 기다림을 보지 못한다
             otherAccess.add(people.save(AllowedPerson.of(other.email(), other.displayName(), "briefing-other-" + UUID.randomUUID())));
-            browsers.create(other.id());
-            try {
-                browsers.start(other.id());
-                started.add(other);
-            } catch (ApiException full) {
+            BrowserKey key = BrowserKeys.browser(other.id());
+            if (!seats.assign(key)) {
                 break;
             }
+            revival.ensureUsable(key, BrowserUse.AUTOMATION);
+            started.add(other);
         }
         assertThat(started).as("상한까지 켰다").isNotEmpty();
-        // 서비스의 마감(첫 열기 시도부터 5분)을 먼저 정하고 4분 59초를 보낸다. 자리 기다림은 마감보다 길지 않다
-        BrowserScopeAccess access = scope.access(new McpCaller(current(dad), run, new McpCallContext("root", "root", "call_1")));
-        assertThat(scope.beforeOpen(access.root(), MAIL)).isEmpty();
-        clock.advance(Duration.ofMinutes(4).plusSeconds(59));
         return started;
     }
 
@@ -688,6 +695,6 @@ class BriefingBrowserToolsTest {
             UUID.randomUUID().toString(), "a".repeat(64), now);
         action.handOff(ActionHandoff.open(HandoffNeed.HUMAN_STEP, "TAB1", now));
         actions.saveAndFlush(action);
-        owners.refreshed(dad.id());
+        owners.refreshed(BrowserTurnKeys.browser(run));
     }
 }

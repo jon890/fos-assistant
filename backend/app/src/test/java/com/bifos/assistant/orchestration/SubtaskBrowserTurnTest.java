@@ -10,24 +10,32 @@ import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /**
- * 브라우저를 쓰는 하위 작업 둘이 차례를 나눠 쓰는지 본다(docs/features/agent/multi-task-card/design.md 의 「브라우저 차례(PR3)」, 스펙 REQ8).
+ * 자리가 하나뿐일 때 브라우저를 쓰는 하위 작업 둘이 차례로 쓰는지 본다(docs/features/browser/browser-per-subtask/flow.md 의 「자리와 대기」, 스펙 REQ8).
  *
  * <p>브라우저 도구나 플러그인 판정이 부르는 차례 청하기를 하위 작업의 실행으로 직접 부른다. 막힌 하위 작업은 실행이 끝나면 브라우저 대기로 멈추고, 앞이 끝나 차례가 오면
  * 같은 session 에 차례가 왔다는 글로 이어 간다.
  */
 @BackendIntegrationTest
-@OverrideProperties({"assistant.user-execution.max-running=5", "assistant.delegation.max-running-subtasks=2"})
+@OverrideProperties({"assistant.user-execution.max-running=5", "assistant.delegation.max-running-subtasks=2", "assistant.browser.max-running=1"})
 class SubtaskBrowserTurnTest extends SubtaskTestSupport {
 
     private static final String TURN_RESUME = "브라우저 차례가 왔다. 멈춘 단계부터 이어 간다.";
 
     @Autowired
     BrowserTurnRequests turns;
+
+
+    /** 가족 전체 상한을 하나로 낮췄다. 앞 테스트가 남긴 자리가 그 하나를 차지하지 않게 한다. */
+    @BeforeEach
+    void clearSeats() {
+        jdbc.update("DELETE FROM user_browser");
+    }
 
 
     @Test

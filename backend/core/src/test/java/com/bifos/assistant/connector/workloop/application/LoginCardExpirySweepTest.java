@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.workloop.application;
 
+import com.bifos.assistant.browser.lock.application.dto.BrowserOwner;
+import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static com.bifos.assistant.testsupport.TestCardBrowserKeys.cardKeys;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -12,7 +14,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.bifos.assistant.browser.lock.application.dto.HumanCard;
 import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
@@ -32,7 +33,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -47,12 +47,13 @@ class LoginCardExpirySweepTest {
     private final CardLoginFinish finishes = mock(CardLoginFinish.class);
     private final BrowserTurns turns = mock(BrowserTurns.class);
     private final BrowserHumanCharge human = mock(BrowserHumanCharge.class);
+    private final BrowserOwnership owners = mock(BrowserOwnership.class);
     private final ReloginGate gate = mock(ReloginGate.class);
     private final TransactionTemplate transactions = mock(TransactionTemplate.class);
     private final Subtasks subtasks = mock(Subtasks.class);
     private final ConnectorHandoffs closer = mock(ConnectorHandoffs.class);
     private final HandoffLogins logins = mock(HandoffLogins.class);
-    private final LoginCardExpirySweep sweep = new LoginCardExpirySweep(handoffs, expirations, finishes, turns, human, gate,
+    private final LoginCardExpirySweep sweep = new LoginCardExpirySweep(handoffs, expirations, finishes, turns, human, owners, gate,
         transactions, Clock.fixed(NOW, ZoneOffset.UTC), closer, logins, mock(AppUserRepository.class), subtasks, cardKeys());
 
 
@@ -60,7 +61,7 @@ class LoginCardExpirySweepTest {
     @DisplayName("로그인 카드를 닫는 사이 작업이 바뀌면 만료를 되돌리고 브라우저를 정리하지 않는다")
     void rollsBackStaleExpiry() {
         ConnectorAction action = action(NOW.minus(LoginCardExpirySweep.LIFETIME));
-        when(gate.enterExpiry(action.userId())).thenReturn(true);
+        when(gate.enterExpiry(browser(action.userId()))).thenReturn(true);
         when(handoffs.expireLogin(anyLong(), anyLong(), any(), any(), any())).thenReturn(1);
         when(expirations.classify(action)).thenReturn(LoginExpiryResult.EXPIRED);
         when(expirations.expire(action, NOW)).thenReturn(LoginExpiryResult.STALE_ACTIVE);
@@ -69,8 +70,8 @@ class LoginCardExpirySweepTest {
         assertThat(sweep.expire(action, NOW.minus(LoginCardExpirySweep.LIFETIME))).isFalse();
 
         verify(finishes, never()).release(action.publicId(), false);
-        verify(turns, never()).refresh(action.userId());
-        verify(gate).leaveExpiry(action.userId());
+        verify(turns, never()).refresh(browser(action.userId()));
+        verify(gate).leaveExpiry(browser(action.userId()));
     }
 
 
@@ -78,7 +79,7 @@ class LoginCardExpirySweepTest {
     @DisplayName("10분 동안 조작하지 않은 로그인 카드를 조건부로 닫고 맡긴 일과 브라우저 차례를 함께 정리한다")
     void expiresInactiveLoginCard() {
         ConnectorAction action = action(NOW.minus(LoginCardExpirySweep.LIFETIME));
-        when(gate.enterExpiry(action.userId())).thenReturn(true);
+        when(gate.enterExpiry(browser(action.userId()))).thenReturn(true);
         when(handoffs.expireLogin(anyLong(), anyLong(), any(), any(), any())).thenReturn(1);
         when(expirations.classify(action)).thenReturn(LoginExpiryResult.EXPIRED);
         when(expirations.expire(action, NOW)).thenReturn(LoginExpiryResult.EXPIRED);
@@ -88,7 +89,7 @@ class LoginCardExpirySweepTest {
 
         verify(expirations).expire(action, NOW);
         verify(finishes).release(action.publicId(), false);
-        verify(turns).refresh(action.userId());
+        verify(turns).refresh(browser(action.userId()));
     }
 
 
@@ -99,7 +100,7 @@ class LoginCardExpirySweepTest {
         ConnectorAction action = action(NOW.minus(LoginCardExpirySweep.LIFETIME));
         UUID card = action.publicId();
         Long owner = action.userId();
-        when(gate.enterExpiry(owner)).thenReturn(true);
+        when(gate.enterExpiry(browser(owner))).thenReturn(true);
         when(finishes.site(any(), eq(card))).thenReturn(Optional.of("example.org"));
         when(expirations.classify(action)).thenReturn(LoginExpiryResult.EXPIRED);
         when(expirations.expire(action, NOW)).thenReturn(LoginExpiryResult.EXPIRED);
@@ -118,7 +119,7 @@ class LoginCardExpirySweepTest {
         for (boolean blocked : new boolean[] {true, false}) {
             ConnectorAction action = action(NOW.minus(LoginCardExpirySweep.LIFETIME));
             UUID card = action.publicId();
-            when(gate.enterExpiry(action.userId())).thenReturn(true);
+            when(gate.enterExpiry(browser(action.userId()))).thenReturn(true);
             when(finishes.siteBlocked(any(), eq(card))).thenReturn(blocked);
             when(expirations.classify(action)).thenReturn(LoginExpiryResult.EXPIRED);
             when(expirations.expire(action, NOW)).thenReturn(LoginExpiryResult.EXPIRED);
@@ -135,8 +136,23 @@ class LoginCardExpirySweepTest {
     @DisplayName("사람이 브라우저를 조작 중이면 기한이 지나도 로그인 카드와 맡긴 일을 닫지 않는다")
     void keepsCardWhileHumanUsesBrowser() {
         ConnectorAction action = action(NOW.minus(LoginCardExpirySweep.LIFETIME));
-        when(gate.enterExpiry(action.userId())).thenReturn(true);
-        when(human.read(action.userId())).thenReturn(new HumanCharge(true, false, NOW.minusSeconds(900), NOW, Set.of(new HumanCard("turn:1", 99L))));
+        when(gate.enterExpiry(browser(action.userId()))).thenReturn(true);
+        when(human.read(browser(action.userId()))).thenReturn(new HumanCharge(true, NOW.minusSeconds(900), NOW));
+
+        assertThat(sweep.expire(action, NOW.minus(LoginCardExpirySweep.LIFETIME))).isFalse();
+
+        verify(handoffs, never()).expireLogin(anyLong(), anyLong(), any(), any(), any());
+        verifyNoExpirySideEffects();
+    }
+
+
+    @Test
+    @DisplayName("승인한 실행이 그 카드의 브라우저를 쓰는 중이면 기한이 지나도 로그인 카드와 맡긴 일을 닫지 않는다")
+    void keepsCardWhileApprovedRunUsesBrowser() {
+        ConnectorAction action = action(NOW.minus(LoginCardExpirySweep.LIFETIME));
+        when(gate.enterExpiry(browser(action.userId()))).thenReturn(true);
+        when(human.read(browser(action.userId()))).thenReturn(HumanCharge.NOBODY);
+        when(owners.owner(browser(action.userId()))).thenReturn(BrowserOwner.APPROVED);
 
         assertThat(sweep.expire(action, NOW.minus(LoginCardExpirySweep.LIFETIME))).isFalse();
 
@@ -149,7 +165,7 @@ class LoginCardExpirySweepTest {
     @DisplayName("결제 승인 실행을 이어 가는 로그인 카드는 기한이 지나도 닫지 않는다")
     void keepsCardWhilePaymentExecutionRuns() {
         ConnectorAction action = action(NOW.minus(LoginCardExpirySweep.LIFETIME));
-        when(gate.enterExpiry(action.userId())).thenReturn(true);
+        when(gate.enterExpiry(browser(action.userId()))).thenReturn(true);
         when(action.status()).thenReturn(ActionStatus.WAITING);
 
         assertThat(sweep.expire(action, NOW.minus(LoginCardExpirySweep.LIFETIME))).isFalse();
@@ -163,7 +179,7 @@ class LoginCardExpirySweepTest {
     @DisplayName("다시 찾기를 누른 일의 로그인 카드는 수명이 남아도 새 검색이 대신한 것으로 닫고, 맡긴 일을 시간 지남으로 끝내지 않는다")
     void retriedCardIsSuperseded() {
         ConnectorAction action = action(NOW.minusSeconds(60));
-        when(gate.enterExpiry(action.userId())).thenReturn(true);
+        when(gate.enterExpiry(browser(action.userId()))).thenReturn(true);
         when(handoffs.closeLogin(anyLong(), anyLong(), any(), any(), any(), any())).thenReturn(1);
         when(expirations.classify(action)).thenReturn(LoginExpiryResult.EXPIRED);
         when(expirations.retried(action)).thenReturn(true);
@@ -180,7 +196,7 @@ class LoginCardExpirySweepTest {
     @DisplayName("로그인 값을 내는 중이면 다시 찾기를 눌러도 닫지 않고 다음 점검으로 미룬다")
     void retriedCardWaitsForRunningLogin() {
         ConnectorAction action = action(NOW.minusSeconds(60));
-        when(gate.enterExpiry(action.userId())).thenReturn(false);
+        when(gate.enterExpiry(browser(action.userId()))).thenReturn(false);
         when(expirations.retried(action)).thenReturn(true);
 
         sweep.closeRetried(action);
@@ -194,7 +210,7 @@ class LoginCardExpirySweepTest {
     @DisplayName("로그인 값을 내 접힌 카드의 결과를 따라가는 동안에는 다시 찾기를 눌러도 닫지 않고, 카드가 펼쳐진 다음 점검에서 닫는다")
     void retriedCardWaitsForFollowedLogin() {
         ConnectorAction action = action(NOW.minusSeconds(60));
-        when(gate.enterExpiry(action.userId())).thenReturn(true);
+        when(gate.enterExpiry(browser(action.userId()))).thenReturn(true);
         when(handoffs.closeLogin(anyLong(), anyLong(), any(), any(), any(), any())).thenReturn(1);
         when(expirations.classify(action)).thenReturn(LoginExpiryResult.EXPIRED);
         when(expirations.retried(action)).thenReturn(true);
@@ -215,7 +231,7 @@ class LoginCardExpirySweepTest {
     @DisplayName("점검하는 사이 로그인이 끝나면 다시 찾기를 눌렀어도 대신한 것으로 닫지 않고, 다음 점검에서 마친 것으로 닫는다")
     void retriedCardFinishedDuringSweepIsKept() {
         ConnectorAction action = action(NOW.minusSeconds(60));
-        when(gate.enterExpiry(action.userId())).thenReturn(true);
+        when(gate.enterExpiry(browser(action.userId()))).thenReturn(true);
         when(expirations.classify(action)).thenReturn(LoginExpiryResult.EXPIRED);
         when(expirations.retried(action)).thenReturn(true);
         when(finishes.loggedIn(browser(action.userId()), action.publicId())).thenReturn(false, true);
@@ -235,7 +251,7 @@ class LoginCardExpirySweepTest {
     @DisplayName("로그인을 이미 마친 카드는 다시 찾기를 눌러도 대신하지 않고 마친 것으로 닫는다")
     void retriedCardWithConfirmedLoginFinishes() {
         ConnectorAction action = action(NOW.minusSeconds(60));
-        when(gate.enterExpiry(action.userId())).thenReturn(true);
+        when(gate.enterExpiry(browser(action.userId()))).thenReturn(true);
         when(action.loginDispatch()).thenReturn("CONFIRMED");
         when(expirations.retried(action)).thenReturn(true);
 
@@ -248,7 +264,7 @@ class LoginCardExpirySweepTest {
 
     private ConnectorAction action(Instant activityAt) {
         ConnectorAction action = mock(ConnectorAction.class);
-        when(human.read(7L)).thenReturn(HumanCharge.NOBODY);
+        when(human.read(browser(7L))).thenReturn(HumanCharge.NOBODY);
         when(action.id()).thenReturn(11L);
         when(action.userId()).thenReturn(7L);
         when(action.publicId()).thenReturn(UUID.randomUUID());
@@ -265,6 +281,6 @@ class LoginCardExpirySweepTest {
     private void verifyNoExpirySideEffects() {
         verify(expirations, never()).expire(any(), any());
         verify(finishes, never()).release(any(), anyBoolean());
-        verify(turns, never()).refresh(anyLong());
+        verify(turns, never()).refresh(any());
     }
 }

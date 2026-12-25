@@ -1,8 +1,7 @@
 package com.bifos.assistant.browser.lock.application.port;
 
-import com.bifos.assistant.browser.lock.application.dto.HumanCard;
+import com.bifos.assistant.browser.domain.BrowserKey;
 import java.time.Instant;
-import java.util.Set;
 
 /**
  * 열린 브라우저 넘기기 카드가 사람 차지를 만드는지 답한다(docs/features/browser/browser-lock/design.md 의 「주인 판정」). 넘기기는 {@code connector}
@@ -20,5 +19,5 @@ public interface BrowserHumanCards {
      * @param humanActiveAt 사람 차지 동안 원격 화면에 마지막으로 입력한 시각. 없으면 {@code null}. 원격 화면으로 직접 로그인하는 사람이 10분을 넘겨
      * 차지를 잃지 않게 로그인 카드의 10분을 이 시각부터도 센다
      */
-    Set<HumanCard> holding(Long userId, Instant since, Instant humanActiveAt);
+    boolean holding(BrowserKey browserKey, Instant since, Instant humanActiveAt);
 }

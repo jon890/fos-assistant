@@ -26,7 +26,7 @@ import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffGuard;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
-import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.testsupport.TestExecutions;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
@@ -132,7 +132,7 @@ class McpBrowserActPlanTest {
 
 
     private static McpCaller caller(long root) {
-        var origin = Mockito.mock(AgentExecution.class);
+        var origin = TestExecutions.execution();
         Mockito.when(origin.treeRootId()).thenReturn(root);
         Mockito.when(origin.id()).thenReturn(root);
         return new McpCaller(new CurrentUser(7L, "owner@example.com", "주인", 1L,

@@ -63,7 +63,7 @@ public class BrowserRunFrames {
      * 실행과 이어 가는 turn 은 넘어간 때를 적지 않으므로 바뀐 것으로 보지 않는다.
      */
     private static boolean changed(RunningBrowser running, RunTab tab) {
-        Instant since = running.browser().screenSince();
+        Instant since = running.browser().startedAt();
         return since != null && since.isAfter(tab.at());
     }
 

@@ -66,21 +66,6 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
 
 
     /**
-     * 그 사용자의 열린 화면 넘기기가 {@code since} 뒤에 생긴 것이 있는가. 브라우저 자동 중지가 사람을 기다리는지 볼 때 쓴다.
-     *
-     * <p>대화가 없는 넘기기는 닫을 카드가 없어 영영 열려 있으므로 세지 않는다. 조건은 {@code ConnectorHandoffRepository} 의
-     * 열린 넘기기와 같다.
-     */
-    @Query("""
-            select case when count(a) > 0 then true else false end
-            from ConnectorAction a
-            where a.userId = :userId and a.conversationId is not null
-                and a.handoff.need is not null and a.handoff.closedAt is null and a.handoff.at >= :since
-            """)
-    boolean existsOpenHandoffSince(@Param("userId") Long userId, @Param("since") Instant since);
-
-
-    /**
      * 그 사용자의 결제 묶음 첫 줄 모두다. 브라우저 자동 중지가 끝나지 않은 결제가 있는지 볼 때 쓴다. 끝났는지와 마지막으로 제출한 시각은 봉인한 상태에만 있어 여기서
      * 좁히지 않는다.
      */
@@ -101,19 +86,6 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
 
 
     /**
-     * 그 사용자의 살아 있는 사람 기다림 승인이 {@code since} 뒤에 처음 멈춘 것이 있는가. 브라우저 자동 중지가 사람을 기다리는지 볼 때
-     * 쓴다(browser-cowork spec REQ1). 그 전에 멈춘 줄의 탭은 다시 켜진 브라우저에 없다.
-     */
-    @Query("""
-            select case when count(a) > 0 then true else false end
-            from ConnectorAction a
-            where a.userId = :userId and a.status = :waiting and a.expiresAt > :now and a.waiting.since >= :since
-            """)
-    boolean existsWaitingSince(@Param("userId") Long userId, @Param("since") Instant since, @Param("now") Instant now,
-        @Param("waiting") ActionStatus waiting);
-
-
-    /**
      * 그 대화에서 그 사용자의 그 상태인 승인 줄을 늦은 것부터 준다. {@code subtaskId} 가 있으면 그 하위 작업 실행이 만든 줄만, 없으면 하위 작업 밖의 줄만
      * 고른다. 이어 가기가 사람 기다림 줄을 고른다.
      */
@@ -131,15 +103,6 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
 
     /** 그 상태의 승인 줄이다. 사람 기다림을 끝낼 줄을 고른다. 기다리는 줄은 사용자마다 몇 줄뿐이다. */
     List<ConnectorAction> findByStatus(ActionStatus status);
-
-
-    /** 그 사용자의 기다리는 승인 줄이 가리키는 플러그인이다. 기다리는 시간이 지난 줄은 뺀다. */
-    @Query("""
-            select distinct a.connectorId from ConnectorAction a
-            where a.userId = :userId and a.status = :status and a.expiresAt > :now
-            """)
-    List<String> findUnexpiredConnectorIdsByStatus(
-        @Param("userId") Long userId, @Param("status") ActionStatus status, @Param("now") Instant now);
 
 
     /** 그 사용자의 그 상태이고 위험도가 주어진 것 가운데 하나인 승인 줄이 가리키는 플러그인이다. 사람의 브라우저 회수가 묻는다. */
@@ -613,4 +576,13 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
     @Modifying(flushAutomatically = true)
     @Query("update ConnectorAction a set a.handoff.at = :at where a.id = :id and a.handoff.closedAt is null")
     int touchHandoff(@Param("id") Long id, @Param("at") Instant at);
+
+
+    /** 그 사용자의 결제 묶음에 든 넘기기 가운데 사람이 아직 닫지 않은 것이다. */
+    @Query("""
+            select a from ConnectorAction a
+            where a.userId = :userId and a.paymentRootId is not null and a.handoff.need is not null and a.handoff.closedAt is null
+            order by a.id
+            """)
+    List<ConnectorAction> findOpenPaymentHandoffs(@Param("userId") Long userId);
 }

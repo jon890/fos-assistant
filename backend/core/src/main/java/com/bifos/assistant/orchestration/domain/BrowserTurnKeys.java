@@ -8,22 +8,22 @@ import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
 /**
- * 브라우저 차례 줄의 열쇠 글을 만들고 읽는다(docs/features/agent/multi-task-card/design.md 의 「브라우저 차례(PR3)」). 하위 작업과 그 안에서 맡긴 실행은
+ * 브라우저 차례 줄의 열쇠 글을 만들고 읽는다(docs/features/browser/browser-per-subtask/flow.md 의 「자리와 대기」). 하위 작업과 그 안에서 맡긴 실행은
  * {@code subtask:<하위 작업 번호>}, 그 밖의 실행은 트리 루트 실행 {@code turn:<실행 번호>} 다. 승인한 실행은 승인 줄 {@code action:<공개 번호>}, 상품 카드의
  * 결제 결정은 {@code offer:<공개 번호>} 다(docs/features/browser/browser-lock/design.md 의 「승인한 실행의 줄 서기」). {@code browser} 는 이 뜻을 모른다.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class BrowserTurnKeys {
 
-    private static final String SUBTASK = "subtask:";
-    private static final String TURN = "turn:";
+    private static final String SUBTASK = AgentExecution.SUBTASK_WORK;
+    private static final String TURN = AgentExecution.TURN_WORK;
     private static final String ACTION = "action:";
     private static final String OFFER = "offer:";
 
 
     /** 그 실행이 브라우저 차례 줄에 서는 열쇠다. */
     public static String of(AgentExecution execution) {
-        return execution.subtaskId() != null ? subtask(execution.subtaskId()) : root(execution.treeRootId());
+        return execution.browserWork();
     }
 
 

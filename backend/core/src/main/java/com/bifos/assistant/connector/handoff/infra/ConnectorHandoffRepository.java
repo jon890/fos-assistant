@@ -109,7 +109,8 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
     /** 해당 차례에서 화면을 받은 뒤 만들었고 아직 끝나지 않은 승인 후보다. */
     @Query("""
             select a from ConnectorAction a
-            where a.userId = :userId and a.createdAt >= :since and a.status in (PENDING, EXECUTING, WAITING)
+            where a.userId = :userId and a.createdAt >= :since
+              and (a.status in (PENDING, EXECUTING, WAITING) or (a.status in (SUCCEEDED, FAILED, UNKNOWN) and a.resultDeliveredAt is null))
               and exists (select e.id from AgentExecution e where e.userId = :userId and e.id = a.originExecutionId
                 and ((:subtaskId is not null and e.subtaskId = :subtaskId)
                   or (e.subtaskId is null and (e.id = :rootId or e.rootExecutionId = :rootId))))
@@ -334,7 +335,7 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
 
 
     /**
-     * 그 사용자의 열린 넘기기 가운데 대화가 있고 {@code since} 뒤에 생긴 것이다. 조건은 {@code ConnectorActionRepository.existsOpenHandoffSince} 와 같다. 브라우저 넘기기 카드가
+     * 그 사용자의 열린 넘기기 가운데 대화가 있고 {@code since} 뒤에 생긴 것이다. 브라우저 넘기기 카드가
      * 사람 차지를 만드는지 볼 때 쓴다(docs/features/browser/browser-lock/design.md 의 「주인 판정」).
      */
     @Query("""

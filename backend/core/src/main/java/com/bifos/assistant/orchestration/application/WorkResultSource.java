@@ -274,7 +274,7 @@ public class WorkResultSource implements AutoTurnResultSource {
         return new AutoTurnResult(String.valueOf(workId), null, input.toString(), null, false, null, rows.getFirst().promoted(),
             rows.stream().anyMatch(row -> fromUnattendedWork(row)),
             rows.stream().anyMatch(row -> viewOnly(row)),
-            rows.stream().allMatch(DelegatedSubtask::evaluation));
+            rows.stream().allMatch(DelegatedSubtask::evaluation), null);
     }
 
 

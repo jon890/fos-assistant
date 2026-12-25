@@ -14,6 +14,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static org.mockito.Mockito.clearInvocations;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.LoginApprovals;
 import com.bifos.assistant.browser.login.application.LoginCardFollow;
@@ -77,7 +78,7 @@ class HandoffLoginSignalsTest {
     @BeforeEach
     @SuppressWarnings("unchecked")
     void setUp() {
-        when(gate.enterCard(anyLong())).thenReturn(true);
+        when(gate.enterCard(any())).thenReturn(true);
         when(turns.touched(any())).thenReturn(true);
         doAnswer(call -> {
             ((Consumer<TransactionStatus>)call.getArgument(0)).accept(mock(TransactionStatus.class));
@@ -166,6 +167,7 @@ class HandoffLoginSignalsTest {
         api.closeFinished(HANDOFF, OWNER.id());
         verify(buttons).closeByServer(OWNER, open);
 
+        clearInvocations(buttons);
         ConnectorAction closed = mock(ConnectorAction.class);
         when(closed.userId()).thenReturn(OWNER.id());
         ActionHandoff done = mock(ActionHandoff.class);

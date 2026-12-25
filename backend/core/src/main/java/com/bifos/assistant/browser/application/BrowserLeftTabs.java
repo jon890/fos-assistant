@@ -43,7 +43,7 @@ public class BrowserLeftTabs {
      * DECISION5).
      */
     public boolean gone(BrowserKey browserKey, String tab, Instant since) {
-        Optional<UserBrowser> found = browsers.findByUserId(browserKey.userId());
+        Optional<UserBrowser> found = browsers.find(browserKey);
         if (found.isEmpty() || !runningSince(found.get(), since)) {
             return true;
         }
@@ -72,15 +72,15 @@ public class BrowserLeftTabs {
      */
     public Optional<LeftTabUrls> urls(BrowserKey browserKey) {
         try {
-            Optional<UserBrowser> found = browsers.findByUserId(browserKey.userId())
-                .filter(browser -> browser.status() == UserBrowserStatus.RUNNING && browser.screenSince() != null);
+            Optional<UserBrowser> found = browsers.find(browserKey)
+                .filter(browser -> browser.status() == UserBrowserStatus.RUNNING && browser.startedAt() != null);
             Optional<Target> endpoint = found.flatMap(this::target);
             if (endpoint.isEmpty()) {
                 return Optional.empty();
             }
             Map<String, String> byTab = new HashMap<>();
             targets.windows(endpoint.get()).stream().filter(target -> target.url() != null).forEach(target -> byTab.putIfAbsent(target.id(), target.url()));
-            return Optional.of(new LeftTabUrls(found.get().screenSince(), byTab));
+            return Optional.of(new LeftTabUrls(found.get().startedAt(), byTab));
         } catch (RuntimeException ex) {
             log.warn("남긴 탭의 주소를 읽지 못했다 userId={} kind={}", browserKey.userId(), ex.getClass().getSimpleName());
             return Optional.empty();
@@ -93,7 +93,7 @@ public class BrowserLeftTabs {
      */
     public void close(BrowserKey browserKey, String tab, Instant since) {
         try {
-            Optional<UserBrowser> found = browsers.findByUserId(browserKey.userId()).filter(browser -> runningSince(browser, since));
+            Optional<UserBrowser> found = browsers.find(browserKey).filter(browser -> runningSince(browser, since));
             Optional<Target> endpoint = found.flatMap(this::target);
             if (endpoint.isPresent()) {
                 List<CdpTarget> pages = targets.windows(endpoint.get());
@@ -116,6 +116,6 @@ public class BrowserLeftTabs {
 
 
     private static boolean runningSince(UserBrowser browser, Instant since) {
-        return browser.status() == UserBrowserStatus.RUNNING && browser.screenSince() != null && !browser.screenSince().isAfter(since);
+        return browser.status() == UserBrowserStatus.RUNNING && browser.startedAt() != null && !browser.startedAt().isAfter(since);
     }
 }

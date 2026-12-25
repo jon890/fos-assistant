@@ -1,5 +1,7 @@
 package com.bifos.assistant.browser.application;
 
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import java.util.UUID;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import com.bifos.assistant.shared.concurrent.VirtualThreadBackgroundTasks;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -28,7 +30,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
-import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -67,9 +68,9 @@ class BrowserScreensTest {
         screens = new BrowserScreens(remote, new VirtualThreadBackgroundTasks(), usage, new BrowserAgentTabs(), TestBrowserOwners.human(), () -> Duration.ofMinutes(30), Duration.ofHours(1));
         runtime = new FakeBrowserRuntime();
         service = service(repository);
-        sweeper = new UserBrowserSweeper(service, screens, repository, runtime, usage, userId -> true, (userId, since) -> false, event -> {
+        sweeper = new UserBrowserSweeper(service, screens, repository, runtime, usage, userId -> true, (browserKey, since) -> false, event -> {
         },
-            LiveProperties.fixed(BrowserProperties.class, properties()), Clock.systemUTC(), FakeBrowserService.ready(), mock(PlatformTransactionManager.class), revivalOf(service));
+            LiveProperties.fixed(BrowserProperties.class, properties()), Clock.systemUTC(), FakeBrowserService.ready(), mock(BrowserProfileStore.class), mock(PlatformTransactionManager.class), revivalOf(service));
     }
 
 
@@ -86,8 +87,8 @@ class BrowserScreensTest {
         RecordingScreenSink first = new RecordingScreenSink();
         RecordingScreenSink second = new RecordingScreenSink();
 
-        screens.open(1L, 201L, CARD, new Target("container", CDP), first);
-        screens.open(1L, 201L, CARD, new Target("container", CDP), second);
+        screens.open(1L, browser(201L), CARD, new Target("container", CDP), first);
+        screens.open(1L, browser(201L), CARD, new Target("container", CDP), second);
 
         assertThat(first.completed).isTrue();
         assertThat(first.data("closed")).containsExactly(Map.of("reason", "replaced"));
@@ -98,9 +99,9 @@ class BrowserScreensTest {
 
 
     @Test
-    @DisplayName("열린 화면이 없거나 남의 화면만 있으면 입력은 BROWSER_SCREEN_CLOSED 다")
+    @DisplayName("남의 화면이거나 다른 카드로 연 화면이면 입력은 BROWSER_SCREEN_CLOSED 다")
     void rejectsInputWithoutOwnScreen() {
-        screens.open(1L, 201L, CARD, new Target("container", CDP), new RecordingScreenSink());
+        screens.open(1L, browser(201L), CARD, new Target("container", CDP), new RecordingScreenSink());
         BrowserScreenInput reload = new BrowserScreenInput(Kind.RELOAD, null, 0, 0, 0, null, null, null, 0, 0);
 
         assertThatThrownBy(() -> screens.input(202L, CARD, reload))
@@ -118,7 +119,7 @@ class BrowserScreensTest {
     void failsWhenAttachFails() {
         remote.failConnect = true;
 
-        assertThatThrownBy(() -> screens.open(1L, 201L, CARD, new Target("container", CDP), new RecordingScreenSink()))
+        assertThatThrownBy(() -> screens.open(1L, browser(201L), CARD, new Target("container", CDP), new RecordingScreenSink()))
             .isInstanceOfSatisfying(
                 ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_START_FAILED));
         assertThat(screens.isOpen(1L)).isFalse();
@@ -127,16 +128,16 @@ class BrowserScreensTest {
 
 
     @Test
-    @DisplayName("화면을 열면 브라우저를 켜고, 끄면 화면에 stopped 를 보내고 닫는다")
+    @DisplayName("켜진 브라우저의 화면을 열었다가 브라우저를 끄면 화면에 stopped 를 보내고 닫는다")
     void stopClosesScreen() {
-        Long id = service.create(201L).id();
+        Long id = seat(201L);
         RecordingScreenSink sink = new RecordingScreenSink();
 
-        service.openScreen(201L, CARD, service.ensureRunning(201L), sink);
+        service.openScreen(browser(201L), CARD, service.ensureRunning(browser(201L)), sink);
         assertThat(status(201L)).isEqualTo(UserBrowserStatus.RUNNING);
         assertThat(screens.isOpen(id)).isTrue();
 
-        service.stop(201L);
+        service.stopById(id);
 
         assertThat(sink.completed).isTrue();
         assertThat(sink.data("closed")).containsExactly(Map.of("reason", "stopped"));
@@ -148,9 +149,9 @@ class BrowserScreensTest {
     @Test
     @DisplayName("화면이 열려 있으면 유휴 시간이 지나도 자동 중지하지 않고 화면이 닫히면 멈춘다")
     void keepsBrowserWhileScreenIsOpen() {
-        Long id = service.create(201L).id();
+        Long id = seat(201L);
         RecordingScreenSink sink = new RecordingScreenSink();
-        service.openScreen(201L, CARD, service.ensureRunning(201L), sink);
+        service.openScreen(browser(201L), CARD, service.ensureRunning(browser(201L)), sink);
         ageActivity(id, Duration.ofMinutes(11));
 
         sweeper.sweep();
@@ -165,17 +166,17 @@ class BrowserScreensTest {
     @Test
     @DisplayName("화면을 열 때 활동 기록이 실패하면 화면을 열지 않고 사용 핸들도 남기지 않는다")
     void opensNoScreenWhenTouchFails() {
-        Long id = service.create(201L).id();
-        service.start(201L);
+        Long id = seat(201L);
+        service.start(browser(201L));
         ageActivity(id, Duration.ofMinutes(2));
         UserBrowserRepository failing = mock(UserBrowserRepository.class, AdditionalAnswers.delegatesTo(repository));
         doThrow(new DataAccessResourceFailureException("database is down"))
             .when(failing)
             .save(any());
 
-        BrowserEndpoint endpoint = service.ensureRunning(201L);
+        BrowserEndpoint endpoint = service.ensureRunning(browser(201L));
 
-        assertThatThrownBy(() -> service(failing).openScreen(201L, CARD, endpoint, new RecordingScreenSink()))
+        assertThatThrownBy(() -> service(failing).openScreen(browser(201L), CARD, endpoint, new RecordingScreenSink()))
             .isInstanceOf(DataAccessResourceFailureException.class);
         assertThat(screens.isOpen(id)).isFalse();
         assertThat(usage.inUse(id)).isFalse();
@@ -186,9 +187,9 @@ class BrowserScreensTest {
     @Test
     @DisplayName("상태 맞추기가 컨테이너가 사라진 RUNNING 을 STOPPED 로 되돌리면 그 화면에 stopped 를 보내고 닫는다")
     void reconcileClosesScreenOfVanishedContainer() {
-        Long id = service.create(201L).id();
+        Long id = seat(201L);
         RecordingScreenSink sink = new RecordingScreenSink();
-        service.openScreen(201L, CARD, service.ensureRunning(201L), sink);
+        service.openScreen(browser(201L), CARD, service.ensureRunning(browser(201L)), sink);
         jdbc.update(
             "UPDATE user_browser SET updated_at = ? WHERE id = ?",
             Timestamp.from(Instant.now().minus(Duration.ofMinutes(1))),
@@ -207,11 +208,12 @@ class BrowserScreensTest {
     @Test
     @DisplayName("다른 요청자와 같은 주소를 재사용한 옛 컨테이너에는 화면을 열지 않는다")
     void validatesOwnerAndContainer() {
-        BrowserEndpoint endpoint = service.ensureRunning(201L);
+        seat(201L);
+        BrowserEndpoint endpoint = service.ensureRunning(browser(201L));
         BrowserEndpoint stale = new BrowserEndpoint(endpoint.browserId(), endpoint.cdp(), "previous");
-        assertThatThrownBy(() -> service.openScreen(202L, CARD, endpoint, new RecordingScreenSink()))
+        assertThatThrownBy(() -> service.openScreen(browser(202L), CARD, endpoint, new RecordingScreenSink()))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_START_FAILED));
-        assertThatThrownBy(() -> service.openScreen(201L, CARD, stale, new RecordingScreenSink()))
+        assertThatThrownBy(() -> service.openScreen(browser(201L), CARD, stale, new RecordingScreenSink()))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_START_FAILED));
         assertThat(remote.connected).isNull();
         assertThat(usage.inUse(endpoint.browserId())).isFalse();
@@ -231,7 +233,7 @@ class BrowserScreensTest {
 
 
     private UserBrowserStatus status(Long userId) {
-        return repository.findByUserId(userId).orElseThrow().status();
+        return repository.find(browser(userId)).orElseThrow().status();
     }
 
 
@@ -285,5 +287,11 @@ class BrowserScreensTest {
     /** 상태 맞추기가 서비스가 거듭 죽어 끝난 컨테이너를 넘길 진입점이다. */
     private UserBrowserRevival revivalOf(UserBrowserService browsers) {
         return UserBrowserServiceTestFactory.revival(browsers, repository, runtime);
+    }
+
+
+    /** 그 사용자의 일에 자리를 배정하고 그 번호를 돌려준다. */
+    private Long seat(Long userId) {
+        return UserBrowserServiceTestFactory.seat(repository, userId);
     }
 }

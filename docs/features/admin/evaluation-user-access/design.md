@@ -78,7 +78,7 @@
 | 평가 사용자 | 주인이 평가 사용자인 줄(그룹 상관없이 전체) | `BrowserShares.EVALUATION_MAX_RUNNING` 의 한 대 |
 
 - `STARTING`, `RUNNING`, 끄다 실패해 컨테이너가 남은 `FAILED` 줄은 주인 쪽 몫에 센다(이 문서 DECISION3).
-- 넘으면 지금과 같은 `BROWSER_CAPACITY` 다. 다른 그룹의 평가 사용자 브라우저가 이미 켜져 있으면 두 번째 평가 사용자도 이 오류를 받는다.
+- 넘으면 자리를 기다린다. 다른 그룹의 평가 사용자 브라우저가 이미 켜져 있으면 두 번째 평가 사용자도 기다린다([일마다 브라우저 흐름](../../browser/browser-per-subtask/flow.md)).
 - `UserBrowserRepository` 가 사용자 번호로 `app_user` 의 평가 표시를 확인한다. 가족 몫은 `not exists` 로 세므로 주인 행이 없는 줄도 가족 몫에 들어간다. 쿼리는 [rule-50](../../../code-rules/rule-50.md) 을 따른다.
 - 평가 몫 상한을 설정 값으로 두지 않는다. 스펙 DECISION13 이 "한 대" 로 정했고, 바꾸려면 스펙을 고쳐야 한다.
 

@@ -155,8 +155,8 @@ class SavedLoginsTest {
 
 
     @Test
-    @DisplayName("바로 로그인의 줄 요약은 값 없이 스위치, 쓸 수 있는가, 방식, 시도 수를 주고, 여러 사이트가 함께 쓰는 제공자 줄의 시도가 한 줄에 쌓여 3번째에 쓸 수 없게 된다")
-    void rowSummariesShareProviderAttempts() {
+    @DisplayName("바로 로그인의 줄 요약은 값 없이 스위치, 쓸 수 있는가, 방식을 준다")
+    void rowSummariesHideValues() {
         Long owner = user();
         savedLogins.save(owner, "google.com", "accounts.google.com", credentials(USERNAME, PASSWORD));
         savedLogins.rememberProvider(owner, "linkedin.com", "www.linkedin.com", KAKAO);
@@ -169,14 +169,6 @@ class SavedLoginsTest {
         assertThat(rows.get("linkedin.com").valuesUsable()).isFalse();
         assertThat(rows.get("linkedin.com").method().label()).isEqualTo("카카오로 로그인");
         assertThat(String.valueOf(rows)).doesNotContain(USERNAME, PASSWORD);
-
-        // LinkedIn 과 다른 사이트가 같은 Google 줄을 꺼내 시도를 센다
-        for (int i = 0; i < 3; i++) {
-            savedLogins.markAttempt(owner, "google.com");
-        }
-        ReloginOrder.Row google = savedLogins.rows(owner, List.of("google.com")).get("google.com");
-        assertThat(google.recentAttempts()).isEqualTo(3);
-        assertThat(google.valuesUsable()).isFalse();
     }
 
 
@@ -359,8 +351,8 @@ class SavedLoginsTest {
             .isEqualTo(SaveOutcome.SAVED);
 
         jdbc.update("""
-            INSERT INTO user_browser (user_id, status, profile_key, created_at, updated_at, version)
-            VALUES (?, 'STOPPED', ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0)
+            INSERT INTO user_browser (user_id, status, profile_key, created_at, updated_at, version, seat_no)
+            VALUES (?, 'STOPPED', ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0, 1)
             """, owner, String.format("%064x", owner));
         new TransactionTemplate(transactions).executeWithoutResult(status -> browserPurge.purgeUser(owner));
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM user_browser WHERE user_id = ?", Integer.class, owner)).isZero();
@@ -421,24 +413,21 @@ class SavedLoginsTest {
 
 
     @Test
-    @DisplayName("다시 로그인은 값이 있고 켜진 READY 줄만 쓰고, 시도와 사용, 확실히 틀린 비밀번호를 기록한다")
+    @DisplayName("다시 로그인은 값이 있고 켜진 READY 줄만 쓰고, 사용과 확실히 틀린 비밀번호를 기록한다")
     void reloginTargetAndRecords() {
         Long owner = user();
         savedLogins.save(owner, "naver.com", "nid.naver.com", credentials(USERNAME, PASSWORD));
 
         assertThat(savedLogins.target(owner, "naver.com")).hasValueSatisfying(target -> {
             assertThat(target.loginHost()).isEqualTo("nid.naver.com");
-            assertThat(target.recentAttempts()).isZero();
         });
         LoginCredentials opened = savedLogins.open(owner, "naver.com", Set.of("username", "password")).orElseThrow();
         assertThat(new String(opened.password(), StandardCharsets.UTF_8)).isEqualTo(PASSWORD);
         assertThat(new String(opened.username(), StandardCharsets.UTF_8)).isEqualTo(USERNAME);
 
-        savedLogins.markAttempt(owner, "naver.com");
         savedLogins.record(owner, "naver.com", SavedLoginEvent.USED, null);
         BrowserSavedLogin used = repository.findByUserIdAndSite(owner, "naver.com").orElseThrow();
         assertThat(used.lastUsedAt()).isNotNull();
-        assertThat(savedLogins.target(owner, "naver.com").orElseThrow().recentAttempts()).isEqualTo(1);
 
         savedLogins.record(owner, "naver.com", SavedLoginEvent.FAILED, SavedLoginReason.WRONG_UNSURE);
         assertThat(savedLogins.target(owner, "naver.com")).isPresent();

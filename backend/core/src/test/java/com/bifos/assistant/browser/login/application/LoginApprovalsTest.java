@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyDouble;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -603,7 +602,7 @@ class LoginApprovalsTest {
         assertThat(state.approval()).isNull();
         verify(driver).reopen(browser(OWNER), tab);
         verify(fill).card(any(), eq(login), eq(LoginStep.CREDENTIALS));
-        verify(saved, never()).markAttempt(anyLong(), anyString());
+
         assertThat(logins.view(browser(OWNER), key, STUCK, ORIGIN).refusedReason()).as("사람이 다시 요청했으면 앞 거절의 까닭은 사라진다").isNull();
     }
 

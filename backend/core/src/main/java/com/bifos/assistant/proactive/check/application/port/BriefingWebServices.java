@@ -30,20 +30,13 @@ public interface BriefingWebServices {
     void readAgain(Long userId, String webId);
 
 
-    /** 서비스마다의 시간 상한과 자리 기다림이다. */
     /** 브리핑이 읽은 결과로 「로그인 필요」 표시를 고친다. 값이 참이면 켜고 거짓이면 끈다. 그사이 지운 항목은 건너뛴다. */
     void markLogin(Long userId, Map<String, Boolean> loginRequired);
 
 
-    Limits limits();
+    /** 서비스 하나를 읽는 시간 상한이다. 그 서비스의 첫 열기 시도부터 센다. */
+    Duration readLimit();
 
-
-    /**
-     * @param readLimit 서비스 하나를 읽는 시간 상한. 그 서비스의 첫 열기 시도부터 센다
-     * @param capacityWait 브라우저를 켤 자리가 없을 때 한 번의 열기가 기다리는 상한
-     */
-    record Limits(Duration readLimit, Duration capacityWait) {
-    }
 
     /**
      * [이어 하기] 읽기 turn 의 범위다.

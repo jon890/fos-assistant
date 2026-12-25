@@ -159,7 +159,7 @@ public class ProviderSteps {
             if (!watch.ready()) {
                 return Optional.empty();
             }
-            Optional<Instant> inputBefore = screenInput(entry.userId);
+            Optional<Instant> inputBefore = screenInput(entry.browserKey);
             entry.pressed();
             if (!elements.pressLabel(browserKey, entry.tab, entry.site, chosen.name(), chosen.label())) {
                 return Optional.empty();
@@ -244,8 +244,8 @@ public class ProviderSteps {
 
 
     /** 사람이 원격 화면에 마지막으로 입력한 시각이다. 이 카드의 "화면 열기" 가 아닌 다른 화면의 입력도 든다. */
-    Optional<Instant> screenInput(Long userId) {
-        return owners.lastHumanInput(userId);
+    Optional<Instant> screenInput(BrowserKey browserKey) {
+        return owners.lastHumanInput(browserKey);
     }
 
 
@@ -254,7 +254,7 @@ public class ProviderSteps {
      * 화면을 새로 열지 않는다. 그 입력으로 끝난 로그인에 카드의 값을 저장하지 않는 것은 {@link LoginEntry} 가 입력 시각으로 지킨다.
      */
     private void noteScreenInput(LoginEntry entry) {
-        if (entry.provider != null && !entry.provider.inputBefore.equals(screenInput(entry.userId))) {
+        if (entry.provider != null && !entry.provider.inputBefore.equals(screenInput(entry.browserKey))) {
             entry.provider.screenUsed = true;
         }
     }
@@ -430,7 +430,7 @@ public class ProviderSteps {
         try {
             driver.loginOpeners(entry.browserKey, entry.tab.tab()).forEach((tab, opener) -> {
                 if (opener.equals(entry.tab.tab()) && !entry.provider.popups.containsKey(tab)) {
-                    entry.provider.popups.put(tab, loginHold.guard(entry.userId, tab));
+                    entry.provider.popups.put(tab, loginHold.guard(entry.browserKey, tab));
                 }
             });
         } catch (RuntimeException ex) {
@@ -479,7 +479,7 @@ public class ProviderSteps {
             Set<String> alive = driver.loginPages(entry.browserKey, entry.tab.tab()).stream().map(CdpTarget::id).collect(Collectors.toSet());
             for (String popup : watch.created()) {
                 if (alive.contains(popup) && !stage.popups.containsKey(popup)) {
-                    stage.popups.put(popup, loginHold.guard(entry.userId, popup));
+                    stage.popups.put(popup, loginHold.guard(entry.browserKey, popup));
                 }
             }
             stage.accountStep |= watch.accountStep();
@@ -707,7 +707,7 @@ public class ProviderSteps {
         if (host.isEmpty()) {
             return false;
         }
-        BrowserUsageHandle hold = loginHold.hold(entry.userId, browserId, site -> LoginSites.cookieDomain(site, host));
+        BrowserUsageHandle hold = loginHold.hold(entry.browserKey, browserId, site -> LoginSites.cookieDomain(site, host));
         if (stage.account != null) {
             stage.account.release().close();
         }

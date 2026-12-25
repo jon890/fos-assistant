@@ -32,6 +32,7 @@ import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.testsupport.TestExecutions;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -71,7 +72,7 @@ class BriefingBrowserScopeTest {
         when(hermes.runTimeout()).thenReturn(Duration.ofMinutes(15));
         LiveProperties<HermesProperties> live = mock(LiveProperties.class);
         when(live.current()).thenReturn(hermes);
-        when(services.limits()).thenReturn(new BriefingWebServices.Limits(Duration.ofMinutes(5), Duration.ofSeconds(20)));
+        when(services.readLimit()).thenReturn(Duration.ofMinutes(5));
         when(services.enabled(OWNER.id())).thenReturn(List.of(CALENDAR, NEWS));
         when(services.resumed(anyLong(), anyLong())).thenReturn(Optional.empty());
         when(checks.checkOf(any())).thenReturn(Optional.empty());
@@ -353,7 +354,7 @@ class BriefingBrowserScopeTest {
 
 
     private static AgentExecution execution(long id, Long rootId) {
-        AgentExecution origin = mock(AgentExecution.class);
+        AgentExecution origin = TestExecutions.execution();
         when(origin.id()).thenReturn(id);
         when(origin.treeRootId()).thenReturn(rootId == null ? id : rootId);
         when(origin.startedAt()).thenReturn(START);

@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.chat.conversation.application.ConversationEntry;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
@@ -103,8 +104,8 @@ public class HandoffLoginContinuation implements HeldContinuations {
         boolean closed = false;
         try {
             TurnHandle handle = turns.open(user.id(), conversationId);
-            // 카드를 닫은 뒤 이어 가는 turn 의 루트 실행이 생길 때까지 카드를 띄운 실행의 브라우저 차례 자리를 붙잡는다
-            Optional<String> held = loginTurns.hold(user.id(), continuation.originExecutionId());
+            // 카드를 닫은 뒤 이어 가는 turn 의 루트 실행이 생길 때까지 카드를 띄운 일의 브라우저 자리를 붙잡는다
+            Optional<BrowserKey> held = loginTurns.hold(user.id(), continuation.originExecutionId());
             try {
                 if (!continuation.close().getAsBoolean()) {
                     return HandoffCloseResult.ALREADY_CLOSED;
@@ -115,7 +116,7 @@ public class HandoffLoginContinuation implements HeldContinuations {
                 return HandoffCloseResult.RESUMED;
             } finally {
                 if (!started) {
-                    held.ifPresent(key -> loginTurns.release(user.id(), key));
+                    held.ifPresent(loginTurns::release);
                     turns.close(handle);
                 }
             }
@@ -251,16 +252,16 @@ public class HandoffLoginContinuation implements HeldContinuations {
     }
 
 
-    private void run(LoginContinuationRequest continuation, TurnHandle handle, Admission admission, Optional<String> held) {
+    private void run(LoginContinuationRequest continuation, TurnHandle handle, Admission admission, Optional<BrowserKey> held) {
         Long conversationId = continuation.conversationId();
         Long userId = continuation.user().id();
         boolean[] started = new boolean[1];
         try (admission) {
             // 카드 로그인이 잠금을 놓은 뒤에 비서를 깨운다. 먼저 깨우면 첫 화면 도구가 로그인 진행 중으로 거절된다
-            loginTurns.awaitLoginSettled(userId);
+            loginTurns.awaitLoginSettled(userId, continuation.originExecutionId());
             chat.runContinuation(continuation.user(), conversationId, handle, continuation.text(), continuation.originExecutionId(),
                 event -> {
-                    // 루트 실행이 생기면 Hermes 로 보내기 전에 카드를 띄운 turn 의 브라우저 차례 자리를 물려받는다
+                    // 루트 실행이 생기면 Hermes 로 보내기 전에 카드를 띄운 turn 의 범위를 잇는다
                     if (ChatEvent.STARTED.equals(event.type())) {
                         started[0] = true;
                         loginTurns.continued(continuation.user().id(), continuation.originExecutionId(), event.executionId());
@@ -277,8 +278,8 @@ public class HandoffLoginContinuation implements HeldContinuations {
             if (!started[0]) {
                 giveBack(continuation);
             }
-            // 넘기기 전에 끝났으면 붙잡은 자리를 놓는다. 이미 넘겼으면 놓을 것이 없다
-            held.ifPresent(key -> loginTurns.release(userId, key));
+            // 붙잡은 자리를 놓는다. 이어 간 실행이 끝났으면 자리를 다시 본다
+            held.ifPresent(loginTurns::release);
             turns.close(handle);
         }
     }

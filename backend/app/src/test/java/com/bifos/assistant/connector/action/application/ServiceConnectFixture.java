@@ -40,7 +40,7 @@ public final class ServiceConnectFixture {
         when(pages.screen(any(), any(), any(), any(), anyBoolean())).thenReturn(new LoginScreenCheck(ScreenVerdict.LOGIN, url, true, site));
         return new ServiceConnects(beans.getBean(AgentExecutionRepository.class), beans.getBean(ConnectorActionRepository.class),
             beans.getBean(ConnectorActionBodies.class), tabs, beans.getBean(BrowserLeftTabs.class), pages, beans.getBean(ConnectorSiteOwners.class),
-            beans.getBean(ServiceConnectTabs.class), beans.getBean(BrowserLoginRequester.class), beans.getBean(ConnectorActionSignals.class),
+            beans.getBean(ServiceConnectTabs.class), beans.getBean(BrowserLoginRequester.class), beans.getBean(CardBrowserKeys.class), beans.getBean(ConnectorActionSignals.class),
             beans.getBean(ConversationNotices.class), beans.getBean(TransactionTemplate.class), beans.getBean(Clock.class),
             beans.getBean(HandoffOpenings.class));
     }

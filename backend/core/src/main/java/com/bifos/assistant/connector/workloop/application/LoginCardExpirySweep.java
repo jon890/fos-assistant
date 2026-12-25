@@ -1,5 +1,8 @@
 package com.bifos.assistant.connector.workloop.application;
 
+import com.bifos.assistant.browser.lock.application.dto.BrowserOwner;
+import com.bifos.assistant.browser.lock.application.BrowserOwnership;
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
@@ -49,6 +52,7 @@ public class LoginCardExpirySweep {
     private final CardLoginFinish loginFinish;
     private final BrowserTurns turns;
     private final BrowserHumanCharge humanCharge;
+    private final BrowserOwnership owners;
     private final ReloginGate gate;
     private final TransactionTemplate transactions;
     private final Clock clock;
@@ -113,15 +117,16 @@ public class LoginCardExpirySweep {
 
     /** @return 조건부 닫기와 관련 하위 작업 전이를 처음 적용했으면 참 */
     boolean expire(ConnectorAction action, Instant cutoff) {
-        if (!gate.enterExpiry(action.userId())) {
+        BrowserKey browserKey = keys.of(action);
+        if (!gate.enterExpiry(browserKey)) {
             return false;
         }
         try {
-            if (LoginCardDispatch.CONFIRMED.equals(action.loginDispatch()) || loginFinish.loggedIn(keys.of(action), action.publicId())) {
+            if (LoginCardDispatch.CONFIRMED.equals(action.loginDispatch()) || loginFinish.loggedIn(browserKey, action.publicId())) {
                 logins.closeFinished(action.publicId(), action.userId());
                 return false;
             }
-            if (paymentExecution(action) || protectedScreen(action.userId(), cutoff)) {
+            if (paymentExecution(action) || protectedScreen(browserKey, cutoff)) {
                 return false;
             }
             // 막힘 표시를 줄에 적지 못했어도 진행 기록에 남은 표시로 다시 열기를 막는다
@@ -171,17 +176,18 @@ public class LoginCardExpirySweep {
             }
             // 외부 브라우저 정리는 커밋 밖에서 한다. 실패하면 다음 점검이 저장된 닫힘을 다시 읽어 보호한다.
             loginFinish.release(action.publicId(), false);
-            turns.refresh(action.userId());
+            turns.refresh(browserKey);
             return true;
         } finally {
-            gate.leaveExpiry(action.userId());
+            gate.leaveExpiry(browserKey);
         }
     }
 
 
-    private boolean protectedScreen(Long userId, Instant cutoff) {
-        var charge = humanCharge.read(userId);
-        return charge.approved() || charge.human() && charge.activeAt() != null && charge.activeAt().isAfter(cutoff);
+    private boolean protectedScreen(BrowserKey browserKey, Instant cutoff) {
+        var charge = humanCharge.read(browserKey);
+        return owners.owner(browserKey) == BrowserOwner.APPROVED
+            || charge.human() && charge.activeAt() != null && charge.activeAt().isAfter(cutoff);
     }
 
 

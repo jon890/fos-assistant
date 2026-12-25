@@ -508,7 +508,6 @@ class DelegatedAskPickTest extends SubtaskTestSupport {
         assertThat(asks.waiting(dad.id(), origin.conversationId())).extracting(ask -> ask.askId()).containsExactly(first);
         assertThat(asks.views(List.of(first, second), works.of(dad.id(), origin.conversationId())))
             .filteredOn(view -> view.state() == AskState.OPEN).extracting(view -> view.askId()).containsExactly(first);
-        assertThat(askRows.existsOpenSince(dad.id(), Instant.EPOCH)).isTrue();
         assertThat(askRows.hasOpenForBrowser(dad.id(), line.id(), origin.id(), Instant.EPOCH)).isTrue();
         assertThat(unread()).as("사용자가 읽은 알림과 구분하지 못하므로 되살리지 않는다").isZero();
         jdbc.update("UPDATE agent_execution SET ask_notified_at = NULL WHERE id IN (?, ?)", first, second);

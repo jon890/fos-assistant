@@ -147,7 +147,7 @@ Gmail의 WRITE 도구가 이 항목을 선언한다.
 
 플러그인에 사용자 브라우저 주소를 주지 않는다. 화면을 다루는 작업은 비서의 범용 브라우저 도구와 공용 playbook으로 옮긴다. 이전 설정을 지우는 선언은 아래 `retired_owner_browser_env`를 본다.
 
-- 브라우저에서 사람이 직접 입력해야 할 때의 처리와 잠금은 [브라우저 잠금 흐름](../docs/features/browser/browser-lock/flow.md)을 따른다.
+- 브라우저에서 사람이 직접 입력해야 할 때의 처리와 잠금은 [일마다 브라우저 흐름](../docs/features/browser/browser-per-subtask/flow.md)을 따른다.
 - 연결 칸(token 같은 비밀값)이 비었거나 서비스가 그 값을 거절해 멈추면, 승인 없이 도는 읽기 도구는 오류 대신 `isError` 없는 결과에 `status: "HUMAN_ACTION_REQUIRED"`, `message`, 탭 없는 `handoff: {code, need: "connection"}` 을 넣는다. 대화에 연결 카드가 떠서 지금 연결 저장 경로로 값을 받는다. 어느 칸이 필요한지는 Control Plane 이 선언과 연결 상태로 정한다. 승인을 거쳐 Control Plane 이 실행하는 도구는 결과가 fos-ctx 를 지나지 않아 지금처럼 오류로 둔다([대화 안 로그인 설계](../docs/features/browser/in-chat-login/design.md) 의 "PR5 연결 칸을 대화에서 받기")
 
 ### MCP 서버

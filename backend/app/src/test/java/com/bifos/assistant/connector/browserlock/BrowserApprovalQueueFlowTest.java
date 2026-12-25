@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.browserlock;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.fail;
 import static org.mockito.Mockito.when;
@@ -153,59 +154,43 @@ class BrowserApprovalQueueFlowTest {
 
 
     @Test
-    @DisplayName("다른 일이 브라우저를 쓰는 중에 화면 조작 카드를 승인하면 줄 그대로 QUEUED 이고, 앞 일이 끝나면 차례가 와서 한 번 돈다")
+    @DisplayName("비서가 그 일의 브라우저를 조작하는 중에 화면 조작 카드를 승인하면 줄 그대로 QUEUED 이고, 비서가 조작을 놓으면 차례가 와서 한 번 돈다")
     void pageActCardQueuesUntilTurn() {
         UUID actionId = pageActCard();
-        browserTurns.request(dad.id(), "turn:" + (root.id() + 100_000), null, false);
+        BrowserKey work = BrowserTurnKeys.browser(root);
+        assertThat(browserTurns.request(work, false).granted()).isTrue();
 
         ConnectorActionView queued = actionService.approve(dad, actionId, null, false);
 
         assertThat(queued.status()).isEqualTo(ActionStatus.PENDING);
-        assertThat(queued.browserQueue()).isEqualTo(BrowserQueueView.queued(1));
-        assertThat(browserTurns.ahead(dad.id(), BrowserTurnKeys.action(actionId))).contains(1);
+        assertThat(queued.browserQueue()).isEqualTo(BrowserQueueView.queued(0));
+        assertThat(browserTurns.ahead(work)).contains(0);
         assertThat(actionService.listForConversation(dad, conversation.id())).filteredOn(view -> view.actionId().equals(actionId))
-            .extracting(ConnectorActionView::browserQueue).containsExactly(BrowserQueueView.queued(1));
+            .extracting(ConnectorActionView::browserQueue).containsExactly(BrowserQueueView.queued(0));
 
-        // 앞 일은 실행 줄이 없어 끝난 것으로 본다. 다시 보면 차례가 승인에 온다
-        browserTurns.refresh(dad.id());
+        browserTurns.release(work);
 
         assertThat(awaitStatus(actionId)).isNotEqualTo(ActionStatus.PENDING);
         // 실행이 끝나면 쥔 차례를 놓는다. 상태를 적은 뒤에 놓으므로 기다린다
         long deadline = System.nanoTime() + WAIT_LIMIT.toNanos();
-        while (browserTurns.holder(dad.id()).isPresent() && System.nanoTime() < deadline) {
+        while (browserTurns.actor(work).isPresent() && System.nanoTime() < deadline) {
             sleep();
         }
-        assertThat(browserTurns.holder(dad.id())).isEmpty();
+        assertThat(browserTurns.actor(work)).isEmpty();
     }
 
 
     @Test
-    @DisplayName("첫 인계에서 서버 시작 전에 만든 카드에만 재시작을 안내한다")
-    void firstPassDistinguishesCardsFromBeforeRestart() {
-        Instant startup = Instant.ofEpochMilli(context.getStartupDate());
-        Timestamp started = Timestamp.from(startup.minusSeconds(10));
-        jdbc.update("""
-            insert into user_browser (user_id, status, profile_key, version, started_at, created_at, updated_at)
-            values (?, 'RUNNING', ?, 0, ?, ?, ?)
-            """, dad.id(), "a".repeat(64), started, started, started);
-        clock.set(startup.plusSeconds(5));
-        browserTurns.request(dad.id(), "turn:" + root.id(), conversation.id(), false);
-        assertThat(browserTurns.resumeNote(dad.id(), startup.minusSeconds(1))).get().asString().contains("서버가 다시 시작");
-        assertThat(browserTurns.resumeNote(dad.id(), startup.plusSeconds(1))).get().asString().contains("다른 작업");
-    }
-
-
-    @Test
-    @DisplayName("화면 조작 카드를 만든 뒤 다른 작업이 화면을 쓰면 승인을 screen_passed 로 끝낸다")
+    @DisplayName("화면 조작 카드를 만든 뒤 그 일의 브라우저를 새로 켜면 승인을 screen_passed 로 끝낸다")
     void approvalExpiresWhenScreenPasses() {
         Instant now = Instant.parse("2026-12-01T04:00:00Z");
         clock.set(now);
         UUID actionId = pageActCard();
         Timestamp passed = Timestamp.from(now.plusSeconds(1));
         jdbc.update("""
-            insert into user_browser (user_id, status, profile_key, version, started_at, screen_passed_at, created_at, updated_at)
-            values (?, 'RUNNING', ?, 0, ?, ?, ?, ?)
-            """, dad.id(), "a".repeat(64), Timestamp.from(now.minusSeconds(1)), passed, passed, passed);
+            insert into user_browser (user_id, status, profile_key, version, started_at, created_at, updated_at, seat_no, work_key, assigned_at)
+            values (?, 'RUNNING', ?, 0, ?, ?, ?, 1, ?, ?)
+            """, dad.id(), "a".repeat(64), passed, passed, passed, BrowserTurnKeys.of(root), passed);
         clock.set(now.plusSeconds(2));
         var result = actionService.approve(dad, actionId, null, false);
         assertThat(result.status()).isEqualTo(ActionStatus.FAILED);

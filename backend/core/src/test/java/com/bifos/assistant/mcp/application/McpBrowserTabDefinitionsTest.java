@@ -64,10 +64,10 @@ class McpBrowserTabDefinitionsTest {
     @DisplayName("결과 글의 자리가 enum 과 어긋나면 기동 때 거절한다")
     void refusesWrongSlots() throws Exception {
         JsonNode resource = resource();
-        ((ObjectNode)resource.path("texts")).put(BrowserToolText.HUMAN_HELD_MESSAGE.id(), "사람이 화면을 쓰는 중이다. {wrong}.");
+        ((ObjectNode)resource.path("texts")).put(BrowserToolText.TAB_CRASHED_REPEATED_MESSAGE.id(), "화면이 연달아 멈췄다. {wrong}.");
 
         assertThatIllegalArgumentException().isThrownBy(() -> new McpBrowserTabDefinitions(resource, BrowserScreenTools.RULES))
-            .withMessageContaining(BrowserToolText.HUMAN_HELD_MESSAGE.id());
+            .withMessageContaining(BrowserToolText.TAB_CRASHED_REPEATED_MESSAGE.id());
     }
 
 

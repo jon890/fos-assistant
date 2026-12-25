@@ -77,7 +77,7 @@ class BrowserEntryPressTest {
 
     @BeforeEach
     void setUp() {
-        UserBrowser browser = UserBrowser.create(OWNER, "p7", Instant.parse("2026-12-12T00:00:00Z"));
+        UserBrowser browser = UserBrowser.seat(OWNER, 1, "p7", Instant.parse("2026-12-12T00:00:00Z"));
         ReflectionTestUtils.setField(browser, "id", 11L);
         RunningBrowser running = new RunningBrowser(browser, URI.create("http://192.0.2.10:9222"));
         when(tabs.running(browser(OWNER))).thenReturn(Optional.of(running));
@@ -188,7 +188,7 @@ class BrowserEntryPressTest {
     @Test
     @DisplayName("사람이 카드로 브라우저를 쓰고 있으면 서비스에 보내지 않는다")
     void heldBrowserIsNotPressed() {
-        when(owners.human(OWNER)).thenReturn(true);
+        when(owners.human(browser(OWNER))).thenReturn(true);
 
         assertThat(press()).isEqualTo(EntryPress.TAKEN);
 

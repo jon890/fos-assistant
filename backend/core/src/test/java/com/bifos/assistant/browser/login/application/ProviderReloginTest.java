@@ -35,7 +35,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -58,7 +57,6 @@ class ProviderReloginTest {
     private final SavedLogins saved = mock(SavedLogins.class);
     private final ProviderRelogin relogin = new ProviderRelogin(driver, steps, logins, fill, saved,
         new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class), mock(BrowserSavedLoginRepository.class)));
-    private final AtomicInteger started = new AtomicInteger();
     private final LoginTab loginTab = new LoginTab("LOGIN", "www.linkedin.com", () -> {
     });
     private LoginEntry entry;
@@ -71,12 +69,13 @@ class ProviderReloginTest {
         when(driver.open(browser(OWNER), STUCK)).thenReturn(Optional.of(loginTab));
         when(driver.progress(any(), anyString(), any(), anyDouble(), anySet())).thenReturn(LoginForm.Progress.FRESH);
         LoginMethod remembered = LoginMethod.provider(GOOGLE.label(), GOOGLE.name(), GOOGLE.site(), List.of()).confirmedByUser();
-        when(saved.rows(eq(OWNER), any())).thenReturn(Map.of("linkedin.com", new ReloginOrder.Row(true, false, remembered, 0)));
+        when(saved.rows(eq(OWNER), any())).thenReturn(Map.of("linkedin.com", new ReloginOrder.Row(true, false, remembered)));
     }
 
 
     private Relogin attempt() {
-        return relogin.attempt(entry, STUCK, GOOGLE, started::incrementAndGet);
+        return relogin.attempt(entry, STUCK, GOOGLE, () -> {
+        });
     }
 
 
@@ -114,7 +113,7 @@ class ProviderReloginTest {
     @Test
     @DisplayName("로그인 탭을 여는 사이 사이트 스위치가 꺼졌으면 누르지 않는다")
     void siteSwitchTurnedOff() {
-        when(saved.rows(eq(OWNER), any())).thenReturn(Map.of("linkedin.com", new ReloginOrder.Row(false, false, null, 0)));
+        when(saved.rows(eq(OWNER), any())).thenReturn(Map.of("linkedin.com", new ReloginOrder.Row(false, false, null)));
 
         Relogin result = attempt();
 
@@ -126,7 +125,7 @@ class ProviderReloginTest {
     @Test
     @DisplayName("로그인 탭을 여는 사이 사이트의 방식이 바뀌면 이전 제공자 단추를 누르지 않는다")
     void rememberedMethodChanged() {
-        when(saved.rows(eq(OWNER), any())).thenReturn(Map.of("linkedin.com", new ReloginOrder.Row(true, true, LoginMethod.site(), 0)));
+        when(saved.rows(eq(OWNER), any())).thenReturn(Map.of("linkedin.com", new ReloginOrder.Row(true, true, LoginMethod.site())));
 
         Relogin result = attempt();
 
@@ -146,7 +145,6 @@ class ProviderReloginTest {
 
         assertThat(result.next()).isTrue();
         assertThat(result.tab()).isNull();
-        assertThat(started).hasValue(1);
         verify(fill).record(OWNER, "linkedin.com", SavedLoginEvent.FAILED, SavedLoginReason.METHOD_MISSING);
     }
 

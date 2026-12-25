@@ -1,5 +1,8 @@
 package com.bifos.assistant.connector.approval.application;
 
+import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.ParameterizedTest;
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.connector.offer.application.PurchaseSubmissionRetries;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -55,8 +58,6 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /**
@@ -94,6 +95,8 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
     BrowserPageActs pageActs;
     @Autowired
     BrowserKeptTabs keptTabs;
+    @Autowired
+    CardBrowserKeys keys;
 
 
     @BeforeEach
@@ -563,7 +566,8 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
         PaymentFlow.Scope scope = flowOf(waiting).scope();
         var own = new BrowserTabScope(scope.conversationId(), scope.subtaskId());
         var since = now.minus(Duration.ofHours(1));
-        assertThat(keptTabs.protection(user.id(), tab, since, own)).as("사람에게 넘긴 동안은 지킨다").isEqualTo(BrowserTabProtection.KEPT);
+        var browserKey = keys.of(waiting);
+        assertThat(keptTabs.protection(browserKey, tab, since, own)).as("사람에게 넘긴 동안은 지킨다").isEqualTo(BrowserTabProtection.KEPT);
 
         doReturn(Optional.empty()).when(paymentScreens).confirmTarget(any(), any(), any(), any(), any());
         doReturn(ACTIVE).when(paymentScreens).judge(any(), any(), any(), any(), any());
@@ -571,12 +575,12 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
         assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.WRAPPING);
         assertThat(reload(waiting).status()).as("정리 중에도 승인 줄은 인증 기다림이다").isEqualTo(ActionStatus.WAITING);
 
-        assertThat(keptTabs.protection(user.id(), tab, since, own)).isEqualTo(BrowserTabProtection.PURCHASE);
-        assertThat(keptTabs.keptTabs(user.id(), since, own)).as("확정 판단과 팝업 정리가 그 탭을 읽는다").doesNotContain(tab);
+        assertThat(keptTabs.protection(browserKey, tab, since, own)).isEqualTo(BrowserTabProtection.PURCHASE);
+        assertThat(keptTabs.keptTabs(browserKey, since, own)).as("확정 판단과 팝업 정리가 그 탭을 읽는다").doesNotContain(tab);
         var other = new BrowserTabScope(scope.conversationId() + 1000, null);
-        assertThat(keptTabs.protection(user.id(), tab, since, other)).as("다른 대화는 그 탭을 쓰지 못한다").isEqualTo(BrowserTabProtection.KEPT);
-        assertThat(keptTabs.keptTabs(user.id(), since, other)).contains(tab);
-        assertThat(keptTabs.kept(user.id(), tab, since)).as("탭 닫기는 그 탭을 닫지 않는다").isTrue();
+        assertThat(keptTabs.protection(browserKey, tab, since, other)).as("다른 대화는 그 탭을 쓰지 못한다").isEqualTo(BrowserTabProtection.KEPT);
+        assertThat(keptTabs.keptTabs(browserKey, since, other)).contains(tab);
+        assertThat(keptTabs.kept(browserKey, tab, since)).as("탭 닫기는 그 탭을 닫지 않는다").isTrue();
     }
 
 
@@ -605,9 +609,7 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
         ConnectorAction handoff = actions.findAll().stream().filter(row -> row.handoff() != null && "TAB7".equals(row.handoff().tab()))
             .findFirst().orElseThrow();
         doReturn(ACTIVE).when(paymentScreens).judge(any(), any(), any(), any(), any());
-        if (newMessage) {
-            sayAfter(handoff);
-        }
+        sayAfter(handoff);
 
         assertThat(handoffButtons.closeByServer(user, reload(handoff)).result()).isEqualTo(HandoffCloseResult.CHECKING);
 

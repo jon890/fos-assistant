@@ -54,7 +54,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 자리를 쥐고 있어도 손자 이어 가기가 멈춘 하위 작업의 자리를 쓰는지 본다.
  */
 @BackendIntegrationTest
-@OverrideProperties("assistant.delegation.max-running-subtasks=2")
+@OverrideProperties({"assistant.delegation.max-running-subtasks=2", "assistant.browser.max-running=1"})
 class DelegatedAskGrandchildTest extends SubtaskTestSupport {
 
     private static final String HELPER = "subtask-helper";
@@ -93,6 +93,7 @@ class DelegatedAskGrandchildTest extends SubtaskTestSupport {
 
     @BeforeEach
     void setUp() {
+        jdbc.update("DELETE FROM user_browser");
         pool = Executors.newVirtualThreadPerTaskExecutor();
         helper = agents.save(Agent.of(HELPER, "도우미", HELPER, "http://agent-runtime.test/p/" + HELPER, CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, dad.id()));

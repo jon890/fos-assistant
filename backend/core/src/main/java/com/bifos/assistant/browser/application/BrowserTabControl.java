@@ -11,7 +11,6 @@ import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.RunningBrowser;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.application.port.BrowserKeptTabs;
-import com.bifos.assistant.browser.application.port.BrowserStartupCookies;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
 import com.bifos.assistant.browser.domain.BrowserScreenLink;
@@ -46,7 +45,7 @@ import tools.jackson.databind.JsonNode;
 /**
  * 에이전트가 그 사용자의 「내 브라우저」 에서 탭을 보고 열고 닫는다(docs/features/browser/agent-browser/design.md 의 「PR1 도구」).
  *
- * <p>사용자 번호로만 브라우저를 고른다. 다른 사용자의 탭 번호를 받아도 그 사용자의 브라우저에서 찾지 못해 건너뛴다. 에이전트가 쥔 탭과 넘기기
+ * <p>사용자와 맡은 일로만 브라우저를 고른다. 다른 일의 탭 번호를 받아도 이 일의 브라우저에서 찾지 못해 건너뛴다. 에이전트가 쥔 탭과 넘기기
  * 카드가 지키는 탭, 공개 웹 주소가 아닌 탭은 목록에서 빼고 읽지 않는다. 구매를 이어 가도록 넘긴 탭은 해당
  * 대화와 하위 작업에서 목록에 보이고 읽힌다. 켜고 끄는 스위치의 판정은 부르는 쪽({@link BrowserAgentControl})이 한다. 실패 결과에 탭 제목과
  * 주소를 넣지 않는다.
@@ -68,7 +67,6 @@ public class BrowserTabControl {
     private final BrowserOwnership owners;
     private final BrowserUsage usage;
     private final BrowserLoginHold loginHold;
-    private final BrowserStartupCookies startupCookies;
     private final BrowserCurrentScreen screens;
     private final UserBrowserRevival revival;
     private final BrowserScreenLink service;
@@ -96,21 +94,21 @@ public class BrowserTabControl {
 
     /** 로그인 잠금이 풀리기를 {@link BrowserLoginHold#SETTLE} 까지 기다린다. 풀렸으면 참이다. 화면 작업 안에서 부르지 않는다. */
     public boolean awaitLoginReleased(BrowserKey browserKey) {
-        return loginHold.awaitReleased(browserKey.userId(), BrowserLoginHold.SETTLE);
+        return loginHold.awaitReleased(browserKey, BrowserLoginHold.SETTLE);
     }
 
 
     /** 로그인 진행이 이 사용자의 브라우저를 보호하는지 본다. */
     public boolean loginInProgress(BrowserKey browserKey) {
-        return loginHold.held(browserKey.userId());
+        return loginHold.held(browserKey);
     }
 
 
-    /** 로그인 잠금을 잡는 순간과 비서의 화면 접근이 겹치지 않도록 한 사용자의 작업을 직렬화한다. */
+    /** 로그인 잠금을 잡는 순간과 비서의 화면 접근이 겹치지 않도록 한 브라우저의 작업을 직렬화한다. */
     public <T> T withScreenAccess(BrowserKey browserKey, Supplier<T> action) {
-        browsers.awaitScreenInputs(browserKey.userId());
-        return loginHold.withScreen(browserKey.userId(), () -> {
-            if (loginHold.held(browserKey.userId())) {
+        browsers.awaitScreenInputs(browserKey);
+        return loginHold.withScreen(browserKey, () -> {
+            if (loginHold.held(browserKey)) {
                 throw new ApiException(ErrorCode.BROWSER_LOGIN_BUSY, "login in progress");
             }
             return action.get();
@@ -146,7 +144,7 @@ public class BrowserTabControl {
 
     /** 그 사용자의 브라우저가 지금 화면으로 켜진 시각이다. 꺼져 있거나 화면 시각을 모르면 빈 값이다. 화면을 사람이 넘겨받았다 마치면 새로 적힌다. */
     public Optional<Instant> screenSince(BrowserKey browserKey) {
-        return running(browserKey).map(browser -> browser.browser().screenSince());
+        return running(browserKey).map(browser -> browser.browser().startedAt());
     }
 
 
@@ -205,7 +203,7 @@ public class BrowserTabControl {
         requireWebAddress(url);
         requireNotHeld(browserKey);
         if (start) {
-            revival.ensureUsable(browserKey.userId(), BrowserUse.AUTOMATION);
+            revival.ensureUsable(browserKey, BrowserUse.AUTOMATION);
         }
         return running(browserKey).map(browser -> {
             BrowserScreenLink.Target target = new BrowserScreenLink.Target(browser.browser().containerId(), browser.cdp());
@@ -220,7 +218,7 @@ public class BrowserTabControl {
                 case BrowserScreenLink.Refused<BrowserScreenLink.Navigated> refused -> throw "tab_crashed".equals(refused.code())
                     ? new CrashedTabException(refused.tabId()) : new BrowserNavigationException(refused.code(), refused.connectorId(), refused.dialogs());
                 case BrowserScreenLink.Done<BrowserScreenLink.Navigated> done -> {
-                    browsers.touch(browserKey.userId());
+                    browsers.touch(browserKey);
                     yield new PageOpened(new CdpTarget(done.value().tabId(), "", done.value().arrivedUrl()), done.value().dialogs());
                 }
             };
@@ -295,7 +293,7 @@ public class BrowserTabControl {
         BrowserScreenLink.Target target = new BrowserScreenLink.Target(browser.browser().containerId(), browser.cdp());
         BrowserScreenLink.Reply<BrowserScreenLink.Screen> reply;
         try (BrowserUsageHandle ignored = usage.open(browser.browser().id())) {
-            if (assignedTab != null && !since.equals(browser.browser().screenSince())) {
+            if (assignedTab != null && !since.equals(browser.browser().startedAt())) {
                 return ScreenRead.failed(PageReadStatus.PAGE_CHANGED);
             }
             reply = photo ? service.screenshot(target, rules.get()) : service.read(target, assignedTab == null ? rules.get() : rules.get().assigned(assignedTab));
@@ -330,7 +328,7 @@ public class BrowserTabControl {
             return new ScreenRead(screen.tabId(), PageRead.failed(PageReadStatus.UNKNOWN_TAB), null);
         }
         PageRead read = BrowserScreenReplies.page(screen);
-        browsers.touch(browserKey.userId());
+        browsers.touch(browserKey);
         JsonNode page = screen.page();
         // 뒤따르는 조작이 같은 문서인지 서비스에 알릴 주소와 문서가 열린 시각이다. 읽기 식이 준 값 그대로다
         return read.status() != PageReadStatus.OK ? new ScreenRead(screen.tabId(), read, null)
@@ -345,33 +343,32 @@ public class BrowserTabControl {
      * 보내지 않는다.
      */
     Optional<BrowserScreenLink.Rules> rules(BrowserKey browserKey, RunningBrowser running, BrowserTabScope scope, List<OwnedSite> ownedSites) {
-        if (running.browser().screenSince() == null) {
+        if (running.browser().startedAt() == null) {
             return Optional.empty();
         }
         Set<String> excluded;
         try {
-            excluded = new HashSet<>(keptTabs.keptTabs(browserKey.userId(), running.browser().screenSince(), scope));
+            excluded = new HashSet<>(keptTabs.keptTabs(browserKey, running.browser().startedAt(), scope));
         } catch (RuntimeException ex) {
             log.warn("browser kept tab list failed kind={}", ex.getClass().getSimpleName());
             return Optional.empty();
         }
-        Set<String> guarded = loginHold.guarded(browserKey.userId());
+        Set<String> guarded = loginHold.guarded(browserKey);
         excluded.addAll(guarded);
         Set<String> roots = new HashSet<>(agentTabs.direct(running.browser().id()));
         excluded.addAll(roots);
-        if (loginHold.held(browserKey.userId())) {
+        if (loginHold.held(browserKey)) {
             roots.addAll(guarded);
         }
         return Optional.of(new BrowserScreenLink.Rules(List.copyOf(ownedSites), Set.copyOf(excluded), Set.copyOf(roots)));
     }
 
 
-    /** 그 사용자의 켜져 있는 브라우저와 서비스 주소 계산에 쓸 기준 주소다. 꺼져 있거나 쿠키 삭제가 남아 있으면 빈 값이다. */
+    /** 그 사용자의 켜져 있는 브라우저와 서비스 주소 계산에 쓸 기준 주소다. 꺼져 있으면 빈 값이다. */
     public Optional<RunningBrowser> running(BrowserKey browserKey) {
         // 정상 삭제가 끝나는 동안 로그인 탭을 닫는 쪽에서 브라우저가 꺼졌다고 보지 않게 한다.
-        return loginHold.exclusive(browserKey.userId(), () -> repository.findByUserId(browserKey.userId())
+        return loginHold.exclusive(browserKey, () -> repository.find(browserKey)
             .filter(browser -> browser.status() == UserBrowserStatus.RUNNING && browser.containerId() != null)
-            .filter(browser -> !startupCookies.pending(browserKey.userId()))
             .flatMap(browser -> runtime.cdpAddress(browser.containerId()).map(cdp -> new RunningBrowser(browser, cdp))));
     }
 
@@ -417,8 +414,8 @@ public class BrowserTabControl {
 
     private Set<String> busyTabs(BrowserKey browserKey, RunningBrowser running, List<CdpTarget> pages) {
         Set<String> roots = new HashSet<>(agentTabs.direct(running.browser().id()));
-        Set<String> guarded = loginHold.guarded(browserKey.userId());
-        if (loginHold.held(browserKey.userId())) {
+        Set<String> guarded = loginHold.guarded(browserKey);
+        if (loginHold.held(browserKey)) {
             roots.addAll(guarded);
         }
         Set<String> blocked = new HashSet<>(guarded);
@@ -440,8 +437,8 @@ public class BrowserTabControl {
 
     private BrowserTabProtection protection(BrowserKey browserKey, RunningBrowser running, String tabId, BrowserTabScope scope) {
         try {
-            return running.browser().screenSince() == null ? BrowserTabProtection.KEPT
-                : keptTabs.protection(browserKey.userId(), tabId, running.browser().screenSince(), scope);
+            return running.browser().startedAt() == null ? BrowserTabProtection.KEPT
+                : keptTabs.protection(browserKey, tabId, running.browser().startedAt(), scope);
         } catch (RuntimeException ex) {
             log.warn("browser kept tab check failed kind={}", ex.getClass().getSimpleName());
             return BrowserTabProtection.KEPT;
@@ -450,7 +447,7 @@ public class BrowserTabControl {
 
 
     private void requireNotHeld(BrowserKey browserKey) {
-        if (owners.human(browserKey.userId())) {
+        if (owners.human(browserKey)) {
             throw new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "user browser is held by a person");
         }
     }

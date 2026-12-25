@@ -232,7 +232,8 @@ class UserPurgerTest {
         // 알림이 제목을 암호화하며 진짜 key 를 만든다. 대역 key 를 먼저 넣으면 암호화하지 못한다.
         notifications.saveAndFlush(Notification.of(userId, NotificationKind.TASK_SUCCEEDED, "알림", "본문", null));
         dataKey(target);
-        UserBrowser browser = UserBrowser.create(userId, UUID.randomUUID().toString(), NOW);
+        UserBrowser browser = UserBrowser.seat(userId, 1, UUID.randomUUID().toString(), NOW);
+        browser.assign("turn:1", UUID.randomUUID().toString(), NOW);
         browser.beginStart(NOW);
         browser = browsers.saveAndFlush(browser);
 
@@ -240,7 +241,7 @@ class UserPurgerTest {
 
         assertThat(artifacts.findById(root)).as("앞 단계는 이미 커밋됐다").isEmpty();
         assertThat(notificationRows(userId)).as("실패한 단계에서 지운 알림은 되돌아온다").isEqualTo(1);
-        assertThat(browsers.findByUserId(userId)).isPresent();
+        assertThat(browsers.findByUserIdOrderBySeatNoAsc(userId)).hasSize(1);
         assertThat(keys(target)).isEqualTo(1);
         assertThat(users.findById(userId)).isPresent();
 

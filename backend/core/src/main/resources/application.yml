@@ -475,8 +475,6 @@ assistant:
     briefing-web:
       # 아침 브리핑이 웹 서비스 하나를 읽는 시간 상한. 넘으면 그 서비스는 「읽지 못했어요」 다(briefing-personalization 설계)
       read-limit: 5m
-      # 브라우저를 켤 자리가 없을 때 한 번의 열기가 자리를 기다리는 상한
-      capacity-wait: 20s
   event-watch:
     # 사건 감지의 목록 확인이 도는 때(초 포함 6필드, ADR-20261105 / event-watch). 검사에서는 - 로 끈다
     check-cron: "0 */15 * * * *"
@@ -504,11 +502,7 @@ assistant:
     # 사람이 돌려줬거나 카드를 마친 일의 자리를 이어 가는 turn 이 받기를 기다리는 시간
     resume-hold: 3m
     # 차례를 기다리는 일이 처음 막힌 때부터 이만큼 지나면 포기한다. 대화의 답은 실행의 남은 시간이 1분 아래면 먼저 포기한다
-    give-up-after: 10m
-    # 사람이 카드를 마치기를 기다리는 일의 자리를 맡아 두는 시간
-    card-hold: 30m
-    # 맡아 둔 자리를 기다리는 일이 포기하기까지의 시간
-    held-give-up-after: 5m
+    give-up-after: 5m
     # 차례를 쥔 쪽과 기다리는 쪽이 아직 살아 있는지 다시 보는 간격
     sweep-delay: 15s
   browser:
@@ -533,7 +527,7 @@ assistant:
     pids-limit: ${ASSISTANT_BROWSER_PIDS_LIMIT:}
     shm-mb: ${ASSISTANT_BROWSER_SHM_MB:}
     # 동시에 켜 둘 수 있는 브라우저 수. 넘으면 켜기를 거절하고 다른 브라우저를 멈추지 않는다
-    max-running: ${ASSISTANT_BROWSER_MAX_RUNNING:2}
+    max-running: ${ASSISTANT_BROWSER_MAX_RUNNING:4}
     # 화면도 중계 연결도 없이 이만큼 지나면 자동으로 멈춘다
     idle-timeout: ${ASSISTANT_BROWSER_IDLE_TIMEOUT:10m}
     # 사람을 기다리는 일(질문, 구매 카드, 열린 화면 넘기기, 끝나지 않은 결제, 브라우저 플러그인의 기다리는 승인)이 있을 때 자동 중지까지의 유휴 시간. idle-timeout 보다 짧으면 idle-timeout 으로 끌어올린다

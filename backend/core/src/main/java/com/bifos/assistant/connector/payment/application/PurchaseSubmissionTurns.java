@@ -1,12 +1,16 @@
 package com.bifos.assistant.connector.payment.application;
 
+import com.bifos.assistant.browser.application.port.BrowserPayments;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.approval.application.port.PurchaseSubmissionTurn;
 import com.bifos.assistant.connector.payment.domain.PaymentFlow;
 import com.bifos.assistant.connector.payment.domain.PaymentKind;
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
 import com.bifos.assistant.connector.payment.infra.PaymentFlowCodec;
+import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -24,12 +28,14 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Component
 @RequiredArgsConstructor
-public class PurchaseSubmissionTurns implements PurchaseSubmissionTurn {
+public class PurchaseSubmissionTurns implements PurchaseSubmissionTurn, BrowserPayments {
 
     /** 확정 단추를 누르는 동안의 상한이다. 끝난 시각을 적지 못하고 서버가 끊겨도 이 시간이 지나면 다른 구매를 막지 않는다. */
     static final Duration CONFIRM_MAX = Duration.ofMinutes(2);
 
+    private final AppUserRepository users;
     private final ConnectorActionRepository actions;
+    private final ConnectorActionBodies bodies;
     private final PaymentFlowCodec codec;
     private final Clock clock;
 
@@ -39,6 +45,15 @@ public class PurchaseSubmissionTurns implements PurchaseSubmissionTurn {
     public boolean free(Long userId, Long ownActionId) {
         // 승인 카드로 산 묶음의 다시 누르기는 주문서를 다시 준비하는 동안도 RESUBMITTING 이다. 누를 때 승인 줄이 EXECUTING 이 되므로 여기서는 보지 않는다
         return !submitting(userId, ownActionId, flow -> flow.phase() == PaymentPhase.RESUBMITTING && flow.kind() == PaymentKind.LAST_CHOICE);
+    }
+
+
+    @Override
+    @Transactional
+    public boolean paying(Long userId) {
+        users.findByIdForUpdate(userId).orElseThrow();
+        return submitting(userId, null, flow -> flow.phase() == PaymentPhase.RESUBMITTING)
+            || actions.findOpenPaymentHandoffs(userId).stream().anyMatch(this::authenticating);
     }
 
 
@@ -52,4 +67,13 @@ public class PurchaseSubmissionTurns implements PurchaseSubmissionTurn {
             .anyMatch(first -> codec.open(first).filter(submits).isPresent());
     }
 
+
+    /** 제출한 결제의 인증을 사람이 마치기를 기다리는 넘기기인가. 아직 제출하지 않은 주문서 넘기기는 아니다. */
+    private boolean authenticating(ConnectorAction handoff) {
+        if (handoff.handoff().need() == HandoffNeed.PAYMENT_AUTH || PaymentHandoffService.VERIFY_NOTE.equals(bodies.handoffNote(handoff))) {
+            return true;
+        }
+        return actions.findById(handoff.paymentRootId()).flatMap(codec::open)
+            .filter(flow -> flow.kind() == PaymentKind.LAST_CHOICE && !flow.phase().ended()).isPresent();
+    }
 }

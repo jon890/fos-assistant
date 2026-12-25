@@ -1,6 +1,6 @@
 package com.bifos.assistant.connector.browserlock.application;
 
-import com.bifos.assistant.browser.lock.application.dto.HumanCard;
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.browser.lock.application.BrowserQueuedApprovals;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
@@ -20,8 +20,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
-import java.util.Set;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -36,7 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
  * DECISION16).
  *
  * <p>대화가 있고 이번 켜기 뒤에 생긴 열린 넘기기 가운데 단계가 {@code HUMAN_BROWSER}, {@code CONNECTION} 이 아닌 것이다. {@code HUMAN_BROWSER} 는
- * 다른 카드의 사람 차지에 막힌 일의 카드라 새 차지를 만들지 않고, {@code CONNECTION} 은 브라우저를 넘기지 않는다. 로그인 카드와 간편인증 카드는 카드를 띄운 때, 카드에서 마지막으로 보낸 요청, 사람
+ * 다른 카드의 사람 차지 때문에 거절된 플러그인 호출이 낸 것이고, {@code CONNECTION} 은 브라우저를 넘기지 않는다. 카드는 그 카드를 띄운 일의 브라우저에만 사람 차지를 만든다. 로그인 카드와 간편인증 카드는 카드를 띄운 때, 카드에서 마지막으로 보낸 요청, 사람
  * 차지 동안의 마지막 원격 입력 가운데 늦은 때부터 10분 안만 센다(설계 DECISION3). 요청이 갔는지 모른 채 끝난 간편인증 카드는 원격 입력만 센다. 그 승인 실행의 차례를 쥔 채 Control Plane 이 저장 로그인으로 다시 로그인하는 동안은 세지 않는다.
  *
  * <p>넘기기가 바뀔 때 내는 변경 사건 하나를 듣고 {@link BrowserOwnerChanged} 를 낸다. 넘기기를 열고 닫는 길이 많아 길마다 내지 않는다. 카드 로그인 기록은
@@ -64,16 +62,10 @@ public class ConnectorBrowserHumanCards implements BrowserHumanCards {
 
     @Override
     @Transactional(readOnly = true)
-    public Set<HumanCard> holding(Long userId, Instant since, Instant humanActiveAt) {
+    public boolean holding(BrowserKey browserKey, Instant since, Instant humanActiveAt) {
         Instant cutoff = clock.instant().minus(LOGIN_HOLD);
-        return handoffs.findOpenHandoffsSince(userId, since).stream()
-            .filter(card -> holds(card, cutoff, humanActiveAt)).map(this::humanCard).collect(Collectors.toUnmodifiableSet());
-    }
-
-
-    private HumanCard humanCard(ConnectorAction card) {
-        String work = keys.of(card).work();
-        return new HumanCard(work, BrowserTurnKeys.rootId(work).isPresent() ? card.conversationId() : null);
+        return handoffs.findOpenHandoffsSince(browserKey.userId(), since).stream()
+            .filter(card -> keys.of(card).equals(browserKey)).anyMatch(card -> holds(card, cutoff, humanActiveAt));
     }
 
 
@@ -84,13 +76,13 @@ public class ConnectorBrowserHumanCards implements BrowserHumanCards {
     }
 
 
-    /** 넘기기 줄이 바뀌었다. 그 사용자의 주인을 다시 읽게 한다. 실패해도 탭 확인과 훑기가 다시 읽는다. */
+    /** 넘기기 줄이 바뀌었다. 그 카드를 띄운 일의 주인을 다시 읽게 한다. 실패해도 탭 확인과 훑기가 다시 읽는다. */
     @EventListener
     public void onActionChanged(ConnectorActionChanged event) {
         try {
             actions.findByPublicId(event.actionId())
                 .filter(action -> action.handoff() != null && action.handoff().need() != null)
-                .ifPresent(action -> events.publishEvent(new BrowserOwnerChanged(action.userId())));
+                .ifPresent(action -> events.publishEvent(new BrowserOwnerChanged(keys.of(action))));
         } catch (RuntimeException ex) {
             log.warn("browser owner change after handoff failed kind={}", ex.getClass().getSimpleName());
         }
@@ -105,7 +97,7 @@ public class ConnectorBrowserHumanCards implements BrowserHumanCards {
     public void onSimpleAuthUnconfirmed(SimpleAuthUnconfirmed event) {
         tasks.start("simple-auth-unconfirmed-turn", () -> {
             try {
-                actions.findByPublicId(event.handoffId()).ifPresent(action -> events.publishEvent(new BrowserOwnerChanged(action.userId())));
+                actions.findByPublicId(event.handoffId()).ifPresent(action -> events.publishEvent(new BrowserOwnerChanged(keys.of(action))));
             } catch (RuntimeException ex) {
                 log.warn("browser owner change after unconfirmed auth failed kind={}", ex.getClass().getSimpleName());
             }
@@ -143,7 +135,7 @@ public class ConnectorBrowserHumanCards implements BrowserHumanCards {
         HandoffRelogins relogging = relogins.getIfAvailable();
         BrowserQueuedApprovals queue = approvals.getIfAvailable();
         return relogging != null && queue != null && relogging.running(card.publicId())
-            && queue.active(card.userId(), BrowserTurnKeys.action(card.publicId()));
+            && queue.active(keys.of(card), BrowserTurnKeys.action(card.publicId()));
     }
 
 

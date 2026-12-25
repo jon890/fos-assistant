@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.workloop.application;
 
+import com.bifos.assistant.browser.lock.application.BrowserOwnership;
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -68,6 +70,8 @@ class WorkLoopLoggedInTest {
     @Mock
     ConnectorActionBodies bodies;
     @Mock
+    BrowserOwnership owners;
+    @Mock
     CardBrowserKeys keys;
     @InjectMocks
     WorkLoopLoginRequests requests;
@@ -80,20 +84,21 @@ class WorkLoopLoggedInTest {
         UUID cardId = UUID.randomUUID();
         ConnectorAction card = mock(ConnectorAction.class);
         when(card.id()).thenReturn(3L);
+        when(keys.of(card)).thenReturn(browser(OWNER.id()));
         when(card.userId()).thenReturn(OWNER.id());
         when(card.publicId()).thenReturn(cardId);
         when(card.loginSite()).thenReturn(cardSite);
         when(card.handoff()).thenReturn(ActionHandoff.open(HandoffNeed.LOGIN, "TAB1", NOW));
         when(clock.instant()).thenReturn(NOW);
-        when(gate.enterExpiry(OWNER.id())).thenReturn(free);
-        when(charge.read(OWNER.id())).thenReturn(new HumanCharge(false, false, NOW, null, null));
+        when(gate.enterExpiry(browser(OWNER.id()))).thenReturn(free);
+        when(charge.read(browser(OWNER.id()))).thenReturn(new HumanCharge(false, NOW, null));
         when(users.findByIdForUpdate(OWNER.id())).thenReturn(Optional.of(mock(AppUser.class)));
         when(work.locked(anyLong(), any())).thenAnswer(call -> call.<Function<Instant, Object>>getArgument(1).apply(NOW));
         when(handoffRows.findOpenHandoffsSince(OWNER.id(), NOW)).thenReturn(List.of(card));
         when(handoffRows.closeLogin(any(), any(), any(), any(), any(), any())).thenReturn(1);
         when(logins.site(any(), eq(cardId))).thenReturn(Optional.of("example.org"));
 
-        requests.loggedIn(OWNER, "example.org");
+        requests.loggedIn(OWNER, browser(OWNER.id()), "example.org");
 
         verify(handoffs, times(free ? 1 : 0)).finishClosed(card, false, HandoffOutcome.DONE);
         verify(handoffRows, times(free && recorded ? 1 : 0)).confirmClosedLogin(3L, OWNER.id());

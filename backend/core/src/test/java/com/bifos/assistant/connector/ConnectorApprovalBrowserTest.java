@@ -1,14 +1,16 @@
 package com.bifos.assistant.connector;
 
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static com.bifos.assistant.testsupport.TestCardBrowserKeys.cardKeys;
 import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.lock.application.BrowserQueuedApprovals;
@@ -24,12 +26,15 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.browser.domain.BrowserUse;
 import com.bifos.assistant.browser.application.UserBrowserRevival;
+import com.bifos.assistant.connector.action.application.dto.ConnectorActionView;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Supplier;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -43,54 +48,61 @@ class ConnectorApprovalBrowserTest {
     private static final UUID ACTION = UUID.randomUUID();
     private static final CurrentUser USER = new CurrentUser(7L, "owner@example.com", "주인", 1L, UserRole.MEMBER);
 
+    private static final ConnectorActionView DONE = mock(ConnectorActionView.class);
+
     private final ConnectorActionRepository actions = mock(ConnectorActionRepository.class);
     private final ConnectorCatalogCache catalog = mock(ConnectorCatalogCache.class);
     private final UserBrowserRevival revival = mock(UserBrowserRevival.class);
     private final UserBrowserService browsers = mock(UserBrowserService.class);
     private final BrowserOwnership holds = mock(BrowserOwnership.class);
-    private final ConnectorApprovalBrowser approvalBrowser = new ConnectorApprovalBrowser(actions, catalog, browsers, holds, mock(BrowserQueuedApprovals.class), Clock.fixed(NOW, ZoneOffset.UTC), revival);
+    private final BrowserQueuedApprovals queue = mock(BrowserQueuedApprovals.class);
+    private final ConnectorApprovalBrowser approvalBrowser = new ConnectorApprovalBrowser(actions, catalog, browsers, holds, queue, Clock.fixed(NOW, ZoneOffset.UTC), revival, cardKeys());
 
 
     @BeforeEach
     void setUp() {
+        // 차례를 바로 받는다
+        when(queue.enter(any(), any(), any(), any())).thenAnswer(call -> Optional.ofNullable(call.<Supplier<?>>getArgument(2).get()));
         when(catalog.find("naver-shopping")).thenReturn(Optional.of(manifest("naver-shopping", true)));
         when(catalog.find("gmail")).thenReturn(Optional.of(manifest("gmail", false)));
     }
 
 
     @Test
-    @DisplayName("브라우저 플러그인의 기다리는 줄이면 켜고 활동을 기록한다")
+    @DisplayName("브라우저 플러그인의 기다리는 줄이면 그 일의 자리를 받은 뒤에 켜고 활동을 기록한 다음 실행한다")
     void startsBrowserAndRecordsActivity() {
         row(7L, "naver-shopping", ActionStatus.PENDING, NOW.plus(Duration.ofMinutes(5)));
 
-        approvalBrowser.require(USER, ACTION);
+        assertThat(approvalBrowser.require(USER, ACTION)).isTrue();
+        verify(revival, never()).ensureUsable(any(), any());
+        assertThat(approve()).isSameAs(DONE);
 
-        verify(revival).ensureUsable(7L, BrowserUse.AUTOMATION);
-        verify(browsers).touch(7L);
+        verify(revival).ensureUsable(browser(7L), BrowserUse.AUTOMATION);
+        verify(browsers).touch(browser(7L));
     }
 
 
     @ParameterizedTest
     @EnumSource(value = ErrorCode.class,
-        names = {"BROWSER_CAPACITY", "BROWSER_START_FAILED", "BROWSER_BUSY", "BROWSER_STOP_FAILED", "BROWSER_NOT_FOUND"})
+        names = {"BROWSER_START_FAILED", "BROWSER_BUSY", "BROWSER_STOP_FAILED", "BROWSER_NOT_FOUND"})
     @DisplayName("다시 승인하면 풀릴 수 있는 켜기 실패는 CONNECTOR_BROWSER_UNAVAILABLE 로 바꾼다")
     void mapsRetryableFailures(ErrorCode code) {
         row(7L, "naver-shopping", ActionStatus.PENDING, NOW.plus(Duration.ofMinutes(5)));
-        when(revival.ensureUsable(7L, BrowserUse.AUTOMATION)).thenThrow(new ApiException(code, "failed"));
+        when(revival.ensureUsable(browser(7L), BrowserUse.AUTOMATION)).thenThrow(new ApiException(code, "failed"));
 
         assertCode(ErrorCode.CONNECTOR_BROWSER_UNAVAILABLE);
-        verify(browsers, never()).touch(anyLong());
+        verify(browsers, never()).touch(any());
     }
 
 
     @Test
     @DisplayName("사람이 브라우저를 쥐고 있으면 켜지 않고 CONNECTOR_BROWSER_HELD 로 거절한다. 브라우저를 쓰지 않는 플러그인은 그대로 지난다")
     void refusesWhileHeldByPerson() {
-        when(holds.human(7L)).thenReturn(true);
+        when(holds.human(browser(7L))).thenReturn(true);
         row(7L, "naver-shopping", ActionStatus.PENDING, NOW.plus(Duration.ofMinutes(5)));
 
-        assertCode(ErrorCode.CONNECTOR_BROWSER_HELD);
-        verify(revival, never()).ensureUsable(anyLong(), any());
+        assertCode(ErrorCode.CONNECTOR_BROWSER_HELD, () -> approvalBrowser.require(USER, ACTION));
+        verify(revival, never()).ensureUsable(any(), any());
 
         row(7L, "gmail", ActionStatus.PENDING, NOW.plus(Duration.ofMinutes(5)));
         assertThatCode(() -> approvalBrowser.require(USER, ACTION)).doesNotThrowAnyException();
@@ -101,7 +113,7 @@ class ConnectorApprovalBrowserTest {
     @DisplayName("ApiException 이 아닌 켜기 실패도 CONNECTOR_BROWSER_UNAVAILABLE 로 바꾼다")
     void mapsUnexpectedFailures() {
         row(7L, "naver-shopping", ActionStatus.PENDING, NOW.plus(Duration.ofMinutes(5)));
-        when(revival.ensureUsable(7L, BrowserUse.AUTOMATION)).thenThrow(new IllegalStateException("profile directory"));
+        when(revival.ensureUsable(browser(7L), BrowserUse.AUTOMATION)).thenThrow(new IllegalStateException("profile directory"));
 
         assertCode(ErrorCode.CONNECTOR_BROWSER_UNAVAILABLE);
     }
@@ -111,7 +123,7 @@ class ConnectorApprovalBrowserTest {
     @DisplayName("기능이 꺼졌으면 BROWSER_DISABLED 를 그대로 둔다")
     void keepsDisabled() {
         row(7L, "naver-shopping", ActionStatus.PENDING, NOW.plus(Duration.ofMinutes(5)));
-        when(revival.ensureUsable(7L, BrowserUse.AUTOMATION)).thenThrow(new ApiException(ErrorCode.BROWSER_DISABLED, "off"));
+        when(revival.ensureUsable(browser(7L), BrowserUse.AUTOMATION)).thenThrow(new ApiException(ErrorCode.BROWSER_DISABLED, "off"));
 
         assertCode(ErrorCode.BROWSER_DISABLED);
     }
@@ -129,12 +141,22 @@ class ConnectorApprovalBrowserTest {
             setup.run();
             assertThatCode(() -> approvalBrowser.require(USER, ACTION)).doesNotThrowAnyException();
         }
-        verify(revival, never()).ensureUsable(anyLong(), any());
+        verify(revival, never()).ensureUsable(any(), any());
+    }
+
+
+    private ConnectorActionView approve() {
+        return approvalBrowser.approveInTurn(USER, ACTION, () -> DONE);
     }
 
 
     private void assertCode(ErrorCode code) {
-        assertThatThrownBy(() -> approvalBrowser.require(USER, ACTION))
+        assertCode(code, this::approve);
+    }
+
+
+    private static void assertCode(ErrorCode code, ThrowingCallable call) {
+        assertThatThrownBy(call)
             .isInstanceOf(ApiException.class)
             .extracting(ex -> ((ApiException)ex).code())
             .isEqualTo(code);

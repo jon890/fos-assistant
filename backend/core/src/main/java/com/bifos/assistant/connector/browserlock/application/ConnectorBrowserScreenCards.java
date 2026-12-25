@@ -1,6 +1,6 @@
 package com.bifos.assistant.connector.browserlock.application;
 
-import com.bifos.assistant.browser.domain.BrowserKey;
+import com.bifos.assistant.browser.application.dto.ScreenCard;
 import com.bifos.assistant.browser.application.port.BrowserScreenCards;
 import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
@@ -23,10 +23,10 @@ public class ConnectorBrowserScreenCards implements BrowserScreenCards {
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<BrowserKey> find(Long userId, UUID handoffId) {
+    public Optional<ScreenCard> find(Long userId, UUID handoffId) {
         return handoffs.findByPublicId(handoffId)
-            .filter(card -> Objects.equals(card.userId(), userId) && card.handoff() != null)
+            .filter(card -> Objects.equals(card.userId(), userId) && card.handoff() != null && card.handoff().at() != null)
             .filter(card -> card.handoff().closedAt() == null && card.handoff().need() != null && card.handoff().need() != HandoffNeed.CONNECTION)
-            .map(keys::of);
+            .map(card -> new ScreenCard(keys.of(card), card.handoff().at()));
     }
 }

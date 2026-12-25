@@ -250,7 +250,9 @@ public class ChatTurnRunner {
                 context.omittedItems(),
                 sourceRefs(context, intent),
                 fromUnattendedWork,
-                viewOnly);
+                viewOnly,
+                null,
+                browserFrom(user, conversation, intent));
 
             StartedModelExecution<PendingTurn> started;
             try {
@@ -443,6 +445,24 @@ public class ChatTurnRunner {
             case TurnIntent.StopReply reply -> origins.evaluation(reply.originExecutionId());
             case TurnIntent.Scheduled scheduled -> scheduled.evaluation();
             case TurnIntent.ProactiveCheck proactive -> proactive.check().evaluation();
+        };
+    }
+
+
+    /**
+     * 이 turn 이 이어 쓸 브라우저를 쓰던 앞 실행이다. 카드나 승인 뒤에 이어 가는 답은 그 카드를 낸 실행을, 다시 시도는 그 질문에 처음 답한 실행을 잇는다. 새 질문과
+     * 다음 예약 회차는 새 일이라 비어 있다.
+     */
+    private Long browserFrom(CurrentUser user, Conversation conversation, TurnIntent intent) {
+        return switch (intent) {
+            case TurnIntent.LoginContinuation continuation -> continuation.originExecutionId();
+            case TurnIntent.DelegationResults results -> results.browserFrom();
+            case TurnIntent.RetryQuestion retry -> retry.question() == null ? null
+                : origins.firstAnswerTo(user.id(), conversation.id(), retry.question().id()).orElse(null);
+            case TurnIntent.Fresh ignored -> null;
+            case TurnIntent.Scheduled ignored -> null;
+            case TurnIntent.ProactiveCheck ignored -> null;
+            case TurnIntent.StopReply ignored -> null;
         };
     }
 

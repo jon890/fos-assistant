@@ -21,10 +21,12 @@ import org.springframework.data.repository.query.Param;
  */
 public interface DelegatedAskRepository extends Repository<AgentExecution, Long> {
 
-    /** 같은 차례에서 화면을 받은 뒤 생긴 미응답 질문을 찾는다. */
+    /** 같은 차례에서 화면을 받은 뒤 생긴 미응답 질문을 찾는다. 그만뒀거나 끝난 하위 작업의 질문과 고쳐 다시 맡기기 전의 질문은 답할 수 없어 세지 않는다. */
     @Query("""
             select count(e) > 0 from AgentExecution e
             where e.userId = :userId and e.status <> 'FAILED' and e.ask.askedAt >= :since and e.ask.answeredAt is null and e.ask.text is not null
+              and (e.subtaskId is null or exists (select s.id from DelegatedSubtask s
+                    where s.id = e.subtaskId and e.ask.askedAt >= s.queuedAt and s.status in ('RUNNING', 'WAITING', 'PAUSED', 'BROWSER_WAIT')))
               and ((:subtaskId is not null and e.subtaskId = :subtaskId)
                 or (e.subtaskId is null and (e.id = :rootId or e.rootExecutionId = :rootId)))
               and not exists (select later.id from AgentExecution later where later.subtaskId = e.subtaskId
@@ -33,19 +35,6 @@ public interface DelegatedAskRepository extends Repository<AgentExecution, Long>
             """)
     boolean hasOpenForBrowser(@Param("userId") Long userId, @Param("subtaskId") Long subtaskId, @Param("rootId") Long rootId,
         @Param("since") Instant since);
-
-
-    /** 그 사용자가 {@code since} 뒤에 받고 아직 답하지 않은 질문이 있는가. 그만뒀거나 끝난 하위 작업의 질문과 고쳐 다시 맡기기 전의 질문은 답할 수 없어 세지 않는다. */
-    @Query("""
-            select count(e) > 0 from AgentExecution e
-            where e.userId = :userId and e.status <> 'FAILED' and e.ask.askedAt >= :since and e.ask.answeredAt is null and e.ask.text is not null
-              and exists (select s.id from DelegatedSubtask s
-                    where s.id = e.subtaskId and e.ask.askedAt >= s.queuedAt and s.status in ('RUNNING', 'WAITING', 'PAUSED', 'BROWSER_WAIT'))
-              and not exists (select later.id from AgentExecution later where later.subtaskId = e.subtaskId
-                    and later.hermesSessionId = e.hermesSessionId and later.ask.askedAt > e.ask.askedAt
-                    and (later.status <> 'FAILED' or later.ask.answeredAt is not null))
-            """)
-    boolean existsOpenSince(@Param("userId") Long userId, @Param("since") Instant since);
 
 
     /** 질문을 적는다. 이미 질문을 올린 실행이면 바꾸지 않고 0 이다. */

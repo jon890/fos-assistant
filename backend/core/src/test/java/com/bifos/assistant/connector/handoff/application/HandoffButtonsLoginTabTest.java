@@ -1,27 +1,24 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import com.bifos.assistant.connector.handoff.application.dto.LoginContinuationRequest;
 import static com.bifos.assistant.testsupport.TestCardBrowserKeys.cardKeys;
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
-import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.CardLoginFinish;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.browser.login.domain.type.LoginProof;
-import com.bifos.assistant.connector.action.application.dto.SiteLoggedIn;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
@@ -35,26 +32,19 @@ import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
-import com.bifos.assistant.connector.handoff.application.dto.LoginContinuationRequest;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
 import com.bifos.assistant.orchestration.application.SubtaskScheduler;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
-import java.time.Clock;
 import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
-import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.scheduling.TaskScheduler;
 
 /** 남긴 탭이 닫힌 로그인 카드의 「다 했어요」 다(docs/features/agent/multi-task-card/design.md 의 「대화가 넘어간 로그인 카드」). */
 class HandoffButtonsLoginTabTest {
@@ -117,74 +107,12 @@ class HandoffButtonsLoginTabTest {
 
 
     @Test
-    @DisplayName("화면이 넘어간 인증 카드를 마치면 사용자에게 이유가 보이고 비서는 같은 이유를 받아 이어 간다")
-    void resumesChangedScreenOnServer() {
-        UUID id = goneLoginCard();
-        var card = repository.findByPublicId(id).orElseThrow();
-        when(card.handoff()).thenReturn(ActionHandoff.open(HandoffNeed.DEVICE_CHECK, "TAB1", AT));
-        String reason = "그사이 다른 작업이 브라우저 화면을 썼어요.";
-        when(loginTurns.resumeNote(card)).thenReturn(Optional.of(reason));
-        when(continuation.resume(any())).thenAnswer(call -> {
-            var request = call.getArgument(0, LoginContinuationRequest.class);
-            assertThat(request.text()).startsWith("[naver.com]").contains(reason).doesNotContain("네이버");
-            assertThat(request.close().getAsBoolean()).isTrue();
-            return HandoffCloseResult.RESUMED;
-        });
-
-        assertThat(buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.RESUMED);
-        verify(conversations).post(40L, reason);
-    }
-
-
-    @ParameterizedTest(name = "서버가 로그인을 확인함 {0}, 하위 작업 {1}, 닫은 까닭 {2}")
-    @CsvSource({"false,false,DONE_UNCONFIRMED", "false,true,DONE_UNCONFIRMED", "true,false,DONE", "true,true,DONE"})
-    @DisplayName("탭이 닫히고 그사이 다른 작업이 브라우저를 쓴 로그인 카드는 이어 가되, 서버가 확인한 로그인이 아니면 로그인을 마친 것으로 남기거나 알리지 않는다")
-    void goneLoginTabAfterOtherWorkIsUnconfirmed(boolean loggedIn, boolean subtask, HandoffOutcome outcome) {
-        UUID id = goneLoginCard();
-        ConnectorAction card = repository.findByPublicId(id).orElseThrow();
-        when(loginTurns.resumeNote(card)).thenReturn(Optional.of("그사이 다른 작업이 브라우저 화면을 썼어요."));
-        when(logins.confirmApproval(any(), any(), any(), any(), any())).thenReturn(loggedIn ? LoginProof.CONFIRMED : LoginProof.UNCONFIRMED);
-        if (subtask) {
-            when(subtaskExecutions.findSubtaskId(501L)).thenReturn(95L);
-        }
-        when(loginTurns.hold(any(), any())).thenReturn(Optional.empty());
-        // 닫기는 실제 코드로 돌려 로그인을 마친 사건이 나가는지까지 본다
-        ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
-        BrowserLogins records = mock(BrowserLogins.class);
-        when(records.site(any(), any())).thenReturn(Optional.of("naver.com"));
-        TaskScheduler scheduler = mock(TaskScheduler.class);
-        when(scheduler.getClock()).thenReturn(Clock.fixed(AT, ZoneOffset.UTC));
-        ConnectorHandoffs closer = ConnectorHandoffsLoginEndTest.handoffs(repository, scheduler, events, records);
-        when(repository.close(anyList(), any(), any())).thenReturn(1);
-        when(handoffs.close(any(ConnectorAction.class), eq(false), any())).thenAnswer(call -> closer.close(call.getArgument(0), false, call.getArgument(2)));
-        when(continuation.resume(any())).thenAnswer(call -> {
-            LoginContinuationRequest request = call.getArgument(0);
-            if (loggedIn) {
-                assertThat(request.text()).contains("사용자가 확인 카드를 마쳤어요");
-            } else {
-                assertThat(request.text()).contains(HandoffButtons.LOGIN_UNCONFIRMED).contains("그사이 다른 작업이");
-            }
-            assertThat(request.close().getAsBoolean()).isTrue();
-            return HandoffCloseResult.RESUMED;
-        });
-
-        assertThat(buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.RESUMED);
-
-        verify(repository).close(anyList(), any(), eq(outcome));
-        verify(events, times(loggedIn ? 1 : 0)).publishEvent(any(SiteLoggedIn.class));
-    }
-
-
-    @ParameterizedTest(name = "다른 작업이 브라우저를 씀 {0}")
-    @CsvSource({"false", "true"})
     @DisplayName("탭이 닫혀 화면 확인을 지나간 로그인 카드는, 그 직후 브라우저가 내려가는 중이라 탭이 닫히지 않았다고 답해도 로그인을 마친 것으로 닫지 않는다")
-    void changedGoneAnswerIsNotDone(boolean usedByOther) {
+    void changedGoneAnswerIsNotDone() {
         UUID id = goneLoginCard();
         when(tabs.gone(any(), any(), any())).thenReturn(true, false);
         when(logins.confirmApproval(any(), any(), any(), any(), any()))
             .thenAnswer(call -> ((BooleanSupplier)call.getArgument(4)).getAsBoolean() ? LoginProof.UNCONFIRMED : LoginProof.TRUSTED);
-        ConnectorAction card = repository.findByPublicId(id).orElseThrow();
-        when(loginTurns.resumeNote(card)).thenReturn(usedByOther ? Optional.of("그사이 다른 작업이 브라우저 화면을 썼어요.") : Optional.empty());
         when(continuation.resume(any())).thenAnswer(call -> {
             ((LoginContinuationRequest)call.getArgument(0)).close().getAsBoolean();
             return HandoffCloseResult.RESUMED;
@@ -210,14 +138,15 @@ class HandoffButtonsLoginTabTest {
 
 
     @Test
-    @DisplayName("화면이 그대로인 기기 인증 카드는 웹이 기존 사용자 메시지를 보내 이어 간다")
-    void keepsCurrentScreenContinuation() {
+    @DisplayName("기기 인증 카드를 마치면 사용자 메시지 없이 서버가 이어 가고, 카드를 띄운 답이 아직 돌면 그 답이 끝날 때로 미룬다")
+    void deviceCheckResumesOnServer() {
         UUID id = goneLoginCard();
         var card = repository.findByPublicId(id).orElseThrow();
         when(card.handoff()).thenReturn(ActionHandoff.open(HandoffNeed.DEVICE_CHECK, "TAB1", AT));
         when(tabs.gone(browser(7L), "TAB1", AT)).thenReturn(false);
+        when(continuation.resumeWhenIdle(any(), any())).thenReturn(true);
 
-        assertThat(buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.CONTINUE);
+        assertThat(buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.RESUMED);
         verify(continuation, never()).resume(any());
     }
 
@@ -243,9 +172,8 @@ class HandoffButtonsLoginTabTest {
         UUID id = goneLoginCard();
         when(logins.confirmApproval(any(), any(), any(), any(), any())).thenReturn(LoginProof.CONFIRMED);
         when(continuation.resumeWhenIdle(any(), any())).thenReturn(true);
-        ConnectorAction card = repository.findByPublicId(id).orElseThrow();
 
-        assertThat(buttons.closeByServer(OWNER, card).result()).isEqualTo(HandoffCloseResult.RESUMED);
+        assertThat(buttons.closeByServer(OWNER, repository.findByPublicId(id).orElseThrow()).result()).isEqualTo(HandoffCloseResult.RESUMED);
 
         verify(continuation).resumeWhenIdle(any(), any());
         verify(continuation, never()).resume(any());

@@ -1,7 +1,7 @@
 import { expect, test } from "./fixtures.ts";
 import { STATE, cardWithLogin } from "./login-card-fixture.ts";
 
-test("카드 단추가 비서에게 보낸 이어 가기 글은 말풍선으로 보이지 않고 그 답이 앞 답에 붙으며, 새로 열어도 같다 @both", async ({
+test("카드를 닫은 서버가 비서에게 넣은 이어 가기 글은 말풍선으로 보이지 않고 그 답이 앞 답에 붙으며, 새로 열어도 같다 @both", async ({
   page,
 }) => {
   const { card, closes } = await cardWithLogin(
@@ -13,7 +13,7 @@ test("카드 단추가 비서에게 보낸 이어 가기 글은 말풍선으로 
   const answers = page.getByTestId("assistant-message");
   await card.getByRole("button", { name: "로그인을 마쳤어요" }).click();
 
-  // 가짜 Hermes 는 받은 글을 답에 되돌려, 비서에게 보낸 글이 그대로인지 답으로 안다
+  // 가짜 Hermes 는 받은 글을 답에 되돌려, 서버가 넣은 글로 이어 갔는지 답으로 안다
   await expect(answers).toHaveCount(2);
   await expect(answers.last()).toContainText(
     "로그인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",

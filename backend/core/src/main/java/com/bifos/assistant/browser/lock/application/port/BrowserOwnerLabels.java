@@ -1,10 +1,10 @@
 package com.bifos.assistant.browser.lock.application.port;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.lock.application.dto.BrowserHandedWork;
 import com.bifos.assistant.browser.lock.application.dto.BrowserWork;
 import java.time.Instant;
 import java.util.Optional;
-import java.util.UUID;
 
 /**
  * 화면 위 띠에 보일 일의 이름을 고른다(docs/features/browser/browser-lock/design.md 의 「띠의 일 이름」, 설계 DECISION22). 이름은 대화, 하위 작업,
@@ -13,7 +13,7 @@ import java.util.UUID;
 public interface BrowserOwnerLabels {
 
     /** 차례 줄을 쥔 열쇠의 일이다. 찾지 못하면 비어 있다. */
-    Optional<BrowserWork> work(Long userId, String holderKey);
+    Optional<BrowserWork> work(BrowserKey browserKey, String holderKey);
 
 
     /**
@@ -22,9 +22,5 @@ public interface BrowserOwnerLabels {
      * @param since 그 브라우저가 이번에 켜진 시각
      * @param humanActiveAt 사람 차지 동안 원격 화면에 마지막으로 입력한 시각. 없으면 {@code null}
      */
-    Optional<BrowserHandedWork> handed(Long userId, Instant since, Instant humanActiveAt);
-
-
-    /** 그 사용자의 카드가 화면을 넘긴 시각이다. 없는 카드면 비어 있다. */
-    Optional<Instant> handedAt(Long userId, UUID card);
+    Optional<BrowserHandedWork> handed(BrowserKey browserKey, Instant since, Instant humanActiveAt);
 }

@@ -20,7 +20,7 @@ public enum BrowserOwner {
     }
 
 
-    /** 옛 화면의 「에이전트가 쥔 탭」 표시({@code tabs} 의 {@code agent})를 켜는 주인인가. 옛 웹은 이 표시로 막힌 띠를 그린다. */
+    /** 비서 쪽(비서 일이나 승인한 실행)이 조작하는가. */
     public boolean agentUses() {
         return this == AGENT || this == APPROVED;
     }

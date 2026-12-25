@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application.port;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import java.time.Instant;
 
 /**
@@ -14,17 +15,17 @@ public interface BrowserWaitDemand {
     /**
      * 기다리는 일이 있는가.
      *
-     * @param userId 브라우저 주인
+     * @param browserKey 브라우저를 쓰는 일
      * @param since 그 브라우저가 이번에 켜진 시각. 그 전에 생긴 넘기기의 탭은 이미 없으므로 세지 않는다
      */
-    boolean waiting(long userId, Instant since);
+    boolean waiting(BrowserKey browserKey, Instant since);
 
 
     /**
      * 그 브라우저가 이번에 켜진 뒤 생긴 열린 화면 넘기기가 있는가. 버전이 맞지 않는 브라우저를 껐다 켜기 전에 묻는다. 넘긴 탭이 사라지지
      * 않게 하려는 것이다. 구현하지 않으면 없다고 답한다.
      */
-    default boolean handoffOpen(long userId, Instant since) {
+    default boolean handoffOpen(BrowserKey browserKey, Instant since) {
         return false;
     }
 }

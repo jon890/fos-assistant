@@ -5,7 +5,6 @@ import static com.bifos.assistant.testsupport.TestCardBrowserKeys.cardKeys;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -94,7 +93,7 @@ class HandoffLoginDoneTest {
         when(action.conversationId()).thenReturn(CONVERSATION);
         when(action.handoff()).thenReturn(ActionHandoff.open(HandoffNeed.LOGIN, "TAB1", Instant.now()));
         when(actions.findByPublicId(HANDOFF)).thenReturn(Optional.of(action));
-        when(gate.enterCard(anyLong())).thenReturn(true);
+        when(gate.enterCard(any())).thenReturn(true);
         when(turns.touched(any())).thenReturn(true);
         when(displays.decorate(any(), any(), any())).thenAnswer(call -> call.getArgument(2));
         doAnswer(call -> {

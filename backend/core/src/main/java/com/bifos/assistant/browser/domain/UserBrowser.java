@@ -17,13 +17,14 @@ import jakarta.persistence.Version;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.Optional;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
 
 /**
- * 사용자 한 사람의 브라우저 한 줄이다.
+ * 사용자 한 사람의 브라우저 자리 하나다. 일이 처음 브라우저를 쓸 때 빈 자리에 배정하고, 일이 끝나면 비워 다음 일에 다시 쓴다.
  *
  * <p>칸의 뜻은 {@code backend/docs/data-schema.md} 가 갖고, 상태 전이는 {@code docs/features/browser/user-browser/flow.md} 의
  * 「상태 전이」 가 갖는다. 쿠키와 저장소, 열린 주소는 이 줄에 없다. 로그인 세션은 프로필 디렉터리에만 남는다.
@@ -33,7 +34,9 @@ import lombok.experimental.Accessors;
 @Entity
 @Table(
     name = "user_browser",
-    uniqueConstraints = @UniqueConstraint(name = "uk_user_browser_user", columnNames = "user_id"))
+    uniqueConstraints = {
+        @UniqueConstraint(name = "uk_user_browser_seat", columnNames = {"user_id", "seat_no"}),
+        @UniqueConstraint(name = "uk_user_browser_work", columnNames = {"user_id", "work_key"})})
 @Getter
 @Accessors(fluent = true)
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -53,8 +56,19 @@ public class UserBrowser extends CreatedAtEntity {
     @Column(name = "status", nullable = false, length = 16)
     private UserBrowserStatus status;
 
-    /** 프로필 디렉터리 이름이다. {@code SHA-256("u" + userId)} 의 소문자 16진수 64자리다. */
-    @Column(name = "profile_key", nullable = false, updatable = false, length = 64, columnDefinition = "CHAR(64)")
+    /** 사용자 안의 자리 번호다. 1 부터다. 0 은 일마다 나누기 전에 쓰던 줄이라 배정하지 않는다. */
+    @Column(name = "seat_no", nullable = false, updatable = false)
+    private int seatNo;
+
+    /** 지금 이 자리를 쓰는 일의 키다. 빈 자리면 없다. */
+    @Column(name = "work_key", length = 80)
+    private String workKey;
+
+    @Column(name = "assigned_at")
+    private Instant assignedAt;
+
+    /** 프로필 디렉터리 이름이다. 배정할 때마다 새로 만들어 배정 식별자를 겸한다. 소문자 16진수 64자리다. */
+    @Column(name = "profile_key", nullable = false, length = 64, columnDefinition = "CHAR(64)")
     private String profileKey;
 
     /** 켜져 있을 때만 있다. */
@@ -75,12 +89,9 @@ public class UserBrowser extends CreatedAtEntity {
     @Column(name = "last_active_at")
     private Instant lastActiveAt;
 
+    /** 이번 화면이 시작한 시각이기도 하다. 이보다 앞서 만든 카드와 승인은 앞 화면의 것이다. 켜지 않은 브라우저에는 없다. */
     @Column(name = "started_at")
     private Instant startedAt;
-
-    /** 화면을 다른 일에 내준 시각이다. 오래된 엔티티 저장과 겹쳐도 조건부 갱신만 이 값을 쓴다. */
-    @Column(name = "screen_passed_at", insertable = false, updatable = false)
-    private Instant screenPassedAt;
 
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
@@ -90,20 +101,52 @@ public class UserBrowser extends CreatedAtEntity {
     private Long version;
 
 
-    /** 이번 켜기와 마지막 화면 인계 중 나중 시각이다. 켜지 않은 브라우저에는 화면이 없다. */
-    public Instant screenSince() {
-        return startedAt != null && screenPassedAt != null && screenPassedAt.isAfter(startedAt) ? screenPassedAt : startedAt;
-    }
-
-
-    /** 새 브라우저다. 컨테이너 없이 {@code STOPPED} 로 생긴다. */
-    public static UserBrowser create(Long userId, String profileKey, Instant now) {
+    /** 새 빈 자리다. 컨테이너 없이 {@code STOPPED} 로 생긴다. */
+    public static UserBrowser seat(Long userId, int seatNo, String profileKey, Instant now) {
         UserBrowser browser = new UserBrowser();
         browser.userId = userId;
+        browser.seatNo = seatNo;
         browser.profileKey = profileKey;
         browser.status = UserBrowserStatus.STOPPED;
         browser.updatedAt = now;
         return browser;
+    }
+
+
+    /** 이 자리를 쓰는 일의 브라우저다. 빈 자리면 비어 있다. */
+    public Optional<BrowserKey> key() {
+        return Optional.ofNullable(workKey).map(work -> new BrowserKey(userId, work));
+    }
+
+
+    /** 배정했고 {@code cutoff} 뒤에 쓴 적이 없는가. 켠 적이 없으면 배정한 때부터 센다. */
+    public boolean idleSince(Instant cutoff) {
+        Instant last = lastActiveAt == null || lastActiveAt.isBefore(assignedAt) ? assignedAt : lastActiveAt;
+        return workKey != null && last.isBefore(cutoff);
+    }
+
+
+    /** 빈 자리를 일에 배정한다. 앞 일의 프로필을 쓰지 않도록 프로필 이름을 새로 받는다. */
+    public void assign(String work, String freshProfileKey, Instant now) {
+        require(UserBrowserStatus.STOPPED);
+        if (workKey != null || seatNo == 0) {
+            throw new ApiException(ErrorCode.BROWSER_BUSY, "browser seat is not free");
+        }
+        this.workKey = work;
+        this.profileKey = freshProfileKey;
+        this.assignedAt = now;
+        this.lastActiveAt = null;
+        this.updatedAt = now;
+    }
+
+
+    /** 컨테이너를 지우고 프로필까지 정리한 자리를 비운다. */
+    public void vacate(Instant now) {
+        require(UserBrowserStatus.STOPPED);
+        this.workKey = null;
+        this.assignedAt = null;
+        this.lastActiveAt = null;
+        this.updatedAt = now;
     }
 
 

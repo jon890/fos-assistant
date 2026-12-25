@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.browserlock.application;
 
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.browser.lock.application.dto.BrowserHandedWork;
@@ -54,11 +56,13 @@ public class ConnectorBrowserOwnerLabels implements BrowserOwnerLabels {
     private final ConnectorBrowserHumanCards humanCards;
     private final HandoffSiteNames siteNames;
     private final ConnectorToolNames toolNames;
+    private final CardBrowserKeys keys;
 
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<BrowserWork> work(Long userId, String holderKey) {
+    public Optional<BrowserWork> work(BrowserKey browserKey, String holderKey) {
+        Long userId = browserKey.userId();
         Optional<Long> subtaskId = BrowserTurnKeys.subtaskId(holderKey);
         if (subtaskId.isPresent()) {
             return subtasks.findById(subtaskId.get()).filter(row -> Objects.equals(row.userId(), userId))
@@ -81,18 +85,11 @@ public class ConnectorBrowserOwnerLabels implements BrowserOwnerLabels {
 
 
     @Override
-    @Transactional(readOnly = true)
-    public Optional<Instant> handedAt(Long userId, UUID card) {
-        return handoffs.findByPublicId(card).filter(found -> Objects.equals(found.userId(), userId) && found.handoff() != null)
-            .map(found -> found.handoff().at());
-    }
-
-
-    @Override
-    public Optional<BrowserHandedWork> handed(Long userId, Instant since, Instant humanActiveAt) {
+    public Optional<BrowserHandedWork> handed(BrowserKey browserKey, Instant since, Instant humanActiveAt) {
+        Long userId = browserKey.userId();
         // 사이트 이름이 탭 주소를 읽을 수 있어 트랜잭션 밖에서 부른다(HandoffSiteNames)
         List<ConnectorAction> cards = handoffs.findOpenHandoffsSince(userId, since).stream()
-            .filter(card -> humanCards.charges(card, since, humanActiveAt))
+            .filter(card -> keys.of(card).equals(browserKey) && humanCards.charges(card, since, humanActiveAt))
             .toList();
         if (cards.isEmpty()) {
             return Optional.empty();

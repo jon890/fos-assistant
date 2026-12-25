@@ -1,7 +1,6 @@
 "use client";
 
 import { ExpiredLogin } from "./expired-login";
-import { BrowserWaitRow } from "./browser-wait-row";
 import { ChevronRight } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import { AgentAvatar } from "@/components/agent/agent-avatar";
@@ -210,7 +209,6 @@ function RowState({
           />
         </p>
       )}
-      <BrowserWaitRow line={line} className="mt-1 pl-7" />
     </>
   );
 }

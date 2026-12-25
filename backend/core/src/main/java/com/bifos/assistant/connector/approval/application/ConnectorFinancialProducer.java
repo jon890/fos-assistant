@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import com.bifos.assistant.connector.financial.application.PurchaseOrigins;
 import com.bifos.assistant.connector.action.application.ConnectorActionSignals;
 import com.bifos.assistant.connector.financial.domain.ConnectorExecutionSnapshot;
@@ -264,7 +265,7 @@ class ConnectorFinancialProducer {
                     bodies.fail(action, ConnectorCheckoutOutcome.AMOUNT_CHANGED, detail.toStored(), now);
                     action.markDelivered(now);
                 } else {
-                    require(!browsers.held(before.user()));
+                    require(!browsers.held(BrowserTurnKeys.browser(owner)));
                     workLogs.recordApproved(action, ConnectorToolPolicies.find(fresh, toolName), executionArgs);
                     var context = new ConnectorExecutionReadContext(action.publicId(), action.id(), before.user(), before.agent(),
                         owner.id(), before.connection(), before.binding(), before.profile(), before.connector(), toolName,

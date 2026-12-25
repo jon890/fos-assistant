@@ -3,6 +3,10 @@ import { startNextCondition } from "./next-condition.ts";
 import { fakeScreen } from "./fake-screen.ts";
 import { progressLine } from "./helpers.ts";
 import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
+import { resumeByServer } from "./server-resume.ts";
+
+const DEVICE_DONE =
+  "[네이버 쇼핑] 본인 인증을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.";
 
 const HANDOFF = {
   handoffId: "0190f5b4-0000-7000-8000-0000000000cc",
@@ -52,17 +56,14 @@ async function routeTodo(
   await page.route(`${base}/connector-actions`, (route: Route) =>
     route.fulfill({ json: state.actions }),
   );
-  // 카드 단추의 닫기다. 처음 닫은 요청이라 「다 했어요」 는 이어 가는 글을 보내게 답한다.
-  await page.route(`${base}/handoffs/*/close`, (route: Route) =>
-    route.fulfill({
-      json: {
-        result:
-          route.request().postDataJSON()?.outcome === "STOP"
-            ? "STOPPED"
-            : "CONTINUE",
-      },
-    }),
-  );
+  // 카드 단추의 닫기다. 처음 닫은 요청이라 「다 했어요」 는 서버가 이어 간 것으로 답한다.
+  await page.route(`${base}/handoffs/*/close`, async (route: Route) => {
+    const stopped = route.request().postDataJSON()?.outcome === "STOP";
+    if (!stopped) await resumeByServer(page, conversationId, DEVICE_DONE);
+    return route.fulfill({
+      json: { result: stopped ? "STOPPED" : "RESUMED" },
+    });
+  });
 }
 
 test.afterEach(async ({ page }) => {
@@ -196,7 +197,7 @@ test("승인과 넘기기, 결제 카드는 대화 흐름에만 보이고 단추
     await expect(progressLine(page)).toHaveCount(0);
   });
 
-  await test.step("대화 흐름의 넘기기 카드 「다 했어요」 는 사이트 이름을 붙인 정해 둔 글을 보낸다", async () => {
+  await test.step("대화 흐름의 넘기기 카드 「다 했어요」 는 그 카드를 닫고, 서버가 이어 간 답이 말풍선 없이 붙는다", async () => {
     if (testInfo.project.name !== "desktop") return;
     await startNextCondition(page);
     await fakeScreen(page);
@@ -212,9 +213,9 @@ test("승인과 넘기기, 결제 카드는 대화 흐름에만 보이고 단추
     state.handoffs = [];
     await done.click();
 
-    // 단추가 보낸 글은 말풍선으로 그리지 않는다. 가짜 Hermes 가 받은 글을 답에 되돌려 보낸 글을 안다
+    // 서버가 이어 간 글은 말풍선으로 그리지 않는다. 가짜 Hermes 가 받은 글을 답에 되돌려 이어 간 것을 안다
     await expect(page.getByTestId("assistant-message").last()).toContainText(
-      "[네이버 쇼핑] 본인 인증을 마쳤어요. 멈춘 단계부터 이어서 해 주세요. 다른 일은 그대로 두세요.",
+      DEVICE_DONE,
     );
   });
 });

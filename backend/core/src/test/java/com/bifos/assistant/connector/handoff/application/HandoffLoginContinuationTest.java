@@ -1,11 +1,12 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import static org.mockito.Mockito.doAnswer;
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.clearInvocations;
@@ -93,7 +94,7 @@ class HandoffLoginContinuationTest {
     @DisplayName("실행 자리를 잡고 카드를 한 번 닫은 뒤 카드 로그인 잠금이 풀리기를 기다려 같은 대화에서 그 사이트 이름을 붙인 글로 카드가 있던 답을 이어 간다")
     void resumesConversationAfterClosingCard() {
         when(close.getAsBoolean()).thenReturn(true);
-        when(loginTurns.hold(OWNER.id(), ORIGIN_ID)).thenReturn(Optional.of("turn:5"));
+        when(loginTurns.hold(OWNER.id(), ORIGIN_ID)).thenReturn(Optional.of(browser(OWNER.id())));
 
         assertThat(continuation.resume(login(HandoffNeed.LOGIN))).isEqualTo(HandoffCloseResult.RESUMED);
         var order = inOrder(turns, loginTurns, close);
@@ -108,7 +109,7 @@ class HandoffLoginContinuationTest {
             eq("[네이버 쇼핑] 로그인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요. 다른 일은 그대로 두세요."), eq(ORIGIN_ID), relay.capture());
         verify(turns).close(handle);
         var woke = inOrder(loginTurns, chat);
-        woke.verify(loginTurns).awaitLoginSettled(OWNER.id());
+        woke.verify(loginTurns).awaitLoginSettled(OWNER.id(), ORIGIN_ID);
         woke.verify(chat).runContinuation(eq(OWNER), eq(CONVERSATION_ID), eq(handle), anyString(), eq(ORIGIN_ID), any());
         // 이어 가는 turn 의 루트 실행이 생기면 카드를 띄운 turn 의 브라우저 차례 자리를 물려받고, 사건은 대화로 그대로 보낸다
         ChatEvent started = ChatEvent.started(null, 42L, null);
@@ -116,7 +117,7 @@ class HandoffLoginContinuationTest {
         verify(loginTurns).continued(OWNER.id(), ORIGIN_ID, 42L);
         verify(events).publish(CONVERSATION_ID, started);
         assertThat(admissions).as("이어 가기가 끝나면 배포 입장권을 닫는다").hasValue(0);
-        verify(loginTurns).release(OWNER.id(), "turn:5");
+        verify(loginTurns).release(browser(OWNER.id()));
     }
 
 
@@ -204,11 +205,11 @@ class HandoffLoginContinuationTest {
     @Test
     @DisplayName("다른 요청이 먼저 카드를 닫았으면 실행 자리를 놓고 작업을 이어 가지 않는다")
     void releasesSlotWithoutRepeatingClosedCard() {
-        when(loginTurns.hold(OWNER.id(), ORIGIN_ID)).thenReturn(Optional.of("turn:5"));
+        when(loginTurns.hold(OWNER.id(), ORIGIN_ID)).thenReturn(Optional.of(browser(OWNER.id())));
 
         assertThat(continuation.resume(login(HandoffNeed.LOGIN))).isEqualTo(HandoffCloseResult.ALREADY_CLOSED);
         verify(turns).close(handle);
-        verify(loginTurns).release(OWNER.id(), "turn:5");
+        verify(loginTurns).release(browser(OWNER.id()));
         assertThat(admissions).as("배포 입장권").hasValue(0);
         verifyNoInteractions(chat, tasks);
     }

@@ -133,8 +133,23 @@ public class ExecutionStarter {
             .fromUnattendedWork(context.fromUnattendedWork())
             .viewOnly(context.viewOnly())
             .quotaScope(quotaScopeOf(start))
+            .browserWorkKey(browserWork(start))
             .status(ExecutionStatus.RUNNING)
             .build();
+    }
+
+
+    /**
+     * 앞 일의 브라우저를 이어 쓰면 그 일의 키다. 카드나 승인 뒤에 이어 가는 답과 모델을 바꿔 다시 도는 실행은 앞 실행의 일을, 맡긴 실행은 부모가 물려받은 키를
+     * 그대로 받는다.
+     */
+    private String browserWork(ExecutionStart start) {
+        Long browserFrom = start.context().browserFrom();
+        if (browserFrom == null && start.parentExecutionId() != null) {
+            return executions.findById(start.parentExecutionId()).map(AgentExecution::browserWorkKey).orElse(null);
+        }
+        Long from = browserFrom != null ? browserFrom : start.retryOfExecutionId();
+        return from == null ? null : executions.findById(from).map(AgentExecution::browserWork).orElse(null);
     }
 
 

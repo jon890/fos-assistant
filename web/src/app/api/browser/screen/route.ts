@@ -5,7 +5,7 @@ import { isActionId } from "@/lib/connector-action-route";
 import { rejectCrossOrigin } from "@/lib/same-origin";
 
 /**
- * 카드가 넘긴 화면의 SSE 를 그대로 흘린다. 꺼져 있으면 Control Plane 이 켠다.
+ * 카드가 넘긴 화면의 SSE 를 그대로 흘린다. 꺼진 브라우저를 새로 켜지 않는다.
  *
  * <p>카드 번호 `handoffId` 와 스스로 다시 잇는 요청인지(`reconnect`)만 넘긴다. 브라우저가 끊으면 `request.signal` 로 Control Plane 쪽 연결도 끊는다.
  */

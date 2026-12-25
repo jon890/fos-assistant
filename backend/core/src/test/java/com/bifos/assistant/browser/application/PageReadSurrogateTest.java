@@ -6,6 +6,7 @@ import com.bifos.assistant.mcp.browser.application.BrowserSiteTerms;
 import com.bifos.assistant.mcp.application.McpBrowserActPlan;
 import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.mcp.browser.application.TestBrowserScopes;
+import com.bifos.assistant.testsupport.TestExecutions;
 import java.util.List;
 import java.util.Optional;
 import static org.mockito.ArgumentMatchers.eq;
@@ -135,7 +136,7 @@ class PageReadSurrogateTest {
 
 
     private static McpCaller caller() {
-        AgentExecution execution = mock(AgentExecution.class);
+        AgentExecution execution = TestExecutions.execution();
         when(execution.id()).thenReturn(31L);
         when(execution.treeRootId()).thenReturn(1L);
         when(execution.subtaskId()).thenReturn(null);

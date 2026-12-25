@@ -219,9 +219,10 @@ public sealed interface TurnIntent {
      * @param viewOnly 전하는 결과 가운데 바깥 서비스를 보기만 하는 실행에서 나온 것이 있다. 이 답도, 사용자가 단추로 다시 전하는 답도 보기만 한다
      * @param evaluation 전하는 결과가 모두 품질 평가의 실행에서 나왔다. 다시 전하는 답도 같다
      * @param checkSpot 먼저 살펴보기의 점검 자리에서 도는 turn 이다. 지시에 {@link #CHECK_SPOT_RULE} 이 든다
+     * @param browserFrom 이 답이 이어 쓸 브라우저를 쓰던 실행. 새 브라우저를 쓰면 null 이다
      */
     record DelegationResults(DeliveryAttemptRef attempt, boolean retry, List<ContextItem> items, boolean fromUnattended, boolean memoryReadOnly,
-        boolean fromUnattendedWork, boolean viewOnly, boolean evaluation, boolean checkSpot)
+        boolean fromUnattendedWork, boolean viewOnly, boolean evaluation, boolean checkSpot, Long browserFrom)
         implements
             TurnIntent {
         public DelegationResults {
@@ -230,13 +231,13 @@ public sealed interface TurnIntent {
 
 
         public DelegationResults(DeliveryAttemptRef attempt, boolean retry, List<ContextItem> items, boolean fromUnattended) {
-            this(attempt, retry, items, fromUnattended, false, true, false, false, false);
+            this(attempt, retry, items, fromUnattended, false, true, false, false, false, null);
         }
 
 
         /** 사람이 연 트리의 결과만 전하는 turn 이다. 결과가 어떤 일에서 나왔는지는 모른다고 본다. */
         public DelegationResults(DeliveryAttemptRef attempt, boolean retry, List<ContextItem> items) {
-            this(attempt, retry, items, false, false, true, false, false, false);
+            this(attempt, retry, items, false, false, true, false, false, false, null);
         }
     }
 

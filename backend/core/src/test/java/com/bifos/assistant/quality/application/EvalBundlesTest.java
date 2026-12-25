@@ -693,7 +693,7 @@ class EvalBundlesTest {
 
 
     @Test
-    @DisplayName("작업 폴더, 작업 지식, 브라우저 잠금 묶음의 화면 동작 문항이 읽히고, 준비할 요령과 동작, 결과 기대가 채워진다")
+    @DisplayName("작업 폴더, 작업 지식, 브라우저 묶음의 화면 동작 문항이 읽히고, 준비할 요령과 동작, 결과 기대가 채워진다")
     void loadsOutsideActionQuestions() {
         EvalBundles bundles = load("classpath:quality/bundles/");
 

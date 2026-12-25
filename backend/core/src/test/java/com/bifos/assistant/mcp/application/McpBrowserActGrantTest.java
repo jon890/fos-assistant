@@ -66,6 +66,7 @@ import com.bifos.assistant.orchestration.application.RunWorkLogs;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
 import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.worklog.application.dto.WorkLogContext;
+import com.bifos.assistant.testsupport.TestExecutions;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -98,7 +99,7 @@ class McpBrowserActGrantTest {
     private final BrowserPurchaseGrant purchase = mock(BrowserPurchaseGrant.class);
     private final LoginScreenGuard loginGuard = mock(LoginScreenGuard.class);
     private final CurrentUser user = new CurrentUser(7L, "dad@example.com", "아빠", 1L, UserRole.MEMBER);
-    private final AgentExecution execution = mock(AgentExecution.class);
+    private final AgentExecution execution = TestExecutions.execution();
     private final McpCaller caller = new McpCaller(user, execution, new McpCallContext("fos-root", "fos-root", "call_1"));
     private final List<PageStep> steps = List.of(PageStep.click("e1"));
     private final PageActLog log = new PageActLog(new WorkLogContext(7L, 1L, "아빠", null, 31L),
@@ -309,7 +310,7 @@ class McpBrowserActGrantTest {
 
 
     @ParameterizedTest
-    @EnumSource(value = BrowserTurnReason.class, names = {"HANDED", "HUMAN", "OTHER", "GRANTED"})
+    @EnumSource(value = BrowserTurnReason.class, names = {"HANDED", "OTHER", "GRANTED"})
     @DisplayName("결제 결과를 기다리는 동안 사람이 카드로 화면을 써 멈춘 답에는 마쳤든 아니든 결제 단추를 다시 누르지 말라는 글이 함께 간다")
     void takenWhileCheckingWarnsAboutPaying(BrowserTurnReason reason) {
         awaitingPayment();

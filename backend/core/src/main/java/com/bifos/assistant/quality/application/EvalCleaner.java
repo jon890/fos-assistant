@@ -1,6 +1,6 @@
 package com.bifos.assistant.quality.application;
 
-import com.bifos.assistant.browser.lock.application.BrowserTurnSeats;
+import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.handoff.application.StoppedWorkRelease;
 import com.bifos.assistant.connector.handoff.application.dto.StopReleaseResult;
@@ -77,7 +77,7 @@ class EvalCleaner {
     private final NotificationService notifications;
     private final ConnectorHandoffRepository handoffs;
     private final StoppedWorkRelease stoppedWork;
-    private final BrowserTurnSeats browserSeats;
+    private final BrowserTurns browserTurns;
     private final EvalMadeCleaner madeCleaner;
     private final RoomConversations rooms;
 
@@ -157,10 +157,10 @@ class EvalCleaner {
             }
         }
         try {
-            browserSeats.dropConversation(evaluation.id(), conversationId);
+            browserTurns.refreshUser(evaluation.id());
         } catch (RuntimeException ex) {
             all = false;
-            log.warn("평가 문항의 브라우저 차례를 놓지 못했다 conversationId={}", conversationId, ex);
+            log.warn("평가 문항의 브라우저 자리를 비우지 못했다 conversationId={}", conversationId, ex);
         }
         return all;
     }

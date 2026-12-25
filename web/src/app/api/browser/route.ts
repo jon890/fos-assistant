@@ -18,7 +18,7 @@ export async function GET() {
   return respond(await callContract("get", "/api/v1/browser"));
 }
 
-/** 내 브라우저를 끄고 프로필까지 지운다. */
+/** 「모든 사이트에서 로그아웃」 이다. 내 브라우저를 모두 끄고 프로필까지 지운다. */
 export async function DELETE(request: Request) {
   const rejected = rejectCrossOrigin(request);
   if (rejected) return rejected;

@@ -26,8 +26,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 /**
- * 브라우저를 켜도 되는 실행에서만 시작을 시도하고 실패한 까닭을 대화에 남긴다. 브라우저를 쓰기 전에 사용자마다 한 건씩 쓰는 차례를 청한다
- * (docs/features/agent/multi-task-card/design.md 의 「브라우저 차례(PR3)」).
+ * 브라우저를 켜도 되는 실행에서만 시작을 시도하고 실패한 까닭을 대화에 남긴다. 브라우저를 쓰기 전에 그 일의 브라우저를 청한다
+ * (docs/features/browser/browser-per-subtask/flow.md 의 「자리와 대기」).
  */
 @Slf4j
 @Component
@@ -70,12 +70,6 @@ public class BrowserToolAccess {
     }
 
 
-    /** 다른 일이 브라우저 차례를 쥐었는가. 사람에게 화면을 넘기기 전에 그 화면이 이 일의 것인지 본다. */
-    public boolean otherHoldsTurn(McpCaller caller) {
-        return turns.otherHolds(caller.originExecution());
-    }
-
-
     /**
      * 브라우저 차례를 청한다. 차례이면 비어 있고, 아니면 모델에게 줄 도구 실패다. 하위 작업은 멈추고, 그 밖은 차례를 기다리라고 안내한다. 기다려도 차례가 오지 않는
      * 까닭(열린 카드, 포기)이면 기다리라고 하지 않고 끝내라고 한다.
@@ -87,7 +81,7 @@ public class BrowserToolAccess {
             return Optional.empty();
         }
         String next = switch (answer.reason()) {
-            case HANDED, EARLIER_CARD, GAVE_UP -> STOP_HERE;
+            case HANDED, GAVE_UP -> STOP_HERE;
             default -> resources.text(subtask ? BrowserToolText.NOT_YOUR_TURN_SUBTASK_NEXT : BrowserToolText.NOT_YOUR_TURN_NEXT);
         };
         return Optional.of(McpToolService.jsonFailure(Map.of("status", NOT_YOUR_TURN, "message", BrowserTurnRequests.text(answer.reason(), subtask)),
@@ -97,7 +91,7 @@ public class BrowserToolAccess {
 
     /**
      * 차례를 받은 도구가 도는 도중에 사람이 브라우저를 쥐어 끝난 결과다. 브라우저 도구는 모두 이 길로 답한다. 차례를 다시 청해 아직 쓰는 중이면 기다리게 하고,
-     * 그사이 마쳤으면 화면을 먼저 읽고 다시 하라고 답한다(docs/features/browser/browser-lock/flow.md 의 "도는 도중에 끼어든 카드").
+     * 그사이 마쳤으면 화면을 먼저 읽고 다시 하라고 답한다(docs/features/browser/browser-per-subtask/flow.md 의 "한 브라우저 안의 조작").
      *
      * @param done 그 도구가 어디까지 했는지의 글. 마침표를 붙이지 않는다
      */
@@ -110,9 +104,7 @@ public class BrowserToolAccess {
             case GRANTED -> held(GIVEN_BACK, "사용자가 카드로 브라우저를 넘겨받았다가 이미 마쳤다. " + done + ". 멈추지 않고 이어서 한다.", READ_FIRST);
             case HANDED, GAVE_UP -> held(HUMAN_HELD, done + ". " + BrowserTurnRequests.text(reason, caller.originExecution().subtaskId() != null),
                 "지금 단계에서 짧게 끝낸다. 이어 할 때는 " + READ_FIRST);
-            case EARLIER_CARD -> held(HUMAN_HELD, done + ". " + BrowserTurnRequests.EARLIER_CARD, STOP_HERE);
-            case HUMAN -> held(HUMAN_HELD, resources.text(BrowserToolText.HUMAN_HELD_MESSAGE, done), wait);
-            case OTHER, HELD -> held(NOT_YOUR_TURN, done + ". 다른 일이 사용자의 브라우저를 쓰고 있다.", wait);
+            case OTHER -> held(NOT_YOUR_TURN, done + ". 다른 일들이 브라우저를 모두 쓰고 있다.", wait);
         };
     }
 
@@ -121,9 +113,9 @@ public class BrowserToolAccess {
         try {
             return turns.interrupted(caller.originExecution());
         } catch (RuntimeException ex) {
-            // 사람 차지를 다시 읽지 못했다. 사람이 쥔 것으로 두고 기다리게 한다. 기다리는 도구가 다시 본다
+            // 사람 차지를 다시 읽지 못했다. 이 일의 카드로 사람이 쥔 것으로 두고 짧게 끝내게 한다
             log.warn("browser interrupted turn check failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
-            return BrowserTurnAnswer.refused(BrowserTurnReason.HUMAN, 0);
+            return BrowserTurnAnswer.refused(BrowserTurnReason.HANDED, 0);
         }
     }
 
@@ -151,7 +143,7 @@ public class BrowserToolAccess {
             return BrowserStart.READY;
         }
         try {
-            return browsers.ensureReachable(caller.user().id()).restarted() ? BrowserStart.RESTARTED : BrowserStart.READY;
+            return browsers.ensureReachable(caller.browserKey()).restarted() ? BrowserStart.RESTARTED : BrowserStart.READY;
         } catch (BrowserStrainedException ex) {
             log.warn("browser start strained executionId={}", caller.executionId());
             return BrowserStart.STRAINED;
@@ -188,7 +180,7 @@ public class BrowserToolAccess {
      * @return 탭 렌더러 종료가 연달아 났으면 참이다
      */
     public boolean cdpFailed(McpCaller caller, Throwable error) {
-        return browsers.cdpFailed(caller.user().id(), error);
+        return browsers.cdpFailed(caller.browserKey(), error);
     }
 
 

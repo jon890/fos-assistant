@@ -368,7 +368,7 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
     private LoginCardResult settle(CurrentUser user, AgentExecution origin, String tabId, String dedupeKey, String toolName, ServiceConnectArgs connect,
         String guide, String requestedSite, Relogin result) {
         if (result.done()) {
-            siteChanges.loggedIn(user, result.site());
+            siteChanges.loggedIn(user, BrowserTurnKeys.browser(origin), result.site());
             if (connect != null && !connect.then()) {
                 notice(origin, ServiceConnectArgs.connectedNoticeOf(LoginSites.withAddress(LoginSites.name(connect.site()), connect.site())));
             }
@@ -424,13 +424,16 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
 
 
     /**
-     * 그 사용자의 같은 사이트의 열린 로그인 카드 가운데 가장 나중 것이다. 대화와 하위 작업을 가리지 않는다. 새 카드가 이 카드를 대신하고, 이 카드를 기다리던 하위
-     * 작업은 새 카드를 기다린다({@link #replaceSameSite}). 지금 탭의 사이트를 읽지 못하면 같은 탭의 카드만 맞는다. 승인한 실행이 로그인에서 멈춘 줄은 고르지
-     * 않는다.
+     * 같은 일의 브라우저에 열린 같은 사이트의 로그인 카드 가운데 가장 나중 것이다. 새 카드가 이 카드를 대신하고, 이 카드를 기다리던 하위 작업은 새 카드를
+     * 기다린다({@link #replaceSameSite}). 일마다 브라우저가 달라, 다른 일이 같은 사이트에 로그인해도 이 일의 브라우저는 로그인되지 않는다
+     * (docs/features/browser/browser-per-subtask/design.md 의 「로그인과 화면」). 지금 탭의 사이트를 읽지 못하면 같은 탭의 카드만 맞는다. 승인한 실행이
+     * 로그인에서 멈춘 줄은 고르지 않는다.
      */
     private Optional<ConnectorAction> openCard(CurrentUser user, AgentExecution origin, String tabId, String knownSite) {
+        BrowserKey browserKey = BrowserTurnKeys.browser(origin);
         List<ConnectorAction> open = Stream.of(ControlPlaneActions.BROWSER_LOGIN, ControlPlaneActions.SERVICE_CONNECT)
             .flatMap(tool -> actions.findOpenHandoffsOfTool(user.id(), ControlPlaneActions.CONNECTOR_ID, tool).stream())
+            .filter(action -> browserKey.equals(keys.of(action)))
             .filter(action -> action.status() == null && action.handoff().need() == HandoffNeed.LOGIN && action.handoff().tab() != null).toList();
         if (open.isEmpty()) {
             return Optional.empty();

@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.approval.application;
 
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -19,6 +20,7 @@ import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.testsupport.TestExecutions;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -60,7 +62,7 @@ class ConnectorAnsweredStuckCardsTest {
         cards.close(caller);
 
         assertThat(waiting.handoff().closedAt()).isNotNull();
-        verify(events).publishEvent(eq(new BrowserOwnerChanged(OWNER)));
+        verify(events).publishEvent(eq(new BrowserOwnerChanged(browser(OWNER))));
     }
 
 
@@ -81,7 +83,7 @@ class ConnectorAnsweredStuckCardsTest {
 
 
     private static AgentExecution caller() {
-        AgentExecution caller = mock(AgentExecution.class);
+        AgentExecution caller = TestExecutions.execution();
         when(caller.userId()).thenReturn(OWNER);
         when(caller.conversationId()).thenReturn(CONVERSATION);
         when(caller.subtaskId()).thenReturn(null);

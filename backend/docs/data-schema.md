@@ -1228,15 +1228,15 @@ action을 지우면 실행 내용도 지운다.
 
 ### user_browser
 
-브라우저 하나다. 사용자 하나에 한 줄이다. 상태 전이는 [`docs/features/browser/user-browser/README.md`](../../docs/features/browser/user-browser/README.md) 가, 결정은 [ADR-20261007 / user-browser](../../docs/adr/ADR-20261007-user-browser.md) 가 갖는다.
-`profile_key` 는 프로필 디렉터리 이름이다. 첨부 디렉터리 키와 같은 계산이지만 루트가 다르다.
+맡은 일에 배정하는 브라우저 자리다. 사용자마다 1번부터 4번 자리까지 필요할 때 한 줄씩 만든다. 상태 전이는 [`docs/features/browser/user-browser/README.md`](../../docs/features/browser/user-browser/README.md) 가, 결정은 [ADR-20261224 / browser-per-work](../../docs/adr/ADR-20261224-browser-per-work.md) 가 갖는다.
+`seat_no` 는 자리 번호이고 `(user_id, seat_no)` 가 유일하다. 0번은 일마다 나누기 전에 쓰던 줄이라 배정하지 않는다. 그 프로필은 모든 사이트에서 로그아웃하거나 사용자를 지울 때 지운다.
+`work_key` 는 지금 자리를 쓰는 일의 키이고 `(user_id, work_key)` 가 유일하다. 빈 자리면 비어 있다. `assigned_at` 은 배정한 시각이다.
+`profile_key` 는 프로필 디렉터리 이름이다. 일에 배정할 때마다 새로 만들어 배정 식별자를 겸한다. 첨부 디렉터리 키와 루트가 다르다.
 `version` 은 낙관적 잠금이라 전이가 한 번에 하나씩만 일어난다.
 `user_id` 에 외래 키를 둔다. 사용자 줄이 지워지면 이 줄도 지워진다.
-`screen_passed_at`은 화면을 다른 일에 내준 시각이다. 이번에 켠 시각과 이 값 중 더 나중 시각을 카드와 승인의 기준으로 쓴다. 조건부 갱신은 같은 켜기에서 앞선 값만 바꾼다.
 쿠키, 저장소, 열린 주소, 화면 프레임은 이 표에 없다. 로그인 세션은 프로필 디렉터리에만 남는다.
 `human_held_at` 은 쓰지 않는다. 사람 차지는 열린 넘기기 카드에서 읽는다([일마다 브라우저 스펙](../../docs/features/browser/browser-per-subtask/spec.md) DECISION5). 칸은 자리 배정 PR 의 마이그레이션이 지운다.
 `service_container_id` 는 브라우저 서비스의 열쇠 파일을 넘겨받고 뜬 컨테이너의 번호다. 켜기가 줄을 `RUNNING` 으로 둘 때 `container_id` 와 같은 값을 적고, 끄기와 상태 맞추기가 함께 비운다. 두 값이 다르면 그 컨테이너는 열쇠를 받지 못한 것이라 다음에 쓸 때 껐다 켠다. 열쇠는 이 표에 두지 않는다. 설계는 [브라우저 서비스 설계](../../docs/features/browser/browser-service/design.md) 의 "열쇠" 가 갖는다.
-`agent_control_at` 은 이전 버전으로 되돌릴 때 쓰는 컬럼이다. 현재 스위치는 `app_user.browser_agent_off_at` 에 있다.
 
 ### browser_login_site_display
 

@@ -120,7 +120,7 @@ class LoginValueSavingTest {
         LoginJudging judging = new LoginJudging(elements, new LoginJudge(judge.port), cards, JudgeDoubles.NOW, JudgeDoubles.accountPicks(), judge.keepDriver, clock);
         ProviderSteps steps = mock(ProviderSteps.class);
         when(steps.settle(any(), any())).thenAnswer(call -> call.getArgument(1));
-        when(steps.screenInput(OWNER)).thenAnswer(call -> screenInput);
+        when(steps.screenInput(browser(OWNER))).thenAnswer(call -> screenInput);
         when(steps.afterFill(any(), any())).thenAnswer(call -> call.getArgument(1));
         logins = new BrowserLogins(driver, judging, judge.fill(driver, judging), watcher, mock(LoginKeepRecords.class), cards, steps, clock);
         when(saved.available()).thenReturn(true);
@@ -327,7 +327,7 @@ class LoginValueSavingTest {
     @Test
     @DisplayName("전에 저장한 값이 있는 금융 사이트의 카드는 그 값을 넣지 않았다고 알리고 저장한 줄은 건드리지 않는다")
     void tellsStoredValuesAreUnused() {
-        when(saved.target(OWNER, SITE)).thenReturn(Optional.of(new SavedLoginTarget(HOST, 0, null)));
+        when(saved.target(OWNER, SITE)).thenReturn(Optional.of(new SavedLoginTarget(HOST, null)));
         LoginEntry entry = entry(ValueSaving.NEVER);
         entry.savedFilled = true;
         LoginCardState card = new LoginCardState(SITE, "예시", LoginStep.CREDENTIALS, List.of("username", "password"), null, null);
@@ -336,7 +336,7 @@ class LoginValueSavingTest {
         assertThat(cards.savedRefillable(entry)).isFalse();
         assertThat(cards.savedRefill(entry, List.of("password"))).isEmpty();
         verify(saved, never()).open(anyLong(), anyString(), anySet());
-        verify(saved, never()).markAttempt(anyLong(), anyString());
+
     }
 
 
@@ -917,7 +917,7 @@ class LoginValueSavingTest {
         ConnectorHandoffRepository actions = mock(ConnectorHandoffRepository.class);
         when(actions.findByPublicId(key)).thenReturn(Optional.of(action));
         ReloginGate gate = mock(ReloginGate.class);
-        when(gate.enterCard(OWNER)).thenReturn(true);
+        when(gate.enterCard(browser(OWNER))).thenReturn(true);
         HandoffLoginTurns turns = mock(HandoffLoginTurns.class);
         when(turns.touched(action)).thenReturn(true);
         doAnswer(call -> {

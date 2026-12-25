@@ -10,6 +10,7 @@
 - 2026-12-10 개정: [ADR-20261210 / browser-single-screen](ADR-20261210-browser-single-screen.md) 이 원격 화면의 입력 가운데 탭 고르기를 없앤다. 브라우저에는 화면 하나만 있고 사람도 그 화면을 본다. 아직 구현하지 않았다
 - 2026-12-13 개정: [5단계 원격 화면 설계](../features/browser/browser-service/design.md#5단계-원격-화면)가 이미지 서비스로 화면 캡처와 브라우저 입력을 옮긴다. 웹은 같은 SSE 와 POST 를 쓰고, Control Plane 이 보기 전용을 판정한다. 아직 구현하지 않았다
 - 2026-12-17 개정: 원격 화면에서 영문 키 배열에 있는 한 글자를 받으면 키 사건으로 보낸다. 로그인 거부를 조사하며 평소 Chrome과 원격 Chromium의 입력 사건이 다르다는 점을 확인했다. 글자 입력과 붙여넣기 경로는 [원격 화면 설계](../features/browser/browser-service/design.md#5단계-원격-화면)가 갖는다
+- 2026-12-24 개정: [ADR-20261224 / browser-per-work](ADR-20261224-browser-per-work.md) 이 사용자마다 브라우저 하나와 프로필을 다시 쓰는 것을 바꾼다. 맡은 일마다 새 프로필의 브라우저를 배정하고 일이 끝나면 지운다
 
 ### 결정
 

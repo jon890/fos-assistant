@@ -25,6 +25,7 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.testsupport.TestExecutions;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -48,7 +49,7 @@ class McpProductPageBrowserTest {
     private final BrowserOwnedSites sites = mock(BrowserOwnedSites.class);
     private final BrowserHtmlRead html = mock(BrowserHtmlRead.class);
     private final McpPrincipal principal = mock(McpPrincipal.class);
-    private final AgentExecution execution = mock(AgentExecution.class);
+    private final AgentExecution execution = TestExecutions.execution();
     private final McpCaller caller = new McpCaller(USER, execution, mock(McpCallContext.class));
     private final McpProductPageBrowser subject = new McpProductPageBrowser(callers, guard, control, tabs, turns, sites, html);
     private ObjectNode body;

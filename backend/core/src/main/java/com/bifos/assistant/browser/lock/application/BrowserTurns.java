@@ -1,533 +1,756 @@
 package com.bifos.assistant.browser.lock.application;
 
+import java.util.function.Supplier;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.HashSet;
+import java.util.Set;
+import com.bifos.assistant.browser.application.dto.BrowserSeatVacated;
+import com.bifos.assistant.browser.application.BrowserScreens;
+import com.bifos.assistant.browser.application.BrowserSeats;
+import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
 import com.bifos.assistant.browser.application.dto.BrowserTurnGranted;
 import com.bifos.assistant.browser.application.dto.BrowserTurnReason;
 import com.bifos.assistant.browser.application.port.BrowserTurnHolders;
 import com.bifos.assistant.browser.application.port.BrowserTurnHolders.HolderState;
 import com.bifos.assistant.browser.config.BrowserTurnProperties;
-import com.bifos.assistant.browser.lock.application.BrowserTurnLine.BrowserTurnHolder;
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
-import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import jakarta.annotation.PostConstruct;
+import com.bifos.assistant.shared.concurrent.BackgroundTasks;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * 사용자마다 브라우저를 한 건씩 쓰게 하는 차례 줄이다(docs/features/browser/browser-lock/design.md 의 「차례 줄의 바뀜」, ADR-20261208 /
- * browser-owner). 사용자마다 브라우저가 하나라 모든 실행이 같은 줄에 선다.
+ * 일마다 브라우저 자리를 나눠 주고, 한 브라우저를 한 번에 한쪽만 조작하게 하는 줄이다(docs/features/browser/browser-per-subtask/design.md 의 「배정과
+ * 대기」).
  *
- * <p>차례를 쥔 쪽 하나, 맡아 둔 자리, 기다리는 줄을 JVM 메모리에 둔다. 열쇠는 뜻을 모르는 글이다. 놓으면 맡아 둔 자리, 기다리는 줄 순서로 차례를 넘기고
- * {@link BrowserTurnGranted} 를 낸다. 열쇠의 일이 끝났는지는 {@link BrowserTurnHolders} 에 묻는다. 서버가 다시 뜨면 줄이 사라지고, 하위 작업 쪽은
- * {@code orchestration} 이 브라우저 대기 줄로 다시 세운다.
+ * <p>자리가 모자라면 먼저 청한 일부터 받는다. 자기 몫이 찬 사용자의 일은 건너뛴다. 처음 청한 때부터 {@code give-up-after} 가 지나면 포기한다. 자리는 그 일이
+ * 끝날 때까지 지키고, 사람의 답을 기다리는 동안에도 놓지 않는다. 일이 끝났는지는 {@link BrowserTurnHolders} 에 묻는다.
  *
- * <p>사람 차지 동안은 차례를 주지 않는다. 쥔 쪽은 맡아 둔 자리로 옮긴다. 그 일이 띄운 카드({@code HANDED})나 같은 대화의 앞 카드({@code EARLIER_CARD})면 짧게 끝내고, 남의 카드면
- * {@code HUMAN} 으로 기다렸다가 자리를 돌려받는다. 청한 다른 일은 {@code HUMAN} 으로 줄에 선다. 사람 차지를 읽지 못하면 사람 차지로 본다. 잠금 순서는 사용자 잠금이 먼저이고 이 줄의 잠금은 그 안에서만 잡는다.
+ * <p>배정은 {@link #lock} 하나로 차례대로 한다. 이 잠금 안에서는 자리 줄을 쓰는 짧은 트랜잭션만 열고, 상태를 묻거나 컨테이너를 끄는 일은 잠금 밖에서 한다.
+ * 활성 트랜잭션 안에서는 청하기와 {@link #refresh} 를 부르지 않는다. 메모리만 보는 조회는 어디서나 부른다. 서버가 다시 뜨면 배정은 자리 줄에서 되찾고, 기다리던
+ * 하위 작업은 {@code orchestration} 이 다시 세운다.
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class BrowserTurns {
 
+    /** 사람 차지를 읽는 사이 카드가 바뀌면 다시 읽는 횟수의 상한이다. */
+    private static final int MAX_READS = 3;
+    private final BrowserSeats seats;
     private final BrowserHumanCharge charge;
     private final BrowserTurnHolders holders;
     private final ApplicationEventPublisher events;
     private final LiveProperties<BrowserTurnProperties> properties;
     private final Clock clock;
-    private final BrowserScreenLifecycle screens;
-    private final Map<Long, BrowserTurnLine> lines = new ConcurrentHashMap<>();
+    /** 화면과 켜기 쪽 빈이 이 줄에 기대므로 늦게 받는다. */
+    private final ObjectProvider<BrowserScreens> screens;
+    private final ObjectProvider<UserBrowserService> browsers;
+    private final BackgroundTasks tasks;
+    private final Map<BrowserKey, BrowserWorkLine> lines = new HashMap<>();
+    /** 모든 사이트에서 로그아웃하는 중인 사용자다. 그동안 새 자리를 주지 않는다. */
+    private final Set<Long> loggingOut = new HashSet<>();
+    /** 실행 줄 없이 서버가 시작한 일이다. {@link BrowserTurnHolders} 가 모르므로 여기서 일하는 중으로 본다. */
+    private final Set<BrowserKey> occupied = ConcurrentHashMap.newKeySet();
+    /** 사람이 원격 화면에 마지막으로 입력한 시각이다. 카드가 닫혀도 자리를 비울 때까지 남긴다. */
+    private final Map<BrowserKey, Instant> humanInputs = new ConcurrentHashMap<>();
+    /** 지금 비우고 있는 자리다. */
+    private final Set<BrowserKey> vacating = ConcurrentHashMap.newKeySet();
+    private final Object lock = new Object();
+    private long changes;
+
+
+    /** 서버가 다시 뜨기 전에 배정한 자리를 되찾는다. 살아 있는 일인지는 첫 훑기가 본다. */
+    @PostConstruct
+    void restore() {
+        synchronized (lock) {
+            for (BrowserKey browserKey : seats.assigned()) {
+                BrowserWorkLine line = line(browserKey);
+                line.seated(clock.instant());
+                line.used = true;
+            }
+        }
+    }
 
 
     /**
-     * 브라우저를 쓰기 직전에 차례를 청한다. 차례이면 쓴 것으로 적고, 아니면 줄에 세운다. 도구 판정의 제한 시간 안에 답하도록 메모리만 본다.
+     * 비서 일이 브라우저를 쓰기 직전에 청한다. 쓸 수 있으면 쓴 것으로 적고, 아니면 줄에 세운다.
      *
-     * @param conversationId 그 일의 대화. 맡아 둔 자리를 같은 대화의 새 turn 이 받는다. 없으면 {@code null}
-     * @param parks 차례가 아니면 실행을 멈췄다가 차례가 오면 다시 실행하는 쪽(하위 작업)인가. 그렇다면 막혔다고 적는다
+     * @param parks 쓸 수 없으면 실행을 멈췄다가 다시 실행하는 쪽(하위 작업)인가. 그렇다면 막혔다고 적는다
      */
-    public BrowserTurnAnswer request(Long userId, String key, Long conversationId, boolean parks) {
-        Optional<HumanCharge> read = charge.known(userId);
-        BrowserTurnLine line = line(userId);
-        Optional<String> granted;
-        BrowserTurnAnswer answer;
-        BrowserTurnHolder received = null;
-        synchronized (line) {
-            Optional<HumanCharge> human = BrowserTurnRefresh.current(read, charge.lastKnown(userId));
-            line.touch(key);
-            line.remember(key, conversationId);
-            if (parks) {
-                line.parking.add(key);
-            }
-            granted = Optional.empty();
-            if (BrowserTurnRefresh.humanHolds(human)) {
-                BrowserTurnRefresh.holdForHuman(line, human);
-                answer = line.whileHuman(key, clock.instant());
-            } else {
-                granted = line.promote(clock.instant());
-                answer = line.peek(key, conversationId, clock.instant());
-            }
-            answer = countHeld(line, key, answer);
-            wakeOther(line, granted, answer);
-            if (answer.granted()) {
-                received = line.holder;
-                line.holder.used = true;
-                line.blocked.remove(key);
-                line.resuming.remove(key);
-            } else if (parks && (answer.reason() == BrowserTurnReason.OTHER || answer.reason() == BrowserTurnReason.HELD || answer.reason() == BrowserTurnReason.HUMAN)) {
-                line.blocked.add(key);
-            }
-        }
-        try {
-            noteScreenGrant(userId, received);
-        } finally {
-            flush(userId, line, granted);
-        }
-        return answer;
-    }
-
-
-    void approvalGranted(Long userId, String key) {
-        BrowserTurnHolder held = read(userId, null, line -> line.holds(key) ? line.holder : null);
-        if (held == null) {
-            throw new ApiException(ErrorCode.BROWSER_START_FAILED, "browser approval turn changed");
-        }
-        noteScreenGrant(userId, held);
-    }
-
-
-    private void noteScreenGrant(Long userId, BrowserTurnHolder received) {
-        if (received != null) {
-            screens.awaitInputs(userId);
-            if (!read(userId, false, line -> line.holder == received) || humanNow(userId)) {
-                throw new ApiException(ErrorCode.BROWSER_START_FAILED, "browser turn changed");
-            }
-            synchronized (received) {
-                if (!received.inherited) {
-                    try {
-                        screens.pass(userId, received.grantedAt);
-                        screens.trim(userId, false);
-                    } catch (RuntimeException ex) {
-                        log.warn("browser screen grant bookkeeping failed kind={}", ex.getClass().getSimpleName());
-                    }
-                    received.inherited = true;
-                }
-            }
-        }
-    }
-
-
-    /** 차례가 오거나 {@code max} 가 지날 때까지 기다린다. 쓴 것으로 적지 않으므로 받은 차례는 다음 브라우저 호출이 쓴다. 맡아 둔 열쇠면 바로 그 까닭을 답한다. 기다린 시간은 벽시계가 아니라 흐른 시간으로 센다. 시계를 멈춘 테스트에서도 상한에 끝난다. 사람 차지를 읽기 전부터 기다리기 직전까지 깨우는 신호가 왔으면 기다리지 않고 다시 확인한다. */
-    public BrowserTurnAnswer await(Long userId, String key, Long conversationId, Duration max) {
-        long deadline = System.nanoTime() + max.toNanos();
-        BrowserTurnLine line = line(userId);
-        long seen = signals(line);
-        BrowserTurnAnswer answer = peekWaiting(userId, line, key, conversationId);
-        while (!answer.granted() && answer.reason() != BrowserTurnReason.HANDED && answer.reason() != BrowserTurnReason.EARLIER_CARD) {
-            long left = (deadline - System.nanoTime()) / 1_000_000;
-            if (left <= 0) {
+    public BrowserTurnAnswer request(BrowserKey browserKey, boolean parks) {
+        for (int read = 1;; read++) {
+            boolean human = charge.cached(browserKey).human();
+            BrowserTurnAnswer answer = request(browserKey, parks, human);
+            // 읽은 뒤 줄을 잠그기 전에 카드가 열리거나 닫혔으면 옛 답으로 조작하거나 넘겼다고 답하지 않는다
+            if (read == MAX_READS || charge.cached(browserKey).human() == human) {
                 return answer;
             }
-            synchronized (line) {
-                try {
-                    if (line.signals == seen) {
-                        line.wait(left);
-                    }
-                } catch (InterruptedException ex) {
-                    Thread.currentThread().interrupt();
-                    return answer;
-                }
-                seen = line.signals;
+        }
+    }
+
+
+    private BrowserTurnAnswer request(BrowserKey browserKey, boolean parks, boolean human) {
+        List<Granted> granted = new ArrayList<>();
+        BrowserTurnAnswer answer;
+        boolean entered = false;
+        synchronized (lock) {
+            BrowserWorkLine line = touch(browserKey);
+            line.parks |= parks;
+            line.resumingAt = null;
+            answer = ask(line, human, granted);
+            if (answer.granted()) {
+                entered = !line.works();
+                line.actor = browserKey.work();
+                line.used = true;
+                line.blocked = false;
+                line.waitingSince = null;
+            } else if (parks && answer.reason() == BrowserTurnReason.OTHER) {
+                line.blocked = true;
             }
-            answer = peekWaiting(userId, line, key, conversationId);
+        }
+        publish(granted);
+        if (entered) {
+            try {
+                enter(browserKey, browserKey.work());
+            } catch (RuntimeException ex) {
+                // 조작을 시작하지 못했다. 쥔 채로 두면 다음 청하기가 이미 쓰는 중으로 보아 앞 입력과 사람 차지를 확인하지 않는다
+                release(browserKey);
+                throw ex;
+            }
         }
         return answer;
     }
 
 
-    /** 차례를 쥔 열쇠다. 받을 열쇠를 기다리는 맡아 둔 자리도 쥔 쪽이다. 아무도 쥐지 않았으면 비어 있다. 주인 판정이 원격 입력마다 읽는다. */
-    public Optional<String> holder(Long userId) {
-        BrowserTurnLine line = line(userId);
-        synchronized (line) {
-            return Optional.ofNullable(line.holder).map(held -> held.key);
+    /** 쓸 수 있을 때까지 {@code max} 안에서 기다린다. 쓴 것으로 적지 않는다. 기다린 시간은 벽시계가 아니라 흐른 시간으로 센다. */
+    public BrowserTurnAnswer await(BrowserKey browserKey, Duration max) {
+        long deadline = System.nanoTime() + max.toNanos();
+        int stale = 0;
+        while (true) {
+            boolean human = charge.cached(browserKey).human();
+            List<Granted> granted = new ArrayList<>();
+            BrowserTurnAnswer answer;
+            synchronized (lock) {
+                answer = ask(touch(browserKey), human, granted);
+                long left = (deadline - System.nanoTime()) / 1_000_000;
+                if (granted.isEmpty() && answer.reason() == BrowserTurnReason.OTHER && left > 0) {
+                    try {
+                        lock.wait(left);
+                        continue;
+                    } catch (InterruptedException ex) {
+                        Thread.currentThread().interrupt();
+                        return answer;
+                    }
+                }
+            }
+            publish(granted);
+            // 줄 앞의 다른 일에 자리를 줬으면 알린 뒤 이어서 기다린다. 사람 차지를 읽은 뒤 카드가 끝났으면 다시 본다
+            if (answer.reason() == BrowserTurnReason.OTHER && !granted.isEmpty() && deadline > System.nanoTime()
+                || answer.reason() == BrowserTurnReason.HANDED && ++stale < MAX_READS && !charge.cached(browserKey).human()) {
+                continue;
+            }
+            return answer;
         }
     }
 
 
-    /** 앞 화면에서 준비한 일을 다시 시작해야 하면 이어 갈 실행에 그 까닭을 알려준다. */
-    public Optional<String> resumeNote(Long userId, Instant observedAt) {
-        return screens.resumeNote(userId, observedAt);
-    }
-
-
-    /** 그 열쇠가 차례를 쥐었는가. 쥔 것으로 적지 않는다. */
-    public boolean usable(Long userId, String key) {
-        return read(userId, false, line -> line.holds(key));
-    }
-
-
-    /** 그 열쇠가 차례를 쥐었거나 줄에 섰거나 맡아 둔 자리에 있는가. */
-    public boolean known(Long userId, String key) {
-        return read(userId, false, line -> line.holds(key) || line.waiting.contains(key) || line.reserved.containsKey(key)
-            || line.approvals.contains(key));
-    }
-
-
-    /** 그 열쇠가 막힌 뒤 브라우저 호출이 통과한 적이 없는가. 하위 작업을 브라우저 대기로 옮길지와 이어 갈 글을 정한다. */
-    public boolean blocked(Long userId, String key) {
-        return read(userId, false, line -> line.blocked.contains(key));
-    }
-
-
-    /** 막혔다는 표시를 지우고 막혔었는지 답한다. 브라우저 대기에서 이어 가는 실행이 시작할 때 부른다. */
-    public boolean takeBlocked(Long userId, String key) {
-        return read(userId, false, line -> line.blocked.remove(key));
-    }
-
-
-    /** 앞에 선 수다. 차례를 쥐었거나 맡아 둔 자리면 0, 줄에 없으면 비어 있다. */
-    public Optional<Integer> ahead(Long userId, String key) {
-        return read(userId, Optional.empty(), line -> {
-            if (line.holds(key) || line.reserved.containsKey(key)) {
-                return Optional.of(0);
+    /**
+     * 승인한 실행이 그 일의 브라우저를 청한다. 비서 일이 조작을 마쳤고 앞선 승인이 없으면 바로 받는다. 받지 못하면 줄에 서고, 받을 때
+     * {@link BrowserTurnGranted} 를 낸다.
+     */
+    BrowserTurnAnswer requestApproval(BrowserKey browserKey, String key) {
+        Observed seen = observe(browserKey);
+        List<Granted> granted = new ArrayList<>();
+        BrowserTurnAnswer answer;
+        synchronized (lock) {
+            BrowserWorkLine line = touch(browserKey);
+            line.human = seen.human();
+            settle(line, seen);
+            if (!line.assigned) {
+                line.waitFrom(clock.instant());
+                line.gaveUp = false;
+                promoteFor(line, granted);
             }
-            int before = line.holder == null ? 0 : 1;
-            int index = new ArrayList<>(line.approvals).indexOf(key);
-            if (index >= 0) {
-                return Optional.of(index + before);
+            if (line.freeForWork() && !line.works() && !seen.human() && (line.approvals.isEmpty() || line.approvals.iterator().next().equals(key))) {
+                line.approvals.remove(key);
+                line.actor = key;
+                line.used = true;
+                line.waitingSince = null;
+                answer = BrowserTurnAnswer.GRANTED;
+            } else if (key.equals(line.actor)) {
+                answer = BrowserTurnAnswer.GRANTED;
+            } else {
+                line.approvals.add(key);
+                answer = seen.human() ? BrowserTurnAnswer.refused(BrowserTurnReason.HANDED, 0)
+                    : BrowserTurnAnswer.refused(BrowserTurnReason.OTHER, line.assigned ? 0 : aheadOf(line));
             }
-            index = new ArrayList<>(line.waiting).indexOf(key);
-            return index < 0 ? Optional.empty() : Optional.of(index + before + line.approvals.size());
-        });
-    }
-
-
-    /** 사람 차지 동안인가. 읽지 못하면 참이다. 같은 패키지의 줄 도우미가 줄을 손대기 전에 본다. */
-    boolean humanNow(Long userId) {
-        return BrowserTurnRefresh.humanHolds(charge.known(userId));
-    }
-
-
-    /** 같은 패키지의 줄 도우미가 줄을 잠그고 손댄다. 그 뒤 사람 차지가 아니면 다음에 차례를 주고 사건을 낸다. */
-    <T> T change(Long userId, Function<BrowserTurnLine, T> work) {
-        Optional<HumanCharge> read = charge.known(userId);
-        BrowserTurnLine line = line(userId);
-        T result;
-        Optional<String> granted = Optional.empty();
-        synchronized (line) {
-            result = work.apply(line);
-            if (!BrowserTurnRefresh.humanHolds(BrowserTurnRefresh.current(read, charge.lastKnown(userId)))) {
-                granted = line.promote(clock.instant());
-            }
-            line.wake();
         }
-        flush(userId, line, granted);
-        return result;
+        publish(granted);
+        return answer;
     }
 
 
-    BrowserTurnAnswer countHeld(BrowserTurnLine line, String key, BrowserTurnAnswer answer) {
-        return line.countHeld(key, answer, clock.instant(), properties.current().heldGiveUpAfter());
+    /** 승인한 실행이 받은 조작을 시작하기 직전에 부른다. 사람이 보내던 입력이 끝나기를 기다린다. 그사이 바뀌었으면 {@code BROWSER_START_FAILED} 다. */
+    void approvalEntered(BrowserKey browserKey, String key) {
+        enter(browserKey, key);
     }
 
 
-    Optional<String> approvalOrigin(Long userId, String key) {
-        return holders.approvalOrigin(userId, key);
-    }
-
-
-    void humanInput(Long userId) {
-        BrowserTurnLine line = line(userId);
-        synchronized (line) {
-            line.lastHumanInput = clock.instant();
+    /** 승인한 실행이 끝났거나 포기했다. 기다리던 승인이나 비서 일이 이어서 받는다. */
+    void leaveApproval(BrowserKey browserKey, String key) {
+        List<Granted> granted = new ArrayList<>();
+        synchronized (lock) {
+            BrowserWorkLine line = lines.get(browserKey);
+            if (line == null) {
+                return;
+            }
+            touch(browserKey);
+            line.approvals.remove(key);
+            if (key.equals(line.actor)) {
+                line.actor = null;
+                next(line, granted);
+            }
+            lock.notifyAll();
         }
+        publish(granted);
+        refresh(browserKey);
+    }
+
+
+    /** 비서 일이 조작을 마치고 승인을 기다린다. 자리는 지키고 조작만 놓는다. */
+    public void release(BrowserKey browserKey) {
+        List<Granted> granted = new ArrayList<>();
+        synchronized (lock) {
+            BrowserWorkLine line = lines.get(browserKey);
+            if (line != null && line.works()) {
+                touch(browserKey);
+                line.actor = null;
+                next(line, granted);
+                lock.notifyAll();
+            }
+        }
+        publish(granted);
+    }
+
+
+    /** 그 브라우저를 지금 조작하는 쪽의 키다. 아무도 조작하지 않으면 비어 있다. 원격 화면이 입력마다 읽는다. */
+    public Optional<String> actor(BrowserKey browserKey) {
+        synchronized (lock) {
+            return Optional.ofNullable(lines.get(browserKey)).map(line -> line.actor);
+        }
+    }
+
+
+    void humanInput(BrowserKey browserKey) {
+        humanInputs.put(browserKey, clock.instant());
     }
 
 
     /** 사람이 원격 화면에 마지막으로 입력한 시각이다. 없으면 빈 값이다. */
-    Optional<Instant> lastHumanInput(Long userId) {
-        return read(userId, Optional.empty(), line -> Optional.ofNullable(line.lastHumanInput));
+    Optional<Instant> lastHumanInput(BrowserKey browserKey) {
+        return Optional.ofNullable(humanInputs.get(browserKey));
     }
 
 
-    Instant now() {
-        return clock.instant();
-    }
-
-
-    /** 같은 패키지의 줄 도우미가 줄을 잠그고 읽는다. 줄이 없으면 {@code absent} 다. */
-    <T> T read(Long userId, T absent, Function<BrowserTurnLine, T> reader) {
-        BrowserTurnLine line = lines.get(userId);
-        if (line == null) {
-            return absent;
-        }
-        synchronized (line) {
-            return reader.apply(line);
+    /** 비서 일이 지금 이어서 쓸 수 있는가. 쓴 것으로 적지 않는다. */
+    public boolean usable(BrowserKey browserKey) {
+        synchronized (lock) {
+            BrowserWorkLine line = lines.get(browserKey);
+            return line != null && line.freeForWork();
         }
     }
 
 
-    /** 막힌 채 서버가 다시 떴거나 줄에서 빠진 브라우저 대기 하위 작업을 줄 끝에 다시 세운다. 이미 쥐었거나 섰으면 그대로다. 멈춘 순서로 부른다. */
-    public void enqueueBlocked(Long userId, String key) {
-        change(userId, line -> {
-            line.touch(key);
-            line.parking.add(key);
-            line.blocked.add(key);
-            if (!line.holds(key) && !line.reserved.containsKey(key)) {
-                line.waiting.add(key);
+    /** 그 일이 막힌 뒤 브라우저 호출이 통과한 적이 없는가. 하위 작업을 브라우저 대기로 옮길지와 이어 갈 글을 정한다. */
+    public boolean blocked(BrowserKey browserKey) {
+        synchronized (lock) {
+            BrowserWorkLine line = lines.get(browserKey);
+            return line != null && line.blocked;
+        }
+    }
+
+
+    /** 막혔다는 표시를 지우고 막혔었는지 답한다. 브라우저 대기에서 이어 가는 실행이 시작할 때 부른다. */
+    public boolean takeBlocked(BrowserKey browserKey) {
+        synchronized (lock) {
+            BrowserWorkLine line = lines.get(browserKey);
+            boolean blocked = line != null && line.blocked;
+            if (blocked) {
+                line.blocked = false;
             }
-            return null;
-        });
+            return blocked;
+        }
     }
 
 
-    /** 브라우저 대기 하위 작업을 줄에 남긴다. 줄에 없으면(서버가 다시 떴다) 다시 세우고, 브라우저 대기가 된 때부터 {@code give-up-after} 가 지났으면 포기한다 (browser-lock 스펙 REQ10, 설계 DECISION14). 포기한 열쇠는 다시 세우지 않는다. */
-    public void keepBlocked(Long userId, String key, Instant blockedAt) {
-        if (blockedAt != null && !blockedAt.plus(properties.current().giveUpAfter()).isAfter(clock.instant())) {
-            change(userId, line -> {
-                line.giveUp(key);
-                return null;
-            });
-            return;
+    /** 자리를 기다리는 줄에서 앞에 선 일의 수다. 자리를 받았으면 0, 줄에 없으면 비어 있다. */
+    public Optional<Integer> ahead(BrowserKey browserKey) {
+        synchronized (lock) {
+            BrowserWorkLine line = lines.get(browserKey);
+            if (line == null || (!line.assigned && line.waitingSince == null)) {
+                return Optional.empty();
+            }
+            return Optional.of(line.assigned ? 0 : aheadOf(line));
         }
-        if (!known(userId, key) && !read(userId, false, line -> line.gaveUp.contains(key))) {
-            enqueueBlocked(userId, key);
+    }
+
+
+    public boolean gaveUp(BrowserKey browserKey) {
+        synchronized (lock) {
+            BrowserWorkLine line = lines.get(browserKey);
+            return line != null && line.gaveUp;
+        }
+    }
+
+
+    /** 자리나 조작 차례를 처음 청한 때다. 기다리지 않으면 비어 있다. */
+    public Optional<Instant> waitingSince(BrowserKey browserKey) {
+        synchronized (lock) {
+            return Optional.ofNullable(lines.get(browserKey)).map(line -> line.waitingSince);
+        }
+    }
+
+
+    /** 너무 오래 기다린 일이 포기한다. 받은 자리가 있으면 놓지 않고 다시 청하지만 않는다. */
+    public void giveUp(BrowserKey browserKey) {
+        synchronized (lock) {
+            giveUp(touch(browserKey));
+            lock.notifyAll();
         }
     }
 
 
     /**
-     * 앞 열쇠의 자리를 새 열쇠가 물려받는다. 로그인을 마치고 같은 답을 이어 가는 turn 이 카드를 띄운 turn 의 자리를 잇게 한다. 쥔 쪽, 기다리는 줄, 맡아 둔
-     * 자리 어디에 있든 그 자리를 그대로 받는다. 앞 열쇠가 줄에 없으면 아무것도 하지 않는다.
+     * 브라우저 대기 하위 작업을 줄에 남긴다. 줄에 없으면(서버가 다시 떴다) 멈춘 때부터 기다린 것으로 다시 세우고, 그때부터 {@code give-up-after} 가 지났으면
+     * 포기한다.
      */
-    public void handOver(Long userId, String from, String to) {
-        BrowserTurnLine line = lines.get(userId);
-        if (line == null || from.equals(to)) {
-            return;
-        }
-        synchronized (line) {
-            line.touch(from);
-            line.touch(to);
-            if (line.replace(from, to, clock.instant())) {
-                line.wake();
+    public void keepBlocked(BrowserKey browserKey, Instant blockedAt) {
+        List<Granted> granted = new ArrayList<>();
+        synchronized (lock) {
+            BrowserWorkLine line = touch(browserKey);
+            line.parks = true;
+            if (line.assigned || line.gaveUp) {
+                return;
             }
+            line.blocked = true;
+            if (blockedAt != null && (line.waitingSince == null || blockedAt.isBefore(line.waitingSince))) {
+                line.waitingSince = blockedAt;
+            }
+            line.waitFrom(clock.instant());
+            if (expired(line)) {
+                giveUp(line);
+            } else {
+                promote(granted);
+            }
+            lock.notifyAll();
         }
-        flush(userId, line, Optional.empty());
+        publish(granted);
     }
 
 
     /**
-     * 카드를 닫기 전에 그 일의 자리를 "돌려주는 중" 으로 표시하거나 푼다. 표시한 자리는 카드가 닫혀도 {@link #refresh} 가 빼지 않는다. 이어 가는 turn 이
-     * {@link #handOver} 나 같은 대화로 받으면 풀리고, 처리가 죽어도 {@code resume-hold} 가 지나면 풀린다(설계의 「카드를 닫기 전의 표시」).
+     * 사람이 카드를 닫고 이어 갈 실행을 만드는 동안 그 일의 자리를 지키거나 푼다. 처리가 죽어도 {@code resume-hold} 가 지나면 풀린다.
      */
-    public void holdForHandOver(Long userId, String key, boolean held) {
-        BrowserTurnLine line = line(userId);
-        synchronized (line) {
-            if (!held) {
-                line.resuming.remove(key);
-            } else if (!line.passing && line.inLine(key)) {
-                line.resuming.put(key, clock.instant());
+    public void holdForResume(BrowserKey browserKey, boolean held) {
+        synchronized (lock) {
+            BrowserWorkLine line = lines.get(browserKey);
+            if (line != null && line.assigned) {
+                line.resumingAt = held ? clock.instant() : null;
+                touch(browserKey);
             }
         }
     }
 
 
     /**
-     * 그 사용자의 줄을 다시 본다. 사람 차지와 열쇠의 상태를 읽고, 끝난 것을 빼고, 사람 차지가 끝났으면 맡아 둔 자리부터 차례를 준다. turn 이 닫히거나 하위
-     * 작업이 멈춘 뒤, 주인이 바뀐 뒤와 주기마다 부른다. 상태를 묻는 동안은 줄을 잠그지 않는다.
+     * 그 일의 상태를 다시 보고 자리를 지키거나 돌려준다. turn 이 닫히거나 하위 작업이 멈춘 뒤, 카드가 바뀐 뒤와 주기마다 부른다. 상태를 묻는 동안은 잠그지 않는다.
      */
-    public void refresh(Long userId) {
-        BrowserTurnLine line = lines.get(userId);
-        if (line == null) {
-            return;
-        }
-        Optional<HumanCharge> human = readCharge(userId);
-        if (human.isEmpty()) {
-            return;
-        }
-        Set<String> keys;
-        long since;
-        synchronized (line) {
-            since = line.changes;
-            keys = line.keysToRefresh();
-        }
-        Map<String, HolderState> states = new HashMap<>();
-        HumanCharge known = human.orElseThrow();
-        keys.forEach(key -> states.put(key, stateOf(userId, key, known)));
-        var handoff = known.human() ? holders.handoffSeat(userId, known) : Optional.<BrowserTurnHolders.HandoffSeat>empty();
-        boolean remoteOpen = screens.remoteOpen(userId);
-        String expired;
-        Optional<String> granted = Optional.empty();
-        boolean cleanup;
-        boolean enforceLimit;
-        synchronized (line) {
-            var result = BrowserTurnRefresh.apply(line, states, since, clock.instant(), properties.current(), BrowserTurnRefresh.latest(human, charge.lastKnown(userId)),
-                handoff, remoteOpen, keys);
-            granted = result.granted();
-            cleanup = result.cleanup();
-            expired = result.expired();
-            enforceLimit = line.holder != null && line.holder.used && line.reserved.isEmpty() && !line.passing;
-        }
-        if (enforceLimit) {
-            screens.enforceLimit(userId);
-        }
-        while (cleanup) {
-            boolean passed = false;
-            boolean completed = false;
-            try {
-                if (expired != null) {
-                    passed = screens.passHeld(userId, clock.instant());
-                }
-                if (expired == null || passed) {
-                    screens.trim(userId, true);
-                }
-                completed = true;
-            } catch (RuntimeException ex) {
-                // 던지면 아래에서 준 차례의 사건이 사라져 받은 일이 시작하지 않는다. 남은 창은 다음 차례가 시작할 때 다시 상한에 맞춘다
-                log.warn("browser turn cleanup failed userId={} kind={}", userId, ex.getClass().getSimpleName());
-            } finally {
-                Optional<HumanCharge> current = readCharge(userId);
-                synchronized (line) {
-                    if (passed) {
-                        line.reserved.remove(expired);
-                        line.reservedSince.remove(expired);
-                        line.resuming.remove(expired);
-                        line.forget(expired);
-                    }
-                    boolean available = !BrowserTurnRefresh.humanHolds(current);
-                    cleanup = completed && available && line.cleanupPending && line.reserved.isEmpty() && line.holder == null;
-                    line.passing = cleanup;
-                    if (cleanup) {
-                        line.cleanupPending = false;
-                        expired = null;
-                    } else if (available) {
-                        granted = line.promote(clock.instant());
-                    }
-                    line.wake();
-                }
+    public void refresh(BrowserKey browserKey) {
+        synchronized (lock) {
+            if (!lines.containsKey(browserKey)) {
+                return;
             }
         }
-        flush(userId, line, granted);
+        charge.refresh(browserKey);
+        Observed seen = observe(browserKey);
+        if (seen.lost()) {
+            vacated(browserKey, seen.since());
+            return;
+        }
+        List<Granted> granted = new ArrayList<>();
+        // 트랜잭션이나 그 커밋 뒤 처리 안에서는 컨테이너를 끄고 자리 줄을 저장할 수 없다. 다른 스레드가 상태를 다시 읽고 비운다
+        boolean later = TransactionSynchronizationManager.isSynchronizationActive();
+        boolean close;
+        synchronized (lock) {
+            BrowserWorkLine line = lines.get(browserKey);
+            if (line == null) {
+                return;
+            }
+            line.human = seen.human();
+            settle(line, seen);
+            close = finished(line, seen);
+            if (close && !later && line.touched <= seen.since() && seen.state() == HolderState.GONE) {
+                // 받은 자리를 쓰지 않고 끝난 일은 처음 청한 때가 남아 있다. 지우지 않으면 비운 자리를 그 일이 먼저 온 순서로 다시 받는다
+                line.stopWaiting();
+            }
+            close |= unused(line);
+            if (close && later) {
+                close = false;
+            } else if (close) {
+                line.closing = true;
+            } else {
+                later = false;
+                next(line, granted);
+            }
+            if (line.empty()) {
+                lines.remove(browserKey);
+            }
+            promote(granted);
+            lock.notifyAll();
+        }
+        publish(granted);
+        if (close) {
+            close(browserKey);
+        } else if (later) {
+            tasks.start("browser-seat-close", () -> refreshQuietly(browserKey));
+        }
     }
 
 
-    /** 주기마다 모든 사용자의 줄을 다시 본다. 한 사용자가 실패해도 다른 사용자는 본다. */
+    /**
+     * 그 사용자에게 새 자리를 주지 않는 동안 {@code work} 를 한다. 끝나면 기다리던 일에 다시 준다.
+     *
+     * @throws ApiException 이미 다른 요청이 하고 있으면 {@code BROWSER_BUSY}
+     */
+    public void withoutSeats(Long userId, Runnable work) {
+        synchronized (lock) {
+            if (!loggingOut.add(userId)) {
+                throw new ApiException(ErrorCode.BROWSER_BUSY, "user browser is logging out");
+            }
+        }
+        List<Granted> granted = new ArrayList<>();
+        try {
+            work.run();
+        } finally {
+            synchronized (lock) {
+                loggingOut.remove(userId);
+                promote(granted);
+                lock.notifyAll();
+            }
+            publish(granted);
+        }
+    }
+
+
+    /** 그 사용자가 모든 사이트에서 로그아웃하는 중인가. 구매를 제출하기 직전에 본다. */
+    public boolean loggingOut(Long userId) {
+        synchronized (lock) {
+            return loggingOut.contains(userId);
+        }
+    }
+
+
+    /** 그 사용자의 모든 일을 다시 본다. */
+    public void refreshUser(Long userId) {
+        keys().stream().filter(browserKey -> browserKey.userId().equals(userId)).forEach(this::refreshQuietly);
+    }
+
+
     @Scheduled(fixedDelayString = "${assistant.browser-turn.sweep-delay:15s}", initialDelayString = "${assistant.browser-turn.sweep-delay:15s}")
     public void sweep() {
-        for (Long userId : List.copyOf(lines.keySet())) {
-            try {
-                refresh(userId);
-            } catch (RuntimeException ex) {
-                log.warn("browser turn refresh failed userId={} kind={}", userId, ex.getClass().getSimpleName());
-            }
-        }
+        keys().forEach(this::refreshQuietly);
     }
 
 
-    /** 브라우저 끄기, 넘기기 카드의 열고 닫힘 뒤에 줄을 다시 본다. 사람 차지가 끝났으면 맡아 둔 자리부터 차례를 준다. */
+    /** 카드가 열리거나 닫혔다. 그 일의 줄을 다시 본다. */
     @EventListener
     public void onOwnerChanged(BrowserOwnerChanged event) {
-        if (lines.containsKey(event.userId())) {
-            refresh(event.userId());
-        }
-    }
-
-
-    private static long signals(BrowserTurnLine line) {
-        synchronized (line) {
-            return line.signals;
-        }
-    }
-
-
-    /** 기다리는 열쇠의 차례를 다시 확인한다. */
-    private BrowserTurnAnswer peekWaiting(Long userId, BrowserTurnLine line, String key, Long conversationId) {
-        Optional<HumanCharge> read = charge.known(userId);
-        Optional<String> granted = Optional.empty();
-        BrowserTurnAnswer answer;
-        synchronized (line) {
-            Optional<HumanCharge> human = BrowserTurnRefresh.current(read, charge.lastKnown(userId));
-            line.touch(key);
-            line.remember(key, conversationId);
-            if (BrowserTurnRefresh.humanHolds(human)) {
-                BrowserTurnRefresh.holdForHuman(line, human);
-                answer = line.whileHuman(key, clock.instant());
-            } else {
-                granted = line.promote(clock.instant());
-                answer = line.peek(key, conversationId, clock.instant());
-                if (answer.granted()) {
-                    line.resuming.remove(key);
-                }
-            }
-            answer = countHeld(line, key, answer);
-            wakeOther(line, granted, answer);
-        }
-        flush(userId, line, granted);
-        return answer;
-    }
-
-
-    /** 청하거나 기다리는 쪽의 확인이 줄 앞의 다른 일에 차례를 줬으면 그 일이 기다리는 중일 수 있어 깨운다. 차례가 넘어가지 않았거나 스스로 받았으면 깨우지 않는다. */
-    private static void wakeOther(BrowserTurnLine line, Optional<String> granted, BrowserTurnAnswer answer) {
-        if (granted.isPresent() && !answer.granted()) {
-            line.wake();
-        }
-    }
-
-
-    /** 훑기가 쓰는 지금 사람 차지다. 읽지 못하면 비어 있다. */
-    private Optional<HumanCharge> readCharge(Long userId) {
-        try {
-            return Optional.of(charge.read(userId));
-        } catch (RuntimeException ex) {
-            log.warn("browser turn human charge read failed userId={} kind={}", userId, ex.getClass().getSimpleName());
-            return Optional.empty();
-        }
-    }
-
-
-    private HolderState stateOf(Long userId, String key, HumanCharge human) {
-        try {
-            return holders.state(userId, key, human);
-        } catch (RuntimeException ex) {
-            log.warn("browser turn holder state failed userId={} kind={}", userId, ex.getClass().getSimpleName());
-            return HolderState.ACTIVE;
-        }
-    }
-
-
-    /** 잠금 밖에서 차례를 받은 사건을 낸다. */
-    private void flush(Long userId, BrowserTurnLine line, Optional<String> granted) {
-        granted.ifPresent(next -> {
-            try {
-                events.publishEvent(new BrowserTurnGranted(userId, next));
-            } catch (RuntimeException ex) {
-                log.warn("browser turn event failed userId={} kind={}", userId, ex.getClass().getSimpleName());
-            }
-        });
+        refreshQuietly(event.browserKey());
     }
 
 
     /**
-     * 그 사용자의 줄이다. 비어도 맵에서 지우지 않는다. 지우면 줄을 받아 잠그기 전의 실행과 새 줄을 받은 실행이 서로 다른 줄에서 함께 차례를 쥔다. 줄은 사용자마다
-     * 하나라 메모리가 늘지 않는다.
+     * 실행 줄 없이 서버가 시작한 일이 자리를 받아 {@code work} 를 하고, 끝나면 자리를 비운다. 하는 동안은 일하는 중으로 본다.
+     *
+     * @throws ApiException {@code max} 안에 자리를 받지 못하면 {@code BROWSER_CAPACITY}
      */
-    private BrowserTurnLine line(Long userId) {
-        return lines.computeIfAbsent(userId, id -> new BrowserTurnLine());
+    public <T> T occupy(BrowserKey browserKey, Duration max, Supplier<T> work) {
+        occupied.add(browserKey);
+        try {
+            if (!await(browserKey, max).granted() || !request(browserKey, false).granted()) {
+                throw new ApiException(ErrorCode.BROWSER_CAPACITY, "no browser seat for the server job");
+            }
+            return work.get();
+        } finally {
+            occupied.remove(browserKey);
+            refresh(browserKey);
+        }
+    }
+
+
+    /** 자리를 비웠다. 기다리는 다음 일에 준다. 그 일이 다시 청하면 새 자리를 빈 화면으로 받는다. */
+    @EventListener
+    public void onVacated(BrowserSeatVacated event) {
+        vacated(event.browserKey(), Long.MAX_VALUE);
+    }
+
+
+    /** @param since 이 번호 뒤에 손댄 줄은 두고 다음 훑기에서 다시 본다 */
+    private void vacated(BrowserKey browserKey, long since) {
+        charge.forget(browserKey);
+        List<Granted> granted = new ArrayList<>();
+        synchronized (lock) {
+            BrowserWorkLine line = lines.get(browserKey);
+            if (line != null && line.touched <= since) {
+                touch(browserKey);
+                line.unseated();
+                humanInputs.remove(browserKey);
+                if (!line.approvals.isEmpty()) {
+                    line.waitFrom(clock.instant());
+                }
+                if (line.empty()) {
+                    lines.remove(browserKey);
+                }
+            }
+            promote(granted);
+            lock.notifyAll();
+        }
+        publish(granted);
+    }
+
+
+    private void close(BrowserKey browserKey) {
+        if (!vacating.add(browserKey)) {
+            // 비우는 도중에 낸 사건이나 훑기가 같은 자리를 다시 비우려 한다
+            return;
+        }
+        try {
+            browsers.getObject().vacate(browserKey);
+        } catch (RuntimeException ex) {
+            // 비우지 못한 자리는 다시 배정하지 않고 상한에 센다. 다음 훑기가 다시 비운다
+            log.warn("browser seat close failed userId={} kind={}", browserKey.userId(), ex.getClass().getSimpleName());
+        } finally {
+            vacating.remove(browserKey);
+        }
+    }
+
+
+    private BrowserTurnAnswer ask(BrowserWorkLine line, boolean human, List<Granted> granted) {
+        if (line.gaveUp) {
+            return BrowserTurnAnswer.refused(BrowserTurnReason.GAVE_UP, 0);
+        }
+        if (!line.assigned) {
+            line.waitFrom(clock.instant());
+            promoteFor(line, granted);
+        }
+        // 서버를 다시 띄운 뒤에는 줄이 배정을 모를 수 있다. 배정한 뒤에 본다
+        if (human && line.assigned) {
+            return BrowserTurnAnswer.refused(BrowserTurnReason.HANDED, 0);
+        }
+        if (line.freeForWork()) {
+            return BrowserTurnAnswer.GRANTED;
+        }
+        line.waitFrom(clock.instant());
+        line.offered = false;
+        return BrowserTurnAnswer.refused(BrowserTurnReason.OTHER, line.assigned ? 0 : aheadOf(line));
+    }
+
+
+    /** 기다리는 일에 먼저 온 순서로 자리를 준다. 자기 몫이 찬 사용자의 일은 건너뛴다. */
+    private void promote(List<Granted> granted) {
+        for (BrowserWorkLine line : waiting()) {
+            if (expired(line)) {
+                giveUp(line);
+            } else if (!loggingOut.contains(line.browserKey.userId()) && seats.assign(line.browserKey)) {
+                line.seated(clock.instant());
+                next(line, granted);
+                // 다른 일이 청하다가 자리를 준 것이면 그 일의 기다리는 도구를 깨운다
+                lock.notifyAll();
+            }
+        }
+    }
+
+
+    /** 지금 청한 일은 답으로 받은 것을 안다. 그 일에는 자리가 났다는 알림을 내지 않는다. */
+    private void promoteFor(BrowserWorkLine asking, List<Granted> granted) {
+        promote(granted);
+        granted.removeIf(each -> each.browserKey().equals(asking.browserKey) && each.key().equals(asking.browserKey.work()));
+    }
+
+
+    /** 비어 있는 조작 차례를 기다리던 승인이나 멈춘 비서 일에 준다. */
+    private void next(BrowserWorkLine line, List<Granted> granted) {
+        Optional<String> approval = line.nextApproval();
+        if (approval.isPresent()) {
+            line.waitingSince = null;
+            granted.add(new Granted(line.browserKey, approval.get()));
+        } else if (line.freeForWork() && !line.human && line.actor == null && line.waitingSince != null && !line.offered) {
+            // 처음 청한 때는 실제로 쓸 때 지운다. 쓰지 못하고 넘기면 그때부터 다시 센다
+            line.offered = true;
+            granted.add(new Granted(line.browserKey, line.browserKey.work()));
+        }
+    }
+
+
+    /** 상태를 읽는 동안 다시 청한 줄은 건드리지 않는다. 이어서 쓰는 일을 옛 상태로 놓지 않는다. */
+    private void settle(BrowserWorkLine line, Observed seen) {
+        if (line.touched > seen.since() || seen.state() == HolderState.ACTIVE) {
+            return;
+        }
+        if (line.works()) {
+            line.actor = null;
+        }
+        if (seen.state() == HolderState.GONE && line.approvals.isEmpty() && !line.assigned) {
+            line.stopWaiting();
+        }
+    }
+
+
+    private boolean finished(BrowserWorkLine line, Observed seen) {
+        if (!line.assigned) {
+            return false;
+        }
+        if (line.closing) {
+            return true;
+        }
+        boolean resuming = line.resumingAt != null && line.resumingAt.plus(properties.current().resumeHold()).isAfter(clock.instant());
+        return line.touched <= seen.since() && seen.state() == HolderState.GONE && !seen.human() && !resuming && line.actor == null && line.approvals.isEmpty();
+    }
+
+
+    /** 받은 자리를 시간 안에 쓰지 않아 돌려줄 일인가. 처음 청한 때는 그대로 두고 지금 기다리는 일들 뒤에 다시 선다. */
+    private boolean unused(BrowserWorkLine line) {
+        if (!line.assigned || line.used) {
+            return false;
+        }
+        Duration hold = line.parks ? properties.current().subtaskStartHold() : properties.current().grantHold();
+        if (line.grantedAt.plus(hold).isAfter(clock.instant())) {
+            return false;
+        }
+        if (line.parks && waiting().isEmpty()) {
+            // 넘겨받을 일이 없다. 실행 자리가 날 때까지 그대로 둔다
+            line.grantedAt = clock.instant();
+            return false;
+        }
+        line.passedAt = clock.instant();
+        return true;
+    }
+
+
+    private List<BrowserWorkLine> waiting() {
+        return lines.values().stream().filter(BrowserWorkLine::waitsForSeat)
+            .sorted(Comparator.comparing(BrowserWorkLine::order).thenComparing(line -> line.browserKey.work())).toList();
+    }
+
+
+    private int aheadOf(BrowserWorkLine line) {
+        return Math.max(0, waiting().indexOf(line));
+    }
+
+
+    private boolean expired(BrowserWorkLine line) {
+        return !line.waitingSince.plus(properties.current().giveUpAfter()).isAfter(clock.instant());
+    }
+
+
+    private static void giveUp(BrowserWorkLine line) {
+        line.gaveUp = true;
+        line.waitingSince = null;
+        line.blocked = false;
+    }
+
+
+    private void enter(BrowserKey browserKey, String key) {
+        screens.getObject().awaitInputs(browserKey);
+        if (!actor(browserKey).filter(key::equals).isPresent() || charge.human(browserKey)) {
+            throw new ApiException(ErrorCode.BROWSER_START_FAILED, "browser turn changed");
+        }
+    }
+
+
+    private BrowserWorkLine line(BrowserKey browserKey) {
+        return lines.computeIfAbsent(browserKey, BrowserWorkLine::new);
+    }
+
+
+    private BrowserWorkLine touch(BrowserKey browserKey) {
+        BrowserWorkLine line = line(browserKey);
+        line.touched = ++changes;
+        return line;
+    }
+
+
+    private List<BrowserKey> keys() {
+        synchronized (lock) {
+            return List.copyOf(lines.keySet());
+        }
+    }
+
+
+    private void refreshQuietly(BrowserKey browserKey) {
+        try {
+            refresh(browserKey);
+        } catch (RuntimeException ex) {
+            log.warn("browser turn refresh failed userId={} kind={}", browserKey.userId(), ex.getClass().getSimpleName());
+        }
+    }
+
+
+    /** 그 일의 상태와 사람 차지를 잠금 밖에서 읽는다. 읽지 못하면 쓰는 중으로 보고 자리를 놓지 않는다. */
+    private Observed observe(BrowserKey browserKey) {
+        long since;
+        boolean assigned;
+        synchronized (lock) {
+            since = changes;
+            BrowserWorkLine line = lines.get(browserKey);
+            assigned = line != null && line.assigned;
+        }
+        try {
+            boolean human = charge.human(browserKey);
+            return new Observed(since, occupied.contains(browserKey) ? HolderState.ACTIVE : holders.state(browserKey, charge.cached(browserKey)), human, assigned && !seats.holds(browserKey));
+        } catch (RuntimeException ex) {
+            log.warn("browser turn holder state failed userId={} kind={}", browserKey.userId(), ex.getClass().getSimpleName());
+            return new Observed(since, HolderState.ACTIVE, true, false);
+        }
+    }
+
+
+    private void publish(List<Granted> granted) {
+        for (Granted next : granted) {
+            try {
+                events.publishEvent(new BrowserTurnGranted(next.browserKey(), next.key()));
+            } catch (RuntimeException ex) {
+                log.warn("browser turn event failed userId={} kind={}", next.browserKey().userId(), ex.getClass().getSimpleName());
+            }
+        }
+    }
+
+
+    private record Granted(BrowserKey browserKey, String key) {
+    }
+
+    /** @param lost 줄은 자리를 받은 것으로 알지만 자리 줄이 이미 비었다. 정리 트랜잭션 안에서 비운 자리다 */
+    private record Observed(long since, HolderState state, boolean human, boolean lost) {
     }
 }

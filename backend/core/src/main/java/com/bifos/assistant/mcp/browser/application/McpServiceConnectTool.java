@@ -12,7 +12,6 @@ import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.dto.ServiceConnectRequest;
 import com.bifos.assistant.mcp.application.dto.SiteOwner;
-import com.bifos.assistant.mcp.application.port.BrowserRefusalNotices.Reason;
 import com.bifos.assistant.mcp.application.port.ConnectorSiteOwners;
 import com.bifos.assistant.mcp.application.port.BrowserLoginRequests;
 import com.bifos.assistant.mcp.application.port.ServiceConnectRequests;
@@ -127,7 +126,7 @@ public class McpServiceConnectTool {
         if (!status.allowed()) {
             return McpToolService.jsonFailure(access.refusal(caller, status), ToolFailureText.askUser(status.name().toLowerCase(Locale.ROOT)));
         }
-        // 주소로 여는 연결은 사용자 브라우저에 탭을 연다. 다른 도구처럼 사용자마다 한 건씩 쓰는 차례를 청한다(multi-task-card 「브라우저 차례(PR3)」)
+        // 주소로 여는 연결은 사용자 브라우저에 탭을 연다. 다른 도구처럼 그 일의 브라우저를 청한다(browser-per-subtask 흐름 「자리와 대기」)
         Optional<Map<String, Object>> notYourTurn = access.turn(caller);
         if (notYourTurn.isPresent()) {
             return notYourTurn.get();
@@ -150,14 +149,6 @@ public class McpServiceConnectTool {
             }
             return unavailable();
         } catch (ApiException ex) {
-            if (ex.code() == ErrorCode.BROWSER_CAPACITY) {
-                var result = retries.retry(caller, "browser_capacity", "capacity", resources.text(BrowserToolText.BROWSER_CAPACITY_MESSAGE),
-                    "잠시 기다렸다가 같은 서비스 연결을 한 번만 다시 요청한다", true);
-                if (Boolean.TRUE.equals(result.get("isError"))) {
-                    access.post(caller, Reason.BROWSER_CAPACITY);
-                }
-                return result;
-            }
             if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD) {
                 return access.humanHeld(caller, "서비스 연결을 마치지 못했다");
             }

@@ -1,5 +1,7 @@
 package com.bifos.assistant.browser.application;
 
+import java.util.UUID;
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.application.dto.BrowserScreenInput;
 import com.bifos.assistant.browser.application.port.BrowserScreenSink;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
@@ -17,7 +19,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ScheduledExecutorService;
-import java.util.UUID;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -40,8 +41,8 @@ final class BrowserScreenSession {
     @Getter(AccessLevel.PACKAGE)
     private final Long browserId;
     @Getter(AccessLevel.PACKAGE)
-    private final Long userId;
-    /** 이 화면을 연 넘기기 카드의 공개 번호다. */
+    private final BrowserKey browserKey;
+    /** 이 화면을 연 카드의 공개 번호다. 다른 카드의 입력은 받지 않는다. */
     @Getter(AccessLevel.PACKAGE)
     private final UUID card;
     private final BrowserRemoteScreen remote;
@@ -377,7 +378,7 @@ final class BrowserScreenSession {
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(1);
             while (!pending.isEmpty() && !closed()) {
                 // 잠금 전에 확인하고도 새 입력이 들어왔으면, 로그인 시작을 막지 않고 이번 차례를 거절한다.
-                require(!BrowserLoginHold.inScreenAccess(userId));
+                require(!BrowserLoginHold.inScreenAccess(browserKey));
                 long left = deadline - System.nanoTime();
                 if (left <= 0) {
                     throw unavailable();

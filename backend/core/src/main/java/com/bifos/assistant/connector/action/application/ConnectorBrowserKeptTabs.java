@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.action.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.application.dto.BrowserTabProtection;
 import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import com.bifos.assistant.browser.application.port.BrowserKeptTabs;
@@ -19,6 +20,8 @@ import org.springframework.stereotype.Component;
 /**
  * 중계의 탭 닫기가 묻는 「사람이 쓰는 탭인가」 를 판정 줄로 답한다. 열린 넘기기 카드의 탭과 살아 있는 이어 가기 표식의 탭이다. 뜻은
  * {@code docs/features/browser/browser-cowork/spec.md} 의 REQ9, REQ11 이 갖는다.
+ *
+ * <p>탭 번호는 브라우저마다 다르므로 그 사용자의 다른 일이 지키는 탭이 함께 나와도 이 브라우저의 탭을 막지 않는다.
  */
 @Component
 @RequiredArgsConstructor
@@ -30,13 +33,14 @@ public class ConnectorBrowserKeptTabs implements BrowserKeptTabs {
 
 
     @Override
-    public boolean kept(long userId, String tab, Instant since) {
-        return protection(userId, tab, since, null) != BrowserTabProtection.FREE;
+    public boolean kept(BrowserKey browserKey, String tab, Instant since) {
+        return protection(browserKey, tab, since, null) != BrowserTabProtection.FREE;
     }
 
 
     @Override
-    public BrowserTabProtection protection(long userId, String tab, Instant since, BrowserTabScope scope) {
+    public BrowserTabProtection protection(BrowserKey browserKey, String tab, Instant since, BrowserTabScope scope) {
+        Long userId = browserKey.userId();
         Long conversationId = scope == null ? null : scope.conversationId();
         Long subtaskId = scope == null ? null : scope.subtaskId();
         return switch (actions.tabProtection(userId, tab, since, clock.instant(), ActionStatus.WAITING, ActionWaiting.AGENT, conversationId, subtaskId)) {
@@ -48,7 +52,8 @@ public class ConnectorBrowserKeptTabs implements BrowserKeptTabs {
 
 
     @Override
-    public Set<String> keptTabs(long userId, Instant since, BrowserTabScope scope) {
+    public Set<String> keptTabs(BrowserKey browserKey, Instant since, BrowserTabScope scope) {
+        Long userId = browserKey.userId();
         Long conversationId = scope == null ? null : scope.conversationId();
         Long subtaskId = scope == null ? null : scope.subtaskId();
         Set<String> kept = actions.tabProtections(userId, since, clock.instant(), ActionStatus.WAITING, ActionWaiting.AGENT, conversationId, subtaskId)

@@ -422,19 +422,20 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         clock.advance(Duration.ofMinutes(2));
         Instant screen = clock.instant();
         assertThat(preparation.bind(caller, "TAB1", screen, "document", true)).isPresent();
-        assertThat(offerWaits.waitingForPerson(user.id(), screen)).as("비서가 주문서를 준비하는 중").isFalse();
+        assertThat(offerWaits.waitingForPerson(user.id(), screen, caller.id()::equals)).as("비서가 주문서를 준비하는 중").isFalse();
 
         lastChoices.compare(caller, id, 4, new LastChoice.Price(19900, 19900), false);
-        assertThat(offerWaits.waitingForPerson(user.id(), screen)).as("오른 금액을 확인받는 중").isTrue();
-        assertThat(offerWaits.waitingForPerson(user.id(), screen.plusSeconds(1))).as("화면을 본 뒤 다시 켠 브라우저").isFalse();
-        assertThat(offerWaits.waitingForPerson(user.id() + 1, screen)).as("남의 카드").isFalse();
+        assertThat(offerWaits.waitingForPerson(user.id(), screen, caller.id()::equals)).as("오른 금액을 확인받는 중").isTrue();
+        assertThat(offerWaits.waitingForPerson(user.id(), screen.plusSeconds(1), caller.id()::equals)).as("화면을 본 뒤 다시 켠 브라우저").isFalse();
+        assertThat(offerWaits.waitingForPerson(user.id() + 1, screen, origin -> true)).as("남의 카드").isFalse();
+        assertThat(offerWaits.waitingForPerson(user.id(), screen, origin -> false)).as("다른 일의 카드").isFalse();
 
         Instant now = clock.instant();
         clock.set(chosen.lastChoice().expiresAt());
-        assertThat(offerWaits.waitingForPerson(user.id(), screen)).as("기한이 지난 카드").isFalse();
+        assertThat(offerWaits.waitingForPerson(user.id(), screen, caller.id()::equals)).as("기한이 지난 카드").isFalse();
         clock.set(now);
         offers.confirmPrice(user, id, 5, true);
-        assertThat(offerWaits.waitingForPerson(user.id(), screen)).as("확인한 카드").isFalse();
+        assertThat(offerWaits.waitingForPerson(user.id(), screen, caller.id()::equals)).as("확인한 카드").isFalse();
     }
 
 

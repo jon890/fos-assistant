@@ -1,13 +1,13 @@
 package com.bifos.assistant.connector.approval.application;
 
-import org.springframework.beans.factory.annotation.Autowired;
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
-import static org.mockito.Mockito.times;
+import com.bifos.assistant.browser.lock.application.BrowserQueuedApprovals;
 import com.bifos.assistant.connector.offer.domain.type.PurchaseTaskStatus;
 import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
-import com.bifos.assistant.browser.lock.application.BrowserQueuedApprovals;
 import com.bifos.assistant.shared.contract.common.PurchaseApprovalStatus;
-import com.bifos.assistant.browser.domain.UserBrowser;
+import org.springframework.beans.factory.annotation.Autowired;
+import static org.mockito.Mockito.times;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -18,7 +18,6 @@ import static org.mockito.Mockito.verify;
 
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.agent.domain.type.CostMode;
-import com.bifos.assistant.browser.lock.application.BrowserTurnSeats;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
@@ -543,15 +542,13 @@ class ProductOffersTest extends ProductOfferTestBase {
 
 
     @Test
-    @DisplayName("결제 카드에서 승인 전 화면이 넘어가면 결제 0건, screen_passed 기록, 다시 시작은 정상")
+    @DisplayName("결제 카드에서 승인 전 브라우저를 새로 켜면 결제 0건, screen_passed 기록, 다시 시작은 정상")
     void screenPassedBeforePayment() throws Exception {
         clock.set(now);
         var old = prepareFinalPurchase();
         var passed = Timestamp.from(now.plusSeconds(1));
-        jdbc.update("""
-            insert into user_browser (user_id, status, profile_key, version, started_at, screen_passed_at, created_at, updated_at)
-            values (?, 'RUNNING', ?, 0, ?, ?, ?, ?)
-            """, user.id(), "a".repeat(64), Timestamp.from(now.minusSeconds(1)), passed, passed, passed);
+        assertThat(jdbc.update("UPDATE user_browser SET status = 'RUNNING', started_at = ? WHERE user_id = ? AND work_key = ?",
+            passed, user.id(), BrowserTurnKeys.of(owners.resolve(profile, session, session)))).isOne();
         clock.set(now.plusSeconds(2));
         var failed = approveAndWait(old);
         assertThat(failed.status()).isEqualTo(ActionStatus.FAILED);
@@ -808,9 +805,10 @@ class ProductOffersTest extends ProductOfferTestBase {
         scheduler.capture();
         offers.decidePurchase(user, ready.offerId(), approve(ready.purchaseApproval()));
         String key = BrowserTurnKeys.offer(ready.offerId());
+        BrowserKey browserKey = BrowserTurnKeys.browser(owners.resolve(profile, session, session));
         var release = new CountDownLatch(1);
-        queued.enter(user.id(), key, () -> {
-            queued.handOff(user.id(), key, "still-running", () -> {
+        queued.enter(browserKey, key, () -> {
+            queued.handOff(browserKey, key, "still-running", () -> {
                 try {
                     release.await(20, TimeUnit.SECONDS);
                 } catch (InterruptedException ex) {
@@ -975,22 +973,19 @@ class ProductOffersTest extends ProductOfferTestBase {
 
 
     @Test
-    @DisplayName("사람이 브라우저를 쥔 채 평가 전용 사용자가 보낸 최종 결제 승인도 EVALUATION_SPEND_FORBIDDEN 이고, 그만두기는 그대로 받는다")
-    void evaluationUserApprovalIsRefusedWhileHumanHoldsBrowser() throws Exception {
+    @DisplayName("평가 전용 사용자가 보낸 최종 결제 승인은 EVALUATION_SPEND_FORBIDDEN 이고, 그만두기는 그대로 받는다")
+    void evaluationUserApprovalIsRefused() throws Exception {
         var ready = prepareFinalPurchase();
-        tx().executeWithoutResult(status -> {
-            var browser = UserBrowser.create(user.id(), "eval-spend-" + user.id(), now);
-            browser.beginStart(now);
-            browser.markRunning("eval-spend-container", now);
-            browsers.saveAndFlush(browser);
-        });
+        BrowserKey browserKey = BrowserTurnKeys.browser(owners.resolve(profile, session, session));
+        assertThat(jdbc.update("UPDATE user_browser SET status = 'RUNNING', started_at = ? WHERE user_id = ? AND work_key = ?",
+            Timestamp.from(now), user.id(), browserKey.work())).isOne();
         long origin = owners.resolve(profile, session, session).treeRootId();
         tx().executeWithoutResult(status -> jdbc.update("insert into connector_action (public_id, user_id, agent_id, connector_id, tool_name, hermes_tool,"
             + " risk, decision, passed, status, origin_execution_id, conversation_id, dedupe_key, args_sha256, created_at, handoff_need, handoff_at)"
             + " select random_uuid(), user_id, agent_id, 'test-shop', 'open', 'open', 'READ', 'ALLOWED', true, 'SUCCEEDED', id, conversation_id, ?, ?, ?,"
             + " 'HUMAN_STEP', ? from agent_execution where id = ?",
             UUID.randomUUID().toString(), "0".repeat(64), Timestamp.from(now), Timestamp.from(now), origin));
-        browserOwners.refreshed(user.id());
+        browserOwners.refreshed(browserKey);
         markEvaluation();
 
         assertThatThrownBy(() -> offers.decidePurchase(user, ready.offerId(), approve(ready.purchaseApproval())))
@@ -1156,11 +1151,11 @@ class ProductOffersTest extends ProductOfferTestBase {
      * @param sameQuestion 거짓이면 사용자가 새 글을 보내 시작한 실행이다
      */
     private AgentExecution continuedRun(AgentExecution before, boolean sameQuestion) {
-        seats.release(user.id(), BrowserTurnKeys.of(before));
         jdbc.update("update agent_execution set status = 'SUCCEEDED', finished_at = ? where id = ?", Timestamp.from(clock.instant()), before.id());
         var next = runs.saveAndFlush(AgentExecution.builder().userId(user.id()).agentId(before.agentId()).profileName(profile)
             .conversationId(before.conversationId()).hermesSessionId("next-" + UUID.randomUUID()).costMode(CostMode.SUBSCRIPTION)
-            .status(ExecutionStatus.RUNNING).startedAt(clock.instant()).build());
+            .status(ExecutionStatus.RUNNING).startedAt(clock.instant())
+            .browserWorkKey(sameQuestion ? BrowserTurnKeys.browser(before).work() : null).build());
         Long question = sameQuestion ? questions.messageIdOf(before.id()).orElseThrow()
             : messages.saveAndFlush(ChatMessage.fromUser(before.conversationId(), user.id(), "그 상품 계속 사 줘", clock.instant())).id();
         assertThat(questions.link(next.id(), question)).isTrue();
@@ -1190,8 +1185,6 @@ class ProductOffersTest extends ProductOfferTestBase {
 
     @Autowired
     PurchasePreparationGrants grants;
-    @Autowired
-    BrowserTurnSeats seats;
 
 
     @Test

@@ -1,5 +1,8 @@
 package com.bifos.assistant.orchestration;
 
+import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
+import com.bifos.assistant.browser.application.BrowserSeats;
+import com.bifos.assistant.browser.domain.BrowserKey;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -41,6 +44,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 class DeletedConversationReleaseTest extends SubtaskTestSupport {
 
     @Autowired
+    BrowserSeats seats;
+
+    @Autowired
     StoppedWorkRelease release;
 
     @Autowired
@@ -70,22 +76,27 @@ class DeletedConversationReleaseTest extends SubtaskTestSupport {
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"PAYMENT", "LOGIN"})
-    @DisplayName("결제 카드나 로그인 카드가 열린 대화를 지우면 카드가 닫히고 다른 대화의 작업이 바로 브라우저를 쓴다")
+    @DisplayName("결제 카드나 로그인 카드가 열린 대화를 지우면 카드가 닫히고 그 일의 브라우저 자리가 나며, 다른 대화의 작업은 내내 자기 브라우저를 쓴다")
     void closesOpenCardAndReturnsBrowser(String need) {
-        runningBrowser();
         AgentExecution origin = archivedTurn();
+        BrowserKey ended = BrowserTurnKeys.browser(origin);
+        runningBrowser(ended);
         UUID card = insertAction(origin.id(), origin.conversationId(), null, need, null, null);
         String mark = held("다른대화일");
         Long otherWork = create(originTurn(), step(mark));
         eventually(() -> row(otherWork, 0).currentExecutionId() != null, "다른 대화의 하위 작업이 돈다");
         AgentExecution other = executions.findById(row(otherWork, 0).currentExecutionId()).orElseThrow();
-        assertThat(requests.refusal(other)).as("카드가 열린 동안은 사람이 쓰는 중이다").isPresent();
+        assertThat(requests.refusal(other)).as("다른 대화의 카드는 이 작업을 막지 않는다").isEmpty();
+        assertThat(seats.holds(ended)).as("카드가 열린 동안 자리를 지킨다").isTrue();
         long messagesBefore = messages.count();
 
         deleteAndAwaitClosed(origin, card);
 
         assertThat(outcome(card)).isEqualTo("STOPPED");
-        eventually(() -> requests.refusal(other).isEmpty(), "브라우저가 돌아와 다른 대화의 작업이 쓴다");
+        eventually(() -> {
+            turns.refresh(ended);
+            return !seats.holds(ended);
+        }, "지운 대화의 브라우저 자리가 난다");
         assertThat(messages.count()).as("지운 대화에 글을 만들지 않는다").isEqualTo(messagesBefore);
         assertThat(notifications()).as("알림을 만들지 않는다").isZero();
         release(mark);

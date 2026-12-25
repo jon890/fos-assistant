@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.DisplayName;
@@ -12,12 +13,12 @@ class ReloginGateExpiryTest {
     @DisplayName("원격 화면에서 입력을 보내는 중에는 정리를 미루고 정리 중에는 새 입력을 거절한다")
     void remoteInputExcludesExpiry() {
         var gate = new ReloginGate();
-        assertThat(gate.reserveInput(1L)).isTrue();
-        assertThat(gate.enterExpiry(1L)).isFalse();
-        gate.leaveCard(1L);
-        assertThat(gate.enterExpiry(1L)).isTrue();
-        assertThat(gate.reserveInput(1L)).isFalse();
-        assertThat(gate.reserveInput(2L)).isTrue();
+        assertThat(gate.reserveInput(browser(1L))).isTrue();
+        assertThat(gate.enterExpiry(browser(1L))).isFalse();
+        gate.leaveCard(browser(1L));
+        assertThat(gate.enterExpiry(browser(1L))).isTrue();
+        assertThat(gate.reserveInput(browser(1L))).isFalse();
+        assertThat(gate.reserveInput(browser(2L))).isTrue();
     }
 
 
@@ -26,12 +27,12 @@ class ReloginGateExpiryTest {
     void blocksCardWhileExpiryRuns() {
         ReloginGate gate = new ReloginGate();
 
-        assertThat(gate.enterExpiry(7L)).isTrue();
-        assertThat(gate.enterCard(7L)).isFalse();
+        assertThat(gate.enterExpiry(browser(7L))).isTrue();
+        assertThat(gate.enterCard(browser(7L))).isFalse();
 
-        gate.leaveExpiry(7L);
+        gate.leaveExpiry(browser(7L));
 
-        assertThat(gate.enterCard(7L)).isTrue();
+        assertThat(gate.enterCard(browser(7L))).isTrue();
     }
 
 
@@ -39,8 +40,8 @@ class ReloginGateExpiryTest {
     @DisplayName("진행 중인 로그인 카드 조작이 있으면 수명 정리는 다음 점검으로 미룬다")
     void keepsRunningCardInput() {
         ReloginGate gate = new ReloginGate();
-        assertThat(gate.enterCard(7L)).isTrue();
+        assertThat(gate.enterCard(browser(7L))).isTrue();
 
-        assertThat(gate.enterExpiry(7L)).isFalse();
+        assertThat(gate.enterExpiry(browser(7L))).isFalse();
     }
 }

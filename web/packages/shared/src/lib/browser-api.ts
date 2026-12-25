@@ -69,7 +69,7 @@ export function fetchBrowser(): Promise<Response> {
   return fetch("/api/browser", { cache: "no-store" });
 }
 
-/** 「모든 사이트에서 로그아웃」 이다. 브라우저를 끄고 프로필까지 지운다. */
+/** 「모든 사이트에서 로그아웃」 이다. 비서가 쓰는 브라우저를 모두 끄고 로그인 상태를 지운다. */
 export function logOutBrowser(): Promise<Response> {
   return fetch("/api/browser", { method: "DELETE" });
 }

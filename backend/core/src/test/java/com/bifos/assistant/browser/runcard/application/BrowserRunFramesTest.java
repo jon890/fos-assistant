@@ -68,23 +68,6 @@ class BrowserRunFramesTest {
 
 
     @Test
-    @DisplayName("실행이 화면을 적은 뒤 화면이 다른 일에 넘어가면 카드가 changed 이고 그림을 찍지 않으며, 넘어가지 않았으면 changed 가 아니다")
-    void changedAfterScreenPassed() {
-        UserBrowser browser = browser(11L);
-        ReflectionTestUtils.setField(browser, "startedAt", Instant.now().minusSeconds(600));
-        when(tabs.running(KEY)).thenReturn(Optional.of(new RunningBrowser(browser, CDP)));
-        frames.record(KEY, 50L, "T1", "news.example.com");
-        assertThat(frames.card(OWNER, 50L)).contains(new RunCard("news.example.com", true, false));
-
-        ReflectionTestUtils.setField(browser, "screenPassedAt", Instant.now().plusSeconds(60));
-
-        assertThat(frames.card(OWNER, 50L)).contains(new RunCard("news.example.com", true, true));
-        assertThat(frames.frame(OWNER, 50L)).isEmpty();
-        verify(usage, never()).open(any());
-    }
-
-
-    @Test
     @DisplayName("실행이 화면을 적은 뒤 브라우저가 다시 켜지면 카드가 changed 다")
     void changedAfterRestart() {
         UserBrowser browser = browser(11L);
@@ -139,7 +122,7 @@ class BrowserRunFramesTest {
 
 
     private static UserBrowser browser(Long id) {
-        UserBrowser browser = UserBrowser.create(OWNER, "p7", Instant.parse("2026-12-02T00:00:00Z"));
+        UserBrowser browser = UserBrowser.seat(OWNER, 1, "p7", Instant.parse("2026-12-02T00:00:00Z"));
         ReflectionTestUtils.setField(browser, "id", id);
         return browser;
     }

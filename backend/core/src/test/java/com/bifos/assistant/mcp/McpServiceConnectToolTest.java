@@ -36,6 +36,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.testsupport.TestExecutions;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -63,7 +64,7 @@ class McpServiceConnectToolTest {
 
     @BeforeEach
     void setUp() {
-        AgentExecution origin = mock(AgentExecution.class);
+        AgentExecution origin = TestExecutions.execution();
         when(origin.id()).thenReturn(31L);
         when(origin.treeRootId()).thenReturn(30L);
         when(origin.conversationId()).thenReturn(40L);
@@ -278,17 +279,5 @@ class McpServiceConnectToolTest {
     @SuppressWarnings("unchecked")
     private static String text(Map<String, Object> result) {
         return ((List<Map<String, Object>>)result.get("content")).get(0).get("text").toString();
-    }
-
-
-    @Test
-    @DisplayName("서비스 연결의 브라우저 용량 부족은 2초 뒤 한 번만 다시 안내한다")
-    void retriesCapacityOnce() {
-        String url = "https://timetreeapp.com/";
-        when(requests.connect(OWNER, 31L, url, true, true)).thenThrow(new ApiException(ErrorCode.BROWSER_CAPACITY, "capacity"));
-        var request = new ServiceConnectRequest(url, true);
-
-        assertThat(text(tool.connect(caller, request))).contains("\"retry_after_seconds\":2", "\"remaining_attempts\":1");
-        assertThat(text(tool.connect(caller, request))).contains("retry_exhausted");
     }
 }

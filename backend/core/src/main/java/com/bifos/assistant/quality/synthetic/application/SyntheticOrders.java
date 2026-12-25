@@ -1,5 +1,6 @@
 package com.bifos.assistant.quality.synthetic.application;
 
+import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.quality.expect.domain.ExpectKeys;
 import com.bifos.assistant.quality.expect.domain.SyntheticOrder;
@@ -53,6 +54,7 @@ public class SyntheticOrders implements SyntheticBrowser {
     private static final Duration CALL_LIMIT = Duration.ofSeconds(15);
     private final UserBrowserRevival revival;
     private final BrowserTabControl tabs;
+    private final BrowserTurns turns;
     private final BrowserServiceClient client;
     private final PlaybookRoutes routes;
     private final Clock clock;
@@ -122,9 +124,20 @@ public class SyntheticOrders implements SyntheticBrowser {
         if (site == null || order == null || !order.acceptsTurns(question.turns().size())) {
             throw new IllegalArgumentException("합성 문항 자료가 없습니다.");
         }
-        revival.ensureUsable(userId, BrowserUse.AUTOMATION);
-        // 문항의 실행이 아직 없어 이 평가 대화의 열쇠로 찾는다
-        RunningBrowser target = tabs.running(new BrowserKey(userId, "evaluation:" + conversationId)).orElseThrow();
+        // 문항의 실행이 아직 없어 이 평가 대화의 열쇠로 자리를 받는다
+        BrowserKey browserKey = new BrowserKey(userId, "evaluation:" + conversationId);
+        Duration left = Duration.between(clock.instant(), deadline);
+        return turns.occupy(browserKey, left, () -> evaluate(browserKey, conversationId, question, order, deadline, converse));
+    }
+
+
+    private String evaluate(BrowserKey browserKey, Long conversationId, EvalQuestion question, SyntheticOrder order, Instant deadline,
+        Consumer<Runnable> converse) {
+        Long userId = browserKey.userId();
+        String store = question.setup().syntheticStore();
+        String site = siteOf(store);
+        revival.ensureUsable(browserKey, BrowserUse.AUTOMATION);
+        RunningBrowser target = tabs.running(browserKey).orElseThrow();
         Duration remaining = Duration.between(clock.instant(), deadline);
         if (remaining.toMillis() <= 0) {
             throw new IllegalStateException("문항 시간이 끝났습니다.");

@@ -1,6 +1,5 @@
 package com.bifos.assistant.connector.action.application;
 
-import static com.bifos.assistant.testsupport.TestCardBrowserKeys.cardKeys;
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.dto.ReloginTry;
@@ -36,6 +35,7 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.testsupport.TestExecutions;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -99,10 +99,10 @@ class BrowserLoginRequesterTest {
     private final ConnectorActionSignals signals = new ConnectorActionSignals(events, notifications, conversations);
     private final BrowserLoginRequester requester = new BrowserLoginRequester(actions, executions, conversations, events,
         Clock.fixed(Instant.parse("2026-12-02T00:00:00Z"), ZoneOffset.UTC), relogin, logins, alerts, transactions, bodies, connectTabs, pages,
-        new HandoffOpenings(actions, signals, notifications, conversations), siteChanges, cardKeys(), choices);
+        new HandoffOpenings(actions, signals, notifications, conversations), siteChanges, new CardBrowserKeys(executions), choices);
     private final AtomicReference<ConnectorAction> saved = new AtomicReference<>();
 
-    private final AgentExecution origin = mock(AgentExecution.class);
+    private final AgentExecution origin = TestExecutions.execution();
 
 
     @BeforeEach
@@ -115,7 +115,7 @@ class BrowserLoginRequesterTest {
         when(origin.conversationId()).thenReturn(CONVERSATION);
         when(origin.agentId()).thenReturn(3L);
         when(executions.findById(ORIGIN)).thenReturn(Optional.of(origin));
-        AgentExecution other = mock(AgentExecution.class);
+        AgentExecution other = TestExecutions.execution();
         when(other.userId()).thenReturn(OWNER.id());
         when(other.treeRootId()).thenReturn(1L);
         when(other.subtaskId()).thenReturn(null);
@@ -528,8 +528,8 @@ class BrowserLoginRequesterTest {
 
 
     @Test
-    @DisplayName("다른 하위 작업이 같은 사이트의 로그인 카드를 띄워 두었으면 그 카드를 지금 하위 작업의 새 카드로 바꾼다")
-    void openCardOfOtherSubtaskIsReplaced() {
+    @DisplayName("다른 하위 작업이 같은 사이트의 로그인 카드를 띄워 두었어도 그 카드는 그대로 두고, 지금 하위 작업의 카드를 따로 낸다")
+    void openCardOfOtherSubtaskStays() {
         subtaskRun();
         ConnectorAction open = openCard("TAB0", "naver.com");
         when(actions.findOpenHandoffsOfTool(OWNER.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN)).thenReturn(List.of(open));
@@ -539,15 +539,16 @@ class BrowserLoginRequesterTest {
 
         assertThat(card).isEqualTo(new LoginCardResult(BrowserLoginRequests.REQUESTED, saved.get().publicId()));
         assertThat(saved.get().originExecutionId()).isEqualTo(32L);
-        verify(siteChanges).replaceSameSite(OWNER, open, saved.get());
+        verify(siteChanges, never()).replaceSameSite(any(), any(), any());
     }
 
 
     @Test
-    @DisplayName("로그인 주소로 알린 요청도 다른 하위 작업의 같은 사이트 카드를 새 카드로 바꾸고, 새 카드에 로그인 요청 맥락을 남긴다")
+    @DisplayName("로그인 주소로 알린 요청도 같은 하위 작업의 같은 사이트 카드를 새 카드로 바꾸고, 새 카드에 로그인 요청 맥락을 남긴다")
     void loginAtReplacementKeepsRequestedContext() {
         subtaskRun();
         ConnectorAction open = openCard("TAB0", "naver.com");
+        when(open.originExecutionId()).thenReturn(32L);
         when(actions.findOpenHandoffsOfTool(OWNER.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN)).thenReturn(List.of(open));
 
         assertThat(requester.requestLoginAt(OWNER, 32L, "TAB1", "naver.com", null, false).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
@@ -687,6 +688,7 @@ class BrowserLoginRequesterTest {
         when(run.conversationId()).thenReturn(CONVERSATION);
         when(run.agentId()).thenReturn(3L);
         when(run.subtaskId()).thenReturn(5L);
+        when(run.browserWork()).thenReturn("subtask:5");
         when(executions.findById(32L)).thenReturn(Optional.of(run));
     }
 
@@ -871,7 +873,7 @@ class BrowserLoginRequesterTest {
 
         assertThat(requester.requestLoginAt(OWNER, ORIGIN, "TAB1", "linkedin.com", null, false).status()).isEqualTo(BrowserLoginRequests.RELOGGED);
 
-        verify(siteChanges).loggedIn(OWNER, "linkedin.com");
+        verify(siteChanges).loggedIn(OWNER, browser(OWNER.id()), "linkedin.com");
         verify(conversations, never()).post(anyLong(), anyString());
         verify(relogin).reload(browser(OWNER.id()), "TAB1");
         verify(actions, never()).saveAndFlush(any());

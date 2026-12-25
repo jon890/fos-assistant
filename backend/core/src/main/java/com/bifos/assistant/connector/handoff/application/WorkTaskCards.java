@@ -1,11 +1,9 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import org.springframework.beans.factory.ObjectProvider;
 import com.bifos.assistant.connector.approval.application.port.PaymentFlowHooks;
-import com.bifos.assistant.browser.lock.application.BrowserOwnership;
-import com.bifos.assistant.browser.lock.application.BrowserTurnSeats;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
-import com.bifos.assistant.browser.lock.application.dto.BrowserOwner;
 import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
 import com.bifos.assistant.agent.application.AgentService;
@@ -43,8 +41,6 @@ import com.bifos.assistant.usage.execution.application.dto.ConnectorToolName;
 import com.bifos.assistant.usage.execution.application.dto.SubtaskStepTally;
 import com.bifos.assistant.usage.execution.application.port.ConnectorToolNames;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
-import com.bifos.assistant.chat.conversation.application.ConversationAccess;
-import com.bifos.assistant.browser.lock.application.dto.BrowserHeldBy;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -55,7 +51,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -69,9 +64,6 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class WorkTaskCards {
 
-    /** 붙잡힌 화면을 기다리는 줄의 글이다(browser-single-screen 설계 「PR2 화면과 API」). */
-    private static final String HELD_TEXT = "다른 작업이 확인을 기다리며 브라우저를 붙잡고 있어요";
-
     private final WorkViews works;
     private final ConnectorSubtaskWaits waits;
     private final ResultDeliveryReads deliveries;
@@ -79,9 +71,6 @@ class WorkTaskCards {
     private final ExecutionProgress progress;
     private final ConnectorToolNames toolNames;
     private final BrowserTurns browserTurns;
-    private final BrowserOwnership owners;
-    private final BrowserTurnSeats seats;
-    private final ConversationAccess conversations;
     private final DelegatedAsks asks;
     private final WorkPlans plans;
     private final SubtaskOfferWaits offerWaits;
@@ -213,35 +202,22 @@ class WorkTaskCards {
             || inputs.asks().getOrDefault(id, List.of()).stream().anyMatch(DelegatedAskView::open)
             || offers != null && offers.human();
         SubtaskLineState state = WorkCardState.line(line.status(), previous, needsAction, offers != null && offers.timedOut());
-        if (state == SubtaskLineState.BROWSER_WAIT && seats.gaveUp(userId, BrowserTurnKeys.subtask(id))) {
+        if (state == SubtaskLineState.BROWSER_WAIT && browserTurns.gaveUp(new BrowserKey(userId, BrowserTurnKeys.subtask(id)))) {
             state = SubtaskLineState.TIMED_OUT;
         }
         return new LineRead(state, waiting);
     }
 
 
-    /** 브라우저 대기 줄의 한 줄을 차례 줄에서 읽은 앞에 선 수로 바꾼다(설계 「브라우저 차례(PR3)」). */
+    /** 브라우저 대기 줄의 한 줄을 자리를 기다리는 줄에서 읽은 앞에 선 수로 바꾼다. */
     private Map<Long, TaskCardProgress> withBrowserWaits(Long userId, Map<Long, SubtaskLineState> lineStates,
         Map<Long, TaskCardProgress> progress) {
         Map<Long, TaskCardProgress> lines = new LinkedHashMap<>(progress);
-        boolean human = lineStates.containsValue(SubtaskLineState.BROWSER_WAIT) && owners.owner(userId) == BrowserOwner.HUMAN;
         lineStates.forEach((subtaskId, lineState) -> {
-            if (lineState != SubtaskLineState.BROWSER_WAIT) {
-                return;
+            if (lineState == SubtaskLineState.BROWSER_WAIT) {
+                int ahead = browserTurns.ahead(new BrowserKey(userId, BrowserTurnKeys.subtask(subtaskId))).orElse(0);
+                lines.put(subtaskId, new TaskCardProgress(BrowserTurnRequests.waitingText(ahead), null, null, new TaskCardProgress.BrowserWait(ahead)));
             }
-            String key = BrowserTurnKeys.subtask(subtaskId);
-            // 다른 일이 확인을 기다리며 화면을 붙잡았으면 그 대화의 링크를 보인다(browser-single-screen 스펙 DECISION24)
-            Optional<BrowserHeldBy> held = seats.heldBy(userId, key);
-            if (held.isPresent()) {
-                UUID conversation = Optional.ofNullable(held.get().conversationId())
-                    .flatMap(id -> conversations.openablePublicId(userId, id)).orElse(null);
-                lines.put(subtaskId, new TaskCardProgress(HELD_TEXT, null, null,
-                    new TaskCardProgress.BrowserWait(TaskCardProgress.BrowserWait.HELD, 0, conversation)));
-                return;
-            }
-            int ahead = browserTurns.ahead(userId, key).orElse(0);
-            lines.put(subtaskId, new TaskCardProgress(BrowserTurnRequests.waitingText(ahead, human), null, null,
-                new TaskCardProgress.BrowserWait(human ? TaskCardProgress.BrowserWait.HUMAN : TaskCardProgress.BrowserWait.OTHER, human ? 0 : ahead, null)));
         });
         return lines;
     }

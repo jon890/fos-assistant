@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.browser.domain.BrowserProfileStore;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import com.bifos.assistant.user.application.port.UserPurgeParticipant;
 import lombok.RequiredArgsConstructor;
@@ -24,10 +25,12 @@ public class UserBrowserPurge implements UserPurgeParticipant {
 
     private final UserBrowserRepository browsers;
     private final UserBrowserService service;
+    private final BrowserProfileStore profiles;
 
 
     @Override
     public void purgeUser(Long userId) {
-        browsers.findByUserId(userId).ifPresent(service::remove);
+        browsers.findByUserIdOrderBySeatNoAsc(userId).forEach(service::remove);
+        profiles.deleteKeptLogs(userId);
     }
 }

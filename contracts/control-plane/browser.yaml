@@ -22,6 +22,7 @@ paths:
       tags:
       - browser
       operationId: delete_1
+      description: 모든 사이트에서 로그아웃한다. 요청자의 모든 브라우저를 끄고 프로필을 지운다. 저장한 로그인은 남는다. 구매를 제출하는 중이거나 결제 인증을 기다리면 BROWSER_APPROVAL_RUNNING 으로 거절하고 어느 브라우저도 끄지 않는다.
       responses:
         '204':
           description: 본문 없이 처리했다
@@ -146,6 +147,7 @@ paths:
       tags:
       - browser
       operationId: screen
+      description: 열린 넘기기 카드가 가리키는 브라우저 화면을 연다. 남의 카드, 닫힌 카드이거나 카드를 띄운 뒤 브라우저가 꺼졌으면 BROWSER_SCREEN_CLOSED 다. 꺼진 브라우저를 새로 켜지 않는다.
       parameters:
       - name: handoffId
         in: query
@@ -177,8 +179,6 @@ paths:
                     $ref: '#/components/schemas/BrowserScreenView'
                   dialog:
                     $ref: '#/components/schemas/BrowserScreenDialog'
-                  card:
-                    $ref: '#/components/schemas/BrowserScreenCard'
                   owner:
                     $ref: '#/components/schemas/BrowserOwnerView'
                   closed:
@@ -201,6 +201,7 @@ paths:
       tags:
       - browser
       operationId: input
+      description: 요청자가 그 카드로 연 화면에 입력 하나를 보낸다. 그 카드로 연 화면이 없으면 BROWSER_SCREEN_CLOSED 다.
       parameters:
       - name: handoffId
         in: query
@@ -252,40 +253,22 @@ components:
       type: object
       required:
       - enabled
-      - lastError
-      - startedAt
-      - lastActiveAt
       properties:
         enabled:
           type: boolean
         exists:
           type: boolean
-        status:
-          $ref: '#/components/schemas/UserBrowserStatus'
-        lastError:
-          type: string
-          nullable: true
-        startedAt:
-          type: string
-          nullable: true
-          format: date-time
-        lastActiveAt:
-          type: string
-          nullable: true
-          format: date-time
+          description: 로그아웃할 브라우저가 있는가. 일이 쓰는 브라우저나 남은 프로필이 하나라도 있으면 참이다
         idleTimeoutSeconds:
           type: integer
           format: int64
         agentControl:
           $ref: '#/components/schemas/AgentControlView'
-        owner:
-          $ref: '#/components/schemas/BrowserOwnerView'
     BrowserOwnerView:
       type: object
-      description: 브라우저를 지금 누가 조작하는지다. 화면 위 띠가 그린다(docs/features/browser/browser-lock/design.md 의 "PR2 화면과 API")
+      description: 브라우저를 지금 누가 조작하는지다. 화면 위 띠가 그린다(docs/features/browser/browser-per-subtask/design.md 의 "로그인과 화면")
       required:
       - owner
-      - human
       - work
       - more
       properties:
@@ -297,22 +280,16 @@ components:
           - HUMAN
           - NONE
           description: AGENT 는 비서 일, APPROVED 는 승인한 실행, HUMAN 은 카드로 넘겨받은 사람, NONE 은 아무도 쓰지 않음이다. 사람만 원격 화면으로 입력한다
-        human:
-          type: string
-          nullable: true
-          enum:
-          - HANDED
-          description: 사람 차지의 종류다. HANDED 는 비서가 넘기기 카드로 부탁해 맡긴 차례다. 사람 차지가 아니면 null 이다
         work:
           $ref: '#/components/schemas/BrowserOwnerWork'
         more:
           type: integer
           format: int32
-          description: HANDED 일 때 띠에 보이는 카드 말고 사람 차지를 만드는 부탁 카드의 수다. 그 밖에는 0 이다
+          description: HUMAN 일 때 띠에 보이는 카드 말고 사람 차지를 만드는 부탁 카드의 수다. 그 밖에는 0 이다
     BrowserOwnerWork:
       type: object
       nullable: true
-      description: 띠에 보이는 일이다. AGENT, APPROVED, HANDED 에서만 있고 이름을 찾지 못하면 null 이다
+      description: 띠에 보이는 일이다. AGENT, APPROVED, HUMAN 에서만 있고 이름을 찾지 못하면 null 이다
       required:
       - label
       - conversationId
@@ -330,15 +307,7 @@ components:
           type: string
           format: uuid
           nullable: true
-          description: HANDED 일 때 띠의 "다 했어요" 가 마칠 카드다. 그 밖에는 null 이다
-    UserBrowserStatus:
-      type: string
-      enum:
-      - STOPPED
-      - STARTING
-      - RUNNING
-      - STOPPING
-      - FAILED
+          description: HUMAN 일 때 띠의 "다 했어요" 가 마칠 카드다. 그 밖에는 null 이다
     Deleted:
       type: object
       required:
@@ -423,15 +392,6 @@ components:
           type: string
         message:
           type: string
-    BrowserScreenCard:
-      type: object
-      description: 화면을 연 카드의 상태다. 사람 차례가 아닐 때 owner 보다 먼저 오고, 그 뒤 바뀔 때 다시 온다
-      required:
-      - passed
-      properties:
-        passed:
-          type: boolean
-          description: 카드가 뜬 뒤 다른 일이 브라우저를 새로 받았거나 브라우저를 다시 켜, 넘긴 화면이 없다. 참이면 화면을 다시 열어도 이 카드로는 입력할 수 없다
     BrowserScreenClosed:
       type: object
       required:

@@ -1,6 +1,6 @@
 # 브라우저 잠금 기술 설계
 
-2026-12-25 에 [일마다 브라우저 스펙](../browser-per-subtask/spec.md) DECISION5 가 이 문서의 가져오기와 돌려주기, 화면 위 띠와 그 API 를 없앴다. 그 절은 지난 설계의 기록이다. 지금 동작은 [흐름 문서](flow.md) 가 갖는다.
+2026-12-24 에 [일마다 브라우저](../browser-per-subtask/flow.md)가 이 문서의 주인 판정과 차례 줄을 대신했다. 아래는 지난 설계의 기록이다.
 
 [비서의 작업 상태 관리](../../agent/agent-work-loop/design.md) 적용 시 아래의 기존 규칙보다 이 절을 먼저 따른다. 로그인 기한은 카드가 열린 시각과 마지막 유효 조작 시각 중 늦은 때부터 10분을 센다. 차례를 먼저 놓아도 카드 기한을 점검한다. 유효한 결제 승인과 실제 사람 조작을 보호하되 로그인 차례를 이유로 승인 수명을 늘리지 않는다.
 
@@ -412,7 +412,7 @@ PR1 은 모델 도구 안내를 바꾸므로 구현 PR 에 `검사:전체` 라�
 | [함께 보기](../browser-cowork/README.md) 와 [흐름](../browser-cowork/flow.md) | 주인 판정, 가져간 일의 멈춤, 돌려주기 이어 가기, 10분 풀림 없앰 | PR1 |
 | [사용자 브라우저 흐름](../user-browser/flow.md) 의 "상태 전이" 사람 잠금 줄과 "대화 위 화면" | 풀리는 때. PR2 는 보기 전용과 띠 | PR1, PR2 |
 | [에이전트 브라우저 흐름](../agent-browser/flow.md) 의 도구 | 기다림 글과 포기 | PR1 |
-| [큰 작업 카드 설계](../../agent/multi-task-card/design.md) 의 "브라우저 차례(PR3)" 와 [흐름](../../agent/multi-task-card/flow.md) 의 "브라우저 차례" | 개정 줄, 사람 차지와 맡아 둔 자리, 5분 없앰, 승인 줄 서기, 포기 | PR1 |
+| [큰 작업 카드 설계](../../agent/multi-task-card/design.md) 의 "브라우저 차례(PR3)" 와 [흐름](../../agent/multi-task-card/flow.md) 의 "브라우저 자리" | 개정 줄, 사람 차지와 맡아 둔 자리, 5분 없앰, 승인 줄 서기, 포기 | PR1 |
 | [대화 안 로그인 설계](../in-chat-login/design.md) 의 "PR1 로그인 탭과 잠금" 과 [흐름](../in-chat-login/flow.md) | 로그인 카드가 사람 차지이고 차례 5분이 없어짐, 카드 로그인은 사람의 조작. 중계의 409 는 그대로 | PR1 |
 | [플러그인 도구 정책](../../connectors/connector-policy/flow.md#도구-호출-판정) 의 "도구 호출 판정" | 차례 청하기의 사유 | PR1 |
 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `user_browser` | `human_held_at` 이 풀리는 때 | PR1 |

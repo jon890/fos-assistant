@@ -1,11 +1,14 @@
 package com.bifos.assistant.browser.presentation;
 
+import com.bifos.assistant.browser.application.dto.ScreenCard;
+import com.bifos.assistant.browser.application.port.BrowserScreenCards;
+import com.bifos.assistant.browser.application.dto.BrowserEndpoint;
+import com.bifos.assistant.browser.application.UserBrowserLogout;
+import com.bifos.assistant.browser.domain.BrowserKey;
+import java.util.UUID;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.UserBrowserRevival;
 import com.bifos.assistant.browser.application.UserBrowserService;
-import com.bifos.assistant.browser.application.dto.UserBrowserSnapshot;
-import com.bifos.assistant.browser.application.port.BrowserScreenCards;
-import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.domain.BrowserUse;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.presentation.UserBrowserDtos.AgentControlRequest;
@@ -18,7 +21,6 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.web.SseShutdown;
 import java.util.Optional;
-import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -35,13 +37,14 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 /**
  * 사람이 웹에서 쓰는 내 브라우저 경로다. 계약은 {@code docs/features/browser/user-browser/flow.md} 의 「API(사용자 브라우저)」 가 갖는다.
  *
- * <p>주인은 웹 토큰의 사용자다. 요청 본문으로 사용자나 브라우저를 받지 않는다.
+ * <p>주인은 웹 토큰의 사용자다. 요청으로 사용자나 브라우저를 받지 않는다. 화면은 사람에게 할 일을 부탁한 열린 카드로만 연다.
  */
 @RestController
 @RequestMapping("/api/v1/browser")
 @RequiredArgsConstructor
 public class UserBrowserController {
     private final UserBrowserService browsers;
+    private final UserBrowserLogout logout;
     private final CurrentUserProvider currentUser;
     private final BrowserAgentControl agentControl;
     private final SseShutdown sseShutdown;
@@ -54,12 +57,7 @@ public class UserBrowserController {
     @GetMapping
     public BrowserView get() {
         CurrentUser user = currentUser.require();
-        if (!browsers.enabled()) {
-            return BrowserView.disabled();
-        }
-        return browsers.get(user.id())
-            .map(this::view)
-            .orElseGet(() -> BrowserView.missing(browsers.idleTimeout(), controlView(user)));
+        return browsers.enabled() ? view(user) : BrowserView.disabled();
     }
 
 
@@ -72,34 +70,39 @@ public class UserBrowserController {
         CurrentUser user = currentUser.require();
         requireEnabled();
         agentControl.setUser(user, Optional.ofNullable(body).orElse(new AgentControlRequest(null)).required());
-        return browsers.get(user.id()).map(this::view).orElseGet(() -> BrowserView.missing(browsers.idleTimeout(), controlView(user)));
+        return view(user);
     }
 
 
+    /** 「모든 사이트에서 로그아웃」 이다. 결제 중이면 {@code BROWSER_APPROVAL_RUNNING} 이다. */
     @DeleteMapping
     public ResponseEntity<Void> delete() {
-        browsers.delete(currentUser.require().id());
+        Long userId = currentUser.require().id();
+        requireEnabled();
+        logout.logOut(userId);
         return ResponseEntity.noContent().build();
     }
 
 
     /**
-     * 원격 화면을 연다. 꺼져 있으면 켜고 지금 탭에 붙어 SSE 를 연다.
+     * 카드가 넘긴 화면을 연다. 지금 탭에 붙어 SSE 를 연다. 새로 켜지 않는다.
      *
-     * @param handoffId 화면을 넘긴 카드의 번호. 있으면 그 카드가 가리키는 브라우저를 열고, 남의 카드이거나 닫힌 카드이면 {@code BROWSER_SCREEN_CLOSED} 다
+     * @param handoffId 화면을 넘긴 카드의 번호. 남의 카드이거나 닫힌 카드이거나 카드를 띄운 뒤 브라우저가 꺼졌으면 {@code BROWSER_SCREEN_CLOSED} 다
      * @param reconnect 열어 둔 화면의 연결이 끊겨 웹이 스스로 다시 잇는 요청이다. 사람이 연 것이 아니므로 사람 활동으로 세지 않는다
      */
     @GetMapping(path = "/screen", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter screen(@RequestParam UUID handoffId, @RequestParam(defaultValue = "false") boolean reconnect) {
         Long userId = currentUser.require().id();
         requireEnabled();
-        Long owner = browserOf(userId, handoffId).userId();
+        BrowserKey browserKey = screenOf(userId, handoffId);
+        BrowserEndpoint endpoint = revival.ensureUsable(browserKey, BrowserUse.HUMAN_SCREEN).endpoint();
+        // 확인하는 사이 카드가 닫혔거나 브라우저를 껐다 켰으면 다른 화면을 보이지 않는다
+        screenOf(userId, handoffId);
         BrowserScreenStream stream = new BrowserScreenStream();
-        var endpoint = revival.ensureUsable(owner, BrowserUse.HUMAN_SCREEN).endpoint();
         if (!reconnect) {
-            owners.screenOpened(owner);
+            owners.screenOpened(browserKey);
         }
-        browsers.openScreen(owner, handoffId, endpoint, stream);
+        browsers.openScreen(browserKey, handoffId, endpoint, stream);
         return sseShutdown.register(stream.emitter());
     }
 
@@ -108,27 +111,26 @@ public class UserBrowserController {
     @PostMapping("/screen/input")
     public ResponseEntity<Void> input(@RequestParam UUID handoffId, @RequestBody(required = false) String body) {
         Long userId = currentUser.require().id();
-        browserOf(userId, handoffId);
-        browsers.screenInput(userId, handoffId, ScreenInputRequest.parse(body));
+        requireEnabled();
+        var input = ScreenInputRequest.parse(body);
+        screenOf(userId, handoffId);
+        browsers.screenInput(userId, handoffId, input);
         return ResponseEntity.noContent().build();
     }
 
 
-    /** 카드가 넘긴 브라우저다. 지금은 사용자마다 브라우저가 하나라 어느 일의 카드든 같은 브라우저를 연다. */
-    private BrowserKey browserOf(Long userId, UUID handoffId) {
+    /** 카드가 넘긴 화면이 아직 있는 브라우저다. */
+    private BrowserKey screenOf(Long userId, UUID handoffId) {
         return cards.find(userId, handoffId)
+            .filter(card -> browsers.get(card.browserKey()).filter(browser -> browser.runningSince(card.openedAt())).isPresent())
+            .map(ScreenCard::browserKey)
             .orElseThrow(() -> new ApiException(ErrorCode.BROWSER_SCREEN_CLOSED, "this card has no open browser screen"));
     }
 
 
-    private BrowserView view(UserBrowserSnapshot browser) {
-        CurrentUser user = currentUser.require();
-        return BrowserView.of(browser, browsers.idleTimeout(), controlView(user), owners.view(user.id()));
-    }
-
-
-    private AgentControlView controlView(CurrentUser user) {
-        return new AgentControlView(agentControl.userEnabled(user.id()), agentControl.adminAllowed(user.groupId()));
+    private BrowserView view(CurrentUser user) {
+        return BrowserView.of(browsers.used(user.id()), browsers.idleTimeout(),
+            new AgentControlView(agentControl.userEnabled(user.id()), agentControl.adminAllowed(user.groupId())));
     }
 
 

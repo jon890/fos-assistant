@@ -2,8 +2,8 @@ package com.bifos.assistant.orchestration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
-import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.application.port.BrowserTurnHolders;
 import com.bifos.assistant.browser.application.port.BrowserTurnHolders.HolderState;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
@@ -43,9 +43,6 @@ class MovedOnLoginFlowTest extends SubtaskTestSupport {
     BrowserTurnRequests requests;
 
     @Autowired
-    BrowserTurns turns;
-
-    @Autowired
     BrowserTurnHolders holders;
 
     @Autowired
@@ -59,23 +56,23 @@ class MovedOnLoginFlowTest extends SubtaskTestSupport {
 
 
     @Test
-    @DisplayName("뒤 turn 이 앞 turn 의 로그인 탭을 읽어도 로그인 카드와 그 카드가 쥔 브라우저 차례를 그대로 둔다")
+    @DisplayName("뒤 turn 이 앞 turn 의 로그인 탭을 읽어도 로그인 카드와 그 카드를 띄운 일의 자리를 그대로 둔다")
     void readToolOnLeftTabKeepsEarlierCard() {
-        runningBrowser();
         AgentExecution earlier = originTurn();
-        String earlierKey = BrowserTurnKeys.of(earlier);
+        BrowserKey earlierKey = BrowserTurnKeys.browser(earlier);
+        runningBrowser(earlierKey);
         assertThat(requests.refusal(earlier)).isEmpty();
         UUID card = insertLogin(earlier, "naver.com", "LOGIN-TAB", Instant.now());
-        turns.refresh(dad.id());
-        assertThat(holders.state(dad.id(), earlierKey, charge.read(dad.id()))).isEqualTo(HolderState.HANDED);
+        turns.refresh(earlierKey);
+        assertThat(holders.state(earlierKey, charge.read(earlierKey))).isEqualTo(HolderState.WAITING);
         AgentExecution later = originTurn();
         McpCaller caller = new McpCaller(dad, later, new McpCallContext("root-" + later.id(), "session-" + later.id(), "call_1"));
 
         tabTools.read(caller, "LOGIN-TAB");
 
         assertThat(outcomeOf(card)).as("탭 읽기만으로 로그인 대기를 끝내지 않는다").isNull();
-        assertThat(holders.state(dad.id(), earlierKey, charge.read(dad.id()))).isEqualTo(HolderState.HANDED);
-        assertThat(turns.ahead(dad.id(), earlierKey)).as("앞 turn 열쇠가 차례를 계속 쥔다").contains(0);
+        assertThat(holders.state(earlierKey, charge.read(earlierKey))).isEqualTo(HolderState.WAITING);
+        assertThat(turns.ahead(earlierKey)).as("앞 turn 이 자리를 계속 지킨다").contains(0);
     }
 
 

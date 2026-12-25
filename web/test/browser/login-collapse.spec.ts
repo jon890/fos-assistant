@@ -98,7 +98,7 @@ async function loginCard(
   await page.route(`**/handoffs/${ID}/close`, (route) => {
     closes.push(route.request().postDataJSON());
     open = false;
-    return route.fulfill({ json: { result: "CONTINUE" } });
+    return route.fulfill({ json: { result: "RESUMED" } });
   });
   await page.goto(`/chat/${conversationId}?handoff=${conversationId}`);
   const card = page

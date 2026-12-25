@@ -120,7 +120,7 @@ class SimpleAuthScreensTest {
     @BeforeEach
     void setUp() {
         BrowserTabControl tabs = mock(BrowserTabControl.class);
-        UserBrowser browser = UserBrowser.create(OWNER, "p7", Instant.parse("2026-12-05T00:00:00Z"));
+        UserBrowser browser = UserBrowser.seat(OWNER, 1, "p7", Instant.parse("2026-12-05T00:00:00Z"));
         ReflectionTestUtils.setField(browser, "id", 11L);
         when(tabs.running(browser(OWNER))).thenReturn(Optional.of(new RunningBrowser(browser, CDP)));
         BrowserLoginHold hold = new BrowserLoginHold();

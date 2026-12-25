@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.login.application;
 
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import com.bifos.assistant.testsupport.TestBrowserTurns;
 import com.bifos.assistant.browser.application.BrowserWorkPages;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
@@ -10,7 +11,6 @@ import com.bifos.assistant.browser.login.application.port.LoginKeepRecords;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -33,7 +33,6 @@ import com.bifos.assistant.browser.config.BrowserTurnProperties;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
-import com.bifos.assistant.browser.lock.application.BrowserScreenLifecycle;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
 import com.bifos.assistant.browser.login.application.dto.Judged;
@@ -74,7 +73,6 @@ import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.mockito.Mockito;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.json.JsonMapper;
@@ -152,7 +150,7 @@ class BrowserLoginDriverTest {
 
     private static BrowserTabControl runningTabs() {
         BrowserTabControl tabs = mock(BrowserTabControl.class);
-        UserBrowser browser = UserBrowser.create(OWNER, "p7", Instant.parse("2026-12-02T00:00:00Z"));
+        UserBrowser browser = UserBrowser.seat(OWNER, 1, "p7", Instant.parse("2026-12-02T00:00:00Z"));
         ReflectionTestUtils.setField(browser, "id", 11L);
         when(tabs.running(browser(OWNER))).thenReturn(Optional.of(new RunningBrowser(browser, CDP)));
         return tabs;
@@ -367,7 +365,7 @@ class BrowserLoginDriverTest {
 
 
     @Test
-    @DisplayName("차례가 지난 뒤에도 사람 할 일을 마치기 전에는 로그인 탭을 지키고, 판단이 끝을 보면 기억한 작업 주소에서 이어 간다")
+    @DisplayName("오래 기다려도 사람 할 일을 마치기 전에는 자리와 로그인 탭을 지키고, 판단이 끝을 보면 기억한 작업 주소에서 이어 간다")
     void resumesWorkAfterTurnHoldLapses() {
         String workUrl = "https://pay.naver.com/orders";
         AtomicBoolean approved = new AtomicBoolean();
@@ -378,15 +376,14 @@ class BrowserLoginDriverTest {
         TestClock clock = new TestClock();
         clock.set(Instant.parse("2026-12-06T00:00:00Z"));
         Duration hold = Duration.ofMinutes(5);
-        BrowserTurnProperties properties = new BrowserTurnProperties(Duration.ofSeconds(20), hold, Duration.ofMinutes(1), Duration.ofMinutes(3), Duration.ofMinutes(10),
-            Duration.ofSeconds(15), Duration.ofMinutes(30), Duration.ofMinutes(5));
-        // 로그인 카드가 10분을 넘겨 사람 차지를 만들지 않는 일이다. 줄은 그 일을 빼지만 로그인 탭은 지킨다
+        BrowserTurnProperties properties = new BrowserTurnProperties(Duration.ofSeconds(20), hold, Duration.ofMinutes(1), Duration.ofMinutes(3), Duration.ofMinutes(5),
+            Duration.ofSeconds(15));
+        // 로그인 카드가 10분을 넘겨 사람 차지를 만들지 않는 일이다. 조작은 놓지만 자리와 로그인 탭은 지킨다
         BrowserHumanCharge charge = mock(BrowserHumanCharge.class);
-        when(charge.known(anyLong())).thenReturn(Optional.of(HumanCharge.NOBODY));
-        when(charge.read(anyLong())).thenReturn(HumanCharge.NOBODY);
-        BrowserTurns turns = new BrowserTurns(charge, (userId, key, human) -> HolderState.PARKED, mock(ApplicationEventPublisher.class),
-            LiveProperties.fixed(BrowserTurnProperties.class, properties), clock, Mockito.mock(BrowserScreenLifecycle.class));
-        assertThat(turns.request(OWNER, "turn:1", null, false).granted()).isTrue();
+        when(charge.cached(any())).thenReturn(HumanCharge.NOBODY);
+        BrowserTurns turns = TestBrowserTurns.turns(charge, (browserKey, human) -> HolderState.WAITING, mock(ApplicationEventPublisher.class),
+            LiveProperties.fixed(BrowserTurnProperties.class, properties), clock);
+        assertThat(turns.request(browser(OWNER), false).granted()).isTrue();
         LoginTab loginTab = open();
         assertThat(loginTab.workUrl()).isEqualTo(workUrl);
         Judged waiting = driver.fill(browser(OWNER), loginTab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET), SITE);
@@ -400,32 +397,32 @@ class BrowserLoginDriverTest {
         UUID key = UUID.randomUUID();
         logins.adopt(key, browser(OWNER), new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "naver.com", LoginStep.HUMAN,
             waiting.progress(), loginTab));
-        turns.refresh(OWNER);
+        turns.refresh(browser(OWNER));
         clock.advance(hold.plusSeconds(1));
-        turns.refresh(OWNER);
+        turns.refresh(browser(OWNER));
         logins.expire();
 
-        assertThat(turns.known(OWNER, "turn:1")).isFalse();
+        assertThat(turns.actor(browser(OWNER))).isEmpty();
+        assertThat(turns.usable(browser(OWNER))).as("사람을 기다리는 동안 자리를 지킨다").isTrue();
         CardLoginFinish finish = new CardLoginFinish(logins, judging);
         assertThatThrownBy(() -> finish.confirmApproval(browser(OWNER), key, "STUCK", null, () -> false))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_NOT_DONE));
         assertThat(logins.entry(browser(OWNER), key).orElseThrow().tab).isSameAs(loginTab);
         assertThat(cdp.closed).isEmpty();
-        assertThat(loginHold.guarded(OWNER)).containsExactly(loginTab.tab());
+        assertThat(loginHold.guarded(browser(OWNER))).containsExactly(loginTab.tab());
 
         approved.set(true);
         pages.put(loginTab.tab(), page(workUrl));
         finish.confirmApproval(browser(OWNER), key, "STUCK", null, () -> false);
         logins.end(key, true);
-        turns.handOver(OWNER, "turn:1", "turn:2");
 
         assertThat(driver.inspect(browser(OWNER), "STUCK")).get().satisfies(form -> {
             assertThat(form.url()).isEqualTo(workUrl);
             assertThat(form.count("username") + form.count("password") + form.count("code")).isZero();
         });
         assertThat(cdp.closed).containsExactly(loginTab.tab());
-        assertThat(loginHold.held(OWNER)).isFalse();
-        assertThat(turns.request(OWNER, "turn:2", null, false).granted()).as("자리를 잃은 일을 이어 가는 turn 은 빈 줄에서 바로 받는다").isTrue();
+        assertThat(loginHold.held(browser(OWNER))).isFalse();
+        assertThat(turns.request(browser(OWNER), false).granted()).as("같은 자리에서 이어 간다").isTrue();
     }
 
 
@@ -586,8 +583,8 @@ class BrowserLoginDriverTest {
 
         assertThat(service.requests(Action.TABS)).singleElement().satisfies(lookup -> assertThat(lookup).containsKey("opening"));
         assertThat(cdp.closed).containsExactly("LOGIN1");
-        assertThat(loginHold.held(OWNER)).isFalse();
-        assertThat(loginHold.guarded(OWNER)).isEmpty();
+        assertThat(loginHold.held(browser(OWNER))).isFalse();
+        assertThat(loginHold.guarded(browser(OWNER))).isEmpty();
     }
 
 
@@ -673,8 +670,8 @@ class BrowserLoginDriverTest {
         LoginTab tab = open();
 
         assertThat(relayCloses).hasValue(1);
-        assertThat(loginHold.held(OWNER)).isTrue();
-        assertThat(loginHold.guarded(OWNER)).containsExactly(tab.tab());
+        assertThat(loginHold.held(browser(OWNER))).isTrue();
+        assertThat(loginHold.guarded(browser(OWNER))).containsExactly(tab.tab());
         assertThat(tab.loginHost()).isEqualTo("nid.naver.com");
         assertThat(service.requests(Action.OPEN)).singleElement().satisfies(open -> assertThat(open).containsEntry("tabId", "STUCK").containsKey("opening"));
         assertThat(navigations).containsExactly(tab.tab() + " " + LOGIN);
@@ -691,8 +688,8 @@ class BrowserLoginDriverTest {
 
         assertThat(driver.close(browser(OWNER), tab.tab(), Set.of())).isTrue();
         tab.release().close();
-        assertThat(loginHold.held(OWNER)).isFalse();
-        assertThat(loginHold.guarded(OWNER)).isEmpty();
+        assertThat(loginHold.held(browser(OWNER))).isFalse();
+        assertThat(loginHold.guarded(browser(OWNER))).isEmpty();
         assertThat(cdp.closed).containsExactly(tab.tab());
     }
 
@@ -820,7 +817,7 @@ class BrowserLoginDriverTest {
         List<BrowserUsageHandle> handles = new ArrayList<>();
         service.handler = (action, request) -> {
             if (action == Action.MARKED) {
-                handles.add(restartedHold.hold(OWNER, 11L));
+                handles.add(restartedHold.hold(browser(OWNER), 11L));
             }
             return serve(action, request);
         };
@@ -923,7 +920,7 @@ class BrowserLoginDriverTest {
             stuck(url, "username", "password");
 
             assertThat(driver.open(browser(OWNER), "STUCK")).as(url).isEmpty();
-            assertThat(loginHold.held(OWNER)).isFalse();
+            assertThat(loginHold.held(browser(OWNER))).isFalse();
         }
         assertThat(typed).isEmpty();
     }

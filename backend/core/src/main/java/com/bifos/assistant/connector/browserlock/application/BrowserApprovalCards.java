@@ -1,6 +1,6 @@
 package com.bifos.assistant.connector.browserlock.application;
 
-import com.bifos.assistant.browser.lock.application.BrowserTurnSeats;
+import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionChanged;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
@@ -17,7 +17,7 @@ import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
 /**
- * 브라우저를 쓰는 일이 승인 카드를 띄우면 그 화면을 보존한다. 승인한 실행은 카드를 만든 일의 차례로 이어 간다
+ * 브라우저를 쓰는 일이 승인 카드를 띄우면 그 조작을 놓아 승인한 실행이 같은 화면에서 이어 가게 한다
  * (docs/features/browser/browser-single-screen/design.md 의 「붙잡기」).
  */
 @Slf4j
@@ -28,7 +28,7 @@ public class BrowserApprovalCards {
     private final ConnectorActionRepository actions;
     private final AgentExecutionRepository executions;
     private final ConnectorCatalogCache catalog;
-    private final BrowserTurnSeats seats;
+    private final BrowserTurns turns;
 
 
     @EventListener
@@ -47,7 +47,7 @@ public class BrowserApprovalCards {
     private void release(ConnectorAction card) {
         executions.findById(card.originExecutionId())
             .filter(execution -> Objects.equals(execution.userId(), card.userId()))
-            .ifPresent(execution -> seats.release(card.userId(), BrowserTurnKeys.of(execution)));
+            .ifPresent(execution -> turns.release(BrowserTurnKeys.browser(execution)));
     }
 
 

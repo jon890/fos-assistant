@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.action.application;
 
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -8,6 +9,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static com.bifos.assistant.testsupport.TestCardBrowserKeys.cardKeys;
 import com.bifos.assistant.browser.application.UserBrowserRevival;
 import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
@@ -32,7 +34,7 @@ class ConnectorApprovalBrowserHoldTest {
     private final ConnectorActionRepository actions = mock(ConnectorActionRepository.class);
     private final BrowserQueuedApprovals queue = mock(BrowserQueuedApprovals.class);
     private final ConnectorApprovalBrowser browser = new ConnectorApprovalBrowser(actions, mock(ConnectorCatalogCache.class),
-        mock(UserBrowserService.class), mock(BrowserOwnership.class), queue, Clock.systemUTC(), mock(UserBrowserRevival.class));
+        mock(UserBrowserService.class), mock(BrowserOwnership.class), queue, Clock.systemUTC(), mock(UserBrowserRevival.class), cardKeys());
 
 
     @Test
@@ -45,10 +47,11 @@ class ConnectorApprovalBrowserHoldTest {
 
         AtomicInteger refreshes = new AtomicInteger();
 
+        when(queue.runningBrowser(BrowserTurnKeys.action(actionId))).thenReturn(Optional.of(browser(OWNER)));
         browser.holdWhileExecuting(OWNER, actionId, refreshes::incrementAndGet);
 
         ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
-        verify(queue).handOff(eq(OWNER), eq(BrowserTurnKeys.action(actionId)), any(), task.capture());
+        verify(queue).handOff(eq(browser(OWNER)), eq(BrowserTurnKeys.action(actionId)), any(), task.capture());
         task.getValue().run();
         verify(actions, times(2)).findByPublicId(actionId);
         assertThat(refreshes).as("줄 상태를 볼 때마다 먼저 결과를 받아 본다").hasValue(2);
@@ -63,11 +66,12 @@ class ConnectorApprovalBrowserHoldTest {
         when(action.status()).thenReturn(ActionStatus.SUCCEEDED);
         when(actions.findByPublicId(actionId)).thenThrow(new IllegalStateException("db")).thenReturn(Optional.of(action));
 
+        when(queue.runningBrowser(BrowserTurnKeys.action(actionId))).thenReturn(Optional.of(browser(OWNER)));
         browser.holdWhileExecuting(OWNER, actionId, () -> {
         });
 
         ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
-        verify(queue).handOff(eq(OWNER), eq(BrowserTurnKeys.action(actionId)), any(), task.capture());
+        verify(queue).handOff(eq(browser(OWNER)), eq(BrowserTurnKeys.action(actionId)), any(), task.capture());
         task.getValue().run();
         verify(actions, times(2)).findByPublicId(actionId);
     }
@@ -79,12 +83,13 @@ class ConnectorApprovalBrowserHoldTest {
         UUID actionId = UUID.randomUUID();
         when(actions.findByPublicId(actionId)).thenReturn(Optional.empty());
 
+        when(queue.runningBrowser(BrowserTurnKeys.action(actionId))).thenReturn(Optional.of(browser(OWNER)));
         browser.holdWhileExecuting(OWNER, actionId, () -> {
             throw new IllegalStateException("worker");
         });
 
         ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
-        verify(queue).handOff(eq(OWNER), eq(BrowserTurnKeys.action(actionId)), any(), task.capture());
+        verify(queue).handOff(eq(browser(OWNER)), eq(BrowserTurnKeys.action(actionId)), any(), task.capture());
         task.getValue().run();
         verify(actions, times(1)).findByPublicId(actionId);
     }

@@ -1,11 +1,13 @@
 package com.bifos.assistant.orchestration;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
+import com.bifos.assistant.browser.lock.application.BrowserTurns;
+import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.when;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
-
+import static org.mockito.Mockito.when;
 import org.springframework.jdbc.core.JdbcTemplate;
 import java.time.Instant;
 import java.sql.Timestamp;
@@ -124,6 +126,9 @@ abstract class SubtaskTestSupport {
 
     @Autowired
     HermesRunsClient hermes;
+
+    @Autowired
+    BrowserTurns turns;
 
     @Autowired
     JdbcTemplate jdbc;
@@ -400,10 +405,11 @@ abstract class SubtaskTestSupport {
     }
 
 
-    /** 아빠의 브라우저가 한 시간 전에 켜져 있다. 켠 뒤에 생긴 넘기기 카드가 사람 차지를 만든다(browser-lock 설계의 「주인 판정」). */
-    protected void runningBrowser() {
+    /** 그 일의 브라우저가 자리를 받아 한 시간 전부터 켜져 있다. 켠 뒤에 생긴 넘기기 카드가 사람 차지를 만든다(browser-lock 설계의 「주인 판정」). */
+    protected void runningBrowser(BrowserKey work) {
+        assertThat(turns.request(work, BrowserTurnKeys.subtaskId(work.work()).isPresent()).granted()).isTrue();
         Timestamp started = Timestamp.from(Instant.now().minus(Duration.ofHours(1)));
-        jdbc.update("INSERT INTO user_browser (user_id, status, profile_key, last_active_at, started_at, created_at, updated_at, version)"
-            + " VALUES (?, 'RUNNING', ?, ?, ?, ?, ?, 0)", dad.id(), "b".repeat(64), started, started, started, started);
+        jdbc.update("UPDATE user_browser SET status = 'RUNNING', container_id = 'seat-test', last_active_at = ?, started_at = ? WHERE user_id = ? AND work_key = ?",
+            started, started, work.userId(), work.work());
     }
 }

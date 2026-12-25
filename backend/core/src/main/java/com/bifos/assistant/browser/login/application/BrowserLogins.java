@@ -118,7 +118,7 @@ public class BrowserLogins {
 
     private LoginEntry newEntry(UUID key, BrowserKey browserKey) {
         LoginEntry entry = new LoginEntry(browserKey, clock.instant());
-        entry.screenInput = () -> steps.screenInput(entry.userId);
+        entry.screenInput = () -> steps.screenInput(entry.browserKey);
         entry.card = key;
         entry.loginRequested = Objects.equals(requestedKeys.get(key), browserKey.userId());
         if (!closed.containsKey(key)) {
@@ -1040,7 +1040,7 @@ public class BrowserLogins {
         LoginEntry entry = Optional.ofNullable(parked.remove(tab.tab())).filter(found -> Objects.equals(found.userId, browserKey.userId()))
             .orElseGet(() -> new LoginEntry(browserKey, clock.instant()));
         entry.tab = tab;
-        entry.screenInput = () -> steps.screenInput(entry.userId);
+        entry.screenInput = () -> steps.screenInput(entry.browserKey);
         return entry;
     }
 

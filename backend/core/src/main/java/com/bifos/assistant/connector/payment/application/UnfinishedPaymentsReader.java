@@ -1,11 +1,13 @@
 package com.bifos.assistant.connector.payment.application;
 
 import com.bifos.assistant.connector.action.application.port.UnfinishedPayments;
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.payment.domain.PaymentFlow;
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
 import com.bifos.assistant.connector.payment.infra.PaymentFlowCodec;
 import java.time.Instant;
+import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,8 +22,9 @@ public class UnfinishedPaymentsReader implements UnfinishedPayments {
 
     @Override
     @Transactional(readOnly = true)
-    public boolean unfinishedSince(long userId, Instant since) {
+    public boolean unfinishedSince(long userId, Instant since, Predicate<ConnectorAction> own) {
         return actions.findPaymentRootsOfUser(userId).stream()
+            .filter(own)
             .anyMatch(first -> codec.open(first)
                 .filter(flow -> !flow.phase().ended() || flow.phase() == PaymentPhase.UNKNOWN)
                 .filter(flow -> sentSince(flow, since) || actions.existsPaymentHandoffSince(first.id(), since)).isPresent());

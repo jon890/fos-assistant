@@ -555,7 +555,7 @@ class EvalRunner {
         private UUID lastCard;
         private int toolsFrom;
         private int lastTurnFrom;
-        /** 이 차례의 도중 동작이다. 브라우저 일을 하위 작업에 맡기거나 계획 카드로 시작하면 루트 답이 먼저 끝나므로, 맡긴 일과 계획을 기다리는 동안에도 되풀이해 부른다. 끝난 뒤 부르면 아무것도 하지 않는다. */
+        /** 답이 도는 동안 되풀이해 부를 일이다. 다음 차례의 글을 답 중에 넣을 때만 있다. 끝난 뒤 부르면 아무것도 하지 않는다. */
         private BooleanSupplier during;
         /** 다음 차례를 앞 답이 도는 중에 보낼 때 그 글과 결과다. */
         private MidTurnSend midTurn;

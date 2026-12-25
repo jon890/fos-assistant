@@ -87,7 +87,7 @@ class BrowserAgentControlTest {
     @Test
     @DisplayName("브라우저를 삭제하거나 오래된 사용자 엔티티를 저장해도 끈 값은 남는다")
     void entitySaveDoesNotResetSwitch() {
-        UserBrowser saved = repository.saveAndFlush(UserBrowser.create(MEMBER.id(), "p301", Instant.now()));
+        UserBrowser saved = repository.saveAndFlush(UserBrowser.seat(MEMBER.id(), 1, "p301", Instant.now()));
         var loaded = users.findById(MEMBER.id()).orElseThrow();
         control.setUser(MEMBER, false);
 

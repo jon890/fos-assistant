@@ -24,9 +24,9 @@ public class BrowserScreenCardClose {
     @EventListener
     public void onOwnerChanged(BrowserOwnerChanged event) {
         try {
-            screens.closeFinished(event.userId(), card -> cards.find(event.userId(), card).isPresent());
+            screens.closeFinished(event.browserKey(), card -> cards.find(event.browserKey().userId(), card).isPresent());
         } catch (RuntimeException ex) {
-            log.warn("finished card screen close failed userId={} kind={}", event.userId(), ex.getClass().getSimpleName());
+            log.warn("finished card screen close failed userId={} kind={}", event.browserKey().userId(), ex.getClass().getSimpleName());
         }
     }
 }

@@ -6,13 +6,18 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
+import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.payment.domain.PaymentFlow;
 import com.bifos.assistant.connector.payment.domain.PaymentKind;
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
 import com.bifos.assistant.connector.payment.infra.PaymentFlowCodec;
 import com.bifos.assistant.testsupport.TestClock;
+import com.bifos.assistant.user.domain.AppUser;
+import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -22,7 +27,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
-/** 여러 일이 함께 구매해도 결제 제출은 사용자마다 한 번에 하나만 하는지 본다. 동시에 부른 두 제출은 사용자 줄 잠금이 차례로 세운다. */
+/** 일마다 브라우저가 따로 있어도 결제 제출은 사용자마다 한 번에 하나만 하는지 본다. 동시에 부른 두 제출은 사용자 줄 잠금이 차례로 세운다. */
 class PurchaseSubmissionTurnsTest {
 
     private static final Long USER = 7L;
@@ -30,15 +35,18 @@ class PurchaseSubmissionTurnsTest {
     private static final Long OTHER = 12L;
     private static final Instant NOW = Instant.parse("2026-12-24T03:00:00Z");
 
+    private final AppUserRepository users = mock(AppUserRepository.class);
     private final ConnectorActionRepository actions = mock(ConnectorActionRepository.class);
+    private final ConnectorActionBodies bodies = mock(ConnectorActionBodies.class);
     private final PaymentFlowCodec codec = mock(PaymentFlowCodec.class);
     private final TestClock clock = new TestClock();
-    private final PurchaseSubmissionTurns turns = new PurchaseSubmissionTurns(actions, codec, clock);
+    private final PurchaseSubmissionTurns turns = new PurchaseSubmissionTurns(users, actions, bodies, codec, clock);
 
 
     @BeforeEach
     void setUp() {
         clock.set(NOW);
+        when(users.findByIdForUpdate(USER)).thenReturn(Optional.of(mock(AppUser.class)));
     }
 
 
@@ -85,6 +93,34 @@ class PurchaseSubmissionTurnsTest {
     }
 
 
+    @Test
+    @DisplayName("결제를 보내는 중이거나 사람이 결제 인증을 하는 중이면 모든 사이트 로그아웃을 미루게 결제 중이라고 답한다")
+    void payingWhileSubmittingOrAuthenticating() {
+        assertThat(turns.paying(USER)).isFalse();
+
+        root(OTHER, PaymentKind.AUTH, PaymentPhase.RESUBMITTING);
+        assertThat(turns.paying(USER)).isTrue();
+
+        when(actions.findWaitingPaymentRootsByUser(USER)).thenReturn(List.of());
+        ConnectorAction auth = handoff(HandoffNeed.PAYMENT_AUTH);
+        when(actions.findOpenPaymentHandoffs(USER)).thenReturn(List.of(auth));
+        assertThat(turns.paying(USER)).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("아직 제출하지 않은 주문서를 넘긴 카드만 열려 있으면 결제 중이 아니다")
+    void unsentOrderSheetIsNotPaying() {
+        ConnectorAction sheet = handoff(HandoffNeed.PAYMENT);
+        ConnectorAction first = root(OTHER, PaymentKind.AUTH, PaymentPhase.HANDED);
+        when(sheet.paymentRootId()).thenReturn(OTHER);
+        when(actions.findById(OTHER)).thenReturn(Optional.of(first));
+        when(actions.findOpenPaymentHandoffs(USER)).thenReturn(List.of(sheet));
+
+        assertThat(turns.paying(USER)).isFalse();
+    }
+
+
     private ConnectorAction root(Long id, PaymentKind kind, PaymentPhase phase) {
         ConnectorAction first = mock(ConnectorAction.class);
         PaymentFlow flow = mock(PaymentFlow.class);
@@ -96,4 +132,10 @@ class PurchaseSubmissionTurnsTest {
         return first;
     }
 
+
+    private static ConnectorAction handoff(HandoffNeed need) {
+        ConnectorAction action = mock(ConnectorAction.class);
+        when(action.handoff()).thenReturn(ActionHandoff.open(need, "TAB1", NOW));
+        return action;
+    }
 }

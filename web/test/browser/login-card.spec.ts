@@ -301,7 +301,7 @@ test("마침이 거절된 뒤 서버가 다시 끝을 알리면 지난 거절 �
         json: { code: "BROWSER_LOGIN_NOT_DONE", message: "" },
       });
     open = false;
-    return route.fulfill({ json: { result: "CONTINUE" } });
+    return route.fulfill({ json: { result: "RESUMED" } });
   });
   await page.goto(`/chat/${conversationId}`);
   const card = page
@@ -613,7 +613,7 @@ test("끝난 뒤 저절로 닫기가 실패하면 「다 했어요」 로 다시
         json: { code: "INTERNAL_ERROR", message: "" },
       });
     open = false;
-    return route.fulfill({ json: { result: "CONTINUE" } });
+    return route.fulfill({ json: { result: "RESUMED" } });
   });
   await page.goto(`/chat/${conversationId}`);
   const card = page

@@ -1,6 +1,9 @@
 package com.bifos.assistant.connector.offer.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.connector.approval.domain.AnotherPurchaseSubmitting;
+import com.bifos.assistant.connector.offer.application.dto.CheckoutDraft;
 import com.bifos.assistant.connector.connection.application.ConnectorManifests;
 import com.bifos.assistant.connector.financial.application.PurchaseOrigins;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -91,6 +94,7 @@ public class ProductOffers {
     private final Clock clock;
     private final CheckoutDrafts drafts;
     private final PurchaseApprovalWaits waits;
+    private final CardBrowserKeys keys;
     private final AppUserRepository users;
     private final BackgroundTasks background;
     private final SubtaskExecutionRepository subtaskExecutions;
@@ -315,6 +319,13 @@ public class ProductOffers {
     }
 
 
+    /** 그 카드의 주문서를 연 일의 브라우저다. 결제는 그 브라우저에서만 한다. */
+    private BrowserKey browserOf(ProductOffer offer) {
+        Long opened = drafts.read(offer).map(CheckoutDraft::executionId).orElse(offer.originExecutionId());
+        return keys.ofExecution(offer.userId(), opened).orElseThrow(CheckoutDrafts::unavailable);
+    }
+
+
     public OfferView decidePurchase(CurrentUser user, UUID offerId, PurchaseApprovalDecision decision) {
         var own = offers.findByPublicIdAndUserId(offerId, user.id())
             .orElseThrow(() -> new ApiException(ErrorCode.PRODUCT_OFFER_NOT_FOUND, "product offer not found"));
@@ -337,7 +348,7 @@ public class ProductOffers {
             throw CheckoutDrafts.unavailable();
         }
         String tool = own.actionId() == null ? drafts.paymentTool(own.connectorId()) : null;
-        if (decision != null && decision.decision() == PurchaseApprovalDecision.Decision.APPROVE && !owners.human(user.id())) {
+        if (decision != null && decision.decision() == PurchaseApprovalDecision.Decision.APPROVE && !owners.human(browserOf(own))) {
             // 결제는 브라우저를 쓴다. 결정 전에 브라우저 차례 줄에 서고, 차례가 오면 결정과 결제를 한다. 결제는 요청 밖에서 차례를 쥔 채 돈다
             // (docs/features/browser/browser-lock/design.md 의 「승인한 실행의 줄 서기」). 사람이 쥐었으면 지금처럼 결정이 거절한다
             payInTurn(user, offerId, decision, tool, null);
@@ -365,14 +376,16 @@ public class ProductOffers {
 
     /** 브라우저 차례를 얻어 결정하고 결제를 시작한다. {@code own} 은 다른 구매를 기다렸다가 다시 하는 승인이고, 처음 누른 승인이면 {@code null} 이다. */
     private void payInTurn(CurrentUser user, UUID offerId, PurchaseApprovalDecision decision, String tool, PurchaseApprovalWait own) {
-        approvals.enter(user.id(), BrowserTurnKeys.offer(offerId), () -> {
-            payNow(user, offerId, decision, tool, own);
+        BrowserKey browserKey = browserOf(offers.findByPublicIdAndUserId(offerId, user.id())
+            .orElseThrow(() -> new ApiException(ErrorCode.PRODUCT_OFFER_NOT_FOUND, "product offer not found")));
+        approvals.enter(browserKey, BrowserTurnKeys.offer(offerId), () -> {
+            payNow(user, browserKey, offerId, decision, tool, own);
             return true;
         }, () -> log.info("browser turn wait gave up for purchase offerId={}", offerId));
     }
 
 
-    private void payNow(CurrentUser user, UUID offerId, PurchaseApprovalDecision decision, String tool, PurchaseApprovalWait own) {
+    private void payNow(CurrentUser user, BrowserKey browserKey, UUID offerId, PurchaseApprovalDecision decision, String tool, PurchaseApprovalWait own) {
         if (own == null && waits.find(offerId).filter(waiting -> waiting.decision().equals(decision)).isPresent()) {
             // 같은 승인을 거의 동시에 두 번 눌렀다. 앞 요청이 이미 기다린다
             return;
@@ -399,7 +412,7 @@ public class ProductOffers {
         var started = decided.started();
         try {
             if (started != null) {
-                approvals.handOff(user.id(), BrowserTurnKeys.offer(offerId), "purchase-payment-" + started.actionId(),
+                approvals.handOff(browserKey, BrowserTurnKeys.offer(offerId), "purchase-payment-" + started.actionId(),
                     () -> drafts.execute(user.id(), started));
             }
         } finally {

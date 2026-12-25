@@ -1,7 +1,7 @@
 package com.bifos.assistant.connector.approval.application.port;
 
 /**
- * 구매를 제출할 차례인지 답한다. 여러 일이 함께 구매를 준비할 수 있지만, 제출은 사용자마다 한 번에 하나만 한다
+ * 구매를 제출할 차례인지 답한다. 일마다 브라우저가 따로라 여러 일이 함께 구매할 수 있지만, 제출은 사용자마다 한 번에 하나만 한다
  * (docs/features/browser/browser-per-subtask/design.md 의 「구매와 결제」). 결제 묶음은 {@code connector.payment} 가 갖고 이 패키지가 그보다 아래라
  * 인터페이스를 둔다.
  */

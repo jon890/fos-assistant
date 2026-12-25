@@ -2,7 +2,6 @@ package com.bifos.assistant.browser.lock.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.notNull;
 import static org.mockito.Mockito.mock;
@@ -11,11 +10,11 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.bifos.assistant.browser.lock.application.dto.HumanCard;
 import com.bifos.assistant.browser.application.BrowserHumanStops;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.port.BrowserTurnHolders.HolderState;
 import com.bifos.assistant.browser.config.BrowserTurnProperties;
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import com.bifos.assistant.browser.lock.application.dto.BrowserHandedWork;
@@ -26,33 +25,31 @@ import com.bifos.assistant.browser.lock.application.dto.BrowserWork;
 import com.bifos.assistant.browser.lock.application.port.BrowserHumanCards;
 import com.bifos.assistant.browser.lock.application.port.BrowserOwnerLabels;
 import com.bifos.assistant.shared.config.LiveProperties;
+import com.bifos.assistant.testsupport.TestBrowserTurns;
 import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.browser.login.application.ReloginGate;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.mockito.Mockito;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /** 브라우저의 주인 판정을 본다. 규칙은 {@code docs/features/browser/browser-lock/design.md} 의 「주인 판정」 이다. */
 class BrowserOwnershipTest {
 
-    private static final Long USER = 7L;
+    private static final BrowserKey USER = new BrowserKey(7L, "turn:1");
     private static final Long BROWSER_ID = 11L;
 
     private final TestClock clock = new TestClock();
     private final UserBrowserRepository browsers = mock(UserBrowserRepository.class);
     private final BrowserHumanStops stops = mock(BrowserHumanStops.class);
     private final AtomicBoolean cardOpen = new AtomicBoolean();
-    private final AtomicBoolean approvedRun = new AtomicBoolean();
-    private final BrowserHumanCards cards = (userId, since, activeAt) -> cardOpen.get() ? Set.of(new HumanCard("turn:1", 99L)) : Set.of();
+    private final BrowserHumanCards cards = (userId, since, activeAt) -> cardOpen.get();
     private static final BrowserWork AGENT_WORK = new BrowserWork("깃허브 이슈 등록", UUID.randomUUID(), null);
     private static final BrowserWork CARD_WORK = new BrowserWork("쿠팡 로그인", UUID.randomUUID(), UUID.randomUUID());
     private final AtomicBoolean labelsFail = new AtomicBoolean();
@@ -63,16 +60,16 @@ class BrowserOwnershipTest {
 
     @BeforeEach
     void setUp() {
-        browser = UserBrowser.create(USER, "p7", clock.instant());
+        browser = UserBrowser.seat(USER.userId(), 1, "p7", clock.instant());
         browser.beginStart(clock.instant());
         browser.markRunning("c1", clock.instant());
         ReflectionTestUtils.setField(browser, "id", BROWSER_ID);
-        when(browsers.findByUserId(USER)).thenReturn(Optional.of(browser));
-        BrowserHumanCharge charge = new BrowserHumanCharge(browsers, cards, userId -> approvedRun.get(), stops, clock);
+        when(browsers.find(USER)).thenReturn(Optional.of(browser));
+        BrowserHumanCharge charge = new BrowserHumanCharge(browsers, cards, stops, clock);
         BrowserTurnProperties properties = new BrowserTurnProperties(Duration.ofSeconds(20), Duration.ofMinutes(5), Duration.ofMinutes(1),
-            Duration.ofMinutes(3), Duration.ofMinutes(10), Duration.ofSeconds(15), Duration.ofMinutes(30), Duration.ofMinutes(5));
-        turns = new BrowserTurns(charge, (userId, key, human) -> HolderState.ACTIVE, event -> {
-        }, LiveProperties.fixed(BrowserTurnProperties.class, properties), clock, Mockito.mock(BrowserScreenLifecycle.class));
+            Duration.ofMinutes(3), Duration.ofMinutes(5), Duration.ofSeconds(15));
+        turns = TestBrowserTurns.turns(charge, (browserKey, human) -> HolderState.ACTIVE, event -> {
+        }, LiveProperties.fixed(BrowserTurnProperties.class, properties), clock);
         ownership = new BrowserOwnership(new ReloginGate(), charge, turns, labelProvider());
     }
 
@@ -82,13 +79,7 @@ class BrowserOwnershipTest {
     private ObjectProvider<BrowserOwnerLabels> labelProvider() {
         BrowserOwnerLabels labels = new BrowserOwnerLabels() {
             @Override
-            public Optional<Instant> handedAt(Long userId, UUID card) {
-                return Optional.empty();
-            }
-
-
-            @Override
-            public Optional<BrowserWork> work(Long userId, String holderKey) {
+            public Optional<BrowserWork> work(BrowserKey browserKey, String holderKey) {
                 if (labelsFail.get()) {
                     throw new IllegalStateException("db");
                 }
@@ -97,7 +88,7 @@ class BrowserOwnershipTest {
 
 
             @Override
-            public Optional<BrowserHandedWork> handed(Long userId, Instant since, Instant humanActiveAt) {
+            public Optional<BrowserHandedWork> handed(BrowserKey browserKey, Instant since, Instant humanActiveAt) {
                 return Optional.of(new BrowserHandedWork(CARD_WORK, 1));
             }
         };
@@ -112,7 +103,7 @@ class BrowserOwnershipTest {
     void agentOwnsWhileHoldingTurn() {
         assertThat(ownership.owner(USER)).isEqualTo(BrowserOwner.NONE);
 
-        turns.request(USER, "turn:1", 3L, false);
+        turns.request(USER, false);
 
         assertThat(ownership.owner(USER)).isEqualTo(BrowserOwner.AGENT);
         assertThat(BrowserOwner.AGENT.blocksHuman()).isTrue();
@@ -125,7 +116,7 @@ class BrowserOwnershipTest {
     @DisplayName("저장한 로그인으로 다시 로그인하는 동안 잡는 로그인 잠금은 주인을 바꾸지 않아 사람 차지가 아니다")
     void reloginLockDoesNotChangeOwner() throws Exception {
         BrowserLoginHold loginHold = new BrowserLoginHold();
-        turns.request(USER, "turn:1", 3L, false);
+        turns.request(USER, false);
 
         try (var ignored = loginHold.guard(USER, "LOGIN1")) {
             assertThat(loginHold.guarded(USER)).contains("LOGIN1");
@@ -153,24 +144,55 @@ class BrowserOwnershipTest {
     @Test
     @DisplayName("승인한 실행이 돌면 주인이 승인한 실행이다")
     void approvedRunOwns() {
-        approvedRun.set(true);
-        turns.request(USER, "turn:1", 3L, false);
+        turns.requestApproval(USER, "action:a");
 
         assertThat(ownership.refreshed(USER)).isEqualTo(BrowserOwner.APPROVED);
     }
 
 
     @Test
-    @DisplayName("owner 보기는 비서면 쥔 열쇠의 일 이름, 부탁받은 차례면 HANDED 와 가장 최근 카드와 남은 수, 아무도 없으면 NONE 이다")
-    void ownerViewCarriesWorkAndHumanKind() {
+    @DisplayName("카드로 사람에게 넘기면 비서가 조작하던 중이어도 주인이 사람이고, 사건을 받기 전에는 마지막 판정을 쓴다")
+    void humanWinsOverAgent() {
+        turns.request(USER, false);
+        assertThat(ownership.owner(USER)).isEqualTo(BrowserOwner.AGENT);
+
+        cardOpen.set(true);
+        assertThat(ownership.owner(USER)).isEqualTo(BrowserOwner.AGENT);
+
+        ownership.onOwnerChanged(new BrowserOwnerChanged(USER));
+
+        assertThat(ownership.owner(USER)).isEqualTo(BrowserOwner.HUMAN);
+        assertThat(ownership.human(USER)).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("한 일의 카드로 사람이 넘겨받아도 다른 일의 브라우저 주인은 그대로 비서다")
+    void otherWorkKeepsItsOwner() {
+        BrowserKey other = new BrowserKey(USER.userId(), "turn:2");
+        when(browsers.find(other)).thenReturn(Optional.empty());
+        turns.request(USER, false);
+        turns.request(other, false);
+
+        cardOpen.set(true);
+        ownership.onOwnerChanged(new BrowserOwnerChanged(USER));
+
+        assertThat(ownership.owner(USER)).isEqualTo(BrowserOwner.HUMAN);
+        assertThat(ownership.owner(other)).isEqualTo(BrowserOwner.AGENT);
+    }
+
+
+    @Test
+    @DisplayName("owner 보기는 비서면 하는 일 이름, 사람이면 가장 최근 카드와 남은 수, 아무도 없으면 NONE 이다")
+    void ownerViewCarriesWork() {
         assertThat(ownership.view(USER)).isEqualTo(BrowserOwnerView.NOBODY);
 
-        turns.request(USER, "turn:1", 3L, false);
-        assertThat(ownership.view(USER)).isEqualTo(new BrowserOwnerView(BrowserOwner.AGENT, null, AGENT_WORK, 0));
+        turns.request(USER, false);
+        assertThat(ownership.view(USER)).isEqualTo(new BrowserOwnerView(BrowserOwner.AGENT, AGENT_WORK, 0));
 
         cardOpen.set(true);
         ownership.refreshed(USER);
-        assertThat(ownership.view(USER)).isEqualTo(new BrowserOwnerView(BrowserOwner.HUMAN, BrowserOwnerView.HANDED, CARD_WORK, 1));
+        assertThat(ownership.view(USER)).isEqualTo(new BrowserOwnerView(BrowserOwner.HUMAN, CARD_WORK, 1));
     }
 
 
@@ -178,9 +200,9 @@ class BrowserOwnershipTest {
     @DisplayName("일 이름을 읽지 못하면 이름 없이 주인만 보낸다")
     void ownerViewWithoutLabelWhenLabelsFail() {
         labelsFail.set(true);
-        turns.request(USER, "turn:1", 3L, false);
+        turns.request(USER, false);
 
-        assertThat(ownership.view(USER)).isEqualTo(new BrowserOwnerView(BrowserOwner.AGENT, null, null, 0));
+        assertThat(ownership.view(USER)).isEqualTo(new BrowserOwnerView(BrowserOwner.AGENT, null, 0));
     }
 
 
@@ -199,31 +221,15 @@ class BrowserOwnershipTest {
 
 
     @Test
-    @DisplayName("비서가 차례를 쥔 동안 넘기기 카드가 열려도 사건을 받기 전에는 마지막 판정을 쓰고, 사건을 받으면 주인이 사람이다")
-    void openCardWinsOverAgentAfterEvent() {
-        turns.request(USER, "turn:1", 3L, false);
-        assertThat(ownership.owner(USER)).isEqualTo(BrowserOwner.AGENT);
-
-        cardOpen.set(true);
-        assertThat(ownership.owner(USER)).isEqualTo(BrowserOwner.AGENT);
-
-        ownership.onOwnerChanged(new BrowserOwnerChanged(USER));
-
-        assertThat(ownership.owner(USER)).isEqualTo(BrowserOwner.HUMAN);
-        assertThat(ownership.human(USER)).isTrue();
-    }
-
-
-    @Test
     @DisplayName("브라우저가 꺼져 있으면 사람 차지가 아니고 카드를 묻지 않는다")
     void stoppedBrowserHasNoCharge() {
         BrowserHumanCards asked = mock(BrowserHumanCards.class);
-        UserBrowser stopped = UserBrowser.create(USER, "p7", clock.instant());
-        when(browsers.findByUserId(USER)).thenReturn(Optional.of(stopped));
-        BrowserHumanCharge charge = new BrowserHumanCharge(browsers, asked, userId -> true, stops, clock);
+        UserBrowser stopped = UserBrowser.seat(USER.userId(), 1, "p7", clock.instant());
+        when(browsers.find(USER)).thenReturn(Optional.of(stopped));
+        BrowserHumanCharge charge = new BrowserHumanCharge(browsers, asked, stops, clock);
 
         assertThat(charge.human(USER)).isFalse();
-        verify(asked, never()).holding(anyLong(), any(), any());
+        verify(asked, never()).holding(any(), any(), any());
     }
 
 
@@ -231,15 +237,15 @@ class BrowserOwnershipTest {
     @DisplayName("사람 차지 동안의 원격 입력 시각을 카드 판정에 넘기고, 사람 차지가 끝나면 잊는다")
     void passesHumanInputToCards() {
         BrowserHumanCards asked = mock(BrowserHumanCards.class);
-        when(asked.holding(any(), any(), any())).thenReturn(Set.of(new HumanCard("turn:1", 99L)));
-        BrowserHumanCharge charge = new BrowserHumanCharge(browsers, asked, userId -> false, stops, clock);
+        when(asked.holding(any(), any(), any())).thenReturn(true);
+        BrowserHumanCharge charge = new BrowserHumanCharge(browsers, asked, stops, clock);
         charge.refresh(USER);
         charge.humanInput(USER);
 
         charge.refresh(USER);
         verify(asked).holding(eq(USER), eq(browser.startedAt()), notNull());
 
-        when(asked.holding(any(), any(), any())).thenReturn(Set.of());
+        when(asked.holding(any(), any(), any())).thenReturn(false);
         charge.refresh(USER);
         charge.refresh(USER);
         verify(asked, times(2)).holding(USER, browser.startedAt(), null);
@@ -249,19 +255,19 @@ class BrowserOwnershipTest {
     @Test
     @DisplayName("승인한 구매가 도는 동안 오래된 카드의 화면을 열면 보기만 하고 그 실행을 끊지 않으며, 끝난 뒤 다시 열면 사람이 쓴다")
     void openingScreenDuringApprovedRunOnlyWatches() {
-        AtomicBoolean approved = new AtomicBoolean(true);
-        BrowserHumanCards old = (userId, since, activeAt) -> activeAt != null ? Set.of(new HumanCard("turn:1", 99L)) : Set.of();
-        BrowserHumanCharge charge = new BrowserHumanCharge(browsers, old, userId -> approved.get(), stops, clock);
-        BrowserOwnership owners = new BrowserOwnership(new ReloginGate(), charge, mock(BrowserTurns.class), mock());
+        BrowserHumanCards old = (browserKey, since, activeAt) -> activeAt != null;
+        BrowserHumanCharge charge = new BrowserHumanCharge(browsers, old, stops, clock);
+        BrowserTurns running = mock(BrowserTurns.class);
+        when(running.actor(USER)).thenReturn(Optional.of("action:a"));
+        BrowserOwnership owners = new BrowserOwnership(new ReloginGate(), charge, running, mock());
 
         owners.screenOpened(USER);
 
-        assertThat(charge.cached(USER).human()).isFalse();
-        assertThat(charge.cached(USER).approved()).isTrue();
+        assertThat(owners.owner(USER)).isEqualTo(BrowserOwner.APPROVED);
         verify(stops, never()).stopAll(any());
 
-        approved.set(false);
+        when(running.actor(USER)).thenReturn(Optional.empty());
         owners.screenOpened(USER);
-        assertThat(charge.cached(USER).human()).isTrue();
+        assertThat(owners.owner(USER)).isEqualTo(BrowserOwner.HUMAN);
     }
 }

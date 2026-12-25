@@ -1,5 +1,11 @@
 package com.bifos.assistant.browser.infra;
 
+import java.util.Comparator;
+import java.util.stream.Stream;
+import java.util.Arrays;
+import java.nio.file.attribute.BasicFileAttributeView;
+import java.nio.file.FileSystemLoopException;
+import java.nio.file.NotDirectoryException;
 import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.browser.domain.BrowserProfileStore;
 import com.bifos.assistant.shared.config.LiveProperties;
@@ -160,7 +166,11 @@ public class FileBrowserProfileStore implements BrowserProfileStore {
 
     @Override
     public void delete(String profileKey) {
-        Path dir = directory(profileKey);
+        deleteTree(directory(profileKey));
+    }
+
+
+    private static void deleteTree(Path dir) {
         try {
             if (!Files.exists(dir, LinkOption.NOFOLLOW_LINKS)) {
                 return;
@@ -257,6 +267,105 @@ public class FileBrowserProfileStore implements BrowserProfileStore {
     }
 
 
+    /** 기록의 전체 상한이다. 이미지의 {@code browser-image/service/action-log.ts} 와 같다. 이보다 큰 파일은 서비스가 쓴 것이 아니므로 옮기지 않고, 사용자별 보관 자리도 이만큼만 남긴다. */
+    private static final long KEPT_LOG_MAX_BYTES = 16L * 1024 * 1024;
+    /** 사용자별로 보관하는 동작 기록의 폴더다. 프로필 키와 모양이 달라 프로필로 읽히지 않는다. */
+    static final String KEPT_LOG_DIR = "service-logs";
+
+
+    @Override
+    public void keepServiceLogs(String profileKey, Long userId) {
+        try (DirectoryStream<Path> profile = Files.newDirectoryStream(directory(profileKey))) {
+            Optional<SecureDirectoryStream<Path>> service = child(profile, SERVICE_DIR);
+            if (service.isEmpty()) {
+                return;
+            }
+            try (SecureDirectoryStream<Path> opened = service.get();
+                SecureDirectoryStream<Path> logs = opened.newDirectoryStream(Path.of(SERVICE_LOG_DIR), LinkOption.NOFOLLOW_LINKS)) {
+                Path kept = keptDirectory(userId);
+                for (Path entry : logs) {
+                    Path name = entry.getFileName();
+                    if (SERVICE_LOG_FILE.matcher(name.toString()).matches()) {
+                        keep(logs, name, kept.resolve(name + "." + profileKey));
+                    }
+                }
+            }
+        } catch (NoSuchFileException | NotDirectoryException ex) {
+            // 켠 적이 없어 기록이 없거나 기록 폴더 자리가 폴더가 아니다
+        } catch (FileSystemLoopException ex) {
+            log.warn("browser service log folder is a link");
+        } catch (IOException ex) {
+            throw new UncheckedIOException("cannot keep browser service logs", ex);
+        }
+    }
+
+
+    /** 연 폴더를 기준으로 링크를 따라가지 않고 읽어 새 파일로 쓴다. 앞서 쓰다 만 파일은 지우고 다시 쓴다. */
+    private static void keep(SecureDirectoryStream<Path> logs, Path name, Path target) throws IOException {
+        BasicFileAttributes found = logs.getFileAttributeView(name, BasicFileAttributeView.class, LinkOption.NOFOLLOW_LINKS).readAttributes();
+        if (!found.isRegularFile() || found.size() > KEPT_LOG_MAX_BYTES) {
+            return;
+        }
+        Files.deleteIfExists(target);
+        try (SeekableByteChannel source = logs.newByteChannel(name, Set.of(StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS))) {
+            ByteBuffer content = ByteBuffer.allocate((int)found.size());
+            while (content.hasRemaining() && source.read(content) >= 0) {
+                // 파일 크기만큼만 읽는다
+            }
+            writeNewOwnerOnlyFile(target.getParent(), target, Arrays.copyOf(content.array(), content.position()));
+        }
+    }
+
+
+    @Override
+    public void pruneKeptLogs(LocalDate todayUtc) {
+        Path root = root().resolve(KEPT_LOG_DIR);
+        if (!Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS)) {
+            return;
+        }
+        LocalDate oldestKept = todayUtc.minusDays(SERVICE_LOG_KEEP_DAYS);
+        try (DirectoryStream<Path> users = Files.newDirectoryStream(root)) {
+            for (Path user : users) {
+                pruneKept(user, oldestKept);
+            }
+        } catch (IOException ex) {
+            throw new UncheckedIOException("cannot prune kept browser service logs", ex);
+        }
+    }
+
+
+    /** 날짜가 지난 파일을 지우고, 최근 것부터 세어 상한을 넘긴 오래된 파일도 지운다. */
+    private static void pruneKept(Path user, LocalDate oldestKept) throws IOException {
+        List<Path> newestFirst;
+        try (Stream<Path> files = Files.list(user)) {
+            newestFirst = files.sorted(Comparator.comparing(Path::getFileName).reversed()).toList();
+        }
+        long total = 0;
+        for (Path file : newestFirst) {
+            String name = file.getFileName().toString();
+            total += Files.size(file);
+            if (total > KEPT_LOG_MAX_BYTES || expired(name.substring(0, Math.max(0, name.lastIndexOf('.'))), oldestKept)) {
+                Files.deleteIfExists(file);
+            }
+        }
+    }
+
+
+    @Override
+    public void deleteKeptLogs(Long userId) {
+        deleteTree(root().resolve(KEPT_LOG_DIR).resolve(String.valueOf(userId)));
+    }
+
+
+    private Path keptDirectory(Long userId) throws IOException {
+        Path root = root().resolve(KEPT_LOG_DIR);
+        createOwnerOnlyDirectory(root);
+        Path owned = root.resolve(String.valueOf(userId));
+        createOwnerOnlyDirectory(owned);
+        return owned;
+    }
+
+
     /** 연 폴더 바로 아래의 폴더를 링크를 따라가지 않고 연다. 그렇게 열 수 없는 파일 시스템이면 비어 있다. */
     private static Optional<SecureDirectoryStream<Path>> child(DirectoryStream<Path> parent, String name) throws IOException {
         if (parent instanceof SecureDirectoryStream<Path> secure) {
@@ -298,10 +407,15 @@ public class FileBrowserProfileStore implements BrowserProfileStore {
         if (profileKey == null || !KEY.matcher(profileKey).matches()) {
             throw new IllegalArgumentException("browser profile key is not valid");
         }
+        return root().resolve(profileKey);
+    }
+
+
+    private Path root() {
         String root = properties.current().profileRoot();
         if (root == null || root.isBlank()) {
             throw new IllegalStateException("assistant.browser.profile-root is not configured");
         }
-        return Path.of(root).toAbsolutePath().normalize().resolve(profileKey);
+        return Path.of(root).toAbsolutePath().normalize();
     }
 }

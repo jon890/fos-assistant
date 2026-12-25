@@ -1,5 +1,8 @@
 package com.bifos.assistant.connector.workloop.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
+import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import com.bifos.assistant.browser.login.application.ReloginGate;
@@ -73,6 +76,7 @@ public class SiteChanges {
     private final TransactionTemplate transactions;
     private final Clock clock;
     private final UserBrowserRepository browsers;
+    private final CardBrowserKeys keys;
     private final ReloginGate gate;
     private final Subtasks subtasks;
 
@@ -86,9 +90,9 @@ public class SiteChanges {
         users.findByIdForUpdate(origin.userId()).orElseThrow(SiteChanges::changed);
         var ordered = targets.stream().sorted(Comparator.comparing(SiteChangeTarget::handoffId)
             .thenComparing(SiteChangeTarget::subtaskId)).toList();
-        var browser = browsers.findByUserId(origin.userId()).filter(b -> b.status() == UserBrowserStatus.RUNNING).orElseThrow(SiteChanges::changed);
-        String args = JSON.writeValueAsString(new SiteChangePlan(site, tabId, guide, browser.id(), browser.screenSince(), ordered, connect, siteBlocked));
-        String key = Sha256.hex(TOOL + ":" + origin.userId() + ":" + origin.id() + ":" + site + ":" + (connect == null ? "login" : connect.json()) + ":" + browser.screenSince() + ":" + JSON.writeValueAsString(ordered));
+        var browser = browsers.find(BrowserTurnKeys.browser(origin)).filter(b -> b.status() == UserBrowserStatus.RUNNING).orElseThrow(SiteChanges::changed);
+        String args = JSON.writeValueAsString(new SiteChangePlan(site, tabId, guide, browser.id(), browser.startedAt(), ordered, connect, siteBlocked));
+        String key = Sha256.hex(TOOL + ":" + origin.userId() + ":" + origin.id() + ":" + site + ":" + (connect == null ? "login" : connect.json()) + ":" + browser.startedAt() + ":" + JSON.writeValueAsString(ordered));
         return actions.findByDedupeKey(key).orElseGet(() -> {
             Instant now = clock.instant();
             var decision = new ToolPolicyDecision(ActionDecision.ALLOWED, null, ToolRisk.READ, ToolApproval.NONE);
@@ -134,17 +138,18 @@ public class SiteChanges {
         var plan = plan(card);
         boolean switching = choice == SiteChoice.SWITCH;
         if (switching) {
-            if (!gate.enterExpiry(user.id())) {
+            BrowserKey browserKey = keys.of(card);
+            if (!gate.enterExpiry(browserKey)) {
                 throw changed();
             }
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void afterCompletion(int status) {
-                    gate.leaveExpiry(user.id());
+                    gate.leaveExpiry(browserKey);
                 }
             });
         }
-        boolean accepted = !switching || (sameBrowser(user, plan) && requests.getObject().accept(user, origin(card), plan, card.publicId()));
+        boolean accepted = !switching || (sameBrowser(card, plan) && requests.getObject().accept(user, origin(card), plan, card.publicId()));
         UUID replacement = accepted ? null : cards.cards(user.id(), conversationId).stream()
             .filter(a -> a.id() > card.id() && a.originExecutionId().equals(card.originExecutionId()) && a.decidedAt() == null)
             .filter(a -> plan(a).site().equals(plan.site())).map(ConnectorAction::publicId).findFirst().orElse(null);
@@ -207,7 +212,7 @@ public class SiteChanges {
                     next = "RETRY_REQUEST";
                 }
             } else {
-                if (!sameBrowser(user, plan)) {
+                if (!sameBrowser(card, plan)) {
                     throw changed();
                 }
                 requests.getObject().resume(user, origin, plan);
@@ -222,9 +227,9 @@ public class SiteChanges {
     }
 
 
-    private boolean sameBrowser(CurrentUser user, SiteChangePlan plan) {
-        return browsers.findByUserId(user.id()).filter(b -> b.status() == UserBrowserStatus.RUNNING
-            && b.id().equals(plan.browserId()) && plan.startedAt() != null && plan.startedAt().equals(b.screenSince())).isPresent();
+    private boolean sameBrowser(ConnectorAction card, SiteChangePlan plan) {
+        return browsers.find(keys.of(card)).filter(b -> b.status() == UserBrowserStatus.RUNNING
+            && b.id().equals(plan.browserId()) && plan.startedAt() != null && plan.startedAt().equals(b.startedAt())).isPresent();
     }
 
 

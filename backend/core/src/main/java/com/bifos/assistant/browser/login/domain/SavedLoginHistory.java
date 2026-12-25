@@ -21,21 +21,19 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * 저장한 로그인 한 줄의 사용 기록이다({@code browser_saved_login.history}, docs/features/browser/in-chat-login/design.md 의 「PR2 사용 기록」).
  *
- * <p>모양은 {@code {"days": [...], "attempts": [...]}} 다. {@code days} 는 날(UTC)과 종류, 까닭이 같은 사건을 한 항목으로 묶는다.
+ * <p>모양은 {@code {"days": [...]}} 다. 날(UTC)과 종류, 까닭이 같은 사건을 한 항목으로 묶는다.
  * 그래서 항목 수는 하루에 종류와 까닭의 쌍 수를 넘지 못하고, 막은 꺼내기가 몰려도 그날 그 까닭의 수만 늘어 다른 기록을 밀어내지 않는다.
- * 날짜별 묶음은 자르지 않고 사용자를 지울 때까지 남긴다. 꺼내기마다의 줄은 작업 기록이 갖는다(ADR-20261203 / work-log). {@code attempts} 는 최근 1시간에 실제로 다시 로그인을 시도한 시각이고 다시 로그인(PR3)이
- * 더한다({@link #attempt}). 1시간이 지난 것은 뺀다.
+ * 날짜별 묶음은 자르지 않고 사용자를 지울 때까지 남긴다. 꺼내기마다의 줄은 작업 기록이 갖는다(ADR-20261203 / work-log).
  *
  * <p>아이디, 비밀번호, 대화와 실행 번호, 화면 글을 담지 않는다. 바꾸는 메서드는 새 값을 돌려준다.
  */
 public final class SavedLoginHistory {
 
-    /** 시도 시각을 남기는 기간이다. */
+    /** 시도와 고친 칸을 남기는 시간이다. */
     public static final Duration ATTEMPT_WINDOW = Duration.ofHours(1);
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final List<Day> days;
-    private final List<Instant> attempts;
     /** 여러 사이트에 쓰는 줄(본인 정보)의 시도다. 상한을 사이트마다 센다. */
     private final List<SiteAttempt> siteAttempts;
     /** 사용자가 직접 고친 본인 정보 칸과 때다. 그 전에 카드로 받은 값의 늦은 저장이 덮지 않게 한다. 값은 없다. */
@@ -74,7 +72,7 @@ public final class SavedLoginHistory {
     }
 
     /** 저장하는 JSON 의 모양이다. 칸 이름이 저장되므로 바꾸지 않는다. */
-    private record Stored(List<StoredDay> days, List<String> attempts, List<StoredSiteAttempt> siteAttempts, List<StoredFieldEdit> fieldEdits) {
+    private record Stored(List<StoredDay> days, List<StoredSiteAttempt> siteAttempts, List<StoredFieldEdit> fieldEdits) {
     }
 
     private record StoredFieldEdit(String field, String at) {
@@ -87,16 +85,15 @@ public final class SavedLoginHistory {
     }
 
 
-    private SavedLoginHistory(List<Day> days, List<Instant> attempts, List<SiteAttempt> siteAttempts, List<FieldEdit> fieldEdits) {
+    private SavedLoginHistory(List<Day> days, List<SiteAttempt> siteAttempts, List<FieldEdit> fieldEdits) {
         this.days = List.copyOf(days);
-        this.attempts = List.copyOf(attempts);
         this.siteAttempts = List.copyOf(siteAttempts);
         this.fieldEdits = List.copyOf(fieldEdits);
     }
 
 
     public static SavedLoginHistory empty() {
-        return new SavedLoginHistory(List.of(), List.of(), List.of(), List.of());
+        return new SavedLoginHistory(List.of(), List.of(), List.of());
     }
 
 
@@ -115,10 +112,6 @@ public final class SavedLoginHistory {
         for (StoredDay item : Optional.ofNullable(stored.days()).orElse(List.of())) {
             readDay(item).ifPresent(days::add);
         }
-        List<Instant> attempts = new ArrayList<>();
-        for (String at : Optional.ofNullable(stored.attempts()).orElse(List.of())) {
-            readInstant(at).ifPresent(attempts::add);
-        }
         List<SiteAttempt> siteAttempts = new ArrayList<>();
         for (StoredSiteAttempt item : Optional.ofNullable(stored.siteAttempts()).orElse(List.of())) {
             if (item != null && item.site() != null) {
@@ -131,11 +124,11 @@ public final class SavedLoginHistory {
                 readInstant(item.at()).ifPresent(at -> fieldEdits.add(new FieldEdit(item.field(), at)));
             }
         }
-        return new SavedLoginHistory(days, attempts, siteAttempts, fieldEdits);
+        return new SavedLoginHistory(days, siteAttempts, fieldEdits);
     }
 
 
-    /** 사건 하나를 더하고 1시간이 지난 시도를 뺀다. */
+    /** 사건 하나를 더한다. */
     public SavedLoginHistory add(SavedLoginEvent kind, SavedLoginReason result, Instant now) {
         LocalDate day = LocalDate.ofInstant(now, ZoneOffset.UTC);
         List<Day> next = new ArrayList<>();
@@ -152,15 +145,7 @@ public final class SavedLoginHistory {
         if (!merged) {
             next.add(new Day(day, kind, result, 1, now));
         }
-        return new SavedLoginHistory(next, attempts, siteAttempts, fieldEdits).pruned(now);
-    }
-
-
-    /** 실제로 다시 로그인을 시도한 시각을 더하고 1시간이 지난 시도를 뺀다. 상한 판정이 이것만 센다. */
-    public SavedLoginHistory attempt(Instant now) {
-        List<Instant> next = new ArrayList<>(attempts);
-        next.add(now);
-        return new SavedLoginHistory(days, next, siteAttempts, fieldEdits).pruned(now);
+        return new SavedLoginHistory(next, siteAttempts, fieldEdits).pruned(now);
     }
 
 
@@ -168,7 +153,7 @@ public final class SavedLoginHistory {
     public SavedLoginHistory attempt(String site, Instant now) {
         List<SiteAttempt> next = new ArrayList<>(siteAttempts);
         next.add(new SiteAttempt(site, now));
-        return new SavedLoginHistory(days, attempts, next, fieldEdits).pruned(now);
+        return new SavedLoginHistory(days, next, fieldEdits).pruned(now);
     }
 
 
@@ -176,7 +161,7 @@ public final class SavedLoginHistory {
     public SavedLoginHistory edited(Set<String> fields, Instant now) {
         List<FieldEdit> next = new ArrayList<>(fieldEdits);
         fields.forEach(field -> next.add(new FieldEdit(field, now)));
-        return new SavedLoginHistory(days, attempts, siteAttempts, next).pruned(now);
+        return new SavedLoginHistory(days, siteAttempts, next).pruned(now);
     }
 
 
@@ -192,23 +177,16 @@ public final class SavedLoginHistory {
     }
 
 
-    /** 최근 1시간 안의 시도 수다. */
-    public int recentAttempts(Instant now) {
-        return pruned(now).attempts.size();
-    }
-
-
     /** 1시간이 지난 시도를 뺀다. 날짜별 묶음은 그대로 둔다. */
     public SavedLoginHistory pruned(Instant now) {
         Instant attemptFrom = now.minus(ATTEMPT_WINDOW);
-        List<Instant> keptAttempts = attempts.stream().filter(at -> at.isAfter(attemptFrom)).toList();
         List<SiteAttempt> keptSiteAttempts = siteAttempts.stream().filter(attempt -> attempt.at().isAfter(attemptFrom)).toList();
-        return new SavedLoginHistory(days, keptAttempts, keptSiteAttempts, fieldEdits.stream().filter(edit -> edit.at().isAfter(attemptFrom)).toList());
+        return new SavedLoginHistory(days, keptSiteAttempts, fieldEdits.stream().filter(edit -> edit.at().isAfter(attemptFrom)).toList());
     }
 
 
     public boolean isEmpty() {
-        return days.isEmpty() && attempts.isEmpty() && siteAttempts.isEmpty() && fieldEdits.isEmpty();
+        return days.isEmpty() && siteAttempts.isEmpty() && fieldEdits.isEmpty();
     }
 
 
@@ -240,8 +218,7 @@ public final class SavedLoginHistory {
                 item.count(),
                 item.lastAt().toString()))
             .toList();
-        List<String> storedAttempts = attempts.stream().map(Instant::toString).toList();
-        return JSON.writeValueAsString(new Stored(storedDays, storedAttempts,
+        return JSON.writeValueAsString(new Stored(storedDays,
             siteAttempts.stream().map(attempt -> new StoredSiteAttempt(attempt.site(), attempt.at().toString())).toList(),
             fieldEdits.stream().map(edit -> new StoredFieldEdit(edit.field(), edit.at().toString())).toList()));
     }

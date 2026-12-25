@@ -1,5 +1,7 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.shared.concurrent.VirtualThreadBackgroundTasks;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.time.ZoneOffset;
@@ -23,6 +25,7 @@ import com.bifos.assistant.mcp.McpCallSigner;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
+import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.shared.auth.UserAccessPolicy;
@@ -98,7 +101,7 @@ class UserBrowserSweeperTest {
         sweeper = new UserBrowserSweeper(
             service, screens(), repository, runtime, usage, userId -> !revoked.contains(userId), this::waiting, event -> {
             },
-            LiveProperties.fixed(BrowserProperties.class, properties(true)), Clock.systemUTC(), FakeBrowserService.ready(), mock(PlatformTransactionManager.class), revivalOf(service));
+            LiveProperties.fixed(BrowserProperties.class, properties(true)), Clock.systemUTC(), FakeBrowserService.ready(), mock(BrowserProfileStore.class), mock(PlatformTransactionManager.class), revivalOf(service));
     }
 
 
@@ -149,18 +152,18 @@ class UserBrowserSweeperTest {
         sweeper.sweep();
 
         assertThat(status(201L)).isEqualTo(UserBrowserStatus.STOPPED);
-        assertThat(repository.findByUserId(201L).orElseThrow().containerId()).isNull();
+        assertThat(repository.find(browser(201L)).orElseThrow().containerId()).isNull();
     }
 
 
     @Test
     @DisplayName("2분 넘게 STARTING 으로 남은 줄은 컨테이너를 지우고 STOPPED 로 맞춘다")
     void resetsStuckStarting() {
-        Long id = service.create(201L).id();
+        Long id = seat(201L);
         UserBrowser browser = repository.findById(id).orElseThrow();
         browser.beginStart(Instant.now());
         repository.saveAndFlush(browser);
-        runtime.plant("left", UserBrowserService.profileKey(201L), false);
+        runtime.plant("left", profileKey(201L), false);
         ageUpdate(id, Duration.ofMinutes(3));
 
         sweeper.sweep();
@@ -173,11 +176,11 @@ class UserBrowserSweeperTest {
     @Test
     @DisplayName("막 STARTING 이 된 줄의 컨테이너는 지우지 않는다")
     void keepsFreshStartingContainer() {
-        Long id = service.create(201L).id();
+        Long id = seat(201L);
         UserBrowser browser = repository.findById(id).orElseThrow();
         browser.beginStart(Instant.now());
         repository.saveAndFlush(browser);
-        runtime.plant("booting", UserBrowserService.profileKey(201L), false);
+        runtime.plant("booting", profileKey(201L), false);
 
         sweeper.sweep();
 
@@ -189,9 +192,9 @@ class UserBrowserSweeperTest {
     @Test
     @DisplayName("표에 없는 키와 멈춘 줄의 키, 키가 없는 컨테이너를 지운다")
     void removesOrphanContainers() {
-        service.create(201L);
+        seat(201L);
         runtime.plant("stranger", "f".repeat(64), true);
-        runtime.plant("stale", UserBrowserService.profileKey(201L), false);
+        runtime.plant("stale", profileKey(201L), false);
         runtime.plant("unlabeled", null, true);
 
         sweeper.sweep();
@@ -235,7 +238,7 @@ class UserBrowserSweeperTest {
 
 
     @Test
-    @DisplayName("사람을 기다리면 50분을 쓰지 않아도 끄지 않고 1시간이 지나면 끈다(2026-12-24 결제 창이 사라진 일)")
+    @DisplayName("사람을 기다리면 50분을 쓰지 않아도 그대로 두고, 1시간이 지나면 끄고 프로필을 지운 뒤 자리를 비운다(2026-12-24 결제 창이 사라진 일)")
     void holdsBrowserWhileWaitingForPerson() {
         Long held = running(201L);
         Long expired = running(202L);
@@ -247,7 +250,9 @@ class UserBrowserSweeperTest {
         sweeper.sweep();
 
         assertThat(status(201L)).isEqualTo(UserBrowserStatus.RUNNING);
-        assertThat(status(202L)).isEqualTo(UserBrowserStatus.STOPPED);
+        assertThat(repository.find(browser(202L))).as("다른 일이 쓸 빈 자리").isEmpty();
+        assertThat(repository.findById(expired).orElseThrow().status()).isEqualTo(UserBrowserStatus.STOPPED);
+        assertThat(runtime.containers()).hasSize(1);
     }
 
 
@@ -259,23 +264,26 @@ class UserBrowserSweeperTest {
         Long nothing = running(203L);
         List.of(asked, choosing, nothing).forEach(id -> ageActivity(id, Duration.ofMinutes(15)));
         jdbc.update("UPDATE user_browser SET started_at = ?", Timestamp.from(Instant.now().minus(Duration.ofHours(1))));
+        var chooser = McpCallSigner.save(executions, 202L, null, "sweeper-wait", "sweeper-choice-root", ExecutionStatus.SUCCEEDED);
+        jdbc.update("UPDATE user_browser SET work_key = ? WHERE id = ?", BrowserTurnKeys.of(chooser), choosing);
         Long run = McpCallSigner.save(executions, 201L, null, "sweeper-wait", "sweeper-wait-root", ExecutionStatus.SUCCEEDED).id();
         Instant askedAt = Instant.now().minus(Duration.ofMinutes(15));
         var line = subtasks.save(DelegatedSubtask.waiting(null, 0, "sweeper-wait", 201L, 1L, null, null, 1L, "예매", "예매해 줘", List.of(),
             "sweeper-wait-root", null, askedAt));
         jdbc.update("UPDATE delegated_subtask SET work_id = id, status = 'PAUSED' WHERE id = ?", line.id());
+        jdbc.update("UPDATE user_browser SET work_key = ? WHERE id = ?", BrowserTurnKeys.subtask(line.id()), asked);
         jdbc.update("UPDATE agent_execution SET subtask_id = ?, asked_at = ?, ask_text = '{}' WHERE id = ?", line.id(), Timestamp.from(askedAt), run);
-        var offer = offers.save(ProductOffer.forChoice(202L, 1L, 1L, "browser", null, "sweeper-wait", Instant.now().plus(Duration.ofMinutes(15))));
+        var offer = offers.save(ProductOffer.forChoice(202L, 1L, chooser.id(), "browser", null, "sweeper-wait", Instant.now().plus(Duration.ofMinutes(15))));
         var real = new UserBrowserSweeper(
             service, screens(), repository, runtime, usage, userId -> true, waits, event -> {
             },
-            LiveProperties.fixed(BrowserProperties.class, properties(true)), Clock.systemUTC(), FakeBrowserService.ready(), mock(PlatformTransactionManager.class), revivalOf(service));
+            LiveProperties.fixed(BrowserProperties.class, properties(true)), Clock.systemUTC(), FakeBrowserService.ready(), mock(BrowserProfileStore.class), mock(PlatformTransactionManager.class), revivalOf(service));
 
         try {
             real.sweep();
 
-            assertThat(status(201L)).as("질문 카드").isEqualTo(UserBrowserStatus.RUNNING);
-            assertThat(status(202L)).as("구매 선택 카드").isEqualTo(UserBrowserStatus.RUNNING);
+            assertThat(repository.findById(asked).orElseThrow().status()).as("질문 카드").isEqualTo(UserBrowserStatus.RUNNING);
+            assertThat(repository.findById(choosing).orElseThrow().status()).as("구매 선택 카드").isEqualTo(UserBrowserStatus.RUNNING);
             assertThat(status(203L)).as("기다릴 것 없음").isEqualTo(UserBrowserStatus.STOPPED);
         } finally {
             offers.deleteById(offer.id());
@@ -330,7 +338,7 @@ class UserBrowserSweeperTest {
     @Test
     @DisplayName("사용자 끄기 때 켜는 중이라 멈추지 못한 브라우저를 다음 점검이 멈추고 허용된 사용자는 그대로 둔다")
     void stopsRevokedUserBrowserOnNextSweep() {
-        Long id = service.create(201L).id();
+        Long id = seat(201L);
         UserBrowser browser = repository.findById(id).orElseThrow();
         browser.beginStart(Instant.now());
         repository.saveAndFlush(browser);
@@ -343,7 +351,7 @@ class UserBrowserSweeperTest {
         UserBrowser starting = repository.findById(id).orElseThrow();
         starting.markRunning("c-late", Instant.now());
         repository.saveAndFlush(starting);
-        runtime.plant("c-late", UserBrowserService.profileKey(201L), true);
+        runtime.plant("c-late", profileKey(201L), true);
         sweeper.sweep();
 
         assertThat(status(201L)).isEqualTo(UserBrowserStatus.STOPPED);
@@ -371,7 +379,7 @@ class UserBrowserSweeperTest {
         UserBrowserSweeper evaluating = new UserBrowserSweeper(
             service, screens(), repository, runtime, usage, evaluation, this::waiting, event -> {
             },
-            LiveProperties.fixed(BrowserProperties.class, properties(true)), Clock.systemUTC(), FakeBrowserService.ready(), mock(PlatformTransactionManager.class), revivalOf(service));
+            LiveProperties.fixed(BrowserProperties.class, properties(true)), Clock.systemUTC(), FakeBrowserService.ready(), mock(BrowserProfileStore.class), mock(PlatformTransactionManager.class), revivalOf(service));
 
         evaluating.sweep();
 
@@ -383,11 +391,11 @@ class UserBrowserSweeperTest {
     @DisplayName("점검 중 DB 예외가 나도 밖으로 던지지 않는다")
     void swallowsDatabaseErrorDuringSweep() {
         UserBrowserRepository broken = mock(UserBrowserRepository.class);
-        when(broken.findByStatusAndLastActiveAtBefore(any(), any()))
+        when(broken.findByWorkKeyIsNotNullOrderByAssignedAtAsc())
             .thenThrow(new DataAccessResourceFailureException("db down"));
         UserBrowserSweeper failing = new UserBrowserSweeper(service, screens(), broken, runtime, usage, userId -> true, this::waiting, event -> {
         },
-            LiveProperties.fixed(BrowserProperties.class, properties(true)), Clock.systemUTC(), FakeBrowserService.ready(), mock(PlatformTransactionManager.class), revivalOf(service));
+            LiveProperties.fixed(BrowserProperties.class, properties(true)), Clock.systemUTC(), FakeBrowserService.ready(), mock(BrowserProfileStore.class), mock(PlatformTransactionManager.class), revivalOf(service));
 
         failing.onReady();
         failing.sweep();
@@ -399,18 +407,18 @@ class UserBrowserSweeperTest {
     @Test
     @DisplayName("서버 비밀값을 저장하지 못하는 설치는 뜰 때 모든 줄에서 열쇠를 넘긴 표시를 비우고, 기능이 꺼져 있어도 비운다")
     void forgetsHandedKeysOnStartWithoutStoredSecret() {
-        service.create(201L);
-        service.start(201L);
-        assertThat(repository.findByUserId(201L).orElseThrow().keyHanded()).isTrue();
+        seat(201L);
+        service.start(browser(201L));
+        assertThat(repository.find(browser(201L)).orElseThrow().keyHanded()).isTrue();
         UserBrowserSweeper withoutKek = new UserBrowserSweeper(
             service(false), screens(), repository, runtime, usage, userId -> true, this::waiting, event -> {
             },
             LiveProperties.fixed(BrowserProperties.class, properties(false)), Clock.systemUTC(), FakeBrowserService.ready().persistent(false),
-            transactions, revivalOf(service(false)));
+            mock(BrowserProfileStore.class), transactions, revivalOf(service(false)));
 
         withoutKek.onReady();
 
-        UserBrowser row = repository.findByUserId(201L).orElseThrow();
+        UserBrowser row = repository.find(browser(201L)).orElseThrow();
         assertThat(row.status()).isEqualTo(UserBrowserStatus.RUNNING);
         assertThat(row.containerId()).isEqualTo("c1");
         assertThat(row.serviceContainerId()).isNull();
@@ -420,16 +428,16 @@ class UserBrowserSweeperTest {
     @Test
     @DisplayName("서버 비밀값을 저장하는 설치는 뜰 때 열쇠를 넘긴 표시를 그대로 둔다")
     void keepsHandedKeysOnStartWithStoredSecret() {
-        service.create(201L);
-        service.start(201L);
+        seat(201L);
+        service.start(browser(201L));
         UserBrowserSweeper withKek = new UserBrowserSweeper(
             service, screens(), repository, runtime, usage, userId -> true, this::waiting, event -> {
             },
-            LiveProperties.fixed(BrowserProperties.class, properties(true)), Clock.systemUTC(), FakeBrowserService.ready(), transactions, revivalOf(service));
+            LiveProperties.fixed(BrowserProperties.class, properties(true)), Clock.systemUTC(), FakeBrowserService.ready(), mock(BrowserProfileStore.class), transactions, revivalOf(service));
 
         withKek.onReady();
 
-        assertThat(repository.findByUserId(201L).orElseThrow().keyHanded()).isTrue();
+        assertThat(repository.find(browser(201L)).orElseThrow().keyHanded()).isTrue();
     }
 
 
@@ -440,7 +448,7 @@ class UserBrowserSweeperTest {
         UserBrowserSweeper disabled = new UserBrowserSweeper(
             service(false), screens(), repository, runtime, usage, userId -> false, this::waiting, event -> {
             },
-            LiveProperties.fixed(BrowserProperties.class, properties(false)), Clock.systemUTC(), FakeBrowserService.ready(), mock(PlatformTransactionManager.class), revivalOf(service(false)));
+            LiveProperties.fixed(BrowserProperties.class, properties(false)), Clock.systemUTC(), FakeBrowserService.ready(), mock(BrowserProfileStore.class), mock(PlatformTransactionManager.class), revivalOf(service(false)));
 
         disabled.sweep();
         disabled.onAccessRevoked(new UserAccessRevoked(201L));
@@ -458,7 +466,7 @@ class UserBrowserSweeperTest {
 
         sweeper.reconcile();
 
-        UserBrowser failed = repository.findByUserId(201L).orElseThrow();
+        UserBrowser failed = repository.find(browser(201L)).orElseThrow();
         assertThat(failed.status()).isEqualTo(UserBrowserStatus.FAILED);
         assertThat(failed.lastError()).isEqualTo(BrowserFailureCode.SERVICE_FAILED);
         assertThat(failed.containerId()).isNull();
@@ -493,12 +501,12 @@ class UserBrowserSweeperTest {
 
         shared.reconcile();
         // 두 번 셌다면 상한(10분 안 두 번)에 걸려 여기서 거절된다
-        ReachableBrowser reached = revival.ensureReachable(201L);
+        ReachableBrowser reached = revival.ensureReachable(browser(201L));
 
         assertThat(reached.restarted()).as("앞 브라우저의 탭이 사라졌으므로 다시 켰다고 알린다").isTrue();
         assertThat(status(201L)).isEqualTo(UserBrowserStatus.RUNNING);
         runtime.exit("c2", 76);
-        assertThatThrownBy(() -> revival.ensureReachable(201L)).as("두 번째로 끝나면 상한이다").isInstanceOf(BrowserStrainedException.class);
+        assertThatThrownBy(() -> revival.ensureReachable(browser(201L))).as("두 번째로 끝나면 상한이다").isInstanceOf(BrowserStrainedException.class);
     }
 
 
@@ -524,7 +532,7 @@ class UserBrowserSweeperTest {
         sweeperWith(service, FakeBrowserService.ready(), Clock.systemUTC(), real).reconcile();
 
         assertThat(status(201L)).as("다음 점검이 종료 코드를 읽어 처리한다").isEqualTo(UserBrowserStatus.FAILED);
-        assertThat(repository.findByUserId(201L).orElseThrow().lastError()).isEqualTo(BrowserFailureCode.SERVICE_FAILED);
+        assertThat(repository.find(browser(201L)).orElseThrow().lastError()).isEqualTo(BrowserFailureCode.SERVICE_FAILED);
         assertThat(runtime.removed()).contains("c1");
     }
 
@@ -533,7 +541,7 @@ class UserBrowserSweeperTest {
     @DisplayName("기록 파일 점검은 꺼진 브라우저까지 모든 프로필을 오늘 날짜로 정리하고, 기능이 꺼져 있어도 돌며 한 프로필이 실패해도 다음으로 넘어간다")
     void prunesServiceLogsOfEveryProfile() {
         running(201L);
-        service.create(202L);
+        seat(202L);
         FakeBrowserService link = FakeBrowserService.ready().failPruningWith(new IllegalStateException("cannot list"));
         Clock later = Clock.fixed(Instant.parse("2026-12-17T00:30:00Z"), ZoneOffset.UTC);
         UserBrowserSweeper disabled = sweeperWith(service(false), link, later, revivalOf(service));
@@ -541,7 +549,7 @@ class UserBrowserSweeperTest {
         disabled.pruneServiceLogs();
 
         assertThat(link.pruned()).containsExactly(
-            UserBrowserService.profileKey(201L) + "@2026-12-17", UserBrowserService.profileKey(202L) + "@2026-12-17");
+            profileKey(201L) + "@2026-12-17", profileKey(202L) + "@2026-12-17");
     }
 
 
@@ -549,27 +557,27 @@ class UserBrowserSweeperTest {
         return new UserBrowserSweeper(
             browsers, screens(), repository, runtime, usage, userId -> true, this::waiting, event -> {
             },
-            LiveProperties.fixed(BrowserProperties.class, properties(true)), clock, link, mock(PlatformTransactionManager.class), revival);
+            LiveProperties.fixed(BrowserProperties.class, properties(true)), clock, link, mock(BrowserProfileStore.class), mock(PlatformTransactionManager.class), revival);
     }
 
 
-    private boolean waiting(long userId, Instant since) {
+    private boolean waiting(BrowserKey browserKey, Instant since) {
         if (waitFails) {
             throw new IllegalStateException("wait lookup failed");
         }
-        return waiting.contains(userId);
+        return waiting.contains(browserKey.userId());
     }
 
 
     private Long running(Long userId) {
-        Long id = service.create(userId).id();
-        service.start(userId);
+        Long id = seat(userId);
+        service.start(browser(userId));
         return id;
     }
 
 
     private UserBrowserStatus status(Long userId) {
-        return repository.findByUserId(userId).orElseThrow().status();
+        return repository.find(browser(userId)).orElseThrow().status();
     }
 
 
@@ -648,5 +656,34 @@ class UserBrowserSweeperTest {
     /** 상태 맞추기가 서비스가 거듭 죽어 끝난 컨테이너를 넘길 진입점이다. */
     private UserBrowserRevival revivalOf(UserBrowserService browsers) {
         return UserBrowserServiceTestFactory.revival(browsers, repository, runtime);
+    }
+
+
+    @Test
+    @DisplayName("일마다 나누기 전에 쓰던 0번 자리의 켜진 컨테이너는 끄고 줄은 남기며, 일에 배정한 자리는 그대로 둔다")
+    void stopsRunningSeatWithoutWork() {
+        running(202L);
+        UserBrowser old = UserBrowser.seat(201L, 0, "a".repeat(64), Instant.now());
+        old.beginStart(Instant.now());
+        old.markRunning("old", Instant.now());
+        Long id = repository.saveAndFlush(old).id();
+        runtime.plant("old", "a".repeat(64), true);
+
+        sweeper.sweep();
+
+        assertThat(repository.findById(id).orElseThrow().status()).isEqualTo(UserBrowserStatus.STOPPED);
+        assertThat(runtime.removed()).containsExactly("old");
+        assertThat(status(202L)).isEqualTo(UserBrowserStatus.RUNNING);
+    }
+
+
+    /** 그 사용자의 일에 자리를 배정하고 그 번호를 돌려준다. */
+    private Long seat(Long userId) {
+        return UserBrowserServiceTestFactory.seat(repository, userId);
+    }
+
+
+    private String profileKey(Long userId) {
+        return repository.find(browser(userId)).orElseThrow().profileKey();
     }
 }

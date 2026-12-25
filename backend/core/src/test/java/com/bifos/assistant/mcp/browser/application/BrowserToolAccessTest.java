@@ -64,8 +64,8 @@ class BrowserToolAccessTest {
 
 
     @ParameterizedTest(name = "{0}")
-    @CsvSource({"GRANTED, given_back, 이미 마쳤다", "HANDED, human_held, 넘긴 카드", "HUMAN, human_held, 쓰는 중",
-        "OTHER, not_your_turn, 다른 일이"})
+    @CsvSource({"GRANTED, given_back, 이미 마쳤다", "HANDED, human_held, 넘긴 카드",
+        "OTHER, not_your_turn, 다른 일들이"})
     @DisplayName("도는 도중 사람이 쥐어 끝난 도구는 까닭마다 상태가 다르고, 어느 까닭이든 같은 호출을 다시 하지 않고 화면을 먼저 읽게 한다")
     void interruptedToolReadsScreenFirst(BrowserTurnReason reason, String status, String message) {
         McpCaller caller = caller();

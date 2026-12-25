@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.action.domain.type.ActionDecision;
@@ -1516,14 +1517,15 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         empty(expired());
         clock.advance(Duration.ofMinutes(1));
         now = clock.instant();
-        assertThat(demand.waiting(user.id(), now)).as("비서가 다시 준비하는 중").isFalse();
         assertThat(click(order("컵", 0, 19400, false), false)).isFalse();
+        // 열린 인증 카드도 그 일의 브라우저를 지킨다. 여기서는 오른 금액의 확인만 남긴다
+        jdbc.update("update connector_action set handoff_closed_at = ? where user_id = ? and handoff_at is not null", Timestamp.from(now), user.id());
         assertThat(onlyCard().lastChoice().stage()).isEqualTo(ChoiceStage.PRICE);
 
-        assertThat(demand.waiting(user.id(), now)).as("오른 금액을 확인받는 중").isTrue();
+        assertThat(demand.waiting(BrowserTurnKeys.browser(caller), now)).as("오른 금액을 확인받는 중").isTrue();
 
         jdbc.update("update delegated_subtask set status = 'STOPPED' where id = ?", subtaskId);
-        assertThat(demand.waiting(user.id(), now)).as("그만둔 일").isFalse();
+        assertThat(demand.waiting(BrowserTurnKeys.browser(caller), now)).as("그만둔 일").isFalse();
     }
 
 

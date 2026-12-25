@@ -66,6 +66,7 @@ class ServiceConnects implements ServiceConnectRequests {
     private final ConnectorSiteOwners owners;
     private final ServiceConnectTabs connectTabs;
     private final BrowserLoginRequester requester;
+    private final CardBrowserKeys keys;
     private final ConnectorActionSignals signals;
     private final ConversationNotices conversations;
     private final TransactionTemplate transactions;
@@ -90,9 +91,9 @@ class ServiceConnects implements ServiceConnectRequests {
         ReentrantLock lock = locks[Math.floorMod((user.id() + ":" + site).hashCode(), LOCK_STRIPES)];
         lock.lock();
         try {
-            // 비서는 하위 작업의 카드도 다시 쓴다. 그 하위 작업이 아직 도는 중이면 카드를 바꿀 수 없어 연결이 실패하기 때문이다
+            // 로그인은 일마다 자기 브라우저에 하므로 같은 브라우저의 카드만 다시 쓴다
             Optional<ConnectorAction> open = openCard(user, origin, args -> args.site().equals(site) && !args.forPlugin(),
-                card -> origin.subtaskId() == null || sameSubtask(origin, card));
+                card -> keys.of(card).equals(BrowserTurnKeys.browser(origin)));
             Optional<Map<String, Object>> reopened = open.flatMap(card -> reopen(card, LOGIN_REQUESTED, then));
             return reopened.orElseGet(() -> open(user, origin, url, site, then, start));
         } finally {

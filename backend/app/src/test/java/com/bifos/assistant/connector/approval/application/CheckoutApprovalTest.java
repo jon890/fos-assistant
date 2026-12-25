@@ -1,5 +1,8 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
+import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import java.sql.Timestamp;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.mock;
@@ -15,7 +18,6 @@ import com.bifos.assistant.worklog.infra.WorkLogRepository;
 import com.bifos.assistant.worklog.application.WorkLogWriter;
 import com.bifos.assistant.crypto.domain.OwnedTextCipher;
 import com.bifos.assistant.connector.action.application.ConnectorWorkLogs;
-import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
@@ -98,6 +100,8 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
     ConnectorActionResultSource results;
     @Autowired
     ConnectorBrowserKeptTabs keptTabs;
+    @Autowired
+    CardBrowserKeys keys;
     @Autowired
     UserBrowserRepository browserRows;
     @Autowired
@@ -317,7 +321,7 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
         assertThat(onlyHandoff(answer).need()).isEqualTo(HandoffNeed.LOGIN);
         assertThat(jdbc.queryForObject("select count(*) from connector_action_execution where action_id = ? and ticket_id is null",
             Long.class, action.id())).isEqualTo(1L);
-        assertThat(keptTabs.kept(user.id(), TAB, started)).as("살아 있는 표식의 탭은 닫지 않는다").isTrue();
+        assertThat(keptTabs.kept(keys.of(action), TAB, started)).as("살아 있는 표식의 탭은 닫지 않는다").isTrue();
         // 멈춤은 자동 turn 으로 모델에게 가고, 이어 가기 도구를 부르라는 안내가 붙는다
         var delivered = awaitUndelivered(action.conversationId());
         // 같은 곳이 또 실패하면 그때의 상태와 전달 표시를 남긴다
@@ -643,7 +647,7 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
         assertThat(resumes.resume(user, conversation)).startsWith(ConnectorApprovalResume.ENDED_LEAD);
         assertThat(action(expired).status()).isEqualTo(ActionStatus.FAILED);
         assertThat(action(expired).errorCode()).isEqualTo(ConnectorCheckoutOutcome.RESUME_ENDED);
-        assertThat(keptTabs.kept(user.id(), TAB, started)).isFalse();
+        assertThat(keptTabs.kept(keys.of(action(expired)), TAB, started)).isFalse();
         assertThat(fills.get()).isEqualTo(1);
 
         var restarted = prepareOther();
@@ -670,6 +674,7 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
         jdbc.update("update connector_action set status = 'EXECUTING', resumed_at = ? where id = ?", Timestamp.from(clock.instant()),
             action(answer).id());
         assertThat(resumes.resume(user, conversation)).isEqualTo(ConnectorApprovalResume.RUNNING);
+        assertThat(fills.get()).isEqualTo(1);
     }
 
 
@@ -848,12 +853,12 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
 
 
     @Test
-    @DisplayName("화면이 넘어가면 이전 구매 카드의 주문서 조작 허락이 사라진다")
+    @DisplayName("브라우저를 새로 켜면 이전 구매 카드의 주문서 조작 허락이 사라진다")
     void purchaseGrantEndsAtScreenPass() {
         var scope = new BrowserTabScope(startAgentWait(), null);
         assertThat(grants.find(user.id(), scope, TAB)).isPresent();
         clock.set(clock.instant().plusSeconds(1));
-        jdbc.update("update user_browser set screen_passed_at = ? where user_id = ?", Timestamp.from(clock.instant()), user.id());
+        jdbc.update("update user_browser set started_at = ? where user_id = ?", Timestamp.from(clock.instant()), user.id());
         assertThat(grants.find(user.id(), scope, TAB)).isEmpty();
     }
 
@@ -1041,7 +1046,8 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
     /** 그 사용자의 브라우저가 지금 켜져 있다. 켠 시각을 돌려준다. */
     private Instant browserRunning() {
         Instant started = clock.instant().minusSeconds(60);
-        var browser = UserBrowser.create(user.id(), UserBrowserService.profileKey(user.id()), started);
+        var browser = UserBrowser.seat(user.id(), 1, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", started);
+        browser.assign(BrowserTurnKeys.of(runs.findTop2ByHermesSessionIdAndStatusAndProfileName(session, ExecutionStatus.RUNNING, profile).getFirst()), "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", started);
         browser.beginStart(started);
         browser.markRunning("container-" + user.id(), started);
         browserRows.saveAndFlush(browser);

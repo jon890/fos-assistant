@@ -446,8 +446,6 @@ export const texts: Readonly<Record<string, string>> = {
     "이 실행은 화면을 조작할 수 없다. 필요한 조작은 제안으로 남긴다.",
   "no_conversation.message":
     "조작 결과를 알릴 대화가 없는 실행이라 화면을 조작하지 않았다.",
-  "browser_capacity.message":
-    "브라우저를 켤 자리가 없다. 처음 요청한 동작은 하지 않았다.",
   "browser_strained.message":
     "「내 브라우저」 의 자원이 부족해 잠시 쓸 수 없다. 처음 요청한 동작은 하지 않았다.",
   "browser_wait.open.next":
@@ -458,7 +456,6 @@ export const texts: Readonly<Record<string, string>> = {
     RESTARTED_NOTICE + " 그 화면에서 하려던 일은 하지 않았다.",
   "browser_restarted.next":
     "browser_page_open 으로 필요한 주소를 다시 열고 그 화면에서 이어서 한다",
-  "human_held.message": "사용자가 넘겨받은 화면을 직접 쓰는 중이다. {done}.",
   "tab_crashed.repeated.message":
     "화면이 연달아 멈췄다. 「내 브라우저」 의 자원이 모자란 것으로 보인다. {done}. " +
     "같은 주소를 다시 열지 않고 여기서 멈춘다. 사용자에게 브라우저가 잠시 불안정해 하지 못했다고 알린다.",

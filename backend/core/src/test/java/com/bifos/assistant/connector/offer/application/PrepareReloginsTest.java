@@ -22,6 +22,7 @@ import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.testsupport.TestExecutions;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
@@ -38,7 +39,7 @@ class PrepareReloginsTest {
     private final BrowserLogins logins = mock(BrowserLogins.class);
     private final SavedLoginAlerts alerts = mock(SavedLoginAlerts.class);
     private final PrepareRelogins relogins = new PrepareRelogins(relogin, logins, alerts);
-    private final AgentExecution caller = mock(AgentExecution.class);
+    private final AgentExecution caller = TestExecutions.execution();
 
 
     PrepareReloginsTest() {

@@ -7,7 +7,6 @@ import {
   failActivity,
   fromTree,
 } from "../../src/components/chat/activity/activity-state.ts";
-import { heldWaitOf } from "../../src/components/chat/activity/activity-browser-wait.ts";
 import {
   activityOutcome,
   activityUses,
@@ -765,48 +764,4 @@ test("답 중 글 판단 줄은 도우미가 아니라 대화의 작업 과정�
     ),
   };
   assert.deepEqual(states(fromTree(tree)), ["tool:검색:unfinished"]);
-});
-
-test("다른 작업이 확인을 기다리며 브라우저를 붙잡아 기다리는 줄이 마지막이면 그 대화를 알려 주고, 열 수 없는 대화면 대화가 비어 있다", () => {
-  const wait = "mcp__fos__browser_turn_wait";
-  const chat = "0190f5b4-0000-7000-8000-0000000000aa";
-  let state = applyChatEvent(emptyActivity(0), {
-    type: "tool",
-    toolName: wait,
-    phase: "started",
-  });
-  state = applyChatEvent(state, {
-    type: "tool",
-    toolName: wait,
-    phase: "completed",
-    detailKind: "browser_held",
-    detailConversationId: chat,
-  });
-  assert.deepEqual(heldWaitOf(state.items), {
-    key: state.items[0]!.key,
-    conversationId: chat,
-  });
-
-  const next = applyChatEvent(state, {
-    type: "tool",
-    toolName: "mcp__fos__browser_page_read",
-    phase: "started",
-  });
-  assert.equal(heldWaitOf(next.items), null);
-
-  let hidden = applyChatEvent(emptyActivity(0), {
-    type: "tool",
-    toolName: wait,
-    phase: "started",
-  });
-  hidden = applyChatEvent(hidden, {
-    type: "tool",
-    toolName: wait,
-    phase: "completed",
-    detailKind: "browser_held",
-  });
-  assert.deepEqual(heldWaitOf(hidden.items), {
-    key: hidden.items[0]!.key,
-    conversationId: null,
-  });
 });

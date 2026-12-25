@@ -39,6 +39,7 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.testsupport.TestExecutions;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -73,7 +74,7 @@ class ServiceConnectsTest {
     private final BrowserLoginRequester requester = mock(BrowserLoginRequester.class);
     private final ConversationNotices conversations = mock(ConversationNotices.class);
     private final TransactionTemplate transactions = mock(TransactionTemplate.class);
-    private final ServiceConnects connects = new ServiceConnects(executions, actions, bodies, tabs, leftTabs, pages, owners, connectTabs, requester,
+    private final ServiceConnects connects = new ServiceConnects(executions, actions, bodies, tabs, leftTabs, pages, owners, connectTabs, requester, new CardBrowserKeys(executions),
         mock(ConnectorActionSignals.class), conversations, transactions,
         Clock.fixed(Instant.parse("2026-12-03T00:00:00Z"), ZoneOffset.UTC),
         new HandoffOpenings(actions, mock(ConnectorActionSignals.class), mock(NotificationService.class), conversations));
@@ -83,7 +84,7 @@ class ServiceConnectsTest {
     @BeforeEach
     @SuppressWarnings("unchecked")
     void setUp() {
-        origin = mock(AgentExecution.class);
+        origin = TestExecutions.execution();
         when(origin.id()).thenReturn(31L);
         when(origin.userId()).thenReturn(OWNER.id());
         when(origin.conversationId()).thenReturn(40L);
@@ -344,19 +345,20 @@ class ServiceConnectsTest {
 
 
     @Test
-    @DisplayName("비서가 연결하면 하위 작업이 연 같은 사이트 카드도 새 탭 없이 다시 펼친다")
-    void assistantReusesSubtaskSiteCard() {
-        UUID id = UUID.randomUUID();
-        ConnectorAction open = card(id, new ServiceConnectArgs("timetreeapp.com", true));
-        AgentExecution cardOrigin = mock(AgentExecution.class);
+    @DisplayName("비서가 연결하면 하위 작업이 연 같은 사이트 카드는 두고 비서의 브라우저에 자기 탭을 새로 연다")
+    void assistantDoesNotReuseSubtaskSiteCard() {
+        ConnectorAction open = card(UUID.randomUUID(), new ServiceConnectArgs("timetreeapp.com", true));
+        AgentExecution cardOrigin = TestExecutions.execution();
         when(cardOrigin.subtaskId()).thenReturn(5L);
         when(open.originExecutionId()).thenReturn(30L);
         when(executions.findById(30L)).thenReturn(Optional.of(cardOrigin));
         when(actions.findOpenHandoffsOfTool(7L, ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.SERVICE_CONNECT)).thenReturn(List.of(open));
-        when(actions.findByPublicIdForUpdate(id)).thenReturn(Optional.of(open));
+        when(pages.settle(any(), eq("T1"))).thenReturn(Optional.of(new LoginPage("https://timetreeapp.com/", "timetreeapp.com")));
+        when(tabs.navigate(any(), eq(URL), eq(true))).thenReturn(Optional.of(new CdpTarget("T1", "", URL)));
 
-        assertThat(connects.connect(OWNER, 31L, URL, false, true)).containsEntry("handoff_id", id.toString()).containsEntry("reused", true);
-        verify(tabs, never()).navigate(any(), anyString(), anyBoolean());
+        assertThat(connects.connect(OWNER, 31L, URL, false, true)).doesNotContainKey("reused");
+        verify(tabs).navigate(browser(7L, "turn:30"), URL, true);
+        verify(actions, never()).touchHandoff(anyLong(), any());
     }
 
 
@@ -365,7 +367,7 @@ class ServiceConnectsTest {
     void otherSubtaskPluginCardIsNotReused() {
         UUID id = UUID.randomUUID();
         ConnectorAction open = card(id, ServiceConnectArgs.plugin("gmail", false));
-        AgentExecution cardOrigin = mock(AgentExecution.class);
+        AgentExecution cardOrigin = TestExecutions.execution();
         when(cardOrigin.subtaskId()).thenReturn(5L);
         when(open.originExecutionId()).thenReturn(30L);
         when(executions.findById(30L)).thenReturn(Optional.of(cardOrigin));
@@ -391,7 +393,7 @@ class ServiceConnectsTest {
     void sameSubtaskPluginCardIsReused() {
         UUID id = UUID.randomUUID();
         ConnectorAction open = card(id, ServiceConnectArgs.plugin("gmail", false));
-        AgentExecution cardOrigin = mock(AgentExecution.class);
+        AgentExecution cardOrigin = TestExecutions.execution();
         when(cardOrigin.subtaskId()).thenReturn(5L);
         when(open.originExecutionId()).thenReturn(30L);
         when(executions.findById(30L)).thenReturn(Optional.of(cardOrigin));
@@ -417,6 +419,8 @@ class ServiceConnectsTest {
         when(action.publicId()).thenReturn(id);
         when(action.id()).thenReturn(99L);
         when(action.conversationId()).thenReturn(40L);
+        when(action.userId()).thenReturn(OWNER.id());
+        when(action.originExecutionId()).thenReturn(31L);
         when(action.handoff()).thenReturn(ActionHandoff.open(HandoffNeed.LOGIN, "T0", Instant.parse("2026-12-03T00:00:00Z")));
         when(action.connectorId()).thenReturn(ControlPlaneActions.CONNECTOR_ID);
         when(action.toolName()).thenReturn(ControlPlaneActions.SERVICE_CONNECT);

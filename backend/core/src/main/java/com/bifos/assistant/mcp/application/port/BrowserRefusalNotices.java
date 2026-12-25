@@ -8,7 +8,6 @@ public interface BrowserRefusalNotices {
 
     enum Reason {
         USER_OFF,
-        ADMIN_OFF,
-        BROWSER_CAPACITY
+        ADMIN_OFF
     }
 }

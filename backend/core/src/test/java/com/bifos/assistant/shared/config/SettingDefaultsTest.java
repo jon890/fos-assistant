@@ -99,8 +99,7 @@ class SettingDefaultsTest {
             Duration.ofSeconds(5), Duration.ofSeconds(10), List.of(Duration.ofSeconds(1), Duration.ofSeconds(4)), Duration.ofSeconds(30), 10));
 
         var turn = ApplicationSettings.of(BrowserTurnProperties.class);
-        assertThat(turn.cardHold()).isEqualTo(Duration.ofMinutes(30));
-        assertThat(turn.heldGiveUpAfter()).isEqualTo(Duration.ofMinutes(5));
+        assertThat(turn.giveUpAfter()).isEqualTo(Duration.ofMinutes(5));
         assertThat(ApplicationSettings.of(BrowserProperties.class).attachedWindowMax()).isEqualTo(4);
 
         assertThat(ApplicationSettings.of(QualityProperties.class).pollInterval()).isEqualTo(Duration.ofSeconds(1));

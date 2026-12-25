@@ -1,7 +1,9 @@
 package com.bifos.assistant.browser.simpleauth.application;
 
+import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
+import com.bifos.assistant.testsupport.TestWorkLogins;
 import com.bifos.assistant.browser.login.application.SimpleAuthScreens;
 
 import com.bifos.assistant.browser.simpleauth.application.dto.SavedIdentityOpened;
@@ -11,7 +13,6 @@ import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequested;
 import com.bifos.assistant.browser.login.domain.type.SimpleAuthWatch;
 
 import com.bifos.assistant.browser.login.application.BrowserLoginDriver;
-import com.bifos.assistant.browser.login.application.BrowserRelogin;
 import com.bifos.assistant.browser.login.application.SavedLoginWorkLogs;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -35,7 +36,6 @@ import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthCardStat
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthValues;
 import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
-import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
 import com.bifos.assistant.shared.error.ApiException;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -105,7 +105,7 @@ class SimpleAuthsTest {
         }
     };
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
-    private final SimpleAuths auths = new SimpleAuths(driver, screens, identities, workLogs, clock, events);
+    private final SimpleAuths auths = new SimpleAuths(driver, screens, identities, workLogs, TestWorkLogins.unlimited(), clock, events);
     private final UUID key = UUID.randomUUID();
     private final SimpleAuthPlan plan = new SimpleAuthPlan(HOST,
         List.of(new SimpleAuthPlan.Target("sig-app-1", "가짜톡"), new SimpleAuthPlan.Target("sig-app-2", "가짜패스")),
@@ -127,7 +127,7 @@ class SimpleAuthsTest {
             return true;
         });
         when(identities.target(OWNER, SITE)).thenReturn(Optional.empty());
-        when(identities.reserveAttempt(OWNER, SITE, BrowserRelogin.MAX_ATTEMPTS)).thenReturn(true);
+        when(identities.reserveAttempt(OWNER, SITE, SavedIdentities.MAX_SITE_ATTEMPTS)).thenReturn(true);
         when(identities.save(eq(OWNER), eq(SITE), any(), any(), any())).thenReturn(SaveOutcome.SAVED);
         when(identities.saving(OWNER)).thenReturn(true);
     }
@@ -469,11 +469,11 @@ class SimpleAuthsTest {
         assertThat(auths.endedUnconfirmed(OWNER, key)).as("첫 닫기 실패").isFalse();
         auths.expire();
         assertThat(auths.endedUnconfirmed(OWNER, key)).as("다시 닫기 실패").isFalse();
-        verify(events, never()).publishEvent(new BrowserOwnerChanged(OWNER));
+        verify(events, never()).publishEvent(new BrowserOwnerChanged(browser(OWNER)));
 
         auths.expire();
         assertThat(auths.endedUnconfirmed(OWNER, key)).as("닫힘").isTrue();
-        verify(events).publishEvent(new BrowserOwnerChanged(OWNER));
+        verify(events).publishEvent(new BrowserOwnerChanged(browser(OWNER)));
         auths.expire();
         verify(screens, times(3)).clearAndClose(eq(browser(OWNER)), any());
         verify(events).publishEvent(new SimpleAuthUnconfirmed(key));
@@ -652,7 +652,6 @@ class SimpleAuthsTest {
 
         ArgumentCaptor<SimpleAuthValues> filled = ArgumentCaptor.forClass(SimpleAuthValues.class);
         verify(screens).request(eq(browser(OWNER)), any(), eq(plan), eq("가짜톡"), filled.capture());
-        verify(identities).reserveAttempt(OWNER, SITE, 3);
         assertThat(view().step()).isEqualTo(Step.APPROVAL);
         assertThat(view().saved()).isTrue();
 
@@ -740,7 +739,7 @@ class SimpleAuthsTest {
         when(identities.target(OWNER, SITE)).thenReturn(Optional.of(new SavedIdentityTarget(2)));
         when(identities.open(OWNER, null, SITE)).thenReturn(Optional.of(new SavedIdentityOpened(
             values("app", "가짜톡", "name", "가짜이름", "rrn_back", SECRET_BACK, "carrier", "SKT"), 55L)));
-        when(identities.reserveAttempt(OWNER, SITE, BrowserRelogin.MAX_ATTEMPTS)).thenReturn(false);
+        when(identities.reserveAttempt(OWNER, SITE, SavedIdentities.MAX_SITE_ATTEMPTS)).thenReturn(false);
 
         SimpleAuthCardState state = submit(values());
 
@@ -762,7 +761,7 @@ class SimpleAuthsTest {
         when(identities.target(OWNER, SITE)).thenReturn(Optional.of(new SavedIdentityTarget(0)));
         when(identities.open(OWNER, null, SITE)).thenReturn(Optional.of(new SavedIdentityOpened(
             values("app", "가짜톡", "name", "가짜이름", "rrn_back", SECRET_BACK, "carrier", "SKT"), 55L)));
-        when(identities.reserveAttempt(OWNER, SITE, BrowserRelogin.MAX_ATTEMPTS)).thenThrow(new IllegalStateException("write failed"));
+        when(identities.reserveAttempt(OWNER, SITE, SavedIdentities.MAX_SITE_ATTEMPTS)).thenThrow(new IllegalStateException("write failed"));
 
         SimpleAuthCardState state = submit(values());
 
@@ -777,12 +776,49 @@ class SimpleAuthsTest {
     @Test
     @DisplayName("1시간 상한을 넘은 저장값은 꺼내지 않고 막은 기록을 남긴다")
     void blocksRateLimitedIdentity() {
-        when(identities.target(OWNER, SITE)).thenReturn(Optional.of(new SavedIdentityTarget(BrowserRelogin.MAX_ATTEMPTS)));
+        when(identities.target(OWNER, SITE)).thenReturn(Optional.of(new SavedIdentityTarget(SavedIdentities.MAX_SITE_ATTEMPTS)));
 
         SimpleAuthCardState state = submit(values());
 
         assertThat(state.step()).isEqualTo(Step.FORM);
         verify(identities).record(OWNER, SavedLoginEvent.BLOCKED, SavedLoginReason.RATE_LIMITED);
         verify(identities, never()).open(any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("한 일이 저장한 본인 정보로 한 번 청했다가 실패하면 그 일은 다시 자동으로 꺼내지 않고, 다른 일은 자기 기회로 꺼낸다")
+    void autoRequestIsOncePerWork() {
+        SimpleAuths counted = new SimpleAuths(driver, screens, identities, workLogs, TestWorkLogins.counting(), clock, events);
+        when(identities.target(OWNER, SITE)).thenReturn(Optional.of(new SavedIdentityTarget(0)));
+        when(identities.reserveAttempt(OWNER, SITE, SavedIdentities.MAX_SITE_ATTEMPTS)).thenReturn(true);
+        when(identities.open(OWNER, null, SITE)).thenReturn(Optional.empty());
+
+        assertThat(counted.auto(browser(OWNER), key, SITE, plan, STUCK, null)).isEqualTo(SimpleAuthAuto.NOT_SENT);
+        assertThat(counted.auto(browser(OWNER), key, SITE, plan, STUCK, null)).isEqualTo(SimpleAuthAuto.NOT_SENT);
+        verify(identities, times(1)).open(OWNER, null, SITE);
+
+        assertThat(counted.auto(browser(OWNER, "subtask:2"), UUID.randomUUID(), SITE, plan, STUCK, null)).isEqualTo(SimpleAuthAuto.NOT_SENT);
+        verify(identities, times(2)).open(OWNER, null, SITE);
+    }
+
+
+    @Test
+    @DisplayName("한 일이 저장한 본인 정보로 간편인증을 마쳤으면 다시 인증이 필요할 때 한 번만 더 자동으로 요청한다")
+    void autoRequestsOnceMoreAfterSuccess() {
+        SimpleAuths counted = new SimpleAuths(driver, screens, identities, workLogs, TestWorkLogins.counting(), clock, events);
+        when(identities.target(OWNER, SITE)).thenReturn(Optional.of(new SavedIdentityTarget(0)));
+        when(identities.reserveAttempt(OWNER, SITE, SavedIdentities.MAX_SITE_ATTEMPTS)).thenReturn(true);
+        when(identities.open(OWNER, 99L, SITE)).thenAnswer(call -> Optional.of(new SavedIdentityOpened(
+            values("app", "가짜톡", "name", "가짜이름", "rrn_back", SECRET_BACK, "carrier", "SKT"), 55L)));
+        when(screens.watch(eq(browser(OWNER)), any(), eq(plan), any())).thenReturn(SimpleAuthWatch.DONE);
+
+        for (int time = 0; time < 2; time++) {
+            UUID card = UUID.randomUUID();
+            assertThat(counted.auto(browser(OWNER), card, SITE, plan, STUCK, 99L)).as("%d번째", time + 1).isEqualTo(SimpleAuthAuto.REQUESTED);
+            assertThat(counted.view(browser(OWNER), card, SITE, plan).step()).isEqualTo(Step.DONE);
+        }
+
+        assertThat(counted.auto(browser(OWNER), UUID.randomUUID(), SITE, plan, STUCK, 99L)).as("세 번째").isEqualTo(SimpleAuthAuto.NOT_SENT);
     }
 }

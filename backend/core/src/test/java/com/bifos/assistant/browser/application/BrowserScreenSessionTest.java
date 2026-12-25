@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application;
 
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static com.bifos.assistant.browser.application.RecordingScreenSink.await;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -40,6 +41,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 class BrowserScreenSessionTest {
     private static final Target TARGET = new Target("test", URI.create("http://browser.test"));
+    /** 화면을 연 카드다. 권한은 웹 입구가 보므로 여기서는 같은 값을 넘기기만 한다. */
+    private static final UUID CARD = UUID.randomUUID();
     private static final String URL = "https://example.org/";
     private final FakeRemoteScreen remote = new FakeRemoteScreen();
     private final BrowserAgentTabs tabs = new BrowserAgentTabs();
@@ -61,20 +64,17 @@ class BrowserScreenSessionTest {
     }
 
 
-    private static final UUID CARD = UUID.fromString("0190f5b4-0000-7000-8000-0000000000ab");
-
-
     @BeforeEach
     void observeOwner() {
         // 화면이 주인을 갱신하는 동안 대역을 다시 설정하지 않고, 모든 조회가 같은 주인을 보게 한다.
-        when(owners.owner(2L)).thenAnswer(ignored -> currentOwner);
-        when(owners.refreshed(2L)).thenAnswer(ignored -> currentOwner);
-        when(owners.view(2L)).thenAnswer(ignored -> new BrowserOwnerView(currentOwner, null, null, 0));
+        when(owners.owner(browser(2L))).thenAnswer(ignored -> currentOwner);
+        when(owners.refreshed(browser(2L))).thenAnswer(ignored -> currentOwner);
+        when(owners.view(browser(2L))).thenAnswer(ignored -> new BrowserOwnerView(currentOwner, null, 0));
     }
 
 
     private void open() {
-        screens.open(1L, 2L, CARD, TARGET, sink);
+        screens.open(1L, browser(2L), CARD, TARGET, sink);
     }
 
 
@@ -85,7 +85,7 @@ class BrowserScreenSessionTest {
 
     @ParameterizedTest
     @EnumSource(value = BrowserOwner.class, names = {"NONE", "AGENT", "APPROVED"})
-    @DisplayName("주인이 사람이 아니면 시작 주소와 조작은 보내지 않고 크기만 보낸다")
+    @DisplayName("주인이 사람이 아니면 조작은 보내지 않고 크기만 보낸다")
     void allowsOnlyResize(BrowserOwner owner) {
         currentOwner = owner;
         open();
@@ -94,7 +94,7 @@ class BrowserScreenSessionTest {
         }
         assertThat(remote.messages("input")).hasSize(1);
         assertThat(remote.inputs("resize")).hasSize(1);
-        verify(owners, never()).humanInput(2L);
+        verify(owners, never()).humanInput(browser(2L));
     }
 
 
@@ -102,23 +102,23 @@ class BrowserScreenSessionTest {
     @DisplayName("로그인 카드 만료 중에는 크기만 받고, 만료 뒤의 사람 입력은 활동 기록까지 마치고 자리를 놓는다")
     void excludesCardExpiryDuringInput() {
         currentOwner = BrowserOwner.HUMAN;
-        when(owners.rejectInput(2L)).thenReturn(true, false);
+        when(owners.rejectInput(browser(2L))).thenReturn(true, false);
         open();
         input(Kind.KEY);
         input(Kind.RESIZE);
         assertThat(remote.inputs("key")).isEmpty();
         assertThat(remote.inputs("resize")).hasSize(1);
-        verify(owners, never()).finishInput(2L);
+        verify(owners, never()).finishInput(browser(2L));
         input(Kind.KEY);
         assertThat(remote.inputs("key")).hasSize(1);
         var order = inOrder(owners);
-        order.verify(owners).humanInput(2L);
-        order.verify(owners).finishInput(2L);
+        order.verify(owners).humanInput(browser(2L));
+        order.verify(owners).finishInput(browser(2L));
     }
 
 
     @Test
-    @DisplayName("로그인 칸을 채우는 탭에는 시작 주소와 크기도 보내지 않고 놓은 즉시 사람 입력을 받는다")
+    @DisplayName("로그인 칸을 채우는 탭에는 크기도 보내지 않고 놓은 즉시 사람 입력을 받는다")
     void blocksHeldTab() {
         currentOwner = BrowserOwner.HUMAN;
         try (var ignored = tabs.hold(1L, "T1")) {
@@ -134,7 +134,7 @@ class BrowserScreenSessionTest {
             assertThat(size.path("height").asInt()).isEqualTo(900);
         });
         input(Kind.TEXT);
-        verify(owners).humanInput(2L);
+        verify(owners).humanInput(browser(2L));
         assertThat(remote.inputs("text")).hasSize(1);
         assertThat(remote.messages("claim")).extracting(m -> m.path("claimed").asBoolean()).containsExactly(true, false);
     }
@@ -223,25 +223,6 @@ class BrowserScreenSessionTest {
 
 
     @Test
-    @DisplayName("사람 차례가 아니면 넘긴 화면이 이미 없는 카드인지 주인보다 먼저 알리고, 바뀌었을 때만 다시 알린다")
-    void tellsPassedCardBeforeOwner() throws Exception {
-        currentOwner = BrowserOwner.HUMAN;
-        open();
-        await(() -> !sink.data("owner").isEmpty());
-        assertThat(sink.data("card")).as("사람 차례에는 알리지 않는다").isEmpty();
-
-        when(owners.screenPassed(2L, CARD)).thenReturn(true);
-        currentOwner = BrowserOwner.AGENT;
-        await(() -> sink.data("owner").size() == 2);
-        assertThat(sink.data("card")).containsExactly(Map.of("passed", true));
-
-        currentOwner = BrowserOwner.NONE;
-        await(() -> sink.data("owner").size() == 3);
-        assertThat(sink.data("card")).hasSize(1);
-    }
-
-
-    @Test
     @DisplayName("팝업에 붙으면 앞 창의 확인 창을 거두고 늦은 그림과 확인 창을 버린다")
     void switchesGeneration() throws Exception {
         currentOwner = BrowserOwner.HUMAN;
@@ -298,7 +279,7 @@ class BrowserScreenSessionTest {
             writingFirst.countDown();
             return sink.send("frame", first);
         }).when(slowSink).send("frame", first);
-        screens.open(1L, 2L, CARD, TARGET, slowSink);
+        screens.open(1L, browser(2L), CARD, TARGET, slowSink);
         remote.frame(1, "first");
         assertThat(writingFirst.await(5, TimeUnit.SECONDS)).isTrue();
         for (int i = 0; i < 200; i++) {
@@ -333,7 +314,7 @@ class BrowserScreenSessionTest {
         remote.frame(1, "first");
         await(() -> sink.writing);
         input(Kind.TEXT);
-        screens.awaitInputs(2L);
+        screens.awaitInputs(browser(2L));
         assertThat(remote.inputs("text")).hasSize(1);
         remote.attach(2, "T2");
         assertThat(remote.messages("nextFrame")).isEmpty();
@@ -385,15 +366,15 @@ class BrowserScreenSessionTest {
         currentOwner = BrowserOwner.HUMAN;
         remote.autoAck = false;
         open();
-        screens.awaitInputs(2L);
+        screens.awaitInputs(browser(2L));
         var login = new BrowserLoginHold();
-        login.withScreen(2L, () -> {
+        login.withScreen(browser(2L), () -> {
             input(Kind.RESIZE);
-            assertThatThrownBy(() -> screens.awaitInputs(2L)).isInstanceOf(ApiException.class);
+            assertThatThrownBy(() -> screens.awaitInputs(browser(2L))).isInstanceOf(ApiException.class);
             return null;
         });
         remote.ack(1, "done");
-        screens.awaitInputs(2L);
+        screens.awaitInputs(browser(2L));
     }
 
 
@@ -421,10 +402,10 @@ class BrowserScreenSessionTest {
         remote.autoAck = false;
         open();
         input(Kind.KEY);
-        screens.closeFinished(2L, card -> true);
+        screens.closeFinished(browser(2L), card -> true);
         assertThat(sink.data("closed")).isEmpty();
 
-        var closing = new FutureTask<Void>(() -> screens.closeFinished(2L, card -> false), null);
+        var closing = new FutureTask<Void>(() -> screens.closeFinished(browser(2L), card -> false), null);
         Thread.ofVirtual().start(closing);
         assertThatThrownBy(() -> closing.get(200, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
         remote.ack(1, "done");
@@ -442,7 +423,7 @@ class BrowserScreenSessionTest {
         open();
         input(Kind.KEY);
 
-        screens.closeFinished(2L, card -> false);
+        screens.closeFinished(browser(2L), card -> false);
 
         assertThat(sink.data("closed")).hasSize(1);
     }
@@ -500,7 +481,7 @@ class BrowserScreenSessionTest {
         sink.gate = new CountDownLatch(1);
         var closing = CompletableFuture.runAsync(() -> screens.close(1L));
         await(() -> sink.writing);
-        screens.awaitInputs(2L);
+        screens.awaitInputs(browser(2L));
         sink.gate.countDown();
         closing.get(1, TimeUnit.SECONDS);
     }
@@ -520,7 +501,7 @@ class BrowserScreenSessionTest {
         assertThatThrownBy(() -> taking.get(1, TimeUnit.SECONDS)).hasCauseInstanceOf(ApiException.class);
         assertThat(sink.data("closed")).isEmpty();
         assertThat(usage.inUse(1L)).isFalse();
-        screens.open(1L, 2L, CARD, TARGET, new RecordingScreenSink());
+        screens.open(1L, browser(2L), CARD, TARGET, new RecordingScreenSink());
         late.run();
         assertThat(screens.isOpen(1L)).isTrue();
         assertThat(remote.messages("input")).hasSize(1);

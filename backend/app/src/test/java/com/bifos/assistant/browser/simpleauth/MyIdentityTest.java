@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.simpleauth;
 
+import com.bifos.assistant.testsupport.TestWorkLogins;
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -171,7 +172,7 @@ class MyIdentityTest {
         when(screens.request(eq(browser(owner)), any(), eq(plan), anyString(), any()))
             .thenReturn(Optional.of(new SimpleAuthRequested(1, "https://" + host + "/auth", "F1", false)));
         when(screens.watch(eq(browser(owner)), any(), eq(plan), any())).thenReturn(SimpleAuthWatch.DONE);
-        return new SimpleAuths(driver, screens, identities, workLogs, clock, mock(ApplicationEventPublisher.class));
+        return new SimpleAuths(driver, screens, identities, workLogs, TestWorkLogins.unlimited(), clock, mock(ApplicationEventPublisher.class));
     }
 
 

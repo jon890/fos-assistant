@@ -27,7 +27,6 @@ import com.bifos.assistant.shared.contract.agent.WorkTreeStep;
 import com.bifos.assistant.shared.contract.agent.WorkTreeStepKindView;
 import com.bifos.assistant.shared.contract.agent.WorkTreeView;
 import com.bifos.assistant.shared.contract.agent.WorkTreeWaitView;
-import com.bifos.assistant.shared.contract.chat.BrowserWaitReasonView;
 import com.bifos.assistant.shared.contract.chat.BrowserWaitView;
 import com.bifos.assistant.shared.contract.chat.ChatPlace;
 import com.bifos.assistant.shared.contract.chat.TaskCardProgressView;
@@ -457,6 +456,6 @@ final class WorkTreeItems {
 
 
     private static BrowserWaitView wait(TaskCardProgress.BrowserWait source) {
-        return source == null ? null : new BrowserWaitView(BrowserWaitReasonView.valueOf(source.reason()), source.ahead(), source.conversationId());
+        return source == null ? null : new BrowserWaitView(source.ahead());
     }
 }

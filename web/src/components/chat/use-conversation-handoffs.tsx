@@ -9,8 +9,6 @@ import {
 } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
-  handoffCloseSends,
-  handoffDoneText,
   handoffKey,
   handoffsInOrder,
   inChatHandoff,
@@ -80,7 +78,6 @@ function stopFollowing(conversationId: string | null) {
 export function useConversationHandoffs({
   conversationId,
   refreshKey,
-  submit,
   attached,
   shownAnswers,
   placesReady,
@@ -89,7 +86,6 @@ export function useConversationHandoffs({
 }: {
   conversationId: string | null;
   refreshKey: string;
-  submit: (text: string, originExecutionId?: number) => void;
   /** 맡긴 일 카드 안에 그리는 넘기기다. 답 아래나 대화 맨 아래의 따로 선 카드와 수에서 뺀다 */
   attached: ReadonlySet<string>;
   shownAnswers: ReadonlySet<number>;
@@ -286,8 +282,8 @@ export function useConversationHandoffs({
     router.replace(query ? `${pathname}?${query}` : pathname);
   }, [entry, ready, router, pathname, searchParams, dock, followId]);
 
-  // 카드의 단추다. 서버가 그 카드 하나만 닫고, 처음 닫은 「다 했어요」 일 때만 사이트 이름을 붙인 이어 가는 글을 보낸다(mobile-default-chat spec REQ3, REQ4).
-  // 그만뒀으면 서버가 비서의 마무리 답(못 쓰면 알림 줄)을, 이어 갈 수 없으면 알림 줄을 남기므로 여기서는 보내지 않는다. 그만두는 글을 보내면 비서가 다른 일을 멈출 수 있다.
+  // 카드의 단추다. 서버가 그 카드 하나만 닫고, 멈춘 일을 이어 간다(mobile-default-chat spec REQ3, REQ4).
+  // 그만뒀으면 서버가 비서의 마무리 답(못 쓰면 알림 줄)을, 이어 갈 수 없으면 알림 줄을 남긴다. 화면은 글을 보내지 않는다.
   // 로그인과 연결 카드는 닫기 응답을 받을 때까지 감추지 않는다. 감췄다가 거절되어 다시 보이면 카드가 새로 그려져 깜박이고, 새 카드가 끝난 상태를
   // 이어받아 마침을 다시 보낸다. 대신 응답을 기다리는 동안 같은 카드의 닫기를 한 번만 보낸다
   const closing = useRef(new Set<string>());
@@ -339,17 +335,10 @@ export function useConversationHandoffs({
               [id, handoff],
             ]),
           }));
-        // 보관함 대화(`writable` 거짓)에는 이어 가는 글을 보낼 수 없다. 서버가 그 대화에서 이어 간다.
-        const sends = writable && handoffCloseSends(result.data.result);
-        if (!sends && result.data.result !== "RESUMED") cancelResume(handoff);
-        if (sends)
-          submit(
-            handoffDoneText(handoff, result.data.siteName ?? null),
-            handoff.originExecutionId ?? undefined,
-          );
+        if (result.data.result !== "RESUMED") cancelResume(handoff);
       });
     },
-    [cancelResume, conversationId, startResume, submit, writable],
+    [cancelResume, conversationId, startResume],
   );
 
   /**

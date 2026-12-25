@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.usage.tree.application.PurchaseRequests;
 import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
@@ -216,8 +217,8 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
                     // 사람 손(넘기기, 승인, 맡은 실행의 질문)을 기다리면 멈추고, 실행이 끝나기 전에 사람이 끝낸 기다림이 있으면 그 결과로 바로 다시 실행한다(설계 「멈춤과 조용한 이어 가기」).
                     // 손자 이어 가기가 끝났거나 답을 받고 아직 이어 가지 않은 손자 질문이 있으면 끝내지 않고 다음 시도(남은 손자나 부모)로 다시 줄 선다
                     // (docs/features/agent/delegated-ask/design.md 의 「손자의 질문」).
-                    String turnKey = BrowserTurnKeys.subtask(subtaskId);
-                    boolean turnBlocked = browserTurns.blocked(userId, turnKey);
+                    BrowserKey turnKey = new BrowserKey(userId, BrowserTurnKeys.subtask(subtaskId));
+                    boolean turnBlocked = browserTurns.blocked(turnKey);
                     if (turnBlocked && !grandchildResume) {
                         // 화면을 만지지 못한 실행이다. 기다림을 읽기 전에 적어, 시킨 화면 일을 마친 실행으로 세지 않게 한다
                         subtaskExecutions.markBrowserWait(current.id(), now);
@@ -232,7 +233,7 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
                         if (subtasks.waitBrowser(subtaskId, subtask.updatedAt(), now) == 1 && grandchildResume) {
                             subtaskExecutions.markBrowserWait(current.id(), now);
                         }
-                        if (browserTurns.usable(userId, turnKey)) {
+                        if (browserTurns.usable(turnKey)) {
                             subtasks.resumeBrowserWait(subtaskId, now);
                         }
                         return false;

@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.simpleauth.application;
 
+import com.bifos.assistant.browser.simpleauth.application.dto.SavedIdentityOpened;
 import com.bifos.assistant.browser.login.application.SavedLoginWorkLogs;
 import com.bifos.assistant.browser.login.application.SavedLogins;
 import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
@@ -13,7 +14,6 @@ import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
 import com.bifos.assistant.browser.login.infra.BrowserSavedLoginRepository;
 import com.bifos.assistant.browser.simpleauth.application.dto.MyIdentityView;
-import com.bifos.assistant.browser.simpleauth.application.dto.SavedIdentityOpened;
 import com.bifos.assistant.browser.simpleauth.application.dto.SavedIdentityTarget;
 import com.bifos.assistant.browser.simpleauth.domain.type.IdentityCarrier;
 import com.bifos.assistant.browser.simpleauth.domain.type.IdentityKind;
@@ -52,6 +52,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @RequiredArgsConstructor
 public class SavedIdentities {
 
+    /** 한 사이트에 최근 1시간 동안 저장한 본인 정보를 넣는 횟수의 상한이다. 일마다의 자동 요청 기회와 따로, 여러 일이 한 사람의 정보를 되풀이해 넣지 않게 한다. */
+    static final int MAX_SITE_ATTEMPTS = 3;
     private static final String COLUMN = "identity_sealed";
     private static final int TRIES = 2;
 

@@ -7,7 +7,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyDouble;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -278,7 +277,7 @@ class BrowserLoginsRejectedTest {
         entry.dropCurrent();
         entry.savedFilled = true;
         when(saved.available()).thenReturn(true);
-        when(saved.target(eq(OWNER), anyString())).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com", 0, null)));
+        when(saved.target(eq(OWNER), anyString())).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com", null)));
         when(saved.open(eq(OWNER), anyString(), anySet()))
             .thenAnswer(call -> Optional.of(new LoginCredentials(USER.getBytes(StandardCharsets.UTF_8), SECRET.getBytes(StandardCharsets.UTF_8))));
 
@@ -291,32 +290,7 @@ class BrowserLoginsRejectedTest {
 
         assertThat(judgedFills).containsExactly(Set.of("password=" + SECRET));
         verify(saved, times(1)).open(OWNER, entry.site, Set.of("password"));
-        verify(saved, times(1)).markAttempt(eq(OWNER), anyString());
         assertThat(entry.current).as("저장소에서 꺼낸 값은 끝날 때 다시 저장할 후보가 아니다").isNull();
-    }
-
-
-    @Test
-    @DisplayName("저장한 값으로 넣은 진행이라도 그 줄의 최근 1시간 시도가 상한(3번)이면 다시 꺼내지 않고, 답을 낸 진행이라 판단이 고른 칸을 사람에게 묻는다")
-    void savedRefillStopsAtAttemptLimit() {
-        LoginEntry entry = passwordOnlyAfterSubmit(UUID.randomUUID());
-        entry.dropCurrent();
-        entry.savedFilled = true;
-        when(saved.available()).thenReturn(true);
-        when(saved.target(eq(OWNER), anyString())).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com", BrowserRelogin.MAX_ATTEMPTS, null)));
-
-        entry.lock.lock();
-        LoginCardState card;
-        try {
-            card = logins.fillAndApply(entry, browser(OWNER), values("captcha", "AB12"), now);
-        } finally {
-            entry.lock.unlock();
-        }
-
-        assertThat(judgedFills).containsExactly(Set.of());
-        assertThat(card.step()).isEqualTo(LoginStep.CREDENTIALS);
-        verify(saved, never()).open(anyLong(), anyString(), anySet());
-        verify(saved, never()).markAttempt(anyLong(), anyString());
     }
 
 
@@ -378,27 +352,6 @@ class BrowserLoginsRejectedTest {
 
         assertThat(again.step()).isEqualTo(LoginStep.CREDENTIALS);
         assertThat(again.fields()).containsExactly("username", "password", "captcha");
-    }
-
-
-    @Test
-    @DisplayName("저장 값으로 넣은 진행이라도 최근 1시간 시도가 상한(3번)이면 보안문자만 묻지 않고 아이디, 비밀번호, 답을 함께 묻는다. 답만 받으면 저장 값을 꺼내지 못해 같은 카드가 되풀이된다")
-    void captchaWithCredentialsAtSavedLimitAsksAll() {
-        when(elements.capture(eq(browser(OWNER)), anyString(), anyDouble(), any())).thenReturn(Optional.of("data:image/png;base64,AAAA"));
-        UUID key = UUID.randomUUID();
-        submitted(key, captchaScreen(5), "{\"login\": true, \"stage\": \"captcha\", \"captcha\": {\"image\": 3, \"field\": 4}}");
-        LoginEntry entry = logins.entry(browser(OWNER), key).orElseThrow();
-        entry.dropCurrent();
-        entry.savedFilled = true;
-        when(saved.available()).thenReturn(true);
-        when(saved.target(eq(OWNER), anyString())).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com", BrowserRelogin.MAX_ATTEMPTS, null)));
-        judge.answer.set("{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"passwordField\": 2, \"captcha\": {\"image\": 3, \"field\": 4}}");
-
-        LoginCardState again = answer(entry, "AB12");
-
-        assertThat(again.step()).isEqualTo(LoginStep.CREDENTIALS);
-        assertThat(again.fields()).containsExactly("username", "password", "captcha");
-        verify(saved, never()).open(anyLong(), anyString(), anySet());
     }
 
 

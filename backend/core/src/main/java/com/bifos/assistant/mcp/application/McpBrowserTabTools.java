@@ -32,7 +32,6 @@ import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.BrowserClickReplies;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
 import com.bifos.assistant.browser.runcard.application.BrowserRunFrames;
-import com.bifos.assistant.mcp.application.port.BrowserRefusalNotices.Reason;
 import com.bifos.assistant.browser.domain.WriteClickNames;
 import com.bifos.assistant.mcp.browser.application.BrowserReadNotices;
 import com.bifos.assistant.mcp.browser.application.BrowserSiteTerms;
@@ -55,7 +54,6 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.Order;
@@ -107,8 +105,6 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     public static final int MAX_PURPOSE = 200;
     /** 읽을 때 찾을 요소 이름의 글자 수 상한이다. 화면의 요소 이름 상한과 같다. */
     public static final int MAX_FIND = 80;
-    /** 범위가 있는 루트가 브라우저를 켤 자리를 기다리며 다시 켜 보는 간격이다. */
-    private static final Duration CAPACITY_RETRY = Duration.ofSeconds(2);
     /** 로그인은 끝났는데 탭이 작업 주소로 돌아가지 못했을 때 읽기 결과에 넣는 글이다. 브라우저 이미지의 문구와 따로 배포되므로 여기 둔다. */
     private static final String LEFT_ON_LOGIN = "사용자가 이 사이트의 로그인을 마쳤지만 원래 보던 화면으로 돌아가지 못했다. 로그인 화면이 그대로 남아 있을 수 있다. "
         + "이 화면만 보고 로그인이 필요하다고 판단하거나 browser_login_needed 를 부르지 않는다. browser_page_open 으로 하던 일의 주소를 다시 열고 browser_page_read 로 읽은 뒤 판단한다.";
@@ -286,15 +282,12 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
     /**
      * 사람에게 넘길 지금 화면의 탭이거나 넘기지 않는 까닭이다. 브라우저에는 화면이 하나뿐이라 지금 화면의 탭을 쓴다. {@code current} 가 아니면 그 탭이 지금
-     * 화면일 때만 준다. 결제 넘기기가 열려 있거나, 다른 일이 차례를 쥐었거나, 지금 화면이 주문서나 결제 인증 화면이면 넘기지 않는다. 결제 화면은 결제 추적이 있는
+     * 화면일 때만 준다. 결제 넘기기가 열려 있거나, 지금 화면이 주문서나 결제 인증 화면이면 넘기지 않는다. 결제 화면은 결제 추적이 있는
      * {@code type: payment} 로 넘겨야 하기 때문이다. 이미 넘겨 사람이 쥔 화면은 읽지 않고 같은 카드를 가리키게 탭만 준다.
      */
     public ScreenTarget screenTarget(McpCaller caller, String requested) {
         if (actPlan.paymentHeld(caller).isPresent()) {
             return ScreenTarget.refused(ScreenTarget.Refusal.PAYMENT_HELD);
-        }
-        if (access.otherHoldsTurn(caller)) {
-            return ScreenTarget.refused(ScreenTarget.Refusal.OTHER_TURN);
         }
         Optional<String> tab = tabs.current(caller.browserKey()).map(CdpTarget::id).filter(id -> "current".equals(requested) || id.equals(requested));
         if (tab.isEmpty()) {
@@ -936,18 +929,12 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             return judged.refusal();
         }
         BrowserScopeRoot root = judged.root();
-        String serviceId = null;
         if (root != null) {
             synchronized (root) {
                 Optional<Map<String, Object>> outside = briefingScope.beforeOpen(root, url.strip());
                 if (outside.isPresent()) {
                     return outside.get();
                 }
-                serviceId = briefingScope.current(root).map(service -> service.id()).orElse(null);
-            }
-            Optional<Map<String, Object>> exhausted = serviceId == null ? Optional.empty() : actPlan.capacityStopped(caller, serviceId);
-            if (exhausted.isPresent()) {
-                return exhausted.get();
             }
         }
         Optional<Map<String, Object>> off = off(caller);
@@ -963,14 +950,14 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         if (sites.isEmpty()) {
             return ownedSites.listUnavailable();
         }
-        // 웹 서비스를 읽는 브리핑 루트의 열기는 살펴보기 트리여도 꺼진 브라우저를 켜고, 자리가 없으면 잠시 기다린다
+        // 웹 서비스를 읽는 브리핑 루트의 열기는 살펴보기 트리여도 꺼진 브라우저를 켠다
         boolean scopedStart = root != null && root.briefing();
-        BrowserStart started = startWaiting(caller, root, scopedStart);
+        BrowserStart started = access.start(caller, scopedStart);
         if (started.strained()) {
             return actPlan.strained(caller, true);
         }
         if (started.failed().isPresent()) {
-            return startFailure(caller, started.failed().get(), true, serviceId);
+            return unavailable();
         }
         try {
             var page = tabs.open(caller.browserKey(), caller.browserTabScope(), url.strip(), scopedStart || access.canStart(caller), sites.get());
@@ -1029,9 +1016,6 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             if (ex.code() == ErrorCode.BROWSER_LOGIN_BUSY) {
                 return actPlan.loginInProgress();
             }
-            if (ex.code() == ErrorCode.BROWSER_CAPACITY) {
-                return startFailure(caller, ex.code(), true, serviceId);
-            }
             if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD) {
                 return humanHeld(caller, resources.text(BrowserToolText.DONE_NOT_OPENED));
             }
@@ -1045,29 +1029,6 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             }
             return unavailable();
         }
-    }
-
-
-    /**
-     * 브라우저를 켜 둔다. 범위가 있는 루트는 동시 실행 상한에 걸리면 자리를 잠시 기다리며 다시 켜 본다(briefing-personalization 설계 「브라우저 켜기와 자리
-     * 기다림」). 그래도 차 있으면 상한 실패를 그대로 돌려주고, 부르는 쪽이 같은 호출을 다시 하라고 답한다.
-     */
-    private BrowserStart startWaiting(McpCaller caller, BrowserScopeRoot root, boolean scopedStart) {
-        BrowserStart started = access.start(caller, scopedStart);
-        if (root == null) {
-            return started;
-        }
-        long until = System.nanoTime() + briefingScope.capacityWait(root).toNanos();
-        while (started.failed().filter(code -> code == ErrorCode.BROWSER_CAPACITY).isPresent() && System.nanoTime() < until) {
-            try {
-                Thread.sleep(Math.min(CAPACITY_RETRY.toMillis(), Math.max(1, Duration.ofNanos(until - System.nanoTime()).toMillis())));
-            } catch (InterruptedException ex) {
-                Thread.currentThread().interrupt();
-                return started;
-            }
-            started = access.start(caller, scopedStart);
-        }
-        return started;
     }
 
 
@@ -1090,7 +1051,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             if (tabs.loginInProgress(caller.browserKey()) && !tabs.awaitLoginReleased(caller.browserKey())) {
                 return Optional.of(actPlan.loginInProgress());
             }
-            return access.turn(caller); // 쓸 수 있으면 사용자마다 한 건씩 쓰는 차례를 청한다(multi-task-card 「브라우저 차례(PR3)」)
+            return access.turn(caller); // 쓸 수 있으면 그 일의 브라우저를 청한다(browser-per-subtask 흐름 「자리와 대기」)
         }
         return Optional.of(McpToolService.jsonFailure(access.refusal(caller, status), ToolFailureText.askUser(status.name().toLowerCase(Locale.ROOT))));
     }
@@ -1110,19 +1071,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         if (started.restarted()) {
             return Optional.of(actPlan.restarted());
         }
-        return started.failed().map(code -> startFailure(caller, code, false, null));
-    }
-
-
-    private Map<String, Object> startFailure(McpCaller caller, ErrorCode code, boolean opening, String serviceId) {
-        if (code != ErrorCode.BROWSER_CAPACITY) {
-            return unavailable();
-        }
-        Map<String, Object> result = actPlan.capacity(caller, opening, serviceId);
-        if (serviceId == null && Boolean.TRUE.equals(result.get("isError"))) {
-            access.post(caller, Reason.BROWSER_CAPACITY);
-        }
-        return result;
+        return started.failed().map(code -> unavailable());
     }
 
 

@@ -21,11 +21,10 @@ public final class ReloginOrder {
      * 저장 줄 하나의 값 없는 요약이다.
      *
      * @param enabled 「저장과 자동 다시 로그인」 스위치
-     * @param valuesUsable 자기 값을 넣을 수 있는가. 값이 있고 다시 확인 필요가 아니며 1시간 상한 안이다
+     * @param valuesUsable 자기 값을 넣을 수 있는가. 값이 있고 다시 확인 필요가 아니다
      * @param method 기억한 방식. 값만 있는 옛 줄은 사이트 자체 아이디이고, 없으면 null 이다
-     * @param recentAttempts 최근 1시간의 실제 시도 수
      */
-    public record Row(boolean enabled, boolean valuesUsable, LoginMethod method, int recentAttempts) {
+    public record Row(boolean enabled, boolean valuesUsable, LoginMethod method) {
     }
 
     /**

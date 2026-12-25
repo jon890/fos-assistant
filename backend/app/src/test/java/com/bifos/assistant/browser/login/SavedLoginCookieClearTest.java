@@ -1,5 +1,11 @@
 package com.bifos.assistant.browser.login;
 
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.verify;
+import com.bifos.assistant.browser.domain.BrowserUse;
+import com.bifos.assistant.browser.domain.BrowserKey;
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.browser.login.application.LoginSiteDisplays;
 import com.bifos.assistant.browser.login.infra.BrowserLoginSiteDisplayRepository;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -22,7 +28,6 @@ import com.bifos.assistant.browser.domain.BrowserProfileStore;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import com.bifos.assistant.browser.domain.UserBrowser;
-import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import com.bifos.assistant.browser.login.application.SavedLoginWorkLogs;
 import com.bifos.assistant.browser.login.application.SavedLogins;
@@ -49,7 +54,6 @@ import java.time.Clock;
 import java.util.List;
 import java.util.ArrayList;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -90,8 +94,8 @@ class SavedLoginCookieClearTest {
     private final List<Target> cleared = new ArrayList<>();
     private final List<List<String>> domains = new ArrayList<>();
     private boolean fail;
-    private int failedAfter = -1;
-    private boolean starting;
+    private BrowserRuntime runtime;
+    private BrowserProfileStore profiles;
     private Long owner;
     private Long other;
     private SavedLogins saved;
@@ -102,15 +106,13 @@ class SavedLoginCookieClearTest {
     void prepare() {
         owner = user();
         other = user();
-        BrowserRuntime runtime = runtime();
+        runtime = runtime();
+        profiles = mock(BrowserProfileStore.class);
         BrowserLoginLink service = mock(BrowserLoginLink.class);
         doAnswer(call -> {
             Target target = call.getArgument(0);
             assertThat(target.cdp().getHost()).isEqualTo("owner.example");
-            if (starting) {
-                assertThat(browser(owner).status()).isEqualTo(UserBrowserStatus.STARTING);
-            }
-            if (fail || cleared.size() == failedAfter) {
+            if (fail) {
                 throw new IllegalStateException("cookie clear failed");
             }
             cleared.add(target);
@@ -120,11 +122,11 @@ class SavedLoginCookieClearTest {
         StaticListableBeanFactory services = new StaticListableBeanFactory();
         saved = new SavedLogins(new SavedLoginProperties(true, false), cipher, rows, clock, new TransactionTemplate(transactions),
             workLogs, browsers, loginHold, new BrowserSiteCookies(service, runtime), services.getBeanProvider(UserBrowserService.class), new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class), mock(BrowserSavedLoginRepository.class)));
-        browserService = UserBrowserServiceTestFactory.create(browsers, runtime, mock(BrowserProfileStore.class), endpoint -> true,
-            properties, clock, mock(BrowserScreens.class), loginHold, saved);
+        browserService = UserBrowserServiceTestFactory.create(browsers, runtime, profiles, endpoint -> true,
+            properties, clock, mock(BrowserScreens.class), loginHold);
         services.addBean("userBrowserService", browserService);
-        browserService.create(owner);
-        browserService.create(other);
+        UserBrowserServiceTestFactory.seat(browsers, owner);
+        UserBrowserServiceTestFactory.seat(browsers, other);
         saved.save(owner, SITE, "id." + SITE, new LoginCredentials(
             "synthetic-id".getBytes(StandardCharsets.UTF_8), "synthetic-password".getBytes(StandardCharsets.UTF_8)));
         saved.rememberProvider(other, SITE, "id." + SITE, LoginMethod.provider("간편 로그인", "간편 로그인", List.of()).confirmedByUser());
@@ -133,131 +135,120 @@ class SavedLoginCookieClearTest {
 
     @AfterEach
     void removeBrowsers() {
-        browserService.delete(owner);
-        browserService.delete(other);
+        browsers.deleteAll(browsers.findByUserIdOrderBySeatNoAsc(owner));
+        browsers.deleteAll(browsers.findByUserIdOrderBySeatNoAsc(other));
     }
 
 
     @Test
-    @DisplayName("켜진 브라우저에서는 그 사용자와 서비스 도메인에 한해 쿠키를 지운다")
+    @DisplayName("켜진 브라우저에서는 그 사용자와 서비스 도메인에 한해 쿠키를 지우고 남의 브라우저는 건드리지 않는다")
     void clearsOnlyMatchingCookiesInOwnersRunningBrowser() {
-        browserService.start(owner);
-        browserService.start(other);
-        try (BrowserUsageHandle ignored = agentTabs.hold(browser(owner).id(), "ACTIVE")) {
+        start(browser(owner));
+        start(browser(other));
+        try (BrowserUsageHandle ignored = agentTabs.hold(seat(owner).id(), "ACTIVE")) {
             saved.delete(owner, SITE);
         }
 
-        assertThat(cleared).extracting(Target::containerId).containsExactly(browser(owner).containerId());
+        assertThat(cleared).extracting(Target::containerId).containsExactly(seat(owner).containerId());
         assertThat(domains).containsExactly(List.of(SITE, "wanted.co.kr"));
         assertThat(row(other).hasMethod()).isTrue();
+        assertDeleted();
+    }
+
+
+    @Test
+    @DisplayName("일마다 브라우저가 따로 켜져 있으면 모든 브라우저에서 그 사이트의 쿠키를 지운다")
+    void clearsEveryRunningBrowser() {
+        start(browser(owner));
+        BrowserKey second = browser(owner, "turn:2");
+        UserBrowserServiceTestFactory.seat(browsers, second, 2);
+        start(second);
+
+        saved.delete(owner, SITE);
+
+        assertThat(cleared).extracting(Target::containerId)
+            .containsExactlyInAnyOrder(seat(owner).containerId(), browsers.find(second).orElseThrow().containerId());
+        assertDeleted();
+    }
+
+
+    @Test
+    @DisplayName("꺼진 브라우저는 쿠키를 지울 수 없으므로 자리를 비워 프로필째 지운다")
+    void vacatesStoppedBrowser() {
+        String profile = seat(owner).profileKey();
+
+        saved.delete(owner, SITE);
+
+        assertThat(cleared).isEmpty();
+        assertThat(browsers.find(browser(owner))).as("그 일의 자리").isEmpty();
+        verify(profiles).delete(profile);
+        assertThat(browsers.find(browser(other))).as("남의 자리").isPresent();
+        assertDeleted();
+    }
+
+
+    @Test
+    @DisplayName("그 사이트에 로그인하는 중인 브라우저가 있으면 끊기를 거절하고 저장한 값을 그대로 두며, 다른 사이트에 로그인하는 중이면 끊는다")
+    void rejectsWhileSameSiteLoginIsRunning() {
+        start(browser(owner));
+        try (BrowserUsageHandle ignored = loginHold.hold(browser(owner), seat(owner).id(), site -> LoginSites.cookieDomain(site, "id.wanted.jobs"))) {
+            assertBusy();
+        }
+        try (BrowserUsageHandle ignored = loginHold.hold(browser(owner), seat(owner).id(), "example.com"::equals)) {
+            saved.delete(owner, SITE);
+        }
+        assertDeleted();
+    }
+
+
+    @Test
+    @DisplayName("쿠키를 지우지 못하면 그 브라우저의 자리를 비워 프로필째 지우고 끊기를 마친다")
+    void vacatesBrowserWhenClearingFails() {
+        start(browser(owner));
+        fail = true;
+
+        saved.delete(owner, SITE);
+
+        assertThat(browsers.find(browser(owner))).isEmpty();
+        assertDeleted();
+    }
+
+
+    @Test
+    @DisplayName("쿠키도 지우지 못하고 자리도 비우지 못하면 실패로 답하고 대기 표시를 남겨 다시 끊을 수 있다")
+    void keepsPendingWhenBrowserCannotBeVacated() {
+        start(browser(owner));
+        fail = true;
+        doThrow(new IllegalStateException("profile delete failed")).when(profiles).delete(any());
+
+        assertThatThrownBy(() -> saved.delete(owner, SITE)).isInstanceOfSatisfying(ApiException.class,
+            error -> {
+                assertThat(error.code()).isEqualTo(ErrorCode.INTERNAL_ERROR);
+                assertThat(error.getMessage()).isEqualTo("쿠키를 지금 지우지 못했어요. 잠시 뒤 다시 해 주세요.");
+            });
+        assertThat(row(owner).cookieClearPending()).isTrue();
+        assertThat(saved.list(owner).deleted()).singleElement().satisfies(deleted -> {
+            assertThat(deleted.site()).isEqualTo(SITE);
+            assertThat(deleted.cookieClearPending()).isTrue();
+        });
+
+        reset(profiles);
+        saved.delete(owner, SITE);
+
+        assertThat(browsers.find(browser(owner))).isEmpty();
+        assertDeleted();
+    }
+
+
+    private void assertDeleted() {
         assertThat(row(owner).hasValues()).isFalse();
         assertThat(row(owner).hasMethod()).isFalse();
         assertThat(row(owner).cookieClearPending()).isFalse();
     }
 
 
-    @Test
-    @DisplayName("꺼진 브라우저는 대기 기록을 남기고 다음에 사용 가능한 상태가 되기 전에 쿠키를 지운다")
-    void clearsPendingBeforePublishingBrowser() {
-        saved.delete(owner, SITE);
-        assertThat(cleared).isEmpty();
-        assertThat(row(owner).cookieClearPending()).isTrue();
-
-        starting = true;
-        browserService.start(owner);
-
-        assertThat(cleared).extracting(Target::containerId).containsExactly(browser(owner).containerId());
-        assertThat(row(owner).cookieClearPending()).isFalse();
-        assertThat(browser(owner).status()).isEqualTo(UserBrowserStatus.RUNNING);
-    }
-
-
-    @Test
-    @DisplayName("같은 사이트 로그인 카드가 브라우저를 쓰면 끊기를 거절하고 저장한 값을 그대로 둔다")
-    void rejectsBeforeDeletingWhenLoginCardIsActive() {
-        browserService.start(owner);
-        try (BrowserUsageHandle ignored = loginHold.hold(owner, browser(owner).id(), site -> LoginSites.cookieDomain(site, "id.wanted.jobs"))) {
-            assertBusy();
-        }
-        try (BrowserUsageHandle ignored = loginHold.hold(owner, browser(owner).id(), "example.com"::equals)) {
-            saved.delete(owner, SITE);
-        }
-        assertThat(row(owner).hasMethod()).isFalse();
-    }
-
-
-    @Test
-    @DisplayName("쿠키 삭제가 실패하면 브라우저를 끄고 대기 표시를 남기며 다음 기동에서 다시 지운다")
-    void keepsPendingOnFailureAndRetriesOnStartup() {
-        browserService.start(owner);
-        fail = true;
-        AtomicBoolean relayClosed = new AtomicBoolean();
-        try (BrowserUsageHandle ignored = loginHold.watch(browser(owner).id(), () -> relayClosed.set(true))) {
-            assertThatThrownBy(() -> saved.delete(owner, SITE)).isInstanceOfSatisfying(ApiException.class,
-                error -> {
-                    assertThat(error.code()).isEqualTo(ErrorCode.INTERNAL_ERROR);
-                    assertThat(error.getMessage()).isEqualTo("쿠키를 지금 지우지 못했어요. 잠시 뒤 다시 해 주세요.");
-                });
-            assertThat(relayClosed).isTrue();
-        }
-        assertThat(row(owner).cookieClearPending()).isTrue();
-        assertThat(browser(owner).status()).isEqualTo(UserBrowserStatus.STOPPED);
-        assertThat(saved.list(owner).deleted()).singleElement().satisfies(deleted -> {
-            assertThat(deleted.site()).isEqualTo(SITE);
-            assertThat(deleted.cookieClearPending()).isTrue();
-        });
-        saved.delete(owner, SITE);
-        assertThat(row(owner).cookieClearPending()).isTrue();
-        assertThatThrownBy(() -> browserService.ensureRunning(owner)).isInstanceOfSatisfying(ApiException.class,
-            error -> assertThat(error.code()).isEqualTo(ErrorCode.BROWSER_START_FAILED));
-        assertThat(browser(owner).status()).isNotEqualTo(UserBrowserStatus.RUNNING);
-        assertThat(row(owner).cookieClearPending()).isTrue();
-
-        fail = false;
-        browserService.start(owner);
-        assertThat(row(owner).cookieClearPending()).isFalse();
-        assertThat(browser(owner).status()).isEqualTo(UserBrowserStatus.RUNNING);
-    }
-
-
-    @Test
-    @DisplayName("켜진 브라우저에 쿠키 삭제 대기가 남아 있으면 중계에 넘기기 전에 다시 켜서 지운다")
-    void clearsPendingBeforeReusingAnAlreadyRunningBrowser() {
-        browserService.start(owner);
-        String oldContainer = browser(owner).containerId();
-        BrowserSavedLogin pending = row(owner);
-        pending.clearValues();
-        pending.clearMethod();
-        pending.changeCookieClearPending(true);
-        rows.saveAndFlush(pending);
-
-        starting = true;
-        browserService.ensureRunning(owner);
-
-        assertThat(browser(owner).containerId()).isNotEqualTo(oldContainer);
-        assertThat(cleared).extracting(Target::containerId).containsExactly(browser(owner).containerId());
-        assertThat(row(owner).cookieClearPending()).isFalse();
-    }
-
-
-    @Test
-    @DisplayName("기동 중 일부 사이트만 지우면 확인받은 줄만 대기에서 빼고 다음 기동에 남은 줄을 지운다")
-    void retriesOnlyUnconfirmedSites() {
-        String second = "example.com";
-        saved.save(owner, second, "id." + second, new LoginCredentials(
-            "synthetic-id".getBytes(StandardCharsets.UTF_8), "synthetic-password".getBytes(StandardCharsets.UTF_8)));
-        saved.delete(owner, SITE);
-        saved.delete(owner, second);
-        failedAfter = 1;
-        assertThatThrownBy(() -> browserService.start(owner)).isInstanceOf(ApiException.class);
-        assertThat(rows.findByUserIdAndCookieClearPendingTrue(owner)).singleElement()
-            .satisfies(pending -> assertThat(domains.getFirst()).doesNotContain(pending.site()));
-        assertThat(browser(owner).status()).isNotEqualTo(UserBrowserStatus.RUNNING);
-
-        failedAfter = -1;
-        browserService.start(owner);
-        assertThat(domains).containsExactlyInAnyOrder(List.of(SITE, "wanted.co.kr"), List.of(second));
-        assertThat(saved.pending(owner)).isFalse();
+    private void start(BrowserKey browserKey) {
+        UserBrowserServiceTestFactory.revival(browserService, browsers, runtime).ensureUsable(browserKey, BrowserUse.AUTOMATION);
     }
 
 
@@ -279,8 +270,9 @@ class SavedLoginCookieClearTest {
         doAnswer(call -> {
             String id = call.getArgument(0);
             return delegate.cdpAddress(id).map(ignored -> URI.create(
-                delegate.containers().get(id).profileKey().equals(UserBrowserService.profileKey(owner))
-                    ? "http://owner.example" : "http://other.example"));
+                browsers.findByUserIdOrderBySeatNoAsc(owner).stream()
+                    .anyMatch(seat -> seat.profileKey().equals(delegate.containers().get(id).profileKey()))
+                        ? "http://owner.example" : "http://other.example"));
         }).when(runtime).cdpAddress(anyString());
         return runtime;
     }
@@ -297,7 +289,7 @@ class SavedLoginCookieClearTest {
     }
 
 
-    private UserBrowser browser(Long userId) {
-        return browsers.findByUserId(userId).orElseThrow();
+    private UserBrowser seat(Long userId) {
+        return browsers.find(browser(userId)).orElseThrow();
     }
 }
