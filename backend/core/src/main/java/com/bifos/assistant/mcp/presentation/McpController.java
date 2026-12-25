@@ -34,7 +34,6 @@ import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
 import com.bifos.assistant.mcp.application.dto.McpPrincipal;
 import com.bifos.assistant.mcp.toollist.application.McpToolListSessions;
 import com.bifos.assistant.mcp.application.McpToolService;
-import com.bifos.assistant.mcp.tool.taskknowledge.application.McpTaskKnowledgeRead;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
 import com.bifos.assistant.mcp.userprofile.application.McpUserProfileTools;
 import com.bifos.assistant.mcp.presentation.McpDtos.FollowUpProposeArguments;
@@ -94,7 +93,6 @@ public class McpController {
 
     private final McpToolService tools;
     private final DelegatedAsks delegatedAsks;
-    private final McpTaskKnowledgeRead taskKnowledge;
     private final McpTaskKnowledgeWrites taskKnowledgeWrites;
     private final McpArtifactCalls artifactCalls;
     private final McpCallerResolver callers;
@@ -127,8 +125,6 @@ public class McpController {
         Map<String, ToolHandler> common = Map.ofEntries(
             Map.entry(McpToolService.MEMORY_READ, this::readMemory),
             Map.entry(McpToolService.MEMORY_SEARCH, this::searchMemory),
-            Map.entry(McpTaskKnowledgeRead.NAME, (caller, id, args) -> McpTaskKnowledgeRead.accepts(args)
-                ? response(id, taskKnowledge.read(caller, args)) : invalidParams(id, INVALID_ARGUMENTS)),
             Map.entry(McpTaskKnowledgeWrites.WRITE, (caller, id, args) -> McpTaskKnowledgeWrites.acceptsWrite(args)
                 ? response(id, taskKnowledgeWrites.write(caller, args)) : invalidParams(id, INVALID_ARGUMENTS)),
             Map.entry(McpTaskKnowledgeWrites.RESULT, (caller, id, args) -> McpTaskKnowledgeWrites.acceptsResult(args)
