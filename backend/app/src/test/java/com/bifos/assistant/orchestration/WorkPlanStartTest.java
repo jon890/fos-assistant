@@ -199,6 +199,35 @@ class WorkPlanStartTest extends SubtaskTestSupport {
 
 
     @Test
+    @DisplayName("보기만 하는 실행이 만든 계획은 사람이 카드에서 시작한 뒤의 쓰기도 거절되고 할 일 카드로 제안한다. 자동으로 시작해도, 실패해 다시 해도 같다")
+    void startingViewOnlyPlanDoesNotOpenWrites() throws Exception {
+        bindNotes();
+        AgentExecution origin = originTurn();
+        jdbc.update("UPDATE agent_execution SET from_unattended_work = TRUE, view_only = TRUE WHERE id = ?", origin.id());
+        String chosen = held("[CHOSEN]");
+        String automatic = held("[AUTOMATIC]");
+        Long chosenId = draft(origin, null, chosen, false);
+        String automaticKey = UUID.randomUUID().toString();
+        Long automaticId = drafts.save(dad, origin, automaticKey, new PlanDraft(
+            List.of(new PlanStep("a", "준비하기", "준비 한 단계", WORKER, automatic, List.of())), List.of(), List.of(), null, "자동 계획")).workId();
+
+        assertThat(start(origin, chosenId, row(chosenId, 0).plannedAt(), Map.of("budget", "30만 원")).getStatus()).isEqualTo(200);
+        assertThat(starts.automatic(dad, origin.conversationId(), automaticId, row(automaticId, 0).createKey())).isTrue();
+        eventually(() -> submitted(chosen) && submitted(automatic), "두 계획의 하위 작업이 실행된다");
+
+        assertOnlyViews(row(chosenId, 0).currentExecutionId(), "사람이 시작한 계획");
+        assertOnlyViews(row(automaticId, 0).currentExecutionId(), "사람이 시작하지 않은 계획");
+        Long first = row(chosenId, 0).currentExecutionId();
+        failing.add(chosen);
+        release(chosen);
+        eventually(() -> row(chosenId, 0).status().terminal() && !first.equals(row(chosenId, 0).currentExecutionId()), "실패한 하위 작업을 다시 한다");
+        assertThat(executions.findById(row(chosenId, 0).currentExecutionId()).orElseThrow().viewOnly()).as("다시 한 실행").isTrue();
+        assertThat(stub().received()).filteredOn(command -> instructionOf(command.input()).contains(chosen))
+            .allSatisfy(command -> assertThat(command.instructions()).contains("follow_up_propose"));
+    }
+
+
+    @Test
     @DisplayName("두 기기가 동시에 시작해도 같은 일 카드가 오고 확인한 조건으로 하위 작업 한 벌만 실행된다")
     void startsOnceWithConfirmedConditions() throws Exception {
         AgentExecution origin = originTurn();
