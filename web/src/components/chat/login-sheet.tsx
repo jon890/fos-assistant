@@ -73,10 +73,11 @@ export function LoginSheet({
         open ? "flex" : "hidden",
       )}
     >
-      {/* 머리는 스크롤하지 않는다. 키보드가 올라와 화면이 낮아져도 값을 받는 도메인이 늘 온전히 보여야 한다(스펙 DECISION125) */}
+      {/* 머리는 스크롤하지 않는다. 키보드가 올라와 화면이 낮아져도 값을 받는 도메인이 늘 온전히 보여야 한다(스펙 DECISION125).
+          키보드가 올라오면 위아래 여백을 줄여 치는 칸의 자리를 남긴다. 아이폰은 창이 줄지 않아 키보드 표지로 안다 */}
       <div
         data-testid="login-sheet-head"
-        className="grid shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 border-b border-border px-4 py-3"
+        className="grid shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 border-b border-border px-4 py-3 [@media(max-height:26rem)]:py-1 [html[data-keyboard=open]_&]:py-1"
       >
         <SiteIcon mark={mark} favicon={face.favicon} className="size-9" />
         {/* 사이트가 정한 긴 이름은 두 줄로 줄인다. 도메인 줄이 따로 없으면 제목이 곧 도메인일 수 있어 줄이지 않는다 */}
