@@ -25,6 +25,34 @@ export function docker(
   return run.stdout.trim();
 }
 
+/** 이름과 값을 docker 의 `-e` 인자로 편다. */
+export function envArgs(env: Record<string, string | number>): string[] {
+  return Object.entries(env).flatMap(([name, value]) => [
+    "-e",
+    `${name}=${value}`,
+  ]);
+}
+
+/** 떠 있는 컨테이너 안의 node 로 모듈 소스를 돌리고 출력을 돌려준다. */
+export function runModule(
+  identifier: string,
+  env: Record<string, string | number>,
+  source: string,
+): string {
+  return docker(
+    [
+      "exec",
+      "-i",
+      ...envArgs(env),
+      identifier,
+      "node",
+      "--input-type=module",
+      "-",
+    ],
+    { input: source },
+  );
+}
+
 /** 컨테이너가 끝났는지 본다. */
 export function containerExited(identifier: string): boolean {
   return (

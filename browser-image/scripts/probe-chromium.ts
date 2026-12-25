@@ -1,7 +1,12 @@
 // Chromium 이 사람이 쓰는 브라우저처럼 보이고 CDP 로 화면을 내는지 확인한다.
 
+import { runModule, sleepMs } from "./probe-docker.ts";
+import { cgroup } from "./probe-inside.ts";
+import { emit } from "./probe-output.ts";
+import type { Browser } from "./probe-stage.ts";
+
 // 이미지 안의 node 로 돌리는 CDP 손님이다. backend 자리(허용 주소)에서 브라우저에 붙는다.
-export const CLIENT = String.raw`
+const CLIENT = String.raw`
 const address = process.env.PROBE_ADDRESS, port = Number(process.env.PROBE_PORT);
 const urls = JSON.parse(process.env.PROBE_URLS), settle = Number(process.env.PROBE_SETTLE) * 1000;
 const base = "http://" + address + ":" + port;
@@ -99,3 +104,58 @@ result.pages = pages;
 console.log(JSON.stringify(result));
 socket.close();
 `;
+
+/** CLIENT 의 출력 가운데 판정에 쓰는 칸이다. */
+interface ChromiumView {
+  identity: { userAgent: string; webdriver: boolean; brands: string[] };
+  screenshot_bytes: number;
+  screencast: object | null;
+  dialog_seen: boolean;
+  pages: { brands: string[] | null }[];
+}
+
+/** 주소마다 settle 초씩 열어 보고, 다 연 뒤 idle 초 동안 CPU 사용률을 잰다. */
+export function checkChromium(
+  browser: Browser,
+  { urls, settle, idle }: { urls: string[]; settle: number; idle: number },
+): string[] {
+  const view: ChromiumView = JSON.parse(
+    runModule(
+      browser.identifier,
+      {
+        ...browser.chromiumEnv,
+        PROBE_URLS: JSON.stringify(urls),
+        PROBE_SETTLE: settle,
+      },
+      CLIENT,
+    ),
+  );
+  emit(view);
+  const before = cgroup(browser);
+  sleepMs(idle * 1000);
+  const after = cgroup(browser);
+  emit({
+    after_pages: after,
+    idle_cpu_percent:
+      Math.round(((after.cpu_usec - before.cpu_usec) / (idle * 10 ** 4)) * 10) /
+      10,
+  });
+
+  const problems: string[] = [];
+  const { identity } = view;
+  const brands = [
+    ...identity.brands,
+    ...view.pages.flatMap((page) => page.brands ?? []),
+  ];
+  if (
+    identity.userAgent.includes("Headless") ||
+    brands.some((brand) => brand.includes("Headless"))
+  )
+    problems.push("headless marker in user agent");
+  if (identity.webdriver !== false)
+    problems.push("navigator.webdriver is not false");
+  if (!view.screenshot_bytes) problems.push("empty screenshot");
+  if (!view.screencast) problems.push("no screencast frame");
+  if (!view.dialog_seen) problems.push("dialog was not seen in Chromium");
+  return problems;
+}

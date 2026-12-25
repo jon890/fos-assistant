@@ -1,6 +1,7 @@
 // 브라우저 컨테이너 안에서 프로세스와 파일, 탭, 자원 사용량을 읽는다.
 
-import { docker } from "./probe-docker.ts";
+import { docker, envArgs, runModule } from "./probe-docker.ts";
+import type { Browser } from "./probe-stage.ts";
 
 // 컨테이너 cgroup 의 메모리, 프로세스 수, CPU 누적 사용 시간을 읽는다.
 const CGROUP =
@@ -18,7 +19,7 @@ type ServiceProcess = {
 };
 type Heap = { live: number; used: number; settled: number | null };
 /** INSIDE 가 동작마다 내는 값이다. */
-export type InsideResults = {
+type InsideResults = {
   downloads: boolean;
   heap: Heap;
   heap_settled: number;
@@ -31,14 +32,14 @@ export type InsideResults = {
   stream_leak: boolean;
 };
 /** TABS 가 동작마다 내는 값이다. */
-export type TabsResults = {
+type TabsResults = {
   list: { id: string; url: string }[];
   open: string[];
   cookies: { name: string; value: string; domain: string }[];
 };
 
 // 브라우저 컨테이너 안에서 이미지 사용자로 돈다. PROBE_ACTION 에 따라 서비스 프로세스, 열쇠 파일, 기록, Chromium 인자를 본다.
-export const INSIDE = String.raw`
+const INSIDE = String.raw`
 const fs = require("fs"), path = require("path");
 const profile = process.env.BROWSER_PROFILE_DIR, action = process.env.PROBE_ACTION;
 function processes() {
@@ -90,7 +91,7 @@ console.log(JSON.stringify(out));
 `;
 
 // 컨테이너 안에서 탭 목록을 읽고, 탭을 열고, 합성 쿠키를 읽는다. PROBE_ACTION 이 list, open, cookies 중 하나다.
-export const TABS = String.raw`
+const TABS = String.raw`
 const address = process.env.PROBE_ADDRESS, port = Number(process.env.PROBE_PORT), action = process.env.PROBE_ACTION;
 const base = "http://" + address + ":" + port;
 async function call(path, method = "GET") {
@@ -119,6 +120,37 @@ if (action === "list") {
 }
 `;
 
-export function cgroup(identifier: string): Record<string, number> {
+export function cgroup({ identifier }: Browser): Record<string, number> {
   return JSON.parse(docker(["exec", identifier, "node", "-e", CGROUP]));
+}
+
+export function inside<Action extends keyof InsideResults>(
+  { identifier }: Browser,
+  action: Action,
+  env: Record<string, string | number> = {},
+): InsideResults[Action] {
+  return JSON.parse(
+    docker([
+      "exec",
+      ...envArgs({ PROBE_ACTION: action, ...env }),
+      identifier,
+      "node",
+      "-e",
+      INSIDE,
+    ]),
+  );
+}
+
+export function tabs<Action extends keyof TabsResults>(
+  { identifier, chromiumEnv }: Browser,
+  action: Action,
+  env: Record<string, string | number> = {},
+): TabsResults[Action] {
+  return JSON.parse(
+    runModule(
+      identifier,
+      { ...chromiumEnv, PROBE_ACTION: action, ...env },
+      TABS,
+    ),
+  );
 }

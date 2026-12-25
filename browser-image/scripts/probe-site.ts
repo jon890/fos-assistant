@@ -1,8 +1,12 @@
 // 이미지 검사의 브라우저가 여는 합성 사이트다.
 
+import { randomBytes } from "node:crypto";
+import { QUIET, docker, envArgs } from "./probe-docker.ts";
+import type { Stage } from "./probe-stage.ts";
+
 // 서로 다른 사이트의 탭을 만들 작은 웹 서버다. 호스트 이름마다 다른 사이트가 된다. /set-cookie 는 합성 쿠키를 남긴다.
 // /entry- 로 시작하는 주소는 여는 항목 검사(tests/entry-image.mjs)가 쓴다. 받은 주소를 기억해 끊은 이동의 요청이 오지 않았는지 보게 한다.
-export const WEB = String.raw`
+const WEB = String.raw`
 const entrySeen = [];
 require("http").createServer((request, response) => {
   if (request.url === "/entry-seen") {
@@ -32,7 +36,7 @@ require("http").createServer((request, response) => {
 `;
 
 // 문서 읽기 검사의 첫 응답과 뒤따르는 요청을 구분한다. TLS 인증서는 이 검사에서만 신뢰한다.
-export const SECURE_WEB = String.raw`
+const SECURE_WEB = String.raw`
 const fs = require("node:fs");
 const credentials = JSON.parse(fs.readFileSync("/tmp/probe-server.json", "utf8"));
 fs.unlinkSync("/tmp/probe-server.json");
@@ -83,4 +87,46 @@ export function siteUrls(count: number): string[] {
 
 export function siteHosts(count: number): string[] {
   return Array.from({ length: count }, (_, index) => `site${index + 1}.test`);
+}
+
+/** 합성 페이지를 여는 사이트의 첫 화면이다. */
+export const SITE_URL = new URL("/", siteUrls(1)[0]).href;
+/** 동작 기록에 남아야 하는 사이트 이름이다. */
+export const SITE_HOST = new URL(SITE_URL).hostname;
+
+/** 서로 다른 사이트 count 개로 답하는 웹 서버를 띄운다. */
+export function startSite(stage: Stage, count: number): void {
+  const web = docker([
+    "run",
+    "-d",
+    ...QUIET,
+    "--network",
+    stage.network,
+    "--ip",
+    stage.addresses.web,
+    ...siteHosts(count).flatMap((host) => ["--network-alias", host]),
+    ...envArgs({ PROBE_COOKIE: randomBytes(8).toString("hex") }),
+    "--cap-drop",
+    "ALL",
+    "--security-opt",
+    "no-new-privileges",
+    "--entrypoint",
+    "node",
+    stage.image,
+    "-e",
+    WEB,
+  ]);
+  stage.track(web);
+  docker(
+    [
+      "exec",
+      "-i",
+      web,
+      "node",
+      "-e",
+      "require('fs').writeFileSync('/tmp/probe-server.json',require('fs').readFileSync(0),{mode:0o600})",
+    ],
+    { input: stage.tlsCredentials },
+  );
+  docker(["exec", "-d", web, "node", "-e", SECURE_WEB]);
 }

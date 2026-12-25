@@ -1,7 +1,11 @@
 // 허용하지 않은 자리에서 Chromium 과 브라우저 서비스에 닿지 못하는지 확인한다.
 
+import { QUIET, docker, envArgs, runModule } from "./probe-docker.ts";
+import { emit } from "./probe-output.ts";
+import type { Stage } from "./probe-stage.ts";
+
 // 기존 중계 포트와 Chromium 은 밖에서 연결할 수 없다. 서비스는 backend 주소에서만 받는다.
-export const DENIED = String.raw`
+const DENIED = String.raw`
 import net from "node:net";
 const address = process.env.PROBE_ADDRESS, port = Number(process.env.PROBE_PORT);
 for (const target of [port,port+1]) {
@@ -24,3 +28,35 @@ try {
 if (serviceAccepted) throw new Error("peer service was accepted");
 console.log("peer_service: rejected");
 `;
+
+/** backend 자리와 허용하지 않은 자리에서 차례로 닿아 본다. 하나라도 닿으면 오류로 멈춘다. */
+export function checkExposure(stage: Stage): void {
+  emit({
+    backend_rejections: runModule(stage.backend, { PROBE_BACKEND: 1 }, DENIED),
+  });
+  emit({
+    rejections: docker(
+      [
+        "run",
+        "--rm",
+        "-i",
+        ...QUIET,
+        "--network",
+        stage.network,
+        "--ip",
+        stage.addresses.peer,
+        "--cap-drop",
+        "ALL",
+        "--security-opt",
+        "no-new-privileges",
+        "--entrypoint",
+        "node",
+        ...envArgs(stage.browserEnv),
+        stage.image,
+        "--input-type=module",
+        "-",
+      ],
+      { input: DENIED },
+    ).split("\n"),
+  });
+}
