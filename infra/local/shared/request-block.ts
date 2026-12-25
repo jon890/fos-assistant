@@ -10,8 +10,17 @@ const TIMEOUT_MS = 60_000;
 const ASK = `const [method, body] = process.argv.slice(1);
 const answer = await fetch("http://127.0.0.1:" + process.env.PROXY_PORT + "/request-block", { method, body });
 const text = await answer.text();
-if (!answer.ok) { console.error(answer.status + " " + text); process.exit(1); }
-console.log(text);`;
+console.log(JSON.stringify({ status: answer.status, text }));`;
+
+/** 중계의 막기를 부르지 못했다. `status` 는 중계의 응답 코드이고, 답을 받지 못했으면 null 이다. */
+export class BlockCallError extends Error {
+  readonly status: number | null;
+
+  constructor(message: string, status: number | null) {
+    super(message);
+    this.status = status;
+  }
+}
 
 export type ProxyCall = (
   method: "PUT" | "GET" | "DELETE",
@@ -33,9 +42,14 @@ export const callRequestBlock: ProxyCall = (method, body) => {
     ],
     { encoding: "utf-8", timeout: TIMEOUT_MS },
   );
-  if (status !== 0)
-    throw new Error(
-      `브라우저 중계의 요청 막기를 부르지 못했다(${(error?.message ?? stderr).trim()})`,
+  const fail = (reason: string, code: number | null) =>
+    new BlockCallError(
+      `브라우저 중계의 요청 막기를 부르지 못했다(${reason.trim()})`,
+      code,
     );
-  return JSON.parse(stdout) as BlockReport;
+  if (status !== 0) throw fail(error?.message ?? stderr, null);
+  const answer = JSON.parse(stdout) as { status: number; text: string };
+  if (answer.status !== 200)
+    throw fail(`${answer.status} ${answer.text}`, answer.status);
+  return JSON.parse(answer.text) as BlockReport;
 };

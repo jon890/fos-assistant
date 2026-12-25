@@ -66,7 +66,10 @@ import {
   scopedListUrl,
   withBackendAddress,
 } from "../../infra/local/docker/docker-proxy.ts";
-import type { ProxyCall } from "../../infra/local/shared/request-block.ts";
+import {
+  BlockCallError,
+  type ProxyCall,
+} from "../../infra/local/shared/request-block.ts";
 import { readQualityBundles } from "../../infra/local/shared/quality-bundles.ts";
 import {
   envText,
@@ -1673,6 +1676,33 @@ test("시나리오가 막을 주소를 적지 않으면 막지 않고, 막히지
     assert.throws(() => parse(wrong), /blockRequests 는/);
 });
 
+test("막을 주소 패턴은 호스트 뒤에 경로가 있고 * 로 끝나야 받는다", () => {
+  const parse = (pattern: string) =>
+    parseScenario(
+      "buy",
+      JSON.stringify({ useBundle: "x", blockRequests: [pattern] }),
+    ).blockRequests;
+  for (const wrong of [
+    "https://order.example.test",
+    "https://shop.example.test/cart/add",
+    "https://order.example.test*",
+    "https://order.example.test?next=/*",
+    "https://order.example.test/",
+    "*://order.example.test*",
+    "*//order.example.test*",
+    "*",
+  ])
+    assert.throws(() => parse(wrong), /blockRequests 는/, wrong);
+  for (const right of [
+    "https://order.example.test/*",
+    "https://*.shop.example.test/cart/add*",
+    "http://localhost:8080/cart/add*",
+    "*://order.example.test/*",
+    "*/cart/add*",
+  ])
+    assert.deepEqual(parse(right), [right]);
+});
+
 test("막을 주소를 적은 회차는 막기를 켠 뒤에 돌고, 막은 횟수와 경로가 결과와 보고서에 남는다", async () => {
   const { calls, ask } = fakeBlock(1);
   const record: RunRecord = {
@@ -1707,23 +1737,46 @@ test("막을 주소를 적은 회차는 막기를 켠 뒤에 돌고, 막은 횟�
   assert.equal(record.blocks?.length, 1);
 });
 
-test("막기를 켜지 못하면 회차를 시작하지 않고 실패로 끝낸다", async () => {
-  let ran = false;
-  await assert.rejects(
-    withRequestBlock(
-      buying,
-      1,
-      {},
-      async () => {
-        ran = true;
-      },
-      () => {
-        throw new Error("중계가 없다");
-      },
-    ),
-    /요청 막기를 켜지 못해 회차를 시작하지 않았다. 중계가 없다/,
-  );
-  assert.equal(ran, false);
+test("막기를 켜지 못하면 회차를 시작하지 않고 끄기를 시도하며, 끄지도 못하면 남은 시나리오를 멈춘다", async () => {
+  const other = process.pid + 1;
+  for (const { owner, offFails, calls: expected, stops } of [
+    // 시간을 넘긴 켜기가 중계에서 이어져 막기가 남았다
+    { owner: process.pid, calls: ["PUT", "GET", "DELETE"], stops: false },
+    { owner: null, calls: ["PUT", "GET", "DELETE"], stops: false },
+    {
+      owner: process.pid,
+      offFails: true,
+      calls: ["PUT", "GET", "DELETE"],
+      stops: true,
+    },
+    // 그 사이 다른 실행이 켠 막기는 끄지 않는다
+    { owner: other, calls: ["PUT", "GET"], stops: true },
+  ]) {
+    const { calls, ask } = fakeBlock(owner);
+    let ran = false;
+    await assert.rejects(
+      withRequestBlock(
+        buying,
+        1,
+        {},
+        async () => {
+          ran = true;
+        },
+        (method) => {
+          const report = ask(method);
+          if (method === "PUT") throw new Error("시간을 넘겼다");
+          if (method === "DELETE" && offFails) throw new Error("답이 없다");
+          return report;
+        },
+      ),
+      (error: Error) =>
+        /요청 막기를 켜지 못해 회차를 시작하지 않았다. 시간을 넘겼다/.test(
+          error.message,
+        ) && error instanceof BlockLeftError === stops,
+    );
+    assert.equal(ran, false);
+    assert.deepEqual(calls, expected);
+  }
 });
 
 test("막기가 중간에 끊긴 회차는 평가가 끝났어도 실패로 센다", async () => {
@@ -1780,4 +1833,21 @@ test("앞 실행이 남긴 막기는 그 실행과 평가가 모두 끝났을 �
   const left = fakeBlock(dead);
   await clearLeftBlock(async () => false, left.ask);
   assert.deepEqual(left.calls, ["GET", "DELETE"]);
+});
+
+test("막기를 읽지 못하면 돌기를 멈추고, 막기 길이 없다(404)고 답한 옛 중계만 넘어간다", async () => {
+  const failing = (error: Error) =>
+    clearLeftBlock(
+      async () => false,
+      () => {
+        throw error;
+      },
+    );
+  await failing(new BlockCallError("없다", 404));
+  for (const error of [
+    new BlockCallError("거절", 403),
+    new BlockCallError("고장", 500),
+    new BlockCallError("시간을 넘겼다", null),
+  ])
+    await assert.rejects(failing(error), /요청 막기가 남았는지 읽지 못했다/);
 });

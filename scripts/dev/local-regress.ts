@@ -58,6 +58,7 @@ import {
 } from "../../infra/local/local-stack.ts";
 import { readQualityBundles } from "../../infra/local/shared/quality-bundles.ts";
 import {
+  BlockCallError,
   callRequestBlock,
   type ProxyCall,
 } from "../../infra/local/shared/request-block.ts";
@@ -176,16 +177,20 @@ export function parseScenario(
   };
 }
 
+/** 호스트 뒤에 경로가 있고 `*` 로 끝나는 패턴이다. 주소 전체와 견주므로 이 꼴이 아니면 `/` 나 질의가 붙은 요청을 놓친다. */
+const BLOCK_PATTERN =
+  /^(?:https?:\/\/[^/?#\s]+|\*(?::\/\/)?[^/?#\s]*)\/(?!\/)\S*\*$/;
+
 /** 막을 주소의 패턴이다. 잘못 적은 값을 넘기면 막지 않은 채 돌게 되므로 거절한다. */
 function blockPatterns(name: string, raw: unknown): string[] {
   if (raw === undefined) return [];
   if (
     !Array.isArray(raw) ||
     raw.length === 0 ||
-    !raw.every((it) => typeof it === "string" && /^(https?:\/\/|\*)./.test(it))
+    !raw.every((it) => typeof it === "string" && BLOCK_PATTERN.test(it))
   )
     throw new RegressError(
-      `${name}: blockRequests 는 https:// 나 * 로 시작하는 주소 패턴을 하나 이상 적는다`,
+      `${name}: blockRequests 는 https:// 나 * 로 시작하고, 호스트 뒤에 경로가 있으며 * 로 끝나는 주소 패턴을 하나 이상 적는다(예: https://order.example.test/*)`,
     );
   return raw;
 }
@@ -588,9 +593,17 @@ export function runStack(args: string[]): void {
 
 const firstLine = (error: unknown) => (error as Error).message.split("\n")[0];
 
+/** 실패한 켜기를 되돌린다. 답을 받지 못한 켜기도 중계에서는 이어져 막기가 남을 수 있다. 다른 실행이 켠 막기는 끄지 않는다. */
+function undoBlock(ask: ProxyCall): void {
+  const { owner } = ask("GET");
+  if (owner !== null && owner !== process.pid)
+    throw new RegressError(`다른 회귀 실행(pid ${owner})이 켠 막기다`);
+  ask("DELETE");
+}
+
 /**
  * 시나리오가 막을 주소를 적었으면 막기를 켠 채 `work` 를 돌고, 막은 것을 기록에 더한다.
- * 켜지 못하면 `work` 를 부르지 않고 던진다. `work` 가 실패하면 서버에서 일이 더 돌 수 있어 막기를 켠 채 둔다.
+ * 켜지 못하면 `work` 를 부르지 않고 막기를 끈 뒤 던진다. `work` 가 실패하면 서버에서 일이 더 돌 수 있어 막기를 켠 채 둔다.
  */
 export async function withRequestBlock<T>(
   scenario: Pick<Scenario, "name" | "blockRequests">,
@@ -603,9 +616,15 @@ export async function withRequestBlock<T>(
   try {
     ask("PUT", { patterns: scenario.blockRequests, owner: process.pid });
   } catch (error) {
-    throw new RegressError(
-      `요청 막기를 켜지 못해 회차를 시작하지 않았다. ${firstLine(error)}`,
-    );
+    const reason = `요청 막기를 켜지 못해 회차를 시작하지 않았다. ${firstLine(error)}`;
+    try {
+      undoBlock(ask);
+    } catch (left) {
+      throw new BlockLeftError(
+        `${reason}. 켜졌을 수 있는 막기를 끄지도 못해 멈춘다. ${firstLine(left)}`,
+      );
+    }
+    throw new RegressError(reason);
   }
   const note = ({ blocked, broken }: BlockReport) =>
     (record.blocks ??= []).push({
@@ -654,9 +673,12 @@ export async function clearLeftBlock(
   let owner: number | null;
   try {
     ({ owner } = ask("GET"));
-  } catch {
-    // 막기를 모르는 옛 중계다. 막을 주소를 적은 시나리오는 켜기에서 멈춘다
-    return;
+  } catch (error) {
+    // 막기 길이 없는 옛 중계다. 막을 주소를 적은 시나리오는 켜기에서 멈춘다
+    if (error instanceof BlockCallError && error.status === 404) return;
+    throw new RegressError(
+      `요청 막기가 남았는지 읽지 못했다. 슬롯을 local-stack 의 up 으로 다시 띄운 뒤 돌린다. ${firstLine(error)}`,
+    );
   }
   if (owner === null) return;
   if (isAlive(owner))
