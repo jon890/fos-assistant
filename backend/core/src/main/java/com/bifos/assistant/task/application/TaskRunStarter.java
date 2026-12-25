@@ -5,6 +5,7 @@ import com.bifos.assistant.deploy.application.dto.Admission;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.task.config.TaskProperties;
 import com.bifos.assistant.agent.application.AgentService;
+import com.bifos.assistant.agent.application.PrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
 import com.bifos.assistant.chat.turn.application.ChatService;
@@ -21,8 +22,8 @@ import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.orchestration.application.SkillDelegations;
 import com.bifos.assistant.orchestration.application.dto.SkillDelegationRun;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckService;
-import com.bifos.assistant.proactive.check.domain.type.CheckStatus;
-import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
+import com.bifos.assistant.proactive.check.application.dto.WatchContext;
+import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.error.ApiException;
@@ -86,7 +87,8 @@ public class TaskRunStarter {
     private final TaskNotices notices;
     private final ProactiveScheduleService schedules;
     private final ProactiveCheckService proactiveChecks;
-    private final ProactiveCheckRepository checks;
+    private final TaskCheckRuns checkRuns;
+    private final PrimaryAgents primaryAgents;
     private final BriefingTargets briefings;
     private final TaskProperties properties;
     private final TransactionTemplate transactions;
@@ -156,7 +158,7 @@ public class TaskRunStarter {
         if (prepared == null) {
             return false;
         }
-        if (prepared.kind() == TaskKind.CHECK) {
+        if (prepared.kind() == TaskKind.CHECK || prepared.kind() == TaskKind.WATCH) {
             return startCheck(runId, prepared, now);
         }
         if (prepared.kind() == TaskKind.BRIEFING) {
@@ -236,11 +238,15 @@ public class TaskRunStarter {
         }
         AppUser user = found.get();
         CurrentUser owner = new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
-        // 깨우기 작업은 그 작업의 에이전트로, 예약 작업은 기본 대화의 에이전트(기본 비서)로 돈다. 전문 에이전트로 만든 작업도 같다.
+        // 깨우기 작업은 그 작업의 에이전트로, 지켜보기는 지금의 기본 비서로, 예약 작업은 기본 대화의 에이전트(기본 비서)로 돈다. 전문 에이전트로 만든 작업도 같다.
         // 아침 브리핑은 발화 때 기본 비서를 다시 찾는다(BriefingTargets).
         boolean briefing = task.kind() == TaskKind.BRIEFING;
         Optional<Conversation> room = task.kind() == TaskKind.TURN ? roomOf(owner) : Optional.empty();
-        Long agentId = task.kind() == TaskKind.CHECK ? task.agentId() : room.map(Conversation::agentId).orElse(null);
+        Long agentId = switch (task.kind()) {
+            case CHECK -> task.agentId();
+            case WATCH -> primaryAgents.of(owner).map(Agent::id).orElse(null);
+            default -> room.map(Conversation::agentId).orElse(null);
+        };
         Optional<Agent> agent = briefing ? Optional.empty() : usableAgent(owner, agentId);
         if (!briefing && agent.isEmpty()) {
             skip(task, run, TaskRunReason.AGENT_UNAVAILABLE, now);
@@ -289,20 +295,32 @@ public class TaskRunStarter {
     }
 
 
-    /** 깨우기 작업은 점검 대화에서 {@code SCHEDULED} 살펴보기를 열고, 일반 예약 대화는 열지 않는다. */
+    /** 깨우기 작업은 점검 대화에서 {@code SCHEDULED} 살펴보기를, 지켜보기는 {@code WATCH} 살펴보기를 연다. 일반 예약 대화는 열지 않는다. */
     private boolean startCheck(Long runId, Prepared prepared, Instant now) {
         try {
-            if (!schedules.schedulingAvailable(prepared.owner(), prepared.agentCode())) {
+            boolean watch = prepared.kind() == TaskKind.WATCH;
+            if (!watch && !schedules.schedulingAvailable(prepared.owner(), prepared.agentCode())) {
                 skipCheck(runId, TaskRunReason.AGENT_UNAVAILABLE, now);
                 return false;
             }
-            proactiveChecks.startScheduled(prepared.owner(), prepared.agentCode(), prepared.evaluation(), check -> {
+            // 판정 plugin 이 없으면 읽기만 하는 경계가 걸리지 않는다. 아침 브리핑처럼 Hermes 를 부르기 전에 닫는다
+            if (watch && !briefings.guarded(agents.requireStartable(prepared.owner(), prepared.agentCode()))) {
+                skipCheck(runId, TaskRunReason.BLOCKED, now);
+                return false;
+            }
+            Consumer<ProactiveCheck> link = check -> {
                 Boolean marked = transactions.execute(
                     status -> markCheckRunning(runId, check.id(), check.conversationId(), now));
                 if (!Boolean.TRUE.equals(marked)) {
                     throw new IllegalStateException("scheduled proactive check could not link its task run");
                 }
-            });
+            };
+            if (watch) {
+                WatchContext context = transactions.execute(status -> checkRuns.context(prepared.owner().id(), prepared.taskId()));
+                proactiveChecks.startWatch(prepared.owner(), prepared.agentCode(), context, prepared.evaluation(), link);
+            } else {
+                proactiveChecks.startScheduled(prepared.owner(), prepared.agentCode(), prepared.evaluation(), link);
+            }
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.USER_BUSY || ex.code() == ErrorCode.CONVERSATION_BUSY) {
                 return false;
@@ -328,21 +346,9 @@ public class TaskRunStarter {
 
     private void recoverCheck(Long runId, Instant now) {
         TaskRun run = runs.findByIdForUpdate(runId).orElse(null);
-        if (run == null || run.status() != TaskRunStatus.RUNNING || run.proactiveCheckId() == null) {
-            return;
+        if (run != null && run.status() == TaskRunStatus.RUNNING) {
+            checkRuns.close(run, now);
         }
-        var check = checks.findById(run.proactiveCheckId()).orElse(null);
-        if (check == null || check.status() == CheckStatus.RUNNING) {
-            return;
-        }
-        if (check.skippedReason() != null) {
-            run.skip(TaskRunReason.UNREAD_REPORT, now);
-        } else if (check.status() == CheckStatus.SUCCEEDED) {
-            run.succeed(check.rootExecutionId(), now);
-        } else {
-            run.fail(TaskRunReason.FAILED, now);
-        }
-        notices.announce(tasks.findById(run.taskId()).orElseThrow(), run);
     }
 
 

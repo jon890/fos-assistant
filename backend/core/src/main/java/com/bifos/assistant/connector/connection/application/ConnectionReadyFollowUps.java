@@ -1,6 +1,5 @@
 package com.bifos.assistant.connector.connection.application;
 
-import com.bifos.assistant.connector.connection.application.dto.AutoSpecialistResult;
 import com.bifos.assistant.connector.connection.application.port.ConnectionLifecycleListener;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import java.util.List;
@@ -23,11 +22,9 @@ public class ConnectionReadyFollowUps {
     private final List<ConnectionLifecycleListener> lifecycle;
 
 
-    /** 붙이기 결과를 돌려준다. 이미 붙었거나 준비되지 않았으면 건너뛴 결과다. */
-    public AutoSpecialistResult afterReady(CurrentUser user, String connectorId) {
-        AutoSpecialistResult auto = attachments.attachReady(user, connectorId);
+    public void afterReady(CurrentUser user, String connectorId) {
+        attachments.attachReady(user, connectorId);
         // 붙인 다음에 알린다. 정기 작업이 붙은 에이전트로 만들어진다
         lifecycle.forEach(listener -> listener.ready(user, connectorId));
-        return auto;
     }
 }

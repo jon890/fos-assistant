@@ -208,7 +208,9 @@ class BrowserReloginTest {
 
         relogin.attemptUnattended(browser(OWNER), STUCK, 11L);
 
-        assertThat(LoginJudging.ask(judgedEntries.getFirst(), JudgeQuestion.FIRST).loginRequested()).isTrue();
+        assertThat(LoginJudging.ask(judgedEntries.getFirst(), JudgeQuestion.FIRST, "www.naver.com").loginRequested()).isTrue();
+        assertThat(LoginJudge.instructions(LoginJudging.ask(judgedEntries.getFirst(), JudgeQuestion.FIRST, "www.naver.com")))
+            .as("다시 로그인할 때는 오류 페이지인지 묻지 않고 로그인 링크를 고르게 한다").contains("`loginRequested` 가 true").doesNotContain("`pageError`");
     }
 
 
@@ -353,7 +355,7 @@ class BrowserReloginTest {
 
         assertThat(result.reason()).isEqualTo(SavedLoginReason.JUDGED_NOT_LOGIN);
         assertThat(judgedEntries).hasSize(1);
-        assertThat(LoginJudging.ask(judgedEntries.getFirst(), JudgeQuestion.FIRST).loginRequested())
+        assertThat(LoginJudging.ask(judgedEntries.getFirst(), JudgeQuestion.FIRST, "www.naver.com").loginRequested())
             .as("명시한 로그인 요청 맥락을 저장 로그인 판단에도 전한다").isTrue();
         verify(saved, never()).record(anyLong(), anyString(), any(), any());
         verify(driver, never()).open(any(), anyString());
@@ -366,7 +368,7 @@ class BrowserReloginTest {
     void loginUrlLoginScreenUsesSavedValues() {
         when(fill.fillAll(any(), any())).thenAnswer(call -> {
             LoginEntry entry = call.getArgument(0);
-            assertThat(LoginJudging.ask(entry, JudgeQuestion.FIRST).loginRequested())
+            assertThat(LoginJudging.ask(entry, JudgeQuestion.FIRST, "www.naver.com").loginRequested())
                 .as("새 로그인 탭에서도 비서가 요청한 로그인이라는 맥락을 보낸다").isTrue();
             return new Judged(LoginStep.DONE, form("https://www.naver.com/", 2), LoginForm.Progress.FRESH);
         });

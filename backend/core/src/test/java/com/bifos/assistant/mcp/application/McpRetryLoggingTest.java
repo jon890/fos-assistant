@@ -21,14 +21,14 @@ class McpRetryLoggingTest {
         when(caller.executionId()).thenReturn(31L);
         var requests = mock(TaskRequests.class);
         when(requests.list(caller.user())).thenThrow(new IllegalStateException("private-data"));
-        when(requests.setPaused(caller.user(), "task", true)).thenThrow(new IllegalStateException("private-data"));
+        when(requests.setPaused(caller.user(), "task", true, false)).thenThrow(new IllegalStateException("private-data"));
         var tools = new McpTaskTools(requests, null, null);
 
         try (var logs = LogCapture.of(McpTaskTools.class)) {
             assertThat(tools.list(caller).toString()).contains("remaining_attempts");
             assertThat(logs.messages(Level.WARN)).singleElement().asString().contains("executionId=31").doesNotContain("private-data");
             assertThat(tools.list(caller).toString()).contains("retry_exhausted");
-            assertThat(tools.setState(caller, "task", "paused").toString()).contains("\"remaining_attempts\":1");
+            assertThat(tools.setState(caller, "task", "paused", false).toString()).contains("\"remaining_attempts\":1");
             assertThat(logs.messages(Level.WARN)).hasSize(3);
         }
     }

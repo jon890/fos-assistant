@@ -2,7 +2,7 @@ package com.bifos.assistant.connector.connection.application;
 
 import com.bifos.assistant.agent.application.PrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.connector.connection.application.dto.AutoSpecialistResult;
+import com.bifos.assistant.connector.connection.application.dto.ConnectionAttachment;
 import com.bifos.assistant.connector.connection.application.dto.ResyncOutcome;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
@@ -93,28 +93,28 @@ public class ConnectionAttachments {
     /**
      * 사용자가 연결하거나 다시 확인한 뒤 붙인다. 앞선 연속 실패를 지우고 처음부터 센다. 실패해도 연결은 그대로이고 예외를 던지지 않는다.
      */
-    public AutoSpecialistResult attachReady(CurrentUser user, String connectorId) {
+    public ConnectionAttachment attachReady(CurrentUser user, String connectorId) {
         Key key = new Key(user.id(), connectorId);
         forgetFailures(user, connectorId);
         if (!ready(key)) {
-            return AutoSpecialistResult.skipped(AutoSpecialistResult.NOT_READY);
+            return ConnectionAttachment.skipped(ConnectionAttachment.NOT_READY);
         }
         final ConnectorManifest manifest;
         try {
             manifest = manifests.find(connectorId).orElseThrow(ConnectorErrors::notFound);
         } catch (ApiException failure) {
-            return AutoSpecialistResult.failed(failure.code().name());
+            return ConnectionAttachment.failed(failure.code().name());
         }
         if (manifest.needsShell()) {
-            AutoSpecialistResult result = specialists.createIfUnbound(user, connectorId);
-            if (result.status() == AutoSpecialistResult.Status.FAILED) {
+            ConnectionAttachment result = specialists.createIfUnbound(user, connectorId);
+            if (result.status() == ConnectionAttachment.Status.FAILED) {
                 // 독립 기능은 예약이 다시 붙이지 않으므로 한 번 실패하면 바로 멈춘 것이다.
                 failures.put(key, new Failure(FAILURE_LIMIT, result.reason(), true));
             }
             return result;
         }
         return primaryAgents.of(user).map(primary -> attach(user, primary, manifest))
-            .orElseGet(() -> AutoSpecialistResult.failed(ErrorCode.AGENT_NOT_FOUND.name()));
+            .orElseGet(() -> ConnectionAttachment.failed(ErrorCode.AGENT_NOT_FOUND.name()));
     }
 
 
@@ -128,7 +128,7 @@ public class ConnectionAttachments {
      * 다시 붙이기를 멈춘 연결이면 마지막 까닭을 담은 실패다. 연결 화면과 {@code connector_list} 가 보인다. 그사이 관리자 반영이나 다른 길로
      * 붙었으면 실패 기록을 지우고 빈 값을 돌려준다.
      */
-    public Optional<AutoSpecialistResult> stopped(CurrentUser user, String connectorId) {
+    public Optional<ConnectionAttachment> stopped(CurrentUser user, String connectorId) {
         Key key = new Key(user.id(), connectorId);
         Failure failure = failures.get(key);
         if (failure == null || !failure.exhausted()) {
@@ -138,11 +138,11 @@ public class ConnectionAttachments {
             failures.remove(key, failure);
             return Optional.empty();
         }
-        return Optional.of(AutoSpecialistResult.failed(failure.reason()));
+        return Optional.of(ConnectionAttachment.failed(failure.reason()));
     }
 
 
-    /** 사용자가 직접 떼어 독립 기능 연결이 붙은 곳이 없으면 마지막으로 뗀 에이전트다. 서버는 이 연결을 저절로 붙이지 않는다. */
+    /** 사용자가 직접 떼어 독립 기능 연결이 붙은 곳이 없으면 마지막으로 뗀 에이전트다. 서버는 이 연결을 저절로 붙이지 않는다. 부르는 쪽이 붙은 줄이 없는지 먼저 본다. */
     public Optional<Agent> detachedByOwner(CurrentUser user, String connectorId) {
         return specialists.detachedByOwner(user, connectorId);
     }
@@ -206,28 +206,28 @@ public class ConnectionAttachments {
         }
         CurrentUser user = new CurrentUser(owner.id(), owner.email(), owner.displayName(), owner.groupId(), owner.role());
         return primaryAgents.of(user)
-            .map(primary -> attach(user, primary, manifest).status() == AutoSpecialistResult.Status.ATTACHED)
+            .map(primary -> attach(user, primary, manifest).status() == ConnectionAttachment.Status.ATTACHED)
             .orElse(false);
     }
 
 
     /** 기본 비서에 붙인다. 자리는 잠금 안에서 읽는다. 연결이 그사이 끊겼는지는 {@link ConnectorBindingService#bind} 가 다시 본다. */
-    private AutoSpecialistResult attach(CurrentUser user, Agent primary, ConnectorManifest manifest) {
+    private ConnectionAttachment attach(CurrentUser user, Agent primary, ConnectorManifest manifest) {
         Key key = new Key(user.id(), manifest.id());
         ReentrantLock lock = locks.computeIfAbsent(key, ignored -> new ReentrantLock());
         lock.lock();
         try {
             Place place = place(key, primary.id(), manifest.singleBinding());
             if (place == Place.NOT_READY) {
-                return AutoSpecialistResult.skipped(AutoSpecialistResult.NOT_READY);
+                return ConnectionAttachment.skipped(ConnectionAttachment.NOT_READY);
             }
             if (place == Place.ATTACHED || place == Place.ELSEWHERE) {
                 failures.remove(key);
-                return AutoSpecialistResult.skipped(AutoSpecialistResult.ALREADY_BOUND);
+                return ConnectionAttachment.skipped(ConnectionAttachment.ALREADY_BOUND);
             }
             Failure before = failures.get(key);
             if (before != null && before.exhausted()) {
-                return AutoSpecialistResult.failed(before.reason());
+                return ConnectionAttachment.failed(before.reason());
             }
             if (place == Place.STALLED) {
                 if (bindingService.resumeInstall(user, primary.code(), manifest).orElse(null) == ResyncOutcome.CALL_FAILED) {
@@ -237,13 +237,13 @@ public class ConnectionAttachments {
                 bindingService.bind(user, primary.code(), manifest.id());
             }
             failures.remove(key);
-            return AutoSpecialistResult.attached(primary.code(), primary.name());
+            return ConnectionAttachment.attached(primary.code(), primary.name());
         } catch (ApiException failure) {
             return switch (failure.code()) {
                 // 자리를 읽은 뒤 사용자가 연결을 끊었거나 다른 에이전트에 붙였다. 실패가 아니다.
-                case CONNECTOR_NOT_CONNECTED -> AutoSpecialistResult.skipped(AutoSpecialistResult.NOT_READY);
-                case CONNECTOR_SINGLE_BINDING -> AutoSpecialistResult.skipped(AutoSpecialistResult.ALREADY_BOUND);
-                case CONNECTOR_UNAVAILABLE -> AutoSpecialistResult.failed(failure.code().name());
+                case CONNECTOR_NOT_CONNECTED -> ConnectionAttachment.skipped(ConnectionAttachment.NOT_READY);
+                case CONNECTOR_SINGLE_BINDING -> ConnectionAttachment.skipped(ConnectionAttachment.ALREADY_BOUND);
+                case CONNECTOR_UNAVAILABLE -> ConnectionAttachment.failed(failure.code().name());
                 default -> failed(key, failure.code(), manifest);
             };
         } catch (RuntimeException failure) {
@@ -255,11 +255,11 @@ public class ConnectionAttachments {
     }
 
 
-    private AutoSpecialistResult failed(Key key, ErrorCode code, ConnectorManifest manifest) {
+    private ConnectionAttachment failed(Key key, ErrorCode code, ConnectorManifest manifest) {
         Failure failure = failures.merge(key, new Failure(1, code.name(), manifest.singleBinding()),
             (before, next) -> new Failure(before.count() + 1, next.reason(), next.anyAgent()));
         log.warn("연결을 기본 비서에 붙이지 못했다 connector={} code={} count={}", key.connectorId(), code, failure.count());
-        return AutoSpecialistResult.failed(code.name());
+        return ConnectionAttachment.failed(code.name());
     }
 
 

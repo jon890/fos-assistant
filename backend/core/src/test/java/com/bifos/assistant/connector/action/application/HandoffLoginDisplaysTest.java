@@ -79,8 +79,9 @@ class HandoffLoginDisplaysTest {
         HandoffLoginDisplays service = service();
         service.decorate(OWNER, CARD, card(null));
 
-        var provider = new Provider(PROVIDER, "기존 제공자 이름", "기존 단추");
+        var provider = new Provider(PROVIDER, "기존 제공자 이름", "기존 단추").withConfirmSite(true);
         LoginCardState account = service.decorate(OWNER, CARD, card(provider));
+        assertThat(account.provider().confirmSite()).as("실제 도메인을 보이라는 표시를 지우지 않는다").isTrue();
         assertThat(account.provider().site()).isEqualTo(PROVIDER);
         assertThat(account.provider().siteName()).isEqualTo("기존 제공자 이름");
         assertThat(account.provider().publicSiteName()).isEqualTo("제공자 이름");

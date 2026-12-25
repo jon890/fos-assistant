@@ -165,7 +165,7 @@ class McpToolCatalogTest {
         assertThat(description(catalog.tools(), "agent_delegate")).contains("끝날 때까지 기다리지 않는다.");
         assertThat(description(catalog.tools(), "agent_delegate"))
             .contains("최대 120초까지 결과를 기다려 output 으로 함께 돌려주므로")
-            .contains("status 가 끝나지 않은 상태면 note 를 따른다.");
+            .contains("note 가 있으면 따른다.");
     }
 
 
@@ -267,6 +267,16 @@ class McpToolCatalogTest {
         LiveProperties<DelegationProperties> settings = mock(LiveProperties.class);
         when(settings.current()).thenReturn(settings(20));
         assertThat(description(catalog(settings).tools(), PurchaseCandidates.OFFER)).contains("예매는 좌석이나 자리를 잡기 전에 부른다");
+    }
+
+
+    @Test
+    @DisplayName("후보 보고 도구는 비교 링크만 비울 수 있고, 사용자가 준 링크는 그대로 넣고, 주소를 모르는 상품은 후보에서 빼고 비교에 까닭과 함께 넣으라고 안내한다")
+    void offerLeavesOutProductsWithoutAddress() {
+        LiveProperties<DelegationProperties> settings = mock(LiveProperties.class);
+        when(settings.current()).thenReturn(settings(20));
+        assertThat(description(catalog(settings).tools(), PurchaseCandidates.OFFER))
+            .contains("화면이나 도구에서 읽었거나 사용자가 준 주소만", "사용자가 준 상품 링크는", "두 주소 가운데 비워도 되는 것은 compareUrl 뿐이다", "candidates 에서 빼고 comparisons 에만 넣어 excludedReason 에");
     }
 
 

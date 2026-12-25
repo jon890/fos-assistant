@@ -7,7 +7,6 @@ import com.bifos.assistant.chat.turn.presentation.MemoryUseController;
 import com.bifos.assistant.finishedwork.presentation.FinishedWorkController;
 import com.bifos.assistant.connector.approval.presentation.ConnectorActionController;
 import com.bifos.assistant.connector.connection.presentation.ConnectorConnectionController;
-import com.bifos.assistant.connector.connection.presentation.SpecialistAgentController;
 import com.bifos.assistant.connector.oauth.presentation.ConnectorOAuthController;
 import com.bifos.assistant.connector.offer.presentation.ProductOfferController;
 import com.bifos.assistant.followup.presentation.ConversationFollowUpController;
@@ -48,7 +47,6 @@ class GeneratedResponseTypesTest {
             Arguments.of(FollowUpController.class, "common"),
             Arguments.of(ProductOfferController.class, "common"),
             Arguments.of(ConnectorConnectionController.class, "connectors"),
-            Arguments.of(SpecialistAgentController.class, "connectors"),
             Arguments.of(ConnectorOAuthController.class, "connectors"),
             Arguments.of(MemoryController.class, "memory"),
             Arguments.of(MemoryDocumentController.class, "memory"),
