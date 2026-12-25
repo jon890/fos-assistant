@@ -119,6 +119,8 @@ final class LoginEntry {
     boolean child;
     /** 비서가 로그인 카드를 요청해 시작한 저장 로그인 시도인가. */
     volatile boolean loginRequested;
+    /** 로그인 입구를 눌러 들어온 로그인 탭이다. 처음 주소로 다시 열면 입구부터 다시 들어간다({@link LoginEntrance#reenter}). */
+    boolean entered;
     /** 사람이 원격 화면에 마지막으로 입력한 시각을 읽는다({@link ProviderSteps#screenInput}). 카드의 진행 기록에만 붙인다. 붙이지 않았으면 알 수 없는 것이라 null 이다. */
     Supplier<Optional<Instant>> screenInput;
     /** 기억한 간편 로그인 단추의 글이다. 다시 로그인이나 접힌 단추를 펼칠 때 판단에 맥락으로 준다. 없으면 null 이다. */

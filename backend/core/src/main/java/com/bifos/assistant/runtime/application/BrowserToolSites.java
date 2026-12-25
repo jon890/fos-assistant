@@ -109,6 +109,14 @@ public class BrowserToolSites {
     }
 
 
+    /** 열려던 주소를 열지 못하고 기다리는 상태로 끝난 호출의 사이트를 지운다. */
+    public void forget(Long executionId, String toolCallId) {
+        synchronized (sites) {
+            sites.remove(key(executionId, toolCallId));
+        }
+    }
+
+
     /** 그 호출의 사이트와 까닭 종류를 함께 적는다. 종류는 {@link #HUMAN}, {@link #OTHER}, {@link #GAVE_UP} 가운데 하나다. */
     public void record(Long executionId, String toolCallId, String site, String kind) {
         record(executionId, toolCallId, site, kind, null);

@@ -21,6 +21,7 @@ final class SubFeatureOrder {
             "conversation", "delivery", "modelchoice", "attachment", "artifact", "search", "contentdraft", "reply", "photo",
             "starter", "room", "turn", "nextturn", "recovery", "purge"),
         "connector", List.of("connection", "site", "briefing", "oauth", "action", "financial", "contentdraft", "secret", "approval", "offer", "handoff", "workloop", "plan", "browserlock", "payment"),
+        "orchestration", List.of("trace", "delegation", "subtask", "work"),
         "proactive", List.of("check", "seed", "organize"),
         "usage", List.of("pricing", "execution", "responsetime", "subagent", "tree", "summary", "quota"),
         "skill", List.of("usage", "library", "upload"));

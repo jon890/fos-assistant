@@ -1,5 +1,6 @@
 package com.bifos.assistant.memory.application.dto;
 
+import com.bifos.assistant.memory.domain.MemoryKinds;
 import com.bifos.assistant.memory.domain.MemoryProvenance.Mark;
 import java.util.List;
 
@@ -14,6 +15,7 @@ import java.util.List;
  * @param externalRead 그 대화가 이 호출 전에 바깥 글을 읽는 도구를 불렀는가. 기록에 남긴다
  * @param replaces 새 항목이 대신할 옛 항목 번호. 합치기가 아니면 빈 목록이다(docs/features/memory/memory/spec.md 의 REQ6)
  * @param provenance 저장하거나 고친 항목에 더할 출처 표시. 없으면 빈 목록이다
+ * @param kinds 붙일 종류. 주지 않았으면 null 이고 지금 종류를 둔다
  */
 public record MemoryRememberRequest(
     String title,
@@ -25,11 +27,20 @@ public record MemoryRememberRequest(
     Long conversationId,
     boolean externalRead,
     List<Long> replaces,
-    List<Mark> provenance) {
+    List<Mark> provenance,
+    MemoryKinds kinds) {
 
     public MemoryRememberRequest {
         replaces = replaces == null ? List.of() : List.copyOf(replaces);
         provenance = provenance == null ? List.of() : List.copyOf(provenance);
+    }
+
+
+    /** 종류를 주지 않는 요청이다. */
+    public MemoryRememberRequest(
+        String title, String content, String summary, String collection, Long memoryId, Long executionId, Long conversationId, boolean externalRead,
+        List<Long> replaces, List<Mark> provenance) {
+        this(title, content, summary, collection, memoryId, executionId, conversationId, externalRead, replaces, provenance, null);
     }
 
 

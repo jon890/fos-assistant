@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.handoff.domain.TaskActionRow;
-import com.bifos.assistant.orchestration.application.dto.WorkSubtaskView;
+import com.bifos.assistant.orchestration.subtask.application.dto.WorkSubtaskView;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;

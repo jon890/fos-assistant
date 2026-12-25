@@ -25,7 +25,7 @@ import com.bifos.assistant.browser.application.dto.PageActResult;
 import com.bifos.assistant.browser.application.dto.PageActStatus;
 import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.connector.action.application.dto.ControlPlaneActionOutcome;
-import com.bifos.assistant.orchestration.application.RunWorkLogs;
+import com.bifos.assistant.orchestration.trace.application.RunWorkLogs;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;

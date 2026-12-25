@@ -4,7 +4,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import static org.mockito.Mockito.times;
 import com.bifos.assistant.connector.offer.domain.type.PurchaseTaskStatus;
-import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
+import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
 import com.bifos.assistant.browser.lock.application.BrowserQueuedApprovals;
 import com.bifos.assistant.shared.contract.common.PurchaseApprovalStatus;
 import com.bifos.assistant.browser.domain.UserBrowser;

@@ -29,6 +29,7 @@ import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.ReloginOrder;
+import com.bifos.assistant.browser.login.domain.type.ButtonUse;
 import com.bifos.assistant.browser.login.domain.type.JudgeQuestion;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
@@ -890,5 +891,34 @@ class BrowserReloginTest {
 
         assertThat(result.done()).isTrue();
         verify(saved).setMethod(OWNER, "naver.com", "SITE");
+    }
+
+
+    @Test
+    @DisplayName("비서가 알린 화면에 로그인 입구만 있고 저장한 로그인이 없으면 값을 풀지 않고 입구라고 알린다")
+    void entranceWithoutSavedLogin() {
+        rows.clear();
+        LoginJudgment entrance = new LoginJudgment(true, JudgeStage.CREDENTIALS, null, null, null, List.of(), null, List.of(), List.of(), null, false,
+            List.of(new LoginJudgment.Button(3, ButtonUse.CONTINUE)), null, null, null, List.of(), false, null, null, null, null, null, null, null,
+            new LoginJudgment.Flow(false, null, false, 3));
+        stuckJudged(new JudgeSlot.Result(entrance, mock(LoginScreenDigest.class), Instant.parse("2026-12-02T00:00:00Z")));
+
+        assertThat(relogin.attemptAtLoginUrl(browser(OWNER), STUCK, 11L).outcome()).isEqualTo(ReloginOutcome.LOGIN_ENTRANCE);
+
+        verify(driver, never()).open(any(), anyString());
+        verify(fill, never()).fillAll(any(), any());
+    }
+
+
+    @Test
+    @DisplayName("비서가 알린 화면이 로그인됐다는 근거 없는 공개 화면이면 이미 로그인됐다고 하지 않고 열지 못했다고 알리며 실패로 기록하지 않는다")
+    void unopenedLoginRequest() {
+        stuckJudged(new JudgeSlot.Result(LoginJudgment.notLogin(), mock(LoginScreenDigest.class), Instant.parse("2026-12-02T00:00:00Z")));
+
+        Relogin result = relogin.attemptRequested(browser(OWNER), STUCK, 11L);
+
+        assertThat(result.outcome()).isEqualTo(ReloginOutcome.NOT_OPENED);
+        assertThat(result.reason()).isNull();
+        verify(saved, never()).record(anyLong(), anyString(), any(), any());
     }
 }

@@ -14,7 +14,7 @@ import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
 import com.bifos.assistant.connector.handoff.application.HandoffLogins;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
-import com.bifos.assistant.orchestration.application.Subtasks;
+import com.bifos.assistant.orchestration.subtask.application.Subtasks;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;

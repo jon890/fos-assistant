@@ -4,6 +4,7 @@
 - Date: 2026-10-15
 - **보완하는 결정**: [ADR-20261202 / package-layer-direction](ADR-20261202-package-layer-direction.md) 이 정한 최상위 패키지의 층 순서는 그대로 둔다.
   이 결정은 그 안쪽의 배치와 기능 안의 층 방향을 정하고, `admin` 을 그 순서의 맨 위에 더한다.
+- **개정 (2026-12-25)**: `orchestration` 을 하위 기능 넷으로 나눴다.
 - **개정 (2026-12-12)**: 파일 길이 기준 목록을 없앴다. 이동 PR 이 함께 고칠 것에서 그 목록은 빠진다.
 - **개정 (2026-12-04)**: application 직하 클래스의 상한과 하위 기능으로 나누는 기준을 [rule-70](../../../docs/code-rules/rule-70.md)으로 맞춘다.
 
@@ -38,6 +39,7 @@
 | --- | --- |
 | `chat` | `conversation`, `delivery`, `modelchoice`, `attachment`, `artifact`, `search`, `contentdraft`, `reply`, `photo`, `starter`, `room`, `turn`, `nextturn`, `recovery`, `purge` |
 | `connector` | `connection`, `site`, `briefing`, `oauth`, `action`, `financial`, `contentdraft`, `secret`, `approval`, `offer`, `handoff`, `workloop`, `plan`, `browserlock`, `payment` |
+| `orchestration` | `trace`, `delegation`, `subtask`, `work` |
 | `proactive` | `check`, `seed`, `organize` |
 | `usage` | `pricing`, `execution`, `responsetime`, `subagent`, `tree`, `summary`, `quota` |
 | `skill` | `usage`, `library`, `upload` |
@@ -74,7 +76,11 @@
 | `connector.plan` | 대화의 계획 카드 시작 API 와 로그인 확인 turn. 카드 조회와 넘기기는 `connector.handoff` 를 쓴다 |
 | `connector.browserlock` | 브라우저 잠금의 넘기기 쪽 일. 사람 차지를 만드는 카드 읽기, 차례 줄 열쇠의 상태, 카드를 마친 뒤 이어 가기(2026-12-08 브라우저 잠금 PR1 에서 더함. `connector.handoff.application` 이 클래스 상한에 닿아 있었다) |
 | `connector.payment` | 결제 넘기기의 결제 묶음 상태와 전이, 화면 판단, 주문 대조, 다시 누르기와 확정 단추의 지금 구현, 시간 제한과 기동 정리. 승인, 주문서, 넘기기를 쓰므로 맨 위에 두고, 그 아래 하위 기능은 `connector.approval.application.port` 의 포트로 묶음 전이를 부른다(2026-12-13 결제 넘기기 PR1 에서 더함, [결제 넘기기 설계](../../../docs/features/connectors/payment-handoff/design.md)) |
-| `proactive.check` | 먼저 살펴보기 turn, 결과 계약의 검사, 보고 |
+| `orchestration.trace` | plugin 이 보낸 도구와 모델 기록 받기, Hermes session 을 실행으로 풀기, Hermes 내장 하위 에이전트의 session 등록과 끝난 결과, 도구를 부르기 전 확인. 다른 세 하위 기능과 서로 부르지 않는다 |
+| `orchestration.delegation` | 다른 에이전트의 실행 하나를 돌리고 기록하기, `agent_*` 도구로 맡기기와 조회, 중지, 서버 전체 실행 자리 |
+| `orchestration.subtask` | 하위 작업 줄의 저장과 상태 전이, 차례 정하기와 실행, 맡은 에이전트의 질문과 보고, 줄과 결과 읽기. 실행기는 `delegation` 의 포트로 기억을 읽기만 하는지 묻는다 |
+| `orchestration.work` | 하위 작업을 묶은 일의 만들기와 고치기, 시작 전 계획 카드, 스킬로 맡기기, 끝나기를 기다리기, 일의 마무리와 결과 답. 하위 작업 실행기는 `subtask` 의 포트로 계획을 읽는다 |
+| `proactive.check` | 먼저 살펴보기 turn, 결과 계약의 검사, 보고. 종류마다 다른 일은 아래 `briefing`, `suggest`, `watch`, `memoryjob` 이 갖는다(2026-12-25 에 나눔) |
 | `proactive.seed` | 배포 때 있던 사용자마다 한 번 도는 개인 지식 처음 채우기 작업(2026-12-04 개인 지식 그래프 PR1 다에서 더함. `proactive.check.application` 이 클래스 상한에 닿아 있었다) |
 | `proactive.organize` | 하루 한 번 사용자의 개인 기억 collection 마다 도는 하루 정리 실행기(2026-12-07 기억 저장 기준 PR2b 에서 더함. [ADR-20261204 / memory-job-runs](../../../docs/adr/ADR-20261204-memory-job-runs.md)) |
 | `usage.pricing` | 가격표와 비용 환산 |

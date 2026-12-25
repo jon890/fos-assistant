@@ -5,6 +5,7 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
 import com.bifos.assistant.connector.connection.domain.type.CyclePhase;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -151,11 +152,13 @@ public class ConnectorBinding extends CreatedAtEntity {
     private String eventWatchState;
 
     /**
-     * 마지막으로 성공한 설치가 답한 빠진 에이전트용 스킬의 JSON 글이다(ADR-20261120 / plugin-agent-skills). 없으면 null 이다.
-     * 뜻은 {@link SkippedSkill} 가 갖고, 목록은 {@link #skippedSkills()} 로 읽는다.
+     * 마지막으로 성공한 설치가 답한 빠진 에이전트용 스킬이다(ADR-20261120 / plugin-agent-skills). 뜻은
+     * {@link SkippedSkill} 가 갖고, 목록은 {@link #skippedSkills()} 로 읽는다.
      */
+    @Getter(AccessLevel.NONE)
+    @Convert(converter = SkippedSkillsConverter.class)
     @Column(name = "skipped_skills", columnDefinition = "TEXT")
-    private String skippedSkillsJson;
+    private SkippedSkills skippedSkills = SkippedSkills.NONE;
 
 
     private ConnectorBinding(Agent agent, ConnectorConnection connection, String mcpServer, Instant now) {
@@ -261,13 +264,13 @@ public class ConnectorBinding extends CreatedAtEntity {
 
     /** 성공한 설치가 답한 빠진 스킬로 덮어쓴다. 실패한 설치는 부르지 않아 옛 기록이 남는다. */
     public void recordSkippedSkills(List<SkippedSkill> skipped) {
-        this.skippedSkillsJson = SkippedSkill.toJson(skipped);
+        this.skippedSkills = SkippedSkills.of(skipped);
     }
 
 
     /** 빠진 에이전트용 스킬이다. 기록이 없으면 빈 목록이다. */
     public List<SkippedSkill> skippedSkills() {
-        return SkippedSkill.fromJson(skippedSkillsJson);
+        return skippedSkills.skills();
     }
 
 

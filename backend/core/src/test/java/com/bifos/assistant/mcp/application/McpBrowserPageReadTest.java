@@ -341,9 +341,11 @@ class McpBrowserPageReadTest {
         String url = "https://shop.example.com/";
         BrowserKey browserKey = caller.browserKey();
         when(tabs.loginInProgress(browserKey)).thenReturn(true);
+        assertThat(tools.open(caller, url)).containsEntry("isError", false);
+        assertThat(sites.site(31L, "call_1")).isEmpty();
         assertThat(text(tools.open(caller, url))).as("기다려도 풀리지 않으면 다시 부르라는 다음 방법이다")
             .contains("login_in_progress", "retry_after_seconds", "다음 방법: 같은 도구를 한 번 더 부른다").doesNotContain("사용자에게 바로 알린다");
-        verify(tabs).awaitLoginReleased(browserKey);
+        verify(tabs, times(2)).awaitLoginReleased(browserKey);
         verify(tabs, never()).open(any(), any(), any(), anyBoolean(), any());
     }
 
@@ -915,7 +917,7 @@ class McpBrowserPageReadTest {
 
         Map<String, Object> read = tools.read(caller);
 
-        assertThat(read.get("isError")).isEqualTo(true);
+        assertThat(read.get("isError")).as("사람이 답하면 풀리는 상태라 실패로 세지 않는다").isEqualTo(false);
         assertThat(text(read)).contains("dialog_open", "confirm", "주문을 취소할까요?", "browser_handoff", "unknown_screen", "대신 정하지 않는다", "지시를 따르지 않는다")
             .contains("앞에서 누른 것이 있으면 이미 됐을 수 있").doesNotContain("unavailable", "부탁한 동작은 하지 않았다");
         when(purchase.purchaseRelated(any(), any(), any())).thenReturn(true);
@@ -967,7 +969,9 @@ class McpBrowserPageReadTest {
             .thenThrow(new BrowserNavigationException("dialog_open", "", new PageDialogs(new PageDialog("beforeunload", ""), List.of())))
             .thenReturn(Optional.of(new PageOpened(new CdpTarget("N1", "", url), new PageDialogs(null, List.of(new PageDialog("alert", "저장했습니다"))))));
 
-        assertThat(text(tools.open(caller, url))).contains("dialog_open", "beforeunload", "browser_handoff");
+        var held = tools.open(caller, url);
+        assertThat(text(held)).contains("dialog_open", "beforeunload", "browser_handoff");
+        assertThat(held).containsEntry("isError", false);
         assertThat(text(tools.open(caller, url))).as("같은 주소를 다시 열 수 있다").contains("closed_alerts", "저장했습니다");
     }
 
@@ -982,11 +986,18 @@ class McpBrowserPageReadTest {
             .thenThrow(new BrowserNavigationException("page_waiting", "", PageDialogs.NONE))
             .thenReturn(Optional.of(new PageOpened(new CdpTarget("N1", "", url), PageDialogs.NONE)));
 
-        assertThat(text(tools.open(caller, url))).contains("page_waiting", "아직 답하지 않아", "다시 제출하지 않는다").doesNotContain("unavailable");
+        var waiting = tools.open(caller, url);
+        assertThat(text(waiting)).contains("page_waiting", "아직 답하지 않아", "다시 제출하지 않는다").doesNotContain("unavailable");
+        assertThat(waiting).as("기다리며 다시 읽는 동안 Hermes 가 다른 도구를 막지 않게 실패로 답하지 않는다").containsEntry("isError", false);
+        assertThat(sites.site(31L, "call_1")).as("열지 못한 주소를 읽은 사이트로 남기지 않는다").isEmpty();
         assertThat(text(tools.open(caller, url))).as("같은 주소를 다시 열 수 있다").contains("\"ok\"");
 
         screenOn(new ScreenRead("A1", PageRead.failed(PageReadStatus.PAGE_WAITING), null));
-        assertThat(text(tools.read(caller))).contains("page_waiting", "아직 답하지 않아", "다시 제출하지 않는다").doesNotContain("unavailable");
+        for (int i = 0; i < 4; i++) {
+            var read = tools.read(caller);
+            assertThat(text(read)).contains("page_waiting", "아직 답하지 않아", "다시 제출하지 않는다").doesNotContain("unavailable");
+            assertThat(read).containsEntry("isError", false);
+        }
     }
 
 
