@@ -99,4 +99,17 @@ class SavedLoginHistoryTest {
         assertThat(SavedLoginHistory.parse("{\"days\":[{\"day\":\"2026-12-01\",\"kind\":\"UNKNOWN\",\"count\":1,"
             + "\"lastAt\":\"2026-12-01T10:00:00Z\"}]}").isEmpty()).isTrue();
     }
+
+
+    @Test
+    @DisplayName("여러 사이트에 쓰는 줄의 시도는 사이트마다 따로 세고, 저장했다 읽어도 남으며, 1시간이 지나면 빠진다")
+    void countsAttemptsPerSite() {
+        SavedLoginHistory history = SavedLoginHistory.parse(SavedLoginHistory.empty().attempt("a.example", NOW).attempt("a.example", NOW).attempt("b.example", NOW).toJson());
+
+        assertThat(history.recentAttempts("a.example", NOW)).isEqualTo(2);
+        assertThat(history.recentAttempts("b.example", NOW)).isEqualTo(1);
+        assertThat(history.recentAttempts("c.example", NOW)).isZero();
+        assertThat(history.recentAttempts("a.example", NOW.plus(Duration.ofMinutes(61)))).isZero();
+        assertThat(history.pruned(NOW.plus(Duration.ofMinutes(61))).isEmpty()).isTrue();
+    }
 }

@@ -39,11 +39,17 @@ public record SimpleAuthPlan(String host, List<Target> apps, List<Field> fields,
      *
      * @param kind 칸의 종류({@code name}, {@code birth}, {@code gender_digit}, {@code rrn_back}, {@code phone}, {@code carrier})
      * @param options 고를 칸({@code select})이면 화면의 선택지 글이고, 글자 칸이면 빈 목록이다
+     * @param digits 생년월일 칸이 묻는 자릿수(6이나 8). 저장한 값을 이 자릿수로 바꿔 넣는다. 모르면 null 이고 저장한 그대로 넣는다
      */
-    public record Field(String kind, Target target, List<String> options) {
+    public record Field(String kind, Target target, List<String> options, Integer digits) {
 
         public Field {
             options = List.copyOf(options);
+        }
+
+
+        public Field(String kind, Target target, List<String> options) {
+            this(kind, target, options, null);
         }
 
 

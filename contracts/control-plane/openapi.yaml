@@ -711,6 +711,10 @@ paths:
     $ref: './admin.yaml#/paths/~1api~1v1~1usage~1skills'
   /api/v1/me:
     $ref: './platform.yaml#/paths/~1api~1v1~1me'
+  /api/v1/me/identity:
+    $ref: './platform.yaml#/paths/~1api~1v1~1me~1identity'
+  /api/v1/me/identity/enabled:
+    $ref: './platform.yaml#/paths/~1api~1v1~1me~1identity~1enabled'
   /api/v1/me/onboarding:
     $ref: './platform.yaml#/paths/~1api~1v1~1me~1onboarding'
   /api/v1/me/onboarding/steps/{step}:

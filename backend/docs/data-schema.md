@@ -213,7 +213,7 @@ Memory 는 줄을 지운다. 화면에서 지우면 마지막 값을 `memory_rev
 
 예약 작업은 지우면 `task.state` 를 `ARCHIVED` 로 둔다. 작업과 시각과 발화 기록의 줄은 남는다. 작업이 만든 대화와 그 실행 기록이 이 줄을 가리킨다.
 
-저장한 로그인(`browser_saved_login`)은 사용자가 지우면 암호문(간편인증 줄은 `identity_sealed`)과 key 번호만 비우고 줄, 스위치, 기록은 남긴다. "내 브라우저" 를 지워도 남는다. 지우기는 로그인 방식(`login_method`)도 함께 비운다. 기록의 날짜별 항목은 사용자를 지울 때까지 남고, 값도 방식도 기록도 없고 스위치가 켜진 줄은 주기 정리가 지운다.
+저장한 로그인(`browser_saved_login`)은 사용자가 지우면 암호문(본인 정보 줄은 `identity_sealed`)과 key 번호만 비우고 줄, 스위치, 기록은 남긴다. "내 브라우저" 를 지워도 남는다. 지우기는 로그인 방식(`login_method`)도 함께 비운다. 기록의 날짜별 항목은 사용자를 지울 때까지 남고, 값도 방식도 기록도 없고 스위치가 켜진 줄은 주기 정리가 지운다.
 
 작업 기록(`work_log`)은 시간으로 지우지 않는다. 대화를 지우면 그 대화 줄의 원문만 지우고, 사용자 정리가 줄을 지운다.
 
@@ -1246,12 +1246,12 @@ action을 지우면 실행 내용도 지운다.
 
 ### browser_saved_login
 
-사용자가 사이트마다 저장한 로그인 정보와 간편인증 본인 정보다. 사용자 하나에 종류(`kind`)와 사이트(로그인 화면의 등록 도메인)마다 한 줄이고 `(user_id, kind, site)` 가 유일하다. 결정은 [ADR-20261201 / saved-login](../../docs/adr/ADR-20261201-saved-login.md), 판정과 흐름은 [로그인 정보 보관과 대화 안 로그인 설계](../../docs/features/browser/in-chat-login/design.md) 의 "PR2 저장 표" 가 갖는다.
+사용자가 사이트마다 저장한 로그인 정보와, 사람마다 한 벌인 본인 정보다. 로그인 줄은 사용자와 사이트(로그인 화면의 등록 도메인)마다 하나이고, 본인 정보 줄은 `site` 와 `login_host` 가 `*` 로 사용자마다 하나다. `(user_id, kind, site)` 가 유일하다. 결정은 [ADR-20261201 / saved-login](../../docs/adr/ADR-20261201-saved-login.md), 판정과 흐름은 [로그인 정보 보관과 대화 안 로그인 설계](../../docs/features/browser/in-chat-login/design.md) 의 "PR2 저장 표" 가 갖는다.
 `user_browser` 와 수명이 달라 브라우저를 지워도 남는다. `user_id` 에 외래 키를 두어 사용자 줄이 지워지면 함께 지워진다.
 `username_sealed`, `password_sealed` 는 주인의 데이터 key 로 감싼 암호문이고 AAD 는 `browser_saved_login:<id>:column:<칸>:user:<user_id>` 다. 줄 번호가 AAD 에 들어가 값 없이 줄을 넣은 뒤 같은 트랜잭션에서 채운다. 두 칸과 `content_key_id` 가 비고 `login_method` 도 비면 사용자가 지운 줄이다.
 `content_key_id` 는 `user_data_key.id` 이지만 다른 암호문 칸과 같이 외래 키를 두지 않는다.
-`kind` 는 줄의 종류다. `LOGIN` 은 아이디와 비밀번호나 로그인 방식의 줄이고, `SIMPLE_AUTH` 는 간편인증 본인 정보의 줄이다. 같은 사이트에 두 종류의 줄이 함께 있을 수 있고 스위치와 지우기, 기록, 전환 전의 시도 상한은 줄마다 따로다.
-`identity_sealed` 는 `SIMPLE_AUTH` 줄의 본인 정보 JSON(`app`, `name`, `birth`, `gender_digit`, `rrn_back`, `phone`, `carrier` 가운데 받은 칸만)을 같은 key 로 감싼 암호문이고 AAD 의 칸 이름은 `identity_sealed` 다. 그 줄의 아이디와 비밀번호 칸은 비어 있다. 목록 응답은 이름, 휴대폰 뒤 네 자리, 앱 이름만 풀고 나머지 칸은 화면에 넣기 직전에만 푼다. 보호 수준은 [서비스 연결 설계](../../docs/features/connectors/chat-service-connection/design.md) 의 "PR8 본인 정보 저장" 이 갖는다.
+`kind` 는 줄의 종류다. `LOGIN` 은 아이디와 비밀번호나 로그인 방식의 줄이고, `SIMPLE_AUTH` 는 어느 사이트에나 쓰는 본인 정보의 줄이다. 스위치와 지우기, 기록은 줄마다 따로다. 본인 정보의 시도 상한은 사이트마다 세고 `history` 의 `siteAttempts` 에 둔다.
+`identity_sealed` 는 `SIMPLE_AUTH` 줄의 본인 정보 JSON(`app`, `name`, `birth`, `gender_digit`, `phone`, `carrier` 가운데 저장한 칸만. 주민등록번호 뒷자리는 없다)을 같은 key 로 감싼 암호문이고 AAD 의 칸 이름은 `identity_sealed` 다. 그 줄의 아이디와 비밀번호 칸은 비어 있다. 프로필 응답은 이름, 휴대폰 뒤 네 자리, 앱 이름만 풀고 나머지 칸은 화면에 넣기 직전에만 푼다. 보호 수준은 [서비스 연결 설계](../../docs/features/connectors/chat-service-connection/design.md) 의 "PR8 본인 정보 저장" 이 갖는다.
 `login_host` 는 저장할 때의 로그인 화면 호스트이고 저장한 값은 이 호스트에만 넣는다.
 `status` 는 저장한 값의 상태다. `READY` 는 그 값으로 로그인이 끝난 값이고, `UNVERIFIED` 는 그 값으로 로그인한 적이 없어 확인 안 됨인 값이다(받은 값을 사이트에 넣지 않고 저장했거나 사이트가 로그인을 받지 않은 때). 둘 다 다시 로그인에 쓰고, `UNVERIFIED` 는 그 값으로 다시 로그인이 끝나면 `READY` 가 된다. `RECHECK` 는 비밀번호가 틀렸다는 화면이 나와 쓰지 않는 값이다. 값 제약이 없는 `VARCHAR(16)` 이라 값을 더할 때 마이그레이션이 없다. 판정과 흐름은 [대화 안 로그인 설계](../../docs/features/browser/in-chat-login/design.md) 의 "PR11 확인 안 됨 저장" 이 갖는다.
 `enabled` 는 「저장과 자동 다시 로그인」 스위치다. 값을 지워도 남아 꺼 둔 저장이 지우기로 다시 켜지지 않는다.

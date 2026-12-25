@@ -1,0 +1,416 @@
+package com.bifos.assistant.browser.simpleauth;
+
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.bifos.assistant.browser.application.BrowserHumanHold;
+import com.bifos.assistant.browser.login.application.BrowserLoginDriver;
+import com.bifos.assistant.browser.login.application.SavedLoginWorkLogs;
+import com.bifos.assistant.browser.login.application.SavedLogins;
+import com.bifos.assistant.browser.login.application.SimpleAuthScreens;
+import com.bifos.assistant.browser.login.application.dto.LoginTab;
+import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
+import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequested;
+import com.bifos.assistant.browser.login.application.dto.SimpleAuthValues;
+import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
+import com.bifos.assistant.browser.login.domain.type.SimpleAuthWatch;
+import com.bifos.assistant.browser.login.infra.BrowserSavedLoginRepository;
+import com.bifos.assistant.browser.simpleauth.application.SavedIdentities;
+import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
+import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthAuto;
+import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthCardState;
+import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthCardState.Step;
+import com.bifos.assistant.browser.simpleauth.domain.type.IdentityCarrier;
+import com.bifos.assistant.browser.simpleauth.presentation.MyIdentityController;
+import com.bifos.assistant.crypto.domain.BinaryCipher;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.auth.CurrentUserProvider;
+import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.shared.error.GlobalExceptionHandler;
+import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.user.domain.AppUser;
+import com.bifos.assistant.user.infra.AppUserRepository;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.EnumSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * 사람마다 한 벌인 본인 정보를 실제 DB 와 데이터 key 로 저장하고, 처음 쓰는 사이트의 간편인증이 묻지 않고 요청까지 가는지 본다. 브라우저만 대역이다. 값은 모두 지어낸
+ * 것이다.
+ */
+@BackendIntegrationTest
+class MyIdentityTest {
+
+    private static final String PATH = "/api/v1/me/identity";
+    private static final String STUCK = "STUCK1";
+    private static final String BIRTH = "19990102";
+    private static final String RRN_BACK = "0000009";
+    private static final SimpleAuthPlan.Target TARGET = new SimpleAuthPlan.Target("sig", "칸");
+    private static final Set<IdentityCarrier> EVERY = EnumSet.allOf(IdentityCarrier.class);
+
+    @Autowired
+    SavedLogins savedLogins;
+
+    @Autowired
+    SavedLoginWorkLogs workLogs;
+
+    @Autowired
+    BrowserSavedLoginRepository repository;
+
+    @Autowired
+    BinaryCipher cipher;
+
+    @Autowired
+    Clock clock;
+
+    @Autowired
+    PlatformTransactionManager transactions;
+
+    @Autowired
+    AppUserRepository users;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    private final BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
+    private final SimpleAuthScreens screens = mock(SimpleAuthScreens.class);
+    private SavedIdentities identities;
+    private Long owner;
+
+
+    @BeforeEach
+    void setUp() {
+        identities = identities(workLogs);
+        String email = "identity-" + UUID.randomUUID() + "@example.com";
+        owner = users.save(AppUser.of(email, email, 1L, UserRole.MEMBER)).id();
+        CurrentUser user = new CurrentUser(owner, email, email, 1L, UserRole.MEMBER);
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(user, null, List.of()));
+    }
+
+
+    @AfterEach
+    void tearDown() {
+        SecurityContextHolder.clearContext();
+        jdbc.update("DELETE FROM work_log WHERE user_id = ?", owner);
+        jdbc.update("DELETE FROM browser_saved_login WHERE user_id = ?", owner);
+        jdbc.update("DELETE FROM app_user WHERE id = ?", owner);
+    }
+
+
+    private SavedIdentities identities(SavedLoginWorkLogs logs) {
+        return new SavedIdentities(savedLogins, cipher, repository, clock, new TransactionTemplate(transactions), logs);
+    }
+
+
+    private MockMvc mvc() {
+        return MockMvcBuilders.standaloneSetup(new MyIdentityController(identities, new CurrentUserProvider()))
+            .setControllerAdvice(new GlobalExceptionHandler())
+            .build();
+    }
+
+
+    private static SimpleAuthValues values(String... pairs) {
+        Map<String, byte[]> values = new LinkedHashMap<>();
+        for (int i = 0; i < pairs.length; i += 2) {
+            values.put(pairs[i], pairs[i + 1].getBytes(StandardCharsets.UTF_8));
+        }
+        return new SimpleAuthValues(values);
+    }
+
+
+    private static SimpleAuthValues full() {
+        return values("app", "가짜톡", "name", "가짜이름", "birth", BIRTH, "gender_digit", "1", "rrn_back", RRN_BACK, "phone", "010-0000-1234", "carrier", "SKT");
+    }
+
+
+    private SaveOutcome save(String site, SimpleAuthValues values) {
+        return identities.save(owner, site, values, EVERY, clock.instant());
+    }
+
+
+    /** 그 사이트의 인증 화면이다. 요청하면 승인 기다림이 되고, 화면을 보면 끝나 있다. */
+    private SimpleAuths screen(String host, SimpleAuthPlan plan) {
+        when(driver.open(browser(owner), STUCK)).thenReturn(Optional.of(new LoginTab("AUTH", host, () -> {
+        }, "https://" + host + "/auth", STUCK)));
+        when(screens.request(eq(browser(owner)), any(), eq(plan), anyString(), any()))
+            .thenReturn(Optional.of(new SimpleAuthRequested(1, "https://" + host + "/auth", "F1", false)));
+        when(screens.watch(eq(browser(owner)), any(), eq(plan), any())).thenReturn(SimpleAuthWatch.DONE);
+        return new SimpleAuths(driver, screens, identities, workLogs, mock(BrowserHumanHold.class), clock, mock(ApplicationEventPublisher.class));
+    }
+
+
+    private static SimpleAuthPlan plan(String host, SimpleAuthPlan.Field... fields) {
+        return new SimpleAuthPlan(host, List.of(new SimpleAuthPlan.Target("a1", "가짜톡"), new SimpleAuthPlan.Target("a2", "가짜패스")), List.of(fields), TARGET, null);
+    }
+
+
+    private static SimpleAuthPlan.Field field(String kind) {
+        return new SimpleAuthPlan.Field(kind, TARGET, List.of());
+    }
+
+
+    /** 요청에 넣은 값은 요청이 끝나면 지워지므로 넣는 순간에 글로 옮겨 둔다. */
+    private Map<String, String> captureFilled(SimpleAuthPlan plan, String host) {
+        Map<String, String> filled = new LinkedHashMap<>();
+        when(screens.request(eq(browser(owner)), any(), eq(plan), anyString(), any())).thenAnswer(call -> {
+            SimpleAuthValues given = call.getArgument(4);
+            given.fields().forEach(kind -> filled.put(kind, new String(given.get(kind).orElseThrow(), StandardCharsets.UTF_8)));
+            return Optional.of(new SimpleAuthRequested(1, "https://" + host + "/auth", "F1", false));
+        });
+        return filled;
+    }
+
+
+    @Test
+    @DisplayName("한 사이트에서 저장한 본인 정보로 처음 쓰는 다른 사이트의 간편인증이 묻지 않고 요청까지 간다")
+    void fillsAnotherSiteWithoutAsking() {
+        String host = "cert.other.example";
+        SimpleAuthPlan plan = plan(host, field("name"), new SimpleAuthPlan.Field("birth", TARGET, List.of(), 6), field("phone"),
+            new SimpleAuthPlan.Field("carrier", TARGET, List.of("SK텔레콤", "KT", "LG U+")));
+        assertThat(save("first.example", full())).isEqualTo(SaveOutcome.SAVED);
+        SimpleAuths auths = screen(host, plan);
+        Map<String, String> filled = captureFilled(plan, host);
+
+        assertThat(auths.auto(browser(owner), UUID.randomUUID(), "other.example", plan, STUCK, null)).isEqualTo(SimpleAuthAuto.REQUESTED);
+
+        assertThat(filled).containsEntry("name", "가짜이름").containsEntry("birth", "990102").containsEntry("phone", "01000001234")
+            .containsEntry("carrier", "SK텔레콤");
+        assertThat(summaries()).anyMatch(summary -> summary.contains("other.example") && summary.contains("본인 정보를 꺼냈다"))
+            .noneMatch(summary -> summary.contains("가짜이름") || summary.contains("01000001234"));
+    }
+
+
+    @Test
+    @DisplayName("빈 칸만 카드로 묻고, 받은 칸은 한 벌에 더해져 그다음 사이트에서는 묻지 않는다")
+    void asksOnlyEmptyFieldsAndKeepsThem() {
+        String host = "cert.other.example";
+        SimpleAuthPlan plan = plan(host, field("name"), field("phone"));
+        save("first.example", values("app", "가짜톡", "name", "가짜이름"));
+        SimpleAuths auths = screen(host, plan);
+        UUID card = UUID.randomUUID();
+
+        assertThat(auths.auto(browser(owner), card, "other.example", plan, STUCK, null)).isEqualTo(SimpleAuthAuto.NOT_SENT);
+        SimpleAuthCardState asked = auths.view(browser(owner), card, "other.example", plan);
+        assertThat(asked.fields()).extracting(SimpleAuthCardState.Field::kind).containsExactly("phone");
+        assertThat(asked.apps()).isEmpty();
+
+        auths.submit(browser(owner), card, "other.example", plan, STUCK, values("phone", "01000001234"), null);
+        assertThat(auths.view(browser(owner), card, "other.example", plan).step()).isEqualTo(Step.DONE);
+
+        assertThat(auths.auto(browser(owner), UUID.randomUUID(), "third.example", plan, STUCK, null)).isEqualTo(SimpleAuthAuto.REQUESTED);
+    }
+
+
+    @Test
+    @DisplayName("주민등록번호 뒷자리는 저장하지 않아, 묻는 사이트에서는 그 칸만 다시 묻는다")
+    void asksResidentNumberEveryTime() {
+        String host = "cert.other.example";
+        SimpleAuthPlan plan = plan(host, field("name"), field("rrn_back"));
+        save("first.example", full());
+        SimpleAuths auths = screen(host, plan);
+        UUID card = UUID.randomUUID();
+
+        assertThat(auths.auto(browser(owner), card, "other.example", plan, STUCK, null)).isEqualTo(SimpleAuthAuto.NOT_SENT);
+        assertThat(auths.view(browser(owner), card, "other.example", plan).fields()).extracting(SimpleAuthCardState.Field::kind).containsExactly("rrn_back");
+        assertThat(identities.open(owner, null, "other.example").orElseThrow().values().fields()).doesNotContain("rrn_back");
+    }
+
+
+    @Test
+    @DisplayName("지우거나 끈 본인 정보는 어느 사이트에서도 꺼내지 않고 브라우저에 넣지 않는다")
+    void doesNotUseDeletedOrDisabled() {
+        SimpleAuthPlan plan = plan("cert.other.example", field("name"));
+        SimpleAuths auths = screen("cert.other.example", plan);
+        save("first.example", full());
+
+        identities.setEnabled(owner, false);
+        assertThat(auths.auto(browser(owner), UUID.randomUUID(), "other.example", plan, STUCK, null)).isEqualTo(SimpleAuthAuto.NOT_SENT);
+        assertThat(save("first.example", full())).isEqualTo(SaveOutcome.DISABLED);
+
+        identities.setEnabled(owner, true);
+        identities.delete(owner);
+        assertThat(auths.auto(browser(owner), UUID.randomUUID(), "other.example", plan, STUCK, null)).isEqualTo(SimpleAuthAuto.NOT_SENT);
+        assertThat(identities.open(owner, null, "first.example")).isEmpty();
+        verify(screens, never()).request(any(), any(), any(), any(), any());
+        assertThat(sealed()).containsOnlyNulls();
+    }
+
+
+    @Test
+    @DisplayName("값을 꺼낸 뒤 지우거나 끄면 시도가 잡히지 않아 넣지 못하고, 승인을 기다리는 동안 지운 한 벌은 늦은 저장으로 되살아나지 않는다")
+    void deletedIdentityDoesNotComeBack() {
+        save("first.example", full());
+        Instant received = clock.instant();
+        assertThat(identities.open(owner, null, "other.example")).isPresent();
+        identities.delete(owner);
+
+        assertThat(identities.reserveAttempt(owner, "other.example", 3)).isFalse();
+        assertThat(identities.save(owner, "other.example", full(), EVERY, received)).isEqualTo(SaveOutcome.CHANGED);
+        assertThat(sealed()).containsOnlyNulls();
+        assertThat(save("other.example", full())).isEqualTo(SaveOutcome.SAVED);
+    }
+
+
+    @Test
+    @DisplayName("시도 상한은 사이트마다 따로 세어, 한 사이트가 상한에 닿아도 다른 사이트에는 쓸 수 있다")
+    void limitsAttemptsPerSite() {
+        save("first.example", full());
+
+        assertThat(identities.reserveAttempt(owner, "first.example", 2)).isTrue();
+        assertThat(identities.reserveAttempt(owner, "first.example", 2)).isTrue();
+        assertThat(identities.reserveAttempt(owner, "first.example", 2)).isFalse();
+        assertThat(identities.reserveAttempt(owner, "other.example", 2)).isTrue();
+        assertThat(identities.target(owner, "first.example").orElseThrow().recentAttempts()).isEqualTo(2);
+    }
+
+
+    @Test
+    @DisplayName("작업 기록을 남기지 못하면 값을 풀지 않는다. 꺼내기는 비고, 프로필에는 저장한 때만 보이며, 더하기는 하지 않는다")
+    void doesNotOpenWithoutWorkLog() {
+        save("first.example", full());
+        SavedLoginWorkLogs broken = mock(SavedLoginWorkLogs.class);
+        doThrow(new IllegalStateException("db")).when(broken).openingIdentity(any(), any(), any());
+        SavedIdentities withoutLog = identities(broken);
+
+        assertThat(withoutLog.open(owner, null, "other.example")).isEmpty();
+        assertThat(withoutLog.save(owner, "other.example", values("name", "다른이름"), EVERY, clock.instant())).isEqualTo(SaveOutcome.UNAVAILABLE);
+        assertThat(withoutLog.view(owner)).satisfies(view -> {
+            assertThat(view.name()).isEmpty();
+            assertThat(view.saved()).isEmpty();
+            assertThat(view.savedAt()).isNotNull();
+        });
+        assertThat(identities.view(owner).name()).isEqualTo("가짜이름");
+    }
+
+
+    @Test
+    @DisplayName("다른 사용자의 본인 정보는 꺼내지 못한다")
+    void otherUserCannotOpen() {
+        save("first.example", full());
+
+        assertThat(identities.target(owner + 1_000_000, "first.example")).isEmpty();
+        assertThat(identities.open(owner + 1_000_000, null, "first.example")).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("프로필은 이름, 휴대폰 뒤 네 자리, 인증 앱과 저장된 칸의 종류만 보이고, 생년월일과 주민등록번호 뒷자리는 응답과 DB 원문에 없다")
+    void showsOnlyVisibleFields() throws Exception {
+        save("first.example", full());
+
+        String body = mvc().perform(get(PATH))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.available").value(true))
+            .andExpect(jsonPath("$.enabled").value(true))
+            .andExpect(jsonPath("$.name").value("가짜이름"))
+            .andExpect(jsonPath("$.phoneLast4").value("1234"))
+            .andExpect(jsonPath("$.app").value("가짜톡"))
+            .andExpect(jsonPath("$.saved.length()").value(6))
+            .andExpect(matchesContract("platform"))
+            .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+
+        assertThat(body).doesNotContain(BIRTH, RRN_BACK, "0100000");
+        assertThat(sealed()).singleElement().asString().isNotBlank().doesNotContain(BIRTH, RRN_BACK, "가짜이름", "01000001234");
+        assertThat(savedLogins.list(owner).items()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("프로필에서 온 칸만 고치고, 틀린 칸이 섞이면 아무것도 바꾸지 않으며, 스위치가 꺼져 있어도 고친다")
+    void editsGivenFieldsOnly() throws Exception {
+        MockMvc mvc = mvc();
+        edit(mvc, "{\"name\":\"가짜이름\",\"phone\":\"010-0000-1234\",\"birth\":\"1999-01-02\",\"carrier\":\"LGU_MVNO\"}").andExpect(status().isOk())
+            .andExpect(jsonPath("$.phoneLast4").value("1234")).andExpect(jsonPath("$.saved.length()").value(4)).andExpect(matchesContract("platform"));
+        mvc.perform(put(PATH + "/enabled").contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":false}")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.enabled").value(false)).andExpect(jsonPath("$.name").value("가짜이름"));
+
+        edit(mvc, "{\"phone\":\"01000005678\"}").andExpect(status().isOk()).andExpect(jsonPath("$.name").value("가짜이름"))
+            .andExpect(jsonPath("$.phoneLast4").value("5678")).andExpect(jsonPath("$.enabled").value(false));
+
+        for (String bad : List.of("{\"name\":\"다른이름\",\"phone\":\"12\"}", "{\"rrn_back\":\"0000000\"}", "{\"birth\":\"990102\"}", "{}", "[]")) {
+            edit(mvc, bad).andExpect(status().isBadRequest());
+        }
+        mvc.perform(get(PATH)).andExpect(jsonPath("$.name").value("가짜이름")).andExpect(jsonPath("$.phoneLast4").value("5678"));
+    }
+
+
+    private static ResultActions edit(MockMvc mvc, String body) throws Exception {
+        return mvc.perform(patch(PATH).contentType(MediaType.APPLICATION_JSON).content(body.getBytes(StandardCharsets.UTF_8)));
+    }
+
+
+    @Test
+    @DisplayName("프로필에서 지우면 값이 모두 사라지고 스위치는 남으며, 저장한 것이 없어도 200 이다")
+    void deletesFromProfile() throws Exception {
+        save("first.example", full());
+        identities.setEnabled(owner, false);
+        MockMvc mvc = mvc();
+
+        for (int i = 0; i < 2; i++) {
+            mvc.perform(delete(PATH)).andExpect(status().isOk()).andExpect(jsonPath("$.saved.length()").value(0))
+                .andExpect(jsonPath("$.name").value("")).andExpect(jsonPath("$.enabled").value(false)).andExpect(matchesContract("platform"));
+        }
+        assertThat(sealed()).containsOnlyNulls();
+    }
+
+
+    @Test
+    @DisplayName("여러 사이트에서 저장해도 사용자마다 한 줄이고, 마지막에 쓴 앱으로 바뀐다")
+    void keepsOneRowPerUser() {
+        save("first.example", full());
+        assertThat(save("other.example", values("app", "가짜패스"))).isEqualTo(SaveOutcome.REPLACED);
+
+        assertThat(sealed()).hasSize(1);
+        assertThat(identities.view(owner)).satisfies(view -> {
+            assertThat(view.app()).isEqualTo("가짜패스");
+            assertThat(view.name()).isEqualTo("가짜이름");
+        });
+    }
+
+
+    private List<String> sealed() {
+        return jdbc.queryForList("SELECT identity_sealed FROM browser_saved_login WHERE user_id = ? AND kind = 'SIMPLE_AUTH'", String.class, owner);
+    }
+
+
+    private List<String> summaries() {
+        return jdbc.queryForList("SELECT summary FROM work_log WHERE user_id = ?", String.class, owner);
+    }
+}

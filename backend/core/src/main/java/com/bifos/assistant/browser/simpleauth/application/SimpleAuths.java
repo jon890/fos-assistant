@@ -22,6 +22,8 @@ import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthCardStat
 import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthCardState.Step;
 import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthUnconfirmed;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthValues;
+import com.bifos.assistant.browser.simpleauth.domain.type.IdentityCarrier;
+import com.bifos.assistant.browser.simpleauth.domain.type.IdentityKind;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
@@ -123,6 +125,8 @@ public class SimpleAuths {
         private boolean usedSaved;
         private Long workLogId;
         private String notice;
+        /** {@code pending} 을 카드로 받은 때다. */
+        private Instant receivedAt;
 
 
         private Entry(BrowserKey browserKey, String site, SimpleAuthPlan plan, Instant now) {
@@ -156,7 +160,7 @@ public class SimpleAuths {
         }
         Entry entry = entries.get(key);
         if (entry == null || !Objects.equals(entry.userId, browserKey.userId())) {
-            return SimpleAuthAsks.form(site, plan, null, true, identities.target(browserKey.userId(), site).filter(target -> target.loginHost().equals(plan.host())).isPresent(), null);
+            return SimpleAuthAsks.form(site, plan, null, true, identities.target(browserKey.userId(), site).isPresent(), null);
         }
         if (!entry.lock.tryLock()) {
             // 요청이 잠금을 쥔 동안의 읽기는 마지막으로 알던 단계를 돌려준다
@@ -219,12 +223,12 @@ public class SimpleAuths {
 
 
     /**
-     * 사람이 연 대화에서 저장한 본인 정보만으로 요청까지 한다(스펙 DECISION89). 저장한 줄이 없거나 이 화면의 호스트가 아니면 아무것도 하지 않는다.
+     * 사람이 연 대화에서 저장한 본인 정보만으로 요청까지 한다(스펙 DECISION89). 처음 쓰는 사이트도 같다. 저장한 것이 없거나 꺼졌으면 아무것도 하지 않는다.
      *
      * @return 요청했는가. 요청했거나 갔는지 모르면 카드는 승인 기다림으로 뜬다
      */
     public SimpleAuthAuto auto(BrowserKey browserKey, UUID key, String site, SimpleAuthPlan plan, String stuckTab, Long executionId) {
-        if (identities.target(browserKey.userId(), site).filter(target -> target.loginHost().equals(plan.host())).isEmpty()) {
+        if (identities.target(browserKey.userId(), site).isEmpty()) {
             return SimpleAuthAuto.NOT_SENT;
         }
         try {
@@ -241,13 +245,16 @@ public class SimpleAuths {
 
 
     private SimpleAuthCardState request(Entry entry, String stuckTab, SimpleAuthValues given, Long executionId) {
+        // 넣는 데 걸리는 동안 사용자가 한 벌을 지워도 알 수 있게, 값을 받은 때를 먼저 적는다
+        Instant receivedAt = clock.instant();
         SimpleAuthPlan plan = entry.plan;
         Set<String> kinds = plan.kinds();
         boolean needsSaved = !given.fields().containsAll(kinds) || given.get(SimpleAuthValues.APP).isEmpty();
         Optional<SavedIdentityOpened> opened = needsSaved ? openSaved(entry, executionId) : Optional.empty();
-        SimpleAuthValues merged = opened.map(saved -> given.orElse(saved.values())).orElseGet(() -> given.orElse(new SimpleAuthValues(Map.of())));
         SimpleAuthValues none = new SimpleAuthValues(Map.of());
-        SimpleAuthValues saved = opened.map(found -> none.orElse(found.values())).orElse(none);
+        // 저장한 한 벌을 이 화면이 받는 모양으로 바꾼다. 바꿀 수 없는 칸은 빠져 카드가 묻는다
+        SimpleAuthValues saved = opened.map(found -> IdentityValues.fitted(plan, found.values())).orElse(none);
+        SimpleAuthValues merged = given.orElse(saved);
         opened.ifPresent(found -> found.values().wipe());
         // 꺼낼 때 연 작업 기록을 이 호출이 끝냈거나 진행 기록에 넘겼는가. 도중에 던지면 실패로 끝낸다
         boolean settled = opened.isEmpty();
@@ -274,11 +281,11 @@ public class SimpleAuths {
                 open.release().close();
                 return false;
             });
-            // 인증 탭이 로그인 잠금을 쥔 뒤에 시도를 잡는다. 잠금이 있으면 끊기가 거절되므로, 여기서 쓸 수 있는 줄이면 넣는 동안 끊기지 않는다
+            // 인증 탭이 로그인 잠금을 쥔 뒤에 시도를 잡는다. 꺼낸 뒤 지우거나 끈 한 벌이면 여기서 잡히지 않아 넣지 않는다
             if (usedSaved && tab.isPresent() && !reserved(entry)) {
-                // 꺼낸 뒤 줄이 끊겼거나 다른 카드가 남은 시도를 먼저 잡았다. 저장값을 쓰지 않고 모든 칸과 앱을 사람에게 묻는다
+                // 꺼낸 뒤 한 벌을 지웠거나 껐거나 다른 카드가 남은 시도를 먼저 잡았다. 저장값을 쓰지 않고 모든 칸과 앱을 사람에게 묻는다
                 release(entry.browserKey, tab.get(), true);
-                identities.record(entry.userId, entry.site, SavedLoginEvent.BLOCKED, SavedLoginReason.RATE_LIMITED);
+                identities.record(entry.userId, SavedLoginEvent.BLOCKED, SavedLoginReason.RATE_LIMITED);
                 entry.missing = null;
                 entry.appMissing = true;
                 entry.savedSeen = false;
@@ -300,7 +307,9 @@ public class SimpleAuths {
             entry.app = app.get();
             entry.usedSaved = usedSaved;
             entry.workLogId = opened.map(SavedIdentityOpened::workLogId).orElse(null);
-            entry.pending = fresh ? merged.keeping(kinds, app.get().getBytes(StandardCharsets.UTF_8)) : null;
+            // 카드로 받은 값만 둔다. 저장한 값을 함께 두면 기다리는 동안 지운 것이 되살아난다
+            entry.pending = fresh ? storable(given.keeping(kinds, app.get().getBytes(StandardCharsets.UTF_8))) : null;
+            entry.receivedAt = receivedAt;
             entry.notice = requested.get().unsure() ? UNSURE : null;
             // 단계를 마지막에 바꾼다. 잠금 없이 단계를 읽는 쪽이 보낸 때와 안내를 함께 본다
             entry.step = Step.APPROVAL;
@@ -368,14 +377,14 @@ public class SimpleAuths {
     }
 
 
-    /** 저장한 본인 정보를 꺼낸다. 이 화면의 호스트에 저장한 줄이고 1시간 상한 안일 때만 푼다. 막았으면 기록을 남긴다. 시도는 넣기 직전에 따로 잡는다. */
+    /** 저장한 본인 정보를 꺼낸다. 이 사이트의 1시간 상한 안일 때만 푼다. 막았으면 기록을 남긴다. 시도는 넣기 직전에 따로 잡는다. */
     private Optional<SavedIdentityOpened> openSaved(Entry entry, Long executionId) {
         Optional<SavedIdentityTarget> target = identities.target(entry.userId, entry.site);
-        if (target.isEmpty() || !target.get().loginHost().equals(entry.plan.host())) {
+        if (target.isEmpty()) {
             return Optional.empty();
         }
         if (target.get().recentAttempts() >= BrowserRelogin.MAX_ATTEMPTS) {
-            identities.record(entry.userId, entry.site, SavedLoginEvent.BLOCKED, SavedLoginReason.RATE_LIMITED);
+            identities.record(entry.userId, SavedLoginEvent.BLOCKED, SavedLoginReason.RATE_LIMITED);
             return Optional.empty();
         }
         return identities.open(entry.userId, executionId, entry.site);
@@ -420,7 +429,7 @@ public class SimpleAuths {
         SaveOutcome outcome = null;
         try {
             if (entry.pending != null) {
-                outcome = identities.save(entry.userId, entry.site, entry.plan.host(), entry.pending);
+                outcome = identities.save(entry.userId, entry.site, entry.pending, offeredCarriers(entry.plan), entry.receivedAt);
                 entry.pending = null;
             }
         } catch (RuntimeException ex) {
@@ -434,6 +443,23 @@ public class SimpleAuths {
             entry.tab = null;
         }
         log.info("simple auth finished site={} outcome={}", entry.site, outcome);
+    }
+
+
+    /** 저장할 칸만 남기고 넘겨받은 값을 지운다. 주민등록번호 뒷자리는 승인을 기다리는 동안에도 들고 있지 않는다. */
+    private static SimpleAuthValues storable(SimpleAuthValues received) {
+        try {
+            return IdentityValues.storable(received);
+        } finally {
+            received.wipe();
+        }
+    }
+
+
+    /** 이 화면에서 고를 수 있는 통신사다. */
+    private static Set<IdentityCarrier> offeredCarriers(SimpleAuthPlan plan) {
+        return IdentityCarrier.offeredBy(plan.fields().stream().filter(field -> field.kind().equals(IdentityKind.CARRIER.field()))
+            .flatMap(field -> field.options().stream()).toList());
     }
 
 
@@ -495,7 +521,7 @@ public class SimpleAuths {
         }
         boolean done = result == WorkLogResult.DONE;
         try {
-            identities.record(entry.userId, entry.site, done ? SavedLoginEvent.USED : SavedLoginEvent.FAILED, done ? null : SavedLoginReason.TIMEOUT);
+            identities.record(entry.userId, done ? SavedLoginEvent.USED : SavedLoginEvent.FAILED, done ? null : SavedLoginReason.TIMEOUT);
             Optional.ofNullable(entry.workLogId).ifPresent(id -> workLogs.finished(id, result));
         } catch (RuntimeException ex) {
             log.warn("saved identity end record failed kind={}", ex.getClass().getSimpleName());
@@ -505,7 +531,7 @@ public class SimpleAuths {
 
     private void finishSaved(Entry entry, boolean usedSaved, Optional<SavedIdentityOpened> opened, boolean done) {
         if (usedSaved) {
-            identities.record(entry.userId, entry.site, done ? SavedLoginEvent.USED : SavedLoginEvent.FAILED, done ? null : SavedLoginReason.NEEDS_HUMAN);
+            identities.record(entry.userId, done ? SavedLoginEvent.USED : SavedLoginEvent.FAILED, done ? null : SavedLoginReason.NEEDS_HUMAN);
         }
         opened.ifPresent(saved -> workLogs.finished(saved.workLogId(), done ? WorkLogResult.DONE : WorkLogResult.FAILED));
     }

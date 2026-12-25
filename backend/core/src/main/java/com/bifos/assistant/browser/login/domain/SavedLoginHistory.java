@@ -34,6 +34,8 @@ public final class SavedLoginHistory {
 
     private final List<Day> days;
     private final List<Instant> attempts;
+    /** 여러 사이트에 쓰는 줄(본인 정보)의 시도다. 상한을 사이트마다 센다. */
+    private final List<SiteAttempt> siteAttempts;
 
 
     /**
@@ -59,22 +61,30 @@ public final class SavedLoginHistory {
         }
     }
 
+    /** 사이트 하나에 저장값을 넣은 시도다. */
+    private record SiteAttempt(String site, Instant at) {
+    }
+
     /** 저장하는 JSON 의 모양이다. 칸 이름이 저장되므로 바꾸지 않는다. */
-    private record Stored(List<StoredDay> days, List<String> attempts) {
+    private record Stored(List<StoredDay> days, List<String> attempts, List<StoredSiteAttempt> siteAttempts) {
+    }
+
+    private record StoredSiteAttempt(String site, String at) {
     }
 
     private record StoredDay(String day, String kind, String result, int count, String lastAt) {
     }
 
 
-    private SavedLoginHistory(List<Day> days, List<Instant> attempts) {
+    private SavedLoginHistory(List<Day> days, List<Instant> attempts, List<SiteAttempt> siteAttempts) {
         this.days = List.copyOf(days);
         this.attempts = List.copyOf(attempts);
+        this.siteAttempts = List.copyOf(siteAttempts);
     }
 
 
     public static SavedLoginHistory empty() {
-        return new SavedLoginHistory(List.of(), List.of());
+        return new SavedLoginHistory(List.of(), List.of(), List.of());
     }
 
 
@@ -97,7 +107,13 @@ public final class SavedLoginHistory {
         for (String at : Optional.ofNullable(stored.attempts()).orElse(List.of())) {
             readInstant(at).ifPresent(attempts::add);
         }
-        return new SavedLoginHistory(days, attempts);
+        List<SiteAttempt> siteAttempts = new ArrayList<>();
+        for (StoredSiteAttempt item : Optional.ofNullable(stored.siteAttempts()).orElse(List.of())) {
+            if (item != null && item.site() != null) {
+                readInstant(item.at()).ifPresent(at -> siteAttempts.add(new SiteAttempt(item.site(), at)));
+            }
+        }
+        return new SavedLoginHistory(days, attempts, siteAttempts);
     }
 
 
@@ -118,7 +134,7 @@ public final class SavedLoginHistory {
         if (!merged) {
             next.add(new Day(day, kind, result, 1, now));
         }
-        return new SavedLoginHistory(next, attempts).pruned(now);
+        return new SavedLoginHistory(next, attempts, siteAttempts).pruned(now);
     }
 
 
@@ -126,7 +142,21 @@ public final class SavedLoginHistory {
     public SavedLoginHistory attempt(Instant now) {
         List<Instant> next = new ArrayList<>(attempts);
         next.add(now);
-        return new SavedLoginHistory(days, next).pruned(now);
+        return new SavedLoginHistory(days, next, siteAttempts).pruned(now);
+    }
+
+
+    /** 그 사이트에 저장값을 넣은 시각을 더하고 1시간이 지난 시도를 뺀다. */
+    public SavedLoginHistory attempt(String site, Instant now) {
+        List<SiteAttempt> next = new ArrayList<>(siteAttempts);
+        next.add(new SiteAttempt(site, now));
+        return new SavedLoginHistory(days, attempts, next).pruned(now);
+    }
+
+
+    /** 최근 1시간 안에 그 사이트에 저장값을 넣은 횟수다. */
+    public int recentAttempts(String site, Instant now) {
+        return (int)pruned(now).siteAttempts.stream().filter(attempt -> attempt.site().equals(site)).count();
     }
 
 
@@ -140,12 +170,13 @@ public final class SavedLoginHistory {
     public SavedLoginHistory pruned(Instant now) {
         Instant attemptFrom = now.minus(ATTEMPT_WINDOW);
         List<Instant> keptAttempts = attempts.stream().filter(at -> at.isAfter(attemptFrom)).toList();
-        return new SavedLoginHistory(days, keptAttempts);
+        List<SiteAttempt> keptSiteAttempts = siteAttempts.stream().filter(attempt -> attempt.at().isAfter(attemptFrom)).toList();
+        return new SavedLoginHistory(days, keptAttempts, keptSiteAttempts);
     }
 
 
     public boolean isEmpty() {
-        return days.isEmpty() && attempts.isEmpty();
+        return days.isEmpty() && attempts.isEmpty() && siteAttempts.isEmpty();
     }
 
 
@@ -178,7 +209,8 @@ public final class SavedLoginHistory {
                 item.lastAt().toString()))
             .toList();
         List<String> storedAttempts = attempts.stream().map(Instant::toString).toList();
-        return JSON.writeValueAsString(new Stored(storedDays, storedAttempts));
+        return JSON.writeValueAsString(new Stored(storedDays, storedAttempts,
+            siteAttempts.stream().map(attempt -> new StoredSiteAttempt(attempt.site(), attempt.at().toString())).toList()));
     }
 
 

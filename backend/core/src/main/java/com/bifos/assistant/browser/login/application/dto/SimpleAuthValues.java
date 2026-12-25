@@ -64,6 +64,12 @@ public final class SimpleAuthValues {
     }
 
 
+    /** 받은 칸의 수다. 빈 칸도 센다. */
+    public int size() {
+        return values.size();
+    }
+
+
     /** 이 값에 없는 칸만 {@code other} 에서 가져온 새 값이다. 두 쪽의 바이트를 복사해 담으므로 원본은 각자 지운다. */
     public SimpleAuthValues orElse(SimpleAuthValues other) {
         Map<String, byte[]> merged = new LinkedHashMap<>();

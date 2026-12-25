@@ -77,6 +77,19 @@ class McpBrowserSimpleAuthRequestToolTest {
 
 
     @Test
+    @DisplayName("생년월일 칸은 화면이 여섯 자리를 묻는지 여덟 자리를 묻는지 함께 읽고, 자릿수를 적지 않은 옛 종류는 받지 않는다")
+    void readsAskedBirthDigits() {
+        String fields = """
+            {"apps": ["e3"], "fields": [{"ref": "e7", "kind": "%s"}], "submit": "e12"}
+            """;
+
+        assertThat(call(fields.formatted("birth6")).orElseThrow().request().fields()).containsExactly(new SimpleAuthRequest.Field("e7", "birth", 6));
+        assertThat(call(fields.formatted("birth8")).orElseThrow().request().fields()).containsExactly(new SimpleAuthRequest.Field("e7", "birth", 8));
+        assertThat(call(fields.formatted("birth"))).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("끼워진 화면의 요소 번호(f12e3)도 앱, 칸, 요청 단추, 여는 단추로 읽고, 도구 정의의 형식도 그 번호를 받는다")
     void readsFrameRefs() {
         McpBrowserSimpleAuthRequestTool tool = new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null, new ServiceTimeProperties("Asia/Seoul"));

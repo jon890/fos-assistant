@@ -175,7 +175,7 @@ public class SimpleAuthScreens {
                 // 고를 것이 없거나 같은 글의 선택지가 둘이면 카드가 고른 글로 하나를 정하지 못한다
                 return new SimpleAuthVerdict(SimpleAuthVerdict.Kind.REMOTE, null, site, "ambiguous_options");
             }
-            fields.add(new SimpleAuthPlan.Field(field.kind(), target(screen, element), element.tag().equals("select") ? choices : List.of()));
+            fields.add(new SimpleAuthPlan.Field(field.kind(), target(screen, element), element.tag().equals("select") ? choices : List.of(), field.digits()));
         }
         SimpleAuthPlan plan = new SimpleAuthPlan(digest.host(), apps, fields, target(screen, submit), opening);
         return new SimpleAuthVerdict(SimpleAuthVerdict.Kind.CARD, plan, site, null);
