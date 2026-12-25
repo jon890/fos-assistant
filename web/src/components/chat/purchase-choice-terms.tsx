@@ -16,6 +16,7 @@ import {
 import {
   chargeOf,
   combinationOf,
+  orderShipping,
   pointsBlocked,
   pointsLimit,
   pointsOver,
@@ -57,6 +58,7 @@ export function PurchaseChoiceTerms({
   const others = otherCombinations(choice, pick);
   const reason = defaultReason(choice, pick);
   const reward = total === null ? null : rewardOf(choice, pick);
+  const shipping = orderShipping(choice);
   return (
     <>
       <dl
@@ -66,11 +68,7 @@ export function PurchaseChoiceTerms({
         {terms.destination ? (
           <Row name="배송지">{terms.destination}</Row>
         ) : null}
-        {terms.shippingKrw !== undefined ? (
-          <Row name="배송비">
-            {terms.shippingKrw === 0 ? "무료" : won(terms.shippingKrw)}
-          </Row>
-        ) : null}
+        {shipping !== null ? <Row name="배송비">{shipping}</Row> : null}
         {discount > 0 ? (
           <Row name="할인" testId="purchase-choice-discount">
             -{won(discount)}

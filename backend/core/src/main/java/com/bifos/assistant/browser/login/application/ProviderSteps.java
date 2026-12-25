@@ -10,6 +10,7 @@ import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.domain.BrowserLoginLink;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
+import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.ProviderFill;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
@@ -27,6 +28,7 @@ import com.bifos.assistant.browser.login.domain.type.JudgeStatus;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.shared.error.FailureCause;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -55,6 +57,7 @@ public class ProviderSteps {
     private final SavedLoginFill fill;
     private final BrowserLoginLink service;
     private final LoginJudging judging;
+    private final BrowserOwnership owners;
     /** 기다리는 시간이다. 테스트가 줄인다. */
     private volatile Timing timing = Timing.DEFAULT;
 
@@ -155,11 +158,13 @@ public class ProviderSteps {
             if (!watch.ready()) {
                 return Optional.empty();
             }
+            Optional<Instant> inputBefore = screenInput(entry.userId);
             entry.pressed();
             if (!elements.pressLabel(browserKey, entry.tab, entry.site, chosen.name(), chosen.label())) {
                 return Optional.empty();
             }
             entry.choseProvider(new ProviderStage(chosen, options, before.get().timeOrigin(), userSelected));
+            entry.provider.inputBefore = inputBefore;
             log.info("provider login pressed site={}", entry.site);
             return Optional.of(follow(entry, browser, watch, count));
         }
@@ -225,6 +230,7 @@ public class ProviderSteps {
      * 판단으로 정한다.
      */
     Judged settle(LoginEntry entry, Judged given) {
+        noteScreenInput(entry);
         if (entry.provider == null) {
             return given;
         }
@@ -233,6 +239,23 @@ public class ProviderSteps {
             place(entry, running.browser().id());
         });
         return notEnded(given);
+    }
+
+
+    /** 사람이 원격 화면에 마지막으로 입력한 시각이다. 이 카드의 "화면 열기" 가 아닌 다른 화면의 입력도 든다. */
+    Optional<Instant> screenInput(Long userId) {
+        return owners.lastHumanInput(userId);
+    }
+
+
+    /**
+     * 간편 로그인 단추를 누른 뒤 사람이 이 카드의 "화면 열기" 가 아닌 다른 카드의 화면으로 입력했는지 본다. 입력했으면 이 카드에서 원격 화면을 연 것과 같이 적어, 사람이 진행한
+     * 화면을 새로 열지 않는다. 그 입력으로 끝난 로그인에 카드의 값을 저장하지 않는 것은 {@link LoginEntry} 가 입력 시각으로 지킨다.
+     */
+    private void noteScreenInput(LoginEntry entry) {
+        if (entry.provider != null && !entry.provider.inputBefore.equals(screenInput(entry.userId))) {
+            entry.provider.screenUsed = true;
+        }
     }
 
 
@@ -667,6 +690,8 @@ public class ProviderSteps {
      */
     private boolean account(LoginEntry entry, LoginTab found, Long browserId, boolean wanted) {
         ProviderStage stage = entry.provider;
+        // 판단하는 동안 사람이 입력했을 수 있어 새로 열기 직전에 다시 본다
+        noteScreenInput(entry);
         boolean reopen = wanted && !stage.screenUsed;
         // 같은 탭이 제공자로 옮겨 갔으면 로그인 탭의 처음 주소는 원래 사이트다. 지금 탭에 열린 주소로 계정 사이트를 정한다
         String url = urlOf(entry, found);

@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.login.application;
 
 import com.bifos.assistant.browser.login.application.dto.ReceivedLogin;
+import com.bifos.assistant.browser.login.application.dto.ValueSavingState;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.login.application.dto.LoginCardMarks;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
@@ -43,6 +44,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.Stream;
@@ -117,6 +119,8 @@ final class LoginEntry {
     boolean child;
     /** 비서가 로그인 카드를 요청해 시작한 저장 로그인 시도인가. */
     volatile boolean loginRequested;
+    /** 사람이 원격 화면에 마지막으로 입력한 시각을 읽는다({@link ProviderSteps#screenInput}). 카드의 진행 기록에만 붙인다. 붙이지 않았으면 알 수 없는 것이라 null 이다. */
+    Supplier<Optional<Instant>> screenInput;
     /** 기억한 간편 로그인 단추의 글이다. 다시 로그인이나 접힌 단추를 펼칠 때 판단에 맥락으로 준다. 없으면 null 이다. */
     String remembered;
     /** 사람이 「다 했어요」 로 원격 화면을 돌려준 횟수다. 판단의 키에 들어가, 사람이 만진 화면에 앞 판단을 다시 쓰지 않게 한다. */
@@ -172,6 +176,8 @@ final class LoginEntry {
     boolean screenWithoutFields;
     /** 원격 화면을 저장 없이 마쳤다. 카드 닫기가 승인 완료 저장을 하지 않는다. */
     boolean unsaved;
+    /** 로그인이 끝난 순간의 저장 상태다. 값은 없다. 끝난 카드마다 실어, 응답이 나가기 전에 카드가 닫혀도 안내가 달라지지 않게 한다. 끝나지 않았으면 null 이다. */
+    ValueSavingState endedSaving;
     /**
      * 판단이 로그인됐는지 확인하지 못했는데 사람이 그대로 이어서 하기를 골랐다. 카드 닫기가 다시 판단하거나 받은 값을 저장하지 않고 작업 주소로만 돌아간다.
      */
@@ -444,6 +450,7 @@ final class LoginEntry {
             provider.screenUsed = true;
         }
         firstWaiting = false;
+        refuseReturned();
         valuesDoubted |= !accepted();
     }
 
@@ -642,17 +649,84 @@ final class LoginEntry {
     }
 
 
-    /** 사이트가 마지막에 낸 값을 틀렸다고 했거나 낸 칸을 다시 물었다. 나중에 저장할 값이 그 값이면 저장하지 않는다. */
+    /** 사이트가 마지막에 낸 값을 틀렸다고 했거나 새로 연 화면이 낸 칸을 다시 물었다. 나중에 저장할 값이나 계정 사이트에서 앞서 통과한 값이 그 값이면 저장하지 않는다. */
     void wrong() {
+        refused(ReceivedLogin.State.WRONG);
+        if (provider != null && current != null && current.state() == ReceivedLogin.State.WRONG && provider.isAccount(current.site())) {
+            provider.row(current.site()).wrong(current);
+        }
+    }
+
+
+    /**
+     * 제출한 화면이 새로 열리지 않은 채 낸 칸이 글 없이 그대로 보인다. 응답이 느린 사이트일 수 있어 틀렸다고 확정하지 않는다({@link ReceivedLogin.State#RETURNED}).
+     * 이미 틀렸다고 나온 값은 그대로 둔다.
+     */
+    void returnedInPlace() {
+        if (current != null && current.state() == ReceivedLogin.State.SUBMITTED) {
+            refused(ReceivedLogin.State.RETURNED);
+        }
+    }
+
+
+    /** 글 없이 돌아온 채 결과를 모르는 값을 쥐고 있는가. */
+    boolean awaitsAnswer() {
+        return current != null && current.state() == ReceivedLogin.State.RETURNED;
+    }
+
+
+    /** 글 없이 돌아온 값의 결과를 앞으로도 알 수 없다. 틀린 값으로 확정해, 뒤에 로그인이 끝나도 저장하지 않는다. */
+    void refuseReturned() {
+        answerReturned(ReceivedLogin.State.WRONG);
+    }
+
+
+    /**
+     * 새로 낸 값 없이 로그인이 끝났거나, 계정 단계를 지났거나, 사이트가 값을 받아들인 단계로 넘어갔다. 글 없이 돌아온 줄 알았던 값은 응답이 느렸을 뿐 통과한 값이다. 값을 낸 뒤 사람이 어느 원격 화면에든 입력했으면
+     * 그 입력으로 끝났을 수 있어 틀린 값으로 확정한다.
+     */
+    private void passReturned() {
+        if (awaitsAnswer()) {
+            answerReturned(typedSince(current.at()) ? ReceivedLogin.State.WRONG : ReceivedLogin.State.SUBMITTED);
+        }
+    }
+
+
+    /** 판단으로 단계를 정한 뒤 부른다. 인증번호나 승인처럼 사이트가 값을 받아들인 단계면 글 없이 돌아온 줄 알았던 값의 결과를 여기서 정한다. 뒤에 다시 요청하거나 화면을 열어도 맞는 값을 잃지 않는다. */
+    void passOnceAccepted() {
+        if (accepted()) {
+            passReturned();
+        }
+    }
+
+
+    /** 그때나 그 뒤에 사람이 원격 화면에 입력했는가. 시각을 알 수 없으면 참이다. */
+    private boolean typedSince(Instant at) {
+        return screenInput == null || at == null || screenInput.get().filter(input -> !input.isBefore(at)).isPresent();
+    }
+
+
+    private void answerReturned(ReceivedLogin.State answer) {
+        if (awaitsAnswer()) {
+            ReceivedLogin last = current;
+            current = last.answered(answer);
+            last.wipe();
+        }
+    }
+
+
+    private void refused(ReceivedLogin.State answer) {
         ReceivedLogin last = current;
         if (last == null || !last.from(workingSite())) {
             return;
         }
         ReceivedLogin kept = unfinished.get(LoginSites.key(last.site()));
-        if (kept != null && kept.covers(last)) {
+        ReceivedLogin asked = provider == null ? last.copy() : provider.withAccountUsername(last);
+        if (kept != null && kept.covers(asked)) {
             dropUnfinished(last.site());
         }
-        current = last.answered(ReceivedLogin.State.WRONG);
+        asked.wipe();
+        current = last.answered(answer);
         last.wipe();
     }
 
@@ -678,7 +752,7 @@ final class LoginEntry {
         if (last == null) {
             return;
         }
-        if (!newPassword && last.whole() && last.state() != ReceivedLogin.State.WRONG) {
+        if (!newPassword && last.whole() && !last.refused()) {
             keepUnfinished(last);
         }
         last.wipe();
@@ -720,6 +794,7 @@ final class LoginEntry {
      */
     List<ReceivedLogin> finishedWith() {
         List<ReceivedLogin> finished = new ArrayList<>();
+        passReturned();
         if (provider == null) {
             // 판단 전 카드로 받은 값은 빈 저장 후보에만 채운다. 사이트가 아이디를 기억해 비밀번호만 제출한 로그인도 받은 아이디로 저장한다
             useHeld(valuesSite());
@@ -1127,8 +1202,9 @@ final class LoginEntry {
     /**
      * 사람이 낸 값을 사이트에 넣고 제출했거나 원격 화면에서 감지했다. 같은 사이트에서 앞서 낸 값에 이어 붙이고({@link ReceivedLogin#after}), 다른 사이트의 값이면
      * 계정 사이트의 자리로 옮기거나 지운다. 새 값이 앞서 넣은 저장값을 대신하므로 저장값 확인 표시도 지운다. 새 값이 10분이 지나 지워진 뒤 끝나도 넣었던 저장값을
-     * 확인된 것으로 기록하지 않게 하려는 것이다. 비밀번호 없이 다른 아이디만 냈으면 쥔 값과 그 아이디의 것이 아닌 저장값 확인 표시도 지운다. 휴대폰 승인처럼
-     * 비밀번호를 내지 않고 끝나면 새 아이디가 앞 계정의 비밀번호와 한 쌍으로 저장되기 때문이다.
+     * 확인된 것으로 기록하지 않게 하려는 것이다. 같은 사이트에 아이디만 냈어도, 그 아이디가 저장값과 같아도 지운다. 사이트가 아이디부터 다시 물은 새 시도라 휴대폰 승인처럼
+     * 비밀번호를 내지 않고 끝나면 저장한 비밀번호로 끝난 것이 아니다. 비밀번호 없이 다른 아이디만 냈으면 쥔 값도 지운다. 새 아이디가 앞 계정의 비밀번호와 한 쌍으로
+     * 저장되기 때문이다.
      */
     void submitted(ReceivedLogin login) {
         if (current != null && !current.from(login.site())) {
@@ -1140,7 +1216,7 @@ final class LoginEntry {
         if (alone && held != null && held.username() != null && !Arrays.equals(held.username(), login.username())) {
             dropHeld();
         }
-        if (!alone || login.from(savedValuesSite) && !Arrays.equals(savedUsername, login.username())) {
+        if (!alone || login.from(savedValuesSite)) {
             savedValuesSite = null;
         }
         ReceivedLogin before = current;
@@ -1253,6 +1329,9 @@ final class LoginEntry {
         dropDoubted();
         // 값을 낸 뒤 계정 로그인 탭이 다른 등록 도메인으로 바뀌었을 수 있다. 지금 계정 사이트가 아니라 값을 받은 사이트의 줄에 둔다
         boolean mine = current == null || provider.isAccount(current.site());
+        if (mine) {
+            passReturned();
+        }
         String receivedSite = current != null ? current.site() : provider.accountSite;
         Captured capturedValues = captured.get();
         // 돌아온 사이트 화면에 감지를 건 뒤 받은 값은 원래 사이트의 것이라 감지에 남긴다

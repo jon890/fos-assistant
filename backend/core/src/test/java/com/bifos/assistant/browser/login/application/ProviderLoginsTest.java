@@ -1,6 +1,10 @@
 package com.bifos.assistant.browser.login.application;
 
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import com.bifos.assistant.browser.lock.application.BrowserOwnership;
+import com.bifos.assistant.browser.login.application.dto.LoginTab;
+import com.bifos.assistant.browser.login.domain.LoginForm;
+import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.application.BrowserWorkPages;
 import com.bifos.assistant.browser.login.application.port.LoginCardBlocks;
 import com.bifos.assistant.browser.login.application.port.LoginKeepRecords;
@@ -142,6 +146,7 @@ class ProviderLoginsTest {
     private final FakeCdp cdp = new FakeCdp();
     private final BrowserLoginHold loginHold = new BrowserLoginHold();
     private final SavedLogins saved = mock(SavedLogins.class);
+    private final BrowserOwnership humans = mock(BrowserOwnership.class);
     private final LoginSubmitWatch watcher = mock(LoginSubmitWatch.class);
     /** 원격 화면의 제출 감지가 받은 값을 넘길 곳이다. */
     private volatile Consumer<LoginValues> captured;
@@ -261,7 +266,7 @@ class ProviderLoginsTest {
         }), cards, JudgeDoubles.NOW, JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class), judgeClock);
         LoginFill loginFill = new LoginFill(driver, judging, reads, service);
         SavedLoginFill fill = new SavedLoginFill(saved, JudgeDoubles.saving(saved), driver, workLogs, elements, judging, loginFill, mock(LoginKeepRecords.class));
-        steps = new ProviderSteps(tabs, loginHold, new BrowserUsage(), driver, elements, fill, service, judging);
+        steps = new ProviderSteps(tabs, loginHold, new BrowserUsage(), driver, elements, fill, service, judging, humans);
         steps.timing(Duration.ofMillis(5), Duration.ofMillis(40), Duration.ofMillis(80), Duration.ofMillis(1500));
         logins = new BrowserLogins(driver, judging, loginFill, watcher, mock(LoginKeepRecords.class), cards, steps, Clock.systemUTC());
         when(watcher.watch(eq(browser(OWNER)), any(), any())).thenAnswer(call -> {
@@ -810,6 +815,47 @@ class ProviderLoginsTest {
         assertThat(state.step()).isEqualTo(LoginStep.REJECTED);
         assertThat(state.provider().site()).isEqualTo("wrong-id.org");
         assertThat(judgeInputs.getLast()).as("다시 한 판단에도 값을 냈다고 알린다").contains("\"submitted\":true");
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("간편 로그인 단추를 누른 뒤 사람이 다른 원격 화면에서 입력한 제공자 창은 카드 읽기가 새로 열지 않고, 누르기 전의 입력뿐이면 새로 연다")
+    void windowTypedOnOtherScreenIsNotReopened(boolean typedAfter) {
+        Instant before = Instant.parse("2026-12-25T00:00:00Z");
+        when(humans.lastHumanInput(OWNER)).thenReturn(Optional.of(before));
+        failedJudges.set(100);
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        failedJudges.set(0);
+        if (typedAfter) {
+            when(humans.lastHumanInput(OWNER)).thenReturn(Optional.of(before.plusSeconds(5)));
+        }
+        // 앞의 실패 횟수와 무관하게 새 화면으로 다시 판단하게 한다
+        pages.put(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password", "code"), List.of()));
+        card();
+        LoginCardState state = card();
+
+        assertThat(service.requests(Action.REOPEN).stream().anyMatch(request -> POPUP.equals(request.get("tabId")))).isEqualTo(!typedAfter);
+        assertThat(state.fields().contains("password")).isEqualTo(!typedAfter);
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("글 없이 돌아온 값의 결과를 모르는 동안 사람이 다른 카드의 화면에 입력하면 로그인이 끝나도 그 값을 저장하지 않고, 입력하지 않았으면 저장한다")
+    void returnedValuesAreRefusedWhenPersonTypes(boolean typed) {
+        LoginEntry entry = new LoginEntry(browser(OWNER), Instant.parse("2026-12-25T00:00:00Z"));
+        entry.site = "example.com";
+        entry.tab = new LoginTab(LOGIN_TAB, "www.shop.example.com", () -> {
+        }, SITE_LOGIN);
+        entry.submitted(JudgeDoubles.sent("example.com", "www.shop.example.com", USER, SECRET, Instant.parse("2026-12-25T00:00:00Z")));
+        entry.returnedInPlace();
+        entry.screenInput = () -> typed ? Optional.of(Instant.parse("2026-12-25T00:00:05Z")) : Optional.empty();
+
+        steps.settle(entry, new Judged(LoginStep.UNKNOWN, null, LoginForm.Progress.FRESH));
+
+        assertThat(entry.finishedWith()).hasSize(typed ? 0 : 1);
     }
 
 

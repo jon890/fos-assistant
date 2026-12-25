@@ -6,6 +6,7 @@ import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerView;
 import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
 import com.bifos.assistant.browser.lock.application.port.BrowserOwnerLabels;
 import com.bifos.assistant.browser.login.application.ReloginGate;
+import java.time.Instant;
 import java.util.Optional;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
@@ -130,6 +131,14 @@ public class BrowserOwnership {
     /** 사람이 카드에서 원격 화면을 열었다. 카드 종류와 상관없이 이때부터 10분을 다시 세고 주인을 다시 읽어, 뜬 지 오래된 카드의 화면에도 입력이 들어가게 한다. 승인한 실행이 도는 동안은 보기 전용으로 연다. */
     public void screenOpened(Long userId) {
         charge.screenOpened(userId);
+    }
+
+
+    /**
+     * 사람이 원격 화면에 마지막으로 입력한 시각이다. 어느 화면으로 넣었든 세고, 카드가 닫혀도 지우지 않는다. 서버가 켜진 뒤 입력이 없었으면 빈 값이다.
+     */
+    public Optional<Instant> lastHumanInput(Long userId) {
+        return turns.lastHumanInput(userId);
     }
 
 

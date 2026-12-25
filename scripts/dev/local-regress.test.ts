@@ -330,6 +330,24 @@ test("--changed 는 시나리오를 정의한 파일과 참조한 문항의 파�
   assert.ok(!touches(scenario, ["web/src/a.ts"]));
 });
 
+test("화면 읽기 안내를 줄이는 조건을 고치면 --changed 가 안내 시나리오를 고른다", () => {
+  const scenarios = loadScenarios().filter((scenario) =>
+    ["browser-notice", "browser-notice-follow-up"].includes(scenario.name),
+  );
+  assert.equal(scenarios.length, 2);
+  const mcp = "backend/core/src/main/java/com/bifos/assistant/mcp/";
+  for (const scenario of scenarios)
+    for (const file of [
+      `${mcp}application/McpBrowserTabTools.java`,
+      `${mcp}browser/application/BrowserReadNotices.java`,
+      `${mcp}domain/ToolResultSize.java`,
+      "hermes/plugins/fos-ctx/context.py",
+    ]) {
+      assert.ok(existsSync(join(import.meta.dirname, "../..", file)), file);
+      assert.ok(touches(scenario, [file]), `${scenario.name}: ${file}`);
+    }
+});
+
 test("로컬 묶음은 고른 문항만 담으며 다른 묶음의 문항을 재사용해도 로컬 판정을 유지한다", () => {
   const { files } = readQualityBundles();
   const browser = JSON.parse(files.get("local-browser-retry-address.json")!);
