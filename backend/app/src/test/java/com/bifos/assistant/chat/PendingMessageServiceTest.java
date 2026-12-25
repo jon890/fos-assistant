@@ -253,11 +253,16 @@ class PendingMessageServiceTest {
     void keepsCardMarkThroughStoredQueue() {
         PendingMessages queue = PendingMessages.EMPTY
             .append("사람이 쓴 글", Instant.parse("2026-12-03T01:00:00Z"))
-            .append("카드가 만든 글", Instant.parse("2026-12-03T01:00:01Z"), null, null, PlanEdit.NONE, TextSource.CARD, false);
+            .append("카드가 만든 글", Instant.parse("2026-12-03T01:00:01Z"), null, null, PlanEdit.NONE, TextSource.CARD, 7L, false);
 
         PendingMessages read = PendingMessageStore.decode(PendingMessageStore.encode(queue));
 
         assertThat(read.questionParts().parts()).extracting(SentParts.Part::card).containsExactly(null, true);
+        assertThat(read.questionParts().continuedExecutionIds()).as("사람이 쓴 글이 함께 있으면 새 부탁이다").isEmpty();
+        PendingMessages cards = PendingMessageStore.decode(PendingMessageStore.encode(read.without(List.of(read.items().getFirst().id()))));
+        assertThat(cards.questionParts().continuedExecutionIds()).as("카드 글만 남으면 그 카드의 실행을 잇는다").containsExactly(7L);
+        assertThat(cards.prependCarried(List.of(new PendingMessages.Carried(31L, "답 중에 쓴 글", false)), Instant.parse("2026-12-03T01:00:02Z"))
+            .questionParts().continuedExecutionIds()).as("이미 보인 사람의 말풍선과 함께 가도 새 부탁이다").isEmpty();
     }
 
 
