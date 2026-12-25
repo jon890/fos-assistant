@@ -660,7 +660,7 @@ project(":core") {
         "PurchaseApprovalView", "PurchasePointsMode", "PurchaseApprovalStatus", "PurchaseFact",
         "PurchaseChoiceGroup", "PurchaseChoiceOption", "PurchasePointChoice", "PurchaseCardChoice",
         "MessageFile", "MessageFileType",
-        "FollowUpView", "FollowUpStatusView", "FollowUpConfirmView", "FollowUpConfirmState",
+        "FollowUpProposalView", "FollowUpView", "FollowUpStatusView", "FollowUpConfirmView", "FollowUpConfirmState",
         "FollowUpStartView", "FollowUpStartOutcome",
         "ToolsetView", "ToolsetsView", "ToolsetTier",
     )

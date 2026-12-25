@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.fail;
 
+import com.bifos.assistant.followup.domain.ProposalText;
+import com.bifos.assistant.chat.turn.application.TurnQuestions;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
@@ -86,6 +88,8 @@ class FollowUpStartTest {
 
     private static final Duration WAIT_LIMIT = Duration.ofSeconds(10);
     private static final String START_TEXT = "평문-표식-7711 이번 달 명세서를 정리해 줘";
+    private static final ProposalText TEXT = new ProposalText("반납일이 금요일이에요.", "Gmail", "목요일 저녁 7시에 알림을 보내 드려요.",
+        "목요일 저녁 7시에 책 반납을 알려 줘");
     private static final String ASK_ANSWER = "기간을 골라 주세요.\n<ask>\n<question header=\"기간\">언제까지 볼까요?</question>\n"
         + "<option>이번 달</option>\n<option>지난달</option>\n</ask>";
 
@@ -118,6 +122,9 @@ class FollowUpStartTest {
 
     @Autowired
     ChatService chat;
+
+    @Autowired
+    TurnQuestions questions;
 
     @Autowired
     PendingMessageService pending;
@@ -220,18 +227,83 @@ class FollowUpStartTest {
 
 
     @Test
-    @DisplayName("예약 실행이 제안으로 남긴 할 일에도 글이 붙고, 받아들이기 전에는 보이지 않고 시작하지 못한다")
-    void attachesToProposalAndWaitsForAccept() {
+    @DisplayName("예약 작업에 저장한 글은 그 실행이 남긴 제안에 붙지 않아, 받아들여도 시작 글이 없고 누르지 못한다")
+    void savedTextNeverAttachesToProposal() {
         AgentExecution run = scheduledRun(START_TEXT);
-        followUps.propose(owner, room.id(), run.id(), "명세서 확인", null, false);
+        followUps.propose(owner, room.id(), run.id(), "명세서 확인", null, false, null);
         FollowUpSnapshot proposed = row("명세서 확인");
 
         assertThat(proposed.status()).isEqualTo(FollowUpStatus.PROPOSED);
         assertThat(proposed.startText()).isNull();
+        assertThat(proposed.proposal()).isNull();
         assertCode(() -> starts.start(owner, proposed.publicId()), ErrorCode.FOLLOW_UP_STATE_CONFLICT);
-
-        assertThat(followUps.accept(owner, proposed.publicId()).startText()).isEqualTo(START_TEXT);
+        assertThat(followUps.accept(owner, proposed.publicId()).startText()).isNull();
         finish(run);
+    }
+
+
+    @Test
+    @DisplayName("비서의 제안은 카드에 보인 시작 글을 그대로 보내며 한 번에 받아들이고 시작하고, 보낸 메시지에 비서가 쓴 글이라는 표시가 남는다")
+    void proposalAcceptsAndStartsAtOnce() {
+        UUID id = proposal();
+        FollowUpSnapshot shown = row("책 반납을 다시 알려 드릴까요?");
+        assertThat(shown.startText()).isEqualTo(TEXT.startText());
+        assertThat(shown.proposal().offer()).isEqualTo(TEXT.offer());
+
+        assertThat(starts.start(owner, id)).isEqualTo(new FollowUpStart(true, room.publicId()));
+        awaitSent(1);
+
+        assertThat(userTexts()).containsExactly(TEXT.startText());
+        FollowUpSnapshot opened = row("책 반납을 다시 알려 드릴까요?");
+        assertThat(opened.status()).isEqualTo(FollowUpStatus.OPEN);
+        assertThat(opened.proposal()).as("시작 표시를 적어도 카드 글이 남는다").isNotNull();
+        assertThat(sent().getLast().sentParts().resumes()).singleElement().satisfies(ref -> assertThat(ref.proposed()).isTrue());
+        assertThat(questions.outsideTextArrived(room.id(), null)).as("비서가 쓴 글은 바깥 글처럼 본다").isTrue();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM decision_feedback_event WHERE user_id = ? AND event_type = 'ACCEPTED'", Long.class, owner.id()))
+            .isEqualTo(1);
+    }
+
+
+    @Test
+    @DisplayName("사용자가 예약 작업에 저장한 글로 시작한 일은 사용자가 쓴 글이라 바깥 글로 보지 않는다")
+    void savedTextIsNotOutsideText() {
+        startedRun(startable());
+
+        assertThat(questions.outsideTextArrived(room.id(), null)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("거절했거나 만료된 제안은 누르지 못하고 아무 글도 보내지 않는다")
+    void refusesRejectedAndExpiredProposal() {
+        UUID rejected = proposal();
+        followUps.reject(owner, rejected);
+        assertCode(() -> starts.start(owner, rejected), ErrorCode.FOLLOW_UP_STATE_CONFLICT);
+
+        jdbc.update("DELETE FROM follow_up WHERE user_id = ?", owner.id());
+        UUID expired = proposal();
+        jdbc.update("UPDATE follow_up SET expires_at = created_at, open_marker = NULL WHERE public_id = ?", FinishedWorkFixture.bytes(expired));
+        // 만든 시각은 데이터베이스가 반올림한다. 멈춘 시계를 옮겨 이미 지난 시각으로 만든다
+        clock.set(clock.instant().plusSeconds(1));
+        assertCode(() -> starts.start(owner, expired), ErrorCode.FOLLOW_UP_STATE_CONFLICT);
+        assertThat(userTexts()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("제안을 눌렀는데 대기 줄이 가득 차면 받아들이기도 되돌아가 제안 그대로 남고, 자리가 나면 시작한다")
+    void fullQueueKeepsProposal() {
+        UUID id = proposal();
+        for (int index = 0; index < 5; index++) {
+            PendingQueueFixtures.queue(pendingRows, room.id(), "글 " + index, true, Instant.now());
+        }
+
+        assertCode(() -> starts.start(owner, id), ErrorCode.PENDING_QUEUE_FULL);
+
+        assertThat(row("책 반납을 다시 알려 드릴까요?").status()).isEqualTo(FollowUpStatus.PROPOSED);
+        PendingQueueFixtures.clearAll(jdbc);
+        assertThat(starts.start(owner, id).started()).isTrue();
+        awaitSent(1);
     }
 
 
@@ -316,11 +388,12 @@ class FollowUpStartTest {
     }
 
 
-    @Test
+    @ParameterizedTest(name = "비서의 제안={0}")
+    @ValueSource(booleans = {false, true})
     @MysqlCase(MysqlCase.Reason.ROW_LOCK)
-    @DisplayName("같은 할 일을 동시에 두 번 눌러도 시작은 한 번이고 메시지는 하나다")
-    void concurrentPressesSendOnce() throws Exception {
-        UUID id = startable();
+    @DisplayName("같은 할 일이나 제안을 동시에 두 번 눌러도 시작은 한 번이고 메시지는 하나다")
+    void concurrentPressesSendOnce(boolean proposed) throws Exception {
+        UUID id = proposed ? proposal() : startable();
         stub().holdSubmits();
         CountDownLatch ready = new CountDownLatch(2);
 
@@ -335,22 +408,22 @@ class FollowUpStartTest {
         assertThat(answers).extracting(FollowUpStart::conversationId).containsOnly(room.publicId());
         stub().releaseSubmits();
         awaitIdle();
-        assertThat(userTexts()).containsExactly(START_TEXT);
+        assertThat(userTexts()).containsExactly(proposed ? TEXT.startText() : START_TEXT);
         assertThat(pendingRows.read(room.id()).items()).isEmpty();
     }
 
 
     @Test
     @MysqlCase(MysqlCase.Reason.ROW_LOCK)
-    @DisplayName("한 예약 실행이 할 일 둘을 동시에 제안해도 글은 하나에만 붙는다")
-    void concurrentProposalsAttachOnce() throws Exception {
+    @DisplayName("한 예약 실행이 할 일 둘을 동시에 적어도 글은 하나에만 붙는다")
+    void concurrentOpensAttachOnce() throws Exception {
         AgentExecution run = scheduledRun(START_TEXT);
         CountDownLatch ready = new CountDownLatch(2);
 
         together(() -> {
             ready.countDown();
             assertThat(ready.await(WAIT_LIMIT.toSeconds(), TimeUnit.SECONDS)).isTrue();
-            return followUps.propose(owner, room.id(), run.id(), "할 일 " + UUID.randomUUID(), null, false);
+            return open(run, "할 일 " + UUID.randomUUID());
         });
 
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM follow_up WHERE user_id = ?", Long.class, owner.id())).isEqualTo(2);
@@ -691,6 +764,14 @@ class FollowUpStartTest {
         PendingQueueFixtures.clearAll(jdbc);
         assertThat(starts.start(owner, id).started()).isTrue();
         awaitSent(1);
+    }
+
+
+    /** 비서가 스스로 낸, 아직 누르지 않은 제안이다. */
+    private UUID proposal() {
+        AgentExecution run = fixture.root(owner, agent, room, Instant.now(), Instant.now(), ExecutionStatus.SUCCEEDED);
+        assertThat(followUps.propose(owner, room.id(), run.id(), "책 반납을 다시 알려 드릴까요?", null, false, TEXT)).isEqualTo(FollowUpProposalOutcome.CREATED);
+        return row("책 반납을 다시 알려 드릴까요?").publicId();
     }
 
 

@@ -8,6 +8,7 @@ import com.bifos.assistant.shared.contract.common.FollowUpConfirmView;
 import com.bifos.assistant.shared.contract.common.FollowUpStartOutcome;
 import com.bifos.assistant.shared.contract.common.FollowUpStartView;
 import com.bifos.assistant.shared.contract.common.FollowUpStatusView;
+import com.bifos.assistant.shared.contract.common.FollowUpProposalView;
 import com.bifos.assistant.shared.contract.common.FollowUpView;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
@@ -47,7 +48,9 @@ public final class FollowUpDtos {
         return new FollowUpView(snapshot.publicId(), snapshot.title(), status, snapshot.dueAt(),
             snapshot.waiting(), snapshot.conversationPublicId(), snapshot.proposed(),
             snapshot.createdAt(), snapshot.acceptedAt(), snapshot.closedAt(), snapshot.paymentResumable(),
-            snapshot.startText());
+            snapshot.startText(), snapshot.proposal() == null
+                ? null
+                : new FollowUpProposalView(snapshot.proposal().reason(), snapshot.proposal().source(), snapshot.proposal().offer()));
     }
 
 

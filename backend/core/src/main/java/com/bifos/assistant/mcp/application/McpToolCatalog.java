@@ -10,6 +10,7 @@ import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
 import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
 import com.bifos.assistant.mcp.plan.application.McpPlanTools;
 import com.bifos.assistant.followup.application.FollowUpService;
+import com.bifos.assistant.followup.domain.ProposalText;
 import com.bifos.assistant.mcp.filespace.application.McpFileSpaceRead;
 import com.bifos.assistant.mcp.filespace.application.McpFileSpaceSearch;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeRead;
@@ -184,7 +185,8 @@ public class McpToolCatalog {
                     "description",
                     "사용자가 나중에 해야 하거나 끝나기를 기다리는 일을 할 일로 남긴다. 사용자가 이번 메시지에서 적어 달라고 직접 시켰거나"
                         + "(「할 일로 적어 둬」, 「챙겨 줘」) 예약 작업의 지시문이 적어 두라고 시킨 할 일이면 requested 를 true 로 준다. 그러면 바로 챙기는 "
-                        + "할 일이 된다. 시키지 않았는데 스스로 판단한 후속 작업은 requested 없이 부른다. 그러면 제안으로 남고 사용자가 받아들여야 챙긴다. "
+                        + "할 일이 된다. 시키지 않았는데 스스로 판단한 일은 requested 없이 reason, source, offer, start_text 를 모두 주어 부른다. 그러면 제안 카드가 되고, 사용자가 "
+                        + "「지금 바로 진행하기」 를 누르면 start_text 로 바로 시작한다. " + ProposalText.PRINCIPLE + " "
                         + "결과 글이 바로 챙기는지 제안인지 알려 주므로 그대로 알리고 답에 /now 링크를 붙인다. 대화에서 분명히 나온 일만 남기고, "
                         + "같은 대화에서 거절한 것은 다시 제안하지 않는다. due_at 은 2026-10-05 나 2026-10-05T18:00 형식이다. 직접 부탁한 할 일의 마감 날짜는 현재 날짜를 기준으로 계산한다. "
                         + "isError 면 남기지 못한 것이다. 남겼다고 말하지 않는다.",
@@ -200,6 +202,8 @@ public class McpToolCatalog {
                             Map.of(
                                 "type",
                                 "string",
+                                "description",
+                                "사용자가 시킨 할 일이면 할 일 그대로, 스스로 낸 제안이면 " + ProposalText.TITLE_GUIDE,
                                 "minLength",
                                 1,
                                 "maxLength",
@@ -209,7 +213,15 @@ public class McpToolCatalog {
                             "waiting",
                             Map.of("type", "boolean"),
                             "requested",
-                            Map.of("type", "boolean")),
+                            Map.of("type", "boolean"),
+                            "reason",
+                            proposalText(ProposalText.REASON_GUIDE, ProposalText.REASON_MAX),
+                            "source",
+                            proposalText(ProposalText.SOURCE_GUIDE, ProposalText.SOURCE_MAX),
+                            "offer",
+                            proposalText(ProposalText.OFFER_GUIDE, ProposalText.OFFER_MAX),
+                            "start_text",
+                            proposalText(ProposalText.START_TEXT_GUIDE, ProposalText.START_TEXT_MAX)),
                         "required",
                         List.of("title"))),
                 mediaObservations.listDefinition(),
@@ -421,5 +433,10 @@ public class McpToolCatalog {
         var definition = new LinkedHashMap<>(tool);
         definition.put("inputSchema", inputSchema);
         return definition;
+    }
+
+
+    private static Map<String, Object> proposalText(String guide, int max) {
+        return Map.of("type", "string", "description", "스스로 낸 제안에만. " + guide, "maxLength", max);
     }
 }

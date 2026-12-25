@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.followup.domain.ProposalText;
 import com.bifos.assistant.shared.util.RunRetryBudget;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
@@ -128,6 +129,15 @@ public class McpFollowUpTools {
     }
 
 
+    /**
+     * 사용자가 시킨 할 일이라는 모델의 말을 받아도 되는 실행인가. 사람이 시작한 일이거나 {@link #userDirected} 가 참인 예약 작업이다. 먼저 살펴보기와 예약
+     * 작업이 맡긴 실행에는 시킨 사람이 없으므로, 시켰다고 해도 스스로 낸 제안으로 본다.
+     */
+    boolean askedBySomeone(McpCaller caller) {
+        return userDirected(caller) || !caller.fromUnattendedWork() && !checkGuard.isCheckTree(caller.originExecution());
+    }
+
+
     /** 대화의 루트 실행이고 먼저 살펴보기 트리가 아니다. */
     private boolean conversationRoot(AgentExecution origin) {
         return origin.parentExecutionId() == null && origin.conversationId() != null && !checkGuard.isCheckTree(origin);
@@ -151,12 +161,13 @@ public class McpFollowUpTools {
      * origin 실행의 대화에 할 일을 남긴다. 바로 챙기는 줄이나 제안이다.
      *
      * @param direct 사용자가 시켰고 {@link #userDirected} 가 참인가
+     * @param text 비서가 스스로 낸 제안의 카드 글과 시작 글. 사용자가 시킨 할 일이면 null
      */
-    FollowUpProposalOutcome save(McpCaller caller, String title, Instant dueAt, boolean waiting, boolean direct) {
+    FollowUpProposalOutcome save(McpCaller caller, String title, Instant dueAt, boolean waiting, boolean direct, ProposalText text) {
         AgentExecution origin = caller.originExecution();
         return direct
             ? requests.openNow(caller.user(), origin.conversationId(), origin.id(), title, dueAt, waiting)
-            : followUps.propose(caller.user(), origin.conversationId(), origin.id(), title, dueAt, waiting);
+            : followUps.propose(caller.user(), origin.conversationId(), origin.id(), title, dueAt, waiting, text);
     }
 
 
@@ -254,7 +265,7 @@ public class McpFollowUpTools {
 
     private Map<String, Object> notAccepted() {
         return failed("not_accepted",
-            "아직 받아들이지 않은 할 일 제안이라 바꾸지 않았다. 끝냈다고 말하지 않고, 대화의 제안 카드에서 먼저 받아들여 달라고 안내한다.", List.of());
+            "아직 받아들이지 않은 할 일 제안이라 바꾸지 않았다. 끝냈다고 말하지 않고, 대화의 제안 카드에서 먼저 진행하거나 받아들여 달라고 안내한다.", List.of());
     }
 
 
@@ -279,7 +290,7 @@ public class McpFollowUpTools {
                 Map.of(), List.of()),
             definition(DONE,
                 "사용자가 할 일을 끝냈다고 말하면(「그거 끝냈어」, 「병원 예약했어」) 그 할 일을 끝내 달라고 부른다. "
-                    + "사용자가 할 일의 「지금 하기」 로 시작한 일(사용자 메시지가 follow_up_list 의 start_text 와 같거나 그 글이 들어 있다)을 마친 때도 그 할 일에 부른다. 그 밖에는 사용자가 끝냈다고 하지 않았는데 "
+                    + "사용자가 할 일의 「지금 하기」 나 제안의 「지금 바로 진행하기」 로 시작한 일(사용자 메시지가 follow_up_list 의 start_text 와 같거나 그 글이 들어 있다)을 마친 때도 그 할 일에 부른다. 그 밖에는 사용자가 끝냈다고 하지 않았는데 "
                     + "스스로 판단해 부르지 않는다. 여러 할 일을 끝내 달라고 하면 할 일마다 부른다. follow_up 에는 지시의 「지금 맡았거나 챙기는 일」 에 있는 그 할 일 줄의 key(follow-up:…)를 그대로 준다. 구역에 없으면 follow_up_list 의 id 나 대화에 나온 제목을 준다. 맞는 할 일이 여럿이면 status ambiguous 와 "
                     + "후보만 돌려주고 바꾸지 않으므로 사용자에게 어느 것인지 되묻는다. "
                     + "status done 이면 끝낸 것이다. 답에 무엇을 끝냈는지 적고 /now 링크를 붙인다. "

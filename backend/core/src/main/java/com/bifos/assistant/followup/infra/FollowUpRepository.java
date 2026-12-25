@@ -72,7 +72,9 @@ public interface FollowUpRepository extends JpaRepository<FollowUp, Long> {
         Long conversationId, String titleKey, FollowUpStatus status, Instant closedAfter);
 
 
-    long countByConversationIdAndStatus(Long conversationId, FollowUpStatus status);
+    /** 그 대화에서 받아들이기를 기다리는 제안 수다. 만료돼 화면에서 빠진 제안은 세지 않는다. */
+    @Query("select count(f) from FollowUp f where f.conversationId = :conversationId and f.status = :status and (f.expiresAt is null or f.expiresAt > :now)")
+    long countUnexpired(@Param("conversationId") Long conversationId, @Param("status") FollowUpStatus status, @Param("now") Instant now);
 
 
     /** 점검 대화에서 제안 상한을 셀 때 최근 제안만 포함한다. */
@@ -109,17 +111,19 @@ public interface FollowUpRepository extends JpaRepository<FollowUp, Long> {
 
 
     /** 그 사용자와 에이전트의 살펴보기가 {@code createdAfter} 뒤에 낸 그 상태의 줄 수. 살펴보기 제안의 상한을 센다. */
-    @Query("select count(f)" + OF_CHECK_AGENT + " and f.status = :status and f.createdAt >= :createdAfter")
+    @Query("select count(f)" + OF_CHECK_AGENT + " and f.status = :status and f.createdAt >= :createdAfter"
+        + " and (f.expiresAt is null or f.expiresAt > :now)")
     long countOfCheckAgent(
         @Param("userId") Long userId,
         @Param("agentId") Long agentId,
         @Param("status") FollowUpStatus status,
         @Param("createdAfter") Instant createdAfter,
+        @Param("now") Instant now,
         @Param("checkPurposes") Collection<ConversationPurpose> checkPurposes);
 
 
-    default long countOfCheckAgent(Long userId, Long agentId, FollowUpStatus status, Instant createdAfter) {
-        return countOfCheckAgent(userId, agentId, status, createdAfter, ConversationPurpose.CHECKS);
+    default long countOfCheckAgent(Long userId, Long agentId, FollowUpStatus status, Instant createdAfter, Instant now) {
+        return countOfCheckAgent(userId, agentId, status, createdAfter, now, ConversationPurpose.CHECKS);
     }
 
 

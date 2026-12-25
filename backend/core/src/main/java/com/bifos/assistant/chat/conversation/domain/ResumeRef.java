@@ -16,9 +16,11 @@ import java.util.UUID;
  * @param messageId 브리핑 답이나 지켜보기 결과 메시지 번호. 탭이면 null
  * @param itemId 그 답의 결과 블록 항목 {@code resume} 속성 값({@code r1} 부터). 지켜보기면 {@code watch}. 탭이면 null
  * @param catalog 탭의 하다 만 일. 브리핑이면 null
+ * @param followUp 시작한 할 일의 공개 번호. 할 일이 아니면 null
+ * @param proposed 비서가 쓴 제안의 시작 글이면 참. 바깥 글 판정이 본다. 그 밖에는 null 이다
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
-public record ResumeRef(Long messageId, String itemId, Catalog catalog, String followUp) {
+public record ResumeRef(Long messageId, String itemId, Catalog catalog, String followUp, Boolean proposed) {
 
 
     /** 지켜보기 결과 메시지를 가리키는 {@code itemId} 다. 브리핑 항목 번호({@code r1})와 겹치지 않는다. */
@@ -26,25 +28,31 @@ public record ResumeRef(Long messageId, String itemId, Catalog catalog, String f
 
     /** 브리핑 답 항목의 참조다. */
     public ResumeRef(Long messageId, String itemId) {
-        this(messageId, itemId, null, null);
+        this(messageId, itemId, null, null, null);
     }
 
 
     /** 탭 카드의 참조다. */
     public static ResumeRef catalog(String lead, List<String> stops) {
-        return new ResumeRef(null, null, new Catalog(lead, stops), null);
+        return new ResumeRef(null, null, new Catalog(lead, stops), null, null);
     }
 
 
     /** 할 일의 「지금 하기」 로 보낸 시작 글의 참조다. */
     public static ResumeRef followUp(UUID publicId) {
-        return new ResumeRef(null, null, null, publicId.toString());
+        return new ResumeRef(null, null, null, publicId.toString(), null);
+    }
+
+
+    /** 비서가 스스로 낸 제안의 「지금 바로 진행하기」 로 보낸 시작 글의 참조다. */
+    public static ResumeRef proposal(UUID publicId) {
+        return new ResumeRef(null, null, null, publicId.toString(), true);
     }
 
 
     /** 지켜보기 결과 메시지의 참조다. */
     public static ResumeRef watch(Long messageId) {
-        return new ResumeRef(messageId, WATCH, null, null);
+        return new ResumeRef(messageId, WATCH, null, null, null);
     }
 
 

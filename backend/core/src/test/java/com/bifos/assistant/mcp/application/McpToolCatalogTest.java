@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.followup.domain.ProposalText;
 import com.bifos.assistant.memory.taskknowledge.application.TaskOverlayRules;
 import com.bifos.assistant.memory.taskknowledge.config.TaskOverlayProperties;
 import com.bifos.assistant.mcp.browser.application.McpBrowserRetries;
@@ -173,7 +174,7 @@ class McpToolCatalogTest {
         when(properties.current()).thenReturn(settings(20));
 
         assertThat(description(catalog(properties).tools(), "follow_up_propose"))
-            .contains("마감 날짜는 현재 날짜를 기준으로 계산한다.")
+            .contains("마감 날짜는 현재 날짜를 기준으로 계산한다.", ProposalText.PRINCIPLE, "reason, source, offer, start_text")
             .doesNotContain("execute_code", "terminal");
     }
 

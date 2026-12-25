@@ -97,7 +97,8 @@ public class McpController {
     private static final String AGENT_DELEGATE = McpWorkTools.DELEGATE;
     private static final String AGENT_STOP = McpWorkTools.STOP;
     private static final String FOLLOW_UP_PROPOSE = "follow_up_propose";
-    private static final Set<String> FOLLOW_UP_PROPOSE_FIELDS = Set.of("title", "due_at", "waiting", "requested");
+    private static final Set<String> FOLLOW_UP_PROPOSE_FIELDS = Set.of(
+        "title", "due_at", "waiting", "requested", "reason", "source", "offer", "start_text");
     private static final String MEMORY_REMEMBER = "memory_remember";
     private static final Set<String> FORGET_FIELDS = Set.of("memory_id", "remaining_title", "remaining_content", "remaining_summary");
     /** 결과를 확인하지 못했을 때 같은 인자로 다시 부를 수 있는 도구만 둔다. */
@@ -546,14 +547,19 @@ public class McpController {
             || !text(arguments, "title")
             || !nullOr(arguments, "due_at", JsonNode::isString)
             || !nullOr(arguments, "waiting", JsonNode::isBoolean)
-            || !nullOr(arguments, "requested", JsonNode::isBoolean)) {
+            || !nullOr(arguments, "requested", JsonNode::isBoolean)
+            || !nullOr(arguments, "reason", JsonNode::isString)
+            || !nullOr(arguments, "source", JsonNode::isString)
+            || !nullOr(arguments, "offer", JsonNode::isString)
+            || !nullOr(arguments, "start_text", JsonNode::isString)) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
         FollowUpProposeArguments value = FollowUpProposeArguments.from(arguments);
         return response(
             id,
             tools.proposeFollowUp(
-                caller, value.title(), value.dueAt(), Boolean.TRUE.equals(value.waiting()), Boolean.TRUE.equals(value.requested())));
+                caller, value.title(), value.dueAt(), Boolean.TRUE.equals(value.waiting()), Boolean.TRUE.equals(value.requested()),
+                value.text()));
     }
 
 

@@ -51,11 +51,31 @@ public class TurnQuestions {
      *
      * @param since 이 시각 뒤의 메시지만 본다. null 이면 대화 전체다
      */
-    public boolean repliedToTransfer(Long conversationId, Instant since) {
+    private boolean repliedToTransfer(Long conversationId, Instant since) {
         List<Long> picked = since == null
             ? messages.findReplyMessageIdsOf(conversationId)
             : messages.findReplyMessageIdsSince(conversationId, since);
         return !picked.isEmpty() && messages.findAllById(picked).stream().anyMatch(RoomLines::isTransfer);
+    }
+
+
+    /**
+     * 도구를 부르지 않고도 바깥 글이 그 대화의 입력에 들어왔는가. 옮긴 줄에 답장했거나, 비서가 쓴 제안의 시작 글을 사용자가 눌러 보낸 때다. 제안은 다른
+     * 대화에서 메일이나 웹을 읽은 실행이 쓴 글일 수 있어, 사용자가 직접 한 말로 보지 않는다.
+     *
+     * @param since 이 시각 뒤의 메시지만 본다. null 이면 대화 전체다
+     */
+    public boolean outsideTextArrived(Long conversationId, Instant since) {
+        return repliedToTransfer(conversationId, since) || startedFromProposal(conversationId, since);
+    }
+
+
+    private boolean startedFromProposal(Long conversationId, Instant since) {
+        List<ChatMessage> sent = since == null
+            ? messages.findByConversationIdAndRoleAndSentPartsIsNotNull(conversationId, MessageRole.USER)
+            : messages.findByConversationIdAndRoleAndSentPartsIsNotNullAndCreatedAtGreaterThanEqual(conversationId, MessageRole.USER, since);
+        return sent.stream().filter(message -> message.sentParts() != null)
+            .anyMatch(message -> message.sentParts().resumes().stream().anyMatch(ref -> Boolean.TRUE.equals(ref.proposed())));
     }
 
 
