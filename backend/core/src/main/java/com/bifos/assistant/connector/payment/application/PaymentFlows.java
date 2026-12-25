@@ -53,6 +53,7 @@ import com.bifos.assistant.chat.nextturn.application.dto.SubtaskDelegationSettle
 import com.bifos.assistant.orchestration.application.dto.StoppedSubtasks;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.application.WorkResultSource;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.orchestration.infra.SubtaskTexts;
 import com.bifos.assistant.deploy.application.dto.Admission;
@@ -252,7 +253,8 @@ public class PaymentFlows implements PaymentFlowHooks {
         }
         Set<Long> asked = requestIds(origin);
         AgentExecution answer = requester(origin).orElse(origin);
-        Instant started = workStartedAt(answer);
+        // 맡긴 답이 없는 일은 사용자가 맡긴 때로 본다. 앞줄을 기다리다 늦게 시작했어도 새로 부탁한 것이 아니다
+        Instant started = answer.subtaskId() == null ? workStartedAt(answer) : subtasks.findById(answer.subtaskId()).map(DelegatedSubtask::createdAt).orElse(answer.startedAt());
         List<AgentExecution> tellers = firstRuns(answer).stream().filter(run -> !deliveredTasks(run).isEmpty()).toList();
         return others.stream().filter(root -> root.first().originExecutionId() != null)
             .filter(root -> executions.findById(root.first().originExecutionId()).filter(run -> !Collections.disjoint(requestIds(run), asked)).isPresent())
@@ -281,21 +283,31 @@ public class PaymentFlows implements PaymentFlowHooks {
      * 번호와 섞이지 않게 한다.
      */
     private Set<Long> requestIds(AgentExecution run) {
-        return firstRuns(requester(run).orElse(run)).stream().flatMap(first -> {
+        Set<Long> asked = run.subtaskId() == null ? Set.of()
+            : subtasks.findById(run.subtaskId()).stream().flatMap(task -> requestIds(task, run)).collect(Collectors.toSet());
+        return !asked.isEmpty() ? asked : firstRuns(run).stream().flatMap(first -> {
             if (first.questionMessageId() != null) {
                 return Stream.of(first.questionMessageId());
             }
-            List<AgentExecution> askers = deliveredTasks(first).stream().map(DelegatedSubtask::originExecutionId).filter(Objects::nonNull).distinct()
-                .map(executions::findById).flatMap(Optional::stream).filter(found -> found.id() < first.id() && sameConversation(found, first)).toList();
-            return askers.isEmpty() ? Stream.of(-first.id()) : askers.stream().flatMap(found -> requestIds(found).stream());
+            Set<Long> delivered = deliveredTasks(first).stream().flatMap(task -> requestIds(task, first)).collect(Collectors.toSet());
+            return delivered.isEmpty() ? Stream.of(-first.id()) : delivered.stream();
         }).collect(Collectors.toSet());
     }
 
 
-    /** 그 답이 결과를 전하는 일의 하위 작업들이다. 사용자의 질문에 답하는 실행이면 비어 있다. */
+    /** 그 하위 작업을 맡긴 답의 질문이다. 사용자가 스킬로 직접 맡겨 맡긴 답이 없으면 줄에 저장한 질문을 쓴다. 다시 시작한 실행에는 질문이 연결되지 않기 때문이다. */
+    private Stream<Long> requestIds(DelegatedSubtask task, AgentExecution later) {
+        return task.originExecutionId() == null ? Stream.ofNullable(task.questionMessageId())
+            : executions.findById(task.originExecutionId()).filter(found -> found.id() < later.id() && sameConversation(found, later)).stream()
+                .flatMap(found -> requestIds(found).stream());
+    }
+
+
+    /** 그 답이 결과를 전하는 일의 하위 작업들이다. 다시 전달하기 전의 실패한 답도 본다. 사용자의 질문에 답하는 실행이면 비어 있다. */
     private List<DelegatedSubtask> deliveredTasks(AgentExecution run) {
         return run.questionMessageId() != null ? List.of()
-            : results.workOfAttempt(run.id()).map(subtasks::findByWorkIdOrderBySeqAsc).orElse(List.of());
+            : results.itemsDeliveredBy(run.conversationId(), run.id()).stream().filter(item -> WorkResultSource.SOURCE.equals(item.source()))
+                .flatMap(item -> subtasks.findByWorkIdOrderBySeqAsc(Long.valueOf(item.resultKey())).stream()).toList();
     }
 
 
@@ -374,7 +386,7 @@ public class PaymentFlows implements PaymentFlowHooks {
         // 결과 답을 이어 간 실행은 결과를 전하던 처음 실행으로 본다
         return subtasks.findById(purchase).filter(task -> firstRuns(origin).stream()
             .filter(run -> !task.queuedAt().isAfter(root.flow().stoppedAt()) || run.startedAt().isBefore(task.queuedAt()))
-            .anyMatch(run -> results.workOfAttempt(run.id()).filter(work -> work.equals(task.workId())).isPresent())).isPresent();
+            .anyMatch(run -> deliveredTasks(run).stream().anyMatch(found -> found.id().equals(purchase)))).isPresent();
     }
 
 
