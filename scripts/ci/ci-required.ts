@@ -25,9 +25,9 @@ type Required = {
   flag?: string;
   // 함께 실행하거나 함께 건너뛰는 ci.yml 의 job. 재사용 workflow 를 부르는 job 은 안의 job 을 모은 결과를 갖는다.
   works: string[];
-  // works 의 job 결과 대신 쓰는 값. web 은 quality job 안의 웹 단계 결과로 판정한다.
+  // works 의 job 결과 대신 쓰는 값. web 은 quality job 안의 웹 검사 결과로 판정한다.
   result?: (needs: Needs) => string | undefined;
-  // job 자체가 성공해야 하는 앞 job. web 은 단계를 품은 quality job 이 성공해야 한다.
+  // job 자체가 성공해야 하는 앞 job. web 은 웹 검사를 품은 quality job 이 성공해야 한다.
   requires?: string;
   // 판정 값이 true 일 때 폭별 shard 결과까지 본다.
   shards?: string;
@@ -37,7 +37,6 @@ type Required = {
 export const SHARDS: Record<string, number> = { desktop: 2, mobile: 1 };
 
 export const REQUIRED: Required[] = [
-  { name: "unit", works: ["unit"] },
   { name: "quality", works: ["quality"] },
   { name: "backend", flag: "backend", works: ["backend"] },
   {

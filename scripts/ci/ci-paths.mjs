@@ -10,7 +10,8 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-// unit, public-safe 와 quality 의 문서 길이 알림은 언제나 돌아 여기에 두지 않는다.
+// public-safe 와 quality 의 저장소 단위 검사, 문서 길이 알림은 언제나 돌아 여기에 두지 않는다.
+// 여기의 quality 는 그 job 안의 품질 검사(Gradle, lint, 포맷)를 돌릴지만 정한다.
 export const JOBS = ["backend", "web", "browser", "e2e", "hermes", "quality"];
 const ALL = JOBS;
 // main push 에서 돌리는 가벼운 검사. quality job 이 웹 테스트, typecheck, 빌드를 함께 돈다.
@@ -47,30 +48,30 @@ export const RULES = [
   [/^connectors\/(?!career\/)[^/]+\/README\.md$/, ["hermes"]],
   [/^\.github\/CODEOWNERS$/, ["hermes"]],
 
-  // 어느 job 의 입력도 아닌 문서다. 문서를 읽는 테스트는 언제나 도는 unit 에 있다.
+  // 어느 job 의 입력도 아닌 문서다. 문서를 읽는 테스트는 언제나 도는 저장소 단위 검사에 있다.
   [/^(docs|tasks|\.claude)\//, NONE],
-  // 플러그인 바뀐 점 조각은 언제나 도는 unit job 의 플러그인 버전 조각 검사만 읽는다.
+  // 플러그인 바뀐 점 조각은 언제나 도는 플러그인 버전 조각 검사만 읽는다.
   [/^plugin-changes\//, NONE],
   // 공용 playbook 사본은 서버와 빌드가 읽지 않는다. 공개 정보와 문서 자리 검사는 언제나 돈다.
   [/^playbook\//, NONE],
   [/(^|\/)(README(?:\.[^/.]+)?|AGENTS|CLAUDE|ICON-SOURCE)\.md$/, NONE],
   [/^(LICENSE|\.gitignore)$/, NONE],
   [/^(backend|web|hermes)\/docs\//, NONE],
-  // 다른 workflow 와 리뷰 지시문은 CI job 이 읽지 않는다. 이것을 검사하는 테스트는 unit 에 있다.
+  // 다른 workflow 와 리뷰 지시문은 CI job 이 읽지 않는다. 이것을 검사하는 테스트는 저장소 단위 검사에 있다.
   [
-    /^\.github\/workflows\/(claude-architecture-audit|claude-review|pr-size)\.yml$/,
+    /^\.github\/workflows\/(claude-architecture-audit|claude-review)\.yml$/,
     NONE,
   ],
   [/^\.github\/prompts\//, NONE],
-  // 정기 실행과 수동 실행에서만 도는 별도 workflow 다. 내용은 unit 의 테스트가 검사한다.
+  // 정기 실행과 수동 실행에서만 도는 별도 workflow 다. 내용은 저장소 단위 테스트가 검사한다.
   [/^\.github\/workflows\/bun-audit\.yml$/, NONE],
-  // main 에서만 도는 이미지 게시와 그 묶음 조립이다. CI job 이 읽지 않고, 모양과 조립 함수는 unit 의 테스트가 검사한다.
+  // main 에서만 도는 이미지 게시와 그 묶음 조립이다. CI job 이 읽지 않고, 모양과 조립 함수는 저장소 단위 테스트가 검사한다.
   [/^\.github\/workflows\/publish-images\.yml$/, NONE],
-  // main 의 CI 가 끝난 뒤 캐시만 지운다. 모양과 명령은 unit 의 테스트가 검사한다.
+  // main 의 CI 가 끝난 뒤 캐시만 지운다. 모양과 명령은 저장소 단위 테스트가 검사한다.
   [/^\.github\/workflows\/trim-gradle-cache\.yml$/, NONE],
   [/^scripts\/ci\/release-bundle\.(?:ts|Dockerfile)$/, NONE],
   [/^scripts\/ci\/wait-ci\.ts$/, NONE],
-  // 사용자 브라우저 이미지는 browser-image workflow 가 빌드하고 띄워 본다. 그 단위 테스트는 언제나 도는 unit 이 돌린다.
+  // 사용자 브라우저 이미지는 browser-image workflow 가 빌드하고 띄워 본다. 그 단위 테스트는 언제나 도는 저장소 단위 검사가 돌린다.
   [/^\.github\/workflows\/browser-image\.yml$/, NONE],
   // 브라우저 서비스의 응답과 서명 견본은 Control Plane 의 서비스 대역 테스트도 읽는다. 아래 넓은 규칙보다 위에 둔다.
   [/^browser-image\/tests\/fixtures\//, ["backend"]],
@@ -79,7 +80,7 @@ export const RULES = [
 
   // 계약은 backend 의 경로 대조 테스트와 web 의 타입 생성, quality 의 계약 lint 가 읽는다.
   [/^contracts\//, ["backend", "web", "quality"]],
-  // 조각 검사 스크립트와 그 테스트는 언제나 도는 unit 이 돌린다.
+  // 조각 검사 스크립트와 그 테스트는 언제나 도는 저장소 단위 검사가 돌린다.
   [/^scripts\/contracts\//, NONE],
 
   // 브라우저가 쓰는 테스트 지원 API 와 리소스는 smokeRun 의 입력이다.
@@ -127,7 +128,7 @@ export const RULES = [
   [/^connectors\//, ["hermes", "backend", "e2e", "quality"]],
   [/^hermes\//, ["hermes", "backend", "e2e", "quality"]],
 
-  // 저장소 규칙 검사와 가짜 Hermes·테스트 부품의 단위 테스트, 스크립트 옆의 테스트는 언제나 도는 unit 에 있다.
+  // 저장소 규칙 검사와 가짜 Hermes·테스트 부품의 단위 테스트, 스크립트 옆의 테스트는 언제나 도는 저장소 단위 검사에 있다.
   [/^test\/(?:repo|e2e\/unit)\//, NONE],
   [/^(?:test\/support|scripts\/(?:ci|checks|dev|pr))\/[^/]*\.test\.ts$/, NONE],
   // 운영에서 사람이 돌리는 평가의 판정 함수와 데이터 테스트다. 평가마다 폴더가 하나씩 있다.
@@ -154,7 +155,7 @@ export const RULES = [
   [/^scripts\/(?:ci\/)?browser-[^/]+\.mjs$/, ["browser"]],
   // 정기 E2E 실패 이슈 스크립트는 e2e-failures job 이 부른다. 그 job 은 정기·수동 실행에서만 돈다.
   [/^scripts\/ci\/e2e-ci\.mjs$/, ["e2e"]],
-  // unit 과 public-safe 가 언제나 부르는 검사와, CI job 이 부르지 않는 로컬 입구와 PR 스크립트다.
+  // 저장소 단위 검사와 public-safe 가 언제나 부르는 검사와, CI job 이 부르지 않는 로컬 입구와 PR 스크립트다.
   [
     /^scripts\/checks\/(check-public-safe\.ts|check-migration-versions\.mjs)$/,
     NONE,
@@ -165,7 +166,7 @@ export const RULES = [
     /^infra\/local\/(?:hermes\.Dockerfile|claude-code\/package\.json)$/,
     ["hermes"],
   ],
-  // 로컬 스택 자체는 CI 에서 띄우지 않고, 옆에 둔 테스트만 unit 이 돌린다.
+  // 로컬 스택 자체는 CI 에서 띄우지 않고, 옆에 둔 테스트만 저장소 단위 검사가 돌린다.
   [/^infra\/local\//, NONE],
   // 실제 서버 이미지의 파비콘 변환 검사는 backend-login-icon-image job 이 부른다. 아래 넓은 규칙보다 위에 둔다.
   [/^scripts\/dev\/check-login-icon-image\.ts$/, ["backend"]],
