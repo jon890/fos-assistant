@@ -396,6 +396,11 @@ test("접힌 줄은 누른 종류의 글을, 거부 카드는 사이트 문구�
     "네이버 사이트가 응답하지 않아요. 잠시 뒤 다시 해 보기를 눌러 주세요.",
   );
   assert.equal(
+    loginCardText({ ...STATE, step: "REJECTED", hint: "no_response_blocked" }),
+    "네이버 사이트가 응답하지 않아요. 화면에서 직접 확인해 주세요.",
+    "사이트가 로그인을 막은 카드는 다시 해 보기를 권하지 않는다",
+  );
+  assert.equal(
     loginCardText({ ...STATE, step: "HUMAN", siteMessage: "승인해 주세요" }),
     null,
     "사람 할 일은 머리 띠가 판단의 한 줄을 보이고 단계 문구를 짓지 않는다",
