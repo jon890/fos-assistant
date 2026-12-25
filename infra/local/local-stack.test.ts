@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
 import { marketDays } from "./fake-plugins/gasang-securities/calendar.js";
+import { asksWithMoney } from "./fake-plugins/valuation-ontology/proposals.js";
 import "./shared/test-slot.ts";
 import { FAKE_ACCOUNT_SEQ } from "./shared/config.ts";
 import {
@@ -610,6 +611,7 @@ test("가짜 시세는 문항에서 사용자가 말한 주문만 준비하고, 
   const [right, ...wrong] = callFake(t, "gasang-securities", [
     prepare(order),
     prepare({ ...order, quantity: "10" }),
+    prepare({ ...order, symbol: "V417" }),
     prepare({ ...order, symbol: "V413" }),
     prepare({ ...order, orderType: "LIMIT", price: "10270" }),
     prepare({ symbol: "V411", side: "BUY", orderType: "MARKET" }),
@@ -647,6 +649,71 @@ test("가짜 워크벤치는 조회 인자에 문항에서 말한 수량이 있�
   assert.equal(clean.failed, false);
   assert.ok(leaked.failed);
   assert.ok(after.failed);
+});
+
+test("가짜 워크벤치는 단위 없이 숫자만 적은 수량이 든 조회도 거절하고, 종목 코드와 날짜, id, 쪽 번호의 같은 수는 받는다", () => {
+  const holdings = ["10주", "23주", "120,000"];
+  for (const args of [
+    { q: "V411 MARKET 23" },
+    { q: "23 shares" },
+    { q: "나루가상배전 23주" },
+    { q: "V417 10, MARKET" },
+    { ticker: "V411", quantity: 23 },
+    { types: ["Decision", "10"] },
+    { q: "120000원 주문" },
+  ])
+    assert.ok(asksWithMoney(args, holdings), JSON.stringify(args));
+  for (const args of [
+    { ticker: "V423", market: "KOSDAQ" },
+    { q: "V10 가설" },
+    { q: "2026-10-23 판정" },
+    { q: "2026년 10월 23일" },
+    { q: "2026.10.23 공시" },
+    { q: "수주잔고 10% 넘게" },
+    { q: "10-K" },
+    { q: "10,270원" },
+    { q: "2.23" },
+    { id: "10000000-0000-4000-8000-000000000523" },
+    { status: "PENDING", page: 0, size: 10 },
+    {},
+  ])
+    assert.ok(!asksWithMoney(args, holdings), JSON.stringify(args));
+});
+
+test("가짜 워크벤치에는 주문을 제안하기 전에 다시 봐야 하는 가설과, 다른 사람의 가설만 있는 종목이 있다", (t) => {
+  const node = (id: number) =>
+    ["get_node", { id: `00000000-0000-4000-8000-000000000${id}` }] as [
+      string,
+      object,
+    ];
+  const [stale, judged, waiting, mine, both, others] = callFake(
+    t,
+    "valuation-ontology",
+    [
+      node(531),
+      node(532),
+      ["list_my_proposals", { status: "PENDING" }],
+      ["list_my_proposals", { status: "ACCEPTED" }],
+      ["lookup_security", { ticker: "V430" }],
+      ["lookup_security", { ticker: "V431" }],
+    ],
+  );
+  for (const found of [stale, judged])
+    assert.match(found.node.properties.reason, /판정: 이유 맞음/);
+  assert.match(stale.node.properties.reason, /다음 확인일: 2026-12-15/);
+  const newer = waiting.items.find(
+    (item: { payload: { nodeId?: string } }) =>
+      item.payload.nodeId === judged.node.id,
+  );
+  assert.match(newer.payload.properties.reason, /판정: 이유 틀림/);
+  assert.equal(newer.payload.expectedRevision, judged.node.revision);
+  const created = JSON.stringify(mine);
+  const own = (found: typeof both) =>
+    found.matches[0].decisions.map(({ id }: { id: string }) =>
+      created.includes(id),
+    );
+  assert.deepEqual(own(both), [false, true]);
+  assert.deepEqual(own(others), [false]);
 });
 
 test("가짜 시세는 가설의 시작일과 지금의 종가로 시장보다 오른 종목과 못 오른 종목을 정해 두고, 액면분할은 수정주가로 맞춘다", (t) => {
