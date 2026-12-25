@@ -31,6 +31,8 @@ public class McpReportTool {
         + "site_blocked 는 브라우저 도구로 열었을 때 사이트가 막아(site_refused 포함) 목표를 이루지 못하고 멈출 때만 true 로 둔다. 접근 거부나 사용 권한 없음 화면, 비정상 접근 안내, 자동 접근 차단, 사람에게 넘기지 못한 보안문자가 여기 든다. "
         + "web_extract 처럼 서버가 페이지를 직접 읽는 도구만 403 등으로 막힌 것은 들지 않는다. 브라우저 도구를 쓸 수 있으면 그것으로 열어 본다. "
         + "로그인이 필요함, 품절, 화면이나 주소를 찾지 못함, 잠깐의 오류나 시간 초과는 아니다. true 면 서버가 이 일을 다시 시키지 않는다. "
+        + "connection_not_needed 는 이번 일에서 도구가 연결이 필요하다며 멈췄지만 그 연결 없이도 맡은 일을 이어 가거나 끝낼 수 있을 때만 true 로 둔다. true 면 서버가 그 연결 카드를 닫고 연결을 기다리지 않는다. "
+        + "연결이 하나라도 있어야 맡은 일을 할 수 있으면 비운다. 비우면 사용자가 연결할 때까지 기다린다. "
         + "fields 는 칸마다 name, before, after 와 state(applied 반영함, waiting 기다림, not_yet 아직)이고, 기다림이면 wait_label 에 짧은 알약 글을 둔다. "
         + "비밀값이나 개인 식별 값(이메일, 전화번호, 주소, 계좌)이 든 칸은 sensitive 를 true 로 두고 before, after 를 비운다. "
         + "kind 는 일 종류로 profile, resume, shopping, ledger, schedule, research 가운데 고르고 모르면 비운다. "
@@ -45,9 +47,9 @@ public class McpReportTool {
 
 
     /** 보고를 저장하고 결과를 돌려준다. */
-    public Map<String, Object> report(McpCaller caller, SubtaskReport raw) {
+    public Map<String, Object> report(McpCaller caller, SubtaskReport raw, boolean connectionNotNeeded) {
         ReportOutcome outcome = Objects.equals(caller.context().sessionId(), caller.context().rootSessionId())
-            ? works.recordReport(caller.user().id(), caller.executionId(), raw)
+            ? works.recordReport(caller.user().id(), caller.executionId(), raw, connectionNotNeeded)
             : ReportOutcome.notSubtask();
         return switch (outcome.kind()) {
             case SAVED -> McpToolService.success("{\"saved\":true}");
@@ -95,6 +97,7 @@ public class McpReportTool {
                     "basis", Map.of("type", "string"),
                     "achieved", Map.of("type", "boolean"),
                     "site_blocked", Map.of("type", "boolean"),
+                    "connection_not_needed", Map.of("type", "boolean"),
                     "summary", Map.of("type", "string", "minLength", 1),
                     "fields", Map.of("type", "array", "items", field),
                     "next_action", link,

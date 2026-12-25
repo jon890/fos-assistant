@@ -8,6 +8,7 @@ import com.bifos.assistant.connector.action.application.dto.ConnectorActionChang
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.approval.application.ConnectorActionResultSource;
 import com.bifos.assistant.connector.approval.application.ConnectorApprovalResume;
+import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
 import com.bifos.assistant.connector.handoff.application.HandoffButtons;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
@@ -46,6 +47,8 @@ class SubtaskPauseResumeTest extends SubtaskTestSupport {
     SubtaskWaits waits;
     @Autowired
     HandoffButtons buttons;
+    @Autowired
+    ConnectorHandoffs handoffs;
 
     @Autowired
     ConnectorApprovalResume approvalResumes;
@@ -441,6 +444,84 @@ class SubtaskPauseResumeTest extends SubtaskTestSupport {
         eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "실패 결과로 이어 가 끝난다");
         assertThat(subtaskRuns(running).get(1).input())
             .contains("같은 동작을 새 승인으로 바로 다시 시도하지 않는다", "다른 방법이나 다시 할지를 사람이 정해야 하면 ask_user 로 묻는다");
+    }
+
+
+    @Test
+    @DisplayName("연결 없이도 이어 갈 수 있다고 보고하면 연결 카드가 할 일에서 사라지고 하위 작업이 멈추지 않으며 뒤 단계도 이어진다")
+    void unneededConnectionDoesNotPause() {
+        AgentExecution origin = originTurn();
+        String mark = held("연결없이작업");
+        Long workId = create(origin, step(mark), step("연결뒤단계", 0));
+        DelegatedSubtask running = runningRow(workId);
+        UUID connection = insertAction(running.currentExecutionId(), origin.conversationId(), null, "CONNECTION", null, null);
+        assertThat(waits.of(running.id(), null).human()).isTrue();
+
+        assertThat(views.recordReport(dad.id(), running.currentExecutionId(), summaryOnly("연결 없이 마쳤어요"), true).kind())
+            .isEqualTo(ReportOutcome.Kind.SAVED);
+
+        assertThat(outcome(connection)).isEqualTo("NOT_NEEDED");
+        assertThat(handoffs.open(dad, origin.conversationId())).as("사용자가 할 일로 남지 않는다").isEmpty();
+        release(mark);
+        eventually(() -> row(workId, 1).status() == SubtaskStatus.SUCCEEDED, "뒤 단계까지 끝난다");
+        assertThat(row(workId, 0).status()).isEqualTo(SubtaskStatus.SUCCEEDED);
+        assertThat(subtaskRuns(running)).as("같은 일을 다시 실행하지 않는다").hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("연결에 대한 말이 없는 보고면 실행이 성공해도 연결 카드를 기다리며 멈추고 카드가 남는다")
+    void neededConnectionStillPauses() {
+        AgentExecution origin = originTurn();
+        String mark = held("연결필요작업");
+        Long workId = create(origin, step(mark));
+        DelegatedSubtask running = runningRow(workId);
+        UUID connection = insertAction(running.currentExecutionId(), origin.conversationId(), null, "CONNECTION", null, null);
+        assertThat(views.recordReport(dad.id(), running.currentExecutionId(), summaryOnly("연결을 기다려요")).kind()).isEqualTo(ReportOutcome.Kind.SAVED);
+
+        release(mark);
+
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "연결을 기다리며 멈춘다");
+        assertThat(outcome(connection)).isNull();
+        assertThat(handoffs.open(dad, origin.conversationId())).hasSize(1);
+        finishHandoffs(origin.conversationId(), List.of(connection));
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "연결 카드가 닫히면 이어 가 끝난다");
+    }
+
+
+    @Test
+    @DisplayName("연결이 필요 없다는 보고는 로그인과 결제 카드, 승인 줄에 걸린 연결 카드를 닫지 않아 하위 작업이 그대로 멈춘다")
+    void unneededConnectionKeepsOtherHandoffs() {
+        AgentExecution origin = originTurn();
+        String mark = held("다른카드작업");
+        Long workId = create(origin, step(mark));
+        DelegatedSubtask running = runningRow(workId);
+        Long run = running.currentExecutionId();
+        List<UUID> kept = List.of(insertAction(run, origin.conversationId(), null, "LOGIN", null, null),
+            insertAction(run, origin.conversationId(), null, "PAYMENT", null, null),
+            insertAction(run, origin.conversationId(), "WAITING", "CONNECTION", null, null));
+
+        views.recordReport(dad.id(), run, summaryOnly("연결은 필요 없어요"), true);
+        release(mark);
+
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "남은 카드를 기다리며 멈춘다");
+        assertThat(kept).allSatisfy(id -> assertThat(outcome(id)).isNull());
+        jdbc.update("UPDATE connector_action SET status = 'REJECTED' WHERE public_id = ?", bytes(kept.getLast()));
+        finishHandoffs(origin.conversationId(), kept);
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "카드가 모두 닫히면 이어 가 끝난다");
+    }
+
+
+    /** 카드가 닫힌 모양으로 적고 그 사건을 낸다. */
+    private void finishHandoffs(Long conversationId, List<UUID> cards) {
+        cards.forEach(card -> jdbc.update("UPDATE connector_action SET handoff_closed_at = ?, handoff_outcome = 'DONE' WHERE public_id = ?",
+            Timestamp.from(Instant.now()), bytes(card)));
+        cards.forEach(card -> events.publishEvent(new ConnectorActionChanged(conversationId, card)));
+    }
+
+
+    private String outcome(UUID actionId) {
+        return jdbc.queryForObject("SELECT handoff_outcome FROM connector_action WHERE public_id = ?", String.class, bytes(actionId));
     }
 
 

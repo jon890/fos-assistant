@@ -72,9 +72,10 @@ public class WorkViews {
      *
      * @param executionId 보고를 부른 실행
      * @param raw 모델이 보낸 값 그대로의 보고
+     * @param connectionNotNeeded 뜬 연결 카드 없이도 맡은 일을 이어 갈 수 있다고 모델이 알렸다. 저장한 보고일 때만 그 하위 작업의 연결 카드를 닫는다
      */
     @Transactional
-    public ReportOutcome recordReport(Long userId, Long executionId, SubtaskReport raw) {
+    public ReportOutcome recordReport(Long userId, Long executionId, SubtaskReport raw, boolean connectionNotNeeded) {
         Long subtaskId = subtaskExecutions.findSubtaskId(executionId);
         Optional<DelegatedSubtask> row = subtaskId == null ? Optional.empty() : subtasks.findById(subtaskId);
         if (row.isEmpty() || !row.get().userId().equals(userId) || !executionId.equals(row.get().currentExecutionId())
@@ -87,8 +88,20 @@ public class WorkViews {
         }
         String report = json.writeValueAsString(reportProperties.rules().clean(raw).recorded(executionId, clock.instant()));
         SealedText sealed = texts.sealReport(row.get(), report);
-        return subtasks.recordReport(subtaskId, executionId, sealed.content(), sealed.keyId()) == 1
-            ? ReportOutcome.saved() : ReportOutcome.notSubtask();
+        if (subtasks.recordReport(subtaskId, executionId, sealed.content(), sealed.keyId()) == 0) {
+            return ReportOutcome.notSubtask();
+        }
+        if (connectionNotNeeded) {
+            waits.dropUnneededConnections(userId, subtaskId);
+        }
+        return ReportOutcome.saved();
+    }
+
+
+    /** 연결 카드에 대한 말이 없는 보고다. 열린 연결 카드는 그대로 기다린다. */
+    @Transactional
+    public ReportOutcome recordReport(Long userId, Long executionId, SubtaskReport raw) {
+        return recordReport(userId, executionId, raw, false);
     }
 
 

@@ -223,6 +223,32 @@ class McpReportToolTest {
 
 
     @Test
+    @DisplayName("connection_not_needed 를 true 로 보고하면 연결 카드를 닫고 하위 작업을 끝내며, 불리언이 아니면 인자 오류이고 카드는 그대로다")
+    void connectionNotNeededClosesCard() throws Exception {
+        DelegatedSubtask line = runningLine();
+        jdbc.update("INSERT INTO connector_action (public_id, user_id, agent_id, connector_id, tool_name, hermes_tool, risk, decision, passed,"
+            + " origin_execution_id, conversation_id, dedupe_key, args_sha256, created_at, handoff_need, handoff_at)"
+            + " VALUES (?, ?, ?, 'demo-notes', 'list_notes', 'mcp__demo_notes__list_notes', 'READ', 'ALLOWED', TRUE, ?, ?, ?, ?, ?, 'CONNECTION', ?)",
+            UUID.randomUUID().toString().substring(0, 16).getBytes(StandardCharsets.UTF_8), user.id(), line.agentId(), line.currentExecutionId(),
+            line.conversationId(), UUID.randomUUID().toString(), "0".repeat(64), Timestamp.from(Instant.now()), Timestamp.from(Instant.now()));
+        String open = "SELECT COUNT(*) FROM connector_action WHERE origin_execution_id = ? AND handoff_closed_at IS NULL";
+
+        HttpResponse<String> wrong = call("agent_report", json.createObjectNode().put("summary", "끝").put("connection_not_needed", "yes"), targetToken,
+            line.runtimeSessionId(), line.runtimeSessionId());
+        assertThat(McpInvalidParams.is(json.readTree(wrong.body()))).isTrue();
+        assertThat(jdbc.queryForObject(open, Long.class, line.currentExecutionId())).isEqualTo(1);
+
+        result(call("agent_report", json.createObjectNode().put("summary", "연결 없이 마쳤어요").put("achieved", true).put("connection_not_needed", true),
+            targetToken, line.runtimeSessionId(), line.runtimeSessionId()));
+        assertThat(jdbc.queryForObject(open, Long.class, line.currentExecutionId())).isZero();
+        release.countDown();
+
+        awaitTrue(() -> subtasks.findById(line.id()).orElseThrow().status() == SubtaskStatus.SUCCEEDED, "연결을 기다리지 않고 끝난다");
+        jdbc.update("DELETE FROM connector_action WHERE origin_execution_id = ?", line.currentExecutionId());
+    }
+
+
+    @Test
     @DisplayName("단계 보고는 steps 와 칸의 단계 종류를 저장하고, 도구 정의가 두 칸을 선택 칸으로 낸다")
     void savesStepReport() throws Exception {
         DelegatedSubtask line = runningLine();
@@ -238,7 +264,7 @@ class McpReportToolTest {
         assertThat(report.steps()).isTrue();
         assertThat(report.fields()).extracting(SubtaskReport.Field::stage).containsExactly("find", "pick", null);
         var schema = (Map<?, ?>)McpReportTool.definition().get("inputSchema");
-        assertThat(((Map<?, ?>)schema.get("properties")).keySet()).map(Object::toString).contains("steps", "achieved", "site_blocked");
+        assertThat(((Map<?, ?>)schema.get("properties")).keySet()).map(Object::toString).contains("steps", "achieved", "site_blocked", "connection_not_needed");
         assertThat(((List<?>)schema.get("required")).stream().map(Object::toString).toList()).containsExactly("summary");
     }
 

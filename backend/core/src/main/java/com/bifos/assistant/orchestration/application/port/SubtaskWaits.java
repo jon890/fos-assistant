@@ -45,6 +45,13 @@ public interface SubtaskWaits {
     Optional<String> noRetryReason(Long subtaskId, Instant since);
 
 
+    /**
+     * 맡은 에이전트가 연결 없이도 맡은 일을 이어 갈 수 있다고 보고했을 때, 그 하위 작업의 실행이 띄운 열린 연결 넘기기만 닫는다. 로그인, 결제, 승인에 걸린 넘기기는
+     * 바꾸지 않는다. 필요한지는 보고가 정하고 여기서 도구나 서비스로 짐작하지 않는다(docs/features/agent/multi-task-card/design.md 의 「필요 없는 연결 카드」).
+     */
+    void dropUnneededConnections(Long userId, Long subtaskId);
+
+
     /** 실패 결과를 전달할 때 덧붙이는 실행 사실이다. 재시도 금지 여부와는 별도로 읽는다. */
     Optional<String> failureResultReason(Long subtaskId, Instant since);
 
