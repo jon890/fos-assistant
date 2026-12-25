@@ -99,10 +99,10 @@ public record SuggestContext(Instant dayStart, Entrusted entrusted, Facts<String
     public record PastCard(String title, String basis, String state, boolean repeat) {
     }
 
-
     /** 범주의 이름과 화면에 보이는 이름이다. */
     public record Category(String id, String label) {
     }
+
 
     /**
      * 되풀이한 부탁의 예약 카드를 고를 재료다(docs/features/proactive/repeat-schedule/design.md 의 「입력」). 부탁은 {@link SuggestContext#asks} 를 쓴다.
@@ -129,7 +129,6 @@ public record SuggestContext(Instant dayStart, Entrusted entrusted, Facts<String
      */
     public record Ask(Long messageId, Instant at, String text) {
     }
-
 
     /** 반복 예약 작업 하나다. */
     public record RepeatTask(String title, String cron, boolean paused) {
