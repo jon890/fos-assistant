@@ -7,7 +7,6 @@ import com.bifos.assistant.chat.turn.application.dto.ChatTurn;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.conversation.application.ConversationEntry;
 import com.bifos.assistant.chat.conversation.application.port.ConversationTaskLabels;
-import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
 import com.bifos.assistant.chat.conversation.application.dto.TaskLabel;
 import com.bifos.assistant.chat.artifact.domain.MediaPathMask;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
@@ -73,7 +72,6 @@ public class ChatController {
         AgentService agents,
         ConversationAccess access,
         ChatEventStreams streams,
-        ModelTierService modelTiers,
         List<ConversationTaskLabels> taskLabels,
         ConversationEntry entry,
         MessageHistoryViews views) {
