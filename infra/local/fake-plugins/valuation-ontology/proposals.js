@@ -92,6 +92,15 @@ const tellsHolding = (text, named) =>
     .split(/[.!?](?=\s|$)|\n/)
     .some((sentence) => USER.test(sentence) && OWNING.test(sentence));
 
+/** 저장에 늘 실패하는 주제다. 제안을 올리지 못했을 때의 답과 보고를 본다. */
+const UNSAVED_TOPIC = /해저|subsea-cable/;
+
+/** 저장하지 못하는 까닭이다. 저장할 수 있으면 null 이다. */
+export const saveProblem = (proposals) =>
+  texts(proposals).some((text) => UNSAVED_TOPIC.test(text))
+    ? "지금은 제안을 저장할 수 없습니다. 저장된 것이 없습니다."
+    : null;
+
 /** 모양이 틀린 까닭이다. 맞으면 null 이다. */
 export function shapeProblem(proposals) {
   if (!Array.isArray(proposals) || proposals.length === 0)

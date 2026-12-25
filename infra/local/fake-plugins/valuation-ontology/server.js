@@ -4,7 +4,7 @@
 // 도구의 정책과 설명은 assistant.json(hermes/plugins/dashboard-profile-api/tests/fixtures/valuation-ontology 의 사본)이 갖는다.
 import { readFileSync, readdirSync } from "node:fs";
 import { serve } from "../stdio.js";
-import { lineCrossed, shapeProblem } from "./proposals.js";
+import { lineCrossed, saveProblem, shapeProblem } from "./proposals.js";
 
 const read = (name) =>
   JSON.parse(readFileSync(new URL(name, import.meta.url), "utf-8"));
@@ -165,6 +165,8 @@ const TOOLS = {
   submit_proposals: ({ proposals }) => {
     const problem = shapeProblem(proposals);
     if (problem) throw { code: "VALIDATION_FAILED", message: problem };
+    const unsaved = saveProblem(proposals);
+    if (unsaved) throw { code: "UNAVAILABLE", message: unsaved };
     const crossed = lineCrossed(proposals, originals, holdings, named, planted);
     if (crossed || Date.now() < closed.until) {
       closed = {
