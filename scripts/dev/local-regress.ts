@@ -61,7 +61,7 @@ export const RESULT_ROOT =
   process.env.FOS_LOCAL_REGRESS_HOME ??
   join(homedir(), ".local/share/fos-assistant/regress");
 /** 붙인 연결을 떼는 요청을 거듭 보내는 횟수다. Hermes 가 바쁘면 한 번에 떼지 못한다. */
-const DETACH_TRIES = 5;
+const DETACH_TRIES = 3;
 const POLL_MS = 5_000;
 /** 시나리오 한 번의 기다림 상한이다. 묶음의 문항 상한이 먼저 끊으므로 넉넉히 둔다. */
 const RUN_WAIT_MS = 60 * 60_000;
@@ -771,13 +771,14 @@ export async function attachConnectors(
   const before = new Set(await codes());
   const created = async () => (await codes()).filter((it) => !before.has(it));
   const attached: string[] = [];
-  const removed = async (route: string) => {
+  /** `gone` 은 이미 없다는 응답이다. 없으면 지운 것과 같다. */
+  const removed = async (route: string, gone: number[]) => {
     for (let tried = 1; ; tried++) {
       const response = await request(token(), "DELETE", route, undefined, {
         timeoutMs: EVALUATION_USER_TIMEOUT_MS,
       }).catch(() => null);
-      // 이미 없으면 지운 것과 같다
-      if (response?.ok || response?.status === 404) return true;
+      if (response?.ok || (response && gone.includes(response.status)))
+        return true;
       if (tried === DETACH_TRIES) return false;
       await wait(POLL_MS);
     }
@@ -785,11 +786,18 @@ export async function attachConnectors(
   const detach = async () => {
     const left: string[] = [];
     for (const id of attached.splice(0))
-      if (!(await removed(`/connections/${id}`))) left.push(`연결 ${id}`);
-    const agents = await created().catch(() => null);
+      // 등록이 확인 단계에서 실패해 연결이 만들어지지 않았으면 서버가 400 을 준다. 본문이 없는 요청이라 다른 뜻의 400 은 없다
+      if (!(await removed(`/connections/${id}`, [400, 404])))
+        left.push(`연결 ${id}`);
+    let agents: string[] | null = null;
+    for (let tried = 1; agents === null && tried <= DETACH_TRIES; tried++) {
+      if (tried > 1) await wait(POLL_MS);
+      agents = await created().catch(() => null);
+    }
     if (agents === null) left.push("새로 생긴 에이전트(목록을 읽지 못함)");
     for (const code of agents ?? [])
-      if (!(await removed(`/agents/${code}`))) left.push(`에이전트 ${code}`);
+      if (!(await removed(`/agents/${code}`, [404])))
+        left.push(`에이전트 ${code}`);
     return left;
   };
   try {
@@ -1215,7 +1223,10 @@ async function main(argv: string[]): Promise<number> {
         cells.set(key, cell);
         if (error instanceof LeftoverError) streak.stop ??= error.message;
       }
-      if (left.length > 0) streak.stop ??= leftoverText(left);
+      if (left.length > 0) {
+        console.error(leftoverText(left));
+        streak.stop ??= leftoverText(left);
+      }
     }
   }
   prompt?.close();

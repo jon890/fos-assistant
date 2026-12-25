@@ -1631,6 +1631,23 @@ test("붙이다 실패한 뒤 떼지도 못하면 원래 까닭과 남은 것을
   );
 });
 
+test("등록이 실패해 연결이 만들어지지 않았으면 떼지 못했다고 하지 않고 원래 까닭을 알린다", async () => {
+  await assert.rejects(
+    attachConnectors(
+      () => "token",
+      ["gasang-ledger"],
+      async (_token, method) =>
+        method === "GET"
+          ? Response.json([{ code: "primary" }])
+          : new Response(null, { status: method === "POST" ? 502 : 400 }),
+      async () => assert.fail("없는 연결을 거듭 떼지 않아야 한다"),
+    ),
+    (error: Error) =>
+      !(error instanceof LeftoverError) &&
+      /POST \/connections\/gasang-ledger 실패: HTTP 502/.test(error.message),
+  );
+});
+
 test("로컬 가짜가 없는 플러그인은 실제 계정에 붙지 않게 부르기 전에 거절한다", async () => {
   await assert.rejects(
     attachConnectors(
