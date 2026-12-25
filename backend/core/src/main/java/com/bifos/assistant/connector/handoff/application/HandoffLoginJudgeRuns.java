@@ -9,7 +9,6 @@ import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
 import com.bifos.assistant.connector.handoff.config.LoginJudgeProperties;
 import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
 import com.bifos.assistant.runtime.application.dto.RunCommand;
-import com.bifos.assistant.runtime.application.dto.RunResult;
 import com.bifos.assistant.runtime.domain.RunWait;
 import com.bifos.assistant.runtime.domain.RuntimeTarget;
 import com.bifos.assistant.runtime.domain.type.RuntimeKind;
@@ -20,9 +19,11 @@ import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
 import com.bifos.assistant.usage.execution.application.LoginJudgeExecutions;
 import com.bifos.assistant.usage.execution.application.ModelAskRuns;
 import com.bifos.assistant.usage.execution.application.dto.ExecutionAdmission;
-import com.bifos.assistant.usage.execution.application.dto.ModelAsk;
+import com.bifos.assistant.usage.execution.application.dto.ModelAnswer;
+import com.bifos.assistant.usage.execution.application.dto.ModelQuestion;
 import com.bifos.assistant.usage.execution.application.dto.UnfinishedRun;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.ModelAskCancelled;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.util.Map;
@@ -30,7 +31,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.Supplier;
+import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -143,7 +144,7 @@ public class HandoffLoginJudgeRuns implements LoginJudgeRuns {
             log.warn("login judge mark failed executionId={} kind={}", execution.id(), ex.getClass().getSimpleName());
             return Optional.empty();
         }
-        return submit(recorder, execution, prepared.agent(), user.get(), prepared.resolved(), run);
+        return submit(execution, prepared.agent(), user.get(), prepared.resolved(), run);
     }
 
 
@@ -167,45 +168,40 @@ public class HandoffLoginJudgeRuns implements LoginJudgeRuns {
     }
 
 
-    private Optional<String> submit(ExecutionRecorder recorder, AgentExecution execution, Agent agent, CurrentUser user, ResolvedModelTier resolved, LoginJudgeRun run) {
-        RunResult result = null;
+    private Optional<String> submit(AgentExecution execution, Agent agent, CurrentUser user, ResolvedModelTier resolved, LoginJudgeRun run) {
         RunningJudge judge = new RunningJudge(run.originExecutionId(), agent.runtimeTarget());
         running.put(execution.id(), judge);
         try {
-            // 실행 줄을 먼저 만들고 숨긴 모델인지 본다. 거절해도 그 오류 코드로 실패한 줄이 남는다
-            if (resolved.category() == null) {
-                modelTiers.requireRunnable(user, agent, resolved.choice());
-            }
-            if (judge.stopped()) {
-                // 보내기 전에 사람이 로그인을 그만뒀다
-                recorder.fail(execution, "LOGIN_JUDGE_STOPPED");
-                return Optional.empty();
-            }
-            RunCommand command = new RunCommand(agent.runtimeTarget(), run.input(), run.instructions(), execution.hermesSessionId(),
-                resolved.choice().provider(), resolved.choice().model(), resolved.choice().reasoningEffort());
             // 결과를 받지 못하면 멈추라고 보내고 끝날 때까지 사용자 자리를 쥔다(ADR-069)
-            result = asks.run(new ModelAsk(execution, command, RunWait.LOGIN_JUDGMENT, UnfinishedRun.HOLD_SLOT), runId -> {
-                if (judge.started(runId)) {
-                    // 보내는 동안 사람이 로그인을 그만뒀다. 기다리는 쪽이 멈춘 결과를 받는다
-                    asks.stopQuietly(command.target(), runId);
-                }
-            }, Supplier::get);
-            if (!result.succeeded()) {
-                recorder.fail(execution, agent, result, resolved.choice(), ModelAskRuns.failureCode(result));
-                return Optional.empty();
-            }
-            // 답은 실행 줄에 적지 않는다. 사용량과 모델만 남긴다
-            recorder.complete(execution, agent, result, resolved.choice());
-            return Optional.ofNullable(result.output());
-        } catch (RuntimeException ex) {
-            asks.failQuietly(execution, ex instanceof ApiException api ? api.code().name() : "LOGIN_JUDGE_FAILED");
-            log.info("login judge failed executionId={} kind={}", execution.id(), ex.getClass().getSimpleName());
-            return Optional.empty();
-        } finally {
-            running.remove(execution.id());
-            if (result != null) {
+            ModelAnswer<String> answer = asks.ask(
+                new ModelQuestion(execution, agent, resolved.choice(), RunWait.LOGIN_JUDGMENT, null, UnfinishedRun.HOLD_SLOT, null, "LOGIN_JUDGE_FAILED"),
+                () -> command(judge, execution, agent, user, resolved, run),
+                runId -> {
+                    if (judge.started(runId)) {
+                        // 보내는 동안 사람이 로그인을 그만뒀다. 기다리는 쪽이 멈춘 결과를 받는다
+                        asks.stopQuietly(judge.target, runId);
+                    }
+                }, Function.identity());
+            if (answer.result() != null) {
                 purge.purgeNow(execution, agent);
             }
+            return Optional.ofNullable(answer.value());
+        } finally {
+            running.remove(execution.id());
         }
+    }
+
+
+    private RunCommand command(RunningJudge judge, AgentExecution execution, Agent agent, CurrentUser user, ResolvedModelTier resolved, LoginJudgeRun run) {
+        // 실행 줄을 먼저 만들고 숨긴 모델인지 본다. 거절해도 그 오류 코드로 실패한 줄이 남는다
+        if (resolved.category() == null) {
+            modelTiers.requireRunnable(user, agent, resolved.choice());
+        }
+        if (judge.stopped()) {
+            // 보내기 전에 사람이 로그인을 그만뒀다
+            throw new ModelAskCancelled("LOGIN_JUDGE_STOPPED");
+        }
+        return new RunCommand(agent.runtimeTarget(), run.input(), run.instructions(), execution.hermesSessionId(),
+            resolved.choice().provider(), resolved.choice().model(), resolved.choice().reasoningEffort());
     }
 }
