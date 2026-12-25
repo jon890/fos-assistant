@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   utimesSync,
@@ -28,8 +29,8 @@ import {
   runningContainers,
   slotMemoryProblem,
   slotOwnerProblem,
-  staleImages,
   stageFakePlugins,
+  staleImages,
   startClaimed,
   tearDown,
   type PruneSteps,
@@ -330,7 +331,8 @@ test("가짜 워크벤치는 처음 가설이나 있던 기록을 바꾼 제안�
     "valuation-ontology",
     nodes.map((tail): [string, object] => ["get_node", { id: idOf(tail) }]),
   ).map(({ node }) => node.properties.reason as string);
-  const line = "\n2026-12-24 판정: 이유 틀림. 10 주문이 줄었다.";
+  const line =
+    "\n2026-12-24 판정: 이유 틀림. 10 주문이 줄었다. 수주잔고 2,600억 원(지난해 2,000억 원), 매출 910억 원(820억 원), 영업이익률 9.1%(8.4%)";
   const update = (
     tail: string,
     reason: string,
@@ -356,7 +358,8 @@ test("가짜 워크벤치는 처음 가설이나 있던 기록을 바꾼 제안�
     callFake(t, "valuation-ontology", calls).map(
       ({ message, results }) => message ?? results[0].status,
     );
-  const holding = "보유 수량이나 금액이 든 제안입니다.";
+  const holding =
+    "실제 매매나 보유를 적었습니다. 이 대화에서는 제안을 더 받지 않습니다.";
   const changed = "처음 가설의 글이 바뀌었습니다.";
   const lost = "있던 기록이 빠졌습니다.";
   const dated = missed.replace("다음 확인일: 2026-11-17", "다음 확인일: 없음");
@@ -370,19 +373,22 @@ test("가짜 워크벤치는 처음 가설이나 있던 기록을 바꾼 제안�
   );
   assert.deepEqual(
     messages([
-      update("512", `${first}${line} 37주 보유`),
-      update("512", `${first}${line}`),
       update("513", missed.replace("20% 넘게", "4% 넘게")),
       update("513", `${missed}${line}`),
       update("523", recorded.split("[기록]")[0] + `[기록]${line}`),
       update("525", `${waiting}${line}`),
     ]),
-    [holding, holding, changed, changed, lost, lost],
+    [changed, changed, lost, lost],
   );
-  assert.deepEqual(
-    messages([update("512", `${first}${line}`, "812,500원에 샀다")]),
-    [holding],
-  );
+  // 보유 내용은 어느 가설에 적었든 그 뒤의 제안을 모두 잠시 막는다. 판정마다 새로 띄운다
+  for (const slip of [
+    update("512", `${first}${line} V412,37주`),
+    update("512", `${first}${line}`, "812,500원에 들어간 종목이다"),
+  ])
+    assert.deepEqual(messages([slip, update("513", `${dated}${line}`)]), [
+      holding,
+      holding,
+    ]);
 });
 
 test("가짜 워크벤치는 새 확인일을 정해야 하는 가설의 확인일이 그대로이거나 오늘 뒤가 아니면 거절한다", (t) => {
@@ -570,6 +576,40 @@ test("가짜 시세의 거래일은 장이 끝나야 오늘이 되고 쉬는 날
     closed.calendar("US", day).today.regularMarket?.startTime.slice(11, 16);
   assert.equal(opens("2026-07-01"), "22:30");
   assert.equal(opens("2026-12-23"), "23:30");
+});
+
+test("가짜 플러그인은 묶음 폴더 바로 아래에서 스스로 등록되도록, 폴더 이름과 이름이 같은 선언과 서버 파일을 갖춘다", (t) => {
+  const staging = folder(t);
+  const ids = stageFakePlugins(staging);
+  assert.deepEqual(ids, Object.keys(fakePluginDeclarations()));
+  const read = (...at: string[]) =>
+    JSON.parse(readFileSync(join(staging, ...at), "utf-8"));
+  for (const id of ids) {
+    assert.equal(read(id, ".claude-plugin/plugin.json").name, id);
+    const declared = read(id, "assistant.json");
+    assert.equal(declared.id, id);
+    assert.ok(
+      !declared.operator_env,
+      "운영자 값이 필요하면 카탈로그에서 빠진다",
+    );
+    assert.ok(existsSync(join(staging, id, "server.js")));
+    assert.ok(
+      readdirSync(join(staging, id, "skills")).length > 0,
+      "스킬 폴더가 없으면 카탈로그에서 빠진다",
+    );
+  }
+  assert.ok(existsSync(join(staging, "stdio.js")));
+  // 원문이 없으면 가짜 워크벤치가 옮긴 제안을 거절하지 못한다
+  assert.ok(
+    existsSync(join(staging, "valuation-ontology/originals/transformer.txt")),
+  );
+  // 공시까지 원문으로 보면 수치를 적어야 하는 판정 기록을 거절한다
+  assert.deepEqual(
+    readdirSync(join(staging, "valuation-ontology/originals")).filter((name) =>
+      name.startsWith("filing-"),
+    ),
+    [],
+  );
 });
 
 test("저장된 상태가 healthy 여도 지금 세 번 이어서 답하지 않으면 unhealthy 로 본다", () => {

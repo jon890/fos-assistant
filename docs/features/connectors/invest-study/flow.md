@@ -25,7 +25,7 @@ flowchart TD
   priced[5-1 시세 도구로 이미 가격에 반영됐는지 본다]:::plugin
   answer[6 출처와 날짜, 링크를 붙여 답한다]:::hermes
   worth{7 남길 배움이 있나}:::llm
-  told{이미 남겨 달라고 했나}:::llm
+  told{남기는 것에 대해 이미 말했나}:::llm
   confirm{8 사용자가 남기겠다고 하나}:::human
   propose[9 요약과 링크를 제안으로 올린다]:::plugin
   approve{10 워크벤치에서 승인하나}:::human
@@ -46,8 +46,9 @@ flowchart TD
   answer --> worth
   worth -- 없다 --> done
   worth -- 있다 --> told
-  told -- 예, 제안 --> propose
-  told -- 아니오, 질문 한 번 --> confirm
+  told -- 남겨 달라고 했다 --> propose
+  told -- 거절했거나 남기지 말라고 했다 --> done
+  told -- 말한 적 없다, 질문 한 번 --> confirm
   confirm -- 아니오 --> done
   confirm -- 예 --> propose
   propose --> approve

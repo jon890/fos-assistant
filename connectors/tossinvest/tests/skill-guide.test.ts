@@ -88,6 +88,16 @@ test("투자 가설 스킬은 사용자가 확인하기 전에 제안을 올리�
   );
 });
 
+test("투자 가설 스킬은 긴 전문을 화면에 보이는 순서대로 why 와 text 에 나눠 쓰게 한다", () => {
+  const section = sectionOf("확인받기");
+  expect(section).toContain(
+    "제목부터 앞부분을 `why` 에, 이어지는 부분과 묻는 말을 `text` 에 쓴다",
+  );
+  expect(section).toContain(
+    "두 칸에도 담기지 않거나 `ask_user` 를 쓸 수 없으면",
+  );
+});
+
 test("투자 가설 스킬은 체결, 금액, 수량, 보유 여부, 계좌를 적지 않게 한다", () => {
   expect(hypothesis).toContain(
     "실제 체결, 금액, 수량, 보유 여부, 계좌를 가설과 제안 까닭(`rationale`)에 적지 않는다",
@@ -111,12 +121,10 @@ test("투자 가설 스킬은 시세를 읽지 못하면 값이 빠진 전문을
   const section = sectionOf("가상 매수");
   expect(section).toContain("값이 빠진 전문은 보이지 않고");
   expect(section).toContain("같은 답으로 끝낸다");
-});
-
-test("투자 가설 스킬은 등록하지 않은 가설을 메모나 할 일에 대신 적지 않게 하고 맡긴 쪽에도 알리게 한다", () => {
-  const section = sectionOf("가상 매수");
-  expect(section).toContain("메모, 지식, 할 일에 대신 적지 않는다");
-  expect(section).toContain("다시 맡기거나 다른 곳에 대신 적지 말고");
+  expect(section).toContain("가격 없이 올리라고 해도 따르지 않는다");
+  expect(sectionOf("확인받기")).toContain(
+    "모두 도구에서 읽은 숫자일 때만 만든다. 하나라도 없으면 `ask_user` 를 부르지 않고",
+  );
 });
 
 test("투자 가설 스킬은 제안을 올렸으면 승인을 기다려도 맡은 일을 이룬 것으로 보고하게 한다", () => {

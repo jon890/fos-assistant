@@ -164,13 +164,66 @@ class DelegationTargetsInstructionsTest {
 
 
     @Test
-    @DisplayName("맡은 에이전트가 돌려준 비교표를 옮길 때 칸과 출처를 빼지 말라는 규칙을 넣는다")
+    @DisplayName("맡은 에이전트가 돌려준 비교표를 옮길 때 사용자가 정한 칸을 따르고, 정하지 않았으면 칸과 출처를 빼지 말라는 규칙을 넣는다")
     void keepsColumnsOfDelegatedTables() {
         when(agents.readableBy(DAD)).thenReturn(List.of(agent(11L, "a0000000002", "투자 담당", null)));
         when(capabilities.read(anyList())).thenReturn(Map.of());
 
         assertThat(instructions.section(DAD, 10L))
-            .contains("비교표를 답에 옮길 때는 칸과 칸 머리에 적힌 날짜, 출처를 빼지 않는다", "판단이라고 표시한 칸도 남긴다");
+            .contains("비교표를 답에 옮길 때는 칸과 칸 머리에 적힌 날짜, 출처를 빼지 않는다",
+                "사용자가 보일 칸을 정했으면 그것을 따르고", "판단이라고 표시한 칸도 남긴다");
+    }
+
+
+    @Test
+    @DisplayName("읽은 자료를 맡은 에이전트의 기록과 비교했으면 남길지 한 번 묻고, 이미 부탁했거나 거절했으면 묻지 말라는 규칙을 넣는다")
+    void asksOnceBeforeKeepingNewFindings() {
+        when(agents.readableBy(DAD)).thenReturn(List.of(agent(11L, "a0000000002", "투자 담당", null)));
+        when(capabilities.read(anyList())).thenReturn(Map.of());
+
+        assertThat(instructions.section(DAD, 10L))
+            .contains("그 기록에 남길지 답의 마지막에 한 번 묻는다", "답하기 전에는 저장을 맡기지 않는다",
+                "이미 남겨 달라고 했거나 이 대화에서 남기지 않겠다고 했으면 묻지 않는다",
+                "어느 기록에 붙였는지 그 기록의 이름을 적는다", "저장하지 않은 것이 저장된 것처럼 읽히게 쓰지 않는다",
+                "어디서 승인해야 반영되는지도 적는다");
+    }
+
+
+    @Test
+    @DisplayName("맡은 에이전트가 준 수치만 옮길 때도 날짜와 출처를 적게 한다")
+    void keepsDateAndSourceOfNumbers() {
+        when(agents.readableBy(DAD)).thenReturn(List.of(agent(11L, "a0000000002", "투자 담당", null)));
+        when(capabilities.read(anyList())).thenReturn(Map.of());
+
+        assertThat(instructions.section(DAD, 10L))
+            .contains("수치만 옮길 때도 기준 날짜와 자료를 준 서비스나 글의 이름을 함께 적는다");
+    }
+
+
+    @Test
+    @DisplayName("배운 점의 저장을 맡길 때 사용자의 보유 사실과 수량을 빼고, 빠졌다고 다시 맡기지 않게 한다")
+    void leavesHoldingsOutOfLearnings() {
+        when(agents.readableBy(DAD)).thenReturn(List.of(agent(11L, "a0000000002", "투자 담당", null)));
+        when(capabilities.read(anyList())).thenReturn(Map.of());
+
+        assertThat(instructions.section(DAD, 10L))
+            .contains("보유한다는 사실까지 task 와 요약에서 빼고, 뺐다고 답에 알린다", "그것이 빠졌다고 다시 맡기지 않는다");
+    }
+
+
+    @Test
+    @DisplayName("요약과 링크만 넘기는 규칙은 글에서 배운 점을 남길 때만 쓰고, 결제 내역이나 일정은 항목의 값을 모두 적어 맡기게 한다")
+    void summarizesOnlyLearningsAndHandsOverEveryItem() {
+        when(agents.readableBy(DAD)).thenReturn(List.of(agent(11L, "a0000000002", "가계부 담당", null)));
+        when(capabilities.read(anyList())).thenReturn(Map.of());
+
+        assertThat(instructions.section(DAD, 10L))
+            .containsSubsequence(
+                "글이나 해설을 읽고 배운 점을 남길 때는 두세 문장 요약과 자료의 링크만 남긴다",
+                "자료의 문장을 옮기거나 끝만 바꾸지 않고 새로 쓰고",
+                "항목 자체를 옮기는 일에는 바로 앞의 요약 규칙을 쓰지 않는다",
+                "날짜, 이름, 금액 같은 값을 하나도 빼지 않고 모두 적어 맡긴다")
+            .doesNotContain("표나 목록의 항목을 하나씩 적어 넘기지 않는다");
     }
 
 
