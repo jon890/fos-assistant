@@ -1,18 +1,8 @@
 package com.bifos.assistant.runtime.domain;
 
 import java.util.LinkedHashMap;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.DeserializationFeature;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectReader;
-import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.node.ArrayNode;
-import tools.jackson.databind.node.ObjectNode;
 
 /** 도구 설명을 외부로 중계하거나 저장하기 전에 비밀값과 식별자를 제거한다. */
 public final class ToolDetailRedactor {
@@ -49,31 +39,6 @@ public final class ToolDetailRedactor {
     public static final int FAILED_ARGUMENTS_LIMIT = 2_000;
 
     private static final int INPUT_LIMIT = 65_536;
-    private static final JsonMapper MAPPER = JsonMapper.builder().build();
-
-    /** 실패한 인자의 문자열 안 JSON 을 다시 읽을 때 쓴다. 뒤에 남는 글이 있으면 JSON 이 아닌 글로 본다. */
-    private static final ObjectReader STRICT_READER = MAPPER.readerFor(JsonNode.class)
-        .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
-
-    /**
-     * 실패한 인자의 글에서 이름 붙은 값을 찾는다. {@link #ASSIGNMENT} 와 달리 값이 여는 중괄호나 대괄호면 그 한 글자에서 멈춰 안쪽 키를 따로 찾고,
-     * 이름 뒤에서 줄을 넘지 않아 들여쓴 YAML 의 안쪽 줄을 따로 본다. 한글 칸 이름과 셸 글 속 역슬래시 따옴표로 감싼 이름과 값도 본다. 이름은 글자
-     * 덩어리의 맨 앞에서만 시작하고 길이 상한을 둔다. 밑줄이나 숫자로 시작하는 이름({@code _authToken}, {@code 1password})은 그 접두까지
-     * 이름으로 읽는다. 둘이 없으면 공백 없는 긴 글자 덩어리에서 모든 위치를 이름 시작으로 보고 끝까지 읽어 시간이 길이의
-     * 제곱으로 는다. 상한보다 긴 이름은 이름으로 보지 않는다.
-     */
-    private static final Pattern FAILED_ASSIGNMENT = Pattern.compile(
-        "(?i)((?:\\\\?[\"'])?(?<![\\p{L}\\p{N}_])[\\p{L}\\p{N}_][\\p{L}\\p{N}_-]{0,127}(?:\\\\?[\"'])?[ \\t]*[:=][ \\t]*)"
-            + "(\\\\\"[^\"\\\\]*\\\\\"|\"[^\"\\\\]*+(?:\\\\.[^\"\\\\]*+)*+\"|'[^'\\\\]*+(?:\\\\.[^'\\\\]*+)*+'|[{\\[]|[^\\s,;}&{\\[]+)");
-
-    /** 실패한 인자에서 문자열 안 JSON 을 다시 읽는 깊이 상한이다. 두 번 인코딩한 글과 셸 명령 속 JSON 을 덮는다. */
-    private static final int NESTED_DEPTH_LIMIT = 4;
-
-    /** 이름과 값을 따로 담는 쌍({@code {"name":"Set-Cookie","value":"..."}})에서 이름을 담는 칸이다. */
-    private static final Set<String> PAIR_NAME_KEYS = Set.of("name", "key", "header", "field");
-
-    /** 이름과 값을 따로 담는 쌍에서 값을 담는 칸이다. */
-    private static final Set<String> PAIR_VALUE_KEYS = Set.of("value", "val", "content");
 
 
     static String redact(String detail, boolean connectorManaged) {
@@ -194,7 +159,7 @@ public final class ToolDetailRedactor {
             return "[긴 도구 내용 가림]";
         }
         try {
-            String redacted = redactFailedContent(secretArguments.isEmpty() ? argsJson : DeclaredSecretArguments.shapeOnly(argsJson));
+            String redacted = FailedArgumentsRedactor.redactFailedContent(secretArguments.isEmpty() ? argsJson : DeclaredSecretArguments.shapeOnly(argsJson));
             // 주소의 사용자 정보는 개인 정보 모양보다 먼저 가린다. 이메일 모양이 값의 뒷부분과 호스트를 먼저 잡으면 앞부분이 남는다.
             String masked = UrlSecrets.maskUserInfo(redacted);
             masked = PersonalDataPatterns.mask(masked);
@@ -205,131 +170,6 @@ public final class ToolDetailRedactor {
             // 정규식이 반복 하나를 재귀로 읽어 긴 글에서 스택이 넘칠 수 있다. 기록 수신을 실패시키지 않고 인자를 통째로 가린다.
             return FAILED_ARGUMENTS_UNREADABLE;
         }
-    }
-
-
-    /** 실패한 인자의 JSON 글을 가린다. JSON 으로 읽히지 않으면 통째로 가린다. */
-    private static String redactFailedContent(String argsJson) {
-        Map<String, String> identifiers = new LinkedHashMap<>();
-        String stripped = argsJson.stripLeading();
-        if (!stripped.startsWith("{") && !stripped.startsWith("[")) {
-            return redactFailedText(argsJson, identifiers, 0);
-        }
-        try {
-            return MAPPER.writeValueAsString(redactFailedJson(MAPPER.readTree(argsJson), identifiers, 0));
-        } catch (JacksonException ex) {
-            // 손상된 JSON은 값 전체를 가린다. 파싱 예외와 원문은 저장하거나 기록하지 않는다.
-            return HIDDEN;
-        }
-    }
-
-
-    /** 실패한 인자의 JSON 노드를 가린다. 이름과 값을 따로 담는 쌍은 이름이 비밀 이름이면 값을 가린다. */
-    private static JsonNode redactFailedJson(JsonNode node, Map<String, String> identifiers, int depth) {
-        if (node.isObject()) {
-            boolean secretPair = node.properties().stream()
-                .anyMatch(entry -> PAIR_NAME_KEYS.contains(entry.getKey().toLowerCase(Locale.ROOT))
-                    && entry.getValue().isString()
-                    && SecretKeyNames.isFailedSecretKey(entry.getValue().asString()));
-            ObjectNode result = MAPPER.createObjectNode();
-            node.properties().forEach(entry -> {
-                String key = entry.getKey();
-                boolean hide = SecretKeyNames.isFailedSecretKey(key) || secretPair && PAIR_VALUE_KEYS.contains(key.toLowerCase(Locale.ROOT));
-                JsonNode value = hide
-                    ? MAPPER.getNodeFactory().stringNode(HIDDEN)
-                    : redactFailedJson(entry.getValue(), identifiers, depth);
-                result.set(SecretTokenShapes.redactText(key, identifiers), value);
-            });
-            return result;
-        }
-        if (node.isArray()) {
-            ArrayNode result = MAPPER.createArrayNode();
-            if (node.size() == 2 && node.get(0).isString() && SecretKeyNames.isFailedSecretKey(node.get(0).asString())) {
-                // [["Authorization", "값"]] 처럼 이름과 값을 배열 두 칸에 담은 쌍이다.
-                result.add(redactFailedJson(node.get(0), identifiers, depth));
-                result.add(HIDDEN);
-                return result;
-            }
-            node.forEach(value -> result.add(redactFailedJson(value, identifiers, depth)));
-            return result;
-        }
-        if (node.isString()) {
-            return MAPPER.getNodeFactory().stringNode(redactFailedText(node.asString(), identifiers, depth));
-        }
-        return node;
-    }
-
-
-    /**
-     * 실패한 인자의 글 하나를 가린다. 글이 JSON 객체, 배열, 문자열로 읽히면 다시 읽어 같은 규칙으로 가린 뒤 JSON 으로 쓴다. 두 번 인코딩한 글은
-     * 문자열로 읽혀 한 겹 더 들어간다. 읽히지 않으면 토큰 모양과 이름 붙은 값을 찾는다.
-     */
-    private static String redactFailedText(String text, Map<String, String> identifiers, int depth) {
-        String stripped = text.strip();
-        if (depth < NESTED_DEPTH_LIMIT
-            && (stripped.startsWith("{") || stripped.startsWith("[") || stripped.startsWith("\""))) {
-            try {
-                JsonNode nested = STRICT_READER.readValue(stripped);
-                if (nested.isContainer() || nested.isString()) {
-                    return MAPPER.writeValueAsString(redactFailedJson(nested, identifiers, depth + 1));
-                }
-            } catch (JacksonException ex) {
-                // JSON 이 아닌 글이다. 아래에서 글로 본다.
-            }
-        }
-        return redactFailedAssignments(SecretTokenShapes.redactText(text, identifiers), identifiers, depth);
-    }
-
-
-    /** 실패한 인자의 글에서 비밀 이름이 붙은 값을 가리고, 비밀이 아닌 이름의 따옴표 값은 안을 다시 본다. */
-    private static String redactFailedAssignments(String text, Map<String, String> identifiers, int depth) {
-        String headersMasked = SecretContentRedactor.AUTH_HEADER.matcher(text).replaceAll(match -> match.group(1) + ": " + HIDDEN);
-        Matcher matcher = FAILED_ASSIGNMENT.matcher(headersMasked);
-        while (matcher.find()) {
-            String value = matcher.group(2);
-            if (SecretKeyNames.isFailedSecretKey(assignmentKey(matcher.group(1))) && ("{".equals(value) || "[".equals(value))) {
-                return HIDDEN;
-            }
-        }
-        matcher.reset();
-        return matcher.replaceAll(match -> {
-            String prefix = match.group(1);
-            if (SecretKeyNames.isFailedSecretKey(assignmentKey(prefix))) {
-                return Matcher.quoteReplacement(prefix + HIDDEN);
-            }
-            return Matcher.quoteReplacement(prefix + redactQuotedValue(match.group(2), identifiers, depth));
-        });
-    }
-
-
-    /** 이름 붙은 값의 앞부분에서 칸 이름만 꺼낸다. */
-    private static String assignmentKey(String prefix) {
-        return prefix.replaceAll("[\"'\\s:=\\\\]", "");
-    }
-
-
-    /** 비밀이 아닌 이름의 따옴표 값 안을 다시 가린다. 큰따옴표 값은 JSON 문자열로 풀어 보고 다시 감싼다. */
-    private static String redactQuotedValue(String value, Map<String, String> identifiers, int depth) {
-        if (depth >= NESTED_DEPTH_LIMIT || value.length() < 2) {
-            return value;
-        }
-        char quote = value.charAt(0);
-        if (quote == '"' && value.endsWith("\"")) {
-            try {
-                JsonNode decoded = STRICT_READER.readValue(value);
-                if (decoded.isString()) {
-                    String inner = redactFailedText(decoded.asString(), identifiers, depth + 1);
-                    return MAPPER.writeValueAsString(MAPPER.getNodeFactory().stringNode(inner));
-                }
-            } catch (JacksonException ex) {
-                // JSON 문자열이 아니다. 따옴표 안을 그대로 본다.
-            }
-            return quote + redactFailedText(value.substring(1, value.length() - 1), identifiers, depth + 1) + quote;
-        }
-        if (quote == '\'' && value.endsWith("'")) {
-            return quote + redactFailedText(value.substring(1, value.length() - 1), identifiers, depth + 1) + quote;
-        }
-        return value;
     }
 
 
@@ -423,5 +263,4 @@ public final class ToolDetailRedactor {
         String spaced = text.replaceAll("[?&#]", " ");
         return !SecretContentRedactor.redactAssignments(spaced).equals(spaced);
     }
-
 }
