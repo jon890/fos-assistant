@@ -73,7 +73,7 @@ public final class PersonalDataPatterns {
 
     /**
      * 화면의 글 칸에서 연락처와 식별 번호를 가린다. 읽은 값이 모델에 그대로 가므로 붙여 쓴 주민등록번호는 검증 숫자가 틀려도 가리고, 상품 바코드와 연도 나열만 남긴다. 연도 나열도 잡을 수 있는 계좌 형식은 적용하지
-     * 않는다. 브라우저의 읽기 식({@code page-read.ts})이 같은 기준을 쓴다.
+     * 않는다. 브라우저의 읽기 식({@code page-text.ts})이 같은 기준을 쓴다.
      */
     public static String maskFieldText(String text) {
         if (text == null || text.isEmpty()) {

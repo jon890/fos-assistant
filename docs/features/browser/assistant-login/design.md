@@ -182,7 +182,7 @@ flowchart TB
 - 화면 단위로 `login` 칸을 준다. 지금 사이트에 저장한 비밀번호가 있는지, 기억한 방식의 이름, 남은 시도 횟수, 지난번에 사람이 필요했는지, 전에 사용자가 동의한 제공자와 항목이다. 값과 아이디는 담지 않는다.
 - 서비스는 마지막 읽기의 요소를 문서와 노드까지 기억한다. 누르기와 넣기는 번호로 받고 그 노드가 그대로인지 다시 본다. 문서나 노드가 바뀌었으면 `page_changed` 다.
 
-로그인 양식의 잠금을 좁힌다. 지금 `page-read.ts` 는 비밀번호나 인증번호 칸이 든 양식 전체를 잠가(`protectedGroups`), 양식 안의 "네이버로 로그인" 도 누를 수 없다.
+로그인 양식의 잠금을 좁힌다. 지금 `page-secret.ts` 는 비밀번호나 인증번호 칸이 든 양식 전체를 잠가(`protectedGroups`), 양식 안의 "네이버로 로그인" 도 누를 수 없다.
 
 - 결제 화면, 구매를 맡긴 탭, 숫자 키패드가 아니면 비밀 칸 자체만 잠그고 같은 양식의 단추와 체크 칸은 푼다. 비밀 칸에 글자 넣기는 계속 `browser_secret_fill` 만 한다.
 - `McpBrowserClicks` 의 `identityRequired` 거절도 같은 기준으로 좁힌다. 결제 인증(`purchase.paymentAuthentication`)은 그대로 막는다.
@@ -433,7 +433,7 @@ message      부탁 글. 비서가 화면에서 읽은 사실로 쓴다
 | --- | --- |
 | 1 | `login-screen.ts` 에서 `page-read.ts` 와 겹치는 보임 판정, 요소 고르기, 이름 붙이기 |
 | 2 | `LoginScreenGuard` 139. 승인 요청 주소를 직접 여는 것의 거절은 `browser_page_open` 처럼 비서가 주소로 여는 도구로 옮긴다 |
-| 4 | `HandoffRelogins` 310, `CheckoutRelogins` 247, `PrepareRelogins` 102, `ReloginNotices` 65. 브리핑의 `WriteClickNames` 와 `write-click-names.txt`, `page-read.ts` 의 `click_kind` 와 누르기 단계의 `wide` 표시 |
+| 4 | `HandoffRelogins` 310, `CheckoutRelogins` 247, `PrepareRelogins` 102, `ReloginNotices` 65. 브리핑의 `WriteClickNames` 와 `write-click-names.txt`, `page-press.ts` 의 `click_kind` 와 누르기 단계의 `wide` 표시 |
 | 5 | `BrowserLoginRequester` 586, `McpBrowserLoginNeededTool` 498, 웹의 로그인 카드 단계 화면, `method`, `retry`, `action`, `screen`, `done` 요청 |
 | 6 | `McpBrowserSimpleAuthRequestTool` 292, `SimpleAuths` 506, `BrowserSimpleAuthRequester` 153, `SimpleAuthEntryCheck` 141, `LeftLoginTabSweep` 85, `SimpleAuthEntries` 80, `SimpleAuthAsks` 72, `SimpleAuthRequests` 55, `SimpleAuthEntryOpener` 53, 웹의 간편인증 카드, 지시문 `login-judge.txt` 와 `consent-words.txt`, 이미지의 `login.*` 요청과 `login-screen.ts`, `login-form.ts`. `HandoffLoginJudgeRuns` 229 와 `LoginJudgePurge` 193 은 결제 판단이 쓰므로 로그인 이름만 뺀다 |
 
