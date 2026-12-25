@@ -172,13 +172,13 @@ MCP 서버 이름은 `gmail` 이다. 인자는 읽기 도구 `search_messages` �
 | 형식 | 읽는 것 |
 | --- | --- |
 | PDF | 쪽마다 `[n쪽]` 을 앞에 둔 글자. 글꼴을 넣지 않은 한글 PDF 는 묶음에 든 한글 CMap(`src/korean-cmaps.json`)으로 읽는다 |
-| 텍스트, CSV, JSON, XML | UTF-8 로 맞게 읽히지 않으면 메일이 적은 글자 집합, 그다음 EUC-KR. 메일이 `us-ascii` 나 `iso-8859-1` 이라고 적었으면 EUC-KR 로 맞게 읽히는지 먼저 보고, 아니면 적힌 대로 읽는다 |
+| 텍스트, CSV, JSON, XML | UTF-8 로 맞게 읽히지 않으면 메일이 적은 글자 집합, 그다음 EUC-KR. 메일이 `us-ascii` 나 `iso-8859-1` 이라고 적었으면 EUC-KR 로 맞게 읽히거나 이어진 한글이 있는지 먼저 보고, 아니면 적힌 대로 읽는다. 읽지 못한 글자는 `�` 로 남긴다 |
 | HTML | 태그를 뗀 글. script 를 실행하지 않는다 |
 | ICS | 접힌 줄을 이은 원문 |
 | DOCX | 문단과 표, 글상자. 머리글, 바닥글, 각주, 메모는 읽지 않는다 |
 | XLSX | 시트마다 이름과 칸의 값. 수식은 저장된 결과를 쓰고 날짜 서식의 수는 날짜로 바꾼다. 차트와 메모는 읽지 않는다 |
 
-읽으면 `readable: true` 와 `format`, `text`, `truncated`, `next_start_page`, `next_start_char` 를 낸다. PDF 는 `pages_total`, `first_page`, `last_page`, `pages_without_text` 를 더하고, 글꼴이 글자를 알려 주지 않아 빠지거나 깨진 글이 있으면 `text_incomplete: true` 를 더한다.
+읽으면 `readable: true` 와 `format`, `text`, `truncated`, `next_start_page`, `next_start_char` 를 낸다. PDF 는 `pages_total`, `first_page`, `last_page`, `pages_without_text` 를 더한다. 글꼴이 글자를 알려 주지 않는 PDF 나 깨진 텍스트처럼 빠지거나 깨진 글이 있으면 `text_incomplete: true` 를 더한다. PDF 의 줄머리에 홀로 선 기호 글꼴의 글머리표는 `•` 로 바꾸고 빠진 글로 세지 않는다.
 읽지 못하면 오류가 아니라 `readable: false` 와 `reason`, 사람에게 할 말 `message` 를 낸다. 다시 불러도 결과가 같고, 오류가 이어지면 Hermes 가 서버의 다른 도구까지 잠시 막기 때문이다.
 
 | `reason` | 언제 | 내용을 받는가 |

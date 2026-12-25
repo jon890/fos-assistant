@@ -31,9 +31,16 @@ const UTF8_CHARSET = /^utf-?8$/i;
 const WESTERN_CHARSET = /^(?:(?:us-)?ascii|iso-?8859-1|latin-?1)$/i;
 
 /**
+ * 완성형 한글이 두 글자 이상 이어진 바이트다. 일부가 깨져 EUC-KR 로 끝까지 맞지 않는 파일도 한글 글인지 알아본다.
+ * 서유럽 글에서 점선이나 가운뎃점을 이어 쓴 자리는 한글로 보지 않게, 두 바이트가 같은 짝은 뺀다.
+ */
+const KOREAN_BYTES = /(?:([\xb0-\xc8])(?!\1)[\xa1-\xfe]){2}/;
+
+/**
  * 글 파일을 읽는다. UTF-8 로 맞게 읽히면 그 값을 쓰고, 아니면 메일이나 HTML 이 적은 글자 집합을,
  * 그것도 없으면 국내 은행과 엑셀이 흔히 쓰는 EUC-KR(CP949) 로 읽는다.
- * 서유럽 글자 집합이라고 적었으면 EUC-KR 로 맞게 읽히지 않을 때만 적힌 대로 읽는다.
+ * 서유럽 글자 집합이라고 적었으면 EUC-KR 로 맞게 읽히지 않고 이어진 한글도 없을 때만 적힌 대로 읽는다.
+ * 읽지 못한 바이트는 대체 문자(U+FFFD)로 남긴다.
  */
 function decodeText(bytes: Uint8Array, charset: string, html: boolean) {
   if (startsWith(bytes, [0xff, 0xfe]))
@@ -52,7 +59,9 @@ function decodeText(bytes: Uint8Array, charset: string, html: boolean) {
   const labels = [charset, meta].filter(
     (label) => label && !UTF8_CHARSET.test(label),
   );
-  const western = labels.some((label) => WESTERN_CHARSET.test(label!));
+  const western =
+    labels.some((label) => WESTERN_CHARSET.test(label!)) &&
+    !KOREAN_BYTES.test(new TextDecoder("latin1").decode(bytes));
   for (const label of labels) {
     if (WESTERN_CHARSET.test(label!)) continue;
     try {
@@ -76,6 +85,16 @@ function decodeText(bytes: Uint8Array, charset: string, html: boolean) {
 export const hasUnmappedText = (value: string) =>
   /[^\P{Cc}\t\n\r]|\p{Co}|\ufffd/u.test(value);
 
+/**
+ * 줄머리에 홀로 선 글머리표를 `•` 로 바꾼다. Symbol 과 Wingdings 글꼴의 글머리표는 사용자 정의 영역 글자로 나와, 두면 읽지 못한 글로 보인다.
+ * 두 글꼴이 글머리표로 쓰는 글자만 고르고 이어진 글자는 두어, 금액처럼 뜻이 있는 글이 빠진 것은 그대로 알린다.
+ */
+export const readableBullets = (value: string) =>
+  value.replace(
+    /^([^\S\n]*)[\uf06c\uf06e\uf071\uf075\uf076\uf09f\uf0a7\uf0a8\uf0b7\uf0d8\uf0fc](?!\p{Co})/gmu,
+    "$1•",
+  );
+
 /** 줄바꿈과 탭이 아닌 제어 문자를 뺀다. JSON 결과를 부풀리기만 하고 뜻이 없다. */
 export const cleanText = (value: string) =>
   value
@@ -95,9 +114,11 @@ function sliceText(value: string, request: ExtractRequest): ExtractResult {
   if (request.startPage !== 1 || request.startChar >= value.length)
     return { reason: "out_of_range" };
   const end = cutAt(value, request.startChar + ATTACHMENT_TEXT_MAX_CHARS);
+  const text = value.slice(request.startChar, end);
   return {
-    text: value.slice(request.startChar, end),
+    text,
     next: end < value.length ? { startPage: 1, startChar: end } : null,
+    ...(text.includes("\ufffd") && { incomplete: true }),
   };
 }
 
