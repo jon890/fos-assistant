@@ -1,4 +1,4 @@
-package com.bifos.assistant.connector.connection.application;
+package com.bifos.assistant.connector.secret.application;
 
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
