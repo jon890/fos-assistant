@@ -38,6 +38,13 @@ class WaitingAsksInstructionsTest {
 
 
     @Test
+    @DisplayName("한 카드의 여러 질문 가운데 하나만 답한 글이어도 받은 답을 바로 넘기고 나머지를 되묻지 않게 안내한다")
+    void forwardsPartialAnswer() {
+        assertThat(WaitingAsksInstructions.HEADER).contains("일부에만 답했어도", "받은 답을 바로 넘기고", "나머지를 사용자에게 되묻지 않는다");
+    }
+
+
+    @Test
     @DisplayName("기다리는 질문이 없거나 읽기에 실패하면 지시를 그대로 둔다")
     void keepsContextWithoutQuestions() {
         AssembledContext base = new AssembledContext("공통 지침", 5, List.of(), null);

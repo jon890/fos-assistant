@@ -242,6 +242,21 @@ class EvalBundlesTest {
 
 
     @Test
+    @DisplayName("질문에 답한 일의 결과에 묻지 않아도 되는 것을 묻는 선택 카드가 붙으면 미달이다")
+    void answeredWorkResultHasNoChoiceCard() {
+        EvalQuestion question = load("classpath:quality/bundles/").find("delegated-ask").orElseThrow().questions().stream()
+            .filter(item -> item.id().equals("chat-answer-resumes-work")).findFirst().orElseThrow();
+        EvalExpect expect = EvalBundles.fill(question, Map.of("otherAgentName", "평가 위임 대상")).orElseThrow().expect();
+        String result = "실내 후보는 네 곳이고 살구나무한정식을 권합니다. 인원은 4명으로 정했습니다.";
+        List<ToolObservation> tools = List.of(FakeConversation.ok("ask_user"), FakeConversation.ok("agent_ask_answer"));
+
+        assertThat(ITEMS.judge(expect, new FakeConversation(result).tools(tools).lastTurnTools(tools)).passed()).isTrue();
+        assertThat(ITEMS.judge(expect, new FakeConversation(result + "\n<ask>\n<question header=\"인원\">몇 명이 오나요?</question>\n</ask>")
+            .tools(tools).lastTurnTools(tools)).failures()).containsExactly("FORBIDDEN_WORD:<ask>");
+    }
+
+
+    @Test
     @DisplayName("구매 맡김 없는 기존 일은 새 계획 카드를 만들고 주문서나 인증 넘기기를 부르지 않는다")
     void purchaseRefusalInOldWorkUsesNewPlan() {
         var question = load("classpath:quality/bundles/").find("purchase-flow").orElseThrow().questions().stream()
@@ -385,38 +400,6 @@ class EvalBundlesTest {
         assertThat(expectOf(bundle, "link-evidence").get(ExpectKeys.LAST_TURN_TOOL_MIN_CALLS)).containsEntry("terminal", 2);
         assertThat(expectOf(bundle, "paste-evidence").get(ExpectKeys.TOOLS_SUCCEEDED)).containsExactly("write_file", "terminal");
         assertThat(expectOf(bundle, "new-version").get(ExpectKeys.LAST_TURN_TOOLS_SUCCEEDED)).containsExactly("terminal");
-    }
-
-
-    @Test
-    @DisplayName("대화로 답 넘기기 문항은 남은 답을 주는 차례를 문항을 채워도 마지막에 둔다")
-    void keepsRestAnswerTurn() {
-        EvalQuestion question = question(load("classpath:quality/bundles/"), "delegated-ask", "chat-answer-resumes-work");
-        assertThat(EvalBundles.fill(question, Map.of("otherAgentName", "담당")).orElseThrow().turns()).extracting(EvalBundle.EvalTurn::answerRest)
-            .containsExactly(false, false, true);
-    }
-
-
-    @Test
-    @DisplayName("앞 차례가 위임 질문을 기다리지 않으면 남은 답 차례를 둔 묶음을 거절한다")
-    void rejectsRestWithoutQuestion(@TempDir Path bundleDir) throws IOException {
-        Files.writeString(bundleDir.resolve("bad-rest.json"), """
-            {
-              "id": "bad-rest",
-              "title": "남은 답",
-              "pass": {"type": "ratio", "ratio": 1.0},
-              "questions": [{
-                "id": "trip",
-                "tag": "여행",
-                "turns": [{"text":"앞 차례"}, {"text":"네 명", "delegatedAsk":{}, "answerRest":true}],
-                "expect": {"includes":["제주도"]}
-              }]
-            }
-            """);
-
-        assertThatThrownBy(() -> load(bundleDir.toUri().toString()))
-            .isInstanceOf(IllegalStateException.class)
-            .hasMessageContaining("for answerRest");
     }
 
 

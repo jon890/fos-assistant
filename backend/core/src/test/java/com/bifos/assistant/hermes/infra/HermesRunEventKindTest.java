@@ -3,6 +3,7 @@ package com.bifos.assistant.hermes.infra;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.hermes.application.dto.HermesRunEvent;
+import com.bifos.assistant.hermes.application.dto.HermesRunEventType;
 import com.bifos.assistant.runtime.application.dto.RunEvent;
 import com.bifos.assistant.runtime.application.dto.RunEventKind;
 import org.junit.jupiter.api.DisplayName;
@@ -38,6 +39,21 @@ class HermesRunEventKindTest {
         assertThat(HermesRunEventKinds.kindOf("tool.unknown")).isEqualTo(RunEventKind.OTHER);
         assertThat(HermesRunEventKinds.kindOf(null)).isEqualTo(RunEventKind.OTHER);
         assertThat(RunEventKind.OTHER.terminal()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("아는 사건 이름 열여섯은 받은 글자 그대로이고, 옮길 종류가 없는 여섯은 그 밖의 종류다")
+    void knowsExactlyTheWireNames() {
+        assertThat(HermesRunEventType.values()).extracting(HermesRunEventType::word).containsExactlyInAnyOrder(
+            "reset", "run.started", "run.steered", "message.delta", "message.interim", "reasoning.available",
+            "tool.started", "tool.completed", "subagent.start", "subagent.complete",
+            "approval.request", "approval.responded", "run.completed", "run.failed", "run.cancelled", "run.interrupted");
+        assertThat(HermesRunEventType.values()).filteredOn(type -> type.kind() == RunEventKind.OTHER)
+            .extracting(HermesRunEventType::word).containsExactlyInAnyOrder(
+                "reset", "run.started", "run.steered", "reasoning.available", "approval.request", "approval.responded");
+        assertThat(HermesRunEventType.fromWord("tool.unknown")).isEmpty();
+        assertThat(HermesRunEventType.fromWord(null)).isEmpty();
     }
 
 

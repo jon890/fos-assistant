@@ -163,7 +163,7 @@ TOOL_ARG_LABELS_MAX_BYTES = 16384
 TOOL_IDENTIFIER_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,30}")
 
 
-# 비밀 키로 읽히는 인자 이름이다. Control Plane 의 `ToolDetailRedactor` 의 `SECRET_KEYS` 와 `isSecretKey` 와 같다.
+# 비밀 키로 읽히는 인자 이름이다. Control Plane 의 `SecretKeyNames` 의 `SECRET_KEYS` 와 `isSecretKey` 와 같다.
 # 한쪽을 바꾸면 다른 쪽도 바꾼다. 어긋나도 Control Plane 이 그 칸을 다시 가리므로 비밀이 보이지는 않는다.
 SECRET_ARGUMENT_NAMES = frozenset({"token", "secret", "password", "passwd", "apikey", "authorization", "cookie",
                                    "credential", "credentials", "privatekey", "accesskey", "clientsecret"})

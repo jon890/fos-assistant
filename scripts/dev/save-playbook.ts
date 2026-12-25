@@ -11,6 +11,7 @@ node scripts/dev/save-playbook.ts --proposals --site <사이트 key>
 node scripts/dev/save-playbook.ts --create --site <사이트 key> --dir <원문 폴더>
 node scripts/dev/save-playbook.ts --site <사이트 key> --path <파일 상대 경로> --file <원문> --revision <파일 버전>
 node scripts/dev/save-playbook.ts --proposal <새 사이트 제안 번호> --dir <원문 폴더> --revision <제안 버전>
+node scripts/dev/save-playbook.ts --delete --site <사이트 key> --file <--show 출력을 저장한 파일>
 node scripts/dev/save-playbook.ts --export
 node scripts/dev/save-playbook.ts --check
 조회는 관리자 API에서 읽어 JSON으로 출력한다. 쓰기는 기본으로 전송 없이 해시만 출력한다. 보드 승인 뒤 --apply <승인한 해시>를 붙인다.
@@ -49,6 +50,7 @@ function options(args: string[]) {
         export: { type: "boolean" },
         check: { type: "boolean" },
         create: { type: "boolean" },
+        delete: { type: "boolean" },
         path: { type: "string" },
         file: { type: "string" },
         revision: { type: "string" },
@@ -73,6 +75,31 @@ function readFiles(dir: string) {
   );
 }
 
+/** 검토한 --show 출력에서 지울 파일과 버전을 꺼낸다. 원문을 읽지 않은 파일은 지울 수 없다. */
+function reviewedRevisions(site: string, file: string) {
+  let shown;
+  try {
+    shown = JSON.parse(readFileSync(file, "utf8"));
+  } catch {
+    throw new Error("--show 출력을 읽을 수 없다.");
+  }
+  const entries = shown?.site === site ? shown.files : undefined;
+  if (
+    !Array.isArray(entries) ||
+    entries.length !== files.length ||
+    files.some(
+      (path, index) =>
+        entries[index]?.path !== path ||
+        !Number.isSafeInteger(entries[index].revision) ||
+        entries[index].revision < 1,
+    )
+  )
+    throw new Error("--show 출력의 사이트, 경로와 버전을 확인한다.");
+  return Object.fromEntries(
+    entries.map(({ path, revision }) => [path, revision]),
+  );
+}
+
 function filePath(site: string, path: string) {
   return `${api}/playbooks/${site}?${new URLSearchParams({ path })}`;
 }
@@ -81,6 +108,7 @@ function request(values: ReturnType<typeof options>) {
   const { site, path, file, proposal, dir, revision } = values;
   if (values.create) {
     if (
+      values.delete ||
       !validSite(site) ||
       site === "browser" ||
       !dir ||
@@ -94,6 +122,23 @@ function request(values: ReturnType<typeof options>) {
       method: "POST",
       path: `${api}/playbooks/${site}`,
       body: { files: readFiles(dir) },
+    };
+  }
+  if (values.delete) {
+    if (
+      !validSite(site) ||
+      site === "browser" ||
+      !file ||
+      path !== undefined ||
+      dir !== undefined ||
+      proposal !== undefined ||
+      revision !== undefined
+    )
+      throw new Error(usage);
+    return {
+      method: "POST",
+      path: `${api}/playbooks/${site}/delete`,
+      body: { expectedRevisions: reviewedRevisions(site, file) },
     };
   }
   if (
@@ -348,6 +393,8 @@ export async function savePlaybook(
         "저장 결과가 요청과 다르다. 관리자 화면에서 반영 여부를 확인한다.",
       );
   }
+  if (values.delete)
+    return "공용 파일을 지웠다. 관리자 화면의 목록에서 빠졌는지 확인한다.";
   return "공용 파일을 저장했다. 관리자 화면에서 버전과 원문을 확인한다.";
 }
 

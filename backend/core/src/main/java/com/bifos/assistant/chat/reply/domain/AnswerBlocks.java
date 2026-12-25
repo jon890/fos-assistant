@@ -73,6 +73,14 @@ public final class AnswerBlocks {
     public record Block(Kind kind, int openLine, int closeLine, ResultBlock result, Ask ask) {
     }
 
+    /** 닫힌 블록의 범위다. 항목과 제목을 검사하기 전의 위치를 담는다. */
+    public record Span(Kind kind, int openLine, int closeLine) {
+    }
+
+    /** 닫힌 블록의 범위와 끝까지 닫히지 않은 블록 또는 펜스의 시작 줄이다. */
+    public record Scan(List<Span> spans, int unclosedLine) {
+    }
+
     /** 결과 블록이다. 칸 뜻과 상한은 웹 {@code ResultBlock} 과 같다 */
     public record ResultBlock(String title, String total, String delta, String since, List<ResultItem> items) {
 
@@ -124,16 +132,27 @@ public final class AnswerBlocks {
         if (content == null) {
             return blocks;
         }
-        String[] lines = content.split("\n", -1);
+        List<String> lines = List.of(content.split("\n", -1));
+        for (Span span : scan(lines).spans()) {
+            closed(blocks, span, lines);
+        }
+        return blocks;
+    }
+
+
+    /** 블록의 내용을 고치기 전에 웹과 같은 위치를 찾는다. 닫히지 않은 블록이나 펜스가 없으면 그 시작 줄은 -1이다. */
+    public static Scan scan(List<String> lines) {
+        List<Span> spans = new ArrayList<>();
         Kind open = null;
         int openLine = -1;
+        int fenceLine = -1;
         String fence = null;
-        for (int index = 0; index < lines.length; index++) {
-            String line = lines[index];
+        for (int index = 0; index < lines.size(); index++) {
+            String line = lines.get(index);
             String trimmed = trim(line);
             if (open != null) {
                 if (trimmed.equals(open == Kind.ASK ? ASK_CLOSE : RESULT_CLOSE)) {
-                    closed(blocks, open, openLine, index, lines);
+                    spans.add(new Span(open, openLine, index));
                     open = null;
                 }
                 continue;
@@ -143,8 +162,10 @@ public final class AnswerBlocks {
                 // 여는 펜스는 뒤에 언어 이름이 붙어도 된다. 닫는 펜스는 같은 문자로 같거나 긴 펜스만 있는 줄이다.
                 if (fence == null) {
                     fence = fenceMark.group(1);
+                    fenceLine = index;
                 } else if (CLOSING_FENCE.matcher(trimmed).matches() && fenceMark.group(1).startsWith(fence)) {
                     fence = null;
+                    fenceLine = -1;
                 }
                 continue;
             }
@@ -154,7 +175,7 @@ public final class AnswerBlocks {
                 openLine = index;
             }
         }
-        return blocks;
+        return new Scan(List.copyOf(spans), open == null ? fenceLine : openLine);
     }
 
 
@@ -355,12 +376,12 @@ public final class AnswerBlocks {
     }
 
 
-    private static void closed(List<Block> blocks, Kind kind, int openLine, int closeLine, String[] lines) {
-        String raw = String.join("\n", List.of(lines).subList(openLine, closeLine + 1));
-        if (kind == Kind.ASK) {
-            parseAsk(raw).ifPresent(ask -> blocks.add(new Block(kind, openLine, closeLine, null, ask)));
+    private static void closed(List<Block> blocks, Span span, List<String> lines) {
+        String raw = String.join("\n", lines.subList(span.openLine(), span.closeLine() + 1));
+        if (span.kind() == Kind.ASK) {
+            parseAsk(raw).ifPresent(ask -> blocks.add(new Block(span.kind(), span.openLine(), span.closeLine(), null, ask)));
         } else {
-            parseResult(raw).ifPresent(result -> blocks.add(new Block(kind, openLine, closeLine, result, null)));
+            parseResult(raw).ifPresent(result -> blocks.add(new Block(span.kind(), span.openLine(), span.closeLine(), result, null)));
         }
     }
 

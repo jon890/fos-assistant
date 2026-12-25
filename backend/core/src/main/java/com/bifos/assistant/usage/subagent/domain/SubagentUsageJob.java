@@ -1,11 +1,15 @@
 package com.bifos.assistant.usage.subagent.domain;
 
+import com.bifos.assistant.usage.subagent.domain.type.SubagentUnconfirmedReason;
+import com.bifos.assistant.usage.subagent.domain.type.SubagentUsageStatus;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
 import com.bifos.assistant.usage.pricing.domain.ExecutionCost;
 import com.bifos.assistant.runtime.domain.SubagentSessionUsage;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -58,11 +62,13 @@ public class SubagentUsageJob {
     @Column(name = "api_base_url", nullable = false, length = 512)
     private String apiBaseUrl;
 
+    @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 16)
-    private String status;
+    private SubagentUsageStatus status;
 
+    @Enumerated(EnumType.STRING)
     @Column(name = "unconfirmed_reason", length = 32)
-    private String unconfirmedReason;
+    private SubagentUnconfirmedReason unconfirmedReason;
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
@@ -121,7 +127,7 @@ public class SubagentUsageJob {
         job.parentSessionId = parent.hermesSessionId();
         job.profileName = parent.profileName();
         job.apiBaseUrl = apiBaseUrl;
-        job.status = "WAITING";
+        job.status = SubagentUsageStatus.WAITING;
         job.createdAt = now;
         // DATETIME(6) 반올림으로 발견한 틱보다 미래에 저장되지 않게 한다.
         job.nextAttemptAt = now.truncatedTo(ChronoUnit.MICROS);
@@ -140,7 +146,7 @@ public class SubagentUsageJob {
      *
      * <p>금액을 내지 못했으면 {@code cost} 는 비어 있고 {@code reason} 에 그 까닭이 온다.
      */
-    public void record(SubagentSessionUsage usage, ExecutionCost cost, String reason, Instant now) {
+    public void record(SubagentSessionUsage usage, ExecutionCost cost, SubagentUnconfirmedReason reason, Instant now) {
         provider = usage.provider() == null || usage.provider().isBlank() ? null : cut(usage.provider(), PROVIDER_LIMIT);
         model = cut(usage.model(), MODEL_LIMIT);
         inputTokens = usage.inputTokens();
@@ -152,7 +158,7 @@ public class SubagentUsageJob {
         costCurrency = cost.currency();
         pricingVersion = cost.pricingVersion();
         recordedAt = now;
-        status = "DONE";
+        status = SubagentUsageStatus.DONE;
         unconfirmedReason = reason;
     }
 
@@ -169,12 +175,12 @@ public class SubagentUsageJob {
 
 
     public void expire() {
-        expire("DEADLINE");
+        expire(SubagentUnconfirmedReason.DEADLINE);
     }
 
 
-    public void expire(String reason) {
-        status = "EXPIRED";
+    public void expire(SubagentUnconfirmedReason reason) {
+        status = SubagentUsageStatus.EXPIRED;
         unconfirmedReason = reason;
     }
 

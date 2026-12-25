@@ -1,5 +1,6 @@
 package com.bifos.assistant.hermes.application.port;
 
+import com.bifos.assistant.hermes.application.dto.ConnectorProbeFailure;
 import com.bifos.assistant.hermes.domain.CallResult;
 import com.bifos.assistant.hermes.application.dto.ConnectorApprovedExecution;
 import com.bifos.assistant.hermes.domain.ConnectorCallError;
@@ -159,19 +160,15 @@ public interface HermesConnectorClient {
     /**
      * MCP 서버 probe 의 답이다.
      *
-     * @param failure 실패한 probe 의 까닭 분류(예: {@code connection_closed}, {@code timeout}). 대시보드가 낸 오류 글은 서버의 출력이 섞일 수
-     * 있어 담지 않고 정해 둔 낱말 하나로만 옮긴다. 성공했으면 null 이다
+     * @param failure 실패한 probe 의 까닭 분류. 대시보드가 낸 오류 글은 서버의 출력이 섞일 수
+     * 있어 담지 않고 {@link ConnectorProbeFailure} 하나로만 옮긴다. 성공했으면 null 이다
      */
-    record ProbeResult(boolean ok, List<String> tools, String failure) {
+    record ProbeResult(boolean ok, List<String> tools, ConnectorProbeFailure failure) {
 
-        /** 까닭을 모르는 답이다. 실패면 {@link #FAILURE_UNKNOWN} 이다. */
+        /** 까닭을 모르는 답이다. 실패면 {@link ConnectorProbeFailure#UNKNOWN} 이다. */
         public ProbeResult(boolean ok, List<String> tools) {
-            this(ok, tools, ok ? null : FAILURE_UNKNOWN);
+            this(ok, tools, ok ? null : ConnectorProbeFailure.UNKNOWN);
         }
-
-
-        /** 실패했는데 대시보드가 까닭을 내지 않았다. */
-        public static final String FAILURE_UNKNOWN = "unknown";
     }
 
     /**

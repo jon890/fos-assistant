@@ -1,10 +1,14 @@
 package com.bifos.assistant.connector.financial.domain;
 
+import static com.bifos.assistant.connector.financial.domain.ConnectorExecutionSnapshot.constant;
 import static com.bifos.assistant.connector.financial.domain.ConnectorExecutionSnapshot.equal;
 import static com.bifos.assistant.connector.financial.domain.ConnectorExecutionSnapshot.keys;
 import static com.bifos.assistant.connector.financial.domain.ConnectorExecutionSnapshot.require;
 import static com.bifos.assistant.connector.financial.domain.ConnectorExecutionSnapshot.text;
 
+import com.bifos.assistant.connector.financial.domain.type.FinancialOperation;
+import com.bifos.assistant.connector.financial.domain.type.OrderPricing;
+import com.bifos.assistant.connector.financial.domain.type.OrderSide;
 import com.bifos.assistant.shared.util.Sha256;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -35,11 +39,11 @@ final class ConnectorOrderSnapshot {
 
 
     /** 기존 일반 주문 검증을 이동하며 정규화 의미 보존도 함께 적용한다. */
-    static void validate(JsonNode input, JsonNode args, JsonNode summary, JsonNode scope, String operation) {
+    static void validate(JsonNode input, JsonNode args, JsonNode summary, JsonNode scope, FinancialOperation operation) {
         ConnectorPreparedDisplay.summaryKeys(summary, SUMMARY);
         display(summary, false);
         require(summary.get("account").isString() && summary.get("account").stringValue().matches("[0-9]{4}"));
-        equal(summary.get("operation"), JSON.valueToTree(operation));
+        equal(summary.get("operation"), JSON.valueToTree(operation.name()));
         validateArgs(input, args, summary, scope, operation);
         ConnectorNormalization.validate(input, args, summary.get("normalization"), JSON.nullNode());
     }
@@ -70,11 +74,11 @@ final class ConnectorOrderSnapshot {
 
 
     private static void validateArgs(
-        JsonNode input, JsonNode args, JsonNode summary, JsonNode scope, String operation) {
+        JsonNode input, JsonNode args, JsonNode summary, JsonNode scope, FinancialOperation operation) {
         Set<String> allowed = new HashSet<>(scope.propertyNames());
         allowed.addAll(Set.of("market", "currency"));
         JsonNode original = summary.get("original");
-        boolean create = "CREATE".equals(operation);
+        boolean create = operation == FinancialOperation.CREATE;
         if (create) {
             allowed.addAll(Set.of("symbol", "side", "orderType", "timeInForce", "clientOrderId"));
             require(original.isNull() && summary.get("orderId").isNull());
@@ -86,7 +90,7 @@ final class ConnectorOrderSnapshot {
             }
         } else {
             allowed.addAll(Set.of("orderId", "expected_order"));
-            if ("MODIFY".equals(operation)) {
+            if (operation == FinancialOperation.MODIFY) {
                 allowed.add("orderType");
             }
             keys(original, ORIGINAL);
@@ -98,12 +102,12 @@ final class ConnectorOrderSnapshot {
             equal(summary.get("orderId"), args.get("orderId"));
             for (String name : ORDER_VALUES) {
                 JsonNode value = args.get(name);
-                if (value == null && ("CANCEL".equals(operation) || !"price".equals(name))) {
+                if (value == null && (operation == FinancialOperation.CANCEL || !"price".equals(name))) {
                     equal(summary.get(name), original.get(name));
                 }
             }
         }
-        if (!"CANCEL".equals(operation)) {
+        if (operation != FinancialOperation.CANCEL) {
             for (String name : Set.of("quantity", "orderAmount", "price")) {
                 if (args.has(name)) {
                     decimal(args.get(name), false);
@@ -112,15 +116,13 @@ final class ConnectorOrderSnapshot {
             }
             require(!args.has("quantity") || !args.has("orderAmount"));
             require(create ? args.has("quantity") != args.has("orderAmount") : !args.has("orderAmount"));
-            text(args.get("orderType"), 1, 6);
-            require(Set.of("LIMIT", "MARKET").contains(args.get("orderType").stringValue()));
-            require("LIMIT".equals(args.get("orderType").stringValue()) == args.has("price"));
+            require((pricing(args) == OrderPricing.LIMIT) == args.has("price"));
         }
         keys(args, allowed);
         for (String name : ORDER_VALUES) {
             if (args.has(name)) {
                 equal(summary.get(name), args.get(name));
-            } else if (create || "price".equals(name) && !"CANCEL".equals(operation)) {
+            } else if (create || "price".equals(name) && operation != FinancialOperation.CANCEL) {
                 require(summary.get(name).isNull());
             }
         }
@@ -152,19 +154,19 @@ final class ConnectorOrderSnapshot {
     }
 
 
-    private static void validateInput(JsonNode input, String operation) {
+    private static void validateInput(JsonNode input, FinancialOperation operation) {
         Set<String> allowed = new HashSet<>();
-        if ("CREATE".equals(operation)) {
+        if (operation == FinancialOperation.CREATE) {
             allowed.addAll(Set.of("symbol", "side", "orderType"));
         } else {
             allowed.add("orderId");
             text(input.get("orderId"), 1, 256);
-            if ("MODIFY".equals(operation)) {
+            if (operation == FinancialOperation.MODIFY) {
                 allowed.add("orderType");
             }
         }
-        if (!"CANCEL".equals(operation)) {
-            Set<String> optionals = "CREATE".equals(operation)
+        if (operation != FinancialOperation.CANCEL) {
+            Set<String> optionals = operation == FinancialOperation.CREATE
                 ? Set.of("quantity", "orderAmount", "price", "timeInForce")
                 : Set.of("quantity", "price");
             for (String name : optionals) {
@@ -182,20 +184,18 @@ final class ConnectorOrderSnapshot {
             if (input.has("confirmHighValueOrder")) {
                 allowed.add("confirmHighValueOrder");
                 require(input.get("confirmHighValueOrder").isBoolean()
-                    && ("CREATE".equals(operation) || !input.get("confirmHighValueOrder").booleanValue()));
+                    && (operation == FinancialOperation.CREATE || !input.get("confirmHighValueOrder").booleanValue()));
             }
-            text(input.get("orderType"), 1, 6);
-            require(Set.of("LIMIT", "MARKET").contains(input.get("orderType").stringValue()));
-            require("LIMIT".equals(input.get("orderType").stringValue()) == input.has("price"));
+            require((pricing(input) == OrderPricing.LIMIT) == input.has("price"));
             require(!input.has("quantity") || !input.has("orderAmount"));
             require(
-                "CREATE".equals(operation)
+                operation == FinancialOperation.CREATE
                     ? input.has("quantity") != input.has("orderAmount")
                     : !input.has("orderAmount"));
         }
-        if ("CREATE".equals(operation)) {
+        if (operation == FinancialOperation.CREATE) {
             require(text(input.get("symbol"), 1, 32).matches("[A-Za-z0-9.-]{1,32}"));
-            require(Set.of("BUY", "SELL").contains(text(input.get("side"), 1, 4)));
+            constant(OrderSide.class, text(input.get("side"), 1, 4));
         }
         keys(input, allowed);
     }
@@ -205,8 +205,8 @@ final class ConnectorOrderSnapshot {
         require(text(node.get("symbol"), 1, 32).matches("[A-Za-z0-9.-]{1,32}"));
         text(node.get("market"), 1, 16);
         require(text(node.get("currency"), 3, 3).matches("[A-Z]{3}"));
-        require(Set.of("BUY", "SELL").contains(text(node.get("side"), 1, 4)));
-        require(Set.of("LIMIT", "MARKET").contains(text(node.get("orderType"), 1, 6)));
+        constant(OrderSide.class, text(node.get("side"), 1, 4));
+        OrderPricing pricing = pricing(node);
         require(Set.of("DAY", "CLS", "OPG").contains(text(node.get("timeInForce"), 1, 3)));
         for (String name : Set.of("quantity", "orderAmount", "price")) {
             require(node.get(name) != null);
@@ -214,15 +214,19 @@ final class ConnectorOrderSnapshot {
                 decimal(node.get(name), false);
             }
         }
-        require("LIMIT".equals(node.get("orderType").stringValue()) != node.get("price").isNull());
-        require(node.get("orderAmount").isNull()
-            || "MARKET".equals(node.get("orderType").stringValue()));
+        require((pricing == OrderPricing.LIMIT) != node.get("price").isNull());
+        require(node.get("orderAmount").isNull() || pricing == OrderPricing.MARKET);
         if (original) {
             text(node.get("orderId"), 1, 256);
             text(node.get("status"), 1, 32);
             decimal(node.get("quantity"), false);
             decimal(node.get("filledQuantity"), true);
         }
+    }
+
+
+    private static OrderPricing pricing(JsonNode node) {
+        return constant(OrderPricing.class, text(node.get("orderType"), 1, 6));
     }
 
 

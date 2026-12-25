@@ -60,7 +60,7 @@ flowchart LR
 | `chat.conversation`, `chat.reply` | (PR1) 기본 대화의 열린 선택 카드는 지금 `chat.reply.application.OpenAsks` 를 쓴다(아래 "답의 선택 카드"). 링크 읽기에 쓰는 답 본문 조회는 지금 `AnswerTexts` 다 |
 | `chat.artifact` | (PR1) 메시지 번호 목록으로 결과물 행(경로, 종류, 제목, 지운 여부)을 읽는 조회(넣은 파일은 지금 `ArtifactPutFiles.byMessage`)와, 결과물 하나의 글을 상한까지 읽는 조회. 제목은 `artifact_write` 가 받아 `vault_meta` 에 암호화해 둔 것을 주인의 데이터 key 로 풀고, 없으면 경로의 파일 이름이다 |
 | `chat.turn` | (PR1) 포트 `OpenWorkSection` 을 두고 `ChatTurnLifecycle.turnInstructions` 가 비서의 루트 turn(아래 "매 실행 구역")에서 `OpenWorkInstructions` 를 거쳐 부른다. 살펴보기 turn 을 빼고, 조립 실패를 삼키고, 결과를 전하는 맡긴 실행 번호를 넘기는 일은 `OpenWorkInstructions` 가 한다 |
-| `mcp` | (PR1) `McpWorkTreeTools` 와 포트 `WorkTreeReads`, `McpController` 의 등록과 살펴보기 트리 허용 목록. `mcp.application` 이 클래스 수 상한([rule-70](../../../code-rules/rule-70.md))에 닿아 있어 도구는 하위 패키지 `mcp.worktree.application` 에 둔다. 개정(2026-12-08, 구현): 처음에는 `mcp.application` 에 두기로 했다 |
+| `mcp` | (PR1) `McpWorkTreeTools` 와 포트 `WorkTreeReads`. 도구의 등록과 부를 수 있는 조건은 도구 메서드의 `@McpTool` 이 갖는다. `mcp.application` 이 클래스 수 상한([rule-70](../../../code-rules/rule-70.md))에 닿아 있어 도구는 하위 패키지 `mcp.tool.worktree.application` 에 둔다. 개정(2026-12-08, 구현): 처음에는 `mcp.application` 에 두기로 했다 |
 | 웹(PR1 의 작은 연결) | (PR1) 작업 과정 블록의 도구 문장(`tool-label.ts`, `tool-kind.ts`)에 새 도구 둘, 완료한 일의 확인한 결과 모름 줄에서 확인 안내 빼기. 서버 PR 에 붙이는 작은 연결이다 |
 | `quality` | (PR1) 기능 묶음 `work-tree.json` |
 | 웹 | (PR2) `/todo` 보드, 서버 라우트 `web/src/app/api/work-tree/route.ts`, 완료 열의 "이전 7일 더 보기", 메뉴 점 provider(`TodoDotProvider`)에 열린 할 일 수 알리기 |
