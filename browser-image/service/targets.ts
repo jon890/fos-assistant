@@ -46,6 +46,8 @@ export interface ScreenRow extends TargetRow {
   href: string;
   clickKey?: string;
   expanded?: "true" | "false";
+  /** 앞의 읽기에서 이 요소의 번호다. 같은 요소이고 종류와 이름, 둘레 글이 그대로일 때만 있다. */
+  was?: string;
 }
 
 /** Control Plane 의 PageReadScript.clip 과 같다. 서로게이트 쌍을 자르지 않고 짝 없는 서로게이트는 U+FFFD 로 바꾼다. */
@@ -115,6 +117,7 @@ export function screenRows(
       reason,
       href,
       ...(typeof row.click_key === "string" ? { clickKey: row.click_key } : {}),
+      ...(typeof row.was === "string" ? { was: row.was } : {}),
       ...(row.expanded === "true" || row.expanded === "false"
         ? { expanded: row.expanded }
         : {}),
@@ -153,9 +156,36 @@ const sameRow = (row: ScreenRow, [ref, kind, label, human]: NameRow) =>
   row.label === label &&
   row.human === human;
 
+/** 일반 누르기가 받는, 이름만 바뀐 줄의 수와 그 줄이 대상과 떨어져 있어야 하는 줄 수다. */
+const MAX_RENAMED = 3;
+const NEAR_ROWS = 10;
+
+/**
+ * 남은 시간이나 추천 글처럼 스스로 바뀌는 이름 몇 개만 다른가. 번호, 종류, 사람 몫 여부는 모두 같아야 한다. 이름이 여럿 바뀌었거나 대상
+ * 가까이에서 바뀌었으면 목록의 내용이 바뀐 것일 수 있어 받지 않는다.
+ */
+function sameButTicking(pairs: [ScreenRow, NameRow][], target: Target) {
+  const at = pairs.findIndex(([row]) => row.ref === target.ref);
+  const renamed = pairs.flatMap(([row, before], index) =>
+    sameRow(row, before) ? [] : [index],
+  );
+  return (
+    renamed.length <= MAX_RENAMED &&
+    renamed.every((index) => {
+      const [row, [ref, kind, label, human]] = pairs[index];
+      return (
+        Math.abs(index - at) > NEAR_ROWS &&
+        sameRow({ ...row, label }, [ref, kind, label, human]) &&
+        !sameName(row, target) &&
+        !sameName({ ...target, kind, label }, target)
+      );
+    })
+  );
+}
+
 /**
  * 화면의 요소 줄이 승인 때와 같은가. 요소가 상한보다 많으면 번호는 그대로여도 읽을 때마다 목록에 담긴 줄이 조금씩 다르다. 일반
- * 누르기({@code drift})는 그때 두 목록에 함께 있는 번호의 줄이 모두 같고, 대상과 이름이 같은 요소의 번호도 모두 같아야 한다. 앞에 요소가 생기거나 사라지면 뒤 번호의
+ * 누르기({@code drift})는 그때 두 목록에 함께 있는 번호의 줄이 같고({@link sameButTicking}), 대상과 이름이 같은 요소의 번호도 모두 같아야 한다. 앞에 요소가 생기거나 사라지면 뒤 번호의
  * 줄이 달라져 받지 않는다.
  */
 function sameRows(
@@ -167,7 +197,12 @@ function sameRows(
   if (!drift || Math.min(now.length, rows.length) < limits.MAX_ELEMENTS)
     return (
       rows.length === now.length &&
-      now.every((row, index) => sameRow(row, rows[index]))
+      (drift
+        ? sameButTicking(
+            now.map((row, index) => [row, rows[index]]),
+            target,
+          )
+        : now.every((row, index) => sameRow(row, rows[index])))
     );
   const before = new Map(rows.map((row) => [row[0], row]));
   const common = now.filter((row) => before.has(row.ref));
@@ -178,7 +213,10 @@ function sameRows(
   return (
     // 겹치는 번호가 적으면 같은 화면인지 알 수 없다
     common.length * 2 > now.length &&
-    common.every((row) => sameRow(row, before.get(row.ref)!)) &&
+    sameButTicking(
+      common.map((row) => [row, before.get(row.ref)!]),
+      target,
+    ) &&
     refs ===
       rows
         .filter(([, kind, label]) =>
@@ -229,6 +267,16 @@ export function locate(now: ScreenRow[], target: Target): ScreenRow | null {
     found[0].state === target.state
     ? found[0]
     : null;
+}
+
+/**
+ * 번호가 밀렸어도 앞에서 읽은 바로 그 요소를 찾는다. 이름이 하나뿐이라는 것만으로는 찾지 않는다. 한 상품이 품절되면 다른 상품의 단추가 그 이름의
+ * 하나뿐인 단추가 되기 때문이다.
+ */
+export function locateSame(now: ScreenRow[], target: Target): ScreenRow | null {
+  if (target.rows !== undefined || target.human) return null;
+  const row = locate(now, target);
+  return row?.was === target.ref ? row : null;
 }
 
 /**

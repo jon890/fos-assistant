@@ -504,4 +504,9 @@ public interface AgentExecutionRepository extends JpaRepository<AgentExecution, 
               and e.status = com.bifos.assistant.usage.execution.domain.type.ExecutionStatus.RUNNING
             """)
     boolean existsRunningInTree(@Param("userId") Long userId, @Param("rootId") Long rootId);
+
+
+    /** 그 사용자의 가장 이른 실행 시작 시각이다. 실행이 없으면 null 이다. 색인 {@code ix_execution_user_started} 의 앞쪽만 읽는다. */
+    @Query("select min(e.startedAt) from AgentExecution e where e.userId = :userId")
+    Instant findFirstStartedAt(@Param("userId") Long userId);
 }

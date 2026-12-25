@@ -672,7 +672,7 @@ AUTH_STORE_LOCK = ("hermes_cli/auth_store_paths.py", "store_lock_path", ("hermes
 ATOMIC_PUBLISH_PATH = ("utils/files.py", "_publish_path")
 ATOMIC_WRITE = ("utils/files.py", "_atomic_write", ("mkstemp_beside", "atomic_replace"))
 
-# 로컬 실제 검증 스택이 backend 를 다시 만든 뒤 Hermes 의 MCP 연결이 쉬는 상태로 남았는지 기록으로 읽으며 기대는 문구다(infra/local/local-stack.ts 의 fosMcpState).
+# 로컬 실제 검증 스택이 backend 를 다시 만든 뒤 Hermes 의 MCP 연결이 쉬는 상태로 남았는지 기록으로 읽으며 기대는 문구다(infra/local/stack/mcp-ready.ts 의 fosMcpState).
 # 쉬게 두는 기록은 "parking" 을 쓰고, 다시 붙은 기록은 "revived" 를 쓴다.
 MCP_PARK_LOGS = (
     "tools/mcp/connection.py",

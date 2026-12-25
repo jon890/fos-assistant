@@ -37,6 +37,16 @@ public record McpToolResult(String text, boolean error) {
     }
 
 
+    /**
+     * 바깥 글을 감싸고 그 앞에 안내를 둔다.
+     *
+     * @param lead 감싼 글 앞줄의 안내
+     */
+    public static McpToolResult externalAfter(String lead, Record body) {
+        return new McpToolResult(lead + "\n" + ExternalData.wrap(JSON.writeValueAsString(body)), false);
+    }
+
+
     /** 안내 없이 감싸기만 한다. */
     public static McpToolResult external(Record body) {
         return new McpToolResult(ExternalData.wrap(JSON.writeValueAsString(body)), false);
@@ -51,8 +61,19 @@ public record McpToolResult(String text, boolean error) {
 
     /** 까닭의 칸에 다음 방법을 {@code next} 칸으로 더한 실패다(docs/features/agent/tool-fallback/spec.md 의 REQ3). */
     public static McpToolResult failed(Record body, ToolFailureText next) {
+        return new McpToolResult(withNext(body, next), true);
+    }
+
+
+    /** 바깥 글이 섞일 수 있는 실패다. {@code <external-data>} 로 감싼다. */
+    public static McpToolResult externalFailed(Record body, ToolFailureText next) {
+        return new McpToolResult(ExternalData.wrap(withNext(body, next)), true);
+    }
+
+
+    private static String withNext(Record body, ToolFailureText next) {
         ObjectNode fields = JSON.valueToTree(body);
         fields.put("next", next.endLine());
-        return new McpToolResult(JSON.writeValueAsString(fields), true);
+        return JSON.writeValueAsString(fields);
     }
 }

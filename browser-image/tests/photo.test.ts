@@ -6,6 +6,8 @@ import { test } from "node:test";
 import { chromium, selectors } from "playwright-core";
 import { selectorEngine } from "../service/page-read.ts";
 import { readScreen } from "../service/screenshot.ts";
+import type { Command } from "../service/stream-cdp.ts";
+import { TabInputs } from "../service/stream-input.ts";
 
 const TOP = "https://www.example.org/";
 const SAME = "https://auth.example.org/";
@@ -14,6 +16,7 @@ const CARD = "4111111111111111";
 const frame = (src: string, style = "") =>
   `<iframe src="${src}" style="width:400px;height:200px;${style}"></iframe>`;
 const code = `<label>인증번호 <input value="123456"></label>`;
+const card = `<label>카드 번호 <input value="${CARD}"></label>`;
 
 test(
   "비밀값이 글자로 드러난 화면만 사진을 막는다",
@@ -88,6 +91,9 @@ test(
           "스타일로 가린 비밀번호": [
             `<label>비밀번호 <input style="-webkit-text-security:disc" value="hidden-1"></label>`,
           ],
+          "앱에 옮겨 적을 코드": [
+            `<div><p>7자리 인증코드</p><input readonly value="1364319"></div>`,
+          ],
           "빈 인증번호와 카드 번호": [
             `<label>인증번호 <input></label><label>카드 번호 <input></label>`,
           ],
@@ -102,15 +108,30 @@ test(
     );
 
     await t.test(
-      "글자로 보이는 비밀번호, 인증번호, 주민등록번호, 카드 번호가 있는 화면은 찍지 않는다",
+      "글자로 보이는 비밀번호, 사용자가 넣은 인증번호, 주민등록번호, 카드 번호가 있는 화면은 찍지 않는다",
       () =>
         expectAll("secret_visible", {
           "처음부터 글자로 보이는 비밀번호": [
             `<label>비밀번호 <input value="shown-1"></label>`,
           ],
-          인증번호: [code],
+          "고칠 수 있는 칸의 인증번호": [code],
+          "표의 제목만 OTP 인 칸": [
+            `<table><tr><th>OTP</th><td><input value="123456"></td></tr></table>`,
+          ],
+          "끼워진 화면의 잠긴 인증번호": [
+            `<iframe srcdoc='<div><p>7자리 인증코드</p><input readonly value="1234567"></div>' style="width:400px;height:200px"></iframe>`,
+          ],
           "한 글자씩 나눈 인증번호": [
             `<div>인증번호 입력<br>${`<input maxlength="1" size="1" value="1">`.repeat(6)}</div>`,
+          ],
+          "한 글자씩 나눈 주민등록번호": [
+            `<div>주민등록번호<br>${`<input maxlength="1" size="1" value="1">`.repeat(6)}</div>`,
+          ],
+          "인증번호 받기 단추 옆의 주민등록번호 앞자리": [
+            `<table><tr><th>주민등록번호 앞 6자리</th><td><input value="900101"><button>인증번호 받기</button></td></tr></table>`,
+          ],
+          "인증번호 받기 단추 옆의 글자로 보이는 비밀번호": [
+            `<table><tr><th>비밀번호</th><td><input value="482913"><button>인증번호 받기</button></td></tr></table>`,
           ],
           "카드 번호": [`<label>카드 번호 <input value="${CARD}"></label>`],
           "네 칸으로 나눈 카드 번호": [
@@ -123,8 +144,8 @@ test(
           "카드 유효기간": [
             `<input type="month" autocomplete="cc-exp" value="2030-12">`,
           ],
-          "shadow DOM 안의 인증번호": [
-            `<div><template shadowrootmode="open">${code}</template></div>`,
+          "shadow DOM 안의 카드 번호": [
+            `<div><template shadowrootmode="open">${card}</template></div>`,
           ],
         }),
     );
@@ -184,22 +205,153 @@ test(
         await expectAll("찍힘", {
           "같은 사이트": [frame(SAME), { [SAME]: plain }],
           "다른 사이트": [frame(OTHER), { [OTHER]: plain }],
-          "숨은 다른 사이트의 인증번호": [
+          "숨은 다른 사이트의 카드 번호": [
             frame(OTHER, "visibility:hidden"),
-            { [OTHER]: code },
+            { [OTHER]: card },
           ],
         });
         await expectAll("secret_visible", {
-          "같은 사이트의 인증번호": [frame(SAME), { [SAME]: code }],
-          "다른 사이트의 인증번호": [frame(OTHER), { [OTHER]: code }],
-          "두 겹 안의 인증번호": [
+          "같은 사이트의 카드 번호": [frame(SAME), { [SAME]: card }],
+          "다른 사이트의 카드 번호": [frame(OTHER), { [OTHER]: card }],
+          "두 겹 안의 카드 번호": [
             frame(SAME),
-            { [SAME]: frame(OTHER), [OTHER]: code },
+            { [SAME]: frame(OTHER), [OTHER]: card },
           ],
-          "글로 끼운 화면의 인증번호": [
-            `<iframe srcdoc='${code}' style="width:400px;height:200px"></iframe>`,
+          "글로 끼운 화면의 카드 번호": [
+            `<iframe srcdoc='${card}' style="width:400px;height:200px"></iframe>`,
           ],
         });
+      },
+    );
+
+    const inputs = new TabInputs(
+      session.send.bind(session) as unknown as Command,
+      {},
+      async () => {},
+      async () => true,
+    );
+    session.on("Runtime.bindingCalled", (params) =>
+      inputs.event("Runtime.bindingCalled", params),
+    );
+    const typing = `<label>인증번호 <input></label>`;
+    const locked = (value: string) =>
+      `<label>인증번호 <input readonly value="${value}"></label>`;
+    const type = async (...texts: string[]) => {
+      await page.locator("input").first().focus();
+      for (const text of texts) await inputs.run({ type: "text", text });
+    };
+    /** 화면을 읽고 찍은 결과다. 코드를 주면 그 값과 "찍힘", 주지 않으면 "가림" 과 "secret_visible" 이다. */
+    const seen = async (value: string) => {
+      const { page: read } = await look(false);
+      const codes = read!.elements.flatMap((row) => row.shown_code ?? []);
+      const told = JSON.stringify(read).includes(value);
+      assert.equal(told, codes.includes(value));
+      return [told ? value : "가림", await shot()];
+    };
+    const HIDDEN = ["가림", "secret_visible"];
+
+    await t.test(
+      "사용자가 넣은 인증번호는 칸을 잠그거나 새로 그리거나 다음 문서에 보여도 주지도 찍지도 않는다",
+      async () => {
+        const lock = () =>
+          page.locator("input").evaluate((el: HTMLInputElement) => {
+            el.readOnly = true;
+          });
+        // 한 글자씩 치다 지우고 다시 친 번호다
+        await open(typing);
+        await type(..."48290");
+        await inputs.run({ type: "key", key: "Backspace" });
+        await type("1", "3");
+        assert.equal(await page.locator("input").inputValue(), "482913");
+        await lock();
+        assert.deepEqual(await seen("482913"), HIDDEN);
+        await page.evaluate((html) => {
+          document.querySelector("label")!.outerHTML = html;
+        }, locked("482913"));
+        assert.deepEqual(await seen("482913"), HIDDEN);
+        await open(locked("482 913"));
+        assert.deepEqual(await seen("482 913"), HIDDEN);
+
+        // 소문자로 붙여넣은 번호를 사이트가 대문자로 바꿔 바로 잠근다
+        await open(
+          `<label>인증번호 <input oninput="this.value = this.value.toUpperCase(); this.readOnly = true"></label>`,
+        );
+        await type("a7k2qx");
+        assert.deepEqual(await seen("A7K2QX"), HIDDEN);
+
+        // 문자 메시지를 통째로 붙여넣으면 사이트가 숫자만 남기고 잠근다
+        await open(
+          `<label>인증번호 <input oninput="this.value = this.value.replace(/\\D/g, ''); this.readOnly = true"></label>`,
+        );
+        await type(
+          "[Web발신] [본인인증] 본인확인 인증번호 [315901]를 화면에 입력해 주세요. 타인에게 알려주지 마세요.",
+        );
+        assert.equal(await page.locator("input").inputValue(), "315901");
+        assert.deepEqual(await seen("315901"), HIDDEN);
+
+        // 가운데를 고친 번호는 친 차례와 달라, 지켜보는 화면이 알린 칸의 값으로 안다
+        await open(typing);
+        await inputs.watch();
+        await type("660155");
+        await page
+          .locator("input")
+          .evaluate((el: HTMLInputElement) => el.setSelectionRange(2, 3));
+        await inputs.run({ type: "text", text: "9" });
+        await open(locked("669155"));
+        assert.deepEqual(await seen("669155"), HIDDEN);
+
+        // shadow DOM 과 하위 도메인의 끼워진 화면에 넣은 번호다
+        await open(
+          `<div id=host></div><script>host.attachShadow({mode:"open"}).innerHTML="${typing}"</script>`,
+        );
+        await type("330718");
+        await lock();
+        assert.deepEqual(await seen("330718"), HIDDEN);
+        await open(frame(SAME), { [SAME]: typing });
+        await inputs.watch();
+        const inner = page.frameLocator("iframe").locator("input");
+        await inner.focus();
+        await inputs.run({ type: "text", text: "515023" });
+        await inner.evaluate((el: HTMLInputElement) =>
+          el.setSelectionRange(0, 1),
+        );
+        await inputs.run({ type: "text", text: "8" });
+        assert.equal(await inner.inputValue(), "815023");
+        await open(locked("815023"));
+        assert.deepEqual(await seen("815023"), HIDDEN);
+      },
+    );
+
+    await t.test(
+      "사이트가 띄운 코드는 앞에서 휴대폰 번호를 넣었거나 그 칸을 다시 써도, 끼워진 화면에 있어도 준다",
+      async () => {
+        await open(`<label>휴대폰 <input></label>`);
+        await inputs.watch();
+        await type(..."01012345678");
+        await page.evaluate(() => {
+          const input = document.querySelector("input")!;
+          input.previousSibling!.textContent = "인증번호 ";
+          input.value = "902817";
+          input.readOnly = true;
+        });
+        assert.deepEqual(await seen("902817"), ["902817", "찍힘"]);
+        // 눌러 보기만 한 칸이다
+        await page.locator("input").focus();
+        await inputs.watch();
+        assert.deepEqual(await seen("902817"), ["902817", "찍힘"]);
+        await open(locked("1364319"));
+        assert.deepEqual(await seen("1364319"), ["1364319", "찍힘"]);
+
+        // 끼워진 화면은 사진으로는 찍지 않고 읽기로만 준다
+        const shown = (value: string) => ({
+          [SAME]: `<div><p>인증번호</p><input type="tel" readonly value="${value}"></div>`,
+        });
+        await open(frame(SAME), shown("740193"));
+        assert.deepEqual(await seen("740193"), ["740193", "secret_visible"]);
+        await open(typing);
+        await type("740193");
+        await open(frame(SAME), shown("740193"));
+        assert.deepEqual(await seen("740193"), HIDDEN);
       },
     );
 
