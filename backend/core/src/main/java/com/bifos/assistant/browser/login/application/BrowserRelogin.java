@@ -36,7 +36,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedDeque;
-import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -238,8 +237,7 @@ public class BrowserRelogin {
             savedLogins.record(browserKey.userId(), site, SavedLoginEvent.FAILED, SavedLoginReason.RATE_LIMITED);
             return Relogin.skipped(site);
         }
-        Predicate<String> blocked = BrowserTabControl::nonPublicAddress;
-        boolean blockedSite = blocked.test(form.url());
+        boolean blockedSite = BrowserTabControl.nonPublicAddress(form.url());
         if (blockedSite || !form.https() || !LoginSites.belongs(form.host(), site)) {
             if (siteRow == null) {
                 // 저장한 적 없는 사이트다. 꺼낼 사이트 값이 없으니 막은 꺼내기로 알리지 않고 카드로 간다
@@ -265,6 +263,21 @@ public class BrowserRelogin {
             // 판단이 같은 제공자 단추를 찾고, 그 단추가 접혀 있으면 여는 탭을 고르게 그 글을 맥락으로 준다(설계 DECISION41)
             base.remembered = known.label();
         }
+        try {
+            return judged(base, tab, form, siteRow, atLoginUrl, originKey, now).withSaving(base.saving);
+        } catch (RuntimeException ex) {
+            // 던져도 앞서 받은 저장하지 말라는 답은 카드가 이어받는다
+            log.warn("relogin failed before trying cause={}", FailureCause.trace(ex));
+            return Relogin.skipped("").withSaving(base.saving);
+        }
+    }
+
+
+    /** 멈춘 탭을 판단하고 쓸 수 있는 방식을 차례로 해 본다. */
+    private Relogin judged(LoginEntry base, String tab, LoginForm form, ReloginOrder.Row siteRow, boolean atLoginUrl, String originKey, Instant now) {
+        BrowserKey browserKey = base.browserKey;
+        String site = base.site;
+        LoginMethod known = siteRow == null ? null : siteRow.method();
         // 값을 풀기 전에 멈춘 탭이 로그인 화면인지 판단한다(설계 「PR8 다시 로그인과 기억한 방식」)
         Optional<JudgeSlot.Result> judged = fill.judgeNow(base, tab);
         if (judged.map(JudgeSlot.Result::judgment).filter(found -> SavedLoginFill.needsSiteButton(base, found)
@@ -307,9 +320,9 @@ public class BrowserRelogin {
             savedLogins.record(browserKey.userId(), site, SavedLoginEvent.FAILED, SavedLoginReason.METHOD_MISSING);
         }
         List<String> providerSites = remembered.stream().map(LoginMethod.Option::site).filter(each -> each != null).toList();
-        List<ReloginOrder.Way> ways = ReloginOrder.order(siteRow, base.savingAllowed(site) && (judgment.username() != null || judgment.password() != null
+        List<ReloginOrder.Way> ways = ReloginOrder.order(siteRow, base.saving.allowed(site) && (judgment.username() != null || judgment.password() != null
             || SavedLoginFill.opensSiteLogin(base, judgment)), remembered,
-            savedLogins.rows(browserKey.userId(), providerSites), provider -> blocked.test("https://" + provider + "/"));
+            savedLogins.rows(browserKey.userId(), providerSites), provider -> BrowserTabControl.nonPublicAddress("https://" + provider + "/"));
         if (ways.isEmpty()) {
             if (atLoginUrl && !buttons.isEmpty()) {
                 return new Relogin(ReloginOutcome.PROVIDER_CHOICE, null, false, site, LoginStep.CREDENTIALS, null, null);
@@ -383,15 +396,21 @@ public class BrowserRelogin {
         entry.savedSiteLogin = base.savedSiteLogin;
         entry.shown = base.shown;
         entry.shownTab = base.shownTab;
-        entry.copyValueSaving(base);
+        // 방식마다 받은 답도 한 로그인의 답이다. 뒤 방식과 카드가 이어받게 같은 것을 쓴다
+        entry.saving = base.saving;
         return entry;
     }
 
 
     /** 사이트 자체 아이디의 저장값으로 한 번 해 본다. 틀렸다는 화면이면 다음 방식이고, 그 밖의 끝나지 않은 결과는 멈춘다. */
     private Relogin siteValues(LoginEntry entry, String tab, Runnable started) {
-        started.run();
+        entry.attemptCounter = started;
         Relogin result = drive(entry, tab, entry.originExecutionId);
+        if (entry.fillWithheld) {
+            // 저장하지 않는 사이트라 넣다가 멈췄다. 시도나 실패로 세지 않고 카드로 간다
+            return result;
+        }
+        entry.countAttempt();
         if (result.done()) {
             rememberSiteMethod(entry.userId, entry.site);
         }
@@ -435,6 +454,11 @@ public class BrowserRelogin {
             log.info("relogin found no login screen site={}", site);
             logins.park(entry);
             return new Relogin(ReloginOutcome.NO_LOGIN_SCREEN, null, false, site, LoginStep.UNKNOWN, last.progress(), entry.tab);
+        }
+        if (entry.fillWithheld) {
+            log.info("relogin withheld saved values site={}", site);
+            logins.park(entry);
+            return new Relogin(ReloginOutcome.SKIPPED, null, false, site, last.step(), last.progress(), entry.tab);
         }
         SavedLoginReason reason = fill.result(userId, site, last);
         if (last.step() == LoginStep.DONE) {

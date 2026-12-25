@@ -15,6 +15,7 @@ import com.bifos.assistant.browser.login.application.port.LoginKeepRecords;
 import com.bifos.assistant.browser.login.domain.JudgeSlot;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginSites;
+import com.bifos.assistant.browser.login.domain.LoginValueAnswers;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.browser.login.domain.type.JudgeStatus;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
@@ -81,9 +82,23 @@ public class BrowserLogins {
     private final LoginTabCleanup cleanup = new LoginTabCleanup();
 
 
-    /** 비서가 로그인 주소로 알렸고 저장한 로그인이 없어 판단 없이 적은 넘기기다. {@link LoginCards#markUnjudged} 를 본다. */
-    public void unjudged(UUID key, BrowserKey browserKey, String site) {
+    /** 비서가 로그인 주소로 알렸고 저장한 로그인이 없어 판단 없이 적은 넘기기다. {@link LoginCards#markUnjudged} 를 본다. {@code before} 는 카드를 띄우기 전의 다시 로그인이다. */
+    public void unjudged(UUID key, BrowserKey browserKey, String site, Relogin before) {
         cards.markUnjudged(key, browserKey, site);
+        inherit(key, browserKey, before);
+    }
+
+
+    /** 카드를 띄우기 전의 다시 로그인이 받은 저장 답을 그 카드가 이어받는다. 그 카드의 진행 기록은 같은 답을 쓴다. */
+    private LoginValueAnswers inherit(UUID key, BrowserKey browserKey, Relogin before) {
+        LoginValueAnswers answers = cards.answers(key);
+        answers.inherit(before.saving());
+        entry(browserKey, key).ifPresent(entry -> entry.saving.inherit(before.saving()));
+        if (closed.containsKey(key)) {
+            // 적는 사이 카드가 닫혔으면 닫기가 보지 못한 답을 여기서 뺀다
+            cards.forget(key);
+        }
+        return answers;
     }
 
 
@@ -98,6 +113,9 @@ public class BrowserLogins {
     private LoginEntry newEntry(UUID key, BrowserKey browserKey) {
         LoginEntry entry = new LoginEntry(browserKey, clock.instant());
         entry.loginRequested = Objects.equals(requestedKeys.get(key), browserKey.userId());
+        if (!closed.containsKey(key)) {
+            entry.saving = cards.answers(key);
+        }
         return entry;
     }
 
@@ -299,7 +317,7 @@ public class BrowserLogins {
     /** 응답으로 나가는 카드에 이 로그인의 값을 저장하는지를 붙인다. */
     public LoginCardState withSaving(Long userId, UUID key, LoginCardState card) {
         LoginEntry entry = entries.get(key);
-        return cards.withSaving(userId, entry != null && Objects.equals(entry.userId, userId) ? entry : null, card);
+        return cards.withSaving(userId, key, entry != null && Objects.equals(entry.userId, userId) ? entry : null, card);
     }
 
 
@@ -629,11 +647,8 @@ public class BrowserLogins {
                         entry.passwordFromHeld = false;
                     }
                 }
-                // 글 없이 돌아옴을 알아보는 데 쓰고, 새 값이라 앞서 확인 안 됨으로 저장한 표시는 이 값의 것이 아니다
+                // 글 없이 돌아옴을 알아보는 데 쓴다
                 entry.lastFilled = Stream.of("username", "password").filter(kind -> values.get(kind).isPresent()).collect(Collectors.toUnmodifiableSet());
-                if (hold) {
-                    entry.savedAs = null;
-                }
             }
             entry.forgetApproval();
         }
@@ -937,12 +952,14 @@ public class BrowserLogins {
 
     /** 다시 로그인이 남긴 로그인 탭을 카드가 이어받는다(설계 「PR3 꺼내기 전 확인」). 받은 값이 없어 저장하지 않고, 기록이 있거나 닫혔으면 탭을 닫는다. */
     public void adopt(UUID key, BrowserKey browserKey, Relogin result) {
+        LoginValueAnswers answers = inherit(key, browserKey, result);
         if (result.tab() == null) {
             return;
         }
         LoginEntry entry = taken(browserKey, result.tab());
         entry.tab = result.tab();
         entry.site = result.site();
+        entry.saving = answers;
         entry.progress = result.progress();
         entry.step = result.step();
         entry.notice = result.step() == LoginStep.WRONG ? "wrong" : null;
@@ -1002,7 +1019,7 @@ public class BrowserLogins {
 
 
     /**
-     * 카드가 닫혔다. 작업 탭에서 확인한 승인 완료만 저장한다. 넣은 칸을 비우고 로그인 탭을 닫은 뒤 잠금을 놓는다.
+     * 카드가 닫혔다. 작업 탭에서 확인한 승인 완료를 저장하고, 끝나지 않았으면 로그인하지 못한 값을 확인 안 됨으로 저장한다. 넣은 칸을 비우고 로그인 탭을 닫은 뒤 잠금을 놓는다.
      * 기록이 없으면 아무것도 하지 않는다. 진행 중인 요청은 끝난 뒤 정리하고, 승인 확인이 끊겨도 탭과 잠금을 놓는다.
      *
      * @param done 사람이 끝냈다고 닫았는가
@@ -1010,7 +1027,7 @@ public class BrowserLogins {
     public void end(UUID key, boolean done) {
         // 닫힌 표시를 기록을 빼기 전에 둔다. 그 뒤에 잠금을 잡은 요청은 이 표시를 보고 물러난다
         closed.put(key, clock.instant());
-        cards.dropUnjudged(key);
+        cards.forget(key);
         requestedKeys.remove(key);
         LoginEntry entry = entries.remove(key);
         if (entry == null) {
@@ -1029,6 +1046,7 @@ public class BrowserLogins {
                 }
             }
             if (!confirmed) {
+                cards.saveClosed(entry);
                 cleanup.close(entry, ALL_FIELDS, driver, steps);
                 if (entry.unsaved || done && entry.reenter) {
                     judging.ended(entry);

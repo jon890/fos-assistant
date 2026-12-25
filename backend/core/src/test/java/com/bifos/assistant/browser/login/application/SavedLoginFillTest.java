@@ -134,7 +134,7 @@ class SavedLoginFillTest {
             blocked.site = "naver.com";
             blocked.judgeOrigin = 11L;
             if (never) {
-                JudgeDoubles.allow(blocked, "naver.com").neverSave("naver.com");
+                JudgeDoubles.allow(blocked, "naver.com").saving.never("naver.com");
             }
             screens.clear();
             screens(screen(true, JudgeStage.CREDENTIALS, 3, 4));
@@ -147,6 +147,44 @@ class SavedLoginFillTest {
         verify(saved, never()).record(anyLong(), anyString(), any(), any());
         verify(workLogs, never()).opening(any(), any(), anyString());
         verify(loginFill, never()).fill(any(), any());
+    }
+
+
+    @Test
+    @DisplayName("계정 로그인 탭이 저장하지 않는 사이트이거나 답이 없으면 계정 줄의 저장값을 풀지 않고 시도로도 세지 않는다")
+    void providerWithheldIsNotCounted() {
+        when(saved.target(OWNER, "naver.com")).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com", 0, null)));
+        for (boolean never : new boolean[] {true, false}) {
+            LoginEntry blocked = new LoginEntry(browser(OWNER), Instant.parse("2026-12-06T00:00:00Z"));
+            blocked.tab = tab;
+            blocked.site = "naver.com";
+            blocked.judgeOrigin = 11L;
+            if (never) {
+                blocked.saving.never("naver.com");
+            }
+            screens.clear();
+            screens(screen(true, JudgeStage.CREDENTIALS, 3, 4));
+
+            assertThat(fill.provider(blocked, form, LoginStep.CREDENTIALS, true)).isEmpty();
+        }
+
+        verify(saved, never()).markAttempt(anyLong(), anyString());
+        verify(saved, never()).open(anyLong(), anyString(), anySet());
+    }
+
+
+    @Test
+    @DisplayName("계정 줄의 시도는 값을 넣기 직전에 한 번만 세고, 넣을 칸이 없는 화면이어도 센다")
+    void providerCountsOnce() {
+        when(saved.target(OWNER, "naver.com")).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com", 0, null)));
+        screens(screen(true, JudgeStage.CREDENTIALS, 3, null), screen(true, JudgeStage.CREDENTIALS, null, 4), screen(false, null, null, null));
+        assertThat(fill.provider(entry, form, LoginStep.CREDENTIALS, true)).isPresent();
+        verify(saved, times(1)).markAttempt(OWNER, "naver.com");
+
+        screens.clear();
+        screens(screen(true, JudgeStage.HUMAN, null, null));
+        assertThat(fill.provider(entry, form, LoginStep.CREDENTIALS, true)).isPresent();
+        verify(saved, times(2)).markAttempt(OWNER, "naver.com");
     }
 
 

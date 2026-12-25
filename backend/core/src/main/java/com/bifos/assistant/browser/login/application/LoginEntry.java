@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.login.application;
 
 import com.bifos.assistant.browser.domain.BrowserKey;
+import com.bifos.assistant.browser.login.application.dto.LoginCardMarks;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginApproval;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
@@ -12,6 +13,7 @@ import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.LoginSites;
+import com.bifos.assistant.browser.login.domain.LoginValueAnswers;
 import com.bifos.assistant.browser.login.domain.type.ButtonUse;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
@@ -272,8 +274,11 @@ final class LoginEntry {
     JudgeSlot.Result messageFor;
     /** 사이트 거부나 글 없이 돌아온 카드의 사이트 문구다. 넣은 값으로 가린 글이고 없으면 null 이다. */
     String message;
-    /** 이 진행 기록이 받은 값을 확인 안 됨으로 저장했으면 {@code unverified} 다. 아니면 null 이다. */
-    String savedAs;
+    /**
+     * 받은 값으로 로그인하지 못했다(사이트 거부, 접근 제한, 봇 확인, 로그인하지 않은 홈). 로그인이 끝나지 않은 채 카드가 닫히면 그 값을 확인 안 됨으로 저장한다.
+     * 저장은 그때 한 번만 한다({@link LoginCards#saveClosed}). 새로 넣은 값이나 화면에서 받은 값이면 거짓이 된다.
+     */
+    private boolean unverified;
     /**
      * 로그인 탭에 뜬 브라우저 확인 창(alert)의 글이다. 받은 누르기 차례({@link #dialogPresses})가 지금과 같고 그 탭의 문서가 바뀌지 않은 동안 화면 요약마다
      * 맨 앞에 창 글로 들어간다(설계 「오류 창의 글을 모은다」 2). CDP 사건 스레드가 쓴다.
@@ -352,19 +357,17 @@ final class LoginEntry {
     String retryMessage;
     /** 누르기 동안 로그인 탭의 브라우저 확인 창을 받는 연결을 멈춘다. 받지 않으면 null 이다. */
     Runnable dialogWatch;
-    /**
-     * 사이트(등록 도메인)마다 로그인 값을 저장해도 되는지의 답이다. 한 번 {@code NEVER} 면 이 로그인이 끝날 때까지 {@code NEVER} 다. 뒤에서 도는 판단도 적는다.
-     * 값이 아니라 {@link #wipe()} 가 지우지 않는다(docs/features/connectors/card-statement/design.md 의 「지키는 규칙」).
-     */
-    private final Map<String, LoginJudgment.ValueSaving> valueSaving = new ConcurrentHashMap<>();
-    /** 화면을 판단한 사이트다. 답이 없던 판단도 든다. */
-    private final Set<String> judgedSaving = ConcurrentHashMap.newKeySet();
-    /** 작업 지식의 표시를 읽지 못한 사이트다. 표시가 있는지 몰라 저장하지 않는다. */
-    private final Set<String> unreadableRules = ConcurrentHashMap.newKeySet();
-    /** 받은 값을 저장하지 않은 까닭이다. {@code ValueSavingState.Reason} 의 상수이고 없으면 null 이다. */
-    volatile String withheldReason;
+    /** 사이트마다 로그인 값을 저장해도 되는지의 답이다. 값이 아니라 {@link #wipe()} 가 지우지 않는다. */
+    volatile LoginValueAnswers saving = new LoginValueAnswers();
+    /** 받은 값을 저장하지 않은 사이트다. 까닭은 {@link #saving} 의 답에서 나온다. */
+    final Set<String> withheldSites = ConcurrentHashMap.newKeySet();
     /** 이 로그인에서 받은 값을 저장했는가. */
     volatile boolean valuesStored;
+    /** 저장값을 처음 넣기 직전에 시도를 세는 일이다. {@link #countAttempt} 가 한 번만 한다. */
+    Runnable attemptCounter = () -> {
+    };
+    /** 마지막 저장값 넣기가 저장하지 않는 사이트라 멈췄는가. 멈췄으면 시도나 실패로 세지 않는다. */
+    boolean fillWithheld;
     /**
      * 이 로그인 흐름에서 로그인 상태 유지를 켠 채 제출한 사이트(등록 도메인)다. 켠 차례를 지킨다. 값이 아니라 {@link #wipe()} 가 지우지 않고, 로그인이 끝날 때
      * 실행 사건과 답 끝 안내에 쓴다(login-keep 설계 「켠 사실의 기록」).
@@ -460,6 +463,7 @@ final class LoginEntry {
     /** 저장 후보를 새로 받았다. 카드로 냈거나 원격 화면에서 감지한 값이다. */
     void valuesRenewed() {
         valuesDoubted = false;
+        unverified = false;
     }
 
 
@@ -569,56 +573,60 @@ final class LoginEntry {
      */
     void noteValueSaving(String host, LoginJudgment judgment) {
         String screen = LoginSites.site(host).orElse(host);
-        judgedSaving.add(screen);
         if (judgment.valueSaving() == LoginJudgment.ValueSaving.ALLOWED) {
-            valueSaving.putIfAbsent(screen, LoginJudgment.ValueSaving.ALLOWED);
+            saving.allow(screen);
         } else if (judgment.valueSaving() == LoginJudgment.ValueSaving.NEVER) {
-            neverSave(screen);
+            saving.never(screen);
             ProviderStage stage = provider;
             if (site != null && judgment.flow().service() != LoginJudgment.Service.PROVIDER && (stage == null || !stage.isAccount(screen))) {
-                neverSave(site);
+                saving.never(site);
             }
         }
     }
 
 
-    /** 그 사이트의 로그인 값을 이 로그인이 끝날 때까지 저장하지 않는다. */
-    void neverSave(String each) {
-        valueSaving.put(LoginSites.site(each).orElse(each), LoginJudgment.ValueSaving.NEVER);
+    /** 이 시도를 센다. 여러 번 불러도 한 번만 센다. */
+    void countAttempt() {
+        Runnable count = attemptCounter;
+        attemptCounter = () -> {
+        };
+        count.run();
     }
 
 
-    /** 작업 지식의 표시를 읽지 못했다. */
-    void unreadableRule(String each) {
-        unreadableRules.add(LoginSites.site(each).orElse(each));
+    /** 받은 값으로 로그인하지 못했다. 카드가 닫힐 때 확인 안 됨으로 저장할 값으로 둔다. */
+    void markUnverified() {
+        unverified = true;
     }
 
 
-    /** 그 사이트의 화면을 판단했는가. */
-    boolean judgedSaving(String each) {
-        return judgedSaving.contains(LoginSites.site(each).orElse(each));
+    /** 카드가 닫힐 때 확인 안 됨으로 저장할 값을 쥐고 있는가. */
+    boolean keepsUnverified() {
+        return unverified && (password != null || heldPassword != null);
     }
 
 
-    /** 그 사이트의 답이다. 표시를 읽지 못했거나 받은 답이 없으면 null 이다. */
-    LoginJudgment.ValueSaving valueSaving(String each) {
-        String key = LoginSites.site(each).orElse(each);
-        LoginJudgment.ValueSaving answered = valueSaving.get(key);
-        return answered == LoginJudgment.ValueSaving.ALLOWED && unreadableRules.contains(key) ? null : answered;
+    /** 카드에 보일 저장 표시다. 저장하지 않기로 했으면 {@link LoginCardState#withValueSaving} 이 뺀다. */
+    String savedMark() {
+        return keepsUnverified() ? LoginCardMarks.UNVERIFIED : null;
     }
 
 
-    /** 그 사이트의 로그인 값을 저장하고, 저장한 값을 넣고, 유지 선택을 켜도 되는가. */
-    boolean savingAllowed(String each) {
-        return each != null && valueSaving(each) == LoginJudgment.ValueSaving.ALLOWED;
-    }
-
-
-    /** 다른 진행 기록이 받은 답을 옮긴다. 멈춘 탭의 판단을 이어 쓰는 기록에 쓴다. */
-    void copyValueSaving(LoginEntry from) {
-        valueSaving.putAll(from.valueSaving);
-        judgedSaving.addAll(from.judgedSaving);
-        unreadableRules.addAll(from.unreadableRules);
+    /** 사이트가 받지 않은 저장 후보를 다시 넣으려고 쥔 값으로 돌린다. 아이디와 비밀번호를 다 쥐고 있지 않으면 그대로 두고 거짓이다. */
+    boolean reholdRejected() {
+        if (provider != null || !unverified || username == null || username.length == 0 || password == null) {
+            return false;
+        }
+        dropHeld();
+        heldUsername = username;
+        heldPassword = password;
+        heldSite = valuesSite != null ? valuesSite : workingSite();
+        username = null;
+        password = null;
+        passwordFromHeld = false;
+        valuesSite = null;
+        valuesHost = null;
+        return true;
     }
 
 
@@ -1173,7 +1181,7 @@ final class LoginEntry {
         savedFilled = false;
         requestedAt = -1;
         requestedLabel = null;
-        savedAs = null;
+        unverified = false;
         forgetApproval();
         // 서버가 복귀를 알아챈 것이지 사람이 원격 화면에서 돌아온 것이 아니다. 쥔 표시를 그대로 둔다(login-keep 스펙 REQ4)
         boolean held = screenHeld;

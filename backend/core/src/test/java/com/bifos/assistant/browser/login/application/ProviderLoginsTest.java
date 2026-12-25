@@ -2307,7 +2307,7 @@ class ProviderLoginsTest {
         Instant received = entry.valuesAt;
         cards.holdFor(entry, entry.workingSite(), entry.working().loginHost());
         entry.usePassword("wrong".getBytes(StandardCharsets.UTF_8));
-        cards.saveRejected(entry);
+        cards.keepRejected(entry);
         assertThat(entry.password).isNull();
         assertThat(entry.valuesAt).isEqualTo(received).isNotNull();
         assertThat(savedSites).isEmpty();

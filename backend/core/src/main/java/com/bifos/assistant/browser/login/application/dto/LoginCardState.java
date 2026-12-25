@@ -257,10 +257,11 @@ public record LoginCardState(
     }
 
 
-    /** 이 로그인의 값을 저장하는지를 붙인 카드다. */
+    /** 이 로그인의 값을 저장하는지를 붙인 카드다. 저장하지 않으면 확인 안 됨으로 저장한다는 표시도 뺀다. */
     public LoginCardState withValueSaving(ValueSavingState saving) {
+        String kept = ValueSavingState.SAVED.equals(saving.state()) ? saved : null;
         return new LoginCardState(site, siteName, step, fields, notice, tab, approval, providers, provider, method, screen, codeRequests, question, captcha,
-            consent, accounts, working, siteMessage, saved, humanMethod, humanTitle, choices, faviconDataUri, publicSiteName, unpressed, hint, refusedReason, refusedSite, saving);
+            consent, accounts, working, siteMessage, kept, humanMethod, humanTitle, choices, faviconDataUri, publicSiteName, unpressed, hint, refusedReason, refusedSite, saving);
     }
 
 

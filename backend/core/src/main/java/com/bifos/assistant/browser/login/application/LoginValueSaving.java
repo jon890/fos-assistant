@@ -7,6 +7,7 @@ import com.bifos.assistant.browser.login.application.dto.SavedLoginTarget;
 import com.bifos.assistant.browser.login.application.dto.ValueSavingState;
 import com.bifos.assistant.browser.login.application.port.LoginValueRules;
 import com.bifos.assistant.browser.login.domain.LoginJudgment.ValueSaving;
+import com.bifos.assistant.browser.login.domain.LoginValueAnswers;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
 import com.bifos.assistant.shared.error.FailureCause;
@@ -28,23 +29,34 @@ public class LoginValueSaving {
     private final LoginValueRules rules;
 
 
-    /** 작업 지식의 표시를 진행 기록에 옮긴다. 유지 선택처럼 저장소를 보지 않는 자리도 표시를 따르게 하려는 것이다. 던지지 않는다. */
-    void mark(LoginEntry entry, String site) {
+    /** 작업 지식의 표시를 답에 옮긴다. 유지 선택처럼 저장소를 보지 않는 자리도 표시를 따르게 하려는 것이다. 던지지 않는다. */
+    void mark(LoginValueAnswers answers, String site) {
         try {
             if (rules.never(site)) {
-                entry.neverSave(site);
+                answers.never(site);
             }
+            answers.ruleSeen(site, true);
         } catch (RuntimeException ex) {
             log.warn("login value rule unreadable site={} cause={}", site, FailureCause.trace(ex));
-            entry.unreadableRule(site);
+            answers.ruleSeen(site, false);
         }
     }
 
 
     /** 그 사이트의 값을 저장하거나 저장한 값을 넣어도 되는가. 작업 지식의 표시를 지금 다시 읽는다. */
     boolean allowed(LoginEntry entry, String site) {
-        mark(entry, site);
-        return entry.savingAllowed(site);
+        mark(entry.saving, site);
+        return entry.saving.allowed(site);
+    }
+
+
+    /** 지금까지의 답과 사용자의 스위치로 그 사이트의 값을 저장할 수 있는가. 저장하지 않을 사이트면 까닭을 남긴다. */
+    boolean savable(LoginEntry entry, String site) {
+        if (!allowed(entry, site)) {
+            withhold(entry, site);
+            return false;
+        }
+        return savedLogins.savesFor(entry.userId, site);
     }
 
 
@@ -68,52 +80,46 @@ public class LoginValueSaving {
     }
 
 
-    /** 이 로그인의 값을 저장하지 않기로 했다. 카드에 알릴 까닭을 진행 기록에 둔다. */
+    /** 이 로그인의 값을 저장하지 않기로 했다. 카드에 알릴 까닭은 그 사이트의 답에서 나온다. */
     void withhold(LoginEntry entry, String site) {
-        boolean financial = entry.valueSaving(site) == ValueSaving.NEVER;
-        if (financial || entry.withheldReason == null) {
-            entry.withheldReason = financial ? ValueSavingState.Reason.FINANCIAL : ValueSavingState.Reason.UNJUDGED;
-        }
-        log.info("login values not saved site={} reason={}", site, financial ? ValueSavingState.Reason.FINANCIAL : ValueSavingState.Reason.UNJUDGED);
+        entry.withheldSites.add(site);
+        log.info("login values not saved site={} reason={}", site, reason(entry.saving, site));
+    }
+
+
+    private static String reason(LoginValueAnswers answers, String site) {
+        return answers.answer(site) == ValueSaving.NEVER ? ValueSavingState.Reason.FINANCIAL : ValueSavingState.Reason.UNJUDGED;
     }
 
 
     /**
-     * 카드에 알릴 저장 상태다. 끝난 로그인은 실제로 저장했는지를, 끝나지 않은 로그인은 지금까지의 판단을 따른다.
+     * 카드에 알릴 저장 상태다. 끝난 로그인은 실제로 저장했는지를, 끝나지 않은 로그인은 지금까지의 답을 따른다. 카드는 되풀이해 읽으므로 작업 지식의 표시는 처음 한 번만
+     * 읽어 답에 남긴다. 저장할 때는 {@link #allowed} 가 다시 읽는다.
      *
+     * @param answers 이 로그인의 답
      * @param entry 그 카드의 진행 기록. 아직 화면을 판단하지 않은 기본 칸 카드면 null 이다
      */
-    ValueSavingState state(Long userId, LoginEntry entry, LoginCardState card) {
+    ValueSavingState state(Long userId, LoginValueAnswers answers, LoginEntry entry, LoginCardState card) {
         String site = card.provider() != null && card.provider().site() != null ? card.provider().site() : card.site();
-        ValueSaving verdict = verdict(entry, site);
+        if (!answers.ruleSeen(site)) {
+            mark(answers, site);
+        }
+        ValueSaving verdict = answers.answer(site);
         boolean judged = entry != null && entry.shown != null && entry.shown.judgment() != null;
         boolean unused = verdict != ValueSaving.ALLOWED && (verdict == ValueSaving.NEVER || judged)
             && savedLogins.target(userId, site).filter(SavedLoginTarget::hasValues).isPresent();
         String financial = verdict == ValueSaving.NEVER ? ValueSavingState.Reason.FINANCIAL : null;
         if (entry != null && (entry.finished || entry.unsaved || card.step() == LoginStep.DONE && !card.asksAgain())) {
-            if (entry.withheldReason != null) {
-                return new ValueSavingState(ValueSavingState.NOT_SAVED, entry.withheldReason, unused);
+            if (entry.valuesStored) {
+                return new ValueSavingState(ValueSavingState.SAVED, null, unused);
             }
-            return entry.valuesStored ? new ValueSavingState(ValueSavingState.SAVED, null, unused)
-                : new ValueSavingState(ValueSavingState.NOT_SAVED, financial, unused);
+            // 받은 값을 저장하지 않은 사이트가 여럿이면 금융 사이트를 먼저 알린다
+            String withheld = entry.withheldSites.stream().map(each -> reason(answers, each)).reduce((one, other) -> ValueSavingState.Reason.FINANCIAL.equals(one) ? one : other).orElse(null);
+            return new ValueSavingState(ValueSavingState.NOT_SAVED, financial != null ? financial : withheld, unused);
         }
         if (verdict == ValueSaving.NEVER || !savedLogins.savesFor(userId, site)) {
             return new ValueSavingState(ValueSavingState.NOT_SAVED, financial, unused);
         }
         return new ValueSavingState(verdict == ValueSaving.ALLOWED ? ValueSavingState.SAVED : ValueSavingState.UNKNOWN, null, unused);
-    }
-
-
-    /** 카드에 보일 답이다. 카드는 되풀이해 읽으므로 진행 기록에 옮긴 표시가 있으면 작업 지식을 다시 읽지 않는다. */
-    private ValueSaving verdict(LoginEntry entry, String site) {
-        if (entry != null && (entry.valueSaving(site) != null || entry.judgedSaving(site))) {
-            return entry.valueSaving(site);
-        }
-        try {
-            return rules.never(site) ? ValueSaving.NEVER : null;
-        } catch (RuntimeException ex) {
-            log.warn("login value rule unreadable site={} cause={}", site, FailureCause.trace(ex));
-            return null;
-        }
     }
 }

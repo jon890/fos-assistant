@@ -130,7 +130,7 @@ class BrowserLoginsLoopTest {
     private LoginEntry adopted(UUID key) {
         LoginEntry entry = submittedEntry();
         logins.adopt(key, browser(OWNER), new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "example.com", LoginStep.HUMAN,
-            entry.progress, entry.tab, List.of()));
+            entry.progress, entry.tab));
         LoginEntry registered = logins.entry(browser(OWNER), key).orElseThrow();
         registered.judgeOrigin = 11L;
         registered.submits = 1;

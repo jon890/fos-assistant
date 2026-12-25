@@ -138,8 +138,8 @@ public class LoginApprovals {
 
 
     /**
-     * 사이트 거부 카드의 "다시 해 보기" 다(설계 「PR11 다시 해 보기」). 로그인 탭을 처음 주소로 다시 열고 그 사이트 줄의 저장값(확인 안 됨 포함)을 세지 않고 넣어
-     * 제출한다. 넣을 값이 없으면 거부 문구를 둔 채 칸을 보인다.
+     * 사이트 거부 카드의 "다시 해 보기" 다(설계 「PR11 다시 해 보기」). 로그인 탭을 처음 주소로 다시 열고 진행 기록이 쥔 값을 넣어 제출한다. 쥔 값이 없으면
+     * 그 사이트 줄의 저장값(확인 안 됨 포함)을 세지 않고 넣는다. 넣을 값이 없으면 거부 문구를 둔 채 칸을 보인다.
      */
     private LoginCardState again(LoginEntry entry) {
         Long userId = entry.userId;
@@ -152,6 +152,12 @@ public class LoginApprovals {
         }
         entry.progress = fresh;
         entry.retryMessage = message;
+        // 사이트가 받지 않은 값은 아직 저장하지 않고 진행 기록이 쥐고 있다. 그 값을 다시 넣고, 시간이 지나 지웠으면 저장값을 넣는다
+        Optional<LoginCardState> refilled = cards.refillRejected(logins, judging, entry);
+        if (refilled.isPresent()) {
+            log.info("card retry site={} step={}", entry.site, entry.step);
+            return refilled.get();
+        }
         Judged judged = driver.judge(entry.browserKey, entry.tab, fresh);
         if (judged.form() != null && (judged.step() == LoginStep.CREDENTIALS || judged.step() == LoginStep.USERNAME)) {
             Optional<Judged> filled = fill.card(entry, judged.form(), judged.step(), true);
