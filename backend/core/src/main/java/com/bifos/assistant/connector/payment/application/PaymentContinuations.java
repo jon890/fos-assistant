@@ -160,10 +160,11 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     }
 
 
-    /** 정리를 시작한 뒤에 시작한 그 하위 작업의 실행이 이미 성공으로 끝났는가. 실패한 실행은 지금처럼 하위 작업의 실패가 끝을 정한다. */
+    /** 정리를 시작한 뒤에 시작한 그 하위 작업의 실행이 이미 성공으로 끝났는가. 브라우저 차례에 막혀 화면을 만지지 못한 실행은 세지 않아 차례가 오면 정리를 다시 시킨다. 실패한 실행은 지금처럼 하위 작업의 실패가 끝을 정한다. */
     boolean wrapDelivered(Long subtaskId, ConnectorAction first) {
         AgentExecution last = subtaskExecutions.findLastSucceededOwn(subtaskId);
-        return last != null && last.startedAt() != null && first.paymentWaitSince() != null && last.startedAt().isAfter(first.paymentWaitSince());
+        return last != null && last.startedAt() != null && first.paymentWaitSince() != null && last.startedAt().isAfter(first.paymentWaitSince())
+            && subtaskExecutions.countBrowserWait(last.id()) == 0;
     }
 
 
