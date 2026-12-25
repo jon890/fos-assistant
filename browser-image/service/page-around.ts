@@ -1,4 +1,4 @@
-// 요소 둘레의 글로 같은 요소인지 대조할 재료를 만들고, 읽은 요소를 다음 읽기까지 기억한다.
+// 요소 둘레의 글로 같은 요소인지 대조할 재료를 만들고, 읽은 요소의 번호를 다음 읽기까지 기억한다.
 // 글자로 바뀌어 화면의 격리된 실행 공간에서 돈다. 바깥 모듈의 이름을 쓰지 않고 page-read.ts 가 넘긴 값만 쓴다.
 export const pageAround = ({ command, parts, text, traits }) => {
   const { dom, visible, blockOf } = parts;
@@ -71,8 +71,8 @@ export const pageAround = ({ command, parts, text, traits }) => {
     }
     return { nearby, ancestors };
   };
-  /** 읽은 요소를 기억하고, 요소마다 지금 눌리는지 채운다. */
-  const remember = (elements, nodes) => {
+  /** 읽은 요소의 번호를 다음 읽기까지 기억하고, 앞 읽기와 번호가 달라진 요소에 앞 번호를 적는다. */
+  const trackRefs = (elements, nodes) => {
     // 번호가 밀려도 조작이 같은 요소인지 알 수 있게 읽을 때마다 요소를 기억한다. 화면 틀이 요소를 다른 항목에 다시 쓰기도 해 둘레 글도 함께 본다
     const MAX_AROUND = 200;
     const lengthOf = once((node) => dom.content(node).length);
@@ -97,6 +97,9 @@ export const pageAround = ({ command, parts, text, traits }) => {
         row.was = last.ref;
       globalThis.fosSeen.set(el, { ref: row.ref, same });
     });
+  };
+  /** 요소마다 지금 눌리는지와 눌리지 않는 까닭을 채운다. */
+  const fillPressable = (elements, nodes) => {
     // 지금 눌리지 않는 요소도 목록에 남기고 까닭을 준다. 눌리는지는 사실만 알리고, 무엇을 먼저 열지는 모델이 고른다
     elements.forEach((row, index) => {
       const blocked = blockOf(nodes[index]);
@@ -107,5 +110,5 @@ export const pageAround = ({ command, parts, text, traits }) => {
     });
   };
 
-  return { sides, beside, aroundOf, remember };
+  return { sides, beside, aroundOf, trackRefs, fillPressable };
 };
