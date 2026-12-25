@@ -9,6 +9,7 @@ import com.bifos.assistant.browser.login.domain.LoginSites;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Optional;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -107,6 +108,10 @@ final class ProviderStage {
 
         /** 이 사이트의 화면에서 받은 값을 앞서 받은 값에 이어 둔다({@link ReceivedLogin#after}). 이제 받은 값으로 하는 로그인이라, 앞서 넣은 저장값이 확인됐다고 보지 않는다. */
         void receive(ReceivedLogin received, boolean newPassword) {
+            if (received.password() == null && login != null && login.passed() && Arrays.equals(received.username(), login.username())) {
+                // 앞서 그 계정으로 통과한 값이 있고, 다시 들른 계정 화면에는 같은 아이디만 냈다. 통과한 값을 그대로 둔다
+                return;
+            }
             ReceivedLogin joined = received.after(login);
             wipe();
             savedUsed = false;
@@ -115,9 +120,9 @@ final class ProviderStage {
         }
 
 
-        /** 저장할 수 있는 값이 있는가. 받은 화면의 호스트가 저장할 줄의 사이트 밖이면 저장하지 않는다. */
+        /** 통과해 저장할 수 있는 값이 있는가. 받은 화면의 호스트가 저장할 줄의 사이트 밖이면 저장하지 않는다. */
         boolean storable() {
-            return login != null && saveable && LoginSites.belongs(login.host(), site);
+            return login != null && saveable && login.passed() && LoginSites.belongs(login.host(), site);
         }
 
 

@@ -1361,6 +1361,45 @@ class ProviderLoginsTest {
     }
 
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("비밀번호가 틀려 아이디 칸으로 돌아온 화면에 같은 아이디만 다시 내고 비밀번호 없이 끝나면, 간편 로그인 계정이든 원래 사이트든 틀린 비밀번호를 저장하지 않고 전에 저장한 값을 덮지 않는다")
+    void wrongPasswordIsNotKeptBySameUsername(boolean account) {
+        StoredLogins stored = StoredLogins.behind(saved, Clock.systemUTC());
+        String site = account ? "momo-id.net" : "example.com";
+        stored.savedElsewhere(OWNER, site, account ? "accounts.momo-id.net" : "www.shop.example.com", USER, "right-secret");
+        String tab = account ? POPUP : LOGIN_TAB;
+        if (account) {
+            onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+            choose(LABEL);
+        } else {
+            card();
+        }
+        onFormSubmit = () -> pages.put(tab, page(account ? ACCOUNT_LOGIN : SITE_LOGIN, List.of("username"), List.of()));
+        CardFollows.unfold(logins, OWNER, KEY, logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET), 41L));
+        assertThat(card().fields()).containsExactly("username");
+        String waiting = account ? "https://accounts.momo-id.net/approve" : SITE_LINK;
+        onFormSubmit = () -> {
+            pages.put(tab, page(waiting, List.of(), List.of()));
+            replaceTarget(tab, waiting);
+        };
+        assertThat(CardFollows.unfold(logins, OWNER, KEY, logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER), 41L)).step())
+            .isEqualTo(LoginStep.HUMAN);
+
+        if (account) {
+            closePopup(POPUP);
+        }
+        loginTabReturns();
+        card();
+
+        assertThat(card().step()).isEqualTo(LoginStep.DONE);
+        assertThat(stored.password(site)).isEqualTo("right-secret");
+        assertThat(stored.row(site).status()).isEqualTo(SavedLoginStatus.READY);
+        verify(saved, never()).save(eq(OWNER), any(), any(), any(), any());
+        verify(saved, never()).saveUnfinished(eq(OWNER), any(), any(), any(), any());
+    }
+
+
     @Test
     @DisplayName("제공자의 저장값을 넣은 뒤 다른 도메인을 거쳐 로그인이 끝나면, 저장값이 확인됐다는 기록을 값을 넣은 제공자 줄에 한 번만 남긴다")
     void savedValuesAreConfirmedOnceOnFilledSite() {

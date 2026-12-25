@@ -646,6 +646,29 @@ class BrowserLoginsRejectedTest {
     }
 
 
+    @Test
+    @DisplayName("승인 대기에서 다시 요청했는데 이미 로그인된 화면이 열리면, 다시 넣지 못한 마지막 값은 그 값으로 끝났는지 알 수 없어 확인 안 됨으로 저장한다")
+    void approvalRetryOnLoggedInScreenKeepsValuesUnverified() {
+        StoredLogins stored = StoredLogins.behind(saved, clock);
+        UUID key = UUID.randomUUID();
+        submitted(key, screen(5, SITE_TEXT, false), REJECTED);
+        LoginEntry entry = logins.entry(browser(OWNER), key).orElseThrow();
+        entry.submitted(JudgeDoubles.sent(entry.site, tab.loginHost(), USER, "last-secret", now.plusSeconds(5)));
+        entry.step = LoginStep.HUMAN;
+        entry.approvalSeen = true;
+        now = now.plusSeconds(60);
+        when(elements.digest(browser(OWNER), "LOGIN1")).thenReturn(Optional.of(screen(31, null, false)));
+        judge.answer.set("{\"login\": true, \"stage\": \"done\"}");
+
+        LoginCardState card = CardFollows.unfold(logins, OWNER, key, approvals.retry(browser(OWNER), key, STUCK));
+
+        assertThat(judgedFills).isEmpty();
+        assertThat(card.step()).isEqualTo(LoginStep.DONE);
+        assertThat(stored.password(entry.site)).isEqualTo("last-secret");
+        assertThat(stored.row(entry.site).status()).isEqualTo(SavedLoginStatus.UNVERIFIED);
+    }
+
+
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     @DisplayName("거부된 뒤 다른 카드가 새 값을 저장했으면, 다른 값을 다시 내 틀려도 옛 값이 새 값을 덮지 않고, 같은 값을 다시 내 거부됐으면 나중에 낸 그 값을 저장한다")

@@ -64,20 +64,28 @@ public record ReceivedLogin(String site, String host, byte[] username, byte[] pa
 
 
     /**
-     * 같은 사이트의 앞 묶음에 이 묶음을 이어 붙인 새 묶음이다. 받지 않은 칸은 앞 묶음의 것을 쓴다. 다른 아이디만 받았으면 앞 비밀번호는 그 아이디의 것이 아니므로
-     * 잇지 않는다. 앞 비밀번호를 그대로 쓰면 받은 때와 사이트의 답도 그 비밀번호의 것이다.
+     * 같은 사이트의 앞 묶음에 이 묶음을 이어 붙인 새 묶음이다. 비밀번호만 냈으면 앞서 낸 아이디를 쓴다. 아이디만 냈으면 사이트가 아이디부터 다시 물은 새 시도다. 앞
+     * 비밀번호는 이 시도에서 내지 않았으므로 같은 아이디여도 잇지 않는다. 앞 비밀번호를 아직 사이트에 내지 않고 쥐고 있을 때만 같은 아이디에 이어 둔다.
      */
     public ReceivedLogin after(ReceivedLogin before) {
         if (before == null) {
             return copy();
         }
-        boolean keepsPassword = password == null && before.password != null && Arrays.equals(username, before.username);
-        Set<String> together = new HashSet<>(sent);
-        if (username == null) {
-            together.addAll(before.sent);
+        if (password == null && before.state == State.HELD && Arrays.equals(username, before.username)) {
+            return before.copy();
         }
-        return new ReceivedLogin(site, host, copy(username != null ? username : before.username), copy(keepsPassword ? before.password : password), together,
-            keepsPassword ? before.at : at, keepsPassword ? before.state : state);
+        if (username != null) {
+            return copy();
+        }
+        Set<String> together = new HashSet<>(sent);
+        together.addAll(before.sent);
+        return new ReceivedLogin(site, host, copy(before.username), copy(password), together, at, state);
+    }
+
+
+    /** 사이트에 실제로 낸 아이디와 비밀번호이고, 사이트가 틀렸다거나 받지 않았다고 하지 않았는가. 로그인이 끝났을 때 이 값만 확인된 값이다. */
+    public boolean passed() {
+        return whole() && state == State.SUBMITTED;
     }
 
 
