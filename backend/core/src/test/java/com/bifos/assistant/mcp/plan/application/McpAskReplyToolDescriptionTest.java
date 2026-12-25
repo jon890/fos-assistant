@@ -15,7 +15,7 @@ class McpAskReplyToolDescriptionTest {
     @Test
     @DisplayName("답하지 않은 질문이 남아도 되묻지 않고 받은 답을 바로 넘기며, 남은 질문에는 답하지 않았다고 적게 안내한다")
     void forwardsWithoutAskingTheRest() {
-        String description = String.valueOf(McpAskReplyTool.definition().get("description"));
+        String description = McpAskReplyTool.declaration().description();
 
         assertThat(description)
             .contains("답하지 않은 질문이 있어도 받은 답을 바로 넘긴다", "「사용자가 답하지 않음」", "값을 지어내지 않고 사용자에게 되묻지도 않는다")
