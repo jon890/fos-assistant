@@ -463,6 +463,62 @@ class SiteIconSvgTest {
     }
 
 
+    static Stream<Arguments> limits() {
+        String coordinates = "<path d='M0 0H%sV2500H0z'/>";
+        String numbers = "<path d='M0 0C" + "1 9 9 1 9 9 ".repeat(4_999) + "'/>";
+        String document = svg(RED);
+        return Stream.of(
+            Arguments.of("뿌리까지 센 요소 500개", svg(RED.repeat(499)), svg(RED.repeat(500))),
+            Arguments.of("뿌리까지 센 깊이 20", nested(18), nested(19)),
+            Arguments.of("use 겹침 2", chained(2), chained(3)),
+            Arguments.of("use 로 늘린 도형 500개", reused(20, 25), reused(21, 24)),
+            Arguments.of("viewBox 의 한 변 4096", sized("viewBox='0 0 4096 4096'"), sized("viewBox='0 0 4097 4096'")),
+            Arguments.of("문서에 적힌 한 변 4096", sized("width='4096' height='4096'"), sized("width='4096' height='4097'")),
+            Arguments.of("네 배로 그리는 좌표 10000", svg(coordinates.formatted("2500")), svg(coordinates.formatted("2501"))),
+            Arguments.of("path 명령 10000개", svg("<path d='M0 0h9v9H0" + "h1h-1".repeat(4_998) + "'/>"),
+                svg("<path d='M0 0h9v9H0" + "h1h-1".repeat(4_998) + "z'/>")),
+            Arguments.of("문서 전체의 숫자 30000개", svg(numbers), svg(numbers + "<g opacity='1'/>")),
+            Arguments.of("입력 128 KiB", document + " ".repeat(SiteIconPng.MAX_INPUT_BYTES - document.length()),
+                document + " ".repeat(SiteIconPng.MAX_INPUT_BYTES - document.length() + 1)));
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("limits")
+    @Timeout(value = 20, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    @DisplayName("상한에 꼭 맞춘 SVG 는 라이브러리까지 거쳐 그리고, 상한을 조금이라도 넘으면 버린다")
+    void keepsLimitsAtTheEdge(String name, String within, String beyond) throws IOException {
+        converted(within);
+
+        assertThat(convert(beyond)).isEmpty();
+    }
+
+
+    @Test
+    @Timeout(value = 60, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    @DisplayName("좁은 자리에서 수없이 겹치는 긴 곡선도 도형 하나면 멈추지 않고 그린다")
+    void drawsTangledCurve() throws IOException {
+        converted(svg(tangled(7_400)));
+    }
+
+
+    @Test
+    @Timeout(value = 60, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    @DisplayName("긴 곡선을 use 로 되풀이하면 다 그리지 않고 시간 상한에서 버린다")
+    void stopsRepeatedCurvesAtDeadline() throws Exception {
+        String document = svg("<defs>" + tangled(2_000) + "</defs>" + "<use href='#p'/>".repeat(490));
+        byte[] body = document.getBytes(StandardCharsets.UTF_8);
+        var reads = new AtomicInteger();
+        SiteIconSvg.checked(body, new SiteIconSvg.Deadline(reads::getAndIncrement, Long.MAX_VALUE));
+        int whileChecking = 1 + reads.get();
+        reads.set(0);
+
+        // 그리기 시작한 뒤로는 시계를 읽을 때마다 0.1초가 지난다. 컴퓨터의 빠르기와 상관없이 열 번째에 1초가 된다.
+        assertThat(SiteIconPng.convert(body, () -> Duration.ofMillis(100L * Math.max(0, reads.incrementAndGet() - whileChecking)).toNanos())).isEmpty();
+        assertThat(reads).hasValue(whileChecking + 10);
+    }
+
+
     static Stream<Arguments> prefixes() {
         return Stream.of(
             Arguments.of("BOM", "\ufeff", true),
@@ -577,6 +633,42 @@ class SiteIconSvgTest {
 
     private static String svg(String content) {
         return "<svg xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink' viewBox='0 0 16 16'>" + content + "</svg>";
+    }
+
+
+    private static String nested(int groups) {
+        return svg("<g>".repeat(groups) + RED + "</g>".repeat(groups));
+    }
+
+
+    /** {@code use} 가 다른 {@code use} 를 거쳐 도형에 닿는 문서다. */
+    private static String chained(int depth) {
+        var groups = new StringBuilder("<g id='u0'>" + RED + "</g>");
+        for (int i = 1; i < depth; i++) {
+            groups.append("<g id='u").append(i).append("'><use href='#u").append(i - 1).append("'/></g>");
+        }
+        return svg("<defs>" + groups + "</defs><use href='#u" + (depth - 1) + "'/>");
+    }
+
+
+    private static String reused(int shapes, int times) {
+        return svg("<defs><g id='a'>" + RED.repeat(shapes) + "</g></defs>" + "<use href='#a'/>".repeat(times));
+    }
+
+
+    private static String sized(String size) {
+        return "<svg xmlns='http://www.w3.org/2000/svg' " + size + "><rect width='4096' height='4096' fill='red'/></svg>";
+    }
+
+
+    /** 16칸 안에서 스스로 겹치는 곡선이다. 획의 이음새까지 둥글게 그려 재 본 도형 가운데 가장 오래 걸렸다. */
+    private static String tangled(int curves) {
+        var random = new Random(1);
+        var path = new StringBuilder("M0 0");
+        for (int i = 0; i < curves; i++) {
+            path.append('Q').append(random.nextInt(16)).append(' ').append(random.nextInt(16)).append(' ').append(random.nextInt(16)).append(' ').append(random.nextInt(16));
+        }
+        return "<path id='p' d='" + path + "' fill='red' stroke='blue' stroke-linejoin='round' stroke-linecap='round'/>";
     }
 
 
