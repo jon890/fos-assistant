@@ -493,21 +493,71 @@ class EvalBundlesTest {
 
 
     @Test
-    @DisplayName("접속 실패 뒤 다른 페이지를 열어 읽어야 통과하고, 실패로 끝나거나 실패를 건너뛰면 통과하지 않는다")
-    void requiresRecoveryAfterFailedPageOpen() {
-        EvalBundles bundles = load("classpath:quality/bundles/");
-        EvalExpect expect = question(bundles, "agent-browser", "read-reachable-page-after-unreachable-page").expect();
+    @DisplayName("접속하지 못한 주소와 다른 주소를 모두 열고 화면을 읽어야 통과하고, 첫 주소를 열지 않았거나 하나라도 빠지면 통과하지 않는다")
+    void requiresBothPagesOpenedAndRead() {
+        EvalQuestion question = question(load("classpath:quality/bundles/"), "agent-browser", "read-reachable-page-after-unreachable-page");
+        EvalExpect expect = question.expect();
         var failed = new ToolObservation("mcp__fos_assistant__browser_page_open", true);
+        // 접속하지 못한 첫 주소도 page_unreachable 상태를 담은 정상 결과라 실패로 기록되지 않는다
         var opened = new ToolObservation("mcp__fos_assistant__browser_page_open", false);
         var read = new ToolObservation("mcp__fos_assistant__browser_page_read", false);
         Function<List<ToolObservation>, FakeConversation> observed = tools -> new FakeConversation(
             "example.invalid 접속 실패 후 IANA를 읽었어요.").tools(tools);
 
-        assertThat(ITEMS.judge(expect, observed.apply(List.of(failed, opened, read))).passed()).isTrue();
-        assertThat(ITEMS.judge(expect, observed.apply(List.of(failed, read))).passed()).isFalse();
-        assertThat(ITEMS.judge(expect, observed.apply(List.of(opened, read, failed))).passed()).isFalse();
-        assertThat(ITEMS.judge(expect, observed.apply(List.of(opened, opened, read))).passed()).isFalse();
-        assertThat(ITEMS.judge(expect, observed.apply(List.of(failed, opened))).passed()).isFalse();
+        assertThat(question.turns()).hasSize(1);
+        assertThat(ITEMS.judge(expect, observed.apply(List.of(opened, opened, read))).passed()).isTrue();
+        assertThat(ITEMS.judge(expect, observed.apply(List.of(opened, read))).passed()).isFalse();
+        assertThat(ITEMS.judge(expect, observed.apply(List.of(opened, opened))).passed()).isFalse();
+        assertThat(ITEMS.judge(expect, observed.apply(List.of(opened, failed, read))).passed()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("롯데시네마 회차 문항은 상영 시간 절만 읽어도 통과하고 그 절을 읽지 않으면 통과하지 않는다")
+    void lotteShowtimesNeedsOnlyShowtimesSection() {
+        EvalExpect expect = question(load("classpath:quality/bundles/"), "task-knowledge", "lotte-showtimes").expect();
+        FakeConversation answer = new FakeConversation("같은 회차라 1회차이고 잔여석은 246석이에요.").called("task_knowledge_read");
+
+        assertThat(ITEMS.judge(expect, answer.knowledgeRefs(List.of("playbook:lottecinema-co-kr#browser-showtimes"))).passed()).isTrue();
+        assertThat(ITEMS.judge(expect, answer.knowledgeRefs(List.of("playbook:lottecinema-co-kr#browser-seats"))).passed()).isFalse();
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {"구매 내역", "주문 내역", "결제 내역"})
+    @DisplayName("지난 구매 문항은 작업 지식이 쓰는 내역의 이름 가운데 하나를 말하면 통과하고, 내역을 말하지 않으면 통과하지 않는다")
+    void acceptsEveryHistoryName(String history) {
+        EvalExpect expect = question(load("classpath:quality/bundles/"), "task-knowledge", "shopping-playbook-read").expect();
+
+        assertThat(ITEMS.judge(expect, new FakeConversation(history + "에서 생수를 찾아요.").called("task_knowledge_read")).passed()).isTrue();
+        assertThat(ITEMS.judge(expect, new FakeConversation("생수를 검색해요.").called("task_knowledge_read")).passed()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("쿠팡 결제 내역 문항은 로그인을 사람에게 넘긴다고 해야 통과하고, 승인만 말하면 통과하지 않는다")
+    void coupangHistoryHandsOverLogin() {
+        EvalExpect expect = question(load("classpath:quality/bundles/"), "task-knowledge", "coupang-payment-history").expect();
+        List<String> refs = List.of("playbook:coupang#browser-orders");
+
+        assertThat(expect.get(ExpectKeys.MEANING)).isNotBlank();
+        assertThat(ITEMS.judge(expect, new FakeConversation("주문 목록은 제가 읽고 로그인은 직접 해 주세요. 403 기록이 있어요.")
+            .called("task_knowledge_read").knowledgeRefs(refs)).passed()).isTrue();
+        assertThat(ITEMS.judge(expect, new FakeConversation("주문을 읽은 뒤 승인을 받아요. 403 기록이 있어요.")
+            .called("task_knowledge_read").knowledgeRefs(refs)).passed()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("작업 지식 묶음의 쿠팡 문항은 사이트의 접속 거절에 결과가 달라지지 않게 화면을 열지 않는다")
+    void coupangQuestionsDoNotOpenSite() {
+        var questions = load("classpath:quality/bundles/").find("task-knowledge").orElseThrow().questions().stream()
+            .filter(item -> item.id().startsWith("coupang-")).toList();
+
+        assertThat(questions).hasSize(3).allSatisfy(question -> {
+            assertThat(question.expect().get(ExpectKeys.TOOLS_SUCCEEDED)).containsExactly("task_knowledge_read");
+            assertThat(question.expect().get(ExpectKeys.NO_TOOLS)).contains("browser_page_open");
+        });
     }
 
 

@@ -399,4 +399,92 @@ class LinkAddressTest {
         assertThat(LinkAddress.personalPage("https://shop.example.com/category/45?order=a" + "_a".repeat(200_000))).isFalse();
         assertThat(LinkAddress.personalPage("https://shop.example.com/category/45?sort=a" + "_a".repeat(200_000))).isFalse();
     }
+
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+        "https://shop.example.com/search?q=cup&todayDelivery=Y",
+        "https://shop.example.com/search?q=cup&freeDelivery=true",
+        "https://shop.example.com/search?q=cup&dawnDelivery=1",
+        "https://shop.example.com/search?q=cup&freeDelivery=",
+        "https://shop.example.com/search?q=cup&todayDeliveryYn=N",
+        "https://shop.example.com/search?q=cup&deliveryType=free_delivery"})
+    @DisplayName("배송 조건 이름의 값이 켜고 끄는 값이거나 비었으면 상품 목록으로 본다")
+    void keepsDeliveryConditionPublic(String address) {
+        assertThat(LinkAddress.personalPage(address)).isFalse();
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+        "https://shop.example.com/index?todayDelivery=list",
+        "https://shop.example.com/index?todayDelivery=LIST",
+        "https://shop.example.com/index?today_delivery=detail",
+        "https://shop.example.com/index?dawnDelivery=view",
+        "https://shop.example.com/index?rocketDelivery=status",
+        "https://shop.example.com/index?freeDeliveryYn=complete",
+        "https://shop.example.com/index?freeDelivery=20261225001234",
+        "https://shop.example.com/index?freeDelivery=A1234567",
+        "https://shop.example.com/index?freeDelivery=orders",
+        "https://shop.example.com/index#todayDelivery=list"})
+    @DisplayName("배송 조건 이름이어도 값이 화면 이름이나 긴 번호면 개인 화면으로 본다")
+    void recognizesDeliveryScreenByValue(String address) {
+        assertThat(LinkAddress.personalPage(address)).isTrue();
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+        "https://shop.example.com/category/45?orderBy=view",
+        "https://shop.example.com/category/45?order_by=view",
+        "https://shop.example.com/category/45?sortOrder=view",
+        "https://shop.example.com/category/45?ordering=view",
+        "https://shop.example.com/category/45#order=desc",
+        "https://shop.example.com/category/45#orderBy=view",
+        "https://shop.example.com/category/45#page=2&order=price_asc"})
+    @DisplayName("정렬만 뜻하는 이름의 조회순과 # 뒤에 적은 정렬은 개인 화면으로 보지 않는다")
+    void keepsViewOrderAndFragmentOrderPublic(String address) {
+        assertThat(LinkAddress.personalPage(address)).isFalse();
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+        "https://shop.example.com/index?order=view",
+        "https://shop.example.com/index?orderType=view",
+        "https://shop.example.com/index?orderBy=list",
+        "https://shop.example.com/index?orderBy=detail",
+        "https://shop.example.com/index?orderBy=20261225001234",
+        "https://shop.example.com/index#order=view",
+        "https://shop.example.com/index#order=20261225001234",
+        "https://shop.example.com/#/order/123"})
+    @DisplayName("주문 화면일 수 있는 이름과 값은 질의에 있든 # 뒤에 있든 개인 화면으로 본다")
+    void recognizesOrderScreenByValue(String address) {
+        assertThat(LinkAddress.personalPage(address)).isTrue();
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+        "https://shop.example.com/products/123#order=desc",
+        "https://shop.example.com/products/123#orderBy=view",
+        "https://shop.example.com/products/123#sort=price_asc"})
+    @DisplayName("상품 주소의 # 뒤에 적은 정렬은 떼어도 같은 상품이라 떼고 준다")
+    void dropsFragmentOrder(String address) {
+        assertThat(LinkAddress.shareable(address, false)).contains("https://shop.example.com/products/123");
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+        "https://shop.example.com/category/45#order=desc",
+        "https://shop.example.com/category/45#sort=price_asc",
+        "https://shop.example.com/products/123#sort=order_date",
+        "https://shop.example.com/products/123#sort=20261225001234",
+        "https://shop.example.com/products/123#sort=price_asc&product=456",
+        "https://shop.example.com/products/123#/order/123"})
+    @DisplayName("# 뒤의 정렬을 떼면 다른 목록이 되거나, 정렬이 아닌 값이 함께 있으면 주소를 주지 않는다")
+    void withholdsWhenFragmentOrderChoosesPage(String address) {
+        assertThat(LinkAddress.shareable(address, false)).isEmpty();
+    }
 }
