@@ -39,6 +39,7 @@ import {
   heavyPrefix,
   runStack,
   withEvalLock,
+  stopRunningBrowsers,
   withRequestBlock,
   type Cell,
   type RunRecord,
@@ -1660,7 +1661,8 @@ function fakeBlock(owner: number | null, broken: string[] = []) {
     calls.push(method);
     return { owner, blocked: [{ path: "/cart/add", count: 2 }], broken };
   };
-  return { calls, ask };
+  const stop = async () => void calls.push("끄기");
+  return { calls, ask, stop };
 }
 
 const buying = { name: "buy", blockRequests: ["https://*/cart/add*"] };
@@ -1688,6 +1690,10 @@ test("막을 주소 패턴은 호스트 뒤에 경로가 있고 * 로 끝나야 
     "https://order.example.test*",
     "https://order.example.test?next=/*",
     "https://order.example.test/",
+    "https://Shop.example.test/cart/add*",
+    "*Shop.example.test/cart/add*",
+    "https://shop.example.test/장바구니*",
+    "https://가게.example.test/cart/add*",
     "*://order.example.test*",
     "*//order.example.test*",
     "*",
@@ -1699,12 +1705,13 @@ test("막을 주소 패턴은 호스트 뒤에 경로가 있고 * 로 끝나야 
     "http://localhost:8080/cart/add*",
     "*://order.example.test/*",
     "*/cart/add*",
+    "https://shop.example.test/Cart/%EC%9E%A5*",
   ])
     assert.deepEqual(parse(right), [right]);
 });
 
 test("막을 주소를 적은 회차는 막기를 켠 뒤에 돌고, 막은 횟수와 경로가 결과와 보고서에 남는다", async () => {
-  const { calls, ask } = fakeBlock(1);
+  const { calls, ask, stop } = fakeBlock(1);
   const record: RunRecord = {
     startedAt: "2026-12-25T00:00:00.000Z",
     commit: "0".repeat(40),
@@ -1712,8 +1719,8 @@ test("막을 주소를 적은 회차는 막기를 켠 뒤에 돌고, 막은 횟�
     skipped: [],
   };
   const work = async () => calls.push("평가");
-  await withRequestBlock(buying, 2, record, work, ask);
-  assert.deepEqual(calls, ["PUT", "평가", "DELETE"]);
+  await withRequestBlock(buying, 2, record, work, ask, stop);
+  assert.deepEqual(calls, ["PUT", "평가", "끄기", "DELETE"]);
   assert.deepEqual(record.blocks, [
     {
       scenario: "buy",
@@ -1733,7 +1740,7 @@ test("막을 주소를 적은 회차는 막기를 켠 뒤에 돌고, 막은 횟�
     work,
     ask,
   );
-  assert.equal(calls.length, 4);
+  assert.equal(calls.length, 5);
   assert.equal(record.blocks?.length, 1);
 });
 
@@ -1741,18 +1748,22 @@ test("막기를 켜지 못하면 회차를 시작하지 않고 끄기를 시도�
   const other = process.pid + 1;
   for (const { owner, offFails, calls: expected, stops } of [
     // 시간을 넘긴 켜기가 중계에서 이어져 막기가 남았다
-    { owner: process.pid, calls: ["PUT", "GET", "DELETE"], stops: false },
-    { owner: null, calls: ["PUT", "GET", "DELETE"], stops: false },
+    {
+      owner: process.pid,
+      calls: ["PUT", "GET", "끄기", "DELETE"],
+      stops: false,
+    },
+    { owner: null, calls: ["PUT", "GET", "끄기", "DELETE"], stops: false },
     {
       owner: process.pid,
       offFails: true,
-      calls: ["PUT", "GET", "DELETE"],
+      calls: ["PUT", "GET", "끄기", "DELETE"],
       stops: true,
     },
     // 그 사이 다른 실행이 켠 막기는 끄지 않는다
     { owner: other, calls: ["PUT", "GET"], stops: true },
   ]) {
-    const { calls, ask } = fakeBlock(owner);
+    const { calls, ask, stop } = fakeBlock(owner);
     let ran = false;
     await assert.rejects(
       withRequestBlock(
@@ -1768,6 +1779,7 @@ test("막기를 켜지 못하면 회차를 시작하지 않고 끄기를 시도�
           if (method === "DELETE" && offFails) throw new Error("답이 없다");
           return report;
         },
+        stop,
       ),
       (error: Error) =>
         /요청 막기를 켜지 못해 회차를 시작하지 않았다. 시간을 넘겼다/.test(
@@ -1788,6 +1800,7 @@ test("막기가 중간에 끊긴 회차는 평가가 끝났어도 실패로 센�
       record,
       async () => {},
       fakeBlock(1, ["끊겼다"]).ask,
+      async () => {},
     ),
     /중간에 끊겨 회차를 실패로 센다: 끊겼다/,
   );
@@ -1831,8 +1844,8 @@ test("앞 실행이 남긴 막기는 그 실행과 평가가 모두 끝났을 �
   assert.deepEqual([...running.calls, ...owned.calls], ["GET", "GET"]);
 
   const left = fakeBlock(dead);
-  await clearLeftBlock(async () => false, left.ask);
-  assert.deepEqual(left.calls, ["GET", "DELETE"]);
+  await clearLeftBlock(async () => false, left.ask, left.stop);
+  assert.deepEqual(left.calls, ["GET", "끄기", "DELETE"]);
 });
 
 test("막기를 읽지 못하면 돌기를 멈추고, 막기 길이 없다(404)고 답한 옛 중계만 넘어간다", async () => {
@@ -1850,4 +1863,56 @@ test("막기를 읽지 못하면 돌기를 멈추고, 막기 길이 없다(404)�
     new BlockCallError("시간을 넘겼다", null),
   ])
     await assert.rejects(failing(error), /요청 막기가 남았는지 읽지 못했다/);
+});
+
+test("Control Plane 으로 브라우저를 끄지 못하면 막기를 켠 채 두고 남은 시나리오를 멈춘다", async () => {
+  const { calls, ask } = fakeBlock(1);
+  await assert.rejects(
+    withRequestBlock(
+      buying,
+      1,
+      {},
+      async () => {},
+      ask,
+      () => Promise.reject(new Error("끄지 못했다")),
+    ),
+    BlockLeftError,
+  );
+  assert.deepEqual(calls, ["PUT", "GET"]);
+});
+
+test("켜진 브라우저를 관리자 끄기로 끄고, 켜지는 중이거나 거절된 것은 꺼질 때까지 다시 본다", async () => {
+  const rows = [
+    { id: 1, status: "STOPPED" },
+    { id: 2, status: "RUNNING" },
+    { id: 3, status: "STARTING" },
+  ];
+  const stops: string[] = [];
+  await stopRunningBrowsers(
+    async (_token, method, path) => {
+      if (method === "GET") return Response.json(rows);
+      stops.push(path);
+      // 켜지던 3번은 그 사이 켜지고, 2번의 첫 끄기는 다른 전이와 겹쳐 거절된다
+      rows[2].status = "RUNNING";
+      if (stops.length === 1) return new Response(null, { status: 409 });
+      rows.find(({ id }) => path === `/admin/browsers/${id}/stop`)!.status =
+        "STOPPED";
+      return Response.json({});
+    },
+    "토큰",
+    1,
+  );
+  assert.deepEqual(stops, [
+    "/admin/browsers/2/stop",
+    "/admin/browsers/2/stop",
+    "/admin/browsers/3/stop",
+  ]);
+  await assert.rejects(
+    stopRunningBrowsers(
+      async () => new Response(null, { status: 500 }),
+      "토큰",
+      1,
+    ),
+    /HTTP 500/,
+  );
 });

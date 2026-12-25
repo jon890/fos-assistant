@@ -177,9 +177,12 @@ export function parseScenario(
   };
 }
 
-/** 호스트 뒤에 경로가 있고 `*` 로 끝나는 패턴이다. 주소 전체와 견주므로 이 꼴이 아니면 `/` 나 질의가 붙은 요청을 놓친다. */
+/**
+ * 호스트 뒤에 경로가 있고 `*` 로 끝나는 패턴이다. 주소 전체와 견주므로 이 꼴이 아니면 `/` 나 질의가 붙은 요청을 놓친다.
+ * 브라우저는 호스트를 소문자와 punycode 로, 경로를 percent 인코딩으로 바꿔 보내므로 호스트의 대문자와 ASCII 밖의 글자도 받지 않는다.
+ */
 const BLOCK_PATTERN =
-  /^(?:https?:\/\/[^/?#\s]+|\*(?::\/\/)?[^/?#\s]*)\/(?!\/)\S*\*$/;
+  /^(?=[!-~]+$)(?:https?:\/\/[^/?#A-Z]+|\*(?::\/\/)?[^/?#A-Z]*)\/(?!\/).*\*$/;
 
 /** 막을 주소의 패턴이다. 잘못 적은 값을 넘기면 막지 않은 채 돌게 되므로 거절한다. */
 function blockPatterns(name: string, raw: unknown): string[] {
@@ -190,7 +193,7 @@ function blockPatterns(name: string, raw: unknown): string[] {
     !raw.every((it) => typeof it === "string" && BLOCK_PATTERN.test(it))
   )
     throw new RegressError(
-      `${name}: blockRequests 는 https:// 나 * 로 시작하고, 호스트 뒤에 경로가 있으며 * 로 끝나는 주소 패턴을 하나 이상 적는다(예: https://order.example.test/*)`,
+      `${name}: blockRequests 는 https:// 나 * 로 시작하고, 호스트 뒤에 경로가 있으며 * 로 끝나는 주소 패턴을 하나 이상 적는다(예: https://order.example.test/*). 호스트는 소문자로, 한글은 브라우저가 보내는 대로 인코딩해 적는다(도메인은 punycode, 경로는 %EC%9E%A5 꼴)`,
     );
   return raw;
 }
@@ -593,12 +596,27 @@ export function runStack(args: string[]): void {
 
 const firstLine = (error: unknown) => (error as Error).message.split("\n")[0];
 
+/**
+ * 막기를 끈다. 중계는 막던 브라우저를 Control Plane 모르게 끄므로, Control Plane 으로 먼저 끈다. 그러지 않으면 줄이 켜짐으로 남아
+ * 다음 회차의 첫 브라우저 호출이 되살리기 상한에 걸리거나 켜기에 실패한다.
+ */
+async function turnOff(
+  ask: ProxyCall,
+  stopBrowsers: () => Promise<void>,
+): Promise<BlockReport> {
+  await stopBrowsers();
+  return ask("DELETE");
+}
+
 /** 실패한 켜기를 되돌린다. 답을 받지 못한 켜기도 중계에서는 이어져 막기가 남을 수 있다. 다른 실행이 켠 막기는 끄지 않는다. */
-function undoBlock(ask: ProxyCall): void {
+async function undoBlock(
+  ask: ProxyCall,
+  stopBrowsers: () => Promise<void>,
+): Promise<void> {
   const { owner } = ask("GET");
   if (owner !== null && owner !== process.pid)
     throw new RegressError(`다른 회귀 실행(pid ${owner})이 켠 막기다`);
-  ask("DELETE");
+  await turnOff(ask, stopBrowsers);
 }
 
 /**
@@ -611,6 +629,7 @@ export async function withRequestBlock<T>(
   record: Pick<RunRecord, "blocks">,
   work: () => Promise<T>,
   ask: ProxyCall = callRequestBlock,
+  stopBrowsers: () => Promise<void> = stopRunningBrowsers,
 ): Promise<T> {
   if (scenario.blockRequests.length === 0) return work();
   try {
@@ -618,7 +637,7 @@ export async function withRequestBlock<T>(
   } catch (error) {
     const reason = `요청 막기를 켜지 못해 회차를 시작하지 않았다. ${firstLine(error)}`;
     try {
-      undoBlock(ask);
+      await undoBlock(ask, stopBrowsers);
     } catch (left) {
       throw new BlockLeftError(
         `${reason}. 켜졌을 수 있는 막기를 끄지도 못해 멈춘다. ${firstLine(left)}`,
@@ -637,7 +656,7 @@ export async function withRequestBlock<T>(
   let report: BlockReport;
   try {
     result = await work();
-    report = ask("DELETE");
+    report = await turnOff(ask, stopBrowsers);
   } catch (error) {
     try {
       note(ask("GET"));
@@ -669,6 +688,7 @@ function isAlive(pid: number): boolean {
 export async function clearLeftBlock(
   evalRunning: () => Promise<boolean>,
   ask: ProxyCall = callRequestBlock,
+  stopBrowsers: () => Promise<void> = stopRunningBrowsers,
 ): Promise<void> {
   let owner: number | null;
   try {
@@ -689,7 +709,7 @@ export async function clearLeftBlock(
     throw new RegressError(
       "앞 실행이 시작한 평가가 요청 막기를 켠 채 아직 돌고 있다. 끝난 뒤 다시 돌린다",
     );
-  ask("DELETE");
+  await turnOff(ask, stopBrowsers);
 }
 
 // ---------- Control Plane 호출 ----------
@@ -702,6 +722,37 @@ async function anyEvalRunning(): Promise<boolean> {
     );
   const { items } = (await response.json()) as { items: EvalView[] };
   return items.some(({ status }) => status === "RUNNING");
+}
+
+/** 켜지거나 꺼지는 중인 브라우저가 끝나기를 기다리는 상한이다. 끄기 하나는 30초까지 걸린다. */
+const STOP_WAIT_MS = 90_000;
+
+/** 이 슬롯에서 켜진 브라우저를 모두 관리자 끄기로 끈다. 켜지거나 꺼지는 중이면 끝날 때까지 기다린다. */
+export async function stopRunningBrowsers(
+  request: typeof call = call,
+  token: string = adminToken(),
+  pollMs = 1_000,
+): Promise<void> {
+  const deadline = Date.now() + STOP_WAIT_MS;
+  for (;;) {
+    const response = await request(token, "GET", "/admin/browsers");
+    if (!response.ok)
+      throw new RegressError(
+        `켜진 브라우저를 읽지 못했다: HTTP ${response.status}`,
+      );
+    const rows = (await response.json()) as { id: number; status: string }[];
+    const left = rows.filter(({ status }) =>
+      ["STARTING", "RUNNING", "STOPPING"].includes(status),
+    );
+    if (left.length === 0) return;
+    if (Date.now() > deadline)
+      throw new RegressError("켜진 브라우저를 Control Plane 으로 끄지 못했다");
+    // 다른 전이와 겹쳐 거절되면 다음 차례에 다시 읽는다
+    for (const { id, status } of left)
+      if (status === "RUNNING")
+        await request(token, "POST", `/admin/browsers/${id}/stop`);
+    await new Promise((done) => setTimeout(done, pollMs));
+  }
 }
 
 async function runEval(

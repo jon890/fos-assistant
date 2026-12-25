@@ -41,6 +41,10 @@ async function fakeShop(t: TestContext) {
   const files: Record<string, [string, string]> = {
     "/product": ["text/html", "<body>상품</body>"],
     "/worker.js": ["text/javascript", tell("worker", "postMessage(r)")],
+    "/shared.js": [
+      "text/javascript",
+      `onconnect=e=>${tell("shared-worker", "e.ports[0].postMessage(r)")}`,
+    ],
     "/sw.js": [
       "text/javascript",
       `onactivate=e=>e.waitUntil(clients.claim());onmessage=e=>${tell("service-worker", "e.source.postMessage(r)")}`,
@@ -84,6 +88,9 @@ const pressEverything = (port: number) => `(async () => {
   seen.넘겨진구매 = await send("/moved");
   navigator.sendBeacon("/cart/add?via=beacon", "1");
   seen.워커 = await heard(new Worker("/worker.js"));
+  const shared = new SharedWorker("/shared.js");
+  shared.port.start();
+  seen.공유워커 = await heard(shared.port);
   await navigator.serviceWorker.register("/sw.js");
   (await navigator.serviceWorker.ready).active.postMessage(1);
   navigator.serviceWorker.startMessages();
@@ -303,6 +310,7 @@ test(
       떠나며보내기: "막힘",
       넘겨진구매: "막힘",
       워커: "막힘",
+      공유워커: "막힘",
       서비스워커: "막힘",
       끼운화면: "막힘",
       새창: "막힘",
@@ -322,7 +330,7 @@ test(
     assert.deepEqual(
       body.blocked.sort((a, b) => a.path.localeCompare(b.path)),
       [
-        { path: "/cart/add", count: 7 },
+        { path: "/cart/add", count: 8 },
         { path: "/order/form", count: 1 },
         { path: "/order/submit", count: 1 },
       ],
