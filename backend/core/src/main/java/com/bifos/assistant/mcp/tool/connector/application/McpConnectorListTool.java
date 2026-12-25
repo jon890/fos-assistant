@@ -1,10 +1,11 @@
-package com.bifos.assistant.mcp.application;
+package com.bifos.assistant.mcp.tool.connector.application;
 
+import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpToolDeclaration;
 import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.shared.util.RunRetryBudget;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
-import com.bifos.assistant.mcp.application.port.ConnectorListing;
+import com.bifos.assistant.mcp.tool.connector.application.port.ConnectorListing;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;

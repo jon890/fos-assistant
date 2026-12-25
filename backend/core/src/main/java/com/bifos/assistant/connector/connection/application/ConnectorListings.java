@@ -7,7 +7,7 @@ import com.bifos.assistant.connector.connection.application.dto.BoundAgentSummar
 import com.bifos.assistant.connector.connection.application.dto.ConnectorSummary;
 import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
-import com.bifos.assistant.mcp.application.port.ConnectorListing;
+import com.bifos.assistant.mcp.tool.connector.application.port.ConnectorListing;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.LinkedHashMap;

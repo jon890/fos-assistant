@@ -1,4 +1,4 @@
-package com.bifos.assistant.mcp.conversation.application;
+package com.bifos.assistant.mcp.tool.conversation.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -10,7 +10,7 @@ import com.bifos.assistant.chat.search.application.PastConversationSearch;
 import com.bifos.assistant.chat.search.application.dto.PastSearchResult;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
-import com.bifos.assistant.mcp.application.port.UserTaskRuns;
+import com.bifos.assistant.mcp.tool.conversation.application.port.UserTaskRuns;
 import com.bifos.assistant.runtime.domain.WithheldToolContent;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;

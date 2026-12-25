@@ -1,4 +1,4 @@
-package com.bifos.assistant.mcp.application.port;
+package com.bifos.assistant.mcp.tool.conversation.application.port;
 
 /**
  * 어느 루트 실행이 사용자가 등록한 예약 작업의 turn 인지 묻는 port 다(docs/features/chat/conversation-search/design.md 의 「권한 경계」).

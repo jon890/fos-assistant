@@ -1,9 +1,10 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.tool.connector.application.McpConnectorListTool;
 import com.bifos.assistant.browser.login.config.SavedLoginProperties;
 import com.bifos.assistant.mcp.application.port.AnsweredStuckCards;
 import com.bifos.assistant.mcp.application.port.ApprovalResumes;
-import com.bifos.assistant.mcp.application.port.ConnectorListing;
+import com.bifos.assistant.mcp.tool.connector.application.port.ConnectorListing;
 import com.bifos.assistant.mcp.application.port.TaskRequests;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
 import com.bifos.assistant.mcp.browser.application.McpBrowserLoginNeededTool;
@@ -11,7 +12,7 @@ import com.bifos.assistant.mcp.browser.application.McpBrowserRetries;
 import com.bifos.assistant.mcp.browser.application.McpBrowserSimpleAuthRequestTool;
 import com.bifos.assistant.mcp.browser.application.McpBrowserTurnWaitTool;
 import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
-import com.bifos.assistant.mcp.conversation.application.McpConversationTools;
+import com.bifos.assistant.mcp.tool.conversation.application.McpConversationTools;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeRead;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
 import com.bifos.assistant.mcp.userprofile.application.McpUserProfileTools;

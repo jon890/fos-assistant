@@ -1,4 +1,4 @@
-package com.bifos.assistant.mcp.application.port;
+package com.bifos.assistant.mcp.tool.connector.application.port;
 
 import com.bifos.assistant.shared.auth.CurrentUser;
 import java.util.List;

@@ -1,4 +1,4 @@
-package com.bifos.assistant.mcp.conversation.application;
+package com.bifos.assistant.mcp.tool.conversation.application;
 
 import com.bifos.assistant.chat.search.application.PastConversationReader;
 import com.bifos.assistant.chat.search.application.PastConversationSearch;
@@ -9,7 +9,7 @@ import com.bifos.assistant.chat.search.application.dto.PastSearchResult;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.dto.McpToolDeclaration;
-import com.bifos.assistant.mcp.application.port.UserTaskRuns;
+import com.bifos.assistant.mcp.tool.conversation.application.port.UserTaskRuns;
 import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.memory.domain.KoreanBigramTokenizer;
 import com.bifos.assistant.shared.error.ApiException;
