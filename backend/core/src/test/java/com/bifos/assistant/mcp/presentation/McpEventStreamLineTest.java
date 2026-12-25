@@ -6,10 +6,9 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import com.bifos.assistant.mcp.tool.browserfile.application.McpBrowserFileTool;
+import com.bifos.assistant.mcp.application.TestToolCatalogs;
 import com.bifos.assistant.mcp.application.McpApprovalResumeTool;
 import com.bifos.assistant.mcp.application.McpCallerResolver;
-import com.bifos.assistant.mcp.application.McpConnectorListTool;
 import com.bifos.assistant.mcp.application.McpContentDraftSnapshots;
 import com.bifos.assistant.mcp.application.McpContentDraftTools;
 import com.bifos.assistant.mcp.application.McpFollowUpTools;
@@ -25,8 +24,7 @@ import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeRead;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
 import com.bifos.assistant.mcp.toollist.application.McpToolListSessions;
 import com.bifos.assistant.mcp.userprofile.application.McpUserProfileTools;
-import com.bifos.assistant.mcp.conversation.application.McpConversationTools;
-import com.bifos.assistant.mcp.worktree.application.McpWorkTreeTools;
+import com.bifos.assistant.mcp.tool.worktree.application.McpWorkTreeTools;
 import com.bifos.assistant.orchestration.application.DelegatedAsks;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -71,9 +69,9 @@ class McpEventStreamLineTest {
         return new McpController(mock(McpToolService.class), mock(DelegatedAsks.class), mock(McpTaskKnowledgeRead.class), mock(McpTaskKnowledgeWrites.class),
             mock(McpArtifactCalls.class), fileSpace, callers(), mock(McpMediaObservationTools.class),
             mock(McpContentDraftTools.class), mock(McpContentDraftSnapshots.class), mock(McpApprovalResumeTool.class),
-            mock(McpConnectorListTool.class), mock(McpTaskCalls.class), mock(McpFollowUpTools.class), mock(McpMemoryForgetTool.class), mock(McpUserProfileTools.class),
+            mock(McpTaskCalls.class), mock(McpFollowUpTools.class), mock(McpMemoryForgetTool.class), mock(McpUserProfileTools.class),
             mock(McpMemoryRemember.class), mock(McpKnowledgeCalls.class), mock(McpBrowserTabCalls.class),
-            mock(McpWorkCalls.class), mock(McpReportCalls.class), mock(McpAskCalls.class), mock(McpPaymentCalls.class), mock(McpWorkTreeTools.class), mock(McpConversationTools.class), mock(McpBrowserFileTool.class), mock(ProactiveCheckGuard.class), mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), sessions, json);
+            mock(McpWorkCalls.class), mock(McpReportCalls.class), mock(McpAskCalls.class), mock(McpPaymentCalls.class), mock(McpWorkTreeTools.class), TestToolCatalogs.registry(), mock(ProactiveCheckGuard.class), mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), sessions, json);
     }
 
 

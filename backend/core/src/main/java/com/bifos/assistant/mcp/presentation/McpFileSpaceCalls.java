@@ -7,10 +7,10 @@ import static com.bifos.assistant.mcp.presentation.McpRpc.text;
 
 import com.bifos.assistant.chat.artifact.application.dto.VaultListKind;
 import com.bifos.assistant.mcp.application.McpFileSpaceTools;
-import com.bifos.assistant.mcp.application.dto.FileSpaceSearchQuery;
+import com.bifos.assistant.mcp.tool.file.application.dto.FileSpaceSearchQuery;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
-import com.bifos.assistant.mcp.filespace.application.McpFileSpaceRead;
-import com.bifos.assistant.mcp.filespace.application.McpFileSpaceSearch;
+import com.bifos.assistant.mcp.tool.file.application.McpFileSpaceRead;
+import com.bifos.assistant.mcp.tool.file.application.McpFileSpaceSearch;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.time.LocalDate;

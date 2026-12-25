@@ -3,6 +3,9 @@ package com.bifos.assistant.chat;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.bifos.assistant.chat.attachment.domain.type.ObservationClaimKind;
+import com.bifos.assistant.chat.attachment.domain.type.ObservationConfidence;
+import com.bifos.assistant.chat.attachment.domain.type.ObservationCoverageMode;
 import com.bifos.assistant.chat.attachment.application.AttachmentCleaner;
 import com.bifos.assistant.chat.attachment.application.AttachmentService;
 import com.bifos.assistant.chat.attachment.application.ChatContentMutationCoordinator;
@@ -214,7 +217,7 @@ class MediaObservationServiceTest extends ObservationFixture {
             null,
             List.of(),
             List.of(),
-            new Coverage("ORIGINAL", null, null),
+            new Coverage(ObservationCoverageMode.ORIGINAL, null, null),
             null,
             null);
         MediaObservationView first = record(0, UUID.randomUUID(), processing, model());
@@ -250,14 +253,14 @@ class MediaObservationServiceTest extends ObservationFixture {
         code(() -> record(1, UUID.randomUUID(), input("😀".repeat(2001)), model()), ErrorCode.VALIDATION_FAILED);
         var claims = new ArrayList<MediaObservationInput.Claim>();
         for (int index = 0; index < 50; index++) {
-            claims.add(new MediaObservationInput.Claim("VISUAL", "😀".repeat(500), "CONFIRMED", List.of("근거")));
+            claims.add(new MediaObservationInput.Claim(ObservationClaimKind.VISUAL, "😀".repeat(500), ObservationConfidence.CONFIRMED, List.of("근거")));
         }
         var oversized = new MediaObservationInput(
             ObservationStatus.SUCCEEDED,
             "관찰",
             claims,
             List.of(),
-            new Coverage("ORIGINAL", null, null),
+            new Coverage(ObservationCoverageMode.ORIGINAL, null, null),
             input().evidence(),
             null);
         code(() -> record(1, UUID.randomUUID(), oversized, model()), ErrorCode.VALIDATION_FAILED);
@@ -266,7 +269,7 @@ class MediaObservationServiceTest extends ObservationFixture {
             "관찰",
             Arrays.asList((MediaObservationInput.Claim)null),
             List.of(),
-            new Coverage("ORIGINAL", null, null),
+            new Coverage(ObservationCoverageMode.ORIGINAL, null, null),
             input().evidence(),
             null);
         code(() -> record(1, UUID.randomUUID(), nullClaim, model()), ErrorCode.VALIDATION_FAILED);
@@ -310,7 +313,7 @@ class MediaObservationServiceTest extends ObservationFixture {
     @Test
     @DisplayName("잘못된 상태 coverage 근거를 거부한다")
     void rejectsInvalidStatusCoverageAndEvidence() {
-        var crop = new Coverage("CROP", new MediaObservationInput.Region(0, 0, Double.NaN, 1), null);
+        var crop = new Coverage(ObservationCoverageMode.CROP, new MediaObservationInput.Region(0, 0, Double.NaN, 1), null);
         var invalidInputs = List.of(
             new MediaObservationInput(ObservationStatus.NOT_ANALYZED, null, null, null, null, null, null),
             new MediaObservationInput(ObservationStatus.UNAVAILABLE, null, null, null, null, null, null),
@@ -333,7 +336,7 @@ class MediaObservationServiceTest extends ObservationFixture {
                 "관찰",
                 null,
                 null,
-                new Coverage("FIRST_FRAME", null, 1),
+                new Coverage(ObservationCoverageMode.FIRST_FRAME, null, 1),
                 input().evidence(),
                 null),
             new MediaObservationInput(
@@ -643,7 +646,7 @@ abstract class ObservationFixture {
             summary,
             List.of(),
             List.of(),
-            new Coverage("ORIGINAL", null, null),
+            new Coverage(ObservationCoverageMode.ORIGINAL, null, null),
             new Evidence(ObservationProvenanceKind.MODEL_RESULT, "123"),
             null);
     }

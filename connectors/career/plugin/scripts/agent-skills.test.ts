@@ -401,7 +401,7 @@ test("공고 추천은 역할 선호 기억이 없어도 요청 조건을 쓰고
     "이 조회는 개인 맞춤 추천의 `collect`·리포트 생성·정책 저장을 하지 않는다",
   );
   expect(skill).toContain(
-    "이미 개인 맞춤 추천을 시작한 실행에서 도구가 실패했을 때는 이 조회로 바꿔 성공으로 처리하지 않는다",
+    "개인 맞춤 추천이 실패해 이 조회로 이어 갈 때는 추천 리포트를 만든 것처럼 말하지 않는다",
   );
   expect(skill).toContain(
     "`web_search` 를 쓸 수 없으면 이미 아는 공개 채용 사이트나 사용자가 준 주소를 다른 읽기 도구(브라우저 등)로 열어 확인한다",
@@ -539,9 +539,28 @@ test("LinkedIn 반영은 저장을 넘기기 카드로 넘기지 않고 선택 �
   expect(section).toContain("승인 카드나 넘기기 카드를 띄워 대신하지 않는다");
 });
 
-test("실행기가 실패하면 웹 검색이나 직접 만든 결과로 대신하지 않는다", () => {
-  // 실측(2026-11-23): `collect` 가 죽은 뒤 `finalize` 를 부르고, 그것도 실패하자 웹 검색으로 공고를 찾았다.
-  for (const name of agentSkillNames) {
+// 정식 분석이 아니라고 밝히고 웹 검색으로 이어 가는 스킬이다(사용자 결정 2026-12-26).
+const webFallbackSkills: Record<string, string> = {
+  "position-recommender": "정식 분석이 아니라고 밝히고",
+  "study-collection": "정식 추천이 아니라고 밝힌 뒤",
+  "resume-review": "정식 평가가 아니라고 밝히고",
+};
+
+test("실행기가 실패하면 공고 추천, 읽을거리, 이력서 평가는 정식 결과가 아니라고 밝히고 이어 가고, 나머지는 웹 검색으로 대신하지 않는다", () => {
+  // 실측(2026-11-23): `collect` 가 죽은 뒤 `finalize` 를 불렀다.
+  for (const [name, notice] of Object.entries(webFallbackSkills)) {
+    const skill = readFileSync(join(agentRoot, name, "SKILL.md"), "utf8");
+    const line = skill
+      .split("\n")
+      .find((text) => text.includes("실행기 명령") && text.includes(notice));
+    expect(line, name).toBeDefined();
+    expect(skill, name).toMatch(
+      /(큐와 리포트|후보풀과 리포트|실행기의 결과)를 직접 만들지 않는다/,
+    );
+  }
+  for (const name of agentSkillNames.filter(
+    (name) => !(name in webFallbackSkills),
+  )) {
     const skill = readFileSync(join(agentRoot, name, "SKILL.md"), "utf8");
     const line = skill
       .split("\n")
@@ -560,7 +579,7 @@ test("실행기가 실패하면 웹 검색이나 직접 만든 결과로 대신�
   const rule = position
     .split("\n")
     .find(
-      (text) => text.includes("대신하지 않") && text.includes("실행기 명령"),
+      (text) => text.includes("정식 분석") && text.includes("실행기 명령"),
     )!;
   for (const command of [
     "collect",
@@ -615,7 +634,7 @@ test("공고 추천 스킬은 분석 정책이 있어도 모델이 기준에 맞
   expect(skill).toContain("리포트 순위에 앞서 분석한 공고가 있으면");
   expect(skill).toContain("순위도 비었을 때만 맞는 공고를 찾지 못했다고");
 });
-test("공고 추천 스킬은 description 앞에 요청 문구를 두고, 앞쪽 순서 절과 웹 검색 금지 줄을 갖는다", () => {
+test("공고 추천 스킬은 description 앞에 요청 문구를 두고, 앞쪽 순서 절과 큐를 먼저 쓰라는 줄을 갖는다", () => {
   // 실측(2026-11-23): 비서가 스킬을 다 읽고도 `collect` 를 건너뛰고 웹 검색으로 공고를 찾았다.
   // 비서의 스킬 목록은 description 을 약 50자에서 자른다.
   const skill = readFileSync(

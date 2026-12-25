@@ -48,4 +48,15 @@ class ServiceConnectArgsTest {
         when(action.argsJson()).thenReturn(argsJson);
         return action;
     }
+
+
+    @Test
+    @DisplayName("줄의 해시를 정하는 인자 글은 사이트, 이어 가기, 플러그인, 호스트 순서이고 없는 칸은 넣지 않는다")
+    void keepsExactJson() {
+        assertThat(new ServiceConnectArgs("naver.com", false).json()).isEqualTo("{\"site\":\"naver.com\",\"then\":false}");
+        assertThat(ServiceConnectArgs.plugin("mail", true).json()).isEqualTo("{\"site\":\"\",\"then\":true,\"connector\":\"mail\"}");
+        assertThat(new ServiceConnectArgs("naver.com", true, "mail", "nid.naver.com").json())
+            .isEqualTo("{\"site\":\"naver.com\",\"then\":true,\"connector\":\"mail\",\"loginHost\":\"nid.naver.com\"}");
+        assertThat(new ServiceConnectArgs(null, true).json()).isEqualTo("{\"site\":null,\"then\":true}");
+    }
 }

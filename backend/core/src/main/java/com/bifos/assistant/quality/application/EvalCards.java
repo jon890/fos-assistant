@@ -149,12 +149,6 @@ class EvalCards {
     }
 
 
-    /** 열린 질문 카드에 든 질문의 수다. 한 카드에 여러 질문이 있으면 모두 센다. */
-    int openQuestionCount(CurrentUser user, Long conversationId) {
-        return openQuestions(user, conversationId).stream().mapToInt(open -> open.card().questions().size()).sum();
-    }
-
-
     /**
      * 확인할 값이 있으면 열린 질문 카드와 그 질문이 하나인 경우만 받는다. 답은 카드에 실제로 있는 선택지여야 한다. 통과하면 null, 아니면 어느 조건에서 어긋났는지와 카드에
      * 실제로 보인 값을 적은 실패 문구다. 문구 앞에 몇 번째 차례인지 붙인다. 다음 실패에서 대화를 열지 않고도 원인을 나눌 수 있게 한다.

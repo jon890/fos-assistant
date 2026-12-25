@@ -5,6 +5,7 @@ import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookFileHist
 import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookRevision;
 import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookCleanupCandidate;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
@@ -36,6 +37,10 @@ public final class TaskKnowledgeAdminDtos {
     }
 
     public record KeepRequest(@NotNull @Positive Integer expectedRevision) {
+    }
+
+    /** 확인한 모든 파일의 경로와 버전이다. */
+    public record DeleteRequest(@NotEmpty Map<String, @NotNull @Positive Integer> expectedRevisions) {
     }
 
     public record RestoreRequest(@NotNull @Positive Integer expectedRevision, @NotNull @Positive Integer restoreRevision) {

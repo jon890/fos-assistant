@@ -1,10 +1,12 @@
 package com.bifos.assistant.mcp.application;
 
-import com.bifos.assistant.mcp.tool.browserfile.application.McpBrowserFileTool;
+import com.bifos.assistant.mcp.registry.application.McpToolRegistry;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import com.bifos.assistant.mcp.tool.connector.application.McpConnectorListTool;
 import com.bifos.assistant.browser.login.config.SavedLoginProperties;
 import com.bifos.assistant.mcp.application.port.AnsweredStuckCards;
 import com.bifos.assistant.mcp.application.port.ApprovalResumes;
-import com.bifos.assistant.mcp.application.port.ConnectorListing;
+import com.bifos.assistant.mcp.tool.connector.application.port.ConnectorListing;
 import com.bifos.assistant.mcp.application.port.TaskRequests;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
 import com.bifos.assistant.mcp.browser.application.McpBrowserLoginNeededTool;
@@ -12,11 +14,11 @@ import com.bifos.assistant.mcp.browser.application.McpBrowserRetries;
 import com.bifos.assistant.mcp.browser.application.McpBrowserSimpleAuthRequestTool;
 import com.bifos.assistant.mcp.browser.application.McpBrowserTurnWaitTool;
 import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
-import com.bifos.assistant.mcp.conversation.application.McpConversationTools;
+import com.bifos.assistant.mcp.tool.conversation.application.McpConversationTools;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeRead;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
 import com.bifos.assistant.mcp.userprofile.application.McpUserProfileTools;
-import com.bifos.assistant.mcp.worktree.application.McpWorkTreeTools;
+import com.bifos.assistant.mcp.tool.worktree.application.McpWorkTreeTools;
 import com.bifos.assistant.memory.taskknowledge.application.TaskOverlayRules;
 import com.bifos.assistant.memory.taskknowledge.config.TaskOverlayProperties;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
@@ -43,17 +45,39 @@ public final class TestToolCatalogs {
             new McpContentDraftSnapshots(null, null, null, null),
             new McpApprovalResumeTool(mock(ApprovalResumes.class), mock(BrowserToolAccess.class), mock(AnsweredStuckCards.class)),
             new McpFileSpaceTools(null, null, null),
-            new McpConnectorListTool(mock(ConnectorListing.class)),
             new McpTaskTools(mock(TaskRequests.class), null, new ServiceTimeProperties("Asia/Seoul")),
-            new McpFollowUpTools(null, null, null, null, null, null, null, null, new ServiceTimeProperties("Asia/Seoul"), null),
+            new McpFollowUpTools(null, null, null, null, null, null, null, null, new ServiceTimeProperties("Asia/Seoul"), null, null),
             new McpMemoryForgetTool(null, null, null, null),
             new McpKnowledgeTools(null, null, null, null),
             new McpServiceConnectTool(null, null, null, null, null, null, null, new McpBrowserRetries(), resources), new McpBrowserTurnWaitTool(null, null, null),
             new McpBrowserLoginNeededTool(null, null, null, null, null, null, null, null, resources, null),
             new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null, new ServiceTimeProperties("Asia/Seoul")),
-            new McpBrowserFileTool(null, null, null, null),
             new McpTaskKnowledgeRead(null, null, null, null, null, null, null), new McpTaskKnowledgeWrites(null, null, null, null, null, new TaskOverlayRules(new TaskOverlayProperties(5, 30, 120)), null, null, null, null, null, null),
-            new McpUserProfileTools(null, null), new McpWorkTreeTools(null), new McpConversationTools(null, null, null), resources);
+            new McpUserProfileTools(null, null), new McpWorkTreeTools(null), registry(), resources);
+    }
+
+
+    /** 실제 도구의 정의를 가진 등록부다. 도구가 쓰는 서비스는 비워 두어 부르면 실패한다. */
+    public static McpToolRegistry registry() {
+        return registry(new McpConversationTools(null, null, null));
+    }
+
+
+    /** @param conversations 부른 것을 확인할 지난 대화 도구 */
+    public static McpToolRegistry registry(McpConversationTools conversations) {
+        return registryOf(new McpConnectorListTool(mock(ConnectorListing.class)), conversations);
+    }
+
+
+    /** 준 bean 만 훑어 시작을 마친 등록부다. */
+    public static McpToolRegistry registryOf(Object... tools) {
+        var beans = new StaticListableBeanFactory();
+        for (int i = 0; i < tools.length; i++) {
+            beans.addBean("tool" + i, tools[i]);
+        }
+        var registry = new McpToolRegistry(beans);
+        registry.afterSingletonsInstantiated();
+        return registry;
     }
 
 

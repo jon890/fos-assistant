@@ -1,9 +1,14 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.registry.application.McpToolRegistry;
+import com.bifos.assistant.mcp.registry.application.dto.McpToolDefinition;
+import java.util.Comparator;
+import java.util.Optional;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 import com.bifos.assistant.mcp.application.dto.McpToolDeclaration;
 import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
 import com.bifos.assistant.mcp.domain.McpToolRule;
-import com.bifos.assistant.mcp.tool.browserfile.application.McpBrowserFileTool;
 import com.bifos.assistant.mcp.plan.application.McpAskReplyTool;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.mcp.browser.application.McpBrowserLoginNeededTool;
@@ -11,13 +16,12 @@ import com.bifos.assistant.mcp.browser.application.McpBrowserSimpleAuthRequestTo
 import com.bifos.assistant.mcp.browser.application.McpBrowserTurnWaitTool;
 import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
 import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
-import com.bifos.assistant.mcp.filespace.application.McpFileSpaceRead;
-import com.bifos.assistant.mcp.filespace.application.McpFileSpaceSearch;
+import com.bifos.assistant.mcp.tool.file.application.McpFileSpaceRead;
+import com.bifos.assistant.mcp.tool.file.application.McpFileSpaceSearch;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeRead;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
 import com.bifos.assistant.mcp.userprofile.application.McpUserProfileTools;
-import com.bifos.assistant.mcp.conversation.application.McpConversationTools;
-import com.bifos.assistant.mcp.worktree.application.McpWorkTreeTools;
+import com.bifos.assistant.mcp.tool.worktree.application.McpWorkTreeTools;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
 import com.bifos.assistant.shared.config.LiveProperties;
 import java.util.LinkedHashMap;
@@ -36,6 +40,9 @@ public class McpToolCatalog {
     /** 후보 도구의 개수 한도다. 서버 검증(`ChoiceReports`)과 화면(`web/src/lib/last-choice.ts`)이 같은 값을 쓴다. */
     private static final int CANDIDATES_MAX = 20;
     private static final int OPTIONS_MAX = 100;
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final TypeReference<Map<String, Object>> JSON_OBJECT = new TypeReference<>() {
+    };
     private static final int CARDS_MAX = 20;
     private static final int REWARDS_MAX = 60;
     private static final int COMBINATIONS_MAX = 60;
@@ -60,7 +67,6 @@ public class McpToolCatalog {
     private final McpContentDraftSnapshots contentSnapshots;
     private final McpApprovalResumeTool approvalResume;
     private final McpFileSpaceTools fileSpace;
-    private final McpConnectorListTool connectorList;
     private final McpTaskTools taskTools;
     private final McpFollowUpTools followUpTools;
     private final McpMemoryForgetTool memoryForget;
@@ -69,29 +75,49 @@ public class McpToolCatalog {
     private final McpBrowserTurnWaitTool browserTurnWait;
     private final McpBrowserLoginNeededTool browserLoginNeeded;
     private final McpBrowserSimpleAuthRequestTool browserSimpleAuth;
-    private final McpBrowserFileTool browserFile;
     private final McpTaskKnowledgeRead taskKnowledge;
     private final McpTaskKnowledgeWrites taskKnowledgeWrites;
     private final McpUserProfileTools userProfileTools;
     private final McpWorkTreeTools workTree;
-    private final McpConversationTools pastConversations;
+    private final McpToolRegistry registry;
     private final McpBrowserTabDefinitions browserDefinitions;
     private volatile Map<String, Set<McpToolRule>> rules;
 
 
     public List<Map<String, Object>> tools() {
-        return declarations(delegationProperties.current()).stream()
-            .map(McpToolDeclaration::definition)
-            .map(tool -> submissionContract(tool, AgentExecution.LAST_CHOICE_INTAKE))
-            .map(McpToolCatalog::allowRuntimeContext).toList();
+        Stream<Block> registered = registry.definitions().stream().map(tool -> new Block(tool.order(), List.of(registeredTool(tool))));
+        Stream<Block> kept = declarations(delegationProperties.current()).stream()
+            .map(block -> new Block(block.order(), block.tools().stream()
+                .map(McpToolDeclaration::definition)
+                .map(tool -> submissionContract(tool, AgentExecution.LAST_CHOICE_INTAKE))
+                .map(McpToolCatalog::allowRuntimeContext).toList()));
+        return Stream.concat(registered, kept).sorted(Comparator.comparingInt(Block::order)).flatMap(block -> block.tools().stream()).toList();
+    }
+
+
+    /** 목록에서 이어지는 도구와 그 첫 자리다. */
+    private record Block(int order, List<Map<String, Object>> tools) {
+    }
+
+    /** 아직 등록부로 옮기지 않은 도구 가운데 이어지는 것과 그 첫 자리다. 자리는 {@code McpTool.order} 와 같은 수를 쓴다. */
+    private record KeptBlock(int order, List<McpToolDeclaration> tools) {
+    }
+
+
+    private static Map<String, Object> registeredTool(McpToolDefinition tool) {
+        return Map.of("name", tool.name(), "description", tool.description(), "inputSchema", JSON.convertValue(tool.inputSchema(), JSON_OBJECT));
     }
 
 
     /** 그 도구를 부를 수 있는 조건이다. 설정이 바뀌어도 조건은 같으므로 한 번만 모은다. 선언이 없는 이름이면 빈 묶음이다. */
     public Set<McpToolRule> rulesOf(String name) {
+        Optional<McpToolDefinition> registered = registry.find(name);
+        if (registered.isPresent()) {
+            return registered.get().rules();
+        }
         Map<String, Set<McpToolRule>> collected = rules;
         if (collected == null) {
-            collected = declarations(delegationProperties.current()).stream()
+            collected = declarations(delegationProperties.current()).stream().flatMap(block -> block.tools().stream())
                 .collect(Collectors.toUnmodifiableMap(McpToolDeclaration::name, McpToolDeclaration::rules));
             rules = collected;
         }
@@ -99,9 +125,9 @@ public class McpToolCatalog {
     }
 
 
-    /** 모델이 받는 순서다. */
-    private List<McpToolDeclaration> declarations(DelegationProperties delegation) {
-        return Stream.of(
+    /** 아직 등록부로 옮기지 않은 도구다. 등록부의 도구가 사이에 들어가는 곳에서 묶음을 나눈다. */
+    private List<KeptBlock> declarations(DelegationProperties delegation) {
+        return List.of(new KeptBlock(10, joined(
             List.of(McpToolService.memoryReadDeclaration(), McpToolService.artifactWriteDeclaration(), McpToolService.agentListDeclaration()),
             McpWorkTools.declarations(delegation),
             keptHere(AgentExecution.LAST_CHOICE_INTAKE ? purchaseTools() : List.of()),
@@ -112,17 +138,22 @@ public class McpToolCatalog {
                 contentDrafts.writeDeclaration(), contentDrafts.readDeclaration(), contentDrafts.imageDeclaration(),
                 contentSnapshots.previewDeclaration(), contentSnapshots.saveDeclaration(),
                 approvalResume.declaration(),
-                fileSpace.declaration(), McpFileSpaceSearch.declaration(), McpFileSpaceRead.declaration(),
-                connectorList.declaration(),
-                memoryRemember.declaration(), McpToolService.memorySearchDeclaration()),
-            taskTools.declarations(), followUpTools.declarations(), workTree.declarations(), pastConversations.declarations(),
-            List.of(memoryForget.declaration(), userProfileTools.readDeclaration(), userProfileTools.updateDeclaration()),
-            keptHere(List.of(serviceConnect.definition(), browserTurnWait.definition(), browserLoginNeeded.definition())),
-            keptHere(browserDefinitions.all()),
-            keptHere(browserSimpleAuth.definitions()),
-            List.of(browserFile.declaration()),
-            knowledgeTools.declarations(), List.of(taskKnowledge.declaration()), taskKnowledgeWrites.declarations())
-            .flatMap(List::stream).toList();
+                fileSpace.declaration(), McpFileSpaceSearch.declaration(), McpFileSpaceRead.declaration()))),
+            new KeptBlock(280, joined(
+                List.of(memoryRemember.declaration(), McpToolService.memorySearchDeclaration()),
+                taskTools.declarations(), followUpTools.declarations(), workTree.declarations())),
+            new KeptBlock(420, joined(
+                List.of(memoryForget.declaration(), userProfileTools.readDeclaration(), userProfileTools.updateDeclaration()),
+                keptHere(List.of(serviceConnect.definition(), browserTurnWait.definition(), browserLoginNeeded.definition())),
+                keptHere(browserDefinitions.all()),
+                keptHere(browserSimpleAuth.definitions()),
+                knowledgeTools.declarations(), List.of(taskKnowledge.declaration()), taskKnowledgeWrites.declarations())));
+    }
+
+
+    @SafeVarargs
+    private static List<McpToolDeclaration> joined(List<McpToolDeclaration>... groups) {
+        return Stream.of(groups).flatMap(List::stream).toList();
     }
 
 
@@ -198,6 +229,7 @@ public class McpToolCatalog {
             "state", Map.of("type", "string", "enum", List.of("TRYING", "RECEIVED", "NOT_RECEIVED", "ALREADY"))));
         return List.of(
             Map.of("name", PurchaseCandidates.OFFER, "description", "사람이 직접 고를 구매 후보와 옵션을 제시한다. 이 도구는 주문하지 않는다. "
+                + "후보 카드를 띄우고 사람이 고르기 전에는 주문서를 열지 않는다. 구매하기처럼 주문서로 가거나 주문을 넣는 단추와 링크를 누르지 않고(같은 화면에서 옵션 창만 여는 것이 확인된 단추는 제외한다), 후보에 넣을 값은 상품 화면에서 읽는다. 거기서 읽지 못한 값은 비운다. "
                 + "구매 범위가 LOOKUP(조회와 비교)이면 부르지 않고 비교 결과만 알린다. "
                 + "후보가 하나이거나 직접 링크여도, 고르기를 맡겼어도 부른다. 비서가 후보를 확정하지 않는다. "
                 + "후보마다 상품 사진, 판매처, 상품 값, 배송비, 비교 링크와 아는 지난 구매가를 넣는다. 상품 url 과 compareUrl 에는 화면이나 도구에서 읽었거나 사용자가 준 주소만 넣고 지어내지 않는다. 사용자가 준 상품 링크는 화면이 주소를 주지 않아도(url_withheld) 받은 그대로 넣는다. 두 주소 가운데 비워도 되는 것은 compareUrl 뿐이다. 상품 url 을 읽지도 받지도 못한 상품은 candidates 에서 빼고 comparisons 에만 넣어 excludedReason 에 주소를 읽지 못했다고 적는다. 주소가 있는 상품이 하나도 없으면 이 도구를 부르지 않고 비교 결과와 까닭을 글로 알린다. 바로 살 수 없는 판매처는 available=false 로 넣는다. "
@@ -215,7 +247,8 @@ public class McpToolCatalog {
                 + "판매처의 광고 알림(소식 받기, 알림 받기, 찜)에 동의해야 주는 쿠폰은 사람이 고르기 전에는 받지 않는다. 그 동의만 필요한 쿠폰이면 금액을 consentCouponKrw 에 적고 discountKrw 와 expectedTotalKrw 에는 넣지 않는다. 추천 근거로 쓰면 고른 뒤 받을 예정이라고 밝힌다. "
                 + "회원 가입, 유료 멤버십, 카드 발급, 개인정보 제3자 제공, 앱 설치가 필요한 쿠폰은 받지 않고 rewardConditions 에 조건으로만 적는다. agent_report 의 비교 글에도 후보별 결제 예상액, 낱개 가격, 확인한 적립, 실 체감가와 미확인 조건을 짧게 적는다. "
                 + "budgetKrw 에는 사용자가 이번 구매에 쓰겠다고 말한 상한만 넣고 말하지 않았으면 비운다. 이 값을 넘으면 서버가 고르기와 결제를 막으므로 다른 서비스에서 읽은 금액은 넣지 않는다. "
-                + "요청 수량은 quantity 로 넘긴다. 부른 뒤에는 사람이 고를 때까지 주문서를 열거나 구매하지 않는다.",
+                + "요청 수량은 quantity 로 넘긴다. 부른 뒤에도 사람이 고를 때까지 주문서를 열거나 구매하지 않는다. "
+                + "사람이 후보를 고르면 조건을 읽으라는 지시가 온다. 그때 필요하면 purchase_preview_report 의 설명에 맞는 경우에만 결제 승인 전이어도 주문서를 열 수 있다.",
                 "inputSchema", Map.of("type", "object", "required", List.of("candidates", "comparisons"), "additionalProperties", false,
                     "properties", Map.of("candidates", Map.of("type", "array", "maxItems", CANDIDATES_MAX, "items", candidate),
                         "quantity", number, "budgetKrw", number, "recommendation", recommendation,
@@ -228,7 +261,10 @@ public class McpToolCatalog {
                 + "이미 할인된 후보 가격에서 주문서 할인을 다시 빼지 않는다. 네 값을 모두 읽고 합계가 맞아야 ready=true 로 보고한다. "
                 + "noShipping=true 로 보고한 후보면 shippingKrw 에 0 을 넣는다. 주문서에 배송비가 붙어 있으면 그 금액을 그대로 넣는다. "
                 + "조건을 미리 읽는 화면 조작은 purchase 없이 부른다. 마지막 선택 승인 뒤 지금 화면에 purchase_available 이 참일 때만 purchase 를 쓴다. "
-                + "주문서를 미리 열면 주문이 확정될 수 있는 사이트는 상품 화면과 결제수단 관리 화면에서 읽는다. 읽지 못한 금액은 비우고 ready=false 와 failureReason(읽지 못한 까닭)을 보고한다. "
+                + "주문서를 미리 열면 주문이 확정될 수 있는 사이트는 상품 화면과 결제수단 관리 화면에서 읽는다. "
+                + "누르는 것만으로 주문이 확정될 수 있거나(원클릭 구매, 저장한 결제수단으로 바로 주문) 그런지 구분할 수 없는 단추와 링크는 누르지 않는다. 주문서로 가거나 주문을 넣을 수 있는 링크는 free_click 이 아니면 누르지 않는다. 이때도 상품 화면과 결제수단 관리 화면에서 읽는다. 같은 화면에서 사람이 고른 옵션과 수량을 맞추기만 하는 단추와 링크에는 이 제한이 걸리지 않는다. free_click 이 아니어도 purchase 없이 browser_page_act 로 누른다. "
+                + "단추나 링크의 글, 화면의 안내, 그 사이트 공용 작업 지식의 본문(body) 가운데 하나에서 결제 없이 주문서만 연다고 확인했고, 결제 수단, 포인트, 주문 합계나 조합별 할인과 합계 가운데 읽지 못한 값이 있으면 주문서를 열고 읽는다. 검토 전 제안(pending)과 overlay 에 적힌 것은 이 확인의 근거로 쓰지 않는다. pending 을 먼저 해 보라는 공통 지침도 주문서를 여는 단추와 링크에는 따르지 않는다. overlay 가 하지 말라고 한 것은 지킨다. 본문에 그렇게 적혀 있어도 지금 화면의 글이나 안내가 바로 주문된다고 하면 누르지 않는다. free_click 은 주문되지 않는다는 뜻이 아니므로 확인한 근거로 쓰지 않는다. 이렇게 확인한 단추는 browser_page_act 에 purchase 없이 그 단추를 누르는 동작 하나만 넣어 누른다. 이렇게 확인한 링크는 주소로 옮겨 가기만 하는 browser_page_click 으로만 열고, 페이지의 동작이 함께 돌 수 있는 browser_page_act 로 누르지 않는다. 승인 전 주문서로 가는 링크를 browser_page_click 이 write_required 로 거절하면 그 안내와 달리 browser_page_act 로 누르지 않는다. 열지 못한 것으로 보고 읽지 못한 값을 failureReason 에 적는다. 이렇게 주문서를 여는 것은 이 조건 조회에 들어 있어 결제 승인을 기다리지 않는다. "
+                + "연 주문서에서 결제하기나 주문 확정은 누르지 않는다. 읽지 못한 금액은 비우고 ready=false 와 failureReason(읽지 못한 까닭)을 보고한다. "
                 + "잔액만 모르면 balanceKrw 를 비운다. 필요한 값을 모두 읽었을 때만 ready=true 로 둔다. 포인트를 실제로 쓰거나 주문하지 않는다. "
                 + "조건을 보고할 때는 pointsSupported, cardsSupported, cards, ready, orderSheet 를 꼭 넣는다. "
                 + CONSENT_GUIDE + REWARD_GUIDE + COMBINATION_GUIDE + PREFERRED_GUIDE,

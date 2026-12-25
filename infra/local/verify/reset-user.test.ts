@@ -18,11 +18,15 @@ import {
 
 const slot = slotValues("a", 1);
 const LOCAL = "unix:///var/run/docker.sock";
-const container = (env: string[] = [], project = slot.project): Inspected => ({
+const container = (
+  env: string[] = [],
+  project = slot.project,
+  profiles = ["SPRING_PROFILES_ACTIVE=local"],
+): Inspected => ({
   State: { Running: true },
   Config: {
     Labels: { "com.docker.compose.project": project },
-    Env: ["SPRING_PROFILES_ACTIVE=real", ...env],
+    Env: [...profiles, ...env],
   },
   Mounts: [
     {
@@ -40,6 +44,39 @@ const container = (env: string[] = [], project = slot.project): Inspected => ({
 
 test("이 컴퓨터에 뜬 그 슬롯의 DB 면 받아들인다", () => {
   assert.equal(targetProblem(slot, LOCAL, container(), container()), undefined);
+});
+
+test("local 프로필이 아니면 거절한다: 운영, 프로필 없음, 옛 이름, 여러 프로필", () => {
+  for (const profiles of [
+    ["SPRING_PROFILES_ACTIVE=prod"],
+    [],
+    ["SPRING_PROFILES_ACTIVE="],
+    ["SPRING_PROFILES_ACTIVE=real"],
+    ["SPRING_PROFILES_ACTIVE=local,prod"],
+  ])
+    assert.match(
+      targetProblem(
+        slot,
+        LOCAL,
+        container(),
+        container([], slot.project, profiles),
+      ) ?? "",
+      /로컬 스택의 설정\(local profile\)으로 뜨지 않았다/,
+      profiles.join() || "프로필 없음",
+    );
+});
+
+test("compose 가 켜는 프로필은 local 이고 그 설정 파일이 같은 DB 주소를 갖는다", () => {
+  const read = (file: string) =>
+    readFileSync(new URL(`../../../${file}`, import.meta.url), "utf-8");
+  assert.match(
+    read("infra/local/compose.yml"),
+    /^ +SPRING_PROFILES_ACTIVE: local$/m,
+  );
+  assert.match(
+    read("backend/core/src/main/resources/application-local.yml"),
+    /^ +url: jdbc:mysql:\/\/fos-local-mysql:3306\/assistant$/m,
+  );
 });
 
 test("다른 데이터베이스를 가리키면 값을 보이지 않고 거절한다", () => {

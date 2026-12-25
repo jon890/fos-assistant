@@ -1,5 +1,6 @@
 package com.bifos.assistant.worktree.domain;
 
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.worktree.domain.type.WorkTreeColumn;
 import com.bifos.assistant.worktree.domain.type.WorkTreeKind;
 import com.bifos.assistant.worktree.domain.type.WorkTreeWait;
@@ -19,7 +20,7 @@ import java.time.format.DateTimeFormatter;
  * @param bigWork 하위 작업을 나눈 큰 작업 카드다
  * @param title 제목. 없으면 null 이라 종류 이름만 쓴다
  * @param waitFor 사람이 할 일. 진행 중이면 null
- * @param need 넘기기 단계의 소문자 이름. 넘기기를 기다릴 때만 찬다
+ * @param need 넘기기 종류. 넘기기를 기다릴 때만 찬다. 로그인과 연결만 글이 달라 그 밖은 모르는 종류와 같다
  * @param label 기다리는 것의 이름(승인 제목, 플러그인 이름, 기다리는 하위 작업 이름). 없으면 null
  * @param refusal 확인하지 않은 실행하지 못한 승인의 까닭 코드. 없으면 null
  * @param retry 그 승인을 다시 시도할 수 있다
@@ -35,7 +36,7 @@ public record WorkTreeLine(
     boolean bigWork,
     String title,
     WorkTreeWait waitFor,
-    String need,
+    HandoffNeed need,
     String label,
     String refusal,
     boolean retry,
@@ -81,7 +82,7 @@ public record WorkTreeLine(
             case TASK -> bigWork ? "큰 작업" : "맡긴 일";
             case FOLLOW_UP -> "할 일";
             case APPROVAL -> column == WorkTreeColumn.WAITING ? "승인할 일" : "승인한 일";
-            case HANDOFF -> "login".equals(need) ? "로그인할 일" : "connection".equals(need) ? "연결할 일" : "내 브라우저에서 할 일";
+            case HANDOFF -> need == HandoffNeed.LOGIN ? "로그인할 일" : need == HandoffNeed.CONNECTION ? "연결할 일" : "내 브라우저에서 할 일";
             case ASK -> "답할 질문";
         };
     }
@@ -102,8 +103,8 @@ public record WorkTreeLine(
         String waiting = switch (waitFor) {
             case APPROVAL -> refusal == null ? "승인을 기다린다"
                 : retry ? "승인했지만 실행하지 못해 사용자가 다시 시도하거나 닫기를 기다린다" : "정책상 실행할 수 없어 사용자가 닫기를 기다린다";
-            case HANDOFF -> "login".equals(need) ? "로그인을 기다린다"
-                : "connection".equals(need) ? "서비스 연결을 기다린다" : "사용자가 내 브라우저에서 할 일을 기다린다";
+            case HANDOFF -> need == HandoffNeed.LOGIN ? "로그인을 기다린다"
+                : need == HandoffNeed.CONNECTION ? "서비스 연결을 기다린다" : "사용자가 내 브라우저에서 할 일을 기다린다";
             case ASK -> "질문에 답을 기다린다";
             case FOLLOW_UP -> null;
         };

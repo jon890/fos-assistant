@@ -227,12 +227,12 @@ class McpMemoryToolTest {
                 "browser_page_act",
                 // 간편인증 카드 도구가 기본으로 켜져 있어 목록에 있다.
                 "browser_simple_auth_request",
-                "browser_file_save",
                 "knowledge_write",
                 "knowledge_archive",
                 "task_knowledge_read",
                 "task_knowledge_write",
-                "task_knowledge_result");
+                "task_knowledge_result",
+                "browser_file_save");
         JsonNode search = StreamSupport.stream(listed.path("result").path("tools").spliterator(), false)
             .filter(tool -> "memory_search".equals(tool.path("name").asString()))
             .findFirst().orElseThrow();
