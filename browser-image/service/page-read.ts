@@ -2328,6 +2328,12 @@ const readPage = (
     };
     for (const [index, row] of elements.entries()) {
       const el = nodes[index];
+      const code = el && row.kind === "input" ? parts.shownCode(el) : "";
+      if (code) {
+        // 로그인 화면이어도 준다. 사용자가 앱에 넣거나 확인할 번호다
+        row.shown_code = code;
+        continue;
+      }
       // 고른 값은 통신사나 성별처럼 본인 정보일 수 있다. 고른 이름과 라디오의 checked 는 frames.ts 가 응답에서 뺀다
       if (inner && el && (row.kind === "select" || row.radio)) {
         row.value_withheld = true;

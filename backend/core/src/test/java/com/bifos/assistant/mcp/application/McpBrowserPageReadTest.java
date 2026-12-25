@@ -1000,6 +1000,24 @@ class McpBrowserPageReadTest {
 
 
     @Test
+    @DisplayName("앞 화면이 제출의 응답을 기다리면 읽기와 열기를 page_waiting 으로 알리고, 다시 제출하지 말라고 하며, 같은 주소를 다시 열 수 있다")
+    void reportsWaitingPage() {
+        when(startPolicy.canStart(execution)).thenReturn(true);
+        String url = "https://shop.example.com/";
+        BrowserKey browserKey = caller.browserKey();
+        when(tabs.open(eq(browserKey), any(), eq(url), anyBoolean(), any()))
+            .thenThrow(new BrowserNavigationException("page_waiting", "", PageDialogs.NONE))
+            .thenReturn(Optional.of(new PageOpened(new CdpTarget("N1", "", url), PageDialogs.NONE)));
+
+        assertThat(text(tools.open(caller, url))).contains("page_waiting", "아직 답하지 않아", "다시 제출하지 않는다").doesNotContain("unavailable");
+        assertThat(text(tools.open(caller, url))).as("같은 주소를 다시 열 수 있다").contains("\"ok\"");
+
+        screenOn(new ScreenRead("A1", PageRead.failed(PageReadStatus.PAGE_WAITING), null));
+        assertThat(text(tools.read(caller))).contains("page_waiting", "아직 답하지 않아", "다시 제출하지 않는다").doesNotContain("unavailable");
+    }
+
+
+    @Test
     @DisplayName("화면이 멈춰 읽지 못하면 unavailable 대신 tab_crashed 로 주소를 다시 열라고 안내한다")
     void mapsCrashedTab() {
         BrowserKey browserKey = caller.browserKey();

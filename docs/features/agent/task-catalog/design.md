@@ -266,7 +266,7 @@ flowchart LR
 | 답과 실패 알림 줄(`ProactiveCheckService` 의 끝 처리) | 처음 채우기처럼 남기지 않는다 | 스펙 REQ9 |
 | Hermes 내장 도구(`EventToolGuard`) | 일반 도구 허용과 되묻기 차단 | 위 표 |
 
-**입력.** `ProactiveCheckRun` 의 처음 글에 아래 구역을 넣는다. 사용자 글과 모델이 쓴 값이 든 구역은 `ExternalData` 로 감싼다(rule-57).
+**입력.** `ProactiveCheckRun` 의 처음 글에 아래 구역을 넣는다. 사용자 글과 모델이 쓴 값이 든 구역은 `ExternalData` 로 감싼다(rule-55).
 
 | 구역 | 내용 | 까닭 |
 | --- | --- | --- |
@@ -561,7 +561,7 @@ flowchart LR
 
 준비 중 연결의 상세 창(스펙 DECISION55)은 연결 반영이 끝나기 전 짧은 동안이라 로컬에서 일부러 만들지 않고 브라우저 테스트로 본다. 오래된 멈춘 일(8일 전, 20일 전)은 로컬 기록을 그만큼 기다릴 수 없어 backend 통합 테스트의 고정 시계로 본다.
 
-계약은 `ContractPathsTest` 와 `pnpm --dir web contracts:lint` 가, 층 순서와 포트 방향은 `./gradlew archTest` 가 본다. 새 질의(그날 줄, 근거 제어 읽기)는 `RepositoryQueryMysqlTest` 에 더한다(rule-51).
+계약은 `ContractPathsTest` 와 `pnpm --dir web contracts:lint` 가, 층 순서와 포트 방향은 `./gradlew archTest` 가 본다. 새 질의(그날 줄, 근거 제어 읽기)는 `RepositoryQueryMysqlTest` 에 더한다(rule-50).
 
 ## PR 나눔
 

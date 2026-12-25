@@ -454,6 +454,12 @@ class BrowserPurchaseGrantTest {
         gate.submit(caller, PageActScreen.seen(seen, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order, next -> null);
         verify(submissions).notSent(execution, claim);
 
+        when(acts.assigned(any(), any(), any(), any(), any(), any())).thenReturn(new PageActResult(PageActStatus.PAGE_WAITING, 0, "T1"));
+        var waiting = gate.submit(caller, PageActScreen.seen(seen, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order, next -> null);
+        assertThat(waiting.body()).containsEntry("status", "page_waiting");
+        assertThat(waiting.body().get("message").toString()).contains("아직 답하지 않아");
+        verify(submissions, times(2)).notSent(execution, claim);
+
         when(acts.assigned(any(), any(), any(), any(), any(), any())).thenReturn(new PageActResult(PageActStatus.DONE, 1, "T1").with(alert("쿠폰을 적용했습니다")));
         var unread = gate.submit(caller, PageActScreen.seen(seen, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order,
             next -> ScreenRead.failed(PageReadStatus.PAGE_CHANGED).with(alert("결제에 실패했습니다")));
@@ -941,6 +947,21 @@ class BrowserPurchaseGrantTest {
         }
         verifyNoInteractions(acts);
         verify(submissions, never()).claim(any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("결제를 보내고 결과를 기다리는 동안 앱에 넣을 코드가 보이면 인증 화면 표시가 없어도 결제 인증으로 보아 비서가 확인을 누르지 않는다")
+    void codeScreenWhileAwaitingResultIsPaymentAuthentication() {
+        var execution = mock(AgentExecution.class);
+        var caller = clickCaller(execution);
+        var submissions = mock(PurchaseSubmissions.class);
+        var gate = boundGate(execution, mock(BrowserPageActs.class), submissions, new BrowserToolSites(), UUID.randomUUID());
+        var code = clickScreen(Map.of("ref", "e1", "kind", "input", "label", "", "readonly", true, "shown_code", "1234567"));
+
+        assertThat(gate.paymentAuthentication(caller, code)).isFalse();
+        when(submissions.awaitingResult(execution)).thenReturn(true);
+        assertThat(gate.paymentAuthentication(caller, code)).isTrue();
     }
 
 

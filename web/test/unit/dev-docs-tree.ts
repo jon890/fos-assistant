@@ -77,8 +77,8 @@ const FILES: Record<string, string> = {
   ].join("\n"),
   [KOREAN_ADR]: "## ADR-003: 기억은 주입으로 강제한다\n",
   "docs/code-rules/INDEX.md": "# 코드 규칙\n",
-  "docs/code-rules/rule-10.md": "# rule-10\n",
-  "docs/code-rules/rule-2.md": "# rule-2\n",
+  "docs/code-rules/rule-11.md": "# rule-11\n",
+  "docs/code-rules/rule-5.md": "# rule-5\n",
 };
 
 export async function makeDocsTree(): Promise<string> {

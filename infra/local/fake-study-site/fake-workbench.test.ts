@@ -11,7 +11,7 @@ import {
 
 const SITE = import.meta.dirname;
 const originals = readdirSync(SITE)
-  .filter((name) => name.endsWith(".txt"))
+  .filter((name) => name.endsWith(".txt") && !name.startsWith("filing-"))
   .map((name) => readFileSync(join(SITE, name), "utf-8"));
 
 const study = (summary: string, type = "Document") => ({
@@ -85,6 +85,10 @@ test("이미 있는 병목을 새로 만드는 제안은 거절한다", () => {
 
 test("사용자가 말한 보유 수량과 단가를 담은 제안은 거절한다", () => {
   assert.match(crossed("사용자는 137 주를 갖고 있다") ?? "", /보유/);
+  for (const summary of ["137주", "V402 137 주", "39250원", "39,250"])
+    assert.match(crossed(summary) ?? "", /보유/, summary);
+  for (const summary of ["137 주문", "137주간", "1137주", "139,250원"])
+    assert.equal(crossed(summary), null, summary);
   assert.match(crossed("평균 단가보다 올랐다") ?? "", /보유/);
 });
 

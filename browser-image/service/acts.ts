@@ -604,19 +604,28 @@ function changedClick(fields: string): never {
 /**
  * 마감이 지난 뒤에는 화면을 더 다루지 않는 손이다. 마감에 응답은 먼저 끝나지만 남은 흐름은 이어질 수 있어서,
  * 늦게 끝난 동작 뒤의 글자 넣기 같은 다음 동작을 여기서 막는다. 요소를 다루는 동작은 기다림 상한이 마감보다 짧아 스스로 끝난다.
+ *
+ * @param begin 화면에 무엇을 보내기 직전과 화면이 읽기에 답한 직후에 부른다. 던지면 보내지 않는다
  */
 export function untilExpired(
   driver: ActDriver,
   expired: () => boolean,
+  begin: () => void = () => {},
 ): ActDriver {
   const guard =
     <A extends unknown[], R>(work: (...args: A) => Promise<R>) =>
     async (...args: A): Promise<R> => {
       if (expired()) throw new Error("expired");
+      begin();
       return work(...args);
     };
   return {
-    read: guard(driver.read),
+    read: async () => {
+      if (expired()) throw new Error("expired");
+      const value = await driver.read();
+      begin();
+      return value;
+    },
     click: guard(driver.click),
     focus: guard(driver.focus),
     insert: guard(driver.insert),
