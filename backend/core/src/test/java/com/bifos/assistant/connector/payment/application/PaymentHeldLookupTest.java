@@ -165,6 +165,24 @@ class PaymentHeldLookupTest {
 
 
     @Test
+    @DisplayName("미룬 확인을 시킬 때 기다림 시각을 저장하지 못하면 시작하지 않고 남겨 두었다가, 다음 차례에 한 번 시킨다")
+    void retriesHeldLookupWhenSavingWaitFails() {
+        continuations.request(FIRST, ORDERS);
+        flow(SECOND, orderSheet().withPhase(PaymentPhase.STOPPED), closed(NOW));
+        ConnectorAction first = actions.findById(FIRST).orElseThrow();
+        when(actions.findByIdForUpdate(FIRST)).thenThrow(new IllegalStateException("저장 실패")).thenReturn(Optional.of(first));
+
+        continuations.resumeHeldLater(CONVERSATION);
+        assertThat(started).as("저장하지 못함").isEmpty();
+
+        continuations.resumeHeld();
+        continuations.resumeHeld();
+        assertThat(started).containsExactly(FIRST);
+        verify(codec).seal(eq(first), any(), eq(NOW));
+    }
+
+
+    @Test
     @DisplayName("미루는 사이 첫 결제가 다른 길로 닫혔으면 둘째 결제가 끝나도 확인을 시키지 않는다")
     void forgetsFirstPaymentThatEnded() {
         continuations.request(FIRST, ORDERS);

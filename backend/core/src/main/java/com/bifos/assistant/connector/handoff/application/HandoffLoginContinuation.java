@@ -152,6 +152,12 @@ public class HandoffLoginContinuation implements HeldContinuations {
     }
 
 
+    /** 열기 직전에 물을 조건이 없는 이어 가기다. */
+    public boolean continueQuietly(CurrentUser user, Long conversationId, Long originExecutionId, String text) {
+        return continueQuietly(user, conversationId, originExecutionId, text, () -> true);
+    }
+
+
     boolean continueAfterGiveBack(CurrentUser user, Long conversationId, Long originExecutionId, String text) {
         return resumeWhenIdle(new LoginContinuationRequest(user, conversationId, originExecutionId, text, () -> true), () -> {
         });

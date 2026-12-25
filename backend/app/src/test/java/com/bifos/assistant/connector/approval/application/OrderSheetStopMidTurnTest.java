@@ -336,7 +336,6 @@ class OrderSheetStopMidTurnTest extends ProductOfferTestBase {
     }
 
 
-    /** 알림 줄 하나와 비서의 마무리 답 하나만 남고, 마무리 답은 그만둔 사실을 받았다. */
     @ParameterizedTest(name = "둘째 카드={0}")
     @EnumSource(value = HandoffCloseOutcome.class, names = {"DONE", "STOP"})
     @DisplayName("첫 결제를 확인하기 전에 도는 답이 둘째 결제를 넘기고 끝나면, 둘째 카드를 닫은 뒤에 첫 결제의 확인을 한 번 연다")
@@ -370,6 +369,7 @@ class OrderSheetStopMidTurnTest extends ProductOfferTestBase {
     }
 
 
+    /** 알림 줄 하나와 비서의 마무리 답 하나만 남고, 마무리 답은 그만둔 사실을 받았다. */
     private void assertStopReplyOnce() {
         assertThat(stub().received()).singleElement().satisfies(command -> assertThat(command.input()).contains(STOP_FACT));
         assertThat(contents(MessageRole.ASSISTANT)).containsOnlyOnce(STOP_REPLY);

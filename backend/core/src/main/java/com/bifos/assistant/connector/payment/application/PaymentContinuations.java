@@ -195,13 +195,24 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
                 if (flow == null || flow.phase() != PaymentPhase.LOOKUP) {
                     heldLookups.remove(rootId);
                 } else if (!otherScreenHeld(first) && heldLookups.remove(rootId) != null) {
-                    restartWait(rootId);
+                    restartHeldWait(rootId, conversation);
                     resume(rootId);
                 }
             } catch (RuntimeException ex) {
                 log.warn("미룬 결제 내역 읽기를 시키지 못했다 rootId={} kind={}", rootId, ex.getClass().getSimpleName());
             }
         });
+    }
+
+
+    /** 기다림 시각을 적지 못하면 미룬 것으로 되돌려 다음 차례에 다시 시킨다. 지운 채 두면 확인을 시키지 못하고 시간 제한에 닫힌다. */
+    private void restartHeldWait(Long rootId, Long conversationId) {
+        try {
+            restartWait(rootId);
+        } catch (RuntimeException ex) {
+            heldLookups.put(rootId, conversationId);
+            throw ex;
+        }
     }
 
 

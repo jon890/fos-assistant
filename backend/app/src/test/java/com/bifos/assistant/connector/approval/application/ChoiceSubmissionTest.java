@@ -2032,7 +2032,6 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
-    /** 같은 사용자의 다른 일이 결제를 보내는 중인 승인 줄이다. */
     @Test
     @DisplayName("마지막 선택 결제의 인증 화면을 열었다 접고 그대로 두면, 같은 대화에서 확인하던 앞 결제를 30분까지만 미루고 그 뒤 10분이 지나면 결과 모름으로 닫는다")
     void closesOtherLookupWhenOpenedVerificationIsLeft() {
@@ -2076,6 +2075,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
+    /** 같은 사용자의 다른 일이 결제를 보내는 중인 승인 줄이다. */
     private Long otherPurchaseSubmitting() {
         var row = actions.save(ConnectorAction.decided(user.id(), "other-shop", caller.agentId(), caller, "mcp__other-shop__pay_order", "pay_order",
             new ToolPolicyDecision(ActionDecision.NEEDS_APPROVAL, null, ToolRisk.PURCHASE, ToolApproval.ALWAYS), false, UUID.randomUUID().toString(),
