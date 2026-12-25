@@ -1918,7 +1918,12 @@ class McpBrowserTabToolsTest {
         for (long revision = 1; revision <= 5; revision++) {
             var order = submission(left.isEmpty() ? UUID.randomUUID() : left.getFirst());
             ((ObjectNode)order.path("submission")).put("revision", revision);
-            assertThat(isError(call("browser_page_act", order))).isTrue();
+            JsonNode refused = call("browser_page_act", order);
+            if (returned) {
+                assertThat(isError(refused)).isTrue();
+            } else {
+                assertThat(text(refused)).as("사람이 화면을 쓰는 동안은 기다리라고 답한다").contains("payment_handoff_open");
+            }
         }
         call("browser_page_act", act("e1", "click", null).put("purchase", true));
         assertThat(service.acts).isEmpty();
