@@ -157,13 +157,13 @@ class WorkTreeToolReadsTest {
 
 
     @Test
-    @DisplayName("끝난 할 일의 기한은 UTC 가 아니라 서비스 시간대로 준다")
+    @DisplayName("끝난 할 일의 기한은 UTC 가 아니라 서비스 시간대로 초까지 적어 준다")
     void finishedDueAtUsesServiceTime() {
         UUID done = fixture.followUp(owner, room, null, "병원 예약", "DONE", NOW.minusSeconds(3600));
         jdbc.update("UPDATE follow_up SET due_at = ? WHERE public_id = ?", Timestamp.from(Instant.parse("2026-12-03T13:40:00Z")),
             FinishedWorkFixture.bytes(done));
 
-        assertThat(body(reads.read(owner, new WorkTreeReadArguments("follow-up:" + done, null, null)))).containsEntry("due_at", "2026-12-03T22:40+09:00");
+        assertThat(body(reads.read(owner, new WorkTreeReadArguments("follow-up:" + done, null, null)))).containsEntry("due_at", "2026-12-03T22:40:00+09:00");
     }
 
 

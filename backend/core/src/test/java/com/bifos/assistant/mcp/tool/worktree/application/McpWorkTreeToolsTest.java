@@ -112,7 +112,7 @@ class McpWorkTreeToolsTest {
             .steps(List.of(closedStep)).members(List.of(new WorkTreeDetail.Member(null, FinishedStateView.DROPPED)))
             .links(List.of(new WorkTreeDetail.Link("answer:9", "결과 답", null), new WorkTreeDetail.Link("file:3", "표", MessageFileType.FILE))).build(), """
             {"key": "task:1", "column": "finished", "kind": "TASK", "title": "두유", "state": "DONE", "day": "2026-12-02", "agent": "쇼핑 도우미",
-             "result": "담았다", "due_at": "2026-12-05T09:00+09:00", "steps": [{"kind": "APPROVAL", "title": "보내기", "state": "DONE"}],
+             "result": "담았다", "due_at": "2026-12-05T09:00:00+09:00", "steps": [{"kind": "APPROVAL", "title": "보내기", "state": "DONE"}],
              "members": [{"state": "DROPPED"}], "links": [{"link": "answer:9", "title": "결과 답"}, {"link": "file:3", "title": "표", "type": "FILE"}]}""");
     }
 
