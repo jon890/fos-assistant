@@ -139,6 +139,7 @@ export class ScreenSession {
     const { asking, ...info } = screen;
     if (this.tab?.id === info.tabId) {
       this.tab.asking = asking;
+      void this.tab.inputs.watch();
       this.emit({ type: "screen", generation: this.generation, ...info });
       return;
     }
@@ -224,6 +225,7 @@ export class ScreenSession {
       asking,
       start: restore ? start : undefined,
     };
+    void inputs.watch();
     this.emit({ type: "attached", generation, ...info });
     if (!restore) start();
   }

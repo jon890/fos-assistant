@@ -342,6 +342,28 @@ test(
         const first = await read();
         assert.ok(!JSON.stringify(first).includes("787878"), html);
       }
+      // 붙여넣자마자 사이트가 잠그는 칸도 같다. 칸을 눌러 보기만 한 코드는 준다
+      const lock = `oninput="this.readOnly = true"`;
+      const quick = new TabInputs(
+        screen.send.bind(screen) as unknown as Command,
+        {},
+        async () => {},
+        async () => true,
+      );
+      for (let index = 0; index < 20; index++) {
+        await page.setContent(`<label>인증번호<input ${lock}></label>`);
+        await page.locator("input").focus();
+        await quick.run({ type: "text", text: "787878" });
+        assert.equal(await page.locator("input").inputValue(), "787878");
+        assert.ok(!JSON.stringify(await read()).includes("787878"));
+      }
+      await page.setContent(
+        `<label>인증번호<input readonly value=123456></label>`,
+      );
+      await page.locator("input").focus();
+      await quick.watch();
+      assert.ok(JSON.stringify(await read()).includes("123456"));
+
       // 하위 도메인의 끼워진 화면에서 칸을 누르고 한 글자씩 넣어도 모든 칸에 표시가 남는다
       await page.setContent(
         `<iframe src="https://sub.example.org/code"></iframe>`,
@@ -350,10 +372,12 @@ test(
       const box = (await inner.first().boundingBox())!;
       const send = screen.send.bind(screen) as unknown as Command;
       const watched = Promise.withResolvers<void>();
+      let count = 0;
       const remote = new TabInputs(
         async (method, params) => {
           const reply = await send(method, params);
-          if (params?.contextId) watched.resolve();
+          // 최상위 문서 다음이 끼워진 화면이다
+          if (params?.contextId && ++count === 2) watched.resolve();
           return reply;
         },
         {},
