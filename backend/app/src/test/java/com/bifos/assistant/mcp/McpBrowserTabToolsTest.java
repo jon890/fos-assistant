@@ -1969,7 +1969,7 @@ class McpBrowserTabToolsTest {
         assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("browser_page_act", "\"human_only\":true");
         assertThat(browserTools.definitions()).filteredOn(tool -> McpBrowserTabTools.ACT.equals(tool.get("name"))).singleElement()
             .satisfies(tool -> assertThat(String.valueOf(tool.get("description"))).contains("handoff_required", "결과를 확인",
-                "돈이 나가는지 판단이 어려워도", "handoff_reason 을 payment", "주문 내역, 배송 조회처럼 보기만 하는",
+                "돈이 나가는지 판단이 어려워도", "handoff_reason 을 payment", "주문 내역, 배송 조회, 후기처럼 이미 있는 정보를 보는",
                 "handoff_required 는 승인을 받는 길이 아니다"));
     }
 
