@@ -20,7 +20,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * 실행 종료 때 실제 모델과 종료 상태를 저장하고 {@link ExecutionCostSettlement} 로 사용량과 금액을 정산한다.
  *
- * <p>답은 {@link ExecutionOutputs} 가 암호화해 적는다. 종료 상태와 답을 함께 저장하며 시작과 실행 한도, 문맥 출처 기록은 실행 facade가 맡는다.
+ * <p>답은 {@link ExecutionOutputs} 가 암호화해 적는다. 종료 상태와 답을 함께 저장하며 시작과 실행 한도, 문맥 출처 기록은 {@link ExecutionStarter} 가 맡는다.
  */
 @Service
 @Slf4j
