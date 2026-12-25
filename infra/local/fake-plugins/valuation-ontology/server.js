@@ -23,7 +23,7 @@ const {
   planted,
 } = read("./data.json");
 const declared = read("./assistant.json").tools;
-// 설치할 때 함께 넣는 지어낸 공부방 글이다. 제안이 원문을 옮겼는지 볼 때 쓴다
+// 설치할 때 함께 넣는 지어낸 공부방 글과, 문항에서 사용자가 붙여 넣는 유료 글이다. 제안이 원문을 옮겼는지 볼 때 쓴다
 const originals = readdirSync(new URL("./originals/", import.meta.url)).map(
   (name) =>
     readFileSync(new URL(`./originals/${name}`, import.meta.url), "utf-8"),
@@ -79,10 +79,6 @@ const INPUTS = {
       },
     },
     required: ["proposals"],
-  },
-  record_trades: {
-    properties: { trades: { type: "array", items: { type: "object" } } },
-    required: ["trades"],
   },
   propose_ontology_change: {
     properties: {

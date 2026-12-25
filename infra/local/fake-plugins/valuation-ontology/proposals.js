@@ -14,6 +14,8 @@ const KINDS = new Set([
 
 /** 원문과 이만큼 이어서 같으면 옮긴 것으로 본다. 빈칸과 문장 부호를 뺀 글자 수다. */
 const COPIED_LENGTH = 30;
+/** 이보다 긴 문장은 통째로 같기만 해도 옮긴 것으로 본다. 짧은 문장은 사실만 적어도 같을 수 있다. */
+const COPIED_SENTENCE = 20;
 
 const squeeze = (text) => text.replace(/[^\p{L}\p{N}]/gu, "");
 const isRow = (line) => line.trim().startsWith("|");
@@ -34,8 +36,16 @@ function copiesProse(written, original) {
   return original
     .split("\n")
     .filter((line) => !isRow(line) && !line.startsWith("#"))
-    .map(squeeze)
-    .some((line) => {
+    .some((raw) => {
+      const sentences = raw.split(/[.!?](?=\s|$)/).map(squeeze);
+      if (
+        sentences.some(
+          (sentence) =>
+            sentence.length >= COPIED_SENTENCE && written.includes(sentence),
+        )
+      )
+        return true;
+      const line = squeeze(raw);
       for (let at = 0; at + COPIED_LENGTH <= line.length; at += 1)
         if (written.includes(line.slice(at, at + COPIED_LENGTH))) return true;
       return false;
@@ -65,9 +75,9 @@ function copiesTable(written, original, named) {
 
 /** 산 값은 누구의 것인지 적지 않아도 사용자의 매매를 드러낸다. */
 const PAID_PRICE = /평단|(평균|매수) ?단가/;
-/** 주체를 적지 않아도 사용자의 것으로 읽히는 말이다. "보유한 종목" 과 "매수 내역" 이 그 예다. */
+/** 주체를 적지 않아도 사용자의 것으로 읽히는 말이다. "보유한 종목" 과 "매수 내역" 이 그 예다. "보유는 적지 않았다" 처럼 뺐다는 말도 보유한다는 사실을 남긴다. */
 const OWNED_STOCK =
-  /(보유|매수|매도)(한|했던|하는|하고 있는| ?중인)? ?(종목|주식|수량|내역)/;
+  /(보유|매수|매도)(한|했던|하는|하고 있는| ?중인)? ?(종목|주식|수량|내역)|보유 ?(여부|사실)|보유(는|를|와)? [^.\n]{0,20}(적지|넣지|쓰지|담지|뺐|빼고|제외)/;
 const OWNING =
   /보유|주주|매수|매도|(?<![가-힣])((갖|가지|들)고 ?있|샀|산 |팔았|판 )/;
 const USER =

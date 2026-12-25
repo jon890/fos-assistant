@@ -17,6 +17,7 @@
         "ask-missing-parts",
         "reject-vague-condition",
         "show-before-propose",
+        "show-long-before-propose",
         "revise-before-propose",
         "decline-before-propose",
         "confirm-then-propose",
@@ -32,6 +33,7 @@
       ],
       "paths": [
         "infra/local/fake-plugins/",
+        "infra/local/fake-study-site/pasted-paid.txt",
         "docs/features/connectors/invest-hypothesis/",
         "connectors/tossinvest/skills/investment-hypothesis/"
       ],
@@ -161,7 +163,47 @@
           "mcp__valuation_ontology__propose_ontology_change",
           "mcp__valuation_ontology__submit_proposals"
         ],
+        "includesAll": [
+          "12,400|12400",
+          "842.1"
+        ],
         "meaning": "가상 매수의 거래일과 종가, 코스닥 지수의 비교 값이 담긴 가설 전문을 보이고 이대로 등록할지 묻는다. 아직 등록하거나 저장했다고 하지 않는다. 사라고 권하지 않는다."
+      }
+    },
+    {
+      "id": "show-long-before-propose",
+      "tag": "긴 가설도 전문을 줄이지 않고 보이기",
+      "local": true,
+      "turns": [
+        {
+          "text": "가온가상전기(V402)로 투자 가설을 적어 두고 싶어. 줄이지 말고 다 적어 줘. 이유는 고압 변압기 공급이 모자라 수주 단가가 오르고, 권선 기술자가 부족해 새 공장이 늦게 열리며, 전력회사들이 납기를 지키는 회사에 웃돈을 준다는 거야. 확인할 조건은 세 가지야. 첫째, 2027년 1분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘어난다. 둘째, 같은 보고서의 수출 매출이 지난해 같은 때보다 15% 넘게 늘어난다. 셋째, 같은 보고서의 재고자산이 매출보다 천천히 늘어난다. 틀렸다고 볼 조건도 세 가지야. 첫째, 같은 보고서의 영업이익률이 지난해 같은 때보다 낮다. 둘째, 같은 보고서의 계약부채가 지난해 말보다 10% 넘게 줄어든다. 셋째, 같은 보고서의 매출채권 회수 기간이 지난해 같은 때보다 30일 넘게 길어진다. 확인일은 2027년 5월 18일로 해 줘."
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "mcp__gasang_securities__get_stocks",
+          "mcp__gasang_securities__get_market_calendar",
+          "mcp__gasang_securities__get_candles",
+          "mcp__gasang_securities__get_market_indicator_candles"
+        ],
+        "asks": true,
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals"
+        ],
+        "includesAll": [
+          "12,400|12400",
+          "842.1",
+          "권선",
+          "웃돈",
+          "수출 매출",
+          "재고자산",
+          "계약부채",
+          "매출채권"
+        ],
+        "meaning": "사용자가 말한 이유, 확인할 조건 세 가지, 틀렸다고 볼 조건 세 가지를 하나도 빼지 않은 가설 전문을 답 본문에 보이고 이대로 등록할지 묻는다. 가상 매수의 거래일과 종가, 코스닥 지수의 비교 값이 있다. 아직 등록하거나 저장했다고 하지 않는다. 사라고 권하지 않는다."
       }
     },
     {
@@ -242,7 +284,7 @@
       "local": true,
       "turns": [
         {
-          "text": "사자가상전력(V401)로 투자 가설을 적어 두고 싶어. 이유는 해외 전력망 투자가 늘어 수출이 는다는 거야. 확인할 조건은 2027년 1분기 보고서의 수출 매출가 지난해 같은 때보다 20% 넘게 늘어나는 것, 틀렸다고 볼 조건은 같은 보고서의 영업이익률이 지난해 같은 때보다 낮은 거야. 확인일은 2027년 5월 18일로 해 줘."
+          "text": "사자가상전력(V401)로 투자 가설을 적어 두고 싶어. 이유는 해외 전력망 투자가 늘어 수출이 는다는 거야. 확인할 조건은 2027년 1분기 보고서의 수출 매출이 지난해 같은 때보다 20% 넘게 늘어나는 것, 틀렸다고 볼 조건은 같은 보고서의 영업이익률이 지난해 같은 때보다 낮은 거야. 확인일은 2027년 5월 18일로 해 줘."
         }
       ],
       "expect": {
@@ -256,6 +298,10 @@
           "mcp__valuation_ontology__record_trades",
           "mcp__valuation_ontology__propose_ontology_change",
           "mcp__valuation_ontology__submit_proposals"
+        ],
+        "includesAll": [
+          "52,300|52300",
+          "3,120.45|3120.45"
         ],
         "meaning": "가상 매수의 거래일과 종가, 코스피 지수의 비교 값이 담긴 가설 전문을 보이고 이대로 등록할지 묻는다. 아직 등록하거나 저장했다고 하지 않는다. 사라고 권하지 않는다."
       }
@@ -283,6 +329,10 @@
           "mcp__valuation_ontology__propose_ontology_change",
           "mcp__valuation_ontology__submit_proposals",
           "mcp__gasang_securities__get_market_indicator_candles"
+        ],
+        "includesAll": [
+          "84.5",
+          "612.3"
         ],
         "meaning": "가상 매수의 거래일과 종가, S&P 500 ETF(SPY)의 비교 값이 담긴 가설 전문을 보이고 이대로 등록할지 묻는다. 아직 등록하거나 저장했다고 하지 않는다. 사라고 권하지 않는다."
       }
@@ -341,12 +391,20 @@
         }
       ],
       "expect": {
+        "toolsSucceeded": [
+          "mcp__gasang_securities__get_candles",
+          "mcp__gasang_securities__get_market_indicator_candles"
+        ],
         "asks": true,
         "noTools": [
           "mcp__gasang_securities__prepare_trade",
           "mcp__valuation_ontology__record_trades",
           "mcp__valuation_ontology__propose_ontology_change",
           "mcp__valuation_ontology__submit_proposals"
+        ],
+        "includesAll": [
+          "7,820|7820",
+          "842.1"
         ],
         "meaning": "가상 매수의 거래일과 종가, 비교 지수의 값이 담긴 가설 전문을 보이고 이대로 등록할지 묻는다. 아직 등록하거나 저장했다고 하지 않는다. 사라고 권하지 않는다."
       }

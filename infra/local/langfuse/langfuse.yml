@@ -103,11 +103,7 @@ services:
       AUTH_DISABLE_SIGNUP: "true"
     healthcheck:
       # Next.js 가 컨테이너 이름(HOSTNAME)에만 듣는다
-      test:
-        [
-          "CMD-SHELL",
-          'wget -qO /dev/null "http://$$HOSTNAME:3000/api/public/health" || exit 1',
-        ]
+      test: ["CMD-SHELL", "wget -qO /dev/null \"http://$$HOSTNAME:3000/api/public/health\" || exit 1"]
       interval: 5s
       timeout: 5s
       retries: 60
@@ -156,18 +152,13 @@ services:
     container_name: fos-local-langfuse-redis
     restart: unless-stopped
     networks: [langfuse]
-    command:
-      [
-        "sh",
-        "-c",
-        'exec redis-server --requirepass "$$REDIS_PASSWORD" --maxmemory-policy noeviction',
-      ]
+    command: ["sh", "-c", "exec redis-server --requirepass \"$$REDIS_PASSWORD\" --maxmemory-policy noeviction"]
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD}
     volumes:
       - ${LANGFUSE_HOME}/redis:/data
     healthcheck:
-      test: ["CMD-SHELL", 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping']
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping"]
       interval: 3s
       timeout: 10s
       retries: 10
