@@ -253,6 +253,16 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
     }
 
 
+    /**
+     * 이 화면 주소와 그 비밀번호 칸의 해시다. 브라우저 서비스의 제출 감지({@code login-form.ts} 의 {@code screenOf})가 같은 글로 만든 해시와 비교한다. 제출 감지는
+     * 최상위 문서만 보므로 끼워진 화면의 칸이면 빈 값이다.
+     */
+    public Optional<String> passwordScreen(Integer n) {
+        return element(n).filter(element -> element.frame() == 0)
+            .map(element -> Sha256.hex(String.join("\n", url, element.name(), element.id(), element.autocomplete())));
+    }
+
+
     /** 보이는 비밀번호 칸 수다. */
     public long passwords() {
         return elements.stream().filter(Element::password).count();

@@ -68,6 +68,16 @@ export const loginForm = (command) => {
       [...own, label, ...rest].map((each) => each.slice(0, 300)),
     );
   };
+  // 판단한 화면의 비밀번호 칸에서 낸 값인지 비교할 글이다. 화면 요약(login-screen.ts)의 주소와 칸 속성과 같은 꼴이어야 받는 쪽이 같은 해시를 만든다
+  const screenOf = (el) =>
+    [
+      location.origin + location.pathname,
+      ...[
+        el.getAttribute("name"),
+        el.id,
+        el.getAttribute("autocomplete"),
+      ].map((each) => (each || "").slice(0, 40)),
+    ].join("\n");
   // 원격 화면으로 사람이 로그인할 때의 제출 감지다(설계 「PR2 저장」 의 원격 화면 예외). 양식 제출, 단추 누르기, 칸에서 Enter 를 볼 때마다 칸을
   // 다시 읽어, 판정 표의 CREDENTIALS 조건(비밀번호 칸 하나, 새 비밀번호 표시 없음, 아이디 칸은 없거나 하나, 다른 글자 칸 없음)에 맞을 때만 아이디와
   // 비밀번호 값을 같은 격리 공간에만 연 바인딩으로 보낸다. 페이지 스크립트는 그 바인딩을 부르지 못한다. 최상위 문서에서만 보내고, 첫 줄에 그 문서의
@@ -125,6 +135,7 @@ export const loginForm = (command) => {
         username: user >= 0 ? inputs[user].value : "",
         password,
         field: fieldOf(passwordInput),
+        screen: screenOf(passwordInput),
       });
       if (password && typeof window[binding] === "function")
         window[binding](`${location.href}\n${keepLine}${values}`);

@@ -602,6 +602,11 @@ class ProviderLoginsTest {
     }
 
 
+    private LoginValues onLoginPage(LoginValues typed) {
+        return JudgeDoubles.onLoginPage(logins.entry(browser(OWNER), KEY).orElseThrow(), typed, judgeClock.instant());
+    }
+
+
     private static LoginValues values(String... pairs) {
         Map<String, byte[]> map = new HashMap<>();
         for (int i = 0; i < pairs.length; i += 2) {
@@ -1652,8 +1657,8 @@ class ProviderLoginsTest {
         assertThat(returned.step()).isEqualTo(LoginStep.CREDENTIALS);
         assertThat(logins.screen(browser(OWNER), KEY, "STUCK").tab()).isEqualTo(POPUP);
         verify(watcher, times(2)).watch(eq(browser(OWNER)), any(), any());
-        captured.accept(values("username", "site-user", "password", "site-secret"));
-        providerCapture.accept(values("username", "late-provider-user", "password", "late-provider-secret"));
+        captured.accept(onLoginPage(values("username", "site-user", "password", "site-secret")));
+        providerCapture.accept(onLoginPage(values("username", "late-provider-user", "password", "late-provider-secret")));
 
         pages.put(POPUP, page(SITE_HOME, List.of(), List.of()));
         replaceTarget(POPUP, SITE_HOME);
@@ -1838,7 +1843,7 @@ class ProviderLoginsTest {
         CardFollows.unfold(logins, OWNER, KEY, logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET)));
         assertThat(logins.screen(browser(OWNER), KEY, "STUCK").tab()).isEqualTo(LOGIN_TAB);
 
-        captured.accept(values("username", "site-user", "password", "site-secret"));
+        captured.accept(onLoginPage(values("username", "site-user", "password", "site-secret")));
         loginTabReturns();
 
         LoginCardState done = logins.done(browser(OWNER), KEY);
@@ -1859,7 +1864,7 @@ class ProviderLoginsTest {
         };
         CardFollows.unfold(logins, OWNER, KEY, logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET)));
         logins.screen(browser(OWNER), KEY, "STUCK");
-        captured.accept(values("username", "site-user", "password", "site-secret"));
+        captured.accept(onLoginPage(values("username", "site-user", "password", "site-secret")));
         loginTabReturns();
         CardLoginFinish finish = new CardLoginFinish(logins, mock(LoginJudging.class));
 
@@ -1880,7 +1885,7 @@ class ProviderLoginsTest {
         };
         CardFollows.unfold(logins, OWNER, KEY, logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET)));
         logins.screen(browser(OWNER), KEY, "STUCK");
-        captured.accept(values("username", "site-user", "password", "site-secret"));
+        captured.accept(onLoginPage(values("username", "site-user", "password", "site-secret")));
 
         // 사이트가 같은 서비스의 다른 호스트로 옮겨 가면 카드 읽기가 감지를 다시 걸며 받아 둔 값을 거둔다
         String otp = "https://otp.shop.example.com/verify";
@@ -2917,7 +2922,7 @@ class ProviderLoginsTest {
         onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
         choose(LABEL);
         assertThat(logins.screen(browser(OWNER), KEY, "STUCK").tab()).isEqualTo(POPUP);
-        captured.accept(values("username", USER, "password", SECRET));
+        captured.accept(onLoginPage(values("username", USER, "password", SECRET)));
         closePopup(POPUP);
         loginTabReturns();
         // 맥이 바쁘면 40ms 여유로는 끝 화면을 두 번 보지 못해 끝을 놓친다(doneWaitsForProviderEnd 와 같은 까닭). 이 검사도 여유를 넓힌다
@@ -2936,7 +2941,7 @@ class ProviderLoginsTest {
         onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
         choose(LABEL);
         logins.screen(browser(OWNER), KEY, "STUCK");
-        captured.accept(values("username", USER, "password", SECRET));
+        captured.accept(onLoginPage(values("username", USER, "password", SECRET)));
         pages.put(POPUP, page(ACCOUNT_LOGIN, List.of(), List.of()));
 
         assertThat(logins.done(browser(OWNER), KEY).step()).isEqualTo(LoginStep.HUMAN);
@@ -2976,7 +2981,7 @@ class ProviderLoginsTest {
         onProviderPress = () -> openPopup(POPUP, page("https://login.shop.example.com/form", List.of("username", "password"), List.of()));
         choose(LABEL);
         logins.screen(browser(OWNER), KEY, "STUCK");
-        captured.accept(values("username", USER, "password", SECRET));
+        captured.accept(onLoginPage(values("username", USER, "password", SECRET)));
         pages.put(POPUP, page("https://login.shop.example.com/welcome", List.of(), List.of()));
 
         assertThat(logins.done(browser(OWNER), KEY).step()).isEqualTo(LoginStep.DONE);
@@ -3216,7 +3221,7 @@ class ProviderLoginsTest {
             .orElseThrow(), screen, judgeClock.instant(), screen);
         assertThat(ProviderSteps.seen(entry, LOGIN_TAB, result)).isTrue();
         verify(watcher).watch(eq(browser(OWNER)), argThat(tab -> LOGIN_TAB.equals(tab.tab()) && "www.shop.example.com".equals(tab.loginHost())), any());
-        captured.accept(values("username", USER, "password", SECRET));
+        captured.accept(onLoginPage(values("username", USER, "password", SECRET)));
         assertThat(entry.captured.get().site()).isEqualTo("example.com");
         entry.wipe();
     }
@@ -3228,7 +3233,7 @@ class ProviderLoginsTest {
         returnsThroughAccountTo(SITE_LINK);
         choose(LABEL);
         assertThat(logins.screen(browser(OWNER), KEY, "STUCK").tab()).isEqualTo(LOGIN_TAB);
-        captured.accept(values("username", USER, "password", SECRET));
+        captured.accept(onLoginPage(values("username", USER, "password", SECRET)));
         loginTabReturns();
         assertThat(logins.done(browser(OWNER), KEY).step()).isEqualTo(LoginStep.DONE);
         assertThat(savedSites).containsExactly("example.com@www.shop.example.com");

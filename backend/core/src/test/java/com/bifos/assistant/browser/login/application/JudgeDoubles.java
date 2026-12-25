@@ -4,7 +4,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.login.application.dto.LoginValues;
 import com.bifos.assistant.browser.login.application.dto.ReceivedLogin;
+import com.bifos.assistant.browser.login.domain.LoginJudgmentReader;
+import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
 import com.bifos.assistant.browser.domain.BrowserLoginLink;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeRun;
@@ -67,6 +70,15 @@ final class JudgeDoubles {
     /** 사람이 그 화면에 낸 아이디와 비밀번호다. 비밀번호가 null 이면 아이디만 냈다. */
     static ReceivedLogin sent(String site, String host, String username, String password, Instant at) {
         return ReceivedLogin.of(site, host, bytes(username), bytes(password), at, ReceivedLogin.State.SUBMITTED);
+    }
+
+
+    /** 원격 화면에서, 판단이 로그인 비밀번호를 묻는다고 답한 화면에 낸 값이다. */
+    static LoginValues onLoginPage(LoginEntry entry, LoginValues values, Instant at) {
+        LoginScreenDigest page = new LoginScreenDigest("https://login.example.com/login", "로그인", 1, List.of(),
+            List.of(new LoginScreenDigest.Element(1, "input", "password", "", "비밀번호")), List.of());
+        entry.judgedPassword(LoginJudgmentReader.read("{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 1}", page).orElseThrow(), page, at);
+        return values.fromPasswordScreen(page.passwordScreen(1).orElseThrow());
     }
 
 

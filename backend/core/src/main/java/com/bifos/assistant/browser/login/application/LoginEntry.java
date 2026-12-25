@@ -189,6 +189,8 @@ final class LoginEntry {
     private boolean screenAfterSaved;
     /** 어느 것이 로그인 비밀번호인지 모르는 값을 받았다. 받은 값을 저장하지 않고 끝에서 다시 묻는다. */
     private volatile boolean mixed;
+    /** 판단이 로그인 비밀번호를 묻는다고 답한 화면들이다({@link LoginScreenDigest#passwordScreen}). 원격 화면에서 낸 비밀번호가 그 화면의 것인지 비교한다. */
+    private final Set<String> loginPasswordScreens = new HashSet<>();
     /** 앞서 낸 비밀번호 없이 보안 키패드라 값을 읽지 못한 비밀번호 칸을 지났다. */
     private boolean passwordUnread;
     /** 로그인 비밀번호를 받지 못한 채 2차 비밀번호만 보았다. 끝나도 저장할 값을 다시 묻지 않는다. */
@@ -1088,10 +1090,18 @@ final class LoginEntry {
      * 판단이 답한 화면이 2차 비밀번호 화면인지, 사이트가 서버가 넣은 저장값을 받아들였는지 기억한다. 2차 비밀번호 화면이면 판단을 시작한 뒤에 받은 하나뿐인 값도 그
      * 화면에서 낸 것이라 지운다. 저장값을 거절했다는 답이면 그 뒤에 낸 비밀번호를 처음부터 다시 센다.
      *
+     * @param screen 판단한 화면
      * @param asked 그 화면의 판단을 시작한 때
      */
-    synchronized void judgedPassword(LoginJudgment judgment, Instant asked) {
+    synchronized void judgedPassword(LoginJudgment judgment, LoginScreenDigest screen, Instant asked) {
         boolean second = judgment.flow() != null && judgment.flow().secondPassword();
+        screen.passwordScreen(judgment.password()).ifPresent(each -> {
+            if (second) {
+                loginPasswordScreens.remove(each);
+            } else if (judgment.login()) {
+                loginPasswordScreens.add(each);
+            }
+        });
         ReceivedLogin got = captured.get();
         if (savedValuesSite != null && !screenAfterSaved && got == null && !mixed
             && (second || judgment.login() && PASSED.contains(judgment.stage()))) {
@@ -1317,7 +1327,7 @@ final class LoginEntry {
             }
             ReceivedLogin before = captured.get();
             ReceivedLogin earlier = passwordBefore(site, before).orElse(null);
-            if (loginPassword(before, typedName.orElse(null), password.get(), values.passwordField(), site, host)) {
+            if (loginPassword(before, typedName.orElse(null), password.get(), values, site, host)) {
                 onlySecondPassword = false;
                 keptByScreen = values.keep().orElse(null);
                 if (!Boolean.TRUE.equals(keptByScreen)) {
@@ -1346,22 +1356,24 @@ final class LoginEntry {
 
 
     /**
-     * 원격 화면에서 온 비밀번호를 저장할 값으로 두는가. 이 판정은 여기서만 한다. 이번 로그인에서 그 사이트에 처음 낸 비밀번호이고 아이디를 알거나, 앞 비밀번호와 같은 칸에
+     * 원격 화면에서 온 비밀번호를 저장할 값으로 두는가. 이 판정은 여기서만 한다. 판단이 로그인 비밀번호 화면이라고 답한 곳에서 냈거나 카드로 받은 로그인 비밀번호와
+     * 같아야 한다. 판단하지 못한 화면에서 받은 비밀번호는 저장하지 않는다. 그 위에, 이번 로그인에서 그 사이트에 처음 낸 비밀번호이고 아이디를 알거나, 앞 비밀번호와 같은 칸에
      * 다시 낸 것일 때만 그렇다. 사이트가 받아들였는지 모르는 저장값을 넣었으면 그 아이디와 함께 낸 것만 그렇다. 2차 비밀번호로
      * 판단한 화면의 값과, 사이트가 받아들인 저장값을 넣은 뒤의 값은 세지 않는다. 그 밖에는 어느 것이 로그인 비밀번호인지 몰라 받은 값을 모두 버리고 끝에서 다시 묻는다(docs/features/browser/in-chat-login/design.md 의 「PR11 저장하는 때」).
      *
      * @param before 앞서 원격 화면에서 받은 값
      * @param name 함께 온 아이디. 없으면 null 이다
+     * @param values 비밀번호를 낸 칸과 화면을 함께 가진 값
      */
-    private boolean loginPassword(ReceivedLogin before, byte[] name, byte[] password, Optional<String> field, String site, String host) {
+    private boolean loginPassword(ReceivedLogin before, byte[] name, byte[] password, LoginValues values, String site, String host) {
         if (mixed || savedAccepted && site.equals(savedValuesSite)) {
             return false;
         }
+        Optional<String> field = values.passwordField();
         ReceivedLogin earlier = passwordBefore(site, before).orElse(null);
         // 칸에 이름이 없는 사이트는 누르기와 제출이 같은 값을 한 번씩 보낸다. 값이 똑같으면 같은 제출이다
         boolean sameField = earlier != null && earlier.samePasswordField(site, host, field);
-        boolean same = earlier != null && (sameField
-            || Arrays.equals(password, earlier.password()) && (name == null || Arrays.equals(name, earlier.username())));
+        boolean same = earlier != null && (sameField || sameValues(earlier, name, password));
         if (onSecondPassword) {
             // 값이 같아도 다른 칸이면 로그인 비밀번호를 이 화면에 잘못 넣은 것이라 앞 값은 그대로 둔다
             boolean otherField = earlier != null && !sameField && field.isPresent() && earlier.passwordField() != null;
@@ -1378,13 +1390,23 @@ final class LoginEntry {
         boolean first = earlier == null && !passwordUnread && (name != null || cardUsername(site));
         // 받아들였는지 모르는 저장값을 넣었으면 그 아이디로 낸 것만 로그인 값이다. 다른 글자는 생년월일이나 계좌번호일 수 있다
         boolean otherName = site.equals(savedValuesSite) && (name == null || !Arrays.equals(name, savedUsername));
-        boolean taken = (same || first) && !otherName;
+        // 처음 낸 값도 2차 비밀번호일 수 있다. 판단이 로그인 비밀번호 화면이라고 답한 곳에서 냈거나 이미 받은 로그인 비밀번호와 같을 때만 안다
+        boolean known = values.passwordScreen().filter(loginPasswordScreens::contains).isPresent()
+            || Stream.of(Optional.ofNullable(earlier), Optional.ofNullable(current), Optional.ofNullable(held)).flatMap(Optional::stream)
+                .anyMatch(login -> login.from(site) && sameValues(login, name, password));
+        boolean taken = known && (same || first) && !otherName;
         if (!taken) {
             dropCaptured(before);
             mixed = true;
             onlySecondPassword = false;
         }
         return taken;
+    }
+
+
+    /** 앞서 받은 값과 비밀번호가 같고, 아이디가 함께 왔으면 아이디도 같은가. */
+    private static boolean sameValues(ReceivedLogin login, byte[] name, byte[] password) {
+        return Arrays.equals(password, login.password()) && (name == null || Arrays.equals(name, login.username()));
     }
 
 

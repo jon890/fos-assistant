@@ -471,7 +471,7 @@ public class LoginJudging {
     private Optional<LoginJudgment> judge(LoginEntry entry, LoginJudgeAsk ask, LoginScreenDigest digest) {
         Instant asked = clock.instant();
         Optional<LoginJudgment> judged = judge.judge(ask, digest);
-        judged.ifPresent(judgment -> entry.judgedPassword(judgment, asked));
+        judged.ifPresent(judgment -> entry.judgedPassword(judgment, digest, asked));
         if (judged.filter(judgment -> judgment.login() && judgment.blocked()).isPresent()) {
             cards.siteBlocked(entry);
         }
@@ -699,7 +699,7 @@ public class LoginJudging {
             return onScreen(entry, failed(entry, formState));
         }
         // 전에 판단해 둔 답을 다시 쓰는 화면도 지금 보이는 화면이다. 그 뒤에 받은 값은 다른 화면의 것일 수 있어 지우지 않는다
-        entry.judgedPassword(judgment, Instant.MAX);
+        entry.judgedPassword(judgment, result.digest(), Instant.MAX);
         JudgeStatus status = LoginJudgment.statusOf(judgment, mayEnd(entry));
         if (status != JudgeStatus.MOVING) {
             entry.movingSince = null;
