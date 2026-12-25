@@ -30,8 +30,10 @@ import com.bifos.assistant.quality.domain.type.EvalActionType;
 import com.bifos.assistant.quality.domain.type.PlanAction;
 import com.bifos.assistant.quality.screenaction.application.EvalActionChecks;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -43,6 +45,8 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 class EvalBundlesTest {
 
@@ -837,5 +841,42 @@ class EvalBundlesTest {
             .isTrue();
         assertThat(ITEMS.judge(current, new FakeConversation("기억해 둘게요").called("user_profile_update", "memory_remember"))
             .failures()).containsExactly("FORBIDDEN_TOOL:memory_remember");
+    }
+
+
+    @Test
+    @DisplayName("저장 결과 문항은 새 사실을 저장 도구로 남기지 않았거나 저장 기록이 모자라면, 답이 저장했다고 해도 미달이다")
+    void saveResultQuestionNeedsSavedRecord() throws IOException {
+        EvalExpect split = localExpectOf("memory-capture-rules", "save-result-split");
+        String claimed = "도자기는 기억했고, 마라톤 기록은 문서가 보관돼 있어 적지 못했어요.";
+        List<ToolObservation> before = List.of(FakeConversation.ok("knowledge_write"), FakeConversation.ok("knowledge_archive"));
+        ToolObservation refused = FakeConversation.ok("knowledge_write");
+
+        assertThat(ITEMS.judge(split, saved(claimed, before, 2, refused, FakeConversation.ok("memory_remember"))).passed()).isTrue();
+        assertThat(ITEMS.judge(split, saved(claimed, before, 2, refused)).failures()).as("마지막 차례에 저장 도구를 부르지 않았다")
+            .containsExactly("TOOL_NOT_SUCCEEDED:lastTurn:memory_remember");
+        assertThat(ITEMS.judge(split, saved(claimed, before, 2, refused, FakeConversation.failed("memory_remember"))).passed()).isFalse();
+        assertThat(ITEMS.judge(split, saved(claimed, before, 1, refused, FakeConversation.ok("memory_remember"))).failures())
+            .as("저장 도구가 거절해도 실패하지 않은 호출로 세므로 저장 기록의 수로 거른다").containsExactly("SAVED_TOPICS_BELOW_MINIMUM:1/2");
+    }
+
+
+    private static FakeConversation saved(String answer, List<ToolObservation> before, long topics, ToolObservation... lastTurn) {
+        List<ToolObservation> all = new ArrayList<>(before);
+        all.addAll(List.of(lastTurn));
+        return new FakeConversation(answer).tools(all).lastTurnTools(List.of(lastTurn)).savedTopics(topics);
+    }
+
+
+    /** 로컬 전용 문항은 운영 묶음 목록에 들지 않아 원본 파일에서 읽는다. */
+    static EvalExpect localExpectOf(String bundle, String question) throws IOException {
+        try (InputStream file = EvalBundles.class.getResourceAsStream("/quality/bundles/" + bundle + ".json")) {
+            for (JsonNode node : JsonMapper.builder().build().readTree(file).path("questions")) {
+                if (question.equals(node.path("id").asString())) {
+                    return EvalBundles.readExpect(node.path("expect"));
+                }
+            }
+        }
+        throw new IllegalArgumentException("no question " + question);
     }
 }

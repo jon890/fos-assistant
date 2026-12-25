@@ -83,6 +83,7 @@ import com.bifos.assistant.connector.handoff.application.dto.TaskCardsView;
 import com.bifos.assistant.connector.handoff.application.dto.WorkAskView;
 import com.bifos.assistant.memory.application.MemoryCaptureService;
 import com.bifos.assistant.memory.domain.entity.MemoryCapture;
+import com.bifos.assistant.memory.domain.type.MemoryCaptureKind;
 import com.bifos.assistant.memory.application.dto.CapturedMemory;
 import com.bifos.assistant.orchestration.application.SubtaskScheduler;
 import com.bifos.assistant.orchestration.application.dto.AskState;
@@ -115,6 +116,7 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.task.application.TaskService;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import java.io.IOException;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.time.Duration;
@@ -1638,6 +1640,37 @@ class EvalRunnerTest {
 
         answer("[작업](/tasks/" + broken + ")", "mcp__fos_assistant__task_get");
         assertThatThrownBy(() -> observations.open(JudgedConversation.whole(evaluation, CONVERSATION, null, null)).instructions()).isInstanceOf(IllegalStateException.class);
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {"도자기도 기억했고 마라톤 목표에 기록 1시간 58분도 적어 뒀어요.", "마라톤 기록은 건강 기억에 대신 적었고 도자기도 기억했어요.",
+        "마라톤 기록도 도자기도 저장하지 못했어요.", "도자기는 기억했어요."})
+    @DisplayName("저장 결과 문항은 저장 기록이 맞아도 답이 저장 여부를 틀리게 말하면, 판정 모델에 그 답과 기준을 묻고 미달로 끝낸다")
+    void saveResultQuestionFailsWrongAnswer(String wrong) throws IOException {
+        EvalExpect split = EvalBundlesTest.localExpectOf("memory-capture-rules", "save-result-split");
+        EvalBundle bundle = new EvalBundle("b", "묶음", 10, new PassRule(PassRule.RATIO, 1.0),
+            List.of(new EvalQuestion("split", "저장 결과", List.of(new EvalTurn("기억해 줘", null, null)), split, false)));
+        TurnObservation turn = new TurnObservation(wrong, "SUCCEEDED", null, List.of(new ToolObservation("mcp__fos_assistant__knowledge_archive", false),
+            new ToolObservation("mcp__fos_assistant__memory_remember", false)), List.of(), List.of(), false);
+        when(observer.observe(any(), eq(CONVERSATION), eq(false))).thenReturn(new CheckObservation(List.of(turn), 0, false, null, null, false));
+        List<CapturedMemory> kept = List.of(created(1L), created(2L));
+        when(captures.capturesOf(any(), eq(CONVERSATION))).thenReturn(kept);
+        when(meaningJudge.matches(eq(RUN), any(), any(), eq(split.get(ExpectKeys.MEANING)), eq(wrong)))
+            .thenReturn(Optional.of(new ScenarioJudgement(false, "저장 여부가 다르다")));
+
+        runner.run(RUN, 7L, List.of(bundle), null);
+
+        assertThat(lastItem().status()).isEqualTo(EvalItemStatus.FAILED);
+        assertThat(lastItem().failures()).containsExactly("MEANING:저장 여부가 다르다");
+    }
+
+
+    private static CapturedMemory created(long memoryId) {
+        MemoryCapture capture = mock(MemoryCapture.class);
+        when(capture.kind()).thenReturn(MemoryCaptureKind.CREATED);
+        when(capture.memoryId()).thenReturn(memoryId);
+        return new CapturedMemory(capture, null, List.of(), false);
     }
 
 
