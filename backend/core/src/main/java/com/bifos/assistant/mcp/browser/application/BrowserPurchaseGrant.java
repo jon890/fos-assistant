@@ -124,12 +124,17 @@ public class BrowserPurchaseGrant {
      * 흐름은 그 실행의 범위에서 보낸 결제 제출이 결과를 확인하는 중이면(결제 대행 창이 다시 연 창에 늦게 뜬 인증 포함) 결제 인증이다.
      */
     public boolean paymentAuthentication(McpCaller caller, ScreenRead screen) {
-        if (!screen.read().authenticationRequired()) {
-            return false;
-        }
+        var read = screen.read();
         if (usesChoice(caller)) {
             // 마지막 선택 흐름은 결제를 보낸 뒤 결과를 확인하는 동안의 인증만 결제 인증이다. 보내기 전 맡긴 탭의 인증(결제 전 성인 인증 등)은 일반 넘기기다
-            return attended(caller) && submissions.awaitingResult(caller.originExecution());
+            // 제출한 주문서에는 본인 확인을 마치고 잠긴 인증번호 칸이 남는다. 그 코드를 결제 인증으로 보고 넘기면 사람이 주문서에서 결제를 다시 누를 수 있다
+            boolean signal = read.authenticationRequired() || read.showsCode() && waitingPayment(caller)
+                .filter(payment -> payment.sheetShown(screen.tabId(), screen.documentOpened(), read.site(), screen.documentUrl())).isEmpty();
+            return signal && attended(caller) && submissions.awaitingResult(caller.originExecution());
+        }
+        // 본인 확인을 마치고 잠긴 인증번호 칸은 주문서에도 남으므로 코드가 보이는 것만으로는 결제 인증으로 보지 않는다
+        if (!read.authenticationRequired()) {
+            return false;
         }
         return available(caller, screen) || paymentHandoffAccess(caller, screen) == PaymentHandoffAccess.ALLOWED;
     }
@@ -256,7 +261,8 @@ public class BrowserPurchaseGrant {
      */
     public PaymentStep shownStep(McpCaller caller, ScreenRead screen) {
         PaymentStep step = paymentStep(caller, screen);
-        return screen.read().paymentScreen() || screen.read().authenticationRequired() || step == PaymentStep.SHEET ? step : PaymentStep.NONE;
+        PageRead read = screen.read();
+        return read.paymentScreen() || read.authenticationRequired() || read.showsCode() || step == PaymentStep.SHEET ? step : PaymentStep.NONE;
     }
 
 
@@ -434,7 +440,7 @@ public class BrowserPurchaseGrant {
         if (since.isEmpty() || !confirmScreen(caller, screen) || stale(caller, screen, refs)) {
             return ScreenRead.failed(PageReadStatus.PAGE_CHANGED).with(screen.dialogs());
         }
-        var next = tabs.readAssigned(caller.browserKey(), caller.browserTabScope(), sites, screen.tabId(), since.get());
+        var next = tabs.readAssigned(caller.browserKey(), caller.browserTabScope(), sites, screen.tabId(), since.get(), null);
         boolean same = screen.tabId().equals(next.tabId()) && screen.read().document().equals(next.read().document())
             && refs.stream().allMatch(ref -> sameName(screen.read(), next.read(), ref));
         return (same ? next : ScreenRead.failed(PageReadStatus.PAGE_CHANGED)).with(screen.dialogs().and(next.dialogs()));
@@ -501,7 +507,7 @@ public class BrowserPurchaseGrant {
      */
     public boolean confirmScreen(McpCaller caller, ScreenRead screen) {
         PageRead read = screen.read();
-        if (read.status() != PageReadStatus.OK || read.authenticationRequired() || !submittedTab(caller, screen.tabId())) {
+        if (read.status() != PageReadStatus.OK || read.authenticationRequired() || paymentAuthentication(caller, screen) || !submittedTab(caller, screen.tabId())) {
             return false;
         }
         return paymentStep(caller, screen) != PaymentStep.ORDERS
@@ -588,9 +594,9 @@ public class BrowserPurchaseGrant {
                 + "좌석이나 자리, 상품을 아직 잡지 않았으면 purchase_candidates 로 후보 카드를 띄워 선택부터 받는다. 이미 주문서까지 왔으면 주문서 상태를 알리고 끝낸다.";
             case PREPARE -> "주문서까지만 맡은 일이고 사람이 골랐다. 결제 단추를 누르거나 화면을 넘기지 않는다. "
                 + "좌석 고르기처럼 아직 주문서가 아니면 고른 대로 주문서까지 이어 간다. 주문서면 주문서 상태를 알리고 끝낸다.";
-            case NO_CHOICE -> closedPayments(caller) + "구매를 맡았지만 사람이 아직 고르고 승인하지 않았다. 좌석이나 자리를 아직 잡지 않았으면 purchase_candidates 로 후보 카드를 띄워 선택부터 받는다. "
+            case NO_CHOICE -> submissions.reopeningSheet(caller.originExecution()).orElseGet(() -> closedPayments(caller) + "구매를 맡았지만 사람이 아직 고르고 승인하지 않았다. 좌석이나 자리를 아직 잡지 않았으면 purchase_candidates 로 후보 카드를 띄워 선택부터 받는다. "
                 + "이미 잡았으면 browser_handoff 에 type 을 payment, tab 을 current, stage 를 ORDER_SHEET 로 주어 화면을 넘기고 사용자가 직접 결제하게 한다. "
-                + "어느 경우에도 결제 단추는 누르지 않는다.";
+                + "어느 경우에도 결제 단추는 누르지 않는다.");
             case WAITING -> "후보 카드가 사람을 기다리고 있어 결제 단추를 누르거나 화면을 넘기지 않는다. 조건을 읽으라는 지시를 받았으면 읽은 조건을 purchase_preview_report 로 보고한다. "
                 + "그 밖에는 카드에서 고르거나 확인해 달라고 알리고 사람의 선택을 기다린다.";
             // 승인에 묶인 화면은 구매용으로 다시 읽어 purchase_available 이 켜진다. 여기 온 화면은 묶이지 않았다
@@ -664,13 +670,14 @@ public class BrowserPurchaseGrant {
     }
 
 
-    public ScreenRead assignedRead(McpCaller caller, ScreenRead screen, List<OwnedSite> sites) {
+    /** @param textFrom 비서가 이어 읽을 위치. 버리는 앞 읽기가 아니라 돌려주는 이 읽기의 글을 잇는다. 처음부터 읽으면 null 이다 */
+    public ScreenRead assignedRead(McpCaller caller, ScreenRead screen, List<OwnedSite> sites, String textFrom) {
         var bound = bound(caller, screen, true);
         if (bound.isEmpty()) {
             return screen;
         }
         var grant = bound.get();
-        var next = tabs.readAssigned(caller.browserKey(), caller.browserTabScope(), sites, grant.tab(), grant.since());
+        var next = tabs.readAssigned(caller.browserKey(), caller.browserTabScope(), sites, grant.tab(), grant.since(), textFrom);
         if (!grant.tab().equals(next.tabId()) || !grant.document().equals(next.read().document())) {
             return ScreenRead.failed(PageReadStatus.PAGE_CHANGED).with(screen.dialogs().and(next.dialogs()));
         }
@@ -979,6 +986,8 @@ public class BrowserPurchaseGrant {
         } catch (PurchaseSubmissions.AnotherSubmitting ex) {
             return new PurchaseActOutcome(true, Map.of("status", "another_purchase_submitting", "message",
                 "사용자의 다른 구매를 제출하는 중이라 결제 단추를 누르지 않았다. 10초쯤 뒤 주문서를 다시 읽고 같은 단추를 다시 누른다."));
+        } catch (PurchaseSubmissions.SheetHanded ex) {
+            return new PurchaseActOutcome(true, Map.of("status", "purchase_already_handed", "message", ex.getMessage() + " 결제 단추는 누르지 않았다."));
         } catch (PurchaseSubmissions.ConfigurationMismatch ex) {
             return new PurchaseActOutcome(true, Map.of("status", "purchase_configuration_changed", "message",
                 "주문서의 실제 수량 또는 확인한 옵션이 선택과 다르다. 선택과 일치하도록 바로잡고 다시 읽는다. 결제 단추는 누르지 않았다."));

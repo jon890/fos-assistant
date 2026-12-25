@@ -18,12 +18,8 @@ import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
 import com.bifos.assistant.mcp.tool.payment.application.McpPaymentIdentityTool;
 import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
 import com.bifos.assistant.mcp.tool.payment.application.McpPurchaseDialogTool;
-import com.bifos.assistant.mcp.tool.file.application.McpFileSpaceRead;
-import com.bifos.assistant.mcp.tool.file.application.McpFileSpaceSearch;
-import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeRead;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
 import com.bifos.assistant.mcp.userprofile.application.McpUserProfileTools;
-import com.bifos.assistant.mcp.tool.worktree.application.McpWorkTreeTools;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
 import com.bifos.assistant.shared.config.LiveProperties;
 import java.util.LinkedHashMap;
@@ -70,7 +66,6 @@ public class McpToolCatalog {
     private final McpContentDraftTools contentDrafts;
     private final McpContentDraftSnapshots contentSnapshots;
     private final McpApprovalResumeTool approvalResume;
-    private final McpFileSpaceTools fileSpace;
     private final McpTaskTools taskTools;
     private final McpFollowUpTools followUpTools;
     private final McpMemoryForgetTool memoryForget;
@@ -79,10 +74,8 @@ public class McpToolCatalog {
     private final McpBrowserTurnWaitTool browserTurnWait;
     private final McpBrowserLoginNeededTool browserLoginNeeded;
     private final McpBrowserSimpleAuthRequestTool browserSimpleAuth;
-    private final McpTaskKnowledgeRead taskKnowledge;
     private final McpTaskKnowledgeWrites taskKnowledgeWrites;
     private final McpUserProfileTools userProfileTools;
-    private final McpWorkTreeTools workTree;
     private final McpToolRegistry registry;
     private final McpBrowserTabDefinitions browserDefinitions;
     private volatile Map<String, Set<McpToolRule>> rules;
@@ -135,24 +128,25 @@ public class McpToolCatalog {
             List.of(McpToolService.memoryReadDeclaration(), McpToolService.artifactWriteDeclaration(), McpToolService.agentListDeclaration()),
             McpWorkTools.declarations(delegation),
             keptHere(AgentExecution.LAST_CHOICE_INTAKE ? List.of(McpPaymentIdentityTool.definition(), McpPurchaseDialogTool.definition()) : List.of()),
-            keptHere(AgentExecution.LAST_CHOICE_INTAKE ? purchaseTools() : List.of()),
-            List.of(McpReportTool.declaration(), McpAskTool.declaration(), McpAskReplyTool.declaration()),
-            keptHere(List.of(McpPaymentTools.handoffDefinition(AgentExecution.LAST_CHOICE_INTAKE), McpPaymentTools.reportDefinition(AgentExecution.LAST_CHOICE_INTAKE))),
-            List.of(McpFollowUpTools.proposeDeclaration(),
-                mediaObservations.listDeclaration(), mediaObservations.recordDeclaration(),
-                contentDrafts.writeDeclaration(), contentDrafts.readDeclaration(), contentDrafts.imageDeclaration(),
-                contentSnapshots.previewDeclaration(), contentSnapshots.saveDeclaration(),
-                approvalResume.declaration(),
-                fileSpace.declaration(), McpFileSpaceSearch.declaration(), McpFileSpaceRead.declaration()))),
+            keptHere(AgentExecution.LAST_CHOICE_INTAKE ? purchaseTools() : List.of()))),
+            new KeptBlock(110, joined(
+                List.of(McpAskTool.declaration(), McpAskReplyTool.declaration()),
+                keptHere(List.of(McpPaymentTools.handoffDefinition(AgentExecution.LAST_CHOICE_INTAKE), McpPaymentTools.reportDefinition(AgentExecution.LAST_CHOICE_INTAKE))),
+                List.of(McpFollowUpTools.proposeDeclaration(),
+                    mediaObservations.listDeclaration(), mediaObservations.recordDeclaration(),
+                    contentDrafts.writeDeclaration(), contentDrafts.readDeclaration(), contentDrafts.imageDeclaration(),
+                    contentSnapshots.previewDeclaration(), contentSnapshots.saveDeclaration(),
+                    approvalResume.declaration()))),
             new KeptBlock(280, joined(
                 List.of(memoryRemember.declaration(), McpToolService.memorySearchDeclaration()),
-                taskTools.declarations(), followUpTools.declarations(), workTree.declarations())),
+                taskTools.declarations(), followUpTools.declarations())),
             new KeptBlock(420, joined(
                 List.of(memoryForget.declaration(), userProfileTools.readDeclaration(), userProfileTools.updateDeclaration()),
                 keptHere(List.of(serviceConnect.definition(), browserTurnWait.definition(), browserLoginNeeded.definition())),
                 keptHere(browserDefinitions.all()),
                 keptHere(browserSimpleAuth.definitions()),
-                knowledgeTools.declarations(), List.of(taskKnowledge.declaration()), taskKnowledgeWrites.declarations())));
+                knowledgeTools.declarations())),
+            new KeptBlock(610, taskKnowledgeWrites.declarations()));
     }
 
 
@@ -256,11 +250,12 @@ public class McpToolCatalog {
                 + "판매처의 광고 알림(소식 받기, 알림 받기, 찜)에 동의해야 주는 쿠폰은 사람이 고르기 전에는 받지 않는다. 그 동의만 필요한 쿠폰이면 금액을 consentCouponKrw 에 적고 discountKrw 와 expectedTotalKrw 에는 넣지 않는다. 추천 근거로 쓰면 고른 뒤 받을 예정이라고 밝힌다. "
                 + "회원 가입, 유료 멤버십, 카드 발급, 개인정보 제3자 제공, 앱 설치가 필요한 쿠폰은 받지 않고 rewardConditions 에 조건으로만 적는다. agent_report 의 비교 글에도 후보별 결제 예상액, 낱개 가격, 확인한 적립, 실 체감가와 미확인 조건을 짧게 적는다. "
                 + "budgetKrw 에는 사용자가 이번 구매에 쓰겠다고 말한 상한만 넣고 말하지 않았으면 비운다. 이 값을 넘으면 서버가 고르기와 결제를 막으므로 다른 서비스에서 읽은 금액은 넣지 않는다. "
+                + "이 일에서 사용자가 닫은 결제가 있다는 답을 받았고 그 결제와 다른 상품이면 differentOrder 를 true 로 준다. "
                 + "요청 수량은 quantity 로 넘긴다. 부른 뒤에도 사람이 고를 때까지 주문서를 열거나 구매하지 않는다. "
                 + "사람이 후보를 고르면 조건을 읽으라는 지시가 온다. 그때 필요하면 purchase_preview_report 의 설명에 맞는 경우에만 결제 승인 전이어도 주문서를 열 수 있다.",
                 "inputSchema", Map.of("type", "object", "required", List.of("candidates", "comparisons"), "additionalProperties", false,
                     "properties", Map.of("candidates", Map.of("type", "array", "maxItems", CANDIDATES_MAX, "items", candidate),
-                        "quantity", number, "budgetKrw", number, "recommendation", recommendation,
+                        "quantity", number, "budgetKrw", number, "recommendation", recommendation, "differentOrder", flag,
                         "comparisons", Map.of("type", "array", "minItems", 1, "maxItems", CANDIDATES_MAX, "items", comparison)))),
             Map.of("name", PurchaseCandidates.REPORT, "description", "결제 없이 읽은 조건을 보고한다. 등록 카드는 발급사(issuer)와 끝 네 자리(lastFour)만 보낸다. 토스페이 같은 간편결제는 issuer 에 이름만 적고 lastFour 를 뺀다. issuer 에는 상품 이름이 아니라 발급사 이름을 적고 글자, 공백, `.`, `&`, `-` 만 40자까지 쓴다. rewards, combinations, preferred 의 카드도 cards 와 똑같이 적는다. "
                 + "받은 offerId, revision, lookupId 를 그대로 넣고 그 구성의 배송비, 할인, 기본 배송지 이름, 포인트 잔액과 사용 가능액, 등록 카드를 읽는다. "

@@ -160,7 +160,7 @@ class LinkImageFetcherTest {
     void blocksEverythingWithoutBlocklist() {
         image("https://img.example.com/a.png", "image/png", PNG);
         LinkImageFetcher fetcher = new LinkImageFetcher(
-            new LinkImageProperties(null, null, Duration.ofSeconds(2), null, null, null, null, List.of(), List.of(), null),
+            new LinkImageProperties(Duration.ofSeconds(3), Duration.ofSeconds(5), Duration.ofSeconds(2), 5, 2_097_152, 20_971_520, 65_536, List.of(), List.of(), false),
             this::resolve,
             (address, host, request, c) -> {
                 throw new AssertionError("must not connect to " + host);
@@ -248,7 +248,7 @@ class LinkImageFetcherTest {
         html("https://cdn.example.com/page", "<meta property=\"og:image\" content=\"https://cdn.example.com/other.png\">");
         image("https://cdn.example.com/big", "image/png", big(64));
         LinkImageFetcher fetcher = new LinkImageFetcher(
-            new LinkImageProperties(null, null, Duration.ofSeconds(2), null, null, 32, null, List.of(), List.of(), true),
+            new LinkImageProperties(Duration.ofSeconds(3), Duration.ofSeconds(5), Duration.ofSeconds(2), 5, 2_097_152, 32, 65_536, List.of(), List.of(), true),
             this::resolve,
             (address, host, request, c) -> respond(host, request));
 
@@ -274,7 +274,7 @@ class LinkImageFetcherTest {
         image("https://img.example.com/big.png", "image/png", big(64));
         pages.put("img.example.com/liar.png", response(200, Map.of("Content-Type", "image/png"), big(64)));
         LinkImageFetcher fetcher = new LinkImageFetcher(
-            new LinkImageProperties(null, null, Duration.ofSeconds(2), null, null, 32, null, List.of(), List.of(), true),
+            new LinkImageProperties(Duration.ofSeconds(3), Duration.ofSeconds(5), Duration.ofSeconds(2), 5, 2_097_152, 32, 65_536, List.of(), List.of(), true),
             this::resolve,
             (address, host, request, c) -> respond(host, request));
 
@@ -357,7 +357,7 @@ class LinkImageFetcherTest {
         image("https://img.example.com/a.png", "image/png", PNG);
         html("https://shop.example.com/long", "x".repeat(4096) + "<meta property=\"og:image\" content=\"https://img.example.com/a.png\">");
         LinkImageFetcher fetcher = new LinkImageFetcher(
-            new LinkImageProperties(null, null, Duration.ofSeconds(2), null, 1024, null, null, List.of(), List.of(), true),
+            new LinkImageProperties(Duration.ofSeconds(3), Duration.ofSeconds(5), Duration.ofSeconds(2), 5, 1024, 20_971_520, 65_536, List.of(), List.of(), true),
             this::resolve,
             (address, host, request, c) -> respond(host, request));
 
@@ -379,7 +379,7 @@ class LinkImageFetcherTest {
 
         CountDownLatch never = new CountDownLatch(1);
         LinkImageFetcher slow = new LinkImageFetcher(
-            new LinkImageProperties(null, null, Duration.ofMillis(200), null, null, null, null, List.of(), List.of(), true),
+            new LinkImageProperties(Duration.ofSeconds(3), Duration.ofSeconds(5), Duration.ofMillis(200), 5, 2_097_152, 20_971_520, 65_536, List.of(), List.of(), true),
             this::resolve,
             (address, host, request, c) -> {
                 try {
@@ -400,7 +400,7 @@ class LinkImageFetcherTest {
 
 
     private static LinkImageProperties properties(List<String> blockedHosts, List<String> blockedCidrs) {
-        return new LinkImageProperties(null, null, Duration.ofSeconds(2), null, null, null, null, blockedHosts, blockedCidrs, true);
+        return new LinkImageProperties(Duration.ofSeconds(3), Duration.ofSeconds(5), Duration.ofSeconds(2), 5, 2_097_152, 20_971_520, 65_536, blockedHosts, blockedCidrs, true);
     }
 
 

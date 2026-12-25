@@ -93,10 +93,13 @@ class McpBrowserTabCallsTest {
         var answer = Map.<String, Object>of("isError", false);
         when(tools.find(caller, "H1.*")).thenReturn(answer);
         when(tools.read(caller)).thenReturn(answer);
+        when(tools.readOn(caller, "0a1b2c3d-19990")).thenReturn(answer);
 
+        assertThat(calls.read(caller, json.valueToTree(4), json.valueToTree(Map.of("text_from", "0a1b2c3d-19990")))).containsEntry("result", answer);
         assertThat(calls.read(caller, json.valueToTree(1), json.valueToTree(Map.of("find", " H1.* ")))).containsEntry("result", answer);
         assertThat(calls.read(caller, json.valueToTree(2), json.createObjectNode())).containsEntry("result", answer);
-        for (var bad : List.of(Map.of("find", " "), Map.of("find", 3), Map.of("find", "가".repeat(81)), Map.of("name", "H11"), Map.of("find", "H11", "name", "x"))) {
+        for (var bad : List.of(Map.of("find", " "), Map.of("find", 3), Map.of("find", "가".repeat(81)), Map.of("name", "H11"), Map.of("find", "H11", "name", "x"),
+            Map.of("text_from", "19990"), Map.of("text_from", 3), Map.of("text_from", "0a1b2c3d-0"), Map.of("find", "H11", "text_from", "0a1b2c3d-19990"))) {
             assertThat(calls.read(caller, json.valueToTree(3), json.valueToTree(bad))).as(bad.toString()).containsKey("error");
         }
     }

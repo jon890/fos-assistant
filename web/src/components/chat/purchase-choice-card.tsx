@@ -153,6 +153,11 @@ export function PurchaseChoiceCard({
         />
       }
     >
+      {choice.closedNote ? (
+        <p className="break-words" data-testid="purchase-choice-closed-note">
+          {choice.closedNote}
+        </p>
+      ) : null}
       <CandidateSection
         choice={choice}
         stage={stage}

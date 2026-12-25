@@ -126,7 +126,7 @@ public class McpBrowserClicks {
                     return replies.readFailure(PageReadStatus.PAGE_CHANGED);
                 }
                 // 인증 화면은 비서가 누르지 않는다. 결제 인증이면 결제 넘기기의 인증 단계로 먼저 보낸다
-                PaymentStep step = root == null && (seen.read().paymentScreen() || seen.read().authenticationRequired())
+                PaymentStep step = root == null && (seen.read().paymentScreen() || seen.read().authenticationRequired() || seen.read().showsCode())
                     ? purchase.paymentStep(caller, seen) : PaymentStep.NONE;
                 if (step == PaymentStep.IDENTITY) {
                     return McpBrowserActPlan.windowToFinish(resources);
@@ -139,11 +139,13 @@ public class McpBrowserClicks {
                     return step == PaymentStep.ORDERS || step == PaymentStep.SHEET ? McpBrowserActPlan.ordersToCheck(resources, step) : McpBrowserActPlan.paymentRequired(purchase.paymentScreenNext(caller));
                 }
                 // 로그인 중 2단계 인증번호 화면은 로그인 판단이 로그인 화면으로 보고 대화의 로그인 카드로 받는다(로그인 값은 카드에서 받는다)
-                Optional<Map<String, Object>> login = loginGuard.refusal(caller, target, List.of(clickRef));
+                // 앱에 넣을 코드가 보이는 화면이면 승인 뒤의 확인을 비서가 누른다. 읽기만 하는 범위에서는 받지 않는다
+                boolean codeClick = root == null && seen.read().codeClickable(List.of(clickRef));
+                Optional<Map<String, Object>> login = loginGuard.refusal(caller, target, List.of(clickRef), codeClick);
                 if (login.isPresent()) {
                     return login.get();
                 }
-                if (root == null && seen.read().authenticationRequired()) {
+                if (root == null && !codeClick && seen.read().authenticationRequired()) {
                     // 로그인도 결제도 아닌 본인 인증 화면은 일반 본인 인증 넘기기로 보낸다(화면 넘기기와 같은 판정)
                     toolSites.recordRule(caller.executionId(), caller.context().toolCallId(), McpBrowserActPlan.identityRule(caller, seen.read()));
                     return McpBrowserActPlan.identityRequired();

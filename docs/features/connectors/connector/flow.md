@@ -290,7 +290,7 @@ READ 데이터의 인터넷 전파 위험은 [플러그인 도구 정책](../con
 연결의 등록, 확인, 해제는 값의 원본인 연결 줄의 암호문 칸을 다루고, 에이전트에 닿는 것은 붙이기와 떼기가 하는 바인딩 설치다.
 재시작 대기는 profile 마다 생기므로 연결이 아니라 바인딩이 갖는다.
 Control Plane 은 도구 목록을 직접 쓰지 않는다. 바인딩 설치가 서버 이름을 더하고 빼며, 도구 저장과 스킬 게시는 붙은 플러그인 서버 이름을 함께 보낸다(아래 「대시보드 plugin 계약」).
-코드는 `ConnectorConnectionService`, `ConnectorBindingService`, `ConnectorBindingApplier` 가 갖는다.
+코드는 `ConnectorConnectionService`, `ConnectorBindingService`, `ConnectorBindingApplier` 가 갖고, 떼기의 순서와 뒤 정리는 `ConnectorDetachments` 가 갖는다.
 
 ### 연결의 등록, 확인, 해제
 

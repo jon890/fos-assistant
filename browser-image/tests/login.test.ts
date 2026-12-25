@@ -30,6 +30,7 @@ import { selectorEngine } from "../service/page-read.ts";
 import { loginScreenExpression } from "../service/login-screen.ts";
 import { pageExpression } from "../service/page-read.ts";
 import { ScreenFailure } from "../service/sites.ts";
+import { typedCodes } from "../service/typed-codes.ts";
 import { readScreen } from "../service/screenshot.ts";
 import { Openings } from "../service/openings.ts";
 import { idleOpenings } from "./idle-openings.ts";
@@ -1627,6 +1628,8 @@ test(
               .locator("input")
               .evaluate((el, v) => el.value === v, value),
           );
+          // 다음 문서가 같은 번호를 보여도 사이트가 띄운 코드로 읽지 않게 기억한다
+          if (kind === "code") assert.ok(typedCodes.has(value));
           await read();
         }
       },

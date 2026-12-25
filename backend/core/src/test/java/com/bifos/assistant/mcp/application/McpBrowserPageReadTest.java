@@ -614,7 +614,7 @@ class McpBrowserPageReadTest {
     @Test
     @DisplayName("마지막 선택 흐름에서 결제 단추와 낼 금액만 보여 잠근 화면은 실패가 아니라고 알리고 결제 화면과 같은 다음 할 일을 준다")
     void readOnDueScreenGivesPaymentScreenStep() {
-        when(purchase.assignedRead(any(), any(), any())).thenAnswer(call -> call.getArgument(1));
+        when(purchase.assignedRead(any(), any(), any(), any())).thenAnswer(call -> call.getArgument(1));
         when(purchase.paymentScreenNext(caller)).thenReturn(Optional.of("지금 단계에서 할 일"));
         screenOn("A1", new PageRead(PageReadStatus.OK, "tickets.example.com", "좌석", "", false, List.of(), false, "S1", "", true, false, "payment_submit:due", ""));
 
@@ -626,7 +626,7 @@ class McpBrowserPageReadTest {
     @DisplayName("결제를 보내고 결과를 기다리는 동안 같은 화면을 다시 읽으면 새 구매를 권하지 않고 주문 내역 확인만 안내한다")
     void readOnDueScreenWhileCheckingAsksForOrders() {
         when(purchase.usesChoice(caller)).thenReturn(true);
-        when(purchase.assignedRead(any(), any(), any())).thenAnswer(call -> call.getArgument(1));
+        when(purchase.assignedRead(any(), any(), any(), any())).thenAnswer(call -> call.getArgument(1));
         when(purchase.awaitingResult(caller)).thenReturn(true);
         screenOn("A1", new PageRead(PageReadStatus.OK, "tickets.example.com", "좌석", "", false, List.of(), false, "S1", "", true, false, "payment_submit:due", ""));
 
@@ -644,7 +644,7 @@ class McpBrowserPageReadTest {
     @DisplayName("승인한 제출이 연 결제 창을 마치지 않았으면 결제 단추와 금액이 보이든 다른 결제 신호나 인증 칸이 보이든 주문 내역이나 일반 넘기기가 아니라 본인 정보 도구로 이끈다")
     void readOnUnfinishedPaymentWindowLeadsToIdentityTool() {
         when(purchase.usesChoice(caller)).thenReturn(true);
-        when(purchase.assignedRead(any(), any(), any())).thenAnswer(call -> call.getArgument(1));
+        when(purchase.assignedRead(any(), any(), any(), any())).thenAnswer(call -> call.getArgument(1));
         when(purchase.paymentAuthentication(any(), any())).thenReturn(true);
         when(purchase.paymentStep(any(), any())).thenReturn(PaymentStep.IDENTITY);
         PageRead due = new PageRead(PageReadStatus.OK, "pay.example.org", "결제", "", false, List.of(), false, "S1", "", true, false, "payment_submit:due", "");
@@ -908,6 +908,66 @@ class McpBrowserPageReadTest {
 
 
     @Test
+    @DisplayName("글이 잘리면 다음에 읽을 위치를 주고, 그 위치로 이어 읽으며, 이어 주지 못했거나 더 줄 수 없으면 그 사실을 알린다")
+    void readContinuesCutText() {
+        PageRead cut = new PageRead(PageReadStatus.OK, "shop.example.com", "내역", "1번\n", true, List.of(), false, "S1");
+        PageRead last = new PageRead(PageReadStatus.OK, "shop.example.com", "내역", "2번\n", false, List.of(), false, "S1");
+        BrowserKey browserKey = caller.browserKey();
+        var json = JsonMapper.builder().build();
+        String place = "0a1b2c3d-19990";
+
+        screenOn(rest(cut, new ScreenRead.TextRest(place, false, false)));
+        var first = json.readTree(text(tools.read(caller)));
+        assertThat(first.path("page_text_next").asString()).isEqualTo(place);
+        assertThat(first.has("page_text_notice")).isFalse();
+
+        when(tabs.readOn(eq(browserKey), any(), any(), eq(place))).thenReturn(rest(last, ScreenRead.TextRest.NONE));
+        var second = json.readTree(text(tools.readOn(caller, place)));
+        assertThat(second.path("page_text").asString()).isEqualTo("2번\n");
+        assertThat(second.path("page_text_truncated").asBoolean()).isFalse();
+        assertThat(second.has("page_text_next")).isFalse();
+        assertThat(second.has("page_text_notice")).isFalse();
+
+        when(tabs.readOn(eq(browserKey), any(), any(), eq(place))).thenReturn(rest(cut, new ScreenRead.TextRest("ffffffff-5", true, false)));
+        var restarted = json.readTree(text(tools.readOn(caller, place)));
+        assertThat(restarted.path("page_text_restarted").asBoolean()).isTrue();
+        assertThat(restarted.path("page_text_notice").asString()).contains("합치지 않는다");
+
+        when(tabs.readOn(eq(browserKey), any(), any(), eq(place))).thenReturn(rest(cut, ScreenRead.TextRest.NONE));
+        assertThat(json.readTree(text(tools.readOn(caller, place))).path("page_text_notice").asString()).contains("다 읽었다고 하지 않는다");
+
+        when(tabs.readOn(eq(browserKey), any(), any(), eq(place))).thenReturn(rest(cut, new ScreenRead.TextRest("", false, true)));
+        var changed = json.readTree(text(tools.readOn(caller, place)));
+        assertThat(changed.path("page_text_changed").asBoolean()).isTrue();
+        assertThat(changed.path("page_text_notice").asString()).contains("일부 줄이 바뀌었다", "다 읽었다고 하지 않는다");
+    }
+
+
+    @Test
+    @DisplayName("맡긴 구매의 이어 읽기는 다시 읽기에도 위치를 넘기고, 다시 읽은 글과 그 다음 위치를 준다")
+    void assignedReadContinuesCutText() {
+        PageRead thrown = new PageRead(PageReadStatus.OK, "shop.example.com", "내역", "버린 글", true, List.of(), false, "S1");
+        PageRead given = new PageRead(PageReadStatus.OK, "shop.example.com", "내역", "돌려준 글", true, List.of(), false, "S1");
+        BrowserKey browserKey = caller.browserKey();
+        String place = "0a1b2c3d-19990";
+        when(purchase.usesChoice(caller)).thenReturn(true);
+        when(tabs.readOn(eq(browserKey), any(), any(), eq(place))).thenReturn(rest(thrown, new ScreenRead.TextRest("ffffffff-5", true, false)));
+        when(purchase.assignedRead(eq(caller), any(), any(), eq(place))).thenReturn(rest(given, new ScreenRead.TextRest("0a1b2c3d-39980", false, false)));
+
+        var body = JsonMapper.builder().build().readTree(text(tools.readOn(caller, place)));
+
+        assertThat(body.path("page_text").asString()).isEqualTo("돌려준 글");
+        assertThat(body.path("page_text_next").asString()).isEqualTo("0a1b2c3d-39980");
+        assertThat(body.has("page_text_restarted")).isFalse();
+    }
+
+
+    private static ScreenRead rest(PageRead read, ScreenRead.TextRest rest) {
+        return new ScreenRead("A1", read, null, "", "", null, PageDialogs.NONE, rest);
+    }
+
+
+    @Test
     @DisplayName("사이트가 띄운 알림창을 서버가 닫았으면 읽기 결과에 그 글과 믿지 않는 자료라는 안내를 담고, 창이 없었으면 담지 않는다")
     void readCarriesClosedAlerts() {
         PageRead order = new PageRead(PageReadStatus.OK, "shop.example.com", "주문서", "", false, List.of(), false, "S1");
@@ -986,7 +1046,7 @@ class McpBrowserPageReadTest {
         when(purchase.usesChoice(caller)).thenReturn(true);
         assertThat(tools.screenTarget(caller, "current")).as("마지막 선택으로 맡긴 구매는 안내만 하지 않고 화면 카드를 연다").isEqualTo(new ScreenTarget("A1", null));
         when(purchase.awaitingPayment(caller)).thenReturn(true);
-        when(purchase.assignedRead(any(), any(), any())).thenAnswer(call -> call.getArgument(1));
+        when(purchase.assignedRead(any(), any(), any(), any())).thenAnswer(call -> call.getArgument(1));
         when(purchase.dialogStep(caller, "A1")).thenReturn(PaymentStep.ORDERS);
         assertThat(tools.screenTarget(caller, "current").refusal()).as("새로 열린 주문서일 수 있다").isEqualTo(ScreenTarget.Refusal.PAYMENT_DIALOG_UNSURE);
         assertThat(tools.choiceVerification(caller, "current").tabId()).as("새로 열린 주문서일 수 있다").isNull();

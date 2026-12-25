@@ -226,6 +226,43 @@ public class PaymentFlows implements PaymentFlowHooks {
     }
 
 
+    /**
+     * 이 하위 작업에서 넘긴 주문서가 정리되지 않아 새 카드로 고르거나 결제하지 못하는 까닭이다. {@link #handedSheetEnded} 에 사람이 아직 쥐고 있거나 확인하는 중인
+     * 주문서와 다시 여는 중인 주문서를 더해 본다. 사람이 끝냄이나 그만둠으로 닫은 결제는 {@link #closedPayments} 가 본다.
+     */
+    Optional<String> unsettledSheet(AgentExecution origin) {
+        if (reopeningSheet(origin)) {
+            return Optional.of(PaymentHandoffService.SHEET_REOPENING);
+        }
+        return handedSheetEnded(origin).or(() -> sheetPhases(origin).anyMatch(phase -> !phase.ended()) ? Optional.of(PaymentHandoffService.SHEET_UNSETTLED) : Optional.empty())
+            .map(reason -> PaymentHandoffService.ALREADY_HANDED + reason);
+    }
+
+
+    /**
+     * 이 하위 작업에서 후보 카드로 보낸 결제가 있어 주문서를 넘기지 못하는가. {@link #unsettledSheet} 와 짝이라 넘기기와 카드 제출이 같은 기준을 본다. 누르지 않은 것이
+     * 확인됐거나 사용자가 닫은 결제는 보지 않는다. 끝난 결제는 보낸 뒤 사용자가 고쳐 다시 시킨 일이면 막지 않는다.
+     */
+    boolean submittedCard(AgentExecution origin) {
+        return origin.subtaskId() != null && roots(origin.userId(), origin.conversationId()).stream().map(PaymentRoot::flow)
+            .filter(flow -> flow.kind() == PaymentKind.LAST_CHOICE && origin.subtaskId().equals(flow.scope().subtaskId()))
+            .filter(flow -> flow.phase() != PaymentPhase.NOT_SENT && !flow.phase().closedByUser())
+            .anyMatch(flow -> !flow.phase().ended() || !correctedAfter(origin, flow.choice().current().sentAt()));
+    }
+
+
+    /** 넘긴 주문서가 만료되고 내역에 주문이 없어 같은 주문을 다시 여는 중인가. */
+    boolean reopeningSheet(AgentExecution origin) {
+        return sheetPhases(origin).anyMatch(phase -> phase == PaymentPhase.REOPENING);
+    }
+
+
+    private Stream<PaymentPhase> sheetPhases(AgentExecution origin) {
+        return origin.subtaskId() == null ? Stream.empty() : roots(origin.userId(), origin.conversationId()).stream().map(PaymentRoot::flow)
+            .filter(flow -> flow.kind() == PaymentKind.ORDER_SHEET && origin.subtaskId().equals(flow.scope().subtaskId())).map(PaymentFlow::phase);
+    }
+
+
     /** 구매 범위 없이 맡은 하위 작업에서 이 실행이 시작하기 전에 확인을 마친 주문서 결제다. 다른 결제는 넘길 수 있지만 같은 주문이면 넘기지 않게 알린다. */
     Optional<String> confirmedSheets(AgentExecution origin) {
         if (origin.subtaskId() == null || !choices.usesChoice(origin)) {

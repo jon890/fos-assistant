@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.followup.domain.ProposalText;
 import com.bifos.assistant.mcp.application.dto.McpToolDeclaration;
 import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.shared.util.RunRetryBudget;
@@ -152,12 +153,22 @@ public class McpFollowUpTools {
 
     /**
      * 사람이 보낸 메시지로 시작한 루트 실행인가. 예약 작업의 시작 글을 저장하거나 고쳐도 되는지 본다(docs/features/connectors/card-statement/design.md 의
-     * 「할 일에서 시작하기」). 바깥 글을 읽었는지는 보지 않는다. 예약 실행, 그 지시를 다시 시도한 실행, 먼저 살펴보기, 맡긴 실행, 질문을 올려 따로 도는 하위 작업은
-     * 거짓이다.
+     * 「할 일에서 시작하기」). 바깥 글을 읽었는지는 보지 않는다. 예약 실행, 그 지시를 다시 시도한 실행, 먼저 살펴보기, 맡긴 실행, 질문을 올려 따로 도는 하위 작업,
+     * 비서가 쓴 제안의 시작 글로 시작한 실행은 거짓이다.
      */
     boolean fromPerson(McpCaller caller) {
         AgentExecution origin = caller.originExecution();
-        return !caller.fromUnattendedWork() && origin.subtaskId() == null && conversationRoot(origin) && asked(caller);
+        return !caller.fromUnattendedWork() && origin.subtaskId() == null && conversationRoot(origin)
+            && turnQuestions.saidByUser(origin.id(), caller.user().id()).isPresent();
+    }
+
+
+    /**
+     * 사용자가 시킨 할 일이라는 모델의 말을 받아도 되는 실행인가. 사람이 시작한 일이거나 {@link #userDirected} 가 참인 예약 작업이다. 먼저 살펴보기와 예약
+     * 작업이 맡긴 실행에는 시킨 사람이 없으므로, 시켰다고 해도 스스로 낸 제안으로 본다.
+     */
+    boolean askedBySomeone(McpCaller caller) {
+        return userDirected(caller) || !caller.fromUnattendedWork() && !checkGuard.isCheckTree(caller.originExecution());
     }
 
 
@@ -184,12 +195,13 @@ public class McpFollowUpTools {
      * origin 실행의 대화에 할 일을 남긴다. 바로 챙기는 줄이나 제안이다.
      *
      * @param direct 사용자가 시켰고 {@link #userDirected} 가 참인가
+     * @param text 비서가 스스로 낸 제안의 카드 글과 시작 글. 사용자가 시킨 할 일이면 null
      */
-    FollowUpProposalOutcome save(McpCaller caller, String title, Instant dueAt, boolean waiting, boolean direct) {
+    FollowUpProposalOutcome save(McpCaller caller, String title, Instant dueAt, boolean waiting, boolean direct, ProposalText text) {
         AgentExecution origin = caller.originExecution();
         return direct
             ? requests.openNow(caller.user(), origin.conversationId(), origin.id(), title, dueAt, waiting)
-            : followUps.propose(caller.user(), origin.conversationId(), origin.id(), title, dueAt, waiting);
+            : followUps.propose(caller.user(), origin.conversationId(), origin.id(), title, dueAt, waiting, text);
     }
 
 
@@ -304,7 +316,7 @@ public class McpFollowUpTools {
 
     private Map<String, Object> notAccepted() {
         return failed("not_accepted",
-            "아직 받아들이지 않은 할 일 제안이라 바꾸지 않았다. 끝냈다고 말하지 않고, 대화의 제안 카드에서 먼저 받아들여 달라고 안내한다.", List.of());
+            "아직 받아들이지 않은 할 일 제안이라 바꾸지 않았다. 끝냈다고 말하지 않고, 대화의 제안 카드에서 먼저 진행하거나 받아들여 달라고 안내한다.", List.of());
     }
 
 
@@ -325,7 +337,8 @@ public class McpFollowUpTools {
         return new McpToolDeclaration(PROPOSE, "Record a requested follow-up or propose an inferred follow-up.",
             "사용자가 나중에 해야 하거나 끝나기를 기다리는 일을 할 일로 남긴다. 사용자가 이번 메시지에서 적어 달라고 직접 시켰거나"
                 + "(「할 일로 적어 둬」, 「챙겨 줘」) 예약 작업의 지시문이 적어 두라고 시킨 할 일이면 requested 를 true 로 준다. 그러면 바로 챙기는 "
-                + "할 일이 된다. 시키지 않았는데 스스로 판단한 후속 작업은 requested 없이 부른다. 그러면 제안으로 남고 사용자가 받아들여야 챙긴다. "
+                + "할 일이 된다. 시키지 않았는데 스스로 판단한 일은 requested 없이 reason, source, offer, start_text 를 모두 주어 부른다. 그러면 제안 카드가 되고, 사용자가 "
+                + "「지금 바로 진행하기」 를 누르면 start_text 로 바로 시작한다. " + ProposalText.PRINCIPLE + " "
                 + "결과 글이 바로 챙기는지 제안인지 알려 주므로 그대로 알리고 답에 /now 링크를 붙인다. 대화에서 분명히 나온 일만 남기고, "
                 + "같은 대화에서 거절한 것은 다시 제안하지 않는다. due_at 은 2026-10-05 나 2026-10-05T18:00 형식이다. 직접 부탁한 할 일의 마감 날짜는 현재 날짜를 기준으로 계산한다. "
                 + "isError 면 남기지 못한 것이다. 남겼다고 말하지 않는다.",
@@ -340,6 +353,8 @@ public class McpFollowUpTools {
                     Map.of(
                         "type",
                         "string",
+                        "description",
+                        "사용자가 시킨 할 일이면 할 일 그대로, 스스로 낸 제안이면 " + ProposalText.TITLE_GUIDE,
                         "minLength",
                         1,
                         "maxLength",
@@ -349,9 +364,22 @@ public class McpFollowUpTools {
                     "waiting",
                     Map.of("type", "boolean"),
                     "requested",
-                    Map.of("type", "boolean")),
+                    Map.of("type", "boolean"),
+                    "reason",
+                    proposalText(ProposalText.REASON_GUIDE, ProposalText.REASON_MAX),
+                    "source",
+                    proposalText(ProposalText.SOURCE_GUIDE, ProposalText.SOURCE_MAX),
+                    "offer",
+                    proposalText(ProposalText.OFFER_GUIDE, ProposalText.OFFER_MAX),
+                    "start_text",
+                    proposalText(ProposalText.START_TEXT_GUIDE, ProposalText.START_TEXT_MAX)),
                 "required",
                 List.of("title")));
+    }
+
+
+    private static Map<String, Object> proposalText(String guide, int max) {
+        return Map.of("type", "string", "description", "스스로 낸 제안에만. " + guide, "maxLength", max);
     }
 
 
@@ -364,7 +392,7 @@ public class McpFollowUpTools {
                 Map.of(), List.of()),
             declaration(DONE, "Mark a tracked follow-up as done.", Set.of(),
                 "사용자가 할 일을 끝냈다고 말하면(「그거 끝냈어」, 「병원 예약했어」) 그 할 일을 끝내 달라고 부른다. "
-                    + "사용자가 할 일의 「지금 하기」 로 시작한 일(사용자 메시지가 follow_up_list 의 start_text 와 같거나 그 글이 들어 있다)을 마친 때도 그 할 일에 부른다. 맡긴 일의 결과가 자동으로 온 답에서는 입력의 「결과가 온 할 일」 에 적힌 할 일에만 부를 수 있다. status already_closed 면 이미 끝난 할 일이라 되묻지 않는다. 그 밖에는 사용자가 끝냈다고 하지 않았는데 "
+                    + "사용자가 할 일의 「지금 하기」 나 제안의 「지금 바로 진행하기」 로 시작한 일(사용자 메시지가 follow_up_list 의 start_text 와 같거나 그 글이 들어 있다)을 마친 때도 그 할 일에 부른다. 맡긴 일의 결과가 자동으로 온 답에서는 입력의 「결과가 온 할 일」 에 적힌 할 일에만 부를 수 있다. status already_closed 면 이미 끝난 할 일이라 되묻지 않는다. 그 밖에는 사용자가 끝냈다고 하지 않았는데 "
                     + "스스로 판단해 부르지 않는다. 여러 할 일을 끝내 달라고 하면 할 일마다 부른다. follow_up 에는 지시의 「지금 맡았거나 챙기는 일」 에 있는 그 할 일 줄의 key(follow-up:…)를 그대로 준다. 구역에 없으면 follow_up_list 의 id 나 대화에 나온 제목을 준다. 맞는 할 일이 여럿이면 status ambiguous 와 "
                     + "후보만 돌려주고 바꾸지 않으므로 사용자에게 어느 것인지 되묻는다. "
                     + "status done 이면 끝낸 것이다. 답에 무엇을 끝냈는지 적고 /now 링크를 붙인다. "

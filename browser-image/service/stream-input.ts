@@ -6,6 +6,18 @@ import {
 } from "./protocol.ts";
 import type { Command } from "./stream-cdp.ts";
 import { pressCharacter } from "./text-input.ts";
+import { typedCodes } from "./typed-codes.ts";
+
+const WORLD = "fos-typed";
+const BINDING = "fosTypedValue";
+
+/** 화면마다 칸에 든 값이 바뀔 때마다 서비스에 알린다. 서비스는 지문만 기억해, 사이트가 같은 값을 다시 보여도 사이트가 띄운 코드로 읽지 않는다(typed-codes.ts). */
+const WATCH_TYPED = `globalThis.fosTyped ??= (event) => {
+  const el = event.composedPath()[0];
+  if (event.isTrusted && el.localName === "input" && el.type !== "password")
+    globalThis.${BINDING}?.(el.value.slice(0, 40));
+};
+addEventListener("input", globalThis.fosTyped, true);`;
 
 type Size = { width: number; height: number };
 type Result = Extract<ScreenEvent, { type: "ack" }>["result"];
@@ -23,6 +35,8 @@ export class TabInputs {
   private down = false;
   private claimed?: boolean;
   private closed = false;
+  private watching = false;
+  private rewatch = false;
   private resize?: { discard: () => void };
   private send: Command;
   private sizes: { last?: Size };
@@ -58,6 +72,52 @@ export class TabInputs {
       this.gone.promise,
     ]);
     return sent ? "done" : "discarded";
+  }
+  /**
+   * 화면이 연결될 때와 누를 때 미리 걸어 두면 이어서 넣는 첫 글자부터 안다. 입력은 이것을 기다리지 않는다. 걸기 전에 친 글자는 typedCodes.type 이 기억한다.
+   * 화면이 멈춘 동안 명령이 쌓여 글자를 밀어내지 않도록 한 번에 하나만 보내고, 도는 중에 온 부탁은 한 번으로 합친다.
+   */
+  async watch() {
+    this.rewatch = true;
+    if (this.watching) return;
+    this.watching = true;
+    try {
+      while (this.rewatch && !this.closed) {
+        this.rewatch = false;
+        const { frameTree } = await this.send("Page.getFrameTree");
+        const frames = frameTree ? [frameTree] : [];
+        for (const { frame, childFrames } of frames) {
+          if (this.closed) return;
+          frames.push(...(childFrames ?? []));
+          // 그 사이 사라진 화면은 건너뛴다
+          await this.send("Page.createIsolatedWorld", {
+            frameId: frame.id,
+            worldName: WORLD,
+          })
+            .then(async ({ executionContextId }) => {
+              // 이 실행 공간에만 생겨 화면의 스크립트에는 보이지 않는다
+              await this.send("Runtime.addBinding", {
+                name: BINDING,
+                executionContextId,
+              });
+              await this.send("Runtime.evaluate", {
+                expression: WATCH_TYPED,
+                contextId: executionContextId,
+              });
+            })
+            .catch(() => {});
+        }
+      }
+    } catch {
+      // 연결이 끊기면 다음 탭의 입력이 다시 건다
+    } finally {
+      this.watching = false;
+    }
+  }
+  /** 감시하는 화면이 알린 넣은 값이면 지문만 기억한다. */
+  event(method: string, params: Record<string, unknown>) {
+    if (method === "Runtime.bindingCalled" && params.name === BINDING)
+      typedCodes.note(String(params.payload));
   }
   private metrics({ width, height }: Size) {
     return this.send("Emulation.setDeviceMetricsOverride", {
@@ -129,6 +189,7 @@ export class TabInputs {
             buttons: this.down ? 1 : 0,
             ...(click ? { clickCount: 1 } : {}),
           });
+          if (input.action === "up") void this.watch();
         }
         break;
       }
@@ -141,6 +202,7 @@ export class TabInputs {
         };
         const text =
           code === "Space" ? " " : code === "Enter" ? "\r" : undefined;
+        if (code === "Backspace") typedCodes.erase();
         await Promise.all([
           send("Input.dispatchKeyEvent", {
             ...key,
@@ -152,6 +214,8 @@ export class TabInputs {
         break;
       }
       case "text":
+        void this.watch();
+        typedCodes.type(input.text);
         // 여러 글자가 한 번에 오면 붙여넣기나 입력기의 확정 글로 보고 한 번에 넣는다.
         await (pressCharacter(send, input.text) ??
           send("Input.insertText", { text: input.text }));

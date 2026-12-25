@@ -18,6 +18,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** 장기 토큰 원문이 저장되지 않고, profile 로만 발급되는지 확인한다. */
 @BackendIntegrationTest
@@ -30,6 +31,9 @@ class AgentTokenServiceTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    TransactionTemplate transactions;
 
 
     @BeforeEach
@@ -133,6 +137,20 @@ class AgentTokenServiceTest {
             .as("입력 %s", input)
             .isInstanceOfSatisfying(
                 ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.VALIDATION_FAILED));
+    }
+
+
+    @Test
+    @DisplayName("profile 을 만드는 쪽이 받은 토큰은 부르는 트랜잭션이 되돌려져도 남아 바로 인증된다")
+    void tokenIssuedForProfileSurvivesCallerRollback() {
+        var issued = transactions.execute(status -> {
+            status.setRollbackOnly();
+            return tokens.issueForProfile("hermes-profile", "hermes");
+        });
+
+        assertThat(tokens.authenticate(issued.rawToken()).profileName()).isEqualTo("hermes-profile");
+        tokens.revokeIssued(issued.tokenId());
+        assertThat(tokens.hasLiveToken("hermes-profile")).isFalse();
     }
 
 

@@ -15,11 +15,11 @@ import {
   runAct,
   untilExpired,
 } from "../service/acts.ts";
+import { submittableAddress } from "../service/page-address.ts";
 import {
   elementSelector,
   pageExpression,
   selectorEngine,
-  submittableAddress,
 } from "../service/page-read.ts";
 import type { OpenDialogs } from "../service/dialogs.ts";
 import { DeadlineExceeded } from "../service/operations.ts";

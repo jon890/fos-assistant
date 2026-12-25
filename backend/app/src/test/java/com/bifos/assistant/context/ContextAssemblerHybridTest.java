@@ -1,6 +1,7 @@
 package com.bifos.assistant.context;
 
 import com.bifos.assistant.context.application.UserProfileInstructions;
+import com.bifos.assistant.testsupport.ApplicationSettings;
 import com.bifos.assistant.testsupport.TestContextAssemblers;
 import com.bifos.assistant.memory.application.dto.MemoryContextBudget;
 import com.bifos.assistant.memory.MemoryEmbeddingRows;
@@ -56,7 +57,7 @@ class ContextAssemblerHybridTest {
 
     private static final CurrentUser ADMIN = new CurrentUser(1L, "user1@example.com", "user1", 10L, UserRole.ADMIN);
     private static final String AGENT_CODE = "context-hybrid-test";
-    private static final MemoryEmbeddingProperties ENABLED = new MemoryEmbeddingProperties("http://embedding.test", "test-model", null, null, null, null, null, null);
+    private static final MemoryEmbeddingProperties ENABLED = new MemoryEmbeddingProperties("http://embedding.test", "test-model", Duration.ofMillis(400), Duration.ofSeconds(30), 16, 16, 4_000, Duration.ofSeconds(60));
     private static final String QUESTION = "바퀴 언제 바꿨지";
 
     @Autowired
@@ -170,7 +171,7 @@ class ContextAssemblerHybridTest {
     void doesNotCallClientWhenDisabled() {
         group("아이 간식 주의", "둘째는 땅콩 알레르기라 땅콩 들어간 음식은 먹으면 안 된다");
 
-        AssembledContext result = assembler(MemoryEmbeddingProperties.disabled()).assemble(ADMIN, agentId, "땅콩 들어간 거 먹어도 돼?");
+        AssembledContext result = assembler(ApplicationSettings.of(MemoryEmbeddingProperties.class)).assemble(ADMIN, agentId, "땅콩 들어간 거 먹어도 돼?");
 
         assertThat(searchItem(result).selection().selector()).isEqualTo(ContextSelection.SEARCH_KEYWORD);
         assertThat(client.calls).isZero();
@@ -179,9 +180,9 @@ class ContextAssemblerHybridTest {
 
     private ContextAssembler assembler(MemoryEmbeddingProperties embedding) {
         MemoryRelevance relevance = new MemoryRelevance(
-            new KeywordScorer(), MemoryRelevanceProperties.defaults(), new MemoryVectorCache(embeddings, embedding, texts));
+            new KeywordScorer(), ApplicationSettings.of(MemoryRelevanceProperties.class), new MemoryVectorCache(embeddings, embedding, texts));
         MemorySearchSection section = new MemorySearchSection(
-            relevance, MemorySearchSectionProperties.defaults(), new QueryEmbedder(embedding, client));
+            relevance, ApplicationSettings.of(MemorySearchSectionProperties.class), new QueryEmbedder(embedding, client));
         return new ContextAssembler(
             memories, properties, groupId -> MemoryContextBudget.DEFAULTS, clock, section, TestContextAssemblers.sharedDefaults(),
             UserProfileInstructions.none());

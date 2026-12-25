@@ -13,6 +13,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.mcp.application.port.PurchaseTabGrants;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.BrowserPageActs;
 import com.bifos.assistant.browser.application.BrowserTabControl;
@@ -108,6 +109,10 @@ class PaymentStepGuidanceTest {
     private static final PageRead SHOP_DUE = page("shop.example.com", true, false, "payment_submit:due");
     private static final PageRead OTHER_SHOP = page("other.example.net", true, false, "payment_submit:due");
     private static final PageRead COMPLETE = page("shop.example.com", false, false, "");
+    /** 사이트가 앱에 넣으라고 띄운 코드가 보인다. */
+    private static final PageRead CODE = withCode("pay.example.org", false, "");
+    /** 본인 확인을 마치고 잠긴 인증번호 칸이 남은 주문서다. */
+    private static final PageRead SHEET_CODE = withCode("shop.example.com", true, "payment_submit:due");
     private static final PageRead BLOCKED = PageRead.failed(PageReadStatus.DIALOG_OPEN);
 
 
@@ -117,6 +122,9 @@ class PaymentStepGuidanceTest {
         OPENED_CARD("제출이 연 창에 카드 번호 칸이 있다", true, "PAY", "PAY", null, CARD, PaymentStep.IDENTITY),
         OPENED_AUTH("제출이 연 창이 인증을 묻는다", true, "PAY", "PAY", null, AUTH, PaymentStep.IDENTITY),
         OPENED_UNPREPARED("본인 정보를 준비하지 않았는데 새 창이 열렸다", false, "PAY", "PAY", null, CARD, PaymentStep.IDENTITY),
+        OPENED_CODE("제출이 연 창에 앱에 넣을 코드가 보인다", true, "PAY", "PAY", null, CODE, PaymentStep.IDENTITY),
+        LATE_CHILD_CODE("늦게 열린 창이 앱에 넣을 코드를 보이는 창을 또 열었다", true, null, "NEXT", "PAY", CODE, PaymentStep.VERIFY),
+        CODE_ON_SHEET("제출한 주문서에 본인 확인을 마친 인증번호가 남아 있다", false, null, "T1", null, SHEET_CODE, PaymentStep.SHEET),
         CHILD("제출이 연 창이 또 창을 열었다", true, "PAY", "NEXT", "PAY", AUTH, PaymentStep.IDENTITY),
         LATE("창이 늦게 열려 기록에는 주문서만 있다", true, null, "PAY", "T1", DUE, PaymentStep.IDENTITY),
         LATE_CHILD_AUTH("늦게 열린 창이 인증 창을 또 열었다", true, null, "NEXT", "PAY", AUTH, PaymentStep.VERIFY),
@@ -517,6 +525,14 @@ class PaymentStepGuidanceTest {
     }
 
 
+    private static PageRead withCode(String site, boolean payment, String rule) {
+        return new PageRead(PageReadStatus.OK, site, "화면", "", false,
+            List.of(Map.of("ref", "e1", "kind", "button", "label", "확인", "delegatable", true, PageRead.FOLLOWS_SUBMIT, true),
+                Map.of("ref", "e2", "kind", "input", "label", "인증번호", "readonly", true, PageRead.SHOWN_CODE, "1234-5678")),
+            false, "S-code-" + site, "", payment, false, rule, "");
+    }
+
+
     private static PageRead page(String site, boolean payment, boolean authentication, String rule) {
         return new PageRead(PageReadStatus.OK, site, "화면", "", false,
             List.of(Map.of("ref", "e1", "kind", "button", "label", "확인", "delegatable", true, PageRead.FOLLOWS_SUBMIT, true)), false, "S-" + site, "", payment, authentication, rule, "");
@@ -545,7 +561,7 @@ class PaymentStepGuidanceTest {
         private Fixture(State state) {
             var preparation = mock(PurchasePreparationGrants.class);
             var sites = new BrowserToolSites();
-            var grant = new BrowserPurchaseGrant(null, preparation, tabs, acts, RESOURCES, mock(DelegationOutput.class), submissions, sites);
+            var grant = new BrowserPurchaseGrant(mock(PurchaseTabGrants.class), preparation, tabs, acts, RESOURCES, mock(DelegationOutput.class), submissions, sites);
             when(execution.id()).thenReturn(31L);
             when(execution.treeRootId()).thenReturn(30L);
             when(execution.conversationId()).thenReturn(12L);
@@ -638,12 +654,12 @@ class PaymentStepGuidanceTest {
 
         /** 그 상태의 탭에 이 화면이 보인다. */
         private void show(State state, PageRead page) {
-            var screen = new ScreenRead(state.tab, page, null, page == SHEET ? "https://shop.example.com/order?no=1" : state.url(), page == SHEET ? "1" : "2")
+            var screen = new ScreenRead(state.tab, page, null, page == SHEET || page == SHEET_CODE ? "https://shop.example.com/order?no=1" : state.url(), page == SHEET || page == SHEET_CODE ? "1" : "2")
                 .with(page == BLOCKED ? new PageDialogs(dialog(state), List.of()) : PageDialogs.NONE);
-            when(tabs.current(any())).thenReturn(Optional.of(new CdpTarget(state.tab, "", state.page == SHEET ? "https://shop.example.com/order?no=1" : state.url())));
+            when(tabs.current(any())).thenReturn(Optional.of(new CdpTarget(state.tab, "", state.page == SHEET || state.page == SHEET_CODE ? "https://shop.example.com/order?no=1" : state.url())));
             when(tabs.read(any(), any(), any())).thenReturn(screen);
             when(tabs.readLeavingAlerts(any(), any(), any())).thenReturn(screen);
-            when(tabs.readAssigned(any(), any(), any(), any(), any())).thenReturn(screen);
+            when(tabs.readAssigned(any(), any(), any(), any(), any(), any())).thenReturn(screen);
         }
 
 
@@ -652,7 +668,7 @@ class PaymentStepGuidanceTest {
             var screen = new ScreenRead("T1", COMPLETE, null, "https://shop.example.com/order?no=1", document).with(PageDialogs.NONE);
             when(tabs.read(any(), any(), any())).thenReturn(screen);
             when(tabs.readLeavingAlerts(any(), any(), any())).thenReturn(screen);
-            when(tabs.readAssigned(any(), any(), any(), any(), any())).thenReturn(screen);
+            when(tabs.readAssigned(any(), any(), any(), any(), any(), any())).thenReturn(screen);
         }
 
 

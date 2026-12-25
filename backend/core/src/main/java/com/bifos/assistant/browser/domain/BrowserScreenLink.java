@@ -56,25 +56,31 @@ public interface BrowserScreenLink {
      * @param closesAlerts 떠 있는 알림창({@code alert})을 닫고 그 글을 받는가. 글을 비서에게 전하는 길에서만 참이다. 거짓이면 사람이 보게 남긴다
      */
     record Rules(List<OwnedSite> ownedSites, Set<String> excludedTabIds,
-        Set<String> busyRootTabIds, String assignedTab, boolean closesAlerts, String find) {
+        Set<String> busyRootTabIds, String assignedTab, boolean closesAlerts, String find, String textFrom) {
         public Rules(List<OwnedSite> ownedSites, Set<String> excludedTabIds, Set<String> busyRootTabIds) {
-            this(ownedSites, excludedTabIds, busyRootTabIds, null, false, null);
+            this(ownedSites, excludedTabIds, busyRootTabIds, null, false, null, null);
         }
 
 
         public Rules assigned(String tab) {
-            return new Rules(ownedSites, excludedTabIds, busyRootTabIds, tab, closesAlerts, find);
+            return new Rules(ownedSites, excludedTabIds, busyRootTabIds, tab, closesAlerts, find, textFrom);
         }
 
 
         public Rules closingAlerts() {
-            return new Rules(ownedSites, excludedTabIds, busyRootTabIds, assignedTab, true, find);
+            return new Rules(ownedSites, excludedTabIds, busyRootTabIds, assignedTab, true, find, textFrom);
         }
 
 
         /** 요소가 많아 목록에서 빠진 것도 이 이름이면 담게 한다. 서비스가 그 문서의 뒤이은 읽기와 조작에서도 기억한다. */
         public Rules finding(String name) {
-            return new Rules(ownedSites, excludedTabIds, busyRootTabIds, assignedTab, closesAlerts, name);
+            return new Rules(ownedSites, excludedTabIds, busyRootTabIds, assignedTab, closesAlerts, name, textFrom);
+        }
+
+
+        /** 잘린 글을 앞 읽기가 준 위치부터 이어 받는다. 서비스가 그 위치를 모르거나 화면이 달라졌으면 처음부터 준다. */
+        public Rules continuing(String place) {
+            return new Rules(ownedSites, excludedTabIds, busyRootTabIds, assignedTab, closesAlerts, find, place);
         }
     }
 

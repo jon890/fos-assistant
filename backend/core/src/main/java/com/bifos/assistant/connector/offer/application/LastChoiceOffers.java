@@ -14,6 +14,7 @@ import com.bifos.assistant.connector.offer.domain.type.ConsentState;
 import com.bifos.assistant.connector.offer.domain.type.OfferStatus;
 import com.bifos.assistant.connector.offer.infra.ProductOfferRepository;
 import com.bifos.assistant.mcp.purchase.application.PurchaseReachNotices;
+import com.bifos.assistant.connector.offer.application.port.HandedSheets;
 import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
 import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants.Bound;
 import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants.ChoiceProgress;
@@ -48,6 +49,7 @@ import java.util.function.Supplier;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
@@ -84,6 +86,8 @@ public class LastChoiceOffers implements PurchaseCandidates {
     private final ConnectorActionRepository actions;
     private final PurchaseReach reach;
     private final PurchaseReachNotices reachNotices;
+    /** 구현이 이 클래스를 쓰므로 늦게 꺼낸다. */
+    private final ObjectProvider<HandedSheets> sheets;
     private final Clock clock;
     private final PlatformTransactionManager transactions;
     /** 결제 수단이 없어 한 번 돌려준 조회 번호다. */
@@ -99,7 +103,8 @@ public class LastChoiceOffers implements PurchaseCandidates {
     public String receive(AgentExecution caller, JsonNode input) {
         List<String> buying = new ArrayList<>();
         String answer = accept(() -> create(caller, ChoiceReports.candidates(input), ChoiceReports.givenNumber(input, "budgetKrw"),
-            ChoiceReports.quantity(input), ChoiceReports.recommendation(input), ChoiceReports.comparisons(input), buying));
+            ChoiceReports.quantity(input), ChoiceReports.recommendation(input), ChoiceReports.comparisons(input),
+            ChoiceReports.differentOrder(input), buying));
         if (buying.isEmpty()) {
             return answer;
         }
@@ -137,7 +142,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
 
 
     private String create(AgentExecution caller, List<Candidate> candidates, Long budget, int quantity, LastChoice.Recommendation recommendation,
-        List<LastChoice.Comparison> comparisons, List<String> buying) {
+        List<LastChoice.Comparison> comparisons, boolean differentOrder, List<String> buying) {
         require(caller != null && caller.subtaskId() != null);
         users.findByIdForUpdate(caller.userId()).orElseThrow(CheckoutDrafts::unavailable);
         var task = lockTask(caller.userId(), caller.conversationId(), caller.subtaskId());
@@ -153,12 +158,18 @@ public class LastChoiceOffers implements PurchaseCandidates {
             }
             require(previous.actionId() != null || !previous.originExecutionId().equals(caller.id()));
         }
+        // 넘긴 주문서로 이미 결제됐을 수 있다. 새 카드를 받으면 같은 주문을 두 번 결제할 수 있다
+        var refusal = sheets.getObject().refusal(caller, differentOrder);
+        if (refusal.isPresent()) {
+            return refusal.get();
+        }
         if (candidates.stream().anyMatch(candidate -> candidate.available() && !candidate.selectableOptions())) {
             return "구매 가능 후보의 옵션 묶음에 고를 수 있는 값이 없다. 옵션의 추가 금액을 실제 상품 화면에서 확인해 extraKrw 에 넣는다. "
                 + "추가 금액이 없음을 확인했으면 0 을 넣고, 확인할 수 없거나 모든 값이 품절인 후보는 available=false 로 다시 보고한다.";
         }
         var listing = new Listing(task.purchaseQuestionId(), task.workId(), task.id(), null, null, null,
-            task.purchaseScope().name(), budget, quantity, candidates, recommendation, comparisons);
+            task.purchaseScope().name(), budget, quantity, candidates, recommendation, comparisons,
+            sheets.getObject().closedNote(caller).orElse(null));
         listing.requireUnitPrices();
         String key = Sha256.hex("purchase-choice:" + task.purchaseQuestionId() + ":" + task.id() + ":" + existing.size());
         ProductOffer created = ProductOffer.forChoice(caller.userId(), caller.conversationId(), caller.id(),
@@ -512,7 +523,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
             return Optional.empty();
         }
         return new TransactionTemplate(transactions).execute(status -> {
-            var row = approved(caller).orElse(null);
+            var row = unexpiredApproval(caller).orElse(null);
             if (row == null) {
                 return Optional.empty();
             }
@@ -535,7 +546,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
         if (caller.subtaskId() == null || !usesChoice(caller)) {
             return false;
         }
-        return Boolean.TRUE.equals(new TransactionTemplate(transactions).execute(status -> approved(caller).map(row -> cards.read(row).tab())
+        return Boolean.TRUE.equals(new TransactionTemplate(transactions).execute(status -> unexpiredApproval(caller).map(row -> cards.read(row).tab())
             .filter(kept -> holds(kept, tab, since)).isPresent()));
     }
 
@@ -546,7 +557,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
 
 
     /** 사람이 구매를 승인했고 아직 보내지 않은 카드다. 기한이 지났거나 금액 변경의 확인을 기다리면 빈 값이다. 트랜잭션 안에서 부른다. */
-    private Optional<ProductOffer> approved(AgentExecution caller) {
+    private Optional<ProductOffer> unexpiredApproval(AgentExecution caller) {
         users.findByIdForUpdate(caller.userId()).orElseThrow(CheckoutDrafts::unavailable);
         var rows = offers.findOfSubtask(caller.subtaskId());
         if (rows.isEmpty()) {
@@ -604,6 +615,13 @@ public class LastChoiceOffers implements PurchaseCandidates {
             cards.save(state.row(), compared.consumed());
         }
         return Optional.of(state.row());
+    }
+
+
+    /** 그 카드가 같은 일에서 사용자가 닫은 결제를 알렸는가. 사용자 줄을 잠근 쪽에서 부른다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean toldClosedPayment(Long userId, UUID id) {
+        return offers.findByPublicIdAndUserIdForUpdate(id, userId).filter(row -> cards.listing(row).closedNote() != null).isPresent();
     }
 
 

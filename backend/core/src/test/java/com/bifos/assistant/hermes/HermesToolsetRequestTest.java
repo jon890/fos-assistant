@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.testsupport.TestHermesProperties;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -64,7 +65,7 @@ class HermesToolsetRequestTest {
             exchange.close();
         });
         server.start();
-        HermesProperties properties = new HermesProperties(
+        HermesProperties properties = TestHermesProperties.of(
             "keys",
             baseUrl(),
             DASHBOARD_TOKEN,

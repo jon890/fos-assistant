@@ -63,7 +63,7 @@ public class BrowserServiceScreens implements BrowserScreenLink {
     private static final int MAX_DIALOG_MESSAGE = 500;
     /** 닫은 창을 받는 수의 상한이다. 이미지의 {@code dialog-guard.ts} 가 더 적게 보낸다. */
     private static final int MAX_CLOSED_DIALOGS = 10;
-    /** 덮은 요소 위의 단추를 받는 수와 이름 하나의 글자 수 상한이다. 이미지의 {@code page-read.ts} 와 같다. */
+    /** 덮은 요소 위의 단추를 받는 수와 이름 하나의 글자 수 상한이다. 이미지의 {@code page-command.ts}, {@code page-text.ts} 와 같다. */
     private static final int MAX_COVER_ELEMENTS = 20;
     private static final int MAX_COVER_TEXT = 80;
     private static final Set<String> COVER_KINDS = Set.of("button", "link");
@@ -101,6 +101,9 @@ public class BrowserServiceScreens implements BrowserScreenLink {
         boolean photo = operation == ServiceOperation.SCREEN_SCREENSHOT;
         if (!photo && rules.find() != null) {
             body.put("find", rules.find());
+        }
+        if (!photo && rules.textFrom() != null) {
+            body.put("textFrom", rules.textFrom());
         }
         return reply(operation, client.call(operation, target.containerId(), target.cdp(), DEADLINE, true, TOOL, json(body)),
             rules.ownedSites(), result -> readScreen(result, photo));

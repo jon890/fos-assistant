@@ -46,7 +46,9 @@ public record PageRead(
     public static final String DESTINATION = "destination";
     /** 입력 칸의 지금 값과 그 표시다. 글을 넣기만 해도 달라져 같은 요소인지 볼 때는 뺀다. */
     public static final Set<String> FIELD_VALUE_KEYS = Set.of("value", "value_truncated", "value_redacted", "value_empty", "value_withheld",
-        "value_present");
+        "value_present", "shown_code");
+    /** 사이트가 고칠 수 없는 칸에 띄운 인증번호나 앱에 넣을 코드다. 비서가 사용자에게 그대로 알려 준다(사용자 결정 2026-12-26). */
+    public static final String SHOWN_CODE = "shown_code";
     /** 펼치기 요소의 읽은 때 aria-expanded 값이다. 모델에게는 주지 않는다. */
     public static final String EXPANDED = "expanded";
     /** 결제를 제출한 뒤 새로 뜬 창의 요소다. 구매용 읽기에만 있고 모델에는 주지 않는다. */
@@ -87,6 +89,19 @@ public record PageRead(
 
     public List<Map<String, Object>> modelElements() {
         return modelElements(false, null, Set.of());
+    }
+
+
+    /** 사이트가 앱에 넣으라고 띄운 코드가 화면에 보이는가. 사람이 넣은 인증번호처럼 고칠 수 있는 칸의 값은 세지 않는다. */
+    public boolean showsCode() {
+        return elements.stream().anyMatch(row -> row.containsKey(SHOWN_CODE)
+            && (Boolean.TRUE.equals(row.get("readonly")) || Boolean.TRUE.equals(row.get("disabled"))));
+    }
+
+
+    /** 앱에 넣을 코드가 보이는 화면에서 비서가 누를 수 있는 요소들인가. 비밀 칸과 한 묶음이라 잠긴 단추는 사람이 누른다. */
+    public boolean codeClickable(List<String> refs) {
+        return showsCode() && refs.stream().allMatch(ref -> element(ref).filter(row -> !"locked".equals(row.get("effect"))).isPresent());
     }
 
 

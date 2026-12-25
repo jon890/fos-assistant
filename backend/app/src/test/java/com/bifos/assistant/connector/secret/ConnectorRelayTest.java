@@ -9,7 +9,7 @@ import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
-import com.bifos.assistant.connector.connection.application.ConnectorBindingService;
+import com.bifos.assistant.connector.connection.application.ConnectorDetachments;
 import com.bifos.assistant.connector.connection.config.ConnectorBindingProperties;
 import com.bifos.assistant.connector.secret.application.RelayConnectSignals;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
@@ -123,7 +123,7 @@ class ConnectorRelayTest {
     ConnectorBindingProperties properties;
 
     @Autowired
-    ConnectorBindingService bindingService;
+    ConnectorDetachments detachments;
 
     @Autowired
     RelayConnectSignals signals;
@@ -381,7 +381,7 @@ class ConnectorRelayTest {
         post(rpc("initialize", "{}"), null);
         assertThat(openedBindings()).containsKey(second);
         new TransactionTemplate(transactionManager)
-            .executeWithoutResult(status -> bindingService.detach(bindings.findById(second).orElseThrow()));
+            .executeWithoutResult(status -> detachments.detach(bindings.findById(second).orElseThrow()));
         assertThat(openedBindings()).doesNotContainKey(second);
     }
 

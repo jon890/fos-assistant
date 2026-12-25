@@ -1,8 +1,10 @@
 package com.bifos.assistant.memory.config;
 
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotNull;
 import java.net.URI;
 import java.time.Duration;
+import org.hibernate.validator.constraints.time.DurationMin;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
@@ -25,25 +27,19 @@ import org.springframework.validation.annotation.Validated;
 @Validated
 @ConfigurationProperties(prefix = "assistant.memory.embedding")
 public record MemoryEmbeddingProperties(
-    String baseUrl,
-    String model,
-    Duration queryTimeout,
-    Duration batchTimeout,
-    @Min(1) Integer batchSize,
-    @Min(1) Integer maxBatchesPerRun,
-    @Min(1) Integer maxTextChars,
-    Duration refreshDelay) {
+    @NotNull String baseUrl,
+    @NotNull String model,
+    @NotNull @DurationMin(nanos = 1) Duration queryTimeout,
+    @NotNull @DurationMin(nanos = 1) Duration batchTimeout,
+    @Min(1) int batchSize,
+    @Min(1) int maxBatchesPerRun,
+    @Min(1) int maxTextChars,
+    @NotNull @DurationMin(nanos = 1) Duration refreshDelay) {
 
     public MemoryEmbeddingProperties {
-        baseUrl = baseUrl == null ? "" : baseUrl.strip();
-        model = model == null ? "" : model.strip();
-        queryTimeout = positiveOr(queryTimeout, Duration.ofMillis(400));
-        batchTimeout = positiveOr(batchTimeout, Duration.ofSeconds(30));
-        batchSize = batchSize == null ? 16 : batchSize;
-        maxBatchesPerRun = maxBatchesPerRun == null ? 16 : maxBatchesPerRun;
-        maxTextChars = maxTextChars == null ? 4_000 : maxTextChars;
-        refreshDelay = positiveOr(refreshDelay, Duration.ofSeconds(60));
-        if (!baseUrl.isEmpty() && !httpUrl(baseUrl)) {
+        baseUrl = strip(baseUrl);
+        model = strip(model);
+        if (baseUrl != null && !baseUrl.isEmpty() && !httpUrl(baseUrl)) {
             // 주소가 틀리면 모든 질문의 임베딩이 실패한다. 값은 운영 설정이라 메시지에 넣지 않는다
             throw new IllegalArgumentException("memory embedding: base-url 은 http 나 https 주소여야 한다");
         }
@@ -60,18 +56,12 @@ public record MemoryEmbeddingProperties(
     }
 
 
-    /** 꺼진 설정이다. 테스트와 측정이 쓴다. */
-    public static MemoryEmbeddingProperties disabled() {
-        return new MemoryEmbeddingProperties(null, null, null, null, null, null, null, null);
-    }
-
-
     public boolean enabled() {
         return !baseUrl.isEmpty() && !model.isEmpty();
     }
 
 
-    private static Duration positiveOr(Duration value, Duration fallback) {
-        return value == null || value.isZero() || value.isNegative() ? fallback : value;
+    private static String strip(String value) {
+        return value == null ? null : value.strip();
     }
 }

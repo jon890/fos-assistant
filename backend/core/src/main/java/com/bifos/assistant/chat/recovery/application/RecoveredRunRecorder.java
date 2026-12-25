@@ -22,6 +22,7 @@ import com.bifos.assistant.runtime.application.dto.RunResult;
 import com.bifos.assistant.runtime.application.dto.SessionRuntime;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.usage.execution.application.ExecutionCompletionRecorder;
 import com.bifos.assistant.usage.execution.application.ExecutionEventRecorder;
 import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -71,6 +72,7 @@ public class RecoveredRunRecorder {
     private final TransactionTemplate transactions;
     private final AgentExecutionRepository executionRepository;
     private final ExecutionRecorder executions;
+    private final ExecutionCompletionRecorder completion;
     private final ExecutionEventRecorder eventRecorder;
     private final ExecutionEventRepository executionEvents;
     private final AgentService agents;
@@ -105,7 +107,7 @@ public class RecoveredRunRecorder {
             return false;
         }
         Optional<SessionRuntime> served = agents.findById(seen.agentId())
-            .map(agent -> executions.served(
+            .map(agent -> completion.served(
                 seen, agent, result, ModelChoice.stored(seen.provider(), seen.model(), seen.reasoningEffort())));
         boolean finished = finishOnce(
             executionId,
@@ -215,16 +217,16 @@ public class RecoveredRunRecorder {
             return settleDelegation(row, result, served);
         }
         if (result.succeeded()) {
-            AgentExecution saved = executions.completeServed(row, result, served, null);
+            AgentExecution saved = completion.completeServed(row, result, served, null);
             return new Written(saved, kind, ExecutionEventType.RUN_COMPLETED, null, null, null);
         }
         if (isCancelled(result)) {
-            AgentExecution saved = executions.cancelServed(row, result, served, null);
+            AgentExecution saved = completion.cancelServed(row, result, served, null);
             return new Written(
                 saved, kind, ExecutionEventType.RUN_CANCELLED, null, null, null);
         }
         String code = errorCodeOf(result);
-        AgentExecution saved = executions.failServed(row, result, served, code, null);
+        AgentExecution saved = completion.failServed(row, result, served, code, null);
         return new Written(saved, kind, ExecutionEventType.RUN_FAILED, code, null, null);
     }
 
@@ -245,12 +247,12 @@ public class RecoveredRunRecorder {
         Conversation conversation = liveConversation(row);
         if (failsWithoutAnswer(row, result)) {
             String code = ErrorCode.EMPTY_ANSWER.name();
-            AgentExecution saved = executions.failServed(row, result, served, code, null);
+            AgentExecution saved = completion.failServed(row, result, served, code, null);
             ChatEvent notice = conversation == null ? null : ChatEvent.error(code, "the agent finished without an answer");
             return new Written(saved, RecoveredRunKind.CHAT_TURN, ExecutionEventType.RUN_FAILED, code, null, notice);
         }
         if (result.succeeded()) {
-            AgentExecution saved = executions.completeServed(row, result, served, null);
+            AgentExecution saved = completion.completeServed(row, result, served, null);
             if (conversation == null) {
                 return new Written(
                     saved, RecoveredRunKind.CHAT_TURN, ExecutionEventType.RUN_COMPLETED, null, null, null);
@@ -266,7 +268,7 @@ public class RecoveredRunRecorder {
                 ChatEvent.done(conversation.publicId(), messageId, saved.id()));
         }
         if (isCancelled(result)) {
-            AgentExecution saved = executions.cancelServed(row, result, served, null);
+            AgentExecution saved = completion.cancelServed(row, result, served, null);
             if (conversation == null) {
                 return new Written(
                     saved, RecoveredRunKind.CHAT_TURN, ExecutionEventType.RUN_CANCELLED, null, null, null);
@@ -286,7 +288,7 @@ public class RecoveredRunRecorder {
                 ChatEvent.stopped(conversation.publicId(), messageId, saved.id()));
         }
         String code = errorCodeOf(result);
-        AgentExecution saved = executions.failServed(row, result, served, code, null);
+        AgentExecution saved = completion.failServed(row, result, served, code, null);
         ChatEvent notice = conversation == null ? null : failureNotice(result);
         return new Written(saved, RecoveredRunKind.CHAT_TURN, ExecutionEventType.RUN_FAILED, code, null, notice);
     }
@@ -303,15 +305,15 @@ public class RecoveredRunRecorder {
 
     private Written settleDelegation(AgentExecution row, RunResult result, SessionRuntime served) {
         if (result.succeeded()) {
-            AgentExecution saved = executions.completeServed(row, result, served, delegationOutput.clip(result.output()));
+            AgentExecution saved = completion.completeServed(row, result, served, delegationOutput.clip(result.output()));
             return new Written(saved, RecoveredRunKind.DELEGATION, ExecutionEventType.RUN_COMPLETED, null, null, null);
         }
         if (isCancelled(result)) {
-            AgentExecution saved = executions.cancelServed(row, result, served, delegationOutput.partial(result.output()));
+            AgentExecution saved = completion.cancelServed(row, result, served, delegationOutput.partial(result.output()));
             return new Written(saved, RecoveredRunKind.DELEGATION, ExecutionEventType.RUN_CANCELLED, null, null, null);
         }
         String code = errorCodeOf(result);
-        AgentExecution saved = executions.failServed(row, result, served, code, null);
+        AgentExecution saved = completion.failServed(row, result, served, code, null);
         return new Written(saved, RecoveredRunKind.DELEGATION, ExecutionEventType.RUN_FAILED, code, null, null);
     }
 
@@ -322,7 +324,7 @@ public class RecoveredRunRecorder {
         boolean turnRoot = kind == RecoveredRunKind.CHAT_TURN;
         ChatEvent notice = turnRoot && liveConversation(row) != null ? runFailed() : null;
         return new Written(
-            executions.fail(row, errorCode), kind, ExecutionEventType.RUN_FAILED, errorCode, null, notice);
+            completion.fail(row, errorCode), kind, ExecutionEventType.RUN_FAILED, errorCode, null, notice);
     }
 
 

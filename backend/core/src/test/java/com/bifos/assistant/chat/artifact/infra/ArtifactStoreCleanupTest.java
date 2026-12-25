@@ -132,7 +132,7 @@ class ArtifactStoreCleanupTest {
 
 
     private ArtifactStore store(ArtifactCleanupProbe probe) {
-        ArtifactProperties properties = new ArtifactProperties(root.toString(), "/agent/artifacts", 30, null);
+        ArtifactProperties properties = new ArtifactProperties(root.toString(), "/agent/artifacts", 30, 20_971_520L);
         return new ArtifactStore(properties, probe);
     }
 
