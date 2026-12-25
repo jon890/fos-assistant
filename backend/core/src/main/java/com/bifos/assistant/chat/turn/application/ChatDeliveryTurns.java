@@ -63,6 +63,7 @@ class ChatDeliveryTurns {
     private final ChatTurnRunner chatTurnRunner;
     private final ChatTurnRouting chatTurnRouting;
     private final ChatDeliveryInput chatDeliveryInput;
+    private final DeliveredStarts deliveredStarts;
 
 
     /**
@@ -118,17 +119,39 @@ class ChatDeliveryTurns {
             extras,
             clock.instant(),
             contextProperties.resultStaleAfter());
-        Routed routed = chatTurnRouting.route(owner, conversationId, delivery.input(), null, List.of());
+        String input = delivery.input() + startsSection(owner, conversationId, itemsOf(results, deliveries));
+        Routed routed = chatTurnRouting.route(owner, conversationId, input, null, List.of());
         DeliveryAttemptRef attempt = recordDelivery(
             routed.conversation(), results, notices, deliveries, extras, workId, onEvent);
         return Optional.of(runDeliveryTurn(
             owner,
             routed,
-            delivery.input(),
+            input,
             new TurnIntent.DelegationResults(attempt, false, delivery.items(), fromUnattended(results, extras), delivery.memoryReadOnly(),
                 delivery.fromUnattendedWork(), delivery.viewOnly(), delivery.evaluation(), inCheckSpot(routed)),
             handle,
             onEvent));
+    }
+
+
+    /** 묶음에 넣을 결과들이다. 위임 결과가 먼저이고 그 뒤로 결과를 낸 쪽의 순서대로다. */
+    private static List<DeliveryItemRef> itemsOf(List<AgentExecution> results, List<AutoTurnDelivery> deliveries) {
+        List<DeliveryItemRef> items = new ArrayList<>();
+        results.forEach(result -> items.add(new DeliveryItemRef(ResultDeliveryRecorder.DELEGATION_SOURCE, String.valueOf(result.id()))));
+        deliveries.forEach(delivery -> delivery.keys()
+            .forEach(key -> items.add(new DeliveryItemRef(delivery.source().source(), key))));
+        return items;
+    }
+
+
+    /** 할 일에서 시작한 일의 결과면 끝낼 할 일을 알리는 구역이다. 찾지 못해도 결과는 그대로 전한다. */
+    private String startsSection(CurrentUser owner, Long conversationId, List<DeliveryItemRef> items) {
+        try {
+            return deliveredStarts.sectionOf(owner.id(), conversationId, items);
+        } catch (RuntimeException ex) {
+            log.warn("결과를 시작한 할 일을 찾지 못했다 conversationId={} kind={}", conversationId, ex.getClass().getSimpleName());
+            return "";
+        }
     }
 
 
@@ -198,8 +221,10 @@ class ChatDeliveryTurns {
         // 사용자 실행 한도에 닿으면 USER_BUSY 가 그대로 올라간다. 묶음을 바꾸지 않고 다시 시도를 예약하지 않는다.
         TurnHandle handle = turns.open(user.id(), conversation.id());
         try {
-            DeliveryInput delivery = chatDeliveryInput.retryInput(user, conversation.id(), resultDeliveries.itemsOf(deliveryId));
-            Routed routed = chatTurnRouting.route(user, conversation.id(), delivery.input(), null, List.of());
+            List<DeliveryItemRef> items = resultDeliveries.itemsOf(deliveryId);
+            DeliveryInput delivery = chatDeliveryInput.retryInput(user, conversation.id(), items);
+            String input = delivery.input() + startsSection(user, conversation.id(), items);
+            Routed routed = chatTurnRouting.route(user, conversation.id(), input, null, List.of());
             if (!routed.agent().isReadableBy(user.id())) {
                 throw new ApiException(ErrorCode.AGENT_NOT_FOUND, "no such agent");
             }
@@ -207,7 +232,7 @@ class ChatDeliveryTurns {
             runDeliveryTurn(
                 user,
                 routed,
-                delivery.input(),
+                input,
                 // 사용자가 단추로 다시 전하면 그 자리에서 보는 실행이라 보기만 하는 기준을 받지 않는다
                 new TurnIntent.DelegationResults(attempt, true, delivery.items(), false, delivery.memoryReadOnly(), delivery.fromUnattendedWork(),
                     false, delivery.evaluation(), inCheckSpot(routed)),
@@ -264,10 +289,7 @@ class ChatDeliveryTurns {
         List<AutoTurnResult> extras,
         Long workId,
         Consumer<ChatEvent> onEvent) {
-        List<DeliveryItemRef> items = new ArrayList<>();
-        results.forEach(result -> items.add(new DeliveryItemRef(ResultDeliveryRecorder.DELEGATION_SOURCE, String.valueOf(result.id()))));
-        deliveries.forEach(delivery -> delivery.keys()
-            .forEach(key -> items.add(new DeliveryItemRef(delivery.source().source(), key))));
+        List<DeliveryItemRef> items = itemsOf(results, deliveries);
         record Saved(List<ChatMessage> lines, DeliveryAttemptRef attempt) {
         }
         Saved saved = transactions.execute(status -> {

@@ -1,6 +1,7 @@
 package com.bifos.assistant.chat.delivery.application;
 
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
+import com.bifos.assistant.chat.delivery.application.dto.DeliveryItemRef;
 import com.bifos.assistant.chat.delivery.application.dto.DeliveryState;
 import com.bifos.assistant.chat.delivery.application.dto.UnattachedDelivery;
 import com.bifos.assistant.chat.delivery.domain.ResultDelivery;
@@ -75,6 +76,15 @@ public class ResultDeliveryReads {
     @Transactional(readOnly = true)
     public boolean isDeliveryTurn(Long executionId) {
         return deliveries.existsByLastAttemptExecutionId(executionId);
+    }
+
+
+    /** 그 실행이 마지막 시도인 묶음에 든 결과들이다. 결과를 전하는 실행이 아니면 비어 있다. */
+    @Transactional(readOnly = true)
+    public List<DeliveryItemRef> itemsDeliveredBy(Long conversationId, Long executionId) {
+        return deliveries.findByConversationIdAndLastAttemptExecutionIdIn(conversationId, List.of(executionId)).stream()
+            .flatMap(delivery -> ResultDeliveryRecorder.itemsOf(delivery).stream())
+            .toList();
     }
 
 

@@ -269,6 +269,12 @@ public class ResultDeliveryRecorder {
     }
 
 
+    /** 읽어 둔 묶음의 항목이다. 넣은 순서다. */
+    static List<DeliveryItemRef> itemsOf(ResultDelivery delivery) {
+        return readItems(delivery.id(), delivery.itemsJson());
+    }
+
+
     /** 묶음 항목 가운데 위임 결과의 실행 번호다. 항목 순서다. 실행 번호로 읽지 못하는 항목은 뺀다. */
     static List<Long> delegationExecutionIds(ResultDelivery delivery) {
         List<Long> executionIds = new ArrayList<>();

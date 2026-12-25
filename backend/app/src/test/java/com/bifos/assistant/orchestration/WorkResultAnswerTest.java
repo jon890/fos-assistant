@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.ResumeRef;
+import com.bifos.assistant.chat.conversation.domain.SentParts;
 import com.bifos.assistant.chat.delivery.application.ResultDeliveryReads;
 import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
 import com.bifos.assistant.chat.delivery.domain.ResultDelivery;
@@ -89,6 +91,29 @@ class WorkResultAnswerTest extends SubtaskTestSupport {
         ResultDelivery delivery = deliveryOf(work);
         assertThat(delivery.itemsJson()).contains("\"source\":\"WORK\"").contains("\"resultKey\":\"" + work + "\"");
         assertThat(delivery.lastAttemptNoticeMessageId()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("할 일의 「지금 하기」 로 시작한 일의 결과 답은 끝낼 할 일의 key 와 보낸 글을 받고, 그 일이 실패하면 받지 않는다")
+    void tellsStartedFollowUpOnSuccess() {
+        AgentExecution origin = originTurn();
+        UUID followUp = UUID.randomUUID();
+        ChatMessage question = messages.findByConversationIdOrderByIdAsc(origin.conversationId()).getFirst();
+        SentParts parts = new SentParts(List.of(
+            new SentParts.Part(1L, question.content().length(), Instant.now(), null, ResumeRef.followUp(followUp))));
+        jdbc.update("UPDATE chat_message SET sent_parts = ? WHERE id = ?", parts.encode(), question.id());
+        failing.add(held("[안 되는 일]"));
+        Long failed = create(origin, step("[안 되는 일]"));
+        release("[안 되는 일]");
+        eventually(() -> answers().size() == 1 && delivered(failed), "실패한 일의 결과 답이 열린다");
+        assertThat(answers().getFirst().input()).doesNotContain("[결과가 온 할 일]", followUp.toString());
+
+        Long work = create(origin, step("[되는 일]"));
+
+        eventually(() -> answers().size() == 2 && delivered(work), "성공한 일의 결과 답이 열린다");
+        assertThat(answers().getLast().input())
+            .contains("[결과가 온 할 일]\nfollow-up:" + followUp + " 보낸 글: \"" + question.content() + "\"");
     }
 
 
