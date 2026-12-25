@@ -11,6 +11,9 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.UUID;
+import com.bifos.assistant.browser.application.port.BrowserScreenWatch;
 import com.bifos.assistant.browser.application.dto.BrowserScreenInput;
 import com.bifos.assistant.browser.application.dto.BrowserScreenInput.Kind;
 import com.bifos.assistant.browser.application.port.BrowserScreenSink;
@@ -75,6 +78,41 @@ class BrowserScreenSessionTest {
 
     private void input(Kind kind) {
         screens.input(2L, null, new BrowserScreenInput(kind, "accept", 0, 0, 0, "Enter", "합성", URL, 400, 800));
+    }
+
+
+    @Test
+    @DisplayName("카드의 화면을 열고 닫거나 다른 화면으로 바꾸면 알리고, 같은 카드를 다시 열면 닫혔다고 하지 않으며 카드 없는 화면은 알리지 않는다")
+    void tellsCardScreens() {
+        currentOwner = BrowserOwner.HUMAN;
+        UUID card = UUID.randomUUID();
+        List<String> told = new CopyOnWriteArrayList<>();
+        screens.watch(new BrowserScreenWatch() {
+            @Override
+            public void opened(Long userId, UUID opened) {
+                told.add("열림 " + userId + " " + opened.equals(card));
+            }
+
+
+            @Override
+            public void closed(Long userId, UUID closed) {
+                told.add("닫힘 " + userId + " " + closed.equals(card));
+            }
+        });
+        screens.open(1L, 2L, card, TARGET, sink);
+        screens.open(1L, 2L, card, TARGET, new RecordingScreenSink());
+        assertThat(told).containsExactly("열림 2 true", "열림 2 true");
+        assertThat(screens.viewing(2L, card)).isTrue();
+
+        screens.open(1L, 2L, null, TARGET, new RecordingScreenSink());
+        assertThat(told).last().isEqualTo("닫힘 2 true");
+        assertThat(screens.viewing(2L, card)).isFalse();
+        screens.close(1L);
+        assertThat(told).hasSize(3);
+
+        screens.open(1L, 2L, card, TARGET, new RecordingScreenSink());
+        screens.close(1L);
+        assertThat(told).last().isEqualTo("닫힘 2 true");
     }
 
 

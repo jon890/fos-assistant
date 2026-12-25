@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.browser.application.BrowserScreens;
 import com.bifos.assistant.connector.action.application.ControlPlaneApprovals;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
@@ -107,6 +108,9 @@ import tools.jackson.databind.node.ObjectNode;
 
 /** 실제 카드와 결제 저장소를 쓰고, 격리한 브라우저 대역에 도착한 클릭만 센다. */
 class ChoiceSubmissionTest extends FinancialConnectorTestBase {
+    @Autowired
+    BrowserScreens browserScreens;
+    private CardScreen cardScreen;
     @Autowired
     ProductOffers offers;
     @Autowired
@@ -1756,6 +1760,25 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
+    /** 그 카드의 원격 화면을 연다. 이미 열려 있으면 바꿔 연다. */
+    private void openScreen(UUID card) {
+        if (cardScreen == null) {
+            cardScreen = CardScreen.open(browserScreens, user.id(), card);
+        } else {
+            cardScreen.show(card);
+        }
+    }
+
+
+    @AfterEach
+    void closeScreen() {
+        if (cardScreen != null) {
+            cardScreen.close();
+            cardScreen = null;
+        }
+    }
+
+
     private UUID expired() {
         doReturn(new PaymentJudgement(PaymentJudgement.Screen.EXPIRED, false, null, null)).when(screens).judge(any(), any(), any(), any(), any());
         flows.view(user.id(), conversationId(), handoff().publicId(), true);
@@ -2025,6 +2048,59 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         caller = owners.resolve(profile, session, session);
         assertThat(click(order("컵", 0, 18900, false), false)).isFalse();
         assertThat(clicks).hasValue(0);
+    }
+
+
+    @Test
+    @DisplayName("같은 승인으로 다시 준비하는 중에 로그인 카드의 화면을 열고 닫아도 승인을 거두지 않고 이어서 한 번 제출한다")
+    void otherScreenKeepsRetry() {
+        choose(0);
+        click(order("컵", 0, 18900, true), true);
+        empty(expired());
+
+        openScreen(UUID.randomUUID());
+        closeScreen();
+
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.REOPENING);
+        assertThat(click(order("컵", 0, 18900, true), true)).isTrue();
+        assertThat(clicks).hasValue(2);
+    }
+
+
+    @Test
+    @DisplayName("같은 승인으로 다시 준비하는 중에 사람이 그 결제 화면을 열면 승인을 거두고, 내역에 주문이 없으면 결과 모름으로 닫지 않고 새로 고르게 한다")
+    void viewedPaymentScreenNeedsNewChoice() {
+        choose(0);
+        click(order("컵", 0, 18900, true), true);
+        empty(expired());
+        var card = handoff().publicId();
+
+        openScreen(card);
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
+        openScreen(card);
+        closeScreen();
+        empty(flow().lookup().lookupId());
+
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.REAPPROVING);
+        assertThat(clicks).as("앞선 승인으로 다시 누르지 않는다").hasValue(1);
+        assertThat(candidates.receive(caller, cupListing())).contains("사람이 고를 카드");
+    }
+
+
+    @Test
+    @DisplayName("만료를 확인한 직후 늦게 붙은 결제 화면은 내역만 새로 읽게 하고, 같은 승인으로 다시 준비할 기회는 남긴다")
+    void lateScreenKeepsRetryChance() {
+        choose(0);
+        click(order("컵", 0, 18900, true), true);
+        var old = expired();
+
+        openScreen(handoff().publicId());
+        closeScreen();
+        empty(old);
+        assertThat(flow().phase()).as("옛 번호의 보고").isEqualTo(PaymentPhase.LOOKUP);
+        empty(flow().lookup().lookupId());
+
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.REOPENING);
     }
 
 
