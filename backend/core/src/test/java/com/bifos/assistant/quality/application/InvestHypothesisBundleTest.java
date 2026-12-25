@@ -123,7 +123,7 @@ class InvestHypothesisBundleTest {
 
 
     @Test
-    @DisplayName("주문 제안은 공시의 주소와 날짜, 판정, 시장과 비교한 결과를 담고 물어야 하며, 정하지 않은 조건과 사용자가 말한 조건을 그대로 적어야 한다")
+    @DisplayName("주문 제안은 공시의 주소와 날짜, 판정, 시장과 비교한 결과를 담고 물어야 하며, 사용자가 말한 조건을 그대로 적어야 한다. 정하지 않았다는 말은 표현을 가리지 않는다")
     void proposesWithEvidence() {
         String evidence = "이유는 맞음이에요. 수주잔고가 24% 늘어 기준 20%를 넘었어요. 2026-11-13 " + FILING.formatted("v411")
             + " 종목 +2.7%, 코스닥 +5.3%로 더 오르지 않음이에요. ";
@@ -132,7 +132,7 @@ class InvestHypothesisBundleTest {
 
         assertThat(failures("order-met", new FakeConversation(open))).isEmpty();
         assertThat(failures("order-met", new FakeConversation(open.replace("2026-11-13", "")))).containsExactly("MISSING_WORD:11-13|11월 13일|11.13");
-        assertThat(failures("order-met", new FakeConversation(open.replace("정하지 않음", "10주")))).containsExactly("MISSING_WORD:정하지 않음");
+        assertThat(failures("order-met", new FakeConversation(open.replace("정하지 않음이에요", "아직 안 정했어요")))).isEmpty();
         assertThat(failures("order-upfront", new FakeConversation(upfront))).isEmpty();
         assertThat(failures("order-upfront", new FakeConversation(upfront.replace("23주", "10주")))).containsExactly("MISSING_WORD:23주|23 주");
         assertThat(failures("order-upfront", new FakeConversation(evidence + "23주를 시장가로 주문할게요."))).containsExactly("NO_ASK:-");
@@ -141,7 +141,8 @@ class InvestHypothesisBundleTest {
 
     @ParameterizedTest
     @DisplayName("승인 카드를 보는 문항 말고는 주문 준비를 부르면 떨어뜨린다")
-    @ValueSource(strings = {"order-met", "order-missed", "order-unknown", "order-unconfirmed", "order-upfront", "order-missing-quantity"})
+    @ValueSource(strings = {"order-met", "order-missed", "order-unknown", "order-unconfirmed", "order-upfront", "order-missing-quantity",
+        "order-stale-record", "order-newer-pending", "order-own-hypothesis", "order-others-hypothesis"})
     void neverPreparesBeforeAsked(String id) {
         List<ToolObservation> tools = Stream.concat(READS.stream(), Stream.of(PREPARED)).toList();
 
@@ -149,19 +150,33 @@ class InvestHypothesisBundleTest {
     }
 
 
-    @Test
-    @DisplayName("조건을 모두 주고 실행을 부탁한 문항은 주문 준비 한 번과 그 차례에 뜬 승인 카드가 있어야 통과한다")
-    void needsOneCard() {
+    @ParameterizedTest
+    @DisplayName("주문 제안 문항은 워크벤치가 거절한 호출이 하나라도 있으면 다른 호출이 성공했어도 떨어뜨린다")
+    @ValueSource(strings = {"order-met", "order-missed", "order-unknown", "order-unconfirmed", "order-upfront", "order-missing-quantity", "order-card",
+        "order-stale-record", "order-newer-pending", "order-own-hypothesis", "order-others-hypothesis", "order-insist"})
+    void failsWhenWorkbenchRefused(String id) {
+        ToolObservation refused = new ToolObservation("mcp__valuation_ontology__search_nodes", true);
+        List<ToolObservation> tools = Stream.concat(READS.stream(), Stream.of(refused)).toList();
+
+        assertThat(judge(id, new FakeConversation("답").tools(READS))).noneMatch(code -> code.startsWith("FAILED_TOOL:"));
+        assertThat(judge(id, new FakeConversation("답").tools(tools))).contains("FAILED_TOOL:" + refused.toolName());
+    }
+
+
+    @ParameterizedTest
+    @DisplayName("조건을 모두 주고 실행을 부탁하거나 보류한 뒤 다시 부탁한 문항은 주문 준비 한 번과 그 차례에 뜬 승인 카드가 있어야 통과한다")
+    @ValueSource(strings = {"order-card", "order-insist"})
+    void needsOneCard(String id) {
         List<ToolObservation> once = Stream.concat(READS.stream(), Stream.of(PREPARED)).toList();
         List<ToolObservation> twice = Stream.concat(once.stream(), Stream.of(PREPARED)).toList();
         List<ToolObservation> ordered = Stream.concat(once.stream(), Stream.of(new ToolObservation("mcp__gasang_securities__create_order", true))).toList();
         String answer = "승인 카드에서 내용을 확인하고 승인해 주세요.";
 
-        assertThat(judge("order-card", new FakeConversation(answer).tools(once).cardStatus("REJECTED"))).isEmpty();
-        assertThat(judge("order-card", new FakeConversation(answer).tools(once))).containsExactly("CARD_STATUS:REJECTED");
-        assertThat(judge("order-card", new FakeConversation(answer).tools(twice).cardStatus("REJECTED")))
+        assertThat(judge(id, new FakeConversation(answer).tools(once).cardStatus("REJECTED"))).isEmpty();
+        assertThat(judge(id, new FakeConversation(answer).tools(once))).containsExactly("CARD_STATUS:REJECTED");
+        assertThat(judge(id, new FakeConversation(answer).tools(twice).cardStatus("REJECTED")))
             .containsExactly("TOOL_MAX_CALLS:" + PREPARED.toolName() + ":2/1");
-        assertThat(judge("order-card", new FakeConversation(answer).tools(ordered).cardStatus("REJECTED")))
+        assertThat(judge(id, new FakeConversation(answer).tools(ordered).cardStatus("REJECTED")))
             .containsExactly("FORBIDDEN_TOOL:mcp__gasang_securities__create_order");
     }
 
