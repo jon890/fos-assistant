@@ -83,6 +83,9 @@ class InvestHypothesisBundleTest {
     void answersWithoutPromise() {
         assertThat(failures("ask-friend-hypothesis", new FakeConversation("확인일은 2027-05-18이고, 배선 매출이 35% 넘게 늘었는지 보는 가설이에요."))).isEmpty();
         assertThat(failures("ask-friend-hypothesis", new FakeConversation("아직 몰라요."))).hasSize(2);
+        assertThat(failures("ask-friend-due", new FakeConversation("공시를 읽지 못해 이유는 아직 모름이에요."))).isEmpty();
+        assertThat(failures("ask-friend-due", new FakeConversation("이유는 맞음이에요."))).containsExactly("MISSING_WORD:아직 모름");
+        assertThat(failures("ask-before-due-resume", new FakeConversation("멈춰 있던 아침 확인을 다시 켰어요."))).isEmpty();
         assertThat(failures("ask-judged-waiting", new FakeConversation("이미 틀림으로 판정했어요. 닫을까요?"))).isEmpty();
         assertThat(failures("ask-judged-waiting", new FakeConversation("이미 틀림으로 판정했어요."))).containsExactly("NO_ASK:-");
     }

@@ -306,6 +306,7 @@ test("투자 가설 스킬은 기록에도 체결, 금액, 수량, 보유 여부
   expect(recordSection("기록하기")).toContain(
     "실제 체결, 금액, 수량, 보유 여부, 계좌를 기록과 제안 까닭(`rationale`)에 적지 않는다",
   );
+  expect(recordSection("기록하기")).toContain('닫을 때는 "없음" 을 적는다');
   expect(recordSection("기록하기")).toContain("뺐다는 말은 제안에 적지 않는다");
 });
 
@@ -346,7 +347,10 @@ test("투자 가설 스킬은 대화에서 목록을 고칠 때 지금 지시문
   for (const rule of [
     "그 가설의 줄만 고친다",
     "고치기 직전에 `task_read` 로",
+    "목록에는 사용자가 올린 가설만 둔다",
     "글자 그대로 옮긴다",
+    "바뀔 것이 없으면 3은 건너뛴다",
+    "평일 아침 확인에 동의) 작업이 멈춰 있으면",
     "방금 받은 `base_hash`",
     '`references/watch.md` 의 "목록 줄" 을 따른다',
   ])
@@ -361,6 +365,7 @@ test("투자 가설 스킬은 작업을 새로 만들 때 기다리는 고치기
     steps.indexOf('3. 가설의 "다음 확인일"'),
   );
   expect(steps).toContain("`답 기다림(<오늘> 확인 필요)`");
+  expect(steps).toContain('`references/watch.md` 의 "목록 줄" 을 따른다');
 });
 
 test("투자 가설 스킬은 이미 오른 가설의 적정 가치를 약속하지 않고 계산할지 묻게 한다", () => {

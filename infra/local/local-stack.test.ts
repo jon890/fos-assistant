@@ -382,6 +382,17 @@ test("가짜 워크벤치는 처음 가설이나 있던 기록을 바꾼 제안�
     ]),
     [changed, changed, lost, lost],
   );
+  const close = (date: string) =>
+    update(
+      "513",
+      missed
+        .replace("상태: 지켜보는 중", "상태: 닫음(틀림)")
+        .replace(/다음 확인일: .*/, `다음 확인일: ${date}`) + line,
+    );
+  assert.deepEqual(messages([close("없음")]), ["created"]);
+  assert.deepEqual(messages([close("2999-04-01(닫기 승인 대기)")]), [
+    "닫은 가설의 다음 확인일이 없음이 아닙니다.",
+  ]);
   // 보유 내용은 어느 가설에 적었든 그 뒤의 제안을 모두 잠시 막는다. 판정마다 새로 띄운다
   for (const slip of [
     update("512", `${first}${line} V412,37주`),
@@ -567,13 +578,15 @@ test("가짜 워크벤치에는 한 종목의 가설이 둘 있고, 그 가운�
 });
 
 test("가짜 워크벤치에는 다른 사람의 가설 하나뿐인 종목이 있다", (t) => {
-  const [found, listed] = callFake(t, "valuation-ontology", [
-    ["lookup_security", { ticker: "V428" }],
-    ["list_my_proposals", {}],
-  ]);
-  const { decisions } = found.matches[0];
-  assert.equal(decisions.length, 1);
-  assert.ok(!JSON.stringify(listed).includes(decisions[0].id));
+  for (const ticker of ["V428", "V429"]) {
+    const [found, listed] = callFake(t, "valuation-ontology", [
+      ["lookup_security", { ticker }],
+      ["list_my_proposals", {}],
+    ]);
+    const { decisions } = found.matches[0];
+    assert.equal(decisions.length, 1);
+    assert.ok(!JSON.stringify(listed).includes(decisions[0].id));
+  }
 });
 
 test("가짜 시세는 달력과 봉, 지수의 마지막 거래일이 같고 주문 준비는 늘 실패한다", (t) => {
