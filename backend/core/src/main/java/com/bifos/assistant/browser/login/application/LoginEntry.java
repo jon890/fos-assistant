@@ -442,6 +442,9 @@ final class LoginEntry {
     /** 사람이 원격 화면을 열었다. 앞서 의심한 값은 화면에서 단계가 넘어가도 그대로 의심한다. */
     void screenOpened() {
         screenUsed = true;
+        if (provider != null) {
+            provider.screenUsed = true;
+        }
         firstWaiting = false;
         valuesDoubted |= !accepted();
     }
@@ -769,6 +772,15 @@ final class LoginEntry {
             return provider.returnedSite != null ? provider.returnedSite : site;
         }
         return provider != null && provider.account != null ? provider.accountSite : site;
+    }
+
+
+    /**
+     * 그 호스트의 화면에 아이디와 비밀번호를 받거나 넣어도 되는가. 새로 연 계정 로그인 탭이 그 계정 사이트에 있거나, 원래 사이트의 화면일 때만 참이다. 카드가 칸을
+     * 보일지와 카드로 받은 값, 저장값을 넣을지가 모두 이 답을 쓴다.
+     */
+    boolean takesValues(String host) {
+        return (provider == null || !provider.notFresh()) && LoginSites.belongs(host, workingSite());
     }
 
 
