@@ -180,6 +180,7 @@ from .hooks import (
     REQUIRED_TOOLS,
     SKILL_MANAGE_MESSAGE,
     SKILL_MANAGE_TOOL,
+    TOOLLESS_MESSAGE,
     TOOL_PREFIX,
     _control_plane_context,
     _delegate_images_allowed,
