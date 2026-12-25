@@ -15,6 +15,7 @@ import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.application.dto.SiteLoggedIn;
+import com.bifos.assistant.connector.action.application.port.LoginCardChoices;
 import com.bifos.assistant.connector.action.application.port.SiteChangeRequests;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
@@ -95,10 +96,11 @@ class BrowserLoginRequesterTest {
     private final ServiceConnectTabs connectTabs = mock(ServiceConnectTabs.class);
     private final LoginPages pages = mock(LoginPages.class);
     private final SiteChangeRequests siteChanges = mock(SiteChangeRequests.class);
+    private final LoginCardChoices choices = mock(LoginCardChoices.class);
     private final ConnectorActionSignals signals = new ConnectorActionSignals(events, notifications, conversations);
     private final BrowserLoginRequester requester = new BrowserLoginRequester(actions, executions, conversations, events,
         Clock.fixed(Instant.parse("2026-12-02T00:00:00Z"), ZoneOffset.UTC), relogin, logins, alerts, transactions, bodies, connectTabs, pages,
-        new HandoffOpenings(actions, signals, notifications, conversations, mock(BrowserHumanHold.class)), siteChanges, cardKeys());
+        new HandoffOpenings(actions, signals, notifications, conversations, mock(BrowserHumanHold.class)), siteChanges, cardKeys(), choices);
     private final AtomicReference<ConnectorAction> saved = new AtomicReference<>();
 
     private final AgentExecution origin = mock(AgentExecution.class);
@@ -466,6 +468,19 @@ class BrowserLoginRequesterTest {
         verify(siteChanges).replaceSameSite(OWNER, open, saved.get());
         verify(bodies).guideHandoff(saved.get(), "카카오톡으로 온 확인을 눌러 주세요");
         verify(notifications).notify(eq(OWNER.id()), any(), eq(HandoffNeed.LOGIN.title()), any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("로그인 카드를 저장하기 전에 그 하위 작업의 상품 카드를 로그인 뒤 이어 갈 수 있는 상태로 맞춘다")
+    void preparesChoiceBeforeCard() {
+        when(relogin.attempt(browser(OWNER.id()), "TAB1", ORIGIN)).thenReturn(Relogin.skipped("kakao.com"));
+
+        requester.requestLogin(OWNER, ORIGIN, "TAB1", null);
+
+        var order = inOrder(choices, actions);
+        order.verify(choices).opening(origin);
+        order.verify(actions).saveAndFlush(any());
     }
 
 

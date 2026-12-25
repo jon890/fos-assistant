@@ -561,6 +561,15 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
     int deleteAllOfUser(@Param("userId") Long userId);
 
 
+    /** 그 하위 작업의 실행(그 안에서 맡긴 실행 포함)이 띄운 로그인 카드가 아직 열려 있는가. 승인한 실행이 로그인에서 멈춘 줄은 세지 않는다. */
+    @Query("""
+            select count(a) > 0 from ConnectorAction a
+            where a.userId = :userId and a.status is null and a.handoff.need = LOGIN and a.handoff.closedAt is null
+              and exists (select e.id from AgentExecution e where e.id = a.originExecutionId and e.subtaskId = :subtaskId)
+            """)
+    boolean existsOpenLoginOfSubtask(@Param("userId") Long userId, @Param("subtaskId") Long subtaskId);
+
+
     /**
      * 그 사용자의 Control Plane 동작 가운데 그 도구의 열린 넘기기 줄이다. 대화에서 부탁한 사이트 연결이 같은 사이트의 열린 카드를 찾는다
      * (chat-service-connection 설계 「PR2 연결 도구」 의 4). 오래된 것부터다.
