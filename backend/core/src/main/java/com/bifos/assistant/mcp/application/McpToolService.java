@@ -166,7 +166,7 @@ public class McpToolService {
     public Map<String, Object> onlyLinkedRecordInResultAnswer() {
         return failure(ToolFailureText.alternative(
             "맡긴 일의 결과를 전하는 답에서는 딸린 기록 묶음만 knowledge_write 로 새로 쓰거나 고칠 수 있다. 보관하거나 옛 문서를 대신하지 못하고, 다른 문서와 기억은 쓰지 못한다.",
-            "묶음이면 replaces 없이 knowledge_write 로 쓴다. 그 밖의 것은 쓰지 않고, 저장하거나 고치거나 지우지 않았다고 답에 적는다"));
+            "묶음이면 replaces 없이 knowledge_write 로 쓴다. 그 밖의 것은 쓰지 않고, 일의 결과에 카드에서 저장했다고 적힌 것 밖에는 저장하거나 고치거나 지우지 않았다고 답에 적는다"));
     }
 
 
