@@ -148,7 +148,7 @@ public class AgentExecution {
 
     /**
      * 사용자가 없을 때 돌아 바깥 서비스를 보기만 하는 실행인가. 시작할 때 앞 실행의 값을 물려받아 한 번만 적는다. 이 칸이 생기기 전의 실행은 비어 있어, 읽는 곳은
-     * {@code UnattendedOrigins.viewOnly} 를 쓴다. 지시문을 고르는 데만 쓰고 도구를 막는 데는 쓰지 않는다.
+     * {@code UnattendedOrigins.viewOnly} 를 쓴다. 지시문을 고르고, 연결 도구의 쓰기를 막는 데 쓴다.
      */
     @Column(name = "view_only", updatable = false)
     private Boolean viewOnly;

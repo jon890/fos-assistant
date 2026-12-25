@@ -7,7 +7,8 @@ import lombok.NoArgsConstructor;
  * 사용자가 없을 때 도는 실행의 기준이다(ADR-20261203 / unattended-tools 의 2026-12-23 개정). 예약 작업, 먼저 살펴보기, 아침 브리핑과 그 실행들이 맡긴 하위 실행이
  * 이 글 하나를 함께 받는다. 실행마다의 지시에는 이 기준을 되풀이하지 않는다.
  *
- * <p>보는 일인지는 모델이 판단한다. 서버는 도구 이름이나 화면으로 다시 판단하지 않는다.
+ * <p>브라우저, 셸, 코드로 하는 일이 보는 일인지는 모델이 판단하고 서버는 화면으로 다시 판단하지 않는다. 연결 도구의 쓰기는 서버도 도구 선언을 보고
+ * 거절한다({@code ToolPolicyDecision}).
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class UnattendedInstructions {
