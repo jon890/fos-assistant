@@ -224,7 +224,7 @@ public class WorkViews {
 
 
     /** 줄을 도구가 돌려줄 모양으로 바꾼다. 끝남인 줄의 결과는 다른 에이전트가 쓴 글이라 늘 감싼다. */
-    List<WorkLine> lines(Collection<DelegatedSubtask> rows, int resultMaxChars) {
+    public List<WorkLine> lines(Collection<DelegatedSubtask> rows, int resultMaxChars) {
         Map<Long, Agent> owners = agents.byIds(rows.stream().map(DelegatedSubtask::agentId).distinct().toList());
         return rows.stream()
             .map(row -> new WorkLine(
@@ -293,7 +293,7 @@ public class WorkViews {
 
 
     /** 결과 실행의 답과, 그 뒤에 끝난 그 하위 작업 안의 위임 답이다. 결과 실행이 없으면 빈 글이다. */
-    String resultOf(DelegatedSubtask subtask) {
+    public String resultOf(DelegatedSubtask subtask) {
         AgentExecution result = subtask.resultExecutionId() == null
             ? null
             : executions.findById(subtask.resultExecutionId()).orElse(null);
@@ -319,7 +319,7 @@ public class WorkViews {
      *
      * @return 남은 까닭이 없으면 빈 값
      */
-    Optional<String> failureOf(DelegatedSubtask row, int maxChars) {
+    public Optional<String> failureOf(DelegatedSubtask row, int maxChars) {
         Optional<String> cause = attemptFailure(row, maxChars);
         Optional<String> note = waits.failureResultReason(row.id(), row.queuedAt());
         String blocked = siteBlocked(row) ? SITE_BLOCKED_NOTE : null;
@@ -329,13 +329,13 @@ public class WorkViews {
 
 
     /** 이번 지시 뒤에 사용자가 끝냄이나 그만둠으로 닫은 결제의 사실이다. 끝난 줄의 결과 글과 뒤 작업이 받는 앞 결과에 덧붙인다. 실패한 줄은 {@link #failureOf} 가 같은 글을 준다. */
-    Optional<String> endedPayment(DelegatedSubtask row) {
+    public Optional<String> endedPayment(DelegatedSubtask row) {
         return waits.endedPayment(row.id(), row.queuedAt());
     }
 
 
     /** 끝남인 줄의 결과에 덧붙이는 결제의 사실이다. 완료를 확인한 결제와 사용자가 닫은 결제다. 맡은 에이전트의 마지막 답에 빠져도 비서가 받는다. */
-    Optional<String> paymentFacts(DelegatedSubtask row) {
+    public Optional<String> paymentFacts(DelegatedSubtask row) {
         return Stream.of(waits.confirmedPayment(row.id(), row.queuedAt()), endedPayment(row)).flatMap(Optional::stream)
             .reduce((left, right) -> left + "\n" + right);
     }
@@ -345,7 +345,7 @@ public class WorkViews {
      * 그 줄의 지금(마지막) 실행이 사이트가 막아 멈췄다고 보고했는가. 막혔는지는 화면을 본 에이전트가 보고의 칸으로 정하고, 서버는 결과 글을 읽어 짐작하지 않는다
      * (docs/features/agent/multi-task-card/design.md 의 「실패한 하위 작업 다시 하기」).
      */
-    boolean siteBlocked(DelegatedSubtask row) {
+    public boolean siteBlocked(DelegatedSubtask row) {
         return report(row).filter(found -> found.siteBlocked() && Objects.equals(found.executionId(), row.currentExecutionId())).isPresent();
     }
 
@@ -385,7 +385,7 @@ public class WorkViews {
 
 
     /** 결과 글을 상한에서 자르고 잘렸다고 적는다. */
-    static String clip(String text, int maxChars) {
+    public static String clip(String text, int maxChars) {
         if (text.length() <= maxChars) {
             return text;
         }

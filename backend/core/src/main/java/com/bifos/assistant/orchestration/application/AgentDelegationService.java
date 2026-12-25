@@ -9,10 +9,8 @@ import com.bifos.assistant.orchestration.application.dto.DelegationStop;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
-import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.orchestration.application.dto.DelegationResult.Failure;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.proactive.check.application.port.BriefingDelegateGuides;
@@ -34,9 +32,9 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.locks.ReentrantLock;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -48,6 +46,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 이 패키지는 {@code mcp} 의 타입을 import 하지 않는다. {@code mcp} 가 요청자와 origin 실행을 풀어 넘긴다.
  */
 @Service
+@RequiredArgsConstructor
 @Slf4j
 public class AgentDelegationService {
 
@@ -55,7 +54,7 @@ public class AgentDelegationService {
     private static final Duration STOP_WAIT = Duration.ofSeconds(5);
 
     /** 맡기는 글 끝에 붙인다. 하위 작업이 아닌 맡긴 실행도 사용자에게 물으면 하위 작업이 되어 열린 연결 카드를 기다린다(docs/features/agent/multi-task-card/design.md 의 「필요 없는 연결 카드」). */
-    static final String CONNECTION_NOTE = "도구가 연결이 필요하다며 멈췄지만 그 연결 없이도 맡은 일을 할 수 있으면, 답을 쓰기 전에 agent_report 를 "
+    public static final String CONNECTION_NOTE = "도구가 연결이 필요하다며 멈췄지만 그 연결 없이도 맡은 일을 할 수 있으면, 답을 쓰기 전에 agent_report 를 "
         + "summary 와 connection_not_needed true 로 한 번 부른다. 부르지 않으면 사용자가 연결할 때까지 일이 멈춘다. "
         + "그 연결이 꼭 필요하거나 연결 때문에 멈춘 도구가 없으면 부르지 않는다. 결과는 답 글로 돌려준다.";
 
@@ -77,38 +76,6 @@ public class AgentDelegationService {
 
     /** 브리핑 설정을 가진 {@code task} 가 구현한다. 그 구현의 의존이 이 서비스에 기대도 순환하지 않게 부를 때 꺼낸다. */
     private final ObjectProvider<BriefingDelegateGuides> delegateGuides;
-
-
-    public AgentDelegationService(
-        AgentService agents,
-        AgentExecutionRepository executions,
-        ExecutionDeliveryWriter deliveryWriter,
-        ChildExecutionRunner children,
-        ConversationRepository conversations,
-        LiveProperties<DelegationProperties> properties,
-        TurnCancellation turns,
-        AgentRuntimes runtimes,
-        ApplicationEventPublisher events,
-        ProactiveCheckGuard checkGuard,
-        Clock clock,
-        BackgroundTasks backgroundTasks,
-        SubtaskExecutionRepository subtaskExecutions,
-        UserExecutionLimiter limiter,
-        ObjectProvider<BriefingDelegateGuides> delegateGuides) {
-        this.agents = agents;
-        this.executions = executions;
-        this.deliveryWriter = deliveryWriter;
-        this.children = children;
-        this.conversations = conversations;
-        this.properties = properties;
-        this.checkGuard = checkGuard;
-        this.clock = clock;
-        this.backgroundTasks = backgroundTasks;
-        this.subtaskExecutions = subtaskExecutions;
-        this.limiter = limiter;
-        this.delegateGuides = delegateGuides;
-        this.runs = new DelegationRuns(children, turns, runtimes, events, checkGuard, agents);
-    }
 
 
     /**
@@ -169,13 +136,13 @@ public class AgentDelegationService {
 
 
     /** 위임 실행과 전체 한도다. 스킬 맡기기({@link SkillDelegations})가 같은 한도를 쓴다. */
-    DelegationRuns runs() {
+    public DelegationRuns runs() {
         return runs;
     }
 
 
     /** 이 서버가 돌리는 위임 실행이다. 없으면 null 이다. {@link DelegationWaiter} 가 끝나기를 기다릴 때 쓴다. */
-    RunningDelegation running(Long executionId) {
+    public RunningDelegation running(Long executionId) {
         return runs.find(executionId);
     }
 

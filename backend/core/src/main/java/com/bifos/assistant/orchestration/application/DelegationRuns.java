@@ -31,13 +31,17 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.stereotype.Component;
 
 /** 위임 실행의 등록, 중지와 종료 정리 및 서버 전체 실행 자리를 함께 소유한다. */
+@Component
+@RequiredArgsConstructor
 @Slf4j
-final class DelegationRuns {
+public class DelegationRuns {
 
     private final ChildExecutionRunner children;
     private final TurnCancellation turns;
@@ -53,28 +57,12 @@ final class DelegationRuns {
     private final DelegationSlots activeDelegations = new DelegationSlots();
 
 
-    DelegationRuns(
-        ChildExecutionRunner children,
-        TurnCancellation turns,
-        AgentRuntimes runtimes,
-        ApplicationEventPublisher events,
-        ProactiveCheckGuard checkGuard,
-        AgentService agents) {
-        this.children = children;
-        this.turns = turns;
-        this.runtimes = runtimes;
-        this.events = events;
-        this.checkGuard = checkGuard;
-        this.agents = agents;
-    }
-
-
-    boolean tryAcquire(int maxActive) {
+    public boolean tryAcquire(int maxActive) {
         return activeDelegations.tryAcquire(maxActive);
     }
 
 
-    void release() {
+    public void release() {
         activeDelegations.release();
     }
 
@@ -97,7 +85,7 @@ final class DelegationRuns {
      * 가상 스레드에서 위임을 돌리고 어떤 경로로 끝나도 자리를 돌려준다.
      * 살펴보기가 줄을 만들기 전에 끝나면 {@code CHECK_LIMIT} 로 거절한다. 일로 올라온 실행은 원래 turn 중지에서 뗀다.
      */
-    void run(
+    public void run(
         CurrentUser user,
         Conversation conversation,
         AgentExecution origin,
@@ -120,7 +108,7 @@ final class DelegationRuns {
      * 시도가 바뀐 session 을 읽게 한다. 실행 줄을 만들지 못했으면 부르지 않는다
      * @param known 부모와 상관없이 부르는 쪽이 아는 출처. 거짓인 값은 부모의 값을 물려받는다
      */
-    void run(
+    public void run(
         CurrentUser user,
         Conversation conversation,
         AgentExecution origin,
@@ -214,7 +202,7 @@ final class DelegationRuns {
      * @param evaluation 품질 평가가 만든 예약 작업이 부른다
      * @param onRowCreated 실행 줄이 생긴 직후, 기다리는 쪽을 깨우기 전에 부른다. 질문을 잇는 일 같은 것을 한다
      */
-    void runUnparented(
+    public void runUnparented(
         CurrentUser user,
         Conversation conversation,
         Agent agent,
@@ -236,7 +224,7 @@ final class DelegationRuns {
      *
      * @param known 부르는 쪽이 아는 출처. 실행 줄에 적을 값이다
      */
-    void runUnparented(
+    public void runUnparented(
         CurrentUser user,
         Conversation conversation,
         Agent agent,
@@ -372,14 +360,14 @@ final class DelegationRuns {
     }
 
 
-    String taskOf(Long executionId) {
+    public String taskOf(Long executionId) {
         RunningDelegation delegation = find(executionId);
         return delegation == null ? "" : delegation.task();
     }
 
 
     /** 올라온 일의 실행은 원래 turn 중지에서 뗀다. */
-    void detachFromTurn(AgentExecution top, List<AgentExecution> tree) {
+    public void detachFromTurn(AgentExecution top, List<AgentExecution> tree) {
         for (Long id : idsUnder(top.id(), tree)) {
             RunningDelegation delegation = find(id);
             if (delegation != null) {
@@ -394,7 +382,7 @@ final class DelegationRuns {
 
 
     /** 이 서버가 돌리는 실행이면 중지 표시만 켠다. Hermes 에 보내지 않는다. 루트 잠금 안에서 부른다. */
-    void markStopping(AgentExecution execution) {
+    public void markStopping(AgentExecution execution) {
         RunningDelegation delegation = find(execution.id());
         if (delegation != null) {
             delegation.requestStop();
@@ -403,7 +391,7 @@ final class DelegationRuns {
 
 
     /** 그 실행이 이 서버에서 돌고 중지 표시가 켜졌는가. 그만두는 중인 실행이 새로 맡기지 못하게 한다. */
-    boolean stopping(AgentExecution execution) {
+    public boolean stopping(AgentExecution execution) {
         RunningDelegation delegation = find(execution.id());
         return delegation != null && delegation.stopRequested();
     }
@@ -425,7 +413,7 @@ final class DelegationRuns {
 
 
     /** 실행 자신과 부모 사슬로 이어지는 자손의 번호다. 형제 실행은 포함하지 않는다. */
-    static Set<Long> idsUnder(Long executionId, List<AgentExecution> tree) {
+    public static Set<Long> idsUnder(Long executionId, List<AgentExecution> tree) {
         Set<Long> inside = new HashSet<>(Set.of(executionId));
         for (boolean grew = true; grew;) {
             grew = false;
@@ -474,7 +462,7 @@ final class DelegationRuns {
     }
 
 
-    static boolean isUserBusy(RuntimeException failure) {
+    public static boolean isUserBusy(RuntimeException failure) {
         return failure instanceof ApiException api && api.code() == ErrorCode.USER_BUSY;
     }
 

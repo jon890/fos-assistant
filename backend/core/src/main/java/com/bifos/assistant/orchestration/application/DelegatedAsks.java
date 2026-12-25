@@ -235,7 +235,7 @@ public class DelegatedAsks implements WaitingAsksSource, PromotedWorkMemory {
 
 
     /** 기다리는 실행과 그 아래 실행이 올린 질문만 확인한다. 같은 하위 작업의 다른 가지는 기다림을 풀지 않는다. */
-    boolean askingUnder(AgentExecution execution) {
+    public boolean askingUnder(AgentExecution execution) {
         return execution != null && askingUnder(execution.id(), execution.treeRootId());
     }
 

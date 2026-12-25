@@ -79,7 +79,7 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
 
 
     /** 일 하나를 저장한다. 차례 정하기는 {@link SubtaskScheduler#create} 가 한다. */
-    Long save(
+    public Long save(
         Long userId, Long conversationId, Long originExecutionId, Long questionMessageId, String createKey,
         List<NewSubtask> steps, String workTitle) {
         WorkStepOrder.requireOrdered(steps);
@@ -94,7 +94,7 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
 
 
     /** 그 요청이 저장하거나 고친 하위 작업 번호다. 새 줄은 만든 키, 고친 줄은 고친 키의 순번 순이다. */
-    List<Long> savedIds(String createKey, Long workId) {
+    public List<Long> savedIds(String createKey, Long workId) {
         Map<Integer, Long> byPosition = new TreeMap<>();
         String prefix = createKey + ":";
         for (DelegatedSubtask row : subtasks.findByWorkIdOrderBySeqAsc(workId)) {
@@ -523,7 +523,7 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
      *
      * @return 이 호출이 일을 마무리했다
      */
-    boolean settleWorkLocked(Long workId, Instant now) {
+    public boolean settleWorkLocked(Long workId, Instant now) {
         return settleWorkLocked(workId, now, false);
     }
 

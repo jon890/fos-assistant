@@ -23,6 +23,7 @@ import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
 import com.bifos.assistant.orchestration.application.AgentDelegationService;
 import com.bifos.assistant.orchestration.application.ChildExecutionRunner;
+import com.bifos.assistant.orchestration.application.DelegationRuns;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
 import com.bifos.assistant.orchestration.application.dto.DelegationResult;
 import com.bifos.assistant.orchestration.domain.ChildResult;
@@ -111,8 +112,9 @@ class AgentDelegationServiceRaceTest {
     /** 서버 전체 한도를 1 로 둬, 거절한 요청이 자리를 돌려주지 않고 남기면 다음 요청이 BUSY 가 된다. */
     @SuppressWarnings("unchecked")
     private AgentDelegationService service(BackgroundTasks backgroundTasks) {
+        AgentService agents = mock(AgentService.class);
         return new AgentDelegationService(
-            mock(AgentService.class),
+            agents,
             executions,
             mock(ExecutionDeliveryWriter.class),
             children,
@@ -129,13 +131,12 @@ class AgentDelegationServiceRaceTest {
                     return DelegationProperties.class;
                 }
             },
-            mock(TurnCancellation.class),
-            TestAgentRuntimes.hermes(mock(HermesRunsClient.class)),
-            events,
             checkGuard,
             Clock.systemUTC(),
             backgroundTasks,
-            mock(SubtaskExecutionRepository.class), mock(UserExecutionLimiter.class), mock(ObjectProvider.class));
+            mock(SubtaskExecutionRepository.class), mock(UserExecutionLimiter.class),
+            new DelegationRuns(children, mock(TurnCancellation.class), TestAgentRuntimes.hermes(mock(HermesRunsClient.class)), events, checkGuard, agents),
+            mock(ObjectProvider.class));
     }
 
 

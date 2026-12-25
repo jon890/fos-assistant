@@ -462,13 +462,13 @@ public class SubtaskScheduler {
 
 
     /** 그 줄들의 시작을 붙잡는다. 고친 줄의 옛 넘기기와 승인을 정리하기 전에 부른다. */
-    void holdStart(Collection<Long> subtaskIds) {
+    public void holdStart(Collection<Long> subtaskIds) {
         subtaskIds.forEach(id -> held.merge(id, 1, Integer::sum));
     }
 
 
     /** 붙잡은 시작을 놓는다. 부르는 쪽이 이어서 차례를 정한다. */
-    void releaseStart(Collection<Long> subtaskIds) {
+    public void releaseStart(Collection<Long> subtaskIds) {
         subtaskIds.forEach(id -> held.computeIfPresent(id, (key, count) -> count > 1 ? count - 1 : null));
     }
 
