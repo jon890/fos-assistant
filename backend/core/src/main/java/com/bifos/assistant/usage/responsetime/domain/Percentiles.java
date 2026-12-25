@@ -1,4 +1,4 @@
-package com.bifos.assistant.usage.responsetime.application.dto;
+package com.bifos.assistant.usage.responsetime.domain;
 
 import java.util.ArrayList;
 import java.util.Collection;

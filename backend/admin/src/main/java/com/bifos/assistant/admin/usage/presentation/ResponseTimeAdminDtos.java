@@ -2,8 +2,8 @@ package com.bifos.assistant.admin.usage.presentation;
 
 import com.bifos.assistant.usage.responsetime.application.dto.ResponseTimeBundle;
 import com.bifos.assistant.usage.responsetime.application.dto.ResponseTimeKindBundles;
-import com.bifos.assistant.usage.responsetime.application.dto.Percentiles;
-import com.bifos.assistant.usage.responsetime.application.dto.RoundTripSummary;
+import com.bifos.assistant.usage.responsetime.domain.Percentiles;
+import com.bifos.assistant.usage.responsetime.domain.RoundTripSummary;
 import java.time.LocalDate;
 import java.util.List;
 import lombok.AccessLevel;

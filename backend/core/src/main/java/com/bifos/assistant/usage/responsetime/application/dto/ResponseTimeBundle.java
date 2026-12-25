@@ -1,5 +1,7 @@
 package com.bifos.assistant.usage.responsetime.application.dto;
 
+import com.bifos.assistant.usage.responsetime.domain.Percentiles;
+import com.bifos.assistant.usage.responsetime.domain.RoundTripSummary;
 import java.time.LocalDate;
 
 /**
