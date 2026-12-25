@@ -76,8 +76,10 @@ final class ProviderStage {
     LoginTab found;
     /** 계정 로그인 탭에서 마지막으로 판단한 화면의 호스트다. 넘어가는 중인 화면은 적지 않는다. 카드가 보일 도메인을 이 주소로 정한다. */
     String screenHost;
-    /** 간편 로그인 단추를 누른 뒤 사람이 원격 화면을 열었다. 그 뒤로는 사람이 진행한 로그인을 잃지 않게 서버가 탭을 다시 열지 않는다. */
+    /** 간편 로그인 단추를 누른 뒤 사람이 원격 화면을 열었거나 "직접 할게요" 로 브라우저를 가져갔다. 그 뒤로는 사람이 진행한 로그인을 잃지 않게 서버가 탭을 다시 열지 않는다. */
     boolean screenUsed;
+    /** 단추를 누르기 전에 사람이 원격 화면에 마지막으로 입력한 시각이다. 그 뒤로 달라졌으면 사람이 다른 화면에서 이 로그인을 직접 넣는 중일 수 있다. */
+    Optional<Instant> inputBefore = Optional.empty();
     /** 이 흐름에서 계정 로그인 칸에 값을 넣었다. 저장값을 다시 넣지 않는다. */
     boolean filled;
     /** 계정 단계가 있었다. 다른 등록 도메인의 최상위 문서 요청을 봤거나 팝업이 1초 안에 닫혔다(설계 「계정 쪽이 이미 로그인돼 있을 때」). */
@@ -112,11 +114,25 @@ final class ProviderStage {
                 // 앞서 그 계정으로 통과한 값이 있고, 다시 들른 계정 화면에는 같은 아이디만 냈다. 통과한 값을 그대로 둔다
                 return;
             }
+            if (received.refused() && login != null && login.passed() && !login.covers(received)) {
+                // 다시 들른 계정 화면이 받지 않은 값은 앞서 통과한 값과 다르다. 통과한 값을 그대로 둔다
+                return;
+            }
             ReceivedLogin joined = received.after(login);
             wipe();
             savedUsed = false;
             login = joined;
             saveable = !newPassword && joined.whole();
+        }
+
+
+        /** 이 사이트가 그 값을 틀렸다고 했다. 앞서 통과한 값과 같으면 바로 틀림으로 적는다. 뒤에 다른 값을 내도 틀렸다고 나온 값이 통과한 값으로 남지 않는다. */
+        void wrong(ReceivedLogin refused) {
+            if (login != null && login.covers(refused)) {
+                ReceivedLogin before = login;
+                login = before.answered(ReceivedLogin.State.WRONG);
+                before.wipe();
+            }
         }
 
 
@@ -144,6 +160,13 @@ final class ProviderStage {
         AccountRow row = row(received.site());
         row.receive(received, newPassword);
         row.typed = true;
+    }
+
+
+    /** 그 값을 낸 아이디까지 붙인 사본이다. 비밀번호만 냈으면 그 계정 사이트의 자리에 있는 아이디를 잇는다. */
+    ReceivedLogin withAccountUsername(ReceivedLogin submitted) {
+        AccountRow row = accounts.get(submitted.site());
+        return submitted.after(submitted.username() == null && row != null ? row.login : null);
     }
 
 
