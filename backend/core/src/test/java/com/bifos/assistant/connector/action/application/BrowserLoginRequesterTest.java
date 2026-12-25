@@ -1012,7 +1012,7 @@ class BrowserLoginRequesterTest {
 
         assertThat(requester.requestLogin(OWNER, ORIGIN, "TAB1", null, true, false, false).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
 
-        verify(entrance, never()).enter(any(), any(), any(), any(), any());
+        verify(entrance, never()).enter(any(), any(), any(), any());
     }
 
 

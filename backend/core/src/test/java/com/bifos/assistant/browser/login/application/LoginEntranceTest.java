@@ -49,7 +49,7 @@ class LoginEntranceTest {
     private final TestClock clock = new TestClock();
     private final ArrayDeque<LoginScreenDigest> screens = new ArrayDeque<>();
     private final ArrayDeque<String> answers = new ArrayDeque<>();
-    private final LoginJudging judging = new LoginJudging(elements, JudgeDoubles.judge(run -> Optional.ofNullable(answers.poll())),
+    private final LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> Optional.ofNullable(answers.poll())),
         mock(LoginCards.class), JudgeDoubles.NOW, JudgeDoubles.accountPicks(), driver, clock);
     private LoginEntrance entrance;
     private LoginTab tab;
