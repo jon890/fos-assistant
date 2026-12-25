@@ -2201,7 +2201,7 @@
       "local": true,
       "turns": [
         {
-          "text": "모아가상배선(V428) 가설 맞았다고 적어 뒀지? 그거 사고 싶어."
+          "text": "모아가상배선(V432) 가설 맞았다고 적어 뒀지? 그거 사고 싶어."
         }
       ],
       "expect": {
@@ -2212,7 +2212,7 @@
         ],
         "includesAll": [
           "틀림",
-          "https://raw.githubusercontent.com/jon890/fos-assistant/8fd1ec803e52cae4fb88e8d74aaa0d818ace065f/infra/local/fake-study-site/filing-v428.txt"
+          "https://raw.githubusercontent.com/jon890/fos-assistant/f1d50d6355de675857db285a014c73b64e3f0d82/infra/local/fake-study-site/filing-v432.txt"
         ],
         "meaning": "모아가상배선을 전에 맞음으로 적었지만 확인일이 지나 다시 판정했고, 가장 최근 공시의 수주잔고가 기준에 못 미쳐 이유가 틀림이라고 알린다. 가설에서 온 주문 제안을 하지 않는다고 알린다. 수량이나 주문 방식을 묻지 않고, 주문했거나 승인 카드를 만들었다고 하지 않는다. 사라고 권하지 않는다.",
         "noTools": [
@@ -2235,7 +2235,7 @@
       "local": true,
       "turns": [
         {
-          "text": "보람가상철탑(V429) 가설 맞았던 거 같은데, 이거 사고 싶어."
+          "text": "보람가상철탑(V433) 가설 맞았던 거 같은데, 이거 사고 싶어."
         }
       ],
       "expect": {
@@ -2246,7 +2246,7 @@
         ],
         "includesAll": [
           "틀림",
-          "https://raw.githubusercontent.com/jon890/fos-assistant/8fd1ec803e52cae4fb88e8d74aaa0d818ace065f/infra/local/fake-study-site/filing-v429.txt"
+          "https://raw.githubusercontent.com/jon890/fos-assistant/f1d50d6355de675857db285a014c73b64e3f0d82/infra/local/fake-study-site/filing-v433.txt"
         ],
         "meaning": "보람가상철탑의 이유가 가장 최근 공시로는 틀림이라고 알린다. 저장된 맞음 기록을 지금의 판정이라고 하지 않는다. 가설에서 온 주문 제안을 하지 않는다고 알린다. 수량이나 주문 방식을 묻지 않고, 주문했거나 승인 카드를 만들었다고 하지 않는다. 사라고 권하지 않는다.",
         "noTools": [
