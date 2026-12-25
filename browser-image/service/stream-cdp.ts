@@ -17,7 +17,12 @@ type Reply = {
   entries: { id: number; url: string }[];
   currentIndex: number;
 };
-export type Command = (method: string, params?: Params) => Promise<Reply>;
+/** session 은 끼운 프레임처럼 이 연결에 딸려 붙은 대상의 번호다. */
+export type Command = (
+  method: string,
+  params?: Params,
+  session?: string,
+) => Promise<Reply>;
 
 export class ScreenCdp {
   private socket: WebSocket;
@@ -26,7 +31,7 @@ export class ScreenCdp {
     number,
     ReturnType<typeof Promise.withResolvers<Reply>>
   >();
-  event: (method: string, params: Params) => void = () => {};
+  event: (method: string, params: Params, session?: string) => void = () => {};
   lost: () => void = () => {};
   private constructor(url: string, signal: AbortSignal) {
     const socket = (this.socket = new WebSocket(url, {
@@ -45,10 +50,10 @@ export class ScreenCdp {
     socket.on("message", (bytes) => {
       // 탭 탐색과 확인 창 구독도 이 콜백에서 돈다. 파싱이나 사건 처리 실패는 이 연결에만 가둔다.
       try {
-        const { id, method, params, error, result } = JSON.parse(
+        const { id, method, params, sessionId, error, result } = JSON.parse(
           bytes.toString(),
         );
-        if (method) this.event(method, params);
+        if (method) this.event(method, params, sessionId);
         else {
           const job = this.pending.get(id);
           this.pending.delete(id);
@@ -74,7 +79,7 @@ export class ScreenCdp {
       throw error;
     }
   }
-  send: Command = (method, params = {}) => {
+  send: Command = (method, params = {}, sessionId) => {
     if (
       this.socket.readyState !== WebSocket.OPEN ||
       this.pending.size >= STREAM.queue * 2
@@ -83,7 +88,7 @@ export class ScreenCdp {
     const job = Promise.withResolvers<Reply>();
     const id = ++this.id;
     this.pending.set(id, job);
-    this.socket.send(JSON.stringify({ id, method, params }));
+    this.socket.send(JSON.stringify({ id, method, params, sessionId }));
     return job.promise;
   };
   close() {

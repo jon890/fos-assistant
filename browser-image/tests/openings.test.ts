@@ -14,22 +14,29 @@ function setup() {
   const sent: string[] = [];
   const wires: ScreenCdp[] = [];
   let closed = 0;
-  const openings = new Openings(async () => {
-    const wire = {
-      lost: () => {},
-      event: () => {},
-      close: () => void closed++,
-      send: (method: string) => {
-        sent.push(method);
-        // 이동은 끝날 때까지 답하지 않는다
-        return method === "Page.navigate"
-          ? new Promise(() => {})
-          : Promise.resolve({});
-      },
-    } as unknown as ScreenCdp;
-    wires.push(wire);
-    return wire;
-  });
+  const page = { sending: false, stopped: 0 };
+  const openings = new Openings(
+    async () => {
+      const wire = {
+        lost: () => {},
+        event: () => {},
+        close: () => void closed++,
+        send: (method: string) => {
+          sent.push(method);
+          // 이동은 끝날 때까지 답하지 않는다
+          return method === "Page.navigate"
+            ? new Promise(() => {})
+            : Promise.resolve({});
+        },
+      } as unknown as ScreenCdp;
+      wires.push(wire);
+      return wire;
+    },
+    {
+      sending: () => page.sending,
+      stopped: () => void page.stopped++,
+    },
+  );
   const request = (
     loaderId: string,
     url = PAGE,
@@ -44,6 +51,7 @@ function setup() {
     });
   return {
     openings,
+    page,
     sent,
     request,
     event: (method: string, requestId: string) =>
@@ -152,4 +160,16 @@ test("사람의 이동은 응답이 아니라 요청이 나간 때에 마쳤다�
   assert.equal(done, false, "떠나기 확인 창에 멈춘 동안에는 끝나지 않는다");
   request("1");
   assert.equal(await opening, true);
+});
+
+test("앞 화면의 제출이 응답을 기다리면 끊지 않고 계속 지켜보다가, 제출이 끝난 뒤의 차례가 끊고 끊었다고 알린다", async () => {
+  const { openings, page, request, cuts, closed } = setup();
+  await openings.watch(TAB, PAGE);
+  request("1");
+  page.sending = true;
+  assert.equal(await openings.clear(TAB, never), true);
+  assert.deepEqual([cuts(), page.stopped, closed()], [0, 0, 0]);
+  page.sending = false;
+  assert.equal(await openings.clear(TAB, never), true);
+  assert.deepEqual([cuts(), page.stopped, closed()], [1, 1, 1]);
 });

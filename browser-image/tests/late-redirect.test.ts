@@ -12,7 +12,7 @@ import { submittableAddress } from "../service/page-read.ts";
 import { paymentNavigation } from "../service/payment-navigation.ts";
 import { screenRows } from "../service/targets.ts";
 import { desk, RULES } from "./dialog-desk.ts";
-import { SHOP, until } from "./live-browser.ts";
+import { type Answer, SHOP, until } from "./live-browser.ts";
 
 /** 저장을 누르는 요청의 마감이다. 응답은 누르기가 끝난 뒤에 보내므로 늘 이만큼 걸린다. */
 const DEADLINE_MS = 5000;
@@ -617,15 +617,33 @@ test(
         screen.send({ type: "reload" });
         return release;
       },
+      "제출의 응답이 GET 으로 넘긴 주소": async ({ tab }) => {
+        site.redirects.set("/saved", { status: 303, location: "/result" });
+        const release = site.hold("/result");
+        const requested = site.requested("/result");
+        await press(tab);
+        await requested;
+        return () => {
+          site.redirects.delete("/saved");
+          release();
+        };
+      },
     };
+    site.pages.set("/result", "<p>저장됨</p>");
     site.hold("/dead");
     for (const [name, submit] of Object.entries(ways)) {
       const opened = await start();
       assert.equal((await tools.go("form")).answer.ok, true);
       site.requests.length = 0;
+      const seen = (await tools.read()).answer;
       const release = await submit(opened);
       await until(async () => reached("POST /saved") === 1, 5000, name);
-      for (const next of [tools.read, () => tools.go("", undefined, 3000)]) {
+      for (const next of [
+        tools.read,
+        () => tools.go("", undefined, 3000),
+        // 제출하기 전에 읽은 화면의 단추를 누른다
+        () => tools.act(seen, ["저장"], {}, "write", 3000),
+      ]) {
         const { answer } = await next();
         assert.equal(
           answer.code,
@@ -658,5 +676,139 @@ test(
     assert.equal(reached("GET /slow"), 0);
     screen.send({ type: "dialog", action: "accept" });
     await tools.loaded("느린 화면");
+  },
+);
+
+/** 끊으면 함께 사라지는 앞 화면의 제출이다. 맨 위 이동이 아니라 어디까지 갔는지 비서는 모른다. */
+const BESIDE = {
+  "같은 사이트를 끼운 화면의 양식": `<iframe src="/form"></iframe>`,
+  "다른 사이트를 끼운 화면의 양식": `<iframe src="http://pay.example.net/form"></iframe>`,
+  "스크립트가 보낸 요청": `<button onclick="fetch('/saved',{method:'POST',body:'a'})">저장</button>`,
+};
+
+test(
+  "실제 Chromium 에서 앞 화면의 제출이 응답을 기다리면 사람이나 비서가 연 응답 없는 이동을 끊지 않고, 제출이 끝난 뒤에는 끊는다",
+  live,
+  async (t) => {
+    const tools = await remote(t);
+    const { site, start, reached } = tools;
+    site.hold("/dead");
+    /** 앞 화면에서 제출한다. 돌려준 함수가 응답을 보낸다. */
+    const submit = async (tab: string, name: string) => {
+      const release = site.hold("/saved");
+      site.requests.length = site.dropped.length = 0;
+      // 렌더러가 다른 끼운 화면은 바깥 문서에서 다룰 수 없어 그 화면에 바로 붙는다
+      const press = `(()=>{for(const at of [window,...Array.from({length:frames.length},(_,i)=>frames[i])])try{const b=at.document.querySelector('button');if(b){b.click();return true}}catch{}})()`;
+      await until(
+        async () =>
+          (await site.evaluate(tab, press)) === true ||
+          (await site
+            .frame("/form")
+            .then((frame) => frame && site.evaluate(frame, press))) === true,
+        5000,
+        name + " 단추",
+      );
+      await until(async () => reached("POST /saved") === 1, 5000, name);
+      return release;
+    };
+    for (const [name, body] of Object.entries(BESIDE)) {
+      const { tab, screen } = await start();
+      site.pages.set("/beside", `<p>앞 화면</p>${body}`);
+      assert.equal((await tools.go("beside")).answer.ok, true);
+      let release = await submit(tab, name);
+      const requested = site.requested("/dead");
+      screen.send({ type: "navigate", url: SHOP + "dead" });
+      await requested;
+      const { answer } = await tools.read();
+      assert.equal(answer.code, "page_waiting", `${name}: ${answer.code}`);
+      assert.deepEqual(site.dropped, [], name);
+      release();
+      await until(async () => (await tools.read()).answer.ok, 10_000, name);
+      assert.match(await tools.texts(), /앞 화면/, name);
+      assert.deepEqual(site.dropped, ["GET /dead"], name);
+
+      // 비서가 연 이동(#2631)도 같은 것을 보고 끊는다
+      assert.equal((await tools.go("beside")).answer.ok, true);
+      release = await submit(tab, name);
+      const { answer: late } = await tools.go("dead", undefined, 2000);
+      assert.equal(late.ok, false, name);
+      await pause(300);
+      assert.deepEqual(site.dropped, [], name);
+      release();
+      await screen.close();
+    }
+  },
+);
+
+test(
+  "실제 Chromium 에서 새 창으로 낸 제출은 비서가 읽거나 다음 주소를 열려 해도 끊기지 않고 이어진다",
+  live,
+  async (t) => {
+    const tools = await remote(t);
+    const { site, start, reached } = tools;
+    const { tab } = await start();
+    site.pages.set(
+      "/form",
+      `<form method="post" action="/saved" target="_blank"><button>저장</button></form>`,
+    );
+    assert.equal((await tools.go("form")).answer.ok, true);
+    site.requests.length = site.dropped.length = 0;
+    const release = site.hold("/saved");
+    await site.inject(tab, "document.querySelector('button').click()");
+    await until(async () => reached("POST /saved") === 1);
+    const { answer } = await tools.read();
+    assert.equal(answer.ok, false, JSON.stringify(answer));
+    assert.deepEqual(site.dropped, []);
+    release();
+    await tools.loaded("저장됨");
+    assert.equal(reached("POST /saved"), 1);
+  },
+);
+
+test(
+  "실제 Chromium 에서 응답 없는 이동을 끊었거나 떠나기를 취소한 뒤 누른 단추가 화면을 멈추면 하지 않았다고 답하지 않는다",
+  live,
+  async (t) => {
+    const tools = await remote(t);
+    const { site, start, reached } = tools;
+    site.hold("/dead");
+    // 주문의 응답이 올 때까지 렌더러가 답하지 않는다
+    const stuck = `const x=new XMLHttpRequest();x.open('POST','/order',false);x.send()`;
+    const leave = `<script>addEventListener('beforeunload',(e)=>{e.preventDefault();e.returnValue='x'})</script>`;
+    const unsure = (answer: Answer, name: string) => {
+      assert.notEqual(answer.code, "page_waiting", name);
+      assert.ok(
+        answer.code === "timeout" || answer.result?.stopped === "failed",
+        `${name}: ${JSON.stringify(answer)}`,
+      );
+    };
+    for (const name of ["끊은 뒤", "떠나기를 취소한 뒤"]) {
+      const { tab, screen } = await start();
+      site.pages.set(
+        "/checkout",
+        `<p>주문서</p><button onclick="${stuck}">담기</button>${name === "끊은 뒤" ? "" : leave}`,
+      );
+      assert.equal((await tools.go("checkout")).answer.ok, true);
+      await site.inject(tab, "0");
+      const requested = site.requested("/dead");
+      requested.catch(() => {});
+      screen.send({ type: "navigate", url: SHOP + "dead" });
+      if (name === "끊은 뒤") await requested;
+      else {
+        await screen.asks();
+        screen.send({ type: "dialog", action: "dismiss" });
+        await until(async () => !screen.seen.dialog);
+      }
+      const { answer: seen } = await tools.read();
+      assert.equal(seen.ok, true, `${name}: ${JSON.stringify(seen)}`);
+      site.requests.length = 0;
+      const release = site.hold("/order");
+      const { answer } = await tools.act(seen, ["담기"], {}, "write", 3000);
+      unsure(answer, name);
+      assert.equal(reached("POST /order"), 1, name);
+      release();
+      await until(async () => (await tools.read()).answer.ok, 10_000, name);
+      await screen.close();
+    }
   },
 );

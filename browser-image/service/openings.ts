@@ -7,6 +7,7 @@
 
 import { setTimeout as pause } from "node:timers/promises";
 import { DeadlineExceeded } from "./operations.ts";
+import type { OpenDialogs } from "./dialogs.ts";
 import type { Command, ScreenCdp } from "./stream-cdp.ts";
 
 /** 명령을 보낸 뒤 문서 요청이 나가기를 기다리는 상한이다. 뒤로 가기는 요청 없이 끝나기도 한다. */
@@ -22,6 +23,9 @@ interface DocumentRequest {
   request: { method: string; url: string };
 }
 
+/** 끊기 전에 보고 끊은 뒤에 알리는 곳이다. */
+export type Cutting = Pick<OpenDialogs, "sending" | "stopped">;
+
 /** 주소로 연 이동 하나다. 이동을 지켜보는 연결은 원격 화면이 닫혀도 이동이 끝날 때까지 남는다. */
 export class Opening {
   readonly started = performance.now();
@@ -33,6 +37,8 @@ export class Opening {
   private readonly finish: () => void;
   private readonly cdp: ScreenCdp;
   private readonly expected?: string;
+  private readonly tabId: string;
+  private readonly cutting: Cutting;
   /** 탭이 지금 기다리는 문서 요청이다. */
   private loader?: string;
   private ours = false;
@@ -42,8 +48,15 @@ export class Opening {
    * @param tabId 탭 번호이자 맨 위 프레임 번호다
    * @param expected 요청할 주소다. 다른 연결로 명령을 보내거나 명령의 답이 이동을 기다리지 않을 때 이것으로 내 이동을 알아본다
    */
-  constructor(cdp: ScreenCdp, tabId: string, expected?: string) {
+  constructor(
+    cdp: ScreenCdp,
+    tabId: string,
+    cutting: Cutting,
+    expected?: string,
+  ) {
     this.cdp = cdp;
+    this.tabId = tabId;
+    this.cutting = cutting;
     this.expected = expected && withoutHash(expected);
     const began = Promise.withResolvers<void>();
     const ended = Promise.withResolvers<void>();
@@ -99,9 +112,16 @@ export class Opening {
     this.finish();
   }
 
-  /** 응답을 기다리는 이동이면 끊는다. 브라우저 프로세스가 답하는 명령이라 막힌 탭에서도 끝난다. */
+  /**
+   * 응답을 기다리는 이동이면 끊는다. 브라우저 프로세스가 답하는 명령이라 막힌 탭에서도 끝난다.
+   * 앞 화면이 보낸 제출이 함께 끊기면 끊지 않고 계속 지켜본다. 제출의 응답이 온 뒤의 차례가 끊는다.
+   */
   async cut(): Promise<void> {
-    if (this.waiting) await this.send("Page.stopLoading").catch(() => {});
+    if (this.waiting) {
+      if (this.cutting.sending(this.tabId)) return;
+      await this.send("Page.stopLoading").catch(() => {});
+      this.cutting.stopped(this.tabId);
+    }
     this.end();
   }
 }
@@ -111,14 +131,20 @@ export class Openings {
   private readonly last = new Map<string, Opening>();
   private readonly connect: (tabId: string) => Promise<ScreenCdp>;
 
-  constructor(connect: (tabId: string) => Promise<ScreenCdp>) {
+  private readonly cutting: Cutting;
+
+  constructor(
+    connect: (tabId: string) => Promise<ScreenCdp>,
+    cutting: Cutting,
+  ) {
     this.connect = connect;
+    this.cutting = cutting;
   }
 
   /** 이동 명령을 보내기 전에 불러 지켜보기 시작한다. */
   async watch(tabId: string, expected?: string): Promise<Opening> {
     const cdp = await this.connect(tabId);
-    const opening = new Opening(cdp, tabId, expected);
+    const opening = new Opening(cdp, tabId, this.cutting, expected);
     this.last.set(tabId, opening);
     void opening.ended.then(() => {
       if (this.last.get(tabId) === opening) this.last.delete(tabId);

@@ -537,6 +537,8 @@ test("로그인 창이나 팝업에 프레임의 창이 떠 있으면 로그인 
               : undefined,
           moving: () => false,
           waiting: () => undefined,
+          sending: () => false,
+          stopped: () => {},
           watch: () => () => {},
           reply: async () => false,
           dismiss: async () => false,
@@ -2668,8 +2670,22 @@ test(
       cdp.close();
       return result;
     };
-    const openings = new Openings((id) =>
-      ScreenCdp.connect(`ws://127.0.0.1:${port}/devtools/page/${id}`, t.signal),
+    let watching = 0;
+    const openings = new Openings(
+      async (id) => {
+        const cdp = await ScreenCdp.connect(
+          `ws://127.0.0.1:${port}/devtools/page/${id}`,
+          t.signal,
+        );
+        const close = cdp.close.bind(cdp);
+        watching++;
+        cdp.close = () => {
+          watching--;
+          close();
+        };
+        return cdp;
+      },
+      { sending: () => false, stopped: () => {} },
     );
     let dedicated = true;
     const service = new LoginService({
@@ -2682,7 +2698,11 @@ test(
         return { page, session, drop: () => session.detach().catch(() => {}) };
       },
     });
-    const run = (op: "login.reopen" | "login.resume", url: string, ms = 7000) =>
+    const run = (
+      op: "login.reopen" | "login.resume",
+      url: string,
+      ms: number | AbortSignal = 7000,
+    ) =>
       service.run(
         op,
         key,
@@ -2693,7 +2713,7 @@ test(
           url: op === "login.resume" ? page.url() : url,
           ...(op === "login.resume" ? { originalUrl: url } : {}),
         }),
-        AbortSignal.timeout(ms),
+        typeof ms === "number" ? AbortSignal.timeout(ms) : ms,
       );
     dead.add("/dead");
     for (const op of ["login.reopen", "login.resume"] as const) {
@@ -2728,6 +2748,21 @@ test(
       respond();
       await page.waitForURL(at("/saved"));
       dead.delete("/saved");
+      // 이동을 지켜볼 준비를 마친 때 마감이 와도 지켜보는 연결이 남지 않는다
+      await page.goto(at("/start"));
+      const ended = new AbortController();
+      const watch = openings.watch;
+      openings.watch = async (...args) => {
+        const opening = await watch.apply(openings, args);
+        ended.abort();
+        return opening;
+      };
+      await assert.rejects(run(op, at("/work"), ended.signal), {
+        message: "timeout",
+      });
+      openings.watch = watch;
+      assert.equal(watching, 0, op);
+      assert.equal(page.url(), at("/start"), op);
     }
   },
 );

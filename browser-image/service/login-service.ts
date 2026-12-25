@@ -73,6 +73,9 @@ async function navigate(
   const previous = (await session.send("Page.getFrameTree")).frameTree.frame
     .loaderId;
   const opening = await watch();
+  // 지켜볼 준비를 하는 사이 마감이 왔으면 아래의 뒷정리가 불리지 않는다
+  if (signal.aborted) opening.end();
+  signal.throwIfAborted();
   // 그만둔 이동이 응답을 기다리면 끊는다. 응답이 온 뒤 화면이 스스로 시작한 이동은 양식 제출일 수 있어 끊지 않는다.
   const cut = () => void opening.cut();
   signal.addEventListener("abort", cut, { once: true });

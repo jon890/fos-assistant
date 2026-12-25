@@ -28,13 +28,15 @@ export function guardedNavigationFailure(
  * 식 실행)에 답하지 않아 다음 이동과 읽기가 모두 마감으로 끝난다(2026-12-25 실측).
  *
  * @param open 이동을 시작하고 문서가 바뀔 때까지 기다린다. signal 이 끝나면 기다리기를 그만둔다
- * @param kept 이동을 남겨야 하는가. 닫지 않고 남긴 창에 멈춘 이동은 사람이나 비서가 답하면 이어진다
+ * @param kept 이동을 남겨야 하는가. 닫지 않고 남긴 창에 멈춘 이동은 사람이나 비서가 답하면 이어진다. 앞 화면의 제출이 응답을 기다리면 함께 끊긴다
+ * @param stopped 끊은 뒤에 부른다
  */
 export async function cutStalled<T>(
   session: CDPSession,
   signal: AbortSignal,
   kept: () => boolean,
   open: () => Promise<T>,
+  stopped: () => void = () => {},
 ): Promise<T> {
   signal.throwIfAborted();
   try {
@@ -42,10 +44,12 @@ export async function cutStalled<T>(
   } catch (error) {
     const stalled = signal.aborted || (error as Error).name === "TimeoutError";
     // 동작의 세션은 마감에 떼므로 감시 세션으로 보낸다. 이 명령은 브라우저 프로세스가 답해 막힌 탭에서도 끝난다
-    if (stalled && !kept())
+    if (stalled && !kept()) {
       await guardSession(session)
         .send("Page.stopLoading")
         .catch(() => {});
+      stopped();
+    }
     throw error;
   }
 }

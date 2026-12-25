@@ -492,6 +492,8 @@ test("마감에 걸린 순간 닫는 중이던 알림창은 닫혔다는 답을 
         current: () => dialog,
         moving: () => false,
         waiting: () => undefined,
+        sending: () => false,
+        stopped: () => {},
         watch: () => () => {},
         reply: async () => false,
         dismiss: () =>

@@ -120,6 +120,8 @@ export class LiveBrowser {
   private readonly held = new Map<string, Promise<void>>();
   /** 합성 사이트에 닿은 요청을 `POST /save` 모양으로 순서대로 적는다. */
   readonly requests: string[] = [];
+  /** 응답을 받기 전에 브라우저가 끊은 요청이다. */
+  readonly dropped: string[] = [];
   /** 경로마다 요청이 닿기를 기다리는 쪽이다. */
   private readonly awaited = new Map<string, () => void>();
   /** 서비스의 오류 출력이다. */
@@ -131,6 +133,10 @@ export class LiveBrowser {
   private readonly site = createHttp((request, response) => {
     const path = new URL(request.url!, SHOP).pathname;
     this.requests.push(`${request.method} ${path}`);
+    response.on("close", () => {
+      if (!response.writableEnded)
+        this.dropped.push(`${request.method} ${path}`);
+    });
     this.awaited.get(path)?.();
     setTimeout(
       async () => {
@@ -517,6 +523,21 @@ export class LiveBrowser {
       type: string;
     }[];
     return targets.filter((target) => target.type === "page");
+  }
+
+  /** 바깥 문서와 렌더러가 다른, 그 경로를 끼운 화면의 대상 번호다. */
+  async frame(path: string): Promise<string | undefined> {
+    const response = await this.request(
+      `http://127.0.0.1:${this.cdpPort}/json/list`,
+    );
+    const targets = (await response.json()) as {
+      id: string;
+      url: string;
+      type: string;
+    }[];
+    return targets.find(
+      ({ type, url }) => type === "iframe" && new URL(url).pathname === path,
+    )?.id;
   }
 
   async create(url: string): Promise<string> {

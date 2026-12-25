@@ -2,6 +2,7 @@ import type { ChildProcess } from "node:child_process";
 import { setTimeout as pause } from "node:timers/promises";
 import { connectBrowser, ScreenCdp } from "./stream-cdp.ts";
 import { parseKey, STREAM } from "./protocol.ts";
+import { Submissions } from "./submissions.ts";
 import { clip } from "./targets.ts";
 import type { CdpHttp } from "./operations.ts";
 
@@ -39,6 +40,7 @@ type ToolNotice =
   | { type: "open"; tabId: string; dialog?: TabDialog }
   | { type: "moving"; tabId: string; moving: boolean }
   | { type: "waiting"; tabId: string; id?: number }
+  | { type: "sending"; tabId: string; sending: boolean }
   | { type: "dismissed" | "replied"; id: number; ok: boolean };
 
 /** 서버의 응답을 기다리는 이동으로 보는 상한이다. 화면 동작 한 단계의 상한과 같다. */
@@ -75,6 +77,8 @@ export class Dialogs {
   private moving = new Map<string, number>();
   /** 탭마다 응답을 기다리는 이동의 번호다. moving 과 달리 오래 걸려도 이동이 끝날 때까지 남는다. */
   private waiting = new Map<string, number>();
+  /** 제출이 응답을 기다리는 탭이다. */
+  private sending = new Set<string>();
   private selected?: Selection;
   private synced = false;
   private child?: ChildProcess;
@@ -92,6 +96,7 @@ export class Dialogs {
     this.open.clear();
     this.moving.clear();
     this.waiting.clear();
+    this.sending.clear();
     this.selected = undefined;
     this.child = undefined;
   }
@@ -154,12 +159,22 @@ export class Dialogs {
     // 창을 띄운 프레임이 어느 사이트 안에 있는지 부모로 올라가며 찾는 데 쓴다
     const frames = new Map<string, Frame>();
     let top: string | undefined;
+    const submit = (sending: boolean) => {
+      if (this.sending.has(tabId) === sending) return;
+      if (sending) this.sending.add(tabId);
+      else this.sending.delete(tabId);
+      if (this.synced) this.send({ type: "sending", tabId, sending });
+    };
+    const submissions = new Submissions(page, submit);
     page.lost = () => {
       this.pages.delete(tabId);
       this.arrived(tabId);
+      submit(false);
       if (this.open.delete(tabId)) this.publish(tabId);
     };
-    page.event = (method, params) => {
+    page.event = (method, params, session) => {
+      submissions.event(method, params, session);
+      if (session) return;
       if (method === "Page.frameNavigated") {
         const frame = params.frame as Frame & { id: string };
         if (!frame.parentId) {
@@ -177,7 +192,16 @@ export class Dialogs {
           !/sameDocument/i.test(String(params.navigationType))
         ) {
           this.move(tabId, true);
-          this.wait(tabId, ++this.serial);
+          const id = ++this.serial;
+          this.wait(tabId, id);
+          // 이동이 응답을 기다리는 동안 렌더러가 답할 명령은 답이 오지 않는다(2026-12-25 실측). 답이 왔으면 떠나기를 취소했거나
+          // 누가 끊은 것이다. 끝났다는 사건이 빠져도 끝난 이동을 기다리는 것으로 남기지 않는다
+          void page.send("Page.getFrameTree").then(
+            () => {
+              if (this.waiting.get(tabId) === id) this.wait(tabId);
+            },
+            () => {},
+          );
         }
         return;
       }
@@ -211,6 +235,7 @@ export class Dialogs {
       else return;
       this.publish(tabId);
     };
+    submissions.start();
     void page
       .send("Page.enable")
       .then(() => page.send("Page.getFrameTree"))
@@ -284,6 +309,8 @@ export class Dialogs {
           this.send({ type: "moving", tabId, moving: true });
         for (const [tabId, id] of this.waiting)
           this.send({ type: "waiting", tabId, id });
+        for (const tabId of this.sending)
+          this.send({ type: "sending", tabId, sending: true });
         return;
       }
       if (m.type === "dismiss")
@@ -360,6 +387,10 @@ export interface OpenDialogs {
   moving(tabId: string): boolean;
   /** 탭이 응답을 기다리는 이동의 번호다. 아무리 오래 기다려도 이동이 끝날 때까지 같은 번호다. */
   waiting(tabId: string): number | undefined;
+  /** 탭이나 끼운 프레임이 보낸 제출이 응답을 기다리는가. 이동을 끊으면 그 제출도 끊긴다. */
+  sending(tabId: string): boolean;
+  /** 그 탭의 이동을 끊었다. 더는 기다리는 것으로 보지 않는다. */
+  stopped(tabId: string): void;
   /** 창이 열리거나 닫힐 때마다, 이동을 시작하거나 끝낼 때마다 부른다. 돌려준 함수가 구독을 끝낸다. */
   watch(changed: () => void): () => void;
   /** alert 를 확인으로 닫는다. 시작 프로세스가 거절하면 false 다. */
@@ -398,6 +429,7 @@ export function openDialogs(): OpenDialogs {
   const open = new Map<string, TabDialog>();
   const moving = new Set<string>();
   const waits = new Map<string, number>();
+  const sends = new Set<string>();
   const listeners = new Set<() => void>();
   const waiting = new Map<number, (ok: boolean) => void>();
   const send = (m: ToolRequest) => {
@@ -411,6 +443,9 @@ export function openDialogs(): OpenDialogs {
       } else if (m.type === "waiting") {
         if (m.id) waits.set(m.tabId, m.id);
         else waits.delete(m.tabId);
+      } else if (m.type === "sending") {
+        if (m.sending) sends.add(m.tabId);
+        else sends.delete(m.tabId);
       } else if (m.type === "open" || m.type === "moving") {
         if (m.type === "moving") {
           if (m.moving) moving.add(m.tabId);
@@ -432,6 +467,8 @@ export function openDialogs(): OpenDialogs {
     current: (tabId) => open.get(tabId),
     moving: (tabId) => moving.has(tabId),
     waiting: (tabId) => waits.get(tabId),
+    sending: (tabId) => sends.has(tabId),
+    stopped: (tabId) => void waits.delete(tabId),
     watch(changed) {
       listeners.add(changed);
       return () => void listeners.delete(changed);

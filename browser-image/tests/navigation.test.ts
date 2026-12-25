@@ -186,6 +186,8 @@ test("이동의 기다림이 마감보다 먼저 끝나도 다른 탭의 확인 
         current: (tab) => (tab === "parent" ? dialog : undefined),
         moving: () => false,
         waiting: () => undefined,
+        sending: () => false,
+        stopped: () => {},
         watch: () => () => {},
         dismiss: async () => false,
         reply: async () => false,

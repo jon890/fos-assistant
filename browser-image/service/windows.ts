@@ -11,7 +11,7 @@ import {
 } from "./operations.ts";
 import { BlockedTab } from "./blocked-tab.ts";
 import type { BrowserConnection } from "./connection.ts";
-import { Openings } from "./openings.ts";
+import { type Cutting, Openings } from "./openings.ts";
 
 export class WindowOrder {
   order: string[] = [];
@@ -77,13 +77,15 @@ export class BrowserWindows {
   private targets?: CDPSession;
   readonly crashed = new Set<string>();
   readonly blocked = new BlockedTab();
-  readonly openings = new Openings((id) => this.connection.page(id));
+  readonly openings: Openings;
 
   constructor(
     cdp: CdpHttp,
     connection: BrowserConnection,
     directory = join(tmpdir(), "fos-browser-windows"),
+    cutting: Cutting = { sending: () => false, stopped: () => {} },
   ) {
+    this.openings = new Openings((id) => connection.page(id), cutting);
     this.cdp = cdp;
     this.connection = connection;
     mkdirSync(directory, { recursive: true, mode: 0o700 });
