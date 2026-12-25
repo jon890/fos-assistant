@@ -417,7 +417,7 @@ public class LoginJudging {
         LoginJudgeAsk ask = ask(entry, digest);
         logScreen(entry, ask, print);
         try {
-            judged = judge.judge(ask, digest);
+            judged = judge(entry, ask, digest);
         } finally {
             noteSaving(entry, digest, judged);
             entry.judges.end(print, new JudgeSlot.Result(judged.orElse(null), digest, clock.instant(), digest.masked(ask.held())));
@@ -459,12 +459,22 @@ public class LoginJudging {
         LoginJudgeAsk ask = ask(entry, digest).withHeld(held).withBlocked(blocked);
         Optional<LoginJudgment> judged = Optional.empty();
         try {
-            judged = judge.judge(ask, digest);
+            judged = judge(entry, ask, digest);
         } finally {
             noteSaving(entry, digest, judged);
             entry.judges.end(print, new JudgeSlot.Result(judged.orElse(null), digest, clock.instant(), digest.masked(ask.held())));
         }
         return entry.judges.result(print).filter(result -> result.judgment() != null);
+    }
+
+
+    /** 모델에게 묻는다. 카드의 모든 판단이 여기를 지난다. 화면이 그사이 바뀌어 카드에 보이지 않을 답이라도 사이트가 막았다는 판단은 남긴다. */
+    private Optional<LoginJudgment> judge(LoginEntry entry, LoginJudgeAsk ask, LoginScreenDigest digest) {
+        Optional<LoginJudgment> judged = judge.judge(ask, digest);
+        if (judged.filter(judgment -> judgment.login() && judgment.blocked()).isPresent()) {
+            cards.siteBlocked(entry);
+        }
+        return judged;
     }
 
 
@@ -520,7 +530,7 @@ public class LoginJudging {
             tasks.start("login-judge", () -> {
                 Optional<LoginJudgment> judged = Optional.empty();
                 try {
-                    judged = judge.judge(ask, digest);
+                    judged = judge(entry, ask, digest);
                 } finally {
                     noteSaving(entry, digest, judged);
                     slot.end(print, new JudgeSlot.Result(judged.orElse(null), digest, clock.instant(), digest.masked(ask.held())));
@@ -1209,8 +1219,14 @@ public class LoginJudging {
             fields.add("captcha");
         }
         // 원격 화면을 연 뒤면 카드로 낸 값의 결과인지 알 수 없어, 나중에 저장할 값을 버리지 않는다
-        if (!entry.screenUsed && entry.progress.submitted().isPresent() && (wrong || entry.returned(credentialFields(fields)))) {
-            entry.wrong();
+        if (!entry.screenUsed && entry.progress.submitted().isPresent()) {
+            boolean returned = entry.returned(credentialFields(fields));
+            if (wrong || returned && result.digest().timeOrigin() != entry.progress.submittedOrigin()) {
+                entry.wrong();
+            } else if (returned) {
+                // 제출한 문서가 그대로면 응답이 느려 앞 화면을 다시 본 것일 수 있다
+                entry.returnedInPlace();
+            }
         }
         LoginCardState state = step(entry, formState, wrong ? LoginStep.WRONG : LoginStep.CREDENTIALS, fields, wrong ? "wrong" : null, null);
         if (!wrong && entry.retryMessage != null) {
@@ -1417,6 +1433,7 @@ public class LoginJudging {
         if (entry.tab != null) {
             entry.step = step;
             entry.notice = notice;
+            entry.passOnceAccepted();
         }
         if (approval == null) {
             entry.actions.clear();

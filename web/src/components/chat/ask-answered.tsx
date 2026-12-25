@@ -155,7 +155,7 @@ function PastOption({
           {label}
         </span>
         {description ? (
-          <span className="block text-xs text-muted-foreground">
+          <span className="block text-xs whitespace-pre-line text-muted-foreground">
             {description}
           </span>
         ) : null}

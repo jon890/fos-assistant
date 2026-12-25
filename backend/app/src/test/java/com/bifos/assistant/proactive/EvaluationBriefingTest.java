@@ -227,7 +227,7 @@ class EvaluationBriefingTest extends EventWatchTestSupport {
         CurrentUser adminUser = new CurrentUser(admin.id(), admin.email(), admin.displayName(), admin.groupId(), admin.role());
         // 브리핑에는 소식을 전하는 답을, 뜻 판정에는 일치를 답한다
         stub().willAnswer(command -> answer(command.input().startsWith("[시나리오 의미 판정]")
-            ? "{\"match\": true, \"reason\": \"점검 소식을 전한다\"}"
+            ? "{\"conditions\": [{\"condition\": \"점검 소식\", \"reason\": \"점검 소식을 전한다\", \"met\": true}]}"
             : "좋은 아침이에요. 오늘 오후 3시부터 아파트 엘리베이터 점검이 있어요."));
         try {
             StartedScenario started = evals.startScenario(adminUser, "morning-briefing");

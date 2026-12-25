@@ -18,6 +18,14 @@ public interface TaskRequests {
     TaskToolResult list(CurrentUser user);
 
 
+    /**
+     * 요청자의 작업 하나를 지시문과 함께 읽는다. 남의 작업은 없는 작업과 같은 답이다.
+     *
+     * @param task 작업 번호나 이름
+     */
+    TaskToolResult read(CurrentUser user, String task);
+
+
     /** @param originExecutionId 호출자가 검증한 현재 실행 번호. 작업의 에이전트와 대화를 정한다 */
     TaskToolResult create(CurrentUser user, Long originExecutionId, TaskToolInput input);
 

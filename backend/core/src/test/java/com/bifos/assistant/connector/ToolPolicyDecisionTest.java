@@ -3,6 +3,7 @@ package com.bifos.assistant.connector;
 import static com.bifos.assistant.connector.action.domain.ToolPolicyDecision.CheckBoundary.NOT_CHECK;
 import static com.bifos.assistant.connector.action.domain.ToolPolicyDecision.CheckBoundary.READ_ONLY;
 import static com.bifos.assistant.connector.action.domain.ToolPolicyDecision.CheckBoundary.READ_RISK_ONLY;
+import static com.bifos.assistant.connector.action.domain.ToolPolicyDecision.CheckBoundary.VIEW_ONLY;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.connector.connection.domain.ToolPolicy;
@@ -164,17 +165,32 @@ class ToolPolicyDecisionTest {
 
 
     @Test
-    @DisplayName("살펴보기와 예약 작업은 승인 없는 쓰기를 허용한다. 승인 필요 쓰기는 사용자가 맡긴 예약 작업만 허용한다")
-    void scheduledTaskAllowsRequiredWriteButCheckTreeDeniesIt() {
-        var withoutApproval = Optional.of(new ToolPolicy(ToolRisk.WRITE, ToolApproval.NONE, null, false));
-        for (var boundary : List.of(READ_ONLY, NOT_CHECK)) {
-            assertThat(ToolPolicyDecision.decide(ConnectionStatus.READY, true, 2, withoutApproval, false, false, false, 2, boundary, true)
-                .decision()).isEqualTo(ActionDecision.ALLOWED);
+    @DisplayName("예약 작업은 쓰기를 승인 방식과 관계없이 거절하고 읽기는 승인 방식과 관계없이 허용한다. 단추로 연 살펴보기는 승인 없는 쓰기를 허용한다")
+    void viewOnlyRunDeniesEveryWriteAndKeepsReads() {
+        for (ToolApproval approval : ToolApproval.values()) {
+            for (ToolRisk risk : List.of(ToolRisk.WRITE, ToolRisk.SENSITIVE, ToolRisk.DESTRUCTIVE)) {
+                var write = Optional.of(new ToolPolicy(risk, approval, null, false));
+                assertThat(ToolPolicyDecision.decide(ConnectionStatus.READY, true, 2, write, false, false, false, 2, VIEW_ONLY, true))
+                    .as("위험도 %s, 승인 방식 %s", risk, approval)
+                    .isEqualTo(new ToolPolicyDecision(ActionDecision.DENIED, ActionDenyReason.READ_ONLY_RUN, risk, approval));
+            }
+            var read = Optional.of(new ToolPolicy(ToolRisk.READ, approval, null, false));
+            assertThat(ToolPolicyDecision.decide(ConnectionStatus.READY, true, 2, read, false, false, false, 2, VIEW_ONLY, true).decision())
+                .isEqualTo(ActionDecision.ALLOWED);
         }
-        assertThat(ToolPolicyDecision.decide(ConnectionStatus.READY, true, 2, WRITE, false, false, false, 2, NOT_CHECK, true))
-            .isEqualTo(new ToolPolicyDecision(ActionDecision.ALLOWED, null, ToolRisk.WRITE, ToolApproval.REQUIRED));
-        assertThat(ToolPolicyDecision.decide(ConnectionStatus.READY, true, 2, WRITE, false, false, false, 2, READ_ONLY, true)
-            .denyReason()).isEqualTo(ActionDenyReason.READ_ONLY_RUN);
+        var withoutApproval = Optional.of(new ToolPolicy(ToolRisk.WRITE, ToolApproval.NONE, null, false));
+        assertThat(ToolPolicyDecision.decide(ConnectionStatus.READY, true, 2, withoutApproval, false, false, false, 2, READ_ONLY, true).decision())
+            .isEqualTo(ActionDecision.ALLOWED);
+    }
+
+
+    @Test
+    @DisplayName("예약 작업에서 선언 없는 도구는 읽기인지 알 수 없어 위험도를 비우고 거절한다")
+    void viewOnlyRunDeniesUndeclaredTool() {
+        for (int schema : new int[] {1, 3}) {
+            assertThat(ToolPolicyDecision.decide(ConnectionStatus.READY, true, schema, Optional.empty(), false, 2, VIEW_ONLY))
+                .as("schema %d", schema).isEqualTo(new ToolPolicyDecision(ActionDecision.DENIED, ActionDenyReason.READ_ONLY_RUN, null, null));
+        }
     }
 
 
@@ -219,8 +235,8 @@ class ToolPolicyDecisionTest {
 
 
     @Test
-    @DisplayName("하루 정리 트리는 READ 이고 승인 방식이 none 인 도구만 허용하고, 승인 없는 WRITE 와 승인이 필요한 READ, 선언 없는 도구는 READ_ONLY_RUN 이다")
-    void organizeAllowsOnlyReadWithoutApproval() {
+    @DisplayName("사람이 시작하지 않은 살펴보기 트리는 READ 이고 승인 방식이 none 인 도구만 허용하고, 승인 없는 WRITE 와 승인이 필요한 READ, 선언 없는 도구는 READ_ONLY_RUN 이다")
+    void unattendedCheckAllowsOnlyReadWithoutApproval() {
         assertThat(ToolPolicyDecision.decide(ConnectionStatus.READY, true, 2, READ, false, 2, READ_RISK_ONLY).decision())
             .isEqualTo(ActionDecision.ALLOWED);
         for (ToolRisk risk : List.of(ToolRisk.READ, ToolRisk.WRITE)) {
@@ -240,11 +256,10 @@ class ToolPolicyDecisionTest {
 
 
     @Test
-    @DisplayName("살펴보기 트리에서 schema 1 의 선언 없는 도구는 WRITE 로 읽어 READ_ONLY_RUN 이다")
+    @DisplayName("살펴보기 트리에서 schema 1 의 선언 없는 도구는 읽기인지 알 수 없어 위험도를 비운 READ_ONLY_RUN 이다")
     void readOnlyRunDeniesUndeclaredToolOfLegacySchema() {
         assertThat(ToolPolicyDecision.decide(ConnectionStatus.READY, true, 1, Optional.empty(), true, 2, READ_ONLY))
-            .isEqualTo(new ToolPolicyDecision(
-                ActionDecision.DENIED, ActionDenyReason.READ_ONLY_RUN, ToolRisk.WRITE, ToolApproval.REQUIRED));
+            .isEqualTo(new ToolPolicyDecision(ActionDecision.DENIED, ActionDenyReason.READ_ONLY_RUN, null, null));
     }
 
 
