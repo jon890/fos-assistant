@@ -17,7 +17,13 @@ export const screenParts = () => {
   const namespace = own(Element, "namespaceURI");
   const innerText = own(HTMLElement, "innerText");
   const dom = {
+    // 양식일 수 있는 요소의 나머지 속성이다. 원형에서 읽어 이름이 value, type, form 인 칸에 가려지지 않는다. 양식에 없는 속성은 undefined 다
+    get: (node, name) => Reflect.get(Object.getPrototypeOf(node), name, node),
+    // 끼워진 화면에서 옮겨 온 요소는 instanceof Element 가 거짓일 수 있어 종류는 이것으로 본다
+    type: own(Node, "nodeType"),
     parent: own(Node, "parentElement"),
+    next: own(Element, "nextElementSibling"),
+    previous: own(Element, "previousElementSibling"),
     contains: own(Node, "contains"),
     root: own(Node, "getRootNode"),
     content: own(Node, "textContent"),
@@ -26,12 +32,15 @@ export const screenParts = () => {
     tag: own(Element, "tagName"),
     id: own(Element, "id"),
     attr: own(Element, "getAttribute"),
+    has: own(Element, "hasAttribute"),
     closest: own(Element, "closest"),
     matches: own(Element, "matches"),
     one: own(Element, "querySelector"),
     all: own(Element, "querySelectorAll"),
     box: own(Element, "getBoundingClientRect"),
     rects: own(Element, "getClientRects"),
+    shown: own(Element, "checkVisibility"),
+    scroll: own(Element, "scrollIntoView"),
     fields: own(HTMLFormElement, "elements"),
     // svg 요소에는 innerText 가 없다
     text: (el) =>
@@ -59,7 +68,8 @@ export const screenParts = () => {
     "a[href], a:not([href]), button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=checkbox], [role=radio], [role=switch], [role=tab], [role=option], [contenteditable]:not([contenteditable=false])";
   // 주소 없는 <a> 가운데 요소로 세지 않는 것이다. 글이 없거나, 다른 조작 요소를 감쌌거나, 이름표만 단 책갈피다.
   const deadAnchor = (el) => {
-    if (!el.matches("a:not([href])") || el.hasAttribute("role")) return false;
+    if (!dom.matches(el, "a:not([href])") || el.hasAttribute("role"))
+      return false;
     const name =
       el.getAttribute("aria-label") ||
       el.innerText ||
@@ -76,26 +86,36 @@ export const screenParts = () => {
   const listed = function* () {
     for (const el of document.querySelectorAll(selector)) {
       // 편집기 안의 편집 가능한 조각은 바깥 편집기 하나로 센다
-      if (el.isContentEditable && dom.parent(el)?.isContentEditable) continue;
+      const parent = dom.parent(el);
+      if (
+        dom.get(el, "isContentEditable") &&
+        parent &&
+        dom.get(parent, "isContentEditable")
+      )
+        continue;
       if (visible(el) && !deadAnchor(el)) yield el;
     }
   };
 
   // 요소에 이어진 이름표(label)의 글이다. 끼워진 화면과 shadow DOM 의 칸은 그 문서 안에서 찾는다
   const labelText = (el) => {
-    const root = el.getRootNode?.();
+    const root = dom.root(el);
     const scope = root?.querySelector ? root : document;
-    const byId = el.id
-      ? scope.querySelector(`label[for="${CSS.escape(el.id)}"]`)
+    const id = dom.id(el);
+    const byId = id
+      ? scope.querySelector(`label[for="${CSS.escape(id)}"]`)
       : null;
-    return byId?.innerText || el.closest("label")?.innerText || "";
+    return byId?.innerText || dom.closest(el, "label")?.innerText || "";
   };
   // 아이콘만 있는 단추나 링크와 이름 문단이 한 쌍일 때 그 문단의 글이다. 후보가 하나로 정해지지 않으면 비워 둔다
   const caption = (el) => {
     const parent = dom.parent(el);
     if (
       !parent ||
-      !el.matches("button, a, [role=button], [role=radio], input[type=radio]")
+      !dom.matches(
+        el,
+        "button, a, [role=button], [role=radio], input[type=radio]",
+      )
     )
       return "";
     const names = dom.all(parent, ":scope > p");
@@ -142,7 +162,7 @@ export const screenParts = () => {
     const { fields, roots } = passwords();
     const note = (root) => {
       // 문서와 shadow root 는 요소가 아니라 원형이 다르다
-      for (const el of root instanceof Element
+      for (const el of dom.type(root) === Node.ELEMENT_NODE
         ? dom.all(root, "*")
         : root.querySelectorAll("*")) {
         if (dom.shadow(el)) watch(dom.shadow(el));
@@ -165,7 +185,7 @@ export const screenParts = () => {
             continue;
           }
           for (const node of addedNodes) {
-            if (node.nodeType !== Node.ELEMENT_NODE) continue;
+            if (dom.type(node) !== Node.ELEMENT_NODE) continue;
             if (node.localName === "input" && node.type === "password")
               fields.add(node);
             note(node);
@@ -187,10 +207,10 @@ export const screenParts = () => {
 
   // 누를 자리다. 여러 줄로 감긴 글은 전체 상자의 가운데가 글 밖일 수 있어 첫 줄의 가운데를 본다
   const pointOf = (el) => {
-    const lines = Array.from(el.getClientRects()).filter(
+    const lines = Array.from(dom.rects(el)).filter(
       (each) => each.width > 0 && each.height > 0,
     );
-    const box = lines.length > 1 ? lines[0] : el.getBoundingClientRect();
+    const box = lines.length > 1 ? lines[0] : dom.box(el);
     return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
   };
   /** 요소를 누를 자리다. 지금 보이는 영역 밖이면 null 이다. */
@@ -281,8 +301,8 @@ export const screenParts = () => {
   const blockOf = (el, { point = pointOf(el), still = false } = {}) => {
     if (
       !still &&
-      (el.matches(":disabled") ||
-        el.getAttribute("aria-disabled") === "true" ||
+      (dom.matches(el, ":disabled") ||
+        dom.attr(el, "aria-disabled") === "true" ||
         near(el, "[inert]"))
     )
       return "disabled";
@@ -302,8 +322,8 @@ export const screenParts = () => {
       const room = Math.max(
         0,
         across
-          ? box.scrollWidth - box.clientWidth
-          : box.scrollHeight - box.clientHeight,
+          ? dom.get(box, "scrollWidth") - dom.get(box, "clientWidth")
+          : dom.get(box, "scrollHeight") - dom.get(box, "clientHeight"),
       );
       const back = across
         ? style.direction === "rtl"
@@ -341,35 +361,32 @@ export const screenParts = () => {
       if (inline) continue;
       const box = dom.box(outer);
       if (style.overflowX !== "visible") {
-        const low = box.left + outer.clientLeft;
+        const low = box.left + dom.get(outer, "clientLeft");
+        const width = dom.get(outer, "clientWidth");
         const by = shift(
           x,
           low,
-          low + outer.clientWidth,
-          outer.scrollLeft,
+          low + width,
+          dom.get(outer, "scrollLeft"),
           rangeOf(outer, style, "x"),
         );
-        if (by === null || outer.clientWidth < 2) return "folded";
+        if (by === null || width < 2) return "folded";
         x -= by;
         moved ||= by !== 0;
       }
       if (style.overflowY !== "visible") {
-        const low = box.top + outer.clientTop;
+        const low = box.top + dom.get(outer, "clientTop");
+        const height = dom.get(outer, "clientHeight");
+        const scrolled = dom.get(outer, "scrollTop");
         const range = rangeOf(outer, style, "y");
-        const by = shift(
-          y,
-          low,
-          low + outer.clientHeight,
-          outer.scrollTop,
-          range,
-        );
-        if (by === null || outer.clientHeight < 2) return "folded";
+        const by = shift(y, low, low + height, scrolled, range);
+        if (by === null || height < 2) return "folded";
         y -= by;
         moved ||= by !== 0;
         top = Math.max(top, low);
-        bottom = Math.min(bottom, low + outer.clientHeight);
-        up += Math.max(0, range[1] - outer.scrollTop);
-        down += Math.max(0, outer.scrollTop - range[0]);
+        bottom = Math.min(bottom, low + height);
+        up += Math.max(0, range[1] - scrolled);
+        down += Math.max(0, scrolled - range[0]);
       }
     }
     const page = document.scrollingElement || document.documentElement;
@@ -406,7 +423,7 @@ export const screenParts = () => {
     // 누르기를 받지 않는 요소의 자리에는 그 아래 요소가 잡힐 뿐이다
     if (passive) return "disabled";
     const typed =
-      el.matches("select, textarea, input") &&
+      dom.matches(el, "select, textarea, input") &&
       !["button", "submit", "reset", "image"].includes(el.type);
     // 전체 배경과 작은 상자가 나뉜 팝업은 맨 위의 상자만 보면 좁다. 대상에 이르기까지 그 위에 쌓인 층을 모두 본다
     for (const layer of layersAt(el, x, y)) {
