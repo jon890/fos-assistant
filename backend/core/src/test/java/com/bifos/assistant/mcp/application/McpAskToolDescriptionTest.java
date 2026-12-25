@@ -33,4 +33,12 @@ class McpAskToolDescriptionTest {
             .contains("질문이 올라가는 호출은 한 실행에 한 번이다", "모양 때문에 거절되면 적힌 칸을 고쳐 다시 부른다")
             .doesNotContain("한 실행에서 한 번만 부른다");
     }
+
+
+    @Test
+    @DisplayName("고를 카드를 띄웠으면 고르기와 진행 확인은 그 카드가 받으므로 카드에 보인 것을 또 묻지 말라고 안내한다")
+    void doesNotRepeatCardChoice() {
+        assertThat(String.valueOf(McpAskTool.definition().get("description")))
+            .contains("고르기와 진행 확인은 그 카드가 받는다", "카드에 보인 것을 이 도구로 또 묻지 않고, 카드에 없는 것만 묻는다");
+    }
 }

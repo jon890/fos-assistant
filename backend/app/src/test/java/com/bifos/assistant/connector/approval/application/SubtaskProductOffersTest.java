@@ -183,7 +183,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         var latest = preview(id, 2);
         assertThat(candidates.report(caller, first)).contains("조회만");
         assertThat(onlyCard().lastChoice().loading()).isTrue();
-        assertThat(candidates.report(caller, latest)).contains("조건을 카드에");
+        assertThat(candidates.report(caller, latest)).contains("조건을 카드에", "ask_user 로 또 묻지 않는다");
         assertThat(candidates.report(caller, latest)).contains("조회만");
         var card = onlyCard().lastChoice().conditions().cards().getFirst();
         assertThat(card.label()).isEqualTo("가족카드 •••• 1234");
