@@ -22,17 +22,19 @@ import java.util.UUID;
  * 이고 웹이 {@code connectorTitle} 을 쓴다(handoff-screen 설계 DECISION6). {@link #SITE_NAME_MAX} 자를 넘으면 앞쪽만 남긴다
  * @param publicSiteName 확인한 공개 이름이다. {@code siteName} 과 같거나 없으면 null 이라 응답에서 빠지고, 지금 웹은 그리지 않는다
  * @param reopened 만료된 결제 인증 화면 대신 새로 띄운 화면인가. {@code note} 는 확인 안내가 쓰므로 따로 알린다(payment-handoff 스펙 DECISION25)
+ * @param authUnconfirmed 넘긴 화면의 사이트에 앞서 보낸 간편인증 요청이 갔는지 모르는가. 웹이 휴대폰을 먼저 확인하라는 안내를 {@code note} 와 따로 보인다. 자기 카드가 따로 있는
+ * 로그인, 연결, 간편인증 넘기기에는 붙이지 않는다
  */
 public record HandoffView(
     UUID handoffId, String connectorId, String connectorTitle, HandoffNeed need, String tab, Instant createdAt,
     Long finalAmountKrw, Long expectedTotalKrw, Long originExecutionId, String note, String guide, String siteName,
     String closedReason, UUID replacementId, boolean reopened,
-    @JsonInclude(JsonInclude.Include.NON_NULL) String publicSiteName) {
+    @JsonInclude(JsonInclude.Include.NON_NULL) String publicSiteName, boolean authUnconfirmed) {
 
     public HandoffView(UUID handoffId, String connectorId, String connectorTitle, HandoffNeed need, String tab, Instant createdAt,
         Long finalAmountKrw, Long expectedTotalKrw, Long originExecutionId, String note, String guide, String siteName) {
         this(handoffId, connectorId, connectorTitle, need, tab, createdAt, finalAmountKrw, expectedTotalKrw, originExecutionId, note, guide,
-            siteName, null, null, false, null);
+            siteName, null, null, false, null, false);
     }
 
 
@@ -52,21 +54,21 @@ public record HandoffView(
     /** 탭 번호를 비운 값이다. 웹은 탭 번호 없이 지금 화면을 연다. */
     public HandoffView withoutTab() {
         return new HandoffView(handoffId, connectorId, connectorTitle, need, null, createdAt, finalAmountKrw, expectedTotalKrw, originExecutionId, note, guide,
-            siteName, closedReason, replacementId, reopened, publicSiteName);
+            siteName, closedReason, replacementId, reopened, publicSiteName, authUnconfirmed);
     }
 
 
     /** 만료된 결제 인증 화면 대신 새로 띄운 화면이라고 표시한 값이다. */
     public HandoffView asReopened() {
         return new HandoffView(handoffId, connectorId, connectorTitle, need, tab, createdAt, finalAmountKrw, expectedTotalKrw, originExecutionId, note, guide,
-            siteName, closedReason, replacementId, true, publicSiteName);
+            siteName, closedReason, replacementId, true, publicSiteName, authUnconfirmed);
     }
 
 
     /** 사이트 이름을 채운 값이다. 이미 있는 공개 이름은 그대로 둔다. */
     public HandoffView withSiteName(String name) {
         return new HandoffView(handoffId, connectorId, connectorTitle, need, tab, createdAt, finalAmountKrw, expectedTotalKrw, originExecutionId, note, guide,
-            name, closedReason, replacementId, reopened, publicSiteName);
+            name, closedReason, replacementId, reopened, publicSiteName, authUnconfirmed);
     }
 
 
@@ -75,6 +77,13 @@ public record HandoffView(
      */
     public HandoffView withPublishedName(String label, String shown) {
         return new HandoffView(handoffId, connectorId, connectorTitle, need, tab, createdAt, finalAmountKrw, expectedTotalKrw, originExecutionId, note, guide,
-            label, closedReason, replacementId, reopened, shown);
+            label, closedReason, replacementId, reopened, shown, authUnconfirmed);
+    }
+
+
+    /** 앞서 보낸 인증 요청이 갔는지 모르는 사이트의 화면이라고 표시한 값이다. */
+    public HandoffView asAuthUnconfirmed() {
+        return new HandoffView(handoffId, connectorId, connectorTitle, need, tab, createdAt, finalAmountKrw, expectedTotalKrw, originExecutionId, note, guide,
+            siteName, closedReason, replacementId, reopened, publicSiteName, true);
     }
 }

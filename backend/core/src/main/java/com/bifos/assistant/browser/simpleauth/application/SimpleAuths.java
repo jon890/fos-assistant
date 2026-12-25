@@ -512,19 +512,23 @@ public class SimpleAuths {
 
 
     /**
-     * 인증 탭의 잠금을 놓는다. {@code close} 면 먼저 칸을 비우고 탭을 닫는다. 던지지 않는다.
+     * 인증 탭의 잠금을 놓는다. {@code close} 면 먼저 칸을 비우고 탭을 닫고, 아니면 이어 쓸 수 있게 일반 탭으로 바꾼다. 던지지 않는다.
      *
      * @return 탭이 닫힌 것을 확인했는가. {@code close} 가 아니면 거짓이다
      */
     private boolean release(BrowserKey browserKey, LoginTab tab, boolean close) {
         boolean closed = false;
         try {
-            closed = close && screens.clearAndClose(browserKey, tab);
-            if (close && !closed) {
-                log.warn("simple auth tab close not confirmed");
+            if (close) {
+                closed = screens.clearAndClose(browserKey, tab);
+                if (!closed) {
+                    log.warn("simple auth tab close not confirmed");
+                }
+            } else {
+                screens.backToWork(browserKey, tab);
             }
         } catch (RuntimeException ex) {
-            log.warn("simple auth tab close failed kind={}", ex.getClass().getSimpleName());
+            log.warn("simple auth tab end failed kind={}", ex.getClass().getSimpleName());
         } finally {
             tab.release().close();
         }

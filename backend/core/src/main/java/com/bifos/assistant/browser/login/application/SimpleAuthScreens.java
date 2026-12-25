@@ -376,6 +376,19 @@ public class SimpleAuthScreens {
     }
 
 
+    /**
+     * 끝난 인증 탭을 일반 탭으로 바꿔 비서가 그 탭에서 다음 간편인증도 요청할 수 있게 한다({@code login.release}). 서비스가 값을 넣은 문서를 떠난 것을 확인했을 때만
+     * 바꾸고, 확인하지 못하면 전용 탭으로 남긴다. 던지지 않는다. 잠금은 부르는 쪽이 놓는다.
+     */
+    public void backToWork(BrowserKey browserKey, LoginTab tab) {
+        try {
+            driver.onService(browserKey, target -> service.call(target, BrowserLoginLink.Action.RELEASE, Map.of("tabId", tab.tab(), "purpose", "login")));
+        } catch (RuntimeException ex) {
+            log.info("simple auth tab stays dedicated cause={}", FailureCause.trace(ex));
+        }
+    }
+
+
     /** 인증 창을 판정 때의 호스트로 읽는다. 최상위와 출처가 같은 문서만 읽는다. */
     private LoginServiceScreen read(Target target, LoginTab tab, SimpleAuthPlan plan) {
         return reads.readAt(target, tab.tab(), "auth", plan.host(), List.of(), List.of(), BrowserScreenLink.LOGIN);

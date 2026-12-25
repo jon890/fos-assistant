@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.browser.domain.BrowserKey;
@@ -138,7 +140,7 @@ class McpBrowserSimpleAuthRequestToolTest {
             when(tabs.current(browserKey)).thenReturn(Optional.of(new CdpTarget("T1", "", "https://login.example.com/")));
             when(entryCheck.check(caller, "T1", "e5")).thenReturn(checked);
             when(requests.entryCard(user, 99L, "T1")).thenReturn(Optional.empty());
-            when(requests.openEntry(user, 99L, "T1", null)).thenReturn(SimpleAuthRequests.REMOTE);
+            when(requests.openEntry(eq(user), eq(99L), eq("T1"), any(), any(), eq(false))).thenReturn(new SimpleAuthResult(SimpleAuthRequests.REMOTE));
             tool = new McpBrowserSimpleAuthRequestTool(control, access, tabs, requests, new SavedLoginProperties(true, true), entryCheck, entryOpener, details, new ServiceTimeProperties("Asia/Seoul"));
         }
 
@@ -159,7 +161,7 @@ class McpBrowserSimpleAuthRequestToolTest {
 
         assertThat(result.get("isError")).isEqualTo(false);
         assertThat(String.valueOf(result.get("content"))).contains(McpBrowserSimpleAuthRequestTool.ENTRY_OPENED, "browser_page_read", "apps, fields, submit");
-        verify(call.requests, never()).openEntry(any(), any(), any(), any());
+        verify(call.requests, never()).openEntry(any(), any(), any(), any(), any(), anyBoolean());
     }
 
 
@@ -191,7 +193,7 @@ class McpBrowserSimpleAuthRequestToolTest {
 
             assertThat(result.get("isError")).as(pressed.name()).isEqualTo(true);
             assertThat(String.valueOf(result.get("content"))).as(pressed.name()).contains("human_held");
-            verify(call.requests, never()).openEntry(any(), any(), any(), any());
+            verify(call.requests, never()).openEntry(any(), any(), any(), any(), any(), anyBoolean());
         }
     }
 
@@ -309,6 +311,19 @@ class McpBrowserSimpleAuthRequestToolTest {
         assertThat(call.tool.request(call.caller, args).toString()).contains("isError=false", "승인을 받지 못했다고 알리고", "다시 요청하지 않는다");
         assertThat(call.tool.request(call.caller, args).toString()).contains("isError=false", "끝났다고 말하지 않는다");
         assertThat(call.tool.request(call.caller, args).toString()).contains("isError=false", "remote_screen").doesNotContain("reason");
+    }
+
+
+    @Test
+    @DisplayName("앞 요청이 갔는지 모른 채 원격 화면으로 넘겼으면 보낸 때(한국 시간)와 함께 휴대폰을 먼저 확인해 달라고 알리게 하고, 모르는 요청이 없으면 그 말을 붙이지 않는다")
+    void tellsToCheckPhoneBeforeRemoteScreen() {
+        EntryCall call = new EntryCall();
+        when(call.entryOpener.open(call.browserKey, call.checked)).thenReturn(EntryPress.NOT_PRESSED);
+        assertThat(call.run().toString()).contains("remote_screen").doesNotContain("previous_requested_at", "두 번 갈 수");
+
+        when(call.requests.openEntry(eq(call.user), eq(99L), eq("T1"), any(), any(), eq(false)))
+            .thenReturn(new SimpleAuthResult(SimpleAuthRequests.REMOTE, null, Instant.parse("2026-12-25T01:00:00Z")));
+        assertThat(call.run().toString()).contains("remote_screen", "entry_not_pressed", "2026-12-25T10:00+09:00", "휴대폰에 온 인증 요청이 있는지 먼저 확인해 달라고");
     }
 
 

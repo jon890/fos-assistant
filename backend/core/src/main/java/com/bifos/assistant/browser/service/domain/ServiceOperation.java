@@ -69,6 +69,7 @@ public enum ServiceOperation {
     LOGIN_RESUME("login.resume", "POST", false),
     LOGIN_CLEAR("login.clear", "POST", false),
     LOGIN_CLOSE("login.close", "POST", false),
+    LOGIN_RELEASE("login.release", "POST", false),
     LOGIN_MARKED("login.marked", "POST", true),
     COOKIES_CLEAR("cookies.clear", "POST", false);
 

@@ -5620,6 +5620,9 @@ components:
         reopened:
           type: boolean
           description: 만료된 결제 인증 화면 대신 새로 띄운 화면인지다. 확인 안내가 note 를 쓰는 인증 넘기기에서도 새로 띄운 까닭을 알리는 데 쓴다. 다시 연 주문서는 note 의 글로 알린다. 없으면 거짓으로 본다
+        authUnconfirmed:
+          type: boolean
+          description: 넘긴 화면의 사이트에 앞서 보낸 간편인증 요청이 갔는지 모르는지다. 참이면 휴대폰을 먼저 확인하라는 안내를 note 와 따로 보인다. 로그인, 연결, 간편인증 넘기기에는 참으로 오지 않는다. 없으면 거짓으로 본다
         guide:
           type: string
           nullable: true

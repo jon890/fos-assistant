@@ -1,6 +1,8 @@
 package com.bifos.assistant.connector.action.application;
 
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import com.bifos.assistant.mcp.application.dto.SimpleAuthResult;
+import com.bifos.assistant.connector.action.domain.HandoffGuides;
 import com.bifos.assistant.browser.application.BrowserHumanHold;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -141,7 +143,7 @@ class BrowserSimpleAuthRequesterTest {
     void handsEntryOverToRemoteScreen() {
         when(logins.requestLogin(USER, 99L, TAB, "안내")).thenReturn(LoginCardResult.of(BrowserLoginRequests.REQUESTED));
 
-        assertThat(requester.openEntry(USER, 99L, TAB, "안내")).isEqualTo(SimpleAuthRequests.REMOTE);
+        assertThat(requester.openEntry(USER, 99L, TAB, "example.com", "안내", false).status()).isEqualTo(SimpleAuthRequests.REMOTE);
 
         verify(screens, never()).judge(any(), any(), any());
         verify(transactions, never()).execute(any());
@@ -155,7 +157,7 @@ class BrowserSimpleAuthRequesterTest {
         when(action.handoff()).thenReturn(mock(ActionHandoff.class));
         when(actions.findByDedupeKey(anyString())).thenReturn(Optional.of(action));
 
-        assertThat(requester.openEntry(USER, 99L, TAB, null)).isEqualTo(SimpleAuthRequests.REQUESTED);
+        assertThat(requester.openEntry(USER, 99L, TAB, "example.com", null, false).status()).isEqualTo(SimpleAuthRequests.REQUESTED);
 
         verify(logins, never()).requestLogin(any(), any(), any(), any());
     }
@@ -186,6 +188,26 @@ class BrowserSimpleAuthRequesterTest {
         assertThat(result.reason()).isEqualTo("unexpected_password");
 
         verify(transactions, never()).execute(any());
+    }
+
+
+    @Test
+    @DisplayName("앞 요청이 갔는지 모르는 사이트를 원격 화면으로 넘기면 카드에 휴대폰을 먼저 확인하라고 보이고 보낸 때를 알리며, 정리됐다고 했으면 비서의 글을 그대로 보인다")
+    void asksToCheckPhoneOnRemoteScreen() {
+        Instant sentAt = Instant.parse("2026-12-25T01:00:00Z");
+        when(auths.unconfirmedAt(7L, "example.com")).thenReturn(Optional.of(sentAt));
+        when(screens.judge(browser(7L), TAB, REQUEST)).thenReturn(new SimpleAuthVerdict(SimpleAuthVerdict.Kind.REMOTE, null, "example.com", "split_frames"));
+        String checkPhone = "휴대폰에 온 인증 요청이 없는지 먼저 확인하고 새로 요청해 주세요";
+        when(logins.requestLogin(USER, 99L, TAB, checkPhone)).thenReturn(LoginCardResult.of(BrowserLoginRequests.REQUESTED));
+        when(logins.requestLogin(USER, 99L, TAB, "안내")).thenReturn(LoginCardResult.of(BrowserLoginRequests.REQUESTED));
+
+        assertThat(requester.request(USER, 99L, TAB, REQUEST, "안내", false)).isEqualTo(new SimpleAuthResult(SimpleAuthRequests.REMOTE, "split_frames", sentAt));
+        assertThat(requester.openEntry(USER, 99L, TAB, "example.com", "안내", false).previousAt()).as("여는 항목을 누르지 못함").isEqualTo(sentAt);
+        verify(logins, never()).requestLogin(USER, 99L, TAB, "안내");
+        assertThat(HandoffGuides.clean(checkPhone)).as("카드에서 잘리지 않는다").contains(checkPhone);
+
+        assertThat(requester.request(USER, 99L, TAB, REQUEST, "안내", true).previousAt()).as("정리됐다고 함").isNull();
+        verify(logins).requestLogin(USER, 99L, TAB, "안내");
     }
 
 

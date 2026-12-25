@@ -46,6 +46,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 @RequiredArgsConstructor
 class BrowserSimpleAuthRequester implements SimpleAuthRequests {
 
+    /** 앞 요청이 갔는지 모르는 채 원격 화면으로 넘길 때 비서의 글 대신 카드에 보이는 안내다. 사람이 화면에서 바로 요청하면 두 번 갈 수 있다. */
+    static final String CHECK_PHONE = "휴대폰에 온 인증 요청이 없는지 먼저 확인하고 새로 요청해 주세요";
+
     private final ConnectorActionRepository actions;
     private final AgentExecutionRepository executions;
     private final ConversationNotices conversations;
@@ -79,8 +82,7 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
             case UNREADABLE :
                 return new SimpleAuthResult(UNREADABLE);
             case REMOTE :
-                String status = remote(user, originExecutionId, tabId, guide);
-                return new SimpleAuthResult(status, REMOTE.equals(status) ? verdict.reason() : null);
+                return remote(user, originExecutionId, tabId, verdict.site(), guide, previousSettled, verdict.reason());
             default :
                 break;
         }
@@ -131,12 +133,19 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
      * 이미 있으면 그 카드를 가리키고, 아니면 원격 화면으로 넘겨 사람이 간편인증을 고르게 한다.
      */
     @Override
-    public String openEntry(CurrentUser user, Long originExecutionId, String tabId, String guide) {
+    public SimpleAuthResult openEntry(CurrentUser user, Long originExecutionId, String tabId, String site, String guide, boolean previousSettled) {
         AgentExecution origin = executions.findById(originExecutionId).orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN, "no origin execution"));
         if (origin.conversationId() == null) {
-            return NO_CONVERSATION;
+            return new SimpleAuthResult(NO_CONVERSATION);
         }
-        return existing(dedupeKey(user, originExecutionId, tabId)).orElseGet(() -> remote(user, originExecutionId, tabId, guide));
+        return existing(dedupeKey(user, originExecutionId, tabId)).map(SimpleAuthResult::new)
+            .orElseGet(() -> remote(user, originExecutionId, tabId, site, guide, previousSettled, null));
+    }
+
+
+    @Override
+    public Optional<Instant> unconfirmedAt(CurrentUser user, String site) {
+        return auths.unconfirmedAt(user.id(), site);
     }
 
 
@@ -165,10 +174,14 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
     }
 
 
-    /** 화면이 묻는 칸을 카드로 다 받지 못한다. 사람이 원격 화면에서 한다(스펙 DECISION87). */
-    private String remote(CurrentUser user, Long originExecutionId, String tabId, String guide) {
-        String status = logins.requestLogin(user, originExecutionId, tabId, guide).status();
-        return BrowserLoginRequests.REQUESTED.equals(status) ? REMOTE : status;
+    /**
+     * 화면이 묻는 칸을 카드로 다 받지 못한다. 사람이 원격 화면에서 한다(스펙 DECISION87). 그 사이트에 앞서 보낸 요청이 갔는지 모르면 휴대폰을 먼저 확인하라는 안내를
+     * 카드에 보이고, 비서도 알리게 그 요청을 보낸 때를 함께 돌려준다.
+     */
+    private SimpleAuthResult remote(CurrentUser user, Long originExecutionId, String tabId, String site, String guide, boolean previousSettled, String reason) {
+        Optional<Instant> previous = previousSettled ? Optional.empty() : auths.unconfirmedAt(user.id(), site);
+        String status = logins.requestLogin(user, originExecutionId, tabId, previous.isPresent() ? CHECK_PHONE : guide).status();
+        return BrowserLoginRequests.REQUESTED.equals(status) ? new SimpleAuthResult(REMOTE, reason, previous.orElse(null)) : new SimpleAuthResult(status);
     }
 
 

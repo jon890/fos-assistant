@@ -37,6 +37,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Objects;
+import java.util.function.BiFunction;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -541,6 +542,46 @@ class SimpleAuthScreensTest {
 
 
     @Test
+    @DisplayName("끼워진 인증 화면에서 요청하다 응답을 잃으면 최상위가 아니라 그 프레임의 문서로 모름을 남기고, 그 프레임이 바뀔 때까지 승인을 기다린다")
+    void keepsUnsureOnRequestedFrame() {
+        elements = simpleAuthPage();
+        embedElements();
+        SimpleAuthPlan plan = screens.judge(browser(OWNER), TAB, request()).plan();
+        var embedded = service.handler;
+        service.handler = (action, request) -> {
+            if (action == BrowserLoginLink.Action.AUTH) {
+                throw new IllegalStateException("login operation failed");
+            }
+            return embedded.apply(action, request);
+        };
+
+        Optional<SimpleAuthRequested> requested = screens.request(browser(OWNER), tab(), plan, "가짜톡", values());
+
+        assertThat(requested).contains(new SimpleAuthRequested(origin, "https://auth.example.com/embedded", "F2", true));
+        assertThat(service.requests(BrowserLoginLink.Action.AUTH)).singleElement().satisfies(sent -> assertThat(sent).containsEntry("frameId", "F2"));
+        elements = List.of();
+        assertThat(watchWithFrame(embedded, plan, requested.orElseThrow(), "timeOrigin", origin)).as("칸은 없지만 그 프레임은 그대로").isEqualTo(SimpleAuthWatch.WAITING);
+        assertThat(watchWithFrame(embedded, plan, requested.orElseThrow(), "timeOrigin", origin + 1)).as("그 프레임만 새로 열림").isEqualTo(SimpleAuthWatch.DONE);
+        assertThat(watchWithFrame(embedded, plan, requested.orElseThrow(), "url", "https://auth.example.com/done")).as("그 프레임의 주소만 바뀜")
+            .isEqualTo(SimpleAuthWatch.DONE);
+    }
+
+
+    /** 최상위 문서는 그대로 두고 끼워진 화면(F2)의 문서 값 하나만 바꾼 화면에서 승인을 지켜본 결과다. */
+    private SimpleAuthWatch watchWithFrame(BiFunction<BrowserLoginLink.Action, Map<String, Object>, Object> embedded, SimpleAuthPlan plan,
+        SimpleAuthRequested requested, String key, Object value) {
+        service.handler = (action, request) -> {
+            ObjectNode response = (ObjectNode)embedded.apply(action, request);
+            var changed = JsonMapper.builder().build().valueToTree(value);
+            ((ObjectNode)response.path("documents").get(1)).set(key, changed);
+            ((ObjectNode)response.path("frames").get(1).path("screen")).set(key, changed);
+            return response;
+        };
+        return screens.watch(browser(OWNER), tab(), plan, requested);
+    }
+
+
+    @Test
     @DisplayName("서비스가 시간 초과로 답하면 이미 눌렀을 수 있으므로 보냈는지 모름으로 남기고 다시 보내지 않는다")
     void keepsUnsureWhenServiceTimesOut() {
         SimpleAuthPlan plan = plan();
@@ -616,6 +657,22 @@ class SimpleAuthScreensTest {
 
         assertThat(service.requests(BrowserLoginLink.Action.CLEAR)).singleElement().satisfies(request -> assertThat(request).containsEntry("purpose", "auth"));
         assertThat(cdp.closed).containsExactly(TAB);
+    }
+
+
+    @Test
+    @DisplayName("끝난 인증 탭은 서비스에 일반 탭으로 바꿔 달라고 하고, 값이 든 문서가 남아 거절해도 던지거나 닫지 않는다")
+    void returnsTabToWork() {
+        service.handler = (action, request) -> Map.of("released", true);
+        screens.backToWork(browser(OWNER), tab());
+        service.handler = (action, request) -> {
+            throw new BrowserLoginLink.Refused("page_changed");
+        };
+        screens.backToWork(browser(OWNER), tab());
+
+        assertThat(service.requests(BrowserLoginLink.Action.RELEASE)).hasSize(2)
+            .allSatisfy(request -> assertThat(request).containsOnly(Map.entry("tabId", TAB), Map.entry("purpose", "login")));
+        assertThat(cdp.closed).isEmpty();
     }
 
 

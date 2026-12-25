@@ -125,6 +125,10 @@ export function validateLogin(op: Operation, caller: string, r: LoginRequest) {
     requireLogin(r.purpose !== "work");
     return;
   }
+  if (op === "login.release") {
+    requireLogin(r.purpose === "login");
+    return;
+  }
   if (op === "login.read") {
     for (const refs of [r.refs, r.authRefs, r.appRefs])
       if (refs !== undefined)
