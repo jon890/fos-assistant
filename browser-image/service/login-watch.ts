@@ -4,6 +4,7 @@ import type { ServiceOptions } from "./server.ts";
 import { StreamCodec } from "./stream-codec.ts";
 import { connectBrowser, ScreenCdp } from "./stream-cdp.ts";
 import { loginForm, passwordFieldHash } from "./login-form.ts";
+import { loginScreenSource } from "./login-screen.ts";
 import { check } from "./login-page.ts";
 import { allowed, tabId } from "./login-request.ts";
 import { STREAM } from "./protocol.ts";
@@ -193,6 +194,8 @@ export function loginWatch(
         loginForm.toString() +
         ")(" +
         JSON.stringify({ op: "watch", binding }) +
+        "," +
+        loginScreenSource +
         ")}";
       // 제출마다 보낸다. 틀린 값을 낸 뒤 다시 내거나 비밀번호 보기 같은 다른 단추를 누를 수 있어, 받는 쪽이 마지막 값만 남긴다
       page.event = (method, p) => {
@@ -208,6 +211,7 @@ export function loginWatch(
           check(typeof field === "string" && typeof screen === "string");
           // 칸 이름은 넘기지 않고 같은 칸인지 견줄 해시만 넘긴다. 알아볼 정보가 없는 칸이면 뺀다
           const hash = passwordFieldHash(field);
+          const screenHash = passwordFieldHash(screen);
           check(
             typeof values.username === "string" &&
               typeof values.password === "string" &&
@@ -220,7 +224,7 @@ export function loginWatch(
             host: m.host,
             values,
             ...(hash ? { field: hash } : {}),
-            screen: passwordFieldHash(screen),
+            ...(screenHash ? { screen: screenHash } : {}),
             ...(body ? { keep: line === "keep:1" } : {}),
           });
         } catch {

@@ -1024,7 +1024,7 @@ class BrowserLoginsTest {
         loginPageJudged(key);
 
         screen.accept(submittedEvent(USER, SECRET, "login-field", true));
-        logins.entry(browser(OWNER), key).orElseThrow().judgedPassword(secondPassword(), LOGIN_PAGE, now);
+        logins.entry(browser(OWNER), key).orElseThrow().judgedPassword(secondPassword(), PIN_PAGE, now);
         screen.accept(submittedEvent("", "482913", "pin-field", null));
 
         assertThat(logins.done(browser(OWNER), key).notice()).isEqualTo("saved");
@@ -1084,13 +1084,22 @@ class BrowserLoginsTest {
 
 
     /** 판단이 로그인 비밀번호를 묻는다고 답할 화면이다. 비밀번호 칸의 이름은 {@code login-field} 다. */
-    private static final LoginScreenDigest LOGIN_PAGE = new LoginScreenDigest("https://nid.naver.com/login", "로그인", 1, List.of(),
-        List.of(new LoginScreenDigest.Element(1, "input", "password", "", "비밀번호", "", "login-field", "", -1, "", false)), List.of());
+    private static final LoginScreenDigest LOGIN_PAGE = passwordPage("비밀번호", "login-field");
+
+    /** 2차 비밀번호를 묻는 화면이다. 비밀번호 칸의 이름은 {@code pin-field} 다. */
+    private static final LoginScreenDigest PIN_PAGE = passwordPage("계좌 비밀번호", "pin-field");
+
+
+    private static LoginScreenDigest passwordPage(String label, String name) {
+        return new LoginScreenDigest("https://nid.naver.com/login", "로그인", 1, List.of(),
+            List.of(new LoginScreenDigest.Element(1, "input", "password", "", label, "", name, "", -1, "", false)), List.of());
+    }
 
 
     /** 브라우저 서비스가 알린, 비밀번호를 낸 화면이다. 칸 이름이 {@code login-field} 이거나 모르면 {@link #LOGIN_PAGE} 이고, 그 밖에는 판단한 적 없는 화면이다. */
     private static String screenOf(String field) {
-        return field == null || "login-field".equals(field) ? LOGIN_PAGE.passwordScreen(1).orElseThrow() : "unjudged-" + field;
+        LoginScreenDigest page = "pin-field".equals(field) ? PIN_PAGE : LOGIN_PAGE;
+        return field == null || field.equals(page.elements().getFirst().name()) ? page.passwordScreen(1).orElseThrow() : "unjudged-" + field;
     }
 
 
@@ -2021,6 +2030,43 @@ class BrowserLoginsTest {
     }
 
 
+    @Test
+    @DisplayName("주소와 칸 이름이 로그인 화면과 같고 이름표만 계좌 비밀번호인 화면에 QR 로 들어와 낸 값은 저장하지 않고 다시 묻는다")
+    void samePageWithOtherLabelIsNotSaved() {
+        UUID key = UUID.randomUUID();
+        when(saved.available()).thenReturn(true);
+        screenWatch(key);
+        loginPageJudged(key);
+
+        logins.entry(browser(OWNER), key).orElseThrow().capture(values("username", "900101", "password", "4829").fromPasswordField("login-field")
+            .fromPasswordScreen(passwordPage("계좌 비밀번호", "login-field").passwordScreen(1).orElseThrow()), now, "naver.com", "nid.naver.com");
+
+        assertThat(logins.done(browser(OWNER), key).notice()).isEqualTo("reenter");
+        assertThat(savedValues).isEmpty();
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("한 번 2차 비밀번호 화면으로 판단한 화면은, 그 앞이나 뒤에 로그인 비밀번호 화면이라고 답했더라도 거기서 낸 값을 저장하지 않고 다시 묻는다")
+    void screenOnceJudgedSecondIsNeverTrusted(boolean loginFirst) {
+        UUID key = UUID.randomUUID();
+        when(saved.available()).thenReturn(true);
+        Consumer<JsonNode> screen = screenWatch(key);
+        if (loginFirst) {
+            loginPageJudged(key);
+        }
+        LoginEntry entry = logins.entry(browser(OWNER), key).orElseThrow();
+        entry.judgedPassword(secondPassword(), LOGIN_PAGE, now);
+        entry.judgedPassword(loginPassword(), loginFirst ? PIN_PAGE : LOGIN_PAGE, now);
+
+        screen.accept(submittedEvent("900101", "4829", "login-field", null));
+
+        assertThat(logins.done(browser(OWNER), key).notice()).isEqualTo("reenter");
+        assertThat(savedValues).isEmpty();
+    }
+
+
     private static final String WAITING = "{\"login\": true, \"stage\": \"approval\", \"message\": \"휴대폰에서 확인해 주세요\"}";
 
 
@@ -2216,7 +2262,7 @@ class BrowserLoginsTest {
         UUID key = UUID.randomUUID();
         when(saved.available()).thenReturn(true);
         Consumer<JsonNode> screen = screenWatch(key);
-        logins.entry(browser(OWNER), key).orElseThrow().judgedPassword(secondPassword(), LOGIN_PAGE, now);
+        logins.entry(browser(OWNER), key).orElseThrow().judgedPassword(secondPassword(), PIN_PAGE, now);
 
         screen.accept(submittedEvent(USER, SECRET, "login-field", null));
 
@@ -2232,7 +2278,7 @@ class BrowserLoginsTest {
         when(saved.available()).thenReturn(true);
         Consumer<JsonNode> screen = screenWatch(key);
         LoginEntry entry = logins.entry(browser(OWNER), key).orElseThrow();
-        entry.judgedPassword(secondPassword(), LOGIN_PAGE, now);
+        entry.judgedPassword(secondPassword(), PIN_PAGE, now);
         LoginJudgment username = judged(JudgeStage.CREDENTIALS);
         when(username.username()).thenReturn(2);
         when(username.password()).thenReturn(1);
@@ -2251,7 +2297,7 @@ class BrowserLoginsTest {
         UUID key = screenAfterUsername("{\"login\": true, \"stage\": \"username\", \"username\": 1}");
         typedOnScreen(key, "111111", "pin-field");
         now = now.plusSeconds(1);
-        logins.entry(browser(OWNER), key).orElseThrow().judgedPassword(secondPassword(), LOGIN_PAGE, now);
+        logins.entry(browser(OWNER), key).orElseThrow().judgedPassword(secondPassword(), PIN_PAGE, now);
 
         typedOnScreen(key, "482913", "pin-field");
 
@@ -2268,7 +2314,7 @@ class BrowserLoginsTest {
         loginPageJudged(key);
         savedValues.clear();
         typedOnScreen(key, SECRET, "login-field");
-        logins.entry(browser(OWNER), key).orElseThrow().judgedPassword(secondPassword(), LOGIN_PAGE, now);
+        logins.entry(browser(OWNER), key).orElseThrow().judgedPassword(secondPassword(), PIN_PAGE, now);
 
         typedOnScreen(key, samePassword ? SECRET : "482913", field);
 
@@ -2281,6 +2327,8 @@ class BrowserLoginsTest {
         LoginJudgment second = mock(LoginJudgment.class);
         LoginJudgment.Flow flow = mock(LoginJudgment.Flow.class);
         when(second.flow()).thenReturn(flow);
+        // 실제 답 읽기도 2차 비밀번호면 비밀번호 칸을 비운다
+        when(second.password()).thenReturn(null);
         when(flow.secondPassword()).thenReturn(true);
         return second;
     }
@@ -2338,7 +2386,7 @@ class BrowserLoginsTest {
 
         typedBothOnScreen(key, USER, SECRET, "login-field");
         if (whileJudging) {
-            logins.entry(browser(OWNER), key).orElseThrow().judgedPassword(secondPassword(), LOGIN_PAGE, asked);
+            logins.entry(browser(OWNER), key).orElseThrow().judgedPassword(secondPassword(), PIN_PAGE, asked);
         }
         if (pinNext) {
             typedOnScreen(key, "482913", "pin-field");

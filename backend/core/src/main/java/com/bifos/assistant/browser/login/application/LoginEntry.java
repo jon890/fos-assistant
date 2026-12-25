@@ -191,6 +191,8 @@ final class LoginEntry {
     private volatile boolean mixed;
     /** 판단이 로그인 비밀번호를 묻는다고 답한 화면들이다({@link LoginScreenDigest#passwordScreen}). 원격 화면에서 낸 비밀번호가 그 화면의 것인지 비교한다. */
     private final Set<String> loginPasswordScreens = new HashSet<>();
+    /** 한 번이라도 2차 비밀번호 화면으로 판단한 화면들이다. 로그인이 끝날 때까지 {@link #loginPasswordScreens} 에 있어도 믿지 않는다. */
+    private final Set<String> secondPasswordScreens = new HashSet<>();
     /** 앞서 낸 비밀번호 없이 보안 키패드라 값을 읽지 못한 비밀번호 칸을 지났다. */
     private boolean passwordUnread;
     /** 로그인 비밀번호를 받지 못한 채 2차 비밀번호만 보았다. 끝나도 저장할 값을 다시 묻지 않는다. */
@@ -1095,13 +1097,12 @@ final class LoginEntry {
      */
     synchronized void judgedPassword(LoginJudgment judgment, LoginScreenDigest screen, Instant asked) {
         boolean second = judgment.flow() != null && judgment.flow().secondPassword();
-        screen.passwordScreen(judgment.password()).ifPresent(each -> {
-            if (second) {
-                loginPasswordScreens.remove(each);
-            } else if (judgment.login()) {
-                loginPasswordScreens.add(each);
-            }
-        });
+        if (second) {
+            // 2차 비밀번호라는 답은 칸을 고르지 않는다. 그 화면의 비밀번호 칸을 모두 믿지 않는다
+            secondPasswordScreens.addAll(screen.passwordScreens());
+        } else if (judgment.login()) {
+            screen.passwordScreen(judgment.password()).ifPresent(loginPasswordScreens::add);
+        }
         ReceivedLogin got = captured.get();
         if (savedValuesSite != null && !screenAfterSaved && got == null && !mixed
             && (second || judgment.login() && PASSED.contains(judgment.stage()))) {
@@ -1391,7 +1392,7 @@ final class LoginEntry {
         // 받아들였는지 모르는 저장값을 넣었으면 그 아이디로 낸 것만 로그인 값이다. 다른 글자는 생년월일이나 계좌번호일 수 있다
         boolean otherName = site.equals(savedValuesSite) && (name == null || !Arrays.equals(name, savedUsername));
         // 처음 낸 값도 2차 비밀번호일 수 있다. 판단이 로그인 비밀번호 화면이라고 답한 곳에서 냈거나 이미 받은 로그인 비밀번호와 같을 때만 안다
-        boolean known = values.passwordScreen().filter(loginPasswordScreens::contains).isPresent()
+        boolean known = values.passwordScreen().filter(loginPasswordScreens::contains).filter(each -> !secondPasswordScreens.contains(each)).isPresent()
             || Stream.of(Optional.ofNullable(earlier), Optional.ofNullable(current), Optional.ofNullable(held)).flatMap(Optional::stream)
                 .anyMatch(login -> login.from(site) && sameValues(login, name, password));
         boolean taken = known && (same || first) && !otherName;

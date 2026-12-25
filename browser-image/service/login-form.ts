@@ -8,7 +8,8 @@ import { sha256Hex } from "./protocol.ts";
 // 초점을 주면 문서에 우리가 넣은 표시(data-fos-login)를 남기고 marked 로 돌려준다. Control Plane 이 다시 뜬 뒤 남은 로그인 탭을 찾는 데 쓴다.
 // watch 는 원격 화면의 제출 감지를 건다. 값을 돌려주지 않고 바인딩으로만 보낸다.
 // passwordField 는 하나뿐인 비밀번호 칸을 알아볼 정보다. 서비스 밖으로는 passwordFieldHash 를 거친 해시만 나간다.
-export const loginForm = (command) => {
+// digest 는 화면 요약을 읽는 함수(login-screen.ts)이고 watch 만 쓴다.
+export const loginForm = (command, digest = undefined) => {
   const TEXT_TYPES = [
     "",
     "text",
@@ -68,16 +69,29 @@ export const loginForm = (command) => {
       [...own, label, ...rest].map((each) => each.slice(0, 300)),
     );
   };
-  // 판단한 화면의 비밀번호 칸에서 낸 값인지 비교할 글이다. 화면 요약(login-screen.ts)의 주소와 칸 속성과 같은 꼴이어야 받는 쪽이 같은 해시를 만든다
-  const screenOf = (el) =>
-    [
-      location.origin + location.pathname,
-      ...[
-        el.getAttribute("name"),
-        el.id,
-        el.getAttribute("autocomplete"),
-      ].map((each) => (each || "").slice(0, 40)),
-    ].join("\n");
+  // 판단한 화면의 비밀번호 칸에서 낸 값인지 비교할 글이다. 받는 쪽이 화면 요약으로 같은 해시를 만들게, 칸의 이름표와 속성도 같은 요약(digest)에서
+  // 읽는다. 요약에서 그 칸을 하나로 고르지 못하거나 이름표와 속성이 모두 비었으면 빈 글이다
+  const screenOf = (el) => {
+    const read = (key) => (el.getAttribute(key) || "").slice(0, 40);
+    let fields = [];
+    try {
+      fields = digest(null).elements.filter(
+        (each) =>
+          each.type === "password" &&
+          each.name === read("name") &&
+          each.id === el.id.slice(0, 40) &&
+          each.autocomplete === read("autocomplete"),
+      );
+    } catch {
+      // 요약을 읽지 못해도 낸 값은 알린다. 받는 쪽이 판단하지 못한 화면의 값으로 다룬다
+    }
+    if (fields.length !== 1) return "";
+    const { label, name, id, autocomplete } = fields[0];
+    const field = [label, name, id, autocomplete];
+    return field.some(Boolean)
+      ? [location.origin + location.pathname, ...field].join("\n")
+      : "";
+  };
   // 원격 화면으로 사람이 로그인할 때의 제출 감지다(설계 「PR2 저장」 의 원격 화면 예외). 양식 제출, 단추 누르기, 칸에서 Enter 를 볼 때마다 칸을
   // 다시 읽어, 판정 표의 CREDENTIALS 조건(비밀번호 칸 하나, 새 비밀번호 표시 없음, 아이디 칸은 없거나 하나, 다른 글자 칸 없음)에 맞을 때만 아이디와
   // 비밀번호 값을 같은 격리 공간에만 연 바인딩으로 보낸다. 페이지 스크립트는 그 바인딩을 부르지 못한다. 최상위 문서에서만 보내고, 첫 줄에 그 문서의

@@ -255,11 +255,19 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
 
     /**
      * 이 화면 주소와 그 비밀번호 칸의 해시다. 브라우저 서비스의 제출 감지({@code login-form.ts} 의 {@code screenOf})가 같은 글로 만든 해시와 비교한다. 제출 감지는
-     * 최상위 문서만 보므로 끼워진 화면의 칸이면 빈 값이다.
+     * 최상위 문서만 보므로 끼워진 화면의 칸이면 빈 값이다. 이름표와 속성이 모두 빈 칸은 다른 화면의 칸과 구분할 수 없어 빈 값이다.
      */
     public Optional<String> passwordScreen(Integer n) {
         return element(n).filter(element -> element.frame() == 0)
-            .map(element -> Sha256.hex(String.join("\n", url, element.name(), element.id(), element.autocomplete())));
+            .map(element -> String.join("\n", element.label(), element.name(), element.id(), element.autocomplete())).filter(field -> !field.isBlank())
+            .map(field -> Sha256.hex(url + "\n" + field));
+    }
+
+
+    /** 최상위 문서에 있는 모든 비밀번호 칸의 {@link #passwordScreen} 이다. */
+    public Set<String> passwordScreens() {
+        return elements.stream().filter(element -> "password".equals(element.type())).map(element -> passwordScreen(element.n()))
+            .flatMap(Optional::stream).collect(Collectors.toSet());
     }
 
 
