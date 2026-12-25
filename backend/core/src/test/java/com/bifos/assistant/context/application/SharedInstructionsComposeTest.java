@@ -232,9 +232,9 @@ class SharedInstructionsComposeTest {
 
 
     @Test
-    @DisplayName("일정 절은 한쪽을 읽지 못하면 일정이 없다고 말하지 않게 한다")
+    @DisplayName("일정 절은 한쪽을 읽지 못했거나 다른 캘린더도 쓰는지 모르면 읽은 범위만 말하게 한다")
     void calendarSectionReportsUnread() {
-        assertThat(CalendarInstructions.SECTION).contains("못 읽은 곳과 까닭도 알린다", "일정이 없다거나 겹치지 않는다고 말하지 않는다");
+        assertThat(CalendarInstructions.SECTION).contains("못 읽은 곳과 까닭도 알린다", "그때나 다른 캘린더도 쓰는지 모르면", "겹치지 않는다고 잘라 말하지 않고", "읽은 범위만 말한다");
     }
 
 
