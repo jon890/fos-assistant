@@ -108,6 +108,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.UnaryOperator;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -2193,6 +2194,50 @@ class McpBrowserTabToolsTest {
         JsonNode pressed = call("browser_page_act", buy());
 
         assertThat(isError(pressed)).as(text(pressed)).isFalse();
+        assertThat(service.acts).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("이름이 같은 구매 단추가 둘이고 다른 요소와 단추 이름의 남은 시간만 흘렀으면 같은 화면으로 보고 다시 읽은 단추를 누른다")
+    void ignoresClockInElementLabels() throws Exception {
+        UnaryOperator<String> at = clock -> page("https://shop.example.com/product", """
+            {"ref":"e1","kind":"link","label":"타임딜 %1$s","effect":"link:test"},
+            {"ref":"e2","kind":"button","label":"%1$s 안에 구매","effect":"buy:test"},
+            {"ref":"e3","kind":"button","label":"%1$s 안에 구매","effect":"buy:test"}""".formatted(clock));
+        List<LoginJudgeRun> asked = productScreen(run -> {
+            cdp.pageRead = at.apply("01:59:58");
+            return PRESSABLE;
+        });
+        cdp.pageRead = at.apply("02:00:03");
+        readBeforeAction();
+
+        JsonNode pressed = call("browser_page_act", buy());
+
+        assertThat(isError(pressed)).as(text(pressed)).isFalse();
+        assertThat(asked).hasSize(1);
+        assertThat(service.acts).singleElement().satisfies(sent -> assertThat(sent.steps()).singleElement()
+            .satisfies(step -> assertThat(step.target().label()).isEqualTo("01:59:58 안에 구매")));
+    }
+
+
+    @Test
+    @DisplayName("주소의 조회 글로 나뉜 다른 상품의 구매 단추는 앞 상품에서 막혔어도 새로 판단한다")
+    void judgesAnotherProductInQueryAnew() throws Exception {
+        List<LoginJudgeRun> asked = productScreen(run -> "{\"reason\": \"\", \"verdict\": \"may_charge\"}");
+        assertThat(text(call("browser_page_act", buy()))).contains("purchase_approval_required");
+
+        judgePurchases(run -> {
+            asked.add(run);
+            return PRESSABLE;
+        });
+        assertThat(text(call("browser_page_act", buy()))).as("같은 상품").contains("purchase_approval_required");
+        cdp.pageRead = PRODUCT_ON_SALE.replace("secret=1", "secret=2");
+        readBeforeAction();
+        JsonNode pressed = call("browser_page_act", buy());
+
+        assertThat(isError(pressed)).as(text(pressed)).isFalse();
+        assertThat(asked).hasSize(2);
         assertThat(service.acts).hasSize(1);
     }
 

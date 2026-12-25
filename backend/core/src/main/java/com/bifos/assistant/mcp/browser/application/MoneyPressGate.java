@@ -155,7 +155,8 @@ public class MoneyPressGate {
         PageRead was = before.read();
         PageRead now = after.read();
         return after.dialogs().closed().isEmpty() && Objects.equals(before.tabId(), after.tabId()) && was.document().equals(now.document())
-            && Objects.equals(before.documentUrl(), after.documentUrl()) && was.identity(ref).equals(now.identity(ref))
+            && Objects.equals(before.documentUrl(), after.documentUrl())
+            && withoutClock(was.identity(ref).toString()).equals(withoutClock(now.identity(ref).toString()))
             && target(was, ref).equals(target(now, ref))
             && was.paymentScreen() == now.paymentScreen() && was.authenticationRequired() == now.authenticationRequired()
             && withoutClock(input.text()).equals(withoutClock(MoneyActionJudge.input(now, ref, effect).text()));
@@ -167,6 +168,7 @@ public class MoneyPressGate {
         Map<String, Object> target = new LinkedHashMap<>(read.element(ref).orElseGet(Map::of));
         target.keySet().removeAll(PageRead.FIELD_VALUE_KEYS);
         target.remove(PageRead.CLICK_KEY);
+        target.computeIfPresent("label", (key, label) -> withoutClock(label.toString()));
         return target;
     }
 
@@ -176,11 +178,14 @@ public class MoneyPressGate {
     }
 
 
-    /** 실행 안에서 같은 단추를 가리키는 값이다. 탭, 물음표 앞까지의 주소, 단추의 종류와 이름으로 만들고 원문은 남기지 않는다. */
+    /**
+     * 실행 안에서 같은 단추를 가리키는 값이다. 탭, 조각({@code #})을 뺀 주소, 단추의 종류와 시각을 뺀 이름으로 만들고 원문은 남기지 않는다. 상품을 조회 글로 나누는
+     * 가게가 있어 물음표 뒤도 넣는다.
+     */
     private static String button(ScreenRead screen, String ref) {
         Map<String, Object> element = screen.read().element(ref).orElseGet(Map::of);
-        return Sha256.hex(screen.tabId() + "\n" + Objects.toString(screen.documentUrl(), "").split("[?#]", 2)[0] + "\n" + element.get("kind") + "\n"
-            + element.get("label"));
+        return Sha256.hex(screen.tabId() + "\n" + Objects.toString(screen.documentUrl(), "").split("#", 2)[0] + "\n" + element.get("kind") + "\n"
+            + withoutClock(String.valueOf(element.get("label"))));
     }
 
 
