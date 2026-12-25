@@ -1,9 +1,13 @@
 package com.bifos.assistant.orchestration.domain;
 
+import com.bifos.assistant.chat.reply.domain.AnswerBlocks;
+import com.bifos.assistant.orchestration.domain.type.AskSaveResult;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * 맡은 실행이 올린 질문 카드와 사람의 답이다. 실행 줄의 {@code ask_text} 에 이 모양의 JSON 으로 둔다(docs/features/agent/delegated-ask/design.md 의
@@ -13,8 +17,9 @@ import java.util.Set;
  * Control Plane 은 카드가 그려질 수 있는 모양만 지키고, 무엇을 물을지는 모델이 정한다.
  *
  * @param answers 질문마다 고른 값. 답하기 전에는 null 이다
+ * @param saves 고르면 기억에 남길 선택지와 그 내용. 없으면 빈 목록이다. 질문 모양은 카드 응답에 그대로 실리므로 거기 넣지 않는다
  */
-public record AskContent(int version, List<Question> questions, List<List<String>> answers) {
+public record AskContent(int version, List<Question> questions, List<List<String>> answers, List<AskSave> saves) {
 
 
     public static final int VERSION = 1;
@@ -30,18 +35,69 @@ public record AskContent(int version, List<Question> questions, List<List<String
     public AskContent {
         questions = questions == null ? List.of() : List.copyOf(questions);
         answers = answers == null ? null : answers.stream().map(List::copyOf).toList();
+        saves = saves == null ? List.of() : List.copyOf(saves);
     }
 
 
     /** 답하기 전의 질문이다. */
     public static AskContent of(List<Question> questions) {
-        return new AskContent(VERSION, questions, null);
+        return of(questions, List.of());
+    }
+
+
+    /** 고르면 저장할 선택지가 있는 질문이다. {@link #showing} 으로 저장할 내용을 카드에 보인 뒤에 올린다. */
+    public static AskContent of(List<Question> questions, List<AskSave> saves) {
+        return new AskContent(VERSION, questions, null, saves);
+    }
+
+
+    /** 카드에 올릴 준비를 마친 저장 내용으로 그 선택지의 설명을 만든 것이다. */
+    public AskContent showing(List<AskSave> placed) {
+        List<Question> shown = new ArrayList<>();
+        for (int index = 0; index < questions.size(); index++) {
+            Question question = questions.get(index);
+            List<Option> options = new ArrayList<>();
+            for (int at = 0; at < question.options().size(); at++) {
+                Option option = question.options().get(at);
+                int questionAt = index;
+                int optionAt = at;
+                options.add(placed.stream().filter(save -> save.at(questionAt, optionAt)).findFirst()
+                    .map(save -> new Option(option.label(), option.emoji(), save.shown(), option.recommended())).orElse(option));
+            }
+            shown.add(new Question(question.header(), question.text(), question.why(), question.multiple(), options, question.reason()));
+        }
+        return new AskContent(version, shown, answers, placed);
+    }
+
+
+    /** 저장할 내용이 모두 그 선택지의 설명으로 보이는가. 거짓이면 카드로 올리지 않는다. */
+    public boolean savesShown() {
+        return saves.stream().allMatch(save -> save.area() != null && save.shown().equals(optionOf(save).description()));
+    }
+
+
+    /** 고른 답에 든 저장마다 결과를 적은 것이다. 고르지 않은 저장은 그대로 둔다. */
+    public AskContent settling(Function<AskSave, AskSaveResult> settle) {
+        return new AskContent(version, questions, answers, saves.stream()
+            .map(save -> answers.get(save.question()).contains(optionOf(save).label()) ? save.settled(settle.apply(save)) : save)
+            .toList());
+    }
+
+
+    /** 고른 뒤 결과가 적힌 저장이다. */
+    public List<AskSave> settledSaves() {
+        return saves.stream().filter(save -> save.result() != null).toList();
+    }
+
+
+    private Option optionOf(AskSave save) {
+        return questions.get(save.question()).options().get(save.option());
     }
 
 
     /** 답을 더한 것이다. 답의 모양은 {@link #answerProblem} 이 먼저 본다. */
     public AskContent answered(List<List<String>> chosen) {
-        return new AskContent(version, questions, chosen);
+        return new AskContent(version, questions, chosen, saves);
     }
 
 
@@ -61,8 +117,11 @@ public record AskContent(int version, List<Question> questions, List<List<String
             found.add("questions: 1~" + MAX_QUESTIONS + "개");
         }
         for (int index = 0; index < questions.size(); index++) {
-            questions.get(index).collectProblems("questions[" + index + "]", found);
+            int at = index;
+            Set<Integer> saving = saves.stream().filter(save -> save.question() == at).map(AskSave::option).collect(Collectors.toSet());
+            questions.get(index).collectProblems("questions[" + index + "]", saving, found);
         }
+        saves.forEach(save -> save.collectProblems(optionOf(save), found));
         return found;
     }
 
@@ -109,7 +168,8 @@ public record AskContent(int version, List<Question> questions, List<List<String
         }
 
 
-        private void collectProblems(String at, List<String> found) {
+        /** @param saving 저장 선택지의 자리. 그 설명은 서버가 저장할 내용으로 만들고 {@link AskSave} 가 본다 */
+        private void collectProblems(String at, Set<Integer> saving, List<String> found) {
             if (blank(text) || text.length() > MAX_TEXT) {
                 found.add(at + ".text: 1~" + MAX_TEXT + "자");
             }
@@ -143,7 +203,7 @@ public record AskContent(int version, List<Question> questions, List<List<String
                 } else if (!labels.add(option.label())) {
                     found.add(at + ".options[" + index + "].label: 같은 이름이 있다");
                 }
-                if (option.description() != null && option.description().length() > MAX_DESCRIPTION) {
+                if (!saving.contains(index) && option.description() != null && option.description().length() > MAX_DESCRIPTION) {
                     found.add(at + ".options[" + index + "].description: " + MAX_DESCRIPTION + "자 이하");
                 }
             }
@@ -152,6 +212,11 @@ public record AskContent(int version, List<Question> questions, List<List<String
 
     /** 선택지 하나다. */
     public record Option(String label, String emoji, String description, boolean recommended) {
+
+        /** 화면이 앞뒤 공백을 지운 이름을 답으로 보내므로 같은 이름으로 둔다. 다르면 고른 저장을 알아보지 못한다. */
+        public Option {
+            label = label == null ? null : AnswerBlocks.trim(label);
+        }
     }
 
 
