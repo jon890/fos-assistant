@@ -235,18 +235,15 @@ public class Memory extends CreatedAtEntity implements Cloneable {
 
 
     /** core collection 의 색인 항목으로 둔 {@link #proposed} 다. */
-    public static Memory proposedUser(
-        Long ownerUserId, String title, String content, Long proposedByExecutionId, String proposalDedupKey, Instant now) {
-        return proposed(ownerUserId, title, content, MemoryPlacement.core(MemoryRetrieval.SEARCH), proposedByExecutionId, proposalDedupKey, now);
+    public static Memory proposedUser(Long ownerUserId, String title, String content, Long proposedByExecutionId, Instant now) {
+        return proposed(ownerUserId, title, content, MemoryPlacement.core(MemoryRetrieval.SEARCH), proposedByExecutionId, now);
     }
 
 
     /** 에이전트가 {@code memory_remember} 로 제안한 개인 항목이다(ADR-20261204 / memory-auto-save). */
-    public static Memory proposed(Long ownerUserId, String title, String content, MemoryPlacement placement, Long proposedByExecutionId,
-        String proposalDedupKey, Instant now) {
-        Memory memory = new Memory(MemoryScope.USER, ownerUserId, null, title, content, placement, MemoryStatus.PROPOSED, proposedByExecutionId, now);
-        memory.proposalDedupKey = proposalDedupKey;
-        return memory;
+    public static Memory proposed(
+        Long ownerUserId, String title, String content, MemoryPlacement placement, Long proposedByExecutionId, Instant now) {
+        return new Memory(MemoryScope.USER, ownerUserId, null, title, content, placement, MemoryStatus.PROPOSED, proposedByExecutionId, now);
     }
 
 
@@ -275,11 +272,9 @@ public class Memory extends CreatedAtEntity implements Cloneable {
         String content,
         MemoryPlacement placement,
         Long proposedByExecutionId,
-        String proposalDedupKey,
         Instant now) {
         Memory memory = accepted(MemoryScope.USER, ownerUserId, null, title, content, placement, ownerUserId, now);
         memory.proposedByExecutionId = proposedByExecutionId;
-        memory.proposalDedupKey = proposalDedupKey;
         return memory;
     }
 
@@ -463,12 +458,6 @@ public class Memory extends CreatedAtEntity implements Cloneable {
         this.storedSummary = value;
         this.plain = new MemoryText(opened.title(), opened.content(), value);
         return this;
-    }
-
-
-    /** 제안 중복 키를 주인 key 의 HMAC 으로 바꿔 적는다. 비어 있던 줄은 그대로 둔다. 같은 키를 다른 줄이 가졌으면 null 이다(ADR-20261103 / memory-sensitivity-removal). */
-    public void rekeyProposalDedup(String dedupKey) {
-        proposalDedupKey = proposalDedupKey == null ? null : dedupKey;
     }
 
 
