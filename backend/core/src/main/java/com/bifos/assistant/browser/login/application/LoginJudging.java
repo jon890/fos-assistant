@@ -1098,6 +1098,10 @@ public class LoginJudging {
         if (element == null) {
             return "no_element";
         }
+        if (judgment.entrance() && !LoginSites.belongs(digest.host(), entry.site)) {
+            // 카드의 사이트를 벗어난 화면이다. 다른 등록 도메인의 로그인 입구로 들어가지 않는다
+            return "other_site";
+        }
         if (!LoginEntry.pressable(element, digest) && !(judgment.entrance() && sameSiteLink(element, digest))) {
             return "not_pressable";
         }
@@ -1133,10 +1137,10 @@ public class LoginJudging {
 
     /**
      * 그 단추의 글이나 단추 안의 글 덩어리에 동의 낱말이 들었는가. 누르는 것이 곧 동의가 되는 글이다. 로그인 입구({@code entrance})에서는 "광고 닫기" 처럼 가린
-     * 안내 창의 이름일 뿐인 낱말을 보지 않는다.
+     * 안내 창을 닫는 글이면 창의 이름일 뿐인 낱말을 보지 않는다.
      */
     private static boolean mentionsConsent(LoginScreenDigest digest, LoginScreenDigest.Element element, boolean entrance) {
-        Predicate<String> mentions = entrance ? ConsentWords::mentionsBesidesNotice : ConsentWords::mentions;
+        Predicate<String> mentions = entrance ? ConsentWords::mentionsUnlessClosing : ConsentWords::mentions;
         return mentions.test(element.label()) || digest.texts().stream().anyMatch(text -> text.within() == element.n() && mentions.test(text.text()));
     }
 

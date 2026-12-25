@@ -451,7 +451,7 @@ public class ProviderSteps {
 
 
     /**
-     * 다시 요청이다. 팝업을 닫고 로그인 탭을 처음 주소로 다시 연 뒤 같은 글의 단추를 다시 누른다(설계 「PR7 고른 단추와 새 탭, 팝업」 의 다시 요청). 다시 연
+     * 다시 요청이다. 팝업을 닫고 로그인 탭을 처음 주소로 다시 연 뒤, 입구를 눌러 들어온 카드면 로그인 화면까지 다시 들어가 같은 글의 단추를 다시 누른다(설계 「PR7 고른 단추와 새 탭, 팝업」 의 다시 요청). 다시 연
      * 화면에 같은 글의 단추가 없으면 빈 값이고 간편 로그인 진행은 지운다. 저장값을 넣어도 시도로 세지 않는다.
      */
     Optional<Judged> again(LoginEntry entry) {
@@ -465,6 +465,7 @@ public class ProviderSteps {
         }
         entry.provider = null;
         entry.progress = driver.progress(entry.browserKey, entry.tab.loginHost(), Optional.empty(), 0, Set.of());
+        LoginEntrance.reenter(entry, judging, driver);
         return press(entry, new LoginMethod.Option(stage.name, stage.label, stage.site), stage.options, false, stage.userSelected);
     }
 

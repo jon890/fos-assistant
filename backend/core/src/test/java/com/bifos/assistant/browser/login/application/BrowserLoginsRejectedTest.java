@@ -812,6 +812,35 @@ class BrowserLoginsRejectedTest {
         UUID key = UUID.randomUUID();
         submitted(key, screen(5, SITE_TEXT, false), REJECTED);
         logins.entry(browser(OWNER), key).orElseThrow().entered = true;
+        opensFormFromEntrance();
+
+        CardFollows.unfold(logins, OWNER, key, approvals.retry(browser(OWNER), key, STUCK));
+
+        assertThat(judgedFills).containsExactly(Set.of("username=" + USER, "password=" + SECRET));
+    }
+
+
+    @Test
+    @DisplayName("로그인 입구를 눌러 들어온 카드의 다시 해 보기에서 다시 넣을 값이 없으면, 로그인 화면까지 다시 들어간 뒤 빈 칸과 함께 사이트의 거부 문구를 보인다")
+    void rejectedRetryKeepsMessageAfterEntering() {
+        UUID key = UUID.randomUUID();
+        submitted(key, screen(5, SITE_TEXT, false), REJECTED);
+        LoginEntry entry = logins.entry(browser(OWNER), key).orElseThrow();
+        entry.entered = true;
+        entry.wipe();
+        when(fill.card(any(), any(), any(), eq(true))).thenReturn(Optional.empty());
+        opensFormFromEntrance();
+
+        LoginCardState card = CardFollows.unfold(logins, OWNER, key, approvals.retry(browser(OWNER), key, STUCK));
+
+        assertThat(card.step()).isEqualTo(LoginStep.CREDENTIALS);
+        assertThat(card.fields()).containsExactly("username", "password");
+        assertThat(card.siteMessage()).isEqualTo(SITE_TEXT);
+    }
+
+
+    /** 로그인 단추만 있는 첫 화면이고, 그 단추를 누르면 로그인 칸이 나온다. */
+    private void opensFormFromEntrance() {
         when(elements.digest(browser(OWNER), "LOGIN1")).thenReturn(Optional.of(new LoginScreenDigest("https://www.naver.com/", "첫 화면", 9,
             List.of(new LoginScreenDigest.Text(0, "로그인", 1)), List.of(new LoginScreenDigest.Element(1, "button", "", "", "로그인")), List.of())));
         judge.answer.set("{\"login\": true, \"stage\": \"credentials\", \"buttons\": [{\"n\": 1, \"use\": \"continue\"}], \"auto\": 1}");
@@ -820,9 +849,5 @@ class BrowserLoginsRejectedTest {
             judge.answer.set(CREDENTIALS);
             return PressOutcome.PRESSED;
         }).when(elements).attempt(any(), any(), any(), any());
-
-        CardFollows.unfold(logins, OWNER, key, approvals.retry(browser(OWNER), key, STUCK));
-
-        assertThat(judgedFills).containsExactly(Set.of("username=" + USER, "password=" + SECRET));
     }
 }
