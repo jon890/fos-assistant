@@ -9,7 +9,10 @@ import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
@@ -19,6 +22,7 @@ import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.financial.domain.PurchasePaymentEvidence;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.connector.handoff.application.StoppedWorkRelease;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
 import com.bifos.assistant.connector.handoff.application.dto.StopReleaseResult;
@@ -39,10 +43,13 @@ import com.bifos.assistant.hermes.application.dto.ConnectorApprovedExecution;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.testsupport.MysqlCase;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.user.infra.AppUserRepository;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import java.util.function.Function;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -52,6 +59,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.QueryTimeoutException;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -85,6 +93,10 @@ class PaymentFlowsTest extends ProductOfferTestBase {
     AgentExecutionRepository executions;
     @Autowired
     StoppedWorkRelease stoppedWork;
+    @Autowired
+    ChatService chat;
+    @Autowired
+    AppUserRepository appUsers;
 
 
     @BeforeEach
@@ -724,6 +736,98 @@ class PaymentFlowsTest extends ProductOfferTestBase {
         flows.report(user.id(), conversationId(), null, flowOf(waiting).lookup().lookupId(), report(List.of()));
         verify(hermes, times(1)).executeApproved(anyString(), anyString(), anyString(), any());
         assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.UNKNOWN);
+    }
+
+
+    @Test
+    @DisplayName("결제 인증 카드가 열린 대화를 지우면 카드는 닫히고 제출한 결제의 승인 기록과 묶음은 결과 모름으로 남는다")
+    void deletingConversationKeepsSubmittedPaymentRecord() throws Exception {
+        var waiting = authenticationHanded();
+        int before = messages.findByConversationIdOrderByIdAsc(conversationId()).size();
+
+        chat.delete(user, conversationId());
+        background.awaitIdle(Duration.ofSeconds(30));
+
+        var kept = reload(waiting);
+        assertThat(kept.status()).isEqualTo(ActionStatus.UNKNOWN);
+        assertThat(kept.handoff().closedAt()).as("기다림을 끝내며 새로 연 탭 확인 카드도 닫는다").isNotNull();
+        assertThat(kept.handoff().outcome()).isEqualTo(HandoffOutcome.STOPPED);
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertThat(messages.findByConversationIdOrderByIdAsc(conversationId())).as("지운 대화에 글을 남기지 않는다").hasSize(before);
+        verify(hermes, times(1)).executeApproved(anyString(), anyString(), anyString(), any());
+    }
+
+
+    @Test
+    @DisplayName("카드를 닫지 못해도 대화 지우기는 끝나고, 남은 결제 카드는 훑기가 지운 대화에서도 찾아 닫는다")
+    void sweepClosesCardLeftByFailedRelease() throws Exception {
+        var waiting = authenticationHanded();
+        // 기다림 끝내기만 실패하고 그 뒤의 닫기는 할 수 있어도, 카드만 닫지 않는다
+        doThrow(new QueryTimeoutException("사용자 줄을 잠그지 못했다"))
+            .doAnswer(mockingDetails(appUsers).getMockCreationSettings().getDefaultAnswer()).when(appUsers).findByIdForUpdate(any());
+
+        chat.delete(user, conversationId());
+        background.awaitIdle(Duration.ofSeconds(30));
+
+        assertThat(jdbc.queryForObject("select deleted_at from conversation where id = ?", Instant.class, conversationId())).isNotNull();
+        assertThat(reload(waiting).status()).as("기다림을 끝내지 못했으면 카드도 닫지 않는다").isEqualTo(ActionStatus.WAITING);
+        assertThat(reload(waiting).handoff().need()).isEqualTo(HandoffNeed.PAYMENT_AUTH);
+        assertThat(reload(waiting).handoff().closedAt()).as("닫지 못한 카드가 남았다").isNull();
+
+        reset(appUsers);
+        stoppedWork.sweepDeleted();
+        background.awaitIdle(Duration.ofSeconds(30));
+
+        assertThat(reload(waiting).handoff().outcome()).isEqualTo(HandoffOutcome.STOPPED);
+        assertThat(reload(waiting).status()).isEqualTo(ActionStatus.UNKNOWN);
+    }
+
+
+    @ParameterizedTest(name = "같은 하위 작업의 다른 카드 {0}")
+    @ValueSource(booleans = {false, true})
+    @DisplayName("인증 카드를 닫아 결과를 확인하는 결제는 대화를 지우고 훑어도 기다림으로 남고, 확인이 끝나면 완료가 된다")
+    void deletingConversationKeepsPaymentBeingConfirmed(boolean otherCard) throws Exception {
+        var waiting = authenticationHanded();
+        Long other = otherCard ? otherCardOfSameSubtask(waiting) : null;
+        List<Runnable> judging = new ArrayList<>();
+        doAnswer(invocation -> judging.add(invocation.getArgument(0))).when(judges).submit(any());
+        judgeAs(new PaymentJudgement(PaymentJudgement.Screen.COMPLETED, true, 15900L, 2));
+        assertThat(handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE))
+            .isEqualTo(HandoffCloseResult.CHECKING);
+
+        chat.delete(user, conversationId());
+        background.awaitIdle(Duration.ofSeconds(30));
+        stoppedWork.sweepDeleted();
+        background.awaitIdle(Duration.ofSeconds(30));
+
+        assertThat(reload(waiting).status()).as("확인이 끝날 때까지 결과를 단정하지 않는다").isEqualTo(ActionStatus.WAITING);
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.CHECKING);
+        if (otherCard) {
+            assertThat(actions.findById(other).orElseThrow().handoff().outcome()).as("다른 카드는 닫는다").isEqualTo(HandoffOutcome.STOPPED);
+        }
+
+        judging.forEach(Runnable::run);
+
+        assertThat(reload(waiting).status()).isEqualTo(ActionStatus.SUCCEEDED);
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.DONE);
+    }
+
+
+    /** 결제를 승인받은 실행을 멈춘 하위 작업의 실행으로 바꾸고, 같은 실행이 띄운 열린 사람 확인 카드를 하나 더 넣는다. */
+    private Long otherCardOfSameSubtask(ConnectorAction waiting) {
+        String key = "deleted-payment-" + UUID.randomUUID();
+        Timestamp at = Timestamp.from(now);
+        jdbc.update("insert into delegated_subtask (work_id, seq, create_key, user_id, conversation_id, agent_id, name_text, task_text,"
+            + " depends_on, status, queued_at, paused_at, runtime_session_id, correlation_session_id, created_at, updated_at)"
+            + " values (?, 0, ?, ?, ?, ?, '구매', '구매 진행', '[]', 'PAUSED', ?, ?, ?, ?, ?, ?)", waiting.id(), key, user.id(), conversationId(),
+            waiting.agentId(), at, at, key, key, at, at);
+        jdbc.update("update agent_execution set subtask_id = (select id from delegated_subtask where create_key = ?) where id = ?", key,
+            waiting.originExecutionId());
+        jdbc.update("insert into connector_action (public_id, user_id, agent_id, connector_id, tool_name, hermes_tool, risk, decision, passed,"
+            + " origin_execution_id, conversation_id, dedupe_key, args_sha256, created_at, handoff_need, handoff_tab, handoff_at)"
+            + " values (?, ?, ?, 'example-shop', 'search', 'mcp__example__search', 'READ', 'ALLOWED', true, ?, ?, ?, ?, ?, 'CAPTCHA', 'TAB9', ?)",
+            UUID.randomUUID(), user.id(), waiting.agentId(), waiting.originExecutionId(), conversationId(), key, "0".repeat(64), at, at);
+        return jdbc.queryForObject("select id from connector_action where dedupe_key = ?", Long.class, key);
     }
 
 
