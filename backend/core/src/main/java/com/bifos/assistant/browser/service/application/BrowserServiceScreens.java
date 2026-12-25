@@ -102,6 +102,9 @@ public class BrowserServiceScreens implements BrowserScreenLink {
         if (!photo && rules.find() != null) {
             body.put("find", rules.find());
         }
+        if (!photo && rules.textFrom() != null) {
+            body.put("textFrom", rules.textFrom());
+        }
         return reply(operation, client.call(operation, target.containerId(), target.cdp(), DEADLINE, true, TOOL, json(body)),
             rules.ownedSites(), result -> readScreen(result, photo));
     }

@@ -124,6 +124,17 @@ class BrowserServiceScreensTest {
 
 
     @Test
+    @DisplayName("이어 읽을 위치는 화면을 읽을 때만 보내고 사진에는 보내지 않는다")
+    void sendsTextPlaceOnlyWhenReading() {
+        screens.read(TARGET, RULES);
+        screens.read(TARGET, RULES.continuing("0a1b2c3d-19990").closingAlerts());
+        screens.screenshot(TARGET, RULES.continuing("0a1b2c3d-19990"));
+
+        assertThat(service.bodies()).extracting(body -> body.path("textFrom").asString("")).containsExactly("", "0a1b2c3d-19990", "");
+    }
+
+
+    @Test
     @DisplayName("사진은 요청 한 번으로 JPEG base64 를 돌려주고 화면 글은 담지 않는다")
     void screenshotReturnsImage() {
         assertThat(screens.screenshot(TARGET, RULES)).isInstanceOfSatisfying(Done.class, done -> {

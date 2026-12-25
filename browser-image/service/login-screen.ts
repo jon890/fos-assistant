@@ -440,6 +440,8 @@ export const loginScreen = (command, parts) => {
             autocompletes.set(el, el.getAttribute("autocomplete") || "");
           el.setAttribute("autocomplete", "off");
         } else document.documentElement.setAttribute("data-fos-login", "");
+        // 넣은 뒤 읽기 전용으로 바뀌어도 화면 읽기가 이 값을 코드로 알려 주지 않는다(screen-parts.ts 의 wasTyped)
+        el.setAttribute("data-fos-filled", "");
         el.focus();
         el.select();
         // 끼워진 화면에서는 이 문서가 초점을 쥐었는지(focused)도 서버가 본다. 다른 화면이 초점을 쥐면 글자가 그 화면으로 가기 때문이다
