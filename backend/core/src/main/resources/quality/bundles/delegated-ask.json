@@ -13,7 +13,8 @@
         "backend/core/src/main/java/com/bifos/assistant/mcp/plan/application/McpAskReplyTool.java",
         "backend/core/src/main/java/com/bifos/assistant/orchestration/application/DelegatedAsks.java",
         "backend/core/src/main/java/com/bifos/assistant/chat/turn/application/OpenWorksInput.java",
-        "backend/core/src/main/java/com/bifos/assistant/chat/turn/application/WaitingAsksInstructions.java"
+        "backend/core/src/main/java/com/bifos/assistant/chat/turn/application/WaitingAsksInstructions.java",
+        "backend/core/src/main/java/com/bifos/assistant/chat/turn/application/dto/TurnIntent.java"
       ],
       "pass": { "type": "ratio", "ratio": 1.0 },
       "questions": ["chat-answer-resumes-work", "partial-answer-resumes-work"]
