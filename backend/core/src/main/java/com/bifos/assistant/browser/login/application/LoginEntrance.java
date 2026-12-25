@@ -14,6 +14,7 @@ import com.bifos.assistant.shared.error.FailureCause;
 import java.time.Clock;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -63,7 +64,7 @@ public class LoginEntrance {
         entry.tab = opened.get();
         entry.progress = driver.progress(browserKey, entry.tab.loginHost(), Optional.empty(), 0, Set.of());
         try {
-            return finish(entry, walk(entry));
+            return finish(entry, walk(entry, judging, driver, () -> fill.judgeNow(entry, entry.tab.tab())));
         } catch (RuntimeException ex) {
             log.warn("login entrance failed site={} cause={}", site, FailureCause.trace(ex));
             logins.discard(entry);
@@ -72,15 +73,27 @@ public class LoginEntrance {
     }
 
 
-    /** 입구가 아닌 화면이 나올 때까지 누르고 다시 판단한다. 마지막으로 본 화면의 판단을 돌려준다. */
-    private Optional<JudgeSlot.Result> walk(LoginEntry entry) {
-        Optional<JudgeSlot.Result> shown = fill.judgeNow(entry, entry.tab.tab());
-        for (int i = 0; i < MAX_PRESSES && more(shown); i++) {
+    /**
+     * 입구를 눌러 들어온 카드의 로그인 탭을 처음 주소로 다시 열었으면 로그인 화면까지 다시 들어간다. 처음 주소는 입구만 있는 화면이라, 들어가지 않으면 다시 넣을 칸이
+     * 없어 받은 값을 버린다. 입구로 들어오지 않은 카드면 아무것도 하지 않는다. 진행 기록의 잠금을 쥔 쪽이 부른다.
+     */
+    static void reenter(LoginEntry entry, LoginJudging judging, BrowserLoginDriver driver) {
+        if (entry.entered) {
+            walk(entry, judging, driver, () -> judging.nowOn(entry, entry.tab.tab()));
+        }
+    }
+
+
+    /** 입구가 아닌 화면이 나올 때까지 누르고 다시 판단한다. 카드의 사이트를 벗어난 화면에서는 누르지 않는다. 마지막으로 본 화면의 판단을 돌려준다. */
+    private static Optional<JudgeSlot.Result> walk(LoginEntry entry, LoginJudging judging, BrowserLoginDriver driver,
+        Supplier<Optional<JudgeSlot.Result>> judge) {
+        Optional<JudgeSlot.Result> shown = judge.get();
+        for (int i = 0; i < MAX_PRESSES && more(shown) && LoginSites.belongs(shown.get().digest().host(), entry.site); i++) {
             if (!moving(shown) && judging.autoPress(entry, entry.tab, shown.get()) == AutoPressResult.NONE) {
                 return shown;
             }
             driver.settle(entry.browserKey, entry.tab.tab());
-            shown = fill.judgeNow(entry, entry.tab.tab());
+            shown = judge.get();
         }
         return shown;
     }
@@ -114,6 +127,7 @@ public class LoginEntrance {
             return notOpened(site, "other_site");
         }
         entry.tab = entry.tab.withLoginHost(host);
+        entry.entered = true;
         entry.progress = driver.progress(entry.browserKey, host, Optional.empty(), 0, Set.of());
         entry.step = SavedLoginFill.stepOf(entry, shown, false);
         logins.park(entry);

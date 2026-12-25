@@ -28,4 +28,14 @@ class ConsentWordsTest {
         assertThat(ConsentWords.mentions(null)).isFalse();
         assertThat(ConsentWords.mentions("  ")).isFalse();
     }
+
+
+    @Test
+    @DisplayName("안내 창의 이름에도 쓰이는 낱말은 로그인 입구를 가린 창을 닫을 때만 보지 않고, 동의와 수신은 그때도 걸린다")
+    void noticeWordsPassOnlyForNotice() {
+        assertThat(ConsentWords.mentions("광고 닫기")).isTrue();
+        assertThat(ConsentWords.mentionsBesidesNotice("광고 닫기")).isFalse();
+        assertThat(ConsentWords.mentionsBesidesNotice("광고 수신 후 닫기")).isTrue();
+        assertThat(ConsentWords.mentionsBesidesNotice("이벤트 약관 동의")).isTrue();
+    }
 }

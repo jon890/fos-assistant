@@ -18,16 +18,33 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class ConsentWords {
 
-    private static final List<String> WORDS = load();
+    /** 동의가 아니라 화면을 가린 안내 창의 이름에도 쓰이는 낱말 앞에 붙은 표시다. */
+    private static final String NOTICE = "~";
+    private static final List<String> LINES = load();
+    private static final List<String> WORDS = LINES.stream().map(line -> line.startsWith(NOTICE) ? line.substring(1) : line).toList();
+    private static final List<String> BESIDES_NOTICE = LINES.stream().filter(line -> !line.startsWith(NOTICE)).toList();
 
 
     /** 글에 동의 낱말이 하나라도 들었는가. 대소문자와 공백을 무시한다. 글이 없으면 거짓이다. */
     public static boolean mentions(String text) {
+        return contains(WORDS, text);
+    }
+
+
+    /**
+     * {@link #mentions} 와 같되 광고나 이벤트처럼 화면을 가린 안내 창의 이름에도 쓰이는 낱말은 보지 않는다. 로그인 입구를 가린 창의 "광고 닫기" 를 누를 때 쓴다.
+     */
+    public static boolean mentionsBesidesNotice(String text) {
+        return contains(BESIDES_NOTICE, text);
+    }
+
+
+    private static boolean contains(List<String> words, String text) {
         if (text == null || text.isBlank()) {
             return false;
         }
         String compact = compact(text);
-        return WORDS.stream().anyMatch(compact::contains);
+        return words.stream().anyMatch(compact::contains);
     }
 
 

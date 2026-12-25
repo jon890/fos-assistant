@@ -14,6 +14,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.login.domain.type.AutoPressResult;
 import com.bifos.assistant.browser.login.application.dto.LoginWays;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
@@ -54,7 +55,8 @@ class LoginWayChoicesTest {
     private final BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
     private final LoginScreens elements = JudgeDoubles.screens();
     private final LoginCards cards = mock(LoginCards.class);
-    private final LoginWayChoices choices = new LoginWayChoices(logins, driver, elements, mock(LoginJudging.class), cards, mock(ProviderSteps.class), clock);
+    private final LoginJudging judging = mock(LoginJudging.class);
+    private final LoginWayChoices choices = new LoginWayChoices(logins, driver, elements, judging, cards, mock(ProviderSteps.class), clock);
     private final LoginEntry entry = new LoginEntry(browser(7L), clock.instant());
     private final LoginCardState now = new LoginCardState("example.com", "example.com", LoginStep.METHOD, List.of(), null, "T1");
 
@@ -167,5 +169,24 @@ class LoginWayChoicesTest {
     void leavesProviderChoice() {
         assertThat(choices.choose(entry, "T0", "0123456789abcdef")).isEmpty();
         verifyNoInteractions(logins);
+    }
+
+
+    @Test
+    @DisplayName("첫 화면의 로그인 단추로 들어온 카드에서 화면을 다시 열어 방법을 찾을 때는, 첫 화면의 로그인 단추를 다시 눌러 로그인 화면까지 들어간다")
+    void entersAgainAfterReopen() {
+        shown(CODE_SHOWN.replace(", \"refresh\": 5", ""));
+        JudgeSlot.Result code = entry.shown;
+        shown("{\"login\": true, \"stage\": \"credentials\", \"buttons\": [{\"n\": 4, \"use\": \"continue\"}], \"auto\": 4}");
+        JudgeSlot.Result entrance = entry.shown;
+        entry.shown = code;
+        entry.entered = true;
+        when(driver.reopen(any(), any())).thenReturn(true);
+        when(judging.nowOn(entry, "T1")).thenReturn(Optional.of(entrance), Optional.of(code));
+        when(judging.autoPress(entry, entry.tab, entrance)).thenReturn(AutoPressResult.PRESSED);
+
+        choices.choose(entry, "T0", LoginWayCards.REFRESH);
+
+        verify(judging, times(1)).autoPress(any(), any(), any());
     }
 }

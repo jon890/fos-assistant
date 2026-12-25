@@ -155,6 +155,7 @@ public class LoginApprovals {
         entry.startedOver();
         entry.progress = fresh;
         entry.retryMessage = message;
+        LoginEntrance.reenter(entry, judging, driver);
         // 사람이 낸 값은 아직 저장하지 않고 진행 기록이 쥐고 있다. 그 값을 다시 넣고, 시간이 지나 지웠으면 저장값을 넣는다
         Optional<LoginCardState> refilled = cards.refillRejected(logins, judging, entry);
         if (refilled.isPresent()) {
@@ -189,6 +190,7 @@ public class LoginApprovals {
         entry.startedOver();
         entry.progress = fresh;
         entry.forgetApproval();
+        LoginEntrance.reenter(entry, judging, driver);
         Optional<LoginCardState> refilled = cards.refillRejected(logins, judging, entry);
         if (refilled.isPresent()) {
             log.info("card approval restarted site={} step={}", entry.site, entry.step);

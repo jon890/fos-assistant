@@ -179,6 +179,8 @@ class LoginWayChoices {
         }
         entry.startedOver();
         entry.progress = driver.progress(entry.browserKey, entry.tab.loginHost(), Optional.empty(), 0, Set.of());
+        // 입구로 들어온 카드면 처음 주소는 로그인 단추만 있는 화면이다. 방법이 있는 화면까지 다시 들어간다
+        LoginEntrance.reenter(entry, judging, driver);
         return true;
     }
 }

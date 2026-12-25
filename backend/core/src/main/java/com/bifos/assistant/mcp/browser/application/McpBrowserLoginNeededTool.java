@@ -470,14 +470,15 @@ public class McpBrowserLoginNeededTool {
             return notLogin.get();
         }
         // 지금 화면에서 부른 답에는 사이트 변경 카드의 번호를 넣지 않는다. 비서가 받는 답의 모양을 지킨다
-        return request(caller, tabId, message, screen.siteBlocked()).map(card -> answer(LoginCardResult.of(card.status()), screen.site())).orElseGet(() -> cardRetry(caller));
+        return request(caller, tabId, message, screen).map(card -> answer(LoginCardResult.of(card.status()), screen.site())).orElseGet(() -> cardRetry(caller));
     }
 
 
     /** {@link #requestAt} 과 같고 지금 화면에 청한다. */
-    private Optional<LoginCardResult> request(McpCaller caller, String tabId, String message, boolean siteBlocked) {
+    private Optional<LoginCardResult> request(McpCaller caller, String tabId, String message, LoginScreenCheck screen) {
         try {
-            return Optional.of(requests.requestLogin(caller.user(), caller.originExecution().id(), tabId, message, true, siteBlocked));
+            return Optional.of(requests.requestLogin(caller.user(), caller.originExecution().id(), tabId, message, true, screen.siteBlocked(),
+                screen.entrance()));
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD || ex.code() == ErrorCode.BROWSER_LOGIN_BUSY) {
                 throw ex;

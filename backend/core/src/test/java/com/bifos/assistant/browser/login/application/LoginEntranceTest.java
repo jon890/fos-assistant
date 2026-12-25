@@ -160,4 +160,33 @@ class LoginEntranceTest {
         verify(logins).discard(any());
         verify(elements, never()).attempt(any(), any(), any(), any());
     }
+
+
+    @Test
+    @DisplayName("입구를 눌러 다른 등록 도메인의 화면으로 갔으면, 그 화면에 이어 가기 단추가 있어도 더 누르지 않고 로그인 탭을 닫는다")
+    void doesNotPressOutsideSite() {
+        screens.addAll(List.of(HOME, page("https://login.other.net/", 2, new LoginScreenDigest.Element(2, "button", "", "", "계속"))));
+        answers.addAll(List.of(PRESS, PRESS, PRESS));
+
+        assertThat(enter().outcome()).isEqualTo(ReloginOutcome.NOT_OPENED);
+
+        verify(elements, times(1)).attempt(any(), any(), any(), any());
+        verify(logins).discard(any());
+    }
+
+
+    @Test
+    @DisplayName("로그인 입구를 가린 창의 '광고 닫기' 는 누르고, 약관 동의가 든 단추는 누르지 않는다")
+    void closesAdButNotConsent() {
+        screens.addAll(List.of(page("https://m.example.com/", 1, new LoginScreenDigest.Element(2, "button", "", "", "광고 닫기")), HOME, LOGIN));
+        answers.addAll(List.of(PRESS, PRESS, FIELDS));
+        assertThat(enter().outcome()).isEqualTo(ReloginOutcome.FAILED);
+        verify(elements, times(2)).attempt(any(), any(), any(), any());
+
+        screens.clear();
+        screens.add(page("https://m.example.com/", 7, new LoginScreenDigest.Element(2, "button", "", "", "약관 동의하고 닫기")));
+        answers.add(PRESS);
+        assertThat(enter().outcome()).isEqualTo(ReloginOutcome.NOT_OPENED);
+        verify(elements, times(2)).attempt(any(), any(), any(), any());
+    }
 }
