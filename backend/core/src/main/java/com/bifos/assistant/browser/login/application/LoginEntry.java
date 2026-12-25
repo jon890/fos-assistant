@@ -41,7 +41,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
-import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.Stream;
@@ -90,8 +89,6 @@ final class LoginEntry {
      * 지운다. 없으면 null 이다. 다른 사이트에 넣거나 저장하지 않도록 밖에서는 사이트를 받는 메서드로만 쓴다({@link #heldFor}).
      */
     private volatile ReceivedLogin held;
-    /** 다시 요청이 새로 연 화면에 넣을, 사람이 마지막으로 낸 값이다. 그 요청 동안만 있다({@link #resending}). 없으면 null 이다. */
-    private ReceivedLogin lastToRefill;
     /**
      * 이 흐름의 탭에 넣은 저장 아이디다(다시 로그인, 다시 요청, 간편 로그인 계정 탭). 저장 후보가 아니라 판단 요약에서 가리는 데만 쓰고, 로그인 탭을 닫을
      * 때 지운다. 저장 비밀번호는 넣은 뒤 바로 지워 여기 두지 않는다(설계 「PR8 화면 요약」, 스펙 REQ7).
@@ -666,20 +663,22 @@ final class LoginEntry {
 
 
     /**
-     * 사람이 다시 요청했다. {@code work} 가 화면을 새로 여는 동안, 마지막에 낸 값을 다시 넣을 수 있게 둔다. 틀렸다고 나온 값은 다시 넣지 않는다.
+     * 사람이 다시 요청했다. 로그인을 처음부터 다시 하는 길은 모두 앞서 낸 값을 지우므로, 지우기 전에 여기서 한 번 확인 안 됨으로 저장할 값으로 옮긴다. 새로 연 화면에도
+     * 그 값을 다시 넣는다. 탭을 다시 열지 못하거나 단추를 누르지 못하거나 넣을 칸이 없어도 값이 남고, 다시 넣어 통과하면 확인된 값을 저장하며 버린다. 틀렸다고 나온 값은
+     * 옮기지 않는다.
      */
-    <T> T resending(Supplier<T> work) {
+    void keepForRetry() {
+        if (provider != null) {
+            provider.rows().stream().filter(ProviderStage.AccountRow::storable).forEach(row -> keepUnfinished(row.login));
+        }
         ReceivedLogin last = lastSubmitted();
-        lastToRefill = last != null && last.whole() && last.state() != ReceivedLogin.State.WRONG ? last : null;
-        if (last != null && lastToRefill == null) {
-            last.wipe();
+        if (last == null) {
+            return;
         }
-        try {
-            return work.get();
-        } finally {
-            Optional.ofNullable(lastToRefill).ifPresent(ReceivedLogin::wipe);
-            lastToRefill = null;
+        if (!newPassword && last.whole() && last.state() != ReceivedLogin.State.WRONG) {
+            keepUnfinished(last);
         }
+        last.wipe();
     }
 
 
@@ -695,13 +694,9 @@ final class LoginEntry {
 
     /**
      * 로그인을 처음부터 다시 시작했다. 로그인 화면을 새로 열었거나 간편 로그인 단추를 눌렀다. 앞서 낸 값과 앞서 넣은 저장값은 이제부터 할 로그인을 끝낸 값이 될 수 없어
-     * 지운다. 다시 넣을 사본({@link #resending})과 로그인하지 못해 나중에 저장할 값은 따로 쥐고 있어 남는다. 다시 넣어 제출하면 그때 다시 낸 값이 된다. 다시 요청한 화면에
-     * 넣을 칸이 없어 다시 넣지 못할 수 있어, 다시 넣을 값은 확인 안 됨으로 저장할 값으로도 쥔다.
+     * 지운다. 다시 넣거나 나중에 저장할 값({@link #keepForRetry}, {@link #keepUnfinished})은 따로 쥐고 있어 남는다. 다시 넣어 제출하면 그때 다시 낸 값이 된다.
      */
     void startedOver() {
-        if (lastToRefill != null && !newPassword) {
-            keepUnfinished(lastToRefill);
-        }
         Optional.ofNullable(captured.getAndSet(null)).ifPresent(Captured::wipe);
         dropCurrent();
         savedValuesSite = null;
@@ -746,7 +741,7 @@ final class LoginEntry {
 
     /** 그 사이트의 새로 연 화면에 다시 넣을 값을 쥐고 있는가. 참이면 저장소의 옛 값을 넣지 않는다. */
     boolean refills(String site) {
-        return lastToRefill != null && lastToRefill.from(site) || keepsUnfinished(site);
+        return keepsUnfinished(site);
     }
 
 
@@ -759,8 +754,7 @@ final class LoginEntry {
         if (!refills(site) || provider != null && (provider.account == null || provider.backOnSite())) {
             return false;
         }
-        boolean last = lastToRefill != null && lastToRefill.from(site);
-        ReceivedLogin again = (last ? lastToRefill : unfinished.get(LoginSites.key(site))).copy();
+        ReceivedLogin again = unfinished.get(LoginSites.key(site)).copy();
         dropHeld();
         held = again;
         return true;
@@ -1080,7 +1074,7 @@ final class LoginEntry {
 
     /** 판단 입력과 카드 글에서 가릴 값이다. 사람에게 받아 진행 기록이 든 모든 묶음의 것이다. 사이트에 넣거나 저장하는 데 쓰지 않는다. */
     List<byte[]> receivedToMask() {
-        return Stream.concat(Stream.of(Optional.ofNullable(current), Optional.ofNullable(held), Optional.ofNullable(lastToRefill),
+        return Stream.concat(Stream.of(Optional.ofNullable(current), Optional.ofNullable(held),
             Optional.ofNullable(captured.get()).map(Captured::login)).flatMap(Optional::stream),
             Stream.concat(unfinished.values().stream(), provider == null ? Stream.empty() : provider.received()))
             .flatMap(login -> Stream.of(Optional.ofNullable(login.username()), Optional.ofNullable(login.password())).flatMap(Optional::stream)).toList();

@@ -157,6 +157,8 @@ class ProviderLoginsTest {
     private final List<String> savedUsernames = new ArrayList<>();
     /** 참이면 브라우저 서비스가 단추 누르기를 거절한다. 닫힌 탭 안의 단추처럼 화면에 보이지 않을 때다. */
     private volatile boolean refusePress;
+    /** 로그인 탭을 처음 주소로 다시 열지 못하게 한다. */
+    private volatile boolean reopenFails;
     /** 참이면 브라우저 서비스가 새 로그인 탭을 열지 못한다. */
     private volatile boolean openFails;
     /** 누르기를 거절한 뒤 로그인 탭이 바뀌는 화면이다. 없으면 그대로다. */
@@ -443,6 +445,12 @@ class ProviderLoginsTest {
             case READ -> served(tab, request.containsKey("site"));
             case OPEN -> openFails ? null : Map.of("tabId", cdp.create(CDP, "about:blank").id());
             case REOPEN -> {
+                if (reopenFails) {
+                    // 실제 드라이버는 요청이 실패해도 그 탭의 화면을 본다. 주소를 열지 못해 빈 화면에 멈춘 탭이다
+                    pages.put(tab, page("about:blank", List.of(), List.of()));
+                    replaceTarget(tab, "about:blank");
+                    throw new BrowserLoginLink.Refused("page_changed");
+                }
                 Page now = pages.get(tab);
                 Page from = now == null || now.url.startsWith("about:") ? pages.get("STUCK") : now;
                 String url = movedLogin != null ? movedLogin : String.valueOf(request.get("url"));
@@ -2560,6 +2568,70 @@ class ProviderLoginsTest {
         assertThat(loginHold.guarded(OWNER)).containsExactlyInAnyOrder(LOGIN_TAB, "POP2");
         // 처음 고른 간편 로그인의 꺼내기만 시도로 세고, 다시 요청으로 다시 누른 것은 세지 않는다
         verify(saved, times(1)).markAttempt(OWNER, "momo-id.net");
+    }
+
+
+    @ParameterizedTest
+    @CsvSource({"REOPEN, false", "MISSING, false", "PRESS, false", "REOPEN, true", "MISSING, true", "PRESS, true"})
+    @DisplayName("승인 대기에서 다시 요청했는데 로그인 탭을 다시 열지 못하거나, 같은 글의 단추가 없거나, 단추 누르기가 실패해도 카드로 낸 계정 값은 카드가 닫힌 뒤 확인 안 됨으로 저장하고, 금융 서비스 계정이면 저장하지 않는다")
+    void failedProviderRetryKeepsAccountValues(String failure, boolean financial) {
+        StoredLogins stored = StoredLogins.behind(saved, Clock.systemUTC());
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        onFormSubmit = () -> pages.put(POPUP, page(ACCOUNT_LOGIN, List.of(), List.of()));
+        assertThat(CardFollows.unfold(logins, OWNER, KEY,
+            logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET), 41L)).step()).isEqualTo(LoginStep.HUMAN);
+        assertThat(logins.view(browser(OWNER), KEY, "STUCK").approval()).isNotNull();
+        if (financial) {
+            logins.entry(browser(OWNER), KEY).orElseThrow().saving.never("momo-id.net");
+        }
+        long presses = providerPresses();
+        switch (failure) {
+            case "REOPEN" -> reopenFails = true;
+            case "MISSING" -> pages.put(LOGIN_TAB, page(SITE_LOGIN, List.of("username", "password"), List.of("Continue with Zeta")));
+            default -> refusePress = true;
+        }
+
+        approvals.retry(browser(OWNER), KEY, "STUCK");
+
+        assertThat(providerPresses() - presses).isEqualTo(failure.equals("PRESS") ? 1 : 0);
+        assertThat(stored.row("momo-id.net")).as("도중에는 저장하지 않는다").isNull();
+        logins.end(KEY, false);
+        if (financial) {
+            assertThat(stored.row("momo-id.net")).isNull();
+        } else {
+            assertThat(stored.password("momo-id.net")).isEqualTo(SECRET);
+            assertThat(stored.row("momo-id.net").status()).isEqualTo(SavedLoginStatus.UNVERIFIED);
+        }
+    }
+
+
+    @Test
+    @DisplayName("승인 대기에서 다시 요청해 서버가 다시 넣은 계정 값이 통과하면, 확인된 값으로 저장하고 확인 안 됨으로 저장하려던 사본은 버린다")
+    void passedProviderRetryDropsUnverifiedCopy() {
+        StoredLogins stored = StoredLogins.behind(saved, Clock.systemUTC());
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        onFormSubmit = () -> pages.put(POPUP, page(ACCOUNT_LOGIN, List.of(), List.of()));
+        CardFollows.unfold(logins, OWNER, KEY, logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET), 41L));
+        assertThat(logins.view(browser(OWNER), KEY, "STUCK").approval()).isNotNull();
+        onProviderPress = () -> openPopup("POP2", page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        LoginEntry entry = logins.entry(browser(OWNER), KEY).orElseThrow();
+        List<Integer> copies = new ArrayList<>();
+        onFormSubmit = () -> {
+            copies.add(entry.unfinished().size());
+            closePopup("POP2");
+            loginTabReturns();
+        };
+
+        CardFollows.unfold(logins, OWNER, KEY, approvals.retry(browser(OWNER), KEY, "STUCK"));
+
+        assertThat(copies).as("다시 넣어 낼 때까지는 사본을 쥔다").containsExactly(1);
+        assertThat(typed).contains("POP2:" + USER, "POP2:" + SECRET);
+        assertThat(card().step()).isEqualTo(LoginStep.DONE);
+        assertThat(entry.unfinished()).isEmpty();
+        assertThat(stored.password("momo-id.net")).isEqualTo(SECRET);
+        assertThat(stored.row("momo-id.net").status()).isEqualTo(SavedLoginStatus.READY);
     }
 
 

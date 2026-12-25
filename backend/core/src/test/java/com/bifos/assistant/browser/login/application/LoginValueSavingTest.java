@@ -461,22 +461,23 @@ class LoginValueSavingTest {
     }
 
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
     @DisplayName("다시 요청하면 앞서 거부된 값이 아니라 마지막에 낸 값을 다시 넣고, 마지막 값이 틀렸다고 나왔으면 앞서 거부된 값을 넣는다")
-    void refillsLastSubmittedValues() {
+    void refillsLastSubmittedValues(boolean wrong) {
         LoginEntry entry = entry(ValueSaving.ALLOWED);
         cards.keepRejected(entry);
         entry.submitted(JudgeDoubles.sent(SITE, HOST, "test-user", "other-secret", NOW.plusSeconds(5)));
 
-        assertThat(refilled(entry)).isEqualTo("other-secret");
-        assertThat(entry.heldAt()).as("서버가 다시 넣은 것이라 받은 때는 그대로다").isEqualTo(NOW.plusSeconds(5));
+        if (wrong) {
+            entry.wrong();
+        }
 
-        entry.wrong();
-        assertThat(refilled(entry)).isEqualTo("test-secret");
-        assertThat(entry.heldAt()).isEqualTo(NOW);
+        assertThat(refilled(entry)).isEqualTo(wrong ? "test-secret" : "other-secret");
+        assertThat(entry.heldAt()).as("서버가 다시 넣은 것이라 받은 때는 그대로다").isEqualTo(wrong ? NOW : NOW.plusSeconds(5));
         StoredLogins stored = StoredLogins.behind(saved, Clock.fixed(NOW.plusSeconds(9), ZoneOffset.UTC));
         cards.saveClosed(entry);
-        assertThat(stored.password(SITE)).isEqualTo("test-secret");
+        assertThat(stored.password(SITE)).isEqualTo(wrong ? "test-secret" : "other-secret");
         assertThat(stored.row(SITE).status()).isEqualTo(SavedLoginStatus.UNVERIFIED);
     }
 
@@ -500,10 +501,10 @@ class LoginValueSavingTest {
 
 
     private static String refilled(LoginEntry entry) {
-        return entry.resending(() -> {
-            assertThat(entry.reholdRejected()).isTrue();
-            return new String(entry.heldCopy(SITE, "password").orElseThrow().get("password").orElseThrow(), StandardCharsets.UTF_8);
-        });
+        entry.keepForRetry();
+        entry.startedOver();
+        assertThat(entry.reholdRejected()).isTrue();
+        return new String(entry.heldCopy(SITE, "password").orElseThrow().get("password").orElseThrow(), StandardCharsets.UTF_8);
     }
 
 

@@ -109,12 +109,13 @@ public class LoginApprovals {
                 entry.retriedAt = now;
                 entry.refusedReason = null;
                 entry.recordHumanActivity(now);
+                entry.keepForRetry();
                 int before = entry.presses;
                 if (entry.provider != null) {
                     // 간편 로그인의 계정 탭에서 만난 거부다. 원래 사이트 화면에 계정 사이트의 값을 넣지 않도록 고른 단추부터 다시 한다
-                    return logins.collapse(entry, before, null, entry.resending(() -> restartProvider(entry)));
+                    return logins.collapse(entry, before, null, restartProvider(entry));
                 }
-                return logins.collapse(entry, before, LoginCardMarks.CREDENTIALS, entry.resending(() -> again(entry)));
+                return logins.collapse(entry, before, LoginCardMarks.CREDENTIALS, again(entry));
             }
             // 승인 화면을 본 기록만 다시 요청한다. 로그인을 마치고 같은 주소에 머무는 화면은 처음부터 다시 하지 않는다
             if (entry.finished || entry.tab == null || entry.step != LoginStep.HUMAN || !entry.approvalSeen
@@ -130,7 +131,8 @@ public class LoginApprovals {
             if (resend.isPresent()) {
                 return logins.collapse(entry, before, null, pressAndSettle(entry, resend.get()));
             }
-            return logins.collapse(entry, before, null, entry.resending(() -> restart(entry)));
+            entry.keepForRetry();
+            return logins.collapse(entry, before, null, restart(entry));
         } finally {
             entry.lock.unlock();
         }
