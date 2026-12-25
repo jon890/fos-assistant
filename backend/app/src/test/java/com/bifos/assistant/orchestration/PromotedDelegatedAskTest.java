@@ -13,6 +13,7 @@ import com.bifos.assistant.chat.delivery.application.ResultDeliveryReads;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
 import com.bifos.assistant.chat.turn.application.port.CheckTurn;
+import com.bifos.assistant.context.domain.UnattendedInstructions;
 import com.bifos.assistant.connector.handoff.application.DelegatedAskAnswers;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
@@ -23,6 +24,7 @@ import com.bifos.assistant.orchestration.application.WorkViews;
 import com.bifos.assistant.orchestration.application.dto.AskOutcome;
 import com.bifos.assistant.orchestration.application.dto.ReportOutcome;
 import com.bifos.assistant.orchestration.domain.AskContent;
+import com.bifos.assistant.orchestration.domain.AskSave;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.domain.SubtaskReport;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
@@ -38,6 +40,7 @@ import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.tree.application.dto.RunOrigin;
 import com.bifos.assistant.usage.execution.domain.DelegationKey;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import java.sql.Timestamp;
@@ -118,7 +121,7 @@ class PromotedDelegatedAskTest extends SubtaskTestSupport {
     @DisplayName("예약 작업과 브리핑의 손자가 물으면 별도 일이 되고, 답하면 손자와 부모가 압축 뒤 세션에서 차례로 이어 간다")
     void grandchildResumesOutsideOldTree(String source) {
         AgentExecution origin = originTurn();
-        jdbc.update("UPDATE agent_execution SET unattended = TRUE WHERE id = ?", origin.id());
+        jdbc.update("UPDATE agent_execution SET unattended = TRUE, from_unattended_work = TRUE, view_only = TRUE WHERE id = ?", origin.id());
         Agent helper = agents.save(Agent.of("ask-helper", "도우미", "ask-helper", "http://agent-runtime.test/p/helper",
             CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, dad.id()));
         boolean briefing = source.equals("아침 브리핑");
@@ -157,6 +160,10 @@ class PromotedDelegatedAskTest extends SubtaskTestSupport {
         assertThat(resumed.parentExecutionId()).isNull();
         assertThat(result.parentExecutionId()).isNull();
         assertThat(owners.unattendedTree(resumed)).isFalse();
+        assertThat(executions.findById(grandchild.id()).orElseThrow().viewOnly()).as("답하기 전에는 보기만 한다").isTrue();
+        assertThat(resumed.viewOnly()).as("사람이 답한 뒤 이어 간 손자도 보기만 한다").isTrue();
+        assertThat(result.viewOnly()).as("그 결과를 받아 이어 간 부모도 같다").isTrue();
+        assertThat(resumed.startedFromUnattendedWork(executions::findById)).as("시작한 쪽의 표시는 남아 기억을 쓰지 않는다").isTrue();
         assertThat(checkGuard.checkOf(resumed)).isEmpty();
         assertThat(checkGuard.checkOf(result)).isEmpty();
         assertThat(asks.memoryReadOnly(resumed.id(), resumed.treeRootId())).isTrue();
@@ -172,6 +179,7 @@ class PromotedDelegatedAskTest extends SubtaskTestSupport {
         assertThat(delivered.instructions()).doesNotContain("# 기억");
         Long resultAttempt = deliveries.byWork(work.conversationId()).get(work.id()).lastAttemptExecutionId();
         assertThat(asks.memoryReadOnly(resultAttempt, resultAttempt)).as("비서가 결과를 전하는 동안도 기억 쓰기를 막는다").isTrue();
+        assertThat(executions.findById(resultAttempt).orElseThrow().viewOnly()).as("결과를 전하는 답도 보기만 한다").isTrue();
         assertThat(sent).anySatisfy(command -> {
             assertThat(command.sessionId()).isEqualTo("compressed-parent");
             assertThat(command.input()).contains("맡긴 실행(도우미)이 답을 받아 이어 간 결과");
@@ -222,6 +230,45 @@ class PromotedDelegatedAskTest extends SubtaskTestSupport {
     }
 
 
+    @ParameterizedTest(name = "답을 넘긴 쪽: {0}")
+    @ValueSource(strings = {"카드", "대화하던 비서", "보기만 하는 실행"})
+    @DisplayName("쓰기와 무관한 질문에 답한 뒤의 쓰기는 거절되고, 이어 가는 실행은 할 일 카드로 제안하라는 안내를 받는다")
+    void unrelatedAnswerDoesNotOpenWrites(String replier) {
+        AgentExecution origin = originTurn();
+        jdbc.update("UPDATE agent_execution SET unattended = TRUE, from_unattended_work = TRUE, view_only = TRUE WHERE id = ?", origin.id());
+        CountDownLatch finishResumed = new CountDownLatch(1);
+        stub().beforeAwait(() -> await(finishDelegations.getCount() > 0 ? finishDelegations : finishResumed));
+        stub().willAnswer(command -> result(command.sessionId(), "completed", "정리한 결과"));
+        AgentExecution asking = delegate(origin, worker, "메일을 요약한다");
+        AskContent question = AskContent.of(List.of(new AskContent.Question("요약 길이", "얼마나 길게 쓸까요?", "길이를 정하면 바로 써요", false, List.of(), null)));
+        assertThat(asks.ask(dad.id(), asking.id(), question)).isEqualTo(AskOutcome.OPENED);
+        DelegatedSubtask work = subtasks.findAll().getFirst();
+        finishDelegations.countDown();
+        eventually(() -> row(work.id(), 0).status() == SubtaskStatus.PAUSED, "답을 기다린다");
+
+        try {
+            List<List<String>> chosen = List.of(List.of("짧게"));
+            if (replier.equals("카드")) {
+                answers.answer(dad.id(), work.conversationId(), work.id(), asking.id(), chosen);
+            } else {
+                boolean viewOnly = replier.equals("보기만 하는 실행");
+                asks.answer(dad.id(), asks.find(work.id(), asking.id()).orElseThrow(), question.answered(chosen), new RunOrigin(viewOnly, viewOnly, false));
+                scheduler.requestResume(dad.id(), work.id());
+            }
+            eventually(() -> stub().received().stream().anyMatch(command -> command.input().contains("요약 길이: 짧게")), "답을 받아 이어 간다");
+
+            // 실행이 돈 뒤에 붙인다. 판정은 도구를 부를 때 하므로 그 전에 붙인 것과 같고, 실행 준비는 플러그인 설치를 기다리지 않는다
+            bindNotes();
+            assertOnlyViews(row(work.id(), 0).currentExecutionId(), "답을 받은 실행");
+            assertThat(stub().received()).filteredOn(command -> command.input().contains("요약 길이: 짧게"))
+                .allSatisfy(command -> assertThat(command.instructions()).contains(UnattendedInstructions.SECTION));
+        } finally {
+            finishResumed.countDown();
+        }
+        eventually(() -> row(work.id(), 0).status() == SubtaskStatus.SUCCEEDED, "답을 받아 일이 끝난다");
+    }
+
+
     @Test
     @DisplayName("사람이 맡긴 일은 질문에 답한 뒤 기억 안내를 받고 결과 답에서도 기억을 쓸 수 있다")
     void humanWorkKeepsMemoryBoundary() {
@@ -241,6 +288,32 @@ class PromotedDelegatedAskTest extends SubtaskTestSupport {
         Long attempt = deliveries.byWork(origin.conversationId()).get(workId).lastAttemptExecutionId();
         assertThat(attempt).isNotNull();
         assertThat(asks.memoryReadOnly(attempt, attempt)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("사람이 맡긴 일이어도 카드에서 저장을 골라 저장 결과가 있으면 기억에 남기라는 안내를 붙이지 않는다")
+    void settledSaveDropsTheRememberHint() {
+        AgentExecution origin = originTurn();
+        String mark = held("가계부");
+        Long workId = create(origin, step(mark));
+        eventually(() -> submitted(mark), "맡은 실행이 제출된다");
+        Long executionId = row(workId, 0).currentExecutionId();
+        // 맡은 에이전트가 남길 수 없는 영역이라 저장하지 않은 결과가 적힌다. 결과가 있기만 하면 안내는 빠진다
+        AskSave save = AskSave.asked(0, 1, "결제 카드", "국민카드만 쓴다", "not-an-area").placed("기본", false, null, null);
+        AskContent card = AskContent.of(List.of(new AskContent.Question("결제 카드", "앞으로도 이 카드만 쓸까요?", "카드가 둘이에요", false,
+            List.of(new AskContent.Option("이번만", null, null, true), new AskContent.Option("기억해 두기", null, null, false)),
+            "한 번만 쓸 수도 있어요")), List.of(save)).showing(List.of(save));
+        assertThat(asks.ask(dad.id(), executionId, card)).isEqualTo(AskOutcome.OPENED);
+        release(mark);
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "카드 답을 기다린다");
+
+        answers.answer(dad.id(), origin.conversationId(), workId, executionId, List.of(List.of("기억해 두기")));
+
+        eventually(() -> stub().received().stream().anyMatch(command -> command.input().contains("저장 결과(「결제 카드」)")), "답을 받아 이어 간다");
+        assertThat(stub().received()).filteredOn(command -> command.input().contains("저장 결과(「결제 카드」)"))
+            .allSatisfy(command -> assertThat(command.input()).doesNotContain("앞으로도 쓸 선택"));
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "일이 끝난다");
     }
 
 

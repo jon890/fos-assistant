@@ -185,3 +185,31 @@ test("이미 답했거나 끝난 일이면 서버의 409 코드를 넘기고, �
   });
   assert.equal(wrong.status, 502);
 });
+
+test("서버가 저장할 글로 만든 긴 설명도 줄바꿈까지 그대로 읽고 카드를 버리지 않는다", () => {
+  const description = `고르면 기존 기억을 이 내용으로 바꿔요(기본). 「커리어: 역할 선호」\n${"- 찾는 직무\n".repeat(285)}끝`;
+  const option = { label: "기억해 두기", emoji: null, recommended: false };
+  const card = {
+    askId: 41,
+    agent: null,
+    state: "OPEN",
+    closedReason: null,
+    answers: null,
+    askedAt: "2026-12-25T00:00:00Z",
+    questions: [
+      {
+        header: null,
+        text: "앞으로도 이 기준으로 볼까요?",
+        why: "이번에 정한 기준이에요",
+        multiple: false,
+        reason: "이번만 쓸 수도 있어요",
+        options: [
+          { ...option, label: "이번만", description: null, recommended: true },
+          { ...option, description },
+        ],
+      },
+    ],
+  };
+  const [read] = delegatedAsk.safeDelegatedAsks([card]);
+  assert.equal(read.questions[0].options[1].description, description);
+});

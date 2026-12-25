@@ -7,6 +7,7 @@ import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.room.application.RoomContext;
 import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
+import com.bifos.assistant.usage.execution.infra.ConversationSessionExecutions;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -24,6 +25,7 @@ public class TurnQuestions {
     private final ChatMessageRepository messages;
     private final ConversationRepository conversations;
     private final RoomContext rooms;
+    private final ConversationSessionExecutions sessions;
 
 
     /**
@@ -63,6 +65,18 @@ public class TurnQuestions {
      */
     public Optional<Instant> externalReadSince(Long conversationId) {
         return conversations.findById(conversationId).flatMap(rooms::sessionStartedAt);
+    }
+
+
+    /**
+     * 그 session 으로 도는 실행이 볼 시작 시각이다. 맡은 일의 session 은 날이 바뀌어도 이어지므로, 그 session 이 기본 대화의 지금 session 보다 먼저
+     * 시작했으면 그 session 의 첫 실행을 맡긴 때부터 본다. 어제 맡은 일이 어제 읽은 메일이 오늘 남긴 기억의 출처에서 빠지지 않게 한다.
+     */
+    public Optional<Instant> externalReadSince(Long conversationId, String sessionId) {
+        return externalReadSince(conversationId).map(since -> {
+            Instant started = sessionId == null ? null : sessions.findFirstAskedAt(conversationId, sessionId);
+            return started != null && started.isBefore(since) ? started : since;
+        });
     }
 
 

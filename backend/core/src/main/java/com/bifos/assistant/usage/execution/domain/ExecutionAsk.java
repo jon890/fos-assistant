@@ -29,7 +29,7 @@ public class ExecutionAsk {
     @Column(name = "ask_answered_at", insertable = false, updatable = false)
     private Instant answeredAt;
 
-    /** 답을 받은 손자가 브라우저 차례를 기다리며 끝났을 때 하위 작업의 상태 전이에서 적는다. */
+    /** 하위 작업의 실행이 브라우저 차례에 막힌 채 끝났을 때 하위 작업의 상태 전이에서 적는다. */
     @Column(name = "browser_wait_at", insertable = false, updatable = false)
     private Instant browserWaitAt;
 }

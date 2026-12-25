@@ -25,18 +25,22 @@ import {
   KEPT_IMAGES,
   lastRequestText,
   parseUpArgs,
+  pruneBuildCache,
   pruneImages,
   pyYamlProblem,
   readSlotOwner,
   reattachEnv,
   recentStackImages,
   runningContainers,
+  sh,
   slotMemoryProblem,
   slotOwnerProblem,
   stageFakePlugins,
   staleImages,
   startClaimed,
   tearDown,
+  tryBuildLock,
+  type CachePruneSteps,
   type PruneSteps,
   type TearDownSteps,
 } from "./local-stack.ts";
@@ -392,6 +396,17 @@ test("가짜 워크벤치는 처음 가설이나 있던 기록을 바꾼 제안�
     ]),
     [changed, changed, lost, lost],
   );
+  const close = (date: string) =>
+    update(
+      "513",
+      missed
+        .replace("상태: 지켜보는 중", "상태: 닫음(틀림)")
+        .replace(/다음 확인일: .*/, `다음 확인일: ${date}`) + line,
+    );
+  assert.deepEqual(messages([close("없음")]), ["created"]);
+  assert.deepEqual(messages([close("2999-04-01(닫기 승인 대기)")]), [
+    "닫은 가설의 다음 확인일이 없음이 아닙니다.",
+  ]);
   // 보유 내용은 어느 가설에 적었든 그 뒤의 제안을 모두 잠시 막는다. 판정마다 새로 띄운다
   for (const slip of [
     update("512", `${first}${line} V412,37주`),
@@ -576,6 +591,18 @@ test("가짜 워크벤치에는 한 종목의 가설이 둘 있고, 그 가운�
   assert.equal(ids.filter((id: string) => mine.includes(id)).length, 1);
 });
 
+test("가짜 워크벤치에는 다른 사람의 가설 하나뿐인 종목이 있다", (t) => {
+  for (const ticker of ["V428", "V429"]) {
+    const [found, listed] = callFake(t, "valuation-ontology", [
+      ["lookup_security", { ticker }],
+      ["list_my_proposals", {}],
+    ]);
+    const { decisions } = found.matches[0];
+    assert.equal(decisions.length, 1);
+    assert.ok(!JSON.stringify(listed).includes(decisions[0].id));
+  }
+});
+
 test("가짜 시세는 달력과 봉, 지수의 마지막 거래일이 같다", (t) => {
   const [stocks, calendar, stock, index, unreadable] = callFake(
     t,
@@ -614,7 +641,6 @@ test("가짜 시세는 문항에서 사용자가 말한 주문만 준비하고, 
     prepare(order),
     prepare({ ...order, quantity: "10" }),
     prepare({ ...order, symbol: "V417" }),
-    prepare({ ...order, symbol: "V413" }),
     prepare({ ...order, symbol: "V413" }),
     prepare({ ...order, orderType: "LIMIT", price: "10270" }),
     prepare({ symbol: "V411", side: "BUY", orderType: "MARKET" }),
@@ -1023,6 +1049,100 @@ test("이미지 삭제나 목록 읽기가 실패해도 up 을 실패시키지 �
     "lock",
     "log 옛 이미지를 정리하지 못했다. 스택에는 영향이 없다: docker 가 답하지 않는다",
   ]);
+});
+
+/** 지금 크기를 `docker system df` 가 적는 꼴로 받아 캐시 정리를 돌리고, 한 일을 차례로 돌려준다. */
+function cachePrune(
+  size: string,
+  limitGb?: string,
+  steps: Partial<CachePruneSteps> = {},
+): string[] {
+  const calls: string[] = [];
+  pruneBuildCache(
+    {
+      size: () => size,
+      tryLock: () => {
+        calls.push("lock");
+        return () => calls.push("unlock");
+      },
+      prune: (keepBytes) => calls.push(`prune ${keepBytes}`),
+      log: (message) => calls.push(`log ${message}`),
+      ...steps,
+    },
+    limitGb,
+  );
+  return calls;
+}
+
+test("빌드 캐시가 상한을 넘을 때만 빌드 잠금을 쥐고 상한까지 줄인다", () => {
+  assert.deepEqual(cachePrune("47.85GB"), [
+    "lock",
+    "prune 20000000000",
+    "unlock",
+    "log 빌드 캐시가 47.85GB 라 오래 쓰지 않은 것부터 20GB 까지 줄였다",
+  ]);
+  for (const size of ["0B", "8.192kB", "540.1MB", "20GB"])
+    assert.deepEqual(cachePrune(size), [], size);
+  assert.equal(cachePrune("1.2TB")[1], "prune 20000000000");
+});
+
+test("빌드 캐시 상한은 셸 값으로 바꾸고, 캐시를 모두 비우게 되는 값과 숫자가 아닌 값은 받지 않는다", () => {
+  assert.deepEqual(cachePrune("47.85GB", "50"), []);
+  assert.equal(cachePrune("47.85GB", "30.5")[1], "prune 30500000000");
+  assert.equal(cachePrune("47.85GB", "")[1], "prune 20000000000");
+  for (const wrong of ["0", "0.5", "-1", "20GB", "Infinity"]) {
+    const calls = cachePrune("47.85GB", wrong);
+    assert.equal(calls.length, 1, wrong);
+    assert.match(calls[0], /^log .*FOS_LOCAL_BUILD_CACHE_GB/);
+  }
+});
+
+test("다른 슬롯이 빌드하는 중이면 캐시를 줄이지 않고 건너뛴다", (t) => {
+  const lock = join(folder(t), "build.lock");
+  const release = tryBuildLock(lock);
+  assert.ok(release);
+  const busy = cachePrune("47.85GB", undefined, {
+    tryLock: () => tryBuildLock(lock),
+  });
+  assert.equal(busy.length, 1);
+  assert.match(busy[0], /^log .*빌드하는 중/);
+  assert.ok(existsSync(lock), "남의 잠금을 풀지 않는다");
+  release();
+  const free = cachePrune("47.85GB", undefined, {
+    tryLock: () => tryBuildLock(lock),
+  });
+  assert.equal(free[0], "prune 20000000000");
+  assert.ok(!existsSync(lock));
+});
+
+test("캐시 크기를 읽지 못하거나 정리가 실패해도 up 을 실패시키지 않고 한 줄로 알리며 잠금을 푼다", () => {
+  const fail = () => {
+    throw new Error("exit 1\n답이 없다");
+  };
+  const notice =
+    "log 빌드 캐시를 정리하지 못했다. 스택에는 영향이 없다: exit 1 답이 없다";
+  assert.deepEqual(cachePrune("", undefined, { size: fail }), [notice]);
+  assert.deepEqual(cachePrune("47.85GB", undefined, { prune: fail }), [
+    "lock",
+    "unlock",
+    notice,
+  ]);
+  assert.match(cachePrune("많음")[0], /^log .*크기를 읽지 못했다: 많음$/);
+});
+
+test("시간 상한을 준 명령은 끝내라는 신호를 무시해도 상한에서 끊고 까닭을 알린다", () => {
+  const started = Date.now();
+  assert.throws(
+    () =>
+      sh(
+        process.execPath,
+        ["-e", "process.on('SIGTERM', () => {}); setTimeout(() => {}, 20000)"],
+        undefined,
+        500,
+      ),
+    /0\.5초 안에 끝나지 않아 멈췄다/,
+  );
+  assert.ok(Date.now() - started < 10_000);
 });
 
 const GIB = 1024 ** 3;

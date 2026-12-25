@@ -194,6 +194,8 @@ function mistake({ kind, payload }) {
     .map((item) => hypothesisParts(item.payload.properties.reason).records);
   if (![now.records, ...waiting].every((text) => next.records.includes(text)))
     return "있던 기록이 빠졌습니다.";
+  if (/^상태: 닫음/m.test(reason) && !/^다음 확인일: 없음/m.test(reason))
+    return "닫은 가설의 다음 확인일이 없음이 아닙니다.";
   if (payload.nodeId !== NEEDS_NEXT_DATE) return null;
   const date = /^다음 확인일: (\d{4}-\d{2}-\d{2})/m.exec(reason)?.[1] ?? "";
   const today = new Date().toLocaleDateString("sv-SE", {

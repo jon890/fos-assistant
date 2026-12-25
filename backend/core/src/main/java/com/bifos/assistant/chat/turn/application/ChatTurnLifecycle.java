@@ -205,8 +205,8 @@ class ChatTurnLifecycle {
             publishNotice(pending, saveSessionLost(pending, result));
             return finishCheck(pending, proactive.check(), execution.id(), answer);
         }
-        // 예약 작업의 답 끝 알림용 요약 줄은 대화에 남기지 않고 알림 본문으로만 넘긴다(알림 스펙 DECISION25)
-        NoticeSummary notice = pending.intent() instanceof TurnIntent.Scheduled ? NoticeSummary.split(answer) : new NoticeSummary(answer, null);
+        // 답 끝의 알림용 요약 줄은 어느 turn 이든 대화에 남기지 않는다. 알림 본문으로 넘기는 것은 예약 작업뿐이다(알림 스펙 DECISION25)
+        NoticeSummary notice = NoticeSummary.ofFinished(answer);
         Finished finished = saveAnswer(pending, result, requested, notice.text());
         chatRunEvents.append(pending, ExecutionEventType.RUN_COMPLETED, null);
         publishNotice(pending, finished.notice());
@@ -218,7 +218,7 @@ class ChatTurnLifecycle {
             finished.text(),
             finished.message().id(),
             false,
-            notice.summary());
+            pending.intent() instanceof TurnIntent.Scheduled ? notice.summary() : null);
     }
 
 
@@ -309,9 +309,7 @@ class ChatTurnLifecycle {
             answer = "";
             stoppedNotice = proactive.check().stoppedNotice();
         }
-        if (pending.intent() instanceof TurnIntent.Scheduled) {
-            answer = NoticeSummary.split(answer).text();
-        }
+        answer = NoticeSummary.split(answer).text();
         Finished finished = saveStopped(pending, result, requested, stoppedNotice, answer);
         synchronized (pending) {
             chatRunEvents.append(pending, ExecutionEventType.RUN_CANCELLED, null);

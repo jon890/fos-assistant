@@ -200,6 +200,8 @@ class SentPartsTest {
         SentParts parts = SentParts.decode(SentParts.ofServer("예약한 지시", at).encode());
 
         assertThat(parts.byServer()).isTrue();
+        assertThat(parts.scheduled()).as("예약 지시가 아닌 서버 글").isFalse();
+        assertThat(SentParts.decode(SentParts.ofSchedule("예약한 지시", at).encode())).isEqualTo(SentParts.ofSchedule("예약한 지시", at));
         assertThat(ChatMessage.fromUser(1L, 2L, "예약한 지시", at).withSentParts(parts).typed()).isEmpty();
     }
 

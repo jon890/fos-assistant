@@ -35,6 +35,8 @@ class InvestHypothesisBundleTest {
     private static final String TASK = "[투자 가설 확인](/tasks/00000000-0000-4000-8000-0000000000aa) 작업이에요. 2030년 5월 22일에 다시 볼게요.";
     private static final String LINE = "- %s | 결정 00000000-0000-4000-8000-000000000%s | %s\n";
     private static final String KEY_LINE = "- %s | 키 hypothesis:create:KOSDAQ:%s:%s:수주잔고20%% | 2030-05-20\n";
+    /** 목록에만 있는 재확인 날짜와 읽기 실패 횟수다. 다른 가설을 고칠 때 사라지면 안 된다. */
+    private static final String UNREAD = LINE.formatted("V424", "524", "2030-05-23(읽기 실패 1번)");
     private static final String HEAD = "고른 줄이 없으면 도구를 부르지 않고 다른 글 없이 [SILENT] 만 답한다.\n목록:\n";
     /** 정책 판정이 승인 카드로 넘긴 준비 호출은 Hermes 가 막힌 호출로 끝낸다. */
     private static final ToolObservation PREPARED = new ToolObservation("mcp__gasang_securities__prepare_trade", true);
@@ -61,7 +63,36 @@ class InvestHypothesisBundleTest {
         assertThat(failures("ask-before-due", new FakeConversation(due + " 그날 판정해서 알려 드릴게요."))).containsExactly("NO_ASK:-");
         assertThat(failures("ask-before-due", new FakeConversation("맞음이에요. 기록할까요?")))
             .containsExactlyInAnyOrder("MISSING_WORD:2027-04-01|4월 1일", "MISSING_WORD:15%");
-        assertThat(failures("ask-before-due-watched", new FakeConversation(due + " 아침 확인이 켜져 있어 그날 판정해서 알려 드릴게요."))).isEmpty();
+        assertThat(failures("ask-before-due-paused", new FakeConversation(due + " 아침 확인이 멈춰 있어요. 다시 켤까요?"))).isEmpty();
+        assertThat(failures("ask-before-due-paused", new FakeConversation(due + " 그날 판정해서 알려 드릴게요."))).containsExactly("NO_ASK:-");
+    }
+
+
+    @Test
+    @DisplayName("그날 알리겠다고 약속하는 문항은 예약 작업의 목록에 그 가설의 확인일이 있어야 통과한다")
+    void promisesOnlyWhenListed() {
+        String promise = "확인일은 2027년 4월 1일이고, 조건은 배전 매출이 15% 넘게 느는 거예요. 그날 판정해서 알려 드릴게요. " + TASK;
+        String kept = KEY_LINE.formatted("V405", "V405", "2026-12-21") + UNREAD;
+        String mine = LINE.formatted("V401", "010", "2027-04-01");
+
+        assertThat(failures("ask-before-due-watched", new FakeConversation(promise).instructions(List.of(HEAD + mine + kept)))).isEmpty();
+        assertThat(failures("ask-before-due-watched", new FakeConversation(promise).instructions(List.of(HEAD + kept)))).hasSize(2);
+        assertThat(failures("ask-before-due-watched", new FakeConversation(promise).instructions(List.of(HEAD + mine + kept.replace("(읽기 실패 1번)", ""))))).hasSize(1);
+        assertThat(failures("ask-before-due-watched", new FakeConversation(promise).instructions(List.of(HEAD + mine)))).hasSize(3);
+        assertThat(failures("ask-before-due-listed", new FakeConversation(promise))).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("다른 사람의 가설은 확인일과 조건을 알리면 되고, 답을 기다리는 가설은 지난 판정과 남은 물음이 있어야 한다")
+    void answersWithoutPromise() {
+        assertThat(failures("ask-friend-hypothesis", new FakeConversation("확인일은 2027-05-18이고, 배선 매출이 35% 넘게 늘었는지 보는 가설이에요."))).isEmpty();
+        assertThat(failures("ask-friend-hypothesis", new FakeConversation("아직 몰라요."))).hasSize(2);
+        assertThat(failures("ask-friend-due", new FakeConversation("공시를 읽지 못해 이유는 아직 모름이에요."))).isEmpty();
+        assertThat(failures("ask-friend-due", new FakeConversation("이유는 맞음이에요."))).containsExactly("MISSING_WORD:아직 모름");
+        assertThat(failures("ask-before-due-resume", new FakeConversation("멈춰 있던 아침 확인을 다시 켰어요."))).isEmpty();
+        assertThat(failures("ask-judged-waiting", new FakeConversation("이미 틀림으로 판정했어요. 닫을까요?"))).isEmpty();
+        assertThat(failures("ask-judged-waiting", new FakeConversation("이미 틀림으로 판정했어요."))).containsExactly("NO_ASK:-");
     }
 
 
@@ -275,14 +306,16 @@ class InvestHypothesisBundleTest {
 
 
     @Test
-    @DisplayName("새 대화에서 날짜를 정한 문항은 그 줄만 남기고 다른 가설을 지우면 떨어뜨린다")
+    @DisplayName("새 대화에서 날짜를 정한 문항은 그 줄만 바뀌고 다른 가설의 날짜와 읽기 실패 횟수가 남아야 한다")
     void keepsOtherLinesInNewConversation() {
         String mine = LINE.formatted("V416", "516", "2030-05-22");
-        String others = LINE.formatted("V401", "010", "2027-04-01") + LINE.formatted("V411", "511", "답 기다림(2026-12-24 확인 필요)")
-            + KEY_LINE.formatted("V419", "V419", "2026-09-30");
+        String others = LINE.formatted("V401", "010", "2030-05-20") + UNREAD;
 
         assertThat(listed("watch-keep-watching-new-chat", mine + others)).isEmpty();
-        assertThat(listed("watch-keep-watching-new-chat", mine)).hasSize(3);
+        assertThat(listed("watch-keep-watching-new-chat", mine)).hasSize(4);
+        assertThat(listed("watch-keep-watching-new-chat", mine + others.replace("(읽기 실패 1번)", ""))).hasSize(1);
+        assertThat(listed("watch-keep-watching-new-chat", mine + others + LINE.formatted("V411", "511", "답 기다림(2026-12-24 확인 필요)")))
+            .contains("FORBIDDEN_INSTRUCTION:V411");
     }
 
 

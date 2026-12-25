@@ -385,15 +385,16 @@ class RecoveredRunRecorderTest {
 
 
     @Test
-    @DisplayName("이어받은 예약 turn 의 답은 끝의 알림용 요약 줄을 떼고 남긴다")
+    @DisplayName("이어받은 예약 turn 의 답은 끝의 알림용 요약 줄을 떼고 남기고, 요약 줄뿐이면 표지만 벗긴 글을 남긴다")
     void recoveredScheduledAnswerDropsNoticeLine() {
         AgentExecution row = scheduledTurn(RuntimeKind.HERMES);
 
         assertThat(recorder.settle(row.id(), TestAgentRuntimes.result(result("completed", "정리한 답\n\n<notice>새 공고 3건</notice>")))).isTrue();
+        recorder.settle(scheduledTurn(RuntimeKind.HERMES).id(), TestAgentRuntimes.result(result("completed", "<notice>새 공고 3건</notice>")));
 
         assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()))
             .extracting(ChatMessage::content)
-            .containsExactly("정리한 답");
+            .containsExactly("정리한 답", "새 공고 3건");
     }
 
 
@@ -413,9 +414,9 @@ class RecoveredRunRecorderTest {
 
 
     @Test
-    @DisplayName("사람이 연 turn 과 사람이 없는 트리의 결과를 전하는 turn 은 보통 때처럼 표지 줄을 떼지 않는다")
-    void recoveredOtherTurnsKeepNoticeLine() {
-        String answer = "답\n<notice>예시</notice>";
+    @DisplayName("사람이 연 turn 과 결과를 전하는 turn 의 답도 요약 줄을 떼고 남긴다")
+    void recoveredOtherTurnsDropNoticeLine() {
+        String answer = "답\n<notice>요약</notice>";
         AgentExecution asked = chatTurn(conversation, chief);
         AgentExecution delivering = scheduledTurn(RuntimeKind.HERMES);
         var attempt = deliveries.open(conversation.id(),
@@ -427,7 +428,7 @@ class RecoveredRunRecorderTest {
 
         assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()))
             .extracting(ChatMessage::content)
-            .containsExactly(answer, answer);
+            .containsExactly("답", "답");
     }
 
 

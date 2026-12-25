@@ -182,6 +182,7 @@ node infra/local/local-stack.ts --slot a remove    # 슬롯의 컨테이너, MyS
   - 어느 컨테이너든(멈춘 것도) 쓰는 이미지와, 슬롯의 Control Plane 과 docker-proxy 가 나중에 띄울 브라우저, 실행 공간 이미지
   - 최근 6시간 안에 적은 `run/compose.env` 가 가리키는 이미지. `up` 은 이미지가 있는지 보기 전에 이 파일을 적어서, 막 만들어 아직 컨테이너가 없는 이미지도 여기 있다. 파일을 적는 일과 정리는 잠금 `~/.local/share/fos-assistant/local-stack-images.lock` 으로 겹치지 않는다. 이 잠금이 없는 옛 코드의 `up` 은 정리하는 몇 초 사이에 겹칠 수 있고, 그때 이미지가 없다고 실패하면 다시 돌린다
   - 남기는 Hermes 와 브라우저 이미지의 바탕 이미지(`fos-local-hermes-base`, 사용자 번호를 바꾸기 전의 `fos-local-browser`). 컨테이너가 직접 쓰지 않지만, 지우면 그 슬롯의 다음 `up` 이 다시 만든다
+- `up` 은 성공한 뒤 Docker 빌드 캐시가 상한을 넘을 때만 오래 쓰지 않은 것부터 상한까지 줄인다. 자세한 것은 아래 "빌드 캐시와 디스크" 가 갖는다.
 - jar 는 슬롯의 데이터 자리에 내용 값 이름으로 두고, 새 jar 를 둘 때 지난 jar 를 지운다. 이 슬롯의 도는 backend 가 쓰는 jar 는 남긴다. 다른 워크트리가 띄운 backend 가 재시작할 때 그 jar 를 다시 열기 때문이다. `up hermes` 처럼 backend 를 바꾸지 않는 up 은 jar 를 만들지도 지우지도 않는다.
 - `up` 은 그 슬롯의 Hermes 컨테이너가 돌지 않으면 Hermes 집에 남은 `gateway.sock` 을 지운다. Hermes 가 비정상으로 끝나 이 항목이 남으면 다음 gateway 가 control listener 를 열지 못해 재시작을 거듭 실패한다. Docker Desktop 의 맥 폴더 마운트에서는 맥 쪽에서도 컨테이너 안에서도 파일이 없어 보이는데 bind 만 `EADDRINUSE` 로 실패하는 유령 항목이 남는다. 그래서 맥 쪽 파일을 지운 뒤, 같은 자리를 붙인 짧은 컨테이너 안에서 Hermes 와 같은 사용자로 그 경로에 `touch` 를 시도하고 `rm -f` 한다(2026-12-15 실측으로 풀린 방법).
 - 띄울 서비스에 Hermes 가 들고 돌고 있는 Hermes 가 unhealthy 면 `up` 은 Hermes 를 먼저 멈추고 위처럼 소켓을 지운 뒤 띄운다. 컨테이너 안에서 gateway 만 끝나면(메모리 부족에 따른 감시 종료 등) 소켓이 남아, 다시 뜬 gateway 가 `gateway session bootstrap control listener unavailable` 로 실패했다. 그 컨테이너를 다시 만들어도 같은 소켓 때문에 실패했다(2026-12-16 실측). `status` 는 Hermes 가 unhealthy 면 이 까닭을 함께 알린다. 둘 다 저장된 상태가 healthy 면 같은 검사를 그 자리에서 다시 돌려, 상태 검사의 다음 차례를 기다리지 않고 고장을 안다.
@@ -191,6 +192,30 @@ node infra/local/local-stack.ts --slot a remove    # 슬롯의 컨테이너, MyS
 - Control Plane 의 도구 설명이나 인자를 바꾸고 `up backend` 로 backend 만 다시 띄우면, Hermes 는 다시 연결했더라도 다음 keepalive(최대 3분 남짓)나 첫 도구 호출 때 새 정의를 받는다([도구 정의의 갱신](../../hermes/docs/contract/mcp-connectors.md#도구-정의의-갱신)). 바꾼 정의를 바로 검증하려면 backend 로그에서 "목록을 다시 읽으라고 알린다" 줄을 확인한 뒤 대화를 시작한다.
 
 메모리 32GB 맥에서 한 슬롯이 쓰는 메모리와 함께 띄울 수 있는 슬롯 수는 "슬롯 메모리 실측" 이 갖는다.
+
+### 빌드 캐시와 디스크
+
+빌드 캐시의 상한은 20GB 다. 셸 값 `FOS_LOCAL_BUILD_CACHE_GB` 에 1 이상의 숫자(GB)를 주면 바뀐다.
+
+```bash
+# cwd: 저장소 root
+FOS_LOCAL_BUILD_CACHE_GB=40 node infra/local/local-stack.ts up
+```
+
+- 캐시는 같은 Docker 를 쓰는 다른 저장소와 나눠 쓴다. 상한은 모두 합한 크기이고, 다른 저장소의 캐시도 오래 쓰지 않았으면 지워진다. 지워진 캐시는 다음 빌드가 다시 만든다.
+- 크기는 `docker system df` 의 `Build Cache` 줄에서 `RECLAIMABLE` 칸으로 본다. `SIZE` 칸에는 이미지와 나눠 쓰는 캐시도 들어 있다. 그것은 이미지를 지워야 줄어든다.
+- 다른 슬롯이 이미지나 jar 를 빌드하는 중이면 건너뛰고 다음 `up` 이 다시 본다. 줄이는 동안(길어도 3분)에는 다른 슬롯의 빌드가 기다린다.
+- 정리가 실패하거나 시간 상한을 넘으면 한 줄로 알리고 `up` 은 성공으로 끝난다.
+
+캐시와 이미지를 지워도 Colima 의 디스크 파일은 맥에서 바로 작아지지 않는다. `up` 은 이것을 회수하지 않는다. Colima 는 켜질 때 비운 자리를 스스로 돌려준다. 켜 둔 채 돌려받으려면 사람이 아래를 돌린다([Colima FAQ](https://github.com/abiosoft/colima/blob/main/docs/FAQ.md)).
+
+```bash
+colima ssh -- sudo fstrim -av   # VM 안에서 비운 자리를 맥의 디스크 파일에 돌려준다
+```
+
+- 컨테이너와 볼륨은 지우지 않는다. Colima 를 다시 켜는 방법은 도는 컨테이너를 모두 멈춘다. profile 을 나눠 쓰면 `colima ssh --profile <이름> -- sudo fstrim -av` 로 그 VM 에 돌린다.
+- 줄었는지는 디스크 파일의 겉보기 크기(`ls -l`)가 아니라 실제로 차지한 크기(`du -h`)로 본다.
+- `colima delete` 는 회수 방법으로 쓰지 않는다. VM 을 지우는 명령이고, `--data` 를 주거나 데이터 디스크를 나누지 않던 옛 VM 이면 로컬 DB 볼륨까지 지워진다.
 
 ### 쉬는 슬롯과 상태 검사
 

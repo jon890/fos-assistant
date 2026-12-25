@@ -180,7 +180,7 @@ test("투자 가설 스킬은 판정과 기록을 나눈 하위 파일에서 읽
     "`references/record.md` 를 `skill_view` 로 읽고",
   );
   expect(watch).toContain("예약 실행은 이 파일만 읽는다");
-  for (const title of ["대화에서 목록 고치기", "기록하기"])
+  for (const title of ["대화에서 목록 고치기", "작업 만들기", "기록하기"])
     expect(watch).not.toContain(`## ${title}`);
   for (const title of ["판정 순서", "판정 기준", "목록 줄"])
     expect(record).not.toContain(`## ${title}`);
@@ -193,7 +193,6 @@ test("투자 가설 스킬은 예약 작업이 이미 있으면 묻지 않고 �
 });
 
 test("투자 가설 스킬은 확인일의 판정과 목록을 비서가 직접 하고 답 끝의 ask 로 묻게 하며, 맡은 일의 규칙은 따로 둔다", () => {
-  expect(sectionOf("알리기")).toContain("목록 전체를 직접 만든다");
   expect(watchTask).toContain("그대로 직접 판정한다");
   expect(watchTask).toContain("도구를 부르지 않고 다른 글 없이 [SILENT]");
   expect(watchSection("알리기")).toContain("답 끝의 `<ask>` 에 한 줄로");
@@ -217,8 +216,18 @@ test("투자 가설 스킬은 판정의 말을 정해 두고 두 거래일의 �
 test("투자 가설 스킬은 대화에서 확인일 전에 물으면 판정하지 않고, 미국 종목의 날짜를 현지 날짜로 보게 한다", () => {
   const order = watchSection("판정 순서");
   expect(order).toContain("아직 오지 않았으면 판정하지 않는다");
-  expect(order).toContain('켜진 "투자 가설 확인" 이 있을 때만 그날 판정해');
-  expect(order).toContain("평일 아침에 확인할지 묻는다");
+  expect(order).toContain("`task_read` 로 이 가설의 줄을 함께 본다");
+  expect(order).toContain("답을 기다린다고 있으면 다시 판정하지 않는다");
+  const promise = watchSection("대화에서 알림을 약속할 때");
+  for (const rule of [
+    "그날 알림이 실제로 갈 때만 약속한다",
+    "`ACTIVE`",
+    "이미 그러면 `task_update` 를 부르지 않는다",
+    "승인된 내 가설인데 줄이 없으면",
+    "평일 아침에 확인할지 묻는다",
+    "다른 사람의 가설이면 확인일과 조건만 알린다",
+  ])
+    expect(promise).toContain(rule);
   expect(order).toContain("미국 시장의 날짜는 미국 현지 날짜다");
 });
 
@@ -227,6 +236,9 @@ test("투자 가설 스킬은 보고서가 없어 미룬 날짜를 기록할지 
     "그 날짜를 워크벤치에 기록할지 묻는다",
   );
   expect(watchSection("예약 실행에서")).toContain('"아직 모름(자료 없음)"');
+  expect(watchSection("알리기")).toContain(
+    "다른 사람의 가설이면 판정과 까닭만 알리고 다시 본다고 하지 않는다",
+  );
   expect(recordSection("사용자가 답하면")).toContain(
     '저장된 "다음 확인일" 이 그 날짜와 다르면 날짜를 고치는 제안도 올린다',
   );
@@ -235,7 +247,7 @@ test("투자 가설 스킬은 보고서가 없어 미룬 날짜를 기록할지 
 test("투자 가설 스킬의 예약 지시문은 판정하지 못한 줄도 목록 줄의 표대로 고치게 한다", () => {
   const task = recordSection("예약 작업의 지시문");
   expect(task).toContain(
-    '고른 줄은 판정하지 못했어도 모두 watch.md 의 "목록 줄" 대로 새 줄로 바꿔',
+    '고른 줄은 판정하지 못했어도 모두 watch.md 의 "목록 줄" 대로 새 줄을 정한다',
   );
   expect(task).not.toContain("줄은 고치지 않고");
   const lines = watchSection("목록 줄");
@@ -245,9 +257,8 @@ test("투자 가설 스킬의 예약 지시문은 판정하지 못한 줄도 목
 
 test("투자 가설 스킬은 같은 종목의 가설이 여럿이면 내 제안의 결정을 먼저 쓰고, 그래도 여럿이면 묻게 한다", () => {
   const order = watchSection("판정 순서");
-  expect(order).toContain(
-    "내 만들기 제안의 결정(`result.nodeIds`)을 먼저 쓰고",
-  );
+  expect(order).toContain("가설이 하나여도 `list_my_proposals` 에서");
+  expect(order).toContain("여럿이면 내 것을 먼저 쓰고");
   expect(order).toContain("어느 것인지 묻는다");
 });
 
@@ -300,6 +311,7 @@ test("투자 가설 스킬은 기록에도 체결, 금액, 수량, 보유 여부
   expect(recordSection("기록하기")).toContain(
     "실제 체결, 금액, 수량, 보유 여부, 계좌를 기록과 제안 까닭(`rationale`)에 적지 않는다",
   );
+  expect(recordSection("기록하기")).toContain('닫을 때는 "없음" 을 적는다');
   expect(recordSection("기록하기")).toContain("뺐다는 말은 제안에 적지 않는다");
 });
 
@@ -315,7 +327,8 @@ test("투자 가설 스킬은 예약 실행에서 제안과 할 일을 만들지
 test("투자 가설 스킬의 예약 지시문은 조용히 끝나는 답과 목록 고치기를 담고 작업 지시 상한 안에 든다", () => {
   for (const words of [
     "다른 글 없이 [SILENT] 만 답한다",
-    "task_update",
+    "고치기 직전에 task_read 로",
+    "고른 줄만 바꿔 받은 base_hash 와 함께 task_update",
     "task_set_state",
   ])
     expect(watchTask).toContain(words);
@@ -334,14 +347,29 @@ test("투자 가설 스킬은 공시 읽기 실패를 보고서가 없는 것과
   expect(lines).toContain("`답 기다림(<오늘> 찾지 못함)`");
 });
 
-test("투자 가설 스킬은 목록을 다시 만들 때 기다리는 고치기 제안을 가설보다 먼저 보고 지난 날짜를 다시 알리지 않게 한다", () => {
+test("투자 가설 스킬은 대화에서 목록을 고칠 때 지금 지시문을 읽어 그 가설의 줄만 바꾸게 한다", () => {
   const steps = recordSection("대화에서 목록 고치기");
+  for (const rule of [
+    "그 가설의 줄만 고친다",
+    "고치기 직전에 `task_read` 로",
+    "목록에는 사용자가 올린 가설만 둔다",
+    "글자 그대로 옮긴다",
+    "바뀔 것이 없으면 3은 건너뛴다",
+    "평일 아침 확인에 동의) 작업이 멈춰 있으면",
+    "방금 받은 `base_hash`",
+    '`references/watch.md` 의 "목록 줄" 을 따른다',
+  ])
+    expect(steps).toContain(rule);
+  expect(steps).not.toContain("list_my_proposals");
+});
+
+test("투자 가설 스킬은 작업을 새로 만들 때 기다리는 고치기 제안을 가설보다 먼저 보고 지난 날짜를 다시 알리지 않게 한다", () => {
+  const steps = recordSection("작업 만들기");
   expect(steps.indexOf("`hypothesis:update:<결정 id>`")).toBeGreaterThan(0);
   expect(steps.indexOf("`hypothesis:update:<결정 id>`")).toBeLessThan(
     steps.indexOf('3. 가설의 "다음 확인일"'),
   );
   expect(steps).toContain("`답 기다림(<오늘> 확인 필요)`");
-  // 마지막 칸의 값은 판정 파일에만 있다
   expect(steps).toContain('`references/watch.md` 의 "목록 줄" 을 따른다');
 });
 
@@ -383,6 +411,7 @@ test("투자 가설 스킬은 오래된 맞음 기록을 쓰지 않고, 기록�
   expect(section).toContain('"다음 확인일" 이 오늘이거나 지났다');
   expect(section).toContain("`PENDING` 제안에 더 새로운 판정이 있다");
   expect(section).toContain("`references/watch.md` 대로 다시 판정한다");
+  expect(section).toContain("답을 기다리는 가설은 다시 판정하지 말라고 해도");
   expect(section).toContain("판정한 날을 보이고");
   expect(section).toContain("새로 읽는다");
 });
