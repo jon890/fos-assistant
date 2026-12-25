@@ -170,6 +170,9 @@ class TaskAgentLookup {
             item.put("site_blocked", seen != null && seen.blocked());
         }
         item.put("link", link(task.publicId()));
+        if (task.startText() != null) {
+            item.put("start_text", task.startText());
+        }
         return item;
     }
 

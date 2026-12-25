@@ -41,6 +41,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.support.CronExpression;
@@ -94,6 +95,23 @@ public class TaskService {
      */
     @Transactional
     public TaskDetail create(CurrentUser user, TaskInput input, Long conversationId) {
+        return create(user, input, conversationId, null);
+    }
+
+
+    /**
+     * 사람의 말로 만든 작업에 할 일의 시작 글을 함께 저장한다(docs/features/connectors/card-statement/design.md 의 「할 일에서 시작하기」). 저장해도 되는
+     * 실행인지는 부르는 쪽이 판정한다.
+     *
+     * @param startText 이 작업의 발화가 처음 만든 할 일에 붙일 글. 없으면 null
+     */
+    @Transactional
+    public TaskDetail createWithStartText(CurrentUser user, TaskInput input, String startText) {
+        return create(user, input, null, startText);
+    }
+
+
+    private TaskDetail create(CurrentUser user, TaskInput input, Long conversationId, String startText) {
         Instant now = clock.instant();
         lockForNewTask(user);
         Agent agent = requirePrimary(user);
@@ -102,6 +120,7 @@ public class TaskService {
         Task task = Task.create(
             user.id(), agent.id(), title(input.title()), input.instruction(), modeOf(input), notifyOf(input));
         task.chooseModelTier(input.modelTier());
+        task.changeStartText(startText);
         if (conversationId != null) {
             task.presetConversation(conversationId);
         }
@@ -205,6 +224,24 @@ public class TaskService {
      */
     @Transactional
     public TaskDetail update(CurrentUser user, UUID taskId, TaskInput input, String baseHash, List<Long> requestMessageIds) {
+        return edit(user, taskId, input, baseHash, requestMessageIds, task -> {
+        });
+    }
+
+
+    /**
+     * {@link #update(CurrentUser, UUID, TaskInput, String)} 와 같고 할 일의 시작 글도 바꾼다. 화면의 고치기는 시작 글을 받지 않아 저장된 글을 그대로 둔다.
+     *
+     * @param startText 새 시작 글. null 이면 지운다
+     */
+    @Transactional
+    public TaskDetail updateWithStartText(CurrentUser user, UUID taskId, TaskInput input, String baseHash, String startText) {
+        return edit(user, taskId, input, baseHash, List.of(), task -> task.changeStartText(startText));
+    }
+
+
+    private TaskDetail edit(CurrentUser user, UUID taskId, TaskInput input, String baseHash, List<Long> requestMessageIds,
+        Consumer<Task> startText) {
         Instant now = clock.instant();
         lockOwner(user);
         Task task = requireTaskForUpdate(user, taskId);
@@ -224,6 +261,7 @@ public class TaskService {
         // 지켜보기의 대화 방식, 알림, 놓친 실행은 종류가 정하므로 받은 값을 쓰지 않는다
         task.edit(agent.id(), title(input.title()), input.instruction(), watch ? task.conversationMode() : modeOf(input),
             watch ? task.notifyPolicy() : notifyOf(input));
+        startText.accept(task);
         // 고친 글이 평문으로 flush 되기 전에 바로 암호화한다. 같은 트랜잭션이다.
         contents.seal(task);
         if (!watch) {

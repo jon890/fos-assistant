@@ -658,6 +658,7 @@ components:
       - acceptedAt
       - closedAt
       - paymentResumable
+      - startText
       properties:
         id:
           type: string
@@ -693,6 +694,29 @@ components:
         paymentResumable:
           type: boolean
           description: 결제 넘기기를 나중에 하기로 내린 결제 할 일이고, 그 결제를 "지금 하기" 로 이어 갈 수 있으면 참이다. 참일 때만 할 일 줄에 "지금 하기" 단추를 둔다
+        startText:
+          type: string
+          nullable: true
+          description: 이 할 일을 "지금 하기" 로 시작하면 사용자 메시지로 보낼 글이다. 예약 작업에 사용자가 저장해 둔 글이고 300자까지다. 챙기는(OPEN) 할 일에 저장한 글이 있을 때만 차고, 글을 풀지 못하면 null 이다. null 이 아닐 때만 글을 그대로 보이고 "지금 하기" 단추를 둔다. 결제 할 일은 늘 null 이라 paymentResumable 과 함께 참이 되지 않는다
+    FollowUpStartView:
+      type: object
+      description: 할 일의 "지금 하기" 를 누른 결과다
+      required:
+      - outcome
+      - conversationId
+      properties:
+        outcome:
+          $ref: '#/components/schemas/FollowUpStartOutcome'
+        conversationId:
+          type: string
+          format: uuid
+          description: 시작 글을 넣은 기본 대화다. 이미 시작했으면 앞서 넣은 대화다
+    FollowUpStartOutcome:
+      type: string
+      description: STARTED 는 시작 글을 기본 대화에 넣었다. ALREADY_STARTED 는 앞서 넣은 글이 대기 중이거나 그 글로 시작한 실행이 끝나지 않아 새로 넣지 않았다
+      enum:
+      - STARTED
+      - ALREADY_STARTED
     FollowUpConfirmView:
       x-log-fields: [followUpId, answerExecutionId, state]
       type: object

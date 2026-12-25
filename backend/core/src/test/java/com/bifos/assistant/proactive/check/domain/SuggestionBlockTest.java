@@ -218,6 +218,26 @@ class SuggestionBlockTest {
     }
 
 
+    @Test
+    @DisplayName("지난 부탁의 근거는 부탁 번호만, 공개 정보의 근거는 날짜나 달이 붙은 것만 받는다")
+    void readsAskAndPublicBases() {
+        String cards = String.join(",",
+            card("부탁", "life", "ask:a3"),
+            card("날짜", "life", "public:car-tax-prepay@2027-01-31"),
+            card("달", "life", "public:winter-pipe-check@2026-12"),
+            card("번호가 아닌 부탁", "life", "ask:자전거"),
+            card("날짜를 붙인 부탁", "life", "ask:a3@2026-12-20"),
+            card("날짜 없는 공개 정보", "life", "public:winter-pipe-check"));
+
+        SuggestionBlock.Read read = SuggestionBlock.read(answer(cards), CATEGORIES);
+
+        assertThat(read.cards()).extracting(SuggestionBlock.Card::title).containsExactly("부탁", "날짜", "달");
+        assertThat(read.dropped()).containsOnly(Map.entry("BASIS", 3));
+        assertThat(SuggestionBlock.askNumber(read.cards().getFirst().basis())).contains("a3");
+        assertThat(SuggestionBlock.askNumber(read.cards().get(1).basis())).isEmpty();
+    }
+
+
     private static String answer(String cards) {
         return "고른 제안이다.\n<task-suggestions>\n[" + cards + "]\n</task-suggestions>";
     }

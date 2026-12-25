@@ -464,7 +464,7 @@ public class TaskRunStarter {
     }
 
 
-    /** 도는 turn 의 도구 판정이 이 실행을 예약 작업으로 알아보게 적는다. 적지 못해도 turn 은 잇는다. 그 실행은 지난 대화를 읽지 못한다. */
+    /** 도는 turn 의 도구 판정이 이 실행을 예약 작업으로 알아보고, 그 실행이 만든 할 일에 작업의 시작 글을 붙이게 적는다. 적지 못해도 turn 은 잇는다. 그 실행은 지난 대화를 읽지 못하고 할 일에 시작 글이 붙지 않는다. */
     private void recordExecution(Long runId, Long executionId) {
         try {
             transactions.executeWithoutResult(status -> runs.recordExecution(runId, executionId, TaskRunStatus.RUNNING));

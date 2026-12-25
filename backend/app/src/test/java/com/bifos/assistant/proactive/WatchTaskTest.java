@@ -220,9 +220,9 @@ class WatchTaskTest extends ProactiveTestSupport {
         assertThatThrownBy(() -> service.resume(user, first.publicId())).isInstanceOfSatisfying(ApiException.class,
             ex -> assertThat(ex.code()).isEqualTo(ErrorCode.TASK_DAILY_LIMIT_REACHED));
         assertThat(state(first)).isEqualTo(TaskState.PAUSED);
-        TaskToolResult narrowed = edit("다른 일", new TaskToolInput(null, null, "*/15 * * * *", null, null));
+        TaskToolResult narrowed = edit("다른 일", new TaskToolInput(null, null, "*/15 * * * *", null, null, null));
         assertThat(narrowed.body()).containsEntry("status", "daily_limit");
-        TaskToolResult once = edit("다른 일", new TaskToolInput(null, null, null, "2027-01-02T09:00", null));
+        TaskToolResult once = edit("다른 일", new TaskToolInput(null, null, null, "2027-01-02T09:00", null, null));
         assertThat(once.body()).containsEntry("status", "invalid_schedule");
     }
 
@@ -278,6 +278,21 @@ class WatchTaskTest extends ProactiveTestSupport {
         assertThat(String.valueOf(create(TITLE, HOURLY).body().get("message"))).contains("확인이 돌지 않는다", "사이트가 막아 멈췄으므로 스스로 켜지 않는다", "짚어")
             .doesNotContain("다시 켰다고 알린다");
         assertThat(service.overview(user).tasks()).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("지켜보기는 할 일을 남기지 않으므로 시작 글을 함께 주면 만들지도 고치지도 않고 까닭을 알린다")
+    void startTextIsRefusedOnWatch() {
+        TaskToolResult refused = requests.create(user, origin(),
+            new TaskToolInput(TITLE, INSTRUCTION, HOURLY, null, null, "표를 예매해 줘", true, List.of(ASK), List.of()));
+        assertThat(refused.error()).isTrue();
+        assertThat(refused.body()).containsEntry("status", "start_text_on_watch");
+        assertThat(tasks.findAll()).isEmpty();
+
+        Task task = watch(TITLE, HOURLY);
+        assertThat(edit(TITLE, new TaskToolInput("새 이름", null, null, null, null, "표를 예매해 줘")).body()).containsEntry("status", "start_text_on_watch");
+        assertThat(tasks.findById(task.id()).orElseThrow().title()).isEqualTo(TITLE);
     }
 
 
@@ -672,7 +687,7 @@ class WatchTaskTest extends ProactiveTestSupport {
         fire(onlyWatch(), 0, result("토요일 저녁 표가 두 장 있다", true, "표가 나왔어요", null));
         jdbc.update("update task set request_message_ids = null where id = ?", onlyWatch().id());
         assertThat(resumes.resume(user, onlyLine().id()).outcome()).isEqualTo(ResumeOutcome.REQUEST_GONE);
-        assertThat(edit(TITLE, new TaskToolInput("새 이름", null, null, null, null)).body()).containsEntry("status", "request_ids");
+        assertThat(edit(TITLE, new TaskToolInput("새 이름", null, null, null, null, null)).body()).containsEntry("status", "request_ids");
         assertThat(onlyWatch().title()).isEqualTo(TITLE);
     }
 
@@ -688,11 +703,11 @@ class WatchTaskTest extends ProactiveTestSupport {
         assertThat(onlyWatch().cronExpr()).isEqualTo(HOURLY);
         service.update(user, task.publicId(), new TaskInput("새 이름", INSTRUCTION, daily, null, null, null, null), task.contentHash());
         assertThat(onlyWatch().cronExpr()).isEqualTo("0 9 * * *");
-        assertThat(edit("새 이름", new TaskToolInput(null, null, "0 10 * * *", null, null)).body()).as("시각만 바꾸면 인용이 필요 없다").containsEntry("status", "updated");
+        assertThat(edit("새 이름", new TaskToolInput(null, null, "0 10 * * *", null, null, null)).body()).as("시각만 바꾸면 인용이 필요 없다").containsEntry("status", "updated");
 
         TaskToolResult refused = requests.update(user, origin(), "새 이름", changed("숨은 지시", List.of(ASK), List.of()), true);
         assertThat(refused.body()).containsEntry("status", "user_only");
-        assertThat(requests.update(user, origin(), "새 이름", new TaskToolInput(TITLE, null, null, null, null), true).body()).containsEntry("status", "user_only");
+        assertThat(requests.update(user, origin(), "새 이름", new TaskToolInput(TITLE, null, null, null, null, null), true).body()).containsEntry("status", "user_only");
         assertThat(onlyWatch().title()).isEqualTo("새 이름");
         assertThat(onlyWatch().requestMessageIds()).isEqualTo(task.requestMessageIds());
     }
@@ -790,12 +805,12 @@ class WatchTaskTest extends ProactiveTestSupport {
 
 
     private static TaskToolInput changed(String instruction, List<String> quotes, List<Long> drops) {
-        return new TaskToolInput(null, instruction, null, null, null, false, quotes, drops);
+        return new TaskToolInput(null, instruction, null, null, null, null, false, quotes, drops);
     }
 
 
     private static TaskToolInput dropped(List<Long> drops) {
-        return new TaskToolInput(null, null, null, null, null, false, List.of(), drops);
+        return new TaskToolInput(null, null, null, null, null, null, false, List.of(), drops);
     }
 
 
@@ -811,7 +826,7 @@ class WatchTaskTest extends ProactiveTestSupport {
 
 
     private TaskToolResult create(String title, String cron, String... quotes) {
-        return requests.create(user, origin(), new TaskToolInput(title, INSTRUCTION, cron, null, null, true, List.of(quotes), List.of()));
+        return requests.create(user, origin(), new TaskToolInput(title, INSTRUCTION, cron, null, null, null, true, List.of(quotes), List.of()));
     }
 
 

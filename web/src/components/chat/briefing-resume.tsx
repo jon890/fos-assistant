@@ -38,20 +38,34 @@ export function useResume(): ResumeBriefing | null {
   return useContext(BriefingResumeContext);
 }
 
+/** 할 일의 「지금 하기」 가 시작한 대화를 이 화면이 보고 있으면 대기 줄과 답을 받고 참을 준다. 다른 대화면 거짓이다 */
+type StartedInChat = (conversationId: string) => Promise<boolean>;
+
+const StartedInChatContext = createContext<StartedInChat>(() =>
+  Promise.resolve(false),
+);
+
+/** 대화 화면 밖(「할 일」 보드)에서는 늘 거짓이라 부르는 쪽이 그 대화로 옮긴다 */
+export function useStartedInChat(): StartedInChat {
+  return useContext(StartedInChatContext);
+}
+
 /**
- * 메시지 목록의 답 줄에 넘기는 값이다. 결과 메시지 아래 할 일 카드(`ResultTodosProvider`), 아침 브리핑의 [이어 하기]
+ * 메시지 목록의 답 줄에 넘기는 값이다. 결과 메시지 아래 할 일 카드(`ResultTodosProvider`), 할 일의 「지금 하기」 뒤 처리, 아침 브리핑의 [이어 하기]
  * (resume-yesterday 설계 「화면(PR2)」), 답 안의 대화 링크가 갈 자리(`AnswerPlaceProvider`)다. 메시지 목록의 속성을 늘리지 않으려고 context 로 넘긴다. `resume` 이 없으면 `resume` 속성이 있어도
  * 단추를 그리지 않는다.
  */
 export function AnswerRowContexts({
   todos,
   resume,
+  startedInChat,
   conversationId,
   onOpenPlace,
   children,
 }: {
   todos: Parameters<typeof ResultTodosProvider>[0]["value"];
   resume: ResumeBriefing | null;
+  startedInChat: StartedInChat;
   conversationId: string | null;
   onOpenPlace(messageId: number): void;
   children: ReactNode;
@@ -59,12 +73,14 @@ export function AnswerRowContexts({
   return (
     <ResultTodosProvider value={todos}>
       <BriefingResumeContext.Provider value={resume}>
-        <AnswerPlaceProvider
-          conversationId={conversationId}
-          onOpen={onOpenPlace}
-        >
-          {children}
-        </AnswerPlaceProvider>
+        <StartedInChatContext.Provider value={startedInChat}>
+          <AnswerPlaceProvider
+            conversationId={conversationId}
+            onOpen={onOpenPlace}
+          >
+            {children}
+          </AnswerPlaceProvider>
+        </StartedInChatContext.Provider>
       </BriefingResumeContext.Provider>
     </ResultTodosProvider>
   );
@@ -94,6 +110,27 @@ export function useResumeBriefing(
     return result;
   }, []);
   return enabled ? run : null;
+}
+
+/**
+ * 이 대화에서 할 일의 「지금 하기」 를 눌렀을 때 저장된 대기 줄을 다시 읽어 대기 말풍선을 그리고, 이미 열린 turn 이면 그 답을 받는다. 시작
+ * 응답에는 대기 줄이 없어 승인의 「다시 시도」 와 같은 순서를 쓴다.
+ */
+export function useFollowUpStarted(
+  conversationId: string | null,
+  reloadPending: () => Promise<void>,
+  followServerTurn: (conversationId: string) => Promise<void>,
+): StartedInChat {
+  const latest = useRef({ conversationId, reloadPending, followServerTurn });
+  useInsertionEffect(() => {
+    latest.current = { conversationId, reloadPending, followServerTurn };
+  });
+  return useCallback(async (started) => {
+    if (latest.current.conversationId !== started) return false;
+    await latest.current.reloadPending();
+    await latest.current.followServerTurn(started);
+    return true;
+  }, []);
 }
 
 /** 선택 카드가 든 답을 받지 않았으면 주변을 받아 열고 그 답과 카드로 간다 */

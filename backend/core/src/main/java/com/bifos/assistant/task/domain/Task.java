@@ -102,6 +102,14 @@ public class Task extends AuditedEntity {
     @Column(name = "instruction_key_id")
     private Long instructionKeyId;
 
+    /** 칸에 저장된 시작 글 그대로다. {@link #startTextKeyId} 가 있으면 암호문이다. 시작 글을 정하지 않은 작업은 비어 있다. */
+    @Column(name = "start_text", columnDefinition = "TEXT")
+    private String storedStartText;
+
+    /** 시작 글을 암호화한 데이터 key. 비어 있으면 시작 글은 평문이거나 없다. */
+    @Column(name = "start_text_key_id")
+    private Long startTextKeyId;
+
     /** 아침 브리핑 줄의 서비스 지침 JSON 이다. key 칸이 있으면 암호문이다. 엔티티 저장이 덮지 않게 전용 UPDATE 로만 쓴다(BriefingItems). */
     @Column(name = "briefing_items", columnDefinition = "MEDIUMTEXT", insertable = false, updatable = false)
     private String briefingItems;
@@ -123,6 +131,11 @@ public class Task extends AuditedEntity {
     @Transient
     @Getter(AccessLevel.NONE)
     private volatile String plainInstruction;
+
+    /** 푼 시작 글이다. 처음 꺼낼 때 채운다. 저장하지 않는다. */
+    @Transient
+    @Getter(AccessLevel.NONE)
+    private volatile String plainStartText;
 
     /** 읽어 올 때 붙인 복호화 도구다. 새로 만든 작업은 비어 있다. */
     @Transient
@@ -279,10 +292,35 @@ public class Task extends AuditedEntity {
 
 
     /**
+     * 이 작업의 발화가 처음 만든 할 일에 붙일 시작 글을 낸다. 정하지 않았거나 풀지 못하면 null 이다. 풀지 못한 글 대신 다른 글을 사용자 메시지로 보내지 않는다.
+     */
+    public String startText() {
+        String opened = plainStartText;
+        if (opened != null) {
+            return opened;
+        }
+        if (startTextKeyId == null) {
+            return storedStartText;
+        }
+        opened = opener == null ? null : opener.openStartText(this);
+        plainStartText = opened;
+        return opened;
+    }
+
+
+    /** 시작 글을 바꾼다. null 이면 지운다. 줄 번호가 있는 작업이면 부르는 쪽이 이어서 암호화한다. */
+    public void changeStartText(String text) {
+        this.storedStartText = text;
+        this.startTextKeyId = null;
+        this.plainStartText = null;
+    }
+
+
+    /**
      * 사람이 고칠 수 있는 내용의 지문이다. 읽은 뒤 다른 곳에서 고쳤는지 보는 데 쓴다.
      *
      * <p>발화와 멈추기는 {@code updatedAt} 도 바꾼다. 그것만으로 고치기를 거절하지 않게 고칠 수 있는 칸만 넣는다. 글에 구분자가 들어 있어도
-     * 다른 내용이 같은 지문이 되지 않게 칸마다 길이를 앞에 적는다.
+     * 다른 내용이 같은 지문이 되지 않게 칸마다 길이를 앞에 적는다. 시작 글은 넣지 않는다. 화면의 고치기가 그 칸을 받지 않아 덮을 수 없다.
      */
     public String contentHash() {
         return Sha256.hex16(Stream.of(
@@ -298,7 +336,7 @@ public class Task extends AuditedEntity {
 
 
     /**
-     * 처음 저장하기 전에 평문 제목과 지시문을 칸에서 빼 둔다. 제목 칸에는 빈 글이, 지시문 칸에는 null 이 들어간다.
+     * 처음 저장하기 전에 평문 제목과 지시문, 시작 글을 칸에서 빼 둔다. 제목 칸에는 빈 글이, 나머지 칸에는 null 이 들어간다.
      *
      * <p>줄 번호가 생긴 뒤에야 AAD 를 만들 수 있어, 비워 넣은 다음 같은 트랜잭션에서 {@link #sealContent} 로 암호문을 적는다.
      * 데이터베이스에 평문이 한 번도 쓰이지 않는다. 푼 글은 이 객체가 계속 들고 있다.
@@ -306,8 +344,10 @@ public class Task extends AuditedEntity {
     public void detachPlainForSealing() {
         this.plainTitle = storedTitle;
         this.plainInstruction = storedInstruction;
+        this.plainStartText = storedStartText;
         this.storedTitle = "";
         this.storedInstruction = null;
+        this.storedStartText = null;
     }
 
 
@@ -322,14 +362,25 @@ public class Task extends AuditedEntity {
     }
 
 
-    /** 암호문을 풀어 평문과 빈 key 칸으로 되돌린다. 옛 버전으로 내리기 전의 풀기 배치만 쓴다. 지시문이 없으면({@code null}) 그 칸은 비운다. */
-    public void unsealContent(String title, String instruction) {
+    /** 시작 글의 암호문과 그 데이터 key 를 적는다. */
+    public void sealStartText(String sealed, Long keyId) {
+        this.plainStartText = startText();
+        this.storedStartText = sealed;
+        this.startTextKeyId = keyId;
+    }
+
+
+    /** 암호문을 풀어 평문과 빈 key 칸으로 되돌린다. 옛 버전으로 내리기 전의 풀기 배치만 쓴다. 지시문과 시작 글이 없으면({@code null}) 그 칸은 비운다. */
+    public void unsealContent(String title, String instruction, String startText) {
         this.plainTitle = title;
         this.plainInstruction = instruction;
         this.storedTitle = title;
         this.titleKeyId = null;
         this.storedInstruction = instruction;
         this.instructionKeyId = null;
+        this.plainStartText = startText;
+        this.storedStartText = startText;
+        this.startTextKeyId = null;
     }
 
 

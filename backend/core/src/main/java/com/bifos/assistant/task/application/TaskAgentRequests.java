@@ -56,6 +56,8 @@ import org.springframework.stereotype.Component;
 public class TaskAgentRequests implements TaskRequests {
     /** 하루 발화 수를 셀 앞날이다. 요일 주기 하나를 다 본다. */
     private static final Duration DAILY_LIMIT_HORIZON = Duration.ofDays(8);
+    private static final String START_TEXT_NOT_SAVED = "이름과 시각이 같은 작업이 이미 있어 새로 만들지 않았고, 준 start_text 는 저장하지 않았다. "
+        + "그 작업의 시작 글을 바꾸려면 task_update 에 이 작업의 id 와 start_text 를 준다.";
     private final ServiceTimeProperties serviceTime;
     private final TaskService tasks;
     private final TaskAgentLookup lookup;
@@ -81,10 +83,13 @@ public class TaskAgentRequests implements TaskRequests {
         if (origin.isEmpty()) {
             return TaskToolResult.failed("agent_unavailable", "이 실행을 찾지 못해 만들지 않았다. /tasks/new 화면에서 만들라고 안내한다.");
         }
+        if (input.watch() && input.startText() != null) {
+            return startTextOnWatch();
+        }
         Optional<UUID> same = lookup.sameTask(user, input.title(), input.cron(), input.fireAt(), input.watch());
         if (same.isPresent()) {
             // 같은 호출을 다시 받아도 두 번 만들지 않는다. 이름과 시각이 같은 작업이 이미 있으면 그것을 알린다.
-            return input.watch() ? existingWatch(user, same.get()) : done("exists", user, same.get());
+            return input.watch() ? existingWatch(user, same.get()) : exists(user, same.get(), input.startText());
         }
         try {
             ScheduleInput schedule = schedule(input.cron(), input.fireAt(), serviceTime.zone());
@@ -99,7 +104,7 @@ public class TaskAgentRequests implements TaskRequests {
             }
             TaskInput created = new TaskInput(input.title(), input.instruction(), schedule,
                 ConversationMode.NEW_PER_RUN, null, notifyOf(input.notifyPolicy()), null);
-            TaskDetail detail = tasks.create(user, created);
+            TaskDetail detail = tasks.createWithStartText(user, created, input.startText());
             return done("created", user, detail.task().publicId());
         } catch (ApiException ex) {
             return failure(user, ex);
@@ -120,6 +125,9 @@ public class TaskAgentRequests implements TaskRequests {
             boolean watch = task.kind() == TaskKind.WATCH;
             if (watch && unattended) {
                 return TaskToolResult.failed("user_only", "사람이 없는 실행에서는 지켜보는 일을 고칠 수 없다.");
+            }
+            if (watch && changes.startText() != null) {
+                return startTextOnWatch();
             }
             List<Long> stored = task.requestMessageIds();
             if (!stored.containsAll(changes.dropRequestIds())) {
@@ -151,7 +159,12 @@ public class TaskAgentRequests implements TaskRequests {
                 task.missedPolicy(),
                 changes.notifyPolicy() == null ? task.notifyPolicy() : notifyOf(changes.notifyPolicy()),
                 task.modelTier());
-            tasks.update(user, taskId, edited, task.contentHash(), request);
+            if (changes.startText() == null) {
+                tasks.update(user, taskId, edited, task.contentHash(), request);
+            } else {
+                tasks.updateWithStartText(
+                    user, taskId, edited, task.contentHash(), changes.startText().isEmpty() ? null : changes.startText());
+            }
             return done("updated", user, taskId);
         });
     }
@@ -220,6 +233,12 @@ public class TaskAgentRequests implements TaskRequests {
     }
 
 
+    /** 지켜보기의 확인은 보기만 하고 할 일을 남기지 않아 시작 글이 붙을 곳이 없다. 받은 글을 말없이 버리지 않는다. */
+    private static TaskToolResult startTextOnWatch() {
+        return TaskToolResult.failed("start_text_on_watch", "지켜보는 일은 할 일을 남기지 않아 start_text 를 저장할 수 없다. 아무것도 바꾸지 않았다.");
+    }
+
+
     private static TaskToolResult unquoted(String action) {
         return TaskToolResult.failed("request_quotes", "새 글을 인용한 request_quotes 가 없거나, 이 대화에서 사용자가 직접 쓴 글에 그대로 들어 있지 않아 " + action + " 않았다. 제안의 시작하기나 다시 시도 같은 단추가 대신 넣은 글은 사용자가 직접 쓴 글로 세지 않는다.");
     }
@@ -242,6 +261,18 @@ public class TaskAgentRequests implements TaskRequests {
         } catch (ApiException ex) {
             return failure(user, ex);
         }
+    }
+
+
+    /** 이미 있는 작업에는 받은 시작 글을 저장하지 않는다. 저장한 글과 다르면 고치는 길을 알려 모델이 저장했다고 말하지 않게 한다. */
+    private TaskToolResult exists(CurrentUser user, UUID taskId, String startText) {
+        TaskToolResult found = done("exists", user, taskId);
+        if (startText == null || startText.equals(tasks.get(user, taskId).task().startText())) {
+            return found;
+        }
+        Map<String, Object> body = new LinkedHashMap<>(found.body());
+        body.put("message", START_TEXT_NOT_SAVED);
+        return TaskToolResult.ok(body);
     }
 
 

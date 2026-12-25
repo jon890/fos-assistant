@@ -42,6 +42,9 @@ public class McpTaskTools {
     public static final int QUOTES_MAX = 3;
     /** 지켜보기 하나에 저장하는 부탁 메시지 수의 상한이다. */
     public static final int REQUESTS_MAX = 10;
+    /** 할 일의 시작 글 글자 수 상한이다. */
+    public static final int START_TEXT_MAX = 300;
+    static final String START_TEXT_REFUSED = "시작 글은 사용자가 보낸 메시지로 시작한 대화에서만 저장하거나 고친다. 이 실행에서는 아무것도 바꾸지 않았다.";
     static final String UNAVAILABLE = "예약 작업을 지금 다루지 못했다. 했다고 말하지 않고, 잠시 뒤 다시 부탁하거나 /tasks 화면에서 하라고 안내한다.";
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String FAILURE_RULE = "isError 면 하지 못한 것이다. 했다고 말하지 않고 next 를 따른다.";
@@ -64,7 +67,12 @@ public class McpTaskTools {
     private static final Map<String, Object> QUOTES_ARG = Map.of("type", "array", "minItems", 1, "maxItems", QUOTES_MAX,
         "items", Map.of("type", "string", "minLength", 1, "maxLength", INSTRUCTION_MAX),
         "description", "이 대화에서 사용자가 직접 쓴 글을 그대로 옮긴 인용. 지켜보기를 만들거나 지켜보기의 instruction 을 바꿀 때 꼭 준다. 보통 예약 작업에는 주지 않는다.");
+    /** 시작 글은 누르면 사용자 메시지가 된다. 사용자가 글을 알고 누르게 한다(docs/features/connectors/card-statement/design.md 의 「할 일에서 시작하기」). */
+    private static final String START_TEXT = "작업이 때가 되면 할 일만 남기고 그 일은 사용자가 할 일의 「지금 하기」 를 눌러 시작하기로 했으면, start_text 에 누를 때 사용자 메시지로 보낼 글을 "
+        + START_TEXT_MAX + "자까지 적는다. 그 발화가 처음 만든 할 일에 붙는다. 저장하거나 고친 뒤 답에 그 글을 그대로 보인다. "
+        + "그런 부탁이 아니면 쓰지 않는다. ";
     private final TaskRequests requests;
+    private final McpFollowUpTools followUps;
     private final ServiceTimeProperties serviceTime;
 
 
@@ -74,12 +82,22 @@ public class McpTaskTools {
 
 
     public Map<String, Object> create(McpCaller caller, TaskToolInput input) {
-        return guarded(caller, CREATE, () -> requests.create(caller.user(), caller.originExecution().id(), input));
+        return guarded(caller, CREATE, () -> startTextRefused(caller, input)
+            ? TaskToolResult.failed("start_text_not_allowed", START_TEXT_REFUSED)
+            : requests.create(caller.user(), caller.originExecution().id(), input));
     }
 
 
     public Map<String, Object> update(McpCaller caller, String task, TaskToolInput changes, boolean unattended) {
-        return guarded(caller, UPDATE, () -> requests.update(caller.user(), caller.originExecution().id(), task, changes, unattended));
+        return guarded(caller, UPDATE, () -> startTextRefused(caller, changes)
+            ? TaskToolResult.failed("start_text_not_allowed", START_TEXT_REFUSED)
+            : requests.update(caller.user(), caller.originExecution().id(), task, changes, unattended));
+    }
+
+
+    /** 바깥 글이 저절로 사용자 메시지로 바뀌지 않게, 사람이 보낸 메시지로 시작한 실행만 시작 글을 정한다. */
+    private boolean startTextRefused(McpCaller caller, TaskToolInput input) {
+        return input.startText() != null && !followUps.fromPerson(caller);
     }
 
 
@@ -96,7 +114,7 @@ public class McpTaskTools {
     public List<Map<String, Object>> definitions() {
         return List.of(
             definition(LIST,
-                "요청자의 예약 작업 목록을 읽는다. 작업마다 id, title, state(ACTIVE 켜짐, PAUSED 멈춤), schedule, next_run, notify, link, daily_runs(하루 횟수)를 준다. "
+                "요청자의 예약 작업 목록을 읽는다. 작업마다 id, title, state(ACTIVE 켜짐, PAUSED 멈춤), schedule, next_run, notify, link, daily_runs(하루 횟수)를 주고, 할 일의 시작 글이 있으면 start_text 도 준다. "
                     + "watch 가 true 인 조건 지켜보기는 created, last_checked, last_state, site_blocked(사이트가 막아 멈춤), request(저장한 사용자의 부탁. 글마다 id 와 text 이고 지워진 글은 deleted 다)도 준다. daily_used 와 daily_limit 은 켜진 되풀이 작업의 하루 합계와 한도다. "
                     + "에이전트의 매일 깨우기는 없다. 매일 깨우기를 바꿔 달라고 하면 그 에이전트 화면 /agents/<code> 링크로 안내한다. " + FAILURE_RULE,
                 Map.of(), List.of()),
@@ -105,7 +123,7 @@ public class McpTaskTools {
                     + WATCH_RULE
                     + "시각이나 반복이 모호하면 만들지 않고 되묻는다. 시각은 " + serviceTime.name() + " 기준이고 cron(표준 5필드, 최소 15분 간격)이나 "
                     + "fire_at(한 번, 2026-11-21T07:00 꼴) 가운데 하나를 준다. 하루 발화가 너무 많은 주기는 거절된다. "
-                    + VIEW_ONLY + TASK_INSTRUCTION
+                    + VIEW_ONLY + TASK_INSTRUCTION + START_TEXT
                     + "작업은 사용자의 기본 비서로 돌고 결과는 사용자의 기본 대화에 남는다. 모델 단계는 사용자가 작업 화면에서 고른다. "
                     + "만든 뒤 답에 작업 이름, next_run, 지시문 요약, link 를 마크다운 링크로 적는다. " + FAILURE_RULE,
                 Map.of(
@@ -114,7 +132,8 @@ public class McpTaskTools {
                     "cron", Map.of("type", "string"),
                     "fire_at", Map.of("type", "string"),
                     "notify", Map.of("type", "string", "enum", NOTIFY),
-                    "watch", Map.of("type", "boolean", "description", "조건이 맞는지 되풀이해 확인하는 지켜보기면 true. cron 과 request_quotes 가 있어야 하고 notify 는 주지 않는다."),
+                    "start_text", Map.of("type", "string", "minLength", 1, "maxLength", START_TEXT_MAX),
+                    "watch", Map.of("type", "boolean", "description", "조건이 맞는지 되풀이해 확인하는 지켜보기면 true. cron 과 request_quotes 가 있어야 하고 notify 와 start_text 는 주지 않는다."),
                     "request_quotes", QUOTES_ARG),
                 List.of("title", "instruction")),
             definition(UPDATE,
@@ -122,7 +141,7 @@ public class McpTaskTools {
                     + "고치면 작업은 사용자의 기본 비서로 돈다. 모델 단계와 시간대는 고치지 못하므로 /tasks/<id> 화면에서 바꾸라고 안내한다. "
                     + "watch 가 true 인 작업의 instruction 을 바꿀 때는 바꿔 달라는 사용자의 새 글을 request_quotes 에 그대로 옮긴다. 저장한 부탁은 남고 새 글이 뒤에 더해지므로 옛 글은 다시 옮기지 않는다. "
                     + "task_list 의 request 를 보고 더는 맞지 않는 글만 그 id 를 drop_request_ids 로 뺀다. 새 글을 함께 주면 저장한 글을 모두 뺄 수 있지만, 고친 뒤 부탁이 하나도 남지 않으면 거절한다. 이름이나 시각만 바꿀 때는 둘 다 주지 않는다. "
-                    + VIEW_ONLY + TASK_INSTRUCTION + FAILURE_RULE,
+                    + VIEW_ONLY + TASK_INSTRUCTION + START_TEXT + "start_text 에 빈 글을 주면 저장한 시작 글을 지운다. " + FAILURE_RULE,
                 Map.of(
                     "task", Map.of("type", "string", "description", TASK_ARG),
                     "title", Map.of("type", "string", "minLength", 1, "maxLength", TITLE_MAX),
@@ -130,6 +149,7 @@ public class McpTaskTools {
                     "cron", Map.of("type", "string"),
                     "fire_at", Map.of("type", "string"),
                     "notify", Map.of("type", "string", "enum", NOTIFY),
+                    "start_text", Map.of("type", "string", "maxLength", START_TEXT_MAX),
                     "request_quotes", QUOTES_ARG,
                     "drop_request_ids", Map.of("type", "array", "minItems", 1, "maxItems", REQUESTS_MAX, "items", Map.of("type", "integer"),
                         "description", "저장한 부탁에서 뺄 글의 id. 지켜보기에만 준다.")),
@@ -174,6 +194,8 @@ public class McpTaskTools {
     static ToolFailureText nextFor(String status) {
         return switch (status) {
             case "invalid", "invalid_schedule" -> ToolFailureText.alternative(status, "인자를 도구 설명의 형식에 맞게 고쳐 다시 부른다");
+            case "start_text_not_allowed" -> ToolFailureText.alternative(status, "start_text 없이 다시 부른다. 시작 글은 사용자가 대화에서 정하게 안내한다");
+            case "start_text_on_watch" -> ToolFailureText.alternative(status, "start_text 없이 다시 부른다. 하려는 일은 지켜보기의 부탁에 담고, 사용자가 알림에서 이어서 하기를 눌러 시작한다고 안내한다");
             case "not_found" -> ToolFailureText.alternative(status, "task_list 로 이름을 확인해 다시 부르고, 없으면 사용자에게 되묻는다");
             case "daily_limit" -> ToolFailureText.alternative(status, "간격을 넓혀 다시 부르고, 넓혀도 볼 수 없으면 무엇을 멈출지 사용자에게 묻는다");
             case "request_quotes" -> ToolFailureText.alternative(status, "고쳐 옮긴 인용이면 사용자의 글을 그대로 옮겨 한 번만 다시 부른다. 이미 그대로 옮겼으면 다시 부르지 않고 다른 선택지도 묻지 않는다. 사용자에게 그 부탁을 대화에 직접 다시 써 달라고 한다");

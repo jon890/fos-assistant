@@ -7,7 +7,7 @@
 | 기능 | 상태 | 스펙과 설계 |
 | --- | --- | --- |
 | [타임트리와 구글 캘린더를 함께 읽고 쓰기](calendar-link/README.md) | 일부 구현 | [스펙](calendar-link/spec.md), [설계](calendar-link/design.md) |
-| [카드 이용 내역을 읽어 가계부에 넣기](card-statement/README.md) | 설계까지 | [스펙](card-statement/spec.md), [설계](card-statement/design.md) |
+| [카드 이용 내역을 읽어 가계부에 넣기](card-statement/README.md) | 일부 구현 | [스펙](card-statement/spec.md), [설계](card-statement/design.md) |
 | [커리어 근거 문서](career-evidence/README.md) | 일부 구현 | [스펙](career-evidence/spec.md), [설계](career-evidence/design.md) |
 | [대화로 하는 서비스 연결과 브라우저 카드](chat-service-connection/README.md) | 구현됨 | [스펙](chat-service-connection/spec.md), [설계](chat-service-connection/design.md) |
 | [연결마다 할 수 있는 일과 안전 장치 설명](connection-guide/README.md) | 구현됨 | [스펙](connection-guide/spec.md), [설계](connection-guide/design.md) |

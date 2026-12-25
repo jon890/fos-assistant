@@ -54,10 +54,14 @@ public class ProactiveCheckGuard {
     }
 
 
-    /** 그 루트 실행이 사람에게 넘기는 카드를 남기지 않는 계기(비서 제안, 지켜보기)인가. 실행 줄 대신 루트 번호를 든 입구(플러그인 넘기기 기록)가 쓴다. */
-    public boolean raisesNoHandoff(Long rootExecutionId) {
-        return rootExecutionId != null
-            && checks.existsByRootExecutionIdAndTriggerIn(rootExecutionId, Set.of(CheckTrigger.TASK_SUGGEST, CheckTrigger.WATCH));
+    /**
+     * 그 루트 실행의 트리가 사람에게 화면을 넘기지 않는가. 비서 제안과 지켜보기, 하루 정리다. 하루 정리에서 넘기면 로그인 뒤 이어 가는 turn 이 새 루트로 열려 읽기
+     * 경계를 벗어난다. 실행 줄 대신 루트 번호를 든 입구(플러그인 넘기기 기록)가 쓴다.
+     */
+    public boolean refusesHandoffRoot(Long rootExecutionId) {
+        return rootExecutionId != null && checks.findByRootExecutionId(rootExecutionId)
+            .filter(check -> check.trigger() == CheckTrigger.TASK_SUGGEST || check.trigger() == CheckTrigger.WATCH || check.organizesMemory())
+            .isPresent();
     }
 
 
