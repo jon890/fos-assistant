@@ -8,7 +8,7 @@ covers: `docs/features/proactive/resume-yesterday/spec.md`
 
 아래의 최초 설계에서 멈춘 일의 배치를 정한 부분을 이 절로 바꾼다. `BriefingStops` 는 멈춘 일 목록과 이어 하기 번호를 마련하고, `ProactiveCheckInstructions` 는 브리핑 모델에게 소식과 멈춘 일을 사용자 지침과 맥락에 맞춰 함께 배치하도록 한다. 목록을 모을 때의 순서는 번호와 입력을 안정적으로 만드는 데 쓰고, 출력의 순서는 모델이 정한다.
 
-`ProactiveCheckResults` 와 `BriefingStopLines` 는 저장할 브리핑에서 아래 사항을 처리한다.
+`ProactiveCheckResults` 와 `BriefingAnswerLines` 는 저장할 브리핑에서 아래 사항을 처리한다.
 
 - 결과 블록을 원래 줄 순서대로 읽는다. 올바른 번호의 멈춘 일 줄에서 `value` 를 지우고 이름이 비면 기본 이름을 채운 뒤 줄 목록인지 확인한다. 줄 목록에 쓴 유효한 줄의 위치는 유지한다. 중복 번호는 첫 유효한 줄만 남긴다. 모르는 번호의 이어 하기 속성을 제거해 실행 경로가 생기지 않도록 한다. 모델이 끝났다고 알린 유효한 번호는 기존 규칙대로 보충하지 않는다.
 - 누락된 멈춘 일은 마지막 유효한 줄 목록의 끝에 붙인다. 블록의 항목이 상한을 채웠거나 줄 목록이 없으면 보충 블록을 뒤에 만든다. 기존 줄을 삭제해 자리를 만들지 않는다. 빈 답에서도 보충 블록이 있으면 브리핑과 이어 하기를 남긴다.
@@ -22,7 +22,7 @@ covers: `docs/features/proactive/resume-yesterday/spec.md`
 
 | ID | 해결 방법 |
 | --- | --- |
-| REQ1 | (PR1) 브리핑을 열 때 `task` 의 새 `BriefingStops` 가 멈춘 일 목록을 모아 `BriefingContext` 에 넣는다. 입력에 "멈춘 일" 구역(일마다 번호, 이름 후보, 멈춘 자리, 멈춘 때)과 지시 몇 줄이 더해진다. 답을 저장하기 전에 `proactive.check` 의 새 `BriefingStopLines` 가 결과 블록을 고쳐, 모델이 배치한 멈춘 일은 그 자리에 두고 빠진 일과 빈 답은 정해 둔 줄로 채운다. 아래 "멈춘 일 모으기", "브리핑 입력", "답 고치기" |
+| REQ1 | (PR1) 브리핑을 열 때 `task` 의 새 `BriefingStops` 가 멈춘 일 목록을 모아 `BriefingContext` 에 넣는다. 입력에 "멈춘 일" 구역(일마다 번호, 이름 후보, 멈춘 자리, 멈춘 때)과 지시 몇 줄이 더해진다. 답을 저장하기 전에 `proactive.check` 의 `BriefingAnswerLines` 가 결과 블록을 고쳐, 모델이 배치한 멈춘 일은 그 자리에 두고 빠진 일과 빈 답은 정해 둔 줄로 채운다. 아래 "멈춘 일 모으기", "브리핑 입력", "답 고치기" |
 | REQ2 | (PR1) 멈춘 일의 출처는 넷이다. 승인과 넘기기 줄(`connector_action`), 일하던 답의 답하지 않은 선택 카드(`chat_message`), 맡은 에이전트의 질문(질문 카드 기능이 생기면). 사람이 없는 트리, 올린 일, 점검 자리의 것은 뺀다. 같은 일의 멈춤은 맡긴 일 카드 계산(`DelegatedTaskCards`), 결과를 전한 turn 의 전달 기록, 루트 실행 번호로 한 줄로 묶는다. 아래 "멈춘 일 모으기", "일 하나로 묶기" |
 | REQ3 | (PR1) 짚은 일은 그 브리핑의 살펴보기 줄(`proactive_check`)의 새 JSON 칸 `resume_items` 에 멈춤 열쇠로 적는다. 답을 남긴 브리핑만 적으므로 실패하거나 멈춘 날의 일은 다음 날 다시 들어간다. 모을 때 최근 8일 브리핑 줄의 열쇠를 빼고, 멈춘 지 7일이 지난 것을 뺀다. 다시 시킨 요청은 새 멈춤이라 새 열쇠다. 아래 "짚은 일 기록" |
 | REQ4 | (PR1) `BriefingTargets.start` 가 `NO_CONNECTIONS` 로 건너뛰기 전에 멈춘 일을 보고, 있으면 맡길 곳과 플러그인 줄 없이 브리핑을 연다. 그 뒤는 지금 브리핑과 같다. 아래 "연결이 없는 사람의 브리핑" |
@@ -39,7 +39,7 @@ covers: `docs/features/proactive/resume-yesterday/spec.md`
 | `task.application` `BriefingTargets` | 멈춘 일이 있으면 연결이 없어도 브리핑을 연다. 모은 목록을 `BriefingContext` 에 넣는다 |
 | `proactive.check.application.dto` `BriefingContext` | 멈춘 일 목록(`stops`)을 더 갖는다. 모델에 줄 글과 기록에 남길 열쇠를 함께 담는다 |
 | `proactive.check.application` `BriefingInput`, `ProactiveCheckInstructions` | 입력의 "멈춘 일" 구역과 지시 몇 줄 |
-| `proactive.check.application` 새 `BriefingStopLines` | 답의 결과 블록을 고쳐 빠진 멈춘 일 줄을 보완한다. `ProactiveCheckResults.briefingAnswer` 가 부른다 |
+| `proactive.check.application` `BriefingAnswerLines` | 답의 결과 블록을 고쳐 빠진 멈춘 일 줄을 보완한다. `ProactiveCheckResults.briefingAnswer` 가 부른다 |
 | `proactive.check` `ProactiveCheck`, `ProactiveCheckRun.record` | 답을 남긴 브리핑 줄에 `resume_items` 를 적는다 |
 | `chat` 새 `AnswerBlocks` | 답 글에서 코드 블록 밖의 `<ask>` 와 `<result>` 블록을 찾고, 선택 카드의 질문과 답 꼴, 결과 블록의 모양을 웹과 같은 규칙으로 읽는 서버 쪽 해석. 지금 `ReplyViews` 는 인용 상자용으로 줄을 훑기만 해 이 규칙이 없다. 웹의 `parseResult`, `parseAsk`, `recoverAnswers` 를 Java 로 새로 옮기는 일이다. `ReplyViews` 는 그대로 둔다 |
 | `connector.handoff.application` 새 공개 읽기 `StoppedWorkReads` | `task` 가 부르는 입구. 대화마다 카드 묶음(`DelegatedTaskCards.bundles` 는 패키지 안 메서드라 이 클래스가 읽기 전용 트랜잭션을 열고 부른다), 넘기기를 이어 갈 수 있는지(`HandoffButtons.blocked` 의 판정을 패키지 안 공용 메서드로 꺼내 쓴다), 사이트 이름(`HandoffSiteNames`). 탭과 사이트 이름 판정은 CDP 를 부르므로 트랜잭션 밖에서만 부른다고 머리 주석에 적는다 |
@@ -194,13 +194,13 @@ covers: `docs/features/proactive/resume-yesterday/spec.md`
 
 ### 답 고치기
 
-`ProactiveCheckResults.briefingAnswer` 가 지금 규칙(빈 답과 `[SILENT]` 의 플러그인 줄 채우기)보다 먼저 `BriefingStopLines.apply(answer, stops)` 를 부른다. 빈 답과 `[SILENT]` 는 아래 4번이 지금 규칙의 플러그인 줄까지 함께 만든다. 모델이 지시를 지켰으면 답은 그대로다.
+`ProactiveCheckResults.briefingAnswer` 가 `BriefingAnswerLines` 에 멈춘 일 목록과 등록 웹 서비스의 읽기 결과를 준다. 빈 답과 `[SILENT]` 에 보완할 줄이 있으면 플러그인 줄도 이어서 남긴다.
 
 0. 한 줄 전체가 `<resume-done ids="..."/>` 인 줄을 읽어 입력에 준 번호만 "끝난 일" 로 두고 그 줄을 지운다. 끝난 일은 아래 2번에서 그 번호의 모델 줄을 지우고 3번과 4번에서 채우지 않는다. 모든 멈춘 일이 끝난 일이고 답이 비었거나 `[SILENT]` 면 채우지 않고 멈춘 일이 없는 브리핑 규칙(플러그인 줄 채우기, 없으면 `NOTHING_NEW`)으로 정한다. 그때도 짚은 일은 적는다(스펙 DECISION19)
-1. 코드 블록 밖의 멈춘 일 항목을 먼저 찾아 유효한 `resume` 번호의 `value` 를 지운다. 이름이 비면 그 일의 기본 이름과 설명을 채운 뒤 `AnswerBlocks` 로 블록을 확인한다. 줄 목록에서 [이어 하기] 를 그릴 수 있다.
+1. 코드 블록 밖의 멈춘 일 항목을 먼저 찾아 유효한 `resume` 번호의 `value` 를 지운다. 이름이 비면 그 일의 기본 이름을 넣고, 웹 로그인 안내도 다듬은 뒤 `AnswerBlocks` 로 블록을 확인한다. 이어 하기 줄이 있는 줄 목록의 `focus` 를 지워 화면이 단추를 그리게 한다.
 2. 유효한 줄 목록에 있는 멈춘 일은 줄의 위치를 살린다. 값이 남은 영수증 블록에서는 해당 줄을 빼고 줄 목록에 보완한다. 끝난 일의 줄과 같은 번호의 중복 줄은 지우고 모르는 번호의 속성만 지운다. 지우고 나서 항목이 없어진 블록은 통째로 지운다.
 3. 빠진 멈춘 일은 `<item emoji="⏸" note="<멈춘 자리>에서 멈췄어요" resume="r1">이름 후보</item>` 꼴로 마지막 유효한 줄 목록의 끝에 붙인다.
-4. 줄 목록이 없거나 가득 차면 제목 "멈춘 일" 의 새 블록을 답 뒤에 만든다. 답이 비었거나 `[SILENT]` 면 "어제 멈춘 일이 있어요." 한 줄과 그 블록으로 답을 만들고, 참고 표시가 없는 플러그인 줄을 이어서 넣는다.
+4. 가득 찬 줄 목록 바로 뒤에 제목 "멈춘 일" 의 새 블록을 만든다. 목록이 없으면 닫히지 않은 블록이나 펜스 앞에, 그것도 없으면 답 끝에 붙인다. 답이 비었거나 `[SILENT]` 면 "어제 멈춘 일이 있어요." 한 줄과 그 블록으로 답을 만들고, 참고 표시가 없는 플러그인 줄을 이어서 넣는다.
 5. 보완할 줄이 블록의 항목 상한을 넘으면 새 블록을 나눈다. 멈춘 일의 입력 상한은 모으는 단계에서 적용한다. 속성 값은 웹 `unescape` 와 맞게 `&amp;`, `&quot;`, `&lt;`, `&gt;` 로 쓴다.
 
 결과는 지금처럼 `FINDINGS` 다. 이름표와 문장이 웹 상한(이름 120자, `note` 160자)을 넘으면 서버가 자른다.
@@ -312,7 +312,7 @@ plan 이 구현 전에 코드로 확인할 것: 맡겨서 도는 자식 실행�
 | ID | 경계 | 확인 |
 | --- | --- | --- |
 | REQ1 | backend 통합 테스트(가짜 Hermes, 고정 시계) | 브리핑 입력에 멈춘 일의 이름 후보, 멈춘 자리와 시각이 있다. 모델이 소식 사이에 둔 멈춘 일은 그 위치에 남는다. 빠진 멈춘 일은 목록의 끝에 보이고, 답이 비거나 목록이 가득 차면 새 블록에 보인다. 이어 하기로 해당 일에 돌아간다 |
-| REQ1 | backend 단위 테스트 | `BriefingStopLines` 의 표 테스트(블록 없음, 코드 블록 안의 블록, 모르는 번호, 50개 넘음, 특수 문자, 멈춘 일 줄만 있던 블록이 비는 경우, 첫 블록이 값이 든 영수증 모양인 경우) |
+| REQ1 | backend 단위 테스트 | `BriefingStopLinesTest`(블록 없음, 코드 블록 안의 블록, 모르는 번호, 50개 넘음, 특수 문자, 멈춘 일 줄만 있던 블록이 비는 경우, 첫 블록이 값이 든 영수증 모양인 경우) |
 | REQ2 | backend 통합 테스트 | 들어가는 것: 로그인, 연결, 승인, 만료 승인, 결과를 모르는 승인, 플러그인을 쓴 답의 답하지 않은 선택 카드, 기본 대화 밖 대화의 승인. 맡긴 일의 결과를 전한 답의 선택 카드, 비서가 플러그인을 바로 불러 띄운 승인. 들어가지 않는 것: 답한 카드, 입력창에 쓴 답으로 같은 플러그인 일이 이어진 카드, 승인한 줄, 만료 뒤 같은 일에 새 판정 줄이 생긴 만료 승인, 그만둔 카드, 실행이 실패한 일, 도는 일, 웹 검색만 한 답의 카드, 도구 없는 답의 카드, 예약 작업과 살펴보기와 브리핑 트리의 카드, 브리핑에서 올린 일 안의 로그인 카드, 남의 일. 한 카드의 로그인과 승인이 한 줄이고, 맡긴 일 카드와 그 결과를 전한 답의 선택 카드가 한 줄이다. 멈춘 일이 50건을 넘으면 이른 50건만 들어가고 나머지는 다음 날 들어간다 |
 | REQ2 | backend 와 웹 단위 테스트 | 같은 예시 파일로 선택 카드 답함 판정이 같다(steer, 알림 줄, 다른 답을 가리키는 글 포함) |
 | REQ3 | backend 통합 테스트(고정 시계로 날을 넘긴다) | 오늘 짚은 일이 내일 입력에 없다. Hermes 실패와 멈춤의 날은 다음 날 있다. 8일 된 일은 없다 |

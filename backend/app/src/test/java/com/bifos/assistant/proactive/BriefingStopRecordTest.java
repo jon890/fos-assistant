@@ -30,7 +30,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /**
- * 멈춘 일을 받은 브리핑이 답 맨 앞에 그 일을 두고, 답을 남겼을 때만 브리핑 줄에 짚은 일을 적는다(resume-yesterday 스펙 REQ1, REQ3).
+ * 브리핑이 빠진 멈춘 일을 목록 끝에 채우고, 끝까지 답한 브리핑에 짚은 일을 적는다(resume-yesterday 스펙 REQ1, REQ3).
  * 멈춘 일을 모으는 쪽은 따로 보고, 여기서는 정해 둔 목록을 넘긴다. 대역 Hermes 가 답한다.
  */
 @BackendIntegrationTest
@@ -64,23 +64,26 @@ class BriefingStopRecordTest extends EventWatchTestSupport {
 
 
     @Test
-    @DisplayName("모델이 멈춘 일을 빠뜨려도 저장된 답의 첫 결과 블록 첫 항목이 그 일이고 브리핑 줄에 그 열쇠를 적는다")
+    @DisplayName("모델이 멈춘 일을 빠뜨리면 마지막 목록 끝에 그 줄을 채우고 브리핑 줄에 같은 열쇠를 적는다")
     void recordsStopsWhenAnswered() throws InterruptedException {
-        stub().willAnswer(command -> answer("좋은 아침이에요. 오늘은 일정이 없어요."));
+        stub().willAnswer(command -> answer("""
+            좋은 아침이에요.
+            <result title="일정">
+            <item>독서 모임</item>
+            </result>
+            <result title="소식">
+            <item>택배 도착</item>
+            </result>"""));
 
         ProactiveCheck check = start();
 
         assertThat(stub().received().getLast().input()).contains("멈춘 일", "- r1 | 이름 후보: 장보기 주문");
         ChatMessage answer = roomAnswer();
-        var first = AnswerBlocks.blocks(answer.content()).stream()
-            .filter(block -> block.kind() == Kind.RESULT)
-            .findFirst()
-            .orElseThrow()
-            .result()
-            .items()
-            .getFirst();
-        assertThat(first.label()).isEqualTo("장보기 주문");
-        assertThat(first.attributes()).containsEntry("resume", "r1");
+        var blocks = AnswerBlocks.blocks(answer.content()).stream().filter(block -> block.kind() == Kind.RESULT).toList();
+        assertThat(blocks.getFirst().result().items()).extracting(AnswerBlocks.ResultItem::label).containsExactly("독서 모임");
+        var last = blocks.getLast().result().items();
+        assertThat(last).extracting(AnswerBlocks.ResultItem::label).containsExactly("택배 도착", "장보기 주문");
+        assertThat(last.getLast().attributes()).containsEntry("resume", "r1");
         ResumeItems items = checks.findById(check.id()).orElseThrow().resumeItems();
         assertThat(items).isNotNull();
         assertThat(items.items()).singleElement().satisfies(item -> {
