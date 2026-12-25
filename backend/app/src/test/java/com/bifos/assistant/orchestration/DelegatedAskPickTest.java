@@ -252,6 +252,32 @@ class DelegatedAskPickTest extends SubtaskTestSupport {
 
 
     @Test
+    @DisplayName("같은 질문을 다시 올린 뒤 질문에 답하지 않고 카드에서만 고르면, 열린 질문과 닫힌 앞 질문을 함께 받고 열린 질문의 답을 기다리라고 안내받는다")
+    void waitsForOpenQuestionInsteadOfAskingAgain() {
+        DelegatedSubtask line = startPurchase();
+        UUID offer = showCandidates(line);
+        Long first = open(line, COMPANION);
+        release("1");
+        eventually(() -> status() == SubtaskStatus.PAUSED, "멈춘다");
+        pick(offer);
+        eventually(() -> runs(line).size() == 2 && !first.equals(row(workId, 0).currentExecutionId()), "이어 간다");
+        endPick(offer);
+        UUID next = showCandidates(row(workId, 0));
+        Long second = open(line, COMPANION);
+        release("2");
+        eventually(() -> status() == SubtaskStatus.PAUSED, "새 카드와 질문으로 멈춘다");
+
+        pick(next);
+
+        eventually(() -> runs(line).size() == 3, "고르면 이어 간다");
+        assertThat(runs(line).get(2).input())
+            .contains(UNANSWERED, REPLACED, "지금 열려 있는 질문이 같은 것을 물으면 그 답을 기다리고 다시 묻지 않는다");
+        assertThat(asks.stateOf(second)).contains(AskState.OPEN);
+        stop(line);
+    }
+
+
+    @Test
     @DisplayName("구매를 누른 뒤 물은 배송지 질문을 다른 질문이 닫아도, 다음 실행에 배송지 답을 받기 전에는 제출하지 말라고 알린다")
     void closedQuestionKeepsPurchaseGuard() {
         DelegatedSubtask line = startPurchase();
