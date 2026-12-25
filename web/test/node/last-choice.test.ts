@@ -88,6 +88,20 @@ function view(overrides: Record<string, unknown> = {}) {
   };
 }
 
+/** 조합을 따로 주지 않은 조건은 카드와 포인트에 상관없이 주문 합계가 같은 것으로 읽은 카드다 */
+function withCombinations<T extends Record<string, unknown>>(choice: T): T {
+  const terms = choice.conditions as Record<string, unknown> | undefined;
+  if (!terms || "combinations" in terms) return choice;
+  const read = {
+    discountKrw: terms.discountKrw,
+    orderTotalKrw: choice.orderTotalKrw,
+  };
+  return {
+    ...choice,
+    conditions: { ...terms, combinations: [{ pointsKrw: 0, ...read }, read] },
+  };
+}
+
 /** 옵션을 고르기 전 후보의 합계가 예산을 넘는가 */
 const over = (choice: LastChoice, candidate: ChoiceCandidate) =>
   overBudget(
@@ -99,7 +113,7 @@ const over = (choice: LastChoice, candidate: ChoiceCandidate) =>
   );
 
 const parsed = (overrides: Record<string, unknown> = {}) =>
-  safeLastChoice(view(overrides));
+  safeLastChoice(withCombinations(view(overrides)));
 
 test("마지막 선택 카드는 계약 칸만 옮기고 모양이 틀리면 버린다", () => {
   const choice = parsed();

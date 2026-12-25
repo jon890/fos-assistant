@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginApproval;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
@@ -59,6 +60,8 @@ final class LoginEntry {
     /** 접힌 카드가 펼쳐졌는지 다시 보는 간격이다. */
     private static final Duration SETTLE_POLL = Duration.ofMillis(200);
     final ReentrantLock lock = new ReentrantLock();
+    /** 이 로그인이 도는 브라우저다. */
+    final BrowserKey browserKey;
     final Long userId;
     volatile LoginTab tab;
     final Map<String, CompletableFuture<?>> siteDisplayReads = new ConcurrentHashMap<>();
@@ -119,8 +122,10 @@ final class LoginEntry {
      * 흐름은 늘 거짓이다(browser-lock 설계 「카드에서 사람이 하는 로그인」).
      */
     BooleanSupplier taken = () -> false;
-    /** 제공자 등록 도메인 없이 기억한 간편 로그인 단추의 글이다. 다시 로그인의 판단에 맥락으로 준다. 없으면 null 이다. */
+    /** 기억한 간편 로그인 단추의 글이다. 다시 로그인이나 접힌 단추를 펼칠 때 판단에 맥락으로 준다. 없으면 null 이다. */
     String remembered;
+    /** 사람이 「다 했어요」 로 원격 화면을 돌려준 횟수다. 판단의 키에 들어가, 사람이 만진 화면에 앞 판단을 다시 쓰지 않게 한다. */
+    volatile int handedBack;
     /** 자체 로그인 저장값으로 입력 화면을 찾는 중이다. */
     boolean savedSiteLogin;
     boolean newPassword;
@@ -142,7 +147,14 @@ final class LoginEntry {
     final AtomicReference<Captured> captured = new AtomicReference<>();
 
 
-    record Captured(String site, String host, LoginCredentials values) {
+    /** @param passwordField 비밀번호를 낸 칸의 해시. 어느 칸인지 모르면 null 이다 */
+    record Captured(String site, String host, LoginCredentials values, String passwordField) {
+        /** 같은 화면의 같은 비밀번호 칸에서 냈는가. 어느 칸인지 모르면 같다고 보지 않는다. */
+        boolean samePasswordField(String site, String host, Optional<String> field) {
+            return field.isPresent() && field.get().equals(passwordField) && Objects.equals(this.site, site) && Objects.equals(this.host, host);
+        }
+
+
         void wipe() {
             values.wipe();
         }
@@ -284,6 +296,13 @@ final class LoginEntry {
     /** 사람이 카드에서 고른 간편 로그인 단추를 누르지 못했으면 그 방식의 이름이다. 다음 누르기나 넣기, 원격 화면 열기에 비운다. 없으면 null 이다. */
     volatile String unpressed;
     /**
+     * 사람이 낸 값을 사이트에 넣지 않은 까닭의 code({@link LoginCardState.RefusedReason#SITE_CHANGED})다. 카드 읽기마다 붙이고 사람의 다음 제출이나 누르기,
+     * 원격 화면 열기, "다 했어요" 에 비운다. 서버가 스스로 단추를 누르거나 저장한 값을 넣을 때는 둔다. 없으면 null 이다.
+     */
+    volatile String refusedReason;
+    /** 값을 넣지 않을 때 로그인 화면이 옮겨 가 있던 등록 도메인이다. 화면 호스트에서 계산한 값이고, {@link #refusedReason} 이 있을 때만 뜻이 있다. */
+    volatile String refusedSite;
+    /**
      * 기다리다 돌아간 「다 했어요」 의 확인이 로그인의 끝이 아니었거나 실패했다. 웹이 원격 화면을 이미 접었으므로 카드 읽기마다 {@code not_done} 안내를 단다.
      * 다음 누르기나 넣기, 원격 화면 열기, 다시 누른 「다 했어요」 에 비운다.
      */
@@ -296,8 +315,8 @@ final class LoginEntry {
     private static final Set<LoginStep> ACCEPTED = Set.of(LoginStep.CODE, LoginStep.QUESTION, LoginStep.CONSENT, LoginStep.ACCOUNT);
     /** 사람이 보낸 값을 받은 요청이 잠금을 쥐고 판단하거나 넣는 중이다. 그 사이의 카드 읽기는 바쁨 대신 판단 중을 받는다. */
     volatile boolean submitting;
-    /** 지금 제출이 다른 사이트를 보이던 카드의 값이라 받지 않았다. 값을 낸 것이 아니므로 카드를 접지 않는다. 요청이 끝나면 비운다. */
-    boolean refused;
+    /** 낸 값을 넣지 않은 뒤 로그인 탭이 아직 가 있는 다른 사이트의 등록 도메인이다. 까닭을 지운 뒤에도 그 화면의 칸을 보이지 않게 하고, 탭이 원래 사이트로 돌아오면 비운다. */
+    String strayedSite;
     /**
      * 마지막 누르기에서 넣고 제출한 아이디와 비밀번호 칸의 종류({@code username}, {@code password})다. 제출 뒤 판단이 이 칸을 모두 다시 고르면 글 없이 돌아온
      * 것이다(설계 「PR11 사이트 거부의 판단」 의 글 없이 돌아옴). 다음 누르기에 비운다.
@@ -327,9 +346,17 @@ final class LoginEntry {
     private final String salt = HexFormat.of().formatHex(randomBytes());
 
 
-    LoginEntry(Long userId, Instant createdAt) {
-        this.userId = userId;
+    LoginEntry(BrowserKey browserKey, Instant createdAt) {
+        this.browserKey = browserKey;
+        this.userId = browserKey.userId();
         this.retainedAt = createdAt;
+    }
+
+
+    /** 사람이 낸 값을 다른 사이트라 넣지 않았다. 잠금 없이 읽는 쪽이 까닭을 보면 사이트도 보게 사이트를 먼저 둔다. */
+    void refuse(String movedTo) {
+        refusedSite = movedTo;
+        refusedReason = LoginCardState.RefusedReason.SITE_CHANGED;
     }
 
 
@@ -858,7 +885,8 @@ final class LoginEntry {
 
     /**
      * 제출 감지가 보낸 값을 둔다. CDP 사건 스레드가 부른다. 아이디를 모르면 빈 바이트다. 앞서 받은 값은 지운다. 그 제출의 유지 선택이 켜져 있지 않으면 앞서 켠 사이트
-     * 기록에서 그 사이트를 뺀다.
+     * 기록에서 그 사이트를 뺀다. 아이디 없는 제출은 앞 제출과 같은 비밀번호 칸일 때만 비밀번호를 바꾸고 앞 아이디를 이어받는다. 로그인 뒤의 2차 비밀번호나
+     * PIN 처럼 다른 칸이면 앞 값과 유지 기록을 그대로 둔다.
      */
     void capture(LoginValues values, Instant now) {
         capture(values, now, null, null);
@@ -872,7 +900,10 @@ final class LoginEntry {
     synchronized void capture(LoginValues values, Instant now, String site, String host) {
         try {
             Optional<byte[]> password = values.get("password");
-            if (password.isPresent() && !ended && !finished
+            Optional<byte[]> typedName = values.get("username");
+            Captured before = captured.get();
+            boolean otherField = typedName.isEmpty() && before != null && !before.samePasswordField(site, host, values.passwordField());
+            if (password.isPresent() && !otherField && !ended && !finished
                 && (site == null || site.equals(workingSite()))
                 && (host == null || host.equals(working().loginHost()))) {
                 valuesAt = valuesAt == null ? now : valuesAt;
@@ -881,9 +912,17 @@ final class LoginEntry {
                     // 사람이 유지를 끄고 냈거나 켜짐을 모르는 제출이다. 앞서 카드 제출에서 켠 기록도 이 제출로 무효다(login-keep 설계 「원격 화면」)
                     keptSites.remove(site != null ? site : workingSite());
                 }
-                byte[] username = values.get("username").map(byte[]::clone).orElseGet(() -> new byte[0]);
-                Optional.ofNullable(captured.getAndSet(new Captured(site, host, new LoginCredentials(username, password.get().clone()))))
-                    .ifPresent(Captured::wipe);
+                byte[] username = typedName.orElseGet(() -> before == null ? new byte[0] : before.values().username()).clone();
+                String field = values.passwordField().orElse(null);
+                Captured next = new Captured(site, host, new LoginCredentials(username, password.get().clone()), field);
+                if (captured.compareAndSet(before, next)) {
+                    Optional.ofNullable(before).ifPresent(Captured::wipe);
+                } else {
+                    // 그사이 다른 스레드가 앞 값을 꺼내 갔다. 이어받은 아이디가 이미 지워진 바이트일 수 있어 이번에 낸 것만 둔다
+                    next.wipe();
+                    byte[] own = typedName.orElseGet(() -> new byte[0]).clone();
+                    captured.set(new Captured(site, host, new LoginCredentials(own, password.get().clone()), field));
+                }
             }
         } finally {
             values.wipe();

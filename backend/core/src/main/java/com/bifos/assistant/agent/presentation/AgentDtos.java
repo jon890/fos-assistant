@@ -140,7 +140,7 @@ public final class AgentDtos {
     public record ChangeVisibilityRequest(@NotNull AgentVisibility visibility) {
     }
 
-    /** 에이전트 API 실행에 켤 toolset 전체다. 응답은 계약에서 만든 {@code ToolsetsView} 다. */
-    public record UpdateToolsetsRequest(@NotNull List<@NotBlank String> enabled) {
+    /** 도구 하나를 켜거나 끄는 요청이다. */
+    public record ToggleToolsetRequest(@NotNull Boolean enabled) {
     }
 }

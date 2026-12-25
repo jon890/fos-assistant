@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.browser.application.BrowserWorkPages;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequested;
 import com.bifos.assistant.browser.login.domain.type.SimpleAuthWatch;
@@ -120,7 +121,7 @@ class SimpleAuthScreensTest {
         BrowserTabControl tabs = mock(BrowserTabControl.class);
         UserBrowser browser = UserBrowser.create(OWNER, "p7", Instant.parse("2026-12-05T00:00:00Z"));
         ReflectionTestUtils.setField(browser, "id", 11L);
-        when(tabs.running(OWNER)).thenReturn(Optional.of(new RunningBrowser(browser, CDP)));
+        when(tabs.running(browser(OWNER))).thenReturn(Optional.of(new RunningBrowser(browser, CDP)));
         BrowserLoginHold hold = new BrowserLoginHold();
         LoginReads reads = new LoginReads(tabs, new BrowserUsage(), hold, service, mock(BrowserScreenLink.class));
         BrowserLoginDriver driver = new BrowserLoginDriver(tabs, hold, new BrowserUsage(),
@@ -207,7 +208,7 @@ class SimpleAuthScreensTest {
 
     private SimpleAuthPlan plan() {
         elements = simpleAuthPage();
-        return screens.judge(OWNER, TAB, request()).plan();
+        return screens.judge(browser(OWNER), TAB, request()).plan();
     }
 
 
@@ -221,7 +222,7 @@ class SimpleAuthScreensTest {
     void judgesCardFromScreenElements() {
         elements = simpleAuthPage();
 
-        SimpleAuthVerdict verdict = screens.judge(OWNER, TAB, request());
+        SimpleAuthVerdict verdict = screens.judge(browser(OWNER), TAB, request());
 
         assertThat(verdict.kind()).isEqualTo(SimpleAuthVerdict.Kind.CARD);
         assertThat(verdict.site()).isEqualTo("example.com");
@@ -233,10 +234,8 @@ class SimpleAuthScreensTest {
     }
 
 
-    @Test
-    @DisplayName("최상위의 여는 단추를 다시 눌러야 하는 끼워진 인증 화면은 원격 화면으로 넘긴다")
-    void usesRemoteWhenEmbeddedAppNeedsTopOpener() {
-        elements = simpleAuthPage();
+    /** 화면의 요소를 모두 최상위가 아니라 같은 출처의 끼워진 화면에 둔다. */
+    private void embedElements() {
         String frameUrl = "https://auth.example.com/embedded";
         var mapper = JsonMapper.builder().build();
         service.handler = (action, request) -> {
@@ -252,12 +251,46 @@ class SimpleAuthScreensTest {
                 .put("timeOrigin", origin).put("loader", "L2");
             return response;
         };
+    }
 
-        assertThat(screens.judge(OWNER, TAB, request()).kind()).isEqualTo(SimpleAuthVerdict.Kind.CARD);
+
+    @Test
+    @DisplayName("최상위의 여는 단추를 다시 눌러야 하는 끼워진 인증 화면은 원격 화면으로 넘긴다")
+    void usesRemoteWhenEmbeddedAppNeedsTopOpener() {
+        elements = simpleAuthPage();
+        embedElements();
+
+        assertThat(screens.judge(browser(OWNER), TAB, request()).kind()).isEqualTo(SimpleAuthVerdict.Kind.CARD);
 
         pressedEntries.put(PAGE, new SimpleAuthPlan.Target(signature(button(9, "간편인증 열기")), "간편인증 열기"));
-        assertThat(screens.judge(OWNER, TAB, request()).kind()).isEqualTo(SimpleAuthVerdict.Kind.REMOTE);
+        assertThat(screens.judge(browser(OWNER), TAB, request()).kind()).isEqualTo(SimpleAuthVerdict.Kind.REMOTE);
         assertThat(service.calls).allMatch(call -> call.action() == BrowserLoginLink.Action.READ);
+    }
+
+
+    @Test
+    @DisplayName("비서가 앱, 칸, 요청 단추와 함께 끼워진 화면 안의 여는 항목을 적으면 잘못된 요청으로 거절하지 않고 원격 화면으로 넘긴다")
+    void usesRemoteWhenEntryIsEmbedded() {
+        elements = new ArrayList<>(simpleAuthPage());
+        elements.add(button(7, "간편인증 열기"));
+        embedElements();
+
+        SimpleAuthVerdict verdict = screens.judge(browser(OWNER), TAB, new SimpleAuthRequest(request().apps(), request().fields(), request().submit(), "e8"));
+
+        assertThat(verdict.kind()).isEqualTo(SimpleAuthVerdict.Kind.REMOTE);
+        assertThat(verdict.reason()).isEqualTo("split_frames");
+    }
+
+
+    @Test
+    @DisplayName("끼워진 화면 안의 여는 항목은 서버가 대신 누르지 않게 빈 값으로 돌려준다")
+    void doesNotReadEmbeddedEntryToPress() {
+        elements = List.of(button(0, "아이디 로그인"), button(1, "간편인증"));
+        assertThat(screens.entry(browser(OWNER), TAB, "e2")).as("최상위").isPresent();
+
+        embedElements();
+
+        assertThat(screens.entry(browser(OWNER), TAB, "e2")).as("끼워진 화면").isEmpty();
     }
 
 
@@ -266,16 +299,16 @@ class SimpleAuthScreensTest {
     void readsEntryToPress() {
         elements = List.of(button(0, "아이디 로그인"), button(1, "간편인증"), input(2, "text", "검색", -1));
 
-        SimpleAuthEntry entry = screens.entry(OWNER, TAB, "e2").orElseThrow();
+        SimpleAuthEntry entry = screens.entry(browser(OWNER), TAB, "e2").orElseThrow();
 
         assertThat(entry.url()).isEqualTo(PAGE);
         assertThat(entry.target().label()).isEqualTo("간편인증");
         assertThat(entry.target().signature()).matches("[0-9a-f]{64}");
         assertThat(entry.toString()).doesNotContain("간편인증");
-        assertThat(screens.entry(OWNER, TAB, "e3")).as("글자 칸").isEmpty();
-        assertThat(screens.entry(OWNER, TAB, "e9")).as("없는 번호").isEmpty();
+        assertThat(screens.entry(browser(OWNER), TAB, "e3")).as("글자 칸").isEmpty();
+        assertThat(screens.entry(browser(OWNER), TAB, "e9")).as("없는 번호").isEmpty();
         url = "http://auth.example.com/simple";
-        assertThat(screens.entry(OWNER, TAB, "e2")).as("https 아님").isEmpty();
+        assertThat(screens.entry(browser(OWNER), TAB, "e2")).as("https 아님").isEmpty();
     }
 
 
@@ -286,10 +319,10 @@ class SimpleAuthScreensTest {
         pressedEntries.put(PAGE, pressed);
         elements = simpleAuthPage();
 
-        assertThat(screens.judge(OWNER, TAB, request()).plan().entry()).isEqualTo(pressed);
+        assertThat(screens.judge(browser(OWNER), TAB, request()).plan().entry()).isEqualTo(pressed);
 
         url = "https://auth.example.com/simple/form";
-        assertThat(screens.judge(OWNER, TAB, request()).plan().entry()).as("누른 뒤 다른 주소로 간 화면").isNull();
+        assertThat(screens.judge(browser(OWNER), TAB, request()).plan().entry()).as("누른 뒤 다른 주소로 간 화면").isNull();
     }
 
 
@@ -300,7 +333,7 @@ class SimpleAuthScreensTest {
         page.add(input(7, "text", "이메일", 0));
         elements = page;
 
-        assertThat(screens.judge(OWNER, TAB, request()).kind()).isEqualTo(SimpleAuthVerdict.Kind.REMOTE);
+        assertThat(screens.judge(browser(OWNER), TAB, request()).kind()).isEqualTo(SimpleAuthVerdict.Kind.REMOTE);
     }
 
 
@@ -312,15 +345,15 @@ class SimpleAuthScreensTest {
             new LoginScreenDigest.Element(6, "input", "password", "", "개인 정보", "", PHONE, "", -1, "", false));
         var request = new SimpleAuthRequest(List.of("e4"), List.of(new SimpleAuthRequest.Field("e5", "name")), "e6", null);
         authFields = List.of(4);
-        assertThat(screens.judge(OWNER, TAB, request).kind()).isEqualTo(SimpleAuthVerdict.Kind.CARD);
+        assertThat(screens.judge(browser(OWNER), TAB, request).kind()).isEqualTo(SimpleAuthVerdict.Kind.CARD);
         authFields = List.of();
-        assertThat(screens.judge(OWNER, TAB, new SimpleAuthRequest(List.of("e4"), List.of(), "e6", null)).kind()).isEqualTo(SimpleAuthVerdict.Kind.CARD);
+        assertThat(screens.judge(browser(OWNER), TAB, new SimpleAuthRequest(List.of("e4"), List.of(), "e6", null)).kind()).isEqualTo(SimpleAuthVerdict.Kind.CARD);
         authFields = List.of(4, 6);
-        var remote = screens.judge(OWNER, TAB, request);
+        var remote = screens.judge(browser(OWNER), TAB, request);
         assertThat(remote.kind()).isEqualTo(SimpleAuthVerdict.Kind.REMOTE);
         assertThat(remote.reason()).isEqualTo("unlisted_field type=password name=other").doesNotContain(PHONE, "개인 정보");
         authFields = List.of(4, 999);
-        assertThat(screens.judge(OWNER, TAB, request).reason()).isEqualTo("incomplete_fields");
+        assertThat(screens.judge(browser(OWNER), TAB, request).reason()).isEqualTo("incomplete_fields");
     }
 
 
@@ -331,7 +364,7 @@ class SimpleAuthScreensTest {
         page.add(input(7, "search", "검색", 3));
         elements = page;
 
-        assertThat(screens.judge(OWNER, TAB, request()).kind()).isEqualTo(SimpleAuthVerdict.Kind.CARD);
+        assertThat(screens.judge(browser(OWNER), TAB, request()).kind()).isEqualTo(SimpleAuthVerdict.Kind.CARD);
     }
 
 
@@ -342,7 +375,7 @@ class SimpleAuthScreensTest {
         SimpleAuthRequest wrong = new SimpleAuthRequest(List.of("e1"), List.of(new SimpleAuthRequest.Field("e3", "name"),
             new SimpleAuthRequest.Field("e4", "phone"), new SimpleAuthRequest.Field("e5", "birth"), new SimpleAuthRequest.Field("e6", "carrier")), "e7", null);
 
-        assertThat(screens.judge(OWNER, TAB, wrong).kind()).isEqualTo(SimpleAuthVerdict.Kind.REMOTE);
+        assertThat(screens.judge(browser(OWNER), TAB, wrong).kind()).isEqualTo(SimpleAuthVerdict.Kind.REMOTE);
     }
 
 
@@ -356,9 +389,9 @@ class SimpleAuthScreensTest {
         SimpleAuthRequest twice = new SimpleAuthRequest(List.of("e1"), List.of(new SimpleAuthRequest.Field("e3", "name"),
             new SimpleAuthRequest.Field("e4", "name")), "e7", null);
 
-        assertThat(screens.judge(OWNER, TAB, missing).kind()).isEqualTo(SimpleAuthVerdict.Kind.INVALID);
-        assertThat(screens.judge(OWNER, TAB, fieldAsApp).kind()).isEqualTo(SimpleAuthVerdict.Kind.INVALID);
-        assertThat(screens.judge(OWNER, TAB, twice).kind()).isEqualTo(SimpleAuthVerdict.Kind.INVALID);
+        assertThat(screens.judge(browser(OWNER), TAB, missing).kind()).isEqualTo(SimpleAuthVerdict.Kind.INVALID);
+        assertThat(screens.judge(browser(OWNER), TAB, fieldAsApp).kind()).isEqualTo(SimpleAuthVerdict.Kind.INVALID);
+        assertThat(screens.judge(browser(OWNER), TAB, twice).kind()).isEqualTo(SimpleAuthVerdict.Kind.INVALID);
     }
 
 
@@ -368,9 +401,9 @@ class SimpleAuthScreensTest {
         elements = simpleAuthPage();
 
         url = "http://auth.example.com/simple";
-        assertThat(screens.judge(OWNER, TAB, request()).kind()).isEqualTo(SimpleAuthVerdict.Kind.BLOCKED);
+        assertThat(screens.judge(browser(OWNER), TAB, request()).kind()).isEqualTo(SimpleAuthVerdict.Kind.BLOCKED);
         url = "https://10.0.0.5/simple";
-        assertThat(screens.judge(OWNER, TAB, request()).kind()).isEqualTo(SimpleAuthVerdict.Kind.BLOCKED);
+        assertThat(screens.judge(browser(OWNER), TAB, request()).kind()).isEqualTo(SimpleAuthVerdict.Kind.BLOCKED);
     }
 
 
@@ -379,7 +412,7 @@ class SimpleAuthScreensTest {
     void pressesAppFillsFieldsAndRequests() {
         SimpleAuthPlan plan = plan();
 
-        Optional<SimpleAuthRequested> requested = screens.request(OWNER, tab(), plan, "가짜패스", values());
+        Optional<SimpleAuthRequested> requested = screens.request(browser(OWNER), tab(), plan, "가짜패스", values());
 
         assertThat(requested).isPresent();
         assertThat(typed).containsExactly(NAME, PHONE, SECRET_BACK);
@@ -392,10 +425,10 @@ class SimpleAuthScreensTest {
     @DisplayName("본인 정보 칸 없이 앱만 고르고 요청하는 화면도 카드로 받아 앱과 요청 단추를 누른다")
     void requestsOnScreenWithoutFields() {
         elements = List.of(button(0, "가짜톡"), button(1, "가짜패스"), button(2, "인증 요청"));
-        SimpleAuthVerdict verdict = screens.judge(OWNER, TAB, new SimpleAuthRequest(List.of("e1", "e2"), List.of(), "e3", null));
+        SimpleAuthVerdict verdict = screens.judge(browser(OWNER), TAB, new SimpleAuthRequest(List.of("e1", "e2"), List.of(), "e3", null));
         assertThat(verdict.kind()).isEqualTo(SimpleAuthVerdict.Kind.CARD);
 
-        Optional<SimpleAuthRequested> requested = screens.request(OWNER, tab(), verdict.plan(), "가짜패스", new SimpleAuthValues(Map.of()));
+        Optional<SimpleAuthRequested> requested = screens.request(browser(OWNER), tab(), verdict.plan(), "가짜패스", new SimpleAuthValues(Map.of()));
 
         assertThat(requested).isPresent();
         assertThat(typed).isEmpty();
@@ -409,7 +442,7 @@ class SimpleAuthScreensTest {
         SimpleAuthPlan plan = plan();
         url = "https://other.example.com/simple";
 
-        assertThat(screens.request(OWNER, tab(), plan, "가짜톡", values())).isEmpty();
+        assertThat(screens.request(browser(OWNER), tab(), plan, "가짜톡", values())).isEmpty();
         assertThat(typed).isEmpty();
         assertThat(chosen).isEmpty();
     }
@@ -421,7 +454,7 @@ class SimpleAuthScreensTest {
         SimpleAuthPlan plan = plan();
 
         url = "http://auth.example.com/simple";
-        assertThat(screens.request(OWNER, tab(), plan, "가짜톡", values())).isEmpty();
+        assertThat(screens.request(browser(OWNER), tab(), plan, "가짜톡", values())).isEmpty();
         assertThat(typed).isEmpty();
     }
 
@@ -432,7 +465,7 @@ class SimpleAuthScreensTest {
         SimpleAuthPlan plan = plan();
         elements = simpleAuthPage().subList(0, 6);
 
-        assertThat(screens.request(OWNER, tab(), plan, "가짜톡", values())).isEmpty();
+        assertThat(screens.request(browser(OWNER), tab(), plan, "가짜톡", values())).isEmpty();
         assertThat(typed).isEmpty();
         assertThat(service.requests(BrowserLoginLink.Action.AUTH)).hasSize(1);
     }
@@ -445,12 +478,12 @@ class SimpleAuthScreensTest {
         page.add(button(7, "간편인증"));
         elements = page;
         SimpleAuthRequest withEntry = new SimpleAuthRequest(request().apps(), request().fields(), "e7", "e8");
-        SimpleAuthPlan plan = screens.judge(OWNER, TAB, withEntry).plan();
+        SimpleAuthPlan plan = screens.judge(browser(OWNER), TAB, withEntry).plan();
         // 새 문서에는 여는 단추만 있고, 누르면 간편인증 화면이 나온다
         elements = List.of(button(0, "간편인증"));
         afterClicks.add(page);
 
-        Optional<SimpleAuthRequested> requested = screens.request(OWNER, tab(), plan, "가짜톡", values());
+        Optional<SimpleAuthRequested> requested = screens.request(browser(OWNER), tab(), plan, "가짜톡", values());
 
         assertThat(requested).isPresent();
         assertThat(typed).containsExactly(NAME, PHONE, SECRET_BACK);
@@ -464,17 +497,17 @@ class SimpleAuthScreensTest {
         SimpleAuthPlan plan = plan();
         SimpleAuthRequested requested = new SimpleAuthRequested(origin, PAGE, "F1");
 
-        assertThat(screens.watch(OWNER, tab(), plan, requested)).isEqualTo(SimpleAuthWatch.WAITING);
+        assertThat(screens.watch(browser(OWNER), tab(), plan, requested)).isEqualTo(SimpleAuthWatch.WAITING);
 
         elements = List.of(button(0, "닫기"));
-        assertThat(screens.watch(OWNER, tab(), plan, requested)).isEqualTo(SimpleAuthWatch.WAITING);
+        assertThat(screens.watch(browser(OWNER), tab(), plan, requested)).isEqualTo(SimpleAuthWatch.WAITING);
 
         origin = 2002;
         url = "https://auth.example.com/home";
-        assertThat(screens.watch(OWNER, tab(), plan, requested)).isEqualTo(SimpleAuthWatch.DONE);
+        assertThat(screens.watch(browser(OWNER), tab(), plan, requested)).isEqualTo(SimpleAuthWatch.DONE);
 
         cdp.pages.clear();
-        assertThat(screens.watch(OWNER, tab(), plan, requested)).isEqualTo(SimpleAuthWatch.GONE);
+        assertThat(screens.watch(browser(OWNER), tab(), plan, requested)).isEqualTo(SimpleAuthWatch.GONE);
     }
 
 
@@ -496,9 +529,9 @@ class SimpleAuthScreensTest {
         };
         SimpleAuthRequested requested = new SimpleAuthRequested(frameOrigin[0], frameUrl, "F2");
 
-        assertThat(screens.watch(OWNER, tab(), plan, requested)).isEqualTo(SimpleAuthWatch.WAITING);
+        assertThat(screens.watch(browser(OWNER), tab(), plan, requested)).isEqualTo(SimpleAuthWatch.WAITING);
         frameOrigin[0]++;
-        assertThat(screens.watch(OWNER, tab(), plan, requested)).isEqualTo(SimpleAuthWatch.DONE);
+        assertThat(screens.watch(browser(OWNER), tab(), plan, requested)).isEqualTo(SimpleAuthWatch.DONE);
     }
 
 
@@ -507,7 +540,7 @@ class SimpleAuthScreensTest {
     void clearsEveryFieldAndClosesTab() {
         elements = simpleAuthPage();
 
-        assertThat(screens.clearAndClose(OWNER, tab())).isTrue();
+        assertThat(screens.clearAndClose(browser(OWNER), tab())).isTrue();
 
         assertThat(service.requests(BrowserLoginLink.Action.CLEAR)).singleElement().satisfies(request -> assertThat(request).containsEntry("purpose", "auth"));
         assertThat(cdp.closed).containsExactly(TAB);
@@ -518,7 +551,7 @@ class SimpleAuthScreensTest {
     @DisplayName("판정한 요소 글과 예외 글에 넣은 값이 없다")
     void keepsValuesOutOfPlanText() {
         SimpleAuthPlan plan = plan();
-        screens.request(OWNER, tab(), plan, "가짜톡", values());
+        screens.request(browser(OWNER), tab(), plan, "가짜톡", values());
 
         assertThat(plan.json()).doesNotContain(SECRET_BACK, NAME, PHONE);
         assertThat(plan.toString()).doesNotContain("가짜톡");

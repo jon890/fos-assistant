@@ -183,7 +183,6 @@ function safeBindings(value: unknown) {
       status: bindingStatus(item.status),
       restartRequired: bool(item.restartRequired),
       applyFailed: bool(item.applyFailed),
-      // 옛 Control Plane 은 이 칸을 내지 않는다.
       removed: item.removed === true,
       skippedSkills: safeSkippedSkills(item.skippedSkills),
     };
@@ -219,7 +218,7 @@ function safeSummary(value: unknown) {
     ),
     linkKind: linkKind(item.linkKind),
     tier: item.tier === "stable" ? "stable" : "experimental",
-    fields: list(item.fields ?? []).map(safeField),
+    fields: list(item.fields).map(safeField),
     tools: safeTools(item.tools),
     myStatus: status(item.myStatus),
     available: bool(item.available),
@@ -308,6 +307,9 @@ function safeConnection(value: unknown) {
   const checkedAt = nullableText(item.checkedAt);
   if (checkedAt !== null && !Number.isFinite(Date.parse(checkedAt)))
     throw new Error();
+  const lastUsedAt = nullableText(item.lastUsedAt);
+  if (lastUsedAt !== null && !Number.isFinite(Date.parse(lastUsedAt)))
+    throw new Error();
   const secretPrefixes = stringMap(item.secretPrefixes);
   if (Object.values(secretPrefixes).some((prefix) => prefix.length > 4))
     throw new Error();
@@ -317,6 +319,7 @@ function safeConnection(value: unknown) {
     secretPrefixes,
     values: stringMap(item.values),
     checkedAt,
+    lastUsedAt,
     bindings: safeBindings(item.bindings),
     undeclaredTools: undeclaredCount(item.undeclaredTools),
     listedTools: listedCount(item.listedTools),
@@ -372,7 +375,7 @@ function safeAgentConnection(value: unknown): Agent.AgentConnectionView {
         : bindingStatus(item.status),
     restartRequired: bool(item.restartRequired),
     applyFailed: bool(item.applyFailed),
-    // 옛 Control Plane 과 관리자 응답은 이 칸을 내지 않는다.
+    // 관리자 응답은 이 칸을 내지 않는다.
     removed: item.removed === true,
     toolCount: count(item.toolCount),
     skills: list(item.skills).map(text),
@@ -395,7 +398,7 @@ function safeSpecialist(value: unknown) {
     agentCode: agentCode(item.agentCode),
     agentName: text(item.agentName),
     connection: safeAgentConnection(item.connection),
-    detachedFrom: list(item.detachedFrom ?? []).map((entry) => {
+    detachedFrom: list(item.detachedFrom).map((entry) => {
       const detached = record(entry);
       return {
         agentCode: agentCode(detached.agentCode),

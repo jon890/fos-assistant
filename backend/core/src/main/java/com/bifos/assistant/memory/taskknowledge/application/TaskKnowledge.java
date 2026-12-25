@@ -96,14 +96,6 @@ public class TaskKnowledge {
     }
 
 
-    public Optional<String> resolveSite(CurrentUser user, ServicePlaybooks playbooks, String input) {
-        return playbooks.siteKey(input).or(() -> {
-            String key = input.strip().toLowerCase(Locale.ROOT);
-            return entries.owned(user.id()).stream().map(TaskKnowledge::siteOf).filter(key::equals).findFirst();
-        });
-    }
-
-
     @Transactional
     public KnowledgeResult write(CurrentUser user, KnowledgeWriteRequest request) {
         if (MemorySecrets.present(request.title(), request.content())) {

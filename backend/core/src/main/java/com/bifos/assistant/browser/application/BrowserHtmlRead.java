@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.application.dto.BrowserHtmlResponse;
 import com.bifos.assistant.browser.application.dto.RunningBrowser;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
@@ -40,9 +41,9 @@ public class BrowserHtmlRead {
     /**
      * @param ownedSites 플러그인이 맡는 사이트. 서비스가 실제로 가로챈 주소를 이 목록으로 다시 본다
      */
-    public BrowserHtmlResponse read(Long userId, String url, List<OwnedSite> ownedSites) {
-        Optional<RunningBrowser> running = tabs.running(userId);
-        if (running.isEmpty() || owners.human(userId) || loginHold.held(userId)) {
+    public BrowserHtmlResponse read(BrowserKey browserKey, String url, List<OwnedSite> ownedSites) {
+        Optional<RunningBrowser> running = tabs.running(browserKey);
+        if (running.isEmpty() || owners.human(browserKey.userId()) || loginHold.held(browserKey.userId())) {
             return BrowserHtmlResponse.unavailable();
         }
         try {
@@ -52,7 +53,7 @@ public class BrowserHtmlRead {
             }
             BrowserHtmlResponse response = readInService(running.get(), page, ownedSites);
             // 읽는 사이 사람이 가져갔으면 결과를 주지 않는다
-            return owners.human(userId) ? BrowserHtmlResponse.unavailable() : response;
+            return owners.human(browserKey.userId()) ? BrowserHtmlResponse.unavailable() : response;
         } catch (PublicUrlRejectedException | IllegalArgumentException ex) {
             return BrowserHtmlResponse.blocked();
         } catch (UnknownHostException ex) {

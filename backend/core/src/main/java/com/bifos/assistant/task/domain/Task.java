@@ -1,6 +1,7 @@
 package com.bifos.assistant.task.domain;
 
 import com.bifos.assistant.shared.domain.AuditedEntity;
+import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.task.domain.type.ConversationMode;
 import com.bifos.assistant.task.domain.type.NotifyPolicy;
@@ -24,10 +25,13 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.UuidGenerator;
 import org.hibernate.type.SqlTypes;
@@ -102,6 +106,11 @@ public class Task extends AuditedEntity {
 
     @Column(name = "briefing_items_key_id", insertable = false, updatable = false)
     private Long briefingItemsKeyId;
+
+    /** 품질 평가가 만들어 발화하는 작업인가. 참이면 그 실행을 하루 한도에서 뺀다. {@code TaskRepository.markEvaluation} 으로만 바꾼다. */
+    @ColumnDefault("false")
+    @Column(name = "evaluation", nullable = false, insertable = false, updatable = false)
+    private boolean evaluation;
 
     /** 푼 제목이다. 처음 꺼낼 때 채운다. 저장하지 않는다. */
     @Transient
@@ -255,6 +264,20 @@ public class Task extends AuditedEntity {
         opened = opener == null ? UNREADABLE_CONTENT : opener.openInstruction(this);
         plainInstruction = opened;
         return opened;
+    }
+
+
+    /**
+     * 사람이 고칠 수 있는 내용의 지문이다. 읽은 뒤 다른 곳에서 고쳤는지 보는 데 쓴다.
+     *
+     * <p>발화와 멈추기는 {@code updatedAt} 도 바꾼다. 그것만으로 고치기를 거절하지 않게 고칠 수 있는 칸만 넣는다. 글에 구분자가 들어 있어도
+     * 다른 내용이 같은 지문이 되지 않게 칸마다 길이를 앞에 적는다.
+     */
+    public String contentHash() {
+        return Sha256.hex16(Stream.of(
+            title(), instruction(), type, cronExpr, fireAt, conversationMode, missedPolicy, notifyPolicy, modelTier)
+            .map(value -> value == null ? "-" : value.toString().length() + ":" + value)
+            .collect(Collectors.joining()));
     }
 
 

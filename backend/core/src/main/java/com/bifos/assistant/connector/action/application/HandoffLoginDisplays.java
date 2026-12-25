@@ -43,6 +43,7 @@ public class HandoffLoginDisplays {
     private final BrowserLogins logins;
     private final Clock clock;
     private final BrowserLeftTabs tabs;
+    private final CardBrowserKeys keys;
     private final Map<CardKey, Snapshot> fallback = new ConcurrentHashMap<>();
 
 
@@ -207,7 +208,7 @@ public class HandoffLoginDisplays {
             return null;
         }
         try {
-            return tabs.url(action.userId(), handoff.tab(), handoff.at()).map(WebHosts::host).filter(host -> sameSite(site, host)).orElse(null);
+            return tabs.url(keys.of(action), handoff.tab(), handoff.at()).map(WebHosts::host).filter(host -> sameSite(site, host)).orElse(null);
         } catch (RuntimeException unavailable) {
             return null;
         }

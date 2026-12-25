@@ -109,7 +109,7 @@ Control Plane 은 아직 `pending_steer` 가 돌아온다는 전제로 정리한
 다른 경로가 부르는 정규화 함수(`_normalize_multimodal_content`)는 부르지 않는다. **보내는 쪽이 정규화한 모양(`{"type": "image_url", "image_url": {"url": ...}}`)으로 보낸다.**
 
 **`data:` 이미지는 한 실행에 10장까지다.** 11장부터는 실행 전체를 400 `invalid_params` 로 거절한다([`commit_api_images`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/gateway/session_api_media.py#L19)). 이미지로 읽히지 않는 바이트가 하나라도 있거나 합계가 `gateway.max_inbound_media_bytes`(기본 128MB)를 넘어도 같다. 장수를 바꾸는 설정은 없다.
-Control Plane 은 30장까지 넣고 장수로 나누지 않으므로 11장 이상을 붙인 메시지는 이 한도에 걸린다. v0.23.5 에도 같은 한도가 있다.
+Control Plane 은 앞 10장만 넣고 나머지는 `attachment_inspect` 로 열게 한다. v0.23.5 에도 같은 한도가 있다.
 받은 이미지는 profile 아래에 파일로 남고, 첫 글 파트 끝에 `[Image attached at: <경로>]` 줄이 붙는다.
 
 ```text
@@ -129,10 +129,10 @@ Control Plane 은 30장까지 넣고 장수로 나누지 않으므로 11장 이�
 | 요청 본문 상한 | 10MB([`MAX_REQUEST_BYTES`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/gateway/platforms/api_server.py#L187)). `Content-Length` 로 판정해 넘으면 413 이다 |
 | provider 로 가는 모양 | Chat Completions 는 파트를 그대로 보낸다. Responses(codex 계열)는 `input_image` 로, Anthropic 은 base64 이미지 블록으로, Gemini native 는 `inlineData` 로 바꾼다 |
 | 모델이 이미지를 받지 않는다 | 요청마다 그 모델의 vision 지원을 판정한다([`_lookup_supports_vision`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/image_routing.py#L454). config 재정의, models.dev 순서). 지원하지 않거나 판정하지 못하면 보조 vision 모델의 설명 글로 바꿔 보낸다(`vision_message_prep.py`) |
-| 상류가 이미지를 거절한다 | 오류 문구로 알아보고 그 요청 사본에서 이미지를 뗀 뒤 다시 시도한다(`turn_recovery.py`). 너무 크다는 거절은 줄여 한 번 다시 시도한다 |
+| 상류가 이미지를 거절한다 | 오류 문구로 알아보고 그 요청 사본에서 이미지를 뗀 뒤 다시 시도한다(`turn_recovery.py`). 너무 크다는 거절은 줄여 한 번 다시 시도한다. 구독 경로의 Claude 는 base64 가 5MB 를 넘는 이미지가 하나라도 있으면 요청 전체를 거절하는데, 여러 장일 때의 문구(`2 images exceed the API limit (5MB)`)는 알아보지 못해 줄이지 않고 같은 요청만 되풀이하다 실행이 실패한다(2026-12-25 로컬 실측). 그래서 `attachment_inspect` 가 처음부터 한도 안의 이미지를 돌려준다 |
 | fallback provider 로 넘어갔다 | 위 판정이 넘어간 모델 기준으로 다시 돈다 |
 | session 기록 | 이미지 파트는 `[screenshot]` 글로 저장된다([`_durable_content`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/session_rules/turns.py#L1302)) |
-| 같은 턴의 도구 루프 | 모델을 다시 부를 때마다 사용자가 올린 이미지를 다시 보낸다. 요청에서 빼는 정책은 도구 결과 이미지에만 적용된다 |
+| 같은 턴의 도구 루프 | 모델을 다시 부를 때마다 사용자가 올린 이미지를 다시 보낸다. 요청에서 빼는 정책은 도구 결과 이미지에만 적용된다. 한 변이 2,000px 를 넘는 이미지가 있으면 20장, 없으면 100장, 또는 24MB 를 넘을 때 먼저 연 것부터 뺀다([`image_eviction_policy.py`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/image_eviction_policy.py)). 24MB 는 base64 글자 수이고 사용자가 올린 이미지도 함께 센다. 여러 장을 한꺼번에 빼므로, 장수로 넘칠 때 남는 가장 새 이미지는 적어도 4장이다. 원본을 많이 열면 앞에 연 사진이 뒤의 모델 호출에는 없을 수 있다 |
 | 다음 실행 | 모델이 이미지를 받으면 남겨 둔 파일로 최근 이미지를 요청에 다시 붙인다([`image_replay.py`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/image_replay.py#L105)). `vision.replay_recent_images`(기본 3)장부터 그 두 배보다 하나 적은 장수까지이고 0 이면 끈다. 더 오래된 이미지와 파일이 지워진 이미지는 `[screenshot]` 글로 남는다 |
 | 압축이 그 턴에 돈다 | 원본 파트가 기록에 남을 수 있다. 압축은 가장 최근 이미지 메시지 앞의 이미지를 "[Attached image — stripped after compression]" 으로 바꾼다 |
 | API 오류 | 요청 본문과 base64 가 진단 파일에 남을 수 있다([본문 없는 요청 진단](#본문-없는-요청-진단)) |
@@ -153,8 +153,8 @@ Control Plane 이 이 모양으로 사진을 넣기로 한 결정은 [ADR-202610
 - 답이 사진 내용을 말하고, 그 실행의 도구 사건에 `vision_analyze` 가 없다
 - 그 실행에 413 이나 `invalid_image_url` 같은 오류가 없다
 - 다음 메시지에서 지난 사진을 물으면 매 turn 복원한 첨부 참조로 `attachment_inspect`를 자동 호출하고 현재 실행 권한으로 원본을 조회한다
-- 사본 처리에 성공하고 바이트 예산 안에 드는 10장까지의 표본에서 모든 사본이 최초 입력에 들어가고, 그 실행에 413 이 없으며 `vision_analyze` 가 없다. 11장부터는 위 한도 때문에 400 이 온다
-- 사본 처리나 대기 실패,  최종 예산 초과 표본에서는 최초 입력에 빠진 사진의 순번을 안내하고 `attachment_inspect`로 원본을 자동 조회한다. 원본도 읽지 못하면 판독 실패를 알린다
+- 11장 이상, 30장까지의 표본에서 앞 10장만 최초 입력에 들어가고 나머지는 모두 `attachment_inspect` 로 열며, 그 실행에 이미지 수 거절과 413 이 없고 `vision_analyze` 가 없다
+- 사본 처리·대기 실패나 최종 예산 초과 표본에서는 최초 입력에 빠진 사진의 순번을 안내하고 `attachment_inspect`로 원본을 자동 조회한다. 원본도 읽지 못하면 판독 실패를 알린다
 - 지난 사진 여러 장은 `attachment_inspect`로 한 장씩 조회한다. 큰 사진은 원본 `region`을 조회하고, 위치를 모르면 `overview=true`로 축소 전체 개요를 본 뒤 원본 영역을 고른다
 - 원본 조회가 실패하거나 모델에 native 이미지가 전달되지 않으면 판독 실패를 알린다. 개요만 보고 작은 글자를 읽었다고 하거나 사용자에게 재업로드나 분할 전송을 요구하지 않는다
 
@@ -177,7 +177,7 @@ Control Plane의 `embedImages=false`인 흐름 실행은 지난 메시지 사진
 150KB에서 400KB 사이의 사본 아홉 장을 동시에 부른 호출도 여덟 장이 실패했고(끝의 1바이트에서 67바이트를 처리하지 못했다는 오류), 차례로 부른 호출도 실패한 적이 있다.
 로컬 Docker 에서 같은 명령을 같은 `DockerEnvironment.execute` 로 0.65MB에서 2.6MB 사이의 파일 여덟 장씩 동시에 640번 읽었을 때는(CPU 부하를 더한 경우 포함) 잘림이 없었다.
 끝의 몇 바이트를 잃는 증상이라 Hermes 의 출력 수집, 운영의 Docker 중계, Docker exec 가운데 어느 층인지 따로 조사한다.
-현재 일반 turn은 사본 처리에 성공하고 바이트 예산에 들어가는 이번 메시지 사진만 최초 입력에 넣는다.
+현재 일반 turn은 이번 메시지의 앞 10장 가운데 사본 처리에 성공하고 바이트 예산에 들어가는 사진만 최초 입력에 넣는다.
 누락 사진과 지난 사진은 `attachment_inspect`로 조회하도록 안내하며, 실제 자동 호출과 판독 품질은 앞 절의 운영 확인 대상이다.
 `vision_analyze` 사본 조회 안내는 `embedImages=false`인 흐름 실행에 한정한다.
 
@@ -393,7 +393,7 @@ Responses 계열끼리 오갈 때는 발급한 곳이 다른 조각을 뺀다. �
 - `tool.started`, `tool.completed` 에 `tool_call_id` 가 붙고 `tool.completed` 의 `duration` 은 늘 0, `preview` 는 늘 빈 문자열이다. Control Plane 은 0 이면 같은 `tool_call_id` 의 시작, 완료 `timestamp` 차이로 걸린 시간을 채우고, 그래도 없으면 모름으로 둔다([실행 기록](../../../docs/features/agent/execution/flow.md) 의 "도구의 걸린 시간과 실패 원인")
 - 대기 중 gateway 가 물러나면 끝이 아닌 `run.queued` 가 온다. 아는 사건 목록 밖이라 건너뛴다
 - gateway 가 정상 종료로 내려가면 도는 실행에 `run.interrupted` 가 오고 `pending_steer` 와 `runtime` 은 빠진다
-- 실행 조회와 `run.completed` 의 `usage` 는 `input_tokens`, `output_tokens`, `total_tokens` 셋뿐이고 캐시 칸(`cache_read_tokens`, `cache_write_tokens`)이 없다. 이 경로는 턴 앞뒤의 session 누적 입력, 출력 토큰 차이로만 사용량을 만든다([`run_turn_runner.py`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/gateway/run_turn_runner.py#L1299)). Hermes 는 호출마다 캐시 읽기를 따로 세지만(`agent/turn_usage.py`) 이 응답에는 넣지 않는다. 그래서 실행 기록의 `cached_input_tokens` 는 비어 있고, prompt cache 가 맞는지 이 값으로는 알 수 없다. 받으려면 fos-ctx 의 `post_api_request` hook(호출마다 `usage` 를 준다)으로 따로 보내야 한다.
+- 실행 조회와 `run.completed` 의 `usage` 는 `input_tokens`, `output_tokens`, `total_tokens` 셋뿐이고 캐시 칸(`cache_read_tokens`, `cache_write_tokens`)이 없다. 이 경로는 턴 앞뒤의 session 누적 입력, 출력 토큰 차이로만 사용량을 만든다([`run_turn_runner.py`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/gateway/run_turn_runner.py#L1299)). Hermes 는 호출마다 캐시 읽기를 따로 세지만(`agent/turn_usage.py`) 이 응답에는 넣지 않는다. 중지한 실행은 `run.cancelled` 에 `usage` 가 없지만 실행 조회는 중지 전에 끝난 호출의 `usage` 를 준다(v1.0.8 에서 3번 중지해 확인). 그래서 이 응답만으로는 실행 기록의 `cached_input_tokens` 를 채울 수 없다. 캐시 읽기는 fos-ctx 의 `post_api_request` hook 이 호출마다 모델 왕복으로 보내고, 왕복으로 금액을 센 실행만 이 칸이 찬다([ADR-20261224 / cost-settlement](../../../backend/docs/adr/ADR-20261224-cost-settlement.md)).
 - 지침(`instructions`)은 system 메시지 끝에 붙고(`ephemeral_system_prompt`) 대화 기록이 그 뒤에 온다(`agent/turn_context.py`). 지침이 turn 마다 바뀌면 대화 기록 전체가 prompt cache 를 벗어난다. turn 마다 바뀌는 글은 지침이 아니라 입력에 둔다(기억 흐름의 [질문과 관련된 기억 구역](../../../docs/features/memory/memory/flow.md#질문과-관련된-기억-구역))
 - 도구를 부르기 전에 모델이 쓰는 글은 Codex 계열(`codex_responses`)이면 `commentary` 로 나와 중간 안내 경로로만 간다([`_on_text_delta`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/codex_runtime.py#L1012)). 위에 적었듯 이 경로는 중간 안내를 보내지 않으므로 그 글은 `message.delta` 로도 오지 않는다. chat completions 로 도는 모델은 도구 앞 글이 `message.delta` 로 흐르지만 최종 `output` 에는 들지 않는다
 

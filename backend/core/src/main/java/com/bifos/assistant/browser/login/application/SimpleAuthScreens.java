@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.domain.BrowserLoginLink;
@@ -64,8 +65,8 @@ public class SimpleAuthScreens {
      * 비서가 적은 요소로 카드를 낼 수 있는지 본다. 칸은 글자 칸이나 고를 칸, 앱과 단추는 누를 수 있는 요소여야 하고, 비밀번호 칸은 주민등록번호 뒷자리로만
      * 받는다. 간편인증 범위에 목록에 없는 보이는 글자 칸이 있으면 원격 화면이다.
      */
-    public SimpleAuthVerdict judge(Long userId, String tab, SimpleAuthRequest request) {
-        return driver.onService(userId, target -> judge(target, tab, request, url -> openers.opener(userId, tab, url)))
+    public SimpleAuthVerdict judge(BrowserKey browserKey, String tab, SimpleAuthRequest request) {
+        return driver.onService(browserKey, target -> judge(target, tab, request, url -> openers.opener(browserKey, tab, url)))
             .orElseGet(() -> SimpleAuthVerdict.of(SimpleAuthVerdict.Kind.UNREADABLE, ""));
     }
 
@@ -76,8 +77,8 @@ public class SimpleAuthScreens {
      *
      * @param ref 읽기 도구의 요소 번호
      */
-    public Optional<SimpleAuthEntry> entry(Long userId, String tab, String ref) {
-        return driver.onService(userId, target -> {
+    public Optional<SimpleAuthEntry> entry(BrowserKey browserKey, String tab, String ref) {
+        return driver.onService(browserKey, target -> {
             LoginServiceScreen screen = work(target, tab, List.of(ref), List.of());
             LoginScreenDigest digest = screen.digest();
             if (!digest.https() || LoginSites.site(digest.host()).isEmpty() || BrowserTabControl.nonPublicAddress(digest.url())) {
@@ -152,8 +153,11 @@ public class SimpleAuthScreens {
         }
         LoginScreenDigest.Element submit = found.get(request.submit());
         LoginScreenDigest.Element entry = request.entry() == null ? null : found.get(request.entry());
-        if (!pressable(submit) || (entry != null && (!pressable(entry) || entry.frame() != 0))) {
+        if (!pressable(submit) || (entry != null && !pressable(entry))) {
             return SimpleAuthVerdict.of(SimpleAuthVerdict.Kind.INVALID, site);
+        }
+        if (entry != null && entry.frame() != 0) {
+            return new SimpleAuthVerdict(SimpleAuthVerdict.Kind.REMOTE, null, site, "split_frames");
         }
         SimpleAuthPlan.Target opening = opener.apply(digest.url()).orElse(entry == null ? null : target(screen, entry));
         if (opening != null && frame != 0) {
@@ -239,13 +243,13 @@ public class SimpleAuthScreens {
      * @param app 누를 인증 앱의 화면 이름
      * @param values 화면이 묻는 칸의 값. 여기서 지우지 않는다
      */
-    public Optional<SimpleAuthRequested> request(Long userId, LoginTab tab, SimpleAuthPlan plan, String app, SimpleAuthValues values) {
+    public Optional<SimpleAuthRequested> request(BrowserKey browserKey, LoginTab tab, SimpleAuthPlan plan, String app, SimpleAuthValues values) {
         Optional<SimpleAuthPlan.Target> chosen = plan.app(app);
         if (chosen.isEmpty()) {
             return Optional.empty();
         }
-        try (BrowserUsageHandle ignored = driver.agentHold(userId, tab.tab())) {
-            return driver.onService(userId, target -> request(target, tab, plan, chosen.get(), values).orElse(null));
+        try (BrowserUsageHandle ignored = driver.agentHold(browserKey, tab.tab())) {
+            return driver.onService(browserKey, target -> request(target, tab, plan, chosen.get(), values).orElse(null));
         }
     }
 
@@ -310,8 +314,8 @@ public class SimpleAuthScreens {
 
 
     /** 요청 뒤의 인증 탭을 본다. 칸과 요청 단추가 모두 사라지고 문서나 주소가 바뀌었으면 끝이다(스펙 DECISION92). */
-    public SimpleAuthWatch watch(Long userId, LoginTab tab, SimpleAuthPlan plan, SimpleAuthRequested requested) {
-        return driver.onService(userId, target -> {
+    public SimpleAuthWatch watch(BrowserKey browserKey, LoginTab tab, SimpleAuthPlan plan, SimpleAuthRequested requested) {
+        return driver.onService(browserKey, target -> {
             LoginServiceScreen screen;
             try {
                 screen = read(target, tab, plan);
@@ -345,9 +349,9 @@ public class SimpleAuthScreens {
      * 인증 창의 비밀 칸과 고를 칸, 판정의 글자 칸을 비우고({@code login.clear}) 창을 닫은 뒤 닫힌 것을 확인했는지 돌려준다. 던지지 않는다. 잠금은 부르는 쪽이
      * 놓는다.
      */
-    public boolean clearAndClose(Long userId, LoginTab tab) {
+    public boolean clearAndClose(BrowserKey browserKey, LoginTab tab) {
         try {
-            driver.onService(userId, target -> {
+            driver.onService(browserKey, target -> {
                 String host = reads.top(target, tab.tab(), "login", BrowserScreenLink.LOGIN).host();
                 LoginServiceScreen screen = reads.readAt(target, tab.tab(), "auth", host, List.of(), List.of(), BrowserScreenLink.LOGIN);
                 return service.call(target, BrowserLoginLink.Action.CLEAR, Map.of("tabId", tab.tab(), "purpose", "auth", "site", LoginReads.site(host),
@@ -356,7 +360,7 @@ public class SimpleAuthScreens {
         } catch (RuntimeException ex) {
             log.debug("simple auth tab clear failed cause={}", FailureCause.trace(ex));
         }
-        return driver.close(userId, tab.tab(), Set.of());
+        return driver.close(browserKey, tab.tab(), Set.of());
     }
 
 

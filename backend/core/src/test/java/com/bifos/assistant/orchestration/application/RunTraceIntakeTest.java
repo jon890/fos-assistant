@@ -15,6 +15,7 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
 import com.bifos.assistant.orchestration.application.dto.ModelTraceRecord;
 import com.bifos.assistant.orchestration.application.dto.PluginCallEnded;
+import com.bifos.assistant.orchestration.application.dto.ToolCallSucceeded;
 import com.bifos.assistant.orchestration.application.dto.ToolTraceRecord;
 import com.bifos.assistant.orchestration.domain.HermesSessionBinding;
 import com.bifos.assistant.orchestration.infra.HermesSessionBindingRepository;
@@ -26,6 +27,7 @@ import com.bifos.assistant.usage.execution.application.dto.ToolTrace;
 import com.bifos.assistant.usage.execution.application.port.ExecutionConnectorCalls;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
+import com.bifos.assistant.usage.execution.domain.ModelCallExtras;
 import com.bifos.assistant.usage.execution.domain.ModelTraceFacts;
 import com.bifos.assistant.usage.execution.infra.RunningExecutionRepository;
 import java.time.Instant;
@@ -146,7 +148,7 @@ class RunTraceIntakeTest {
     @DisplayName("성공한 도구 기록은 인자가 와도 넘기지 않는다")
     void dropsArgumentsOfSuccessfulTool() {
         intake.receive(PROFILE, List.of(new ToolTraceRecord(
-            "root-1", "root-1", "call_1", "terminal", 1_200L, false, null, null, STARTED, null, "{\"command\":\"ls\"}")));
+            "root-1", "root-1", "call_1", "terminal", 1_200L, false, null, null, STARTED, null, "{\"command\":\"ls\"}", false)));
 
         ToolTrace trace = captured();
         assertThat(trace.failedArguments()).isNull();
@@ -182,7 +184,7 @@ class RunTraceIntakeTest {
     @DisplayName("로그인 판단 실행의 모델 왕복에는 입력과 답 없이 사용량과 시각을 기록한다")
     void recordsJudgeModelTrace() {
         ModelTraceRecord root = new ModelTraceRecord("root-1", Instant.parse("2026-12-08T00:00:00Z"),
-            new ModelTraceFacts("root-1", "a".repeat(64), "b".repeat(64), false, 1, null, 1_500L, 1_200L, 80L, 0L,
+            new ModelTraceFacts("root-1", "a".repeat(64), "b".repeat(64), false, 1, null, 1_500L, 1_200L, 80L, 0L, ModelCallExtras.UNKNOWN,
                 Instant.parse("2026-12-08T00:00:01.500Z")));
         when(modelTraces.receive(anyLong(), any(), eq(false))).thenReturn(true);
         when(judges.judgeSession(PROFILE, "root-1", "root-1")).thenReturn(true);
@@ -236,6 +238,8 @@ class RunTraceIntakeTest {
 
         ArgumentCaptor<PluginCallEnded> ended = ArgumentCaptor.forClass(PluginCallEnded.class);
         verify(events, times(2)).publishEvent(ended.capture());
+        // 성공한 MCP 도구는 연결의 마지막 사용 시각을 적는 사건도 낸다.
+        verify(events).publishEvent(new ToolCallSucceeded(PROFILE, "mcp__shop__search"));
         assertThat(ended.getAllValues()).containsExactly(
             new PluginCallEnded(PROFILE, "root-1", "child-1", "call_2", false),
             new PluginCallEnded(PROFILE, "root-1", "root-1", "call_1", true));
@@ -262,7 +266,7 @@ class RunTraceIntakeTest {
 
 
     private static ToolTraceRecord failedWith(String tool, String arguments) {
-        return new ToolTraceRecord("root-1", "root-1", "call_1", tool, 1_200L, true, "tool_error", "실패", STARTED, null, arguments);
+        return new ToolTraceRecord("root-1", "root-1", "call_1", tool, 1_200L, true, "tool_error", "실패", STARTED, null, arguments, false);
     }
 
 

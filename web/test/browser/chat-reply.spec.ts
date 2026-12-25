@@ -136,6 +136,32 @@ test("그림 크게 보기에서 답장하면 그 그림 한 장이 집히고 �
   await expect(box).toHaveValue("이 그림을 수채화로 바꿔 줘");
 });
 
+test("비서의 그림 두 장이 든 답을 집고 사진 아홉 장을 올리면 앞 여덟 장을 먼저 본다고 알린다", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "넓은 화면에서 집는다");
+  const conversationId = await openConversation(page);
+  await withImages(page, conversationId);
+  await page.goto(`/chat/${conversationId}`);
+  await page.getByTestId("attachment-input").setInputFiles(
+    Array.from({ length: 9 }, (_, index) => ({
+      name: `사진-${index}.png`,
+      mimeType: "image/png",
+      buffer: PNG,
+    })),
+  );
+  await expect(
+    page.getByTestId("attachment-previews").locator("> div"),
+  ).toHaveCount(9);
+  await expect(page.getByTestId("many-photos-notice")).toHaveCount(0);
+  const answer = page.getByTestId("assistant-message").first();
+  await answer.hover();
+  await answer.getByRole("button", { name: "답장", exact: true }).click();
+  await expect(page.getByTestId("many-photos-notice")).toHaveText(
+    "앞 8장을 먼저 보고 나머지는 하나씩 열어 봐요",
+  );
+});
+
 test("답을 통째로 집으면 칩에 그 답의 그림 두 장이 함께 보인다", async ({
   page,
 }, testInfo) => {
@@ -227,6 +253,7 @@ async function withPhotoAndReply(
         {
           id: 990001,
           originalName: "신발.png",
+          contentType: "image/png",
           byteSize: PNG.length,
           visible: true,
           expiresAt: "2999-01-01T00:00:00Z",

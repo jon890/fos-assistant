@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.browserlock;
 
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.Agent;
@@ -22,6 +23,8 @@ import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import com.bifos.assistant.browser.application.port.BrowserScreenCards;
+import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import java.nio.ByteBuffer;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -52,6 +55,9 @@ class ConnectorBrowserHumanCardsTest {
 
     @Autowired
     ConnectorBrowserHumanCards cards;
+
+    @Autowired
+    BrowserScreenCards screens;
 
     @Autowired
     BrowserLogins logins;
@@ -145,7 +151,7 @@ class ConnectorBrowserHumanCardsTest {
         UUID key = card("LOGIN", NOW.minus(Duration.ofMinutes(11)), null);
 
         assertThat(cards.holding(owner.id(), STARTED, null)).isFalse();
-        logins.view(owner.id(), key, null, origin.id());
+        logins.view(browser(owner.id()), key, null, origin.id());
 
         assertThat(cards.holding(owner.id(), STARTED, null)).isFalse();
     }
@@ -159,10 +165,10 @@ class ConnectorBrowserHumanCardsTest {
             new SimpleAuthPlan.Target("submit", "인증 요청"), null);
 
         assertThat(cards.holding(owner.id(), STARTED, null)).isFalse();
-        auths.view(owner.id(), key, "example.com", plan);
+        auths.view(browser(owner.id()), key, "example.com", plan);
 
         assertThat(cards.holding(owner.id(), STARTED, null)).isFalse();
-        assertThat(auths.submit(owner.id(), key, "example.com", plan, null, new SimpleAuthValues(Map.of()), origin.id()).step())
+        assertThat(auths.submit(browser(owner.id()), key, "example.com", plan, null, new SimpleAuthValues(Map.of()), origin.id()).step())
             .isEqualTo(Step.FORM);
 
         assertThat(cards.holding(owner.id(), STARTED, null)).isFalse();
@@ -175,6 +181,19 @@ class ConnectorBrowserHumanCardsTest {
         McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
         jdbc.update("DELETE FROM conversation WHERE title = ?", TITLE);
         jdbc.update("DELETE FROM app_user WHERE email LIKE 'human-cards%@example.com'");
+    }
+
+
+    @Test
+    @DisplayName("원격 화면은 요청자의 열린 카드로만 찾아 그 카드를 띄운 일의 브라우저를 주고, 남의 카드, 닫힌 카드, 없는 카드, 서비스 연결 카드는 주지 않는다")
+    void findsScreenOnlyByOwnOpenCard() {
+        UUID open = card("LOGIN", NOW, null);
+
+        assertThat(screens.find(owner.id(), open)).contains(BrowserTurnKeys.browser(origin));
+        assertThat(screens.find(owner.id() + 1, open)).as("남의 카드").isEmpty();
+        assertThat(screens.find(owner.id(), card("LOGIN", NOW, NOW))).as("닫힌 카드").isEmpty();
+        assertThat(screens.find(owner.id(), card("CONNECTION", NOW, null))).as("서비스 연결 카드").isEmpty();
+        assertThat(screens.find(owner.id(), UUID.randomUUID())).as("없는 카드").isEmpty();
     }
 
 

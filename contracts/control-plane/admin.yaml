@@ -345,6 +345,43 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: PUT /api/v1/admin/agents/{code}/tools
+  /api/v1/admin/agents/{code}/tools/{name}/enabled:
+    put:
+      tags:
+      - admin
+      operationId: toggleToolsetAsAdmin
+      description: 관리자가 도구 하나만 켜거나 끈다. 나머지 도구는 서버가 저장 직전에 읽은 상태 그대로 둔다. 화면은 이 경로로 저장한다
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: common.yaml#/components/schemas/ToggleToolsetRequest
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ToolsetsView
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: PUT /api/v1/admin/agents/{code}/tools/{name}/enabled
   /api/v1/admin/browsers:
     get:
       tags:
@@ -856,6 +893,39 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: DELETE /api/v1/admin/people/{id}/purge-schedule
+  /api/v1/admin/people/{id}/daily-quota:
+    put:
+      tags:
+      - admin
+      operationId: changeDailyQuota
+      description: 공용 계정으로 쓰는 하루 한도를 바꾼다. 다음에 읽을 때부터 새 한도다. 아직 들어온 적이 없는 사람은 400 으로 거절한다
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeDailyQuotaRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: PUT /api/v1/admin/people/{id}/daily-quota
   /api/v1/admin/quality/checks:
     get:
       tags:
@@ -2486,7 +2556,7 @@ components:
       enum: [FIX, NEW_PLAYBOOK, BLOCKED]
     TaskKnowledgeProposal:
       type: object
-      required: [id, revision, site, kind, filePath, section, content, proposerCount, rejectedBefore, rejectedReason]
+      required: [id, revision, site, kind, filePath, section, content, proposerCount, rejectedBefore, rejectedReason, sectionChanged, includesHeard]
       properties:
         id: { type: integer, format: int64 }
         revision: { type: integer, minimum: 1 }
@@ -2498,6 +2568,8 @@ components:
         proposerCount: { type: integer, minimum: 1 }
         rejectedBefore: { type: boolean }
         rejectedReason: { type: string, nullable: true }
+        sectionChanged: { type: boolean, description: 고침이나 새 사이트 제안의 바탕이 된 공용 절이 그 뒤 바뀌었으면 true }
+        includesHeard: { type: boolean, description: 비서가 화면에서 직접 확인하지 않은 내용(사용자가 말로 알려 준 것 등)이 들어 있거나 그런 제안을 이어받았으면 true }
     CreatePlaybookRequest:
       type: object
       required: [files]
@@ -3573,7 +3645,7 @@ components:
       type: object
       required:
         [id, email, displayName, hermesProfile, enabled, joined, lastLoginAt, lastConversationAt,
-         purgeScheduledAt, evaluation]
+         purgeScheduledAt, evaluation, dailyQuota]
       properties:
         id:
           type: integer
@@ -3602,6 +3674,37 @@ components:
           format: date-time
         evaluation:
           type: boolean
+        dailyQuota:
+          $ref: '#/components/schemas/DailyQuotaView'
+    DailyQuotaView:
+      type: object
+      nullable: true
+      description: 오늘 공용 계정으로 쓴 금액과 하루 한도다. 아직 들어온 적이 없는 사람은 null 이다. 오늘은 서비스 시간대의 0시부터 다음 0시까지다. 금액은 API 가격으로 환산한 백만분의 1달러 단위다
+      required: [usedMicros, limitMicros, defaultLimit, unpricedCount]
+      properties:
+        usedMicros:
+          type: integer
+          format: int64
+        limitMicros:
+          type: integer
+          format: int64
+        defaultLimit:
+          type: boolean
+          description: 관리자가 따로 정하지 않아 서버 설정의 기본값을 쓰면 참이다
+        unpricedCount:
+          type: integer
+          format: int64
+          description: 금액을 확인하지 못해 0원으로 센 실행과 하위 에이전트의 수다
+    ChangeDailyQuotaRequest:
+      type: object
+      required: [limitMicros]
+      properties:
+        limitMicros:
+          type: integer
+          format: int64
+          minimum: 0
+          nullable: true
+          description: 백만분의 1달러 단위의 하루 한도다. null 이면 서버 설정의 기본값으로 되돌린다
     CatalogRefreshView:
       type: object
       required: [status, refreshedAt]
@@ -4311,7 +4414,7 @@ components:
     ExecutionResponseTime:
       type: object
       description: 실행 하나의 준비 시간과 모델 왕복이다. 관리자 실행 상세만 읽고 일반 실행 트리에는 없다.
-      required: [executionId, measured, preparation, sessions]
+      required: [executionId, measured, preparation, sessions, tools, instructions]
       properties:
         executionId:
           type: integer
@@ -4326,15 +4429,65 @@ components:
           description: 모델을 부른 실제 session 마다 받은 왕복이다. 루트 session 이 먼저 온다
           items:
             $ref: '#/components/schemas/ExecutionModelSession'
+        tools:
+          $ref: '#/components/schemas/ExecutionToolTime'
+        instructions:
+          $ref: '#/components/schemas/ExecutionSentInstructions'
+    ExecutionToolTime:
+      type: object
+      description: 이 실행이 부른 도구의 시간이다. Control Plane 이 막아 실행하지 않은 호출은 세지 않는다
+      required: [totalMs, unknownCalls]
+      properties:
+        totalMs:
+          type: integer
+          format: int64
+          description: 끝난 도구 호출마다 걸린 시간의 합. 함께 돈 도구도 각각 더하므로 실제로 흐른 시간보다 클 수 있다
+        unknownCalls:
+          type: integer
+          format: int32
+          description: 걸린 시간을 몰라 합에서 뺀 끝난 도구 호출 수
+    ExecutionSentInstructions:
+      type: object
+      nullable: true
+      description: 런타임에 실제로 보낸 지침 전체의 지문과 절별 글자 수다. 지침 본문은 남기지 않는다. 응답 시간을 재지 않았거나 이 기록이 없는 실행은 null 이다
+      required: [hash, chars, sections]
+      properties:
+        hash:
+          type: string
+          description: 보낸 지침 전체의 SHA-256 앞 16바이트를 적은 소문자 16진수 32글자
+        chars:
+          type: integer
+          format: int64
+          description: 보낸 지침 전체의 글자 수. 절별 글자 수의 합과 같다
+        sections:
+          type: array
+          description: 보낸 순서의 절. 제목 없이 덧붙은 글은 바로 앞 절에 든다
+          items:
+            $ref: '#/components/schemas/ExecutionInstructionSection'
+    ExecutionInstructionSection:
+      type: object
+      required: [key, chars]
+      properties:
+        key:
+          type: string
+          description: 코드가 정한 절 이름. 아는 절 제목보다 앞에 온 글은 OTHER 다
+        chars:
+          type: integer
+          format: int64
     ExecutionPrepTimes:
       type: object
       nullable: true
       description: 제출까지의 준비 시간 칸이고 칸 합이 totalMs 다. 측정하지 않았거나 제출하지 못한 실행은 null 이다
-      required: [waitMs, saveMs, contextMs, memoryMs, tierMs, otherMs, totalMs]
+      required: [waitMs, summaryMs, saveMs, contextMs, memoryMs, tierMs, otherMs, totalMs]
       properties:
         waitMs:
           type: integer
           format: int64
+        summaryMs:
+          type: integer
+          format: int64
+          nullable: true
+          description: 하루 첫 메시지에서 앞 대화를 요약한 시간. 요약하지 않은 실행은 0 이고, 이 칸이 생기기 전 실행은 null 이다
         saveMs:
           type: integer
           format: int64
@@ -4376,7 +4529,7 @@ components:
             $ref: '#/components/schemas/ExecutionModelCall'
     ExecutionModelCall:
       type: object
-      required: [turn, sequence, endedAt, durationMs, inputTokens, outputTokens, cacheReadTokens, receivedAt]
+      required: [turn, sequence, endedAt, durationMs, inputTokens, outputTokens, reasoningTokens, cacheReadTokens, cacheWriteTokens, describeCalls, receivedAt]
       properties:
         turn:
           type: integer
@@ -4400,11 +4553,26 @@ components:
           type: integer
           format: int64
           nullable: true
+        reasoningTokens:
+          type: integer
+          format: int64
+          nullable: true
+          description: 출력 토큰 가운데 추론에 쓴 토큰. null 은 모름이다
         cacheReadTokens:
           type: integer
           format: int64
           nullable: true
           description: null 이면 공급자가 보고하지 않았다. 0 은 캐시를 읽지 않은 값이다
+        cacheWriteTokens:
+          type: integer
+          format: int64
+          nullable: true
+          description: 입력 토큰 가운데 캐시에 새로 쓴 토큰. null 은 모름이고 0 은 캐시에 쓰지 않은 값이다
+        describeCalls:
+          type: integer
+          format: int32
+          nullable: true
+          description: 이 왕복의 응답이 부른 도구 설명 읽기 수. null 은 모름이다
         receivedAt:
           type: string
           format: date-time
@@ -4511,7 +4679,7 @@ components:
           format: int32
     ResponseTimeRoundTripView:
       type: object
-      required: [perRunMedian, durationMedianMs, cacheReadRatio, missingRuns, cacheUnknownCalls]
+      required: [perRunMedian, durationMedianMs, cacheReadRatio, missingRuns, cacheUnknownCalls, toolTimeMedianMs, toolTimeUnknownCalls, describeRoundTrips]
       properties:
         perRunMedian:
           type: integer
@@ -4531,6 +4699,21 @@ components:
         cacheUnknownCalls:
           type: integer
           format: int32
+        toolTimeMedianMs:
+          type: integer
+          format: int64
+          nullable: true
+          description: 실행마다 도구 시간을 더한 값의 중앙값. 도구를 부르지 않은 실행은 0 으로 든다. 이 칸이 생기기 전에 집계를 적은 묶음은 null 이다
+        toolTimeUnknownCalls:
+          type: integer
+          format: int32
+          nullable: true
+          description: 걸린 시간을 몰라 합에서 뺀 끝난 도구 호출 수. 이 칸이 생기기 전에 집계를 적은 묶음은 null 이다
+        describeRoundTrips:
+          type: integer
+          format: int32
+          nullable: true
+          description: 도구 설명 읽기를 부른 왕복 수. 왕복 보고가 완전한 실행만 세고, 그 수를 알린 왕복이 하나도 없으면 null 이다
     CatalogToolsetView:
       type: object
       required: [name, label, description, hidden, enabledAgents]
@@ -4870,7 +5053,7 @@ components:
           $ref: '#/components/schemas/CatalogView'
     ProviderView:
       type: object
-      required: [provider, name, models, reasoning]
+      required: [provider, name, models, reasoning, unpricedModels]
       properties:
         provider:
           type: string
@@ -4885,6 +5068,12 @@ components:
           description: 모델 이름을 열쇠로 한 reasoning 지원과 끄기 지원이다. Hermes 가 밝히지 않은 값은 UNKNOWN 이다
           additionalProperties:
             $ref: '#/components/schemas/ReasoningCapability'
+        unpricedModels:
+          type: array
+          nullable: true
+          description: models 가운데 가격을 몰라 하루 한도에서 0원으로 세는 모델이다. 가격표를 읽지 못해 판단할 수 없으면 null 이다
+          items:
+            type: string
     ReasoningCapability:
       type: object
       required: [support, disable]

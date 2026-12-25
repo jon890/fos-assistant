@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application;
 
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.mcp.browser.application.BrowserSiteTerms;
 import com.bifos.assistant.mcp.application.McpBrowserActPlan;
 import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
@@ -9,7 +10,6 @@ import java.util.Optional;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.any;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
-import com.bifos.assistant.mcp.application.port.EarlierLoginCards;
 import com.bifos.assistant.mcp.browser.application.BrowserOwnedSites;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -29,6 +29,7 @@ import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
+import com.bifos.assistant.mcp.browser.application.BrowserReadNotices;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -99,7 +100,7 @@ class PageReadSurrogateTest {
     /** 읽기 식이 돌려준 모양의 CDP 답이다. 짝 없는 서로게이트는 Chrome 처럼 이스케이프로 적는다. */
     private static JsonNode answer(String text, String title, String label) {
         String json = "{\"result\":{\"value\":{\"url\":\"https://example.com/\",\"title\":" + quote(title) + ",\"text\":" + quote(text)
-            + ",\"secret_filled\":false,\"frames\":[],\"frames_truncated\":false,"
+            + ","
             + "\"elements\":[{\"ref\":\"e1\",\"kind\":\"button\",\"label\":" + quote(label) + "}]}}}";
         return JSON.readTree(json);
     }
@@ -118,12 +119,12 @@ class PageReadSurrogateTest {
         BrowserAgentControl control = mock(BrowserAgentControl.class);
         BrowserTabControl tabs = mock(BrowserTabControl.class);
         when(control.status(user())).thenReturn(AgentControlStatus.ALLOWED);
-        when(tabs.read(eq(7L), any(), any())).thenReturn(new ScreenRead("A1", read, null));
+        when(tabs.read(eq(browser(7L)), any(), any())).thenReturn(new ScreenRead("A1", read, null));
         BrowserOwnedSites owned = mock(BrowserOwnedSites.class);
         when(owned.sites(any())).thenReturn(Optional.of(List.of()));
         return new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class),
-            new BrowserToolSites(), mock(BrowserRunFrames.class), null, new BrowserToolAccess(mock(BrowserStartPolicy.class), null, null, mock(BrowserTurnRequests.class), TestBrowserScopes.none(), RESOURCES), mock(BrowserPurchaseGrant.class), null, mock(TaskKnowledgeTrail.class), owned, mock(EarlierLoginCards.class), mock(LoginScreenGuard.class), TestBrowserScopes.none(), mock(McpBrowserClicks.class), RESOURCES, new McpBrowserActPlan(RESOURCES), mock(BrowserSiteTerms.class),
-            new BrowserWorkPages());
+            new BrowserToolSites(), mock(BrowserRunFrames.class), null, new BrowserToolAccess(mock(BrowserStartPolicy.class), null, null, mock(BrowserTurnRequests.class), TestBrowserScopes.none(), RESOURCES), mock(BrowserPurchaseGrant.class), null, mock(TaskKnowledgeTrail.class), owned, mock(LoginScreenGuard.class), TestBrowserScopes.none(), mock(McpBrowserClicks.class), RESOURCES, new McpBrowserActPlan(RESOURCES), mock(BrowserSiteTerms.class),
+            new BrowserWorkPages(), new BrowserReadNotices());
     }
 
 
@@ -135,6 +136,8 @@ class PageReadSurrogateTest {
     private static McpCaller caller() {
         AgentExecution execution = mock(AgentExecution.class);
         when(execution.id()).thenReturn(31L);
+        when(execution.treeRootId()).thenReturn(1L);
+        when(execution.subtaskId()).thenReturn(null);
         return new McpCaller(user(), execution, new McpCallContext("fos-root", "fos-root", "call_1"));
     }
 }

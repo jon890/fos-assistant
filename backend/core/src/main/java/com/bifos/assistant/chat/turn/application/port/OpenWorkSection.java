@@ -10,6 +10,10 @@ import java.util.Set;
  */
 public interface OpenWorkSection {
 
+    /** 구역의 제목 줄이다. 보낸 지침의 절별 글자 수를 셀 때 쓴다. 구현이 내는 제목과 같은지는 {@code WorkTreeSectionTest} 가 본다. */
+    String HEADING = "# 지금 맡았거나 챙기는 일";
+
+
     /**
      * @param user turn 의 요청자. 이 사람의 작업만 담는다
      * @param deliveredExecutionIds 이 turn 이 결과를 전하는 맡긴 실행. 그 실행이 묶인 카드는 구역에서 뺀다. 결과 입력이 같은 사실을 이미 준다

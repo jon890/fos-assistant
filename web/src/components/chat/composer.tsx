@@ -19,6 +19,8 @@ import { useComposerInput } from "./use-composer-input";
 import { useComposerOutgoing } from "./use-composer-outgoing";
 import { useOutgoingNavigation } from "./use-outgoing-navigation";
 import {
+  isDocumentName,
+  manyPhotosNotice,
   MAX_ATTACHMENTS,
   MAX_ATTACHMENT_BYTES,
 } from "./composer-attachment-utils";
@@ -103,6 +105,10 @@ export function Composer(props: Props) {
   } = composerInput;
   const canAttachText = acceptsAttachments && readsDocuments !== false;
   const remaining = MAX_MESSAGE_LENGTH - value.length;
+  const photoCount = items.filter(
+    (item) => item.status !== "error" && !isDocumentName(item.file.name),
+  ).length;
+  const photosNotice = manyPhotosNotice(photoCount, reply?.target);
 
   useEffect(() => {
     onBlockingChange?.(blocking);
@@ -129,7 +135,7 @@ export function Composer(props: Props) {
             conversationId={props.conversationId}
             onClear={reply.onClear}
           />
-          {running && reply.target.planChoices === undefined ? (
+          {running && reply.target.planEdit === undefined ? (
             // 대기 줄은 글만 받아 집은 것을 붙일 수 없다(스펙 chat-reference DECISION18). 계획 카드의 「고칠게요」 답장은 대기 줄로 간다
             <p
               data-testid="reply-wait"
@@ -147,6 +153,15 @@ export function Composer(props: Props) {
           className="mb-2 text-xs text-muted-foreground"
         >
           {pickNotice}
+        </p>
+      ) : null}
+
+      {photosNotice ? (
+        <p
+          data-testid="many-photos-notice"
+          className="mb-2 text-xs text-muted-foreground"
+        >
+          {photosNotice}
         </p>
       ) : null}
 

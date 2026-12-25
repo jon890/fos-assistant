@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.lock.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -31,7 +32,9 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -49,6 +52,9 @@ class BrowserTurnsTest {
     private final Map<String, HolderState> states = new ConcurrentHashMap<>();
     private final List<BrowserTurnGranted> granted = new CopyOnWriteArrayList<>();
     private final BrowserScreenLifecycle screens = mock(BrowserScreenLifecycle.class);
+    /** 차례를 준 사건을 받은 쪽이 하는 일이다. 잠금 밖에서 돈다. */
+    private final AtomicReference<Consumer<BrowserTurnGranted>> onGranted = new AtomicReference<>(event -> {
+    });
     private BrowserTurns turns;
     private BrowserTurnSeats seats;
 
@@ -59,7 +65,11 @@ class BrowserTurnsTest {
         BrowserTurnHolders holders = mock(BrowserTurnHolders.class);
         when(holders.state(anyLong(), anyString(), any())).thenAnswer(call -> states.getOrDefault(call.getArgument(1), HolderState.ACTIVE));
         ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
-        Mockito.doAnswer(call -> granted.add(call.getArgument(0))).when(events).publishEvent(any(Object.class));
+        Mockito.doAnswer(call -> {
+            granted.add(call.getArgument(0));
+            onGranted.get().accept(call.getArgument(0));
+            return null;
+        }).when(events).publishEvent(any(Object.class));
         BrowserTurnProperties properties = new BrowserTurnProperties(Duration.ofMillis(300), Duration.ofMinutes(5), Duration.ofMinutes(1),
             Duration.ofMinutes(3), Duration.ofMinutes(10), Duration.ofSeconds(15));
         when(charge.known(anyLong())).thenAnswer(call -> human.get());
@@ -167,6 +177,21 @@ class BrowserTurnsTest {
         }).when(screens).trim(USER, true);
         turns.refresh(USER);
         Mockito.verify(screens, Mockito.times(2)).trim(USER, true);
+        assertThat(granted).containsExactly(new BrowserTurnGranted(USER, "turn:2"));
+    }
+
+
+    @Test
+    @DisplayName("끝난 일의 창을 정리하지 못해도 다음 일에 차례를 준 사건을 낸다")
+    void announcesGrantWhenCleanupFails() {
+        turns.request(USER, "turn:1", 10L, false);
+        turns.request(USER, "turn:2", 20L, false);
+        states.put("turn:1", HolderState.GONE);
+        Mockito.doThrow(new IllegalStateException("container lookup failed")).when(screens).trim(USER, true);
+
+        assertThatCode(() -> turns.refresh(USER)).doesNotThrowAnyException();
+
+        assertThat(turns.holder(USER)).contains("turn:2");
         assertThat(granted).containsExactly(new BrowserTurnGranted(USER, "turn:2"));
     }
 
@@ -476,6 +501,106 @@ class BrowserTurnsTest {
         turns.refresh(USER);
 
         assertThat(waiting.get()).isEqualTo(BrowserTurnAnswer.GRANTED);
+    }
+
+
+    @Test
+    @DisplayName("차례를 확인한 뒤 기다리기 전에 차례가 넘어오면 상한까지 기다리지 않고 바로 받는다")
+    void awaitKeepsSignalBetweenPeekAndWait() throws Exception {
+        waitBehindHuman("subtask:1");
+        // 기다리는 쪽의 확인이 앞 일에 차례를 주고, 그 사건 안에서 앞 일이 끝나 차례가 넘어온다. 확인은 끝났고 기다리기는 시작하지 않은 때다
+        onGranted.set(event -> {
+            if ("subtask:1".equals(event.holderKey())) {
+                states.put("subtask:1", HolderState.GONE);
+                turns.refresh(USER);
+            }
+        });
+
+        assertThat(awaitWithoutParking("turn:9")).isEqualTo(BrowserTurnAnswer.GRANTED);
+        assertThat(granted).extracting(BrowserTurnGranted::holderKey).containsExactly("subtask:1", "turn:9");
+    }
+
+
+    @Test
+    @DisplayName("사람 차지를 읽은 뒤 줄을 잠그기 전에 사람이 돌려주면 옛 답으로 기다리지 않고 다시 확인해 차례를 받는다")
+    void awaitKeepsSignalBetweenChargeReadAndPeek() throws Exception {
+        human.set(Optional.of(taken()));
+        when(charge.known(USER)).thenAnswer(call -> {
+            Optional<HumanCharge> read = human.get();
+            if (read.orElseThrow().human()) {
+                human.set(Optional.of(HumanCharge.NOBODY));
+                turns.refresh(USER);
+            }
+            return read;
+        });
+
+        assertThat(awaitWithoutParking("turn:9")).isEqualTo(BrowserTurnAnswer.GRANTED);
+    }
+
+
+    @Test
+    @DisplayName("기다리기 전에 온 신호가 자기 차례가 아니면 다시 확인한 뒤 상한까지만 기다린다")
+    void awaitStillEndsAtLimitAfterUnrelatedSignal() {
+        waitBehindHuman("subtask:1");
+        onGranted.set(event -> turns.refresh(USER));
+
+        assertThat(turns.await(USER, "turn:9", null, Duration.ofMillis(50))).isEqualTo(BrowserTurnAnswer.refused(BrowserTurnReason.OTHER, 1));
+    }
+
+
+    @Test
+    @DisplayName("기다리는 중에 끼어들거나 끼어든 채로 기다리면 지금 답을 바로 주고 끼어들기 표시를 남긴다")
+    void awaitReturnsCurrentAnswerOnInterrupt() throws Exception {
+        turns.request(USER, "subtask:1", null, true);
+        for (boolean before : List.of(false, true)) {
+            CompletableFuture<BrowserTurnAnswer> waiting = new CompletableFuture<>();
+            CompletableFuture<Boolean> interrupted = new CompletableFuture<>();
+            Thread waiter = Thread.ofVirtual().unstarted(() -> {
+                if (before) {
+                    Thread.currentThread().interrupt();
+                }
+                waiting.complete(turns.await(USER, "turn:9", null, Duration.ofMinutes(5)));
+                interrupted.complete(Thread.currentThread().isInterrupted());
+            });
+            waiter.start();
+            if (!before) {
+                awaitParked(waiter);
+                waiter.interrupt();
+            }
+
+            assertThat(waiting.get(5, TimeUnit.SECONDS)).isEqualTo(BrowserTurnAnswer.refused(BrowserTurnReason.OTHER, 1));
+            assertThat(interrupted.get(5, TimeUnit.SECONDS)).isTrue();
+        }
+    }
+
+
+    @Test
+    @DisplayName("가상 스레드가 코어 수보다 많이 기다려도 줄의 잠금을 놓아 다른 가상 스레드가 차례를 넘기고, 사람 차지는 잠금 밖에서 읽는다")
+    void virtualWaitersDoNotHoldLine() throws Exception {
+        turns.request(USER, "subtask:1", null, true);
+        Object line = turns.change(USER, held -> held);
+        List<Boolean> readInsideLock = new CopyOnWriteArrayList<>();
+        when(charge.known(USER)).thenAnswer(call -> {
+            readInsideLock.add(Thread.holdsLock(line));
+            return human.get();
+        });
+        CompletableFuture<BrowserTurnAnswer> first = new CompletableFuture<>();
+        Thread firstWaiter = Thread.ofVirtual().start(() -> first.complete(turns.await(USER, "turn:0", null, Duration.ofMinutes(5))));
+        awaitParked(firstWaiter);
+        List<Thread> others = IntStream.rangeClosed(1, Runtime.getRuntime().availableProcessors() * 2)
+            .mapToObj(index -> Thread.ofVirtual().start(() -> turns.await(USER, "turn:" + index, null, Duration.ofMinutes(5))))
+            .toList();
+        try {
+            others.forEach(BrowserTurnsTest::awaitParked);
+            states.put("subtask:1", HolderState.GONE);
+            Thread refresher = Thread.ofVirtual().start(() -> turns.refresh(USER));
+
+            assertThat(refresher.join(Duration.ofSeconds(5))).isTrue();
+            assertThat(first.get(5, TimeUnit.SECONDS)).isEqualTo(BrowserTurnAnswer.GRANTED);
+            assertThat(readInsideLock).isNotEmpty().containsOnly(false);
+        } finally {
+            others.forEach(Thread::interrupt);
+        }
     }
 
 
@@ -816,6 +941,29 @@ class BrowserTurnsTest {
     /** 넘기기 카드가 만든 사람 차지다. */
     private HumanCharge card() {
         return new HumanCharge(true, false, clock.instant().minusSeconds(600), null, null);
+    }
+
+
+    /** 사람이 쥔 동안 그 열쇠를 줄에 세우고, 줄을 다시 보지 않은 채 사람 차지를 끝낸다. 다음 확인이 그 열쇠에 차례를 준다. */
+    private void waitBehindHuman(String key) {
+        human.set(Optional.of(taken()));
+        turns.request(USER, key, null, true);
+        human.set(Optional.of(HumanCharge.NOBODY));
+    }
+
+
+    /** 긴 상한으로 기다리게 하고 답을 받는다. 신호를 놓쳐 깨우기를 기다리는 상태가 되면 시간을 재지 않고 바로 실패한다. */
+    private BrowserTurnAnswer awaitWithoutParking(String key) throws Exception {
+        CompletableFuture<BrowserTurnAnswer> waiting = new CompletableFuture<>();
+        Thread waiter = new Thread(() -> waiting.complete(turns.await(USER, key, null, Duration.ofMinutes(5))));
+        waiter.start();
+        while (waiter.isAlive() && waiter.getState() != Thread.State.TIMED_WAITING) {
+            Thread.onSpinWait();
+        }
+        boolean parked = waiter.isAlive();
+        waiter.interrupt();
+        assertThat(parked).as("차례가 온 신호를 놓치고 기다린다").isFalse();
+        return waiting.get(5, TimeUnit.SECONDS);
     }
 
 

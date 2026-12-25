@@ -20,7 +20,7 @@ import sqlite3
 import tempfile
 import threading
 from types import ModuleType, SimpleNamespace
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Iterator, Optional
 import unittest
 from unittest.mock import patch
 
@@ -120,6 +120,16 @@ class HermesModelCallsContractTest(unittest.TestCase):
             filename = source / (module.__name__.replace(".", "/") + ".py")
             exec(compile(filename.read_bytes(), str(filename), "exec"), vars(module))
 
+        # 되돌아보기 턴의 포크 표시다. 모듈 전체는 의존이 많아 표시를 붙이고 읽는 정의만 올린다
+        facade = ModuleType("agent.turn_facade")
+        facade_tree = self.parse("agent/turn_facade.py")
+        marks = [n for n in facade_tree.body
+                 if isinstance(n, ast.FunctionDef) and n.name in {"detached_fork_origin", "bind_detached_fork_origin"}
+                 or isinstance(n, ast.AnnAssign) and getattr(n.target, "id", None) == "_FORK_ORIGIN"]
+        self.assertEqual(len(marks), 3, "포크 표시의 정의가 바뀌었다")
+        vars(facade).update(ContextVar=contextvars.ContextVar, contextmanager=contextlib.contextmanager, Iterator=Iterator)
+        exec(compile(ast.Module(body=marks, type_ignores=[]), "turn_facade.py", "exec"), vars(facade))
+
         api = self.parse("gateway/platforms/api_server.py")
         bind = next(n for n in ast.walk(api) if isinstance(n, ast.FunctionDef) and n.name == "_bind_api_server_session")
         execution = self.parse("gateway/platforms/api_server_runs.py")
@@ -142,6 +152,7 @@ class HermesModelCallsContractTest(unittest.TestCase):
             modules = {
                 context.__name__: context,
                 delegation.__name__: delegation,
+                facade.__name__: facade,
                 "hermes_constants": SimpleNamespace(get_hermes_home=lambda: Path(directory)),
                 "agent.subagents.routes": SimpleNamespace(child_profile_scope=lambda agent: nullcontext()),
             }
@@ -158,7 +169,7 @@ class HermesModelCallsContractTest(unittest.TestCase):
                 scope = next(n for n in functions if isinstance(n, ast.FunctionDef) and n.name == "_scope")
                 session_scope = next(n for n in functions if isinstance(n, ast.FunctionDef) and n.name == "_session_scope")
                 prefixes = [n for n in functions if isinstance(n, ast.Assign) and any(
-                    isinstance(target, ast.Name) and target.id in {"PREFIX", "CONTROL_PLANE_PREFIX"} for target in n.targets)]
+                    isinstance(target, ast.Name) and target.id in {"PREFIX", "CONTROL_PLANE_PREFIX", "REVIEW_ORIGIN"} for target in n.targets)]
                 namespace.update(Any=object, contextlib=contextlib)
                 exec(compile(ast.Module(body=[bind, *prefixes, session_scope, scope, owner, child_runner], type_ignores=[]),
                              "model-calls-contract", "exec"), namespace)
@@ -182,6 +193,8 @@ class HermesModelCallsContractTest(unittest.TestCase):
                             self.assertEqual(scope_of(session), expected)
                             traced = (root, root) if session != ordinary else (ordinary, ordinary)
                             self.assertEqual(trace_scope_of(session), traced)
+                            with facade.bind_detached_fork_origin("background_review"):
+                                self.assertIsNone(trace_scope_of(session), "되돌아보기 턴은 보내지 않는다")
                             child = SimpleNamespace(session_id="registered-child")
                             child.run_conversation = lambda **_: (
                                 delegation.is_delegated_child_context(), scope_of(child.session_id))
@@ -192,6 +205,24 @@ class HermesModelCallsContractTest(unittest.TestCase):
                         finally:
                             context.clear_session_vars(tokens)
                 self.assertIsNone(scope_of(root))
+
+    def test_background_review_turn_runs_under_its_fork_origin(self):
+        """되돌아보기 agent 가 이름을 background_review 로 받고, 턴 전체가 그 포크 표시 안에서 도는지 본다."""
+        review = self.parse("agent/background_review.py")
+        builder = next(n for n in ast.walk(review) if isinstance(n, ast.FunctionDef) and any(
+            isinstance(c, ast.Assign) and ast.unparse(c) == "review_agent._turn_origin = write_origin" for c in ast.walk(n)))
+        named = builder.args.args + builder.args.kwonlyargs
+        padding = [None] * (len(builder.args.args) - len(builder.args.defaults))
+        defaults = dict(zip([arg.arg for arg in named], [*padding, *builder.args.defaults, *builder.args.kw_defaults]))
+        self.assertEqual(ast.unparse(defaults["write_origin"]), "'background_review'")
+
+        facade = self.parse("agent/turn_facade.py")
+        scopes = [n for n in ast.walk(facade) if isinstance(n, ast.With) and any(
+            ast.unparse(item.context_expr) == "bind_detached_fork_origin(getattr(self, '_turn_origin', None) or '')"
+            for item in n.items)]
+        self.assertEqual(len(scopes), 1)
+        self.assertTrue(any(isinstance(c, ast.Call) and getattr(c.func, "id", None) == "run_conversation"
+                            for c in ast.walk(scopes[0])), "두 hook 을 부르는 턴이 포크 표시 밖에서 돈다")
 
     def test_cache_read_zero_is_trusted_only_for_routes_whose_responses_report_it(self):
         """실제 Hermes 사용량 요약에 공급자 응답을 넣어, 확인한 조합의 미적중은 0 이고 나머지 0 은 모름인지 본다."""
@@ -216,7 +247,7 @@ class HermesModelCallsContractTest(unittest.TestCase):
         summarize = namespace[summary_def.name]
 
         plugin = ast.parse((Path(__file__).resolve().parents[2] / "plugins" / "fos-ctx" / "model_calls.py").read_bytes())
-        wanted = {"ZERO_CACHE_READ_ROUTES", "cache_read_tokens", "_count", "_name"}
+        wanted = {"ZERO_CACHE_READ_ROUTES", "ZERO_CACHE_WRITE_ROUTES", "ZERO_REASONING_ROUTES", "_tokens", "_count", "_name"}
         body = [n for n in plugin.body if (isinstance(n, ast.FunctionDef) and n.name in wanted)
                 or (isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id in wanted for t in n.targets))]
         plugin_ns = {}
@@ -225,7 +256,13 @@ class HermesModelCallsContractTest(unittest.TestCase):
         def report(provider, mode, raw):
             agent = SimpleNamespace(provider=provider, api_mode=mode)
             usage = summarize(agent, SimpleNamespace(usage=raw))
-            return usage["prompt_tokens"], plugin_ns["cache_read_tokens"](usage, provider, mode)
+            return usage["prompt_tokens"], plugin_ns["_tokens"](
+                usage, "cache_read_tokens", provider, mode, plugin_ns["ZERO_CACHE_READ_ROUTES"])
+
+        def extras(provider, mode, raw):
+            usage = summarize(SimpleNamespace(provider=provider, api_mode=mode), SimpleNamespace(usage=raw))
+            return tuple(plugin_ns["_tokens"](usage, name, provider, mode, plugin_ns[routes]) for name, routes in
+                         [("reasoning_tokens", "ZERO_REASONING_ROUTES"), ("cache_write_tokens", "ZERO_CACHE_WRITE_ROUTES")])
 
         anthropic = ("anthropic", "anthropic_messages")
         codex = ("openai-codex", "codex_responses")
@@ -243,6 +280,17 @@ class HermesModelCallsContractTest(unittest.TestCase):
         for (provider, mode), raw, expected in cases:
             with self.subTest(provider=provider, raw=raw):
                 self.assertEqual(report(provider, mode, raw), expected)
+        for (provider, mode), raw, expected in [
+            (anthropic, {"input_tokens": 200, "output_tokens": 40, "cache_read_input_tokens": 0,
+                         "cache_creation_input_tokens": 900}, (None, 900)),
+            (anthropic, {"input_tokens": 200, "output_tokens": 40, "cache_read_input_tokens": 0,
+                         "cache_creation_input_tokens": 0}, (None, 0)),
+            (codex, {"input_tokens": 1500, "output_tokens": 90, "output_tokens_details": {"reasoning_tokens": 64}}, (64, None)),
+            (codex, {"input_tokens": 1500, "output_tokens": 90, "output_tokens_details": {"reasoning_tokens": 0}}, (0, None)),
+            (("openrouter", "chat_completions"), {"prompt_tokens": 900, "completion_tokens": 10}, (None, None)),
+        ]:
+            with self.subTest(provider=provider, raw=raw, fields="reasoning, cache write"):
+                self.assertEqual(extras(provider, mode, raw), expected)
         self.assertIsNone(summarize(SimpleNamespace(provider="anthropic", api_mode="anthropic_messages"),
                                     SimpleNamespace(usage=None)))
 
@@ -253,7 +301,35 @@ class HermesModelCallsContractTest(unittest.TestCase):
         call = next(n for n in ast.walk(function) if isinstance(n, ast.Call) and n.args and n.keywords
                     and isinstance(n.args[0], ast.Constant) and n.args[0].value == "post_api_request")
         self.assertLessEqual({"session_id", "turn_id", "api_request_id", "started_at", "ended_at", "api_duration",
-                              "usage", "provider", "api_mode"}, {kw.arg for kw in call.keywords})
+                              "usage", "provider", "api_mode", "assistant_message"}, {kw.arg for kw in call.keywords})
+
+    def test_tool_call_carries_its_name(self):
+        """응답의 `tool_calls` 항목이 도구 이름을 `name` 에 담는다. 이름 `tool_describe` 는 `TOOL_GUARD_BRIDGE` 검사가 본다."""
+        tree = self.parse("agent/transports/types.py")
+        fields = {node.name: {n.target.id for n in node.body if isinstance(n, ast.AnnAssign)}
+                  for node in tree.body if isinstance(node, ast.ClassDef)}
+        self.assertIn("name", fields["ToolCall"])
+        self.assertIn("tool_calls", fields["NormalizedResponse"])
+
+    def test_committed_compaction_fires_hook_with_session(self):
+        """대화를 요약하거나 옛 도구 결과를 비우면 `post_compaction` 이 session 번호와 함께 온다. 빠지면 요약된 뒤에도 화면 읽기가 짧은 안내만 보낸다."""
+        plugins = self.parse("hermes_cli/plugins.py")
+        self.assertTrue(any(isinstance(n, ast.Constant) and n.value == "post_compaction" for n in ast.walk(plugins)))
+        events = self.parse("agent/compaction_events.py")
+        call = next(n for n in ast.walk(events) if isinstance(n, ast.Call) and n.args and n.keywords
+                    and isinstance(n.args[0], ast.Constant) and n.args[0].value == "post_compaction")
+        self.assertIn("session_id", {kw.arg for kw in call.keywords})
+        published = {n.name for n in events.body if isinstance(n, ast.FunctionDef)}
+        self.assertLessEqual({"publish_attempt", "publish_micro", "publish_prune", "publish_provider_native"}, published)
+
+    def test_undelivered_tool_result_fires_hook_with_status(self):
+        """도구가 시간 초과나 취소로 끝나도 `post_tool_call` 이 그 `status` 로 온다. 빠지면 끊긴 화면 읽기 뒤에도 짧은 안내만 보낸다."""
+        executor = self.parse("agent/tool_executor.py")
+        statuses = {kw.value.value for n in ast.walk(executor) if isinstance(n, ast.Call) for kw in n.keywords
+                    if kw.arg == "status" and isinstance(kw.value, ast.Constant)}
+        self.assertLessEqual({"timeout", "cancelled", "error"}, statuses)
+        self.assertTrue(any(isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "emit_post"
+                            and any(kw.arg is None for kw in n.keywords) for n in ast.walk(executor)))
 
     def test_child_and_root_enter_the_same_conversation_loop(self):
         child = self.parse("agent/subagents/child_run.py")

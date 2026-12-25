@@ -13,6 +13,7 @@ import com.bifos.assistant.browser.login.application.dto.LoginCardMarks;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.domain.AccountItems;
+import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
@@ -32,6 +33,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -74,21 +76,50 @@ public class LoginJudging {
      * 닿아도 보인 카드의 입력 칸이 지금 화면에 있으면 그 카드를 남긴다.
      *
      * @param tab 판단할 탭. 로그인 탭이 없으면 멈춘 탭이다
+     * @param form 판정 식이 읽은 화면. 읽지 못했으면 null 이다
      * @param after 넣거나 누른 뒤의 화면인가. 참이면 판정 식이 이미 화면이 그대로이기를 기다렸으니 1초를 다시 기다리지 않고 앞 카드도 돌려주지 않는다
      */
+    LoginCardState card(LoginEntry entry, String tab, LoginForm form, LoginCardState formState, boolean after) {
+        return judged(entry, tab, form, formState, digest -> judgedCard(entry, tab, digest, formState, after));
+    }
+
+
+    /** 판정 식으로 읽은 화면이 없는 {@link #card(LoginEntry, String, LoginForm, LoginCardState, boolean)} 이다. */
     LoginCardState card(LoginEntry entry, String tab, LoginCardState formState, boolean after) {
+        return card(entry, tab, null, formState, after);
+    }
+
+
+    /** 새로 판단하지 않고 판정 식이 읽은 화면({@code form})의 칸을 그대로 보일 카드다. 옮겨 간 다른 사이트의 칸은 {@link #card} 와 같이 가린다. */
+    LoginCardState formCard(LoginEntry entry, LoginForm form, LoginCardState formState) {
+        return LoginCards.movedAway(entry, form.host(), formState);
+    }
+
+
+    /**
+     * 화면 요약을 읽어 {@code judge} 로 카드를 만든다. 카드에 보일 화면의 칸은 모두 여기나 {@link #formCard} 를 거치므로, 옮겨 간 다른 사이트의 칸을 가리는 비교
+     * ({@link LoginCards#movedAway})도 이 클래스에서만 한다. 칸을 정한 화면의 호스트로 비교하고, 요약을 읽지 않았으면 판정 식이 읽은 화면의 호스트로 한다.
+     */
+    private LoginCardState judged(LoginEntry entry, String tab, LoginForm form, LoginCardState formState,
+        Function<LoginScreenDigest, LoginCardState> judge) {
+        String formHost = form == null ? null : form.host();
         if (!judgeable(entry) || entry.finished || formState.step() == LoginStep.DONE) {
-            return formState;
+            return LoginCards.movedAway(entry, formHost, formState);
         }
         if (entry.dialogOpen) {
             // 닫지 않은 확인 창이 떠 있다. 사람이 고를 답이 있어 요약을 읽지 않고 원격 화면으로 보인다
-            return unknown(entry, formState);
+            return LoginCards.movedAway(entry, formHost, unknown(entry, formState));
         }
-        Optional<LoginScreenDigest> read = elements.digest(entry.userId, tab);
+        Optional<LoginScreenDigest> read = elements.digest(entry.browserKey, tab);
         if (read.isEmpty()) {
-            return formState;
+            return LoginCards.movedAway(entry, formHost, formState);
         }
         LoginScreenDigest digest = entry.withDialog(read.get());
+        return LoginCards.movedAway(entry, digest.host(), judge.apply(digest));
+    }
+
+
+    private LoginCardState judgedCard(LoginEntry entry, String tab, LoginScreenDigest digest, LoginCardState formState, boolean after) {
         String print = printOf(entry, digest);
         // 앞서 실패한 화면이면 다시 판단한다. 정한 횟수까지 실패했으면 그 실패가 남아 큰 화면 열기다
         entry.judges.retry(print);
@@ -210,18 +241,12 @@ public class LoginJudging {
      * 화면 글이 그사이 바뀌었어도 적용한다. 지문이 같은 결과만 쓰면 판단하는 동안 글이 바뀌는 화면에서는 끝내 적용되지 않는다. 어느 답이든 누르기 차례와 탭이 같고
      * 지금도 같은 주소의 같은 문서일 때만 적용한다. 아니면 버리고 지금 화면을 다시 판단한다. 같은 문서 안의 확인은 {@link #applyFollowed} 가 한다.
      */
-    LoginCardState cardNow(LoginEntry entry, String tab, LoginCardState formState) {
-        if (!judgeable(entry) || entry.finished || formState.step() == LoginStep.DONE) {
-            return formState;
-        }
-        if (entry.dialogOpen) {
-            return unknown(entry, formState);
-        }
-        Optional<LoginScreenDigest> read = elements.digest(entry.userId, tab);
-        if (read.isEmpty()) {
-            return formState;
-        }
-        LoginScreenDigest digest = entry.withDialog(read.get());
+    LoginCardState cardNow(LoginEntry entry, String tab, LoginForm form, LoginCardState formState) {
+        return judged(entry, tab, form, formState, digest -> followedCard(entry, tab, digest, formState));
+    }
+
+
+    private LoginCardState followedCard(LoginEntry entry, String tab, LoginScreenDigest digest, LoginCardState formState) {
         LoginEntry.StartedJudging started = entry.started;
         if (started != null && started.presses() == entry.presses && started.tab().equals(tab)) {
             Optional<JudgeSlot.Result> earlier = entry.judges.result(started.print());
@@ -340,14 +365,14 @@ public class LoginJudging {
         entry.shown = result;
         entry.shownTab = tab;
         // 사람이 풀어야 하는 화면이면 같은 탭에 새 카드가 설 때 아이디 칸 대신 이 화면을 먼저 알린다(사용자 결정 2026-12-16)
-        cards.judged(entry.userId, tab, result.judgment());
+        cards.judged(entry.browserKey, tab, result.judgment());
         return state(entry, tab, result, formState);
     }
 
 
     /** 그 탭의 화면 요약을 읽어 {@link #now} 로 판단한다. 요약을 읽지 못하면 빈 값이다. */
     Optional<JudgeSlot.Result> nowOn(LoginEntry entry, String tab) {
-        return elements.digest(entry.userId, tab).flatMap(digest -> {
+        return elements.digest(entry.browserKey, tab).flatMap(digest -> {
             Optional<JudgeSlot.Result> result = now(entry, digest);
             result.map(JudgeSlot.Result::judgment).ifPresent(found -> note(entry, tab, digest, found));
             return result;
@@ -504,7 +529,7 @@ public class LoginJudging {
             return;
         }
         String site = entry.site == null || entry.site.isBlank() ? LoginSites.site(digest.host()).orElse(digest.host()) : entry.site;
-        driver.noteJudgedScreen(entry.userId, tab, site, digest.host(), judgment);
+        driver.noteJudgedScreen(entry.browserKey, tab, site, digest.host(), judgment);
     }
 
 
@@ -526,9 +551,19 @@ public class LoginJudging {
     }
 
 
-    /** 그 요약을 지금 진행 기록의 누르기 차례와 물음에서 판단한 결과의 키다. 물음이나 비서의 로그인 요청 맥락이 다르면 같은 화면도 다시 판단한다. */
+    /**
+     * 그 요약을 지금 진행 기록의 누르기 차례와 물음에서 판단한 결과의 키다. 물음, 비서의 로그인 요청, 기억한 간편 로그인, 사람이 화면을 돌려준 횟수가 다르면 같은
+     * 화면도 다시 판단한다. 사람이 펼친 것이 지문에 드러나지 않는 화면이 있기 때문이다.
+     */
     static String printOf(LoginEntry entry, LoginScreenDigest digest) {
-        return JudgeKeys.of(digest, entry.presses, question(entry)) + (entry.loginRequested ? "#requested" : "");
+        return JudgeKeys.of(digest, entry.presses, question(entry)) + (entry.loginRequested ? "#requested" : "")
+            + (rememberedProvider(entry) == null ? "" : "#remembered") + (entry.handedBack == 0 ? "" : "#back" + entry.handedBack);
+    }
+
+
+    /** 판단에 알릴 기억한 간편 로그인 단추의 글이다. 간편 로그인 단추를 누른 뒤에는 알리지 않는다. */
+    private static String rememberedProvider(LoginEntry entry) {
+        return entry.provider == null ? entry.remembered : null;
     }
 
 
@@ -572,7 +607,7 @@ public class LoginJudging {
         // 계정 탭에 값을 내고 따라가는 동안은 진행 기록을 아직 바꾸지 않았다. 모델에는 냈다고 알린다
         boolean submitted = entry.progress.submitted().isPresent() || entry.following;
         String provider = entry.provider == null ? null : entry.provider.accountSite;
-        return new LoginJudgeAsk(entry.userId, entry.judgeOrigin, entry.child, question, entry.site, provider, entry.step, submitted, entry.remembered,
+        return new LoginJudgeAsk(entry.userId, entry.judgeOrigin, entry.child, question, entry.site, provider, entry.step, submitted, rememberedProvider(entry),
             held).withProviderReturned(entry.provider != null && entry.provider.returned != null)
                 .withLoginRequested(entry.loginRequested)
                 .withSavedSiteLogin(entry.savedSiteLogin && provider == null && !submitted);
@@ -725,7 +760,7 @@ public class LoginJudging {
         LoginTab tab = entry.judgedTab();
         try {
             if (nowOn(entry, tab.tab()).map(result -> autoPress(entry, tab, result, true)).filter(pressed -> pressed != AutoPressResult.NONE).isPresent()) {
-                driver.settle(entry.userId, tab.tab());
+                driver.settle(entry.browserKey, tab.tab());
             }
         } catch (RuntimeException ex) {
             log.info("login auto press after screen skipped cause={}", FailureCause.trace(ex));
@@ -849,6 +884,7 @@ public class LoginJudging {
      * <li>사람이 브라우저를 가져갔거나 원격 화면을 쥔 동안이 아니다(login-keep 스펙 REQ4)</li>
      * <li>유지 질문이면 판단이 고른 유지 단추이고, 이 흐름에서 우리가 값을 제출한 뒤이거나 「다 했어요」 뒤다. 유지 길이 대화 상자의 글도 본다(REQ7)</li>
      * <li>계정 고르기면 사용자가 전에 고른 계정이고, 판단한 뒤 글이 바뀌지 않았다(스펙 DECISION81)</li>
+     * <li>판단이 간편 로그인 단추로도 고른 번호가 아니다. 기억하지 않은 제공자의 단추를 사람 없이 누르지 않는다(스펙 REQ30)</li>
      * <li>인증번호 화면이면 {@link #requestBlock} 에 걸리지 않는다. 문자가 거듭 가지 않게 한다</li>
      * </ul>
      */
@@ -954,11 +990,21 @@ public class LoginJudging {
     }
 
 
+    /** 판단이 그 번호를 간편 로그인 단추로도 골랐는가. */
+    static boolean providerButton(LoginJudgment judgment, Integer n) {
+        return judgment.providers().stream().anyMatch(provider -> n.equals(provider.n()));
+    }
+
+
     /** 스스로 누를 단추를 막는 조건의 이름이다. 막는 것이 없으면 null 이다. */
     private String autoBlock(LoginEntry entry, LoginTab tab, LoginJudgment judgment, LoginScreenDigest digest, LoginScreenDigest.Element element,
         Integer auto, boolean afterScreen) {
         if (judgment.consent() != null || judgment.stage() == JudgeStage.CONSENT) {
             return "consent";
+        }
+        if (providerButton(judgment, auto)) {
+            // 간편 로그인 단추는 기억한 제공자인지 확인하는 길(ProviderSteps)로만 누른다
+            return "provider_button";
         }
         if (entry.taken.getAsBoolean()) {
             return "taken";
@@ -1043,7 +1089,7 @@ public class LoginJudging {
             return PressOutcome.NOT_SENT;
         }
         entry.pressed();
-        PressOutcome outcome = digest.docOf(element).map(doc -> elements.attempt(entry.userId, tab, doc, element))
+        PressOutcome outcome = digest.docOf(element).map(doc -> elements.attempt(entry.browserKey, tab, doc, element))
             .orElse(PressOutcome.NOT_SENT);
         if (outcome == PressOutcome.PRESSED && account) {
             picks.chosen(entry, AccountItems.of(digest, List.of(element.n()), null).chunks(element.n()));
@@ -1122,7 +1168,7 @@ public class LoginJudging {
         if (entry.provider != null || entry.progress.submitted().isPresent()) {
             return state;
         }
-        LoginCardState offered = cards.offer(entry.userId, entry.site.isEmpty() ? formState.site() : entry.site, state, result.digest().url(), providers,
+        LoginCardState offered = cards.offer(entry.browserKey, entry.site.isEmpty() ? formState.site() : entry.site, state, result.digest().url(), providers,
             entry.methodMissing);
         return state.siteMessage() == null ? offered : offered.withSite(state.siteMessage(), state.saved());
     }
@@ -1216,7 +1262,7 @@ public class LoginJudging {
         LoginJudgment.Captcha picked = result.judgment().captcha();
         LoginScreenDigest digest = result.digest();
         Optional<String> image = picked == null || !onWorkingTab(entry, tab) ? Optional.empty()
-            : digest.element(picked.image()).flatMap(element -> elements.capture(entry.userId, tab, digest.timeOrigin(), element));
+            : digest.element(picked.image()).flatMap(element -> elements.capture(entry.browserKey, tab, digest.timeOrigin(), element));
         if (image.isEmpty()) {
             return unknown(entry, formState);
         }

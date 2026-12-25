@@ -9,14 +9,13 @@ from __future__ import annotations
 
 import yaml
 
-from .common import _atomic_private_write, logger
+from .common import _atomic_private_write, _rewrite_profile_configs, logger
 
 
 # fos-ctx 의 `product_page.TOOLSET` 과 같은 이름이다. 두 plugin 은 서로 import 하지 않는다.
 PRODUCT_PAGE_TOOLSET = "fos-product-page"
 WEB_TOOLSET = "web"
 API_PLATFORM = "api_server"
-MIGRATION_COUNTS = ("changed", "kept", "unreadable")
 
 
 def _with_product_page_known(config: dict) -> dict:
@@ -80,47 +79,20 @@ def _reconciled(config: dict, listed, web_enabled: bool) -> dict:
     return updated
 
 
+def _reconcile_profile(name: str, saved: dict) -> dict:
+    """그 profile 에서 Hermes 가 계산한 웹 검색 권한에 맞춘 설정이다."""
+    from hermes_cli.tools_config import _coerce_platform_toolsets_value, _get_platform_tools
+    from hermes_cli.web_server_profiles import _config_profile_scope
+
+    platforms = saved.get("platform_toolsets")
+    raw = platforms.get(API_PLATFORM) if isinstance(platforms, dict) else None
+    # 계산 함수가 그 profile 의 plugin 과 비밀값을 읽으므로 대시보드 처리기와 같은 scope 에서 부른다.
+    with _config_profile_scope(name):
+        listed = _coerce_platform_toolsets_value(raw, API_PLATFORM)
+        web_enabled = WEB_TOOLSET in _get_platform_tools(saved, API_PLATFORM)
+    return _reconciled(saved, listed, web_enabled)
+
+
 def _migrate_product_page_toolset() -> dict:
-    """기동 때 모든 profile 의 API 허용 목록을 상품 페이지 계약에 맞춘다. 수를 담은 dict 를 돌려준다.
-
-    `register` 가 경로를 감싸기 전에 부른다. 그래서 요청과 겹치지 않는다. 다시 돌려도 바뀌는 것이 없다.
-    예외를 밖으로 내지 않는다. 기동은 이어 간다.
-    """
-    counts = dict.fromkeys(MIGRATION_COUNTS, 0)
-    try:
-        from hermes_cli.profiles import get_profile_dir, list_profile_names
-        from hermes_cli.tools_config import _coerce_platform_toolsets_value, _get_platform_tools
-        from hermes_cli.web_server_profiles import _config_profile_scope
-
-        names = sorted(list_profile_names())
-    except Exception as error:
-        logger.warning("dashboard-profile-api: 상품 페이지 toolset 이관이 profile 목록을 읽지 못했다: %s",
-                       type(error).__name__)
-        return counts
-    for name in names:
-        try:
-            path = get_profile_dir(name) / "config.yaml"
-            if path.is_symlink() or not path.is_file():
-                continue
-            saved = yaml.safe_load(path.read_bytes()) or {}
-            if not isinstance(saved, dict):
-                raise ValueError("profile 설정이 객체가 아니다")
-            platforms = saved.get("platform_toolsets")
-            raw = platforms.get(API_PLATFORM) if isinstance(platforms, dict) else None
-            # 계산 함수가 그 profile 의 plugin 과 비밀값을 읽으므로 대시보드 처리기와 같은 scope 에서 부른다.
-            with _config_profile_scope(name):
-                listed = _coerce_platform_toolsets_value(raw, API_PLATFORM)
-                web_enabled = WEB_TOOLSET in _get_platform_tools(saved, API_PLATFORM)
-            updated = _reconciled(saved, listed, web_enabled)
-            if updated == saved:
-                counts["kept"] += 1
-                continue
-            _atomic_private_write(path, yaml.safe_dump(updated, sort_keys=False, allow_unicode=True).encode())
-            counts["changed"] += 1
-        except Exception as error:
-            logger.warning("dashboard-profile-api: 상품 페이지 toolset 이관이 profile 설정을 다루지 못했다: %s",
-                           type(error).__name__)
-            counts["unreadable"] += 1
-    logger.info("dashboard-profile-api: 상품 페이지 toolset 이관: 바꿈 %d, 그대로 %d, 읽지 못함 %d",
-                counts["changed"], counts["kept"], counts["unreadable"])
-    return counts
+    """기동 때 모든 profile 의 API 허용 목록을 상품 페이지 계약에 맞춘다. 수를 담은 dict 를 돌려준다."""
+    return _rewrite_profile_configs("상품 페이지 toolset 이관", _reconcile_profile)

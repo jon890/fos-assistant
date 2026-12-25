@@ -175,6 +175,13 @@ class MysqlMigrationTest {
 
 
     @Test
+    @DisplayName("옛 개인 사이트 요령을 지우는 파일이 실제 MySQL 에서도 주제 요령, 공용 파일, 제안, 다른 영역의 기억을 남긴다")
+    void dropsOnlySiteTaskKnowledge() {
+        SiteTaskKnowledgeDropCheck.verify(jdbc);
+    }
+
+
+    @Test
     @DisplayName("모든 표와 문자열 칸의 정렬 규칙이 하나다")
     void keepsSingleCollation() {
         assertThat(jdbc.queryForObject("SELECT @@collation_server", String.class))

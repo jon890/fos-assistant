@@ -147,7 +147,7 @@ JSON 버전은 2 를 유지한다. 옛 서버로 되돌리면 모르는 칸을 �
 | 순서 | PR | 담는 것 | 앞서 필요한 것 |
 | --- | --- | --- | --- |
 | 1 | backend | 계약, 직접 추가, 빈 강도와 빈 목록 받기, 표시 이름, 모델 거절 종류, 옛 이름 변환 제거와 마이그레이션. 토큰 요청에 `models` 를 보내는 코드(선언에 `modelsRead` 가 있을 때만) | 없음(흐름은 2026-12-23 에 승인받았다) |
-| 2 | hermes | Claude Code 에서 목록 읽기, 선언의 `models` 제거, 선언에 `modelIdPattern` 과 `modelNamePrefix` 추가, 토큰 요청의 `models` 받기와 사진 지원 표시의 대상 변경, 실패 패턴, CI 의 실제 CLI 확인. 선언에서 Sonnet 을 찾는 `infra/local/personal-subscription.ts` 도 새 목록을 읽게 고친다 | PR1 배포, 운영 이미지 조건 확인 |
+| 2 | hermes | Claude Code 에서 목록 읽기, 선언의 `models` 제거, 선언에 `modelIdPattern` 과 `modelNamePrefix` 추가, 토큰 요청의 `models` 받기와 사진 지원 표시의 대상 변경, 실패 패턴, CI 의 실제 CLI 확인. 선언에서 Sonnet 을 찾는 `infra/local/model-account/personal-subscription.ts` 도 새 목록을 읽게 고친다 | PR1 배포, 운영 이미지 조건 확인 |
 | 3 | web | 직접 추가와 삭제, 목록 상태 안내, "강도 없음", 표시 이름 | PR1 과 PR2 배포. 이름 형식과 표시 이름, 사진 지원이 PR2 의 선언과 plugin 에서 온다 |
 | 4 | infra | 버전 파일 이동과 Dependabot 설정 | PR2 의 CI 확인 |
 

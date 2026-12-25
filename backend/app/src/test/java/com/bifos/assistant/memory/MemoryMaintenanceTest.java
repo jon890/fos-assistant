@@ -113,7 +113,9 @@ class MemoryMaintenanceTest {
             jdbc.update("DELETE FROM memory WHERE owner_user_id = ?", id);
             jdbc.update("DELETE FROM app_user WHERE id = ?", id);
         }
-        jdbc.update("DELETE FROM memory WHERE group_id = 1 AND title LIKE '정비 테스트%'");
+        // 제목은 암호문으로 저장돼 글자로 찾을 수 없다. 남으면 같은 그룹의 다른 검사가 읽는다
+        jdbc.update("DELETE FROM memory_revision WHERE memory_id IN (SELECT id FROM memory WHERE scope = 'GROUP' AND group_id = 1)");
+        jdbc.update("DELETE FROM memory WHERE scope = 'GROUP' AND group_id = 1");
     }
 
 
@@ -248,7 +250,7 @@ class MemoryMaintenanceTest {
         marked(dad, stale, FeedbackEventType.MARKED_WRONG);
         job.runFor(now, owners());
         archiving.restore(dad, stale.id());
-        memoryService.update(dad, stale.id(), "새 마감은 다음 달 20일이다", false);
+        memoryService.update(dad, stale.id(), "새 마감은 다음 달 20일이다", false, 3);
 
         job.runFor(now.plus(Duration.ofDays(1)), owners());
 

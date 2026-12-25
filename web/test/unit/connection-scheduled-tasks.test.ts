@@ -5,7 +5,7 @@ import {
   scheduledTaskLimitNotices,
 } from "../../packages/shared/src/lib/connection-scheduled-tasks.ts";
 
-test("상한에 막힌 정기 작업만 한 줄 안내가 되고, 칸이 없거나 다른 상태면 안내가 없다", () => {
+test("상한에 막힌 정기 작업만 한 줄 안내가 되고, 목록이 비었거나 다른 상태면 안내가 없다", () => {
   assert.deepEqual(
     scheduledTaskLimitNotices([
       {
@@ -18,7 +18,6 @@ test("상한에 막힌 정기 작업만 한 줄 안내가 되고, 칸이 없거�
     ]),
     ["예약 작업이 가득 차 「말일 지출 리뷰」 을 켜지 못했어요"],
   );
-  assert.deepEqual(scheduledTaskLimitNotices(undefined), []);
   assert.deepEqual(scheduledTaskLimitNotices([]), []);
 });
 

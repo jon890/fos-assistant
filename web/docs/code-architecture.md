@@ -21,6 +21,7 @@
 | `/settings` | 「설정」. 묶음 목록과, 넓은 화면에서 처음 골라진 「에이전트」 화면. 아래 「설정 틀」 |
 | `/settings/notifications` | 설정의 "알림". 이 기기에서 웹 푸시를 받을지와 내 기기 목록, 조용한 시간([`docs/features/proactive/attention/flow.md`](../../docs/features/proactive/attention/flow.md) 의 "웹 푸시") |
 | `/settings/briefing` | 설정의 "아침 브리핑". 켜짐과 시각(한국 시간)을 바꾼다([`docs/features/proactive/proactive/flow.md`](../../docs/features/proactive/proactive/flow.md) 의 "아침 브리핑") |
+| `/settings/appearance` | 설정의 "화면 모양". 테마 팩, 화면 밝기, 투명도 줄이기를 고르고 저장 단추 없이 바로 바뀐다([`docs/features/platform/ui-redesign/spec.md`](../../docs/features/platform/ui-redesign/spec.md) 의 REQ3, REQ4) |
 | `/settings/profile` | 설정의 "내 프로필". 사용자 프로필의 다섯 칸을 칸마다 저장하고 비우며, 기억에서 가져온 확인 전 칸을 확인한다. `?confirm=<칸 키>` 는 기억 화면 표시에서 온 주소이고 그 칸으로 스크롤해 강조한다([`docs/features/memory/user-profile/design.md`](../../docs/features/memory/user-profile/design.md) 의 "화면(PR3)") |
 | `/n/{id}` | 푸시를 누르면 여는 주소. 알림을 읽음으로 바꾸고 그 알림이 가리키는 곳으로 넘긴다. 화면을 그리지 않는다 |
 | `/now` | 전의 "지금 볼 것" 주소. `/` 로 넘긴다([`docs/features/proactive/attention/flow.md`](../../docs/features/proactive/attention/flow.md) 의 "주소와 화면") |
@@ -37,7 +38,7 @@
 | `/agents/{code}` | 에이전트 하나의 설정. 성격, 도구, 스킬, 먼저 살펴보기와 매일 깨우기. 주인과 `ADMIN` 에게 공개와 삭제 |
 | `/agents/{code}/skills/new` | 새 스킬. 주인과 `ADMIN` |
 | `/agents/{code}/skills/{name}` | 올린 스킬 편집. 주인과 `ADMIN` |
-| `/connections` | "연결" 곳의 "외부 서비스 연결". 플러그인 카드와 저장한 로그인을 한 목록으로 보고 끊는다. 위의 "전체", "연결함", "연결 안 함" 필터는 주소의 `filter` 에 남고, "연결하기" 는 대화로 간다([`docs/features/connectors/chat-service-connection/design.md`](../../docs/features/connectors/chat-service-connection/design.md) 의 "PR3 연결 관리 화면"). [`docs/features/connectors/connector/flow.md`](../../docs/features/connectors/connector/flow.md) 의 "연결 뒤 전문 에이전트에 붙이기" 를 따른다. 카드마다 아이콘, 이름, 연결 상태, 설명, 링크, 도구 수와 위험도별 수, 붙인 에이전트 수를 보인다([ADR-20261008 / connector-card](../../docs/adr/ADR-20261008-connector-card.md)) 맨 아래 "브라우저" 칸(`#browser`)에 "에이전트가 이 브라우저를 쓰게 하기" 스위치와 "모든 사이트에서 로그아웃" 만 둔다. 없앤 `/browser` 는 이 칸으로 보낸다([`docs/features/browser/handoff-screen/spec.md`](../../docs/features/browser/handoff-screen/spec.md) REQ9, REQ10) |
+| `/connections` | "연결" 곳의 "외부 서비스 연결". 플러그인 카드와 저장한 로그인을 한 목록으로 보고 끊는다. 위의 "전체", "연결함", "연결 안 함" 필터는 주소의 `filter` 에 남고, "연결하기" 는 대화로 간다([`docs/features/connectors/chat-service-connection/design.md`](../../docs/features/connectors/chat-service-connection/design.md) 의 "PR3 연결 관리 화면"). [`docs/features/connectors/connector/flow.md`](../../docs/features/connectors/connector/flow.md) 의 "연결 뒤 붙이기" 를 따른다. 카드마다 아이콘, 이름, 연결 상태, 설명, 링크, 도구 수와 위험도별 수, 붙인 에이전트 수를 보인다([ADR-20261008 / connector-card](../../docs/adr/ADR-20261008-connector-card.md)) 맨 아래 "브라우저" 칸(`#browser`)에 "에이전트가 이 브라우저를 쓰게 하기" 스위치와 "모든 사이트에서 로그아웃" 만 둔다. 없앤 `/browser` 는 이 칸으로 보낸다([`docs/features/browser/handoff-screen/spec.md`](../../docs/features/browser/handoff-screen/spec.md) REQ9, REQ10) |
 | `/connections/{id}` | 플러그인 하나의 외부 서비스 연결 화면. 머리에 아이콘, 이름, 설명, 링크를 보이고, 계정을 연결하고, 이 연결을 붙인 에이전트를 보인다 |
 | `/connections/oauth/callback` | 단추 연결의 서비스 화면에서 돌아오는 주소. 결과를 그 연결 화면으로 넘긴다([`docs/features/connectors/connector-oauth/design.md`](../../docs/features/connectors/connector-oauth/design.md) 의 「웹 화면」) |
 | `/connections/accountbook` | 옛 주소. `/connections/{id}` 로 넘긴다 |
@@ -51,7 +52,7 @@
 | `/notifications` | 전의 알림 화면 주소. `/` 로 넘긴다([`docs/features/proactive/attention/flow.md`](../../docs/features/proactive/attention/flow.md) 의 "화면(알림)") |
 | `/admin` | 관리자 영역의 첫 화면(요약). 그룹 전체의 최근 7일 실패와 이번 달 사용량 카드 둘. 카드마다 따로 읽는다([`docs/features/admin/admin-area/README.md`](../../docs/features/admin/admin-area/README.md)). 평가 전용 사용자는 두 카드의 합계에서 빠지고 사용량 카드에 「평가」 한 줄로 따로 보인다 |
 | `/admin/quality` | 품질. 첫 칸은 배포 뒤 확인 기록이다. 시각, 계기, 결과, 걸린 시간을 한 줄로, 펼치면 기능별 결과와 까닭을 보인다. 실패 기능은 남겨 둔 평가 대화의 실행 트리(`/admin/quality/executions/{id}`)로 잇는다. "확인 시작", "다시 확인". 둘째 칸은 평가 기록이다. 시각, 고른 묶음, 모델 단계, 결과, 걸린 시간을 한 줄로, 펼치면 묶음 결과와 문항 결과를 보이고, 남긴 대화(`/admin/quality/conversations/{publicId}`, 읽기 전용)와 실행 트리로 잇는다. "지금 돌리기" 는 묶음과 모델 단계를 고르는 작은 창이고, 도는 평가가 있으면 막힌다. 셋째 칸은 시나리오다. 목록에서 시나리오 하나를 골라 "시나리오 시작" 으로 돌리고, 실행을 최근 순으로 보인다. 펼치면 단계마다 상태와 까닭, 기대와 관측 요약을 보이고 남긴 대화로 잇는다. 제품 실패("실패")와 서버 재시작으로 끊긴 실행("끊김"), 판정이나 실행기 오류("실행 오류")를 나눠 보인다([`docs/features/admin/scenario-checks/README.md`](../../docs/features/admin/scenario-checks/README.md)). 평가 사용자가 없거나 덜 준비됐으면 "평가 사용자 준비" 칸을 보인다([`docs/features/admin/agent-quality/design.md`](../../docs/features/admin/agent-quality/design.md)) |
-| `/admin/people` | 사용자 관리 |
+| `/admin/people` | 사용자 관리. 사람마다 오늘 쓴 금액과 하루 한도, 한도 변경([`docs/features/admin/usage-daily-quota/README.md`](../../docs/features/admin/usage-daily-quota/README.md)) |
 | `/admin/agents` | 그룹의 모든 에이전트와 운영 profile 등록 |
 | `/admin/agents/{code}` | 에이전트 하나의 관리. 일반 상세의 절에 「모델」, 「기억 영역」, 「관리」 절이 더해진다 |
 | `/admin/models` | 그룹 모델 설정과 모델 숨김. 개인 구독 범주에는 목록에 없는 모델을 이름으로 추가하는 칸이 있다([`docs/features/admin/claude-model-list/README.md`](../../docs/features/admin/claude-model-list/README.md)) |
@@ -148,11 +149,11 @@
 ### 설정 틀
 
 `/settings`, `/agents`, `/files`, `/dev-docs`, `/tasks`, `/memory` 와 그 아래, 로그인한 `/privacy` 는 설정 틀을 쓴다. 설정 틀은 옆 막대(넓은 화면)와 아래 탭 바(휴대폰) 사이에 놓인다. `/connections` 는 "연결" 곳이라 설정 틀 밖이다.
-어느 경로가 드는지와 묶음 목록은 `web/src/components/shell/settings-area.ts` 가 갖는다. 「대화」 묶음(지난 대화, 예약 작업, 기억)이 있고, 묶음 목록 맨 아래의 「계정」 묶음(이름, 「화면 밝기」 라디오 셋, `ADMIN` 만 「관리자 화면」, 「로그아웃」)은 주소가 없는 줄이라 `settings-account.tsx` 가 목록 안에서 바로 동작하게 그린다.
+어느 경로가 드는지와 묶음 목록은 `web/src/components/shell/settings-area.ts` 가 갖는다. 「대화」 묶음(지난 대화, 예약 작업, 기억)이 있고, 묶음 목록 맨 아래의 「계정」 묶음(이름, `ADMIN` 만 「관리자 화면」, 「로그아웃」)은 주소가 없는 줄이라 `settings-account.tsx` 가 목록 안에서 바로 동작하게 그린다.
 
 - 머리에 「설정」 과 오른쪽 「대화로」 를 둔다. 「대화로」 는 관리자 틀의 「사용 화면으로 돌아가기」 와 같이 늘 `/` 로 간다. 대화가 하나라 마지막 대화를 기억할 까닭이 없다.
 - 넓은 화면은 왼쪽에 묶음 목록, 오른쪽에 본문이다. `/settings` 자체는 「에이전트」 가 골라진 것으로 치고, 그 아래 주소(`/settings/notifications`)는 자기 줄이 골라진다. 실행 하나의 화면은 설정 틀 밖에서 보인다.
-- 좁은 화면은 `/settings` 에서 묶음 목록만, 다른 주소에서는 본문만 보이고 머리 왼쪽의 뒤로 가기가 목록으로 돌아간다. 넓이는 CSS 로만 나눈다.
+- 좁은 화면은 `/settings` 에서 묶음 목록만, 다른 주소에서는 본문만 보이고 머리 왼쪽의 뒤로 가기가 목록으로 돌아간다. 넓이는 CSS 로만 나눈다. 목록이 화면 전체라 면을 칠하지 않고 화면 바탕의 물결이 보이게 둔다. 넓은 화면의 왼쪽 목록은 낮은 면(`muted`)이다.
 - 대화 목록과 알림 구독은 끄지 않는다. 「대화로」 로 돌아갈 때 다시 읽지 않는다.
 - 묶음 목록이 왼쪽에 더 있어 "연결", "할 일" 곳의 화면과는 제목의 왼쪽 끝이 다르다. 본문 폭은 같다.
 
@@ -239,11 +240,13 @@
 | --- | --- |
 | `src/themes/packs/` | 테마 팩 파일. 팩마다 두 밝기의 색과 그림자, 유리, 글자 크기, 모서리, 기본 단추와 입력칸의 높이 |
 | `src/themes/theme-pack.ts` | 팩이 가져야 하는 값의 종류 |
-| `src/themes/default-theme-pack.ts` | 기본 팩의 이름. 지금은 살구 하나다 |
+| `src/themes/default-theme-pack.ts` | 기본 팩의 이름. 물유리다 |
+| `src/themes/appearance.ts` | 계정의 팩과 이 기기의 쿠키로 첫 화면의 팩과 투명도를 정하는 규칙 |
+| `src/components/shell/appearance.tsx` | 지금 보이는 팩과 투명도, 저장 중인 요청. 화면을 옮겨도 남게 화면 틀 위에 둔다 |
 | `src/themes/generated/` | 생성기가 팩 파일에서 만든 CSS 변수와 팩 목록. 커밋하지 않는다 |
 | `src/app/globals.css` | 팩의 변수와 Tailwind 클래스의 연결, 유리 클래스(`.glass`), 움직임, 비서 캐릭터와 에이전트의 색 |
 
-레이아웃이 `<html>` 에 `data-theme-pack` 을 붙여 팩을 고른다. 밝기는 `dark` 클래스가 정한다. 다른 화면 코드는 팩의 이름과 속성을 쓰지 않는다.
+레이아웃이 내 정보의 팩과 쿠키를 읽어 `<html>` 에 `data-theme-pack` 과 `data-transparency` 를 붙이고, 사용자가 고르면 `AppearanceProvider` 가 바로 바꾼다. 팩은 `/api/appearance/` 의 라우트가 계정에 저장한 뒤 쿠키에도 쓰고, 투명도는 쿠키에만 쓴다. 쿠키가 계정과 다르면 화면이 뜬 뒤 한 번 맞춘다. 밝기는 `dark` 클래스가 정한다. 속성은 레이아웃과 `AppearanceProvider`, "화면 모양" 의 미리보기만 쓴다. 다른 화면 코드는 팩의 이름과 속성을 쓰지 않는다.
 개발 서버를 띄운 채 팩을 고쳤으면 `pnpm theme-packs` 로 다시 만든다. 근거는 [ADR-20261224 / theme-packs](adr/ADR-20261224-theme-packs.md) 가 갖는다.
 
 토큰 이름은 shadcn 의 이름 체계를 쓴다. 옛 이름과의 대응표와 근거는 [ADR-023](adr/ADR-023-화면-컴포넌트는-shadcn-ui-를-저장소에-복사해-쓴다.md) 이 갖는다.
@@ -252,8 +255,8 @@
 ## 우리 화면의 정체성
 
 가족이 쓰는 개인형 비서다. 대화가 중심이고 관리 도구처럼 보이지 않게 한다.
-팔레트는 "따뜻한 동반자" 다. 바탕은 살구빛 미색, 주색은 진한 살구빛(`primary`, 라이트 `#B4501F`)이고, 비서가 일하는 중이라는 신호만 청록(`signal`)이 맡는다.
-값은 살구 팩 파일이, 근거는 [ADR-20261203 / warm-palette](adr/ADR-20261203-warm-palette.md) 가 갖는다.
+색은 사용자가 고른 테마 팩이 정하고 기본은 물유리다. 어느 팩이든 토큰을 쓰는 자리는 같다.
+값은 팩 파일이 갖는다. 살구 팩의 근거는 [ADR-20261203 / warm-palette](adr/ADR-20261203-warm-palette.md) 에 있다.
 
 | 토큰 | 쓰는 곳 |
 | --- | --- |
@@ -322,7 +325,7 @@ docs 와 코드 식별자는 원래 이름을 그대로 쓴다.
 
 ## 밝기 모드
 
-설정 「계정」 묶음의 「화면 밝기」 에서 밝게, 어둡게, 기기 설정 셋 중에서 고른다. 고른 값은 그 브라우저에 남는다.
+설정의 "화면 모양" 에 있는 "화면 밝기" 에서 밝게, 어둡게, 기기 설정 셋 중에서 고른다. 고른 값은 그 브라우저에 남는다.
 아무것도 고르지 않았으면 시스템 설정을 따른다.
 
 첫 화면이 밝게 그려졌다가 어둡게 바뀌는 일이 없어야 한다.

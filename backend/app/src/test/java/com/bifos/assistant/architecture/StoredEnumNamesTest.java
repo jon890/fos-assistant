@@ -23,6 +23,7 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.skill.usage.domain.type.SkillUseSource;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
 import com.bifos.assistant.worklog.domain.type.WorkLogKind;
 import com.bifos.assistant.worklog.domain.type.WorkLogResult;
 import java.util.Arrays;
@@ -53,6 +54,7 @@ class StoredEnumNamesTest {
         Map.entry(BindingStatus.class, List.of("PENDING", "READY")),
         Map.entry(UserRole.class, List.of("ADMIN", "MEMBER")),
         Map.entry(ExecutionStatus.class, List.of("RUNNING", "SUCCEEDED", "FAILED", "CANCELLED")),
+        Map.entry(QuotaScope.class, List.of("SHARED", "EVALUATION", "PERSONAL")),
         Map.entry(ModelTier.class, List.of("INSTANT", "MEDIUM", "HIGH", "EXTRA_HIGH", "PRO")),
         Map.entry(
             ExecutionEventType.class,
@@ -69,7 +71,8 @@ class StoredEnumNamesTest {
                 "INTENT_JUDGED",
                 "MODEL_CALL",
                 "MODEL_TURN_END",
-                "LOGIN_KEPT")),
+                "LOGIN_KEPT",
+                "INSTRUCTIONS_SENT")),
         Map.entry(CheckTrigger.class, List.of("MANUAL", "SCHEDULED", "EVENT", "BRIEFING", "KNOWLEDGE_SEED", "MEMORY_ORGANIZE", "TASK_SUGGEST", "PROFILE_SEED")),
         Map.entry(CheckStatus.class, List.of("RUNNING", "SUCCEEDED", "FAILED", "STOPPED")),
         Map.entry(CheckOutcome.class, List.of("FINDINGS", "NOTHING_NEW", "INVALID_RESULT")),

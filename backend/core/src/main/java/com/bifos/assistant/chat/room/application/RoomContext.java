@@ -24,6 +24,8 @@ import com.bifos.assistant.shared.util.ExternalData;
 import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.usage.responsetime.domain.PrepPart;
+import com.bifos.assistant.usage.responsetime.domain.PrepTimer;
 import com.bifos.assistant.usage.execution.infra.ConversationSessionExecutions;
 import com.bifos.assistant.usage.execution.application.LostRunRelease;
 import com.bifos.assistant.usage.execution.application.ModelAskRuns;
@@ -102,14 +104,16 @@ public class RoomContext {
      * <p>알림 줄 저장과 session 바꾸기는 한 트랜잭션이고, 루트가 요약한 session 그대로일 때만 한다. 그 사이 다른 쪽이 먼저 넘겼으면 이 요약을
      * 버리고 저장된 session 을 따른다. 요약이 실패하면 아무것도 바꾸지 않는다.
      *
+     * @param evaluation 품질 평가가 연 turn 이 부른다. 요약 실행도 평가로 적어 하루 한도에서 뺀다
      * @param publish 저장한 알림 줄을 열린 화면에 알린다. 그 일은 {@code chat.turn} 이 갖는다
      */
-    public void rollIfNewDay(CurrentUser user, Agent agent, Conversation conversation, Consumer<ChatMessage> publish) {
+    public void rollIfNewDay(CurrentUser user, Agent agent, Conversation conversation, boolean evaluation, Consumer<ChatMessage> publish) {
         if (conversation.purpose() != ConversationPurpose.ROOM || !crossedDay(conversation)) {
             return;
         }
         // 옛 루트에 성공한 실행이 없으면 앞 요약이 아직 Hermes session 에 닿지 않았다. 요청에 함께 넣어 잃지 않게 한다.
-        Optional<String> summary = summarize(user, agent, conversation, carried(conversation));
+        Optional<String> previous = carried(conversation);
+        Optional<String> summary = PrepTimer.timed(PrepPart.SUMMARY, () -> summarize(user, agent, conversation, previous, evaluation));
         if (summary.isEmpty()) {
             return;
         }
@@ -221,16 +225,16 @@ public class RoomContext {
      * 붙기 때문이다(ADR-20261204 / memory-auto-save). 대화의 에이전트로 돌고 범주와 단계는 사람 없는 실행과 같다(Claude 구독 스펙 REQ18).
      */
     private Optional<String> summarize(
-        CurrentUser user, Agent agent, Conversation conversation, Optional<String> previous) {
+        CurrentUser user, Agent agent, Conversation conversation, Optional<String> previous, boolean evaluation) {
         AgentExecution execution = null;
         try {
             StartedModelExecution<AgentExecution> started;
             try {
                 started = modelExecutionStart.start(user, agent,
                     current -> modelTiers.resolveAutomatic(user, conversation, current, null),
-                    (current, resolved) -> executions.startDetached(user, current, resolved.choice(), resolved.tier()));
+                    (current, resolved) -> executions.startDetached(user, current, resolved.choice(), resolved.tier(), resolved.quotaScope(evaluation)));
             } catch (ModelResolutionFailure failure) {
-                execution = executions.startDetached(user, agent, ModelChoice.defaults(), null);
+                execution = executions.startDetached(user, agent, ModelChoice.defaults(), null, null);
                 throw failure.failure();
             }
             execution = started.execution();

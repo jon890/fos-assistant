@@ -127,21 +127,21 @@ type ScreenBarContext = {
 stageLine({ need, siteName, changed, doneLabel }) → string
 ```
 
-정해 둔 글은 지금 카드 제목(`HANDOFF_TEXT[need].title`)에서 `「내 브라우저」에서` 머리말을 뺀 문장 앞에 사이트 이름을 둔다.
+정해 둔 글은 종류마다 할 일을 말하는 아래 글이고 앞에 사이트 이름을 둔다.
 
 | `need` | 글 |
 | --- | --- |
-| `CAPTCHA` | {사이트} 보안 확인을 풀어 주세요 |
-| `DEVICE_CHECK` | {사이트} 기기 인증을 해 주세요 |
-| `BOT_CHECK` | {사이트} 자동 접속 확인을 풀어 주세요 |
-| `UNEXPECTED_PAGE` | {사이트} 화면을 확인해 주세요 |
+| `CAPTCHA` | {사이트}에서 그림 글자를 넣어 주세요 |
+| `DEVICE_CHECK` | {사이트}에서 본인 인증을 마쳐 주세요 |
+| `BOT_CHECK` | {사이트}에서 사람 확인 칸을 눌러 주세요 |
+| `UNEXPECTED_PAGE` | {사이트}에서 비서의 설명을 보고 필요한 것을 해 주세요 |
 | `PAYMENT` | {사이트}에서 결제해 주세요 |
 | `PAYMENT_AUTH` | {사이트}에서 결제 인증을 마쳐 주세요 |
 | `TAB_CHECK` | {사이트}에 열린 탭을 확인해 주세요 |
-| `HUMAN_STEP` | {사이트}에서 마지막 단계를 직접 해 주세요 |
+| `HUMAN_STEP` | {사이트}에서 마지막 단추를 직접 눌러 주세요 |
 | `HUMAN_BROWSER` | 직접 쓰는 동안 비서가 멈췄어요. 마치면 돌려주세요 |
 
-사이트 이름은 지금 "다 했어요" 글이 쓰는 이름(`HandoffSiteNames.of`)을 목록을 읽은 때 정한 값이다(DECISION30). 플러그인이 낸 넘기기는 그 값이 플러그인 이름(`connectorTitle`)이라 1번에서 웹이 바로 쓴다. Control Plane 이 낸 넘기기(`connectorId` 가 Control Plane 의 값. 화면 조작의 사람 몫 단추와 사람이 쥔 브라우저)는 그 값을 탭 주소로 정해 웹이 알 수 없다. 그래서 1번은 이 경우 이름 없이 글만 보이고(예: "마지막 단계를 직접 해 주세요"), 4번부터 넘기기 응답의 `siteName` 으로 붙인다(DECISION6). 스펙 REQ11 과 다른 것은 4번 전까지의 이 두 경우뿐이다.
+사이트 이름은 지금 "다 했어요" 글이 쓰는 이름(`HandoffSiteNames.of`)을 목록을 읽은 때 정한 값이다(DECISION30). 플러그인이 낸 넘기기는 그 값이 플러그인 이름(`connectorTitle`)이라 1번에서 웹이 바로 쓴다. Control Plane 이 낸 넘기기(`connectorId` 가 Control Plane 의 값. 화면 조작의 사람 몫 단추와 사람이 쥔 브라우저)는 그 값을 탭 주소로 정해 웹이 알 수 없다. 그래서 1번은 이 경우 이름 없이 글만 보이고(예: "마지막 단추를 직접 눌러 주세요"), 4번부터 넘기기 응답의 `siteName` 으로 붙인다(DECISION6). 스펙 REQ11 과 다른 것은 4번 전까지의 이 두 경우뿐이다.
 주소가 바뀌었으면 "화면이 바뀌었어요. 다 마치셨으면 {왼쪽 단추 이름}를 눌러 주세요" 다. 지금 왼쪽 단추 이름("다 했어요", "결제했어요", "인증을 마쳤어요", "돌려주기")이 모두 모음으로 끝나 조사는 "를" 이고, 받침 있는 이름이 생기면 같은 함수가 "을" 을 고른다.
 
 ### 진입점마다 단추(REQ4)
@@ -175,7 +175,7 @@ entry = { kind: "handoff"; handoff } | { kind: "login"; doneLabel; busy }
 3. 그 글은 `ConnectorActionBodies` 가 봉인해 넘기기의 새 컬럼에 둔다. `BrowserLoginRequester.requestLogin` 의 경로마다 이렇게 한다
    - 새 `LOGIN` 넘기기 줄을 적는다(사이트 연결 탭에서 적는 경우 포함): 그 글을 둔다
    - 같은 실행과 탭의 열린 카드를 가리킨다(`dedupe_key`): 앞 글을 둔다. 같은 일이 같은 화면을 다시 알린 것이다
-   - 같은 대화의 같은 사이트의 열린 카드를 다시 쓴다(`openCard` 와 `touch`): 새 글로 덮는다. 새 글이 없으면 앞 글을 지운다. 다른 실행이 다시 쓰는 카드에 앞 실행의 안내가 남지 않게 한다
+   - 같은 사이트의 열린 카드를 새 카드로 바꾼다: 새 카드에 새 글을 둔다. 앞 카드의 글은 옮기지 않는다
    - 다시 로그인으로 넘기기 줄을 적지 않는다: 글을 버린다
 4. 넘기기 응답 `HandoffView` 에 `guide`(nullable)와 `siteName`(nullable)을 더한다. 플러그인 넘기기는 `siteName` 을 null 로 두고 웹이 `connectorTitle` 을 쓴다(DECISION6). Control Plane 이 낸 넘기기만 채운다
    - 읽기 트랜잭션(`ConnectorHandoffs.open`, `readOnly`) 안에서는 CDP 없이 정할 수 있는 값만 채운다. 사이트 연결 인자의 사이트(`ServiceConnectArgs.site` 의 `LoginSites.name`)가 그것이다
@@ -191,7 +191,7 @@ entry = { kind: "handoff"; handoff } | { kind: "login"; doneLabel; busy }
 ### 웹의 비서 글(4번)
 
 - `guide` 가 있으면 한 줄 자리에 그 글을 두 줄까지(`line-clamp-2`) 보이고 그 위에 작게 "비서의 안내" 를 둔다. 글은 Markdown 없이 텍스트로만 그린다([ADR-009](../../../../web/docs/adr/ADR-009-에이전트의-답은-신뢰하지-않는-글로-그린다.md), rule-57 보다 엄격하다)
-- 그 아래 작은 글은 넘기기 종류(`guide` 가 있을 때만, `stageKind(need)` 의 표: 로그인, 보안 확인, 기기 인증, 자동 접속 확인, 화면 확인, 결제, 결제 인증, 탭 확인, 마지막 단계)와 지금 탭의 `site` 다. `site` 는 `guide` 가 없어도 보이고 `tabs` 사건마다 바뀐다(DECISION21, DECISION30). 받은 `site` 가 null 이면(IP 주소, 공개 접미사 아래가 아닌 호스트, `about:blank` 처럼 `LoginSites.site` 가 정하지 못하는 주소) 같은 자리에 "주소를 확인할 수 없어요" 를 보인다(DECISION10)
+- 그 아래 작은 글은 넘기기 종류(`guide` 가 있을 때만, `stageKind(need)` 의 표: 로그인, 보안 확인, 본인 인증, 사람 확인, 화면 확인, 결제, 결제 인증, 탭 확인, 마지막 단추)와 지금 탭의 `site` 다. `site` 는 `guide` 가 없어도 보이고 `tabs` 사건마다 바뀐다(DECISION21, DECISION30). 받은 `site` 가 null 이면(IP 주소, 공개 접미사 아래가 아닌 호스트, `about:blank` 처럼 `LoginSites.site` 가 정하지 못하는 주소) 같은 자리에 "주소를 확인할 수 없어요" 를 보인다(DECISION10)
 - `siteName` 이 있으면 정해 둔 글에 그 이름을 붙인다(DECISION6)
 - 카드 제목, 알림, "다 했어요" 글은 바꾸지 않는다(DECISION22)
 
@@ -210,7 +210,7 @@ entry = { kind: "handoff"; handoff } | { kind: "login"; doneLabel; busy }
 - 스위치는 지금 `AgentControlSwitch` 다
 - "모든 사이트에서 로그아웃" 은 브라우저가 있을 때(`exists`)만 누를 수 있다. 확인 창(`DeleteBrowserDialog`)의 설명은 지금 글("로그인한 사이트에서 모두 로그아웃돼요. 저장한 로그인은 남아요.")이고, 확인하면 `DELETE /api/v1/browser` 다. 지금 "지우기" 와 같은 API 라 서버는 바뀌지 않는다
 - `/browser` 페이지는 `redirect("/connections#browser")` 하나만 남긴다. 검색어(`url`, `tab`)는 버린다
-- 알림 줄: 서버 `ConversationBrowserRefusals` 의 `USER_OFF` 글 끝을 `[브라우저 설정](/connections#browser)` 로 바꾼다. 비서 도구 거절 결과의 `link`(`BrowserToolAccess.refusal` 의 `/browser`)도 `/connections#browser` 로 바꾼다. 비서가 이 링크를 사용자에게 옮겨 쓸 수 있다. 웹 `system-line-link.ts` 는 새 끝맺음과 이미 저장된 옛 끝맺음(`[내 브라우저 설정](/browser)`) 둘 다 `/connections#browser` 의 "브라우저 설정" 단추로 그린다
+- 알림 줄: 서버 `ConversationBrowserRefusals` 의 `USER_OFF` 글 끝을 `[브라우저 설정](/connections#browser)` 로 바꾼다. 비서 도구 거절 결과의 `link`(`BrowserToolAccess.refusal` 의 `/browser`)도 `/connections#browser` 로 바꾼다. 비서가 이 링크를 사용자에게 옮겨 쓸 수 있다. 웹 `system-line-link.ts` 는 이 끝맺음을 "브라우저 설정" 단추로 그린다. 이미 저장된 옛 끝맺음(`[내 브라우저 설정](/browser)`)은 바꾸지 않고 글자 그대로 보인다
 - 지우는 것: `settings-area.ts` 의 "내 브라우저" 줄, `connector-catalog.tsx` 머리의 링크, `place-of.ts` 의 `/browser`, `user-browser-panel.tsx`, `browser-screen-toolbar.tsx`, `screen-scroll-controls.tsx`, `use-screen-fullscreen.ts`, `handoffBrowserHref`, `PAGE_HEADS.browser`
 
 ## 넘기기 전에 열린 사이트 확인 창
@@ -250,9 +250,9 @@ flowchart TD
 | 휴대폰에서 이력 칸을 넣은 채 화면이 내려갔다(단추, 서버가 넘기기를 닫음) | `ScreenStage` 가 마운트 해제 때 자기 칸이 지금 칸이면 뺀다(위 "Esc 와 뒤로 가기") |
 | 비서 글에 사이트가 시킨 가짜 안내가 들어왔다 | "비서의 안내" 표시와 사이트 주소로 사람이 알아본다(DECISION19). 서버는 길이만 자르고 내용으로 막지 않는다 |
 | 3번을 배포했는데 웹이 옛것이다 | 새 칸을 읽지 않을 뿐 동작은 같다. 웹 PR 은 서버 PR 이 배포된 뒤 낸다 |
-| 2번 전에 옛 알림 줄의 `/browser` 를 누른다 | 지금 화면이 열린다. 2번 뒤에는 브라우저 칸으로 간다 |
+| 옛 알림 줄의 `/browser` 끝맺음 | 단추로 그리지 않고 글자 그대로 보인다. `/browser` 주소를 직접 열면 브라우저 칸으로 간다 |
 
-머지 순서: 2번은 1번이 만든 무대 모드 위에서 도구 줄 꼴을 지우므로 1번 다음이다. 배포는 서로 기다리지 않는다. 2번의 서버 글과 웹 단추는 같은 PR 이라 함께 나간다(옛 글도 웹이 읽는다). 3번이 배포된 뒤 4번을 낸다.
+머지 순서: 2번은 1번이 만든 무대 모드 위에서 도구 줄 꼴을 지우므로 1번 다음이다. 배포는 서로 기다리지 않는다. 2번의 서버 글과 웹 단추는 같은 PR 이라 함께 나간다. 3번이 배포된 뒤 4번을 낸다.
 
 [브라우저 화면 하나 설계](../browser-single-screen/design.md) 의 PR2 가 화면 사건에 `screen` 을 더하고 `tabs` 와 넘기기의 `tab` 을 없앤다. `tabs` 사건과 Control Plane 넘기기의 `tab` 은 그 뒤의 브라우저 PR 이 지웠으므로, 아래와 위의 `tabs` 항목 `site` 는 지금 `screen` 사건의 `site` 로 읽는다. 그 PR 과 이 기능의 1번, 3번은 원격 화면의 같은 부품을 고친다. 어느 쪽이 먼저 머지되든 나중 PR 이 아래로 맞춘다.
 
@@ -272,7 +272,7 @@ flowchart TD
 | REQ7 | 서버 단위 테스트: 자르기(40자, 41자, 줄바꿈, 서식 문자, 빈 글), 봉인과 풀기, 본문 지우기, `requestLogin` 경로마다의 글(새 줄, 같은 실행과 탭, 다른 실행이 다시 쓰는 카드). `McpBrowserTabToolsTest`: `message` 가 있는 호출과 없는 호출이 모두 통과하고 다른 인자와 문자열이 아닌 `message` 는 거절. `HandoffViewSites` 단위 테스트: CDP 실패와 꺼진 브라우저에서 null. `ConnectorHandoffEndpointTest`: 응답의 `guide` 와 Control Plane 넘기기의 `siteName`, 읽기 트랜잭션 밖에서 탭 주소를 읽는지. `BrowserScreenTabs` 단위 테스트: `site`. 계약 테스트는 지금 계약 검사가 본다. 웹 브라우저 테스트: "비서의 안내", 두 줄 자르기, 넘기기 종류와 사이트, `site` 가 null 일 때 "주소를 확인할 수 없어요", `guide` 가 없을 때 정해 둔 글. 품질 묶음 `in-chat-login` 에 비서가 로그인 알림에 안내 글을 쓰는지 보는 문항을 더한다 |
 | REQ8 | `browser-card.spec.ts`: 보기 화면의 한 줄과 "닫기", "직접 할게요", 가져간 뒤 "돌려주기" 와 모바일 그림 단추, 화면 누름의 확인 줄, Esc 는 묻지 않고 닫는다 |
 | REQ9 | 브라우저 테스트: 설정 묶음과 연결 화면 머리에 "내 브라우저" 가 없고 `/browser?tab=x` 가 `/connections#browser` 로 간다 |
-| REQ10 | 브라우저 테스트(`connections` 화면): 칸에 스위치와 로그아웃만 있고 확인 뒤 지우기 요청이 간다. 서버 단위 테스트: 꺼 둔 때의 알림 줄 글과 비서 도구 거절의 `link`. 웹 단위 테스트: 옛 끝맺음과 새 끝맺음의 링크 |
+| REQ10 | 브라우저 테스트(`connections` 화면): 칸에 스위치와 로그아웃만 있고 확인 뒤 지우기 요청이 간다. 서버 단위 테스트: 꺼 둔 때의 알림 줄 글과 비서 도구 거절의 `link`. 웹 단위 테스트: 줄 끝맺음의 링크 |
 | REQ11 | 단위 테스트: `stageLine` 의 정해 둔 글 표 전부와 사이트 이름이 없을 때. 브라우저 테스트: 로그인 화면의 한 줄이 카드 제목과 같다 |
 
 plan 이 볼 항목(재검 verify 의 비차단 지적):
@@ -309,9 +309,9 @@ plan 이 볼 항목(재검 verify 의 비차단 지적):
 | DECISION3 | 비서 글을 둘 칸 | 넘기기 줄에 새 봉인 컬럼 `handoff_guide` 를 둔다. 지금 `handoff_note` 컬럼을 쓰지 않는다 | 작성자 | 맡긴 일의 결과 판정(`TaskSignals.handoffNote`, `TaskOutcomeJudge`)이 `handoff_note` 가 있으면 "비서가 주문서에 닿지 못해 넘겼다" 로 읽어, 로그인 줄에 같은 컬럼을 쓰면 그 판정이 틀어진다. 또 `note` 에는 Control Plane 이 정한 확인 안내와 구매 화면의 비서 글이 섞여 있어 "비서의 안내" 를 붙일지 정할 수 없고, 카드에도 보인다. 비서 글은 화면 한 줄에만 쓴다(스펙 DECISION22) |
 | DECISION4 | Esc 를 받는 자리 | 창의 붙잡기 단계에서 맨 위 화면이 받고 사건을 멈춘다. 다른 창, 확인 창, 메뉴가 열려 있으면 넘긴다 | 작성자 | 스펙 DECISION37 의 "어디서 누르든" 은 입력창의 Esc 도 포함한다. 거품 단계에서 막으면 풀이 예외(`escapeOnlyClosedTooltip`)가 막힌 Esc 도 대화 화면에 넘겨 답이 멈출 수 있다 |
 | DECISION5 | 결정이 바뀔 때 고칠 곳 | 단추의 뜻은 `handoff-stage.ts` 의 `stageActions`, Esc 는 `use-screen-escape.ts` 한 곳에 둔다 | 작성자 | 스펙 DECISION35, DECISION37 은 코디네이터가 대신 정해 사용자 확인을 기다린다. 값이 바뀌어도 그 파일과 그 단위 테스트만 고친다 |
-| DECISION6 | Control Plane 이 낸 넘기기의 정해 둔 글 | 1번은 사이트 이름 없이 정해 둔 글만 보인다(예: "마지막 단계를 직접 해 주세요"). 3번(서버)이 넘기기 응답에 `siteName` 을 더하고 4번(웹)부터 붙인다. 플러그인이 낸 넘기기는 1번부터 이름이 붙는다 | 코디네이터 대리 2026-12-10 | 밤사이 대신 정했고 아침에 사용자 확인을 받는다. 사람 몫 단추와 사람이 쥔 브라우저의 넘기기는 "다 했어요" 글의 사이트 이름을 서버가 탭 주소로 정해 웹이 모른다. 플러그인 이름 "에이전트의 브라우저 조작" 을 붙이면 문장이 어색하다. 서버 PR 을 앞에 두면 휴대폰 화면이 늦어져 스펙 DECISION20 의 뜻과 어긋난다. 스펙 REQ11 과 다른 점은 4번 전까지의 이 두 경우뿐이다 |
+| DECISION6 | Control Plane 이 낸 넘기기의 정해 둔 글 | 1번은 사이트 이름 없이 정해 둔 글만 보인다(예: "마지막 단추를 직접 눌러 주세요"). 3번(서버)이 넘기기 응답에 `siteName` 을 더하고 4번(웹)부터 붙인다. 플러그인이 낸 넘기기는 1번부터 이름이 붙는다 | 코디네이터 대리 2026-12-10 | 밤사이 대신 정했고 아침에 사용자 확인을 받는다. 사람 몫 단추와 사람이 쥔 브라우저의 넘기기는 "다 했어요" 글의 사이트 이름을 서버가 탭 주소로 정해 웹이 모른다. 플러그인 이름 "에이전트의 브라우저 조작" 을 붙이면 문장이 어색하다. 서버 PR 을 앞에 두면 휴대폰 화면이 늦어져 스펙 DECISION20 의 뜻과 어긋난다. 스펙 REQ11 과 다른 점은 4번 전까지의 이 두 경우뿐이다 |
 | DECISION7 | 등록 도메인을 정하는 곳 | 서버가 화면 사건의 탭마다 `site` 로 준다 | 작성자 | 웹에는 공용 접미사 목록이 없다. 서버는 `LoginSites` 로 이미 정한다 |
-| DECISION8 | 알림 줄의 링크 글 | 새 줄은 `[브라우저 설정](/connections#browser)` 이고, 이미 저장된 옛 줄도 웹이 같은 곳으로 보낸다 | 작성자 | 줄은 대화 기록이라 고치지 않는다. "내 브라우저" 화면이 없어져 그 이름을 쓰지 않는다 |
+| DECISION8 | 알림 줄의 링크 글 | 새 줄은 `[브라우저 설정](/connections#browser)` 이다. 이미 저장된 옛 줄의 링크는 바꾸지 않는다 | 작성자 | 줄은 대화 기록이라 고치지 않고, 하위 호환을 만들지 않으므로 웹에 옛 끝맺음을 읽는 코드를 두지 않는다. "내 브라우저" 화면이 없어져 그 이름을 쓰지 않는다 |
 | DECISION9 | 스펙 PR3 의 나눔 | 서버 PR 과 웹 PR 둘로 낸다 | 작성자 | 저장소 규칙이 기능을 backend PR 다음 web PR 로 나눈다(AGENTS.md "머지는 PR 로 한다"). 서버 칸은 더하기만 해 웹 없이 먼저 나가도 동작이 같다 |
 | DECISION10 | 사이트 주소를 정하지 못했을 때 | 빈칸 대신 같은 자리에 "주소를 확인할 수 없어요" 를 보인다 | 코디네이터 대리 2026-12-10 | 밤사이 대신 정했고 아침에 사용자 확인을 받는다. 독립 verify 가 찾은 빈칸이다. IP 주소나 내부 호스트처럼 등록 도메인을 정하지 못하는 주소가 가장 의심해야 할 페이지라, 빈칸으로 두면 가짜 페이지를 알아보는 장치(스펙 DECISION19)가 가장 필요한 때 꺼진다. 화면 글이라 되돌리기 쉽다 |
 

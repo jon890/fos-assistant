@@ -4,6 +4,7 @@ import {
   FakeToss,
   emptyHoldings,
   credentials,
+  record,
   expectFailure,
   json,
   tool,
@@ -321,7 +322,7 @@ describe("get_buying_power", () => {
     await run(fake, server, async (client) => {
       const first = await tool(client, "get_buying_power", { currency: "KRW" });
       expect(first.body.currency).toBe("x".repeat(64));
-      expect((first.body.result as any).buyingPower.currency).toBe(
+      expect(record(record(first.body.result).buyingPower).currency).toBe(
         "x".repeat(80),
       );
       await expectFailure(

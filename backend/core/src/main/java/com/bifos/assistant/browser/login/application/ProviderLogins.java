@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginCardMarks;
 import com.bifos.assistant.browser.login.application.dto.OfferedProvider;
@@ -31,6 +32,7 @@ public class ProviderLogins {
 
     private final BrowserLogins logins;
     private final BrowserLoginDriver driver;
+    private final LoginJudging judging;
     private final ProviderSteps steps;
     private final LoginCards cards;
     private final SavedLogins savedLogins;
@@ -46,23 +48,30 @@ public class ProviderLogins {
      * @throws ApiException 같은 넘기기에 요청이 진행 중이면 {@code BROWSER_LOGIN_BUSY}, 카드가 닫혔으면 {@code CONVERSATION_NOT_FOUND}, 사람이 쥐고
      * 있으면 {@code BROWSER_HUMAN_HELD}
      */
-    public LoginCardState method(Long userId, UUID key, String stuckTab, String choiceId) {
-        LoginEntry entry = logins.lockedLoginEntry(userId, key);
+    public LoginCardState method(BrowserKey browserKey, UUID key, String stuckTab, String choiceId) {
+        LoginEntry entry = logins.lockedLoginEntry(browserKey, key);
         try {
             Instant now = clock.instant();
             entry.retainedAt = now;
             if (entry.finished) {
                 return LoginCards.state(entry, null);
             }
+            if (entry.reenter) {
+                // 저장할 값을 다시 받는 동안은 화면을 다시 판단하지 않는다. 판단이 끝을 보면 값을 받기 전에 로그인을 마쳐 저장하지 못한다
+                entry.refusedReason = null;
+                return LoginCards.reenter(entry);
+            }
             if (entry.provider != null) {
-                return LoginCards.state(entry, driver.judge(userId, entry.working(), entry.progress).form());
+                // 이미 간편 로그인을 따라가는 중이다. 다시 누르지 않고 지금 카드를 읽은 것과 같은 카드를 돌려준다
+                return BrowserLogins.refusal(entry, shown(entry, browserKey));
             }
             entry.unfilled = false;
             entry.unpressed = null;
+            entry.refusedReason = null;
             List<OfferedProvider> shown = LoginJudging.offered(entry, entry.shown);
             List<LoginMethod.Option> options = shown.stream().map(OfferedProvider::option).toList();
             Optional<OfferedProvider> picked = shown.stream().filter(each -> each.choice().id().equals(choiceId)).findFirst();
-            if (entry.tab == null && !cards.openTab(entry, userId, stuckTab)) {
+            if (entry.tab == null && !cards.openTab(entry, browserKey, stuckTab)) {
                 entry.step = LoginStep.UNKNOWN;
                 LoginCardState unopened = new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.UNKNOWN, List.of(), null, stuckTab);
                 if (picked.isEmpty()) {
@@ -75,7 +84,7 @@ public class ProviderLogins {
             }
             Optional<LoginMethod.Option> chosen = picked.map(OfferedProvider::option);
             int before = entry.presses;
-            Optional<Judged> pressed = chosen.or(() -> remembered(userId, entry, shown, choiceId))
+            Optional<Judged> pressed = chosen.or(() -> remembered(browserKey, entry, shown, choiceId))
                 .flatMap(option -> steps.press(entry, option, options, true, chosen.isPresent()));
             if (pressed.isPresent()) {
                 entry.recordHumanActivity(now);
@@ -85,13 +94,14 @@ public class ProviderLogins {
             // 같은 글의 단추가 없거나 누르지 못했다. 기억한 방식으로 왔어도 이 흐름에서는 선택지를 다시 보인다(스펙 REQ21)
             entry.methodMissing = true;
             if (picked.isPresent()) {
-                return refused(entry, userId, picked.get().choice().name());
+                return refused(entry, browserKey, picked.get().choice().name());
             }
-            Judged judged = driver.judge(userId, entry.tab, entry.progress);
+            Judged judged = driver.judge(browserKey, entry.tab, entry.progress);
             entry.step = judged.step();
             LoginCardState state = LoginCards.state(entry, judged.form());
-            return judged.form() == null ? state
-                : cards.offer(userId, entry.site, state, judged.form(), entry.progress.submitted().isPresent(), LoginJudging.providers(entry, entry.shown), true);
+            // 선택지를 바로 다시 보이려고 새 판단을 기다리지 않는다
+            return judged.form() == null ? state : judging.formCard(entry, judged.form(),
+                cards.offer(browserKey, entry.site, state, judged.form(), entry.progress.submitted().isPresent(), LoginJudging.providers(entry, entry.shown), true));
         } finally {
             entry.lock.unlock();
         }
@@ -102,11 +112,20 @@ public class ProviderLogins {
      * 사람이 고른 단추를 누르지 못한 카드다. 앞 판단은 멈춘 탭이나 누르기 전 화면의 것이라 잊고 지금 로그인 탭을 다시 판단한다. 그 판단이 끝날 때까지 카드는 안내와 큰
      * "화면 열기", 읽는 중 표시만 보인다.
      */
-    private LoginCardState refused(LoginEntry entry, Long userId, String name) {
+    private LoginCardState refused(LoginEntry entry, BrowserKey browserKey, String name) {
         entry.shown = null;
         entry.unpressed = name;
         entry.viewed = new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.JUDGING, List.of(), null, null).withUnpressed(name);
-        entry.viewed = logins.viewTab(entry, userId);
+        return shown(entry, browserKey);
+    }
+
+
+    /**
+     * 누르지 않고 돌려줄 지금 탭의 카드다. 카드 읽기와 같은 길로 만들어, 탭이 다른 사이트로 옮겨 갔으면 그 사이트의 칸을 원래 사이트 이름으로 보이지 않는다. 다른 요청이 잠금을 쥔 동안의
+     * 읽기도 이 카드를 받는다.
+     */
+    private LoginCardState shown(LoginEntry entry, BrowserKey browserKey) {
+        entry.viewed = logins.viewTab(entry, browserKey);
         return entry.viewed;
     }
 
@@ -115,8 +134,8 @@ public class ProviderLogins {
      * 기억한 방식의 번호면 지금 판단의 선택지 가운데 같은 제공자 단추다. 둘 다 제공자 등록 도메인이 있으면 그것으로, 옛 기록이면 글로 찾는다. 단추 글이
      * 바뀌어도 같은 제공자면 지금 화면의 글로 누른다(설계 DECISION41). 판단에 그 단추가 없으면 기억한 글 그대로 누르기를 해 본다.
      */
-    private Optional<LoginMethod.Option> remembered(Long userId, LoginEntry entry, List<OfferedProvider> shown, String choiceId) {
-        return savedLogins.method(userId, entry.site).filter(known -> LoginCards.method(known.name(), known.label()).id().equals(choiceId))
+    private Optional<LoginMethod.Option> remembered(BrowserKey browserKey, LoginEntry entry, List<OfferedProvider> shown, String choiceId) {
+        return savedLogins.method(browserKey.userId(), entry.site).filter(known -> LoginCards.method(known.name(), known.label()).id().equals(choiceId))
             .map(known -> shown.stream().filter(each -> known.sameProvider(each.site(), each.choice().label())).findFirst()
                 .map(OfferedProvider::option).orElseGet(() -> new LoginMethod.Option(known.name(), known.label(), known.providerSite())));
     }

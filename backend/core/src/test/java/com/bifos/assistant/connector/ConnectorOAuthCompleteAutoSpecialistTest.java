@@ -1,7 +1,7 @@
 package com.bifos.assistant.connector;
 
 import com.bifos.assistant.connector.connection.application.ConnectionReadyFollowUps;
-import com.bifos.assistant.connector.connection.application.SpecialistAgentCreator;
+import com.bifos.assistant.connector.connection.application.ConnectionAttachments;
 import com.bifos.assistant.connector.connection.application.port.ConnectionLifecycleListener;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -29,17 +29,17 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
-/** 단추 연결의 돌아오기가 연결을 만들었을 때만 전문 에이전트를 저절로 붙이는지 본다(docs/features/connectors/connector/flow.md 의 「연결 뒤 전문 에이전트에 붙이기」). */
+/** 단추 연결의 돌아오기가 연결을 만들었을 때만 저절로 붙이는지 본다(docs/features/connectors/connector/flow.md 의 「연결 뒤 붙이기」). */
 class ConnectorOAuthCompleteAutoSpecialistTest {
     private static final CurrentUser MEMBER = new CurrentUser(7L, "member@example.com", "사용자", 1L, UserRole.MEMBER);
     private static final String BODY = "{\"state\":\"s\",\"code\":\"c\",\"error\":null,\"setupAction\":null}";
 
     private final ConnectorOAuthFlows flows = mock(ConnectorOAuthFlows.class);
-    private final SpecialistAgentCreator specialists = mock(SpecialistAgentCreator.class);
+    private final ConnectionAttachments attachments = mock(ConnectionAttachments.class);
     private final CurrentUserProvider currentUser = mock(CurrentUserProvider.class);
     private final ConnectionLifecycleListener lifecycle = mock(ConnectionLifecycleListener.class);
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new ConnectorOAuthController(
-        flows, new ConnectionReadyFollowUps(specialists, List.of(lifecycle)), currentUser))
+        flows, new ConnectionReadyFollowUps(attachments, List.of(lifecycle)), currentUser))
         .setControllerAdvice(new GlobalExceptionHandler())
         .alwaysExpect(ConnectorsContract.matches())
         .build();
@@ -55,7 +55,7 @@ class ConnectorOAuthCompleteAutoSpecialistTest {
     @DisplayName("연결을 만들었으면 그 플러그인으로 붙이고, 붙이지 못해도 결과는 연결 완료 그대로다")
     void attachesAfterConnectedAndKeepsOutcome() throws Exception {
         when(flows.complete(MEMBER, "s", "c", null, null)).thenReturn(ConnectorOAuthCompletion.of(Outcome.CONNECTED, "demo-notes"));
-        when(specialists.createIfUnbound(MEMBER, "demo-notes")).thenReturn(AutoSpecialistResult.failed("AGENT_LIMIT_REACHED"));
+        when(attachments.attachReady(MEMBER, "demo-notes")).thenReturn(AutoSpecialistResult.failed("AGENT_LIMIT_REACHED"));
 
         mvc.perform(post("/api/v1/connections/oauth/complete").contentType(MediaType.APPLICATION_JSON).content(BODY))
             .andExpect(status().isOk())
@@ -63,7 +63,7 @@ class ConnectorOAuthCompleteAutoSpecialistTest {
             .andExpect(jsonPath("$.connectorId").value("demo-notes"))
             .andExpect(jsonPath("$.autoSpecialist").doesNotExist());
 
-        verify(specialists).createIfUnbound(MEMBER, "demo-notes");
+        verify(attachments).attachReady(MEMBER, "demo-notes");
         // 붙이기 다음에 연결 준비를 알려 그 플러그인의 정기 작업을 만든다(ADR-20261130 / plugin-routines)
         verify(lifecycle).ready(MEMBER, "demo-notes");
     }
@@ -78,7 +78,7 @@ class ConnectorOAuthCompleteAutoSpecialistTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.outcome").value("DENIED"));
 
-        verify(specialists, never()).createIfUnbound(any(), any());
+        verify(attachments, never()).attachReady(any(), any());
         verify(lifecycle, never()).ready(any(), any());
     }
 }

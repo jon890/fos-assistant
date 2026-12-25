@@ -88,8 +88,8 @@ profile 이 자기 credential 을 가지려면 둘 중 하나가 있어야 한�
 
 v0.23.5 의 결함이고 v0.23.6 에서 고쳐졌다. 지금은 한 스레드만 플러그인을 읽고 나머지는 최대 10초 기다리며, 기다리다 포기한 쪽은 등록을 바꾸지 않는다([`import_into_layer`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/providers/plugin_reload.py#L199)).
 
-v0.23.5 에서는 두 조회가 같은 플러그인을 동시에 처음 읽으면 늦은 쪽의 빈 결과가 등록을 지웠고, 그 profile 의 실행이 `Unknown provider` 로 실패했다(2026-12-23 실제 gateway 로 확인).
-대시보드 plugin(`provider_loading.py`)과 fos-ctx(`provider_check.py`)가 등록을 확인하고 다시 읽히는 코드는 이 결함 때문에 있다. v0.23.5 로 되돌릴 일이 없어지면 없앨 수 있다. `hermes/tests/live/claude_subscription/registration.py` 가 실제 gateway 로 다시 재는 검사다.
+v0.23.5 에서는 두 조회가 같은 플러그인을 동시에 처음 읽으면 늦은 쪽의 빈 결과가 등록을 지웠고, 그 profile 의 실행이 실패했다(2026-12-23 실제 gateway 로 확인). 실행 답은 공통 연결 실패 글(`I couldn't connect to the AI model service`)이다. 처음에는 `Unknown provider` 로 실패했다고 적었지만 v0.23.5 재현의 실행 답에는 그 글이 나오지 않았고, 다른 경로에서 나오는지는 확인하지 못했다. 그 글은 v0.23.6 부터의 실행 답이다([Hermes 를 올릴 때](upgrade.md) 의 실패 글 표).
+대시보드 plugin(`provider_loading.py`)과 fos-ctx(`provider_check.py`)가 등록을 확인하고 다시 읽히는 코드는 이 결함 때문에 있다. v0.23.5 로 되돌릴 일이 없어지면 없앨 수 있다. `hermes/tests/live/claude_subscription/registration.py` 가 실제 gateway 로 다시 재는 검사다. v0.23.6 이상에서 돌린 결과는 남아 있지 않다. 위 코드를 없애기 전에 지금 버전에서 돌린다.
 
 ### API server
 
@@ -120,6 +120,7 @@ hook 목록은 `hermes_cli/plugins.py`의 `VALID_HOOKS`가 갖고, 그중 아래
 | `on_session_end` | 에이전트 턴의 종료. `session_id`, `task_id`, `turn_id`와 완료, 실패, 중단 표시를 준다 |
 | `pre_tool_call`, `post_tool_call` | 도구 호출과 소요 시간. `post_tool_call` 은 `tool_name`, `args`, `session_id`, `tool_call_id`, `duration_ms`, `status`(`ok`, `error`, `blocked` 등), `error_type`, `error_message`, `result` 를 넘긴다. `tool_describe` 의 `args` 는 모델이 준 `{"names": [...]}` 그대로다(`tools/calls.py` 의 `_emit_post_tool_call_hook`). 결과로 판정한 실패는 `error_type` 이 늘 `tool_error` 이고 결과의 `error_type` 칸은 버린다. `error_message` 는 결과 JSON 의 `error` 칸이고, 결과가 JSON 으로 읽히지 않으면 일반 실패 표시(`error`)다(`tools/calls.py` 의 `_tool_result_observer_fields`, `agent/display.py` 의 `_detect_tool_failure`). 사건이 없는 코드 실행 안의 호출에도 불리고, 그때 `tool_call_id` 는 빈 글이다. fos-ctx 가 이 값으로 실행 기록을 보낸다([fos-ctx "도구 기록을 보낸다"](../../plugins/fos-ctx/README.md#도구-기록을-보낸다)) |
 | `subagent_start`, `subagent_stop` | subagent 실행 경계 |
+| `post_compaction` | 요약하거나 옛 도구 결과를 비워 모델이 볼 대화가 바뀐 뒤. `session_id`, `old_session_id`, `kind`, `reason`, 앞뒤 토큰 추정을 준다. 대화 내용은 주지 않는다(v1.0.8 `agent/compaction_events.py`). fos-ctx 가 화면 읽기의 실패와 함께 세어 `_fos_ctx` 의 `context_losses` 로 보낸다 |
 
 **`pre_tool_call` 의 `modify` 는 MCP 도구 인자에도 합쳐진다.** `{**args, **partial}` 로 원래 인자 뒤에 병합하고(`hermes_cli/plugins.py`), `tool_call` 중계는 실제 도구로 hook 을 다시 불러(`tools/calls.py` 의 `skip_pre_tool_call_hook=False`) 안쪽 인자에 합친다. hook 은 도구 실행보다 먼저 돌고, 바뀐 인자로 인자 검사를 받은 뒤 MCP 서버에 그대로 간다(`tools/mcp/handlers.py` 의 `call_tool(tool_name, arguments=args`).
 비내장 도구는 루트 `additionalProperties` 가 `false` 일 때만 선언하지 않은 인자를 부르기 전에 거절한다(`tools/arg_validation.py` 의 `_closed_schema_refusal`). 루트에 `anyOf` 같은 열린 조건이 있으면 거절하지 않는다. 모르는 인자 경고는 내장 도구에만 붙는다.
@@ -133,7 +134,7 @@ LLM 호출마다 모델과 사용량을 구분해야 하면 plugin hook 을 쓴�
 
 [`normalize_model_response`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/turn_response_intake.py#L201)와 [`_fire_post_api_request_hook`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/turn_response_intake.py#L97)은 도구 반복 중 공급자가 준 응답마다 실행된다. [`await_child`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/subagents/child_run.py#L1096)는 자식으로도 같은 `run_conversation`을 호출한다. `on_session_end`는 [`finalize_turn`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/turn_finalizer.py#L698)이 일반 턴과 자식 턴을 마칠 때 호출한다. 같은 파일의 `_apply_output_hooks`가 호출하는 `post_llm_call`은 최종 답 하나에 대응한다. 소스 계약 검사는 부모와 자식의 경로 및 한 턴에서 여러 요청 번호가 나오는 모양을 확인한다.
 
-이 hook은 응답을 정규화하는 경로를 관측한다. 별도 보조 호출, 실패한 요청 시도와 정규화 전에 끝난 실행은 이 신호로 셀 수 없다. 평가에 한해 [fos-ctx](../../plugins/fos-ctx/README.md#평가의-모델-호출을-보낸다)가 호출 순번과 종료 수를 보내고, Control Plane 이 시작한 모든 턴의 왕복 시간과 토큰은 [모델 왕복을 보낸다](../../plugins/fos-ctx/README.md#모델-왕복을-보낸다)가 보낸다. 소스 계약 검사는 hook 이 넘기는 칸과, 공급자 응답을 실제 사용량 요약에 넣었을 때의 캐시 읽기 값을 확인한다.
+이 hook은 응답을 정규화하는 경로를 관측한다. 별도 보조 호출, 실패한 요청 시도와 정규화 전에 끝난 실행은 이 신호로 셀 수 없다. 답을 끝낸 뒤 도는 되돌아보기(background review)도 같은 session 으로 두 hook 을 부른다. [`detached_fork_origin`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/turn_facade.py#L22)이 그 턴에서만 `background_review` 를 돌려주고, fos-ctx 는 이 값으로 그 턴을 건너뛴다. 스스로 도는 되돌아보기는 [profile 설정으로 끈다](settings-api.md#대화-뒤의-되돌아보기). 평가에 한해 [fos-ctx](../../plugins/fos-ctx/README.md#평가의-모델-호출을-보낸다)가 호출 순번과 종료 수를 보내고, Control Plane 이 시작한 모든 턴의 왕복 시간과 토큰은 [모델 왕복을 보낸다](../../plugins/fos-ctx/README.md#모델-왕복을-보낸다)가 보낸다. 소스 계약 검사는 hook 이 넘기는 칸과, 공급자 응답을 실제 사용량 요약에 넣었을 때의 캐시 읽기 값을 확인한다.
 
 ### gateway 는 s6 가 감독한다
 

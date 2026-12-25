@@ -47,15 +47,15 @@ test("필수 검사는 각 폭의 모든 shard 가 성공했을 때만 통과한
 });
 
 test("각 화면 폭에서 마지막 shard가 실패하거나 누락되면 통과하지 않는다", () => {
-  for (const project of ["mobile", "desktop"]) {
-    const jobs = Array.from({ length: SHARDS }, (_, index) => ({
+  for (const [project, total] of Object.entries(SHARDS)) {
+    const jobs = Array.from({ length: total }, (_, index) => ({
       name: `browser-${project}-shard-${index + 1}`,
       conclusion: "success",
     }));
-    checkShards(jobs, project, SHARDS);
-    assert.throws(() => checkShards(jobs.slice(0, -1), project, SHARDS));
-    jobs[SHARDS - 1].conclusion = "failure";
-    assert.throws(() => checkShards(jobs, project, SHARDS));
+    checkShards(jobs, project, total);
+    assert.throws(() => checkShards(jobs.slice(0, -1), project, total));
+    jobs[total - 1].conclusion = "failure";
+    assert.throws(() => checkShards(jobs, project, total));
   }
 });
 
@@ -107,7 +107,7 @@ test("잘린 JSON, 누락 결과, 기동 실패가 다른 shard 의 실패 집�
     return report();
   });
   assert.deepEqual(
-    failures.map((failure: any) => failure.file),
+    failures.map((failure: { file: string }) => failure.file),
     ["shard-1-setup", "shard-2-setup", "shard-3-setup", "chat.spec.ts"],
   );
   assert.equal(failures[2].error, "Error: 전역 설정 실패");
@@ -127,12 +127,43 @@ test("failure 와 timed_out 만 이슈로 모으고 취소와 건너뜀은 모�
     throw new Error("missing");
   });
   assert.deepEqual(
-    failures.map((failure: any) => failure.file),
+    failures.map((failure: { file: string }) => failure.file),
     ["shard-2-setup", "shard-5-setup"],
   );
   assert.deepEqual(
     await collectJobFailures(jobs.slice(0, 1), async () => report()),
     [],
+  );
+});
+
+test("서버 없는 spec 의 실패는 보고서가 적은 폭으로 모으고 보고서가 없어도 남긴다", async () => {
+  const jobs = [{ name: "browser-pure", conclusion: "failure" }];
+  const pure = report();
+  Object.assign(pure.suites[0].suites[0].specs[0].tests[0], {
+    projectName: "mobile",
+  });
+  const read: string[] = [];
+  const failures = await collectJobFailures(jobs, async (filename: string) => {
+    read.push(filename);
+    return pure;
+  });
+  assert.deepEqual(read, ["browser-report-pure.json"]);
+  assert.deepEqual(
+    failures.map((failure: { file: string; project: string }) => [
+      failure.file,
+      failure.project,
+    ]),
+    [["chat.spec.ts", "mobile"]],
+  );
+  const missing = await collectJobFailures(jobs, async () => {
+    throw new Error("missing");
+  });
+  assert.deepEqual(
+    missing.map((failure: { file: string; project: string }) => [
+      failure.file,
+      failure.project,
+    ]),
+    [["pure-setup", "pure"]],
   );
 });
 
@@ -167,21 +198,37 @@ test("공개 오류에서 주소, 절대 경로, 인증값, 인용값을 제거�
   assert.throws(() => collectFailures(absolute, "mobile"));
 });
 
+/** 이슈 게시가 GitHub API 에 보내는 본문이다. */
+type LabelBody = { name: string; color: string; description: string };
+type CommentBody = { body: string };
+type IssueBody = { title: string; labels: string[]; body: string };
+
 test("동일 spec 은 열린 이슈에 재발 횟수를 남기고 실행 재시도는 중복 게시하지 않는다", async () => {
-  const issues: any[] = [];
-  const comments: any[] = [];
+  const issues: (IssueBody & { number: number })[] = [];
+  const comments: CommentBody[] = [];
   const posts: string[] = [];
-  let labels: any[] = [];
-  const api = async (method: string, path: string, body?: any) => {
+  let labels: LabelBody[] = [];
+  const api = async (
+    method: string,
+    path: string,
+    body?: LabelBody | CommentBody | IssueBody,
+  ) => {
     if (method === "GET") {
       if (path.includes("/labels?")) return labels;
       if (path.includes("/comments?")) return [...comments];
       return [...issues];
     }
     posts.push(path);
-    if (path.endsWith("/labels")) labels = [body];
-    if (path.endsWith("/comments")) comments.push(body);
+    if (path.endsWith("/labels")) {
+      assert.ok(body && "name" in body);
+      labels = [body];
+    }
+    if (path.endsWith("/comments")) {
+      assert.ok(body && "body" in body);
+      comments.push(body);
+    }
     if (path.endsWith("/issues")) {
+      assert.ok(body && "title" in body);
       const issue = { ...body, number: issues.length + 1 };
       issues.push(issue);
       return issue;

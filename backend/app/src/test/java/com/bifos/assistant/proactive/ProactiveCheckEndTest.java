@@ -232,7 +232,9 @@ class ProactiveCheckEndTest {
         stub().willAnswer(command -> result("<task-suggestions>\n[]\n</task-suggestions>"));
 
         service.startTaskSuggest(owner, agent.code(), List.of(new BriefingContext.Delegate(connector.id(), connector.code())),
-            new SuggestContext(Instant.now().minusSeconds(60), List.of(), List.of(), List.of(), List.of(new SuggestContext.Category("life", "생활과 서류"))));
+            new SuggestContext(Instant.now().minusSeconds(60), List.of(), List.of(), List.of(), List.of(new SuggestContext.Category("life", "생활과 서류")),
+                SuggestContext.Repeats.NONE, List.of()),
+            false);
         awaitIdle();
 
         ProactiveCheck check = onlyCheck();

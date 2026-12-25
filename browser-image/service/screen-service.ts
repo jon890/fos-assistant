@@ -401,12 +401,14 @@ export class ScreenService {
         }
       }
       case "screen.dialog": {
-        // 맡긴 구매의 비서가 읽은 confirm 에 고른 답을 전한다. 글이 같은 창이 지금도 떠 있을 때만이다. 창에 막힌 렌더러는 기다리지 않는다
-        const { tabId, message, accept } = body;
+        // 비서가 읽은 창에 고른 답을 전한다. 창에 막힌 렌더러는 기다리지 않는다.
+        // 맡긴 구매의 confirm 은 글이 같은 창이 지금도 떠 있을 때만이다. 떠나기 확인(beforeunload)은 글이 늘 같아 종류만 본다
+        const { tabId, kind = "confirm", message, accept } = body;
+        const leaving = kind === "beforeunload";
         if (
           !isString(tabId) ||
-          !isString(message) ||
-          !message ||
+          (!leaving &&
+            (kind !== "confirm" || !isString(message) || !message)) ||
           typeof accept !== "boolean"
         )
           invalid();
@@ -414,8 +416,8 @@ export class ScreenService {
         for (const each of [tabId, ...family(tabId)]) {
           const dialog = this.dialogs.current(each);
           if (
-            dialog?.kind !== "confirm" ||
-            dialog.message !== message ||
+            dialog?.kind !== kind ||
+            (!leaving && dialog.message !== message) ||
             !readable(each, dialog)
           )
             continue;
@@ -452,17 +454,15 @@ export class ScreenService {
         ended.addEventListener("abort", detach, { once: true });
         try {
           signal.throwIfAborted();
-          // 사진과 같은 비밀 칸과 끼워진 화면 판정을 거친다. 걸리면 secret_visible 로 찍지 않는다
+          // 사진과 같은 검사(photo-check.ts)를 거친다. 걸리면 secret_visible 로 찍지 않는다
           const result = await dialogs.race(
             readScreen(
               selected.page,
               selected.session,
               tab.url,
               siteRules,
-              true,
+              { engine: selected.engine, frame: FRAME },
               signal,
-              false,
-              FRAME,
             ),
           );
           return {
@@ -654,6 +654,7 @@ export class ScreenService {
                 delegated === true && body.purchaseAssigned === true,
                 remaining,
                 ended,
+                body.purchaseAssigned === true ? null : siteRules,
               ),
               () => ended.aborted,
             );
@@ -672,6 +673,8 @@ export class ScreenService {
                 (step) => step.effect === "payment-dismiss",
               );
               let writing = false;
+              // 보낸 양식이다. 누르기가 끝난 뒤 본문째 넘어가는 리다이렉트도 누르는 동안과 같게 본다
+              const written = new Set<string>();
 
               const click = driver.click;
               driver.click = async (command, timeout) => {
@@ -711,13 +714,22 @@ export class ScreenService {
                     return true;
                   }),
                 confirmation?.allowed ??
-                  (({ url, body, method }) => {
+                  (({ url, body, method, ...request }) => {
                     allowSite(url, siteRules);
                     if (delegated) return method === "GET" || method === "POST";
-                    if (method === "POST" || body !== undefined)
-                      return (
-                        writing && method === "POST" && submittableAddress(url)
-                      );
+                    if (method === "POST" || body !== undefined) {
+                      const sending =
+                        writing ||
+                        written.has(request.redirectedRequestId ?? "");
+                      if (
+                        !sending ||
+                        method !== "POST" ||
+                        !submittableAddress(url)
+                      )
+                        return false;
+                      written.add(request.requestId);
+                      return true;
+                    }
                     // 결제 팝업을 거절하는 동안 결제 목적지로 이동하지 않는다.
                     return (
                       method === "GET" &&
@@ -806,10 +818,9 @@ export class ScreenService {
               session,
               page.url,
               siteRules,
-              op === "screen.screenshot",
+              op === "screen.screenshot" ? { engine: selected.engine } : null,
               signal,
               op === "screen.read" && body.purchaseAssigned === true,
-              undefined,
               find as string | undefined,
             ),
           );

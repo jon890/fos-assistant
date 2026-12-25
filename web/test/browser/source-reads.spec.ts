@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures.ts";
+import { startNextCondition } from "./next-condition.ts";
 import type { Page } from "../../node_modules/@playwright/test/index.js";
 import { asPage } from "./message-pages.ts";
 
@@ -56,7 +57,7 @@ async function openWithSourceReads(
         }
         turn.sourceReads = sourceReads;
         turn.activity = withActivity
-          ? { toolCount: 1, subagentCount: 0, durationMs: null }
+          ? { toolCount: 1, subagentCount: 0, durationMs: null, uses: [] }
           : null;
       }
       await route.fulfill({ response, json: asPage(turns) });
@@ -66,100 +67,103 @@ async function openWithSourceReads(
   await expect(page.getByTestId("assistant-message")).toHaveCount(1);
 }
 
-test("원문 주소는 답 아래에 보이지 않고 작업 과정을 펼치면 새 탭 링크로 보인다", async ({
+test("답이 읽은 원문 주소는 작업 과정을 펼쳤을 때만 있는 만큼 보인다", async ({
   page,
 }) => {
-  await openWithSourceReads(page, {
-    completedCount: 2,
-    urls: ["https://example.com/path"],
-    requestedUrls: [
-      "https://example.com/requested",
-      "https://example.com/path",
-    ],
-    unresolvedCount: 1,
-    observationComplete: false,
-  });
-
-  const block = page.getByTestId("activity-block");
-  await expect(block).toBeVisible();
-  const reads = page.getByTestId("activity-source-reads");
-  await expect(reads).not.toBeVisible();
-  await expect(page.getByTestId("source-reads")).toHaveCount(0);
-  await expect(block.getByTestId("activity-toggle")).not.toContainText(
-    "연 원문",
-  );
-
-  await block.getByTestId("activity-toggle").click();
-
-  await expect(reads).toBeVisible();
-  // 같은 주소는 한 번만 보이고 집계 문장과 안내 문장은 없다
-  await expect(reads.getByRole("link")).toHaveCount(2);
-  const link = reads.getByRole("link", { name: "https://example.com/path" });
-  await expect(link).toHaveAttribute("target", "_blank");
-  await expect(link).toHaveAttribute("rel", "noreferrer noopener");
-  const requestedLink = reads.getByRole("link", {
-    name: "https://example.com/requested",
-  });
-  await expect(requestedLink).toHaveAttribute("target", "_blank");
-  await expect(requestedLink).toHaveAttribute("rel", "noreferrer noopener");
-  await expect(reads).not.toContainText("열람 도구 완료");
-  await expect(reads).not.toContainText("페이지별 성공");
-  await expect(page.getByTestId("user-message")).not.toContainText("연 원문");
-  await expect(page.getByTestId("system-message")).not.toContainText("연 원문");
-  await expect(page.getByTestId("activity-source-reads")).toHaveCount(1);
-});
-
-test("확인한 주소가 없으면 작업 과정에 원문 절을 그리지 않는다", async ({
-  page,
-}) => {
-  await openWithSourceReads(page, {
-    completedCount: 2,
-    urls: [],
-    unresolvedCount: 0,
-    observationComplete: true,
-  });
-
-  await page.getByTestId("activity-toggle").click();
-  await expect(page.getByTestId("activity-source-reads")).toHaveCount(0);
-  await expect(page.getByTestId("source-reads")).toHaveCount(0);
-});
-
-test("도구 호출이 없는 답에는 주소가 있어도 아무것도 그리지 않는다", async ({
-  page,
-}) => {
-  await openWithSourceReads(
-    page,
-    {
-      completedCount: 1,
+  await test.step("원문 주소는 답 아래에 보이지 않고 작업 과정을 펼치면 새 탭 링크로 보인다", async () => {
+    await openWithSourceReads(page, {
+      completedCount: 2,
       urls: ["https://example.com/path"],
+      requestedUrls: [
+        "https://example.com/requested",
+        "https://example.com/path",
+      ],
+      unresolvedCount: 1,
+      observationComplete: false,
+    });
+
+    const block = page.getByTestId("activity-block");
+    await expect(block).toBeVisible();
+    const reads = page.getByTestId("activity-source-reads");
+    await expect(reads).not.toBeVisible();
+    await expect(page.getByTestId("source-reads")).toHaveCount(0);
+    await expect(block.getByTestId("activity-toggle")).not.toContainText(
+      "연 원문",
+    );
+
+    await block.getByTestId("activity-toggle").click();
+
+    await expect(reads).toBeVisible();
+    // 같은 주소는 한 번만 보이고 집계 문장과 안내 문장은 없다
+    await expect(reads.getByRole("link")).toHaveCount(2);
+    const link = reads.getByRole("link", { name: "https://example.com/path" });
+    await expect(link).toHaveAttribute("target", "_blank");
+    await expect(link).toHaveAttribute("rel", "noreferrer noopener");
+    const requestedLink = reads.getByRole("link", {
+      name: "https://example.com/requested",
+    });
+    await expect(requestedLink).toHaveAttribute("target", "_blank");
+    await expect(requestedLink).toHaveAttribute("rel", "noreferrer noopener");
+    await expect(reads).not.toContainText("열람 도구 완료");
+    await expect(reads).not.toContainText("페이지별 성공");
+    await expect(page.getByTestId("user-message")).not.toContainText("연 원문");
+    await expect(page.getByTestId("system-message")).not.toContainText(
+      "연 원문",
+    );
+    await expect(page.getByTestId("activity-source-reads")).toHaveCount(1);
+  });
+
+  await test.step("확인한 주소가 없으면 작업 과정에 원문 절을 그리지 않는다", async () => {
+    await startNextCondition(page);
+    await openWithSourceReads(page, {
+      completedCount: 2,
+      urls: [],
       unresolvedCount: 0,
       observationComplete: true,
-    },
-    { activity: false },
-  );
+    });
 
-  await expect(page.getByTestId("activity-block")).toHaveCount(0);
-  await expect(page.getByTestId("activity-source-reads")).toHaveCount(0);
-  await expect(page.getByTestId("source-reads")).toHaveCount(0);
-
-  await page.reload();
-  await expect(page.getByTestId("assistant-message")).toHaveCount(1);
-  await expect(page.getByTestId("activity-source-reads")).toHaveCount(0);
-});
-
-test("요청 주소만 있어도 작업 과정을 펼치면 보인다", async ({ page }) => {
-  await openWithSourceReads(page, {
-    completedCount: 1,
-    urls: [],
-    requestedUrls: ["https://example.com/requested"],
-    unresolvedCount: 1,
-    observationComplete: true,
+    await page.getByTestId("activity-toggle").click();
+    await expect(page.getByTestId("activity-source-reads")).toHaveCount(0);
+    await expect(page.getByTestId("source-reads")).toHaveCount(0);
   });
 
-  await page.getByTestId("activity-toggle").click();
-  await expect(
-    page
-      .getByTestId("activity-source-reads")
-      .getByRole("link", { name: "https://example.com/requested" }),
-  ).toBeVisible();
+  await test.step("도구 호출이 없는 답에는 주소가 있어도 아무것도 그리지 않는다", async () => {
+    await startNextCondition(page);
+    await openWithSourceReads(
+      page,
+      {
+        completedCount: 1,
+        urls: ["https://example.com/path"],
+        unresolvedCount: 0,
+        observationComplete: true,
+      },
+      { activity: false },
+    );
+
+    await expect(page.getByTestId("activity-block")).toHaveCount(0);
+    await expect(page.getByTestId("activity-source-reads")).toHaveCount(0);
+    await expect(page.getByTestId("source-reads")).toHaveCount(0);
+
+    await page.reload();
+    await expect(page.getByTestId("assistant-message")).toHaveCount(1);
+    await expect(page.getByTestId("activity-source-reads")).toHaveCount(0);
+  });
+
+  await test.step("요청 주소만 있어도 작업 과정을 펼치면 보인다", async () => {
+    await startNextCondition(page);
+    await openWithSourceReads(page, {
+      completedCount: 1,
+      urls: [],
+      requestedUrls: ["https://example.com/requested"],
+      unresolvedCount: 1,
+      observationComplete: true,
+    });
+
+    await page.getByTestId("activity-toggle").click();
+    await expect(
+      page
+        .getByTestId("activity-source-reads")
+        .getByRole("link", { name: "https://example.com/requested" }),
+    ).toBeVisible();
+  });
 });

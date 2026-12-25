@@ -9,6 +9,7 @@ import lombok.experimental.Accessors;
 @Accessors(fluent = true)
 public enum BrowserToolText {
     NOTICE_PAGE("notice.page"),
+    NOTICE_PAGE_AGAIN("notice.page_again"),
     NOTICE_SHOT("notice.shot"),
     NOTICE_RESTARTED("notice.restarted"),
     DONE_SCREEN_UNREAD("done.screen_unread"),

@@ -49,6 +49,8 @@ public final class SuggestionBlock {
     static final int SKIPPED_MAX = 10;
     static final int READ_ID_MAX = 60;
     static final int READ_FROM_MAX = 80;
+    /** 예약 카드가 댈 수 있는 부탁 수다. 입력에 넣는 부탁의 상한과 같다. */
+    public static final int ASKS_MAX = 200;
     /** 이만큼 이어진 숫자는 계좌, 카드, 주문 번호일 수 있어 버린다. 숫자 사이의 쉼표는 세지 않는다. */
     static final int LONG_NUMBER = 7;
 
@@ -71,13 +73,16 @@ public final class SuggestionBlock {
      * @param offer 알려 주면 할 일 한 줄
      * @param readIds 비서가 적은 읽은 기록. 대조하지 않고 꼴도 보지 않는다
      * @param readFrom 비서가 적은 읽은 곳 한 줄. 없으면 null
+     * @param basis 정규화한 근거. 예약 카드는 null 이고 받는 쪽이 부탁으로 정한다
+     * @param asks 예약 카드가 되풀이로 본 부탁의 번호. 비어 있으면 예약 카드가 아니다. 번호가 맞는지는 받는 쪽이 본다
      */
     public record Card(String title, String description, String evidence, String why, String offer, String goal, List<String> steps,
-        String category, String basis, List<String> readIds, String readFrom) {
+        String category, String basis, List<String> readIds, String readFrom, List<String> asks) {
 
         public Card {
             steps = List.copyOf(steps);
             readIds = List.copyOf(readIds);
+            asks = List.copyOf(asks);
         }
     }
 
@@ -134,7 +139,7 @@ public final class SuggestionBlock {
                 break;
             }
             Object checked = card(node, categories);
-            if (checked instanceof Card card && !bases.add(card.basis())) {
+            if (checked instanceof Card card && card.basis() != null && !bases.add(card.basis())) {
                 checked = "DUPLICATE_BASIS";
             }
             if (checked instanceof Card card) {
@@ -180,9 +185,11 @@ public final class SuggestionBlock {
         if (steps == null) {
             return "STEPS";
         }
-        String basis = text(node.get("basis"));
+        List<String> asks = strings(node.get("asks"), ASKS_MAX);
+        String basis = asks.isEmpty() ? text(node.get("basis")) : null;
         basis = basis == null ? null : normalizeBasis(basis);
-        if (basis == null || basis.codePointCount(0, basis.length()) > BASIS_MAX || !BASIS.matcher(basis).matches()) {
+        if (asks.isEmpty()
+            && (basis == null || basis.codePointCount(0, basis.length()) > BASIS_MAX || !BASIS.matcher(basis).matches())) {
             return "BASIS";
         }
         String all = String.join("\n", title, evidence, why, offer, goal, String.join("\n", steps));
@@ -193,7 +200,7 @@ public final class SuggestionBlock {
         category = category == null ? OTHER : category.strip().toLowerCase(Locale.ROOT);
         String readFrom = line(node.get("readFrom"));
         return new Card(title, description, evidence, why, offer, goal, steps, categories.contains(category) ? category : OTHER, basis,
-            strings(node.get("readIds"), READ_IDS_MAX), isEmpty(readFrom) ? null : cut(readFrom, READ_FROM_MAX));
+            strings(node.get("readIds"), READ_IDS_MAX), isEmpty(readFrom) ? null : cut(readFrom, READ_FROM_MAX), asks);
     }
 
 

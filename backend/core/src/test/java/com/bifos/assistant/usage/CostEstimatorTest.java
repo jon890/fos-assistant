@@ -110,6 +110,48 @@ class CostEstimatorTest {
 
 
     @Test
+    @DisplayName("호출을 나눠 주면 호출마다 캐시 할인을 적용해 더하고, 캐시 양을 모르는 호출은 일반 입력 단가로 센다")
+    void addsUpCallsWithTheirOwnCacheDiscount() {
+        // 첫 호출 1000 × 5 + 100 × 30 = 8000, 둘째 200 × 5 + 1800 × 0.5 + 50 × 30 = 3400, 셋째 2000 × 5 + 10 × 30 = 10300
+        ExecutionCost cost = estimator.estimate(
+            "openai", "example-model",
+            List.of(usage(1_000L, 0L, 100L), usage(2_000L, 1_800L, 50L), usage(2_000L, null, 10L)),
+            CostMode.API);
+
+        assertThat(cost.estimatedMicros()).isEqualTo(21_700L);
+        assertThat(cost.actualMicros()).isEqualTo(21_700L);
+        assertThat(cost.pricingVersion()).isEqualTo("models.dev@2026-09-17");
+    }
+
+
+    @Test
+    @DisplayName("구간은 호출마다의 입력으로 골라, 합쳐야 경계를 넘는 호출들은 기본 단가로 센다")
+    void choosesTierPerCall() {
+        // 200000 × 5 씩 두 번 = 2000000. 합쳐 고르면 400000 × 10 = 4000000 이 된다
+        ExecutionCost below = estimator.estimate(
+            "openai", "example-model", List.of(usage(200_000L, null, 0L), usage(200_000L, null, 0L)), CostMode.API);
+        // 경계를 넘은 호출만 비싸다. 300000 × 10 + 100000 × 5 = 3500000
+        ExecutionCost oneAbove = estimator.estimate(
+            "openai", "example-model", List.of(usage(300_000L, null, 0L), usage(100_000L, null, 0L)), CostMode.API);
+
+        assertThat(below.estimatedMicros()).isEqualTo(2_000_000L);
+        assertThat(oneAbove.estimatedMicros()).isEqualTo(3_500_000L);
+    }
+
+
+    @Test
+    @DisplayName("사용량을 보고하지 않은 호출은 건너뛰고, 셀 호출이 없으면 금액이 비어 있다")
+    void skipsCallsWithoutUsage() {
+        ExecutionCost cost = estimator.estimate(
+            "openai", "example-model", List.of(usage(null, null, null), usage(1_000L, null, 500L)), CostMode.API);
+
+        assertThat(cost.estimatedMicros()).isEqualTo(20_000L);
+        assertThat(estimator.estimate("openai", "example-model", List.of(usage(null, null, 5L)), CostMode.API).isKnown()).isFalse();
+        assertThat(estimator.estimate("openai", "example-model", List.<TokenUsage>of(), CostMode.API).isKnown()).isFalse();
+    }
+
+
+    @Test
     @DisplayName("구간 경계와 같으면 아직 기본 단가를 쓴다")
     void stillUsesBaseRateWhenEqualToTierBoundary() {
         // 272000 × 5 = 1360000. 경계를 넘을 때만 올라간다
@@ -327,4 +369,43 @@ class CostEstimatorTest {
         assertThat(costs.estimate("anthropic", "claude-sonnet-x", tokens, CostMode.API).actualMicros()).isEqualTo(10_500L);
     }
 
+
+    @Test
+    @DisplayName("가격이 없거나 빈 가격만 있는 모델을 받은 순서로 골라내고, 0원으로 적힌 모델은 가격을 아는 것으로 본다")
+    void listsOnlyUnpricedModels() {
+        assertThat(estimator.unpricedModels("openai", List.of("no-such-model", "example-model", "gpt-free-tool", "gpt-zero")))
+            .contains(List.of("no-such-model", "gpt-free-tool"));
+    }
+
+
+    @Test
+    @DisplayName("가격표를 읽지 못했으면 모든 모델을 모른다고 하지 않고 판단할 수 없다고 답한다")
+    void unavailableCatalogIsNotJudged() {
+        CostEstimator costs = new CostEstimator(new ModelsDevPriceCatalog(pricing(null)));
+
+        assertThat(costs.unpricedModels("openai", List.of("example-model"))).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("개인 구독 provider 는 선언의 가격 이름으로 찾고, 선언에 가격이 없으면 가격을 모르는 모델이다")
+    void personalWithoutPricingIsUnpriced() {
+        PriceCatalog catalog = mock(PriceCatalog.class);
+        when(catalog.isAvailable()).thenReturn(true);
+        when(catalog.find("anthropic", "claude-sonnet-x"))
+            .thenReturn(Optional.of(new CatalogPrice(new ModelPrice(new BigDecimal("3"), new BigDecimal("15"), null, List.of()), "models.dev@1")));
+        List<String> models = List.of("claude-sonnet-x");
+
+        assertThat(personalCosts(catalog, new ModelProviderDeclaration.Pricing("anthropic", List.of())).unpricedModels("personal-hermes", models))
+            .contains(List.of());
+        assertThat(personalCosts(catalog, null).unpricedModels("personal-hermes", models)).contains(models);
+    }
+
+
+    private static CostEstimator personalCosts(PriceCatalog catalog, ModelProviderDeclaration.Pricing pricing) {
+        ModelProviderDeclaration declaration = new ModelProviderDeclaration(
+            "personal-sub", "Personal", "개인 구독", "personal-hermes",
+            List.of(new ModelProviderDeclaration.Model("sonnet", "Sonnet", List.of("low"))), List.of(), true, null, pricing, List.of());
+        return new CostEstimator(catalog, new ModelProviderDeclarations(() -> List.of(declaration), Clock.systemUTC()));
+    }
 }

@@ -68,13 +68,13 @@ class BrowserScreenSessionTest {
     }
 
 
-    private void open(String url) {
-        screens.open(1L, 2L, TARGET, url, sink);
+    private void open() {
+        screens.open(1L, 2L, null, TARGET, sink);
     }
 
 
     private void input(Kind kind) {
-        screens.input(2L, new BrowserScreenInput(kind, "accept", 0, 0, 0, "Enter", "합성", URL, 400, 800));
+        screens.input(2L, null, new BrowserScreenInput(kind, "accept", 0, 0, 0, "Enter", "합성", URL, 400, 800));
     }
 
 
@@ -83,7 +83,7 @@ class BrowserScreenSessionTest {
     @DisplayName("주인이 사람이 아니면 시작 주소와 조작은 보내지 않고 크기만 보낸다")
     void allowsOnlyResize(BrowserOwner owner) {
         currentOwner = owner;
-        open(URL);
+        open();
         for (Kind kind : Kind.values()) {
             input(kind);
         }
@@ -98,7 +98,7 @@ class BrowserScreenSessionTest {
     void excludesCardExpiryDuringInput() {
         currentOwner = BrowserOwner.HUMAN;
         when(owners.rejectInput(2L)).thenReturn(true, false);
-        open(null);
+        open();
         input(Kind.KEY);
         input(Kind.RESIZE);
         assertThat(remote.inputs("key")).isEmpty();
@@ -117,11 +117,11 @@ class BrowserScreenSessionTest {
     void blocksHeldTab() {
         currentOwner = BrowserOwner.HUMAN;
         try (var ignored = tabs.hold(1L, "T1")) {
-            open(URL);
+            open();
             for (Kind kind : Kind.values()) {
                 input(kind);
             }
-            screens.input(2L, new BrowserScreenInput(Kind.RESIZE, null, 0, 0, 0, null, null, null, 520, 900));
+            screens.input(2L, null, new BrowserScreenInput(Kind.RESIZE, null, 0, 0, 0, null, null, null, 520, 900));
             assertThat(remote.messages("input")).isEmpty();
         }
         assertThat(remote.inputs("resize")).singleElement().satisfies(size -> {
@@ -139,7 +139,7 @@ class BrowserScreenSessionTest {
     @DisplayName("로그인 탭의 손자 팝업에 처음부터 입력과 크기를 막고, 탭을 놓으면 기억한 크기를 적용한다")
     void blocksPopupOfHeldAncestor() throws Exception {
         currentOwner = BrowserOwner.HUMAN;
-        open(null);
+        open();
         try (var ignored = tabs.hold(1L, "LOGIN")) {
             popup("attached", List.of("PARENT", "LOGIN"));
             assertThat(remote.messages("claim").getLast().path("claimed").asBoolean()).isTrue();
@@ -159,7 +159,7 @@ class BrowserScreenSessionTest {
     @DisplayName("관계없는 탭을 쥐어도 사람 팝업을 허용하고 같은 세대의 부모 갱신과 차지 변경을 즉시 따른다")
     void refreshesPopupAncestors() {
         currentOwner = BrowserOwner.HUMAN;
-        open(null);
+        open();
         try (var ignored = tabs.hold(1L, "OTHER")) {
             popup("attached", List.of("PARENT"));
             input(Kind.KEY);
@@ -179,7 +179,7 @@ class BrowserScreenSessionTest {
     @DisplayName("부모 목록이 없는 옛 이미지의 팝업은 마지막 쥔 탭을 놓을 때까지 사람 입력과 크기를 막는다")
     void guardsLegacyPopup() {
         currentOwner = BrowserOwner.HUMAN;
-        open(null);
+        open();
         try (var first = tabs.hold(1L, "FIRST")) {
             input(Kind.KEY);
             try (var second = tabs.hold(1L, "SECOND")) {
@@ -207,7 +207,7 @@ class BrowserScreenSessionTest {
     @DisplayName("주인이 바뀌면 화면 알림 전에 입력을 차단하고 바뀐 주인만 전달한다")
     void refreshesOwner() throws Exception {
         currentOwner = BrowserOwner.HUMAN;
-        open(URL);
+        open();
         currentOwner = BrowserOwner.AGENT;
         input(Kind.RELOAD);
         assertThat(remote.inputs("reload")).isEmpty();
@@ -218,10 +218,10 @@ class BrowserScreenSessionTest {
 
 
     @Test
-    @DisplayName("팝업에 붙으면 앞 창의 확인 창을 거두고 늦은 그림과 확인 창을 버리며 시작 주소는 한 번만 보낸다")
+    @DisplayName("팝업에 붙으면 앞 창의 확인 창을 거두고 늦은 그림과 확인 창을 버린다")
     void switchesGeneration() throws Exception {
         currentOwner = BrowserOwner.HUMAN;
-        open(URL);
+        open();
         Map<String, Object> dialog = Map.of("type", "dialog", "generation", 1, "open", true, "kind", "alert", "message", "확인");
         remote.emit(dialog);
         await(() -> !sink.data("dialog").isEmpty());
@@ -234,8 +234,7 @@ class BrowserScreenSessionTest {
         assertThat(sink.data("frame")).containsExactly(Map.of("width", 640, "height", 480, "data", "new"));
         assertThat(sink.data("dialog")).containsExactly(Map.of("open", true, "type", "alert", "message", "확인"), Map.of("open", false));
         assertThat(sink.data("screen").getLast()).isEqualTo(Map.of("title", "첫 탭", "url", "https://example.com/", "attached", true, "site", "example.com"));
-        assertThat(remote.inputs("navigate")).hasSize(1);
-        assertThat(remote.messages("input")).extracting(m -> m.path("generation").asLong()).containsExactly(1L, 2L);
+        assertThat(remote.messages("input")).extracting(m -> m.path("generation").asLong()).containsExactly(2L);
     }
 
 
@@ -244,14 +243,14 @@ class BrowserScreenSessionTest {
     @DisplayName("사람 입력 전에 열린 확인 창도 첫 그림을 기다리지 않고 보이며 사람이 고른 답만 보낸다")
     void forwardsPreexistingDialog(String action) throws Exception {
         currentOwner = BrowserOwner.HUMAN;
-        open(null);
+        open();
         remote.emit(Map.of("type", "dialog", "generation", 1, "open", true, "kind", "confirm", "message", "선택할까요?"));
         await(() -> !sink.data("dialog").isEmpty());
         assertThat(sink.data("dialog")).containsExactly(Map.of("open", true, "type", "confirm", "message", "선택할까요?"));
         assertThat(sink.data("frame")).isEmpty();
         assertThat(remote.messages("input")).isEmpty();
 
-        screens.input(2L, new BrowserScreenInput(Kind.DIALOG, action, 0, 0, 0, null, null, null, 0, 0));
+        screens.input(2L, null, new BrowserScreenInput(Kind.DIALOG, action, 0, 0, 0, null, null, null, 0, 0));
         assertThat(remote.inputs("dialog")).singleElement().satisfies(answer -> {
             assertThat(answer.path("action").asString()).isEqualTo(action);
         });
@@ -275,7 +274,7 @@ class BrowserScreenSessionTest {
             writingFirst.countDown();
             return sink.send("frame", first);
         }).when(slowSink).send("frame", first);
-        screens.open(1L, 2L, TARGET, null, slowSink);
+        screens.open(1L, 2L, null, TARGET, slowSink);
         remote.frame(1, "first");
         assertThat(writingFirst.await(5, TimeUnit.SECONDS)).isTrue();
         for (int i = 0; i < 200; i++) {
@@ -303,7 +302,7 @@ class BrowserScreenSessionTest {
     void requestsAfterWriteAcrossTabs() throws Exception {
         currentOwner = BrowserOwner.HUMAN;
         remote.framePull = true;
-        open(null);
+        open();
         assertThat(remote.messages("open").getFirst().path("framePull").asInt()).isEqualTo(1);
         await(() -> !sink.data("owner").isEmpty());
         sink.gate = new CountDownLatch(1);
@@ -328,7 +327,7 @@ class BrowserScreenSessionTest {
         currentOwner = BrowserOwner.HUMAN;
         remote.framePull = true;
         sink.gate = new CountDownLatch(1);
-        open(null);
+        open();
         await(() -> sink.writing);
         remote.frame(1, "old");
         remote.attach(2, "T2");
@@ -346,7 +345,7 @@ class BrowserScreenSessionTest {
     void stopsOnFailedFrame() throws Exception {
         currentOwner = BrowserOwner.HUMAN;
         remote.framePull = true;
-        open(null);
+        open();
         await(() -> !sink.data("owner").isEmpty());
         sink.failing = true;
         remote.frame(1, "failed");
@@ -361,7 +360,7 @@ class BrowserScreenSessionTest {
     void rejectsNewPendingInputInsideLoginLock() {
         currentOwner = BrowserOwner.HUMAN;
         remote.autoAck = false;
-        open(null);
+        open();
         screens.awaitInputs(2L);
         var login = new BrowserLoginHold();
         login.withScreen(2L, () -> {
@@ -379,7 +378,7 @@ class BrowserScreenSessionTest {
     void releasesOnTimeout() {
         currentOwner = BrowserOwner.HUMAN;
         remote.autoAck = false;
-        open(null);
+        open();
         input(Kind.KEY);
         assertThatThrownBy(() -> tabs.hold(1L, "T1")).isInstanceOf(ApiException.class);
         assertThat(tabs.held(1L, "T1")).isFalse();
@@ -396,7 +395,7 @@ class BrowserScreenSessionTest {
     void keepsHumanTurnForDialog() {
         currentOwner = BrowserOwner.HUMAN;
         remote.autoAck = false;
-        open(null);
+        open();
         input(Kind.KEY);
         remote.emit(Map.of("type", "dialog", "generation", 1, "open", true, "kind", "confirm", "message", "확인"));
         Runnable release = mock(Runnable.class);
@@ -438,7 +437,7 @@ class BrowserScreenSessionTest {
     void restoresDialogUntilInputFinishes() throws Exception {
         currentOwner = BrowserOwner.HUMAN;
         remote.autoAck = false;
-        open(null);
+        open();
         input(Kind.KEY);
         currentOwner = BrowserOwner.AGENT;
         await(() -> sink.data("owner").size() == 2);
@@ -465,7 +464,7 @@ class BrowserScreenSessionTest {
     void excludesResizeAndOldTabFromDialog() {
         currentOwner = BrowserOwner.HUMAN;
         remote.autoAck = false;
-        open(null);
+        open();
         input(Kind.KEY);
         currentOwner = BrowserOwner.APPROVED;
         remote.attach(2, "T2");
@@ -480,7 +479,7 @@ class BrowserScreenSessionTest {
     @DisplayName("미확인 입력 없이 닫힘을 쓰는 중인 화면은 다음 차례를 막지 않는다")
     void allowsTurnWhileWritingClose() throws Exception {
         currentOwner = BrowserOwner.HUMAN;
-        open(null);
+        open();
         await(() -> !sink.data("owner").isEmpty());
         sink.gate = new CountDownLatch(1);
         var closing = CompletableFuture.runAsync(() -> screens.close(1L));
@@ -496,7 +495,7 @@ class BrowserScreenSessionTest {
     void interruptsClaimOnDisconnect() throws Exception {
         currentOwner = BrowserOwner.HUMAN;
         remote.autoAck = false;
-        open(URL);
+        open();
         input(Kind.DIALOG);
         var taking = CompletableFuture.supplyAsync(() -> tabs.hold(1L, "T1"));
         await(() -> remote.messages("claim").size() == 2);
@@ -505,10 +504,10 @@ class BrowserScreenSessionTest {
         assertThatThrownBy(() -> taking.get(1, TimeUnit.SECONDS)).hasCauseInstanceOf(ApiException.class);
         assertThat(sink.data("closed")).isEmpty();
         assertThat(usage.inUse(1L)).isFalse();
-        screens.open(1L, 2L, TARGET, null, new RecordingScreenSink());
+        screens.open(1L, 2L, null, TARGET, new RecordingScreenSink());
         late.run();
         assertThat(screens.isOpen(1L)).isTrue();
-        assertThat(remote.messages("input")).hasSize(2);
+        assertThat(remote.messages("input")).hasSize(1);
         assertThat(remote.closed.get()).isEqualTo(1);
     }
 
@@ -517,7 +516,7 @@ class BrowserScreenSessionTest {
     @DisplayName("수락 전에 탭이 오면 웹에 아무것도 보내지 않고 연결과 사용 핸들을 정리한다")
     void rejectsMissingAcceptance() {
         remote.skipAccept = true;
-        assertThatThrownBy(() -> open(null)).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> open()).isInstanceOf(ApiException.class);
         assertThat(sink.events).isEmpty();
         assertThat(remote.closed.get()).isEqualTo(1);
         assertThat(usage.inUse(1L)).isFalse();
@@ -529,7 +528,7 @@ class BrowserScreenSessionTest {
     void closesOnce() throws Exception {
         currentOwner = BrowserOwner.HUMAN;
         timeout = Duration.ofMillis(100);
-        open(null);
+        open();
         await(() -> !usage.inUse(1L));
         sink.disconnect();
         remote.lost.run();

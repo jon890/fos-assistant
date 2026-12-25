@@ -1,3 +1,7 @@
+import {
+  CONNECTION_DEFAULTS,
+  CONNECTOR_DEFAULTS,
+} from "./connector-fixture.ts";
 import { expect, test } from "./fixtures.ts";
 import { clickAndWaitForResponse } from "./helpers.ts";
 
@@ -5,6 +9,7 @@ const DEMO_ID = "demo-notes";
 const SCOPE_ID = "scope-a";
 
 const demoConnector = {
+  ...CONNECTOR_DEFAULTS,
   id: DEMO_ID,
   title: "검사용 메모",
   description: "검사에서만 쓰는 플러그인입니다.",
@@ -24,7 +29,7 @@ const demoConnector = {
       name: "write_note",
       title: "메모 쓰기",
       summary: "메모를 한 건 남겨요.",
-      // 옛 Control Plane 이 함께 보내던 모델용 설명이다. 화면은 그리지 않는다.
+      // 계약에 없는 모델용 설명이다. 화면은 그리지 않는다.
       description: "note 인자로 메모 한 건을 저장합니다.",
       risk: "WRITE",
       approval: "REQUIRED",
@@ -63,11 +68,13 @@ const demoConnector = {
 };
 
 const disconnected = {
+  ...CONNECTION_DEFAULTS,
   connectorId: DEMO_ID,
   status: "DISCONNECTED",
   secretPrefixes: {},
   values: {},
   checkedAt: null,
+  lastUsedAt: null,
   bindings: [],
   undeclaredTools: 0,
 };
@@ -170,15 +177,25 @@ test("연결 다시 확인은 확인 시각을 갱신하고, 실패하면 준비
       /\/connections\/demo-notes\/check$/,
     );
 
-  await test.step("성공하면 확인 시각이 바뀐다", async () => {
-    reply = { json: { ...ready, checkedAt: "2026-10-01T12:00:00Z" } };
+  const lastUsed = page.getByTestId("connection-last-used");
+
+  await test.step("성공하면 확인 시각이 바뀌고, 비서가 쓴 연결에만 마지막 사용 시각이 보인다", async () => {
+    reply = {
+      json: {
+        ...ready,
+        checkedAt: "2026-10-01T12:00:00Z",
+        lastUsedAt: "2026-10-01T03:05:00Z",
+      },
+    };
     await page.goto(`/connections/${DEMO_ID}`);
     await expect(badge).toHaveText("연결됨");
     await expect(check).toHaveAttribute("data-variant", "outline");
+    await expect(lastUsed).toHaveCount(0);
     const before = await page.getByText(/마지막 확인:/).textContent();
     await press();
     expect(checks).toBe(1);
     await expect(page.getByText(/마지막 확인:/)).not.toHaveText(before!);
+    await expect(lastUsed).toHaveText(/^마지막 사용: .*12:05$/);
     await expect(badge).toHaveText("연결됨");
     await expect(check).toBeEnabled();
   });
@@ -417,6 +434,7 @@ test("운영 목록에서 빠진 연결은 붙인 에이전트까지 쓸 수 없
             status: "PENDING",
             restartRequired: false,
             applyFailed: true,
+            skippedSkills: [],
             removed: true,
           },
         ],
@@ -477,6 +495,8 @@ const boundView = {
   applyFailed: false,
   toolCount: 3,
   skills: [],
+  removed: false,
+  skippedSkills: [],
 };
 
 test("관리자는 바인딩마다 한 줄을 보고 다시 확인에 목록에서 받은 대기 시각을 보낸다 @both", async ({
@@ -709,19 +729,14 @@ test("도구마다 사람 말 이름과 요약, 위험도와 실행 방식을 �
       ),
     ).toBe(true);
   });
-  const { tools: _omitted, ...legacy } = demoConnector;
-  for (const [name, declared] of [
-    ["빈 도구 목록", { ...demoConnector, tools: [] }],
-    ["도구를 주지 않는 옛 응답", legacy],
-  ] as const)
-    await test.step(name, async () => {
-      connector = declared;
-      await page.reload();
-      await expect(page.getByTestId("connector-tools-empty")).toHaveText(
-        "이 연결에는 도구 설명이 없어요.",
-      );
-      await expect(page.getByTestId("connector-tool")).toHaveCount(0);
-    });
+  await test.step("빈 도구 목록", async () => {
+    connector = { ...demoConnector, tools: [] };
+    await page.reload();
+    await expect(page.getByTestId("connector-tools-empty")).toHaveText(
+      "이 연결에는 도구 설명이 없어요.",
+    );
+    await expect(page.getByTestId("connector-tool")).toHaveCount(0);
+  });
 });
 
 test("해제가 거절되거나 중간에 멈추면 정해 둔 문구를 보이고 지금 상태로 남는다", async ({
@@ -779,12 +794,18 @@ test("붙인 에이전트는 이름과 붙이는 중으로 보이고 상세로 �
       agentName: "숙제 도우미",
       status: "PENDING",
       restartRequired: true,
+      applyFailed: false,
+      removed: false,
+      skippedSkills: [],
     },
     {
       agentCode: "agent-second",
       agentName: "가계 비서",
       status: "READY",
       restartRequired: false,
+      applyFailed: false,
+      removed: false,
+      skippedSkills: [],
     },
   ];
   await page.route("**/api/connectors", (route) =>
@@ -839,7 +860,7 @@ test("입력 칸이 없는 플러그인은 입력 없이 연결하기 단추만 
   expect(submitted).toEqual({ values: {} });
 });
 
-// 로그인은 대화의 넘기기 카드와 로그인 카드가 맡는다. 옛 Control Plane 이 로그인 주소 칸을 내도 연결 화면은 그리지 않는다.
+// 로그인은 대화의 넘기기 카드와 로그인 카드가 맡는다. 계약에 없는 로그인 주소 칸이 와도 연결 화면은 그리지 않는다.
 const browserConnector = {
   ...demoConnector,
   fields: [],

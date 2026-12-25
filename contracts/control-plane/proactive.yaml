@@ -778,7 +778,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/TaskRequest'
+              $ref: '#/components/schemas/UpdateTaskRequest'
         required: true
       responses:
         '200':
@@ -1032,6 +1032,47 @@ components:
       - instruction
       - schedule
       - title
+    UpdateTaskRequest:
+      type: object
+      description: 작업을 고치는 요청이다. 보내지 않은 칸은 기본값으로 저장한다. modelTier 를 비우거나 null 로 보내면 저장한 모델 단계를 지운다
+      properties:
+        title:
+          type: string
+          maxLength: 100
+          minLength: 0
+        instruction:
+          type: string
+          maxLength: 8000
+          minLength: 0
+        schedule:
+          $ref: '#/components/schemas/ScheduleRequest'
+        conversationMode:
+          type: string
+          enum:
+          - NEW_PER_RUN
+          - SINGLE
+        missedPolicy:
+          type: string
+          enum:
+          - RUN_ONCE
+          - SKIP
+        notify:
+          type: string
+          enum:
+          - ALWAYS
+          - ON_FAILURE
+          - NEVER
+        modelTier:
+          $ref: '#/components/schemas/TaskModelTier'
+        baseHash:
+          type: string
+          minLength: 1
+          description: 고치기 전에 읽은 작업의 contentHash 다. 그사이 작업의 내용이 바뀌었으면 저장하지 않고 TASK_STALE 로 답한다
+      required:
+      - baseHash
+      - instruction
+      - schedule
+      - title
     ScheduleView:
       type: object
       required:
@@ -1069,6 +1110,7 @@ components:
       - notify
       - modelTier
       - createdAt
+      - contentHash
       properties:
         id:
           type: string
@@ -1120,6 +1162,9 @@ components:
         createdAt:
           type: string
           format: date-time
+        contentHash:
+          type: string
+          description: 고칠 수 있는 내용(이름, 지시, 시각, 대화 방식, 놓친 실행, 알림, 모델 단계)의 지문이다. 고칠 때 baseHash 로 돌려보낸다. 실행하거나 멈춰도 바뀌지 않는다
     BriefingRequest:
       type: object
       properties:

@@ -96,105 +96,110 @@ function todoPlace(page: Page) {
     .getByRole("link", { name: /^할 일/ });
 }
 
-test("답이 끝난 뒤 그 답이 낸 할 일 제안이 답 아래 카드로 생기고, 받아들이면 챙기는 할 일이 되어 「할 일」 절에도 보인다", async ({
+test("답이 낸 할 일 제안은 답 아래나 대화 끝에서 받아들이거나 거절한다", async ({
   page,
 }, testInfo) => {
-  const roomId = await openRoom(page, testInfo);
-  const state: { armed: boolean; status: "PROPOSED" | "OPEN" } = {
-    armed: false,
-    status: "PROPOSED",
-  };
-  // 무장한 뒤에는 가장 최근 답이 제안한 것으로 답한다. 답의 실행 번호는 이력에서 읽는다.
-  await page.route(
-    `**/api/chat/conversations/${roomId}/follow-ups`,
-    async (route: Route) => {
-      if (!state.armed) return route.fulfill({ json: [] });
-      const { messages } = (await (
-        await page.request.get(
-          `/api/chat/conversations/${roomId}/messages/page`,
-        )
-      ).json()) as { messages: { role: string; executionId: number | null }[] };
-      const answer = messages.filter((row) => row.role === "ASSISTANT").at(-1);
-      await route.fulfill({
-        json: [
-          {
-            followUp: followUp(state.status),
-            answerExecutionId: answer?.executionId ?? null,
-          },
-        ],
-      });
-    },
-  );
-  const accepted: string[] = [];
-  await page.route("**/api/follow-ups/*/accept", async (route: Route) => {
-    accepted.push(new URL(route.request().url()).pathname.split("/").at(-2)!);
-    state.status = "OPEN";
-    await route.fulfill({ json: followUp("OPEN") });
+  await test.step("답이 끝난 뒤 그 답이 낸 할 일 제안이 답 아래 카드로 생기고, 받아들이면 챙기는 할 일이 되어 「할 일」 절에도 보인다", async () => {
+    const roomId = await openRoom(page, testInfo);
+    const state: { armed: boolean; status: "PROPOSED" | "OPEN" } = {
+      armed: false,
+      status: "PROPOSED",
+    };
+    // 무장한 뒤에는 가장 최근 답이 제안한 것으로 답한다. 답의 실행 번호는 이력에서 읽는다.
+    await page.route(
+      `**/api/chat/conversations/${roomId}/follow-ups`,
+      async (route: Route) => {
+        if (!state.armed) return route.fulfill({ json: [] });
+        const { messages } = (await (
+          await page.request.get(
+            `/api/chat/conversations/${roomId}/messages/page`,
+          )
+        ).json()) as {
+          messages: { role: string; executionId: number | null }[];
+        };
+        const answer = messages
+          .filter((row) => row.role === "ASSISTANT")
+          .at(-1);
+        await route.fulfill({
+          json: [
+            {
+              followUp: followUp(state.status),
+              answerExecutionId: answer?.executionId ?? null,
+            },
+          ],
+        });
+      },
+    );
+    const accepted: string[] = [];
+    await page.route("**/api/follow-ups/*/accept", async (route: Route) => {
+      accepted.push(new URL(route.request().url()).pathname.split("/").at(-2)!);
+      state.status = "OPEN";
+      await route.fulfill({ json: followUp("OPEN") });
+    });
+
+    await send(page, "오늘 날씨 어때?", 1);
+    await expect(page.getByTestId("follow-up-card")).toHaveCount(0);
+    state.armed = true;
+    await send(page, "내일 장 볼 거 챙겨 줘", 2);
+
+    // 받아들이기 전에는 답 아래 카드 하나뿐이다.
+    const card = page.getByTestId("follow-up-card");
+    await expect(card).toContainText("할 일 제안");
+    await expect(card).toContainText("우유 사기");
+    await expect(card.getByRole("button", { name: "거절" })).toBeVisible();
+    await card.getByRole("button", { name: "받아들이기" }).click();
+    await expect.poll(() => accepted).toEqual([FOLLOW_UP]);
+
+    await expect(card).toContainText("챙기는 할 일");
+    await expect(card.getByRole("button", { name: "끝냄" })).toBeVisible();
+    const underAnswer = card.first();
+    await expect(progressLine(page)).toHaveCount(0);
+    // 챙기는 할 일은 메인 내비게이션 「할 일」 곳의 점으로 알린다. 목록과 「할 일 더하기」 는 「할 일」 화면이 갖는다(todo-screen.spec.ts).
+    await expect(todoPlace(page).getByTestId("place-dot")).toHaveCount(1);
+    await expect(page.getByTestId("todo-panel")).toHaveCount(0);
+    await expect(underAnswer).toBeAttached();
   });
 
-  await send(page, "오늘 날씨 어때?", 1);
-  await expect(page.getByTestId("follow-up-card")).toHaveCount(0);
-  state.armed = true;
-  await send(page, "내일 장 볼 거 챙겨 줘", 2);
+  await test.step("보이지 않는 답이나 다른 대화가 낸 제안은 대화 맨 아래에 있고, 「거절」 은 그 제안을 거절한다", async () => {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    const roomId = await openRoom(page, testInfo);
+    const hidden = { ...followUp("PROPOSED"), title: "택배 찾기" };
+    const elsewhere = {
+      ...followUp("PROPOSED"),
+      id: "0190f5b4-0000-7000-8000-0000000000f2",
+      title: "세금 내기",
+    };
+    // 9_999_999 는 이 대화에 보이지 않는 답(다시 생성으로 숨은 버전)의 실행 번호다.
+    let rows = [
+      { followUp: hidden, answerExecutionId: 9_999_999 },
+      { followUp: elsewhere, answerExecutionId: null },
+    ];
+    await page.route(
+      `**/api/chat/conversations/${roomId}/follow-ups`,
+      (route: Route) => route.fulfill({ json: rows }),
+    );
+    const rejected: string[] = [];
+    await page.route("**/api/follow-ups/*/reject", async (route: Route) => {
+      const id = new URL(route.request().url()).pathname.split("/").at(-2)!;
+      rejected.push(id);
+      rows = rows.filter((row) => row.followUp.id !== id);
+      await route.fulfill({ json: { ...elsewhere, status: "REJECTED" } });
+    });
+    await page.reload();
 
-  // 받아들이기 전에는 답 아래 카드 하나뿐이다.
-  const card = page.getByTestId("follow-up-card");
-  await expect(card).toContainText("할 일 제안");
-  await expect(card).toContainText("우유 사기");
-  await expect(card.getByRole("button", { name: "거절" })).toBeVisible();
-  await card.getByRole("button", { name: "받아들이기" }).click();
-  await expect.poll(() => accepted).toEqual([FOLLOW_UP]);
-
-  await expect(card).toContainText("챙기는 할 일");
-  await expect(card.getByRole("button", { name: "끝냄" })).toBeVisible();
-  const underAnswer = card.first();
-  await expect(progressLine(page)).toHaveCount(0);
-  // 챙기는 할 일은 메인 내비게이션 「할 일」 곳의 점으로 알린다. 목록과 「할 일 더하기」 는 「할 일」 화면이 갖는다(todo-screen.spec.ts).
-  await expect(todoPlace(page).getByTestId("place-dot")).toHaveCount(1);
-  await expect(page.getByTestId("todo-panel")).toHaveCount(0);
-  await expect(underAnswer).toBeAttached();
-});
-
-test("보이지 않는 답이나 다른 대화가 낸 제안은 대화 맨 아래에 있고, 「거절」 은 그 제안을 거절한다", async ({
-  page,
-}, testInfo) => {
-  const roomId = await openRoom(page, testInfo);
-  const hidden = { ...followUp("PROPOSED"), title: "택배 찾기" };
-  const elsewhere = {
-    ...followUp("PROPOSED"),
-    id: "0190f5b4-0000-7000-8000-0000000000f2",
-    title: "세금 내기",
-  };
-  // 9_999_999 는 이 대화에 보이지 않는 답(다시 생성으로 숨은 버전)의 실행 번호다.
-  let rows = [
-    { followUp: hidden, answerExecutionId: 9_999_999 },
-    { followUp: elsewhere, answerExecutionId: null },
-  ];
-  await page.route(
-    `**/api/chat/conversations/${roomId}/follow-ups`,
-    (route: Route) => route.fulfill({ json: rows }),
-  );
-  const rejected: string[] = [];
-  await page.route("**/api/follow-ups/*/reject", async (route: Route) => {
-    const id = new URL(route.request().url()).pathname.split("/").at(-2)!;
-    rejected.push(id);
-    rows = rows.filter((row) => row.followUp.id !== id);
-    await route.fulfill({ json: { ...elsewhere, status: "REJECTED" } });
+    // 제안은 대화 흐름에만 있다(chat-flow-only spec REQ4). 「할 일」 곳의 점은 챙기는 할 일만 센다.
+    await expect(progressLine(page)).toHaveCount(0);
+    await expect(todoPlace(page).getByTestId("place-dot")).toHaveCount(0);
+    const inFlow = page
+      .getByTestId("message-scroll")
+      .getByTestId("follow-up-card");
+    await expect(inFlow).toHaveCount(2);
+    const tax = inFlow.filter({ hasText: "세금 내기" });
+    await tax.getByRole("button", { name: "거절" }).click();
+    await expect.poll(() => rejected).toEqual([elsewhere.id]);
+    await expect(tax).toHaveCount(0);
+    await expect(inFlow).toContainText("택배 찾기");
   });
-  await page.reload();
-
-  // 제안은 대화 흐름에만 있다(chat-flow-only spec REQ4). 「할 일」 곳의 점은 챙기는 할 일만 센다.
-  await expect(progressLine(page)).toHaveCount(0);
-  await expect(todoPlace(page).getByTestId("place-dot")).toHaveCount(0);
-  const inFlow = page
-    .getByTestId("message-scroll")
-    .getByTestId("follow-up-card");
-  await expect(inFlow).toHaveCount(2);
-  const tax = inFlow.filter({ hasText: "세금 내기" });
-  await tax.getByRole("button", { name: "거절" }).click();
-  await expect.poll(() => rejected).toEqual([elsewhere.id]);
-  await expect(tax).toHaveCount(0);
-  await expect(inFlow).toContainText("택배 찾기");
 });
 
 /**
@@ -246,76 +251,6 @@ async function routeElsewhere(
   return { release };
 }
 
-test("살펴보기의 승인과 넘기기는 기본 대화 맨 아래에서 처리한다", async ({
-  page,
-}, testInfo) => {
-  const roomId = await openRoom(page, testInfo);
-  const other = CHECK_RUN;
-  const waiting = {
-    actions: [OTHER_ACTION] as unknown[],
-    handoffs: [OTHER_HANDOFF] as unknown[],
-  };
-  const { release } = await routeElsewhere(page, roomId, other, waiting);
-  release();
-  const closes: unknown[] = [];
-  await page.route(
-    `**/api/chat/conversations/${other}/handoffs/*/close`,
-    async (route: Route) => {
-      closes.push(route.request().postDataJSON());
-      waiting.handoffs = [];
-      await route.fulfill({ json: { result: "STOPPED" } });
-    },
-  );
-  await page.route(
-    "**/api/connector-actions/*/approve",
-    async (route: Route) => {
-      waiting.actions = [];
-      await route.fulfill({ json: { ...OTHER_ACTION, status: "SUCCEEDED" } });
-    },
-  );
-  const sent: string[] = [];
-  page.on("request", (request) => {
-    if (
-      request.method() === "POST" &&
-      /\/api\/chat(\/conversations\/[^/]+\/(pending|messages))?$/.test(
-        new URL(request.url()).pathname,
-      )
-    )
-      sent.push(request.url());
-  });
-  await page.reload();
-
-  await expect(progressLine(page)).toHaveText("확인할 일 2건");
-  const section = page
-    .getByTestId("message-scroll")
-    .getByTestId("todo-elsewhere");
-  await expect(section).toContainText("쇼핑 살펴보기");
-  await expect(section.locator(`a[href^="/chat/${other}"]`)).toHaveCount(0);
-  await expect(section.getByTestId("approval-card")).toBeVisible();
-  const handoffCard = section.getByTestId("handoff-card");
-  await expect(handoffCard).toBeVisible();
-  await expect(
-    handoffCard.getByRole("button", { name: "다 했어요" }),
-  ).toHaveCount(0);
-  await expect(
-    handoffCard.getByRole("button", { name: "화면 열기" }),
-  ).toHaveCount(0);
-
-  await expect(page.getByTestId("todo-panel")).toHaveCount(0);
-
-  await handoffCard.getByRole("button", { name: "그만할래요" }).click();
-  await expect(handoffCard).toHaveCount(0);
-  await expect.poll(() => closes).toEqual([{ outcome: "STOP" }]);
-
-  await section
-    .getByTestId("approval-card")
-    .getByTestId("approval-approve")
-    .click();
-  await expect(section.getByTestId("approval-card")).toHaveCount(0);
-  expect(sent).toEqual([]);
-  await expect(page.getByTestId("user-message")).toHaveCount(0);
-});
-
 /** 응답을 받은 화면이 상태를 반영하고 효과까지 돌도록 두 그림을 기다린다. */
 async function settle(page: Page) {
   await page.evaluate(
@@ -326,155 +261,233 @@ async function settle(page: Page) {
   );
 }
 
-test("살펴보기 승인 알림으로 들어오면 점검 카드를 읽은 뒤 기본 대화에서 그 카드로 간다 @both", async ({
+test("살펴보기 알림으로 들어오면 기본 대화의 그 카드로 간다 @both", async ({
   page,
 }, testInfo) => {
-  const roomId = await openRoom(page, testInfo);
-  const other = CHECK_RUN;
-  const { release } = await routeElsewhere(page, roomId, other, {
-    actions: [OTHER_ACTION],
-    handoffs: [],
-  });
-  const roomActions = page.waitForResponse(
-    (response) =>
-      new URL(response.url()).pathname ===
-      `/api/chat/conversations/${roomId}/connector-actions`,
-  );
-  await page.goto(`/chat/${roomId}?todo=open`);
-  await roomActions;
-  await settle(page);
-  release();
+  await test.step("살펴보기 승인 알림으로 들어오면 점검 카드를 읽은 뒤 기본 대화에서 그 카드로 간다", async () => {
+    const roomId = await openRoom(page, testInfo);
+    const other = CHECK_RUN;
+    const { release } = await routeElsewhere(page, roomId, other, {
+      actions: [OTHER_ACTION],
+      handoffs: [],
+    });
+    const roomActions = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname ===
+        `/api/chat/conversations/${roomId}/connector-actions`,
+    );
+    await page.goto(`/chat/${roomId}?todo=open`);
+    await roomActions;
+    await settle(page);
+    release();
 
-  const section = page
-    .getByTestId("message-scroll")
-    .getByTestId("todo-elsewhere");
-  await expect(
-    section.getByRole("heading", {
-      name: "살펴보기에서 확인할 일",
-      exact: true,
-    }),
-  ).toBeInViewport();
-  await expect(section.getByTestId("approval-card")).toBeVisible();
-  await expect(page).toHaveURL(new RegExp(`/chat/${roomId}$`));
-  await expect(page.getByTestId("todo-panel")).toHaveCount(0);
+    const section = page
+      .getByTestId("message-scroll")
+      .getByTestId("todo-elsewhere");
+    await expect(
+      section.getByRole("heading", {
+        name: "살펴보기에서 확인할 일",
+        exact: true,
+      }),
+    ).toBeInViewport();
+    await expect(section.getByTestId("approval-card")).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`/chat/${roomId}$`));
+    await expect(page.getByTestId("todo-panel")).toHaveCount(0);
+  });
+
+  await test.step("살펴보기 넘기기 알림으로 들어오면 기본 대화의 카드로 간다", async () => {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    const roomId = await openRoom(page, testInfo);
+    const other = CHECK_RUN;
+    const own = {
+      ...OTHER_HANDOFF,
+      handoffId: "0190f5b4-0000-7000-8000-0000000000cd",
+      connectorTitle: "기본 대화 넘기기",
+    };
+    await page.route(
+      `**/api/chat/conversations/${roomId}/handoffs`,
+      (route: Route) => route.fulfill({ json: [own] }),
+    );
+    const { release } = await routeElsewhere(page, roomId, other, {
+      actions: [],
+      handoffs: [OTHER_HANDOFF],
+    });
+    release();
+    await page.goto(`/?handoff=${other}`);
+    await expect(page).toHaveURL(new RegExp(`/chat/${roomId}$`));
+
+    const scroll = page.getByTestId("message-scroll");
+    await expect(
+      scroll.getByTestId("todo-elsewhere").getByTestId("handoff-card"),
+    ).toBeVisible();
+    // 대화 줄이 없는 빈 기본 대화도 흐름의 맨 위 카드로 간다.
+    await expect(
+      scroll
+        .getByTestId("handoff-card")
+        .filter({ hasText: "기본 대화 넘기기" }),
+    ).toBeInViewport();
+    // 기본 대화 자신의 넘기기 카드는 대화 흐름에 있다.
+    await expect(
+      scroll
+        .getByTestId("handoff-card")
+        .filter({ hasText: "기본 대화 넘기기" }),
+    ).toContainText("기본 대화 넘기기");
+    await expect(page.getByTestId("todo-panel")).toHaveCount(0);
+    // 보관함 대화의 넘기기 알림은 원격 화면을 펼치지 않고 그 대화 줄로만 간다(todo-screen spec REQ8).
+    await expect(page.getByTestId("handoff-screen")).toHaveCount(0);
+  });
 });
 
-test("살펴보기 넘기기 알림으로 들어오면 기본 대화의 카드로 간다 @both", async ({
+test("살펴보기의 승인과 넘기기, 로그인은 기본 대화에서 원래 점검으로 보낸다", async ({
   page,
 }, testInfo) => {
-  const roomId = await openRoom(page, testInfo);
-  const other = CHECK_RUN;
-  const own = {
-    ...OTHER_HANDOFF,
-    handoffId: "0190f5b4-0000-7000-8000-0000000000cd",
-    connectorTitle: "기본 대화 넘기기",
-  };
-  await page.route(
-    `**/api/chat/conversations/${roomId}/handoffs`,
-    (route: Route) => route.fulfill({ json: [own] }),
-  );
-  const { release } = await routeElsewhere(page, roomId, other, {
-    actions: [],
-    handoffs: [OTHER_HANDOFF],
+  await test.step("살펴보기의 승인과 넘기기는 기본 대화 맨 아래에서 처리한다", async () => {
+    const roomId = await openRoom(page, testInfo);
+    const other = CHECK_RUN;
+    const waiting = {
+      actions: [OTHER_ACTION] as unknown[],
+      handoffs: [OTHER_HANDOFF] as unknown[],
+    };
+    const { release } = await routeElsewhere(page, roomId, other, waiting);
+    release();
+    const closes: unknown[] = [];
+    await page.route(
+      `**/api/chat/conversations/${other}/handoffs/*/close`,
+      async (route: Route) => {
+        closes.push(route.request().postDataJSON());
+        waiting.handoffs = [];
+        await route.fulfill({ json: { result: "STOPPED" } });
+      },
+    );
+    await page.route(
+      "**/api/connector-actions/*/approve",
+      async (route: Route) => {
+        waiting.actions = [];
+        await route.fulfill({ json: { ...OTHER_ACTION, status: "SUCCEEDED" } });
+      },
+    );
+    const sent: string[] = [];
+    page.on("request", (request) => {
+      if (
+        request.method() === "POST" &&
+        /\/api\/chat(\/conversations\/[^/]+\/(pending|messages))?$/.test(
+          new URL(request.url()).pathname,
+        )
+      )
+        sent.push(request.url());
+    });
+    await page.reload();
+
+    await expect(progressLine(page)).toHaveText("확인할 일 2건");
+    const section = page
+      .getByTestId("message-scroll")
+      .getByTestId("todo-elsewhere");
+    await expect(section).toContainText("쇼핑 살펴보기");
+    await expect(section.locator(`a[href^="/chat/${other}"]`)).toHaveCount(0);
+    await expect(section.getByTestId("approval-card")).toBeVisible();
+    const handoffCard = section.getByTestId("handoff-card");
+    await expect(handoffCard).toBeVisible();
+    await expect(
+      handoffCard.getByRole("button", { name: "다 했어요" }),
+    ).toHaveCount(0);
+    await expect(
+      handoffCard.getByRole("button", { name: "화면 열기" }),
+    ).toHaveCount(0);
+
+    await expect(page.getByTestId("todo-panel")).toHaveCount(0);
+
+    await handoffCard.getByRole("button", { name: "그만할래요" }).click();
+    await expect(handoffCard).toHaveCount(0);
+    await expect.poll(() => closes).toEqual([{ outcome: "STOP" }]);
+
+    await section
+      .getByTestId("approval-card")
+      .getByTestId("approval-approve")
+      .click();
+    await expect(section.getByTestId("approval-card")).toHaveCount(0);
+    expect(sent).toEqual([]);
+    await expect(page.getByTestId("user-message")).toHaveCount(0);
   });
-  release();
-  await page.goto(`/?handoff=${other}`);
-  await expect(page).toHaveURL(new RegExp(`/chat/${roomId}$`));
 
-  const scroll = page.getByTestId("message-scroll");
-  await expect(
-    scroll.getByTestId("todo-elsewhere").getByTestId("handoff-card"),
-  ).toBeVisible();
-  // 대화 줄이 없는 빈 기본 대화도 흐름의 맨 위 카드로 간다.
-  await expect(
-    scroll.getByTestId("handoff-card").filter({ hasText: "기본 대화 넘기기" }),
-  ).toBeInViewport();
-  // 기본 대화 자신의 넘기기 카드는 대화 흐름에 있다.
-  await expect(
-    scroll.getByTestId("handoff-card").filter({ hasText: "기본 대화 넘기기" }),
-  ).toContainText("기본 대화 넘기기");
-  await expect(page.getByTestId("todo-panel")).toHaveCount(0);
-  // 보관함 대화의 넘기기 알림은 원격 화면을 펼치지 않고 그 대화 줄로만 간다(todo-screen spec REQ8).
-  await expect(page.getByTestId("handoff-screen")).toHaveCount(0);
-});
+  await test.step("살펴보기 로그인 카드는 기본 대화에 보이고 완료와 그만두기는 원래 점검에 보낸다", async () => {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    const roomId = await openRoom(page, testInfo);
+    const other = CHECK_RUN;
+    const fake = await fakeScreen(page);
+    const first = { ...OTHER_HANDOFF, need: "LOGIN" };
+    const second = {
+      ...first,
+      handoffId: "0190f5b4-0000-7000-8000-0000000000cd",
+    };
+    const waiting = { actions: [], handoffs: [first, second] };
+    const { release } = await routeElsewhere(page, roomId, other, waiting);
+    release();
+    // 화면 준비가 실패하면 카드는 화면을 열지 않는다. 서버가 감지 없이 멈춘 탭을 돌려주고, 마치면 저장할 것이 없는 흐름으로 준다
+    await page.route(
+      `**/api/chat/conversations/${other}/handoffs/*/login/screen`,
+      (route) =>
+        route.fulfill({
+          json: {
+            site: "",
+            siteName: "",
+            step: "UNKNOWN",
+            fields: [],
+            notice: null,
+            tab: "LOGIN1",
+          },
+        }),
+    );
+    await page.route(
+      `**/api/chat/conversations/${other}/handoffs/*/login/done`,
+      (route) =>
+        route.fulfill({
+          json: {
+            site: "",
+            siteName: "",
+            step: "DONE",
+            fields: [],
+            notice: null,
+            tab: null,
+          },
+        }),
+    );
+    const closes: unknown[] = [];
+    await page.route(
+      `**/api/chat/conversations/${other}/handoffs/*/close`,
+      (route) => {
+        const { outcome } = route.request().postDataJSON();
+        closes.push(outcome);
+        const id = new URL(route.request().url()).pathname.split("/").at(-2);
+        waiting.handoffs = waiting.handoffs.filter(
+          (item) => item.handoffId !== id,
+        );
+        return route.fulfill({
+          json: { result: outcome === "DONE" ? "RESUMED" : "STOPPED" },
+        });
+      },
+    );
 
-test("살펴보기 로그인 카드는 기본 대화에 보이고 완료와 그만두기는 원래 점검에 보낸다", async ({
-  page,
-}, testInfo) => {
-  const roomId = await openRoom(page, testInfo);
-  const other = CHECK_RUN;
-  const fake = await fakeScreen(page);
-  const first = { ...OTHER_HANDOFF, need: "LOGIN" };
-  const second = {
-    ...first,
-    handoffId: "0190f5b4-0000-7000-8000-0000000000cd",
-  };
-  const waiting = { actions: [], handoffs: [first, second] };
-  const { release } = await routeElsewhere(page, roomId, other, waiting);
-  release();
-  // 화면 준비가 실패하면 카드는 화면을 열지 않는다. 서버가 감지 없이 멈춘 탭을 돌려주고, 마치면 저장할 것이 없는 흐름으로 준다
-  await page.route(
-    `**/api/chat/conversations/${other}/handoffs/*/login/screen`,
-    (route) =>
-      route.fulfill({
-        json: {
-          site: "",
-          siteName: "",
-          step: "UNKNOWN",
-          fields: [],
-          notice: null,
-          tab: "LOGIN1",
-        },
-      }),
-  );
-  await page.route(
-    `**/api/chat/conversations/${other}/handoffs/*/login/done`,
-    (route) =>
-      route.fulfill({
-        json: {
-          site: "",
-          siteName: "",
-          step: "DONE",
-          fields: [],
-          notice: null,
-          tab: null,
-        },
-      }),
-  );
-  const closes: unknown[] = [];
-  await page.route(
-    `**/api/chat/conversations/${other}/handoffs/*/close`,
-    (route) => {
-      const { outcome } = route.request().postDataJSON();
-      closes.push(outcome);
-      const id = new URL(route.request().url()).pathname.split("/").at(-2);
-      waiting.handoffs = waiting.handoffs.filter(
-        (item) => item.handoffId !== id,
-      );
-      return route.fulfill({
-        json: { result: outcome === "DONE" ? "RESUMED" : "STOPPED" },
-      });
-    },
-  );
-
-  // 화면을 낮춰 맨 아래에 붙은 목록에서는 위쪽 카드가 가려지게 한다. 진입은 맨 위 로그인 카드로 간다.
-  await page.setViewportSize({ width: 390, height: 520 });
-  await page.goto(`/chat/${roomId}?todo=open`);
-  await expect(page).toHaveURL(new RegExp(`/chat/${roomId}$`));
-  const cards = page.getByTestId("message-scroll").getByTestId("login-card");
-  await expect(cards).toHaveCount(2);
-  await expect(cards.first()).toBeInViewport();
-  // 카드를 펼친 뒤 화면을 연다
-  await cards.first().getByRole("button", { name: "로그인하기" }).click();
-  await cards.first().getByRole("button", { name: "화면 열기" }).click();
-  await expect.poll(async () => (await fake.opens()).length).toBeGreaterThan(0);
-  await page
-    .getByTestId("login-card-screen")
-    .getByRole("button", { name: "다 했어요" })
-    .click();
-  await expect(cards).toHaveCount(1);
-  await cards.first().getByRole("button", { name: "그만할래요" }).click();
-  await expect(cards).toHaveCount(0);
-  expect(closes).toEqual(["DONE", "STOP"]);
-  await expect(page.getByTestId("user-message")).toHaveCount(0);
+    // 화면을 낮춰 맨 아래에 붙은 목록에서는 위쪽 카드가 가려지게 한다. 진입은 맨 위 로그인 카드로 간다.
+    await page.setViewportSize({ width: 390, height: 520 });
+    await page.goto(`/chat/${roomId}?todo=open`);
+    await expect(page).toHaveURL(new RegExp(`/chat/${roomId}$`));
+    const cards = page.getByTestId("message-scroll").getByTestId("login-card");
+    await expect(cards).toHaveCount(2);
+    await expect(cards.first()).toBeInViewport();
+    // 카드를 펼친 뒤 화면을 연다
+    await cards.first().getByRole("button", { name: "로그인하기" }).click();
+    await cards.first().getByRole("button", { name: "화면 열기" }).click();
+    await expect
+      .poll(async () => (await fake.opens()).length)
+      .toBeGreaterThan(0);
+    await page
+      .getByTestId("login-card-screen")
+      .getByRole("button", { name: "다 했어요" })
+      .click();
+    await expect(cards).toHaveCount(1);
+    await cards.first().getByRole("button", { name: "그만할래요" }).click();
+    await expect(cards).toHaveCount(0);
+    expect(closes).toEqual(["DONE", "STOP"]);
+    await expect(page.getByTestId("user-message")).toHaveCount(0);
+  });
 });

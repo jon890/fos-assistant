@@ -145,8 +145,9 @@ class McpMemoryOrganizeWriteTest {
         jdbc.update("DELETE FROM memory_capture WHERE user_id = ?", dad.id());
         jdbc.update("DELETE FROM memory_revision WHERE owner_user_id = ?", dad.id());
         jdbc.update("DELETE FROM memory WHERE owner_user_id = ?", dad.id());
-        jdbc.update("DELETE FROM memory_revision WHERE memory_id IN (SELECT id FROM memory WHERE scope = 'GROUP' AND title = ?)", "정리 그룹 기억");
-        jdbc.update("DELETE FROM memory WHERE scope = 'GROUP' AND title = ?", "정리 그룹 기억");
+        // 제목은 암호문으로 저장돼 글자로 찾을 수 없다. 남으면 같은 그룹의 다른 검사가 읽는다
+        jdbc.update("DELETE FROM memory_revision WHERE memory_id IN (SELECT id FROM memory WHERE scope = 'GROUP' AND group_id = 1)");
+        jdbc.update("DELETE FROM memory WHERE scope = 'GROUP' AND group_id = 1");
         jdbc.update("DELETE FROM conversation WHERE user_id = ?", dad.id());
         clear();
     }
@@ -329,7 +330,7 @@ class McpMemoryOrganizeWriteTest {
         Memory edited = fact("되살린 뒤 고친 과제", "과제 마감은 지난주였다");
         archiving.archive(currentDad(), edited.id());
         archiving.restore(currentDad(), edited.id());
-        memoryService.update(currentDad(), edited.id(), "과제 마감이 다음 주 금요일로 미뤄졌다", false);
+        memoryService.update(currentDad(), edited.id(), "과제 마감이 다음 주 금요일로 미뤄졌다", false, 3);
 
         JsonNode archived = call("knowledge_archive", json.createObjectNode().put("memory_id", edited.id()));
 

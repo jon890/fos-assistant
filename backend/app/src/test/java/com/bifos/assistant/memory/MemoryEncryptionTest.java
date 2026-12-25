@@ -41,6 +41,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -114,10 +115,13 @@ class MemoryEncryptionTest {
     PlatformTransactionManager transactionManager;
 
 
+    /** 끝난 뒤에도 비운다. 남긴 그룹 기억은 같은 그룹의 다른 검사가 읽는다. */
     @BeforeEach
+    @AfterEach
     void clean() {
         revisionRepository.deleteAll();
         repository.deleteAll();
+        jdbc.update("DELETE FROM user_data_key WHERE user_id = 4242");
     }
 
 
@@ -209,7 +213,7 @@ class MemoryEncryptionTest {
     void reviseAndDeleteKeepCiphertextOnly() {
         Memory memory = memories.create(ADMIN, MemoryScope.USER, TITLE, FIRST, false);
 
-        memories.update(ADMIN, memory.id(), SECOND, false);
+        memories.update(ADMIN, memory.id(), SECOND, false, 1);
         assertSealed(memoryRow(memory.id()), TITLE, FIRST, SECOND);
         assertThat(reread(memory.id()).content()).isEqualTo(SECOND);
 
@@ -267,7 +271,7 @@ class MemoryEncryptionTest {
         assertThat(memories.alwaysInjectedFor(ADMIN, MemoryAccess.of(Set.of("core"))))
             .extracting(Memory::id)
             .containsExactly(readable.id());
-        assertCode(() -> memories.update(ADMIN, broken.id(), "덮어쓰기", false), ErrorCode.MEMORY_ENCRYPTION_UNAVAILABLE);
+        assertCode(() -> memories.update(ADMIN, broken.id(), "덮어쓰기", false, 1), ErrorCode.MEMORY_ENCRYPTION_UNAVAILABLE);
         assertCode(() -> memories.contentOf(reread(broken.id())), ErrorCode.MEMORY_ENCRYPTION_UNAVAILABLE);
         memories.delete(ADMIN, broken.id());
         assertThat(repository.findById(broken.id())).isEmpty();
@@ -312,7 +316,7 @@ class MemoryEncryptionTest {
 
         assertCode(() -> memories.create(locked, MemoryScope.USER, TITLE, FIRST, false), ErrorCode.MEMORY_ENCRYPTION_UNAVAILABLE);
         assertCode(() -> memories.proposeUser(locked, TITLE, FIRST, 1L), ErrorCode.MEMORY_ENCRYPTION_UNAVAILABLE);
-        assertCode(() -> memories.update(locked, plain, SECOND, false), ErrorCode.MEMORY_ENCRYPTION_UNAVAILABLE);
+        assertCode(() -> memories.update(locked, plain, SECOND, false, 1), ErrorCode.MEMORY_ENCRYPTION_UNAVAILABLE);
         assertThat(captures.remember(locked, CORE, remember(TITLE, FIRST)).outcome())
             .isEqualTo(MemoryRememberOutcome.ENCRYPTION_UNAVAILABLE);
 
@@ -345,7 +349,7 @@ class MemoryEncryptionTest {
             assertThat(view.content()).isEqualTo(FIRST);
             assertThat(view.unreadable()).isFalse();
         });
-        memories.update(ADMIN, former, SECOND, false);
+        memories.update(ADMIN, former, SECOND, false, 1);
         assertThat(reread(former).content()).isEqualTo(SECOND);
         assertSealed(memoryRow(former), SECOND);
         assertThat(revisionRows(former)).singleElement().satisfies(row -> assertSealed(row, FIRST));
@@ -378,7 +382,7 @@ class MemoryEncryptionTest {
         assertThat(sealedSummary).startsWith("v1.").doesNotContain(SUMMARY);
         assertThat(reread(saved.id()).summary()).isEqualTo(SUMMARY);
 
-        memories.update(ADMIN, saved.id(), SECOND, false);
+        memories.update(ADMIN, saved.id(), SECOND, false, 1);
 
         String revisionSummary = jdbc.queryForObject(
             "SELECT summary FROM memory_revision WHERE memory_id = ?", String.class, saved.id());

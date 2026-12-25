@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.bifos.assistant.chat.conversation.domain.PendingMessage;
 import com.bifos.assistant.chat.conversation.domain.PendingMessages;
 import com.bifos.assistant.chat.conversation.domain.PlanChoice;
+import com.bifos.assistant.chat.conversation.domain.PlanEdit;
 import com.bifos.assistant.chat.conversation.domain.ResumeRef;
 import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
 import com.bifos.assistant.chat.conversation.domain.SentParts;
@@ -42,7 +43,7 @@ class PendingMessagesTest {
         long existing = queue.items().getFirst().id();
 
         PendingMessages next = queue.prependCarried(
-            List.of(new PendingMessages.Carried(10L, "첫 말풍선"), new PendingMessages.Carried(11L, "둘째 말풍선")), NOW);
+            List.of(new PendingMessages.Carried(10L, "첫 말풍선", false), new PendingMessages.Carried(11L, "둘째 말풍선", false)), NOW);
 
         assertThat(next.items()).extracting(PendingMessage::content).containsExactly("첫 말풍선", "둘째 말풍선", "뒤 글");
         assertThat(next.items().get(0).id()).isGreaterThan(existing);
@@ -57,7 +58,7 @@ class PendingMessagesTest {
     @DisplayName("말풍선이 있는 글은 상한과 질문 글에서 빠지고 Hermes 에 보낼 글에는 들어간다")
     void carriedItemsAreNotCountedButMerged() {
         PendingMessages queue = PendingMessages.EMPTY.append("새 글", NOW)
-            .prependCarried(List.of(new PendingMessages.Carried(10L, "돌아온 글")), NOW);
+            .prependCarried(List.of(new PendingMessages.Carried(10L, "돌아온 글", false)), NOW);
 
         assertThat(queue.countable()).isEqualTo(1);
         assertThat(queue.questionText()).isEqualTo("새 글");
@@ -65,7 +66,7 @@ class PendingMessagesTest {
         assertThat(queue.mergedLength("더")).isEqualTo("새 글\n\n더".length());
 
         PendingMessages onlyCarried = PendingMessages.EMPTY.prependCarried(
-            List.of(new PendingMessages.Carried(10L, "돌아온 글")), NOW);
+            List.of(new PendingMessages.Carried(10L, "돌아온 글", false)), NOW);
         assertThat(onlyCarried.questionText()).isEmpty();
         assertThat(onlyCarried.mergedLength("더")).isEqualTo(1);
     }
@@ -91,7 +92,7 @@ class PendingMessagesTest {
         Instant later = NOW.plusSeconds(5);
         PendingMessages queue = PendingMessages.EMPTY.append("창가로", NOW)
             .append("2명\n\n아이 하나 😀", later)
-            .prependCarried(List.of(new PendingMessages.Carried(10L, "돌아온 글")), NOW);
+            .prependCarried(List.of(new PendingMessages.Carried(10L, "돌아온 글", false)), NOW);
         List<PendingMessage> fresh = queue.items().stream().filter(item -> !item.carried()).toList();
 
         SentParts parts = queue.questionParts();
@@ -102,7 +103,7 @@ class PendingMessagesTest {
         int lengths = parts.parts().stream().mapToInt(SentParts.Part::length).sum();
         assertThat(lengths + (parts.parts().size() - 1) * PendingMessages.SEPARATOR.length())
             .isEqualTo(queue.questionText().length());
-        assertThat(PendingMessages.EMPTY.prependCarried(List.of(new PendingMessages.Carried(10L, "글")), NOW).questionParts())
+        assertThat(PendingMessages.EMPTY.prependCarried(List.of(new PendingMessages.Carried(10L, "글", false)), NOW).questionParts())
             .as("새 질문 글이 없으면 경계도 없다")
             .isNull();
     }
@@ -140,7 +141,7 @@ class PendingMessagesTest {
     @Test
     @DisplayName("멈춰 둔 글의 계획 조건은 저장해 두고 먼저 보낼 다른 글의 입력에는 넣지 않는다")
     void heldPlanChoicesStayWithTheirMessage() {
-        PendingMessages queue = PendingMessages.EMPTY.append("계획 고치기", NOW, null, null, List.of(new PlanChoice("예산", "40만 원")))
+        PendingMessages queue = PendingMessages.EMPTY.append("계획 고치기", NOW, null, null, new PlanEdit(88L, List.of(new PlanChoice("예산", "40만 원"))))
             .append("이 일부터 해 줘", NOW);
         PendingMessages held = judged(queue, 1, PendingJudgment.SEND_FIRST).withHeld(true);
 
@@ -148,8 +149,8 @@ class PendingMessagesTest {
 
         assertThat(restored).isEqualTo(held);
         assertThat(restored.questionText()).isEqualTo("이 일부터 해 줘");
-        assertThat(restored.planChoicesSection()).isEmpty();
-        assertThat(restored.withHeld(false).planChoicesSection()).contains("예산: 40만 원");
+        assertThat(restored.planEditSection()).isEmpty();
+        assertThat(restored.withHeld(false).planEditSection()).contains("work_id=88", "예산: 40만 원");
     }
 
 
@@ -232,5 +233,18 @@ class PendingMessagesTest {
             + "\"judgment\":\"NEW_KIND\"}]}";
 
         assertThatThrownBy(() -> PendingMessageStore.decode(stored)).isInstanceOf(UnreadablePendingMessagesException.class);
+    }
+
+
+    @Test
+    @DisplayName("이번에 보낼 글이 모두 품질 평가의 글일 때만 그 turn 이 평가다")
+    void evaluatesOnlyWhenWholeBatchIsEvaluation() {
+        PendingMessages evaluation = PendingMessages.EMPTY.append("평가 글", NOW, null, null, PlanEdit.NONE, false, true);
+
+        assertThat(evaluation.evaluation()).isTrue();
+        assertThat(evaluation.append("사람 글", NOW).evaluation()).isFalse();
+        assertThat(PendingMessages.EMPTY.evaluation()).isFalse();
+        assertThat(PendingMessages.EMPTY.prependCarried(List.of(new PendingMessages.Carried(10L, "돌아온 평가 글", true)), NOW).evaluation())
+            .isTrue();
     }
 }

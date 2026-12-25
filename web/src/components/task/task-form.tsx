@@ -103,6 +103,10 @@ export function TaskForm({
   const [modelTier, setModelTier] = useState<ModelTierCode | "">(
     task?.modelTier ?? "",
   );
+  /**
+   * 폼에 채운 값을 읽은 때의 지문이다. 멈추거나 다시 켜서 `task` 가 새로 와도 폼의 값은 그대로이므로 이것도 그대로 둔다.
+   */
+  const [baseHash, setBaseHash] = useState(task?.contentHash ?? "");
   /** 관리자가 채운 단계의 `<모델> · <강도>` 다. 읽지 못했거나 비운 단계는 없다 */
   const [tierLines, setTierLines] = useState<
     Partial<Record<ModelTierCode, string>>
@@ -176,15 +180,17 @@ export function TaskForm({
     setError(null);
     try {
       const response = task
-        ? await updateTask(task.id, body)
+        ? await updateTask(task.id, { ...body, baseHash })
         : await createTask(body);
       if (!response.ok) {
         setError(await describeFailure(response));
         return;
       }
       const saved = (await response.json()) as TaskView;
-      if (task) onSaved?.(saved);
-      else router.push(`/tasks/${saved.id}`);
+      if (task) {
+        setBaseHash(saved.contentHash);
+        onSaved?.(saved);
+      } else router.push(`/tasks/${saved.id}`);
     } catch {
       setError("작업을 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.");
     } finally {

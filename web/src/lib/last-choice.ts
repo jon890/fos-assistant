@@ -191,26 +191,167 @@ export function pointsLimit(
 /** 마지막 카드에서 고른 값이다. 서버의 기본값에 사람이 바꾼 값(`ChangedPick`)을 얹은 결과라, 사람이 바꾼 값은 개정이 올라도 남는다 */
 export type ChoicePick = { pointsKrw: number; cardId: string | null };
 
-/** 포인트를 뺀 카드 청구액이다 */
-export function chargeOf(
-  choice: Pick<LastChoice, "orderTotalKrw">,
+/** 카드와 포인트 조합마다 읽은 할인과 합계, 또는 함께 쓸 수 없는 까닭이다 */
+export type ChoiceCombination = S["ChoiceCombination"];
+
+const UNREAD =
+  "이 결제수단의 할인과 합계를 아직 읽지 않았어요. 합계를 읽으면 고를 수 있어요.";
+
+/**
+ * 고른 카드와 포인트에 맞는 줄이다. 서버의 `Terms.combinationOf` 와 같은 차례로 찾는다. 카드의 줄이 카드 없는 줄보다, 포인트가 같은 줄이
+ * 모든 포인트의 줄보다 먼저다. 카드 없는 줄의 합계를 포인트로 모두 내면 그 줄을 쓴다. 없으면 합계를 읽지 않은 조합이다. 서버와 달리, 고른 카드로 낼 수
+ * 있는 줄이 없으면 전액이 안 된다는 카드 없는 줄도 주어 화면이 그 까닭을 보이게 한다. 서버는 그 조합을 맡기지 않는다.
+ */
+export function combinationOf(
+  choice: Pick<LastChoice, "conditions" | "orderTotalKrw">,
+  pick: ChoicePick,
+): ChoiceCombination | null {
+  const any = nearestRow(choice, { ...pick, cardId: null });
+  if (any?.orderTotalKrw === pick.pointsKrw) return any;
+  const found = nearestRow(choice, pick);
+  if (
+    found?.orderTotalKrw !== undefined &&
+    pick.pointsKrw < found.orderTotalKrw
+  )
+    return found;
+  if (
+    any?.unavailableReason !== undefined &&
+    pick.pointsKrw > 0 &&
+    pick.pointsKrw === choice.orderTotalKrw
+  )
+    return any;
+  return found?.unavailableReason !== undefined ? found : null;
+}
+
+/** 포인트가 합계보다 큰지는 보지 않고 찾은, 고른 카드와 포인트에 가장 가까운 줄이다 */
+function nearestRow(
+  choice: Pick<LastChoice, "conditions">,
+  { pointsKrw, cardId }: ChoicePick,
+): ChoiceCombination | undefined {
+  const rows = choice.conditions?.combinations ?? [];
+  const row = (card: string | undefined) =>
+    rows.find((r) => r.cardId === card && r.pointsKrw === pointsKrw) ??
+    (pointsKrw > 0
+      ? rows.find((r) => r.cardId === card && r.pointsKrw === undefined)
+      : undefined);
+  return (cardId === null ? undefined : row(cardId)) ?? row(undefined);
+}
+
+/**
+ * 고른 포인트가 읽은 합계보다 커서 고를 수 없을 때의 한도 안내다. 합계는 이미 읽었으므로 다시 읽지 않는다. 카드의 줄이면 카드로 낼 돈이 남아야
+ * 하고, 카드 없는 줄이면 전액까지 쓸 수 있다. 기준 합계를 포인트로 모두 내는 것은 카드 없는 다른 조합이라, 카드 없는 줄을 읽기 전에는 한도를 모른다.
+ */
+export function pointsOver(
+  choice: Pick<LastChoice, "conditions" | "orderTotalKrw">,
+  pick: ChoicePick,
+): string | null {
+  if (combinationOf(choice, pick) !== null) return null;
+  if (
+    pick.pointsKrw === choice.orderTotalKrw &&
+    nearestRow(choice, { ...pick, cardId: null }) === undefined
+  )
+    return null;
+  const row = nearestRow(choice, pick);
+  if (row?.orderTotalKrw === undefined) return null;
+  return row.cardId === undefined
+    ? `포인트는 ${won(row.orderTotalKrw)}까지 쓸 수 있어요.`
+    : `이 카드로는 포인트를 ${won(row.orderTotalKrw)}보다 적게 쓸 수 있어요.`;
+}
+
+/** 고른 조합의 주문 합계다. 읽지 않았거나 함께 쓸 수 없으면 없다. 준비만 맡긴 일은 결제수단을 고르지 않아 주문서의 합계를 쓴다 */
+export function totalOf(
+  choice: Pick<LastChoice, "intent" | "conditions" | "orderTotalKrw">,
   pick: ChoicePick,
 ): number | null {
-  return choice.orderTotalKrw === undefined
-    ? null
-    : choice.orderTotalKrw - pick.pointsKrw;
+  return (
+    (choice.intent === "PREPARE"
+      ? choice.orderTotalKrw
+      : combinationOf(choice, pick)?.orderTotalKrw) ?? null
+  );
+}
+
+/** 고른 조합의 합계에서 포인트를 뺀 카드 청구액이다. 다른 조합의 합계로 셈하지 않는다 */
+export function chargeOf(
+  choice: Pick<LastChoice, "intent" | "conditions" | "orderTotalKrw">,
+  pick: ChoicePick,
+): number | null {
+  const total = totalOf(choice, pick);
+  return total === null ? null : total - pick.pointsKrw;
+}
+
+/** 상품 이름 옆에 보일 합계다. 맡긴 카드는 닫히거나 만료돼도 서버가 확정한 합계를, 맡기기 전에는 고른 조합의 합계를 쓴다 */
+export function shownTotal(choice: LastChoice, pick: ChoicePick) {
+  return choice.committed
+    ? choice.orderTotalKrw
+    : (totalOf(choice, pick) ?? undefined);
+}
+
+/** 조건은 읽었지만 고른 조합의 합계를 읽지 않아 비서에게 다시 읽게 할 수 있는가. 고른 것이 없으면 물을 조합도 없다 */
+export function unread(choice: LastChoice, pick: ChoicePick): boolean {
+  return (
+    choice.stage === "READY" &&
+    choice.intent === "BUY" &&
+    choice.conditions?.ready === true &&
+    (pick.cardId !== null ||
+      pick.pointsKrw > 0 ||
+      !choice.conditions.combinations?.length) &&
+    combinationOf(choice, pick) === null &&
+    pointsOver(choice, pick) === null
+  );
+}
+
+/** 이 카드로는 포인트를 얼마를 써도 안 되는 까닭이다. 쓸 수 있다고 읽은 금액이 하나라도 있으면 없다 */
+export function pointsBlocked(
+  choice: Pick<LastChoice, "conditions" | "orderTotalKrw">,
+  cardId: string | null,
+): string | null {
+  const rows = choice.conditions?.combinations ?? [];
+  const every =
+    (cardId === null
+      ? undefined
+      : rows.find((r) => r.cardId === cardId && r.pointsKrw === undefined)) ??
+    rows.find((r) => r.cardId === undefined && r.pointsKrw === undefined);
+  if (every?.unavailableReason === undefined) return null;
+  return readPoints(choice, cardId).length > 0 ? null : every.unavailableReason;
+}
+
+/**
+ * 이 카드로 쓸 수 있다고 읽은 포인트다. 많은 것부터 준다. 모든 포인트의 줄은 카드로 낼 돈이 1원이라도 남는 가장 많은 금액과, 카드 없이 낼 수 있는
+ * 합계 전부를 후보로 본다.
+ */
+export function readPoints(
+  choice: Pick<LastChoice, "conditions" | "orderTotalKrw">,
+  cardId: string | null,
+): number[] {
+  const limit = pointsLimit(choice);
+  const amounts = (choice.conditions?.combinations ?? []).flatMap((row) => [
+    row.pointsKrw ?? limit,
+    row.orderTotalKrw ?? 0,
+    row.pointsKrw === undefined && row.orderTotalKrw !== undefined
+      ? Math.min(limit, row.orderTotalKrw - 1)
+      : 0,
+  ]);
+  return [...new Set(amounts)]
+    .filter((pointsKrw) => pointsKrw > 0 && pointsKrw <= limit)
+    .filter(
+      (pointsKrw) =>
+        combinationOf(choice, { pointsKrw, cardId })?.orderTotalKrw !==
+        undefined,
+    )
+    .sort((left, right) => right - left);
 }
 
 /**
  * 마지막 단추를 누를 수 있는가. 서버의 `LastChoice.choose` 와 같은 조건을 화면에서 먼저 본다. 서버가 다시 확인한다.
- * 준비만 맡겼으면 포인트와 카드를 보내지 않는다. 구매는 청구액이 0원이면 카드 없이, 아니면 확인한 카드 하나로 진행한다.
+ * 준비만 맡겼으면 포인트와 카드를 보내지 않는다. 구매는 합계를 읽은 조합만, 청구액이 0원이면 카드 없이, 아니면 확인한 카드 하나로 진행한다.
  */
 export function commitBlocked(
   choice: LastChoice,
   pick: ChoicePick,
 ): string | null {
-  if (!choice.canCommit) return blockedReason(choice);
-  if (choice.intent === "PREPARE") return null;
+  const terms = choice.conditions;
+  if (choice.intent === "PREPARE" || choice.stage !== "READY" || !terms?.ready)
+    return choice.canCommit ? null : blockedReason(choice);
   const limit = pointsLimit(choice);
   if (
     !Number.isSafeInteger(pick.pointsKrw) ||
@@ -218,16 +359,48 @@ export function commitBlocked(
     pick.pointsKrw > limit
   )
     return `포인트는 0원부터 ${won(limit)}까지 쓸 수 있어요.`;
-  const charge = chargeOf(choice, pick);
-  if (charge === 0) return null;
-  const cards = choice.conditions?.cards ?? [];
-  if (cards.length === 0)
-    return limit === choice.orderTotalKrw
-      ? "카드를 고를 수 없어요. 포인트를 전액 쓰면 진행할 수 있어요."
-      : "카드를 고를 수 없어 진행할 수 없어요. 그만두고 다른 후보를 찾아 주세요.";
-  if (!cards.some((card) => card.id === pick.cardId))
-    return "결제할 카드를 골라 주세요.";
-  return null;
+  const row = combinationOf(choice, pick);
+  const total = row?.orderTotalKrw;
+  if (total !== pick.pointsKrw) {
+    if (terms.cards.length === 0) return cardlessReason(choice, pick);
+    if (!terms.cards.some((card) => card.id === pick.cardId))
+      return "결제할 카드를 골라 주세요.";
+  }
+  if (row === null) return pointsOver(choice, pick) ?? UNREAD;
+  if (total === undefined)
+    return row.unavailableReason ?? "함께 쓸 수 없는 조합이에요.";
+  return overBudgetReason(choice, total);
+}
+
+/** 확인한 카드가 없는 주문은 포인트로 전액을 내야만 진행한다. 전액의 합계를 아직 읽지 않았으면 그만두라고 하지 않고 읽게 한다. 전액이 예산을 넘으면 읽어도 진행할 수 없으므로 권하지 않는다 */
+function cardlessReason(choice: LastChoice, pick: ChoicePick): string {
+  const paid = readPoints(choice, null).filter(
+    (pointsKrw) => chargeOf(choice, { pointsKrw, cardId: null }) === 0,
+  );
+  if (paid.length > 0)
+    // 많은 것부터 있으므로 마지막 금액이 예산을 넘으면 나머지도 넘는다.
+    return (
+      overBudgetReason(choice, paid[paid.length - 1]) ??
+      "카드를 고를 수 없어요. 포인트를 전액 쓰면 진행할 수 있어요."
+    );
+  const whole = { pointsKrw: pointsLimit(choice), cardId: null };
+  if (whole.pointsKrw === choice.orderTotalKrw && unread(choice, whole))
+    return (
+      overBudgetReason(choice, whole.pointsKrw) ??
+      (pick.pointsKrw === whole.pointsKrw
+        ? UNREAD
+        : "카드를 고를 수 없어요. 포인트 전액을 고른 뒤 합계를 읽으면 진행할 수 있어요.")
+    );
+  return "카드를 고를 수 없어 진행할 수 없어요. 그만두고 다른 후보를 찾아 주세요.";
+}
+
+function overBudgetReason(
+  choice: Pick<LastChoice, "budgetKrw">,
+  totalKrw: number,
+): string | null {
+  return choice.budgetKrw !== undefined && totalKrw > choice.budgetKrw
+    ? `예산 ${won(choice.budgetKrw)}을 넘어 고를 수 없어요.`
+    : null;
 }
 
 /** 서버가 단추를 끈 까닭이다. 화면이 아는 값으로만 고른다 */
@@ -236,19 +409,9 @@ function blockedReason(choice: LastChoice): string | null {
   const terms = choice.conditions;
   if (!terms?.ready)
     return terms?.failureReason ?? "결제 조건을 다 읽지 못했어요.";
-  if (
-    choice.budgetKrw !== undefined &&
-    choice.orderTotalKrw !== undefined &&
-    choice.orderTotalKrw > choice.budgetKrw
-  )
-    return `예산 ${won(choice.budgetKrw)}을 넘어 고를 수 없어요.`;
-  if (
-    choice.intent === "BUY" &&
-    terms.cards.length === 0 &&
-    choice.orderTotalKrw !== pointsLimit(choice)
-  )
-    return "결제할 카드를 읽지 못했어요.";
-  return null;
+  return choice.orderTotalKrw === undefined
+    ? null
+    : overBudgetReason(choice, choice.orderTotalKrw);
 }
 
 /**
@@ -257,14 +420,23 @@ function blockedReason(choice: LastChoice): string | null {
  */
 export function initialPick(choice: LastChoice): ChoicePick {
   const cards = choice.conditions?.cards ?? [];
-  return {
-    pointsKrw: Math.min(choice.pointsKrw, pointsLimit(choice)),
-    cardId:
-      choice.cardId ??
-      (cards.length === 1 && !choice.conditions?.leaveCardEmpty
-        ? cards[0].id
-        : null),
-  };
+  const cardId =
+    choice.cardId ??
+    (cards.length === 1 && !choice.conditions?.leaveCardEmpty
+      ? cards[0].id
+      : null);
+  return { pointsKrw: usablePoints(choice, choice.pointsKrw, cardId), cardId };
+}
+
+/** 쓰려는 포인트를 상한에 맞춘다. 그 카드와 함께 쓸 수 없으면 0원이다 */
+export function usablePoints(
+  choice: Pick<LastChoice, "conditions" | "orderTotalKrw">,
+  pointsKrw: number,
+  cardId: string | null,
+): number {
+  return pointsBlocked(choice, cardId) === null
+    ? Math.min(pointsKrw, pointsLimit(choice))
+    : 0;
 }
 
 /** 마지막 단추의 글이다. 금액과 동작을 함께 적는다(스펙 REQ4, REQ8) */
@@ -384,6 +556,7 @@ export function safeLastChoice(value: unknown): LastChoice {
     ...(quantity(item.requestedQuantity)
       ? { requestedQuantity: item.requestedQuantity as number }
       : {}),
+    ...(item.committed === true ? { committed: true } : {}),
     ...(consents.length ? { consents } : {}),
   };
 }
@@ -520,6 +693,46 @@ function safeRewards(
   });
 }
 
+/**
+ * 조합마다 읽은 합계다. 이 값으로 구매를 맡기므로 모양이 틀린 줄은 고치지 않고 버린다. 버린 조합은 합계를 읽지 않은 것이 된다. 목록에 없는
+ * 카드의 줄을 카드 없는 줄로 바꾸지 않는다.
+ */
+function safeCombinations(
+  value: unknown,
+  cards: S["ChoiceConditions"]["cards"],
+): ChoiceCombination[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap<ChoiceCombination>((row) => {
+    const item = object(row);
+    if (
+      !item ||
+      (item.cardId != null && !cards.some((card) => card.id === item.cardId)) ||
+      (item.pointsKrw != null && !amount(item.pointsKrw))
+    )
+      return [];
+    const key = {
+      ...(item.cardId == null ? {} : { cardId: item.cardId as string }),
+      ...softAmount("pointsKrw", item.pointsKrw),
+    };
+    const { discountKrw, orderTotalKrw, unavailableReason } = item;
+    if (unavailableReason != null)
+      return discountKrw == null &&
+        orderTotalKrw == null &&
+        text(unavailableReason, 200)
+        ? [{ ...key, unavailableReason: unavailableReason as string }]
+        : [];
+    return amount(discountKrw) && amount(orderTotalKrw)
+      ? [
+          {
+            ...key,
+            discountKrw: discountKrw as number,
+            orderTotalKrw: orderTotalKrw as number,
+          },
+        ]
+      : [];
+  });
+}
+
 function safeCandidate(value: unknown): ChoiceCandidate {
   const item = need(object(value));
   if (typeof item.available !== "boolean") throw new Error();
@@ -568,6 +781,7 @@ function safeConditions(value: unknown): S["ChoiceConditions"] {
     };
   });
   const rewards = safeRewards(item.rewards, cards);
+  const combinations = safeCombinations(item.combinations, cards);
   return {
     ...num("shippingKrw", item.shippingKrw),
     ...num("discountKrw", item.discountKrw),
@@ -580,8 +794,10 @@ function safeConditions(value: unknown): S["ChoiceConditions"] {
     cards,
     ready: item.ready as boolean,
     ...(rewards.length ? { rewards } : {}),
+    ...(combinations.length ? { combinations } : {}),
     ...soft("defaultReason", item.defaultReason, line(200)),
     ...(item.leaveCardEmpty === true ? { leaveCardEmpty: true } : {}),
+    ...softAmount("refusedPointsKrw", item.refusedPointsKrw),
   };
 }
 

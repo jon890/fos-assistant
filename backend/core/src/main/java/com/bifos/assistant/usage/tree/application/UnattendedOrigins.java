@@ -2,6 +2,7 @@ package com.bifos.assistant.usage.tree.application;
 
 import com.bifos.assistant.usage.tree.application.dto.RunOrigin;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.util.Collection;
 import java.util.List;
@@ -13,7 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 새 실행이 물려받을 "사람이 시작하지 않은 일에서 나왔는가" 를 앞 실행에서 읽는다. 물려받는 규칙은
  * {@code docs/features/proactive/next-step-habit/design.md} 의 「사람이 시작한 일인지 판정하기」 가 갖는다.
  *
- * <p>앞 실행을 알 수 없으면 언제나 참이다. 습관 문서를 다루는 범위에만 쓰고, 무인 실행을 막는 다른 도구 판정은 {@link AgentExecution#unattended} 를 그대로 본다.
+ * <p>앞 실행을 알 수 없으면 언제나 참이다. 습관 문서를 다루는 범위와 예약 제안이 세는 부탁에만 쓰고, 무인 실행을 막는 다른 도구 판정은 {@link AgentExecution#unattended} 를 그대로 본다.
  */
 @Service
 @RequiredArgsConstructor
@@ -38,9 +39,21 @@ public class UnattendedOrigins {
     }
 
 
+    /** 그 실행이 품질 평가인가. 번호가 없거나 줄이 없거나 한도 구분을 적기 전의 줄이면 거짓이다. 모르는 실행을 하루 한도에서 빼지 않는다. */
+    public boolean evaluation(Long executionId) {
+        return executionId != null && executions.findById(executionId).map(UnattendedOrigins::judgeEvaluation).orElse(false);
+    }
+
+
+    /** 모두 품질 평가의 실행인가. 비어 있으면 참이다. */
+    public boolean allEvaluation(Collection<AgentExecution> found) {
+        return found.stream().allMatch(UnattendedOrigins::judgeEvaluation);
+    }
+
+
     /** 그 실행이 하위 실행에 물려줄 출처다. */
     public RunOrigin of(Long executionId) {
-        return new RunOrigin(fromUnattendedWork(executionId), viewOnly(executionId));
+        return new RunOrigin(fromUnattendedWork(executionId), viewOnly(executionId), evaluation(executionId));
     }
 
 
@@ -71,6 +84,11 @@ public class UnattendedOrigins {
     private boolean judgeViewOnly(AgentExecution execution) {
         return execution.viewOnly() != null ? execution.viewOnly()
             : executions.countUnattendedIn(List.of(execution.treeRootId())) > 0;
+    }
+
+
+    private static boolean judgeEvaluation(AgentExecution execution) {
+        return execution.quotaScope() == QuotaScope.EVALUATION;
     }
 
 

@@ -229,6 +229,10 @@ class ConnectorEnvironmentTest(unittest.TestCase):
             outside / "linked-manifest/.claude-plugin/plugin.json")
         self.environment(**{AGENT_ROOT_ENV: str(root)})
         self.assertEqual(set(self.plugin._connector_roots()), {"demo-notes"})
+        # 끊어진 링크와 순환 링크도 그 항목만 뺀다.
+        (root / "dangling").symlink_to(outside / "gone", target_is_directory=True)
+        (root / "looping").symlink_to(root / "looping", target_is_directory=True)
+        self.assertEqual(set(self.plugin._connector_roots()), {"demo-notes"})
         alias = root.with_name("alias")
         alias.symlink_to(root, target_is_directory=True)
         self.environment(**{AGENT_ROOT_ENV: str(alias)})

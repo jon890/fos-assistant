@@ -29,12 +29,15 @@ import com.bifos.assistant.runtime.domain.ToolDetailScope;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.HermesInterimWire;
 import com.bifos.assistant.testsupport.PendingQueueFixtures;
 import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.user.domain.AppUser;
+import com.bifos.assistant.usage.responsetime.application.ExecutionResponseTimes;
+import com.bifos.assistant.usage.responsetime.domain.SentInstructions;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -83,6 +86,8 @@ class ChatResponseTimeTest {
     JdbcTemplate jdbc;
     @Autowired
     ChatMessageRepository messages;
+    @Autowired
+    ExecutionResponseTimes responseTimes;
 
     private CurrentUser user;
     private String agentCode;
@@ -224,7 +229,7 @@ class ChatResponseTimeTest {
         clock.set(T0.plusSeconds(100));
         PendingQueueFixtures.queue(pendingRows, conversationId, "줄에 든 글", false, T0.plusSeconds(70));
         pendingRows.change(conversationId,
-            queue -> queue.prependCarried(List.of(new PendingMessages.Carried(carried, "돌아온 글")), T0.plusSeconds(95)));
+            queue -> queue.prependCarried(List.of(new PendingMessages.Carried(carried, "돌아온 글", false)), T0.plusSeconds(95)));
         wire("""
                 data: {"event":"message.delta","delta":"합친 답"}
 
@@ -293,6 +298,25 @@ class ChatResponseTimeTest {
         }
 
         assertThat(text(lastExecution(), "response_scope")).isNull();
+    }
+
+
+    @Test
+    @DisplayName("대화 실행은 런타임에 보낸 지침의 지문과 절별 글자 수를 남기고 지침 본문은 남기지 않는다")
+    void recordsSentInstructionSizes() {
+        streamLast("""
+                data: {"event":"message.delta","delta":"답"}
+
+                """, "completed", "답");
+
+        String sent = ((StubHermesRunsClient)hermes).received().getLast().instructions();
+        SentInstructions recorded = responseTimes.of(user.id(), lastExecution()).instructions();
+        assertThat(recorded.hash()).isEqualTo(Sha256.hex16(sent));
+        assertThat(recorded.chars()).isEqualTo(sent.length());
+        assertThat(recorded.sections()).extracting(SentInstructions.Section::key)
+            .contains("ANSWER_FORMAT", "ASK_FORMAT", "TASK_STEPS", "OPEN_WORK")
+            .doesNotContain("OTHER");
+        assertThat(recorded.sections().stream().mapToLong(SentInstructions.Section::chars).sum()).isEqualTo(recorded.chars());
     }
 
 

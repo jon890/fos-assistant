@@ -75,7 +75,7 @@ public class AccountPicks {
      */
     boolean unchanged(LoginEntry entry, String tab, LoginScreenDigest judged, int n) {
         List<String> chunks = AccountItems.of(judged, List.of(n), null).chunks(n);
-        return elements.digest(entry.userId, tab).filter(now -> now.timeOrigin() == judged.timeOrigin())
+        return elements.digest(entry.browserKey, tab).filter(now -> now.timeOrigin() == judged.timeOrigin())
             .map(now -> AccountItems.of(now, List.of(n), null).chunks(n)).filter(chunks::equals).isPresent();
     }
 

@@ -54,10 +54,11 @@ class HandoffStopReplies {
     /**
      * 마무리 turn 을 연다. 넘기기는 부르는 쪽이 이미 닫았다. 같은 넘기기를 처음 닫은 요청만 부르므로 답은 한 번이다.
      *
+     * @param originExecutionId 그만둔 카드를 띄운 실행
      * @param notice turn 을 열지 못하거나 실패하면 대신 남길 알림 줄
      * @return turn 을 열었으면 참. 거짓이면 아무것도 남기지 않았으니 부르는 쪽이 알림 줄을 남긴다
      */
-    boolean start(CurrentUser user, Long conversationId, String site, HandoffNeed need, String notice) {
+    boolean start(CurrentUser user, Long conversationId, Long originExecutionId, String site, HandoffNeed need, String notice) {
         Optional<Admission> admitted = Optional.empty();
         try {
             var conversation = access.requireOwn(user, conversationId);
@@ -70,7 +71,7 @@ class HandoffStopReplies {
             Admission admission = admitted.get();
             String text = replyText(site, need);
             try {
-                tasks.start("handoff-stop-reply-" + conversationId, () -> run(user, conversationId, handle, text, notice, admission));
+                tasks.start("handoff-stop-reply-" + conversationId, () -> run(user, conversationId, originExecutionId, handle, text, notice, admission));
             } catch (RuntimeException ex) {
                 turns.close(handle);
                 throw ex;
@@ -91,14 +92,14 @@ class HandoffStopReplies {
      * 「다 했어요」 글과 같은 모양이다.
      */
     static String replyText(String site, HandoffNeed need) {
-        String stopped = need == HandoffNeed.PAYMENT ? "사용자가 카드에서 결제하지 않고 이 일을 그만뒀어요." : "사용자가 카드에서 이 일을 그만뒀어요.";
-        return "[" + site + "] " + stopped + " " + REPLY_GUIDE;
+        return "[" + site + "] " + need.stoppedReply() + " " + REPLY_GUIDE;
     }
 
 
-    private void run(CurrentUser user, Long conversationId, TurnHandle handle, String text, String notice, Admission admission) {
+    private void run(
+        CurrentUser user, Long conversationId, Long originExecutionId, TurnHandle handle, String text, String notice, Admission admission) {
         try (admission) {
-            if (!chat.runStopReply(user, conversationId, handle, text, event -> events.publish(conversationId, event))) {
+            if (!chat.runStopReply(user, conversationId, handle, text, originExecutionId, event -> events.publish(conversationId, event))) {
                 // 마지막 줄이 답 없는 질문이라 마무리 답이 그 질문의 답처럼 보인다. 알림 줄만 남긴다
                 notices.post(conversationId, notice);
             }

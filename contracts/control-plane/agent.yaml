@@ -547,12 +547,19 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: GET /api/v1/agents/{code}/tools
+  /api/v1/agents/{code}/tools/{name}/enabled:
     put:
       tags:
       - agent
-      operationId: write
+      operationId: toggleToolset
+      description: 도구 하나만 켜거나 끈다. 나머지 도구는 서버가 저장 직전에 읽은 상태 그대로 둔다. 화면은 이 경로로 저장한다
       parameters:
       - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: name
         in: path
         required: true
         schema:
@@ -561,7 +568,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: common.yaml#/components/schemas/UpdateToolsetsRequest
+              $ref: common.yaml#/components/schemas/ToggleToolsetRequest
         required: true
       responses:
         '200':
@@ -576,7 +583,7 @@ paths:
             application/json:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
-      summary: PUT /api/v1/agents/{code}/tools
+      summary: PUT /api/v1/agents/{code}/tools/{name}/enabled
   /api/v1/agents/{code}/visibility:
     patch:
       tags:

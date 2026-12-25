@@ -1,10 +1,12 @@
 package com.bifos.assistant.connector.offer.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.connector.offer.domain.LastChoice.Candidate;
 import com.bifos.assistant.connector.offer.domain.LastChoice.Card;
+import com.bifos.assistant.connector.offer.domain.LastChoice.Combination;
 import com.bifos.assistant.connector.offer.domain.LastChoice.Listing;
 import com.bifos.assistant.connector.offer.domain.LastChoice.Price;
 import com.bifos.assistant.connector.offer.domain.LastChoice.Selection;
@@ -12,6 +14,7 @@ import com.bifos.assistant.connector.offer.domain.LastChoice.Terms;
 import com.bifos.assistant.connector.offer.domain.LastChoice.Variant;
 import com.bifos.assistant.connector.offer.domain.type.ConsentState;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
@@ -25,7 +28,9 @@ class LastChoiceTest {
         new Candidate("cup", "컵", "가게", "https://example.com/product", null, null, 8000L, null, null, null, null, null, true, List.of(
             new Variant("blue", "색", "파랑", null, 500L, false), new Variant("red", "색", "빨강", null, 0L, true)))),
         null, List.of());
-    private static final Terms TERMS = new Terms(2000L, 100L, "집", true, 20000L, 18900L, true, List.of(CARD), true, 17000L, 18900L, 2, List.of("색 파랑"), null);
+    /** 카드와 포인트에 상관없이 합계가 같은 주문이다. */
+    private static final List<Combination> SAME = List.of(new Combination(null, 0L, 100L, 18900L, null), new Combination(null, null, 100L, 18900L, null));
+    private static final Terms TERMS = new Terms(2000L, 100L, "집", true, 20000L, 18900L, true, List.of(CARD), true, 17000L, 18900L, 2, List.of("색 파랑"), null, null, null, SAME);
 
 
     private Selection item(long points, UUID card) {
@@ -112,7 +117,8 @@ class LastChoiceTest {
         assertThatThrownBy(() -> ready.choose(LISTING, item(0, CARD.id()), "BUY", ready.expiresAt())).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> ready.preview(LISTING, new Selection("cup", List.of("red"), 1, 0, null), NOW)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> ready.choose(LISTING, new Selection("other", List.of("blue"), 2, 0, CARD.id()), "BUY", NOW)).isInstanceOf(IllegalArgumentException.class);
-        var over = read.report(LISTING, read.lookupId(), new Terms(2000L, 0L, "집", true, 20000L, 19000L, true, List.of(CARD), true, 17000L, 19000L, 2, List.of("색 파랑"), null), NOW);
+        var over = read.report(LISTING, read.lookupId(), new Terms(2000L, 0L, "집", true, 20000L, 19000L, true, List.of(CARD), true, 17000L, 19000L, 2, List.of("색 파랑"), null, null, null,
+            List.of(new Combination(null, 0L, 0L, 19000L, null))), NOW);
         assertThat(over.selectable(LISTING)).isFalse();
     }
 
@@ -150,7 +156,7 @@ class LastChoiceTest {
         assertThat(ready.selectable(LISTING)).isTrue();
         var oldTerms = new Terms(2000L, 100L, "집", true, 20000L, 18900L, true, List.of(CARD), true, 17000L, 18900L, null, null, null);
         var oldReady = new LastChoice(ready.revision(), ready.expiresAt(), ready.optionsOpened(), ready.selection(), null, oldTerms,
-            ready.price(), null, null, null, null, false, null);
+            ready.price(), null, null, null, null, false, null, null);
         assertThat(oldReady.selectable(LISTING)).isFalse();
         assertThat(oldReady.preview(LISTING, item(0, null), NOW).lookupId()).isNotNull();
     }
@@ -202,7 +208,7 @@ class LastChoiceTest {
 
 
     private static Terms with(List<LastChoice.Reward> rewards, LastChoice.Preferred preferred) {
-        return new Terms(2000L, 100L, "집", true, 20000L, 5000L, true, List.of(CARD), true, 17000L, 18900L, 2, List.of("색 파랑"), null, rewards, preferred);
+        return new Terms(2000L, 100L, "집", true, 20000L, 5000L, true, List.of(CARD), true, 17000L, 18900L, 2, List.of("색 파랑"), null, rewards, preferred, SAME);
     }
 
 
@@ -217,7 +223,7 @@ class LastChoiceTest {
     void fillsPreferredWithoutChoosing() {
         var ready = reported(LISTING, with(null, new LastChoice.Preferred(CARD.id(), 5000L, "늘 쓰는 카드예요", false)));
         assertThat(ready.selection()).isEqualTo(item(5000, CARD.id()));
-        assertThat(ready.price()).isEqualTo(new Price(18900, 13900));
+        assertThat(ready.price()).isEqualTo(new Price(18900, 18900));
         assertThat(ready.intent()).isNull();
         assertThat(ready.terms().preferred().reason()).isEqualTo("늘 쓰는 카드예요");
         assertThat(ready.choose(LISTING, item(0, CARD.id()), "BUY", NOW).price()).isEqualTo(new Price(18900, 18900));
@@ -248,7 +254,7 @@ class LastChoiceTest {
 
         var reading = LastChoice.open(NOW.plusSeconds(1800)).preview(LISTING, item(0, null), NOW);
         var all = new Terms(2000L, 100L, "집", true, 20000L, 18900L, true, List.of(CARD), true, 17000L, 18900L, 2, List.of("색 파랑"), null, null,
-            new LastChoice.Preferred(CARD.id(), 18900L, "늘 쓰는 카드예요", false));
+            new LastChoice.Preferred(CARD.id(), 18900L, "늘 쓰는 카드예요", false), SAME);
         var paid = reading.report(LISTING, reading.lookupId(), all, NOW);
         assertThat(paid.selection()).isEqualTo(item(18900, null));
         assertThat(paid.terms().preferred()).isEqualTo(new LastChoice.Preferred(null, 18900L, null, false));
@@ -271,11 +277,198 @@ class LastChoiceTest {
     @DisplayName("주문 합계를 확인하지 못한 조회에는 기본값과 적립을 채우지 않는다")
     void unreadTotalHasNoDefaults() {
         var terms = new Terms(null, null, "집", true, 20000L, 5000L, true, List.of(CARD), false, null, null, 2, List.of("색 파랑"), "합계를 읽지 못했어요",
-            List.of(new LastChoice.Reward(null, 0, 100L, null, null)), new LastChoice.Preferred(CARD.id(), 5000L, "늘 쓰는 카드예요", false));
+            List.of(new LastChoice.Reward(null, 0, 100L, null, null)), new LastChoice.Preferred(CARD.id(), 5000L, "늘 쓰는 카드예요", false), SAME);
         var unread = reported(LISTING, terms);
         assertThat(unread.selection()).isEqualTo(item(0, null));
         assertThat(unread.terms().rewards()).isEmpty();
         assertThat(unread.terms().preferred()).isNull();
+        assertThat(unread.terms().combinations()).isEmpty();
+    }
+
+
+    private static final Card OTHER = new Card(UUID.randomUUID(), "다른카드", "5678");
+    private static final Listing GIFT = new Listing(1L, 2L, 3L, null, null, null, "BUY", null, 1, List.of(
+        new Candidate("gift", "선물", "가게", "https://example.com/gift", null, null, 20000L, 0L, null, null, null, null, true, List.of())), null, List.of());
+
+
+    /** 상품 20,000원, 포인트 3,200원이 있는 주문서다. */
+    private static Terms gift(LastChoice.Preferred preferred, Combination... rows) {
+        return new Terms(0L, 0L, "집", true, 3200L, 3200L, true, List.of(CARD, OTHER), true, 20000L, 20000L, 1, List.of(), null, null, preferred, List.of(rows));
+    }
+
+
+    private static Selection paying(long points, UUID card) {
+        return new Selection("gift", List.of(), 1, points, card);
+    }
+
+
+    private static LastChoice gifted(Terms terms) {
+        var reading = LastChoice.open(NOW.plusSeconds(1800)).preview(GIFT, paying(0, null), NOW);
+        return reading.report(GIFT, reading.lookupId(), terms, NOW);
+    }
+
+
+    @Test
+    @DisplayName("카드 할인 2,000원과 포인트 3,200원이 겹치지 않으면 18,000원이나 16,800원만 맡길 수 있고 14,800원이 되는 조합은 거절한다")
+    void neverAddsDiscountAndPoints() {
+        var ready = gifted(gift(null, new Combination(CARD.id(), 0L, 2000L, 18000L, null), new Combination(CARD.id(), null, null, null, "함께 쓸 수 없어요"),
+            new Combination(OTHER.id(), 3200L, 0L, 20000L, null)));
+        assertThat(ready.choose(GIFT, paying(0, CARD.id()), "BUY", NOW).price()).isEqualTo(new Price(18000, 18000));
+        assertThat(ready.choose(GIFT, paying(3200, OTHER.id()), "BUY", NOW).price()).isEqualTo(new Price(20000, 16800));
+        for (var refused : List.of(paying(3200, CARD.id()), paying(0, OTHER.id()), paying(1000, OTHER.id()), paying(3200, null))) {
+            assertThatThrownBy(() -> ready.choose(GIFT, refused, "BUY", NOW)).isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+
+    @Test
+    @DisplayName("함께 쓸 수 없는 기본 포인트는 같은 카드로 되는 다른 금액이 있어도 0원으로 비우고 비운 금액을 남긴다")
+    void remembersRefusedPoints() {
+        var rows = new Combination[] {new Combination(CARD.id(), 0L, 2000L, 18000L, null), new Combination(CARD.id(), 3200L, null, null, "1,000원 단위로만 써요"),
+            new Combination(CARD.id(), 3000L, 2000L, 18000L, null)};
+        var refused = gifted(gift(new LastChoice.Preferred(CARD.id(), 3200L, "포인트를 모두 써요", false), rows));
+        assertThat(refused.selection()).isEqualTo(paying(0, CARD.id()));
+        assertThat(refused.terms().preferred().refusedPointsKrw()).isEqualTo(3200L);
+        var usable = gifted(gift(new LastChoice.Preferred(CARD.id(), 3000L, "단위에 맞춰요", false), rows));
+        assertThat(usable.selection()).isEqualTo(paying(3000, CARD.id()));
+        assertThat(usable.terms().preferred().refusedPointsKrw()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("고른 포인트가 읽은 합계보다 크면 빠진 조합으로 보지 않되 맡기지는 못하고, 포인트를 쓴 합계를 읽지 않았으면 빠진 조합으로 본다")
+    void readsPointsAboveTotal() {
+        var preferred = new LastChoice.Preferred(CARD.id(), 19000L, null, false);
+        var read = gifted(new Terms(0L, 0L, "집", true, 30000L, 30000L, true, List.of(CARD), true, 20000L, 20000L, 1, List.of(), null, null, preferred,
+            List.of(new Combination(CARD.id(), null, 2000L, 18000L, null))));
+        assertThat(read.quoted()).isTrue();
+        assertThatThrownBy(() -> read.choose(GIFT, paying(19000, CARD.id()), "BUY", NOW)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(read.choose(GIFT, paying(17000, CARD.id()), "BUY", NOW).price()).isEqualTo(new Price(18000, 1000));
+        var unread = gifted(new Terms(0L, 0L, "집", true, 30000L, 30000L, true, List.of(CARD), true, 20000L, 20000L, 1, List.of(), null, null, preferred,
+            List.of(new Combination(CARD.id(), 0L, 2000L, 18000L, null))));
+        assertThat(unread.quoted()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("포인트로 20,000원 전액을 내려는데 카드의 줄만 읽었으면 빠진 조합으로 보고, 카드 없는 줄을 읽으면 카드를 비워 맡길 수 있다")
+    void wholePointsNeedCardlessRow() {
+        var preferred = new LastChoice.Preferred(CARD.id(), 20000L, null, false);
+        for (long discount : List.of(0L, 2000L)) {
+            var onlyCard = gifted(new Terms(0L, 0L, "집", true, 30000L, 30000L, true, List.of(CARD), true, 20000L, 20000L, 1, List.of(), null, null, preferred,
+                List.of(new Combination(CARD.id(), null, discount, 20000 - discount, null))));
+            assertThat(onlyCard.quoted()).isFalse();
+        }
+        var whole = gifted(new Terms(0L, 0L, "집", true, 30000L, 30000L, true, List.of(CARD), true, 20000L, 20000L, 1, List.of(), null, null, preferred,
+            List.of(new Combination(CARD.id(), null, 2000L, 18000L, null), new Combination(null, 20000L, 0L, 20000L, null))));
+        assertThat(whole.quoted()).isTrue();
+        assertThat(whole.selection()).isEqualTo(paying(20000, null));
+        assertThat(whole.choose(GIFT, paying(20000, null), "BUY", NOW).price()).isEqualTo(new Price(20000, 0));
+        var refused = gifted(new Terms(0L, 0L, "집", true, 30000L, 30000L, true, List.of(CARD), true, 20000L, 20000L, 1, List.of(), null, null, preferred,
+            List.of(new Combination(CARD.id(), null, 2000L, 18000L, null), new Combination(null, 20000L, null, null, "전액은 쓸 수 없어요"))));
+        assertThat(refused.quoted()).isTrue();
+        assertThatThrownBy(() -> refused.choose(GIFT, paying(20000, null), "BUY", NOW)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+
+    @Test
+    @DisplayName("포인트를 쓰면 쿠폰이 빠져 카드의 합계가 20,000원으로 커지면 기준 합계 18,000원만큼의 포인트도 그 카드의 줄로 읽은 것이고 2,000원을 청구한다")
+    void cardTotalAboveBaseCoversWholePoints() {
+        var preferred = new LastChoice.Preferred(CARD.id(), 18000L, null, false);
+        var read = gifted(new Terms(0L, 2000L, "집", true, 30000L, 30000L, true, List.of(CARD), true, 20000L, 18000L, 1, List.of(), null, null, preferred,
+            List.of(new Combination(null, 0L, 2000L, 18000L, null), new Combination(CARD.id(), null, 0L, 20000L, null))));
+        assertThat(read.quoted()).isTrue();
+        assertThat(read.selection()).isEqualTo(paying(18000, CARD.id()));
+        assertThat(read.choose(GIFT, paying(18000, CARD.id()), "BUY", NOW).price()).isEqualTo(new Price(20000, 2000));
+    }
+
+
+    @Test
+    @DisplayName("카드를 고르지 않고 기준 합계 18,000원을 포인트로 모두 내려면 다른 카드의 줄이 있어도 카드 없는 줄을 읽어야 한다")
+    void wholePointsWithoutCardNeedCardlessRow() {
+        var preferred = new LastChoice.Preferred(null, 18000L, null, true);
+        var byCard = new Combination(CARD.id(), null, 0L, 20000L, null);
+        var onlyCard = gifted(new Terms(0L, 2000L, "집", true, 30000L, 30000L, true, List.of(CARD, OTHER), true, 20000L, 18000L, 1, List.of(), null, null, preferred, List.of(byCard)));
+        assertThat(onlyCard.quoted()).isFalse();
+        var cardless = gifted(new Terms(0L, 2000L, "집", true, 30000L, 30000L, true, List.of(CARD, OTHER), true, 20000L, 18000L, 1, List.of(), null, null, preferred,
+            List.of(byCard, new Combination(null, 18000L, 2000L, 18000L, null))));
+        assertThat(cardless.quoted()).isTrue();
+        // 전액이 아니면 전처럼 어느 카드라도 하나를 읽으면 된다.
+        var part = new LastChoice.Preferred(null, 17000L, null, true);
+        assertThat(gifted(new Terms(0L, 2000L, "집", true, 30000L, 30000L, true, List.of(CARD, OTHER), true, 20000L, 18000L, 1, List.of(), null, null, part, List.of(byCard))).quoted()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("18,000원 조합을 맡긴 뒤 주문서가 18,001원이면 기준 합계나 다른 조합이 아니라 맡긴 조합의 합계에서 오른 것으로 본다")
+    void comparesWithChosenCombination() {
+        var ready = gifted(gift(null, new Combination(CARD.id(), 0L, 2000L, 18000L, null), new Combination(OTHER.id(), 0L, 500L, 19500L, null),
+            new Combination(OTHER.id(), 3200L, 0L, 20000L, null)));
+        var chosen = ready.choose(GIFT, paying(0, CARD.id()), "BUY", NOW);
+        assertThat(chosen.compare(new Price(18000, 18000), false)).isSameAs(chosen);
+
+        var raised = chosen.compare(new Price(18001, 18001), false);
+        assertThat(raised.change()).isEqualTo(new LastChoice.Change(new Price(18000, 18000), new Price(18001, 18001), true, false));
+        assertThat(raised.price()).isEqualTo(new Price(18000, 18000));
+        assertThat(raised.confirm(true, NOW).price()).isEqualTo(new Price(18001, 18001));
+        assertThat(raised.confirm(false, NOW).change().declined()).isTrue();
+
+        // 사람이 인증 화면에서 금액을 확인하는 결제는 멈추지 않고 바뀐 금액만 남긴다.
+        var shown = chosen.compare(new Price(18001, 18001), true);
+        assertThat(shown.change().pending()).isFalse();
+        assertThat(shown.price()).isEqualTo(new Price(18001, 18001));
+
+        // 같은 18,001원이라도 합계가 20,000원인 조합을 맡겼으면 내린 금액이라 확인을 묻지 않는다.
+        var other = ready.choose(GIFT, paying(3200, OTHER.id()), "BUY", NOW);
+        assertThat(other.compare(new Price(18001, 14801), false).change().pending()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("고른 카드의 줄을 카드 없는 줄보다, 같은 포인트의 줄을 모든 포인트의 줄보다 먼저 쓴다")
+    void prefersNearestCombination() {
+        var terms = gift(null, new Combination(null, 0L, 0L, 20000L, null), new Combination(null, null, 100L, 19900L, null),
+            new Combination(CARD.id(), null, 200L, 19800L, null), new Combination(CARD.id(), 3200L, 300L, 19700L, null));
+        assertThat(terms.combinationOf(CARD.id(), 0).orElseThrow().orderTotalKrw()).isEqualTo(20000);
+        assertThat(terms.combinationOf(CARD.id(), 100).orElseThrow().orderTotalKrw()).isEqualTo(19800);
+        assertThat(terms.combinationOf(CARD.id(), 3200).orElseThrow().orderTotalKrw()).isEqualTo(19700);
+        assertThat(terms.combinationOf(OTHER.id(), 3200).orElseThrow().orderTotalKrw()).isEqualTo(19900);
+        assertThat(gift(null).combinationOf(CARD.id(), 0)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("합계가 맞지 않거나 목록에 없는 카드, 되풀이한 조합, 한도를 넘는 포인트의 줄은 받지 않는다")
+    void refusesBrokenCombinations() {
+        var good = new Combination(CARD.id(), 0L, 2000L, 18000L, null);
+        for (var broken : List.of(new Combination(CARD.id(), 3200L, 2000L, 14800L, null), new Combination(UUID.randomUUID(), 0L, 0L, 20000L, null), good,
+            new Combination(CARD.id(), 3201L, 0L, 20000L, null))) {
+            assertThatThrownBy(() -> gift(null, good, broken)).isInstanceOf(LastChoice.CombinationMismatch.class);
+        }
+        assertThatThrownBy(() -> new Combination(null, 0L, 0L, 20000L, "함께 쓸 수 없어요")).isInstanceOf(LastChoice.CombinationMismatch.class);
+        assertThatThrownBy(() -> new Combination(null, 0L, 0L, null, null)).isInstanceOf(LastChoice.CombinationMismatch.class);
+    }
+
+
+    @Test
+    @DisplayName("사람이 합계를 물은 카드와 포인트는 비서의 기본값보다 먼저이고, 그 카드가 사라졌으면 다른 카드를 대신 고르지 않는다")
+    void keepsAskedCard() {
+        var ready = gifted(gift(null, new Combination(CARD.id(), 0L, 2000L, 18000L, null)));
+        var reading = ready.preview(GIFT, paying(3200, OTHER.id()), NOW);
+        assertThat(reading.asked()).isEqualTo(OTHER);
+        var renamed = new Card(UUID.randomUUID(), "다른카드", "5678");
+        var chosen = new LastChoice.Preferred(CARD.id(), 0L, "늘 쓰는 카드예요", false);
+        var again = reading.report(GIFT, reading.lookupId(), new Terms(0L, 0L, "집", true, 3200L, 3200L, true, List.of(CARD, renamed), true, 20000L, 20000L, 1,
+            List.of(), null, null, chosen, List.of(new Combination(renamed.id(), null, 0L, 20000L, null))), NOW);
+        assertThat(again.selection()).isEqualTo(paying(3200, renamed.id()));
+        assertThat(again.terms().preferred().reason()).isNull();
+        assertThat(again.quoted()).isTrue();
+        assertThat(again.asked()).isNull();
+        var gone = reading.report(GIFT, reading.lookupId(), new Terms(0L, 0L, "집", true, 3200L, 3200L, true, List.of(CARD), true, 20000L, 20000L, 1,
+            List.of(), null, null, chosen, List.of()), NOW);
+        assertThat(gone.selection().cardId()).isNull();
+        assertThat(gone.terms().preferred().leaveCardEmpty()).isTrue();
+        assertThat(gone.quoted()).isFalse();
     }
 
 
@@ -314,7 +507,72 @@ class LastChoiceTest {
 
 
     @Test
-    @DisplayName("새 칸이 생기기 전에 저장한 후보와 조건 JSON을 빈 값으로 읽고 그대로 고를 수 있다")
+    @DisplayName("후보 값과 결제 예상액이 수량을 곱하지 않은 채 같으면 거절하고, 한 개 값에 수량을 곱한 예상액과 묶음 할인은 받는다")
+    void refusesPriceAlreadyMultiplied() {
+        // 이미 두 개 값인 후보 16,000원, 추가금과 배송비까지 더해도 수량을 곱하지 않은 금액이다.
+        for (var wrong : List.of(priced(16000, 0, 2, 16000L, null), priced(16000, 500, 2, 18500L, null), priced(16000, 500, 2, 19000L, null),
+            priced(16000, 0, 2, 15000L, 1000L), priced(8000, 0, 2, 8000L, null))) {
+            assertThatThrownBy(wrong::requireUnitPrices).isInstanceOf(LastChoice.UnitPriceMismatch.class);
+        }
+        for (var right : List.of(priced(8000, 0, 2, 16000L, null), priced(8000, 500, 2, 19000L, null), priced(8000, 0, 2, 15000L, 1000L),
+            // 하나를 사면 하나를 더 주어 할인을 뺀 금액이 한 개 값과 같다.
+            priced(8000, 0, 2, 8000L, 8000L),
+            // 수량이 하나면 곱할 것이 없고, 예상액을 읽지 못했으면 비교할 값이 없다.
+            priced(8000, 0, 1, 8000L, null), priced(8000, 0, 2, null, null))) {
+            assertThatCode(right::requireUnitPrices).doesNotThrowAnyException();
+        }
+    }
+
+
+    @Test
+    @DisplayName("한 개면 배송비가 붙지만 두 개를 사서 무료배송이 된 결제 예상액은 한 개 값과 배송비의 합과 같아도 받는다")
+    void acceptsFreeShippingByQuantity() {
+        assertThatCode(() -> compared(3000, 3000L, 6000L, List.of(), List.of()).requireUnitPrices()).doesNotThrowAnyException();
+    }
+
+
+    @Test
+    @DisplayName("무료배송이 된 주문에서도 이미 두 개 값인 후보나 한 개 값만 적은 결제 예상액은 거절한다")
+    void refusesUnmultipliedTotalWithFreeShipping() {
+        var gift = List.of(new Variant("gift", "포장", "선물", null, 1000L, false));
+        for (var wrong : List.of(compared(60000, 3000L, 60000L, List.of(), List.of()), compared(30000, 3000L, 30000L, List.of(), List.of()),
+            compared(60000, 3000L, 62000L, gift, List.of("gift")))) {
+            assertThatThrownBy(wrong::requireUnitPrices).isInstanceOf(LastChoice.UnitPriceMismatch.class);
+        }
+        assertThatCode(() -> compared(30000, 3000L, 60000L, List.of(), List.of()).requireUnitPrices()).doesNotThrowAnyException();
+    }
+
+
+    @Test
+    @DisplayName("값이 하나뿐인 옵션 묶음은 비교에 적지 않아도 추가 금액을 더해 수량을 곱했는지 확인한다")
+    void fillsSingleOptionBeforeCheckingQuantity() {
+        var seat = List.of(new Variant("seat", "좌석", "가운데", null, 1000L, false));
+        for (var missing : Arrays.<List<String>>asList(null, List.of())) {
+            assertThatThrownBy(() -> compared(60000, null, 61000L, seat, missing).requireUnitPrices()).isInstanceOf(LastChoice.UnitPriceMismatch.class);
+            assertThatCode(() -> compared(30000, null, 62000L, seat, missing).requireUnitPrices()).doesNotThrowAnyException();
+        }
+    }
+
+
+    /** 두 개를 요청한 후보 하나와, 그 후보를 가리키는 비교다. */
+    private static Listing compared(long price, Long shipping, Long expected, List<Variant> options, List<String> optionIds) {
+        var candidate = new Candidate("cup", "컵", "가게", "https://example.com/product", null, null, price, shipping, null, null, null, null, true, options);
+        return new Listing(1L, 2L, 3L, null, null, null, "BUY", null, 2, List.of(candidate), null, List.of(
+            new LastChoice.Comparison("컵", "가게", null, null, null, expected, null, null, null, null, "cup", optionIds, null, null)));
+    }
+
+
+    /** 추가금이 있으면 배송비 2,000원도 붙는 후보 하나와 그 비교다. */
+    private static Listing priced(long price, long extra, int quantity, Long expected, Long discount) {
+        var candidate = new Candidate("cup", "컵", "가게", "https://example.com/product", null, null, price, extra == 0 ? null : 2000L, null, null, null, null, true,
+            List.of(new Variant("blue", "색", "파랑", null, extra, false)));
+        return new Listing(1L, 2L, 3L, null, null, null, "BUY", null, quantity, List.of(candidate), null, List.of(
+            new LastChoice.Comparison("컵", "가게", "파랑", null, null, expected, null, null, null, null, "cup", List.of("blue"), discount, null)));
+    }
+
+
+    @Test
+    @DisplayName("새 칸이 생기기 전에 저장한 후보와 조건 JSON을 빈 값으로 읽고, 합계를 읽은 조합이 없으면 다시 읽기만 받는다")
     void readsCardSavedBeforeBenefits() {
         var json = JsonMapper.builder().build();
         var listing = json.readValue("""
@@ -333,7 +591,9 @@ class LastChoiceTest {
         assertThat(choice.consents()).isEmpty();
         assertThat(choice.terms().rewards()).isEmpty();
         assertThat(choice.terms().preferred()).isNull();
-        assertThat(choice.choose(listing, item(0, CARD.id()), "BUY", NOW).intent()).isEqualTo("BUY");
+        assertThat(choice.selectable(listing)).isFalse();
+        assertThatThrownBy(() -> choice.choose(listing, item(0, CARD.id()), "BUY", NOW)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(choice.preview(listing, item(0, CARD.id()), NOW).asked()).isEqualTo(CARD);
     }
 
 

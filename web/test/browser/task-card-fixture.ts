@@ -17,12 +17,16 @@ export function taskCardFixture(
     resultExecutionId: null,
     progress: null,
     subtasks: [],
+    asks: [],
+    title: null,
+    delegationIds: typeof fields.taskId === "number" ? [fields.taskId] : [],
     workTitle: null,
     partial: false,
     plan: null,
     conditions: null,
     movedAt: null,
     movedAfterMessageId: null,
+    orderExecutionId: null,
     ...fields,
   };
 }

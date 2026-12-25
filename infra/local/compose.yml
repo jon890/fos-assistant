@@ -64,8 +64,8 @@ services:
       # 붙일 소켓과 아래의 컨테이너 사용자 번호는 Docker 의 종류마다 달라 docker-host.ts 가 정한다.
       # 기본값은 이 값들이 생기기 전에 띄운 맥 슬롯의 것이다. down 과 remove, reset-db 는 그 슬롯의 옛 compose.env 를 그대로 읽는다
       - ${DOCKER_SOCKET:-/var/run/docker.sock}:/var/run/docker.sock
-      - ./docker-proxy.ts:/proxy/docker-proxy.ts:ro
-      - ./sandbox-proxy.ts:/proxy/sandbox-proxy.ts:ro
+      - ./docker/docker-proxy.ts:/proxy/docker-proxy.ts:ro
+      - ./docker/sandbox-proxy.ts:/proxy/sandbox-proxy.ts:ro
       - sandbox-proxy:/sandbox-proxy
       - ${FOS_LOCAL_STACK_HOME}/workspaces:${FOS_LOCAL_STACK_HOME}/workspaces:ro
       - ${FOS_LOCAL_STACK_HOME}/attachments:${FOS_LOCAL_STACK_HOME}/attachments:ro
@@ -131,11 +131,12 @@ services:
       API_SERVER_PORT: "8642"
       GATEWAY_MULTIPLEX_PROFILES: "true"
       FOS_CTX_POLICY_URL: http://fos-local-backend:8080/internal/hermes/connector-policy
+      # 뒤에 /internal/connector-executions/<이름> 이 붙는다. 없으면 금융 보호 상태를 확인하지 못해 주문 준비가 늘 거절된다
+      FOS_CONNECTOR_EXECUTIONS_BASE_URL: http://fos-local-backend:8080
       FOS_CTX_SUBAGENT_URL: http://fos-local-backend:8080/internal/hermes/session-bindings/subagent
       FOS_ATTACHMENT_INSPECT_URL: http://fos-local-backend:8080/internal/hermes/attachment-inspect
       FOS_ASSISTANT_SKILL_AGENT_ROOT: /data/skills
       FOS_ASSISTANT_PROVIDER_PLUGIN_ROOT: /data/providers
-      FOS_ASSISTANT_CONNECTOR_ROOTS: ${CONNECTOR_ROOTS}
       FOS_ASSISTANT_CONNECTOR_AGENT_ROOT: /data/connectors
       FOS_ASSISTANT_CONNECTOR_COMMAND: /usr/local/bin/bun
       FOS_ASSISTANT_SANDBOX: ${SANDBOX_POLICY}
@@ -241,10 +242,14 @@ services:
       ASSISTANT_SANDBOX_WORKSPACE_ROOT: ${FOS_LOCAL_STACK_HOME}/workspaces
       ASSISTANT_BROWSER_IMAGE: ${BROWSER_IMAGE}
       ASSISTANT_BROWSER_PROFILE_HOST_ROOT: ${FOS_LOCAL_STACK_HOME}/browser-profiles
+      # 스택이 만든 로컬 키다. 주문은 허용 계좌까지 있어야 열린다(README 의 "주문 승인 카드 돌려 보기")
+      ASSISTANT_FINANCIAL_DIGEST_KEY_FILE: /data/secrets/financial-digest-key
       # 비서 제안을 돌려 볼 때만 셸에서 켠다(README 의 "비서 제안 돌려 보기"). 기본은 real profile 과 application.yml 의 값과 같다
       ASSISTANT_TASKCATALOG_SUGGESTIONS_ENABLED: ${FOS_LOCAL_TASK_SUGGEST:-false}
       ASSISTANT_TASKCATALOG_SUGGESTIONS_DAYSTART: ${FOS_LOCAL_TASK_SUGGEST_DAY_START:-04:00}
       ASSISTANT_CHAT_PURGECRON: ${FOS_LOCAL_CHAT_PURGE_CRON:-20 * * * * *}
+      # models.dev 가격표 파일이다. Control Plane 이 기동한 뒤 받아 채운다. 받지 못해도 기동하고 금액만 비워 둔다
+      ASSISTANT_PRICING_CATALOG: /data/pricing/models-dev.json
       # 브라우저 컨테이너를 붙일 망은 슬롯마다 이름이 달라 real profile 대신 여기서 준다
       ASSISTANT_BROWSER_NETWORK: ${FOS_LOCAL_NETWORK}
     labels:
@@ -259,6 +264,8 @@ services:
       - ${FOS_LOCAL_STACK_HOME}/skills:/data/skills
       - ${FOS_LOCAL_STACK_HOME}/browser-profiles:/data/browser-profiles
       - ${FOS_LOCAL_STACK_HOME}/profile-keys:/data/profile-keys
+      # 가격표는 임시 파일의 이름을 바꿔 교체하므로 파일이 아니라 폴더를 쓸 수 있게 붙인다
+      - ${FOS_LOCAL_STACK_HOME}/pricing:/data/pricing
       - ${FOS_LOCAL_STACK_HOME}/quality-bundles:/data/quality-bundles:ro
     healthcheck:
       # JRE 이미지에 curl 이 없어 bash 로 묻는다
