@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.tool.memory.application.McpMemoryReadTool;
 import com.bifos.assistant.mcp.tool.memory.application.McpMemoryRemember;
 import com.bifos.assistant.mcp.tool.knowledge.application.McpKnowledgeTools;
 import com.bifos.assistant.mcp.tool.memory.application.McpMemoryForgetTool;
@@ -70,7 +71,7 @@ public final class TestToolCatalogs {
      */
     public static McpToolRegistry registry(Object... stubs) {
         List<Object> tools = new ArrayList<>(List.of(new McpConnectorListTool(mock(ConnectorListing.class)), new McpMemoryKindsTool(null, null),
-            new McpMemoryForgetTool(null, null, null, null), new McpUserProfileTools(null, null), new McpMemoryRemember(null, null, null, null), new McpKnowledgeTools(null, null, null, null),
+            new McpMemoryForgetTool(null, null, null, null), new McpUserProfileTools(null, null), new McpMemoryRemember(null, null, null, null), new McpMemoryReadTool(null, null, null, null, null), new McpKnowledgeTools(null, null, null, null),
             new McpReportTool(null),
             new McpConversationTools(null, null, null), new McpWorkTreeTools(null), new McpFileSpacePut(null, null, null),
             new McpFileSpaceSearch(null, null, null), new McpFileSpaceRead(null, null), new McpTaskKnowledgeRead(null, null, null, null, null, null, null),

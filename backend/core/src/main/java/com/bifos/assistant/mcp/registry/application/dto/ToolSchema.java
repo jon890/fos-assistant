@@ -20,5 +20,5 @@ import lombok.Builder;
 public record ToolSchema(
     @JsonFormat(with = JsonFormat.Feature.WRITE_SINGLE_ELEM_ARRAYS_UNWRAPPED) List<String> type, String description, String format, String pattern, @JsonProperty("enum") List<String> values, Integer minLength, Integer maxLength, Long minimum, Long maximum,
     ToolSchema items, Integer minItems, Integer maxItems, Boolean uniqueItems, Map<String, ToolSchema> properties, List<String> required, List<ToolSchema> oneOf, List<ToolSchema> anyOf, ToolSchema not,
-    Boolean additionalProperties, @JsonAnyGetter Map<String, JsonNode> body) {
+    Boolean additionalProperties, @JsonProperty("default") JsonNode defaults, @JsonAnyGetter Map<String, JsonNode> body) {
 }

@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.presentation;
 
+import com.bifos.assistant.mcp.tool.memory.application.McpMemoryReadTool;
 import com.bifos.assistant.mcp.tool.knowledge.application.LinkedRecordWrites;
 import com.bifos.assistant.mcp.tool.file.application.McpFileSpacePut;
 import com.bifos.assistant.mcp.tool.file.application.McpFileSpaceRead;
@@ -64,6 +65,7 @@ class McpFileSpaceReadTreeTest {
     private final AgentExecution origin = mock(AgentExecution.class);
     private final McpArtifactCalls artifacts = mock(McpArtifactCalls.class);
     private final McpPaymentCalls payments = mock(McpPaymentCalls.class);
+    private final McpMemoryReadTool memoryRead = mock(McpMemoryReadTool.class);
     private McpController controller;
 
 
@@ -75,7 +77,7 @@ class McpFileSpaceReadTreeTest {
             mock(McpApprovalResumeTool.class),
             mock(McpTaskCalls.class), mock(McpFollowUpTools.class),
             mock(LinkedRecordWrites.class), mock(McpBrowserTabCalls.class),
-            mock(McpWorkCalls.class), mock(McpAskCalls.class), payments, TestToolCatalogs.registry(fileSpace, fileSpacePut), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
+            mock(McpWorkCalls.class), mock(McpAskCalls.class), payments, TestToolCatalogs.registry(fileSpace, fileSpacePut, memoryRead), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
         when(origin.id()).thenReturn(31L);
         when(callers.resolve(any(), any(), any())).thenReturn(new McpCaller(OWNER, origin, new McpCallContext("root", "root", "call_1")));
         when(checks.checkOf(any())).thenReturn(Optional.of(check));
@@ -138,14 +140,14 @@ class McpFileSpaceReadTreeTest {
         when(check.organizesAllAreas()).thenReturn(true);
         when(check.organizeCollections()).thenReturn(Set.of("core", "knowledge"));
         when(origin.treeRootId()).thenReturn(31L);
-        when(tools.readMemory(any(), any())).thenReturn(result("기억"));
+        when(memoryRead.read(any(), any())).thenReturn(new McpToolResult("기억", false));
 
         call("memory_read", json.createObjectNode().put("id", 1));
         when(origin.treeRootId()).thenReturn(30L);
         call("memory_read", json.createObjectNode().put("id", 1));
 
         ArgumentCaptor<McpCaller> captured = ArgumentCaptor.forClass(McpCaller.class);
-        verify(tools, times(2)).readMemory(captured.capture(), any());
+        verify(memoryRead, times(2)).read(captured.capture(), any());
         assertThat(captured.getAllValues().getFirst().organizeCollections()).containsExactlyInAnyOrder("core", "knowledge");
         assertThat(captured.getAllValues().getLast().organizing()).isFalse();
     }

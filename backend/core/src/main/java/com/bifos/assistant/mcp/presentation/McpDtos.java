@@ -3,10 +3,8 @@ package com.bifos.assistant.mcp.presentation;
 import com.bifos.assistant.followup.domain.ProposalText;
 import com.bifos.assistant.mcp.application.McpApprovalResumeTool;
 import com.bifos.assistant.mcp.application.McpToolService;
-import com.bifos.assistant.memory.application.dto.MemorySearchCursor;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import lombok.AccessLevel;
@@ -91,34 +89,6 @@ public final class McpDtos {
 
         private static ApiException invalidResume() {
             return new ApiException(ErrorCode.VALIDATION_FAILED, "invalid approval resume arguments");
-        }
-    }
-
-    public record MemoryReadArguments(Long id) {
-    }
-
-    /** 검색어를 로그에 남기지 않는 기억 검색 인자다. 제목과 일반 본문을 관련도 순으로 찾는다. */
-    public record MemorySearchArguments(String query, int limit, MemorySearchCursor cursor) {
-        /**
-         * 질문이 비었거나 200자를 넘거나, 커서를 읽을 수 없거나 다른 질문의 커서면 빈 값이다. 커서가 없으면 첫 페이지다.
-         */
-        static Optional<MemorySearchArguments> from(JsonNode arguments) {
-            String query = arguments.get("query").asString().strip();
-            if (query.isEmpty() || query.codePointCount(0, query.length()) > 200) {
-                return Optional.empty();
-            }
-            JsonNode limit = arguments.get("limit");
-            JsonNode cursor = arguments.get("cursor");
-            Optional<MemorySearchCursor> position = cursor == null
-                ? Optional.of(MemorySearchCursor.first(query))
-                : MemorySearchCursor.parse(cursor.asString()).filter(parsed -> parsed.matches(query));
-            return position.map(value -> new MemorySearchArguments(query, limit == null ? 10 : limit.intValue(), value));
-        }
-
-
-        @Override
-        public String toString() {
-            return "MemorySearchArguments[limit=" + limit + ", offset=" + cursor.offset() + "]";
         }
     }
 
