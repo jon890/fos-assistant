@@ -53,9 +53,11 @@ test(
       await page.route("**/*", (route) =>
         route.fulfill({
           contentType: "text/html; charset=utf-8",
-          body: route.request().url().startsWith("https://sub.")
-            ? `<label>인증번호<input maxlength=1 oninput="next.focus()"></label><input id=next>`
-            : "<title>편집</title>",
+          body: route.request().url().endsWith("/lock")
+            ? `<label>인증번호<input oninput="this.readOnly = true"></label>`
+            : route.request().url().startsWith("https://sub.")
+              ? `<label>인증번호<input maxlength=1 oninput="next.focus()"></label><input id=next>`
+              : "<title>편집</title>",
         }),
       );
       await page.goto("https://example.org/form");
@@ -368,9 +370,41 @@ test(
       await page.setContent(
         `<iframe src="https://sub.example.org/code"></iframe>`,
       );
-      const inner = page.frameLocator("iframe").locator("input");
-      const box = (await inner.first().boundingBox())!;
       const send = screen.send.bind(screen) as unknown as Command;
+      const inner = page.frameLocator("iframe").locator("input");
+      // 누르지 않고 초점만 있는 칸에 붙여넣자마자 잠겨도 표시가 남는다
+      await page.setContent(
+        `<iframe src="https://sub.example.org/lock"></iframe>`,
+      );
+      await inner.first().focus();
+      const pasted = Promise.withResolvers<void>();
+      let marked = 0;
+      await new TabInputs(
+        async (method, params) => {
+          const reply = await send(method, params);
+          if (params?.contextId && ++marked === 2) pasted.resolve();
+          return reply;
+        },
+        {},
+        async () => {},
+        async () => true,
+      ).run({ type: "text", text: "787878" });
+      await pasted.promise;
+      assert.deepEqual(
+        await inner.first().evaluate((el) => {
+          const input = el as HTMLInputElement;
+          return [
+            input.value,
+            input.readOnly,
+            input.hasAttribute("data-fos-filled"),
+          ];
+        }),
+        ["787878", true, true],
+      );
+      await page.setContent(
+        `<iframe src="https://sub.example.org/code"></iframe>`,
+      );
+      const box = (await inner.first().boundingBox())!;
       const watched = Promise.withResolvers<void>();
       let count = 0;
       const remote = new TabInputs(

@@ -88,8 +88,8 @@ public class BrowserPurchaseGrant {
             // 마지막 선택 흐름은 결제를 보낸 뒤 결과를 확인하는 동안의 인증만 결제 인증이다. 보내기 전 맡긴 탭의 인증(결제 전 성인 인증 등)은 일반 넘기기다
             return (read.authenticationRequired() || read.showsCode()) && attended(caller) && submissions.awaitingResult(caller.originExecution());
         }
-        // 앱카드 결제 창의 코드 칸은 이름표가 없어 인증 화면으로 읽히지 않는다. 본인 확인을 마치고 잠긴 인증번호 칸은 주문서에도 남으므로 세지 않는다
-        if (!read.authenticationRequired() && !read.showsUnnamedCode()) {
+        // 본인 확인을 마치고 잠긴 인증번호 칸은 주문서에도 남으므로 코드가 보이는 것만으로는 결제 인증으로 보지 않는다
+        if (!read.authenticationRequired()) {
             return false;
         }
         return available(caller, screen) || paymentHandoffAccess(caller, screen) == PaymentHandoffAccess.ALLOWED;
