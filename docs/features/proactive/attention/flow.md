@@ -130,16 +130,20 @@ Control Plane MCP 서버가 `follow_up_propose` 를 둔다. 먼저 살펴보기 
 | 규칙 | 판정 |
 | --- | --- |
 | 같은 사용자의 `PROPOSED` 나 `OPEN` 에 같은 `title_key` 가 있다 | 새 줄을 만들지 않는다 |
-| 같은 대화에서 `REJECTED_COOLDOWN` 안에 `REJECTED` 된 같은 `title_key` 가 있다 | 거절한다 |
-| 같은 대화의 `PROPOSED` 가 `MAX_OPEN_PROPOSALS_PER_CONVERSATION` 에 닿았다 | 거절한다. 점검 대화는 `CHECK_PROPOSAL_WINDOW` 안에 만든 제안만 센다 |
-| 한 실행이 `MAX_PROPOSALS_PER_EXECUTION` 만큼 이미 제안했다 | 거절한다 |
+| 같은 대화에서 `REJECTED_COOLDOWN` 안에 `REJECTED` 된 같은 `title_key` 가 있다 | 거절한다. 사용자가 직접 시킨 할 일은 받는다 |
+| 같은 대화의 `PROPOSED` 가 `MAX_OPEN_PROPOSALS_PER_CONVERSATION` 에 닿았다 | 거절한다. 사용자가 직접 시킨 할 일은 받는다. 먼저 살펴보기가 낸 제안은 보통 대화의 수에서 빼고, 같은 에이전트의 살펴보기가 `CHECK_PROPOSAL_WINDOW` 안에 낸 제안끼리 따로 센다 |
+| 한 실행이 `MAX_PROPOSALS_PER_EXECUTION` 만큼 이미 제안했다 | 거절한다. 사용자가 직접 시킨 할 일도 같다 |
+
+**사용자가 직접 시킨 할 일은 바깥 글을 읽은 대화에서 제안 카드로 남더라도 거절한 제목과 대화의 상한을 보지 않는다.** 누르지 않은 카드가 쌓였거나 전에 거절했어도 사용자가 지금 시킨 일이 먼저다.
+직접 시켰는지는 모델이 `requested` 로 알리고 서버는 글을 읽어 짐작하지 않는다. 바깥 글이 모델을 속여 `requested` 를 주게 해도 바로 챙기는 줄이 되지 않고, 한 실행의 상한이 카드 수를 막는다.
+먼저 살펴보기의 실행에는 시킨 사람이 없으므로 `requested` 를 주어도 억제 규칙을 모두 쓴다.
 
 바로 챙기는 줄은 위 표의 억제 규칙을 쓰지 않는다. 같은 제목의 제안이 있으면 받아들이고, 한 실행의 상한은 `FollowUpAgentRequests` 가 따로 갖는다.
 
 「한 실행」 은 호출의 origin 실행이다. 그 실행이 부른 하위 에이전트의 호출도 함께 센다.
 두 상한은 세는 것과 저장하는 것 사이에 잠금을 두지 않는다. 같은 대화에서 나란히 제안하면 상한을 한두 개 넘을 수 있다.
 같은 제안이 동시에 두 번 오면 `(user_id, title_key, open_marker)` 유일 제약이 하나만 남긴다([`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 「follow_up」).
-점검 대화에서 창을 넘긴 제안은 상한에서만 빠지고 줄은 그대로 남아 「내 차례」 에서 받아들이거나 거절한다.
+먼저 살펴보기가 낸 제안 가운데 창을 넘긴 것은 상한에서만 빠지고 줄은 그대로 남아 「내 차례」 에서 받아들이거나 거절한다.
 
 ### API(할 일)
 
