@@ -1,6 +1,7 @@
 package com.bifos.assistant.chat.purge.application;
 
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.user.application.port.UserPurgeConversations;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -16,7 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.MANDATORY)
-public class UserConversationPurge {
+public class UserConversationPurge implements UserPurgeConversations {
 
     private final ConversationRepository conversations;
 
@@ -26,12 +27,14 @@ public class UserConversationPurge {
      *
      * @return 이번에 지운 것으로 적은 대화 수
      */
+    @Override
     public int deleteAll(Long userId, Instant now) {
         return conversations.deleteAllActiveOf(userId, now);
     }
 
 
     /** 그 사용자의 대화가 모두 본문까지 정리됐는가. 대화가 없어도 참이다. */
+    @Override
     public boolean allPurged(Long userId) {
         return conversations.countByUserIdAndPurgedAtIsNull(userId) == 0;
     }

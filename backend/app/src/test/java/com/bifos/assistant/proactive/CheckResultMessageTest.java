@@ -263,7 +263,8 @@ class CheckResultMessageTest extends ProactiveTestSupport {
     private static String suggestions(String... titles) {
         List<String> items = new ArrayList<>();
         for (int i = 0; i < titles.length; i++) {
-            items.add("{\"id\":\"s" + i + "\",\"title\":\"" + titles[i] + "\"}");
+            items.add("{\"id\":\"s" + i + "\",\"title\":\"" + titles[i]
+                + "\",\"reason\":\"까닭\",\"source\":\"Gmail\",\"offer\":\"다시 알려 드려요\",\"startText\":\"다시 알려 줘\"}");
         }
         return "\"suggestions\":[" + String.join(",", items) + "],";
     }

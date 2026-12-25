@@ -1,6 +1,7 @@
 package com.bifos.assistant.mcp.application;
 
 import com.bifos.assistant.mcp.tool.mediaobservation.application.McpMediaObservationTools;
+import com.bifos.assistant.followup.domain.ProposalText;
 import com.bifos.assistant.mcp.tool.report.application.McpReportTool;
 import com.bifos.assistant.mcp.browser.application.McpBrowserSimpleAuthRequestTool;
 import com.bifos.assistant.mcp.tool.file.application.McpFileSpaceRead;
@@ -170,7 +171,7 @@ class McpToolCatalogTest {
         when(properties.current()).thenReturn(settings(20));
 
         assertThat(description(TestToolCatalogs.catalog(properties).tools(), "follow_up_propose"))
-            .contains("마감 날짜는 현재 날짜를 기준으로 계산한다.")
+            .contains("마감 날짜는 현재 날짜를 기준으로 계산한다.", ProposalText.PRINCIPLE, "reason, source, offer, start_text")
             .doesNotContain("execute_code", "terminal");
     }
 

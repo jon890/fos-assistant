@@ -233,6 +233,19 @@ class FollowUpProposalTest {
 
 
     @Test
+    @DisplayName("만료돼 화면에서 빠진 제안은 상한에 세지 않아 새 제안을 막지 않는다")
+    void expiredProposalsLeaveLimit() {
+        propose(run(), "보통 할 일 1");
+        propose(run(), "보통 할 일 2");
+        propose(run(), "보통 할 일 3");
+        jdbc.update("UPDATE follow_up SET expires_at = created_at, open_marker = NULL WHERE user_id = ? AND status = 'PROPOSED'", dad.id());
+
+        assertThat(propose(run(), "보통 할 일 1")).isEqualTo(FollowUpProposalOutcome.CREATED);
+        assertThat(followUps.list(dad)).hasSize(1);
+    }
+
+
+    @Test
     @DisplayName("한 실행이 다른 제목 셋을 제안하면 셋째가 TOO_MANY_IN_RUN 이다")
     void limitsProposalsPerExecution() {
         AgentExecution run = run();
@@ -287,7 +300,7 @@ class FollowUpProposalTest {
 
 
     private FollowUpProposalOutcome propose(AgentExecution run, String title) {
-        return followUps.propose(dad, conversation.id(), run.id(), title, null, false);
+        return followUps.propose(dad, conversation.id(), run.id(), title, null, false, null);
     }
 
 

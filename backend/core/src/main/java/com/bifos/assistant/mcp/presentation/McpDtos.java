@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.presentation;
 
+import com.bifos.assistant.followup.domain.ProposalText;
 import com.bifos.assistant.mcp.application.McpApprovalResumeTool;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.memory.application.dto.MemorySearchCursor;
@@ -151,8 +152,9 @@ public final class McpDtos {
      * @param dueAt 기한 글. 없거나 {@code null} 이면 null
      * @param waiting 기다리는 중인가. 없거나 {@code null} 이면 null
      * @param requested 사용자가 직접 시킨 할 일인가. 없거나 {@code null} 이면 null
+     * @param text 스스로 낸 제안의 카드 글과 시작 글. 빠진 칸은 빈 글이다
      */
-    public record FollowUpProposeArguments(String title, String dueAt, Boolean waiting, Boolean requested) {
+    public record FollowUpProposeArguments(String title, String dueAt, Boolean waiting, Boolean requested, ProposalText text) {
         /** JSON 의 snake_case 이름을 Java record 의 이름으로 바꾼다. {@code null} 값은 없는 것으로 본다. */
         static FollowUpProposeArguments from(JsonNode arguments) {
             JsonNode dueAt = arguments.get("due_at");
@@ -162,7 +164,14 @@ public final class McpDtos {
                 arguments.get("title").asString(),
                 dueAt == null || dueAt.isNull() ? null : dueAt.asString(),
                 waiting == null || waiting.isNull() ? null : waiting.booleanValue(),
-                requested == null || requested.isNull() ? null : requested.booleanValue());
+                requested == null || requested.isNull() ? null : requested.booleanValue(),
+                new ProposalText(textOf(arguments, "reason"), textOf(arguments, "source"), textOf(arguments, "offer"), textOf(arguments, "start_text")));
+        }
+
+
+        private static String textOf(JsonNode arguments, String name) {
+            JsonNode value = arguments.get(name);
+            return value == null || value.isNull() ? null : value.asString();
         }
 
 

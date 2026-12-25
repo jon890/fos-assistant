@@ -21,6 +21,7 @@ import com.bifos.assistant.chat.attachment.application.dto.SentTextHandover;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.dto.FollowUpProposalOutcome;
 import com.bifos.assistant.followup.domain.FollowUpDueAt;
+import com.bifos.assistant.followup.domain.ProposalText;
 import com.bifos.assistant.memory.application.KnowledgeDocuments;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.application.dto.MemoryAccess;
@@ -446,8 +447,9 @@ public class McpToolService {
      * {@code isError} 와 무엇이 틀렸는지 한 줄로 답한다.
      * @param dueAt 모델이 준 기한 글. 없으면 null
      * @param requested 모델이 사용자가 직접 시킨 할 일이라고 했는가
+     * @param text 스스로 낸 제안의 카드 글과 시작 글. 사용자가 시킨 할 일이면 보지 않는다
      */
-    public Map<String, Object> proposeFollowUp(McpCaller caller, String title, String dueAt, boolean waiting, boolean requested) {
+    public Map<String, Object> proposeFollowUp(McpCaller caller, String title, String dueAt, boolean waiting, boolean requested, ProposalText text) {
         AgentExecution origin = caller.originExecution();
         Long conversationId = origin.conversationId();
         if (conversationId == null) {
@@ -463,10 +465,19 @@ public class McpToolService {
             return failure(DUE_AT_FORMAT);
         }
         boolean direct = requested && followUpTools.userDirected(caller);
-        FollowUpProposalOutcome outcome = followUpTools.save(caller, stripped, due.orElse(null), waiting, direct);
+        // 사용자가 시켰지만 바로 적지 못하는 할 일은 카드 글 없이 받아들일지 묻는다. 사람이 시키지 않은 실행은 시켰다고 해도 스스로 낸 제안이다
+        boolean asked = requested && followUpTools.askedBySomeone(caller);
+        Optional<String> problem = asked ? Optional.empty() : text.problem();
+        if (problem.isPresent()) {
+            return failure(ToolFailureText.alternative(problem.get() + " 스스로 낸 제안에는 reason, source, offer, start_text 가 모두 있어야 한다.",
+                "빠지거나 틀린 칸을 고쳐 다시 부른다. 비서가 할 수 있는 일이 아니면 제안하지 않고 답에 적는다"));
+        }
+        FollowUpProposalOutcome outcome = followUpTools.save(caller, stripped, due.orElse(null), waiting, direct, asked ? null : text);
         return switch (outcome) {
             case OPENED -> success(FOLLOW_UP_OPENED + (receivesNextStepHabit(caller) ? NEXT_STEP_HABIT_CHECK : ""));
-            case CREATED -> success("할 일로 제안했다. 사용자가 지금 화면에서 받아들이면 챙긴다.");
+            case CREATED -> success(asked
+                ? "할 일로 제안했다. 사용자가 지금 화면에서 받아들이면 챙긴다."
+                : "제안 카드로 띄웠다. 아직 시작하지 않았다. 사용자가 카드의 「지금 바로 진행하기」 를 누르면 start_text 로 시작한다.");
             case DUPLICATE -> success("같은 할 일이 이미 있다. 새로 만들지 않았다.");
             case DECLINED_BEFORE -> failure(ToolFailureText.askUser("사용자가 이 할 일을 거절했다. 다시 제안하지 않는다."));
             case TOO_MANY_PROPOSALS -> failure(

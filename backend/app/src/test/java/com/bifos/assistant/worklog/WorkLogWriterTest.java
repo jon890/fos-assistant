@@ -153,7 +153,7 @@ class WorkLogWriterTest {
         writer.record(entry(owner, null, "key-purge", "{}"));
         WorkLog others = writer.record(entry(other, null, "key-purge", "{}"));
 
-        assertThat(results.purgeUser(owner)).isEqualTo(1);
+        results.purgeUser(owner);
 
         assertThat(logs.findByUserIdAndSourceKey(owner, "key-purge")).isEmpty();
         assertThat(logs.findByUserIdAndSourceKey(other, "key-purge")).map(WorkLog::id).contains(others.id());
