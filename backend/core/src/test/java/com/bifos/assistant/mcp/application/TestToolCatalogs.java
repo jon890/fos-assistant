@@ -18,6 +18,7 @@ import com.bifos.assistant.mcp.tool.conversation.application.McpConversationTool
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeRead;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
 import com.bifos.assistant.mcp.userprofile.application.McpUserProfileTools;
+import com.bifos.assistant.mcp.tool.report.application.McpReportTool;
 import com.bifos.assistant.mcp.tool.worktree.application.McpWorkTreeTools;
 import com.bifos.assistant.memory.taskknowledge.application.TaskOverlayRules;
 import com.bifos.assistant.memory.taskknowledge.config.TaskOverlayProperties;
@@ -65,7 +66,7 @@ public final class TestToolCatalogs {
 
     /** @param conversations 부른 것을 확인할 지난 대화 도구 */
     public static McpToolRegistry registry(McpConversationTools conversations) {
-        return registryOf(new McpConnectorListTool(mock(ConnectorListing.class)), conversations);
+        return registryOf(new McpConnectorListTool(mock(ConnectorListing.class)), new McpReportTool(null), conversations);
     }
 
 

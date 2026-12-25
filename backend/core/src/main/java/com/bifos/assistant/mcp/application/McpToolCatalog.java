@@ -1,6 +1,5 @@
 package com.bifos.assistant.mcp.application;
 
-import com.bifos.assistant.mcp.tool.report.application.McpReportTool;
 import com.bifos.assistant.mcp.registry.application.McpToolRegistry;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolDefinition;
 import java.util.Comparator;
@@ -131,15 +130,16 @@ public class McpToolCatalog {
         return List.of(new KeptBlock(10, joined(
             List.of(McpToolService.memoryReadDeclaration(), McpToolService.artifactWriteDeclaration(), McpToolService.agentListDeclaration()),
             McpWorkTools.declarations(delegation),
-            keptHere(AgentExecution.LAST_CHOICE_INTAKE ? purchaseTools() : List.of()),
-            List.of(McpReportTool.declaration(), McpAskTool.declaration(), McpAskReplyTool.declaration()),
-            keptHere(List.of(McpPaymentTools.handoffDefinition(AgentExecution.LAST_CHOICE_INTAKE), McpPaymentTools.reportDefinition(AgentExecution.LAST_CHOICE_INTAKE))),
-            List.of(McpFollowUpTools.proposeDeclaration(),
-                mediaObservations.listDeclaration(), mediaObservations.recordDeclaration(),
-                contentDrafts.writeDeclaration(), contentDrafts.readDeclaration(), contentDrafts.imageDeclaration(),
-                contentSnapshots.previewDeclaration(), contentSnapshots.saveDeclaration(),
-                approvalResume.declaration(),
-                fileSpace.declaration(), McpFileSpaceSearch.declaration(), McpFileSpaceRead.declaration()))),
+            keptHere(AgentExecution.LAST_CHOICE_INTAKE ? purchaseTools() : List.of()))),
+            new KeptBlock(110, joined(
+                List.of(McpAskTool.declaration(), McpAskReplyTool.declaration()),
+                keptHere(List.of(McpPaymentTools.handoffDefinition(AgentExecution.LAST_CHOICE_INTAKE), McpPaymentTools.reportDefinition(AgentExecution.LAST_CHOICE_INTAKE))),
+                List.of(McpFollowUpTools.proposeDeclaration(),
+                    mediaObservations.listDeclaration(), mediaObservations.recordDeclaration(),
+                    contentDrafts.writeDeclaration(), contentDrafts.readDeclaration(), contentDrafts.imageDeclaration(),
+                    contentSnapshots.previewDeclaration(), contentSnapshots.saveDeclaration(),
+                    approvalResume.declaration(),
+                    fileSpace.declaration(), McpFileSpaceSearch.declaration(), McpFileSpaceRead.declaration()))),
             new KeptBlock(280, joined(
                 List.of(memoryRemember.declaration(), McpToolService.memorySearchDeclaration()),
                 taskTools.declarations(), followUpTools.declarations(), workTree.declarations())),

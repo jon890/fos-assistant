@@ -28,7 +28,6 @@ import com.bifos.assistant.mcp.application.McpMemoryRemember;
 import com.bifos.assistant.mcp.application.McpCallerResolver;
 import com.bifos.assistant.mcp.application.McpMediaObservationTools;
 import com.bifos.assistant.mcp.application.McpTaskTools;
-import com.bifos.assistant.mcp.tool.report.application.McpReportTool;
 import com.bifos.assistant.mcp.application.McpAskTool;
 import com.bifos.assistant.mcp.application.McpWorkTools;
 import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
@@ -113,7 +112,6 @@ public class McpController {
     private final McpKnowledgeCalls knowledgeCalls;
     private final McpBrowserTabCalls browserTabs;
     private final McpWorkCalls workCalls;
-    private final McpReportCalls reportCalls;
     private final McpAskCalls askCalls;
     private final McpPaymentCalls paymentCalls;
     private final McpWorkTreeTools workTree;
@@ -146,7 +144,6 @@ public class McpController {
             Map.entry(McpWorkTools.STATUS, (caller, id, args) -> workCalls.status(caller, id, args)),
             Map.entry(McpWorkTools.DELEGATE, (caller, id, args) -> workCalls.delegate(caller, id, args)),
             Map.entry(McpWorkTools.DELEGATE_STEPS, (caller, id, args) -> workCalls.delegateSteps(caller, id, args)),
-            Map.entry(McpReportTool.NAME, (caller, id, args) -> reportCalls.report(caller, id, args)),
             Map.entry(McpAskTool.NAME, (caller, id, args) -> askCalls.ask(caller, id, args)),
             Map.entry(McpAskReplyTool.NAME, (caller, id, args) -> askCalls.answer(caller, id, args)),
             Map.entry(McpPaymentTools.HANDOFF, (caller, id, args) -> paymentCalls.handoff(caller, id, args)),
