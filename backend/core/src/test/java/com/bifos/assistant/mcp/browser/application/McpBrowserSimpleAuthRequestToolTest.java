@@ -198,7 +198,7 @@ class McpBrowserSimpleAuthRequestToolTest {
             assertThat(result.get("isError")).as(pressed.name()).isEqualTo(true);
             assertThat(String.valueOf(result.get("content"))).as(pressed.name()).contains("human_held", "카드를 띄우지 않았다");
             // 누르는 사이 가져갔으면 눌렸을 수 있다고 알린다
-            assertThat(String.valueOf(result.get("content")).contains(BrowserToolAccess.PRESS_UNSURE)).as(pressed.name()).isEqualTo(pressed.mayHavePressed());
+            assertThat(String.valueOf(result.get("content")).contains(BrowserToolAccess.UNSURE)).as(pressed.name()).isEqualTo(pressed.mayHavePressed());
             verify(call.requests, never()).openEntry(any(), any(), any(), any());
         }
     }

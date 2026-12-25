@@ -199,7 +199,7 @@ public class McpBrowserSimpleAuthRequestTool {
                     + "apps, fields, submit 을 적어 이 도구를 다시 부른다. 아직 보이지 않으면 여는 항목을 entry 에만 적어 다시 부른다. 그러면 화면에서 직접 "
                     + "하는 카드를 띄운다.")));
             case TAKEN -> access.humanHeld(caller, NO_CARD);
-            case TAKEN_AFTER -> access.humanHeld(caller, "간편인증 항목이 " + BrowserToolAccess.PRESS_UNSURE + ". " + NO_CARD);
+            case TAKEN_AFTER -> access.humanHeld(caller, "간편인증 항목을 누르는 도중이었다. " + BrowserToolAccess.UNSURE + ". " + NO_CARD);
             case LEFT, UNSURE, NOT_PRESSED -> answer(caller, new SimpleAuthResult(requests.openEntry(caller.user(), origin, tabId, call.message()),
                 "entry_" + pressed.name().toLowerCase(Locale.ROOT)));
         };

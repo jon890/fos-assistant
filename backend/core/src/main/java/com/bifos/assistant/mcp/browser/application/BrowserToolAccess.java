@@ -39,8 +39,8 @@ public class BrowserToolAccess {
         AgentControlStatus.ADMIN_OFF, BrowserToolText.ADMIN_OFF_MESSAGE,
         AgentControlStatus.USER_OFF, BrowserToolText.USER_OFF_MESSAGE);
 
-    /** 누르는 도중 사람이 가져가 눌렸는지 모를 때 {@link #humanHeld} 에 주는 글이다. */
-    public static final String PRESS_UNSURE = "눌렸는지 확실하지 않다";
+    /** 누르거나 조작하는 도중 사람이 가져가 됐는지 모를 때 {@link #humanHeld} 에 주는 글이다. 시작하기 전에 막혔으면 쓰지 않는다. */
+    public static final String UNSURE = "이 조작이 됐는지 확실하지 않다. 화면을 다시 읽고 확인하기 전에는 됐다거나 안 됐다고 말하지 않는다";
     /** 사람이 브라우저를 쥐어 멈춘 상태다. */
     public static final String HUMAN_HELD = "human_held";
     /** 브라우저 차례가 아니라 멈춘 상태다. */

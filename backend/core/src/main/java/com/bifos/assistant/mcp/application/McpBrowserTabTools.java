@@ -520,7 +520,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         if (!ACT.equals(name) && !CLICK.equals(name)) {
             return result;
         }
-        Map<String, Object> stopped = actPlan.takenOver(result, () -> humanHeld(caller, resources.text(BrowserToolText.DONE_ACT_UNFINISHED)));
+        Map<String, Object> stopped = actPlan.takenOver(result, done -> humanHeld(caller, done));
         return actPlan.withoutRepay(stopped, () -> purchase.checkingOrders(caller).isPresent());
     }
 

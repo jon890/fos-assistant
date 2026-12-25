@@ -104,6 +104,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Function;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -895,6 +896,30 @@ class McpBrowserTabToolsTest {
     }
 
 
+    @ParameterizedTest(name = "{0}, 시작함={1}, 돌려줌={2}")
+    @CsvSource({"browser_page_click, true, false", "browser_page_click, true, true", "browser_page_click, false, false", "browser_page_click, false, true",
+        "browser_page_act, true, false", "browser_page_act, true, true", "browser_page_act, false, false", "browser_page_act, false, true"})
+    @DisplayName("누르는 도중 가져갔으면 됐는지 확실하지 않으니 화면을 확인하기 전에 말하지 말라고 답하고, 시작하기 전에 막혔으면 하지 않았다고만 답한다")
+    void tellsUnsureOnlyWhenStarted(String tool, boolean started, boolean givenBack) throws Exception {
+        turnOn(dad);
+
+        String answer = text(callWhile(tool, () -> {
+            handovers.takeOver(dad.id(), null);
+            if (givenBack) {
+                handovers.giveBack(dad.id(), null);
+            }
+        }, started ? FakeBrowserScreens::allDone : act -> new BrowserScreenLink.Done<>(FakeBrowserScreens.stoppedAt(act, 0, BrowserScreenLink.TAKEN))));
+
+        String notDone = "browser_page_click".equals(tool) ? "누르지 않았다" : "하지 않았다";
+        assertThat(answer).contains(givenBack ? "이미 돌려줬다" : "가져갔다").doesNotContain("taken_before");
+        if (started) {
+            assertThat(answer).contains("확실하지 않다", "됐다거나 안 됐다고 말하지 않는다").doesNotContain(notDone);
+        } else {
+            assertThat(answer).contains(notDone).doesNotContain("확실하지 않다");
+        }
+    }
+
+
     @Test
     @DisplayName("결제로 넘기는 조작 도중 가져가면 결제 카드를 만들지 않고, 돌려준 뒤 다시 부르면 주문 요약이 그 카드에 남는다")
     void paymentHandoffKeepsOrderAfterGiveBack() throws Exception {
@@ -946,6 +971,13 @@ class McpBrowserTabToolsTest {
      * 확인하려고 화면을 읽는 도중이다.
      */
     private JsonNode callWhile(String tool, Runnable during) throws Exception {
+        return callWhile(tool, during, FakeBrowserScreens::allDone);
+    }
+
+
+    /** @param acted 가져간 뒤 서비스가 준 조작의 답 */
+    private JsonNode callWhile(String tool, Runnable during, Function<BrowserScreenLink.Act, BrowserScreenLink.Reply<BrowserScreenLink.Acted>> acted)
+        throws Exception {
         Runnable human = () -> CompletableFuture.runAsync(during).orTimeout(10, TimeUnit.SECONDS).join();
         cdp.pageRead = page("https://mail.example.com/inbox", """
             {"ref":"e1","kind":"link","effect":"link:test","label":"다음 쪽","href":"https://mail.example.com/inbox?page=2","free_click":true},
@@ -953,7 +985,7 @@ class McpBrowserTabToolsTest {
         readBeforeAction();
         service.acting = act -> {
             human.run();
-            return new BrowserScreenLink.Done<>(FakeBrowserScreens.stoppedAt(act, 0, BrowserScreenLink.TAKEN));
+            return acted.apply(act);
         };
         var moved = service.moved;
         try {
