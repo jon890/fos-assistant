@@ -12,5 +12,6 @@ covers: `backend/core/src/main/java/com/bifos/assistant/connector/connection/app
 - 어디에 붙일지와 다시 붙이기: `ConnectionAttachments`
 - 독립 기능의 에이전트: `SpecialistAgentCreator`
 - 비서에서 붙이기와 떼기를 거절하는 곳: `AgentConnectionController`
+- 연결 화면의 안내: `connectedNotice`(`web/packages/shared/src/lib/connector-onboarding.ts`)
 
-서버의 붙이기는 구현했다. 담당을 만들고 권하는 화면과 `POST /api/v1/connections/{id}/specialist` 를 없애는 일은 [설계](design.md) 의 「PR 나눔」 의 PR2, PR3 이다.
+서버의 붙이기와 화면은 구현했다. `POST /api/v1/connections/{id}/specialist` 를 없애는 일은 [설계](design.md) 의 「PR 나눔」 의 PR3 이다.
