@@ -37,8 +37,8 @@ final class BrowserTurnLine {
     final Set<String> gaveUp = new HashSet<>();
     /** 맡아 둔 자리다. 사람 차지 때문에 브라우저를 놓은 일이고, 맡은 순서다 */
     final LinkedHashMap<String, BrowserSeatCause> reserved = new LinkedHashMap<>();
-    /** 이어 가는 길로 카드를 닫는 중이라 표시한 열쇠와 그 시각이다. 표시한 자리는 카드 상태와 상관없이 지킨다 */
-    final Map<String, Instant> resuming = new HashMap<>();
+    /** 이어 가는 길로 카드를 닫는 중이라 표시한 열쇠다. 표시한 자리는 카드 상태와 상관없이 지킨다 */
+    final Map<String, ResumeMark> resuming = new HashMap<>();
     /** 열쇠마다 청할 때 받은 대화 번호다. 맡아 둔 자리를 같은 대화의 새 turn 이 받는다 */
     final Map<String, Long> conversations = new HashMap<>();
     /** 열쇠마다 마지막으로 청하거나 손댄 차례 번호다 */
@@ -68,6 +68,26 @@ final class BrowserTurnLine {
     }
 
 
+    /** 돌려주기가 그 열쇠를 "돌려주는 중" 으로 표시한다. 이미 이어 가기가 붙잡았으면 그 수는 그대로 둔다. */
+    void markGivingBack(String key, Instant now) {
+        ResumeMark mark = resuming.get(key);
+        resuming.put(key, new ResumeMark(now, mark == null ? 0 : mark.holds()));
+    }
+
+
+    /** 이어 갈 실행을 보내는 쪽이 그 열쇠를 붙잡는다. 두 길이 함께 붙잡을 수 있어 수를 센다. */
+    void holdForResume(String key, Instant now) {
+        ResumeMark mark = resuming.get(key);
+        resuming.put(key, new ResumeMark(now, mark == null ? 1 : mark.holds() + 1));
+    }
+
+
+    /** 붙잡은 쪽 하나가 이어 가지 못해 놓는다. 다른 쪽이 붙잡고 있으면 표시는 남는다. */
+    void releaseResume(String key) {
+        resuming.computeIfPresent(key, (unused, mark) -> mark.holds() > 1 ? new ResumeMark(mark.at(), mark.holds() - 1) : null);
+    }
+
+
     /** 청할 때 받은 대화 번호를 적는다. */
     void remember(String key, Long conversationId) {
         if (conversationId != null) {
@@ -79,7 +99,7 @@ final class BrowserTurnLine {
     /** 훑을 때 저장소에 현재 상태를 물을 열쇠를 복사한다. */
     Set<String> keysToRefresh() {
         Set<String> keys = new LinkedHashSet<>();
-        if (holder != null && !holder.seat) {
+        if (holder != null) {
             keys.add(holder.key);
         }
         keys.addAll(waiting);
@@ -468,6 +488,15 @@ final class BrowserTurnLine {
         BrowserSeatCause(BrowserTurnReason answer) {
             this.answer = answer;
         }
+    }
+
+    /**
+     * "돌려주는 중" 표시다.
+     *
+     * @param at 표시한 시각. {@code resume-hold} 가 지나면 푼다
+     * @param holds 이어 갈 실행을 보내며 붙잡은 수. 0 이면 돌려주기가 카드를 닫기 전에 표시만 한 것이다
+     */
+    record ResumeMark(Instant at, int holds) {
     }
 
     /** 이 줄에서 브라우저 차례를 쥔 쪽이다. */

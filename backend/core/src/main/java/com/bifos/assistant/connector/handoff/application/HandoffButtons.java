@@ -269,8 +269,7 @@ public class HandoffButtons {
         }
         // 이어 가는 글이 새 turn 을 열 때까지 그 일의 브라우저 차례 자리를 붙잡는다(browser-lock 설계의 「카드를 닫기 전의 표시」)
         Optional<String> held = HandoffOutcome.continues(closed) ? loginTurns.hold(user.id(), action.originExecutionId()) : Optional.empty();
-        if (!handoffs.close(action, false, closed)) {
-            held.ifPresent(key -> loginTurns.release(user.id(), key));
+        if (!closeHeld(user, action, closed, held)) {
             return HandoffCloseView.of(HandoffCloseResult.ALREADY_CLOSED);
         }
         if (blocked.isPresent()) {
@@ -282,6 +281,20 @@ public class HandoffButtons {
             return HandoffCloseView.of(stopped(user, action, siteNames.shown(action)));
         }
         return new HandoffCloseView(HandoffCloseResult.CONTINUE, siteNames.reference(action));
+    }
+
+
+    /** 자리를 붙잡은 채 카드를 닫는다. 이미 닫혔거나 닫다가 실패하면 이어 갈 실행이 없으므로 붙잡은 자리를 놓는다. */
+    private boolean closeHeld(CurrentUser user, ConnectorAction action, HandoffOutcome closed, Optional<String> held) {
+        boolean done = false;
+        try {
+            done = handoffs.close(action, false, closed);
+            return done;
+        } finally {
+            if (!done) {
+                held.ifPresent(key -> loginTurns.release(user.id(), key));
+            }
+        }
     }
 
 
@@ -389,11 +402,7 @@ public class HandoffButtons {
         if (closed != HandoffOutcome.STOPPED) {
             // 다시 실행한 하위 작업이 같은 열쇠로 청할 때까지 그 자리를 붙잡는다(browser-lock 설계의 「카드를 닫기 전의 표시」)
             Optional<String> held = loginTurns.hold(user.id(), action.originExecutionId());
-            if (handoffs.close(action, false, closed)) {
-                return HandoffCloseResult.RESUMED;
-            }
-            held.ifPresent(key -> loginTurns.release(user.id(), key));
-            return HandoffCloseResult.ALREADY_CLOSED;
+            return closeHeld(user, action, closed, held) ? HandoffCloseResult.RESUMED : HandoffCloseResult.ALREADY_CLOSED;
         }
         boolean login = action.handoff().need().signIn();
         if (subtasks.stopSubtask(user.id(), subtaskId, login) == SubtaskStopResult.APPROVED_RUNNING) {

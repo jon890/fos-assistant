@@ -3,6 +3,7 @@ package com.bifos.assistant.connector.handoff.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
@@ -252,16 +253,19 @@ class HandoffLoginContinuationTest {
 
 
     @Test
-    @DisplayName("미룬 이어 가기를 바쁨이나 배포 밖의 까닭으로 열지 못하면 카드를 띄우는 일을 부르고 버린다")
+    @DisplayName("미룬 이어 가기를 바쁨이나 배포 밖의 까닭으로 열지 못하면 붙잡은 브라우저 자리를 놓고 카드를 띄우는 일을 부르고 버린다")
     void announcesWhenDeferredContinuationCannotStart() {
+        when(loginTurns.hold(OWNER.id(), ORIGIN_ID)).thenReturn(Optional.of("turn:5"));
         when(turns.open(OWNER.id(), CONVERSATION_ID)).thenThrow(new ApiException(ErrorCode.CONVERSATION_BUSY, "busy"));
         when(turns.markOf(CONVERSATION_ID)).thenReturn(new TurnMark(true, null));
         Runnable announce = mock(Runnable.class);
         assertThat(continuation.resumeWhenIdle(login(HandoffNeed.LOGIN), announce)).isTrue();
 
+        verify(loginTurns, never()).release(anyLong(), anyString());
         doThrow(new ApiException(ErrorCode.FORBIDDEN, "agent")).when(agents).requireStartable(OWNER, "assistant");
         assertThat(continuation.start(CONVERSATION_ID)).isFalse();
 
+        verify(loginTurns).release(OWNER.id(), "turn:5");
         verify(announce).run();
         verifyNoInteractions(close);
         assertThat(continuation.conversations()).isEmpty();

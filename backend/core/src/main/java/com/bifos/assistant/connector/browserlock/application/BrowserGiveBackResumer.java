@@ -104,9 +104,11 @@ public class BrowserGiveBackResumer {
         } catch (RuntimeException ex) {
             log.warn("browser give back resume failed userId={} kind={}", event.userId(), ex.getClass().getSimpleName());
         } finally {
-            marked.stream().filter(key -> !resumed.contains(key))
-                .forEach(key -> turns.holdForHandOver(event.userId(), key, false));
+            // 카드를 닫으며 붙잡았는데 글을 넣지 못했으면 그 붙잡음을 놓는다
             unsent.stream().filter(key -> !resumed.contains(key))
+                .forEach(key -> turns.holdForHandOver(event.userId(), key, false));
+            // 카드가 이미 닫혔거나 없던 자리도 이어 갈 답이 없다. 다른 길이 이어 가기를 보내며 붙잡은 표시는 남는다
+            marked.stream().filter(key -> !resumed.contains(key))
                 .forEach(key -> seats.notResumed(event.userId(), key));
             turns.refresh(event.userId());
         }
@@ -159,10 +161,9 @@ public class BrowserGiveBackResumer {
             return done.view();
         } finally {
             if (resumed.isEmpty()) {
-                // 이어 가지 않았으면 표시를 풀어 그 자리를 보통 판정으로 돌려보낸다
-                executions.findById(card.originExecutionId()).map(BrowserTurnKeys::of)
-                    .ifPresent(key -> turns.holdForHandOver(user.id(), key, false));
-                sends.forEach(send -> send.key().ifPresent(key -> seats.notResumed(user.id(), key)));
+                // 이어 가지 않았으면 표시를 풀어 그 자리를 보통 판정으로 돌려보낸다. 다른 길이 이어 가기를 보내며 붙잡은 표시는 남는다
+                sends.forEach(send -> send.key().ifPresent(key -> turns.holdForHandOver(user.id(), key, false)));
+                keyOf(user, card).ifPresent(key -> seats.notResumed(user.id(), key));
             }
             turns.refresh(user.id());
         }

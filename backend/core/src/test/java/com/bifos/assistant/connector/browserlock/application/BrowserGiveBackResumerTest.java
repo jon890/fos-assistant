@@ -144,7 +144,7 @@ class BrowserGiveBackResumerTest {
         when(buttons.finishFromBand(USER, card)).thenThrow(new IllegalStateException("close"));
 
         assertThatThrownBy(() -> resumer.finish(USER, handoffId)).isInstanceOf(IllegalStateException.class);
-        verify(turns).holdForHandOver(USER.id(), "turn:30", false);
+        verify(seats).notResumed(USER.id(), "turn:30");
         verify(turns).refresh(USER.id());
     }
 
@@ -161,6 +161,30 @@ class BrowserGiveBackResumerTest {
         verify(turns).holdForHandOver(USER.id(), "turn:30", false);
         verify(seats).notResumed(USER.id(), "turn:30");
         verify(turns).refresh(USER.id());
+    }
+
+
+    @Test
+    @DisplayName("다른 쪽이 먼저 카드를 닫아 열린 카드가 없거나 이미 닫혔다는 답을 받으면 이어 가지 않은 자리로 알린다")
+    void closedCardReleasesSeat() {
+        resumerGivesBackNoCard();
+        verify(seats).notResumed(USER.id(), "turn:30");
+
+        UUID handoffId = givenBackCard();
+        when(buttons.closeForGiveBack(any(), any())).thenReturn(HandoffCloseView.of(HandoffCloseResult.ALREADY_CLOSED));
+        resumer.onGivenBack(new BrowserGivenBack(USER.id(), null, handoffId, Set.of("turn:30")));
+        when(buttons.finishFromBand(USER, card)).thenReturn(HandoffCloseView.of(HandoffCloseResult.ALREADY_CLOSED));
+        resumer.finish(USER, handoffId);
+
+        verify(seats, times(3)).notResumed(USER.id(), "turn:30");
+        verify(turns, never()).holdForHandOver(anyLong(), anyString(), anyBoolean());
+        verify(turns, times(3)).refresh(USER.id());
+    }
+
+
+    private void resumerGivesBackNoCard() {
+        when(charge.read(USER.id())).thenReturn(HumanCharge.NOBODY);
+        resumer.onGivenBack(new BrowserGivenBack(USER.id(), null, null, Set.of("turn:30")));
     }
 
 

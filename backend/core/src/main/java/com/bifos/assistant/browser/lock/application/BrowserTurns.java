@@ -327,15 +327,15 @@ public class BrowserTurns {
 
     /**
      * 카드를 닫기 전에 그 일의 자리를 "돌려주는 중" 으로 표시하거나 푼다. 표시한 자리는 카드가 닫혀도 {@link #refresh} 가 빼지 않는다. 이어 가는 turn 이
-     * {@link #handOver} 나 같은 대화로 받으면 풀리고, 처리가 죽어도 {@code resume-hold} 가 지나면 풀린다(설계의 「카드를 닫기 전의 표시」).
+     * {@link #handOver} 나 같은 대화로 받으면 풀리고, 두 길이 함께 표시했으면 둘 다 풀어야 풀린다. 처리가 죽어도 {@code resume-hold} 가 지나면 풀린다(설계의 「카드를 닫기 전의 표시」).
      */
     public void holdForHandOver(Long userId, String key, boolean held) {
         BrowserTurnLine line = line(userId);
         synchronized (line) {
             if (!held) {
-                line.resuming.remove(key);
+                line.releaseResume(key);
             } else if (!line.passing && line.inLine(key)) {
-                line.resuming.put(key, clock.instant());
+                line.holdForResume(key, clock.instant());
             }
         }
     }

@@ -19,10 +19,12 @@ import com.bifos.assistant.browser.application.dto.BrowserScreenInput.Kind;
 import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
+import com.bifos.assistant.browser.lock.application.BrowserTurnSeats;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwner;
 import com.bifos.assistant.shared.concurrent.VirtualThreadBackgroundTasks;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.testsupport.TestClock;
+import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import java.net.URI;
 import java.util.Map;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -38,7 +40,9 @@ import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.browserlock.application.BrowserGiveBackResumer;
+import com.bifos.assistant.chat.turn.application.dto.ConversationDeleted;
 import com.bifos.assistant.connector.handoff.application.HandoffButtons;
+import com.bifos.assistant.connector.handoff.application.StoppedWorkRelease;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseView;
@@ -142,6 +146,15 @@ class BrowserGiveBackFlowTest {
 
     @Autowired
     LoginScreens loginScreens;
+
+    @Autowired
+    StoppedWorkRelease stoppedWork;
+
+    @Autowired
+    BrowserTurnSeats turnSeats;
+
+    @Autowired
+    TrackingBackgroundTasks background;
 
     private AppUser owner;
     private Agent agent;
@@ -448,7 +461,7 @@ class BrowserGiveBackFlowTest {
 
     @Test
     @DisplayName("대화를 지운 직후 카드가 닫히기 전에 돌려주면 이어 갈 답이 없으므로, 다른 대화의 일이 맡아 둔 차례를 기다리지 않고 바로 받는다")
-    void deletedConversationDoesNotHoldTurn() {
+    void deletedConversationDoesNotHoldTurn() throws Exception {
         AgentExecution stopped = McpCallSigner.running(executions, agents, owner.id(), conversation.id(), PROFILE, "fos-" + UUID.randomUUID());
         assertThat(turnRequests.request(stopped).granted()).isTrue();
         handovers.takeOver(owner.id(), conversation.publicId().toString());
@@ -457,8 +470,44 @@ class BrowserGiveBackFlowTest {
         jdbc.update("UPDATE conversation SET deleted_at = ? WHERE id = ?", Timestamp.from(now), conversation.id());
 
         handovers.giveBack(owner.id(), null);
+        stoppedWork.onConversationDeleted(new ConversationDeleted(conversation.id()));
+        background.awaitIdle(Duration.ofSeconds(20));
 
         assertThat(sent()).noneMatch(text -> text.contains(GIVEN_BACK));
+        assertOtherConversationTakesTurn();
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"지우기의 뒤처리", "돌려주는 도중 지우기의 뒤처리", "STOPPED", "LOGIN_EXPIRED", "INVALID", "UNAVAILABLE", "DEFERRED"})
+    @DisplayName("돌려주기보다 먼저 다른 까닭으로 카드가 닫혔으면 이어 갈 답이 없으므로, 기다리던 다른 대화의 일이 바로 차례를 받는다")
+    void cardClosedBeforeGiveBackDoesNotHoldTurn(String closed) throws Exception {
+        AgentExecution stopped = McpCallSigner.running(executions, agents, owner.id(), conversation.id(), PROFILE, "fos-" + UUID.randomUUID());
+        assertThat(turnRequests.request(stopped).granted()).isTrue();
+        handovers.takeOver(owner.id(), conversation.publicId().toString());
+        assertThat(turnRequests.request(stopped).reason()).isEqualTo(BrowserTurnReason.TAKEN);
+        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", stopped.id());
+        if (closed.endsWith("지우기의 뒤처리")) {
+            if (closed.startsWith("돌려주는 도중")) {
+                // 돌려주기가 자리를 표시한 뒤 카드를 찾기 전에 뒤처리가 카드를 닫는 순서다
+                turnSeats.givingBack(owner.id());
+            }
+            jdbc.update("UPDATE conversation SET deleted_at = ? WHERE id = ?", Timestamp.from(now), conversation.id());
+            stoppedWork.onConversationDeleted(new ConversationDeleted(conversation.id()));
+            background.awaitIdle(Duration.ofSeconds(20));
+        } else {
+            jdbc.update("UPDATE connector_action SET handoff_closed_at = ?, handoff_outcome = ? WHERE origin_execution_id = ?", Timestamp.from(now), closed, stopped.id());
+        }
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM connector_action WHERE origin_execution_id = ? AND handoff_closed_at IS NULL",
+            Integer.class, stopped.id())).as("돌려주기 전에 닫혔다").isZero();
+
+        handovers.giveBack(owner.id(), null);
+
+        assertOtherConversationTakesTurn();
+    }
+
+
+    private void assertOtherConversationTakesTurn() {
         Conversation elsewhere = conversations.save(Conversation.startedForRoom(owner.id(), TITLE, agent.id(), now.minus(Duration.ofHours(1))));
         AgentExecution other = McpCallSigner.running(executions, agents, owner.id(), elsewhere.id(), PROFILE, "fos-" + UUID.randomUUID());
         BrowserTurnAnswer answer = turnRequests.request(other);

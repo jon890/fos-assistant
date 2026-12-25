@@ -983,6 +983,52 @@ class BrowserTurnsTest {
 
 
     @Test
+    @DisplayName("카드가 만료나 그만두기로 닫혀 표시 없이 받을 답을 기다리며 쥔 자리는, 줄을 다시 볼 때 끝난 일이면 창을 정리하고 바로 다음 일에 준다")
+    void unmarkedSeatOfEndedWorkLeavesAtOnce() {
+        for (HolderState state : List.of(HolderState.GONE, HolderState.IDLE, HolderState.PARKED)) {
+            Long user = USER + state.ordinal() + 200;
+            turns.request(user, "turn:1", 3L, false);
+            human.set(Optional.of(card()));
+            states.put("turn:1", HolderState.HANDED);
+            turns.refresh(user);
+            states.put("turn:1", state);
+            human.set(Optional.of(HumanCharge.NOBODY));
+            assertThat(turns.request(user, "turn:2", 4L, false).granted()).as("훑기보다 먼저 청하면 맡아 둔 자리가 쥔 쪽이 된다").isFalse();
+            assertThat(turns.holder(user)).contains("turn:1");
+
+            turns.refresh(user);
+
+            assertThat(turns.holder(user)).as("상태 %s", state).contains("turn:2");
+        }
+    }
+
+
+    @Test
+    @DisplayName("다른 길이 이어 갈 실행을 보내며 붙잡은 자리는 돌려주기가 이어 가지 않았다고 해도 그대로 쥐고, 붙잡은 쪽이 모두 놓아야 풀린다")
+    void sentSeatSurvivesOthersRelease() {
+        turns.request(USER, "turn:1", 3L, false);
+        human.set(Optional.of(taken()));
+        seats.takenOver(USER);
+        turns.holdForHandOver(USER, "turn:1", true);
+        seats.givingBack(USER);
+        turns.holdForHandOver(USER, "turn:1", true);
+        states.put("turn:1", HolderState.GONE);
+        human.set(Optional.of(HumanCharge.NOBODY));
+        turns.refresh(USER);
+        turns.request(USER, "turn:2", 4L, false);
+
+        seats.notResumed(USER, "turn:1");
+        turns.holdForHandOver(USER, "turn:1", false);
+        turns.refresh(USER);
+        assertThat(turns.holder(USER)).as("한쪽은 이어 가기를 보냈다").contains("turn:1");
+
+        turns.holdForHandOver(USER, "turn:1", false);
+        turns.refresh(USER);
+        assertThat(turns.holder(USER)).contains("turn:2");
+    }
+
+
+    @Test
     @DisplayName("카드를 닫고 이어 가는 turn 이 생기기 전에 사람 차지가 끝나도 이어 가는 turn 이 handOver 로 자리를 받는다")
     void handOverTakesReservedSeat() {
         turns.request(USER, "turn:1", 3L, false);
