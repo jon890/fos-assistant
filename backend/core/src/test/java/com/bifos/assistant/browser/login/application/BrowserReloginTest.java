@@ -209,6 +209,8 @@ class BrowserReloginTest {
         relogin.attemptUnattended(browser(OWNER), STUCK, 11L);
 
         assertThat(LoginJudging.ask(judgedEntries.getFirst(), JudgeQuestion.FIRST).loginRequested()).isTrue();
+        assertThat(LoginJudge.instructions(LoginJudging.ask(judgedEntries.getFirst(), JudgeQuestion.FIRST)))
+            .as("다시 로그인할 때는 오류 페이지인지 묻지 않고 로그인 링크를 고르게 한다").contains("`loginRequested` 가 true").doesNotContain("`pageError`");
     }
 
 
