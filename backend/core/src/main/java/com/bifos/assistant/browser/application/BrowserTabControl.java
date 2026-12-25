@@ -561,11 +561,17 @@ public class BrowserTabControl {
 
     /** 지금 열린 모든 탭의 번호다. 읽지 못하면 빈 값이다. */
     public Optional<Set<String>> tabIds(BrowserKey browserKey) {
+        return windows(browserKey).map(pages -> pages.stream().map(CdpTarget::id).collect(Collectors.toUnmodifiableSet()));
+    }
+
+
+    /** 지금 열린 모든 탭의 번호와 주소, 연 탭이다. 비서에게 보일 목록이 아니라 서버의 판정에만 쓴다. 읽지 못하면 빈 값이다. */
+    public Optional<List<CdpTarget>> windows(BrowserKey browserKey) {
         return running(browserKey).flatMap(browser -> {
             try {
-                return Optional.of(targets.windows(browser.target()).stream().map(CdpTarget::id).collect(Collectors.toUnmodifiableSet()));
+                return Optional.of(List.copyOf(targets.windows(browser.target())));
             } catch (RuntimeException ex) {
-                log.debug("browser tab ids lookup failed kind={}", ex.getClass().getSimpleName());
+                log.debug("browser windows lookup failed kind={}", ex.getClass().getSimpleName());
                 return Optional.empty();
             }
         });

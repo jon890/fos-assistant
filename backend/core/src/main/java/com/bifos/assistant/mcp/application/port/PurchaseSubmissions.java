@@ -52,4 +52,8 @@ public interface PurchaseSubmissions {
 
     /** 보낸 결제 제출의 결제 창에서 결제 앱으로 요청까지 했다. 사람이 앱에서 승인할 차례로 같은 묶음에 넘긴다. 넘겼으면 참이다. */
     boolean handAppApproval(AgentExecution caller, String tab);
+
+
+    /** 결제 창에서 요청 단추를 누른 뒤 새로 뜬 창이다. 사람이 그 창에서 이어 갈 차례로 같은 묶음에 넘긴다. 넘겼으면 참이다. */
+    boolean handOpenedWindow(AgentExecution caller, String tab);
 }

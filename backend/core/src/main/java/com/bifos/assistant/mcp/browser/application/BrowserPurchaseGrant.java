@@ -522,6 +522,13 @@ public class BrowserPurchaseGrant {
     }
 
 
+    /** 본인 정보를 넣고 요청한 뒤 새로 뜬 창을 같은 결제 묶음의 넘기기로 사람에게 넘긴다. 그 뒤로 이 실행은 결제 창에도 새 창에도 값을 넣지 못한다. */
+    public boolean handOpenedWindow(McpCaller caller, String tab) {
+        leavePaymentWindow(caller);
+        return submissions.handOpenedWindow(caller.originExecution(), tab);
+    }
+
+
     public boolean usesChoice(McpCaller caller) {
         return preparation.usesChoice(caller.originExecution());
     }

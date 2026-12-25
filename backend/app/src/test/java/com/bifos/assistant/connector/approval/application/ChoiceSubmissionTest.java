@@ -556,6 +556,24 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("요청한 뒤 새로 뜬 창을 넘기면 카드가 그 창을 가리키고 앱 승인이 아니라 새로 뜬 창에서 이어 가라고 안내한다")
+    void openedWindowCardPointsToThatWindow() {
+        choose(0);
+        click(order("컵", 0, 18900, true), false);
+
+        assertThat(submissions.handOpenedWindow(caller, "AUTH")).isTrue();
+
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.HANDED);
+        assertThat(handoff().handoff().tab()).isEqualTo("AUTH");
+        assertThat(handoffCards.open(user, conversationId())).singleElement().satisfies(card -> {
+            assertThat(card.note()).isEqualTo("추가 인증은 직접 진행해 주세요.");
+            assertThat(card.guide()).isEqualTo("새로 뜬 창에서 이어서 진행해 주세요.");
+        });
+        assertThat(submissions.handOpenedWindow(caller, "AUTH")).as("이미 넘겼다").isFalse();
+    }
+
+
+    @Test
     @DisplayName("새 승인 카드를 기다리거나 다시 보내거나 다시 여는 동안과 결과가 나온 뒤에는 예전 시도 창의 인증을 결제 인증으로 보지 않고 넘기기도 거절해 묶음 상태를 바꾸지 않는다")
     void verificationOnlyWhileCheckingSentPayment() {
         var gate = new BrowserPurchaseGrant(null, grants, mock(BrowserTabControl.class), mock(BrowserPageActs.class), new McpBrowserTabDefinitions(), null,

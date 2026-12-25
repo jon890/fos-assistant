@@ -62,6 +62,7 @@ import com.bifos.assistant.mcp.browser.application.McpBrowserClicks;
 import com.bifos.assistant.mcp.browser.application.TestBrowserScopes;
 import com.bifos.assistant.mcp.browser.application.dto.PaymentStep;
 import com.bifos.assistant.mcp.payment.application.McpPaymentIdentityTool;
+import com.bifos.assistant.mcp.payment.application.PaymentOpenedWindows;
 import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
 import com.bifos.assistant.proactive.check.application.BrowserStartPolicy;
@@ -311,6 +312,24 @@ class PaymentStepGuidanceTest {
     }
 
 
+    @Test
+    @DisplayName("요청 단추가 인증 창을 열면 그 창을 넘기고, 다시 불러도 결제 창에도 새 창에도 값을 넣거나 요청하지 않는다")
+    void openedWindowIsHandedOnce() {
+        Fixture at = new Fixture(State.OPENED);
+        var pay = new CdpTarget("PAY", "", "https://pay.example.org/");
+        when(at.tabs.windows(any())).thenReturn(Optional.of(List.of(pay)),
+            Optional.of(List.of(pay, new CdpTarget("AUTH", "", "https://auth.example.org/", "PAY"))));
+        String fill = "{\"fields\":[{\"ref\":\"e1\",\"kind\":\"phone\"}],\"submit\":\"e2\"}";
+
+        assertThat(at.identity(fill)).contains("window_opened");
+        assertThat(at.identity(fill)).contains("refused");
+
+        verify(at.submissions).handOpenedWindow(at.execution, "AUTH");
+        verify(at.submissions, never()).handAppApproval(any(), any());
+        verify(at.identities, times(1)).request(any(), any(), any(), any(), any(), any(), any());
+    }
+
+
     @ParameterizedTest(name = "{0}")
     @EnumSource(State.class)
     @DisplayName("결제를 한 번 더 묻는 확인을 누르라고 안내한 화면에서만 그 확인을 받고, 한 번 누른 뒤에는 안내하지도 받지도 않는다")
@@ -486,6 +505,7 @@ class PaymentStepGuidanceTest {
             show(state, state.page);
             when(tabs.answerDialog(any(), any(), any(), any(), any(), anyBoolean())).thenReturn(DialogAnswer.ANSWERED);
             when(submissions.handAppApproval(any(), any())).thenReturn(true);
+            when(submissions.handOpenedWindow(any(), any())).thenReturn(true);
             when(identities.request(any(), any(), any(), any(), any(), any(), any())).thenReturn(PaymentIdentityOutcome.REQUESTED);
 
             var ownedSites = mock(BrowserOwnedSites.class);
@@ -515,7 +535,7 @@ class PaymentStepGuidanceTest {
             var executions = mock(AgentExecutionRepository.class);
             when(executions.findById(any())).thenReturn(Optional.of(execution));
             payments = new McpPaymentTools(tools, mock(PaymentHandoffs.class), requests, executions);
-            identity = new McpPaymentIdentityTool(tools, grant, identities, mock(SimpleAuthRequests.class));
+            identity = new McpPaymentIdentityTool(tools, grant, identities, mock(SimpleAuthRequests.class), new PaymentOpenedWindows(tabs));
             dialogs = new McpPurchaseDialogTool(tools, tabs, grant, RESOURCES);
             tools.read(caller);
         }

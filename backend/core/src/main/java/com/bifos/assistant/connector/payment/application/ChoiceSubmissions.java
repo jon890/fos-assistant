@@ -130,6 +130,13 @@ public class ChoiceSubmissions implements PurchaseSubmissions {
     }
 
 
+    @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public boolean handOpenedWindow(AgentExecution caller, String tab) {
+        return hand(caller, tab, PaymentHandoffService.WINDOW_GUIDE);
+    }
+
+
     private boolean hand(AgentExecution caller, String tab, String guide) {
         var scope = new PaymentFlow.Scope(caller.subtaskId(), caller.conversationId());
         var locked = offers.previousPayment(caller).flatMap(flows::lockWithUser)

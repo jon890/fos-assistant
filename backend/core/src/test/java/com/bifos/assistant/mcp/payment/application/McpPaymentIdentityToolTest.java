@@ -28,6 +28,7 @@ import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.dto.PaymentTabResult;
 import com.bifos.assistant.mcp.application.port.SimpleAuthRequests;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
+import com.bifos.assistant.mcp.payment.application.dto.OpenedPaymentWindow;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -57,7 +58,8 @@ class McpPaymentIdentityToolTest {
     private final BrowserPurchaseGrant purchase = mock(BrowserPurchaseGrant.class);
     private final PaymentIdentities identities = mock(PaymentIdentities.class);
     private final SimpleAuthRequests requests = mock(SimpleAuthRequests.class);
-    private final McpPaymentIdentityTool tool = new McpPaymentIdentityTool(browser, purchase, identities, requests);
+    private final PaymentOpenedWindows windows = mock(PaymentOpenedWindows.class);
+    private final McpPaymentIdentityTool tool = new McpPaymentIdentityTool(browser, purchase, identities, requests, windows);
     private final McpCaller caller = mock(McpCaller.class);
 
 
@@ -81,6 +83,8 @@ class McpPaymentIdentityToolTest {
             return null;
         }).when(purchase).releasePaymentWindow(caller);
         when(purchase.handPaymentWindow(eq(caller), anyString(), anyBoolean())).thenReturn(true);
+        when(purchase.handOpenedWindow(eq(caller), anyString())).thenReturn(true);
+        when(windows.find(any(), any(), any())).thenReturn(OpenedPaymentWindow.NONE);
     }
 
 
@@ -191,6 +195,55 @@ class McpPaymentIdentityToolTest {
 
         purchase.releasePaymentWindow(caller);
         assertThat(call("{\"handoff\":true}")).contains("handed_off");
+    }
+
+
+    @Test
+    @DisplayName("요청한 뒤 새 창이 떴으면 결제 창이 아니라 그 창을 넘기고, 앱에서 승인하라고 하지 않고 새로 뜬 창에서 이어 가게 한다")
+    void handsOverOpenedWindow() {
+        when(windows.find(eq(caller), eq("PAY"), any())).thenReturn(new OpenedPaymentWindow("AUTH", "example.org", false, true));
+        for (var outcome : List.of(PaymentIdentityOutcome.REQUESTED, PaymentIdentityOutcome.UNSURE)) {
+            purchase.releasePaymentWindow(caller);
+            clearInvocations(purchase, identities);
+            doReturn(outcome).when(identities).request(any(), any(), any(), any(), any(), any(), any());
+
+            assertThat(call(FILL)).as(outcome.name()).contains("window_opened", "새로 뜬 창에서 이어", "example.org", "다시 요청하지 않는다")
+                .doesNotContain("approval_requested", "휴대폰의 결제 앱에서 승인한 뒤");
+            verify(purchase).handOpenedWindow(caller, "AUTH");
+            verify(purchase, never()).handPaymentWindow(any(), any(), anyBoolean());
+
+            assertThat(call(FILL)).as("다시 불러도 값을 넣거나 요청하지 않는다").contains("refused");
+            verify(identities, times(1)).request(any(), any(), any(), any(), any(), any(), any());
+        }
+    }
+
+
+    @Test
+    @DisplayName("요청됐는지 모르고 새 창이 결제 창을 가렸어도 그 창을 찾아 넘기고, 넘기지 못하면 주문 내역으로 확인하게 한다")
+    void findsOpenedWindowWhenOutcomeUnknown() {
+        when(identities.request(any(), any(), any(), any(), any(), any(), any())).thenReturn(PaymentIdentityOutcome.UNSURE);
+        when(browser.choicePaymentWindow(caller)).thenReturn(new PaymentTabResult("PAY", null, "2"), new PaymentTabResult(null, "결제 창이 아니다"));
+        when(windows.find(eq(caller), eq("PAY"), any())).thenReturn(new OpenedPaymentWindow("AUTH", "example.org", false, true));
+        when(purchase.handOpenedWindow(caller, "AUTH")).thenReturn(false);
+
+        assertThat(call(FILL)).contains("checking_orders", "새 창(example.org)", "주문 내역으로 결과를 확인한다", "다시 요청하지 않는다");
+    }
+
+
+    @Test
+    @DisplayName("새 창이 광고처럼 결제와 이어졌는지 모르는 창이면 카드는 결제 창을 가리키고, 그 창이 떴다고 함께 알린다")
+    void keepsPaymentWindowBesideUnrelatedWindow() {
+        when(windows.find(eq(caller), eq("PAY"), any())).thenReturn(new OpenedPaymentWindow(null, "example.net", true, true));
+        when(identities.request(any(), any(), any(), any(), any(), any(), any())).thenReturn(PaymentIdentityOutcome.REQUESTED, PaymentIdentityOutcome.UNSURE);
+
+        assertThat(call(FILL)).contains("approval_requested", "앱에서 승인", "다른 창(example.net)", "확인하지 못했다");
+        verify(purchase).handPaymentWindow(caller, "PAY", true);
+
+        purchase.releasePaymentWindow(caller);
+        when(browser.choicePaymentWindow(caller)).thenReturn(new PaymentTabResult("PAY", null, "2"), new PaymentTabResult(null, "결제 창이 아니다"));
+        assertThat(call(FILL)).as("광고가 결제 창을 가렸다").contains("handed_off", "다른 창(example.net)");
+        verify(purchase).handPaymentWindow(caller, "PAY", false);
+        verify(purchase, never()).handOpenedWindow(any(), any());
     }
 
 
