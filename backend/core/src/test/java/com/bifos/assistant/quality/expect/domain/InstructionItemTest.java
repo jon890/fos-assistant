@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test;
 class InstructionItemTest {
 
     private static final List<String> EXPECTED = List.of("30만|300000", "없으면|없을 때");
-    private final InstructionItem item = new InstructionItem();
+    private final InstructionItem item = InstructionItem.includes();
 
 
     @Test
@@ -29,6 +29,21 @@ class InstructionItemTest {
 
         assertThat(item.misplaced(EXPECTED, ExpectSamples.plain(files), ExpectSamples.RATIO)).isEqualTo("uses instructionIncludes without /tasks/ in linkPrefixes");
         assertThat(item.misplaced(EXPECTED, ExpectSamples.plain(tasks), ExpectSamples.RATIO)).isNull();
+    }
+
+
+    @Test
+    @DisplayName("instructionAbsent 는 적은 말이 지시문에 있거나 지시문을 읽지 못하면 미달이다")
+    void rejectsForbiddenInstruction() {
+        InstructionItem absent = InstructionItem.absent();
+        List<String> forbidden = List.of("V421", "2026-11-17");
+
+        assertThat(absent.misses(forbidden, new FakeConversation("고쳤어요").instructions(List.of("V401 | 2030-05-20")))).isEmpty();
+        assertThat(absent.misses(forbidden, new FakeConversation("고쳤어요").instructions(List.of("V421 | 2030-05-20"))))
+            .containsExactly("FORBIDDEN_INSTRUCTION:V421");
+        assertThat(absent.misses(forbidden, new FakeConversation("고쳤어요"))).containsExactly("FORBIDDEN_INSTRUCTION:-");
+        assertThat(absent.misplaced(forbidden, ExpectSamples.plain(EvalExpect.NONE), ExpectSamples.RATIO))
+            .isEqualTo("uses instructionAbsent without /tasks/ in linkPrefixes");
     }
 
 

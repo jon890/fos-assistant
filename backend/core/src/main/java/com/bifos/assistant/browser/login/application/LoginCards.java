@@ -11,6 +11,7 @@ import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
 import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
+import com.bifos.assistant.browser.login.application.port.LoginCardBlocks;
 import com.bifos.assistant.browser.login.domain.JudgeSlot;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginJudgment;
@@ -55,6 +56,7 @@ public class LoginCards {
     private final SavedLogins savedLogins;
     private final LoginValueSaving saving;
     private final Clock clock;
+    private final LoginCardBlocks blocks;
     /**
      * "판단 전" 인 넘기기와 그 사이트다(설계 「PR10 저장한 로그인 먼저」 의 기본 칸 카드). 받은 값의 10분과 따로 첫 제출, 원격 화면 열기, 카드 닫힘에서 빠지고,
      * 재시작에서만 없어진다. 재시작 뒤의 줄은 지금처럼 판단한다.
@@ -95,6 +97,26 @@ public class LoginCards {
     }
 
 
+    /** 화면을 판단한 모델이 사이트가 로그인을 막았다고 보았다. 진행 기록에 남기고, 카드가 있으면 카드 줄에도 바로 적는다. */
+    void siteBlocked(LoginEntry entry) {
+        // 표시를 먼저 남긴다. 그사이 카드가 이 기록을 이어받으면 adopt 가 표시를 보고 적는다
+        entry.siteBlocked.set(true);
+        if (entry.card != null) {
+            siteBlocked(entry.card, entry.userId, entry.site);
+        }
+    }
+
+
+    /** 카드 줄에 막힘을 적는다. 적지 못해도 로그인은 계속하고, 만료로 닫을 때 진행 기록의 표시를 다시 본다. */
+    void siteBlocked(UUID card, Long userId, String site) {
+        try {
+            blocks.blocked(card, userId, site);
+        } catch (RuntimeException ex) {
+            log.warn("login card block record failed handoffId={} kind={}", card, ex.getClass().getSimpleName());
+        }
+    }
+
+
     /** 그 카드의 저장 답이다. 없으면 만든다. */
     LoginValueAnswers answers(UUID key) {
         return answers.computeIfAbsent(key, ignored -> new LoginValueAnswers());
@@ -124,10 +146,36 @@ public class LoginCards {
     }
 
 
-    /** 이 카드가 받은 값을 저장하는지 붙인 카드다. {@code entry} 는 화면을 판단하기 전이면 null 이다. */
+    /** 이 카드가 받은 값을 저장하는지 붙인 카드다. 끝난 순간의 상태를 이미 실은 카드는 그대로 둔다. {@code entry} 는 화면을 판단하기 전이면 null 이다. */
     LoginCardState withSaving(Long userId, UUID key, LoginEntry entry, LoginCardState card) {
+        if (card.valueSaving() != null) {
+            return card;
+        }
         LoginValueAnswers known = entry != null ? entry.saving : answers.getOrDefault(key, new LoginValueAnswers());
         return card.withValueSaving(saving.state(userId, known, entry, card));
+    }
+
+
+    /**
+     * 로그인이 끝난 순간의 저장 상태를 진행 기록에 남긴다. 저장을 마친 뒤 진행 기록의 잠금을 쥔 쪽이 부른다. 읽지 못하면 남기지 않고, 응답을 낼 때 다시 읽는다. 던지지
+     * 않는다.
+     */
+    void rememberSaving(LoginEntry entry) {
+        try {
+            entry.endedSaving = saving.state(entry.userId, entry.saving, entry, ended(entry));
+        } catch (RuntimeException ex) {
+            log.warn("card login saving state unreadable site={} cause={}", entry.site, FailureCause.trace(ex));
+        }
+    }
+
+
+    private static LoginCardState ended(LoginEntry entry) {
+        return withEndedSaving(entry, new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.DONE, List.of(), null, null));
+    }
+
+
+    private static LoginCardState withEndedSaving(LoginEntry entry, LoginCardState card) {
+        return entry.endedSaving == null ? card : card.withValueSaving(entry.endedSaving);
     }
 
 
@@ -241,7 +289,6 @@ public class LoginCards {
             if (status == JudgeStatus.DONE) {
                 // 제출 뒤 연 화면이 쿠키로 이미 로그인된 화면이다. 로그인을 끝까지 하지 않았어도 받은 값을 저장한다(스펙 DECISION103)
                 entry.useHeld(entry.valuesSite());
-                entry.step = LoginStep.DONE;
                 logins.finish(entry);
                 return state(entry, null);
             }
@@ -540,6 +587,8 @@ public class LoginCards {
             return state;
         }
         entry.site = entry.site.isEmpty() ? state.site() : entry.site;
+        rememberSaving(entry);
+        entry.doneScreen = entry.shown.digest();
         entry.step = LoginStep.DONE;
         entry.finished = true;
         log.info("card login finished on the stuck tab site={}", entry.site);
@@ -622,9 +671,10 @@ public class LoginCards {
 
 
     /** 원격 화면을 저장 없이 마친 끝이다. 뒤이은 카드 닫기가 휴대폰 승인 완료로 보고 저장하지 않게 표시한다. */
-    static LoginCardState unsaved(LoginEntry entry) {
+    private LoginCardState unsaved(LoginEntry entry) {
         entry.unsaved = true;
-        return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.DONE, List.of(), null, null);
+        rememberSaving(entry);
+        return ended(entry);
     }
 
 
@@ -753,8 +803,9 @@ public class LoginCards {
         LoginStep step = entry.finished ? LoginStep.DONE : entry.step;
         List<String> fields = form == null ? List.of() : form.cardFields(step);
         String tab = entry.tab == null || entry.finished ? null : entry.judgedTab().tab();
-        return new LoginCardState(entry.site, LoginSites.name(entry.site), step, fields, entry.notice, tab, entry.finished ? null : approval, List.of(),
-            provider(entry), null);
+        LoginCardState card = new LoginCardState(entry.site, LoginSites.name(entry.site), step, fields, entry.notice, tab, entry.finished ? null : approval,
+            List.of(), provider(entry), null);
+        return entry.finished ? withEndedSaving(entry, card) : card;
     }
 
 

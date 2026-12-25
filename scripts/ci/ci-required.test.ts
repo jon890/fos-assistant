@@ -6,6 +6,8 @@ import {
   SHARDS,
   combined,
   judge,
+  settledShards,
+  SHARD_WAITS,
   withShards,
   type Needs,
 } from "./ci-required.ts";
@@ -122,6 +124,43 @@ test("브라우저는 판정을 통과해도 폭별 shard 가 모두 한 번씩 
   assert.ok(
     withShards(judge(notRun), notRun, []).every((verdict) => verdict.pass),
   );
+});
+
+test("끝난 shard 가 아직 도는 중으로 조회되면 다시 조회하고, 실패한 shard 는 기다리지 않으며, 끝내 반영되지 않으면 실패로 둔다", async () => {
+  const names = ["mobile", "desktop"].flatMap((project) =>
+    Array.from(
+      { length: SHARDS[project] },
+      (_, index) => `browser-${project}-shard-${index + 1}`,
+    ),
+  );
+  const answer = (status: string, conclusion: string | null) =>
+    names.map((name) => ({ name, run_attempt: 1, status, conclusion }));
+  const run = async (answers: ReturnType<typeof answer>[]) => {
+    let calls = 0;
+    const jobs = await settledShards(
+      ["mobile", "desktop"],
+      async () => answers[Math.min(calls++, answers.length - 1)],
+      async () => {},
+    );
+    const pass = withShards(judge(allRan), allRan, jobs).every(
+      (verdict) => verdict.pass,
+    );
+    return { calls, pass };
+  };
+  const late = answer("in_progress", null);
+  assert.deepEqual(await run([late, late, answer("completed", "success")]), {
+    calls: 3,
+    pass: true,
+  });
+  assert.deepEqual(await run([late, answer("completed", "failure")]), {
+    calls: 2,
+    pass: false,
+  });
+  assert.deepEqual(await run([answer("completed", "failure")]), {
+    calls: 1,
+    pass: false,
+  });
+  assert.deepEqual(await run([late]), { calls: SHARD_WAITS + 1, pass: false });
 });
 
 test("검사 job 하나가 실패, 취소, 잘못 건너뜀, 결과 없음이면 그 이름이 실패하고 까닭에 job 이름이 나온다", () => {

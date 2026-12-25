@@ -36,7 +36,9 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -285,13 +287,14 @@ class RepeatScheduleSuggestTest extends ProactiveTestSupport {
         answers(repeat(TITLE, "a1", "a2", "a3"));
         open();
         String id = cards.state(user).cards().getFirst().id();
+        LocalDate excluded = LocalDate.ofInstant(clock.instant(), ZoneId.of("Asia/Seoul"));
         cards.exclude(user, id);
         assertThat(cards.state(user).cards()).isEmpty();
 
         nextDay();
         String input = open();
         assertThat(input).contains("쉬는 예약 제안\n없음");
-        assertThat(section(input, "지난 제안")).isEqualTo("- " + TITLE + " (근거 지난 부탁, 사용자가 빼 달라고 말함)");
+        assertThat(section(input, "지난 제안")).isEqualTo("- " + TITLE + " (근거 지난 부탁, 사용자가 " + excluded + "에 빼 달라고 말함)");
         assertThat(cards.state(user).cards()).extracting(SuggestedCard::id).containsExactly(id);
     }
 

@@ -31,6 +31,7 @@ import com.bifos.assistant.browser.login.application.dto.Relogin;
 import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
+import com.bifos.assistant.browser.login.domain.type.LoginProof;
 import com.bifos.assistant.browser.login.domain.type.PressOutcome;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
@@ -58,6 +59,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
@@ -232,6 +235,71 @@ class BrowserLoginsUnjudgedTest {
         assertThat(sent.get("password")).get().satisfies(bytes -> assertThat(bytes).containsOnly((byte)0));
         assertThat(judge.runs).hasSize(1);
         assertThat(judge.runs.getFirst().originExecutionId()).isEqualTo(ORIGIN);
+    }
+
+
+    private void stuckTabShows(String text, String answer) {
+        stuckTabShows("https://www.coupang.com/", text, answer);
+    }
+
+
+    /** 비서가 보던 탭의 지금 화면과 그 화면의 판단이다. */
+    private void stuckTabShows(String url, String text, String answer) {
+        when(elements.digest(browser(OWNER), STUCK)).thenReturn(Optional.of(new LoginScreenDigest(url, "", 1,
+            List.of(new LoginScreenDigest.Text(0, text)), List.of(), List.of())));
+        judge.answer.set(answer);
+    }
+
+
+    @Test
+    @DisplayName("사이트가 막은 판단 전 카드는 마쳤다는 말을 믿은 뒤 지금 화면을 한 번 판단해 로그인됐을 때만 확인했다고 답하고, 아니어도 거절하지 않는다")
+    void blockedCardIsJudgedOnDone() {
+        UUID loggedIn = UUID.randomUUID();
+        UUID blocked = UUID.randomUUID();
+        logins.unjudged(loggedIn, browser(OWNER), "coupang.com", Relogin.skipped("coupang.com"));
+        assertThat(finish.confirmApproval(browser(OWNER), loggedIn, STUCK, ORIGIN, () -> false)).isEqualTo(LoginProof.TRUSTED);
+        assertThat(judge.runs).isEmpty();
+
+        stuckTabShows("마이쿠팡 로그아웃", "{\"login\": false, \"done\": true}");
+        assertThat(finish.confirmBlocked(browser(OWNER), loggedIn, STUCK, ORIGIN)).isTrue();
+        assertThat(judge.runs).as("같은 화면을 두 번 묻지 않는다").hasSize(1);
+
+        logins.unjudged(blocked, browser(OWNER), "coupang.com", Relogin.skipped("coupang.com"));
+        stuckTabShows("비정상적인 접근이 감지되었습니다", "{\"login\": true, \"stage\": \"human\", \"blocked\": true}");
+        assertThat(finish.confirmBlocked(browser(OWNER), blocked, STUCK, ORIGIN)).isFalse();
+    }
+
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "-", value = {
+        "https://my.coupang.com/orders, coupang.com",
+        "https://mail.example.org/, example.org",
+        "about:blank, -"
+    })
+    @DisplayName("비서가 보던 탭으로 로그인을 확인하면, 카드의 사이트가 아니라 그 화면의 사이트에 로그인한 것으로 답한다")
+    void doneSiteIsTheShownScreen(String url, String site) {
+        UUID blocked = UUID.randomUUID();
+        UUID judged = UUID.randomUUID();
+        logins.unjudged(blocked, browser(OWNER), "coupang.com", Relogin.skipped("coupang.com"));
+        stuckTabShows(url, "내 정보 로그아웃", "{\"login\": false, \"done\": true}");
+
+        assertThat(finish.doneSite(browser(OWNER), blocked)).as("진행 기록이 없다").isEmpty();
+        assertThat(finish.confirmBlocked(browser(OWNER), blocked, STUCK, ORIGIN)).isTrue();
+        assertThat(finish.doneSite(browser(OWNER), blocked)).isEqualTo(Optional.ofNullable(site));
+        assertThat(finish.confirmApproval(browser(OWNER), judged, STUCK, ORIGIN, () -> false)).isEqualTo(LoginProof.CONFIRMED);
+        assertThat(finish.doneSite(browser(OWNER), judged)).isEqualTo(Optional.ofNullable(site));
+    }
+
+
+    @Test
+    @DisplayName("사이트가 막은 카드의 탭이 닫혀 화면을 읽지 못하거나 남긴 탭이 없으면 로그인을 확인했다고 답하지 않는다")
+    void blockedCardWithoutScreenIsNotConfirmed() {
+        UUID key = UUID.randomUUID();
+        logins.unjudged(key, browser(OWNER), "coupang.com", Relogin.skipped("coupang.com"));
+        when(elements.digest(browser(OWNER), STUCK)).thenReturn(Optional.empty());
+
+        assertThat(finish.confirmBlocked(browser(OWNER), key, null, ORIGIN)).isFalse();
+        assertThat(finish.confirmBlocked(browser(OWNER), key, STUCK, ORIGIN)).isFalse();
     }
 
 
