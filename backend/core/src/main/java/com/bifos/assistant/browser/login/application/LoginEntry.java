@@ -668,10 +668,12 @@ final class LoginEntry {
      * 옮기지 않는다.
      */
     void keepForRetry() {
+        ReceivedLogin last = lastSubmitted();
         if (provider != null) {
+            // 다시 들른 계정 화면이 틀렸다고 한 답을 앞서 통과한 값의 자리에도 적은 뒤 고른다
+            moveToAccountRow();
             provider.rows().stream().filter(ProviderStage.AccountRow::storable).forEach(row -> keepUnfinished(row.login));
         }
-        ReceivedLogin last = lastSubmitted();
         if (last == null) {
             return;
         }

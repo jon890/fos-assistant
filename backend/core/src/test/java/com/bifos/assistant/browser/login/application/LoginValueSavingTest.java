@@ -622,6 +622,28 @@ class LoginValueSavingTest {
     }
 
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("계정 화면에 다시 들러 같은 값을 냈는데 틀렸다고 나왔으면, 다시 요청할 때 앞서 통과한 계정 값도 다시 넣거나 저장할 값으로 옮기지 않는다")
+    void wrongAccountValuesAreNotKeptForRetry(boolean wrong) {
+        LoginEntry entry = entry(ValueSaving.ALLOWED);
+        LoginMethod.Option option = new LoginMethod.Option("예시", "예시로 로그인", "example-id.com");
+        entry.choseProvider(new ProviderStage(option, List.of(option), 0, true));
+        entry.provider.accountSite = "example-id.com";
+        entry.provider.account = tab;
+        entry.provider.receive(JudgeDoubles.sent("example-id.com", "accounts.example-id.com", "a", "b", NOW), false);
+        if (wrong) {
+            entry.submitted(JudgeDoubles.sent("example-id.com", "accounts.example-id.com", "a", "b", NOW.plusSeconds(5)));
+            entry.wrong();
+            assertThat(entry.current.state()).isEqualTo(ReceivedLogin.State.WRONG);
+        }
+
+        entry.keepForRetry();
+
+        assertThat(entry.unfinished()).hasSize(wrong ? 0 : 1);
+    }
+
+
     @Test
     @DisplayName("금융 서비스로 판단된 간편 로그인 계정을 쓴 뒤 일반 사이트의 값으로 마쳐도 응답은 저장함과 금융 사이트의 까닭을 함께 알린다")
     void savedAnswerTellsFinancialAccount() {
