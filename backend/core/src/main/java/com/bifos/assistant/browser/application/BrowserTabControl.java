@@ -367,19 +367,6 @@ public class BrowserTabControl {
     }
 
 
-    /** 요청한 탭이 부모 탭에서 직접 열린 자식인지 확인한다. 연결을 읽지 못하면 허락하지 않는다. */
-    public boolean directlyOpenedBy(BrowserKey browserKey, String tabId, String parentTabId) {
-        return running(browserKey).map(browser -> {
-            try {
-                return targets.windows(browser.target()).stream().anyMatch(tab -> tab.id().equals(tabId) && !tab.openerTabId().isEmpty() && parentTabId.equals(tab.openerTabId()));
-            } catch (RuntimeException ex) {
-                log.debug("browser opener lookup failed kind={}", ex.getClass().getSimpleName());
-                return false;
-            }
-        }).orElse(false);
-    }
-
-
     /** 에이전트가 쥔 탭과 지킬 탭, Control Plane 이 로그인 칸에 넣는 로그인 탭이다. 지킬 탭을 판정하지 못하면 그 탭을 지킨다. */
     Set<String> blocked(BrowserKey browserKey, RunningBrowser running, List<CdpTarget> pages) {
         return blocked(browserKey, running, pages, null);

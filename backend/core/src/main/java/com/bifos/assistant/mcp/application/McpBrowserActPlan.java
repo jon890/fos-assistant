@@ -190,9 +190,21 @@ public class McpBrowserActPlan {
     }
 
 
-    public static Map<String, Object> paymentRequired() {
-        return McpToolService.jsonFailure(Map.of("status", "payment_handoff_required", "message", "결제 화면은 직접 조작하지 않는다."),
-            ToolFailureText.alternative("payment_handoff_required", "browser_handoff 에 type 을 payment, tab 을 current 로 주어 사용자에게 넘긴다."));
+    /**
+     * 결제 화면을 만났을 때의 다음 행동이다. 화면 읽기, 누르기와 조작의 거절, 화면 넘기기의 거절이 모두 이 글을 쓴다. 보낸 결제의 결과를 기다리는 중이면 같은 주문을 다시
+     * 넘기지 않게 주문 내역부터 보게 한다.
+     */
+    static String paymentNext(McpBrowserTabDefinitions resources, boolean checkingOrders) {
+        return checkingOrders ? resources.text(BrowserToolText.PURCHASE_CHECKING_NOTICE) + " " + resources.text(BrowserToolText.PURCHASE_CHECKING_NEXT)
+            : resources.text(BrowserToolText.PAYMENT_SCREEN_NEXT);
+    }
+
+
+    /** 결제 화면이라 누르거나 조작하지 않은 결과다. */
+    public static Map<String, Object> paymentRequired(McpBrowserTabDefinitions resources, boolean checkingOrders) {
+        String status = checkingOrders ? CHECKING_ORDERS : "payment_handoff_required";
+        return McpToolService.jsonFailure(Map.of("status", status, "message", "결제 화면은 직접 조작하지 않는다."),
+            ToolFailureText.alternative(status, paymentNext(resources, checkingOrders)));
     }
 
 

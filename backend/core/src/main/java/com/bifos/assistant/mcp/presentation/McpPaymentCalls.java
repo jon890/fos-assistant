@@ -8,7 +8,6 @@ import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
-import com.bifos.assistant.mcp.application.port.SyntheticBrowser;
 import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
 import java.time.Instant;
@@ -36,7 +35,6 @@ public class McpPaymentCalls {
     private static final Set<String> STAGES = Set.of("ORDER_SHEET", "VERIFY");
     private static final Set<String> SOURCES = Set.of("PAYMENTS", "ORDERS");
     private final McpPaymentTools tools;
-    private final SyntheticBrowser synthetic;
 
 
     Map<String, Object> handoff(McpCaller caller, JsonNode id, JsonNode arguments) {
@@ -52,20 +50,16 @@ public class McpPaymentCalls {
             || !STAGES.contains(arguments.get("stage").asString())) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
-        Optional<Optional<PaymentHandoffs.Order>> order = orderOf(arguments.get("order"));
-        if (order.isEmpty()) {
+        if (orderOf(arguments.get("order")).isEmpty()) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
         String tab = arguments.get("tab").asString();
         var stage = PaymentHandoffs.Stage.valueOf(arguments.get("stage").asString());
         if (RunSession.synthetic(caller.originExecution().hermesSessionId())) {
-            // 격리 문항의 인증 넘기기는 제출 응답에서 시작한다. 주문서 전용 문항만 이 호출을 받는다.
-            if (!"current".equals(tab) || stage != PaymentHandoffs.Stage.ORDER_SHEET) {
-                return invalidParams(id, INVALID_ARGUMENTS);
-            }
-            return response(id, synthetic.invoke(caller, List.of(), true));
+            // 격리 문항의 인증 넘기기는 제출 응답에서 시작하고, 주문서는 화면 조작 도구로 넘긴다
+            return invalidParams(id, INVALID_ARGUMENTS);
         }
-        return response(id, tools.handoff(caller, tab, stage, order.get().orElse(null)));
+        return response(id, tools.handoff(caller, tab, stage));
     }
 
 
@@ -87,8 +81,8 @@ public class McpPaymentCalls {
     /** 옛 결제 넘기기 이름으로 부른 호출이다. 도구를 하나로 합쳤으니 새 이름을 쓰라고 거절한다. */
     Map<String, Object> oldHandoff(JsonNode id) {
         return response(id, McpToolService.jsonFailure(Map.of("status", "renamed", "message",
-            "payment_handoff 는 browser_handoff 로 바뀌었다. browser_handoff 에 type 을 payment 로, stage 와 order 를 그대로 주어 다시 부른다."),
-            ToolFailureText.alternative("renamed", "browser_handoff 에 type payment 로 다시 부른다")));
+            "payment_handoff 는 browser_handoff 로 바뀌었다. 결제를 보낸 뒤의 본인 확인 화면은 browser_handoff 에 type 을 payment, stage 를 VERIFY 로 주어 넘긴다. 결제 단추 앞의 화면은 browser_page_act 의 handoff_required 로 넘긴다."),
+            ToolFailureText.alternative("renamed", "browser_page_read 로 화면을 읽고 결과의 안내대로 넘긴다")));
     }
 
 

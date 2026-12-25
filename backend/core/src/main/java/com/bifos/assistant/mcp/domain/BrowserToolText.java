@@ -111,7 +111,7 @@ public enum BrowserToolText {
     PURCHASE_NOT_GRANTED_MESSAGE("purchase.not_granted.message"),
     PURCHASE_NOT_GRANTED_NEXT("purchase.not_granted.next"),
     PURCHASE_VERIFY_MESSAGE("purchase.verify.message"),
-    PURCHASE_ACTION_MESSAGE("purchase.action.message"),
+    PAYMENT_SCREEN_NEXT("payment_screen.next"),
     PURCHASE_DONE_MESSAGE("purchase.done.message"),
     PURCHASE_FAILED_MESSAGE("purchase.failed.message"),
     PURCHASE_SPLIT_NEXT("purchase.split.next"),

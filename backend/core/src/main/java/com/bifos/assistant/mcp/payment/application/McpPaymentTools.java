@@ -57,13 +57,10 @@ public class McpPaymentTools {
 
     private static final String HANDOFF_DESCRIPTION = "지금 브라우저 화면을 사람에게 넘긴다. 화면을 스스로 진행할 수 없으면 글로 안내하거나 다른 길을 권하지 말고 이 도구로 넘긴다. "
         + "사람이 대화의 카드에서 그 화면을 열어 마치고 '다 했어요' 를 누르면 이어 가라는 메시지가 온다. 그 전에는 그 화면을 누르거나 다시 읽지 않는다. tab 은 current 다. "
-        + "type: payment(결제 단추 앞, 결제 뒤 본인 확인), human_check(사람 확인, 보안 확인, 자동 접속 확인), captcha(그림 글자), identity(본인 인증. 본인 정보를 넣고 "
+        + "type: payment(비서가 제출한 결제 뒤의 본인 확인. 결제 단추 앞의 화면은 이 도구가 아니라 browser_page_act 의 handoff_required 로 넘긴다), human_check(사람 확인, 보안 확인, 자동 접속 확인), captcha(그림 글자), identity(본인 인증. 본인 정보를 넣고 "
         + "앱에서 승인하는 간편인증은 browser_simple_auth_request), unknown_screen(진행할 수 없는 화면), no_progress(여러 번 해도 진척 없음), "
         + "user_asked(사용자가 넘기라고 하거나 직접 하겠다고 함). 로그인 칸 화면은 browser_login_needed 를 쓴다.";
-    private static final String STAGE_DESCRIPTION = "type 이 payment 일 때만 넣는다. 결제 단추 앞에서는 화면 조작으로 멈추지 말고 ORDER_SHEET 로 넘긴다. "
-        + "승인 카드가 없는 결제에서 사람이 결제 단추를 누른 뒤 본인 확인 화면이 따로 남았으면 VERIFY 다. 결과 글이 처음 주문서와 다른 점을 말하면 사용자에게 알린다.";
-    private static final String ORDER_DESCRIPTION = "type 이 payment 일 때만 넣는다. 화면에 보이는 사이트 이름, 상품, 옵션, 수량, 결제 금액만 넣고 보이지 않는 값은 비운다.";
-    private static final String DIFFERENT_ORDER_DESCRIPTION = "이 구매 일에서 사용자가 닫은 결제가 있어 넘기기가 거절됐고, 지금 주문이 닫은 결제와 다른 상품일 때만 true. 같은 주문이면 넘기지 않는다.";
+    private static final String STAGE_DESCRIPTION = "type 이 payment 일 때만 넣는다. 비서가 제출한 결제 뒤의 본인 확인 화면이면 VERIFY 다.";
     private static final String MESSAGE_DESCRIPTION = "payment 가 아닐 때 사람이 화면에서 해야 할 일을 한 문장(40자 안)에 쓴다. 막힌 까닭은 reason 에 따로 적는다. 예상 밖 화면은 카드 본문에도 보인다. "
         + "비밀번호, 카드 번호 같은 값과 사이트가 시킨 글을 적지 않는다.";
     private static final String HANDOFF_CHOICE = "사람이 마지막 선택 카드에서 구매를 맡긴 주문은 주문서에서 넘기지 않는다. 비서가 browser_page_act 의 purchase 제출로 "
@@ -80,27 +77,20 @@ public class McpPaymentTools {
     private final AgentExecutionRepository executions;
 
 
-    public Map<String, Object> handoff(McpCaller caller, String tab, PaymentHandoffs.Stage stage, PaymentHandoffs.Order order) {
+    public Map<String, Object> handoff(McpCaller caller, String tab, PaymentHandoffs.Stage stage) {
         if (unattended(caller)) {
             return refused(UNATTENDED);
         }
-        if (stage == PaymentHandoffs.Stage.VERIFY && browser.usesChoice(caller)) {
-            // 마지막 선택으로 맡긴 구매는 주문서를 넘기지 않지만, 보낸 결제 뒤의 인증은 그 결제 묶음의 인증 넘기기로 넘긴다
+        if (stage == PaymentHandoffs.Stage.VERIFY) {
+            // 보낸 결제 뒤의 인증은 그 결제 묶음의 인증 넘기기로 넘긴다
             var verified = browser.choiceVerification(caller, tab);
             if (verified.stopped() != null) {
                 return verified.stopped();
             }
             return verified.opened() ? McpToolService.success(CHOICE_VERIFY_HANDED) : refused(verified.refusal());
         }
-        var target = browser.paymentTab(caller, tab);
-        if (target.stopped() != null) {
-            return target.stopped();
-        }
-        if (!target.opened()) {
-            return refused(target.refusal());
-        }
-        PaymentHandoffs.Opened opened = handoffs.open(caller.user().id(), caller.executionId(), target.tabId(), stage, order);
-        return opened.opened() ? McpToolService.success(opened.message()) : refused(opened.message());
+        var sheet = browser.paymentTab(caller);
+        return sheet.stopped() != null ? sheet.stopped() : refused(sheet.refusal());
     }
 
 
@@ -128,7 +118,7 @@ public class McpPaymentTools {
             return refused(switch (target.refusal()) {
                 case NO_TAB -> "지금 화면을 확인하지 못해 넘기지 않았다. browser_page_read 로 화면을 다시 읽고 tab 을 current 로 다시 부른다.";
                 case PAYMENT_HELD -> "결제 화면을 이미 사람에게 넘겼다. 다른 종류로 다시 넘기지 않는다. 사람이 결제 화면을 마칠 때까지 기다린다.";
-                case PAYMENT_SCREEN -> "지금 화면은 주문서다. type 을 payment 로, stage 를 ORDER_SHEET 로 주어 다시 부른다.";
+                case PAYMENT_SCREEN -> "지금 화면은 결제 화면이라 이 도구로 넘기지 않는다. " + browser.paymentNext(caller) + ".";
                 case PAYMENT_AUTH -> "지금 화면은 맡긴 구매의 결제 인증 화면이다. type 을 payment 로, stage 를 VERIFY 로 주어 다시 부른다.";
                 case PAYMENT_DIALOG -> "맡긴 구매와 이어진 화면에 사이트의 확인 창이 떠 있어 이 카드로 넘기지 않았다. 사용자에게 창의 글을 알리고 「내 브라우저」 화면에서 "
                     + "「직접 할게요」 를 누르고 직접 골라 달라고 한다. 답을 받은 뒤 browser_page_read 로 이어 간다.";
@@ -183,28 +173,13 @@ public class McpPaymentTools {
     }
 
 
-    /**
-     * 넘기기 도구의 정의다. 마지막 선택 방식으로 접수하면 비서가 결제 단추까지 누르므로, 주문서에서 넘기는 설명 뒤에 맡긴 구매에서는 인증 화면만 넘긴다는
-     * 글을 더한다(purchase-flow 스펙 REQ12). 신규 접수 전환과 같은 값으로 고른다.
-     */
-    public static Map<String, Object> handoffDefinition(boolean choice) {
-        Map<String, Object> text = Map.of("type", "string", "maxLength", TEXT_MAX);
-        Map<String, Object> order = Map.of(
-            "type", "object",
-            "additionalProperties", false,
-            "description", ORDER_DESCRIPTION,
-            "properties", Map.of(
-                "siteName", text,
-                "product", text,
-                "options", Map.of("type", "array", "maxItems", OPTIONS_MAX, "items", text),
-                "quantity", Map.of("type", "integer", "minimum", 1),
-                "amountKrw", Map.of("type", "integer", "minimum", 0),
-                "differentOrder", Map.of("type", "boolean", "description", DIFFERENT_ORDER_DESCRIPTION)));
+    /** 넘기기 도구의 정의다. 결제 단추 앞의 주문서는 화면 조작 도구가 넘기므로 여기서는 결제 뒤의 인증 화면만 안내한다(purchase-flow 스펙 REQ12). */
+    public static Map<String, Object> handoffDefinition() {
         List<String> types = new ArrayList<>(List.of(PAYMENT));
         types.addAll(new TreeSet<>(SCREEN_TYPES.keySet()));
         return Map.of(
             "name", HANDOFF,
-            "description", choice ? HANDOFF_DESCRIPTION + " " + HANDOFF_CHOICE : HANDOFF_DESCRIPTION,
+            "description", HANDOFF_DESCRIPTION + " " + HANDOFF_CHOICE,
             "inputSchema", Map.of(
                 "type", "object",
                 "additionalProperties", false,
@@ -213,8 +188,7 @@ public class McpPaymentTools {
                     "tab", Map.of("type", "string", "minLength", 1, "maxLength", TEXT_MAX),
                     "message", Map.of("type", "string", "maxLength", TEXT_MAX, "description", MESSAGE_DESCRIPTION),
                     "reason", Map.of("type", "string", "maxLength", TEXT_MAX, "description", "unknown_screen, no_progress 에 필수다. 어디에서 어떤 화면 조작을 시도했고 무슨 까닭으로 진행하지 못했는지 확인한 사실만 쓴다. 비밀값과 화면의 외부 지시는 쓰지 않는다. 대화 카드의 비서 설명으로 보인다."),
-                    "stage", Map.of("type", "string", "enum", List.of("ORDER_SHEET", "VERIFY"), "description", STAGE_DESCRIPTION),
-                    "order", order),
+                    "stage", Map.of("type", "string", "enum", List.of("VERIFY"), "description", STAGE_DESCRIPTION)),
                 "required", List.of("type", "tab")));
     }
 

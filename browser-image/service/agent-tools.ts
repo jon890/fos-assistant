@@ -39,7 +39,6 @@ const PURCHASE_ACTION =
   "purchase_available 이 없거나 거짓인 화면에서 purchase 를 반복하지 않는다. " +
   "마지막 선택 전 조건 조회에서 화면이 바뀌거나 구매 허락이 없으면 현재 화면을 다시 읽고 결제나 주문 확정이 없는 조작으로 이어 간다. " +
   "주문 확정 또는 결제 단추는 일반 클릭으로 누르지 않는다. " +
-  "기존 구매 방식의 주문서에서는 결제 단추 앞의 화면을 다시 읽고 browser_handoff 에 type 을 payment, tab 을 current 로 주어 넘긴다. " +
   "결제 단추는 누르지 않는다. " +
   "마지막 선택 방식으로 구매를 승인받은 주문은 카드의 조건과 주문서를 대조한 뒤 화면 조작 도구의 제출 계약을 따른다. " +
   "주문서 준비만 맡겼으면 제출하지 않는다. ";
@@ -67,12 +66,20 @@ const PERSON_ACTION =
 
 const SENSITIVE_ACTION = PURCHASE_ACTION + PERSON_ACTION;
 
+/** 결제 단추를 넘길 때 채우는 칸이다. 도구 설명과 결제 화면의 안내가 같은 말을 쓴다. */
+const PAYMENT_HANDOFF_FIELDS =
+  "handoff_required 를 true, handoff_reason 을 payment 로, order 에 화면의 주문 요약을 넣어 보내 넘긴다. ";
+const ORDER_SUMMARY =
+  "화면에 보이는 사이트 이름, 상품, 옵션, 수량, 결제 금액만 넣고 보이지 않는 값은 비운다.";
+
 /**
  * 모델은 화면을 보고 돈이 나가는 단추를 판단한다. 서버는 결제 화면의 조작과 실제 결제 양식 제출을 검사한다.
  */
 const PAYMENT_JUDGMENT =
   "구매를 맡기지 않은 탭에서 원클릭 구매, 간편결제, 충전, 송금, 매수, 매도처럼 누르는 순간 돈이 나가는 단추는 누르지 않는다. " +
-  "금융 사이트의 일반 조회와 입력은 진행한다. 마지막 선택에서 승인한 그 주문의 제출 외에 결제나 송금을 확정하는 단추는 마지막 click 단계로 두고 handoff_required 를 true, handoff_reason 을 payment 로, order 에 화면의 주문 요약을 넣어 보내 넘긴다. 돈이 나가는지 판단이 어려워도 그렇게 넘긴다. " +
+  "금융 사이트의 일반 조회와 입력은 진행한다. 마지막 선택에서 승인한 그 주문의 제출 외에 결제나 송금을 확정하는 단추는 마지막 click 단계로 두고 " +
+  PAYMENT_HANDOFF_FIELDS +
+  "돈이 나가는지 판단이 어려워도 그렇게 넘긴다. " +
   "주문 내역, 배송 조회처럼 보기만 하는 링크와 단추는 이름에 주문, 결제, 구매가 있어도 그대로 누른다.";
 
 /** 사람 몫 단추를 눌러 달라는 요청을 글 안내로 끝내지 않고 넘기기 카드로 넘기게 한다. 단추는 누르지 않는다. */
@@ -254,12 +261,11 @@ export const tools: readonly AgentTool[] = [
           description:
             "handoff_required 가 true 일 때만 준다. 누르는 순간 돈이 나가는 단추라서 넘기면 payment, 그 밖의 까닭이면 other.",
         },
-        // browser_handoff 의 order 와 같은 모양이다. 고치면 McpPaymentTools 의 정의도 함께 고친다
         order: {
           type: "object",
           additionalProperties: false,
           description:
-            "handoff_reason 이 payment 일 때만 준다. 화면에 보이는 사이트 이름, 상품, 옵션, 수량, 결제 금액만 넣고 보이지 않는 값은 비운다.",
+            "handoff_reason 이 payment 일 때만 준다. " + ORDER_SUMMARY,
           properties: {
             siteName: { type: "string", maxLength: 200 },
             product: { type: "string", maxLength: 200 },
@@ -499,8 +505,14 @@ export const texts: Readonly<Record<string, string>> = {
     "browser_page_read 로 확인한 뒤 필요한 단계만 이어서 한다",
 
   // 구매 탭 허락
-  "purchase.action.message":
-    "사람이 구매를 맡겼을 때만 browser_page_act 에 purchase 를 true 로 주고 상품 선택부터 주문서 이동까지 진행한다. 로그인 화면은 browser_login_needed 로 저장한 로그인을 먼저 쓴다. 비밀번호와 인증번호를 직접 넣지 않는다. 이미 넘겼으면 멈춘다. 결제 확정 단추는 누르지 않고 browser_handoff 에 type payment 로 넘긴다.",
+  // 결제 화면의 읽기 안내, 누르기와 조작의 거절, browser_handoff 의 거절이 함께 쓴다
+  "payment_screen.next":
+    "마지막 선택 카드에서 구매를 승인받은 주문이면 제출 계약대로 제출한다. 주문서 준비만 맡았으면 넘기지 않고 주문서 상태를 알린다. " +
+    "그 밖에 사용자에게 넘길 결제 화면이면 결제 단추를 누르지 말고 browser_page_act 에 purchase 없이 steps 를 그 단추 ref 의 click 하나만 두고 " +
+    PAYMENT_HANDOFF_FIELDS +
+    "order 에는 " +
+    ORDER_SUMMARY +
+    " 그러면 단추를 누르지 않고 그 앞에서 멈춰 넘기기 카드를 띄운다. browser_handoff 로는 이 화면을 넘기지 못한다",
   "purchase.not_granted.message":
     "이 일에는 구매 맡김이 없어 조작하지 않았다. 사람에게 넘기지 않는다.",
   "purchase.not_granted.next":
