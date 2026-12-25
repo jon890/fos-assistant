@@ -25,6 +25,8 @@ public interface BrowserLoginRequests {
     String REFRESHED = "refreshed";
     /** 비서가 알린 로그인 주소를 연 화면이 로그인 화면이 아니다. 쿠키로 이미 로그인된 화면이다. 줄을 적지 않았고 값을 꺼내지 않았다. */
     String NOT_LOGIN = "not_login";
+    /** 로그인 화면이 아니고 로그인 입구를 눌러 들어가지도 못했다. 줄을 적지 않았고 비서가 로그인 화면을 연 뒤 다시 알린다. */
+    String NOT_OPENED = "not_login_screen";
     /** 다른 사이트에서 멈춘 일을 그만둘지 고르는 카드가 열렸다. 카드에서 선택하기 전에는 새 로그인을 시작하지 않는다. */
     String SITE_CHANGE_PENDING = "site_change_pending";
 
@@ -42,7 +44,8 @@ public interface BrowserLoginRequests {
      * <p>{@code guide} 는 비서가 사람에게 무엇을 하면 되는지 쓴 원문이다. 구현이 잘라 넘겨받은 화면의 한 줄로 둔다(docs/features/browser/handoff-screen/
      * design.md 의 「서버의 비서 글(3번)」). 카드 제목과 알림은 바꾸지 않는다. 없으면 null 이다.
      *
-     * @return 상태는 {@link #REQUESTED}, {@link #CLOSED}, {@link #NO_CONVERSATION}, {@link #RELOGGED}, {@link #REFRESHED}, {@link #SITE_CHANGE_PENDING} 가운데 하나다
+     * @return 상태는 {@link #REQUESTED}, {@link #CLOSED}, {@link #NO_CONVERSATION}, {@link #RELOGGED}, {@link #REFRESHED}, {@link #NOT_OPENED},
+     * {@link #SITE_CHANGE_PENDING} 가운데 하나다
      */
     LoginCardResult requestLogin(CurrentUser user, Long originExecutionId, String tabId, String guide);
 
@@ -64,7 +67,7 @@ public interface BrowserLoginRequests {
      *
      * @param site 비서가 준 주소의 등록 도메인
      * @param siteBlocked 부르는 쪽의 판단이 사이트가 로그인을 막은 화면이라고 보았는가. 참이면 카드에 남겨 만료된 뒤 다시 열지 않는다
-     * @return 상태는 {@link #REQUESTED}, {@link #CLOSED}, {@link #NO_CONVERSATION}, {@link #RELOGGED}, {@link #REFRESHED}, {@link #NOT_LOGIN},
+     * @return 상태는 {@link #REQUESTED}, {@link #CLOSED}, {@link #NO_CONVERSATION}, {@link #RELOGGED}, {@link #REFRESHED}, {@link #NOT_OPENED},
      * {@link #SITE_CHANGE_PENDING} 가운데 하나다
      */
     LoginCardResult requestLoginAt(CurrentUser user, Long originExecutionId, String tabId, String site, String guide, boolean siteBlocked);

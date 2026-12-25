@@ -1097,13 +1097,20 @@ public class LoginJudging {
         if (element == null) {
             return "no_element";
         }
-        if (!LoginEntry.pressable(element, digest)) {
+        if (!LoginEntry.pressable(element, digest) && !(judgment.entrance() && sameSiteLink(element, digest))) {
             return "not_pressable";
         }
         if (mentionsConsent(digest, element)) {
             return "consent_words";
         }
         return codeRequest(judgment) ? requestBlock(entry, tab.tab(), digest, element) : null;
+    }
+
+
+    /** 로그인 입구인 링크가 같은 등록 도메인으로 가는가. 로그인 화면은 다른 하위 호스트에 있는 일이 많다. */
+    private static boolean sameSiteLink(LoginScreenDigest.Element element, LoginScreenDigest digest) {
+        return !element.disabled() && element.link() && digest.docOf(element).isPresent()
+            && LoginSites.site(element.href()).filter(site -> LoginSites.belongs(digest.hostOf(element), site)).isPresent();
     }
 
 
@@ -1137,7 +1144,10 @@ public class LoginJudging {
 
 
     private static String autoKey(LoginTab tab, JudgeSlot.Result result) {
-        return tab.tab() + "@" + result.digest().timeOrigin() + "#" + result.judgment().flow().auto();
+        Integer auto = result.judgment().flow().auto();
+        String button = tab.tab() + "@" + result.digest().timeOrigin() + "#" + auto;
+        // 안내 창을 닫으면 같은 문서의 번호가 당겨진다. 입구 단추는 글까지 같아야 같은 단추로 본다
+        return result.judgment().entrance() ? button + ":" + result.digest().element(auto).map(LoginScreenDigest.Element::label).orElse("") : button;
     }
 
 

@@ -6,6 +6,7 @@ import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.dto.ReloginTry;
 import com.bifos.assistant.browser.login.application.BrowserRelogin;
+import com.bifos.assistant.browser.login.application.LoginEntrance;
 import com.bifos.assistant.browser.login.application.LoginPages;
 import com.bifos.assistant.browser.login.application.dto.LoginPage;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
@@ -89,6 +90,7 @@ class BrowserLoginRequesterTest {
     private final ConversationNotices conversations = mock(ConversationNotices.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final BrowserRelogin relogin = mock(BrowserRelogin.class);
+    private final LoginEntrance entrance = mock(LoginEntrance.class);
     private final BrowserLogins logins = mock(BrowserLogins.class);
     private final SavedLoginAlerts alerts = mock(SavedLoginAlerts.class);
     private final TransactionTemplate transactions = mock(TransactionTemplate.class);
@@ -99,7 +101,7 @@ class BrowserLoginRequesterTest {
     private final LoginCardChoices choices = mock(LoginCardChoices.class);
     private final ConnectorActionSignals signals = new ConnectorActionSignals(events, notifications, conversations);
     private final BrowserLoginRequester requester = new BrowserLoginRequester(actions, executions, conversations, events,
-        Clock.fixed(Instant.parse("2026-12-02T00:00:00Z"), ZoneOffset.UTC), relogin, logins, alerts, transactions, bodies, connectTabs, pages,
+        Clock.fixed(Instant.parse("2026-12-02T00:00:00Z"), ZoneOffset.UTC), relogin, entrance, logins, alerts, transactions, bodies, connectTabs, pages,
         new HandoffOpenings(actions, signals, notifications, conversations, mock(BrowserHumanHold.class)), siteChanges, cardKeys(), choices);
     private final AtomicReference<ConnectorAction> saved = new AtomicReference<>();
 
@@ -967,4 +969,48 @@ class BrowserLoginRequesterTest {
         verify(logins).loginRequested(any(), eq(browser(OWNER.id())));
     }
 
+
+    @Test
+    @DisplayName("로그인 입구만 있는 화면이면 카드를 띄우기 전에 들어가고, 들어간 로그인 탭을 카드가 이어받는다")
+    void entranceIsEnteredBeforeCard() {
+        Relogin found = new Relogin(ReloginOutcome.LOGIN_ENTRANCE, null, false, "example.com", LoginStep.CREDENTIALS, null, null);
+        Relogin entered = new Relogin(ReloginOutcome.FAILED, null, false, "example.com", LoginStep.CREDENTIALS, null,
+            new LoginTab("LOGIN", "member.example.com", () -> {
+            }));
+        when(relogin.worthTrying(OWNER.id(), "example.com")).thenReturn(true);
+        when(relogin.attemptAtLoginUrl(browser(OWNER.id()), "TAB1", ORIGIN)).thenReturn(found);
+        when(entrance.enter(browser(OWNER.id()), "TAB1", "example.com", ORIGIN, found)).thenReturn(entered);
+
+        assertThat(requester.requestLoginAt(OWNER, ORIGIN, "TAB1", "example.com", null, false).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
+
+        verify(logins).adopt(saved.get().publicId(), browser(OWNER.id()), entered);
+        verify(logins, never()).unjudged(any(), any(), anyString(), any());
+    }
+
+
+    @Test
+    @DisplayName("저장한 로그인이 없어 다시 로그인을 건너뛴 지금 화면도 앞선 판단이 로그인 입구였으면 들어가 보고, 들어가지 못하면 카드 없이 알린다")
+    void notEnteredWritesNoCard() {
+        Relogin skipped = Relogin.skipped("example.com");
+        when(relogin.attemptRequested(browser(OWNER.id()), "TAB1", ORIGIN)).thenReturn(skipped);
+        when(pages.entrance(browser(OWNER.id()), "TAB1")).thenReturn(true);
+        when(entrance.enter(browser(OWNER.id()), "TAB1", "example.com", ORIGIN, skipped))
+            .thenReturn(new Relogin(ReloginOutcome.NOT_OPENED, null, false, "example.com", LoginStep.NOT_LOGIN, null, null));
+
+        assertThat(requester.requestLogin(OWNER, ORIGIN, "TAB1", null, true, false).status()).isEqualTo(BrowserLoginRequests.NOT_OPENED);
+
+        verify(actions, never()).saveAndFlush(any());
+        verify(logins, never()).loginRequested(any(), any());
+    }
+
+
+    @Test
+    @DisplayName("판단한 화면이 로그인 입구가 아니면 새 로그인 탭을 열지 않고 지금처럼 카드를 띄운다")
+    void ordinaryLoginScreenSkipsEntrance() {
+        when(relogin.attemptRequested(browser(OWNER.id()), "TAB1", ORIGIN)).thenReturn(Relogin.skipped("example.com"));
+
+        assertThat(requester.requestLogin(OWNER, ORIGIN, "TAB1", null, true, false).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
+
+        verify(entrance, never()).enter(any(), any(), any(), any(), any());
+    }
 }

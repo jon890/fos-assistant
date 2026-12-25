@@ -10,6 +10,7 @@ import com.bifos.assistant.connector.action.application.port.ServiceConnectResum
 import com.bifos.assistant.connector.site.application.ServiceConnectTabs;
 import com.bifos.assistant.connector.site.application.dto.RememberedConnect;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
+import com.bifos.assistant.browser.login.application.LoginEntrance;
 import com.bifos.assistant.browser.login.application.LoginPages;
 import com.bifos.assistant.browser.login.application.dto.LoginPage;
 import com.bifos.assistant.browser.login.application.BrowserRelogin;
@@ -71,6 +72,7 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
     private final ApplicationEventPublisher events;
     private final Clock clock;
     private final BrowserRelogin relogin;
+    private final LoginEntrance entrance;
     private final BrowserLogins logins;
     private final SavedLoginAlerts alerts;
     private final TransactionTemplate transactions;
@@ -149,7 +151,7 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
         boolean blocked = siteBlocked;
         Relogin before = Relogin.skipped(site);
         if (relogin.worthTrying(user.id(), site)) {
-            Relogin result = relogin.attemptAtLoginUrl(BrowserTurnKeys.browser(origin), tabId, origin.id());
+            Relogin result = entered(origin, tabId, site, relogin.attemptAtLoginUrl(BrowserTurnKeys.browser(origin), tabId, origin.id()));
             if (result.reason() == SavedLoginReason.JUDGED_NOT_LOGIN) {
                 // 쿠키로 이미 로그인된 화면이다. 값을 꺼내지 않았고 비서가 화면을 다시 읽어 이어 간다
                 relogin.discard(BrowserTurnKeys.browser(origin), result);
@@ -328,10 +330,24 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
         if (choice.isPresent()) {
             return new LoginCardResult(SITE_CHANGE_PENDING, choice.get());
         }
-        Relogin result = loginRequested ? relogin.attemptRequested(BrowserTurnKeys.browser(origin), tabId, origin.id()) : relogin.attempt(BrowserTurnKeys.browser(origin), tabId, origin.id());
+        Relogin result = loginRequested ? entered(origin, tabId, requestedSite, relogin.attemptRequested(BrowserTurnKeys.browser(origin), tabId, origin.id()))
+            : relogin.attempt(BrowserTurnKeys.browser(origin), tabId, origin.id());
         LoginCardResult requested = markBlocked(origin, tabId, null, siteBlocked || result.siteBlocked(),
             settle(user, origin, tabId, dedupeKey, toolName, connect, guide, requestedSite, result));
         return loginRequested ? markRequested(origin, requested) : requested;
+    }
+
+
+    /**
+     * 로그인 입구만 있는 화면이면 카드를 띄우기 전에 로그인 화면까지 들어간 결과로 바꾼다. 저장한 로그인을 해 보았거나 로그인 화면이 이미 열려 있으면 그대로 둔다.
+     */
+    private Relogin entered(AgentExecution origin, String tabId, String site, Relogin result) {
+        BrowserKey browserKey = BrowserTurnKeys.browser(origin);
+        boolean skipped = result.outcome() == ReloginOutcome.SKIPPED && result.tries().isEmpty() && result.tab() == null;
+        if (result.outcome() != ReloginOutcome.LOGIN_ENTRANCE && !(skipped && pages.entrance(browserKey, tabId))) {
+            return result;
+        }
+        return entrance.enter(browserKey, tabId, site, origin.id(), result);
     }
 
 
@@ -377,6 +393,13 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
                 events.publishEvent(new SiteLoggedIn(user.id(), origin.id(), List.of(), result.site()));
             }
             return new LoginCardResult(RELOGGED, null);
+        }
+        if (result.outcome() == ReloginOutcome.NOT_OPENED) {
+            if (connect != null) {
+                // 비서가 로그인 화면을 열어 다시 알리면 같은 연결로 이어받는다
+                connectTabs.remember(user.id(), origin.id(), tabId, connect.site(), connect.then());
+            }
+            return LoginCardResult.of(NOT_OPENED);
         }
         if (result.outcome() == ReloginOutcome.NO_LOGIN_SCREEN) {
             // 같은 주소로 새로 연 탭에 로그인 칸이 없었다. 멈춘 탭을 새로 고쳐 다시 읽게 하고, 로그인됐는지는 모델이 그 화면으로 판단한다

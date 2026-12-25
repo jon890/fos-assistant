@@ -85,7 +85,7 @@ class LoginJudgeTest {
         judge(null).judge(ask, SCREEN);
 
         assertThat(runs.getFirst().input()).contains("\"loginRequested\":true", "\"savedSiteLogin\":true");
-        assertThat(runs.getFirst().instructions()).contains("`human` 으로 두지 않고 아래 `savedSiteLogin` 지침을 먼저 따른다");
+        assertThat(runs.getFirst().instructions()).contains("분명하면 아래 `savedSiteLogin` 지침을 먼저 따른다");
     }
 
 
@@ -114,7 +114,7 @@ class LoginJudgeTest {
     void leavesOutRulesOfAbsentContext() {
         judge(null).judgeScreen(first(null), SCREEN);
 
-        assertThat(runs.getFirst().instructions()).doesNotContain("`loginRequested`", "`pageError`", "로그인 진입 단추를 열어 달라고", "`savedSiteLogin`",
+        assertThat(runs.getFirst().instructions()).doesNotContain("`loginRequested`", "`pageError`", "로그인 화면으로 들어가는 단추나 링크를 고른다", "`savedSiteLogin`",
             "`rememberedProvider`", "`rememberedAccount` 가 있으면", "`providerReturned`", "`blockedBefore", "`pressedProvider`", "{{")
             .contains("로그인으로 가는 링크나 단추만 있으면", "봇 확인", "`after_submit` 물음에서 로그인 칸");
     }
@@ -124,7 +124,7 @@ class LoginJudgeTest {
     @DisplayName("맥락 칸이 있으면 그 칸의 규칙만 지시문에 넣고 구간 표시는 보내지 않는다")
     void addsRulesOfGivenContext() {
         Map<LoginJudgeAsk, String> rules = Map.of(
-            first(null).withLoginRequested(), "로그인 진입 단추를 열어 달라고",
+            first(null).withLoginRequested(), "로그인 화면으로 들어가는 단추나 링크를 고른다",
             first(null).withSavedSiteLogin(true), "`savedSiteLogin` 이 true",
             first("간편 로그인"), "`rememberedProvider` 가 있으면",
             first(null).withPressedProvider(new LoginMethod.Option("모모", "모모로 계속")), "`pressedProvider` 는 방금",
@@ -381,5 +381,14 @@ class LoginJudgeTest {
 
         assertThat(judge("{\"login\": false}").judge(ask(11L, List.of()), big)).isEmpty();
         assertThat(runs).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("비서가 로그인을 요청한 화면에 로그인 입구만 있으면 사람에게 넘기지 말고 그 입구나 가린 안내 창의 닫기 단추를 고르라고 알린다")
+    void loginRequestPicksEntranceInsteadOfPerson() {
+        assertThat(LoginJudge.instructions(first(null).withLoginRequested()))
+            .contains("화면을 가린 창이 있으면 그 창을 닫는 단추", "로그인 화면을 열어 달라고 `human` 으로 답하지 않는다", "`login` 과 `done` 을 모두 false 로")
+            .doesNotContain("화면 확인을 부탁한다");
     }
 }

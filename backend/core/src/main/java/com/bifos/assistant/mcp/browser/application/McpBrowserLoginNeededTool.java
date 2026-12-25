@@ -310,7 +310,8 @@ public class McpBrowserLoginNeededTool {
         if (!screen.site().isEmpty()) {
             toolSites.record(caller.executionId(), caller.context().toolCallId(), screen.site());
         }
-        Optional<Map<String, Object>> notLogin = notLoginScreen(screen);
+        // 카드를 띄우지 않는 실행이라 로그인 입구에서 멈춘 화면도 로그인 필요로 끝낸다
+        Optional<Map<String, Object>> notLogin = screen.verdict() == ScreenVerdict.NOT_OPENED ? Optional.empty() : notLoginScreen(screen);
         if (notLogin.isPresent()) {
             return notLogin.get();
         }
@@ -348,11 +349,23 @@ public class McpBrowserLoginNeededTool {
                 ToolFailureText.alternative("page_error", "잠깐의 오류라는 안내면 같은 주소를 한 번만 다시 열어 본다. "
                     + "없는 주소라는 안내면 짐작한 주소를 쓰지 않고 그 사이트의 첫 화면에서 맞는 주소를 찾아 연다. 그 뒤에도 로그인이 필요하면 다시 알린다.")));
         }
+        if (screen.verdict() == ScreenVerdict.NOT_OPENED) {
+            return Optional.of(notOpened(screen.site()));
+        }
         if (screen.verdict() == ScreenVerdict.NOT_LOGIN) {
             return Optional.of(McpToolService.success(JSON.writeValueAsString(Map.of("status", "not_login", "message",
                 "로그인 화면이 아니라서 카드를 띄우지 않았다. browser_page_read 로 화면을 다시 읽고 이어 간다."))));
         }
         return Optional.empty();
+    }
+
+
+    /** 로그인 화면이 아니고 서버가 누를 로그인 입구도 고르지 못했다. 카드 대신 비서가 할 다음 일을 알린다. */
+    private static Map<String, Object> notOpened(String site) {
+        return McpToolService.success(JSON.writeValueAsString(Map.of("status", BrowserLoginRequests.NOT_OPENED, "site", site, "message",
+            "로그인 화면이 아니라서 카드를 띄우지 않았다. browser_page_read 로 화면을 다시 읽는다. 이미 로그인된 화면이면 맡은 일을 이어 간다. "
+                + "아니면 화면을 가린 안내 창을 닫고 로그인 입구(로그인 단추, 링크, 메뉴)를 browser_page_click 으로 눌러 로그인 화면으로 들어간 뒤 url 없이 이 도구를 다시 부른다. "
+                + "로그인 입구를 누르는 일을 사용자에게 맡기지 않는다.")));
     }
 
 
@@ -436,6 +449,9 @@ public class McpBrowserLoginNeededTool {
 
     /** @param relogged 다시 로그인했을 때 덧붙이는 글 */
     private static Map<String, Object> answer(LoginCardResult card, String site, String relogged) {
+        if (card.is(BrowserLoginRequests.NOT_OPENED)) {
+            return notOpened(site);
+        }
         Map<String, Object> body = new LinkedHashMap<>();
         if (card.is(BrowserLoginRequests.SITE_CHANGE_PENDING) && card.cardId() != null) {
             body.put("cardId", card.cardId().toString());
@@ -505,7 +521,8 @@ public class McpBrowserLoginNeededTool {
                 + "브라우저에서 읽은 화면이 로그인을 요구하면(로그인 칸이 있는 화면, 간편 로그인 단추만 있는 화면 포함) url 없이 지금 화면에서 부른다. "
                 + "간편 로그인 단추를 누르거나 비밀번호 칸에 쓰지 않고 이 도구로 알린다. 서버가 그 화면을 다시 보고 로그인 화면이면 저장한 로그인으로 다시 로그인하거나 "
                 + "대화에 로그인 카드를 띄운다(login_required). 다시 로그인했으면(relogged, refreshed) 지금 화면을 다시 읽고 이어 간다. "
-                + "로그인 화면이 아니면 not_login 이고 카드를 띄우지 않는다. 카드가 떴으면 사용자가 카드에서 로그인할 때까지 그 화면을 다루지 않는다. "
+                + "로그인 화면이 아니면 not_login 이고 카드를 띄우지 않는다. 화면에 로그인 단추나 링크만 있으면 서버가 눌러 로그인 화면까지 들어간다. "
+                + "들어가지 못하면 not_login_screen 이고 카드가 없다. message 대로 로그인 입구를 직접 눌러 들어간 뒤 다시 부른다. 카드가 떴으면 사용자가 카드에서 로그인할 때까지 그 화면을 다루지 않는다. "
                 + "site_change_pending 이면 다른 사이트에서 멈춘 일을 어떻게 할지 고르는 카드가 열린 것이다. 카드에서 고르기 전에는 이 도구를 다시 부르거나 새 로그인을 요청하지 않는다. "
                 + "browser_simple_auth_request 를 쓸 수 있으면(tool_search 나 tool_describe 로 찾은 도구도 같다), 간편인증(본인 정보를 넣고 인증 앱에서 승인하는 로그인)으로 로그인해 달라는 일과 "
                 + "간편인증 화면에는 부르지 않고, 화면을 열어 읽은 뒤 browser_simple_auth_request 를 쓴다. "

@@ -536,4 +536,31 @@ class LoginPagesTest {
         assertThat(after.screenForLoginRequest(browser(USER), ORIGIN, ROOT, "T1", true).verdict()).isEqualTo(ScreenVerdict.LOGIN);
         assertThat(judge.runs).hasSize(1);
     }
+
+
+    @Test
+    @DisplayName("비서가 로그인을 요청한 화면이 로그인됐다는 근거도 누를 입구도 없으면 NOT_OPENED 이고, 요청이 아닌 화면 판단에서는 NOT_LOGIN 이다")
+    void unopenedScreenOfLoginRequest() {
+        when(elements.digest(browser(USER), "T1", List.of())).thenReturn(Optional.of(screen("https://www.example.com/", "이벤트")));
+        judge.answer.set("{\"login\": false, \"done\": false}");
+
+        assertThat(pages.screenForLoginRequest(browser(USER), ORIGIN, ROOT, "T1", true).verdict()).isEqualTo(ScreenVerdict.NOT_OPENED);
+        assertThat(pages.screen(browser(USER), ORIGIN, ROOT, "T1", true).verdict()).isEqualTo(ScreenVerdict.NOT_LOGIN);
+    }
+
+
+    @Test
+    @DisplayName("로그인 입구만 있다고 판단한 화면은 모델을 다시 부르지 않고 기억하며, 화면이 바뀌면 입구로 보지 않는다")
+    void remembersEntrance() {
+        when(elements.digest(browser(USER), "T1", List.of())).thenReturn(Optional.of(screen("https://www.example.com/", "로그인")));
+        judge.answer.set("{\"login\": true, \"stage\": \"credentials\", \"buttons\": [{\"n\": 1, \"use\": \"continue\"}], \"auto\": 1}");
+        assertThat(pages.entrance(browser(USER), "T1")).as("판단하기 전").isFalse();
+
+        assertThat(pages.screenForLoginRequest(browser(USER), ORIGIN, ROOT, "T1", true).verdict()).isEqualTo(ScreenVerdict.LOGIN);
+
+        assertThat(pages.entrance(browser(USER), "T1")).isTrue();
+        assertThat(judge.runs).hasSize(1);
+        when(elements.digest(browser(USER), "T1", List.of())).thenReturn(Optional.of(screen("https://www.example.com/", "내 정보")));
+        assertThat(pages.entrance(browser(USER), "T1")).isFalse();
+    }
 }
