@@ -38,6 +38,11 @@ function bound(change: Partial<BoundAgent> = {}): BoundAgent {
     removed: false,
     skippedSkills: [],
     installStalled: false,
+    // 반영을 기다리는 줄은 서버가 이어 가는 줄이다. 멈춘 줄은 테스트가 거짓으로 준다.
+    preparing:
+      change.status === "PENDING" &&
+      !change.applyFailed &&
+      !change.installStalled,
     ...change,
   };
 }
@@ -133,6 +138,17 @@ test("실패 기록이 없어도 멈춘 설치면 기다리라고 하지 않고,
   assert.equal(
     view({ bindings: [stalled, bound({ status: "PENDING" })] })?.[0],
     "WAITING",
+  );
+});
+
+test("설치는 됐지만 확인만 실패해 멈춘 바인딩이면 기다리라고 하지 않는다", () => {
+  assert.deepEqual(
+    view({ bindings: [bound({ status: "PENDING", preparing: false })] }),
+    [
+      "FAILED",
+      "지금은 할 수 없는 일",
+      "쓸 수 있는지 확인하지 못했어요. 「연결 다시 확인」 을 눌러 주세요.",
+    ],
   );
 });
 

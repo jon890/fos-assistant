@@ -441,6 +441,16 @@ public class McpToolService {
         if (!capabilities.detachedConnectors().isEmpty()) {
             summary.put("detached_connectors", capabilities.detachedConnectors());
         }
+        if (!capabilities.preparingConnectors().isEmpty()) {
+            summary.put("preparing_connectors", capabilities.preparingConnectors().stream().map(preparing -> {
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("name", preparing.name());
+                if (preparing.readyInMinutes() != null) {
+                    item.put("ready_in_minutes", preparing.readyInMinutes());
+                }
+                return item;
+            }).toList());
+        }
         return summary;
     }
 

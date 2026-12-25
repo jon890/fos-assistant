@@ -59,6 +59,12 @@ public interface ConnectorBindingRepository extends JpaRepository<ConnectorBindi
     boolean existsByAgentId(Long agentId);
 
 
+    /** 에이전트 목록이 준비하는 중인 연결을 한 번에 읽는다. 트랜잭션 밖에서 에이전트와 연결을 읽으므로 함께 가져온다. */
+    @EntityGraph(attributePaths = {"agent", "connection"})
+    List<ConnectorBinding> findByAgentIdInAndStatusAndConnectionStatus(
+        Collection<Long> agentIds, BindingStatus status, ConnectionStatus connectionStatus);
+
+
     /** 관리자 목록이 같은 그룹 사용자의 바인딩을 한 번에 읽는다. */
     List<ConnectorBinding> findByConnectionUserIdIn(Collection<Long> userIds);
 
@@ -207,6 +213,18 @@ public interface ConnectorBindingRepository extends JpaRepository<ConnectorBindi
     @Query(value = "UPDATE agent_connector_binding SET event_watch_state = :state WHERE id = :id AND event_watch_enabled = TRUE",
         nativeQuery = true)
     int writeEventWatchState(@Param("id") Long id, @Param("state") String state);
+
+
+    /**
+     * 공유 gateway 가 새 설정으로 붙은 것을 봤을 때 반영 예정 시각을 지금으로 당긴다. {@code updated_at} 은 바꾸지 않는다. 바꾼 줄 수를 돌려준다.
+     *
+     * @param latest 이보다 늦은 예정은 그 연결 뒤에 보낸 설치의 것이라 두는 시각
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update ConnectorBinding b set b.applyDueAt = :now"
+        + " where b.id = :id and b.status = com.bifos.assistant.connector.connection.domain.type.BindingStatus.PENDING"
+        + " and b.restartRequired = false and b.cyclePhase is null and b.applyDueAt > :now and b.applyDueAt <= :latest")
+    int advanceApplyDue(@Param("id") Long id, @Param("now") Instant now, @Param("latest") Instant latest);
 
 
     /** 사건 감지를 켜거나 끈다. 끌 때는 상태도 비운다. {@code updated_at} 은 바꾸지 않는다. 바꾼 줄 수를 돌려준다. */

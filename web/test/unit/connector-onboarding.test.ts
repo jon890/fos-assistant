@@ -27,6 +27,11 @@ function bound(
     removed: false,
     skippedSkills: [],
     installStalled: false,
+    // 반영을 기다리는 줄은 서버가 이어 가는 줄이다. 멈춘 줄은 테스트가 거짓으로 준다.
+    preparing:
+      overrides.status === "PENDING" &&
+      !overrides.applyFailed &&
+      !overrides.installStalled,
     ...overrides,
   };
 }
@@ -184,6 +189,7 @@ test("붙인 직후 언제 쓸 수 있는지 알린다", () => {
       restartRequired: false,
       applyFailed: false,
       installStalled: false,
+      preparing: false,
     }),
     "바로 쓸 수 있어요.",
   );
@@ -193,6 +199,7 @@ test("붙인 직후 언제 쓸 수 있는지 알린다", () => {
       restartRequired: false,
       applyFailed: false,
       installStalled: false,
+      preparing: true,
     }),
     "몇 분 안에 자동으로 반영돼요.",
   );
@@ -202,6 +209,7 @@ test("붙인 직후 언제 쓸 수 있는지 알린다", () => {
       restartRequired: true,
       applyFailed: false,
       installStalled: false,
+      preparing: true,
     }),
     "자동으로 반영하고 있어요. 대화가 없는 틈에 반영돼서 조금 걸릴 수 있어요.",
   );
@@ -211,6 +219,7 @@ test("붙인 직후 언제 쓸 수 있는지 알린다", () => {
       restartRequired: true,
       applyFailed: true,
       installStalled: false,
+      preparing: false,
     }),
     "반영하지 못했어요. 관리자에게 알렸어요.",
   );
@@ -223,6 +232,7 @@ test("없앤 플러그인은 반영에 실패했거나 붙어 있어도 쓸 수 
       restartRequired: true,
       applyFailed: true,
       installStalled: false,
+      preparing: false,
       skippedSkills: [],
     },
     {
@@ -230,6 +240,7 @@ test("없앤 플러그인은 반영에 실패했거나 붙어 있어도 쓸 수 
       restartRequired: false,
       applyFailed: false,
       installStalled: false,
+      preparing: false,
       skippedSkills: [],
     },
   ]) {
@@ -248,6 +259,7 @@ test("첫 설치가 실패해 멈춘 바인딩은 배지와 안내 모두 붙이
     restartRequired: false,
     applyFailed: false,
     installStalled: true,
+    preparing: false,
   };
   assert.equal(bindingStateLabel(stalled), "붙이지 못함");
   assert.equal(
@@ -255,7 +267,7 @@ test("첫 설치가 실패해 멈춘 바인딩은 배지와 안내 모두 붙이
     "붙이지 못했어요. 「연결 다시 확인」 을 눌러 주세요.",
   );
   assert.equal(
-    bindingStateLabel({ ...stalled, installStalled: false }),
+    bindingStateLabel({ ...stalled, installStalled: false, preparing: true }),
     "붙이는 중",
   );
   assert.equal(
@@ -265,12 +277,29 @@ test("첫 설치가 실패해 멈춘 바인딩은 배지와 안내 모두 붙이
   assert.equal(bindingStateLabel({ ...stalled, removed: true }), "쓸 수 없음");
 });
 
+test("설치는 됐지만 쓸 수 있는지 확인하지 못한 채 멈춘 바인딩은 배지와 안내 모두 기다리라고 하지 않는다", () => {
+  const unconfirmed = bound("chief", { status: "PENDING", preparing: false });
+  assert.equal(bindingStateLabel(unconfirmed), "확인하지 못함");
+  assert.equal(
+    boundReadiness(unconfirmed),
+    "쓸 수 있는지 확인하지 못했어요. 「연결 다시 확인」 을 눌러 주세요.",
+  );
+  assert.equal(
+    bindingStateLabel({ ...unconfirmed, preparing: true }),
+    "붙이는 중",
+  );
+});
+
 test("막 연결했어도 반영이 실패했거나 설치가 멈췄으면 비서가 쓴다는 말 없이 실패만 알린다", () => {
   for (const [change, text] of [
     [{ applyFailed: true }, "반영하지 못했어요. 관리자에게 알렸어요."],
     [
       { installStalled: true },
       "붙이지 못했어요. 「연결 다시 확인」 을 눌러 주세요.",
+    ],
+    [
+      { preparing: false },
+      "쓸 수 있는지 확인하지 못했어요. 「연결 다시 확인」 을 눌러 주세요.",
     ],
   ] as const) {
     const bindings = [bound("chief", { status: "PENDING", ...change })];

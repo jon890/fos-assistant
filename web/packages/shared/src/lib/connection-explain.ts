@@ -5,7 +5,7 @@ import type {
   ConnectionStatus,
   ConnectorTool,
 } from "./connection.ts";
-import { boundReadiness } from "./connector-onboarding.ts";
+import { bindingStopped, boundReadiness } from "./connector-onboarding.ts";
 
 /**
  * 연결하기 전과 뒤에 할 수 있는 일과 비밀값을 지키는 방법의 문구다. 요구와 문장은
@@ -116,8 +116,7 @@ export function abilities(input: {
         ? "이 서비스를 쓸 에이전트를 준비하지 못했어요."
         : "비서에 붙이지 못했어요.",
     );
-  if (live.some((binding) => !binding.applyFailed && !binding.installStalled))
-    return WAITING;
+  if (live.some((binding) => !bindingStopped(binding))) return WAITING;
   if (live.length > 0) return failed(boundReadiness(live[0]));
   // 독립 기능은 저절로 다시 붙지 않으므로 기다리라고 하지 않는다.
   return input.needsShell

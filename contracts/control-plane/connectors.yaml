@@ -853,7 +853,7 @@ components:
           description: 붙이지 못한 까닭의 오류 코드 이름이다. ATTACHED 면 null 이다
     BoundAgentView:
       type: object
-      required: [agentCode, agentName, status, restartRequired, applyFailed, removed, skippedSkills, installStalled]
+      required: [agentCode, agentName, status, restartRequired, applyFailed, removed, skippedSkills, installStalled, preparing]
       properties:
         agentCode:
           type: string
@@ -875,6 +875,9 @@ components:
         installStalled:
           type: boolean
           description: 첫 설치 호출이 실패해 멈춰 있는가. 참이면 몇 분 안에 쓸 수 있다고 안내하지 않는다
+        preparing:
+          type: boolean
+          description: 서버가 스스로 이어 가며 준비하는 중인가. 거짓인 PENDING 은 기다려도 끝나지 않는다
     ConnectionView:
       type: object
       required: [connectorId, status, secretPrefixes, values, checkedAt, lastUsedAt, bindings, undeclaredTools, listedTools,

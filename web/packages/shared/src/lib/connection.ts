@@ -37,6 +37,8 @@ export type BoundAgent = {
   skippedSkills: SkippedSkill[];
   /** 첫 설치 호출이 실패해 멈춰 있다. 참이면 몇 분 안에 쓸 수 있다고 안내하지 않는다. */
   installStalled: boolean;
+  /** 서버가 스스로 이어 가며 준비하는 중이다. 거짓인 `PENDING` 은 기다려도 끝나지 않는다. */
+  preparing: boolean;
 };
 
 /** 연결 완료 안내의 시작 단추가 쓰는 사례다. 누르면 `prompt` 를 기본 대화에 보낸다. */
@@ -299,12 +301,22 @@ export function bindingStateLabel(view: {
   restartRequired: boolean;
   applyFailed: boolean;
   installStalled: boolean;
+  preparing: boolean;
   removed?: boolean;
 }): string {
   if (view.removed) return "쓸 수 없음";
   if (view.status === "READY" && !view.restartRequired) return "붙음";
   if (view.applyFailed) return "반영 실패";
-  return view.installStalled ? "붙이지 못함" : "붙이는 중";
+  if (view.installStalled) return "붙이지 못함";
+  return bindingUnconfirmed(view) ? "확인하지 못함" : "붙이는 중";
+}
+
+/** 붙었지만 쓸 수 있는지 확인하지 못한 채 멈췄는가. 서버가 이어 가지 않으므로 사람이 다시 확인해야 한다. */
+export function bindingUnconfirmed(view: {
+  status: BindingStatus | null;
+  preparing: boolean;
+}): boolean {
+  return view.status === "PENDING" && !view.preparing;
 }
 
 const TOOL_RISK_LABELS: Record<ToolRisk, string> = {
