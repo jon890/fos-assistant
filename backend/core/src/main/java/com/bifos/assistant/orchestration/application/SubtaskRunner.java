@@ -285,7 +285,7 @@ public class SubtaskRunner {
             String resumed = subtask.resumedAt() == null ? "" : waits.resumeInput(subtask.id(), subtask.queuedAt());
             // 기본 재시도 상한은 한 번이다. 앞서 성공한 실행이 없으므로 첫 시도에서 받은 답을 함께 넘긴다.
             String answered = subtask.retryCount() == 0 ? "" : asks.resumeInput(subtask, null);
-            // 앞 결과와 보고 안내는 관련 기억을 고르는 질문에 넣지 않는다
+            // 앞 결과와 보고 안내, 원문 파일 안내는 관련 기억을 고르는 질문에 넣지 않는다
             return new RunInput(texts.task(subtask), String.join("\n\n", List.of(first, retry, resumed, answered).stream().filter(part -> !part.isBlank()).toList()));
         }
         // 이어 가는 실행이 브라우저를 다시 부르지 않고 끝나도 또 브라우저 대기로 멈추지 않게 막힌 표시를 여기서 지운다
