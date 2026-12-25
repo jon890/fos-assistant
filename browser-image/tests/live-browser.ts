@@ -22,11 +22,7 @@ import {
 } from "../service/protocol.ts";
 import { StreamCodec } from "../service/stream-codec.ts";
 import { Dialogs } from "../service/dialogs.ts";
-import {
-  PRINT_FLAG,
-  filesDirectory,
-  prepareFiles,
-} from "../service/files.ts";
+import { PRINT_FLAG, filesDirectory, prepareFiles } from "../service/files.ts";
 
 /** 합성 화면의 이름이다. Chromium 이 이 이름을 이 프로세스의 HTTP 서버로 연다. */
 export const SHOP = "http://shop.example.org/";

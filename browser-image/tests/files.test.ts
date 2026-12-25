@@ -157,9 +157,7 @@ test("시작할 때 앞 실행의 파일을 지우고 다른 설정은 둔 채 �
   });
 });
 
-const live = process.env.TEST_CHROMIUM
-  ? {}
-  : { skip: "TEST_CHROMIUM 이 없다" };
+const live = process.env.TEST_CHROMIUM ? {} : { skip: "TEST_CHROMIUM 이 없다" };
 
 /**
  * 이미지의 가상 디스플레이를 띄운다. headless Chromium 은 인쇄를 PDF 로 저장하지 않아 운영처럼 창이 있는 실행이 필요하다.
@@ -186,18 +184,18 @@ test("실제 Chromium 에서 받은 파일", live, async (t) => {
     display?.name,
   );
   t.after(() => browser.stop());
-    // 내려받기 단추 없이 그림으로 그린 문서와 인쇄 단추만 있는 새 창 뷰어다
-    browser.pages.set(
-      "/",
-      `<button onclick="window.open('/viewer','viewer','width=800,height=600')">문서출력</button><a href="/statement">명세서 받기</a>`,
-    );
-    browser.pages.set(
-      "/viewer",
-      `<title>발급 문서</title><button onclick="window.print()">인쇄</button><button onclick="frames[0].print()">안쪽 인쇄</button>
+  // 내려받기 단추 없이 그림으로 그린 문서와 인쇄 단추만 있는 새 창 뷰어다
+  browser.pages.set(
+    "/",
+    `<button onclick="window.open('/viewer','viewer','width=800,height=600')">문서출력</button><a href="/statement">명세서 받기</a>`,
+  );
+  browser.pages.set(
+    "/viewer",
+    `<title>발급 문서</title><button onclick="window.print()">인쇄</button><button onclick="frames[0].print()">안쪽 인쇄</button>
        <canvas id="paper" width="600" height="300"></canvas><iframe src="/inner"></iframe>
        <script>const pen = paper.getContext("2d"); pen.font = "40px sans-serif"; pen.fillText("문서 그림", 20, 80);</script>`,
-    );
-    browser.pages.set("/inner", "<title>안쪽</title><h1>안쪽 문서</h1>");
+  );
+  browser.pages.set("/inner", "<title>안쪽</title><h1>안쪽 문서</h1>");
 
   const read = async (label: string) => {
     const answer = await browser.call("screen.read", RULES);
@@ -207,7 +205,7 @@ test("실제 Chromium 에서 받은 파일", live, async (t) => {
     assert.ok(element, `${label} 단추: ${JSON.stringify(answer)}`);
     return { element, ...answer.result! };
   };
-  const press = async (label: string, href?: string, effect = "write") => {
+  const press = async (label: string, href?: string) => {
     const { element, tabId, page } = await read(label);
     return browser.call(
       "screen.act",
@@ -220,7 +218,7 @@ test("실제 Chromium 에서 받은 파일", live, async (t) => {
         steps: [
           {
             action: href ? "goto" : "click",
-            effect: href ? element.effect : effect,
+            effect: href ? element.effect : "write",
             href,
             target: {
               ref: element.ref,
@@ -262,8 +260,8 @@ test("실제 Chromium 에서 받은 파일", live, async (t) => {
       });
       // 비서는 링크를 누르기도 하고 그 주소로 바로 가기도 한다
       for (const href of [undefined, SHOP + "statement"]) {
-        const pressed = await press("명세서 받기", href);
-        console.error("DBG", href, JSON.stringify(pressed));
+        const { result } = await press("명세서 받기", href);
+        assert.equal(result?.done, 1, String(result?.stopped));
         const taken = await take();
         assert.equal(taken.file.name, "명세서.pdf");
         assert.ok(taken.body.equals(body));
@@ -276,7 +274,7 @@ test("실제 Chromium 에서 받은 파일", live, async (t) => {
     "인쇄만 있는 새 창 뷰어에서 인쇄를 누르면 탭이 멈추지 않고 열리는 PDF 가 나온다",
     { skip: display ? false : "창이 있는 Chromium 은 이미지에서만 띄운다" },
     async () => {
-      await press("문서출력", undefined, "approved");
+      await press("문서출력");
       await until(async () => {
         const answer = await browser.call("screen.read", RULES);
         return answer.result?.page?.url?.endsWith("/viewer");

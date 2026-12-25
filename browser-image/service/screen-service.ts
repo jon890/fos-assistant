@@ -848,7 +848,12 @@ export class ScreenService {
             );
             const goto = driver.goto;
             driver.goto = (url, timeout) =>
-              go(id, session, ended, url, () => goto(url, timeout));
+              go(id, session, ended, url, () =>
+                goto(url, timeout).catch((error: unknown) => {
+                  // 파일을 받는 주소는 화면이 그대로 남고 받기가 시작된다. 이동 실패로 답하면 비서가 같은 파일을 다시 받는다
+                  if (!/Download is starting/.test(String(error))) throw error;
+                }),
+              );
             if (
               act?.steps.some(
                 (step) => step.effect && step.effect !== "approved",

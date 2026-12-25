@@ -230,9 +230,7 @@ export class ReceivedFiles {
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
       if (code !== "ENOENT")
-        console.error(
-          `file sweep failed: ${code ?? (error as Error).name}`,
-        );
+        console.error(`file sweep failed: ${code ?? (error as Error).name}`);
     }
   }
 }
