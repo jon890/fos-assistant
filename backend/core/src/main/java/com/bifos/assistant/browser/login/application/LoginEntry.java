@@ -180,15 +180,18 @@ final class LoginEntry {
     /** 카드로 낸 값 뒤에 로그인 비밀번호가 아닌 비밀번호를 묻는 화면을 보았다. 사이트가 낸 값을 받아들인 것이다. */
     boolean secondPasswordSeen;
     /**
-     * 마지막으로 비밀번호를 묻는다고 판단한 화면이 2차 비밀번호 화면이다. 앞서 비밀번호를 냈는지와 상관없다. 참인 동안 아이디 없이 처음 받은 값은 저장 후보가 아니다.
+     * 마지막으로 비밀번호를 묻는다고 판단한 화면이 2차 비밀번호 화면이다. 앞서 비밀번호를 냈는지와 상관없다. 참인 동안 받은 값은 앞 로그인 비밀번호와 견줄 수 있을
+     * 때만 저장 후보다.
      */
     private boolean secondPasswordShown;
     /** 원격 화면에서 값을 읽지 못한 비밀번호 칸(보안 키패드의 읽기 전용 칸)을 지났다. */
     private boolean passwordUnread;
     /** 그 읽지 못한 칸의 해시다. 모르면 null 이다. */
     private String unreadField;
-    /** 원격 화면에서 받은 비밀번호가 앞서 받은 비밀번호도 아이디도 없이 온 것이다. 로그인 비밀번호인지는 뒤의 판단으로만 안다. */
-    private boolean capturedAlone;
+    /** 원격 화면에서 받은 비밀번호가 앞서 받은 비밀번호 없이 처음 온 것이다. 로그인 비밀번호인지는 뒤의 판단으로만 안다. */
+    private boolean capturedFirst;
+    /** 어느 것이 로그인 비밀번호인지 가리지 못하는 값 둘을 원격 화면에서 받았다. 끝날 때 저장할 값을 다시 묻고 그 전에는 받지 않는다. */
+    private boolean capturedMixed;
     /** 로그인 비밀번호를 받지 못한 채 2차 비밀번호만 보았다. 끝나도 저장할 값을 다시 묻지 않는다. */
     volatile boolean onlySecondPassword;
     /** 사람이 마지막으로 다시 요청한 때다. 10초 안에 다시 오면 아무것도 하지 않는다. */
@@ -1062,14 +1065,15 @@ final class LoginEntry {
         secondPasswordShown = false;
         passwordUnread = false;
         unreadField = null;
-        capturedAlone = false;
+        capturedFirst = false;
+        capturedMixed = false;
         onlySecondPassword = false;
     }
 
 
     /**
-     * 판단이 답한 화면의 비밀번호가 2차 비밀번호인지 기억한다. 로그인 비밀번호 칸이 있다는 답이 오면 푼다. 판단하는 동안 그 화면에서 아이디 없이 먼저 받은 값도
-     * 2차 비밀번호이므로 지운다.
+     * 판단이 답한 화면의 비밀번호가 2차 비밀번호인지 기억한다. 로그인 비밀번호 칸이 있다는 답이 오면 푼다. 판단하는 동안 그 화면에서 처음 받은 값도 2차
+     * 비밀번호이므로 지운다.
      *
      * @param asked 그 화면의 판단을 시작한 때
      */
@@ -1077,8 +1081,8 @@ final class LoginEntry {
         if (judgment.flow() != null && judgment.flow().secondPassword()) {
             secondPasswordShown = true;
             ReceivedLogin got = captured.get();
-            if (capturedAlone && got != null && got.at().isAfter(asked)) {
-                dropAlone(got);
+            if (capturedFirst && got != null && got.at().isAfter(asked)) {
+                dropFirst(got);
             }
         } else if (judgment.login() && judgment.password() != null) {
             secondPasswordShown = false;
@@ -1086,12 +1090,12 @@ final class LoginEntry {
     }
 
 
-    /** 아이디 없이 받은 값이 2차 비밀번호로 드러났다. 저장 후보에서 뺀다. */
-    private void dropAlone(ReceivedLogin got) {
+    /** 처음 받은 값이 2차 비밀번호로 드러났다. 저장 후보에서 뺀다. */
+    private void dropFirst(ReceivedLogin got) {
         if (captured.compareAndSet(got, null)) {
             got.wipe();
         }
-        capturedAlone = false;
+        capturedFirst = false;
         onlySecondPassword = true;
     }
 
@@ -1259,9 +1263,8 @@ final class LoginEntry {
 
     /**
      * 제출 감지가 보낸 값을 둔다. CDP 사건 스레드가 부른다. 아이디를 모르면 빈 바이트다. 앞서 받은 값은 지운다. 그 제출의 유지 선택이 켜져 있지 않으면 앞서 켠 사이트
-     * 기록에서 그 사이트를 뺀다. 아이디 없는 제출은 앞서 받은 비밀번호({@link #passwordBefore})가 있으면 그것과 같은 비밀번호 칸일 때만 비밀번호를 바꾸고 앞 아이디를
-     * 이어받는다. 로그인 뒤의 2차 비밀번호나 PIN 처럼 다른 칸이거나 어느 칸인지 모르면 앞 값과 유지 기록을 그대로 둔다. 앞서 받은 비밀번호가 없을 때는
-     * {@link #loginPasswordAlone} 이 정한다. 값 없이 온 것은 읽지 못한 비밀번호 칸이 있었다는 알림이라 그 칸만 기억한다.
+     * 기록에서 그 사이트를 뺀다. 로그인 비밀번호인지는 {@link #loginPassword} 가 정하고, 아니면 앞 값과 유지 기록을 그대로 둔다. 아이디 없는 제출은 앞 아이디를
+     * 이어받는다. 값 없이 온 것은 읽지 못한 비밀번호 칸이 있었다는 알림이라 그 칸만 기억한다.
      *
      * @param site 감지를 건 화면의 줄(등록 도메인)
      * @param host 감지를 건 화면의 호스트
@@ -1279,9 +1282,9 @@ final class LoginEntry {
                 return;
             }
             ReceivedLogin before = captured.get();
-            Optional<ReceivedLogin> earlier = passwordBefore(site, before);
-            if (typedName.isPresent() || loginPasswordAlone(before, earlier, site, host, values.passwordField())) {
-                capturedAlone = typedName.isEmpty() && (earlier.isEmpty() || capturedAlone);
+            ReceivedLogin earlier = passwordBefore(site, before).orElse(null);
+            if (loginPassword(before, earlier, typedName.orElse(null), site, host, values.passwordField())) {
+                capturedFirst = earlier == null || before != null && capturedFirst;
                 onlySecondPassword = false;
                 keptByScreen = values.keep().orElse(null);
                 if (!Boolean.TRUE.equals(keptByScreen)) {
@@ -1307,23 +1310,55 @@ final class LoginEntry {
 
 
     /**
-     * 아이디 없이 온 비밀번호가 로그인 비밀번호인가. 앞서 받은 비밀번호가 있으면 같은 칸일 때만 그렇다. 없으면 판단이 2차 비밀번호 화면이라고 답했거나, 읽지 못한
-     * 비밀번호 칸을 지난 뒤 다른 칸에서 왔을 때 아니다. 앞서 받은 것도 아이디 없이 왔는데 2차 비밀번호 화면의 같은 칸에서 또 왔으면 앞의 것도 2차 비밀번호라 지운다.
+     * 원격 화면에서 온 비밀번호가 로그인 비밀번호인가. 2차 비밀번호 화면도 생년월일이나 계좌번호 칸을 함께 두면 그 칸이 아이디로 온다. 그래서 2차 비밀번호일 수 있는
+     * 때는 아이디가 함께 와도 바로 받지 않는다. 기준은 docs/features/browser/in-chat-login/design.md 의 「PR11 저장하는 때」 가 갖는다.
+     *
+     * @param before 앞서 원격 화면에서 받은 값
+     * @param earlier 앞서 받은 비밀번호({@link #passwordBefore})
+     * @param name 함께 온 아이디. 없으면 null 이다
      */
-    private boolean loginPasswordAlone(ReceivedLogin before, Optional<ReceivedLogin> earlier, String site, String host, Optional<String> field) {
-        boolean same = earlier.filter(login -> login.samePasswordField(site, host, field)).isPresent();
-        if (capturedAlone && secondPasswordShown) {
-            if (before != null && (same || field.isEmpty() || before.passwordField() == null)) {
-                dropAlone(before);
+    private boolean loginPassword(ReceivedLogin before, ReceivedLogin earlier, byte[] name, String site, String host, Optional<String> field) {
+        if (capturedMixed) {
+            return false;
+        }
+        boolean same = earlier != null && earlier.samePasswordField(site, host, field);
+        boolean unread = passwordUnread && (field.isEmpty() || !field.get().equals(unreadField));
+        if (earlier == null) {
+            boolean login = !secondPasswordShown && !unread;
+            onlySecondPassword |= !login;
+            return login;
+        }
+        boolean otherField = !same && field.isPresent() && earlier.passwordField() != null;
+        if (secondPasswordShown && before != null && capturedFirst) {
+            // 앞의 값도 견줄 비밀번호 없이 받았다. 2차 비밀번호 화면의 같은 칸에서 또 왔으면 앞의 것도 2차 비밀번호다
+            if (same) {
+                dropFirst(before);
             }
             return false;
         }
-        if (earlier.isPresent()) {
+        if (same || name == null) {
             return same;
         }
-        boolean login = !secondPasswordShown && (!passwordUnread || field.isPresent() && field.get().equals(unreadField));
-        onlySecondPassword |= !login;
-        return login;
+        if (secondPasswordShown || unread) {
+            return !otherField && knownUsername(name);
+        }
+        if (!otherField || Arrays.equals(name, earlier.username())) {
+            return true;
+        }
+        // 판단이 보지 못한 사이에 다른 아이디가 다른 칸의 비밀번호와 함께 왔다. 다른 계정으로 다시 로그인한 것인지 2차 비밀번호인지 알 수 없다. 화면에서 받은 값이면
+        // 둘 다 두지 않고 끝날 때 다시 묻는다. 카드로 낸 값은 사이트가 받아들였는지로 끝에서 정한다
+        if (before != null && captured.compareAndSet(before, null)) {
+            before.wipe();
+            capturedMixed = true;
+        }
+        return false;
+    }
+
+
+    /** 카드로 냈거나 받아 쥔 아이디, 넣은 저장 아이디 가운데 하나인가. */
+    private boolean knownUsername(byte[] name) {
+        return Arrays.equals(name, savedUsername) || Stream.of(Optional.ofNullable(current), Optional.ofNullable(held)).flatMap(Optional::stream)
+            .anyMatch(login -> Arrays.equals(name, login.username()));
     }
 
 

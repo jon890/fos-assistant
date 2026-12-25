@@ -1835,6 +1835,83 @@ class BrowserLoginsTest {
     }
 
 
+    /** 원격 화면에서 글자 칸 하나와 비밀번호 칸 하나를 함께 제출했다. 글자 칸의 값은 아이디로 온다. */
+    private void typedBothOnScreen(UUID key, String username, String password, String field) {
+        logins.entry(browser(OWNER), key).orElseThrow()
+            .capture(values("username", username, "password", password).fromPasswordField(field), now, "naver.com", "nid.naver.com");
+    }
+
+
+    @ParameterizedTest
+    @CsvSource({"login-field, account-field", "login-field, ", ", account-field"})
+    @DisplayName("카드로 아이디와 비밀번호를 낸 뒤 2차 비밀번호 화면에서 생년월일과 계좌 비밀번호를 함께 내도 카드로 낸 값을 저장한다")
+    void birthDateWithSecondPasswordKeepsCardValues(String cardField, String field) {
+        UUID key = screenAfterCard(cardField, LoginStep.HUMAN, SECOND_PASSWORD.formatted("human"));
+
+        typedBothOnScreen(key, "900101", "4829", field);
+        typedBothOnScreen(key, "900101", "4830", field);
+
+        assertThat(readUntilDone(key).notice()).isEqualTo("saved");
+        assertThat(savedValues).containsExactly(USER + "/card-pass");
+    }
+
+
+    @ParameterizedTest
+    @CsvSource({"true", "false"})
+    @DisplayName("카드로 아이디만 낸 뒤 2차 비밀번호 화면이나 보안 키패드 다음 화면에서 계좌번호와 계좌 비밀번호를 함께 내면 저장하지도 다시 묻지도 않는다")
+    void accountNumberWithSecondPasswordIsNeverSaved(boolean keypad) {
+        UUID key = screenAfterUsername(keypad ? PASSWORD_ONLY : SECOND_PASSWORD.formatted("human"));
+        if (keypad) {
+            logins.entry(browser(OWNER), key).orElseThrow().capture(LoginValues.unread("keypad-field"), now, "naver.com", "nid.naver.com");
+        }
+
+        typedBothOnScreen(key, "sample-account", "4829", "account-field");
+
+        assertThat(readUntilDone(key).notice()).isNull();
+        assertSaved("계좌 비밀번호를 저장했다");
+    }
+
+
+    @Test
+    @DisplayName("원격 화면에서 로그인한 뒤 판단 없이 이어서 생년월일과 계좌 비밀번호를 내면, 어느 것이 로그인 값인지 몰라 저장하지 않고 다시 묻는다")
+    void unjudgedOtherPairAsksAgain() {
+        UUID key = UUID.randomUUID();
+        when(saved.available()).thenReturn(true);
+        Consumer<JsonNode> screen = screenWatch(key);
+
+        screen.accept(submittedEvent(USER, SECRET, "login-field", null));
+        screen.accept(submittedEvent("900101", "4829", "account-field", null));
+        screen.accept(submittedEvent("900101", "4830", "account-field", null));
+
+        assertThat(logins.done(browser(OWNER), key).notice()).isEqualTo("reenter");
+        assertThat(savedValues).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("원격 화면에서 로그인 비밀번호를 받은 뒤 이름 없는 칸에서 2차 비밀번호를 내도 앞서 받은 로그인 비밀번호를 저장한다")
+    void unnamedSecondPasswordFieldKeepsEarlierPassword() {
+        UUID key = screenAfterUsername(PASSWORD_ONLY);
+        savedValues.clear();
+        typedOnScreen(key, SECRET, "login-field");
+        logins.entry(browser(OWNER), key).orElseThrow().judgedPassword(secondPassword(), now);
+
+        typedOnScreen(key, "482913", null);
+
+        assertThat(readUntilDone(key).notice()).isEqualTo("saved");
+        assertSaved("2차 비밀번호 때문에 로그인 비밀번호를 잃었다");
+    }
+
+
+    private static LoginJudgment secondPassword() {
+        LoginJudgment second = mock(LoginJudgment.class);
+        LoginJudgment.Flow flow = mock(LoginJudgment.Flow.class);
+        when(second.flow()).thenReturn(flow);
+        when(flow.secondPassword()).thenReturn(true);
+        return second;
+    }
+
+
     @Test
     @DisplayName("보안 키패드를 끄고 같은 칸에 직접 친 로그인 비밀번호는 카드로 낸 아이디와 함께 저장한다")
     void sameFieldAfterKeypadIsSaved() {
@@ -1860,11 +1937,7 @@ class BrowserLoginsTest {
         typedOnScreen(key, "482913", "pin-field");
         assertThat(entry.captured.get()).as("판단 전에는 로그인 비밀번호로 본다").isNotNull();
 
-        LoginJudgment second = mock(LoginJudgment.class);
-        LoginJudgment.Flow flow = mock(LoginJudgment.Flow.class);
-        when(second.flow()).thenReturn(flow);
-        when(flow.secondPassword()).thenReturn(true);
-        entry.judgedPassword(second, asked);
+        entry.judgedPassword(secondPassword(), asked);
 
         assertThat(entry.captured.get()).isNull();
         assertThat(readUntilDone(key).notice()).isNull();

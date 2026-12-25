@@ -598,6 +598,10 @@ public class BrowserLogins {
             entry.refuse(moved.get());
             entry.dropHeld();
         }
+        if (filled.submitted()) {
+            // 넣은 뒤의 고리가 다음 화면을 판단하므로 그 전에 지운다. 뒤에 지우면 방금 본 2차 비밀번호 화면을 잊는다
+            entry.forgetSecondPassword();
+        }
         Judged judged = steps.afterFill(entry, filled);
         String answerKind = values.get("captcha").isPresent() ? "captcha" : values.get("answer").isPresent() ? "answer" : null;
         String submittedKind = answerKind != null ? answerKind : credentials ? "credentials" : values.get("code").isPresent() ? "code" : null;
@@ -640,7 +644,6 @@ public class BrowserLogins {
                 entry.lastFilled = Stream.of("username", "password").filter(kind -> values.get(kind).isPresent()).collect(Collectors.toUnmodifiableSet());
             }
             entry.forgetApproval();
-            entry.forgetSecondPassword();
         }
         return unfilled(entry, applied(entry, judged));
     }

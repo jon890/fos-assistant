@@ -2147,6 +2147,27 @@ class ProviderLoginsTest {
 
 
     @Test
+    @DisplayName("간편 로그인 계정에 아이디를 낸 직후의 판단이 2차 비밀번호 화면이라고 하면, 원격 화면에서 낸 PIN 을 저장 후보로 받지 않는다")
+    void secondPasswordJudgedWhileFollowingIsRemembered() {
+        String pin = ACCOUNT_LOGIN + "/pin";
+        answers.put(pin, "{\"login\": true, \"stage\": \"human\", \"secondPassword\": true, \"service\": \"provider\"}");
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username"), List.of()));
+        choose(LABEL);
+        onFormSubmit = () -> {
+            pages.put(POPUP, page(pin, List.of("password"), List.of()));
+            replaceTarget(POPUP, pin);
+        };
+        logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER), 41L);
+        LoginEntry entry = logins.entry(browser(OWNER), KEY).orElseThrow();
+
+        entry.capture(values("password", "482913"), judgeClock.instant(), entry.workingSite(), entry.working().loginHost());
+
+        assertThat(entry.captured.get()).isNull();
+        assertThat(entry.onlySecondPassword).as("PIN 이 저장 후보 검사까지 왔다").isTrue();
+    }
+
+
+    @Test
     @DisplayName("값이 틀려 다시 낸 뒤 인증번호 화면이면 인증번호 요청 단추는 한 번만 눌린다")
     void requestsCodeOnceAfterResubmit() {
         onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
