@@ -49,7 +49,7 @@ Control Plane 이 Memory 를 주입하는 자리가 여기다.
 | 위임 자식 | 부모의 `steer` 는 자식에게 가지 않는다. 자식이 도는 동안 받은 글은 자식이 끝난 뒤 부모에 들어간다. 자식에 넣는 경로는 Hermes 자체 화면 전용이다 |
 
 **Control Plane 은 기능이 켜진 사용자의 답이 도는 중 대화 주인이 입력창에 쓴 글을 판단한 뒤 그 대화의 루트 run 에 `steer` 로 보낸다.**
-`steer` 글이 원래 요청과 같은 사용자 권한으로 들어가므로 위임 결과, 도구 결과, 알림 줄, 카드 답은 보내지 않는다.
+`steer` 글이 원래 요청과 같은 사용자 권한으로 들어가므로 위임 결과, 도구 결과, 알림 줄, 카드 답은 보내지 않는다. 예외는 주문서 카드를 그만뒀다는 서버의 고정된 한 줄이다. 외부에서 읽은 글을 넣지 않고 대기 줄도 거치지 않는다([답 중 글 설계](../../../docs/features/chat/mid-turn-message/design.md#카드에서-그만둔-일-알리기)).
 200 이면 받음, 4xx, 5xx 면 거절, 응답이 없으면 받았는지 모르는 것으로 본다. 글은 넣기 전부터 Control Plane 의 대기 줄에 있고, 거절, `pending_steer`, 중단, 모름을 모두 대기 줄로 되돌린다. 중단한 결과에 `pending_steer` 가 있으면 그 글은 들어가지 않은 것으로 본다. 흐름은 [`docs/features/chat/mid-turn-message/design.md`](../../../docs/features/chat/mid-turn-message/design.md), 결정은 [ADR-20261116 / run-steer](../../../docs/adr/ADR-20261116-run-steer.md) 와 그 운영 결정을 대체한 [ADR-20261207 / mid-turn-intent](../../../docs/adr/ADR-20261207-mid-turn-intent.md) 가 갖는다.
 Control Plane 의 테스트 대역(`StubHermesRunsClient`)은 `steer` 결과와 `pending_steer` 를 낸다. E2E 의 가짜 Hermes(`test/e2e/fake-hermes`)도 steer 경로, `run.steered`, 완료와 중지 종료 사건의 `pending_steer` 를 낸다. 실행 조회에는 이 칸이 없다. 중지 때도 슬롯에 남은 글을 종료 사건으로 돌려준다. 지금 대기열 검사가 흔들리지 않게 steer 검사 입력으로 연 실행만 받고 나머지는 409 `run_not_accepting_steer` 로 거절한다. 실제 Hermes 는 도는 실행이면 모두 받는다.
 

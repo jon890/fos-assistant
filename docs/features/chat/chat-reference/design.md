@@ -26,7 +26,7 @@
 
 | 모듈 | 맡는 것 |
 | --- | --- |
-| `chat.reply` | 집은 것의 검사(`ReplyTargets`)와 실행 입력 구역(`ReplyInput`). `chat.turn.application` 이 클래스 상한(rule-75)에 닿아 있어 새 하위 기능으로 둔다([ADR-20261015 / package-layout](../../../../backend/docs/adr/ADR-20261015-package-layout.md)) |
+| `chat.reply` | 집은 것의 검사(`ReplyTargets`)와 실행 입력 구역(`ReplyInput`). `chat.turn.application` 이 클래스 상한(rule-70)에 닿아 있어 새 하위 기능으로 둔다([ADR-20261015 / package-layout](../../../../backend/docs/adr/ADR-20261015-package-layout.md)) |
 | `chat.turn` | 보내기 요청의 `reply` 를 받아 `chat.reply` 로 검사하고, 질문 줄에 칸을 적고, 실행 입력에 구역을 넣는다. 다시 만들기도 같은 길이다 |
 | `chat.conversation` | `ChatMessage` 의 세 칸과 이력 질의. 새 질의는 없다 |
 | `chat.attachment` | 이번 메시지의 사진, 집은 사진, 집은 그림 바이트를 한 `data:` 예산(`MAX_ENCODED_BYTES`)과 같은 디코딩 제한으로 넣는 메서드를 `AttachmentImages` 에 더한다. 지금의 `photos` 를 두 번 부르면 예산이 두 배가 되고 디코딩 제한을 비켜 간다. 줄이기는 패키지 안의 `AgentImageResizer` 를 쓴다 |

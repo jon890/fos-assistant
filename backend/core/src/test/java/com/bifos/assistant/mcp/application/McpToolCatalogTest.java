@@ -117,6 +117,15 @@ class McpToolCatalogTest {
 
 
     @Test
+    @DisplayName("맡은 에이전트가 늘 부르는 스킬 목록과 결과 보고는 안쪽 도구이고, 스킬 본문 읽기와 맡긴 답을 읽는 도구는 아니다")
+    void classifiesDelegatedRoutineToolsAsInternal() {
+        assertThat(McpCaptureJudge.INTERNAL_TOOLS)
+            .contains("skills_list", "mcp__fos_assistant__" + McpReportTool.NAME)
+            .doesNotContain("skill_view", "mcp__fos_assistant__agent_status", "mcp__fos_assistant__agent_stop");
+    }
+
+
+    @Test
     @DisplayName("도구 이름이 겹치지 않고 호출할 때마다 먼저 살펴보기의 현재 대기 상한을 읽는다")
     @SuppressWarnings("unchecked")
     void keepsUniqueNamesAndReadsCurrentWaitMaxAtEveryCall() {
@@ -142,7 +151,7 @@ class McpToolCatalogTest {
             new McpFileSpaceTools(null, null, null),
             new McpConnectorListTool(mock(ConnectorListing.class)),
             new McpTaskTools(mock(TaskRequests.class), null, new ServiceTimeProperties("Asia/Seoul")),
-            new McpFollowUpTools(null, null, null, null, null, null, null, null, new ServiceTimeProperties("Asia/Seoul"), null),
+            new McpFollowUpTools(null, null, null, null, null, null, null, null, new ServiceTimeProperties("Asia/Seoul"), null, null),
             new McpMemoryForgetTool(null, null, null, null),
             new McpKnowledgeTools(null, null, null, null),
             new McpServiceConnectTool(null, null, null, null, null, null, null, new McpBrowserRetries(), RESOURCES), new McpBrowserTurnWaitTool(null, null, null),
@@ -396,7 +405,7 @@ class McpToolCatalogTest {
             new McpFileSpaceTools(null, null, null),
             new McpConnectorListTool(mock(ConnectorListing.class)),
             new McpTaskTools(mock(TaskRequests.class), null, new ServiceTimeProperties("Asia/Seoul")),
-            new McpFollowUpTools(null, null, null, null, null, null, null, null, new ServiceTimeProperties("Asia/Seoul"), null),
+            new McpFollowUpTools(null, null, null, null, null, null, null, null, new ServiceTimeProperties("Asia/Seoul"), null, null),
             new McpMemoryForgetTool(null, null, null, null),
             new McpKnowledgeTools(null, null, null, null),
             new McpServiceConnectTool(null, null, null, null, null, null, null, new McpBrowserRetries(), RESOURCES), new McpBrowserTurnWaitTool(null, null, null),

@@ -75,7 +75,7 @@ export function StartScreenHeader({
  * 인사 위 가운데의 96px 비서 캐릭터와 지은 이름이다(docs/features/chat/assistant-presence/spec.md 의 REQ5, DECISION2, DECISION13).
  * 기본 모습으로 눈을 깜박인다. 캐릭터는 읽기 프로그램에 숨기고 이름은 보이는 글이다.
  *
- * <p>목록을 읽는 동안(`ready` 가 거짓)은 같은 높이의 빈 자리를 잡아 목록이 늦게 와도 인사와 입력창이 밀리지 않는다(rule-69).
+ * <p>목록을 읽는 동안(`ready` 가 거짓)은 같은 높이의 빈 자리를 잡아 목록이 늦게 와도 인사와 입력창이 밀리지 않는다(rule-61).
  * 이름 줄도 이름이 없을 때 같은 높이로 비워 두어, 이름을 지은 사용자와 짓지 않은 사용자의 입력창 자리가 같다.
  * 키보드가 올라온 동안과 세로가 낮은 화면에서는 `globals.css` 가 `data-start-assistant` 를 숨긴다(설계 DECISION8).
  */
