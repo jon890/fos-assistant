@@ -1175,6 +1175,7 @@ public class BrowserLogins {
         try {
             outcome = cards.save(entry);
             cards.saveClosed(entry);
+            cards.rememberMethod(entry);
         } finally {
             entry.notice = outcome.notice().orElse(null);
             entry.wipe();

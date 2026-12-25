@@ -1181,7 +1181,8 @@ public class LoginJudging {
         if (judgment.captcha() != null && !fields.isEmpty() && onWorkingTab(entry, entry.shownTab)) {
             fields.add("captcha");
         }
-        if (entry.progress.submitted().isPresent() && (wrong || cameBack(entry, fields))) {
+        // 원격 화면을 연 뒤면 카드로 낸 값의 결과인지 알 수 없어, 나중에 저장할 값을 버리지 않는다
+        if (!entry.screenUsed && entry.progress.submitted().isPresent() && (wrong || cameBack(entry, fields))) {
             entry.rejectUnfinished();
         }
         LoginCardState state = step(entry, formState, wrong ? LoginStep.WRONG : LoginStep.CREDENTIALS, fields, wrong ? "wrong" : null, null);

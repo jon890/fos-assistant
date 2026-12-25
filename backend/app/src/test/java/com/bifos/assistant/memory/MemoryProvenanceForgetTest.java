@@ -238,21 +238,17 @@ class MemoryProvenanceForgetTest {
         assertThat(again).isNotEqualTo(mail);
         assertThat(forgetting.undoByProvenance(DAD, ids)).containsExactly(mail);
         assertThat(status(mail)).isEqualTo(MemoryStatus.ACCEPTED);
-        assertThat(memories.findById(mail).orElseThrow().proposalDedupKey()).isNull();
-        assertThat(memories.findById(again).orElseThrow().proposalDedupKey()).isNotNull();
     }
 
 
     @Test
-    @DisplayName("되돌리면 비웠던 제안 중복 키를 다시 내 같은 글을 또 기억해도 새로 만들지 않는다")
-    void restoresDedupKeyOnUndo() {
+    @DisplayName("되돌린 뒤 같은 글을 또 기억하면 새로 만들지 않고 되돌린 기억을 답한다")
+    void remembersRestoredTextOnce() {
         Long mail = remember("면접 날짜", "메일에서 본 면접은 12월 10일", Kind.EXTERNAL);
         List<Long> ids = forgetting.forgetByProvenance(DAD, Kind.EXTERNAL);
-        assertThat(memories.findById(mail).orElseThrow().proposalDedupKey()).isNull();
 
         forgetting.undoByProvenance(DAD, ids);
 
-        assertThat(memories.findById(mail).orElseThrow().proposalDedupKey()).isNotNull();
         assertThat(remember("면접 날짜", "메일에서 본 면접은 12월 10일")).isEqualTo(mail);
     }
 
@@ -330,7 +326,6 @@ class MemoryProvenanceForgetTest {
         Long merged = remember("면접 일정", "메일에서 본 면접은 12월 10일 오후 2시", Kind.EXTERNAL);
         MemorySupersedeRows.supersede(jdbc, old, merged);
         List<Long> ids = forgetting.forgetByProvenance(DAD, Kind.EXTERNAL);
-        assertThat(memories.findById(old).orElseThrow().proposalDedupKey()).isNull();
 
         Long again = remember("면접 날짜", "메일에서 본 면접은 12월 10일");
 

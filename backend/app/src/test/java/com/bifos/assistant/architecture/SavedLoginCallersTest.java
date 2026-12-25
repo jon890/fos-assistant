@@ -11,25 +11,28 @@ import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.lang.ArchRule;
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
- * 받은 로그인 값의 저장({@link SavedLogins} 의 {@code save})을 저장 검사({@link LoginValueSaving})만 부르는지 본다. 다른 곳이 바로 부르면 금융 사이트의
+ * 받은 로그인 값의 저장({@link SavedLogins} 의 {@code save}, {@code saveUnfinished})을 저장 검사({@link LoginValueSaving})만 부르는지 본다. 다른 곳이 바로 부르면 금융 사이트의
  * 값이 저장될 수 있다(docs/features/connectors/card-statement/design.md 의 「지키는 규칙」).
  */
 @Tag("architecture")
 @DisplayName("로그인 값을 저장하는 곳")
 class SavedLoginCallersTest {
 
+    private static final Set<String> SAVES = Set.of("save", "saveUnfinished");
+
     private static final ArchRule ONLY_VALUE_SAVING_SAVES = noClasses()
         .that()
         .doNotBelongToAnyOf(LoginValueSaving.class, SavedLogins.class)
         .should()
-        .accessTargetWhere(describe("SavedLogins.save", access -> access instanceof JavaCall<?> && access.getTargetOwner().isEquivalentTo(SavedLogins.class)
-            && access.getTarget().getName().equals("save")))
-        .as("SavedLogins.save 는 LoginValueSaving 만 부른다");
+        .accessTargetWhere(describe("SavedLogins 의 저장", access -> access instanceof JavaCall<?> && access.getTargetOwner().isEquivalentTo(SavedLogins.class)
+            && SAVES.contains(access.getTarget().getName())))
+        .as("SavedLogins 의 저장은 LoginValueSaving 만 부른다");
 
 
     @Test

@@ -37,6 +37,7 @@ import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.notification.infra.NotificationRepository;
+import com.bifos.assistant.proactive.check.application.CheckReports;
 import com.bifos.assistant.proactive.check.domain.CheckReport;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
@@ -73,6 +74,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 커리어 에이전트의 매일 깨우기를 시계를 앞으로 돌려 여러 날 이어 돌린다. 이슈 #166 의 파일럿 검증이다.
@@ -147,6 +149,12 @@ class CareerDailyPilotTest {
 
     @Autowired
     ProactiveCheckRepository checks;
+
+    @Autowired
+    CheckReports reports;
+
+    @Autowired
+    TransactionTemplate transactions;
 
     @Autowired
     ChatMessageRepository messages;
@@ -236,9 +244,9 @@ class CareerDailyPilotTest {
         // 1일: 새 포지션을 찾는다.
         answerWith(command -> result(positionFindings(null)));
         ProactiveCheck first = wake(1);
-        assertThat(first.report()).as("1일 보고").isNotNull();
-        assertThat(first.report().announced()).as("1일 새 발견").hasSize(1);
-        assertThat(first.report().evidence()).containsExactly(POSITION_URL);
+        CheckReport firstReport = reports.of(first).orElseThrow();
+        assertThat(firstReport.announced()).as("1일 새 발견").hasSize(1);
+        assertThat(firstReport.evidence()).containsExactly(POSITION_URL);
         HermesRunCommand firstCommand = stub().received().getLast();
         assertThat(firstCommand.input()).contains("- 지난 살펴보기: 처음").contains("최근 보고에서 알린 것이 없다.");
         assertThat(firstCommand.instructions())
@@ -291,7 +299,7 @@ class CareerDailyPilotTest {
             .contains("- " + POSITION_KEY + " · ")
             .contains("그 뒤 사용자 메시지 1개");
         assertThat(thirdCommand.sessionId()).as("살펴보기마다 새 점검 자리의 session").isNotEqualTo(firstCommand.sessionId());
-        assertThat(third.report()).as("고른 것이 없으면 보고를 만들지 않는다").isNull();
+        assertThat(third.hasReport()).as("고른 것이 없으면 보고를 만들지 않는다").isFalse();
         assertThat(messagesOf(third)).as("3일은 답을 남기지 않는다").extracting(ChatMessage::role).doesNotContain(MessageRole.ASSISTANT);
 
         // 사용자가 Memory 제안을 받아들인다.
@@ -305,7 +313,7 @@ class CareerDailyPilotTest {
             .contains("- 지난 살펴보기: " + third.finishedAt())
             .contains("- 그 뒤 사용자가 기본 대화에 보낸 메시지: 0개")
             .contains("- Memory 문맥이 지난 살펴보기와 같은지: 바뀜");
-        assertThat(fourth.report()).isNull();
+        assertThat(fourth.hasReport()).isFalse();
         assertThat(messagesOf(fourth)).extracting(ChatMessage::role).doesNotContain(MessageRole.ASSISTANT);
 
         // 5일: 커리어 출처 장애는 무소식으로 숨기지 않는다.
@@ -314,7 +322,7 @@ class CareerDailyPilotTest {
         ChatMessage failure = lastMessage(fifth);
         assertThat(failure.role()).isEqualTo(MessageRole.ASSISTANT);
         assertThat(failure.content()).contains("**확인하지 못한 출처**").contains("CAREER\\_UNAVAILABLE");
-        assertThat(fifth.report()).as("장애를 알린 보고").isNotNull();
+        assertThat(fifth.hasReport()).as("장애를 알린 보고").isTrue();
 
         // 6일: 사용자가 끄면 발화도 Hermes 제출도 없다.
         schedules.update(owner, agent.code(), false, "08:30", SEOUL.getId());
@@ -329,13 +337,13 @@ class CareerDailyPilotTest {
         assertThat(all.stream().filter(check -> check.skippedReason() == null))
             .as("모델을 부른 깨우기")
             .hasSize(4);
-        assertThat(all.stream().filter(check -> check.report() != null))
+        assertThat(all.stream().filter(check -> check.hasReport()))
             .as("message surfaced count")
             .hasSize(2);
         assertThat(all.stream()
             .filter(check -> check.skippedReason() == null
                 && check.status() == CheckStatus.SUCCEEDED
-                && check.report() == null))
+                && !check.hasReport()))
                     .as("silence count")
                     .hasSize(2);
         assertThat(all.stream().flatMap(check -> messagesOf(check).stream()).filter(message -> message.role() == MessageRole.ASSISTANT))
@@ -410,11 +418,11 @@ class CareerDailyPilotTest {
         ProactiveCheck check = ProactiveCheck.started(userId, agentId, conversationId, CheckTrigger.SCHEDULED, false, ENABLED_AT);
         check.succeed(
             CheckOutcome.FINDINGS,
-            new CheckReport(List.of("새 포지션"), List.of(), List.of(POSITION_URL), List.of(), List.of()),
             0,
             0,
             ENABLED_AT.plusSeconds(60));
         ProactiveCheck saved = checks.save(check);
+        transactions.executeWithoutResult(status -> checks.recordReport(saved.id(), "{}", null));
         createdChecks.add(saved.id());
         return saved;
     }

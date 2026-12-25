@@ -66,6 +66,7 @@ const BOUND = {
   removed: false,
   skippedSkills: [],
   installStalled: false,
+  preparing: false,
 };
 
 const READY = {
@@ -200,9 +201,18 @@ test("쓸 수 없는 연결은 상태에 맞는 머리 글과 까닭을 보이�
   for (const [name, connection, title, reason] of [
     [
       "반영하는 중",
-      { ...READY, bindings: [{ ...BOUND, status: "PENDING" }] },
+      {
+        ...READY,
+        bindings: [{ ...BOUND, status: "PENDING", preparing: true }],
+      },
       "곧 할 수 있는 일",
       "몇 분 안에 쓸 수 있어요.",
+    ],
+    [
+      "확인하지 못한 채 멈춤",
+      { ...READY, bindings: [{ ...BOUND, status: "PENDING" }] },
+      "지금은 할 수 없는 일",
+      "쓸 수 있는지 확인하지 못했어요. 「연결 다시 확인」 을 눌러 주세요.",
     ],
     [
       "반영 실패",

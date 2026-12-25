@@ -4,6 +4,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
 import com.bifos.assistant.browser.domain.BrowserLoginLink;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeRun;
 import com.bifos.assistant.browser.login.application.port.LoginJudgeRuns;
@@ -80,7 +81,15 @@ final class JudgeDoubles {
 
     /** 작업 지식에 저장하지 않음 표시가 없는 저장 검사다. */
     static LoginValueSaving saving(SavedLogins saved) {
+        lateSaves(saved);
         return new LoginValueSaving(saved, site -> false);
+    }
+
+
+    /** 로그인하지 못한 값의 늦은 저장도 {@code save} 의 확인 안 됨으로 보이게 한다. 저장했는지와 저장하지 않았는지를 한 메서드로 본다. */
+    static void lateSaves(SavedLogins saved) {
+        when(saved.saveUnfinished(any(), any(), any(), any(), any())).thenAnswer(call -> saved.save(call.getArgument(0), call.getArgument(1),
+            call.getArgument(2), call.getArgument(3), SavedLoginStatus.UNVERIFIED));
     }
 
 

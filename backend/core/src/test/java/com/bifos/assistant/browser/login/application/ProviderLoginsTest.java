@@ -13,6 +13,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.never;
@@ -41,10 +42,12 @@ import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
 import com.bifos.assistant.browser.login.application.dto.SavedLoginTarget;
 import com.bifos.assistant.browser.login.domain.JudgeSlot;
 import com.bifos.assistant.browser.login.domain.LoginJudgmentReader;
+import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.ReloginOrder;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import com.bifos.assistant.browser.login.domain.LoginJudgment.ValueSaving;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
 import com.bifos.assistant.browser.login.infra.BrowserLoginSiteDisplayRepository;
 import com.bifos.assistant.browser.login.infra.BrowserSavedLoginRepository;
@@ -78,6 +81,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.InOrder;
 import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.JsonNode;
@@ -2336,6 +2340,26 @@ class ProviderLoginsTest {
         assertThat(done.step()).isEqualTo(LoginStep.DONE);
         assertThat(typed).contains(LOGIN_TAB + ":local-pass").doesNotContain(LOGIN_TAB + ":" + USER);
         assertThat(savedPasswords).containsOnlyKeys("momo-id.net").containsEntry("momo-id.net", SECRET);
+    }
+
+
+    @Test
+    @DisplayName("사이트 자체 로그인이 거부된 뒤 간편 로그인으로 끝나면 거부된 값을 먼저 확인 안 됨으로 저장하고 방식을 나중에 기록해, 간편 로그인 방식이 남는다")
+    void recordsMethodAfterUnfinishedValues() {
+        when(saved.savesFor(eq(OWNER), anyString())).thenReturn(true);
+        popupReturnedToSite();
+        LoginEntry entry = logins.entry(browser(OWNER), KEY).orElseThrow();
+        entry.noteValueSaving("www.shop.example.com", LoginJudgment.notLogin().withValueSaving(ValueSaving.ALLOWED));
+        entry.keepUnfinished("example.com", "www.shop.example.com", USER.getBytes(StandardCharsets.UTF_8), SECRET.getBytes(StandardCharsets.UTF_8),
+            judgeClock.instant());
+
+        closePopup(POPUP);
+        loginTabReturns();
+        assertThat(card().step()).isEqualTo(LoginStep.DONE);
+
+        InOrder order = inOrder(saved);
+        order.verify(saved).saveUnfinished(eq(OWNER), eq("example.com"), eq("www.shop.example.com"), any(), any());
+        order.verify(saved).rememberProvider(eq(OWNER), eq("example.com"), anyString(), any());
     }
 
 

@@ -6,6 +6,7 @@ import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.application.PrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.conversation.application.ConversationEntry;
+import com.bifos.assistant.chat.conversation.domain.type.TextSource;
 import com.bifos.assistant.chat.nextturn.application.SkillDelegationQuestions;
 import com.bifos.assistant.chat.nextturn.application.dto.SkillDelegationQuestion;
 import com.bifos.assistant.chat.turn.application.dto.DelegatedSkillCommand;
@@ -115,8 +116,9 @@ public class SkillDelegations {
      * @param conversationId 이어 쓸 대화. 없으면 기본 대화
      * @param agentCode 맡을 에이전트. 글의 에이전트 이름이 그사이 바뀌어도 이 코드로 정한다
      * @param text {@code /<에이전트 이름> · <스킬> [나머지]}
+     * @param source 글을 누가 만들었는가
      */
-    public SkillDelegationStarted delegate(CurrentUser user, Long conversationId, String agentCode, String text) {
+    public SkillDelegationStarted delegate(CurrentUser user, Long conversationId, String agentCode, String text, TextSource source) {
         DelegatedSkillCommand command = DelegatedSkillCommand.parse(text)
             .orElseThrow(() -> new ApiException(ErrorCode.VALIDATION_FAILED, "the text must start with /<agent> · <skill>"));
         if (conversationId != null) {
@@ -128,7 +130,7 @@ public class SkillDelegations {
         }
         requireSkill(agent, command);
         // 자리가 없어도 거절하지 않고 하위 작업 하나인 일로 줄을 선다(docs/features/agent/multi-task-card/design.md 의 「맡기는 도구」)
-        SkillDelegationQuestion question = questions.ask(user, conversationId, text);
+        SkillDelegationQuestion question = questions.ask(user, conversationId, text, source);
         Long workId;
         try {
             workId = scheduler.create(user.id(), question.conversation().id(), null, question.messageId(), "skill:" + question.messageId(),

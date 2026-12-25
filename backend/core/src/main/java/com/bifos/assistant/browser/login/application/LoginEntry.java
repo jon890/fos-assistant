@@ -287,6 +287,11 @@ final class LoginEntry {
     /** @param at 사람이 그 값을 낸 때. 그 뒤에 바뀐 저장값은 덮지 않는다 */
     record Unfinished(String host, LoginCredentials values, Instant at) {
 
+        private boolean holds(byte[] name, byte[] secret) {
+            return Arrays.equals(values.username(), name) && Arrays.equals(values.password(), secret);
+        }
+
+
         @Override
         public String toString() {
             return "Unfinished[값 숨김]";
@@ -608,16 +613,26 @@ final class LoginEntry {
     }
 
 
-    /** 그 사이트에서 받아 낸 값으로 로그인하지 못했다. 사본을 나중에 저장할 값으로 쥔다. 같은 사이트에서 앞서 쥔 값은 지운다. */
+    /** 그 사이트에서 받아 낸 값으로 로그인하지 못했다. 사본을 나중에 저장할 값으로 쥔다. 같은 사이트에서 앞서 쥔 값은 지우고, 이미 쥔 값이면 그대로 둔다. */
     void keepUnfinished(String site, String host, byte[] name, byte[] secret, Instant now) {
+        if (keepsSame(site, name, secret)) {
+            return;
+        }
         dropUnfinished(site);
         unfinished.put(LoginSites.key(site), new Unfinished(host, new LoginCredentials(name.clone(), secret.clone()), receivedAt != null ? receivedAt : now));
     }
 
 
-    /** 판단 전 카드로 받아 쥔 값을 넣을 수 없는 화면을 만났다. 아이디와 비밀번호가 다 있으면 나중에 저장할 값으로 쥔다. 이미 쥔 값을 다시 넣던 중이면 그대로 둔다. */
+    /** 이미 쥔 그 값인가. 같은 값을 사람이 나중에 다시 냈으면 받은 때가 달라 거짓이다. */
+    boolean keepsSame(String site, byte[] name, byte[] secret) {
+        Unfinished kept = unfinished.get(LoginSites.key(site));
+        return kept != null && kept.holds(name, secret) && (receivedAt == null || receivedAt.equals(kept.at()));
+    }
+
+
+    /** 판단 전 카드로 받아 쥔 값을 넣을 수 없는 화면을 만났다. 아이디와 비밀번호가 다 있으면 나중에 저장할 값으로 쥔다. */
     void keepHeld(Instant now) {
-        if (!keepsUnverified() && holdsCredentials(site)) {
+        if (holdsCredentials(site)) {
             keepUnfinished(site, tab.loginHost(), heldUsername, heldPassword, now);
         }
     }
@@ -651,7 +666,7 @@ final class LoginEntry {
     void rejectUnfinished() {
         String site = valuesSite != null ? valuesSite : workingSite();
         Unfinished kept = unfinished.get(LoginSites.key(site));
-        if (kept != null && Arrays.equals(kept.values().password(), password) && Arrays.equals(kept.values().username(), username)) {
+        if (kept != null && kept.holds(username, password)) {
             dropUnfinished(site);
         }
     }

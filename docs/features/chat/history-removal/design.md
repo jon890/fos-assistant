@@ -127,7 +127,7 @@ Hermes session 은 살펴보기마다 새로 연다. 같은 session 을 `session
 
 **규칙을 남기고 열쇠만 바꾼다.** 그 사용자와 에이전트의 `MANUAL`, `SCHEDULED` 보고 가운데 열지 않은 것이 있으면 매일 깨우기를 `UNREAD_REPORT` 로 건너뛴다.
 
-열지 않은 보고는 사용자가 기본 대화의 이력을 읽거나 거기에 보내면 모두 연 것이 된다(`CheckReportReadMarker.markAllRead`, 지금 동작). 요약 줄이 기본 대화에 남으므로 기본 대화를 연 것을 요약 줄을 본 것으로 본다. 이것으로 스펙 DECISION12 의 "기본 대화의 알림 줄 기준으로 다시 정한다" 를 닫는다.
+열지 않은 보고는 사용자가 기본 대화의 이력을 읽거나 거기에 보내면 모두 연 것이 된다(`CheckReports.markAllRead`, 지금 동작). 요약 줄이 기본 대화에 남으므로 기본 대화를 연 것을 요약 줄을 본 것으로 본다. 이것으로 스펙 DECISION12 의 "기본 대화의 알림 줄 기준으로 다시 정한다" 를 닫는다.
 
 남는 틈이 하나 있다. 기본 대화를 열어 둔 채 요약 줄을 SSE 로만 받으면 이력을 다시 읽지 않아 보고가 열지 않은 채로 남고, 다음 날 깨우기가 건너뛰어질 수 있다. 화면이 알림 줄을 받았을 때 읽음을 알릴지는 구현 계획에서 정함. 건너뛰어도 사용자가 기본 대화를 한 번 다시 열면 풀린다.
 
@@ -243,7 +243,7 @@ PR1 이 운영 코드 변경 줄 상한을 넘으면 웹 절을 먼저 떼어 PR
 | [먼저 살펴보기 README](../../proactive/proactive/flow.md) | PR1 | "요구" 의 점검 대화 줄, "점검 대화", "Control Plane 지시", "대화에 남는 것", "끝날 때", "매일 깨우기" 의 열지 않은 보고 |
 | [기본 대화 하나 스펙](../single-chat-ui/spec.md) | PR2 | REQ2 와 DECISION22 를 이 기능이 대체한다는 줄 |
 | [`docs/features/chat/chat/README.md`](../chat/README.md) | PR2 | "대화 목록" 과 지난 대화 화면의 절 |
-| [ADR-20261008 / conversation-purge](../../../../backend/docs/adr/ADR-20261008-conversation-purge.md) | 바꾸지 않는다 | 정리 작업의 규칙은 그대로다. 보고 본문을 남기는 공백은 다음 살펴보기의 중복 판정이 그 본문을 읽으므로 그대로 둔다 |
+| [ADR-20261008 / conversation-purge](../../../../backend/docs/adr/ADR-20261008-conversation-purge.md) | 바꾸지 않는다 | 정리 작업의 규칙은 그대로다. 시스템이 닫은 `CHECK_RUN` 자리의 보고 본문은 다음 살펴보기의 중복 판정이 읽으므로 암호문으로 남긴다. 사용자가 대화를 지우면 그 보고 본문은 함께 지운다 |
 
 ## 결정
 

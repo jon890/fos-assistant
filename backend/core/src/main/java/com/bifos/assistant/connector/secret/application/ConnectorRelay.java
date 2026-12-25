@@ -54,10 +54,12 @@ public class ConnectorRelay {
     private final ConnectorCredentials credentials;
     private final RemoteMcpTransport transport;
     private final TransactionTemplate transactions;
+    private final RelayConnectSignals signals;
 
 
     public ConnectorRelay(ConnectorRelayTokens tokens, ConnectorBindingRepository bindings, ConnectorCatalogCache catalog,
-        ConnectorCredentials credentials, RemoteMcpTransport transport, PlatformTransactionManager transactionManager) {
+        ConnectorCredentials credentials, RemoteMcpTransport transport, PlatformTransactionManager transactionManager,
+        RelayConnectSignals signals) {
         this.tokens = tokens;
         this.bindings = bindings;
         this.catalog = catalog;
@@ -65,6 +67,7 @@ public class ConnectorRelay {
         this.transport = transport;
         this.transactions = new TransactionTemplate(transactionManager);
         this.transactions.setReadOnly(true);
+        this.signals = signals;
     }
 
 
@@ -117,6 +120,9 @@ public class ConnectorRelay {
             return call(target, request, (ObjectNode)message, relaySession);
         }
         if (relaySession) {
+            if ("tools/list".equals(method) && id != null && target.cached() != null) {
+                signalListed(target);
+            }
             return cachedAnswer(target, method, id).orElseGet(() -> id == null ? RelayAnswer.status(202)
                 : json(error(id, -32601, "Method not found"), request.sessionId()));
         }
@@ -124,13 +130,31 @@ public class ConnectorRelay {
         if ((answer.status() == 401 || answer.status() == 403) && CACHED.contains(method) && id != null && target.cached() != null) {
             closeQuietly(answer);
             String session = "initialize".equals(method) ? RELAY_SESSION + random() : request.sessionId();
+            if ("initialize".equals(method)) {
+                signals.opened(target.bindingId());
+            } else if ("tools/list".equals(method)) {
+                signalListed(target);
+            }
             return cachedAnswer(target, method, id).map(found -> new RelayAnswer(200, found.contentType(), session, found.body(), null))
                 .orElseThrow();
         }
         if ("tools/list".equals(method) && id != null && answer.status() / 100 == 2 && answer.stream() != null) {
             return listed(target, answer, id);
         }
+        if ("initialize".equals(method) && id != null && answer.status() / 100 == 2) {
+            signals.opened(target.bindingId());
+        }
         return answer;
+    }
+
+
+    /** gateway 가 도구 목록까지 받았다고 알린다. 알리지 못해도 답은 보낸다. 그때는 반영 예정 시각까지 기다린다. */
+    private void signalListed(Target target) {
+        try {
+            signals.listed(target.bindingId());
+        } catch (RuntimeException ex) {
+            log.warn("connector-relay signal failed binding={} reason={}", target.bindingId(), ex.getClass().getSimpleName());
+        }
     }
 
 
@@ -140,6 +164,7 @@ public class ConnectorRelay {
             JsonNode response = RemoteMcpTransport.message(reply, id.asString());
             if (response.path("result").isObject()) {
                 openSchemas((ObjectNode)response.get("result"));
+                signalListed(target);
             }
             return json(response, answer.sessionId());
         } catch (RemoteMcpFailure ex) {

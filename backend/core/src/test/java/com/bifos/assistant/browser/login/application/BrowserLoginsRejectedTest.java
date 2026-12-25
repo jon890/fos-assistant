@@ -630,6 +630,37 @@ class BrowserLoginsRejectedTest {
     }
 
 
+    @ParameterizedTest
+    @ValueSource(strings = {"opened", "wrong"})
+    @DisplayName("거부된 뒤 원격 화면을 열기만 하고 로그인 칸으로 돌아오거나 화면에서 낸 다른 값이 틀려도, 앞서 거부된 값은 카드가 닫힐 때 저장한다")
+    void screenKeepsRejectedValues(String screen) {
+        UUID key = UUID.randomUUID();
+        submitted(key, screen(5, SITE_TEXT, false), REJECTED);
+        logins.screen(browser(OWNER), key, STUCK, ORIGIN);
+        LoginEntry entry = logins.entry(browser(OWNER), key).orElseThrow();
+        when(elements.digest(browser(OWNER), "LOGIN1")).thenReturn(Optional.of(screen(31, null, false)));
+        boolean wrong = "wrong".equals(screen);
+        judge.answer.set(wrong ? "{\"login\": true, \"stage\": \"wrong\", \"username\": 1, \"passwordField\": 2}" : CREDENTIALS);
+        if (wrong) {
+            entry.watch = () -> {
+            };
+            entry.capture(values("username", USER, "password", "other-secret"), now, entry.site, tab.loginHost());
+            logins.done(browser(OWNER), key);
+            assertThat(entry.captured.get()).as("화면에서 낸 틀린 값은 버린다").isNull();
+        } else {
+            // 첫 읽기가 바뀐 화면의 판단을 부르고 다음 읽기가 그 결과를 보인다
+            logins.view(browser(OWNER), key, STUCK, ORIGIN);
+            now = now.plusSeconds(1);
+            assertThat(logins.view(browser(OWNER), key, STUCK, ORIGIN).fields()).containsExactly("username", "password");
+        }
+
+        assertThat(entry.unfinished().values()).singleElement()
+            .satisfies(kept -> assertThat(new String(kept.values().password(), StandardCharsets.UTF_8)).isEqualTo(SECRET));
+        logins.end(key, false);
+        assertThat(savedStatuses).containsExactly(SavedLoginStatus.UNVERIFIED);
+    }
+
+
     @Test
     @DisplayName("제출한 칸으로 돌아온 뒤 원격 화면을 열었으면, 화면에서 아무것도 내지 않고 돌아와도 사이트가 받지 않았다는 안내를 달지 않는다")
     void cameBackAfterScreenHasNoRefusal() {

@@ -1,6 +1,7 @@
 package com.bifos.assistant.orchestration.presentation;
 
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
+import com.bifos.assistant.chat.conversation.domain.type.TextSource;
 import com.bifos.assistant.shared.web.OpensRun;
 import com.bifos.assistant.orchestration.application.SkillDelegations;
 import com.bifos.assistant.orchestration.presentation.SkillDelegationDtos.SkillDelegationRequest;
@@ -46,6 +47,7 @@ public class SkillDelegationController {
     public SkillDelegationResponse delegate(@Valid @RequestBody SkillDelegationRequest request) {
         CurrentUser user = currentUser.require();
         Long conversationId = request.conversationId() == null ? null : access.requireOwnId(user, request.conversationId());
-        return SkillDelegationResponse.from(delegations.delegate(user, conversationId, request.agentCode(), request.text()));
+        return SkillDelegationResponse.from(delegations.delegate(user, conversationId, request.agentCode(), request.text(),
+            TextSource.of(null, request.button())));
     }
 }

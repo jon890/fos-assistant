@@ -400,13 +400,21 @@ public class LoginCards {
             return;
         }
         String site = valuesSite(entry);
-        boolean keep = !entry.newPassword && entry.username != null && entry.username.length > 0 && saving.savable(entry, site);
+        boolean whole = !entry.newPassword && entry.username != null && entry.username.length > 0;
+        if (whole && entry.keepsSame(site, entry.username, entry.password) && entry.saving.allowed(site)) {
+            // 카드를 되풀이해 읽었다. 이미 쥔 값이고 그사이 저장하지 말라는 답도 없었다
+            return;
+        }
+        boolean keep = whole && saving.savable(entry, site);
         log.info("card login rejected values site={} kept={}", entry.site, keep);
         if (keep) {
             entry.keepUnfinished(site, valuesHost(entry), entry.username, entry.password, clock.instant());
             return;
         }
-        entry.dropUnfinished(site);
+        if (whole) {
+            // 저장하지 않을 사이트다. 새 비밀번호처럼 줄에 저장할 수 없는 값이 거부됐을 때는 앞서 쥔 값을 남긴다
+            entry.dropUnfinished(site);
+        }
         if (entry.provider != null && entry.provider.isAccount(entry.valuesSite)) {
             // 거부된 값과 같은 계정 사이트에서 앞서 받은 값도 남기지 않는다
             entry.provider.row(entry.valuesSite).wipe();
@@ -425,13 +433,9 @@ public class LoginCards {
     void saveClosed(LoginEntry entry) {
         entry.unfinished().forEach((site, kept) -> {
             try {
-                if (savedLogins.changedSince(entry.userId, site, kept.at())) {
-                    log.info("card login closed values not saved site={} reason=changed", site);
-                    return;
-                }
-                SaveOutcome outcome = saving.save(entry, site, kept.host(),
-                    new LoginCredentials(kept.values().username().clone(), kept.values().password().clone()), SavedLoginStatus.UNVERIFIED);
-                log.info("card login closed values saved unverified site={} outcome={}", site, outcome);
+                SaveOutcome outcome = saving.saveUnfinished(entry, site, kept.host(),
+                    new LoginCredentials(kept.values().username().clone(), kept.values().password().clone()), kept.at());
+                log.info("card login closed values site={} outcome={}", site, outcome);
             } catch (RuntimeException ex) {
                 log.warn("card login unverified save failed site={} cause={}", site, FailureCause.trace(ex));
             } finally {
@@ -442,7 +446,7 @@ public class LoginCards {
 
 
     /**
-     * 끝난 로그인을 저장한다. 간편 로그인으로 끝났으면 방식을 기록한다. 저장이 실패해도 던지지 않는다. 메시지에 값은 없다. 비밀번호를 사이트에 넣고
+     * 끝난 로그인의 값을 저장한다. 저장이 실패해도 던지지 않는다. 메시지에 값은 없다. 비밀번호를 사이트에 넣고
      * 제출하지 않고 판단 전 카드로 받아 쥔 값으로 저장하면(쿠키로 이미 로그인된 화면, 원격 화면으로 마친 로그인) 그 값으로 로그인한 적이 없어 확인 안
      * 됨이다(스펙 DECISION112).
      */
@@ -460,11 +464,6 @@ public class LoginCards {
                         savedLogins.recordValuesUsed(entry.userId, row.site);
                     }
                 }
-            }
-            if (entry.provider != null && entry.provider.viaAccount()) {
-                // 간편 로그인으로 끝났다. 사이트 줄에 방식을 기록한다(설계 「PR7 로그인 방식 저장」)
-                boolean typed = entry.provider.returned != null ? entry.provider.typed() : entry.provider.typed() || entry.submits > 0 || entry.username != null;
-                savedLogins.rememberProvider(entry.userId, entry.site, entry.tab.loginHost(), entry.provider.method(typed));
             }
             if (entry.provider == null) {
                 // 판단 전 카드로 받은 값은 빈 저장 후보에만 채운다. 사이트가 아이디를 기억해 비밀번호만 제출한 로그인도 받은 아이디로 저장한다
@@ -486,6 +485,23 @@ public class LoginCards {
             // 저장이 실패해도 로그인 탭과 잠금은 놓는다
             log.warn("card login save failed site={} cause={}", entry.site, FailureCause.trace(ex));
             return SaveOutcome.UNAVAILABLE;
+        }
+    }
+
+
+    /**
+     * 간편 로그인으로 끝났으면 사이트 줄에 방식을 기록한다(설계 「PR7 로그인 방식 저장」). 값을 저장하면 그 줄의 방식이 사이트 자체 아이디로 바뀌므로, 로그인하지 못한
+     * 값까지 저장한 뒤({@link #saveClosed}) 부른다. 기록이 실패해도 던지지 않는다.
+     */
+    void rememberMethod(LoginEntry entry) {
+        if (entry.provider == null || !entry.provider.viaAccount()) {
+            return;
+        }
+        try {
+            boolean typed = entry.provider.returned != null ? entry.provider.typed() : entry.provider.typed() || entry.submits > 0 || entry.username != null;
+            savedLogins.rememberProvider(entry.userId, entry.site, entry.tab.loginHost(), entry.provider.method(typed));
+        } catch (RuntimeException ex) {
+            log.warn("card login method save failed site={} cause={}", entry.site, FailureCause.trace(ex));
         }
     }
 
