@@ -3483,7 +3483,6 @@ test(
   },
 );
 
-
 test(
   "결제하기 링크가 단추처럼 동작하면 제목이 일반 글이어도 쿠폰과 결제 수단, 동의 칸을 함께 잠근다",
   { skip: !process.env.TEST_CHROMIUM },

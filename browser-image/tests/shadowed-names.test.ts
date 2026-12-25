@@ -288,7 +288,6 @@ test(
   },
 );
 
-
 test(
   "읽은 뒤에 붙은 양식의 shadow DOM 비밀번호 칸이 글자로 바뀌면 칸 이름이 nodeType 이어도 사진을 찍지 않는다",
   { skip: !process.env.TEST_CHROMIUM, timeout: 30_000 },
