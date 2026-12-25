@@ -222,8 +222,9 @@ class PaymentHeldLookupTest {
         ActionHandoff ended = closed(ends);
         when(ended.at()).thenReturn(NOW.plusSeconds(60));
         flow(SECOND, orderSheet().withPhase(PaymentPhase.STOPPED), ended);
+        ConnectorAction second = actions.findById(SECOND).orElseThrow();
         ConnectorAction third = root(13L);
-        when(actions.findPaymentRoots(OWNER, CONVERSATION)).thenReturn(List.of(third, actions.findById(SECOND).orElseThrow(), first));
+        when(actions.findPaymentRoots(OWNER, CONVERSATION)).thenReturn(List.of(third, second, first));
         flow(13L, orderSheet(), ActionHandoff.open(HandoffNeed.PAYMENT, "TAB", ends));
         assertThat(held(first, ends.plusSeconds(1))).as("화면을 하나 더 넘김").isFalse();
     }
