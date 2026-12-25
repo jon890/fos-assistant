@@ -12,8 +12,9 @@ import java.util.List;
  * (docs/features/agent/multi-task-card/design.md 의 「플러그인 카드 기다림과 단계 보기(2026-12-07)」)
  * @param picked 기준 실행 뒤에 사람이 고르기 카드에서 골랐다. 답하지 않은 질문이 남아 있어도 고른 것으로 이어 간다
  * (docs/features/agent/delegated-ask/design.md 의 「고르기 카드와 겹친 질문」)
+ * @param purchaseChosen 넘길 글에 결제까지 맡긴 마지막 선택이 있다. 답하지 않은 질문을 알리는 글이 이 구매의 결제와 다른 일을 나눠 적는다
  */
-public record SubtaskWaitState(boolean human, boolean executing, List<String> inputs, boolean timedOut, boolean picked) {
+public record SubtaskWaitState(boolean human, boolean executing, List<String> inputs, boolean timedOut, boolean picked, boolean purchaseChosen) {
 
 
     public static final SubtaskWaitState NONE = new SubtaskWaitState(false, false, List.of());
@@ -24,7 +25,7 @@ public record SubtaskWaitState(boolean human, boolean executing, List<String> in
 
 
     public SubtaskWaitState(boolean human, boolean executing, List<String> inputs) {
-        this(human, executing, inputs, false, false);
+        this(human, executing, inputs, false, false, false);
     }
 
 

@@ -176,6 +176,12 @@ class ChoiceCards {
     }
 
 
+    /** 사람이 결제까지 맡기는 마지막 선택을 마쳤는가. 주문서 준비만 맡긴 선택과 조건 조회는 아니다. */
+    static boolean purchaseChosen(ProductOffer row, LastChoice choice) {
+        return row.bindingId() == null && choice.lookupId() == null && "BUY".equals(choice.intent());
+    }
+
+
     String resume(ProductOffer row, LastChoice choice) {
         var item = choice.selection();
         var listing = listing(row);
@@ -206,7 +212,7 @@ class ChoiceCards {
             data.put("intent", choice.intent()).put("orderTotalKrw", choice.price().orderTotalKrw()).put("chargeKrw", choice.price().chargeKrw());
             choice.terms().cards().stream().filter(card -> card.id().equals(item.cardId())).findFirst().ifPresent(card -> data.put("card", card.label()));
             data.put("destination", choice.terms().destination());
-            instruction = row.bindingId() == null && "BUY".equals(choice.intent())
+            instruction = purchaseChosen(row, choice)
                 ? "사람이 마지막 선택을 마쳤다. 상품과 판매처, 옵션, 수량, 배송지, 카드와 포인트를 주문서와 비교한다. "
                     + "표기가 달라도 같은 주문이면 진행한다. 명백히 다른 상품이나 옵션이면 제출하지 말고 사람에게 다시 묻는다. "
                     + "submission의 quantity는 실제 주문 수량, options는 화면 표기, matchedOptions는 실제 확인한 옵션을 받은 options 이름에 대응시킨 목록이다. "

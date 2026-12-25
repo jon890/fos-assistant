@@ -49,6 +49,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -79,8 +80,11 @@ public class DelegatedAsks implements WaitingAsksSource {
     /** 고르기 카드에서 먼저 골라 이어 갈 때, 아직 답이 없는 질문 앞에 둔다. 무엇이 정해졌고 무엇을 다시 물을지는 모델이 정한다. */
     static final String UNANSWERED_HEADER = "사람이 고르기 카드에서 먼저 골라 일을 이어 간다. 아래 질문에는 아직 답하지 않았다. 카드에서 고른 것으로 정해진 질문은 다시 묻지 않는다. "
         + "나머지는 질문 카드에 열려 있고, 답하면 다음에 이어 갈 때 받는다. 답이 필요 없는 일을 먼저 한다. 그 답이 없으면 더 할 수 없을 때만 그 질문을 ask_user 로 다시 올리고 이 실행을 끝낸다. "
-        + "다시 올리면 앞 질문은 닫힌다. 답하지 않은 것을 허락으로 보지 않는다. 결제, 보내기, 지우기, 바깥 서비스에 저장하기를 묻던 질문이면 답을 받기 전에는 하지 않는다. "
-        + "구매 승인은 카드의 마지막 선택만 받는다.";
+        + "다시 올리면 앞 질문은 닫힌다. 답하지 않은 것을 허락으로 보지 않는다. 구매 승인은 카드의 마지막 선택만 받는다. ";
+    /** 사람이 아직 마지막 선택을 마치지 않았을 때 {@link #UNANSWERED_HEADER} 뒤에 둔다. */
+    static final String CONFIRM_FIRST = "결제, 보내기, 지우기, 바깥 서비스에 저장하기를 묻던 질문이면 답을 받기 전에는 하지 않는다.";
+    /** 결제까지 맡긴 마지막 선택으로 이어 갈 때 {@link #UNANSWERED_HEADER} 뒤에 둔다. 함께 넘기는 주문 제출 지시와 어긋나지 않게 이 구매의 결제만 뺀다. */
+    static final String CONFIRM_OTHERS_FIRST = "이 구매의 결제 확인은 카드의 마지막 선택으로 끝났다. 보내기, 지우기, 바깥 서비스에 저장하기와 다른 결제는 답을 받기 전에 하지 않는다.";
 
     private final DelegatedAskRepository asks;
     private final DelegatedSubtaskRepository subtasks;
@@ -286,7 +290,7 @@ public class DelegatedAsks implements WaitingAsksSource {
         if (!answered.isEmpty()) {
             inputs.add(answered);
         }
-        return new SubtaskWaitState(base.human() || open, base.executing(), inputs, base.timedOut(), base.picked());
+        return new SubtaskWaitState(base.human() || open, base.executing(), inputs, base.timedOut(), base.picked(), base.purchaseChosen());
     }
 
 
@@ -301,8 +305,12 @@ public class DelegatedAsks implements WaitingAsksSource {
     }
 
 
-    /** 답하지 않은 채 지나온 질문을 이어 가는 실행에 알리는 글이다. 없으면 빈 글이다. 질문 글은 손자가 쓴 것일 수 있어 감싼다. */
-    String unansweredInput(DelegatedSubtask subtask, Instant since) {
+    /**
+     * 답하지 않은 채 지나온 질문을 이어 가는 실행에 알리는 글이다. 없으면 빈 글이다. 질문 글은 손자가 쓴 것일 수 있어 감싼다.
+     *
+     * @param purchaseChosen 결제까지 맡긴 마지막 선택으로 이어 가는가. 알릴 질문이 있을 때만 읽는다
+     */
+    String unansweredInput(DelegatedSubtask subtask, Instant since, BooleanSupplier purchaseChosen) {
         // 이 실행은 이제 시작하므로 기준 실행까지 올린 질문은 모두 지나온 것이다
         String questions = current(subtask).stream()
             .filter(row -> row.getAnsweredAt() == null && since != null && askedInSucceededRun(subtask, row))
@@ -311,7 +319,10 @@ public class DelegatedAsks implements WaitingAsksSource {
             .flatMap(content -> content.questions().stream())
             .map(question -> "- " + question.title() + ": " + question.text())
             .collect(Collectors.joining("\n"));
-        return questions.isEmpty() ? "" : UNANSWERED_HEADER + "\n" + ExternalData.wrap(questions);
+        if (questions.isEmpty()) {
+            return "";
+        }
+        return UNANSWERED_HEADER + (purchaseChosen.getAsBoolean() ? CONFIRM_OTHERS_FIRST : CONFIRM_FIRST) + "\n" + ExternalData.wrap(questions);
     }
 
 
