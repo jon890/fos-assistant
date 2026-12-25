@@ -316,7 +316,7 @@ Hermes는 대역을 쓰며 실제 파일 원본과 외부 서비스는 이 검�
 
 `connector_action`과 `connector_action_execution`은 대화에 묶인 `SCRUB` 대상이다.
 두 줄의 본문과 key 참조만 지우고 상태·시각·도구·위험도·해시·ticket과 중복 방지 식별자는 남긴다.
-로그인 카드가 처음 고른 공개 표시(`login_site_display`)도 지운다. 카드를 닫을 때도 이 칸을 비운다.
+로그인 카드가 처음 고른 공개 표시(`login_site_display`)와 카드의 사이트(`login_site`)도 지운다. 공개 표시는 카드를 닫을 때도 비우고, 사이트는 닫힌 카드를 다시 열 수 있는지 볼 때 쓰므로 남긴다.
 결제 묶음 상태(`payment_flow`, `payment_flow_key_id`)와 다시 누르기 증거(`resubmit_evidence`)도 본문으로 지우고, 묶음 상태가 없으면 일정이 그 줄을 풀지 못하므로 `payment_wait_since` 를 함께 비운다. 묶음 번호(`payment_root_id`)와 두 claim 시각은 남긴다.
 검사는 삭제 전 본문과 key가 모두 있었는지 확인하고 나머지 모든 칸과 다른 사용자의 줄을 비교한다.
 `PENDING`, `EXECUTING`, `UNKNOWN`, `WAITING` 줄은 본문을 보존한다. 성공한 금융 주문의 본문은 대화 삭제 때 지운다.
@@ -1084,7 +1084,9 @@ V47 이전 버전으로 되돌린 동안 옛 코드가 쓴 줄은 다시 올리�
 
 로그인의 마지막 유효 조작은 `login_activity_at`이다. 비어 있으면 `handoff_at`부터 센다. 로그인 기한 종료는 `LOGIN_EXPIRED`, 끝난 일에 남은 카드는 `INVALID`다. `login_replacement_id`는 새 로그인으로 교체한 경우 새 카드의 공개 번호, 사이트 변경으로 그만둔 경우 선택 카드의 공개 번호다. 기존 `SUPERSEDED`는 이 참조가 없으면 종전대로 같은 카드로 그린다.
 
-내부 도구 `site_change`는 승인 상태를 만들지 않는다. 인자에는 요청 사이트와 탭, 브라우저 회차, 중단할 줄과 그 실행을, 결과에는 선택 또는 대체 카드를 기존 봉인 방식으로 적는다. 접수된 로그인 요청의 `login_dispatch`는 대기(PENDING), 획득(CLAIMED), 완료(DONE), 새 요청 필요(RETRY_REQUEST)를 구분한다. 로그인 카드에서는 같은 칸에 성공 확인(CONFIRMED)과 마침 처리 중(CLOSING)을 기록한다. 성공을 먼저 저장하면 만료나 교체로 닫지 않는다.
+`login_site`는 로그인 카드의 사이트(등록 도메인)다. 비서가 낸 카드는 봉인한 인자에 사이트가 있어 비워 둘 수 있고, 구매 준비와 플러그인이 낸 카드가 쓴다. 막히거나 만료될 때 실제 로그인 화면의 사이트를 알면 그 값으로 바꾸고, 비어 있으면 어느 사이트인지 모르는 카드다. 적는 때는 [다시 열기 설계](../../docs/features/browser/login-card-reopen/design.md#카드의-사이트)가 갖는다.
+
+내부 도구 `site_change`는 승인 상태를 만들지 않는다. 인자에는 요청 사이트와 탭, 브라우저 회차, 중단할 줄과 그 실행을, 결과에는 선택 또는 대체 카드를 기존 봉인 방식으로 적는다. 접수된 로그인 요청의 `login_dispatch`는 대기(PENDING), 획득(CLAIMED), 완료(DONE), 새 요청 필요(RETRY_REQUEST)를 구분한다. 로그인 카드에서는 같은 칸에 성공 확인(CONFIRMED)과 마침 처리 중(CLOSING)을 기록한다. 성공을 먼저 저장하면 만료나 교체로 닫지 않는다. 이 값은 닫힌 뒤에도 남아, 서버가 확인한 로그인과 사용자의 말만으로 닫은 카드를 구분한다. 사이트가 로그인을 막은 카드(BLOCKED), 만료됐고 다시 열 수 있는 카드(REOPENABLE), 다시 여는 중(REOPENING), 다시 연 카드(REOPENED)도 이 칸에 둔다. BLOCKED 는 열린 카드에도 적히고 카드를 닫는 것을 막지 않는다. 판단이 만료보다 늦게 끝나면 REOPENABLE 을 BLOCKED 로 바꾼다. 전이는 [다시 열기 설계](../../docs/features/browser/login-card-reopen/design.md#카드-줄의-상태)가 갖는다.
 
 되돌릴 때는 접수한 요청을 마치고 새 상태를 읽을 수 있는 서버를 유지한다. 이전 바이너리가 필요하면 백업 뒤 로그인 만료와 무효의 닫힌 결과를 `MOVED_ON`으로, 만료된 하위 작업을 `SKIPPED`로 변환하고 이전 자동 전달 후보에서 생략한 일이 빠지는지 먼저 확인한다. 이 변환은 자동으로 실행하지 않는다.
 

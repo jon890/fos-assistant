@@ -3,6 +3,7 @@ package com.bifos.assistant.connector.handoff.application;
 import com.bifos.assistant.chat.delivery.application.dto.AutoTurnResult;
 import com.bifos.assistant.connector.action.domain.ActionWaiting;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.LoginCardDispatch;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
@@ -57,6 +58,10 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
 
     /** 로그인됐는지 확인하지 못한 채 사람이 이어서 하기를 고른 뒤 하위 작업에 주는 글이다. */
     static final String LOGIN_UNCONFIRMED = "로그인됐는지 확인하지 못했어요. 지금 화면을 먼저 확인하고 멈춘 단계부터 이어서 해 주세요. 로그인이 안 돼 있으면 로그인을 다시 요청해 주세요.";
+
+    /** 사이트가 막은 로그인 카드를 사람이 마쳤다고 닫았지만 서버가 로그인을 확인하지 못한 뒤 하위 작업에 주는 글이다. */
+    static final String LOGIN_BLOCKED = "앞서 사이트가 로그인을 막았고 로그인됐는지 확인하지 못했어요. 지금 화면을 먼저 확인해 주세요. 로그인돼 있으면 멈춘 단계부터 이어서 해 주세요. "
+        + "로그인이 안 돼 있으면 같은 사이트에 다시 로그인하거나 로그인을 요청하지 말고, 멈춘 까닭을 결과로 알려 주세요.";
 
     static final String APPROVAL_RESUME = "멈춘 승인한 작업을 이어 간다. approval_resume 도구를 한 번 부른다.";
     static final String UNAVAILABLE = "사용자에게 넘긴 화면이 닫혔거나 연결이 끊겨 그 단계를 마치지 못했다. 그 단계는 다시 하지 말고 지금까지 한 것으로 마무리한다.";
@@ -371,16 +376,49 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
             // 막힌 주문서 준비의 「다시 하기」 다. 준비를 다시 시작하면 카드가 넘기기를 잊으므로 카드 번호를 찾지 못하면 번호 없이 준다
             return Optional.of(offerWaits.offerOfHandoff(subtaskId, action.id()).map(ConnectorSubtaskWaits::retryInput).orElse(RETRY));
         }
+        if (HandoffOutcome.continues(handoff.outcome()) && handoff.need() == HandoffNeed.LOGIN
+            && LoginCardDispatch.BLOCKED.equals(action.loginDispatch())) {
+            return Optional.of(LOGIN_BLOCKED);
+        }
         if (handoff.outcome() == HandoffOutcome.DONE_UNCONFIRMED) {
             return Optional.of(LOGIN_UNCONFIRMED);
         }
         if (handoff.outcome() == HandoffOutcome.DONE) {
             return Optional.of(handoff.need().done());
         }
+        if (handoff.outcome() == HandoffOutcome.LOGIN_EXPIRED) {
+            if (!reopened(action, subtaskId)) {
+                return Optional.empty();
+            }
+            return Optional.of(offerWaits.choiceReleased(subtaskId, handoff.at()) ? LoginReopens.CHOOSE_AGAIN
+                : LoginReopens.instruction(action, action.publicId().equals(actions.waitingLogin(subtaskId))));
+        }
         if (handoff.outcome() == HandoffOutcome.STOPPED && actions.droppedWithOtherConversation(action.id(), subtaskId)) {
             return Optional.of(SHARED_LOGIN_DROPPED);
         }
         return handoff.outcome() == HandoffOutcome.UNAVAILABLE ? Optional.of(UNAVAILABLE) : Optional.empty();
+    }
+
+
+    /**
+     * 이 줄이 만료된 그 카드의 "다시 열기" 로 다시 줄 섰는가. 카드가 닫힌 뒤 다시 줄 선 줄에서만 본다. 비서의 카드를 함께 기다리던 줄은 비서가 이어 가기 전에
+     * 시작하거나, 비서가 이어 가지 못해 카드가 {@code REOPENABLE} 로 돌아간 뒤에 시작할 수 있다. 그 줄은 만료로 끝났다가 다시 열기로만 되살아나므로, 기다리던
+     * 카드 번호가 남아 있으면 카드의 지금 값과 관계없이 다시 연 것이다.
+     */
+    private boolean reopened(ConnectorAction card, Long subtaskId) {
+        String dispatch = card.loginDispatch();
+        if (dispatch == null) {
+            return false;
+        }
+        Instant resumedAt = actions.subtaskResumedAt(subtaskId);
+        if (resumedAt == null || resumedAt.isBefore(card.handoff().closedAt())) {
+            return false;
+        }
+        return switch (dispatch) {
+            case LoginCardDispatch.REOPENING, LoginCardDispatch.REOPENED -> true;
+            case LoginCardDispatch.REOPENABLE -> card.publicId().equals(actions.waitingLogin(subtaskId));
+            default -> false;
+        };
     }
 
 

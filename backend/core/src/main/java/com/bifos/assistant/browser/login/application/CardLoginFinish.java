@@ -1,11 +1,13 @@
 package com.bifos.assistant.browser.login.application;
 
 import com.bifos.assistant.browser.domain.BrowserKey;
+import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.type.JudgeStatus;
 import com.bifos.assistant.browser.login.domain.type.LoginProof;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import lombok.RequiredArgsConstructor;
@@ -82,6 +84,50 @@ public class CardLoginFinish {
         } finally {
             entry.lock.unlock();
         }
+    }
+
+
+    /**
+     * 사이트가 막은 카드를 사람이 마쳤다고 했고 {@link #confirmApproval} 이 화면을 보지 않고 그 말을 믿었다. 막힘은 서버가 확인한 로그인으로만 풀리므로 지금 화면을 한
+     * 번 판단한다. "판단 전" 카드는 진행 기록이 없어 그 표시를 빼고 기록을 만든다. 로그인되지 않았거나 판단하지 못해도 거절하지 않는다.
+     *
+     * @return 지금 화면이 로그인된 화면이면 참. 카드의 사이트인지는 {@link #doneSite} 로 따로 본다
+     */
+    public boolean confirmBlocked(BrowserKey browserKey, UUID key, String stuckTab, Long origin) {
+        if (stuckTab == null || origin == null) {
+            return false;
+        }
+        // 표시를 뺀 카드는 아래의 읽기가 새로 판단하므로 같은 화면을 두 번 묻지 않는다
+        boolean judgedNow = logins.takeUnjudged(browserKey, key);
+        prepare(browserKey, key, stuckTab, origin);
+        LoginEntry entry = logins.entry(browserKey, key).orElse(null);
+        if (entry == null || !entry.lockSettled(LoginEntry.CLOSE_WAIT)) {
+            return false;
+        }
+        try {
+            if (entry.finished || entry.ended) {
+                return entry.finished;
+            }
+            if (entry.tab != null) {
+                return logins.confirmApproval(entry).filter(JudgeStatus.DONE::equals).isPresent();
+            }
+            if (!judgedNow) {
+                judging.forgetUnfinished(entry, stuckTab);
+            }
+            return judging.statusOn(entry, stuckTab).filter(JudgeStatus.DONE::equals).isPresent();
+        } finally {
+            entry.lock.unlock();
+        }
+    }
+
+
+    /**
+     * 그 카드가 확인한 로그인의 사이트다. 로그인 탭이 있으면 탭을 열 때의 사이트다. 간편 로그인으로 화면의 도메인이 바뀌어도 그대로다. 로그인 탭이 없으면 비서가
+     * 보던 탭에서 끝을 본 화면의 등록 도메인이다. 진행 기록이나 끝을 본 화면이 없으면 비어 있다.
+     */
+    public Optional<String> doneSite(BrowserKey browserKey, UUID key) {
+        return logins.entry(browserKey, key).flatMap(entry -> entry.tab != null ? Optional.of(entry.site).filter(site -> !site.isBlank())
+            : Optional.ofNullable(entry.doneScreen).flatMap(screen -> LoginSites.urlSite(screen.url())));
     }
 
 
@@ -179,6 +225,18 @@ public class CardLoginFinish {
      */
     public void release(UUID key, boolean done) {
         logins.end(key, done);
+    }
+
+
+    /** 그 주인의 그 넘기기에서 로그인하던 사이트다. 진행 기록이 없거나 아직 사이트를 모르면 빈 값이다. */
+    public Optional<String> site(BrowserKey browserKey, UUID key) {
+        return logins.site(browserKey, key);
+    }
+
+
+    /** 그 주인의 그 넘기기에서 사이트가 로그인을 막았다고 판단한 기록이 있는가. 진행 기록이 없거나 다른 사용자면 거짓이다. */
+    public boolean siteBlocked(BrowserKey browserKey, UUID key) {
+        return logins.entry(browserKey, key).filter(entry -> entry.siteBlocked.get()).isPresent();
     }
 
 

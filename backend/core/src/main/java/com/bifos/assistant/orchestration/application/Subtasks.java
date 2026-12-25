@@ -487,6 +487,30 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
 
 
     /**
+     * 로그인 만료로 끝난 줄과, 그 만료 때문에 못 하게 된 뒤 줄을 다시 기다리게 한다. 다른 까닭으로 끝난 줄은 그대로 둔다. 끝난 일이면 마무리를 지워, 다시 끝날 때 결과 답이
+     * 나가게 한다. 호출자가 {@link #locked} 로 사용자 잠금과 트랜잭션을 잡은 뒤 카드 전이와 함께 부르고, 커밋한 뒤 차례 정하기를 부른다.
+     *
+     * @return 되살린 만료 줄 수. 0이면 그사이 일을 그만뒀거나 다른 길로 다시 진행됐다
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int reopenLoginExpiredLocked(Long userId, Collection<Long> subtaskIds, Instant now) {
+        int reopened = 0;
+        for (Long id : subtaskIds) {
+            if (subtasks.reopenLoginExpired(id, userId, now) == 0) {
+                continue;
+            }
+            reopened++;
+            Long workId = subtasks.findById(id).orElseThrow().workId();
+            subtasks.restoreSkippedByLoginExpiry(workId, id, now);
+            subtasks.clearWorkFinished(workId);
+            // 다른 만료된 줄도 기다리던 뒤 줄은 그 줄을 까닭으로 다시 못 함이 된다
+            settleWorkLocked(workId, now);
+        }
+        return reopened;
+    }
+
+
+    /**
      * 앞 하위 작업이 {@code FAILED} 나 {@code SKIPPED} 인 차례 대기 줄은 {@code SKIPPED}, {@code STOPPED} 인 줄은 {@code STOPPED} 로 바꾼다.
      * 로그인 그만두기로 그 줄만 그만둔 앞 줄은 끝난 앞 작업으로 보아 뒤 줄이 시작한다({@link DelegatedSubtask#statusForDependents()}).
      * 바꾼 줄 뒤의 줄도 같은 규칙을 받도록 더 바꿀 줄이 없을 때까지 되풀이한다. 그 뒤 모든 줄이 끝 상태면 일의 마무리 시각을 적는다.
