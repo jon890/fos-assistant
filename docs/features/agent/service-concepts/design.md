@@ -108,15 +108,25 @@ PR2 부터 기대에 `instructionIncludes` 가 있다. 답이 링크한 예약 �
 
 | 도구 | 인자 | 하는 일 |
 | --- | --- | --- |
-| `task_list` | 없음 | 요청자의 일반 예약 작업(`TURN`, 지우지 않은 것)마다 `id`, `title`, `state`, `schedule`(cron 이나 한 번의 시각과 시간대), `next_run`, `notify`, `link` 를 준다. 매일 깨우기(`CHECK`)는 넣지 않는다 |
+| `task_list` | `task`(선택) | 인자가 없으면 요청자의 일반 예약 작업(`TURN`, 지우지 않은 것)마다 `id`, `title`, `state`, `schedule`(cron 이나 한 번의 시각과 시간대), `next_run`, `notify`, `link` 를 준다. 매일 깨우기(`CHECK`)는 넣지 않는다. `task` 를 주면 그 작업 하나만 `task` 칸에 주고 `instruction`(지시문)을 더한다. 아래 "작업 하나의 지시문 읽기" 를 따른다 |
 | `task_create` | `title`, `instruction`, `cron` 이나 `fire_at` 하나, `notify`(선택), `start_text`(선택) | 만든다. 결과는 `id`, `title`, `next_run`, `link`(`/tasks/{id}`)이고 시작 글이 있으면 `start_text` 도 준다. `start_text` 는 사람이 보낸 메시지로 시작한 실행만 받는다([카드 내역 설계](../../connectors/card-statement/design.md)의 "할 일에서 시작하기") |
 | `task_update` | `task`, 고칠 칸(`title`, `instruction`, `cron`/`fire_at`, `notify`, `start_text`) 하나 이상 | 고친다. `start_text` 의 빈 글은 지운다. 모델 단계, 에이전트, 시간대, 대화 방식 인자는 스키마에 없다 |
 | `task_set_state` | `task`, `state`(`paused`, `active`) | 멈추거나 다시 켠다 |
 | `task_delete` | `task` | 바로 지우고 `status=deleted` 와 지우기 전의 요약을 돌려준다 |
 
-`task` 는 `task_list` 의 `id` 나 작업 이름이다. 번호가 맞으면 그 작업, 아니면 이름이 똑같은(앞뒤 공백과 대소문자 무시) 작업이다. 이름이 같은 작업이 둘 이상이면 `status: ambiguous` 와 후보(`id`, `title`, `next_run`)만 돌려주고 바꾸지 않는다. 없거나 남의 작업이면 `not_found` 다(REQ17).
+`task` 는 `task_list` 의 `id` 나 작업 이름이다. 번호가 맞으면 그 작업, 아니면 이름이 똑같은(앞뒤 공백과 대소문자 무시) 작업이다. 이름이 같은 작업이 둘 이상이면 `status: ambiguous` 와 후보(`id`, `title`, `next_run`)만 돌려주고 읽거나 바꾸지 않는다. 없거나 남의 작업이면 `not_found` 다(REQ17).
 
 시각은 사용자가 말한 시간대가 아니라 작업의 시간대(`Asia/Seoul`) 기준이다. `cron` 은 표준 5필드, `fire_at` 은 `2026-11-21T07:00` 꼴의 시간대 없는 시각이다. `next_run` 도 같은 시간대의 글(`2026-11-21 07:00 (Asia/Seoul)`)로 준다.
+
+### 작업 하나의 지시문 읽기
+
+사용자가 작업이 무엇을 하는지 묻거나 지시문의 일부만 고쳐 달라고 할 때 비서가 지금 지시문을 본다.
+
+- 지시문은 고른 작업 하나에만 준다. 목록에는 넣지 않는다. 남의 작업과 지운 작업은 없는 작업과 글자까지 같은 `not_found` 다.
+- 지시문은 `<external-data>` 로 감싼다. 비서가 적은 글이라 바깥에서 읽은 글이 섞일 수 있고, 읽기만 한 비서가 그 일을 바로 하지 않아야 한다. 시작 글은 목록과 같이 그대로 준다.
+- `task_list` 의 인자와 결과, 오류 글은 실행 사건과 도구 기록에 남기지 않는다(`WithheldToolContent.TASK_READ_TOOLS`). 관리자가 실행 기록에서 남의 지시문을 읽지 못하게 하려는 것이다. 도구 이름과 성공 여부는 남는다.
+- `task_update` 의 `instruction` 은 통째로 바뀐다. 일부만 고칠 때는 먼저 읽고 나머지를 그대로 옮기라고 도구 설명이 안내한다.
+- `task_list` 는 지금처럼 바깥 글을 읽지 않는 도구로 센다(`McpCaptureJudge.INTERNAL_TOOLS`). 판정은 도구 이름만 보아 목록과 하나 읽기를 나누지 못한다.
 
 ### 만들 때 정하는 값
 

@@ -28,16 +28,21 @@ public class McpTaskCalls {
     private static final Set<String> UPDATE_FIELDS = Set.of("task", "title", "instruction", "cron", "fire_at", "notify", "start_text", "request_quotes",
         "drop_request_ids");
     private static final Set<String> STATE_FIELDS = Set.of("task", "state");
+    private static final Set<String> READ_FIELDS = Set.of("task");
     private static final Set<String> DELETE_FIELDS = Set.of("task");
     private final McpTaskTools tools;
     private final McpCallerResolver callers;
 
 
     Map<String, Object> list(McpCaller caller, JsonNode id, JsonNode arguments) {
-        if (!arguments.propertyNames().isEmpty()) {
+        if (arguments.propertyNames().isEmpty()) {
+            return response(id, tools.list(caller));
+        }
+        Optional<String> task = text(arguments, "task", Integer.MAX_VALUE);
+        if (!fieldsWithin(arguments, READ_FIELDS) || task.isEmpty()) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
-        return response(id, tools.list(caller));
+        return response(id, tools.read(caller, task.get()));
     }
 
 

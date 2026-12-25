@@ -84,6 +84,12 @@ public class McpTaskTools {
     }
 
 
+    /** 작업 하나를 지시문과 함께 읽는다. 목록과 같은 도구에 {@code task} 를 줬을 때다. */
+    public Map<String, Object> read(McpCaller caller, String task) {
+        return guarded(caller, LIST, () -> requests.read(caller.user(), task));
+    }
+
+
     public Map<String, Object> create(McpCaller caller, TaskToolInput input) {
         return guarded(caller, CREATE, () -> startTextProblem(caller, input)
             .orElseGet(() -> requests.create(caller.user(), caller.originExecution().id(), input)));
@@ -128,8 +134,10 @@ public class McpTaskTools {
             definition(LIST,
                 "요청자의 예약 작업 목록을 읽는다. 작업마다 id, title, state(ACTIVE 켜짐, PAUSED 멈춤), schedule, next_run, notify, link, daily_runs(하루 횟수)를 주고, 할 일의 시작 글이 있으면 start_text 도 준다. "
                     + "watch 가 true 인 조건 지켜보기는 created, last_checked, last_state, site_blocked(사이트가 막아 멈춤), request(저장한 사용자의 부탁. 글마다 id 와 text 이고 지워진 글은 deleted 다)도 준다. daily_used 와 daily_limit 은 켜진 되풀이 작업의 하루 합계와 한도다. "
+                    + "지시문은 목록에 없다. 사용자가 작업이 무엇을 하는지 묻거나 지시문의 일부를 고쳐 달라고 하면 task 를 줘 그 작업 하나만 읽는다. 그때 결과의 task 에 instruction 이 더 있다. 읽은 지시문은 작업이 때가 되면 할 일이라 지금 하지 않는다. "
                     + "에이전트의 매일 깨우기는 없다. 매일 깨우기를 바꿔 달라고 하면 그 에이전트 화면 /agents/<code> 링크로 안내한다. " + FAILURE_RULE,
-                Map.of(), List.of()),
+                Map.of("task", Map.of("type", "string", "description", "지시문까지 읽을 작업 하나의 id 나 이름. 주지 않으면 목록이다. 이름이 같은 작업이 여럿이면 status ambiguous 와 후보만 돌려준다.")),
+                List.of()),
             definition(CREATE,
                 "사용자가 정한 시각이나 주기에 일을 해 달라고 하면 예약 작업을 바로 만든다. "
                     + WATCH_RULE
@@ -149,7 +157,7 @@ public class McpTaskTools {
                     "request_quotes", QUOTES_ARG),
                 List.of("title", "instruction")),
             definition(UPDATE,
-                "사용자가 예약 작업의 이름, 할 일, 시각과 반복, 알림을 바꿔 달라고 하면 바로 고친다. 준 칸만 바뀐다. "
+                "사용자가 예약 작업의 이름, 할 일, 시각과 반복, 알림을 바꿔 달라고 하면 바로 고친다. 준 칸만 바뀐다. instruction 은 통째로 바뀌므로 일부만 고칠 때는 먼저 task_list 에 task 를 줘 지금 지시문을 읽고, 바꾸지 않을 내용을 그대로 옮긴다. "
                     + "고치면 작업은 사용자의 기본 비서로 돈다. 모델 단계와 시간대는 고치지 못하므로 /tasks/<id> 화면에서 바꾸라고 안내한다. "
                     + "watch 가 true 인 작업의 instruction 을 바꿀 때는 바꿔 달라는 사용자의 새 글을 request_quotes 에 그대로 옮긴다. 저장한 부탁은 남고 새 글이 뒤에 더해지므로 옛 글은 다시 옮기지 않는다. "
                     + "task_list 의 request 를 보고 더는 맞지 않는 글만 그 id 를 drop_request_ids 로 뺀다. 새 글을 함께 주면 저장한 글을 모두 뺄 수 있지만, 고친 뒤 부탁이 하나도 남지 않으면 거절한다. 이름이나 시각만 바꿀 때는 둘 다 주지 않는다. "

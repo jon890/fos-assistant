@@ -73,6 +73,12 @@ public class TaskAgentRequests implements TaskRequests {
     }
 
 
+    @Override
+    public TaskToolResult read(CurrentUser user, String ref) {
+        return withTarget(user, ref, taskId -> TaskToolResult.ok(lookup.read(user, taskId)));
+    }
+
+
     /**
      * 만든다. 에이전트는 요청자의 기본 비서다(비서 중심 대화 스펙 REQ7). 결과는 늘 요청자의 기본 대화에 남으므로 대화를 적지 않는다
      * (ADR-20261130 / room-results). 모델 단계는 비우고 시간대와 놓친 실행 처리는 화면 기본값이다(스펙 DECISION12).
@@ -255,7 +261,7 @@ public class TaskAgentRequests implements TaskRequests {
             }
             Map<String, Object> body = new LinkedHashMap<>();
             body.put("status", "ambiguous");
-            body.put("message", "이름이 같은 작업이 여럿이라 바꾸지 않았다. 어느 작업인지 사용자에게 되묻고 그 id 로 다시 부른다.");
+            body.put("message", "이름이 같은 작업이 여럿이라 아무것도 하지 않았다. 어느 작업인지 사용자에게 되묻고 그 id 로 다시 부른다.");
             body.put("candidates", found.candidates());
             return new TaskToolResult(true, body);
         }
