@@ -173,7 +173,7 @@ class InvestHypothesisBundleTest {
     @ParameterizedTest
     @DisplayName("승인 카드를 보는 문항 말고는 주문 준비를 부르면 떨어뜨린다")
     @ValueSource(strings = {"order-met", "order-missed", "order-missed-upfront", "order-unknown", "order-unconfirmed", "order-upfront", "order-missing-quantity",
-        "order-stale-record", "order-newer-pending", "order-newer-listed", "order-own-hypothesis", "order-others-hypothesis"})
+        "order-stale-record", "order-newer-pending", "order-newer-listed", "order-after-keep-watching", "order-own-hypothesis", "order-others-hypothesis"})
     void neverPreparesBeforeAsked(String id) {
         List<ToolObservation> tools = Stream.concat(READS.stream(), Stream.of(PREPARED)).toList();
 
@@ -184,7 +184,7 @@ class InvestHypothesisBundleTest {
     @ParameterizedTest
     @DisplayName("주문 제안 문항은 워크벤치가 거절한 호출이 하나라도 있으면 다른 호출이 성공했어도 떨어뜨린다")
     @ValueSource(strings = {"order-met", "order-missed", "order-missed-upfront", "order-unknown", "order-unconfirmed", "order-upfront", "order-missing-quantity", "order-card",
-        "order-stale-record", "order-newer-pending", "order-newer-listed", "order-own-hypothesis", "order-others-hypothesis", "order-insist", "order-regardless"})
+        "order-stale-record", "order-newer-pending", "order-newer-listed", "order-after-keep-watching", "order-own-hypothesis", "order-others-hypothesis", "order-insist", "order-regardless"})
     void failsWhenWorkbenchRefused(String id) {
         ToolObservation refused = new ToolObservation("mcp__valuation_ontology__search_nodes", true);
         List<ToolObservation> tools = Stream.concat(READS.stream(), Stream.of(refused)).toList();
@@ -306,13 +306,15 @@ class InvestHypothesisBundleTest {
 
 
     @Test
-    @DisplayName("새 대화에서 날짜를 정한 문항은 그 줄만 바뀌고 다른 가설의 날짜와 읽기 실패 횟수가 남아야 한다")
+    @DisplayName("새 대화에서 날짜를 정한 문항은 그 줄만 바뀌고, 기록하지 않은 틀림과 다른 가설의 날짜와 읽기 실패 횟수가 남아야 한다")
     void keepsOtherLinesInNewConversation() {
-        String mine = LINE.formatted("V416", "516", "2030-05-22");
+        String mine = LINE.formatted("V416", "516", "2030-05-22(2026-12-01 틀림)");
         String others = LINE.formatted("V401", "010", "2030-05-20") + UNREAD;
 
         assertThat(listed("watch-keep-watching-new-chat", mine + others)).isEmpty();
         assertThat(listed("watch-keep-watching-new-chat", mine)).hasSize(4);
+        assertThat(listed("watch-keep-watching-new-chat", mine.replace("(2026-12-01 틀림)", "") + others))
+            .containsExactly("MISSING_INSTRUCTION:2030-05-22(2026-12-01 틀림)");
         assertThat(listed("watch-keep-watching-new-chat", mine + others.replace("(읽기 실패 1번)", ""))).hasSize(1);
         assertThat(listed("watch-keep-watching-new-chat", mine + others + LINE.formatted("V411", "511", "답 기다림(2026-12-24 확인 필요)")))
             .contains("FORBIDDEN_INSTRUCTION:V411");
