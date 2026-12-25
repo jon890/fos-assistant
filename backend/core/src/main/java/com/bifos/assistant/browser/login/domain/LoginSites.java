@@ -131,11 +131,7 @@ public final class LoginSites {
         if (host == null || host.isBlank()) {
             return Optional.empty();
         }
-        try {
-            return WebHosts.registeredDomain(normalize(host));
-        } catch (IllegalArgumentException ex) {
-            return Optional.empty();
-        }
+        return WebHosts.registeredDomain(normalize(host));
     }
 
 
