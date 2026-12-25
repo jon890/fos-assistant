@@ -157,7 +157,7 @@ public class McpToolService {
 
 
     public Map<String, Object> memoryWriteInPromotedWork() {
-        return failure(ToolFailureText.alternative("예약 작업이나 아침 브리핑에서 올라온 일은 기억을 읽기만 한다.", "기억을 쓰지 않고 일을 이어 가고, 저장하거나 고치거나 지우지 않았다고 결과에 적는다"));
+        return failure(ToolFailureText.alternative("예약 작업이나 아침 브리핑에서 올라온 일은 기억을 읽기만 한다.", "기억을 쓰지 않고 일을 이어 간다. 카드 답에 저장 결과로 적힌 것 밖에는 저장하거나 고치거나 지우지 않았다고 결과에 적는다"));
     }
 
 
