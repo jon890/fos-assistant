@@ -33,7 +33,7 @@ token 을 사용자에게 묻거나 대화에 붙여 넣도록 요청하지 않�
 | LinkedIn 프로필 | LinkedIn 사이트 | 「내 브라우저」 도구 `browser_page_act`(카드 없이 바로 조작, 절마다 저장 직전에 대화로 한 번 묻는다). 아래 「LinkedIn 프로필 반영」 |
 | 공고 제외 규칙, 회사 선호 | `<작업 폴더>/state/career.sqlite` | `<CAREER_LOCAL> position exclusions`, `position configure-companies` |
 
-`<작업 폴더>/context/` 의 파일은 공고 추천과 공부 추천이 실행 직전에 기억에서 옮겨 쓰는 사본이다. 맥락 문서를 고칠 때 이 파일을 고치지 않는다.
+`<작업 폴더>/context/` 의 파일은 공부 추천이 실행 직전에 기억에서 옮겨 쓰는 사본이다. 맥락 문서를 고칠 때 이 파일을 고치지 않는다. 공고 추천은 `context/` 를 쓰지 않고, 실행마다 `<작업 폴더>/inputs/` 아래에 새로 만든 입력 폴더로 기준을 넘긴다.
 
 ## 맥락 문서 읽고 고치기
 
