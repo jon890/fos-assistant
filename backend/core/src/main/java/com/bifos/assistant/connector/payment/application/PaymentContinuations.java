@@ -135,28 +135,32 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     @Override
     @Transactional(readOnly = true)
     public Optional<String> noRetryReason(Long subtaskId, Instant since) {
-        return paymentReason(subtaskId, since, EnumSet.of(PaymentKind.ORDER_SHEET, PaymentKind.LAST_CHOICE), false);
+        return paymentReason(subtaskId, since, EnumSet.of(PaymentKind.ORDER_SHEET, PaymentKind.LAST_CHOICE), null, false);
     }
 
 
     @Override
     @Transactional(readOnly = true)
     public Optional<String> failureReason(Long subtaskId, Instant since) {
-        return paymentReason(subtaskId, since, EnumSet.of(PaymentKind.ORDER_SHEET, PaymentKind.LAST_CHOICE), true);
+        return paymentReason(subtaskId, since, EnumSet.of(PaymentKind.ORDER_SHEET, PaymentKind.LAST_CHOICE), null, true);
     }
 
 
-    /** 사람에게 넘긴 주문서 가운데 다시 넘기면 안 되는 것의 까닭이다. */
-    Optional<String> sheetReasons(Long subtaskId, Instant since) {
-        return paymentReason(subtaskId, since, EnumSet.of(PaymentKind.ORDER_SHEET), false);
+    /**
+     * 사람에게 넘긴 주문서 가운데 다시 넘기면 안 되는 것의 까닭이다.
+     *
+     * @param startedAt 실행이 시작한 시각. 그 전에 확인을 마친 결제는 뺀다. null 이면 빼지 않는다
+     */
+    Optional<String> sheetReasons(Long subtaskId, Instant since, Instant startedAt) {
+        return paymentReason(subtaskId, since, EnumSet.of(PaymentKind.ORDER_SHEET), startedAt, false);
     }
 
 
     /** 결제마다의 까닭을 나중 결제부터 한 줄씩 모두 전한다. */
-    private Optional<String> paymentReason(Long subtaskId, Instant since, Set<PaymentKind> kinds, boolean includeChoiceLookup) {
+    private Optional<String> paymentReason(Long subtaskId, Instant since, Set<PaymentKind> kinds, Instant startedAt, boolean includeChoiceLookup) {
         List<Reason> reasons = new ArrayList<>();
         for (ConnectorAction first : actions.findPaymentRootsOfSubtask(subtaskId)) {
-            codec.open(first).filter(flow -> kinds.contains(flow.kind())).flatMap(flow -> switch (flow.kind()) {
+            codec.open(first).filter(flow -> kinds.contains(flow.kind()) && !confirmedBefore(flow, startedAt)).flatMap(flow -> switch (flow.kind()) {
                 case ORDER_SHEET -> sheetReason(first, flow);
                 case LAST_CHOICE -> choiceReason(flow, includeChoiceLookup);
                 case AUTH -> Optional.empty();
@@ -165,6 +169,11 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
         boolean several = reasons.size() > 1;
         return reasons.stream().sorted(Comparator.comparing(Reason::at).reversed()).map(reason -> reason.line(several))
             .reduce((left, right) -> left + "\n" + right);
+    }
+
+
+    private static boolean confirmedBefore(PaymentFlow flow, Instant startedAt) {
+        return startedAt != null && flow.phase().confirmed() && flow.confirmedAt() != null && startedAt.isAfter(flow.confirmedAt());
     }
 
 

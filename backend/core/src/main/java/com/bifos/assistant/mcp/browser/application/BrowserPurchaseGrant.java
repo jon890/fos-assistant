@@ -141,9 +141,11 @@ public class BrowserPurchaseGrant {
     }
 
 
-    /** 고른 카드가 없는 일에서 넘긴 주문서를 사람이 이미 마쳤거나 그만뒀거나, 그 결과를 확인하는 중이면 까닭이다. */
+    /** 고른 카드가 없거나 구매 범위 없이 맡은 일에서 넘긴 주문서를 사람이 이미 마쳤거나 그만뒀거나, 그 결과를 확인하는 중이면 까닭이다. */
     private Optional<String> handedSheetEnded(McpCaller caller) {
-        return noChoice(caller) ? submissions.handedSheetEnded(caller.originExecution()) : Optional.empty();
+        return preparation.progress(caller.originExecution())
+            .filter(progress -> progress == ChoiceProgress.NO_CHOICE || progress == ChoiceProgress.NOT_PURCHASE)
+            .flatMap(progress -> submissions.handedSheetEnded(caller.originExecution()));
     }
 
 

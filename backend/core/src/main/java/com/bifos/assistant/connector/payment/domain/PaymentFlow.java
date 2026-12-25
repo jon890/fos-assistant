@@ -31,16 +31,17 @@ import tools.jackson.databind.json.JsonMapper;
  * @param choice 마지막 선택으로 구매할 때 제출한 시도와 금액. 이전 결제 방식이면 null
  * @param deferredOnce 한 번이라도 할 일로 내렸는가. 맡긴 일 카드가 묶음의 끝 상태를 따를지 정한다
  * @param stoppedAt 그만두거나 할 일을 끝냄으로 닫아 사람이 묶음을 끝낸 시각. 상태 JSON 에 기록하며 구매 일치는 질문 번호로 확인한다. 이전 데이터에는 없을 수 있다
+ * @param confirmedAt 서버가 결제를 확인해 묶음을 닫은 시각. 확인하지 않았으면 null 이다
  */
 public record PaymentFlow(PaymentKind kind, Scope scope, Instant orderSince, PaymentSheet orderSheet, PaymentSheet sheet, Long attemptActionId,
     boolean retried, PaymentPhase phase, PaymentEntry checkFrom, boolean reapprovalCard, Lookup lookup, int wrapClicks, boolean resumed,
-    boolean opened, Long followUpId, boolean deferredOnce, ChoicePayment choice, Instant stoppedAt) {
+    boolean opened, Long followUpId, boolean deferredOnce, ChoicePayment choice, Instant stoppedAt, Instant confirmedAt) {
 
     public PaymentFlow(PaymentKind kind, Scope scope, Instant orderSince, PaymentSheet orderSheet, PaymentSheet sheet, Long attemptActionId,
         boolean retried, PaymentPhase phase, PaymentEntry checkFrom, boolean reapprovalCard, Lookup lookup, int wrapClicks, boolean resumed,
         boolean opened, Long followUpId, boolean deferredOnce, ChoicePayment choice) {
         this(kind, scope, orderSince, orderSheet, sheet, attemptActionId, retried, phase, checkFrom, reapprovalCard, lookup, wrapClicks, resumed,
-            opened, followUpId, deferredOnce, choice, null);
+            opened, followUpId, deferredOnce, choice, null, null);
     }
 
 
@@ -149,21 +150,31 @@ public record PaymentFlow(PaymentKind kind, Scope scope, Instant orderSince, Pay
     /** 다른 상태로 옮긴다. 판단 길과 내역 요청은 비운다. */
     public PaymentFlow withPhase(PaymentPhase next) {
         return new PaymentFlow(kind, scope, orderSince, orderSheet, sheet, attemptActionId, retried, next, null, reapprovalCard && next == PaymentPhase.REAPPROVING,
-            null, 0, resumed, opened, followUpId, deferredOnce, choice, next == PaymentPhase.STOPPED ? stoppedAt : null);
+            null, 0, resumed, opened, followUpId, deferredOnce, choice, next == PaymentPhase.STOPPED ? stoppedAt : null, null);
     }
 
 
     /** 중단 시각을 보존해 이미 시작한 이어하기가 주문서를 다시 넘기지 못하게 한다. */
     public PaymentFlow stopped(Instant at) {
         return new PaymentFlow(kind, scope, orderSince, orderSheet, sheet, attemptActionId, retried, PaymentPhase.STOPPED, null, false, null, 0,
-            resumed, opened, followUpId, deferredOnce, choice, Objects.requireNonNull(at));
+            resumed, opened, followUpId, deferredOnce, choice, Objects.requireNonNull(at), null);
     }
 
 
     /** 사람이 결제 할 일을 끝냄으로 닫았다. 그 전에 돌던 답의 늦은 주문서를 가리려고 시각을 남긴다. */
     public PaymentFlow todoDone(Instant at) {
         return new PaymentFlow(kind, scope, orderSince, orderSheet, sheet, attemptActionId, retried, PaymentPhase.TODO_DONE, null, false, null, 0,
-            resumed, opened, followUpId, deferredOnce, choice, Objects.requireNonNull(at));
+            resumed, opened, followUpId, deferredOnce, choice, Objects.requireNonNull(at), null);
+    }
+
+
+    /** 결제를 확인해 닫는다. 확인한 실행과 그 뒤에 시작한 실행을 가리려고 시각을 남긴다. */
+    public PaymentFlow confirmed(PaymentPhase next, Instant at) {
+        if (!next.confirmed()) {
+            throw new IllegalArgumentException("confirmed phase");
+        }
+        return new PaymentFlow(kind, scope, orderSince, orderSheet, sheet, attemptActionId, retried, next, null, false, null, 0,
+            resumed, opened, followUpId, deferredOnce, choice, null, Objects.requireNonNull(at));
     }
 
 
@@ -236,14 +247,14 @@ public record PaymentFlow(PaymentKind kind, Scope scope, Instant orderSince, Pay
             throw new IllegalStateException("not wrapping");
         }
         return new PaymentFlow(kind, scope, orderSince, orderSheet, sheet, attemptActionId, retried, phase, checkFrom, reapprovalCard, lookup,
-            wrapClicks + 1, resumed, opened, followUpId, deferredOnce, choice, stoppedAt);
+            wrapClicks + 1, resumed, opened, followUpId, deferredOnce, choice, stoppedAt, confirmedAt);
     }
 
 
     /** 사람이 넘겨받은 화면을 열었다. */
     public PaymentFlow viewed() {
         return new PaymentFlow(kind, scope, orderSince, orderSheet, sheet, attemptActionId, retried, phase, checkFrom, reapprovalCard, lookup,
-            wrapClicks, resumed, true, followUpId, deferredOnce, choice, stoppedAt);
+            wrapClicks, resumed, true, followUpId, deferredOnce, choice, stoppedAt, confirmedAt);
     }
 
 
@@ -266,14 +277,14 @@ public record PaymentFlow(PaymentKind kind, Scope scope, Instant orderSince, Pay
     /** "지금 하기" 로 이어 간 시도가 아니라고 둔다. 대화의 "다시 찾기" 가 묶음을 다시 열 때 쓴다. */
     public PaymentFlow notResumed() {
         return new PaymentFlow(kind, scope, orderSince, orderSheet, sheet, attemptActionId, retried, phase, checkFrom, reapprovalCard, lookup,
-            wrapClicks, false, opened, followUpId, deferredOnce, choice, stoppedAt);
+            wrapClicks, false, opened, followUpId, deferredOnce, choice, stoppedAt, confirmedAt);
     }
 
 
     /** 할 일 번호를 바꾼다. null 이면 비운다. */
     public PaymentFlow withFollowUp(Long todo) {
         return new PaymentFlow(kind, scope, orderSince, orderSheet, sheet, attemptActionId, retried, phase, checkFrom, reapprovalCard, lookup,
-            wrapClicks, resumed, opened, todo, deferredOnce, choice, stoppedAt);
+            wrapClicks, resumed, opened, todo, deferredOnce, choice, stoppedAt, confirmedAt);
     }
 
 

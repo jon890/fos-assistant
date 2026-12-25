@@ -42,4 +42,10 @@ public enum PaymentPhase {
     public boolean ended() {
         return ENDED.contains(this);
     }
+
+
+    /** 서버가 결제를 확인하고 닫은 상태인가. */
+    public boolean confirmed() {
+        return this == DONE || this == PAYMENT_CONFIRMED;
+    }
 }
