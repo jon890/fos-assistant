@@ -38,7 +38,7 @@ public class DelegatedAskAnswers implements WaitingAskReplies {
 
 
     /**
-     * 질문에 답한다.
+     * 사용자가 카드에서 고른 답을 받는다. 저장 선택지를 골랐으면 카드에 보인 내용이 기억에 남는다.
      *
      * @param askId 물은 실행 번호
      * @param chosen 질문마다 고른 값
@@ -47,19 +47,19 @@ public class DelegatedAskAnswers implements WaitingAskReplies {
      * {@code VALIDATION_FAILED}, 그 하위 작업이 끝났으면 {@code ASK_CLOSED}, 이미 답했으면 {@code ASK_ALREADY_ANSWERED}
      */
     public DelegatedAskView answer(Long userId, Long conversationId, Long workId, Long askId, List<List<String>> chosen) {
-        return answer(userId, conversationId, workId, askId, chosen, RunOrigin.INHERITED);
+        return answer(userId, conversationId, workId, askId, chosen, asks::answerOnCard);
     }
 
 
     private DelegatedAskView answer(
-        Long userId, Long conversationId, Long workId, Long askId, List<List<String>> chosen, RunOrigin replier) {
+        Long userId, Long conversationId, Long workId, Long askId, List<List<String>> chosen, AnswerWriter writer) {
         DelegatedAskRow ask = find(userId, conversationId, workId, askId);
         AskContent content = asks.content(ask).orElseThrow(DelegatedAskAnswers::notFound);
         String problem = content.answerProblem(chosen);
         if (problem != null) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, problem);
         }
-        asks.answer(userId, ask, content.answered(chosen), replier);
+        writer.write(userId, ask, content.answered(chosen));
         scheduler.requestResume(userId, ask.getSubtaskId());
         return new DelegatedAskView(ask.getExecutionId(), ask.getSubtaskId(), ask.getAgentId(), content.questions(), AskState.ANSWERED,
             null, chosen, ask.getAskedAt());
@@ -76,7 +76,7 @@ public class DelegatedAskAnswers implements WaitingAskReplies {
         if (!saidAfterAsk) {
             return false;
         }
-        answer(userId, conversationId, workId, askId, answers, replier);
+        answer(userId, conversationId, workId, askId, answers, (user, ask, answered) -> asks.answer(user, ask, answered, replier));
         return true;
     }
 
@@ -98,5 +98,12 @@ public class DelegatedAskAnswers implements WaitingAskReplies {
 
     private static ApiException notFound() {
         return new ApiException(ErrorCode.CONVERSATION_NOT_FOUND, "this conversation does not exist");
+    }
+
+
+    /** 답을 적는 길이다. 카드에서 직접 고른 답과 비서가 넘긴 답이 다르다. */
+    @FunctionalInterface
+    private interface AnswerWriter {
+        void write(Long userId, DelegatedAskRow ask, AskContent answered);
     }
 }

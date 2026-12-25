@@ -330,6 +330,22 @@ abstract class ProductOfferTestBase extends FinancialConnectorTestBase {
 
 
     OfferView prepareFinalPurchase() throws Exception {
+        UUID id = chooseFinalPurchase("{\"status\":\"NAVIGATE\",\"tab\":\"TAB1\",\"document\":\"PRODUCTDOC\"}");
+        var caller = owners.resolve(profile, session, session);
+        resumes.resume(user, caller, null, false, id);
+        resumes.resume(user, caller, null, false, id);
+        var ready = offers.list(user, conversationId()).getLast();
+        assertThat(ready.purchaseApproval()).isNotNull();
+        return ready;
+    }
+
+
+    /**
+     * 카드에서 판매처를 고르고, 주문서 준비 대역이 답할 것을 정한다.
+     *
+     * @param started 상품 탭을 처음 여는 단계의 답
+     */
+    UUID chooseFinalPurchase(String started) throws Exception {
         useFinalPurchaseCatalog();
         showCard(UUID.randomUUID().toString());
         UUID id = offers.list(user, conversationId()).getLast().offerId();
@@ -348,7 +364,7 @@ abstract class ProductOfferTestBase extends FinancialConnectorTestBase {
                 return offerAnswer.get();
             }
             return CallResult.success("START".equals(asked.path("stage").stringValue())
-                ? JSON.readTree("{\"status\":\"NAVIGATE\",\"tab\":\"TAB1\",\"document\":\"PRODUCTDOC\"}")
+                ? JSON.readTree(started)
                 : JSON.readTree("""
                     {"status":"READY","tab":"TAB2","document":"DOC1","checkoutRef":"DRAFT1","button":"BUTTON1","product":"1234567",
                      "title":"두유","options":["빨강"],"quantity":2,"currency":"KRW","orderTotalKrw":18900,
@@ -356,12 +372,7 @@ abstract class ProductOfferTestBase extends FinancialConnectorTestBase {
                      "cards":[{"ref":"ONLYINSERVER","label":"카드 ••12"}],"lastCardRef":"ONLYINSERVER"}
                     """));
         }).when(hermes).prepareOffer(anyString(), anyString(), anyString(), anyString());
-
-        resumes.resume(user, caller, null, false, id);
-        resumes.resume(user, caller, null, false, id);
-        var ready = offers.list(user, conversationId()).getLast();
-        assertThat(ready.purchaseApproval()).isNotNull();
-        return ready;
+        return id;
     }
 
 

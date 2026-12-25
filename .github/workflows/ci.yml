@@ -536,7 +536,8 @@ jobs:
       - e2e
     if: ${{ always() && github.event_name != 'push' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    # 끝난 shard 가 API 에 늦게 반영되면 최대 8분을 기다린다(ci-required.ts 의 settledShards)
+    timeout-minutes: 12
     permissions:
       contents: read
       actions: read

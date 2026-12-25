@@ -14,6 +14,7 @@ import com.bifos.assistant.connector.handoff.application.DelegatedTaskStop;
 import com.bifos.assistant.connector.handoff.application.ElsewhereWaits;
 import com.bifos.assistant.connector.handoff.application.HandoffButtons;
 import com.bifos.assistant.connector.handoff.application.HandoffConnections;
+import com.bifos.assistant.connector.handoff.application.HandoffLoginTurns;
 import com.bifos.assistant.connector.handoff.application.HandoffLogins;
 import com.bifos.assistant.connector.handoff.application.HandoffRelogins;
 import com.bifos.assistant.connector.handoff.application.HandoffViewSites;
@@ -86,6 +87,7 @@ public class ConnectorHandoffController {
     private final CurrentUserProvider currentUser;
     private final Clock clock;
     private final HandoffLoginDisplays loginDisplays;
+    private final HandoffLoginTurns loginTurns;
 
 
     @PostMapping("/internal/hermes/connector-handoff")
@@ -102,6 +104,8 @@ public class ConnectorHandoffController {
         if (login.isEmpty()) {
             return Map.of();
         }
+        // 저장한 로그인을 해 보다 막혀도 어느 사이트인지 남도록 먼저 적는다
+        loginTurns.noteSite(login.get(), login.get().handoff().tab());
         if (relogins.run(login.get(), wait, received)) {
             return Map.of("relogged", true);
         }

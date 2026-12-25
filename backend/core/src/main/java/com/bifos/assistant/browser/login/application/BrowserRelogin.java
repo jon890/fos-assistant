@@ -263,18 +263,27 @@ public class BrowserRelogin {
             // 판단이 같은 제공자 단추를 찾고, 그 단추가 접혀 있으면 여는 탭을 고르게 그 글을 맥락으로 준다(설계 DECISION41)
             base.remembered = known.label();
         }
+        Runnable started = () -> {
+            if (originKey != null) {
+                origins.put(originKey, now);
+            }
+            countAttempt(browserKey.userId(), site);
+        };
+        Relogin result;
         try {
-            return judged(base, tab, form, siteRow, atLoginUrl, originKey, now).withSaving(base.saving);
+            result = judgedWays(base, tab, form, siteRow, atLoginUrl, started);
         } catch (RuntimeException ex) {
-            // 던져도 앞서 받은 저장하지 말라는 답은 카드가 이어받는다
+            // 던져도 앞서 받은 저장하지 말라는 답과 사이트가 막았다는 판단은 카드가 이어받는다. 막힘을 잃으면 만료된 카드가 다시 열린다
             log.warn("relogin failed before trying cause={}", FailureCause.trace(ex));
-            return Relogin.skipped("").withSaving(base.saving);
+            result = Relogin.skipped(base.siteBlocked.get() ? site : "");
         }
+        result = result.withSaving(base.saving);
+        return base.siteBlocked.get() ? result.withSiteBlocked() : result;
     }
 
 
-    /** 멈춘 탭을 판단하고 쓸 수 있는 방식을 차례로 해 본다. */
-    private Relogin judged(LoginEntry base, String tab, LoginForm form, ReloginOrder.Row siteRow, boolean atLoginUrl, String originKey, Instant now) {
+    /** 멈춘 탭이 로그인 화면인지 판단하고, 맞으면 쓸 수 있는 방식을 차례로 해 본다. */
+    private Relogin judgedWays(LoginEntry base, String tab, LoginForm form, ReloginOrder.Row siteRow, boolean atLoginUrl, Runnable started) {
         BrowserKey browserKey = base.browserKey;
         String site = base.site;
         LoginMethod known = siteRow == null ? null : siteRow.method();
@@ -329,12 +338,6 @@ public class BrowserRelogin {
             }
             return Relogin.skipped(site);
         }
-        Runnable started = () -> {
-            if (originKey != null) {
-                origins.put(originKey, now);
-            }
-            countAttempt(browserKey.userId(), site);
-        };
         return tryWays(base, tab, ways, started);
     }
 
@@ -394,6 +397,7 @@ public class BrowserRelogin {
         entry.progress = base.progress;
         entry.remembered = base.remembered;
         entry.savedSiteLogin = base.savedSiteLogin;
+        entry.siteBlocked = base.siteBlocked;
         entry.shown = base.shown;
         entry.shownTab = base.shownTab;
         // 방식마다 받은 답도 한 로그인의 답이다. 뒤 방식과 카드가 이어받게 같은 것을 쓴다
