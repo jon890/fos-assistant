@@ -220,7 +220,9 @@ public class SkillDelegations {
             throw ex;
         }
         Handoff handoff = new Handoff();
-        runs.runUnparented(user, question.conversation(), agent, RunInput.of(hermesInput), newKey(agent), tier, true, evaluation, linkQuestion(question, true), handoff);
+        // 이 실행도 사용자에게 물으면 하위 작업이 되어 열린 연결 카드를 기다린다. 필요 없는 카드를 스스로 닫게 한다
+        RunInput input = RunInput.withNote(hermesInput, AgentDelegationService.CONNECTION_NOTE);
+        runs.runUnparented(user, question.conversation(), agent, input, newKey(agent), tier, true, evaluation, linkQuestion(question, true), handoff);
         if (!handoff.rowCreated()) {
             throw failureOf(handoff);
         }
