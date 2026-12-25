@@ -581,10 +581,11 @@ class LoginApprovalsTest {
 
 
     @Test
-    @DisplayName("다시 보내는 단추가 없으면 처음 주소로 다시 열어 처음 상태에서 저장값을 넣고, 저장값이 없으면 칸을 보인다")
+    @DisplayName("다시 보내는 단추가 없고 받은 값이 10분이 지나 지워졌으면 처음 주소로 다시 열어 처음 상태에서 저장값을 넣고, 저장값이 없으면 칸을 보인다")
     void retryRestartsLogin() {
         UUID key = UUID.randomUUID();
         settled(key, approvalDigest(5, OTHER), approvalAnswer(OTHER));
+        logins.entry(browser(OWNER), key).orElseThrow().dropCurrent();
         LoginForm login = form(LOGIN, 10, "username", "password");
         when(driver.judge(eq(browser(OWNER)), eq(tab), any()))
             .thenReturn(new Judged(LoginStep.HUMAN, form("https://nid.naver.com/approve", 5), LoginForm.Progress.FRESH))

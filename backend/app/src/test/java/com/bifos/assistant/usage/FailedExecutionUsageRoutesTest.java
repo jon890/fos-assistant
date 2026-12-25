@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.orchestration.application.dto.RunInput;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
@@ -211,7 +212,7 @@ class FailedExecutionUsageRoutesTest {
                 user,
                 conversation,
                 agent,
-                "위임한 일",
+                RunInput.of("위임한 일"),
                 parent.id(),
                 parent.id(),
                 session,

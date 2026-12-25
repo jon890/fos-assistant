@@ -206,7 +206,7 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
                 return false;
             }
             boolean busy = current.status() == ExecutionStatus.FAILED && ErrorCode.HERMES_BUSY.name().equals(current.errorCode());
-            boolean grandchildResume = !own(current, subtask);
+            boolean grandchildResume = !views.ownRun(current, subtask);
             switch (current.status()) {
                 case SUCCEEDED -> {
                     if (subtask.promoted() && !grandchildResume) {
@@ -301,14 +301,6 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
         subtasks.end(subtask.id(), SubtaskStatus.RUNNING, SubtaskStatus.FAILED, subtask.updatedAt(), now);
         asks.resolveClosed(userId, subtask.id());
         return false;
-    }
-
-
-    /** 하위 작업 자신의 실행이다. 부모가 없거나 부모가 그 하위 작업 밖이다. 아니면 그 안에서 맡긴 실행(손자 이어 가기 포함)이다. */
-    private boolean own(AgentExecution execution, DelegatedSubtask subtask) {
-        return execution.parentExecutionId() == null
-            ? !subtask.promoted() || Objects.equals(execution.hermesSessionId(), subtask.correlationSessionId())
-            : !subtask.id().equals(subtaskExecutions.findSubtaskId(execution.parentExecutionId()));
     }
 
 
