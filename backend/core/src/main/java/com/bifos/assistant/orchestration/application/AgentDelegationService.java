@@ -33,7 +33,6 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.locks.ReentrantLock;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
@@ -222,15 +221,11 @@ public class AgentDelegationService {
      * 전달 표시가 실패해도 자식은 멈추며 끝나기를 기다리지 않는다.
      */
     public void stopRunningChildrenOf(Long rootExecutionId) {
-        ReentrantLock lock = rootLocks.of(rootExecutionId);
-        lock.lock();
-        try {
+        try (DelegationRootLocks.Held ignored = rootLocks.hold(rootExecutionId)) {
             executions.findById(rootExecutionId).ifPresent(root -> limiter.underUserLock(root.userId(),
                 () -> deliveryWriter.markTreeDelivered(rootExecutionId, clock.instant())));
         } catch (RuntimeException ex) {
             log.warn("끝난 살펴보기 트리의 위임 결과를 전했다고 적지 못했다 rootExecutionId={}", rootExecutionId, ex);
-        } finally {
-            lock.unlock();
         }
         for (AgentExecution child : executions.findByRootExecutionId(rootExecutionId)) {
             if (child.status() != ExecutionStatus.RUNNING || child.delegationKey() == null) {
@@ -278,13 +273,9 @@ public class AgentDelegationService {
         }
         // 중지 표시는 루트 잠금 안에서 켠다. 맡기기가 같은 잠금 안에서 줄을 만들고 부모의 표시를 보므로, 그 사이 생긴 자식도 빠지지 않는다.
         List<Runnable> stops;
-        ReentrantLock lock = rootLocks.of(top.treeRootId());
-        lock.lock();
-        try {
+        try (DelegationRootLocks.Held ignored = rootLocks.hold(top.treeRootId())) {
             stops = DelegationRuns.runningUnder(top, executions.findByRootExecutionId(top.treeRootId())).stream()
                 .map(runs::prepareStop).toList();
-        } finally {
-            lock.unlock();
         }
         stops.forEach(Runnable::run);
         RunningDelegation delegation = runs.find(top.id());
@@ -355,13 +346,13 @@ public class AgentDelegationService {
         Long rootId = origin.treeRootId();
         long deadline = System.nanoTime() + settings.submitTimeout().toNanos();
         Handoff handoff;
-        ReentrantLock lock = rootLocks.of(rootId);
         // 잠금도 제출 대기 시간 안에서만 기다린다. 못 잡으면 스레드도 줄도 만들지 않아, 같은 키로 다시 불러도 새로 시작한다.
         // 한도에 닿은 것이 아니라 제한 시간이 지난 것이라 BUSY 가 아니라 SUBMIT_TIMEOUT 이다. 잠깐의 일이라 모델이 한 번 다시 맡길 수 있다.
-        if (!DelegationRootLocks.tryLock(lock, deadline)) {
+        Optional<DelegationRootLocks.Held> held = rootLocks.holdUntil(rootId, deadline);
+        if (held.isEmpty()) {
             return rejected(Failure.SUBMIT_TIMEOUT, origin, "제한 시간 안에 루트 잠금을 잡지 못했다");
         }
-        try {
+        try (DelegationRootLocks.Held ignored = held.get()) {
             Optional<AgentExecution> existing = executions.findByDelegationKey(delegationKey.value());
             if (existing.isPresent()) {
                 return sameCall(user, origin, existing.get());
@@ -401,8 +392,6 @@ public class AgentDelegationService {
             if (!handoff.awaitRowDecided(deadline) && handoff.abandon()) {
                 return rejected(Failure.SUBMIT_TIMEOUT, origin, "제한 시간 안에 실행 줄이 생기지 않았다");
             }
-        } finally {
-            lock.unlock();
         }
 
         if (!handoff.rowCreated()) {
