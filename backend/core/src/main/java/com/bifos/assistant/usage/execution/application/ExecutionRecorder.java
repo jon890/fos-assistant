@@ -1,13 +1,12 @@
 package com.bifos.assistant.usage.execution.application;
 
-import com.bifos.assistant.usage.execution.application.dto.ExecutionContextSnapshot;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.runtime.application.dto.RunResult;
-import com.bifos.assistant.runtime.application.dto.SessionRuntime;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.usage.execution.application.dto.ExecutionAdmission;
+import com.bifos.assistant.usage.execution.application.dto.ExecutionContextSnapshot;
 import com.bifos.assistant.usage.execution.application.dto.ExecutionStart;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.DelegationKey;
@@ -17,8 +16,6 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionObservationRepository;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.Collection;
-import java.util.List;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -27,8 +24,9 @@ import org.springframework.stereotype.Service;
 /**
  * 에이전트 turn 하나를 한 줄로 남긴다. 그래야 사용량을 사용자, 모델, provider 로 되짚을 수 있다.
  *
- * <p>완료 기록 서비스는 실행이 끝날 때 비용을 정산하고 쓴 가격표와 함께 저장한다. 끝난 뒤에 온 모델 왕복은 {@link ModelTraceWriter} 가
- * 다시 정산한다. 조회할 때 다시 계산하면 가격이 바뀔 때 지난달 합계가 따라 움직인다.
+ * <p>실행을 돌리는 쪽이 부르는 공개 메서드를 모은다. 도는 동안의 표시(제출 시각, run 번호, 첫 글, 사건 관측)는 여기서 적는다. 한도를 보고 줄을
+ * 만드는 일은 {@link ExecutionStarter} 가, 종료 상태와 모델, 답, 금액을 적는 일은 {@link ExecutionCompletionRecorder} 가 맡는다. 두 서비스는 이
+ * 클래스를 부르지 않는다.
  */
 @Service
 @Slf4j
@@ -337,17 +335,6 @@ public class ExecutionRecorder {
     }
 
 
-    /**
-     * 이 번호들 중 자식을 가진 것만 낸다.
-     *
-     * <p>대화 이력이 어느 답에 실행 트리로 가는 길을 붙일지 정하는 데 쓴다. 실행마다 세지 않고 한 번에
-     * 읽는다.
-     */
-    public List<Long> idsHavingChildren(Collection<Long> executionIds) {
-        return executions.findParentIdsHavingChildren(executionIds);
-    }
-
-
     /** 최종 결과를 받지 못한 실행을 FAILED 로 갱신한다. 이미 적힌 사용량은 보존한다. */
     public AgentExecution fail(AgentExecution execution, String errorCode) {
         return completion.fail(execution, errorCode);
@@ -389,33 +376,6 @@ public class ExecutionRecorder {
     public AgentExecution cancel(
         AgentExecution execution, Agent agent, RunResult result, ModelChoice requested, String outputText) {
         return completion.cancel(execution, agent, result, requested, outputText);
-    }
-
-
-    /**
-     * 끝난 결과에 기록할 provider 와 모델을 고른다. Hermes 세션을 조회할 수 있어 실행 줄을 잠그기 전에 부른다. 고른 값은 아래 세 메서드에 넘긴다.
-     */
-    public SessionRuntime served(AgentExecution execution, Agent agent, RunResult result, ModelChoice requested) {
-        return completion.served(execution, agent, result, requested);
-    }
-
-
-    /** {@link #served} 로 먼저 고른 모델로 끝낸다. 실행 줄을 잠근 트랜잭션에서 쓴다. */
-    public AgentExecution completeServed(AgentExecution execution, RunResult result, SessionRuntime served, String outputText) {
-        return completion.completeServed(execution, result, served, outputText);
-    }
-
-
-    /** {@link #served} 로 먼저 고른 모델로 실패를 남긴다. 실행 줄을 잠근 트랜잭션에서 쓴다. */
-    public AgentExecution failServed(
-        AgentExecution execution, RunResult result, SessionRuntime served, String errorCode, String outputText) {
-        return completion.failServed(execution, result, served, errorCode, outputText);
-    }
-
-
-    /** {@link #served} 로 먼저 고른 모델로 취소를 남긴다. 실행 줄을 잠근 트랜잭션에서 쓴다. */
-    public AgentExecution cancelServed(AgentExecution execution, RunResult result, SessionRuntime served, String outputText) {
-        return completion.cancelServed(execution, result, served, outputText);
     }
 
 

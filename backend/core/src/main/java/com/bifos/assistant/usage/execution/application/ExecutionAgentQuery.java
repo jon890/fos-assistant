@@ -16,7 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 다른 기능이 실행 줄에서 알고 싶은 것(돈 에이전트, 루트 실행, 처음 시작한 시각)을 읽는다.
+ * 다른 기능이 실행 줄에서 알고 싶은 것(돈 에이전트, 루트 실행, 자식이 있는지, 처음 시작한 시각)을 읽는다.
  *
  * <p>기억 목록이 「누가 남겼는지」 를, 기본 대화의 할 일이 「어느 답에서 나왔는지」 를 보이려고 부른다. 다른 패키지가 이 패키지의
  * 저장소를 바로 import 하지 않게 읽기 메서드만 둔다.
@@ -89,5 +89,16 @@ public class ExecutionAgentQuery {
      */
     public Optional<Instant> firstStartedAt(Long userId) {
         return Optional.ofNullable(executions.findFirstStartedAt(userId));
+    }
+
+
+    /**
+     * 이 번호들 중 자식을 가진 것만 낸다.
+     *
+     * <p>대화 이력이 어느 답에 실행 트리로 가는 길을 붙일지 정하는 데 쓴다. 실행마다 세지 않고 한 번에
+     * 읽는다.
+     */
+    public List<Long> idsHavingChildren(Collection<Long> executionIds) {
+        return executions.findParentIdsHavingChildren(executionIds);
     }
 }
