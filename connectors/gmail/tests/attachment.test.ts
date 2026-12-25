@@ -215,8 +215,8 @@ test("글꼴이 글자를 알려 주지 않아 금액이 빠진 PDF 는 빠진 �
 });
 
 /** 글자 번호를 유니코드 하나에 잇는 ToUnicode 가 든 글꼴이다. 워드가 기호 글꼴의 글머리표를 적는 모양이다. */
-function symbolFont(unicode: string) {
-  const cmap = `/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /S def /CMapType 2 def 1 begincodespacerange <0000> <FFFF> endcodespacerange 1 beginbfchar <0078> <${unicode}> endbfchar endcmap end end`;
+function symbolFont(first: string, second = first) {
+  const cmap = `/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /S def /CMapType 2 def 1 begincodespacerange <0000> <FFFF> endcodespacerange 2 beginbfchar <0078> <${first}> <0079> <${second}> endbfchar endcmap end end`;
   return [
     ...LATIN_FONT,
     "<</Type/Font/Subtype/CIDFontType2/BaseFont/ABCDEF+Mark/CIDSystemInfo<</Registry(Adobe)/Ordering(Identity)/Supplement 0>>/FontDescriptor 5 0 R/DW 500>>",
@@ -226,8 +226,8 @@ function symbolFont(unicode: string) {
   ];
 }
 
-test("기호 글꼴의 글머리표만 있는 PDF 는 글머리표로 읽고 빠진 글이 있다고 알리지 않는다", async () => {
-  for (const unicode of ["F0B7", "F0A7", "F06C"]) {
+test("기호 글꼴의 둥근 글머리표만 있는 PDF 는 글머리표로 읽고 빠진 글이 있다고 알리지 않는다", async () => {
+  for (const unicode of ["F0B7", "F09F"]) {
     const body = await readFile(
       "bill.pdf",
       "application/pdf",
@@ -240,6 +240,31 @@ test("기호 글꼴의 글머리표만 있는 PDF 는 글머리표로 읽고 빠
     );
     expect(body.text).toBe("[1쪽]\n• Total 1,200\n• Due 12/26");
     expect(body).not.toHaveProperty("text_incomplete");
+  }
+});
+
+test("체크 표시와 빈 네모, 글꼴마다 뜻이 다른 기호는 서로 다른 글자로 남기고 읽지 못한 글이 있다고 알린다", async () => {
+  // Wingdings 의 체크 표시와 빈 네모, Symbol 에서는 λ 이고 Wingdings 에서는 ● 인 글자다.
+  for (const [first, second] of [
+    ["F0FC", "F0A8"],
+    ["F06C", "F0B7"],
+  ]) {
+    const body = await readFile(
+      "consent.pdf",
+      "application/pdf",
+      pdf(
+        [
+          "/F2 12 Tf <0078> Tj /F1 12 Tf ( Agree) Tj 0 -20 Td /F2 12 Tf <0079> Tj /F1 12 Tf ( Refuse)",
+        ],
+        { font: symbolFont(first!, second) },
+      ),
+    );
+    const mark = (code: string) =>
+      code === "F0B7" ? "•" : String.fromCharCode(parseInt(code, 16));
+    expect(body.text).toBe(
+      `[1쪽]\n${mark(first!)} Agree\n${mark(second!)} Refuse`,
+    );
+    expect(body.text_incomplete).toBe(true);
   }
 });
 
@@ -454,11 +479,15 @@ test("iso-8859-1 로 맞게 적은 서유럽 글은 통화 기호까지 그대�
   ).toBe(text);
 });
 
+/** EUC-KR 로 적은 "가나다라마바사아자차" 다. */
+const KOREAN_LINE = [
+  0xb0, 0xa1, 0xb3, 0xaa, 0xb4, 0xd9, 0xb6, 0xf3, 0xb8, 0xb6, 0xb9, 0xd9, 0xbb,
+  0xe7, 0xbe, 0xc6, 0xc0, 0xda, 0xc2, 0xf7,
+];
+
 test("일부가 깨진 EUC-KR 파일은 한글로 읽고 깨진 글이 있다고 알린다", async () => {
-  // "금액,1" 뒤의 한글 한 글자가 반만 남았다.
-  const bytes = new Uint8Array([
-    0xb1, 0xdd, 0xbe, 0xd7, 0x2c, 0x31, 0x0a, 0xb1,
-  ]);
+  // 끝의 한글 한 글자가 반만 남았다.
+  const bytes = new Uint8Array([...KOREAN_LINE, 0x0a, 0xb1]);
   for (const mimeType of [
     "text/csv",
     "text/csv; charset=euc-kr",
@@ -466,25 +495,40 @@ test("일부가 깨진 EUC-KR 파일은 한글로 읽고 깨진 글이 있다고
     "text/csv; charset=iso-8859-1",
   ])
     expect(await readFile("a.csv", mimeType, bytes)).toMatchObject({
-      text: "금액,1\n\ufffd",
+      text: "가나다라마바사아자차\n\ufffd",
       text_incomplete: true,
     });
 });
 
-test("깨지지 않은 글 파일에는 깨진 글이 있다는 안내를 붙이지 않는다", async () => {
-  const korean = new Uint8Array([0xb1, 0xdd, 0xbe, 0xd7]);
-  expect(await readFile("a.txt", "text/plain", korean)).not.toHaveProperty(
-    "text_incomplete",
-  );
-  // 가운뎃점을 이어 쓴 자리는 EUC-KR 한글의 바이트와 겹친다.
-  const western = "Größe ······ £5";
-  const body = await readFile(
-    "a.txt",
-    "text/plain; charset=iso-8859-1",
-    new Uint8Array(Buffer.from(western, "latin1")),
-  );
-  expect(body.text).toBe(western);
-  expect(body).not.toHaveProperty("text_incomplete");
+test("깨지지 않은 한글 글은 두 글자뿐이어도 한글로 읽고 깨진 글이 있다는 안내를 붙이지 않는다", async () => {
+  for (const charset of ["", "; charset=us-ascii", "; charset=iso-8859-1"]) {
+    const body = await readFile(
+      "a.txt",
+      `text/plain${charset}`,
+      new Uint8Array([0xb1, 0xdd, 0xbe, 0xd7]),
+    );
+    expect(body.text).toBe("금액");
+    expect(body).not.toHaveProperty("text_incomplete");
+  }
+});
+
+test("맞게 적은 서유럽 글은 기호가 이어져 한글의 바이트와 겹쳐도 적힌 대로 읽는다", async () => {
+  for (const text of [
+    "·°·°·°· Menü £5",
+    "10¹²·µm Größe £5",
+    "»·«·» Größe £5",
+    `Total ${"·".repeat(40)} £5`,
+    "INFORMAÇÃO E AÇÕES £5",
+  ])
+    for (const charset of ["iso-8859-1", "us-ascii"]) {
+      const body = await readFile(
+        "a.txt",
+        `text/plain; charset=${charset}`,
+        new Uint8Array(Buffer.from(text, "latin1")),
+      );
+      expect(body.text).toBe(text);
+      expect(body).not.toHaveProperty("text_incomplete");
+    }
 });
 
 test("HTML 첨부는 script 를 실행하지 않고 보이는 글만 읽는다", async () => {
