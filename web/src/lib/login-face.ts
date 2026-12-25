@@ -73,7 +73,7 @@ export function loginFace(state: LoginFaceState | null): LoginFace {
 
 /**
  * 사이트가 밝힌 이름을 다듬는다. 서버가 이미 거르지만 값을 넣을 곳을 속이는 이름이 카드에 오르지 않게 웹도 다시 본다. 다른 주소처럼 보이거나
- * 괄호, 보이지 않는 글자가 있으면 버려 다음 이름을 쓴다.
+ * 괄호, 보이지 않는 글자가 있으면 버려 다음 이름을 쓴다. 다른 사이트의 이름표를 흉내 내는 이름은 이름표를 가진 서버(`LoginSites`)만 거른다.
  */
 function publicName(raw: string | undefined, address: string): string {
   const name = plainText(raw ?? "");
