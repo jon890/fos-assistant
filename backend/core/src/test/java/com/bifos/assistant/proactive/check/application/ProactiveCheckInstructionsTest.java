@@ -146,7 +146,7 @@ class ProactiveCheckInstructionsTest {
 
         assertThat(ProactiveCheckInstructions.taskSuggest(withAsk(ask, SuggestContext.Repeats.NONE)).lines()
             .filter(line -> line.contains("되풀이하는 예약과 알림")))
-            .singleElement().asString().contains("「반복 예약 작업」 구역이 있을 때 예약 카드로만", "그 구역이 없으면 일반 제안으로도 권하지 않는다");
+                .singleElement().asString().contains("「반복 예약 작업」 구역이 있을 때 예약 카드로만", "그 구역이 없으면 일반 제안으로도 권하지 않는다");
     }
 
 
