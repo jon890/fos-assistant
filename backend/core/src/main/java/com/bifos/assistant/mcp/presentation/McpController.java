@@ -25,7 +25,6 @@ import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.McpApprovalResumeTool;
 import com.bifos.assistant.mcp.application.McpFollowUpTools;
-import com.bifos.assistant.mcp.application.McpMemoryRemember;
 import com.bifos.assistant.mcp.application.McpCallerResolver;
 import com.bifos.assistant.mcp.application.McpTaskTools;
 import com.bifos.assistant.mcp.application.McpAskTool;
@@ -37,7 +36,6 @@ import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
 import com.bifos.assistant.mcp.presentation.McpDtos.FollowUpProposeArguments;
 import com.bifos.assistant.mcp.presentation.McpDtos.MemoryReadArguments;
-import com.bifos.assistant.mcp.presentation.McpDtos.MemoryRememberArguments;
 import com.bifos.assistant.mcp.presentation.McpDtos.MemorySearchArguments;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
@@ -96,7 +94,6 @@ public class McpController {
     private final McpApprovalResumeTool approvalResume;
     private final McpTaskCalls taskCalls;
     private final McpFollowUpTools followUpTools;
-    private final McpMemoryRemember memoryRemember;
     private final LinkedRecordWrites linkedRecords;
     private final McpBrowserTabCalls browserTabs;
     private final McpWorkCalls workCalls;
@@ -133,7 +130,6 @@ public class McpController {
             Map.entry(McpPaymentTools.REPORT, (caller, id, args) -> paymentCalls.report(caller, id, args)),
             Map.entry(McpWorkTools.STOP, (caller, id, args) -> workCalls.stop(caller, id, args)),
             Map.entry(McpFollowUpTools.PROPOSE, this::proposeFollowUp),
-            Map.entry(McpMemoryRemember.NAME, this::remember),
             Map.entry(McpApprovalResumeTool.NAME, (caller, id, args) -> validated(id, args,
                 McpDtos.ApprovalResumeArguments::from, value -> value.pointsMode() != null || value.cardId() != null
                     ? this.approvalResume.suggestPurchase(caller, value.offer(), value.pointsMode(), value.cardId())
@@ -506,37 +502,6 @@ public class McpController {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
         return response(id, followUpTools.done(caller, arguments.get("follow_up").asString()));
-    }
-
-
-    /** 사용자는 실행에서 정한다. 옛 인자는 모양만 보고 버린다. */
-    private Map<String, Object> remember(McpCaller caller, JsonNode id, JsonNode arguments) {
-        if (!MemoryRememberArguments.FIELDS.containsAll(arguments.propertyNames())
-            || !text(arguments, "title")
-            || !text(arguments, "content")
-            || !nullOr(arguments, "evidence", JsonNode::isString)
-            || !nullOr(arguments, "collection", JsonNode::isString)
-            || !nullOr(arguments, "summary", JsonNode::isString)
-            || !nullOr(arguments, "sensitive", JsonNode::isBoolean)
-            || !nullOr(arguments, "archivable", JsonNode::isBoolean)
-            || !nullOr(arguments, "propose_only", JsonNode::isBoolean)
-            || !nullOr(arguments, "memory_id", node -> node.isIntegralNumber() && node.canConvertToLong())
-            || !MemoryKindArguments.valid(arguments, 1)
-            || !MemoryRememberArguments.validReplaces(arguments, caller.organizing())) {
-            return invalidParams(id, INVALID_ARGUMENTS);
-        }
-        MemoryRememberArguments value = MemoryRememberArguments.from(arguments);
-        return response(
-            id,
-            memoryRemember.remember(
-                caller,
-                value.title(),
-                value.content(),
-                value.summary(),
-                value.memoryId(),
-                value.collection(),
-                value.replaces(),
-                value.kinds()));
     }
 
 

@@ -1,6 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
-import com.bifos.assistant.mcp.tool.memory.domain.MemoryKindArguments;
+import com.bifos.assistant.mcp.tool.memory.application.McpMemoryRemember;
 import com.bifos.assistant.mcp.tool.knowledge.application.McpKnowledgeTools;
 import com.bifos.assistant.memory.taskknowledge.application.TaskOverlayRules;
 import com.bifos.assistant.memory.taskknowledge.config.TaskOverlayProperties;
@@ -35,16 +35,26 @@ class KnowledgeDocumentFormatToolTest {
     @Test
     @DisplayName("지식 문서 쓰기 지시문은 기억 저장 도구와 같은 종류 규칙과 저장 결과 규칙을 담는다")
     void knowledgeSharesRulesWithMemoryRemember() {
-        assertThat(TestToolCatalogs.registry().find(McpKnowledgeTools.WRITE).orElseThrow().description())
-            .contains(MemoryKindArguments.KINDS_RULE.strip(), McpMemoryRemember.SAVE_RULE.strip());
+        String knowledge = TestToolCatalogs.registry().find(McpKnowledgeTools.WRITE).orElseThrow().description();
+        String memory = TestToolCatalogs.registry().find(McpMemoryRemember.NAME).orElseThrow().description();
+
+        assertThat(knowledge)
+            .contains(between(memory, "커리어(경력, 역할 선호", "내용을 저장했다고 하지 않는다."))
+            .contains(between(memory, "첫 줄이 saved=true 인 결과", "저장한 항목을 답에 한 줄씩 알린다."));
     }
 
 
     @Test
     @DisplayName("기억 한 줄 요약 설명에는 지식 문서 본문 형식을 넣지 않는다")
     void rememberSummarySkipsDocumentShape() {
-        assertThat(McpMemoryRemember.MEMORY_REMEMBER_DESCRIPTION)
+        assertThat(TestToolCatalogs.registry().find(McpMemoryRemember.NAME).orElseThrow().description())
             .doesNotContain("항목 하나에 정보 하나", "## 일정", "## 짧은 절");
+    }
+
+
+    private static String between(String text, String first, String last) {
+        assertThat(text).contains(first, last);
+        return text.substring(text.indexOf(first), text.indexOf(last) + last.length());
     }
 
 

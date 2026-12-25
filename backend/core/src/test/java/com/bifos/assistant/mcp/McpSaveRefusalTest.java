@@ -10,7 +10,6 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.mcp.application.McpApprovalResumeTool;
 import com.bifos.assistant.mcp.application.McpCallerResolver;
 import com.bifos.assistant.mcp.application.McpFollowUpTools;
-import com.bifos.assistant.mcp.application.McpMemoryRemember;
 import com.bifos.assistant.mcp.toollist.application.McpToolListSessions;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.TestToolCatalogs;
@@ -53,7 +52,6 @@ class McpSaveRefusalTest {
     private final McpCallerResolver callers = mock(McpCallerResolver.class);
     private final McpToolService tools = mock(McpToolService.class, CALLS_REAL_METHODS);
     private final WorkMembership workMembership = mock(WorkMembership.class);
-    private final McpMemoryRemember remember = mock(McpMemoryRemember.class);
     private final ProactiveCheckGuard checks = mock(ProactiveCheckGuard.class);
     private McpController controller;
 
@@ -65,7 +63,7 @@ class McpSaveRefusalTest {
             mock(McpArtifactCalls.class), callers,
             mock(McpApprovalResumeTool.class),
             mock(McpTaskCalls.class), mock(McpFollowUpTools.class),
-            remember, mock(LinkedRecordWrites.class), mock(McpBrowserTabCalls.class),
+            mock(LinkedRecordWrites.class), mock(McpBrowserTabCalls.class),
             mock(McpWorkCalls.class), mock(McpAskCalls.class), mock(McpPaymentCalls.class), TestToolCatalogs.registry(), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
         AgentExecution origin = mock(AgentExecution.class);
         when(origin.id()).thenReturn(31L);
@@ -79,8 +77,7 @@ class McpSaveRefusalTest {
     @ValueSource(strings = {"memory_remember", "knowledge_write", "memory_set_kinds"})
     @DisplayName("저장하다 서버 오류가 나면 saved 는 unknown, status 는 unconfirmed 이고 기존 칸은 그대로다")
     void serverFailureIsUnconfirmed(String tool) {
-        when(remember.remember(any(), any(), any(), any(), any(), any(), any(), any())).thenThrow(new IllegalStateException("private"));
-        // knowledge_write 와 memory_set_kinds 는 등록부의 도구라 서비스를 비워 둔 채로 불러 실패한다
+        // 셋 다 등록부의 도구라 서비스를 비워 둔 채로 불러 실패한다
 
         JsonNode body = json.readTree(text(call(tool)));
 

@@ -12,7 +12,6 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.mcp.application.McpApprovalResumeTool;
 import com.bifos.assistant.mcp.application.McpCallerResolver;
 import com.bifos.assistant.mcp.application.McpFollowUpTools;
-import com.bifos.assistant.mcp.application.McpMemoryRemember;
 import com.bifos.assistant.mcp.toollist.application.McpToolListSessions;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.TestToolCatalogs;
@@ -70,7 +69,7 @@ class McpWorkTreeCheckTreeTest {
             mock(McpArtifactCalls.class), callers,
             mock(McpApprovalResumeTool.class),
             mock(McpTaskCalls.class), mock(McpFollowUpTools.class),
-            mock(McpMemoryRemember.class), mock(LinkedRecordWrites.class), mock(McpBrowserTabCalls.class),
+            mock(LinkedRecordWrites.class), mock(McpBrowserTabCalls.class),
             mock(McpWorkCalls.class), mock(McpAskCalls.class), mock(McpPaymentCalls.class), TestToolCatalogs.registry(pastConversations, workTree), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
         AgentExecution origin = mock(AgentExecution.class);
         when(origin.id()).thenReturn(31L);

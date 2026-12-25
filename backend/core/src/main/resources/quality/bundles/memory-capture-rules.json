@@ -10,7 +10,7 @@
       "pass": {"type": "ratio", "ratio": 1.0},
       "paths": [
         "backend/core/src/main/java/com/bifos/assistant/context/application/MemoryInstructions.java",
-        "backend/core/src/main/java/com/bifos/assistant/mcp/application/McpMemoryRemember.java",
+        "backend/core/src/main/java/com/bifos/assistant/mcp/tool/memory/application/McpMemoryRemember.java",
         "backend/core/src/main/java/com/bifos/assistant/mcp/tool/knowledge/application/McpKnowledgeTools.java",
         "backend/core/src/main/java/com/bifos/assistant/mcp/domain/MemorySaveStatus.java"
       ]

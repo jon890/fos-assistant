@@ -684,20 +684,7 @@ public class McpToolService {
 
     /** 저장 도구의 글로 된 결과 앞에 저장 여부 줄을 붙인다. {@code isError} 와 나머지 글은 그대로다. */
     public static Map<String, Object> saveResult(MemorySaveStatus status, Map<String, Object> result) {
-        return saveResult(status, null, List.of(), List.of(), result);
-    }
-
-
-    /**
-     * 저장 도구의 글로 된 결과 앞에 저장 여부 줄을 붙인다.
-     *
-     * @param memoryId 알릴 번호. 없으면 null 이다
-     * @param kinds 저장한 뒤 그 줄의 종류 key
-     * @param notReplaced 합치기에서 대신하지 못한 번호
-     */
-    public static Map<String, Object> saveResult(
-        MemorySaveStatus status, Long memoryId, List<String> kinds, List<Long> notReplaced, Map<String, Object> result) {
-        return toolResult(status.line(memoryId, kinds, notReplaced) + "\n" + textOf(result), Boolean.TRUE.equals(result.get("isError")));
+        return toolResult(status.line() + "\n" + textOf(result), Boolean.TRUE.equals(result.get("isError")));
     }
 
 

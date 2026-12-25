@@ -19,7 +19,6 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.mcp.application.McpApprovalResumeTool;
 import com.bifos.assistant.mcp.application.McpCallerResolver;
 import com.bifos.assistant.mcp.application.McpFollowUpTools;
-import com.bifos.assistant.mcp.application.McpMemoryRemember;
 import com.bifos.assistant.mcp.toollist.application.McpToolListSessions;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.TestToolCatalogs;
@@ -65,7 +64,6 @@ class McpFileSpaceReadTreeTest {
     private final AgentExecution origin = mock(AgentExecution.class);
     private final McpArtifactCalls artifacts = mock(McpArtifactCalls.class);
     private final McpPaymentCalls payments = mock(McpPaymentCalls.class);
-    private final McpMemoryRemember remember = mock(McpMemoryRemember.class);
     private McpController controller;
 
 
@@ -76,7 +74,7 @@ class McpFileSpaceReadTreeTest {
             artifacts, callers,
             mock(McpApprovalResumeTool.class),
             mock(McpTaskCalls.class), mock(McpFollowUpTools.class),
-            remember, mock(LinkedRecordWrites.class), mock(McpBrowserTabCalls.class),
+            mock(LinkedRecordWrites.class), mock(McpBrowserTabCalls.class),
             mock(McpWorkCalls.class), mock(McpAskCalls.class), payments, TestToolCatalogs.registry(fileSpace, fileSpacePut), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
         when(origin.id()).thenReturn(31L);
         when(callers.resolve(any(), any(), any())).thenReturn(new McpCaller(OWNER, origin, new McpCallContext("root", "root", "call_1")));
@@ -231,8 +229,8 @@ class McpFileSpaceReadTreeTest {
         when(checks.checkOf(any())).thenReturn(Optional.empty());
         when(artifacts.writeArtifact(any(), any(), any())).thenThrow(new IllegalStateException("private-data"));
         when(payments.handoff(any(), any(), any())).thenThrow(new IllegalStateException("private-data"));
-        when(remember.remember(any(), any(), any(), any(), any(), any(), any(), any())).thenThrow(new IllegalStateException("private-data"));
 
+        // memory_remember 는 등록부의 도구라 서비스를 비워 둔 채로 불러 실패한다
         for (var response : List.of(call("artifact_write", json.createObjectNode()),
             call("browser_handoff", json.createObjectNode().put("type", "payment")),
             call("memory_remember", json.createObjectNode().put("title", "제목").put("content", "내용")))) {
