@@ -196,7 +196,8 @@ public class WorkViews {
                 row.dependsOn(),
                 row.currentExecutionId(),
                 lineResult(row, resultMaxChars),
-                asking(row)))
+                asking(row),
+                resultMaxChars > 0 && row.status() == SubtaskStatus.FAILED && endedPayment(row).isPresent()))
             .toList();
     }
 
@@ -287,7 +288,7 @@ public class WorkViews {
     }
 
 
-    /** 이번 지시 뒤에 사용자가 끝냄이나 그만둠으로 닫은 결제의 사실이다. 끝난 줄의 결과 글에 덧붙인다. */
+    /** 이번 지시 뒤에 사용자가 끝냄이나 그만둠으로 닫은 결제의 사실이다. 끝난 줄의 결과 글과 뒤 작업이 받는 앞 결과에 덧붙인다. 실패한 줄은 {@link #failureOf} 가 같은 글을 준다. */
     Optional<String> endedPayment(DelegatedSubtask row) {
         return waits.endedPayment(row.id(), row.queuedAt());
     }

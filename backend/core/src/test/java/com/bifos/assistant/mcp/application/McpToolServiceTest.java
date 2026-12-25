@@ -101,7 +101,7 @@ class McpToolServiceTest {
         when(works.kindOf(parent)).thenReturn(WorkOrigin.WORK);
         when(works.createSingle(eq(user), eq(parent), any(), eq("worker"), eq("조회"), eq(null), eq(Map.of())))
             .thenReturn(WorkCreated.saved(1L, List.of(1L)));
-        WorkLine failure = new WorkLine(1L, 1L, "조회", "worker", SubtaskStatus.FAILED, List.of(), null, null, null);
+        WorkLine failure = new WorkLine(1L, 1L, "조회", "worker", SubtaskStatus.FAILED, List.of(), null, null, null, false);
         when(waiter.awaitWork(parent, 1L)).thenReturn(new WorkWait(List.of(failure), true, true, false, false));
 
         var response = workTools.delegate(caller, "worker", "조회", false, true, null);

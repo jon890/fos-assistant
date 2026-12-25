@@ -209,7 +209,7 @@ class PurchaseReachNoticesTest {
         when(works.create(any(), any(), any(), any(), any(), any(), any())).thenReturn(WorkCreated.saved(1L, List.of(1L)));
         var waiter = mock(DelegationWaiter.class);
         when(waiter.awaitWork(origin, 1L)).thenReturn(new WorkWait(
-            List.of(new WorkLine(1L, 1L, "컵 사기", null, SubtaskStatus.PAUSED, List.of(), null, null, null)), true, false, true, false));
+            List.of(new WorkLine(1L, 1L, "컵 사기", null, SubtaskStatus.PAUSED, List.of(), null, null, null, false)), true, false, true, false));
         var waits = mock(SubtaskWaits.class);
         when(waits.of(any(), any())).thenThrow(new IllegalStateException("기다리는 일을 읽지 못했다"));
         var tools = new McpWorkTools(null, works, null, waiter, null, null, null, Clock.systemUTC(), null, waits, notices);

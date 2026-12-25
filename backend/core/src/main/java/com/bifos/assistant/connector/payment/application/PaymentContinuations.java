@@ -42,10 +42,12 @@ import org.springframework.transaction.annotation.Propagation;
 public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskInputs {
 
     /** 끝냄이나 그만둠으로 닫힌 결제를 이어 가는 담당과 결과를 전하는 비서가 함께 받는 글이다. 화면에는 결제 전 주문서가 남아 있을 수 있다. */
-    private static final String ENDED_RULE = " 다시 결제하거나 구매하지 않는다. 화면에 주문서가 남아 있어도 이 결제의 단추를 누르라고 하거나 결제 화면을 다시 넘기지 않고, "
-        + "결제했는지 묻지 않는다. 결제 여부는 주문 내역에서 확인해 보라고까지만 말한다.";
-    private static final String TODO_DONE_ENDED = "사용자가 이 결제를 마쳤다고 알리고 닫았다. 결제 내역으로 확인한 것은 아니다." + ENDED_RULE;
-    private static final String STOPPED_ENDED = "사용자가 이 결제를 그만뒀다고 알리고 닫았다." + ENDED_RULE;
+    private static final String ENDED_RULE = " 이 주문은 다시 결제하거나 구매하지 않는다. 화면에 주문서가 남아 있어도 이 결제의 단추를 누르라고 하거나 그 화면을 다시 넘기지 않고, "
+        + "결제했는지 묻지 않는다. 결제 여부는 주문 내역에서 확인해 보라고까지만 말한다. 사용자가 함께 부탁했고 아직 사지 않은 다른 상품이 있으면 그 상품은 이어서 한다.";
+    private static final String TODO_DONE_ENDED = "사용자가 이 결제를 마쳤다고 알리고 닫았다. 결제 내역으로 확인한 것은 아니다.";
+    private static final String STOPPED_ENDED = "사용자가 이 결제를 그만뒀다고 알리고 닫았다.";
+    /** 비서가 결제를 제출한 뒤 닫힌 묶음에 앞세운다. */
+    private static final String SUBMITTED = "비서가 이 결제를 제출한 적이 있고 결제가 됐는지는 확인하지 못했다. ";
 
     private final ConnectorActionRepository actions;
     private final PaymentFlowCodec codec;
@@ -171,14 +173,21 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     public Optional<String> endedPayment(Long subtaskId, Instant since) {
         List<Reason> reasons = new ArrayList<>();
         for (ConnectorAction first : actions.findPaymentRootsOfSubtask(subtaskId)) {
-            codec.open(first).filter(flow -> flow.kind() == PaymentKind.ORDER_SHEET)
-                .flatMap(flow -> Reason.of(flow.stoppedAt(), flow, switch (flow.phase()) {
-                    case TODO_DONE -> TODO_DONE_ENDED;
-                    case STOPPED -> STOPPED_ENDED;
-                    default -> null;
-                })).filter(reason -> since == null || !reason.at().isBefore(since)).ifPresent(reasons::add);
+            codec.open(first).flatMap(flow -> Reason.of(flow.stoppedAt(), flow, endedText(flow))).filter(reason -> since == null || !reason.at().isBefore(since)).ifPresent(reasons::add);
         }
         return joined(reasons);
+    }
+
+
+    /** 끝냄이나 그만둠으로 닫힌 결제의 사실이다. 이어 가는 글, 결과 글, 자동으로 다시 하지 않는 까닭이 같은 글을 쓴다. 그렇게 닫히지 않았으면 null 이다. */
+    private static String endedText(PaymentFlow flow) {
+        String fact = switch (flow.phase()) {
+            case TODO_DONE -> TODO_DONE_ENDED;
+            case STOPPED -> STOPPED_ENDED;
+            default -> null;
+        };
+        // 주문서 넘기기는 사람이 단추를 누른다. 나머지 종류는 비서가 제출한 뒤에만 묶음이 할 일로 내려간다
+        return fact == null ? null : (flow.kind() == PaymentKind.ORDER_SHEET ? "" : SUBMITTED) + fact + ENDED_RULE;
     }
 
 
@@ -189,7 +198,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
             codec.open(first).flatMap(flow -> switch (flow.kind()) {
                 case ORDER_SHEET -> sheetReason(first, flow);
                 case LAST_CHOICE -> choiceReason(flow, includeChoiceLookup);
-                case AUTH -> Optional.empty();
+                case AUTH -> Reason.of(flow.stoppedAt(), flow, endedText(flow));
             }).filter(reason -> since == null || !reason.at().isBefore(since)).ifPresent(reasons::add);
         }
         return joined(reasons);
@@ -233,8 +242,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
             case LOOKUP -> "사용자가 결제 화면을 닫았고 결제 결과를 아직 확인하지 못했다. 다시 구매하지 않는다.";
             case UNKNOWN -> "사용자가 결제 화면을 닫은 뒤 결제 결과가 확인되지 않았다. 다시 결제하거나 구매하지 않는다.";
             case DONE -> PaymentFlows.REPORT_DONE + " 다시 결제하거나 구매하지 않는다.";
-            case TODO_DONE -> "사용자가 결제를 마쳤다고 했다. 결제 내역으로 확인한 것은 아니다. 다시 구매하지 않는다.";
-            case STOPPED -> "사용자가 결제를 그만뒀다. 다시 구매하지 않는다.";
+            case TODO_DONE, STOPPED -> endedText(flow);
             default -> null;
         };
     }
@@ -254,12 +262,12 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
         if (flow.choice() == null) {
             return Optional.empty();
         }
-        return Reason.of(flow.choice().current().sentAt(), flow, switch (flow.phase()) {
+        Instant at = flow.stoppedAt() == null ? flow.choice().current().sentAt() : flow.stoppedAt();
+        return Reason.of(at, flow, switch (flow.phase()) {
             case PAYMENT_CONFIRMED -> PaymentFlows.PAYMENT_CONFIRMED_RESULT;
             case DONE -> PaymentFlows.REPORT_DONE + " 다시 결제하거나 구매하지 않는다.";
             case UNKNOWN -> "이미 결제 제출을 시도했다. 결제 결과가 확인되지 않았으므로 다시 결제하거나 구매하지 않는다.";
-            case TODO_DONE -> "사용자가 결제를 마쳤다고 했다. 결제 내역으로 확인한 것은 아니다. 다시 구매하지 않는다.";
-            case STOPPED -> "결제를 제출한 적이 있고 그 뒤 사용자가 결제를 그만뒀다. 결제가 됐는지는 확인하지 못했으므로 다시 결제하거나 구매하지 않는다.";
+            case TODO_DONE, STOPPED -> endedText(flow);
             case LOOKUP -> includeLookup ? "결제를 제출했고 결과를 확인하지 못했다. 다시 구매하지 않는다." : null;
             default -> null;
         });

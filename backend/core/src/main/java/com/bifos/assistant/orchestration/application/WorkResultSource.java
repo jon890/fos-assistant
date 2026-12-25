@@ -56,6 +56,9 @@ public class WorkResultSource implements AutoTurnResultSource {
     static final String FAILED_NOTE = " 승인을 거절했거나 기한이 지난 동작은 다시 시도하거나 맡기지 않는다.%s 그 밖의 실패는 까닭을 보고 직접 다른 방법으로 하거나, 방법을 고친 지시로 새 일을 맡겨 다시 하게 한다. "
         + "같은 지시를 그대로 다시 맡기지 않는다. 이렇게 다시 맡기기는 %d번까지이고, 거절되거나 또 실패하면 못 한 것과 까닭을 사용자에게 말한다.";
 
+    /** 사용자가 결제를 닫은 줄이 실패했으면 넣는다. 그런 줄만 실패했으면 다시 맡기라는 {@link #FAILED_NOTE} 대신 이것만 보낸다. */
+    static final String CLOSED_PAYMENT_NOTE = " 사용자가 결제를 마쳤거나 그만뒀다고 알리고 닫은 구매는 실패로 끝났어도 다른 방법으로 다시 하거나 새 일로 맡기지 않고, 결제 칸이나 못 한 까닭에 적은 사실만 전한다. 함께 부탁했고 아직 사지 않은 다른 상품은 그 상품만 새 일로 맡길 수 있다.";
+
     /** 사이트가 막아 멈춘 줄이 있으면 {@link #FAILED_NOTE} 의 「그 밖의 실패」 앞에 넣는다. 다른 사이트로 원래 일을 이루는 것은 막지 않는다. */
     static final String SITE_BLOCKED_NOTE = " 브라우저로 열었을 때 사이트가 접근을 막아 멈춘 일은 어떤 도구로도 그 사이트를 다시 열지 않고, 그 사이트를 여는 새 일을 맡기지도 않는다. "
         + "그 사이트가 아니어도 원래 요청을 이룰 수 있으면 다른 사이트로 하고, 아니면 사이트가 막아 하지 못했다고 사용자에게 알린다. "
@@ -225,7 +228,10 @@ public class WorkResultSource implements AutoTurnResultSource {
         StringBuilder input = new StringBuilder(HEADER);
         if (rows.stream().anyMatch(row -> row.status() == SubtaskStatus.FAILED)) {
             boolean siteBlocked = rows.stream().anyMatch(row -> row.status() == SubtaskStatus.FAILED && views.siteBlocked(row));
-            input.append(FAILED_NOTE.formatted(siteBlocked ? SITE_BLOCKED_NOTE : "", properties.current().maxRedelegations()));
+            List<DelegatedSubtask> failed = rows.stream().filter(row -> row.status() == SubtaskStatus.FAILED).toList();
+            long closed = failed.stream().filter(row -> views.endedPayment(row).isPresent()).count();
+            String notes = (siteBlocked ? SITE_BLOCKED_NOTE : "") + (closed > 0 ? CLOSED_PAYMENT_NOTE : "");
+            input.append(closed == failed.size() ? notes : FAILED_NOTE.formatted(notes, properties.current().maxRedelegations()));
         }
         if (rows.stream().anyMatch(row -> row.purchaseScope() != null)) {
             input.append(PURCHASE_RESULT_NOTE);
