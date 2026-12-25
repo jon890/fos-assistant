@@ -171,9 +171,10 @@ public class HandoffLoginJudgeRuns implements LoginJudgeRuns {
     private Optional<String> submit(AgentExecution execution, Agent agent, CurrentUser user, ResolvedModelTier resolved, LoginJudgeRun run) {
         RunningJudge judge = new RunningJudge(run.originExecutionId(), agent.runtimeTarget());
         running.put(execution.id(), judge);
+        ModelAnswer<String> answer;
         try {
             // 결과를 받지 못하면 멈추라고 보내고 끝날 때까지 사용자 자리를 쥔다(ADR-069)
-            ModelAnswer<String> answer = asks.ask(
+            answer = asks.ask(
                 new ModelQuestion(execution, agent, resolved.choice(), RunWait.LOGIN_JUDGMENT, null, UnfinishedRun.HOLD_SLOT, null, "LOGIN_JUDGE_FAILED"),
                 () -> command(judge, execution, agent, user, resolved, run),
                 runId -> {
@@ -182,13 +183,14 @@ public class HandoffLoginJudgeRuns implements LoginJudgeRuns {
                         asks.stopQuietly(judge.target, runId);
                     }
                 }, Function.identity());
-            if (answer.result() != null) {
-                purge.purgeNow(execution, agent);
-            }
-            return Optional.ofNullable(answer.value());
         } finally {
             running.remove(execution.id());
         }
+        // 끝난 판단에 멈춤을 보내지 않게 도는 목록에서 뺀 뒤 기록을 지운다
+        if (answer.result() != null) {
+            purge.purgeNow(execution, agent);
+        }
+        return Optional.ofNullable(answer.value());
     }
 
 
