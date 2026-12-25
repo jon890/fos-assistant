@@ -43,10 +43,12 @@ record LinkPath(boolean withheld, boolean identifies) {
     /** 뒤의 코드가 권한인 낱말이다. 이 이름의 호스트와 화면은 공개된 곳이 많아 경로에서만 본다. */
     private static final Pattern PRIVATE_PATH_WORD = Pattern.compile(
         "(?:gift|coupon|voucher|redeem|ticket|unsub).*|pass(?:es)?|rsvp|clicks?|qna|opt-?out|preferences?");
+    /** 본인 확인 화면의 낱말이다. */
+    private static final Pattern IDENTITY_WORD = Pattern.compile("cert(?:ify|ification)?|ipin|identity");
     /** 상품과 분류의 제목에 흔해, 그 자리에서는 막지 않는 낱말이다. */
     private static final Pattern GOODS_WORD = Pattern.compile("(?:gift|coupon|voucher|ticket|order|deliver).*|pass(?:es)?");
     private static final String GOODS_KOREAN = "주문";
-    private static final Pattern PRIVATE_KOREAN = Pattern.compile("주문|결제|예약|배송조회|비밀번호|초대|인증|마이페이지|문의");
+    private static final Pattern PRIVATE_KOREAN = Pattern.compile("주문|결제|예약|배송조회|비밀번호|초대|인증|마이페이지|문의|본인");
 
     private static final Pattern WORD_BREAK = Pattern.compile("[^A-Za-z0-9]+|(?<=[a-z0-9])(?=[A-Z])");
     private static final Pattern EXTENSION = Pattern.compile("(?i)\\.[a-z]{2,6}$");
@@ -86,17 +88,18 @@ record LinkPath(boolean withheld, boolean identifies) {
      * @param personalPage 이 주소가 있던 화면이 주문 내역이나 계정 화면인가
      */
     static LinkPath of(List<String> segments, boolean personalPage) {
-        List<String> names = segments.stream().filter(each -> !each.isBlank()).map(each -> EXTENSION.matcher(each).replaceFirst("")).toList();
-        boolean blog = names.size() == 2 && BLOG_NAME.matcher(names.getFirst()).matches() && BLOG_POST.matcher(names.getLast()).matches();
+        List<String> names = segments.stream().filter(each -> !each.isBlank()).toList();
+        boolean blog = names.size() == 2 && BLOG_NAME.matcher(withoutExtension(names.getFirst())).matches()
+            && BLOG_POST.matcher(withoutExtension(names.getLast())).matches();
         String before = "";
         boolean article = false;
         boolean identifies = false;
         for (int at = 0; at < names.size(); at++) {
-            String name = names.get(at);
+            String name = withoutExtension(names.get(at));
             boolean item = ITEM.matcher(before).matches();
             boolean goodsTitle = (item || CATEGORY.matcher(before).matches()) && title(name) && !NUMBER_IN_TITLE.matcher(name).find() && !code(name);
             if (blocked(name, goodsTitle) || unknownCode(name, before, item, blog) || orderLike(name, item, false, personalPage)
-                || personalData(name, item || STARTS_WITH_DATE.matcher(name).matches())) {
+                || personalData(names.get(at), name, item || STARTS_WITH_DATE.matcher(name).matches())) {
                 return WITHHELD;
             }
             boolean number = NUMBERED.matcher(name).matches();
@@ -105,6 +108,11 @@ record LinkPath(boolean withheld, boolean identifies) {
             article = ARTICLE.matcher(before).matches() || (article && number);
         }
         return new LinkPath(false, identifies);
+    }
+
+
+    private static String withoutExtension(String segment) {
+        return EXTENSION.matcher(segment).replaceFirst("");
     }
 
 
@@ -123,7 +131,19 @@ record LinkPath(boolean withheld, boolean identifies) {
 
     /** 전화번호, 이메일, 카드 번호가 들었는가. 상품 자리의 번호와 날짜로 시작하는 번호는 카드 번호의 검증 숫자와 우연히 맞을 수 있어 보지 않는다. */
     static boolean personalData(String value, boolean publicNumber) {
-        return !(publicNumber && value.matches("[1-9]\\d*")) && PersonalDataPatterns.found(value);
+        return personalData(value, value, publicNumber);
+    }
+
+
+    /** 이메일의 {@code .com} 을 파일 확장자로 떼면 이메일로 보이지 않아, 떼기 전의 조각으로 찾는다. */
+    private static boolean personalData(String segment, String name, boolean publicNumber) {
+        return !(publicNumber && name.matches("[1-9]\\d*")) && PersonalDataPatterns.found(segment);
+    }
+
+
+    /** 결제나 본인 확인 화면의 이름인가. 화면을 읽지 않은 열기 결과에서는 주소만으로 그 화면을 알아본다. */
+    static boolean closedScreen(String segment) {
+        return words(segment).anyMatch(word -> BrowserEffects.restrictedProductPart(word) || IDENTITY_WORD.matcher(word).matches());
     }
 
 
@@ -155,7 +175,7 @@ record LinkPath(boolean withheld, boolean identifies) {
 
     private static boolean blocked(String segment, boolean goodsTitle) {
         if (!goodsTitle) {
-            return privateSegment(segment) || words(segment).anyMatch(word -> PRIVATE_PATH_WORD.matcher(word).matches());
+            return privateSegment(segment) || closedScreen(segment) || words(segment).anyMatch(word -> PRIVATE_PATH_WORD.matcher(word).matches());
         }
         return PRIVATE_KOREAN.matcher(segment.replace(GOODS_KOREAN, "")).find() || words(segment).filter(word -> !GOODS_WORD.matcher(word).matches())
             .anyMatch(word -> PRIVATE_WORD.matcher(word).matches() || PRIVATE_PATH_WORD.matcher(word).matches());

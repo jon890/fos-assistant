@@ -104,6 +104,18 @@ class PageLinksTest {
     }
 
 
+    @Test
+    @DisplayName("연 화면의 주소가 결제나 본인 확인 화면이면 번호가 든 주소를 주지 않는다")
+    void withholdsClosedArrival() {
+        for (String address : List.of("https://shop.example.com/pay/483920", "https://shop.example.com/cert/483920")) {
+            Map<String, Object> body = new HashMap<>();
+            PageLinks.putAddress(body, address);
+
+            assertThat(body).as(address).isEqualTo(Map.of("url_withheld", true));
+        }
+    }
+
+
     @SuppressWarnings("unchecked")
     private static Map<String, Object>[] rows(int count) {
         return IntStream.range(0, count).mapToObj(at -> link("e" + at, "상품", "https://shop.example.com/products/" + (1000 + at))).toArray(Map[]::new);

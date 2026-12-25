@@ -69,6 +69,9 @@ class LinkAddressTest {
         "https://shop.example.com/mypage",
         "https://shop.example.com/%EC%A3%BC%EB%AC%B8/123",
         "https://shop.example.com/products/010-1234-5678",
+        "https://shop.example.com/profile/hong@gmail.com",
+        "https://shop.example.com/profile/hong%40gmail.com",
+        "https://shop.example.com/products/hong@example.co.kr",
         "https://shop.example.com/search?q=010-1234-5678",
         "https://shop.example.com/search?q=dad%40example.com"})
     @DisplayName("주문 번호, 계정, 전화번호, 이메일이 놓이는 주소는 주지 않는다")
@@ -121,6 +124,11 @@ class LinkAddressTest {
         "https://shop.example.com/search?q=cup&sort=latest",
         "https://shop.example.com/category/gift-set",
         "https://shop.example.com/products/gift-card-holder",
+        "https://shop.example.com/products/payback-card-wallet",
+        "https://shop.example.com/products/certificate-frame-a4",
+        "https://shop.example.com/products/apple-pay-card-case",
+        "https://shop.example.com/event/payback/12345",
+        "https://shop.example.com/certificate/12345",
         "https://shop.example.com/board/view/12345",
         "https://shop.example.com/abc/483920",
         "https://shop.example.com/x1/483920",
@@ -165,6 +173,7 @@ class LinkAddressTest {
     @ValueSource(strings = {
         "https://shop.example.com/view.do?keyword=%EC%BB%B5&id=999",
         "https://shop.example.com/view.do?categoryNo=100&id=999",
+        "https://shop.example.com/view.do?postcode=04524",
         "https://shop.example.com/store/12345?pid=999",
         "https://shop.example.com/board/100?id=77",
         "https://shop.example.com/category/123?x=5",
@@ -186,6 +195,17 @@ class LinkAddressTest {
         "https://shop.example.com/event/gift/AbC12345",
         "https://shop.example.com/event/invite-qkzpwxrt",
         "https://shop.example.com/event/invite-code-ab12c",
+        "https://shop.example.com/pay/483920",
+        "https://shop.example.com/payForm/483920",
+        "https://shop.example.com/order/pay-confirm/483920",
+        "https://shop.example.com/buy-now/483920",
+        "https://shop.example.com/%EA%B2%B0%EC%A0%9C%ED%95%98%EA%B8%B0/483920",
+        "https://pay.example.com/view/483920",
+        "https://shop.example.com/cert/483920",
+        "https://shop.example.com/member-cert/483920",
+        "https://shop.example.com/ipin/483920",
+        "https://shop.example.com/%EB%B3%B8%EC%9D%B8%ED%99%95%EC%9D%B8/483920",
+        "https://cert.example.com/view/483920",
         "https://shop.example.com/store/reset-password-xk3f9",
         "https://shop.example.com/blog/confirm-email-xk3f9",
         "https://shop.example.com/posts/share-link-ab12c",
@@ -230,7 +250,7 @@ class LinkAddressTest {
         "https://shop.example.com/team/AbCdEfGh",
         "https://shop.example.com/products/123#access_token=abc",
         "https://shop.example.com/s/abcdefgh"})
-    @DisplayName("초대, 재설정, 확인, 로그인 주소와 무엇의 코드인지 모르는 주소는 주지 않는다")
+    @DisplayName("초대, 재설정, 확인, 로그인, 결제, 본인 확인 주소와 무엇의 코드인지 모르는 주소는 주지 않는다")
     void withholdsUnknownCode(String address) {
         assertThat(LinkAddress.shareable(address, false)).isEmpty();
     }

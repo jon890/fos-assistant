@@ -29,9 +29,9 @@ public final class LinkAddress {
     private static final int MAX_SEARCH = 80;
 
     private static final String NUMBER_SUFFIX = "(?:id|no|num|number|code|cd|seq)?";
-    /** 상품이나 글 하나를 가리키는 질의 이름이다. 구분 기호를 떼고 소문자로 본다. {@code id}, {@code no}, {@code pid} 처럼 뜻이 넓은 이름은 회원이나 주문 번호일 수 있어 넣지 않는다. */
+    /** 상품이나 글 하나를 가리키는 질의 이름이다. 구분 기호를 떼고 소문자로 본다. {@code id}, {@code no}, {@code pid} 처럼 뜻이 넓은 이름은 회원이나 주문 번호일 수 있어 넣지 않고, 우편번호({@code postcode})는 뺀다. */
     private static final Pattern ITEM_NAME = Pattern.compile(
-        "(?:goods|product|prod|prd|prdt|pd|item|vendoritem|sku|article|news|post|isbn)" + NUMBER_SUFFIX + "|pcode|idxno");
+        "(?!postc(?:ode|d)$)(?:goods|product|prod|prd|prdt|pd|item|vendoritem|sku|article|news|post|isbn)" + NUMBER_SUFFIX + "|pcode|idxno");
     /** 번호가 날짜로 시작하는 일이 많은 기사의 질의 이름이다. */
     private static final Pattern NEWS_NAME = Pattern.compile("(?:article|news)" + NUMBER_SUFFIX + "|idxno");
     /** 화면을 좁히거나 차례를 정하지만 상품이나 글 하나를 가리키지는 않는 질의 이름이다. */
@@ -126,8 +126,9 @@ public final class LinkAddress {
 
     private static boolean privateHost(String address) {
         List<String> labels = List.of(WebHosts.host(address).split("\\."));
+        String first = IDN.toUnicode(labels.getFirst());
         return labels.stream().anyMatch(label -> !label.startsWith("xn--") && LinkPath.random(label))
-            || (labels.size() > 2 && LinkPath.privateSegment(IDN.toUnicode(labels.getFirst())));
+            || (labels.size() > 2 && (LinkPath.privateSegment(first) || LinkPath.closedScreen(first)));
     }
 
 
