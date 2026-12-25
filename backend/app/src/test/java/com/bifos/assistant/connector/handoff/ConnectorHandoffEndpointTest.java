@@ -13,6 +13,7 @@ import com.bifos.assistant.connector.handoff.application.LoginReopens;
 import com.bifos.assistant.connector.workloop.application.LoginCardReopens;
 import com.bifos.assistant.connector.workloop.application.LoginCardExpirySweep;
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import com.bifos.assistant.connector.connection.domain.type.ConnectionActionSummary;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
@@ -625,6 +626,9 @@ class ConnectorHandoffEndpointTest {
         assertThat(view.saved()).as("카드가 뜨기 전의 연결").isFalse();
         assertThat(view.available()).isTrue();
         assertThat(view.oauth()).isNull();
+        assertThat(view.examples()).as("예시를 선언하지 않은 플러그인").isEmpty();
+        assertThat(view.actionSummary()).isEqualTo(ConnectionActionSummary.READ_ONLY);
+        assertThat(view.secretCopied()).isFalse();
         assertThat(view.fields()).singleElement().satisfies(field -> {
             assertThat(field.key()).isEqualTo("api_token");
             assertThat(field.secret()).isTrue();

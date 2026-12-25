@@ -2,6 +2,7 @@ package com.bifos.assistant.connector;
 
 import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -240,6 +241,30 @@ class AgentConnectionControllerTest {
         mvc.perform(get(path))
             .andExpect(jsonPath("$.connections[0].bound").value(false))
             .andExpect(jsonPath("$.connections[0].skippedSkills").isEmpty());
+    }
+
+
+    @Test
+    @DisplayName("첫 설치 호출이 실패해 멈춘 바인딩은 연결 목록이 installStalled 로 알리고 떼면 사라진다")
+    void listsStalledInstallOfBinding() throws Exception {
+        CurrentUser owner = user(UserRole.MEMBER);
+        connect(owner);
+        Agent agent = agent(owner, AgentVisibility.PRIVATE);
+        signIn(owner);
+        String path = "/api/v1/agents/" + agent.code() + "/connections";
+        mvc.perform(get(path)).andExpect(jsonPath("$.connections[0].installStalled").value(false));
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
+            .thenThrow(new IllegalStateException("응답이 끊겼다"));
+
+        assertThatThrownBy(() -> service.bind(owner, agent.code(), DEMO)).as("설치 호출이 실패한다").isInstanceOf(RuntimeException.class);
+        mvc.perform(get(path))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.connections[0].bound").value(true))
+            .andExpect(jsonPath("$.connections[0].status").value("PENDING"))
+            .andExpect(jsonPath("$.connections[0].installStalled").value(true));
+
+        mvc.perform(delete(path + "/" + DEMO)).andExpect(status().isNoContent());
+        mvc.perform(get(path)).andExpect(jsonPath("$.connections[0].installStalled").value(false));
     }
 
 

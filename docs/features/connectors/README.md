@@ -10,6 +10,7 @@
 | [카드 이용 내역을 읽어 가계부에 넣기](card-statement/README.md) | 일부 구현 | [스펙](card-statement/spec.md), [설계](card-statement/design.md) |
 | [커리어 근거 문서](career-evidence/README.md) | 일부 구현 | [스펙](career-evidence/spec.md), [설계](career-evidence/design.md) |
 | [대화로 하는 서비스 연결과 브라우저 카드](chat-service-connection/README.md) | 구현됨 | [스펙](chat-service-connection/spec.md), [설계](chat-service-connection/design.md) |
+| [연결하기 전과 뒤에 할 수 있는 일과 비밀값 보관 설명](connection-explain/README.md) | 구현됨 | [스펙](connection-explain/spec.md), [설계](connection-explain/design.md) |
 | [연결마다 할 수 있는 일과 안전 장치 설명](connection-guide/README.md) | 구현됨 | [스펙](connection-guide/spec.md), [설계](connection-guide/design.md) |
 | [플러그인 연결](connector/README.md) | 구현됨 | [스펙](connector/spec.md), [설계](connector/design.md) |
 | [플러그인 계정 연결 단추](connector-oauth/README.md) | 구현됨 | [스펙](connector-oauth/spec.md), [설계](connector-oauth/design.md) |
