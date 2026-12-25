@@ -89,7 +89,7 @@ class ProactiveCheckResults {
         CheckResultBlock block = read.block();
         suggestionExecutionId = executionId;
         pendingSuggestions = block.suggestions().stream()
-            .map(each -> new SuggestedItem(each.id(), each.title(), each.detailJson()))
+            .map(each -> new SuggestedItem(each.id(), each.title(), each.text()))
             .toList();
         if (block.outcome() == CheckOutcome.NOTHING_NEW
             && block.findings().isEmpty()

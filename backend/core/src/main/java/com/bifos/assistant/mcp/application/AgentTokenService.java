@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.agent.application.dto.IssuedProfileToken;
+import com.bifos.assistant.agent.application.port.ProfileTokens;
 import com.bifos.assistant.mcp.application.dto.AgentTokenView;
 import com.bifos.assistant.mcp.application.dto.IssuedToken;
 import com.bifos.assistant.mcp.application.dto.McpPrincipal;
@@ -30,7 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Slf4j
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-public class AgentTokenService {
+public class AgentTokenService implements ProfileTokens {
     private static final SecureRandom RANDOM = new SecureRandom();
     private final AgentTokenRepository tokens;
     private final Clock clock;
@@ -53,6 +55,15 @@ public class AgentTokenService {
     }
 
 
+    /** {@link #issue} 와 같다. profile 을 만드는 {@code agent} 에게 토큰 번호와 원문만 준다. */
+    @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public IssuedProfileToken issueForProfile(String profileName, String label) {
+        IssuedToken issued = issue(profileName, label);
+        return new IssuedProfileToken(issued.token().id(), issued.rawToken());
+    }
+
+
     public List<AgentTokenView> list() {
         return tokens.findAll().stream().map(AgentTokenView::of).toList();
     }
@@ -72,6 +83,7 @@ public class AgentTokenService {
      * <p>profile 을 만들지 못했을 때 그 토큰만 거둔다. 같은 이름의 profile 이 이미 있으면 그 profile 의 토큰은 살아 있어야 하므로
      * {@link #revokeAllFor} 를 쓰지 않는다. 부르는 쪽 트랜잭션이 되돌려져도 폐기가 남도록 곧바로 커밋한다.
      */
+    @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void revokeIssued(Long id) {
         tokens.findById(id)
@@ -86,6 +98,7 @@ public class AgentTokenService {
      * <p>부르는 쪽 트랜잭션과 떼어 곧바로 커밋한다. profile 을 거두다 바깥 트랜잭션이 되돌려져도 폐기는
      * 남아야, 거두지 못한 profile 에 남은 연결이 Memory 와 결과물에 닿지 못한다.
      */
+    @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void revokeAllFor(String profileName) {
         Instant now = clock.instant();
@@ -98,6 +111,7 @@ public class AgentTokenService {
      *
      * <p>적어 두면 그 profile 을 지금 거두지 못해도 다음 만들기가 거둔다. 거절된 만들기에는 쓰지 않는다. 거절된 이름의 profile 은 남의 것일 수 있다.
      */
+    @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void revokeUnconfirmed(Long id) {
         tokens.findById(id).ifPresent(token -> {
@@ -108,6 +122,7 @@ public class AgentTokenService {
 
 
     /** 결과를 모르던 만들기를 거뒀다고 적는다. */
+    @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void settleUnconfirmed(String profileName) {
         tokens.findByProfileNameAndLabel(profileName, AgentToken.UNCONFIRMED_CREATE_LABEL).forEach(AgentToken::settleUnconfirmedCreate);
@@ -120,6 +135,7 @@ public class AgentTokenService {
      * <p>적기와 폐기가 따로 커밋되므로 읽기도 새 트랜잭션에서 한다. 부르는 쪽 트랜잭션의 스냅샷으로 읽으면 방금 커밋한 것이 보이지 않는다.
      * {@link #hasLiveToken} 도 같다.
      */
+    @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
     public boolean hasUnconfirmedCreate(String profileName) {
         return tokens.existsByProfileNameAndLabel(profileName, AgentToken.UNCONFIRMED_CREATE_LABEL);
@@ -127,6 +143,7 @@ public class AgentTokenService {
 
 
     /** 그 profile 에 폐기하지 않은 토큰이 있는지 본다. */
+    @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
     public boolean hasLiveToken(String profileName) {
         return tokens.existsByProfileNameAndRevokedAtIsNull(profileName);

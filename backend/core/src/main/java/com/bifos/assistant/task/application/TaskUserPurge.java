@@ -1,9 +1,10 @@
 package com.bifos.assistant.task.application;
 
-import com.bifos.assistant.people.application.port.UserPurgeParticipant;
+import com.bifos.assistant.user.application.port.UserPurgeParticipant;
 import com.bifos.assistant.task.infra.TaskRepository;
 import com.bifos.assistant.task.infra.TaskRunRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>실행 이력이 작업을 외래 키로 가리키므로 이력을 먼저 지운다. 부르는 쪽의 정리 트랜잭션 안에서만 돈다.
  */
 @Component
+@Order(80)
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.MANDATORY)
 class TaskUserPurge implements UserPurgeParticipant {

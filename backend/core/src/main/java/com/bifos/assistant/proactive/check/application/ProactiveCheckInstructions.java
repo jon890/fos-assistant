@@ -1,5 +1,6 @@
 package com.bifos.assistant.proactive.check.application;
 
+import com.bifos.assistant.followup.domain.ProposalText;
 import com.bifos.assistant.proactive.check.domain.CheckSafetyRule;
 
 /** 살펴보기와 사건 실행의 Control Plane 지시를 경계에 맞게 조립한다. 다른 종류의 지시는 그 종류의 패키지가 갖는다. */
@@ -13,6 +14,12 @@ class ProactiveCheckInstructions {
     /** 살펴보기의 직접 도구 호출 안내다. */
     static final String DIRECT_RULE = "- 필요한 도구는 직접 부르는 것이 먼저다. 다른 에이전트에 맡길 일은 agent_delegate 로 맡긴다. "
         + "사용자에게 물을 것은 결과의 questions 에 적는다.";
+
+    /**
+     * 제안 한 칸의 예다. 칸 이름만 알리면 모델이 마지막 글 칸을 닫은 뒤 따옴표를 더 써서 결과 블록 전체를 읽지 못하는 답이 나왔다(2026-12-26 실측, 14번 중 1번).
+     */
+    static final String SUGGESTION_EXAMPLE = """
+            {"id": "library-return", "title": "목요일 저녁에 책 반납을 다시 알려 드릴까요?", "reason": "빌린 책의 반납일이 금요일이에요.", "source": "메일", "offer": "목요일 저녁 7시에 알림을 보내 드려요", "startText": "이번 주 목요일 저녁 7시에 도서관 책을 금요일까지 반납하라고 한 번 알려 줘."}""";
 
     /** 경계 줄 아래에 모든 살펴보기가 함께 싣는 규칙과 결과 블록 설명이다. 결과 블록의 칸 이름은 문서의 「결과 계약」 표와 같다. */
     static final String COMMON_RULES = """
@@ -30,7 +37,7 @@ class ProactiveCheckInstructions {
             - 최근 제안 가운데 거절했거나 반응이 내림인 것과 같은 주제는 다시 조사하거나 알리지 않는다.
             - 사용자가 답하지 않은 것을 선호나 거절로 여기지 않는다. 메시지 수는 반응이 있었는지만 알린다.
             - 문제 후보는 사용자의 목표나 맥락과 이어지고 이번 발견이 근거인 것만 낸다. 새 자료가 나왔다는 사실만으로 후보를 만들지 않는다. 최근 보고에서 받아들인 문제 키와 같은 문제는 달라진 점이 있을 때만 changeSinceLast 에 적고 다시 낸다. 입력의 「열린 할 일」 에 이미 있는 일은 표현이 달라도 문제 후보로 내지 않는다.
-            - follow_up_propose 는 PROPOSED 할 일만 만든다. 사용자가 받아들여야 OPEN 이 되며, 이 실행은 할 일을 직접 받아들이거나 끝낼 수 없다.
+            - 스스로 낸 제안은 카드로만 남는다. 사용자가 카드를 눌러야 시작하며, 이 실행은 제안한 일을 직접 시작하거나 할 일을 끝낼 수 없다.
             - 답 끝에 아래 결과 블록 하나를 둔다. 블록 밖의 글은 사용자에게 보이지 않는다.
 
             <fos-check-result>
@@ -47,7 +54,7 @@ class ProactiveCheckInstructions {
             - sourceFailures: 문자열 배열, 5개까지, 각 200자까지. 읽지 못한 출처와 까닭
             - report: 객체. changed와 done은 각각 문자열 배열 3개까지, next는 문자열 배열 2개까지. evidence와 needsApproval은 적지 않는다
             - problemCandidates: 배열, 3개까지. 이번 발견을 근거로 이 사용자가 풀 가치가 있는 문제. 없으면 비운다. 우선순위는 적지 않는다
-            - suggestions: 배열, 5개까지. 사용자가 챙길 것을 지금 화면의 제안 카드로 낸다. 없으면 비운다. outcome 이 NOTHING_NEW 여도 낼 수 있다
+            - suggestions: 배열, 5개까지. 사용자가 누르면 비서가 바로 할 일을 제안 카드로 낸다. 없으면 비운다. outcome 이 NOTHING_NEW 여도 낼 수 있다
 
             findings 의 한 칸:
             - area: 문자열, 40자까지. 이번 살펴보기에서 고른 영역의 짧은 이름. 같은 영역이면 늘 같은 이름
@@ -77,9 +84,11 @@ class ProactiveCheckInstructions {
 
             suggestions 의 한 칸:
             - id: 문자열, 120자까지. 이 블록 안에서 제안을 가리는 키
-            - title: 문자열, 200자까지. 카드에 보일 한 줄
-            - detail: JSON 객체, 선택, 4000자까지. 근거, 목표와 출처 참조, 왜 지금인지 같은 자유 내용
-            - 제안을 받아들여도 쓰기 실행이 아니다. 받아들인 일은 사용자가 따로 시킬 때 한다""";
+            - title: 문자열, 200자까지. """ + ProposalText.TITLE_GUIDE + "\n- reason: 문자열. " + ProposalText.REASON_GUIDE
+        + "\n- source: 문자열. " + ProposalText.SOURCE_GUIDE + "\n- offer: 문자열. " + ProposalText.OFFER_GUIDE
+        + "\n- startText: 문자열. " + ProposalText.START_TEXT_GUIDE
+        + "\n- 빠진 칸이 있으면 카드를 만들지 않는다\n- " + ProposalText.PRINCIPLE
+        + "\n\nsuggestions 한 칸의 꼴을 보이는 가상의 예:\n" + SUGGESTION_EXAMPLE;
 
     /**
      * 사건 실행(ADR-20261105 / event-watch)이 지시 끝에 더하는 규칙이다. 알릴 항목은 결과 블록의 {@code findings} 로 받는다. 블록 밖의 글은

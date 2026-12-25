@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.turn.application;
 
+import com.bifos.assistant.testsupport.ApplicationSettings;
 import com.bifos.assistant.testsupport.TestAgentRuntimes;
 import com.bifos.assistant.chat.turn.application.dto.TurnMark;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -390,7 +391,7 @@ class TurnCancellationTest {
             TestAgentRuntimes.hermes(mock(HermesRunsClient.class)),
             LiveProperties.fixed(
                 HermesProperties.class,
-                new HermesProperties(null, null, null, null, null, null, null, null)),
+                ApplicationSettings.of(HermesProperties.class)),
             new VirtualThreadBackgroundTasks()) {
             @Override
             public TurnSlot acquireTurn(Long userId) {
@@ -490,7 +491,7 @@ class TurnCancellationTest {
             mock(AgentExecutionRepository.class),
             TestAgentRuntimes.hermes(mock(HermesRunsClient.class)),
             LiveProperties.fixed(
-                HermesProperties.class, new HermesProperties(null, null, null, null, null, null, null, null)),
+                HermesProperties.class, ApplicationSettings.of(HermesProperties.class)),
             new VirtualThreadBackgroundTasks());
     }
 

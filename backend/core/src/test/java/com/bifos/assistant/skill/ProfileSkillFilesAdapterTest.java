@@ -33,7 +33,7 @@ class ProfileSkillFilesAdapterTest {
 
 
     private static SkillStore storeAt(Path root) {
-        return new SkillStore(new SkillProperties(root.toString(), "/agent-side/skills/", 3, null), Clock.systemUTC());
+        return new SkillStore(new SkillProperties(root.toString(), "/agent-side/skills/", 3, 30), Clock.systemUTC());
     }
 
 

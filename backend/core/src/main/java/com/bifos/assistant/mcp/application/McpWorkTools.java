@@ -139,7 +139,7 @@ public class McpWorkTools {
             body.put(line.status() == SubtaskStatus.FAILED ? "error" : "output", line.result());
         }
         putWaiting(body, lines);
-        noteOf(waited, lines).ifPresent(note -> body.put("note", note));
+        resultNote(created.workId(), waited, lines).ifPresent(note -> body.put("note", note));
         return McpToolService.success(JSON.writeValueAsString(body));
     }
 
@@ -173,7 +173,7 @@ public class McpWorkTools {
             WorkWait waited = waiter.awaitWork(caller.originExecution(), created.workId());
             Map<String, Object> body = workBody(created.workId(), waited.lines());
             notice.putInto(body);
-            noteOf(waited, waited.lines()).ifPresent(note -> body.put("note", note));
+            resultNote(created.workId(), waited, waited.lines()).ifPresent(note -> body.put("note", note));
             return McpToolService.success(JSON.writeValueAsString(body));
         });
     }
@@ -273,6 +273,16 @@ public class McpWorkTools {
                 return lines;
             }
         }
+    }
+
+
+    /** 기다린 결과의 안내다. 결과를 바로 받았으면 남은 결제를 이어 맡기는 글도 붙인다. */
+    private Optional<String> resultNote(Long workId, WorkWait waited, List<WorkLine> lines) {
+        List<String> notes = new ArrayList<>(noteOf(waited, lines).stream().toList());
+        if (waited != null && waited.delivered()) {
+            views.remainingPaymentNote(workId).ifPresent(notes::add);
+        }
+        return notes.isEmpty() ? Optional.empty() : Optional.of(String.join(" ", notes));
     }
 
 
@@ -494,6 +504,7 @@ public class McpWorkTools {
     static final String PURCHASE_BEFORE_READ = "신규 구매를 맡길 때는 외부 화면이나 내역을 읽기 전에 구매 범위를 등록한다. 로그인 여부를 확인하는 경우에도 이 순서를 따른다. "
         + "후보 조회나 주문서 준비, 구매 요청은 단계가 하나여도 agent_delegate_steps 의 purchase_scope 를 사용해 먼저 맡긴다. "
         + "구매 한 건은 후보 비교부터 결제 확인까지 하나의 BUY 단계로 맡긴다. 한 질문에서 구매 범위를 배정받는 단계는 하나뿐이다. "
+        + "관리비와 전기요금처럼 고를 것 없이 내기만 하는 요금이 여러 건이면 한 단계에 묶지 않고 결제마다 단계를 하나씩 두고, 단계의 task 에 그 요금 하나만 적는다. "
         + "계획으로 맡기는 경우에는 계획에 purchase_scope 를 먼저 적는다. 조건이 갖춰지면 서버가 바로 시작하고, 담당 에이전트가 맡은 뒤 로그인을 확인한다. "
         + "금액과 조건은 사용자가 마지막 선택 카드에서 승인한다. ";
 

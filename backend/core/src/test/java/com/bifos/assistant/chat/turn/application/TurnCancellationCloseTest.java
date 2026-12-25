@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.turn.application;
 
+import com.bifos.assistant.testsupport.ApplicationSettings;
 import com.bifos.assistant.testsupport.TestAgentRuntimes;
 import com.bifos.assistant.chat.turn.application.dto.TurnClosed;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -30,7 +31,7 @@ class TurnCancellationCloseTest {
             TestAgentRuntimes.hermes(mock(HermesRunsClient.class)),
             LiveProperties.fixed(
                 HermesProperties.class,
-                new HermesProperties(null, null, null, null, null, null, null, null)),
+                ApplicationSettings.of(HermesProperties.class)),
             new VirtualThreadBackgroundTasks()),
         new VirtualThreadBackgroundTasks());
 

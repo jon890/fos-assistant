@@ -21,6 +21,7 @@ import com.bifos.assistant.shared.concurrent.VirtualThreadBackgroundTasks;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.FakeAcpAgent;
+import com.bifos.assistant.testsupport.ApplicationSettings;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.time.Duration;
@@ -325,9 +326,7 @@ class AcpAgentRuntimeTest {
     void failsSubmitWhenRuntimeHangsOnStart() {
         runtime.shutdown();
         runtime = new AcpAgentRuntime(
-            new AcpProperties(
-                true, Duration.ofMillis(200), null, null,
-                Map.of(RuntimeKind.ACP, new AcpProperties.Launch(List.of("fake"), "/work", null, null, false))),
+            new AcpProperties(true, Duration.ofMillis(200), Duration.ofMinutes(5), Duration.ofMinutes(20), Map.of(RuntimeKind.ACP, new AcpProperties.Launch(List.of("fake"), "/work", "unknown", "unknown", false))),
             agent, new VirtualThreadBackgroundTasks(), JsonMapper.builder().build());
         agent.silentOnStart(true);
 
@@ -373,9 +372,8 @@ class AcpAgentRuntimeTest {
     void reportsUnknownModelWhenNotConfigured() {
         runtime.shutdown();
         runtime = new AcpAgentRuntime(
-            new AcpProperties(
-                true, null, null, null,
-                Map.of(RuntimeKind.ACP, new AcpProperties.Launch(List.of("fake"), "/work", " ", null, false))),
+            ApplicationSettings.of(AcpProperties.class, "assistant.runtime.acp.enabled=true",
+                "assistant.runtime.acp.runtimes.acp.command=fake", "assistant.runtime.acp.runtimes.acp.cwd=/work"),
             agent, new VirtualThreadBackgroundTasks(), JsonMapper.builder().build());
 
         assertThat(run(command(DAD, "질문", null, null)).runtime()).isEqualTo(new SessionRuntime("unknown", "unknown"));
@@ -421,7 +419,7 @@ class AcpAgentRuntimeTest {
     @DisplayName("띄우는 명령이 없는 런타임에 보내면 HERMES RUN FAILED 를 던진다")
     void failsSubmitWhenProcessCannotStart() {
         AcpAgentRuntime unconfigured = new AcpAgentRuntime(
-            new AcpProperties(true, null, null, null, Map.of()), new ProcessAcpLauncher(new VirtualThreadBackgroundTasks()),
+            new AcpProperties(true, Duration.ofSeconds(60), Duration.ofMinutes(5), Duration.ofMinutes(20), Map.of()), new ProcessAcpLauncher(new VirtualThreadBackgroundTasks()),
             new VirtualThreadBackgroundTasks(), JsonMapper.builder().build());
 
         assertThatThrownBy(() -> unconfigured.submit(command(DAD, "질문", null, null)))
