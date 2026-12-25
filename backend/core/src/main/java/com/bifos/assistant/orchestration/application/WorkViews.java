@@ -247,7 +247,7 @@ public class WorkViews {
             return null;
         }
         return switch (row.status()) {
-            case SUCCEEDED -> ExternalData.wrap(clip(resultOf(row), maxChars)) + endedPayment(row).map(fact -> "\n" + fact).orElse("");
+            case SUCCEEDED -> ExternalData.wrap(clip(resultOf(row), maxChars)) + paymentFacts(row).map(fact -> "\n" + fact).orElse("");
             case FAILED -> failureOf(row, maxChars).orElse("하위 작업을 시작하지 못했다.");
             default -> null;
         };
@@ -331,6 +331,13 @@ public class WorkViews {
     /** 이번 지시 뒤에 사용자가 끝냄이나 그만둠으로 닫은 결제의 사실이다. 끝난 줄의 결과 글과 뒤 작업이 받는 앞 결과에 덧붙인다. 실패한 줄은 {@link #failureOf} 가 같은 글을 준다. */
     Optional<String> endedPayment(DelegatedSubtask row) {
         return waits.endedPayment(row.id(), row.queuedAt());
+    }
+
+
+    /** 끝남인 줄의 결과에 덧붙이는 결제의 사실이다. 완료를 확인한 결제와 사용자가 닫은 결제다. 맡은 에이전트의 마지막 답에 빠져도 비서가 받는다. */
+    Optional<String> paymentFacts(DelegatedSubtask row) {
+        return Stream.of(waits.confirmedPayment(row.id(), row.queuedAt()), endedPayment(row)).flatMap(Optional::stream)
+            .reduce((left, right) -> left + "\n" + right);
     }
 
 
