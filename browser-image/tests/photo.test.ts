@@ -89,12 +89,8 @@ test(
           "스타일로 가린 비밀번호": [
             `<label>비밀번호 <input style="-webkit-text-security:disc" value="hidden-1"></label>`,
           ],
-          "글자로 보이는 인증번호": [code],
           "앱에 옮겨 적을 코드": [
             `<div><p>7자리 인증코드</p><input readonly value="1364319"></div>`,
-          ],
-          "한 글자씩 나눈 인증번호": [
-            `<div>인증번호 입력<br>${`<input maxlength="1" size="1" value="1">`.repeat(6)}</div>`,
           ],
           "빈 인증번호와 카드 번호": [
             `<label>인증번호 <input></label><label>카드 번호 <input></label>`,
@@ -110,11 +106,24 @@ test(
     );
 
     await t.test(
-      "글자로 보이는 비밀번호, 주민등록번호, 카드 번호가 있는 화면은 찍지 않는다",
+      "글자로 보이는 비밀번호, 사용자가 넣은 인증번호, 주민등록번호, 카드 번호가 있는 화면은 찍지 않는다",
       () =>
         expectAll("secret_visible", {
           "처음부터 글자로 보이는 비밀번호": [
             `<label>비밀번호 <input value="shown-1"></label>`,
+          ],
+          "고칠 수 있는 칸의 인증번호": [code],
+          "표의 제목만 OTP 인 칸": [
+            `<table><tr><th>OTP</th><td><input value="123456"></td></tr></table>`,
+          ],
+          "끼워진 화면의 잠긴 인증번호": [
+            `<iframe srcdoc='<div><p>7자리 인증코드</p><input readonly value="1234567"></div>' style="width:400px;height:200px"></iframe>`,
+          ],
+          "한 글자씩 나눈 인증번호": [
+            `<div>인증번호 입력<br>${`<input maxlength="1" size="1" value="1">`.repeat(6)}</div>`,
+          ],
+          "한 글자씩 나눈 주민등록번호": [
+            `<div>주민등록번호<br>${`<input maxlength="1" size="1" value="1">`.repeat(6)}</div>`,
           ],
           "인증번호 받기 단추 옆의 주민등록번호 앞자리": [
             `<table><tr><th>주민등록번호 앞 6자리</th><td><input value="900101"><button>인증번호 받기</button></td></tr></table>`,

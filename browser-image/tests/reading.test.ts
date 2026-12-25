@@ -4,6 +4,8 @@ import sites from "./fixtures/service/sites.json" with { type: "json" };
 import { allowSite, siteHost } from "../service/sites.ts";
 import { pageExpression } from "../service/page-read.ts";
 import { limits } from "../service/read-values.ts";
+import type { Command } from "../service/stream-cdp.ts";
+import { TabInputs } from "../service/stream-input.ts";
 
 test("플러그인이 맡는 사이트는 첫 일치 항목으로 거절하고, 앞 Control Plane 이 보낸 그룹 차단 목록은 읽지 않는다", () => {
   const url = "https://x.example.org/home?q=hidden";
@@ -51,7 +53,11 @@ test(
       await page.route("**/*", (route) =>
         route.fulfill({
           contentType: "text/html; charset=utf-8",
-          body: "<title>편집</title>",
+          body: route.request().url().endsWith("/lock")
+            ? `<label>인증번호<input oninput="this.readOnly = true"></label>`
+            : route.request().url().startsWith("https://sub.")
+              ? `<label>인증번호<input maxlength=1 oninput="next.focus()"></label><input id=next>`
+              : "<title>편집</title>",
         }),
       );
       await page.goto("https://example.org/form");
@@ -213,8 +219,20 @@ test(
 
       // 인증번호와 앱에 넣을 코드는 사용자에게 알려 줄 값이라 로그인 화면이어도 준다
       for (const [html, shown] of [
-        [`<label>인증번호<input value="787878"></label>`, "787878"],
-        [`<input autocomplete=one-time-code value="787878">`, "787878"],
+        [`<label>인증번호<input readonly value="787878"></label>`, "787878"],
+        [`<label>인증번호<input disabled value="787878"></label>`, "787878"],
+        [
+          `<input autocomplete=one-time-code readonly value="787878">`,
+          "787878",
+        ],
+        // 고칠 수 있는 칸의 값은 사용자가 넣은 것일 수 있다
+        [`<label>인증번호<input value="787878"></label>`, undefined],
+        [`<input autocomplete=one-time-code value="787878">`, undefined],
+        // 서버가 카드로 받아 넣은 칸은 뒤에 읽기 전용으로 바뀌어도 주지 않는다
+        [
+          `<label>인증번호<input readonly data-fos-filled value="787878"></label>`,
+          undefined,
+        ],
         [
           `<h2>앱카드 로그인</h2><div><p>7자리 인증코드</p><input readonly value="1364319"></div><input type=password>`,
           "1364319",
@@ -295,8 +313,133 @@ test(
         assert.equal(field.shown_code, shown, html);
       }
 
+      // 원격 화면에서 사용자가 직접 넣은 번호는 사이트가 칸을 잠가도 주지 않는다
+      await page.setContent(`<label>인증번호<input></label>`);
+      await read();
+      await page.locator("input").focus();
+      await page.keyboard.insertText("787878");
+      await page.evaluate(() => {
+        document.querySelector("input")!.readOnly = true;
+      });
+      const typed = await read();
+      assert.ok(!JSON.stringify(typed).includes("787878"));
+
+      // 비서가 한 번도 읽지 않은 화면에서 넣은 번호도 같다. 원격 화면은 글자를 보내기 전에 칸에 표시를 남긴다
+      const screen = await page.context().newCDPSession(page);
+      for (const html of [
+        `<label>인증번호<input autofocus></label>`,
+        `<div id=host></div><script>host.attachShadow({mode:"open"}).innerHTML="<label>인증번호<input></label>"</script>`,
+      ]) {
+        await page.setContent(html);
+        await page.locator("input").focus();
+        await new TabInputs(
+          screen.send.bind(screen) as unknown as Command,
+          {},
+          async () => {},
+          async () => true,
+        ).run({ type: "text", text: "787878" });
+        await page.locator("input").evaluate((el: HTMLInputElement) => {
+          el.readOnly = true;
+        });
+        const first = await read();
+        assert.ok(!JSON.stringify(first).includes("787878"), html);
+      }
+      // 붙여넣자마자 사이트가 잠그는 칸도 같다. 칸을 눌러 보기만 한 코드는 준다
+      const lock = `oninput="this.readOnly = true"`;
+      const quick = new TabInputs(
+        screen.send.bind(screen) as unknown as Command,
+        {},
+        async () => {},
+        async () => true,
+      );
+      for (let index = 0; index < 20; index++) {
+        await page.setContent(`<label>인증번호<input ${lock}></label>`);
+        await page.locator("input").focus();
+        await quick.run({ type: "text", text: "787878" });
+        assert.equal(await page.locator("input").inputValue(), "787878");
+        assert.ok(!JSON.stringify(await read()).includes("787878"));
+      }
+      await page.setContent(
+        `<label>인증번호<input readonly value=123456></label>`,
+      );
+      await page.locator("input").focus();
+      await quick.watch();
+      assert.ok(JSON.stringify(await read()).includes("123456"));
+
+      // 하위 도메인의 끼워진 화면에서 칸을 누르고 한 글자씩 넣어도 모든 칸에 표시가 남는다
+      await page.setContent(
+        `<iframe src="https://sub.example.org/code"></iframe>`,
+      );
+      const send = screen.send.bind(screen) as unknown as Command;
+      const inner = page.frameLocator("iframe").locator("input");
+      // 누르지 않고 초점만 있는 칸에 붙여넣자마자 잠겨도 표시가 남는다
+      await page.setContent(
+        `<iframe src="https://sub.example.org/lock"></iframe>`,
+      );
+      await inner.first().focus();
+      const pasted = Promise.withResolvers<void>();
+      let marked = 0;
+      await new TabInputs(
+        async (method, params) => {
+          const reply = await send(method, params);
+          if (params?.contextId && ++marked === 2) pasted.resolve();
+          return reply;
+        },
+        {},
+        async () => {},
+        async () => true,
+      ).run({ type: "text", text: "787878" });
+      await pasted.promise;
+      assert.deepEqual(
+        await inner.first().evaluate((el) => {
+          const input = el as HTMLInputElement;
+          return [
+            input.value,
+            input.readOnly,
+            input.hasAttribute("data-fos-filled"),
+          ];
+        }),
+        ["787878", true, true],
+      );
+      await page.setContent(
+        `<iframe src="https://sub.example.org/code"></iframe>`,
+      );
+      const box = (await inner.first().boundingBox())!;
+      const watched = Promise.withResolvers<void>();
+      let count = 0;
+      const remote = new TabInputs(
+        async (method, params) => {
+          const reply = await send(method, params);
+          // 최상위 문서 다음이 끼워진 화면이다
+          if (params?.contextId && ++count === 2) watched.resolve();
+          return reply;
+        },
+        {},
+        async () => {},
+        async () => true,
+      );
+      remote.viewport = { width: 1, height: 1 };
+      const point = { x: box.x + 3, y: box.y + 3, type: "mouse" } as const;
+      await remote.run({ ...point, action: "down" });
+      await remote.run({ ...point, action: "up" });
+      await watched.promise;
+      for (const text of ["7", "8"]) await remote.run({ type: "text", text });
+      assert.deepEqual(
+        await inner.evaluateAll((all) =>
+          all.map((el) => [
+            (el as HTMLInputElement).value,
+            el.hasAttribute("data-fos-filled"),
+          ]),
+        ),
+        [
+          ["7", true],
+          ["8", true],
+        ],
+      );
+
       const secrets = [
         ["<input type=password>", "probe-password"],
+        ["<input autocomplete=one-time-code>", "787878"],
         ["<input autocomplete=cc-number>", "4111-1111-1111-1111"],
         ["<input inputmode=tel>", "010-0000-1212"],
         ["<input type=email>", "probe@example.invalid"],
