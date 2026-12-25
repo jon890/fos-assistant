@@ -199,7 +199,7 @@ export function simpleAuthDoneLine(
 
 function doneText(state: SimpleAuthCardState): string {
   if (state.notice === "saved")
-    return "본인 정보를 저장했어요. 이 사이트의 다음 간편인증에 다시 써요.";
+    return "본인 정보를 저장했어요. 다음부터 어느 사이트에서든 다시 써요.";
   if (state.notice === "save_unavailable")
     return "간편인증을 마쳤어요. 지금은 본인 정보를 저장할 수 없어요.";
   return "간편인증을 마쳤어요.";

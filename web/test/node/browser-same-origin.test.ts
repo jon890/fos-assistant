@@ -83,6 +83,12 @@ async function loadRoutes() {
   dependencies["@/lib/same-origin"] = await load(
     "../../src/lib/same-origin.ts",
   );
+  dependencies["@/lib/my-identity"] = { IDENTITY_BODY_LIMIT: 8 * 1024 };
+  dependencies["./api-response.ts"] = dependencies["@/lib/api-response"];
+  dependencies["./handoff-login.ts"] = {};
+  dependencies["@/lib/handoff-login-route"] = await load(
+    "../../src/lib/handoff-login-route.ts",
+  );
   const base = "../../src/app/api/browser/";
   return {
     calls,
@@ -94,6 +100,10 @@ async function loadRoutes() {
     input: await load(`${base}screen/input/route.ts`),
     giveBack: await load(`${base}give-back/route.ts`),
     savedLogin: await load(`${base}saved-logins/[site]/route.ts`),
+    identity: await load("../../src/app/api/me/identity/route.ts"),
+    identityEnabled: await load(
+      "../../src/app/api/me/identity/enabled/route.ts",
+    ),
     adminDelete: await load("../../src/app/api/admin/browsers/[id]/route.ts"),
     adminStop: await load(
       "../../src/app/api/admin/browsers/[id]/stop/route.ts",
@@ -234,6 +244,16 @@ test("상태를 바꾸는 브라우저 라우트는 모두 다른 출처를 막�
           siteParams,
         ),
       cross("DELETE", `https://${HOST}/api/browser/saved-logins/naver.com`),
+    ],
+    [routes.identity.GET, cross("GET", `https://${HOST}/api/me/identity`)],
+    [routes.identity.PATCH, cross("PATCH", `https://${HOST}/api/me/identity`)],
+    [
+      routes.identity.DELETE,
+      cross("DELETE", `https://${HOST}/api/me/identity`),
+    ],
+    [
+      routes.identityEnabled.PUT,
+      cross("PUT", `https://${HOST}/api/me/identity/enabled`),
     ],
     [routes.browser.DELETE, cross("DELETE", `https://${HOST}/api/browser`)],
     [
