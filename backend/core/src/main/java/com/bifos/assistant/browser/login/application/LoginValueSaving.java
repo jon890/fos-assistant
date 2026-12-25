@@ -11,6 +11,8 @@ import com.bifos.assistant.browser.login.domain.LoginValueAnswers;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
 import com.bifos.assistant.shared.error.FailureCause;
+import java.time.Instant;
+import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -62,6 +64,17 @@ public class LoginValueSaving {
 
     /** 검사를 지난 값만 저장한다. 저장하지 않으면 넘겨받은 바이트를 지우고 까닭을 값 없이 로그에 남긴다. */
     SaveOutcome save(LoginEntry entry, String site, String loginHost, LoginCredentials credentials, SavedLoginStatus status) {
+        return save(entry, site, credentials, () -> savedLogins.save(entry.userId, site, loginHost, credentials, status));
+    }
+
+
+    /** 로그인하지 못한 값을 확인 안 됨으로 저장한다. 검사는 {@link #save} 와 같고, 값을 받은 뒤 그 사이트의 저장값이 바뀌었으면 덮지 않는다. */
+    SaveOutcome saveUnfinished(LoginEntry entry, String site, String loginHost, LoginCredentials credentials, Instant receivedAt) {
+        return save(entry, site, credentials, () -> savedLogins.saveUnfinished(entry.userId, site, loginHost, credentials, receivedAt));
+    }
+
+
+    private SaveOutcome save(LoginEntry entry, String site, LoginCredentials credentials, Supplier<SaveOutcome> store) {
         boolean allowed;
         try {
             allowed = allowed(entry, site);
@@ -74,7 +87,7 @@ public class LoginValueSaving {
             withhold(entry, site);
             return SaveOutcome.WITHHELD;
         }
-        SaveOutcome outcome = savedLogins.save(entry.userId, site, loginHost, credentials, status);
+        SaveOutcome outcome = store.get();
         if (outcome == SaveOutcome.SAVED || outcome == SaveOutcome.REPLACED) {
             entry.valuesStored = true;
             // 이 로그인이 방금 저장한 줄을 앞서 로그인하지 못한 값으로 덮지 않는다

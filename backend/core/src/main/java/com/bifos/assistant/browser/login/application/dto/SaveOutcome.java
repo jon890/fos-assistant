@@ -16,6 +16,8 @@ public enum SaveOutcome {
     BLOCKED(null),
     /** 그 사이트의 스위치가 꺼져 있어 저장하지 않았다. */
     DISABLED(null),
+    /** 값을 받은 뒤 그 사이트의 저장값이 바뀌어 늦은 저장이 덮지 않았다. */
+    CHANGED(null),
     /** 금융 사이트로 보았거나 저장해도 되는지 답을 받지 못해 저장하지 않았다. 까닭은 카드의 {@link ValueSavingState} 가 알린다. */
     WITHHELD(null),
     /** 아이디를 몰라 저장하지 않았다. */

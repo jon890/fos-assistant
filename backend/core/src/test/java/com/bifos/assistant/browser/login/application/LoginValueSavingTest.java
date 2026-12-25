@@ -91,6 +91,7 @@ class LoginValueSavingTest {
         when(saved.available()).thenReturn(true);
         when(saved.savesFor(OWNER, SITE)).thenReturn(true);
         when(saved.save(anyLong(), anyString(), anyString(), any(), any())).thenReturn(SaveOutcome.SAVED);
+        JudgeDoubles.lateSaves(saved);
         when(driver.inspect(BROWSER, STUCK)).thenReturn(Optional.of(form()));
         when(driver.open(BROWSER, STUCK)).thenReturn(Optional.of(tab));
         when(driver.progress(eq(BROWSER), anyString(), any(), anyDouble(), anySet())).thenReturn(LoginForm.Progress.FRESH);
@@ -377,14 +378,73 @@ class LoginValueSavingTest {
 
 
     @Test
-    @DisplayName("값을 받은 뒤 그 사이트의 저장값이 바뀌었으면 늦게 닫힌 카드가 로그인하지 못한 값으로 덮지 않는다")
-    void lateCloseKeepsNewerValues() {
+    @DisplayName("늦게 닫힌 카드는 값을 받은 때를 저장소에 넘겨, 그 뒤에 바뀐 저장값을 저장소가 덮지 않게 한다")
+    void lateClosePassesReceivedAt() {
         UUID key = submitted(BOT, Relogin.skipped(SITE));
-        when(saved.changedSince(OWNER, SITE, NOW)).thenReturn(true);
 
         logins.end(key, false);
 
-        verifyNotSaved();
+        verify(saved).saveUnfinished(eq(OWNER), eq(SITE), eq(HOST), any(), eq(NOW));
+    }
+
+
+    @Test
+    @DisplayName("거부 카드를 되풀이해 읽어도 저장할 수 있는지는 한 번만 보고, 그사이 저장하지 말라는 답이 나오면 쥔 값을 지운다")
+    void keepsRejectedOnce() {
+        LoginEntry entry = entry(ValueSaving.ALLOWED);
+
+        cards.keepRejected(entry);
+        LoginEntry.Unfinished kept = entry.unfinished().get(SITE);
+        cards.keepRejected(entry);
+
+        assertThat(entry.unfinished().get(SITE)).isSameAs(kept);
+        verify(saved, times(1)).savesFor(OWNER, SITE);
+        entry.noteValueSaving(HOST, LoginJudgment.notLogin().withValueSaving(ValueSaving.NEVER));
+        cards.keepRejected(entry);
+        assertThat(entry.keepsUnverified()).isFalse();
+        assertThat(entry.password).isNull();
+    }
+
+
+    @Test
+    @DisplayName("같은 값을 사람이 나중에 다시 내 거부되면 받은 때를 새로 적는다")
+    void renewsReceivedAt() {
+        LoginEntry entry = entry(ValueSaving.ALLOWED);
+        entry.receivedAt = NOW;
+        cards.keepRejected(entry);
+        entry.receivedAt = NOW.plusSeconds(5);
+
+        cards.keepRejected(entry);
+
+        assertThat(entry.unfinished().get(SITE).at()).isEqualTo(NOW.plusSeconds(5));
+    }
+
+
+    @Test
+    @DisplayName("새 비밀번호 화면의 값이 거부돼도 앞서 그 사이트에서 거부돼 쥔 값은 남아 닫힐 때 저장한다")
+    void rejectedNewPasswordKeepsEarlierValues() {
+        LoginEntry entry = entry(ValueSaving.ALLOWED);
+        cards.keepRejected(entry);
+        entry.usePassword(bytes("next-secret"));
+        entry.newPassword = true;
+
+        cards.keepRejected(entry);
+
+        assertThat(entry.password).isNull();
+        assertThat(entry.unfinished().get(SITE).values().password()).isEqualTo(bytes("test-secret"));
+    }
+
+
+    @Test
+    @DisplayName("다른 사이트의 값을 쥐고 있어도 봇 확인 화면을 만난 사이트의 값을 함께 쥔다")
+    void keepsValuesOfEachSite() {
+        LoginEntry entry = entry(ValueSaving.ALLOWED);
+        entry.keepUnfinished("example-id.com", "accounts.example-id.com", bytes("a"), bytes("b"), NOW);
+        entry.hold(values(), SITE);
+
+        entry.keepHeld(NOW);
+
+        assertThat(entry.unfinished()).containsOnlyKeys("example-id.com", SITE);
     }
 
 
