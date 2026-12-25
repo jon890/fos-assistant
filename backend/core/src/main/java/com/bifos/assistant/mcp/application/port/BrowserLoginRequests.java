@@ -54,8 +54,10 @@ public interface BrowserLoginRequests {
      * 이미 화면에서 로그인이 필요하다고 판단한 호출임을 재로그인 판단까지 전달한다.
      *
      * @param siteBlocked 부르는 쪽의 판단이 사이트가 로그인을 막은 화면이라고 보았는가. 참이면 카드에 남겨 만료된 뒤 다시 열지 않는다
+     * @param entrance 부르는 쪽의 판단이 로그인 입구만 있는 화면이라고 보았는가. 참이면 카드를 띄우기 전에 서버가 로그인 화면까지 들어간다
      */
-    default LoginCardResult requestLogin(CurrentUser user, Long originExecutionId, String tabId, String guide, boolean loginRequested, boolean siteBlocked) {
+    default LoginCardResult requestLogin(CurrentUser user, Long originExecutionId, String tabId, String guide, boolean loginRequested, boolean siteBlocked,
+        boolean entrance) {
         return requestLogin(user, originExecutionId, tabId, guide);
     }
 
@@ -67,8 +69,8 @@ public interface BrowserLoginRequests {
      *
      * @param site 비서가 준 주소의 등록 도메인
      * @param siteBlocked 부르는 쪽의 판단이 사이트가 로그인을 막은 화면이라고 보았는가. 참이면 카드에 남겨 만료된 뒤 다시 열지 않는다
-     * @return 상태는 {@link #REQUESTED}, {@link #CLOSED}, {@link #NO_CONVERSATION}, {@link #RELOGGED}, {@link #REFRESHED}, {@link #NOT_OPENED},
-     * {@link #SITE_CHANGE_PENDING} 가운데 하나다
+     * @return 상태는 {@link #REQUESTED}, {@link #CLOSED}, {@link #NO_CONVERSATION}, {@link #RELOGGED}, {@link #REFRESHED}, {@link #NOT_LOGIN},
+     * {@link #NOT_OPENED}, {@link #SITE_CHANGE_PENDING} 가운데 하나다
      */
     LoginCardResult requestLoginAt(CurrentUser user, Long originExecutionId, String tabId, String site, String guide, boolean siteBlocked);
 

@@ -151,7 +151,7 @@ public class LoginPages {
         }
         Seen seen = verdict(browserKey, originExecutionId, Objects.requireNonNullElse(rootExecutionId, originExecutionId), tab, digest, site,
             loginRequested);
-        return new LoginScreenCheck(seen.verdict(), digest.url(), digest.https(), site, seen.siteBlocked());
+        return new LoginScreenCheck(seen.verdict(), digest.url(), digest.https(), site, seen.siteBlocked(), seen.entrance());
     }
 
 
@@ -258,21 +258,6 @@ public class LoginPages {
                 .filter(digest -> site == null || site.equals(LoginSites.site(digest.host()).orElse(digest.host())))
                 .filter(digest -> remembersBlocked(key(browserKey.userId(), tab, true, digest)) || remembersBlocked(key(browserKey.userId(), tab, false, digest)))
                 .isPresent();
-        } catch (RuntimeException ex) {
-            log.debug("login screen read failed cause={}", FailureCause.trace(ex));
-            return false;
-        }
-    }
-
-
-    /**
-     * 비서가 로그인을 요청해 판단한 그 탭의 지금 화면이 로그인 입구만 있는 화면이었는가. 저장한 로그인이 없어 다시 로그인이 화면을 판단하지 않은 때에 쓴다. 모델을
-     * 부르지 않는다. 판단한 적이 없거나, 화면이 그 뒤 바뀌었거나, 읽지 못하면 거짓이다.
-     */
-    public boolean entrance(BrowserKey browserKey, String tab) {
-        try {
-            return elements.digest(browserKey, tab, List.of()).map(digest -> judged.get(key(browserKey.userId(), tab, true, digest)))
-                .filter(known -> known.seen().entrance() && !known.at().isBefore(clock.instant().minus(JUDGED_FOR))).isPresent();
         } catch (RuntimeException ex) {
             log.debug("login screen read failed cause={}", FailureCause.trace(ex));
             return false;
