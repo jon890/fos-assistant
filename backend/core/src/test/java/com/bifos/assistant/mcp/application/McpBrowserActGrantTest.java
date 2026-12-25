@@ -329,7 +329,7 @@ class McpBrowserActGrantTest {
         delegatable();
         awaitingPayment();
         when(purchase.usesChoice(caller)).thenReturn(true);
-        when(purchase.assignedRead(eq(caller), any(), any())).thenAnswer(call -> call.getArgument(1));
+        when(purchase.assignedRead(eq(caller), any(), any(), any())).thenAnswer(call -> call.getArgument(1));
         when(purchase.stale(eq(caller), any(), any())).thenReturn(true);
         BrowserKey browserKey = caller.browserKey();
         when(tabs.read(eq(browserKey), any(), any())).thenReturn(new ScreenRead("T1", READ, null)).thenReturn(new ScreenRead("T1", READ, null))

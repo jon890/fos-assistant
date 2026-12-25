@@ -55,7 +55,8 @@ const readPage = (
   // 화면을 읽을 때부터 비밀번호 칸을 기억해 둔다. 사진 검사(photo-check.ts)가 쓴다
   if (!command?.op || command.op === "read") parts.watchPasswords();
   const purchaseAssigned = command?.purchaseAssigned === true;
-  const MAX_TEXT = limits.MAX_TEXT;
+  // 이어 읽을 글까지 모두 달라고 했으면 나누기 전의 글을 준다(text-pages.ts)
+  const maxText = command?.maxText ?? limits.MAX_TEXT;
   const MAX_ELEMENTS = limits.MAX_ELEMENTS;
   const MAX_HUMAN_EXTRA = limits.MAX_HUMAN_EXTRA;
   const MAX_PAYMENT_EXTRA = limits.MAX_PAYMENT_EXTRA;
@@ -1940,6 +1941,30 @@ const readPage = (
       delete row.click_key;
   }
   if (reading) {
+    // 번호가 밀려도 조작이 같은 요소인지 알 수 있게 읽을 때마다 요소를 기억한다. 화면 틀이 요소를 다른 항목에 다시 쓰기도 해 둘레 글도 함께 본다
+    const MAX_AROUND = 200;
+    const lengthOf = once((node) => dom.content(node).length);
+    const textOf = once((node) => clip(dom.text(node)));
+    const aroundText = (el) => {
+      let around = "";
+      for (
+        let node = dom.parent(el), depth = 0;
+        node && depth < 5 && lengthOf(node) <= MAX_AROUND;
+        node = dom.parent(node), depth++
+      )
+        around += "\n" + textOf(node);
+      return around;
+    };
+    const before = globalThis.fosSeen;
+    globalThis.fosSeen = new WeakMap();
+    elements.forEach((row, index) => {
+      const el = nodes[index];
+      const same = JSON.stringify([row.kind, row.label, aroundText(el)]);
+      const last = before?.get(el);
+      if (command?.acting && last?.same === same && last.ref !== row.ref)
+        row.was = last.ref;
+      globalThis.fosSeen.set(el, { ref: row.ref, same });
+    });
     // 지금 눌리지 않는 요소도 목록에 남기고 까닭을 준다. 눌리는지는 사실만 알리고, 무엇을 먼저 열지는 모델이 고른다
     elements.forEach((row, index) => {
       const blocked = blockOf(nodes[index]);
@@ -1955,7 +1980,11 @@ const readPage = (
       row?.kind === command.kind && row?.label === command.label;
     const matchesClick = (row) =>
       sameName(row) && row?.click_key === command.clickKey;
+    // 무엇이 덮었는지 묻는 것은 누르지 않으므로 이름이 하나뿐이면 번호가 밀려도 찾는다. 찾지 못하면 가려진 것을 화면이 바뀐 것으로 잘못
+    // 알린다
+    const byName = command.op === "cover" && command.seen?.same === 1;
     const requireClickKey =
+      !byName &&
       command.clickKey !== undefined &&
       (command.requireClickKey || !sameName(elements[index]));
     if (requireClickKey && !matchesClick(elements[index])) {
@@ -1971,6 +2000,8 @@ const readPage = (
         .filter(({ each }) => sameName(each));
       index = matches[command.expander.ordinal]?.i ?? -1;
     }
+    if (byName && !sameName(elements[index]))
+      index = elements.findIndex(sameName);
     const row = elements[index];
     const el = nodes[index];
     const intent = ["locate", "cover"].includes(command.op)
@@ -2085,17 +2116,51 @@ const readPage = (
       }
       return { ok: false };
     }
-    if (command.op === "locate") return { ok: true, el, url: location.href };
-    if (command.op === "cover") {
-      // 가려져 누르지 못한 뒤에만 묻는다. 무엇이 덮었는지와 그 위에서 지금 누를 수 있는 단추를 돌려준다. 어느 것이 닫기인지는 정하지 않는다
+    const center = () =>
       dom.scroll(el, {
         block: "center",
         inline: "center",
         behavior: "instant",
       });
+    // 대상을 덮은 자기 이름표다. 꾸민 라디오와 체크 칸은 이름표가 그 위를 덮는다
+    const ownLabel = () => {
+      const hit = dom.matches(el, "input[type=radio],input[type=checkbox]")
+        ? topAt(el)
+        : null;
+      const label = hit && !holds(el, hit) && parts.near(hit, "label");
+      return label && label.control === el ? label : null;
+    };
+    if (command.op === "locate") {
+      if (!command.aim) return { ok: true, el, url: location.href };
+      // Playwright 는 다시 시도할 때만 화면을 옮긴다. 읽기가 느린 화면에서는 그 전에 마감이 되므로 고정 띠에 가린 요소를 먼저 옮긴다
+      const top = topAt(el);
+      if (!top || !holds(el, top)) center();
+      const label = ownLabel();
+      // 이름표 안에 약관 링크 같은 다른 조작 요소가 있으면 그것이 눌릴 수 있어 이름표를 누르지 않는다
+      const safe =
+        label &&
+        Array.from(dom.all(label, selector + ",[onclick]")).every(
+          (inner) => inner === el,
+        );
+      return { ok: true, el: safe ? label : el, url: location.href };
+    }
+    if (command.op === "cover") {
+      // 가려져 누르지 못한 뒤에만 묻는다. 무엇이 덮었는지와 그 위에서 지금 누를 수 있는 단추를 돌려준다. 어느 것이 닫기인지는 정하지 않는다
+      center();
       const hit = topAt(el);
       const root = coverOf(el);
-      if (!root) return { ok: true, cover: null };
+      if (!root) {
+        // 이름표 안의 링크는 덮은 것을 닫는 단추가 아니라 알리지 않는다
+        const label = ownLabel();
+        return {
+          ok: true,
+          cover: label && {
+            role: "label",
+            name: clip(dom.text(label)),
+            elements: [],
+          },
+        };
+      }
       const area = areaOf(hit, root);
       // 팝업 안에서 굴려야 보이는 단추인가
       const scrolled = (node) => {
@@ -2325,8 +2390,8 @@ const readPage = (
     // 이 문서가 열린 시각이다. 새로 고치거나 다른 페이지로 가면 바뀌고, 같은 문서 안에서 글이 바뀌는 것으로는 바뀌지 않는다(「PR3 화면 묶음 조작」)
     document: String(performance.timeOrigin),
     title: cut(document.title || "", 300),
-    text: cut(raw, MAX_TEXT),
-    text_truncated: raw.length > MAX_TEXT,
+    text: cut(raw, maxText),
+    text_truncated: raw.length > maxText,
     elements,
     elements_truncated: more,
     ...(find ? { find } : {}),

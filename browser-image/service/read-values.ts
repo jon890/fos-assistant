@@ -11,3 +11,6 @@ export const limits = {
   // 끼워진 화면에서 더하는 요소의 수다. 최상위 요소의 상한과 따로 센다
   MAX_FRAME_ELEMENTS: 50,
 } as const;
+
+/** 이어 읽을 수 있는 화면 글 전체의 길이다. 한 번에는 MAX_TEXT 까지만 주므로 서버는 이 값을 모른다. */
+export const MAX_WHOLE_TEXT = 200_000;
