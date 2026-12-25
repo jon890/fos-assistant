@@ -194,6 +194,25 @@ class McpBrowserLoginNeededToolTest {
     }
 
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @DisplayName("비서가 주소나 계정 화면으로 로그인을 알려도 그 화면에 뜬 코드를 카드와 함께 받는다. 저장한 로그인으로 끝났으면 코드를 주지 않는다")
+    void addressCallReturnsShownCode(boolean account) {
+        String login = "https://www.linkedin.com/login";
+        String mine = account ? "https://www.linkedin.com/me" : null;
+        when(pages.screenForLoginRequest(caller.browserKey(), 31L, 30L, "T1", true)).thenReturn(check(ScreenVerdict.LOGIN));
+        when(requests.requestLoginAt(OWNER, 31L, "T1", "linkedin.com", null, false)).thenReturn(LoginCardResult.of(BrowserLoginRequests.REQUESTED),
+            LoginCardResult.of(BrowserLoginRequests.RELOGGED));
+        when(ownedSites.sites(caller)).thenReturn(Optional.of(List.of()));
+        when(tabs.readLeavingAlerts(eq(caller.browserKey()), any(), any()))
+            .thenReturn(codeScreen("앱에 숫자코드를 넣어 주세요", "T1", Map.of("ref", "e9", "kind", "input", "label", "", "readonly", true, PageRead.SHOWN_CODE, "1364319")));
+
+        assertThat(text(tool.notify(caller, null, login, mine))).contains("login_required", "1364319", "첫 줄에 code 를 굵게");
+        assertThat(text(tool.notify(caller, null, login, mine))).contains("relogged").doesNotContain("1364319");
+        verify(pageTools, times(account ? 0 : 2)).open(caller, login);
+    }
+
+
     private void loginCard() {
         when(pages.screenForLoginRequest(caller.browserKey(), 31L, 30L, "T1", true)).thenReturn(check(ScreenVerdict.LOGIN));
         when(requests.requestLogin(OWNER, 31L, "T1", null, true, false, false)).thenReturn(LoginCardResult.of(BrowserLoginRequests.REQUESTED));
