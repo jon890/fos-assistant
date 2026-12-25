@@ -45,8 +45,11 @@ public class McpCaptureJudge {
     /**
      * 바깥 글을 읽지 않는다고 보는 도구다. 대화가 이 밖의 도구를 시작했으면 그 대화에서 남긴 기억에 {@code EXTERNAL} 표시가 붙는다(ADR-20261204 / memory-auto-save).
      *
+     * <p>맡은 에이전트가 늘 부르는 {@code agent_report} 는 저장 여부와 서버가 정한 거절 글만 돌려줘 넣는다. {@code skills_list} 는 시스템 지시문의 스킬 색인에 이미 있는
+     * 스킬의 이름과 설명만 돌려주고, 색인이 줄인 설명의 뒷부분도 {@code fos-ctx} 가 {@code skill_manage} 를 막아 모델이 바깥 글을 적을 수 없어 넣는다.
+     *
      * <p>{@code agent_status} 와 {@code agent_stop} 은 맡긴 실행의 답을 돌려주므로 넣지 않는다. 그 답에 바깥 글이 실릴 수 있다.
-     * {@code skill_view} 도 넣지 않는다. 같은 toolset 의 {@code skill_manage} 가 다른 대화에서 읽은 글을 스킬에 써 둘 수 있다.
+     * {@code skill_view} 도 넣지 않는다. 사람이 올리거나 플러그인이 넣은 스킬의 본문과 참고 파일에 바깥 글이 있을 수 있다.
      * 할 일 제목을 돌려주는 {@code follow_up_list} 와 {@code follow_up_done} 도 넣지 않는다. 예약 작업의 실행이 바깥 글을 읽고 적은
      * 제목일 수 있다. {@code memory_search} 는 {@code memory_read} 와 같은 요청자의 기억만 돌려준다. 빠뜨리면 기억을 찾기만 한 대화도
      * 바깥 글을 읽은 대화가 되어 표시가 붙는다. {@code tool_search} 와 {@code tool_describe} 는 도구 정의만 읽는다. 실행을 중계하는 {@code tool_call} 은 넣지 않는다.
@@ -73,9 +76,11 @@ public class McpCaptureJudge {
         "mcp__fos_assistant__task_set_state",
         "mcp__fos_assistant__task_delete",
         "mcp__fos_assistant__agent_delegate",
+        "mcp__fos_assistant__agent_report",
         "mcp__fos_assistant__artifact_write",
         "mcp__fos_assistant__file_space_put",
         "todo",
+        "skills_list",
         "tool_search",
         "tool_describe");
 
@@ -156,7 +161,7 @@ public class McpCaptureJudge {
         }
         Instant since = turnQuestions.externalReadSince(conversation, origin.hermesSessionId()).orElse(null);
         return originOf(caller, origin, since, externalReadOutsidePaste(conversation, since, TOOLS_AROUND_SITE_WRITE)
-            || executionEvents.existsMissedEventsInConversation(conversation, since == null ? Instant.EPOCH : since)
+            || missedEvents(conversation, since)
             || !knowledgeTrail.readOnlyInternal(conversation, since));
     }
 
@@ -259,6 +264,12 @@ public class McpCaptureJudge {
      */
     boolean externalRead(Long conversationId, Instant since, Set<String> internalTools) {
         return outsideToolStarted(conversationId, since, internalTools) || turnQuestions.repliedToTransfer(conversationId, since);
+    }
+
+
+    /** 그 대화에서 {@code since} 뒤에 시작한 실행 가운데 사건을 다 받지 못한 것이 있는가. null 이면 대화 전체다. */
+    boolean missedEvents(Long conversationId, Instant since) {
+        return executionEvents.existsMissedEventsInConversation(conversationId, since == null ? Instant.EPOCH : since);
     }
 
 

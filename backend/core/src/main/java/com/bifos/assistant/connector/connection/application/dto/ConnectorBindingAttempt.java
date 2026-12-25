@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.connection.application.dto;
 
+import com.bifos.assistant.hermes.domain.ConnectorTransport;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import java.time.Instant;
@@ -53,7 +54,7 @@ public record ConnectorBindingAttempt(
     boolean automatic,
     boolean resumedFailure,
     CycleStep cycleStep,
-    String transport,
+    ConnectorTransport transport,
     boolean sealed,
     boolean relayed,
     boolean checkAfterReplace) {

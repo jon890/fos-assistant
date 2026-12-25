@@ -297,6 +297,13 @@ public class Memory extends CreatedAtEntity implements Cloneable {
     }
 
 
+    /** 넣기 전의 새 문서가 같은 key 로 지운 문서의 버전을 이어 가게 한다. 지우기 전에 읽은 버전이 새 문서와 맞지 않게 하려는 것이다. */
+    public Memory continuingFrom(int lastRevision) {
+        this.revision = lastRevision + 1;
+        return this;
+    }
+
+
     /** 넣은 기억 항목에 주제 key 를 준다. 이름은 {@code MemoryTopicKeys} 가 정한다. 합치기는 key 를 넘기기 전에 null 로 비운다. */
     public void assignTopicKey(String key) {
         this.documentKey = key;

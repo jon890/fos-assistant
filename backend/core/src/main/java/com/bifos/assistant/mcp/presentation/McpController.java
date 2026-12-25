@@ -1,8 +1,11 @@
 package com.bifos.assistant.mcp.presentation;
 
+import com.bifos.assistant.mcp.tool.memory.application.McpMemoryKindsTool;
+import com.bifos.assistant.mcp.tool.memory.domain.MemoryKindArguments;
+import com.bifos.assistant.mcp.registry.application.McpToolRegistry;
+import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
 import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.shared.util.RunRetryBudget;
-import com.bifos.assistant.mcp.application.McpMemoryKindsTool;
 import com.bifos.assistant.memory.application.dto.MemoryKindsCursor;
 import com.bifos.assistant.memory.domain.MemoryKinds;
 import com.bifos.assistant.mcp.plan.application.McpAskReplyTool;
@@ -19,7 +22,6 @@ import com.bifos.assistant.agent.domain.AgentToolPolicy;
 import com.bifos.assistant.mcp.domain.MemorySaveStatus;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
-import com.bifos.assistant.mcp.application.McpConnectorListTool;
 import com.bifos.assistant.mcp.application.McpContentDraftSnapshots;
 import com.bifos.assistant.mcp.application.McpContentDraftTools;
 import com.bifos.assistant.mcp.application.McpApprovalResumeTool;
@@ -40,8 +42,7 @@ import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeRead;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
 import com.bifos.assistant.mcp.userprofile.application.McpUserProfileTools;
-import com.bifos.assistant.mcp.conversation.application.McpConversationTools;
-import com.bifos.assistant.mcp.worktree.application.McpWorkTreeTools;
+import com.bifos.assistant.mcp.tool.worktree.application.McpWorkTreeTools;
 import com.bifos.assistant.mcp.presentation.McpDtos.FollowUpProposeArguments;
 import com.bifos.assistant.mcp.presentation.McpDtos.MediaObservationListArguments;
 import com.bifos.assistant.mcp.presentation.McpDtos.MediaObservationRecordArguments;
@@ -91,8 +92,6 @@ public class McpController {
     private final RunRetryBudget retries = new RunRetryBudget();
     private static final ToolFailureText SEARCH_RESTART = ToolFailureText.alternative(
         "검색 순위가 앞 페이지와 달라졌습니다.", "cursor 없이 다시 검색한다");
-    private static final ToolFailureText CONVERSATION_RESTART = ToolFailureText.alternative(
-        "이어 볼 자리가 이 질문이나 기간의 것이 아닙니다.", "cursor 없이 다시 찾는다");
     private static final Set<String> FOLLOW_UP_PROPOSE_FIELDS = Set.of("title", "due_at", "waiting", "requested");
     private static final Set<String> FORGET_FIELDS = Set.of("memory_id", "remaining_title", "remaining_content", "remaining_summary");
     /** 살펴보기에서 받지 않는 브라우저와 결제 도구다. 다른 도구의 조건은 도구 곁의 선언({@link McpToolRule})이 갖는다. */
@@ -110,21 +109,19 @@ public class McpController {
     private final McpContentDraftTools contentDrafts;
     private final McpContentDraftSnapshots contentSnapshots;
     private final McpApprovalResumeTool approvalResume;
-    private final McpConnectorListTool connectorList;
     private final McpTaskCalls taskCalls;
     private final McpFollowUpTools followUpTools;
     private final McpMemoryForgetTool memoryForget;
     private final McpUserProfileTools userProfiles;
     private final McpMemoryRemember memoryRemember;
     private final McpKnowledgeCalls knowledgeCalls;
-    private final McpMemoryKindsTool memoryKinds;
     private final McpBrowserTabCalls browserTabs;
     private final McpWorkCalls workCalls;
     private final McpReportCalls reportCalls;
     private final McpAskCalls askCalls;
     private final McpPaymentCalls paymentCalls;
     private final McpWorkTreeTools workTree;
-    private final McpConversationTools pastConversations;
+    private final McpToolRegistry registry;
     private final ProactiveCheckGuard checkGuard;
     private final PurchaseCandidates candidates;
     private final PurchaseRequests purchases;
@@ -134,7 +131,7 @@ public class McpController {
     private final Map<String, ToolHandler> handlers = handlers();
 
 
-    /** 받아들이는 도구 이름과 그 처리. 이름 검사와 분기가 이 한 곳에서 정해진다. */
+    /** 아직 등록부로 옮기지 않은 도구의 이름과 그 처리다. 새 도구를 여기에 더하지 않는다(ADR-20261225 / mcp-tool-registry). */
     private Map<String, ToolHandler> handlers() {
         Map<String, ToolHandler> common = Map.ofEntries(
             Map.entry(McpToolService.MEMORY_READ, this::readMemory),
@@ -150,7 +147,6 @@ public class McpController {
             Map.entry(McpFileSpaceCalls.SEARCH, (caller, id, args) -> fileSpaceCalls.search(caller, id, args)),
             Map.entry(McpFileSpaceCalls.READ, (caller, id, args) -> fileSpaceCalls.read(caller, id, args)),
             Map.entry(McpToolService.AGENT_LIST, this::listAgents),
-            Map.entry(McpConnectorListTool.NAME, this::listConnectors),
             Map.entry(McpWorkTools.STATUS, (caller, id, args) -> workCalls.status(caller, id, args)),
             Map.entry(McpWorkTools.DELEGATE, (caller, id, args) -> workCalls.delegate(caller, id, args)),
             Map.entry(McpWorkTools.DELEGATE_STEPS, (caller, id, args) -> workCalls.delegateSteps(caller, id, args)),
@@ -163,8 +159,6 @@ public class McpController {
             Map.entry(McpWorkTools.STOP, (caller, id, args) -> workCalls.stop(caller, id, args)),
             Map.entry(McpFollowUpTools.PROPOSE, this::proposeFollowUp),
             Map.entry(McpMemoryRemember.NAME, this::remember),
-            Map.entry(McpMemoryKindsTool.NAME, (caller, id, args) -> McpMemoryKindsTool.accepts(args)
-                ? response(id, memoryKinds.set(caller, args)) : invalidParams(id, INVALID_ARGUMENTS)),
             Map.entry(McpMediaObservationTools.LIST, (caller, id, args) -> validated(id, args,
                 MediaObservationListArguments::from, value -> this.mediaObservations.list(caller, value.afterAssetId(), value.limit()))),
             Map.entry(McpMediaObservationTools.RECORD, (caller, id, args) -> validated(id, args,
@@ -192,8 +186,6 @@ public class McpController {
             Map.entry(McpFollowUpTools.LIST, this::listFollowUps),
             Map.entry(McpWorkTreeTools.LIST, (caller, id, args) -> McpWorkTreeTools.acceptsList(args) ? response(id, workTree.list(caller, args)) : invalidParams(id, INVALID_ARGUMENTS)),
             Map.entry(McpWorkTreeTools.READ, (caller, id, args) -> McpWorkTreeTools.acceptsRead(args) ? response(id, workTree.read(caller, args)) : invalidParams(id, INVALID_ARGUMENTS)),
-            Map.entry(McpConversationTools.SEARCH, this::searchConversations),
-            Map.entry(McpConversationTools.READ, (caller, id, args) -> McpConversationTools.acceptsRead(args) ? response(id, pastConversations.read(caller, args)) : invalidParams(id, INVALID_ARGUMENTS)),
             Map.entry(McpFollowUpTools.DONE, this::finishFollowUp),
             Map.entry(McpMemoryForgetTool.NAME, this::forgetMemory),
             Map.entry(McpUserProfileTools.READ, (caller, id, args) -> args.isEmpty() ? response(id, userProfiles.read(caller)) : invalidParams(id, INVALID_ARGUMENTS)),
@@ -212,8 +204,21 @@ public class McpController {
 
 
     private ToolHandler handlerFor(String name) {
+        if (registry.find(name).isPresent()) {
+            return (caller, id, args) -> registered(name, caller, id, args);
+        }
         ToolHandler handler = handlers.get(name);
         return handler == null ? browserTabs.screenHandler(name) : handler;
+    }
+
+
+    /** 등록부의 도구를 부른다. 받지 않은 인자는 다른 도구와 같은 인자 오류로 답한다. */
+    private Map<String, Object> registered(String name, McpCaller caller, JsonNode id, JsonNode arguments) {
+        try {
+            return response(id, registry.call(name, caller, arguments));
+        } catch (McpArgumentsRejected ex) {
+            return invalidParams(id, ex.guide(), ex.reason());
+        }
     }
 
 
@@ -328,7 +333,7 @@ public class McpController {
             ProactiveCheck run = check.get();
             // 종류는 비서나 사용자가 바꿀 때만 바뀐다. 하루 정리는 합치기의 상속만 한다(docs/features/memory/career-doc-types/spec.md 의 DECISION8)
             if (run.organizesMemory() && savesMemory(toolName)
-                && (McpMemoryKindsTool.NAME.equals(toolName) || McpMemoryKindsTool.given(arguments))) {
+                && (McpMemoryKindsTool.NAME.equals(toolName) || MemoryKindArguments.given(arguments))) {
                 return refused(id, toolName, tools.noKindsInOrganize(McpMemoryKindsTool.NAME.equals(toolName)));
             }
             if (ProactiveCheckGuard.restrictedMemory(run)
@@ -459,10 +464,10 @@ public class McpController {
     private Map<String, Object> searchMemory(McpCaller caller, JsonNode id, JsonNode arguments) {
         JsonNode limit = arguments.get("limit");
         JsonNode cursor = arguments.get("cursor");
-        boolean byKinds = McpMemoryKindsTool.given(arguments);
-        if (!Set.of("query", McpMemoryKindsTool.FIELD, "limit", "cursor").containsAll(arguments.propertyNames())
+        boolean byKinds = MemoryKindArguments.given(arguments);
+        if (!Set.of("query", MemoryKindArguments.FIELD, "limit", "cursor").containsAll(arguments.propertyNames())
             || byKinds == arguments.hasNonNull("query")
-            || !(byKinds ? McpMemoryKindsTool.valid(arguments, 1) : text(arguments, "query"))
+            || !(byKinds ? MemoryKindArguments.valid(arguments, 1) : text(arguments, "query"))
             || (limit != null
                 && (!limit.isIntegralNumber()
                     || !limit.canConvertToInt()
@@ -472,7 +477,7 @@ public class McpController {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
         if (byKinds) {
-            MemoryKinds kinds = McpMemoryKindsTool.kindsOf(arguments);
+            MemoryKinds kinds = MemoryKindArguments.kindsOf(arguments);
             Optional<MemoryKindsCursor> position = cursor == null
                 ? Optional.of(MemoryKindsCursor.first(kinds)) : MemoryKindsCursor.parse(cursor.asString(), kinds);
             return position
@@ -495,37 +500,12 @@ public class McpController {
     }
 
 
-    /** 누구의 대화인지는 origin 실행에서만 정한다. 앞 질문의 이어 볼 자리면 처음부터 다시 찾게 한다. */
-    private Map<String, Object> searchConversations(McpCaller caller, JsonNode id, JsonNode arguments) {
-        if (!McpConversationTools.acceptsSearch(arguments)) {
-            return invalidParams(id, INVALID_ARGUMENTS);
-        }
-        try {
-            return response(id, pastConversations.search(caller, arguments));
-        } catch (ApiException ex) {
-            if (ex.code() != ErrorCode.VALIDATION_FAILED) {
-                throw ex;
-            }
-            return invalidParams(id, CONVERSATION_RESTART, "search_restart");
-        }
-    }
-
-
     /** 인자가 없는 도구다. {@code _fos_ctx} 를 뗀 뒤 키가 하나라도 남으면 인자 오류다. */
     private Map<String, Object> listAgents(McpCaller caller, JsonNode id, JsonNode arguments) {
         if (!arguments.isEmpty()) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
         return response(id, tools.listAgents(caller));
-    }
-
-
-    /** {@code agent_list} 와 같이 인자가 없는 도구다. 키가 하나라도 남으면 인자 오류다. */
-    private Map<String, Object> listConnectors(McpCaller caller, JsonNode id, JsonNode arguments) {
-        if (!arguments.isEmpty()) {
-            return invalidParams(id, INVALID_ARGUMENTS);
-        }
-        return response(id, connectorList.list(caller));
     }
 
 
@@ -596,7 +576,7 @@ public class McpController {
             || !nullOr(arguments, "archivable", JsonNode::isBoolean)
             || !nullOr(arguments, "propose_only", JsonNode::isBoolean)
             || !nullOr(arguments, "memory_id", node -> node.isIntegralNumber() && node.canConvertToLong())
-            || !McpMemoryKindsTool.valid(arguments, 1)
+            || !MemoryKindArguments.valid(arguments, 1)
             || !MemoryRememberArguments.validReplaces(arguments, caller.organizing())) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }

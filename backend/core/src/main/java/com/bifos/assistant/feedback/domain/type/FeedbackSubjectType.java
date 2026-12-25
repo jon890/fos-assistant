@@ -1,5 +1,7 @@
 package com.bifos.assistant.feedback.domain.type;
 
+import java.util.UUID;
+
 /**
  * 사건이 가리키는 제안의 종류와 그 열쇠의 머리다. 열쇠는 {@code <머리>:<식별자>} 모양이다.
  */
@@ -55,8 +57,18 @@ public enum FeedbackSubjectType {
     }
 
 
-    public String key(Object id) {
+    public String key(String id) {
         return prefix + ":" + id;
+    }
+
+
+    public String key(Long id) {
+        return key(String.valueOf(id));
+    }
+
+
+    public String key(UUID id) {
+        return key(String.valueOf(id));
     }
 
 

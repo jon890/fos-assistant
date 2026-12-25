@@ -1,7 +1,7 @@
 package com.bifos.assistant.mcp.presentation;
 
+import com.bifos.assistant.mcp.tool.memory.domain.MemoryKindArguments;
 import com.bifos.assistant.mcp.application.McpApprovalResumeTool;
-import com.bifos.assistant.mcp.application.McpMemoryKindsTool;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.chat.attachment.application.MediaObservationInputReader;
 import com.bifos.assistant.chat.contentdraft.application.ContentDraftInputReader;
@@ -320,7 +320,7 @@ public final class McpDtos {
          */
         static final Set<String> FIELDS = Set.of(
             "title", "content", "evidence", "memory_id", "collection", "sensitive", "archivable", "propose_only", "summary", "replaces",
-            McpMemoryKindsTool.FIELD);
+            MemoryKindArguments.FIELD);
 
         /** JSON 의 snake_case 이름을 Java record 의 이름으로 바꾼다. {@code null} 값은 없는 것으로 본다. */
         static MemoryRememberArguments from(JsonNode arguments) {
@@ -332,7 +332,7 @@ public final class McpDtos {
                 optionalText(arguments, "collection"),
                 optionalText(arguments, "summary"),
                 replaces(arguments.get("replaces")),
-                McpMemoryKindsTool.kindsOf(arguments));
+                MemoryKindArguments.kindsOf(arguments));
         }
 
 

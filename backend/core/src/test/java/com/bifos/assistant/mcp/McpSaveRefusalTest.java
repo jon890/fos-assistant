@@ -8,13 +8,11 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.mcp.application.McpApprovalResumeTool;
 import com.bifos.assistant.mcp.application.McpCallerResolver;
-import com.bifos.assistant.mcp.application.McpConnectorListTool;
 import com.bifos.assistant.mcp.application.McpContentDraftSnapshots;
 import com.bifos.assistant.mcp.application.McpContentDraftTools;
 import com.bifos.assistant.mcp.application.McpFollowUpTools;
 import com.bifos.assistant.mcp.application.McpMediaObservationTools;
 import com.bifos.assistant.mcp.application.McpMemoryForgetTool;
-import com.bifos.assistant.mcp.application.McpMemoryKindsTool;
 import com.bifos.assistant.mcp.application.McpMemoryRemember;
 import com.bifos.assistant.mcp.toollist.application.McpToolListSessions;
 import com.bifos.assistant.mcp.application.McpToolService;
@@ -22,7 +20,6 @@ import com.bifos.assistant.mcp.application.TestToolCatalogs;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.dto.McpPrincipal;
-import com.bifos.assistant.mcp.conversation.application.McpConversationTools;
 import com.bifos.assistant.mcp.presentation.McpArtifactCalls;
 import com.bifos.assistant.mcp.presentation.McpAskCalls;
 import com.bifos.assistant.mcp.presentation.McpBrowserTabCalls;
@@ -36,7 +33,7 @@ import com.bifos.assistant.mcp.presentation.McpWorkCalls;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeRead;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
 import com.bifos.assistant.mcp.userprofile.application.McpUserProfileTools;
-import com.bifos.assistant.mcp.worktree.application.McpWorkTreeTools;
+import com.bifos.assistant.mcp.tool.worktree.application.McpWorkTreeTools;
 import com.bifos.assistant.orchestration.application.DelegatedAsks;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
@@ -68,7 +65,6 @@ class McpSaveRefusalTest {
     private final DelegatedAsks delegatedAsks = mock(DelegatedAsks.class);
     private final McpMemoryRemember remember = mock(McpMemoryRemember.class);
     private final McpKnowledgeTools knowledge = mock(McpKnowledgeTools.class);
-    private final McpMemoryKindsTool kinds = mock(McpMemoryKindsTool.class);
     private final ProactiveCheckGuard checks = mock(ProactiveCheckGuard.class);
     private McpController controller;
 
@@ -79,9 +75,9 @@ class McpSaveRefusalTest {
         controller = new McpController(tools, delegatedAsks, mock(McpTaskKnowledgeRead.class), mock(McpTaskKnowledgeWrites.class),
             mock(McpArtifactCalls.class), mock(McpFileSpaceCalls.class), callers, mock(McpMediaObservationTools.class),
             mock(McpContentDraftTools.class), mock(McpContentDraftSnapshots.class), mock(McpApprovalResumeTool.class),
-            mock(McpConnectorListTool.class), mock(McpTaskCalls.class), mock(McpFollowUpTools.class), mock(McpMemoryForgetTool.class), mock(McpUserProfileTools.class),
-            remember, new McpKnowledgeCalls(knowledge), kinds, mock(McpBrowserTabCalls.class),
-            mock(McpWorkCalls.class), mock(McpReportCalls.class), mock(McpAskCalls.class), mock(McpPaymentCalls.class), mock(McpWorkTreeTools.class), mock(McpConversationTools.class), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
+            mock(McpTaskCalls.class), mock(McpFollowUpTools.class), mock(McpMemoryForgetTool.class), mock(McpUserProfileTools.class),
+            remember, new McpKnowledgeCalls(knowledge), mock(McpBrowserTabCalls.class),
+            mock(McpWorkCalls.class), mock(McpReportCalls.class), mock(McpAskCalls.class), mock(McpPaymentCalls.class), mock(McpWorkTreeTools.class), TestToolCatalogs.registry(), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
         AgentExecution origin = mock(AgentExecution.class);
         when(origin.id()).thenReturn(31L);
         McpCaller caller = new McpCaller(OWNER, origin, new McpCallContext("root", "root", "call_1"));
@@ -96,7 +92,7 @@ class McpSaveRefusalTest {
     void serverFailureIsUnconfirmed(String tool) {
         when(remember.remember(any(), any(), any(), any(), any(), any(), any(), any())).thenThrow(new IllegalStateException("private"));
         when(knowledge.write(any(), any(), any(), any(), any(), any(), any(), any(), any())).thenThrow(new IllegalStateException("private"));
-        when(kinds.set(any(), any())).thenThrow(new IllegalStateException("private"));
+        // memory_set_kinds 는 등록부의 도구라 서비스를 비워 둔 채로 불러 실패한다
 
         JsonNode body = json.readTree(text(call(tool)));
 

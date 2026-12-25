@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
+import com.bifos.assistant.mcp.tool.memory.domain.MemoryKindArguments;
 import com.bifos.assistant.memory.domain.MemoryKinds;
 import com.bifos.assistant.mcp.application.dto.McpToolDeclaration;
 import com.bifos.assistant.mcp.domain.McpToolRule;
@@ -79,7 +81,7 @@ public class McpMemoryRemember {
         + "이미 기억한 사실이 바뀌었으면 지시문에 있는 번호를 memory_id 로 주어 그 항목을 고치고 summary 도 새 사실에 맞게 준다. "
         + "새로 남기려는데 비슷한 주제가 이미 있으면 status=similar_found 와 그 번호가 돌아온다. 같은 주제면 그 번호로 고치고, 다른 주제면 같은 호출을 다시 부른다. "
         + "부를 이름, 말투, 사는 곳과 시간대, 본인의 생일과 기념일, 지금의 직업과 회사는 남기지 않고 user_profile_update 로 쓴다. 그런 글이면 status=profile_field 가 돌아온다. "
-        + McpMemoryKindsTool.KINDS_RULE
+        + MemoryKindArguments.KINDS_RULE
         + "사용자가 기억 정리를 부탁하면 같은 주제의 기억을 하나로 합쳐 새로 남기고 replaces 에 대신할 옛 번호를 준다. replaces 는 memory_id 와 함께 주지 않는다. "
         + SAVE_RULE;
 
@@ -110,8 +112,8 @@ public class McpMemoryRemember {
                     Map.of("type", "integer"),
                     "collection",
                     Map.of("type", "string"),
-                    McpMemoryKindsTool.FIELD,
-                    McpMemoryKindsTool.schema(1),
+                    MemoryKindArguments.FIELD,
+                    MemoryKindArguments.schema(1),
                     "replaces",
                     Map.of(
                         "type",
@@ -235,6 +237,14 @@ public class McpMemoryRemember {
             case DAILY_LIMIT -> MemorySaveStatus.LIMIT;
             case ENCRYPTION_UNAVAILABLE -> MemorySaveStatus.UNAVAILABLE;
         };
+    }
+
+
+    /** 종류만 바꾼 결과다. 첫 줄은 저장 도구와 같은 저장 여부 줄이다. */
+    public static McpToolResult kindsResult(MemoryRememberResult result) {
+        Map<String, Object> body = resultOf(result, false);
+        return new McpToolResult(statusOf(result.outcome()).line(result.memoryId(), result.kinds().keys(), List.of()) + "\n" + McpToolService.textOf(body),
+            Boolean.TRUE.equals(body.get("isError")));
     }
 
 

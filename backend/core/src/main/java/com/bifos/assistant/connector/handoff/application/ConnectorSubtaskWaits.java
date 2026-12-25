@@ -349,7 +349,8 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
         // 하위 작업이 띄운 상품 고르기 카드와 구매 승인 카드도 기다림이다(docs/features/connectors/purchase-flow/design.md 의 「PR6 카드 한 장(서버)」)
         OfferWaitState offers = offerWaits.of(subtaskId, since);
         inputs.addAll(offers.inputs());
-        return new SubtaskWaitRead(new SubtaskWaitState(human || offers.human(), executing, inputs, offers.timedOut()), delivered, openCards, approvalsToShow);
+        var state = new SubtaskWaitState(human || offers.human(), executing, inputs, offers.timedOut(), offers.picked(), offers.purchaseChosenAt());
+        return new SubtaskWaitRead(state, delivered, openCards, approvalsToShow);
     }
 
 

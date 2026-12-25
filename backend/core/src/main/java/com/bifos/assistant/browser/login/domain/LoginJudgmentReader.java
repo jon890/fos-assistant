@@ -2,6 +2,7 @@ package com.bifos.assistant.browser.login.domain;
 
 import com.bifos.assistant.browser.login.domain.type.ButtonUse;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
+import com.bifos.assistant.shared.util.ModelAnswerJson;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -14,9 +15,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
-import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 모델이 답한 로그인 판단을 화면 요약과 맞춰 확인한다(docs/features/browser/in-chat-login/design.md 의 「PR8 판단 호출」 의 결과 확인).
@@ -41,7 +40,6 @@ public final class LoginJudgmentReader {
     static final int MAX_SECONDS = 1800;
     /** 판단이 쓴 방식과 안내 한 줄의 글자 수 상한이다. */
     static final int MAX_LINE = 120;
-    private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final Set<String> TEXT_INPUTS = Set.of("", "text", "email", "tel");
     private static final Set<String> CODE_INPUTS = Set.of("", "text", "number", "tel");
     private static final Set<String> BUTTON_INPUTS = Set.of("submit", "button", "image");
@@ -90,15 +88,8 @@ public final class LoginJudgmentReader {
         if (answer == null || answer.length() > MAX_ANSWER) {
             return Reading.rejected("length");
         }
-        int start = answer.indexOf('{');
-        int end = answer.lastIndexOf('}');
-        if (start < 0 || end < start) {
-            return Reading.rejected("json");
-        }
-        JsonNode root;
-        try {
-            root = JSON.readTree(answer.substring(start, end + 1));
-        } catch (JacksonException ex) {
+        JsonNode root = ModelAnswerJson.object(answer).orElse(null);
+        if (root == null) {
             return Reading.rejected("json");
         }
         try {

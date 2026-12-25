@@ -1,5 +1,6 @@
 package com.bifos.assistant.memory.domain.type;
 
+import com.fasterxml.jackson.annotation.JsonValue;
 import java.util.Arrays;
 import java.util.Optional;
 import lombok.Getter;
@@ -21,6 +22,8 @@ public enum MemoryKind {
     INTERVIEW("interview", "면접 준비", "예상 질문, 연습 결과, 보완할 점");
 
 
+    /** 칸에 저장하고 도구가 주고받는 글자다. */
+    @JsonValue
     private final String key;
     private final String label;
     /** 그 종류의 문서가 담는 것이다. 도구 정의에 싣는다. */

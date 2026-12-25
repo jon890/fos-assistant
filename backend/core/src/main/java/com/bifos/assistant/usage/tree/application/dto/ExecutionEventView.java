@@ -39,7 +39,7 @@ public record ExecutionEventView(
     Long inputTokens,
     Long outputTokens,
     Instant occurredAt,
-    String subagentUsageStatus,
+    SubagentUsageMark subagentUsageStatus,
     ConnectorToolName connector,
     String delegatedAgentName,
     String errorType,
@@ -63,19 +63,19 @@ public record ExecutionEventView(
     }
 
 
-    public static ExecutionEventView from(ExecutionEvent event, CurrentUser viewer, String subagentUsageStatus) {
+    public static ExecutionEventView from(ExecutionEvent event, CurrentUser viewer, SubagentUsageMark subagentUsageStatus) {
         return from(event, viewer, subagentUsageStatus, null);
     }
 
 
     public static ExecutionEventView from(
-        ExecutionEvent event, CurrentUser viewer, String subagentUsageStatus, ConnectorToolName connector) {
+        ExecutionEvent event, CurrentUser viewer, SubagentUsageMark subagentUsageStatus, ConnectorToolName connector) {
         return from(event, viewer, subagentUsageStatus, connector, null);
     }
 
 
     public static ExecutionEventView from(
-        ExecutionEvent event, CurrentUser viewer, String subagentUsageStatus, ConnectorToolName connector,
+        ExecutionEvent event, CurrentUser viewer, SubagentUsageMark subagentUsageStatus, ConnectorToolName connector,
         String delegatedAgentName) {
         boolean hidden = event.eventType().isTool() && !ToolDetailPolicy.visibleTo(viewer, event.toolName(), event.eventType() == ExecutionEventType.TOOL_COMPLETED);
         boolean internal = InternalValuePolicy.visibleTo(viewer);

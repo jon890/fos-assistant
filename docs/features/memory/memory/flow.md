@@ -412,7 +412,7 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 | `EXTERNAL` | 그 대화의 실행이 안쪽 도구 밖의 `TOOL_STARTED` 나 `SUBAGENT_STARTED` 사건을 남겼거나, 기본 대화의 옮긴 줄(`[옮긴 결과]`)을 답장으로 집은 사용자 메시지가 있다. 또는 그 대화에 origin 밖의 사람의 질문 없는 루트 실행이 있어 그 결과가 Hermes session 이력에 들어왔다. 예약 작업 turn(`task_run.execution_id`)과 아침 브리핑 루트(`proactive_check.trigger_type = BRIEFING` 의 `root_execution_id`)는 세지 않는다 | `execution_event`, `chat_message.reply_message_id`, `agent_execution.question_message_id` |
 
 - `EXTERNAL` 의 두 조건은 같은 시작 시각부터 본다. 기본 대화는 지금 Hermes session 의 첫 실행부터, 그 밖의 대화는 대화 전체다. 기본 대화에서 맡은 일의 session 이 그보다 먼저 시작했으면 그 session 을 맡긴 때부터 본다. 날이 바뀌어 새 session 이면 어제의 바깥 글과 결과 전달 turn 이 오늘 사용자가 직접 한 말에 표시를 붙이지 않는다([기본 대화 하나 스펙](../../chat/single-chat-ui/spec.md) REQ12, 사용자 2026-11-30)
-- 안쪽 도구는 바깥 글을 읽지 않는다고 보는 도구이고, 목록과 넣지 않는 도구의 까닭은 `McpCaptureJudge.INTERNAL_TOOLS` 의 Javadoc 이 갖는다. 예약 turn 판정은 `mcp` 의 port `UnaskedRootRuns` 를 `task` 가 구현한다
+- 안쪽 도구는 바깥 글을 읽지 않는다고 보는 도구이고, 목록과 도구를 넣거나 넣지 않는 까닭은 `McpCaptureJudge.INTERNAL_TOOLS` 의 Javadoc 이 갖는다. 맡은 에이전트가 늘 부르는 `skills_list` 와 `agent_report` 는 안쪽 도구라, 이 둘만 부른 대화에는 표시가 붙지 않는다. 같은 목록을 할 일 끝내기의 확인 카드와 공용 요령 제안의 판정도 쓴다. 예약 turn 판정은 `mcp` 의 port `UnaskedRootRuns` 를 `task` 가 구현한다
 - 작업 지식의 overlay 에 붙일 표시와 말로 들은 사실의 제안을 정할 때만 `task_knowledge_read` 를 무엇을 돌려줬는지로 센다(`McpCaptureJudge.siteOriginOf`, [작업 지식 설계](../task-knowledge/design.md#바깥-글을-읽었는지-세는-법)). 기억, 지식 문서, 주제 요령에서는 늘 바깥 글이다
 - 새로 만들기, 고치기, 남은 제안 받아들이기는 이번 호출의 표시를 지금 표시에 더한다. 같은 종류와 대화의 표시는 하나이고, 종류마다 최근 대화 5개까지 둔다. 합친 새 기억은 옛 기억들의 표시를 이어받는다
 - 사람이 `/memory` 에서 본문을 고치면(`PATCH /api/v1/memories/{id}`, `PUT /api/v1/memory-documents/{id}`) 비운다. 항상 넣기만 바꾸거나 보관, 되살리기를 하면 그대로다. 대화로 고치거나 되돌려도 그대로다

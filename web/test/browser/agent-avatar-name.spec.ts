@@ -96,7 +96,7 @@ test("이름을 지은 사용자의 기본 대화는 기다리는 동안 「토�
   await expect(page).toHaveURL(CONVERSATION_URL);
   await page.emulateMedia({ reducedMotion: "reduce" });
   // 대본의 첫 줄에서 멈춰, 풀기 전에는 사건이 하나도 오지 않는다. 기본 각본은 붙잡기 전에 도구와 하위 에이전트 사건을 보내
-  // 기다림 표시가 곧바로 작업 과정으로 바뀌므로, 사건이 오기 전의 상태를 이렇게 고정한다(rule-60).
+  // 기다림 표시가 곧바로 작업 과정으로 바뀌므로, 사건이 오기 전의 상태를 이렇게 고정한다(rule-59).
   const input = `너 이름이 뭐야? ${testInfo.project.name}`;
   const scripted = await fetch((await hermesBaseUrl()) + "/__test/script", {
     method: "POST",

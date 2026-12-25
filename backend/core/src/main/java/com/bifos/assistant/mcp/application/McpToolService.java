@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.tool.memory.domain.MemoryKindArguments;
+import com.bifos.assistant.mcp.registry.application.dto.RetryFailure;
 import com.bifos.assistant.mcp.application.dto.McpToolDeclaration;
 import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.shared.util.RunRetryBudget;
@@ -247,7 +249,7 @@ public class McpToolService {
                 "properties",
                 Map.of(
                     "query", Map.of("type", "string", "minLength", 1, "maxLength", 200),
-                    McpMemoryKindsTool.FIELD, McpMemoryKindsTool.schema(1),
+                    MemoryKindArguments.FIELD, MemoryKindArguments.schema(1),
                     "limit",
                     Map.of(
                         "type", "integer", "minimum", 1, "maximum", 50,
@@ -661,8 +663,13 @@ public class McpToolService {
      */
     public static Map<String, Object> saveResult(
         MemorySaveStatus status, Long memoryId, List<String> kinds, List<Long> notReplaced, Map<String, Object> result) {
-        String text = String.valueOf(((Map<?, ?>)((List<?>)result.get("content")).getFirst()).get("text"));
-        return toolResult(status.line(memoryId, kinds, notReplaced) + "\n" + text, Boolean.TRUE.equals(result.get("isError")));
+        return toolResult(status.line(memoryId, kinds, notReplaced) + "\n" + textOf(result), Boolean.TRUE.equals(result.get("isError")));
+    }
+
+
+    /** 글 하나로 된 도구 결과의 글이다. */
+    static String textOf(Map<String, Object> result) {
+        return String.valueOf(((Map<?, ?>)((List<?>)result.get("content")).getFirst()).get("text"));
     }
 
 
@@ -689,12 +696,9 @@ public class McpToolService {
     }
 
 
-    /**
-     * 권한 거절 같은 업무 오류는 서버의 일시 장애로 처리하지 않는다.
-     * 그 밖의 예외는 원문으로 원인을 추측할 수 없어 읽기나 중복 방지가 보장된 요청에서만 한 번 더 시도할 후보로 본다.
-     */
+    /** 한 번 더 시도할 후보인가. 기준은 {@link RetryFailure#temporary} 가 갖는다. */
     public static boolean temporaryFailure(RuntimeException failure) {
-        return !(failure instanceof ApiException api) || api.code() == ErrorCode.INTERNAL_ERROR;
+        return RetryFailure.temporary(failure);
     }
 
 
@@ -704,8 +708,8 @@ public class McpToolService {
 
 
     public static Map<String, Object> retryServerFailure(RunRetryBudget budget, McpCaller caller, String tool, String status) {
-        return retryFailure(budget, caller, tool, Map.of("code", "INTERNAL_ERROR", "status", status), "server_error",
-            "서버에서 도구 요청을 처리하지 못했다.", "잠시 기다렸다가 요청 번호를 포함한 모든 인자를 그대로 두고 같은 도구를 한 번만 다시 부른다");
+        return retryFailure(budget, caller, tool, Map.of("code", "INTERNAL_ERROR", "status", status), RetryFailure.SERVER_ERROR,
+            RetryFailure.SERVER_MESSAGE, RetryFailure.SERVER_NEXT);
     }
 
 

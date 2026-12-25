@@ -4,6 +4,7 @@ import com.bifos.assistant.crypto.domain.KeyOwner;
 import com.bifos.assistant.crypto.domain.OwnedTextCipher;
 import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.shared.util.Sha256;
+import com.bifos.assistant.worklog.application.dto.PackedRaw;
 import com.bifos.assistant.worklog.application.dto.WorkLogContext;
 import com.bifos.assistant.worklog.application.dto.WorkLogEntry;
 import com.bifos.assistant.worklog.domain.WorkLogUnavailable;
@@ -14,8 +15,6 @@ import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
-import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -110,19 +109,16 @@ public class WorkLogWriter {
 
     private static String pack(String raw, Long totalBytes, String totalSha256) {
         byte[] bytes = raw.getBytes(StandardCharsets.UTF_8);
-        Map<String, Object> packed = new LinkedHashMap<>();
+        return JSON.writeValueAsString(packed(raw, bytes, totalBytes, totalSha256));
+    }
+
+
+    private static PackedRaw packed(String raw, byte[] bytes, Long totalBytes, String totalSha256) {
+        boolean fits = bytes.length <= RAW_LIMIT_BYTES;
         if (totalBytes != null) {
-            packed.put("head", bytes.length <= RAW_LIMIT_BYTES ? raw : head(bytes));
-            packed.put("bytes", totalBytes);
-            packed.put("sha256", totalSha256);
-        } else if (bytes.length <= RAW_LIMIT_BYTES) {
-            packed.put("text", raw);
-        } else {
-            packed.put("head", head(bytes));
-            packed.put("bytes", bytes.length);
-            packed.put("sha256", Sha256.hex(raw));
+            return new PackedRaw.Head(fits ? raw : head(bytes), totalBytes, totalSha256);
         }
-        return JSON.writeValueAsString(packed);
+        return fits ? new PackedRaw.Whole(raw) : new PackedRaw.Head(head(bytes), bytes.length, Sha256.hex(raw));
     }
 
 

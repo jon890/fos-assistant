@@ -1,5 +1,6 @@
 package com.bifos.assistant.hermes.infra;
 
+import com.bifos.assistant.hermes.application.dto.HermesRunEventType;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -22,11 +23,11 @@ final class ToolElapsed {
      * @param timestamp 사건의 {@code timestamp}(초). 없으면 null
      * @param reported Hermes 가 준 걸린 시간(밀리초). 모르면 null
      */
-    Long of(String type, String toolCallId, Double timestamp, Long reported) {
+    Long of(HermesRunEventType event, String toolCallId, Double timestamp, Long reported) {
         if (toolCallId == null || toolCallId.isBlank()) {
             return reported;
         }
-        if ("tool.started".equalsIgnoreCase(type)) {
+        if (event == HermesRunEventType.TOOL_STARTED) {
             if (startedAt.containsKey(toolCallId) || ambiguous.contains(toolCallId)) {
                 startedAt.remove(toolCallId);
                 ambiguous.add(toolCallId);
@@ -35,7 +36,7 @@ final class ToolElapsed {
             }
             return reported;
         }
-        if (!"tool.completed".equalsIgnoreCase(type) || ambiguous.contains(toolCallId)) {
+        if (event != HermesRunEventType.TOOL_COMPLETED || ambiguous.contains(toolCallId)) {
             return reported;
         }
         Double started = startedAt.remove(toolCallId);
