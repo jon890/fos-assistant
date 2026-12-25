@@ -19,6 +19,7 @@ import com.bifos.assistant.memory.application.dto.OrganizeProposal;
 import com.bifos.assistant.shared.util.ExternalData;
 import com.bifos.assistant.proactive.check.application.dto.CheckResultMaterial;
 import com.bifos.assistant.proactive.check.application.dto.EventBatch;
+import com.bifos.assistant.proactive.check.domain.CheckReport;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.ResumeItems;
 import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
@@ -490,15 +491,24 @@ class ProactiveCheckRun implements CheckTurn {
      */
     void record(int delegations) {
         Instant now = deps.clock().instant();
+        CheckReport report = null;
         if (stopped || results.outcome() == null) {
             check.stop(limits.stopReason(), limits.toolCalls(), delegations, now);
         } else if (results.outcome() == CheckOutcome.INVALID_RESULT) {
             check.succeedInvalid(results.invalidReason(), limits.toolCalls(), delegations, now);
         } else {
-            deps.reports().record(check, results.pendingReport());
             check.succeed(results.outcome(), limits.toolCalls(), delegations, now);
+            report = results.pendingReport();
         }
         markWebLogins();
+        saveFinished();
+        // 보고는 끝난 상태를 저장한 뒤에 적는다. 먼저 적으면 읽음 표시가 아직 도는 줄을 읽었다가 늦게 저장하며 끝난 상태를 덮는다(rule-68).
+        deps.reports().record(check, report);
+    }
+
+
+    /** 끝난 살펴보기 줄을 저장한다. 끝까지 답한 브리핑은 짚은 일도 함께 적는다. */
+    private void saveFinished() {
         List<ResumeItems.Item> webItems = stopped ? List.<ResumeItems.Item>of() : results.webLogins().stream()
             .map(login -> ResumeItems.Item.ofWeb(login.resumeId(), login.webId(), check.startedAt())).toList();
         if (stopped || !answered(results.outcome()) || !briefing() || (briefingContext.stops().isEmpty() && webItems.isEmpty())) {
