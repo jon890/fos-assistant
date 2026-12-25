@@ -17,7 +17,7 @@ import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.handoff.application.port.ContinuedRoots;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
-import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
+import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.time.Clock;

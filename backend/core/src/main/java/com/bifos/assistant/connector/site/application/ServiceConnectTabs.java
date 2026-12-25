@@ -1,7 +1,7 @@
 package com.bifos.assistant.connector.site.application;
 
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
-import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
+import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
 import com.bifos.assistant.connector.site.application.dto.RememberedConnect;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.login.application.LoginPages;

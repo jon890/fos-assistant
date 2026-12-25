@@ -120,19 +120,34 @@ public record PaymentFlow(PaymentKind kind, Scope scope, Instant orderSince, Pay
      * 기다리는 내역 읽기 요청이다.
      *
      * @param withinResubmit 내역 읽기를 시작할 때 넘긴 때에서 다시 누를 수 있는 시간 안이었는가
+     * @param timeAsked 날짜만 온 보고를 닫지 않고 주문 시각을 한 번 되물었는가
      */
-    public record Lookup(UUID lookupId, Set<PaymentOrderReport.Source> sources, PaymentEntry entry, Instant startedAt, boolean withinResubmit) {
+    public record Lookup(UUID lookupId, Set<PaymentOrderReport.Source> sources, PaymentEntry entry, Instant startedAt, boolean withinResubmit,
+        Boolean timeAsked) {
+
+        public Lookup(UUID lookupId, Set<PaymentOrderReport.Source> sources, PaymentEntry entry, Instant startedAt, boolean withinResubmit) {
+            this(lookupId, sources, entry, startedAt, withinResubmit, false);
+        }
+
 
         public Lookup {
             Objects.requireNonNull(lookupId);
             sources = Set.copyOf(sources);
             Objects.requireNonNull(entry);
             Objects.requireNonNull(startedAt);
+            // 이 칸이 생기기 전에 봉인한 내역 읽기에는 값이 없다. 열지 못하면 진행 중인 결제를 끝난 것으로 보므로 되묻지 않은 것으로 읽는다
+            timeAsked = Boolean.TRUE.equals(timeAsked);
         }
 
 
         public Lookup entered(PaymentEntry next) {
-            return new Lookup(lookupId, sources, next, startedAt, withinResubmit);
+            return new Lookup(lookupId, sources, next, startedAt, withinResubmit, timeAsked);
+        }
+
+
+        /** 같은 내역 읽기를 이어 기다리며 시각을 되물었다고 표시한다. */
+        public Lookup askedTime() {
+            return new Lookup(lookupId, sources, entry, startedAt, withinResubmit, true);
         }
     }
 

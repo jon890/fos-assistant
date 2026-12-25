@@ -1,10 +1,5 @@
 package com.bifos.assistant.proactive.check.application;
 
-import static com.bifos.assistant.proactive.check.application.ProactiveCheckRun.EVENT_OPENING;
-import static com.bifos.assistant.proactive.check.application.ProactiveCheckRun.NO_RECENT_REPORTED;
-import static com.bifos.assistant.proactive.check.application.ProactiveCheckRun.NO_RECENT_SUGGESTIONS;
-import static com.bifos.assistant.proactive.check.application.ProactiveCheckRun.OPENING;
-
 import com.bifos.assistant.context.application.dto.AssembledContext;
 import com.bifos.assistant.context.domain.UnattendedInstructions;
 import com.bifos.assistant.context.application.dto.InstructionScope;
@@ -40,6 +35,8 @@ import java.util.stream.Stream;
 /** 변화 신호와 기억에서 꺼낸 최근 일, 그 사용자와 에이전트의 최근 제안과 최근 보고가 알린 것, 그 사용자의 열린 할 일을 살펴보기 입력으로 조립한다. */
 class ProactiveCheckInput {
     private static final String UNKNOWN = "모름";
+    private static final String NO_RECENT_REPORTED = "최근 보고에서 알린 것이 없다.";
+    private static final String NO_RECENT_SUGGESTIONS = "최근 제안이 없다.";
     private static final String NO_OPEN_FOLLOW_UPS = "열린 할 일이 없다.";
     /** 입력에 싣는 열린 할 일의 최대 수다. 최근 것부터 싣고, 넘으면 싣지 못한 수를 적는다. */
     static final int OPEN_FOLLOW_UPS_MAX = 50;
@@ -93,7 +90,7 @@ class ProactiveCheckInput {
 
 
     String buildInput(Instant now) {
-        StringBuilder text = new StringBuilder(event == null ? OPENING : EVENT_OPENING)
+        StringBuilder text = new StringBuilder(event == null ? WakeCheck.OPENING : EventCheck.OPENING)
             .append("\n\n지금 시각: ")
             .append(now);
         if (event != null) {

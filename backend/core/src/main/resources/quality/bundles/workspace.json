@@ -8,7 +8,7 @@
       "title": "작업 폴더 파일 쓰기, 결과물 폴더 경계와 맡긴 하위 작업의 셸 복사",
       "paths": [
         "backend/core/src/main/java/com/bifos/assistant/chat/artifact/",
-        "backend/core/src/main/java/com/bifos/assistant/orchestration/application/EventToolGuard.java",
+        "backend/core/src/main/java/com/bifos/assistant/orchestration/trace/application/EventToolGuard.java",
         "hermes/plugins/fos-ctx/tool_guard.py",
         "infra/local/"
       ],

@@ -1,1 +1,0 @@
-할 일 응답(`FollowUpView`)에 비서가 스스로 낸 제안의 까닭, 출처, 비서가 할 일을 담는 `proposal` 을 더한다. `startText` 를 제안(PROPOSED)에도 주고, `POST /api/v1/follow-ups/{id}/start` 가 제안이면 받아들이기와 시작을 함께 한다. 이 요청은 화면이 제안으로 보고 눌렀는지를 `proposal` 로 받고, 이미 받아들인 제안이면 409 로 답한다.
