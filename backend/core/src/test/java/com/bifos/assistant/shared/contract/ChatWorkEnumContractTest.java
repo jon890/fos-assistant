@@ -1,13 +1,16 @@
 package com.bifos.assistant.shared.contract;
 
+import com.bifos.assistant.connector.handoff.application.dto.LoginReopen;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
+import com.bifos.assistant.browser.login.application.dto.ValueSavingState;
 import com.bifos.assistant.browser.login.domain.type.ButtonUse;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.chat.delivery.domain.type.DeliveryStatus;
 import com.bifos.assistant.chat.contentdraft.domain.type.ContentDraftJobStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.connection.domain.type.ConnectionActionSummary;
 import com.bifos.assistant.connector.handoff.application.dto.ConnectionStartView;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
 import com.bifos.assistant.connector.handoff.application.dto.SubtaskLineState;
@@ -86,12 +89,14 @@ class ChatWorkEnumContractTest {
             Map.entry("DeliveryStatus", DeliveryStatus.class),
             Map.entry("SubtaskStatus", SubtaskStatus.class),
             Map.entry("LoginButtonUse", ButtonUse.class),
+            Map.entry("LoginReopenView", LoginReopen.class),
             Map.entry("FinishedKindView", FinishedKind.class),
             Map.entry("FinishedStateView", FinishedState.class),
             Map.entry("WorkTreeKindView", WorkTreeKind.class),
             Map.entry("WorkTreeColumnView", WorkTreeColumn.class),
             Map.entry("WorkTreeWaitView", WorkTreeWait.class),
             Map.entry("WorkTreeStepKindView", WorkTreeStepKind.class),
+            Map.entry("ConnectionActionSummary", ConnectionActionSummary.class),
             Map.entry("ToolsetTier", AgentToolPolicy.Tier.class)).entrySet().stream()
             .map(entry -> Arguments.of(entry.getKey(), entry.getValue()));
     }
@@ -103,6 +108,7 @@ class ChatWorkEnumContractTest {
             Arguments.of("DeliveryView", "status", "DeliveryStatus"),
             Arguments.of("SubtaskResultView", "status", "SubtaskStatus"),
             Arguments.of("ConnectionCardView", "status", "ConnectionStatusView"),
+            Arguments.of("ConnectionCardView", "actionSummary", "ConnectionActionSummary"),
             Arguments.of("ConnectionStartView", "result", "ConnectionStartResult"),
             Arguments.of("LoginCardState", "screen", "LoginScreenWeight"),
             Arguments.of("SubtaskReportField", "state", "SubtaskReportFieldState"),
@@ -159,6 +165,16 @@ class ChatWorkEnumContractTest {
         Schema<?> reason = (Schema<?>)shared("LoginCardState").getProperties().get("refusedReason");
 
         assertThat(values(reason)).containsExactlyInAnyOrderElementsOf(constants(LoginCardState.RefusedReason.class));
+    }
+
+
+    @Test
+    @DisplayName("로그인 값 저장 상태와 까닭의 계약 값이 ValueSavingState 의 문자열 상수와 같다")
+    void loginValueSavingMatchesJava() {
+        Map<String, Schema> properties = shared("LoginValueSaving").getProperties();
+
+        assertThat(values(properties.get("state"))).containsExactlyInAnyOrderElementsOf(constants(ValueSavingState.class));
+        assertThat(values(properties.get("reason"))).containsExactlyInAnyOrderElementsOf(constants(ValueSavingState.Reason.class));
     }
 
 

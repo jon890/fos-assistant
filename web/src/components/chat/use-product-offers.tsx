@@ -37,18 +37,18 @@ export function useProductOffers({
   expiredLogins: ReadonlySet<string>;
   /**
    * 일 카드 목록 읽기가 답을 받았는가(실패 포함). 받기 전에는 어느 카드가 줄의 카드인지 몰라 답 아래와 맨 아래에 그리지 않는다. 먼저 답 아래에
-   * 보였다가 줄 안으로 옮겨지지 않게 한다(rule-69). 읽기가 실패하면 줄을 그리지 않으므로 모든 카드를 줄 밖에 그린다
+   * 보였다가 줄 안으로 옮겨지지 않게 한다(rule-61). 읽기가 실패하면 줄을 그리지 않으므로 모든 카드를 줄 밖에 그린다
    */
   linesReady: boolean;
 }) {
-  // 승인 칸에서 고른 값과 처음 본 개정이다. 카드가 답 아래와 맨 아래 사이를 옮겨 다시 그려져도 남게 여기서 갖는다(rule-69).
+  // 승인 칸에서 고른 값과 처음 본 개정이다. 카드가 답 아래와 맨 아래 사이를 옮겨 다시 그려져도 남게 여기서 갖는다(rule-61).
   // 고른 값은 그 개정에만 쓴다. 개정이 바뀌면 서버 기본값으로 돌아간다.
   const [picks, setPicks] = useState<
     Record<string, PurchasePick & { revision: number }>
   >({});
-  // 옵션과 수량의 고른 값이다. 카드가 단계 안과 줄 아래, 답 아래 사이를 옮겨 다시 그려져도 남게 여기서 갖는다(rule-69).
+  // 옵션과 수량의 고른 값이다. 카드가 단계 안과 줄 아래, 답 아래 사이를 옮겨 다시 그려져도 남게 여기서 갖는다(rule-61).
   const [choices, setChoices] = useState<Record<string, Choice>>({});
-  // 마지막 선택 카드에서 고르는 중인 옵션, 수량, 포인트와 카드다. 같은 까닭으로 여기서 갖는다(rule-69).
+  // 마지막 선택 카드에서 고르는 중인 옵션, 수량, 포인트와 카드다. 같은 까닭으로 여기서 갖는다(rule-61).
   const [drafts, setDrafts] = useState<Record<string, ChoiceDraft>>({});
   const [firstRevisions, setFirstRevisions] = useState<Record<string, number>>(
     {},

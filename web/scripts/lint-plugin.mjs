@@ -1,4 +1,4 @@
-// 코드 규칙: rule-55, rule-56, rule-59, rule-60. oxlint 가 JS 플러그인으로 읽는 이 저장소의 규칙이다.
+// 코드 규칙: rule-55, rule-56, rule-59. oxlint 가 JS 플러그인으로 읽는 이 저장소의 규칙이다.
 // oxlint 에 없는 규칙만 둔다. 설정은 저장소 root 의 oxlint.config.ts 가 갖고, 잡아야 할 위반은 web/test/node/lint-rules.test.ts 가 지킨다.
 import { workspaceImportRule } from "./workspace-import-rule.mjs";
 

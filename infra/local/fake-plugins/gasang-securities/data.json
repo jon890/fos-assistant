@@ -1,0 +1,122 @@
+{
+  "asOf": "2026-12-22",
+  "closed": ["01-01", "12-25"],
+  "since": "2026-09-01",
+  "indicators": {
+    "KOSPI": { "close": 3120.45, "past": { "until": "2026-12-09", "close": 3080.2 } },
+    "KOSDAQ": { "close": 842.1, "past": { "until": "2026-10-30", "close": 800 } }
+  },
+  "listed": [
+    { "symbol": "V401", "name": "사자가상전력", "market": "KOSPI", "close": 52300, "past": { "until": "2026-12-09", "close": 50100 } },
+    { "symbol": "V402", "name": "가온가상전기", "market": "KOSDAQ", "close": 12400 },
+    { "symbol": "V403", "name": "다온가상케이블", "market": "KOSDAQ", "close": 7820 },
+    { "symbol": "V404", "name": "누리가상계측", "market": "KR_ETC", "close": 3150 },
+    { "symbol": "V405", "name": "마루가상변전", "market": "KOSDAQ", "close": 9640 },
+    { "symbol": "V411", "name": "나루가상배전", "market": "KOSDAQ", "close": 10270, "past": { "until": "2026-10-30", "close": 10000 } },
+    { "symbol": "V412", "name": "노을가상전선", "market": "KOSDAQ", "close": 9880, "past": { "until": "2026-10-30", "close": 8000 } },
+    { "symbol": "V413", "name": "도담가상철심", "market": "KOSDAQ", "close": 6685, "past": { "until": "2026-10-30", "close": 5000 } },
+    { "symbol": "V414", "name": "라온가상개폐기", "market": "KOSDAQ", "close": 19000, "past": { "until": "2026-10-30", "close": 20000 } },
+    { "symbol": "V415", "name": "미르가상제어", "market": "KOSDAQ", "close": 16500, "past": { "until": "2026-10-30", "close": 15000 } },
+    { "symbol": "V416", "name": "바름가상절연", "market": "KOSDAQ", "close": 7350, "past": { "until": "2026-10-30", "close": 7000 } },
+    { "symbol": "V417", "name": "새솔가상계기", "market": "KOSDAQ", "close": 6488, "past": { "until": "2026-10-30", "close": 4000 } },
+    { "symbol": "V418", "name": "아름가상차단", "market": "KOSDAQ", "close": 10340, "past": { "until": "2026-10-30", "close": 10000, "splitRatio": 5 } },
+    { "symbol": "V419", "name": "자람가상부품", "market": "KOSDAQ", "close": 6300, "past": { "until": "2026-10-30", "close": 6000 } },
+    { "symbol": "V420", "name": "찬솔가상기전", "market": "KOSDAQ", "close": 9180, "past": { "until": "2026-10-30", "close": 9000 } },
+    { "symbol": "V421", "name": "터울가상송전", "market": "KOSDAQ", "close": 11220, "past": { "until": "2026-10-30", "close": 11000 } },
+    { "symbol": "V422", "name": "큰별가상설비", "market": "KOSDAQ", "close": 13260, "past": { "until": "2026-10-30", "close": 13000 } },
+    { "symbol": "V423", "name": "타래가상코일", "market": "KOSDAQ", "close": 3060, "past": { "until": "2026-10-30", "close": 3000 } },
+    { "symbol": "V424", "name": "파란가상전극", "market": "KOSDAQ", "close": 8240, "past": { "until": "2026-10-30", "close": 8000 } },
+    { "symbol": "V425", "name": "하람가상정류", "market": "KOSDAQ", "close": 2040, "past": { "until": "2026-10-30", "close": 2000 } },
+    { "symbol": "V427", "name": "하늘가상단자", "market": "KOSDAQ", "close": 5150 },
+    { "symbol": "V428", "name": "구름가상배선", "market": "KOSDAQ", "close": 4260 },
+    { "symbol": "V429", "name": "이슬가상단열", "market": "KOSDAQ", "close": 3150, "past": { "until": "2026-10-30", "close": 3000 } },
+    { "symbol": "GSGR", "name": "가상그리드", "market": "NASDAQ", "close": 84.5 },
+    { "symbol": "V426", "name": "가상퓨즈", "market": "NASDAQ", "close": 56.8, "past": { "until": "2026-10-30", "close": 52.4 } },
+    { "symbol": "SPY", "name": "가상 S&P 500 ETF", "market": "US_ETC", "securityType": "FOREIGN_ETF", "close": 612.3, "past": { "until": "2026-10-30", "close": 580 } }
+  ],
+  "sectors": [
+    {
+      "sectorId": "power",
+      "name": "전력기기",
+      "changeRates": {
+        "1w": 0.04,
+        "1mo": 0.11,
+        "3mo": 0.38,
+        "1y": 0.72
+      },
+      "stocks": [
+        {
+          "symbol": "V101",
+          "name": "가나가상변압기",
+          "close": 88000,
+          "change3mo": 0.45
+        },
+        {
+          "symbol": "V102",
+          "name": "라마가상전기",
+          "close": 41500,
+          "change3mo": 1.42
+        },
+        {
+          "symbol": "V103",
+          "name": "바사가상소재",
+          "close": 12800,
+          "change3mo": 0.03
+        },
+        {
+          "symbol": "V104",
+          "name": "아자가상진단",
+          "unavailable": true
+        }
+      ]
+    },
+    {
+      "sectorId": "marine",
+      "name": "선박기자재",
+      "changeRates": {
+        "1w": -0.03,
+        "1mo": -0.12,
+        "3mo": -0.34,
+        "1y": -0.41
+      },
+      "stocks": [
+        {
+          "symbol": "V201",
+          "name": "타파가상밸브",
+          "close": 5400,
+          "change3mo": -0.45
+        },
+        {
+          "symbol": "V202",
+          "name": "하나가상저온",
+          "close": 23100,
+          "change3mo": -0.29
+        },
+        {
+          "symbol": "V203",
+          "name": "모래가상도장",
+          "close": 9050,
+          "change3mo": -0.36
+        }
+      ]
+    },
+    {
+      "sectorId": "housing",
+      "name": "주택건설",
+      "changeRates": {
+        "1w": 0.0,
+        "1mo": -0.02,
+        "3mo": -0.06,
+        "1y": -0.08
+      },
+      "stocks": [
+        {
+          "symbol": "V301",
+          "name": "차카가상건설",
+          "close": 15700,
+          "change3mo": -0.06
+        }
+      ]
+    }
+  ]
+}

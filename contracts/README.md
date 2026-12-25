@@ -73,7 +73,7 @@ Redocly 의 strict 규칙을 쓰고 경고도 실패로 본다. 서버 주소를
 - 기억, 브라우저, 플랫폼, 에이전트, 먼저 살펴보기 영역의 MockMvc 테스트가 `OpenApiResponseContract` 로 상태 코드와 본문을 대조한다. 항상 오는 필드는 `required` 에 넣고, null 로 오는 필드는 `nullable: true` 로 표시한다. 계약 밖 필드는 검사 로그에 경고로 남긴다.
 - 관리자 영역에서는 MockMvc와 실제 HTTP 통합 테스트로 구독, 사용량을 포함한 관리자 경로의 응답을 대조한다. 웹은 계약에 적힌 경로와 메서드를 쓰고 응답을 생성 타입으로 읽는다.
 - 대화 영역은 `/api/v1/chat/conversations`, `/api/v1/chat/messages` 처럼 api/v1/chat 으로 시작하는 경로의 응답을 대조한다. 같은 테스트가 다른 영역 경로도 부르므로 `ChatResponseContract` 가 이 경로만 고르고, 그 아래의 기억 영역 경로(`memory-uses`)는 뺀다. api/v1/chat 밖의 대화 영역 경로(보관함, 끝난 일, 사용 사례, 맡길 일 목록)도 같은 검사가 고른다.
-- 플러그인 연결 영역은 연결, 단추 연결, 전문 에이전트, 승인 요청, 상시 허락, 플러그인 목록, 상품 카드 경로의 응답을 MockMvc 와 HTTP 통합 테스트에서 대조한다. 같은 테스트가 관리자, 대화 영역 경로도 부르므로 `ConnectorsResponseContract` 가 이 영역 경로만 고른다.
+- 플러그인 연결 영역은 연결, 단추 연결, 승인 요청, 상시 허락, 플러그인 목록, 상품 카드 경로의 응답을 MockMvc 와 HTTP 통합 테스트에서 대조한다. 같은 테스트가 관리자, 대화 영역 경로도 부르므로 `ConnectorsResponseContract` 가 이 영역 경로만 고른다.
 - 개인 작업 지식 경로(`/api/v1/task-knowledge`)는 HTTP 통합 테스트(`McpKnowledgeToolTest`)가 기억 영역 계약과 응답을 대조한다. 같은 테스트가 도구 호출 경로도 부르므로 이 경로만 고른다.
 - 내부 경로(`/internal`)는 `InternalResponseContract` 가 Hermes 플러그인, 커넥터 실행기, 운영 배포가 받는 응답을 대조한다. 본문을 그대로 넘기는 플러그인 중계(`/internal/connector-relay`)는 뺀다. profile 토큰 필터가 본문 없이 내는 401 은 각 연산에 본문 없는 응답으로 적는다. 화면에서 온 요청(`Origin` 헤더)을 끊는 본문 없는 403 은 같은 경로의 처리기 403 과 모양이 달라 적지 않고, 검사도 그 응답만 보지 않는다.
 - 응답 칸이 Java enum 값을 그대로 내면 계약 enum 으로 적고, 영역의 enum 대조 테스트(`ChatWorkEnumContractTest`, `ConnectorsEnumContractTest`, `TaskKnowledgeEnumContractTest`, `InternalEnumContractTest`)가 값 집합을 대조한다.
@@ -101,7 +101,7 @@ Redocly 의 strict 규칙을 쓰고 경고도 실패로 본다. 서버 주소를
 - 시각(`format: date-time`)은 `Instant`, 날짜는 `LocalDate`, `uuid` 는 `UUID` 가 된다. 필수 칸의 `null`은 응답에 남긴다. 생략할 수 있고 `null`을 허용하지 않는 칸은 값이 없으면 생략한다. 공통 오류 응답의 `reason`이 그 예다.
 - 생성 record의 로그에 남길 칸은 스키마의 `x-log-fields`에 적는다. 할 일과 확인 카드는 식별자와 상태만 남긴다.
 - 칸 안에 enum 값을 바로 적지 않는다. 템플릿이 칸 안의 enum 타입을 만들지 않아 컴파일이 실패한다. 독립 스키마로 빼고 `$ref` 로 가리킨다.
-- 스키마 이름은 Java 최상위 클래스 이름이 되므로 운영 코드 전체에서 하나여야 한다(rule-78). 같은 값을 가진 직접 쓴 클래스는 지우고 생성 타입을 쓴다. 뜻이 다른 클래스와 겹치면 스키마 이름에 `View` 를 붙인다.
+- 스키마 이름은 Java 최상위 클래스 이름이 되므로 운영 코드 전체에서 하나여야 한다(rule-45). 같은 값을 가진 직접 쓴 클래스는 지우고 생성 타입을 쓴다. 뜻이 다른 클래스와 겹치면 스키마 이름에 `View` 를 붙인다.
 - 영역 파일이 다른 파일의 스키마를 `$ref` 로 가리키면 그 스키마는 가리킨 쪽 영역의 생성 작업이 만든다. 그 영역을 먼저 옮기고 `importMappings` 로 클래스를 가리킨다.
 - 상품 원문과 선택 값은 임의의 JSON을 그대로 전달하므로 Jackson의 `JsonNode`로 매핑한다.
 - 백엔드 이미지는 저장소 root 를 `repo` build context 로 받아 `contracts/` 를 빌드 단계에 복사한다(`backend/Dockerfile`).

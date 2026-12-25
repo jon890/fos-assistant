@@ -74,6 +74,7 @@ public class ConnectorConnectionService {
     private final ConnectionOAuth oauth;
     private final ConnectorSecretStore secrets;
     private final Clock clock;
+    private final ConnectorAttachRetries retries;
 
 
     /**
@@ -112,7 +113,8 @@ public class ConnectorConnectionService {
         ConnectorVerifier verifier,
         ConnectionOAuth oauth,
         ConnectorSecretStore secrets,
-        Clock clock) {
+        Clock clock,
+        ConnectorAttachRetries retries) {
         this.connections = connections;
         this.bindings = bindings;
         this.users = users;
@@ -125,6 +127,7 @@ public class ConnectorConnectionService {
         this.oauth = oauth;
         this.secrets = secrets;
         this.clock = clock;
+        this.retries = retries;
     }
 
 
@@ -466,13 +469,13 @@ public class ConnectorConnectionService {
         return bindings.findByConnectionUserIdIn(List.copyOf(names.keySet())).stream()
             .filter(binding -> !ConnectorManifests.unavailable(binding.connection().connectorId()))
             .map(binding -> AdminConnectionSnapshot.from(
-                binding, names.get(binding.connection().userId()), now))
+                binding, names.get(binding.connection().userId()), retries.scheduled(binding, now), now))
             .toList();
     }
 
 
     private ConnectionSnapshot snapshot(ConnectorConnection connection) {
-        return ConnectionSnapshot.from(connection, bindings.findByConnectionId(connection.id()));
+        return ConnectionSnapshot.from(connection, bindingService.boundAgents(connection));
     }
 
 

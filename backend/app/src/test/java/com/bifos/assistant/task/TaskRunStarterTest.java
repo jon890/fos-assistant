@@ -354,7 +354,7 @@ class TaskRunStarterTest {
         TaskRun run = queued(fixture, SCHEDULED, NOW);
         List<Boolean> seen = new ArrayList<>();
         stub().willAnswer(command -> {
-            // 도구 호출은 Hermes 가 도는 동안 온다. 끝나기 전에 task_run 에 실행 번호가 적혀 있어야 한다.
+            // 도구 호출은 Hermes 가 도는 동안 온다. 끝나기 전에 task_run 에 실행 번호가 적혀 있어야 사용자의 작업인지 알고, 할 일에 시작 글도 붙인다.
             AgentExecution running = executions.findAll().stream()
                 .filter(execution -> execution.userId().equals(fixture.owner().id()))
                 .filter(execution -> execution.status() == ExecutionStatus.RUNNING)
@@ -1076,6 +1076,25 @@ class TaskRunStarterTest {
             assertThat(notification.targetPublicId()).isEqualTo(conversation.publicId());
         });
         assertThat(stub().received().getLast().instructions()).as("요약 줄을 쓰라는 지시").contains("<notice>");
+    }
+
+
+    @Test
+    @DisplayName("요약 줄뿐인 예약 작업의 답은 표지만 벗긴 글로 대화에 남고 알림 본문은 그 요약이다")
+    void noticeOnlyAnswerStaysReadable() {
+        Fixture fixture = fixture(ConversationMode.SINGLE, NotifyPolicy.ALWAYS);
+        answerWith("<notice>새 채용 공고 3건</notice>");
+        TaskRun run = queued(fixture, SCHEDULED, NOW);
+
+        starter.startQueued(NOW);
+
+        TaskRun finished = awaitFinished(run);
+        assertThat(messages.findByConversationIdOrderByIdAsc(finished.conversationId()))
+            .last()
+            .extracting(ChatMessage::content)
+            .isEqualTo("새 채용 공고 3건");
+        assertThat(notificationsOf(fixture.owner().id())).singleElement()
+            .satisfies(notification -> assertThat(notification.body()).isEqualTo("새 채용 공고 3건"));
     }
 
 

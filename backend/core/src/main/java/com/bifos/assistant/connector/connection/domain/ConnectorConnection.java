@@ -321,14 +321,14 @@ public class ConnectorConnection extends CreatedAtEntity {
     }
 
 
-    /** 에이전트에 붙었다. 직접 뗀 기록을 지운다. */
+    /** 에이전트에 붙이는 설치가 거절되지 않고 끝났다. 직접 뗀 기록을 지운다. */
     public void attached() {
         this.fields = fields.withDetachedAgent(null);
     }
 
 
     /** 이 연결을 맡기려고 서버가 만든 에이전트를 원래 에이전트로 적는다. */
-    public void agentMade(Long agentId) {
+    public void recordHomeAgent(Long agentId) {
         this.fields = fields.withHomeAgent(agentId);
     }
 
@@ -347,7 +347,10 @@ public class ConnectorConnection extends CreatedAtEntity {
     }
 
 
-    /** 사용자가 직접 떼어 붙은 곳이 없으면 마지막으로 뗀 에이전트의 번호다. 그사이 지웠을 수 있다. */
+    /**
+     * 사용자가 직접 떼어 붙은 곳이 없어졌을 때 마지막으로 뗀 에이전트의 번호다. 그사이 지웠을 수 있다. 다시 붙이는 설치가 끝날 때까지 남으므로,
+     * 지금 떨어져 있는지는 붙은 줄이 없는지와 함께 본다.
+     */
     public Optional<Long> detachedAgent() {
         return Optional.ofNullable(fields.detachedAgent());
     }

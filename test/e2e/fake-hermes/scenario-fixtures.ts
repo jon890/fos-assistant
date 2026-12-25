@@ -191,7 +191,7 @@ export const LONG_ACTIVITY_PROBE = "긴 작업 과정 검사";
 export const PROACTIVE_CHECK_CALL =
   "먼저 살펴보기를 시작한다. 아래 맥락을 보고 이번에 살펴볼 것을 골라 Control Plane 지시대로 살펴본다.";
 
-/** 각본 없는 살펴보기가 내는 발견 하나의 주제 키와 원문 주소다. 브라우저 검사가 두 번째 답의 「이미 알린 것이에요」 를 이것으로 안다. */
+/** 각본 없는 살펴보기가 내는 발견 하나의 주제 키와 원문 주소다. */
 export const PROACTIVE_DEFAULT_FINDING = {
   topicKey: "study:e2e-sample",
   title: "검사용 공부 자료",
@@ -204,9 +204,7 @@ export function proactiveOutput(block: Record<string, unknown>): string {
 }
 
 /**
- * 각본 없는 살펴보기의 답이다. 발견 하나가 「새로 알릴 것」 의 조건을 모두 갖춘다.
- *
- * <p>확인 시각은 답을 만드는 지금이다. 고정 시각이면 Control Plane 이 「이번에 다시 확인하지 않았어요」 로 내린다.
+ * 각본 없는 살펴보기의 답이다. 모델이 새로 알릴 발견 하나를 고른 것과 같다.
  */
 export function defaultProactiveOutput(): string {
   return proactiveOutput({
@@ -220,7 +218,6 @@ export function defaultProactiveOutput(): string {
         title: PROACTIVE_DEFAULT_FINDING.title,
         sourceUrl: PROACTIVE_DEFAULT_FINDING.sourceUrl,
         checkedAt: new Date().toISOString(),
-        freshness: "CURRENT",
         whyItMatters: "검사에서만 쓰는 합성 발견이에요",
         facts: ["검사용 원문에 적힌 합성 사실"],
         next: { type: "QUESTION", text: "이 자료를 이번 주에 읽어 볼까요" },
@@ -556,8 +553,8 @@ export function withoutTaskStepsGuide(instructions: string): string {
 
 /**
  * Control Plane 이 instructions 맨 앞에 붙이는 모델 지침 절의 제목이다. 붙는 순서대로 둔다.
- * 「# 이 서비스의 기능」 은 모든 실행에 붙고 `ServiceConceptsInstructions` 의 상수다. 「# 최신 정보와 출처」, `VerifyBeforeAnswerInstructions` 의 「# 확인을 마치고 답하기」, `ReportedProblemInstructions` 의 「# 문제를 말하면 고치기」 는 대화 실행에만 붙는다.
- * 「# 기억」, 「# 개인 지식」, 「# 작업 마무리」 는 `MemoryInstructions` 의 상수이고 `memory_remember` 를 받는 실행에만 붙는다. 「# 이어서 할 일」 도 같은 파일의 상수이고 사람이 시작한 일의 대화 답과 결과 답에만 붙는다. 절 본문의 빈 줄과 `##` 하위 제목은 그 절에 남는다.
+ * 「# 이 서비스의 기능」 은 모든 실행에 붙고 `ServiceConceptsInstructions` 의 상수다. 「# 최신 정보와 출처」, `VerifyBeforeAnswerInstructions` 의 「# 확인을 마치고 답하기」, `ReportedProblemInstructions` 의 「# 문제를 말하면 고치기」, `ConnectedFactsInstructions` 의 「# 선택을 바꿀 사실 알리기」 는 대화 실행에만 붙는다.
+ * 「# 기억」, 「# 개인 지식」, 「# 작업 마무리」 는 `MemoryInstructions` 의 상수이고 `memory_remember` 를 받는 실행에만 붙는다. 「# 일정」 은 `CalendarInstructions` 의 상수이고 같은 실행에 붙는다. 「# 이어서 할 일」 도 `MemoryInstructions` 의 상수이고 사람이 시작한 일의 대화 답과 결과 답에만 붙는다. 절 본문의 빈 줄과 `##` 하위 제목은 그 절에 남는다.
  * 「# 정리된 결과」, 「# 도구가 실패했을 때」 는 `ResultBlockInstructions`, `ToolFailureInstructions` 의 상수이고, 「# 승인 카드」, 「# 다시 로그인」, 「# 연결 카드」 는 `ApprovalCardInstructions` 의 세 상수다. 「# 작업 지식」 은 `TaskKnowledgeInstructions` 의 상수이고 모든 실행에 붙으며, Control Plane 이 저장소 playbook 사이트 줄을 같은 단락 끝에 붙인다. 작업 지식 절은 승인 카드 뒤, 서비스 개념 목록 앞에 온다. 순서는 `SharedInstructions` 의 절 목록과 같아야 한다. 그룹이 고친 절은 대역이 쓰는 기본값과 다를 수 있다. 절이 늘었는데 여기 없으면 그 절부터 답에 섞여 저장된 답을
  * 비교하는 검사가 한꺼번에 깨진다. `test/e2e/unit/fake-hermes-controls.test.ts` 가 둘을 맞춰 본다.
  */
@@ -574,8 +571,10 @@ export const MODEL_GUIDE_HEADERS = [
   "# 최신 정보와 출처",
   "# 확인을 마치고 답하기",
   "# 문제를 말하면 고치기",
+  "# 선택을 바꿀 사실 알리기",
   "# 기억",
   "# 개인 지식",
+  "# 일정",
   "# 이어서 할 일",
   "# 작업 마무리",
 ] as const;

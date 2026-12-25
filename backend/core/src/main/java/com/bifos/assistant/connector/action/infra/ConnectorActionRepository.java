@@ -200,6 +200,31 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
     List<ConnectorAction> findPaymentRootsOfSubtask(@Param("subtaskId") Long subtaskId);
 
 
+    /** 그 사용자의 결제 묶음 가운데 서버나 비서를 기다리는 첫 줄이다. 묶음 상태는 암호문이라 부르는 쪽이 열어 본다. */
+    @Query("""
+            select a from ConnectorAction a
+            where a.userId = :userId and a.paymentRootId = a.id and a.paymentFlow is not null and a.paymentWaitSince is not null
+            order by a.id
+            """)
+    List<ConnectorAction> findWaitingPaymentRootsByUser(@Param("userId") Long userId);
+
+
+    /**
+     * 지금 결제 단추를 누르고 있는 승인 줄의 번호다. 승인한 결제는 {@code EXECUTING} 이고, 인증 뒤 확정 단추를 누른 줄은 {@code WAITING} 인 채
+     * {@code confirm_claimed_at} 이 {@code pressedAfter} 뒤이고 {@code confirm_finished_at} 이 비었다. 주문서만 채우는 승인은 상품 카드가 없어 고르지 않는다.
+     */
+    @Query("""
+            select a.id from ConnectorAction a
+            where a.userId = :userId and a.risk = PURCHASE
+                and a.productOfferId is not null
+                and (a.status = EXECUTING
+                    or a.status = WAITING
+                        and exists (select e.actionId from ConnectorActionExecution e
+                            where e.actionId = a.id and e.confirmClaimedAt > :pressedAfter and e.confirmFinishedAt is null))
+            """)
+    List<Long> findSubmittingPurchases(@Param("userId") Long userId, @Param("pressedAfter") Instant pressedAfter);
+
+
     /** 기다림 시각이 {@code before} 보다 앞선 결제 묶음 첫 줄의 번호다. 시간 제한 일정이 쓴다. */
     @Query("""
             select a.id from ConnectorAction a
@@ -448,7 +473,7 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
             update ConnectorAction a
             set a.storedArgsJson = null, a.argsKeyId = null, a.storedResultText = null, a.resultKeyId = null,
                 a.handoff.note = null, a.handoff.noteKeyId = null,
-                a.handoff.guide = null, a.handoff.guideKeyId = null, a.loginSiteDisplay = null,
+                a.handoff.guide = null, a.handoff.guideKeyId = null, a.loginSiteDisplay = null, a.loginSite = null,
                 a.paymentFlow = null, a.paymentFlowKeyId = null, a.paymentWaitSince = null, a.bodyErasedAt = :now
             where a.id in :ids and a.bodyErasedAt is null
             """)
@@ -534,6 +559,15 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("delete from ConnectorAction a where a.userId = :userId")
     int deleteAllOfUser(@Param("userId") Long userId);
+
+
+    /** 그 하위 작업의 실행(그 안에서 맡긴 실행 포함)이 띄운 로그인 카드가 아직 열려 있는가. 승인한 실행이 로그인에서 멈춘 줄은 세지 않는다. */
+    @Query("""
+            select count(a) > 0 from ConnectorAction a
+            where a.userId = :userId and a.status is null and a.handoff.need = LOGIN and a.handoff.closedAt is null
+              and exists (select e.id from AgentExecution e where e.id = a.originExecutionId and e.subtaskId = :subtaskId)
+            """)
+    boolean existsOpenLoginOfSubtask(@Param("userId") Long userId, @Param("subtaskId") Long subtaskId);
 
 
     /**

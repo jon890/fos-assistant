@@ -21,6 +21,8 @@ import test, { type TestContext } from "node:test";
 import "../../infra/local/shared/test-slot.ts";
 import {
   addEval,
+  attachConnectors,
+  LeftoverError,
   latestCells,
   loadScenarios,
   evaluationMcpState,
@@ -34,7 +36,6 @@ import {
   unfinishedScenarios,
   heavyPrefix,
   runStack,
-  requestEvaluationUser,
   withEvalLock,
   type Cell,
 } from "./local-regress.ts";
@@ -327,6 +328,24 @@ test("--changed 는 시나리오를 정의한 파일과 참조한 문항의 파�
   assert.ok(touches(scenario, ["quality/bundles/chat.json"]));
   assert.ok(touches(scenario, ["quality/bundles/plan-preview.json"]));
   assert.ok(!touches(scenario, ["web/src/a.ts"]));
+});
+
+test("화면 읽기 안내를 줄이는 조건을 고치면 --changed 가 안내 시나리오를 고른다", () => {
+  const scenarios = loadScenarios().filter((scenario) =>
+    ["browser-notice", "browser-notice-follow-up"].includes(scenario.name),
+  );
+  assert.equal(scenarios.length, 2);
+  const mcp = "backend/core/src/main/java/com/bifos/assistant/mcp/";
+  for (const scenario of scenarios)
+    for (const file of [
+      `${mcp}application/McpBrowserTabTools.java`,
+      `${mcp}browser/application/BrowserReadNotices.java`,
+      `${mcp}domain/ToolResultSize.java`,
+      "hermes/plugins/fos-ctx/context.py",
+    ]) {
+      assert.ok(existsSync(join(import.meta.dirname, "../..", file)), file);
+      assert.ok(touches(scenario, [file]), `${scenario.name}: ${file}`);
+    }
 });
 
 test("로컬 묶음은 고른 문항만 담으며 다른 묶음의 문항을 재사용해도 로컬 판정을 유지한다", () => {
@@ -1460,15 +1479,186 @@ test("무거운 검사 자리를 쥔 채 부르면 평가 차례를 기다리지
   assert.match(run.stderr, /orch slot heavy 로 감싸지 않고 부른다/);
 });
 
-test("평가 사용자 준비 요청은 응답을 180초까지 기다린다", async () => {
-  const seen: unknown[] = [];
-  await requestEvaluationUser("token", async (...args) => {
-    seen.push(args[1], args[2], args[4]);
-    return new Response(null, { status: 200 });
+/** 연결 API 의 흉내다. `ownAgent` 에 적은 플러그인만 자기 에이전트가 생기고 나머지는 기본 비서에 붙는다. */
+const fakeConnections = (
+  ownAgent: string[] = [],
+  view: (agent: string, bound: string[]) => Response = (_agent, bound) =>
+    Response.json({
+      connections: bound.map((connectorId) => ({
+        connectorId,
+        status: "READY",
+      })),
+    }),
+) => {
+  const agents = new Set(["primary"]);
+  const bound = new Map<string, string>();
+  const calls: string[] = [];
+  const request = async (_token: string, method: string, route: string) => {
+    if (method === "GET" && route === "/agents")
+      return Response.json([...agents].map((code) => ({ code })));
+    const [, kind, id] = route.split("/");
+    if (method === "GET")
+      return view(
+        id,
+        [...bound].filter(([, agent]) => agent === id).map(([it]) => it),
+      );
+    calls.push(`${method} ${route}`);
+    if (method === "POST") {
+      const agentCode = ownAgent.includes(id) ? `${id}-agent` : "primary";
+      agents.add(agentCode);
+      bound.set(id, agentCode);
+      return Response.json({
+        bindings: [{ agentCode }],
+        attachment: { status: "ATTACHED", reason: null },
+      });
+    }
+    if (kind === "agents") agents.delete(id);
+    else bound.delete(id);
+    return new Response(null, { status: 204 });
+  };
+  return { agents, bound, calls, request };
+};
+
+test("시나리오가 적은 가짜 플러그인은 기본 비서에 붙은 채 준비를 기다리고, 끝나면 연결만 지우고 비서는 남긴다", async () => {
+  let reads = 0;
+  const api = fakeConnections([], (_agent, bound) => {
+    reads += 1;
+    if (reads === 1) return new Response(null, { status: 503 });
+    const status = reads === 2 ? "PENDING" : "READY";
+    return Response.json({
+      connections: bound.map((connectorId) => ({ connectorId, status })),
+    });
   });
-  assert.deepEqual(seen, [
-    "POST",
-    "/admin/quality/evaluation-user",
-    { timeoutMs: 180_000 },
+  const detach = await attachConnectors(
+    () => "token",
+    ["valuation-ontology", "gasang-securities"],
+    api.request,
+    async () => undefined,
+  );
+  assert.equal(reads, 3, "일시 오류와 준비 전에는 다시 읽어야 한다");
+  assert.deepEqual(
+    api.calls,
+    [
+      "POST /connections/valuation-ontology",
+      "POST /connections/gasang-securities",
+    ],
+    "연결만 하고 에이전트를 만들거나 옮겨 붙이지 않아야 한다",
+  );
+  await detach();
+  assert.deepEqual([...api.agents], ["primary"]);
+  assert.equal(api.bound.size, 0, "연결이 남지 않아야 한다");
+});
+
+test("독립 기능처럼 자기 에이전트가 생기는 플러그인은 그 에이전트에서 준비를 기다리고, 끝나면 그 에이전트도 지운다", async () => {
+  const api = fakeConnections(["gasang-ledger"]);
+  const detach = await attachConnectors(
+    () => "token",
+    ["valuation-ontology", "gasang-ledger"],
+    api.request,
+    async () => assert.fail("둘 다 준비됐으면 기다리지 않아야 한다"),
+  );
+  assert.deepEqual([...api.agents], ["primary", "gasang-ledger-agent"]);
+  await detach();
+  assert.deepEqual([...api.agents], ["primary"]);
+  assert.equal(api.bound.size, 0, "연결이 남지 않아야 한다");
+});
+
+test("가짜 플러그인이 어느 에이전트에도 붙지 않으면 까닭을 알리고, 만든 연결을 지운다", async () => {
+  const calls: string[] = [];
+  await assert.rejects(
+    attachConnectors(
+      () => "token",
+      ["gasang-ledger"],
+      async (_token, method, route) => {
+        if (method === "GET") return Response.json([{ code: "primary" }]);
+        calls.push(`${method} ${route}`);
+        return Response.json({
+          bindings: [],
+          attachment: {
+            status: "FAILED",
+            reason: "CONNECTOR_PROFILE_NOT_READY",
+          },
+        });
+      },
+      async () => undefined,
+    ),
+    /gasang-ledger: 에이전트에 붙지 않았다\(CONNECTOR_PROFILE_NOT_READY\)/,
+  );
+  assert.deepEqual(calls, [
+    "POST /connections/gasang-ledger",
+    "DELETE /connections/gasang-ledger",
   ]);
+});
+
+test("연결을 떼다 한 번 실패하면 다시 보내고, 끝내 떼지 못한 것은 이름을 알리며 나머지는 지운다", async () => {
+  const api = fakeConnections(["gasang-ledger"]);
+  let refused = 0;
+  const request = async (token: string, method: string, route: string) => {
+    if (method === "DELETE" && route === "/connections/valuation-ontology")
+      return new Response(null, { status: 502 });
+    if (
+      method === "DELETE" &&
+      route === "/connections/gasang-ledger" &&
+      refused++ === 0
+    )
+      throw new Error("시간 초과");
+    return api.request(token, method, route);
+  };
+  const detach = await attachConnectors(
+    () => "token",
+    ["valuation-ontology", "gasang-ledger"],
+    request,
+    async () => undefined,
+  );
+  assert.deepEqual(await detach(), ["연결 valuation-ontology"]);
+  assert.deepEqual([...api.bound.keys()], ["valuation-ontology"]);
+  assert.deepEqual([...api.agents], ["primary"], "생긴 에이전트도 지운다");
+});
+
+test("붙이다 실패한 뒤 떼지도 못하면 원래 까닭과 남은 것을 함께 알린다", async () => {
+  await assert.rejects(
+    attachConnectors(
+      () => "token",
+      ["gasang-ledger"],
+      async (_token, method) => {
+        if (method === "GET") return Response.json([{ code: "primary" }]);
+        if (method === "DELETE") return new Response(null, { status: 502 });
+        return Response.json({ bindings: [], attachment: null });
+      },
+      async () => undefined,
+    ),
+    (error: Error) =>
+      error instanceof LeftoverError &&
+      /에이전트에 붙지 않았다.*떼지 못했다: 연결 gasang-ledger/.test(
+        error.message,
+      ),
+  );
+});
+
+test("등록이 실패해 연결이 만들어지지 않았으면 떼지 못했다고 하지 않고 원래 까닭을 알린다", async () => {
+  await assert.rejects(
+    attachConnectors(
+      () => "token",
+      ["gasang-ledger"],
+      async (_token, method) =>
+        method === "GET"
+          ? Response.json([{ code: "primary" }])
+          : new Response(null, { status: method === "POST" ? 502 : 400 }),
+      async () => assert.fail("없는 연결을 거듭 떼지 않아야 한다"),
+    ),
+    (error: Error) =>
+      !(error instanceof LeftoverError) &&
+      /POST \/connections\/gasang-ledger 실패: HTTP 502/.test(error.message),
+  );
+});
+
+test("로컬 가짜가 없는 플러그인은 실제 계정에 붙지 않게 부르기 전에 거절한다", async () => {
+  await assert.rejects(
+    attachConnectors(
+      () => "token",
+      ["tossinvest"],
+      async () => assert.fail("API 를 부르면 안 된다"),
+    ),
+    /로컬 가짜 플러그인만/,
+  );
 });

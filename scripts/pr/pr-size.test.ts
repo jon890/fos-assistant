@@ -75,8 +75,6 @@ test("생성 파일만 제외하고 소스와 직접 관리하는 설정은 센�
     "test/__snapshots__/a.snap",
     "web/test/browser/page.spec.ts-snapshots/page.png",
     "backend/app/config/archunit/store/stored.rules",
-    "backend/config/checkstyle/baseline.xml",
-    "oxlint-suppressions.json",
     "test/repo/migration-checksums.json",
   ];
   for (const file of generated) assert.equal(excluded(file), true, file);

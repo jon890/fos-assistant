@@ -1,6 +1,8 @@
 package com.bifos.assistant.mcp.taskknowledge.application;
 
 import java.util.stream.Stream;
+import com.bifos.assistant.mcp.application.dto.McpToolDeclaration;
+import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.memory.taskknowledge.domain.TaskOverlay;
 import com.bifos.assistant.memory.taskknowledge.application.dto.PendingProposal;
 import com.bifos.assistant.memory.taskknowledge.application.dto.PersonalOverlay;
@@ -55,15 +57,17 @@ public class McpTaskKnowledgeRead {
     private final PersonalLayers layers;
 
 
-    public Map<String, Object> definition() {
-        return Map.of("name", NAME, "description", "사이트에서 일을 시작할 때 작업 지식을 읽는다. site 에 사이트 key, 호스트나 주소를 준다. "
-            + "사이트가 없는 일은 topic 을 쓴다. 먼저 절 목록을 읽고 필요한 절의 key 를 section 에 준다. "
-            + "사이트를 가리지 않는 브라우저 요령은 site 에 browser 를 준다. 본문 전체를 한 번에 준다. "
-            + "절 하나에는 모두가 쓰는 본문(body)과 함께 이 사용자가 고른 것(overlay)과 이 사용자가 찾았거나 말해 준 검토 전의 길(pending)이 온다. "
-            + "목록에는 있다는 표시만 온다.",
-            "inputSchema", Map.of("type", "object", "additionalProperties", false,
+    public McpToolDeclaration declaration() {
+        return new McpToolDeclaration(NAME, "Read site or topic task knowledge before starting work on a website.",
+            "사이트에서 일을 시작할 때 작업 지식을 읽는다. site 에 사이트 key, 호스트나 주소를 준다. "
+                + "사이트가 없는 일은 topic 을 쓴다. 먼저 절 목록을 읽고 필요한 절의 key 를 section 에 준다. "
+                + "사이트를 가리지 않는 브라우저 요령은 site 에 browser 를 준다. 본문 전체를 한 번에 준다. "
+                + "절 하나에는 모두가 쓰는 본문(body)과 함께 이 사용자가 고른 것(overlay)과 이 사용자가 찾았거나 말해 준 검토 전의 길(pending)이 온다. "
+                + "목록에는 있다는 표시만 온다.",
+            Map.of("type", "object", "additionalProperties", false,
                 "properties", Map.of("site", TEXT, "topic", TEXT, "section", TEXT),
-                "oneOf", List.of(Map.of("required", List.of("site")), Map.of("required", List.of("topic")))));
+                "oneOf", List.of(Map.of("required", List.of("site")), Map.of("required", List.of("topic")))),
+            McpToolRule.RETRYABLE);
     }
 
 

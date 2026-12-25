@@ -36,7 +36,12 @@ export interface Result {
     document: string;
     text: string;
     payment_screen?: boolean;
-    elements: { ref: string; label: string; human_only?: boolean }[];
+    elements: {
+      ref: string;
+      label: string;
+      human_only?: boolean;
+      effect?: string;
+    }[];
   };
   done: number;
   stopped?: string;
@@ -53,7 +58,7 @@ export interface Answer {
   [name: string]: unknown;
 }
 
-async function freePort(): Promise<number> {
+export async function freePort(): Promise<number> {
   const server = createServer().listen(0, "127.0.0.1");
   await once(server, "listening");
   const { port } = server.address() as AddressInfo;
@@ -107,12 +112,16 @@ export class LiveBrowser {
   readonly pages = new Map<string, string>();
   /** 경로마다 응답을 늦출 시간(ms)이다. */
   readonly delays = new Map<string, number>();
+  /** 저장하지 말라고 답할 경로다. */
+  readonly unstored = new Set<string>();
   /** 경로마다 다른 주소로 넘길 응답이다. */
   readonly redirects = new Map<string, { status: number; location: string }>();
   /** 경로마다 응답을 붙잡아 두는 약속이다. */
   private readonly held = new Map<string, Promise<void>>();
   /** 합성 사이트에 닿은 요청을 `POST /save` 모양으로 순서대로 적는다. */
   readonly requests: string[] = [];
+  /** 응답을 받기 전에 브라우저가 끊은 요청이다. */
+  readonly dropped: string[] = [];
   /** 경로마다 요청이 닿기를 기다리는 쪽이다. */
   private readonly awaited = new Map<string, () => void>();
   /** 서비스의 오류 출력이다. */
@@ -124,6 +133,10 @@ export class LiveBrowser {
   private readonly site = createHttp((request, response) => {
     const path = new URL(request.url!, SHOP).pathname;
     this.requests.push(`${request.method} ${path}`);
+    response.on("close", () => {
+      if (!response.writableEnded)
+        this.dropped.push(`${request.method} ${path}`);
+    });
     this.awaited.get(path)?.();
     setTimeout(
       async () => {
@@ -134,12 +147,16 @@ export class LiveBrowser {
           response.end();
           return;
         }
-        response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+        response.writeHead(200, {
+          "content-type": "text/html; charset=utf-8",
+          ...(this.unstored.has(path) ? { "cache-control": "no-store" } : {}),
+        });
         response.end(this.pages.get(path) ?? "<p>빈 화면</p>");
       },
       this.delays.get(path) ?? 0,
     );
   });
+  private disabled: string[] = [];
   private chromium!: ChildProcess;
   private service!: ChildProcess;
   /** 사람의 답을 시작 프로세스가 전했다고 알려 오면 부른다. */
@@ -148,8 +165,10 @@ export class LiveBrowser {
   cdpPort = 0;
   private port = 0;
 
-  static async start(): Promise<LiveBrowser> {
+  /** @param disabled 더 끌 Chromium 기능의 이름이다 */
+  static async start(disabled: string[] = []): Promise<LiveBrowser> {
     const live = new LiveBrowser();
+    live.disabled = disabled;
     try {
       await live.open();
       return live;
@@ -176,7 +195,7 @@ export class LiveBrowser {
         // 합성 화면은 http 다. https 로 올리려다 막지 않게 한다.
         // macOS 의 Chromium 은 뒤에 있는 탭의 렌더러를 가장 낮은 우선순위로 내린다. CPU 가 바쁘면 그 탭의 닫기와 스크립트가
         // 10초 넘게 멈추므로 끈다. 이미지의 Linux 에는 없는 동작이다
-        "--disable-features=HttpsUpgrades,HttpsFirstBalancedMode,HttpsFirstBalancedModeAutoEnable,MacAllowBackgroundingRenderProcesses",
+        `--disable-features=${["HttpsUpgrades", "HttpsFirstBalancedMode", "HttpsFirstBalancedModeAutoEnable", "MacAllowBackgroundingRenderProcesses", ...this.disabled].join(",")}`,
         "--remote-debugging-address=127.0.0.1",
         `--remote-debugging-port=${this.cdpPort}`,
         `--user-data-dir=${join(this.directory, "profile")}`,
@@ -314,11 +333,15 @@ export class LiveBrowser {
     await exited;
   }
 
-  /** 서명한 요청 하나를 보낸다. */
+  /** 서명한 요청 하나를 보낸다. signal 이 끝나면 답을 기다리지 않고 연결을 끊는다. */
   async call(
     operation: string,
     data?: object,
-    { deadline = 5000, caller = "tool" } = {},
+    {
+      deadline = 5000,
+      caller = "tool",
+      signal,
+    }: { deadline?: number; caller?: string; signal?: AbortSignal } = {},
   ): Promise<Answer> {
     const method = data === undefined ? "GET" : "POST";
     const body = data === undefined ? "" : JSON.stringify(data);
@@ -328,6 +351,7 @@ export class LiveBrowser {
       {
         method,
         body: data === undefined ? undefined : body,
+        signal,
         headers: this.sign({ method, path, caller, deadline, body }).headers,
       },
     );
@@ -383,8 +407,11 @@ export class LiveBrowser {
       generation: 0,
       dialog: undefined as { kind?: string; message?: string } | undefined,
     };
+    /** 입력의 순번마다 서비스가 준 결과다. */
+    const results = new Map<number, string>();
     ws.on("message", (bytes: Buffer) => {
       const event = receiving.open(bytes) as ScreenEvent;
+      if (event.type === "ack") results.set(event.seq, event.result);
       if (event.type === "attached") {
         seen.tabId = event.tabId;
         seen.generation = event.generation;
@@ -416,15 +443,24 @@ export class LiveBrowser {
           10_000,
           () => `원격 화면의 창(${message ?? "아무 글"}, ${state()})`,
         ),
-      send: (input: ScreenInput) =>
+      /** 입력을 보낸다. 돌려준 함수는 서비스가 그 입력을 마쳤다고 알릴 때까지 기다려 결과를 준다. */
+      send: (input: ScreenInput) => {
+        const sent = seq++;
         ws.send(
           sending.seal({
             type: "input",
             generation: seen.generation,
-            seq: seq++,
+            seq: sent,
             input,
           }),
-        ),
+        );
+        return (ms: number) =>
+          until(
+            async () => results.get(sent),
+            ms,
+            () => `${input.type} 입력의 결과(${state()})`,
+          );
+      },
       close: async () => {
         if (ws.readyState === WebSocketClient.CLOSED) return;
         const closed = once(ws, "close");
@@ -487,6 +523,21 @@ export class LiveBrowser {
       type: string;
     }[];
     return targets.filter((target) => target.type === "page");
+  }
+
+  /** 바깥 문서와 렌더러가 다른, 그 경로를 끼운 화면의 대상 번호다. */
+  async frame(path: string): Promise<string | undefined> {
+    const response = await this.request(
+      `http://127.0.0.1:${this.cdpPort}/json/list`,
+    );
+    const targets = (await response.json()) as {
+      id: string;
+      url: string;
+      type: string;
+    }[];
+    return targets.find(
+      ({ type, url }) => type === "iframe" && new URL(url).pathname === path,
+    )?.id;
   }
 
   async create(url: string): Promise<string> {

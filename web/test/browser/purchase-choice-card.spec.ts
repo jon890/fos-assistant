@@ -100,8 +100,22 @@ const conditions = {
   ready: true,
 };
 
-function choice(overrides: Record<string, unknown> = {}) {
+/** 조합을 따로 주지 않은 조건은 카드와 포인트에 상관없이 주문 합계가 같은 것으로 읽은 카드다 */
+function withCombinations(last: Record<string, unknown>) {
+  const terms = last.conditions as Record<string, unknown> | undefined;
+  if (!terms || "combinations" in terms) return last;
+  const read = {
+    discountKrw: terms.discountKrw,
+    orderTotalKrw: last.orderTotalKrw,
+  };
   return {
+    ...last,
+    conditions: { ...terms, combinations: [{ pointsKrw: 0, ...read }, read] },
+  };
+}
+
+function choice(overrides: Record<string, unknown> = {}) {
+  return withCombinations({
     stage: "CANDIDATES",
     revision: 1,
     expiresAt: FAR,
@@ -117,8 +131,12 @@ function choice(overrides: Record<string, unknown> = {}) {
     canConfirmPrice: false,
     canCancel: true,
     canRetry: false,
+    // 서버는 맡긴 카드에만 이 표시를 보낸다. 닫힌 카드는 맡겼는지를 테스트마다 정한다.
+    ...(["CHOSEN", "PRICE", "DECLINED"].includes(String(overrides.stage))
+      ? { committed: true }
+      : {}),
     ...overrides,
-  };
+  });
 }
 
 /** 흰색 머그컵 한 개의 조건을 읽은 카드다. 합계 18,900원 */
@@ -605,6 +623,203 @@ test("포인트를 전액 쓰면 청구액은 0원이고 카드를 고르지 않
   });
 });
 
+test("카드 할인과 포인트가 겹치지 않으면 까닭과 다른 조합을 보이고, 읽지 않은 카드는 금액 없이 막은 채 합계 읽기를 청한다 @both", async ({
+  page,
+}) => {
+  const why = "카드 할인은 포인트와 함께 쓸 수 없어요";
+  const combo = {
+    ...conditions,
+    shippingKrw: 0,
+    balanceKrw: 3200,
+    usableKrw: 3200,
+    combinations: [
+      {
+        cardId: CARD_A,
+        pointsKrw: 0,
+        discountKrw: 2000,
+        orderTotalKrw: 18000,
+      },
+      { cardId: CARD_A, unavailableReason: why },
+      {
+        cardId: CARD_B,
+        pointsKrw: 3200,
+        discountKrw: 0,
+        orderTotalKrw: 20000,
+      },
+    ],
+  };
+  await openWith(page, [
+    offer(
+      ready({
+        conditions: combo,
+        cardId: CARD_A,
+        orderTotalKrw: 20000,
+        chargeKrw: 18000,
+      }),
+    ),
+  ]);
+  const card = page.getByTestId("purchase-choice-card");
+  const total = card.getByTestId("purchase-choice-order-total");
+  const commit = card.getByTestId("purchase-choice-commit");
+  await expect(card.getByTestId("purchase-choice-discount")).toContainText(
+    "-2,000원",
+  );
+  await expect(total).toHaveText("18,000원");
+  await expect(card.getByTestId("purchase-choice-points")).toHaveCount(0);
+  const blocked = card.getByTestId("purchase-choice-points-blocked");
+  await expect(blocked).toContainText(why);
+  await expect(blocked).toContainText(
+    "다른카드 •••• 5678: 포인트 3,200원을 쓰면 주문 합계 20,000원, 카드 청구 16,800원",
+  );
+  await expect(commit).toHaveText("18,000원 구매 진행");
+  await expect(card).not.toContainText("14,800원");
+
+  await card.getByLabel("다른카드 •••• 5678").check();
+  await expect(total).toHaveText("아직 확인하지 못했어요.");
+  await expect(card.getByTestId("purchase-choice-charge")).toHaveCount(0);
+  await expect(card.getByTestId("purchase-choice-discount")).toHaveCount(0);
+  await expect(commit).toBeDisabled();
+  let asked: unknown;
+  await page.route(
+    `**/api/product-offers/${OFFER_ID}/preview`,
+    async (route) => {
+      asked = route.request().postDataJSON();
+      await route.fulfill({
+        json: offer(
+          choice({
+            stage: "READING",
+            revision: 5,
+            candidateId: "mug",
+            optionIds: ["white"],
+            loading: true,
+          }),
+        ),
+      });
+    },
+  );
+  await clickAndWaitForResponse(
+    page,
+    card.getByTestId("purchase-choice-read-total"),
+    "POST",
+    /\/preview$/,
+  );
+  expect(asked).toEqual({
+    revision: 4,
+    candidateId: "mug",
+    optionIds: ["white"],
+    quantity: 1,
+    pointsKrw: 0,
+    cardId: CARD_B,
+  });
+  await expect(card).toContainText("결제 조건을 읽고 있어요");
+});
+
+test("카드 할인 뒤 합계보다 큰 포인트를 넣으면 쓸 수 있는 한도를 알리고 합계 읽기를 두지 않는다", async ({
+  page,
+}) => {
+  await openWith(page, [
+    offer(
+      ready({
+        conditions: {
+          ...conditions,
+          shippingKrw: 0,
+          balanceKrw: 30000,
+          usableKrw: 30000,
+          combinations: [
+            {
+              cardId: CARD_A,
+              pointsKrw: 0,
+              discountKrw: 2000,
+              orderTotalKrw: 18000,
+            },
+            { cardId: CARD_A, discountKrw: 2000, orderTotalKrw: 18000 },
+          ],
+        },
+        cardId: CARD_A,
+        orderTotalKrw: 20000,
+        chargeKrw: 18000,
+      }),
+    ),
+  ]);
+  const card = page.getByTestId("purchase-choice-card");
+  await card.getByTestId("purchase-choice-points").fill("19000");
+  await expect(card.getByTestId("purchase-choice-blocked")).toHaveText(
+    "이 카드로는 포인트를 18,000원보다 적게 쓸 수 있어요.",
+  );
+  await expect(card.getByTestId("purchase-choice-order-total")).toHaveText(
+    "포인트가 이 조합의 합계보다 많아요.",
+  );
+  await expect(card.getByTestId("purchase-choice-read-total")).toHaveCount(0);
+  // 전액은 카드 없는 다른 조합이라 아직 읽지 않았다. 합계 읽기로 이어 갈 수 있다.
+  await card.getByTestId("purchase-choice-points-all").click();
+  await expect(card.getByTestId("purchase-choice-read-total")).toBeVisible();
+  await expect(card.getByTestId("purchase-choice-order-total")).toHaveText(
+    "아직 확인하지 못했어요.",
+  );
+  await card.getByTestId("purchase-choice-points").fill("17000");
+  await expect(card.getByTestId("purchase-choice-commit")).toHaveText(
+    "1,000원 구매 진행",
+  );
+});
+
+test("고른 포인트 금액만 카드와 함께 쓸 수 없으면 입력을 남긴 채 까닭과 가능한 조합을 보이고 구매를 막는다 @both", async ({
+  page,
+}) => {
+  const why = "3,200원은 카드 할인과 함께 쓸 수 없어요";
+  await openWith(page, [
+    offer(
+      ready({
+        conditions: {
+          ...conditions,
+          shippingKrw: 0,
+          balanceKrw: 3200,
+          usableKrw: 3200,
+          combinations: [
+            {
+              cardId: CARD_A,
+              pointsKrw: 0,
+              discountKrw: 2000,
+              orderTotalKrw: 18000,
+            },
+            { cardId: CARD_A, pointsKrw: 3200, unavailableReason: why },
+            {
+              cardId: CARD_B,
+              pointsKrw: 3200,
+              discountKrw: 0,
+              orderTotalKrw: 20000,
+            },
+          ],
+        },
+        cardId: CARD_A,
+        orderTotalKrw: 20000,
+        chargeKrw: 18000,
+      }),
+    ),
+  ]);
+  const card = page.getByTestId("purchase-choice-card");
+  await card.getByTestId("purchase-choice-points-all").click();
+  await expect(card.getByTestId("purchase-choice-points")).toHaveValue("3200");
+  const conflict = card.getByTestId("purchase-choice-conflict");
+  await expect(conflict).toContainText(why);
+  await expect(conflict).toContainText(
+    "포인트를 쓰지 않으면 주문 합계 18,000원, 카드 청구 18,000원",
+  );
+  await expect(conflict).toContainText(
+    "다른카드 •••• 5678: 포인트 3,200원을 쓰면 주문 합계 20,000원, 카드 청구 16,800원",
+  );
+  await expect(card.getByTestId("purchase-choice-order-total")).toHaveText(
+    "이 조합으로는 결제할 수 없어요.",
+  );
+  await expect(card.getByTestId("purchase-choice-read-total")).toHaveCount(0);
+  await expect(card.getByTestId("purchase-choice-commit")).toBeDisabled();
+
+  await card.getByLabel("다른카드 •••• 5678").check();
+  await expect(conflict).toHaveCount(0);
+  await expect(card.getByTestId("purchase-choice-commit")).toHaveText(
+    "16,800원 구매 진행",
+  );
+});
+
 test("인증 없이 바로 결제되는데 금액이 오르면 전후 금액을 보이고 확인을 받아 보낸다 @both", async ({
   page,
 }) => {
@@ -703,6 +918,7 @@ test("맡긴 뒤 금액이 바뀐 카드는 전후 금액을 보인다", async (
         offer(
           ready({
             stage: "CLOSED",
+            committed: true,
             change: closedChange,
             orderTotalKrw: 19400,
             chargeKrw: 19400,
@@ -995,6 +1211,92 @@ test("영화 좌석을 고르는 단계는 추천한 좌석과 하나뿐인 관�
   ]);
 });
 
+test("배송이 없는 영화는 어느 단계에도 배송비가 없고, 배송비 0원과 모르는 배송비는 따로 알린다", async ({
+  page,
+}) => {
+  const ticket = {
+    id: "ticket",
+    title: "합성 영화 19:30",
+    store: "합성극장",
+    url: "https://cinema.example/showtimes/1",
+    priceKrw: 15000,
+    noShipping: true,
+    available: true,
+    options: [],
+  };
+  const { shippingKrw: _, ...unknown } = { ...cup, id: "unknown" };
+  const free = { ...conditions, shippingKrw: 0 };
+  const last = (candidate: { id: string }) =>
+    offer(
+      ready({
+        candidates: [candidate],
+        candidateId: candidate.id,
+        optionIds: [],
+        conditions: free,
+      }),
+    );
+  await checkEach(page, [
+    {
+      name: "후보 카드는 배송 없음, 0원, 모름을 다르게 보인다",
+      offers: [offer(choice({ candidates: [ticket, cup, unknown] }))],
+      check: async (card) => {
+        const rows = card.getByTestId("purchase-choice-candidate");
+        await expect(rows).toHaveCount(3);
+        await expect(rows.nth(0)).toContainText("15,000원");
+        await expect(rows.nth(0)).not.toContainText("배송");
+        await expect(
+          rows.nth(0).getByTestId("purchase-choice-included"),
+        ).toHaveCount(0);
+        await expect(rows.nth(1)).toContainText("무료배송");
+        await expect(rows.nth(2)).toContainText("배송비는 주문서에서 확인돼요");
+      },
+    },
+    {
+      name: "예산을 넘는 배송 없는 후보는 배송비를 까닭으로 들지 않는다",
+      offers: [offer(choice({ candidates: [ticket], budgetKrw: 10000 }))],
+      check: async (card) => {
+        await expect(card).toContainText("예산 10,000원을 넘어요");
+        await expect(card).not.toContainText("배송");
+      },
+    },
+    {
+      name: "조건을 읽는 동안에도 배송비를 읽는다고 하지 않는다",
+      offers: [
+        offer(
+          choice({
+            stage: "READING",
+            candidates: [ticket],
+            candidateId: "ticket",
+            canPreview: false,
+          }),
+        ),
+      ],
+      check: async (card) => {
+        await expect(card).toContainText("포인트와 카드를 읽고 있어요");
+        await expect(card).not.toContainText("배송비");
+      },
+    },
+    {
+      name: "마지막 확인 카드는 배송이 없으면 배송비 줄이 없다",
+      offers: [last(ticket)],
+      check: async (card) => {
+        const terms = card.getByTestId("purchase-choice-terms");
+        await expect(terms).toContainText("주문 합계");
+        await expect(terms).not.toContainText("배송비");
+      },
+    },
+    {
+      name: "마지막 확인 카드는 배송비가 0원이면 무료라고 보인다",
+      offers: [last(cup)],
+      check: async (card) => {
+        await expect(card.getByTestId("purchase-choice-terms")).toContainText(
+          "배송비무료",
+        );
+      },
+    },
+  ]);
+});
+
 test("후보가 하나여도 조건을 읽은 뒤 옵션 다시 고르기로 같은 후보의 옵션 단계를 다시 연다", async ({
   page,
 }) => {
@@ -1035,7 +1337,7 @@ test("후보가 하나여도 조건을 읽은 뒤 옵션 다시 고르기로 같
 test("열어 둔 카드의 기한이 화면에서 지나면 카드를 다시 읽어 서버가 주는 다시 찾기를 보인다", async ({
   page,
 }) => {
-  // 화면 시계를 고정하고, 대역 목록을 바꾼 뒤에만 기한을 넘긴다(rule-60). 실제 시각에 기대지 않는다.
+  // 화면 시계를 고정하고, 대역 목록을 바꾼 뒤에만 기한을 넘긴다(rule-59). 실제 시각에 기대지 않는다.
   const start = new Date("2026-12-16T03:00:00Z");
   await page.clock.install({ time: start });
   const soon = new Date(start.getTime() + 60_000).toISOString();

@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
-import com.bifos.assistant.proactive.check.domain.CheckReport;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.ResumeItems;
 import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
@@ -93,7 +92,7 @@ class ProactiveCheckRepositoryTest {
         ProactiveCheck finished = saveCheck(CONVERSATION, "session-a", 11L);
         transactions.executeWithoutResult(status -> {
             ProactiveCheck row = checks.findById(finished.id()).orElseThrow();
-            row.succeed(CheckOutcome.NOTHING_NEW, null, 2, 0, NOW.plusSeconds(60));
+            row.succeed(CheckOutcome.NOTHING_NEW, 2, 0, NOW.plusSeconds(60));
         });
         ProactiveCheck skipped = saveCheck(OTHER_CONVERSATION, null, null);
         transactions.executeWithoutResult(status -> {
@@ -129,7 +128,7 @@ class ProactiveCheckRepositoryTest {
         ProactiveCheck briefing = reportedCheck(AGENT, CheckTrigger.BRIEFING, NOW);
 
         List<ProactiveCheck> recent = transactions.execute(
-            status -> checks.findByUserIdAndAgentIdAndReportIsNotNullAndStartedAtAfterAndTriggerInOrderByIdDesc(
+            status -> checks.findByUserIdAndAgentIdAndReportTextIsNotNullAndStartedAtAfterAndTriggerInOrderByIdDesc(
                 USER, AGENT, after, CheckTrigger.SPOT_TRIGGERS));
 
         assertThat(recent)
@@ -147,12 +146,12 @@ class ProactiveCheckRepositoryTest {
         reportedCheck(AGENT, CheckTrigger.BRIEFING, NOW);
         reportedCheck(OTHER_AGENT, CheckTrigger.MANUAL, NOW);
 
-        assertThat(checks.existsByUserIdAndAgentIdAndReportIsNotNullAndReportOpenedAtIsNullAndTriggerIn(
+        assertThat(checks.existsByUserIdAndAgentIdAndReportTextIsNotNullAndReportOpenedAtIsNullAndTriggerIn(
             USER, AGENT, CheckTrigger.WAKE_TRIGGERS)).as("사건 실행, 아침 브리핑, 다른 에이전트의 보고").isFalse();
 
         reportedCheck(AGENT, CheckTrigger.SCHEDULED, NOW);
 
-        assertThat(checks.existsByUserIdAndAgentIdAndReportIsNotNullAndReportOpenedAtIsNullAndTriggerIn(
+        assertThat(checks.existsByUserIdAndAgentIdAndReportTextIsNotNullAndReportOpenedAtIsNullAndTriggerIn(
             USER, AGENT, CheckTrigger.WAKE_TRIGGERS)).isTrue();
     }
 
@@ -175,7 +174,7 @@ class ProactiveCheckRepositoryTest {
 
         transactions.executeWithoutResult(status -> {
             ProactiveCheck row = checks.findById(briefing.id()).orElseThrow();
-            row.succeed(CheckOutcome.FINDINGS, null, 0, 0, NOW.plusSeconds(60));
+            row.succeed(CheckOutcome.FINDINGS, 0, 0, NOW.plusSeconds(60));
             checks.saveAndFlush(row);
         });
 
@@ -203,7 +202,7 @@ class ProactiveCheckRepositoryTest {
 
     private ProactiveCheck saveCheck(long userId, long agentId, CheckTrigger trigger, Instant startedAt) {
         ProactiveCheck check = ProactiveCheck.started(userId, agentId, CONVERSATION, trigger, false, startedAt);
-        check.succeed(CheckOutcome.NOTHING_NEW, null, 0, 0, startedAt.plusSeconds(10));
+        check.succeed(CheckOutcome.NOTHING_NEW, 0, 0, startedAt.plusSeconds(10));
         return transactions.execute(status -> checks.save(check));
     }
 
@@ -213,11 +212,14 @@ class ProactiveCheckRepositoryTest {
         ProactiveCheck check = ProactiveCheck.started(USER, agentId, CONVERSATION, trigger, false, startedAt);
         check.succeed(
             CheckOutcome.FINDINGS,
-            new CheckReport(List.of("변화"), List.of(), List.of(), List.of(), List.of()),
             0,
             0,
             startedAt.plusSeconds(10));
-        return transactions.execute(status -> checks.save(check));
+        return transactions.execute(status -> {
+            ProactiveCheck saved = checks.saveAndFlush(check);
+            checks.recordReport(saved.id(), "{}", null);
+            return saved;
+        });
     }
 
 

@@ -21,6 +21,16 @@ class CompletedToolItemTest {
 
 
     @Test
+    @DisplayName("tools 에 | 로 나눈 도구는 실패한 호출이라도 하나만 있으면 채운다")
+    void usedAlternatives() {
+        List<String> expected = List.of("list_a|list_b");
+
+        assertThat(CompletedToolItem.used().misses(expected, new FakeConversation("답").tools(List.of(FakeConversation.failed("list_b"))))).isEmpty();
+        assertThat(CompletedToolItem.used().misses(expected, new FakeConversation("답").called("list_c"))).containsExactly("MISSING_TOOL:list_a|list_b");
+    }
+
+
+    @Test
     @DisplayName("noTools 는 대화 전체에서 끝난 호출이 없어야 한다")
     void unused() {
         List<String> expected = List.of("task_create");

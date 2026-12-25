@@ -63,7 +63,7 @@ public class BrowserPurchaseGrant {
      * 때만 나온다. {@code TAKEN_OVER}, {@code STOPPED}, {@code COVERED} 는 누른 뒤에도 나올 수 있어 넣지 않는다.
      */
     private static final Set<PageActStatus> NOT_PRESSED = EnumSet.of(PageActStatus.BROWSER_STOPPED, PageActStatus.UNKNOWN_TAB,
-        PageActStatus.NON_PUBLIC_ADDRESS, PageActStatus.NOT_LOGGED, PageActStatus.PAGE_CHANGED, PageActStatus.SCREEN_CHANGED);
+        PageActStatus.NON_PUBLIC_ADDRESS, PageActStatus.NOT_LOGGED, PageActStatus.PAGE_CHANGED, PageActStatus.SCREEN_CHANGED, PageActStatus.PAGE_WAITING);
     private final PurchaseTabGrants grants;
     private final PurchasePreparationGrants preparation;
     private final BrowserTabControl tabs;
@@ -395,6 +395,9 @@ public class BrowserPurchaseGrant {
         Optional<PurchaseSubmissions.Claim> claim;
         try {
             claim = submissions.claim(caller.originExecution(), grant, order);
+        } catch (PurchaseSubmissions.AnotherSubmitting ex) {
+            return new PurchaseActOutcome(true, Map.of("status", "another_purchase_submitting", "message",
+                "사용자의 다른 구매를 제출하는 중이라 결제 단추를 누르지 않았다. 10초쯤 뒤 주문서를 다시 읽고 같은 단추를 다시 누른다."));
         } catch (PurchaseSubmissions.ConfigurationMismatch ex) {
             return new PurchaseActOutcome(true, Map.of("status", "purchase_configuration_changed", "message",
                 "주문서의 실제 수량 또는 확인한 옵션이 선택과 다르다. 선택과 일치하도록 바로잡고 다시 읽는다. 결제 단추는 누르지 않았다."));
@@ -699,7 +702,7 @@ public class BrowserPurchaseGrant {
             body.put("status", "dialog_open");
             body.put("done", result.done());
             body.put("grant", "purchase");
-            body.put("message", resources.text(result.status() == PageActStatus.SCREEN_CHANGED
+            body.put("message", resources.text(result.status() == PageActStatus.SCREEN_CHANGED || result.status() == PageActStatus.PAGE_WAITING
                 ? BrowserToolText.DIALOG_OPEN_MESSAGE : BrowserToolText.DIALOG_OPEN_ACTED_MESSAGE));
             return Optional.of(new PurchaseActOutcome(true, McpBrowserActPlan.withDialogs(resources, body, result.dialogs())));
         }
@@ -716,6 +719,7 @@ public class BrowserPurchaseGrant {
         body.put("message", switch (result.status()) {
             case NOT_LOGGED -> resources.text(BrowserToolText.PURCHASE_NOT_LOGGED_MESSAGE);
             case DONE, HANDED_OFF -> resources.text(BrowserToolText.PURCHASE_DONE_MESSAGE);
+            case PAGE_WAITING -> resources.text(BrowserToolText.PAGE_WAITING_MESSAGE);
             default -> resources.text(BrowserToolText.PURCHASE_FAILED_MESSAGE);
         });
         return Optional.of(new PurchaseActOutcome(refused, McpBrowserActPlan.withDialogs(resources, body, result.toldDialogs())));

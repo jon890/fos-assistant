@@ -16,9 +16,11 @@ import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.turn.domain.AskFormat;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.modelchoice.application.ModelSettingStore;
+import com.bifos.assistant.orchestration.application.dto.RunInput;
 import com.bifos.assistant.user.infra.GroupSettingRepository;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
@@ -53,6 +55,7 @@ import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
+import com.bifos.assistant.usage.tree.application.dto.RunOrigin;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.io.Closeable;
@@ -455,6 +458,40 @@ class ChildExecutionRunnerTest {
         assertThat(instructions).doesNotContain("엄마는 고수를 먹지 않는다");
         // 자식의 답은 사람이 아니라 흐름이 읽으므로 묻는 형식 안내를 붙이지 않는다.
         assertThat(instructions).doesNotContain(AskFormat.GUIDE);
+    }
+
+
+    @Test
+    @DisplayName("맡긴 실행과 부모 없이 맡긴 실행 모두 모델 지시에 자료가 없으면 묻지 않고 없다고 돌려주고, 못 찾은 조건도 빼지 않고 보고하라는 안내가 들어간다")
+    void delegatedRunsAreToldToReportMissingDataInsteadOfAsking() {
+        CurrentUser dad = member("child-dad@example.com", "child-dad");
+        Conversation conversation = conversationOf(dad, "child-dad");
+        AgentExecution parent = parentOf(dad, conversation, "child-dad");
+        stub().willReturn(completed("run-child", "기존 할 일이 없다"));
+
+        child(dad, conversation, parent, "child-dad", "이번 주 할 일을 찾아라");
+        children.runUnparented(
+            dad,
+            conversation,
+            children.startableAgent(dad, "child-dad"),
+            RunInput.of("다음 주 할 일을 찾아라"),
+            DelegationKey.of("child-dad", "session", "session", "call-unparented"),
+            null,
+            false,
+            RunSession.fresh(),
+            execution -> {
+            },
+            (execution, runId) -> {
+            },
+            () -> false,
+            false,
+            null,
+            RunOrigin.INHERITED);
+
+        assertThat(stub().received()).hasSize(2).allSatisfy(command -> assertThat(command.instructions()).contains(
+            "확실하지 않아 사람이 정해야 하는 것은 ask_user 로 묻고",
+            "찾아봤지만 자료가 없으면 묻지 않고 없다고 결과로 돌려준다",
+            "다른 에이전트가 맡긴 일의 결과를 보고할 때는 예외다. 표의 항목을 빼지 않고, 못 찾은 조건과 찾아본 곳을 모두 적는다"));
     }
 
 

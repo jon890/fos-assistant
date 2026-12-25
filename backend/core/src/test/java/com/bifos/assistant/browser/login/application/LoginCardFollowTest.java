@@ -502,7 +502,7 @@ class LoginCardFollowTest {
         when(clock.instant()).thenAnswer(call -> now);
         when(clock.getZone()).thenReturn(ZoneOffset.UTC);
         LoginCards cards = BrowserLoginsTest.cards(driver, saved, clock);
-        LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> {
+        LoginJudging judging = new LoginJudging(elements, JudgeDoubles.judge(run -> {
             banner++;
             return answers.get();
         }), cards, deferred, JudgeDoubles.accountPicks(), driver, clock);
@@ -593,6 +593,20 @@ class LoginCardFollowTest {
 
         assertThat(seen.kind()).isEqualTo(LoginCardTick.Kind.REOPENED);
         assertThat(seen.state().step()).isEqualTo(LoginStep.CODE);
+        assertThat(savedValues).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("값을 낸 뒤 로그인하지 않은 홈으로 옮겨 가면 접힌 카드를 끝내지 않고 다시 펼치며 저장하지 않는다")
+    void loggedOutHomeReopensCard() {
+        UUID key = collapsedOnChurningScreen("{\"login\": false, \"done\": false}", form(HOME, 3), List.of());
+
+        LoginCardTick seen = followSeconds(key, 8);
+
+        assertThat(seen.kind()).isEqualTo(LoginCardTick.Kind.REOPENED);
+        assertThat(seen.state().step()).isEqualTo(LoginStep.NOT_LOGIN);
+        assertThat(logins.entry(browser(OWNER), key).orElseThrow().finished).isFalse();
         assertThat(savedValues).isEmpty();
     }
 

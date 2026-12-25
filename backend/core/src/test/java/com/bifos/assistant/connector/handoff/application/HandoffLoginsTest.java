@@ -26,6 +26,7 @@ import com.bifos.assistant.browser.login.application.LoginApprovals;
 import com.bifos.assistant.browser.login.application.ProviderLogins;
 import com.bifos.assistant.browser.login.application.ReloginGate;
 import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
+import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthUnconfirmed;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
@@ -66,9 +67,10 @@ class HandoffLoginsTest {
     private final LoginApprovals approvals = mock(LoginApprovals.class);
     private final SimpleAuths simpleAuths = mock(SimpleAuths.class);
     private final HandoffLoginTurns turns = mock(HandoffLoginTurns.class);
+    private final ConversationNotices notices = mock(ConversationNotices.class);
     private final HandoffLogins api = new HandoffLogins(actions, logins, gate, relogins, approvals, mock(ProviderLogins.class),
         turns, simpleAuths, mock(LoginCardFollow.class), mock(HandoffButtons.class), mock(HandoffOpenings.class),
-        mock(ConversationNotices.class), mock(AppUserRepository.class), mock(TransactionTemplate.class), mock(BackgroundTasks.class),
+        notices, mock(AppUserRepository.class), mock(TransactionTemplate.class), mock(BackgroundTasks.class),
         cardKeys(), mock(HandoffLoginDisplays.class));
 
 
@@ -168,10 +170,10 @@ class HandoffLoginsTest {
             .thenReturn(new LoginCardState("naver.com", "네이버", LoginStep.DONE, List.of(), null, null));
 
         assertThat(api.retry(OWNER, CONVERSATION, HANDOFF)).isEqualTo(reenter);
-        verify(turns, never()).confirmed(any(), any());
+        verify(turns, never()).confirmed(any());
 
         api.action(OWNER, CONVERSATION, HANDOFF, "0123456789abcdef");
-        verify(turns).confirmed(HANDOFF, OWNER.id());
+        verify(turns).confirmed(actions.findByPublicId(HANDOFF).orElseThrow());
     }
 
 
@@ -233,6 +235,17 @@ class HandoffLoginsTest {
 
         verify(simpleAuths).submit(browser(OWNER.id()), HANDOFF, "example.com", PLAN, "TAB1", values, null);
         verify(gate).leaveCard(OWNER.id());
+    }
+
+
+    @Test
+    @DisplayName("간편인증 요청이 갔는지 끝까지 모르면 그 대화에 휴대폰을 확인하라고 알린다")
+    void tellsToCheckPhoneWhenUnconfirmed() {
+        simpleAuthAction(OWNER.id(), HandoffNeed.SIMPLE_AUTH);
+
+        api.onSimpleAuthUnconfirmed(new SimpleAuthUnconfirmed(HANDOFF));
+
+        verify(notices).post(CONVERSATION, HandoffLogins.SIMPLE_AUTH_UNCONFIRMED);
     }
 
 

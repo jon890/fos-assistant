@@ -16,11 +16,13 @@ import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
 import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthCardState;
+import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthUnconfirmed;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.application.HandoffLoginDisplays;
 import com.bifos.assistant.connector.action.application.HandoffOpenings;
 import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.LoginCardDispatch;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
@@ -45,6 +47,7 @@ import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -63,6 +66,7 @@ public class HandoffLogins implements LoginCardSignals {
 
     /** 끝난 접힌 카드를 서버가 닫기 전에 기다리는 시간이다. 웹이 보고 있으면 1.5초 뒤 웹이 먼저 닫는다(설계 DECISION73). */
     static final Duration CLOSE_DELAY = Duration.ofSeconds(5);
+    static final String SIMPLE_AUTH_UNCONFIRMED = "간편인증 요청이 갔는지 확인하지 못했어요. 다시 부탁하기 전에 휴대폰에 온 인증 요청이 있는지 확인해 주세요";
 
     private final ConnectorHandoffRepository actions;
     private final BrowserLogins logins;
@@ -190,7 +194,7 @@ public class HandoffLogins implements LoginCardSignals {
     private LoginCardState followed(ConnectorAction action, LoginCardState state) {
         if (state.step() == LoginStep.DONE && !state.asksAgain()) {
             // 값을 다시 받는 카드는 끝났다고 적지 않는다. 적으면 서버가 값을 받기 전에 카드를 닫는다
-            turns.confirmed(action.publicId(), action.userId());
+            turns.confirmed(action);
         }
         if (state.step() == LoginStep.WORKING) {
             follow.start(keys.of(action), action.publicId(), this);
@@ -222,7 +226,7 @@ public class HandoffLogins implements LoginCardSignals {
      */
     @Override
     public void finished(UUID handoffId, BrowserKey browserKey) {
-        turns.confirmed(handoffId, browserKey.userId());
+        actions.findByPublicId(handoffId).filter(found -> Objects.equals(found.userId(), browserKey.userId())).ifPresent(turns::confirmed);
         tasks.start("login-card-close", () -> {
             try {
                 Thread.sleep(CLOSE_DELAY.toMillis());
@@ -243,13 +247,22 @@ public class HandoffLogins implements LoginCardSignals {
         if (open.isEmpty()) {
             return;
         }
-        boolean recorded = open.get().loginDispatch() != null;
+        // 막힘 표시는 로그인을 확인한 기록이 아니다. 막혔던 카드도 사람이 원격 화면에서 마치면 보통 카드처럼 닫는다
+        String dispatch = open.get().loginDispatch();
+        boolean recorded = dispatch != null && !LoginCardDispatch.BLOCKED.equals(dispatch);
         if (recorded && !turns.claimConfirmed(handoffId, userId)) {
             return;
         }
         try {
             users.findById(userId).map(found -> new CurrentUser(found.id(), found.email(), found.displayName(), found.groupId(), found.role()))
-                .ifPresent(owner -> buttons.closeForGiveBack(owner, open.get()));
+                .ifPresent(owner -> {
+                    if (recorded) {
+                        // 서버가 이미 확인해 적어 둔 마침이다. 그 뒤 옮겨 간 화면을 다시 묻지 않는다
+                        buttons.closeConfirmed(owner, open.get());
+                    } else {
+                        buttons.closeForGiveBack(owner, open.get());
+                    }
+                });
         } finally {
             if (recorded) {
                 turns.releaseConfirmed(handoffId, userId);
@@ -378,6 +391,14 @@ public class HandoffLogins implements LoginCardSignals {
         } finally {
             gate.leaveCard(user.id());
         }
+    }
+
+
+    /** 응답을 잃은 간편인증 요청이 갔는지 끝까지 몰랐다. 요청이 두 번 가지 않게, 다시 부탁하기 전에 휴대폰을 확인하라고 그 대화에 알린다. */
+    @EventListener
+    public void onSimpleAuthUnconfirmed(SimpleAuthUnconfirmed event) {
+        actions.findByPublicId(event.handoffId()).filter(found -> found.conversationId() != null)
+            .ifPresent(found -> notices.post(found.conversationId(), SIMPLE_AUTH_UNCONFIRMED));
     }
 
 

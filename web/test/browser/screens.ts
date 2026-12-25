@@ -3,7 +3,13 @@ import { expect, PERSONA_AGENT_CODE } from "./fixtures.ts";
 
 /** 모양을 훑는 검사가 함께 여는 화면이다. 누르는 자리와 큰 글자의 잘림을 본다. */
 export const SCREENS = {
-  "대화와 할 일": ["/", "/now", "/todo", "/todo?tab=recommend"],
+  "대화와 할 일": [
+    "/",
+    "/now",
+    "/todo",
+    "/todo?tab=recommend",
+    "/notifications",
+  ],
   "작업, 기억, 파일, 연결": [
     "/tasks",
     "/tasks/new",

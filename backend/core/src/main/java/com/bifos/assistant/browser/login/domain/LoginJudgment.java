@@ -42,7 +42,7 @@ public record LoginJudgment(
     boolean login, JudgeStage stage, Integer username, Integer password, Integer submit, List<Provider> providers, Integer code,
     List<Integer> codeRequests, List<Integer> guide, Integer remainingSeconds, boolean expired, List<Button> buttons, Integer resend,
     Integer error, Consent consent, List<Integer> accounts, boolean blocked, Integer question, Integer answer, Captcha captcha, Integer keep,
-    String method, String message, Integer title, Flow flow) {
+    String method, String message, Integer title, Flow flow, ValueSaving valueSaving) {
 
     public LoginJudgment {
         flow = flow == null ? Flow.NONE : flow;
@@ -51,6 +51,17 @@ public record LoginJudgment(
         guide = List.copyOf(guide);
         buttons = List.copyOf(buttons);
         accounts = List.copyOf(accounts);
+    }
+
+
+    /** 로그인 값을 저장해도 되는지 답하지 않은 판단이다. 답이 없으면 저장하지 않는다. */
+    public LoginJudgment(
+        boolean login, JudgeStage stage, Integer username, Integer password, Integer submit, List<Provider> providers, Integer code,
+        List<Integer> codeRequests, List<Integer> guide, Integer remainingSeconds, boolean expired, List<Button> buttons, Integer resend,
+        Integer error, Consent consent, List<Integer> accounts, boolean blocked, Integer question, Integer answer, Captcha captcha, Integer keep,
+        String method, String message, Integer title, Flow flow) {
+        this(login, stage, username, password, submit, providers, code, codeRequests, guide, remainingSeconds, expired, buttons, resend, error, consent,
+            accounts, blocked, question, answer, captcha, keep, method, message, title, flow, null);
     }
 
 
@@ -105,6 +116,15 @@ public record LoginJudgment(
     }
 
 
+    /**
+     * 원래 사이트 화면을 사람 단계({@code human})로 보았다. 판단은 사람이 풀 화면뿐 아니라 로그인됐는지 알 수 없는 화면도 이 단계로 답하므로, 로그인이 남았다는
+     * 근거로 쓰지 않는다. 휴대폰 승인과 제공자 화면은 남은 일이 분명해 여기에 들지 않는다.
+     */
+    public boolean unclearHuman() {
+        return login() && stage() == JudgeStage.HUMAN && (flow() == null || flow().service() != Service.PROVIDER);
+    }
+
+
     /** 판단이 고른 단추 가운데 카드에 올리거나 누를 수 있는 단추다. 금지 쓰임은 뺀다. */
     public List<Button> pressable() {
         return buttons.stream().filter(button -> button.use() == null || !button.use().forbidden()).toList();
@@ -124,6 +144,13 @@ public record LoginJudgment(
     }
 
 
+    /** 로그인 값을 저장해도 되는지의 답만 바꾼 판단이다. */
+    public LoginJudgment withValueSaving(ValueSaving answered) {
+        return new LoginJudgment(login, stage, username, password, submit, providers, code, codeRequests, guide, remainingSeconds, expired, buttons, resend,
+            error, consent, accounts, blocked, question, answer, captcha, keep, method, message, title, flow, answered);
+    }
+
+
     /**
      * 고리의 경로를 고르는 답이다(docs/features/browser/in-chat-login/flow.md 의 「로그인 고리」).
      *
@@ -133,14 +160,26 @@ public record LoginJudgment(
      * @param auto 사용자가 정할 선택이 아닌 뻔한 이어 가기 단추. 판단의 단추 가운데 쓰임이 이어 가기({@code continue})이거나, 인증번호 화면에서
      * 하나뿐인 요청 단추({@code buttons} 에 없거나 쓰임이 null)다. 없으면 null 이다
      * @param autoDropped 판단은 번호를 골랐지만 위 조건이 아니어서 버렸는가. 로그의 까닭을 나누는 데만 쓴다
+     * @param pageError 그 주소의 화면을 보여 주지 못한다는 사이트의 오류 페이지인가. 비서가 로그인을 요청한 물음에만 답한다
      */
-    public record Flow(boolean moving, Service service, boolean done, Integer auto, boolean autoDropped) {
+    public record Flow(boolean moving, Service service, boolean done, Integer auto, boolean autoDropped, boolean pageError) {
         public Flow(boolean moving, Service service, boolean done, Integer auto) {
-            this(moving, service, done, auto, false);
+            this(moving, service, done, auto, false, false);
         }
 
 
         public static final Flow NONE = new Flow(false, null, false, null);
+    }
+
+    /**
+     * 이 화면의 서비스에 넣은 로그인 값을 저장해도 되는가다(docs/features/connectors/card-statement/design.md 의 「누가 정하는가」). 답이 없거나 아는 값이
+     * 아니면 판단에 null 로 두고, 저장하는 쪽이 저장하지 않는다.
+     */
+    public enum ValueSaving {
+        /** 돈을 옮기거나 빌리거나 금융 거래 내역을 볼 수 있는 서비스가 아니다. */
+        ALLOWED,
+        /** 그런 서비스라 저장하지 않는다. */
+        NEVER
     }
 
     /** 화면이 어느 서비스의 것인가다. */

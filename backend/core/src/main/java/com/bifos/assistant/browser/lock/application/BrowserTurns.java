@@ -68,7 +68,7 @@ public class BrowserTurns {
         BrowserTurnAnswer answer;
         BrowserTurnHolder received = null;
         synchronized (line) {
-            Optional<HumanCharge> human = BrowserTurnRefresh.latest(read, charge.lastKnown(userId));
+            Optional<HumanCharge> human = BrowserTurnRefresh.current(read, charge.lastKnown(userId));
             line.touch(key);
             line.remember(key, conversationId);
             if (parks) {
@@ -77,12 +77,13 @@ public class BrowserTurns {
             granted = Optional.empty();
             if (BrowserTurnRefresh.humanHolds(human)) {
                 line.reserveHolder(BrowserTurnRefresh.reasonOf(human));
-                answer = line.whileHuman(key, clock.instant());
+                answer = line.whileHuman(key, BrowserTurnRefresh.takenNow(human), clock.instant());
             } else {
                 granted = line.promote(clock.instant());
                 answer = line.peek(key, conversationId, clock.instant());
             }
             answer = countHeld(line, key, answer);
+            wakeOther(line, granted, answer);
             if (answer.granted()) {
                 received = line.holder;
                 line.holder.used = true;
@@ -230,7 +231,7 @@ public class BrowserTurns {
         Optional<String> granted = Optional.empty();
         synchronized (line) {
             result = work.apply(line);
-            if (!BrowserTurnRefresh.humanHolds(BrowserTurnRefresh.latest(read, charge.lastKnown(userId)))) {
+            if (!BrowserTurnRefresh.humanHolds(BrowserTurnRefresh.current(read, charge.lastKnown(userId)))) {
                 granted = line.promote(clock.instant());
             }
             line.wake();
@@ -258,6 +259,12 @@ public class BrowserTurns {
     }
 
 
+    /** 사람이 원격 화면에 마지막으로 입력한 시각이다. 없으면 빈 값이다. */
+    Optional<Instant> lastHumanInput(Long userId) {
+        return read(userId, Optional.empty(), line -> Optional.ofNullable(line.lastHumanInput));
+    }
+
+
     Instant now() {
         return clock.instant();
     }
@@ -277,21 +284,15 @@ public class BrowserTurns {
 
     /** 막힌 채 서버가 다시 떴거나 줄에서 빠진 브라우저 대기 하위 작업을 줄 끝에 다시 세운다. 이미 쥐었거나 섰으면 그대로다. 멈춘 순서로 부른다. */
     public void enqueueBlocked(Long userId, String key) {
-        BrowserTurnLine line = line(userId);
-        Optional<String> granted = Optional.empty();
-        synchronized (line) {
+        change(userId, line -> {
             line.touch(key);
             line.parking.add(key);
             line.blocked.add(key);
             if (!line.holds(key) && !line.reserved.containsKey(key)) {
                 line.waiting.add(key);
             }
-            if (!BrowserTurnRefresh.humanHolds(charge.known(userId))) {
-                granted = line.promote(clock.instant());
-            }
-            line.wake();
-        }
-        flush(userId, line, granted);
+            return null;
+        });
     }
 
 
@@ -460,12 +461,12 @@ public class BrowserTurns {
         Optional<String> granted = Optional.empty();
         BrowserTurnAnswer answer;
         synchronized (line) {
-            Optional<HumanCharge> human = BrowserTurnRefresh.latest(read, charge.lastKnown(userId));
+            Optional<HumanCharge> human = BrowserTurnRefresh.current(read, charge.lastKnown(userId));
             line.touch(key);
             line.remember(key, conversationId);
             if (BrowserTurnRefresh.humanHolds(human)) {
                 line.reserveHolder(BrowserTurnRefresh.reasonOf(human));
-                answer = line.whileHuman(key, clock.instant());
+                answer = line.whileHuman(key, BrowserTurnRefresh.takenNow(human), clock.instant());
             } else {
                 granted = line.promote(clock.instant());
                 answer = line.peek(key, conversationId, clock.instant());
@@ -474,9 +475,18 @@ public class BrowserTurns {
                 }
             }
             answer = countHeld(line, key, answer);
+            wakeOther(line, granted, answer);
         }
         flush(userId, line, granted);
         return answer;
+    }
+
+
+    /** 청하거나 기다리는 쪽의 확인이 줄 앞의 다른 일에 차례를 줬으면 그 일이 기다리는 중일 수 있어 깨운다. 차례가 넘어가지 않았거나 스스로 받았으면 깨우지 않는다. */
+    private static void wakeOther(BrowserTurnLine line, Optional<String> granted, BrowserTurnAnswer answer) {
+        if (granted.isPresent() && !answer.granted()) {
+            line.wake();
+        }
     }
 
 

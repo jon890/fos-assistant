@@ -108,7 +108,7 @@ public class MemorySearchTest {
                 null,
                 "career",
                 MemoryRetrieval.SEARCH),
-            repository.save(Memory.proposedUser(USER.id(), "승인 전 경계", "합성", 1L, null, NOW)),
+            repository.save(Memory.proposedUser(USER.id(), "승인 전 경계", "합성", 1L, NOW)),
             save(
                 "거절됨 경계",
                 MemoryScope.USER,

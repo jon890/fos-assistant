@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.application.dto.McpToolDeclaration;
+import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.shared.util.RunRetryBudget;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
@@ -43,6 +45,7 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 public class McpFollowUpTools {
     private final RunRetryBudget retries = new RunRetryBudget();
+    public static final String PROPOSE = "follow_up_propose";
     public static final String LIST = "follow_up_list";
     public static final String DONE = "follow_up_done";
     /** 작업 보드 구역과 조회 도구가 할 일 줄에 붙이는 key 의 앞머리다. 뒤가 할 일의 공개 번호다(WorkTreeItem 의 key). */
@@ -101,11 +104,11 @@ public class McpFollowUpTools {
      */
     private Run runOf(McpCaller caller) {
         AgentExecution origin = caller.originExecution();
-        if (origin.parentExecutionId() != null || origin.conversationId() == null || checkGuard.isCheckTree(origin)) {
+        if (!conversationRoot(origin)) {
             return Run.NONE;
         }
         Long conversationId = origin.conversationId();
-        if (turnQuestions.questionOf(origin.id(), caller.user().id()).isPresent()) {
+        if (asked(caller)) {
             if (!captureJudge.externalRead(conversationId, turnQuestions.followUpReadSince(conversationId).orElse(null), INTERNAL_TOOLS)) {
                 return Run.DIRECT;
             }
@@ -114,6 +117,28 @@ public class McpFollowUpTools {
         // 사람의 질문이 없는 루트 실행 가운데 사람이 없는 실행으로 적힌 것이 예약 작업의 발화와 그 결과를 전하는 turn 이다.
         // 살펴보기의 결과를 전하는 turn 도 같은 표시라 점검 대화는 뺀다.
         return executions.countUnattendedIn(List.of(origin.id())) > 0 && outsideCheck(conversationId) ? Run.DIRECT : Run.NONE;
+    }
+
+
+    /**
+     * 사람이 보낸 메시지로 시작한 루트 실행인가. 예약 작업의 시작 글을 저장하거나 고쳐도 되는지 본다(docs/features/connectors/card-statement/design.md 의
+     * 「할 일에서 시작하기」). 바깥 글을 읽었는지는 보지 않는다. 예약 실행, 그 지시를 다시 시도한 실행, 먼저 살펴보기, 맡긴 실행, 질문을 올려 따로 도는 하위 작업은
+     * 거짓이다.
+     */
+    boolean fromPerson(McpCaller caller) {
+        AgentExecution origin = caller.originExecution();
+        return !caller.fromUnattendedWork() && origin.subtaskId() == null && conversationRoot(origin) && asked(caller);
+    }
+
+
+    /** 대화의 루트 실행이고 먼저 살펴보기 트리가 아니다. */
+    private boolean conversationRoot(AgentExecution origin) {
+        return origin.parentExecutionId() == null && origin.conversationId() != null && !checkGuard.isCheckTree(origin);
+    }
+
+
+    private boolean asked(McpCaller caller) {
+        return turnQuestions.questionOf(caller.originExecution().id(), caller.user().id()).isPresent();
     }
 
 
@@ -248,15 +273,51 @@ public class McpFollowUpTools {
     }
 
 
-    public List<Map<String, Object>> definitions() {
+    /** 처리는 {@link McpToolService#proposeFollowUp} 이 갖는다. */
+    public static McpToolDeclaration proposeDeclaration() {
+        return new McpToolDeclaration(PROPOSE, "Record a requested follow-up or propose an inferred follow-up.",
+            "사용자가 나중에 해야 하거나 끝나기를 기다리는 일을 할 일로 남긴다. 사용자가 이번 메시지에서 적어 달라고 직접 시켰거나"
+                + "(「할 일로 적어 둬」, 「챙겨 줘」) 예약 작업의 지시문이 적어 두라고 시킨 할 일이면 requested 를 true 로 준다. 그러면 바로 챙기는 "
+                + "할 일이 된다. 시키지 않았는데 스스로 판단한 후속 작업은 requested 없이 부른다. 그러면 제안으로 남고 사용자가 받아들여야 챙긴다. "
+                + "결과 글이 바로 챙기는지 제안인지 알려 주므로 그대로 알리고 답에 /now 링크를 붙인다. 대화에서 분명히 나온 일만 남기고, "
+                + "같은 대화에서 거절한 것은 다시 제안하지 않는다. due_at 은 2026-10-05 나 2026-10-05T18:00 형식이다. 직접 부탁한 할 일의 마감 날짜는 현재 날짜를 기준으로 계산한다. "
+                + "isError 면 남기지 못한 것이다. 남겼다고 말하지 않는다.",
+            Map.of(
+                "type",
+                "object",
+                "additionalProperties",
+                false,
+                "properties",
+                Map.of(
+                    "title",
+                    Map.of(
+                        "type",
+                        "string",
+                        "minLength",
+                        1,
+                        "maxLength",
+                        FollowUpService.TITLE_MAX),
+                    "due_at",
+                    Map.of("type", "string"),
+                    "waiting",
+                    Map.of("type", "boolean"),
+                    "requested",
+                    Map.of("type", "boolean")),
+                "required",
+                List.of("title")));
+    }
+
+
+    public List<McpToolDeclaration> declarations() {
         return List.of(
-            definition(LIST,
-                "요청자가 챙기는 할 일(「지금 볼 것」 /now 의 「할 것」)을 읽는다. 할 일마다 id, title, due_at, waiting 을 준다. "
+            declaration(LIST, "List the follow-ups currently tracked for the user.", Set.of(McpToolRule.RETRYABLE),
+                "요청자가 챙기는 할 일(「지금 볼 것」 /now 의 「할 것」)을 읽는다. 할 일마다 id, title, due_at, waiting 을 주고, 「지금 하기」 로 보낼 시작 글이 있으면 start_text 도 준다. "
                     + "지금 챙기는 할 일 목록을 물으면 먼저 부른다. 사용자가 무엇을 끝냈다고 했는데 지시의 「지금 맡았거나 챙기는 일」 에서 어느 할 일인지 모를 때도 부른다. "
                     + "화면 위치만 묻거나, 그 구역에서 특정 할 일을 찾았거나, 방금 follow_up_propose 로 남긴 것을 확인할 때는 부르지 않는다. 받아들이지 않은 제안은 나오지 않는다.",
                 Map.of(), List.of()),
-            definition(DONE,
-                "사용자가 할 일을 끝냈다고 말하면(「그거 끝냈어」, 「병원 예약했어」) 그 할 일을 끝내 달라고 부른다. 사용자가 끝냈다고 하지 않았는데 "
+            declaration(DONE, "Mark a tracked follow-up as done.", Set.of(),
+                "사용자가 할 일을 끝냈다고 말하면(「그거 끝냈어」, 「병원 예약했어」) 그 할 일을 끝내 달라고 부른다. "
+                    + "사용자가 할 일의 「지금 하기」 로 시작한 일(사용자 메시지가 follow_up_list 의 start_text 와 같거나 그 글이 들어 있다)을 마친 때도 그 할 일에 부른다. 그 밖에는 사용자가 끝냈다고 하지 않았는데 "
                     + "스스로 판단해 부르지 않는다. 여러 할 일을 끝내 달라고 하면 할 일마다 부른다. follow_up 에는 지시의 「지금 맡았거나 챙기는 일」 에 있는 그 할 일 줄의 key(follow-up:…)를 그대로 준다. 구역에 없으면 follow_up_list 의 id 나 대화에 나온 제목을 준다. 맞는 할 일이 여럿이면 status ambiguous 와 "
                     + "후보만 돌려주고 바꾸지 않으므로 사용자에게 어느 것인지 되묻는다. "
                     + "status done 이면 끝낸 것이다. 답에 무엇을 끝냈는지 적고 /now 링크를 붙인다. "
@@ -308,18 +369,21 @@ public class McpFollowUpTools {
             item.put("due_at", DUE.format(row.dueAt().atZone(serviceTime.zone())) + " (" + serviceTime.name() + ")");
         }
         item.put("waiting", row.waiting());
+        if (row.startText() != null) {
+            item.put("start_text", row.startText());
+        }
         return item;
     }
 
 
-    private static Map<String, Object> definition(
-        String name, String description, Map<String, Object> properties, List<String> required) {
+    private static McpToolDeclaration declaration(
+        String name, String lead, Set<McpToolRule> rules, String description, Map<String, Object> properties, List<String> required) {
         Map<String, Object> schema = new LinkedHashMap<>();
         schema.put("type", "object");
         schema.put("additionalProperties", false);
         schema.put("properties", properties);
         schema.put("required", required);
-        return Map.of("name", name, "description", description, "inputSchema", schema);
+        return new McpToolDeclaration(name, lead, description, schema, rules);
     }
 
 

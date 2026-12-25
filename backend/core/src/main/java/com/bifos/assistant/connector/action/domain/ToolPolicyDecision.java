@@ -31,12 +31,16 @@ public record ToolPolicyDecision(
     /** {@code assistant.json} 이 없어 도구를 선언하지 않는 표준 플러그인의 schema 값이다(ADR-20261101 / plugin-without-assistant-json). */
     private static final int STANDARD_SCHEMA = 3;
 
-    /** 호출이 읽기 경계의 살펴보기 트리 안에 있는지다. 저장하지 않는다. */
+    /** 호출한 실행이 바깥 서비스에 어디까지 쓸 수 있는지다. 저장하지 않는다. */
     public enum CheckBoundary {
-        /** 읽기 경계 밖의 호출이다. 보통 판정을 그대로 한다. */
+        /** 사람이 시작한 실행의 호출이다. 보통 판정을 그대로 한다. */
         NOT_CHECK,
-        /** 읽기 경계의 살펴보기다(사건 실행, 아침 브리핑, 처음 채우기). 승인 방식이 {@code none} 인 도구만 받는다. */
-        READ_ONLY
+        /** 살펴보기 밖의, 사람이 시작하지 않아 보기만 하는 실행(예약 작업)이다. 위험도가 {@code READ} 인 도구만 받고 승인 방식은 보지 않는다. */
+        VIEW_ONLY,
+        /** 사용자가 단추로 연 살펴보기 트리다. 승인 방식이 {@code none} 인 도구만 받는다. */
+        READ_ONLY,
+        /** 사람이 시작하지 않은 살펴보기 트리다. 위험도가 {@code READ} 이고 승인 방식이 {@code none} 인 도구만 받는다. 승인 없이 되는 쓰기도 막는다. */
+        READ_RISK_ONLY
     }
 
 
@@ -82,7 +86,7 @@ public record ToolPolicyDecision(
      * @param conversationGranted 이전 호출자와의 호환을 위해 받는 대화 허락 값이다
      * @param readOnlyMarked 이전 호출자와의 호환을 위해 받는 읽기 표시 값이다
      * @param argsBytes 인자 글의 UTF-8 바이트 수
-     * @param boundary 먼저 살펴보기 트리 안의 호출인지와 그 살펴보기의 경계. 뜻은 {@link CheckBoundary} 가 갖는다
+     * @param boundary 호출한 실행의 쓰기 경계. 뜻은 {@link CheckBoundary} 가 갖는다
      */
     public static ToolPolicyDecision decide(
         ConnectionStatus connectionStatus,
@@ -124,6 +128,10 @@ public record ToolPolicyDecision(
             return denied(ActionDenyReason.UNDECLARED, null);
         }
         // 선언 없는 도구는 무엇을 하는지 알 수 없어 읽기 실행에서 허용하지 않는다.
+        // 위험도와 승인 방식을 비워, 쓰기라서가 아니라 읽기인지 알 수 없어 막았다고 알리게 한다.
+        if (declared.isEmpty() && boundary != CheckBoundary.NOT_CHECK) {
+            return denied(ActionDenyReason.READ_ONLY_RUN, null);
+        }
         ToolPolicy policy = declared.orElseGet(
             () -> new ToolPolicy(ToolRisk.WRITE, ToolApproval.REQUIRED, null, false));
         if (policy.risk() == ToolRisk.FINANCIAL || policy.risk() == ToolRisk.PURCHASE) {
@@ -134,9 +142,12 @@ public record ToolPolicyDecision(
         if (unattended && policy.attendedOnly()) {
             return denied(ActionDenyReason.ATTENDED_ONLY, policy);
         }
-        // 살펴보기는 승인 필요한 도구를 막는다. 사용자가 맡긴 예약 작업은 기존처럼 허용한다. manifest 는 READ 도구에도 required 나 always 를
-        // 선언할 수 있어 위험도만 보면 승인 줄이 생기거나 상시 허락으로 통과한다. 그래서 승인 방식까지 본다.
-        if (boundary == CheckBoundary.READ_ONLY && policy.approval() != ToolApproval.NONE) {
+        // 사람이 시작하지 않은 실행은 바깥 서비스를 읽기만 한다. 승인 없이 되는 쓰기도 막고 카드로 제안하게 한다(open-agent-tools 설계 「제안만 하는 실행」).
+        if ((boundary == CheckBoundary.VIEW_ONLY || boundary == CheckBoundary.READ_RISK_ONLY) && policy.risk() != ToolRisk.READ) {
+            return denied(ActionDenyReason.READ_ONLY_RUN, policy);
+        }
+        // 살펴보기는 승인 필요한 도구를 막는다. manifest 는 READ 도구에도 required 나 always 를 선언할 수 있어 위험도만 보면 통과한다. 그래서 승인 방식까지 본다.
+        if ((boundary == CheckBoundary.READ_ONLY || boundary == CheckBoundary.READ_RISK_ONLY) && policy.approval() != ToolApproval.NONE) {
             return denied(ActionDenyReason.READ_ONLY_RUN, policy);
         }
         if (argsBytes > MAX_ARGS_BYTES) {

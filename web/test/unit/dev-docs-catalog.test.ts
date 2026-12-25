@@ -88,7 +88,7 @@ test("코드 규칙은 INDEX 다음 번호 순이다", async () => {
   const { groups } = await buildCatalog(await makeDocsTree());
   assert.deepEqual(
     group(groups, "rules").sections[0].entries.map((e) => e.fileStem),
-    ["INDEX", "rule-2", "rule-10"],
+    ["INDEX", "rule-5", "rule-11"],
   );
 });
 
@@ -104,10 +104,10 @@ test("찾기는 제목과 파일 이름을 맞추고, 자식만 맞으면 펼치
     ["다른 기능"],
   );
 
-  const byStem = filterCatalog(groups, "RULE-10");
+  const byStem = filterCatalog(groups, "RULE-11");
   assert.deepEqual(
     byStem[0].sections[0].entries.map((e) => e.fileStem),
-    ["rule-10"],
+    ["rule-11"],
   );
 
   const byChild = filterCatalog(groups, "스펙 제목");

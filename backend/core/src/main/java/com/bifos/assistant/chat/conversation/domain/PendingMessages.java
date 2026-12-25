@@ -2,6 +2,7 @@ package com.bifos.assistant.chat.conversation.domain;
 
 import com.bifos.assistant.chat.conversation.domain.type.PendingJudgment;
 import com.bifos.assistant.chat.conversation.domain.type.SteerState;
+import com.bifos.assistant.chat.conversation.domain.type.TextSource;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -125,16 +126,22 @@ public record PendingMessages(boolean held, List<PendingMessage> items) {
      * {@link #questionText()} 에 들어간 글마다의 경계다. 줄 순서다. 그런 글이 없으면 null 이다.
      *
      * <p>글이 하나여도 낸다. 화면이 보낸 시각을 보인다(instant-bubble 스펙 DECISION20). 판단을 거쳐 다음 차례로 가는 글은 조각에 한 줄을 단다
-     * (mid-turn-message 설계 「다음 차례의 질문 행 조각」).
+     * (mid-turn-message 설계 「다음 차례의 질문 행 조각」). 사용자가 쓴 말풍선이 함께 가면 새 부탁이라고 적는다. 카드가 온 실행은
+     * 그대로 남겨 바깥 서비스를 보기만 할지 정하는 데 쓴다.
      */
     public SentParts questionParts() {
+        boolean carried = !carriedMessageIds().isEmpty();
         List<SentParts.Part> parts = nextBatch().stream()
             .filter(item -> !item.carried())
             .map(item -> new SentParts.Part(
                 item.id(), item.content().length(), item.createdAt(), item.replyMessageId(), item.resume(), lineOf(item.judgment()),
-                item.card() ? true : null))
+                item.source().card(), item.source().button(), item.originExecutionId()))
             .toList();
-        return parts.isEmpty() ? null : new SentParts(parts);
+        if (parts.isEmpty()) {
+            return null;
+        }
+        SentParts sent = new SentParts(parts);
+        return carried ? sent.asNewRequest() : sent;
     }
 
 
@@ -217,17 +224,16 @@ public record PendingMessages(boolean held, List<PendingMessage> items) {
 
 
     public PendingMessages append(String content, Instant now, Long replyMessageId, ResumeRef resume, PlanEdit planEdit) {
-        return append(content, now, replyMessageId, resume, planEdit, false, false);
+        return append(content, now, replyMessageId, resume, planEdit, TextSource.PERSON, null, false);
     }
 
 
-    /** {@link #append(String, Instant, Long, ResumeRef, PlanEdit)} 와 같고, 카드 단추가 만든 이어 가기 글인지와 품질 평가의 글인지 함께 둔다. */
+    /** {@link #append(String, Instant, Long, ResumeRef, PlanEdit)} 와 같고, 글을 누가 만들었는지와 카드 글이 온 실행, 품질 평가의 글인지 함께 둔다. */
     public PendingMessages append(String content, Instant now, Long replyMessageId, ResumeRef resume, PlanEdit planEdit,
-        boolean card, boolean evaluation) {
+        TextSource source, Long originExecutionId, boolean evaluation) {
         List<PendingMessage> next = new ArrayList<>(items);
-        PendingMessage added = new PendingMessage(nextId(now), content, now, null, false, replyMessageId, resume, planEdit);
-        PendingMessage marked = card ? added.asCard() : added;
-        next.add(evaluation ? marked.asEvaluation() : marked);
+        PendingMessage added = new PendingMessage(nextId(now), content, now, null, false, replyMessageId, resume, planEdit).withSource(source, originExecutionId);
+        next.add(evaluation ? added.asEvaluation() : added);
         return new PendingMessages(held, next);
     }
 

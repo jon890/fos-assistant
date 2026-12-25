@@ -13,6 +13,7 @@ import {
   type ChoiceConfiguration,
 } from "@/lib/choice-benefit";
 import {
+  candidateShipping,
   hasSelectableOptions,
   needsOptionStep,
   won,
@@ -121,7 +122,7 @@ function PickAction({
     : !hasSelectableOptions(candidate)
       ? "품절이 아니고 추가 금액을 확인한 옵션이 없어요. 링크에서 확인해 주세요."
       : over
-        ? `배송비를 더하면 예산 ${won(choice.budgetKrw ?? 0)}을 넘어요.`
+        ? `${candidate.noShipping ? "" : "배송비를 더하면 "}예산 ${won(choice.budgetKrw ?? 0)}을 넘어요.`
         : null;
   if (reason)
     return (
@@ -156,11 +157,14 @@ function CandidateFacts({
   candidate,
   configuration,
   benefit,
+  totalKrw: read,
 }: {
   choice: LastChoice;
   candidate: ChoiceCandidate;
   configuration: ChoiceConfiguration;
   benefit: boolean;
+  /** 고른 카드와 포인트에서 읽은 주문 합계다. 읽지 않았으면 없다 */
+  totalKrw?: number;
 }) {
   const { totalKrw, comparison } = candidateOffer(
     choice,
@@ -174,13 +178,11 @@ function CandidateFacts({
           count: comparison.unitCount,
           label: comparison.unitLabel ?? "단위",
         };
-  const shipping =
-    candidate.shippingKrw === undefined
-      ? "배송비는 주문서에서 확인돼요"
-      : candidate.shippingKrw === 0
-        ? "무료배송"
-        : `배송비 ${won(candidate.shippingKrw)} 포함`;
   const discount = comparison?.discountKrw ?? 0;
+  const included = [
+    discount > 0 ? `할인 ${won(discount)} 적용` : null,
+    candidateShipping(candidate),
+  ].filter((note) => note !== null);
   const quantityText =
     configuration.quantity > 1 ? `${configuration.quantity}개 ` : "";
   const name = comparison && comparedName(candidate, comparison);
@@ -228,17 +230,16 @@ function CandidateFacts({
               </span>
             ) : null}
           </p>
-          <p data-testid="purchase-choice-included">
-            {discount > 0 ? `할인 ${won(discount)} 적용, ` : ""}
-            {shipping}
-          </p>
+          {included.length > 0 ? (
+            <p data-testid="purchase-choice-included">{included.join(", ")}</p>
+          ) : null}
         </>
-      ) : choice.orderTotalKrw !== undefined ? (
+      ) : read !== undefined ? (
         <p>
           <span className="sr-only">주문 합계</span>
           <span className="text-foreground" data-testid="purchase-choice-total">
             {quantityText}
-            {won(choice.orderTotalKrw)}
+            {won(read)}
           </span>
         </p>
       ) : null}
@@ -466,6 +467,7 @@ export function ChosenCandidate({
   choice,
   candidate,
   configuration,
+  totalKrw,
   onShowOthers,
   onRepickOptions,
 }: {
@@ -473,6 +475,8 @@ export function ChosenCandidate({
   candidate: ChoiceCandidate;
   /** 화면에서 지금 고른 옵션과 수량이다 */
   configuration: ChoiceConfiguration;
+  /** 고른 카드와 포인트에서 읽은 주문 합계다. 읽지 않았으면 없다 */
+  totalKrw: number | undefined;
   onShowOthers: (() => void) | null;
   onRepickOptions: (() => void) | null;
 }) {
@@ -494,6 +498,7 @@ export function ChosenCandidate({
           choice={choice}
           candidate={candidate}
           configuration={configuration}
+          totalKrw={totalKrw}
           benefit={choice.stage === "OPTIONS" || choice.stage === "READING"}
         />
         {chosen.length > 0 ? (

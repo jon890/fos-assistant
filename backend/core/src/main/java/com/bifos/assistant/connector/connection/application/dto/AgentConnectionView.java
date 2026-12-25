@@ -13,11 +13,13 @@ import java.util.List;
  * @param bound 이 에이전트에 붙어 있는가
  * @param status 바인딩의 상태. 붙어 있지 않으면 null
  * @param restartRequired 붙인 뒤 공유 gateway 재시작을 기다린다. 붙어 있지 않으면 거짓
- * @param applyFailed 자동 반영이 실패했다(스펙 DECISION10). 붙어 있지 않으면 거짓
+ * @param applyFailed 자동 반영이 실패했다(스펙 DECISION10). 서버가 첫 설치를 다시 할 예정이거나 붙어 있지 않으면 거짓
  * @param removed 없앤 플러그인의 연결이다. 붙어 있어도 쓸 수 없고 떼기만 된다
  * @param toolCount 커넥터가 선언한 도구 수. 붙이면 이만큼의 도구 정의가 모든 turn 에 실린다
  * @param skills 붙이면 그 profile 에 설치할 수 있는 스킬 이름. 플러그인 스킬과 에이전트용 스킬을 합친 카탈로그 값이다
  * @param skippedSkills 마지막으로 성공한 설치가 이 에이전트에 설치하지 못한 에이전트용 스킬과 까닭. 붙어 있지 않으면 빈 목록
+ * @param installStalled 첫 설치 호출이 실패해 멈춰 있고 서버가 다시 할 예정이 아니다. 화면이 기다리면 된다고 말하지 않게 한다. 붙어 있지 않으면 거짓
+ * @param preparing 서버가 스스로 이어 가며 준비하는 중이거나 실패한 첫 설치를 다시 할 예정이다. 거짓인 {@code PENDING} 은 기다려도 끝나지 않는다. 붙어 있지 않으면 거짓
  */
 public record AgentConnectionView(
     String connectorId,
@@ -30,7 +32,9 @@ public record AgentConnectionView(
     boolean removed,
     int toolCount,
     List<String> skills,
-    List<SkippedSkill> skippedSkills) {
+    List<SkippedSkill> skippedSkills,
+    boolean installStalled,
+    boolean preparing) {
 
     public AgentConnectionView {
         skills = List.copyOf(skills);

@@ -364,6 +364,9 @@ test("창 목록을 다시 받아 같은 창이 새 객체로 와도 한 번만 
     const guard = new DialogGuard({
       current: () => current,
       moving: () => false,
+      waiting: () => undefined,
+      sending: () => false,
+      stopped: () => {},
       watch: (changed) => {
         listeners.add(changed);
         return () => void listeners.delete(changed);
@@ -405,6 +408,9 @@ test("동작이 끝나는 순간에 만난 알림창은 닫기의 답을 기다�
     const guard = new DialogGuard({
       current: () => current,
       moving: () => false,
+      waiting: () => undefined,
+      sending: () => false,
+      stopped: () => {},
       watch: (listener) => {
         changed = listener;
         return () => {};
@@ -445,6 +451,9 @@ test("알림창을 닫는 중이면 답이 오기 전이라도 조작이 다음 
   const guard = new DialogGuard({
     current: (tab) => open.get(tab),
     moving: () => false,
+    waiting: () => undefined,
+    sending: () => false,
+    stopped: () => {},
     watch: (listener) => {
       changed = listener;
       return () => {};
@@ -479,6 +488,9 @@ test("읽는 도중 알림창을 닫았으면 그 읽기로 다음 누르기를 
   const guard = new DialogGuard({
     current: (tab) => open.get(tab),
     moving: () => false,
+    waiting: () => undefined,
+    sending: () => false,
+    stopped: () => {},
     watch: (listener) => {
       changed = listener;
       return () => {};
@@ -518,6 +530,9 @@ test("다른 탭의 창은 읽기 앞에서 1초 동안 답이 없거나 동작�
     const guard = new DialogGuard({
       current: (tab) => open.get(tab),
       moving: () => state.moving,
+      waiting: () => undefined,
+      sending: () => false,
+      stopped: () => {},
       watch: (each) => {
         changed = each;
         return () => {};
@@ -644,6 +659,56 @@ test("탭이 새 문서를 요청한 때부터 받거나 그만둘 때까지만 
   dialogs.close();
 });
 
+test("응답을 기다리는 이동의 번호는 오래 걸려도 이동이 끝날 때까지 같고, 새 이동은 번호가 다르며, 렌더러가 답하면 지운다", async () => {
+  const dialogs = new Dialogs();
+  /** 이동이 끝날 때까지 답하지 않는 렌더러다. 부르면 답한다. */
+  let answer = () => {};
+  const page = {
+    send: (method: string) =>
+      method === "Page.getFrameTree"
+        ? new Promise((resolve) => (answer = () => resolve({})))
+        : Promise.resolve({}),
+  } as unknown as ScreenCdp;
+  dialogs.track("A", page);
+  await new Promise(setImmediate);
+  const connect = () => {
+    const ids: (number | undefined)[] = [];
+    const child = Object.assign(new EventEmitter(), {
+      connected: true,
+      send: (m: { type: string; id?: number }) =>
+        void (m.type === "waiting" && ids.push(m.id)),
+    });
+    dialogs.bind(child as unknown as ChildProcess);
+    child.emit("message", { type: "sync" });
+    return ids;
+  };
+  const ids = connect();
+  const start = (navigationType: string) =>
+    page.event("Page.frameStartedNavigating", { frameId: "A", navigationType });
+  start("sameDocument");
+  assert.deepEqual(ids, []);
+  start("differentDocument");
+  start("reload");
+  assert.equal(new Set(ids).size, 2, "앞 이동을 밀어낸 새 이동이다");
+  assert.deepEqual(connect(), [ids[1]], "다시 뜬 서비스에도 알린다");
+  const last = connect();
+  page.event("Page.frameStoppedLoading", { frameId: "A" });
+  assert.equal(last.at(-1), undefined);
+  assert.equal(last.length, 2);
+  // 끝났다는 사건이 없어도 렌더러가 답했으면 끊겼거나 떠나기를 취소한 이동이다
+  start("differentDocument");
+  const stale = answer;
+  start("differentDocument");
+  stale();
+  await new Promise(setImmediate);
+  assert.equal(last.length, 4, "앞 이동의 늦은 답은 새 이동을 지우지 않는다");
+  answer();
+  await new Promise(setImmediate);
+  assert.equal(last.length, 5);
+  assert.equal(last.at(-1), undefined);
+  dialogs.close();
+});
+
 test("맡지 않은 탭의 창은 글 없이 떠 있다고만 알리고, 되풀이해서 뜨는 alert 는 상한까지만 닫는다", async () => {
   let current: TabDialog | undefined;
   let serial = 0;
@@ -658,6 +723,9 @@ test("맡지 않은 탭의 창은 글 없이 떠 있다고만 알리고, 되풀�
   const source: OpenDialogs = {
     current: () => current,
     moving: () => false,
+    waiting: () => undefined,
+    sending: () => false,
+    stopped: () => {},
     watch: (changed) => {
       listeners.add(changed);
       return () => void listeners.delete(changed);
@@ -988,7 +1056,19 @@ test(
           // 같은 화면도 맡는 플러그인이 없는 사이트면 닫고 글을 준다
           await fresh();
           const { answer: opened } = await go(path);
-          assert.equal(told(opened, (await read()).answer).length, 1, path);
+          assert.equal(opened.ok, true, JSON.stringify(opened));
+          // 이동이 끝난 직후에는 Chromium 의 탭 목록에 주소가 잠시 비어 있고, 그때 읽으면 서비스가 blocked_site 로 거절한다
+          await until(async () =>
+            (await live.tabs()).some(
+              ({ id, url }) => id === opened.result!.tabId && url,
+            ),
+          );
+          const { answer: seenAgain } = await read();
+          assert.equal(
+            told(opened, seenAgain).length,
+            1,
+            `${path} ${JSON.stringify([opened, seenAgain])}`,
+          );
         }
       },
     );
@@ -1335,7 +1415,9 @@ test(
           assert.equal(cut.ok, false);
           assert.notEqual(cut.code, "dialog_open");
           assert.ok(!JSON.stringify(cut).includes(PRIVATE));
-          await loaded("느린 상품");
+          // 못 열었다고 알린 이동은 끊겨 뒤늦게 열리지 않고, 앞 화면이 바로 답한다
+          await pause(500);
+          assert.match(await texts(), /느린 링크/);
           await live.shown(tab);
         }
       },

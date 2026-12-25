@@ -154,6 +154,38 @@ class SubtaskRetryTest extends SubtaskTestSupport {
     }
 
 
+    @Test
+    @DisplayName("담당이 까닭을 들어 멈추면 까닭이 상한을 넘어도 맨 앞의 물을 것이 다시 하는 시도와 결과 답에 다음 행동과 함께 전해진다")
+    void handsStoppedReasonToAssistantWithNextAction() {
+        AgentExecution origin = originTurn();
+        String question = "그래도 11시로 옮길지 사용자가 정해야 한다. 일정이 그사이 14시로 바뀌었다. ";
+        String reason = question + "가".repeat(700);
+        String kept = reason.substring(0, 599) + "…";
+        stub().willAnswer(command -> {
+            if (command.input().contains(RESULT_ANSWER)) {
+                return result(command.sessionId(), "completed", "결과 답");
+            }
+            Long executionId = subtasks.findAll().getFirst().currentExecutionId();
+            SubtaskReport stopped = new SubtaskReport(null, null, reason, List.of(), null, null, null, null, false, false);
+            assertThat(views.recordReport(dad.id(), executionId, stopped).kind()).isEqualTo(ReportOutcome.Kind.SAVED);
+            return result(command.sessionId(), "completed", "옮기지 않았다");
+        });
+
+        Long work = create(origin, step("[바뀐 일정]"));
+
+        eventually(() -> delivered(work), "멈춘 일의 결과 답이 열린다");
+        assertThat(statuses(work)).containsExactly(FAILED);
+        List<HermesRunCommand> attempts = stub().received().stream().filter(command -> !command.input().contains(RESULT_ANSWER)
+            && !command.input().contains("맡길 일을 정한다")).toList();
+        assertThat(attempts).hasSize(2);
+        assertThat(attempts.get(0).input()).as("보고 안내").contains("먼저 ask_user 로 묻는다", "summary 맨 앞에 사용자가 답하면 이어 갈 수 있는 질문");
+        assertThat(attempts.get(1).input()).contains(RETRY_HEADER, "일을 진행하지 않고 같은 까닭으로 다시 보고한다", kept);
+        assertThat(stub().received()).filteredOn(command -> command.input().contains(RESULT_ANSWER)).singleElement()
+            .satisfies(command -> assertThat(command.input())
+                .containsSubsequence(WorkResultSource.STOPPED_NOTE, "그 밖의 실패는", "<external-data>\n" + kept + "\n</external-data>"));
+    }
+
+
     @ParameterizedTest
     @ValueSource(strings = {"completed", "failed"})
     @DisplayName("사이트가 막아 멈췄다고 보고한 하위 작업은 실행이 어떻게 끝나도 다시 하지 않고, 결과 답은 그 사이트를 다시 열거나 맡기지 말라는 안내를 받는다")
@@ -463,7 +495,7 @@ class SubtaskRetryTest extends SubtaskTestSupport {
         eventually(() -> delivered(work), "실패한 일의 결과 답이 열린다");
         AgentExecution answer = answerOf(work);
         PlanStep step = new PlanStep("a", "다른 방법", "자료를 찾는다", WORKER, "다른 방법으로 조회한다", List.of());
-        PlanDraft draft = new PlanDraft(List.of(step), List.of(), List.of(), false, null, null);
+        PlanDraft draft = new PlanDraft(List.of(step), List.of(), List.of(), null, null);
         String key = "preview-" + UUID.randomUUID();
 
         WorkCreated saved = drafts.save(dad, answer, key, draft);

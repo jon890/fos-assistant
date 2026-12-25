@@ -4,54 +4,12 @@
 
 대조: 2026-12-24 (main 80eecbf5)
 
-요구와 결정은 [스펙](spec.md), 구조는 [설계](design.md) 가 갖는다. 아직 구현하지 않아 지금 흐름과 바꿀 흐름을 나란히 둔다. 구현 PR 이 지금 흐름을 지우고 그림 하나로 합친다.
+요구와 결정은 [스펙](spec.md), 구조는 [설계](design.md) 가 갖는다. 비서가 고르는 쪽과 본 기록, "이런 건 빼 줘" 단추를 만들었다.
 
-## 지금 흐름
+## 흐름
 
-```mermaid
----
-config:
-  look: handDrawn
----
-flowchart TD
-  morning[1 새벽 작업이나 추천 탭이 그날 제안을 연다]:::cp
-  count{2 최근 30일 부탁이 3개 이상이고 예약 자리가 있나}:::rule
-  with[지난 부탁과 예약 작업을 입력에 넣는다]:::cp
-  without[지난 부탁 없이 연다]:::cp
-  pick{3 읽은 근거에서 맡길 일이 있나}:::llm
-  none[그날은 제안이 없다]:::web
-  closed{4 숨기거나 시작한 근거인가}:::rule
-  drop[그 카드를 뺀다]:::cp
-  cards[5 추천 탭에 카드를 보인다]:::web
-  act{6 무엇을 누르나}:::human
-  start[기본 대화에서 시작한다]:::web
-  hide[그 근거의 카드를 숨긴다]:::cp
-
-  morning --> count
-  count -- 예 --> with --> pick
-  count -- 아니오 --> without --> pick
-  pick -- "없음: {빈 목록}" --> none
-  pick -- "있음: {제목, 근거, 할 일, 단계}" --> closed
-  closed -- 예 --> drop
-  closed -- 아니오 --> cards --> act
-  act -- 시작하기 --> start
-  act -- 숨기기 --> hide
-
-  classDef web fill:#dbeafe,stroke:#1d4ed8
-  classDef cp fill:#dcfce7,stroke:#15803d
-  classDef rule fill:#e0e7ff,stroke:#4338ca
-  classDef llm fill:#ffedd5,stroke:#c2410c
-  classDef human fill:#f5f5f4,stroke:#44403c
-  linkStyle 7 stroke:#dc2626,stroke-width:2px
-```
-
-지금은 부탁이 적은 사용자의 지난 대화가 통째로 빠지고, 개인 근거가 없는 날은 제안이 없다. 지금 도는 일은 사람을 기다리며 멈춘 것만 알려 준다.
 빨간 선은 서버가 사용자의 숨김을 지키려고 모델이 고른 카드를 빼는 자리다.
 
-## 바꿀 흐름
-
-회색 점선이 새로 만들거나 고칠 칸이다. 모델의 판단(주황)은 점선이 아니어도 지시가 바뀐다.
-
 ```mermaid
 ---
 config:
@@ -59,22 +17,22 @@ config:
 ---
 flowchart TD
   morning[1 새벽 작업이나 추천 탭이 그날 제안을 연다]:::cp
-  gather[2 기억, 본인의 지난 대화, 지금 하는 일, 지난 제안과 본 기록을 넣는다]:::future
+  gather[2 기억, 본인의 지난 대화, 이미 맡긴 일, 지난 제안을 넣는다]:::cp
   enough{3 참고할 개인 내용이 충분한가}:::llm
-  personal[4 기억과 대화에서 맡길 일을 찾는다. 하는 일에서는 따로 맡길 다음 일만 찾는다]:::future
-  public[5 날짜와 공개 정보에서 일반 제안을 찾는다]:::future
+  personal[4 기억과 대화에서 맡길 일을 찾는다. 하는 일에서는 따로 맡길 다음 일만 찾는다]:::llm
+  public[5 날짜와 공개 정보에서 일반 제안을 찾는다]:::llm
   fit{6 빼 달라고 한 말에 걸리거나 이미 맡긴 일인가}:::llm
-  out[내지 않는다]:::future
+  out[내지 않는다]:::llm
   closed{7 숨기거나 시작한 근거인가}:::rule
   drop[그 카드를 뺀다]:::cp
   cards[8 추천 탭에 카드를 보인다]:::web
-  seen[9 화면에 보인 카드의 번호와 시각을 남긴다]:::future
+  seen[9 화면에 보인 카드의 번호와 시각을 남긴다]:::cp
   act{10 무엇을 하나}:::human
   start[기본 대화에서 시작한다]:::web
   hide[그 근거의 카드를 숨긴다]:::cp
-  say[11 이런 건 빼 줘 를 기본 대화로 보낸다]:::future
+  say[11 카드를 그날 목록에서만 빼고 이런 건 빼 줘 를 기본 대화로 보낸다]:::web
   mean{12 무엇을 언제까지 빼 달라는 말인가}:::llm
-  keep[13 사용자의 말과 알아들은 뜻을 기억에 남기고 답한다]:::future
+  keep[13 사용자의 말과 알아들은 뜻을 기억에 남기고 답한다]:::llm
 
   morning --> gather --> enough
   enough -- "충분: {개인 근거}" --> personal --> fit
@@ -91,10 +49,10 @@ flowchart TD
   seen -. 다음 날 .-> gather
   start -. 다음 날 .-> gather
   keep -. 다음 날 .-> gather
+  say -. "다음 날: {날짜와 빼 달라고 말함}" .-> gather
 
   classDef web fill:#dbeafe,stroke:#1d4ed8
   classDef cp fill:#dcfce7,stroke:#15803d
-  classDef future fill:#f3f4f6,stroke:#6b7280,stroke-dasharray: 4 3
   classDef rule fill:#e0e7ff,stroke:#4338ca
   classDef llm fill:#ffedd5,stroke:#c2410c
   classDef human fill:#f5f5f4,stroke:#44403c
@@ -102,6 +60,8 @@ flowchart TD
 ```
 
 3과 6은 제안 실행 하나 안에서 모델이 하는 판단이다. 서버는 부탁 수나 기억 수를 세어 3을 정하지 않고, 6의 까닭을 받거나 다시 견주지 않는다.
+11의 단추가 없어도 기본 대화에 "이런 제안은 빼 줘" 라고 쓰면 그 말이 다음 날의 지난 부탁에 들어가 6에 닿는다. 13의 기억 저장 기준은 대화 지시의 "기억" 절이 갖는다.
+2의 지난 제안에는 본 기록(9)으로 보았는지가, 11의 기록으로 "(날짜)에 빼 달라고 말함" 이 붙는다. 7은 11로 뺀 근거를 막지 않는다. 그래서 다시 보여 달라고 하면 같은 근거의 카드가 돌아온다.
 
 ## 단계
 
@@ -120,4 +80,4 @@ flowchart TD
 - 재료 하나를 읽지 못하면 "읽지 못함" 으로 알리고 연다. 빈 것과 구분해야 이미 맡긴 일을 다시 내지 않는다.
 - 공개 정보도 읽지 못하면 날짜만으로 고른다. 그래도 낼 것이 없으면 그날은 제안이 없다.
 - 본 기록을 남기지 못해도 카드와 단추는 그대로 쓴다.
-- 빼 달라는 말은 대화에서 되돌린다. "다시 보여 줘" 라고 하면 비서가 그 기억을 고친다.
+- 빼 달라는 말은 대화에서 되돌린다. "다시 보여 줘" 라고 하면 비서가 그 기억을 고치고, 다음 날 제안을 고르는 모델이 그 말을 따른다. 상세 창의 "숨기기" 로 숨긴 근거는 대화로 되돌아오지 않는다.

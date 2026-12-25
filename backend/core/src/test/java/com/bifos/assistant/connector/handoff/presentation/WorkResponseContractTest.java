@@ -32,6 +32,7 @@ import com.bifos.assistant.chat.artifact.presentation.ArtifactVaultController;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.connection.domain.type.ConnectionActionSummary;
 import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
 import com.bifos.assistant.connector.handoff.application.DelegatedAskAnswers;
 import com.bifos.assistant.connector.handoff.application.DelegatedTaskCards;
@@ -39,6 +40,7 @@ import com.bifos.assistant.connector.handoff.application.DelegatedTaskStop;
 import com.bifos.assistant.connector.handoff.application.ElsewhereWaits;
 import com.bifos.assistant.connector.handoff.application.HandoffButtons;
 import com.bifos.assistant.connector.handoff.application.HandoffConnections;
+import com.bifos.assistant.connector.handoff.application.HandoffLoginTurns;
 import com.bifos.assistant.connector.handoff.application.HandoffLogins;
 import com.bifos.assistant.connector.handoff.application.HandoffRelogins;
 import com.bifos.assistant.connector.handoff.application.HandoffViewSites;
@@ -49,7 +51,9 @@ import com.bifos.assistant.connector.handoff.application.dto.DeliveryRef;
 import com.bifos.assistant.connector.handoff.application.dto.ElsewhereWaiting;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseView;
+import com.bifos.assistant.connector.handoff.application.dto.ExpiredLoginView;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffView;
+import com.bifos.assistant.connector.handoff.application.dto.LoginReopen;
 import com.bifos.assistant.connector.handoff.application.dto.SubtaskLineState;
 import com.bifos.assistant.connector.handoff.application.dto.SubtaskLineView;
 import com.bifos.assistant.connector.handoff.application.dto.SubtaskReportView;
@@ -136,7 +140,7 @@ class WorkResponseContractTest {
             new ConnectorHandoffController(handoffs, new HandoffViewSites(mock(BrowserLeftTabs.class), cardKeys(),
                 new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class), mock(BrowserSavedLoginRepository.class)), mock(HandoffLoginDisplays.class),
                 mock(ConnectorActionRepository.class)), buttons, logins, connections, relogins, tasks, stops, subtasks, elsewhere, access,
-                currentUser, Clock.systemUTC(), loginDisplays()),
+                currentUser, Clock.systemUTC(), loginDisplays(), mock(HandoffLoginTurns.class)),
             new WorkSubtaskController(reads, access, currentUser),
             new DelegatedAskController(answers, access, currentUser),
             new ArtifactVaultController(null, currentUser, access, autoVault, null, null))
@@ -177,13 +181,16 @@ class WorkResponseContractTest {
     void handoffsMatchContract() throws Exception {
         when(handoffs.open(USER, 10L)).thenReturn(List.of(
             new HandoffView(HANDOFF, "shop", "쇼핑몰", HandoffNeed.PAYMENT, "TAB1", NOW, 10_000L, 12_000L, 3L, "결제를 확인해 주세요", null, null),
-            new HandoffView(UUID.randomUUID(), "shop", "shop", HandoffNeed.LOGIN, "TAB2", NOW, null, null, 3L, null, "인증 번호를 넣어 주세요", "네이버")));
+            new HandoffView(UUID.randomUUID(), "shop", "shop", HandoffNeed.LOGIN, "TAB2", NOW, null, null, 3L, null, "인증 번호를 넣어 주세요", "네이버"),
+            new HandoffView(UUID.randomUUID(), "shop", "shop", HandoffNeed.LOGIN, null, NOW, null, null, 3L, null, null, "네이버", "LOGIN_EXPIRED", null, false,
+                LoginReopen.BLOCKED, null)));
         when(buttons.view(eq(USER), eq(10L), eq(HANDOFF), any())).thenReturn(new HandoffCloseView(HandoffCloseResult.CONTINUE, null));
         when(connections.view(USER, 10L, HANDOFF)).thenReturn(
             new ConnectionCardView("shop", "쇼핑몰", "DISCONNECTED", false, true, new ConnectionCardView.OAuth("google", true, List.of("token")),
                 List.of(new ConnectionCardView.Field("key", "키", "", true, true, null, false, null, null),
-                    new ConnectionCardView.Field("id", "아이디", "설명", false, false, "^\\d+$", true, "https://example.com", "권한"))),
-            new ConnectionCardView("gone", "gone", "DISCONNECTED", false, false, null, List.of()));
+                    new ConnectionCardView.Field("id", "아이디", "설명", false, false, "^\\d+$", true, "https://example.com", "권한")),
+                List.of("메모 남기기"), ConnectionActionSummary.DIRECT, true),
+            new ConnectionCardView("gone", "gone", "DISCONNECTED", false, false, null, List.of(), List.of(), null, false));
         when(connections.start(USER, 10L, HANDOFF)).thenReturn(new ConnectionStartView("CONNECTED"));
 
         mvc.perform(get("/api/v1/chat/conversations/{id}/handoffs", CONVERSATION)).andExpect(status().isOk());
@@ -296,7 +303,8 @@ class WorkResponseContractTest {
             new SubtaskReportView.Link("주문 보기", "https://example.com/order"), new SubtaskReportView.SiteLink("쇼핑몰", "https://example.com"), true);
         var ask = new WorkAskView(9L, AGENT, List.of(question()), AskState.CLOSED, AskClosedReason.ENDED, null, NOW);
         var line = new SubtaskLineView(8L, "주문", AGENT, SubtaskLineState.RUNNING, progress, List.of(HANDOFF), List.of(UUID.randomUUID()),
-            List.of(UUID.randomUUID()), List.of(ask), report, 3L, NOW, null, null);
+            List.of(UUID.randomUUID()), List.of(ask), report, 3L, NOW, null, null,
+            new ExpiredLoginView(HANDOFF, "쇼핑몰", LoginReopen.AVAILABLE));
         var plan = new WorkPlanView.Plan(WorkPlanView.State.PLANNED, NOW, NOW.plusSeconds(60),
             List.of(new WorkPlan.Question("budget", "예산", List.of("1만 원"))), List.of("주소"),
             List.of(new WorkPlanView.Step(8L, "주문", "두유를 주문한다"), new WorkPlanView.Step(9L, "확인", null)));
@@ -306,7 +314,7 @@ class WorkResponseContractTest {
 
 
     private static SubtaskLineView emptyLine() {
-        return new SubtaskLineView(9L, "다음", AgentLabel.of(null), SubtaskLineState.QUEUED, null, List.of(), List.of(), null, null, null, 0L, null, null, null);
+        return new SubtaskLineView(9L, "다음", AgentLabel.of(null), SubtaskLineState.QUEUED, null, List.of(), List.of(), null, null, null, 0L, null, null, null, null);
     }
 
 

@@ -1,6 +1,7 @@
 package com.bifos.assistant.mcp.application;
 
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
+import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Cover;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
@@ -39,6 +40,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
+import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -62,11 +64,16 @@ public class McpBrowserActPlan {
     static final String DIALOG_OPEN = "dialog_open";
     /** 다른 요소가 대상을 덮어 누르지 못한 상태 값이다. */
     static final String COVERED = "covered";
+    /** 조작하는 도중 사람이 브라우저를 가져가 멈춘 상태 값이다. */
+    private static final String TAKEN_OVER = "taken_over";
+    /** 첫 단계를 시작하기 전에 사람이 가져간 상태 값이다. {@link #takenOver} 가 글만 나누고 {@link #TAKEN_OVER} 로 답한다. */
+    private static final String TAKEN_BEFORE = "taken_before";
     /** {@link #withDialogs} 가 결과에 넣는 칸이다. */
     /** 결제를 이미 보내고 주문 내역으로 결과를 확인하는 중이라는 상태다. */
     public static final String CHECKING_ORDERS = "checking_orders";
-    /** 화면을 다시 읽고 새 번호로 조작하라고 답하는 거절의 상태다. */
-    private static final Set<String> REREAD = Set.of("page_changed", "purchase_page_changed", "unknown_element");
+    /** 화면을 다시 읽고 이어서 조작하라고 답하는 거절의 상태다. */
+    private static final Set<String> REREAD = Set.of("page_changed", "purchase_page_changed", "unknown_element", TAKEN_OVER,
+        BrowserToolAccess.HUMAN_HELD, BrowserToolAccess.NOT_YOUR_TURN, BrowserToolAccess.GIVEN_BACK);
     private static final List<String> DIALOG_FIELDS = List.of("open_dialog", "open_dialog_notice", "closed_alerts", "closed_alerts_notice");
     private static final Map<PageReadStatus, BrowserToolText> READ_FAILURES = Map.of(
         PageReadStatus.BROWSER_STOPPED, BrowserToolText.BROWSER_STOPPED_MESSAGE,
@@ -76,7 +83,8 @@ public class McpBrowserActPlan {
         PageReadStatus.PAGE_UNREACHABLE, BrowserToolText.PAGE_UNREACHABLE_MESSAGE,
         PageReadStatus.SECRET_VISIBLE, BrowserToolText.SECRET_VISIBLE_MESSAGE,
         PageReadStatus.TOO_LARGE, BrowserToolText.TOO_LARGE_MESSAGE,
-        PageReadStatus.DIALOG_OPEN, BrowserToolText.DIALOG_OPEN_MESSAGE);
+        PageReadStatus.DIALOG_OPEN, BrowserToolText.DIALOG_OPEN_MESSAGE,
+        PageReadStatus.PAGE_WAITING, BrowserToolText.PAGE_WAITING_MESSAGE);
     /** 아무 주소도 열지 않은 화면의 주소 머리다. 브라우저가 처음 띄우는 빈 화면과 새 탭 화면이다. */
     private static final List<String> BLANK_SCREENS = List.of("about:blank", "chrome://newtab", "chrome://new-tab-page");
     /** 글자를 넣을 수 있는 입력 칸 종류다. 고르기·파일 칸과 체크 칸은 누르기로 다룬다. */
@@ -231,7 +239,8 @@ public class McpBrowserActPlan {
             read == PageReadStatus.NON_PUBLIC_ADDRESS || read == PageReadStatus.PAGE_UNREACHABLE ? ToolFailureText.askUser(status)
                 : read == PageReadStatus.SECRET_VISIBLE || read == PageReadStatus.TOO_LARGE
                     ? ToolFailureText.alternative(status, resources.text(BrowserToolText.SHOT_FAILURE_NEXT))
-                    : ToolFailureText.alternative(status, resources.text(BrowserToolText.READ_FAILURE_NEXT)));
+                    : read == PageReadStatus.PAGE_WAITING ? ToolFailureText.alternative(status, resources.text(BrowserToolText.PAGE_WAITING_NEXT))
+                        : ToolFailureText.alternative(status, resources.text(BrowserToolText.READ_FAILURE_NEXT)));
     }
 
 
@@ -248,7 +257,8 @@ public class McpBrowserActPlan {
 
     /** 조작이 만난 확인 창의 결과다. 시작했으면 끝낸 단계 수를 함께 담는다. */
     private Map<String, Object> dialogOpen(PageActResult result, boolean purchase) {
-        boolean acted = result.status() != PageActStatus.SCREEN_CHANGED && result.status() != PageActStatus.PAGE_CHANGED;
+        boolean acted = result.status() != PageActStatus.SCREEN_CHANGED && result.status() != PageActStatus.PAGE_CHANGED
+            && result.status() != PageActStatus.PAGE_WAITING;
         return dialogOpen(result.dialogs(), acted, purchase, acted ? result.done() : null);
     }
 
@@ -321,6 +331,10 @@ public class McpBrowserActPlan {
                 // 주소의 잘못이 아니라 떠나는 화면에 뜬 창 때문이다. 그 주소를 다시 열지 못하게 막지 않는다
                 return dialogOpen(failure.dialogs(), false, false);
             }
+            case "page_waiting" -> {
+                // 주소의 잘못이 아니라 앞 화면이 응답을 기다리기 때문이다. 그 주소를 다시 열지 못하게 막지 않는다
+                return readFailure(PageReadStatus.PAGE_WAITING, failure.dialogs());
+            }
             case "site_refused", "site_refused_screen" -> {
                 boolean canRead = !scoped && "site_refused_screen".equals(failure.code());
                 ToolFailureText next = scoped ? ToolFailureText.alternative("site_refused", resources.text(BrowserToolText.SERVICE_TIME_UP_NEXT))
@@ -350,9 +364,7 @@ public class McpBrowserActPlan {
 
     /** 화면을 다시 읽고 새 번호로 조작하라는 거절에, 보낸 결제의 결과를 기다리는 동안은 결제 단추를 다시 누르지 말라는 말을 더한다. */
     Map<String, Object> withoutRepay(Map<String, Object> result, BooleanSupplier awaiting) {
-        String text = Boolean.TRUE.equals(result.get("isError")) && result.get("content") instanceof List<?> content && !content.isEmpty()
-            && content.getFirst() instanceof Map<?, ?> first ? String.valueOf(first.get("text")) : "";
-        if (!text.startsWith("{") || !REREAD.contains(String.valueOf(JSON.readValue(text, RESULT_BODY).get("status"))) || !awaiting.getAsBoolean()) {
+        if (!REREAD.contains(failedStatus(result)) || !awaiting.getAsBoolean()) {
             return result;
         }
         return rewritten(result, body -> {
@@ -363,9 +375,41 @@ public class McpBrowserActPlan {
     }
 
 
+    /**
+     * 조작하는 도중 사람이 가져가 멈춘 결과면 안내와 다음 방법을 {@code held} 의 것으로 바꾼다. 끝낸 단계 수와 만난 창의 글은 그대로 둔다. 일반 조작, 맡긴 구매,
+     * 결제 뒤 팝업이 모두 같은 상태 값으로 끝나므로 여기 한 곳에서 본다. 시작하기 전에 가져갔으면 하지 않았다고, 도중이었으면 됐는지 확실하지 않다고 알린다.
+     */
+    Map<String, Object> takenOver(Map<String, Object> result, Function<String, Map<String, Object>> held) {
+        String status = failedStatus(result);
+        if (!TAKEN_OVER.equals(status) && !TAKEN_BEFORE.equals(status)) {
+            return result;
+        }
+        Map<String, Object> stopped = bodyOf(held.apply(TAKEN_BEFORE.equals(status) ? resources.text(BrowserToolText.DONE_NOT_DONE) : BrowserToolAccess.UNSURE));
+        return rewritten(result, body -> {
+            Map<String, Object> told = new LinkedHashMap<>(body);
+            told.put("status", BrowserToolAccess.GIVEN_BACK.equals(stopped.get("status")) ? BrowserToolAccess.GIVEN_BACK : TAKEN_OVER);
+            told.put("message", stopped.get("message"));
+            told.put("next", stopped.get("next"));
+            return told;
+        });
+    }
+
+
+    /** 실패로 끝난 도구 결과의 상태 값이다. 실패가 아니거나 JSON 글이 아니면 빈 글이다. */
+    private static String failedStatus(Map<String, Object> result) {
+        String text = Boolean.TRUE.equals(result.get("isError")) && result.get("content") instanceof List<?> content && !content.isEmpty()
+            && content.getFirst() instanceof Map<?, ?> first ? String.valueOf(first.get("text")) : "";
+        return text.startsWith("{") ? String.valueOf(JSON.readValue(text, RESULT_BODY).get("status")) : "";
+    }
+
+
+    private static Map<String, Object> bodyOf(Map<String, Object> result) {
+        return JSON.readValue(String.valueOf(((Map<?, ?>)((List<?>)result.get("content")).getFirst()).get("text")), RESULT_BODY);
+    }
+
+
     private static Map<String, Object> rewritten(Map<String, Object> result, UnaryOperator<Map<String, Object>> change) {
-        String text = String.valueOf(((Map<?, ?>)((List<?>)result.get("content")).getFirst()).get("text"));
-        Map<String, Object> body = JSON.readValue(text, RESULT_BODY);
+        Map<String, Object> body = bodyOf(result);
         Map<String, Object> told = new LinkedHashMap<>(result);
         told.put("content", List.of(Map.of("type", "text", "text", JSON.writeValueAsString(change.apply(body)))));
         return told;
@@ -477,7 +521,7 @@ public class McpBrowserActPlan {
      * 요소로 만든다. 멈출 단추는 누르지 않으므로 넣지 않는다.
      */
     static BrowserActRequest request(PageRead read, String tabId, List<PageStep> steps, boolean handoff) {
-        return request(read, tabId, steps, handoff, false);
+        return request(read, tabId, steps, handoff, false, null);
     }
 
 
@@ -485,7 +529,8 @@ public class McpBrowserActPlan {
      * @param paymentHandoff 모델이 마지막 단추를 누르는 순간 돈이 나가는 단추로 판단해 넘겼다({@code handoff_reason} 이 {@code payment}). 단추 이름으로는
      * 정하지 않는다(사용자 결정 2026-12-15)
      */
-    static BrowserActRequest request(PageRead read, String tabId, List<PageStep> steps, boolean handoff, boolean paymentHandoff) {
+    static BrowserActRequest request(PageRead read, String tabId, List<PageStep> steps, boolean handoff, boolean paymentHandoff,
+        PaymentHandoffs.Order sheet) {
         List<BrowserActRequest.Step> rows = new ArrayList<>();
         String stop = null;
         boolean payment = false;
@@ -506,7 +551,7 @@ public class McpBrowserActPlan {
             }
         }
         String screen = read.screen(rows.stream().map(row -> row.step().ref()).toList());
-        return new BrowserActRequest(tabId, screen, read.title(), read.site(), rows, stop, payment);
+        return new BrowserActRequest(tabId, screen, read.title(), read.site(), rows, stop, payment, sheet);
     }
 
 
@@ -522,10 +567,13 @@ public class McpBrowserActPlan {
             request.steps().stream().map(BrowserActRequest.Step::step).toList(), stop, actLog);
         String status = result.status().name().toLowerCase(Locale.ROOT);
         if (result.status() == PageActStatus.HANDED_OFF) {
-            return handOff(requests, caller, request.tabId(), result.done(), request.stopPayment(), withDialogs(Map.of(), result.dialogs()));
+            return handOff(requests, caller, request.tabId(), result.done(), request.stopPayment(), request.sheet(), withDialogs(Map.of(), result.dialogs()));
         }
         if (result.stoppedByDialog()) {
             return dialogOpen(result, false);
+        }
+        if (result.status() == PageActStatus.PAGE_WAITING) {
+            return readFailure(PageReadStatus.PAGE_WAITING, result.toldDialogs());
         }
         if (result.status() == PageActStatus.PAGE_CHANGED) {
             return readFailure(PageReadStatus.PAGE_CHANGED, result.dialogs());
@@ -543,16 +591,24 @@ public class McpBrowserActPlan {
 
     /** 구매 탭 조작 결과를 일반 조작과 같은 도구 응답으로 옮긴다. */
     Map<String, Object> purchaseResult(BrowserTabRequests requests, McpCaller caller, String tabId, PurchaseActOutcome outcome) {
+        return purchaseResult(requests, caller, tabId, outcome, null);
+    }
+
+
+    /** @param sheet 결제로 넘길 때 비서가 화면에서 읽은 주문서 요약. 없으면 null */
+    Map<String, Object> purchaseResult(BrowserTabRequests requests, McpCaller caller, String tabId, PurchaseActOutcome outcome,
+        PaymentHandoffs.Order sheet) {
         String status = String.valueOf(outcome.body().get("status"));
         if ("handed_off".equals(status)) {
             // 구매 탭은 결제 단추를 마지막에 누를 때만 사람에게 넘긴다(BrowserPurchaseGrant)
-            return handOff(requests, caller, tabId, outcome.body().get("done"), true, outcome.body());
+            return handOff(requests, caller, tabId, outcome.body().get("done"), true, sheet, outcome.body());
         }
         return outcome.refused() ? McpToolService.jsonFailure(outcome.body(), ToolFailureText.alternative(status,
             resources.text(switch (status) {
                 case "purchase_not_granted" -> BrowserToolText.PURCHASE_NOT_GRANTED_NEXT;
                 case "purchase_split_handoff" -> BrowserToolText.PURCHASE_SPLIT_NEXT;
                 case DIALOG_OPEN -> BrowserToolText.DIALOG_OPEN_PURCHASE_NEXT;
+                case "page_waiting" -> BrowserToolText.PAGE_WAITING_NEXT;
                 case COVERED -> BrowserToolText.COVERED_PURCHASE_NEXT;
                 case CHECKING_ORDERS -> BrowserToolText.PURCHASE_CHECKING_NEXT;
                 default -> BrowserToolText.PURCHASE_REFUSED_NEXT;
@@ -627,24 +683,37 @@ public class McpBrowserActPlan {
 
 
     Map<String, Object> handOff(BrowserTabRequests requests, McpCaller caller, String tabId, Object done) {
-        return handOff(requests, caller, tabId, done, false, Map.of());
+        return handOff(requests, caller, tabId, done, false, null, Map.of());
     }
 
 
     /**
-     * @param payment 결제 단추 앞에서 멈췄다. 넘긴 카드를 요약 없는 주문서 묶음으로 만든다(결제 넘기기 설계 「비서가 부르는 도구」)
+     * @param payment 결제 단추 앞에서 멈췄다. 넘긴 카드를 주문서 묶음으로 만든다(결제 넘기기 설계 「비서가 부르는 도구」)
+     * @param sheet 비서가 화면에서 읽은 주문서 요약. 없으면 null
      * @param met 앞 단계의 결과 본문. 그 가운데 창의 글만 옮긴다
      */
-    Map<String, Object> handOff(BrowserTabRequests requests, McpCaller caller, String tabId, Object done, boolean payment, Map<String, Object> met) {
-        boolean requested = requests.handOff(caller.user(), caller.originExecution().id(), tabId);
+    Map<String, Object> handOff(BrowserTabRequests requests, McpCaller caller, String tabId, Object done, boolean payment,
+        PaymentHandoffs.Order sheet, Map<String, Object> met) {
         if (payment && payments != null) {
-            // 사람이 이미 마쳤거나 그만둔 구매면 카드를 닫고 까닭을 준다. 카드를 새로 띄우지 못했을 때도 넘겼다고 답하지 않는다
-            Optional<String> refusal = payments.getObject().humanStep(caller.user().id(), caller.originExecution().id(), tabId);
+            // 거절할 구매면 카드를 띄우지 않는다. 같은 실행과 화면의 카드는 하나라, 띄웠다 닫으면 다른 주문이라고 밝혀 다시 넘겨도 열리지 않는다
+            Optional<String> refusal = payments.getObject().refusal(caller.user().id(), caller.originExecution().id(), sheet);
             if (refusal.isPresent()) {
                 return paymentRefused(refusal.get(), met);
             }
         }
-        return handedOff(done, resources.text(requested ? BrowserToolText.ACT_HANDED_OFF_MESSAGE : BrowserToolText.ACT_HANDED_OFF_NO_CARD_MESSAGE), met);
+        boolean requested = requests.handOff(caller.user(), caller.originExecution().id(), tabId);
+        String message = resources.text(requested ? BrowserToolText.ACT_HANDED_OFF_MESSAGE : BrowserToolText.ACT_HANDED_OFF_NO_CARD_MESSAGE);
+        if (payment && payments != null) {
+            // 그 사이에 사람이 마쳤거나 그만뒀으면 카드를 닫고 까닭을 준다. 카드를 새로 띄우지 못했을 때도 넘겼다고 답하지 않는다
+            PaymentHandoffs.HumanStep handed = payments.getObject().humanStep(caller.user().id(), caller.originExecution().id(), tabId, sheet);
+            if (handed.refusal() != null) {
+                return paymentRefused(handed.refusal(), met);
+            }
+            if (handed.differences() != null) {
+                message += " " + handed.differences();
+            }
+        }
+        return handedOff(done, message, met);
     }
 
 
@@ -759,12 +828,5 @@ public class McpBrowserActPlan {
 
     Optional<Map<String, Object>> capacityStopped(McpCaller caller, String serviceId) {
         return retries.serviceStopped(caller, serviceId);
-    }
-
-
-    Map<String, Object> humanHeld(String done) {
-        return McpToolService.jsonFailure(
-            Map.of("status", "human_held", "message", resources.text(BrowserToolText.HUMAN_HELD_MESSAGE, done)),
-            ToolFailureText.askUser("human_held"));
     }
 }

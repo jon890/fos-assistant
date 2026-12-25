@@ -392,15 +392,12 @@ test("같은 대화 링크를 빠르게 두 번 누른 뒤 다시 눌러도 그 
   await expect(line(page, 38)).toHaveAttribute("data-highlight", "true");
 });
 
-test("답장 상자와 대화 링크를 이어 누르면 앞의 기록이 늦게 와도 뒤에 누른 자리에 있다", async ({
-  page,
-}) => {
-  const conversationId = await createConversation(page);
-  const rows = withPlaceLinks(
-    await longHistory(page, conversationId),
-    conversationId,
-  );
-  // 79번의 답장 상자는 2번을, 링크는 4번과 38번을 가리킨다. 기록은 번호마다 따로 붙잡는다.
+/** 79번의 답장 상자다. 2번을 가리킨다. */
+const quoteBox = (page: Page) =>
+  line(page, 79).getByRole("button", { name: /2번째 메시지/ });
+
+/** 주변 조회의 기록을 번호마다 따로 붙잡는다. `hold` 가 돌려준 함수를 부르면 그 번호의 기록이 온다. */
+async function holdAround(page: Page, conversationId: string, rows: Row[]) {
   const held = new Map<string, Promise<void>>();
   const served: string[] = [];
   const hold = (around: string) => {
@@ -415,7 +412,42 @@ test("답장 상자와 대화 링크를 이어 누르면 앞의 기록이 늦게
     await route.fulfill({ json: sliceMessages(rows, url.toString()) });
     if (around !== null) served.push(around);
   });
-  const quote = line(page, 79).getByRole("button", { name: /2번째 메시지/ });
+  return { held, served, hold };
+}
+
+/**
+ * 스크롤 사건이 화면에 닿지 않게 붙잡는다. 브라우저는 스크롤한 다음 그림 때 사건을 보내므로 그 전에 기록이 붙을 수 있는데, 그 순서를 늘
+ * 같게 만든다. 돌려준 함수를 부르면 밀린 사건을 하나로 보낸다.
+ */
+async function holdScrollEvents(page: Page): Promise<() => Promise<void>> {
+  await page.evaluate(() => {
+    const stop = (event: Event) => event.stopPropagation();
+    window.addEventListener("scroll", stop, true);
+    window.addEventListener(
+      "test-scroll-resume",
+      () => window.removeEventListener("scroll", stop, true),
+      { once: true },
+    );
+  });
+  return () =>
+    page.evaluate(() => {
+      window.dispatchEvent(new Event("test-scroll-resume"));
+      document
+        .querySelector('[data-testid="message-scroll"]')!
+        .dispatchEvent(new Event("scroll"));
+    });
+}
+
+test("답장 상자와 대화 링크를 이어 누르면 앞의 기록이 늦게 와도 뒤에 누른 자리에 있다", async ({
+  page,
+}) => {
+  const conversationId = await createConversation(page);
+  const rows = withPlaceLinks(
+    await longHistory(page, conversationId),
+    conversationId,
+  );
+  const { held, served, hold } = await holdAround(page, conversationId, rows);
+  const quote = quoteBox(page);
 
   await test.step("답장 상자를 누르고 링크를 누른다", async () => {
     const release = hold("2");
@@ -446,6 +478,60 @@ test("답장 상자와 대화 링크를 이어 누르면 앞의 기록이 늦게
     await expect(line(page, 2)).toBeInViewport();
     await expect(line(page, 38)).not.toBeInViewport();
   });
+});
+
+test("누른 자리로 간 뒤 스크롤 사건보다 앞의 기록이 먼저 붙어도 누른 자리에 있다 @both", async ({
+  page,
+}) => {
+  const conversationId = await createConversation(page);
+  const rows = withPlaceLinks(
+    await longHistory(page, conversationId),
+    conversationId,
+  );
+  const { held, hold } = await holdAround(page, conversationId, rows);
+  const quote = quoteBox(page);
+  const link = answerLink(page, "11월 9일");
+
+  for (const { name, first, second, late, target } of [
+    {
+      name: "링크로 간 자리 위에 답장 원문의 기록이 붙는다",
+      first: quote,
+      second: link,
+      late: 2,
+      target: 38,
+    },
+    {
+      name: "답장 원문으로 간 자리 아래에 링크의 기록이 붙는다",
+      first: link,
+      second: quote,
+      late: 38,
+      target: 2,
+    },
+  ]) {
+    await test.step(name, async () => {
+      held.clear();
+      const release = hold(String(late));
+      await page.goto(`/chat/${conversationId}`);
+      await first.click();
+      const resume = await holdScrollEvents(page);
+      await second.click();
+      await expect(line(page, target)).toHaveAttribute(
+        "data-highlight",
+        "true",
+      );
+      const before = await offsetOf(page, target);
+      await expect(line(page, late)).toHaveCount(0);
+
+      release();
+      await expect(line(page, late)).toHaveCount(1);
+      expect(await offsetOf(page, target)).toBeCloseTo(before, -1);
+
+      // 밀린 스크롤 사건을 받은 뒤에도 그대로다
+      await resume();
+      await expect(line(page, target)).toBeInViewport();
+      expect(await offsetOf(page, target)).toBeCloseTo(before, -1);
+    });
+  }
 });
 
 test("알림 줄만 있거나 답이 끝나 끝부분을 다시 읽어도 읽던 자리와 기록이 그대로다 @both", async ({

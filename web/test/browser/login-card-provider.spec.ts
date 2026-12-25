@@ -155,6 +155,81 @@ test("사이트 칸과 간편 로그인 단추를 함께 보이고, 고르면 �
   });
 });
 
+test("고른 서비스의 주소인지 확인하지 못한 화면이면 카드와 휴대폰 입력창에 실제 도메인을 보인다 @both", async ({
+  page,
+}, info) => {
+  const provider = {
+    site: "example.org",
+    siteName: "example.org",
+    name: "카카오",
+  };
+  const { card } = await cardWithLogin(
+    page,
+    {
+      ...STATE,
+      fields: ["username", "password"],
+      provider: { ...provider, confirmSite: true },
+    },
+    [],
+  );
+  const address = card.getByTestId("login-card-provider-address");
+  await expect(card.getByTestId("login-card-provider")).toHaveText(
+    "카카오 계정으로 로그인",
+  );
+  await expect(address).toContainText("실제 주소: example.org");
+  if (info.project.name.includes("mobile")) {
+    const sheet = await openSheet(page, card, "비밀번호");
+    await expect(
+      sheet.getByTestId("login-card-provider-address"),
+    ).toContainText("실제 주소: example.org");
+  }
+});
+
+test("고른 서비스의 주소인지 확인하지 못한 정보 제공 동의면 실제 도메인을 동의 단추보다 먼저 보인다 @both", async ({
+  page,
+}) => {
+  const { card } = await cardWithLogin(
+    page,
+    {
+      ...STATE,
+      step: "CONSENT",
+      fields: [],
+      provider: {
+        site: "example.org",
+        siteName: "example.org",
+        name: "카카오",
+        confirmSite: true,
+      },
+      consent: { items: ["이름"], allow: MOMO },
+    },
+    [],
+  );
+  const address = card.getByTestId("login-card-provider-address");
+  await expect(address).toContainText("실제 주소: example.org");
+  const allow = card.getByRole("button", { name: "동의하고 계속" });
+  await expect(allow).toBeVisible();
+  const [line, button] = [
+    await address.boundingBox(),
+    await allow.boundingBox(),
+  ];
+  expect(line!.y + line!.height).toBeLessThanOrEqual(button!.y);
+});
+
+test("고른 서비스의 주소로 확인한 화면이면 실제 도메인 줄을 보이지 않는다", async ({
+  page,
+}) => {
+  const { card } = await cardWithLogin(
+    page,
+    {
+      ...STATE,
+      provider: { site: "kakao.com", siteName: "카카오", name: "카카오" },
+    },
+    [],
+  );
+  await expect(card.getByTestId("login-card-provider")).toBeVisible();
+  await expect(card.getByTestId("login-card-provider-address")).toHaveCount(0);
+});
+
 test("기억한 간편 로그인은 접힌 카드에서 고르지 않고 펼치면 한 번만 고르며, 실패하면 다시 누를 단추를, 칸을 알아보지 못하면 저절로 열지 않는 「화면 열기」 를 보인다 @both", async ({
   page,
 }) => {
@@ -692,4 +767,59 @@ test("값을 넣지 않은 새 사이트에 기억한 간편 로그인이 있으
     "모모 계정으로 로그인",
   );
   expect(methods).toEqual([{ id: MOMO }]);
+});
+
+test("로그인 카드는 서버가 답한 대로만 저장을 안내하고, 금융 사이트면 저장하지 않는다는 안내와 저장한 값을 넣지 않았다는 안내, 「저장한 로그인」 링크를 보인다 @both", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const saving = (state: string, storedUnused = false, reason?: string) => ({
+    valueSaving: { state, storedUnused, ...(reason && { reason }) },
+  });
+  const first = { ...STATE, ...saving("unknown") };
+  const { card } = await cardWithLogin(page, first, []);
+  const show = await serveState(page, first);
+  const note = card.getByTestId("login-card-saving");
+  const always = "로그인 정보를 저장해 다음부터 자동으로 로그인해요.";
+  await expect(note).toContainText(
+    "금융 사이트가 아니면 다음에 다시 쓰게 저장해요.",
+  );
+  await expect(card).not.toContainText(always);
+
+  await show({ ...STATE, ...saving("saved") });
+  await expect(note).toContainText(always);
+
+  await show({ ...STATE, ...saving("not_saved", true, "financial") });
+  await expect(note).toContainText("금융 사이트라 저장한 값을 넣지 않았어요.");
+  await expect(
+    note.getByRole("link", { name: "저장한 로그인" }),
+  ).toHaveAttribute("href", "/connections");
+  await expect(card).not.toContainText(always);
+
+  await show({ ...STATE, ...saving("not_saved", false, "financial") });
+  await expect(note).toContainText(
+    "금융 사이트라 저장하지 않고 이번 로그인에만 써요.",
+  );
+  await expect(note).not.toContainText("보관");
+  await expect(card.getByLabel("비밀번호", { exact: true })).toBeVisible();
+
+  // 칸 이름이 없는 응답이면 저장한다고 말하지 않는다
+  await show(STATE);
+  await expect(note).toHaveCount(0);
+
+  // 끝난 카드는 1.5초 뒤 닫히므로 시계를 다 돌리지 않고 첫 읽기만 본다
+  await page.route(`**/handoffs/${ID}/login`, (route) =>
+    route.fulfill({
+      json: {
+        ...STATE,
+        step: "DONE",
+        fields: [],
+        ...saving("not_saved", false, "financial"),
+      },
+    }),
+  );
+  await page.clock.runFor(POLL_MS);
+  await expect(page.getByTestId("login-card")).toContainText(
+    "금융 사이트라 저장하지 않았어요.",
+  );
 });

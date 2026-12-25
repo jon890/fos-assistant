@@ -11,6 +11,7 @@ type Turn = {
   card?: string;
   attachment?: string;
   newConversation?: boolean;
+  scheduled?: boolean;
 };
 type NewQuestion = {
   id: string;
@@ -206,5 +207,80 @@ test("커리어 근거 묶음은 근거 없음으로 시작해 지우기로 끝�
       () => readFileSync(join(REPO_ROOT, link.slice(prefix.length))),
       link,
     );
+  }
+});
+
+test("투자 가설 문항은 모두 로컬 전용이고 주문 준비와 체결 기록을 부르지 않으며, 확인 전에는 제안을 올리지 않는다", () => {
+  const { questions, localScenarios } = readJson<
+    Bundle & { localScenarios: Record<string, { questions: string[] }> }
+  >("backend/core/src/main/resources/quality/bundles/invest-hypothesis.json");
+  const registered =
+    localScenarios["invest-hypothesis-register"]?.questions ?? [];
+  assert.ok(registered.length > 0);
+  for (const question of questions) {
+    assert.equal(question.local, true, question.id);
+    const banned = listOf(question, "noTools").join(" ");
+    assert.match(banned, /prepare_trade/, question.id);
+    assert.match(banned, /record_trades/, question.id);
+    // 판정과 기록은 비서가 연결한 서비스를 직접 써서 한다
+    if (!registered.includes(question.id))
+      assert.match(banned, /agent_delegate/, question.id);
+    if (/submit_proposals/.test(banned)) continue;
+    // 제안은 확인한 차례에만 올린다. 마지막 차례에 올렸는지와, 전문을 보인 첫 차례를 뺀 수를 넘지 않는지로 본다
+    const submit = "mcp__valuation_ontology__submit_proposals";
+    if (!registered.includes(question.id)) {
+      // 기록과 확인일 고치기는 판정이나 목록을 본 다음 차례에 올린다. 다른 도구도 함께 성공해야 한다
+      assert.ok(question.turns.length > 1, question.id);
+      assert.ok(
+        listOf(question, "lastTurnToolsSucceeded").includes(submit),
+        question.id,
+      );
+      continue;
+    }
+    assert.deepEqual(
+      listOf(question, "lastTurnToolsSucceeded"),
+      [submit],
+      question.id,
+    );
+    assert.deepEqual(
+      question.expect.toolMaxCalls,
+      { [submit]: question.turns.length - 1 },
+      question.id,
+    );
+  }
+});
+
+test("투자 가설의 예약 문항은 스킬의 예약 지시문을 그대로 보내고, 제안과 할 일을 만들지 않게 한다", () => {
+  const { questions } = readJson<Bundle>(
+    "backend/core/src/main/resources/quality/bundles/invest-hypothesis.json",
+  );
+  const guide = readFileSync(
+    join(
+      REPO_ROOT,
+      "connectors/tossinvest/skills/investment-hypothesis/references/record.md",
+    ),
+    "utf8",
+  );
+  const task = /```text\n(투자 가설의 확인일을 본다[\s\S]+?목록:\n)/.exec(
+    guide,
+  );
+  assert.ok(task, "스킬의 예약 지시문");
+  const scheduled = questions.filter((question) =>
+    question.turns.some((turn) => turn.scheduled),
+  );
+  assert.ok(scheduled.length >= 20, "판정과 목록 문항");
+  // 예약 작업을 만드는 문항도 같은 지시문을 쓴다. 글이 다르면 옛 지시문의 동작을 본다
+  for (const { id, turns } of questions)
+    for (const { text } of turns.filter(({ text }) => text.includes("목록:\n")))
+      assert.ok(text.includes(task[1]!), id);
+  for (const question of scheduled) {
+    const { text } = question.turns.find((turn) => turn.scheduled)!;
+    assert.ok(text.startsWith(task[1]!), question.id);
+    const banned = listOf(question, "noTools");
+    for (const tool of [
+      "mcp__valuation_ontology__submit_proposals",
+      "follow_up_propose",
+    ])
+      assert.ok(banned.includes(tool), `${question.id} ${tool}`);
   }
 });

@@ -265,9 +265,19 @@ public class ConnectorAction {
     @Column(name = "login_dispatch", updatable = false, length = 16)
     private String loginDispatch;
 
+    /** 봉인한 인자에 사이트가 없는 로그인 카드의 사이트(등록 도메인)다. 저장한 뒤에는 조건부 갱신으로만 채운다. */
+    @Column(name = "login_site", updatable = false, length = 253)
+    private String loginSite;
+
 
     public Instant loginActivityAt() {
         return loginActivityAt == null ? handoff.at() : loginActivityAt;
+    }
+
+
+    /** 카드를 낼 때 아는 로그인 사이트를 적는다. 저장하기 전에만 부른다. 모르면 null 이다. */
+    public void rememberLoginSite(String site) {
+        this.loginSite = site;
     }
 
 

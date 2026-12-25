@@ -184,7 +184,7 @@ covers: `docs/features/proactive/resume-yesterday/spec.md`
 </external-data>
 ```
 
-이름 후보와 멈춘 자리에는 사용자의 질문, 모델이 쓴 카드 이름표, 사이트 이름이 들어가 `ExternalData` 로 감싼다(rule-57).
+이름 후보와 멈춘 자리에는 사용자의 질문, 모델이 쓴 카드 이름표, 사이트 이름이 들어가 `ExternalData` 로 감싼다(rule-55).
 `ProactiveCheckInstructions.briefing` 은 `stops` 가 있을 때만 아래 뜻의 지시를 더한다. 글은 plan 이 다듬는다.
 
 - "멈춘 일" 은 사용자가 시킨 일이 사람을 기다리다 멈춘 것이다. 입력과 최근 대화로 보아 이미 끝난 일은 넣지 않고 답 끝의 `<resume-done ids="r2 r3"/>` 한 줄로 번호를 알린다(스펙 DECISION19). 나머지는 다른 소식과 함께 맥락과 사용자 지침에 맞는 순서로 놓고, 항목마다 `resume` 속성에 받은 번호를 그대로 적는다
@@ -231,7 +231,7 @@ covers: `docs/features/proactive/resume-yesterday/spec.md`
 
 탭과 연결의 판정, 사이트 이름 읽기는 CDP 를 부르므로 잠금 밖에서 먼저 하고, 잠금 안에서는 DB 상태와 표시만 다시 본다(`HandoffButtons` 의 "탭 확인은 트랜잭션 밖에서" 와 같다).
 
-1. 그 메시지가 요청자 기본 대화의 답이고, 그 답의 실행이 루트인 브리핑 줄(`proactive_check.root_execution_id`)이 있고, 그 줄의 `resume_items` 에 그 항목이 있는지 본다. 아니면 지금 대화 경로처럼 `CONVERSATION_NOT_FOUND`(rule-49)
+1. 그 메시지가 요청자 기본 대화의 답이고, 그 답의 실행이 루트인 브리핑 줄(`proactive_check.root_execution_id`)이 있고, 그 줄의 `resume_items` 에 그 항목이 있는지 본다. 아니면 지금 대화 경로처럼 `CONVERSATION_NOT_FOUND`(rule-47)
 2. 트랜잭션 밖에서 `resumedAt` 이 있으면 `ALREADY_RUNNING` 이다. 없으면 항목의 멈춤마다 지금 상태를 읽어 아래 표로 나눈다. 넘기기는 `StoppedWorkReads` 의 이어 갈 수 있는지 판정을 쓴다
 3. 살아 있는 멈춤이 있으면 대표 멈춤 순서대로 맨 위의 것을 `LIVE` 로 돌려준다. 아무것도 바꾸지 않는다(스펙 DECISION18, 같은 멈춤)
 4. 모두 풀렸으면 풀린 까닭으로 답한다. 하나라도 그만둠이면 `STOPPED`, 끝남이 있으면 `FINISHED`, 그 밖(이어 가는 중)은 `ALREADY_RUNNING` 이다
@@ -268,6 +268,7 @@ covers: `docs/features/proactive/resume-yesterday/spec.md`
 5. 대기 줄이 그 글을 보내면 지금처럼 사용자 메시지로 저장하고 turn 을 돈다. 사람이 보낸 질문이라 `question_message_id` 가 차고, 그 turn 에서 생긴 카드는 새 멈춤이다. 보내는 turn 의 대기 글에 `resume` 이 있으면 아래 "멈춘 일 기록 구역" 을 turn 입력에 더한다. 기록은 보낼 때 만든다. `chat` 이 위층(`task`)을 부르지 않도록 `chat.reply.application.port` 에 기록을 받는 포트(`ResumeRecords`)를 두고 `task` 가 구현한다(`orchestration` 의 `SubtaskWaits` 를 `connector` 가 구현하는 것과 같은 꼴). 여러 대기 글을 한 turn 으로 합치면 `resume` 이 있는 글마다 기록을 넣는다
 6. 대기 줄에 넣기 전(2번의 닫기와 그만두기)에 실패하면 `resumedAt` 을 비우고 기본 대화에 "멈춘 일을 이어 가지 못했어요. 다시 눌러 주세요" 알림 줄을 남긴다. 대기 줄이 가득 차면(`PENDING_QUEUE_FULL`) `resumedAt` 을 비우고 그 오류를 그대로 돌려준다. 글을 넣은 뒤 보내기를 시작하다 실패하면 글은 이미 줄에 있으므로 표시를 두고 `RESUMED` 로 답한다
 7. 사용자가 대기 말풍선을 취소하면 `chat` 이 그 `resume` 을 담은 사건을 내고 `task` 가 받아 `resumedAt` 을 비운다. `released` 는 남겨 다음 누름이 그 멈춤을 다시 시킬 것으로 센다. 6번의 실패와 대기 줄이 가득 찬 경우도 같다. 다시 누를 수 있다.
+   대기 글의 출처(`ResumeRef`)는 브리핑 항목, 할 일 보드 카드, 할 일의 "지금 하기" 셋이고 받는 쪽은 자기 종류의 취소만 본다. 할 일은 `followup` 의 `FollowUpStarts` 가 받아 그 할 일의 시작 표시를 지운다. 할 일의 시작 글에는 아래 기록 구역을 더하지 않는다([카드 내역 설계](../../connectors/card-statement/design.md)의 "두 번 누르기 막기")
    사용자가 중지 단추로 답을 멈추면 다시 시키는 글도 이어서 간다. "그만해" 글로 멈추거나 실행 한도에 닿아 대기 줄이 멈추면 대기 말풍선으로 남는다. 다른 카드 단추의 답과 같은 동작이고, plan 이 그때의 화면 문구를 확인한다. 메시지를 저장한 뒤의 turn 실패는 지금 turn 실패처럼 대화에 남고 표시는 그대로다
 
 **멈춘 일 기록 구역.** turn 입력에 아래를 더한다(`task.application.BriefingResumeRecords`). 메시지에는 남기지 않는다. 머리말 "[멈춘 일 기록]" 과 지시 한 줄을 뺀 본문을 `ExternalData` 로 감싸고, 감싸기 전 본문이 6000자를 넘으면 뒤를 자른다. 공통 칸을 먼저 쓰고 선택 카드가 든 답 전문을 맨 뒤에 둬, 잘려도 앞 칸이 남는다. 기록을 만들지 못하면 구역 없이 turn 을 돈다.
