@@ -142,10 +142,11 @@ public class SubtaskOfferWaits {
                         if (after(choice.resumeAt(), since)) {
                             inputs.add(choices.resume(offer, choice));
                             picked |= choice.pickedByPerson();
-                            Instant chosenAt = ChoiceCards.purchaseChosenAt(offer, choice).orElse(null);
-                            if (chosenAt != null && (purchaseChosenAt == null || chosenAt.isBefore(purchaseChosenAt))) {
-                                purchaseChosenAt = chosenAt;
-                            }
+                        }
+                        // 구매를 누른 뒤 로그인 등으로 한 번 더 이어 가면 카드가 넘길 글은 없어도 그 구매는 이미 정한 것이다
+                        Instant chosenAt = ChoiceCards.purchaseChosenAt(offer, choice).orElse(null);
+                        if (chosenAt != null && (purchaseChosenAt == null || chosenAt.isBefore(purchaseChosenAt))) {
+                            purchaseChosenAt = chosenAt;
                         }
                     } else if (after(at(offer, "chosen_at"), since)) {
                         inputs.add(chosenInput(offer, subtaskId));

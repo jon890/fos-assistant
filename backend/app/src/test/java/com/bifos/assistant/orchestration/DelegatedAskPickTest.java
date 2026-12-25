@@ -366,6 +366,38 @@ class DelegatedAskPickTest extends SubtaskTestSupport {
     }
 
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @DisplayName("구매를 누른 뒤 로그인 때문에 한 번 더 이어 가면, 누르기 전 질문은 결제 확인이 끝났다고 알리고 닫힌 결제의 카드면 그렇게 알리지 않는다")
+    void keepsPurchaseSettledAfterLogin(boolean closed) {
+        DelegatedSubtask line = startPurchase();
+        UUID offer = showCandidates(line);
+        open(line, question("결제", "이대로 결제할까요?", "네"));
+        choosePurchase(line, offer);
+        release("1");
+        eventually(() -> runs(line).size() == 2 && !line.currentExecutionId().equals(row(workId, 0).currentExecutionId()), "마지막 선택으로 이어 간다");
+        UUID login = insertAction(row(workId, 0).currentExecutionId(), origin.conversationId(), null, "LOGIN", null, null);
+        release("2");
+        eventually(() -> status() == SubtaskStatus.PAUSED, "로그인을 기다려 멈춘다");
+        if (closed) {
+            submitted(line, offer);
+        }
+
+        jdbc.update("UPDATE connector_action SET handoff_closed_at = ?, handoff_outcome = 'DONE' WHERE public_id = ?", Timestamp.from(Instant.now()), bytes(login));
+        scheduler.sweepOnce();
+
+        eventually(() -> runs(line).size() == 3, "로그인을 마쳐 이어 간다");
+        String input = runs(line).get(2).input();
+        assertThat(input).contains(UNANSWERED, "이대로 결제할까요?").doesNotContain("사람이 마지막 선택을 마쳤다", ASKED_AFTER_PURCHASE);
+        if (closed) {
+            assertThat(input).doesNotContain(PURCHASE_CONFIRMED);
+        } else {
+            assertThat(input).contains(PURCHASE_CONFIRMED);
+        }
+        stop(line);
+    }
+
+
     @Test
     @DisplayName("질문을 다시 올린 실행이 실패하면 앞 질문이 다시 열려 답할 질문이 하나 남고, 읽은 알림은 되살리지 않으며 그 답을 다음 실행이 받는다")
     void failedRepeatReopensEarlierQuestion() {

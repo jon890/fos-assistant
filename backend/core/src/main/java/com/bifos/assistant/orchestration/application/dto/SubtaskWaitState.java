@@ -13,7 +13,7 @@ import java.util.List;
  * (docs/features/agent/multi-task-card/design.md 의 「플러그인 카드 기다림과 단계 보기(2026-12-07)」)
  * @param picked 기준 실행 뒤에 사람이 고르기 카드에서 골랐다. 답하지 않은 질문이 남아 있어도 고른 것으로 이어 간다
  * (docs/features/agent/delegated-ask/design.md 의 「고르기 카드와 겹친 질문」)
- * @param purchaseChosenAt 넘길 글에 든, 결제까지 맡긴 마지막 선택을 누른 시각. 없으면 null 이다. 답하지 않은 질문을 알리는 글이 그 전에 올라온 질문과 뒤에 올라온 질문을 나눠 적는다
+ * @param purchaseChosenAt 결제까지 맡긴 채 아직 끝나지 않은 마지막 선택을 누른 시각. 넘길 글이 없어도 준다. 없으면 null 이다. 답하지 않은 질문을 알리는 글이 그 전에 올라온 질문과 뒤에 올라온 질문을 나눠 적는다
  */
 public record SubtaskWaitState(boolean human, boolean executing, List<String> inputs, boolean timedOut, boolean picked, Instant purchaseChosenAt) {
 

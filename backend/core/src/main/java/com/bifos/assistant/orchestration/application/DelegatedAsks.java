@@ -335,7 +335,7 @@ public class DelegatedAsks implements WaitingAsksSource {
     /**
      * 답하지 않은 채 지나온 질문을 이어 가는 실행에 알리는 글이다. 없으면 빈 글이다. 질문 글은 손자가 쓴 것일 수 있어 감싼다.
      *
-     * @param purchaseChosenAt 결제까지 맡긴 마지막 선택으로 이어 가면 그것을 누른 시각, 아니면 null. 알릴 질문이 있을 때만 읽는다
+     * @param purchaseChosenAt 결제까지 맡긴 마지막 선택이 아직 살아 있으면 그것을 누른 시각, 아니면 null. 알릴 질문이 있을 때만 읽는다
      */
     String unansweredInput(DelegatedSubtask subtask, Instant since, Supplier<Instant> purchaseChosenAt) {
         // 이 실행은 이제 시작하므로 기준 실행까지 올린 질문은 모두 지나온 것이다
