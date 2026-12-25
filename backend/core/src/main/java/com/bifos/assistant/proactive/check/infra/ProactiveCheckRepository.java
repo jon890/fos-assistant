@@ -28,7 +28,7 @@ public interface ProactiveCheckRepository extends JpaRepository<ProactiveCheck, 
 
 
     /** 그 사용자와 에이전트의 그 계기 살펴보기 가운데 열지 않은 보고가 있는가. 매일 깨우기의 건너뛰기가 읽는다. */
-    boolean existsByUserIdAndAgentIdAndReportIsNotNullAndReportOpenedAtIsNullAndTriggerIn(
+    boolean existsByUserIdAndAgentIdAndReportTextIsNotNullAndReportOpenedAtIsNullAndTriggerIn(
         Long userId, Long agentId, Collection<CheckTrigger> triggers);
 
 
@@ -107,11 +107,11 @@ public interface ProactiveCheckRepository extends JpaRepository<ProactiveCheck, 
 
 
     /** 그 사용자가 아직 열지 않은 보고를 최근 것부터 읽는다. */
-    List<ProactiveCheck> findByUserIdAndReportIsNotNullAndReportOpenedAtIsNullOrderByStartedAtDesc(Long userId);
+    List<ProactiveCheck> findByUserIdAndReportTextIsNotNullAndReportOpenedAtIsNullOrderByStartedAtDesc(Long userId);
 
 
     /** 그 사용자가 그 점검 대화에서 아직 열지 않은 보고. 점검 대화를 읽으면 모두 연 것으로 적는다. */
-    List<ProactiveCheck> findByUserIdAndConversationIdAndReportIsNotNullAndReportOpenedAtIsNull(
+    List<ProactiveCheck> findByUserIdAndConversationIdAndReportTextIsNotNullAndReportOpenedAtIsNull(
         Long userId, Long conversationId);
 
 
@@ -161,7 +161,7 @@ public interface ProactiveCheckRepository extends JpaRepository<ProactiveCheck, 
      * 그 사용자와 에이전트의 그 계기 살펴보기 가운데 그 시각 뒤에 시작해 보고를 남긴 것을 최근 것부터 읽는다. 입력의 "최근 보고에서 알린
      * 것" 이 보고에 담긴 알린 발견과 받아들인 문제 키를 읽는다.
      */
-    List<ProactiveCheck> findByUserIdAndAgentIdAndReportIsNotNullAndStartedAtAfterAndTriggerInOrderByIdDesc(
+    List<ProactiveCheck> findByUserIdAndAgentIdAndReportTextIsNotNullAndStartedAtAfterAndTriggerInOrderByIdDesc(
         Long userId, Long agentId, Instant after, Collection<CheckTrigger> triggers);
 
 
@@ -181,6 +181,25 @@ public interface ProactiveCheckRepository extends JpaRepository<ProactiveCheck, 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("update ProactiveCheck c set c.resultText = :text, c.resultKeyId = :keyId where c.id = :id and c.resultText is null")
     int recordResult(@Param("id") Long id, @Param("text") String text, @Param("keyId") Long keyId);
+
+
+    /**
+     * 살펴보기의 보고를 적는다. 엔티티 저장이 이 칸을 덮지 않는다(rule-68). 적은 줄 수를 돌려준다.
+     *
+     * @param keyId 봉인한 데이터 key 번호. 평문이면 null
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update ProactiveCheck c set c.reportText = :text, c.reportKeyId = :keyId where c.id = :id and c.reportText is null")
+    int recordReport(@Param("id") Long id, @Param("text") String text, @Param("keyId") Long keyId);
+
+
+    /** 그 사용자의 그 대화를 가리키는 살펴보기의 보고와 key 참조를 비운다. 비운 줄 수를 돌려준다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update ProactiveCheck c set c.reportText = null, c.reportKeyId = null
+             where c.userId = :userId and c.conversationId = :conversationId and c.reportText is not null
+            """)
+    int eraseReports(@Param("userId") Long userId, @Param("conversationId") Long conversationId);
 
 
     /** 그 사용자의 브리핑 줄 가운데 {@code after} 뒤에 시작해 짚은 일을 적은 것이다. 짚었는지 볼 때 그 열쇠를 모은다. */

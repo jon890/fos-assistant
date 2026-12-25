@@ -75,6 +75,8 @@ export type LoginProvider = {
   publicSiteName?: string;
   name: string;
   faviconDataUri?: string;
+  /** `site` 가 고른 단추의 서비스인지 서버가 확인하지 못했으면 `true` 다. 카드가 실제 도메인을 보인다. */
+  confirmSite?: boolean;
 };
 
 export type LoginCardState = {
@@ -326,7 +328,7 @@ function safeActions(value: unknown): LoginApprovalAction[] | undefined {
 function safeProvider(value: unknown): LoginProvider | null | undefined {
   if (value === undefined || value === null) return null;
   if (typeof value !== "object") return undefined;
-  const { site, siteName, publicSiteName, name, faviconDataUri } =
+  const { site, siteName, publicSiteName, name, faviconDataUri, confirmSite } =
     value as Record<string, unknown>;
   if (
     !isText(site, 253) ||
@@ -340,6 +342,7 @@ function safeProvider(value: unknown): LoginProvider | null | undefined {
     name,
     ...safePublicName(publicSiteName),
     ...safeFavicon(faviconDataUri),
+    ...(confirmSite === true ? { confirmSite } : {}),
   };
 }
 

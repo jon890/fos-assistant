@@ -194,6 +194,7 @@ test("붙이기나 자동 반영이 실패하거나 재시작을 기다리는 �
       restartRequired: false,
       applyFailed: false,
       installStalled: true,
+      preparing: false,
     };
     await page.route(
       `**/api/agents/${code}/connections/demo-notes`,

@@ -9,6 +9,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Clock;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 두 요청이 서로를 기다린다. 같은 줄을 두 번 누른 요청은 승인 줄 잠금과 조건부 확인이 막는다. 지금 「닫기」 도 승인 줄만 잠근다.
  */
 @Component
+@RequiredArgsConstructor
 public class ApprovalAcknowledgeSteps {
     private static final String NOT_PENDING_MESSAGE = "this connector action is not waiting for approval";
 
@@ -29,18 +31,6 @@ public class ApprovalAcknowledgeSteps {
     private final ConnectorActionDetails details;
     private final ConnectorActionSignals signals;
     private final Clock clock;
-
-
-    public ApprovalAcknowledgeSteps(
-        ConnectorActionRepository actions,
-        ConnectorActionDetails details,
-        ConnectorActionSignals signals,
-        Clock clock) {
-        this.actions = actions;
-        this.details = details;
-        this.signals = signals;
-        this.clock = clock;
-    }
 
 
     /**

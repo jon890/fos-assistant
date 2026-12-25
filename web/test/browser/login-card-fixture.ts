@@ -76,7 +76,10 @@ export async function cardWithLogin(
     await expect(card).toHaveAttribute("data-expanded", "true");
     return { card, posts, closes };
   }
-  const shown: { siteName?: string; publicSiteName?: string } = first;
+  // 제공자의 계정 화면으로 열린 카드는 제공자의 이름으로 부른다
+  const { provider } = first as { provider?: object | null };
+  const shown: { siteName?: string; publicSiteName?: string } =
+    provider ?? first;
   const name = shown.publicSiteName ?? shown.siteName ?? STATE.siteName;
   await expect(card).toContainText(`${name} 로그인하기`);
   // 대화를 열 때 이미 있던 카드는 접혀 있다

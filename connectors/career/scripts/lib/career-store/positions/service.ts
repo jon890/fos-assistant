@@ -1,5 +1,11 @@
+import type { PostingCandidate } from "./posting-candidate.ts";
 import { CareerStoreError as ApiError } from "../errors.ts";
-import { companyKey, positionIdentity, stableUuid } from "./hash.ts";
+import {
+  companyKey,
+  positionContentHash,
+  positionIdentity,
+  stableUuid,
+} from "./hash.ts";
 import { todaySeoulIsoDate } from "./seoul-date.ts";
 import {
   PositionsRepository,
@@ -28,6 +34,7 @@ import {
   companyPreferenceSchema,
   companyTierQueueResponseSchema,
   companyTierResultsResponseSchema,
+  DEFAULT_ANALYSIS_POLICY,
   companyTierEvidenceSchema,
   companyTierSignalSchema,
   positionPreparationResponseSchema,
@@ -159,6 +166,29 @@ function pendingAnalysisStatusOf(
     : "basis_changed";
 }
 
+/** 공고를 저장하지 않는 회사인지 본다. 사용자가 제외했거나 비교에만 쓰는 회사다. */
+function isSkippedCompany(
+  preferences: Map<string, { disposition: string }>,
+  posting: PostingCandidate,
+): boolean {
+  return ["exclude", "benchmark"].includes(
+    preferences.get(companyKey(posting.company))?.disposition ?? "",
+  );
+}
+
+/** 고른 공고의 회사를 처음 나온 순서로 돌려준다. */
+function companyOrderOf(request: CollectionRequest): string[] {
+  const companies = new Map(
+    request.pool.candidates.map((posting) => [
+      posting.id,
+      companyKey(posting.company),
+    ]),
+  );
+  return [
+    ...new Set(request.candidateOrder.flatMap((id) => companies.get(id) ?? [])),
+  ];
+}
+
 function pendingReasonOf(
   inputs: RecommendationInputs,
   positionId: string,
@@ -200,11 +230,7 @@ function groupAnalyses(
  * 쓰기는 하나의 transaction 안에서 자기 실행 행을 먼저 잠근 뒤에 진행한다.
  */
 export class PositionsService {
-  constructor(
-    private readonly repository: PositionsRepository,
-    /** 공고 분석의 기준 버전을 돌려준다. 문서가 없으면 `CANDIDATE_CONTEXT_MISSING` 으로 던진다. */
-    private readonly readContextVersion: () => string,
-  ) {}
+  constructor(private readonly repository: PositionsRepository) {}
 
   async configurePolicy(
     policy: AnalysisPolicy,
@@ -217,9 +243,16 @@ export class PositionsService {
     return policy;
   }
 
-  /** 저장된 정책을 그대로 돌려준다. 없으면 409 다. */
+  /** 실행이 쓰는 정책을 돌려준다. 정한 적이 없으면 기본값이고, 저장된 줄이 깨졌으면 409 다. */
   getPolicy(): Promise<AnalysisPolicy> {
     return this.requirePolicy(this.repository.reader());
+  }
+
+  /** 사용자가 정책을 정한 적이 있는지 알려 준다. 줄이 깨졌어도 정한 것이다. */
+  async hasPolicy(): Promise<boolean> {
+    return (
+      (await this.repository.findPolicy(this.repository.reader())) !== undefined
+    );
   }
 
   async listCompanyPreferences(): Promise<CompanyPreference[]> {
@@ -369,6 +402,42 @@ export class PositionsService {
     );
   }
 
+  /**
+   * 이번 기준으로 새로 분석할 수 있는 공고의 후보 id 를 받은 순서대로 돌려준다.
+   *
+   * 유효한 분석이 있거나 본문 부족으로 보류한 공고, 제외하거나 비교만 하는 회사의 공고는 뺀다.
+   * 모델이 이런 공고를 골라도 대기열에 들지 않아, 고를 수 있는 건수만 줄기 때문이다.
+   */
+  async listAnalyzableCandidateIds(
+    postings: PostingCandidate[],
+    candidateContextVersion: string,
+    now = new Date().toISOString(),
+  ): Promise<string[]> {
+    return this.repository.transaction(async (tx) => {
+      const settled = await this.repository.listSettledVersionKeys(
+        {
+          candidateContextVersion,
+          analysisContractVersion: DEFAULT_ANALYSIS_CONTRACT_VERSION,
+          today: now.slice(0, 10),
+        },
+        tx,
+      );
+      const preferences = await this.repository.findPreferencesFor(
+        [...new Set(postings.map((posting) => companyKey(posting.company)))],
+        tx,
+      );
+      return postings
+        .filter(
+          (posting) =>
+            !isSkippedCompany(preferences, posting) &&
+            !settled.has(
+              `${positionIdentity(posting)}#${positionContentHash(posting)}`,
+            ),
+        )
+        .map((posting) => posting.id);
+    });
+  }
+
   async saveCollection(
     request: CollectionRequest,
     now = new Date().toISOString(),
@@ -384,7 +453,7 @@ export class PositionsService {
           tx,
         );
       if (existingRun) {
-        // 재전송은 문서를 다시 읽지 않고 처음 저장할 때 tier 실행에 적은 기준 버전으로 응답한다.
+        // 재전송은 처음 저장할 때 tier 실행에 적은 기준 버전으로 응답한다.
         return this.preparationResponse(
           tx,
           existingRun.candidateContextVersion,
@@ -392,7 +461,7 @@ export class PositionsService {
           now,
         );
       }
-      const contextVersion = await this.requireContextVersion(tx);
+      const contextVersion = request.candidateContextVersion;
 
       const upserted = await this.storeCandidates(request, tx);
       await this.repository.upsertDiagnostics(
@@ -410,13 +479,6 @@ export class PositionsService {
         collectedAt,
         upserted.length,
         request.pool.filterSummary.personalExcludedCount,
-        tx,
-      );
-      await this.refreshPendingSince(
-        request,
-        contextVersion,
-        upserted,
-        now,
         tx,
       );
 
@@ -542,9 +604,11 @@ export class PositionsService {
    *
    * 회사 tier 평가가 끝나야 공고의 tier 를 확정할 수 있으므로 그 전에는 만들지 않는다.
    * 이미 만든 실행이 있으면 그 대기열을 그대로 돌려준다.
+   * `candidateOrder` 의 공고만 그 순서로 고르고, 정책에서는 상한만 쓴다.
    */
   async createPositionAnalysisRun(
     collectionRunId: string,
+    candidateOrder: string[],
     now = new Date().toISOString(),
   ): Promise<AnalysisQueueResponse> {
     return this.repository.transaction(async (tx) => {
@@ -598,19 +662,18 @@ export class PositionsService {
       }
 
       // 문서를 다시 읽지 않고 같은 수집의 tier 실행 기준 버전을 이어 쓴다.
-      // 사이에 position-preferences 가 바뀌어도 회사 평가를 같은 버전으로 찾는다.
+      // 사이에 다른 기준으로 수집해도 회사 평가를 같은 버전으로 찾는다.
       const contextVersion = tierRun.candidateContextVersion;
       const selected = await this.repository.selectAnalysisQueue(
         {
           collectionRunId,
-          collectedAt: collection.collectedAt,
           candidateContextVersion: contextVersion,
           analysisContractVersion: DEFAULT_ANALYSIS_CONTRACT_VERSION,
           companyTierContractVersion: tierRun.contractVersion,
           defaultCompanyTier: policy.defaultCompanyTier,
           today: now.slice(0, 10),
-          prioritySlots: policy.prioritySlots,
-          agingSlots: policy.agingSlots,
+          dailyAnalysisLimit: policy.dailyAnalysisLimit,
+          candidateOrder,
         },
         tx,
       );
@@ -783,7 +846,7 @@ export class PositionsService {
         return this.storedRecommendationResponse(stored!, tx);
       }
       // 실행 조회는 정책을 읽지 않는다. 집계에 필요한 두 버전이 실행 행에 있다.
-      // 정책을 읽으면 정책 미설정 상태의 조회가 409 로 끝나 전환 전과 달라진다.
+      // 정책이 깨져 있어도 지난 실행은 조회할 수 있어야 한다.
       const stored = await this.repository.findAnalysisRunWithItems(
         found.analysisRunId,
         tx,
@@ -800,22 +863,18 @@ export class PositionsService {
   // ------------------------------------------------------------------ 내부 흐름
 
   private async requirePolicy(tx: DbClient): Promise<AnalysisPolicy> {
-    const parsed = analysisPolicySchema.safeParse(
-      await this.repository.findPolicy(tx),
-    );
+    const stored = await this.repository.findPolicy(tx);
+    // 줄이 없을 때만 기본값을 쓴다. 깨진 줄은 사용자가 정한 값이므로 조용히 무시하지 않는다.
+    if (stored === undefined) return DEFAULT_ANALYSIS_POLICY;
+    const parsed = analysisPolicySchema.safeParse(stored);
     if (!parsed.success) {
       throw new ApiError(
         409,
         "POLICY_NOT_CONFIGURED",
-        "포지션 분석 정책이 준비되지 않았습니다.",
+        "저장된 포지션 분석 정책을 읽지 못했습니다. configure-policy 로 다시 저장합니다.",
       );
     }
     return parsed.data;
-  }
-
-  /** 공고 분석의 기준 버전은 position-preferences 문서 본문에서 계산한다. ADR-146 을 따른다. */
-  private async requireContextVersion(_tx: DbClient): Promise<string> {
-    return this.readContextVersion();
   }
 
   /** 제외 회사를 뺀 공고를 저장하고, 이번 수집에서 보이지 않은 공고를 내린다. */
@@ -830,12 +889,7 @@ export class PositionsService {
     );
     const accepted = new Map<string, (typeof candidates)[number]>();
     for (const posting of candidates) {
-      if (
-        ["exclude", "benchmark"].includes(
-          preferences.get(companyKey(posting.company))?.disposition ?? "",
-        )
-      )
-        continue;
+      if (isSkippedCompany(preferences, posting)) continue;
       accepted.set(positionIdentity(posting), posting);
     }
     const postings = [...accepted.values()];
@@ -863,46 +917,6 @@ export class PositionsService {
     return upserted;
   }
 
-  /** 유효한 분석이 있는 공고는 대기에서 빼고, 나머지는 처음 기다리기 시작한 시각을 유지한다. */
-  private async refreshPendingSince(
-    request: CollectionRequest,
-    contextVersion: string,
-    upserted: UpsertedPosition[],
-    now: string,
-    tx: DbClient,
-  ): Promise<void> {
-    const analyses = groupAnalyses(
-      await this.repository.listAnalysesForCollection(
-        request.pool.collectionRunId,
-        tx,
-      ),
-    );
-    const fresh: string[] = [];
-    const waiting: string[] = [];
-    for (const entry of upserted) {
-      const status = analysisStatusOf(
-        entry.contentHash,
-        analyses.get(entry.positionId) ?? [],
-        contextVersion,
-        request.analysisContractVersion,
-        now,
-      );
-      (status === "fresh" ? fresh : waiting).push(entry.positionId);
-    }
-    await this.repository.setPendingSince(
-      fresh,
-      null,
-      request.pool.collectedAt,
-      tx,
-    );
-    await this.repository.setPendingSince(
-      waiting,
-      request.pool.collectedAt,
-      request.pool.collectedAt,
-      tx,
-    );
-  }
-
   private async openCompanyTierRun(
     request: CollectionRequest,
     policy: AnalysisPolicy,
@@ -915,12 +929,23 @@ export class PositionsService {
       now,
       tx,
     );
+    // 분석한 공고는 다시 고를 수 없다. 그 회사를 뒤에 더하지 않으면 상한에 걸려 못 한 판정을 할 기회가 없다.
+    const analyzedCompanies = await this.repository.listAnalyzedCompanyKeys(
+      request.pool.collectionRunId,
+      {
+        candidateContextVersion: contextVersion,
+        analysisContractVersion: DEFAULT_ANALYSIS_CONTRACT_VERSION,
+        today: now.slice(0, 10),
+      },
+      tx,
+    );
     const selected = await this.repository.selectCompanyTierQueue(
       request.pool.collectionRunId,
       contextVersion,
       request.companyTierContractVersion,
       now.slice(0, 10),
       policy.dailyCompanyTierLimit,
+      [...new Set([...companyOrderOf(request), ...analyzedCompanies])],
       tx,
     );
     const run: CompanyTierRunRow = {
@@ -1072,14 +1097,10 @@ export class PositionsService {
     );
     const created: NewAnalysisRow[] = [];
     const updates: AnalysisRunItemUpdate[] = [];
-    const analyzedPositionIds: string[] = [];
     const applied = items.map((item) => ({ ...item }));
     const appliedById = new Map(applied.map((item) => [item.positionId, item]));
 
-    // 정책은 새 분석의 보관 기한을 정할 때만 필요하다.
-    // 실패만 온 요청에서도 읽으면 정책 미설정 상태의 반영이 409 로 끝나 전환 전과 달라진다.
-    // 정책은 새 분석의 보관 기한을 정할 때만 필요하다.
-    // 실패만 온 요청에서도 읽으면 정책 미설정 상태의 반영이 409 로 끝나 전환 전과 달라진다.
+    // 정책은 새 분석의 보관 기한을 정할 때만 필요하다. 실패만 온 요청은 정책이 깨져 있어도 반영한다.
     const staleAfterDays =
       request.results.length === 0
         ? 0
@@ -1112,7 +1133,6 @@ export class PositionsService {
         failureCode: null,
         completedAt: now,
       });
-      analyzedPositionIds.push(result.positionId);
       const target = appliedById.get(result.positionId)!;
       target.resultStatus = resultStatus;
       target.analysisId = analysisId;
@@ -1138,8 +1158,6 @@ export class PositionsService {
 
     await this.repository.insertAnalyses(created, tx);
     await this.repository.updateAnalysisRunItems(updates, tx);
-    // 분석이 붙은 공고는 더 기다리지 않는다. 대기 시작 시각을 비워 다음 우선순위에서 뺀다.
-    await this.repository.setPendingSince(analyzedPositionIds, null, now, tx);
     return applied;
   }
 

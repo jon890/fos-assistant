@@ -114,6 +114,13 @@ public record LoginCardState(
     }
 
 
+    /** 계정 사이트만 바꾼 카드다. */
+    public LoginCardState withProvider(Provider opened) {
+        return new LoginCardState(site, siteName, step, fields, notice, tab, approval, providers, opened, method, screen, codeRequests, question,
+            captcha, consent, accounts, working, siteMessage, saved, humanMethod, humanTitle, choices, faviconDataUri, publicSiteName, unpressed, hint, refusedReason, refusedSite);
+    }
+
+
     /** 탭 번호를 비운 카드다. 응답은 이 값으로 낸다. 웹은 탭 번호 없이 지금 화면을 연다(docs/features/browser/browser-single-screen/design.md 의 「원격 화면」). */
     public LoginCardState withoutTab() {
         return new LoginCardState(site, siteName, step, fields, notice, null, approval, providers, provider, method, screen, codeRequests, question, captcha,
@@ -290,17 +297,32 @@ public record LoginCardState(
         }
     }
 
-    /** 고른 간편 로그인의 계정 사이트와 그 이름, 고른 단추에서 뗀 이름이다. {@code publicSiteName} 은 확인한 공개 이름이고 없으면 생략한다. */
+    /**
+     * 고른 간편 로그인의 계정 사이트와 그 이름, 고른 단추에서 뗀 이름이다. {@code publicSiteName} 은 확인한 공개 이름이고 없으면 생략한다. {@code confirmSite} 는 {@code site} 가
+     * 고른 단추의 서비스인지 확인하지 못해 카드가 실제 도메인을 보여야 하면 참이고, 아니면 생략한다.
+     */
     public record Provider(String site, String siteName, String name, @JsonInclude(JsonInclude.Include.NON_NULL) String faviconDataUri,
-        @JsonInclude(JsonInclude.Include.NON_NULL) String publicSiteName) {
+        @JsonInclude(JsonInclude.Include.NON_NULL) String publicSiteName, @JsonInclude(JsonInclude.Include.NON_NULL) Boolean confirmSite) {
 
         public Provider(String site, String siteName, String name) {
-            this(site, siteName, name, null, null);
+            this(site, siteName, name, null, null, null);
         }
 
 
         public Provider(String site, String siteName, String name, String faviconDataUri) {
-            this(site, siteName, name, faviconDataUri, null);
+            this(site, siteName, name, faviconDataUri, null, null);
+        }
+
+
+        /** 실제 도메인을 보일지 정한 제공자다. */
+        public Provider withConfirmSite(boolean confirm) {
+            return new Provider(site, siteName, name, faviconDataUri, publicSiteName, confirm ? Boolean.TRUE : null);
+        }
+
+
+        /** 확인한 그림과 공개 이름을 붙인 제공자다. */
+        public Provider withDisplay(String icon, String publicName) {
+            return new Provider(site, siteName, name, icon, publicName, confirmSite);
         }
     }
 

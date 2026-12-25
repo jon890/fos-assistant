@@ -3,12 +3,22 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { CareerStoreError } from "./errors.ts";
 
-/** 실행기가 읽는 맥락 문서의 키다. 파일 이름은 `<키>.md` 다. */
+/** 실행기가 작업 폴더 `context/` 에서 읽는 맥락 문서의 키다. 파일 이름은 `<키>.md` 다. */
 export type ContextDocumentKey =
-  | "position-preferences"
   | "application-state"
   | "learning-interests"
   | "career-status";
+
+/**
+ * 공고 추천의 기준 글이 무엇인지 나타내는 키다. `position-preferences` 는 확정된 선호 그대로,
+ * `position-run-basis` 는 이번 말과 가정을 합친 이번 실행만의 기준이다.
+ * 파일은 `context/` 가 아니라 `collect` 의 인자로 받는다.
+ */
+export const POSITION_BASIS_KEYS = [
+  "position-preferences",
+  "position-run-basis",
+] as const;
+export type PositionBasisKey = (typeof POSITION_BASIS_KEYS)[number];
 
 /** 에이전트가 실행 직전에 맥락 문서를 옮겨 쓰는 자리다. 실행기의 입력일 뿐 원본이 아니다. */
 export function contextDocumentPath(
@@ -32,7 +42,10 @@ export function normalizeContextBody(body: string): string {
  * 맥락 문서 본문에서 기준 버전을 낸다. 본문이 같으면 같은 값이라 분석과 판정을 다시 하지 않는다.
  * ADR-146 을 따른다.
  */
-export function contextVersion(key: ContextDocumentKey, body: string): string {
+export function contextVersion(
+  key: ContextDocumentKey | PositionBasisKey,
+  body: string,
+): string {
   const digest = createHash("sha256")
     .update(normalizeContextBody(body), "utf8")
     .digest("hex");

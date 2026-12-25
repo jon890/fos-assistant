@@ -13,6 +13,7 @@ import type { ServiceMark } from "@/lib/service-marks";
 import { BRAND_BUTTON, LoginDomain } from "./login-card-parts";
 import { FIELD_LABEL, FieldInput } from "./login-fields";
 import { submitLabel } from "./login-form";
+import { ProviderAddress } from "./login-provider-parts";
 import { isOneTimeOnly, StepHead, stepQuestion } from "./login-steps";
 import { SiteIcon } from "./site-icon";
 import type { useLoginCard } from "./use-login-card";
@@ -116,6 +117,7 @@ export function LoginSheet({
             {notice}
           </p>
         ) : null}
+        <ProviderAddress provider={login.state?.provider ?? null} />
         {fields.map((field) => (
           <div key={field} className="space-y-1.5">
             <StepHead

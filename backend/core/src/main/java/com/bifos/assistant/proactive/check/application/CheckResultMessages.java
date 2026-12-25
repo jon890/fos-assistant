@@ -123,7 +123,7 @@ public class CheckResultMessages {
 
 
     /** 에이전트 이름표다. 읽지 못하거나 없으면 null 이고 화면은 「비서」 로 그린다. */
-    RoomResult.Agent agentOf(Long agentId) {
+    public RoomResult.Agent agentOf(Long agentId) {
         return quietly("에이전트", agentId, () -> agents.findById(agentId)
             .map(CheckResultMessages::identity)
             .orElse(null), null);
