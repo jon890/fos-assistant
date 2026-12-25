@@ -191,7 +191,7 @@ class TaskAgentRequestsTest {
         created.chooseModelTier(ModelTier.PRO);
         tasks.save(created);
 
-        TaskToolResult result = requests.update(owner, "아침 날씨", new TaskToolInput(null, null, "30 6 * * *", null, "never", null));
+        TaskToolResult result = requests.update(owner, null, "아침 날씨", new TaskToolInput(null, null, "30 6 * * *", null, "never", null), false);
 
         assertThat(result.error()).isFalse();
         Task updated = only(owner);
@@ -214,7 +214,7 @@ class TaskAgentRequestsTest {
         requests.create(owner, origin.id(), input("뉴스", "0 7 * * *", null));
         requests.create(owner, origin.id(), input("뉴스", "0 19 * * *", null));
 
-        TaskToolResult ambiguous = requests.setPaused(owner, "뉴스", true);
+        TaskToolResult ambiguous = requests.setPaused(owner, "뉴스", true, false);
 
         assertThat(ambiguous.error()).isTrue();
         assertThat(ambiguous.body()).containsEntry("status", "ambiguous");
@@ -224,9 +224,9 @@ class TaskAgentRequestsTest {
 
         UUID first = tasks.findByOwnerUserIdAndKindAndStateNotOrderByIdDesc(owner.id(), TaskKind.TURN, TaskState.ARCHIVED)
             .getFirst().publicId();
-        assertThat(requests.setPaused(owner, first.toString(), true).body()).containsEntry("status", "paused");
+        assertThat(requests.setPaused(owner, first.toString(), true, false).body()).containsEntry("status", "paused");
         assertThat(stateOf(owner, first)).isEqualTo(TaskState.PAUSED);
-        assertThat(requests.setPaused(owner, first.toString(), false).body()).containsEntry("status", "active");
+        assertThat(requests.setPaused(owner, first.toString(), false, false).body()).containsEntry("status", "active");
         assertThat(stateOf(owner, first)).isEqualTo(TaskState.ACTIVE);
     }
 
@@ -245,7 +245,7 @@ class TaskAgentRequestsTest {
         check.changeMissedPolicy(MissedPolicy.SKIP);
         tasks.save(check);
 
-        TaskToolResult paused = requests.setPaused(owner, othersTask.toString(), true);
+        TaskToolResult paused = requests.setPaused(owner, othersTask.toString(), true, false);
         TaskToolResult listed = requests.list(owner);
 
         assertThat(paused.body()).containsEntry("status", "not_found");

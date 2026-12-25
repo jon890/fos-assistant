@@ -61,6 +61,15 @@ class ReportedProblemInstructionsTest {
 
 
     @Test
+    @DisplayName("필요 없다는 예약 알림은 지우고, 그만 봐 달라는 지켜보기는 지우지 않고 멈춘다")
+    void pausesWatchInsteadOfDeleting() {
+        assertThat(instructions(InstructionScope.CONVERSATION))
+            .contains("앞으로 필요 없다고 하면 task_delete 로 바로 지운다")
+            .contains("그만 봐 달라고 하면 지우지 않고 task_set_state 로 멈추고");
+    }
+
+
+    @Test
     @DisplayName("절 본문의 빈 줄은 다음 절 제목 앞에 남는다")
     void blankLinesStayInsideTheSection() {
         String conversation = instructions(InstructionScope.CONVERSATION);

@@ -730,9 +730,7 @@ paths:
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/TaskView'
+                $ref: '#/components/schemas/TaskList'
         4XX:
           description: 요청이 거절됐다
           content:
@@ -894,6 +892,33 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: POST /api/v1/tasks/{taskId}/resume
+  /api/v1/tasks/watch-results/{messageId}/resume:
+    post:
+      tags:
+      - proactive
+      operationId: resumeWatch
+      description: 지켜보기의 새 소식 메시지에서 이어서 한다. 본문은 받지 않는다. 답의 outcome 은 RESUMED, ALREADY_RUNNING 이거나, 처음 부탁이 담긴 메시지가 하나라도 지워져 시작하지 않았으면 REQUEST_GONE 이다
+      parameters:
+      - name: messageId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResumeView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/tasks/watch-results/{messageId}/resume
   /api/v1/tasks/{taskId}/runs:
     get:
       tags:
@@ -1120,9 +1145,54 @@ components:
           nullable: true
           pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?$
           description: 서비스 시간대의 로컬 날짜와 시각이고 오프셋이 없다
+    TaskKind:
+      type: string
+      description: TURN 은 보통 예약 작업, WATCH 는 조건 지켜보기다. 만든 뒤 바뀌지 않는다
+      enum:
+      - TURN
+      - WATCH
+    TaskList:
+      type: object
+      required:
+      - tasks
+      - dailyUsed
+      - dailyLimit
+      properties:
+        tasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/TaskView'
+        dailyUsed:
+          type: integer
+          format: int32
+          description: 켜진 되풀이 작업이 가장 많이 도는 하루의 횟수다. 아침 브리핑은 세지 않는다
+        dailyLimit:
+          type: integer
+          format: int32
+          description: 하루 발화 상한이다
+    WatchCheck:
+      type: object
+      required:
+      - checkedAt
+      - state
+      - blocked
+      properties:
+        checkedAt:
+          type: string
+          format: date-time
+        state:
+          type: string
+          nullable: true
+          description: 그때 본 상태다. 사이트가 막았으면 그 까닭이고, 확인하지 못했으면 null 이다
+        blocked:
+          type: boolean
+          description: 사이트가 막아 멈춘 채다. 사용자만 다시 켠다
     TaskView:
       type: object
       required:
+      - kind
+      - dailyRuns
+      - lastCheck
       - id
       - title
       - agentCode
@@ -1189,9 +1259,24 @@ components:
         createdAt:
           type: string
           format: date-time
+        kind:
+          $ref: '#/components/schemas/TaskKind'
+        dailyRuns:
+          type: integer
+          format: int32
+          nullable: true
+          description: 가장 많이 도는 하루의 횟수다. 한 번 도는 작업은 null 이다
+        lastCheck:
+          description: 지켜보기의 마지막 확인이다. 보통 작업이거나 아직 확인하지 않았으면 null 이다
+          oneOf:
+          - $ref: '#/components/schemas/WatchCheck'
+          - type: string
+            nullable: true
+            enum:
+            - null
         contentHash:
           type: string
-          description: 고칠 수 있는 내용(이름, 지시, 시각, 대화 방식, 놓친 실행, 알림, 모델 단계)의 지문이다. 고칠 때 baseHash 로 돌려보낸다. 실행하거나 멈춰도 바뀌지 않는다
+          description: 고칠 수 있는 내용(이름, 지시, 시각, 대화 방식, 놓친 실행, 알림, 모델 단계, 지켜보기에 저장한 부탁 메시지 번호)의 지문이다. 고칠 때 baseHash 로 돌려보낸다. 실행하거나 멈춰도 바뀌지 않는다
     BriefingRequest:
       type: object
       properties:
@@ -1666,13 +1751,14 @@ components:
       - null
     ResumeOutcome:
       type: string
-      description: 브리핑에서 멈춘 일을 이어 가려 한 결과다
+      description: 브리핑에서 멈춘 일이나 지켜보기 결과를 이어 가려 한 결과다. REQUEST_GONE 은 지켜보기의 처음 부탁이 담긴 메시지가 지워졌거나 읽을 수 없어 시작하지 않은 것이다
       enum:
       - LIVE
       - RESUMED
       - ALREADY_RUNNING
       - STOPPED
       - FINISHED
+      - REQUEST_GONE
     ResumeTargetKind:
       type: string
       description: 대화에서 아직 살아 있는 카드 종류다

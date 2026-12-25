@@ -102,7 +102,7 @@ class MemoryTopicKeyTest {
     @DisplayName("화면에서 받아들인 옛 제안도 key 를 받는다")
     void acceptedProposalGetsKey() {
         Memory proposal = repository.save(Memory.proposed(DAD.id(), "좋아하는 색", "파란색을 좋아한다",
-            new MemoryPlacement("core", MemoryRetrieval.SEARCH), 1L, null, Instant.now()));
+            new MemoryPlacement("core", MemoryRetrieval.SEARCH), 1L, Instant.now()));
 
         memories.accept(DAD, proposal.id());
 

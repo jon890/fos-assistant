@@ -384,6 +384,38 @@ class EvalBundlesTest {
     }
 
 
+    @Test
+    @DisplayName("대화로 답 넘기기 문항은 남은 답을 주는 차례를 문항을 채워도 마지막에 둔다")
+    void keepsRestAnswerTurn() {
+        EvalQuestion question = question(load("classpath:quality/bundles/"), "delegated-ask", "chat-answer-resumes-work");
+        assertThat(EvalBundles.fill(question, Map.of("otherAgentName", "담당")).orElseThrow().turns()).extracting(EvalBundle.EvalTurn::answerRest)
+            .containsExactly(false, false, true);
+    }
+
+
+    @Test
+    @DisplayName("앞 차례가 위임 질문을 기다리지 않으면 남은 답 차례를 둔 묶음을 거절한다")
+    void rejectsRestWithoutQuestion(@TempDir Path bundleDir) throws IOException {
+        Files.writeString(bundleDir.resolve("bad-rest.json"), """
+            {
+              "id": "bad-rest",
+              "title": "남은 답",
+              "pass": {"type": "ratio", "ratio": 1.0},
+              "questions": [{
+                "id": "trip",
+                "tag": "여행",
+                "turns": [{"text":"앞 차례"}, {"text":"네 명", "delegatedAsk":{}, "answerRest":true}],
+                "expect": {"includes":["제주도"]}
+              }]
+            }
+            """);
+
+        assertThatThrownBy(() -> load(bundleDir.toUri().toString()))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("for answerRest");
+    }
+
+
     @ParameterizedTest
     @ValueSource(strings = {"", "{\"text\":\"앞 차례\"},"})
     @DisplayName("첫 글이나 새 대화의 글을 위임 질문에 답하도록 지정하면 묶음을 거절한다")

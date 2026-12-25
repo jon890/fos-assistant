@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.connection.application;
 
+import com.bifos.assistant.connector.connection.application.port.ConnectorRelayConnections;
 import com.bifos.assistant.connector.connection.domain.DetachTarget;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
@@ -18,6 +19,7 @@ public class ConnectorConnectionPurge {
     private final ConnectorConnectionRepository connections;
     private final ConnectorBindingRepository bindings;
     private final HermesConnectorClient connector;
+    private final ConnectorRelayConnections relayConnections;
 
 
     /**
@@ -37,6 +39,7 @@ public class ConnectorConnectionPurge {
             for (DetachTarget target : bindings.findDetachTargets(connectionId)) {
                 connector.unbindConnector(target.profile(), target.connectorId(), target.sandboxOwner());
                 bindings.deleteDetached(target.bindingId());
+                relayConnections.forget(target.bindingId());
             }
             connections.deletePurged(connectionId);
         }

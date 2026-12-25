@@ -1,6 +1,7 @@
 package com.bifos.assistant.chat;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
@@ -49,6 +50,9 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import com.bifos.assistant.model.domain.ModelChoice;
+import com.bifos.assistant.chat.conversation.domain.type.ModelSelectionMode;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -187,6 +191,101 @@ class UnattendedPersonalTurnTest {
 
         assertThat(stub().received()).first().extracting(HermesRunCommand::provider, HermesRunCommand::model)
             .containsExactly(PROVIDER, MODEL);
+    }
+
+
+    @Test
+    @DisplayName("모델을 고른 적 없는 사용자의 예약 turn 과 먼저 살펴보기 turn 은 그룹 기본 범주의 provider 로 제출된다")
+    void unchosenUserRunsOnGroupDefaultProvider() throws InterruptedException {
+        neverChosenWithPersonalGroupDefault();
+        Conversation conversation = conversations.save(Conversation.startedForRoom(member.id(), "", agent.id(), clock.instant()));
+
+        chat.runScheduledTurn(member, conversation.id(), null, "예약 작업", "오늘 할 일을 정리해 줘", null, event -> {
+        });
+        checks.start(member, agent.code(), CheckTrigger.MANUAL);
+        backgroundTasks.awaitIdle(Duration.ofSeconds(20));
+
+        assertThat(stub().received()).hasSize(2).extracting(HermesRunCommand::provider, HermesRunCommand::model)
+            .containsOnly(tuple(PROVIDER, MODEL));
+    }
+
+
+    @Test
+    @DisplayName("고른 적 없는 사용자가 그룹 기본 범주의 대화에서 단계만 바꾸면 그 범주와 새 단계가 대화와 사용자 기본에 남는다")
+    void changingOnlyTierKeepsGroupDefaultCategory() {
+        List<ModelSetting.Stop> tiers = new ArrayList<>(settingStore.read(GROUP_ID).personal().get(CATEGORY).tiers());
+        tiers.set(ModelTier.HIGH.ordinal(), new ModelSetting.Stop(ModelTier.HIGH, null, MODEL, "low"));
+        settingStore.update(GROUP_ID, current -> current.withPersonal(CATEGORY, new ModelSetting.PersonalCategory(true, tiers)));
+        // 새 화면은 지금 범주를 함께 보내고, 범주를 보내지 않는 본문도 지금 범주를 그대로 둔다
+        for (String category : Arrays.asList(CATEGORY, null)) {
+            neverChosenWithPersonalGroupDefault();
+            Conversation conversation = conversations.save(Conversation.startedForRoom(member.id(), "", agent.id(), clock.instant()));
+
+            chat.chooseModelTier(member, conversation.id(), ModelSelectionMode.TIER, ModelTier.HIGH, category);
+
+            assertStored(conversation, CATEGORY, ModelTier.HIGH, ModelTier.HIGH);
+        }
+    }
+
+
+    @Test
+    @DisplayName("고른 적 없는 사용자가 그룹 기본 범주의 대화를 공용으로 바꾸면 공용의 채운 단계가 대화와 사용자 기본에 남고 다음 실행도 공용이다")
+    void switchingToSharedLeavesGroupDefaultCategory() {
+        HermesModelCatalog catalog = new HermesModelCatalog("shared-provider", "shared-model",
+            List.of(new HermesModelCatalog.Provider(PROVIDER, "개인 구독", List.of(MODEL), Map.of()),
+                new HermesModelCatalog.Provider("shared-provider", "공용", List.of("shared-fast"), Map.of())));
+        when(modelClient.readCatalog(anyString(), anyString())).thenReturn(catalog);
+        when(modelClient.readCatalog(anyString(), anyString(), anyBoolean())).thenReturn(catalog);
+        List<ModelSetting.Stop> shared = new ArrayList<>(ModelSetting.emptyTiers());
+        shared.set(ModelTier.INSTANT.ordinal(), new ModelSetting.Stop(ModelTier.INSTANT, "shared-provider", "shared-fast", "low"));
+        settingStore.update(GROUP_ID, current -> current.withTiers(shared, null));
+        neverChosenWithPersonalGroupDefault();
+        Conversation conversation = conversations.save(Conversation.startedForRoom(member.id(), "", agent.id(), clock.instant()));
+
+        chat.chooseModelTier(member, conversation.id(), ModelSelectionMode.TIER, ModelTier.MEDIUM, "");
+
+        assertStored(conversation, null, ModelTier.INSTANT, ModelTier.INSTANT);
+        assertNextRunsUse("shared-provider", "shared-fast");
+    }
+
+
+    @Test
+    @DisplayName("공용 단계가 모두 빈 그룹에서 공용으로 바꾼 사용자는 고른 적 없는 사용자로 돌아가지 않고 다음 대화와 사람 없는 실행도 공용이다")
+    void choosingEmptySharedIsRemembered() {
+        neverChosenWithPersonalGroupDefault();
+        Conversation conversation = conversations.save(Conversation.startedForRoom(member.id(), "", agent.id(), clock.instant()));
+
+        chat.chooseModelTier(member, conversation.id(), ModelSelectionMode.TIER, ModelTier.MEDIUM, "");
+
+        assertStored(conversation, null, null, ModelTier.MEDIUM);
+        assertNextRunsUse("shared-provider", "shared-model");
+    }
+
+
+    private void neverChosenWithPersonalGroupDefault() {
+        transactions.executeWithoutResult(status -> users.updateModelDefault(member.id(), null, null, Instant.now(clock)));
+        settingStore.update(GROUP_ID, current -> current.withGroupDefault(new CategoryChoice(CATEGORY, ModelTier.MEDIUM)));
+    }
+
+
+    private void assertStored(Conversation conversation, String category, ModelTier conversationTier, ModelTier userTier) {
+        Conversation saved = conversations.findById(conversation.id()).orElseThrow();
+        assertThat(saved.modelSelectionMode()).isEqualTo(ModelSelectionMode.TIER);
+        assertThat(saved.modelCategory()).isEqualTo(category);
+        assertThat(saved.modelTier()).isEqualTo(conversationTier);
+        AppUser user = users.findById(member.id()).orElseThrow();
+        assertThat(user.modelDefaultCategory()).isEqualTo(category);
+        assertThat(user.modelDefaultTier()).isEqualTo(userTier.name());
+    }
+
+
+    /** 고르지 않은 다음 대화와 사람 없는 실행이 함께 도는 모델을 본다. */
+    private void assertNextRunsUse(String provider, String model) {
+        Conversation next = conversations.save(Conversation.startedForRoom(member.id(), "", agent.id(), clock.instant()));
+        assertThat(modelTiers.resolve(member, next, agent).choice())
+            .extracting(ModelChoice::provider, ModelChoice::model).containsExactly(provider, model);
+        assertThat(modelTiers.resolveAutomatic(member, null, agent, null).choice())
+            .extracting(ModelChoice::provider, ModelChoice::model).containsExactly(provider, model);
     }
 
 
