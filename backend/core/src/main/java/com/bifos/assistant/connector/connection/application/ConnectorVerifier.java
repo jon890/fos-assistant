@@ -133,6 +133,46 @@ public class ConnectorVerifier {
 
 
     /**
+     * 연결한 계정 자신의 주소다. 확인 도구를 저장한 값으로 불러 {@code file_send.address} 가 가리키는 칸을 읽는다.
+     *
+     * @throws ApiException 확인 도구가 실패했거나 주소를 주지 않았다
+     */
+    public String ownAddress(ConnectorConnection connection, ConnectorManifest manifest) {
+        final CallResult result;
+        try {
+            result = callStored(connection, manifest, manifest.verifyTool());
+        } catch (RuntimeException ex) {
+            warn(STEP_TOOL_CALL, manifest.id(), ex);
+            throw ConnectorErrors.unavailable();
+        }
+        if (!result.ok()) {
+            throw ConnectorErrors.of(result.error());
+        }
+        String address = result.result().path(manifest.fileSend().address()).asString("");
+        if (address.isBlank()) {
+            throw ConnectorErrors.unavailable();
+        }
+        return address;
+    }
+
+
+    /**
+     * 파일 하나를 연결한 계정 자신에게 한 번 보낸다.
+     *
+     * @throws ApiException 보내지 않은 것이 분명하다
+     * @throws com.bifos.assistant.hermes.application.port.ConnectorExecutionUnknown 보냈는지 모른다. 다시 보내지 않는다
+     */
+    public void sendFile(ConnectorConnection connection, ConnectorManifest manifest, String name, String type, byte[] content) {
+        Map<String, String> values = (connection.valuesInBody() ? secrets.open(connection) : Optional.<Map<String, String>>empty())
+            .orElseThrow(ConnectorErrors::unavailable);
+        CallResult result = connector.sendFile(manifest.id(), name, type, content, values, tokenUrl(connection));
+        if (!result.ok()) {
+            throw ConnectorErrors.of(result.error());
+        }
+    }
+
+
+    /**
      * 실행 밖에서 그 연결의 값으로 도구 하나를 부른다. 암호문의 값과 통로 주소를 본문에 넣는다. 암호문이 없는 연결은 부르지 않는다. 보관 파일로
      * 부르던 옛 갈래는 지웠다(docs/features/platform/user-secret-store/design.md 의 「PR3 원격 중계」).
      */

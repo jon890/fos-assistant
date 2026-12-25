@@ -250,6 +250,18 @@ public interface HermesConnectorClient {
     CallResult execute(String profile, String connectorId, String hermesTool, String argsJson);
 
 
+    /**
+     * 사용자의 파일 하나를 연결한 계정 자신에게 한 번 보낸다. 부를 도구는 플러그인의 선언이 정하고 받는 사람은 넘기지 않는다.
+     *
+     * @param tokenUrl 단추 연결의 토큰 통로 주소. 붙여 넣은 연결이면 null
+     * @throws ConnectorExecutionUnknown 보냈는지 알 수 없을 때. 받은 쪽은 다시 보내지 않는다
+     */
+    default CallResult sendFile(
+        String connectorId, String name, String type, byte[] content, Map<String, String> values, String tokenUrl) {
+        return CallResult.failure(ConnectorCallError.UNAVAILABLE);
+    }
+
+
     /** 읽기 전용 금융 준비다. */
     CallResult prepare(String profile, String connectorId, String hermesTool, String argsJson);
 

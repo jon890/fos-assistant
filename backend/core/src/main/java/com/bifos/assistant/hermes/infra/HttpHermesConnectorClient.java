@@ -6,6 +6,7 @@ import static com.bifos.assistant.hermes.infra.DashboardFields.requiredText;
 import static com.bifos.assistant.hermes.infra.DashboardFields.text;
 
 import com.bifos.assistant.hermes.application.dto.PurchaseAnswer;
+import com.bifos.assistant.hermes.application.dto.ConnectorRequestValues;
 import com.bifos.assistant.hermes.application.port.DashboardCallFailed;
 import com.bifos.assistant.hermes.application.port.ConnectorProfileRejected;
 import com.bifos.assistant.hermes.application.port.ConnectorSandboxUnavailable;
@@ -21,8 +22,10 @@ import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.hermes.application.dto.ConnectorToolListing;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -163,6 +166,17 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
         body.set("args", args);
         HermesConnectorBodies.putValues(body, HermesConnectorBodies.lookup(requestValues, profile, connectorId));
         return used(profile, connectorId, HttpHermesConnectorGuard.execute(executeClient, baseUrl, token, connectorId, body));
+    }
+
+
+    @Override
+    public CallResult sendFile(
+        String connectorId, String name, String type, byte[] content, Map<String, String> values, String tokenUrl) {
+        ObjectNode body = MAPPER.createObjectNode();
+        body.putObject("file").put("name", name).put("type", type)
+            .put("content_base64", Base64.getEncoder().encodeToString(content));
+        HermesConnectorBodies.putValues(body, Optional.of(new ConnectorRequestValues(values, tokenUrl)));
+        return HttpHermesConnectorGuard.sendFile(executeClient, baseUrl, token, connectorId, body);
     }
 
 
