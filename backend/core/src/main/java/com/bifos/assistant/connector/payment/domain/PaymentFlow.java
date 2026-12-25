@@ -7,6 +7,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import java.util.function.Function;
 import java.util.stream.Stream;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
@@ -139,8 +140,24 @@ public record PaymentFlow(PaymentKind kind, Scope scope, Instant orderSince, Pay
      * 안내에 넣을 상품 이름이다. 비서가 화면에서 읽은 바깥 글이라, 서버 문장이나 지시로 읽히지 않게 따옴표와 괄호, 줄바꿈을 빼고 길이를 자른다. 읽지 못했으면 비어 있다.
      */
     public Optional<String> productName() {
-        return Stream.of(sheet, orderSheet).filter(Objects::nonNull).filter(PaymentSheet::hasProduct)
-            .map(found -> NOT_IN_NAME.matcher(found.product()).replaceAll(" ").strip()).filter(name -> !name.isEmpty()).findFirst()
+        return named(PaymentSheet::product);
+    }
+
+
+    /** 안내에 넣을 사이트 이름이다. 상품 이름과 같은 바깥 글이라 같게 다듬는다. */
+    public Optional<String> siteName() {
+        return named(PaymentSheet::siteName);
+    }
+
+
+    public Optional<Long> amountKrw() {
+        return Stream.of(sheet, orderSheet).filter(Objects::nonNull).map(PaymentSheet::amountKrw).filter(Objects::nonNull).findFirst();
+    }
+
+
+    private Optional<String> named(Function<PaymentSheet, String> value) {
+        return Stream.of(sheet, orderSheet).filter(Objects::nonNull).map(value).filter(Objects::nonNull)
+            .map(found -> NOT_IN_NAME.matcher(found).replaceAll(" ").strip()).filter(name -> !name.isEmpty()).findFirst()
             .map(name -> name.codePointCount(0, name.length()) > MAX_PRODUCT_NAME
                 ? name.substring(0, name.offsetByCodePoints(0, MAX_PRODUCT_NAME)).strip() + "…" : name);
     }
