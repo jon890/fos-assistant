@@ -1,7 +1,6 @@
 package com.bifos.assistant.runtime.domain;
 
 import java.util.ArrayList;
-import java.util.Base64;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -53,9 +52,6 @@ public final class ToolDetailRedactor {
     /** 실패한 도구 호출의 가린 인자 글자 상한이다. 원인을 보려면 {@link #DETAIL_LIMIT} 보다 길어야 해 따로 둔다. */
     public static final int FAILED_ARGUMENTS_LIMIT = 2_000;
 
-    /** 식별자를 번호표로 바꾸지 않고 남기라는 표식이다. 같은 객체인지로 견준다. */
-    private static final Map<String, String> KEEP_IDENTIFIERS = new LinkedHashMap<>();
-
     private static final int INPUT_LIMIT = 65_536;
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
@@ -63,24 +59,6 @@ public final class ToolDetailRedactor {
     private static final ObjectReader STRICT_READER = MAPPER.readerFor(JsonNode.class)
         .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
 
-    private static final Pattern UUID = Pattern.compile("(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
-    private static final Pattern JWT = Pattern.compile("(?<![A-Za-z0-9_-])([A-Za-z0-9_-]+)\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+(?![A-Za-z0-9_-])");
-    /** 서비스가 정한 접두사로 비밀이라고 알 수 있는 key 다. 식별자로 선언한 칸에서도 가린다(ADR-089). */
-    private static final String PREFIXED_SECRET = "(?i)(?:sk-|gh[pousr]_|github_pat_|xox[a-z]*-|AIza)[A-Za-z0-9_-]+";
-
-    /** 식별자 칸의 값이 알려진 접두사의 key 로 시작하는가. 값 중간의 {@code sk-} 같은 글자는 식별자의 일부다. */
-    private static final Pattern PREFIXED = Pattern.compile("^" + PREFIXED_SECRET);
-
-    private static final Pattern WEB_URL = Pattern.compile("(?i)(?<![\\w/:?&=%@#.+-])https?://[^\\s<>\"'`「」]+");
-    private static final Pattern GITHUB_PATH = Pattern.compile(
-        "(?i)https?://(?:github\\.com|raw\\.githubusercontent\\.com|gist\\.github\\.com|api\\.github\\.com)(/[^?#\\\\()]*)(?=[?#]|\\)*$)");
-    private static final Pattern COMMIT_SEGMENT = Pattern.compile("(?<=/)(?:[A-Fa-f0-9]{40}|[A-Fa-f0-9]{64})(?=/|$)");
-
-    private static final Pattern TOKEN = Pattern.compile("(?i)Bearer\\s+[^\\s\"'`,;<>}\\]]+"
-        + "|" + PREFIXED_SECRET
-        + "|(?<![A-Za-z0-9])[A-Fa-f0-9]{32,}(?![A-Za-z0-9])"
-        + "|(?<![A-Za-z0-9_+/=-])[A-Za-z0-9+/]{32,}={0,2}(?![A-Za-z0-9_+/=-])"
-        + "|(?<![A-Za-z0-9_+/=-])[A-Za-z0-9_-]{32,}={0,2}(?![A-Za-z0-9_+/=-])");
     private static final Pattern ASSIGNMENT = Pattern.compile("(?i)([\"']?[A-Za-z][A-Za-z0-9_-]*[\"']?\\s*[:=]\\s*)"
         + "(\"[^\"\\\\]*+(?:\\\\.[^\"\\\\]*+)*+\"|'[^'\\\\]*+(?:\\\\.[^'\\\\]*+)*+'|[^\\s,;}&]+)");
     /** 식별자로 선언한 칸에서 길이 규칙을 면제받는 값의 모양이다(ADR-089). */
@@ -343,7 +321,7 @@ public final class ToolDetailRedactor {
                 JsonNode value = hide
                     ? MAPPER.getNodeFactory().stringNode(HIDDEN)
                     : redactFailedJson(entry.getValue(), identifiers, depth);
-                result.set(redactText(key, identifiers), value);
+                result.set(SecretTokenShapes.redactText(key, identifiers), value);
             });
             return result;
         }
@@ -382,7 +360,7 @@ public final class ToolDetailRedactor {
                 // JSON 이 아닌 글이다. 아래에서 글로 본다.
             }
         }
-        return redactFailedAssignments(redactText(text, identifiers), identifiers, depth);
+        return redactFailedAssignments(SecretTokenShapes.redactText(text, identifiers), identifiers, depth);
     }
 
 
@@ -570,16 +548,16 @@ public final class ToolDetailRedactor {
     /** 승인 카드의 인자를 가린다. 식별자 선언은 맨 위 객체의 칸에만 쓴다. */
     private static String redactArgumentsContent(String argsJson, Set<String> declared) {
         if (declared.isEmpty()) {
-            return redactContent(argsJson, KEEP_IDENTIFIERS);
+            return redactContent(argsJson, SecretTokenShapes.KEEP_IDENTIFIERS);
         }
         String stripped = argsJson.stripLeading();
         if (!stripped.startsWith("{")) {
-            return redactContent(argsJson, KEEP_IDENTIFIERS);
+            return redactContent(argsJson, SecretTokenShapes.KEEP_IDENTIFIERS);
         }
         try {
             JsonNode node = MAPPER.readTree(argsJson);
             if (!node.isObject()) {
-                return redactContent(argsJson, KEEP_IDENTIFIERS);
+                return redactContent(argsJson, SecretTokenShapes.KEEP_IDENTIFIERS);
             }
             ObjectNode result = MAPPER.createObjectNode();
             node.properties().forEach(entry -> {
@@ -589,8 +567,8 @@ public final class ToolDetailRedactor {
                     ? redactIdentifier(value)
                     : SecretKeyNames.isSecretKey(key)
                         ? MAPPER.getNodeFactory().stringNode(HIDDEN)
-                        : redactJson(value, KEEP_IDENTIFIERS);
-                result.set(redactText(key, KEEP_IDENTIFIERS), redacted);
+                        : redactJson(value, SecretTokenShapes.KEEP_IDENTIFIERS);
+                result.set(SecretTokenShapes.redactText(key, SecretTokenShapes.KEEP_IDENTIFIERS), redacted);
             });
             return MAPPER.writeValueAsString(result);
         } catch (JacksonException ex) {
@@ -624,7 +602,7 @@ public final class ToolDetailRedactor {
             value.forEach(item -> result.add(redactIdentifier(item)));
             return result;
         }
-        return PREFIXED.matcher(value.asString()).find()
+        return SecretTokenShapes.PREFIXED.matcher(value.asString()).find()
             ? MAPPER.getNodeFactory().stringNode(HIDDEN)
             : value;
     }
@@ -635,7 +613,7 @@ public final class ToolDetailRedactor {
      * UUID 는 바꾸지 않는다.
      */
     public static String redactPlain(String text) {
-        return text == null ? null : redactAssignments(redactText(text, KEEP_IDENTIFIERS));
+        return text == null ? null : redactAssignments(SecretTokenShapes.redactText(text, SecretTokenShapes.KEEP_IDENTIFIERS));
     }
 
 
@@ -667,7 +645,7 @@ public final class ToolDetailRedactor {
                 return HIDDEN;
             }
         }
-        return redactAssignments(redactText(detail, identifiers), secretKey);
+        return redactAssignments(SecretTokenShapes.redactText(detail, identifiers), secretKey);
     }
 
 
@@ -683,7 +661,7 @@ public final class ToolDetailRedactor {
                 JsonNode value = secretKey.test(entry.getKey())
                     ? MAPPER.getNodeFactory().stringNode(HIDDEN)
                     : redactJson(entry.getValue(), identifiers, secretKey);
-                result.set(redactText(entry.getKey(), identifiers), value);
+                result.set(SecretTokenShapes.redactText(entry.getKey(), identifiers), value);
             });
             return result;
         }
@@ -693,7 +671,7 @@ public final class ToolDetailRedactor {
             return result;
         }
         if (node.isString()) {
-            return MAPPER.getNodeFactory().stringNode(redactAssignments(redactText(node.asText(), identifiers), secretKey));
+            return MAPPER.getNodeFactory().stringNode(redactAssignments(SecretTokenShapes.redactText(node.asText(), identifiers), secretKey));
         }
         return node;
     }
@@ -724,86 +702,4 @@ public final class ToolDetailRedactor {
         });
     }
 
-
-    private static String redactText(String text, Map<String, String> identifiers) {
-        // UUID 를 가리거나 글을 나누기 전에 원문에서 URL 경계를 확인한다.
-        String tokenInput = maskGithubCommitHashes(text);
-        if (identifiers == KEEP_IDENTIFIERS) {
-            // UUID 는 긴 토큰 모양에도 걸린다. UUID 사이의 글에서만 토큰을 가린다.
-            StringBuilder kept = new StringBuilder();
-            Matcher uuids = UUID.matcher(text);
-            int from = 0;
-            while (uuids.find()) {
-                kept.append(redactTokens(text.substring(from, uuids.start()), tokenInput.substring(from, uuids.start())))
-                    .append(uuids.group());
-                from = uuids.end();
-            }
-            return kept.append(redactTokens(text.substring(from), tokenInput.substring(from))).toString();
-        }
-        String withoutUuids = redactUuids(text, identifiers);
-        String maskedWithoutUuids = text.equals(tokenInput) ? withoutUuids : redactUuids(tokenInput, identifiers);
-        return redactTokens(withoutUuids, maskedWithoutUuids);
-    }
-
-
-    private static String redactUuids(String text, Map<String, String> identifiers) {
-        return UUID.matcher(text).replaceAll(match -> {
-            String key = match.group().toLowerCase(Locale.ROOT);
-            String label = identifiers.computeIfAbsent(key, ignored -> "[항목 " + (identifiers.size() + 1) + "]");
-            return Matcher.quoteReplacement(label);
-        });
-    }
-
-
-    private static boolean hasJwtHeader(String encodedHeader) {
-        try {
-            JsonNode header = MAPPER.readTree(Base64.getUrlDecoder().decode(encodedHeader));
-            return header != null && header.isObject() && header.has("alg");
-        } catch (IllegalArgumentException | JacksonException ex) {
-            // 도메인과 날짜를 JWT로 오인하지 않는다.
-            return false;
-        }
-    }
-
-
-    private static String maskGithubCommitHashes(String text) {
-        StringBuilder tokenInput = new StringBuilder(text);
-        Matcher urls = WEB_URL.matcher(text);
-        while (urls.find()) {
-            Matcher path = GITHUB_PATH.matcher(urls.group());
-            if (!path.lookingAt()) {
-                continue;
-            }
-            Matcher commits = COMMIT_SEGMENT.matcher(path.group(1));
-            while (commits.find()) {
-                int start = urls.start() + path.start(1) + commits.start();
-                int end = start + commits.group().length();
-                // 길이 규칙에서만 해시를 빼고, Bearer 검사와 결과를 자르는 위치는 유지한다.
-                tokenInput.replace(start, end, "!".repeat(end - start));
-            }
-        }
-        return tokenInput.toString();
-    }
-
-
-    private static String redactTokens(String text, String tokenInput) {
-        StringBuilder masked = new StringBuilder(tokenInput);
-        String original = JWT.matcher(text).replaceAll(match -> {
-            if (!hasJwtHeader(match.group(1))) {
-                return Matcher.quoteReplacement(match.group());
-            }
-            // 원문에서 판정한 JWT 를 같은 범위에서 치환해 두 글의 토큰 위치를 맞춘다.
-            int offset = masked.length() - text.length();
-            masked.replace(match.start() + offset, match.end() + offset, HIDDEN);
-            return HIDDEN;
-        });
-        Matcher tokens = TOKEN.matcher(masked);
-        StringBuilder result = new StringBuilder();
-        int from = 0;
-        while (tokens.find()) {
-            result.append(original, from, tokens.start()).append(HIDDEN);
-            from = tokens.end();
-        }
-        return result.append(original, from, original.length()).toString();
-    }
 }
