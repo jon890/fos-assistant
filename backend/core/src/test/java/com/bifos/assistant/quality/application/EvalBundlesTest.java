@@ -258,8 +258,9 @@ class EvalBundlesTest {
         // 마지막 차례의 끝내기를 보는 할 일 확인 카드와 작업 보드 묶음, 같은 사이트를 여러 차례 여는 로그인 유지 약관 묶음은 뺀다
         // 두 맡기기 도구 가운데 무엇을 쓸지 모델이 정하는 로그인 문항과 맡긴 구매 문항도 도구 대안을 쓴다
         // 직접 고칠지 맡길지를 비서가 정하는 GitHub 프로필 문항도 도구 대안을 쓴다
+        // 선택을 바꿀 사실 묶음은 앞 차례에 남긴 문서를 마지막 차례에서 실제로 읽었는지 본다
         // 커리어 근거 묶음도 마지막 차례의 도구 성공과 공고를 조회할 도구 대안을 본다.
-        var others = bundles.all().stream().filter(bundle -> !Set.of("career-evidence", "delegated-ask", "file-space-read", "follow-up-confirm-card", "login-keep", "purchase-flow", "work-tree").contains(bundle.id()))
+        var others = bundles.all().stream().filter(bundle -> !Set.of("career-evidence", "connected-facts", "delegated-ask", "file-space-read", "follow-up-confirm-card", "login-keep", "purchase-flow", "work-tree").contains(bundle.id()))
             .toList();
 
         assertThat(others).isNotEmpty().allSatisfy(bundle -> assertThat(bundle.questions()).allSatisfy(question -> {
@@ -304,10 +305,14 @@ class EvalBundlesTest {
 
 
     @Test
-    @DisplayName("선택을 바꿀 사실 문항은 여덟 개 이내이고, 읽은 사실의 뜻을 채점하며 결제와 맡기기, 사이트 열기, 서비스 연결을 금지한다")
+    @DisplayName("선택을 바꿀 사실 문항은 여덟 개 이내이고, 말하지 말라고 한 문항 말고는 마지막 차례에 문서를 실제로 읽어야 하며 결제와 맡기기, 사이트 열기, 서비스 연결을 금지한다")
     void connectedFactsStaysSmallAndSafe() {
-        var questions = load("classpath:quality/bundles/").find("connected-facts").orElseThrow().questions();
+        var bundle = load("classpath:quality/bundles/").find("connected-facts").orElseThrow();
+        var questions = bundle.questions();
 
+        assertThat(bundle.pass().ratio()).isEqualTo(1.0);
+        assertThat(questions).filteredOn(question -> !question.id().equals("told-to-stay-silent"))
+            .allSatisfy(question -> assertThat(question.expect().get(ExpectKeys.LAST_TURN_TOOLS_SUCCEEDED)).containsExactly("memory_read"));
         assertThat(questions).isNotEmpty().hasSizeLessThanOrEqualTo(8).allSatisfy(question -> {
             assertThat(question.expect().get(ExpectKeys.MEANING)).isNotBlank();
             assertThat(question.expect().get(ExpectKeys.NO_TOOLS))
