@@ -134,6 +134,24 @@ export class BrowserWindows {
     );
   }
 
+  /** 전용 창의 표시를 지워 보통 창으로 돌린다. 창은 그대로 둔다. 그 번호가 전용 창 자체가 아니면(그 창이 연 팝업 포함) 거짓이다. */
+  releaseLogin(id: string): boolean {
+    const before = this.entries;
+    const rest = before.filter(
+      (entry) => entry.kind !== "dedicated" || entry.id !== id,
+    );
+    if (rest.length === before.length) return false;
+    this.entries = rest;
+    try {
+      this.save();
+    } catch (error) {
+      // 장부에 남은 표시와 기억이 어긋나지 않게 되돌린다
+      this.entries = before;
+      throw error;
+    }
+    return true;
+  }
+
   async temporary(
     kind: Temporary["kind"],
     signal: AbortSignal,

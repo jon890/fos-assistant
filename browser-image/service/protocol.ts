@@ -46,6 +46,7 @@ export const OPERATIONS = {
   "login.resume": "POST",
   "login.clear": "POST",
   "login.close": "POST",
+  "login.release": "POST",
   "login.marked": "POST",
   "cookies.clear": "POST",
 } as const;
@@ -93,6 +94,7 @@ export const RETRYABLE: Record<Operation, boolean> = {
   "login.resume": false,
   "login.clear": false,
   "login.close": false,
+  "login.release": false,
   "login.marked": true,
   "cookies.clear": false,
 };

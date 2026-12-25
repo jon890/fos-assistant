@@ -49,6 +49,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -82,6 +83,8 @@ class SimpleAuthsTest {
     private final SavedIdentities identities = mock(SavedIdentities.class);
     private final SavedLoginWorkLogs workLogs = mock(SavedLoginWorkLogs.class);
     private final AtomicInteger released = new AtomicInteger();
+    /** 인증 창을 작업 창으로 돌릴 때마다 그때까지 잠금을 놓은 횟수다. */
+    private final List<Integer> releasedAtHandOver = new ArrayList<>();
     private Instant now = Instant.parse("2026-12-10T00:00:00Z");
     private final Clock clock = new Clock() {
         @Override
@@ -119,6 +122,10 @@ class SimpleAuthsTest {
             .thenReturn(Optional.of(new SimpleAuthRequested(1001, "https://" + HOST + "/simple", "F1", false)));
         when(screens.watch(eq(browser(OWNER)), any(), eq(plan), any())).thenReturn(SimpleAuthWatch.WAITING);
         when(screens.clearAndClose(eq(browser(OWNER)), any())).thenReturn(true);
+        when(screens.handOver(eq(browser(OWNER)), any())).thenAnswer(call -> {
+            releasedAtHandOver.add(released.get());
+            return true;
+        });
         when(identities.target(OWNER, SITE)).thenReturn(Optional.empty());
         when(identities.reserveAttempt(OWNER, SITE, BrowserRelogin.MAX_ATTEMPTS)).thenReturn(true);
         when(identities.save(eq(OWNER), eq(SITE), any(), any(), any())).thenReturn(SaveOutcome.SAVED);
@@ -255,6 +262,52 @@ class SimpleAuthsTest {
         assertThat(released.get()).as("비서가 읽게 잠금을 놓는다").isEqualTo(1);
         verify(screens).request(any(), any(), any(), any(), any());
         verify(events, never()).publishEvent(any(Object.class));
+    }
+
+
+    @Test
+    @DisplayName("인증이 끝나면 그 창을 작업 창으로 돌린 다음에 잠금을 놓고, 돌리지 못하거나 던져도 잠금은 한 번 놓는다")
+    void handsOverBeforeReleasing() {
+        submit(full());
+        when(screens.watch(eq(browser(OWNER)), any(), eq(plan), any())).thenReturn(SimpleAuthWatch.DONE);
+        assertThat(view().step()).isEqualTo(Step.DONE);
+        assertThat(releasedAtHandOver).as("돌리는 동안에는 잠금을 쥐고 있다").containsExactly(0);
+        assertThat(released.get()).isEqualTo(1);
+
+        for (int failed = 0; failed < 2; failed++) {
+            UUID next = UUID.randomUUID();
+            if (failed == 0) {
+                when(screens.handOver(eq(browser(OWNER)), any())).thenReturn(false);
+            } else {
+                when(screens.handOver(eq(browser(OWNER)), any())).thenThrow(new IllegalStateException("lost"));
+            }
+            auths.submit(browser(OWNER), next, SITE, plan, STUCK, full(), null);
+            assertThat(auths.view(browser(OWNER), next, SITE, plan).step()).isEqualTo(Step.DONE);
+            assertThat(released.get()).isEqualTo(2 + failed);
+        }
+    }
+
+
+    @Test
+    @DisplayName("승인을 받지 못했거나 사람이 그만뒀거나 요청이 갔는지 모르면 인증 창을 작업 창으로 돌리지 않는다")
+    void keepsLoginMarkUnlessDone() {
+        submit(full());
+        now = now.plus(Duration.ofMinutes(5)).plusSeconds(1);
+        assertThat(view().step()).isEqualTo(Step.EXPIRED);
+
+        UUID stopped = UUID.randomUUID();
+        auths.submit(browser(OWNER), stopped, SITE, plan, STUCK, full(), null);
+        auths.end(stopped, false);
+
+        when(screens.request(eq(browser(OWNER)), any(), eq(plan), anyString(), any()))
+            .thenReturn(Optional.of(new SimpleAuthRequested(1001, "https://" + HOST + "/simple", "F1", true)));
+        when(screens.watch(eq(browser(OWNER)), any(), eq(plan), any())).thenReturn(SimpleAuthWatch.DONE);
+        UUID unsure = UUID.randomUUID();
+        auths.submit(browser(OWNER), unsure, SITE, plan, STUCK, full(), null);
+        assertThat(auths.view(browser(OWNER), unsure, SITE, plan).notice()).isEqualTo("unsure");
+
+        verify(screens, never()).handOver(any(), any());
+        assertThat(released.get()).isEqualTo(3);
     }
 
 

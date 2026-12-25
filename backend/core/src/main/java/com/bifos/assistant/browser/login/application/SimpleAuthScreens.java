@@ -376,6 +376,23 @@ public class SimpleAuthScreens {
     }
 
 
+    /**
+     * 인증이 끝난 창을 비서가 이어 쓸 작업 창으로 돌린다({@code login.release}). 서비스가 그 창의 모든 문서에 넣은 값이 없는 것을 확인했을 때만 전용 창의 표시를 지운다.
+     * 확인하지 못하면 표시가 남아, 그 창에서 다음 간편인증을 청할 때 사람에게 넘긴다. 던지지 않는다. 잠금은 부르는 쪽이 이 호출 뒤에 놓는다.
+     *
+     * @return 표시를 지웠는가
+     */
+    public boolean handOver(BrowserKey browserKey, LoginTab tab) {
+        try {
+            return driver.onService(browserKey, target -> service.call(target, BrowserLoginLink.Action.RELEASE, Map.of("tabId", tab.tab(), "purpose", "auth"))
+                .path("released").asBoolean(false)).orElse(false);
+        } catch (RuntimeException ex) {
+            log.info("simple auth tab keeps login mark cause={}", FailureCause.trace(ex));
+            return false;
+        }
+    }
+
+
     /** 인증 창을 판정 때의 호스트로 읽는다. 최상위와 출처가 같은 문서만 읽는다. */
     private LoginServiceScreen read(Target target, LoginTab tab, SimpleAuthPlan plan) {
         return reads.readAt(target, tab.tab(), "auth", plan.host(), List.of(), List.of(), BrowserScreenLink.LOGIN);

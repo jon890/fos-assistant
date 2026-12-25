@@ -412,7 +412,7 @@ public class SimpleAuths {
 
 
     /**
-     * 간편인증을 마쳤다. 카드에서 받은 값이 있으면 저장하고, 인증 탭은 남긴 채 잠금만 놓는다. 요청이 갔는지 몰랐으면 화면이 넘어간 것만으로 마쳤다고 보지
+     * 간편인증을 마쳤다. 카드에서 받은 값이 있으면 저장하고, 인증 탭은 비서가 이어 쓸 작업 창으로 돌린 뒤 잠금을 놓는다. 요청이 갔는지 몰랐으면 화면이 넘어간 것만으로 마쳤다고 보지
      * 않는다. 값을 저장하지 않고 탭을 남겨 이어 가는 비서가 화면을 읽고 판단한다.
      */
     private void finish(Entry entry) {
@@ -438,7 +438,7 @@ public class SimpleAuths {
             entry.wipe();
             entry.notice = outcome == null ? null : outcome.notice().orElse(null);
             recordEnd(entry, WorkLogResult.DONE);
-            release(entry.browserKey, entry.tab, false);
+            handOver(entry);
             entry.tab = null;
         }
         log.info("simple auth finished site={} outcome={}", entry.site, outcome);
@@ -554,6 +554,23 @@ public class SimpleAuths {
             tab.release().close();
         }
         return closed;
+    }
+
+
+    /**
+     * 인증이 끝난 것을 확인한 창을 비서에게 넘긴다. 전용 창의 표시를 지운 다음에 잠금을 놓아, 비서의 읽기가 그 사이에 끼지 않게 한다. 표시를 지우지 못해도 잠금은
+     * 놓는다. 비서가 그 창의 화면은 읽을 수 있고, 다음 간편인증만 사람에게 넘어간다.
+     */
+    private void handOver(Entry entry) {
+        try {
+            if (!screens.handOver(entry.browserKey, entry.tab)) {
+                log.info("simple auth tab not handed over site={}", entry.site);
+            }
+        } catch (RuntimeException ex) {
+            log.warn("simple auth tab hand over failed kind={}", ex.getClass().getSimpleName());
+        } finally {
+            entry.tab.release().close();
+        }
     }
 
 

@@ -44,7 +44,6 @@ class BrowserTurnRequestsTest {
     @Test
     @DisplayName("사람이 쥔 동안 하위 작업은 멈추라는 글을, 대화의 답은 기다리라는 글을 받는다")
 
-
     void humanReasonTexts() {
         when(turns.request(anyLong(), anyString(), any(), anyBoolean())).thenReturn(BrowserTurnAnswer.refused(BrowserTurnReason.HUMAN, 0));
 

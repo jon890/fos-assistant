@@ -22,6 +22,7 @@ public interface BrowserLoginLink {
         RESUME,
         CLEAR,
         CLOSE,
+        RELEASE,
         MARKED
     }
 
