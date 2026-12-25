@@ -20,6 +20,9 @@ import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.lock.application.BrowserTurnSeats;
+import com.bifos.assistant.browser.lock.application.BrowserTurns;
+import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
+import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwner;
 import com.bifos.assistant.shared.concurrent.VirtualThreadBackgroundTasks;
 import com.bifos.assistant.shared.config.LiveProperties;
@@ -152,6 +155,15 @@ class BrowserGiveBackFlowTest {
 
     @Autowired
     BrowserTurnSeats turnSeats;
+
+    @Autowired
+    BrowserTurns browserTurns;
+
+    @Autowired
+    PaymentHandoffs paymentHandoffs;
+
+    @Autowired
+    ConnectorHandoffRepository handoffs;
 
     @Autowired
     TrackingBackgroundTasks background;
@@ -504,6 +516,29 @@ class BrowserGiveBackFlowTest {
         handovers.giveBack(owner.id(), null);
 
         assertOtherConversationTakesTurn();
+    }
+
+
+    @Test
+    @DisplayName("답이 도는 중에 주문서 카드를 그만두면 그 답이 도는 동안은 차례를 지키고, 답이 끝나면 이어 갈 일이 없으므로 다음 구매가 바로 차례를 받는다")
+    void stoppedOrderSheetReleasesTurnWhenAnswerEnds() {
+        AgentExecution buying = McpCallSigner.running(executions, agents, owner.id(), conversation.id(), PROFILE, "fos-" + UUID.randomUUID());
+        assertThat(turnRequests.request(buying).granted()).isTrue();
+        var opened = paymentHandoffs.open(owner.id(), buying.id(), "TAB7", PaymentHandoffs.Stage.ORDER_SHEET,
+            new PaymentHandoffs.Order("가게", "두유", List.of(), 1, 1000L));
+        assertThat(opened.opened()).isTrue();
+        assertThat(turnRequests.request(buying).reason()).isEqualTo(BrowserTurnReason.HANDED);
+        UUID sheet = handoffs.findOpen(conversation.id(), owner.id()).getFirst().publicId();
+
+        assertThat(buttons.close(user(), conversation.id(), sheet, HandoffCloseOutcome.STOP)).isEqualTo(HandoffCloseResult.STOPPED);
+
+        Conversation elsewhere = conversations.save(Conversation.startedForRoom(owner.id(), TITLE, agent.id(), now.minus(Duration.ofHours(1))));
+        AgentExecution next = McpCallSigner.running(executions, agents, owner.id(), elsewhere.id(), PROFILE, "fos-" + UUID.randomUUID());
+        assertThat(turnRequests.request(next).granted()).as("답이 아직 돈다").isFalse();
+        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", buying.id());
+        // 답이 끝나면 대화의 turn 이 닫히며 줄을 다시 본다
+        browserTurns.refresh(owner.id());
+        assertThat(turnRequests.request(next).granted()).as("답이 끝났다").isTrue();
     }
 
 
