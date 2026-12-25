@@ -408,16 +408,23 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         }
         boolean received = readNotices.received(caller);
         body.put("notice", resources.text(received ? BrowserToolText.NOTICE_PAGE_AGAIN : BrowserToolText.NOTICE_PAGE));
-        String result = JSON.writeValueAsString(McpBrowserActPlan.withDialogs(resources, body, screen.dialogs()));
-        int over = JSON.writeValueAsString(result).length() - DELIVERED_MAX;
-        if (over > 0) {
-            links.shortened(over).putElements(body);
-            result = JSON.writeValueAsString(McpBrowserActPlan.withDialogs(resources, body, screen.dialogs()));
-        }
+        String result = fitted(body, links, screen);
         if (!received && JSON.writeValueAsString(result).length() <= DELIVERED_MAX) {
             readNotices.gave(caller);
         }
         return McpToolService.success(result);
+    }
+
+
+    /** 읽기 결과를 글로 만든다. Hermes 가 미리보기로 바꿀 만큼 길면 주소부터 뺀다. */
+    private String fitted(Map<String, Object> body, PageLinks links, ScreenRead screen) {
+        String result = JSON.writeValueAsString(McpBrowserActPlan.withDialogs(resources, body, screen.dialogs()));
+        int over = JSON.writeValueAsString(result).length() - DELIVERED_MAX;
+        if (over <= 0) {
+            return result;
+        }
+        links.shortened(over).putElements(body);
+        return JSON.writeValueAsString(McpBrowserActPlan.withDialogs(resources, body, screen.dialogs()));
     }
 
 

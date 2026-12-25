@@ -21,13 +21,13 @@ import java.util.Set;
  */
 public record PageLinks(List<Map<String, Object>> elements, boolean truncated, List<Object> chosen) {
 
+
     public static final String URL = "url";
     public static final String URL_WITHHELD = "url_withheld";
     /** 한 번 읽을 때 주는 주소 수의 상한이다. */
     static final int MAX_LINKS = 60;
     /** 주소를 뺐다는 표시({@code links_truncated})가 결과에서 차지하는 글자 수보다 크게 잡은 값이다. */
     private static final int TRUNCATED_CHARS = 40;
-
 
     /**
      * @param shown 모델에 줄 요소. {@link PageRead#modelElements} 의 결과다
