@@ -80,8 +80,9 @@ export async function resumePaymentFollowUp(
 export type FollowUpStart = components["schemas"]["FollowUpStartView"];
 
 /**
- * 시작 글이 있는 할 일의 「지금 하기」 다. 서버가 저장한 글을 기본 대화에 한 번만 넣고 그 대화를 알려 준다. 이미 시작했어도 같은 모양으로
- * 답한다(card-statement 설계 「두 번 누르기 막기」). 할 일은 바뀌지 않아 변경 사건을 내지 않는다.
+ * 시작 글이 있는 할 일의 「지금 하기」 와 제안의 「지금 바로 진행하기」 다. 서버가 저장한 글을 기본 대화에 한 번만 넣고 그 대화를 알려 준다. 이미 시작했어도 같은 모양으로
+ * 답한다(card-statement 설계 「두 번 누르기 막기」). 챙기는 할 일은 바뀌지 않아 변경 사건을 내지 않는다. 제안은
+ * 받아들인 할 일이 되므로 카드가 그 대화로 옮긴 뒤 사건을 낸다.
  */
 export function startFollowUp(
   id: string,
