@@ -28,15 +28,32 @@ function readPool(paths: OrderPaths) {
   );
 }
 
-/** 수집한 공고의 번호, 회사, 제목 목록과 고른 순서를 쓸 틀을 만들고 공고 수를 돌려준다. */
-export function writePostingOrderTemplate(paths: OrderPaths): number {
+type ListAnalyzable = (
+  postings: z.infer<typeof postingCandidatePoolSchema>["candidates"],
+) => Promise<string[]>;
+
+/**
+ * 볼 수 있는 공고의 번호, 회사, 제목 목록과 고른 순서를 쓸 틀을 만든다.
+ *
+ * 이미 분석한 공고처럼 골라도 새로 분석하지 않을 공고는 목록에서 뺀다.
+ * 번호는 수집한 순서라 뺀 자리의 번호는 건너뛴다.
+ */
+export async function writePostingOrderTemplate(
+  paths: OrderPaths,
+  listAnalyzable: ListAnalyzable = async (postings) =>
+    postings.map((posting) => posting.id),
+): Promise<{ totalCount: number; listedCount: number }> {
   const pool = readPool(paths);
+  const analyzable = new Set(await listAnalyzable(pool.candidates));
   const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
-  const lines = pool.candidates.map(
-    (posting, index) =>
-      `${index + 1} | ${oneLine(posting.company)} | ${oneLine(posting.title)}`,
+  const lines = pool.candidates.flatMap((posting, index) =>
+    analyzable.has(posting.id)
+      ? [
+          `${index + 1} | ${oneLine(posting.company)} | ${oneLine(posting.title)}\n`,
+        ]
+      : [],
   );
-  writeFileSync(paths.postingList, `${lines.join("\n")}\n`, "utf8");
+  writeFileSync(paths.postingList, lines.join(""), "utf8");
   const template: z.infer<typeof postingOrderSchema> = {
     schemaVersion: 1,
     collectionRunId: pool.collectionRunId,
@@ -47,7 +64,7 @@ export function writePostingOrderTemplate(paths: OrderPaths): number {
     `${JSON.stringify(template, null, 2)}\n`,
     "utf8",
   );
-  return pool.candidates.length;
+  return { totalCount: pool.candidates.length, listedCount: lines.length };
 }
 
 export function removePostingOrder(paths: OrderPaths): void {

@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import type { PostingCandidate } from "../lib/career-store/positions/posting-candidate.ts";
 import {
   copyFileSync,
   existsSync,
@@ -103,6 +104,11 @@ export type PositionRunOperations = {
     inputs: CandidateContextInputs,
   ): Promise<CandidateContextSummary>;
   collect(paths: RunDirectoryPaths): Promise<number>;
+  /** 이번 기준으로 새로 분석할 수 있는 공고의 후보 id 를 고른다. 없으면 모든 공고를 목록에 둔다. */
+  listAnalyzable?(
+    postings: PostingCandidate[],
+    candidateContextVersion: string,
+  ): Promise<string[]>;
   prepare(
     paths: RunDirectoryPaths,
     candidateContextVersion: string,
@@ -265,6 +271,12 @@ export const defaultOperations: PositionRunOperations = {
       includeTossArticles: false,
       maxFailedSources: DEFAULT_MAX_FAILED_SOURCES,
     });
+  },
+  listAnalyzable(postings, candidateContextVersion) {
+    return createPositionStore().listAnalyzableCandidateIds(
+      postings,
+      candidateContextVersion,
+    );
   },
   async prepare(paths, candidateContextVersion) {
     return preparePositionAnalysis(
@@ -545,8 +557,18 @@ export async function runPositionCommand(
     }
     const exitCode = await withPeriodicGc(() => operations.collect(paths));
     if (exitCode !== 0) return exitCode;
-    const count = writePostingOrderTemplate(paths);
-    writeLine(`수집 완료: 후보 ${count}건`);
+    const { listAnalyzable } = operations;
+    const { totalCount, listedCount } = await writePostingOrderTemplate(
+      paths,
+      listAnalyzable &&
+        ((postings) =>
+          listAnalyzable(postings, context.candidateContextVersion)),
+    );
+    writeLine(`수집 완료: 후보 ${totalCount}건`);
+    if (listedCount < totalCount)
+      writeLine(
+        `목록에서 뺀 공고: ${totalCount - listedCount}건. 이미 분석했거나 본문이 부족하거나 제외한 회사의 공고다`,
+      );
     writeLine(`공고 목록: ${paths.postingList}`);
     writeLine(`볼 순서 작성: ${paths.postingOrder}`);
     writeLine(

@@ -121,6 +121,9 @@ function writeInputs(root: string, inputs: Record<string, string>): string[] {
   });
 }
 
+/** `번호 | 회사 | 제목` 줄의 번호다. */
+const numberOf = (line: string) => Number(line.split(" | ")[0]);
+
 /** 실행 폴더 하나로 수집부터 리포트까지 돌리고, 분석 큐와 추천 결과를 돌려준다. */
 async function runOnce(
   root: string,
@@ -128,8 +131,7 @@ async function runOnce(
   postings: Posting[],
   inputs: Record<string, string> = { "--preferences": "- AI 서비스 백엔드" },
   /** 모델 대신 볼 공고를 고른다. 기본은 목록 순서 그대로다. */
-  choose: (titles: string[]) => number[] = (titles) =>
-    titles.map((_, index) => index + 1),
+  choose: (titles: string[]) => number[] = (titles) => titles.map(numberOf),
 ) {
   const directory = join(root, "runs", `position-recommendation-${name}`);
   mkdirSync(directory, { recursive: true });
@@ -148,7 +150,9 @@ async function runOnce(
   };
 
   await run("collect", writeInputs(root, inputs));
-  const titles = readFileSync(paths.postingList, "utf8").trim().split("\n");
+  const titles = readFileSync(paths.postingList, "utf8")
+    .split("\n")
+    .filter(Boolean);
   writeJson(paths.postingOrder, {
     ...readJson<Record<string, unknown>>(paths.postingOrder),
     order: choose(titles),
@@ -400,9 +404,7 @@ function postingsWithRoleAtTheEnd(): Posting[] {
 }
 
 const frontendFirst = (titles: string[]) =>
-  titles.flatMap((title, index) =>
-    title.includes("Frontend") ? [index + 1] : [],
-  );
+  titles.filter((title) => title.includes("Frontend")).map(numberOf);
 
 test("정책이 없으면 찾는 직무가 목록 뒤쪽에 있어도 모델이 고른 공고와 그 회사만 분석한다", async () => {
   const root = useCareerWorkspaceEnv();
@@ -436,6 +438,51 @@ test("고른 공고가 상한보다 많으면 고른 순서로 5건만 분석하
   const expected = order.map((number) => postings[number - 1]!.title);
   expect(titles(first)).toEqual(expected.slice(0, 5));
   expect(titles(second)).toEqual(expected.slice(5));
+});
+
+test("맞는 공고가 한 번에 고를 20건보다 많아도, 분석한 공고가 목록에서 빠져 다시 돌리면 그다음 공고를 분석한다", async () => {
+  const root = useCareerWorkspaceEnv();
+  const postings = Array.from({ length: 23 }, (_, index) =>
+    listing(`many-${index}`, "한 회사"),
+  );
+  mkdirSync(join(root, "settings"));
+  writeJson(join(root, "settings", "policy.json"), {
+    ...POLICY,
+    dailyAnalysisLimit: 20,
+  });
+  await runPositionCommand(
+    ["configure-policy", "--input", join(root, "settings", "policy.json")],
+    { writeLine: () => undefined },
+  );
+  // 모델은 목록에 보이는 순서로 늘 앞의 20건을 고른다
+  const top20 = (titles: string[]) => titles.slice(0, 20).map(numberOf);
+  const inputs = { "--run-basis": "- 서버" };
+  const first = await runOnce(root, "many-1", postings, inputs, top20);
+  const second = await runOnce(root, "many-2", postings, inputs, top20);
+  const titles = (run: typeof first) =>
+    run.queue.candidates.map((candidate) => candidate.posting.title);
+  expect(titles(first)).toHaveLength(20);
+  expect(titles(second)).toEqual(
+    postings.slice(20).map((posting) => posting.title),
+  );
+  expect(second.lines).toContain(
+    "목록에서 뺀 공고: 20건. 이미 분석했거나 본문이 부족하거나 제외한 회사의 공고다",
+  );
+  expect(second.recommendation.analysisSummary).toMatchObject({
+    analyzedNowCount: 3,
+    reusedCount: 20,
+  });
+  // 기준이 바뀌면 앞 분석을 쓸 수 없으므로 모두 다시 보인다
+  const other = await runOnce(
+    root,
+    "many-3",
+    postings,
+    { "--run-basis": "- 다른 기준" },
+    top20,
+  );
+  expect(
+    readFileSync(other.paths.postingList, "utf8").split("\n"),
+  ).toHaveLength(24);
 });
 
 test("맞는 공고가 없다고 빈 순서를 넘기면 다른 직무로 채우지 않고 리포트까지 끝난다", async () => {

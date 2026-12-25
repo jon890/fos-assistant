@@ -142,9 +142,15 @@ export type AnalysisCandidateRow = {
 };
 
 /** 분석 대기열을 고를 때 질의가 필요로 하는 값 전부. */
+/** 유효한 분석을 고르는 기준이다. */
+export type FreshAnalysisSpec = {
+  candidateContextVersion: string;
+  analysisContractVersion: number;
+  today: string;
+};
+
 export type AnalysisQueueSpec = {
   collectionRunId: string;
-  collectedAt: string;
   candidateContextVersion: string;
   analysisContractVersion: number;
   companyTierContractVersion: number;
@@ -779,10 +785,10 @@ export class PositionsRepository {
       await tx.executeRaw`
         INSERT INTO positions
           (position_id, source_key, identity_hash, normalized_url, company_key, company_name,
-           title, lifecycle, first_seen_at, last_seen_at, pending_since)
+           title, lifecycle, first_seen_at, last_seen_at)
         VALUES (${crypto.randomUUID()}, ${posting.source}, ${identityHash}, ${posting.url},
                 ${companyKey(posting.company)}, ${posting.company}, ${posting.title}, 'active',
-                ${at(collectedAt)}, ${at(collectedAt)}, ${at(collectedAt)})
+                ${at(collectedAt)}, ${at(collectedAt)})
         ON CONFLICT(source_key, identity_hash) DO UPDATE SET normalized_url = excluded.normalized_url,
           company_key = excluded.company_key, company_name = excluded.company_name,
           title = excluded.title, lifecycle = 'active', last_seen_at = excluded.last_seen_at
@@ -838,26 +844,6 @@ export class PositionsRepository {
     await tx.executeRaw`
       UPDATE positions SET lifecycle = 'not_seen'
       WHERE lifecycle = 'active' AND source_key IN (${Sql.join(okSources)}) ${seen}
-    `;
-  }
-
-  async setPendingSince(
-    positionIds: string[],
-    pendingSince: string | null,
-    collectedAt: string,
-    tx: DbClient,
-  ): Promise<void> {
-    if (positionIds.length === 0) return;
-    if (pendingSince === null) {
-      await tx.executeRaw`
-        UPDATE positions SET pending_since = NULL
-        WHERE position_id IN (${Sql.join(positionIds)})
-      `;
-      return;
-    }
-    await tx.executeRaw`
-      UPDATE positions SET pending_since = COALESCE(pending_since, ${at(collectedAt)})
-      WHERE position_id IN (${Sql.join(positionIds)})
     `;
   }
 
@@ -1483,14 +1469,12 @@ export class PositionsRepository {
    *
    * 회사 tier 는 사람 override, 유효한 모델 평가, 정책 기본값 순으로 해결한다.
    * 그 순서를 `COALESCE` 와 `CASE` 로 표현해 애플리케이션이 다시 고르지 않게 한다.
-   * 유효한 분석이 이미 있는 공고는 `NOT EXISTS` 로 여기서 빠진다.
-   * 본문 부족으로 보류한 version 도 여기서 빼야 두 슬롯을 다른 공고가 받는다.
+   * 유효한 분석이 이미 있는 공고는 여기서 빠진다.
+   * 본문 부족으로 보류한 version 도 여기서 빼야 그 자리를 다른 공고가 받는다.
    */
   private analysisCandidatesSql(spec: AnalysisQueueSpec): SqlFragment {
     return Sql.sql`
       SELECT p.position_id, pci.position_version_id, pv.content_hash, pv.snapshot_json,
-             COALESCE(p.pending_since, ${at(spec.collectedAt)}) AS pending_since,
-             pci.close_urgency AS close_urgency,
              CASE
                WHEN NOT EXISTS (
                  SELECT 1 FROM position_analyses a WHERE a.position_id = p.position_id
@@ -1527,15 +1511,43 @@ export class PositionsRepository {
         LIMIT 1
       )
       WHERE pci.run_id = ${spec.collectionRunId}
-        AND NOT EXISTS (
-          SELECT 1 FROM position_analyses fresh
-          WHERE fresh.position_version_id = pci.position_version_id
-            AND fresh.candidate_context_version = ${spec.candidateContextVersion}
-            AND fresh.contract_version = ${spec.analysisContractVersion}
-            AND fresh.valid_until >= ${spec.today}
-        )
+        AND pci.position_version_id NOT IN (${this.freshVersionsSql(spec)})
         AND pci.position_version_id NOT IN (${this.bodyMissingVersionsSql()})
     `;
+  }
+
+  /** 이 기준과 계약으로 만든 분석이 아직 유효한 공고 version 을 고르는 조각이다. */
+  private freshVersionsSql(spec: FreshAnalysisSpec): SqlFragment {
+    return Sql.sql`
+      SELECT position_version_id FROM position_analyses
+      WHERE candidate_context_version = ${spec.candidateContextVersion}
+        AND contract_version = ${spec.analysisContractVersion}
+        AND valid_until >= ${spec.today}
+    `;
+  }
+
+  /**
+   * 새로 분석하지 않을 공고 version 을 `postingVersionKey` 로 읽는다.
+   *
+   * `analysisCandidatesSql` 이 빼는 것과 같은 두 조각을 쓴다. 수집을 저장하기 전에도 부를 수 있다.
+   */
+  async listSettledVersionKeys(
+    spec: FreshAnalysisSpec,
+    client: DbClient,
+  ): Promise<Set<string>> {
+    const rows = await client.queryRaw<RawRow[]>`
+      SELECT p.source_key, p.identity_hash, pv.content_hash
+      FROM position_versions pv
+      JOIN positions p ON p.position_id = pv.position_id
+      WHERE pv.position_version_id IN (${this.freshVersionsSql(spec)})
+         OR pv.position_version_id IN (${this.bodyMissingVersionsSql()})
+    `;
+    return new Set(
+      rows.map(
+        (row) =>
+          `${String(row.source_key)}:${String(row.identity_hash)}#${String(row.content_hash)}`,
+      ),
+    );
   }
 
   /**

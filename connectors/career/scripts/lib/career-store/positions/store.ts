@@ -1,3 +1,4 @@
+import type { PostingCandidate } from "./posting-candidate.ts";
 import { z } from "zod";
 import type { CareerDatabase } from "../database.ts";
 import { CareerStoreError } from "../errors.ts";
@@ -48,6 +49,17 @@ export class PositionStore {
 
   constructor(private readonly db: CareerDatabase) {
     this.service = new PositionsService(new PositionsRepository(db));
+  }
+
+  /** 이번 기준으로 새로 분석할 수 있는 공고의 후보 id 다. 저장하지 않고 읽기만 한다. */
+  listAnalyzableCandidateIds(
+    postings: PostingCandidate[],
+    candidateContextVersion: string,
+  ): Promise<string[]> {
+    return this.service.listAnalyzableCandidateIds(
+      postings,
+      candidateContextVersion,
+    );
   }
 
   /** `POST /collection-runs` */

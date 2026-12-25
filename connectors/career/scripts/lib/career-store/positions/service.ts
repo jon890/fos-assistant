@@ -1,5 +1,11 @@
+import type { PostingCandidate } from "./posting-candidate.ts";
 import { CareerStoreError as ApiError } from "../errors.ts";
-import { companyKey, positionIdentity, stableUuid } from "./hash.ts";
+import {
+  companyKey,
+  positionContentHash,
+  positionIdentity,
+  stableUuid,
+} from "./hash.ts";
 import { todaySeoulIsoDate } from "./seoul-date.ts";
 import {
   PositionsRepository,
@@ -158,6 +164,16 @@ function pendingAnalysisStatusOf(
   )
     ? "stale"
     : "basis_changed";
+}
+
+/** 공고를 저장하지 않는 회사인지 본다. 사용자가 제외했거나 비교에만 쓰는 회사다. */
+function isSkippedCompany(
+  preferences: Map<string, { disposition: string }>,
+  posting: PostingCandidate,
+): boolean {
+  return ["exclude", "benchmark"].includes(
+    preferences.get(companyKey(posting.company))?.disposition ?? "",
+  );
 }
 
 /** 고른 공고의 회사를 처음 나온 순서로 돌려준다. */
@@ -386,6 +402,42 @@ export class PositionsService {
     );
   }
 
+  /**
+   * 이번 기준으로 새로 분석할 수 있는 공고의 후보 id 를 받은 순서대로 돌려준다.
+   *
+   * 유효한 분석이 있거나 본문 부족으로 보류한 공고, 제외하거나 비교만 하는 회사의 공고는 뺀다.
+   * 모델이 이런 공고를 골라도 대기열에 들지 않아, 고를 수 있는 건수만 줄기 때문이다.
+   */
+  async listAnalyzableCandidateIds(
+    postings: PostingCandidate[],
+    candidateContextVersion: string,
+    now = new Date().toISOString(),
+  ): Promise<string[]> {
+    return this.repository.transaction(async (tx) => {
+      const settled = await this.repository.listSettledVersionKeys(
+        {
+          candidateContextVersion,
+          analysisContractVersion: DEFAULT_ANALYSIS_CONTRACT_VERSION,
+          today: now.slice(0, 10),
+        },
+        tx,
+      );
+      const preferences = await this.repository.findPreferencesFor(
+        [...new Set(postings.map((posting) => companyKey(posting.company)))],
+        tx,
+      );
+      return postings
+        .filter(
+          (posting) =>
+            !isSkippedCompany(preferences, posting) &&
+            !settled.has(
+              `${positionIdentity(posting)}#${positionContentHash(posting)}`,
+            ),
+        )
+        .map((posting) => posting.id);
+    });
+  }
+
   async saveCollection(
     request: CollectionRequest,
     now = new Date().toISOString(),
@@ -427,13 +479,6 @@ export class PositionsService {
         collectedAt,
         upserted.length,
         request.pool.filterSummary.personalExcludedCount,
-        tx,
-      );
-      await this.refreshPendingSince(
-        request,
-        contextVersion,
-        upserted,
-        now,
         tx,
       );
 
@@ -622,7 +667,6 @@ export class PositionsService {
       const selected = await this.repository.selectAnalysisQueue(
         {
           collectionRunId,
-          collectedAt: collection.collectedAt,
           candidateContextVersion: contextVersion,
           analysisContractVersion: DEFAULT_ANALYSIS_CONTRACT_VERSION,
           companyTierContractVersion: tierRun.contractVersion,
@@ -845,12 +889,7 @@ export class PositionsService {
     );
     const accepted = new Map<string, (typeof candidates)[number]>();
     for (const posting of candidates) {
-      if (
-        ["exclude", "benchmark"].includes(
-          preferences.get(companyKey(posting.company))?.disposition ?? "",
-        )
-      )
-        continue;
+      if (isSkippedCompany(preferences, posting)) continue;
       accepted.set(positionIdentity(posting), posting);
     }
     const postings = [...accepted.values()];
@@ -876,46 +915,6 @@ export class PositionsService {
       tx,
     );
     return upserted;
-  }
-
-  /** 유효한 분석이 있는 공고는 대기에서 빼고, 나머지는 처음 기다리기 시작한 시각을 유지한다. */
-  private async refreshPendingSince(
-    request: CollectionRequest,
-    contextVersion: string,
-    upserted: UpsertedPosition[],
-    now: string,
-    tx: DbClient,
-  ): Promise<void> {
-    const analyses = groupAnalyses(
-      await this.repository.listAnalysesForCollection(
-        request.pool.collectionRunId,
-        tx,
-      ),
-    );
-    const fresh: string[] = [];
-    const waiting: string[] = [];
-    for (const entry of upserted) {
-      const status = analysisStatusOf(
-        entry.contentHash,
-        analyses.get(entry.positionId) ?? [],
-        contextVersion,
-        request.analysisContractVersion,
-        now,
-      );
-      (status === "fresh" ? fresh : waiting).push(entry.positionId);
-    }
-    await this.repository.setPendingSince(
-      fresh,
-      null,
-      request.pool.collectedAt,
-      tx,
-    );
-    await this.repository.setPendingSince(
-      waiting,
-      request.pool.collectedAt,
-      request.pool.collectedAt,
-      tx,
-    );
   }
 
   private async openCompanyTierRun(
@@ -1088,7 +1087,6 @@ export class PositionsService {
     );
     const created: NewAnalysisRow[] = [];
     const updates: AnalysisRunItemUpdate[] = [];
-    const analyzedPositionIds: string[] = [];
     const applied = items.map((item) => ({ ...item }));
     const appliedById = new Map(applied.map((item) => [item.positionId, item]));
 
@@ -1125,7 +1123,6 @@ export class PositionsService {
         failureCode: null,
         completedAt: now,
       });
-      analyzedPositionIds.push(result.positionId);
       const target = appliedById.get(result.positionId)!;
       target.resultStatus = resultStatus;
       target.analysisId = analysisId;
@@ -1151,8 +1148,6 @@ export class PositionsService {
 
     await this.repository.insertAnalyses(created, tx);
     await this.repository.updateAnalysisRunItems(updates, tx);
-    // 분석이 붙은 공고는 더 기다리지 않는다. 대기 시작 시각을 비워 다음 우선순위에서 뺀다.
-    await this.repository.setPendingSince(analyzedPositionIds, null, now, tx);
     return applied;
   }
 
