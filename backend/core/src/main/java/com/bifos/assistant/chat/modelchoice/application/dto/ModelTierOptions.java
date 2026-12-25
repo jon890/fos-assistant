@@ -10,6 +10,7 @@ import java.util.List;
  *
  * @param categories 그 대화에서 고를 수 있는 범주. 공용 범주가 맨 앞이다
  * @param selectedCategory 그 대화가 지금 도는 범주. null 이면 공용 범주다
+ * @param sharedQuota 오늘 공용 계정으로 쓸 수 있는 양. 읽지 못했으면 null 이다
  */
 public record ModelTierOptions(
     List<Tier> tiers,
@@ -17,15 +18,16 @@ public record ModelTierOptions(
     ModelTier groupDefaultTier,
     boolean admin,
     List<Category> categories,
-    String selectedCategory) {
+    String selectedCategory,
+    SharedQuota sharedQuota) {
 
     public ModelTierOptions {
         categories = List.copyOf(categories);
     }
 
 
-    public ModelTierOptions(List<Tier> tiers, ModelTier userDefaultTier, ModelTier groupDefaultTier, boolean admin) {
-        this(tiers, userDefaultTier, groupDefaultTier, admin, List.of(), null);
+    public ModelTierOptions withSharedQuota(SharedQuota quota) {
+        return new ModelTierOptions(tiers, userDefaultTier, groupDefaultTier, admin, categories, selectedCategory, quota);
     }
 
 

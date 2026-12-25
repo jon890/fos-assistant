@@ -1,6 +1,14 @@
 package com.bifos.assistant.connector.handoff.application;
 
 import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
+import com.bifos.assistant.browser.application.BrowserLeftTabs;
+import com.bifos.assistant.browser.domain.WebHosts;
+import com.bifos.assistant.browser.login.application.CardLoginFinish;
+import com.bifos.assistant.browser.login.domain.LoginSites;
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
+import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
+import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
@@ -9,8 +17,6 @@ import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.handoff.application.port.ContinuedRoots;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
-import com.bifos.assistant.orchestration.plan.application.WorkPlanStarts;
-import com.bifos.assistant.orchestration.plan.application.dto.LoginStart;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.time.Clock;
@@ -39,18 +45,37 @@ public class HandoffLoginTurns {
     private final AgentExecutionRepository executions;
     private final BrowserTurns turns;
     private final ConnectorHandoffRepository handoffs;
-    private final WorkPlanStarts plans;
     private final ApplicationEventPublisher events;
     private final ContinuedRoots continuedRoots;
     private final Clock clock;
     private final BrowserHumanCharge humanCharge;
     private final BrowserLoginHold loginHold;
+    private final ConnectorHandoffs closer;
+    private final BrowserLeftTabs tabs;
+    private final ConnectorCatalogCache catalog;
+    private final CardBrowserKeys keys;
+    private final CardLoginFinish loginFinish;
 
 
-    /** 제출 성공을 확인하면 화면이 닫히거나 서버가 재시작돼도 만료보다 먼저 처리한다. */
+    /** 카드에서 확인한 로그인이 그 카드의 사이트인가. 진행 기록으로 보므로 기록을 끝내기 전에 부른다. */
+    boolean onCardSite(ConnectorAction card) {
+        return LoginReopens.loggedInTo(card, loginFinish.doneSite(keys.of(card), card.publicId()).orElse(null));
+    }
+
+
+    /** 제출 성공을 확인하면 화면이 닫히거나 서버가 재시작돼도 만료보다 먼저 처리한다. 다른 사이트의 로그인이면 적지 않는다. */
     @Transactional
-    public void confirmed(UUID card, Long userId) {
-        handoffs.confirmLogin(card, userId);
+    public void confirmed(ConnectorAction card) {
+        if (onCardSite(card)) {
+            handoffs.confirmLogin(card.publicId(), card.userId());
+        }
+    }
+
+
+    /** 카드의 사이트에 로그인된 것을 이미 확인한 카드에 성공을 적는다. {@link #onCardSite} 가 참이거나 플러그인의 확인 도구가 성공이라고 답했을 때만 부른다. */
+    @Transactional
+    public void confirmedOnSite(ConnectorAction card) {
+        handoffs.confirmLogin(card.publicId(), card.userId());
     }
 
 
@@ -70,26 +95,6 @@ public class HandoffLoginTurns {
     /** 넘기기 뒤 다른 일이 화면을 썼으면 이어 갈 때 필요한 안내를 낸다. */
     Optional<String> resumeNote(ConnectorAction card) {
         return turns.resumeNote(card.userId(), card.handoff().at());
-    }
-
-
-    /** 넘기기가 자식 실행에서 나왔어도 카드를 띄운 루트 turn 으로 계획을 찾는다. */
-    Optional<LoginStart> planForCard(Long userId, Long conversationId, Long originExecutionId) {
-        if (originExecutionId == null) {
-            return Optional.empty();
-        }
-        return executions.findById(originExecutionId)
-            .filter(origin -> userId.equals(origin.userId()) && conversationId.equals(origin.conversationId()))
-            .map(AgentExecution::treeRootId)
-            .flatMap(rootId -> plans.forLoginCard(userId, conversationId, rootId));
-    }
-
-
-    public void finishPlan(Long userId, LoginStart start, Long executionId) {
-        if (start != null && (executionId == null || !handoffs.existsOpenInTree(executionId, HandoffNeed.LOGIN)
-            && !handoffs.existsOpenInTree(executionId, HandoffNeed.CONNECTION))) {
-            plans.reset(userId, start);
-        }
     }
 
 
@@ -212,5 +217,47 @@ public class HandoffLoginTurns {
         } catch (RuntimeException ex) {
             log.warn("붙잡은 브라우저 차례 자리를 놓지 못했다 kind={}", ex.getClass().getSimpleName());
         }
+    }
+
+
+    private Optional<String> tabSite(ConnectorAction action, String tab) {
+        if (tab == null) {
+            return Optional.empty();
+        }
+        return tabs.url(keys.of(action), tab, action.handoff().at()).flatMap(HandoffLoginTurns::siteOf);
+    }
+
+
+    /**
+     * 방금 뜬 플러그인의 로그인 카드에 사이트를 적는다. 뒤에 같은 사이트가 막혔는지 알아야 만료된 카드를 다시 열 수 있다. 플러그인이 선언한 로그인 주소를 먼저
+     * 보고, 없으면 넘긴 탭의 지금 주소를 읽는다. 탭 주소는 CDP 로 읽으므로 트랜잭션 밖에서 부른다. 적지 못해도 카드는 그대로 뜬다.
+     *
+     * @param tab 넘긴 탭. 없으면 null
+     */
+    public void noteSite(ConnectorAction card, String tab) {
+        try {
+            if (ServiceConnectArgs.loginSiteOf(card).isPresent()) {
+                return;
+            }
+            pluginSite(ServiceConnectArgs.connectorOf(card)).or(() -> tabSite(card, tab)).ifPresent(site -> closer.noteLoginSite(card, site));
+        } catch (RuntimeException ex) {
+            log.warn("로그인 카드의 사이트를 적지 못했다 handoffId={} kind={}", card.publicId(), ex.getClass().getSimpleName());
+        }
+    }
+
+
+    /** 플러그인이 선언한 로그인 주소의 사이트다. 선언하지 않았으면 비어 있다. */
+    private Optional<String> pluginSite(String connectorId) {
+        return catalog.find(connectorId).map(ConnectorManifest::ownerBrowserLoginUrl).flatMap(HandoffLoginTurns::siteOf);
+    }
+
+
+    /** 주소나 호스트의 사이트 키(등록 도메인)다. */
+    static Optional<String> siteOf(String address) {
+        if (address == null || address.isBlank()) {
+            return Optional.empty();
+        }
+        String host = address.contains("://") ? WebHosts.host(address) : address.strip();
+        return LoginSites.site(host);
     }
 }

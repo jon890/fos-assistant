@@ -26,7 +26,6 @@ import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.delivery.application.AutoTurnNoticeStatuses;
 import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
-import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.dto.MentionMarks;
 import com.bifos.assistant.chat.turn.presentation.ChatController;
@@ -92,7 +91,7 @@ class MessagePageApiTest {
         dad = userNamed("아빠");
         when(currentUser.require()).thenReturn(dad);
         mvc = MockMvcBuilders.standaloneSetup(new ChatController(
-            chat, currentUser, agents, access, new ChatEventStreams(Duration.ofSeconds(20)), mock(ModelTierService.class), List.of(), entry, views))
+            chat, currentUser, agents, access, new ChatEventStreams(Duration.ofSeconds(20)), List.of(), entry, views))
             .setControllerAdvice(new GlobalExceptionHandler())
             .alwaysExpect(ChatResponseContract.matches())
             .build();

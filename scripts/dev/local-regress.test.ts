@@ -36,7 +36,6 @@ import {
   unfinishedScenarios,
   heavyPrefix,
   runStack,
-  requestEvaluationUser,
   withEvalLock,
   type Cell,
 } from "./local-regress.ts";
@@ -329,6 +328,24 @@ test("--changed 는 시나리오를 정의한 파일과 참조한 문항의 파�
   assert.ok(touches(scenario, ["quality/bundles/chat.json"]));
   assert.ok(touches(scenario, ["quality/bundles/plan-preview.json"]));
   assert.ok(!touches(scenario, ["web/src/a.ts"]));
+});
+
+test("화면 읽기 안내를 줄이는 조건을 고치면 --changed 가 안내 시나리오를 고른다", () => {
+  const scenarios = loadScenarios().filter((scenario) =>
+    ["browser-notice", "browser-notice-follow-up"].includes(scenario.name),
+  );
+  assert.equal(scenarios.length, 2);
+  const mcp = "backend/core/src/main/java/com/bifos/assistant/mcp/";
+  for (const scenario of scenarios)
+    for (const file of [
+      `${mcp}application/McpBrowserTabTools.java`,
+      `${mcp}browser/application/BrowserReadNotices.java`,
+      `${mcp}domain/ToolResultSize.java`,
+      "hermes/plugins/fos-ctx/context.py",
+    ]) {
+      assert.ok(existsSync(join(import.meta.dirname, "../..", file)), file);
+      assert.ok(touches(scenario, [file]), `${scenario.name}: ${file}`);
+    }
 });
 
 test("로컬 묶음은 고른 문항만 담으며 다른 묶음의 문항을 재사용해도 로컬 판정을 유지한다", () => {
@@ -1460,19 +1477,6 @@ test("무거운 검사 자리를 쥔 채 부르면 평가 차례를 기다리지
   );
   assert.equal(run.status, 2, run.stderr);
   assert.match(run.stderr, /orch slot heavy 로 감싸지 않고 부른다/);
-});
-
-test("평가 사용자 준비 요청은 응답을 180초까지 기다린다", async () => {
-  const seen: unknown[] = [];
-  await requestEvaluationUser("token", async (...args) => {
-    seen.push(args[1], args[2], args[4]);
-    return new Response(null, { status: 200 });
-  });
-  assert.deepEqual(seen, [
-    "POST",
-    "/admin/quality/evaluation-user",
-    { timeoutMs: 180_000 },
-  ]);
 });
 
 /** 연결 API 의 흉내다. `ownAgent` 에 적은 플러그인만 자기 에이전트가 생기고 나머지는 기본 비서에 붙는다. */

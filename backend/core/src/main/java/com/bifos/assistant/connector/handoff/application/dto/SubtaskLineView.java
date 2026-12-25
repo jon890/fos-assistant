@@ -19,6 +19,7 @@ import java.util.UUID;
  * @param loginExpiredSubtaskId 로그인 기한이 지나 끝난 줄 또는 그 결과를 기다리다 못 한 줄의 최초 만료 작업 번호
  * @param timedOut 시간 지남 줄의 까닭. 브라우저 차례를 너무 오래 기다려 포기했으면 {@code BROWSER} 이고, 그 밖에는 null
  * (docs/features/browser/browser-lock/design.md 의 「기다림과 포기」)
+ * @param expiredLogin 로그인 기한이 지나 끝난 줄의 카드. 그 밖의 줄이거나 카드를 찾지 못하면 null
  */
 public record SubtaskLineView(
     Long subtaskId,
@@ -34,7 +35,8 @@ public record SubtaskLineView(
     long stepCount,
     Instant lastStepAt,
     Long loginExpiredSubtaskId,
-    String timedOut) {
+    String timedOut,
+    ExpiredLoginView expiredLogin) {
 
 
     /** 브라우저 차례를 너무 오래 기다려 시간 지남이 된 줄이다. */

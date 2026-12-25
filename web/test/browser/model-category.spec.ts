@@ -151,7 +151,12 @@ async function createConversation(page: Page): Promise<string> {
 
 async function openList(page: Page): Promise<void> {
   await expect(trigger(page)).toBeEnabled();
+  // 목록을 열면 오늘 공용 사용량을 다시 읽는다. 다음 이동이 그 요청의 대역을 끊지 않게 끝까지 기다린다.
+  const refreshed = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === "/api/chat/model-tiers",
+  );
   await trigger(page).click();
+  await refreshed;
   await expect(page.getByTestId("model-tier-list")).toBeVisible();
 }
 

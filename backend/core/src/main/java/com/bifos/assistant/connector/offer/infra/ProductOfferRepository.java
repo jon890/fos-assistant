@@ -74,6 +74,14 @@ public interface ProductOfferRepository extends JpaRepository<ProductOffer, Long
     List<ProductOffer> findOfSubtask(@Param("subtaskId") Long subtaskId);
 
 
+    /** 그 하위 작업의 가장 새 카드를 잠그기 전에 공개 번호만 읽는다. 카드 엔티티를 먼저 올리면 이어지는 잠금 읽기가 잠금 전 상태를 그대로 쓴다. */
+    @Query("""
+            select o.publicId from ProductOffer o
+            where o.id = (select max(p.id) from AgentExecution e, ProductOffer p where e.subtaskId = :subtaskId and p.originExecutionId = e.id)
+            """)
+    Optional<UUID> findNewestPublicIdOfSubtask(@Param("subtaskId") Long subtaskId);
+
+
     /** 그 하위 작업들이 띄운 카드와 그 하위 작업 번호를 만든 차례로 읽는다. 일 카드 응답이 줄마다 카드를 모은다. */
     @Query("""
             select o as offer, e.subtaskId as subtaskId

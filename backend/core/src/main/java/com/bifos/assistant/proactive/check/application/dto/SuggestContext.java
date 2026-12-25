@@ -94,9 +94,10 @@ public record SuggestContext(Instant dayStart, Entrusted entrusted, Facts<String
      * 지난 제안 카드 하나다.
      *
      * @param state 지금 제어. 숨겼으면 {@code HIDDEN}, 시작했으면 {@code STARTED}, 빼 달라고 했으면 {@code EXCLUDED}, 모두 아니면 화면에서 봤을 때 {@code SEEN}, 아니면 {@code UNSEEN}
+     * @param excludedAt 빼 달라고 한 시각. 그 상태가 아니면 비어 있다. 언제까지 빼는지는 모델이 이 날과 사용자의 말로 정한다
      * @param repeat 예약 카드인가. 빼 달라고 한 것만 넣는다
      */
-    public record PastCard(String title, String basis, String state, boolean repeat) {
+    public record PastCard(String title, String basis, String state, Instant excludedAt, boolean repeat) {
     }
 
     /** 범주의 이름과 화면에 보이는 이름이다. */

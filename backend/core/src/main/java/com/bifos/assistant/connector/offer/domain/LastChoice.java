@@ -51,6 +51,20 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
     }
 
 
+    /** 조건을 읽지 못했다고 보고한 카드인가. 사람이 다시 읽기를 누르거나 {@link #readAgain} 으로만 다시 읽는다. */
+    public boolean unread(Instant now) {
+        return intent == null && lookupId == null && terms != null && !terms.ready() && now.isBefore(expiresAt);
+    }
+
+
+    /** 읽지 못한 조건을 버리고 고른 구성을 새 조회 번호로 다시 읽게 한다. 카드와 포인트는 다시 읽은 조건에서 고른다. */
+    public LastChoice readAgain(Instant now) {
+        require(unread(now));
+        Selection item = new Selection(selection.candidateId(), selection.optionIds(), selection.quantity(), 0, null);
+        return new LastChoice(revision + 1, expiresAt, optionsOpened, item, UUID.randomUUID(), null, null, null, null, now, tab, false, consents, null);
+    }
+
+
     public LastChoice consumed() {
         return new LastChoice(revision, expiresAt, optionsOpened, selection, null, terms, price, intent, change, null, tab, false, consents, null);
     }
@@ -154,7 +168,6 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
             optionIds = List.copyOf(optionIds);
         }
     }
-
 
     /**
      * 실제로 읽은 서로 다른 구성의 비교 결과다. 빠진 수치는 미확인이고 추천이나 승인 권한을 만들지 않는다.

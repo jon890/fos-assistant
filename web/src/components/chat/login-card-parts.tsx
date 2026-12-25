@@ -12,13 +12,13 @@ import { ServiceIcon } from "./service-icon";
  * 모양은 docs/features/browser/in-chat-login/design.md 의 「로그인 카드 모양(시안 B)」 이 갖는다.
  */
 
-/** 서비스 색 단추다. 로그인, 확인, 로그인을 마쳤어요처럼 카드의 주 단추에 쓴다. */
+/** 서비스 색 단추다. 로그인, 확인, 로그인을 마쳤어요처럼 카드의 주 단추에 쓴다. 긴 도메인이 들어가면 줄을 바꾼다. */
 export const BRAND_BUTTON =
-  "h-12 w-full rounded-xl bg-(--mark) text-base font-bold text-(--mark-fg) hover:bg-(--mark) hover:brightness-95 active:bg-(--mark) focus-visible:ring-(--mark-ring)/40";
+  "h-auto min-h-12 w-full rounded-xl py-2 whitespace-normal wrap-anywhere bg-(--mark) text-base font-bold text-(--mark-fg) hover:bg-(--mark) hover:brightness-95 active:bg-(--mark) focus-visible:ring-(--mark-ring)/40";
 
-/** 카드의 큰 보조 단추다. 간편 로그인과 승인 화면의 단추에 쓴다. */
+/** 카드의 큰 보조 단추다. 간편 로그인과 승인 화면의 단추에 쓴다. 이름이 길면 줄을 바꾼다. */
 export const LARGE_OUTLINE =
-  "h-12 w-full justify-start gap-3 rounded-xl border-border bg-card px-4 text-base font-semibold";
+  "h-auto min-h-12 w-full justify-start gap-3 rounded-xl border-border bg-card px-4 py-2 text-left text-base font-semibold whitespace-normal wrap-anywhere";
 
 /** 흰 바탕 위 아이콘이다. 머리 띠와 접힌 카드처럼 서비스 색 바탕 위에 둔다. */
 function IconTile({

@@ -29,6 +29,7 @@ import com.bifos.assistant.connector.approval.application.port.PaymentFlowHooks;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.handoff.application.dto.ConnectorHandoffRequest;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffView;
+import com.bifos.assistant.connector.handoff.application.dto.LoginReopen;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
@@ -104,6 +105,7 @@ public class ConnectorHandoffs {
     private final HandoffOpenings openings;
     private final HandoffLoginDisplays displays;
     private final ObjectProvider<PaymentFlowHooks> paymentFlows;
+    private final LoginReopens reopens;
     private final CardBrowserKeys browserKeys;
     private final DelegatedSubtaskRepository subtasks;
 
@@ -241,6 +243,13 @@ public class ConnectorHandoffs {
     }
 
 
+    /** 로그인 카드의 사이트를 적는다. 이미 적혀 있으면 그대로 둔다. */
+    @Transactional
+    public void noteLoginSite(ConnectorAction card, String site) {
+        handoffs.noteLoginSite(card.publicId(), card.userId(), site);
+    }
+
+
     /** 카드가 뜨게 변경 사건만 낸다. 다시 로그인이 상한을 넘겨 도는 동안 쓴다. */
     public void changed(ConnectorAction action) {
         afterCommit(action);
@@ -272,8 +281,8 @@ public class ConnectorHandoffs {
 
 
     /**
-     * 닫힌 로그인 카드다. 탭이나 입력 안내는 다시 돌려주지 않는다. 탭은 이미 없을 수 있어 사이트 이름은 카드를 띄울 때 봉인한 사이트로만 정하고, 봉인한 사이트가
-     * 없으면 비운다.
+     * 닫힌 로그인 카드다. 탭이나 입력 안내는 다시 돌려주지 않는다. 탭은 이미 없을 수 있어 사이트 이름은 카드에 적힌 사이트로만 정하고, 적힌 사이트가 없으면
+     * 비운다.
      */
     @Transactional(readOnly = true)
     public List<HandoffView> closedLogins(CurrentUser user, Long conversationId, boolean includeLoginResults) {
@@ -281,6 +290,7 @@ public class ConnectorHandoffs {
         Pageable page = includeLoginResults ? PageRequest.of(0, CLOSED_LOGIN_LIMIT) : Pageable.unpaged();
         var closed = handoffs.closedLogins(user.id(), conversationId, includeLoginResults, page);
         var answers = places.answersOrOriginsOf(closed, ConnectorAction::originExecutionId);
+        var states = reopens.of(closed);
         return closed.stream().map(action -> {
             String reason = switch (action.handoff().outcome()) {
                 case SUPERSEDED -> "REPLACED";
@@ -288,14 +298,15 @@ public class ConnectorHandoffs {
                 case STOPPED -> action.loginReplacementId() == null ? "STOPPED" : "SITE_CHANGED";
                 default -> action.handoff().outcome().name();
             };
-            String note = "LOGIN_EXPIRED".equals(reason) ? "로그인 시간이 지났어요. 대화에서 다시 요청해 주세요." : null;
+            LoginReopen reopen = states.get(action.id());
+            String note = "LOGIN_EXPIRED".equals(reason) && reopen == null ? "로그인 시간이 지났어요. 대화에서 다시 요청해 주세요." : null;
             String connector = ServiceConnectArgs.connectorOf(action);
-            String site = ServiceConnectArgs.loginSiteOf(action).orElse(null);
+            String site = LoginReopens.siteOf(action).orElse(null);
             String label = site == null ? null : LoginSites.name(site);
             String shown = site == null ? null : displays.name(action, site);
             return new HandoffView(action.publicId(), connector, titleOf(connector), HandoffNeed.LOGIN, null, action.handoff().at(),
                 null, null, answers.get(action.originExecutionId()), note, null,
-                label, reason, action.loginReplacementId(), false, LoginCardState.publishedName(shown, label));
+                label, reason, action.loginReplacementId(), false, reopen, LoginCardState.publishedName(shown, label));
         }).toList();
     }
 
@@ -415,6 +426,14 @@ public class ConnectorHandoffs {
             return false;
         }
         return finishClosed(action, releaseTab, outcome);
+    }
+
+
+    /** 맡은 에이전트가 필요 없다고 알린 연결 카드를 닫는다. 그사이 로그인 카드로 바뀌었으면 닫지 않고 거짓이다. */
+    @Transactional
+    public boolean closeUnneededConnection(ConnectorAction action) {
+        return handoffs.closeConnection(action.id(), clock.instant(), HandoffOutcome.NOT_NEEDED) > 0
+            && finishClosed(action, true, HandoffOutcome.NOT_NEEDED);
     }
 
 

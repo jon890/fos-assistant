@@ -19,9 +19,13 @@ import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.orchestration.application.AgentDelegationService;
 import com.bifos.assistant.orchestration.application.DelegatedAsks;
 import com.bifos.assistant.orchestration.application.SessionOwnerResolver;
+import com.bifos.assistant.orchestration.application.WorkViews;
 import com.bifos.assistant.orchestration.application.dto.AskOutcome;
+import com.bifos.assistant.orchestration.application.dto.ReportOutcome;
 import com.bifos.assistant.orchestration.domain.AskContent;
+import com.bifos.assistant.orchestration.domain.AskSave;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.domain.SubtaskReport;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.proactive.check.application.dto.ProactiveCheckEnded;
@@ -37,6 +41,8 @@ import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.DelegationKey;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -59,6 +65,9 @@ class PromotedDelegatedAskTest extends SubtaskTestSupport {
 
     @Autowired
     DelegatedAsks asks;
+
+    @Autowired
+    WorkViews works;
 
     @Autowired
     DelegatedAskAnswers answers;
@@ -117,7 +126,7 @@ class PromotedDelegatedAskTest extends SubtaskTestSupport {
         Agent parentAgent = briefing ? briefingWorker(origin, helper) : worker;
         stub().beforeAwait(() -> await(finishDelegations));
         stub().willAnswer(command -> {
-            String session = switch (command.input()) {
+            String session = switch (command.input().lines().findFirst().orElse("")) {
                 case "가계부를 정리한다" -> "compressed-parent";
                 case "카드 내역을 확인한다" -> "compressed-grandchild";
                 default -> command.sessionId();
@@ -233,6 +242,82 @@ class PromotedDelegatedAskTest extends SubtaskTestSupport {
         Long attempt = deliveries.byWork(origin.conversationId()).get(workId).lastAttemptExecutionId();
         assertThat(attempt).isNotNull();
         assertThat(asks.memoryReadOnly(attempt, attempt)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("사람이 맡긴 일이어도 카드에서 저장을 골라 저장 결과가 있으면 기억에 남기라는 안내를 붙이지 않는다")
+    void settledSaveDropsTheRememberHint() {
+        AgentExecution origin = originTurn();
+        String mark = held("가계부");
+        Long workId = create(origin, step(mark));
+        eventually(() -> submitted(mark), "맡은 실행이 제출된다");
+        Long executionId = row(workId, 0).currentExecutionId();
+        // 맡은 에이전트가 남길 수 없는 영역이라 저장하지 않은 결과가 적힌다. 결과가 있기만 하면 안내는 빠진다
+        AskSave save = AskSave.asked(0, 1, "결제 카드", "국민카드만 쓴다", "not-an-area").placed("기본", false, null, null);
+        AskContent card = AskContent.of(List.of(new AskContent.Question("결제 카드", "앞으로도 이 카드만 쓸까요?", "카드가 둘이에요", false,
+            List.of(new AskContent.Option("이번만", null, null, true), new AskContent.Option("기억해 두기", null, null, false)),
+            "한 번만 쓸 수도 있어요")), List.of(save)).showing(List.of(save));
+        assertThat(asks.ask(dad.id(), executionId, card)).isEqualTo(AskOutcome.OPENED);
+        release(mark);
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "카드 답을 기다린다");
+
+        answers.answer(dad.id(), origin.conversationId(), workId, executionId, List.of(List.of("기억해 두기")));
+
+        eventually(() -> stub().received().stream().anyMatch(command -> command.input().contains("저장 결과(「결제 카드」)")), "답을 받아 이어 간다");
+        assertThat(stub().received()).filteredOn(command -> command.input().contains("저장 결과(「결제 카드」)"))
+            .allSatisfy(command -> assertThat(command.input()).doesNotContain("앞으로도 쓸 선택"));
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "일이 끝난다");
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("하위 작업이 아닌 맡긴 실행이 끊긴 연결을 읽고 질문하면, 필요 없다고 알린 카드는 닫혀 답만으로 이어지고 알리지 않은 카드는 닫힐 때까지 기다린다")
+    void promotedWorkWaitsOnlyForNeededConnection(boolean unneeded) {
+        AgentExecution origin = originTurn();
+        stub().beforeAwait(() -> await(finishDelegations));
+        AgentExecution asking = delegate(origin, worker, "모임 장소를 찾는다");
+        AgentExecution other = delegate(origin, worker, "다른 일을 한다");
+        UUID own = insertAction(asking.id(), origin.conversationId(), null, "CONNECTION", null, null);
+        UUID login = insertAction(other.id(), origin.conversationId(), null, "LOGIN", null, null);
+        UUID others = insertAction(other.id(), origin.conversationId(), null, "CONNECTION", null, null);
+        UUID assistants = insertAction(origin.id(), origin.conversationId(), null, "CONNECTION", null, null);
+        assertThat(works.recordReport(dad.id(), origin.id(), summary(), true).kind())
+            .as("비서 자신의 실행은 닫지 못한다").isEqualTo(ReportOutcome.Kind.NOT_SUBTASK);
+        assertThat(works.recordReport(dad.id() + 1, asking.id(), summary(), true).kind())
+            .as("다른 사용자는 닫지 못한다").isEqualTo(ReportOutcome.Kind.NOT_SUBTASK);
+
+        assertThat(works.recordReport(dad.id(), asking.id(), summary(), unneeded).kind())
+            .isEqualTo(unneeded ? ReportOutcome.Kind.CONNECTION_CLOSED : ReportOutcome.Kind.NOT_SUBTASK);
+        assertThat(asks.ask(dad.id(), asking.id(), cardQuestion())).isEqualTo(AskOutcome.OPENED);
+        DelegatedSubtask work = subtasks.findAll().getFirst();
+        assertThat(works.report(work)).as("하위 작업이 되기 전의 보고는 저장하지 않는다").isEmpty();
+        assertThat(outcome(own)).isEqualTo(unneeded ? "NOT_NEEDED" : null);
+        assertThat(List.of(login, others, assistants)).as("다른 실행이 띄운 카드는 그대로다").allSatisfy(card -> assertThat(outcome(card)).isNull());
+
+        finishDelegations.countDown();
+        eventually(() -> row(work.id(), 0).status() == SubtaskStatus.PAUSED, "답을 기다린다");
+        answers.answer(dad.id(), work.conversationId(), work.id(), asking.id(), List.of(List.of("국민카드")));
+        if (!unneeded) {
+            scheduler.sweepOnce();
+            assertThat(row(work.id(), 0).status()).as("꼭 필요한 연결은 답한 뒤에도 기다린다").isEqualTo(SubtaskStatus.PAUSED);
+            jdbc.update("UPDATE connector_action SET handoff_closed_at = ?, handoff_outcome = 'DONE' WHERE public_id = ?",
+                Timestamp.from(Instant.now()), bytes(own));
+            scheduler.sweepOnce();
+        }
+        eventually(() -> row(work.id(), 0).status() == SubtaskStatus.SUCCEEDED, "이어 가 끝난다");
+        jdbc.update("DELETE FROM connector_action WHERE conversation_id = ?", origin.conversationId());
+    }
+
+
+    private String outcome(UUID card) {
+        return jdbc.queryForObject("SELECT handoff_outcome FROM connector_action WHERE public_id = ?", String.class, bytes(card));
+    }
+
+
+    private static SubtaskReport summary() {
+        return new SubtaskReport(null, null, "연결 없이 할 수 있어요", List.of(), null, null, null, null);
     }
 
 

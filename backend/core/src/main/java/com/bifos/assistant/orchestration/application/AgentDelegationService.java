@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.application;
 
+import com.bifos.assistant.orchestration.application.dto.RunInput;
 import com.bifos.assistant.orchestration.domain.RunningDelegation;
 import com.bifos.assistant.orchestration.domain.Handoff;
 import com.bifos.assistant.orchestration.application.dto.DelegationResult;
@@ -60,6 +61,11 @@ public class AgentDelegationService {
 
     /** {@code agent_stop} 이 CANCELLED 가 적히기를 기다리는 시간이다. 넘으면 RUNNING 을 돌려준다. */
     private static final Duration STOP_WAIT = Duration.ofSeconds(5);
+
+    /** 맡기는 글 끝에 붙인다. 하위 작업이 아닌 맡긴 실행도 사용자에게 물으면 하위 작업이 되어 열린 연결 카드를 기다린다(docs/features/agent/multi-task-card/design.md 의 「필요 없는 연결 카드」). */
+    static final String CONNECTION_NOTE = "도구가 연결이 필요하다며 멈췄지만 그 연결 없이도 맡은 일을 할 수 있으면, 답을 쓰기 전에 agent_report 를 "
+        + "summary 와 connection_not_needed true 로 한 번 부른다. 부르지 않으면 사용자가 연결할 때까지 일이 멈춘다. "
+        + "그 연결이 꼭 필요하거나 연결 때문에 멈춘 도구가 없으면 부르지 않는다. 결과는 답 글로 돌려준다.";
 
     private final AgentService agents;
     private final AgentExecutionRepository executions;
@@ -355,7 +361,11 @@ public class AgentDelegationService {
             return rejected(Failure.CHECK_TARGET, origin, "살펴보기 트리에서 다른 에이전트에 맡기려 했다");
         }
         // 브리핑이 맡기면 그 에이전트에 붙은 서비스의 사용자 지침을 맡기는 글 뒤에 붙인다(briefing-personalization 스펙 DECISION21)
-        String sent = checkTree && checkGuard.isBriefingTree(origin) ? withBriefingGuides(user, agent, task) : task;
+        // 필요 없는 연결 카드를 스스로 닫게 하는 안내도 붙인다. 브리핑이 아닌 살펴보기가 맡긴 실행은 질문을 올려 하위 작업이 되지 못하므로 붙이지 않는다. 안내는 모델에 보내는 글에만 있다
+        Long subtaskId = subtaskExecutions.findSubtaskId(origin.id());
+        boolean briefing = checkTree && checkGuard.isBriefingTree(origin);
+        RunInput sent = checkTree && !briefing ? RunInput.of(task)
+            : RunInput.withNote(briefing ? withBriefingGuides(user, agent, task) : task, CONNECTION_NOTE);
         Long rootId = origin.treeRootId();
         long deadline = System.nanoTime() + settings.submitTimeout().toNanos();
         Handoff handoff;
@@ -377,7 +387,6 @@ public class AgentDelegationService {
                 return rejected(Failure.CHECK_LIMIT, origin, "살펴보기가 끝났거나 위임 상한에 닿았다");
             }
             // 하위 작업 쪽 실행은 루트당 한도에 세지 않고, 하위 작업 안의 위임은 그 하위 작업 안에서 센다(multi-task-card 설계 DECISION10).
-            Long subtaskId = subtaskExecutions.findSubtaskId(origin.id());
             long runningChildren = subtaskId == null
                 ? subtaskExecutions.countRunningDelegationsOutsideSubtasks(rootId)
                 : subtaskExecutions.countRunningDelegationsInside(subtaskId);

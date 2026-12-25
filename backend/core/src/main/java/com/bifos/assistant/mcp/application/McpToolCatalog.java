@@ -65,7 +65,6 @@ public class McpToolCatalog {
         Map.entry("agent_report", "Report whether delegated work achieved its goal, the summary and changed fields."),
         Map.entry("ask_user", "Ask the user with a question card while doing delegated work."),
         Map.entry("agent_ask_answer", "Pass the user chat answer to a question a delegated agent is waiting on."),
-        Map.entry("agent_plan_start", "Start a delegated agent plan after its login check when the server asks for it."),
         Map.entry("work_tree_list", "List or search work items on the user work tree board."),
         Map.entry("work_tree_read", "Read one work tree item with its steps, results, and linked notes."),
         Map.entry("conversation_search", "Search the user's own past conversations by words or dates."),
@@ -74,6 +73,7 @@ public class McpToolCatalog {
         Map.entry("follow_up_list", "List the follow-ups currently tracked for the user."),
         Map.entry("follow_up_done", "Mark a tracked follow-up as done."),
         Map.entry("task_list", "List the scheduled tasks of the user."),
+        Map.entry("task_read", "Read one scheduled task of the user with its full instruction."),
         Map.entry("task_create", "Create a scheduled task that runs once or on a cron schedule."),
         Map.entry("task_update", "Update the title, instruction, schedule, or notify setting of a scheduled task."),
         Map.entry("task_set_state", "Pause or resume a scheduled task by setting its state."),
@@ -349,7 +349,8 @@ public class McpToolCatalog {
                 + "읽지 못한 값은 비워 두고 0 으로 채우지 않는다. 실제 무료 쿠폰은 직접 받고 조건을 확인한다. "
                 + "판매처의 광고 알림(소식 받기, 알림 받기, 찜)에 동의해야 주는 쿠폰은 사람이 고르기 전에는 받지 않는다. 그 동의만 필요한 쿠폰이면 금액을 consentCouponKrw 에 적고 discountKrw 와 expectedTotalKrw 에는 넣지 않는다. 추천 근거로 쓰면 고른 뒤 받을 예정이라고 밝힌다. "
                 + "회원 가입, 유료 멤버십, 카드 발급, 개인정보 제3자 제공, 앱 설치가 필요한 쿠폰은 받지 않고 rewardConditions 에 조건으로만 적는다. agent_report 의 비교 글에도 후보별 결제 예상액, 낱개 가격, 확인한 적립, 실 체감가와 미확인 조건을 짧게 적는다. "
-                + "예산과 요청 수량은 budgetKrw 와 quantity 로 넘긴다. 부른 뒤에는 사람이 고를 때까지 주문서를 열거나 구매하지 않는다.",
+                + "budgetKrw 에는 사용자가 이번 구매에 쓰겠다고 말한 상한만 넣고 말하지 않았으면 비운다. 이 값을 넘으면 서버가 고르기와 결제를 막으므로 다른 서비스에서 읽은 금액은 넣지 않는다. "
+                + "요청 수량은 quantity 로 넘긴다. 부른 뒤에는 사람이 고를 때까지 주문서를 열거나 구매하지 않는다.",
                 "inputSchema", Map.of("type", "object", "required", List.of("candidates", "comparisons"), "additionalProperties", false,
                     "properties", Map.of("candidates", Map.of("type", "array", "maxItems", CANDIDATES_MAX, "items", candidate),
                         "quantity", number, "budgetKrw", number, "recommendation", recommendation,
