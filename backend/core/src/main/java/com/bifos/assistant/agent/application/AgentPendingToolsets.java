@@ -65,7 +65,7 @@ public class AgentPendingToolsets {
         SignInRevocation access,
         NotificationService notifications,
         TransactionTemplate transactions,
-        @Value("${assistant.agents.pending-sandbox-defaults-enabled:true}") boolean sandboxDefaultsEnabled) {
+        @Value("${assistant.agents.pending-sandbox-defaults-enabled}") boolean sandboxDefaultsEnabled) {
         this.agents = agents;
         this.defaults = defaults;
         this.users = users;

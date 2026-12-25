@@ -31,7 +31,7 @@ public interface PurchaseSubmissions {
     abstract sealed class NotReady extends RuntimeException permits HandedAfterApproval, HandoffOpen, OrdersUnchecked {
     }
 
-    /** 마지막 승인보다 나중에 주문서를 돌려받았다. 사람이 거기서 이미 결제했을 수 있어 그 승인으로는 보내지 않는다. */
+    /** 카드를 만든 뒤에 주문서를 돌려받았다. 사람이 거기서 이미 결제했을 수 있어 그 승인으로는 보내지 않는다. */
     final class HandedAfterApproval extends NotReady {
     }
 

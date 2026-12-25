@@ -70,15 +70,15 @@ class OrderChecks {
     /**
      * 승인한 구매를 이어 가거나 제출하기 직전에 사용자 줄을 잠근 채 부른다. 승인과 넘기기의 기록만 본다.
      *
-     * <p>주문서를 마지막 승인보다 나중에 돌려받았으면 그 승인으로는 보내지 않는다. 구매를 맡긴 뒤 돌려받은 화면이 있으면 그 뒤에 시작한 확인 기록이 있어야 한다. 오른 금액의
+     * <p>누가 넘겼든 주문서를 마지막 승인보다 나중에 돌려받았으면 그 승인으로는 보내지 않는다. 사용자가 그만둔 결제가 아니면 카드를 만든 뒤에 돌려받은 것도 보내지 않는다. 구매를 맡긴 뒤 돌려받은 화면이 있으면 그 뒤에 시작한 확인 기록이 있어야 한다. 오른 금액의
      * 수락은 금액에 대한 승인일 뿐이라 그 앞에 돌려받은 화면도 센다.
      */
-    void require(AgentExecution caller, LastChoice choice) {
+    void require(AgentExecution caller, LastChoice choice, Instant cardCreatedAt) {
         var sheets = flows.sheets(caller.userId(), ChoiceSubmissions.scope(caller), choice);
         if (sheets.stream().anyMatch(sheet -> sheet.returnedAt() == null)) {
             throw new HandoffOpen();
         }
-        if (sheets.stream().anyMatch(sheet -> sheet.returnedSince(choice.approvedAt()))) {
+        if (sheets.stream().anyMatch(sheet -> sheet.mayHavePaid(choice, cardCreatedAt))) {
             throw new HandedAfterApproval();
         }
         var handed = handedSince(caller, choice);
@@ -229,7 +229,7 @@ class OrderChecks {
     /** 구매를 맡긴 뒤에 넘겼거나, 그 전에 넘겼어도 맡긴 뒤에 돌려받은 화면이다. 주문서와 일반 카드를 함께 센다. */
     private List<HandedScreen> handedSince(AgentExecution caller, LastChoice choice) {
         var plain = actions.findPlainHandoffs(caller.userId(), caller.subtaskId(), PaymentFlows.tabsOf(choice)).stream()
-            .map(row -> new HandedScreen(row.handoff().at(), row.handoff().closedAt()));
+            .map(row -> new HandedScreen(row.handoff().at(), row.handoff().closedAt(), false));
         return Stream.concat(plain, flows.sheets(caller.userId(), ChoiceSubmissions.scope(caller), choice).stream())
             .filter(screen -> screen.returnedAt() == null || screen.returnedSince(choice.chosenAt())).toList();
     }

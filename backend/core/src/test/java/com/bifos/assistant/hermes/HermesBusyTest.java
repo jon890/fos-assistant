@@ -1,6 +1,5 @@
 package com.bifos.assistant.hermes;
 
-import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.hermes.infra.HermesProfileKeyStore;
 import com.bifos.assistant.hermes.infra.HttpHermesRunsClient;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -12,6 +11,7 @@ import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.testsupport.TestHermesProperties;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -51,7 +51,7 @@ class HermesBusyTest {
         baseUrl = "http://127.0.0.1:" + server.getAddress().getPort() + "/p/dad";
         client = new HttpHermesRunsClient(
             keyStore,
-            new HermesProperties(
+            TestHermesProperties.of(
                 "keys",
                 "https://hermes-dashboard.example.com",
                 "test-dashboard-token",

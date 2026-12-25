@@ -2,6 +2,7 @@ package com.bifos.assistant.architecture;
 
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideOutsideOfPackage;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideOutsideOfPackages;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.simpleName;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.simpleNameEndingWith;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
@@ -118,6 +119,15 @@ public final class ArchitectureRules {
         .dependOnClassesThat(resideInAPackage("com.bifos.assistant.(*)..")
             .and(resideOutsideOfPackage("com.bifos.assistant.shared..")))
         .as("shared 는 다른 최상위 패키지에 의존하지 않는다");
+
+    /** rule-3: 까닭과 예외는 docs/code-rules/rule-3.md를 본다. */
+    public static final ArchRule USER_USES_ONLY_SHARED = noClasses()
+        .that()
+        .resideInAPackage("com.bifos.assistant.user..")
+        .should()
+        .dependOnClassesThat(resideInAPackage("com.bifos.assistant.(*)..")
+            .and(resideOutsideOfPackages("com.bifos.assistant.user..", "com.bifos.assistant.shared..")))
+        .as("user 는 shared 밖의 기능에 의존하지 않는다");
 
     /** rule-5: 까닭과 예외는 docs/code-rules/rule-5.md를 본다. */
     public static final ArchRule LAYER_DIRECTION = PackageLayoutRules.layerDirection(PackageLayoutRules.PRODUCTION_ROOT);

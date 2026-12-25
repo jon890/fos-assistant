@@ -55,6 +55,9 @@ public class McpPaymentTools {
     static final String UNATTENDED = "사람이 지켜보지 않는 실행이라 결제를 넘기지 않는다. 결제하지 말고 결과에 결제가 남았다고 적는다.";
     static final String UNATTENDED_SCREEN = "카드를 보일 사람이 없는 실행이라 화면을 넘기지 않았다. 그 일을 멈추고 결과에 사람이 할 화면이 남았다고 적는다.";
 
+    /** 비밀번호 확인 같은 화면이 결제 화면으로 읽혀 넘길 길이 없을 때의 방법이다. */
+    private static final String NOT_PAYMENT_SCREEN = " 지금 화면이 결제가 아니라 비밀번호 확인 같은 화면인데 위 방법으로 이어 갈 수 없으면, 사용자에게 「내 브라우저」 화면에서 "
+        + "「직접 할게요」 를 누르고 그 확인만 직접 하고 결제 단추는 누르지 말아 달라고 한다. 답을 받은 뒤 browser_page_read 로 이어 간다.";
     private static final String HANDOFF_DESCRIPTION = "지금 브라우저 화면을 사람에게 넘긴다. 화면을 스스로 진행할 수 없으면 글로 안내하거나 다른 길을 권하지 말고 이 도구로 넘긴다. "
         + "사람이 대화의 카드에서 그 화면을 열어 마치고 '다 했어요' 를 누르면 이어 가라는 메시지가 온다. 그 전에는 그 화면을 누르거나 다시 읽지 않는다. tab 은 current 다. "
         + "type: payment(결제 단추 앞, 결제 뒤 본인 확인), human_check(사람 확인, 보안 확인, 자동 접속 확인), captcha(그림 글자), identity(본인 인증. 본인 정보를 넣고 "
@@ -131,7 +134,8 @@ public class McpPaymentTools {
             return refused(switch (target.refusal()) {
                 case NO_TAB -> "지금 화면을 확인하지 못해 넘기지 않았다. browser_page_read 로 화면을 다시 읽고 tab 을 current 로 다시 부른다.";
                 case PAYMENT_HELD -> "결제 화면을 이미 사람에게 넘겼다. 다른 종류로 다시 넘기지 않는다. 사람이 결제 화면을 마칠 때까지 기다린다.";
-                case PAYMENT_SCREEN -> "지금 화면은 주문서다. " + browser.paymentScreenNext(caller).orElse("type 을 payment 로, stage 를 ORDER_SHEET 로 주어 다시 부른다.");
+                case PAYMENT_SCREEN -> "지금 화면은 주문서다. " + browser.paymentScreenNext(caller).map(next -> next + NOT_PAYMENT_SCREEN)
+                    .orElse("type 을 payment 로, stage 를 ORDER_SHEET 로 주어 다시 부른다.");
                 case PAYMENT_AUTH -> "지금 화면은 맡긴 구매의 결제 인증 화면이다. type 을 payment 로, stage 를 VERIFY 로 주어 다시 부른다.";
                 case PAYMENT_DIALOG -> "맡긴 구매와 이어진 화면에 사이트의 확인 창이 떠 있어 이 카드로 넘기지 않았다. 사용자에게 창의 글을 알리고 「내 브라우저」 화면에서 "
                     + "「직접 할게요」 를 누르고 직접 골라 달라고 한다. 답을 받은 뒤 browser_page_read 로 이어 간다.";

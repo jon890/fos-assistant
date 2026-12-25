@@ -210,6 +210,8 @@ class McpPaymentToolsTest {
         McpCaller caller = caller(false, null);
         when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget(null, ScreenTarget.Refusal.PAYMENT_SCREEN));
         assertThat(tools.screen(caller, "human_check", "current", null, null).toString()).contains("type 을 payment", "ORDER_SHEET");
+        when(browser.paymentScreenNext(caller)).thenReturn(Optional.of("화면을 넘기지 않는다."));
+        assertThat(tools.screen(caller, "human_check", "current", null, null).toString()).as("비밀번호 화면이 결제 화면으로 읽혀 넘길 길이 없을 때").contains("화면을 넘기지 않는다", "비밀번호 확인", "내 브라우저", "직접 할게요");
         when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget(null, ScreenTarget.Refusal.PAYMENT_AUTH));
         assertThat(tools.screen(caller, "identity", "current", null, null).toString()).contains("type 을 payment", "VERIFY");
 

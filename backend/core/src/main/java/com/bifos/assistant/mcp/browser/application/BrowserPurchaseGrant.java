@@ -58,12 +58,12 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class BrowserPurchaseGrant {
-    /** 승인한 뒤 주문서를 사람에게 넘겼다가 돌려받아 그 승인으로 이어 가지 않았을 때의 안내다. */
-    private static final String HANDED_OVER = "승인한 뒤 주문서를 사람에게 넘겼다가 돌려받았다. 사람이 거기서 이미 결제했을 수 있어 누르지 않았다. 이 승인으로 다시 제출하지 않는다. "
+    /** 카드를 띄운 뒤 주문서를 사람에게 넘겼다가 돌려받아 그 승인으로 이어 가지 않았을 때의 안내다. */
+    private static final String HANDED_OVER = "이 카드를 띄운 뒤 주문서를 사람에게 넘겼다가 돌려받았다. 사람이 거기서 이미 결제했을 수 있어 누르지 않았다. 이 승인으로 다시 제출하지 않는다. "
         + "주문 내역을 확인해 본 만큼 알린다. 내역에 없어도 늦게 나타날 수 있으므로 결제되지 않았다고 단정하지 않고 사용자에게 내역을 한 번 더 확인해 달라고 한다. "
         + "결제하지 않았거나 그만두기로 했다고 알려 주면 새 후보 카드로 다시 승인받아 결제까지 대신 이어 갈 수 있다고 함께 말한다.";
     /** 돌려받은 주문서를 다시 여는 중이라 같은 주문서를 넘길 수 있을 때의 앞말이다. 구매용 조작은 결제 단추도 누를 수 있어 열지 않는다. */
-    private static final String HANDED_OVER_REOPENING = "승인한 뒤 주문서를 사람에게 넘겼으므로 이 승인으로 누르지 않는다. purchase 없이 browser_page_open 으로 주문서를 다시 연다. ";
+    private static final String HANDED_OVER_REOPENING = "이 카드를 띄운 뒤 주문서를 사람에게 넘겼으므로 이 승인으로 누르지 않는다. purchase 없이 browser_page_open 으로 주문서를 다시 연다. ";
     private static final JsonMapper JSON = JsonMapper.builder().build();
     /**
      * 한 단계도 하지 못했다는 답과 함께 오면 제출 단추를 누르지 않은 것이 확실한 상태다. 조작을 보내기 전에 멈췄거나 브라우저 서비스가 아무것도 하지 않고 거절했을
@@ -90,12 +90,14 @@ public class BrowserPurchaseGrant {
      * 흐름은 그 실행의 범위에서 보낸 결제 제출이 결과를 확인하는 중이면(결제 대행 창이 다시 연 창에 늦게 뜬 인증 포함) 결제 인증이다.
      */
     public boolean paymentAuthentication(McpCaller caller, ScreenRead screen) {
-        if (!screen.read().authenticationRequired()) {
-            return false;
-        }
+        var read = screen.read();
         if (usesChoice(caller)) {
             // 마지막 선택 흐름은 결제를 보낸 뒤 결과를 확인하는 동안의 인증만 결제 인증이다. 보내기 전 맡긴 탭의 인증(결제 전 성인 인증 등)은 일반 넘기기다
-            return attended(caller) && submissions.awaitingResult(caller.originExecution());
+            return (read.authenticationRequired() || read.showsCode()) && attended(caller) && submissions.awaitingResult(caller.originExecution());
+        }
+        // 본인 확인을 마치고 잠긴 인증번호 칸은 주문서에도 남으므로 코드가 보이는 것만으로는 결제 인증으로 보지 않는다
+        if (!read.authenticationRequired()) {
+            return false;
         }
         return available(caller, screen) || paymentHandoffAccess(caller, screen) == PaymentHandoffAccess.ALLOWED;
     }
@@ -222,13 +224,14 @@ public class BrowserPurchaseGrant {
     }
 
 
-    public ScreenRead assignedRead(McpCaller caller, ScreenRead screen, List<OwnedSite> sites) {
+    /** @param textFrom 비서가 이어 읽을 위치. 버리는 앞 읽기가 아니라 돌려주는 이 읽기의 글을 잇는다. 처음부터 읽으면 null 이다 */
+    public ScreenRead assignedRead(McpCaller caller, ScreenRead screen, List<OwnedSite> sites, String textFrom) {
         var bound = bound(caller, screen, true);
         if (bound.isEmpty()) {
             return screen;
         }
         var grant = bound.get();
-        var next = tabs.readAssigned(caller.browserKey(), caller.browserTabScope(), sites, grant.tab(), grant.since());
+        var next = tabs.readAssigned(caller.browserKey(), caller.browserTabScope(), sites, grant.tab(), grant.since(), textFrom);
         if (!grant.tab().equals(next.tabId()) || !grant.document().equals(next.read().document())) {
             return ScreenRead.failed(PageReadStatus.PAGE_CHANGED).with(screen.dialogs().and(next.dialogs()));
         }

@@ -78,14 +78,15 @@ import com.bifos.assistant.connector.payment.domain.PaymentEntry;
 import com.bifos.assistant.connector.payment.domain.PaymentFlow;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderReport;
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
+import com.bifos.assistant.connector.payment.domain.PaymentSheet;
 import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.mcp.application.McpBrowserTabTools;
 import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
 import com.bifos.assistant.orchestration.application.SessionOwnerResolver;
 import com.bifos.assistant.orchestration.application.WorkResultSource;
 import com.bifos.assistant.orchestration.application.port.SubtaskWaits;
-import com.bifos.assistant.people.domain.AllowedPerson;
-import com.bifos.assistant.people.infra.AllowedPersonRepository;
+import com.bifos.assistant.user.domain.AllowedPerson;
+import com.bifos.assistant.user.infra.AllowedPersonRepository;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.runtime.domain.WithheldToolContent;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
@@ -1733,9 +1734,10 @@ class McpBrowserTabToolsTest {
     }
 
 
-    @Test
-    @DisplayName("결제했다고 한 주문서의 주문을 확인하지 못한 채 새 메시지로 다시 부탁하면, 새 후보 카드가 앞 결제를 마쳤다고 했던 사실을 알린다")
-    void tellsUnconfirmedPaymentOnCardOfNewRequest() throws Exception {
+    @ParameterizedTest
+    @CsvSource({"DONE,마쳤다고 하셨어요", "STOPPED,화면을 그만두셨고"})
+    @DisplayName("주문을 확인하지 못한 결제가 있는 채 새 메시지로 다시 부탁하면, 새 후보 카드가 앞 결제의 상품과 사용자의 마지막 응답을 알린다")
+    void tellsUnconfirmedPaymentOnCardOfNewRequest(String outcome, String told) throws Exception {
         Long subtask = answeredSheet(PaymentPhase.UNKNOWN);
         refusesCup(true, "결제 결과가 확인되지 않았다");
         // 같은 대화에서 다른 일이 넘긴 주문서로 바꾼다
@@ -1743,15 +1745,17 @@ class McpBrowserTabToolsTest {
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             var row = actions.findById(first.id()).orElseThrow();
             var flow = paymentCodec.open(row).orElseThrow();
-            paymentCodec.seal(row, new PaymentFlow(flow.kind(), new PaymentFlow.Scope(subtask + 1000, conversation.id()), flow.orderSince(), flow.orderSheet(), flow.sheet(),
+            var sheet = new PaymentSheet("가게", "컵", List.of(), 1, 18900L);
+            paymentCodec.seal(row, new PaymentFlow(flow.kind(), new PaymentFlow.Scope(subtask + 1000, conversation.id()), flow.orderSince(), sheet, sheet,
                 flow.attemptActionId(), flow.retried(), flow.phase(), flow.checkFrom(), flow.reapprovalCard(), flow.lookup(), flow.wrapClicks(), flow.resumed(), flow.opened(),
                 flow.followUpId(), flow.deferredOnce(), flow.choice()), null);
         });
         jdbc.update("UPDATE delegated_subtask SET queued_at = ? WHERE id = ?", Timestamp.from(Instant.now()), subtask);
+        jdbc.update("UPDATE connector_action SET handoff_outcome = ? WHERE id = ?", outcome, first.id());
 
         assertThat(candidates.receive(owners.resolve(PROFILE, root, root), cup(false))).contains("사람이 고를 카드");
         assertThat(offers.list(current(dad), conversation.id())).singleElement()
-            .satisfies(offer -> assertThat(offer.lastChoice().closedNote()).contains("마쳤다고 하셨어요", "같은 주문이 아닌지 확인해 주세요"));
+            .satisfies(offer -> assertThat(offer.lastChoice().closedNote()).contains("「컵」", told, "같은 주문이 아닌지 확인해 주세요"));
     }
 
 
