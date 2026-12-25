@@ -539,7 +539,7 @@ test("LinkedIn 반영은 저장을 넘기기 카드로 넘기지 않고 선택 �
   expect(section).toContain("승인 카드나 넘기기 카드를 띄워 대신하지 않는다");
 });
 
-// 정식 분석이 아니라고 밝히고 웹 검색으로 이어 가는 스킬이다(사용자 결정 2026-12-26).
+// 정식 분석이 아니라고 밝히고 웹 검색으로 이어 가는 스킬이다(코디네이터 대리 2026-12-26, 사용자 확인 전).
 const webFallbackSkills: Record<string, string> = {
   "position-recommender": "정식 분석이 아니라고 밝히고",
   "study-collection": "정식 추천이 아니라고 밝힌 뒤",
