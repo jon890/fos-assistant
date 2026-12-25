@@ -189,7 +189,12 @@ async function refresh(page: LoginPage, rebind = false) {
       ...fields.map((f) => f.n),
       submit!.n,
     ]);
-    if (app) adoptApp(page, app);
+    if (app) {
+      adoptApp(page, app);
+      // 동의를 켜면 화면이 바뀌어 다른 동의 칸의 번호가 밀리는 사이트가 있다. 같은 노드의 지금 번호로 바꾼다
+      if (rebind)
+        for (const term of page.request.agree ?? []) page.rebind(term);
+    }
     checkAuth(page);
   } else {
     await page.verify();
@@ -255,6 +260,7 @@ async function prepareAuth(page: LoginPage, at: Progress) {
     ...r.fields.map((f): [string, Picked] => [f.kind, f]),
     ["submit", r.submit!],
     ...(r.consent ? [["consent", r.consent] as [string, Picked]] : []),
+    ...(r.agree ?? []).map((term): [string, Picked] => ["agree", term]),
   ];
   await waitFor(async () => {
     at.step = "find";
@@ -278,6 +284,36 @@ async function prepareAuth(page: LoginPage, at: Progress) {
     at.target = "consent";
     await keep(page, r.consent, false, true);
   }
+}
+
+const alertWait = 1200;
+const alertChars = 200;
+
+/** 단추를 누르고 잠깐 기다리며 사이트의 알림 창(alert)을 닫고 그 글을 돌려준다. 고르는 창(confirm)은 사람의 선택이라 답하지 않는다. */
+async function pressForAlert(
+  page: LoginPage,
+  el: ElementInfo,
+  pressing: () => void,
+) {
+  let message: string | undefined;
+  const opened = (dialog: { type: string; message: string }) => {
+    if (dialog.type !== "alert") return;
+    message = String(dialog.message).slice(0, alertChars);
+    void page.session
+      .send("Page.handleJavaScriptDialog", { accept: true })
+      .catch(() => {});
+  };
+  await page.session.send("Page.enable");
+  page.keeping.add(page.request.tabId);
+  page.session.on("Page.javascriptDialogOpening", opened);
+  try {
+    await page.click(el, undefined, pressing);
+    await pause(alertWait, undefined, { signal: page.signal });
+  } finally {
+    page.session.off("Page.javascriptDialogOpening", opened);
+    page.keeping.delete(page.request.tabId);
+  }
+  return message;
 }
 
 export async function clearDocument(
@@ -352,6 +388,8 @@ async function fillSteps(page: LoginPage, values: LoginBytes, at: Progress) {
   let submitted = false;
   // 인증 요청은 두 번 가면 안 된다. 누르기 시작한 뒤에는 실패해도 누르지 않은 것으로 답하지 않는다
   let pressed = false;
+  // 요청 단추를 누른 뒤 사이트가 띄운 알림 창의 글이다. 요청을 받지 않은 까닭일 수 있어 돌려준다
+  let alert: string | undefined;
   try {
     for (const field of r.fields) {
       at.step = "fill";
@@ -398,10 +436,13 @@ async function fillSteps(page: LoginPage, values: LoginBytes, at: Progress) {
         kept.after = false;
       }
     }
-    if (r.submit)
-      await page.click(page.find(r.submit), undefined, () => {
-        pressed = auth;
-      });
+    const pressing = () => {
+      pressed = auth;
+    };
+    if (r.submit && r.purpose === "auth")
+      alert = await pressForAlert(page, page.find(r.submit), pressing);
+    else if (r.submit)
+      await page.click(page.find(r.submit), undefined, pressing);
     else {
       check(!auth);
       const last = page.find(r.fields.at(-1)!);
@@ -423,6 +464,7 @@ async function fillSteps(page: LoginPage, values: LoginBytes, at: Progress) {
       host: new URL(document.url).hostname,
       timeOrigin: document.timeOrigin,
       ...(auth ? { url: document.url } : {}),
+      ...(alert ? { alert } : {}),
       kept,
     };
   } catch (error) {

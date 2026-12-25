@@ -2004,6 +2004,60 @@ test(
       },
     );
     await t.test(
+      "간편인증 화면의 동의 칸을 요약에 담고, 비서가 고른 필수 동의만 켠 뒤 요청한다. 동의를 빠뜨려 사이트가 알림 창을 띄우면 그 글을 돌려준다",
+      async () => {
+        const body = iconForm
+          .replace(
+            'onsubmit="event.preventDefault();window.sent=true"',
+            `onsubmit="event.preventDefault();if([...document.querySelectorAll('.need')].every((el)=>el.checked))window.sent=true;else alert('필수항목 동의 하여야 합니다.')"`,
+          )
+          .replace(
+            "<button>",
+            `<label><input type="checkbox" class="need" name="use">[필수] 개인정보 수집 이용</label>
+             <input type="checkbox" class="need" id="third" name="third" style="position:absolute;opacity:0;width:0;height:0"><label for="third">[필수] 제3자 제공</label>
+             <label><input type="checkbox" name="ads">[선택] 소식 받기</label><button>`,
+          );
+        const request = await authPlan(body);
+        const checks = async () =>
+          (await read("auth")).frames
+            .at(-1)
+            .screen.elements.filter((e) => e.type === "checkbox");
+        const terms = await checks();
+        assert.deepEqual(
+          terms.map((e) => e.name),
+          ["use", "third", "ads"],
+        );
+        const frame = page.frames().at(-1)!;
+        const state = () =>
+          frame.evaluate(() => [
+            !!window.sent,
+            ...[...document.querySelectorAll("[type=checkbox]")].map(
+              (el) => (el as HTMLInputElement).checked,
+            ),
+          ]);
+        const refused = await call("auth", structuredClone(request));
+        assert.equal(refused.submitted, true, refused.code);
+        assert.equal(refused.alert, "필수항목 동의 하여야 합니다.");
+        assert.deepEqual(await state(), [false, false, false, false]);
+
+        const again = await authPlan(body);
+        const picked = (await checks()).filter((e) => e.name !== "ads");
+        const fresh = page.frames().at(-1)!;
+        const response = await call("auth", { ...again, agree: picked });
+        assert.equal(response.submitted, true, response.code);
+        assert.equal(response.alert, undefined);
+        assert.deepEqual(
+          await fresh.evaluate(() => [
+            !!window.sent,
+            ...[...document.querySelectorAll("[type=checkbox]")].map(
+              (el) => (el as HTMLInputElement).checked,
+            ),
+          ]),
+          [true, true, true, false],
+        );
+      },
+    );
+    await t.test(
       "앱을 눌러 이름표가 바뀐 뒤 목록이 같은 이름의 새 노드로 다시 그려지면 처음 서명으로 앱을 다시 찾는다",
       async () => {
         const request = await authPlan(iconForm);

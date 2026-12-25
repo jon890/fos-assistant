@@ -77,7 +77,13 @@ export const loginScreen = (command, parts) => {
     }
     return visibleAll
       .filter(([, el]) => {
-        if (!dom.matches(el, "input, textarea, select")) return false;
+        if (
+          !dom.matches(
+            el,
+            "input, textarea, select, [role=checkbox], [role=switch]",
+          )
+        )
+          return false;
         if (!scope) return false;
         if (dom.tag(scope) === "FORM" && el.form === scope) return true;
         if (!dom.contains(scope, el)) return false;
