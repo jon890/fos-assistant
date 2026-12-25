@@ -278,9 +278,12 @@ def _argument_guidance(tool_name, args, result):
         return None
 
 
-def _json_object(result):
+def _json_object(text):
+    """JSON 객체로 읽히는 글이면 그 객체다. 글이 아니거나 다른 모양이면 None 이다. `run_trace.py` 도 쓴다."""
+    if not isinstance(text, str) or not text.lstrip().startswith("{"):
+        return None
     try:
-        parsed = json.loads(result)
+        parsed = json.loads(text)
     except (ValueError, RecursionError):
         return None
     return parsed if isinstance(parsed, dict) else None

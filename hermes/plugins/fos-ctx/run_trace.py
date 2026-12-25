@@ -34,7 +34,7 @@ import urllib.request
 from .connector_policy import MCP_PREFIX, POLICY_URL_ENV, _connector_server, read_tool_map
 from .context import _read_token, _state_db_path, count_undelivered_read, logger, root_session, signing_key
 from .handoff import LOGIN_CARD_RESULT, RELOGGED_RESULT
-from .hooks import EXTERNAL_DATA_NOTICE, TOOL_PREFIX as CONTROL_PLANE_TOOL_PREFIX
+from .hooks import EXTERNAL_DATA_NOTICE, TOOL_PREFIX as CONTROL_PLANE_TOOL_PREFIX, _json_object
 from .image_source import TOOL as IMAGE_TOOL, mask_copy_paths
 from .tool_guard import VISION_TOOL
 
@@ -329,16 +329,6 @@ def _connector_tool(tool_name):
     except (OSError, ValueError):
         return True
     return servers is not None and _connector_server(tool_name, servers) is not None
-
-
-def _json_object(text):
-    if not isinstance(text, str) or not text.lstrip().startswith("{"):
-        return None
-    try:
-        parsed = json.loads(text)
-    except (ValueError, RecursionError):
-        return None
-    return parsed if isinstance(parsed, dict) else None
 
 
 def post_tool_call(tool_name=None, session_id="", tool_call_id="", duration_ms=0, status=None, error_type=None,

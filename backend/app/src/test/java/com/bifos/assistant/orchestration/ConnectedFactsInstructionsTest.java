@@ -73,7 +73,8 @@ class ConnectedFactsInstructionsTest extends SubtaskTestSupport {
     void broadRequestDoesNotUseReadFacts() {
         assertThat(instructions(InstructionScope.CONVERSATION)).contains(
             "거기서 배송비를 빼거나 어림해 만든 금액",
-            "사용자가 금액을 말하지 않았으면 검색어와 맡기는 글에 가격을 적지 않는다", "가격 없이 찾고, 나온 가격을 네가 읽은 값과 견준다",
+            "부탁받지 않고 읽은 값에서 나온 가격은 「얼마 이하」나 「몇천 원대」로 바꿔도 검색어와 맡기는 글에 적지 않는다", "가격 없이 찾고, 나온 가격을 네가 읽은 값과 견준다",
+            "사용자가 금액을 말했거나 남은 식비 안에서 찾아 달라고 했으면 그 금액은 쓴다",
             "내 상황도 살펴 달라거나 알아서 해 달라는 넓은 부탁은 그 값을 쓰라는 말이 아니다",
             "남은 예산을 상한이나 우선 조건, 참고로 바꿔 적은 것", "여행지로 배송되는지도 검색하지 않는다",
             "검색하거나 맡기기 직전에", "스스로 읽어서 안 값이면 지운다");

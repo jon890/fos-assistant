@@ -232,9 +232,17 @@ class SharedInstructionsComposeTest {
 
 
     @Test
-    @DisplayName("일정 절은 한쪽을 읽지 못했거나 다른 캘린더도 쓰는지 모르면 읽은 범위만 말하게 한다")
+    @DisplayName("일정 절은 읽지 못한 캘린더가 있으면 겹치지 않는다고 말하지 않고 읽은 곳과 못 읽은 곳을 알리게 한다")
     void calendarSectionReportsUnread() {
-        assertThat(CalendarInstructions.SECTION).contains("못 읽은 곳과 까닭도 알린다", "그때나 다른 캘린더도 쓰는지 모르면", "겹치지 않는다고 잘라 말하지 않고", "읽은 범위만 말한다");
+        assertThat(CalendarInstructions.SECTION).contains("못 읽은 곳이 하나라도 있으면 일정이 없다거나 겹치지 않는다고 말하지 않고, 읽은 캘린더의 이름과 못 읽은 곳, 까닭을 알린다");
+    }
+
+
+    @Test
+    @DisplayName("일정 절은 연결된 캘린더를 모두 읽었고 다른 캘린더도 쓰는지 모를 때만 연결된 캘린더 범위로 겹치지 않는다고 말하게 한다")
+    void calendarSectionLimitsClaimToLinkedCalendars() {
+        assertThat(CalendarInstructions.SECTION).containsOnlyOnce("연결된 캘린더에는 겹치는 일정이 없다")
+            .contains("연결된 캘린더를 모두 읽었지만 다른 캘린더도 쓰는지 모르면 \"연결된 캘린더에는 겹치는 일정이 없다\" 처럼 읽은 범위만 말한다");
     }
 
 
