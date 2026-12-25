@@ -7,7 +7,7 @@
 //   node infra/local/local-stack.ts down            # 컨테이너만 내린다. 로컬 데이터와 볼륨은 남는다
 //   node infra/local/local-stack.ts reset-db        # Control Plane DB 와 그것이 만든 profile 만 비우고 다시 띄운다. Codex 로그인은 남는다
 //   node infra/local/local-stack.ts reset-user <admin|evaluation|메일 주소> [--keep-connections] # 사용자 한 명의 대화, 기억, 할 일, 연결만 처음 상태로 되돌린다
-//   node infra/local/local-stack.ts wait-connections [--minutes <분>] # 슬롯의 연결이 모두 준비될 때까지 기다리고 연결마다 상태를 낸다
+//   node infra/local/local-stack.ts wait-connections [연결 id...] [--minutes <분>] # 슬롯의 연결이 모두 준비될 때까지 기다리고 연결마다 상태를 낸다
 //   node infra/local/local-stack.ts open [경로] [--file-only] # 첫 관리자 세션으로 이 슬롯의 화면을 연다
 //   node infra/local/local-stack.ts status
 //   node infra/local/local-stack.ts logs <서비스> [--follow]
@@ -139,7 +139,7 @@ import {
   sessionTarget,
   writeSessionState,
 } from "./shared/web-session.ts";
-import { parseWaitMinutes, waitConnections } from "./verify/connections.ts";
+import { parseWaitArgs, waitConnections } from "./verify/connections.ts";
 import {
   type Inspected,
   parseResetArgs,
@@ -2971,7 +2971,7 @@ async function langfuse(args: string[]): Promise<number> {
   }
 }
 
-const USAGE = `사용법: node infra/local/local-stack.ts [--slot <이름>] <up [서비스...] [--no-deps] [--take-over] [--no-reattach]|down|open [경로] [--file-only]|reset-db [--take-over] [--no-reattach]|reset-user <admin|evaluation|메일 주소> [--keep-connections]|wait-connections [--minutes <분>]|status|logs <서비스> [--follow]|login codex/grok|rest <codex|grok>...|resume <codex|grok>...|compose <인자...>|remove|langfuse up|down [--take-over]|langfuse status>
+const USAGE = `사용법: node infra/local/local-stack.ts [--slot <이름>] <up [서비스...] [--no-deps] [--take-over] [--no-reattach]|down|open [경로] [--file-only]|reset-db [--take-over] [--no-reattach]|reset-user <admin|evaluation|메일 주소> [--keep-connections]|wait-connections [연결 id...] [--minutes <분>]|status|logs <서비스> [--follow]|login codex/grok|rest <codex|grok>...|resume <codex|grok>...|compose <인자...>|remove|langfuse up|down [--take-over]|langfuse status>
 슬롯: ${SLOT.name} (없으면 기본 슬롯. 연결된 워크트리에서는 꼭 적고, 기본 슬롯은 default 다. FOS_LOCAL_SLOT 으로도 준다. langfuse 는 기본 슬롯만 쓴다)
 서비스: ${SERVICES.join(", ")}
 사용자 파일: ${USER_ENV_FILE} (FOS_LOCAL_ENV 로 바꾼다)
@@ -3026,9 +3026,7 @@ async function main(argv: string[]): Promise<number> {
       await resetSlotUser(rest);
       return 0;
     case "wait-connections":
-      return (await waitConnections(parseWaitMinutes(rest), console.log))
-        ? 0
-        : 1;
+      return (await waitConnections(parseWaitArgs(rest), console.log)) ? 0 : 1;
     case "status":
       return status();
     case "logs":

@@ -7,6 +7,7 @@ import type { call } from "../shared/api.ts";
 import { slotValues } from "../shared/config.ts";
 import {
   type Inspected,
+  NOT_REFILLED,
   parseResetArgs,
   pickPerson,
   resetSql,
@@ -257,4 +258,16 @@ test("사용자는 하나만 받고, 주소는 대소문자를 가리지 않는�
   assert.throws(() => pickPerson(people, "none@example.invalid"), /없다/);
   assert.throws(() => parseResetArgs([]), /사용법/);
   assert.throws(() => parseResetArgs(["admin", "evaluation"]), /사용법/);
+});
+
+test("실패로 보는 값은 서버의 EvaluationUserStatus.Missing 에 있다", () => {
+  const source = readFileSync(
+    new URL(
+      "../../../backend/core/src/main/java/com/bifos/assistant/quality/application/dto/EvaluationUserStatus.java",
+      import.meta.url,
+    ),
+    "utf-8",
+  );
+  for (const name of NOT_REFILLED)
+    assert.match(source, new RegExp(`^\\s+${name},?$`, "m"));
 });

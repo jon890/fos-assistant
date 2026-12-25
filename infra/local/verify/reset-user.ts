@@ -187,8 +187,10 @@ export function pickPerson(people: SlotPerson[], who: string): SlotPerson {
 }
 
 /** 평가 사용자 준비가 200 으로 답해도 `missing` 에 이 값이 있으면 기다려도 채워지지 않는다. */
-const NOT_REFILLED = [
+export const NOT_REFILLED = [
+  "USER",
   "PRIMARY_AGENT",
+  "DELEGATE_AGENT",
   "MEMORY",
   "WRITE_TOOL_UNBOUND",
   "WRITE_TOOL_APPLY_FAILED",
