@@ -12,7 +12,7 @@ type Target = {
   url: string;
   openerId?: string;
 };
-export type FrameTree = { frame: { id: string }; childFrames?: FrameTree[] };
+type FrameTree = { frame: { id: string }; childFrames?: FrameTree[] };
 type Reply = {
   frameTree?: FrameTree;
   executionContextId?: number;
