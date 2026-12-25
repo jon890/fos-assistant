@@ -21,6 +21,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /** 겹친 읽기가 사람 차지의 마지막 판정을 바꾸는 순서를 본다. 규칙은 {@code docs/features/browser/browser-lock/design.md} 의 「차례 줄의 바뀜」 이다. */
 class BrowserHumanChargeTest {
@@ -102,6 +103,31 @@ class BrowserHumanChargeTest {
 
         assertThat(charge.lastKnown(USER)).map(HumanCharge::human).contains(false);
         assertThat(turns.request(USER, "turn:1", null, false).granted()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("트랜잭션이 묶인 읽기는 다시 읽어도 같은 옛 줄을 받으므로, 도중에 사람이 가져가면 다시 읽지 않고 사람 차지를 남긴다")
+    void boundReadKeepsTakeoverInsteadOfRereading() {
+        store(browser(false));
+        charge.refresh(USER);
+        UserBrowser cached = browser(false);
+        when(browsers.findByUserId(USER)).thenAnswer(call -> {
+            store(browser(true));
+            charge.refresh(USER);
+            // 같은 영속성 컨텍스트는 다시 읽어도 처음 올린 줄을 돌려준다
+            store(cached);
+            return Optional.of(cached);
+        });
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            assertThat(charge.read(USER).human()).isTrue();
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+
+        assertThat(charge.lastKnown(USER)).map(HumanCharge::human).contains(true);
+        assertThat(turns.request(USER, "turn:1", null, false).reason()).isEqualTo(BrowserTurnReason.HUMAN);
     }
 
 

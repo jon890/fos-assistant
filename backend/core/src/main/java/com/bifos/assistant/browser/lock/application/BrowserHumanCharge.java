@@ -16,6 +16,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * 사람 차지와 가져오기를 막는 승인한 실행을 판정하고 사용자마다 마지막 판정을 메모리에 둔다(docs/features/browser/browser-lock/design.md 의 「주인
@@ -101,15 +102,15 @@ public class BrowserHumanCharge {
     /**
      * DB 를 읽어 답하고 마지막 판정을 바꾼다. 읽는 사이 다른 읽기가 사람 차지를 적었으면 사람이 없다는 답은 가져오기 전의 상태인지 돌려준 뒤의 상태인지 알 수
      * 없다. 버리고 다시 읽는다. 다시 읽어도 되풀이되면 사람 차지로 남기고 다음 읽기가 바로잡는다.
+     * 트랜잭션이 묶여 있으면(커밋 뒤 사건도 든다) 다시 읽어도 같은 옛 줄을 받으므로 다시 읽지 않고 사람 차지로 남긴다.
      */
     private HumanCharge load(Long userId) {
-        for (int read = 1; read < MAX_READS; read++) {
-            Optional<HumanCharge> judged = readOnce(userId);
-            if (judged.isPresent()) {
-                return judged.orElseThrow();
-            }
+        int reads = TransactionSynchronizationManager.isSynchronizationActive() ? 1 : MAX_READS;
+        Optional<HumanCharge> judged = readOnce(userId);
+        for (int read = 1; judged.isEmpty() && read < reads; read++) {
+            judged = readOnce(userId);
         }
-        return readOnce(userId).orElseGet(() -> last.get(userId).charge());
+        return judged.orElseGet(() -> last.get(userId).charge());
     }
 
 
