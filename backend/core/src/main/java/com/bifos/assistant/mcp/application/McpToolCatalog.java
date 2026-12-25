@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.tool.report.application.McpReportTool;
 import com.bifos.assistant.mcp.registry.application.McpToolRegistry;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolDefinition;
 import java.util.Comparator;

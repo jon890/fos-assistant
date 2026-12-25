@@ -1,5 +1,6 @@
-package com.bifos.assistant.mcp.application;
+package com.bifos.assistant.mcp.tool.report.application;
 
+import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.dto.McpToolDeclaration;
 import com.bifos.assistant.orchestration.application.WorkViews;

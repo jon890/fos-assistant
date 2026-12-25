@@ -4,7 +4,7 @@ import static com.bifos.assistant.mcp.presentation.McpRpc.INVALID_ARGUMENTS;
 import static com.bifos.assistant.mcp.presentation.McpRpc.invalidParams;
 import static com.bifos.assistant.mcp.presentation.McpRpc.response;
 
-import com.bifos.assistant.mcp.application.McpReportTool;
+import com.bifos.assistant.mcp.tool.report.application.McpReportTool;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.orchestration.domain.SubtaskReport;
 import java.util.ArrayList;
