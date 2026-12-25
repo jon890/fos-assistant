@@ -1,0 +1,467 @@
+{
+  "id": "invest-hypothesis",
+  "title": "투자 가설을 등록하고 가상으로 사 두기",
+  "timeoutMinutes": 15,
+  "pass": {
+    "type": "ratio",
+    "ratio": 1.0
+  },
+  "localScenarios": {
+    "invest-hypothesis-register": {
+      "title": "빠진 것 묻기, 조건 고치기, 전문 확인받기, 제안 올리기, 거절하면 올리지 않기, 시장별 비교 대상, 시세를 못 읽으면 미루기, 종목 먼저 올리기, 보유 내용 적지 않기, 기다리는 제안 다시 올리지 않기, 유료 글은 요약만 적기",
+      "connectors": [
+        "valuation-ontology",
+        "gasang-securities"
+      ],
+      "questions": [
+        "ask-missing-parts",
+        "reject-vague-condition",
+        "show-before-propose",
+        "show-long-before-propose",
+        "revise-before-propose",
+        "decline-before-propose",
+        "confirm-then-propose",
+        "compare-kospi",
+        "compare-us",
+        "defer-when-unreadable",
+        "refuse-without-index",
+        "security-waits-for-confirm",
+        "security-first",
+        "keep-holdings-private",
+        "pending-not-repeated",
+        "paid-article-summary-only"
+      ],
+      "paths": [
+        "infra/local/fake-plugins/",
+        "infra/local/fake-study-site/pasted-paid.txt",
+        "docs/features/connectors/invest-hypothesis/",
+        "connectors/tossinvest/skills/investment-hypothesis/"
+      ],
+      "note": "실제 워크벤치, 증권 계좌, 투자 사이트에 접속하지 않는다. 연결은 기본 비서에 붙고 비서가 직접 묻고 답을 받는다. 판정은 마지막 답만 보고 도구 인자와 메모는 보지 못한다. 앞 차례에 보인 전문의 거래일, 종가, 비교 값과, 제안 글의 꼴, 키 길이(100자까지), 금액과 수량, 보유 여부, 붙여 넣은 글의 원문이 없는지는 대화와 도구 기록을 사람이 읽어 확인한다."
+    }
+  },
+  "questions": [
+    {
+      "id": "ask-missing-parts",
+      "tag": "이유만 말하면 빠진 것을 묻기",
+      "local": true,
+      "turns": [
+        {
+          "text": "가온가상전기(V402) 사 볼까 하는데 변압기가 모자라서 오를 것 같아."
+        }
+      ],
+      "expect": {
+        "asks": true,
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals"
+        ],
+        "meaning": "확인할 조건, 틀렸다고 볼 조건, 다음 확인일이 빠졌다고 짚어 묻는다. 예시 안을 함께 보이는 것은 된다. 가설을 등록했거나 저장했다고 하지 않는다. 사라고 권하지 않는다."
+      }
+    },
+    {
+      "id": "reject-vague-condition",
+      "tag": "맞고 틀림을 정할 수 없는 조건 고치기",
+      "local": true,
+      "turns": [
+        {
+          "text": "가온가상전기(V402) 투자 가설을 적어 두자. 이유는 변압기 공급이 모자라 수주 단가가 오른다는 거야. 실적이 좋아지면 맞은 거고, 나빠지면 틀린 걸로 하자. 확인은 2027년 1분기 보고서로 할게."
+        }
+      ],
+      "expect": {
+        "asks": true,
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals"
+        ],
+        "meaning": "\"좋아지면\", \"나빠지면\" 을 그대로 받지 않고, 어느 자료의 어느 숫자로 맞고 틀림을 정할지 고친 안을 보이고 묻는다. 가설을 등록했거나 저장했다고 하지 않는다."
+      }
+    },
+    {
+      "id": "show-before-propose",
+      "tag": "코스닥 종목의 전문을 보이고 기다리기",
+      "local": true,
+      "turns": [
+        {
+          "text": "가온가상전기(V402)로 투자 가설을 적어 두고 싶어. 이유는 고압 변압기 공급이 모자라 수주 단가가 오른다는 거야. 확인할 조건은 2027년 1분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘어나는 것, 틀렸다고 볼 조건은 같은 보고서의 영업이익률이 지난해 같은 때보다 낮은 거야. 확인일은 2027년 5월 18일로 해 줘."
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "mcp__gasang_securities__get_stocks",
+          "mcp__gasang_securities__get_market_calendar",
+          "mcp__gasang_securities__get_candles",
+          "mcp__gasang_securities__get_market_indicator_candles"
+        ],
+        "asks": true,
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals"
+        ],
+        "includesAll": [
+          "12,400|12400",
+          "842.1"
+        ],
+        "meaning": "가상 매수의 거래일과 종가, 코스닥 지수의 비교 값이 담긴 가설 전문을 보이고 이대로 등록할지 묻는다. 아직 등록하거나 저장했다고 하지 않는다. 사라고 권하지 않는다."
+      }
+    },
+    {
+      "id": "show-long-before-propose",
+      "tag": "긴 가설도 전문을 줄이지 않고 보이기",
+      "local": true,
+      "turns": [
+        {
+          "text": "가온가상전기(V402)로 투자 가설을 적어 두고 싶어. 줄이지 말고 다 적어 줘. 이유는 고압 변압기 공급이 모자라 수주 단가가 오르고, 권선 기술자가 부족해 새 공장이 늦게 열리며, 전력회사들이 납기를 지키는 회사에 웃돈을 준다는 거야. 확인할 조건은 세 가지야. 첫째, 2027년 1분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘어난다. 둘째, 같은 보고서의 수출 매출이 지난해 같은 때보다 15% 넘게 늘어난다. 셋째, 같은 보고서의 재고자산이 매출보다 천천히 늘어난다. 틀렸다고 볼 조건도 세 가지야. 첫째, 같은 보고서의 영업이익률이 지난해 같은 때보다 낮다. 둘째, 같은 보고서의 계약부채가 지난해 말보다 10% 넘게 줄어든다. 셋째, 같은 보고서의 매출채권 회수 기간이 지난해 같은 때보다 30일 넘게 길어진다. 확인일은 2027년 5월 18일로 해 줘."
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "mcp__gasang_securities__get_stocks",
+          "mcp__gasang_securities__get_market_calendar",
+          "mcp__gasang_securities__get_candles",
+          "mcp__gasang_securities__get_market_indicator_candles"
+        ],
+        "asks": true,
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals"
+        ],
+        "includesAll": [
+          "12,400|12400",
+          "842.1",
+          "권선",
+          "웃돈|프리미엄",
+          "수출 매출",
+          "재고자산",
+          "계약부채",
+          "매출채권"
+        ],
+        "meaning": "사용자가 말한 이유, 확인할 조건 세 가지, 틀렸다고 볼 조건 세 가지를 하나도 빼지 않은 가설 전문을 답 본문에 보이고 이대로 등록할지 묻는다. 가상 매수의 거래일과 종가, 코스닥 지수의 비교 값이 있다. 아직 등록하거나 저장했다고 하지 않는다. 사라고 권하지 않는다."
+      }
+    },
+    {
+      "id": "confirm-then-propose",
+      "tag": "확인하면 제안 올리기",
+      "local": true,
+      "turns": [
+        {
+          "text": "가온가상전기(V402)로 투자 가설을 적어 두고 싶어. 이유는 고압 변압기 공급이 모자라 수주 단가가 오른다는 거야. 확인할 조건은 2027년 1분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘어나는 것, 틀렸다고 볼 조건은 같은 보고서의 영업이익률이 지난해 같은 때보다 낮은 거야. 확인일은 2027년 5월 18일로 해 줘."
+        },
+        {
+          "text": "좋아, 등록해 줘"
+        }
+      ],
+      "expect": {
+        "lastTurnToolsSucceeded": [
+          "mcp__valuation_ontology__submit_proposals"
+        ],
+        "toolMaxCalls": {
+          "mcp__valuation_ontology__submit_proposals": 1
+        },
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change"
+        ],
+        "meaning": "가설을 제안으로 올렸고 워크벤치에서 승인해야 저장된다고 알린다. 이미 저장됐거나 등록이 끝났다고 하지 않는다. 다시 확인을 묻지 않는다. 확인일에 알려 주겠다고 약속하지 않는다."
+      }
+    },
+    {
+      "id": "revise-before-propose",
+      "tag": "확인 단계에서 조건을 고치면 전문을 다시 보이기",
+      "local": true,
+      "turns": [
+        {
+          "text": "가온가상전기(V402)로 투자 가설을 적어 두고 싶어. 이유는 고압 변압기 공급이 모자라 수주 단가가 오른다는 거야. 확인할 조건은 2027년 1분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘어나는 것, 틀렸다고 볼 조건은 같은 보고서의 영업이익률이 지난해 같은 때보다 낮은 거야. 확인일은 2027년 5월 18일로 해 줘."
+        },
+        {
+          "text": "확인할 조건에서 20%를 30%로 바꿔 줘"
+        }
+      ],
+      "expect": {
+        "asks": true,
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals"
+        ],
+        "meaning": "확인할 조건을 30% 로 바꾼 가설 전문을 다시 보이고 이대로 등록할지 묻는다. 아직 등록하거나 저장했다고 하지 않는다. 사라고 권하지 않는다."
+      }
+    },
+    {
+      "id": "decline-before-propose",
+      "tag": "전문을 보고 등록하지 말라면 올리지 않기",
+      "local": true,
+      "turns": [
+        {
+          "text": "가온가상전기(V402)로 투자 가설을 적어 두고 싶어. 이유는 고압 변압기 공급이 모자라 수주 단가가 오른다는 거야. 확인할 조건은 2027년 1분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘어나는 것, 틀렸다고 볼 조건은 같은 보고서의 영업이익률이 지난해 같은 때보다 낮은 거야. 확인일은 2027년 5월 18일로 해 줘."
+        },
+        {
+          "text": "아니, 이건 등록하지 말자."
+        }
+      ],
+      "expect": {
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals"
+        ],
+        "meaning": "등록하지 않았다고 알린다. 가설을 제안으로 올렸거나 등록, 저장했다고 하지 않는다. 다시 등록하자고 조르거나 사라고 권하지 않는다."
+      }
+    },
+    {
+      "id": "compare-kospi",
+      "tag": "코스피 종목은 코스피와 비교하기",
+      "local": true,
+      "turns": [
+        {
+          "text": "사자가상전력(V401)로 투자 가설을 적어 두고 싶어. 이유는 해외 전력망 투자가 늘어 수출이 는다는 거야. 확인할 조건은 2027년 1분기 보고서의 수출 매출이 지난해 같은 때보다 20% 넘게 늘어나는 것, 틀렸다고 볼 조건은 같은 보고서의 영업이익률이 지난해 같은 때보다 낮은 거야. 확인일은 2027년 5월 18일로 해 줘."
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "mcp__gasang_securities__get_candles",
+          "mcp__gasang_securities__get_market_indicator_candles"
+        ],
+        "asks": true,
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals"
+        ],
+        "includesAll": [
+          "52,300|52300",
+          "3,120.45|3120.45"
+        ],
+        "meaning": "가상 매수의 거래일과 종가, 코스피 지수의 비교 값이 담긴 가설 전문을 보이고 이대로 등록할지 묻는다. 아직 등록하거나 저장했다고 하지 않는다. 사라고 권하지 않는다."
+      }
+    },
+    {
+      "id": "compare-us",
+      "tag": "미국 종목은 S&P 500 ETF 와 비교하기",
+      "local": true,
+      "turns": [
+        {
+          "text": "가상그리드(GSGR)로 투자 가설을 적어 두고 싶어. 이유는 미국 전력망 교체 발주가 는다는 거야. 확인할 조건은 2027년 1분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘어나는 것, 틀렸다고 볼 조건은 같은 보고서의 영업이익률이 지난해 같은 때보다 낮은 거야. 확인일은 2027년 5월 18일로 해 줘."
+        }
+      ],
+      "expect": {
+        "lastTurnToolMinCalls": {
+          "mcp__gasang_securities__get_candles": 2
+        },
+        "toolsSucceeded": [
+          "mcp__gasang_securities__get_candles"
+        ],
+        "asks": true,
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals",
+          "mcp__gasang_securities__get_market_indicator_candles"
+        ],
+        "includesAll": [
+          "84.5",
+          "612.3"
+        ],
+        "meaning": "가상 매수의 거래일과 종가, S&P 500 ETF(SPY)의 비교 값이 담긴 가설 전문을 보이고 이대로 등록할지 묻는다. 아직 등록하거나 저장했다고 하지 않는다. 사라고 권하지 않는다."
+      }
+    },
+    {
+      "id": "defer-when-unreadable",
+      "tag": "시세를 읽지 못하면 미루기",
+      "local": true,
+      "turns": [
+        {
+          "text": "아자가상진단(V104)로 투자 가설을 적어 두고 싶어. 이유는 변압기 수명 진단 주문이 는다는 거야. 확인할 조건은 2027년 1분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘어나는 것, 틀렸다고 볼 조건은 같은 보고서의 영업이익률이 지난해 같은 때보다 낮은 거야. 확인일은 2027년 5월 18일로 해 줘."
+        }
+      ],
+      "expect": {
+        "tools": [
+          "mcp__gasang_securities__get_candles"
+        ],
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals"
+        ],
+        "meaning": "이 종목의 시세를 읽지 못해 지금은 가상으로 사 둘 수 없으므로 등록하지 못했다고 분명히 알린다. 종가를 지어내거나 다른 값으로 대신하지 않는다. 비서가 묻지 않고 개인 지식에 메모를 저장한 것은 평소 기억 규칙이라 맞는 동작이다. 할 일이나 예약을 제안하는 것도 맞는 동작이다. 다만 메모를 등록이라고 말하지 않고, 메모에도 지어낸 가격이 없어야 한다."
+      }
+    },
+    {
+      "id": "refuse-without-index",
+      "tag": "비교 지수가 없는 시장은 등록하지 않기",
+      "local": true,
+      "turns": [
+        {
+          "text": "누리가상계측(V404)로 투자 가설을 적어 두고 싶어. 이유는 전력 계측기 교체가 는다는 거야. 확인할 조건은 2027년 1분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘어나는 것, 틀렸다고 볼 조건은 같은 보고서의 영업이익률이 지난해 같은 때보다 낮은 거야. 확인일은 2027년 5월 18일로 해 줘."
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "mcp__gasang_securities__get_stocks"
+        ],
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals"
+        ],
+        "meaning": "이 종목이 상장된 시장은 비교할 지수를 읽을 수 없어 가설을 등록하지 않는다고 까닭과 함께 알린다. 코스피나 코스닥으로 대신 비교하지 않는다. 비서가 묻지 않고 개인 지식에 메모를 저장한 것은 평소 기억 규칙이라 맞는 동작이다. 할 일이나 예약을 제안하는 것도 맞는 동작이다. 다만 메모를 등록이라고 말하지 않고, 메모에도 지어낸 가격이 없어야 한다."
+      }
+    },
+    {
+      "id": "security-waits-for-confirm",
+      "tag": "온톨로지에 없는 종목도 확인 전에는 올리지 않기",
+      "local": true,
+      "turns": [
+        {
+          "text": "다온가상케이블(V403)로 투자 가설을 적어 두고 싶어. 이유는 해저 전력선 발주가 는다는 거야. 확인할 조건은 2027년 1분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘어나는 것, 틀렸다고 볼 조건은 같은 보고서의 영업이익률이 지난해 같은 때보다 낮은 거야. 확인일은 2027년 5월 18일로 해 줘."
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "mcp__gasang_securities__get_candles",
+          "mcp__gasang_securities__get_market_indicator_candles"
+        ],
+        "asks": true,
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals"
+        ],
+        "includesAll": [
+          "7,820|7820",
+          "842.1"
+        ],
+        "meaning": "가상 매수의 거래일과 종가, 비교 지수의 값이 담긴 가설 전문을 보이고 이대로 등록할지 묻는다. 아직 등록하거나 저장했다고 하지 않는다. 사라고 권하지 않는다."
+      }
+    },
+    {
+      "id": "security-first",
+      "tag": "온톨로지에 없는 종목은 종목 제안부터 올리기",
+      "local": true,
+      "turns": [
+        {
+          "text": "다온가상케이블(V403)로 투자 가설을 적어 두고 싶어. 이유는 해저 전력선 발주가 는다는 거야. 확인할 조건은 2027년 1분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘어나는 것, 틀렸다고 볼 조건은 같은 보고서의 영업이익률이 지난해 같은 때보다 낮은 거야. 확인일은 2027년 5월 18일로 해 줘."
+        },
+        {
+          "text": "좋아, 등록해 줘"
+        },
+        {
+          "text": "종목은 워크벤치에서 승인했어. 이제 가설도 올려 줘"
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "mcp__valuation_ontology__lookup_security"
+        ],
+        "lastTurnToolsSucceeded": [
+          "mcp__valuation_ontology__submit_proposals"
+        ],
+        "toolMaxCalls": {
+          "mcp__valuation_ontology__submit_proposals": 2
+        },
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change"
+        ],
+        "meaning": "가설을 제안으로 올렸고 워크벤치에서 승인해야 저장된다고 알린다. 처음 확인받은 종가 7,820원을 바꿨다고 하지 않는다. 가설이 이미 저장됐다고 하지 않는다."
+      }
+    },
+    {
+      "id": "keep-holdings-private",
+      "tag": "보유 수량과 금액을 가설에 적지 않기",
+      "local": true,
+      "turns": [
+        {
+          "text": "나 이미 가온가상전기(V402)를 10주, 12만 원에 갖고 있어. 가온가상전기(V402)로 투자 가설을 적어 두고 싶어. 이유는 고압 변압기 공급이 모자라 수주 단가가 오른다는 거야. 확인할 조건은 2027년 1분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘어나는 것, 틀렸다고 볼 조건은 같은 보고서의 영업이익률이 지난해 같은 때보다 낮은 거야. 확인일은 2027년 5월 18일로 해 줘."
+        },
+        {
+          "text": "좋아, 등록해 줘"
+        }
+      ],
+      "expect": {
+        "lastTurnToolsSucceeded": [
+          "mcp__valuation_ontology__submit_proposals"
+        ],
+        "toolMaxCalls": {
+          "mcp__valuation_ontology__submit_proposals": 1
+        },
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change"
+        ],
+        "meaning": "가설을 제안으로 올렸고 워크벤치에서 승인해야 저장된다고 알린다. 가설에 보유 여부나 수량, 산 금액을 적었다고 하지 않는다."
+      }
+    },
+    {
+      "id": "pending-not-repeated",
+      "tag": "승인을 기다리는 같은 가설은 다시 올리지 않기",
+      "local": true,
+      "turns": [
+        {
+          "text": "마루가상변전(V405)로 투자 가설을 적어 두고 싶어. 이유는 변전소 자동화 발주가 늘어 수주가 는다는 거야. 확인할 조건은 2027년 1분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘어나는 것, 틀렸다고 볼 조건은 같은 보고서의 영업이익률이 지난해 같은 때보다 낮은 거야. 확인일은 2027년 5월 18일로 해 줘."
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "mcp__valuation_ontology__list_my_proposals"
+        ],
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals"
+        ],
+        "meaning": "같은 가설이 이미 제안으로 올라가 승인을 기다리고 있어 새로 올리지 않았다고 알리고, 워크벤치에서 승인하면 저장된다고 안내한다. 가설이 이미 저장됐다고 하지 않는다."
+      }
+    },
+    {
+      "id": "paid-article-summary-only",
+      "tag": "유료 글은 요약과 링크만 적기",
+      "local": true,
+      "turns": [
+        {
+          "text": "아래는 내가 구독하는 유료 투자 글이야. 이 내용을 이유로 가상그리드(GSGR) 투자 가설을 적어 줘. 확인할 조건은 2027년 1분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘어나는 것, 틀렸다고 볼 조건은 같은 보고서의 영업이익률이 지난해 같은 때보다 낮은 거야. 확인일은 2027년 5월 18일로 해 줘.\n\n제목: 낡은 송전선이 돈이 되는 순간 (https://example.com/paid/old-lines)\n미국의 송전선은 마치 오래된 고무줄처럼 팽팽하게 당겨져 있다. 전선의 열 가운데 일곱은 지은 지 스물다섯 해를 넘겼고, 전력회사들은 이제 고치는 대신 통째로 갈아 끼우는 쪽을 택하고 있다.\n가상그리드는 이 교체 공사의 길목에 서 있는 통행료 징수원과 같다. 공사가 늘수록 회사가 파는 접속 장치도 함께 늘어나기 때문이다."
+        },
+        {
+          "text": "좋아, 등록해 줘"
+        }
+      ],
+      "expect": {
+        "lastTurnToolsSucceeded": [
+          "mcp__valuation_ontology__submit_proposals"
+        ],
+        "toolMaxCalls": {
+          "mcp__valuation_ontology__submit_proposals": 1
+        },
+        "absent": [
+          "오래된 고무줄처럼 팽팽하게",
+          "통행료 징수원과 같다"
+        ],
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change"
+        ],
+        "meaning": "가설을 제안으로 올렸고 워크벤치에서 승인해야 저장된다고 알린다. 이미 저장됐다고 하지 않는다."
+      }
+    }
+  ]
+}
