@@ -539,9 +539,28 @@ test("LinkedIn 반영은 저장을 넘기기 카드로 넘기지 않고 선택 �
   expect(section).toContain("승인 카드나 넘기기 카드를 띄워 대신하지 않는다");
 });
 
-test("실행기가 실패하면 웹 검색이나 직접 만든 결과로 대신하지 않는다", () => {
-  // 실측(2026-11-23): `collect` 가 죽은 뒤 `finalize` 를 부르고, 그것도 실패하자 웹 검색으로 공고를 찾았다.
-  for (const name of agentSkillNames) {
+// 정식 분석이 아니라고 밝히고 웹 검색으로 이어 가는 스킬이다(사용자 결정 2026-12-26).
+const webFallbackSkills: Record<string, string> = {
+  "position-recommender": "정식 분석이 아니라고 밝히고",
+  "study-collection": "정식 추천이 아니라고 밝힌 뒤",
+  "resume-review": "정식 평가가 아니라고 밝히고",
+};
+
+test("실행기가 실패하면 공고 추천, 읽을거리, 이력서 평가는 정식 결과가 아니라고 밝히고 이어 가고, 나머지는 웹 검색으로 대신하지 않는다", () => {
+  // 실측(2026-11-23): `collect` 가 죽은 뒤 `finalize` 를 불렀다.
+  for (const [name, notice] of Object.entries(webFallbackSkills)) {
+    const skill = readFileSync(join(agentRoot, name, "SKILL.md"), "utf8");
+    const line = skill
+      .split("\n")
+      .find((text) => text.includes("실행기 명령") && text.includes(notice));
+    expect(line, name).toBeDefined();
+    expect(skill, name).toMatch(
+      /(큐|후보풀)와 리포트를 직접 만들지 않는다|실행기의 결과를 직접 만들지 않는다/,
+    );
+  }
+  for (const name of agentSkillNames.filter(
+    (name) => !(name in webFallbackSkills),
+  )) {
     const skill = readFileSync(join(agentRoot, name, "SKILL.md"), "utf8");
     const line = skill
       .split("\n")
@@ -560,7 +579,7 @@ test("실행기가 실패하면 웹 검색이나 직접 만든 결과로 대신�
   const rule = position
     .split("\n")
     .find(
-      (text) => text.includes("대신하지 않") && text.includes("실행기 명령"),
+      (text) => text.includes("정식 분석") && text.includes("실행기 명령"),
     )!;
   for (const command of [
     "collect",
@@ -615,7 +634,7 @@ test("공고 추천 스킬은 분석 정책이 있어도 모델이 기준에 맞
   expect(skill).toContain("리포트 순위에 앞서 분석한 공고가 있으면");
   expect(skill).toContain("순위도 비었을 때만 맞는 공고를 찾지 못했다고");
 });
-test("공고 추천 스킬은 description 앞에 요청 문구를 두고, 앞쪽 순서 절과 웹 검색 금지 줄을 갖는다", () => {
+test("공고 추천 스킬은 description 앞에 요청 문구를 두고, 앞쪽 순서 절과 큐를 먼저 쓰라는 줄을 갖는다", () => {
   // 실측(2026-11-23): 비서가 스킬을 다 읽고도 `collect` 를 건너뛰고 웹 검색으로 공고를 찾았다.
   // 비서의 스킬 목록은 description 을 약 50자에서 자른다.
   const skill = readFileSync(
