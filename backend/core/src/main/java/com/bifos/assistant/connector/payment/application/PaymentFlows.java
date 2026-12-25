@@ -1074,15 +1074,15 @@ public class PaymentFlows implements PaymentFlowHooks {
                 verdict.matchedLine(), verdict.matchedOrder(), receivedAt);
             boolean limited = verdict.result() == PaymentOrderMatch.Result.FOUND && result == PaymentOrderMatch.Result.AMBIGUOUS;
             PaymentFlow.Lookup lookup = lookupId == null ? null : locked.flow().lookup();
-            if (lookup != null && !lookup.timeAsked() && target.settled() == null && !limited && result == PaymentOrderMatch.Result.AMBIGUOUS
+            if (lookup != null && !locked.flow().timeAsked() && target.settled() == null && !limited && result == PaymentOrderMatch.Result.AMBIGUOUS
                 && report.dateOnlySince(LocalDate.ofInstant(locked.flow().orderSince(), serviceTime.zone()))) {
-                // 같은 번호로 계속 기다린다. 되묻기는 이 내역 읽기에서 한 번뿐이다
-                seal(locked.first(), locked.flow().lookingUp(lookup.askedTime()), now);
+                // 같은 번호로 계속 기다린다. 되묻기는 이 시도에서 한 번뿐이다
+                seal(locked.first(), locked.flow().askedTime(), now);
                 log.info("결제 내역의 시각을 되묻는다 userId={} rootId={}", userId, target.rootId());
                 return REPORT_ASK_TIME;
             }
             // 앞 보고에서 이번 결제일 수 있던 주문이다. 고쳐 적은 보고만으로 없다고 보고 다시 결제하는 길로 가지 않는다
-            boolean notRuledOut = lookup != null && lookup.timeAsked() && result == PaymentOrderMatch.Result.NONE;
+            boolean notRuledOut = lookup != null && locked.flow().timeAsked() && result == PaymentOrderMatch.Result.NONE;
             if (notRuledOut) {
                 result = PaymentOrderMatch.Result.AMBIGUOUS;
             }
@@ -1792,10 +1792,7 @@ public class PaymentFlows implements PaymentFlowHooks {
         // 같은 승인으로 다시 준비하던 중이었거나 그 뒤 새로 시작한 읽기면 앞선 승인을 다시 쓰지 않는다
         boolean unused = flow.phase() != PaymentPhase.REOPENING && (flow.lookup() == null || flow.lookup().withinResubmit());
         boolean within = unused && handedAt(locked.first().id(), flow).map(at -> now.isBefore(at.plus(properties.resubmitWithin()))).orElse(false);
-        PaymentFlow.Lookup next = new PaymentFlow.Lookup(UUID.randomUUID(), sources, entry, now, within);
-        // 앞서 이번 결제일 수 있는 주문을 보고 시각을 되물었으면, 새로 읽어 없다고 해도 없다고 정하지 않는다
-        boolean asked = flow.lookup() != null && flow.lookup().timeAsked();
-        seal(locked.first(), flow.lookingUp(asked ? next.askedTime() : next), now);
+        seal(locked.first(), flow.lookingUp(new PaymentFlow.Lookup(UUID.randomUUID(), sources, entry, now, within)), now);
         Long rootId = locked.first().id();
         return () -> lookups.request(rootId, sources);
     }
@@ -1845,26 +1842,27 @@ public class PaymentFlows implements PaymentFlowHooks {
             actions.findByIdForUpdate(flow.attemptActionId()).ifPresent(approval -> payments.settleAuthentication(approval, done, now));
         } else if (conversationId != null) {
             notices.post(conversationId, phase == PaymentPhase.PAYMENT_CONFIRMED ? PAYMENT_CONFIRMED_NOTICE
-                : done ? "결제 완료를 확인했어요." : flow.productName().map(name -> "「" + name + "」 ").orElse("") + (reopenFailed(rootId, flow, closed) ? REOPEN_FAILED : ORDER_UNKNOWN));
+                : done ? "결제 완료를 확인했어요." : flow.productName().map(name -> "「" + name + "」 ").orElse("") + (reopenFailed(rootId, closed) ? REOPEN_FAILED : ORDER_UNKNOWN));
         }
         log.info("결제 묶음 닫음 userId={} rootId={} done={}", userId, rootId, done);
     }
 
 
     /** 자동으로 다시 할 맡긴 구매의 주문서를 다시 여는 중에 닫았는가. */
-    private boolean reopenFailed(Long rootId, PaymentFlow before, PaymentFlow closed) {
-        return before.phase() == PaymentPhase.REOPENING && closed.scope().subtaskId() != null
+    private boolean reopenFailed(Long rootId, PaymentFlow closed) {
+        return closed.scope().subtaskId() != null
             && neverReopened(closed, handoffRows(rootId).stream().map(ConnectorAction::handoff).toList());
     }
 
 
     /**
      * 내역에 주문이 없어 주문서를 다시 여는 중에 새 주문서를 넘기지 못하고 결과 모름으로 닫힌 결제인가. 결제되지 않았으므로 자동으로 다시 할 수 있다. "지금 하기" 로 다시 열던
-     * 묶음은 사람이 할 일을 이미 닫았을 때만 결과 모름이 되고, 그때는 사람이 따로 결제했을 수 있어 넣지 않는다. 사람이 마치거나 그만둔 결제도 결제됐을 수 있어 넣지 않는다.
+     * 묶음은 사람이 할 일을 이미 닫았을 때만 결과 모름이 되고, 그때는 사람이 따로 결제했을 수 있어 넣지 않는다. 사람이 마치거나 그만둔 결제도 결제됐을 수 있어 넣지 않는다. 다시 여는 사이
+     * 사람이 앞 화면을 열었으면 내역 읽기로 돌아가 닫히므로 해당하지 않는다.
      */
     static boolean neverReopened(PaymentFlow flow, List<ActionHandoff> handed) {
-        return flow.kind() == PaymentKind.ORDER_SHEET && flow.phase() == PaymentPhase.UNKNOWN && flow.retried() && !flow.resumed()
-            && handed.size() == 1 && answeredAt(flow, handed) == null;
+        return flow.kind() == PaymentKind.ORDER_SHEET && flow.phase() == PaymentPhase.UNKNOWN && flow.reopenFailed() && !flow.resumed()
+            && answeredAt(flow, handed) == null;
     }
 
 
