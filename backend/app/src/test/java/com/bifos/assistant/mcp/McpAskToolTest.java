@@ -324,7 +324,7 @@ class McpAskToolTest {
         awaitTrue(() -> stub().received().stream().anyMatch(run -> run.sessionId().equals(line.session()) && run.input().contains("결제 카드: 현대카드")),
             "일부 답을 받은 하위 작업이 같은 session 으로 이어진다");
         String resumed = stub().received().stream().map(HermesRunCommand::input).filter(input -> input.contains("결제 카드: 현대카드")).findFirst().orElseThrow();
-        assertThat(resumed).contains("참석 인원: 사용자가 답하지 않음", "다시 묻지 않고 알맞게 정해", "어떻게 정했는지 결과에 적는다")
+        assertThat(resumed).contains("참석 인원: 사용자가 답하지 않음", "다시 묻지 않고 알맞게 정해", "어떻게 정했는지 결과에 적되 그것을 알려 주면 더 좁히거나 다시 하겠다는 말은 붙이지 않는다")
             .contains("사람의 확인이나 본인의 입력이 필요한 일은 답을 받은 것으로 보지 않는다", "답하지 않은 것은 사용자의 선택으로 남기지 않는다");
     }
 
