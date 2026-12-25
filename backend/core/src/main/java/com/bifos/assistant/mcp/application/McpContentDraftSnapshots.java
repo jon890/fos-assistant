@@ -5,6 +5,8 @@ import com.bifos.assistant.chat.contentdraft.application.port.ContentDraftBindin
 import com.bifos.assistant.chat.contentdraft.application.ContentDraftInputReader;
 import com.bifos.assistant.chat.contentdraft.application.port.ContentDraftSaveRequests;
 import com.bifos.assistant.chat.contentdraft.application.ContentDraftSnapshots;
+import com.bifos.assistant.mcp.application.dto.McpToolDeclaration;
+import com.bifos.assistant.mcp.domain.McpToolRule;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -43,22 +45,23 @@ public class McpContentDraftSnapshots {
     }
 
 
-    public Map<String, Object> previewDefinition() {
-        return Map.of("name", PREVIEW, "description",
+    public McpToolDeclaration previewDeclaration() {
+        return new McpToolDeclaration(PREVIEW, "Compile a draft revision into a fixed preview for saving to a connected service.",
             "현재 대화의 원고 revision 을 연결한 서비스의 임시저장용으로 컴파일해 바뀌지 않는 preview 를 만든다. "
                 + "결과의 preview 와 포함한 사진 assetIds, 빠진 사진 omittedAssetIds 를 사용자에게 그대로 알린다. 모든 사진을 썼다고 말하지 않는다. "
                 + "bindingId 는 생략한다. 원고 저장을 지원하는 연결이 여럿이라는 오류를 받았을 때만 지정한다.",
-            "inputSchema", object(Map.of("draftId", uuid(), "revision", positive(ContentDraftInputReader.MAX_REVISION),
+            object(Map.of("draftId", uuid(), "revision", positive(ContentDraftInputReader.MAX_REVISION),
                 "bindingId", positive(Long.MAX_VALUE)), List.of("draftId", "revision")));
     }
 
 
-    public Map<String, Object> saveDefinition() {
-        return Map.of("name", SAVE, "description",
+    public McpToolDeclaration saveDeclaration() {
+        return new McpToolDeclaration(SAVE, "Start saving a draft preview to the connected service as a draft.",
             "content_draft_preview 로 만든 snapshot 의 임시저장을 바로 시작한다. 승인 카드는 없다. 사용자가 저장을 부탁했으면 다시 확인받지 않고, 저장할 원고가 분명하지 않을 때만 묻는다. "
                 + "결과는 시작한 상태일 뿐이다. status 가 SUCCEEDED 가 아니면 저장했다고 말하지 않고 대화의 임시저장 카드에 결과가 보인다고 알린다. PREVIEW_READY 는 브라우저 차례를 기다리는 것이다. "
                 + "같은 snapshotId 를 다시 보내면 앞의 저장 상태를 돌려주며 저장을 두 번 하지 않는다. 원고를 고쳤으면 새 preview 를 만든다.",
-            "inputSchema", object(Map.of("snapshotId", uuid()), List.of("snapshotId")));
+            object(Map.of("snapshotId", uuid()), List.of("snapshotId")),
+            McpToolRule.RETRYABLE, McpToolRule.NOT_IN_CHECK, McpToolRule.ATTENDED_ONLY);
     }
 
 
