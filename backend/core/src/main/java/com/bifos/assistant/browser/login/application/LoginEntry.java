@@ -695,9 +695,13 @@ final class LoginEntry {
 
     /**
      * 로그인을 처음부터 다시 시작했다. 로그인 화면을 새로 열었거나 간편 로그인 단추를 눌렀다. 앞서 낸 값과 앞서 넣은 저장값은 이제부터 할 로그인을 끝낸 값이 될 수 없어
-     * 지운다. 다시 넣을 사본({@link #resending})과 로그인하지 못해 나중에 저장할 값은 따로 쥐고 있어 남는다. 다시 넣어 제출하면 그때 다시 낸 값이 된다.
+     * 지운다. 다시 넣을 사본({@link #resending})과 로그인하지 못해 나중에 저장할 값은 따로 쥐고 있어 남는다. 다시 넣어 제출하면 그때 다시 낸 값이 된다. 다시 요청한 화면에
+     * 넣을 칸이 없어 다시 넣지 못할 수 있어, 다시 넣을 값은 확인 안 됨으로 저장할 값으로도 쥔다.
      */
     void startedOver() {
+        if (lastToRefill != null && !newPassword) {
+            keepUnfinished(lastToRefill);
+        }
         Optional.ofNullable(captured.getAndSet(null)).ifPresent(Captured::wipe);
         dropCurrent();
         savedValuesSite = null;
@@ -713,7 +717,7 @@ final class LoginEntry {
 
     /**
      * 이번 로그인을 끝낸 값들이다. 받은 사이트마다 하나이고 받은 차례다. 끝난 로그인의 값을 저장하는 자리는 이것만 묻는다. 다시 시작할 때마다 앞서 낸 값을 지우므로
-     * ({@link #startedOver}) 남은 값은 마지막 시작 뒤에 받은 것이다. 사이트에 내지 않고 쥐기만 한 값({@link ReceivedLogin.State#HELD})도 들며, 그 값은 확인되지
+     * ({@link #startedOver}) 남은 값은 마지막 시작 뒤에 받은 것이고, 그 가운데 사이트에 내서 통과한 값({@link ReceivedLogin#passed})만 고른다. 사이트에 내지 않고 쥐기만 한 값({@link ReceivedLogin.State#HELD})도 들며, 그 값은 확인되지
      * 않았다.
      */
     List<ReceivedLogin> finishedWith() {
@@ -727,7 +731,7 @@ final class LoginEntry {
             provider.rows().stream().filter(ProviderStage.AccountRow::storable).map(row -> row.login).sorted(Comparator.comparing(ReceivedLogin::at))
                 .forEach(finished::add);
         }
-        if (!newPassword && current != null && current.whole()) {
+        if (!newPassword && current != null && (current.passed() || current.whole() && current.state() == ReceivedLogin.State.HELD)) {
             finished.add(current);
         }
         return finished;

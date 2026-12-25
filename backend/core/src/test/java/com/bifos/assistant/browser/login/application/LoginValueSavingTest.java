@@ -622,6 +622,24 @@ class LoginValueSavingTest {
 
 
     @Test
+    @DisplayName("금융 서비스로 판단된 간편 로그인 계정을 쓴 뒤 일반 사이트의 값으로 마쳐도 응답은 저장함과 금융 사이트의 까닭을 함께 알린다")
+    void savedAnswerTellsFinancialAccount() {
+        LoginEntry entry = entry(ValueSaving.ALLOWED);
+        LoginMethod.Option option = new LoginMethod.Option("예시", "예시로 로그인", "example-id.com");
+        entry.choseProvider(new ProviderStage(option, List.of(option), 0, true));
+        entry.provider.receive(JudgeDoubles.sent("example-id.com", "accounts.example-id.com", "a", "b", NOW), false);
+        entry.provider.returned = tab;
+        entry.saving.never("example-id.com");
+        entry.submitted(JudgeDoubles.sent(SITE, HOST, "test-user", "test-secret", NOW.plusSeconds(1)));
+        assertThat(cards.save(entry)).isEqualTo(SaveOutcome.SAVED);
+        entry.finished = true;
+
+        assertThat(saving.state(OWNER, entry.saving, entry, new LoginCardState(SITE, "예시", LoginStep.DONE, List.of(), null, null)))
+            .isEqualTo(new ValueSavingState(ValueSavingState.SAVED, ValueSavingState.Reason.FINANCIAL, false));
+    }
+
+
+    @Test
     @DisplayName("로그인을 처음부터 다시 시작하면 카드로 냈거나 원격 화면에서 받은 앞선 값도, 앞서 넣은 저장값도 이번 로그인을 끝낸 값이 아니다")
     void startedOverLeavesNoFinishedValues() {
         LoginEntry entry = entry(ValueSaving.ALLOWED);

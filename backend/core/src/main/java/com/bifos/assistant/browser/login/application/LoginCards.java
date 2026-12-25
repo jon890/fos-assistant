@@ -461,7 +461,7 @@ public class LoginCards {
             SaveOutcome outcome = SaveOutcome.SKIPPED;
             boolean received = entry.hasPassword();
             for (ReceivedLogin login : entry.finishedWith()) {
-                boolean confirmed = login.state() != ReceivedLogin.State.HELD;
+                boolean confirmed = login.passed();
                 outcome = confirmed ? saving.save(entry, login) : saving.saveUnfinished(entry, login);
                 entry.ownLoginStored |= confirmed && login.from(entry.site) && outcome.stored();
             }
