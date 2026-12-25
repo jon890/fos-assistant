@@ -92,6 +92,7 @@ import tools.jackson.databind.node.ObjectNode;
  */
 @BackendIntegrationTest
 class McpAskSaveTest {
+    private static final String EMAIL = "ask-save@example.com";
     private static final String SHARED = "ask-save-shared";
     private static final String CODE = "ask-save-target";
     private static final String PROFILE = "profile-of-" + CODE;
@@ -182,8 +183,12 @@ class McpAskSaveTest {
         memories.deleteAll();
         agents.findByCode(CODE).ifPresent(agents::delete);
         tokenRepository.deleteAll();
-        users.deleteAll();
-        user = users.save(AppUser.of("ask-save@example.com", "가", 1L, UserRole.MEMBER));
+        // 다른 검사의 사용자는 지우지 않는다. 같은 MySQL 을 쓰는 검사가 남긴 줄이 외래 키로 가리키면 지우지 못한다
+        users.findByEmail(EMAIL).ifPresent(old -> {
+            clearNotifications(old);
+            users.delete(old);
+        });
+        user = users.save(AppUser.of(EMAIL, "가", 1L, UserRole.MEMBER));
         token = tokens.issue(PROFILE, "target").rawToken();
         Agent agent = agents.save(Agent.of(CODE, "추천 담당", PROFILE, "http://agent-runtime.test/p/" + CODE,
             CostMode.API, CredentialScope.DEDICATED, AgentVisibility.GROUP, user.id()));
@@ -197,6 +202,13 @@ class McpAskSaveTest {
             .noneMatch(row -> row.status() == ExecutionStatus.RUNNING && row.subtaskId() != null && !row.id().equals(asking.id())),
             "이어 간 실행이 끝났다");
         jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", asking.id());
+        clearNotifications(user);
+    }
+
+
+    /** 질문 알림은 사용자를 외래 키로 가리켜, 남기면 같은 MySQL 을 쓰는 검사가 사용자를 지우지 못한다. */
+    private void clearNotifications(AppUser owner) {
+        jdbc.update("DELETE FROM notification WHERE user_id = ?", owner.id());
     }
 
 
