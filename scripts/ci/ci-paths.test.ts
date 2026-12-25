@@ -155,7 +155,7 @@ test("브라우저 서비스의 응답 견본이 바뀌면 그 견본을 읽는 
 });
 
 test("계약만 바뀌어도 backend, web, quality 가 돈다", () => {
-  assert.deepEqual(running(["contracts/control-plane/chat.yaml"]), [
+  assert.deepEqual(running(["contracts/control-plane/chat/turn.yaml"]), [
     "backend",
     "web",
     "quality",
@@ -171,6 +171,7 @@ test("계약만 바뀌어도 backend, web, quality 가 돈다", () => {
     "quality",
   ]);
   assert.deepEqual(running(["contracts/README.md"]), []);
+  assert.deepEqual(running(["contracts/control-plane/chat/README.md"]), []);
   assert.deepEqual(
     running([
       "scripts/contracts/changes.ts",
