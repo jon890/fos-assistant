@@ -1,5 +1,9 @@
 package com.bifos.assistant.proactive.check.application;
 
+import com.bifos.assistant.proactive.check.watch.application.WatchChecks;
+import com.bifos.assistant.proactive.check.suggest.application.TaskSuggestChecks;
+import com.bifos.assistant.proactive.check.briefing.application.BriefingChecks;
+import com.bifos.assistant.proactive.check.memoryjob.application.MemoryJobChecks;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.proactive.check.application.dto.ProactiveCheckEnded;
 import com.bifos.assistant.proactive.check.config.ProactiveCheckProperties;
