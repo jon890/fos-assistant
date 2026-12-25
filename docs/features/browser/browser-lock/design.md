@@ -56,7 +56,7 @@ BrowserOwnership.owner(userId) =
 | 사람 차지가 생기는 곳 | 읽는 곳 | 풀리는 때 |
 | --- | --- | --- |
 | 가져오기 | `user_browser.human_held_at`(지금 칸) | 돌려주기, 브라우저 끄기와 상태 맞추기. 10분 풀림은 없앤다(스펙 DECISION30) |
-| 열린 브라우저 넘기기 카드 | 새 포트 `browser.application.port.BrowserHumanCards`. `connector` 의 `ConnectorBrowserHumanCards` 가 구현한다 | 카드가 닫힐 때, 로그인 카드는 아래 10분이 지날 때 |
+| 열린 브라우저 넘기기 카드 | 새 포트 `browser.application.port.BrowserHumanCards`. `connector` 의 `ConnectorBrowserHumanCards` 가 구현한다 | 카드가 닫힐 때, 로그인 카드는 아래 10분이 지날 때, 결제 카드는 [만료를 확인한 뒤의 브라우저 차례](../../connectors/payment-handoff/design.md#만료를-확인한-뒤의-브라우저-차례) 에서 비서 차례가 될 때 |
 
 - **브라우저 넘기기 카드**: 대화가 있고 이번 켜기(`started_at`) 뒤에 생긴 열린 넘기기 가운데 단계가 `HUMAN_BROWSER`, `CONNECTION` 이 아닌 것이다. `HUMAN_BROWSER` 는 가져오기의 결과라 가져오기 칸이 갖고, `CONNECTION` 은 브라우저를 넘기지 않는다. 범위는 지금 `BrowserWaitDemand` 의 "이번 켜기 뒤의 열린 화면 넘기기" 와 같다.
 - **로그인 카드의 10분**(스펙 DECISION16): 로그인과 간편인증 카드는 카드를 띄운 때, 사람이 카드에서 마지막으로 조작한 때, 사람 차지 동안 원격 화면에서 마지막으로 입력을 받은 때 가운데 가장 늦은 때부터 10분 동안 사람 차지다. 요청이 갔는지 모른 채 끝난 간편인증 카드는 휴대폰만 확인하면 되므로 원격 화면의 마지막 입력만 센다. 인증 탭이 닫힌 것을 확인하기 전에는 다른 로그인 카드처럼 10분을 센다. 진행 기록을 새로 만들거나 조회해도 사람 활동은 생기지 않는다. 진행 기록의 보존 시각은 로그인 탭과 잠금을 정리할 때 쓴다(큰 작업 카드 스펙 DECISION36). 로그인 잠금(`BrowserLoginHold`) 자체는 사람 차지를 만들지 않는다. Control Plane 이 저장한 로그인으로 스스로 다시 로그인할 때도 잡히기 때문이다.
