@@ -1,4 +1,5 @@
-// 비서가 시작한 이동의 응답이 늦게 와서 다른 주소로 넘어갈 때에도 시작한 동작의 규칙으로 보는지 실제 Chromium 으로 확인한다.
+// 비서가 시작한 이동의 응답이 늦게 와서 다른 주소로 넘어갈 때에도 시작한 동작의 규칙으로 보는지,
+// 끝내 오지 않으면 그 이동을 끊어 같은 탭에서 이어서 쓸 수 있는지 실제 Chromium 으로 확인한다.
 
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
@@ -310,5 +311,173 @@ test(
       ...stops.slice(1).map((url) => "GET " + url),
     ]);
     assert.deepEqual(await next.stop(), { cut: 0, closed: 0 });
+  },
+);
+
+/** 응답하지 않는 주소로 간 탭에서 앞 화면을 바로 읽고, 다음 주소를 열어 읽는다. */
+async function usable(
+  tools: Pick<Awaited<ReturnType<typeof desk>>, "go" | "read" | "texts">,
+) {
+  const { answer } = await tools.read();
+  assert.equal(answer.ok, true, JSON.stringify(answer));
+  const next = await tools.go("");
+  assert.equal(next.answer.ok, true, JSON.stringify(next.answer));
+  assert.match(await tools.texts(), /기본 화면/);
+}
+
+test(
+  "실제 Chromium 에서 응답하지 않거나 연결되지 않는 주소를 연 뒤에도 같은 탭에서 정상 주소를 열고 읽는다",
+  live,
+  async (t) => {
+    const tools = await desk(t);
+    tools.live.hold("/dead");
+    for (const [url, caller] of [
+      [SHOP + "dead", "tool"],
+      [SHOP + "dead", "screen"],
+      // 문서용으로 비워 둔 주소라 답하는 서버가 없다. 망이 없는 곳에서는 바로 실패한다
+      ["http://192.0.2.1/", "tool"],
+    ]) {
+      await tools.fresh();
+      assert.equal((await tools.go("pay")).answer.ok, true);
+      const { answer } = await tools.timed(
+        "screen.navigate",
+        { url, ownedSites: [] },
+        { deadline: 3000, caller },
+      );
+      assert.match(answer.code!, /^(page_unreachable|navigation_retryable)$/);
+      if (url.startsWith(SHOP)) {
+        assert.equal(answer.code, "page_unreachable");
+        await usable(tools);
+      } else {
+        assert.equal((await tools.go("")).answer.ok, true);
+        assert.match(await tools.texts(), /기본 화면/);
+      }
+    }
+  },
+);
+
+test(
+  "실제 Chromium 에서 응답을 기다리던 이동의 요청이 취소돼도 같은 탭에서 정상 주소를 열고 읽는다",
+  live,
+  async (t) => {
+    const tools = await desk(t);
+    await tools.fresh();
+    assert.equal((await tools.go("pay")).answer.ok, true);
+    tools.live.hold("/dead");
+    const reached = tools.live.requested("/dead");
+    const cancel = new AbortController();
+    const moving = tools.live.call(
+      "screen.navigate",
+      { url: SHOP + "dead", ownedSites: [] },
+      { deadline: 20_000, signal: cancel.signal },
+    );
+    const cancelled = assert.rejects(moving, { name: "AbortError" });
+    await reached;
+    cancel.abort();
+    await cancelled;
+    await usable(tools);
+  },
+);
+
+/** 화면의 첫 링크가 가리키는 주소로 가는 단계다. */
+async function follow(
+  { read, timed }: Pick<Awaited<ReturnType<typeof desk>>, "read" | "timed">,
+  href: string,
+) {
+  const { tabId, page } = (await read()).answer.result!;
+  const { ref, label, effect } = page.elements.find((e) =>
+    e.effect?.startsWith("link:"),
+  )!;
+  return timed(
+    "screen.act",
+    {
+      ...RULES,
+      actId: crypto.randomUUID(),
+      tabId,
+      documentUrl: page.url,
+      document: page.document,
+      steps: [
+        {
+          action: "goto",
+          effect,
+          href,
+          free: true,
+          target: { ref, kind: "link", label, human: false, state: "" },
+        },
+      ],
+    },
+    { deadline: 3000 },
+  );
+}
+
+test(
+  "실제 Chromium 에서 응답하지 않는 링크로 간 조작 뒤에도 같은 탭에서 정상 주소를 열고 읽는다",
+  live,
+  async (t) => {
+    const tools = await desk(t);
+    await tools.fresh();
+    tools.live.hold("/dead");
+    tools.live.pages.set("/links", `<a href="/dead">소식</a>`);
+    assert.equal((await tools.go("links")).answer.ok, true);
+    const { answer } = await follow(tools, SHOP + "dead");
+    assert.equal(answer.result?.stopped, "failed", JSON.stringify(answer));
+    assert.ok(tools.live.requests.includes("GET /dead"));
+    await usable(tools);
+  },
+);
+
+test(
+  "실제 Chromium 에서 떠나기 확인에 멈춘 이동은 끊지 않아, 이동의 기다림이 끝난 뒤에 떠나기를 골라도 그 주소로 간다",
+  live,
+  async (t) => {
+    const tools = await desk(t);
+    tools.live.pages.set(
+      "/leave",
+      `<p>작성 중</p><a href="/">나가기</a><script>addEventListener('beforeunload',(e)=>{e.preventDefault();e.returnValue='x'})</script>`,
+    );
+    for (const by of ["주소로 가기", "링크로 가는 단계"]) {
+      const tab = await tools.fresh();
+      assert.equal((await tools.go("leave")).answer.ok, true);
+      // 사람이 한 번 다룬 화면만 떠나기를 묻는다
+      await tools.live.inject(tab, "0");
+      if (by === "주소로 가기") {
+        const { answer } = await tools.go("", undefined, 2000);
+        assert.equal(answer.code, "dialog_open", JSON.stringify(answer));
+      } else {
+        const { answer } = await follow(tools, SHOP);
+        const kind = answer.result?.dialog?.kind;
+        assert.equal(kind, "beforeunload", JSON.stringify(answer));
+      }
+      await pause(2500);
+      await tools.live.answer(tab, true);
+      await tools.loaded("기본 화면");
+    }
+  },
+);
+
+test(
+  "실제 Chromium 에서 다른 탭의 확인 창에 막힌 이동은 기다림이 마감보다 먼저 끝나도 그 창을 알리고, 창에 답하면 그 주소로 간다",
+  live,
+  async (t) => {
+    const tools = await desk(t);
+    const { live: site, ways } = tools;
+    const parent = await tools.fresh();
+    await tools.go("");
+    // 같은 사이트의 창을 연 탭이라 렌더러를 함께 쓴다
+    await site.inject(parent, "window.open('/pay')");
+    await tools.loaded("주문서");
+    site.pages.set("/slow", "<p>느린 상품</p>");
+    const release = site.hold("/slow");
+    const requested = site.requested("/slow");
+    // 이동의 기다림은 10초에 끝나고, 마감 직전의 판단은 12초 뒤다
+    const moving = tools.go("slow", undefined, 12_500);
+    await requested;
+    await site.inject(parent, `setTimeout(()=>${ways.confirm},0)`);
+    await site.shown(parent);
+    release();
+    const { answer } = await moving;
+    assert.equal(answer.code, "dialog_open", JSON.stringify(answer));
+    await site.answer(parent, true);
+    await tools.loaded("느린 상품");
   },
 );
