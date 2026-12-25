@@ -1,5 +1,7 @@
 package com.bifos.assistant.orchestration;
 
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.orchestration.application.port.SubtaskWaits;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -51,6 +53,9 @@ class SubtaskPauseResumeTest extends SubtaskTestSupport {
     HandoffButtons buttons;
     @Autowired
     ConnectorHandoffs handoffs;
+
+    @Autowired
+    ConnectorHandoffRepository connectorHandoffs;
 
     @Autowired
     ConnectorApprovalResume approvalResumes;
@@ -500,6 +505,21 @@ class SubtaskPauseResumeTest extends SubtaskTestSupport {
         jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED', finished_at = ? WHERE id = ?", Timestamp.from(Instant.now()), grandchild.id());
         release(mark);
         eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "하위 작업이 끝난다");
+    }
+
+
+    @Test
+    @DisplayName("필요 없는 연결 카드를 닫으려고 읽은 뒤 그 카드가 로그인 카드로 바뀌었으면 닫지 않는다")
+    void connectionSwitchedToLoginIsNotClosed() {
+        AgentExecution origin = originTurn();
+        UUID card = insertAction(origin.id(), origin.conversationId(), null, "CONNECTION", null, null);
+        ConnectorAction read = connectorHandoffs.findByPublicId(card).orElseThrow();
+        jdbc.update("UPDATE connector_action SET handoff_need = 'LOGIN' WHERE public_id = ?", bytes(card));
+
+        assertThat(handoffs.closeUnneededConnection(read)).isFalse();
+
+        assertThat(outcome(card)).as("사람이 할 로그인은 남는다").isNull();
+        finishHandoffs(origin.conversationId(), List.of(card));
     }
 
 

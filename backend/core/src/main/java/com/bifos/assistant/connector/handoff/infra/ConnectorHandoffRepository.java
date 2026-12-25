@@ -256,6 +256,19 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
 
 
     /**
+     * 도구 호출이 바로 낸 열린 연결 카드만 닫는다. 읽은 뒤 로그인 카드로 바뀌었으면({@link #switchNeed}) 닫지 않는다.
+     *
+     * @return 닫은 줄 수
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update ConnectorAction a set a.handoff.closedAt = :now, a.handoff.outcome = :outcome, a.loginSiteDisplay = null
+            where a.id = :id and a.status is null and a.handoff.need = CONNECTION and a.handoff.closedAt is null
+            """)
+    int closeConnection(@Param("id") Long id, @Param("now") Instant now, @Param("outcome") HandoffOutcome outcome);
+
+
+    /**
      * {@code status} 이고 오류가 {@code errorCode} 인 줄에 열린 채 남은 넘기기를 {@code outcome} 으로 닫는다. {@code kept} 단계의 넘기기는 다른 경로가 닫으므로
      * 건드리지 않는다.
      *
