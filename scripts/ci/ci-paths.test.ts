@@ -114,6 +114,17 @@ test("손으로 부르는 고른 테스트 workflow 와 스크립트는 무거�
   );
 });
 
+test("사람이 시작하는 실제 모델 회귀 workflow 와 그 도구는 무거운 job 을 돌리지 않는다", () => {
+  assert.deepEqual(
+    running([
+      ".github/workflows/model-regress.yml",
+      "scripts/ci/model-regress.ts",
+      "scripts/ci/model-regress.test.ts",
+    ]),
+    [],
+  );
+});
+
 test("테스트용 mcp SDK 버전을 적은 파일을 바꾸면 그 버전을 비교하는 hermes 검사를 돌린다", () => {
   assert.deepEqual(running(["scripts/dev/check-local-actions.ts"]), ["hermes"]);
 });
