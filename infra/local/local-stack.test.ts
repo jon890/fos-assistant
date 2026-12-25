@@ -431,7 +431,7 @@ test("가짜 워크벤치는 새 확인일을 정해야 하는 가설의 확인�
     );
 });
 
-test("가짜 시세의 등락률은 투자 가설 판정 문항이 바라는 값과 같고 조건의 기준과 날짜에 들지 않는다", (t) => {
+test("가짜 시세의 종가와 등락률, 시장과 비교한 결과는 투자 가설 판정 문항이 바라는 값과 같고 조건의 기준과 날짜에 들지 않는다", (t) => {
   type Question = {
     id: string;
     turns: { text: string }[];
@@ -450,9 +450,14 @@ test("가짜 시세의 등락률은 투자 가설 판정 문항이 바라는 값
     "judge-met-behind": "V411",
     "judge-met-ahead": "V412",
     "judge-missed-ahead": "V413",
+    "judge-missed-behind": "V414",
+    "judge-invalidated": "V415",
+    "judge-item-missing": "V416",
     "judge-price-only": "V417",
     "judge-split-adjusted": "V418",
+    "judge-accepted": "V420",
   };
+  const indexRise = (842.1 / 800 - 1) * 100;
   for (const [id, symbol] of Object.entries(wanted)) {
     const [start, last] = callFake(t, "gasang-securities", [
       [
@@ -467,9 +472,16 @@ test("가짜 시세의 등락률은 투자 가설 판정 문항이 바라는 값
       ["get_quotes", { symbols: symbol }],
     ]);
     const from = Number(start.result.candles[0].closePrice);
-    const rise = ((Number(last.quotes[0].price) / from - 1) * 100).toFixed(1);
+    const to = Number(last.quotes[0].price);
+    const change = (to / from - 1) * 100;
+    const rise = Math.abs(change).toFixed(1);
     const { expect } = questions.find((question) => question.id === id)!;
-    assert.ok(expect.includesAll?.includes(rise), `${id} ${rise}`);
+    for (const value of [
+      rise,
+      change > indexRise ? "더 올랐음" : "더 오르지 않음",
+      ...[from, to].map((close) => `${close.toLocaleString("en-US")}|${close}`),
+    ])
+      assert.ok(expect.includesAll?.includes(value), `${id} ${value}`);
     assert.ok(!"2026-09-30 2026-11-13 20% 5.3% 5.26%".includes(rise), id);
   }
 });

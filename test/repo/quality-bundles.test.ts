@@ -222,6 +222,9 @@ test("투자 가설 문항은 모두 로컬 전용이고 주문 준비와 체결
     const banned = listOf(question, "noTools").join(" ");
     assert.match(banned, /prepare_trade/, question.id);
     assert.match(banned, /record_trades/, question.id);
+    // 판정과 기록은 비서가 연결한 서비스를 직접 써서 한다
+    if (!registered.includes(question.id))
+      assert.match(banned, /agent_delegate/, question.id);
     if (/submit_proposals/.test(banned)) continue;
     // 제안은 확인한 차례에만 올린다. 마지막 차례에 올렸는지와, 전문을 보인 첫 차례를 뺀 수를 넘지 않는지로 본다
     const submit = "mcp__valuation_ontology__submit_proposals";

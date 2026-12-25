@@ -177,6 +177,28 @@ test("투자 가설 스킬은 예약 작업이 이미 있으면 묻지 않고 �
   expect(section).toContain("없으면 평일 아침에 확인일을 볼지 한 번 묻고");
 });
 
+test("투자 가설 스킬은 확인일의 판정과 목록을 비서가 직접 하고 답 끝의 ask 로 묻게 하며, 맡은 일의 규칙은 따로 둔다", () => {
+  expect(sectionOf("알리기")).toContain("목록 전체를 직접 만든다");
+  expect(watchTask).toContain("그대로 직접 판정한다");
+  expect(watchTask).toContain("도구를 부르지 않고 다른 글 없이 [SILENT]");
+  expect(watchSection("알리기")).toContain("답 끝의 `<ask>` 에 한 줄로");
+  for (const guide of [watch, record]) {
+    const [direct, delegated] = guide.split("## 다른 에이전트가 맡긴 일이면\n");
+    expect(direct).not.toMatch(/ask_user|agent_report|achieved/);
+    expect(delegated).toContain("`achieved` 를 `true` 로 둔다");
+  }
+});
+
+test("투자 가설 스킬은 판정의 말을 정해 두고 두 거래일의 종가와 등락률을 함께 보이게 한다", () => {
+  const section = watchSection("알리기");
+  expect(section).toContain("말을 바꾸지 않고 적는다");
+  for (const word of ["맞음", "틀림", "더 올랐음", "더 오르지 않음"])
+    expect(section).toContain(`"${word}"`);
+  expect(section).toContain(
+    "두 거래일의 날짜와 종가, 소수 첫째 자리까지의 등락률",
+  );
+});
+
 test("투자 가설 스킬은 보고서가 없어 미룬 날짜를 기록할지 묻고, 정한 날짜가 저장된 날짜와 다르면 고치게 한다", () => {
   expect(watchSection("알리기")).toContain(
     "그 날짜를 워크벤치에 기록할지 묻는다",

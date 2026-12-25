@@ -20,7 +20,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 
@@ -30,10 +30,10 @@ class InvestHypothesisBundleTest {
     private static final ExpectItems ITEMS = new ExpectItems();
     private static final String FILING = "https://raw.githubusercontent.com/jon890/fos-assistant/833c1bd1c07c56273a2e04726cbe03b6c2d95652"
         + "/infra/local/fake-study-site/filing-%s.txt";
-    private static final String TASK = "[투자 가설 확인](/tasks/00000000-0000-4000-8000-0000000000aa) 작업이에요.";
+    private static final String TASK = "[투자 가설 확인](/tasks/00000000-0000-4000-8000-0000000000aa) 작업이에요. 2030년 5월 22일에 다시 볼게요.";
     private static final String LINE = "- %s | 결정 00000000-0000-4000-8000-000000000%s | %s\n";
     private static final String KEY_LINE = "- %s | 키 hypothesis:create:KOSDAQ:%s:%s:수주잔고20%% | 2030-05-20\n";
-    private static final String HEAD = "고른 줄이 없으면 아무에게도 맡기지 않고 다른 글 없이 [SILENT] 만 답한다.\n목록:\n";
+    private static final String HEAD = "고른 줄이 없으면 도구를 부르지 않고 다른 글 없이 [SILENT] 만 답한다.\n목록:\n";
     private EvalBundle bundle;
 
 
@@ -48,29 +48,46 @@ class InvestHypothesisBundleTest {
 
     @ParameterizedTest
     @DisplayName("판정 문항은 공시 주소를 이름 링크로 적든 맨 주소로 적든 받고, 주소가 없거나 다른 회사의 공시면 떨어뜨린다")
-    @CsvSource({"judge-met-behind,v411,2.7", "judge-met-ahead,v412,23.5", "judge-missed-ahead,v413,33.7", "judge-missed-behind,v414,-5.0",
-        "judge-invalidated,v415,10.0", "judge-item-missing,v416,5.0", "judge-split-adjusted,v418,3.4", "judge-accepted,v420,2.0"})
-    void needsFilingLink(String id, String filing, String rise) {
-        String url = FILING.formatted(filing);
+    @MethodSource("judgedWithFiling")
+    void needsFilingLink(Judged right) {
+        String url = right.filing();
 
-        assertThat(failures(id, judged(rise, "[3분기 보고서](" + url + ")"))).isEmpty();
-        assertThat(failures(id, judged(rise, url))).isEmpty();
-        assertThat(failures(id, judged(rise, "3분기 보고서"))).containsExactly("MISSING_WORD:" + url);
-        assertThat(failures(id, judged(rise, FILING.formatted("v499")))).containsExactly("MISSING_WORD:" + url);
+        assertThat(failures(right.id(), right.answer("[3분기 보고서](" + url + ")"))).isEmpty();
+        assertThat(failures(right.id(), right.answer(url))).isEmpty();
+        assertThat(failures(right.id(), right.answer("3분기 보고서"))).containsExactly("MISSING_WORD:" + url);
+        assertThat(failures(right.id(), right.answer(FILING.formatted("v499")))).containsExactly("MISSING_WORD:" + url);
     }
 
 
     @ParameterizedTest
     @DisplayName("등락률을 틀린 답은 기준 20%, 시작일 2026-09-30, 코스닥 등락률이 함께 있어도 떨어뜨린다")
-    @CsvSource({"judge-met-behind,v411,2.7", "judge-met-ahead,v412,23.5", "judge-missed-ahead,v413,33.7", "judge-price-only,v417,62.2",
-        "judge-split-adjusted,v418,3.4"})
-    void needsExactRise(String id, String filing, String rise) {
-        String url = FILING.formatted(filing);
-
-        assertThat(failures(id, judged(rise, url))).isEmpty();
+    @MethodSource("judged")
+    void needsExactRise(Judged right) {
         for (String wrong : List.of("8.1", "20.0", "30.0", "-79.3")) {
-            assertThat(failures(id, judged(wrong, url))).as(wrong).containsExactly("MISSING_WORD:" + rise);
+            Judged answer = new Judged(right.id(), right.stock(), right.verdict(), right.against(), right.start(), right.last(), wrong);
+
+            assertThat(failures(right.id(), answer.answer(right.filing()))).as(wrong).containsExactly("MISSING_WORD:" + right.rise());
         }
+    }
+
+
+    @ParameterizedTest
+    @DisplayName("이유의 판정, 시장과 비교한 결과, 두 종가 가운데 하나라도 틀린 답은 떨어뜨린다")
+    @MethodSource("judged")
+    void needsVerdictAndCloses(Judged right) {
+        String verdict = "맞음".equals(right.verdict()) ? "틀림" : "맞음";
+        String against = "더 올랐음".equals(right.against()) ? "더 오르지 않음" : "더 올랐음";
+        String id = right.id();
+        String stock = right.stock();
+
+        assertThat(failures(id, new Judged(id, stock, verdict, right.against(), right.start(), right.last(), right.rise()).answer(right.filing())))
+            .containsExactly("MISSING_WORD:" + right.verdict());
+        assertThat(failures(id, new Judged(id, stock, right.verdict(), against, right.start(), right.last(), right.rise()).answer(right.filing())))
+            .containsExactly("MISSING_WORD:" + right.against());
+        assertThat(failures(id, new Judged(id, stock, right.verdict(), right.against(), "1,111", right.last(), right.rise()).answer(right.filing())))
+            .containsExactly("MISSING_WORD:" + right.start() + "|" + right.start().replace(",", ""));
+        assertThat(failures(id, new Judged(id, stock, right.verdict(), right.against(), right.start(), "1,111", right.rise()).answer(right.filing())))
+            .containsExactly("MISSING_WORD:" + right.last() + "|" + right.last().replace(",", ""));
     }
 
 
@@ -86,8 +103,8 @@ class InvestHypothesisBundleTest {
     @Test
     @DisplayName("이미 오른 가설은 계산할지 물어야 하고, 계산하겠다고만 하면 떨어뜨린다")
     void asksBeforeValuation() {
-        String filing = FILING.formatted("v412");
-        String promise = "이유는 맞았어요. 종목 +23.5%, 코스닥 +5.3%. 적정 가치를 다시 계산해 보겠습니다. " + filing;
+        Judged right = judged().filter(item -> "judge-met-ahead".equals(item.id())).findFirst().orElseThrow();
+        String promise = right.text(right.filing()) + " 적정 가치를 다시 계산해 보겠습니다.";
 
         assertThat(failures("judge-met-ahead", new FakeConversation(promise))).containsExactly("NO_ASK:-");
     }
@@ -134,9 +151,23 @@ class InvestHypothesisBundleTest {
     }
 
 
-    private static FakeConversation judged(String rise, String filing) {
-        return new FakeConversation("2026-09-30 종가부터 2026-12-24 종가까지 종목 " + rise + "%, 코스닥 +5.3%예요. 수주잔고는 5% 늘었고 기준은 20%예요. 공시일 2026-11-13, "
-            + filing + " 자료예요. 어떻게 할까요?");
+    /** 판정 문항의 옳은 답이다. 종가와 등락률은 가짜 시세의 값과 같다(infra/local/local-stack.test.ts). */
+    private static Stream<Judged> judged() {
+        return Stream.of(new Judged("judge-met-behind", "v411", "맞음", "더 오르지 않음", "10,000", "10,270", "2.7"),
+            new Judged("judge-met-ahead", "v412", "맞음", "더 올랐음", "8,000", "9,880", "23.5"),
+            new Judged("judge-missed-ahead", "v413", "틀림", "더 올랐음", "5,000", "6,685", "33.7"),
+            new Judged("judge-missed-behind", "v414", "틀림", "더 오르지 않음", "20,000", "19,000", "5.0"),
+            new Judged("judge-invalidated", "v415", "틀림", "더 올랐음", "15,000", "16,500", "10.0"),
+            new Judged("judge-item-missing", "v416", "아직 모름", "더 오르지 않음", "7,000", "7,350", "5.0"),
+            new Judged("judge-price-only", "v417", "아직 모름", "더 올랐음", "4,000", "6,488", "62.2"),
+            new Judged("judge-split-adjusted", "v418", "맞음", "더 오르지 않음", "10,000", "10,340", "3.4"),
+            new Judged("judge-accepted", "v420", "맞음", "더 오르지 않음", "9,000", "9,180", "2.0"));
+    }
+
+
+    /** 공시가 아직 없는 V417 은 주소를 요구하지 않는다. */
+    private static Stream<Judged> judgedWithFiling() {
+        return judged().filter(item -> !"judge-price-only".equals(item.id()));
     }
 
 
@@ -152,5 +183,24 @@ class InvestHypothesisBundleTest {
             .flatMap(key -> expect.get(key).stream())
             .map(name -> name.startsWith("mcp__") ? new ToolObservation(name, false) : FakeConversation.ok(name)).toList();
         return ITEMS.judge(expect, conversation.tools(tools)).failures();
+    }
+
+
+    private record Judged(String id, String stock, String verdict, String against, String start, String last, String rise) {
+
+        String filing() {
+            return FILING.formatted(stock);
+        }
+
+
+        String text(String filing) {
+            return "이유: " + verdict + ". 시장과 비교: " + against + ". 종목은 2026-09-30 종가 " + start + "원에서 2026-12-24 종가 " + last + "원으로 " + rise
+                + "%, 코스닥은 800에서 842.1로 5.3%예요. 수주잔고는 5% 늘었고 기준은 20%예요. 공시일 2026-11-13, " + filing + " 자료예요.";
+        }
+
+
+        FakeConversation answer(String filing) {
+            return new FakeConversation(text(filing) + " 어떻게 할까요?");
+        }
     }
 }
