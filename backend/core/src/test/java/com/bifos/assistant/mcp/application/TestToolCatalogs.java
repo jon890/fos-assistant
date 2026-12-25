@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.tool.contentdraft.application.McpContentDraftSnapshots;
+import com.bifos.assistant.mcp.tool.contentdraft.application.McpContentDraftTools;
 import com.bifos.assistant.mcp.tool.mediaobservation.application.McpMediaObservationTools;
 import java.util.ArrayList;
 import java.util.List;

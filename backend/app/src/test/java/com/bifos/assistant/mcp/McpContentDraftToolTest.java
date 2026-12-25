@@ -31,7 +31,7 @@ import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
-import com.bifos.assistant.mcp.application.McpContentDraftTools;
+import com.bifos.assistant.mcp.tool.contentdraft.application.McpContentDraftTools;
 import com.bifos.assistant.mcp.application.McpCurrentCallerGuard;
 import com.bifos.assistant.people.domain.AllowedPerson;
 import com.bifos.assistant.people.infra.AllowedPersonRepository;

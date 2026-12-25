@@ -3,7 +3,7 @@ package com.bifos.assistant.mcp.presentation;
 import com.bifos.assistant.mcp.application.McpApprovalResumeTool;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.chat.contentdraft.application.ContentDraftInputReader;
-import com.bifos.assistant.mcp.application.McpContentDraftTools;
+import com.bifos.assistant.mcp.tool.contentdraft.application.McpContentDraftTools;
 import com.bifos.assistant.memory.application.dto.MemorySearchCursor;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
