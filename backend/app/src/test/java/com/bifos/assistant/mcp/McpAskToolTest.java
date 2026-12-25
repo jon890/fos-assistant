@@ -26,17 +26,19 @@ import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
 import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.mcp.infra.AgentTokenRepository;
-import com.bifos.assistant.orchestration.application.DelegatedAsks;
-import com.bifos.assistant.orchestration.application.AgentDelegationService;
-import com.bifos.assistant.orchestration.application.SubtaskScheduler;
+import com.bifos.assistant.orchestration.subtask.application.DelegatedAskOpening;
+import com.bifos.assistant.orchestration.subtask.application.DelegatedAskReplies;
+import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.delegation.application.AgentDelegationService;
+import com.bifos.assistant.orchestration.subtask.application.SubtaskScheduler;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
-import com.bifos.assistant.orchestration.domain.AskContent;
-import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
-import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
-import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.subtask.domain.AskContent;
+import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
@@ -117,6 +119,10 @@ class McpAskToolTest {
     @Autowired
     DelegatedSubtaskRepository subtasks;
 
+    @Autowired
+    DelegatedAskOpening askOpening;
+    @Autowired
+    DelegatedAskReplies askReplies;
     @Autowired
     DelegatedAsks asks;
 
@@ -494,7 +500,7 @@ class McpAskToolTest {
             assertThat(subtasks.findAll()).filteredOn(row -> conversation.id().equals(row.conversationId()))
                 .hasSize(3).allSatisfy(row -> assertThat(row.status()).isEqualTo(SubtaskStatus.PAUSED));
             assertThat(asks.find(secondSubtaskId, second.id()).orElseThrow().getNotifiedAt()).isEqualTo(seven);
-            asks.answer(user.id(), beforeNotice, asks.content(beforeNotice).orElseThrow().answered(List.of(List.of("국민카드"))), RunOrigin.INHERITED);
+            askReplies.answer(user.id(), beforeNotice, asks.content(beforeNotice).orElseThrow().answered(List.of(List.of("국민카드"))), RunOrigin.INHERITED);
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM notification WHERE user_id = ? AND kind = 'DELEGATED_QUESTION' AND read_at IS NULL",
                 Long.class, user.id())).as("둘째 질문에 답하면 묶은 알림만 읽음이 된다").isEqualTo(1);
         } finally {
@@ -569,7 +575,7 @@ class McpAskToolTest {
 
     private void open(AgentExecution execution, String header) {
         AskContent content = AskContent.of(List.of(new AskContent.Question(header, "어느 카드인가요?", "카드가 둘이에요", false, List.of(), null)));
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> assertThat(asks.open(execution.id(), content)).isTrue());
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> assertThat(askOpening.open(execution.id(), content)).isTrue());
     }
 
 

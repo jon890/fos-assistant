@@ -7,7 +7,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Matcher;
@@ -46,7 +45,6 @@ public final class SuggestionBlock {
     static final int STEP_MAX = 40;
     static final int STEPS_MIN = 2;
     static final int STEPS_MAX = 4;
-    static final int BASIS_MAX = 120;
     static final int READ_IDS_MAX = 5;
     static final int SKIPPED_MAX = 10;
     static final int READ_ID_MAX = 60;
@@ -59,9 +57,6 @@ public final class SuggestionBlock {
     private static final JsonMapper JSON = JsonMapper.builder().enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build();
     private static final Pattern FORMAT_CHARS = Pattern.compile("\\p{Cf}+");
     private static final Pattern NEWLINES = Pattern.compile("\\s*\\R\\s*");
-    private static final Pattern BASIS = Pattern.compile(
-        "(?:knowledge|memory|mail|order|work|connector):\\S.*|ask:a\\d+|public:\\S.*@\\d{4}-\\d{2}(?:-\\d{2})?");
-    private static final String ASK_BASIS = "ask:";
     private static final Pattern AMOUNT = Pattern.compile("\\d[\\d,.]*\\s*(?:[만천억]\\s*)?원|₩\\s*\\d");
     private static final Pattern DIGITS = Pattern.compile("\\d(?:[\\d,]*\\d)?");
     private static final Pattern EMAIL = Pattern.compile("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}");
@@ -165,24 +160,6 @@ public final class SuggestionBlock {
     }
 
 
-    /** 지난 부탁 하나를 근거로 댄 카드의 부탁 번호다({@code a3}). 다른 종류의 근거면 비어 있다. 번호가 입력에 있는지는 받는 쪽이 본다. */
-    public static Optional<String> askNumber(String basis) {
-        return basis != null && basis.startsWith(ASK_BASIS) ? Optional.of(basis.substring(ASK_BASIS.length())) : Optional.empty();
-    }
-
-
-    /** 지난 부탁의 근거다. 날마다 바뀌는 입력의 번호 대신 메시지 번호로 적어, 숨김과 시작이 다음 날에도 같은 부탁에 걸린다. */
-    public static String askBasis(Long messageId) {
-        return ASK_BASIS + messageId;
-    }
-
-
-    /** 근거 글을 정규화한다. 앞뒤 빈칸을 떼고 소문자로 바꾼다. */
-    public static String normalizeBasis(String basis) {
-        return basis.strip().toLowerCase(Locale.ROOT);
-    }
-
-
     /** 카드 하나를 검사한다. */
     private static Checked card(JsonNode node, Set<String> categories) {
         if (node == null || !node.isObject()) {
@@ -212,9 +189,8 @@ public final class SuggestionBlock {
         }
         List<String> asks = strings(node.get("asks"), ASKS_MAX);
         String basis = asks.isEmpty() ? text(node.get("basis")) : null;
-        basis = basis == null ? null : normalizeBasis(basis);
-        if (asks.isEmpty()
-            && (basis == null || basis.codePointCount(0, basis.length()) > BASIS_MAX || !BASIS.matcher(basis).matches())) {
+        basis = basis == null ? null : SuggestionBasis.normalize(basis);
+        if (asks.isEmpty() && (basis == null || !SuggestionBasis.allowed(basis))) {
             return new Dropped(SuggestionDropReason.BASIS);
         }
         String all = String.join("\n", title, evidence, why, offer, goal, String.join("\n", steps));

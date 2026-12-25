@@ -15,6 +15,8 @@ import com.bifos.assistant.usage.responsetime.application.dto.ExecutionResponseT
 import com.bifos.assistant.usage.responsetime.application.dto.ExecutionResponseTime.PrepTimes;
 import com.bifos.assistant.usage.responsetime.application.dto.ExecutionResponseTime.Session;
 import com.bifos.assistant.usage.responsetime.application.dto.ExecutionResponseTime.ToolTime;
+import com.bifos.assistant.usage.responsetime.domain.PrepBreakdown;
+import com.bifos.assistant.usage.responsetime.domain.PrepPart;
 import com.bifos.assistant.usage.responsetime.domain.ResponseTimeRecord;
 import com.bifos.assistant.usage.responsetime.domain.SentInstructions;
 import com.bifos.assistant.usage.responsetime.infra.ResponseTimeBundleQueries;
@@ -28,8 +30,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 실행 하나의 준비 시간 칸과 session 별 모델 왕복을 읽는다(docs/features/admin/response-time-trends/design.md 「PR3과 PR4의 조회와 화면」).
@@ -44,8 +44,6 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 @RequiredArgsConstructor
 public class ExecutionResponseTimes {
-
-    private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final AgentExecutionRepository executions;
     private final ResponseTimeRepository records;
@@ -65,7 +63,7 @@ public class ExecutionResponseTimes {
             .orElseThrow(() -> new ApiException(ErrorCode.EXECUTION_NOT_FOUND, "no such execution"));
         ResponseTimeRecord record = records.findById(execution.id()).orElse(null);
         boolean measured = record != null && record.scope() != null;
-        PrepTimes preparation = measured ? prep(record.prepJson()) : null;
+        PrepTimes preparation = measured ? prep(record.prep()) : null;
         List<Session> sessions = roundTrips.sessions(execution.id()).stream()
             .sorted(Comparator.comparing(ModelSessionTrace::child))
             .map(ExecutionResponseTimes::session)
@@ -105,19 +103,11 @@ public class ExecutionResponseTimes {
     }
 
 
-    /** {@code response_prep_json} 을 읽는다. 비었거나 읽지 못하면 null 이다. */
-    static PrepTimes prep(String json) {
-        if (json == null) {
-            return null;
-        }
-        try {
-            JsonNode node = JSON.readTree(json);
-            JsonNode summary = node.get("summary");
-            return new PrepTimes(node.path("wait").asLong(), summary == null ? null : summary.asLong(), node.path("save").asLong(), node.path("context").asLong(),
-                node.path("memory").asLong(), node.path("tier").asLong(), node.path("other").asLong(), node.path("total").asLong());
-        } catch (RuntimeException ex) {
-            log.warn("준비 내역을 읽지 못했다 kind={}", ex.getClass().getSimpleName());
-            return null;
-        }
+    /** 적지 않은 칸은 0 이다. 요약 칸만 적기 전의 실행을 null 로 구별한다. */
+    private static PrepTimes prep(PrepBreakdown prep) {
+        return prep == null
+            ? null
+            : new PrepTimes(prep.part(PrepPart.WAIT), prep.parts().get(PrepPart.SUMMARY), prep.part(PrepPart.SAVE), prep.part(PrepPart.CONTEXT),
+                prep.part(PrepPart.MEMORY), prep.part(PrepPart.TIER), prep.other(), prep.total());
     }
 }

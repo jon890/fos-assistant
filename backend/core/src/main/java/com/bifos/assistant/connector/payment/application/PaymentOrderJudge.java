@@ -5,6 +5,7 @@ import com.bifos.assistant.browser.login.application.port.LoginJudgeRuns;
 import com.bifos.assistant.connector.payment.application.dto.PaymentOrderVerdict;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderMatch;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderReport;
+import com.bifos.assistant.shared.util.ModelAnswerJson;
 import java.nio.charset.StandardCharsets;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
@@ -119,15 +120,8 @@ public class PaymentOrderJudge {
 
     /** 답 글을 판정으로 바꾼다. {@code FOUND}, {@code PAYMENT_FOUND}, {@code NONE} 을 받고, 그 밖의 값과 모양이 틀린 답은 애매다. */
     static PaymentOrderVerdict parse(String answer) {
-        int start = answer.indexOf('{');
-        int end = answer.lastIndexOf('}');
-        if (start < 0 || end <= start) {
-            return PaymentOrderVerdict.unsure();
-        }
-        JsonNode node;
-        try {
-            node = JSON.readTree(answer.substring(start, end + 1));
-        } catch (RuntimeException ex) {
+        JsonNode node = ModelAnswerJson.object(answer).orElse(null);
+        if (node == null) {
             return PaymentOrderVerdict.unsure();
         }
         String reason = node.path("reason").isString() ? node.path("reason").stringValue().strip() : "";

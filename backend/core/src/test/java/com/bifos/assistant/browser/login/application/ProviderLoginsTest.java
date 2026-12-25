@@ -2761,6 +2761,34 @@ class ProviderLoginsTest {
     }
 
 
+    @Test
+    @DisplayName("로그인 입구를 눌러 들어온 카드에서 간편 로그인을 다시 요청하면, 다시 연 첫 화면의 입구를 눌러 로그인 화면까지 들어간 뒤 같은 글의 단추를 다시 누른다")
+    void retryEntersAgainBeforePressingProvider() {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        onFormSubmit = () -> pages.put(POPUP, page(ACCOUNT_LOGIN, List.of(), List.of()));
+        assertThat(CardFollows.unfold(logins, OWNER, KEY, logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET))).step())
+            .isEqualTo(LoginStep.HUMAN);
+        assertThat(logins.view(browser(OWNER), KEY, "STUCK").approval()).isNotNull();
+        logins.entry(browser(OWNER), KEY).orElseThrow().entered = true;
+        // 처음 주소는 로그인 단추만 있는 첫 화면이다
+        Page home = page(SITE_LOGIN, List.of(), List.of());
+        home.tab = "로그인";
+        pages.put(LOGIN_TAB, home);
+        answers.put(SITE_LOGIN, "{\"login\": true, \"stage\": \"credentials\", \"buttons\": [{\"n\": " + TAB_N + ", \"use\": \"continue\"}], \"auto\": " + TAB_N + "}");
+        onProviderPress = () -> {
+            pages.put(LOGIN_TAB, page(SITE_LOGIN + "/member", List.of("username", "password"), List.of(LABEL)));
+            onProviderPress = () -> openPopup("POP2", page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        };
+
+        LoginCardState again = approvals.retry(browser(OWNER), KEY, "STUCK");
+
+        assertThat(again.step()).isEqualTo(LoginStep.CREDENTIALS);
+        assertThat(again.tab()).isEqualTo("POP2");
+        assertThat(again.provider()).isNotNull();
+    }
+
+
     @ParameterizedTest
     @CsvSource({"REOPEN, false", "MISSING, false", "PRESS, false", "REOPEN, true", "MISSING, true", "PRESS, true"})
     @DisplayName("승인 대기에서 다시 요청했는데 로그인 탭을 다시 열지 못하거나, 같은 글의 단추가 없거나, 단추 누르기가 실패해도 카드로 낸 계정 값은 카드가 닫힌 뒤 확인 안 됨으로 저장하고, 금융 서비스 계정이면 저장하지 않는다")

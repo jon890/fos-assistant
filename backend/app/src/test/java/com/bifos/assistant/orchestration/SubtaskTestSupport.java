@@ -37,12 +37,13 @@ import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
 import com.bifos.assistant.memory.infra.MemoryRepository;
-import com.bifos.assistant.orchestration.application.SubtaskScheduler;
-import com.bifos.assistant.orchestration.application.Subtasks;
-import com.bifos.assistant.orchestration.application.dto.NewSubtask;
-import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
-import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
-import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.subtask.application.SubtaskScheduler;
+import com.bifos.assistant.orchestration.subtask.application.SubtaskCreation;
+import com.bifos.assistant.orchestration.subtask.application.Subtasks;
+import com.bifos.assistant.orchestration.subtask.application.dto.NewSubtask;
+import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -97,6 +98,9 @@ abstract class SubtaskTestSupport {
 
     @Autowired
     Subtasks store;
+
+    @Autowired
+    SubtaskCreation creation;
 
     @Autowired
     DelegatedSubtaskRepository subtasks;

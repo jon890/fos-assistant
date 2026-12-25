@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.presentation;
 
+import com.bifos.assistant.mcp.tool.memory.application.McpMemoryReadTool;
+import com.bifos.assistant.mcp.tool.knowledge.application.LinkedRecordWrites;
 import com.bifos.assistant.mcp.tool.file.application.McpFileSpacePut;
 import com.bifos.assistant.mcp.tool.file.application.McpFileSpaceRead;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
@@ -17,21 +19,13 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.mcp.application.McpApprovalResumeTool;
 import com.bifos.assistant.mcp.application.McpCallerResolver;
-import com.bifos.assistant.mcp.application.McpContentDraftSnapshots;
-import com.bifos.assistant.mcp.application.McpContentDraftTools;
-import com.bifos.assistant.mcp.application.McpFollowUpTools;
-import com.bifos.assistant.mcp.application.McpMediaObservationTools;
-import com.bifos.assistant.mcp.application.McpMemoryForgetTool;
-import com.bifos.assistant.mcp.application.McpMemoryRemember;
 import com.bifos.assistant.mcp.toollist.application.McpToolListSessions;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.TestToolCatalogs;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.dto.McpPrincipal;
-import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
-import com.bifos.assistant.mcp.userprofile.application.McpUserProfileTools;
-import com.bifos.assistant.orchestration.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.subtask.application.WorkMembership;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
@@ -69,19 +63,19 @@ class McpFileSpaceReadTreeTest {
     private final AgentExecution origin = mock(AgentExecution.class);
     private final McpArtifactCalls artifacts = mock(McpArtifactCalls.class);
     private final McpPaymentCalls payments = mock(McpPaymentCalls.class);
-    private final McpMemoryRemember remember = mock(McpMemoryRemember.class);
+    private final McpMemoryReadTool memoryRead = mock(McpMemoryReadTool.class);
     private McpController controller;
 
 
     @BeforeEach
     void setUp() {
         TestToolCatalogs.answerRules(tools);
-        controller = new McpController(tools, mock(DelegatedAsks.class), mock(McpTaskKnowledgeWrites.class),
-            artifacts, callers, mock(McpMediaObservationTools.class),
-            mock(McpContentDraftTools.class), mock(McpContentDraftSnapshots.class), mock(McpApprovalResumeTool.class),
-            mock(McpTaskCalls.class), mock(McpFollowUpTools.class), mock(McpMemoryForgetTool.class), mock(McpUserProfileTools.class),
-            remember, mock(McpKnowledgeCalls.class), mock(McpBrowserTabCalls.class),
-            mock(McpWorkCalls.class), mock(McpAskCalls.class), payments, TestToolCatalogs.registry(fileSpace, fileSpacePut), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
+        controller = new McpController(tools, mock(WorkMembership.class),
+            artifacts, callers,
+            mock(McpApprovalResumeTool.class),
+            mock(McpTaskCalls.class),
+            mock(LinkedRecordWrites.class), mock(McpBrowserTabCalls.class),
+            mock(McpWorkCalls.class), mock(McpAskCalls.class), payments, TestToolCatalogs.registry(fileSpace, fileSpacePut, memoryRead), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
         when(origin.id()).thenReturn(31L);
         when(callers.resolve(any(), any(), any())).thenReturn(new McpCaller(OWNER, origin, new McpCallContext("root", "root", "call_1")));
         when(checks.checkOf(any())).thenReturn(Optional.of(check));
@@ -144,14 +138,14 @@ class McpFileSpaceReadTreeTest {
         when(check.organizesAllAreas()).thenReturn(true);
         when(check.organizeCollections()).thenReturn(Set.of("core", "knowledge"));
         when(origin.treeRootId()).thenReturn(31L);
-        when(tools.readMemory(any(), any())).thenReturn(result("기억"));
+        when(memoryRead.read(any(), any())).thenReturn(new McpToolResult("기억", false));
 
         call("memory_read", json.createObjectNode().put("id", 1));
         when(origin.treeRootId()).thenReturn(30L);
         call("memory_read", json.createObjectNode().put("id", 1));
 
         ArgumentCaptor<McpCaller> captured = ArgumentCaptor.forClass(McpCaller.class);
-        verify(tools, times(2)).readMemory(captured.capture(), any());
+        verify(memoryRead, times(2)).read(captured.capture(), any());
         assertThat(captured.getAllValues().getFirst().organizeCollections()).containsExactlyInAnyOrder("core", "knowledge");
         assertThat(captured.getAllValues().getLast().organizing()).isFalse();
     }
@@ -235,8 +229,8 @@ class McpFileSpaceReadTreeTest {
         when(checks.checkOf(any())).thenReturn(Optional.empty());
         when(artifacts.writeArtifact(any(), any(), any())).thenThrow(new IllegalStateException("private-data"));
         when(payments.handoff(any(), any(), any())).thenThrow(new IllegalStateException("private-data"));
-        when(remember.remember(any(), any(), any(), any(), any(), any(), any())).thenThrow(new IllegalStateException("private-data"));
 
+        // memory_remember 는 등록부의 도구라 서비스를 비워 둔 채로 불러 실패한다
         for (var response : List.of(call("artifact_write", json.createObjectNode()),
             call("browser_handoff", json.createObjectNode().put("type", "payment")),
             call("memory_remember", json.createObjectNode().put("title", "제목").put("content", "내용")))) {

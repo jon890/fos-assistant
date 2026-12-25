@@ -23,7 +23,7 @@ import com.bifos.assistant.connector.handoff.application.dto.WorkAskView
 import com.bifos.assistant.followup.application.FollowUpService
 import com.bifos.assistant.followup.application.dto.FollowUpSnapshot
 import com.bifos.assistant.followup.domain.type.FollowUpStatus
-import com.bifos.assistant.orchestration.application.dto.AskState
+import com.bifos.assistant.orchestration.subtask.application.dto.AskState
 import com.bifos.assistant.shared.auth.CurrentUser
 import com.bifos.assistant.shared.contract.agent.WorkTreeColumnView
 import com.bifos.assistant.shared.contract.agent.WorkTreeItem

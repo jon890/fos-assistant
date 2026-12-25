@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.mcp.tool.knowledge.application.LinkedRecordWrites;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
@@ -8,12 +9,6 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.mcp.application.McpApprovalResumeTool;
 import com.bifos.assistant.mcp.application.McpCallerResolver;
-import com.bifos.assistant.mcp.application.McpContentDraftSnapshots;
-import com.bifos.assistant.mcp.application.McpContentDraftTools;
-import com.bifos.assistant.mcp.application.McpFollowUpTools;
-import com.bifos.assistant.mcp.application.McpMediaObservationTools;
-import com.bifos.assistant.mcp.application.McpMemoryForgetTool;
-import com.bifos.assistant.mcp.application.McpMemoryRemember;
 import com.bifos.assistant.mcp.toollist.application.McpToolListSessions;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.TestToolCatalogs;
@@ -24,19 +19,15 @@ import com.bifos.assistant.mcp.presentation.McpArtifactCalls;
 import com.bifos.assistant.mcp.presentation.McpAskCalls;
 import com.bifos.assistant.mcp.presentation.McpBrowserTabCalls;
 import com.bifos.assistant.mcp.presentation.McpController;
-import com.bifos.assistant.mcp.presentation.McpKnowledgeCalls;
 import com.bifos.assistant.mcp.presentation.McpPaymentCalls;
 import com.bifos.assistant.mcp.presentation.McpTaskCalls;
 import com.bifos.assistant.mcp.presentation.McpWorkCalls;
-import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
-import com.bifos.assistant.mcp.userprofile.application.McpUserProfileTools;
-import com.bifos.assistant.orchestration.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.subtask.application.WorkMembership;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
-import com.bifos.assistant.mcp.application.McpKnowledgeTools;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -58,9 +49,7 @@ class McpSaveRefusalTest {
     private final JsonMapper json = JsonMapper.builder().build();
     private final McpCallerResolver callers = mock(McpCallerResolver.class);
     private final McpToolService tools = mock(McpToolService.class, CALLS_REAL_METHODS);
-    private final DelegatedAsks delegatedAsks = mock(DelegatedAsks.class);
-    private final McpMemoryRemember remember = mock(McpMemoryRemember.class);
-    private final McpKnowledgeTools knowledge = mock(McpKnowledgeTools.class);
+    private final WorkMembership workMembership = mock(WorkMembership.class);
     private final ProactiveCheckGuard checks = mock(ProactiveCheckGuard.class);
     private McpController controller;
 
@@ -68,11 +57,11 @@ class McpSaveRefusalTest {
     @BeforeEach
     void setUp() {
         TestToolCatalogs.answerRules(tools);
-        controller = new McpController(tools, delegatedAsks, mock(McpTaskKnowledgeWrites.class),
-            mock(McpArtifactCalls.class), callers, mock(McpMediaObservationTools.class),
-            mock(McpContentDraftTools.class), mock(McpContentDraftSnapshots.class), mock(McpApprovalResumeTool.class),
-            mock(McpTaskCalls.class), mock(McpFollowUpTools.class), mock(McpMemoryForgetTool.class), mock(McpUserProfileTools.class),
-            remember, new McpKnowledgeCalls(knowledge), mock(McpBrowserTabCalls.class),
+        controller = new McpController(tools, workMembership,
+            mock(McpArtifactCalls.class), callers,
+            mock(McpApprovalResumeTool.class),
+            mock(McpTaskCalls.class),
+            mock(LinkedRecordWrites.class), mock(McpBrowserTabCalls.class),
             mock(McpWorkCalls.class), mock(McpAskCalls.class), mock(McpPaymentCalls.class), TestToolCatalogs.registry(), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
         AgentExecution origin = mock(AgentExecution.class);
         when(origin.id()).thenReturn(31L);
@@ -83,11 +72,10 @@ class McpSaveRefusalTest {
 
 
     @ParameterizedTest
-    @ValueSource(strings = {"memory_remember", "knowledge_write"})
+    @ValueSource(strings = {"memory_remember", "knowledge_write", "memory_set_kinds"})
     @DisplayName("저장하다 서버 오류가 나면 saved 는 unknown, status 는 unconfirmed 이고 기존 칸은 그대로다")
     void serverFailureIsUnconfirmed(String tool) {
-        when(remember.remember(any(), any(), any(), any(), any(), any(), any())).thenThrow(new IllegalStateException("private"));
-        when(knowledge.write(any(), any(), any(), any(), any(), any(), any(), any())).thenThrow(new IllegalStateException("private"));
+        // 셋 다 등록부의 도구라 서비스를 비워 둔 채로 불러 실패한다
 
         JsonNode body = json.readTree(text(call(tool)));
 
@@ -100,10 +88,10 @@ class McpSaveRefusalTest {
 
 
     @ParameterizedTest
-    @ValueSource(strings = {"memory_remember", "knowledge_write"})
+    @ValueSource(strings = {"memory_remember", "knowledge_write", "memory_set_kinds"})
     @DisplayName("요청자 확인 실패, 읽기만 하는 실행, 살펴보기와 하루 정리의 거절은 저장하기 전에 끝나 saved=false 다")
     void refusalsBeforeSaving(String tool) {
-        when(delegatedAsks.memoryReadOnly(any(), any())).thenReturn(true);
+        when(workMembership.memoryReadOnly(any(), any())).thenReturn(true);
         assertThat(text(call(tool))).startsWith("saved=false status=not_allowed\n").contains("기억을 읽기만 한다");
 
         ProactiveCheck seed = mock(ProactiveCheck.class);
@@ -123,7 +111,12 @@ class McpSaveRefusalTest {
 
 
     private JsonNode call(String name) {
-        ObjectNode arguments = json.createObjectNode().put("title", "제목").put("content", "본문");
+        ObjectNode arguments = json.createObjectNode();
+        if ("memory_set_kinds".equals(name)) {
+            arguments.put("memory_id", 3).putArray("kinds");
+        } else {
+            arguments.put("title", "제목").put("content", "본문");
+        }
         if ("knowledge_write".equals(name)) {
             arguments.put("document_key", "note");
         }

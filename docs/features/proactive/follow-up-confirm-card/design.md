@@ -41,12 +41,12 @@ PR 은 넷이다. PR1 은 카드의 저장과 API, PR2 는 대화의 카드 화�
 
 ### 실행 나누기
 
-**바깥 글을 읽었는지 보는 범위를 기억 판정과 같게 한다(스펙 DECISION16, 사용자 2026-12-09).** 지금 `McpFollowUpTools.userDirected` 는 대화 전체의 바깥 도구 사건을 본다. 기본 대화는 지우지 않으므로 한 번이라도 바깥 글을 읽으면 그 뒤 끝내기가 늘 막히고 적기가 늘 제안이 된다.
+**바깥 글을 읽었는지 보는 범위를 기억 판정과 같게 한다(스펙 DECISION16, 사용자 2026-12-09).** 지금 `FollowUpRights.userDirected` 는 대화 전체의 바깥 도구 사건을 본다. 기본 대화는 지우지 않으므로 한 번이라도 바깥 글을 읽으면 그 뒤 끝내기가 늘 막히고 적기가 늘 제안이 된다.
 PR4 가 이 조건을 기억 판정의 `McpCaptureJudge.externalRead` 와 같은 꼴로 바꾼다. PR4 전에는 카드 실행도 지금처럼 대화 전체를 본다. 그 판정은 기본 대화를 지금 Hermes session 의 첫 실행부터 보고(`TurnQuestions.externalReadSince`), 옮겨 온 줄에 답장한 대화도 바깥 글로 센다(`repliedToTransfer`). 기본 대화가 아닌 대화는 지금처럼 대화 전체를 본다.
 할 일의 판정은 기억 판정과 두 곳이 다르다.
 
 - **바로 앞 session 까지 본다(스펙 DECISION16 의 두 번째 사용자 확인, 2026-12-09).** 날이 바뀌면 `RoomContext.rollIfNewDay` 가 앞 session 을 모델로 요약하고, `carriedLead` 가 그 요약을 새 session 의 첫 성공 turn 입력 앞에 붙인다. 붙인 입력은 Hermes session 이력에 남아 그날 내내 이어진다. 요약은 바깥 글 표지로 감싸지만 [ADR-20261008 / read-data-flow](../../../adr/ADR-20261008-read-data-flow.md) 는 감싸기를 경계로 세지 않는다. 그래서 할 일 판정의 시작 시각은 지금 session 이 아니라 그 바로 앞 session 의 첫 실행이다. 앞 session 은 지금 session 이 시작하기 직전의 루트 실행이 쓴 루트 session 이고(부모 없는 위임 실행, 곧 `/` 스킬로 맡긴 일과 예약 스킬은 위임 키가 있고 따로 새 session 으로 돌아 뺀다. PR4 의 계획 검토가 찾았다), 그 시작 시각은 `sessionStartedAt` 과 같은 방법(첫 루트 실행과 첫 질문 가운데 이른 것)으로 읽는다. `ConversationSessionExecutions` 에 "그 대화의 루트 실행 가운데 지금 session 시작 앞의 것이 쓴 루트 session" 을 읽는 쿼리를 더하고, `RoomContext` 가 그 session 의 시작 시각을 내며, `TurnQuestions` 를 거쳐 `mcp` 가 읽는다. 앞 session 이 없거나 찾지 못하면 대화 전체를 본다(엄격한 쪽)
-- **바깥 도구 목록.** 할 일의 목록(`McpFollowUpTools` 의 `INTERNAL_TOOLS`, 기억 목록에 할 일 목록과 끝내기를 더한 것)을 그대로 쓴다
+- **바깥 도구 목록.** 할 일의 목록(`FollowUpRights` 의 `INTERNAL_TOOLS`, 기억 목록에 할 일 목록과 끝내기를 더한 것)을 그대로 쓴다
 
 그래서 공용 판정 하나를 `McpCaptureJudge` 에 두고 시작 시각과 도구 목록을 인자로 받는다. 기억은 지금 시작 시각과 기억 목록을, 할 일은 앞 session 의 시작 시각과 할 일 목록을 준다. 답장 조건(`repliedToTransfer`)은 각자의 시작 시각으로 함께 쓴다.
 **기억 쪽은 바꾸지 않는다.** 요약은 기억 실행의 입력에도 똑같이 들어오지만, 기억은 2026-12-04 부터 출처와 상관없이 바로 저장하고 출처 표시만 남긴다([ADR-20261204 / memory-auto-save](../../../adr/ADR-20261204-memory-auto-save.md)). 막는 쓰기가 아니므로 표시 범위는 지금(지금 session)대로 두고, 요약에서 온 글은 표시가 붙지 않는 것을 남는 틈으로 적는다. 기억 판정이 따로 보는 "사람 질문 없는 실행이 이력에 들어왔는가"(`hasUnaskedRun`)는 할 일 판정이 지금도 세지 않고 이번에도 세지 않는다. 그 조건은 기억의 출처 표시를 위한 것이고, 할 일에서 사람 질문 없는 실행은 아래 표의 예약 작업과 결과 전달 줄이 따로 다룬다.

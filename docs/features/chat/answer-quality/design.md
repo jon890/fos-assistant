@@ -49,7 +49,7 @@
 | 자리 | 맡는 것 |
 | --- | --- |
 | `context/application/ContextAssembler` | 「최신 정보와 출처」 절의 글과, 어느 실행 종류에 넣는지. `withResponseInstructions` 가 받는 값을 「기억 지침을 넣는가」 하나에서 실행 종류로 바꾼다 |
-| `chat/turn/application/ChatTurnRunner`, `orchestration/application/AgentRunner`, `proactive/check/application/ProactiveCheckInput` | 자기 실행의 종류를 정해 `ContextAssembler` 에 넘긴다. 글을 직접 갖지 않는다 |
+| `chat/turn/application/ChatTurnRunner`, `orchestration/delegation/application/AgentRunner`, `proactive/check/application/ProactiveCheckInput` | 자기 실행의 종류를 정해 `ContextAssembler` 에 넘긴다. 글을 직접 갖지 않는다 |
 | `chat/turn/application/ChatTurnLifecycle`, `AgentRunner` | 종류가 「대화」 일 때 turn 전용 지시에 날짜 한 줄을 붙인다. 날짜 글을 만드는 것은 `context/application` 의 작은 클래스 하나가 맡아 두 곳이 같은 글을 쓴다 |
 | `hermes/profile-template/config.yaml.template` | `web` 절의 자리 |
 | `hermes/docs/contract/delegation.md` | 위 "upstream 소스로 확인한 사실" |
@@ -69,9 +69,11 @@ API, 사건, 테이블은 바뀌지 않는다.
 
 | 종류 | 넣는 것 | 드는 실행 |
 | --- | --- | --- |
-| 대화 | 기억 지침, 「최신 정보와 출처」 절, 날짜 줄 | 사용자 대화 turn(`Fresh`, `Regenerate`, `Mention`), 사람이 있는 트리의 결과를 전하는 `DelegationResults`, 사람이 있는 트리의 위임받은 자식 |
+| 대화 | 기억 지침, 「최신 정보와 출처」 절 | 사용자 대화 turn(`Fresh`, `Regenerate`, `Mention`), 사람이 있는 트리의 결과를 전하는 `DelegationResults`, 사람이 있는 트리의 위임받은 자식 |
 | 예약 | 기억 지침(지금과 같다) | `Scheduled` turn, `fromUnattended` 가 참인 `DelegationResults`, 예약 트리의 위임받은 자식 |
 | 살펴보기 | 없음(지금과 같다) | `ProactiveCheck` turn, 살펴보기 트리의 자식, `ProactiveCheckInput` 의 지문 다시 계산 |
+
+오늘 날짜 줄은 세 종류 모두 받는다(개정 2026-12-26). Hermes 가 넣는 날짜가 UTC 라 한국 시간 아침에 도는 실행이 전날로 알았다.
 
 `AgentRunner` 는 지금 살펴보기 트리만 구분한다(`proactiveChecks.existsByRootExecutionId`). 예약 트리의 자식은 루트 실행이 사람이 없는 실행인지로 구분한다. 그 판정은 `SessionOwnerResolver.unattendedTree` 가 이미 쓰는 저장소 조회(`countUnattendedIn`)다.
 `ProactiveCheckInput` 은 지난 살펴보기와 지문을 비교하므로 반드시 「살펴보기」 를 넘긴다. 다른 종류를 넘기면 지문이 달라져 「문맥이 바뀜」 신호가 늘 켜진다.

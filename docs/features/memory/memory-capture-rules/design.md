@@ -334,7 +334,7 @@ REQ4 의 "그 문서의 이력을 열어도 지운 값이 보이지 않는다" �
 **계기 묶음.** `CheckTrigger` 에 "기억 작업 계기" 묶음(`KNOWLEDGE_SEED`, `MEMORY_ORGANIZE`)을 두고, 지금 `KNOWLEDGE_SEED` 하나만 따로 다루는 자리를 이 묶음으로 바꾼다. 확인한 자리는 아래다.
 
 - 마지막 살펴보기 조회(`ProactiveScheduleService`, `ProactiveCheckService` 의 `TriggerNot(KNOWLEDGE_SEED)`)
-- 성공 때의 요약 알림 줄과 실패 알림 줄(`ProactiveCheckService`)
+- 성공 때의 요약 알림 줄과 실패 알림 줄(`ProactiveCheckRunner`)
 - 쓰기 허용 계산(`ProactiveCheckService` 의 `writesAllowed`). 이 묶음은 늘 거짓이다
 - 도는 중 판정(`ProactiveCheckGuard`)과 권한 밖 기억을 읽는 트리 판정(`restrictedMemoryTree`)을 둔다
 - `EventToolGuard` 의 막음과 문구

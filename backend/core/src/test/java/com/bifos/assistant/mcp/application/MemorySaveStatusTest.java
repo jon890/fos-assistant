@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.tool.memory.application.McpMemoryRemember;
+import com.bifos.assistant.mcp.tool.knowledge.application.McpKnowledgeTools;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -25,7 +27,7 @@ class MemorySaveStatusTest {
     @EnumSource(MemoryRememberOutcome.class)
     @DisplayName("memory_remember 의 모든 결과는 짝이 있고, 줄이 남은 결과만 saved=true 다")
     void coversRememberOutcomes(MemoryRememberOutcome outcome) {
-        boolean stored = Set.of("REMEMBERED", "UPDATED", "UPDATED_HELD", "ALREADY_KNOWN").contains(outcome.name());
+        boolean stored = Set.of("REMEMBERED", "KINDS_UPDATED", "UPDATED", "UPDATED_HELD", "ALREADY_KNOWN").contains(outcome.name());
 
         assertThat(McpMemoryRemember.statusOf(outcome).saved()).isEqualTo(stored);
     }
@@ -39,18 +41,19 @@ class MemorySaveStatusTest {
             assertThatThrownBy(() -> McpKnowledgeTools.statusOf(outcome)).isInstanceOf(IllegalStateException.class);
             return;
         }
-        boolean stored = Set.of("CREATED", "UPDATED", "UPDATED_HELD", "ALREADY_KNOWN").contains(outcome.name());
+        boolean stored = Set.of("CREATED", "KINDS_UPDATED", "UPDATED", "UPDATED_HELD", "ALREADY_KNOWN").contains(outcome.name());
 
         assertThat(McpKnowledgeTools.statusOf(outcome).saved()).isEqualTo(stored);
     }
 
 
     @Test
-    @DisplayName("상태 낱말은 서로 다른 소문자 영문이고, 첫 줄은 고정 낱말과 번호만 담는다")
+    @DisplayName("상태 낱말은 서로 다른 소문자 영문이고, 첫 줄은 고정 낱말, 번호, 종류 key 만 담는다")
     void lineHasFixedWordsOnly() {
         assertThat(Arrays.stream(MemorySaveStatus.values()).map(MemorySaveStatus::status).collect(Collectors.toSet()))
             .hasSize(MemorySaveStatus.values().length).allMatch(status -> status.matches("[a-z_]+"));
-        assertThat(MemorySaveStatus.CREATED.line(3L, List.of(4L, 5L))).isEqualTo("saved=true status=created memory_id=3 not_replaced=4,5");
-        assertThat(MemorySaveStatus.TARGET_NOT_FOUND.line(null, List.of())).isEqualTo("saved=false status=target_not_found");
+        assertThat(MemorySaveStatus.CREATED.line(3L, List.of("career", "study"), List.of(4L, 5L)))
+            .isEqualTo("saved=true status=created memory_id=3 kinds=career,study not_replaced=4,5");
+        assertThat(MemorySaveStatus.TARGET_NOT_FOUND.line(null, List.of(), List.of())).isEqualTo("saved=false status=target_not_found");
     }
 }

@@ -159,7 +159,7 @@ class WorkTreeToolReads(
         val finished = range.view.items.firstOrNull { it.key == key } ?: return notFound()
         val answer = range.answers[key]
         val files = finished.files.filterNot { it.deleted }
-        return if (link == null) finishedDetail(finished, answer, files) else linkText(user, key, link, answer, files)
+        return if (link == null) finishedDetail(finished, answer, files, zone) else linkText(user, key, link, answer, files)
     }
 
     /** 링크 하나의 글이다. 그 작업의 링크 목록에 없는 링크는 찾지 못한 것이다. */
@@ -202,10 +202,11 @@ class WorkTreeToolReads(
     private fun finishedSummary(item: FinishedItem) =
         WorkTreeEntry.Finished(item.key, BoardColumn.FINISHED, item.kind, titleOf(item), item.state, item.day)
 
-    private fun finishedDetail(item: FinishedItem, answer: ResultAnswer?, files: List<MessageFile>): WorkTreeDetail {
+    private fun finishedDetail(item: FinishedItem, answer: ResultAnswer?, files: List<MessageFile>, zone: ZoneId): WorkTreeDetail {
         val detail = WorkTreeDetail.builder().entry(finishedSummary(item)).agent(item.agent?.name)
         item.detail?.let { more ->
-            detail.result(more.result).error(more.errorCode).target(more.target).dueAt(more.dueAt)
+            detail.result(more.result).error(more.errorCode).target(more.target)
+                .dueAt(more.dueAt?.atZone(zone)?.toOffsetDateTime())
             if (more.lines.isNotEmpty()) {
                 detail.steps(more.lines.map { WorkTreeDetail.FinishedStep(it.kind, it.title, it.target, it.state) })
             }

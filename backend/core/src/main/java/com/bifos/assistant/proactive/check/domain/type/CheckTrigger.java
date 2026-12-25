@@ -12,7 +12,7 @@ public enum CheckTrigger {
     EVENT,
     /** 아침 브리핑이 기본 대화에서 열었다(ADR-20261130 / morning-briefing). */
     BRIEFING,
-    /** 배포 때 있던 사용자마다 한 번, 개인 지식 문서 초안을 제안하려고 처음 채우기 작업이 열었다(ADR-20261203 / personal-knowledge). */
+    /** 배포 때 있던 사용자마다 한 번, 개인 지식 문서를 남기려고 처음 채우기 작업이 열었다(ADR-20261203 / personal-knowledge). */
     KNOWLEDGE_SEED,
     /** 하루 한 번 사용자의 개인 기억 영역들을 정리하려고 하루 정리 실행기가 열었다(ADR-20261204 / memory-job-runs). */
     MEMORY_ORGANIZE,

@@ -7,7 +7,7 @@ import com.bifos.assistant.shared.contract.common.MessageFileType;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
-import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.List;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
@@ -16,6 +16,7 @@ import org.jspecify.annotations.Nullable;
  * 작업 하나의 상세다. 요약의 칸이 같은 층에 나온다.
  *
  * @param result 끝난 일의 결과 한 줄
+ * @param dueAt 서비스 시간대의 기한. 초까지 적는다. 모델이 그대로 옮길 수 있어 UTC 로 주지 않는다
  * @param steps 끝난 일에 단계가 없으면 null
  * @param links 이어서 읽을 수 있는 결과 답과 결과물. 끝나지 않은 일은 비어 있다
  */
@@ -23,7 +24,7 @@ import org.jspecify.annotations.Nullable;
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record WorkTreeDetail(
     @JsonUnwrapped WorkTreeEntry entry, @Nullable String agent, @Nullable String result, @Nullable String error, @Nullable String target,
-    @JsonProperty("due_at") @Nullable Instant dueAt, @Nullable List<? extends Step> steps, @Nullable List<Member> members, List<Link> links)
+    @JsonProperty("due_at") @Nullable OffsetDateTime dueAt, @Nullable List<? extends Step> steps, @Nullable List<Member> members, List<Link> links)
     implements
         WorkTreeReply {
 
