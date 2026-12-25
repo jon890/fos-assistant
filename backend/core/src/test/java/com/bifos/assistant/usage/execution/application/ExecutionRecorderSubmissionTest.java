@@ -21,7 +21,7 @@ class ExecutionRecorderSubmissionTest {
     private static final Instant NOW = Instant.parse("2026-12-24T00:00:00Z");
 
     private final AgentExecutionRepository executions = mock(AgentExecutionRepository.class);
-    private final ExecutionRecorder recorder = new ExecutionRecorder(Clock.fixed(NOW, ZoneOffset.UTC), executions, null, null, null, null, null, null, null);
+    private final ExecutionRecorder recorder = new ExecutionRecorder(Clock.fixed(NOW, ZoneOffset.UTC), executions, null, null, null);
 
 
     @Test
