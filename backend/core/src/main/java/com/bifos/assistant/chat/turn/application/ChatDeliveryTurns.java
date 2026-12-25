@@ -33,10 +33,12 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -81,8 +83,10 @@ class ChatDeliveryTurns {
      *
      * @param owner 대화 주인. 요청이 없으므로 부르는 쪽이 사용자 행으로 만든다
      * @param onEvent 알림 줄, {@code started}, 답 조각, {@code done} 이나 {@code stopped} 를 받는다
+     * @param onDeferred 사람이 시작한 일의 결과를 먼저 전하느라 다음 turn 으로 미룬 결과를 받는다. 이 turn 이 실패해도 부르는 쪽이 알게 전하기 전에 부른다
      */
-    Optional<ChatTurn> runDelegationResults(CurrentUser owner, Long conversationId, TurnHandle handle, Consumer<ChatEvent> onEvent) {
+    Optional<ChatTurn> runDelegationResults(
+        CurrentUser owner, Long conversationId, TurnHandle handle, Consumer<ChatEvent> onEvent, Consumer<Set<DeliveryItemRef>> onDeferred) {
         List<AgentExecution> results = executionRepository.findUndeliveredResults(conversationId);
         List<AutoTurnDelivery> deliveries = new ArrayList<>();
         List<AutoTurnResult> extras = new ArrayList<>();
@@ -102,6 +106,10 @@ class ChatDeliveryTurns {
             // 전하고 나머지는 이 turn 이 닫힌 뒤 다음 turn 이 전한다.
             List<AgentExecution> attended = results.stream().filter(result -> !fromUnattended(List.of(result), List.of())).toList();
             if (!attended.isEmpty() || found.values().stream().flatMap(List::stream).anyMatch(extra -> !extra.unattended())) {
+                Set<DeliveryItemRef> deferred = deferredOf(results, attended, found);
+                if (!deferred.isEmpty()) {
+                    onDeferred.accept(deferred);
+                }
                 results = attended;
                 found.replaceAll((source, its) -> its.stream().filter(extra -> !extra.unattended()).toList());
             }
@@ -140,10 +148,26 @@ class ChatDeliveryTurns {
     }
 
 
+    /** 모은 결과 가운데 사람이 없는 실행의 것이라 이번 turn 에 넣지 않는 결과들이다. */
+    private static Set<DeliveryItemRef> deferredOf(
+        List<AgentExecution> results, List<AgentExecution> attended, Map<AutoTurnResultSource, List<AutoTurnResult>> found) {
+        Set<DeliveryItemRef> deferred = new LinkedHashSet<>();
+        results.stream().filter(result -> !attended.contains(result)).map(ChatDeliveryTurns::itemOf).forEach(deferred::add);
+        found.forEach((source, its) -> its.stream().filter(AutoTurnResult::unattended)
+            .forEach(extra -> deferred.add(new DeliveryItemRef(source.source(), extra.key()))));
+        return deferred;
+    }
+
+
+    private static DeliveryItemRef itemOf(AgentExecution result) {
+        return new DeliveryItemRef(ResultDeliveryRecorder.DELEGATION_SOURCE, String.valueOf(result.id()));
+    }
+
+
     /** 묶음에 넣을 결과들이다. 위임 결과가 먼저이고 그 뒤로 결과를 낸 쪽의 순서대로다. */
     private static List<DeliveryItemRef> itemsOf(List<AgentExecution> results, List<AutoTurnDelivery> deliveries) {
         List<DeliveryItemRef> items = new ArrayList<>();
-        results.forEach(result -> items.add(new DeliveryItemRef(ResultDeliveryRecorder.DELEGATION_SOURCE, String.valueOf(result.id()))));
+        results.stream().map(ChatDeliveryTurns::itemOf).forEach(items::add);
         deliveries.forEach(delivery -> delivery.keys()
             .forEach(key -> items.add(new DeliveryItemRef(delivery.source().source(), key))));
         return items;

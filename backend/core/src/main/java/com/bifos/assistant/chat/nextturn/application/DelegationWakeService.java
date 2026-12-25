@@ -11,6 +11,8 @@ import com.bifos.assistant.chat.turn.application.ConversationEventHub;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.TurnHandle;
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
+import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
+import com.bifos.assistant.chat.delivery.application.dto.DeliveryItemRef;
 import com.bifos.assistant.chat.delivery.application.port.AutoTurnResultSource;
 import com.bifos.assistant.chat.delivery.domain.ResultAlreadyDeliveredException;
 import com.bifos.assistant.agent.application.AgentService;
@@ -196,7 +198,7 @@ public class DelegationWakeService {
             abandonSeparate(conversationId, AUTO_TURN_DISABLED);
             return;
         }
-        if (undeliveredMarks(conversationId).isEmpty()) {
+        if (undeliveredItems(conversationId).isEmpty()) {
             return;
         }
         if (inFailureBackoff(conversationId)) {
@@ -279,23 +281,25 @@ public class DelegationWakeService {
      * 다시 열지 않는다.
      */
     private void runAutoTurn(CurrentUser owner, Long conversationId, TurnHandle handle) {
-        Set<String> pending = Set.of();
+        Set<DeliveryItemRef> pending = Set.of();
+        Set<DeliveryItemRef> deferred = new LinkedHashSet<>();
         try {
-            pending = undeliveredMarks(conversationId);
-            Optional<ChatTurn> turn = chat.runDelegationResults(owner, conversationId, handle, event -> hub.publish(conversationId, event));
+            pending = undeliveredItems(conversationId);
+            Optional<ChatTurn> turn = chat.runDelegationResults(
+                owner, conversationId, handle, event -> hub.publish(conversationId, event), deferred::addAll);
             lastFailures.remove(conversationId);
             turn.ifPresent(done -> transferToRoom(owner, conversationId, done));
         } catch (ResultAlreadyDeliveredException ex) {
             // 다른 쪽이 먼저 전한 예상된 경합이다. 쓰기는 모두 되돌아갔고 아직 낸 사건이 없어 오류 사건을 내지 않는다.
             log.warn("자동 turn 을 열기 전에 다른 쪽이 결과를 먼저 전했다 conversationId={} {}", conversationId, ex.getMessage());
-            rememberFailureIfUndelivered(conversationId, pending);
+            rememberFailureIfUndelivered(conversationId, pending, deferred);
         } catch (ApiException ex) {
             log.warn("자동 turn 이 실패했다 conversationId={} code={}", conversationId, ex.code(), ex);
-            rememberFailureIfUndelivered(conversationId, pending);
+            rememberFailureIfUndelivered(conversationId, pending, deferred);
             hub.publish(conversationId, ChatEvent.error(ex.code().name(), ex.getMessage()));
         } catch (RuntimeException ex) {
             log.error("자동 turn 이 예외로 끝났다 conversationId={}", conversationId, ex);
-            rememberFailureIfUndelivered(conversationId, pending);
+            rememberFailureIfUndelivered(conversationId, pending, deferred);
             hub.publish(conversationId, ChatEvent.error("INTERNAL_ERROR", "internal error"));
         } finally {
             turns.close(handle);
@@ -416,12 +420,17 @@ public class DelegationWakeService {
 
 
     /**
-     * 이 turn 이 하나도 전하지 못했으면 실패 시각을 적는다. 하나라도 전한 뒤의 실패는 같은 결과로 다시 열지 않으므로 적지 않는다. 나눠 전하느라 남은 결과는 이 turn 이 닫힐
-     * 때 바로 이어 전한다.
+     * 이 turn 이 열릴 때 있던 결과가 아직 남아 있으면 실패 시각을 적는다. 전한 뒤의 실패는 같은 결과로 다시 열지 않으므로 적지 않는다.
+     *
+     * <p>일부러 다음 turn 으로 미룬 결과({@code deferred})만 남았으면 적지 않아 이 turn 이 닫힐 때 바로 이어 전한다. 따로 전하는 일의 결과처럼 순서를 기다리던
+     * 결과가 남았으면 적는다. Hermes 가 죽은 동안 남은 결과가 쉬지 않고 차례로 실패하지 않게 한다. 미룬 결과를 전하는 turn 은 미룬 것이 없으므로, 그 turn 이 전하지
+     * 못하고 실패하면 여기서 쉰다.
      */
-    private void rememberFailureIfUndelivered(Long conversationId, Set<String> pending) {
+    private void rememberFailureIfUndelivered(Long conversationId, Set<DeliveryItemRef> pending, Set<DeliveryItemRef> deferred) {
         try {
-            if (!pending.isEmpty() && undeliveredMarks(conversationId).containsAll(pending)) {
+            boolean stillUndelivered = undeliveredItems(conversationId).stream()
+                .anyMatch(item -> pending.contains(item) && !deferred.contains(item));
+            if (stillUndelivered) {
                 lastFailures.put(conversationId, Instant.now(clock));
             }
         } catch (RuntimeException ex) {
@@ -432,19 +441,14 @@ public class DelegationWakeService {
     }
 
 
-    /**
-     * 그 대화에 아직 전하지 않은 결과들의 표식이다. 위임 결과와 다른 쪽이 낸 결과를 함께 본다.
-     *
-     * <p>표식은 이 클래스 안에서 같은 결과인지 견주는 데만 쓴다.
-     */
-    private Set<String> undeliveredMarks(Long conversationId) {
-        Set<String> marks = new LinkedHashSet<>();
-        executions.findUndeliveredResults(conversationId).forEach(result -> marks.add("execution:" + result.id()));
-        for (int index = 0; index < sources.size(); index++) {
-            String prefix = "source" + index + ":";
-            sources.get(index).undeliveredKeys(conversationId).forEach(key -> marks.add(prefix + key));
-        }
-        return marks;
+    /** 그 대화에 아직 전하지 않은 결과들의 이름이다. 위임 결과와 다른 쪽이 낸 결과를 함께 본다. */
+    private Set<DeliveryItemRef> undeliveredItems(Long conversationId) {
+        Set<DeliveryItemRef> items = new LinkedHashSet<>();
+        executions.findUndeliveredResults(conversationId)
+            .forEach(result -> items.add(new DeliveryItemRef(ResultDeliveryRecorder.DELEGATION_SOURCE, String.valueOf(result.id()))));
+        sources.forEach(source -> source.undeliveredKeys(conversationId)
+            .forEach(key -> items.add(new DeliveryItemRef(source.source(), key))));
+        return items;
     }
 
 

@@ -3,6 +3,10 @@ package com.bifos.assistant.orchestration;
 import static com.bifos.assistant.orchestration.domain.type.SubtaskStatus.STOPPED;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.chat.nextturn.application.DelegationWakeService;
+import com.bifos.assistant.chat.turn.application.TurnHandle;
+import com.bifos.assistant.chat.turn.application.TurnCancellation;
+import com.bifos.assistant.chat.delivery.application.port.AutoTurnResultSource;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.ResumeRef;
@@ -49,6 +53,15 @@ class WorkResultAnswerTest extends SubtaskTestSupport {
 
     @Autowired
     ResultDeliveryRecorder recorder;
+
+    @Autowired
+    List<AutoTurnResultSource> sources;
+
+    @Autowired
+    TurnCancellation turns;
+
+    @Autowired
+    DelegationWakeService wake;
 
     @Autowired
     HandoffButtons buttons;
@@ -221,6 +234,38 @@ class WorkResultAnswerTest extends SubtaskTestSupport {
         eventually(() -> answers().size() == 2 && delivered(first) && delivered(second), "결과 답 둘이 열린다");
         assertThat(answers()).allSatisfy(answer -> assertThat(
             answer.input().contains("[첫째 일] 결과") ^ answer.input().contains("[둘째 일] 결과")).isTrue());
+    }
+
+
+    @Test
+    @DisplayName("일의 결과가 둘 있을 때 첫 결과 답이 실패하면 유예가 걸려 나머지는 전하지 않은 채 남는다")
+    void keepsOtherWorkWhenFirstAnswerFails() {
+        failing.add(RESULT_ANSWER);
+        AgentExecution origin = originTurn();
+        Long conversationId = origin.conversationId();
+        create(origin, step(held("[첫째 일]")));
+        create(origin, step(held("[둘째 일]")));
+        AutoTurnResultSource works = sources.stream().filter(AutoTurnResultSource::separate).findFirst().orElseThrow();
+        // 두 결과가 모두 쌓인 뒤 첫 결과 답이 열리게 대화를 잡아 둔다
+        TurnHandle busy = turns.open(dad.id(), conversationId);
+        try {
+            release("[첫째 일]");
+            release("[둘째 일]");
+            eventually(() -> works.undeliveredKeys(conversationId).size() == 2, "두 일의 결과가 쌓인다");
+        } finally {
+            turns.close(busy);
+        }
+
+        eventually(() -> deliveries.findByConversationId(conversationId).stream().anyMatch(row -> row.status() == DeliveryStatus.FAILED)
+            && !turns.markOf(conversationId).running(), "첫 결과 답이 실패로 닫힌다");
+        wake.tryWake(conversationId);
+
+        assertThat(turns.markOf(conversationId).running()).as("유예 동안 다시 열지 않는다").isFalse();
+        assertThat(answers()).hasSize(1);
+        assertThat(deliveries.findByConversationId(conversationId)).hasSize(1);
+        assertThat(works.undeliveredKeys(conversationId)).as("나머지 일의 결과").hasSize(1);
+        // 남긴 결과가 다음 검사의 정리를 막지 않게 닫는다
+        works.abandon(conversationId, "TEST_DONE");
     }
 
 

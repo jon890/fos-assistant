@@ -721,7 +721,7 @@ class DelegationWakeServiceTest {
     @Test
     @DisplayName("자동 turn 이 결과를 전하기 전에 실패하면 30초 안에는 같은 결과로 다시 열지 않는다")
     void doesNotReopenSameResultWithin30SecondsAfterFailure() {
-        doThrow(new IllegalStateException("결과를 전하기 전에 실패")).when(chat).runDelegationResults(any(), any(), any(), any());
+        doThrow(new IllegalStateException("결과를 전하기 전에 실패")).when(chat).runDelegationResults(any(), any(), any(), any(), any());
         AgentExecution done = delegated(root, ExecutionStatus.SUCCEEDED, "조사 결과", null);
         List<ChatEvent> received = new CopyOnWriteArrayList<>();
         Runnable unsubscribe = hub.subscribe(conversation.id(), received::add);

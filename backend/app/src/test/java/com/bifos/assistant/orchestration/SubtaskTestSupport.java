@@ -188,7 +188,7 @@ abstract class SubtaskTestSupport {
     void answerByMarks() {
         stub().willAnswer(command -> {
             if (command.input().contains(RESULT_ANSWER)) {
-                return result(command.sessionId(), "completed", "결과 답");
+                return result(command.sessionId(), failing.contains(RESULT_ANSWER) ? "failed" : "completed", "결과 답");
             }
             // 앞 결과 단락에는 앞 줄의 표지가 다시 나온다. 그 표지에 걸리지 않게 지시 부분만 본다.
             String instruction = instructionOf(command.input());

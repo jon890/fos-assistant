@@ -396,6 +396,30 @@ class ResultDeliveryRecordTest {
 
 
     @Test
+    @DisplayName("나눠 미룬 결과를 바로 이어 전하다 전하지 못하고 실패하면 유예를 걸어 쉬지 않고 다시 열지 않는다")
+    void restsWhenDeferredResultFailsToo() {
+        stub().willReturn(result("auto", "failed", null));
+        AgentExecution done = delegated(ExecutionStatus.SUCCEEDED, "조사 결과");
+        testResults.offerDeliveredElsewhere(conversation.id(), new AutoTurnResult("예약 결과", null, "예약 작업이 읽은 글", null, true, null));
+
+        finished(done);
+        long deadline = System.nanoTime() + WAIT_LIMIT.toNanos();
+        while (testResults.markCalls() < 1 && System.nanoTime() < deadline) {
+            Thread.onSpinWait();
+        }
+        awaitIdle(conversation.id());
+        wake.tryWake(conversation.id());
+        awaitIdle(conversation.id());
+
+        assertThat(testResults.markCalls()).as("미룬 결과로 연 turn").isEqualTo(1);
+        assertThat(testResults.undelivered(conversation.id())).as("전하지 않은 채 남는다").hasSize(1);
+        assertThat(recorder.itemsOf(onlyDelivery().id())).extracting(DeliveryItemRef::source)
+            .containsExactly(ResultDeliveryRecorder.DELEGATION_SOURCE);
+        testResults.reset();
+    }
+
+
+    @Test
     @DisplayName("같은 결과의 종료 사건이 겹쳐 와도 묶음과 시도와 답과 제출은 하나다")
     void keepsSingleDeliveryWhenSameFinishEventArrivesTwiceConcurrently() throws InterruptedException {
         AgentExecution done = delegated(ExecutionStatus.SUCCEEDED, "조사 결과");
