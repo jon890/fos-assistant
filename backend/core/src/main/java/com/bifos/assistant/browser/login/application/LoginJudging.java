@@ -720,7 +720,7 @@ public class LoginJudging {
             LoginCardState shown = judgment.stage() == JudgeStage.HUMAN
                 ? human(entry, tab, result, formState).withChoices(List.of()).withScreen(LoginCardState.PRIMARY) : unknown(entry, formState);
             entry.actions.clear();
-            return shown.withProvider(entry.provider.opened(result.digest().host()));
+            return shown.withProvider(entry.provider.opened(entry.site, result.digest().host()));
         }
         if (tabOf(entry, tab).map(found -> autoPress(entry, found, result)).orElse(AutoPressResult.NONE) != AutoPressResult.NONE) {
             // 앞서 사람에게 보인 단추 번호가 남지 않게 한다. 바뀐 화면은 오른 누르기 차례로 새로 판단한다

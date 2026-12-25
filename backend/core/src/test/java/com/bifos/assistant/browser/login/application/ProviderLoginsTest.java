@@ -1133,6 +1133,74 @@ class ProviderLoginsTest {
     }
 
 
+    @Test
+    @DisplayName("이미 로그인된 제공자를 거쳐 원래 사이트의 로그인 화면으로 돌아온 뒤 판단이 제공자 화면이라고 잘못 답해도, 서버 오류 없이 원래 사이트의 칸을 보이고 그 사이트에 저장한다")
+    void returnedSiteFieldsJudgedAsProviderStayOnSite() {
+        String fields = "\"login\": true, \"stage\": \"credentials\", \"username\": 0, \"passwordField\": 1, \"submit\": 2";
+        answers.put(SITE_LOGIN + "#return", withService(fields, "provider"));
+        onProviderPress = () -> {
+            documentRequest(LOGIN_TAB, "F1", "https://accounts.momo-id.net/authorize?state=x");
+            pages.put(LOGIN_TAB, page(SITE_LOGIN, List.of("username", "password"), List.of()));
+            replaceTarget(LOGIN_TAB, SITE_LOGIN);
+        };
+        int before = reopened().size();
+
+        LoginCardState state = choose(LABEL);
+
+        assertThat(judgeInputs.getLast()).contains(PROVIDER_RETURN);
+        assertThat(state.fields()).containsExactly("username", "password");
+        assertThat(state.provider()).as("원래 사이트의 화면이라 제공자 줄이 없다").isNull();
+        assertThat(reopened()).as("돌아온 화면을 새로 열지 않는다").hasSizeLessThanOrEqualTo(before + 1).doesNotContain(POPUP);
+
+        onFormSubmit = this::loginTabReturns;
+        LoginCardState done = CardFollows.unfold(logins, OWNER, KEY,
+            logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET), 41L));
+
+        assertThat(done.step()).isEqualTo(LoginStep.DONE);
+        assertThat(savedSites).containsExactly("example.com@www.shop.example.com");
+    }
+
+
+    @ParameterizedTest(name = "옮겨 간 화면을 판단이 {0} 로 답함")
+    @ValueSource(strings = {"none", "site", "provider"})
+    @DisplayName("원래 사이트 화면을 먼저 보인 간편 로그인 팝업이 누른 서비스가 아닌 도메인의 로그인 칸으로 옮겨 가면, 새로 열지도 값을 받지도 않고 실제 도메인을 보인다")
+    void sameSitePopupMovingElsewhereTakesNoValues(String service) {
+        onProviderPress = () -> openPopup(POPUP, page("https://login.shop.example.com/form", List.of("username", "password"), List.of()));
+        choose(LABEL);
+        judgeInputs.clear();
+        answers.put(WRONG_LOGIN, withService("\"login\": true, \"stage\": \"credentials\", \"username\": 0, \"passwordField\": 1, \"submit\": 2", service));
+        pages.put(POPUP, page(WRONG_LOGIN, List.of("username", "password"), List.of()));
+        replaceTarget(POPUP, WRONG_LOGIN);
+
+        card();
+        LoginCardState state = card();
+        logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET), 41L);
+
+        assertOnlyAddress(state);
+        assertThat(judgeInputs).as("누른 단추를 판단에 알린다").isNotEmpty().allSatisfy(input -> assertThat(input).contains("\"pressedProvider\""));
+        assertThat(reopened()).doesNotContain(POPUP);
+        assertThat(typed).isEmpty();
+        assertThat(savedSites).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("이름표에 없는 도메인으로 돌아온 화면의 동의를 판단이 제공자의 것이라고 답해도, 단추 대신 화면 열기를 보인다")
+    void returnedUnlistedConsentIsNotOffered() {
+        String main = "https://www.shop-main.org/link";
+        answers.put(main, "{\"login\": true, \"stage\": \"done\", \"service\": \"site\"}");
+        answers.put(main + "#return", pickAnswer("consent", "provider"));
+        returnsThroughAccountTo(main);
+        choose(LABEL);
+        card();
+
+        LoginCardState state = card();
+
+        assertNoButtons(state);
+        assertThat(state.screen()).isEqualTo(LoginCardState.PRIMARY);
+    }
+
+
     /** 다른 도메인에 있던 제공자 팝업에 카드로 값을 내도 넣지 않고, 그 팝업이 스스로 제공자 로그인 화면으로 돌아와 새로 열린다. */
     private LoginCardState popupReturnsToProvider(List<String> kinds) {
         int before = typed.size();

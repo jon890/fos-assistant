@@ -201,7 +201,7 @@ final class ProviderStage {
      * @param host 지금 판단하는 화면의 호스트
      */
     LoginMethod.Option pressed(String entrySite, String host) {
-        if (sameSite) {
+        if (sameSite && onSite(entrySite, host)) {
             return null;
         }
         boolean tell = onSite(entrySite, host) ? returned == null && (accountSite == null || siteUnconfirmed(accountSite))
@@ -224,13 +224,13 @@ final class ProviderStage {
 
     /** 그 호스트가 원래 사이트의 것도 지금 계정 사이트의 것도 아닌가. 호스트를 모르면 거짓이다. */
     boolean outside(String entrySite, String host) {
-        return !sameSite && host != null && !host.isBlank() && !onSite(entrySite, host) && !onAccount(host);
+        return host != null && !host.isBlank() && !onSite(entrySite, host) && !onAccount(host);
     }
 
 
     /** 그 호스트가 원래 사이트의 것도 누른 서비스의 것도 아니라 서버가 주소를 확인하지 못했는가. 호스트를 모르면 거짓이다. */
     boolean unconfirmed(String entrySite, String host) {
-        return !sameSite && host != null && !host.isBlank() && !onSite(entrySite, host) && siteUnconfirmed(site(host));
+        return host != null && !host.isBlank() && !onSite(entrySite, host) && siteUnconfirmed(site(host));
     }
 
 
@@ -252,9 +252,9 @@ final class ProviderStage {
     }
 
 
-    /** 그 호스트의 사이트를 카드에 보일 꼴이다. */
-    LoginCardState.Provider opened(String host) {
-        return card(site(host));
+    /** 그 호스트의 사이트를 카드에 보일 꼴이다. 원래 사이트의 도메인이면 제공자가 아니므로 null 이다. */
+    LoginCardState.Provider opened(String entrySite, String host) {
+        return onSite(entrySite, host) ? null : card(site(host));
     }
 
 
@@ -285,7 +285,7 @@ final class ProviderStage {
      */
     LoginCardState.Provider shown(String entrySite) {
         String opened = found != null ? site(found.loginHost()) : account == null ? null : outside(entrySite, screenHost) ? site(screenHost) : accountSite;
-        return opened == null || opened.isEmpty() || returned != null || opened.equals(entrySite) ? null : card(opened);
+        return opened == null || opened.isEmpty() || returned != null || onSite(entrySite, opened) ? null : card(opened);
     }
 
 

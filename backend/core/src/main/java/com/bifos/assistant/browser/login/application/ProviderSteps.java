@@ -304,7 +304,7 @@ public class ProviderSteps {
 
     /**
      * 카드가 보이거나 서버가 누르거나 값을 넣기 전에, 판단 답을 그대로 쓰면 안 되는 화면인가. 로그인에 할 일이 남은 화면의 주소를 서버가 확인하지 못했고, 판단이
-     * 제공자 화면이라고 답하지 않았거나 확인된 제공자 주소에 있던 탭이 옮겨 온 동의, 계정 고르기, 사람 할 일이면 참이다. 값을 받으면 안 되는 화면의 값 칸도 참이다
+     * 제공자 화면이라고 답하지 않았거나 이미 원래 사이트로 돌아온 뒤이거나 확인된 제공자 주소에 있던 탭이 옮겨 온 동의, 계정 고르기, 사람 할 일이면 참이다. 값을 받으면 안 되는 화면의 값 칸도 참이다
      * ({@link LoginEntry#takesValues}). 화면의 뜻은 판단의 답을 그대로 받고 서버는 주소와 새로 열었는지만 본다. 사용자는 원격 화면에서 실제 주소를 보고 이어 간다.
      */
     static boolean unverified(LoginEntry entry, JudgeSlot.Result result) {
@@ -319,7 +319,7 @@ public class ProviderSteps {
             return false;
         }
         JudgeStage step = result.judgment().stage();
-        return !provider(result) || (stage.confirmedOnce() && (step == JudgeStage.CONSENT || step == JudgeStage.ACCOUNT || step == JudgeStage.HUMAN));
+        return !provider(result) || stage.returned != null || (stage.confirmedOnce() && (step == JudgeStage.CONSENT || step == JudgeStage.ACCOUNT || step == JudgeStage.HUMAN));
     }
 
 
@@ -530,7 +530,9 @@ public class ProviderSteps {
                 judging.keep(entry, tab.tab(), shown.get());
             }
             LoginStep step = SavedLoginFill.stepOf(entry, shown, true);
-            if (provider && !stage.filled && (step == LoginStep.CREDENTIALS || step == LoginStep.USERNAME)) {
+            // 원래 사이트로 돌아온 뒤에는 판단이 제공자라고 잘못 답해도 계정 로그인 탭이 아니다
+            boolean onAccountTab = stage.account != null && stage.returned == null;
+            if (provider && onAccountTab && !stage.filled && (step == LoginStep.CREDENTIALS || step == LoginStep.USERNAME)) {
                 stage.filled = true;
                 Optional<Judged> filled = fillAccount(entry, browserId, deadline, count);
                 if (filled.isPresent()) {
