@@ -27,7 +27,7 @@ covers: `docs/features/agent/delegated-ask/spec.md`, `docs/features/agent/delega
 카드에서 고른 저장(스펙 DECISION23)은 아래 둘이 남았다.
 
 - 예약 작업과 아침 브리핑의 카드에서 저장을 고르면 실제 모델이 `save` 를 채워 묻고, 고른 뒤 저장했다고 답하는지: 로컬 실제 모델로 확인한다.
-- 커리어 `position-recommender` 스킬은 저장을 고르면 `memory_remember` 를 부르라고 적는다. 예약 작업에서 올라온 일은 그 도구를 쓰지 못하므로 `save` 로 묻게 고친다.
+- 커리어 `position-recommender` 스킬이 예약 작업에서 역할 선호 전체 본문을 `save` 로 묻는지: 스킬은 고쳤고 로컬 실제 모델로 확인한다.
 
 설계의 다섯 PR 은 모두 머지됐다. 그 PR 들의 남은 확인은 모두 품질 묶음 `delegated-ask` 의 문항이 맡고, 사람 계정으로 할 확인은 없다. 아래 두 문항은 운영 결과가 아직 없어 다음 묶음 평가에서 확인하고 그 결과를 기능 완료 증거로 남긴다.
 
