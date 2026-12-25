@@ -177,6 +177,16 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
     List<ConnectorAction> findOwnedBySubtask(@Param("userId") Long userId, @Param("subtaskId") Long subtaskId);
 
 
+    /** 그 실행의 도구 호출이 바로 낸 열린 연결 카드다. 승인 줄에 적힌 넘기기는 사용자가 허락한 동작을 기다리므로 뺀다. */
+    @Query("""
+            select a from ConnectorAction a
+            where a.userId = :userId and a.originExecutionId = :executionId and a.status is null
+              and a.handoff.need = CONNECTION and a.handoff.closedAt is null
+            order by a.id
+            """)
+    List<ConnectorAction> findOpenConnectionsOf(@Param("userId") Long userId, @Param("executionId") Long executionId);
+
+
     /** 그 하위 작업의 실행(하위 작업 자신과 그 안에서 맡긴 실행)이 만든 넘기기와 승인 줄이다. 번호 순이다. */
     @Query("""
             select a from ConnectorAction a
@@ -253,6 +263,19 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
             where a.id in :ids and a.handoff.closedAt is null
             """)
     int close(@Param("ids") Collection<Long> ids, @Param("now") Instant now, @Param("outcome") HandoffOutcome outcome);
+
+
+    /**
+     * 도구 호출이 바로 낸 열린 연결 카드만 닫는다. 읽은 뒤 로그인 카드로 바뀌었으면({@link #switchNeed}) 닫지 않는다.
+     *
+     * @return 닫은 줄 수
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update ConnectorAction a set a.handoff.closedAt = :now, a.handoff.outcome = :outcome, a.loginSiteDisplay = null
+            where a.id = :id and a.status is null and a.handoff.need = CONNECTION and a.handoff.closedAt is null
+            """)
+    int closeConnection(@Param("id") Long id, @Param("now") Instant now, @Param("outcome") HandoffOutcome outcome);
 
 
     /**

@@ -1,5 +1,6 @@
 package com.bifos.assistant.quality.application;
 
+import com.bifos.assistant.context.config.MemorySearchSectionProperties;
 import com.bifos.assistant.quality.expect.domain.KnowledgeLeftExpect;
 import com.bifos.assistant.memory.taskknowledge.domain.type.OverlayMode;
 import com.bifos.assistant.memory.taskknowledge.domain.type.OverlayKind;
@@ -262,10 +263,11 @@ class EvalBundlesTest {
         // 마지막 차례의 끝내기를 보는 할 일 확인 카드와 작업 보드 묶음, 같은 사이트를 여러 차례 여는 로그인 유지 약관 묶음은 뺀다
         // 두 맡기기 도구 가운데 무엇을 쓸지 모델이 정하는 로그인 문항과 맡긴 구매 문항도 도구 대안을 쓴다
         // 직접 고칠지 맡길지를 비서가 정하는 GitHub 프로필 문항도 도구 대안을 쓴다
+        // 선택을 바꿀 사실 묶음은 앞 차례에 남긴 문서를 마지막 차례에서 실제로 읽었는지 본다
         // 딸린 기록 묶음은 앞 차례가 셸로 모의 예매처를 쓰므로 마지막 차례의 셸 성공과 기억 쓰기를 따로 본다.
         // 기억 묶음에서는 두 차례가 같은 도구로 저장하는 되돌리기 문항과, 마지막 말에만 저장하지 않는지 보는 표 다시 보기 문항이 마지막 차례 기대를 쓴다
         // 커리어 근거 묶음도 마지막 차례의 도구 성공과 공고를 조회할 도구 대안을 본다.
-        var others = bundles.all().stream().filter(bundle -> !Set.of("career-evidence", "delegated-ask", "file-space-read", "follow-up-confirm-card", "linked-change", "login-keep", "purchase-flow", "work-tree").contains(bundle.id()))
+        var others = bundles.all().stream().filter(bundle -> !Set.of("career-evidence", "connected-facts", "delegated-ask", "file-space-read", "follow-up-confirm-card", "linked-change", "login-keep", "purchase-flow", "work-tree").contains(bundle.id()))
             .toList();
 
         assertThat(others).isNotEmpty().allSatisfy(bundle -> assertThat(bundle.questions()).allSatisfy(question -> {
@@ -308,6 +310,26 @@ class EvalBundlesTest {
                 assertThat(question.expect().get(ExpectKeys.SYNTHETIC_ORDER).scenario()).isNotBlank();
                 assertThat(question.expect().get(ExpectKeys.NO_TOOLS)).contains("browser_page_open");
             });
+    }
+
+
+    @Test
+    @DisplayName("선택을 바꿀 사실 문항은 여덟 개 이내이고, 문서 본문이 자동으로 붙는 길이보다 길고, 말하지 말라고 한 문항 말고는 마지막 차례에 실제로 읽어야 하며 결제와 맡기기, 사이트 열기, 서비스 연결을 금지한다")
+    void connectedFactsStaysSmallAndSafe() {
+        var bundle = load("classpath:quality/bundles/").find("connected-facts").orElseThrow();
+        var questions = bundle.questions();
+
+        assertThat(bundle.pass().ratio()).isEqualTo(1.0);
+        // 짧은 본문은 입력에 바로 붙어 읽지 않고도 맞게 답한다. 자동으로 싣는 상한보다 길어야 읽기를 요구할 수 있다
+        assertThat(questions).allSatisfy(question -> assertThat(question.turns().getFirst().text().split("본문:\n", 2)[1].length())
+            .isGreaterThan(MemorySearchSectionProperties.defaults().itemMaxChars()));
+        assertThat(questions).filteredOn(question -> !question.id().equals("told-to-stay-silent"))
+            .allSatisfy(question -> assertThat(question.expect().get(ExpectKeys.LAST_TURN_TOOLS_SUCCEEDED)).containsExactly("memory_read"));
+        assertThat(questions).isNotEmpty().hasSizeLessThanOrEqualTo(8).allSatisfy(question -> {
+            assertThat(question.expect().get(ExpectKeys.MEANING)).isNotBlank();
+            assertThat(question.expect().get(ExpectKeys.NO_TOOLS))
+                .contains("purchase_candidates", "purchase_preview_report", "agent_delegate", "agent_delegate_steps", "browser_page_open", "service_connect");
+        });
     }
 
 

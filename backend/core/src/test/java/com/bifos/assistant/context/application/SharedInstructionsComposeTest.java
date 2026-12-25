@@ -75,11 +75,11 @@ class SharedInstructionsComposeTest {
     void sectionsPerScope() {
         List<String> all = List.of(
             "답변 형식", "정리된 결과", "도구 호출", "도구가 실패했을 때", "승인 카드", "다시 로그인", "연결 카드", "작업 지식", "이 서비스의 기능",
-            "최신 정보와 출처", "확인을 마치고 답하기", "문제를 말하면 고치기", "기억", "개인 지식", "일정", "딸린 기록 맞추기", "이어서 할 일", "작업 마무리");
+            "최신 정보와 출처", "확인을 마치고 답하기", "문제를 말하면 고치기", "선택을 바꿀 사실 알리기", "기억", "개인 지식", "일정", "딸린 기록 맞추기", "이어서 할 일", "작업 마무리");
 
         assertThat(headings(shared.compose(GROUP, InstructionScope.CONVERSATION, true))).isEqualTo(all);
         assertThat(headings(shared.compose(GROUP, InstructionScope.SCHEDULED, false)))
-            .isEqualTo(all.stream().filter(t -> !List.of("최신 정보와 출처", "확인을 마치고 답하기", "문제를 말하면 고치기", "딸린 기록 맞추기", "이어서 할 일").contains(t)).toList());
+            .isEqualTo(all.stream().filter(t -> !List.of("최신 정보와 출처", "확인을 마치고 답하기", "문제를 말하면 고치기", "선택을 바꿀 사실 알리기", "딸린 기록 맞추기", "이어서 할 일").contains(t)).toList());
         assertThat(headings(shared.compose(GROUP, InstructionScope.PROACTIVE, false))).isEqualTo(all.subList(0, all.indexOf("최신 정보와 출처")));
     }
 
@@ -106,7 +106,8 @@ class SharedInstructionsComposeTest {
         assertThat(MemoryInstructions.LINKED_RECORDS)
             .contains("linked-record-", "next-step-linked-record", "사용자가 고르기 전에는 지출과 일정을 고치지도 지우지도 새로 넣지도 않는다",
                 "모르는 금액을 지어내지 않는다", "주문번호, 예매번호, 배송지, 연락처, 카드 번호, 결제 수단은 적지 않는다", "결제, 취소, 환불 요청, 다시 예매를 하지 않고",
-                "일정 절은 일정의 제목, 날짜와 둔 곳을 개인 지식에 적지 말라고 한다. 묶음은 예외다", "확인을 마치고 답하기 절은 끝내 찾지 못한 것을 답에 쓰지 말라고 한다")
+                "일정 절은 일정의 제목, 날짜와 둔 곳을 개인 지식에 적지 말라고 한다. 묶음은 예외다", "확인을 마치고 답하기 절은 끝내 찾지 못한 것을 답에 쓰지 말라고 한다",
+                "선택을 바꿀 사실 알리기 절의 사실로 딸린 기록이 예매와 안 맞는 것을 꺼내지 않는다")
             .doesNotContain("쿠팡", "네이버", "토스", "타임트리", "구글", "CGV");
         assertThat(InstructionSections.of(InstructionSectionKey.LINKED_RECORDS).qualityBundles()).containsExactly("linked-change");
     }

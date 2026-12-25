@@ -44,6 +44,9 @@ public final class PlaybookFormat {
      * ({@code docs/features/connectors/connection-guide/design.md} 의 「작업 지식의 요약 절」).
      */
     public static final String SUMMARY = "summary";
+    /** 이 사이트에 넣은 로그인 값을 저장하지 않는다는 앞머리 칸이다. 값은 {@link #NEVER} 만 받는다. */
+    private static final String LOGIN_VALUES = "login_values";
+    private static final String NEVER = "never";
     private static final String FILE_MARKER = "--file--";
     private static final Pattern SITE = Pattern.compile("[a-z0-9][a-z0-9-]{0,63}");
     private static final Pattern KEY = Pattern.compile("[a-z0-9]+(?:-[a-z0-9]+)*");
@@ -154,7 +157,7 @@ public final class PlaybookFormat {
         String[] main = files.get(MAIN).replace("\r\n", "\n").split("(?m)^---[ \\t]*\\n", 3);
         require(main.length == 3 && main[0].isEmpty(), site);
         Map<String, String> metadata = new LinkedHashMap<>();
-        List<String> fields = common ? List.of("site", "title") : List.of("site", "title", "domains", "connector");
+        List<String> fields = common ? List.of("site", "title") : List.of("site", "title", "domains", "connector", LOGIN_VALUES);
         for (String line : main[1].strip().split("\\R")) {
             String[] field = line.split(": ", 2);
             require(field.length == 2 && fields.contains(field[0])
@@ -173,13 +176,15 @@ public final class PlaybookFormat {
         require(hosts.stream().allMatch(value -> value.equals(host(value)) && LoginSites.site(value).isPresent()), site);
         String connector = metadata.get("connector");
         require(connector == null || validKey(connector), site);
+        String loginValues = metadata.get(LOGIN_VALUES);
+        require(loginValues == null || NEVER.equals(loginValues), site);
 
         Map<String, Section> sections = new LinkedHashMap<>();
         for (String file : FILES) {
             String source = files.get(file);
             readSections(site, file, file.equals(MAIN) ? main[2] : source.replace("\r\n", "\n"), sections);
         }
-        return new Playbook(site, metadata.get("title"), hosts, connector, List.copyOf(sections.values()));
+        return new Playbook(site, metadata.get("title"), hosts, connector, List.copyOf(sections.values()), loginValues != null);
     }
 
 
