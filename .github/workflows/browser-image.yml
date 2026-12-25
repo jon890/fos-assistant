@@ -61,6 +61,14 @@ jobs:
             echo "모양이 틀린 SOURCE_COMMIT 으로 빌드가 통과했다" >&2
             exit 1
           fi
+      - name: 끄기 직전에 받은 로그인 쿠키가 다시 켠 뒤에 남는지, 답 없는 Chromium 도 시간 안에 꺼지는지 확인
+        # 끄는 시간을 재므로 다른 테스트와 겹치지 않게 따로 돌린다
+        run: |
+          docker run --rm --init --network none --shm-size 320m --entrypoint node \
+            --env TEST_CHROMIUM=/usr/bin/chromium \
+            --mount "type=bind,src=$GITHUB_WORKSPACE/browser-image/tests,dst=/usr/local/lib/browser-service/probe/tests,readonly" \
+            --mount "type=bind,src=$GITHUB_WORKSPACE/browser-image/service,dst=/usr/local/lib/browser-service/probe/service,readonly" \
+            browser-image-probe:ci --test /usr/local/lib/browser-service/probe/tests/shutdown.test.ts
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version-file: .tool-versions

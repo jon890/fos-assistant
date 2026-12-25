@@ -21,6 +21,6 @@ public enum ActionDenyReason {
     ATTENDED_ONLY,
     /** 인자 글이 승인 줄에 원문으로 둘 수 있는 상한({@code ToolPolicyDecision.MAX_ARGS_BYTES})을 넘는다 */
     ARGS_TOO_LARGE,
-    /** 먼저 살펴보기 트리 안의 호출인데 승인 방식이 {@code none} 인 도구가 아니다(ADR-080) */
+    /** 먼저 살펴보기 트리 안의 호출인데 승인 방식이 {@code none} 인 도구가 아니거나, 하루 정리 트리인데 위험도가 {@code READ} 가 아니다(ADR-080) */
     READ_ONLY_RUN
 }

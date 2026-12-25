@@ -495,7 +495,7 @@ class SimpleAuthScreensTest {
     @DisplayName("칸과 요청 단추가 사라지고 문서가 바뀌면 끝이고, 칸이 남았거나 문서가 그대로면 승인을 기다린다")
     void watchesForTheEnd() {
         SimpleAuthPlan plan = plan();
-        SimpleAuthRequested requested = new SimpleAuthRequested(origin, PAGE, "F1");
+        SimpleAuthRequested requested = new SimpleAuthRequested(origin, PAGE, "F1", false);
 
         assertThat(screens.watch(browser(OWNER), tab(), plan, requested)).isEqualTo(SimpleAuthWatch.WAITING);
 
@@ -508,6 +508,78 @@ class SimpleAuthScreensTest {
 
         cdp.pages.clear();
         assertThat(screens.watch(browser(OWNER), tab(), plan, requested)).isEqualTo(SimpleAuthWatch.GONE);
+    }
+
+
+    /** 요청 단추까지 갔는지 모른 채 {@code login.auth} 의 응답만 잃는다. 나머지 동작은 그대로 답한다. */
+    private void loseAuthReply() {
+        service.handler = (action, request) -> {
+            if (action == BrowserLoginLink.Action.AUTH) {
+                throw new IllegalStateException("login operation failed");
+            }
+            return answer(action, request);
+        };
+    }
+
+
+    @Test
+    @DisplayName("요청을 보낸 뒤 응답을 잃으면 실패로 보지 않고 보냈는지 모름으로 남기며 다시 보내지 않는다")
+    void keepsUnsureWhenReplyIsLost() {
+        SimpleAuthPlan plan = plan();
+        loseAuthReply();
+
+        Optional<SimpleAuthRequested> requested = screens.request(browser(OWNER), tab(), plan, "가짜톡", values());
+
+        assertThat(requested).contains(new SimpleAuthRequested(origin, PAGE, "F1", true));
+        assertThat(screens.watch(browser(OWNER), tab(), plan, requested.orElseThrow())).as("화면이 그대로").isEqualTo(SimpleAuthWatch.WAITING);
+        elements = List.of(button(0, "닫기"));
+        origin = 2002;
+        url = "https://auth.example.com/home";
+        assertThat(screens.watch(browser(OWNER), tab(), plan, requested.orElseThrow())).as("요청이 가서 화면이 넘어감").isEqualTo(SimpleAuthWatch.DONE);
+        assertThat(service.requests(BrowserLoginLink.Action.AUTH)).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("서비스가 시간 초과로 답하면 이미 눌렀을 수 있으므로 보냈는지 모름으로 남기고 다시 보내지 않는다")
+    void keepsUnsureWhenServiceTimesOut() {
+        SimpleAuthPlan plan = plan();
+        service.handler = (action, request) -> {
+            if (action == BrowserLoginLink.Action.AUTH) {
+                throw new BrowserLoginLink.Refused("timeout");
+            }
+            return answer(action, request);
+        };
+
+        assertThat(screens.request(browser(OWNER), tab(), plan, "가짜톡", values())).contains(new SimpleAuthRequested(origin, PAGE, "F1", true));
+        assertThat(service.requests(BrowserLoginLink.Action.AUTH)).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("서비스가 누르기 전에 거절했으면 보내지 못한 것으로 본다")
+    void isNotSentWhenServiceRefuses() {
+        SimpleAuthPlan plan = plan();
+        service.handler = (action, request) -> {
+            if (action == BrowserLoginLink.Action.AUTH) {
+                throw new BrowserLoginLink.Refused("login_failed");
+            }
+            return answer(action, request);
+        };
+
+        assertThat(screens.request(browser(OWNER), tab(), plan, "가짜톡", values())).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("서비스가 답하지 않아 인증 탭을 읽지 못하면 탭이 닫힌 것과 나누어 알린다")
+    void tellsUnreadFromGone() {
+        SimpleAuthPlan plan = plan();
+        service.handler = (action, request) -> {
+            throw new IllegalStateException("login operation failed");
+        };
+
+        assertThat(screens.watch(browser(OWNER), tab(), plan, new SimpleAuthRequested(origin, PAGE, "F1", true))).isEqualTo(SimpleAuthWatch.UNREAD);
     }
 
 
@@ -527,7 +599,7 @@ class SimpleAuthScreensTest {
                 "timeOrigin", frameOrigin[0], "texts", List.of(), "elements", List.of()))));
             return response;
         };
-        SimpleAuthRequested requested = new SimpleAuthRequested(frameOrigin[0], frameUrl, "F2");
+        SimpleAuthRequested requested = new SimpleAuthRequested(frameOrigin[0], frameUrl, "F2", false);
 
         assertThat(screens.watch(browser(OWNER), tab(), plan, requested)).isEqualTo(SimpleAuthWatch.WAITING);
         frameOrigin[0]++;
