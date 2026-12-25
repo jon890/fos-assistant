@@ -51,6 +51,8 @@ export type SimpleAuthCardState = {
   fields: SimpleAuthField[];
   app: string | null;
   saved: boolean;
+  /** 이 카드에 넣은 값을 마친 뒤 저장하는가. FORM 에서만 뜻이 있다. */
+  saving: boolean;
   notice: SimpleAuthNotice | null;
   tab: string | null;
 };
@@ -116,6 +118,7 @@ export function safeSimpleAuthCardState(
     !Array.isArray(row.apps) ||
     !Array.isArray(row.fields) ||
     typeof row.saved !== "boolean" ||
+    typeof row.saving !== "boolean" ||
     (app !== null && !text(app)) ||
     (notice !== null &&
       !SIMPLE_AUTH_NOTICES.includes(notice as SimpleAuthNotice)) ||
@@ -134,6 +137,7 @@ export function safeSimpleAuthCardState(
     fields: fields as SimpleAuthField[],
     app: app as string | null,
     saved: row.saved,
+    saving: row.saving,
     notice: notice as SimpleAuthNotice | null,
     tab: tab as string | null,
   };
@@ -203,6 +207,30 @@ function doneText(state: SimpleAuthCardState): string {
   if (state.notice === "save_unavailable")
     return "간편인증을 마쳤어요. 지금은 본인 정보를 저장할 수 없어요.";
   return "간편인증을 마쳤어요.";
+}
+
+/** 넣은 값을 저장하는지 알리는 글이다. 저장하지 않는데 저장한다고 하지 않는다(스펙 REQ16, REQ17). */
+export function simpleAuthKeepText(state: SimpleAuthCardState): string {
+  const carrier = state.fields.find((field) => field.kind === "carrier");
+  // 알뜰폰을 따로 고를 수 없는 화면의 통신사는 내 통신사인지 몰라 서버가 저장하지 않는다
+  const carrierOnce =
+    carrier !== undefined &&
+    !carrier.options.some((option) => /알뜰|MVNO/i.test(option));
+  const secret = state.fields.some((field) => field.kind === "rrn_back");
+  const kept =
+    state.apps.length > 0 ||
+    state.fields.some(
+      ({ kind }) => kind !== "rrn_back" && !(kind === "carrier" && carrierOnce),
+    );
+  if (!state.saving || !kept)
+    return "넣은 정보는 이번 인증에만 쓰고 저장하지 않아요.";
+  const lines = [
+    "넣은 정보는 암호화해 저장하고, 어느 사이트의 본인 확인에든 다시 써요. 내 프로필에서 끄거나 지울 수 있어요.",
+  ];
+  if (secret) lines.push("주민등록번호 뒷자리는 저장하지 않아요.");
+  if (carrierOnce)
+    lines.push("이 화면은 알뜰폰을 구분하지 않아 통신사는 이번에만 써요.");
+  return lines.join(" ");
 }
 
 /** 승인 기다림이 끝난 카드의 안내다. */

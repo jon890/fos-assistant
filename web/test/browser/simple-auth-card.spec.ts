@@ -40,6 +40,7 @@ const FORM = {
     },
   ],
   saved: false,
+  saving: true,
 };
 const APPROVAL = {
   ...FORM,
@@ -166,6 +167,9 @@ test("간편인증 카드는 빠진 칸만 묻고 요청한 뒤 승인 기다림
     );
     await expect(card.getByRole("radio")).toHaveCount(0);
     await expect(card.getByRole("textbox")).toHaveCount(1);
+    await expect(card.getByTestId("simple-auth-keep")).toContainText(
+      "어느 사이트의 본인 확인에든 다시 써요",
+    );
     await card.getByLabel("휴대폰 번호").fill("01012345678");
     await card.getByRole("button", { name: "인증 요청" }).click();
     await expect(card.getByRole("status")).toContainText("승인해 주세요");
