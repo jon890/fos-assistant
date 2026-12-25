@@ -7,8 +7,8 @@
 | ID | 해결 방법 |
 | --- | --- |
 | REQ1 | 네 길이 모두 `ConnectionAttachments.attachReady` 를 부른다. 값 입력과 다시 확인은 `ConnectorConnectionController`, 단추 연결과 대화 카드는 `ConnectionReadyFollowUps` 다 |
-| REQ2 | `needsShell` 이면 `SpecialistAgentCreator.createIfUnbound` 로 간다. `connector_connection.fields` 의 `homeAgent` 에 만든 에이전트 번호를 적고, 새로 만들기 전에 그 에이전트에 다시 붙인다. 사용자가 직접 떼어 붙은 곳이 없어지면 `detachedAgent` 에 뗀 에이전트 번호를 적고, 그 값이 있는 동안 저절로 만들거나 붙이지 않는다(`DETACHED_BY_OWNER`). 어디에든 붙거나 연결을 끊으면 지운다 |
-| REQ3 | `ConnectionAttachments.retryMissing` 이 정의 어긋남 점검과 같은 예약으로 돈다. 실패 횟수와 까닭은 JVM 메모리에 두고 연결 읽기 응답의 `autoSpecialist` 로 낸다. 지금 붙어 있으면 실패 기록을 지우고, 다시 확인은 확인 결과와 상관없이 먼저 지운다 |
+| REQ2 | `needsShell` 이면 `SpecialistAgentCreator.createIfUnbound` 로 간다. `connector_connection.fields` 의 `homeAgent` 에 만든 에이전트 번호를 적고, 새로 만들기 전에 그 에이전트에 다시 붙인다. 사용자가 직접 떼어 붙은 곳이 없어지면 `detachedAgent` 에 뗀 에이전트 번호를 적고, 그 값이 있는 동안 저절로 만들거나 붙이지 않는다(`DETACHED_BY_OWNER`). 어디에든 붙거나 연결을 끊으면 지운다. 다시 붙이기가 거절돼 붙은 곳이 없으면 되돌린다 |
+| REQ3 | `ConnectionAttachments.retryMissing` 이 정의 어긋남 점검과 같은 예약으로 돈다. 실패 횟수와 까닭은 JVM 메모리에 두고 연결 읽기 응답의 `attachment` 로 낸다. 지금 붙어 있으면 실패 기록을 지우고, 다시 확인은 확인 결과와 상관없이 먼저 지운다 |
 | REQ4, REQ5 | `AgentConnectionController` 가 기본 비서의 붙이기와 떼기를 `PRIMARY_AGENT_NO_CONNECTIONS` 로 거절한다. 독립 기능 플러그인이나 카탈로그에서 빠진 플러그인의 옛 바인딩만 뗄 수 있다 |
 | REQ6 | 「맡길 수 있는 에이전트」 구역의 규칙이 이미 자기 도구가 있으면 맡기지 말라고 한다. 고칠 것이 없다 |
 | REQ7 | `connector_list` 의 `thisAgent` 가 기다리는 중(`pending`)과 멈춤(`stopped`, 까닭은 `reason`)을 나눈다. `ServiceConceptsInstructions` 와 도구 설명이 기다리는 중일 때만 몇 분을 말하게 한다 |
@@ -25,7 +25,7 @@
 | 때 | 처리 |
 | --- | --- |
 | 같은 연결로 두 요청이 겹치거나 예약과 겹친다 | 사용자와 플러그인마다 JVM 잠금 안에서 바인딩을 다시 읽는다. Control Plane 한 대 전제다 |
-| 첫 설치 호출이 실패해 바인딩 줄만 남았다 | 다음 주기에 같은 줄의 설치를 다시 보낸다 |
+| 첫 설치 호출이 실패해 바인딩 줄만 남았다 | 다음 주기에 같은 줄의 설치를 다시 보낸다. 보내기 전에 앞선 실패 표시를 비워 그동안 멈춘 연결로 보이지 않게 한다 |
 | 카탈로그를 읽지 못한다, 접근이 철회됐다, 기본 비서가 없다 | 세지 않고 건너뛴다 |
 | 자리를 읽은 뒤 사용자가 연결을 끊었다 | 붙이지 않는다. 실패로 세지 않는다 |
 | Control Plane 을 다시 띄웠다 | 실패 횟수를 처음부터 센다. 멈췄던 연결도 세 번 더 붙여 본다 |
@@ -40,7 +40,7 @@ Hermes 소스에서 확인한 것은 이렇다.
 - 목록에는 상한이 있다. 4,000토큰과 문맥의 5% 가운데 작은 쪽이고, 넘으면 이름만, 그래도 넘으면 도구가 많은 서버부터 개수만 보인다.
 
 Control Plane, GitHub, Gmail, 토스증권, 구글 캘린더를 함께 붙이면 목록이 약 3,100토큰이고 도구 40개쯤을 더 붙일 수 있다. 글자 수를 4로 나눈 어림값이다. 비서의 입력은 실행마다 약 1,400토큰 늘어난다(어림값).
-Gmail 도구의 설명을 영어 요지 한 문장으로 시작하게 해, 앞 80자와 검색이 모두 그 문장을 쓰게 했다. 토스증권의 설명은 아직 바꾸지 않았다.
+모든 플러그인의 도구 설명은 영어 요지 한 문장으로 시작한다. 앞 80자와 검색이 모두 그 문장을 쓴다. `hermes/tests/connectors/test_connectors_contract.py` 가 지킨다.
 
 ## 다른 기능에 주는 영향
 
@@ -70,7 +70,7 @@ Gmail 도구의 설명을 영어 요지 한 문장으로 시작하게 해, 앞 8
 | --- | --- |
 | PR1 | 서버의 붙이기와 다시 붙이기, 독립 기능 에이전트 다시 쓰기, `connector_attach` 삭제, Gmail 도구 설명, 새벽 제안의 입력 |
 | PR2 | 담당을 만들고 권하는 화면 삭제, 비서 상세와 연결 안내의 문구, 멈춘 까닭 보이기 |
-| PR3 | `POST /api/v1/connections/{id}/specialist` 와 화면용 만들기, 떼고 되돌리기 삭제. `autoSpecialist` 를 붙이기 결과 하나로 바꾸기 |
+| PR3 | `POST /api/v1/connections/{id}/specialist` 와 화면용 만들기, 떼고 되돌리기 삭제. `autoSpecialist` 를 붙였는지와 까닭만 담는 `attachment` 로 바꾸기, 토스증권 도구 설명 |
 
 PR1 만 배포된 동안에는 비서에 붙은 연결에도 옛 화면의 만들기 제안이 보인다. PR2 와 함께 배포한다.
 
@@ -78,7 +78,7 @@ PR1 만 배포된 동안에는 비서에 붙은 연결에도 옛 화면의 만�
 
 | ID | 검사 |
 | --- | --- |
-| REQ1-REQ3 | `ConnectionAttachmentsTest`, `ConnectorConnectionControllerTest`, `ConnectorOAuthCompleteAutoSpecialistTest` |
+| REQ1-REQ3 | `ConnectionAttachmentsTest`, `ConnectorConnectionControllerTest`, `ConnectorOAuthCompleteAttachmentTest`, `SpecialistAgentCreatorTest` |
 | REQ4, REQ5 | `AgentConnectionControllerTest` |
 | REQ7 | `ConnectorListingsTest`, `ServiceConceptsInstructionsTest` 와 실제 모델 확인 |
 | REQ3, REQ4, REQ8 의 화면 | `connector-onboarding.test.ts`, 브라우저 `connector-onboarding.spec.ts`, `skill-delegation.spec.ts` |
