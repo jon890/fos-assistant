@@ -16,7 +16,7 @@ import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
-import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
+import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
 import java.time.Clock;
 import java.util.Optional;
 import java.util.UUID;

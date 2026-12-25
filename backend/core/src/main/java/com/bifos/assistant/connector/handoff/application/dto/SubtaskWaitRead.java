@@ -1,6 +1,6 @@
 package com.bifos.assistant.connector.handoff.application.dto;
 
-import com.bifos.assistant.orchestration.application.dto.SubtaskWaitState;
+import com.bifos.assistant.orchestration.subtask.application.dto.SubtaskWaitState;
 import java.util.List;
 import java.util.UUID;
 

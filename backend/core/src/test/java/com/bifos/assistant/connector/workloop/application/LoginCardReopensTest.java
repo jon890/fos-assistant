@@ -19,8 +19,8 @@ import com.bifos.assistant.connector.handoff.application.HandoffLoginContinuatio
 import com.bifos.assistant.connector.handoff.application.LoginReopens;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
-import com.bifos.assistant.orchestration.application.SubtaskScheduler;
-import com.bifos.assistant.orchestration.application.Subtasks;
+import com.bifos.assistant.orchestration.subtask.application.SubtaskScheduler;
+import com.bifos.assistant.orchestration.subtask.application.Subtasks;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import java.time.Instant;
