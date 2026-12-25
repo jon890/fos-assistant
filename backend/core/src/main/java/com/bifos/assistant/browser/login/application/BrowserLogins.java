@@ -1175,6 +1175,7 @@ public class BrowserLogins {
             cards.rememberMethod(entry);
         } finally {
             entry.notice = outcome.notice().orElse(null);
+            cards.rememberSaving(entry);
             entry.wipe();
             cleanup.close(entry, Set.of(), driver, steps);
             cards.reloadStuck(entry.browserKey, entry.site, entry.tab, reloadStuck);

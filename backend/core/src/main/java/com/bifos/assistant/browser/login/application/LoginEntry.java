@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.login.application;
 
 import com.bifos.assistant.browser.login.application.dto.ReceivedLogin;
+import com.bifos.assistant.browser.login.application.dto.ValueSavingState;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.login.application.dto.LoginCardMarks;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
@@ -171,6 +172,8 @@ final class LoginEntry {
     boolean screenWithoutFields;
     /** 원격 화면을 저장 없이 마쳤다. 카드 닫기가 승인 완료 저장을 하지 않는다. */
     boolean unsaved;
+    /** 로그인이 끝난 순간의 저장 상태다. 값은 없다. 끝난 카드마다 실어, 응답이 나가기 전에 카드가 닫혀도 안내가 달라지지 않게 한다. 끝나지 않았으면 null 이다. */
+    ValueSavingState endedSaving;
     /**
      * 판단이 로그인됐는지 확인하지 못했는데 사람이 그대로 이어서 하기를 골랐다. 카드 닫기가 다시 판단하거나 받은 값을 저장하지 않고 작업 주소로만 돌아간다.
      */

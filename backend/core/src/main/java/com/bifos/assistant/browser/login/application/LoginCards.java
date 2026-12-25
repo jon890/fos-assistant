@@ -124,10 +124,36 @@ public class LoginCards {
     }
 
 
-    /** 이 카드가 받은 값을 저장하는지 붙인 카드다. {@code entry} 는 화면을 판단하기 전이면 null 이다. */
+    /** 이 카드가 받은 값을 저장하는지 붙인 카드다. 끝난 순간의 상태를 이미 실은 카드는 그대로 둔다. {@code entry} 는 화면을 판단하기 전이면 null 이다. */
     LoginCardState withSaving(Long userId, UUID key, LoginEntry entry, LoginCardState card) {
+        if (card.valueSaving() != null) {
+            return card;
+        }
         LoginValueAnswers known = entry != null ? entry.saving : answers.getOrDefault(key, new LoginValueAnswers());
         return card.withValueSaving(saving.state(userId, known, entry, card));
+    }
+
+
+    /**
+     * 로그인이 끝난 순간의 저장 상태를 진행 기록에 남긴다. 저장을 마친 뒤 진행 기록의 잠금을 쥔 쪽이 부른다. 읽지 못하면 남기지 않고, 응답을 낼 때 다시 읽는다. 던지지
+     * 않는다.
+     */
+    void rememberSaving(LoginEntry entry) {
+        try {
+            entry.endedSaving = saving.state(entry.userId, entry.saving, entry, ended(entry));
+        } catch (RuntimeException ex) {
+            log.warn("card login saving state unreadable site={} cause={}", entry.site, FailureCause.trace(ex));
+        }
+    }
+
+
+    private static LoginCardState ended(LoginEntry entry) {
+        return withEndedSaving(entry, new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.DONE, List.of(), null, null));
+    }
+
+
+    private static LoginCardState withEndedSaving(LoginEntry entry, LoginCardState card) {
+        return entry.endedSaving == null ? card : card.withValueSaving(entry.endedSaving);
     }
 
 
@@ -542,6 +568,7 @@ public class LoginCards {
         entry.site = entry.site.isEmpty() ? state.site() : entry.site;
         entry.step = LoginStep.DONE;
         entry.finished = true;
+        rememberSaving(entry);
         log.info("card login finished on the stuck tab site={}", entry.site);
         return state(entry, null);
     }
@@ -622,9 +649,10 @@ public class LoginCards {
 
 
     /** 원격 화면을 저장 없이 마친 끝이다. 뒤이은 카드 닫기가 휴대폰 승인 완료로 보고 저장하지 않게 표시한다. */
-    static LoginCardState unsaved(LoginEntry entry) {
+    private LoginCardState unsaved(LoginEntry entry) {
         entry.unsaved = true;
-        return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.DONE, List.of(), null, null);
+        rememberSaving(entry);
+        return ended(entry);
     }
 
 
@@ -753,8 +781,9 @@ public class LoginCards {
         LoginStep step = entry.finished ? LoginStep.DONE : entry.step;
         List<String> fields = form == null ? List.of() : form.cardFields(step);
         String tab = entry.tab == null || entry.finished ? null : entry.judgedTab().tab();
-        return new LoginCardState(entry.site, LoginSites.name(entry.site), step, fields, entry.notice, tab, entry.finished ? null : approval, List.of(),
-            provider(entry), null);
+        LoginCardState card = new LoginCardState(entry.site, LoginSites.name(entry.site), step, fields, entry.notice, tab, entry.finished ? null : approval,
+            List.of(), provider(entry), null);
+        return entry.finished ? withEndedSaving(entry, card) : card;
     }
 
 

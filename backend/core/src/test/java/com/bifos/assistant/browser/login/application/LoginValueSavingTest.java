@@ -1,5 +1,7 @@
 package com.bifos.assistant.browser.login.application;
 
+import static com.bifos.assistant.testsupport.TestCardBrowserKeys.cardKeys;
+import static org.mockito.Mockito.doAnswer;
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -15,6 +17,26 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.ActionHandoff;
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
+import com.bifos.assistant.connector.action.application.HandoffOpenings;
+import com.bifos.assistant.chat.turn.application.ConversationNotices;
+import com.bifos.assistant.user.infra.AppUserRepository;
+import org.springframework.transaction.support.TransactionTemplate;
+import com.bifos.assistant.shared.concurrent.BackgroundTasks;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
+import com.bifos.assistant.connector.handoff.application.HandoffLogins;
+import com.bifos.assistant.connector.handoff.application.HandoffLoginTurns;
+import com.bifos.assistant.connector.handoff.application.HandoffRelogins;
+import com.bifos.assistant.connector.handoff.application.HandoffButtons;
+import com.bifos.assistant.connector.action.application.HandoffLoginDisplays;
+import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
+import com.bifos.assistant.browser.application.BrowserLeftTabs;
+import com.bifos.assistant.browser.login.application.dto.LoginSiteDisplay;
 import java.util.Set;
 import org.junit.jupiter.params.provider.CsvSource;
 import com.bifos.assistant.browser.login.application.dto.ReceivedLogin;
@@ -798,6 +820,68 @@ class LoginValueSavingTest {
         cards.save(entry);
 
         verify(saved, times(wrong ? 0 : 1)).save(eq(OWNER), eq(ACCOUNT), eq(ACCOUNT_HOST), any(), eq(SavedLoginStatus.READY));
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("끝난 카드를 읽은 뒤 응답을 내기 전에 카드가 닫혀도, 끝난 순간의 저장 안내가 그대로 나가고 진행 기록은 남지 않는다")
+    void endedSavingSurvivesCloseAfterView(boolean financial) {
+        UUID key = submitted(financial ? BOT.replace("allowed", "never") : BOT, Relogin.skipped(SITE));
+        logins.finish(logins.entry(BROWSER, key).orElseThrow());
+
+        LoginCardState done = logins.view(BROWSER, key, STUCK, ORIGIN);
+        logins.end(key, true);
+
+        assertThat(displays().decorate(OWNER, key, done).valueSaving()).isEqualTo(financial
+            ? new ValueSavingState(ValueSavingState.NOT_SAVED, ValueSavingState.Reason.FINANCIAL, false) : new ValueSavingState(ValueSavingState.SAVED, null, false));
+        assertThat(logins.entry(BROWSER, key)).isEmpty();
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("끝을 본 제출이 끝났다고 적는 사이 카드가 닫혀도, 저장했으면 저장함으로, 금융 사이트면 그 까닭과 함께 저장하지 않음으로 알린다")
+    void endedSavingSurvivesCloseAfterFollowed(boolean financial) {
+        UUID key = UUID.randomUUID();
+        logins.unjudged(key, BROWSER, SITE, Relogin.skipped(SITE));
+        judge.answer.set("{\"login\": false, \"done\": true, \"value_saving\": \"" + (financial ? "never" : "allowed") + "\"}");
+        ConnectorAction action = mock(ConnectorAction.class);
+        when(action.publicId()).thenReturn(key);
+        when(action.userId()).thenReturn(OWNER);
+        when(action.conversationId()).thenReturn(30L);
+        when(action.originExecutionId()).thenReturn(ORIGIN);
+        when(action.handoff()).thenReturn(ActionHandoff.open(HandoffNeed.LOGIN, STUCK, NOW));
+        ConnectorHandoffRepository actions = mock(ConnectorHandoffRepository.class);
+        when(actions.findByPublicId(key)).thenReturn(Optional.of(action));
+        ReloginGate gate = mock(ReloginGate.class);
+        when(gate.enterCard(OWNER)).thenReturn(true);
+        HandoffLoginTurns turns = mock(HandoffLoginTurns.class);
+        when(turns.touched(action)).thenReturn(true);
+        doAnswer(call -> {
+            logins.end(key, true);
+            return null;
+        }).when(turns).confirmed(key, OWNER);
+        HandoffLoginDisplays displays = displays();
+        HandoffLogins api = new HandoffLogins(actions, logins, gate, mock(HandoffRelogins.class), mock(LoginApprovals.class), mock(ProviderLogins.class), turns,
+            mock(SimpleAuths.class), mock(LoginCardFollow.class), mock(HandoffButtons.class), mock(HandoffOpenings.class), mock(ConversationNotices.class),
+            mock(AppUserRepository.class), mock(TransactionTemplate.class), mock(BackgroundTasks.class), cardKeys(), displays);
+
+        LoginCardState done = api.submit(new CurrentUser(OWNER, "owner@example.com", "주인", 1L, UserRole.MEMBER), 30L, key, values());
+
+        assertThat(done.step()).isEqualTo(LoginStep.DONE);
+        verify(turns).confirmed(key, OWNER);
+        assertThat(displays.decorate(OWNER, key, done).valueSaving()).isEqualTo(financial
+            ? new ValueSavingState(ValueSavingState.NOT_SAVED, ValueSavingState.Reason.FINANCIAL, false) : new ValueSavingState(ValueSavingState.SAVED, null, false));
+    }
+
+
+    private HandoffLoginDisplays displays() {
+        LoginSiteDisplays names = mock(LoginSiteDisplays.class);
+        when(names.forSite(anyString(), any())).thenReturn(new LoginSiteDisplay("예시", null));
+        when(names.name(anyString(), any())).thenReturn("예시");
+        return new HandoffLoginDisplays(mock(ConnectorActionRepository.class), names, mock(TransactionTemplate.class), logins, clock, mock(BrowserLeftTabs.class),
+            cardKeys());
     }
 
 
