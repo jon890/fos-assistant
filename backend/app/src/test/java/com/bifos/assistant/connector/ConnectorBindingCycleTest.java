@@ -15,6 +15,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.agent.application.AgentCapabilitiesReader;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
@@ -25,6 +26,7 @@ import com.bifos.assistant.connector.connection.application.ConnectorBindingAler
 import com.bifos.assistant.connector.connection.application.ConnectorBindingApplier;
 import com.bifos.assistant.connector.connection.application.ConnectorBindingService;
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
+import com.bifos.assistant.connector.connection.application.ConnectorListings;
 import com.bifos.assistant.connector.connection.application.dto.BoundAgentSummary;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
@@ -87,6 +89,7 @@ class ConnectorBindingCycleTest {
         List.of());
     private static final Instant T0 = Instant.parse("2026-11-20T09:00:00Z");
     private static final Duration APPLY_DELAY = Duration.ofSeconds(150);
+    private static final Duration IDLE_MAX = Duration.ofMinutes(10);
     /** 저장한 시각은 시도 revision 때문에 마이크로초가 붙는다. 경계를 넘기려고 1초를 더한다. */
     private static final Duration PAST = Duration.ofSeconds(1);
     /** 재시작이 필요하지만 그 서버만 껐다 켜서 풀 수 있는 답이다. */
@@ -137,6 +140,12 @@ class ConnectorBindingCycleTest {
 
     @Autowired
     TestClock clock;
+
+    @Autowired
+    ConnectorListings listings;
+
+    @Autowired
+    AgentCapabilitiesReader capabilities;
 
     private CurrentUser owner;
     private Agent agent;
@@ -222,7 +231,10 @@ class ConnectorBindingCycleTest {
         doReturn(1).when(limiter).used(anyLong());
         applier.runScheduled();
         assertThat(onlyBinding().cyclePhase()).as("도는 답이 있으면 끊지 않는다").isEqualTo(CyclePhase.IDLE_WAIT);
-        assertThat(minutesLeft()).isEqualTo(7);
+        assertThat(minutesLeft()).as("도는 답을 기다리는 상한까지 더한다").isEqualTo(17);
+        clock.advance(Duration.ofMinutes(9));
+        applier.runScheduled();
+        assertThat(minutesLeft()).as("기다린 만큼 준다").isEqualTo(8);
 
         doReturn(0).when(limiter).used(anyLong());
         applier.runScheduled();
@@ -240,12 +252,12 @@ class ConnectorBindingCycleTest {
         assertThat(advance(clock.instant())).isEqualTo(1);
         applier.runScheduled();
         assertThat(onlyBinding().status()).isEqualTo(BindingStatus.READY);
-        assertThat(onlyBinding().readyBy(clock.instant(), APPLY_DELAY)).isNull();
+        assertThat(onlyBinding().readyBy(clock.instant(), APPLY_DELAY, IDLE_MAX)).isNull();
     }
 
 
     private Integer minutesLeft() {
-        return transactions.execute(status -> BoundAgentSummary.from(onlyBinding(), clock.instant(), APPLY_DELAY).readyInMinutes());
+        return transactions.execute(status -> BoundAgentSummary.from(onlyBinding(), clock.instant(), APPLY_DELAY, IDLE_MAX).readyInMinutes());
     }
 
 
@@ -463,6 +475,29 @@ class ConnectorBindingCycleTest {
         ConnectorBinding checked = onlyBinding();
         assertThat(checked.status()).isEqualTo(BindingStatus.READY);
         assertThat(checked.applyFailedAt()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("사람이 시작한 확인의 probe 가 실패해 아무도 이어 가지 않는 바인딩은 준비하는 중이 아니라 멈춤으로 알린다")
+    void failedManualCheckIsStoppedNotPreparing() {
+        service.bind(owner, agent.code(), DEMO);
+        stubInstall(UNCHANGED);
+        assertThat(listings.list(owner, agent.id()).getFirst()).containsEntry("thisAgent", "pending");
+        assertThat(capabilities.read(List.of(agent)).get(agent.id()).preparingConnectors()).hasSize(1);
+        clock.advance(APPLY_DELAY.plus(PAST));
+        applier.runScheduled();
+        assertThat(onlyBinding().status()).isEqualTo(BindingStatus.READY);
+
+        when(connector.probe(anyString(), anyString())).thenReturn(new ProbeResult(false, List.of()));
+        connectionService.check(owner, DEMO);
+
+        ConnectorBinding left = onlyBinding();
+        assertThat(left.status()).isEqualTo(BindingStatus.PENDING);
+        assertThat(left.applyFailedAt()).as("사람이 시작한 시도라 실패 표시가 없다").isNull();
+        assertThat(listings.list(owner, agent.id()).getFirst())
+            .containsEntry("thisAgent", "stopped").containsEntry("link", "/connections/" + DEMO).containsKey("reason");
+        assertThat(capabilities.read(List.of(agent)).get(agent.id()).preparingConnectors()).isEmpty();
     }
 
 

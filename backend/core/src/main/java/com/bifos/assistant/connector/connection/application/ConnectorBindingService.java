@@ -410,7 +410,7 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
 
     List<BoundAgentSummary> boundAgents(ConnectorConnection connection) {
         return bindings.findByConnectionId(connection.id()).stream()
-            .map(binding -> BoundAgentSummary.from(binding, now(), properties.applyDelay()))
+            .map(binding -> BoundAgentSummary.from(binding, now(), properties.applyDelay(), properties.cycleIdleMax()))
             .toList();
     }
 

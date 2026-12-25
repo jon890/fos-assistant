@@ -205,8 +205,8 @@ class ConnectorListingsTest {
     @Test
     @DisplayName("독립 기능이 자기 에이전트에서 준비하는 중이면 비서와 그 에이전트 모두 기다리는 중과 남은 분을 받는다")
     void preparingShellPluginTellsRemainingMinutes() {
-        BoundAgentSummary other = new BoundAgentSummary("other", "예시 담당", BindingStatus.PENDING, false, false, false, List.of(), false, 3);
-        BoundAgentSummary own = new BoundAgentSummary(CODE, CODE, BindingStatus.PENDING, false, false, false, List.of(), false, 2);
+        BoundAgentSummary other = new BoundAgentSummary("other", "예시 담당", BindingStatus.PENDING, false, false, false, List.of(), false, true, 3);
+        BoundAgentSummary own = new BoundAgentSummary(CODE, CODE, BindingStatus.PENDING, false, false, false, List.of(), false, true, 2);
         primary();
         when(connections.catalog(OWNER)).thenReturn(List.of(shell("preparing", List.of(other)), summary("own", ConnectionStatus.READY, true, List.of(own))));
 
@@ -249,6 +249,7 @@ class ConnectorListingsTest {
 
 
     private static BoundAgentSummary bound(String code, BindingStatus status, boolean restartRequired) {
-        return new BoundAgentSummary(code, code, status, restartRequired, false);
+        boolean preparing = status == BindingStatus.PENDING || restartRequired;
+        return new BoundAgentSummary(code, code, status, restartRequired, false, false, List.of(), false, preparing, null);
     }
 }

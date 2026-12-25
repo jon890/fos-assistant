@@ -122,10 +122,10 @@ public class ConnectorNameLookup implements AgentConnectorNames {
     }
 
 
-    /** 실패했거나 멈춘 바인딩은 기다려도 준비되지 않으므로 빈 값이다. */
+    /** 서버가 이어 가지 않는 바인딩은 기다려도 준비되지 않으므로 빈 값이다. */
     private Optional<Map.Entry<Long, AgentCapabilities.Preparing>> preparing(ConnectorBinding binding, Instant now) {
-        BoundAgentSummary summary = BoundAgentSummary.from(binding, now, properties.applyDelay());
-        if (summary.applyFailed() || summary.installStalled()) {
+        BoundAgentSummary summary = BoundAgentSummary.from(binding, now, properties.applyDelay(), properties.cycleIdleMax());
+        if (!summary.preparing()) {
             return Optional.empty();
         }
         return catalog.find(binding.connection().connectorId())

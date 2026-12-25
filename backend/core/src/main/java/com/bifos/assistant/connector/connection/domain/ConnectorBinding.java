@@ -368,17 +368,30 @@ public class ConnectorBinding extends CreatedAtEntity {
 
 
     /**
-     * 준비하는 중인 바인딩이 늦어도 준비될 시각의 어림이다. 새 설정을 읽었는지 확인하면 더 일찍 끝난다. 껐다 켜기의 {@code IDLE_WAIT} 는 주인의 실행이
-     * 지금 끝난다고 보고 센다.
+     * 준비하는 중인 바인딩인가. 설치가 진행 중이거나 재시작, 껐다 켜기, 반영 예정 가운데 기다리는 것이 있어 서버가 스스로 이어 간다. 사람이 시작한
+     * 확인이 실패하면 실패 표시 없이 {@code PENDING} 으로 남는데, 이어 갈 작업이 없으므로 준비하는 중이 아니다.
+     */
+    public boolean preparing(Instant now) {
+        if (this.applyFailedAt != null || this.status == BindingStatus.READY && !this.restartRequired) {
+            return false;
+        }
+        return this.restartRequired || this.cyclePhase != null || this.applyDueAt != null || installInFlight(now);
+    }
+
+
+    /**
+     * 준비하는 중인 바인딩이 늦어도 준비될 시각의 어림이다. 새 설정을 읽었는지 확인하거나 주인의 실행이 일찍 비면 더 일찍 끝난다.
      *
+     * @param cycleIdleMax 껐다 켜기의 {@code IDLE_WAIT} 가 주인의 실행이 비기를 기다리는 상한
      * @return 이미 준비됐거나, 재시작을 기다리거나 실패해 언제 끝날지 모르면 null
      */
-    public Instant readyBy(Instant now, Duration applyDelay) {
+    public Instant readyBy(Instant now, Duration applyDelay, Duration cycleIdleMax) {
         if (this.status == BindingStatus.READY || this.restartRequired || this.applyFailedAt != null) {
             return null;
         }
         if (this.cyclePhase == CyclePhase.IDLE_WAIT) {
-            return now.plus(CHECK_PERIOD).plus(applyDelay).plus(CHECK_PERIOD).plus(applyDelay).plus(CHECK_PERIOD);
+            Instant offAt = this.cycleAt.plus(cycleIdleMax);
+            return (offAt.isAfter(now) ? offAt : now).plus(CHECK_PERIOD).plus(applyDelay).plus(CHECK_PERIOD).plus(applyDelay).plus(CHECK_PERIOD);
         }
         if (this.cyclePhase == CyclePhase.OFF) {
             Instant onAt = this.cycleAt.plus(applyDelay);

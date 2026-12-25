@@ -40,6 +40,7 @@ public class ConnectorListings implements ConnectorListing {
     /** 붙인 설치의 자동 반영이 실패했고 더 시도하지 않을 때의 까닭이다. */
     private static final String APPLY_FAILED = "붙였지만 반영하지 못했다. 관리자가 확인해야 한다";
     private static final String NOT_ATTACHED = "서버가 이 연결을 에이전트에 붙이지 못했다";
+    private static final String NOT_CONFIRMED = "에이전트에 붙어 있지만 지금 쓸 수 있는지 확인하지 못했다";
 
     private final ConnectorConnectionService connections;
     private final AgentService agents;
@@ -119,7 +120,7 @@ public class ConnectorListings implements ConnectorListing {
     }
 
 
-    /** 이 에이전트에 붙은 줄의 상태다. 반영을 기다리는 줄은 아직 쓸 수 없다. */
+    /** 이 에이전트에 붙은 줄의 상태다. 반영을 기다리는 줄은 아직 쓸 수 없고, 서버가 이어 가지 않는 줄은 멈춘 것이다. */
     private Standing boundStanding(CurrentUser user, String connectorId, BoundAgentSummary own, boolean kept) {
         if (own.status() == BindingStatus.READY && !own.restartRequired()) {
             return Standing.of(READY);
@@ -131,7 +132,10 @@ public class ConnectorListings implements ConnectorListing {
         if (own.applyFailed()) {
             return new Standing(STOPPED, APPLY_FAILED);
         }
-        return own.installStalled() ? new Standing(STOPPED, NOT_ATTACHED) : new Standing(PENDING, null, null, own.readyInMinutes());
+        if (own.preparing()) {
+            return new Standing(PENDING, null, null, own.readyInMinutes());
+        }
+        return new Standing(STOPPED, own.installStalled() ? NOT_ATTACHED : NOT_CONFIRMED);
     }
 
 
@@ -140,8 +144,7 @@ public class ConnectorListings implements ConnectorListing {
         if (summary.bindings().stream().anyMatch(binding -> binding.status() == BindingStatus.READY && !binding.restartRequired())) {
             return Standing.of(NONE);
         }
-        Optional<BoundAgentSummary> preparing = summary.bindings().stream()
-            .filter(binding -> !binding.applyFailed() && !binding.installStalled()).findFirst();
+        Optional<BoundAgentSummary> preparing = summary.bindings().stream().filter(BoundAgentSummary::preparing).findFirst();
         if (preparing.isPresent()) {
             return new Standing(PENDING, "「" + preparing.get().agentName() + "」이 쓰는 연결이고 지금 준비하는 중이다. 준비되면 그 에이전트에게 맡길 수 있다",
                 null, preparing.get().readyInMinutes());
@@ -156,7 +159,8 @@ public class ConnectorListings implements ConnectorListing {
                     "/agents/" + detached.get().code(), null);
             }
         }
-        return new Standing(STOPPED, stoppedReason(user, summary.id()).orElse(NOT_ATTACHED));
+        boolean unconfirmed = summary.bindings().stream().anyMatch(binding -> !binding.installStalled());
+        return new Standing(STOPPED, stoppedReason(user, summary.id()).orElse(unconfirmed ? NOT_CONFIRMED : NOT_ATTACHED));
     }
 
 

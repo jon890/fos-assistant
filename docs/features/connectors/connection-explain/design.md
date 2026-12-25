@@ -50,7 +50,7 @@
 
 ### 준비하는 중인 연결
 
-떨어졌다가 다시 붙어 준비하는 중인 연결은 `connector_list` 가 `pending` 과 남은 시간으로 알린다([플러그인 연결](../connector/flow.md#준비하는-중임을-알리기)). 맡길 수 있는 에이전트의 줄에는 "연결이 떨어짐" 과 같은 자리에 "준비하는 중: 서비스 이름(남은 분)" 이 붙고, `agent_list` 는 `preparing_connectors` 로 준다. 둘 다 `AgentCapabilities.preparingConnectors` 를 쓴다. 반영이 실패했거나 멈춘 연결은 싣지 않는다. 화면의 에이전트 목록 응답에는 싣지 않는다.
+떨어졌다가 다시 붙어 준비하는 중인 연결은 `connector_list` 가 `pending` 과 남은 시간으로 알린다([플러그인 연결](../connector/flow.md#준비하는-중임을-알리기)). 맡길 수 있는 에이전트의 줄에는 "연결이 떨어짐" 과 같은 자리에 "준비하는 중: 서비스 이름(남은 분)" 이 붙고, `agent_list` 는 `preparing_connectors` 로 준다. 둘 다 `AgentCapabilities.preparingConnectors` 를 쓴다. 반영이 실패했거나 멈췄거나 서버가 이어 가지 않는 연결은 싣지 않는다. 화면의 에이전트 목록 응답에는 싣지 않는다.
 
 ## 실패와 일관성
 
