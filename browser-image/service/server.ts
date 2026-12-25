@@ -24,6 +24,7 @@ import type { DialogGuard } from "./dialog-guard.ts";
 import { ActionLog } from "./action-log.ts";
 import { RequestVerifier } from "./auth.ts";
 import { LoginService } from "./login-service.ts";
+import { ReceivedFiles, SWEEP_MS } from "./files.ts";
 import { installStream } from "./stream.ts";
 import {
   ChromiumUnreachable,
@@ -93,6 +94,7 @@ export interface ServiceOptions {
   evaluations?: SyntheticSessions;
   screen?: Pick<ScreenService, "run">;
   login?: LoginService;
+  files?: Pick<ReceivedFiles, "run">;
   stream?: { windows: BrowserWindows; port: number };
   /** Playwright 연결이 붙어 있는지다. ready 가 답한다. */
   attached?: () => boolean;
@@ -175,6 +177,17 @@ async function run(
       };
       const result = await Promise.race([
         options.login!.run(operation, options.key!, parts, controller.signal),
+        deadline,
+      ]);
+      return { status: 200, body: { ok: true, result } };
+    }
+    if (operation.startsWith("file.")) {
+      const result = await Promise.race([
+        options.files!.run(
+          operation,
+          JSON.parse(body.toString("utf8")),
+          controller.signal,
+        ),
         deadline,
       ]);
       return { status: 200, body: { ok: true, result } };
@@ -471,6 +484,8 @@ async function main(): Promise<void> {
   const windows = new BrowserWindows(cdp, connection, undefined, dialogs);
   const screen = new ScreenService(windows, undefined, dialogs);
   const evaluations = new SyntheticSessions();
+  const files = new ReceivedFiles();
+  setInterval(() => files.sweep(), SWEEP_MS).unref();
   const server = createService({
     evaluations,
     key,
@@ -478,6 +493,7 @@ async function main(): Promise<void> {
     cdp,
     screen,
     login: new LoginService(windows),
+    files,
     stream: { windows, port: cdpPort },
     log,
     attached: () => connection.attached(),

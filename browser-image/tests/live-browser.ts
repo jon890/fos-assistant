@@ -22,6 +22,11 @@ import {
 } from "../service/protocol.ts";
 import { StreamCodec } from "../service/stream-codec.ts";
 import { Dialogs } from "../service/dialogs.ts";
+import {
+  PRINT_FLAG,
+  filesDirectory,
+  prepareFiles,
+} from "../service/files.ts";
 
 /** 합성 화면의 이름이다. Chromium 이 이 이름을 이 프로세스의 HTTP 서버로 연다. */
 export const SHOP = "http://shop.example.org/";
@@ -38,6 +43,7 @@ export interface Result {
     payment_screen?: boolean;
     elements: {
       ref: string;
+      kind: string;
       label: string;
       human_only?: boolean;
       effect?: string;
@@ -112,6 +118,8 @@ export class LiveBrowser {
   readonly pages = new Map<string, string>();
   /** 경로마다 응답을 늦출 시간(ms)이다. */
   readonly delays = new Map<string, number>();
+  /** 경로마다 첨부로 내려 줄 파일이다. */
+  readonly attachments = new Map<string, { name: string; body: Buffer }>();
   /** 저장하지 말라고 답할 경로다. */
   readonly unstored = new Set<string>();
   /** 경로마다 다른 주소로 넘길 응답이다. */
@@ -147,6 +155,15 @@ export class LiveBrowser {
           response.end();
           return;
         }
+        const attachment = this.attachments.get(path);
+        if (attachment) {
+          response.writeHead(200, {
+            "content-type": "application/octet-stream",
+            "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(attachment.name)}`,
+          });
+          response.end(attachment.body);
+          return;
+        }
         response.writeHead(200, {
           "content-type": "text/html; charset=utf-8",
           ...(this.unstored.has(path) ? { "cache-control": "no-store" } : {}),
@@ -156,7 +173,11 @@ export class LiveBrowser {
       this.delays.get(path) ?? 0,
     );
   });
+  /** Chromium 이 받은 파일을 두는 폴더다. 서비스에 주는 TMPDIR 에서 나온 자리와 같다. */
+  readonly files = filesDirectory(this.directory);
   private disabled: string[] = [];
+  private flags: string[] = [];
+  private display?: string;
   private chromium!: ChildProcess;
   private service!: ChildProcess;
   /** 사람의 답을 시작 프로세스가 전했다고 알려 오면 부른다. */
@@ -165,10 +186,20 @@ export class LiveBrowser {
   cdpPort = 0;
   private port = 0;
 
-  /** @param disabled 더 끌 Chromium 기능의 이름이다 */
-  static async start(disabled: string[] = []): Promise<LiveBrowser> {
+  /**
+   * @param disabled 더 끌 Chromium 기능의 이름이다
+   * @param flags 더 줄 Chromium 실행 인자다
+   * @param display 가상 디스플레이의 번호다. 주면 운영처럼 창이 있는 Chromium 으로 띄운다
+   */
+  static async start(
+    disabled: string[] = [],
+    flags: string[] = [],
+    display?: string,
+  ): Promise<LiveBrowser> {
     const live = new LiveBrowser();
     live.disabled = disabled;
+    live.flags = flags;
+    live.display = display;
     try {
       await live.open();
       return live;
@@ -184,10 +215,12 @@ export class LiveBrowser {
     const { port: sitePort } = this.site.address() as AddressInfo;
     this.cdpPort = await freePort();
     this.port = await freePort();
+    prepareFiles(join(this.directory, "profile"), this.files);
     this.chromium = spawn(
       process.env.TEST_CHROMIUM!,
       [
-        "--headless=new",
+        ...(this.display ? ["--ozone-platform=x11"] : ["--headless=new"]),
+        PRINT_FLAG,
         "--no-sandbox",
         "--no-first-run",
         "--disable-background-networking",
@@ -201,9 +234,15 @@ export class LiveBrowser {
         `--user-data-dir=${join(this.directory, "profile")}`,
         // 등록 도메인이 다른 이름을 둘 둔다. 다른 사이트를 끼운 화면은 렌더러가 다르다
         `--host-resolver-rules=MAP *.example.org 127.0.0.1:${sitePort},MAP *.example.net 127.0.0.1:${sitePort}`,
+        ...this.flags,
         "about:blank",
       ],
-      { stdio: ["ignore", "ignore", "pipe"] },
+      {
+        env: this.display
+          ? { ...process.env, DISPLAY: this.display }
+          : process.env,
+        stdio: ["ignore", "ignore", "pipe"],
+      },
     );
     let stderr = "";
     this.chromium.stderr!.on("data", (chunk) => {
