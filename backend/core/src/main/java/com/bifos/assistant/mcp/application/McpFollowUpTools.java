@@ -1,6 +1,8 @@
 package com.bifos.assistant.mcp.application;
 
 import com.bifos.assistant.followup.domain.ProposalText;
+import com.bifos.assistant.mcp.application.dto.McpToolDeclaration;
+import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.shared.util.RunRetryBudget;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
@@ -44,6 +46,7 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 public class McpFollowUpTools {
     private final RunRetryBudget retries = new RunRetryBudget();
+    public static final String PROPOSE = "follow_up_propose";
     public static final String LIST = "follow_up_list";
     public static final String DONE = "follow_up_done";
     /** 작업 보드 구역과 조회 도구가 할 일 줄에 붙이는 key 의 앞머리다. 뒤가 할 일의 공개 번호다(WorkTreeItem 의 key). */
@@ -281,14 +284,65 @@ public class McpFollowUpTools {
     }
 
 
-    public List<Map<String, Object>> definitions() {
+    /** 처리는 {@link McpToolService#proposeFollowUp} 이 갖는다. */
+    public static McpToolDeclaration proposeDeclaration() {
+        return new McpToolDeclaration(PROPOSE, "Record a requested follow-up or propose an inferred follow-up.",
+            "사용자가 나중에 해야 하거나 끝나기를 기다리는 일을 할 일로 남긴다. 사용자가 이번 메시지에서 적어 달라고 직접 시켰거나"
+                + "(「할 일로 적어 둬」, 「챙겨 줘」) 예약 작업의 지시문이 적어 두라고 시킨 할 일이면 requested 를 true 로 준다. 그러면 바로 챙기는 "
+                + "할 일이 된다. 시키지 않았는데 스스로 판단한 일은 requested 없이 reason, source, offer, start_text 를 모두 주어 부른다. 그러면 제안 카드가 되고, 사용자가 "
+                + "「지금 바로 진행하기」 를 누르면 start_text 로 바로 시작한다. " + ProposalText.PRINCIPLE + " "
+                + "결과 글이 바로 챙기는지 제안인지 알려 주므로 그대로 알리고 답에 /now 링크를 붙인다. 대화에서 분명히 나온 일만 남기고, "
+                + "같은 대화에서 거절한 것은 다시 제안하지 않는다. due_at 은 2026-10-05 나 2026-10-05T18:00 형식이다. 직접 부탁한 할 일의 마감 날짜는 현재 날짜를 기준으로 계산한다. "
+                + "isError 면 남기지 못한 것이다. 남겼다고 말하지 않는다.",
+            Map.of(
+                "type",
+                "object",
+                "additionalProperties",
+                false,
+                "properties",
+                Map.of(
+                    "title",
+                    Map.of(
+                        "type",
+                        "string",
+                        "description",
+                        "사용자가 시킨 할 일이면 할 일 그대로, 스스로 낸 제안이면 " + ProposalText.TITLE_GUIDE,
+                        "minLength",
+                        1,
+                        "maxLength",
+                        FollowUpService.TITLE_MAX),
+                    "due_at",
+                    Map.of("type", "string"),
+                    "waiting",
+                    Map.of("type", "boolean"),
+                    "requested",
+                    Map.of("type", "boolean"),
+                    "reason",
+                    proposalText(ProposalText.REASON_GUIDE, ProposalText.REASON_MAX),
+                    "source",
+                    proposalText(ProposalText.SOURCE_GUIDE, ProposalText.SOURCE_MAX),
+                    "offer",
+                    proposalText(ProposalText.OFFER_GUIDE, ProposalText.OFFER_MAX),
+                    "start_text",
+                    proposalText(ProposalText.START_TEXT_GUIDE, ProposalText.START_TEXT_MAX)),
+                "required",
+                List.of("title")));
+    }
+
+
+    private static Map<String, Object> proposalText(String guide, int max) {
+        return Map.of("type", "string", "description", "스스로 낸 제안에만. " + guide, "maxLength", max);
+    }
+
+
+    public List<McpToolDeclaration> declarations() {
         return List.of(
-            definition(LIST,
+            declaration(LIST, "List the follow-ups currently tracked for the user.", Set.of(McpToolRule.RETRYABLE),
                 "요청자가 챙기는 할 일(「지금 볼 것」 /now 의 「할 것」)을 읽는다. 할 일마다 id, title, due_at, waiting 을 주고, 「지금 하기」 로 보낼 시작 글이 있으면 start_text 도 준다. "
                     + "지금 챙기는 할 일 목록을 물으면 먼저 부른다. 사용자가 무엇을 끝냈다고 했는데 지시의 「지금 맡았거나 챙기는 일」 에서 어느 할 일인지 모를 때도 부른다. "
                     + "화면 위치만 묻거나, 그 구역에서 특정 할 일을 찾았거나, 방금 follow_up_propose 로 남긴 것을 확인할 때는 부르지 않는다. 받아들이지 않은 제안은 나오지 않는다.",
                 Map.of(), List.of()),
-            definition(DONE,
+            declaration(DONE, "Mark a tracked follow-up as done.", Set.of(),
                 "사용자가 할 일을 끝냈다고 말하면(「그거 끝냈어」, 「병원 예약했어」) 그 할 일을 끝내 달라고 부른다. "
                     + "사용자가 할 일의 「지금 하기」 나 제안의 「지금 바로 진행하기」 로 시작한 일(사용자 메시지가 follow_up_list 의 start_text 와 같거나 그 글이 들어 있다)을 마친 때도 그 할 일에 부른다. 그 밖에는 사용자가 끝냈다고 하지 않았는데 "
                     + "스스로 판단해 부르지 않는다. 여러 할 일을 끝내 달라고 하면 할 일마다 부른다. follow_up 에는 지시의 「지금 맡았거나 챙기는 일」 에 있는 그 할 일 줄의 key(follow-up:…)를 그대로 준다. 구역에 없으면 follow_up_list 의 id 나 대화에 나온 제목을 준다. 맞는 할 일이 여럿이면 status ambiguous 와 "
@@ -349,14 +403,14 @@ public class McpFollowUpTools {
     }
 
 
-    private static Map<String, Object> definition(
-        String name, String description, Map<String, Object> properties, List<String> required) {
+    private static McpToolDeclaration declaration(
+        String name, String lead, Set<McpToolRule> rules, String description, Map<String, Object> properties, List<String> required) {
         Map<String, Object> schema = new LinkedHashMap<>();
         schema.put("type", "object");
         schema.put("additionalProperties", false);
         schema.put("properties", properties);
         schema.put("required", required);
-        return Map.of("name", name, "description", description, "inputSchema", schema);
+        return new McpToolDeclaration(name, lead, description, schema, rules);
     }
 
 
