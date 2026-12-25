@@ -52,8 +52,9 @@ public class WorkViews {
 
     /** 남은 결제를 두고 끝난 일을 다 끝났다고 전하지 않고, 확인한 결제를 다시 하지 않게 한다. */
     static final String REMAINING_PAYMENT_NOTE = "결제 화면을 사용자에게 넘긴 일이다. 결과에 남은 결제가 적혀 있으면 다 끝났다고 하지 않는다. "
-        + "사용자에게 묻지 않고 agent_delegate 로 남은 결제만 새 일로 맡기고, 그 지시에 이미 확인한 결제를 적어 다시 결제하지 않게 한다. "
-        + "결과를 확인하지 못한 결제는 새로 맡기지 않고 그렇다고 알린다.";
+        + "사용자에게 묻지 않고 agent_delegate 로 남은 결제만 새 일로 맡기고, 그 지시에 이미 확인한 결제를 적어 다시 결제하지 않게 한다. ";
+    /** 결제가 됐는지 모르는 주문을 다시 결제하지 않게 한다. 닫은 결제가 함께 있어도 늘 준다. */
+    static final String UNCONFIRMED_PAYMENT_NOTE = "결과를 확인하지 못한 결제는 새로 맡기지 않고 그렇다고 알린다.";
 
     /** 사이트가 막아 멈춘 줄의 까닭 뒤에 붙인다. 맡은 에이전트의 글이 아니라 서버의 지시라 감싸지 않는다. */
     static final String SITE_BLOCKED_NOTE = "브라우저로 열었을 때 사이트가 접근을 막아 멈췄다. 이 사이트를 직접 다시 열거나 이 사이트를 여는 일을 다시 맡기지 않는다.";
@@ -209,13 +210,15 @@ public class WorkViews {
 
     /**
      * 구매 범위 없이 맡아 주문서를 사람에게 넘긴 하위 작업이 있을 때 결과와 함께 비서에게 줄 글이다. 요금 두 건처럼 결제가 남은 채 끝날 수 있다. 구매 범위가 있는 일은 결제 한
-     * 건이고 새 구매는 계획으로 맡겨 붙이지 않는다. 사용자가 닫은 결제가 있으면 {@link #endedPayment} 의 글이 다른 상품을 잇는 방법을 주므로 함께 주지 않는다. 일의 결과 답과, 맡긴
-     * 답이 결과를 바로 받는 길이 같은 글을 쓴다.
+     * 건이고 새 구매는 계획으로 맡겨 붙이지 않는다. 사용자가 닫은 결제가 있으면 {@link #endedPayment} 의 글이 다른 상품을 잇는 방법을 주므로 남은 결제를 맡기는 글은 빼고, 결과를
+     * 모르는 결제를 새로 맡기지 말라는 글만 준다. 일의 결과 답과, 맡긴 답이 결과를 바로 받는 길이 같은 글을 쓴다.
      */
     Optional<String> remainingPaymentNote(List<DelegatedSubtask> rows) {
-        return rows.stream().anyMatch(row -> row.purchaseScope() == null && waits.handedPayment(row.id()))
-            && rows.stream().noneMatch(row -> endedPayment(row).isPresent())
-                ? Optional.of(REMAINING_PAYMENT_NOTE) : Optional.empty();
+        if (rows.stream().noneMatch(row -> row.purchaseScope() == null && waits.handedPayment(row.id()))) {
+            return Optional.empty();
+        }
+        boolean closed = rows.stream().anyMatch(row -> endedPayment(row).isPresent());
+        return Optional.of((closed ? "" : REMAINING_PAYMENT_NOTE) + UNCONFIRMED_PAYMENT_NOTE);
     }
 
 

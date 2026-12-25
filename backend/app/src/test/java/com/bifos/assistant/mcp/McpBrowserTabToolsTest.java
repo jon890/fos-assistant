@@ -1511,6 +1511,38 @@ class McpBrowserTabToolsTest {
     }
 
 
+    @ParameterizedTest
+    @EnumSource(value = PaymentPhase.class, names = {"TODO_DONE", "STOPPED"})
+    @DisplayName("사용자가 닫은 결제와 결과를 모르는 결제가 한 일에 섞여 있어도, 결과를 모르는 결제를 새로 맡기지 말라는 글은 준다")
+    void keepsUnconfirmedRuleWithClosedPayment(PaymentPhase phase) throws Exception {
+        Long subtask = answeredSheet(phase, null);
+        var closed = actions.findPaymentRootsOfSubtask(subtask).getFirst();
+        runAgain(subtask, now -> assertThat(tasks.requeue(subtask, tasks.findById(subtask).orElseThrow().updatedAt(), now)).isOne());
+        call("browser_page_read", json.createObjectNode());
+        assertThat(text(call("browser_page_act", withOrder(stopAtPayment(), true)))).contains("handed_off");
+        answer(actions.findPaymentRootsOfSubtask(subtask).stream().filter(row -> !row.id().equals(closed.id())).findFirst().orElseThrow(), PaymentPhase.UNKNOWN);
+
+        assertThat(finishedResult(subtask)).contains("결과를 확인하지 못한 결제는 새로 맡기지 않고", "아직 사지 않은 다른 상품이 있으면 그 상품은 이어서 한다")
+            .doesNotContain("남은 결제만 새 일로");
+    }
+
+
+    @ParameterizedTest
+    @EnumSource(value = PaymentPhase.class, names = {"TODO_DONE", "STOPPED"})
+    @DisplayName("비서가 보낸 결제를 사용자가 닫았으면 결제 화면에서 확인하는 중이라고 하지 않고, 다른 상품을 넘기는 방법을 알리며 그대로 하면 넘어간다")
+    void handsOtherProductAfterClosedSubmission(PaymentPhase phase) throws Exception {
+        Long subtask = answeredSheet(phase, "BUY");
+        runAgain(subtask, now -> assertThat(tasks.requeue(subtask, tasks.findById(subtask).orElseThrow().updatedAt(), now)).isOne());
+        offerCup(owners.resolve(PROFILE, root, root));
+        jdbc.update("UPDATE product_offer SET status = 'EXPIRED', action_id = ? WHERE conversation_id = ?",
+            actions.findPaymentRootsOfSubtask(subtask).getFirst().id(), conversation.id());
+
+        assertThat(readMessage()).contains("사용자가 닫은 결제가 있다", "handoff_reason 을 payment, order.differentOrder 를 true 로").doesNotContain("확인하는 중");
+        assertThat(text(call("browser_page_act", withOrder(stopAtPayment(), true)))).contains("handed_off");
+        assertThat(service.acts).isEmpty();
+    }
+
+
     private ObjectNode withOrder(ObjectNode arguments, boolean different) {
         arguments.putObject("order").put("siteName", "가게").put("product", "컵").put("amountKrw", 5000).put("differentOrder", different);
         return arguments;
@@ -1579,10 +1611,16 @@ class McpBrowserTabToolsTest {
         } else {
             assertThat(text(call("browser_handoff", orderSheet()))).contains("사람에게 넘겼다");
         }
+        answer(actions.findPaymentRootsOfSubtask(caller.subtaskId()).getFirst(), phase);
+        return caller.subtaskId();
+    }
+
+
+    /** 넘긴 주문서에 사람이 응답해 결제 묶음이 그 단계로 갔다. */
+    private void answer(ConnectorAction row, PaymentPhase phase) {
         Instant now = Instant.now();
         boolean reopening = phase == PaymentPhase.REOPENING;
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            var row = actions.findPaymentRootsOfSubtask(caller.subtaskId()).getFirst();
             assertThat(handoffs.close(row, false, reopening ? HandoffOutcome.SUPERSEDED : HandoffOutcome.DONE)).isTrue();
             var first = actions.findById(row.id()).orElseThrow();
             var flow = paymentCodec.open(first).orElseThrow();
@@ -1597,7 +1635,6 @@ class McpBrowserTabToolsTest {
                 default -> flow.withPhase(phase);
             }, phase.timed() ? now : null);
         });
-        return caller.subtaskId();
     }
 
 

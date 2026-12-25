@@ -118,6 +118,7 @@ class McpToolServiceTest {
         DelegationWaiter waiter = mock(DelegationWaiter.class);
         WorkViews views = mock(WorkViews.class);
         McpWorkTools workTools = new McpWorkTools(tools, works, views, waiter, null, null, null, Clock.systemUTC(), null, null, null);
+        when(parent.profileName()).thenReturn("fos");
         when(works.kindOf(parent)).thenReturn(WorkOrigin.WORK);
         when(works.createSingle(eq(user), eq(parent), any(), eq("worker"), eq("요금 납부"), eq(null), eq(Map.of())))
             .thenReturn(WorkCreated.saved(1L, List.of(1L)));

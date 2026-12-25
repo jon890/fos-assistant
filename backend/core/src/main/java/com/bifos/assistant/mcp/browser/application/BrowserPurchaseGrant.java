@@ -137,7 +137,7 @@ public class BrowserPurchaseGrant {
             case CANCELLED -> "사용자가 후보 카드를 취소했다. 새 카드를 띄우거나 결제 단추를 누르거나 화면을 넘기지 않는다. 취소해서 멈췄다고 알리고 끝낸다.";
             case CLOSED -> "고를 카드가 이미 끝나 이 일에서는 새 카드를 띄울 수 없다. 결제 단추를 누르거나 화면을 넘기지 않는다. "
                 + "고르지 않은 채 카드가 끝났다고 알리고, 계속 사려면 다시 부탁해 달라고 한 뒤 끝낸다.";
-            case SUBMITTED -> checkingNext();
+            case SUBMITTED -> closedSubmission(caller).orElseGet(this::checkingNext);
         });
     }
 
@@ -145,6 +145,17 @@ public class BrowserPurchaseGrant {
     /** 사람이 닫은 결제가 있으면 넘기기가 거절될 조건과 다른 상품을 넘기는 방법을 앞에 붙인다. */
     private String closedPayments(McpCaller caller) {
         return submissions.closedPayments(caller.originExecution()).map(notice -> notice + " ").orElse("");
+    }
+
+
+    /** 보낸 결제의 결과를 기다리지 않고 사용자가 닫은 결제만 있으면, 확인하는 중이라고 하지 않고 다른 상품을 넘기는 방법을 준다. 결과를 모르는 주문서가 있으면 넘기기가 거절되므로 뺀다. */
+    private Optional<String> closedSubmission(McpCaller caller) {
+        if (submissions.handedSheetEnded(caller.originExecution()).isPresent()) {
+            return Optional.empty();
+        }
+        return submissions.closedPayments(caller.originExecution()).map(notice -> notice + " 같은 주문이면 결제 단추를 누르거나 화면을 넘기지 않고 닫은 사실을 알리고 끝낸다. "
+            + "사용자가 함께 부탁한 다른 상품이면 browser_page_act 에 결제 단추 하나만 마지막 click 단계로 두고 handoff_required 를 true, handoff_reason 을 payment, order.differentOrder 를 true 로 보내, "
+            + "누르지 않고 사용자에게 넘긴다.");
     }
 
 
