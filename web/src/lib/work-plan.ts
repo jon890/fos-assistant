@@ -7,16 +7,10 @@ import type { components } from "@/lib/contracts/generated/control-plane";
 import type { ContractFieldsCovered } from "@/lib/contract-fields";
 
 /** 계획의 상태다. 서버의 `WorkPlanState` 와 같은 값이다 */
-export type WorkPlanState =
-  | "PLANNED"
-  | "STARTING"
-  | "STARTED"
-  | "EXPIRED"
-  | "UNSTARTED";
+export type WorkPlanState = "PLANNED" | "STARTED" | "EXPIRED" | "UNSTARTED";
 
 const PLAN_STATES: readonly WorkPlanState[] = [
   "PLANNED",
-  "STARTING",
   "STARTED",
   "EXPIRED",
   "UNSTARTED",
@@ -61,11 +55,10 @@ export const PLAN_EDIT_PREFIX = "계획을 이렇게 고쳐 줘: ";
  * 카드를 그릴 모양이다.
  * - `readonly`: 답할 수 없는 자리(보관함 대화, 이전 버전). 기한과 상태를 보지 않고 단계 목록만 보인다(spec REQ16)
  * - `folded`: 시작하지 않고 접혔거나 기한이 지났다. 「시작하지 않았어요」 한 줄이다(spec REQ9)
- * - `starting`: 비서가 로그인을 먼저 보는 중이다(spec REQ14)
  * - `started`: 실행 대기열에 들어간 계획이다
  * - `open`: 시작 전이고 단추를 누를 수 있다
  */
-export type PlanLook = "readonly" | "folded" | "starting" | "started" | "open";
+export type PlanLook = "readonly" | "folded" | "started" | "open";
 
 /** 카드의 모양을 정한다. `now` 는 서버 시각(밀리초)이다 */
 export function planLook(
@@ -78,7 +71,7 @@ export function planLook(
   if (plan.state === "UNSTARTED" || plan.state === "EXPIRED") return "folded";
   const deadline = planDeadline(plan);
   if (deadline !== null && now >= deadline) return "folded";
-  return plan.state === "STARTING" ? "starting" : "open";
+  return "open";
 }
 
 /** 접히는 시각(밀리초)이다. 읽지 못하면 null 이다 */

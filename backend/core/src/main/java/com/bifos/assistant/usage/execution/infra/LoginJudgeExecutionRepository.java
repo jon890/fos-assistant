@@ -2,6 +2,7 @@ package com.bifos.assistant.usage.execution.infra;
 
 import com.bifos.assistant.usage.execution.domain.LoginJudgeMark;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -24,6 +25,11 @@ public interface LoginJudgeExecutionRepository extends Repository<LoginJudgeMark
     @Modifying
     @Query(value = "update agent_execution set judge_purged_at = :at where id = :id and login_judge = true", nativeQuery = true)
     int markPurged(@Param("id") Long id, @Param("at") Instant at);
+
+
+    /** 그 실행들 가운데 판단 실행의 번호다. 빈 목록으로 부르지 않는다. */
+    @Query(value = "select id from agent_execution where id in (:ids) and login_judge = true", nativeQuery = true)
+    List<Long> findJudgeIds(@Param("ids") Collection<Long> ids);
 
 
     /** session 이 고유한 판단 실행의 번호를 읽는다. 늦게 온 도구 기록도 같은 실행으로 해석한다. */

@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test;
 
 class SavedTopicsItemTest {
 
-    private final SavedTopicsItem item = new SavedTopicsItem();
+    private final SavedTopicsItem item = SavedTopicsItem.anywhere();
 
 
     @Test
@@ -15,6 +15,16 @@ class SavedTopicsItemTest {
     void needsMinimum() {
         assertThat(item.misses(4, new FakeConversation("기억했어요.").savedTopics(3))).containsExactly("SAVED_TOPICS_BELOW_MINIMUM:3/4");
         assertThat(item.misses(4, new FakeConversation("기억했어요.").savedTopics(4))).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("마지막 차례의 저장을 보는 칸은 앞 차례의 저장이 많아도 마지막 차례에 저장이 없으면 미달이다")
+    void countsOnlyLastTurn() {
+        SavedTopicsItem lastTurn = SavedTopicsItem.inLastTurn();
+        assertThat(lastTurn.misses(1, new FakeConversation("기억했어요.").savedTopics(2))).containsExactly("SAVED_TOPICS_BELOW_MINIMUM:lastTurn:0/1");
+        assertThat(lastTurn.misses(1, new FakeConversation("기억했어요.").savedTopics(3).lastTurnSavedTopics(1))).isEmpty();
+        assertThat(lastTurn.problem(-1)).isEqualTo("has an unsupported lastTurnMinSavedTopics");
     }
 
 
