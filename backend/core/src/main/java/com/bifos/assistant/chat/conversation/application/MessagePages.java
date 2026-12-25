@@ -206,8 +206,10 @@ public class MessagePages {
     }
 
 
+    /** 그 실행의 답이다. 답이 없으면 그 실행이 남긴 결과 메시지(지켜보기)다. */
     private ChatMessage answerOf(Long conversationId, Long executionId) {
         return messages.findFirstByConversationIdAndExecutionIdAndRoleOrderByIdDesc(conversationId, executionId, MessageRole.ASSISTANT)
+            .or(() -> messages.findFirstByConversationIdAndExecutionIdAndRoleOrderByIdDesc(conversationId, executionId, MessageRole.SYSTEM))
             .orElseThrow(MessagePages::notFound);
     }
 

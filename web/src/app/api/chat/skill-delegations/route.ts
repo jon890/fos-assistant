@@ -12,6 +12,7 @@ export async function POST(request: Request) {
     conversationId?: string | null;
     agentCode?: string;
     text?: string;
+    button?: unknown;
   };
   if (!body.text || body.text.trim().length === 0 || !body.agentCode) {
     return errorResponse("VALIDATION_FAILED", "맡길 스킬을 골라 주세요.", 400);
@@ -28,6 +29,7 @@ export async function POST(request: Request) {
       conversationId: body.conversationId ?? null,
       agentCode: body.agentCode,
       text: body.text,
+      ...(body.button === true ? { button: true } : {}),
     },
   });
   if (!result.ok) {

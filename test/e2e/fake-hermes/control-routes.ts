@@ -157,7 +157,11 @@ export function createControlRoutes(
     }
 
     if (request.method === "POST" && path === TEST_HOLD_NEXT_RUN_PATH) {
+      const { input } = JSON.parse((await readBody(request)) || "{}") as {
+        input?: string;
+      };
       state.holdNextRun = true;
+      state.holdNextRunInput = input;
       state.heldRunReady = new Promise<void>((done) => {
         state.heldRunWaiter = done;
       });

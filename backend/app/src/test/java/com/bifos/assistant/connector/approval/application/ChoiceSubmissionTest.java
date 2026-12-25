@@ -871,7 +871,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         closeTodo(true);
         assertThat(flow().phase()).isEqualTo(PaymentPhase.TODO_DONE);
         assertThat(waits.noRetryReason(subtaskId, Instant.EPOCH)).isPresent();
-        assertThat(failedResult()).contains("사용자가 결제를 마쳤다고 했다", "다시 구매하지 않는다");
+        assertThat(failedResult()).contains("비서가 이 결제를 제출한 적이 있", "사용자가 이 결제를 마쳤다고 알리고 닫았다", "다시 결제하거나 구매하지 않는다");
     }
 
 
@@ -881,7 +881,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         closeTodo(false);
         assertThat(flow().phase()).isEqualTo(PaymentPhase.STOPPED);
         assertThat(waits.noRetryReason(subtaskId, Instant.EPOCH)).isPresent();
-        assertThat(failedResult()).contains("결제를 제출한 적이 있", "그만", "다시 결제하거나 구매하지 않는다");
+        assertThat(failedResult()).contains("비서가 이 결제를 제출한 적이 있", "그만뒀다고 알리고 닫았다", "다시 결제하거나 구매하지 않는다");
     }
 
 

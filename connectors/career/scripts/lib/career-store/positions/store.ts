@@ -1,5 +1,5 @@
+import type { PostingCandidate } from "./posting-candidate.ts";
 import { z } from "zod";
-import { readContextDocument } from "../context.ts";
 import type { CareerDatabase } from "../database.ts";
 import { CareerStoreError } from "../errors.ts";
 import { runWithReceipt } from "../receipts.ts";
@@ -8,6 +8,7 @@ import { PositionsRepository } from "./repository.ts";
 import {
   analysisPolicySchema,
   analysisQueueResponseSchema,
+  analysisRunRequestSchema,
   analysisResultsRequestSchema,
   analysisResultsResponseSchema,
   collectionRequestSchema,
@@ -47,9 +48,17 @@ export class PositionStore {
   private readonly service: PositionsService;
 
   constructor(private readonly db: CareerDatabase) {
-    this.service = new PositionsService(
-      new PositionsRepository(db),
-      () => readContextDocument(db.root, "position-preferences").version,
+    this.service = new PositionsService(new PositionsRepository(db));
+  }
+
+  /** 이번 기준으로 새로 분석할 수 있는 공고의 후보 id 다. 저장하지 않고 읽기만 한다. */
+  listAnalyzableCandidateIds(
+    postings: PostingCandidate[],
+    candidateContextVersion: string,
+  ): Promise<string[]> {
+    return this.service.listAnalyzableCandidateIds(
+      postings,
+      candidateContextVersion,
     );
   }
 
@@ -71,16 +80,16 @@ export class PositionStore {
   createPositionAnalysisRun(
     collectionRunId: string,
     idempotencyKey: string,
+    candidateOrder: string[],
   ): Promise<AnalysisQueueResponse> {
-    return runWithReceipt(
-      this.db,
-      idempotencyKey,
-      { schemaVersion: 1 },
-      201,
-      async () =>
-        analysisQueueResponseSchema.parse(
-          await this.service.createPositionAnalysisRun(collectionRunId),
+    const body = { schemaVersion: 1, candidateOrder };
+    return runWithReceipt(this.db, idempotencyKey, body, 201, async () =>
+      analysisQueueResponseSchema.parse(
+        await this.service.createPositionAnalysisRun(
+          collectionRunId,
+          parseRequest(analysisRunRequestSchema, body).candidateOrder,
         ),
+      ),
     );
   }
 
@@ -162,6 +171,11 @@ export class PositionStore {
   /** `GET /analysis-policy` */
   async getAnalysisPolicy(): Promise<AnalysisPolicy> {
     return analysisPolicySchema.parse(await this.service.getPolicy());
+  }
+
+  /** 사용자가 분석 정책을 정한 적이 있는지 알려 준다. 없으면 실행은 기본값을 쓴다. */
+  hasAnalysisPolicy(): Promise<boolean> {
+    return this.service.hasPolicy();
   }
 
   /** `GET /company-preferences` */

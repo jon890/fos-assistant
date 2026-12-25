@@ -2,7 +2,6 @@ package com.bifos.assistant.shared.contract;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.bifos.assistant.connector.connection.application.dto.AutoSpecialistResult;
 import com.bifos.assistant.connector.connection.application.dto.ConnectionOAuthRevoke;
 import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
@@ -31,7 +30,6 @@ class ConnectorsEnumContractTest {
             Arguments.of("BoundAgentView", "status", BindingStatus.class),
             Arguments.of("ConnectorToolView", "risk", ToolRisk.class),
             Arguments.of("ConnectorToolView", "approval", ToolApproval.class),
-            Arguments.of("AutoSpecialistView", "status", AutoSpecialistResult.Status.class),
             Arguments.of("CompletionView", "outcome", ConnectorOAuthCompletion.Outcome.class));
     }
 

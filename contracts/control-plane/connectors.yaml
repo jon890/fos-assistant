@@ -30,43 +30,6 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: POST /api/v1/connections/oauth/complete
-  /api/v1/connections/{connectorId}/specialist:
-    post:
-      tags:
-      - connectors
-      operationId: create_5
-      parameters:
-      - name: connectorId
-        in: path
-        required: true
-        schema:
-          type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/SpecialistAgentRequest'
-        required: true
-      responses:
-        '201':
-          description: Created
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/SpecialistAgentResponse'
-        4XX:
-          description: 요청이 거절됐다
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
-        5XX:
-          description: 서버나 플러그인 서버가 요청을 처리하지 못했다
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
-      summary: POST /api/v1/connections/{connectorId}/specialist
   /api/v1/connections/{id}:
     get:
       tags:
@@ -877,28 +840,20 @@ components:
           description: 단추 연결의 제공자다. 직접 입력한 연결이면 null 이다
         reconnectRequired:
           type: boolean
-    AutoSpecialistView:
+    ConnectionAttachmentView:
       type: object
-      description: 연결 뒤 기본 비서나 독립 기능의 에이전트에 저절로 붙인 결과다
-      required: [status, agentCode, agentName, reason]
+      description: 연결 뒤 기본 비서나 독립 기능의 에이전트에 붙인 결과다. 붙은 에이전트는 bindings 가 갖는다
+      required: [status, reason]
       properties:
         status:
-          $ref: '#/components/schemas/AutoSpecialistStatus'
-        agentCode:
-          type: string
-          nullable: true
-          description: ATTACHED 가 아니면 null 이다
-        agentName:
-          type: string
-          nullable: true
-          description: ATTACHED 가 아니면 null 이다
+          $ref: '#/components/schemas/ConnectionAttachmentStatus'
         reason:
           type: string
           nullable: true
-          description: 건너뛰면 NOT_READY, ALREADY_BOUND, DETACHED_BY_OWNER(사용자가 직접 떼어 저절로 붙이지 않음) 가운데 하나, 실패하면 오류 코드 이름이다. ATTACHED 면 null 이다
+          description: 붙이지 못한 까닭의 오류 코드 이름이다. ATTACHED 면 null 이다
     BoundAgentView:
       type: object
-      required: [agentCode, agentName, status, restartRequired, applyFailed, removed, skippedSkills]
+      required: [agentCode, agentName, status, restartRequired, applyFailed, removed, skippedSkills, installStalled, preparing]
       properties:
         agentCode:
           type: string
@@ -917,10 +872,16 @@ components:
           type: array
           items:
             $ref: common.yaml#/components/schemas/SkippedSkillResponse
+        installStalled:
+          type: boolean
+          description: 첫 설치 호출이 실패해 멈춰 있는가. 참이면 몇 분 안에 쓸 수 있다고 안내하지 않는다
+        preparing:
+          type: boolean
+          description: 서버가 스스로 이어 가며 준비하는 중인가. 거짓인 PENDING 은 기다려도 끝나지 않는다
     ConnectionView:
       type: object
       required: [connectorId, status, secretPrefixes, values, checkedAt, lastUsedAt, bindings, undeclaredTools, listedTools,
-        readOnlyTools, auth, oauthRevoke, autoSpecialist, scheduledTasks]
+        readOnlyTools, auth, oauthRevoke, attachment, scheduledTasks, secretCopied]
       properties:
         connectorId:
           type: string
@@ -972,10 +933,10 @@ components:
             nullable: true
             enum:
             - null
-        autoSpecialist:
-          description: 등록과 확인 응답에 있다. 읽기 응답에는 다시 붙이기를 멈춘 연결에만 FAILED 와 까닭으로 있고 그 밖에는 null 이다
+        attachment:
+          description: 등록과 확인 응답에는 방금 붙였거나 붙이지 못했을 때 있다. 읽기 응답에는 다시 붙이기를 멈춘 연결에만 FAILED 와 까닭으로 있다. 이미 붙어 있거나, 사용자가 직접 뗐거나, 준비되지 않아 붙일 일이 없었으면 null 이다
           oneOf:
-          - $ref: '#/components/schemas/AutoSpecialistView'
+          - $ref: '#/components/schemas/ConnectionAttachmentView'
           - type: string
             nullable: true
             enum:
@@ -984,6 +945,9 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ScheduledTaskStateView'
+        secretCopied:
+          type: boolean
+          description: 저장한 값의 사본이 에이전트 설정에도 남는가. 참이면 암호화해 저장한다는 안내를 보이지 않는다. 플러그인 선언을 읽지 못했거나 중계하는 플러그인의 바인딩 가운데 반영을 확인하지 못한 것이 있으면 참이다
     OAuthRevokeView:
       type: object
       required: [status, settingsUrl, installSettingsUrl]
@@ -1035,50 +999,6 @@ components:
       properties:
         authorizeUrl:
           type: string
-    SpecialistAgentRequest:
-      type: object
-      properties:
-        name:
-          type: string
-        description:
-          type: string
-        icon:
-          type: string
-        color:
-          type: string
-          enum:
-          - VIOLET
-          - BLUE
-          - TEAL
-          - GREEN
-          - AMBER
-          - ORANGE
-          - ROSE
-          - SLATE
-        detach:
-          type: boolean
-    DetachedAgentResponse:
-      type: object
-      required: [agentCode, agentName]
-      properties:
-        agentCode:
-          type: string
-        agentName:
-          type: string
-    SpecialistAgentResponse:
-      type: object
-      required: [agentCode, agentName, connection, detachedFrom]
-      properties:
-        agentCode:
-          type: string
-        agentName:
-          type: string
-        connection:
-          $ref: common.yaml#/components/schemas/AgentConnectionResponse
-        detachedFrom:
-          type: array
-          items:
-            $ref: '#/components/schemas/DetachedAgentResponse'
     CompleteRequest:
       type: object
       properties:
@@ -1184,7 +1104,7 @@ components:
     ConnectorView:
       type: object
       required: [id, title, description, icon, link, fields, tools, myStatus, available, bindings, readmeUrl, linkKind, standardPlugin,
-        singleBinding, ownerBrowser, oauth, version, changes, changelogUrl, startUseCase, needsShell, tier]
+        ownerBrowser, oauth, version, changes, changelogUrl, startUseCase, needsShell, tier]
       properties:
         id:
           type: string
@@ -1222,8 +1142,6 @@ components:
         linkKind:
           $ref: '#/components/schemas/ConnectorLinkKind'
         standardPlugin:
-          type: boolean
-        singleBinding:
           type: boolean
         ownerBrowser:
           type: boolean
@@ -1298,9 +1216,9 @@ components:
     ConnectionAuthMethod:
       type: string
       enum: [oauth, manual]
-    AutoSpecialistStatus:
+    ConnectionAttachmentStatus:
       type: string
-      enum: [ATTACHED, SKIPPED, FAILED]
+      enum: [ATTACHED, FAILED]
     BoundAgentStatus:
       type: string
       enum: [PENDING, READY]

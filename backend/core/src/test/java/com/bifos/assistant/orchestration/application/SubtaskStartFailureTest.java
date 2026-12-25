@@ -57,7 +57,7 @@ class SubtaskStartFailureTest {
         SentTextAttachments sentTexts = mock(SentTextAttachments.class);
         AttachmentService attachments = mock(AttachmentService.class);
         WorkViews views = mock(WorkViews.class);
-        SubtaskRunner runner = new SubtaskRunner(rows, store, delegations, children, agents, conversations, mock(ChatMessageRepository.class), users, executions,
+        SubtaskRunner runner = new SubtaskRunner(rows, store, delegations, children, agents, conversations, mock(ChatMessageRepository.class), mock(), users, executions,
             mock(SubtaskExecutionRepository.class), mock(ExecutionOutputs.class), mock(ExecutionQuestions.class), mock(SubtaskTexts.class),
             plans, sentTexts, attachments, views, mock(SubtaskWaits.class), mock(BrowserTurns.class), mock(DelegatedAsks.class), null, mock(UnattendedOrigins.class));
         DelegatedSubtask row = mock(DelegatedSubtask.class);

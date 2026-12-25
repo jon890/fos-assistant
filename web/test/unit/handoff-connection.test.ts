@@ -27,6 +27,9 @@ const card = {
   available: true,
   oauth: { provider: "github", ready: false, fields: ["github_token"] },
   fields: [field],
+  examples: ["커리어 정리하기"],
+  actionSummary: "DIRECT",
+  secretCopied: false,
 };
 
 test("연결 카드 응답을 계약대로 읽고 연결 값 칸은 옮기지 않는다", () => {
@@ -40,6 +43,19 @@ test("연결 카드 응답을 계약대로 읽고 연결 값 칸은 옮기지 �
   assert.equal(
     cardUsesButton({ ...read!, oauth: { ...read!.oauth!, ready: true } }),
     true,
+  );
+});
+
+test("설명 칸이 없거나 모르는 값이면 줄을 그리지 않고 약속을 덜 하는 쪽으로 읽는다", () => {
+  const { examples, actionSummary, secretCopied, ...old } = card;
+  assert.ok(examples && actionSummary && !secretCopied);
+  const read = safeConnectionCard(old);
+  assert.deepEqual(read?.examples, []);
+  assert.equal(read?.actionSummary, null);
+  assert.equal(read?.secretCopied, true);
+  assert.equal(
+    safeConnectionCard({ ...card, actionSummary: "LATER" })?.actionSummary,
+    null,
   );
 });
 
