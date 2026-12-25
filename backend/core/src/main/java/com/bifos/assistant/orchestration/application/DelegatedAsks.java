@@ -315,7 +315,7 @@ public class DelegatedAsks implements WaitingAsksSource {
 
     /** 손자 이어 가기의 입력이다. 그 손자 질문의 답 글만 넣는다. 넘기기와 승인의 글은 하위 작업 자신의 다음 시도가 받는다. */
     String grandchildInput(DelegatedSubtask subtask, DelegatedAskRow row) {
-        return answered(subtask, answerLines(row));
+        return answered(subtask, List.of(row));
     }
 
 
@@ -445,13 +445,15 @@ public class DelegatedAsks implements WaitingAsksSource {
 
     /** 답을 적는 트랜잭션에서 부른다. 답이 적히지 않으면 저장도 되돌아간다. */
     private AskSaveResult saveShown(DelegatedAskRow row, AskSave save) {
-        return switch (cardMemories.save(new CardMemory(row.getUserId(), row.getAgentId(), row.getConversationId(), row.getExecutionId(),
-            save.title(), save.content(), save.collection(), save.external()))) {
-            case REMEMBERED -> AskSaveResult.SAVED;
-            case ALREADY_KNOWN -> AskSaveResult.ALREADY_KNOWN;
-            case SECRET_REFUSED -> AskSaveResult.SECRET_REFUSED;
-            default -> AskSaveResult.NOT_SAVED;
-        };
+        return cardMemories.save(new CardMemory(row.getUserId(), row.getAgentId(), row.getConversationId(), row.getExecutionId(),
+            save.title(), save.content(), save.collection(), save.external(), save.replacesId(), save.replacesRevision()))
+            .map(outcome -> switch (outcome) {
+                case REMEMBERED -> AskSaveResult.SAVED;
+                case UPDATED -> AskSaveResult.UPDATED;
+                case ALREADY_KNOWN -> AskSaveResult.ALREADY_KNOWN;
+                case SECRET_REFUSED -> AskSaveResult.SECRET_REFUSED;
+                default -> AskSaveResult.NOT_SAVED;
+            }).orElse(AskSaveResult.CHANGED);
     }
 
 
@@ -472,14 +474,10 @@ public class DelegatedAsks implements WaitingAsksSource {
 
 
     private String resumeInput(DelegatedSubtask subtask, List<DelegatedAskRow> rows, Instant since) {
-        StringBuilder lines = new StringBuilder();
-        for (DelegatedAskRow row : rows) {
-            boolean fresh = row.getAnsweredAt() != null && (since == null || row.getAnsweredAt().isAfter(since));
-            if (!grandchild(subtask, row) && fresh) {
-                lines.append(answerLines(row));
-            }
-        }
-        return answered(subtask, lines.toString());
+        return answered(subtask, rows.stream()
+            .filter(row -> row.getAnsweredAt() != null && (since == null || row.getAnsweredAt().isAfter(since)))
+            .filter(row -> !grandchild(subtask, row))
+            .toList());
     }
 
 
@@ -492,21 +490,26 @@ public class DelegatedAsks implements WaitingAsksSource {
 
 
     /** 질문마다 {@code <header>: <고른 답>} 한 줄이다. 웹의 카드 답 형식과 같은 모양이다. 고른 저장이 있으면 그 결과를 뒤에 한 줄씩 붙인다. */
-    private String answerLines(DelegatedAskRow row) {
+    private static String answerLines(AskContent content) {
         StringBuilder lines = new StringBuilder();
-        content(row).filter(AskContent::hasAnswers).ifPresent(content -> {
-            for (int index = 0; index < content.questions().size(); index++) {
-                lines.append('\n').append(content.questions().get(index).title()).append(": ")
-                    .append(String.join(", ", content.answers().get(index)));
-            }
-            content.saves().stream().filter(save -> save.result() != null).forEach(save -> lines.append('\n').append(save.resultLine()));
-        });
+        for (int index = 0; index < content.questions().size(); index++) {
+            lines.append('\n').append(content.questions().get(index).title()).append(": ")
+                .append(String.join(", ", content.answers().get(index)));
+        }
+        content.settledSaves().forEach(save -> lines.append('\n').append(save.resultLine()));
         return lines.toString();
     }
 
 
-    private static String answered(DelegatedSubtask subtask, String lines) {
-        return lines.isEmpty() ? "" : ANSWERED_HEADER + lines + "\n" + (subtask.promoted() ? SAVED_ONLY_HINT : REMEMBER_HINT);
+    /** 답한 질문들의 답 글이다. 사람이 맡긴 일이어도 카드의 저장 결과가 있으면 기억에 남기라는 말을 붙이지 않는다. 서버가 이미 저장했거나 저장하지 않기로 했다. */
+    private String answered(DelegatedSubtask subtask, List<DelegatedAskRow> rows) {
+        List<AskContent> contents = rows.stream().flatMap(row -> content(row).stream()).filter(AskContent::hasAnswers).toList();
+        if (contents.isEmpty()) {
+            return "";
+        }
+        boolean settled = contents.stream().anyMatch(content -> !content.settledSaves().isEmpty());
+        String hint = subtask.promoted() ? "\n" + SAVED_ONLY_HINT : settled ? "" : "\n" + REMEMBER_HINT;
+        return ANSWERED_HEADER + contents.stream().map(DelegatedAsks::answerLines).collect(Collectors.joining()) + hint;
     }
 
 

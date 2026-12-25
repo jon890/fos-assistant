@@ -6,6 +6,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * 맡은 실행이 올린 질문 카드와 사람의 답이다. 실행 줄의 {@code ask_text} 에 이 모양의 JSON 으로 둔다(docs/features/agent/delegated-ask/design.md 의
@@ -80,6 +81,12 @@ public record AskContent(int version, List<Question> questions, List<List<String
     }
 
 
+    /** 고른 뒤 결과가 적힌 저장이다. */
+    public List<AskSave> settledSaves() {
+        return saves.stream().filter(save -> save.result() != null).toList();
+    }
+
+
     private Option optionOf(AskSave save) {
         return questions.get(save.question()).options().get(save.option());
     }
@@ -107,7 +114,9 @@ public record AskContent(int version, List<Question> questions, List<List<String
             found.add("questions: 1~" + MAX_QUESTIONS + "개");
         }
         for (int index = 0; index < questions.size(); index++) {
-            questions.get(index).collectProblems("questions[" + index + "]", found);
+            int at = index;
+            Set<Integer> saving = saves.stream().filter(save -> save.question() == at).map(AskSave::option).collect(Collectors.toSet());
+            questions.get(index).collectProblems("questions[" + index + "]", saving, found);
         }
         saves.forEach(save -> save.collectProblems(optionOf(save), found));
         return found;
@@ -156,7 +165,8 @@ public record AskContent(int version, List<Question> questions, List<List<String
         }
 
 
-        private void collectProblems(String at, List<String> found) {
+        /** @param saving 저장 선택지의 자리. 그 설명은 서버가 저장할 내용으로 만들고 {@link AskSave} 가 본다 */
+        private void collectProblems(String at, Set<Integer> saving, List<String> found) {
             if (blank(text) || text.length() > MAX_TEXT) {
                 found.add(at + ".text: 1~" + MAX_TEXT + "자");
             }
@@ -190,7 +200,7 @@ public record AskContent(int version, List<Question> questions, List<List<String
                 } else if (!labels.add(option.label())) {
                     found.add(at + ".options[" + index + "].label: 같은 이름이 있다");
                 }
-                if (option.description() != null && option.description().length() > MAX_DESCRIPTION) {
+                if (!saving.contains(index) && option.description() != null && option.description().length() > MAX_DESCRIPTION) {
                     found.add(at + ".options[" + index + "].description: " + MAX_DESCRIPTION + "자 이하");
                 }
             }
