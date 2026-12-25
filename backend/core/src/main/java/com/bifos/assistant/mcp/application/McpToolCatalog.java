@@ -109,8 +109,8 @@ public class McpToolCatalog {
 
     /** 아직 등록부로 옮기지 않은 도구다. 등록부의 도구가 사이에 들어가는 곳에서 묶음을 나눈다. */
     private List<KeptBlock> declarations(DelegationProperties delegation) {
-        return List.of(new KeptBlock(20, joined(
-            List.of(McpToolService.artifactWriteDeclaration(), McpToolService.agentListDeclaration()),
+        return List.of(new KeptBlock(30, joined(
+            List.of(McpToolService.agentListDeclaration()),
             McpWorkTools.declarations(delegation),
             keptHere(AgentExecution.LAST_CHOICE_INTAKE ? purchaseTools() : List.of()))),
             new KeptBlock(110, joined(

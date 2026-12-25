@@ -91,27 +91,6 @@ public final class McpDtos {
         }
     }
 
-    public record ArtifactWriteArguments(
-        String conversationId, String path, String content, String sourceUrl, String title, String description) {
-        /** JSON의 snake_case 이름을 Java record의 이름으로 바꾼다. 선택 인자의 {@code null} 은 없는 것으로 본다. */
-        static ArtifactWriteArguments from(JsonNode arguments) {
-            JsonNode conversation = arguments.get("conversation_id");
-            return new ArtifactWriteArguments(
-                conversation == null || !conversation.isTextual() ? "" : conversation.asString(),
-                arguments.get("path").asString(),
-                optional(arguments, "content"),
-                optional(arguments, "source_url"),
-                optional(arguments, "title"),
-                optional(arguments, "description"));
-        }
-
-
-        private static String optional(JsonNode arguments, String name) {
-            JsonNode value = arguments.get(name);
-            return value == null || value.isNull() ? null : value.asString();
-        }
-    }
-
     /** 도구 판정의 답이다. 모양은 플러그인 정책 판정과 같다(ADR-20261105 / event-watch). */
     public record ToolGuardResponse(String decision, String message) {
         public static ToolGuardResponse allow() {

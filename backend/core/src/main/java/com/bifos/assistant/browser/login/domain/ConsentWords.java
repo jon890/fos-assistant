@@ -25,9 +25,9 @@ public final class ConsentWords {
     private static final String CLOSING = "+";
     /**
      * 닫는 말이 있어도 다른 일을 함께 하겠다는 글이다("이벤트 참여하고 닫기", "쿠폰 다운로드 후 닫기", "Accept offers and close"). 하는 일의 낱말은 끝이 없어 두 일을
-     * 이어 주는 말로 가린다. "광고", "최고" 의 "고" 는 이어 주는 말이 아니다.
+     * 이어 주는 말로 가린다. "광고", "최고", "보지 않고 닫기" 의 "고" 는 다른 일을 잇는 말이 아니다.
      */
-    private static final Pattern ANOTHER_ACT = Pattern.compile("(?<![광최])고(\\s|닫|다시|보지|오늘)|[후뒤]에?(\\s|닫)|다음\\s|면서|며\\s|및\\s|받|참여|\\b(and|then)\\b|&|\\+", Pattern.CASE_INSENSITIVE);
+    private static final Pattern ANOTHER_ACT = Pattern.compile("(?<![광최])(?!(?<=않)고\\s*(창\\s*)?닫)고(\\s|닫|다시|보지|오늘)|[후뒤]에?(\\s|닫)|다음\\s|면서|며\\s|및\\s|받|참여|\\b(and|then)\\b|&|\\+", Pattern.CASE_INSENSITIVE);
     private static final List<String> LINES = load();
     private static final List<String> BESIDES_NOTICE = LINES.stream().filter(line -> !line.startsWith(NOTICE) && !line.startsWith(CLOSING)).toList();
     private static final List<String> NOTICES = marked(NOTICE);
