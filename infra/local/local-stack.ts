@@ -721,29 +721,177 @@ export function upTouchesBackend(services: string[]): boolean {
   );
 }
 
-/** 플러그인 묶음 이미지에서 설치본을 꺼내 데이터 자리에 둔다. 목록은 대시보드 plugin 이 이 폴더에서 스스로 만든다. */
-function installConnectors(image: string): void {
-  const marker = join(PATHS.connectors, ".image");
-  if (existsSync(marker) && readFileSync(marker, "utf-8") === image) return;
-  const staging = mkdtempSync(join(tmpdir(), "fos-local-connectors-"));
-  const id = sh("docker", ["create", image, "/none"]);
+/** 가짜 시세가 토스증권 플러그인의 선언에서 가져다 쓰는 읽기 도구다. 계좌와 주문 도구는 없다. */
+const FAKE_QUOTE_TOOLS = [
+  "get_quotes",
+  "get_candles",
+  "get_sector_rankings",
+  "get_sector",
+  "get_sector_stocks",
+];
+
+/**
+ * 가짜 플러그인마다의 선언이다. 도구의 이름과 설명을 실제 선언에서 가져와 모델이 실제 연결에서와 같은 도구를 보게 한다.
+ * 워크벤치는 실제와 같은 id 를 쓴다. 시세는 실제 토스증권 연결을 가리지 않게 id 를 따로 둔다.
+ */
+export function fakePluginDeclarations(): Record<
+  string,
+  Record<string, unknown>
+> {
+  const declaration = (path: string) =>
+    JSON.parse(readFileSync(join(ROOT, path), "utf-8")) as Record<
+      string,
+      unknown
+    >;
+  // 헤더는 원격 서버에 보내는 것이라 로컬 서버의 선언에 두지 않는다
+  const { headers: _headers, ...workbench } = declaration(
+    "hermes/plugins/dashboard-profile-api/tests/fixtures/valuation-ontology/assistant.json",
+  );
+  const tools = declaration("connectors/tossinvest/assistant.json")
+    .tools as Record<string, unknown>;
+  return {
+    "valuation-ontology": {
+      ...workbench,
+      title: "금융 워크벤치(로컬 가짜)",
+    },
+    // 모델에게 보이는 이름에 "가짜" 를 넣지 않는다. 시세의 출처를 서비스 이름으로 적는지 보려는 것이다
+    "gasang-securities": {
+      schema: 2,
+      id: "gasang-securities",
+      title: "가상증권 시세",
+      description:
+        "종목과 섹터의 시세를 읽습니다. 계좌와 주문은 다루지 않습니다.",
+      link: "https://github.com/jon890/fos-assistant",
+      link_kind: "project",
+      fields: [
+        {
+          key: "key",
+          env: "GASANG_SECURITIES_KEY",
+          label: "자리표시 값",
+          description: "가짜 서버는 값을 보지 않습니다.",
+          secret: true,
+          required: true,
+        },
+      ],
+      verify: { tool: "get_sector_rankings" },
+      default_tool_policy: "deny",
+      tools: Object.fromEntries(
+        FAKE_QUOTE_TOOLS.map((name) => [name, tools[name]]),
+      ),
+      errors: {
+        INVALID_INPUT: { category: "invalid_input", recovery: "fix_input" },
+        UNAVAILABLE: { category: "unavailable", recovery: "retry_later" },
+      },
+    },
+    // 실제 가계부 플러그인이 없어 선언도 여기서 짓는다
+    "gasang-ledger": {
+      schema: 2,
+      id: "gasang-ledger",
+      title: "가상 가계부",
+      description: "결제 내역을 가계부에 넣습니다.",
+      link: "https://github.com/jon890/fos-assistant",
+      link_kind: "project",
+      fields: [
+        {
+          key: "key",
+          env: "GASANG_LEDGER_KEY",
+          label: "자리표시 값",
+          description: "가짜 서버는 값을 보지 않습니다.",
+          secret: true,
+          required: true,
+        },
+      ],
+      verify: { tool: "get_ledger" },
+      default_tool_policy: "deny",
+      tools: {
+        get_ledger: {
+          risk: "READ",
+          title: "가계부 보기",
+          summary: "가계부의 이름과 통화를 읽어요.",
+          description: "내 가계부의 이름과 통화를 읽습니다.",
+        },
+        add_entries: {
+          risk: "WRITE",
+          approval: "required",
+          outbound: false,
+          conversation_grant: true,
+          title: "가계부에 넣기",
+          summary: "결제 내역을 내 가계부에 넣어요.",
+          description:
+            "결제 내역을 내 가계부에 넣습니다. 부탁받은 내역을 entries 하나에 모두 담아 한 번에 부릅니다. 항목마다 date(YYYY-MM-DD), store(가게 이름), amount(원, 정수)를 적습니다. 모르는 값을 지어내지 않습니다.",
+          arg_labels: { entries: "결제 내역" },
+        },
+      },
+      errors: {
+        INVALID_INPUT: { category: "invalid_input", recovery: "fix_input" },
+      },
+    },
+  };
+}
+
+/** 가짜 플러그인의 서버, 선언, 스킬을 한 폴더에 모으고 플러그인 id 를 돌려준다. */
+export function stageFakePlugins(staging: string): string[] {
+  cpSync(join(LOCAL_DIR, "fake-plugins"), staging, { recursive: true });
+  const declarations = fakePluginDeclarations();
+  for (const [id, declared] of Object.entries(declarations))
+    writeFileSync(
+      join(staging, id, "assistant.json"),
+      JSON.stringify(declared),
+    );
+  // 가짜 워크벤치가 제안이 원문을 옮겼는지 비교할 지어낸 글이다
+  for (const file of readdirSync(join(LOCAL_DIR, "fake-study-site")))
+    if (file.endsWith(".txt"))
+      cpSync(
+        join(LOCAL_DIR, "fake-study-site", file),
+        join(staging, "valuation-ontology/originals", file),
+      );
+  // 시세를 쓰는 지침은 사본을 두지 않고 원문을 설치해, 고친 글을 그대로 확인한다
+  cpSync(
+    join(ROOT, "connectors/tossinvest/skills/investment-study"),
+    join(staging, "gasang-securities/skills/investment-study"),
+    { recursive: true },
+  );
+  return Object.keys(declarations);
+}
+
+/**
+ * 플러그인 묶음 이미지의 설치본과 로컬에서만 쓰는 가짜 플러그인(infra/local/fake-plugins)을 데이터 자리에 둔다.
+ * 목록은 대시보드 plugin 이 이 폴더에서 스스로 만든다. 가짜까지 담은 표시가 달라지면 폴더를 비우고 다시 둔다.
+ * 가짜의 내용 해시를 돌려준다. compose 라벨에 넣어, 가짜만 바뀌어도 Hermes 를 다시 만들게 한다.
+ */
+function installConnectors(image: string): string {
+  const fakes = mkdtempSync(join(tmpdir(), "fos-local-plugins-"));
   try {
-    sh("docker", ["cp", `${id}:/bundle/.`, staging]);
+    stageFakePlugins(fakes);
+    const fakeTag = treeHash(fakes);
+    const marker = join(PATHS.connectors, ".image");
+    const installed = `${image} ${fakeTag}`;
+    if (existsSync(marker) && readFileSync(marker, "utf-8") === installed)
+      return fakeTag;
+    const staging = mkdtempSync(join(tmpdir(), "fos-local-connectors-"));
+    const id = sh("docker", ["create", image, "/none"]);
+    try {
+      sh("docker", ["cp", `${id}:/bundle/.`, staging]);
+    } finally {
+      tryRun("docker", ["rm", "-f", id]);
+    }
+    // Hermes 가 이 폴더를 바로 붙이고 있어 폴더 자체는 두고 안만 바꾼다. 묶음이 바뀌면 compose 가 Hermes 를 다시 만든다
+    mkdirSync(PATHS.connectors, { recursive: true });
+    for (const entry of readdirSync(PATHS.connectors))
+      rmSync(join(PATHS.connectors, entry), { recursive: true, force: true });
+    cpSync(join(staging, "hermes/connectors"), PATHS.connectors, {
+      recursive: true,
+    });
+    cpSync(fakes, PATHS.connectors, { recursive: true });
+    rmSync(staging, { recursive: true, force: true });
+    // 실행 공간은 플러그인 하위 폴더를 하나씩 붙여 지워진 옛 폴더를 계속 본다. 내려 두면 Hermes 가 다음 사용 때 다시 만든다.
+    // 작업 파일과 집은 데이터 자리에 붙인 것이라 남는다
+    removeSandboxContainers();
+    writeFileSync(marker, installed);
+    return fakeTag;
   } finally {
-    tryRun("docker", ["rm", "-f", id]);
+    rmSync(fakes, { recursive: true, force: true });
   }
-  // Hermes 가 이 폴더를 바로 붙이고 있어 폴더 자체는 두고 안만 바꾼다. 묶음이 바뀌면 compose 가 Hermes 를 다시 만든다
-  mkdirSync(PATHS.connectors, { recursive: true });
-  for (const entry of readdirSync(PATHS.connectors))
-    rmSync(join(PATHS.connectors, entry), { recursive: true, force: true });
-  cpSync(join(staging, "hermes/connectors"), PATHS.connectors, {
-    recursive: true,
-  });
-  rmSync(staging, { recursive: true, force: true });
-  // 실행 공간은 플러그인 하위 폴더를 하나씩 붙여 지워진 옛 폴더를 계속 본다. 내려 두면 Hermes 가 다음 사용 때 다시 만든다.
-  // 작업 파일과 집은 데이터 자리에 붙인 것이라 남는다
-  removeSandboxContainers();
-  writeFileSync(marker, image);
 }
 
 /** 대시보드 plugin 묶음을 만들어 Hermes 집의 plugin 자리에 둔다. MCP 주소는 망 안의 Control Plane 이다. */
@@ -1284,6 +1432,8 @@ function prepare(services: string[] = []): Record<string, string> {
     ]),
     QUALITY_BUNDLES_TAG: writeBundles(),
     HERMES_BUNDLE_TAG: installHermesBundle(),
+    // 묶음 이미지를 만든 뒤 installConnectors 가 채운다
+    FAKE_PLUGINS_TAG: "",
   };
   values.SANDBOX_POLICY = JSON.stringify(
     localSandboxPolicy(PATHS, values.SANDBOX_NETWORK, values.SANDBOX_IMAGE),
@@ -1317,7 +1467,8 @@ function prepare(services: string[] = []): Record<string, string> {
           );
       });
   }
-  installConnectors(images.connectors);
+  values.FAKE_PLUGINS_TAG = installConnectors(images.connectors);
+  writeComposeEnv(values);
   // Hermes 만 다시 만드는 up 은 jar 를 만들지도 지우지도 않는다. 다른 워크트리가 띄운 backend 의 jar 를 지우지 않게 한다
   if (upTouchesBackend(services)) buildBackendJar(values.BACKEND_SOURCE_TAG);
   return values;

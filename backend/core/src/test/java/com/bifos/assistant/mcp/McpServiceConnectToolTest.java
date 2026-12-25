@@ -129,6 +129,18 @@ class McpServiceConnectToolTest {
 
 
     @Test
+    @DisplayName("연결하는 도중 사람이 가져가면 화면을 이미 열었어도 맞는 글로 한 번만 멈춘 일을 적게 한다")
+    void takenWhileConnecting() {
+        Map<String, Object> held = McpToolService.jsonFailure(Map.of("status", "human_held"), ToolFailureText.alternative("human_held", "멈춘다"));
+        when(requests.connect(any(), anyLong(), anyString(), anyBoolean(), anyBoolean())).thenThrow(new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "held"));
+        when(access.humanHeld(caller, "서비스 연결을 마치지 못했다")).thenReturn(held);
+
+        assertThat(tool.connect(caller, new ServiceConnectRequest("https://timetreeapp.com/", false))).isSameAs(held);
+        verify(access).humanHeld(any(), anyString());
+    }
+
+
+    @Test
     @DisplayName("플러그인이 맡는 사이트면 브라우저를 열지 않고 그 플러그인의 연결 카드를 청한다")
     void ownedSiteGoesToPluginCard() {
         when(owners.owner(OWNER, "https://mail.google.com/mail/u/0/"))

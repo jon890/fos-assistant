@@ -196,8 +196,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             return paymentTabRefused("결제 화면을 이미 사람에게 넘겼다. 사람이 마칠 때까지 기다린다.");
         }
         return tabs.withScreenAccess(caller.browserKey(), () -> {
-            if (ready(caller).isPresent()) {
-                return paymentTabRefused("결제 인증 화면을 확인하지 못했다. 화면을 다시 읽고 다시 부른다.");
+            Optional<Map<String, Object>> stopped = ready(caller);
+            if (stopped.isPresent()) {
+                return new PaymentTabResult(null, null, stopped.get());
             }
             String expected = "current".equals(requested) ? null : requested;
             ScreenRead screen = handoffRead(caller, expected);
@@ -249,8 +250,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             return paymentTabRefused("방금 읽은 결제 화면을 확인하지 못했다. 사람이 연 대화에서 화면을 다시 읽고 같은 주문서인지 확인한다.");
         }
         return tabs.withScreenAccess(caller.browserKey(), () -> {
-            if (ready(caller).isPresent()) {
-                return paymentTabRefused("방금 읽은 결제 화면을 확인하지 못했다. 사람이 연 대화에서 화면을 다시 읽고 같은 주문서인지 확인한다.");
+            Optional<Map<String, Object>> stopped = ready(caller);
+            if (stopped.isPresent()) {
+                return new PaymentTabResult(null, null, stopped.get());
             }
             String expected = "current".equals(requested) ? null : requested;
             ScreenRead screen = handoffRead(caller, expected);
@@ -290,39 +292,42 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             // 이미 넘긴 탭이다. 사람이 쥐어 차례나 읽기가 막혀도 새 카드 없이 그 카드를 가리킨다
             return new ScreenTarget(tab.get(), null);
         }
-        ScreenTarget.Refusal refusal = checkScreen(caller, tab.get());
-        return refusal == null ? new ScreenTarget(tab.get(), null) : ScreenTarget.refused(refusal);
+        return checkScreen(caller, tab.get());
     }
 
 
     /**
      * 일반 화면 도구처럼 차례를 청한 뒤 지금 화면을 읽어 주문서나 결제 인증 화면인지 본다. 인증 화면은 구매를 맡긴 탭일 때만 결제 인증으로 본다. 차례가 아니면 넘기지 않는다. 다른 일의 화면을 자기 대화의 카드로
-     * 넘겨 그 일의 읽기와 조작까지 막지 않게 하려는 것이다. 결제 경계라 확인하지 못하면 막는 쪽으로 기운다. 준비 확인이 거절되거나 읽지 못하면 넘기지 않고
+     * 넘겨 그 일의 읽기와 조작까지 막지 않게 하려는 것이다. 결제 경계라 확인하지 못하면 막는 쪽으로 기운다. 준비 확인이 거절되면 그 답을 그대로 주고, 읽지 못하면 넘기지 않고
      * 화면을 다시 읽으라고 한다. 이미 넘긴 탭은 부르는 쪽이 이 확인 전에 그 카드를 가리킨다.
      */
-    private ScreenTarget.Refusal checkScreen(McpCaller caller, String tab) {
+    private ScreenTarget checkScreen(McpCaller caller, String tab) {
         try {
             return tabs.withScreenAccess(caller.browserKey(), () -> {
-                if (access.turn(caller).isPresent()) {
-                    return ScreenTarget.Refusal.OTHER_TURN;
-                }
-                if (ready(caller).isPresent()) {
-                    return ScreenTarget.Refusal.NO_TAB;
+                Optional<Map<String, Object>> stopped = ready(caller);
+                if (stopped.isPresent()) {
+                    // 차례를 청하다 멈춘 일을 적었을 수 있다. 다시 부르라고 답하지 않고 그 답을 그대로 준다
+                    return new ScreenTarget(null, null, stopped.get());
                 }
                 ScreenRead screen = handoffRead(caller, tab);
                 if (screen == null) {
-                    return checkDialog(caller, tab);
+                    return target(tab, checkDialog(caller, tab));
                 }
                 if (screen.read().paymentScreen()) {
-                    return ScreenTarget.Refusal.PAYMENT_SCREEN;
+                    return ScreenTarget.refused(ScreenTarget.Refusal.PAYMENT_SCREEN);
                 }
                 // 인증 칸은 결제와 무관한 본인 확인에도 뜬다. 누르기 경로와 같은 판정으로 그 실행의 구매 상태가 결제 인증이라 할 때만 막는다
-                return purchase.paymentAuthentication(caller, screen) ? ScreenTarget.Refusal.PAYMENT_AUTH : null;
+                return target(tab, purchase.paymentAuthentication(caller, screen) ? ScreenTarget.Refusal.PAYMENT_AUTH : null);
             });
         } catch (RuntimeException ex) {
             log.debug("넘길 화면을 읽지 못했다 kind={}", ex.getClass().getSimpleName());
-            return ScreenTarget.Refusal.NO_TAB;
+            return ScreenTarget.refused(ScreenTarget.Refusal.NO_TAB);
         }
+    }
+
+
+    private static ScreenTarget target(String tab, ScreenTarget.Refusal refusal) {
+        return refusal == null ? new ScreenTarget(tab, null) : ScreenTarget.refused(refusal);
     }
 
 
@@ -542,7 +547,11 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         }
         Map<String, Object> result = BrowserScreenTools.RULES.get(name).requiresWrite()
             ? refuseWrite(caller).orElseGet(() -> afterRetryWait(caller, action)) : afterRetryWait(caller, action);
-        return ACT.equals(name) || CLICK.equals(name) ? actPlan.withoutRepay(result, () -> purchase.checkingOrders(caller).isPresent()) : result;
+        if (!ACT.equals(name) && !CLICK.equals(name)) {
+            return result;
+        }
+        Map<String, Object> stopped = actPlan.takenOver(result, done -> humanHeld(caller, done));
+        return actPlan.withoutRepay(stopped, () -> purchase.checkingOrders(caller).isPresent());
     }
 
 
@@ -640,7 +649,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             var actLog = new PageActLog(runWorkLogs.of(caller.originExecution()), "browser:mcp:" + caller.executionId() + ":" + callKey);
             if (order != null) {
                 var outcome = purchase.submit(caller, view, steps, actLog, order,
-                    next -> readAfterAct(caller, sites.get(), next, new LinkedHashMap<>()));
+                    next -> readAfterAct(caller, sites.get(), next, new LinkedHashMap<>(), false));
                 return actPlan.purchaseResult(requests, caller, tabId, outcome);
             }
             // 결제 뒤 정리 중인 묶음의 넘긴 탭이면 팝업 거절 단추만 받는다. 결제 뒤 팝업은 주문서 주소에 남는 일이 많아 구매 탭 허락보다 앞에서 본다
@@ -656,7 +665,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 // 확인 창에서 멈췄으면 읽어도 같은 창에 막힌다. 끝낸 단계 수가 있는 조작의 결과를 그대로 돌려준다
                 if (outcome.nextTab() != null && !McpBrowserActPlan.DIALOG_OPEN.equals(outcome.body().get("status"))) {
                     Map<String, Object> afterFailure = new LinkedHashMap<>();
-                    ScreenRead after = readAfterAct(caller, sites.get(), outcome.nextTab(), afterFailure);
+                    ScreenRead after = readAfterAct(caller, sites.get(), outcome.nextTab(), afterFailure, true);
                     if (after.read().status() != PageReadStatus.OK) {
                         return actPlan.actedButUnread(requests, caller, tabId, outcome, after, afterFailure);
                     }
@@ -676,7 +685,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             return actPlan.execute(acts, requests, caller, McpBrowserActPlan.request(read, tabId, steps, handoff, handoff && paymentHandoff, sheet), actLog, view,
                 cover -> purchase.shown(caller, cover));
         } catch (ApiException ex) {
-            return ex.code() == ErrorCode.BROWSER_HUMAN_HELD ? humanHeld(resources.text(BrowserToolText.DONE_NOT_DONE)) : unavailable();
+            return ex.code() == ErrorCode.BROWSER_HUMAN_HELD ? humanHeld(caller, resources.text(BrowserToolText.DONE_NOT_DONE)) : unavailable();
         } catch (RuntimeException ex) {
             log.warn("browser page act tool failed executionId={} kind={} {}", caller.executionId(), ex.getClass().getSimpleName(), CdpFailure.describe(ex));
             boolean repeated = access.cdpFailed(caller, ex);
@@ -716,14 +725,16 @@ public class McpBrowserTabTools implements BrowserClickReplies {
      * 조작한 뒤의 화면을 읽는다. 읽지 못해도 그 사이 만난 창은 담아 돌려준다. 결제가 안 된 까닭이 그 글에만 있을 수 있다. 플러그인이 맡는 사이트의 화면이면 창의
      * 글도 버린다.
      *
+     * @param told {@code failure} 를 도구의 답으로 돌려주는가. 버리면 사람이 가져간 때 멈춘 일을 적지 않는다({@link #unlessTaken})
      * @return 읽지 못했으면 상태가 {@code OK} 가 아니고 {@code failure} 에 도구 결과가 있다
      */
-    private ScreenRead readAfterAct(McpCaller caller, List<OwnedSite> sites, String expectedTab, Map<String, Object> failure) {
+    private ScreenRead readAfterAct(McpCaller caller, List<OwnedSite> sites, String expectedTab, Map<String, Object> failure, boolean told) {
         AtomicReference<ScreenRead> met = new AtomicReference<>();
-        ScreenRead screen = accept(caller, sites, expectedTab, failure, false, null, () -> {
+        Supplier<ScreenRead> reading = () -> {
             met.set(tabs.read(caller.browserKey(), caller.browserTabScope(), sites));
             return met.get();
-        });
+        };
+        ScreenRead screen = accept(caller, sites, expectedTab, failure, false, null, told ? reading : () -> unlessTaken(reading));
         if (screen != null) {
             return screen;
         }
@@ -741,10 +752,26 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     /** 사람에게 넘기기 전에 지금 화면을 확인한다. 떠 있는 알림창은 닫지 않고 사람이 보게 남긴다. 그때는 읽지 못해 {@code null} 이다. */
     private ScreenRead handoffRead(McpCaller caller, String expectedTab) {
         Optional<List<OwnedSite>> sites = ownedSites.sites(caller);
-        return sites.isEmpty() ? null : accept(caller, sites.get(), expectedTab, new LinkedHashMap<>(), false, null, () -> {
+        return sites.isEmpty() ? null : accept(caller, sites.get(), expectedTab, new LinkedHashMap<>(), false, null, () -> unlessTaken(() -> {
             ScreenRead screen = tabs.readLeavingAlerts(caller.browserKey(), caller.browserTabScope(), sites.get());
             return expectedTab == null ? assignedRead(caller, screen, sites.get()) : screen;
-        });
+        }));
+    }
+
+
+    /**
+     * 실패를 도구의 답으로 돌려주지 않는 읽기다. 읽는 도중 사람이 가져갔으면 읽지 못한 화면으로만 보고 멈춘 일을 적지 않는다. 비서가 멈추라는 답을 받지 못해 계속
+     * 도는데 카드가 있으면 돌려줄 때 이어 가는 답이 하나 더 열린다. 아직 돌려주지 않았으면 비서의 다음 도구가 차례를 청하며 적는다.
+     */
+    private static ScreenRead unlessTaken(Supplier<ScreenRead> reading) {
+        try {
+            return reading.get();
+        } catch (ApiException ex) {
+            if (ex.code() != ErrorCode.BROWSER_HUMAN_HELD) {
+                throw ex;
+            }
+            return ScreenRead.failed(PageReadStatus.PAGE_CHANGED);
+        }
     }
 
 
@@ -773,7 +800,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             screen = reading.get();
         } catch (ApiException ex) {
             log.info("browser page read tool stopped executionId={} kind={}", caller.executionId(), ex.code());
-            failure.putAll(ex.code() == ErrorCode.BROWSER_HUMAN_HELD ? humanHeld(resources.text(BrowserToolText.DONE_NOT_READ)) : unavailable());
+            failure.putAll(ex.code() == ErrorCode.BROWSER_HUMAN_HELD ? humanHeld(caller, resources.text(BrowserToolText.DONE_NOT_READ)) : unavailable());
             return null;
         } catch (RuntimeException ex) {
             log.warn("browser page read tool failed executionId={} kind={} {}", caller.executionId(), ex.getClass().getSimpleName(), CdpFailure.describe(ex));
@@ -970,7 +997,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 return startFailure(caller, ex.code(), true, serviceId);
             }
             if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD) {
-                return humanHeld(resources.text(BrowserToolText.DONE_NOT_OPENED));
+                return humanHeld(caller, resources.text(BrowserToolText.DONE_NOT_OPENED));
             }
             log.warn("browser tab open tool failed executionId={} kind={}", caller.executionId(), ex.code());
             return unavailable();
@@ -1071,8 +1098,8 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
 
     @Override
-    public Map<String, Object> humanHeld(String done) {
-        return actPlan.humanHeld(done);
+    public Map<String, Object> humanHeld(McpCaller caller, String done) {
+        return access.humanHeld(caller, done);
     }
 
 

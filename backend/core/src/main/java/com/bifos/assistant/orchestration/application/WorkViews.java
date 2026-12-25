@@ -133,7 +133,7 @@ public class WorkViews {
                 texts.title(row),
                 report(row).filter(found -> row.status() != SubtaskStatus.SUCCEEDED || !Boolean.FALSE.equals(found.achieved())
                     || Objects.equals(found.executionId(), row.resultExecutionId())).orElse(null),
-                row.startRequestedAt(), row.movedAt(), row.startFailurePending()))
+                row.movedAt(), row.startFailurePending()))
             .toList();
     }
 
@@ -182,7 +182,7 @@ public class WorkViews {
         Map<Long, List<DelegatedSubtask>> works = subtasks.findByConversationIdAndWorkFinishedAtIsNullAndWorkStoppedAtIsNull(conversationId)
             .stream()
             .filter(row -> owned(row, userId, conversationId))
-            .filter(row -> row.status() != SubtaskStatus.PLANNED || !WorkPlan.expired(row.plannedAt(), row.startRequestedAt(), now))
+            .filter(row -> row.status() != SubtaskStatus.PLANNED || !WorkPlan.expired(row.plannedAt(), now))
             .sorted(Comparator.comparing(DelegatedSubtask::workId).thenComparing(DelegatedSubtask::seq))
             .collect(Collectors.groupingBy(DelegatedSubtask::workId, LinkedHashMap::new, Collectors.toList()));
         return works.values().stream().map(rows -> lines(rows, 0)).toList();

@@ -1347,7 +1347,9 @@ test(
           assert.equal(cut.ok, false);
           assert.notEqual(cut.code, "dialog_open");
           assert.ok(!JSON.stringify(cut).includes(PRIVATE));
-          await loaded("느린 상품");
+          // 못 열었다고 알린 이동은 끊겨 뒤늦게 열리지 않고, 앞 화면이 바로 답한다
+          await pause(500);
+          assert.match(await texts(), /느린 링크/);
           await live.shown(tab);
         }
       },
