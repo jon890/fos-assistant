@@ -414,14 +414,13 @@ class FollowUpStartTest {
     }
 
 
-    @ParameterizedTest
-    @ValueSource(strings = {"DONE", "DONE_UNCONFIRMED"})
-    @DisplayName("로그인 뒤나 로그인을 확인하지 못한 채 이어서 하라고 한 뒤 서버가 이어 간 실행이 돌거나 다시 카드를 띄웠으면 보내지 않고, 관계없는 질문이 띄운 카드는 막지 않는다")
-    void followsContinuationAfterLogin(String outcome) {
+    @Test
+    @DisplayName("로그인 뒤 서버가 이어 간 실행이 돌거나 그 실행이 다시 카드를 띄웠으면 보내지 않고, 그 뒤의 관계없는 질문이 띄운 카드는 막지 않는다")
+    void followsContinuationAfterLogin() {
         UUID id = startable();
         AgentExecution run = startedRun(id);
         Instant closedAt = Instant.now();
-        fixture.handoff(run, closedAt, closedAt, outcome);
+        fixture.handoff(run, closedAt, closedAt, "DONE");
         AgentExecution continued = fixture.root(owner, agent, room, closedAt.plusMillis(5), null, ExecutionStatus.RUNNING);
         ask(continued, sent().getLast());
 
@@ -452,6 +451,26 @@ class FollowUpStartTest {
 
         assertThat(starts.start(owner, id).started()).as("결과 답이 다시 맡긴 일").isFalse();
         end(again, "STOPPED");
+        assertThat(starts.start(owner, id).started()).isTrue();
+        awaitSent(2);
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {"DONE", "DONE_UNCONFIRMED"})
+    @DisplayName("결과를 전한 답의 로그인 카드를 마치거나 확인하지 못한 채 이어 간 실행이 돌면 보내지 않고, 끝나면 다시 시작한다")
+    void followsContinuationOfDeliveredAnswer(String outcome) {
+        UUID id = startable();
+        AgentExecution run = startedRun(id);
+        Long failed = work(run, "FAILED", Instant.now().minusSeconds(120));
+        AgentExecution answer = fixture.root(owner, agent, room, Instant.now(), Instant.now(), ExecutionStatus.SUCCEEDED);
+        delivered(failed, answer);
+        Instant closedAt = Instant.now();
+        fixture.handoff(answer, closedAt, closedAt, outcome);
+        AgentExecution continued = fixture.root(owner, agent, room, closedAt.plusMillis(5), null, ExecutionStatus.RUNNING);
+
+        assertThat(starts.start(owner, id).started()).as("질문이 붙지 않은 이어 간 실행이 돈다").isFalse();
+        finish(continued);
         assertThat(starts.start(owner, id).started()).isTrue();
         awaitSent(2);
     }

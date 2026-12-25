@@ -13,8 +13,9 @@ public final class HiddenCharacters {
     private static final int ZERO_WIDTH_JOINER = 0x200D;
     private static final int TEXT_STYLE = 0xFE0E;
     private static final int EMOJI_STYLE = 0xFE0F;
-    /** 유니코드 분류는 글자나 결합 문자이지만 아무것도 그리지 않는 문자다. 결합 자소 이음, 한글 채움 문자, 점자 빈칸이다. */
-    private static final Set<Integer> BLANKS = Set.of(0x034F, 0x115F, 0x1160, 0x17B4, 0x17B5, 0x2800, 0x3164, 0xFFA0);
+    /** 유니코드 분류는 글자나 결합 문자이지만 아무것도 그리지 않는 문자다. 결합 자소 이음, 한글 채움 문자, 점자 빈칸, 옛 문자의 빈자리다. */
+    private static final Set<Integer> BLANKS = Set.of(0x034F, 0x115F, 0x1160, 0x17B4, 0x17B5, 0x2800, 0x3164, 0xFFA0, 0x13441, 0x13442, 0x16FE4,
+        0x1D159);
 
 
     /** 줄바꿈과 탭은 받는다. 이모지의 모양을 정하거나 잇는 문자는 이모지에 붙은 자리에서만 받는다. */
