@@ -1,7 +1,6 @@
 package com.bifos.assistant.connector.connection.application.dto;
 
 import com.bifos.assistant.connector.connection.domain.ConnectionAuth;
-import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.connector.connection.domain.ListedTools;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
@@ -55,7 +54,7 @@ public record ConnectionSnapshot(
     }
 
 
-    public static ConnectionSnapshot from(ConnectorConnection connection, List<ConnectorBinding> bindings, Instant now) {
+    public static ConnectionSnapshot from(ConnectorConnection connection, List<BoundAgentSummary> bindings) {
         ListedTools listed = connection.listedTools();
         return new ConnectionSnapshot(
             connection.connectorId(),
@@ -64,7 +63,7 @@ public record ConnectionSnapshot(
             connection.fields().values(),
             connection.checkedAt(),
             connection.lastUsedAt(),
-            bindings.stream().map(binding -> BoundAgentSummary.from(binding, now)).toList(),
+            bindings,
             connection.undeclaredTools(),
             listed == null ? null : listed.tools().size(),
             listed == null ? null : listed.readOnlyCount(),

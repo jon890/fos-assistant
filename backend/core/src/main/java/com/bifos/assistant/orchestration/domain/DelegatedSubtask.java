@@ -225,7 +225,7 @@ public class DelegatedSubtask extends CreatedAtEntity {
     @Column(name = "planned_at", updatable = false)
     private Instant plannedAt;
 
-    /** 서버가 계획의 시작 요청을 적은 시각이다. 로그인을 먼저 볼 계획은 시작하기 전까지 「시작 중」 이다. */
+    /** 계획을 시작해 대기열에 넣은 시각이다. */
     @Column(name = "start_requested_at", updatable = false)
     private Instant startRequestedAt;
 
