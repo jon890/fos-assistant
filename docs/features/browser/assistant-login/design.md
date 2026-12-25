@@ -677,7 +677,7 @@ flowchart TB
 | --- | --- | --- | --- | --- | --- |
 | 판단을 카드로 | `JudgedCards` 약 470줄 | 판단 하나를 카드 모양과 단추로 바꾼다 | 기록, 탭, 판단 결과, 화면을 보고 만든 바탕 카드 | `LoginCardState` | 단계마다 보일 칸과 글, 단추 번호를 붙이는 법 |
 | 스스로 누르기 | `LoginAutoPress` 약 300줄 | 서버가 눌러도 되는지 확인하고 누른다. 유지 선택도 켠다 | 기록, 탭, 판단 결과 | `AutoPressResult`, `KeepPress` | 누르지 않는 까닭의 목록, 같은 단추와 인증 요청을 한 번만 누르는 기록 |
-| 화면이 어느 서비스인가 | `ProviderScreens` 약 160줄 | 판단과 주소로 제공자 화면, 돌아온 화면, 확인하지 못한 화면을 가른다 | 기록의 `ProviderStage`, 탭, 판단 결과 | 판정마다 참과 거짓 | 간편 로그인의 단계를 이끄는 코드 |
+| 화면이 어느 서비스인가 | `ProviderScreens` 약 160줄 | 판단과 주소로 제공자 화면, 돌아온 화면, 확인하지 못한 화면을 가른다 | 기록의 `ProviderStage`, 탭, 판단 결과 | 화면의 판정. 기록은 고치지 않는다 | 간편 로그인의 단계를 이끄는 코드 |
 | 받은 값 | `ReceivedLogins` 약 630줄 | 사이트마다 받은 값과 사이트의 답을 갖는다. 만료와 지우기도 여기서만 한다 | 사람이 낸 값, 원격 화면의 감지가 준 값, 사이트의 답, 저장해도 되는지의 답, 시각 | 저장할 묶음, 다시 넣을 값, 화면 글에서 가릴 값 | 값이 다섯 자리 가운데 어디에 있는지, 앞 값과 합치는 규칙, 지울 때 |
 | 끝과 저장 | `LoginSettlement` 약 360줄 | 끝을 본 기록의 저장 결과를 정한 뒤 끝을 적고 탭을 정리한다. 닫힘과 만료의 저장도 한다 | 기록, 끝난 까닭(판단이 끝을 봄, 원격 화면을 마침, 닫힘, 값의 만료) | 저장 결과와 끝난 카드 또는 다시 받는 카드 | 저장, 방식 기억, 저장 상태, 끝 표시, 값 지우기의 순서 |
 | 값 넣기의 차례 | `LoginSubmission` 약 560줄 | 첫 제출, 보통 제출, 거부된 값 다시 넣기를 한 순서로 돈다. 넣은 뒤 카드를 접고 펼친다 | 기록, `LoginValues`, 카드가 보이던 사이트 | 넣은 뒤의 카드 | 쥔 값과 새로 낸 값의 차이, 횟수를 세는 때, 넣지 않은 까닭을 적는 때 |
@@ -729,9 +729,19 @@ flowchart TB
 
 `LoginEntry` 는 모든 타입이 읽으므로 그림에서 뺐다. `LoginEntry` 는 `ReceivedLogins` 를 갖고, 나머지 타입은 부르지 않는다.
 
-옮길 때 조심할 자리는 다섯이다.
+옮길 때 조심할 자리는 여섯이다.
 
-- **카드를 만들다 화면을 누른다**: `LoginJudging.human` 은 승인 화면의 카드를 만들면서 `keep` 으로 유지 선택을 누른다. `rejected` 는 값을 저장 후보로 옮기고 `moving` 은 다시 판단하게 한다. `JudgedCards` 로 옮기기 전에 이 셋을 부르는 쪽인 `judgedState` 로 올린다. 누른 뒤에 카드를 만드는 순서는 그대로 둔다.
+- **카드를 만들다 상태를 바꾼다**: `JudgedCards` 로 옮기기 전에 아래 다섯을 부르는 쪽인 `judgedState` 로 올린다. 값을 저장할지에 영향을 주는 판단은 `JudgedCards` 에 남기지 않는다. 상태를 바꾼 뒤에 카드를 만드는 순서와, 바꾸는 조건은 그대로 둔다.
+  - `human` 은 승인 화면의 카드를 만들면서 `keep` 으로 유지 선택을 누른다.
+  - `human` 은 #2700 이 들어오면 두 번째 비밀번호 화면을 봤다는 `entry.secondPasswordSeen` 도 적는다. 로그인의 끝에서 값을 저장할지 정할 때 쓰는 표시다.
+  - `credentials` 는 낸 칸이 다시 보이면 `entry.wrong()` 이나 `entry.returnedInPlace()` 로 사이트의 답을 적는다. 보안문자만 묻고 먼저 돌아가는 길과 원격 화면을 연 뒤에는 적지 않는다.
+  - `rejected` 는 거부된 값을 저장 후보로 옮기거나 지운다.
+  - `moving` 은 그 판단을 버리고 다시 판단하게 한다.
+- **화면 판정이 단계 기록을 고친다**: 지금 `found`, `seen`, `judged` 는 판정하면서 `ProviderStage` 의 `found`, `returned`, `returnedSite`, `screenHost` 를 쓴다. `seen` 은 받은 값도 옮긴다. 나눈 뒤에는 쓰는 쪽을 이렇게 가른다.
+  - `ProviderScreens` 는 판정만 돌려준다.
+  - 단계 기록은 `ProviderStage` 의 메서드가 고친다.
+  - 돌아온 탭으로 값과 제출 감지를 옮기는 일은 `LoginEntry` 의 메서드 하나가 맡는다.
+  - 판정을 받은 `LoginJudging` 과 `ProviderSteps` 가 같은 메서드를 부른다. 판정, 기록, 다시 판단의 순서는 그대로 둔다.
 - **거부된 값의 가림**: `rejected` 는 사이트 글을 쥔 값으로 가린 뒤에 값을 지우고, 그다음 저장한 표시를 읽는다. 값을 먼저 지우면 글에 든 값을 가리지 못한다. `judgedState` 로 올릴 때도 글 만들기, 값 정리, 카드 만들기의 순서를 지킨다.
 - **끝 표시의 순서**: 잠금 없이 읽는 카드가 있어 `finished` 는 저장 결과를 적은 뒤에만 켠다. `LoginSettlement` 의 한 메서드 안에서만 켜게 한다.
 - **닫힘 표시의 순서**: `closed` 를 먼저 적고 기록을 뺀다. 뒤집으면 늦게 온 제출이 기록을 다시 만든다. `LoginRecords` 밖에서는 두 맵을 볼 수 없게 한다.
@@ -804,9 +814,9 @@ flowchart TB
 | 순서 | 하는 일 | 종류 | 기다릴 PR |
 | --- | --- | --- | --- |
 | 나누기 1 | 빈 곳의 테스트를 지금 코드에 더한다. 새 테스트 파일에만 쓴다 | 테스트만 | 없음 |
-| 나누기 2 | `JudgedCards` 를 뗀다. 먼저 `held` 를 `LoginEntry` 로 옮기고, 카드를 만들며 누르고 저장하는 셋을 부르는 쪽으로 올린다 | 옮기기 | 없음 |
+| 나누기 2 | `JudgedCards` 를 뗀다. 먼저 `held` 를 `LoginEntry` 로 옮기고, 카드를 만들며 상태를 바꾸는 다섯을 부르는 쪽으로 올린다 | 옮기기 | #2700 |
 | 나누기 3 | `LoginAutoPress` 를 뗀다 | 옮기기 | #2611 |
-| 나누기 4 | `ProviderScreens` 를 떼어 `LoginJudging` 이 `ProviderSteps` 를 부르지 않게 한다 | 옮기기 | #2611, #2700, #2711 |
+| 나누기 4 | 화면 판정과 단계 기록 고치기를 가른 뒤 `ProviderScreens` 를 떼어 `LoginJudging` 이 `ProviderSteps` 를 부르지 않게 한다 | 옮기기 | #2611, #2700, #2711 |
 | 나누기 5 | `ReceivedLogins` 를 `LoginEntry` 에서 뗀다. 장부의 단위 테스트를 함께 둔다 | 책임 하나 떼기 | #2700, #2711 |
 | 나누기 6 | `LoginSettlement` 로 끝과 저장을 모은다. `finish` 를 인자로 넘기던 것을 없앤다 | 책임 하나 떼기 | 나누기 5 |
 | 나누기 7 | `LoginSubmission` 으로 값 넣기의 차례를 모은다. `BrowserLogins` 가 자기를 넘기던 것을 없앤다 | 책임 하나 떼기 | 나누기 6 |
@@ -823,14 +833,15 @@ flowchart TB
 
 | PR | 고치는 자리 | 순서에 준 영향 |
 | --- | --- | --- |
-| #2700 금융 사이트 로그인 저장 | 저장 규칙의 파일 넷을 지우고 `LoginCards`, `LoginEntry`, `BrowserLogins` 의 저장 자리를 바꾼다. `LoginJudging` 은 판단 시작만, `ProviderSteps` 는 `fillAccount` 만 고친다 | 값과 저장을 떼는 나누기 5 부터 7 은 이 뒤다. 저장 테스트도 바뀌므로 위 표의 `LoginValueSavingTest` 이름은 그때 다시 맞춘다 |
+| #2700 금융 사이트 로그인 저장 | 저장 규칙의 파일 넷을 지우고 `LoginCards`, `LoginEntry`, `BrowserLogins` 의 저장 자리를 바꾼다. `LoginJudging` 은 판단 시작과 `human`, `ProviderSteps` 는 `fillAccount` 를 고친다 | `human` 을 옮기는 나누기 2 와, 값과 저장을 떼는 나누기 5 부터 7 은 이 뒤다. 저장 테스트도 바뀌므로 위 표의 `LoginValueSavingTest` 이름은 그때 다시 맞춘다 |
 | #2711 응답하지 않는 로그인 화면 | `LoginEntry.filling` 둘레, `BrowserLogins.viewTab` 과 `pressing`, `ProviderSteps` 의 탭 고르기 | 나누기 4 부터는 이 뒤다 |
 | #2611 부탁한 카드에서만 화면 열기 | `LoginJudging.autoBlock`, `ProviderSteps` 의 펼치기와 탭 고르기, `LoginEntry` 의 칸 | 나누기 3 과 4 는 이 뒤다 |
-| #2639, #2654, #2656, #2693 | `LoginJudging` 머리 주석 한 줄 | 부딪쳐도 한 줄이다 |
+| #2639, #2654, #2656 | `LoginJudging` 머리 주석 한 줄 | 부딪쳐도 한 줄이다 |
+| #2693 | 지금은 로그인 패키지의 변경이 없다 | 영향이 없다 |
 | #2712, #2734 | `LoginJudge`, `LoginSubmitWatch`, `ProviderWatch` | 나누는 다섯 파일을 고치지 않는다 |
 | #2732 | `SimpleAuthScreens` 와 그 값 | 나누는 다섯 파일을 고치지 않는다 |
 
-나누기 2 가 옮기는 카드 모양의 구간은 이 가운데 어느 PR 도 고치지 않는다. 그래서 세 PR 을 기다리지 않고 시작할 수 있다.
+기다리지 않고 시작할 수 있는 것은 새 테스트 파일만 더하는 나누기 1 뿐이다. 나누기 2 가 옮기는 `human` 을 #2700 이 고치므로, 나누기 2 는 #2700 이 머지된 뒤에 시작한다.
 
 #### 지우는 PR 과의 앞뒤
 
