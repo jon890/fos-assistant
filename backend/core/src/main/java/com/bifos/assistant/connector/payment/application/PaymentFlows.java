@@ -47,6 +47,7 @@ import com.bifos.assistant.connector.payment.infra.PaymentFlowCodec;
 import com.bifos.assistant.deploy.application.DeployIntake;
 import com.bifos.assistant.followup.application.PaymentFollowUps;
 import com.bifos.assistant.orchestration.application.SubtaskScheduler;
+import com.bifos.assistant.chat.nextturn.application.dto.SubtaskDelegationSettled;
 import com.bifos.assistant.orchestration.application.dto.StoppedSubtasks;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
@@ -82,6 +83,7 @@ import java.util.stream.Stream;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.event.EventListener;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -309,6 +311,18 @@ public class PaymentFlows implements PaymentFlowHooks {
     @PostConstruct
     void listenToTurnClose() {
         turns.addCloseListener(closed -> executor.submit(() -> wrapTurnEnded(closed.conversationId())));
+    }
+
+
+    /** 하위 작업의 실행은 turn 이 아니라 맡긴 실행으로 끝난다. 하위 작업의 상태를 저장한 뒤 정리의 끝을 판단한다. */
+    @EventListener
+    public void onSubtaskSettled(SubtaskDelegationSettled event) {
+        executor.submit(() -> {
+            Long subtaskId = subtaskExecutions.findSubtaskId(event.executionId());
+            if (subtaskId != null) {
+                wrapSubtaskEnded(subtaskId);
+            }
+        });
     }
 
 
@@ -1110,7 +1124,7 @@ public class PaymentFlows implements PaymentFlowHooks {
                 seal(locked.first(), flow.withPhase(PaymentPhase.WRAPPING), now);
                 // 인증 넘기기는 확정 단추를 먼저 본다. 승인 카드가 없는 결제는 이 길이 없다
                 after[0] = flow.kind() == PaymentKind.AUTH && flow.attemptActionId() != null ? () -> confirmThenWrap(rootId)
-                    : () -> continuations.wrapUp(rootId);
+                    : () -> wrapUp(rootId);
             } else {
                 after[0] = startLookup(locked, PaymentEntry.FINISH, now);
             }
@@ -1217,7 +1231,7 @@ public class PaymentFlows implements PaymentFlowHooks {
             boolean authenticating = locked.flow().attemptActionId() != null
                 && actions.findByIdForUpdate(locked.flow().attemptActionId()).map(PaymentFlows::waitingAuthentication).orElse(false);
             // 판단 사이에 수명 일정이 승인 줄을 끝냈으면 누르지 않고 내역 읽기의 대비 길로 간다
-            after[0] = authenticating ? () -> continuations.wrapUp(rootId) : startLookup(locked, PaymentEntry.FINISH, clock.instant());
+            after[0] = authenticating ? () -> wrapUp(rootId) : startLookup(locked, PaymentEntry.FINISH, clock.instant());
         });
         if (after[0] != null) {
             after[0].run();
@@ -1243,7 +1257,7 @@ public class PaymentFlows implements PaymentFlowHooks {
             if (completed) {
                 close(locked, true, now);
             } else if (continueIfActive && judgement.screen() == PaymentJudgement.Screen.ACTIVE) {
-                after[0] = () -> continuations.wrapUp(rootId);
+                after[0] = () -> wrapUp(rootId);
             } else {
                 after[0] = startLookup(locked, PaymentEntry.FINISH, now);
             }
@@ -1283,6 +1297,41 @@ public class PaymentFlows implements PaymentFlowHooks {
             // 다시 판단하지 못하면 시간 제한 일정이 결과 모름으로 닫는다
             log.warn("결제 뒤 정리의 끝을 판단하지 못했다 conversationId={} kind={}", conversationId, ex.getClass().getSimpleName());
         }
+    }
+
+
+    /**
+     * 멈춘 하위 작업에서 정리를 시킨 실행이 이미 끝난 묶음의 화면을 한 번 더 판단해 완료나 내역 읽기로 간다. 정리 글은 한 번만 주므로({@link PaymentContinuations#of})
+     * 여기서 넘어가지 않으면 시간 제한까지 멈춘다. 확정 단추의 차례를 기다리는 묶음은 그 차례가 끝난 뒤 다시 본다.
+     */
+    private void wrapSubtaskEnded(Long subtaskId) {
+        try {
+            if (subtasks.findById(subtaskId).filter(row -> row.status() == SubtaskStatus.PAUSED).isEmpty()) {
+                return;
+            }
+            for (ConnectorAction first : actions.findPaymentRootsOfSubtask(subtaskId)) {
+                Long rootId = first.id();
+                Screen screen = confirmWaiting.contains(rootId) || !continuations.wrapDelivered(subtaskId, first) ? null : wrappingScreen(rootId).orElse(null);
+                if (screen == null) {
+                    continue;
+                }
+                wrapJudged(rootId, screens.judge(screen.browserKey(), screen.originExecutionId(), screen.tab(), screen.handedAt(), screen.order()), false);
+                if (peek(rootId).filter(found -> found.flow().phase().ended()).isPresent()) {
+                    // 화면으로 완료를 확인해 내역 읽기를 시키지 않는다. 멈춘 하위 작업을 깨워 마무리하게 한다
+                    continuations.wake(rootId);
+                }
+            }
+        } catch (RuntimeException ex) {
+            // 다시 판단하지 못하면 시간 제한 일정이 결과 모름으로 닫는다
+            log.warn("하위 작업의 결제 뒤 정리의 끝을 판단하지 못했다 subtaskId={} kind={}", subtaskId, ex.getClass().getSimpleName());
+        }
+    }
+
+
+    /** 비서에게 팝업 정리를 시킨다. 확정 단추를 기다리는 사이 하위 작업이 정리를 이미 돌았으면 다시 시키지 않고 바로 화면을 판단한다. */
+    private void wrapUp(Long rootId) {
+        continuations.wrapUp(rootId);
+        peek(rootId).map(found -> found.flow().scope().subtaskId()).ifPresent(this::wrapSubtaskEnded);
     }
 
 

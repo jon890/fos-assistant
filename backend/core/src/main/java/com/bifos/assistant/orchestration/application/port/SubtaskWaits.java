@@ -57,6 +57,13 @@ public interface SubtaskWaits {
 
 
     /**
+     * {@code since} 뒤에 넘기거나 제출한 결제 가운데 완료를 확인한 결제의 사실이다. 결제를 확인한 실행 뒤에 다른 일을 더 하면 마지막 답에 그 사실이 빠질 수 있어 끝난 하위 작업의 결과에
+     * 서버가 따로 넣는다.
+     */
+    Optional<String> confirmedPayment(Long subtaskId, Instant since);
+
+
+    /**
      * 그만두기의 트랜잭션 안에서 사용자 행과 그 하위 작업들의 승인 줄을 잠그고, 승인한 실행({@code EXECUTING})이 있으면 아무것도 바꾸지 않고 참을 준다. 없으면
      * {@code PENDING} 승인을 {@code task_stopped} 로 거절한다. 승인과 이어 가기가 같은 순서(사용자 행, 승인 줄)로 잠그므로 확인과 그만두기 사이에 결제가
      * 시작하지 않는다(rule-68).

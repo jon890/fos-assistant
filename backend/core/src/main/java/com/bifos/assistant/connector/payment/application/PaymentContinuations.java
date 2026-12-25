@@ -13,6 +13,8 @@ import com.bifos.assistant.connector.payment.domain.PaymentOrderReport;
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
 import com.bifos.assistant.connector.payment.infra.PaymentFlowCodec;
 import com.bifos.assistant.orchestration.application.SubtaskScheduler;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.user.infra.AppUserRepository;
@@ -56,6 +58,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     private final HandoffLoginContinuation conversations;
     private final SubtaskScheduler subtasks;
     private final BackgroundTasks tasks;
+    private final SubtaskExecutionRepository subtaskExecutions;
 
 
     @Override
@@ -142,6 +145,9 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
             // 할 일로 내린 묶음은 할 일이 닫히거나 "지금 하기" 를 누를 때까지 하위 작업을 끝내지 않고 붙잡는다(설계 「다시 알림 시계와 할 일로 내리기(REQ7, REQ8, PR2)」)
             if (flow.phase() == PaymentPhase.CHECKING || flow.phase() == PaymentPhase.RESUBMITTING || flow.phase() == PaymentPhase.DEFERRED) {
                 busy = true;
+            } else if (flow.phase() == PaymentPhase.WRAPPING && wrapDelivered(subtaskId, first)) {
+                // 정리는 한 번만 시킨다. 그 실행이 끝나면 서버가 화면을 판단해 완료나 내역 읽기로 넘긴다
+                busy = true;
             } else if (flow.kind() == PaymentKind.LAST_CHOICE && flow.phase() == PaymentPhase.REAPPROVING
                 && choices.freshSelection(subtaskId, first.id()).isPresent()) {
                 // 새 카드가 붙으면 해당 카드의 사람 대기와 재개 입력을 따른다.
@@ -151,6 +157,13 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
             }
         }
         return roots.isEmpty() ? Optional.empty() : Optional.of(new State(roots, busy, input));
+    }
+
+
+    /** 정리를 시작한 뒤에 시작한 그 하위 작업의 실행이 이미 성공으로 끝났는가. 실패한 실행은 지금처럼 하위 작업의 실패가 끝을 정한다. */
+    boolean wrapDelivered(Long subtaskId, ConnectorAction first) {
+        AgentExecution last = subtaskExecutions.findLastSucceededOwn(subtaskId);
+        return last != null && last.startedAt() != null && first.paymentWaitSince() != null && last.startedAt().isAfter(first.paymentWaitSince());
     }
 
 
@@ -176,6 +189,28 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
             codec.open(first).flatMap(flow -> Reason.of(flow.stoppedAt(), flow, endedText(flow))).filter(reason -> since == null || !reason.at().isBefore(since)).ifPresent(reasons::add);
         }
         return joined(reasons);
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<String> confirmedPayment(Long subtaskId, Instant since) {
+        List<Reason> reasons = new ArrayList<>();
+        for (ConnectorAction first : actions.findPaymentRootsOfSubtask(subtaskId)) {
+            codec.open(first).flatMap(flow -> Reason.of(flow.orderSince(), flow, confirmedText(flow))).filter(reason -> since == null || !reason.at().isBefore(since))
+                .ifPresent(reasons::add);
+        }
+        return joined(reasons);
+    }
+
+
+    /** 서버가 완료를 확인한 결제의 사실이다. 확인하지 못했으면 null 이다. */
+    private static String confirmedText(PaymentFlow flow) {
+        return switch (flow.phase()) {
+            case DONE -> PaymentFlows.REPORT_DONE + " 다시 결제하거나 구매하지 않는다.";
+            case PAYMENT_CONFIRMED -> PaymentFlows.PAYMENT_CONFIRMED_RESULT;
+            default -> null;
+        };
     }
 
 
