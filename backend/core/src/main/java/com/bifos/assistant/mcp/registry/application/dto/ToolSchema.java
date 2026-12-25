@@ -10,6 +10,6 @@ import lombok.Builder;
 @Builder
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record ToolSchema(
-    String type, String description, @JsonProperty("enum") List<String> values, Integer minLength, Integer maxLength,
+    String type, String description, @JsonProperty("enum") List<String> values, Integer minLength, Integer maxLength, Long minimum,
     ToolSchema items, Integer maxItems, Map<String, ToolSchema> properties, List<String> required, Boolean additionalProperties) {
 }

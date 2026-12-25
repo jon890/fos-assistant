@@ -29,8 +29,16 @@ public @interface ToolField {
     int maxLength() default 0;
 
 
+    /** 정수의 가장 작은 값이다. 기본값이면 한도가 없고 스키마에 넣지 않는다. */
+    long min() default Long.MIN_VALUE;
+
+
     /** 목록의 가장 많은 개수다. 0 이면 한도가 없다. */
     int maxItems() default 0;
+
+
+    /** enum 칸의 글자를 대소문자를 가리지 않고 받을까. 스키마에는 enum 의 글자만 나온다. */
+    boolean ignoreCase() default false;
 
 
     /** 빈 글을 주지 않은 것으로 볼까. 아니면 빈 글은 인자 오류다. 필수가 아닌 칸에만 쓴다. */

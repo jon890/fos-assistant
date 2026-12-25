@@ -112,6 +112,21 @@ class McpToolRegistryTest {
 
 
     @Test
+    @DisplayName("정수의 최솟값은 스키마에 나오고 그보다 작으면 인자 오류이며, 대소문자를 가리지 않는 enum 은 큰 글자도 받는다")
+    void limitsMinimumAndIgnoresCase() {
+        record Arguments(@ToolField(min = 0) int offset, @ToolField(ignoreCase = true) SampleOrderArguments.Size size) {
+        }
+
+        assertThat(JSON.readTree(JSON.writeValueAsString(ToolArguments.schemaOf(Arguments.class))).at("/properties/offset"))
+            .isEqualTo(JSON.readTree("{\"type\": \"integer\", \"minimum\": 0}"));
+        assertThat(ToolArguments.read(Arguments.class, JSON.readTree("{\"offset\": 0, \"size\": \"LARGE\"}")))
+            .isEqualTo(new Arguments(0, SampleOrderArguments.Size.LARGE));
+        assertThatThrownBy(() -> ToolArguments.read(Arguments.class, JSON.readTree("{\"offset\": -1, \"size\": \"large\"}")))
+            .isInstanceOf(McpArgumentsRejected.class);
+    }
+
+
+    @Test
     @DisplayName("값 목록을 받은 그대로 넘기는 표시 없이 쓰면 시작하지 않는다")
     void refusesValuesWithoutAsGiven() {
         record Arguments(@ToolField(values = "on") String state) {

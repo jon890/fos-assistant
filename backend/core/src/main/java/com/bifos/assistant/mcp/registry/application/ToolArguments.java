@@ -82,6 +82,8 @@ final class ToolArguments {
             require(!field.blankAsAbsent() || nullable(component), component, "blankAsAbsent 는 @Nullable 칸에만 쓴다");
             require(field.maxItems() == 0 || component.getType() == List.class, component, "maxItems 는 목록에만 쓴다");
             require(field.minLength() == 0 && field.maxLength() == 0 || component.getType() == String.class, component, "길이 한도는 글에만 쓴다");
+            require(field.min() == Long.MIN_VALUE || integer(component.getType()), component, "min 은 정수에만 쓴다");
+            require(!field.ignoreCase() || component.getType().isEnum(), component, "ignoreCase 는 enum 에만 쓴다");
             require(!field.asGiven() || component.getType() == String.class && !field.blankAsAbsent(), component, "asGiven 은 글에만 쓰고 blankAsAbsent 와 함께 쓰지 않는다");
             require(field.values().length == 0 || field.asGiven(), component, "values 는 asGiven 과 함께 쓴다");
             require(properties.put(name, schema(component.getGenericType(), field)) == null, component, "칸 이름이 겹친다");
@@ -102,8 +104,8 @@ final class ToolArguments {
                 .values(field.values().length == 0 ? null : List.of(field.values()));
         } else if (type == LocalDate.class) {
             schema = ToolSchema.builder().type("string");
-        } else if (type == long.class || type == Long.class || type == int.class || type == Integer.class) {
-            schema = ToolSchema.builder().type("integer");
+        } else if (integer(type)) {
+            schema = ToolSchema.builder().type("integer").minimum(field.min() == Long.MIN_VALUE ? null : field.min());
         } else if (type == boolean.class || type == Boolean.class) {
             schema = ToolSchema.builder().type("boolean");
         } else if (type instanceof Class<?> raw && raw.isEnum()) {
@@ -124,11 +126,11 @@ final class ToolArguments {
             return value.valueStream().map(item -> value(list.getActualTypeArguments()[0], PLAIN, item)).toList();
         }
         if (type == long.class || type == Long.class) {
-            accept(value.isIntegralNumber() && value.canConvertToLong());
+            accept(value.isIntegralNumber() && value.canConvertToLong() && value.longValue() >= field.min());
             return value.longValue();
         }
         if (type == int.class || type == Integer.class) {
-            accept(value.isIntegralNumber() && value.canConvertToInt());
+            accept(value.isIntegralNumber() && value.canConvertToInt() && value.intValue() >= field.min());
             return value.intValue();
         }
         if (type == boolean.class || type == Boolean.class) {
@@ -147,9 +149,16 @@ final class ToolArguments {
         int length = text.codePointCount(0, text.length());
         accept(length >= Math.max(1, field.minLength()) && (field.maxLength() == 0 || length <= field.maxLength()));
         if (raw.isEnum()) {
-            return Arrays.stream(raw.getEnumConstants()).filter(constant -> wire(constant).equals(text)).findFirst().orElseThrow(McpArgumentsRejected::new);
+            return Arrays.stream(raw.getEnumConstants())
+                .filter(constant -> field.ignoreCase() ? wire(constant).equalsIgnoreCase(text) : wire(constant).equals(text))
+                .findFirst().orElseThrow(McpArgumentsRejected::new);
         }
         return raw == LocalDate.class ? day(text) : text;
+    }
+
+
+    private static boolean integer(Type type) {
+        return type == long.class || type == Long.class || type == int.class || type == Integer.class;
     }
 
 
