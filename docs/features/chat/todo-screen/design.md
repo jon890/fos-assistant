@@ -77,6 +77,7 @@ flowchart LR
 - 할 일 더하기는 대화를 고르지 않는다(대화 없는 할 일). 지금 패널의 더하기와 같은 요청이다
 - 두 요청은 따로 실패한다. 한 절이 실패하면 그 절에만 다시 읽기 안내를 보인다
 - 개정(2026-12-13, [결제 넘기기 설계](../../connectors/payment-handoff/design.md) 의 "다시 알림 시계와 할 일로 내리기"): 할 일 응답(`FollowUpView`)에 `paymentResumable` 칸이 있다. 결제를 나중에 하기로 내린 결제 할 일이고 그 결제가 아직 할 일로 내려가 있을 때만 참이다. 참인 줄은 끝냄 앞에 "지금 하기" 를 두고 `POST /api/follow-ups/{id}/resume-payment` 로 보낸다. 단추는 결제 넘기기의 화면 PR 이 더한다
+- 개정(2026-12-25, [카드 내역 설계](../../connectors/card-statement/design.md) 의 "할 일에서 시작하기"): 할 일 응답에 `startText` 칸이 있다. 글이 있는 줄은 제목 아래에 그 글을 모두 보이고 끝냄 앞에 "지금 하기" 를 둔다. 누르면 `POST /api/follow-ups/{id}/start` 로 보내고 응답의 대화로 간다. 결제 할 일의 단추와 함께 보이지 않는다
 
 ### 완료한 일 응답(PR1)
 
@@ -170,7 +171,7 @@ flowchart LR
 | 승인한 일 | 승인 줄 origin 실행의 루트 | 없음. 끝남과 실패 카드는 흐름에 남지 않는다(`approval-list.tsx` 의 `SHOWN`, 맡긴 일 카드 안은 `TaskActionRow.shownApproval`). 결과 모름 카드는 사람이 확인하기 전까지 `SHOWN` 에 들어 흐름에 남지만 답 아래에 있어 답 자리로 가면 보인다 |
 | 비서가 한 일 | 작업 기록 실행의 루트 | 없음 |
 
-웹은 `/chat/{conversationId}?at=<executionId>&card=<열쇠>` 로 간다. 메시지 번호면 `at` 대신 `atMessage=<messageId>` 다. `/` 를 거치지 않는다. 대화 화면은 처음 읽기가 끝난 뒤 한 번만 아래를 하고 주소에서 그 값들을 지운다.
+웹은 `/chat/{conversationId}?at=<executionId>&card=<열쇠>` 로 간다. 메시지 번호면 `at` 대신 `atMessage=<messageId>` 다. `/` 를 거치지 않는다. 대화 화면은 처음 읽기가 끝난 뒤 아래를 하고 주소에서 그 값들을 지운다. 같은 화면에서 주소에 값이 다시 생기면 다시 한다. 메시지를 받지 못하면 "원래 메시지를 불러오지 못했어요" 를 잠시 보이고, `card` 가 있으면 알리지 않고 카드로 간다.
 
 1. 받은 기록에 그 답이 없으면 지금 앞 기록 열기(`useMessagePages.openMessage`, 서버 `aroundExecution` 이나 `around`)로 주변을 받는다
 2. 그 답으로 간다(`jumpToMessage`). 다시 생성으로 숨은 이전 버전이면 그 버전으로 바꾸는 지금 동작을 그대로 쓴다

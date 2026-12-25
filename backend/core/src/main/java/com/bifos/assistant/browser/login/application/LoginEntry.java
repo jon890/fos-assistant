@@ -57,6 +57,9 @@ final class LoginEntry {
     static final Duration SETTLE_WAIT = LoginCardFollow.LIMIT.plusSeconds(30);
     /** 카드의 「로그인을 마쳤어요」 가 기다리는 상한이다. 웹이 Control Plane 의 답을 기다리는 시간 안에 답하게 {@link #SETTLE_WAIT} 보다 짧다. */
     static final Duration CLOSE_WAIT = Duration.ofSeconds(60);
+    /** 카드가 값 칸을 보이는 단계다. 사람이 마쳤다고 하면 그 말을 믿고 닫는다. */
+    private static final Set<LoginStep> VALUE_STEPS = Set.of(LoginStep.CREDENTIALS, LoginStep.USERNAME, LoginStep.WRONG, LoginStep.CODE,
+        LoginStep.QUESTION, LoginStep.CAPTCHA);
     /** 접힌 카드가 펼쳐졌는지 다시 보는 간격이다. */
     private static final Duration SETTLE_POLL = Duration.ofMillis(200);
     final ReentrantLock lock = new ReentrantLock();
@@ -72,6 +75,8 @@ final class LoginEntry {
     volatile LoginStep step;
     /** 잠금을 쥔 카드 읽기가 마지막으로 돌려준 카드다. 다른 요청이 잠금을 쥔 동안의 읽기가 같은 단계면 이 카드를 돌려준다. */
     volatile LoginCardState viewed;
+    /** 로그인 탭이 없는 카드가 비서가 보던 탭에서 마지막으로 보인 단계다. 아직 보인 적이 없으면 null 이다. {@link #step} 은 로그인 탭의 단계라 따로 둔다. */
+    LoginStep stuckStep;
     byte[] username;
     byte[] password;
     /**
@@ -173,6 +178,20 @@ final class LoginEntry {
     boolean screenWithoutFields;
     /** 원격 화면을 저장 없이 마쳤다. 카드 닫기가 승인 완료 저장을 하지 않는다. */
     boolean unsaved;
+    /**
+     * 판단이 로그인됐는지 확인하지 못했는데 사람이 그대로 이어서 하기를 골랐다. 카드 닫기가 다시 판단하거나 받은 값을 저장하지 않고 작업 주소로만 돌아간다.
+     */
+    boolean trusted;
+    /**
+     * "판단 전" 기본 칸 카드의 첫 제출을 받았다. 사이트에 값을 내기 전이어도 판단이 로그인됐다고 보면 끝이다(스펙 DECISION103). 넘어가는 중을 거쳐 다시 판단할 때도
+     * 같게 하려고 진행 기록에 둔다.
+     */
+    boolean firstReceived;
+    /**
+     * 첫 제출 뒤 연 화면이 아직 넘어가는 중이라 받은 값을 넣을지 정하지 못했다. 화면이 정해지면 {@link LoginCards#resumeFirst} 가 이어서 정한다. 그사이 값을 넣거나
+     * 무언가 눌렀거나 사람이 원격 화면을 열면 비운다. 쥔 값의 수명은 이 표시와 상관없다.
+     */
+    boolean firstWaiting;
     /** 진행 기록을 만들거나 카드 조작 요청을 받은 때다. 점검이 잠금 없이 읽는다. */
     volatile Instant retainedAt;
     /** 사람이 마지막으로 카드에서 조작한 때다. 조회나 자동 로그인만 있었으면 null 이다. */
@@ -204,6 +223,8 @@ final class LoginEntry {
     int failurePresses;
     /** 끝이라고 판단한 마지막 화면이다. 로그인이 끝나면 이어 가는 실행이 같은 화면을 다시 판단하지 않게 알린다. 없으면 null 이다. */
     LoginScreenDigest doneScreen;
+    /** 사람이 마쳤다고 해 새로 판단한 답이 로그인됐는지 알 수 없는 사람 단계다({@link LoginJudgment#unclearHuman}). 사람이 그대로 이어서 하기를 고를 수 있다. */
+    boolean unclearHuman;
     /** 판단한 뒤 화면이 달라진 채로 끝이라는 답을 받은 탭과 문서다. 같은 문서에서 이어서 한 번 더 끝이면 받는다. */
     String doneDocument;
     /** 카드에 마지막으로 보인 판단과 그 요약이다. 값 넣기와 단추 누르기가 이 판단이 고른 요소를 쓴다. 없으면 null 이다. */
@@ -300,6 +321,8 @@ final class LoginEntry {
      * 원격 화면 열기, "다 했어요" 에 비운다. 서버가 스스로 단추를 누르거나 저장한 값을 넣을 때는 둔다. 없으면 null 이다.
      */
     volatile String refusedReason;
+    /** 값을 넣지 않을 때 로그인 화면이 옮겨 가 있던 등록 도메인이다. 화면 호스트에서 계산한 값이고, {@link #refusedReason} 이 있을 때만 뜻이 있다. */
+    volatile String refusedSite;
     /**
      * 기다리다 돌아간 「다 했어요」 의 확인이 로그인의 끝이 아니었거나 실패했다. 웹이 원격 화면을 이미 접었으므로 카드 읽기마다 {@code not_done} 안내를 단다.
      * 다음 누르기나 넣기, 원격 화면 열기, 다시 누른 「다 했어요」 에 비운다.
@@ -313,8 +336,8 @@ final class LoginEntry {
     private static final Set<LoginStep> ACCEPTED = Set.of(LoginStep.CODE, LoginStep.QUESTION, LoginStep.CONSENT, LoginStep.ACCOUNT);
     /** 사람이 보낸 값을 받은 요청이 잠금을 쥐고 판단하거나 넣는 중이다. 그 사이의 카드 읽기는 바쁨 대신 판단 중을 받는다. */
     volatile boolean submitting;
-    /** 낸 값을 넣지 않은 뒤 로그인 탭이 아직 다른 사이트에 있다. 까닭을 지운 뒤에도 그 화면의 칸을 보이지 않게 하고, 탭이 원래 사이트로 돌아오면 비운다. */
-    boolean strayed;
+    /** 낸 값을 넣지 않은 뒤 로그인 탭이 아직 가 있는 다른 사이트의 등록 도메인이다. 까닭을 지운 뒤에도 그 화면의 칸을 보이지 않게 하고, 탭이 원래 사이트로 돌아오면 비운다. */
+    String strayedSite;
     /**
      * 마지막 누르기에서 넣고 제출한 아이디와 비밀번호 칸의 종류({@code username}, {@code password})다. 제출 뒤 판단이 이 칸을 모두 다시 고르면 글 없이 돌아온
      * 것이다(설계 「PR11 사이트 거부의 판단」 의 글 없이 돌아옴). 다음 누르기에 비운다.
@@ -348,6 +371,13 @@ final class LoginEntry {
         this.browserKey = browserKey;
         this.userId = browserKey.userId();
         this.retainedAt = createdAt;
+    }
+
+
+    /** 사람이 낸 값을 다른 사이트라 넣지 않았다. 잠금 없이 읽는 쪽이 까닭을 보면 사이트도 보게 사이트를 먼저 둔다. */
+    void refuse(String movedTo) {
+        refusedSite = movedTo;
+        refusedReason = LoginCardState.RefusedReason.SITE_CHANGED;
     }
 
 
@@ -393,12 +423,14 @@ final class LoginEntry {
         screenUsed = false;
         lastFilled = Set.of();
         retryMessage = null;
+        firstWaiting = false;
     }
 
 
     /** 사람이 원격 화면을 열었다. 앞서 의심한 값은 화면에서 단계가 넘어가도 그대로 의심한다. */
     void screenOpened() {
         screenUsed = true;
+        firstWaiting = false;
         valuesDoubted |= !accepted();
     }
 
@@ -576,6 +608,22 @@ final class LoginEntry {
     /** 사람 할 일이 남은 카드다. 사람이 마쳤다고 하면 로그인 탭을 다시 판단한다. */
     boolean pendingApproval() {
         return tab != null && step == LoginStep.HUMAN && !finished && !reenter && !unsaved;
+    }
+
+
+    /**
+     * 카드를 닫기 전에 로그인 탭의 판단이 끝을 봐야 하는가. 로그인 탭이 있으면 값 칸을 보이는 단계만 빼고 모두 그렇다. 새 문서로 바뀐 직후에는 판단이 아직 없어
+     * 판정 식의 단계({@code LEFT} 등)만 남으므로, 확인할 단계를 하나씩 고르지 않는다. 사람의 말만으로 닫으면 로그인하지 않은 채 일이 이어진다.
+     * 탭이 다른 사이트로 옮겨 갔으면({@link #strayedSite}) 단계가 값 칸이어도 카드는 칸을 가리고 보이므로 확인한다.
+     */
+    boolean unconfirmed() {
+        return tab != null && !finished && !reenter && !unsaved && (strayedSite != null || !asksValues(step));
+    }
+
+
+    /** 카드가 값 칸을 보이는 단계인가. */
+    static boolean asksValues(LoginStep step) {
+        return step != null && VALUE_STEPS.contains(step);
     }
 
 

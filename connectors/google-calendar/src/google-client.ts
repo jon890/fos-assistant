@@ -32,6 +32,17 @@ const SCOPE_REASONS = new Set([
   "ACCESS_TOKEN_SCOPE_INSUFFICIENT",
 ]);
 
+/** 403 가운데 이 캘린더나 일정을 바꿀 권한이 없는 까닭이다. */
+const READ_ONLY_REASON = "requiredAccessLevel";
+const NOT_ORGANIZER_REASON = "forbiddenForNonOrganizer";
+
+type WriteCall =
+  /** 새 일정이라 견줄 버전이 없다. */
+  | { method: "POST"; path: string; body: unknown; etag?: undefined }
+  | { method: "PATCH"; path: string; body: unknown; etag: string }
+  | { method: "DELETE"; path: string; etag: string }
+  | { method: "MOVE"; path: string; destination: string; etag: string };
+
 /** 응답 본문을 상한까지만 읽는다. 넘으면 `RangeError` 다. */
 async function bounded(response: Response): Promise<Uint8Array> {
   const length = Number(response.headers.get("content-length") ?? 0);
@@ -137,6 +148,9 @@ export class GoogleCalendarCall {
       });
     }
     const status = response.status;
+    // 지우기는 본문 없이 성공한다.
+    if (init.method === "DELETE" && status === 204)
+      return { ok: true, status, data: {}, retry: undefined };
     let data: GoogleResponse | undefined;
     try {
       const value: unknown = JSON.parse(
@@ -253,6 +267,66 @@ export class GoogleCalendarCall {
       },
     );
     if (result.ok) return result.data;
+    return this.reject(result);
+  }
+
+  /**
+   * 허용 목록 안의 쓰기를 한 번만 보낸다. 있는 일정을 바꾸는 요청은 모두 읽었을 때의 버전을 조건으로 보내고,
+   * 참석자에게 알림이 가지 않게 한다. 보낸 뒤 처리됐는지 모르면 `GOOGLE_CALENDAR_WRITE_UNKNOWN` 이고 부른 쪽이 다시 읽어 확인한다.
+   */
+  async write(write: WriteCall): Promise<GoogleResponse> {
+    const method = write.method === "MOVE" ? "POST" : write.method;
+    if (
+      !ALLOWED_CALLS.some((allowed) => allowed.test(`${method} ${write.path}`))
+    )
+      throw new GoogleCalendarError("GOOGLE_CALENDAR_UNAVAILABLE", {
+        stage: "api",
+        reason: "call_not_allowed",
+      });
+    const token = await this.token();
+    // 남은 시간이 없으면 보내지 않은 것이 분명하다. 아래의 결과를 모르는 실패와 섞지 않는다.
+    this.timeout("api");
+    const query = new URLSearchParams({
+      sendUpdates: "none",
+      ...(write.method === "MOVE" ? { destination: write.destination } : {}),
+    });
+    let result: Awaited<ReturnType<GoogleCalendarCall["send"]>>;
+    try {
+      result = await this.send(
+        "api",
+        `${this.google.apiBase}${write.path}?${query}`,
+        {
+          method,
+          headers: {
+            authorization: `Bearer ${token}`,
+            accept: "application/json",
+            ...("body" in write ? { "content-type": "application/json" } : {}),
+            ...(write.etag ? { "if-match": write.etag } : {}),
+          },
+          ...("body" in write ? { body: JSON.stringify(write.body) } : {}),
+        },
+      );
+    } catch (error) {
+      throw new GoogleCalendarError(
+        "GOOGLE_CALENDAR_WRITE_UNKNOWN",
+        error instanceof GoogleCalendarError
+          ? error.diagnostic
+          : { stage: "api", error_class: errorClass(error) },
+      );
+    }
+    if (result.ok) return result.data;
+    if (result.status >= 500)
+      throw new GoogleCalendarError("GOOGLE_CALENDAR_WRITE_UNKNOWN", {
+        stage: "api",
+        status: String(result.status),
+      });
+    return this.reject(result);
+  }
+
+  /** 실패한 응답을 까닭마다 다른 코드로 바꾼다. */
+  private reject(
+    result: Awaited<ReturnType<GoogleCalendarCall["send"]>>,
+  ): never {
     const diagnostic = { stage: "api", status: String(result.status) };
     if (result.status === 401)
       throw new GoogleCalendarError("GOOGLE_CALENDAR_UNAUTHORIZED", diagnostic);
@@ -268,6 +342,13 @@ export class GoogleCalendarCall {
           ...diagnostic,
           reason: "scope",
         });
+      if (reasons.includes(READ_ONLY_REASON))
+        throw new GoogleCalendarError("GOOGLE_CALENDAR_READ_ONLY", diagnostic);
+      if (reasons.includes(NOT_ORGANIZER_REASON))
+        throw new GoogleCalendarError(
+          "GOOGLE_CALENDAR_EVENT_NOT_EDITABLE",
+          diagnostic,
+        );
       throw new GoogleCalendarError("GOOGLE_CALENDAR_FORBIDDEN", diagnostic);
     }
     if (result.status === 404 || result.status === 410)
@@ -275,6 +356,11 @@ export class GoogleCalendarCall {
     if (result.status === 400)
       throw new GoogleCalendarError(
         "GOOGLE_CALENDAR_INVALID_INPUT",
+        diagnostic,
+      );
+    if (result.status === 412)
+      throw new GoogleCalendarError(
+        "GOOGLE_CALENDAR_TARGET_CHANGED",
         diagnostic,
       );
     // 429, 3xx(리디렉션을 따르지 않는다), 5xx 는 모두 잠시 뒤 다시 할 일이다.

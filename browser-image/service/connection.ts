@@ -56,6 +56,15 @@ type SelectPage = ((
 const selectors = new WeakMap<Browser, SelectPage>();
 // 창의 CDP 세션은 붙어 있는 동안 다시 쓴다. 호출마다 만들고 떼면 왕복이 둘 늘어난다.
 const sessions = new WeakMap<Page, Promise<CDPSession>>();
+const guards = new WeakMap<Page, Promise<CDPSession>>();
+const guarded = new WeakMap<CDPSession, CDPSession>();
+
+/**
+ * 이동을 감시하는 세션이다. 동작의 세션은 마감에 떼지만 이것은 창이 닫힐 때까지 떼지 않는다.
+ * 떼면 응답을 기다리던 이동이 어디로 넘어가는지 볼 수 없다. 렌더러가 답해야 하는 명령은 보내지 않는다. 막힌 탭에서 끝나지 않는다.
+ */
+export const guardSession = (session: CDPSession): CDPSession =>
+  guarded.get(session) ?? session;
 
 async function connect(port: number): Promise<Browser> {
   const deadline = AbortSignal.timeout(5000);
@@ -291,13 +300,18 @@ export class BrowserConnection {
     const browser = await this.get(signal);
     const page = await selectors.get(browser)!(id, signal);
     if (!page) return null;
-    let opening = sessions.get(page);
-    if (!opening) {
-      opening = page.context().newCDPSession(page);
-      sessions.set(page, opening);
-      opening.catch(() => sessions.delete(page));
-    }
-    const session = await opening;
+    const open = (known: typeof sessions) => {
+      let opening = known.get(page);
+      if (!opening) {
+        opening = page.context().newCDPSession(page);
+        known.set(page, opening);
+        opening.catch(() => known.delete(page));
+      }
+      return opening;
+    };
+    const opening = open(sessions);
+    const [session, guard] = await Promise.all([opening, open(guards)]);
+    guarded.set(session, guard);
     const drop = async () => {
       if (sessions.get(page) === opening) sessions.delete(page);
       await session.detach().catch(() => {});

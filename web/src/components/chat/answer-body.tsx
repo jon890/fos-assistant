@@ -5,6 +5,7 @@ import { useMemo, useSyncExternalStore } from "react";
 import { formatAnswers, type Ask } from "@/lib/ask";
 import { answeredFrom, askCardState } from "@/lib/ask-state";
 import { splitAnswer, type AnswerSegment } from "@/lib/answer-blocks";
+import { answerLinks } from "./answer-links";
 import { AskCard } from "./ask-card";
 import {
   Markdown,
@@ -82,6 +83,7 @@ export function AnswerBody({
           <Markdown
             key={index}
             density={density}
+            components={answerLinks}
             bubbles={bubbles}
             fades={index === segments.length - 1 ? fades : undefined}
             streaming={streaming && index === segments.length - 1}

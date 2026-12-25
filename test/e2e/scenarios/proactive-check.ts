@@ -31,7 +31,7 @@ import {
   type ToolResult,
 } from "../delegation-support.ts";
 import {
-  attachToPrimary,
+  awaitReady,
   ConnectorSetup,
   connectionPath,
   useConnectorPolicy,
@@ -108,6 +108,12 @@ const WEB_ONLY = {
   title: "메시지 큐 입문 자료",
   sourceUrl: "https://example.com/e2e/proactive/queue",
 };
+/** 제목에 Markdown 링크를 숨긴 발견이다. 모델이 고르면 보이되 링크가 되지 않아야 한다. */
+const LINK_TITLE = {
+  topicKey: "study:e2e-link",
+  title: "[링크](https://evil.example) 가 든 제목",
+  sourceUrl: "https://example.org/e2e/proactive/link",
+};
 const CHANGE = "새 판이 나와 다룬 범위가 넓어졌어요";
 /** 웹에서 찾은 자료를 근거로 낸 문제 후보다. 대화에 그리지 않고 다음 살펴보기 입력에만 실린다(ADR-093). */
 const PROBLEM = {
@@ -124,7 +130,7 @@ const SOURCE_FAILURE = "시험 플러그인 연결이 해제돼 읽지 못했어
 /** 살펴볼 에이전트의 profile 이다. 대역이 그 profile 의 hook 처럼 플러그인 도구 판정을 묻는다. */
 const PROFILE = DAD_BINDING.profileName;
 
-/** 「새로 알릴 것」 의 조건을 모두 갖춘 발견 하나다. */
+/** 모델이 새로 알리기로 고른 발견 하나다. */
 function currentFinding(
   source: { topicKey: string; title: string; sourceUrl: string },
   checkedAt: string,
@@ -133,7 +139,6 @@ function currentFinding(
     area: "study",
     ...source,
     checkedAt,
-    freshness: "CURRENT",
     whyItMatters: "요즘 맡은 일과 이어지는 주제예요",
     facts: ["원문이 처리 방식을 예제로 설명한다"],
     next: { type: "QUESTION", text: "이번 주에 읽어 볼까요" },
@@ -255,7 +260,7 @@ function lineView(line: unknown, what: string): ResultLineView {
 
 /**
  * 결과 메시지 JSON 을 읽는다. 버전 1, 기대한 종류, 에이전트 코드, 루트 실행 번호가 있어야 한다.
- * 종류는 살펴보기(`CHECK`)가 기본이고, 승인 뒤 점검 자리에서 이어진 블록 없는 답은 `CHECK_ANSWER` 다.
+ * 종류는 살펴보기(`CHECK`)가 기본이고, 승인 뒤 점검 자리에서 이어진 답에 블록이 없거나 블록에 요약만 있으면 `CHECK_ANSWER` 다.
  * 표시 이름과 아이콘, 색은 앞 시나리오와 에이전트 설정이 정하므로 보지 않는다.
  */
 function resultOf(
@@ -629,8 +634,6 @@ export const proactiveCheckScenario: Scenario = {
     let kidAgent: string | undefined;
     let failed = false;
     try {
-      step("준비: 시험 플러그인을 등록한다");
-      await setup.connect();
       const reached = () =>
         context.hermes
           .connectorToolCalls()
@@ -660,15 +663,10 @@ export const proactiveCheckScenario: Scenario = {
       );
 
       step(
-        "준비: 살펴볼 에이전트에 그 연결을 붙이고 관리자가 반영 완료를 누른다. 붙은 플러그인 서버는 허용 목록과 상관없이 받는다",
+        "준비: 시험 플러그인을 등록하면 살펴볼 기본 비서에 저절로 붙어 READY 가 된다. 붙은 플러그인 서버는 허용 목록과 상관없이 받는다",
       );
-      // 기본 비서에는 화면에서 붙이지 않는다(스펙 assistant-hub REQ9). 배포 전부터 붙은 연결로 둔다.
-      await attachToPrimary(
-        context,
-        context.tokens.dad,
-        AGENT,
-        DEMO_CONNECTOR.id,
-      );
+      await setup.connect();
+      await awaitReady(context, context.tokens.dad, AGENT, DEMO_CONNECTOR.id);
       const prepared = await statusOf(context);
       expect(
         prepared.available && prepared.blockers.length === 0,
@@ -801,41 +799,7 @@ export const proactiveCheckScenario: Scenario = {
                 checkedAt,
               ),
             },
-            {
-              ...currentFinding(
-                {
-                  topicKey: "position:e2e-closed",
-                  title: "마감된 공고",
-                  sourceUrl: "https://example.org/e2e/proactive/position",
-                },
-                checkedAt,
-              ),
-              area: "position",
-              freshness: "CLOSED",
-            },
-            {
-              ...currentFinding(
-                {
-                  topicKey: "trend:e2e-stale",
-                  title: "오래된 동향",
-                  sourceUrl: "https://example.org/e2e/proactive/trend",
-                },
-                checkedAt,
-              ),
-              area: "trend",
-              freshness: "STALE",
-            },
-            {
-              ...currentFinding(
-                {
-                  topicKey: "study:e2e-link",
-                  title: "[링크](https://evil.example) 가 든 제목",
-                  sourceUrl: "https://example.org/e2e/proactive/link",
-                },
-                checkedAt,
-              ),
-              freshness: "UNKNOWN",
-            },
+            currentFinding(LINK_TITLE, checkedAt),
           ],
           questions: ["요즘 가장 궁금한 주제가 무엇인가요"],
           followUpCandidates: ["찾은 자료를 읽고 정리하기"],
@@ -1032,12 +996,13 @@ export const proactiveCheckScenario: Scenario = {
         firstSpot,
         "정상 흐름",
       );
-      // 원문이 없거나 마감됐거나 오래됐거나 유효한지 모르는 발견은 바로 보이는 줄에 오르지 않는다. 모델 요약과 블록 밖 글도 줄에 넣지 않는다.
+      // 모델이 고른 발견은 그대로 오르고, 원문 주소가 없는 것만 바로 보이는 줄에 오르지 않는다. 모델 요약과 블록 밖 글도 줄에 넣지 않는다.
       expectLines(
         firstResult,
         [
           WEB_CHECKED,
           findingLine(STUDY.title, STUDY.sourceUrl),
+          findingLine(LINK_TITLE.title, LINK_TITLE.sourceUrl),
           questionLine("요즘 가장 궁금한 주제가 무엇인가요"),
         ],
         "정상 흐름",
@@ -1045,9 +1010,6 @@ export const proactiveCheckScenario: Scenario = {
       for (const hidden of [
         "공부 자료 하나를 새로 찾았어요",
         "출처 없는 주장",
-        "마감된 공고",
-        "오래된 동향",
-        "[링크](https://evil.example) 가 든 제목",
       ]) {
         expectAbsent(firstResult, hidden, "lines", "정상 흐름");
       }
@@ -1059,6 +1021,10 @@ export const proactiveCheckScenario: Scenario = {
         "정상 흐름",
       );
       expectDetailHas(firstResult, "출처 없는 주장", "정상 흐름");
+      expect(
+        !firstResult.detail.includes("](https://evil.example"),
+        `정상 흐름: 제목에 숨긴 링크가 자세히 보기에서 링크가 된다:\n${firstResult.detail}`,
+      );
       expectDetailHas(firstResult, "찾은 자료를 읽고 정리하기", "정상 흐름");
 
       step(
@@ -1181,7 +1147,7 @@ export const proactiveCheckScenario: Scenario = {
       await expectNoResult(context, room, roomBeforeSilent, silentSpot, "침묵");
 
       step(
-        "맥락 반영: 다음 살펴보기의 입력에 앞서 알린 발견과 변화 신호가 들어가고, 결과 메시지에는 달라진 발견만 오른다",
+        "맥락 반영: 다음 살펴보기의 입력에 앞서 알린 발견과 변화 신호가 들어가고, 모델이 다시 고른 발견은 서버가 거르지 않고 그대로 오른다",
       );
       // 이 시나리오에서 사람이 기본 대화에 보낸 글이 없으므로 입력의 「그 뒤 사용자 메시지」 는 0개다.
       const beforeContext = (await statusOf(context)).lastCheck;
@@ -1229,7 +1195,7 @@ export const proactiveCheckScenario: Scenario = {
           recent.indexOf(WEB_ONLY.topicKey) > 0,
         `앞서 알린 발견이 <external-data> 안에 있지 않다:\n${contextInput}`,
       );
-      // 이미 알린 공부 자료는 새로 알릴 것이 아니라 바로 보이는 줄에 오르지 않는다. 달라진 점은 자세히 보기에 남는다.
+      // 전에 알린 것이어도 모델이 고르면 그대로 보인다. 고르지 않으면 조용한지는 앞의 침묵 단계가 본다. 달라진 점은 자세히 보기에 남는다.
       const contextResult = await onlyResult(
         context,
         room,
@@ -1239,10 +1205,13 @@ export const proactiveCheckScenario: Scenario = {
       );
       expectLines(
         contextResult,
-        [WEB_CHECKED, findingLine(WEB_ONLY.title, WEB_ONLY.sourceUrl)],
+        [
+          WEB_CHECKED,
+          findingLine(STUDY.title, STUDY.sourceUrl),
+          findingLine(WEB_ONLY.title, WEB_ONLY.sourceUrl),
+        ],
         "맥락 반영",
       );
-      expectAbsent(contextResult, STUDY.title, "lines", "맥락 반영");
       expectDetailHas(contextResult, CHANGE, "맥락 반영");
 
       step("발견 반응: 대화의 발견 목록과 반응 경로가 없다");

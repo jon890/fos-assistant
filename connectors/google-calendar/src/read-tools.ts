@@ -17,6 +17,7 @@ import {
   describeFailure,
   GoogleCalendarError,
   type GoogleCalendarErrorCode,
+  invalid,
 } from "./errors.ts";
 import {
   eventDetail,
@@ -34,12 +35,11 @@ import type { RegisterTool } from "./tool-registration.ts";
 const LIST_EVENTS = "list_google_calendar_events";
 
 /** 한 캘린더를 읽지 못한 까닭이다. 모델이 사용자에게 알릴 때 쓴다. */
-const UNREAD_REASONS: Record<GoogleCalendarErrorCode, string> = {
+const UNREAD_REASONS: Partial<Record<GoogleCalendarErrorCode, string>> = {
   GOOGLE_CALENDAR_UNAUTHORIZED: "connection_needed",
   GOOGLE_CALENDAR_FORBIDDEN: "forbidden",
   GOOGLE_CALENDAR_NOT_FOUND: "not_found",
   GOOGLE_CALENDAR_INVALID_INPUT: "rejected",
-  GOOGLE_CALENDAR_UNAVAILABLE: "unavailable",
 };
 
 interface Search {
@@ -49,10 +49,6 @@ interface Search {
   timeMax: string;
   query: string;
   limit: number;
-}
-
-function invalid(): never {
-  throw new GoogleCalendarError("GOOGLE_CALENDAR_INVALID_INPUT");
 }
 
 /**
@@ -174,7 +170,7 @@ export function registerReadTools(register: RegisterTool) {
                 )
                   throw error;
                 failures.push(error);
-                skip(calendar, UNREAD_REASONS[error.code]);
+                skip(calendar, UNREAD_REASONS[error.code] ?? "unavailable");
               }
             }),
         );

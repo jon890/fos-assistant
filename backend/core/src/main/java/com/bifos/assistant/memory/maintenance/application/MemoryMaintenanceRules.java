@@ -22,8 +22,11 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class MemoryMaintenanceRules {
 
-    /** 규칙의 버전이다. 보관 사건의 근거에 남는다. 2 는 바로 보관과 쓰는 중인 개인 맥락 주제 문서만 보는 규칙이고, 3 은 이어서 할 일 습관 문서를 대상에서 뺀다. */
-    static final int RULE_VERSION = 3;
+    /**
+     * 규칙의 버전이다. 보관 사건의 근거에 남는다. 2 는 바로 보관과 쓰는 중인 개인 맥락 주제 문서만 보는 규칙이고, 3 은 이어서 할 일 습관 문서를, 4 는 예매와 딸린 기록의 묶음을
+     * 대상에서 뺀다.
+     */
+    static final int RULE_VERSION = 4;
 
     /** 오래 실리지 않고 부정 신호가 쌓인 항목의 보관이다. */
     static final String ARCHIVE = "ARCHIVE";

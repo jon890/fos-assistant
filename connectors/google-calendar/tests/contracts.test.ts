@@ -63,3 +63,82 @@ test("오류 표는 서버가 내는 코드와 정확히 같다", () => {
     new Set(Object.keys(manifest.errors)),
   );
 });
+
+test("쓰기 도구 다섯은 사람이 보는 대화에서만 쓰고 계정 밖으로 보내지 않는다고 선언한다", () => {
+  const writes = Object.entries(manifest.tools).filter(
+    ([, tool]) => tool.risk !== "READ",
+  );
+  expect(writes.map(([name]) => name)).toEqual([
+    "create_google_calendar_event",
+    "update_google_calendar_event",
+    "move_google_calendar_event",
+    "delete_google_calendar_event",
+    "restore_google_calendar_event",
+  ]);
+  for (const [, tool] of writes)
+    expect(tool).toMatchObject({
+      risk: "WRITE",
+      outbound: false,
+      attended_only: true,
+    });
+});
+
+test("스킬이 하위 비서에게 맡길 때 일정 ID 와 etag 를 함께 넘기게 한다", () => {
+  const skill = readFileSync(
+    join(root, "skills/google-calendar/SKILL.md"),
+    "utf8",
+  );
+  const section = skill
+    .split("## 다른 비서에게 맡기거나 맡을 때")[1]
+    ?.split("\n## ")[0];
+  for (const field of ["calendar_id", "id", "etag", "title", "start"])
+    expect(section).toContain(`\`${field}\``);
+});
+
+test("스킬이 일정이 바뀌었으면 카드로 묻게 하고, 됐는지 모르는 쓰기를 못 했다고 보고하지 않게 한다", () => {
+  const skill = readFileSync(
+    join(root, "skills/google-calendar/SKILL.md"),
+    "utf8",
+  );
+  const changed = skill
+    .split("**`GOOGLE_CALENDAR_TARGET_CHANGED` 면")[1]
+    ?.split("\n\n")[0];
+  expect(changed).toContain("`ask_user`");
+  const delegated = skill
+    .split("## 맡은 일이면 먼저 볼 것")[1]
+    ?.split("\n## ")[0];
+  for (const phrase of ["calendar_id, id, etag, title, start", "`ask_user`"])
+    expect(delegated).toContain(phrase);
+  // 답을 받은 뒤 새로 읽은 etag 를 쓰면, 기다리는 사이 또 바뀐 일정을 덮어쓴다.
+  const answered = delegated
+    ?.split("\n")
+    .find((line) => line.includes("사용자의 답이 오면"));
+  expect(answered).toContain("일정을 다시 읽지 않고, 질문에 보인 그 일정의");
+  for (const field of ["calendar_id", "id", "etag", "title", "start"])
+    expect(answered).toContain(`\`${field}\``);
+  expect(delegated).toMatch(
+    /다시 `GOOGLE_CALENDAR_TARGET_CHANGED` 가 나오면.*`ask_user` 로 한 번 더 묻는다/,
+  );
+  expect(skill).not.toMatch(/일정을 다시 읽어 그 `etag` 로/);
+  // 글로만 물으면 맡긴 비서가 사용자 대신 답해 다시 맡긴다.
+  expect(delegated).toContain("**다른 것보다 먼저 `ask_user` 를 부른다.**");
+  expect(delegated).toContain("답의 글로 묻지 않는다");
+  const unknown = skill
+    .split("\n")
+    .find((line) => line.startsWith("- 됐는지 모르면"));
+  expect(unknown).toContain("`achieved` 를 넣지 않는다");
+});
+
+test("스킬이 서버가 내는 거절 까닭마다 할 말을 갖는다", () => {
+  const source = readFileSync(join(root, "src/write-tools.ts"), "utf8");
+  const skill = readFileSync(
+    join(root, "skills/google-calendar/SKILL.md"),
+    "utf8",
+  );
+  const reasons = [...source.matchAll(/notEditable\("([a-z_]+)"/g)].map(
+    ([, reason]) => reason,
+  );
+  expect(reasons.length).toBeGreaterThan(0);
+  for (const reason of new Set(reasons))
+    expect(skill).toContain(`| \`${reason}\` |`);
+});

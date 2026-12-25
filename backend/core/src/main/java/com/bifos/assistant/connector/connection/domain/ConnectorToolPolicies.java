@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.connection.domain;
 
+import com.bifos.assistant.connector.connection.domain.type.ConnectionActionSummary;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.hermes.domain.ConnectorField;
@@ -123,6 +124,36 @@ public final class ConnectorToolPolicies {
     }
 
 
+    /**
+     * 도구를 실행하는 방식을 한 값으로 줄인다. 판정({@code ToolPolicyDecision})과 같은 구분이다(ADR-20261203 / money-only-approval).
+     *
+     * <p>돈이 나가는 도구는 보호 선언이 준비 도구와 승인 카드로 여는 것만 센다. 열지 않은 도구는 판정이 거절해 실행되지 않는다. 선언하지 않은 도구도
+     * 받는 manifest 는 그 도구가 무엇을 바꿀지 알 수 없어 바로 하는 쓰기가 있다고 본다. 정책을 읽지 못한 도구도 같다.
+     */
+    public static ConnectionActionSummary actionSummary(ConnectorManifest manifest) {
+        if (!declaresTools(manifest)) {
+            return ConnectionActionSummary.UNDECLARED;
+        }
+        Set<String> guarded = guardedTools(manifest);
+        boolean direct = partialAsk(manifest);
+        boolean approved = false;
+        for (ConnectorTool tool : manifest.tools()) {
+            ToolRisk risk = policy(tool).map(ToolPolicy::risk).orElse(ToolRisk.WRITE);
+            switch (risk) {
+                case WRITE, DESTRUCTIVE -> direct = true;
+                case FINANCIAL, PURCHASE -> approved |= guarded.contains(tool.name());
+                case READ, SENSITIVE -> {
+                    // 바꾸지 않는 도구다
+                }
+            }
+        }
+        if (approved) {
+            return direct ? ConnectionActionSummary.MIXED : ConnectionActionSummary.APPROVED_ONLY;
+        }
+        return direct ? ConnectionActionSummary.DIRECT : ConnectionActionSummary.READ_ONLY;
+    }
+
+
     /** 대시보드가 승인 없이 부르는 확인 도구와 선택지 도구는 읽기 전용이고 승인이 없어야 한다. */
     private static boolean readWithoutApproval(ConnectorManifest manifest, String toolName) {
         return find(manifest, toolName)
@@ -141,10 +172,12 @@ public final class ConnectorToolPolicies {
      * <p>대화 허락은 승인을 받아 실행하고 밖으로 나가지 않으며 {@code conversation_grant} 를 참으로 선언한 도구에만 줄 수
      * 있다(ADR-20261012 / conversation-grant). 그 칸을 내지 않는 옛 대시보드 plugin 이나 선언하지 않은 도구는 닫힌 것으로 읽는다.
      * plugin 이 같은 조건을 먼저 검사하고, 여기서 밖으로 나가는 도구를 한 번 더 거른다.
+     *
+     * <p>비밀 인자 선언을 읽을 수 없으면 무엇을 가릴지 모르므로 빈 값이다(ADR-20261225 / plugin-secret-arguments).
      */
     public static Optional<ToolPolicy> policy(ConnectorTool tool) {
         ToolApproval approval = ToolApproval.fromWord(tool.approval());
-        if (approval == null) {
+        if (approval == null || tool.secretArguments() == null) {
             return Optional.empty();
         }
         for (ToolRisk risk : ToolRisk.values()) {
@@ -174,7 +207,8 @@ public final class ConnectorToolPolicies {
             conversationGrantable,
             tool.attendedOnly(),
             tool.paymentContext(),
-            required && tool.replacesPending());
+            required && tool.replacesPending(),
+            Set.copyOf(tool.secretArguments()));
     }
 
 

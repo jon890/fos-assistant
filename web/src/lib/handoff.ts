@@ -138,7 +138,7 @@ export const HANDOFF_TEXT: Record<
   // 간편인증을 마친 화면은 새로 연 인증 탭에 남아 비서가 지금 화면을 다시 읽게 한다. Control Plane 의 `HandoffLoginContinuation` 과 같은 글이다
   SIMPLE_AUTH: {
     title: "간편인증이 필요해요",
-    done: "간편인증을 마쳤어요. 지금 화면을 다시 읽고 멈춘 단계부터 이어서 해 주세요.",
+    done: "간편인증 카드를 마쳤어요. 지금 화면을 다시 읽고 끝났는지 확인해 주세요. 안 끝났으면 다시 요청하지 말고 알려 주고, 끝났으면 멈춘 단계부터 이어서 해 주세요.",
   },
   PAYMENT: {
     title: "결제 차례예요",
@@ -161,9 +161,20 @@ export const HANDOFF_TEXT: Record<
 /**
  * 카드의 단추가 서버에 알리는 것이다. `DONE` 은 마쳤으니 이어 가라는 것이고 `STOP` 은 그만둔다는 것이다. 동작은
  * `docs/features/chat/mobile-default-chat/design.md` 의 「단추 닫기 API」 가 갖는다. `RETRY` 는 하위 작업의 막힌 주문서 준비 넘기기만
- * 받는 「다시 하기」 다(purchase-flow design 「막힌 넘기기의 다시 하기」).
+ * 받는 「다시 하기」 다(purchase-flow design 「막힌 넘기기의 다시 하기」). `DONE_UNCONFIRMED` 는 로그인됐는지 확인하지 못한 로그인 카드를 그대로
+ * 이어 가는 것이다(in-chat-login design 「마침 단추의 화면 확인」).
  */
-export type HandoffOutcome = "DONE" | "STOP" | "RETRY";
+export type HandoffOutcome = "DONE" | "STOP" | "RETRY" | "DONE_UNCONFIRMED";
+
+/** 닫기 본문의 `outcome` 이 서버가 받는 값인가. */
+export function isHandoffOutcome(value: unknown): value is HandoffOutcome {
+  return (
+    value === "DONE" ||
+    value === "STOP" ||
+    value === "RETRY" ||
+    value === "DONE_UNCONFIRMED"
+  );
+}
 
 /** 닫기 API 의 답이다. `CONTINUE` 에서만 이어 가는 글을 보낸다. `CHECKING` 은 결제 넘기기를 닫고 서버가 결제 화면을 확인하는 중이다. */
 export type HandoffCloseResult =

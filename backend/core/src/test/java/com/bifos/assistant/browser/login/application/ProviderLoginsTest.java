@@ -6,6 +6,7 @@ import com.bifos.assistant.browser.login.application.port.LoginKeepRecords;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -717,7 +718,7 @@ class ProviderLoginsTest {
         verify(saved, never()).rememberProvider(eq(OWNER), eq("example.com"), anyString(), any());
         assertThat(loginHold.guarded(OWNER)).contains(LOGIN_TAB);
         CardLoginFinish finish = new CardLoginFinish(logins, mock(LoginJudging.class));
-        assertThatThrownBy(() -> finish.confirmApproval(browser(OWNER), KEY, null, null))
+        assertThatThrownBy(() -> finish.confirmApproval(browser(OWNER), KEY, null, null, () -> false))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_NOT_DONE));
     }
 
@@ -810,7 +811,7 @@ class ProviderLoginsTest {
         loginTabReturns();
         CardLoginFinish finish = new CardLoginFinish(logins, mock(LoginJudging.class));
 
-        finish.confirmApproval(browser(OWNER), KEY, null, null);
+        finish.confirmApproval(browser(OWNER), KEY, null, null, () -> false);
 
         assertThat(savedSites).containsExactly("momo-id.net@accounts.momo-id.net", "example.com@www.shop.example.com");
     }
@@ -1544,20 +1545,20 @@ class ProviderLoginsTest {
         assertThat(CardFollows.unfold(logins, OWNER, KEY, logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET))).step()).isEqualTo(LoginStep.HUMAN);
         CardLoginFinish finish = new CardLoginFinish(logins, mock(LoginJudging.class));
 
-        assertThatThrownBy(() -> finish.confirmApproval(browser(OWNER), KEY, null, null))
+        assertThatThrownBy(() -> finish.confirmApproval(browser(OWNER), KEY, null, null, () -> false))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_NOT_DONE));
         assertThat(finish.loggedIn(browser(OWNER), KEY)).isFalse();
         assertThat(cdp.closed).doesNotContain(POPUP, LOGIN_TAB);
         assertThat(savedSites).isEmpty();
 
         closePopup(POPUP);
-        assertThatThrownBy(() -> finish.confirmApproval(browser(OWNER), KEY, null, null))
+        assertThatThrownBy(() -> finish.confirmApproval(browser(OWNER), KEY, null, null, () -> false))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_NOT_DONE));
         assertThat(loginHold.held(OWNER)).isTrue();
 
         loginTabReturns();
         steps.timing(Duration.ofMillis(5), Duration.ofMillis(400), Duration.ofMillis(80), Duration.ofMillis(1500));
-        finish.confirmApproval(browser(OWNER), KEY, null, null);
+        finish.confirmApproval(browser(OWNER), KEY, null, null, () -> false);
 
         assertThat(finish.loggedIn(browser(OWNER), KEY)).isTrue();
         assertThat(loginHold.held(OWNER)).isFalse();
@@ -2274,6 +2275,7 @@ class ProviderLoginsTest {
         assertThat(state.site()).isEqualTo("other-login.com");
         assertThat(state.step()).isNotEqualTo(LoginStep.WORKING);
         assertThat(state.refusedReason()).as("값을 넣지 않은 까닭").isEqualTo("site_changed");
+        assertThat(state.refusedSite()).isEqualTo("other-login.com");
         assertThat(sent.get("password")).get().satisfies(bytes -> assertThat(bytes).containsOnly((byte)0));
     }
 
@@ -2390,6 +2392,7 @@ class ProviderLoginsTest {
     /** 값을 넣지 않은 까닭과 옮겨 간 사이트만 알리고, 넣을 칸 없이 "화면 열기" 를 크게 보인 카드인지 본다. */
     private static void assertMovedAway(LoginCardState state) {
         assertThat(state.refusedReason()).isEqualTo("site_changed");
+        assertThat(state.refusedSite()).isEqualTo("other-login.com");
         assertThat(state.site()).isEqualTo("other-login.com");
         assertThat(state.fields()).isEmpty();
         assertThat(state.providers()).isEmpty();
@@ -2419,8 +2422,73 @@ class ProviderLoginsTest {
         LoginCardState back = card();
         assertThat(back.site()).isEqualTo("example.com");
         assertThat(back.fields()).containsExactly("username", "password");
+        assertThat(back.refusedReason()).as("돌아온 카드에도 까닭이 남는다").isEqualTo("site_changed");
+        assertThat(back.refusedSite()).as("지금 사이트가 아니라 옮겨 갔던 사이트다").isEqualTo("other-login.com");
         submitShownOn("example.com");
         assertThat(typed).containsExactly(LOGIN_TAB + ":" + USER, LOGIN_TAB + ":" + SECRET);
+    }
+
+
+    @Test
+    @DisplayName("열어 둔 로그인 탭이 다른 사이트의 로그인 화면으로 옮겨 가 낸 값을 넣지 않은 카드는 「로그인을 마쳤어요」 를 눌러도 닫지 않는다")
+    void doneIsRefusedOnMovedAwayTab() throws Exception {
+        refusePress = true;
+        providers.method(browser(OWNER), KEY, "STUCK", idOf(card(), LABEL));
+        card();
+        loginTabMovesTo(MOVED_LOGIN);
+        assertMovedAway(submitShownOn("example.com"));
+        CardLoginFinish finish = new CardLoginFinish(logins, mock(LoginJudging.class));
+
+        assertThatThrownBy(() -> finish.confirmApproval(browser(OWNER), KEY, null, null, () -> false))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_NOT_DONE));
+
+        assertThat(finish.loggedIn(browser(OWNER), KEY)).isFalse();
+        assertThat(savedSites).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("값을 낸 뒤 옮겨 간 탭에 확인 창이 떠 화면을 읽지 못하면, 까닭은 남기고 원래 사이트의 칸은 보이지 않는다")
+    void dialogOnMovedAwayTabKeepsReasonWithoutFields() {
+        refusePress = true;
+        choose(LABEL);
+        card();
+        loginTabMovesTo(MOVED_LOGIN);
+        assertMovedAway(submitShownOn("example.com"));
+        logins.entry(browser(OWNER), KEY).orElseThrow().dialogOpen = true;
+
+        LoginCardState unread = card();
+
+        assertThat(unread.site()).isEqualTo("example.com");
+        assertThat(unread.fields()).isEmpty();
+        assertThat(unread.method()).isNull();
+        assertThat(unread.refusedReason()).isEqualTo("site_changed");
+        assertThat(unread.refusedSite()).isEqualTo("other-login.com");
+    }
+
+
+    @Test
+    @DisplayName("값을 넣지 않은 새 사이트에 기억한 간편 로그인과 저장한 로그인이 있어도, 카드를 읽는 것만으로 서버가 단추를 누르거나 저장한 값을 넣지 않는다")
+    void refusedCardNeverLogsInByItself() {
+        when(saved.available()).thenReturn(true);
+        when(saved.method(OWNER, "other-login.com")).thenReturn(Optional.of(LoginMethod.provider(LABEL, "모모", List.of()).confirmedByUser()));
+        providers.method(browser(OWNER), KEY, "STUCK", movesWhilePressing());
+        // 앞서 누르지 못한 단추 때문에 기억한 방식을 숨기던 표시를 지워, 새 사이트의 방식이 카드에 오게 한다
+        logins.entry(browser(OWNER), KEY).orElseThrow().methodMissing = false;
+        card();
+        int pressed = service.requests(Action.PRESS).size();
+        submitShownOn("example.com");
+
+        LoginCardState refused = card();
+
+        assertThat(refused.site()).isEqualTo("other-login.com");
+        assertThat(refused.refusedReason()).isEqualTo("site_changed");
+        assertThat(refused.refusedSite()).isEqualTo("other-login.com");
+        assertThat(refused.method()).as("사람이 누를 기억한 방식").isNotNull();
+        assertThat(service.requests(Action.PRESS)).hasSize(pressed);
+        assertThat(typed).isEmpty();
+        verify(saved, never()).open(anyLong(), anyString(), anySet());
+        verify(saved, never()).open(anyLong(), anyString(), anySet(), anyBoolean());
     }
 
 
