@@ -76,7 +76,7 @@ final class ProviderStage {
     LoginTab found;
     /** 계정 로그인 탭에서 마지막으로 판단한 화면의 호스트다. 넘어가는 중인 화면은 적지 않는다. 카드가 보일 도메인을 이 주소로 정한다. */
     String screenHost;
-    /** 간편 로그인 단추를 누른 뒤 사람이 원격 화면을 열었다. 그 뒤로는 사람이 진행한 로그인을 잃지 않게 서버가 탭을 다시 열지 않는다. */
+    /** 간편 로그인 단추를 누른 뒤 사람이 원격 화면을 열었거나 "직접 할게요" 로 브라우저를 가져갔다. 그 뒤로는 사람이 진행한 로그인을 잃지 않게 서버가 탭을 다시 열지 않는다. */
     boolean screenUsed;
     /** 이 흐름에서 계정 로그인 칸에 값을 넣었다. 저장값을 다시 넣지 않는다. */
     boolean filled;
@@ -117,6 +117,21 @@ final class ProviderStage {
             savedUsed = false;
             login = joined;
             saveable = !newPassword && joined.whole();
+        }
+
+
+        /** 이 사이트가 그 값을 틀렸다고 했다. 앞서 통과한 값과 같으면 바로 틀림으로 적는다. 뒤에 다른 값을 내도 틀렸다고 나온 값이 통과한 값으로 남지 않는다. */
+        void wrong(ReceivedLogin refused) {
+            if (login == null) {
+                return;
+            }
+            ReceivedLogin joined = refused.after(login);
+            if (joined.sameValues(login)) {
+                ReceivedLogin before = login;
+                login = before.answered(ReceivedLogin.State.WRONG);
+                before.wipe();
+            }
+            joined.wipe();
         }
 
 

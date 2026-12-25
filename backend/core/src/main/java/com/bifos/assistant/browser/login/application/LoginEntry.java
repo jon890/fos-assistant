@@ -641,8 +641,54 @@ final class LoginEntry {
     }
 
 
-    /** 사이트가 마지막에 낸 값을 틀렸다고 했거나 낸 칸을 다시 물었다. 나중에 저장할 값이 그 값이면 저장하지 않는다. */
+    /** 사이트가 마지막에 낸 값을 틀렸다고 했거나 새로 연 화면이 낸 칸을 다시 물었다. 나중에 저장할 값이나 계정 사이트에서 앞서 통과한 값이 그 값이면 저장하지 않는다. */
     void wrong() {
+        refused(ReceivedLogin.State.WRONG);
+        if (provider != null && current != null && current.state() == ReceivedLogin.State.WRONG && provider.isAccount(current.site())) {
+            provider.row(current.site()).wrong(current);
+        }
+    }
+
+
+    /**
+     * 제출한 화면이 새로 열리지 않은 채 낸 칸이 글 없이 그대로 보인다. 응답이 느린 사이트일 수 있어 틀렸다고 확정하지 않는다({@link ReceivedLogin.State#RETURNED}).
+     * 이미 틀렸다고 나온 값은 그대로 둔다.
+     */
+    void returnedInPlace() {
+        if (current != null && current.state() == ReceivedLogin.State.SUBMITTED) {
+            refused(ReceivedLogin.State.RETURNED);
+        }
+    }
+
+
+    /** 글 없이 돌아온 채 결과를 모르는 값을 쥐고 있는가. */
+    boolean awaitsAnswer() {
+        return current != null && current.state() == ReceivedLogin.State.RETURNED;
+    }
+
+
+    /** 글 없이 돌아온 값의 결과를 앞으로도 알 수 없다. 틀린 값으로 확정해, 뒤에 로그인이 끝나도 저장하지 않는다. */
+    void refuseReturned() {
+        answerReturned(ReceivedLogin.State.WRONG);
+    }
+
+
+    /** 새로 낸 값 없이 로그인이 끝났거나 계정 단계를 지났다. 글 없이 돌아온 줄 알았던 값은 응답이 느렸을 뿐 통과한 값이다. */
+    private void passReturned() {
+        answerReturned(ReceivedLogin.State.SUBMITTED);
+    }
+
+
+    private void answerReturned(ReceivedLogin.State answer) {
+        if (awaitsAnswer()) {
+            ReceivedLogin last = current;
+            current = last.answered(answer);
+            last.wipe();
+        }
+    }
+
+
+    private void refused(ReceivedLogin.State answer) {
         ReceivedLogin last = current;
         if (last == null || !last.from(workingSite())) {
             return;
@@ -651,7 +697,7 @@ final class LoginEntry {
         if (kept != null && kept.covers(last)) {
             dropUnfinished(last.site());
         }
-        current = last.answered(ReceivedLogin.State.WRONG);
+        current = last.answered(answer);
         last.wipe();
     }
 
@@ -677,7 +723,7 @@ final class LoginEntry {
         if (last == null) {
             return;
         }
-        if (!newPassword && last.whole() && last.state() != ReceivedLogin.State.WRONG) {
+        if (!newPassword && last.whole() && !last.refused()) {
             keepUnfinished(last);
         }
         last.wipe();
@@ -719,6 +765,7 @@ final class LoginEntry {
      */
     List<ReceivedLogin> finishedWith() {
         List<ReceivedLogin> finished = new ArrayList<>();
+        passReturned();
         if (provider == null) {
             // 판단 전 카드로 받은 값은 빈 저장 후보에만 채운다. 사이트가 아이디를 기억해 비밀번호만 제출한 로그인도 받은 아이디로 저장한다
             useHeld(valuesSite());
@@ -1253,6 +1300,9 @@ final class LoginEntry {
         dropDoubted();
         // 값을 낸 뒤 계정 로그인 탭이 다른 등록 도메인으로 바뀌었을 수 있다. 지금 계정 사이트가 아니라 값을 받은 사이트의 줄에 둔다
         boolean mine = current == null || provider.isAccount(current.site());
+        if (mine) {
+            passReturned();
+        }
         String receivedSite = current != null ? current.site() : provider.accountSite;
         Captured capturedValues = captured.get();
         // 돌아온 사이트 화면에 감지를 건 뒤 받은 값은 원래 사이트의 것이라 감지에 남긴다

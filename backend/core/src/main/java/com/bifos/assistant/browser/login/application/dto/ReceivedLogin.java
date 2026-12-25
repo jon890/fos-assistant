@@ -36,7 +36,12 @@ public record ReceivedLogin(String site, String host, byte[] username, byte[] pa
         SUBMITTED,
         /** 사이트가 받지 않았거나 로그인됐는지 확인하지 못했다. 끝나거나 닫힐 때 확인 안 됨으로 저장한다. */
         REJECTED,
-        /** 사이트가 틀린 값이라고 했거나 낸 칸을 다시 물었다. */
+        /**
+         * 낸 화면이 새로 열리지 않은 채 낸 칸이 글 없이 그대로 보인다. 응답이 느린 것인지 받지 않은 것인지 아직 모른다. 새로 낸 값 없이 로그인이 끝나면 확인된 값이고, 그전에
+         * 닫히거나 다시 요청하면 저장하지 않는다.
+         */
+        RETURNED,
+        /** 사이트가 틀린 값이라고 했거나, 새로 연 화면이 낸 칸을 다시 물었다. */
         WRONG
     }
 
@@ -86,6 +91,12 @@ public record ReceivedLogin(String site, String host, byte[] username, byte[] pa
     /** 사이트에 실제로 낸 아이디와 비밀번호이고, 사이트가 틀렸다거나 받지 않았다고 하지 않았는가. 로그인이 끝났을 때 이 값만 확인된 값이다. */
     public boolean passed() {
         return whole() && state == State.SUBMITTED;
+    }
+
+
+    /** 사이트가 틀렸다고 했거나 글 없이 돌아와, 로그인이 끝나지 않는 한 저장하지도 다시 넣지도 않는 값인가. */
+    public boolean refused() {
+        return state == State.WRONG || state == State.RETURNED;
     }
 
 

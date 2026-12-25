@@ -15,6 +15,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.Set;
+import org.junit.jupiter.params.provider.CsvSource;
 import com.bifos.assistant.browser.login.application.dto.ReceivedLogin;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.login.application.dto.Judged;
@@ -64,6 +66,8 @@ class LoginValueSavingTest {
     private static final String SITE = "example.com";
     private static final String HOST = "login.example.com";
     private static final String LOGIN = "https://login.example.com/login";
+    private static final String ACCOUNT = "example-id.com";
+    private static final String ACCOUNT_HOST = "accounts.example-id.com";
     private static final Instant NOW = Instant.parse("2026-12-25T00:00:00Z");
     private static final BrowserKey BROWSER = browser(OWNER);
 
@@ -644,6 +648,50 @@ class LoginValueSavingTest {
     }
 
 
+    /** 계정 사이트에서 값을 받아 통과한 간편 로그인의 진행 기록이다. */
+    private LoginEntry accountPassed() {
+        LoginEntry entry = entry(ValueSaving.ALLOWED);
+        LoginMethod.Option option = new LoginMethod.Option("예시", "예시로 로그인", ACCOUNT);
+        entry.choseProvider(new ProviderStage(option, List.of(option), 0, true));
+        entry.saving.allow(ACCOUNT);
+        entry.provider.accountSite = ACCOUNT;
+        entry.provider.account = new LoginTab("ACCOUNT1", ACCOUNT_HOST, () -> {
+        }, null);
+        entry.provider.receive(JudgeDoubles.sent(ACCOUNT, ACCOUNT_HOST, "a", "first-secret", NOW), false);
+        return entry;
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("계정 화면에 다시 들러 비밀번호만 냈는데 틀렸다고 나오면, 앞서 통과한 값과 다를 때만 통과한 값을 다시 요청에 남긴다")
+    void otherWrongAccountValuesKeepPassedOnes(boolean same) {
+        LoginEntry entry = accountPassed();
+        entry.submitted(JudgeDoubles.sent(ACCOUNT, ACCOUNT_HOST, null, same ? "first-secret" : "other-secret", NOW.plusSeconds(5)));
+        entry.wrong();
+
+        entry.keepForRetry();
+
+        assertThat(entry.unfinished()).extracting(kept -> new String(kept.password(), StandardCharsets.UTF_8))
+            .isEqualTo(same ? List.of() : List.of("first-secret"));
+    }
+
+
+    @Test
+    @DisplayName("앞서 통과한 계정 값을 다시 내 틀렸다고 나왔으면, 뒤에 다른 값이 또 틀려도 앞 값을 다시 요청에 남기지 않는다")
+    void refusedPassedValuesStayRefused() {
+        LoginEntry entry = accountPassed();
+        entry.submitted(JudgeDoubles.sent(ACCOUNT, ACCOUNT_HOST, "a", "first-secret", NOW.plusSeconds(5)));
+        entry.wrong();
+        entry.submitted(JudgeDoubles.sent(ACCOUNT, ACCOUNT_HOST, "a", "other-secret", NOW.plusSeconds(9)));
+        entry.wrong();
+
+        entry.keepForRetry();
+
+        assertThat(entry.unfinished()).isEmpty();
+    }
+
+
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     @DisplayName("저장값을 넣은 뒤 사람이 같은 아이디만 다시 내고 비밀번호 없이 끝나면 저장값을 확인됨으로 적지 않고, 아무것도 내지 않고 끝나면 적는다")
@@ -661,6 +709,95 @@ class LoginValueSavingTest {
 
         verify(saved, times(usernameAgain ? 0 : 1)).recordValuesUsed(OWNER, SITE);
         verifyNotSaved();
+    }
+
+
+    /** 카드로 낸 값 뒤에 그 칸이 글 없이 다시 보이거나 틀렸다고 나온 화면을 판단한다. {@code reopened} 면 제출한 문서가 아니라 새로 연 문서다. */
+    private LoginEntry judgedAfterSubmit(ValueSaving saving, String stage, boolean reopened) {
+        LoginEntry entry = entry(saving);
+        entry.judgeOrigin = ORIGIN;
+        entry.credentialsSite = SITE;
+        entry.progress = new LoginForm.Progress(HOST, Optional.of(LoginStep.CREDENTIALS), 1, Set.of("username", "password"), false);
+        when(elements.digest(BROWSER, "LOGIN1")).thenReturn(Optional.of(new LoginScreenDigest(LOGIN, "로그인", reopened ? 2 : 1, List.of(),
+            List.of(new LoginScreenDigest.Element(1, "input", "text", "", "아이디"), new LoginScreenDigest.Element(2, "input", "password", "", "비밀번호")), List.of())));
+        judge.answer.set("{\"login\": true, \"stage\": \"" + stage + "\", \"username\": 1, \"passwordField\": 2}");
+        logins.applied(entry, new Judged(LoginStep.CREDENTIALS, form(), entry.progress));
+        return entry;
+    }
+
+
+    @ParameterizedTest
+    @CsvSource({"credentials, false, true", "credentials, true, false", "wrong, false, false", "wrong, true, false"})
+    @DisplayName("제출한 문서에 칸이 그대로 보였을 뿐인 느린 로그인이 끝나면 확인된 값으로 저장하고, 새로 연 화면이 다시 묻거나 틀렸다고 나온 값은 끝나도 저장하지 않는다")
+    void slowAnswerIsNotWrong(String stage, boolean reopened, boolean stores) {
+        LoginEntry entry = judgedAfterSubmit(ValueSaving.ALLOWED, stage, reopened);
+
+        logins.finish(entry);
+
+        verify(saved, times(stores ? 1 : 0)).save(eq(OWNER), eq(SITE), eq(HOST), any(), eq(SavedLoginStatus.READY));
+        verify(saved, never()).save(anyLong(), anyString(), anyString(), any(), eq(SavedLoginStatus.UNVERIFIED));
+    }
+
+
+    @Test
+    @DisplayName("글 없이 그대로 보인 화면을 되풀이해 읽는 동안 틀렸다는 글이 나온 값은 뒤에 글이 사라져도 끝났을 때 저장하지 않는다")
+    void wrongAnswerIsNotLowered() {
+        LoginEntry entry = judgedAfterSubmit(ValueSaving.ALLOWED, "wrong", false);
+
+        entry.returnedInPlace();
+        logins.finish(entry);
+
+        verifyNotSaved();
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("글 없이 그대로 보인 채 로그인이 끝나지 않으면 카드가 닫혀도 다시 요청해도 저장하지 않고, 사이트가 거부한 화면으로 바뀌면 확인 안 됨으로 저장한다")
+    void returnedValuesWithoutEnd(boolean rejected) {
+        LoginEntry entry = judgedAfterSubmit(ValueSaving.ALLOWED, "credentials", false);
+        if (rejected) {
+            cards.keepRejected(entry);
+        }
+
+        entry.keepForRetry();
+        cards.saveClosed(entry);
+
+        verify(saved, times(rejected ? 1 : 0)).save(eq(OWNER), eq(SITE), eq(HOST), any(), eq(SavedLoginStatus.UNVERIFIED));
+        verify(saved, never()).save(anyLong(), anyString(), anyString(), any(), eq(SavedLoginStatus.READY));
+    }
+
+
+    @Test
+    @DisplayName("금융 사이트나 새 비밀번호 화면의 값은 글 없이 그대로 보였다가 로그인이 끝나도 저장하지 않는다")
+    void slowAnswerNeverStoresForbiddenValues() {
+        logins.finish(judgedAfterSubmit(ValueSaving.NEVER, "credentials", false));
+
+        LoginEntry changed = judgedAfterSubmit(ValueSaving.ALLOWED, "credentials", false);
+        changed.newPassword = true;
+        logins.finish(changed);
+
+        verifyNotSaved();
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("계정 화면에 글 없이 그대로 보인 값은 원래 사이트로 돌아오면 저장하고, 틀렸다고 나온 값은 돌아와도 저장하지 않는다")
+    void accountReturnConfirmsSlowValues(boolean wrong) {
+        when(saved.savesFor(OWNER, ACCOUNT)).thenReturn(true);
+        LoginEntry entry = accountPassed();
+        entry.provider.wipeValues();
+        entry.submitted(JudgeDoubles.sent(ACCOUNT, ACCOUNT_HOST, "a", "b", NOW));
+        entry.returnedInPlace();
+        if (wrong) {
+            entry.wrong();
+        }
+
+        entry.providerReturned(tab, LoginForm.Progress.FRESH);
+        cards.save(entry);
+
+        verify(saved, times(wrong ? 0 : 1)).save(eq(OWNER), eq(ACCOUNT), eq(ACCOUNT_HOST), any(), eq(SavedLoginStatus.READY));
     }
 
 
