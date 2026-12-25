@@ -5,6 +5,9 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.chat.artifact.application.ArtifactService;
+import com.bifos.assistant.chat.artifact.application.WorkFolderNotice;
+import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.followup.domain.FollowUp;
 import com.bifos.assistant.followup.infra.FollowUpRepository;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
@@ -57,6 +60,12 @@ class CheckKindInputTest extends ProactiveTestSupport {
     @Autowired
     MemoryService memories;
 
+    @Autowired
+    ArtifactService artifacts;
+
+    @Autowired
+    ConversationRepository conversations;
+
     private CurrentUser user;
     private Agent primary;
 
@@ -74,6 +83,7 @@ class CheckKindInputTest extends ProactiveTestSupport {
 
     @AfterEach
     void cleanMemory() {
+        jdbc.update("DELETE FROM notification WHERE user_id = ?", user.id());
         jdbc.update("DELETE FROM follow_up WHERE user_id = ?", user.id());
         jdbc.update("DELETE FROM memory_revision WHERE owner_user_id = ?", user.id());
         jdbc.update("DELETE FROM memory WHERE owner_user_id = ?", user.id());
@@ -82,25 +92,33 @@ class CheckKindInputTest extends ProactiveTestSupport {
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', textBlock = """
-        manual             | 이번 실행은 사용자의 질문 없이 Control Plane 이 연 먼저 살펴보기다.
-        scheduled          | 이번 실행은 사용자의 질문 없이 Control Plane 이 연 먼저 살펴보기다.
-        event              | 이번 실행은 새 사건 살펴보기다.
-        briefing           | 이번 실행은 사용자의 질문 없이 Control Plane 이 연 아침 브리핑이다.
-        knowledge-seed     | Control Plane 이 한 번 연 개인 지식 처음 채우기다.
-        organize-all       | 정리에 필요하면 다른 도구도 쓸 수 있다.
-        organize-one       | 전용 기억의 유출을 막으려고 이 실행은 기억 도구만 쓴다.
-        profile-seed       | Control Plane 이 연 사용자 프로필 처음 나누기다.
-        task-suggest       | Control Plane 이 하루 한 번 연 맡길 일 제안 고르기다.
-        watch              | Control Plane 이 정한 간격으로 다시 확인하는 지켜보기다.
+        manual         | true  | 이번 실행은 사용자의 질문 없이 Control Plane 이 연 먼저 살펴보기다.
+        scheduled      | true  | 이번 실행은 사용자의 질문 없이 Control Plane 이 연 먼저 살펴보기다.
+        event          | true  | 이번 실행은 새 사건 살펴보기다.
+        briefing       | true  | 이번 실행은 사용자의 질문 없이 Control Plane 이 연 아침 브리핑이다.
+        knowledge-seed | true  | Control Plane 이 한 번 연 개인 지식 처음 채우기다.
+        organize-all   | false | 정리에 필요하면 다른 도구도 쓸 수 있다.
+        organize-one   | false | 전용 기억의 유출을 막으려고 이 실행은 기억 도구만 쓴다.
+        profile-seed   | false | Control Plane 이 연 사용자 프로필 처음 나누기다.
+        task-suggest   | false | Control Plane 이 하루 한 번 연 맡길 일 제안 고르기다.
+        watch          | false | Control Plane 이 정한 간격으로 다시 확인하는 지켜보기다.
         """)
-    @DisplayName("살펴보기 종류마다 정해 둔 입력 글을 글자 그대로 입력 끝에 싣고 그 종류의 지시를 준다")
-    void sendsInputOfItsKind(String kind, String rule) throws Exception {
+    @DisplayName("살펴보기 종류마다 공통 앞 단락 바로 뒤에 정해 둔 입력 글만 글자 그대로 싣고 그 종류의 지시를 준다")
+    void sendsInputOfItsKind(String kind, boolean workFolder, String rule) throws Exception {
         open(kind);
         awaitIdle();
 
         HermesRunCommand sent = ((StubHermesRunsClient)hermes).received().getLast();
-        assertThat(sent.input().replaceAll("번호 \\d+, 영역", "번호 <제안>, 영역")).endsWith("\n\n" + expected(kind));
+        assertThat(sent.input().replaceAll("번호 \\d+, 영역", "번호 <제안>, 영역")).isEqualTo(preamble(workFolder) + expected(kind));
         assertThat(sent.instructions()).contains(rule);
+    }
+
+
+    /** 대화 식별자처럼 실행마다 바뀌는 값이 든 공통 앞 단락이다. 대화 쪽이 만드는 글을 그대로 받아, 그 뒤에 다른 문단이 끼면 견주기가 실패한다. */
+    private String preamble(boolean workFolder) {
+        Long conversationId = jdbc.queryForObject("SELECT conversation_id FROM proactive_check WHERE user_id = ?", Long.class, user.id());
+        String folder = artifacts.agentPreamble(conversations.findById(conversationId).orElseThrow(), false);
+        return workFolder ? folder + WorkFolderNotice.UNREADABLE : folder;
     }
 
 
