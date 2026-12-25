@@ -26,4 +26,5 @@ export const CONNECTION_DEFAULTS = {
   oauthRevoke: null,
   autoSpecialist: null,
   scheduledTasks: [],
+  secretCopied: false,
 } satisfies Partial<ConnectorConnection>;

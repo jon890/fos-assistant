@@ -252,7 +252,14 @@ public class HandoffLogins implements LoginCardSignals {
         }
         try {
             users.findById(userId).map(found -> new CurrentUser(found.id(), found.email(), found.displayName(), found.groupId(), found.role()))
-                .ifPresent(owner -> buttons.closeByServer(owner, open.get()));
+                .ifPresent(owner -> {
+                    if (recorded) {
+                        // 서버가 이미 확인해 적어 둔 마침이다. 그 뒤 옮겨 간 화면을 다시 묻지 않는다
+                        buttons.closeConfirmed(owner, open.get());
+                    } else {
+                        buttons.closeByServer(owner, open.get());
+                    }
+                });
         } finally {
             if (recorded) {
                 turns.releaseConfirmed(handoffId, userId);

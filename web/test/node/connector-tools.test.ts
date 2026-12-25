@@ -4,9 +4,8 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import vm from "node:vm";
 import { renderToStaticMarkup } from "../../node_modules/react-dom/server.js";
-import * as connection from "../../packages/shared/src/lib/connection.ts";
-import * as connectionOAuth from "../../packages/shared/src/lib/connection-oauth.ts";
-import * as connectionStart from "../../src/lib/connection-start.ts";
+import type * as connection from "../../packages/shared/src/lib/connection.ts";
+import * as connectionExplain from "../../packages/shared/src/lib/connection-explain.ts";
 import { toolText } from "../../src/lib/connector-tool-text.ts";
 import ts from "../../node_modules/typescript/lib/typescript.js";
 
@@ -45,12 +44,10 @@ async function load(): Promise<ToolsModule> {
   );
   const module = { exports: {} as ToolsModule };
   const dependencies: Record<string, unknown> = {
-    "@/lib/connection": connection,
-    "@/lib/connection-oauth": connectionOAuth,
-    "@/lib/connection-start": connectionStart,
+    "@/lib/connection-explain": connectionExplain,
     "@/lib/connector-tool-text": { toolText },
-    "@/components/ui/badge": {
-      Badge: ({ children }: { children: React.ReactNode }) => children,
+    "@/components/connector/show-all-button": {
+      ShowAllButton: ({ hidden }: { hidden: number }) => `남은 도구 ${hidden}`,
     },
     "@/components/ui/notice": {
       Notice: ({ children }: { children: React.ReactNode }) => children,
@@ -64,7 +61,7 @@ async function load(): Promise<ToolsModule> {
   return module.exports;
 }
 
-test("실제 도구 컴포넌트는 요약을 HTML로 실행하지 않고 제목과 정책 밑에 평문으로 그린다", async () => {
+test("실제 도구 컴포넌트는 요약을 HTML로 실행하지 않고 제목 밑에 평문으로 그린다", async () => {
   const html = await render([
     {
       name: "write_secret_tool",
@@ -82,7 +79,8 @@ test("실제 도구 컴포넌트는 요약을 HTML로 실행하지 않고 제목
   assert.ok(!html.includes("<script>"));
   assert.ok(!html.includes("write_secret_tool"));
   assert.ok(
-    html.indexOf("바로 실행해요") < html.indexOf("connector-tool-caption"),
+    html.indexOf("부탁하면 바로 하는 일") <
+      html.indexOf("connector-tool-caption"),
   );
 });
 
@@ -103,7 +101,7 @@ test("제목이 없거나 빈 도구는 실제 이름 대신 대체 이름을 �
       assert.ok(!html.includes("connector-tool-caption"));
       assert.ok(!html.includes("read_hidden_tool"));
       assert.ok(html.includes("이름 없는 도구"));
-      assert.ok(html.includes("바로 실행해요"));
+      assert.ok(html.includes("볼 수 있는 것"));
     }
   }
   assert.ok((await render([])).includes("connector-tools-empty"));

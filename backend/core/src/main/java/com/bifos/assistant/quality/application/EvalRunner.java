@@ -44,6 +44,7 @@ import com.bifos.assistant.quality.infra.QualityRunRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.config.LiveProperties;
+import com.bifos.assistant.usage.execution.application.WaitingCostCloser;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
@@ -89,6 +90,9 @@ class EvalRunner {
 
     /** 카드를 누른 뒤 에이전트가 다시 도는 turn 이 시작되기를 기다리는 상한이다. 결과만 대화에 들어가고 turn 이 없을 수도 있다. */
     static final Duration CARD_FOLLOW_UP_GRACE = Duration.ofSeconds(10);
+
+    /** 문항이 쓴 금액이 확정되기를 기다리는 상한이다. 왕복을 잃은 실행도 {@link WaitingCostCloser} 가 그 안에 확정한다. */
+    static final Duration COST_WAIT = WaitingCostCloser.WAIT.plusMinutes(1);
 
     private final EvalRuns runs;
     private final QualityRunRepository rows;
@@ -279,7 +283,7 @@ class EvalRunner {
         ItemUsage usage = null;
         try {
             // 비우기의 카드 거절이 다시 돌리는 turn 은 문항의 답이 아니라 세기 전에 센다
-            usage = usageReader.read(opened.setupIds(), conversationId);
+            usage = readUsage(opened.setupIds(), conversationId);
             List<AgentExecution> roots = observer.roots(conversationId);
             executionIds = roots.stream().map(AgentExecution::id).toList();
             String unjudged = EvalUsageReader.unjudgedReason(status, reason, roots, pick.pinned(), usage,
@@ -316,6 +320,15 @@ class EvalRunner {
             dropped ? null : opened.currentPublicId(), dropped ? List.of() : executionIds, question.keepConversation(), opened.setupIds(),
             answerScore, question.tag(), usage));
         return new QuestionEnd(cleanup, environment);
+    }
+
+
+    /** 금액이 확정되기를 기다렸다 센다. 결과는 한 번만 저장하므로 확정 전 금액을 적으면 고칠 수 없다. 끝내 확정되지 않으면 금액만 비운다. */
+    private ItemUsage readUsage(List<Long> setupIds, Long conversationId) {
+        if (!driver.waitUntil(clock.instant().plus(COST_WAIT), () -> usageReader.costSettled(setupIds, conversationId))) {
+            log.warn("평가 문항의 금액이 확정되지 않아 비워 둔다 conversationId={}", conversationId);
+        }
+        return usageReader.read(setupIds, conversationId);
     }
 
 

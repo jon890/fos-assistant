@@ -1191,6 +1191,7 @@ class LoginJudgingTest {
         assertThat(judging.card(entry, "T1", form(), true).step()).isEqualTo(LoginStep.UNKNOWN);
 
         answer[0] = "{\"login\": false, \"done\": true}";
+        judging.forgetUnfinished(entry, "T1");
         assertThat(judging.statusOn(entry, "T1")).as("사람이 마쳤다고 하면 같은 화면도 다시 판단한다").contains(JudgeStatus.DONE);
     }
 

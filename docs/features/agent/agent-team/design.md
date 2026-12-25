@@ -121,7 +121,7 @@ DML 은 이미 있는 첫 에이전트를 바꾼다. 아래 조건을 모두 만
 | `color` | 색 이름. 없으면 null |
 | `capabilities` | `{ "connectors": ["네이버 쇼핑"], "skills": ["장보기"] }`. 둘 다 이름순이다 |
 
-`agent_list` 결과 한 줄은 `{ "code", "name", "description", "connectors", "skills" }` 다. 비어 있는 칸은 싣지 않아 매 호출의 글을 줄인다.
+`agent_list` 결과 한 줄은 `{ "code", "name", "description", "connectors", "skills", "detached_connectors" }` 다. `detached_connectors` 는 사용자가 그 에이전트에서 직접 떼어 지금 쓸 수 없는 서비스다. 비어 있는 칸은 싣지 않아 매 호출의 글을 줄인다.
 `agent_list` 설명에 「소개와 붙은 서비스, 스킬을 보고 맡길 에이전트를 고른다」 를 더한다.
 
 ### 할 수 있는 일을 모으기
@@ -292,10 +292,7 @@ REQ5, REQ6 의 책임이다. 테이블과 컬럼을 늘리지 않는다. 지금 
 | `connector.connection.application.SpecialistAgentCreator` (새 빈) | 아래 「순서와 거두기」. 만들기, 성격 틀, 붙이기, 떼기를 부르고 실패하면 역순으로 거둔다. 자기 트랜잭션은 없다. 부르는 단계가 각자 잠그고 커밋한다 |
 | `connector.connection.presentation.SpecialistAgentController` | `POST /api/v1/connections/{connectorId}/specialist` |
 | `ConnectorSummary`, `ConnectionDtos.ConnectorView` | `singleBinding` 칸. 화면이 떼기 칸을 잠그는 데 쓴다 |
-| `web/src/lib/specialist-agent.ts` | 제안을 띄울지, 미리 채울 이름·소개·아이콘, 떼기 칸의 글과 잠금, 요청 함수 |
-| `web/src/components/agent/specialist-agent-form.tsx` | 미리 채운 이름·소개·아이콘·색과 떼기 칸, 만들기 단추. 연결 화면과 에이전트 목록이 같은 부품을 쓴다 |
-| `web/src/components/agent/specialist-agent-offer.tsx` | 연결 화면의 제안. 받으면 위 부품. 연결 뒤 고르기는 기본 대화 하나 PR2 에서 저절로 붙이기로 바뀌었다([플러그인 연결](../../connectors/connector/flow.md) 의 "연결 뒤 붙이기") |
-| `web/src/components/agent/specialist-agent-dialog.tsx` | 에이전트 목록의 「전문 에이전트 만들기」. 준비된 연결을 고른 뒤 같은 부품 |
+| 화면의 만들기 부품 | 2026-12-24 에 지웠다([ADR-20261224 / primary-uses-connections](../../../adr/ADR-20261224-primary-uses-connections.md)). 아래 「화면」 의 만들기도 없다 |
 
 ### API
 
@@ -354,6 +351,8 @@ REQ5, REQ6 의 책임이다. 테이블과 컬럼을 늘리지 않는다. 지금 
 소개가 비었으면 그 줄을 뺀다.
 
 ### 화면
+
+아래는 처음 만들 때의 설계다. 연결을 마친 화면의 만들기 제안과 에이전트 목록의 만들기 창은 없앴다(2026-12-24). 지금 화면은 [연결 흐름](../../connectors/connector/flow.md) 의 "연결 뒤 붙이기" 가 갖는다.
 
 | 자리 | 그림 |
 | --- | --- |

@@ -550,6 +550,124 @@ class BrowserTurnsTest {
 
 
     @Test
+    @DisplayName("다른 일이 차례를 청하거나 기다리다 줄 앞에서 기다리던 일에 차례를 주면 그 일이 다음 신호를 기다리지 않고 바로 받는다")
+    void grantToOtherWaiterWakesIt() throws Exception {
+        List<Function<String, BrowserTurnAnswer>> askers = List.of(key -> turns.request(USER, key, null, false),
+            key -> turns.await(USER, key, null, Duration.ZERO));
+        for (Function<String, BrowserTurnAnswer> asker : askers) {
+            setUp();
+            human.set(Optional.of(card()));
+            CompletableFuture<BrowserTurnAnswer> waiting = new CompletableFuture<>();
+            Thread waiter = Thread.ofVirtual().start(() -> waiting.complete(turns.await(USER, "turn:1", null, Duration.ofMinutes(5))));
+            try {
+                awaitParked(waiter);
+                human.set(Optional.of(HumanCharge.NOBODY));
+
+                assertThat(asker.apply("turn:9")).isEqualTo(BrowserTurnAnswer.refused(BrowserTurnReason.OTHER, 1));
+
+                assertThat(waiting.get(5, TimeUnit.SECONDS)).isEqualTo(BrowserTurnAnswer.GRANTED);
+            } finally {
+                waiter.interrupt();
+            }
+        }
+    }
+
+
+    @Test
+    @DisplayName("청한 일이 스스로 차례를 받거나 차례가 넘어가지 않으면 기다리는 일을 깨우지 않는다")
+    void requestWithoutHandingTurnDoesNotWakeWaiters() {
+        turns.request(USER, "turn:1", null, false);
+        turns.request(USER, "turn:2", null, false);
+        turns.request(USER, "turn:1", null, false);
+        turns.await(USER, "turn:3", null, Duration.ZERO);
+
+        assertThat(turns.<Long>read(USER, -1L, line -> line.signals)).isZero();
+
+        List<Function<String, BrowserTurnAnswer>> askers = List.of(key -> turns.request(USER, key, null, true),
+            key -> turns.await(USER, key, null, Duration.ZERO));
+        for (Function<String, BrowserTurnAnswer> asker : askers) {
+            setUp();
+            granted.clear();
+            waitBehindHuman("subtask:1");
+
+            assertThat(asker.apply("subtask:1")).isEqualTo(BrowserTurnAnswer.GRANTED);
+
+            assertThat(granted).as("줄에 섰던 일이 스스로 다시 확인해 차례를 받았다").containsExactly(new BrowserTurnGranted(USER, "subtask:1"));
+            assertThat(turns.<Long>read(USER, -1L, line -> line.signals)).isZero();
+        }
+    }
+
+
+    @Test
+    @DisplayName("사람 차지를 읽은 뒤 줄을 잠그기 전에 사람의 카드가 끝나고 차례까지 넘어가면 옛 답으로 그 차례를 빼앗지 않는다")
+    void staleHumanChargeKeepsJustGrantedTurn() {
+        List<Function<String, BrowserTurnAnswer>> askers = List.of(key -> turns.request(USER, key, null, true),
+            key -> turns.await(USER, key, null, Duration.ZERO));
+        for (Function<String, BrowserTurnAnswer> asker : askers) {
+            for (String key : List.of("subtask:1", "turn:9")) {
+                setUp();
+                granted.clear();
+                human.set(Optional.of(card()));
+                turns.request(USER, "subtask:1", null, true);
+                finishCardAfterChargeRead();
+
+                BrowserTurnAnswer answer = asker.apply(key);
+
+                assertThat(granted).containsExactly(new BrowserTurnGranted(USER, "subtask:1"));
+                assertThat(turns.usable(USER, "subtask:1")).as("%s 가 청해도 받은 차례를 지킨다", key).isTrue();
+                assertThat(answer).isEqualTo("subtask:1".equals(key) ? BrowserTurnAnswer.GRANTED : BrowserTurnAnswer.refused(BrowserTurnReason.OTHER, 1));
+            }
+        }
+    }
+
+
+    @Test
+    @DisplayName("사람 차지를 읽은 뒤 그 카드가 끝나면 그 사이 놓은 차례를 다음 훑기까지 미루지 않고 기다리던 일에 준다")
+    void staleHumanChargeDoesNotDelayNextTurn() {
+        human.set(Optional.of(card()));
+        turns.request(USER, "subtask:1", null, true);
+        turns.request(USER, "subtask:2", null, true);
+        finishCardAfterChargeRead();
+
+        seats.giveUp(USER, "subtask:1");
+
+        assertThat(granted).containsExactly(new BrowserTurnGranted(USER, "subtask:1"), new BrowserTurnGranted(USER, "subtask:2"));
+    }
+
+
+    @Test
+    @DisplayName("사람 차지가 아니라고 읽은 뒤 줄을 잠그기 전에 사람의 카드가 열리면 차례를 주지 않는다")
+    void cardOpenedAfterChargeReadHoldsLine() {
+        when(charge.known(USER)).thenReturn(Optional.of(HumanCharge.NOBODY));
+        when(charge.lastKnown(USER)).thenReturn(Optional.of(card()));
+
+        assertThat(turns.request(USER, "turn:1", null, false).reason()).isEqualTo(BrowserTurnReason.HUMAN);
+        assertThat(turns.await(USER, "turn:2", null, Duration.ZERO).reason()).isEqualTo(BrowserTurnReason.HUMAN);
+        turns.enqueueBlocked(USER, "subtask:3");
+
+        assertThat(turns.holder(USER)).isEmpty();
+        assertThat(granted).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("브라우저 대기 하위 작업을 다시 세울 때 사람 차지를 줄의 잠금 밖에서 읽는다")
+    void enqueueBlockedReadsChargeOutsideLine() {
+        Object line = turns.change(USER, held -> held);
+        List<Boolean> readInsideLock = new CopyOnWriteArrayList<>();
+        when(charge.known(USER)).thenAnswer(call -> {
+            readInsideLock.add(Thread.holdsLock(line));
+            return human.get();
+        });
+
+        turns.enqueueBlocked(USER, "subtask:1");
+
+        assertThat(readInsideLock).isNotEmpty().containsOnly(false);
+        assertThat(granted).containsExactly(new BrowserTurnGranted(USER, "subtask:1"));
+    }
+
+
+    @Test
     @DisplayName("기다리는 중에 끼어들거나 끼어든 채로 기다리면 지금 답을 바로 주고 끼어들기 표시를 남긴다")
     void awaitReturnsCurrentAnswerOnInterrupt() throws Exception {
         turns.request(USER, "subtask:1", null, true);
@@ -945,6 +1063,20 @@ class BrowserTurnsTest {
         human.set(Optional.of(card()));
         turns.request(USER, key, null, true);
         human.set(Optional.of(HumanCharge.NOBODY));
+    }
+
+
+    /** 다음에 사람 차지를 읽는 쪽이 사람 차지로 읽은 직후, 줄을 잠그기 전에 그 카드가 끝나고 훑기가 차례를 준다. 마지막 판정도 함께 바뀐다. */
+    private void finishCardAfterChargeRead() {
+        when(charge.lastKnown(USER)).thenAnswer(call -> human.get());
+        when(charge.known(USER)).thenAnswer(call -> {
+            Optional<HumanCharge> read = human.get();
+            if (read.orElseThrow().human()) {
+                human.set(Optional.of(HumanCharge.NOBODY));
+                turns.refresh(USER);
+            }
+            return read;
+        });
     }
 
 

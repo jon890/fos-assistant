@@ -716,7 +716,7 @@ class ProviderLoginsTest {
         verify(saved, never()).rememberProvider(eq(OWNER), eq("example.com"), anyString(), any());
         assertThat(loginHold.guarded(OWNER)).contains(LOGIN_TAB);
         CardLoginFinish finish = new CardLoginFinish(logins, mock(LoginJudging.class));
-        assertThatThrownBy(() -> finish.confirmApproval(browser(OWNER), KEY, null, null))
+        assertThatThrownBy(() -> finish.confirmApproval(browser(OWNER), KEY, null, null, () -> false))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_NOT_DONE));
     }
 
@@ -809,7 +809,7 @@ class ProviderLoginsTest {
         loginTabReturns();
         CardLoginFinish finish = new CardLoginFinish(logins, mock(LoginJudging.class));
 
-        finish.confirmApproval(browser(OWNER), KEY, null, null);
+        finish.confirmApproval(browser(OWNER), KEY, null, null, () -> false);
 
         assertThat(savedSites).containsExactly("momo-id.net@accounts.momo-id.net", "example.com@www.shop.example.com");
     }
@@ -1543,20 +1543,20 @@ class ProviderLoginsTest {
         assertThat(CardFollows.unfold(logins, OWNER, KEY, logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET))).step()).isEqualTo(LoginStep.HUMAN);
         CardLoginFinish finish = new CardLoginFinish(logins, mock(LoginJudging.class));
 
-        assertThatThrownBy(() -> finish.confirmApproval(browser(OWNER), KEY, null, null))
+        assertThatThrownBy(() -> finish.confirmApproval(browser(OWNER), KEY, null, null, () -> false))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_NOT_DONE));
         assertThat(finish.loggedIn(browser(OWNER), KEY)).isFalse();
         assertThat(cdp.closed).doesNotContain(POPUP, LOGIN_TAB);
         assertThat(savedSites).isEmpty();
 
         closePopup(POPUP);
-        assertThatThrownBy(() -> finish.confirmApproval(browser(OWNER), KEY, null, null))
+        assertThatThrownBy(() -> finish.confirmApproval(browser(OWNER), KEY, null, null, () -> false))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_NOT_DONE));
         assertThat(loginHold.held(OWNER)).isTrue();
 
         loginTabReturns();
         steps.timing(Duration.ofMillis(5), Duration.ofMillis(400), Duration.ofMillis(80), Duration.ofMillis(1500));
-        finish.confirmApproval(browser(OWNER), KEY, null, null);
+        finish.confirmApproval(browser(OWNER), KEY, null, null, () -> false);
 
         assertThat(finish.loggedIn(browser(OWNER), KEY)).isTrue();
         assertThat(loginHold.held(OWNER)).isFalse();
@@ -2424,6 +2424,24 @@ class ProviderLoginsTest {
         assertThat(back.refusedSite()).as("지금 사이트가 아니라 옮겨 갔던 사이트다").isEqualTo("other-login.com");
         submitShownOn("example.com");
         assertThat(typed).containsExactly(LOGIN_TAB + ":" + USER, LOGIN_TAB + ":" + SECRET);
+    }
+
+
+    @Test
+    @DisplayName("열어 둔 로그인 탭이 다른 사이트의 로그인 화면으로 옮겨 가 낸 값을 넣지 않은 카드는 「로그인을 마쳤어요」 를 눌러도 닫지 않는다")
+    void doneIsRefusedOnMovedAwayTab() throws Exception {
+        refusePress = true;
+        providers.method(browser(OWNER), KEY, "STUCK", idOf(card(), LABEL));
+        card();
+        loginTabMovesTo(MOVED_LOGIN);
+        assertMovedAway(submitShownOn("example.com"));
+        CardLoginFinish finish = new CardLoginFinish(logins, mock(LoginJudging.class));
+
+        assertThatThrownBy(() -> finish.confirmApproval(browser(OWNER), KEY, null, null, () -> false))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_NOT_DONE));
+
+        assertThat(finish.loggedIn(browser(OWNER), KEY)).isFalse();
+        assertThat(savedSites).isEmpty();
     }
 
 
