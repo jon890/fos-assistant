@@ -4421,7 +4421,7 @@ components:
         reason:
           type: string
           enum: [financial, unjudged]
-          description: "저장하지 않은 까닭이다. `financial` 은 돈을 옮기거나 빌리거나 금융 거래 내역을 볼 수 있는 사이트다. `unjudged` 는 저장해도 되는 사이트인지 판단을 받지 못한 채 로그인이 끝났다. 사용자가 스위치를 껐거나 저장할 값이 없던 것처럼 알릴 까닭이 아니면 필드를 생략한다"
+          description: "저장하지 않은 까닭이다. 한 사이트의 값은 저장하고 다른 금융 사이트의 값은 저장하지 않은 끝난 카드는 `state` 가 `saved` 이면서 `financial` 이다. `financial` 은 돈을 옮기거나 빌리거나 금융 거래 내역을 볼 수 있는 사이트다. `unjudged` 는 저장해도 되는 사이트인지 판단을 받지 못한 채 로그인이 끝났다. 사용자가 스위치를 껐거나 저장할 값이 없던 것처럼 알릴 까닭이 아니면 필드를 생략한다"
         storedUnused:
           type: boolean
           description: 전에 저장한 값이 있는데 저장하지 않는 로그인이라 넣지 않았으면 true 다. 저장한 값은 지우지 않는다

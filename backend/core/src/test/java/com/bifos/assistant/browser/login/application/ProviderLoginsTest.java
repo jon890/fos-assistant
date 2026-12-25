@@ -112,6 +112,8 @@ class ProviderLoginsTest {
     /** 판단 대역이 인증번호 요청 단추를 스스로 누를 단추로 답하는 계정 사이트 화면이다. */
     private static final String ACCOUNT_CODE = "https://accounts.momo-id.net/code";
     /** 판단 대역이 사이트 거부로 답하는 계정 사이트 화면이다. */
+    /** 원래 사이트가 낸 값을 받지 않은 화면이다. */
+    private static final String SITE_REJECTED = "https://www.shop.example.com/rejected";
     private static final String ACCOUNT_REJECTED = "https://accounts.momo-id.net/rejected";
     /** 누른 서비스도 원래 사이트도 아닌 주소다. 판단 대역이 주소 확인을 부탁하는 사람 할 일로 답한다. */
     private static final String WRONG_CHECK = "https://login.wrong-id.org/check";
@@ -374,7 +376,7 @@ class ProviderLoginsTest {
         if (page.url.equals(ACCOUNT_CODE) || page.url.equals(WRONG_CODE)) {
             return "{\"login\": true, \"stage\": \"code\", \"code\": 0, \"codeRequests\": [1], \"buttons\": [{\"n\": 1, \"use\": \"continue\"}], \"auto\": 1}";
         }
-        if (page.url.equals(ACCOUNT_REJECTED)) {
+        if (page.url.equals(ACCOUNT_REJECTED) || page.url.equals(SITE_REJECTED)) {
             return "{\"login\": true, \"stage\": \"rejected\"}";
         }
         if (approval(page)) {
@@ -1237,6 +1239,33 @@ class ProviderLoginsTest {
         assertThat(stored.password("example.com")).isEqualTo(SECRET);
         assertThat(stored.row("example.com").status()).isEqualTo(SavedLoginStatus.UNVERIFIED);
         assertThat(stored.method("example.com")).isEqualTo(LoginMethod.Kind.PROVIDER);
+    }
+
+
+    @Test
+    @DisplayName("원래 사이트에 낸 값이 거부된 뒤 「다시 해 보기」 로 연 화면에 칸이 없어 간편 로그인을 고르고 계정 값을 치지 않고 끝나면, 앞서 낸 값은 확인된 값이 되지 않고 방식은 간편 로그인으로 남는다")
+    void earlierSiteValuesDoNotFinishProviderLogin() {
+        StoredLogins stored = StoredLogins.behind(saved, Clock.systemUTC());
+        onFormSubmit = () -> {
+            pages.put(LOGIN_TAB, page(SITE_REJECTED, List.of(), List.of(LABEL)));
+            replaceTarget(LOGIN_TAB, SITE_REJECTED);
+        };
+        card();
+        LoginCardState sent = CardFollows.unfold(logins, OWNER, KEY,
+            logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET), 41L));
+        assertThat(sent.step()).isEqualTo(LoginStep.REJECTED);
+        CardFollows.unfold(logins, OWNER, KEY, approvals.retry(browser(OWNER), KEY, "STUCK"));
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of(), List.of()));
+        assertThat(choose(LABEL).step()).as("휴대폰 승인을 기다린다").isEqualTo(LoginStep.HUMAN);
+
+        closePopup(POPUP);
+        loginTabReturns();
+        assertThat(card().step()).isEqualTo(LoginStep.DONE);
+
+        verify(saved, never()).save(any(), any(), any(), any(), eq(SavedLoginStatus.READY));
+        assertThat(stored.method("example.com")).isEqualTo(LoginMethod.Kind.PROVIDER);
+        assertThat(stored.password("example.com")).isEqualTo(SECRET);
+        assertThat(stored.row("example.com").status()).isEqualTo(SavedLoginStatus.UNVERIFIED);
     }
 
 

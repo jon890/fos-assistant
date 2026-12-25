@@ -13,6 +13,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
 
 /**
@@ -39,9 +40,10 @@ final class ProviderStage {
     /** 계정 로그인 탭의 사이트(등록 도메인)다. */
     String accountSite;
     /**
-     * 계정 사이트마다 받은 값과 그 표시다. 열쇠가 저장할 줄이라, 계정 로그인 탭이 다른 등록 도메인으로 바뀌어도 앞에서 받은 값이 새 도메인의 줄로 가지 않는다.
+     * 계정 사이트마다 받은 값과 그 표시다. 열쇠가 저장할 줄이라, 계정 로그인 탭이 다른 등록 도메인으로 바뀌어도 앞에서 받은 값이 새 도메인의 줄로 가지 않는다. 10분을 세는
+     * 점검이 잠금 없이 읽는다.
      */
-    private final Map<String, AccountRow> accounts = new LinkedHashMap<>();
+    private final Map<String, AccountRow> accounts = new ConcurrentHashMap<>();
     /** 지금 계정 로그인 탭의 화면을 캐시와 서비스 워커 없이 새로 열었는가. 값 칸은 새로 연 화면에만 보인다. */
     boolean fresh;
     /** {@link #found} 의 화면이 값 칸을 보이는가. 그러면 계정 로그인 탭으로 둘 때 새로 연다. */
@@ -86,7 +88,7 @@ final class ProviderStage {
     static final class AccountRow {
         /** 값을 받은 화면의 등록 도메인이고 저장할 줄이다. */
         final String site;
-        ReceivedLogin login;
+        volatile ReceivedLogin login;
         /** 이 계정 사이트에 아이디나 비밀번호를 넣었다. */
         boolean typed;
         boolean saveable;

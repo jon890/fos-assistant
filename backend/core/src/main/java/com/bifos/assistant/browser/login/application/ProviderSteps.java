@@ -160,7 +160,7 @@ public class ProviderSteps {
             if (!elements.pressLabel(browserKey, entry.tab, entry.site, chosen.name(), chosen.label())) {
                 return Optional.empty();
             }
-            entry.provider = new ProviderStage(chosen, options, before.get().timeOrigin(), userSelected);
+            entry.choseProvider(new ProviderStage(chosen, options, before.get().timeOrigin(), userSelected));
             log.info("provider login pressed site={}", entry.site);
             return Optional.of(follow(entry, browser, watch, count));
         }

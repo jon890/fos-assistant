@@ -19,7 +19,6 @@ import com.bifos.assistant.browser.login.application.dto.ReceivedLogin;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
-import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
@@ -45,6 +44,8 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.List;
+import java.util.stream.IntStream;
+import java.util.concurrent.CompletableFuture;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -191,7 +192,7 @@ class LoginValueSavingTest {
         LoginValueRules broken = mock(LoginValueRules.class);
         when(broken.never(anyString())).thenThrow(new IllegalStateException("읽기 실패"));
         LoginEntry unread = entry(ValueSaving.ALLOWED);
-        SaveOutcome outcome = new LoginValueSaving(saved, broken).save(unread, SITE, HOST, new LoginCredentials(bytes("a"), bytes("b")), SavedLoginStatus.READY);
+        SaveOutcome outcome = new LoginValueSaving(saved, broken).save(unread, JudgeDoubles.sent(SITE, HOST, "a", "b", NOW));
         assertThat(outcome).isEqualTo(SaveOutcome.WITHHELD);
         assertThat(unread.withheldSites).containsExactly(SITE);
         assertThat(unread.saving.answer(SITE)).as("표시를 읽지 못하면 답이 없는 것이다").isNull();
@@ -600,16 +601,67 @@ class LoginValueSavingTest {
     }
 
 
-    @Test
-    @DisplayName("한 사이트의 값은 저장하고 다른 사이트의 값은 저장하지 않았으면 응답은 저장함이고 까닭이 없다")
-    void savedWinsInAnswer() {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("간편 로그인 계정의 값은 저장하고 원래 사이트의 값은 저장하지 않았으면 응답은 저장함이고, 저장하지 않은 사이트가 금융 사이트일 때만 그 까닭을 함께 알린다")
+    void savedAnswerTellsFinancialSite(boolean financial) {
+        when(saved.savesFor(OWNER, "example-id.com")).thenReturn(true);
         LoginEntry entry = entry(ValueSaving.ALLOWED);
-        saving.save(entry, "example-id.com", "accounts.example-id.com", new LoginCredentials(bytes("a"), bytes("b")), SavedLoginStatus.READY);
-        assertThat(cards.save(entry)).isEqualTo(SaveOutcome.SAVED);
+        entry.saving = new LoginValueAnswers();
+        entry.saving.allow("example-id.com");
+        if (financial) {
+            entry.saving.never(SITE);
+        }
+        assertThat(saving.save(entry, JudgeDoubles.sent("example-id.com", "accounts.example-id.com", "a", "b", NOW))).isEqualTo(SaveOutcome.SAVED);
+        assertThat(cards.save(entry)).isEqualTo(SaveOutcome.WITHHELD);
         entry.finished = true;
 
         assertThat(saving.state(OWNER, entry.saving, entry, new LoginCardState(SITE, "예시", LoginStep.DONE, List.of(), null, null)))
-            .isEqualTo(new ValueSavingState(ValueSavingState.SAVED, null, false));
+            .isEqualTo(new ValueSavingState(ValueSavingState.SAVED, financial ? ValueSavingState.Reason.FINANCIAL : null, false));
+    }
+
+
+    @Test
+    @DisplayName("로그인을 처음부터 다시 시작하면 카드로 냈거나 원격 화면에서 받은 앞선 값도, 앞서 넣은 저장값도 이번 로그인을 끝낸 값이 아니다")
+    void startedOverLeavesNoFinishedValues() {
+        LoginEntry entry = entry(ValueSaving.ALLOWED);
+        entry.capture(new LoginValues(Map.of("username", bytes("screen-user"), "password", bytes("screen-secret"))), NOW, SITE, HOST);
+        assertThat(entry.captured.get()).isNotNull();
+        entry.savedValuesSite = SITE;
+
+        entry.startedOver();
+
+        assertThat(entry.captured.get()).isNull();
+        assertThat(entry.finishedWith()).isEmpty();
+        assertThat(cards.save(entry)).isEqualTo(SaveOutcome.SKIPPED);
+        verify(saved, never()).recordValuesUsed(any(), any());
+    }
+
+
+    @Test
+    @DisplayName("원격 화면에서 받아 아직 거두지 않은 값도 카드 글과 판단 입력에서 가린다")
+    void masksCapturedValues() {
+        LoginEntry entry = entry(ValueSaving.ALLOWED);
+        entry.capture(new LoginValues(Map.of("username", bytes("screen-user"), "password", bytes("screen-secret"))), NOW, SITE, HOST);
+
+        assertThat(LoginJudging.held(entry)).contains("screen-user", "screen-secret");
+    }
+
+
+    @Test
+    @DisplayName("10분이 지난 값을 보는 점검은 그사이 계정 사이트의 자리가 늘어도 멈추지 않는다")
+    void outlivedCheckSurvivesNewAccountRows() throws Exception {
+        LoginEntry entry = entry(ValueSaving.ALLOWED);
+        LoginMethod.Option option = new LoginMethod.Option("예시", "예시로 로그인", "example-id.com");
+        ProviderStage stage = new ProviderStage(option, List.of(option), 0, true);
+        entry.provider = stage;
+        CompletableFuture<Void> adding = CompletableFuture.runAsync(() -> IntStream.range(0, 20_000)
+            .forEach(n -> stage.receive(JudgeDoubles.sent("example" + n + ".com", "www.example" + n + ".com", "a", "b", NOW), false)));
+
+        while (!adding.isDone()) {
+            assertThat(entry.valuesOutlived(NOW)).isFalse();
+        }
+        adding.get();
     }
 
 
@@ -619,7 +671,7 @@ class LoginValueSavingTest {
     void accountRowNeedsItsOwnAnswer(boolean never) {
         LoginEntry entry = entry(ValueSaving.ALLOWED);
         LoginMethod.Option option = new LoginMethod.Option("예시", "예시로 로그인", "example-id.com");
-        entry.provider = new ProviderStage(option, List.of(option), 0, true);
+        entry.choseProvider(new ProviderStage(option, List.of(option), 0, true));
         entry.provider.returned = tab;
         entry.provider.receive(JudgeDoubles.sent("example-id.com", "accounts.example-id.com", "test-user", "test-secret", NOW), false);
         if (never) {

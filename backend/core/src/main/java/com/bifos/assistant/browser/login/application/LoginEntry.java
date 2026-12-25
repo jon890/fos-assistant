@@ -25,6 +25,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -665,14 +666,74 @@ final class LoginEntry {
      * 사람이 다시 요청했다. {@code work} 가 화면을 새로 여는 동안, 마지막에 낸 값을 다시 넣을 수 있게 둔다. 틀렸다고 나온 값은 다시 넣지 않는다.
      */
     <T> T resending(Supplier<T> work) {
-        ReceivedLogin last = current;
-        lastToRefill = last != null && last.whole() && last.state() != ReceivedLogin.State.WRONG ? last.copy() : null;
+        ReceivedLogin last = lastSubmitted();
+        lastToRefill = last != null && last.whole() && last.state() != ReceivedLogin.State.WRONG ? last : null;
+        if (last != null && lastToRefill == null) {
+            last.wipe();
+        }
         try {
             return work.get();
         } finally {
             Optional.ofNullable(lastToRefill).ifPresent(ReceivedLogin::wipe);
             lastToRefill = null;
         }
+    }
+
+
+    /** 사람이 마지막에 낸 값의 사본이다. 원격 화면에서 받아 아직 거두지 않은 값이 카드로 낸 값보다 나중 것이다. */
+    private ReceivedLogin lastSubmitted() {
+        Captured got = captured.get();
+        if (got == null) {
+            return current == null ? null : current.copy();
+        }
+        return got.login().after(current != null && current.from(got.login().site()) ? current : null);
+    }
+
+
+    /**
+     * 로그인을 처음부터 다시 시작했다. 로그인 화면을 새로 열었거나 간편 로그인 단추를 눌렀다. 앞서 낸 값과 앞서 넣은 저장값은 이제부터 할 로그인을 끝낸 값이 될 수 없어
+     * 지운다. 다시 넣을 사본({@link #resending})과 로그인하지 못해 나중에 저장할 값은 따로 쥐고 있어 남는다. 다시 넣어 제출하면 그때 다시 낸 값이 된다.
+     */
+    void startedOver() {
+        Optional.ofNullable(captured.getAndSet(null)).ifPresent(Captured::wipe);
+        dropCurrent();
+        savedValuesSite = null;
+    }
+
+
+    /** 간편 로그인 단추를 눌렀다. 이제부터는 그 계정으로 하는 로그인이라, 원래 사이트에 앞서 낸 값이 이 로그인을 끝낸 값으로 저장되지 않게 처음부터 다시 시작한다. */
+    void choseProvider(ProviderStage stage) {
+        startedOver();
+        provider = stage;
+    }
+
+
+    /**
+     * 이번 로그인을 끝낸 값들이다. 받은 사이트마다 하나이고 받은 차례다. 끝난 로그인의 값을 저장하는 자리는 이것만 묻는다. 다시 시작할 때마다 앞서 낸 값을 지우므로
+     * ({@link #startedOver}) 남은 값은 마지막 시작 뒤에 받은 것이다. 사이트에 내지 않고 쥐기만 한 값({@link ReceivedLogin.State#HELD})도 들며, 그 값은 확인되지
+     * 않았다.
+     */
+    List<ReceivedLogin> finishedWith() {
+        List<ReceivedLogin> finished = new ArrayList<>();
+        if (provider == null) {
+            // 판단 전 카드로 받은 값은 빈 저장 후보에만 채운다. 사이트가 아이디를 기억해 비밀번호만 제출한 로그인도 받은 아이디로 저장한다
+            useHeld(valuesSite());
+        } else {
+            // 받은 값은 받은 사이트의 줄에만 저장한다. 계정 로그인 탭이 거친 사이트마다 자리가 따로 있다
+            moveToAccountRow();
+            provider.rows().stream().filter(ProviderStage.AccountRow::storable).map(row -> row.login).sorted(Comparator.comparing(ReceivedLogin::at))
+                .forEach(finished::add);
+        }
+        if (!newPassword && current != null && current.whole()) {
+            finished.add(current);
+        }
+        return finished;
+    }
+
+
+    /** 끝난 로그인의 값을 저장할 줄이다. 마지막에 낸 값을 받은 사이트이고, 낸 값이 없으면 지금 값을 넣는 화면의 줄이다. */
+    String valuesSite() {
+        return current != null ? current.site() : workingSite();
     }
 
 
@@ -693,9 +754,6 @@ final class LoginEntry {
         }
         boolean last = lastToRefill != null && lastToRefill.from(site);
         ReceivedLogin again = (last ? lastToRefill : unfinished.get(LoginSites.key(site))).copy();
-        if (!last) {
-            wipeCurrent();
-        }
         dropHeld();
         held = again;
         return true;
@@ -1006,7 +1064,8 @@ final class LoginEntry {
 
     /** 판단 입력과 카드 글에서 가릴 값이다. 사람에게 받아 진행 기록이 든 모든 묶음의 것이다. 사이트에 넣거나 저장하는 데 쓰지 않는다. */
     List<byte[]> receivedToMask() {
-        return Stream.concat(Stream.of(Optional.ofNullable(current), Optional.ofNullable(held), Optional.ofNullable(lastToRefill)).flatMap(Optional::stream),
+        return Stream.concat(Stream.of(Optional.ofNullable(current), Optional.ofNullable(held), Optional.ofNullable(lastToRefill),
+            Optional.ofNullable(captured.get()).map(Captured::login)).flatMap(Optional::stream),
             Stream.concat(unfinished.values().stream(), provider == null ? Stream.empty() : provider.received()))
             .flatMap(login -> Stream.of(Optional.ofNullable(login.username()), Optional.ofNullable(login.password())).flatMap(Optional::stream)).toList();
     }
