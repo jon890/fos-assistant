@@ -487,6 +487,22 @@ class LoginJudgingTest {
 
 
     @Test
+    @DisplayName("새로 열지 않은 계정 화면의 요약을 읽지 못하면, 판정 식이 찾은 값 칸 대신 화면 열기만 보인다")
+    void unreadKeptAccountScreenHidesFields() {
+        LoginEntry entry = providerEntry();
+        entry.provider.fresh = false;
+        LoginScreens elements = JudgeDoubles.screens();
+        when(elements.digest(browser(7L), "ACC1")).thenReturn(Optional.empty());
+
+        LoginCardState state = judging(elements, "{}").card(entry, "ACC1", new LoginCardState("idp-example.com", "accounts.idp-example.com",
+            LoginStep.CREDENTIALS, List.of("username", "password"), null, "ACC1"), true);
+
+        assertThat(state.step()).isEqualTo(LoginStep.UNKNOWN);
+        assertThat(state.fields()).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("확인된 제공자에서 원래 사이트가 함께 쓰는 다른 도메인의 로그인 화면으로 돌아오면, 주소 확인 없이 돌아온 화면으로 보고 그 도메인에 값을 받는다")
     void returnToOtherServiceDomainAsksNoConfirm() {
         LoginEntry entry = providerEntry();
@@ -502,7 +518,8 @@ class LoginJudgingTest {
         LoginCardState state = judging.card(entry, "T1", form(), true);
 
         assertThat(entry.provider.backOnSite()).isTrue();
-        assertThat(entry.fillSite(true)).isEqualTo("wanted.co.kr");
+        assertThat(entry.workingSite()).isEqualTo("wanted.co.kr");
+        assertThat(entry.takesValues("www.wanted.co.kr")).as("돌아온 도메인에 값을 받는다").isTrue();
         assertThat(state.step()).isEqualTo(LoginStep.CREDENTIALS);
         assertThat(LoginCards.state(entry, null).provider()).as("원래 사이트의 카드라 제공자와 주소 확인이 없다").isNull();
     }

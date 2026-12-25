@@ -92,7 +92,14 @@ public class LoginJudging {
 
     /** 새로 판단하지 않고 판정 식이 읽은 화면({@code form})의 칸을 그대로 보일 카드다. 옮겨 간 다른 사이트의 칸은 {@link #card} 와 같이 가린다. */
     LoginCardState formCard(LoginEntry entry, LoginForm form, LoginCardState formState) {
-        return LoginCards.movedAway(entry, form.host(), formState);
+        return unjudged(entry, form.host(), formState);
+    }
+
+
+    /** 판단하지 못한 화면의 판정 식 카드다. 값을 받으면 안 되는 계정 화면이면 칸 대신 화면 열기를 보인다. */
+    private static LoginCardState unjudged(LoginEntry entry, String host, LoginCardState formState) {
+        boolean hidden = entry.provider != null && !entry.finished && !formState.fields().isEmpty() && entry.provider.notFresh();
+        return LoginCards.movedAway(entry, host, hidden ? unknown(entry, formState) : formState);
     }
 
 
@@ -104,7 +111,7 @@ public class LoginJudging {
         Function<LoginScreenDigest, LoginCardState> judge) {
         String formHost = form == null ? null : form.host();
         if (!judgeable(entry) || entry.finished || formState.step() == LoginStep.DONE) {
-            return LoginCards.movedAway(entry, formHost, formState);
+            return unjudged(entry, formHost, formState);
         }
         if (entry.dialogOpen) {
             // 닫지 않은 확인 창이 떠 있다. 사람이 고를 답이 있어 요약을 읽지 않고 원격 화면으로 보인다
@@ -112,7 +119,7 @@ public class LoginJudging {
         }
         Optional<LoginScreenDigest> read = elements.digest(entry.browserKey, tab);
         if (read.isEmpty()) {
-            return LoginCards.movedAway(entry, formHost, formState);
+            return unjudged(entry, formHost, formState);
         }
         LoginScreenDigest digest = entry.withDialog(read.get());
         return LoginCards.movedAway(entry, digest.host(), judge.apply(digest));
@@ -709,11 +716,11 @@ public class LoginJudging {
             return judgingState(formState);
         }
         if (ProviderSteps.unverified(entry, result)) {
-            // 서버가 주소를 확인하지 못했거나 새로 열지 않은 값 칸이다. 그 화면의 단추와 칸을 올리지 않고 실제 도메인과 화면 열기만 보인다. 판단이 쓴 확인 부탁은 그대로 보인다
+            // 서버가 주소를 확인하지 못했거나 값을 받으면 안 되는 화면이다. 그 화면의 단추와 칸을 올리지 않고 실제 도메인과 화면 열기만 보인다. 판단이 쓴 확인 부탁은 그대로 보인다
             LoginCardState shown = judgment.stage() == JudgeStage.HUMAN
                 ? human(entry, tab, result, formState).withChoices(List.of()).withScreen(LoginCardState.PRIMARY) : unknown(entry, formState);
             entry.actions.clear();
-            return onScreen(entry, shown);
+            return shown.withProvider(entry.provider.opened(result.digest().host()));
         }
         if (tabOf(entry, tab).map(found -> autoPress(entry, found, result)).orElse(AutoPressResult.NONE) != AutoPressResult.NONE) {
             // 앞서 사람에게 보인 단추 번호가 남지 않게 한다. 바뀐 화면은 오른 누르기 차례로 새로 판단한다

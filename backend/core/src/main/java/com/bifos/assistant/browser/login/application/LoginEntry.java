@@ -566,13 +566,11 @@ final class LoginEntry {
 
 
     /**
-     * 받은 값을 넣어도 되는 사이트다. 주소를 확인하지 못했고 판단도 제공자 화면이라고 답하지 않은 계정 화면이거나, 새로 열지 않은 계정 화면에 아이디나 비밀번호를
-     * 넣으려 하면 그 화면의 사이트가 아니라 원래 사이트다. 값 넣기의 경계가 다른 사이트로 거절한다.
-     *
-     * @param credentials 아이디나 비밀번호를 넣는가
+     * 그 호스트의 화면에 아이디와 비밀번호를 받거나 넣어도 되는가. 새로 연 계정 로그인 탭이 그 계정 사이트에 있거나, 원래 사이트의 화면일 때만 참이다. 카드가 칸을
+     * 보일지와 카드로 받은 값, 저장값을 넣을지가 모두 이 답을 쓴다.
      */
-    String fillSite(boolean credentials) {
-        return provider != null && (provider.disputed() || (credentials && provider.notFresh())) ? site : workingSite();
+    boolean takesValues(String host) {
+        return (provider == null || !provider.notFresh()) && LoginSites.belongs(host, workingSite());
     }
 
 

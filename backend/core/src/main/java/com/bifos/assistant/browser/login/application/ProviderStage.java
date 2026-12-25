@@ -42,8 +42,8 @@ final class ProviderStage {
     private final Map<String, AccountRow> accounts = new LinkedHashMap<>();
     /** 지금 계정 로그인 탭의 화면을 캐시와 서비스 워커 없이 새로 열었는가. 값 칸은 새로 연 화면에만 보인다. */
     boolean fresh;
-    /** {@link #found} 의 화면이 값 칸을 보이는가. 그러면 계정 로그인 탭으로 둘 때 새로 연다. */
-    boolean foundFields;
+    /** {@link #found} 의 화면을 계정 로그인 탭으로 둘 때 새로 여는가. */
+    boolean foundReopens;
     /** 원래 사이트로 돌아오며 제공자 값을 한 번 분리했는가. 두 번째 복귀는 앞 표시를 덮지 않는다. */
     boolean separated;
     /** 제공자 계정에서 마지막으로 제출한 진행 횟수다. 이후 원래 사이트에서 새 입력을 받았는지 구분한다. */
@@ -71,8 +71,6 @@ final class ProviderStage {
     LoginTab found;
     /** 계정 로그인 탭에서 마지막으로 판단한 화면의 호스트다. 넘어가는 중인 화면은 적지 않는다. 카드가 보일 도메인을 이 주소로 정한다. */
     String screenHost;
-    /** 마지막 판단이 제공자 화면이라고 답한 사이트다. 그렇게 답하지 않았으면 null 이다. */
-    String answeredSite;
     /** 간편 로그인 단추를 누른 뒤 사람이 원격 화면을 열었다. 그 뒤로는 사람이 진행한 로그인을 잃지 않게 서버가 탭을 다시 열지 않는다. */
     boolean screenUsed;
     /** 이 흐름에서 계정 로그인 칸에 값을 넣었다. 저장값을 다시 넣지 않는다. */
@@ -242,20 +240,26 @@ final class ProviderStage {
     }
 
 
-    /** 주소를 확인하지 못한 계정 사이트인데 마지막 판단이 그곳을 제공자 화면이라고 답하지 않았는가. 그동안 그 화면에 값을 넣지 않는다. */
-    boolean disputed() {
-        return onAccountTab() && siteUnconfirmed(accountSite) && !accountSite.equals(answeredSite);
-    }
-
-
-    /** 계정 로그인 탭이 캐시와 서비스 워커 없이 새로 연 화면이 아닌가. 그동안 아이디와 비밀번호를 받거나 넣지 않는다. */
+    /** 값을 넣는 탭이 계정 로그인 탭인데 캐시와 서비스 워커 없이 새로 연 화면이 아닌가. 그동안 아이디와 비밀번호를 받거나 넣지 않는다. */
     boolean notFresh() {
-        return onAccountTab() && !fresh;
+        return account != null && !sameSite && returned == null && !fresh;
     }
 
 
-    private boolean onAccountTab() {
-        return account != null && !sameSite && returned == null;
+    /** 이미 원래 사이트로 돌아온 화면으로 둔 탭과 호스트인가. */
+    boolean isReturned(String tab, String host) {
+        return returned != null && returned.tab().equals(tab) && host.equals(returned.loginHost());
+    }
+
+
+    /** 그 호스트의 사이트를 카드에 보일 꼴이다. */
+    LoginCardState.Provider opened(String host) {
+        return card(site(host));
+    }
+
+
+    private LoginCardState.Provider card(String opened) {
+        return new LoginCardState.Provider(opened, LoginSites.name(opened), name).withConfirmSite(siteUnconfirmed(opened));
     }
 
 
@@ -281,8 +285,7 @@ final class ProviderStage {
      */
     LoginCardState.Provider shown(String entrySite) {
         String opened = found != null ? site(found.loginHost()) : account == null ? null : outside(entrySite, screenHost) ? site(screenHost) : accountSite;
-        return opened == null || opened.isEmpty() || returned != null || opened.equals(entrySite) ? null
-            : new LoginCardState.Provider(opened, LoginSites.name(opened), name).withConfirmSite(siteUnconfirmed(opened));
+        return opened == null || opened.isEmpty() || returned != null || opened.equals(entrySite) ? null : card(opened);
     }
 
 

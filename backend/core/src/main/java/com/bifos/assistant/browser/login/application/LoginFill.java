@@ -167,7 +167,7 @@ public class LoginFill {
             } else if (picks.isEmpty()) {
                 blocked = new Blocked(missed, null, null, true);
             } else {
-                blocked = check(entry, digest, picks.get(), values.fields());
+                blocked = check(entry, source, digest, picks.get(), values.fields());
             }
             if (blocked == null) {
                 Attempt attempt = put(target, entry, tab, values, screen, source, picks.get());
@@ -204,7 +204,11 @@ public class LoginFill {
 
 
     /** 고른 칸이 보낸 칸과 같고 넣기 전 경계를 지나는가. 지나면 null 이고, 아니면 막힌 까닭이다. */
-    private Blocked check(LoginEntry entry, LoginScreenDigest digest, Picks picks, Set<String> sent) {
+    private Blocked check(LoginEntry entry, JudgeSlot.Result source, LoginScreenDigest digest, Picks picks, Set<String> sent) {
+        if (ProviderSteps.unverified(entry, source)) {
+            // 카드가 칸을 보이지 않는 화면이다. 화면의 호스트가 어디든 넣지 않는다
+            return new Blocked("unverified", null, null, false);
+        }
         if (!picks.fields().keySet().equals(sent)) {
             return new Blocked("fields_mismatch", null, null, true);
         }
@@ -440,7 +444,10 @@ public class LoginFill {
             return Optional.of(new Blocked("not_https", null, null, false));
         }
         boolean credentials = picks.fields().containsKey("username") || picks.fields().containsKey("password");
-        if (!LoginSites.belongs(digest.host(), entry.fillSite(credentials))) {
+        if (credentials && entry.provider != null && entry.provider.notFresh()) {
+            return Optional.of(new Blocked("account_not_fresh", null, null, false));
+        }
+        if (!LoginSites.belongs(digest.host(), entry.workingSite())) {
             return Optional.of(new Blocked("other_site", null, null, false));
         }
         if (BrowserTabControl.nonPublicAddress(digest.url())) {

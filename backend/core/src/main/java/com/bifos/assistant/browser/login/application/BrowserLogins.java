@@ -546,6 +546,16 @@ public class BrowserLogins {
     }
 
 
+    /** 판단 없이 판정 식으로 넣는다. 새로 열지 않은 계정 화면이면 지금 열린 주소가 어디든 넣지 않는다. */
+    private Judged fillUnjudged(LoginEntry entry, LoginValues values) {
+        if (entry.provider != null && entry.provider.notFresh()) {
+            log.warn("login fill skipped reason=account_not_fresh site={}", entry.workingSite());
+            return new Judged(LoginStep.UNKNOWN, null, entry.progress);
+        }
+        return driver.fill(entry.browserKey, entry.working(), entry.progress, values, entry.workingSite());
+    }
+
+
     private LoginCardState fillAndApplyJoined(LoginEntry entry, BrowserKey browserKey, LoginValues values, boolean hold) {
         boolean credentials = values.get("username").isPresent() || values.get("password").isPresent();
         String submittedSite = entry.workingSite();
@@ -557,9 +567,9 @@ public class BrowserLogins {
             entry.lastFilled = filledBefore;
         }
         // 값을 넣는 화면의 줄은 넣기 전에 정한다. 넣은 뒤의 고리가 간편 로그인을 원래 사이트로 돌려놓으면 값을 넣는 탭이 바뀐다
-        String filledSite = entry.fillSite(credentials);
+        String filledSite = entry.workingSite();
         String filledHost = entry.working().loginHost();
-        Judged filled = loginFill.fill(entry, values).orElseGet(() -> driver.fill(browserKey, entry.working(), entry.progress, values, filledSite));
+        Judged filled = loginFill.fill(entry, values).orElseGet(() -> fillUnjudged(entry, values));
         entry.shown = null;
         if (credentials && filled.submitted()) {
             // 넣은 뒤의 고리가 화면을 다른 사이트로 옮길 수 있어 그 전에 적는다
