@@ -18,13 +18,6 @@ export async function GET() {
   return respond(await callContract("get", "/api/v1/browser"));
 }
 
-/** 내 브라우저를 만든다. 꺼진 채로 생긴다. 본문이 없다. */
-export async function POST(request: Request) {
-  const rejected = rejectCrossOrigin(request);
-  if (rejected) return rejected;
-  return respond(await callContract("post", "/api/v1/browser"));
-}
-
 /** 내 브라우저를 끄고 프로필까지 지운다. */
 export async function DELETE(request: Request) {
   const rejected = rejectCrossOrigin(request);

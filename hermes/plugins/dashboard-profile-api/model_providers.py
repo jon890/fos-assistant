@@ -87,21 +87,28 @@ def _valid_declaration(value) -> bool:
 
 
 def _load_declarations(root: pathlib.Path) -> list[dict]:
-    """`root/<id>/provider.json` 을 이름 차례로 읽고 올바른 선언만 낸다. 잘못된 파일은 경고만 남기고 뺀다."""
+    """올바른 provider 선언만 이름 차례로 낸다. 잘못된 파일은 경고만 남기고 뺀다."""
+    return _read_declarations(root)[0]
+
+
+def _read_declarations(root: pathlib.Path) -> tuple[list[dict], bool]:
+    """`root/<id>/provider.json` 의 올바른 선언과, 빠짐없이 읽었는지다. 뺀 파일이 있거나 `root` 가 없으면 뒤의 값이 False 다."""
     if not root.is_dir():
-        return []
-    result = []
+        return [], False
+    result, complete = [], True
     for path in sorted(root.glob("*/provider.json")):
         try:
             value = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             logger.warning("dashboard-profile-api: provider 선언을 읽지 못해 뺀다: %s", path.parent.name)
+            complete = False
             continue
         if not _valid_declaration(value) or value["id"] != path.parent.name:
             logger.warning("dashboard-profile-api: provider 선언의 모양이 올바르지 않아 뺀다: %s", path.parent.name)
+            complete = False
             continue
         result.append(value)
-    return result
+    return result, complete
 
 
 def _with_models(declaration: dict, wait: float = WAIT_SECONDS) -> dict:

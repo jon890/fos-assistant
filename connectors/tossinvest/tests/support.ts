@@ -9,6 +9,7 @@ import {
 } from "../src/api-contract.ts";
 import { clearClientState } from "../src/client.ts";
 import { clock } from "../src/rate-limit.ts";
+import { isObject, type JsonObject } from "../src/values.ts";
 
 /** 모두 지어낸 값이다. 실제 계정이나 사람과 관계가 없다. */
 export const credentials = {
@@ -73,6 +74,20 @@ export const sampleOrder = (id = "synthetic-order") => ({
     settlementDate: null,
   },
 });
+
+/** 모양을 모르는 JSON 값이 객체인지 확인하고 돌려준다. 아니면 테스트를 실패시킨다. */
+export function record(value: unknown): JsonObject {
+  if (!isObject(value)) throw new Error("TEST_VALUE_NOT_OBJECT");
+  return value;
+}
+/** 모양을 모르는 JSON 값이 객체 목록인지 확인하고 돌려준다. */
+export function records(value: unknown): JsonObject[] {
+  if (!Array.isArray(value)) throw new Error("TEST_VALUE_NOT_ARRAY");
+  return value.map(record);
+}
+/** 도구 결과의 첫 글이다. */
+export const resultText = (result: Record<string, unknown>) =>
+  (result.content as Array<{ text: string }>)[0]?.text ?? "";
 
 export type RecordedRequest = {
   method: string;
@@ -219,7 +234,7 @@ export async function tool(
   arguments_: Record<string, unknown> = {},
 ) {
   const result = await client.callTool({ name, arguments: arguments_ });
-  const text = (result.content as Array<{ text: string }>)[0]?.text ?? "";
+  const text = resultText(result);
   for (const secret of Object.values(credentials)) {
     expect(text).not.toContain(secret);
   }

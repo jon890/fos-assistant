@@ -32,11 +32,6 @@ async function wantedDetail(pid: number): Promise<Record<string, unknown>> {
   return (data.job as Record<string, unknown>) ?? {};
 }
 
-function wantedPidFromUrl(url: string): number | null {
-  const m = url.match(/\/wd\/(\d+)/);
-  return m ? Number(m[1]) : null;
-}
-
 export function postingFromWantedDetail(
   pid: number,
   detail: Record<string, unknown>,

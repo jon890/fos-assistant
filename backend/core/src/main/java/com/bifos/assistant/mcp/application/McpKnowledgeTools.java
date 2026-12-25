@@ -189,6 +189,7 @@ public class McpKnowledgeTools {
             case ENCRYPTION_UNAVAILABLE -> failure(ToolFailureText.askUser("지금은 지식 문서를 저장할 수 없다."));
             case NO_SOURCE -> failure(ToolFailureText.alternative(
                 "정리에서는 새 지식 문서를 만들지 않는다.", "같은 주제의 옛 문서나 남은 제안 번호를 replaces 에 주어 합치거나 옮긴다. 깨진 연결이 있는 문서만 그 memory_id 로 바로 고친다"));
+            case LINKED_RECORD -> failure(McpMemoryRemember.LINKED_RECORD_KEPT);
             case DAILY_LIMIT -> failure(ToolFailureText.askUser("오늘 정리의 상한에 닿았다. 남은 합치기와 보관은 다음 날 이어서 한다."));
             case RESTORED_KEPT -> success("사람이 되살린 문서라 보관하지 않았다. 그대로 둔다.");
         };

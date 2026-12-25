@@ -6,7 +6,8 @@
 
 | 기능 | 상태 | 스펙과 설계 |
 | --- | --- | --- |
-| [타임트리와 구글 캘린더를 함께 읽고 쓰기](calendar-link/README.md) | 설계까지 | [스펙](calendar-link/spec.md), [설계](calendar-link/design.md) |
+| [타임트리와 구글 캘린더를 함께 읽고 쓰기](calendar-link/README.md) | 일부 구현 | [스펙](calendar-link/spec.md), [설계](calendar-link/design.md) |
+| [카드 이용 내역을 읽어 가계부에 넣기](card-statement/README.md) | 설계까지 | [스펙](card-statement/spec.md), [설계](card-statement/design.md) |
 | [커리어 근거 문서](career-evidence/README.md) | 일부 구현 | [스펙](career-evidence/spec.md), [설계](career-evidence/design.md) |
 | [대화로 하는 서비스 연결과 브라우저 카드](chat-service-connection/README.md) | 구현됨 | [스펙](chat-service-connection/spec.md), [설계](chat-service-connection/design.md) |
 | [연결마다 할 수 있는 일과 안전 장치 설명](connection-guide/README.md) | 구현됨 | [스펙](connection-guide/spec.md), [설계](connection-guide/design.md) |
@@ -24,6 +25,8 @@
 | [네이버 쇼핑 플러그인](naver-shopping/README.md) | 종료 | [스펙](naver-shopping/spec.md), [설계](naver-shopping/design.md) |
 | [결제 넘기기: 사람이 결제 확인을 마칠 때까지 놓치지 않고, 만료되면 다시 띄운다](payment-handoff/README.md) | 구현됨 | [스펙](payment-handoff/spec.md), [설계](payment-handoff/design.md) |
 | [플러그인 버전과 바뀐 점](plugin-version/README.md) | 구현됨 | [스펙](plugin-version/spec.md), [설계](plugin-version/design.md) |
+| [연결한 서비스를 기본 비서가 직접 쓰기](primary-connections/README.md) | 일부 구현 | [스펙](primary-connections/spec.md), [설계](primary-connections/design.md) |
+| [살 때 가계부 예산을 함께 알려 주기](purchase-budget/README.md) | 스펙만 | [스펙](purchase-budget/spec.md) |
 | [대화로 하는 쇼핑 구매 흐름](purchase-flow/README.md) | 일부 구현 | [스펙](purchase-flow/spec.md), [설계](purchase-flow/design.md) |
 | [사이트마다 어디까지 해냈는지 기록하고 미리 알리기](purchase-site-reach/README.md) | 일부 구현 | [스펙](purchase-site-reach/spec.md), [설계](purchase-site-reach/design.md) |
 | [기본 비서가 맡는 쇼핑 주문](shopping-order-by-model/README.md) | 설계까지 | [스펙](shopping-order-by-model/spec.md), [설계](shopping-order-by-model/design.md) |

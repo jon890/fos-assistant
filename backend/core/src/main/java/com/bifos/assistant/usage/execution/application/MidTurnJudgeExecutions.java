@@ -8,10 +8,12 @@ import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.usage.execution.infra.LoginJudgeExecutionRepository;
 import java.time.Clock;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -42,10 +44,13 @@ public class MidTurnJudgeExecutions {
      *
      * @param judge 원래 실행의 에이전트
      * @param rootExecutionId 그 글을 보낼 때 돌던 turn 의 루트 실행
+     * @param quotaScope 이 판단이 쓰는 계정. 루트가 평가면 이 값 대신 평가로 적는다
      */
     public AgentExecution start(
-        CurrentUser user, Agent judge, ModelChoice requested, ModelTier tier, String hermesSessionId, Long rootExecutionId) {
+        CurrentUser user, Agent judge, ModelChoice requested, ModelTier tier, String hermesSessionId, Long rootExecutionId,
+        QuotaScope quotaScope) {
         return transactions.execute(status -> {
+            Optional<AgentExecution> root = executions.findById(rootExecutionId);
             AgentExecution saved = executions.save(AgentExecution.builder()
                 .userId(user.id())
                 .agentId(judge.id())
@@ -62,7 +67,8 @@ public class MidTurnJudgeExecutions {
                 .reasoningEffort(requested == null ? null : requested.reasoningEffort())
                 .modelTier(tier == null ? null : tier.name())
                 .contextChars(0L)
-                .fromUnattendedWork(executions.findById(rootExecutionId).map(root -> root.startedFromUnattendedWork(executions::findById)).orElse(true))
+                .fromUnattendedWork(root.map(found -> found.startedFromUnattendedWork(executions::findById)).orElse(true))
+                .quotaScope(QuotaScope.following(root.map(AgentExecution::quotaScope).orElse(null), quotaScope))
                 .status(ExecutionStatus.RUNNING)
                 .build());
             judges.markJudge(saved.id());

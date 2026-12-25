@@ -32,7 +32,8 @@ Hermes의 [`_closed_schema_refusal`](https://github.com/NousResearch/hermes-agen
 ### 기억을 저장하는 MCP 도구의 설명
 
 Control Plane 은 `memory_remember`, `knowledge_write`, `task_knowledge_write` 의 설명에서 긴 문서를 기억해 달라는 요청을 다룬다. 남길 내용을 주제별로 나눠 모두 저장하고 답에 실제로 저장한 항목을 한 줄씩 적으라고 안내한다. 사용자 프로필을 켠 경우 그 칸에 해당하는 값은 `user_profile_update` 로 반영한다. [저장 기준](../../../docs/features/memory/memory-capture-rules/spec.md)이 항목별 판정을 정한다.
-`knowledge_write` 와 `task_knowledge_write` 의 본문은 짧은 Markdown 문서다. 맨 위에 한 줄 요약을 두고, 그 아래 `##` 절과 `-` 항목을 둔다. 항목 하나에 정보 하나다. `memory_remember` 의 한 줄 요약에는 이 형식을 적용하지 않는다.
+`knowledge_write` 의 본문과 `task_knowledge_write` 의 주제 요령(`topic`) 본문은 짧은 Markdown 문서다. 맨 위에 한 줄 요약을 두고, 그 아래 `##` 절과 `-` 항목을 둔다. 항목 하나에 정보 하나다. `memory_remember` 의 한 줄 요약에는 이 형식을 적용하지 않는다.
+`task_knowledge_write` 는 사이트(`site`)에 본문을 받지 않는다. 사용자가 고른 것은 줄 배열 `overlay` 로, 화면 위치와 절차는 글 `proposal` 로 받는다. `proposal` 에는 화면에서 직접 확인하지 않은 내용이 있는지를 참거짓 `includes_unverified` 로 함께 받는다. `overlay` 의 줄은 `kind`, `mode`, `about`, `text` 네 칸이다. 인자의 조합과 결과는 [작업 지식 설계](../../../docs/features/memory/task-knowledge/design.md#모델-도구)가 정한다.
 
 ### MCP 도구의 등록 이름
 
@@ -128,7 +129,7 @@ callback 안의 예외는 호출을 막지만, plugin 을 읽지 못했거나 di
 | run 한도 | 오래 기다리는 hook 은 그 실행이 쥔 run 한도의 자리를 계속 쥔다. 실행 스레드에는 상한이 없다([동시 실행 한도](concurrency.md#실행에-걸리는-다른-한도)) |
 
 제한을 넘긴 뒤에도 요청이 서버에 도착할 수 있으므로, hook 이 부르는 쪽은 같은 호출이 두 번 와도 줄이 하나여야 한다.
-fos-ctx 의 `transform_tool_result` 는 로그인 넘기기에서만 Control Plane 의 다시 로그인을 25초까지 기다린다. 사전 hook 의 플러그인 정책 질의도 상품 고르기 카드 도구(이름 대응의 `offer_tools`)에서만 25초까지 기다린다([구매 흐름 설계](../../../docs/features/connectors/purchase-flow/design.md) 의 "PR3 상품 고르기 카드"). 나머지 정책 질의는 시도마다 3초다. 연결 실패, 시간 초과, 5xx면 한 번 더 묻고 두 시도는 25초 기한을 공유한다. 결제 맥락이 필요한 도구와 이를 구분할 수 없는 옛 이름 대응 파일에서는 한 번만 묻는다. 이 상한 아래에 두어야 그 hook 이 억제되지 않는다([대화 안 로그인 설계](../../../docs/features/browser/in-chat-login/design.md) 의 설계 DECISION10).
+fos-ctx 의 `transform_tool_result` 는 로그인 넘기기에서만 Control Plane 의 다시 로그인을 25초까지 기다린다. 사전 hook 의 플러그인 정책 질의도 상품 고르기 카드 도구(이름 대응의 `offer_tools`)와 금융 준비 도구(`prepare_tools`)에서만 25초까지 기다린다([구매 흐름 설계](../../../docs/features/connectors/purchase-flow/design.md) 의 "PR3 상품 고르기 카드", [도구 호출 판정](../../../docs/features/connectors/connector-policy/flow.md#이름-대응) 의 "이름 대응"). 나머지 정책 질의는 시도마다 3초다. 연결 실패, 시간 초과, 5xx면 한 번 더 묻고 두 시도는 25초 기한을 공유한다. 결제 맥락이 필요한 도구와 이를 구분할 수 없는 옛 이름 대응 파일, 금융 준비 도구에서는 한 번만 묻는다. 이 상한 아래에 두어야 그 hook 이 억제되지 않는다([대화 안 로그인 설계](../../../docs/features/browser/in-chat-login/design.md) 의 설계 DECISION10).
 profile 둘의 callback 을 동시에 돌렸을 때 한쪽이 0.4초 걸리는 동안 다른 쪽은 기다리지 않았다.
 
 근거: [callback 차단과 시간 제한](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/hermes_cli/plugins_dispatch.py#L352-L503),

@@ -29,6 +29,12 @@ class CheckTurnTest {
 
 
         @Override
+        public boolean evaluation() {
+            return false;
+        }
+
+
+        @Override
         public boolean renewSession() {
             return false;
         }
@@ -53,12 +59,6 @@ class CheckTurnTest {
         @Override
         public String stoppedNotice() {
             return "";
-        }
-
-
-        @Override
-        public boolean holdPendingOnStop() {
-            return false;
         }
     };
 

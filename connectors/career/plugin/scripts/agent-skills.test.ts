@@ -336,6 +336,41 @@ test("필요한 정보가 없으면 실행기를 부르지 않고, 정보를 만
   }
 });
 
+test("공고 추천에서 저장을 고르면 역할 선호를 기억에 먼저 남기고, 남기지 못하면 저장했다고 하지 않는다", () => {
+  const skill = readFileSync(
+    join(agentRoot, "position-recommender", "SKILL.md"),
+    "utf8",
+  );
+  const start = skill.indexOf("## 시작 전: 맥락 문서");
+  const prepare = skill.slice(start, skill.indexOf("\n## ", start + 1));
+  // 작업 폴더 파일만 쓰고 기억에 남겼다고 답한 실패(2026-12-24)를 막는다.
+  const remember = prepare.indexOf("`memory_remember`");
+  expect(remember).toBeGreaterThan(-1);
+  expect(remember).toBeLessThan(
+    prepare.indexOf("context/position-preferences.md"),
+  );
+  expect(prepare).toContain("파일에 쓴 것은 기억에 저장한 것이 아니다");
+  // 옛 본문을 그대로 다시 저장하면 도구가 이미 안다고 답해, 바꾼 기준이 빠졌는데도 저장했다고 알린다.
+  expect(prepare).toContain(
+    "기존 본문에 그 변경을 반영한 전체 본문을 준비한다",
+  );
+  expect(prepare).toContain("저장을 고르지 않았으면 기억에 남기지 않고");
+  expect(prepare).toContain("`status=similar_found`");
+  expect(prepare).toContain("`status=profile_field`");
+  const answer = skill.slice(skill.indexOf("## 최종 답변"));
+  expect(answer).toContain("역할 선호를 저장하지 못했다");
+});
+
+test("맥락 문서를 남기는 스킬은 기억 도구 결과로 저장됐는지 확인한 뒤 알린다", () => {
+  for (const name of ["career-evidence", "career-connector"]) {
+    const skill = readFileSync(join(agentRoot, name, "SKILL.md"), "utf8");
+    expect(skill, name).toContain(
+      "도구 결과가 새로 기억했거나 고쳤거나 이미 같은 내용이 있다고 할 때만 저장했다고 알린다",
+    );
+    expect(skill, name).not.toContain("바로 저장되지 않고 제안으로 남으면");
+  }
+});
+
 test("공고 추천은 역할 선호 기억이 없어도 요청 조건을 쓰고 부족한 조건만 질문 카드로 묻는다", () => {
   const skill = readFileSync(
     join(agentRoot, "position-recommender", "SKILL.md"),
