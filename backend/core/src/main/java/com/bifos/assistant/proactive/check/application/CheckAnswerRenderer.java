@@ -44,12 +44,6 @@ public class CheckAnswerRenderer {
 
     private static final Map<FindingReason, String> REASON_TEXT = Map.of(
         FindingReason.NO_SOURCE, "원문을 확인하지 못했어요",
-        FindingReason.NOT_CHECKED_NOW, "이번에 다시 확인하지 않았어요",
-        FindingReason.CLOSED, "이미 마감됐어요",
-        FindingReason.STALE, "오래된 소식이에요",
-        FindingReason.FRESHNESS_UNKNOWN, "지금도 유효한지 모르겠어요",
-        FindingReason.INCOMPLETE, "근거가 부족해요",
-        FindingReason.REPEATED, "이미 알린 것이에요",
         FindingReason.NOT_IN_EVENT, "이번에 새로 온 항목이 아니에요");
 
 
@@ -137,7 +131,8 @@ public class CheckAnswerRenderer {
         addIfPresent(
             lines,
             line("지난번과 달라진 점", finding.changeSinceLast() == null ? null : escape(finding.changeSinceLast())));
-        addIfPresent(lines, line("할 일 후보 또는 논의할 질문", escape(finding.next().text())));
+        String next = finding.next() == null ? null : finding.next().text();
+        addIfPresent(lines, line("할 일 후보 또는 논의할 질문", next == null ? null : escape(next)));
         return String.join("\n", lines);
     }
 
@@ -188,7 +183,7 @@ public class CheckAnswerRenderer {
     }
 
 
-    /** 참고로 내린 발견은 제목이 없을 수 있다. */
+    /** 모델이 제목을 비울 수 있다. */
     private static String titleOf(Finding finding) {
         return finding.title() == null ? NO_TITLE : escape(finding.title());
     }

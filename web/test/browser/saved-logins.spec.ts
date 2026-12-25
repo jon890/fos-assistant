@@ -265,7 +265,7 @@ test("저장한 로그인을 이름과 상태, 끊기로 보이고 줄을 펼치
       section.getByRole("button", { name: /로그인 지우기$/ }),
     ).toHaveCount(0);
     await expect(rows.filter({ hasText: "shop.example" })).toContainText(
-      "쓸 수 있음",
+      "로그인 저장됨",
     );
     await expect(rows.filter({ hasText: "원티드" })).toContainText(
       "다시 확인 필요",
@@ -278,7 +278,7 @@ test("저장한 로그인을 이름과 상태, 끊기로 보이고 줄을 펼치
   await test.step("작업 지식이 여럿이면 이름마다 요약을 보이고 공통 글과 알아 둘 점은 Markdown 으로 그리지 않는다", async () => {
     await openRow(page, "naver.com");
     await expect(naver).toContainText("naver.com-id");
-    await expect(naver).toContainText("쓸 수 있음");
+    await expect(naver).toContainText("로그인 저장됨");
     await expect(naver).toContainText("저장했어요");
     const abilities = naver.getByTestId("saved-login-ability");
     await expect(abilities).toHaveCount(3);

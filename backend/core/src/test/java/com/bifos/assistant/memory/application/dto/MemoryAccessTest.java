@@ -36,4 +36,17 @@ class MemoryAccessTest {
         assertThat(unattended.allows("health")).isFalse();
         assertThat(unattended.personalOnly()).isFalse();
     }
+
+
+    @Test
+    @DisplayName("묶음은 사람이 시작한 실행, 사용자 화면, 하루 정리가 받고 사람이 시작하지 않은 실행은 받지 않는다")
+    void linkedRecordKeyFollowsRun() {
+        String linked = "linked-record-movie";
+        MemoryAccess agent = MemoryAccess.of(Set.of("core"));
+
+        assertThat(agent.startedBy(false).allowsKey(linked)).isTrue();
+        assertThat(MemoryAccess.owner().allowsKey(linked)).isTrue();
+        assertThat(MemoryAccess.organize(Set.of("core")).allowsKey(linked)).isTrue();
+        assertThat(agent.startedBy(true).allowsKey(linked)).isFalse();
+    }
 }

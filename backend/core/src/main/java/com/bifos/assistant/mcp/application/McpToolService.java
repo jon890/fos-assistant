@@ -148,6 +148,14 @@ public class McpToolService {
     }
 
 
+    /** 하루 정리 트리가 새 루트 실행으로 이어지는 도구(로그인 부탁, 예약 작업 바꾸기)를 부른 호출의 도구 결과다. 도구는 돌리지 않는다. */
+    public Map<String, Object> opensNoRunInOrganize() {
+        return failure(ToolFailureText.alternative(
+            "하루 정리는 바깥 서비스를 읽기만 한다. 로그인을 부탁하거나 예약 작업을 만들고 바꾸지 않는다.",
+            "이 도구를 다시 부르지 않는다. 읽지 못한 것에 걸린 문서는 그대로 두고 기억 정리를 이어 간다"));
+    }
+
+
     public Map<String, Object> memoryWriteInPromotedWork() {
         return failure(ToolFailureText.alternative("예약 작업이나 아침 브리핑에서 올라온 일은 기억을 읽기만 한다.", "기억을 쓰지 않고 일을 이어 가고, 저장하거나 고치거나 지우지 않았다고 결과에 적는다"));
     }
@@ -429,6 +437,9 @@ public class McpToolService {
         }
         if (!capabilities.skills().isEmpty()) {
             summary.put("skills", capabilities.skills());
+        }
+        if (!capabilities.detachedConnectors().isEmpty()) {
+            summary.put("detached_connectors", capabilities.detachedConnectors());
         }
         return summary;
     }

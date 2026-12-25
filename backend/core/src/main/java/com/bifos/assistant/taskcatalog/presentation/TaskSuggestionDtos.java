@@ -5,6 +5,8 @@ import com.bifos.assistant.taskcatalog.application.dto.SuggestionsView;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.fasterxml.jackson.annotation.JsonInclude;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.Size;
 import java.util.List;
 import java.util.regex.Pattern;
 import lombok.AccessLevel;
@@ -16,6 +18,8 @@ public final class TaskSuggestionDtos {
 
     /** 제안 번호의 꼴이다. 근거 열쇠의 해시(소문자 16진수 32자)다. */
     private static final Pattern ID = Pattern.compile("[0-9a-f]{32}");
+    /** 한 번에 받는 본 카드 번호의 최대 수다. 하루 카드 수보다 넉넉하다. */
+    private static final int SHOWN_MAX = 20;
 
 
     /** 번호 꼴이 아니면 {@code VALIDATION_FAILED} 다. */
@@ -65,6 +69,11 @@ public final class TaskSuggestionDtos {
         static SuggestionStartView of(SuggestionStart start) {
             return new SuggestionStartView(start.goal(), start.steps(), start.evidence());
         }
+    }
+
+    /** @param ids 화면에 보인 카드의 번호. 제목, 근거, 위치, 머문 시간은 받지 않는다 */
+    public record ShownSuggestionsRequest(
+        @NotEmpty @Size(max = SHOWN_MAX) List<String> ids) {
     }
 
     /** @param requestKey 재전송을 한 사건으로 합치는 열쇠. 없으면 합치지 않는다 */

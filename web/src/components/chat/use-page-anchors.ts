@@ -244,6 +244,8 @@ export function usePageAnchors({
       contentRef.current,
       () => {
         shouldFollow.current = false;
+        // 스크롤 사건은 다음 그림 때 온다. 그 전에 다른 기록이 붙으면 옮기기 전의 자리로 되돌리므로 옮긴 자리를 바로 적는다.
+        remember();
       },
       askIndex,
     );
