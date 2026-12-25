@@ -2,6 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import { routeHandoffEvents } from "./helpers.ts";
 import { HANDOFF, ID, STATE } from "./login-card-fixture.ts";
+import { script, send } from "./new-person.ts";
 import { taskCardFixture } from "./task-card-fixture.ts";
 
 /*
@@ -52,18 +53,22 @@ type Task = ReturnType<typeof taskCardFixture>;
 async function longConversation(
   page: Page,
   answers: number,
-  ids = [ID],
-  origin = answers - 1,
-  need = "LOGIN",
+  {
+    ids = [ID],
+    origin = answers - 1,
+    need = "LOGIN",
+    lines = 8,
+  }: { ids?: string[]; origin?: number; need?: string; lines?: number } = {},
 ) {
   let conversationId: string | undefined;
   for (let index = 0; index < answers; index++) {
     const sent = await page.request.post("/api/chat", {
       data: {
         conversationId,
-        text: Array.from({ length: 8 }, (_, line) => `${index}-${line}`).join(
-          "\n\n",
-        ),
+        text: Array.from(
+          { length: lines },
+          (_, line) => `${index}-${line}`,
+        ).join("\n\n"),
         agentCode: "browser",
       },
     });
@@ -308,10 +313,9 @@ test("같은 로그인을 가진 맡긴 일 카드가 하나씩 사라져도 치
 test("로그인 카드 둘에 값을 넣고 함께 옮겨도 값이 섞이지 않고 누른 카드의 값만 그 넘기기로 보낸다 @both", async ({
   page,
 }) => {
-  const { url, scene, last, posts, reread } = await longConversation(page, 1, [
-    ID,
-    OTHER,
-  ]);
+  const { url, scene, last, posts, reread } = await longConversation(page, 1, {
+    ids: [ID, OTHER],
+  });
   await page.goto(url);
   const narrow = (page.viewportSize()?.width ?? 1280) < 1024;
   const values = {
@@ -366,19 +370,27 @@ test("로그인 카드 둘에 값을 넣고 함께 옮겨도 값이 섞이지 �
  * 맡긴 일 카드로 옮겨진다.
  */
 async function enterFromNotice(page: Page, need = "LOGIN") {
-  const { url, base, scene, replies, last } = await longConversation(
-    page,
-    5,
-    [ID],
-    1,
-    need,
-  );
+  const conversation = await longConversation(page, 5, { origin: 1, need });
+  const { scene, replies, last } = conversation;
   scene.tasks = [
     task(900_001, replies[1].executionId, {
       movedAt: "2026-12-24T02:00:00Z",
       movedAfterMessageId: last.id,
     }),
   ];
+  return {
+    ...(await enterBeforeTasks(page, conversation, replies[1].id)),
+    moved: page.locator("[data-moved-card]").locator(loginOf(page, ID)),
+    list: page.getByTestId("message-scroll"),
+  };
+}
+
+/** 맡긴 일 목록을 붙잡아 둔 채 넘기기 알림으로 들어와, 그 답 아래의 카드가 펼쳐져 보일 때까지 기다린다. */
+async function enterBeforeTasks(
+  page: Page,
+  { url, base }: { url: string; base: string },
+  answer: number,
+) {
   let release = () => {};
   const held = new Promise<void>((resolve) => (release = resolve));
   await page.route(`${base}/tasks`, async (route) => {
@@ -389,18 +401,13 @@ async function enterFromNotice(page: Page, need = "LOGIN") {
   const card = loginOf(page, ID);
   await expect(
     page
-      .locator(`[data-message-id="${replies[1].id}"]`)
+      .locator(`[data-message-id="${answer}"]`)
       .locator(`[data-card-slot="${ID}"]`)
       .locator(card),
   ).toBeInViewport();
   await expect(card).toHaveAttribute("data-expanded", "true");
   await expect(page).not.toHaveURL(/handoff=/);
-  return {
-    card,
-    release,
-    moved: page.locator("[data-moved-card]").locator(card),
-    list: page.getByTestId("message-scroll"),
-  };
+  return { card, release };
 }
 
 for (const [need, name] of [
@@ -454,3 +461,36 @@ for (const [act, name] of [
     });
     expect(seen).toBe(false);
   });
+
+test("화면에 다 들어오는 짧은 대화에서 알림으로 간 로그인 카드가 옮겨져도 새 메시지 단추가 뜨지 않고 이어지는 긴 답을 따라간다 @both", async ({
+  page,
+}) => {
+  // 펼친 카드까지 화면에 다 들어오게 높이만 늘린다
+  const { width } = page.viewportSize()!;
+  await page.setViewportSize({ width, height: 1600 });
+  const conversation = await longConversation(page, 1, { lines: 1 });
+  const { scene, last } = conversation;
+  scene.tasks = [task(900_001, last.executionId)];
+  const { card, release } = await enterBeforeTasks(page, conversation, last.id);
+  release();
+  await expect(page.getByTestId("task-card").locator(card)).toHaveCount(1);
+  // 스크롤할 것이 없는 대화여야 스크롤 사건 없이 따라가기가 꺼지는지 본다
+  const list = page.getByTestId("message-scroll");
+  expect(
+    await list.evaluate(
+      (element) => element.scrollHeight - element.clientHeight,
+    ),
+  ).toBeLessThanOrEqual(0);
+  const newMessage = page.getByRole("button", { name: "새 메시지" });
+  await expect(newMessage).toHaveCount(0);
+
+  const question = `긴 답을 줘 ${conversation.url}`;
+  await script(
+    question,
+    Array.from({ length: 80 }, (_, line) => `긴 답 ${line}`).join("\n\n"),
+  );
+  await send(page, question);
+  await expect(page.getByText("긴 답 79", { exact: true })).toBeInViewport();
+  await expect.poll(() => gapOf(page)).toBeLessThanOrEqual(1);
+  await expect(newMessage).toHaveCount(0);
+});
