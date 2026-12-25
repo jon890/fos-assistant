@@ -1,5 +1,6 @@
 package com.bifos.assistant.taskcatalog.application;
 
+import com.bifos.assistant.taskcatalog.domain.type.CatalogReason;
 import com.bifos.assistant.feedback.application.ReactionLedger;
 import com.bifos.assistant.feedback.application.dto.ControlEntry;
 import com.bifos.assistant.feedback.application.dto.FeedbackEntry;
@@ -34,9 +35,6 @@ import org.springframework.stereotype.Component;
 public class CatalogStopLedger implements TabResumes {
 
     static final String CARD = "TASK_CATALOG";
-    static final String RESUME = "TASK_CATALOG_RESUME";
-    static final String RELEASE = "TASK_CATALOG_RELEASE";
-    static final String RESTORE = "TASK_CATALOG_RESTORE";
     private static final FeedbackSubjectType STOP = FeedbackSubjectType.TASK_CATALOG_STOP;
     private static final String PREFIX = STOP.key("");
 
@@ -72,7 +70,7 @@ public class CatalogStopLedger implements TabResumes {
         for (ReactionRecord event : ledger.eventsSince(userId, STOP, FeedbackEventType.ACTED, since)) {
             String key = stopKey(event.subjectKey());
             ReactionRecord control = controls.get(key);
-            if (RELEASE.equals(event.reasonCode()) && (control == null || !resumes(control))) {
+            if (CatalogReason.RELEASE.matches(event.reasonCode()) && (control == null || !resumes(control))) {
                 released.merge(key, event.occurredAt(), (left, right) -> left.isAfter(right) ? left : right);
             }
         }
@@ -82,13 +80,13 @@ public class CatalogStopLedger implements TabResumes {
 
     /** 그 일의 멈춤들에 「다시 시킴」 을 적는다. 사용자 줄 잠금 안에서 이미 다시 시켰는지 본 뒤 부른다. */
     public void resume(Long userId, List<String> keys, String lead, Long conversationId) {
-        keys.forEach(key -> append(userId, key, FeedbackEventType.DISMISSED, RESUME, lead, conversationId));
+        keys.forEach(key -> append(userId, key, FeedbackEventType.DISMISSED, CatalogReason.RESUME, lead, conversationId));
     }
 
 
     /** 다시 시키려고 닫거나 그만둔 멈춤을 적는다. 다시 시키지 못하면 이 열쇠로 탭에 다시 넣는다. */
     public void release(Long userId, List<String> keys, Long conversationId) {
-        keys.forEach(key -> append(userId, key, FeedbackEventType.ACTED, RELEASE, null, conversationId));
+        keys.forEach(key -> append(userId, key, FeedbackEventType.ACTED, CatalogReason.RELEASE, null, conversationId));
     }
 
 
@@ -96,7 +94,7 @@ public class CatalogStopLedger implements TabResumes {
     public void restoreResumed(Long userId, Collection<String> keys) {
         controls(userId).forEach((key, control) -> {
             if (keys.contains(key) && resumes(control)) {
-                append(userId, key, FeedbackEventType.RESTORED, RESTORE, control.stateKey(), null);
+                append(userId, key, FeedbackEventType.RESTORED, CatalogReason.RESTORE, control.stateKey(), null);
             }
         });
     }
@@ -110,10 +108,10 @@ public class CatalogStopLedger implements TabResumes {
     }
 
 
-    private void append(Long userId, String key, FeedbackEventType type, String reason, String lead, Long conversationId) {
+    private void append(Long userId, String key, FeedbackEventType type, CatalogReason reason, String lead, Long conversationId) {
         String subjectKey = STOP.key(key);
         FeedbackEntry entry = FeedbackEntry.ofKey(userId, STOP, subjectKey, type, FeedbackActor.USER, clock.instant())
-            .reason(reason)
+            .reason(reason.code())
             .version(lead)
             .conversation(conversationId);
         boolean control = type != FeedbackEventType.ACTED;
@@ -122,7 +120,7 @@ public class CatalogStopLedger implements TabResumes {
 
 
     private static boolean resumes(ReactionRecord control) {
-        return control.type() == FeedbackEventType.DISMISSED && RESUME.equals(control.reasonCode());
+        return control.type() == FeedbackEventType.DISMISSED && CatalogReason.RESUME.matches(control.reasonCode());
     }
 
 

@@ -8,6 +8,7 @@ import com.bifos.assistant.crypto.domain.entity.ServerSecret;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -21,7 +22,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.core.JacksonException;
-import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -42,8 +43,6 @@ public class DatabaseServerSecrets implements ServerSecrets {
 
     private static final String AAD_PREFIX = "server_secret:";
     private static final JsonMapper JSON = JsonMapper.builder().build();
-    private static final TypeReference<Map<String, Object>> META = new TypeReference<>() {
-    };
 
     private final ServerSecretRepository rows;
     private final KeyEncryptionKeys keks;
@@ -93,7 +92,7 @@ public class DatabaseServerSecrets implements ServerSecrets {
 
 
     @Override
-    public void write(String name, String value, Map<String, Object> meta, Long updatedBy) {
+    public void write(String name, String value, Map<String, String> meta, Long updatedBy) {
         if (value == null || value.isEmpty()) {
             throw new IllegalArgumentException("server secret value is empty");
         }
@@ -213,19 +212,37 @@ public class DatabaseServerSecrets implements ServerSecrets {
     }
 
 
-    private static String metaJson(Map<String, Object> meta) {
+    private static String metaJson(Map<String, String> meta) {
         return meta == null || meta.isEmpty() ? null : JSON.writeValueAsString(meta);
     }
 
 
-    private static ServerSecretRecord record(ServerSecret row) {
-        Map<String, Object> meta;
-        try {
-            meta = row.metaJson() == null ? Map.of() : JSON.readValue(row.metaJson(), META);
-        } catch (JacksonException ex) {
-            log.warn("server secret meta is not JSON name={}", row.name());
-            meta = Map.of();
+    /** 부가 값은 모두 글자로 쓴다. 저장된 JSON 에 글자가 아닌 값이 있으면 없는 것으로 보고, JSON 객체가 아니면 경고만 남긴다. */
+    private static Map<String, String> meta(ServerSecret row) {
+        if (row.metaJson() == null) {
+            return Map.of();
         }
-        return new ServerSecretRecord(row.name(), row.set(), row.prefix(), meta, row.updatedBy(), row.updatedAt());
+        JsonNode stored;
+        try {
+            stored = JSON.readTree(row.metaJson());
+        } catch (JacksonException ex) {
+            stored = null;
+        }
+        if (stored == null || !stored.isObject()) {
+            log.warn("server secret meta is not JSON name={}", row.name());
+            return Map.of();
+        }
+        Map<String, String> meta = new HashMap<>();
+        for (Map.Entry<String, JsonNode> field : stored.properties()) {
+            if (field.getValue().isString()) {
+                meta.put(field.getKey(), field.getValue().stringValue());
+            }
+        }
+        return meta;
+    }
+
+
+    private static ServerSecretRecord record(ServerSecret row) {
+        return new ServerSecretRecord(row.name(), row.set(), row.prefix(), meta(row), row.updatedBy(), row.updatedAt());
     }
 }

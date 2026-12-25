@@ -41,7 +41,7 @@ public interface ServerSecrets {
      * @param updatedBy 바꾼 사용자 번호. 기동 때 가져온 값이면 null
      * @throws com.bifos.assistant.shared.error.ApiException KEK 가 없으면 {@code SECRET_STORE_UNAVAILABLE}
      */
-    void write(String name, String value, Map<String, Object> meta, Long updatedBy);
+    void write(String name, String value, Map<String, String> meta, Long updatedBy);
 
 
     /** 값을 비운다. 줄은 남긴다. 줄이 없으면 빈 줄을 만든다 */

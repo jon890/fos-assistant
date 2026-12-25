@@ -3,6 +3,7 @@ package com.bifos.assistant.connector.secret;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.hermes.domain.ConnectorTransport;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
@@ -166,7 +167,7 @@ class ConnectorRelayTest {
         when(connector.readCatalog()).thenReturn(List.of(new ConnectorManifest(
             REMOTE, "원격 메모", "", List.of(new ConnectorField("api_key", "REMOTE_API_KEY", "키", "", true, true, null, null)),
             "search", "remote", 1, List.of(), List.of(), null, false, false, null, null, null, null, null, null, null, null, List.of(),
-            List.of(), null, null, false, ConnectorManifest.TRANSPORT_REMOTE, declared)));
+            List.of(), null, null, false, ConnectorTransport.REMOTE, declared)));
         owner = users.save(AppUser.of("relay-owner@example.com", "주인", 1L, UserRole.MEMBER));
         agent = agents.save(Agent.of("relay-" + UUID.randomUUID(), "검사", PROFILE, "http://localhost", CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, owner.id()));

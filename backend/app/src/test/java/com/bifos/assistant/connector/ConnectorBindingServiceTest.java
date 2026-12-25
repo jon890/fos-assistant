@@ -18,6 +18,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.hermes.application.dto.ConnectorProbeFailure;
 import com.bifos.assistant.agent.application.AgentLifecycleService;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
@@ -1128,7 +1129,7 @@ class ConnectorBindingServiceTest {
         Instant shown = shownTo(admin);
         when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(false, false));
-        when(connector.probe(anyString(), anyString())).thenReturn(new ProbeResult(false, List.of(), "connection_closed"));
+        when(connector.probe(anyString(), anyString())).thenReturn(new ProbeResult(false, List.of(), ConnectorProbeFailure.CONNECTION_CLOSED));
 
         assertCode(
             () -> service.confirmApplied(admin, agent.code(), DEMO, shown), ErrorCode.CONNECTOR_TOOLS_UNVERIFIED);

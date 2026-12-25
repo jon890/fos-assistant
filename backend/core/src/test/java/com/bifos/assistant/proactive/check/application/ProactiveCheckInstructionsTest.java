@@ -140,13 +140,24 @@ class ProactiveCheckInstructionsTest {
 
 
     @Test
+    @DisplayName("예약 카드의 재료가 없는 날에도 매일 알림 같은 되풀이하는 예약을 일반 제안으로 권하지 않게 하는 지시가 남는다")
+    void repeatOffersStayBlockedWithoutRepeats() {
+        SuggestContext.Ask ask = new SuggestContext.Ask(1L, Instant.parse("2026-12-14T00:00:00Z"), "오늘 서울 날씨 알려 줘");
+
+        assertThat(ProactiveCheckInstructions.taskSuggest(withAsk(ask, SuggestContext.Repeats.NONE)).lines()
+            .filter(line -> line.contains("되풀이하는 예약과 알림")))
+                .singleElement().asString().contains("「반복 예약 작업」 구역이 있을 때 예약 카드로만", "그 구역이 없으면 일반 제안으로도 권하지 않는다");
+    }
+
+
+    @Test
     @DisplayName("맞춤 제안 품질 묶음의 문항은 제안을 고르는 실제 지시 줄을 그대로 담는다. 지시를 고치면 문항도 함께 고쳐야 같은 판단을 본다")
     void suggestBundleCarriesCurrentRules() throws IOException {
         List<String> picking = ProactiveCheckInstructions.TASK_SUGGEST_RULES.lines()
-            .filter(line -> Stream.of("- 이번 실행에서 직접", "- 기억과 「지난 부탁」", "- 참고할 개인 내용", "- 일반 제안을 찾는", "- 「이미 맡긴 일」", "- 「최근 끝난 일」", "- 「기한 지남」", "- 「지난 제안」에서",
+            .filter(line -> Stream.of("- 이번 실행에서 직접", "- 기억과 「지난 부탁」", "- 참고할 개인 내용", "- 일반 제안을 찾는", "- 매일이나 매주처럼", "- 「이미 맡긴 일」", "- 「최근 끝난 일」", "- 「기한 지남」", "- 「지난 제안」에서",
                 "- 기억이나 「지난 부탁」", "- 근거 사실에는", "- basis 는", "- 메일, 일정, 웹 페이지와").anyMatch(line::startsWith))
             .toList();
-        assertThat(picking).hasSize(14);
+        assertThat(picking).hasSize(15);
         try (InputStream bundle = getClass().getResourceAsStream("/quality/bundles/task-catalog.json")) {
             List<String> texts = JsonMapper.builder().build().readTree(bundle).path("questions").valueStream()
                 .filter(question -> question.path("tag").asString().equals("맞춤 제안 고르기"))

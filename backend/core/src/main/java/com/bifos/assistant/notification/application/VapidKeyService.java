@@ -39,6 +39,9 @@ public class VapidKeyService {
     static final String RESET_BODY = "설정의 「알림」 에서 기기를 다시 등록해 주세요";
     static final String RESET_BODY_CASUAL = "설정의 「알림」 에서 기기를 다시 등록해 줘";
     static final int SUBJECT_MAX = 200;
+    /** 비밀 키 옆에 두는 공개 키와 연락처의 칸 이름이다. */
+    private static final String PUBLIC_KEY = "publicKey";
+    private static final String SUBJECT = "subject";
 
     private final ServerSecrets secrets;
     private final PushDeviceRepository repository;
@@ -73,7 +76,7 @@ public class VapidKeyService {
                 row.map(ServerSecretRecord::updatedAt).orElse(null), devices);
         }
         ServerSecretRecord found = row.get();
-        return new VapidStatus(true, text(found.meta().get("publicKey")), text(found.meta().get("subject")),
+        return new VapidStatus(true, found.meta().get(PUBLIC_KEY), found.meta().get(SUBJECT),
             found.updatedBy(), found.updatedAt(), devices);
     }
 
@@ -105,7 +108,7 @@ public class VapidKeyService {
     private int regenerate(Long adminId, String subject, String expectedPublicKey, boolean checkExpected) {
         String normalized = validSubject(subject);
         GeneratedVapidKeys generated = VapidKeys.generate(normalized);
-        Map<String, Object> meta = Map.of("publicKey", generated.publicKey(), "subject", normalized);
+        Map<String, String> meta = Map.of(PUBLIC_KEY, generated.publicKey(), SUBJECT, normalized);
         List<Long> released = lock.run(() -> transaction.execute(status -> {
             if (checkExpected && !Objects.equals(currentPublicKey(), expectedPublicKey)) {
                 throw new ApiException(ErrorCode.VAPID_STATE_CHANGED, "VAPID key changed since the screen was read");
@@ -132,7 +135,7 @@ public class VapidKeyService {
     private String currentPublicKey() {
         return secrets.find(VapidKeys.SECRET_NAME)
             .filter(ServerSecretRecord::set)
-            .map(row -> text(row.meta().get("publicKey")))
+            .map(row -> row.meta().get(PUBLIC_KEY))
             .orElse(null);
     }
 
@@ -186,10 +189,5 @@ public class VapidKeyService {
         } catch (URISyntaxException ex) {
             return false;
         }
-    }
-
-
-    private static String text(Object value) {
-        return value instanceof String string ? string : null;
     }
 }

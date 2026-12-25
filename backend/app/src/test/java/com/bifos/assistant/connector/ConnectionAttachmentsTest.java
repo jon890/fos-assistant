@@ -14,6 +14,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.mcp.tool.connector.application.dto.ConnectorListItem;
+import com.bifos.assistant.mcp.tool.connector.application.dto.ConnectorListItem.Attachment;
 import com.bifos.assistant.agent.application.AgentCapabilitiesReader;
 import com.bifos.assistant.agent.application.AgentLifecycleService;
 import com.bifos.assistant.agent.application.AgentService;
@@ -325,9 +327,11 @@ class ConnectionAttachmentsTest {
         assertThat(agentCount(owner)).isEqualTo(2);
         assertThat(attachments.stopped(owner, SHELL)).as("멈춘 것이 아니다").isEmpty();
         assertThat(detachedNames(made)).as("맡기는 모델이 볼 떨어진 연결").containsExactly("셸 메모");
-        assertThat(listings.list(owner, primary.id())).filteredOn(item -> SHELL.equals(item.get("id"))).singleElement()
-            .satisfies(item -> assertThat(item).containsEntry("thisAgent", "none").containsEntry("link", "/agents/" + made)
-                .hasEntrySatisfying("reason", reason -> assertThat((String)reason).contains("직접 뗐다")));
+        assertThat(listings.list(owner, primary.id())).filteredOn(item -> SHELL.equals(item.id())).singleElement()
+            .satisfies(item -> {
+                assertThat(item).returns(Attachment.NONE, ConnectorListItem::thisAgent).returns("/agents/" + made, ConnectorListItem::link);
+                assertThat(item.reason()).contains("직접 뗐다");
+            });
 
         connectionService.disconnect(owner, SHELL);
         connect(owner, SHELL);
@@ -468,8 +472,8 @@ class ConnectionAttachmentsTest {
             assertThatThrownBy(() -> first.get(30, TimeUnit.SECONDS)).hasCauseInstanceOf(ApiException.class);
             detachedWhileAttaching.addAll(detachedNames(made));
             checkedWhileAttaching.add(attachments.attachReady(owner, SHELL));
-            listings.list(owner, primary.id()).stream().filter(item -> SHELL.equals(item.get("id")))
-                .map(item -> item.get("reason")).filter(Objects::nonNull).forEach(reasonsWhileAttaching::add);
+            listings.list(owner, primary.id()).stream().filter(item -> SHELL.equals(item.id()))
+                .map(ConnectorListItem::reason).filter(Objects::nonNull).forEach(reasonsWhileAttaching::add);
             throw new ConnectorProfileRejected();
         }).when(connector).bindConnector(eq(mine.hermesProfile()), anyString(), anyString(), anyString());
 
@@ -936,8 +940,8 @@ class ConnectionAttachmentsTest {
 
         attachments.retryMissing();
 
-        assertThat(during).containsExactly("pending", false);
-        assertThat(standing(owner, primary)).isEqualTo("stopped");
+        assertThat(during).containsExactly(Attachment.PENDING, false);
+        assertThat(standing(owner, primary)).isEqualTo(Attachment.STOPPED);
         assertThat(bindingsOf(primary).getFirst().applyFailedAt()).as("또 실패하면 실패 표시를 다시 남긴다").isNotNull();
     }
 
@@ -1049,7 +1053,7 @@ class ConnectionAttachmentsTest {
     private void assertRetrying(CurrentUser owner, Agent agent) {
         assertStates(owner, agent, false, false, true);
         assertThat(adminRow(agent).recheckable(alerts.staleBefore())).as("관리자가 누를 일이 없다").isFalse();
-        assertThat(standing(owner, agent)).isEqualTo("pending");
+        assertThat(standing(owner, agent)).isEqualTo(Attachment.PENDING);
     }
 
 
@@ -1057,7 +1061,7 @@ class ConnectionAttachmentsTest {
     private void assertStalled(CurrentUser owner, Agent agent) {
         assertStates(owner, agent, bindingsOf(agent).getFirst().applyFailedAt() != null, true, false);
         assertThat(adminRow(agent).recheckable(alerts.staleBefore())).isTrue();
-        assertThat(standing(owner, agent)).isEqualTo("stopped");
+        assertThat(standing(owner, agent)).isEqualTo(Attachment.STOPPED);
     }
 
 
@@ -1081,9 +1085,9 @@ class ConnectionAttachmentsTest {
 
 
     /** 비서의 {@code connector_list} 가 주는 붙은 상태다. */
-    private Object standing(CurrentUser owner, Agent agent) {
+    private Attachment standing(CurrentUser owner, Agent agent) {
         return listings.list(owner, agent.id()).stream()
-            .filter(item -> DEMO.equals(item.get("id"))).findFirst().orElseThrow().get("thisAgent");
+            .filter(item -> DEMO.equals(item.id())).findFirst().orElseThrow().thisAgent();
     }
 
 

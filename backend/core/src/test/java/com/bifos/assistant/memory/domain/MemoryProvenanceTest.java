@@ -1,5 +1,6 @@
 package com.bifos.assistant.memory.domain;
 
+import tools.jackson.databind.json.JsonMapper;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -63,5 +64,15 @@ class MemoryProvenanceTest {
         assertThat(converter.convertToEntityAttribute(null)).isEqualTo(MemoryProvenance.NONE);
         assertThatThrownBy(() -> converter.convertToEntityAttribute("{\"version\":2,\"marks\":[]}"))
             .isInstanceOf(IllegalStateException.class);
+    }
+
+
+    @Test
+    @DisplayName("출처 표시의 저장 글은 대화가 없는 표시에도 conversationId 칸을 null 로 둔다")
+    void keepsStoredMarks() {
+        String column = converter.convertToDatabaseColumn(new MemoryProvenance(List.of(new Mark(Kind.UNATTENDED, null, 346L, T0))));
+
+        assertThat(column).contains("\"marks\":[{\"kind\":\"UNATTENDED\",\"conversationId\":null,\"executionId\":346,\"at\":\"" + T0 + "\"}]");
+        assertThat(JsonMapper.builder().build().readTree(column).propertyNames()).containsExactlyInAnyOrder("version", "marks");
     }
 }
