@@ -8,12 +8,8 @@ import { join } from "node:path";
 import test from "node:test";
 
 import { readQualityBundles } from "../../infra/local/shared/quality-bundles.ts";
-import {
-  addEval,
-  newStreak,
-  writeProgress,
-  type Cell,
-} from "../dev/local-regress.ts";
+import { addEval, newStreak, type Cell } from "../dev/regress/cells.ts";
+import { writeProgress } from "../dev/regress/record.ts";
 import {
   ALLOWED_SCENARIOS,
   FAILURE_KINDS,
