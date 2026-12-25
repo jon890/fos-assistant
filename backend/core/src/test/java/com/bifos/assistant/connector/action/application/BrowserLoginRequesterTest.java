@@ -1051,6 +1051,25 @@ class BrowserLoginRequesterTest {
 
 
     @Test
+    @DisplayName("로그인 저장을 끈 사이트가 이미 로그인돼 있으면 카드 없이 이어 가고, 넘어가는 중이거나 다른 사이트로 옮겨 간 화면이면 카드를 띄운다")
+    void noCardOnlyWhenThisSiteIsSignedIn() {
+        when(relogin.worthTrying(OWNER.id(), "example.com")).thenReturn(false);
+        when(pages.screenForLoginRequest(browser(OWNER.id()), ORIGIN, 1L, "TAB1", true)).thenReturn(notLogin("example.com", true),
+            notLogin("example.org", true), notLogin("example.com", false));
+
+        assertThat(requester.requestLoginAt(OWNER, ORIGIN, "TAB1", "example.com", null, false)).isEqualTo(LoginCardResult.of(BrowserLoginRequests.NOT_LOGIN));
+        assertThat(saved.get()).isNull();
+        assertThat(requester.requestLoginAt(OWNER, ORIGIN, "TAB1", "example.com", null, false).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
+        assertThat(requester.requestLoginAt(OWNER, ORIGIN, "TAB1", "example.com", null, false).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
+    }
+
+
+    private static LoginScreenCheck notLogin(String site, boolean signedIn) {
+        return new LoginScreenCheck(ScreenVerdict.NOT_LOGIN, "https://www." + site + "/", true, site, false, false, signedIn);
+    }
+
+
+    @Test
     @DisplayName("로그인 저장을 끈 사이트가 로그인을 막았다고 알린 화면이면 로그인 칸이 없어도 막힌 카드를 남긴다")
     void blockedCardStaysWhenSavingIsOff() {
         when(relogin.worthTrying(OWNER.id(), "example.com")).thenReturn(false);

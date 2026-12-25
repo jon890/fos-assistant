@@ -550,6 +550,23 @@ class LoginPagesTest {
 
 
     @Test
+    @DisplayName("비서가 로그인을 요청한 화면이 이미 로그인됐으면 결과에 적고, 넘어가는 중인 화면에는 적지 않는다")
+    void signedInOnlyWhenJudgeSaysDone() {
+        when(elements.digest(browser(USER), "T1", List.of())).thenReturn(Optional.of(screen("https://www.example.com/", "내 정보")));
+        judge.answer.set("{\"login\": false, \"done\": true}");
+        LoginScreenCheck done = pages.screenForLoginRequest(browser(USER), ORIGIN, ROOT, "T1", true);
+        when(elements.digest(browser(USER), "T1", List.of())).thenReturn(Optional.of(screen("https://www.example.com/", "불러오는 중")));
+        judge.answer.set("{\"login\": false, \"moving\": true}");
+        LoginScreenCheck moving = pages.screenForLoginRequest(browser(USER), ORIGIN, ROOT, "T1", true);
+
+        assertThat(done.verdict()).isEqualTo(ScreenVerdict.NOT_LOGIN);
+        assertThat(done.signedIn()).isTrue();
+        assertThat(moving.verdict()).isEqualTo(ScreenVerdict.NOT_LOGIN);
+        assertThat(moving.signedIn()).isFalse();
+    }
+
+
+    @Test
     @DisplayName("비서가 로그인을 요청한 화면에 로그인 입구만 있으면 결과에 입구라고 적고, 같은 화면은 모델을 다시 부르지 않으며, 요청이 아닌 화면 판단에는 적지 않는다")
     void remembersEntrance() {
         when(elements.digest(browser(USER), "T1", List.of())).thenReturn(Optional.of(screen("https://www.example.com/", "로그인")));
