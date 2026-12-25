@@ -94,7 +94,7 @@ Gradle 모듈은 다섯이다. 아래 표의 순서로 쌓이고, 아래 모듈�
 | `memory` | 개인과 그룹 공용 Memory, 제안과 승인, 판 기록, 그룹의 collection 목록, 에이전트의 실행에 보이는 항목 판정, 문서 쓰기와 고치기, 기존 개인 지식의 들이기, 관리자의 에이전트 collection 설정과 빠진 항목 수 |
 | `context` | 실행에 넣을 `instructions` 조립과 문맥 묶음의 항목 모델, 그룹이 고친 공통 지침 절의 저장과 이력 |
 | `mcp` | Memory 본문 조회, 결과물 쓰기와 할 일 제안 도구의 인자 검사, 장기 토큰 인증과 profile 묶기, 요청자 판정 |
-| `orchestration` | 자식 실행, MCP `agent_*` 위임의 시작과 조회와 중지, 하위 에이전트 session 등록 |
+| `orchestration` | 자식 실행, MCP `agent_*` 위임의 시작과 조회와 중지, 하위 작업과 그것을 묶은 일, 시작 전 계획, 하위 에이전트 session 등록과 실행 기록 받기 |
 | `skill` | 올린 스킬의 읽기와 쓰기, 스킬 zip 묶음의 받기와 검사, 미리보기와 올리기, 버전 디렉터리, Hermes 에 게시, 스킬 목록과 호출 이력 조회 |
 | `connector` | 플러그인 카탈로그, 사용자별 연결, 에이전트에 연결을 붙이는 바인딩, 플러그인 도구 호출의 판정과 기록 |
 | `usecase` | 사용 사례 탭의 묶음. 플러그인이 필요 없는 사례 파일과 카탈로그의 사례를 요청자의 연결과 바인딩으로 위·아래로 나눈다. 읽기만 한다([`docs/features/chat/single-chat-ui/design.md`](../../docs/features/chat/single-chat-ui/design.md) 의 「사용 사례(PR1, PR2)」) |

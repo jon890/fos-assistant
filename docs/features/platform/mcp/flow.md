@@ -140,7 +140,7 @@ Control Plane 이 Hermes 를 부르고, Hermes 가 다시 Control Plane 을 부�
 
 ## MCP 요청자
 
-코드는 `McpCallerResolver` 와 `orchestration.application.SessionOwnerResolver` 가 갖는다. 모든 MCP 도구가 `McpCallerResolver` 의 판정을 지난다.
+코드는 `McpCallerResolver` 와 `orchestration.trace.application.SessionOwnerResolver` 가 갖는다. 모든 MCP 도구가 `McpCallerResolver` 의 판정을 지난다.
 
 ### 토큰 관리 경로
 

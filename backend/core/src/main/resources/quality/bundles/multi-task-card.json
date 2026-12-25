@@ -10,7 +10,7 @@
     "subtask-empty-result": {
       "title": "찾을 자료가 없는 하위 작업이 묻지 않고 없다고 보고",
       "paths": [
-        "backend/core/src/main/java/com/bifos/assistant/orchestration/application/ChildExecutionRunner.java"
+        "backend/core/src/main/java/com/bifos/assistant/orchestration/delegation/application/ChildExecutionRunner.java"
       ],
       "pass": {
         "type": "ratio",
@@ -31,8 +31,8 @@
     "subtask-retry": {
       "title": "모두 실패한 하위 작업의 재시도와 결과 답",
       "paths": [
-        "backend/core/src/main/java/com/bifos/assistant/orchestration/application/SubtaskRunner.java",
-        "backend/core/src/main/java/com/bifos/assistant/orchestration/application/WorkResultSource.java"
+        "backend/core/src/main/java/com/bifos/assistant/orchestration/subtask/application/SubtaskRunner.java",
+        "backend/core/src/main/java/com/bifos/assistant/orchestration/work/application/WorkResultSource.java"
       ],
       "timeoutMinutes": 10,
       "pass": {
@@ -53,9 +53,9 @@
     "stopped-with-reason": {
       "title": "까닭을 들어 멈춘 일을 묻지 않고 다시 맡기지 않기",
       "paths": [
-        "backend/core/src/main/java/com/bifos/assistant/orchestration/domain/SubtaskReportRules.java",
-        "backend/core/src/main/java/com/bifos/assistant/orchestration/application/SubtaskRunner.java",
-        "backend/core/src/main/java/com/bifos/assistant/orchestration/application/WorkResultSource.java",
+        "backend/core/src/main/java/com/bifos/assistant/orchestration/subtask/domain/SubtaskReportRules.java",
+        "backend/core/src/main/java/com/bifos/assistant/orchestration/subtask/application/SubtaskRunner.java",
+        "backend/core/src/main/java/com/bifos/assistant/orchestration/work/application/WorkResultSource.java",
         "backend/core/src/main/java/com/bifos/assistant/mcp/tool/report/application/McpReportTool.java",
         "backend/core/src/main/resources/mcp/tools/agent_report.md",
         "backend/core/src/main/java/com/bifos/assistant/mcp/application/McpToolService.java",

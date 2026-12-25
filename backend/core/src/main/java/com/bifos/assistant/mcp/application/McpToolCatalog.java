@@ -17,8 +17,7 @@ import com.bifos.assistant.mcp.browser.application.McpBrowserTurnWaitTool;
 import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
 import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
-import com.bifos.assistant.mcp.userprofile.application.McpUserProfileTools;
-import com.bifos.assistant.orchestration.config.DelegationProperties;
+import com.bifos.assistant.orchestration.delegation.config.DelegationProperties;
 import com.bifos.assistant.shared.config.LiveProperties;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -58,20 +57,15 @@ public class McpToolCatalog {
 
     private final LiveProperties<DelegationProperties> delegationProperties;
     private final McpMemoryRemember memoryRemember;
-    private final McpMediaObservationTools mediaObservations;
-    private final McpContentDraftTools contentDrafts;
-    private final McpContentDraftSnapshots contentSnapshots;
     private final McpApprovalResumeTool approvalResume;
     private final McpTaskTools taskTools;
     private final McpFollowUpTools followUpTools;
-    private final McpMemoryForgetTool memoryForget;
     private final McpKnowledgeTools knowledgeTools;
     private final McpServiceConnectTool serviceConnect;
     private final McpBrowserTurnWaitTool browserTurnWait;
     private final McpBrowserLoginNeededTool browserLoginNeeded;
     private final McpBrowserSimpleAuthRequestTool browserSimpleAuth;
     private final McpTaskKnowledgeWrites taskKnowledgeWrites;
-    private final McpUserProfileTools userProfileTools;
     private final McpToolRegistry registry;
     private final McpBrowserTabDefinitions browserDefinitions;
     private volatile Map<String, Set<McpToolRule>> rules;
@@ -127,15 +121,11 @@ public class McpToolCatalog {
             new KeptBlock(110, joined(
                 List.of(McpAskTool.declaration(), McpAskReplyTool.declaration()),
                 keptHere(List.of(McpPaymentTools.handoffDefinition(AgentExecution.LAST_CHOICE_INTAKE), McpPaymentTools.reportDefinition(AgentExecution.LAST_CHOICE_INTAKE))),
-                List.of(McpFollowUpTools.proposeDeclaration(),
-                    mediaObservations.listDeclaration(), mediaObservations.recordDeclaration(),
-                    contentDrafts.writeDeclaration(), contentDrafts.readDeclaration(), contentDrafts.imageDeclaration(),
-                    contentSnapshots.previewDeclaration(), contentSnapshots.saveDeclaration(),
-                    approvalResume.declaration()))),
+                List.of(McpFollowUpTools.proposeDeclaration()))),
+            new KeptBlock(190, List.of(approvalResume.declaration())),
             new KeptBlock(280, List.of(memoryRemember.declaration(), McpToolService.memorySearchDeclaration())),
             new KeptBlock(310, joined(taskTools.declarations(), followUpTools.declarations())),
-            new KeptBlock(420, joined(
-                List.of(memoryForget.declaration(), userProfileTools.readDeclaration(), userProfileTools.updateDeclaration()),
+            new KeptBlock(450, joined(
                 keptHere(List.of(serviceConnect.definition(), browserTurnWait.definition(), browserLoginNeeded.definition())),
                 keptHere(browserDefinitions.all()),
                 keptHere(browserSimpleAuth.definitions()),

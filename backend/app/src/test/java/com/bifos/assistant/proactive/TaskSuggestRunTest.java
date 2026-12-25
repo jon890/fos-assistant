@@ -13,7 +13,7 @@ import com.bifos.assistant.crypto.domain.TextCipher;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
-import com.bifos.assistant.orchestration.application.ChildExecutionRunner;
+import com.bifos.assistant.orchestration.delegation.application.ChildExecutionRunner;
 import com.bifos.assistant.proactive.check.application.dto.SuggestedCard;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckInvalidReason;

@@ -10,7 +10,7 @@ import com.bifos.assistant.memory.application.dto.MemoryKindsCursor;
 import com.bifos.assistant.memory.domain.MemoryKinds;
 import com.bifos.assistant.mcp.plan.application.McpAskReplyTool;
 import com.bifos.assistant.usage.tree.application.PurchaseRequests;
-import com.bifos.assistant.orchestration.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
 import static com.bifos.assistant.mcp.presentation.McpRpc.INVALID_ARGUMENTS;
 import static com.bifos.assistant.mcp.presentation.McpRpc.error;
 import static com.bifos.assistant.mcp.presentation.McpRpc.invalidParams;
@@ -22,15 +22,11 @@ import com.bifos.assistant.agent.domain.AgentToolPolicy;
 import com.bifos.assistant.mcp.domain.MemorySaveStatus;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
-import com.bifos.assistant.mcp.application.McpContentDraftSnapshots;
-import com.bifos.assistant.mcp.application.McpContentDraftTools;
 import com.bifos.assistant.mcp.application.McpApprovalResumeTool;
 import com.bifos.assistant.mcp.application.McpFollowUpTools;
 import com.bifos.assistant.mcp.application.McpKnowledgeTools;
-import com.bifos.assistant.mcp.application.McpMemoryForgetTool;
 import com.bifos.assistant.mcp.application.McpMemoryRemember;
 import com.bifos.assistant.mcp.application.McpCallerResolver;
-import com.bifos.assistant.mcp.application.McpMediaObservationTools;
 import com.bifos.assistant.mcp.application.McpTaskTools;
 import com.bifos.assistant.mcp.application.McpAskTool;
 import com.bifos.assistant.mcp.application.McpWorkTools;
@@ -39,10 +35,7 @@ import com.bifos.assistant.mcp.application.dto.McpPrincipal;
 import com.bifos.assistant.mcp.toollist.application.McpToolListSessions;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
-import com.bifos.assistant.mcp.userprofile.application.McpUserProfileTools;
 import com.bifos.assistant.mcp.presentation.McpDtos.FollowUpProposeArguments;
-import com.bifos.assistant.mcp.presentation.McpDtos.MediaObservationListArguments;
-import com.bifos.assistant.mcp.presentation.McpDtos.MediaObservationRecordArguments;
 import com.bifos.assistant.mcp.presentation.McpDtos.MemoryReadArguments;
 import com.bifos.assistant.mcp.presentation.McpDtos.MemoryRememberArguments;
 import com.bifos.assistant.mcp.presentation.McpDtos.MemorySearchArguments;
@@ -91,7 +84,6 @@ public class McpController {
         "검색 순위가 앞 페이지와 달라졌습니다.", "cursor 없이 다시 검색한다");
     private static final Set<String> FOLLOW_UP_PROPOSE_FIELDS = Set.of(
         "title", "due_at", "waiting", "requested", "reason", "source", "offer", "start_text");
-    private static final Set<String> FORGET_FIELDS = Set.of("memory_id", "remaining_title", "remaining_content", "remaining_summary");
     /** 살펴보기에서 받지 않는 브라우저와 결제 도구다. 다른 도구의 조건은 도구 곁의 선언({@link McpToolRule})이 갖는다. */
     private static final Set<String> CHECK_USER_REQUIRED_TOOLS = Set.of(
         McpPaymentTools.HANDOFF, McpPaymentTools.OLD_HANDOFF, McpPaymentTools.REPORT, McpBrowserTabCalls.SIMPLE_AUTH, McpBrowserTabCalls.CONNECT);
@@ -101,14 +93,9 @@ public class McpController {
     private final McpTaskKnowledgeWrites taskKnowledgeWrites;
     private final McpArtifactCalls artifactCalls;
     private final McpCallerResolver callers;
-    private final McpMediaObservationTools mediaObservations;
-    private final McpContentDraftTools contentDrafts;
-    private final McpContentDraftSnapshots contentSnapshots;
     private final McpApprovalResumeTool approvalResume;
     private final McpTaskCalls taskCalls;
     private final McpFollowUpTools followUpTools;
-    private final McpMemoryForgetTool memoryForget;
-    private final McpUserProfileTools userProfiles;
     private final McpMemoryRemember memoryRemember;
     private final McpKnowledgeCalls knowledgeCalls;
     private final McpBrowserTabCalls browserTabs;
@@ -147,20 +134,6 @@ public class McpController {
             Map.entry(McpWorkTools.STOP, (caller, id, args) -> workCalls.stop(caller, id, args)),
             Map.entry(McpFollowUpTools.PROPOSE, this::proposeFollowUp),
             Map.entry(McpMemoryRemember.NAME, this::remember),
-            Map.entry(McpMediaObservationTools.LIST, (caller, id, args) -> validated(id, args,
-                MediaObservationListArguments::from, value -> this.mediaObservations.list(caller, value.afterAssetId(), value.limit()))),
-            Map.entry(McpMediaObservationTools.RECORD, (caller, id, args) -> validated(id, args,
-                MediaObservationRecordArguments::from, value -> this.mediaObservations.record(caller, value.assetId(), value.expectedRevision(), value.requestId(), value.observation()))),
-            Map.entry(McpContentDraftTools.WRITE, (caller, id, args) -> validated(id, args,
-                McpDtos.ContentDraftWriteArguments::from, value -> this.contentDrafts.write(caller, value.requestId(), value.draftId(), value.expectedRevision(), value.draft()))),
-            Map.entry(McpContentDraftTools.READ, (caller, id, args) -> validated(id, args,
-                McpDtos.ContentDraftReadArguments::from, value -> this.contentDrafts.read(caller, value.draftId(), value.revision()))),
-            Map.entry(McpContentDraftTools.IMAGE, (caller, id, args) -> validated(id, args,
-                McpDtos.ContentDraftImageArguments::from, value -> this.contentDrafts.image(caller, value.title()))),
-            Map.entry(McpContentDraftSnapshots.PREVIEW, (caller, id, args) -> validated(id, args, McpDtos.ContentDraftPreviewArguments::from,
-                value -> this.contentSnapshots.preview(caller, value.draftId(), value.revision(), value.bindingId()))),
-            Map.entry(McpContentDraftSnapshots.SAVE, (caller, id, args) -> validated(id, args,
-                McpDtos.ContentDraftSaveArguments::from, value -> this.contentSnapshots.save(caller, value.snapshotId()))),
             Map.entry(McpApprovalResumeTool.NAME, (caller, id, args) -> validated(id, args,
                 McpDtos.ApprovalResumeArguments::from, value -> value.pointsMode() != null || value.cardId() != null
                     ? this.approvalResume.suggestPurchase(caller, value.offer(), value.pointsMode(), value.cardId())
@@ -173,9 +146,6 @@ public class McpController {
             Map.entry(McpTaskTools.DELETE, (caller, id, args) -> taskCalls.delete(caller, id, args)),
             Map.entry(McpFollowUpTools.LIST, this::listFollowUps),
             Map.entry(McpFollowUpTools.DONE, this::finishFollowUp),
-            Map.entry(McpMemoryForgetTool.NAME, this::forgetMemory),
-            Map.entry(McpUserProfileTools.READ, (caller, id, args) -> args.isEmpty() ? response(id, userProfiles.read(caller)) : invalidParams(id, INVALID_ARGUMENTS)),
-            Map.entry(McpUserProfileTools.UPDATE, (caller, id, args) -> McpUserProfileTools.accepts(args) ? response(id, userProfiles.update(caller, args)) : invalidParams(id, INVALID_ARGUMENTS)),
             Map.entry(McpKnowledgeTools.WRITE, (caller, id, args) -> knowledgeCalls.write(caller, id, args)), Map.entry(McpKnowledgeTools.ARCHIVE, (caller, id, args) -> knowledgeCalls.archive(caller, id, args)),
             Map.entry(McpBrowserTabCalls.CONNECT, (caller, id, args) -> browserTabs.connect(caller, id, args)),
             Map.entry(McpBrowserTabCalls.TURN_WAIT, (caller, id, args) -> browserTabs.turnWait(caller, id, args)), Map.entry(McpBrowserTabCalls.LOGIN_NEEDED, (caller, id, args) -> browserTabs.loginNeeded(caller, id, args)), Map.entry(McpBrowserTabCalls.SIMPLE_AUTH, (caller, id, args) -> browserTabs.simpleAuth(caller, id, args)));
@@ -537,21 +507,6 @@ public class McpController {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
         return response(id, followUpTools.done(caller, arguments.get("follow_up").asString()));
-    }
-
-
-    /** 인자는 정수 {@code memory_id} 와 선택 글 {@code remaining_title}, {@code remaining_content}, {@code remaining_summary} 다. */
-    private Map<String, Object> forgetMemory(McpCaller caller, JsonNode id, JsonNode arguments) {
-        JsonNode memoryId = arguments.get("memory_id");
-        if (!FORGET_FIELDS.containsAll(arguments.propertyNames())
-            || memoryId == null || !memoryId.isIntegralNumber() || !memoryId.canConvertToLong()
-            || !nullOr(arguments, "remaining_title", JsonNode::isString)
-            || !nullOr(arguments, "remaining_content", JsonNode::isString)
-            || !nullOr(arguments, "remaining_summary", JsonNode::isString)) {
-            return invalidParams(id, INVALID_ARGUMENTS);
-        }
-        return response(id, memoryForget.forget(caller, memoryId.longValue(), textOrNull(arguments, "remaining_title"),
-            textOrNull(arguments, "remaining_content"), textOrNull(arguments, "remaining_summary")));
     }
 
 

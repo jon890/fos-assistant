@@ -72,7 +72,10 @@ const readPage = (command, functions) => {
     around,
   });
   const { elements, nodes, more, find } = list;
-  if (reading) around.remember(elements, nodes);
+  if (reading) {
+    around.trackRefs(elements, nodes);
+    around.fillPressable(elements, nodes);
+  }
   if (command && command.op !== "read")
     return functions.pageCommand({
       command,

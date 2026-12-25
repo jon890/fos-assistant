@@ -9,7 +9,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
- * 대화 실행의 turn 전용 지시에 붙이는 오늘 날짜 한 줄이다.
+ * 모든 실행의 turn 전용 지시 끝에 붙이는 오늘 날짜 한 줄이다. 대화, 예약 작업, 먼저 살펴보기와 그 실행이 맡긴 자식이 모두 받는다.
+ *
+ * <p>Hermes 가 시스템 지시문에 넣는 날짜는 UTC 라 한국 시간 0시부터 9시까지 전날이다. 이 줄이 없으면 아침에 도는 실행이 하루 전으로 안다.
  *
  * <p>공통 답변 지침에 넣지 않는다. 넣으면 {@code instructions_hash} 가 날마다 바뀌어 지문으로 지침 변경을 찾지 못한다. Hermes 가 넣는 날짜는
  * 문맥을 마지막으로 다시 만든 때의 것이라 turn 마다 갱신되지 않는다({@code hermes/docs/contract/settings-api.md} 의 「웹 검색 서비스」).

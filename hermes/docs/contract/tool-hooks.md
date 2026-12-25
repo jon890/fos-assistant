@@ -216,6 +216,7 @@ Hermes 는 그림 조각을 그 profile 의 미디어 캐시(`cache/images`)에 
 Control Plane이 반환한 `isError` 결과(인자 오류 포함)와 옛 Control Plane 의 JSON-RPC `-32602` 인자 오류는 서로 다른 경로로 이 횟수에 들어간다.
 각 오류의 응답 모양은 [결과물을 MCP로 쓸 때](../../../docs/features/chat/attachment/flow.md#결과물을-mcp-로-쓸-때)의 표가 갖는다.
 따라서 스킬은 같은 서버의 도구를 연달아 실패시키지 않게 해야 한다. 사람이 해야 하는 화면에서 멈춘 플러그인은 실패가 아닌 결과로 돌려줘 이 횟수에 넣지 않는다.
+브라우저 도구의 [기다리는 상태](../../../docs/features/browser/browser-service/design.md#기다리는-상태의-도구-답)도 같은 까닭으로 실패가 아닌 결과로 준다. 2026-12-25 로컬 실행에서 `page_waiting` 을 `isError` 로 주던 때 같은 서버의 도구가 `rejected the last 6 calls` 와 `Paused for ~58s` 로 거절되는 것을 확인했다.
 `artifact_write`가 반복 실패하면 같은 `fos-assistant` 연결의 미리보기 HTML 저장도 막히므로,
 필수 결과물을 먼저 저장하고 선택 항목이 실패하면 나머지 호출을 멈춘다.
 

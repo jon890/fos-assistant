@@ -233,6 +233,7 @@ class McpMemoryKindsToolTest {
         JsonNode item = together.path("items").get(2);
         assertThat(item.propertyNames()).containsExactlyInAnyOrder("id", "title", "kinds", "updatedAt");
         assertThat(item.path("kinds").toString()).isEqualTo("[\"career\",\"resume\"]");
+        assertThat(item.path("updatedAt").asString()).as("고친 시각은 UTC 가 아니라 서비스 시간대다").endsWith("+09:00");
 
         List<Long> paged = new ArrayList<>();
         String cursor = null;
