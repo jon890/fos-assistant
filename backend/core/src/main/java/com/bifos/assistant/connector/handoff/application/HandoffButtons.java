@@ -203,7 +203,13 @@ public class HandoffButtons {
         boolean giveBack, LoginProof known) {
         if (PaymentBundleHandoffs.closedByBundle(action)) {
             // 결제 묶음의 마침 단추다. 결제 요청 전의 그만두기는 일을 끝내고, 그 밖은 결제 결과를 확인한다.
-            return paymentView(paymentFlows.getObject().finished(action, outcome == HandoffCloseOutcome.DONE));
+            Optional<Runnable> tell = outcome == HandoffCloseOutcome.STOP ? stopReplies.beforeOrderSheetStop(user, action) : Optional.empty();
+            PaymentFlowHooks.FinishResult result = paymentFlows.getObject().finished(action, outcome == HandoffCloseOutcome.DONE);
+            if (result == PaymentFlowHooks.FinishResult.STOPPED) {
+                // 이 요청이 처음 그만뒀다. 커밋한 뒤에 알린다. 이미 닫혔거나 결제 결과를 확인하러 갔으면 알리지 않는다
+                tell.ifPresent(Runnable::run);
+            }
+            return paymentView(result);
         }
         if (action.handoff().need() == HandoffNeed.PAYMENT_AUTH) {
             HandoffOutcome closed = outcome == HandoffCloseOutcome.DONE ? HandoffOutcome.DONE : HandoffOutcome.STOPPED;

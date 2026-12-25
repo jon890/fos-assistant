@@ -43,7 +43,7 @@ public class DelegatedAskAnswers implements WaitingAskReplies {
      * @param askId 물은 실행 번호
      * @param chosen 질문마다 고른 값
      * @return 답한 질문
-     * @throws ApiException 요청자의 그 대화의 일의 하위 작업 실행이 올린 질문이 아니면 {@code CONVERSATION_NOT_FOUND}(rule-49), 답의 모양이 틀리면
+     * @throws ApiException 요청자의 그 대화의 일의 하위 작업 실행이 올린 질문이 아니면 {@code CONVERSATION_NOT_FOUND}(rule-47), 답의 모양이 틀리면
      * {@code VALIDATION_FAILED}, 그 하위 작업이 끝났으면 {@code ASK_CLOSED}, 이미 답했으면 {@code ASK_ALREADY_ANSWERED}
      */
     public DelegatedAskView answer(Long userId, Long conversationId, Long workId, Long askId, List<List<String>> chosen) {

@@ -15,6 +15,6 @@ public final class TestModelAskRuns {
 
     public static ModelAskRuns of(AgentRuntimes runtimes, UserExecutionLimiter limiter, ExecutionRecorder recorder) {
         return new ModelAskRuns(runtimes, limiter,
-            new StaticListableBeanFactory(Map.of("recorder", recorder)).getBeanProvider(ExecutionRecorder.class));
+            new StaticListableBeanFactory(Map.of("recorder", recorder)).getBeanProvider(ExecutionRecorder.class), new TrackingBackgroundTasks());
     }
 }

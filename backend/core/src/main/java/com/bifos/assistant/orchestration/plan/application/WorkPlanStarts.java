@@ -6,7 +6,6 @@ import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.domain.WorkPlan;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
-import com.bifos.assistant.orchestration.infra.SubtaskTexts;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -28,7 +27,6 @@ public class WorkPlanStarts {
     private final Subtasks store;
     private final SubtaskScheduler scheduler;
     private final DelegatedSubtaskRepository rows;
-    private final SubtaskTexts texts;
     private final WorkPlans plans;
     private final Clock clock;
 
@@ -90,8 +88,7 @@ public class WorkPlanStarts {
         DelegatedSubtask first = work.getFirst();
         Instant startedAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
         requireAll(rows.startPlan(first.workId(), first.plannedAt(), startedAt.minus(WorkPlan.TTL), startedAt), work.size());
-        String json = plans.write(plan.withStart(conditions, human));
-        rows.findByWorkIdOrderBySeqAsc(first.workId()).forEach(row -> texts.replacePlan(row, json));
+        plans.replace(rows.findByWorkIdOrderBySeqAsc(first.workId()), plan.withStart(conditions, human));
     }
 
 

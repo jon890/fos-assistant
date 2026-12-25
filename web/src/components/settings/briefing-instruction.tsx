@@ -77,7 +77,7 @@ export function useInstructionDraft(
 ) {
   const failures = options.failures ?? INSTRUCTION_FAILURES;
   const [draft, setDraft] = useState(initial);
-  // 저장 응답이 오는 사이 더 쓴 글을 덮지 않으려고 지금 칸의 글을 따로 쥔다(rule-69).
+  // 저장 응답이 오는 사이 더 쓴 글을 덮지 않으려고 지금 칸의 글을 따로 쥔다(rule-61).
   const latest = useRef(initial);
   const [saved, setSaved] = useState(initial);
   const [state, setState] = useState<SaveState>({
@@ -211,8 +211,8 @@ export function BriefingInstructionSection({
         </summary>
         <p className="mt-1 rounded-md bg-muted px-3 py-2 text-muted-foreground">
           켜 둔 서비스를 보고 오늘 챙길 것을 중요한 순서로 골라요. 서비스에
-          쓰거나 바꾸지 않고 제안만 해요. 어제 멈춘 일은 맨 앞에 짚어요. 지침은
-          이 일의 내용, 순서, 길이, 말투만 바꿔요.
+          쓰거나 바꾸지 않고 제안만 해요. 어제 멈춘 일은 빠뜨리지 않고 짚어요.
+          지침은 이 일의 내용, 순서, 길이, 말투만 바꿔요.
         </p>
       </details>
       <SaveRow

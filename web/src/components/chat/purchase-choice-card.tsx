@@ -45,7 +45,7 @@ import { PurchaseChoiceTerms } from "./purchase-choice-terms";
 import { useOfferNow } from "./use-offer-now";
 
 /**
- * 화면에서 고르는 중인 값이다. 카드가 단계 안과 답 아래 사이를 옮겨 다시 그려져도 남게 대화 수준이 카드마다 갖는다(rule-69).
+ * 화면에서 고르는 중인 값이다. 카드가 단계 안과 답 아래 사이를 옮겨 다시 그려져도 남게 대화 수준이 카드마다 갖는다(rule-61).
  * 옵션과 수량은 그 개정에만 쓰고, 서버가 개정을 올리면 서버 값으로 돌아간다. 포인트와 카드는 사람이 바꾼 것만 남긴다.
  */
 export type ChoiceDraft = {

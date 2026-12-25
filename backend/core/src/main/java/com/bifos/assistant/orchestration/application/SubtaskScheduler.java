@@ -372,7 +372,7 @@ public class SubtaskScheduler {
     /**
      * 그 하위 작업과 그 뒤에 이어지는 끝나지 않은 하위 작업을 그만둔다. 같은 일의 다른 줄은 계속 돈다.
      *
-     * @throws ApiException 요청자의 그 대화의 일과 줄이 아니면 {@code CONVERSATION_NOT_FOUND}. 없는 번호와 같은 답이다(rule-49)
+     * @throws ApiException 요청자의 그 대화의 일과 줄이 아니면 {@code CONVERSATION_NOT_FOUND}. 없는 번호와 같은 답이다(rule-47)
      */
     public SubtaskStopResult stopSubtask(Long userId, Long conversationId, Long workId, Long subtaskId) {
         List<DelegatedSubtask> rows = owned(userId, conversationId, workId);
@@ -404,7 +404,7 @@ public class SubtaskScheduler {
     }
 
 
-    /** {@code agent_stop} 의 {@code subtask_id} 다. 요청자의 그 대화의 하위 작업이 아니면 비어 있다. 없는 번호와 같은 답이다(rule-49). */
+    /** {@code agent_stop} 의 {@code subtask_id} 다. 요청자의 그 대화의 하위 작업이 아니면 비어 있다. 없는 번호와 같은 답이다(rule-47). */
     public Optional<SubtaskStopResult> stopInConversation(Long userId, Long conversationId, Long subtaskId) {
         return subtasks.findById(subtaskId)
             .filter(row -> Objects.equals(row.userId(), userId) && Objects.equals(row.conversationId(), conversationId))

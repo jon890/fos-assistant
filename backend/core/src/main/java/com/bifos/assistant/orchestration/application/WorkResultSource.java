@@ -5,6 +5,7 @@ import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
 import com.bifos.assistant.chat.delivery.application.dto.AutoTurnResult;
+import com.bifos.assistant.chat.delivery.application.dto.ResultOrigin;
 import com.bifos.assistant.chat.delivery.application.dto.DeliveryItemRef;
 import com.bifos.assistant.chat.delivery.application.port.AutoTurnResultSource;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
@@ -146,7 +147,7 @@ public class WorkResultSource implements AutoTurnResultSource {
     }
 
 
-    /** 요청자의 그 대화에서 마무리했고 그만두지 않은 일만 같은 입력으로 다시 만든다. 남의 일이나 없는 번호는 뺀다(rule-49). */
+    /** 요청자의 그 대화에서 마무리했고 그만두지 않은 일만 같은 입력으로 다시 만든다. 남의 일이나 없는 번호는 뺀다(rule-47). */
     @Override
     public List<AutoTurnResult> resultsFor(Long conversationId, Long userId, List<String> keys) {
         List<AutoTurnResult> found = new ArrayList<>();
@@ -160,6 +161,17 @@ public class WorkResultSource implements AutoTurnResultSource {
             }
         }
         return found;
+    }
+
+
+    /** 하위 작업 줄마다 낸다. 한 일에 다른 답이 줄을 더했을 수 있어 줄마다 맡긴 쪽이 다르다. */
+    @Override
+    public List<ResultOrigin> originsOf(Long conversationId, Long userId, List<String> keys) {
+        return idsOf(keys).stream()
+            .flatMap(workId -> subtasks.findByWorkIdOrderBySeqAsc(workId).stream())
+            .filter(row -> Objects.equals(row.userId(), userId) && Objects.equals(row.conversationId(), conversationId))
+            .map(row -> new ResultOrigin(row.originExecutionId(), row.questionMessageId(), row.status() == SubtaskStatus.SUCCEEDED))
+            .toList();
     }
 
 

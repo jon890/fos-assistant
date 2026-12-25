@@ -8,6 +8,7 @@ import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.PressOutcome;
+import com.bifos.assistant.browser.login.domain.type.TabReopen;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Clock;
@@ -120,7 +121,8 @@ public class LoginApprovals {
             // 승인 화면을 본 기록만 다시 요청한다. 로그인을 마치고 같은 주소에 머무는 화면은 처음부터 다시 하지 않는다
             if (entry.finished || entry.tab == null || entry.step != LoginStep.HUMAN || !entry.approvalSeen
                 || (entry.retriedAt != null && entry.retriedAt.plus(RETRY_GAP).isAfter(now))) {
-                return LoginCards.state(entry, null);
+                // 사이트가 응답하지 않은 카드를 바로 다시 눌렀다. 안내를 거부 문구로 바꾸지 않는다
+                return !entry.finished && entry.unanswered ? LoginCards.unanswered(entry) : LoginCards.state(entry, null);
             }
             entry.retriedAt = now;
             entry.refusedReason = null;
@@ -149,7 +151,11 @@ public class LoginApprovals {
         logins.pressing(entry);
         entry.forgetApproval();
         LoginForm.Progress fresh = driver.progress(entry.browserKey, entry.tab.loginHost(), Optional.empty(), 0, Set.of());
-        if (!driver.reopen(entry.browserKey, entry.tab)) {
+        TabReopen reopened = driver.reopen(entry.browserKey, entry.tab);
+        if (reopened == TabReopen.NO_RESPONSE) {
+            return unanswered(entry);
+        }
+        if (reopened == TabReopen.FAILED) {
             return LoginCards.state(entry, null);
         }
         entry.startedOver();
@@ -175,6 +181,20 @@ public class LoginApprovals {
     }
 
 
+    /**
+     * 로그인 화면을 다시 열지 못했다. 값을 넣지 않고 사이트가 응답하지 않는다는 카드로 두어 사이트가 살아난 뒤 다시 누르게 한다. 닫지 않은 확인 창이 이동을 막은
+     * 것이면 사람이 원격 화면에서 답을 고르게 한다.
+     */
+    private static LoginCardState unanswered(LoginEntry entry) {
+        if (entry.dialogOpen) {
+            return LoginCards.state(entry, null);
+        }
+        entry.unanswered = true;
+        log.info("card retry unanswered site={}", entry.site);
+        return LoginCards.unanswered(entry);
+    }
+
+
     /** 로그인 화면으로 돌아가 처음부터 한다. 로그인 칸이 이미 보이면 그 화면을 쓰고, 아니면 로그인 탭을 처음 주소로 다시 연다. */
     private LoginCardState restart(LoginEntry entry) {
         Long userId = entry.userId;
@@ -183,7 +203,8 @@ public class LoginApprovals {
         }
         LoginForm.Progress fresh = driver.progress(entry.browserKey, entry.tab.loginHost(), Optional.empty(), 0, Set.of());
         Judged judged = driver.judge(entry.browserKey, entry.tab, fresh);
-        if ((judged.form() == null || judged.form().cardFields(judged.step()).isEmpty()) && !driver.reopen(entry.browserKey, entry.tab)) {
+        if ((judged.form() == null || judged.form().cardFields(judged.step()).isEmpty())
+            && driver.reopen(entry.browserKey, entry.tab) != TabReopen.OPENED) {
             return LoginCards.state(entry, null);
         }
         entry.startedOver();
@@ -213,12 +234,27 @@ public class LoginApprovals {
      * 없으면 누르지 않고 간편 로그인 선택지를 다시 보인다.
      */
     private LoginCardState restartProvider(LoginEntry entry) {
+        boolean rejected = entry.step == LoginStep.REJECTED;
+        // 다시 연 화면에 단추가 없어 누르지 않고 끝나도 앞 요청의 응답 없음 안내가 남지 않게 한다
+        entry.unanswered = false;
         entry.forgetApproval();
         entry.forgetValues();
         Optional<Judged> again = steps.again(entry);
         log.info("card provider login restarted site={} pressed={}", entry.site, again.isPresent());
         if (again.isPresent()) {
             return logins.appliedProvider(entry, again.get());
+        }
+        if (rejected && entry.provider != null && entry.provider.unanswered) {
+            String loginTab = entry.tab.tab();
+            if (!loginTab.equals(entry.working().tab()) || !loginTab.equals(entry.judgedTab().tab())) {
+                // 계정 팝업은 이미 닫았다. 카드와 원격 화면이 닫힌 팝업이 아니라 로그인 탭을 보게 한다. 로그인 탭에서 이어진 계정 화면은 그대로 남아 있어 두고 본다
+                if (entry.provider.account != null) {
+                    entry.provider.account.release().close();
+                }
+                entry.provider = entry.provider.atLoginTab();
+                entry.refreshWatch.run();
+            }
+            return unanswered(entry);
         }
         Judged judged = driver.judge(entry.browserKey, entry.working(), entry.progress);
         entry.step = judged.step();
