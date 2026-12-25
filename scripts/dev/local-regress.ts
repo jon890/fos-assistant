@@ -730,21 +730,10 @@ const FAKE_CONNECTION_VALUES: Record<string, Record<string, string>> = {
 /** 붙인 연결은 Control Plane 이 반영 지연(기본 150초) 뒤에 스스로 확인해 준비됨으로 바꾼다. */
 const BINDING_WAIT_MS = 5 * 60_000;
 
-/** 연결을 모은 담당의 이름과 소개다. 기본 비서가 맡길 곳을 고를 때 읽는다. */
-const INVEST_AGENT = {
-  name: "투자 담당",
-  description:
-    "회사 찾기, 가격 반영 확인, 적정 가치 계산, 배운 것 남기기까지 맡아요",
-};
-const LEDGER_AGENT = {
-  name: "가계부 담당",
-  description: "결제 내역을 가계부에 넣는 일을 맡아요",
-};
-
 /**
- * 평가 사용자의 전문 에이전트 하나에 로컬 가짜 플러그인을 모두 붙이고, 되돌리는 함수를 돌려준다.
- * 연결은 기본 비서에 붙지 않고 연결할 때마다 담당 에이전트가 생긴다. 사용자가 한 에이전트로 모은 상태를 만들려고 첫 담당에 나머지를 붙이고 남은 담당은 지운다.
- * 다른 시나리오에 도구가 남지 않게 끝나면 연결과 에이전트를 함께 지운다.
+ * 평가 사용자에게 로컬 가짜 플러그인을 연결하고, 되돌리는 함수를 돌려준다.
+ * 연결하면 서버가 붙일 에이전트를 정한다. 보통은 기본 비서에 붙고, 셸이 필요한 독립 기능만 자기 에이전트가 생긴다. 실행기는 응답이 알려 준 에이전트에서 준비를 기다린다.
+ * 다른 시나리오에 도구가 남지 않게 끝나면 연결과, 연결하면서 생긴 에이전트를 지운다.
  */
 export async function attachConnectors(
   token: () => string,
@@ -772,9 +761,6 @@ export async function attachConnectors(
     );
   const before = new Set(await codes());
   const created = async () => (await codes()).filter((it) => !before.has(it));
-  const introduction = connectors.includes("gasang-ledger")
-    ? LEDGER_AGENT
-    : INVEST_AGENT;
   const attached: string[] = [];
   const detach = async () => {
     for (const id of attached.splice(0))
@@ -782,46 +768,53 @@ export async function attachConnectors(
     for (const code of await created()) await send("DELETE", `/agents/${code}`);
   };
   try {
-    let agent: string | undefined;
+    const agentOf = new Map<string, string>();
     for (const id of connectors) {
       attached.push(id);
-      await send("POST", `/connections/${id}`, {
+      const response = await send("POST", `/connections/${id}`, {
         values: FAKE_CONNECTION_VALUES[id],
       });
-      const added = (await created()).filter((code) => code !== agent);
-      if (!agent) {
-        agent = added[0];
-        if (!agent)
-          throw new RegressError(`${id}: 담당 에이전트가 생기지 않았다`);
-        continue;
-      }
-      await send("PUT", `/agents/${agent}/connections/${id}`);
-      for (const code of added) await send("DELETE", `/agents/${code}`);
-    }
-    await send("PATCH", `/agents/${agent}/introduction`, introduction);
-    for (let waited = 0; ; waited += POLL_MS) {
-      // 컴퓨터가 바쁘면 Hermes 가 늦어 503 이 온다. 읽지 못했으면 준비 전으로 보고 다시 읽는다
-      const response = await request(
-        token(),
-        "GET",
-        `/agents/${agent}/connections`,
-        undefined,
-        { timeoutMs: EVALUATION_USER_TIMEOUT_MS },
-      );
-      const view = (
-        response.ok ? await response.json() : { connections: [] }
-      ) as {
-        connections: { connectorId: string; status: string | null }[];
+      const { autoSpecialist } = (await response.json()) as {
+        autoSpecialist?: {
+          status: string;
+          agentCode: string | null;
+          reason: string | null;
+        } | null;
       };
-      const waiting = connectors.filter(
-        (id) =>
-          !view.connections.some(
-            (item) => item.connectorId === id && item.status === "READY",
-          ),
-      );
+      if (!autoSpecialist?.agentCode)
+        throw new RegressError(
+          `${id}: 에이전트에 붙지 않았다(${autoSpecialist?.reason ?? "까닭 없음"})`,
+        );
+      agentOf.set(id, autoSpecialist.agentCode);
+    }
+    for (let waited = 0; ; waited += POLL_MS) {
+      const ready = new Set<string>();
+      for (const agent of new Set(agentOf.values())) {
+        // 컴퓨터가 바쁘면 Hermes 가 늦어 503 이 온다. 읽지 못했으면 준비 전으로 보고 다시 읽는다
+        const response = await request(
+          token(),
+          "GET",
+          `/agents/${agent}/connections`,
+          undefined,
+          { timeoutMs: EVALUATION_USER_TIMEOUT_MS },
+        );
+        if (!response.ok) continue;
+        const view = (await response.json()) as {
+          connections: { connectorId: string; status: string | null }[];
+        };
+        for (const item of view.connections)
+          if (
+            agentOf.get(item.connectorId) === agent &&
+            item.status === "READY"
+          )
+            ready.add(item.connectorId);
+      }
+      const waiting = connectors.filter((id) => !ready.has(id));
       if (waiting.length === 0) return detach;
       if (waited >= BINDING_WAIT_MS)
-        throw new RegressError("붙인 가짜 플러그인이 준비되지 않았다");
+        throw new RegressError(
+          `붙인 가짜 플러그인이 준비되지 않았다: ${waiting.join(", ")}`,
+        );
       await wait(POLL_MS);
     }
   } catch (error) {
