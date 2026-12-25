@@ -45,7 +45,6 @@ type Context = Pick<
   | "setExpandedOnDone"
   | "liveExpandedRef"
   | "setPanelTarget"
-  | "turns"
 > &
   Pick<ConversationSessionProps, "onConversationIdChange" | "agentCode">;
 
@@ -71,7 +70,6 @@ export function useConversationHistory({
   setExpandedOnDone,
   liveExpandedRef,
   setPanelTarget,
-  turns,
   onConversationIdChange,
   agentCode,
 }: Context) {

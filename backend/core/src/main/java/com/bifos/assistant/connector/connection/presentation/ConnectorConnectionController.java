@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.connection.presentation;
 
 import com.bifos.assistant.connector.connection.application.ConnectionAttachments;
+import com.bifos.assistant.connector.connection.application.ConnectionSecretCopies;
 import com.bifos.assistant.connector.connection.application.port.ConnectionLifecycleListener;
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
 import com.bifos.assistant.connector.connection.application.ConnectorIcons;
@@ -38,6 +39,7 @@ public class ConnectorConnectionController {
     private final ConnectorConnectionService connections;
     private final ConnectorIcons icons;
     private final ConnectionAttachments attachments;
+    private final ConnectionSecretCopies secretCopies;
     private final List<ConnectionLifecycleListener> lifecycle;
     private final ScheduledTaskStates scheduledTasks;
     private final CurrentUserProvider currentUser;
@@ -64,7 +66,7 @@ public class ConnectorConnectionController {
         CurrentUser user = currentUser.require();
         ConnectionSnapshot snapshot = connections.read(user, id);
         AutoSpecialistResult stopped = snapshot.status() == ConnectionStatus.READY ? attachments.stopped(user, id).orElse(null) : null;
-        return ConnectionDtos.connectionView(snapshot, stopped, scheduledTasks.of(user, id));
+        return ConnectionDtos.connectionView(snapshot, stopped, scheduledTasks.of(user, id), secretCopies.copied(user, id));
     }
 
 
@@ -102,7 +104,7 @@ public class ConnectorConnectionController {
             // 해제가 커밋된 뒤다. 연결이 만든 예약 작업을 멈춘다(ADR-20261130 / plugin-routines).
             lifecycle.forEach(listener -> listener.disconnected(user, id));
         }
-        return ConnectionDtos.connectionView(disconnected, null, scheduledTasks.of(user, id));
+        return ConnectionDtos.connectionView(disconnected, null, scheduledTasks.of(user, id), secretCopies.copied(user, id));
     }
 
 
@@ -120,7 +122,7 @@ public class ConnectorConnectionController {
             // 붙인 다음에 알린다. 그 플러그인이 선언한 정기 작업을 만들거나 다시 켠다(ADR-20261130 / plugin-routines).
             lifecycle.forEach(listener -> listener.ready(user, id));
         }
-        return ConnectionDtos.connectionView(snapshot, auto, scheduledTasks.of(user, id));
+        return ConnectionDtos.connectionView(snapshot, auto, scheduledTasks.of(user, id), secretCopies.copied(user, id));
     }
 
 

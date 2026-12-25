@@ -213,7 +213,7 @@ class AgentControllerLifecycleTest {
         ReflectionTestUtils.setField(shop, "id", 2L);
         when(agents.findByEnabledTrueOrderByCodeAsc()).thenReturn(List.of(train, shop));
         when(capabilitiesReader.read(any())).thenReturn(Map.of(
-            1L, new AgentCapabilities(List.of(), List.of(), true),
+            1L, new AgentCapabilities(List.of(), List.of(), true, List.of()),
             2L, new AgentCapabilities(List.of("쇼핑"), List.of())));
 
         mvc.perform(get("/api/v1/agents"))
