@@ -7,7 +7,7 @@ import {
   proxyFreeEnvironment,
   isSupportedBunVersion,
 } from "./runtime.ts";
-import { MINIMUM_BUN_VERSION } from "./constants.ts";
+import { MINIMUM_BUN_VERSION, STDIN_MAX_BYTES } from "./constants.ts";
 import { createToolRegistration } from "./tool-registration.ts";
 import { registerReadTools } from "./read-tools.ts";
 import { registerAttachmentTool } from "./attachment-tool.ts";
@@ -61,7 +61,11 @@ export async function runGmailServer(options: GmailOptions = {}) {
     return;
   }
 
-  await createGmailServer(options).connect(new StdioServerTransport());
+  await createGmailServer(options).connect(
+    new StdioServerTransport(process.stdin, process.stdout, {
+      maxBufferSize: STDIN_MAX_BYTES,
+    }),
+  );
 }
 
 if (import.meta.main) {

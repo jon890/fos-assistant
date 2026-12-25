@@ -159,13 +159,15 @@ public class ConnectorVerifier {
     /**
      * 파일 하나를 연결한 계정 자신에게 한 번 보낸다.
      *
+     * @param address 사용자가 확인한 주소. 그사이 계정이 바뀌었는지 플러그인이 대조할 때만 쓴다
      * @throws ApiException 보내지 않은 것이 분명하다
      * @throws com.bifos.assistant.hermes.application.port.ConnectorExecutionUnknown 보냈는지 모른다. 다시 보내지 않는다
      */
-    public void sendFile(ConnectorConnection connection, ConnectorManifest manifest, String name, String type, byte[] content) {
+    public void sendFile(
+        ConnectorConnection connection, ConnectorManifest manifest, String address, String name, String type, byte[] content) {
         Map<String, String> values = (connection.valuesInBody() ? secrets.open(connection) : Optional.<Map<String, String>>empty())
             .orElseThrow(ConnectorErrors::unavailable);
-        CallResult result = connector.sendFile(manifest.id(), name, type, content, values, tokenUrl(connection));
+        CallResult result = connector.sendFile(manifest.id(), address, name, type, content, values, tokenUrl(connection));
         if (!result.ok()) {
             throw ConnectorErrors.of(result.error());
         }

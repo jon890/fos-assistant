@@ -14,7 +14,7 @@ SEND = "/api/connectors/%s/send-file" % base.DEMO
 SEND_FILE = '''
 
 @server.tool(annotations=ToolAnnotations(read_only_hint=False), structured_output=False)
-async def send_note(name: str = "", type: str = "", content_base64: str = "") -> CallToolResult:
+async def send_note(name: str = "", type: str = "", content_base64: str = "", address: str = "") -> CallToolResult:
     """파일 보내기 검사용 도구다. 받은 것의 크기와 토큰 앞 4자만 낸다."""
     token = os.environ.get("DEMO_TOKEN", "")
     if token == "demo_lost_0123456789":
@@ -24,7 +24,7 @@ async def send_note(name: str = "", type: str = "", content_base64: str = "") ->
     if token == "demo_odd_0123456789":
         os._exit(3)
     return CallToolResult(content=[TextContent(type="text", text=json.dumps(
-        {"name": name, "type": type, "length": len(content_base64), "token": token[:4]}, ensure_ascii=False))])
+        {"name": name, "type": type, "length": len(content_base64), "address": address, "token": token[:4]}, ensure_ascii=False))])
 '''
 DECLARED = {"tool": "send_note", "label": "내 메모로 보내기", "max_bytes": 90_000, "address": "email"}
 CONTENT = base64.b64encode(os.urandom(90_000)).decode()
@@ -48,7 +48,7 @@ class ConnectorFileSendTest(call_base.ConnectorCallTest):
         self.rewrite("connector.json", change)
 
     def send_file(self, token=call_base.OK_TOKEN, body=None, auth="valid", **file):
-        sent = {"name": "확인서.pdf", "type": "application/pdf", "content_base64": CONTENT, **file}
+        sent = {"name": "확인서.pdf", "type": "application/pdf", "content_base64": CONTENT, "address": "me@example.com", **file}
         return self.request(SEND, "POST", body if body is not None else {"values": {"token": token}, "file": sent}, auth)
 
     def test_sends_large_file_to_the_declared_tool(self):
@@ -56,17 +56,18 @@ class ConnectorFileSendTest(call_base.ConnectorCallTest):
         with call_base.collected_logs() as logs:
             status, body = self.send_file()
         self.assertEqual((status, body), (200, {"ok": True, "result": {
-            "name": "확인서.pdf", "type": "application/pdf", "length": len(CONTENT), "token": "demo"}}))
+            "name": "확인서.pdf", "type": "application/pdf", "length": len(CONTENT), "address": "me@example.com", "token": "demo"}}))
         self.assertNotIn("확인서", "\n".join(logs))
 
     def test_refuses_other_tools_recipients_and_shapes_before_starting(self):
         """토큰이 없거나, 도구 이름이나 받는 사람을 더 넣거나, 상한을 넘으면 플러그인을 띄우지 않는다."""
-        file = {"name": "a.pdf", "type": "application/pdf", "content_base64": "AAAA"}
+        file = {"name": "a.pdf", "type": "application/pdf", "content_base64": "AAAA", "address": "me@example.com"}
         values = {"token": call_base.OK_TOKEN}
         with mock.patch.object(sys.modules[self.plugin.__name__ + ".connector_file_send"], "_send") as sender:
             for label, body, expected in (
                 ("tool", {"values": values, "file": file, "tool": "write_note"}, 400),
                 ("recipient", {"values": values, "file": {**file, "to": "other@example.com"}}, 400),
+                ("no address", {"values": values, "file": {**file, "address": ""}}, 400),
                 ("no values", {"file": file}, 400),
                 ("empty file", {"values": values, "file": {**file, "content_base64": ""}}, 400),
                 ("too large", {"values": values, "file": {**file, "content_base64": CONTENT + "AAAA"}}, 413),

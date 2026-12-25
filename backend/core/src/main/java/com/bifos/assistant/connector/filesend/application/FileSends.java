@@ -90,7 +90,7 @@ public class FileSends {
                 throw expired();
             }
             try {
-                verifier.sendFile(connection, manifest, file.name(), file.contentType(), file.body());
+                verifier.sendFile(connection, manifest, ticket.address(), file.name(), file.contentType(), file.body());
             } catch (ConnectorExecutionUnknown ex) {
                 return new FileSendResultView(false, ticket.address());
             }

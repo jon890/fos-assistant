@@ -1,7 +1,7 @@
 """사용자의 파일 하나를 연결한 계정 자신에게 보내는 요청(`POST /api/connectors/<id>/send-file`)을 처리한다.
 
 Control Plane 이 주인을 확인하고 화면의 확인을 받은 파일만 온다. 부를 도구는 요청이 아니라 `file_send` 선언이 정하고, 받는 사람 칸은 없다.
-파일 이름과 내용, 칸 값, 도구 결과를 로그에 남기지 않는다.
+파일 이름과 내용, 주소, 칸 값, 도구 결과를 로그에 남기지 않는다.
 """
 
 from __future__ import annotations
@@ -17,7 +17,8 @@ from .connector.transport.mcp import (_connector_execute_answer, _leaf_error_typ
 from .connector_manifest import _connector_manifest
 from .connector_schema import CONNECTOR_ID_RE, OUTCOME_UNKNOWN
 
-FILE_KEYS = {"name", "type", "content_base64"}
+# address 는 사용자가 확인한 주소다. 도구가 대조할 때만 쓰고 받는 사람으로 쓰지 않는다.
+FILE_KEYS = {"name", "type", "content_base64", "address"}
 # 파일 이름과 연결 값에 쓰는 몫이다. 파일은 base64 로 3분의 4가 된다.
 BODY_ROOM_BYTES = 64 * 1024
 

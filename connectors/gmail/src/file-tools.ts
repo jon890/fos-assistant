@@ -62,7 +62,8 @@ function decode(value: string): Uint8Array {
 }
 
 /**
- * 사용자가 화면에서 누른 파일을 연결한 계정 자신에게 보낸다. 받는 사람 칸이 없고 주소는 Gmail 이 알려 준 값만 쓴다.
+ * 사용자가 화면에서 누른 파일을 연결한 계정 자신에게 보낸다. 받는 주소는 Gmail 이 알려 준 값만 쓴다.
+ * `address` 는 사용자가 확인한 주소다. 그사이 연결한 계정이 바뀌었는지 대조할 때만 쓰고 받는 사람으로 쓰지 않는다.
  * 모델에게는 보이지 않는다(`control_plane_only`).
  */
 export function registerFileTools(register: RegisterTool, gmail: Gmail) {
@@ -72,6 +73,7 @@ export function registerFileTools(register: RegisterTool, gmail: Gmail) {
       name: z.string().default(""),
       type: z.string().default(""),
       content_base64: z.string().default(""),
+      address: z.string().default(""),
     },
     { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     async (input) => {
@@ -82,7 +84,8 @@ export function registerFileTools(register: RegisterTool, gmail: Gmail) {
         CONTROL.test(name) ||
         INVISIBLE.test(name) ||
         !name.isWellFormed() ||
-        !FILE_TYPE.test(input.type)
+        !FILE_TYPE.test(input.type) ||
+        !input.address
       )
         throw new GmailError("GMAIL_INVALID_INPUT");
       const content = decode(input.content_base64);
@@ -100,6 +103,8 @@ export function registerFileTools(register: RegisterTool, gmail: Gmail) {
           stage: "api",
           reason: "no_own_address",
         });
+      // 주소를 읽은 토큰으로 그대로 보내므로 대조한 뒤에 계정이 바뀌지 않는다
+      if (to !== input.address) throw new GmailError("GMAIL_ACCOUNT_CHANGED");
       const value = await gmail.sendRaw(
         composeFile(to, name, input.type, content),
         accessToken,

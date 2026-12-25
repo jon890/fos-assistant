@@ -3,6 +3,7 @@ package com.bifos.assistant.connector.filesend.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -128,7 +129,7 @@ class FileSendsTest {
         assertThat(sends.send(USER, ticket)).isEqualTo(new FileSendResultView(true, ADDRESS));
         assertCode(() -> sends.send(USER, ticket), ErrorCode.FILE_SEND_EXPIRED);
 
-        verify(verifier, times(1)).sendFile(connection, manifest, "확인서.pdf", "application/pdf", body);
+        verify(verifier, times(1)).sendFile(connection, manifest, ADDRESS, "확인서.pdf", "application/pdf", body);
         verify(events).publishEvent(new ConnectionUsed(5L));
     }
 
@@ -148,12 +149,12 @@ class FileSendsTest {
     @Test
     @DisplayName("보냈는지 모르면 보냈다고 하지 않고 다시 보내지도 않는다")
     void unknownOutcomeIsNotReportedAsSent() {
-        doThrow(new ConnectorExecutionUnknown()).when(verifier).sendFile(any(), any(), any(), any(), any());
+        doThrow(new ConnectorExecutionUnknown()).when(verifier).sendFile(any(), any(), any(), any(), any(), any());
         UUID ticket = preview().ticket();
 
         assertThat(sends.send(USER, ticket)).isEqualTo(new FileSendResultView(false, ADDRESS));
 
-        verify(verifier, times(1)).sendFile(any(), any(), any(), any(), any());
+        verify(verifier, times(1)).sendFile(any(), any(), any(), any(), any(), any());
         verifyNoInteractions(events);
     }
 
@@ -169,6 +170,19 @@ class FileSendsTest {
         when(clock.instant()).thenReturn(NOW.plus(Duration.ofMinutes(5)));
         assertCode(() -> sends.send(USER, late), ErrorCode.FILE_SEND_EXPIRED);
         verifyNotSent();
+    }
+
+
+    @Test
+    @DisplayName("서버가 주소를 확인한 뒤 보내기 전에 계정이 바뀌면 플러그인의 거절을 보냈다고 하지 않는다")
+    void accountChangedAfterCheckIsNotSent() {
+        doThrow(new ApiException(ErrorCode.CONNECTOR_FORBIDDEN, "changed"))
+            .when(verifier).sendFile(any(), any(), eq(ADDRESS), any(), any(), any());
+        UUID ticket = preview().ticket();
+
+        assertCode(() -> sends.send(USER, ticket), ErrorCode.CONNECTOR_FORBIDDEN);
+
+        verifyNoInteractions(events);
     }
 
 
@@ -199,7 +213,7 @@ class FileSendsTest {
 
 
     private void verifyNotSent() {
-        verify(verifier, never()).sendFile(any(), any(), any(), any(), any());
+        verify(verifier, never()).sendFile(any(), any(), any(), any(), any(), any());
     }
 
 

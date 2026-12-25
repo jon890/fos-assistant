@@ -566,7 +566,7 @@ plugin 디렉터리 root 에 둔다. 소유는 그 plugin 의 저장소다. 같�
 
 | 칸 | 뜻 |
 | --- | --- |
-| `tool` | 보내는 도구. `tools` 에 `WRITE` 와 `control_plane_only: true` 로 선언한다. 인자는 `name`, `type`, `content_base64` 이고 받는 사람 인자를 두지 않는다 |
+| `tool` | 보내는 도구. `tools` 에 `WRITE` 와 `control_plane_only: true` 로 선언한다. 인자는 `name`, `type`, `content_base64`, `address` 다. `address` 는 사용자가 확인한 주소다. 보내기 직전에 읽은 본인 주소와 다르면 보내지 않고, 받는 사람으로 쓰지 않는다 |
 | `label` | 단추에 쓰는 이름. 30자까지 |
 | `max_bytes` | 보낼 수 있는 파일의 바이트 수. 25MiB 까지 |
 | `address` | 확인 도구(`verify.tool`)의 결과에서 본인 주소를 읽을 칸 이름. 확인 창에 보인다 |

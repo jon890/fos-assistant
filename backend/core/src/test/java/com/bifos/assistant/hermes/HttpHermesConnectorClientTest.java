@@ -1151,7 +1151,7 @@ class HttpHermesConnectorClientTest {
     void sendFileCarriesOnlyFileAndValues() {
         String url = BASE + "/api/connectors/demo-notes/send-file";
         server.expect(requestTo(url)).andExpect(content().json("""
-            {"file":{"name":"확인서.pdf","type":"application/pdf","content_base64":"AQID"},"values":{"token":"demo_ok_0123456789"}}
+            {"file":{"address":"me@example.com","name":"확인서.pdf","type":"application/pdf","content_base64":"AQID"},"values":{"token":"demo_ok_0123456789"}}
             """, JsonCompareMode.STRICT)).andRespond(withSuccess("{\"ok\":true,\"result\":{\"id\":\"m1\"}}", MediaType.APPLICATION_JSON));
         server.expect(requestTo(url)).andRespond(withStatus(HttpStatus.CONTENT_TOO_LARGE));
         server.expect(requestTo(url)).andRespond(withStatus(HttpStatus.GATEWAY_TIMEOUT));
@@ -1164,7 +1164,7 @@ class HttpHermesConnectorClientTest {
 
 
     private CallResult sendNote() {
-        return client.sendFile(DEMO, "확인서.pdf", "application/pdf", new byte[] {1, 2, 3}, Map.of("token", TOKEN), null);
+        return client.sendFile(DEMO, "me@example.com", "확인서.pdf", "application/pdf", new byte[] {1, 2, 3}, Map.of("token", TOKEN), null);
     }
 
 

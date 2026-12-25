@@ -171,9 +171,9 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
 
     @Override
     public CallResult sendFile(
-        String connectorId, String name, String type, byte[] content, Map<String, String> values, String tokenUrl) {
+        String connectorId, String address, String name, String type, byte[] content, Map<String, String> values, String tokenUrl) {
         ObjectNode body = MAPPER.createObjectNode();
-        body.putObject("file").put("name", name).put("type", type)
+        body.putObject("file").put("address", address).put("name", name).put("type", type)
             .put("content_base64", Base64.getEncoder().encodeToString(content));
         HermesConnectorBodies.putValues(body, Optional.of(new ConnectorRequestValues(values, tokenUrl)));
         return HttpHermesConnectorGuard.sendFile(executeClient, baseUrl, token, connectorId, body);

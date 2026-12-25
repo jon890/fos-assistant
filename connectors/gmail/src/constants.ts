@@ -14,6 +14,9 @@ export const UPLOAD_BASE =
   "https://gmail.googleapis.com/upload/gmail/v1/users/me";
 /** Gmail 의 상한은 인코딩한 메일 전체 25MB 다. base64 와 줄바꿈으로 늘어나는 만큼 파일은 작게 받는다. */
 export const FILE_SEND_MAX_BYTES = 17 * 1024 * 1024;
+/** 표준 입력 한 줄의 상한이다. SDK 기본값(10MiB)으로는 상한에 가까운 파일의 base64 를 받지 못한다. 나머지 인자의 몫을 더한다. */
+export const STDIN_MAX_BYTES =
+  Math.ceil(FILE_SEND_MAX_BYTES / 3) * 4 + 1024 * 1024;
 export const FILE_SEND_TIMEOUT_MS = 40_000;
 export const FILE_NAME_MAX_CHARS = 200;
 export const FILE_TYPE =

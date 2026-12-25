@@ -1,4 +1,7 @@
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { describe, expect, test } from "bun:test";
+import { join } from "node:path";
 import manifest from "../assistant.json";
 import { FILE_SEND_MAX_BYTES } from "../src/constants.ts";
 import { createGmailServer } from "../src/server.ts";
@@ -17,6 +20,7 @@ const input = {
   name: "회원 확인서 (1).pdf",
   type: "application/pdf",
   content_base64: pdf.toBase64(),
+  address: "me@example.com",
 };
 
 function setup(profile: unknown = { emailAddress: "me@example.com" }) {
@@ -73,6 +77,7 @@ describe("내 Gmail 로 파일 보내기", () => {
     { name: "a.pdf\r\nBcc: other@example.com" },
     { name: "a\u202efdp.exe" },
     { type: "application/pdf\r\nX: y" },
+    { address: "" },
     { content_base64: "" },
     { content_base64: "%%%" },
     {
@@ -109,6 +114,60 @@ describe("내 Gmail 로 파일 보내기", () => {
       fake.stop();
     }
   });
+
+  test("확인한 뒤 연결한 계정이 바뀌었으면 어느 주소로도 보내지 않는다", async () => {
+    const { fake, server } = setup({ emailAddress: "another@example.com" });
+    try {
+      await withMcp(server, (client) =>
+        expectFailure(
+          client,
+          "GMAIL_ACCOUNT_CHANGED",
+          "send_file_to_self",
+          input,
+        ),
+      );
+      expect(fake.seen("POST", SEND)).toHaveLength(0);
+    } finally {
+      fake.stop();
+    }
+  });
+
+  test("상한 크기의 파일도 실제 프로세스의 표준 입력으로 받아 원본 그대로 보낸다", async () => {
+    const { fake } = setup();
+    const content = new Uint8Array(FILE_SEND_MAX_BYTES).map(
+      (_, index) => (index * 31) % 251,
+    );
+    const client = new Client({ name: "file-send-test", version: "1.0.0" });
+    try {
+      await client.connect(
+        new StdioClientTransport({
+          command: process.execPath,
+          args: [
+            "--no-env-file",
+            join(import.meta.dir, "file-send-driver.ts"),
+            fake.url,
+          ],
+          env: credentials,
+          stderr: "ignore",
+        }),
+      );
+      const sent = await tool(client, "send_file_to_self", {
+        ...input,
+        content_base64: content.toBase64(),
+      });
+      expect(sent.body).toEqual({ id: "sent-1", email: "me@example.com" });
+      const attached = fake
+        .seen("POST", SEND)[0]!
+        .body.split("Content-Disposition: attachment")[1]!;
+      const encoded = attached.split("\r\n\r\n")[1]!.split("\r\n--")[0]!;
+      const received = Uint8Array.fromBase64(encoded.replaceAll("\r\n", ""));
+      expect(Bun.hash(received)).toBe(Bun.hash(content));
+      expect(received.length).toBe(FILE_SEND_MAX_BYTES);
+    } finally {
+      await client.close();
+      fake.stop();
+    }
+  }, 30_000);
 
   test("보낸 뒤 답을 확인하지 못하면 모른다고 답하고 다시 보내지 않는다", async () => {
     const { fake, server } = setup();
