@@ -122,11 +122,21 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
             }
             users.findById(first.userId()).ifPresent(user -> conversations.continueQuietly(
                 new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role()), flow.scope().conversationId(),
-                first.originExecutionId(), text));
+                handedBy(first), text));
         } catch (RuntimeException ex) {
             // 이어 가지 못하면 묶음은 기다리는 상태로 남고 시간 제한이 결과 모름으로 닫는다
             log.warn("결제 묶음을 이어 가지 못했다 rootId={} kind={}", rootId, ex.getClass().getSimpleName());
         }
+    }
+
+
+    /**
+     * 이어 가는 답이 브라우저 차례 자리를 물려받을 실행이다. 다시 연 주문서나 추가 인증은 묶음을 연 실행이 아니라 이어 간 실행이 넘기므로 마지막으로 넘긴 실행을 고른다. 넘긴
+     * 줄이 없으면 묶음을 연 실행이다.
+     */
+    private Long handedBy(ConnectorAction first) {
+        return actions.findByPaymentRootIdOrderByIdAsc(first.id()).stream().filter(row -> row.handoff() != null)
+            .map(ConnectorAction::originExecutionId).filter(Objects::nonNull).reduce((before, last) -> last).orElse(first.originExecutionId());
     }
 
 

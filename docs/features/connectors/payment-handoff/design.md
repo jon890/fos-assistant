@@ -159,7 +159,7 @@
 | `PaymentSubmission.confirm(rootId, approvalActionId, target)` | 인증 뒤 남은 확정 단추를 한 번 누른다 | Control Plane 화면 조작 실행기(`BrowserPageActs`)로 판단이 고른 요소 하나를 누른다. 아래 "확정 단추" |
 | `PaymentOrderLookup.request(rootId, sources)` | 그 사이트의 주문 후보를 읽어 오게 한다. `sources` 는 인증 넘기기면 결제 내역과 주문 내역, 주문서 넘기기면 주문 내역이다 | 묶음의 일을 이어 가, 비서가 범용 브라우저 도구와 작업 지식으로 내역을 읽고 `payment_orders_report` 로 보고하게 한다 |
 
-**이어 가기.** 맡긴 일이면 그 하위 작업을 다시 실행하고, 없으면 그 대화의 기본 비서 turn 을 연다. 정해 둔 글은 Hermes 입력의 사용자 차례로 보내고 대화에는 사용자 메시지를 저장하지 않는다(지금 `HandoffLoginContinuation` 의 길). 사람이 연 화면, 누른 단추, "지금 하기" 가 시작하는 일이라 이어 가기 실행에는 사람 없음 표시(`agent_execution.unattended`)를 달지 않는다.
+**이어 가기.** 맡긴 일이면 그 하위 작업을 다시 실행하고, 없으면 그 대화의 기본 비서 turn 을 연다. 정해 둔 글은 Hermes 입력의 사용자 차례로 보내고 대화에는 사용자 메시지를 저장하지 않는다(지금 `HandoffLoginContinuation` 의 길). 사람이 연 화면, 누른 단추, "지금 하기" 가 시작하는 일이라 이어 가기 실행에는 사람 없음 표시(`agent_execution.unattended`)를 달지 않는다. 대화를 이어 가는 답은 묶음에서 마지막으로 넘긴 실행의 브라우저 차례 자리를 물려받는다. 다시 연 주문서와 추가 인증은 묶음을 연 실행이 아니라 이어 간 실행이 넘기기 때문이다.
 
 **내역을 읽는 탭.** 다시 누르기와 다시 열기는 늘 주문서를 새로 준비하므로 내역을 넘긴 탭에서 읽어도 된다. 작업 지식은 넘긴 화면을 사람이 계속 볼 수 있게 새 탭(`browser_tab_open`)에서 읽으라고 안내한다. 안전은 이 안내에 기대지 않는다.
 
