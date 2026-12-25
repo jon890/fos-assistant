@@ -727,8 +727,11 @@ const FAKE_CONNECTION_VALUES: Record<string, Record<string, string>> = {
   "gasang-securities": { key: "placeholder" },
   "gasang-ledger": { key: "placeholder" },
 };
-/** 붙인 연결은 Control Plane 이 반영 지연(기본 150초) 뒤에 스스로 확인해 준비됨으로 바꾼다. */
-const BINDING_WAIT_MS = 5 * 60_000;
+/**
+ * 붙인 연결은 Control Plane 이 반영 지연(기본 150초) 뒤에 스스로 확인해 준비됨으로 바꾼다.
+ * 회차마다 비서에서 뗐다 다시 붙이면 그 서버를 껐다 켜느라 반영 지연을 두 번 지나 6분쯤 걸린다.
+ */
+const BINDING_WAIT_MS = 10 * 60_000;
 
 /**
  * 평가 사용자에게 로컬 가짜 플러그인을 연결하고, 되돌리는 함수를 돌려준다.
