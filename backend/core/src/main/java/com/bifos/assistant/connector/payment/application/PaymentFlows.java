@@ -15,6 +15,7 @@ import com.bifos.assistant.connector.payment.domain.ChoicePayment;
 import com.bifos.assistant.connector.offer.application.LastChoiceOffers;
 import com.bifos.assistant.connector.offer.domain.LastChoice;
 import com.bifos.assistant.connector.payment.application.dto.PaymentConfirmTarget;
+import com.bifos.assistant.connector.payment.application.dto.PaymentJudgeSeat;
 import com.bifos.assistant.connector.payment.application.dto.PaymentJudgement;
 import com.bifos.assistant.connector.payment.application.dto.PaymentOrderVerdict;
 import com.bifos.assistant.browser.application.dto.BrowserTabScope;
@@ -514,7 +515,7 @@ public class PaymentFlows implements PaymentFlowHooks {
 
     /** 카드를 닫기 전부터 결과를 확인할 실행을 보낼 때까지 그 일의 브라우저 차례 자리를 지킨다. 화면 판단을 맡겼으면 판단이 끝날 때 놓는다. */
     private FinishResult finishAdmitted(ConnectorAction handoff, Answer answer) {
-        Optional<PaymentJudgeSeats.Seat> held = judgeSeats.hold(handoff.userId(), handoff.originExecutionId());
+        Optional<PaymentJudgeSeat> held = judgeSeats.hold(handoff.userId(), handoff.originExecutionId());
         boolean[] judging = new boolean[1];
         try {
             return finishHeld(handoff, answer, held, judging);
@@ -527,7 +528,7 @@ public class PaymentFlows implements PaymentFlowHooks {
 
 
     /** @param judging 자리를 화면 판단에 맡겼으면 첫 칸을 참으로 바꾼다. 그 자리는 판단이 끝날 때 놓는다 */
-    private FinishResult finishHeld(ConnectorAction handoff, Answer answer, Optional<PaymentJudgeSeats.Seat> held, boolean[] judging) {
+    private FinishResult finishHeld(ConnectorAction handoff, Answer answer, Optional<PaymentJudgeSeat> held, boolean[] judging) {
         Runnable[] after = new Runnable[1];
         FinishResult result = limiter.underUserLock(handoff.userId(), () -> new TransactionTemplate(transactionManager).execute(status -> {
             users.findByIdForUpdate(handoff.userId()).orElseThrow();
