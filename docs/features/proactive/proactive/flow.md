@@ -335,7 +335,8 @@ backend 의 읽기 기준(`AgentService.requireReadable`)은 바꾸지 않는다
 
 ### 상한
 
-키와 기본값은 `ProactiveCheckProperties` 가 갖는다.
+키와 허용 범위는 `ProactiveCheckProperties` 가, 기본값은 `application.yml` 의 `assistant.proactive-check` 가 갖는다.
+브리핑에는 아래 시간, 도구 호출, 위임 상한을 걸지 않는다(`CheckTrigger.limited`).
 시간 `max-duration` 이나 도구 호출 `max-tool-calls` 를 넘으면 `ChatService.stop` 으로 그 turn 과 자식을 멈추고 `CHECK_TIME_LIMIT`, `CHECK_TOOL_LIMIT` 을 적는다.
 위임 `max-delegations` 를 넘으면 도구 결과 `CHECK_LIMIT` 을 주고, 모델이 직접 하거나 그만둔다.
 도구 호출은 살펴보기 turn 자신의 `tool.started` 만 센다.
