@@ -1069,6 +1069,48 @@ class LoginValueSavingTest {
     }
 
 
+    /** 글 없이 돌아온 값의 화면이 {@code stage} 단계로 바뀌어 다시 판단한 진행 기록이다. */
+    private LoginEntry movedOnAfterReturn(String stage, boolean typed) {
+        LoginEntry entry = judgedAfterSubmit(ValueSaving.ALLOWED, "credentials", false);
+        assertThat(entry.awaitsAnswer()).isTrue();
+        screenInput = typed ? Optional.of(NOW.plusSeconds(5)) : Optional.empty();
+        when(elements.digest(BROWSER, "LOGIN1")).thenReturn(Optional.of(new LoginScreenDigest(LOGIN, "확인", 2, List.of(),
+            List.of(new LoginScreenDigest.Element(1, "input", "text", "", "번호")), List.of())));
+        judge.answer.set("{\"login\": true, \"stage\": \"" + stage + "\", \"code\": 1, \"value_saving\": \"allowed\"}");
+        when(driver.judge(eq(BROWSER), eq(tab), any())).thenReturn(new Judged(LoginStep.UNKNOWN, form(), entry.progress));
+        logins.followTab(entry, BROWSER);
+        assertThat(entry.step).isEqualTo("code".equals(stage) ? LoginStep.CODE : LoginStep.HUMAN);
+        return entry;
+    }
+
+
+    @ParameterizedTest
+    @CsvSource({"approval, false, true", "code, false, true", "approval, true, false", "code, true, false", "human, false, false"})
+    @DisplayName("글 없이 돌아온 값이 승인이나 인증번호 단계로 넘어간 뒤 다시 요청하면 그 값을 다시 넣게 남기고, 사람이 원격 화면에 입력했거나 받아들인 단계가 아니면 남기지 않는다")
+    void acceptedValuesSurviveRetry(String stage, boolean typed, boolean kept) {
+        LoginEntry entry = movedOnAfterReturn(stage, typed);
+
+        entry.keepForRetry();
+
+        assertThat(keptPasswords(entry)).isEqualTo(kept ? List.of("test-secret") : List.of());
+    }
+
+
+    @ParameterizedTest
+    @CsvSource({"approval, false, true", "code, false, true", "approval, true, false", "code, true, false", "human, false, false"})
+    @DisplayName("글 없이 돌아온 값이 승인이나 인증번호 단계로 넘어간 뒤 화면을 열어 마치면 그 값을 저장하고, 사람이 원격 화면에 입력했거나 받아들인 단계가 아니면 저장하지 않는다")
+    void acceptedValuesSurviveOpeningScreen(String stage, boolean typed, boolean stores) {
+        LoginEntry entry = movedOnAfterReturn(stage, typed);
+
+        entry.screenOpened();
+        entry.dropDoubted();
+        logins.finish(entry);
+
+        verify(saved, times(stores ? 1 : 0)).save(eq(OWNER), eq(SITE), eq(HOST), any(), eq(SavedLoginStatus.READY));
+        verify(saved, never()).save(anyLong(), anyString(), anyString(), any(), eq(SavedLoginStatus.UNVERIFIED));
+    }
+
+
     @Test
     @DisplayName("멈춘 탭에서 본 끝도 저장 상태를 정하는 동안 잠금 없이 읽은 카드는 끝났다고 하지 않고, 정한 뒤에 끝났다고 한다")
     void stuckTabEndIsShownOnlyWithSaving() {

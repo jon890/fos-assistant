@@ -681,12 +681,20 @@ final class LoginEntry {
 
 
     /**
-     * 새로 낸 값 없이 로그인이 끝났거나 계정 단계를 지났다. 글 없이 돌아온 줄 알았던 값은 응답이 느렸을 뿐 통과한 값이다. 값을 낸 뒤 사람이 어느 원격 화면에든 입력했으면
+     * 새로 낸 값 없이 로그인이 끝났거나, 계정 단계를 지났거나, 사이트가 값을 받아들인 단계로 넘어갔다. 글 없이 돌아온 줄 알았던 값은 응답이 느렸을 뿐 통과한 값이다. 값을 낸 뒤 사람이 어느 원격 화면에든 입력했으면
      * 그 입력으로 끝났을 수 있어 틀린 값으로 확정한다.
      */
     private void passReturned() {
         if (awaitsAnswer()) {
             answerReturned(typedSince(current.at()) ? ReceivedLogin.State.WRONG : ReceivedLogin.State.SUBMITTED);
+        }
+    }
+
+
+    /** 판단으로 단계를 정한 뒤 부른다. 인증번호나 승인처럼 사이트가 값을 받아들인 단계면 글 없이 돌아온 줄 알았던 값의 결과를 여기서 정한다. 뒤에 다시 요청하거나 화면을 열어도 맞는 값을 잃지 않는다. */
+    void passOnceAccepted() {
+        if (accepted()) {
+            passReturned();
         }
     }
 

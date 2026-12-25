@@ -1423,6 +1423,7 @@ public class LoginJudging {
         if (entry.tab != null) {
             entry.step = step;
             entry.notice = notice;
+            entry.passOnceAccepted();
         }
         if (approval == null) {
             entry.actions.clear();
