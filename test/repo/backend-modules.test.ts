@@ -47,6 +47,23 @@ const LISTS: [string, (module: string) => string[]][] = [
     "backend/app/src/test/java/com/bifos/assistant/architecture/SourceCodeRulesTest.java",
     (m) => [`"${m}/src/main/java"`],
   ],
+  [
+    "test/repo/service-time-zone.test.ts",
+    (m) =>
+      ["java", "resources"]
+        .map((kind) => `backend/${m}/src/main/${kind}`)
+        .filter((root) => existsSync(join(ROOT, root)))
+        .map((root) => `"${root}"`),
+  ],
+  [
+    "backend/core/src/test/java/com/bifos/assistant/hermes/ModelAnswerFieldNamesTest.java",
+    // 이 검사는 처음부터 admin 을 읽지 않는다. 모델이 답하는 JSON 을 admin 이 다루지 않는다.
+    (m) => (m === "admin" ? [] : [`"${m}/src/main"`]),
+  ],
+  [
+    "backend/core/src/test/java/com/bifos/assistant/browser/login/application/LoginSubmitWatchCallersTest.java",
+    (m) => [`Path.of("${m}/src/main/java")`],
+  ],
 ];
 
 test("서버의 Gradle 모듈은 모듈을 적은 검사 목록에 빠짐없이 있다", () => {
