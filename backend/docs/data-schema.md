@@ -289,7 +289,7 @@ Hermes는 대역을 쓰며 실제 파일 원본과 외부 서비스는 이 검�
 
 | 담는 것 | 정의 |
 | --- | --- |
-| 사용자, 로그인 허용, 그룹 설정 | [app_user](../core/src/main/java/com/bifos/assistant/user/domain/AppUser.java), [allowed_person](../core/src/main/java/com/bifos/assistant/people/domain/AllowedPerson.java), [group_setting](../core/src/main/java/com/bifos/assistant/user/domain/GroupSetting.java) |
+| 사용자, 로그인 허용, 그룹 설정 | [app_user](../core/src/main/java/com/bifos/assistant/user/domain/AppUser.java), [allowed_person](../core/src/main/java/com/bifos/assistant/user/domain/AllowedPerson.java), [group_setting](../core/src/main/java/com/bifos/assistant/user/domain/GroupSetting.java) |
 | 에이전트와 그 토큰 | [agent](../core/src/main/java/com/bifos/assistant/agent/domain/Agent.java), [agent_token](../core/src/main/java/com/bifos/assistant/mcp/domain/AgentToken.java) |
 | 대화와 메시지 | [conversation](../core/src/main/java/com/bifos/assistant/chat/conversation/domain/Conversation.java), [chat_message](../core/src/main/java/com/bifos/assistant/chat/conversation/domain/ChatMessage.java) |
 | 첨부와 관찰 | [chat_attachment](../core/src/main/java/com/bifos/assistant/chat/attachment/domain/ChatAttachment.java), [media_observation](../core/src/main/java/com/bifos/assistant/chat/attachment/domain/MediaObservation.java) |
