@@ -493,7 +493,13 @@ async function freshCard(page: Page) {
       1,
     );
   };
-  return { card, move };
+  /** 옮겨지기 전에 카드가 먼저 그 답 아래의 맡긴 일 카드 안으로 들어간다 */
+  const attach = async () => {
+    talk.scene.tasks = [task(900_001, talk.replies[1].executionId)];
+    await talk.reread();
+    await expect(page.getByTestId("task-card").locator(card)).toHaveCount(1);
+  };
+  return { card, attach, move };
 }
 
 test("대화를 보는 중에 새로 뜬 로그인 카드가 뒤늦게 뒤쪽의 맡긴 일 카드로 옮겨지면 화면이 카드를 따라간다 @both", async ({
@@ -502,6 +508,31 @@ test("대화를 보는 중에 새로 뜬 로그인 카드가 뒤늦게 뒤쪽의
   const { card, move } = await freshCard(page);
   await move();
   await expect(card).toBeInViewport();
+});
+
+test("새로 뜬 로그인 카드가 그 답의 맡긴 일 카드로 들어간 다음 대화 뒤로 옮겨져도 화면이 카드를 따라간다 @both", async ({
+  page,
+}) => {
+  const { card, attach, move } = await freshCard(page);
+  await attach();
+  await still(page, 300);
+  await move();
+  await expect(card).toBeInViewport();
+});
+
+test("새로 뜬 로그인 카드가 천천히 펼쳐지는 맡긴 일 카드로 옮겨져도 다 펼쳐진 카드가 화면에 보인다 @both", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const { card, move } = await freshCard(page);
+  // 옮긴 자리를 처음에는 높이 없이 두었다가 200ms 뒤에 펼친다
+  await page.addStyleTag({
+    content: `@keyframes late-open { from, 60% { max-height: 0 } to { max-height: 2000px } }
+      [data-moved-card] { overflow: hidden; animation: late-open 350ms }`,
+  });
+  await move();
+  await still(page, 700);
+  await expect(card).toBeInViewport({ ratio: 0.9 });
 });
 
 test("새로 뜬 로그인 카드가 옮겨지기 전에 사람이 스크롤하면 화면이 카드를 따라가지 않는다 @both", async ({
