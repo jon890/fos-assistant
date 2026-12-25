@@ -21,11 +21,11 @@ public @interface ToolField {
     String name() default "";
 
 
-    /** 글의 가장 짧은 길이다. 0 이면 스키마에 넣지 않는다. */
+    /** 글의 가장 짧은 길이다. 글의 목록이면 항목마다 본다. 0 이면 스키마에 넣지 않는다. */
     int minLength() default 0;
 
 
-    /** 글의 가장 긴 길이다. 0 이면 한도가 없다. */
+    /** 글의 가장 긴 길이다. 글의 목록이면 항목마다 본다. 0 이면 한도가 없다. */
     int maxLength() default 0;
 
 

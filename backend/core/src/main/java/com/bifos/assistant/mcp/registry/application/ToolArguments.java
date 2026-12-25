@@ -111,7 +111,7 @@ final class ToolArguments {
             require(field.minItems() == 0 && field.maxItems() == 0 && !field.uniqueItems() || component.getType() == List.class, component, "minItems, maxItems, uniqueItems 는 목록에만 쓴다");
             require(field.defaults().isEmpty() || !nullable(component), component, "defaults 는 @Nullable 이 아닌 칸에만 쓴다");
             require(!field.hidden() || nullable(component), component, "hidden 은 @Nullable 칸에만 쓴다");
-            require(field.minLength() == 0 && field.maxLength() == 0 || component.getType() == String.class, component, "길이 한도는 글에만 쓴다");
+            require(field.minLength() == 0 && field.maxLength() == 0 || component.getType() == String.class || texts(component.getGenericType()), component, "길이 한도는 글과 글의 목록에만 쓴다");
             require(field.min() == Long.MIN_VALUE && field.max() == Long.MAX_VALUE || integer(component.getType()), component, "min 과 max 는 정수에만 쓴다");
             require(field.pattern().isEmpty() || !field.asGiven() && (component.getType() == String.class || component.getType() == UUID.class), component, "pattern 은 글과 UUID 에만 쓰고 asGiven 과 함께 쓰지 않는다");
             require(field.schema().isEmpty() == (component.getType() != JsonNode.class), component, "schema 는 JsonNode 칸에 꼭 쓰고 다른 칸에는 쓰지 않는다");
@@ -169,11 +169,10 @@ final class ToolArguments {
     private static ToolSchema schema(Type type, ToolField field) {
         ToolSchema.ToolSchemaBuilder schema;
         if (type instanceof ParameterizedType list && list.getRawType() == List.class) {
-            schema = ToolSchema.builder().type(List.of("array")).items(schema(list.getActualTypeArguments()[0], PLAIN))
+            schema = ToolSchema.builder().type(List.of("array")).items(texts(type) ? text(field).build() : schema(list.getActualTypeArguments()[0], PLAIN))
                 .minItems(limit(field.minItems())).maxItems(limit(field.maxItems())).uniqueItems(field.uniqueItems() ? true : null);
         } else if (type == String.class) {
-            schema = ToolSchema.builder().type(List.of("string")).minLength(limit(field.minLength())).maxLength(limit(field.maxLength()))
-                .values(field.values().length == 0 ? null : List.of(field.values()));
+            schema = text(field).values(field.values().length == 0 ? null : List.of(field.values()));
         } else if (type == UUID.class) {
             schema = ToolSchema.builder().type(List.of("string")).format("uuid");
         } else if (type == JsonNode.class) {
@@ -198,6 +197,16 @@ final class ToolArguments {
     }
 
 
+    private static boolean texts(Type type) {
+        return type instanceof ParameterizedType list && list.getRawType() == List.class && list.getActualTypeArguments()[0] == String.class;
+    }
+
+
+    private static ToolSchema.ToolSchemaBuilder text(ToolField field) {
+        return ToolSchema.builder().type(List.of("string")).minLength(limit(field.minLength())).maxLength(limit(field.maxLength()));
+    }
+
+
     private static Map<String, JsonNode> bodyOf(String name) {
         ClassPathResource file = new ClassPathResource("mcp/schemas/" + name + ".json");
         try {
@@ -213,7 +222,7 @@ final class ToolArguments {
     private static Object value(Type type, ToolField field, JsonNode value) {
         if (type instanceof ParameterizedType list) {
             accept(value.isArray() && value.size() >= field.minItems() && (field.maxItems() == 0 || value.size() <= field.maxItems()));
-            List<Object> items = value.valueStream().map(item -> value(list.getActualTypeArguments()[0], PLAIN, item)).toList();
+            List<Object> items = value.valueStream().map(item -> texts(type) ? text(field, item) : value(list.getActualTypeArguments()[0], PLAIN, item)).toList();
             accept(!field.uniqueItems() || Set.copyOf(items).size() == items.size());
             return items;
         }
@@ -245,15 +254,23 @@ final class ToolArguments {
             accept(value.stringValue().matches(UUID_SHAPE));
             return UUID.fromString(value.stringValue());
         }
-        String text = value.stringValue().strip();
-        int length = text.codePointCount(0, text.length());
-        accept(length >= Math.max(1, field.minLength()) && (field.maxLength() == 0 || length <= field.maxLength()));
+        String text = text(field, value);
         if (raw.isEnum()) {
             return Arrays.stream(raw.getEnumConstants())
                 .filter(constant -> field.ignoreCase() ? wire(constant).equalsIgnoreCase(text) : wire(constant).equals(text))
                 .findFirst().orElseThrow(McpArgumentsRejected::new);
         }
         return raw == LocalDate.class ? day(text) : text;
+    }
+
+
+    /** 앞뒤 공백을 뗀 글이다. */
+    private static String text(ToolField field, JsonNode value) {
+        accept(value.isString());
+        String text = value.stringValue().strip();
+        int length = text.codePointCount(0, text.length());
+        accept(length >= Math.max(1, field.minLength()) && (field.maxLength() == 0 || length <= field.maxLength()));
+        return text;
     }
 
 

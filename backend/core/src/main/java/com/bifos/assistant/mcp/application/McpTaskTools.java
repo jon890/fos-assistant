@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.tool.followup.application.FollowUpRights;
 import com.bifos.assistant.mcp.application.dto.McpToolDeclaration;
 import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.shared.util.RunRetryBudget;
@@ -81,7 +82,7 @@ public class McpTaskTools {
         + START_TEXT_MAX + "자까지 적는다. 그 발화가 처음 만든 할 일에 붙는다. 저장하거나 고친 뒤 답에 그 글을 그대로 보인다. "
         + "그런 부탁이 아니면 쓰지 않는다. ";
     private final TaskRequests requests;
-    private final McpFollowUpTools followUps;
+    private final FollowUpRights rights;
     private final ServiceTimeProperties serviceTime;
 
 
@@ -116,7 +117,7 @@ public class McpTaskTools {
         if (input.startText() == null) {
             return Optional.empty();
         }
-        if (!followUps.fromPerson(caller)) {
+        if (!rights.fromPerson(caller)) {
             return Optional.of(TaskToolResult.failed("start_text_not_allowed", START_TEXT_REFUSED));
         }
         return HiddenCharacters.in(input.startText())

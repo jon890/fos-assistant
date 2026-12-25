@@ -55,7 +55,7 @@ public class McpCaptureJudge {
      * 바깥 글을 읽은 대화가 되어 표시가 붙는다. {@code tool_search} 와 {@code tool_describe} 는 도구 정의만 읽는다. 실행을 중계하는 {@code tool_call} 은 넣지 않는다.
      * 작업의 지시문을 돌려주는 {@code task_read} 도 넣지 않는다. 바깥 글을 읽은 실행이 그 글을 지시문에 옮겨 두었을 수 있다.
      */
-    static final Set<String> INTERNAL_TOOLS = Set.of(
+    public static final Set<String> INTERNAL_TOOLS = Set.of(
         "mcp__fos_assistant__memory_read",
         "mcp__fos_assistant__memory_search",
         "mcp__fos_assistant__user_profile_read",
@@ -262,13 +262,13 @@ public class McpCaptureJudge {
      *
      * @param since 이 시각부터 본다. null 이면 대화 전체다
      */
-    boolean externalRead(Long conversationId, Instant since, Set<String> internalTools) {
+    public boolean externalRead(Long conversationId, Instant since, Set<String> internalTools) {
         return outsideToolStarted(conversationId, since, internalTools) || turnQuestions.outsideTextArrived(conversationId, since);
     }
 
 
     /** 그 대화에서 {@code since} 뒤에 시작한 실행 가운데 사건을 다 받지 못한 것이 있는가. null 이면 대화 전체다. */
-    boolean missedEvents(Long conversationId, Instant since) {
+    public boolean missedEvents(Long conversationId, Instant since) {
         return executionEvents.existsMissedEventsInConversation(conversationId, since == null ? Instant.EPOCH : since);
     }
 
