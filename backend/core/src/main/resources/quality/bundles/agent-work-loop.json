@@ -12,7 +12,14 @@
         "backend/core/src/main/java/com/bifos/assistant/mcp/plan/",
         "backend/core/src/main/java/com/bifos/assistant/mcp/application/McpWorkTools.java",
         "backend/core/src/main/java/com/bifos/assistant/mcp/application/McpAskTool.java",
-        "backend/core/src/main/java/com/bifos/assistant/orchestration/plan/"
+        "backend/core/src/main/java/com/bifos/assistant/orchestration/work/application/PlanPreviewSetting.java",
+        "backend/core/src/main/java/com/bifos/assistant/orchestration/work/application/PlanRoomCards.java",
+        "backend/core/src/main/java/com/bifos/assistant/orchestration/work/application/WorkPlanDrafts.java",
+        "backend/core/src/main/java/com/bifos/assistant/orchestration/work/application/WorkPlanStarts.java",
+        "backend/core/src/main/java/com/bifos/assistant/orchestration/work/application/WorkPlans.java",
+        "backend/core/src/main/java/com/bifos/assistant/orchestration/work/application/dto/PlanDraft.java",
+        "backend/core/src/main/java/com/bifos/assistant/orchestration/work/application/dto/PlanStep.java",
+        "backend/core/src/main/java/com/bifos/assistant/orchestration/work/application/dto/WorkPlanView.java"
       ],
       "note": "로그인을 마친 뒤 하위 작업이 이어지는 칸은 평가 사용자에게 저장된 로그인이 없어 보지 못한다. 사람 계정으로 따로 본다.",
       "timeoutMinutes": 15,

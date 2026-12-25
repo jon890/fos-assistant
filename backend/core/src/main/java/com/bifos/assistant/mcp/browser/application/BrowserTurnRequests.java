@@ -9,7 +9,7 @@ import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.config.BrowserTurnProperties;
 import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.mcp.application.port.BrowserTakenNotices;
-import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
+import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.time.Clock;

@@ -67,6 +67,20 @@ test("붙여넣은 긴 문자 메시지에서는 번호 덩어리만 기억한�
     assert.ok(!codes.has(part), part);
 });
 
+test("붙여넣은 글에서 번호 앞뒤에 다른 숫자가 붙어도 번호를 알아보고, 날짜의 짧은 조각은 기억하지 않는다", () => {
+  const codes = new TypedCodes();
+  codes.type(
+    "[Web발신] 본인확인 인증번호는 482 913 10분 안에 화면에 입력해 주세요. 타인에게 알려주지 마세요.",
+  );
+  assert.ok(codes.has("482913"));
+  codes.type(
+    "2026-12-26 571 204 를 인증번호 칸에 입력해 주세요. 타인에게 절대로 알려주지 마세요. 감사합니다.",
+  );
+  assert.ok(codes.has("571204"));
+  for (const part of ["1226", "91310", "26571"])
+    assert.ok(!codes.has(part), part);
+});
+
 test(
   "실제 Chromium 에서 브라우저 서비스만 다시 뜨면 잠긴 칸의 코드를 주지도 찍지도 않는다",
   { skip: !process.env.TEST_CHROMIUM, timeout: 60_000 },

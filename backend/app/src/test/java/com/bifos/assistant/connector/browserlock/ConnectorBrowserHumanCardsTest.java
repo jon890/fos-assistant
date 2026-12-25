@@ -24,7 +24,7 @@ import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import com.bifos.assistant.browser.application.port.BrowserScreenCards;
-import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
+import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
 import java.nio.ByteBuffer;
 import java.sql.Timestamp;
 import java.time.Duration;

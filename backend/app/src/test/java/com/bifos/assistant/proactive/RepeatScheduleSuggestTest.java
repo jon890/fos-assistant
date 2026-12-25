@@ -14,7 +14,7 @@ import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
-import com.bifos.assistant.orchestration.application.SkillDelegations;
+import com.bifos.assistant.orchestration.work.application.SkillDelegations;
 import com.bifos.assistant.proactive.check.application.dto.SuggestedCard;
 import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.shared.auth.CurrentUser;
