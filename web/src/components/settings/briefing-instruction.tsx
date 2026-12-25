@@ -77,7 +77,7 @@ export function useInstructionDraft(
 ) {
   const failures = options.failures ?? INSTRUCTION_FAILURES;
   const [draft, setDraft] = useState(initial);
-  // 저장 응답이 오는 사이 더 쓴 글을 덮지 않으려고 지금 칸의 글을 따로 쥔다(rule-69).
+  // 저장 응답이 오는 사이 더 쓴 글을 덮지 않으려고 지금 칸의 글을 따로 쥔다(rule-61).
   const latest = useRef(initial);
   const [saved, setSaved] = useState(initial);
   const [state, setState] = useState<SaveState>({

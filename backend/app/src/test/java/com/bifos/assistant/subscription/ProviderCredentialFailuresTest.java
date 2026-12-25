@@ -63,7 +63,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
  * 개인 구독 실행이 인증 실패나 쓸 수 없음으로 끝난 뒤의 토큰 상태와 알림을 본다(Claude 구독 설계 「실패 분류」, 「인증 실패를 거절로 보는 조건」, 스펙
  * REQ7, REQ8).
  *
- * <p>대시보드 plugin 은 대역이고, 반영기, 토큰 항목, 알림, 암호화는 실제 빈이다. 겹친 저장은 대역의 쓰기 답 안에서 새 토큰을 저장해 재현한다(rule-60).
+ * <p>대시보드 plugin 은 대역이고, 반영기, 토큰 항목, 알림, 암호화는 실제 빈이다. 겹친 저장은 대역의 쓰기 답 안에서 새 토큰을 저장해 재현한다(rule-59).
  */
 @BackendIntegrationTest
 class ProviderCredentialFailuresTest {

@@ -98,7 +98,7 @@ export function ConversationSessionView({
   const readOnly = currentConversation?.writable === false;
   const room = currentConversation?.purpose === "ROOM";
   const assistantName = assistantNameOf(agents);
-  // 이력을 읽기 전에는 입력창을 숨겨 시작 화면의 가운데로 옮겨 가며 흔들리지 않게 한다(rule-69).
+  // 이력을 읽기 전에는 입력창을 숨겨 시작 화면의 가운데로 옮겨 가며 흔들리지 않게 한다(rule-61).
   const settling = conversationId !== null && messagesLoading;
   const changeVersion = (slotId: number, index: number) =>
     setSelectedVersions((previous) => ({ ...previous, [slotId]: index }));

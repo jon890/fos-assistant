@@ -69,7 +69,7 @@ function hostOf(url: string): string {
 
 /**
  * 웹 서비스 목록의 상태다. 켜고 끄기는 줄마다 낙관적으로 바꾸고, 더하기와 지우기의 응답이 오는 사이 아직 저장 중인 스위치 값은
- * 응답으로 덮지 않는다(rule-69).
+ * 응답으로 덮지 않는다(rule-61).
  */
 export function useBriefingWebServices(
   initial: BriefingSetting["webServices"],
@@ -494,7 +494,7 @@ function AddWebServiceForm({
           type="button"
           size="sm"
           variant="ghost"
-          // 더하는 중에 닫고 다시 열면 앞 요청의 완료가 새로 연 칸을 닫는다. 끝날 때까지 막는다(rule-69).
+          // 더하는 중에 닫고 다시 열면 앞 요청의 완료가 새로 연 칸을 닫는다. 끝날 때까지 막는다(rule-61).
           disabled={adding}
           onClick={onCancel}
         >
