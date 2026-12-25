@@ -260,6 +260,12 @@ public class BrowserTurns {
     }
 
 
+    /** 사람이 원격 화면에 마지막으로 입력한 시각이다. 없으면 빈 값이다. */
+    Optional<Instant> lastHumanInput(Long userId) {
+        return read(userId, Optional.empty(), line -> Optional.ofNullable(line.lastHumanInput));
+    }
+
+
     Instant now() {
         return clock.instant();
     }

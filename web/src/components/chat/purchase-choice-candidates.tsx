@@ -13,6 +13,7 @@ import {
   type ChoiceConfiguration,
 } from "@/lib/choice-benefit";
 import {
+  candidateShipping,
   hasSelectableOptions,
   needsOptionStep,
   won,
@@ -121,7 +122,7 @@ function PickAction({
     : !hasSelectableOptions(candidate)
       ? "품절이 아니고 추가 금액을 확인한 옵션이 없어요. 링크에서 확인해 주세요."
       : over
-        ? `배송비를 더하면 예산 ${won(choice.budgetKrw ?? 0)}을 넘어요.`
+        ? `${candidate.noShipping ? "" : "배송비를 더하면 "}예산 ${won(choice.budgetKrw ?? 0)}을 넘어요.`
         : null;
   if (reason)
     return (
@@ -177,13 +178,11 @@ function CandidateFacts({
           count: comparison.unitCount,
           label: comparison.unitLabel ?? "단위",
         };
-  const shipping =
-    candidate.shippingKrw === undefined
-      ? "배송비는 주문서에서 확인돼요"
-      : candidate.shippingKrw === 0
-        ? "무료배송"
-        : `배송비 ${won(candidate.shippingKrw)} 포함`;
   const discount = comparison?.discountKrw ?? 0;
+  const included = [
+    discount > 0 ? `할인 ${won(discount)} 적용` : null,
+    candidateShipping(candidate),
+  ].filter((note) => note !== null);
   const quantityText =
     configuration.quantity > 1 ? `${configuration.quantity}개 ` : "";
   const name = comparison && comparedName(candidate, comparison);
@@ -231,10 +230,9 @@ function CandidateFacts({
               </span>
             ) : null}
           </p>
-          <p data-testid="purchase-choice-included">
-            {discount > 0 ? `할인 ${won(discount)} 적용, ` : ""}
-            {shipping}
-          </p>
+          {included.length > 0 ? (
+            <p data-testid="purchase-choice-included">{included.join(", ")}</p>
+          ) : null}
         </>
       ) : read !== undefined ? (
         <p>
