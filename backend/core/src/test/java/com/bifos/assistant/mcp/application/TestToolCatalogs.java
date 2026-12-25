@@ -46,7 +46,7 @@ public final class TestToolCatalogs {
             new McpApprovalResumeTool(mock(ApprovalResumes.class), mock(BrowserToolAccess.class), mock(AnsweredStuckCards.class)),
             new McpFileSpaceTools(null, null, null),
             new McpTaskTools(mock(TaskRequests.class), null, new ServiceTimeProperties("Asia/Seoul")),
-            new McpFollowUpTools(null, null, null, null, null, null, null, null, new ServiceTimeProperties("Asia/Seoul"), null),
+            new McpFollowUpTools(null, null, null, null, null, null, null, null, new ServiceTimeProperties("Asia/Seoul"), null, null),
             new McpMemoryForgetTool(null, null, null, null),
             new McpKnowledgeTools(null, null, null, null),
             new McpServiceConnectTool(null, null, null, null, null, null, null, new McpBrowserRetries(), resources), new McpBrowserTurnWaitTool(null, null, null),

@@ -140,7 +140,7 @@ public class EvalBundles {
                 turn.delegatedAsk(), turn.scheduled(), turn.afterAnswer(), turn.plan(),
                 turn.actions().stream().map(action -> action.type() == EvalActionType.WORKSPACE_IMPORT
                     ? action.withName(workspaceNames.get(action.name())) : action).toList(),
-                turn.whileRunning(), turn.answerIfAsked(), turn.answerRest()))
+                turn.whileRunning(), turn.answerIfAsked()))
             .toList();
         EvalExpect filled = question.expect().fill(text);
         if (missing[0]) {
@@ -375,13 +375,6 @@ public class EvalBundles {
                     || turn.afterAnswer() || question.setup().syntheticStore() != null || question.turns().get(index - 1).afterAnswer()
                     || question.turns().get(index - 1).delegatedAsk() != null || question.turns().get(index - 1).answersPerson())) {
                     throw invalid(name, "question " + question.id() + " needs a plain follow-up for answerIfAsked");
-                }
-                if (turn.answerRest() && (index == 0 || turn.newConversation() || turn.attachment() != null || turn.replyTo() != null
-                    || turn.scheduled() || turn.card() != null || !turn.actions().isEmpty() || turn.whileRunning() || turn.afterAnswer()
-                    || turn.answerIfAsked() || turn.delegatedAsk() == null || question.setup().syntheticStore() != null
-                    || question.turns().get(index - 1).afterAnswer() || question.turns().get(index - 1).answerRest()
-                    || question.turns().get(index - 1).delegatedAsk() == null)) {
-                    throw invalid(name, "question " + question.id() + " needs a plain follow-up between delegatedAsk turns for answerRest");
                 }
                 if (turn.whileRunning()) {
                     whileRunning(name, question.id(), question.turns(), index);

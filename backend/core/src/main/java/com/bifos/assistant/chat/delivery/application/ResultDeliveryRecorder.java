@@ -159,7 +159,7 @@ public class ResultDeliveryRecorder {
 
     /**
      * 묶음을 {@code FAILED} 나 {@code STOPPED} 에서 {@code DELIVERING} 으로 바꾸고 마지막 시도 칸을 도는 중인 새 시도로
-     * 덮는다. 다시 전달의 알림 줄을 저장한 트랜잭션 안에서 부른다. 앞의 시도는 남지 않는다.
+     * 덮는다. 다시 전달의 알림 줄을 저장한 트랜잭션 안에서 부른다. 앞의 시도는 실행 번호만 {@code items_json} 에 남는다.
      *
      * <p>조건부 update 라 같은 묶음을 함께 바꾸려는 요청 가운데 하나만 바꾼다. 활성 시도를 하나로 지키는 것은 이 update 다.
      *
@@ -169,7 +169,8 @@ public class ResultDeliveryRecorder {
      */
     @Transactional
     public DeliveryAttemptRef claimRetry(Long deliveryId, Long noticeMessageId, Instant now) {
-        if (deliveries.claimRetry(deliveryId, RETRYABLE, noticeMessageId, now) == 0) {
+        ResultDelivery before = deliveries.findById(deliveryId).orElseThrow(ResultDeliveryRecorder::notRetryable);
+        if (deliveries.claimRetry(deliveryId, RETRYABLE, before.attemptCount(), before.itemsForRetry(), noticeMessageId, now) == 0) {
             throw notRetryable();
         }
         return deliveries
@@ -260,6 +261,12 @@ public class ResultDeliveryRecorder {
             }
         }
         return turns;
+    }
+
+
+    /** 읽어 둔 묶음의 항목이다. 넣은 순서다. */
+    static List<DeliveryItemRef> itemsOf(ResultDelivery delivery) {
+        return delivery.items().stream().map(item -> new DeliveryItemRef(item.source(), item.resultKey())).toList();
     }
 
 

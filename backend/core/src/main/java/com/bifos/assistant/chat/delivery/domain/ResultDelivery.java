@@ -57,7 +57,8 @@ public class ResultDelivery extends CreatedAtEntity {
     /** 묶음에 든 결과들이다. 넣은 순서다. */
     @Convert(converter = DeliveryItemsConverter.class)
     @Column(name = "items_json", nullable = false, columnDefinition = "TEXT")
-    private List<DeliveryItem> items;
+    @Getter(AccessLevel.NONE)
+    private DeliveryItems items;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "last_attempt_status", nullable = false, length = 20)
@@ -96,7 +97,7 @@ public class ResultDelivery extends CreatedAtEntity {
         this.status = DeliveryStatus.DELIVERING;
         this.attemptCount = 1;
         this.updatedAt = now;
-        this.items = List.copyOf(items);
+        this.items = DeliveryItems.of(items);
         this.lastAttemptStatus = DeliveryAttemptStatus.RUNNING;
         this.lastAttemptNoticeMessageId = noticeMessageId;
         this.lastAttemptStartedAt = now;
@@ -152,8 +153,26 @@ public class ResultDelivery extends CreatedAtEntity {
     }
 
 
-    /** 저장한 모양의 글이다. 칸의 모양을 확인하는 검사가 쓴다. */
+    /** 묶음에 든 결과들이다. 넣은 순서다. 저장된 글을 읽지 못하면 비어 있다. */
+    public List<DeliveryItem> items() {
+        return items.items();
+    }
+
+
+    /** 저장된 글이다. 칸의 모양을 확인하는 검사가 쓴다. */
     public String itemsJson() {
-        return new DeliveryItemsConverter().convertToDatabaseColumn(items);
+        return items.json();
+    }
+
+
+    /** 다시 전달할 때 적을 항목 칸이다. 지금 시도의 실행 번호를 앞선 시도로 더한다. */
+    public DeliveryItems itemsForRetry() {
+        return items.withEarlierRun(lastAttemptExecutionId);
+    }
+
+
+    /** 그 실행이 다시 전달하기 전의 시도였는가. */
+    public boolean attemptedBefore(Long executionId) {
+        return items.earlierRuns().contains(executionId);
     }
 }

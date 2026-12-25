@@ -83,7 +83,8 @@ final class SiteIconSvgValues {
                 return true;
             }
             int colon = parts[i].indexOf(':');
-            if (colon < 0 || !declaration(parts[i].substring(0, colon).strip(), parts[i].substring(colon + 1).strip())) {
+            // 라이브러리는 값 앞의 전각 공백은 지우지만 값 끝의 것은 값에 남긴다. 끝까지 지우고 확인하면 확인한 값과 그리는 값이 달라진다.
+            if (colon < 0 || !declaration(parts[i].substring(0, colon).strip(), parts[i].substring(colon + 1).stripLeading().trim())) {
                 return false;
             }
         }

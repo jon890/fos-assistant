@@ -1,8 +1,13 @@
 package com.bifos.assistant.proactive.check.presentation;
 
 import com.bifos.assistant.proactive.check.application.dto.CheckBlocker;
+import com.bifos.assistant.proactive.check.application.dto.CheckBlockerCode;
 import com.bifos.assistant.proactive.check.application.dto.CheckStatusView;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
+import com.bifos.assistant.proactive.check.domain.type.CheckInvalidReason;
+import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
+import com.bifos.assistant.proactive.check.domain.type.CheckSkippedReason;
+import com.bifos.assistant.proactive.check.domain.type.CheckStatus;
 import java.time.Instant;
 import java.util.List;
 import lombok.AccessLevel;
@@ -46,39 +51,36 @@ public final class ProactiveCheckDtos {
     /**
      * 막는 까닭 하나다.
      *
-     * @param code {@code CheckBlockerCode} 의 이름
      * @param toolsets {@code TOOLSETS_NOT_ALLOWED} 일 때 끌 toolset 이름. 다른 까닭이면 빈 목록
      */
-    public record BlockerView(String code, List<String> toolsets) {
+    public record BlockerView(CheckBlockerCode code, List<String> toolsets) {
 
         static BlockerView from(CheckBlocker blocker) {
-            return new BlockerView(blocker.code().name(), blocker.toolsets());
+            return new BlockerView(blocker.code(), blocker.toolsets());
         }
     }
 
     /**
      * 마지막 살펴보기다.
      *
-     * @param status {@code CheckStatus} 의 이름
-     * @param outcome {@code CheckOutcome} 의 이름. 성공했을 때만 있고 아니면 null
-     * @param invalidReason {@code CheckInvalidReason} 의 이름. {@code outcome} 이 {@code INVALID_RESULT} 일 때만 있고 아니면
-     * null. 그 칸을 더하기 전에 끝난 살펴보기도 null 이다
+     * @param outcome 성공했을 때만 있고 아니면 null
+     * @param invalidReason {@code outcome} 이 {@code INVALID_RESULT} 일 때만 있고 아니면 null. 그 칸을 더하기 전에 끝난 살펴보기도 null 이다
      * @param finishedAt 끝난 시각. 돌고 있으면 null
      */
     public record LastCheckView(
-        String status,
-        String outcome,
-        String invalidReason,
-        String skippedReason,
+        CheckStatus status,
+        CheckOutcome outcome,
+        CheckInvalidReason invalidReason,
+        CheckSkippedReason skippedReason,
         Instant startedAt,
         Instant finishedAt) {
 
         static LastCheckView from(ProactiveCheck check) {
             return new LastCheckView(
-                check.status().name(),
-                check.outcome() == null ? null : check.outcome().name(),
-                check.invalidReason() == null ? null : check.invalidReason().name(),
-                check.skippedReason() == null ? null : check.skippedReason().name(),
+                check.status(),
+                check.outcome(),
+                check.invalidReason(),
+                check.skippedReason(),
                 check.startedAt(),
                 check.finishedAt());
         }
