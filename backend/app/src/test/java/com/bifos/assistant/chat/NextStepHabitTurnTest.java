@@ -16,13 +16,17 @@ import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.attachment.infra.ChatAttachmentRepository;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.domain.PendingMessages;
+import com.bifos.assistant.chat.conversation.domain.PlanEdit;
 import com.bifos.assistant.chat.conversation.domain.SentParts;
+import com.bifos.assistant.chat.conversation.domain.type.TextSource;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.delivery.application.dto.AutoTurnResult;
 import com.bifos.assistant.chat.delivery.domain.ResultDelivery;
 import com.bifos.assistant.chat.delivery.domain.type.DeliveryStatus;
 import com.bifos.assistant.chat.delivery.infra.ResultDeliveryRepository;
+import com.bifos.assistant.chat.nextturn.application.PendingMessageService;
 import com.bifos.assistant.chat.nextturn.application.dto.DelegationFinished;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
@@ -52,6 +56,7 @@ import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -88,6 +93,9 @@ class NextStepHabitTurnTest {
 
     @Autowired
     ChatService chat;
+
+    @Autowired
+    PendingMessageService pending;
 
     @Autowired
     TurnCancellation turns;
@@ -446,6 +454,75 @@ class NextStepHabitTurnTest {
 
         stopReply(chat.send(dad, conversation.id(), "주문을 확인해 줘", "dad").executionId());
         assertViewOnly(false);
+    }
+
+
+    @Test
+    @DisplayName("예약 작업이 띄운 카드의 \"다 했어요\" 로 이어 간 답은 보기만 하고 다시 시도해도 같으며, 사람 대화의 카드였으면 둘 다 기준을 받지 않는다")
+    void cardTextKeepsViewOnly() {
+        stub().willReturn(result("run", "completed", "그림 글자를 넣어 주세요"));
+        Long scheduled = scheduledTurn();
+        Long human = chat.send(dad, conversation.id(), "주문을 확인해 줘", "dad").executionId();
+
+        cardDone(scheduled);
+        assertViewOnly(true);
+        retry();
+        assertViewOnly(true);
+
+        cardDone(human);
+        assertViewOnly(false);
+        retry();
+        assertViewOnly(false);
+    }
+
+
+    @Test
+    @DisplayName("카드 글이 어느 실행의 것인지 모르거나, 화면이 다른 사람이나 다른 대화의 실행 번호를 보내면 보기만 한다")
+    void unverifiedCardTextIsViewOnly() {
+        AppUser stranger = users.save(AppUser.of("mom@example.com", "mom", 1L, UserRole.MEMBER));
+        Conversation elsewhere = conversations.save(Conversation.startedForRoom(dad.id(), "다른 대화", chief.id(), Instant.now()));
+        Long others = executions.save(execution(chief).userId(stranger.id()).viewOnly(false).build()).id();
+        Long moved = executions.save(execution(chief).conversationId(elsewhere.id()).viewOnly(false).build()).id();
+
+        for (Long origin : Arrays.asList(null, others, moved)) {
+            cardDone(origin);
+            assertViewOnly(true);
+        }
+    }
+
+
+    @Test
+    @DisplayName("여러 글이 합쳐지면 사람이 쓴 글이나 사람 대화의 카드가 함께 있어도, 예약 작업의 카드가 하나라도 있으면 보기만 한다")
+    void mergedTextsAreViewOnlyWhenAnyIs() {
+        stub().willReturn(result("run", "completed", "그림 글자를 넣어 주세요"));
+        Long scheduled = scheduledTurn();
+        Long human = chat.send(dad, conversation.id(), "주문을 확인해 줘", "dad").executionId();
+
+        merged(human, scheduled);
+        assertViewOnly(true);
+
+        merged(human, human);
+        assertViewOnly(false);
+    }
+
+
+    /** 답이 도는 동안 사람이 쓴 글과 카드 글 둘을 쌓아, 그 답이 끝난 뒤 한 번에 보낸다. */
+    private void merged(Long first, Long second) {
+        PendingMessages queue = PendingMessages.EMPTY.append("영수증도 보여 줘", Instant.now())
+            .append("다 했어요", Instant.now(), null, null, PlanEdit.NONE, TextSource.CARD, first, false)
+            .append("이것도 다 했어요", Instant.now(), null, null, PlanEdit.NONE, TextSource.CARD, second, false);
+        stub().willReturn(result("run", "failed", null));
+        messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), queue.questionText(), Instant.now()).withSentParts(queue.questionParts()));
+        retry();
+    }
+
+
+    /** 카드 글을 바로 보낸다. 다시 시도할 수 있게 그 답은 실패로 끝낸다. */
+    private void cardDone(Long originExecutionId) {
+        stub().willReturn(result("run", "failed", null));
+        assertThatThrownBy(() -> chat.stream(dad, conversation.id(), "다 했어요", null, List.of(), null, null, PlanEdit.NONE, TextSource.CARD,
+            originExecutionId, event -> {
+            })).isInstanceOf(ApiException.class);
     }
 
 
