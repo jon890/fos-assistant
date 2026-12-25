@@ -1,0 +1,300 @@
+// 비서의 보통 누르기가 연 새 창을 첫 요청부터 검사한다(이슈 #2738).
+//
+// 새 창은 누른 탭과 다른 대상이라 누른 탭에 건 검사가 보지 못한다. 열린 뒤에 주소를 보면 요청은 이미 나갔다.
+// 그래서 브라우저 전체의 자동 붙이기로 새 창을 멈춘 채 받아 검사를 건 뒤에 푼다. 누른 탭의 세션에 건 자동 붙이기는 새 창을 잡지
+// 못한다(2026-12-26 macOS 와 이미지의 Chromium 실측). 창을 멈춘 채로 두면 window.open 을 부른 탭도 함께 멈춰 누르기가 끝나지
+// 않는다. 그래서 창은 바로 풀고 문서 요청을 붙잡아 둔다. 누르기가 성공했고 창이 하나일 때만 요청을 판정해 보낸다.
+// 검사를 걸지 못했거나 남기지 않을 창은 요청을 보내지 않은 채로 닫는다.
+
+import type { CDPSession } from "playwright-core";
+import { setTimeout as pause } from "node:timers/promises";
+import {
+  type EntryGuard,
+  fetchGuard,
+  type NavigationRequest,
+} from "./entry.ts";
+import { submittableAddress } from "./page-read.ts";
+import type { ScreenCdp } from "./stream-cdp.ts";
+
+/** 문서가 열리기를 기다리는 상한이다. */
+const ARRIVE_MS = 8000;
+/** 문서가 옮겨 온 뒤 다 읽히기를 기다리는 상한이다. 느린 그림 하나가 창을 버리게 하지 않는다. */
+const LOAD_MS = 3000;
+/** 열린 문서가 스스로 옮겨 가는지 지켜보는 시간이다. */
+const QUIET_MS = 500;
+/** 검사를 거는 명령의 답을 기다리는 상한이다. */
+const GUARD_MS = 2000;
+/** 검사를 끈 뒤 연결을 두는 시간이다. 끄기 직전에 멈춘 요청에 답해야 그 화면이 열린다. */
+const LEAVE_MS = 1000;
+const TICK_MS = 50;
+
+/** 누르기 하나다. 끝까지 눌렀는지는 나중에 안다. */
+export interface Press {
+  ok: boolean;
+}
+
+/** 창 하나와 그 창에 건 검사다. */
+class Child {
+  readonly id: string;
+  /** 창이 열릴 때의 누르기다. 없으면 누르기가 연 창이 아니다. */
+  readonly press?: Press;
+  gone = false;
+  /** 맨 위 문서의 요청을 거절했다. */
+  refused = false;
+  /** 마지막으로 열린 맨 위 문서의 주소다. */
+  url = "";
+  navigated = 0;
+  loaded = false;
+  /** 맨 위 문서가 마지막으로 움직인 때다. */
+  moved = 0;
+  guard?: EntryGuard;
+  private readonly send: (method: string, params?: object) => Promise<unknown>;
+  private readonly handlers = new Map<string, (event: never) => void>();
+  private allowed: (url: string) => boolean = () => false;
+  /** 보내도 되는지 정하기 전에 멈춘 문서 요청이다. 정하면 없앤다. */
+  private held?: unknown[] = [];
+  // 양식으로 연 창은 첫 요청이 POST 다. 그 뒤에 문서가 스스로 보내는 양식은 누르기가 보낸 것이 아니라 막는다
+  private first = true;
+  private readonly written = new Set<string>();
+
+  constructor(
+    id: string,
+    press: Press | undefined,
+    send: (method: string, params?: object) => Promise<unknown>,
+  ) {
+    this.id = id;
+    this.press = press;
+    this.send = send;
+  }
+
+  /** 검사를 걸고 창을 푼다. 걸지 못하면 풀지 않고 닫는다. */
+  async start(): Promise<void> {
+    const session = {
+      on: (method: string, handler: (event: never) => void) =>
+        void this.handlers.set(method, handler),
+      send: this.send,
+    } as unknown as CDPSession;
+    const guarding = fetchGuard(
+      session,
+      () => Promise.resolve(() => Promise.resolve(0)),
+      (request) => this.allow(request),
+      this.id,
+    );
+    this.guard = await Promise.race([
+      guarding.catch(() => undefined),
+      pause(GUARD_MS, undefined, { ref: false }),
+    ]);
+    if (!this.guard) {
+      await this.send("Page.close").catch(() => {});
+      return;
+    }
+    // 멈춘 창에서는 렌더러가 답할 명령이 끝나지 않는다. 보낸 차례대로 처리되므로 기다리지 않는다
+    void this.send("Page.enable").catch(() => {});
+    void this.send("Runtime.runIfWaitingForDebugger").catch(() => {});
+  }
+
+  event(method: string, params: Record<string, unknown>): void {
+    if (method === "Fetch.requestPaused" && this.held) {
+      this.held.push(params);
+      return;
+    }
+    if (method === "Page.frameNavigated") {
+      const frame = params.frame as { parentId?: string; url: string };
+      if (frame.parentId) return;
+      this.url = frame.url;
+      this.navigated = this.moved = performance.now();
+      this.loaded = false;
+    } else if (method === "Page.loadEventFired") {
+      this.loaded = true;
+      this.moved = performance.now();
+    } else this.handlers.get(method)?.(params as never);
+  }
+
+  /** 붙잡아 둔 요청부터 이 규칙으로 판정해 보낸다. */
+  release(allowed: (url: string) => boolean): void {
+    this.allowed = allowed;
+    const held = this.held ?? [];
+    this.held = undefined;
+    for (const params of held)
+      this.event("Fetch.requestPaused", params as Record<string, unknown>);
+  }
+
+  /** 문서가 열렸고 더 옮겨 가지 않는가. */
+  get arrived(): boolean {
+    const now = performance.now();
+    return (
+      /^https?:/i.test(this.url) &&
+      (this.loaded || now - this.navigated > LOAD_MS) &&
+      this.guard?.idle() === true &&
+      now - this.moved > QUIET_MS
+    );
+  }
+
+  /** 누른 탭의 이동과 양식 전송에 쓰는 규칙이다. 결제 주소로는 읽으러도 가지 않는다. */
+  private allow(request: NavigationRequest): boolean {
+    const { top, method, body, requestId, redirectedRequestId } = request;
+    const writing = method === "POST" || body !== undefined;
+    const sending = redirectedRequestId
+      ? this.written.has(redirectedRequestId)
+      : top && this.first;
+    if (top) {
+      this.first = false;
+      this.moved = performance.now();
+    }
+    const allowed =
+      submittableAddress(request.url) &&
+      this.allowed(request.url) &&
+      (writing ? method === "POST" && sending : method === "GET");
+    if (allowed && writing) this.written.add(requestId);
+    if (!allowed && top) this.refused = true;
+    return allowed;
+  }
+}
+
+export interface Waiting {
+  /** 이 창을 허락하는 주소인가. 던지지 않는다. */
+  allowed: (url: string) => boolean;
+  /** 사람이 넘겨받았거나, 마감이 왔거나, 닫지 않는 창이 떠서 그만두는가. */
+  stopped: () => boolean;
+  /** 남은 시간(ms)이다. */
+  remaining: () => number;
+}
+
+export class OpenedWindows {
+  private readonly cdp: ScreenCdp;
+  private readonly family: Set<string>;
+  private readonly press: () => Press | undefined;
+  /** 세션 번호마다 창 하나다. */
+  private readonly children = new Map<string, Child>();
+  private kept?: Child;
+  private done = false;
+
+  private constructor(
+    cdp: ScreenCdp,
+    openerId: string,
+    press: () => Press | undefined,
+  ) {
+    this.cdp = cdp;
+    this.family = new Set([openerId]);
+    this.press = press;
+    cdp.event = (method, params, session) => {
+      if (method === "Target.attachedToTarget") this.attached(params as never);
+      else if (method === "Target.detachedFromTarget") {
+        const child = this.children.get(String(params.sessionId));
+        if (child) child.gone = true;
+      } else if (session) this.children.get(session)?.event(method, params);
+    };
+    cdp.lost = () => {
+      for (const child of this.children.values()) child.gone = true;
+    };
+  }
+
+  /**
+   * 누르기 전에 부른다. 켜지 못하면 던지고, 그때는 누르지 않아야 한다.
+   *
+   * @param press 지금 하는 쓰기 누르기
+   */
+  static async watch(
+    cdp: ScreenCdp,
+    openerId: string,
+    press: () => Press | undefined,
+  ): Promise<OpenedWindows> {
+    const opened = new OpenedWindows(cdp, openerId, press);
+    try {
+      await cdp.send("Target.setAutoAttach", {
+        autoAttach: true,
+        waitForDebuggerOnStart: true,
+        flatten: true,
+        filter: [{ type: "page" }, { exclude: true }],
+      });
+    } catch (error) {
+      cdp.close();
+      throw error;
+    }
+    return opened;
+  }
+
+  private attached({
+    sessionId,
+    waitingForDebugger,
+    targetInfo: { targetId, openerId },
+  }: {
+    sessionId: string;
+    waitingForDebugger: boolean;
+    targetInfo: { targetId: string; openerId?: string };
+  }) {
+    // 켜기 전에 있던 창이다
+    if (!waitingForDebugger) return;
+    if (this.done || !openerId || !this.family.has(openerId)) {
+      // 사람이나 다른 탭이 연 창은 붙잡지 않는다
+      void this.cdp
+        .send("Runtime.runIfWaitingForDebugger", {}, sessionId)
+        .catch(() => {});
+      return;
+    }
+    this.family.add(targetId);
+    const child = new Child(targetId, this.press(), (method, params) =>
+      this.cdp.send(method, params as Record<string, unknown>, sessionId),
+    );
+    this.children.set(sessionId, child);
+    void child.start();
+  }
+
+  /** 지금까지 열린 창의 사건을 모두 받는다. 앞서 난 사건은 이 답보다 먼저 온다. */
+  async sync(): Promise<void> {
+    await this.cdp.send("Target.getTargets").catch(() => {});
+  }
+
+  /** 누르기가 창을 열었는가. */
+  get any(): boolean {
+    return this.children.size > 0;
+  }
+
+  /**
+   * 누르기가 끝난 뒤 부른다. 성공한 누르기가 창 하나만 열었으면 붙잡아 둔 요청을 판정해 보내고 문서가 열리기를 기다린다.
+   * 창이 둘 이상이면 어느 것이 원한 창인지 알 수 없어 고르지 않는다.
+   *
+   * @return 창을 남기는가. 아니면 close 가 닫는다
+   */
+  async settle({ allowed, stopped, remaining }: Waiting): Promise<boolean> {
+    await this.sync();
+    const [child] = this.children.values();
+    if (!child?.press?.ok) return false;
+    const end = performance.now() + ARRIVE_MS;
+    const going = () =>
+      this.children.size === 1 &&
+      !child.gone &&
+      !child.refused &&
+      !stopped() &&
+      remaining() > 0 &&
+      performance.now() < end;
+    if (going()) child.release(allowed);
+    while (going()) {
+      if (child.arrived) {
+        if (!submittableAddress(child.url) || !allowed(child.url)) return false;
+        this.kept = child;
+        await child.guard?.stop();
+        return true;
+      }
+      await pause(TICK_MS);
+    }
+    return false;
+  }
+
+  /**
+   * 남기지 않는 창을 모두 닫고 감시를 끝낸다. 먼저 끊으면 붙잡아 둔 요청이 나가므로 닫은 뒤에 연결을 끊는다.
+   *
+   * @param shut 창 하나를 닫는다
+   */
+  async close(shut: (tabId: string) => Promise<void>): Promise<void> {
+    await this.sync();
+    await Promise.all(
+      [...this.children.values()].map((child) =>
+        child === this.kept || child.gone ? null : shut(child.id),
+      ),
+    );
+    this.done = true;
+    if (this.kept) setTimeout(() => this.cdp.close(), LEAVE_MS).unref();
+    else this.cdp.close();
+  }
+}
