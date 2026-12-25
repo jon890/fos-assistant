@@ -220,7 +220,7 @@ export const screenParts = () => {
   };
   /** 지켜보는 동안 비밀번호 칸이었던 적이 있는가. */
   const wasPassword = (el) => passwords().fields.has(el);
-  /** 사용자가 카드나 원격 화면에서 값을 넣은 칸인가. 서버가 넣은 칸에는 login-screen.ts 와 login-form.ts 가 표시를 남긴다. */
+  /** 사용자가 카드나 원격 화면에서 값을 넣은 칸인가. 서버가 넣은 칸에는 login-screen.ts 와 login-form.ts 가, 원격 화면에서 넣은 칸에는 stream-input.ts 가 표시를 남긴다. */
   const wasTyped = (el) =>
     el.hasAttribute("data-fos-filled") || passwords().typed.has(el);
   /** 칸을 품은 표의 행 제목, 목록 제목, 묶음 제목이다. 칸에 이름표가 없어도 무엇을 넣는 칸인지 말한다. */

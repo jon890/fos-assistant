@@ -4,6 +4,8 @@ import sites from "./fixtures/service/sites.json" with { type: "json" };
 import { allowSite, siteHost } from "../service/sites.ts";
 import { pageExpression } from "../service/page-read.ts";
 import { limits } from "../service/read-values.ts";
+import type { Command } from "../service/stream-cdp.ts";
+import { TabInputs } from "../service/stream-input.ts";
 
 test("플러그인이 맡는 사이트는 첫 일치 항목으로 거절하고, 앞 Control Plane 이 보낸 그룹 차단 목록은 읽지 않는다", () => {
   const url = "https://x.example.org/home?q=hidden";
@@ -51,7 +53,9 @@ test(
       await page.route("**/*", (route) =>
         route.fulfill({
           contentType: "text/html; charset=utf-8",
-          body: "<title>편집</title>",
+          body: route.request().url().startsWith("https://sub.")
+            ? `<label>인증번호<input maxlength=1 oninput="next.focus()"></label><input id=next>`
+            : "<title>편집</title>",
         }),
       );
       await page.goto("https://example.org/form");
@@ -317,6 +321,57 @@ test(
       });
       const typed = await read();
       assert.ok(!JSON.stringify(typed).includes("787878"));
+
+      // 비서가 한 번도 읽지 않은 화면에서 넣은 번호도 같다. 원격 화면은 글자를 보내기 전에 칸에 표시를 남긴다
+      const screen = await page.context().newCDPSession(page);
+      for (const html of [
+        `<label>인증번호<input autofocus></label>`,
+        `<div id=host></div><script>host.attachShadow({mode:"open"}).innerHTML="<label>인증번호<input></label>"</script>`,
+      ]) {
+        await page.setContent(html);
+        await page.locator("input").focus();
+        await new TabInputs(
+          screen.send.bind(screen) as unknown as Command,
+          {},
+          async () => {},
+          async () => true,
+        ).run({ type: "text", text: "787878" });
+        await page.locator("input").evaluate((el: HTMLInputElement) => {
+          el.readOnly = true;
+        });
+        const first = await read();
+        assert.ok(!JSON.stringify(first).includes("787878"), html);
+      }
+      // 하위 도메인의 끼워진 화면에서 칸을 누르고 한 글자씩 넣어도 모든 칸에 표시가 남는다
+      await page.setContent(
+        `<iframe src="https://sub.example.org/code"></iframe>`,
+      );
+      const inner = page.frameLocator("iframe").locator("input");
+      const box = (await inner.first().boundingBox())!;
+      const remote = new TabInputs(
+        screen.send.bind(screen) as unknown as Command,
+        {},
+        async () => {},
+        async () => true,
+      );
+      remote.viewport = { width: 1, height: 1 };
+      const point = { x: box.x + 3, y: box.y + 3, type: "mouse" } as const;
+      await remote.run({ ...point, action: "down" });
+      await remote.run({ ...point, action: "up" });
+      await page.waitForTimeout(100);
+      for (const text of ["7", "8"]) await remote.run({ type: "text", text });
+      assert.deepEqual(
+        await inner.evaluateAll((all) =>
+          all.map((el) => [
+            (el as HTMLInputElement).value,
+            el.hasAttribute("data-fos-filled"),
+          ]),
+        ),
+        [
+          ["7", true],
+          ["8", true],
+        ],
+      );
 
       const secrets = [
         ["<input type=password>", "probe-password"],
