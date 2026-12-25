@@ -50,6 +50,7 @@ class DelegatedAskPickTest extends SubtaskTestSupport {
     private static final String UNANSWERED = "아래 질문에는 아직 답하지 않았다";
     private static final String PURCHASE_CONFIRMED = "이 구매의 결제 확인은 카드의 마지막 선택으로 끝났다";
     private static final String ASKED_AFTER_PURCHASE = "답을 받기 전에는 이 구매의 주문도 제출하지 않는다";
+    private static final String REPLACED = "아래 질문은 뒤에 새 질문을 올려 답을 받지 못한 채 닫혔다";
     private static final AskContent DESTINATION = question("배송지", "배송지가 다른데 이대로 결제할까요?", "네");
     private static final String ANSWERED = "사람이 질문 카드에 답했다";
     private static final AskContent PROCEED = question("회차", "이 회차로 진행할까요?", "진행");
@@ -225,6 +226,57 @@ class DelegatedAskPickTest extends SubtaskTestSupport {
 
 
     @Test
+    @DisplayName("이어 가는 실행이 관계없는 다른 질문만 올려 앞 질문이 닫히면, 다음 실행이 답을 받지 못한 채 닫힌 앞 질문을 함께 받는다")
+    void tellsQuestionClosedByDifferentQuestion() {
+        DelegatedSubtask line = startPurchase();
+        UUID offer = showCandidates(line);
+        Long first = open(line, COMPANION);
+        release("1");
+        eventually(() -> status() == SubtaskStatus.PAUSED, "멈춘다");
+        pick(offer);
+        eventually(() -> runs(line).size() == 2 && !first.equals(row(workId, 0).currentExecutionId()), "이어 간다");
+        assertThat(runs(line).get(1).input()).doesNotContain(REPLACED);
+        endPick(offer);
+        Long second = open(line, DESTINATION);
+        release("2");
+        eventually(() -> status() == SubtaskStatus.PAUSED, "새 질문의 답을 기다려 멈춘다");
+
+        answer(second, "네");
+
+        eventually(() -> runs(line).size() == 3, "답으로 이어 간다");
+        assertThat(runs(line).get(2).input())
+            .contains("배송지: 네", REPLACED, "동승자 이름은 무엇인가요?", "답하지 않은 것을 허락으로 보지 않는다", "답을 받기 전에는 하지 않는다")
+            .doesNotContain(UNANSWERED, "- 배송지:");
+        stop(line);
+    }
+
+
+    @Test
+    @DisplayName("구매를 누른 뒤 물은 배송지 질문을 다른 질문이 닫아도, 다음 실행에 배송지 답을 받기 전에는 제출하지 말라고 알린다")
+    void closedQuestionKeepsPurchaseGuard() {
+        DelegatedSubtask line = startPurchase();
+        UUID offer = showCandidates(line);
+        choosePurchase(line, offer);
+        Long first = open(line, DESTINATION);
+        release("1");
+        eventually(() -> runs(line).size() == 2 && !first.equals(row(workId, 0).currentExecutionId()), "마지막 선택으로 이어 간다");
+        markPurchase();
+        Long second = open(line, COMPANION);
+        release("2");
+        eventually(() -> status() == SubtaskStatus.PAUSED, "새 질문의 답을 기다려 멈춘다");
+        markPurchase();
+
+        answer(second, "김하나");
+
+        eventually(() -> runs(line).size() == 3, "답으로 이어 간다");
+        assertThat(runs(line).get(2).input())
+            .contains("동승자: 김하나", REPLACED, ASKED_AFTER_PURCHASE, "배송지가 다른데 이대로 결제할까요?")
+            .doesNotContain(PURCHASE_CONFIRMED);
+        stop(line);
+    }
+
+
+    @Test
     @DisplayName("고른 뒤 질문을 다시 올리지 않고 일이 끝나면 지나온 질문이 다시 막지 않고, 카드와 알림에서 빠지며 늦은 답은 거절한다")
     void finishesWithoutAnswer() {
         DelegatedSubtask line = startPurchase();
@@ -261,7 +313,7 @@ class DelegatedAskPickTest extends SubtaskTestSupport {
         eventually(() -> runs(line).size() == 2, "이어 간다");
 
         assertThat(runs(line).get(1).input())
-            .contains(text, "답하지 않은 것을 허락으로 보지 않는다", "답을 받기 전에는 하지 않는다", "구매 승인은 카드의 마지막 선택만 받는다")
+            .contains(text, "아직 답이 필요한 질문은 같은 호출의 questions 에 함께 넣는다", "답하지 않은 것을 허락으로 보지 않는다", "답을 받기 전에는 하지 않는다", "구매 승인은 카드의 마지막 선택만 받는다")
             .doesNotContain(ANSWERED, "확인: 네", PURCHASE_CONFIRMED);
         assertThat(asks.stateOf(askId)).contains(AskState.OPEN);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM agent_execution WHERE id = ? AND ask_answered_at IS NULL", Long.class, askId)).isEqualTo(1);

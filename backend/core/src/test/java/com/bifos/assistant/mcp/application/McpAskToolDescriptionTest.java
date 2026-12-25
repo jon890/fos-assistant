@@ -41,4 +41,12 @@ class McpAskToolDescriptionTest {
         assertThat(McpAskTool.declaration().description())
             .contains("고르기와 진행 확인은 그 카드가 받는다", "카드에 보인 것을 이 도구로 또 묻지 않고, 카드에 없는 것만 묻는다");
     }
+
+
+    @Test
+    @DisplayName("새로 물으면 답 없는 앞 질문이 모두 닫히므로 아직 필요한 질문을 함께 넣으라고 안내한다")
+    void tellsNewAskClosesEarlierOnes() {
+        assertThat(McpAskTool.declaration().description())
+            .contains("앞에 올린 답 없는 질문은 모두 닫히므로, 아직 답이 필요하면 questions 에 함께 넣는다");
+    }
 }

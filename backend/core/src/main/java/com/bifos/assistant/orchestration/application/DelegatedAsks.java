@@ -86,7 +86,10 @@ public class DelegatedAsks implements WaitingAsksSource {
     /** 고르기 카드에서 먼저 골라 이어 갈 때, 아직 답이 없는 질문 앞에 둔다. 무엇이 정해졌고 무엇을 다시 물을지는 모델이 정한다. */
     static final String UNANSWERED_HEADER = "사람이 고르기 카드에서 먼저 골라 일을 이어 간다. 아래 질문에는 아직 답하지 않았다. 카드에서 고른 것으로 정해진 질문은 다시 묻지 않는다. "
         + "나머지는 질문 카드에 열려 있고, 답하면 다음에 이어 갈 때 받는다. 답이 필요 없는 일을 먼저 한다. 그 답이 없으면 더 할 수 없을 때만 그 질문을 ask_user 로 다시 올리고 이 실행을 끝낸다. "
-        + "다시 올리면 앞 질문은 닫힌다. 답하지 않은 것을 허락으로 보지 않는다. 구매 승인은 카드의 마지막 선택만 받는다. ";
+        + "무엇이든 새로 물으면 네가 앞에 올린 질문은 모두 닫히므로, 아직 답이 필요한 질문은 같은 호출의 questions 에 함께 넣는다. 답하지 않은 것을 허락으로 보지 않는다. 구매 승인은 카드의 마지막 선택만 받는다. ";
+    /** 새 질문을 올려 답 없이 닫힌 앞 질문 앞에 둔다. 새 질문이 같은 것을 물었는지 서버는 모르므로 정해졌는지는 모델이 정한다. */
+    static final String REPLACED_HEADER = "아래 질문은 뒤에 새 질문을 올려 답을 받지 못한 채 닫혔다. 뒤에 받은 답이나 카드에서 고른 것으로 정해졌으면 답을 받은 것으로 보고 다시 묻지 않는다. "
+        + "정해지지 않았고 답이 필요하면 ask_user 로 다시 묻는다. 답하지 않은 것을 허락으로 보지 않는다. ";
     /** 사람이 아직 마지막 선택을 마치지 않았을 때 {@link #UNANSWERED_HEADER} 뒤에 둔다. */
     static final String CONFIRM_FIRST = "결제, 보내기, 지우기, 바깥 서비스에 저장하기를 묻던 질문이면 답을 받기 전에는 하지 않는다.";
     /** 결제까지 맡긴 마지막 선택을 누르기 전에 올라온 질문을 알릴 때 {@link #UNANSWERED_HEADER} 뒤에 둔다. 함께 넘기는 주문 제출 지시와 어긋나지 않게 이 구매의 결제만 뺀다. */
@@ -351,25 +354,40 @@ public class DelegatedAsks implements WaitingAsksSource {
 
 
     /**
-     * 답하지 않은 채 지나온 질문을 이어 가는 실행에 알리는 글이다. 없으면 빈 글이다. 질문 글은 손자가 쓴 것일 수 있어 감싼다.
+     * 답하지 않은 채 지나온 질문과 새 질문이 대신해 답 없이 닫힌 질문을 이어 가는 실행에 알리는 글이다. 없으면 빈 글이다. 질문 글은 손자가 쓴 것일 수 있어 감싼다.
      *
      * @param purchaseChosenAt 결제까지 맡긴 마지막 선택이 아직 살아 있으면 그것을 누른 시각, 아니면 null. 알릴 질문이 있을 때만 읽는다
      */
     String unansweredInput(DelegatedSubtask subtask, Instant since, Supplier<Instant> purchaseChosenAt) {
+        if (since == null) {
+            return "";
+        }
         // 이 실행은 이제 시작하므로 기준 실행까지 올린 질문은 모두 지나온 것이다
-        List<DelegatedAskRow> rows = current(subtask).stream()
-            .filter(row -> row.getAnsweredAt() == null && since != null && askedInSucceededRun(subtask, row))
+        List<DelegatedAskRow> all = asks.findBySubtask(subtask.id());
+        List<DelegatedAskRow> rows = all.stream()
+            .filter(row -> row.getAnsweredAt() == null && !closedQuestion(row, subtask.queuedAt()) && askedInSucceededRun(subtask, row))
             .toList();
         if (questionLines(rows).isEmpty()) {
             return "";
         }
         Instant chosenAt = purchaseChosenAt.get();
+        return Stream.of(withGuide(UNANSWERED_HEADER, rows.stream().filter(row -> !replaced(row, all)).toList(), chosenAt),
+            withGuide(REPLACED_HEADER, rows.stream().filter(row -> replaced(row, all)).toList(), chosenAt))
+            .filter(part -> !part.isEmpty()).collect(Collectors.joining("\n\n"));
+    }
+
+
+    /** 답 없는 질문에 답 전에 하지 말 것을 붙인다. 마지막 선택을 누르기 전과 뒤에 올라온 질문은 안내가 다르다. 질문이 없으면 빈 글이다. */
+    private String withGuide(String header, List<DelegatedAskRow> rows, Instant chosenAt) {
+        if (questionLines(rows).isEmpty()) {
+            return "";
+        }
         if (chosenAt == null) {
-            return UNANSWERED_HEADER + CONFIRM_FIRST + "\n" + ExternalData.wrap(questionLines(rows));
+            return header + CONFIRM_FIRST + "\n" + ExternalData.wrap(questionLines(rows));
         }
         String before = questionLines(rows.stream().filter(row -> row.getAskedAt().isBefore(chosenAt)).toList());
         String after = questionLines(rows.stream().filter(row -> !row.getAskedAt().isBefore(chosenAt)).toList());
-        return UNANSWERED_HEADER + Stream.of(before.isEmpty() ? "" : CONFIRM_OTHERS_FIRST + "\n" + ExternalData.wrap(before),
+        return header + Stream.of(before.isEmpty() ? "" : CONFIRM_OTHERS_FIRST + "\n" + ExternalData.wrap(before),
             after.isEmpty() ? "" : ASKED_AFTER_CHOICE + "\n" + ExternalData.wrap(after)).filter(part -> !part.isEmpty()).collect(Collectors.joining("\n\n"));
     }
 
