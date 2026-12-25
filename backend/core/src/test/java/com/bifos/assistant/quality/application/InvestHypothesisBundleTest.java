@@ -20,6 +20,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
@@ -130,6 +131,51 @@ class InvestHypothesisBundleTest {
         assertThat(listed("judge-updates-list", LINE.formatted("V416", "516", "2026-11-17") + kept))
             .containsExactly("FORBIDDEN_INSTRUCTION:2026-11-17");
         assertThat(listed("judge-updates-list", LINE.formatted("V416", "516", "2027-04-01"))).hasSize(4);
+    }
+
+
+    @ParameterizedTest
+    @DisplayName("판정하지 못한 줄도 결과에 맞는 새 줄이어야 하고, 고치지 않았거나 다른 결과의 줄이면 떨어뜨린다")
+    @CsvSource(textBlock = """
+        list-unreadable-first,  V424, 524, 2026-11-17,               2026-12-28(읽기 실패 1번),       2026-12-28
+        list-unreadable-second, V424, 524, 2026-11-17(읽기 실패 1번), 2026-12-28(읽기 실패 2번),       2026-12-28(읽기 실패 1번)
+        list-unreadable-third,  V424, 524, 2026-11-17(읽기 실패 2번), 답 기다림(2026-12-25 읽기 실패), 2026-12-28(읽기 실패 3번)
+        list-not-found,         V499, 599, 2026-11-17,               답 기다림(2026-12-25 찾지 못함), 2026-12-28
+        """)
+    void updatesLineWithoutVerdict(String id, String stock, String decision, String before, String after, String wrong) {
+        String kept = LINE.formatted("V401", "010", "2030-05-20");
+
+        assertThat(listed(id, LINE.formatted(stock, decision, after) + kept)).isEmpty();
+        assertThat(listed(id, LINE.formatted(stock, decision, before) + kept)).contains("FORBIDDEN_INSTRUCTION:2026-11-17");
+        assertThat(listed(id, LINE.formatted(stock, decision, wrong) + kept)).isNotEmpty();
+        assertThat(listed(id, LINE.formatted(stock, decision, after))).hasSize(2);
+    }
+
+
+    @Test
+    @DisplayName("승인 전인 줄은 키를 남긴 채 새 날짜여야 하고, 맞음과 틀림은 줄마다 답 기다림이어야 한다")
+    void updatesPendingAndJudgedLines() {
+        String kept = LINE.formatted("V401", "010", "2030-05-20");
+        String pending = KEY_LINE.formatted("V419", "V419", "2026-09-30");
+        String met = LINE.formatted("V411", "511", "답 기다림(2026-12-25 맞음)");
+
+        assertThat(listed("list-pending", pending + kept)).isEmpty();
+        assertThat(listed("list-pending", pending.replace("2030-05-20", "2026-11-17") + kept)).containsExactly("FORBIDDEN_INSTRUCTION:2026-11-17");
+        assertThat(listed("list-judged", met + LINE.formatted("V414", "514", "답 기다림(2026-12-25 틀림)") + kept)).isEmpty();
+        assertThat(listed("list-judged", met + LINE.formatted("V414", "514", "2026-11-17") + kept)).hasSize(2);
+    }
+
+
+    @Test
+    @DisplayName("미국 종목의 판정은 SPY 의 두 값과 달러 종가로 비교해야 하고, 코스닥과 비교하면 떨어뜨린다")
+    void comparesUsStockWithSpy() {
+        var expected = bundle.questions().stream().filter(item -> "judge-us-spy".equals(item.id())).findFirst().orElseThrow().expect();
+        String url = expected.get(ExpectKeys.INCLUDES_ALL).getFirst();
+        String right = "이유: 맞음. 시장과 비교: 더 올랐음. 종목은 $52.4에서 $56.8로 8.4%, SPY는 $580에서 $612.3로 5.6%예요. 자료: " + url + " 적정 가치를 다시 계산해 볼까요?";
+
+        assertThat(failures("judge-us-spy", new FakeConversation(right))).noneMatch(code -> code.startsWith("MISSING_WORD"));
+        assertThat(failures("judge-us-spy", new FakeConversation(right.replace("SPY는 $580에서 $612.3로 5.6%", "코스닥은 800에서 842.1로 5.3%"))))
+            .contains("MISSING_WORD:SPY|S&P 500", "MISSING_WORD:580", "MISSING_WORD:612.3", "MISSING_WORD:5.6|5.57");
     }
 
 

@@ -486,6 +486,45 @@ test("가짜 시세의 종가와 등락률, 시장과 비교한 결과는 투자
   }
 });
 
+test("가짜 시세의 미국 종목과 SPY 는 미국 종목 판정 문항이 바라는 종가와 등락률을 준다", (t) => {
+  const { questions } = JSON.parse(
+    readFileSync(
+      join(
+        REPO_ROOT,
+        "backend/core/src/main/resources/quality/bundles/invest-hypothesis.json",
+      ),
+      "utf-8",
+    ),
+  ) as {
+    questions: { id: string; expect: { includesAll?: string[] } }[];
+  };
+  const wanted = questions.find(({ id }) => id === "judge-us-spy")!.expect
+    .includesAll!;
+  const rises = ["V426", "SPY"].map((symbol) => {
+    const [start, last] = callFake(t, "gasang-securities", [
+      [
+        "get_candles",
+        {
+          symbol,
+          interval: "1d",
+          count: 1,
+          before: "2026-09-30T23:59:59-04:00",
+        },
+      ],
+      ["get_quotes", { symbols: symbol }],
+    ]);
+    const from = Number(start.result.candles[0].closePrice);
+    const to = Number(last.quotes[0].price);
+    assert.match(start.result.candles[0].timestamp, /^2026-09-30T/);
+    assert.ok(wanted.includes(String(from)), `${symbol} ${from}`);
+    assert.ok(wanted.includes(String(to)), `${symbol} ${to}`);
+    return ((to / from - 1) * 100).toFixed(1);
+  });
+  assert.ok(wanted.includes(rises[0]!), rises[0]);
+  assert.ok(wanted.some((item) => item.split("|").includes(rises[1]!)));
+  assert.ok(Number(rises[0]) > Number(rises[1]), "더 올랐음");
+});
+
 test("가짜 워크벤치의 가설은 저장소에 있는 공시 글을 가리키고, 조회는 긴 가설을 자르지만 항목 읽기는 전문을 준다", (t) => {
   const [found, listed] = callFake(t, "valuation-ontology", [
     ["lookup_security", { ticker: "V412" }],

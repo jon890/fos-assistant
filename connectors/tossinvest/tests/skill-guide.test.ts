@@ -226,6 +226,25 @@ test("투자 가설 스킬은 보고서가 없어 미룬 날짜를 기록할지 
   );
 });
 
+test("투자 가설 스킬의 예약 지시문은 판정하지 못한 줄도 목록 줄의 표대로 고치게 한다", () => {
+  const task = recordSection("예약 작업의 지시문");
+  expect(task).toContain(
+    '고른 줄은 판정하지 못했어도 모두 watch.md 의 "목록 줄" 대로 새 줄로 바꿔',
+  );
+  expect(task).not.toContain("줄은 고치지 않고");
+  const lines = watchSection("목록 줄");
+  for (const result of ["읽기 실패", "찾지 못함", "승인 전"])
+    expect(lines).toContain(result);
+});
+
+test("투자 가설 스킬은 같은 종목의 가설이 여럿이면 내 제안의 결정을 먼저 쓰고, 그래도 여럿이면 묻게 한다", () => {
+  const order = watchSection("판정 순서");
+  expect(order).toContain(
+    "내 만들기 제안의 결정(`result.nodeIds`)을 먼저 쓰고",
+  );
+  expect(order).toContain("어느 것인지 묻는다");
+});
+
 test("투자 가설 스킬은 판정하기 전에 가설 전문을 읽게 한다", () => {
   const order = watchSection("판정 순서");
   expect(order).toContain("`get_node` 로 가설 전문을 읽는다");
