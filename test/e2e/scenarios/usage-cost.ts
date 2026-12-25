@@ -8,11 +8,15 @@ import {
   type Scenario,
 } from "../harness.ts";
 import { DAD_BINDING } from "./binding.ts";
-import { ADDRESS_TURNS } from "./agent-address.ts";
-import { CHAT_TURNS } from "./chat.ts";
-import { MEMORY_CONTEXT_TURNS } from "./memory.ts";
-import { SKILL_COMMAND_TURNS, SKILL_READ_TURNS } from "./skills.ts";
-import { STARTER_RUNS } from "./starters.ts";
+import { ADDRESS_TURNS, agentAddressScenario } from "./agent-address.ts";
+import { CHAT_TURNS, chatScenario } from "./chat.ts";
+import { MEMORY_CONTEXT_TURNS, memoryScenario } from "./memory.ts";
+import {
+  SKILL_COMMAND_TURNS,
+  SKILL_READ_TURNS,
+  skillsScenario,
+} from "./skills.ts";
+import { STARTER_RUNS, startersScenario } from "./starters.ts";
 
 /**
  * 실행 한 번의 환산 금액이다.
@@ -61,6 +65,14 @@ type MonthlyCostView = {
 
 export const usageCostScenario: Scenario = {
   name: "사용량과 환산 비용",
+  // 이 시나리오들이 남긴 실행 수를 `COMPLETED_TURNS` 로 센다.
+  needs: [
+    agentAddressScenario,
+    startersScenario,
+    skillsScenario,
+    memoryScenario,
+    chatScenario,
+  ],
 
   async run(context) {
     step("실행마다 바인딩의 provider 와 모델이 남는다");

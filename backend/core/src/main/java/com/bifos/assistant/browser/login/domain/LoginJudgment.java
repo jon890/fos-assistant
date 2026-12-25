@@ -105,6 +105,15 @@ public record LoginJudgment(
     }
 
 
+    /**
+     * 원래 사이트 화면을 사람 단계({@code human})로 보았다. 판단은 사람이 풀 화면뿐 아니라 로그인됐는지 알 수 없는 화면도 이 단계로 답하므로, 로그인이 남았다는
+     * 근거로 쓰지 않는다. 휴대폰 승인과 제공자 화면은 남은 일이 분명해 여기에 들지 않는다.
+     */
+    public boolean unclearHuman() {
+        return login() && stage() == JudgeStage.HUMAN && (flow() == null || flow().service() != Service.PROVIDER);
+    }
+
+
     /** 판단이 고른 단추 가운데 카드에 올리거나 누를 수 있는 단추다. 금지 쓰임은 뺀다. */
     public List<Button> pressable() {
         return buttons.stream().filter(button -> button.use() == null || !button.use().forbidden()).toList();

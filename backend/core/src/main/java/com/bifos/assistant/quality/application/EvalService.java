@@ -185,13 +185,13 @@ public class EvalService {
     }
 
 
-    /** 실행 마감이다. 문항마다 상한과 멈춘 turn 을 기다리는 시간을 더하고 정리 기한을 한 번 더한다. */
+    /** 실행 마감이다. 문항마다 상한과 멈춘 turn 을 기다리는 시간, 금액 확정을 기다리는 시간을 더하고 정리 기한을 한 번 더한다. */
     private Instant deadline(List<EvalBundle> chosen) {
         QualityProperties current = properties.current();
         Duration total = current.slotCleanupTimeout();
         for (EvalBundle bundle : chosen) {
             Duration perQuestion = Optional.ofNullable(current.evalTimeoutOverride()).orElse(Duration.ofMinutes(bundle.timeoutMinutes()));
-            total = total.plus(perQuestion.plus(TurnDriver.STOP_GRACE).multipliedBy(bundle.questions().size()));
+            total = total.plus(perQuestion.plus(TurnDriver.STOP_GRACE).plus(EvalRunner.COST_WAIT).multipliedBy(bundle.questions().size()));
         }
         return clock.instant().plus(total);
     }

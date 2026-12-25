@@ -329,7 +329,7 @@ public class ConnectorConnectionService {
         }
         oauth.forget(connection);
         connection.disconnected(now);
-        return ConnectionSnapshot.from(connections.save(connection), List.of()).withOAuthRevoke(revoke);
+        return ConnectionSnapshot.from(connections.save(connection), List.of(), now).withOAuthRevoke(revoke);
     }
 
 
@@ -472,7 +472,7 @@ public class ConnectorConnectionService {
 
 
     private ConnectionSnapshot snapshot(ConnectorConnection connection) {
-        return ConnectionSnapshot.from(connection, bindings.findByConnectionId(connection.id()));
+        return ConnectionSnapshot.from(connection, bindings.findByConnectionId(connection.id()), now());
     }
 
 
