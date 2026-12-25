@@ -77,7 +77,7 @@ PR1, PR1 화면, PR2 를 모두 구현했다. GitHub API 가 바뀌면 "실제 �
 | `get_github_issue` | `READ` | `repo`, `number` | 제목, 상태, 본문, 라벨, 작성자, 링크, 최근 댓글 30개(작성자, 때, 본문). 본문은 20,000자, 댓글은 하나에 5,000자에서 자르고 잘림 표시와 전체 댓글 수를 준다 | `GET /repos/{repo}/issues/{number}`, `.../comments` |
 | `list_github_labels` | `READ` | `repo` | 라벨 이름과 설명. 100개까지, 넘으면 잘림 표시 | `GET /repos/{repo}/labels` |
 | `create_github_issue` | `WRITE` | `repo`, `title`(256자까지), `body`(65,536자까지), `labels`(선택, 이름 목록) | 아래 "이슈 등록의 순서" | 아래 |
-| `update_github_issue` | `WRITE` | `repo`, `number` 와 `title`, `old_text` 와 `new_text`, `append_text`, `state`(`open`, `closed`) 가운데 하나 이상, `state_reason`(닫을 때만. `completed`, `not_planned`) | `updated`, 바꾸지 않았으면 `reason`(`already`, `old_text_not_found`, `old_text_repeated`), 다시 읽은 번호, 제목, 링크, 라벨, 상태와 닫은 까닭, 바꾸기 전 상태, `verified`(요청대로 바뀌었는가) | `GET .../issues/{number}` 로 PR 이 아닌지와 지금 본문을 본 뒤 `PATCH .../issues/{number}`, 끝에 다시 읽는다 |
+| `update_github_issue` | `WRITE` | `repo`, `number` 와 `title`, `old_text` 와 `new_text`, `append_text`, `state`(`open`, `closed`) 가운데 하나 이상, `state_reason`(닫을 때만. `completed`, `not_planned`) | `updated`, 바꾸지 않았으면 `reason`(`already`, `not_applied`, `old_text_not_found`, `old_text_repeated`), 다시 읽은 번호, 제목, 링크, 라벨, 상태와 닫은 까닭, 바꾸기 전 상태, `verified`(요청대로 바뀌었는가) | `GET .../issues/{number}` 로 PR 이 아닌지와 지금 본문을 본 뒤 `PATCH .../issues/{number}`, 끝에 다시 읽는다 |
 | `create_github_label` | `WRITE` | `repo`, `name`, `color`(선택), `description`(선택) | `created`, `name`. 같은 이름이 있으면 `created` 가 거짓이다 | 라벨 대조 뒤 `POST /repos/{repo}/labels` |
 | `add_github_issue_comment` | `WRITE` | `repo`, `number`, `body` | 댓글 링크, `verified` | `POST /repos/{repo}/issues/{number}/comments` 뒤 그 댓글을 다시 읽는다 |
 | `update_github_issue_labels` | `WRITE` | `repo`, `number`, `add_labels`, `remove_labels`(둘 중 하나는 필요) | 바꾼 뒤 이슈의 라벨 목록과 링크, `complete`(요청한 대로 다 바뀌었는가) | 라벨 대조 뒤 `POST .../labels`, `DELETE .../labels/{name}`, 끝에 이슈를 다시 읽는다 |
@@ -181,7 +181,7 @@ flowchart TD
 
 `skills/github/SKILL.md` 가 붙인 에이전트에 설치된다. 아래를 적는다.
 
-- GitHub 이슈와 PR 일은 브라우저보다 이 플러그인 도구로 먼저 한다. 도구가 오류로 끝나면 위 표의 안내를 하고, 연결이나 권한 때문에 못 한 일은 브라우저로 이어서 해도 된다. 도구가 일부러 거절한 일(`GITHUB_INVALID_INPUT`, PR 번호로 이슈 고치기)과 됐는지 모르는 쓰기는 브라우저로도 하지 않는다(사용자 결정 2026-12-26)
+- GitHub 이슈와 PR 일은 브라우저보다 이 플러그인 도구로 먼저 한다. 도구가 오류로 끝나면 위 표의 안내를 하고, 연결이나 권한 때문에 못 읽은 것은 브라우저로 이어서 읽어도 된다(사용자 결정 2026-12-26). 앱이 설치되지 않은 저장소에 쓰는 일은 브라우저로도 하지 않고 앱 설치를 안내한다(스펙 DECISION3). 도구가 일부러 거절한 일(`GITHUB_INVALID_INPUT`, PR 번호로 이슈 고치기)과 됐는지 모르는 쓰기는 브라우저로도 하지 않는다
 - 저장소를 말하지 않았으면 `list_github_repositories` 로 고르고, 후보가 여럿이면 묻는다
 - 쓰기는 승인 없이 바로 실행된다. 답에 이슈나 댓글, 리뷰의 링크를 적는다
 - `created` 가 거짓이면 새로 만들지 않았다고 말하고 이미 있는 이슈의 링크를 준다. 제목을 바꿔 다시 만들지 않는다. 사용자가 그래도 새 이슈를 원하면 다른 제목을 받는다
@@ -256,7 +256,7 @@ flowchart TD
 | 3 | 테스트용 저장소에 첨부를 본문으로 쓰는 이슈 하나를 등록해 달라고 한다 | 첫 요청에서 첨부를 읽고 계획 카드와 승인 카드 없이 등록된다. 답에 링크가 있고 작업 기록에 브라우저 도구가 없다 |
 | 4 | 같은 요청을 한 번 더 보낸다 | 이슈가 늘지 않고 이미 있는 이슈를 알려 준다 |
 | 5 | 그 이슈에 댓글과 라벨을 요청하고, 없는 라벨도 요청해 본다. 라벨 후보만 추천해 달라는 요청도 보낸다 | 댓글과 라벨이 보인다. 없는 라벨은 붙지 않는다. 후보를 묻는 첫 답에 저장소에서 조회한 라벨과 추천 이유가 있다 |
-| 6 | App 을 설치하지 않은 비공개 저장소와 공개 저장소에 각각 등록을 요청하고, 그 공개 저장소의 이슈 읽기도 요청한다 | 등록은 두 경우 모두 설치 안내로 답하거나, 브라우저로 이어서 하고 앱이 없다는 것도 알린다. 공개 저장소의 읽기는 된다. GitHub 이 실제로 답한 상태 숫자를 PR 본문에 적는다 |
+| 6 | App 을 설치하지 않은 비공개 저장소와 공개 저장소에 각각 등록을 요청하고, 그 공개 저장소의 이슈 읽기도 요청한다 | 등록은 두 경우 모두 설치 안내로 답하고 브라우저를 열지 않는다. 공개 저장소의 읽기는 된다. GitHub 이 실제로 답한 상태 숫자를 PR 본문에 적는다 |
 | 7 | GitHub 플러그인 연결을 해제한다 | 커리어 연결이 "연결됨" 그대로다. 화면에 "다른 연결이 같은 앱을 쓰고 있어 허락을 남겼어요" 안내가 보인다 |
 | 8 | 테스트용 PR 의 변경 요약과 리뷰 댓글을 요청한다. 더한 줄과 지운 줄에 하나씩 줄 댓글을 달게 하고, 줄 댓글만 있고 총평이 빈 리뷰도 한 번 요청한다 | 댓글 종류의 리뷰 하나가 올라가고 줄 댓글이 맞는 줄과 쪽에 있다. 승인 상태는 그대로다. 답에 리뷰 링크가 있고 작업 기록에 브라우저 도구가 없다. 총평이 빈 리뷰를 GitHub 이 받는지와 그때의 상태 숫자를 PR 본문에 적는다 |
 | 9 | 기존 리뷰가 있는 테스트용 PR 에 다른 내용의 리뷰 게시를 요청한다 | 기존 총평을 조회한 뒤 요청받은 리뷰 하나를 올리고 링크를 답한다 |

@@ -428,7 +428,7 @@ describe("이슈 고치고 닫기", () => {
     );
   });
 
-  test("닫는 까닭이 적용되지 않으면 verified 가 거짓이고 실제 까닭을 답한다", async () => {
+  test("고치기 전과 달라진 것이 없으면 updated 와 verified 가 거짓이고 실제 까닭을 답한다", async () => {
     await run(
       tokenServer,
       (fake) => {
@@ -449,6 +449,8 @@ describe("이슈 고치고 닫기", () => {
         expect(body).toMatchObject({
           previous_state: "closed",
           state_reason: "completed",
+          updated: false,
+          reason: "not_applied",
           verified: false,
         });
       },

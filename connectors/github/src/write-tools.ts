@@ -318,9 +318,17 @@ export function registerWriteTools(register: RegisterTool) {
       const read = await readIssue(call, target, issueNumber).catch(
         () => undefined,
       );
+      const after = read ?? posted ?? before;
+      // GitHub 이 받아 놓고 바꾸지 않을 수 있어 고치기 전 값과 견준다.
+      const updated =
+        after.title !== before.title ||
+        plain(after.body) !== plain(before.body) ||
+        after.state !== before.state ||
+        (after.state_reason ?? null) !== (before.state_reason ?? null);
       return {
-        ...view(read ?? posted ?? before),
-        updated: true,
+        ...view(after),
+        updated,
+        ...(updated ? {} : { reason: "not_applied" }),
         verified: read !== undefined && applied(read),
       };
     },
