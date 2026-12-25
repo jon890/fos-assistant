@@ -75,6 +75,7 @@ class SimpleAuthScreensTest {
     private List<Integer> authFields;
     private String url = PAGE;
     private double origin = 1001;
+    private List<String> agreeChanged = List.of();
     /** 서버가 대신 누른 여는 항목이다. 열쇠는 누를 때의 문서 주소다. */
     private final Map<String, SimpleAuthPlan.Target> pressedEntries = new HashMap<>();
     private SimpleAuthScreens screens;
@@ -203,7 +204,7 @@ class SimpleAuthScreensTest {
             String value = new String((char[])values.get(picked.get("kind")));
             (picked.containsKey("options") ? chosen : typed).add(value);
         }
-        return Map.of("submitted", true, "timeOrigin", origin, "url", url);
+        return agreeChanged.isEmpty() ? Map.of("submitted", true, "timeOrigin", origin, "url", url) : Map.of("submitted", false, "agree_changed", agreeChanged);
     }
 
 
@@ -759,6 +760,10 @@ class SimpleAuthScreensTest {
 
         assertThat(screens.request(browser(OWNER), tab(), plan, plan.apps().getFirst().label(), values())).isPresent();
         assertThat((List<?>)service.requests(BrowserLoginLink.Action.AUTH).getFirst().get("agree")).hasSize(1);
+
+        agreeChanged = List.of("[선택] 소식 받기");
+        assertThat(screens.request(browser(OWNER), tab(), plan, plan.apps().getFirst().label(), values()).orElseThrow())
+            .as("고르지 않은 동의가 켜져 멈춘 답은 갔는지 모르는 요청이 아니다").isEqualTo(SimpleAuthRequested.stopped(agreeChanged));
     }
 
 

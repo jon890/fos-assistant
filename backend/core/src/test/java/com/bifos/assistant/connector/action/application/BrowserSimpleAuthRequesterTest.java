@@ -338,6 +338,20 @@ class BrowserSimpleAuthRequesterTest {
 
 
     @Test
+    @DisplayName("고르지 않은 동의가 켜져 멈췄으면 그 칸의 이름을 돌려주고, 대화에 요청했다고 적지 않는다")
+    void tellsChangedAgree() {
+        when(auths.auto(browser(7L), handoff, "example.com", PLAN, TAB, 99L)).thenReturn(SimpleAuthAuto.AGREE_CHANGED);
+        when(auths.refusal(handoff)).thenReturn(Optional.of("[선택] 소식 받기"));
+
+        SimpleAuthResult changed = requester.request(USER, 99L, TAB, REQUEST, null, false);
+
+        assertThat(changed.status()).isEqualTo(SimpleAuthRequests.AGREE_CHANGED);
+        assertThat(changed.reason()).isEqualTo("[선택] 소식 받기");
+        verify(conversations, never()).post(any(), contains("요청했어요"));
+    }
+
+
+    @Test
     @DisplayName("사이트가 받지 않은 요청은 까닭을 돌려주고 같은 실행에서 고쳐 다시 청할 수 있으며, 세 번 받지 않았으면 더 요청하지 않는다")
     void allowsRetryAfterRefusalUpToLimit() {
         when(auths.auto(browser(7L), handoff, "example.com", PLAN, TAB, 99L)).thenReturn(SimpleAuthAuto.REFUSED);

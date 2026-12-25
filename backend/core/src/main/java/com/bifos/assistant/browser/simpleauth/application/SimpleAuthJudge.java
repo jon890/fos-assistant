@@ -48,7 +48,7 @@ public class SimpleAuthJudge {
      * @param child 도는 실행 안에서 부르는가
      * @param held 화면 글에서 가릴 본인 정보
      */
-    public SimpleAuthJudged judge(Long userId, Long originExecutionId, boolean child, String site, LoginScreenDigest digest, List<String> held) {
+    public SimpleAuthJudged judge(Long userId, Long originExecutionId, boolean child, String site, LoginScreenDigest digest, HeldIdentity held) {
         if (originExecutionId == null) {
             return SimpleAuthJudged.UNKNOWN;
         }
@@ -56,7 +56,7 @@ public class SimpleAuthJudge {
         SimpleAuthJudged judged = SimpleAuthJudged.UNKNOWN;
         String failure = "";
         try {
-            Optional<String> answer = runs.run(new LoginJudgeRun(userId, originExecutionId, child, INSTRUCTIONS, input(digest.masked(held))));
+            Optional<String> answer = runs.run(new LoginJudgeRun(userId, originExecutionId, child, INSTRUCTIONS, input(digest.masked(held::shown))));
             failure = answer.isEmpty() ? "run" : "";
             judged = answer.map(text -> read(text, digest, held)).orElse(SimpleAuthJudged.UNKNOWN);
         } catch (RuntimeException ex) {
@@ -68,7 +68,7 @@ public class SimpleAuthJudge {
     }
 
 
-    private static SimpleAuthJudged read(String answer, LoginScreenDigest digest, List<String> held) {
+    private static SimpleAuthJudged read(String answer, LoginScreenDigest digest, HeldIdentity held) {
         String text = answer.strip();
         if (text.startsWith("```") && text.endsWith("```") && text.indexOf('\n') > 0) {
             text = text.substring(text.indexOf('\n'), text.length() - 3).strip();
@@ -78,7 +78,7 @@ public class SimpleAuthJudge {
             case "sent" -> new SimpleAuthJudged(Outcome.SENT, "");
             // 화면에 있는 글을 짚지 못한 거절은 근거가 없다. 나간 요청을 거절로 보면 한 번 더 요청하게 된다
             case "refused" -> digest.texts().stream().filter(each -> result.path("text").isInt() && each.n() == result.path("text").asInt()).findFirst()
-                .map(each -> new SimpleAuthJudged(Outcome.REFUSED, LoginScreenDigest.siteMessage(each.text(), held).orElse(""))).orElse(SimpleAuthJudged.UNKNOWN);
+                .map(each -> new SimpleAuthJudged(Outcome.REFUSED, held.in(each.text()) ? "" : LoginScreenDigest.siteMessage(each.text(), List.of()).orElse(""))).orElse(SimpleAuthJudged.UNKNOWN);
             default -> SimpleAuthJudged.UNKNOWN;
         };
     }

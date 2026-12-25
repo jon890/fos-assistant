@@ -34,13 +34,14 @@ export async function keep(
   target: Picked,
   dialog = false,
   consent = false,
+  off = false,
 ) {
   await page.verify();
   const el = page.find(target);
   check(dialog ? pressable(el) : toggle(el));
-  const before = await page.command(el, "keep", { dialog });
+  const before = await page.command(el, "keep", { dialog, off });
   if (!consent) check(!consentWords.test(before.consent.replace(/\s/g, "")));
-  if (before.checked) return { before: true, after: true };
+  if (before.checked !== off) return { before: !off, after: !off };
   let response: Promise<unknown> | undefined;
   let accepted = true;
   const opened = ({ type }: { type: string }) => {
@@ -71,7 +72,61 @@ export async function keep(
   await page.verify();
   const after = await page.command(page.find(el), "keep");
   if (!consent && after.checked) await page.command(el, "markKeep");
-  return { before: false, after: !!after.checked };
+  return { before: off, after: !!after.checked };
+}
+
+type Toggle = { identity: string; label: string; checked: boolean };
+
+async function toggles(page: LoginPage): Promise<Toggle[]> {
+  const read = await invoke(
+    page.session,
+    page.target.context,
+    loginScreenSource,
+    { op: "toggles" },
+  );
+  check(read?.ok);
+  return read.toggles;
+}
+
+/**
+ * 비서가 고르지 않은 동의가 켜졌으면 다시 끈다. 필수 칸이나 "전체 동의" 를 켜면 선택 동의까지 켜는 사이트가 있다.
+ * 끌 수 없거나 끄면 고른 동의까지 꺼지면 그 칸들의 이름을 돌려준다. 빈 목록이면 고른 동의만 켜져 있다.
+ *
+ * @param before 동의를 켜기 전의 켜짐. 처음부터 켜져 있던 칸은 사이트의 기본값이라 끄지 않는다
+ */
+async function undoUnpicked(
+  page: LoginPage,
+  agree: Picked[],
+  before: Toggle[],
+) {
+  const picked = new Set(agree.map((term) => term.identity));
+  const kept = new Set(before.filter((t) => t.checked).map((t) => t.identity));
+  const wrong = (now: Toggle[]) => [
+    ...now.filter(
+      (t) => t.checked && !picked.has(t.identity) && !kept.has(t.identity),
+    ),
+    ...now.filter((t) => !t.checked && picked.has(t.identity)),
+  ];
+  const first = wrong(await toggles(page));
+  if (!first.length) return [];
+  // "전체 동의" 는 대개 맨 앞에 있고 끄면 고른 것까지 꺼진다. 뒤의 칸부터 꺼 그것이 저절로 꺼지게 한다
+  for (const { identity } of first.filter((t) => t.checked).reverse()) {
+    // 앞의 칸을 끄며 함께 꺼졌을 수 있다. 다시 누르면 켜지므로 지금 켜짐을 보고 누른다
+    await page.verify();
+    const el = page.target.screen.elements.find((e) => e.identity === identity);
+    if (!el || el.disabled) break;
+    try {
+      await keep(page, el, false, true, true);
+    } catch (error) {
+      if (!(error instanceof ScreenFailure) || error.code !== "page_changed")
+        throw error;
+      break;
+    }
+  }
+  const last = wrong(await toggles(page));
+  if (!last.length) return [];
+  const names = [...first, ...last].map((t) => t.label || "이름표 없는 칸");
+  return [...new Set(names)].slice(0, 10);
 }
 
 function checkLogin(page: LoginPage) {
@@ -287,7 +342,8 @@ async function prepareAuth(page: LoginPage, at: Progress) {
 }
 
 const alertWait = 1200;
-const alertChars = 200;
+// 서버가 본인 정보를 먼저 가린 뒤에 짧게 자른다. 여기서 짧게 자르면 끊긴 번호 조각이 가려지지 않는다
+const alertChars = 2000;
 
 /** 단추를 누르고 잠깐 기다리며 사이트의 알림 창(alert)을 닫고 그 글을 돌려준다. 고르는 창(confirm)은 사람의 선택이라 답하지 않는다. */
 async function pressForAlert(
@@ -369,11 +425,30 @@ async function fillSteps(page: LoginPage, values: LoginBytes, at: Progress) {
     }
   }
   // 값을 넣기 전에 켠다. 켜지 못했으면 본인 정보를 넣지 않는다. 이미 켜진 칸은 누르지 않는다
-  for (const term of r.agree ?? []) {
+  const agree = r.agree ?? [];
+  const before = agree.length ? await toggles(page) : [];
+  const unpicked = async () => {
+    if (!agree.length) return undefined;
+    at.step = "check";
+    at.target = "agree";
+    const names = await undoUnpicked(page, agree, before);
+    if (!names.length) return undefined;
+    // 이름표는 응답에만 담고 로그에는 넣지 않는다
+    console.error(
+      `간편인증 멈춤 purpose=${r.purpose} step=check target=agree kind=agree_changed`,
+    );
+    return { submitted: false, agree_changed: names };
+  };
+  for (const term of agree) {
     at.step = "press";
     at.target = "agree";
     await refresh(page, true);
     check((await keep(page, term, false, true)).after);
+  }
+  const early = await unpicked();
+  if (early) {
+    values.wipe();
+    return early;
   }
   at.step = "check";
   at.target = "form";
@@ -424,6 +499,9 @@ async function fillSteps(page: LoginPage, values: LoginBytes, at: Progress) {
         );
       }
     }
+    // 값을 넣는 사이 사이트가 뒤늦게 켠 동의가 있을 수 있어 누르기 직전에 한 번 더 본다. 멈추면 넣은 칸은 아래에서 비운다
+    const late = await unpicked();
+    if (late) return late;
     at.step = "press";
     at.target = "submit";
     await refresh(page, true);

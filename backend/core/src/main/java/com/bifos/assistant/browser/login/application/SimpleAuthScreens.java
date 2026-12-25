@@ -408,6 +408,9 @@ public class SimpleAuthScreens {
         request.put("values", sent);
         try {
             JsonNode answer = service.call(target, BrowserLoginLink.Action.AUTH, request);
+            if (answer.path("agree_changed").isArray() && !answer.path("agree_changed").isEmpty()) {
+                return Optional.of(SimpleAuthRequested.stopped(answer.path("agree_changed").valueStream().map(name -> name.asString("")).toList()));
+            }
             if (!answer.path("submitted").asBoolean(false) || !answer.path("timeOrigin").isNumber() || !answer.path("url").isString()) {
                 return Optional.of(unsure(screen, anchor.get().frameId()));
             }

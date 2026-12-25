@@ -157,7 +157,8 @@ export const loginScreen = (command, parts) => {
       if (box) parts.push(dom.text(box) || "");
     }
     const consent = clean(parts.join(" ")).slice(0, 4000);
-    if (checked)
+    // off 는 고르지 않았는데 켜진 동의를 다시 끄려고 켜진 칸의 자리를 찾는다
+    if (checked && !order.off)
       return { top: window === window.top, ok: true, checked: true, consent };
     // 숨은 체크 상자는 그 label 을 누른다
     const target = visible(el) ? el : labelBox(el);
@@ -180,7 +181,7 @@ export const loginScreen = (command, parts) => {
     return {
       top: window === window.top,
       ok: hit,
-      checked: false,
+      checked,
       x,
       y,
       consent,
@@ -346,6 +347,24 @@ export const loginScreen = (command, parts) => {
             .map((option) => clean(option.text).slice(0, 40));
       }
       return { top: window === window.top, ok: true, options };
+    }
+    // 켜고 끄는 칸 모두의 지금 켜짐이다. 요약의 개수 상한에 빠지거나 숨은 칸도 센다
+    if (order.op === "toggles") {
+      const toggles = all
+        .filter((el) =>
+          el instanceof HTMLInputElement
+            ? ["checkbox", "radio"].includes(el.type)
+            : ["checkbox", "radio", "switch"].includes(dom.attr(el, "role")),
+        )
+        .map((el) => ({
+          identity: identity(el),
+          label: labelOf(el),
+          checked:
+            el instanceof HTMLInputElement
+              ? el.checked
+              : dom.attr(el, "aria-checked") === "true",
+        }));
+      return { top: window === window.top, ok: true, toggles };
     }
     if (order.op === "keep" || order.op === "markKeep")
       return keep(order, all, attrs, labelOf, shown, labelBox, identity);

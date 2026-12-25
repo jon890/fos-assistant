@@ -421,6 +421,8 @@ class McpBrowserSimpleAuthRequestToolTest {
         assertThat(again.request().agree()).containsExactly("c0123456789ab");
         when(call.requests.request(call.user, 99L, "T1", again.request(), null, false)).thenReturn(new SimpleAuthResult(SimpleAuthRequests.REFUSED, "필수항목 동의 하여야 합니다"));
         assertThat(call.tool.request(call.caller, again).toString()).contains("isError=true", "request_refused", "필수항목 동의 하여야 합니다", "요청했다고 말하지 않는다");
+        when(call.requests.request(call.user, 99L, "T1", again.request(), null, false)).thenReturn(new SimpleAuthResult(SimpleAuthRequests.AGREE_CHANGED, "[선택] 소식 받기"));
+        assertThat(call.tool.request(call.caller, again).toString()).contains("isError=true", "agree_changed", "[선택] 소식 받기", "본인 정보를 넣지 않고 멈췄다");
 
         assertThat(call(json.formatted(", \"agree\": []")).orElseThrow().request().agree()).as("켤 것이 없음").isEmpty();
         assertThat(call(json.formatted(", \"agree\": [\"e5\"]"))).as("요소 번호").isEmpty();
