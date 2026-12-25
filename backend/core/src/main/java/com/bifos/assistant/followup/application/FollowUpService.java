@@ -16,13 +16,17 @@ import com.bifos.assistant.followup.application.dto.SuggestedItem;
 import com.bifos.assistant.followup.application.dto.SuggestionOutcome;
 import com.bifos.assistant.followup.application.dto.ProposalHome;
 import com.bifos.assistant.followup.application.port.PaymentTodoStates;
+import com.bifos.assistant.followup.application.port.ScheduledStartTexts;
 import com.bifos.assistant.followup.domain.FollowUp;
+import com.bifos.assistant.followup.domain.StartDetail;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
 import com.bifos.assistant.followup.infra.FollowUpRepository;
+import com.bifos.assistant.followup.infra.FollowUpStartDetails;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.util.Sha256;
+import com.bifos.assistant.user.infra.AppUserRepository;
 import java.text.Normalizer;
 import java.time.Clock;
 import java.time.Duration;
@@ -87,6 +91,9 @@ public class FollowUpService {
     private final ApplicationEventPublisher events;
     /** 결제 할 일의 "지금 하기" 를 읽는 포트다. 구현이 없는 검사 문맥에서는 비어 있다. */
     private final ObjectProvider<PaymentTodoStates> paymentStates;
+    private final ScheduledStartTexts startTexts;
+    private final FollowUpStartDetails startDetails;
+    private final AppUserRepository users;
 
 
     // 생성자를 직접 쓴다. 저장만 감싸는 트랜잭션을 여기서 만든다.
@@ -100,7 +107,10 @@ public class FollowUpService {
         PlatformTransactionManager transactionManager,
         Clock clock,
         ApplicationEventPublisher events,
-        ObjectProvider<PaymentTodoStates> paymentStates) {
+        ObjectProvider<PaymentTodoStates> paymentStates,
+        ScheduledStartTexts startTexts,
+        FollowUpStartDetails startDetails,
+        AppUserRepository users) {
         this.followUps = followUps;
         this.conversations = conversations;
         this.conversationIds = conversationIds;
@@ -111,6 +121,9 @@ public class FollowUpService {
         this.clock = clock;
         this.events = events;
         this.paymentStates = paymentStates;
+        this.startTexts = startTexts;
+        this.startDetails = startDetails;
+        this.users = users;
     }
 
 
@@ -198,9 +211,14 @@ public class FollowUpService {
         Instant now = clock.instant();
         ProposalHome home = homes.of(owner.id(), conversationId, executionId)
             .orElseThrow(() -> new ApiException(ErrorCode.AGENT_NOT_FOUND, "this user has no primary assistant"));
+        Optional<String> startText = startTexts.ofExecution(executionId);
         FollowUpProposalOutcome outcome;
         try {
             outcome = transactions.execute(status -> {
+                if (startText.isPresent()) {
+                    // 나란히 만든 두 할 일이 모두 처음이라고 보지 않게 사용자 줄을 먼저 잠근다
+                    users.findByIdForUpdate(owner.id());
+                }
                 if (followUps
                     .findByUserIdAndTitleKeyAndOpenMarker(owner.id(), key, FollowUp.OPEN_MARKER)
                     .isPresent()) {
@@ -212,11 +230,15 @@ public class FollowUpService {
                 if (homes.openCount(owner, home, now) >= MAX_OPEN_PROPOSALS_PER_CONVERSATION) {
                     return FollowUpProposalOutcome.TOO_MANY_PROPOSALS;
                 }
-                if (followUps.countByProposedByExecutionId(executionId) >= MAX_PROPOSALS_PER_EXECUTION) {
+                long made = followUps.countByProposedByExecutionId(executionId);
+                if (made >= MAX_PROPOSALS_PER_EXECUTION) {
                     return FollowUpProposalOutcome.TOO_MANY_IN_RUN;
                 }
                 FollowUp saved = followUps.saveAndFlush(
                     FollowUp.proposed(owner.id(), home.conversationId(), executionId, stripped, key, dueAt, waiting, now));
+                if (made == 0) {
+                    startText.ifPresent(text -> startDetails.write(saved, StartDetail.of(text)));
+                }
                 feedback.record(feedbackOf(saved, FeedbackEventType.SURFACED, FeedbackActor.AGENT, now));
                 return FollowUpProposalOutcome.CREATED;
             });
@@ -491,7 +513,8 @@ public class FollowUpService {
                 row.updatedAt(),
                 row.acceptedAt(),
                 row.closedAt(),
-                row.paymentActionId() != null && row.status() == FollowUpStatus.OPEN && resumable.contains(row.paymentActionId())))
+                row.paymentActionId() != null && row.status() == FollowUpStatus.OPEN && resumable.contains(row.paymentActionId()),
+                row.status() == FollowUpStatus.OPEN ? startDetails.read(row).map(StartDetail::startText).orElse(null) : null))
             .toList();
     }
 

@@ -188,7 +188,7 @@ test("줄 안에는 가장 새 카드와 구매 승인을 기다리는 앞 카�
   const offer = (
     offerId: string,
     status: "OPEN" | "CHOSEN" | "CANCELLED" | "EXPIRED" | "FOLDED",
-    approval: "READY" | "EXPIRED" | null = null,
+    approval: "READY" | "WAITING" | "EXPIRED" | null = null,
   ) => ({
     offerId,
     status,
@@ -204,6 +204,11 @@ test("줄 안에는 가장 새 카드와 구매 승인을 기다리는 앞 카�
     ids(lineOffers([offer("a", "CHOSEN", "READY"), offer("b", "OPEN")])),
     ["a", "b"],
     "승인을 기다리는 앞 카드가 새 카드 때문에 사라지지 않는다",
+  );
+  assert.deepEqual(
+    ids(lineOffers([offer("a", "CHOSEN", "WAITING"), offer("b", "OPEN")])),
+    ["a", "b"],
+    "승인한 뒤 다른 결제가 끝나기를 기다리는 앞 카드도 그만둘 수 있게 남는다",
   );
   assert.deepEqual(
     ids(lineOffers([offer("a", "EXPIRED"), offer("b", "OPEN")])),

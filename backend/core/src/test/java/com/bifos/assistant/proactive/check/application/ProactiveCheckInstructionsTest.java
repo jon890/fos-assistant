@@ -6,11 +6,13 @@ import com.bifos.assistant.proactive.check.application.dto.BriefingContext;
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext.Stop;
 import com.bifos.assistant.proactive.check.application.dto.SuggestContext;
 import com.bifos.assistant.proactive.check.domain.SuggestionBlock;
+import com.bifos.assistant.shared.util.ExternalData;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
@@ -125,16 +127,45 @@ class ProactiveCheckInstructionsTest {
 
 
     @Test
-    @DisplayName("예약 카드 지시는 지난 부탁이 있을 때만 붙고, 없으면 비서 제안 지시는 예전 글 그대로다")
-    void repeatRulesOnlyWithAsks() {
-        SuggestContext none = SuggestContext.EMPTY;
+    @DisplayName("예약 카드 지시는 예약 카드의 재료가 있을 때만 붙고, 지난 부탁만 있으면 비서 제안 지시뿐이다")
+    void repeatRulesOnlyWithRepeats() {
         SuggestContext.Ask ask = new SuggestContext.Ask(1L, Instant.parse("2026-12-14T00:00:00Z"), "할 일 정리해 줘");
-        SuggestContext some = new SuggestContext(null, List.of(), List.of(), List.of(), List.of(),
-            new SuggestContext.Repeats(List.of(ask), List.of(), List.of()), List.of());
 
-        assertThat(ProactiveCheckInstructions.taskSuggest(none)).isEqualTo(ProactiveCheckInstructions.TASK_SUGGEST_RULES);
-        assertThat(ProactiveCheckInstructions.taskSuggest(some)).startsWith(ProactiveCheckInstructions.TASK_SUGGEST_RULES)
+        assertThat(ProactiveCheckInstructions.taskSuggest(withAsk(ask, SuggestContext.Repeats.NONE)))
+            .isEqualTo(ProactiveCheckInstructions.TASK_SUGGEST_RULES);
+        assertThat(ProactiveCheckInstructions.taskSuggest(withAsk(ask, new SuggestContext.Repeats(true, List.of(), List.of()))))
+            .startsWith(ProactiveCheckInstructions.TASK_SUGGEST_RULES)
             .endsWith(ProactiveCheckInstructions.REPEAT_RULES);
+    }
+
+
+    @Test
+    @DisplayName("맞춤 제안 품질 묶음의 문항은 제안을 고르는 실제 지시 줄을 그대로 담는다. 지시를 고치면 문항도 함께 고쳐야 같은 판단을 본다")
+    void suggestBundleCarriesCurrentRules() throws IOException {
+        List<String> picking = ProactiveCheckInstructions.TASK_SUGGEST_RULES.lines()
+            .filter(line -> Stream.of("- 이번 실행에서 직접", "- 기억과 「지난 부탁」", "- 참고할 개인 내용", "- 일반 제안을 찾는", "- 「이미 맡긴 일」", "- 「최근 끝난 일」", "- 「기한 지남」", "- 「지난 제안」에서",
+                "- 기억이나 「지난 부탁」", "- 근거 사실에는", "- basis 는", "- 메일, 일정, 웹 페이지와").anyMatch(line::startsWith))
+            .toList();
+        assertThat(picking).hasSize(14);
+        try (InputStream bundle = getClass().getResourceAsStream("/quality/bundles/task-catalog.json")) {
+            List<String> texts = JsonMapper.builder().build().readTree(bundle).path("questions").valueStream()
+                .filter(question -> question.path("tag").asString().equals("맞춤 제안 고르기"))
+                .map(question -> question.path("turns").get(0).path("text").asString())
+                .toList();
+
+            assertThat(texts).isNotEmpty().allSatisfy(text -> assertThat(text).contains(picking));
+            String notice = ExternalData.wrap("").lines().findFirst().orElseThrow();
+            assertThat(texts).allSatisfy(text -> assertThat(text.split("<external-data>\n", -1)).as("바깥 데이터 구역마다 실제 입력의 안내문이 앞에 있다")
+                .satisfies(parts -> assertThat(List.of(parts).subList(0, parts.length - 1)).allMatch(part -> part.endsWith(notice + "\n"))));
+        }
+    }
+
+
+    @Test
+    @DisplayName("비밀번호와 인증번호는 제안의 어느 칸에도 쓰지 않게 한다")
+    void suggestRulesForbidSecrets() {
+        assertThat(ProactiveCheckInstructions.TASK_SUGGEST_RULES.lines().filter(line -> line.endsWith("옮기지 않는다.")))
+            .singleElement().asString().contains("비밀번호", "인증번호", "어느 칸에도 쓰지 않는다");
     }
 
 
@@ -183,5 +214,11 @@ class ProactiveCheckInstructionsTest {
     void suggestRulesNameNoService() {
         assertThat((ProactiveCheckInstructions.TASK_SUGGEST_RULES + ProactiveCheckInstructions.REPEAT_RULES).toLowerCase())
             .doesNotContain("gmail", "naver", "네이버", "coupang", "쿠팡", "kakao", "카카오");
+    }
+
+
+    private static SuggestContext withAsk(SuggestContext.Ask ask, SuggestContext.Repeats repeats) {
+        return new SuggestContext(null, SuggestContext.Entrusted.NONE, SuggestContext.Facts.none(), List.of(), true, List.of(),
+            SuggestContext.Facts.of(List.of(ask)), repeats, List.of());
     }
 }

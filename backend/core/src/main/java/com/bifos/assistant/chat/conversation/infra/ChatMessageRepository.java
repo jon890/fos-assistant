@@ -172,6 +172,15 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long>,
         Pageable pageable);
 
 
+    /** 대화에서 그 번호 뒤에 대기 줄을 거쳐 보낸 글이다. 번호의 역순이다. 할 일의 시작 글을 보낸 메시지를 찾는다. */
+    List<ChatMessage> findByConversationIdAndIdGreaterThanAndRoleAndSentPartsIsNotNullOrderByIdDesc(
+        Long conversationId, Long afterId, MessageRole role);
+
+
+    /** 대화의 마지막 메시지다. */
+    Optional<ChatMessage> findFirstByConversationIdOrderByIdDesc(Long conversationId);
+
+
     /** 대화에서 그 번호 뒤에 그 역할이 처음 남긴 메시지를 읽는다. 결과 도착 알림 줄 뒤의 첫 답을 찾는다. */
     Optional<ChatMessage> findFirstByConversationIdAndIdGreaterThanAndRoleOrderByIdAsc(Long conversationId, Long afterId, MessageRole role);
 
