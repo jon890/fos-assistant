@@ -33,16 +33,19 @@ public final class UserProfileSeedBlock {
     public static final String OPEN_TAG = "<profile-seed>";
     public static final String CLOSE_TAG = "</profile-seed>";
 
-    /** 답이 비었다. */
-    public static final String EMPTY_ANSWER = "EMPTY_ANSWER";
-    /** 닫는 태그가 없거나 그 앞에 여는 태그가 없다. */
-    public static final String NO_BLOCK = "NO_BLOCK";
-    /** 태그 사이가 JSON 배열 하나가 아니다. */
-    public static final String NOT_JSON = "NOT_JSON";
-
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final Pattern FORMAT_CHARS = Pattern.compile("\\p{Cf}+");
 
+
+    /** 블록을 읽지 못한 까닭이다. 실행 줄에 남는 {@code CheckInvalidReason} 과 이름이 같다. */
+    public enum Invalid {
+        /** 답이 비었다. */
+        EMPTY_ANSWER,
+        /** 닫는 태그가 없거나 그 앞에 여는 태그가 없다. */
+        NO_BLOCK,
+        /** 태그 사이가 JSON 배열 하나가 아니다. */
+        NOT_JSON
+    }
 
     /**
      * 구절 하나다.
@@ -75,7 +78,7 @@ public final class UserProfileSeedBlock {
      *
      * @param invalid 블록을 읽지 못한 까닭. 읽었으면 null
      */
-    public record Read(String invalid, List<Item> items) {
+    public record Read(Invalid invalid, List<Item> items) {
 
         public Read {
             items = List.copyOf(items);
@@ -86,17 +89,17 @@ public final class UserProfileSeedBlock {
     /** 마지막 블록을 읽는다. 블록 사이가 코드 펜스로 감싸여 있으면 펜스를 뗀다. */
     public static Read read(String answer) {
         if (answer == null || answer.isBlank()) {
-            return new Read(EMPTY_ANSWER, List.of());
+            return new Read(Invalid.EMPTY_ANSWER, List.of());
         }
         String text = FORMAT_CHARS.matcher(answer).replaceAll("");
         int close = text.lastIndexOf(CLOSE_TAG);
         int open = close < 0 ? -1 : text.lastIndexOf(OPEN_TAG, close);
         if (open < 0) {
-            return new Read(NO_BLOCK, List.of());
+            return new Read(Invalid.NO_BLOCK, List.of());
         }
         JsonNode root = arrayOf(text.substring(open + OPEN_TAG.length(), close));
         if (root == null) {
-            return new Read(NOT_JSON, List.of());
+            return new Read(Invalid.NOT_JSON, List.of());
         }
         List<Item> items = new ArrayList<>();
         for (JsonNode node : root) {

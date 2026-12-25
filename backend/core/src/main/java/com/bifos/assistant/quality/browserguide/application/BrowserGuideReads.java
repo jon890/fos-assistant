@@ -9,6 +9,8 @@ import com.bifos.assistant.quality.browserguide.domain.GuideRead;
 import com.bifos.assistant.quality.browserguide.domain.GuideToolEvent;
 import com.bifos.assistant.quality.browserguide.domain.type.BrowserGuideVerdict;
 import com.bifos.assistant.quality.browserguide.infra.BrowserGuideRepository;
+import com.bifos.assistant.quality.browserguide.infra.FirstTurnReadRow;
+import com.bifos.assistant.quality.browserguide.infra.GuideReadRow;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
@@ -76,8 +78,8 @@ public class BrowserGuideReads {
             }
             Map<Long, List<GuideRead>> reads = new HashMap<>();
             if (prefix != null) {
-                for (Object[] row : runs.guideReads(ids, prefix)) {
-                    reads.computeIfAbsent((Long)row[0], id -> new ArrayList<>()).add(new GuideRead((String)row[1], (Instant)row[2]));
+                for (GuideReadRow row : runs.guideReads(ids, prefix)) {
+                    reads.computeIfAbsent(row.executionId(), id -> new ArrayList<>()).add(new GuideRead(row.toolCallId(), row.createdAt()));
                 }
             }
             for (AgentExecution execution : chunk) {
@@ -106,8 +108,8 @@ public class BrowserGuideReads {
             .filter(Objects::nonNull).distinct().toList();
         Map<Long, Instant> first = new HashMap<>();
         for (int start = 0; start < conversations.size(); start += CHUNK) {
-            for (Object[] row : runs.firstTurnReads(conversations.subList(start, Math.min(conversations.size(), start + CHUNK)), prefix)) {
-                first.put((Long)row[0], (Instant)row[1]);
+            for (FirstTurnReadRow row : runs.firstTurnReads(conversations.subList(start, Math.min(conversations.size(), start + CHUNK)), prefix)) {
+                first.put(row.conversationId(), row.startedAt());
             }
         }
         return first;

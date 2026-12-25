@@ -206,7 +206,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         var latest = preview(id, 2);
         assertThat(candidates.report(caller, first)).contains("조회만");
         assertThat(onlyCard().lastChoice().loading()).isTrue();
-        assertThat(candidates.report(caller, latest)).contains("조건을 카드에");
+        assertThat(candidates.report(caller, latest)).contains("조건을 카드에", "ask_user 로 또 묻지 않는다");
         assertThat(candidates.report(caller, latest)).contains("조회만");
         var card = onlyCard().lastChoice().conditions().cards().getFirst();
         assertThat(card.label()).isEqualTo("가족카드 •••• 1234");
@@ -735,6 +735,15 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
             assertThat(saved.excludedReason()).isNull();
             assertThat(saved.expectedTotalKrw()).isNull();
         });
+    }
+
+
+    @Test
+    @DisplayName("상품을 고르면 조건을 읽는 지시에 도구 설명을 먼저 읽고 바로 주문될 수 있는 단추와 링크는 누르지 말라고 적는다")
+    void warnsLookupAboutInstantOrderButtons() {
+        preview(openChoice(withChoice("BUY")), 1);
+        assertThat(waits.of(subtaskId, Instant.EPOCH).inputs()).singleElement().asString()
+            .contains("주문서를 열기 전에 purchase_preview_report 설명을 읽고, 바로 주문될 수 있거나 그런지 구분할 수 없는 단추와 링크는 누르지 않는다.");
     }
 
 

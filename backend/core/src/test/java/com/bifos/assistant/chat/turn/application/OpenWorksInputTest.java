@@ -84,6 +84,13 @@ class OpenWorksInputTest {
 
 
     @Test
+    @DisplayName("맡긴 일 구역도 여러 질문 가운데 하나만 답한 글이면 받은 답을 바로 넘기고 나머지를 되묻지 않게 안내한다")
+    void forwardsPartialAnswer() {
+        assertThat(OpenWorksInput.HEADER).contains("일부에만 답했어도", "받은 답을 바로 넘기고", "나머지를 사용자에게 되묻지 않는다");
+    }
+
+
+    @Test
     @DisplayName("기능이 꺼진 사용자나 먼저 살펴보기에는 넣지 않고, 읽기에 실패하면 구역을 뺀다")
     void skipsWhenDisabledProactiveOrFailing() {
         when(source.openWorks(eq(DAD), eq(3L), any())).thenReturn(List.of(SEARCH));

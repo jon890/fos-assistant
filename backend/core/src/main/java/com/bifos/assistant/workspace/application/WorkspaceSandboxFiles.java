@@ -1,6 +1,6 @@
 package com.bifos.assistant.workspace.application;
 
-import com.bifos.assistant.mcp.application.port.SandboxFiles;
+import com.bifos.assistant.mcp.tool.file.application.port.SandboxFiles;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.workspace.config.WorkspaceProperties;

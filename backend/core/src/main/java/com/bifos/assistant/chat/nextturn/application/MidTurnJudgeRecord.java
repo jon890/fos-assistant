@@ -1,9 +1,8 @@
 package com.bifos.assistant.chat.nextturn.application;
 
+import com.bifos.assistant.chat.nextturn.application.dto.MidTurnJudgeDetail;
 import com.bifos.assistant.chat.nextturn.application.dto.MidTurnJudged;
 import com.bifos.assistant.chat.nextturn.application.dto.MidTurnVerdict;
-import java.util.LinkedHashMap;
-import java.util.Map;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -20,19 +19,10 @@ final class MidTurnJudgeRecord {
 
 
     /** 실행 기록 사건의 {@code detail} 이다. 모델이 낸 {@code target}, {@code card} 까지 담는다. */
-    static Map<String, Object> detail(Long pendingId, MidTurnJudged judged, String applied) {
+    static MidTurnJudgeDetail detail(Long pendingId, MidTurnJudged judged, String applied) {
         MidTurnVerdict verdict = judged.verdict();
-        Map<String, Object> detail = new LinkedHashMap<>();
-        detail.put("pendingId", pendingId);
-        detail.put("intent", intentName(verdict));
-        detail.put("ambiguous", verdict.ambiguous());
-        detail.put("target", verdict.target());
-        detail.put("card", verdict.card());
-        detail.put("followUp", verdict.followUp());
-        detail.put("applied", appliedName(applied));
-        detail.put("failure", failureName(verdict, applied));
-        detail.put("elapsedMs", judged.elapsedMs());
-        return detail;
+        return new MidTurnJudgeDetail(pendingId, intentName(verdict), verdict.ambiguous(), verdict.target(), verdict.card(), verdict.followUp(),
+            appliedName(applied), failureName(verdict, applied), judged.elapsedMs());
     }
 
 

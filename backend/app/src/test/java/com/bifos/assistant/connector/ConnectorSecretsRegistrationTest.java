@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector;
 
 import org.springframework.test.util.ReflectionTestUtils;
+import com.bifos.assistant.hermes.domain.ConnectorTransport;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.crypto.domain.OwnedTextCipher;
@@ -125,11 +126,11 @@ class ConnectorSecretsRegistrationTest {
     @BeforeEach
     void setUp() {
         when(connector.readCatalog()).thenReturn(List.of(
-            manifest(DEMO, "demo", ConnectorManifest.TRANSPORT_LOCAL),
+            manifest(DEMO, "demo", ConnectorTransport.LOCAL),
             remoteManifest(REMOTE, "remote", true), remoteManifest(BARE_REMOTE, "bare", false),
             new ConnectorManifest(UNDECLARED_REMOTE, "검사용", "", List.of(new ConnectorField("token", "DEMO_TOKEN", "토큰", "", true, true, null,
                 null)), "list_scopes", "undeclared", 1, List.of(), List.of(), null, false, false, null, null, null, null, null, null, null,
-                null, List.of(), List.of(), null, null, false, ConnectorManifest.TRANSPORT_REMOTE),
+                null, List.of(), List.of(), null, null, false, ConnectorTransport.REMOTE),
             manifest(LEGACY, "legacy", null)));
         reset(relayProbe);
         when(relayProbe.snapshot(eq(REMOTE), eq(REMOTE_SERVER), anyMap())).thenReturn(Optional.of(SNAPSHOT));
@@ -475,7 +476,7 @@ class ConnectorSecretsRegistrationTest {
     }
 
 
-    private static ConnectorManifest manifest(String id, String server, String transport) {
+    private static ConnectorManifest manifest(String id, String server, ConnectorTransport transport) {
         return new ConnectorManifest(
             id, "검사용", "", List.of(new ConnectorField("token", "DEMO_TOKEN", "토큰", "", true, true, null, null)), "list_scopes", server, 1,
             List.of(), List.of(), null, false, false, null, null, null, null, null, null, null, null, List.of(), List.of(), null, null, false, transport);
@@ -486,7 +487,7 @@ class ConnectorSecretsRegistrationTest {
         return new ConnectorManifest(
             id, "검사용", "", withField ? List.of(new ConnectorField("token", "DEMO_TOKEN", "토큰", "", true, true, null, null)) : List.of(),
             "list_scopes", server, 1, List.of(), List.of(), null, false, false, null, null, null, null, null, null, null, null, List.of(),
-            List.of(), null, null, false, ConnectorManifest.TRANSPORT_REMOTE, withField ? REMOTE_SERVER : null);
+            List.of(), null, null, false, ConnectorTransport.REMOTE, withField ? REMOTE_SERVER : null);
     }
 
 

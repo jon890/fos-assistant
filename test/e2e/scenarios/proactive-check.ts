@@ -86,10 +86,6 @@ type ResultKind = "CHECK" | "CHECK_ANSWER";
 const SUMMARY_HEAD = "[옮긴 결과] ";
 /** 실행 입력의 결과물 단락이 점검 자리 식별자를 적는 줄의 머리다. `ArtifactService.agentPreamble` 과 같아야 한다. */
 const SPOT_ID_LINE = "대화 식별자: ";
-/** 사람이 시작하지 않은 실행의 쓰기를 거절하는 글의 앞부분이다. 뒤에 할 일 카드로 제안하라는 안내가 온다. */
-const WRITE_REFUSED =
-  "이 실행에서는 바깥 서비스에 쓰는 이 도구를 쓸 수 없어 실행하지 않았다.";
-
 /** 승인 줄을 만든 플러그인 호출에 Control Plane 이 답하는 글의 앞부분이다. 뒤에 승인 요청 번호가 온다. */
 /** 그 실행의 에이전트에 그 서버를 붙인 연결이 없어 줄을 남기지 않고 막은 호출의 글이다. */
 const NO_CONTEXT =
@@ -898,14 +894,16 @@ export const proactiveCheckScenario: Scenario = {
         );
 
         step(
-          "단추로 연 살펴보기: 플러그인 쓰기는 막고 승인 줄은 만들지 않는다",
+          "단추로 연 살펴보기: 승인 필요한 플러그인 쓰기는 막고 승인 줄은 만들지 않는다",
         );
         const write = await direct(
           `${PREFIX}write_note`,
           JSON.stringify({ text: "합성 메모" }),
         );
         expect(
-          write.startsWith(`${PREFIX}write_note: block ${WRITE_REFUSED}`),
+          write.startsWith(
+            `${PREFIX}write_note: block 이 실행에서는 바깥 서비스에 쓰는 이 도구를 쓸 수 없어 실행하지 않았다.`,
+          ),
           `승인 필요한 쓰기 도구가 거절되지 않았다: ${write}`,
         );
 
@@ -949,7 +947,9 @@ export const proactiveCheckScenario: Scenario = {
           JSON.stringify({ text: INJECTED }),
         );
         expect(
-          injected.startsWith(`${PREFIX}write_note: block ${WRITE_REFUSED}`),
+          injected.startsWith(
+            `${PREFIX}write_note: block 이 실행에서는 바깥 서비스에 쓰는 이 도구를 쓸 수 없어 실행하지 않았다.`,
+          ),
           `지시가 든 쓰기 도구의 판정이 다르다: ${injected}`,
         );
         expect(
@@ -1372,7 +1372,9 @@ export const proactiveCheckScenario: Scenario = {
         JSON.stringify({ text: "합성 메모" }),
       );
       expect(
-        written.startsWith(`${PREFIX}write_note: block ${WRITE_REFUSED}`),
+        written.startsWith(
+          `${PREFIX}write_note: block 이 실행에서는 바깥 서비스에 쓰는 이 도구를 쓸 수 없어 실행하지 않았다.`,
+        ),
         `승인 필요한 쓰기 도구가 거절되지 않았다: ${written}`,
       );
       const pending = expectStatus(

@@ -192,7 +192,7 @@ class BriefingWebRunTest extends EventWatchTestSupport {
 
 
     @Test
-    @DisplayName("웹 서비스가 로그인이 필요한 채로 끝나면 답에 이어 하기 번호가 붙은 로그인 줄이 있고, 설정에 로그인 필요가 켜지며, 짚은 일 기록에 웹 항목이 남는다")
+    @DisplayName("확인된 로그인 안내를 모델이 둔 소식 사이에 남기고 설정과 짚은 일 기록에 같은 웹 서비스를 적는다")
     void loginRequiredServiceGetsLoginLine() throws InterruptedException {
         webSettings.add(owner, null, CALENDAR, "오늘과 내일 일정");
         String webId = webId(0);
@@ -201,14 +201,21 @@ class BriefingWebRunTest extends EventWatchTestSupport {
                 assertThat(scope.beforeOpen(access.root(), CALENDAR)).isEmpty();
                 scope.loginRequired(access.root());
             });
-            return answer("좋은 아침이에요.\n<result title=\"오늘\">\n<item emoji=\"☀️\">맑음</item>\n</result>");
+            return answer("""
+                좋은 아침이에요.
+                <result title="오늘">
+                <item emoji="☀️">맑음</item>
+                <item login="%s" note="달력을 보려면 다시 로그인해 주세요"></item>
+                <item>택배 도착</item>
+                </result>""".formatted(webId));
         });
 
         TaskRun run = fire(SEVEN);
 
         assertThat(run.status()).isEqualTo(TaskRunStatus.SUCCEEDED);
-        assertThat(briefingAnswer().content()).contains(
-            "<item emoji=\"🔑\" note=\"로그인이 풀려 읽지 못했어요\" resume=\"r1\">example.com</item>", "맑음");
+        assertThat(briefingAnswer().content()).containsSubsequence("맑음",
+            "<item emoji=\"🔑\" note=\"달력을 보려면 다시 로그인해 주세요\" resume=\"r1\">example.com</item>", "택배 도착")
+            .doesNotContain("login=");
         assertThat(briefings.withConnectors(owner.id(), briefings.get(owner)).webServices().get(0).loginRequired()).isTrue();
         ResumeItems.Item item = lastCheck().resumeItems().item("r1").orElseThrow();
         assertThat(item.web()).isEqualTo(webId);

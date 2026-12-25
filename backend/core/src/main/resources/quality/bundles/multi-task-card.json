@@ -56,7 +56,7 @@
         "backend/core/src/main/java/com/bifos/assistant/orchestration/domain/SubtaskReportRules.java",
         "backend/core/src/main/java/com/bifos/assistant/orchestration/application/SubtaskRunner.java",
         "backend/core/src/main/java/com/bifos/assistant/orchestration/application/WorkResultSource.java",
-        "backend/core/src/main/java/com/bifos/assistant/mcp/application/McpReportTool.java",
+        "backend/core/src/main/java/com/bifos/assistant/mcp/tool/report/application/McpReportTool.java",
         "backend/core/src/main/java/com/bifos/assistant/mcp/application/McpToolService.java",
         "backend/core/src/main/java/com/bifos/assistant/mcp/application/McpWorkTools.java"
       ],
