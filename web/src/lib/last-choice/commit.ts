@@ -1,7 +1,8 @@
 import {
   chargeOf,
   combinationOf,
-  nearestRow,
+  pointsCap,
+  unread,
   type ChoicePick,
 } from "./combination.ts";
 import type { LastChoice } from "./contract.ts";
@@ -11,39 +12,16 @@ import { won } from "./won.ts";
 const UNREAD =
   "이 결제수단의 할인과 합계를 아직 읽지 않았어요. 합계를 읽으면 고를 수 있어요.";
 
-/**
- * 고른 포인트가 읽은 합계보다 커서 고를 수 없을 때의 한도 안내다. 합계는 이미 읽었으므로 다시 읽지 않는다. 카드의 줄이면 카드로 낼 돈이 남아야
- * 하고, 카드 없는 줄이면 전액까지 쓸 수 있다. 기준 합계를 포인트로 모두 내는 것은 카드 없는 다른 조합이라, 카드 없는 줄을 읽기 전에는 한도를 모른다.
- */
+/** 고른 포인트가 읽은 합계보다 커서 고를 수 없을 때의 한도 안내다 */
 export function pointsOver(
   choice: Pick<LastChoice, "conditions" | "orderTotalKrw">,
   pick: ChoicePick,
 ): string | null {
-  if (combinationOf(choice, pick) !== null) return null;
-  if (
-    pick.pointsKrw === choice.orderTotalKrw &&
-    nearestRow(choice, { ...pick, cardId: null }) === undefined
-  )
-    return null;
-  const row = nearestRow(choice, pick);
-  if (row?.orderTotalKrw === undefined) return null;
-  return row.cardId === undefined
-    ? `포인트는 ${won(row.orderTotalKrw)}까지 쓸 수 있어요.`
-    : `이 카드로는 포인트를 ${won(row.orderTotalKrw)}보다 적게 쓸 수 있어요.`;
-}
-
-/** 조건은 읽었지만 고른 조합의 합계를 읽지 않아 비서에게 다시 읽게 할 수 있는가. 고른 것이 없으면 물을 조합도 없다 */
-export function unread(choice: LastChoice, pick: ChoicePick): boolean {
-  return (
-    choice.stage === "READY" &&
-    choice.intent === "BUY" &&
-    choice.conditions?.ready === true &&
-    (pick.cardId !== null ||
-      pick.pointsKrw > 0 ||
-      !choice.conditions.combinations?.length) &&
-    combinationOf(choice, pick) === null &&
-    pointsOver(choice, pick) === null
-  );
+  const cap = pointsCap(choice, pick);
+  if (cap === null) return null;
+  return cap.withCard
+    ? `이 카드로는 포인트를 ${won(cap.totalKrw)}보다 적게 쓸 수 있어요.`
+    : `포인트는 ${won(cap.totalKrw)}까지 쓸 수 있어요.`;
 }
 
 /**

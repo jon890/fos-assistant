@@ -30,7 +30,7 @@ export function combinationOf(
 }
 
 /** 포인트가 합계보다 큰지는 보지 않고 찾은, 고른 카드와 포인트에 가장 가까운 줄이다 */
-export function nearestRow(
+function nearestRow(
   choice: Pick<LastChoice, "conditions">,
   { pointsKrw, cardId }: ChoicePick,
 ): ChoiceCombination | undefined {
@@ -41,6 +41,41 @@ export function nearestRow(
       ? rows.find((r) => r.cardId === card && r.pointsKrw === undefined)
       : undefined);
   return (cardId === null ? undefined : row(cardId)) ?? row(undefined);
+}
+
+/**
+ * 고른 포인트가 읽은 합계보다 커서 고를 수 없을 때 그 한도가 되는 합계다. 합계는 이미 읽었으므로 다시 읽지 않는다. 카드의 줄이면(`withCard`)
+ * 카드로 낼 돈이 남아야 하고, 카드 없는 줄이면 전액까지 쓸 수 있다. 기준 합계를 포인트로 모두 내는 것은 카드 없는 다른 조합이라, 카드 없는 줄을
+ * 읽기 전에는 한도를 모른다.
+ */
+export function pointsCap(
+  choice: Pick<LastChoice, "conditions" | "orderTotalKrw">,
+  pick: ChoicePick,
+): { totalKrw: number; withCard: boolean } | null {
+  if (combinationOf(choice, pick) !== null) return null;
+  if (
+    pick.pointsKrw === choice.orderTotalKrw &&
+    nearestRow(choice, { ...pick, cardId: null }) === undefined
+  )
+    return null;
+  const row = nearestRow(choice, pick);
+  return row?.orderTotalKrw === undefined
+    ? null
+    : { totalKrw: row.orderTotalKrw, withCard: row.cardId !== undefined };
+}
+
+/** 조건은 읽었지만 고른 조합의 합계를 읽지 않아 비서에게 다시 읽게 할 수 있는가. 고른 것이 없으면 물을 조합도 없다 */
+export function unread(choice: LastChoice, pick: ChoicePick): boolean {
+  return (
+    choice.stage === "READY" &&
+    choice.intent === "BUY" &&
+    choice.conditions?.ready === true &&
+    (pick.cardId !== null ||
+      pick.pointsKrw > 0 ||
+      !choice.conditions.combinations?.length) &&
+    combinationOf(choice, pick) === null &&
+    pointsCap(choice, pick) === null
+  );
 }
 
 /** 고른 조합의 주문 합계다. 읽지 않았거나 함께 쓸 수 없으면 없다. 준비만 맡긴 일은 결제수단을 고르지 않아 주문서의 합계를 쓴다 */

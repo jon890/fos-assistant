@@ -32,6 +32,7 @@ export {
   combinationOf,
   shownTotal,
   totalOf,
+  unread,
   type ChoicePick,
 } from "./last-choice/combination.ts";
 export {
@@ -45,7 +46,6 @@ export {
   commitBlocked,
   commitLabel,
   pointsOver,
-  unread,
 } from "./last-choice/commit.ts";
 export { won } from "./last-choice/won.ts";
 export { safeLastChoice } from "./last-choice/read-choice.ts";
