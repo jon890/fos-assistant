@@ -7,6 +7,7 @@ import { BrowserWindows } from "./windows.ts";
 import { BLANK, DeadlineExceeded } from "./operations.ts";
 import { allowSite, ScreenFailure, type SiteRules } from "./sites.ts";
 import { FRAME, readScreen } from "./screenshot.ts";
+import { MAX_WHOLE_TEXT } from "./read-values.ts";
 import { isTextPlace, type TextPage, TextPages } from "./text-pages.ts";
 import { firstDocument, checkedDocument } from "./document.ts";
 import {
@@ -871,7 +872,7 @@ export class ScreenService {
               signal,
               op === "screen.read" && body.purchaseAssigned === true,
               find as string | undefined,
-              op === "screen.read",
+              op === "screen.read" ? MAX_WHOLE_TEXT : undefined,
             ),
           );
           if ("page" in result)

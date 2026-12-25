@@ -56,7 +56,7 @@ const readPage = (
   if (!command?.op || command.op === "read") parts.watchPasswords();
   const purchaseAssigned = command?.purchaseAssigned === true;
   // 이어 읽을 글까지 모두 달라고 했으면 나누기 전의 글을 준다(text-pages.ts)
-  const maxText = command?.whole ? limits.MAX_WHOLE_TEXT : limits.MAX_TEXT;
+  const maxText = command?.maxText ?? limits.MAX_TEXT;
   const MAX_ELEMENTS = limits.MAX_ELEMENTS;
   const MAX_HUMAN_EXTRA = limits.MAX_HUMAN_EXTRA;
   const MAX_PAYMENT_EXTRA = limits.MAX_PAYMENT_EXTRA;

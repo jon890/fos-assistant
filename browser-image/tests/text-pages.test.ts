@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chromium } from "playwright-core";
-import { limits } from "../service/read-values.ts";
+import { limits, MAX_WHOLE_TEXT } from "../service/read-values.ts";
 import { readScreen } from "../service/screenshot.ts";
 import { type TextPage, TextPages } from "../service/text-pages.ts";
 import { RULES } from "./dialog-desk.ts";
@@ -207,7 +207,7 @@ test(
           new AbortController().signal,
           false,
           undefined,
-          split,
+          split ? MAX_WHOLE_TEXT : undefined,
         );
         const value = (result as unknown as { page: TextPage }).page;
         if (split) pages.split("T1", value, place);
