@@ -719,10 +719,10 @@ test("단계가 붙은 부탁의 안내는 Java 원본과 같은 첫 줄과 끝 
   assert.equal(withoutTaskStepsGuide(MEMORY_BODY), MEMORY_BODY);
 });
 
-test("작업 보드 구역 제목은 Java 원본과 같고, 되돌리는 답에서는 날짜 줄을 뺀 뒤 끝의 그 구역만 빠진다", () => {
+test("작업 보드 구역 제목은 서버 원본과 같고, 되돌리는 답에서는 날짜 줄을 뺀 뒤 끝의 그 구역만 빠진다", () => {
   const source = readFileSync(
     new URL(
-      "../../../backend/core/src/main/java/com/bifos/assistant/worktree/application/WorkTreeSection.java",
+      "../../../backend/core/src/main/java/com/bifos/assistant/worktree/application/WorkTreeSection.kt",
       import.meta.url,
     ),
     "utf8",

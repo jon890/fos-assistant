@@ -16,7 +16,7 @@ covers: `docs/features/agent/work-tree/spec.md`, `backend/core/src/main/java/com
 
 처음 볼 곳은 이렇다.
 
-- 조립: `backend/core/src/main/java/com/bifos/assistant/worktree/application/WorkTreeService.java`, 열 판정은 같은 폴더의 `WorkTreeItems.java`, 매 실행 구역은 `WorkTreeSection.java`
+- 조립: `backend/core/src/main/java/com/bifos/assistant/worktree/application/WorkTreeService.kt`, 열 판정은 같은 파일의 `WorkTreeItems`, 매 실행 구역과 조회 도구의 응답은 `WorkTreeSection.kt`
 - 비서의 조회 도구: `backend/core/src/main/java/com/bifos/assistant/mcp/tool/worktree/application/McpWorkTreeTools.java`
 - 보드 화면: `web/src/components/todo/work-board.tsx`, 실행하지 못한 승인은 `web/src/components/chat/unexecuted-approval.tsx` 와 `web/src/components/chat/use-approval-retry.ts`
 

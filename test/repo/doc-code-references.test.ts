@@ -410,7 +410,8 @@ function codeIndex(): CodeIndex {
       continue;
     const text = read(file);
     for (const word of text.match(/[A-Za-z_$][\w$]*/g) ?? []) words.add(word);
-    const isJava = file.endsWith(".java");
+    // Kotlin 도 class, interface 선언과 Spring 주석의 모양이 Java 와 같다.
+    const isJava = /\.(?:java|kt)$/.test(file);
     if (isJava || /\.(?:tsx?|mjs)$/.test(file)) {
       const declaration = isJava
         ? /\b(?:class|record|interface|enum)\s+([A-Z][\w$]*)/g
