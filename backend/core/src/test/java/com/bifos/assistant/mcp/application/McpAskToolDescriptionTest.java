@@ -15,7 +15,7 @@ class McpAskToolDescriptionTest {
     @Test
     @DisplayName("맡긴 지시가 답 전에 정하지 말라고 해도 권장을 꼭 두고, 근거가 없으면 한쪽을 권장하며 그렇다고 이유에 쓰라고 안내한다")
     void recommendedIsSuggestionNotDecision() {
-        String description = String.valueOf(McpAskTool.definition().get("description"));
+        String description = McpAskTool.declaration().description();
 
         assertThat(description).contains(
             "선택지가 있으면 권장을 꼭 둔다",
@@ -27,7 +27,7 @@ class McpAskToolDescriptionTest {
     @Test
     @DisplayName("한 번만 부르라는 말은 질문이 올라가는 호출에만 걸고, 모양 때문에 거절되면 고쳐 다시 부르라고 안내한다")
     void retriesAfterShapeRefusal() {
-        String description = String.valueOf(McpAskTool.definition().get("description"));
+        String description = McpAskTool.declaration().description();
 
         assertThat(description)
             .contains("질문이 올라가는 호출은 한 실행에 한 번이다", "모양 때문에 거절되면 적힌 칸을 고쳐 다시 부른다")
@@ -38,7 +38,7 @@ class McpAskToolDescriptionTest {
     @Test
     @DisplayName("고를 카드를 띄웠으면 고르기와 진행 확인은 그 카드가 받으므로 카드에 보인 것을 또 묻지 말라고 안내한다")
     void doesNotRepeatCardChoice() {
-        assertThat(String.valueOf(McpAskTool.definition().get("description")))
+        assertThat(McpAskTool.declaration().description())
             .contains("고르기와 진행 확인은 그 카드가 받는다", "카드에 보인 것을 이 도구로 또 묻지 않고, 카드에 없는 것만 묻는다");
     }
 }

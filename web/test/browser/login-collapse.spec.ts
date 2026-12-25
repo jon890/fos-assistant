@@ -237,13 +237,13 @@ test("로그인 카드는 보낸 즉시 한 줄로 접히고 서버가 바꾼 �
 test("사이트가 거부하거나 제출이 겹친 로그인 카드는 까닭과 다음 단추를 보이고 넣은 값을 지킨다 @both", async ({
   page,
 }, testInfo) => {
-  await test.step("사이트 거부 카드는 사이트 문구와 확인 안 됨 저장 안내, 큰 「화면에서 직접 로그인할게요」, 「다시 해 보기」, 「그만할래요」 를 보이고, 첫 단추는 원격 화면을 연다", async () => {
+  await test.step("사이트 거부 카드는 사이트 문구와 닫힐 때 저장한다는 안내, 큰 「화면에서 직접 로그인할게요」, 「다시 해 보기」, 「그만할래요」 를 보이고, 첫 단추는 원격 화면을 연다", async () => {
     const { card, calls, closes } = await loginCard(page, [REJECTED]);
     await expect(card.getByTestId("login-card-text")).toHaveText(
       "coupang.com 사이트가 로그인을 받지 않았어요: 데이터 요청에 실패 하였습니다.",
     );
     await expect(card).toContainText(
-      "아이디와 비밀번호는 저장해 두었어요(확인 안 됨).",
+      "카드를 닫으면 아이디와 비밀번호를 저장해 둘게요(확인 안 됨).",
     );
     // 칸으로 돌아가지 않는다(스펙 DECISION107)
     await expect(card.getByRole("textbox")).toHaveCount(0);
@@ -281,7 +281,7 @@ test("사이트가 거부하거나 제출이 겹친 로그인 카드는 까닭�
       },
     );
     // 저장하지 않았으면 확인 안 됨 안내가 없다
-    await expect(card).not.toContainText("저장해 두었어요");
+    await expect(card).not.toContainText("저장해 둘게요");
     await card.getByRole("button", { name: "다시 해 보기" }).click();
     await expect(card.getByTestId("login-card-working")).toContainText(LINE);
     release();

@@ -11,7 +11,7 @@
 | REQ3 | 연결 카드 응답과 연결 응답의 `secretCopied`. 비밀 칸과 단추 연결의 유무는 지금 있는 칸(`fields`, `oauth`)으로 안다 |
 | REQ4 | 카탈로그 응답이 이미 주는 도구의 위험도와 `guarded` 로 화면이 묶는다 |
 | REQ5 | `GET /api/v1/use-cases` 와 목록 카드의 예시 컴포넌트를 다시 쓴다 |
-| REQ6 | 연결 응답의 상태, 바인딩, `auth.reconnectRequired`, `attachment` 로 화면이 정한다. 첫 설치 호출이 실패해 멈춘 바인딩은 `installStalled` 로, 확인만 실패해 멈춘 바인딩은 `preparing` 이 거짓인 것으로 안다. `attachment` 의 실패 기록은 Control Plane 을 다시 띄우면 사라지지만 이 칸은 바인딩에서 셈하므로 남는다 |
+| REQ6 | 연결 응답의 상태, 바인딩, `auth.reconnectRequired`, `attachment` 로 화면이 정한다. 첫 설치 호출이 실패해 멈췄고 서버가 다시 할 예정이 아닌 바인딩은 `installStalled` 로, 확인만 실패해 멈춘 바인딩은 `preparing` 이 거짓인 것으로 안다. `attachment` 의 실패 기록은 Control Plane 을 다시 띄우면 사라지지만 이 칸은 바인딩에서 셈하므로 남는다. 기본 비서의 바인딩은 다시 띄우면 처음부터 다시 붙여 보므로 준비하는 중으로 돌아간다 |
 | REQ7, REQ8 | 화면만 바꾼다 |
 | REQ9 | `AgentCapabilities.detachedConnectors`. 지시문의 "맡길 수 있는 에이전트" 줄과 `agent_list` 의 `detached_connectors` 가 같은 값을 쓴다 |
 

@@ -61,6 +61,8 @@ public final class ChatDtos {
      * @param planWorkId 계획 카드의 「고칠게요」 로 보낸 글이면 그 계획의 일 번호. 아니면 null
      * @param card 카드 단추가 만든 이어 가기 글이면 참. 흐르는 보내기만 받는다. 화면이 저장한 말풍선을 그리지 않는 데만 쓴다
      * @param button 제안의 「시작하기」 처럼 단추가 대신 넣은 글이면 참. 흐르는 보내기만 받는다. 사용자가 직접 쓴 글로 세지 않는 데만 쓰고 권한을 늘리지 않는다
+     * @param originExecutionId 카드 글이면 그 카드의 실행 번호. 이어 간 답이 어느 부탁의 일인지와 바깥 서비스에 쓸 수 있는지 정하는 데 쓰고, 읽는 쪽이
+     * 요청자의 이 대화 실행인지 본다. 카드 글에 없거나 확인되지 않으면 이어 간 답은 바깥 서비스를 보기만 한다
      */
     public record SendMessageRequest(
         UUID conversationId,
@@ -72,7 +74,8 @@ public final class ChatDtos {
         @Size(max = 3) List<@NotNull @Valid PlanChoice> planChoices,
         Long planWorkId,
         Boolean card,
-        Boolean button) {
+        Boolean button,
+        Long originExecutionId) {
 
         public SendMessageRequest {
             attachmentIds = attachmentIds == null ? List.of() : attachmentIds;
@@ -91,13 +94,13 @@ public final class ChatDtos {
 
 
         public SendMessageRequest(UUID conversationId, String text, String agentCode, List<Long> attachmentIds) {
-            this(conversationId, text, agentCode, attachmentIds, null, null, null, null, null, null);
+            this(conversationId, text, agentCode, attachmentIds, null, null, null, null, null, null, null);
         }
 
 
         public SendMessageRequest(
             UUID conversationId, String text, String agentCode, List<Long> attachmentIds, String delegateTo) {
-            this(conversationId, text, agentCode, attachmentIds, delegateTo, null, null, null, null, null);
+            this(conversationId, text, agentCode, attachmentIds, delegateTo, null, null, null, null, null, null);
         }
 
 
@@ -248,6 +251,8 @@ public final class ChatDtos {
      * @param planWorkId 계획 카드의 「고칠게요」 로 보낸 글이면 그 계획의 일 번호. 아니면 null
      * @param card 카드 단추가 만든 이어 가기 글이면 참
      * @param button 제안의 「시작하기」 처럼 단추가 대신 넣은 글이면 참
+     * @param originExecutionId 카드 글이면 그 카드의 실행 번호. 이어 간 답이 어느 부탁의 일인지와 바깥 서비스에 쓸 수 있는지 정하는 데 쓰고, 읽는 쪽이
+     * 요청자의 이 대화 실행인지 본다. 카드 글에 없거나 확인되지 않으면 이어 간 답은 바깥 서비스를 보기만 한다
      */
     public record PendingMessageRequest(
         @NotBlank @Size(max = 8000) String text,
@@ -256,15 +261,16 @@ public final class ChatDtos {
         @Size(max = 3) List<@NotNull @Valid PlanChoice> planChoices,
         Long planWorkId,
         Boolean card,
-        Boolean button) {
+        Boolean button,
+        Long originExecutionId) {
 
         public PendingMessageRequest(String text) {
-            this(text, null, null, null, null, null, null);
+            this(text, null, null, null, null, null, null, null);
         }
 
 
         public PendingMessageRequest(String text, Boolean steer) {
-            this(text, steer, null, null, null, null, null);
+            this(text, steer, null, null, null, null, null, null);
         }
 
 

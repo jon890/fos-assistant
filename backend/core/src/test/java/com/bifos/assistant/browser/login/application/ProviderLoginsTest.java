@@ -1,7 +1,11 @@
 package com.bifos.assistant.browser.login.application;
 
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import com.bifos.assistant.browser.login.application.dto.LoginTab;
+import com.bifos.assistant.browser.login.domain.LoginForm;
+import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.application.BrowserWorkPages;
+import com.bifos.assistant.browser.login.application.port.LoginCardBlocks;
 import com.bifos.assistant.browser.login.application.port.LoginKeepRecords;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -41,10 +45,13 @@ import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
 import com.bifos.assistant.browser.login.application.dto.SavedLoginTarget;
 import com.bifos.assistant.browser.login.domain.JudgeSlot;
 import com.bifos.assistant.browser.login.domain.LoginJudgmentReader;
+import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.ReloginOrder;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import com.bifos.assistant.browser.login.domain.LoginJudgment.ValueSaving;
+import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
 import com.bifos.assistant.browser.login.infra.BrowserLoginSiteDisplayRepository;
 import com.bifos.assistant.browser.login.infra.BrowserSavedLoginRepository;
 import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
@@ -110,6 +117,8 @@ class ProviderLoginsTest {
     /** 판단 대역이 인증번호 요청 단추를 스스로 누를 단추로 답하는 계정 사이트 화면이다. */
     private static final String ACCOUNT_CODE = "https://accounts.momo-id.net/code";
     /** 판단 대역이 사이트 거부로 답하는 계정 사이트 화면이다. */
+    /** 원래 사이트가 낸 값을 받지 않은 화면이다. */
+    private static final String SITE_REJECTED = "https://www.shop.example.com/rejected";
     private static final String ACCOUNT_REJECTED = "https://accounts.momo-id.net/rejected";
     /** 누른 서비스도 원래 사이트도 아닌 주소다. 판단 대역이 주소 확인을 부탁하는 사람 할 일로 답한다. */
     private static final String WRONG_CHECK = "https://login.wrong-id.org/check";
@@ -137,6 +146,7 @@ class ProviderLoginsTest {
     private final FakeCdp cdp = new FakeCdp();
     private final BrowserLoginHold loginHold = new BrowserLoginHold();
     private final SavedLogins saved = mock(SavedLogins.class);
+    private final BrowserOwnership humans = mock(BrowserOwnership.class);
     private final LoginSubmitWatch watcher = mock(LoginSubmitWatch.class);
     /** 원격 화면의 제출 감지가 받은 값을 넘길 곳이다. */
     private volatile Consumer<LoginValues> captured;
@@ -152,6 +162,8 @@ class ProviderLoginsTest {
     private final List<String> savedUsernames = new ArrayList<>();
     /** 참이면 브라우저 서비스가 단추 누르기를 거절한다. 닫힌 탭 안의 단추처럼 화면에 보이지 않을 때다. */
     private volatile boolean refusePress;
+    /** 로그인 탭을 처음 주소로 다시 열지 못하게 한다. */
+    private volatile boolean reopenFails;
     /** 참이면 브라우저 서비스가 새 로그인 탭을 열지 못한다. */
     private volatile boolean openFails;
     /** 누르기를 거절한 뒤 로그인 탭이 바뀌는 화면이다. 없으면 그대로다. */
@@ -224,7 +236,6 @@ class ProviderLoginsTest {
         UserBrowser browser = UserBrowser.create(OWNER, "p7", Instant.parse("2026-12-03T00:00:00Z"));
         ReflectionTestUtils.setField(browser, "id", 11L);
         when(tabs.running(browser(OWNER))).thenReturn(Optional.of(new RunningBrowser(browser, CDP)));
-        BrowserOwnership humans = mock(BrowserOwnership.class);
         service.handler = this::serve;
         BrowserScreenLink screens = mock(BrowserScreenLink.class);
         when(screens.tabs(any())).thenAnswer(call -> new BrowserScreenLink.Done<>(new BrowserScreenLink.Tabs(null,
@@ -238,9 +249,9 @@ class ProviderLoginsTest {
         LoginScreens elements = new LoginScreens(driver, reads, service, loginHold);
         SavedLoginWorkLogs workLogs = mock(SavedLoginWorkLogs.class);
         when(workLogs.opening(any(), any(), anyString())).thenReturn(1L);
-        cards = new LoginCards(driver, saved, Clock.systemUTC());
+        cards = new LoginCards(driver, saved, JudgeDoubles.saving(saved), Clock.systemUTC(), mock(LoginCardBlocks.class));
         judgeClock.set(Instant.parse("2026-12-05T00:00:00Z"));
-        LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> {
+        LoginJudging judging = new LoginJudging(elements, JudgeDoubles.judge(run -> {
             judgeInputs.add(run.input());
             if (judged != null && !judged.url.contains("shop.example.com") && failedJudges.getAndUpdate(left -> Math.max(0, left - 1)) > 0) {
                 return Optional.empty();
@@ -254,8 +265,8 @@ class ProviderLoginsTest {
             return Optional.ofNullable(judged != null && judged.tab != null ? foldedAnswer(judged, run.input()) : judgeAnswer(judged));
         }), cards, JudgeDoubles.NOW, JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class), judgeClock);
         LoginFill loginFill = new LoginFill(driver, judging, reads, service);
-        SavedLoginFill fill = new SavedLoginFill(saved, driver, workLogs, elements, judging, loginFill, mock(LoginKeepRecords.class));
-        steps = new ProviderSteps(tabs, loginHold, new BrowserUsage(), driver, elements, fill, service, judging);
+        SavedLoginFill fill = new SavedLoginFill(saved, JudgeDoubles.saving(saved), driver, workLogs, elements, judging, loginFill, mock(LoginKeepRecords.class));
+        steps = new ProviderSteps(tabs, loginHold, new BrowserUsage(), driver, elements, fill, service, judging, humans);
         steps.timing(Duration.ofMillis(5), Duration.ofMillis(40), Duration.ofMillis(80), Duration.ofMillis(1500));
         logins = new BrowserLogins(driver, judging, loginFill, watcher, mock(LoginKeepRecords.class), cards, steps, Clock.systemUTC());
         when(watcher.watch(eq(browser(OWNER)), any(), any())).thenAnswer(call -> {
@@ -382,7 +393,7 @@ class ProviderLoginsTest {
         if (page.url.equals(ACCOUNT_CODE) || page.url.equals(WRONG_CODE)) {
             return "{\"login\": true, \"stage\": \"code\", \"code\": 0, \"codeRequests\": [1], \"buttons\": [{\"n\": 1, \"use\": \"continue\"}], \"auto\": 1}";
         }
-        if (page.url.equals(ACCOUNT_REJECTED)) {
+        if (page.url.equals(ACCOUNT_REJECTED) || page.url.equals(SITE_REJECTED)) {
             return "{\"login\": true, \"stage\": \"rejected\"}";
         }
         if (approval(page)) {
@@ -438,6 +449,12 @@ class ProviderLoginsTest {
             case READ -> served(tab, request.containsKey("site"));
             case OPEN -> openFails ? null : Map.of("tabId", cdp.create(CDP, "about:blank").id());
             case REOPEN -> {
+                if (reopenFails) {
+                    // 실제 드라이버는 요청이 실패해도 그 탭의 화면을 본다. 주소를 열지 못해 빈 화면에 멈춘 탭이다
+                    pages.put(tab, page("about:blank", List.of(), List.of()));
+                    replaceTarget(tab, "about:blank");
+                    throw new BrowserLoginLink.Refused("page_changed");
+                }
                 Page now = pages.get(tab);
                 Page from = now == null || now.url.startsWith("about:") ? pages.get("STUCK") : now;
                 String url = movedLogin != null ? movedLogin : String.valueOf(request.get("url"));
@@ -798,6 +815,74 @@ class ProviderLoginsTest {
         assertThat(state.step()).isEqualTo(LoginStep.REJECTED);
         assertThat(state.provider().site()).isEqualTo("wrong-id.org");
         assertThat(judgeInputs.getLast()).as("다시 한 판단에도 값을 냈다고 알린다").contains("\"submitted\":true");
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("간편 로그인 카드가 열린 채 사람이 직접 할게요 로 가져간 제공자 값 칸은 돌려준 뒤에도 새로 열지 않고, 가져가지 않았으면 새로 열어 카드가 값을 받는다")
+    void screenTakenByPersonIsNotReopened(boolean taken) {
+        failedJudges.set(100);
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        failedJudges.set(0);
+        when(humans.taken(OWNER)).thenReturn(taken);
+        // 앞의 실패 횟수와 무관하게 새 화면으로 다시 판단하게 한다
+        pages.put(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password", "code"), List.of()));
+        card();
+        card();
+        when(humans.taken(OWNER)).thenReturn(false);
+        card();
+        LoginCardState state = card();
+
+        assertThat(service.requests(Action.REOPEN).stream().anyMatch(request -> POPUP.equals(request.get("tabId")))).isEqualTo(!taken);
+        assertThat(state.fields().contains("password")).isEqualTo(!taken);
+        assertThat(state.provider().site()).isEqualTo("momo-id.net");
+        if (taken) {
+            assertThat(state.screen()).as("이어 할 화면을 연다").isEqualTo(LoginCardState.PRIMARY);
+        }
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("간편 로그인 단추를 누른 뒤 사람이 다른 원격 화면에서 입력한 제공자 창은 카드 읽기가 새로 열지 않고, 누르기 전의 입력뿐이면 새로 연다")
+    void windowTypedOnOtherScreenIsNotReopened(boolean typedAfter) {
+        Instant before = Instant.parse("2026-12-25T00:00:00Z");
+        when(humans.lastHumanInput(OWNER)).thenReturn(Optional.of(before));
+        failedJudges.set(100);
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        failedJudges.set(0);
+        if (typedAfter) {
+            when(humans.lastHumanInput(OWNER)).thenReturn(Optional.of(before.plusSeconds(5)));
+        }
+        // 앞의 실패 횟수와 무관하게 새 화면으로 다시 판단하게 한다
+        pages.put(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password", "code"), List.of()));
+        card();
+        LoginCardState state = card();
+
+        assertThat(service.requests(Action.REOPEN).stream().anyMatch(request -> POPUP.equals(request.get("tabId")))).isEqualTo(!typedAfter);
+        assertThat(state.fields().contains("password")).isEqualTo(!typedAfter);
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("글 없이 돌아온 값의 결과를 모르는 동안 사람이 브라우저를 가져가면 로그인이 끝나도 그 값을 저장하지 않고, 가져가지 않았으면 저장한다")
+    void returnedValuesAreRefusedWhenPersonTakesBrowser(boolean taken) {
+        LoginEntry entry = new LoginEntry(browser(OWNER), Instant.parse("2026-12-25T00:00:00Z"));
+        entry.site = "example.com";
+        entry.tab = new LoginTab(LOGIN_TAB, "www.shop.example.com", () -> {
+        }, SITE_LOGIN);
+        entry.submitted(JudgeDoubles.sent("example.com", "www.shop.example.com", USER, SECRET, Instant.parse("2026-12-25T00:00:00Z")));
+        entry.returnedInPlace();
+        entry.screenInput = Optional::empty;
+        when(humans.taken(OWNER)).thenReturn(taken);
+
+        steps.settle(entry, new Judged(LoginStep.UNKNOWN, null, LoginForm.Progress.FRESH));
+
+        assertThat(entry.finishedWith()).hasSize(taken ? 0 : 1);
     }
 
 
@@ -1356,6 +1441,45 @@ class ProviderLoginsTest {
     }
 
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("비밀번호가 틀려 아이디 칸으로 돌아온 화면에 같은 아이디만 다시 내고 비밀번호 없이 끝나면, 간편 로그인 계정이든 원래 사이트든 틀린 비밀번호를 저장하지 않고 전에 저장한 값을 덮지 않는다")
+    void wrongPasswordIsNotKeptBySameUsername(boolean account) {
+        StoredLogins stored = StoredLogins.behind(saved, Clock.systemUTC());
+        String site = account ? "momo-id.net" : "example.com";
+        stored.savedElsewhere(OWNER, site, account ? "accounts.momo-id.net" : "www.shop.example.com", USER, "right-secret");
+        String tab = account ? POPUP : LOGIN_TAB;
+        if (account) {
+            onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+            choose(LABEL);
+        } else {
+            card();
+        }
+        onFormSubmit = () -> pages.put(tab, page(account ? ACCOUNT_LOGIN : SITE_LOGIN, List.of("username"), List.of()));
+        CardFollows.unfold(logins, OWNER, KEY, logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET), 41L));
+        assertThat(card().fields()).containsExactly("username");
+        String waiting = account ? "https://accounts.momo-id.net/approve" : SITE_LINK;
+        onFormSubmit = () -> {
+            pages.put(tab, page(waiting, List.of(), List.of()));
+            replaceTarget(tab, waiting);
+        };
+        assertThat(CardFollows.unfold(logins, OWNER, KEY, logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER), 41L)).step())
+            .isEqualTo(LoginStep.HUMAN);
+
+        if (account) {
+            closePopup(POPUP);
+        }
+        loginTabReturns();
+        card();
+
+        assertThat(card().step()).isEqualTo(LoginStep.DONE);
+        assertThat(stored.password(site)).isEqualTo("right-secret");
+        assertThat(stored.row(site).status()).isEqualTo(SavedLoginStatus.READY);
+        verify(saved, never()).save(eq(OWNER), any(), any(), any(), any());
+        verify(saved, never()).saveUnfinished(eq(OWNER), any(), any(), any(), any());
+    }
+
+
     @Test
     @DisplayName("제공자의 저장값을 넣은 뒤 다른 도메인을 거쳐 로그인이 끝나면, 저장값이 확인됐다는 기록을 값을 넣은 제공자 줄에 한 번만 남긴다")
     void savedValuesAreConfirmedOnceOnFilledSite() {
@@ -1592,6 +1716,91 @@ class ProviderLoginsTest {
         assertThat(done.step()).isEqualTo(LoginStep.DONE);
         assertThat(typed).containsExactly(POPUP + ":" + USER, POPUP + ":" + SECRET, LOGIN_TAB + ":site-user", LOGIN_TAB + ":site-secret");
         assertThat(savedSites).containsExactly("momo-id.net@accounts.momo-id.net", "example.com@www.shop.example.com");
+    }
+
+
+    @Test
+    @DisplayName("간편 로그인을 고른 뒤 원래 사이트의 아이디와 비밀번호로 마치면, 그 사이트 줄에는 확인된 값과 사이트 자체 아이디 방식이 남고 간편 로그인 방식을 기록하지 않는다")
+    void siteCredentialsAfterProviderRecordSiteMethod() {
+        StoredLogins stored = StoredLogins.behind(saved, Clock.systemUTC());
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        onFormSubmit = () -> {
+            closePopup(POPUP);
+            pages.put(LOGIN_TAB, page(SITE_LOGIN, List.of("username", "password"), List.of()));
+        };
+        CardFollows.unfold(logins, OWNER, KEY, logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET)));
+        onFormSubmit = this::loginTabReturns;
+        Instant before = Instant.now();
+
+        assertThat(CardFollows.unfold(logins, OWNER, KEY,
+            logins.submit(browser(OWNER), KEY, "STUCK", values("username", "site-user", "password", "site-secret"))).step()).isEqualTo(LoginStep.DONE);
+
+        assertThat(stored.password("example.com")).isEqualTo("site-secret");
+        assertThat(stored.row("example.com").status()).isEqualTo(SavedLoginStatus.READY);
+        assertThat(stored.row("example.com").savedAt()).isAfterOrEqualTo(before);
+        assertThat(stored.method("example.com")).isEqualTo(LoginMethod.Kind.SITE);
+        assertThat(stored.password("momo-id.net")).isEqualTo(SECRET);
+        verify(saved, never()).rememberProvider(any(), any(), any(), any());
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("거부된 사이트 값을 쥔 채 간편 로그인으로 끝나면, 사람이 골랐든 웹이 기억한 방식을 저절로 눌렀든 값은 확인 안 됨으로 남고 방식은 간편 로그인이다")
+    void unfinishedValuesKeepProviderMethod(boolean pressedByWeb) {
+        StoredLogins stored = StoredLogins.behind(saved, Clock.systemUTC());
+        LoginMethod.Option momo = new LoginMethod.Option("모모", LABEL, "momo-id.net");
+        stored.real.rememberProvider(OWNER, "example.com", "www.shop.example.com",
+            LoginMethod.provider(momo.label(), momo.name(), momo.site(), List.of(momo)).confirmedByUser());
+        popupReturnedToSite();
+        LoginEntry entry = logins.entry(browser(OWNER), KEY).orElseThrow();
+        if (pressedByWeb) {
+            ProviderStage chosen = entry.provider;
+            entry.provider = new ProviderStage(momo, chosen.options, chosen.pressOrigin, false);
+            entry.provider.account = chosen.account;
+            entry.provider.accountSite = chosen.accountSite;
+            entry.provider.returned = chosen.returned;
+            entry.provider.current = chosen.current;
+        }
+        entry.noteValueSaving("www.shop.example.com", LoginJudgment.notLogin().withValueSaving(ValueSaving.ALLOWED));
+        entry.keepUnfinished(JudgeDoubles.sent("example.com", "www.shop.example.com", USER, SECRET, Instant.now()));
+
+        closePopup(POPUP);
+        loginTabReturns();
+        assertThat(card().step()).isEqualTo(LoginStep.DONE);
+
+        assertThat(stored.password("example.com")).isEqualTo(SECRET);
+        assertThat(stored.row("example.com").status()).isEqualTo(SavedLoginStatus.UNVERIFIED);
+        assertThat(stored.method("example.com")).isEqualTo(LoginMethod.Kind.PROVIDER);
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("원래 사이트에 낸 값이 거부된 뒤 「다시 해 보기」 로 연 화면에 칸이 없어 간편 로그인을 고르고 계정 화면이 휴대폰 승인이든 새로 연 값 칸이든 계정 값을 치지 않고 끝나면, 앞서 낸 값은 확인된 값이 되지 않고 방식은 간편 로그인으로 남는다")
+    void earlierSiteValuesDoNotFinishProviderLogin(boolean fields) {
+        StoredLogins stored = StoredLogins.behind(saved, Clock.systemUTC());
+        onFormSubmit = () -> {
+            pages.put(LOGIN_TAB, page(SITE_REJECTED, List.of(), List.of(LABEL)));
+            replaceTarget(LOGIN_TAB, SITE_REJECTED);
+        };
+        card();
+        LoginCardState sent = CardFollows.unfold(logins, OWNER, KEY,
+            logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET), 41L));
+        assertThat(sent.step()).isEqualTo(LoginStep.REJECTED);
+        CardFollows.unfold(logins, OWNER, KEY, approvals.retry(browser(OWNER), KEY, "STUCK"));
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, fields ? List.of("username", "password") : List.of(), List.of()));
+        assertThat(choose(LABEL).step()).isEqualTo(fields ? LoginStep.CREDENTIALS : LoginStep.HUMAN);
+
+        closePopup(POPUP);
+        loginTabReturns();
+        assertThat(card().step()).isEqualTo(LoginStep.DONE);
+
+        verify(saved, never()).save(any(), any(), any(), any(), eq(SavedLoginStatus.READY));
+        assertThat(stored.method("example.com")).isEqualTo(LoginMethod.Kind.PROVIDER);
+        assertThat(stored.password("example.com")).isEqualTo(SECRET);
+        assertThat(stored.row("example.com").status()).isEqualTo(SavedLoginStatus.UNVERIFIED);
     }
 
 
@@ -1868,6 +2077,43 @@ class ProviderLoginsTest {
         card();
 
         assertThat(providerClicks.get() - before).isEqualTo(1);
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("계정 사이트가 거부한 값은 「다시 해 보기」 가 옛 저장값 대신 새 계정 창에 다시 넣고, 끝나면 확인된 값으로, 답을 받기 전에 닫히면 확인 안 됨으로 계정 사이트 줄에 한 번 저장한다")
+    void retryRefillsRejectedAccountValues(boolean finishes) {
+        when(saved.savesFor(eq(OWNER), anyString())).thenReturn(true);
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        onFormSubmit = () -> {
+            pages.put(POPUP, page(ACCOUNT_REJECTED, List.of("username", "password"), List.of()));
+            replaceTarget(POPUP, ACCOUNT_REJECTED);
+        };
+        assertThat(CardFollows.unfold(logins, OWNER, KEY,
+            logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET), 41L)).step()).isEqualTo(LoginStep.REJECTED);
+        when(saved.available()).thenReturn(true);
+        when(saved.target(OWNER, "momo-id.net")).thenReturn(Optional.of(new SavedLoginTarget("accounts.momo-id.net", 0, null)));
+        onProviderPress = () -> openPopup("POP2", page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        onFormSubmit = finishes ? () -> {
+            closePopup("POP2");
+            loginTabReturns();
+        } : () -> {
+            pages.put("POP2", page(ACCOUNT_CODE, List.of("code"), List.of()));
+            replaceTarget("POP2", ACCOUNT_CODE);
+        };
+
+        LoginCardState card = CardFollows.unfold(logins, OWNER, KEY, approvals.retry(browser(OWNER), KEY, "STUCK"));
+
+        assertThat(typed).contains("POP2:" + USER, "POP2:" + SECRET);
+        verify(saved, never()).open(anyLong(), anyString(), any());
+        assertThat(card.step() == LoginStep.DONE).isEqualTo(finishes);
+        logins.end(KEY, false);
+        assertThat(savedPasswords).containsOnly(Map.entry("momo-id.net", SECRET));
+        verify(saved).save(eq(OWNER), eq("momo-id.net"), eq("accounts.momo-id.net"), any(),
+            eq(finishes ? SavedLoginStatus.READY : SavedLoginStatus.UNVERIFIED));
+        assertThat(savedSites).hasSize(1);
     }
 
 
@@ -2397,6 +2643,70 @@ class ProviderLoginsTest {
     }
 
 
+    @ParameterizedTest
+    @CsvSource({"REOPEN, false", "MISSING, false", "PRESS, false", "REOPEN, true", "MISSING, true", "PRESS, true"})
+    @DisplayName("승인 대기에서 다시 요청했는데 로그인 탭을 다시 열지 못하거나, 같은 글의 단추가 없거나, 단추 누르기가 실패해도 카드로 낸 계정 값은 카드가 닫힌 뒤 확인 안 됨으로 저장하고, 금융 서비스 계정이면 저장하지 않는다")
+    void failedProviderRetryKeepsAccountValues(String failure, boolean financial) {
+        StoredLogins stored = StoredLogins.behind(saved, Clock.systemUTC());
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        onFormSubmit = () -> pages.put(POPUP, page(ACCOUNT_LOGIN, List.of(), List.of()));
+        assertThat(CardFollows.unfold(logins, OWNER, KEY,
+            logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET), 41L)).step()).isEqualTo(LoginStep.HUMAN);
+        assertThat(logins.view(browser(OWNER), KEY, "STUCK").approval()).isNotNull();
+        if (financial) {
+            logins.entry(browser(OWNER), KEY).orElseThrow().saving.never("momo-id.net");
+        }
+        long presses = providerPresses();
+        switch (failure) {
+            case "REOPEN" -> reopenFails = true;
+            case "MISSING" -> pages.put(LOGIN_TAB, page(SITE_LOGIN, List.of("username", "password"), List.of("Continue with Zeta")));
+            default -> refusePress = true;
+        }
+
+        approvals.retry(browser(OWNER), KEY, "STUCK");
+
+        assertThat(providerPresses() - presses).isEqualTo(failure.equals("PRESS") ? 1 : 0);
+        assertThat(stored.row("momo-id.net")).as("도중에는 저장하지 않는다").isNull();
+        logins.end(KEY, false);
+        if (financial) {
+            assertThat(stored.row("momo-id.net")).isNull();
+        } else {
+            assertThat(stored.password("momo-id.net")).isEqualTo(SECRET);
+            assertThat(stored.row("momo-id.net").status()).isEqualTo(SavedLoginStatus.UNVERIFIED);
+        }
+    }
+
+
+    @Test
+    @DisplayName("승인 대기에서 다시 요청해 서버가 다시 넣은 계정 값이 통과하면, 확인된 값으로 저장하고 확인 안 됨으로 저장하려던 사본은 버린다")
+    void passedProviderRetryDropsUnverifiedCopy() {
+        StoredLogins stored = StoredLogins.behind(saved, Clock.systemUTC());
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        onFormSubmit = () -> pages.put(POPUP, page(ACCOUNT_LOGIN, List.of(), List.of()));
+        CardFollows.unfold(logins, OWNER, KEY, logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET), 41L));
+        assertThat(logins.view(browser(OWNER), KEY, "STUCK").approval()).isNotNull();
+        onProviderPress = () -> openPopup("POP2", page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        LoginEntry entry = logins.entry(browser(OWNER), KEY).orElseThrow();
+        List<Integer> copies = new ArrayList<>();
+        onFormSubmit = () -> {
+            copies.add(entry.unfinished().size());
+            closePopup("POP2");
+            loginTabReturns();
+        };
+
+        CardFollows.unfold(logins, OWNER, KEY, approvals.retry(browser(OWNER), KEY, "STUCK"));
+
+        assertThat(copies).as("다시 넣어 낼 때까지는 사본을 쥔다").containsExactly(1);
+        assertThat(typed).contains("POP2:" + USER, "POP2:" + SECRET);
+        assertThat(card().step()).isEqualTo(LoginStep.DONE);
+        assertThat(entry.unfinished()).isEmpty();
+        assertThat(stored.password("momo-id.net")).isEqualTo(SECRET);
+        assertThat(stored.row("momo-id.net").status()).isEqualTo(SavedLoginStatus.READY);
+    }
+
+
     @Test
     @DisplayName("계정 탭이 같은 계정 사이트의 다른 인증 호스트로 옮겨 가도 카드 읽기는 끝으로 보지 않고 팝업을 닫지 않는다")
     void accountSubdomainIsNotDone() {
@@ -2657,7 +2967,7 @@ class ProviderLoginsTest {
         logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET), 41L);
         assertThat(typed).isEmpty();
         assertThat(savedSites).isEmpty();
-        assertThat(entry.password).isNull();
+        assertThat(entry.current).isNull();
     }
 
 
@@ -2724,12 +3034,11 @@ class ProviderLoginsTest {
     void rejectionKeepsProviderCandidate() {
         popupReturnedToSite();
         LoginEntry entry = logins.entry(browser(OWNER), KEY).orElseThrow();
-        Instant received = entry.valuesAt;
-        cards.holdFor(entry, entry.workingSite(), entry.working().loginHost());
-        entry.usePassword("wrong".getBytes(StandardCharsets.UTF_8));
-        cards.saveRejected(entry);
-        assertThat(entry.password).isNull();
-        assertThat(entry.valuesAt).isEqualTo(received).isNotNull();
+        Instant received = entry.provider.row("momo-id.net").login.at();
+        entry.submitted(JudgeDoubles.sent(entry.workingSite(), entry.working().loginHost(), null, "wrong", received.plusSeconds(60)));
+        cards.keepRejected(entry);
+        assertThat(entry.current).isNull();
+        assertThat(entry.provider.row("momo-id.net").login.at()).isEqualTo(received);
         assertThat(savedSites).isEmpty();
         cards.save(entry);
         assertThat(savedPasswords).containsOnlyKeys("momo-id.net").containsEntry("momo-id.net", SECRET);
@@ -2750,7 +3059,7 @@ class ProviderLoginsTest {
         assertThat(ProviderSteps.seen(entry, LOGIN_TAB, result)).isTrue();
         verify(watcher).watch(eq(browser(OWNER)), argThat(tab -> LOGIN_TAB.equals(tab.tab()) && "www.shop.example.com".equals(tab.loginHost())), any());
         captured.accept(values("username", USER, "password", SECRET));
-        assertThat(entry.captured.get().site()).isEqualTo("example.com");
+        assertThat(entry.captured.get().login().site()).isEqualTo("example.com");
         entry.wipe();
     }
 

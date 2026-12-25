@@ -43,7 +43,7 @@ PR1 은 웹만 바꾼다. Control Plane, fos-ctx, 플러그인과 넘기기 계�
 
 `SidePanelTarget` 에 `{ kind: "handoff"; handoff: Handoff }` 를 더한다. 작업 과정, 결과물과 같은 상태 하나를 쓰므로 새 카드가 다른 패널을 갈아 쓰고(REQ2), 닫히면 자리가 빈다(DECISION21). Esc 로 패널을 닫는 지금 처리도 그대로 받는다. 넓은 화면(`aside`)에서는 화면에 글자를 넣는 칸이 Esc 를 원격 페이지로 보내며 `preventDefault` 하므로 `window` 의 처리기가 멈춘다. 좁은 화면의 `Sheet`(radix Dialog)는 Esc 를 먼저 받으므로 `SheetContent` 의 `onEscapeKeyDown` 에서, Esc 가 화면 글자 칸이나 크게 보기 중인 화면 안에서 났으면 `preventDefault` 해 시트를 닫지 않는다.
 
-`BrowserScreen` 에 넘기는 `onOpen`, `onTabs`, `onReopen` 은 렌더마다 바뀌면 안 된다. 대화 화면은 답 조각마다 다시 그려지고 `useScreenStream` 의 연결 effect 가 `onOpen` 을 의존 목록에 두기 때문이다. `onOpen` 은 모듈 상수(패널은 브라우저 상태를 다시 읽을 것이 없다), `onTabs` 는 `useScreenStream` 안에서 ref 로 읽어 의존 목록에 넣지 않고, `onReopen` 은 단추의 누름 처리에만 쓰여 effect 에 닿지 않는다(rule-69).
+`BrowserScreen` 에 넘기는 `onOpen`, `onTabs`, `onReopen` 은 렌더마다 바뀌면 안 된다. 대화 화면은 답 조각마다 다시 그려지고 `useScreenStream` 의 연결 effect 가 `onOpen` 을 의존 목록에 두기 때문이다. `onOpen` 은 모듈 상수(패널은 브라우저 상태를 다시 읽을 것이 없다), `onTabs` 는 `useScreenStream` 안에서 ref 로 읽어 의존 목록에 넣지 않고, `onReopen` 은 단추의 누름 처리에만 쓰여 effect 에 닿지 않는다(rule-61).
 
 `HandoffPanel` 은 `key` 를 넘기기 번호로 두어 넘기기가 바뀌거나 다시 열 때 `BrowserScreen` 과 주소 기준을 새로 만든다(스펙 DECISION19 의 「drawer 를 열 때 기준을 잡는다」). 다른 창에 밀린 뒤의 「다시 열기」 는 `onReopen` 으로 패널 안의 `BrowserScreen` 만 `key` 를 올려 새로 만든다. 그래서 다시 열어도 첫 `tabs` 사건에서 넘긴 탭으로 옮기고(REQ1 의 「그 카드의 탭」), 주소 기준은 패널이 들고 있어 그대로다.
 

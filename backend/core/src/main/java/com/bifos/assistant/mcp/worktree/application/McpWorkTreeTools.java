@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.worktree.application;
 
+import com.bifos.assistant.mcp.application.dto.McpToolDeclaration;
+import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.shared.util.RunRetryBudget;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
@@ -83,9 +85,9 @@ public class McpWorkTreeTools {
     }
 
 
-    public List<Map<String, Object>> definitions() {
+    public List<McpToolDeclaration> declarations() {
         return List.of(
-            definition(LIST,
+            declaration(LIST, "List or search work items on the user work tree board.", Set.of(McpToolRule.RETRYABLE),
                 "요청자의 작업 보드(맡긴 일, 할 일, 승인할 일, 로그인할 일, 답할 질문)를 찾는다. 진행을 물으면 먼저 지시의 「지금 맡았거나 챙기는 일」 을 보고, "
                     + "거기 없는 끝난 일이나 넘친 작업이 필요할 때 부른다. column 은 waiting(사람 차례), running(진행 중), finished(끝남) 가운데 하나이고 "
                     + "없으면 모두다. query 는 제목에 든 글이다. from, to(YYYY-MM-DD)는 끝난 작업의 범위이고 기본은 오늘까지 14일, 한 번에 31일까지다. "
@@ -97,7 +99,7 @@ public class McpWorkTreeTools {
                     "from", Map.of("type", "string"),
                     "to", Map.of("type", "string")),
                 List.of()),
-            definition(READ,
+            declaration(READ, "Read one work tree item with its steps, results, and linked notes.", Set.of(McpToolRule.RETRYABLE),
                 "work_tree_list 나 지시의 key 로 작업 하나의 단계와 상태, 결과 한 줄, 링크 목록(answer:<번호> 결과 답, file:<번호> 결과물 파일)을 읽는다. "
                     + "끝난 작업은 목록이 준 day 를 함께 주면 바로 찾는다. 결과 답 본문이나 파일 내용이 필요하면 그 링크 하나를 link 로 주어 앞에서부터 4,000자까지 읽는다. "
                     + "그림 파일은 제목만 준다. 이 대화에서 맡긴 일을 고치거나 멈추거나 기다릴 번호(work_id, subtask_id, execution_id)는 주지 않으므로 그때는 "
@@ -185,12 +187,12 @@ public class McpWorkTreeTools {
     }
 
 
-    private static Map<String, Object> definition(String name, String description, Map<String, Object> properties, List<String> required) {
+    private static McpToolDeclaration declaration(String name, String lead, Set<McpToolRule> rules, String description, Map<String, Object> properties, List<String> required) {
         Map<String, Object> schema = new LinkedHashMap<>();
         schema.put("type", "object");
         schema.put("additionalProperties", false);
         schema.put("properties", properties);
         schema.put("required", required);
-        return Map.of("name", name, "description", description, "inputSchema", schema);
+        return new McpToolDeclaration(name, lead, description, schema, rules);
     }
 }

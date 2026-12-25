@@ -56,6 +56,23 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
     }
 
 
+    /** 조건을 읽지 못했다고 보고한 카드인가. 사람이 다시 읽기를 누르거나 {@link #readAgain} 으로만 다시 읽는다. */
+    public boolean unread(Instant now) {
+        return intent == null && lookupId == null && terms != null && !terms.ready() && now.isBefore(expiresAt);
+    }
+
+
+    /**
+     * 읽지 못한 조건을 버리고 고른 구성을 새 조회 번호로 다시 읽게 한다. 카드와 포인트는 다시 읽은 조건에서 고른다. 로그인 카드를 띄우는 서버가 여는 것이라 사람이
+     * 고른 것으로 보지 않는다.
+     */
+    public LastChoice readAgain(Instant now) {
+        require(unread(now));
+        Selection item = new Selection(selection.candidateId(), selection.optionIds(), selection.quantity(), 0, null);
+        return new LastChoice(revision + 1, expiresAt, optionsOpened, item, UUID.randomUUID(), null, null, null, null, now, tab, false, consents, null, false, chosenAt);
+    }
+
+
     public LastChoice consumed() {
         return new LastChoice(revision, expiresAt, optionsOpened, selection, null, terms, price, intent, change, null, tab, false, consents, null, false, chosenAt);
     }
@@ -160,6 +177,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
         }
     }
 
+
     /**
      * 실제로 읽은 서로 다른 구성의 비교 결과다. 빠진 수치는 미확인이고 추천이나 승인 권한을 만들지 않는다.
      *
@@ -202,8 +220,14 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
         }
     }
 
+    /**
+     * 비서가 화면에서 읽은 구매 후보다.
+     *
+     * @param shippingKrw 0 이면 무료배송이고, 배송이 있는데 읽지 못했으면 null
+     * @param noShipping 비서가 배송이 없는 상품이라고 알렸으면 참, 아니면 null. 알리지 않은 후보는 배송이 있는 것으로 본다
+     */
     public record Candidate(String id, String title, String store, String url, String imageUrl, String compareUrl, long priceKrw,
-        Long shippingKrw, String arrival, Long lastPriceKrw, String lastPaidAt, boolean available, List<Variant> options) {
+        Long shippingKrw, Boolean noShipping, String arrival, Long lastPriceKrw, String lastPaidAt, boolean available, List<Variant> options) {
         public Candidate {
             text(id, "id");
             text(title, "title");
@@ -218,6 +242,8 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
             field(priceKrw >= 0 && (!available || priceKrw > 0), "priceKrw", "0 이상의 정수. available=true 이면 1 이상");
             amount(shippingKrw, "shippingKrw");
             amount(lastPriceKrw, "lastPriceKrw");
+            noShipping = Boolean.TRUE.equals(noShipping) ? true : null;
+            field(noShipping == null || shippingKrw == null || shippingKrw == 0, "shippingKrw", "noShipping=true 이면 비우거나 0");
             options = List.copyOf(options);
             field(options.stream().map(Variant::id).distinct().count() == options.size()
                 && options.stream().map(o -> List.of(o.group(), o.label())).distinct().count() == options.size(), "options", "id 도, group 과 label 의 짝도 서로 다른 옵션 목록");
@@ -287,7 +313,6 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
             return Math.multiplyExact(unit, selected.quantity());
         }
     }
-
 
     public record Variant(String id, String group, String label, String imageUrl, Long extraKrw, boolean soldOut) {
         public Variant {

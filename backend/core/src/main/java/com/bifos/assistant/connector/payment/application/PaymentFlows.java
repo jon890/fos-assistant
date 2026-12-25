@@ -4,6 +4,7 @@ import com.bifos.assistant.chat.delivery.application.ResultDeliveryReads;
 import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.runtime.domain.WithheldToolContent;
+import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
@@ -46,7 +47,10 @@ import com.bifos.assistant.connector.payment.domain.PaymentSheet;
 import com.bifos.assistant.connector.payment.infra.PaymentFlowCodec;
 import com.bifos.assistant.deploy.application.DeployIntake;
 import com.bifos.assistant.followup.application.PaymentFollowUps;
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.orchestration.application.SubtaskScheduler;
+import com.bifos.assistant.chat.nextturn.application.dto.SubtaskDelegationSettled;
 import com.bifos.assistant.orchestration.application.dto.StoppedSubtasks;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
@@ -82,6 +86,7 @@ import java.util.stream.Stream;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.event.EventListener;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -160,6 +165,8 @@ public class PaymentFlows implements PaymentFlowHooks {
     private final Clock clock;
     private final TurnCancellation turns;
     private final AgentExecutionRepository executions;
+    private final ChatMessageRepository messages;
+    private final ExecutionQuestions questions;
     private final ExecutionEventRepository events;
     private final DeployIntake intake;
     private final PaymentFollowUps followUps;
@@ -232,8 +239,10 @@ public class PaymentFlows implements PaymentFlowHooks {
         if (origin.subtaskId() != null) {
             return purchase.equals(origin.subtaskId()) && !correctedAfter(origin, root.flow().stoppedAt());
         }
-        return subtasks.findById(purchase).filter(task -> !task.queuedAt().isAfter(root.flow().stoppedAt()) || origin.startedAt().isBefore(task.queuedAt()))
-            .map(DelegatedSubtask::workId).filter(work -> results.workOfAttempt(origin.id()).filter(work::equals).isPresent()).isPresent();
+        // 결과 답을 이어 간 실행은 결과를 전하던 처음 실행으로 본다
+        return subtasks.findById(purchase).filter(task -> firstRuns(origin).stream()
+            .filter(run -> !task.queuedAt().isAfter(root.flow().stoppedAt()) || run.startedAt().isBefore(task.queuedAt()))
+            .anyMatch(run -> results.workOfAttempt(run.id()).filter(work -> work.equals(task.workId())).isPresent())).isPresent();
     }
 
 
@@ -296,12 +305,30 @@ public class PaymentFlows implements PaymentFlowHooks {
 
     /** STOP 뒤 이어진 실행은 원래 사용자 질문 번호를 공유한다. 다른 구매 질문은 같은 대화여도 막지 않는다. */
     private boolean samePurchaseQuestion(ConnectorAction first, AgentExecution origin) {
-        if (Objects.equals(first.originExecutionId(), origin.id())) {
-            return true;
+        if (first.originExecutionId() == null) {
+            return false;
         }
-        Long questionId = origin.questionMessageId();
-        return questionId != null && first.originExecutionId() != null && executions.findById(first.originExecutionId())
-            .map(source -> Objects.equals(source.questionMessageId(), questionId)).orElse(false);
+        List<AgentExecution> asked = firstRuns(origin);
+        return executions.findById(first.originExecutionId()).stream().flatMap(source -> firstRuns(source).stream())
+            .anyMatch(source -> asked.stream().anyMatch(run -> Objects.equals(source.id(), run.id())
+                || run.questionMessageId() != null && Objects.equals(source.questionMessageId(), run.questionMessageId())));
+    }
+
+
+    /**
+     * 그 실행이 하던 일을 처음 부탁받은 실행이다. 카드 글이나 질문 없는 이어 가기로 연 실행은 저장해 둔 앞 실행을 끝까지 따라간다. 서로 다른 일의 카드 글이 합쳐졌으면 여럿이고,
+     * 이어 가지 않은 실행이면 자기 자신이다. 실행 번호는 화면이 보낸 값일 수 있어 같은 사용자의 같은 대화에서 먼저 돈 실행만 따라간다.
+     */
+    private List<AgentExecution> firstRuns(AgentExecution run) {
+        List<AgentExecution> before = continuedIds(run).stream().filter(id -> id < run.id()).map(executions::findById).flatMap(Optional::stream)
+            .filter(found -> found.userId().equals(run.userId()) && Objects.equals(found.conversationId(), run.conversationId())).toList();
+        return before.isEmpty() ? List.of(run) : before.stream().flatMap(found -> firstRuns(found).stream()).toList();
+    }
+
+
+    private Set<Long> continuedIds(AgentExecution run) {
+        return run.questionMessageId() == null ? questions.continuedFrom(run.id()).map(Set::of).orElse(Set.of())
+            : messages.findById(run.questionMessageId()).map(ChatMessage::continuedExecutionIds).orElse(Set.of());
     }
 
 
@@ -309,6 +336,18 @@ public class PaymentFlows implements PaymentFlowHooks {
     @PostConstruct
     void listenToTurnClose() {
         turns.addCloseListener(closed -> executor.submit(() -> wrapTurnEnded(closed.conversationId())));
+    }
+
+
+    /** 하위 작업의 실행은 turn 이 아니라 맡긴 실행으로 끝난다. 하위 작업의 상태를 저장한 뒤 정리의 끝을 판단한다. */
+    @EventListener
+    public void onSubtaskSettled(SubtaskDelegationSettled event) {
+        executor.submit(() -> {
+            Long subtaskId = subtaskExecutions.findSubtaskId(event.executionId());
+            if (subtaskId != null) {
+                wrapSubtaskEnded(subtaskId);
+            }
+        });
     }
 
 
@@ -1110,7 +1149,7 @@ public class PaymentFlows implements PaymentFlowHooks {
                 seal(locked.first(), flow.withPhase(PaymentPhase.WRAPPING), now);
                 // 인증 넘기기는 확정 단추를 먼저 본다. 승인 카드가 없는 결제는 이 길이 없다
                 after[0] = flow.kind() == PaymentKind.AUTH && flow.attemptActionId() != null ? () -> confirmThenWrap(rootId)
-                    : () -> continuations.wrapUp(rootId);
+                    : () -> wrapUp(rootId);
             } else {
                 after[0] = startLookup(locked, PaymentEntry.FINISH, now);
             }
@@ -1217,7 +1256,7 @@ public class PaymentFlows implements PaymentFlowHooks {
             boolean authenticating = locked.flow().attemptActionId() != null
                 && actions.findByIdForUpdate(locked.flow().attemptActionId()).map(PaymentFlows::waitingAuthentication).orElse(false);
             // 판단 사이에 수명 일정이 승인 줄을 끝냈으면 누르지 않고 내역 읽기의 대비 길로 간다
-            after[0] = authenticating ? () -> continuations.wrapUp(rootId) : startLookup(locked, PaymentEntry.FINISH, clock.instant());
+            after[0] = authenticating ? () -> wrapUp(rootId) : startLookup(locked, PaymentEntry.FINISH, clock.instant());
         });
         if (after[0] != null) {
             after[0].run();
@@ -1243,7 +1282,7 @@ public class PaymentFlows implements PaymentFlowHooks {
             if (completed) {
                 close(locked, true, now);
             } else if (continueIfActive && judgement.screen() == PaymentJudgement.Screen.ACTIVE) {
-                after[0] = () -> continuations.wrapUp(rootId);
+                after[0] = () -> wrapUp(rootId);
             } else {
                 after[0] = startLookup(locked, PaymentEntry.FINISH, now);
             }
@@ -1283,6 +1322,41 @@ public class PaymentFlows implements PaymentFlowHooks {
             // 다시 판단하지 못하면 시간 제한 일정이 결과 모름으로 닫는다
             log.warn("결제 뒤 정리의 끝을 판단하지 못했다 conversationId={} kind={}", conversationId, ex.getClass().getSimpleName());
         }
+    }
+
+
+    /**
+     * 멈춘 하위 작업에서 정리를 시킨 실행이 이미 끝난 묶음의 화면을 한 번 더 판단해 완료나 내역 읽기로 간다. 정리 글은 한 번만 주므로({@link PaymentContinuations#of})
+     * 여기서 넘어가지 않으면 시간 제한까지 멈춘다. 확정 단추의 차례를 기다리는 묶음은 그 차례가 끝난 뒤 다시 본다.
+     */
+    private void wrapSubtaskEnded(Long subtaskId) {
+        try {
+            if (subtasks.findById(subtaskId).filter(row -> row.status() == SubtaskStatus.PAUSED).isEmpty()) {
+                return;
+            }
+            for (ConnectorAction first : actions.findPaymentRootsOfSubtask(subtaskId)) {
+                Long rootId = first.id();
+                Screen screen = confirmWaiting.contains(rootId) || !continuations.wrapDelivered(subtaskId, first) ? null : wrappingScreen(rootId).orElse(null);
+                if (screen == null) {
+                    continue;
+                }
+                wrapJudged(rootId, screens.judge(screen.browserKey(), screen.originExecutionId(), screen.tab(), screen.handedAt(), screen.order()), false);
+                if (peek(rootId).filter(found -> found.flow().phase().ended()).isPresent()) {
+                    // 화면으로 완료를 확인해 내역 읽기를 시키지 않는다. 멈춘 하위 작업을 깨워 마무리하게 한다
+                    continuations.wake(rootId);
+                }
+            }
+        } catch (RuntimeException ex) {
+            // 다시 판단하지 못하면 시간 제한 일정이 결과 모름으로 닫는다
+            log.warn("하위 작업의 결제 뒤 정리의 끝을 판단하지 못했다 subtaskId={} kind={}", subtaskId, ex.getClass().getSimpleName());
+        }
+    }
+
+
+    /** 비서에게 팝업 정리를 시킨다. 확정 단추를 기다리는 사이 하위 작업이 정리를 이미 돌았으면 다시 시키지 않고 바로 화면을 판단한다. */
+    private void wrapUp(Long rootId) {
+        continuations.wrapUp(rootId);
+        peek(rootId).map(found -> found.flow().scope().subtaskId()).ifPresent(this::wrapSubtaskEnded);
     }
 
 

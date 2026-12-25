@@ -1,6 +1,9 @@
 package com.bifos.assistant.orchestration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.any;
 
 import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
@@ -21,6 +24,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import com.bifos.assistant.browser.lock.application.BrowserHandovers;
@@ -142,6 +146,71 @@ class BrowserTurnFlowTest extends SubtaskTestSupport {
         assertThat(subtaskRuns(subtask).getLast().input()).as("메시지 없이 같은 하위 작업으로 이어 간다").doesNotContain("다른 것도 물어볼게요");
         assertThat(jdbc.queryForObject("SELECT handoff_outcome FROM connector_action WHERE origin_execution_id = ? AND handoff_need = 'HUMAN_BROWSER'",
             String.class, run.id())).isEqualTo("DONE");
+    }
+
+
+    @Test
+    @DisplayName("오래된 로그인 카드가 열린 채 화면을 만지고 로그인하지 않은 채 돌려주면, 카드는 열어 두고 가져가 멈춘 하위 작업이 바로 차례를 받아 이어 간다")
+    void openLoginCardDoesNotBlockGivenBackSubtask() {
+        runningBrowser();
+        AgentExecution origin = originTurn();
+        String mark = held("오래된로그인");
+        Long workId = create(origin, step(mark));
+        DelegatedSubtask subtask = running(workId, 0);
+        AgentExecution run = execution(subtask);
+        assertThat(requests.refusal(run)).isEmpty();
+        // 카드를 띄운 일의 차례를 이어받으면 화면의 기준 시각이 카드보다 앞이라 그 카드를 계속 센다
+        jdbc.update("UPDATE user_browser SET screen_passed_at = ? WHERE user_id = ?", Timestamp.from(Instant.now().minusSeconds(1800)), dad.id());
+        UUID login = insertAction(origin.id(), origin.conversationId(), null, "LOGIN", null, null);
+        // 카드 뒤에 사람이 글을 보냈으면 넘어간 카드로 닫히므로 부탁한 글을 카드보다 앞에 둔다
+        jdbc.update("UPDATE chat_message SET created_at = ? WHERE conversation_id = ?", Timestamp.from(Instant.now().minusSeconds(1800)), origin.conversationId());
+        jdbc.update("UPDATE connector_action SET handoff_tab = 'TAB1', handoff_at = ? WHERE public_id = ?",
+            Timestamp.from(Instant.now().minusSeconds(720)), bytes(login));
+        doReturn(false).when(leftTabs).gone(any(), anyString(), any());
+        doReturn(Optional.empty()).when(loginScreens).digest(any(), anyString());
+        assertThat(requests.refusal(run)).as("오래된 카드는 사람 차지가 아니다").isEmpty();
+
+        handovers.takeOver(dad.id(), null);
+        assertThat(requests.refusal(run)).contains(BrowserTurnRequests.TAKEN);
+        charge.humanInput(dad.id());
+        release(mark);
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "가져간 하위 작업이 멈춘다");
+        handovers.giveBack(dad.id(), null);
+
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM connector_action WHERE public_id = ? AND handoff_closed_at IS NULL", Integer.class, (Object)bytes(login)))
+            .as("로그인 카드는 열어 둔다").isOne();
+        assertThat(charge.read(dad.id()).human()).isFalse();
+        assertThat(requests.refusal(run)).as("이어 가는 실행의 첫 호출이 바로 통과한다").isEmpty();
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "돌려받은 하위 작업이 이어 가 끝난다");
+    }
+
+
+    @Test
+    @DisplayName("돌려줬지만 방금 띄운 로그인 카드가 아직 사람 차지면 하위 작업은 끝나지 않고 브라우저 대기로 남고, 그 카드가 닫히면 이어 간다")
+    void givenBackSubtaskWaitsForFreshLoginCard() {
+        runningBrowser();
+        AgentExecution origin = originTurn();
+        String mark = held("방금로그인");
+        Long workId = create(origin, step(mark));
+        DelegatedSubtask subtask = running(workId, 0);
+        AgentExecution run = execution(subtask);
+        assertThat(requests.refusal(run)).isEmpty();
+        UUID login = insertAction(origin.id(), origin.conversationId(), null, "LOGIN", null, null);
+        jdbc.update("UPDATE connector_action SET handoff_tab = 'TAB1' WHERE public_id = ?", (Object)bytes(login));
+        doReturn(false).when(leftTabs).gone(any(), anyString(), any());
+        doReturn(Optional.empty()).when(loginScreens).digest(any(), anyString());
+
+        handovers.takeOver(dad.id(), null);
+        handovers.giveBack(dad.id(), null);
+        assertThat(requests.refusal(run)).contains(BrowserTurnRequests.SUBTASK_HUMAN);
+        release(mark);
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.BROWSER_WAIT, "하위 작업이 브라우저 대기로 멈춘다");
+
+        jdbc.update("UPDATE connector_action SET handoff_closed_at = ?, handoff_outcome = 'STOPPED' WHERE public_id = ?",
+            Timestamp.from(Instant.now()), bytes(login));
+        turns.refresh(dad.id());
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "차례를 받은 하위 작업이 이어 가 끝난다");
+        assertThat(subtaskRuns(subtask).getLast().input()).startsWith(TURN_RESUME);
     }
 
 

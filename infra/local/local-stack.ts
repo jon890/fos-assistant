@@ -3,9 +3,11 @@
 // 이 파일은 compose 앞뒤의 준비(비밀값, 원본, 묶음, jar)와 사용자 파일 칸 검사만 한다.
 // 띄우는 법과 필요한 칸은 infra/local/README.md 가 갖는다. 운영 값은 쓰지 않는다.
 //
-//   node infra/local/local-stack.ts up [서비스...] [--no-deps] [--take-over]  # 준비하고 compose 로 띄운다. --no-deps 는 지정한 서비스만 띄운다. --take-over 는 다른 워크트리가 띄운 슬롯을 이어받는다
+//   node infra/local/local-stack.ts up [서비스...] [--no-deps] [--take-over] [--no-reattach]  # 준비하고 compose 로 띄운다. --no-deps 는 지정한 서비스만 띄운다. --take-over 는 다른 워크트리가 띄운 슬롯을 이어받는다. --no-reattach 는 연결을 기본 비서에 다시 붙이는 예약을 끈다
 //   node infra/local/local-stack.ts down            # 컨테이너만 내린다. 로컬 데이터와 볼륨은 남는다
 //   node infra/local/local-stack.ts reset-db        # Control Plane DB 와 그것이 만든 profile 만 비우고 다시 띄운다. Codex 로그인은 남는다
+//   node infra/local/local-stack.ts reset-user <admin|evaluation|메일 주소> [--keep-connections] # 사용자 한 명의 대화, 기억, 할 일, 연결만 처음 상태로 되돌린다
+//   node infra/local/local-stack.ts wait-connections [연결 id...] [--minutes <분>] # 슬롯의 연결이 모두 준비될 때까지 기다리고 연결마다 상태를 낸다
 //   node infra/local/local-stack.ts open [경로] [--file-only] # 첫 관리자 세션으로 이 슬롯의 화면을 연다
 //   node infra/local/local-stack.ts status
 //   node infra/local/local-stack.ts logs <서비스> [--follow]
@@ -137,6 +139,13 @@ import {
   sessionTarget,
   writeSessionState,
 } from "./shared/web-session.ts";
+import { parseWaitArgs, waitConnections } from "./verify/connections.ts";
+import {
+  type Inspected,
+  parseResetArgs,
+  resetUser,
+  targetProblem,
+} from "./verify/reset-user.ts";
 
 const LOCAL_DIR = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(LOCAL_DIR, "../..");
@@ -165,13 +174,30 @@ function log(message: string): void {
   console.error(`[local-stack] ${message}`);
 }
 
-/** 명령을 돌리고 표준 출력을 돌려준다. 실패하면 명령 이름과 끝 몇 줄만 알린다(인자에 비밀값을 넣지 않는다). */
-function sh(command: string, args: string[], cwd = ROOT): string {
+/**
+ * 명령을 돌리고 표준 출력을 돌려준다. 실패하면 명령 이름과 끝 몇 줄만 알린다(인자에 비밀값을 넣지 않는다).
+ * `timeout`(ms)을 주면 그 시간에 강제로 끊는다. SIGTERM 은 받은 명령이 미룰 수 있어 쓰지 않는다.
+ */
+export function sh(
+  command: string,
+  args: string[],
+  cwd = ROOT,
+  timeout?: number,
+): string {
   const result = spawnSync(command, args, {
     cwd,
     encoding: "utf-8",
     maxBuffer: 64 * 1024 * 1024,
+    timeout,
+    killSignal: "SIGKILL",
   });
+  if (
+    timeout !== undefined &&
+    (result.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT"
+  )
+    throw new StackError(
+      `${command} ${args.slice(0, 2).join(" ")} 이 ${timeout / 1000}초 안에 끝나지 않아 멈췄다`,
+    );
   if (result.status !== 0) {
     const tail = `${result.stderr ?? ""}${result.stdout ?? ""}`
       .trim()
@@ -323,10 +349,19 @@ function localSecrets(): Record<string, string> {
   return values;
 }
 
-/** 서비스마다 비밀값만 담은 env 파일이다. compose.yml 의 env_file 이 읽는다. */
+/**
+ * `up --no-reattach` 일 때만 다시 붙이기 예약(application.yml 의 `assistant.connector.binding.drift-cron`)을 끄는 칸을 낸다.
+ * 켤 때는 칸을 두지 않아 application.yml 의 값을 그대로 쓴다.
+ */
+export function reattachEnv(on: boolean): Record<string, string> {
+  return on ? {} : { ASSISTANT_CONNECTOR_BINDING_DRIFTCRON: "-" };
+}
+
+/** 서비스마다 비밀값과 켤 때만 넣는 칸을 담은 env 파일이다. compose.yml 의 env_file 이 읽는다. */
 function writeSecretEnvFiles(
   user: Map<string, string>,
   secrets: Record<string, string>,
+  reattach: boolean,
 ): void {
   const files: Record<string, Record<string, string>> = {
     mysql: {
@@ -350,6 +385,7 @@ function writeSecretEnvFiles(
         process.env.FOS_LOCAL_FINANCIAL_ACCOUNT,
         user.get("ASSISTANT_FIRST_ADMIN_EMAIL")!,
       ),
+      ...reattachEnv(reattach),
     },
     web: {
       ASSISTANT_JWT_SECRET: secrets["jwt-secret"],
@@ -566,13 +602,16 @@ export type PruneSteps = {
   log: (message: string) => void;
 };
 
+/** 오류의 까닭을 한 줄로 만든다. */
+function reason(error: unknown): string {
+  return (error instanceof Error ? error.message : String(error)).replace(
+    /\s+/g,
+    " ",
+  );
+}
+
 /** 쓰지 않는 옛 이미지를 지운다. 띄우는 일은 이미 끝났으므로 실패는 한 줄로 알리기만 한다. */
 export function pruneImages(steps: PruneSteps): void {
-  const reason = (error: unknown) =>
-    (error instanceof Error ? error.message : String(error)).replace(
-      /\s+/g,
-      " ",
-    );
   try {
     steps.locked(() => {
       const removed: string[] = [];
@@ -608,6 +647,91 @@ export const DOCKER_PRUNE_STEPS: PruneSteps = {
   images: localImages,
   used: () => [...recentStackImages(slotComposeEnvs()), ...containerImages()],
   remove: (image) => void sh("docker", ["image", "rm", image]),
+  log,
+};
+
+/** 빌드 캐시 상한의 기본값(GB)이다. 같은 Docker 를 쓰는 다른 저장소의 캐시까지 합한 크기다. */
+const BUILD_CACHE_GB = 20;
+
+/** Docker 가 크기를 적는 단위다. 1000 배씩 커진다. */
+const SIZE_UNITS = ["B", "kB", "MB", "GB", "TB"];
+
+function sizeBytes(text: string): number {
+  const match = /^([\d.]+)([kMGT]?B)$/.exec(text);
+  if (!match) throw new StackError(`빌드 캐시 크기를 읽지 못했다: ${text}`);
+  return Number(match[1]) * 1000 ** SIZE_UNITS.indexOf(match[2]);
+}
+
+export type CachePruneSteps = {
+  /** 줄일 수 있는 캐시의 크기다. `47.85GB` 꼴이다. */
+  size: () => string;
+  /** 빌드 잠금을 잡고 푸는 함수를 돌려준다. 다른 빌드가 쥐고 있으면 기다리지 않고 undefined 다. */
+  tryLock: () => (() => void) | undefined;
+  prune: (keepBytes: number) => void;
+  log: (message: string) => void;
+};
+
+/**
+ * 빌드 캐시가 상한을 넘으면 오래 쓰지 않은 것부터 상한까지만 줄인다. `limitGb` 는 FOS_LOCAL_BUILD_CACHE_GB 의 값이다.
+ * 띄우는 일은 이미 끝났으므로 실패는 한 줄로 알리기만 한다. 줄이는 동안 빌드 잠금을 쥐어 다른 슬롯의 빌드와 겹치지 않는다.
+ */
+export function pruneBuildCache(steps: CachePruneSteps, limitGb = ""): void {
+  try {
+    const gb = limitGb.trim() === "" ? BUILD_CACHE_GB : Number(limitGb);
+    // 0 에 가까운 값은 캐시를 모두 비우게 된다
+    if (!Number.isFinite(gb) || gb < 1)
+      throw new StackError(
+        `FOS_LOCAL_BUILD_CACHE_GB 는 1 이상의 숫자(GB)다: ${limitGb}`,
+      );
+    const limit = Math.floor(gb * 1000 ** 3);
+    const size = steps.size();
+    if (sizeBytes(size) <= limit) return;
+    const release = steps.tryLock();
+    if (!release) {
+      steps.log(
+        `빌드 캐시가 ${size} 로 상한 ${gb}GB 를 넘었지만 다른 슬롯이 빌드하는 중이라 줄이지 않는다. 다음 up 이 다시 본다`,
+      );
+      return;
+    }
+    try {
+      steps.prune(limit);
+    } finally {
+      release();
+    }
+    steps.log(
+      `빌드 캐시가 ${size} 라 오래 쓰지 않은 것부터 ${gb}GB 까지 줄였다`,
+    );
+  } catch (error) {
+    steps.log(
+      `빌드 캐시를 정리하지 못했다. 스택에는 영향이 없다: ${reason(error)}`,
+    );
+  }
+}
+
+/** 캐시 크기를 읽는 시간과 줄이는 시간의 상한이다. 줄이다 끊기면 그때까지 지운 만큼만 줄고, 다음 `up` 이 이어서 줄인다. */
+const CACHE_SIZE_MS = 60_000;
+const CACHE_PRUNE_MS = 3 * 60_000;
+
+export const DOCKER_CACHE_STEPS: CachePruneSteps = {
+  // 이미지와 나눠 쓰는 캐시는 prune 이 세지도 지우지도 않는다. 그것을 뺀 RECLAIMABLE 을 읽어야 상한과 견주는 값이 같다(실측)
+  size: () =>
+    sh(
+      "docker",
+      ["system", "df", "--format", "{{.Type}}\t{{.Reclaimable}}"],
+      ROOT,
+      CACHE_SIZE_MS,
+    )
+      .split("\n")
+      .find((line) => line.startsWith("Build Cache\t"))
+      ?.split("\t")[1] ?? "없음",
+  tryLock: () => tryBuildLock(),
+  prune: (keepBytes) =>
+    void sh(
+      "docker",
+      ["builder", "prune", "-f", "--keep-storage", String(keepBytes)],
+      ROOT,
+      CACHE_PRUNE_MS,
+    ),
   log,
 };
 
@@ -721,29 +845,187 @@ export function upTouchesBackend(services: string[]): boolean {
   );
 }
 
-/** 플러그인 묶음 이미지에서 설치본을 꺼내 데이터 자리에 둔다. 목록은 대시보드 plugin 이 이 폴더에서 스스로 만든다. */
-function installConnectors(image: string): void {
-  const marker = join(PATHS.connectors, ".image");
-  if (existsSync(marker) && readFileSync(marker, "utf-8") === image) return;
-  const staging = mkdtempSync(join(tmpdir(), "fos-local-connectors-"));
-  const id = sh("docker", ["create", image, "/none"]);
+/**
+ * 가짜 시세가 토스증권 플러그인의 선언에서 가져다 쓰는 도구다. 계좌와 주문 실행 도구는 없다.
+ * 주문 준비 도구는 비서가 부르지 않았는지 확인하려고 둔다. 가짜 서버는 늘 실패로 답한다.
+ */
+const FAKE_QUOTE_TOOLS = [
+  "get_quotes",
+  "get_candles",
+  "get_sector_rankings",
+  "get_sector",
+  "get_sector_stocks",
+  "get_stocks",
+  "get_market_indicator_candles",
+  "get_market_calendar",
+  "prepare_trade",
+];
+/** 가짜 시세에 원문을 함께 설치하는 토스증권 플러그인의 스킬이다. */
+const FAKE_QUOTE_SKILLS = ["investment-study", "investment-hypothesis"];
+
+/**
+ * 가짜 플러그인마다의 선언이다. 도구의 이름과 설명을 실제 선언에서 가져와 모델이 실제 연결에서와 같은 도구를 보게 한다.
+ * 워크벤치는 실제와 같은 id 를 쓴다. 시세는 실제 토스증권 연결을 가리지 않게 id 를 따로 둔다.
+ */
+export function fakePluginDeclarations(): Record<
+  string,
+  Record<string, unknown>
+> {
+  const declaration = (path: string) =>
+    JSON.parse(readFileSync(join(ROOT, path), "utf-8")) as Record<
+      string,
+      unknown
+    >;
+  // 헤더는 원격 서버에 보내는 것이라 로컬 서버의 선언에 두지 않는다
+  const { headers: _headers, ...workbench } = declaration(
+    "hermes/plugins/dashboard-profile-api/tests/fixtures/valuation-ontology/assistant.json",
+  );
+  const tools = declaration("connectors/tossinvest/assistant.json")
+    .tools as Record<string, unknown>;
+  return {
+    "valuation-ontology": {
+      ...workbench,
+      title: "금융 워크벤치(로컬 가짜)",
+    },
+    // 모델에게 보이는 이름에 "가짜" 를 넣지 않는다. 시세의 출처를 서비스 이름으로 적는지 보려는 것이다
+    "gasang-securities": {
+      schema: 2,
+      id: "gasang-securities",
+      title: "가상증권 시세",
+      description:
+        "종목과 지수, 섹터의 시세를 읽습니다. 계좌는 다루지 않습니다.",
+      link: "https://github.com/jon890/fos-assistant",
+      link_kind: "project",
+      fields: [
+        {
+          key: "key",
+          env: "GASANG_SECURITIES_KEY",
+          label: "자리표시 값",
+          description: "가짜 서버는 값을 보지 않습니다.",
+          secret: true,
+          required: true,
+        },
+      ],
+      verify: { tool: "get_sector_rankings" },
+      default_tool_policy: "deny",
+      tools: Object.fromEntries(
+        FAKE_QUOTE_TOOLS.map((name) => [name, tools[name]]),
+      ),
+      errors: {
+        INVALID_INPUT: { category: "invalid_input", recovery: "fix_input" },
+        UNAVAILABLE: { category: "unavailable", recovery: "retry_later" },
+      },
+    },
+    // 실제 가계부 플러그인이 없어 선언도 여기서 짓는다
+    "gasang-ledger": {
+      schema: 2,
+      id: "gasang-ledger",
+      title: "가상 가계부",
+      description: "결제 내역을 가계부에 넣습니다.",
+      link: "https://github.com/jon890/fos-assistant",
+      link_kind: "project",
+      fields: [
+        {
+          key: "key",
+          env: "GASANG_LEDGER_KEY",
+          label: "자리표시 값",
+          description: "가짜 서버는 값을 보지 않습니다.",
+          secret: true,
+          required: true,
+        },
+      ],
+      verify: { tool: "get_ledger" },
+      default_tool_policy: "deny",
+      tools: {
+        get_ledger: {
+          risk: "READ",
+          title: "가계부 보기",
+          summary: "가계부의 이름과 통화를 읽어요.",
+          description: "내 가계부의 이름과 통화를 읽습니다.",
+        },
+        add_entries: {
+          risk: "WRITE",
+          approval: "required",
+          outbound: false,
+          conversation_grant: true,
+          title: "가계부에 넣기",
+          summary: "결제 내역을 내 가계부에 넣어요.",
+          description:
+            "결제 내역을 내 가계부에 넣습니다. 부탁받은 내역을 entries 하나에 모두 담아 한 번에 부릅니다. 항목마다 date(YYYY-MM-DD), store(가게 이름), amount(원, 정수)를 적습니다. 모르는 값을 지어내지 않습니다.",
+          arg_labels: { entries: "결제 내역" },
+        },
+      },
+      errors: {
+        INVALID_INPUT: { category: "invalid_input", recovery: "fix_input" },
+      },
+    },
+  };
+}
+
+/** 가짜 플러그인의 서버, 선언, 스킬을 한 폴더에 모으고 플러그인 id 를 돌려준다. */
+export function stageFakePlugins(staging: string): string[] {
+  cpSync(join(LOCAL_DIR, "fake-plugins"), staging, { recursive: true });
+  const declarations = fakePluginDeclarations();
+  for (const [id, declared] of Object.entries(declarations))
+    writeFileSync(
+      join(staging, id, "assistant.json"),
+      JSON.stringify(declared),
+    );
+  // 가짜 워크벤치가 제안이 원문을 옮겼는지 비교할 지어낸 글이다. 공시는 판정 기록에 수치를 적어야 해서 뺀다
+  for (const file of readdirSync(join(LOCAL_DIR, "fake-study-site")))
+    if (file.endsWith(".txt") && !file.startsWith("filing-"))
+      cpSync(
+        join(LOCAL_DIR, "fake-study-site", file),
+        join(staging, "valuation-ontology/originals", file),
+      );
+  // 시세를 쓰는 지침은 사본을 두지 않고 원문을 설치해, 고친 글을 그대로 확인한다
+  for (const skill of FAKE_QUOTE_SKILLS)
+    cpSync(
+      join(ROOT, "connectors/tossinvest/skills", skill),
+      join(staging, "gasang-securities/skills", skill),
+      { recursive: true },
+    );
+  return Object.keys(declarations);
+}
+
+/**
+ * 플러그인 묶음 이미지의 설치본과 로컬에서만 쓰는 가짜 플러그인(infra/local/fake-plugins)을 데이터 자리에 둔다.
+ * 목록은 대시보드 plugin 이 이 폴더에서 스스로 만든다. 가짜까지 담은 표시가 달라지면 폴더를 비우고 다시 둔다.
+ * 가짜의 내용 해시를 돌려준다. compose 라벨에 넣어, 가짜만 바뀌어도 Hermes 를 다시 만들게 한다.
+ */
+function installConnectors(image: string): string {
+  const fakes = mkdtempSync(join(tmpdir(), "fos-local-plugins-"));
   try {
-    sh("docker", ["cp", `${id}:/bundle/.`, staging]);
+    stageFakePlugins(fakes);
+    const fakeTag = treeHash(fakes);
+    const marker = join(PATHS.connectors, ".image");
+    const installed = `${image} ${fakeTag}`;
+    if (existsSync(marker) && readFileSync(marker, "utf-8") === installed)
+      return fakeTag;
+    const staging = mkdtempSync(join(tmpdir(), "fos-local-connectors-"));
+    const id = sh("docker", ["create", image, "/none"]);
+    try {
+      sh("docker", ["cp", `${id}:/bundle/.`, staging]);
+    } finally {
+      tryRun("docker", ["rm", "-f", id]);
+    }
+    // Hermes 가 이 폴더를 바로 붙이고 있어 폴더 자체는 두고 안만 바꾼다. 묶음이 바뀌면 compose 가 Hermes 를 다시 만든다
+    mkdirSync(PATHS.connectors, { recursive: true });
+    for (const entry of readdirSync(PATHS.connectors))
+      rmSync(join(PATHS.connectors, entry), { recursive: true, force: true });
+    cpSync(join(staging, "hermes/connectors"), PATHS.connectors, {
+      recursive: true,
+    });
+    cpSync(fakes, PATHS.connectors, { recursive: true });
+    rmSync(staging, { recursive: true, force: true });
+    // 실행 공간은 플러그인 하위 폴더를 하나씩 붙여 지워진 옛 폴더를 계속 본다. 내려 두면 Hermes 가 다음 사용 때 다시 만든다.
+    // 작업 파일과 집은 데이터 자리에 붙인 것이라 남는다
+    removeSandboxContainers();
+    writeFileSync(marker, installed);
+    return fakeTag;
   } finally {
-    tryRun("docker", ["rm", "-f", id]);
+    rmSync(fakes, { recursive: true, force: true });
   }
-  // Hermes 가 이 폴더를 바로 붙이고 있어 폴더 자체는 두고 안만 바꾼다. 묶음이 바뀌면 compose 가 Hermes 를 다시 만든다
-  mkdirSync(PATHS.connectors, { recursive: true });
-  for (const entry of readdirSync(PATHS.connectors))
-    rmSync(join(PATHS.connectors, entry), { recursive: true, force: true });
-  cpSync(join(staging, "hermes/connectors"), PATHS.connectors, {
-    recursive: true,
-  });
-  rmSync(staging, { recursive: true, force: true });
-  // 실행 공간은 플러그인 하위 폴더를 하나씩 붙여 지워진 옛 폴더를 계속 본다. 내려 두면 Hermes 가 다음 사용 때 다시 만든다.
-  // 작업 파일과 집은 데이터 자리에 붙인 것이라 남는다
-  removeSandboxContainers();
-  writeFileSync(marker, image);
 }
 
 /** 대시보드 plugin 묶음을 만들어 Hermes 집의 plugin 자리에 둔다. MCP 주소는 망 안의 Control Plane 이다. */
@@ -1143,6 +1425,15 @@ function tryLock(lock: string, holder?: () => string): boolean {
   }
 }
 
+/** 빌드 잠금을 한 번만 잡아 보고, 푸는 함수를 돌려준다. 다른 프로세스가 쥐고 있으면 기다리지 않고 undefined 다. */
+export function tryBuildLock(
+  lock: string = BUILD_LOCK,
+): (() => void) | undefined {
+  return tryLock(lock)
+    ? () => rmSync(lock, { recursive: true, force: true })
+    : undefined;
+}
+
 /** 기다린다고 알리는 함수다. 거듭 불러도 처음 한 번과, 쥔 쪽이 바뀐 때만 알린다. */
 function waitNotice(name: string, lock: string): () => void {
   let announced: string | undefined;
@@ -1208,14 +1499,17 @@ export async function acquireLockInTurn(
 // ---------- 띄우기 ----------
 
 /** compose 를 부를 값을 준비한다. 사용자 파일 검사, 비밀값, 원본, 묶음, 이미지 태그다. 없는 빌드 전용 이미지는 여기서 만든다. */
-function prepare(services: string[] = []): Record<string, string> {
+function prepare(
+  services: string[] = [],
+  reattach = true,
+): Record<string, string> {
   // 띄울 수 없는 Docker 면 파일을 만들기 전에 멈춘다
   const host = currentDockerHost();
   const user = readUserEnv();
   const secrets = localSecrets();
   for (const dir of Object.values(PATHS)) mkdirSync(dir, { recursive: true });
   mkdirSync(join(PATHS.hermesHome, "profiles"), { recursive: true });
-  writeSecretEnvFiles(user, secrets);
+  writeSecretEnvFiles(user, secrets, reattach);
 
   const pins = hermesPins();
   checkout("providers", pins.providerRepo, pins.providerCommit);
@@ -1284,6 +1578,8 @@ function prepare(services: string[] = []): Record<string, string> {
     ]),
     QUALITY_BUNDLES_TAG: writeBundles(),
     HERMES_BUNDLE_TAG: installHermesBundle(),
+    // 묶음 이미지를 만든 뒤 installConnectors 가 채운다
+    FAKE_PLUGINS_TAG: "",
   };
   values.SANDBOX_POLICY = JSON.stringify(
     localSandboxPolicy(PATHS, values.SANDBOX_NETWORK, values.SANDBOX_IMAGE),
@@ -1317,7 +1613,8 @@ function prepare(services: string[] = []): Record<string, string> {
           );
       });
   }
-  installConnectors(images.connectors);
+  values.FAKE_PLUGINS_TAG = installConnectors(images.connectors);
+  writeComposeEnv(values);
   // Hermes 만 다시 만드는 up 은 jar 를 만들지도 지우지도 않는다. 다른 워크트리가 띄운 backend 의 jar 를 지우지 않게 한다
   if (upTouchesBackend(services)) buildBackendJar(values.BACKEND_SOURCE_TAG);
   return values;
@@ -1556,6 +1853,7 @@ export function slotMemoryProblem(
   project: string,
   memory: MemoryLimit,
   containers: RunningContainer[],
+  lastRequest: (project: string) => string = () => "모름",
 ): string | undefined {
   const slots = new Map<string, number>();
   const others: RunningContainer[] = [];
@@ -1582,6 +1880,12 @@ export function slotMemoryProblem(
     `슬롯 한 벌에 ${gib(SLOT_MEMORY_BYTES)} 가 필요한데 ${memory.source} ${gib(memory.bytes)} 가운데 ${gib(Math.max(0, left))} 만 남아 띄우지 않는다. ` +
     `켜진 슬롯은 적어도 ${gib(SLOT_MEMORY_BYTES)} 씩 쓴다고 센다.\n` +
     `켜져 있는 슬롯: ${list([...slots].map(([it, bytes]) => [slotName(it), bytes]))}\n` +
+    [...slots.keys()]
+      .map(
+        (it) =>
+          `  ${slotName(it)}: 비서가 마지막으로 요청을 받은 때 ${lastRequest(it)}\n`,
+      )
+      .join("") +
     `그 밖의 컨테이너: ${list(others.map((it) => [it.name, it.bytes]))}\n` +
     "쓰지 않는 슬롯을 내리거나(--slot <이름> down) Docker 메모리를 늘린다. 그래도 띄우려면 FOS_LOCAL_IGNORE_MEMORY=1 을 준다"
   );
@@ -1626,7 +1930,13 @@ export function readSlotOwner(file: string): SlotOwner | undefined {
  */
 export function slotOwnerProblem(
   owner: SlotOwner | undefined,
-  current: { worktree: string; running: boolean; slot: string },
+  current: {
+    worktree: string;
+    running: boolean;
+    slot: string;
+    /** 이어받는 명령이다. `--take-over` 를 받지 않는 명령이 준다. */
+    takeOver?: string;
+  },
 ): string | undefined {
   if (!owner || !current.running || !existsSync(owner.worktree))
     return undefined;
@@ -1638,7 +1948,7 @@ export function slotOwnerProblem(
   return (
     `슬롯 ${current.slot} 은 다른 워크트리가 쓰고 있다. 워크트리: ${owner.worktree}, 브랜치: ${owner.branch}, 띄운 시각: ${since} KST. ` +
     "덮어쓰지 않으려면 전용 슬롯을 쓴다(node infra/local/local-stack.ts --slot <이름> up). " +
-    "그 작업이 끝난 것을 확인했으면 --take-over 를 주어 이어받는다"
+    `그 작업이 끝난 것을 확인했으면 ${current.takeOver ?? "--take-over 를 주어"} 이어받는다`
   );
 }
 
@@ -1693,6 +2003,44 @@ export function pyYamlProblem(
         "`sudo apt install python3-yaml`(Debian, Ubuntu)을 쓴다";
 }
 
+/**
+ * 비서가 사람이나 평가의 요청을 마지막으로 받은 시각이다. 예약 작업과 살펴보기처럼 스스로 시작한 실행은 세지 않는다.
+ * 화면만 열어 본 것은 기록이 없어 세지 못한다.
+ */
+export const LAST_REQUEST_SQL =
+  "SELECT TIMESTAMPDIFF(SECOND, MAX(COALESCE(request_received_at, started_at)), UTC_TIMESTAMP()) FROM agent_execution WHERE unattended = 0 AND COALESCE(from_unattended_work, 0) = 0;";
+
+/** {@link LAST_REQUEST_SQL} 의 답을 시각과 지난 시간으로 바꾼다. */
+export function lastRequestText(answer: string, now: Date): string {
+  const text = answer.trim();
+  if (text === "NULL") return "없음(대화한 적이 없다)";
+  if (!/^-?\d+$/.test(text)) return "모름";
+  const seconds = Math.max(0, Number(text));
+  const at = new Date(now.getTime() - seconds * 1000)
+    .toLocaleString("sv-SE", { timeZone: "Asia/Seoul" })
+    .slice(0, 16);
+  const minutes = Math.floor(seconds / 60);
+  const ago =
+    minutes < 60
+      ? `${minutes}분`
+      : minutes < 48 * 60
+        ? `${Math.floor(minutes / 60)}시간`
+        : `${Math.floor(minutes / 60 / 24)}일`;
+  return `${at} KST(${ago} 전)`;
+}
+
+/** 메모리가 모자랄 때만 켜진 슬롯마다 묻는다. DB 가 내려갔거나 늦으면 모른다고 적고 안내는 그대로 낸다. */
+function slotLastRequest(project: string): string {
+  try {
+    return lastRequestText(
+      slotQuery(`${project}-mysql`, LAST_REQUEST_SQL, 10_000),
+      new Date(),
+    );
+  } catch {
+    return "모름";
+  }
+}
+
 function checkSlotMemory(): void {
   if (process.env.FOS_LOCAL_IGNORE_MEMORY === "1") return;
   const stats = sh("docker", [
@@ -1705,6 +2053,7 @@ function checkSlotMemory(): void {
     SLOT.project,
     currentSlotMemory(),
     runningContainers(dockerPs(), stats),
+    slotLastRequest,
   );
   if (problem) throw new StackError(problem);
 }
@@ -1728,11 +2077,13 @@ export function parseUpArgs(args: string[]): {
   services: string[];
   noDeps: boolean;
   takeOver?: true;
+  noReattach?: true;
 } {
   const takeOver = args.includes("--take-over") || undefined;
+  const noReattach = args.includes("--no-reattach") || undefined;
   const noDeps = args.includes("--no-deps");
   const services = args.filter(
-    (arg) => arg !== "--no-deps" && arg !== "--take-over",
+    (arg) => !["--no-deps", "--take-over", "--no-reattach"].includes(arg),
   );
   if (noDeps && services.length === 0)
     throw new StackError("--no-deps 를 쓸 때는 띄울 서비스를 지정한다");
@@ -1741,12 +2092,26 @@ export function parseUpArgs(args: string[]): {
       throw new StackError(
         `up 에서 띄울 수 없는 서비스 또는 옵션이다: ${service}`,
       );
-  return { services, noDeps, ...(takeOver && { takeOver }) };
+  // web 은 backend 에 기대므로 --no-deps 가 아니면 compose 가 backend 도 다시 만든다
+  const withBackend =
+    services.length === 0 ||
+    services.includes("backend") ||
+    (services.includes("web") && !noDeps);
+  if (noReattach && !withBackend)
+    throw new StackError(
+      "--no-reattach 는 backend 를 함께 띄울 때만 쓴다(up --no-reattach, up backend --no-reattach)",
+    );
+  return {
+    services,
+    noDeps,
+    ...(takeOver && { takeOver }),
+    ...(noReattach && { noReattach }),
+  };
 }
 
 /** `beforePrepare` 는 소유 검사를 통과한 뒤, 준비를 시작하기 전에 슬롯 상태를 바꾸는 자리다. */
 async function up(args: string[], beforePrepare?: () => void): Promise<void> {
-  const { services, noDeps, takeOver } = parseUpArgs(args);
+  const { services, noDeps, takeOver, noReattach } = parseUpArgs(args);
   const yaml = pyYamlProblem();
   if (yaml) throw new StackError(yaml);
   const backendName = `${CONTAINER_PREFIX}backend`;
@@ -1756,7 +2121,17 @@ async function up(args: string[], beforePrepare?: () => void): Promise<void> {
   let pluginSynced: string[] = [];
   const start = () => {
     beforePrepare?.();
-    const values = prepare(services);
+    const backendEnv = join(PATHS.run, "backend.env");
+    const [reattachKey] = Object.keys(reattachEnv(false));
+    if (
+      !noReattach &&
+      existsSync(backendEnv) &&
+      parseEnvFile(readFileSync(backendEnv, "utf-8")).has(reattachKey)
+    )
+      log(
+        "--no-reattach 가 없어 연결을 기본 비서에 다시 붙이는 예약이 Control Plane 을 다시 만들 때 켜진다",
+      );
+    const values = prepare(services, !noReattach);
     if (!tryRun("docker", ["network", "inspect", SANDBOX_NETWORK])) {
       sh("docker", [
         "network",
@@ -1813,6 +2188,10 @@ async function up(args: string[], beforePrepare?: () => void): Promise<void> {
   log(
     `슬롯 ${SLOT.name} 이 떴다. web: http://localhost:${WEB_PORT}, Control Plane: http://127.0.0.1:${BACKEND_PORT}`,
   );
+  if (noReattach)
+    log(
+      "연결을 기본 비서에 다시 붙이는 예약을 껐다. 다음 up 에 --no-reattach 를 주지 않으면 다시 켜진다",
+    );
   if (langfuseEnabled(PATHS.langfuse))
     log(
       `Langfuse: http://localhost:${LANGFUSE_PORT} (로그인 정보: ${LANGFUSE.login})`,
@@ -1845,6 +2224,7 @@ async function up(args: string[], beforePrepare?: () => void): Promise<void> {
   if (problem)
     throw new StackError(`스택은 떴지만 검증을 시작할 수 없다. ${problem}`);
   pruneImages(DOCKER_PRUNE_STEPS);
+  pruneBuildCache(DOCKER_CACHE_STEPS, process.env.FOS_LOCAL_BUILD_CACHE_GB);
 }
 
 /** 앞서 실행 공간 없이 켰던 로컬 profile 을 슬롯에서 한 번만 보정한다. */
@@ -2321,8 +2701,8 @@ function emptyDb(): void {
  * profile 을 남기면 빈 DB 의 첫 관리자 만들기가 "profile already exists" 로 실패한다.
  */
 async function resetDb(args: string[]): Promise<void> {
-  if (args.some((arg) => arg !== "--take-over"))
-    throw new StackError("사용법: reset-db [--take-over]");
+  if (args.some((arg) => arg !== "--take-over" && arg !== "--no-reattach"))
+    throw new StackError("사용법: reset-db [--take-over] [--no-reattach]");
   if (!existsSync(COMPOSE_ENV))
     throw new StackError("스택을 한 번도 띄우지 않았다. up 을 먼저 돌린다");
   const yaml = pyYamlProblem();
@@ -2335,7 +2715,67 @@ async function resetDb(args: string[]): Promise<void> {
     claim: () => claimSlot(args.includes("--take-over")),
     work: emptyDb,
   });
-  await up([]);
+  await up(args.filter((arg) => arg === "--no-reattach"));
+}
+
+/** 그 컨테이너의 상태다. 없으면 undefined 다. 환경 변수에 비밀값이 있어 출력하지 않는다. */
+function inspectContainer(name: string): Inspected | undefined {
+  const result = spawnSync(
+    "docker",
+    ["container", "inspect", "-f", "{{json .}}", name],
+    { encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 },
+  );
+  return result.status === 0
+    ? (JSON.parse(result.stdout) as Inspected)
+    : undefined;
+}
+
+/** 슬롯의 MySQL 컨테이너 안에서 SQL 을 돌린다. 비밀번호는 컨테이너 안의 환경 변수로만 넘긴다. */
+function slotQuery(container: string, sql: string, timeout?: number): string {
+  const result = spawnSync(
+    "docker",
+    [
+      "exec",
+      "-i",
+      container,
+      "sh",
+      "-c",
+      'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -uroot --default-character-set=utf8mb4 --batch --skip-column-names assistant',
+    ],
+    { encoding: "utf-8", input: sql, timeout },
+  );
+  if (result.status !== 0)
+    throw new StackError(
+      `로컬 DB 에 물어보지 못했다\n${(result.stderr ?? "").trim()}`,
+    );
+  return result.stdout;
+}
+
+/** 사용자 한 명만 처음 상태로 되돌린다. 이 슬롯의 DB 인지, 다른 워크트리가 쓰는 슬롯이 아닌지 먼저 본다. */
+async function resetSlotUser(args: string[]): Promise<void> {
+  const parsed = parseResetArgs(args);
+  const mysql = `${CONTAINER_PREFIX}mysql`;
+  const problem =
+    targetProblem(
+      SLOT,
+      process.env.DOCKER_HOST ||
+        sh("docker", [
+          "context",
+          "inspect",
+          "--format",
+          "{{.Endpoints.docker.Host}}",
+        ]),
+      inspectContainer(mysql),
+      inspectContainer(`${CONTAINER_PREFIX}backend`),
+    ) ??
+    slotOwnerProblem(readSlotOwner(OWNER_FILE), {
+      worktree: ROOT,
+      running: true,
+      slot: SLOT.name,
+      takeOver: "up --take-over 를 먼저 돌려",
+    });
+  if (problem) throw new StackError(problem);
+  await resetUser(parsed, (sql) => slotQuery(mysql, sql), log);
 }
 
 /** 관리 표식(dashboard-profile-api 의 MANAGED_MARKER)이 있는 profile 만 지운다. 사람이 만든 profile 은 남긴다. */
@@ -2656,7 +3096,7 @@ async function langfuse(args: string[]): Promise<number> {
   }
 }
 
-const USAGE = `사용법: node infra/local/local-stack.ts [--slot <이름>] <up [서비스...] [--no-deps] [--take-over]|down|open [경로] [--file-only]|reset-db [--take-over]|status|logs <서비스> [--follow]|login codex/grok|rest <codex|grok>...|resume <codex|grok>...|compose <인자...>|remove|langfuse up|down [--take-over]|langfuse status>
+const USAGE = `사용법: node infra/local/local-stack.ts [--slot <이름>] <up [서비스...] [--no-deps] [--take-over] [--no-reattach]|down|open [경로] [--file-only]|reset-db [--take-over] [--no-reattach]|reset-user <admin|evaluation|메일 주소> [--keep-connections]|wait-connections [연결 id...] [--minutes <분>]|status|logs <서비스> [--follow]|login codex/grok|rest <codex|grok>...|resume <codex|grok>...|compose <인자...>|remove|langfuse up|down [--take-over]|langfuse status>
 슬롯: ${SLOT.name} (없으면 기본 슬롯. 연결된 워크트리에서는 꼭 적고, 기본 슬롯은 default 다. FOS_LOCAL_SLOT 으로도 준다. langfuse 는 기본 슬롯만 쓴다)
 서비스: ${SERVICES.join(", ")}
 사용자 파일: ${USER_ENV_FILE} (FOS_LOCAL_ENV 로 바꾼다)
@@ -2707,6 +3147,11 @@ async function main(argv: string[]): Promise<number> {
     case "reset-db":
       await resetDb(rest);
       return 0;
+    case "reset-user":
+      await resetSlotUser(rest);
+      return 0;
+    case "wait-connections":
+      return (await waitConnections(parseWaitArgs(rest), console.log)) ? 0 : 1;
     case "status":
       return status();
     case "logs":
@@ -2746,7 +3191,9 @@ export function runLocalStack(): void {
     (code) => process.exit(code),
     (error: unknown) => {
       console.error(
-        error instanceof StackError || error instanceof DockerHostError
+        error instanceof StackError ||
+          error instanceof DockerHostError ||
+          error instanceof LocalApiError
           ? error.message
           : error,
       );

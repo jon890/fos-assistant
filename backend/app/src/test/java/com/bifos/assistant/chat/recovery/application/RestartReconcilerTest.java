@@ -7,6 +7,7 @@ import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.ConversationEventHub;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.TurnHandle;
+import com.bifos.assistant.chat.turn.application.dto.TurnClosed;
 import com.bifos.assistant.chat.turn.application.dto.TurnMark;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -61,6 +62,7 @@ import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BooleanSupplier;
@@ -654,6 +656,58 @@ class RestartReconcilerTest {
         assertThat(stub.received()).hasSize(1);
         assertThat(stub.received().getFirst().input()).endsWith("기다리는 글");
         assertThat(PendingQueueFixtures.rows(pendingMessages, conversation.id())).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("다시 붙은 대화 turn 의 중지 응답을 잃어도 결과가 취소면 중지로 닫는다")
+    void closesAsStoppedWhenCancelledWithoutStopResponse() {
+        AgentExecution row = chatTurn(conversation, chief);
+        stub.willLookup(row.hermesRunId(), HermesRunLookup.running());
+        List<TurnClosed> closed = closedTurns();
+
+        reconciler.claim();
+        reconciler.reconcile(LONG_WAIT);
+        awaitLookups(row, 1);
+        // 중지를 보냈지만 응답을 잃어 요청 표시가 내려간 상태다
+        assertThat(turns.find(row.id()).orElseThrow().cancelled().get()).isFalse();
+        stub.willLookup(row.hermesRunId(), finished(row, "cancelled", "일부 답"));
+
+        awaitStatus(row, ExecutionStatus.CANCELLED);
+        awaitUntil(() -> !closed.isEmpty(), "turn 이 닫히지 않았다");
+        assertThat(closed).containsExactly(new TurnClosed(conversation.id(), true));
+    }
+
+
+    @Test
+    @DisplayName("다시 붙은 대화 turn 의 중지가 확정된 뒤 Hermes 가 run 을 잊어 실패로 적혀도 중지로 닫는다")
+    void closesAsStoppedWhenConfirmedRunIsLost() {
+        AgentExecution row = chatTurn(conversation, chief);
+        stub.willLookup(row.hermesRunId(), HermesRunLookup.running());
+        List<TurnClosed> closed = closedTurns();
+
+        reconciler.claim();
+        reconciler.reconcile(LONG_WAIT);
+        awaitLookups(row, 1);
+        chat.stop(dad, row.id());
+        assertThat(turns.isStopConfirmed(row.id())).isTrue();
+        stub.willLookup(row.hermesRunId(), HermesRunLookup.notFound());
+
+        assertThat(awaitStatus(row, ExecutionStatus.FAILED).errorCode()).isEqualTo("REMOTE_RUN_LOST");
+        awaitUntil(() -> !closed.isEmpty(), "turn 이 닫히지 않았다");
+        assertThat(closed).containsExactly(new TurnClosed(conversation.id(), true));
+    }
+
+
+    /** 이 대화에서 닫힌 turn 을 차례로 모은다. */
+    private List<TurnClosed> closedTurns() {
+        List<TurnClosed> closed = new CopyOnWriteArrayList<>();
+        turns.addCloseListener(turn -> {
+            if (turn.conversationId().equals(conversation.id())) {
+                closed.add(turn);
+            }
+        });
+        return closed;
     }
 
 

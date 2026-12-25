@@ -42,7 +42,7 @@ export function TodoScreen({ tab }: { tab: TodoTab }) {
         <TabsList aria-label="할 일 보기">
           <TabsTrigger value="progress" data-testid="todo-tab-progress">
             진행 상황
-            {/* 수가 늦게 와도 탭 폭이 바뀌어 「추천」 이 밀리지 않게 자리를 늘 잡는다(rule-69). */}
+            {/* 수가 늦게 와도 탭 폭이 바뀌어 「추천」 이 밀리지 않게 자리를 늘 잡는다(rule-61). */}
             <span
               data-testid={waiting ? "todo-waiting-count" : undefined}
               aria-hidden={waiting ? undefined : true}

@@ -37,6 +37,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
@@ -249,6 +250,46 @@ public class SubtaskOfferWaits {
             }
         }
         return Optional.empty();
+    }
+
+
+    /**
+     * 그 시각에 뜬 로그인 카드를 다시 열 때, 그 로그인으로 이어 갈 구매의 고르는 시간이 지났으면 선택 카드를 끝내 새 후보 카드를 만들 수 있게 한다. 하위 작업의
+     * 가장 새 카드가 로그인 카드보다 먼저 뜬 마지막 선택 카드이고, 고른 값을 읽거나 주문을 맡긴 채 수명이 지났을 때만이다. 고르지 않고 지난 카드와 로그인 카드
+     * 뒤에 뜬 카드는 그 로그인과 관계없고, 결제 시도가 붙은 카드는 결제 묶음이 정한다. 사용자가 다시 찾기를 누른 것이 아니라 누른 시각은 적지 않는다. 사용자를
+     * 잠근 트랜잭션에서 부른다.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void releaseExpiredChoice(Long userId, Long subtaskId, Instant loginAt) {
+        offers.findNewestPublicIdOfSubtask(subtaskId).flatMap(id -> offers.findByPublicIdAndUserIdForUpdate(id, userId))
+            .filter(offer -> choiceBefore(offer, loginAt) && offer.status() != OfferStatus.RETRIED).filter(this::pickedAndExpired)
+            .ifPresent(offer -> offer.retry("{}"));
+    }
+
+
+    /** 그 시각에 뜬 로그인 카드를 다시 열면서 시간이 지난 선택 카드를 끝냈는가({@link #releaseExpiredChoice}). 새 후보 카드가 뜨면 거짓이 된다. */
+    @Transactional(readOnly = true)
+    public boolean choiceReleased(Long subtaskId, Instant loginAt) {
+        List<ProductOffer> found = offers.findOfSubtask(subtaskId);
+        return !found.isEmpty() && choiceBefore(found.getLast(), loginAt) && found.getLast().status() == OfferStatus.RETRIED
+            && at(found.getLast(), "retried_at") == null;
+    }
+
+
+    /** 그 시각보다 먼저 뜨고 결제 시도가 붙지 않은 마지막 선택 카드인가. */
+    private static boolean choiceBefore(ProductOffer offer, Instant loginAt) {
+        return offer.lastChoice() && offer.actionId() == null && offer.createdAt().isBefore(loginAt);
+    }
+
+
+    private boolean pickedAndExpired(ProductOffer offer) {
+        try {
+            var choice = choices.read(offer);
+            return (choice.lookupId() != null || choice.intent() != null) && ChoiceCards.stage(offer, choice, clock.instant()) == ChoiceStage.EXPIRED;
+        } catch (RuntimeException ex) {
+            log.warn("선택 카드를 읽지 못해 다시 연 로그인부터 이어 간다 offerId={}", offer.publicId());
+            return false;
+        }
     }
 
 

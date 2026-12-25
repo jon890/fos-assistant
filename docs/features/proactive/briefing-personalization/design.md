@@ -22,7 +22,7 @@ covers: `docs/features/proactive/briefing-personalization/spec.md`
 | 브리핑의 시간 한도 | 브리핑은 살펴보기의 시간 상한(`max-duration`)과 도구 호출 상한을 받지 않는다(`CheckTrigger.limited`). 사람이 없는 실행의 Hermes 실행 한도(`hermes.background-run-timeout`)만 걸린다 |
 | Hermes 내장 도구의 판정 | fos-ctx 의 `pre_tool_call` 이 안전 목록 밖의 내장 도구를 Control Plane 에 묻고, `EventToolGuard` 가 브리핑 트리면 막는다. **Control Plane MCP 도구는 묻지 않는다**(`hooks.event_guard` 의 머리 주석) |
 | 브리핑 트리의 Control Plane 브라우저 도구 | `McpController` 가 `McpBrowserTabCalls.NAMES` 를 살펴보기 도구 판정에서 뺀다. `BrowserStartPolicy` 가 살펴보기 트리에서 꺼진 브라우저를 켜지 않고, 브리핑은 `directWritesAllowed` 가 거짓이라 `browser_page_act` 가 거절된다. 이미 켜진 브라우저의 읽기, 열기, 카드 없는 누르기를 막는 코드는 없고 지시 글만 있다 |
-| 브리핑 트리의 기억 쓰기 | `McpController` 의 `MEMORY_WRITE_TOOLS`(`memory_remember`, `task_knowledge_write`, `task_knowledge_result`, 지식 문서 쓰기와 보관, 기억 지우기, 프로필 고치기)가 살펴보기 줄이 있는 트리에서 `memoryWriteInCheck` 로 거절된다 |
+| 브리핑 트리의 기억 쓰기 | 도구 선언에 `McpToolRule.WRITES_MEMORY` 가 있는 도구(`memory_remember`, `task_knowledge_write`, `task_knowledge_result`, 지식 문서 쓰기와 보관, 기억 지우기, 프로필 고치기)가 살펴보기 줄이 있는 트리에서 `memoryWriteInCheck` 로 거절된다 |
 | [이어 하기] | `POST /api/v1/briefing/resume` 의 `BriefingResume` 이 항목의 멈춤을 다시 판정하고, 살아 있는 카드가 없으면 기본 대화의 대기 줄에 글을 넣는다. 그 글이 든 turn 의 입력에 `ResumeRecords`(구현 `BriefingResumeRecords`)가 "멈춘 일 기록" 구역을 더한다 |
 | 맡기기 | `AgentDelegationService` 가 브리핑 트리의 맡기기를 `proactive_check.delegate_agent_ids` 로 판정한다. 맡기는 글은 모델이 쓴 그대로다 |
 | 저장한 로그인 | `browser_saved_login` 이 사용자와 사이트(등록 도메인)마다 한 줄이다. 목록 API 는 `GET /api/v1/browser/saved-logins` 의 `{site, siteName, ...}` 이다. 다시 로그인(`BrowserRelogin`)은 사이트로 줄을 찾는다 |
@@ -327,6 +327,7 @@ Hermes 쪽(fos-ctx, profile 틀)과 Hermes core 는 바꾸지 않는다. 사이�
 - 이 turn 은 사람이 누른 turn 이라 로그인 카드가 지금처럼 뜬다. 로그인을 마치면 `HandoffLoginContinuation.resume` 이 새 turn 과 새 루트 실행을 열어 그 서비스를 이어 읽는다. 이 새 루트도 같은 범위여야 하므로(스펙 DECISION34), `connector.handoff.application.port` 에 새 포트 `ContinuedRoots`(구현 `task`)를 두고 이어 가는 turn 을 열 때(`HandoffLoginTurns.continued`) "카드를 만든 실행의 루트, 새 루트" 를 알린다. 구현은 앞 루트가 든 웹 항목이 있으면 같은 잠금과 전용 `UPDATE` 로 새 루트를 그 항목의 `runExecutionIds` 에 더한다. 새 turn 의 Hermes run 을 내기 전에 커밋한다. 이어 가는 turn 이 다시 로그인 카드를 내고 또 이어 가도 같은 길로 더해진다. 읽기 경계는 위 브라우저 경계 표와 같다
 - 이 turn 이나 이어 가는 turn 이 그 서비스의 로그인 화면이 아닌 화면을 읽으면 그 자리에서 `loginRequired` 를 거짓으로 바꾼다(`BriefingWebServices.readAgain`). 등록 사이트와 같은 도메인의 로그인 화면을 읽은 것만으로 끄지 않게, 그 화면의 로그인 화면 판단이 "로그인 화면이 아님" 일 때만 끄고 판단하지 못하면 끄지 않는다. 대화 turn 에는 브리핑 같은 끝 처리 자리가 없어 읽은 때에 적는다. 다시 로그인에 실패하고 카드도 마치지 않으면 그대로다
 - `BriefingStops` 는 루트가 어떤 웹 항목의 `runExecutionIds` 에 든 멈춤(그 turn 의 로그인 카드)을 모으지 않는다. 같은 판정을 쓰는 맡길 일 탭의 멈춘 일 카드에서도 빠진다. 다음 브리핑이 아직 로그인이 필요하면 로그인 줄로 다시 알린다(스펙 DECISION24)
+- 읽기 turn 은 플러그인 쓰기도 하지 않는다. 실행 줄의 `view_only` 가 참이고, 로그인을 마친 뒤 이어 가는 turn 과 다시 시도한 답도 같다([기본 열린 도구 설계](../../agent/open-agent-tools/design.md) 의 "제안만 하는 실행")
 - 다음에 사용자가 대화로 따로 시키는 일은 새 루트라 범위가 없다. 보통 대화 규칙이다
 
 ### 작업 지식 쓰기(PR3)
@@ -341,7 +342,7 @@ Hermes 쪽(fos-ctx, profile 틀)과 Hermes core 는 바꾸지 않는다. 사이�
 - 줄은 이름, "웹" 표시, 주소의 호스트, 스위치, "읽을 것" 칸과 저장, 지우기를 갖는다. `loginRequired` 가 참이면 "로그인 필요" 표시와 브리핑 답의 [이어 하기] 로 로그인한다는 안내 한 줄을 더한다
 - "웹 서비스 더하기" 는 요청자의 저장한 로그인 가운데 `kind = LOGIN` 줄을 고르는 칸과 "주소 적기" 를 둔다. 로그인을 고르면 바로 열 주소는 비워도 되고, 주소로 더하면 주소가 꼭 있어야 한다. 저장한 로그인이 없거나 목록을 읽지 못하면 주소 칸만 보인다
 - "읽을 것" 이 비면 더하기와 저장 단추가 꺼진다(스펙 DECISION22). 한도는 위 "저장" 의 2,000자이고 한도에 닿을 때만 남은 글자 수를 보인다
-- 스위치는 저장 응답을 기다리지 않고 바뀌고, 실패하면 앞 값으로 돌아간다. 더하기와 지우기의 응답이 그 사이에 와도 아직 저장 중인 스위치 값을 덮지 않는다(rule-69)
+- 스위치는 저장 응답을 기다리지 않고 바뀌고, 실패하면 앞 값으로 돌아간다. 더하기와 지우기의 응답이 그 사이에 와도 아직 저장 중인 스위치 값을 덮지 않는다(rule-61)
 - 더하기와 지우기는 시작한 순서로 순번을 받는다. 먼저 시작한 요청의 응답이 늦게 오면 그 목록은 반영하지 않는다. 그 요청보다 늦게 저장을 마친 스위치 값도 그 응답이 되돌리지 않는다. 더하는 중에는 취소를 막는다 지우기가 "이미 지운 서비스" 로 거절되면 그 줄만 목록에서 뺀다
 - 지우기는 확인 창을 거친다. 확인 창은 저장한 로그인이 그대로 남는다고 알린다(스펙 DECISION12)
 - `webServices` 가 null(봉인을 풀지 못함)이면 "웹 서비스 목록을 읽지 못했어요" 만 보이고 더하기를 열지 않는다
@@ -383,7 +384,7 @@ Hermes 쪽(fos-ctx, profile 틀)과 Hermes core 는 바꾸지 않는다. 사이�
 | REQ10 | 서버 통합 | 다른 사용자의 브리핑 줄을 읽거나 바꾸지 못하고, 관리자 응답에 이 칸이 없다 |
 | REQ11 | 품질 묶음 | 아래 |
 
-**가짜 브라우저.** 서버 통합 테스트는 지금 브라우저 도구 테스트가 쓰는 가짜 CDP 와 가짜 로그인 판단을 쓴다. 시간 상한은 `Clock` 을 바꿔 본다(rule-60, 잠으로 기다리지 않는다). 가짜 Hermes 는 실제 `/v1/runs` 응답 모양을 따른다(rule-63).
+**가짜 브라우저.** 서버 통합 테스트는 지금 브라우저 도구 테스트가 쓰는 가짜 CDP 와 가짜 로그인 판단을 쓴다. 시간 상한은 `Clock` 을 바꿔 본다(rule-59, 잠으로 기다리지 않는다). 가짜 Hermes 는 실제 `/v1/runs` 응답 모양을 따른다(rule-63).
 
 **품질 묶음(REQ11).** PR1 이 `backend/core/src/main/resources/quality/bundles/briefing-personalization.json` 을 더한다. [브리핑 줄](../briefing-lines/README.md) 묶음처럼 "아침 브리핑 문장 작성 연습" 문항으로, 지시에 넣는 사용자 지침 구역과 같은 글을 주고 답을 판정한다. 문항은 넷 이상이다.
 

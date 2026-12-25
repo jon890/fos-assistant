@@ -14,12 +14,12 @@ import { useSideSlot } from "./use-side-slot";
 import { coverBehind } from "./cover-behind";
 
 /**
- * 「전체 화면」 으로 펼쳐 둔 화면이다. 답이 끝나며 카드가 자리를 옮기면 껍데기가 다시 만들어지므로 부품 밖에 둔다(rule-69).
+ * 「전체 화면」 으로 펼쳐 둔 화면이다. 답이 끝나며 카드가 자리를 옮기면 껍데기가 다시 만들어지므로 부품 밖에 둔다(rule-61).
  * 화면이 모두 내려가면 비운다. 옆 자리에는 화면이 하나뿐이라 하나만 기억한다.
  */
 let expandedScreen: string | null = null;
 
-/** 지금 보이는 화면과 그 화면을 연 때의 초점 자리다. 카드가 자리를 옮겨 다시 만든 것을 새로 연 것과 구분한다(rule-69). */
+/** 지금 보이는 화면과 그 화면을 연 때의 초점 자리다. 카드가 자리를 옮겨 다시 만든 것을 새로 연 것과 구분한다(rule-61). */
 let shownScreen: string | null = null;
 let opener: HTMLElement | null = null;
 

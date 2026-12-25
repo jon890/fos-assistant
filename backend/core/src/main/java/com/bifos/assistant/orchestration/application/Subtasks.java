@@ -207,7 +207,7 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
                 return false;
             }
             boolean busy = current.status() == ExecutionStatus.FAILED && ErrorCode.HERMES_BUSY.name().equals(current.errorCode());
-            boolean grandchildResume = !own(current, subtask);
+            boolean grandchildResume = !views.ownRun(current, subtask);
             switch (current.status()) {
                 case SUCCEEDED -> {
                     if (subtask.promoted() && !grandchildResume) {
@@ -216,13 +216,18 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
                     // 사람 손(넘기기, 승인, 맡은 실행의 질문)을 기다리면 멈추고, 실행이 끝나기 전에 사람이 끝낸 기다림이 있으면 그 결과로 바로 다시 실행한다(설계 「멈춤과 조용한 이어 가기」).
                     // 손자 이어 가기가 끝났거나 답을 받고 아직 이어 가지 않은 손자 질문이 있으면 끝내지 않고 다음 시도(남은 손자나 부모)로 다시 줄 선다
                     // (docs/features/agent/delegated-ask/design.md 의 「손자의 질문」).
+                    String turnKey = BrowserTurnKeys.subtask(subtaskId);
+                    boolean turnBlocked = browserTurns.blocked(userId, turnKey);
+                    if (turnBlocked && !grandchildResume) {
+                        // 화면을 만지지 못한 실행이다. 기다림을 읽기 전에 적어, 시킨 화면 일을 마친 실행으로 세지 않게 한다
+                        subtaskExecutions.markBrowserWait(current.id(), now);
+                    }
                     SubtaskWaitState state = asks.merge(subtask, current.startedAt(), waits.of(subtaskId, current.startedAt()));
                     if (state.blocked()) {
                         subtasks.pause(subtaskId, subtask.updatedAt(), now);
                         return false;
                     }
-                    String turnKey = BrowserTurnKeys.subtask(subtaskId);
-                    if (browserTurns.blocked(userId, turnKey)) {
+                    if (turnBlocked) {
                         // 브라우저 차례에 막힌 뒤 통과한 호출이 없다. 막는 글을 결과로 쓰지 않고 차례를 기다린다. 마무리하는 사이 차례가 왔으면 바로 다시 줄 선다
                         if (subtasks.waitBrowser(subtaskId, subtask.updatedAt(), now) == 1 && grandchildResume) {
                             subtaskExecutions.markBrowserWait(current.id(), now);
@@ -299,14 +304,6 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
         subtasks.end(subtask.id(), SubtaskStatus.RUNNING, SubtaskStatus.FAILED, subtask.updatedAt(), now);
         asks.resolveClosed(userId, subtask.id());
         return false;
-    }
-
-
-    /** 하위 작업 자신의 실행이다. 부모가 없거나 부모가 그 하위 작업 밖이다. 아니면 그 안에서 맡긴 실행(손자 이어 가기 포함)이다. */
-    private boolean own(AgentExecution execution, DelegatedSubtask subtask) {
-        return execution.parentExecutionId() == null
-            ? !subtask.promoted() || Objects.equals(execution.hermesSessionId(), subtask.correlationSessionId())
-            : !subtask.id().equals(subtaskExecutions.findSubtaskId(execution.parentExecutionId()));
     }
 
 
@@ -492,6 +489,30 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
         asks.resolveClosed(userId, subtaskId);
         settleWorkLocked(row.workId(), now, true);
         return true;
+    }
+
+
+    /**
+     * 로그인 만료로 끝난 줄과, 그 만료 때문에 못 하게 된 뒤 줄을 다시 기다리게 한다. 다른 까닭으로 끝난 줄은 그대로 둔다. 끝난 일이면 마무리를 지워, 다시 끝날 때 결과 답이
+     * 나가게 한다. 호출자가 {@link #locked} 로 사용자 잠금과 트랜잭션을 잡은 뒤 카드 전이와 함께 부르고, 커밋한 뒤 차례 정하기를 부른다.
+     *
+     * @return 되살린 만료 줄 수. 0이면 그사이 일을 그만뒀거나 다른 길로 다시 진행됐다
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int reopenLoginExpiredLocked(Long userId, Collection<Long> subtaskIds, Instant now) {
+        int reopened = 0;
+        for (Long id : subtaskIds) {
+            if (subtasks.reopenLoginExpired(id, userId, now) == 0) {
+                continue;
+            }
+            reopened++;
+            Long workId = subtasks.findById(id).orElseThrow().workId();
+            subtasks.restoreSkippedByLoginExpiry(workId, id, now);
+            subtasks.clearWorkFinished(workId);
+            // 다른 만료된 줄도 기다리던 뒤 줄은 그 줄을 까닭으로 다시 못 함이 된다
+            settleWorkLocked(workId, now);
+        }
+        return reopened;
     }
 
 

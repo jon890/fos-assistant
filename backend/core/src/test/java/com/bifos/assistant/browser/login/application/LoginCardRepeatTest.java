@@ -238,7 +238,9 @@ class LoginCardRepeatTest {
 
         assertThat(done.step()).as("웹은 끝을 받으면 카드를 닫고 멈춘 하위 작업을 이어 간다").isEqualTo(LoginStep.DONE);
         assertThat(finish.loggedIn(browser(OWNER), key)).isTrue();
+        assertThat(finish.doneSite(browser(OWNER), key)).as("승인 뒤 끝난 화면의 사이트를 남겨 막힘을 풀 수 있다").contains("naver.com");
         finish.confirmApproval(browser(OWNER), key, STUCK, ORIGIN, () -> false);
+        assertThat(finish.doneSite(browser(OWNER), key)).contains("naver.com");
         verify(driver, never()).open(any(), anyString());
     }
 

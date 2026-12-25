@@ -255,7 +255,7 @@ class ProactiveCheckRun implements CheckTurn {
 
     /**
      * 처음 채우기의 입력이다. 시각과 그 사용자가 받아들인 열린 할 일({@code OPEN}) 제목만 넣는다. 제목은 바깥 글을 읽은 실행이 적었을 수 있어 {@code <external-data>} 로
-     * 감싼다(rule-57). 기억 문맥은 지시문의 Memory 구역이 준다.
+     * 감싼다(rule-55). 기억 문맥은 지시문의 Memory 구역이 준다.
      */
     private String knowledgeSeedInput(Instant now) {
         List<String> titles = deps.followUps().openAndProposedOf(check.userId()).stream()
@@ -279,7 +279,7 @@ class ProactiveCheckRun implements CheckTurn {
 
     /**
      * 하루 정리의 입력이다. 오늘 날짜, 그 실행의 영역 집합, 남은 제안 목록(번호, 영역, 종류, 대상 번호, 제목, 본문), 깨진 연결(문서 번호, 제목, 풀리지 않는 key)을 넣는다.
-     * 제안과 제목은 바깥 글을 읽은 실행이 남겼을 수 있어 {@code <external-data>} 로 감싼다(rule-57). 기억 문맥은 지시문의 Memory 구역이 그 영역 집합으로 준다.
+     * 제안과 제목은 바깥 글을 읽은 실행이 남겼을 수 있어 {@code <external-data>} 로 감싼다(rule-55). 기억 문맥은 지시문의 Memory 구역이 그 영역 집합으로 준다.
      */
     private String organizeInput(Instant now) {
         List<String> collections = check.organizeCollections().stream().sorted().toList();

@@ -2,6 +2,7 @@ package com.bifos.assistant.connector.offer.application;
 
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.financial.application.PurchaseOrigins;
 import com.bifos.assistant.connector.offer.domain.ChoiceConsent;
 import com.bifos.assistant.connector.offer.domain.LastChoice;
@@ -65,6 +66,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
     private static final String COMBINATION_RULE = "줄마다 card 는 cards 에 있는 카드이고, orderSubtotalKrw 에 shippingKrw 를 더하고 그 줄의 discountKrw 를 뺀 값이 그 줄의 orderTotalKrw 여야 한다. "
         + "함께 쓸 수 없는 조합은 금액 없이 unavailableReason 만 넣는다. 포인트로 전액을 내는 줄은 card 를 비운다. 같은 조합을 두 번 넣지 않고 pointsKrw 는 쓸 수 있는 포인트를 넘지 않는다. 고른 포인트가 최상위 orderTotalKrw 와 같으면 전액 결제이므로 card 를 비운 줄을 읽어 넣는다. 그보다 작지만 그 카드의 합계 이상이면 그 카드의 줄을 pointsKrw 없이 넣는다. 짐작해 채우지 말고 화면에서 읽어 나머지 칸과 함께 다시 보고한다.";
     private static final String READ_ONLY = "이번에는 조회만 했어요. 구매나 예매를 원하시면 다시 부탁해 주세요.";
+    private static final String LOGIN_WAITING = "로그인을 기다리는 중이라 보고를 받지 않았다. 로그인한 뒤 이어서 조건을 읽는다.";
     private final PurchaseRequests requests;
     private final PurchaseOrigins origins;
     private final AppUserRepository users;
@@ -73,6 +75,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
     private final AgentExecutionRepository executions;
     private final ProductOfferRepository offers;
     private final ChoiceCards cards;
+    private final ConnectorActionRepository actions;
     private final PurchaseReach reach;
     private final PurchaseReachNotices reachNotices;
     private final Clock clock;
@@ -190,6 +193,10 @@ public class LastChoiceOffers implements PurchaseCandidates {
     }
 
 
+    /**
+     * 로그인 카드가 열려 있는데 읽지 못한 조건을 저장하면 하위 작업이 상품 카드에서도 사람을 기다려, 로그인해도 조건 읽기를 이어 가지 못한다. 로그인 카드를 띄우는
+     * 쪽({@link LoginChoiceLookups})도 사용자 줄을 먼저 잠그므로 두 순서가 섞이지 않는다.
+     */
     private String conditions(AgentExecution caller, JsonNode input) {
         return accept(() -> {
             var offerId = ChoiceReports.uuid(input, "offerId");
@@ -198,6 +205,9 @@ public class LastChoiceOffers implements PurchaseCandidates {
             var terms = read.terms();
             var state = lock(caller.userId(), offerId, ChoiceReports.number(input, "revision"), OfferStatus.OPEN);
             require(current(caller, state.task()) && state.choice().lookupId() != null && state.choice().lookupId().equals(lookupId));
+            if (!terms.ready() && actions.existsOpenLoginOfSubtask(caller.userId(), state.task().id())) {
+                return LOGIN_WAITING;
+            }
             if (terms.ready() && !terms.completeTotal()) {
                 return "실제 주문 합계를 읽어 orderSubtotalKrw (할인 전 상품 합계), shippingKrw, discountKrw, orderTotalKrw (포인트 차감 전 실제 주문 합계)를 다시 보고한다.";
             }

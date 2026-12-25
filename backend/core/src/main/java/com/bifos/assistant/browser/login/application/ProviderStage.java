@@ -1,17 +1,21 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.login.application.dto.ReceivedLogin;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
-import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginSites;
-import java.util.Arrays;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Optional;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Stream;
 
 /**
  * 카드에서 고른 간편 로그인의 진행이다(docs/features/browser/in-chat-login/design.md 의 「PR7 고른 단추와 새 탭, 팝업」). 진행 기록
@@ -37,9 +41,10 @@ final class ProviderStage {
     /** 계정 로그인 탭의 사이트(등록 도메인)다. */
     String accountSite;
     /**
-     * 계정 사이트마다 받은 값과 그 표시다. 열쇠가 저장할 줄이라, 계정 로그인 탭이 다른 등록 도메인으로 바뀌어도 앞에서 받은 값이 새 도메인의 줄로 가지 않는다.
+     * 계정 사이트마다 받은 값과 그 표시다. 열쇠가 저장할 줄이라, 계정 로그인 탭이 다른 등록 도메인으로 바뀌어도 앞에서 받은 값이 새 도메인의 줄로 가지 않는다. 10분을 세는
+     * 점검이 잠금 없이 읽는다.
      */
-    private final Map<String, AccountRow> accounts = new LinkedHashMap<>();
+    private final Map<String, AccountRow> accounts = new ConcurrentHashMap<>();
     /** 지금 계정 로그인 탭의 화면을 캐시와 서비스 워커 없이 새로 열었는가. 값 칸은 새로 연 화면에만 보인다. */
     boolean fresh;
     /** {@link #found} 의 화면을 계정 로그인 탭으로 둘 때 새로 여는가. */
@@ -71,8 +76,10 @@ final class ProviderStage {
     LoginTab found;
     /** 계정 로그인 탭에서 마지막으로 판단한 화면의 호스트다. 넘어가는 중인 화면은 적지 않는다. 카드가 보일 도메인을 이 주소로 정한다. */
     String screenHost;
-    /** 간편 로그인 단추를 누른 뒤 사람이 원격 화면을 열었다. 그 뒤로는 사람이 진행한 로그인을 잃지 않게 서버가 탭을 다시 열지 않는다. */
+    /** 간편 로그인 단추를 누른 뒤 사람이 원격 화면을 열었거나 "직접 할게요" 로 브라우저를 가져갔다. 그 뒤로는 사람이 진행한 로그인을 잃지 않게 서버가 탭을 다시 열지 않는다. */
     boolean screenUsed;
+    /** 단추를 누르기 전에 사람이 원격 화면에 마지막으로 입력한 시각이다. 그 뒤로 달라졌으면 사람이 다른 화면에서 이 로그인을 직접 넣는 중일 수 있다. */
+    Optional<Instant> inputBefore = Optional.empty();
     /** 이 흐름에서 계정 로그인 칸에 값을 넣었다. 저장값을 다시 넣지 않는다. */
     boolean filled;
     /** 계정 단계가 있었다. 다른 등록 도메인의 최상위 문서 요청을 봤거나 팝업이 1초 안에 닫혔다(설계 「계정 쪽이 이미 로그인돼 있을 때」). */
@@ -84,12 +91,11 @@ final class ProviderStage {
     List<String> chosenAccount = List.of();
 
 
-    /** 계정 사이트 하나에서 받은 값이다. 받은 사이트와 호스트를 함께 들고, 같은 사이트의 값끼리만 합친다. */
+    /** 계정 사이트 하나의 자리다. 같은 사이트에서 받은 값끼리만 합친다. */
     static final class AccountRow {
         /** 값을 받은 화면의 등록 도메인이고 저장할 줄이다. */
         final String site;
-        String host;
-        LoginCredentials values;
+        volatile ReceivedLogin login;
         /** 이 계정 사이트에 아이디나 비밀번호를 넣었다. */
         boolean typed;
         boolean saveable;
@@ -102,32 +108,43 @@ final class ProviderStage {
         }
 
 
-        /**
-         * 이 사이트의 화면에서 받은 값의 사본을 둔다. 받지 않은 칸은 같은 사이트에서 앞서 받은 값을 쓴다. 다른 아이디만 받았으면 앞 비밀번호는 그 아이디의 것이
-         * 아니므로 지운다. 이제 받은 값으로 하는 로그인이라, 앞서 넣은 저장값이 확인됐다고 보지 않는다.
-         */
-        void receive(String receivedHost, byte[] username, byte[] password, boolean newPassword) {
-            LoginCredentials previous = values;
-            byte[] name = username != null ? username.clone() : previous == null ? new byte[0] : previous.username().clone();
-            boolean otherName = previous == null || !Arrays.equals(previous.username(), name);
-            byte[] secret = password != null ? password.clone() : otherName ? new byte[0] : previous.password().clone();
+        /** 이 사이트의 화면에서 받은 값을 앞서 받은 값에 이어 둔다({@link ReceivedLogin#after}). 이제 받은 값으로 하는 로그인이라, 앞서 넣은 저장값이 확인됐다고 보지 않는다. */
+        void receive(ReceivedLogin received, boolean newPassword) {
+            if (received.password() == null && login != null && login.passed() && Arrays.equals(received.username(), login.username())) {
+                // 앞서 그 계정으로 통과한 값이 있고, 다시 들른 계정 화면에는 같은 아이디만 냈다. 통과한 값을 그대로 둔다
+                return;
+            }
+            if (received.refused() && login != null && login.passed() && !login.covers(received)) {
+                // 다시 들른 계정 화면이 받지 않은 값은 앞서 통과한 값과 다르다. 통과한 값을 그대로 둔다
+                return;
+            }
+            ReceivedLogin joined = received.after(login);
             wipe();
             savedUsed = false;
-            host = receivedHost;
-            values = new LoginCredentials(name, secret);
-            saveable = !newPassword && name.length > 0 && secret.length > 0;
+            login = joined;
+            saveable = !newPassword && joined.whole();
         }
 
 
-        /** 저장할 수 있는 값이 있는가. 받은 화면의 호스트가 저장할 줄의 사이트 밖이면 저장하지 않는다. */
+        /** 이 사이트가 그 값을 틀렸다고 했다. 앞서 통과한 값과 같으면 바로 틀림으로 적는다. 뒤에 다른 값을 내도 틀렸다고 나온 값이 통과한 값으로 남지 않는다. */
+        void wrong(ReceivedLogin refused) {
+            if (login != null && login.covers(refused)) {
+                ReceivedLogin before = login;
+                login = before.answered(ReceivedLogin.State.WRONG);
+                before.wipe();
+            }
+        }
+
+
+        /** 통과해 저장할 수 있는 값이 있는가. 받은 화면의 호스트가 저장할 줄의 사이트 밖이면 저장하지 않는다. */
         boolean storable() {
-            return values != null && saveable && LoginSites.belongs(host, site);
+            return login != null && saveable && login.passed() && LoginSites.belongs(login.host(), site);
         }
 
 
         void wipe() {
-            Optional.ofNullable(values).ifPresent(LoginCredentials::wipe);
-            values = null;
+            Optional.ofNullable(login).ifPresent(ReceivedLogin::wipe);
+            login = null;
         }
     }
 
@@ -135,6 +152,33 @@ final class ProviderStage {
     /** 그 계정 사이트에서 받은 값을 두는 자리다. 없으면 만든다. */
     AccountRow row(String accountRowSite) {
         return accounts.computeIfAbsent(accountRowSite, AccountRow::new);
+    }
+
+
+    /** 계정 사이트에서 받은 값을 받은 사이트의 자리에 둔다. */
+    void receive(ReceivedLogin received, boolean newPassword) {
+        AccountRow row = row(received.site());
+        row.receive(received, newPassword);
+        row.typed = true;
+    }
+
+
+    /** 그 값을 낸 아이디까지 붙인 사본이다. 비밀번호만 냈으면 그 계정 사이트의 자리에 있는 아이디를 잇는다. */
+    ReceivedLogin withAccountUsername(ReceivedLogin submitted) {
+        AccountRow row = accounts.get(submitted.site());
+        return submitted.after(submitted.username() == null && row != null ? row.login : null);
+    }
+
+
+    /** 계정 사이트에서 받아 둔 값들이다. */
+    Stream<ReceivedLogin> received() {
+        return rows().stream().map(row -> row.login).filter(Objects::nonNull);
+    }
+
+
+    /** 그 때보다 먼저 받은 값만 지운다. */
+    void wipeOutlived(Instant cutoff) {
+        accounts.values().stream().filter(row -> row.login != null && row.login.before(cutoff)).forEach(AccountRow::wipe);
     }
 
 
@@ -152,7 +196,7 @@ final class ProviderStage {
 
     /** 계정 사이트에서 받아 둔 값이 있는가. */
     boolean holdsValues() {
-        return accounts.values().stream().anyMatch(row -> row.values != null);
+        return accounts.values().stream().anyMatch(row -> row.login != null);
     }
 
 
