@@ -2234,6 +2234,30 @@ test(
         .locator("input")
         .evaluateAll((list: HTMLInputElement[]) => list.map((el) => el.value));
     await t.test(
+      "결제 창의 화면을 한 번이라도 읽지 못하면 다시 읽지 않고 값을 넣거나 누르지 않는다",
+      async () => {
+        dedicated = false;
+        const send = session.send;
+        try {
+          const request = await paymentPlan();
+          const before = await inputs();
+          let reads = 0;
+          session.send = (method, params) =>
+            method === "Page.createIsolatedWorld" && ++reads === 1
+              ? Promise.reject(new Error("No frame for given id found"))
+              : send.call(session, method, params);
+          const response = await call("auth", request);
+          assert.equal(reads, 1);
+          assert.equal(response.ok, false);
+          assert.deepEqual(await inputs(), before);
+          assert.ok(await page.evaluate(() => !window.sent));
+        } finally {
+          session.send = send;
+          dedicated = true;
+        }
+      },
+    );
+    await t.test(
       "승인한 결제 창의 휴대폰 번호와 생년월일을 넣고 요청 단추를 한 번 누르며 로그인 창 표시는 남기지 않는다",
       async () => {
         dedicated = false;

@@ -37,7 +37,7 @@ public class PublicLoginSiteDisplay {
     private static final Duration TIMEOUT = Duration.ofSeconds(3);
     private static final Duration BACKOFF = Duration.ofMinutes(10);
     private static final Map<String, String> DOCUMENT_HEADERS = Map.of("Accept", "text/html", "Accept-Encoding", "identity");
-    private static final Map<String, String> IMAGE_HEADERS = Map.of("Accept", "image/png,image/jpeg,image/x-icon", "Accept-Encoding", "identity");
+    private static final Map<String, String> IMAGE_HEADERS = Map.of("Accept", "image/png,image/jpeg,image/x-icon,image/svg+xml", "Accept-Encoding", "identity");
     private static final PublicSiteDisplay EMPTY = new PublicSiteDisplay(null, null);
 
     private final PublicUrlReader documents;

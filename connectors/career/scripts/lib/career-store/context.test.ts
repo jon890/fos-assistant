@@ -15,7 +15,7 @@ afterEach(() => {
 });
 
 function workspaceWith(
-  key: "position-preferences",
+  key: "learning-interests",
   body: string | undefined,
 ): string {
   const root = mkdtempSync(join(tmpdir(), "career-context-test-"));
@@ -48,21 +48,22 @@ describe("맥락 문서의 기준 버전", () => {
       base,
     );
     expect(contextVersion("learning-interests", "- 백엔드")).not.toBe(base);
+    expect(contextVersion("position-run-basis", "- 백엔드")).not.toBe(base);
   });
 
   test("파일을 읽어 정규화한 본문과 버전을 돌려준다", () => {
-    const root = workspaceWith("position-preferences", "- 백엔드  \r\n");
-    expect(readContextDocument(root, "position-preferences")).toEqual({
-      key: "position-preferences",
+    const root = workspaceWith("learning-interests", "- 백엔드  \r\n");
+    expect(readContextDocument(root, "learning-interests")).toEqual({
+      key: "learning-interests",
       body: "- 백엔드",
-      version: contextVersion("position-preferences", "- 백엔드"),
+      version: contextVersion("learning-interests", "- 백엔드"),
     });
   });
 
   test("문서가 없거나 비었으면 CANDIDATE_CONTEXT_MISSING 으로 멈춘다", () => {
     for (const body of [undefined, "  \n\n"]) {
-      const root = workspaceWith("position-preferences", body);
-      expect(() => readContextDocument(root, "position-preferences")).toThrow(
+      const root = workspaceWith("learning-interests", body);
+      expect(() => readContextDocument(root, "learning-interests")).toThrow(
         expect.objectContaining({
           code: "CANDIDATE_CONTEXT_MISSING",
           status: 409,

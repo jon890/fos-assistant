@@ -6,6 +6,7 @@ import com.bifos.assistant.quality.domain.EvalResult.ServedModel;
 import com.bifos.assistant.quality.domain.type.EvalItemStatus;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
+import com.bifos.assistant.usage.execution.domain.type.CostBasis;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
@@ -15,7 +16,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Predicate;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -36,6 +36,25 @@ class EvalUsageReader {
 
     /** 문항의 앞 대화와 판정한 대화의 루트와 자손 실행을 센다. */
     ItemUsage read(List<Long> setupConversationIds, Long judgedConversationId) {
+        List<AgentExecution> executions = executions(setupConversationIds, judgedConversationId);
+        List<Long> ids = executions.stream().map(AgentExecution::id).toList();
+        List<ExecutionEvent> found = ids.isEmpty() ? List.of() : events.findByExecutionIdInOrderByExecutionIdAscSequenceAsc(ids);
+        return count(executions, found, observer.judgeIds(ids));
+    }
+
+
+    /** {@link #read} 가 셀 실행의 금액이 모두 확정됐는가. 왕복을 기다리는 동안의 금액은 최종 금액보다 작다. */
+    boolean costSettled(List<Long> setupConversationIds, Long judgedConversationId) {
+        return executions(setupConversationIds, judgedConversationId).stream().noneMatch(EvalUsageReader::awaitingCost);
+    }
+
+
+    private static boolean awaitingCost(AgentExecution execution) {
+        return execution.costBasis() == CostBasis.AWAITING_CALLS;
+    }
+
+
+    private List<AgentExecution> executions(List<Long> setupConversationIds, Long judgedConversationId) {
         List<Long> conversationIds = new ArrayList<>(setupConversationIds);
         conversationIds.add(judgedConversationId);
         List<AgentExecution> executions = new ArrayList<>();
@@ -44,14 +63,12 @@ class EvalUsageReader {
             executions.addAll(roots);
             executions.addAll(observer.descendants(roots.stream().map(AgentExecution::id).toList()));
         }
-        List<Long> ids = executions.stream().map(AgentExecution::id).toList();
-        List<ExecutionEvent> found = ids.isEmpty() ? List.of() : events.findByExecutionIdInOrderByExecutionIdAscSequenceAsc(ids);
-        return count(executions, found);
+        return executions;
     }
 
 
-    /** 실행 줄과 사건으로 합을 낸다. 금액은 실제 청구액이 있는 줄은 그 값, 없으면 환산액이다. */
-    static ItemUsage count(List<AgentExecution> executions, List<ExecutionEvent> found) {
+    /** 실행 줄과 사건으로 합을 낸다. 금액은 실제 청구액이 있는 줄은 그 값, 없으면 환산액이다. 확정되지 않은 줄이 있으면 합을 모르므로 비운다. {@code judgeIds} 의 판단 실행은 합에는 넣고 실제로 돈 모델에서만 뺀다. */
+    static ItemUsage count(List<AgentExecution> executions, List<ExecutionEvent> found, Set<Long> judgeIds) {
         int toolCalls = (int)found.stream().filter(event -> event.eventType() == ExecutionEventType.TOOL_COMPLETED).count();
         long input = 0;
         long output = 0;
@@ -59,10 +76,6 @@ class EvalUsageReader {
         String currency = null;
         Set<ServedModel> served = new LinkedHashSet<>();
         Set<String> errors = new LinkedHashSet<>();
-        Set<Long> midTurnJudges = found.stream()
-            .filter(event -> event.eventType() == ExecutionEventType.INTENT_JUDGED)
-            .map(ExecutionEvent::executionId)
-            .collect(Collectors.toSet());
         for (AgentExecution execution : executions) {
             input += execution.inputTokens() == null ? 0 : execution.inputTokens();
             output += execution.outputTokens() == null ? 0 : execution.outputTokens();
@@ -71,14 +84,17 @@ class EvalUsageReader {
                 cost = (cost == null ? 0 : cost) + micros;
                 currency = currency == null ? execution.costCurrency() : currency;
             }
-            // 답 중 글 판단은 고정 모델과 상관없이 판단 단계로 돌아 실제로 돈 모델에 넣지 않는다. 에이전트 번호가 없는 이전 판단 줄도 뺀다
-            boolean judge = execution.agentId() == null || midTurnJudges.contains(execution.id());
-            if (!judge && (execution.provider() != null || execution.model() != null)) {
+            // Control Plane 이 부른 화면 판단(로그인, 결제, 주문)과 답 중 글 판단은 고정 모델과 상관없이 판단 단계로 돌아 실제로 돈 모델에 넣지 않는다
+            if (!judgeIds.contains(execution.id()) && (execution.provider() != null || execution.model() != null)) {
                 served.add(new ServedModel(execution.provider(), execution.model(), execution.reasoningEffort()));
             }
             if (execution.status() == ExecutionStatus.FAILED && execution.errorCode() != null) {
                 errors.add(execution.errorCode());
             }
+        }
+        if (executions.stream().anyMatch(EvalUsageReader::awaitingCost)) {
+            cost = null;
+            currency = null;
         }
         return new ItemUsage(executions.size(), toolCalls, input, output, cost, currency, List.copyOf(served), List.copyOf(errors));
     }

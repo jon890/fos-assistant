@@ -155,6 +155,81 @@ test("사이트 칸과 간편 로그인 단추를 함께 보이고, 고르면 �
   });
 });
 
+test("고른 서비스의 주소인지 확인하지 못한 화면이면 카드와 휴대폰 입력창에 실제 도메인을 보인다 @both", async ({
+  page,
+}, info) => {
+  const provider = {
+    site: "example.org",
+    siteName: "example.org",
+    name: "카카오",
+  };
+  const { card } = await cardWithLogin(
+    page,
+    {
+      ...STATE,
+      fields: ["username", "password"],
+      provider: { ...provider, confirmSite: true },
+    },
+    [],
+  );
+  const address = card.getByTestId("login-card-provider-address");
+  await expect(card.getByTestId("login-card-provider")).toHaveText(
+    "카카오 계정으로 로그인",
+  );
+  await expect(address).toContainText("실제 주소: example.org");
+  if (info.project.name.includes("mobile")) {
+    const sheet = await openSheet(page, card, "비밀번호");
+    await expect(
+      sheet.getByTestId("login-card-provider-address"),
+    ).toContainText("실제 주소: example.org");
+  }
+});
+
+test("고른 서비스의 주소인지 확인하지 못한 정보 제공 동의면 실제 도메인을 동의 단추보다 먼저 보인다 @both", async ({
+  page,
+}) => {
+  const { card } = await cardWithLogin(
+    page,
+    {
+      ...STATE,
+      step: "CONSENT",
+      fields: [],
+      provider: {
+        site: "example.org",
+        siteName: "example.org",
+        name: "카카오",
+        confirmSite: true,
+      },
+      consent: { items: ["이름"], allow: MOMO },
+    },
+    [],
+  );
+  const address = card.getByTestId("login-card-provider-address");
+  await expect(address).toContainText("실제 주소: example.org");
+  const allow = card.getByRole("button", { name: "동의하고 계속" });
+  await expect(allow).toBeVisible();
+  const [line, button] = [
+    await address.boundingBox(),
+    await allow.boundingBox(),
+  ];
+  expect(line!.y + line!.height).toBeLessThanOrEqual(button!.y);
+});
+
+test("고른 서비스의 주소로 확인한 화면이면 실제 도메인 줄을 보이지 않는다", async ({
+  page,
+}) => {
+  const { card } = await cardWithLogin(
+    page,
+    {
+      ...STATE,
+      provider: { site: "kakao.com", siteName: "카카오", name: "카카오" },
+    },
+    [],
+  );
+  await expect(card.getByTestId("login-card-provider")).toBeVisible();
+  await expect(card.getByTestId("login-card-provider-address")).toHaveCount(0);
+});
+
 test("기억한 간편 로그인은 접힌 카드에서 고르지 않고 펼치면 한 번만 고르며, 실패하면 다시 누를 단추를, 칸을 알아보지 못하면 저절로 열지 않는 「화면 열기」 를 보인다 @both", async ({
   page,
 }) => {

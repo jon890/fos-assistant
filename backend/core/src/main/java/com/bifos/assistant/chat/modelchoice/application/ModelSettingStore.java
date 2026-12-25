@@ -99,7 +99,7 @@ public class ModelSettingStore {
         setting.personal().forEach((id, category) -> personal.put(
             id, new StoredPersonal(category.enabled(), storedTiers(category.tiers()), category.addedModels())));
         return JSON.writeValueAsString(new Stored(
-            VERSION, null, defaultTier, storedHidden, new StoredShared(setting.sharedName(), storedTiers), personal));
+            VERSION, null, defaultTier, setting.defaultCategory(), storedHidden, new StoredShared(setting.sharedName(), storedTiers), personal));
     }
 
 
@@ -162,7 +162,7 @@ public class ModelSettingStore {
                 category.addedModels() == null ? List.of() : category.addedModels()));
         });
         return new ModelSetting(
-            decodeTiers(sharedTiers), defaultTier, new HiddenModels(hidden), stored.shared().name(), personal);
+            decodeTiers(sharedTiers), defaultTier, stored.defaultCategory(), new HiddenModels(hidden), stored.shared().name(), personal);
     }
 
 
@@ -195,12 +195,15 @@ public class ModelSettingStore {
     /**
      * 저장하는 JSON 의 모양이다. 칸 이름과 키 이름이 저장되므로 바꾸려면 버전을 올린다. 버전 1 은 {@code tiers} 를, 버전 2 는
      * {@code shared} 와 {@code personal} 을 쓴다.
+     *
+     * @param defaultCategory 그룹 기본 범주. 공용이면 적지 않는다. 이 칸이 생기기 전의 줄도 없어서 공용으로 읽는다
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private record Stored(
         Integer version,
         List<StoredTier> tiers,
         String defaultTier,
+        String defaultCategory,
         List<StoredHidden> hidden,
         StoredShared shared,
         Map<String, StoredPersonal> personal) {

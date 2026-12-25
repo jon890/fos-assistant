@@ -32,7 +32,7 @@ import {
 
 import { AGENT_CONNECTION_BLOCK_MESSAGES } from "../../lib/agent-connections-block.ts";
 import { isAwaitingApply } from "../../lib/binding-poll.ts";
-import { readConnectors } from "../../lib/connection.ts";
+import { bindingUnconfirmed, readConnectors } from "../../lib/connection.ts";
 import {
   installedSkills,
   skippedSkillMessages,
@@ -59,6 +59,7 @@ const UNBOUND = {
   applyFailed: false,
   skippedSkills: [],
   installStalled: false,
+  preparing: false,
 } satisfies Partial<AgentConnectionView>;
 
 const RISK_MESSAGE =
@@ -155,7 +156,10 @@ function ConnectionRow({
   onUnbind(): void;
 }) {
   const ready = view.connectionStatus === "READY";
-  const stalled = view.installStalled && !view.applyFailed && !view.removed;
+  const stopped =
+    !view.applyFailed &&
+    !view.removed &&
+    (view.installStalled || bindingUnconfirmed(view));
   return (
     <li
       data-testid="agent-connection"
@@ -169,9 +173,11 @@ function ConnectionRow({
         {view.bound ? (
           <p className="mt-1 text-xs text-muted-foreground">
             {/* 이 화면에는 「연결 다시 확인」 이 없어 그 단추가 있는 연결 화면으로 보낸다. */}
-            {stalled ? (
+            {stopped ? (
               <>
-                붙이지 못했어요.{" "}
+                {view.installStalled
+                  ? "붙이지 못했어요."
+                  : "쓸 수 있는지 확인하지 못했어요."}{" "}
                 <Link
                   prefetch={false}
                   href={`/connections/${view.connectorId}`}
