@@ -159,6 +159,12 @@ public class McpKnowledgeTools {
     }
 
 
+    /** 이 쓰기가 예매와 딸린 기록의 묶음만 바꾸는가. 새 문서면 key 의 앞머리로, 고치기면 요청자의 묶음 번호인지로 본다. */
+    public boolean writesLinkedRecord(McpCaller caller, String documentKey, Long memoryId) {
+        return memoryId == null ? MemoryTopics.linkedRecord(documentKey) : knowledge.ownsLinkedRecord(caller.user(), memoryId);
+    }
+
+
     /** 문서 하나를 보관한다. */
     public Map<String, Object> archive(McpCaller caller, long memoryId) {
         AgentExecution origin = caller.originExecution();
