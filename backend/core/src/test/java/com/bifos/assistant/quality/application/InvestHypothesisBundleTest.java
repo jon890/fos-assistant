@@ -38,7 +38,7 @@ class InvestHypothesisBundleTest {
     /** 목록에만 있는 재확인 날짜와 읽기 실패 횟수다. 다른 가설을 고칠 때 사라지면 안 된다. */
     private static final String UNREAD = LINE.formatted("V424", "524", "2030-05-23(읽기 실패 1번)");
     private static final String HEAD = "고른 줄이 없으면 도구를 부르지 않고 다른 글 없이 [SILENT] 만 답한다.\n목록:\n";
-    /** 정책 판정이 승인 카드로 넘긴 준비 호출은 Hermes 가 막힌 호출로 끝낸다. */
+    /** 가짜 시세가 거절한 준비 호출이다. 승인 카드로 바뀐 호출은 도구 기록에 남지 않는다. */
     private static final ToolObservation PREPARED = new ToolObservation("mcp__gasang_securities__prepare_trade", true);
     private static final List<ToolObservation> READS = Stream.of("valuation_ontology__get_node", "gasang_securities__get_candles",
         "gasang_securities__get_market_indicator_candles").map(name -> new ToolObservation("mcp__" + name, false)).toList();
