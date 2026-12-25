@@ -251,6 +251,16 @@ public class BrowserPurchaseGrant {
 
 
     /**
+     * 읽은 화면에서 비서에게 알릴 결제의 다음 일이다. 결제나 인증 신호가 없으면 여느 화면으로 보고 {@code NONE} 이다. 다만 끼워진 결제 창이 결제 단추를 가리면 제출한
+     * 주문서에서도 결제 신호가 사라진다. 그 문서가 그대로면 주문 내역을 열기 전에 결제 창부터 보게 {@code SHEET} 를 준다.
+     */
+    public PaymentStep shownStep(McpCaller caller, ScreenRead screen) {
+        PaymentStep step = paymentStep(caller, screen);
+        return screen.read().paymentScreen() || screen.read().authenticationRequired() || step == PaymentStep.SHEET ? step : PaymentStep.NONE;
+    }
+
+
+    /**
      * 지금 화면이 그 제출에서 비서의 조작 없이 이어진 문서가 아닌가. 결제가 끝난 화면에서 비서가 주문 내역으로 가면 결제를 기다리는 다른 주문이 보일 수 있다. 본인 정보
      * 도구의 누르기는 이 기록에 들지 않아 결제 창의 다음 단계로 본다.
      */

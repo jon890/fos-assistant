@@ -46,6 +46,7 @@ import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.BrowserRefusalNotices;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
+import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffGuard;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
 import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants;
 import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants.Bound;
@@ -81,12 +82,14 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -266,6 +269,42 @@ class PaymentStepGuidanceTest {
             assertThat(accepted).as(name).doesNotContain("refused");
             verify(at.submissions, state.step == PaymentStep.ORDERS ? never() : times(1)).handVerification(any(), eq(state.tab));
         });
+    }
+
+
+    @Test
+    @DisplayName("끼워진 결제 창이 결제 단추를 가려 주문서가 결제 화면으로 읽히지 않아도, 읽기와 넘기기는 주문 내역보다 사진 확인을 먼저 시키고 인증 넘기기를 받는다")
+    void coveredSheetIsLookedAtFirst() {
+        Fixture at = new Fixture(State.UNPREPARED_SHEET);
+        at.cover("1");
+
+        for (String told : List.of(at.read(), GUIDES.get("일반 넘기기").apply(at).toString(), GUIDES.get("주문서 넘기기").apply(at).toString())) {
+            assertThat(guided(told)).as(told).isEqualTo(PaymentStep.SHEET);
+            assertThat(told).contains("먼저 browser_page_screenshot");
+        }
+        assertThat(at.payments.handoff(at.caller, "current", PaymentHandoffs.Stage.VERIFY, null).toString()).doesNotContain("refused");
+    }
+
+
+    @Test
+    @DisplayName("결제 신호가 없는 화면이 제출한 문서가 아니라 새로 열린 문서면 결제 창을 찾으라고 하지 않고 여느 화면으로 읽는다")
+    void newDocumentWithoutPaymentSignalIsOrdinary() {
+        Fixture at = new Fixture(State.UNPREPARED_SHEET);
+        at.cover("2");
+
+        assertThat(at.read().split("\"notice\"")[0]).contains("ok").doesNotContain("browser_page_screenshot", "VERIFY");
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(value = State.class, names = {"UNPREPARED_SHEET", "SAME_TAB", "OPENED_CARD"})
+    @DisplayName("결제를 사람에게 넘긴 동안 결제 화면을 읽으면 주문 내역을 열거나 다시 넘기라고 하지 않고 사람이 마칠 때까지 기다리게 한다")
+    void heldPaymentWaits(State state) {
+        Fixture at = new Fixture(state);
+        at.held.set(true);
+
+        assertThat(at.read().split("\"notice\"")[0]).contains("이미 사람에게 넘겼다", "기다린다")
+            .doesNotContain("주문 내역", "VERIFY", "browser_payment_identity", "payment_handoff_required", "browser_page_screenshot");
     }
 
 
@@ -499,6 +538,8 @@ class PaymentStepGuidanceTest {
         private final McpPurchaseDialogTool dialogs;
         private final PaymentIdentities identities = mock(PaymentIdentities.class);
         private final BrowserPageActs acts = mock(BrowserPageActs.class);
+        /** 결제 넘기기가 열려 있는가. */
+        private final AtomicBoolean held = new AtomicBoolean();
 
 
         private Fixture(State state) {
@@ -545,9 +586,10 @@ class PaymentStepGuidanceTest {
             var guard = mock(LoginScreenGuard.class);
             var pages = new BrowserWorkPages();
             var requests = mock(BrowserTabRequests.class);
+            var guards = new StaticListableBeanFactory(Map.of("guard", (PaymentHandoffGuard)root -> held.get()));
             tools = new McpBrowserTabTools(control, tabs, requests, sites, frames, null, access, grant, logs, trail, ownedSites, guard,
                 TestBrowserScopes.none(), new McpBrowserClicks(tabs, acts, ownedSites, guard, grant, sites, frames, trail, TestBrowserScopes.none(), RESOURCES, pages),
-                RESOURCES, new McpBrowserActPlan(RESOURCES), mock(BrowserSiteTerms.class), pages, new BrowserReadNotices());
+                RESOURCES, new McpBrowserActPlan(RESOURCES, null, guards.getBeanProvider(PaymentHandoffGuard.class), null), mock(BrowserSiteTerms.class), pages, new BrowserReadNotices());
             if (state.page == BLOCKED) {
                 // 브라우저 서비스는 창에 막힌 화면을 누르지 않고 창을 알려 준다
                 when(acts.click(any(), any(), any(), any(), anyBoolean())).thenReturn(new PageClick(PageClick.Status.PAGE_CHANGED, "",
@@ -599,6 +641,15 @@ class PaymentStepGuidanceTest {
             var screen = new ScreenRead(state.tab, page, null, page == SHEET ? "https://shop.example.com/order?no=1" : state.url(), page == SHEET ? "1" : "2")
                 .with(page == BLOCKED ? new PageDialogs(dialog(state), List.of()) : PageDialogs.NONE);
             when(tabs.current(any())).thenReturn(Optional.of(new CdpTarget(state.tab, "", state.page == SHEET ? "https://shop.example.com/order?no=1" : state.url())));
+            when(tabs.read(any(), any(), any())).thenReturn(screen);
+            when(tabs.readLeavingAlerts(any(), any(), any())).thenReturn(screen);
+            when(tabs.readAssigned(any(), any(), any(), any(), any())).thenReturn(screen);
+        }
+
+
+        /** 주문서 위를 끼워진 창이 덮어 결제 신호 없이 읽힌다. */
+        private void cover(String document) {
+            var screen = new ScreenRead("T1", COMPLETE, null, "https://shop.example.com/order?no=1", document).with(PageDialogs.NONE);
             when(tabs.read(any(), any(), any())).thenReturn(screen);
             when(tabs.readLeavingAlerts(any(), any(), any())).thenReturn(screen);
             when(tabs.readAssigned(any(), any(), any(), any(), any())).thenReturn(screen);

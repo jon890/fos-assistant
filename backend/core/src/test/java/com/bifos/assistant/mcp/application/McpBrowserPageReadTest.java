@@ -103,6 +103,7 @@ class McpBrowserPageReadTest {
 
     @BeforeEach
     void setUp() {
+        when(purchase.shownStep(any(), any())).thenCallRealMethod();
         when(control.status(user)).thenReturn(AgentControlStatus.ALLOWED);
         when(execution.id()).thenReturn(31L);
         when(execution.treeRootId()).thenReturn(30L);

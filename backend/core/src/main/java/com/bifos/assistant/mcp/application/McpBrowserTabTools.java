@@ -113,6 +113,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     public static final int MAX_FIND = 80;
     /** 범위가 있는 루트가 브라우저를 켤 자리를 기다리며 다시 켜 보는 간격이다. */
     private static final Duration CAPACITY_RETRY = Duration.ofSeconds(2);
+    private static final String HELD_NEXT = "결제 화면을 이미 사람에게 넘겼다. 화면을 누르거나 옮기지 않고 사람이 마칠 때까지 기다린다.";
     /** 로그인은 끝났는데 탭이 작업 주소로 돌아가지 못했을 때 읽기 결과에 넣는 글이다. 브라우저 이미지의 문구와 따로 배포되므로 여기 둔다. */
     private static final String LEFT_ON_LOGIN = "사용자가 이 사이트의 로그인을 마쳤지만 원래 보던 화면으로 돌아가지 못했다. 로그인 화면이 그대로 남아 있을 수 있다. "
         + "이 화면만 보고 로그인이 필요하다고 판단하거나 browser_login_needed 를 부르지 않는다. browser_page_open 으로 하던 일의 주소를 다시 열고 browser_page_read 로 읽은 뒤 판단한다.";
@@ -197,7 +198,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             return paymentTabRefused("맡긴 구매의 결제 인증 화면이 아니다. 사람이 연 대화에서 화면을 다시 읽고 확인한다.");
         }
         if (actPlan.paymentHeld(caller).isPresent()) {
-            return paymentTabRefused("결제 화면을 이미 사람에게 넘겼다. 사람이 마칠 때까지 기다린다.");
+            return paymentTabRefused(HELD_NEXT);
         }
         return tabs.withScreenAccess(caller.browserKey(), () -> {
             Optional<Map<String, Object>> stopped = ready(caller);
@@ -302,7 +303,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             return paymentTabRefused("맡긴 구매의 결제 창이 아니다. 사람이 연 대화의 구매에서만 쓴다.");
         }
         if (actPlan.paymentHeld(caller).isPresent()) {
-            return paymentTabRefused("결제 화면을 이미 사람에게 넘겼다. 사람이 마칠 때까지 기다린다.");
+            return paymentTabRefused(HELD_NEXT);
         }
         return tabs.withScreenAccess(caller.browserKey(), () -> {
             Optional<Map<String, Object>> stopped = ready(caller);
@@ -355,8 +356,11 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     }
 
 
-    /** 마지막 선택 방식의 실행이 결제 화면에서 할 일이다. 이전 방식이면 비어 있다. */
+    /** 마지막 선택 방식의 실행이 결제 화면에서 할 일이다. 사람에게 넘긴 동안에는 화면을 옮기면 사람이 하던 결제가 끊기므로 기다리게 한다. 이전 방식이면 비어 있다. */
     public Optional<String> paymentScreenNext(McpCaller caller) {
+        if (purchase.usesChoice(caller) && actPlan.paymentHeld(caller).isPresent()) {
+            return Optional.of(HELD_NEXT);
+        }
         return purchase.paymentScreenNext(caller);
     }
 
@@ -371,7 +375,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         // 마지막 선택 방식은 사람이 고르기 전에 이미 좌석을 잡은 주문만 넘긴다. 그때 결제 단추는 사람이 누른다
         boolean choice = purchase.usesChoice(caller);
         if (choice && actPlan.paymentHeld(caller).isPresent()) {
-            return paymentTabRefused("결제 화면을 이미 사람에게 넘겼다. 사람이 마칠 때까지 기다린다.");
+            return paymentTabRefused(HELD_NEXT);
         }
         if (choice && !purchase.payableByHuman(caller)) {
             return paymentTabRefused("주문서를 넘기지 않았다. 다시 읽거나 같은 호출을 되풀이하지 않는다. " + purchase.paymentScreenNext(caller).orElse(""));
@@ -443,7 +447,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 if (screen == null) {
                     return target(tab, checkDialog(caller, tab));
                 }
-                PaymentStep step = screen.read().paymentScreen() || screen.read().authenticationRequired() ? purchase.paymentStep(caller, screen) : PaymentStep.NONE;
+                PaymentStep step = purchase.shownStep(caller, screen);
                 if (step == PaymentStep.IDENTITY) {
                     return ScreenTarget.refused(ScreenTarget.Refusal.PAYMENT_WINDOW);
                 }
@@ -537,7 +541,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         PageLinks.putScreen(body, screen);
         boolean canUsePurchase = root == null && !access.writeBlocked(caller) && actPlan.paymentHeld(caller).isEmpty();
         // 승인한 제출이 연 결제 창은 비서가 본인 정보를 넣거나 그 창을 넘겨 마친다. 주문 내역이나 일반 넘기기를 안내하면 그 단계를 건너뛴다
-        PaymentStep step = canUsePurchase && (read.paymentScreen() || read.authenticationRequired()) ? purchase.paymentStep(caller, screen) : PaymentStep.NONE;
+        PaymentStep step = canUsePurchase ? purchase.shownStep(caller, screen) : PaymentStep.NONE;
         boolean window = step == PaymentStep.IDENTITY;
         if (window) {
             body.put("message", (purchase.paymentDocument(caller, screen).isPresent() ? BrowserPurchaseGrant.WINDOW_READ : BrowserPurchaseGrant.WINDOW_UNSURE)
@@ -621,7 +625,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
      * 결제 단추와 낼 금액만 보여 잠근 화면의 안내다. 예매는 고르는 화면에 둘이 함께 있다. 마지막 선택 흐름은 결제 화면과 같은 다음 할 일을 준다.
      */
     private String dueScreenMessage(McpCaller caller, ScreenRead screen, PaymentStep step) {
-        if (purchase.awaitingResult(caller)) {
+        if (purchase.awaitingResult(caller) && actPlan.paymentHeld(caller).isEmpty()) {
             return ordersMessage(step) + purchase.confirmationNext(caller, screen).orElse("");
         }
         String next = paymentScreenNext(caller).map(text -> "화면이 잠긴 것이지 실패가 아니다. " + text)
