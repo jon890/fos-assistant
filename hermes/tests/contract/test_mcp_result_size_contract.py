@@ -22,7 +22,7 @@ import hermes_contract as contract
 
 
 REPO = pathlib.Path(__file__).resolve().parents[3]
-READ_TOOL = REPO / "backend/core/src/main/java/com/bifos/assistant/mcp/filespace/application/McpFileSpaceRead.java"
+READ_TOOL = REPO / "backend/core/src/main/java/com/bifos/assistant/mcp/tool/file/application/McpFileSpaceRead.java"
 SOURCE_ENV = "HERMES_SOURCE"
 REQUIRED_ENV = "HERMES_CONTRACT_REQUIRED"
 

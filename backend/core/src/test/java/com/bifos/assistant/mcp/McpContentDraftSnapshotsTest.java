@@ -52,7 +52,7 @@ import com.bifos.assistant.mcp.application.TestToolCatalogs;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeRead;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
 import com.bifos.assistant.mcp.tool.conversation.application.McpConversationTools;
-import com.bifos.assistant.mcp.worktree.application.McpWorkTreeTools;
+import com.bifos.assistant.mcp.tool.worktree.application.McpWorkTreeTools;
 import com.bifos.assistant.mcp.presentation.McpArtifactCalls;
 import com.bifos.assistant.mcp.presentation.McpBrowserTabCalls;
 import com.bifos.assistant.mcp.presentation.McpController;

@@ -20,7 +20,7 @@
 
 | 모듈 | 맡는 것 |
 | --- | --- |
-| `mcp.filespace.application` 의 새 `McpFileSpaceRead` | 쓸 수 있는 에이전트 판정, 링크 해석, 결과의 크기 맞추기와 글 모양, 실패 문장. `McpFileSpaceSearch` 와 같은 자리다 |
+| `mcp.tool.file.application` 의 새 `McpFileSpaceRead` | 쓸 수 있는 에이전트 판정, 링크 해석, 결과의 크기 맞추기와 글 모양, 실패 문장. `McpFileSpaceSearch` 와 같은 자리다 |
 | `mcp.presentation.McpFileSpaceCalls` | 인자 검사(`link`, `offset`)와 호출. `McpController` 의 도구 표에 이름을 더한다 |
 | `chat.artifact.application` 의 새 `VaultFileTexts` | 보관 뿌리 행 하나를 주인 확인 뒤 풀어 제목, 설명, 형식과 글 전체를 돌려준다. 인코딩 풀기와 HTML 의 보이는 글 뽑기를 여기서 한다 |
 | `chat.artifact.domain` 의 새 `VaultTextDecoding` | 바이트를 글로 푸는 규칙(아래 "글 풀기"). 순수 함수라 도메인에 둔다 |
