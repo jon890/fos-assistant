@@ -1,10 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { flowchart, inline, plain, steps } from "./review-markdown.ts";
+import {
+  closed,
+  flowchart,
+  inline,
+  labeled,
+  plain,
+  steps,
+} from "./review-markdown.ts";
 import { parseDiff } from "./review-range.ts";
 import {
   RESULT_SCHEMA,
   buildReview,
+  mergeResults,
   parseResult,
   readMark,
   type Finding,
@@ -47,6 +55,7 @@ const review = (result: Partial<Result>, threads: Thread[] = []) =>
       changes: [],
       findings: [],
       previous: [],
+      unfinished: [],
       ...result,
     },
     threads,
@@ -97,6 +106,7 @@ test("막는 지적을 달 줄이 없으면 조용히 넘기지 않고 실패한
           changes: [],
           findings: [finding()],
           previous: [],
+          unfinished: [],
         },
         threads: [],
         last: null,
@@ -409,7 +419,209 @@ test("바뀐 것은 다섯 줄까지만 쓴다", () => {
     area: `영역${index}`,
     behavior: "바뀐다",
   }));
-  assert.equal(review({ changes }).body.split("| 바뀐다 |").length, 6);
+  const result = parseResult(output({ changes }), []);
+  assert.equal(review(result).body.split("| 바뀐다 |").length, 6);
+});
+
+const output = (over: object = {}) =>
+  JSON.stringify({
+    complete: true,
+    summary: "요약",
+    changes: [],
+    findings: [],
+    previous: [],
+    ...over,
+  });
+const part = (number: number, threads: number[] = []) => ({
+  number,
+  name: `${number}/2 부분`,
+  threads,
+});
+
+test("부분마다 낸 지적과 앞 지적 확인을 리뷰 하나로 합친다", () => {
+  const threads = [thread(), thread({ id: 8 })];
+  const fixed = (id: number) => ({ id, status: "fixed", note: "고쳤다" });
+  const result = mergeResults(
+    [part(1, [7]), part(2, [8])],
+    new Map([
+      [1, output({ findings: [finding()], previous: [fixed(7)] })],
+      [
+        2,
+        output({
+          findings: [finding({ severity: "P2" })],
+          // 다른 부분이 맡은 7 의 상태는 받지 않는다.
+          previous: [{ ...fixed(7), status: "open" }, fixed(8)],
+        }),
+      ],
+    ]),
+    threads,
+  );
+  assert.equal(result.complete, true);
+  assert.deepEqual(result.previous, [fixed(7), fixed(8)]);
+  const { body, comments } = review(result, threads);
+  assert.equal(comments.length, 2);
+  assert.match(body, /\*\*1\/2 부분\*\*: 요약\n\n\*\*2\/2 부분\*\*: 요약/);
+  assert.equal(readMark(body)?.reviewed, HEAD);
+});
+
+test("합친 리뷰의 P3 은 부분을 돌아가며 세 개까지만 남기고 막는 지적은 모두 남긴다", () => {
+  const advice = (title: string) => finding({ severity: "P3", title });
+  const { findings } = mergeResults(
+    [part(1), part(2)],
+    new Map([
+      [
+        1,
+        output({
+          findings: [advice("가1"), advice("가2"), advice("가3"), finding()],
+        }),
+      ],
+      [2, output({ findings: [advice("나1"), finding({ severity: "P2" })] })],
+    ]),
+    [],
+  );
+  assert.deepEqual(
+    findings.map(({ severity, title }) =>
+      severity === "P3" ? title : severity,
+    ),
+    ["P1", "P2", "가1", "나1", "가2"],
+  );
+});
+
+test("한 부분이라도 끝까지 못 보면 전체를 덜 본 것으로 치고 어느 부분인지 적는다", () => {
+  const result = mergeResults(
+    [part(1), part(2)],
+    new Map([
+      [1, output()],
+      [2, output({ complete: false })],
+    ]),
+    [],
+  );
+  assert.equal(result.complete, false);
+  assert.deepEqual(result.unfinished, ["2/2 부분"]);
+  const { body } = review(result);
+  assert.match(body, /끝까지 보지 못했다\(2\/2 부분\)/);
+  assert.equal(readMark(body)?.reviewed, BEFORE);
+});
+
+test("맡은 앞 지적을 빠뜨린 부분과 어느 부분도 맡지 않은 앞 지적은 덜 본 것으로 친다", () => {
+  const outputs = new Map([
+    [1, output()],
+    [2, output()],
+  ]);
+  const skipped = mergeResults([part(1), part(2, [7])], outputs, [thread()]);
+  assert.deepEqual(skipped.unfinished, ["2/2 부분"]);
+  const missed = mergeResults([part(1), part(2)], outputs, [thread()]);
+  assert.equal(missed.complete, false);
+  assert.equal(missed.unfinished.length, 1);
+});
+
+test("결과가 없거나 틀린 부분이 있으면 게시하지 않고 그 부분의 이름으로 실패한다", () => {
+  assert.throws(
+    () => mergeResults([part(1), part(2)], new Map([[1, output()]]), []),
+    /^Error: 2\/2 부분: .*구조화 출력/,
+  );
+  assert.throws(
+    () => mergeResults([part(1), part(2)], new Map([[2, "{}"]]), []),
+    /1\/2 부분: .*2\/2 부분: .*모양과 다르다/,
+  );
+  assert.throws(() => mergeResults([], new Map(), []), /리뷰한 부분이 없다/);
+});
+
+test("부분이 하나면 요약과 바뀐 것을 그대로 쓰고 부분 이름을 붙이지 않는다", () => {
+  const changes = [1, 2, 3].map((n) => ({ area: `${n}`, behavior: "바뀐다" }));
+  const text = output({ changes });
+  assert.deepEqual(
+    mergeResults(
+      [{ number: 1, name: "", threads: [] }],
+      new Map([[1, text]]),
+      [],
+    ),
+    parseResult(text, []),
+  );
+});
+
+test("한 줄 안의 백틱 세 개는 블록을 열지 못하게 글자로 바꾼다", () => {
+  const ticks = "&#96;".repeat(3);
+  assert.equal(plain("```x``` 를 고친다"), `${ticks}x${ticks} 를 고친다`);
+});
+
+test("길이가 다르거나 짝이 맞지 않는 백틱이 있는 줄은 코드로 보지 않고 HTML 을 모두 글자로 바꾼다", () => {
+  for (const text of ["`` <b> ` <i> ``", "` <b>", "\\`<b>`", "```<b>` <i>"])
+    assert.doesNotMatch(plain(text), /[<`]/, text);
+  assert.equal(plain("`<b>` 와 `<i>`"), "`<b>` 와 `<i>`");
+  assert.equal(plain("``<b>``"), "``<b>``");
+});
+
+test("인용이나 깊은 들여쓰기 안의 코드 블록 표시는 글자로 바꾸고 뒤의 글을 삼키지 않는다", () => {
+  const ticks = "&#96;".repeat(3);
+  assert.equal(
+    plain("> ```ts\n> a\n> ```\n뒤"),
+    `> ${ticks}ts\n> a\n> ${ticks}\n뒤`,
+  );
+  assert.equal(plain("글\n      ```").includes("`"), false);
+  assert.equal(plain("글\n     ~~~\n뒤").includes("~~~"), false);
+});
+
+test("어떤 모양을 섞어도 우리가 연 블록만 열리고, 연 만큼 닫히고, 낱말이 남는다", () => {
+  const before = ["", "  ", "    ", "\t", "- ", "1. ", "> ", "- - ", "> - "];
+  const marks = ["```", "````", "~~~", "```ts", "```x```", "~~~ a`b", "`"];
+  const shapes = before.flatMap((space) => marks.map((mark) => space + mark));
+  for (const first of shapes)
+    for (const second of shapes) {
+      const text = `앞말\n${first}\n가운데 <b>\n${second}\n뒷말`;
+      const result = plain(text);
+      let open = "";
+      for (const line of result.split("\n")) {
+        const run = /^[ \t]*(`{3,})[ \t]*$/.exec(line)?.[1] ?? "";
+        if (open) {
+          if (run.length >= open.length) {
+            assert.equal(line, open, text);
+            open = "";
+          }
+        } else if (/^`{3}/.test(line)) open = /^`+/.exec(line)![0];
+        else assert.doesNotMatch(line, /`{3}|~{3}/, text);
+      }
+      assert.equal(open, "", text);
+      for (const word of ["앞말", "가운데", "뒷말"])
+        assert.ok(result.includes(word), text);
+      assert.equal(plain(closed(text)), result, text);
+    }
+});
+
+test("백틱 네 개 블록 안의 백틱 세 개는 블록을 닫거나 새로 열지 않는다", () => {
+  const block = "````md\n```\n````";
+  assert.equal(plain(block), block);
+  assert.equal(plain("````md\n```"), "````md\n```\n````");
+});
+
+test("물결 블록은 내용보다 긴 백틱 블록으로 바꾸고, 닫지 않았으면 닫는다", () => {
+  assert.equal(plain("~~~\n```"), "````\n```\n````");
+  assert.equal(plain("~~~\na\n~~~\n뒤"), "```\na\n```\n뒤");
+});
+
+test("물결 블록 안의 HTML 은 바꾸지 않는다", () => {
+  assert.equal(plain("~~~\n<div>\n~~~"), "```\n<div>\n```");
+});
+
+test("목록 안의 코드 블록은 줄 머리로 옮겨 쓰고 뒤의 글을 삼키지 않는다", () => {
+  const expected = "```ts\na\n```\n\n뒤의 문단";
+  assert.equal(plain("- ```ts\n  a\n  ```\n\n뒤의 문단"), expected);
+  assert.equal(plain("1. ```ts\n   a\n   ```\n\n뒤의 문단"), expected);
+  assert.equal(plain("- 예\n  ```ts\n  a"), "- 예\n```ts\na\n```");
+});
+
+test("코드 블록을 다시 쓴 글은 또 거쳐도 같다", () => {
+  for (const text of ["- ~~~md\n  ```\n  x", "글 `<b>`\n> ```\n> x", HOSTILE])
+    assert.equal(closed(closed(text)), closed(text));
+});
+
+test("이름표 바로 뒤에 코드 블록이 오면 줄을 바꿔 블록으로 읽히게 한다", () => {
+  assert.equal(labeled("**수정**:", "고친다"), "**수정**: 고친다");
+  assert.equal(labeled("**수정**:", "```x``` 로"), "**수정**: ```x``` 로");
+  const { comments } = review({
+    findings: [finding({ fix: "```ts\na\n```" })],
+  });
+  assert.match(comments[0].body, /\*\*수정\*\*:\n\n```ts\na\n```$/);
 });
 
 test("지운 파일의 위치는 그 커밋에 없으므로 링크하지 않는다", () => {
@@ -420,6 +632,7 @@ test("지운 파일의 위치는 그 커밋에 없으므로 링크하지 않는�
       changes: [],
       findings: [finding({ path: "gone.ts", line: null })],
       previous: [],
+      unfinished: [],
     },
     threads: [],
     last: null,
