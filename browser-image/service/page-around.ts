@@ -75,25 +75,65 @@ export const pageAround = ({ command, parts, text, traits }) => {
   const remember = (elements, nodes) => {
     // 번호가 밀려도 조작이 같은 요소인지 알 수 있게 읽을 때마다 요소를 기억한다. 화면 틀이 요소를 다른 항목에 다시 쓰기도 해 둘레 글도 함께 본다
     const MAX_AROUND = 200;
-    const lengthOf = once((node) => dom.content(node).length);
-    const textOf = once((node) => clip(dom.text(node)));
+    // 화면만큼 큰 부모는 글을 그려 재지 않는다
+    const MAX_RAW = 4_000;
+    const textOf = once((node) =>
+      (dom.text(node) || "").replace(/\s+/g, " ").trim(),
+    );
+    const small = once(
+      (node) =>
+        dom.content(node).length <= MAX_RAW &&
+        textOf(node).length <= MAX_AROUND,
+    );
+    /** 요소를 담은 항목의 글이다. 더 큰 부모의 글이 길면 그 안의 바로 앞뒤 글까지 본다. 견줄 글이 없으면 null 이다. */
     const aroundText = (el) => {
-      let around = "";
-      for (
-        let node = dom.parent(el), depth = 0;
-        node && depth < 5 && lengthOf(node) <= MAX_AROUND;
-        node = dom.parent(node), depth++
-      )
-        around += "\n" + textOf(node);
-      return around;
+      const own = textOf(el);
+      const around = [];
+      let top = el;
+      let node = dom.parent(el);
+      for (let depth = 0; node && depth < 5 && small(node); depth++) {
+        around.push(textOf(node));
+        top = node;
+        node = dom.parent(node);
+      }
+      if (node && !small(node))
+        for (const side of sides) {
+          const sibling = beside(top, side);
+          if (sibling && dom.content(sibling).length <= MAX_RAW)
+            around.push(textOf(sibling));
+        }
+      return around.some((value) => value && value !== own)
+        ? around.join("\n")
+        : null;
+    };
+    /** 긴 글을 요소마다 들고 있지 않게 지문만 남긴다. */
+    const printOf = (value) => {
+      let high = 0xdeadbeef;
+      let low = 0x41c6ce57;
+      for (let at = 0; at < value.length; at++) {
+        const code = value.charCodeAt(at);
+        high = Math.imul(high ^ code, 2654435761);
+        low = Math.imul(low ^ code, 1597334677);
+      }
+      return `${value.length}:${high >>> 0}:${low >>> 0}`;
     };
     const before = globalThis.fosSeen;
     globalThis.fosSeen = new WeakMap();
     elements.forEach((row, index) => {
       const el = nodes[index];
-      const same = JSON.stringify([row.kind, row.label, aroundText(el)]);
+      // 견줄 글이 없으면 다른 항목에 다시 쓰였는지 알 수 없어 같은 요소로 보지 않는다
+      const around = aroundText(el);
+      const same =
+        around === null
+          ? null
+          : printOf(JSON.stringify([row.kind, row.label, around]));
       const last = before?.get(el);
-      if (command?.acting && last?.same === same && last.ref !== row.ref)
+      if (
+        command?.acting &&
+        same !== null &&
+        last?.same === same &&
+        last.ref !== row.ref
+      )
         row.was = last.ref;
       globalThis.fosSeen.set(el, { ref: row.ref, same });
     });

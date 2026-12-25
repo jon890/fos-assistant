@@ -219,6 +219,55 @@ test(
     );
 
     await t.test(
+      "항목의 설명이 길거나 뒷부분만 바뀌었거나 견줄 글이 없어도, 다시 쓰인 요소의 단추는 누르지 않는다",
+      async () => {
+        const long = "자세한 설명 ".repeat(60);
+        const button = `<button onclick="window.period='눌림'">선택</button>`;
+        for (const [card, before, after] of [
+          // 부모의 글이 200자를 넘는다
+          [`<p id="name"></p>${button}`, `가 상품 ${long}`, `나 상품 ${long}`],
+          // 앞 80자가 같고 뒤만 다르다
+          [
+            `<p id="name"></p>${button}`,
+            `${"같은 안내 ".repeat(20)}가 상품`,
+            `${"같은 안내 ".repeat(20)}나 상품`,
+          ],
+          // 긴 부모 안에서 단추 옆에 글이 없다
+          [
+            `<p id="name"></p><div>${button}</div>`,
+            `가 상품 ${long}`,
+            `나 상품 ${long}`,
+          ],
+        ] as const) {
+          await show(`<div id="ad"></div><div>${card}</div>`);
+          const fill = (value: string) =>
+            page.evaluate((value) => {
+              document.getElementById("name")!.textContent = value;
+            }, value);
+          await fill(before);
+          const value = await read();
+          await shift();
+          await fill(after);
+          await assert.rejects(press(value, "선택"), { code: "page_changed" });
+          assert.equal(await period(), undefined);
+        }
+      },
+    );
+
+    await t.test(
+      "설명이 긴 항목이라도 글이 그대로면 번호가 밀린 뒤 읽은 단추를 누른다",
+      async () => {
+        await show(
+          `<div id="ad"></div><div><p>${"자세한 설명 ".repeat(60)}</p><button onclick="window.period='눌림'">선택</button></div>`,
+        );
+        const value = await read();
+        await shift();
+        assert.equal((await press(value, "선택")).done, 1);
+        assert.equal(await period(), "눌림");
+      },
+    );
+
+    await t.test(
       "불러오는 막이 뜬 채 시작해도 막이 걷히며 새로 그려진 더보기를 이어서 끝까지 누른다",
       async () => {
         await open({ bars: true, veil: 400, redraw: true });
