@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.application.dto.McpToolDeclaration;
+import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.shared.util.RunRetryBudget;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.chat.attachment.application.MediaObservationInputReader;
@@ -144,27 +146,28 @@ public class McpMediaObservationTools {
     }
 
 
-    public Map<String, Object> listDefinition() {
-        return definition(
-            LIST,
+    public McpToolDeclaration listDeclaration() {
+        return new McpToolDeclaration(
+            LIST, "List the photo observations recorded in this conversation.",
             "현재 대화의 사진 관찰을 읽는다. 본문·coverage는 제출자의 선언이며 모델 신원·판독 품질은 미검증이다. "
                 + "부족한 범위는 attachment_inspect로 원본을 확인한다. 사용자 정정을 우선하고 권한 오류는 새 대화에서 재시도한다.",
-            Map.of(
+            object(Map.of(
                 "afterAssetId",
                 Map.of("type", List.of("string", "null"), "pattern", "^[1-9][0-9]*$"),
                 "limit",
                 Map.of("type", List.of("integer", "null"), "minimum", 1, "maximum", 30)),
-            List.of());
+                List.of()),
+            McpToolRule.RETRYABLE);
     }
 
 
-    public Map<String, Object> recordDefinition() {
-        return definition(
-            RECORD,
+    public McpToolDeclaration recordDeclaration() {
+        return new McpToolDeclaration(
+            RECORD, "Record what you observed in an attached photo.",
             "현재 대화에서 직접 확인한 사진의 모델 관찰만 제출한다. 확인 범위를 coverage에 적는다. "
                 + "provider/model은 UNKNOWN으로 보존되고 MODEL_UNVERIFIED다. 사용자 정정을 바꾸지 못한다. "
                 + "충돌은 currentRevision을 다시 읽고 판단한다. 권한 오류는 새 대화에서 재시도한다.",
-            Map.of(
+            object(Map.of(
                 "assetId",
                 Map.of("type", "string", "pattern", "^[1-9][0-9]*$"),
                 "expectedRevision",
@@ -173,7 +176,8 @@ public class McpMediaObservationTools {
                 Map.of("type", "string", "format", "uuid"),
                 "observation",
                 observationSchema()),
-            List.of("assetId", "expectedRevision", "requestId", "observation"));
+                List.of("assetId", "expectedRevision", "requestId", "observation")),
+            McpToolRule.RETRYABLE);
     }
 
 
@@ -242,12 +246,6 @@ public class McpMediaObservationTools {
                 "errorCode",
                 Map.of("type", List.of("string", "null"), "pattern", "^[A-Z][A-Z0-9_]{0,63}$")),
             List.of("status"));
-    }
-
-
-    private static Map<String, Object> definition(
-        String name, String description, Map<String, Object> properties, List<String> required) {
-        return Map.of("name", name, "description", description, "inputSchema", object(properties, required));
     }
 
 

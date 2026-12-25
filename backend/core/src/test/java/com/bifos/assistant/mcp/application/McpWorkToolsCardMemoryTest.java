@@ -2,9 +2,9 @@ package com.bifos.assistant.mcp.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.mcp.application.dto.McpToolDeclaration;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
 import java.time.Duration;
-import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -21,9 +21,9 @@ class McpWorkToolsCardMemoryTest {
     void bothDelegateToolsPassRememberedPreference() {
         DelegationProperties delegation = new DelegationProperties(2, 4, 16, Duration.ofSeconds(30), 1000, Duration.ofSeconds(20), Duration.ZERO);
 
-        var descriptions = McpWorkTools.definitions(delegation).stream()
-            .filter(tool -> McpWorkTools.DELEGATE.equals(tool.get("name")) || McpWorkTools.DELEGATE_STEPS.equals(tool.get("name")))
-            .map(tool -> String.valueOf(((Map<?, ?>)tool).get("description")))
+        var descriptions = McpWorkTools.declarations(delegation).stream()
+            .filter(tool -> McpWorkTools.DELEGATE.equals(tool.name()) || McpWorkTools.DELEGATE_STEPS.equals(tool.name()))
+            .map(McpToolDeclaration::description)
             .toList();
 
         assertThat(descriptions).hasSize(2).allSatisfy(description -> assertThat(description).contains(
