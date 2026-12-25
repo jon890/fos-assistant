@@ -170,7 +170,7 @@ class McpMemoryToolTest {
         var paymentWindowTools = List.of("browser_payment_identity", "browser_dialog_answer");
         assertThat(names).doesNotHaveDuplicates();
         if (AgentExecution.LAST_CHOICE_INTAKE) {
-            assertThat(names).containsSequence("agent_plan_start", paymentWindowTools.getFirst(), paymentWindowTools.getLast(), purchaseTools.getFirst(), purchaseTools.getLast(), "agent_report");
+            assertThat(names).containsSequence("agent_stop", paymentWindowTools.getFirst(), paymentWindowTools.getLast(), purchaseTools.getFirst(), purchaseTools.getLast(), "agent_report");
         } else {
             assertThat(names).doesNotContainAnyElementsOf(purchaseTools);
         }
@@ -185,8 +185,6 @@ class McpMemoryToolTest {
                 "agent_delegate_steps",
                 "agent_status",
                 "agent_stop",
-                // 계획 보이기가 기본으로 켜져 있어 계획 시작 도구가 목록에 있다.
-                "agent_plan_start",
                 "agent_report",
                 "ask_user",
                 "agent_ask_answer",
@@ -208,6 +206,7 @@ class McpMemoryToolTest {
                 "memory_remember",
                 "memory_search",
                 "task_list",
+                "task_read",
                 "task_create",
                 "task_update",
                 "task_set_state",

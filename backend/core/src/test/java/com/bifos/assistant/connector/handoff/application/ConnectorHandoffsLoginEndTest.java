@@ -54,12 +54,25 @@ class ConnectorHandoffsLoginEndTest {
     private final TaskScheduler scheduler = mock(TaskScheduler.class);
     private final BrowserLogins logins = mock(BrowserLogins.class);
     private final SimpleAuths simpleAuths = mock(SimpleAuths.class);
-    private final ConnectorHandoffs handoffs = new ConnectorHandoffs(repository, mock(NotificationService.class), mock(ConversationNotices.class),
-        mock(ConnectorCatalogCache.class), mock(BrowserLeftTabs.class), mock(ConnectorBrowserKeptTabs.class),
-        scheduler, mock(ApplicationEventPublisher.class), Clock.fixed(NOW, ZoneOffset.UTC),
-        mock(CardPlaceMessages.class), mock(ExecutionAgentQuery.class), logins, simpleAuths, mock(ConnectorActionRepository.class), mock(ConnectorActionBodyOpener.class),
-        mock(PurchasePaymentExecutions.class), mock(ProactiveCheckGuard.class), mock(HandoffOpenings.class),
-        mock(HandoffLoginDisplays.class), new StaticListableBeanFactory().getBeanProvider(PaymentFlowHooks.class), cardKeys(), mock(DelegatedSubtaskRepository.class));
+    private final ConnectorHandoffs handoffs = handoffs(repository, scheduler, mock(ApplicationEventPublisher.class), logins, simpleAuths);
+
+
+    /** 저장소와 예약, 사건, 로그인 기록만 받고 나머지는 대역인 닫기다. 단추 테스트도 닫을 때 나가는 사건을 보려고 쓴다. */
+    static ConnectorHandoffs handoffs(ConnectorHandoffRepository repository, TaskScheduler scheduler, ApplicationEventPublisher events, BrowserLogins logins) {
+        return handoffs(repository, scheduler, events, logins, mock(SimpleAuths.class));
+    }
+
+
+    private static ConnectorHandoffs handoffs(ConnectorHandoffRepository repository, TaskScheduler scheduler, ApplicationEventPublisher events,
+        BrowserLogins logins, SimpleAuths simpleAuths) {
+        return new ConnectorHandoffs(repository, mock(NotificationService.class), mock(ConversationNotices.class),
+            mock(ConnectorCatalogCache.class), mock(BrowserLeftTabs.class), mock(ConnectorBrowserKeptTabs.class),
+            scheduler, events, Clock.fixed(NOW, ZoneOffset.UTC),
+            mock(CardPlaceMessages.class), mock(ExecutionAgentQuery.class), logins, simpleAuths, mock(ConnectorActionRepository.class), mock(ConnectorActionBodyOpener.class),
+            mock(PurchasePaymentExecutions.class), mock(ProactiveCheckGuard.class), mock(HandoffOpenings.class),
+            mock(HandoffLoginDisplays.class), new StaticListableBeanFactory().getBeanProvider(PaymentFlowHooks.class), mock(LoginReopens.class),
+            cardKeys(), mock(DelegatedSubtaskRepository.class));
+    }
 
 
     private ConnectorAction action(HandoffNeed need, UUID publicId) {

@@ -2,14 +2,19 @@ package com.bifos.assistant.chat;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.chat.conversation.domain.PendingMessages;
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.ResumeRef;
 import com.bifos.assistant.chat.conversation.domain.SentParts;
 import com.bifos.assistant.chat.conversation.domain.StoppedQuestionRef;
 import com.bifos.assistant.chat.conversation.domain.type.SteerState;
+import com.bifos.assistant.chat.conversation.domain.type.TextSource;
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 
 /** 사용자 메시지의 글마다 경계 칸({@code chat_message.sent_parts})을 본다(instant-bubble 설계). */
 class SentPartsTest {
@@ -27,14 +32,24 @@ class SentPartsTest {
 
 
     @Test
-    @DisplayName("카드 단추가 바로 보낸 글의 표시는 저장했다 읽어도 남고, 사람이 보낸 글에는 칸을 쓰지 않는다")
-    void roundTripsCardMark() {
-        SentParts card = SentParts.ofCard("로그인을 마쳤어요.", Instant.parse("2026-12-03T01:02:03Z"));
+    @DisplayName("단추가 바로 보낸 글의 표시는 저장했다 읽어도 남고, 사람이 보낸 글에는 칸을 쓰지 않는다")
+    void roundTripsPressedMark() {
+        Instant at = Instant.parse("2026-12-03T01:02:03Z");
+        SentParts card = SentParts.of(TextSource.CARD, "로그인을 마쳤어요.", at);
+        SentParts button = SentParts.of(TextSource.BUTTON, "비교해 줘", at);
         SentParts typed = new SentParts(List.of(new SentParts.Part(1L, 3, Instant.parse("2026-12-03T01:02:03Z"))));
 
         assertThat(SentParts.decode(card.encode()).parts()).singleElement()
             .satisfies(part -> assertThat(part.card()).isTrue());
-        assertThat(typed.encode()).doesNotContain("card");
+        assertThat(SentParts.decode(button.encode()).parts()).singleElement()
+            .satisfies(part -> assertThat(part.button()).isTrue());
+        assertThat(button.encode()).doesNotContain("card");
+        SentParts continued = SentParts.of(TextSource.CARD, 7L, "로그인을 마쳤어요.", at);
+        assertThat(SentParts.decode(continued.encode())).isEqualTo(continued);
+        assertThat(JsonMapper.builder().build().writeValueAsString(continued.parts())).as("화면에는 실행 번호를 보내지 않는다")
+            .contains("card").doesNotContain("originExecutionId");
+        assertThat(typed.encode()).doesNotContain("card", "button");
+        assertThat(SentParts.of(TextSource.PERSON, "직접 쓴 글", at)).isNull();
     }
 
 
@@ -93,6 +108,24 @@ class SentPartsTest {
             "{\"version\":1,\"parts\":[{\"pendingId\":1,\"length\":1,\"sentAt\":\"2026-12-03T00:00:00Z\"}]}").resumes()).isEmpty();
         assertThat(SentParts.decode("{\"version\":1,\"parts\":[{\"pendingId\":1,\"length\":1,"
             + "\"sentAt\":\"2026-12-03T00:00:00Z\",\"resume\":{\"messageId\":88}}]}").resumes()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("할 일의 「지금 하기」 로 보낸 글의 참조는 할 일 번호만 저장했다 같은 값으로 읽히고, 브리핑 참조가 아니며, 종류가 둘인 참조는 없는 것으로 읽는다")
+    void roundTripsFollowUpStart() {
+        UUID id = UUID.fromString("0190a000-0000-7000-8000-000000000001");
+        ResumeRef resume = ResumeRef.followUp(id);
+        SentParts parts = new SentParts(List.of(new SentParts.Part(1L, 6, Instant.parse("2026-12-03T01:02:03Z"), null, resume)));
+
+        assertThat(parts.encode()).containsOnlyOnce("\"resume\":{\"followUp\":\"" + id + "\"}");
+        assertThat(SentParts.decode(parts.encode()).resumes()).containsExactly(resume);
+        assertThat(resume.briefing()).isFalse();
+        assertThat(resume.startedFrom(id)).isTrue();
+        assertThat(resume.startedFrom(UUID.randomUUID())).isFalse();
+        assertThat(SentParts.decode("{\"version\":1,\"parts\":[{\"pendingId\":1,\"length\":1,"
+            + "\"sentAt\":\"2026-12-03T00:00:00Z\",\"resume\":{\"messageId\":88,\"itemId\":\"r1\",\"followUp\":\"" + id + "\"}}]}")
+            .resumes()).isEmpty();
     }
 
 
@@ -157,5 +190,44 @@ class SentPartsTest {
         assertThat(encoded).startsWith("{\"version\":1,").contains("\"line\":\"CARRIED_OVER\"");
         assertThat(SentParts.decode(encoded)).isEqualTo(parts);
         assertThat(SentParts.decode(encoded.replace("CARRIED_OVER", "NEW_LINE")).parts().getFirst().line()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("서버가 대신 남긴 글이라는 표시는 저장해도 남고, 그 글은 사용자가 직접 쓴 글이 아니다")
+    void keepsServerMark() {
+        Instant at = Instant.parse("2026-12-03T01:02:03Z");
+        SentParts parts = SentParts.decode(SentParts.ofServer("예약한 지시", at).encode());
+
+        assertThat(parts.byServer()).isTrue();
+        assertThat(ChatMessage.fromUser(1L, 2L, "예약한 지시", at).withSentParts(parts).typed()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("직접 쓴 글에는 단추가 넣은 조각이 빠지고, 단추 조각이 있는데 경계가 어긋나면 비어 있다")
+    void keepsOnlyTypedParts() {
+        Instant at = Instant.parse("2026-12-03T01:02:03Z");
+        SentParts mixed = new SentParts(List.of(new SentParts.Part(1L, 4, at), new SentParts.Part(2L, 4, at, null, new ResumeRef(1L, "r1"))));
+
+        assertThat(ChatMessage.fromUser(1L, 2L, "직접 씀\n\n이어 해", at).withSentParts(mixed).typed()).containsExactly("직접 씀");
+        assertThat(ChatMessage.fromUser(1L, 2L, "경계가 어긋난 글", at).withSentParts(mixed).typed()).isEmpty();
+        assertThat(ChatMessage.fromUser(1L, 2L, "비교해 줘", at).withSentParts(SentParts.of(TextSource.BUTTON, "비교해 줘", at)).typed()).isEmpty();
+        assertThat(ChatMessage.fromUser(1L, 2L, "경계 없는 글", at).typed()).containsExactly("경계 없는 글");
+    }
+
+
+    @Test
+    @DisplayName("지켜보기의 이어서 하기 조각만 처음 부탁으로 바꾸고 함께 보낸 사용자의 글은 남긴다. 경계가 맞지 않으면 바꿀 글만 준다")
+    void replacesOnlyWatchPart() {
+        Instant now = Instant.parse("2026-11-02T00:00:00Z");
+        String pressed = "「가상극장 표」 이어서 해 줘";
+        String typed = "창가로 부탁해";
+        SentParts parts = new SentParts(List.of(new SentParts.Part(1L, pressed.length(), now, null, ResumeRef.watch(7L)), new SentParts.Part(2L, typed.length(), now)));
+
+        assertThat(parts.replacingWatch(pressed + PendingMessages.SEPARATOR + typed, ref -> "처음 부탁 " + ref.messageId()))
+            .isEqualTo("처음 부탁 7" + PendingMessages.SEPARATOR + typed);
+        assertThat(parts.replacingWatch("맞지 않는 본문", ref -> "처음 부탁")).isEqualTo("처음 부탁");
+        assertThat(new SentParts(List.of(new SentParts.Part(2L, typed.length(), now))).replacingWatch(typed, ref -> "처음 부탁")).isEqualTo(typed);
     }
 }

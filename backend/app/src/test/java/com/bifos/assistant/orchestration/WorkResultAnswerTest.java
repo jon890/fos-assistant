@@ -68,6 +68,29 @@ class WorkResultAnswerTest extends SubtaskTestSupport {
 
 
     @Test
+    @DisplayName("맡은 하위 작업은 못 찾은 조건까지 보고하라는 지시를 받고, 결과 답은 그중 손해를 볼 수 있는 것과 콕 집어 물은 것만 옮기라는 지시를 받는다")
+    void reportsUnknownsUpAndFiltersThemInAnswer() {
+        AgentExecution origin = originTurn();
+        String mark = held("[조건 조사]");
+        Long work = create(origin, step(mark));
+        eventually(() -> submitted(mark), "조사 작업이 시작한다");
+        assertThat(stub().received().stream().filter(command -> command.input().contains("[조건 조사] 를 한다")))
+            .singleElement().satisfies(command -> {
+                assertThat(command.instructions())
+                    .contains("다른 에이전트가 맡긴 일의 결과를 보고할 때는 예외다. 표의 항목을 빼지 않고, 못 찾은 조건과 찾아본 곳을 모두 적는다");
+                assertThat(command.input()).contains("확인하지 못한 항목을 분명하게 밝히는 것으로 조사를 마친다");
+            });
+
+        release(mark);
+
+        eventually(() -> answers().size() == 1 && delivered(work), "결과 답 하나가 열린다");
+        assertThat(answers().getFirst().input())
+            .contains("조사에서 찾지 못했다고 한 조건은 답하기 전에 직접 이어서 찾는다")
+            .contains("손해를 볼 수 있는 것과 사용자가 콕 집어 물은 것 자체만 알 방법과 함께 한 번 적고, 나머지 조사의 한계는 옮기지 않는다");
+    }
+
+
+    @Test
     @DisplayName("하위 작업 셋이 차례로 끝나도 결과 답은 마지막에 하나이고 알림 줄 없이 세 결과를 external-data 로 받는다")
     void opensOneAnswerAfterAllSubtasks() {
         AgentExecution origin = originTurn();

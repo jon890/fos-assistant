@@ -38,6 +38,7 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -68,6 +69,7 @@ class TaskSuggestRunTest extends ProactiveTestSupport {
 
     private static final String TAX = "연말정산 서류 정리해 드릴게요";
     private static final String CAR = "자동차 보험 갱신 비교해 드릴게요";
+    private static final String INK = "프린터 잉크 다시 찾아 드릴게요";
 
     @Autowired
     SuggestionCards cards;
@@ -129,7 +131,7 @@ class TaskSuggestRunTest extends ProactiveTestSupport {
         assertThat(check.writesAllowed()).as("비서 제안은 읽기 경계다").isFalse();
         assertThat(check.status()).isEqualTo(CheckStatus.SUCCEEDED);
         assertThat(check.outcome()).isEqualTo(CheckOutcome.FINDINGS);
-        assertThat(check.report()).isNull();
+        assertThat(check.hasReport()).isFalse();
         assertThat(check.resultText()).isNotNull();
         if (check.resultKeyId() != null) {
             assertThat(check.resultText()).as("봉인한 칸에는 카드 글이 평문으로 없다").doesNotContain("연말정산");
@@ -140,7 +142,7 @@ class TaskSuggestRunTest extends ProactiveTestSupport {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM follow_up WHERE user_id = ?", Long.class, user.id())).isZero();
         HermesRunCommand sent = stub().received().getLast();
         assertThat(sent.instructions()).contains("맡길 일 제안 고르기", "<task-suggestions>", "금액, 계좌와 카드 번호");
-        assertThat(sent.input()).contains("오늘: 2026-11-02 월요일", "life: 생활과 서류", "이어서 하기에 있는 일\n없음");
+        assertThat(sent.input()).contains("오늘: 2026-11-02 월요일", "life: 생활과 서류", "이미 맡긴 일: 진행 중인 일\n없음", "지난 부탁\n없음");
 
         assertThat(cards.prepare(user).state()).isEqualTo(SuggestionsView.State.READY);
         awaitIdle();
@@ -210,6 +212,103 @@ class TaskSuggestRunTest extends ProactiveTestSupport {
 
 
     @Test
+    @DisplayName("본 기록은 카드와 제안 하루마다 번호와 시각만 한 줄 남고, 다음 날 입력의 지난 제안이 보았지만 누르지 않음, 보지 않음, 사용자가 숨김을 나눈다")
+    void seenCardsReachNextInput() throws Exception {
+        String three = suggestions(card(TAX, "life", "knowledge:year-end-tax@2027-01-15"), card(CAR, "money", "mail:m-17"),
+            card(INK, "shopping", "order:ink-1"));
+        answers(three);
+        cards.prepare(user);
+        awaitIdle();
+        List<String> ids = cards.state(user).cards().stream().map(SuggestedCard::id).toList();
+
+        cards.seen(user, List.of(ids.get(0), ids.get(0), ids.get(2), "0".repeat(32)));
+        clock.set(clock.instant().plus(Duration.ofHours(1)));
+        cards.seen(user, List.of(ids.get(0)));
+        cards.hide(user, ids.get(2), null);
+
+        List<Map<String, Object>> rows = jdbc.queryForList(
+            "SELECT * FROM decision_feedback_event WHERE user_id = ? AND event_type = 'SHOWN' ORDER BY id", user.id());
+        assertThat(rows).extracting(row -> row.get("subject_key"))
+            .containsExactly("task_catalog_basis:" + ids.get(0), "task_catalog_basis:" + ids.get(2));
+        assertThat(rows).allSatisfy(row -> {
+            assertThat(row.get("event_key")).isEqualTo("task_catalog_shown:" + row.get("subject_key").toString().substring(19) + ":2026-11-02");
+            assertThat(row.get("occurred_at")).isNotNull();
+            assertThat(row.get("card_key")).isNull();
+            assertThat(row.get("reason_code")).isNull();
+            assertThat(row.get("subject_version")).isNull();
+            assertThat(row.toString()).doesNotContain("연말정산", "프린터", "year-end", "ink-1", "메일");
+        });
+        assertThat(cards.state(user).cards()).as("본 카드는 그대로 보이고 숨김만 빠진다").extracting(SuggestedCard::id)
+            .containsExactly(ids.get(0), ids.get(1));
+
+        clock.set(clock.instant().plus(Duration.ofDays(1)));
+        answers(three);
+        cards.prepare(user);
+        awaitIdle();
+        assertThat(stub().received().getLast().input()).contains(
+            TAX + " (근거 knowledge:year-end-tax@2027-01-15, 보았지만 누르지 않음)",
+            CAR + " (근거 mail:m-17, 보지 않음)",
+            INK + " (근거 order:ink-1, 사용자가 숨김)");
+        cards.seen(user, List.of(ids.get(0)));
+        assertThat(shownCount(user)).as("다음 제안 하루에 보면 새 줄이다").isEqualTo(3);
+    }
+
+
+    @Test
+    @DisplayName("빼 달라고 한 제안은 그날만 빠지고, 다음 날 지난 제안에 빼 달라고 말함으로 넘어가며 모델이 같은 근거를 다시 고르면 보인다. 그 뒤 숨기면 다음 날 막는다")
+    void excludedCardComesBackWhenPickedAgain() throws Exception {
+        String twice = suggestions(card(TAX, "life", "knowledge:year-end-tax@2027-01-15"), card(CAR, "money", "mail:m-17"));
+        answers(twice);
+        cards.prepare(user);
+        awaitIdle();
+        String tax = cards.state(user).cards().get(0).id();
+        String car = cards.state(user).cards().get(1).id();
+
+        cards.exclude(user, tax);
+        cards.exclude(user, tax);
+        cards.restore(user, tax);
+        assertThat(cards.state(user).cards()).as("그날은 되돌리기로도 돌아오지 않는다").extracting(SuggestedCard::id).containsExactly(car);
+        assertThat(jdbc.queryForList("SELECT reason_code FROM decision_feedback_event WHERE user_id = ?", String.class, user.id()))
+            .as("다시 보내도 한 줄이다").containsExactly("TASK_CATALOG_EXCLUDE");
+
+        clock.set(clock.instant().plus(Duration.ofDays(1)));
+        cards.prepare(user);
+        awaitIdle();
+        assertThat(stub().received().getLast().input()).contains(TAX + " (근거 knowledge:year-end-tax@2027-01-15, 사용자가 빼 달라고 말함)");
+        assertThat(cards.state(user).cards()).as("같은 근거의 카드가 남는다").extracting(SuggestedCard::id).containsExactly(tax, car);
+
+        cards.exclude(user, tax);
+        assertThat(cards.state(user).cards()).as("다시 나온 날에도 뺄 수 있다").extracting(SuggestedCard::id).containsExactly(car);
+
+        clock.set(clock.instant().plus(Duration.ofDays(1)));
+        cards.prepare(user);
+        awaitIdle();
+        cards.hide(user, tax, null);
+        clock.set(clock.instant().plus(Duration.ofDays(1)));
+        cards.prepare(user);
+        awaitIdle();
+        assertThat(cards.state(user).cards()).as("숨긴 근거는 지금처럼 막는다").extracting(SuggestedCard::id).containsExactly(car);
+    }
+
+
+    @Test
+    @DisplayName("숨겼다가 되돌린 제안은 본 기록이 없어도 다음 날 입력에서 보았지만 누르지 않음이다")
+    void restoredCardCountsAsSeen() throws Exception {
+        answers(suggestions(card(TAX, "life", "knowledge:year-end-tax@2027-01-15")));
+        cards.prepare(user);
+        awaitIdle();
+        String id = cards.state(user).cards().getFirst().id();
+        cards.hide(user, id, null);
+        cards.restore(user, id);
+
+        clock.set(clock.instant().plus(Duration.ofDays(1)));
+        cards.prepare(user);
+        awaitIdle();
+        assertThat(stub().received().getLast().input()).contains(TAX + " (근거 knowledge:year-end-tax@2027-01-15, 보았지만 누르지 않음)");
+    }
+
+
+    @Test
     @DisplayName("봉인 칸을 풀면 버전 2 에 세 칸과 읽은 곳 기록이 있고, 로그 줄에는 카드 순번과 번호 꼴의 기록만 있으며 카드 글과 readFrom 과 글이 든 원소는 없다")
     void storesVersionTwoAndLogsOnlyNumbers(CapturedOutput output) throws Exception {
         String readCard = card(TAX, "life", "knowledge:year-end-tax@2027-01-15")
@@ -266,7 +365,7 @@ class TaskSuggestRunTest extends ProactiveTestSupport {
 
 
     @Test
-    @DisplayName("남의 제안 번호로 시작, 숨기기, 되돌리기를 부르면 없는 번호와 같은 답이고 아무것도 바뀌지 않는다. 남의 탭에 내 카드가 없다")
+    @DisplayName("남의 제안 번호로 시작, 숨기기, 빼 달라고 하기, 되돌리기, 본 기록을 부르면 없는 번호와 같은 답이고 아무것도 바뀌지 않는다. 남의 탭에 내 카드가 없다")
     void othersCannotTouchSuggestions() throws Exception {
         answers(suggestions(card(TAX, "life", "knowledge:year-end-tax@2027-01-15")));
         cards.prepare(user);
@@ -279,7 +378,9 @@ class TaskSuggestRunTest extends ProactiveTestSupport {
         assertThatThrownBy(() -> cards.start(stranger, id))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.TASK_SUGGESTION_NOT_FOUND));
         cards.hide(stranger, id, null);
+        cards.exclude(stranger, id);
         cards.restore(stranger, id);
+        cards.seen(stranger, List.of(id));
 
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM decision_feedback_event WHERE user_id IN (?, ?)", Long.class, user.id(), stranger.id()))
             .isZero();
@@ -373,6 +474,11 @@ class TaskSuggestRunTest extends ProactiveTestSupport {
         assertThat(last.trigger()).isEqualTo(CheckTrigger.MANUAL);
         assertThat(last.status()).isEqualTo(CheckStatus.SUCCEEDED);
         assertThat(checks.findById(running.id()).orElseThrow().status()).isEqualTo(CheckStatus.RUNNING);
+    }
+
+
+    private long shownCount(CurrentUser owner) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM decision_feedback_event WHERE user_id = ? AND event_type = 'SHOWN'", Long.class, owner.id());
     }
 
 

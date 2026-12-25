@@ -108,6 +108,10 @@ public class BrowserLoginDriver {
      * @param dialog 유지 질문({@code keep_ask}) 단추면 참이다. 서비스가 그 대화 상자의 글 전체로 동의 낱말을 함께 본다
      */
     KeepPress keep(LoginEntry entry, JudgeSlot.Result judged, boolean dialog) {
+        if (!entry.saving.allowed(entry.workingSite())) {
+            // 값을 저장하지 않는 사이트는 로그인 상태도 남기지 않는다(docs/features/connectors/card-statement/design.md 의 「지키는 규칙」)
+            return KeepPress.NONE;
+        }
         String tab = entry.working().tab();
         return onService(entry.browserKey, target -> {
             LoginServiceScreen screen = reads.read(target, tab, reads.purpose(entry.browserKey, tab, BrowserScreenLink.LOGIN), List.of(),

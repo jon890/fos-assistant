@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { POSITION_BASIS_KEYS } from "../context.ts";
 import {
   postingCandidatePoolSchema,
   postingCandidateSchema,
@@ -11,28 +12,24 @@ const httpsUrl = z.string().url().startsWith("https://");
 
 export const analysisPolicySchema = z
   .object({
-    schemaVersion: z.literal(2),
+    schemaVersion: z.literal(3),
     dailyAnalysisLimit: z.number().int().min(1).max(20),
-    prioritySlots: z.number().int().min(0).max(20),
-    agingSlots: z.number().int().min(0).max(20),
     staleAfterDays: z.number().int().min(1).max(365),
     defaultCompanyTier: z.number().int().min(1).max(3),
     dailyCompanyTierLimit: z.number().int().min(1).max(20),
     companyTierStaleAfterDays: z.number().int().min(1).max(365),
   })
-  .strict()
-  .superRefine((policy, context) => {
-    if (
-      policy.prioritySlots + policy.agingSlots !==
-      policy.dailyAnalysisLimit
-    ) {
-      context.addIssue({
-        code: "custom",
-        path: ["prioritySlots"],
-        message: "우선 슬롯과 보장 슬롯 합계가 일일 상한과 같아야 합니다.",
-      });
-    }
-  });
+  .strict();
+
+/** 사용자가 정책을 정한 적이 없을 때만 쓰는 값이다. 저장하지 않는다. */
+export const DEFAULT_ANALYSIS_POLICY: z.infer<typeof analysisPolicySchema> = {
+  schemaVersion: 3,
+  dailyAnalysisLimit: 5,
+  staleAfterDays: 30,
+  defaultCompanyTier: 2,
+  dailyCompanyTierLimit: 5,
+  companyTierStaleAfterDays: 90,
+};
 
 export const companyPreferenceSchema = z
   .object({
@@ -100,7 +97,23 @@ export const collectionRequestSchema = z
     schemaVersion: z.literal(2),
     analysisContractVersion: z.number().int().positive(),
     companyTierContractVersion: z.number().int().positive().default(1),
+    /** 이번 실행의 기준 버전이다. 회사 판정과 공고 분석의 재사용을 이 값으로 나눈다. */
+    candidateContextVersion: z
+      .string()
+      .regex(
+        new RegExp(`^(${POSITION_BASIS_KEYS.join("|")}):sha256:[0-9a-f]{64}$`),
+      ),
+    /** 모델이 이번 기준에 맞을 만하다고 고른 공고의 후보 id 를 볼 순서대로 담는다. 맞는 공고가 없으면 비어 있다. */
+    candidateOrder: z.array(nonEmpty),
     pool: postingCandidatePoolSchema,
+  })
+  .strict();
+
+/** 공고 분석 실행을 여는 요청이다. `candidateOrder` 는 수집 저장 요청과 같은 값이다. */
+export const analysisRunRequestSchema = z
+  .object({
+    schemaVersion: z.literal(1),
+    candidateOrder: z.array(nonEmpty),
   })
   .strict();
 

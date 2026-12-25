@@ -76,9 +76,9 @@ class McpBrowserTabCallsTest {
         calls.act(caller, json.valueToTree(1), json.readTree(steps + ",\"purchase\":true,\"confirms_payment\":false}"));
         verify(real).purchase(caller, List.of(PageStep.click("e1")), false);
         calls.act(caller, json.valueToTree(1), json.readTree(steps + ",\"confirms_payment\":true}"));
-        verify(real).act(caller, List.of(PageStep.click("e1")), false, false, true);
+        verify(real).act(caller, List.of(PageStep.click("e1")), false, false, true, null);
         calls.act(caller, json.valueToTree(1), json.readTree(steps + ",\"handoff_required\":true,\"handoff_reason\":\"payment\"}"));
-        verify(real).act(caller, List.of(PageStep.click("e1")), true, true, null);
+        verify(real).act(caller, List.of(PageStep.click("e1")), true, true, null, null);
     }
 
 

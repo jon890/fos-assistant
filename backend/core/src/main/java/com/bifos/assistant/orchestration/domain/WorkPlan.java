@@ -10,19 +10,18 @@ import java.util.Set;
 
 /**
  * 계획 카드의 계획 JSON 이다(docs/features/agent/plan-preview/design.md 의 「계획 저장」). 단계의 이름과 지시는 하위 작업 줄에 있고, 여기에는 줄이 아닌
- * 것(조건 질문, 대화에서 읽은 조건, 단계 한 줄 설명, 로그인 확인, 시작 때 확정한 조건)을 둔다. 같은 일의 줄마다 같은 값을 적는다.
+ * 것(조건 질문, 대화에서 읽은 조건, 단계 한 줄 설명, 시작 때 확정한 조건)을 둔다. 같은 일의 줄마다 같은 값을 적는다.
  *
  * @param v 모양의 버전
  * @param questions 시작 전에 사용자가 고를 조건 질문. 0~3개이고 화면이 1번 단계로 그린다
  * @param known 비서가 대화에서 읽은 조건 글
  * @param steps 줄 순번({@code seq})마다 단계 한 줄 설명
- * @param loginCheck 시작하기 전에 비서가 로그인 상태를 볼지
  * @param conditions 시작할 때 확정한 조건 줄의 글. 시작 전에는 null
  * @param startedByHuman 시작 단추나 조건 보내기를 사람이 눌렀으면 참, 자동으로 시작했으면 거짓. 종전 데이터 또는 시작 전에는 null
  * @param purchasePreparation 주문서 준비 이상의 구매 단계가 있는가. 자동 시작 도입 전 저장된 계획에는 null
  */
-public record WorkPlan(int v, List<Question> questions, List<String> known, List<Step> steps, boolean loginCheck, String conditions,
-    boolean withUserMessage, Long loginExecutionId, Boolean startedByHuman, Boolean purchasePreparation) {
+public record WorkPlan(int v, List<Question> questions, List<String> known, List<Step> steps, String conditions,
+    boolean withUserMessage, Boolean startedByHuman, Boolean purchasePreparation) {
 
 
     public static final int VERSION = 1;
@@ -45,23 +44,23 @@ public record WorkPlan(int v, List<Question> questions, List<String> known, List
 
 
     /** 시작하기 전의 계획이다. */
-    public static WorkPlan of(List<Question> questions, List<String> known, List<Step> steps, boolean loginCheck) {
-        return new WorkPlan(VERSION, questions, known, steps, loginCheck, null, false, null, null, false);
+    public static WorkPlan of(List<Question> questions, List<String> known, List<Step> steps) {
+        return new WorkPlan(VERSION, questions, known, steps, null, false, null, false);
     }
 
 
-    public WorkPlan withStart(String confirmedConditions, Long executionId, Boolean human) {
-        return new WorkPlan(v, questions, known, steps, loginCheck, confirmedConditions, withUserMessage, executionId, human, purchasePreparation);
+    public WorkPlan withStart(String confirmedConditions, Boolean human) {
+        return new WorkPlan(v, questions, known, steps, confirmedConditions, withUserMessage, human, purchasePreparation);
     }
 
 
     public WorkPlan withOriginalMessage() {
-        return new WorkPlan(v, questions, known, steps, loginCheck, conditions, true, loginExecutionId, startedByHuman, purchasePreparation);
+        return new WorkPlan(v, questions, known, steps, conditions, true, startedByHuman, purchasePreparation);
     }
 
 
     public WorkPlan withPurchasePreparation() {
-        return new WorkPlan(v, questions, known, steps, loginCheck, conditions, withUserMessage, loginExecutionId, startedByHuman, true);
+        return new WorkPlan(v, questions, known, steps, conditions, withUserMessage, startedByHuman, true);
     }
 
 
@@ -74,7 +73,7 @@ public record WorkPlan(int v, List<Question> questions, List<String> known, List
             }
             updated.set(seq, new Step(summary));
         });
-        return new WorkPlan(v, questions, known, updated, loginCheck, conditions, withUserMessage, loginExecutionId, startedByHuman, purchasePreparation);
+        return new WorkPlan(v, questions, known, updated, conditions, withUserMessage, startedByHuman, purchasePreparation);
     }
 
 
@@ -132,15 +131,15 @@ public record WorkPlan(int v, List<Question> questions, List<String> known, List
     }
 
 
-    /** 접히는 시각이다. 「시작 중」 이면 누른 때부터, 아니면 마지막으로 만들거나 고친 때부터 {@link #TTL} 뒤다(설계 「기한」). */
-    public static Instant expiresAt(Instant plannedAt, Instant startRequestedAt) {
-        return (startRequestedAt != null ? startRequestedAt : plannedAt).plus(TTL);
+    /** 접히는 시각이다. 마지막으로 만들거나 고친 때부터 {@link #TTL} 뒤다(설계 「기한」). */
+    public static Instant expiresAt(Instant plannedAt) {
+        return plannedAt.plus(TTL);
     }
 
 
     /** 기한이 지났는가. {@code now} 가 접히는 시각과 같거나 뒤면 참이다. 카드, 고치기, 훑기가 같은 경계를 쓴다. */
-    public static boolean expired(Instant plannedAt, Instant startRequestedAt, Instant now) {
-        return !now.isBefore(expiresAt(plannedAt, startRequestedAt));
+    public static boolean expired(Instant plannedAt, Instant now) {
+        return !now.isBefore(expiresAt(plannedAt));
     }
 
 

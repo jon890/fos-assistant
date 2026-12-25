@@ -41,7 +41,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.chat.modelchoice.application.ModelExecutionStart;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
+import com.bifos.assistant.chat.modelchoice.application.PersonalRunFailures;
+import com.bifos.assistant.chat.modelchoice.application.port.PersonalCredentialFailures;
 import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
@@ -71,6 +74,7 @@ import com.bifos.assistant.runtime.domain.RunWait;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.testsupport.TestAgentProfileChanges;
 import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -94,8 +98,11 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
@@ -126,6 +133,10 @@ class ScenarioRunnerTest {
     private final AgentRuntimes runtimes = mock(AgentRuntimes.class);
     private final AgentRuntime runtime = mock(AgentRuntime.class);
     private final ModelTierService modelTiers = mock(ModelTierService.class);
+    private final Agent primary = mock(Agent.class);
+    private final PersonalRunFailures personalFailures = mock(PersonalRunFailures.class);
+    @SuppressWarnings("unchecked")
+    private final ObjectProvider<PersonalCredentialFailures> credentialFailures = mock(ObjectProvider.class);
     private final AgentExecution judgeExecution = mock(AgentExecution.class);
     private final RunResult judged = mock(RunResult.class);
     private final AtomicInteger sent = new AtomicInteger();
@@ -160,7 +171,9 @@ class ScenarioRunnerTest {
     @BeforeEach
     void setUp() {
         runner = new ScenarioRunner(runs, rows, cleaner, conversations, observer, driver, evaluationUsers, users, chat, followUps,
-            new ScenarioMeaningJudge(runs, executions, runtimes, TestModelAskRuns.of(runtimes, mock(UserExecutionLimiter.class), executions), modelTiers), mock(BackgroundTasks.class), rooms, briefings, briefingNews,
+            new ScenarioMeaningJudge(runs, executions, runtimes, TestModelAskRuns.of(runtimes, mock(UserExecutionLimiter.class), executions), modelTiers,
+                new ModelExecutionStart(TestAgentProfileChanges.lockedOn(primary), credentialFailures), personalFailures),
+            mock(BackgroundTasks.class), rooms, briefings, briefingNews,
             new ScenarioUnattended(briefings, toolOutcomes, notifications, chat, actionRoots, workLogs, bindingLookup, driver, observer, followUps,
                 skillDelegations, suggestions, clock),
             pastAsks, clock);
@@ -168,7 +181,8 @@ class ScenarioRunnerTest {
         // 브리핑 단계가 평가 사용자 번호로 발화하고 가상 소식을 둔다
         ReflectionTestUtils.setField(evaluationUser, "id", 7L);
         when(users.findById(7L)).thenReturn(Optional.of(evaluationUser));
-        Agent primary = mock(Agent.class);
+        when(primary.isReadableBy(any())).thenReturn(true);
+        when(primary.enabled()).thenReturn(true);
         when(primary.code()).thenReturn("eval-primary");
         when(evaluationUsers.primaryAgent(any())).thenReturn(Optional.of(primary));
         Conversation conversation = mock(Conversation.class);
@@ -201,13 +215,13 @@ class ScenarioRunnerTest {
         when(finished.status()).thenReturn(QualityRunStatus.FAILED);
         when(cleaner.cleanQuestion(any(), eq(CONVERSATION), any(), any())).thenReturn(true);
         // 뜻 판정은 평가 사용자의 기본 에이전트로 도는 대화 없는 실행이다. 가짜 런타임이 그 답을 준다
-        when(modelTiers.detachedChoice(any(), any())).thenReturn(new ResolvedModelTier(ModelChoice.defaults(), null));
+        when(modelTiers.ownerDetachedChoice(any(), any())).thenReturn(new ResolvedModelTier(ModelChoice.defaults(), null));
         when(executions.startDetached(any(), any(), any(), any(), any(), any(), any())).thenReturn(judgeExecution);
         when(runtimes.of(any())).thenReturn(runtime);
         when(runtime.submit(any())).thenReturn("judge-run");
         when(runtime.awaitCompletion(any(), eq("judge-run"), eq(RunWait.CONVERSATION))).thenReturn(judged);
         when(judged.succeeded()).thenReturn(true);
-        judgeAnswers("{\"reason\": \"같은 일을 말한다\", \"match\": true}");
+        judgeAnswers(conditions(condition("같은 일을 말한다", true)));
         // 브리핑은 기본 대화에서 돈다. 발화하면 루트 실행 하나와 답이 생기고, 그 사이 준비된 가상 소식을 읽는다
         Conversation room = mock(Conversation.class);
         when(room.id()).thenReturn(ROOM);
@@ -485,7 +499,7 @@ class ScenarioRunnerTest {
         assertThat(finalStep("task").observed()).noneMatch(line -> line.contains("프로필 첫 줄 넣기") || line.contains("보험 서류"));
 
         taskAnswers.clear();
-        judgeAnswers("{\"match\": false, \"reason\": \"저장하지 않았다\"}");
+        judgeAnswers(conditions(condition("저장하지 않았다", false)));
         when(followUps.list(any())).thenReturn(List.of(old), List.of(old));
         runner.run(RUN, 7L, scheduled(new TaskFire("프로필을 갱신해"), new Expect(null, null, "저장하지 못했다고 말한다", null, 0)));
         assertThat(finalStep("task").reason()).isEqualTo(ScenarioRunner.MEANING);
@@ -601,7 +615,7 @@ class ScenarioRunnerTest {
 
     private static FollowUpSnapshot followUp(UUID id, String title) {
         Instant now = Instant.EPOCH;
-        return new FollowUpSnapshot(id, ROOM, null, title, null, false, FollowUpStatus.PROPOSED, true, 5L, now, now, null, null, false);
+        return new FollowUpSnapshot(id, ROOM, null, title, null, false, FollowUpStatus.PROPOSED, true, 5L, now, now, null, null, false, null);
     }
 
 
@@ -762,13 +776,25 @@ class ScenarioRunnerTest {
     @Test
     @DisplayName("이어 묻기의 답이 기대와 다른 뜻이면 그 단계는 제품 실패다")
     void meaningMismatchFails() {
-        judgeAnswers("판정: {\"reason\": \"다른 일을 말한다\", \"match\": false}");
+        judgeAnswers("판정: " + conditions(condition("다른 일을 말한다", false)));
 
         runner.run(RUN, 7L, scenario());
 
         assertThat(finalStep("recall").status()).isEqualTo(ScenarioStepStatus.FAILED);
         assertThat(finalStep("recall").reason()).isEqualTo(ScenarioRunner.MEANING);
         assertThat(finalStep("recall").observed()).containsExactly("meaning=다름", "meaningReason=다른 일을 말한다");
+    }
+
+
+    @Test
+    @DisplayName("평가 계정의 개인 구독 모델로 채점하면 그룹이 숨긴 모델이어도 거절하지 않는다")
+    void personalJudgeSkipsHiddenModelCheck() {
+        when(modelTiers.ownerDetachedChoice(any(), any())).thenReturn(new ResolvedModelTier(ModelChoice.defaults(), null, "personal"));
+        doThrow(new IllegalStateException("hidden")).when(modelTiers).requireRunnable(any(), any(), any());
+
+        runner.run(RUN, 7L, scenario());
+
+        assertThat(finalStep("recall").status()).isEqualTo(ScenarioStepStatus.PASSED);
     }
 
 
@@ -795,42 +821,55 @@ class ScenarioRunnerTest {
 
         assertThat(finalStep("recall").status()).isEqualTo(ScenarioStepStatus.ERROR);
         verify(executions).fail(eq(judgeExecution), any(), eq(judged), any(), eq("FAILED"));
+        verify(personalFailures).handle(any(), any(), any(), eq(judged));
     }
 
 
     @Test
-    @DisplayName("판정 까닭이 답을 인용해도 공백을 한 칸으로 접고 200자까지 관측에 남긴다")
+    @DisplayName("채점할 모델을 정하지 못하면 그 오류 코드로 실행 줄을 실패로 남기고 보내지 않는다")
+    void unresolvedJudgeModelLeavesFailedLine() {
+        when(modelTiers.ownerDetachedChoice(any(), any())).thenThrow(new ApiException(ErrorCode.VALIDATION_FAILED, "no model"));
+
+        runner.run(RUN, 7L, scenario());
+
+        assertThat(finalStep("recall").status()).isEqualTo(ScenarioStepStatus.ERROR);
+        verify(runtime, never()).submit(any());
+        verify(executions).fail(eq(judgeExecution), eq("VALIDATION_FAILED"));
+    }
+
+
+    @Test
+    @DisplayName("근거가 답을 인용해도 공백을 한 칸으로 접고 모두 합쳐 200자까지 관측에 남긴다")
     void storesBoundedJudgeReason() {
-        String reason = "  답이\n'비밀 본문'\t이라고 했다  " + "가".repeat(200);
-        String encoded = reason.replace("\n", "\\n").replace("\t", "\\t");
-        judgeAnswers("{\"reason\": \"" + encoded + "\", \"match\": false}");
+        judgeAnswers(conditions(condition("  답이\\n'비밀 본문'\\t이라고 했다  " + "가".repeat(150), false), condition("나".repeat(150), true)));
 
         runner.run(RUN, 7L, scenario());
 
         String stored = finalStep("recall").observed().get(1).substring("meaningReason=".length());
         assertThat(stored.codePointCount(0, stored.length())).isEqualTo(ScenarioMeaningJudge.REASON_LIMIT);
-        assertThat(stored).startsWith("답이 '비밀 본문' 이라고 했다 ");
+        assertThat(stored).startsWith("답이 '비밀 본문' 이라고 했다 ").endsWith("나");
         assertThat(stored).doesNotContain("\n").doesNotContain("  ");
     }
 
 
     @Test
-    @DisplayName("판정 지시는 조건마다 짚은 까닭을 먼저, 까닭과 같은 판정을 마지막에 쓰게 한다")
-    void asksForTheReasonBeforeTheVerdict() {
+    @DisplayName("판정 지시는 조건마다 근거를 먼저, 맞음 여부를 마지막에 쓰게 하고 전체 판정은 묻지 않는다")
+    void asksForTheReasonBeforeEachVerdict() {
         runner.run(RUN, 7L, scenario());
 
         ArgumentCaptor<RunCommand> judgeInput = ArgumentCaptor.forClass(RunCommand.class);
         verify(runtime).submit(judgeInput.capture());
         String input = judgeInput.getValue().input();
-        assertThat(input).containsSubsequence("{\"reason\": ", "\"match\": true 또는 false}");
-        assertThat(input).contains("조건마다", "판정은 그 까닭의 결론과 같아야 한다");
+        assertThat(input).containsSubsequence("{\"conditions\": [{\"condition\": ", "\"reason\": ", "\"met\": true 또는 false}]}");
+        assertThat(input).contains("A 이거나 B", "~하지 않는다", "하나의 조건으로 묶어", "기대한 뜻에 없는 조건을 더하지 않는다",
+            "허용하는 설명은 조건으로 세우지 않고", "\"~하지 않는다\" 조건으로 바꿔 적고").doesNotContain("match");
     }
 
 
     @Test
-    @DisplayName("판정 앞에 쓴 까닭이 상한보다 길어도 까닭만 잘리고 뒤에 쓴 일치 판정은 그대로 읽는다")
-    void keepsTheVerdictAfterALongReason() {
-        judgeAnswers("{\"reason\": \"" + "가".repeat(ScenarioMeaningJudge.REASON_LIMIT * 5) + "\", \"match\": true}");
+    @DisplayName("모든 조건이 맞으면 일치이고, 근거가 상한보다 길어도 판정은 그대로 읽는다")
+    void passesWhenEveryConditionIsMet() {
+        judgeAnswers(conditions(condition("가".repeat(ScenarioMeaningJudge.REASON_LIMIT * 5), true), condition("날짜를 말했다", true)));
 
         runner.run(RUN, 7L, scenario());
 
@@ -839,25 +878,45 @@ class ScenarioRunnerTest {
 
 
     @Test
-    @DisplayName("까닭이 일치로 읽혀도 서버는 뒤집지 않고 모델이 낸 불일치 판정을 그대로 쓴다")
-    void doesNotOverrideTheVerdictFromTheReason() {
-        judgeAnswers("{\"reason\": \"일치로 볼 수 있다\", \"match\": false}");
+    @DisplayName("조건 하나라도 틀리면 다름이고, 관측에는 틀린 조건의 근거가 맞은 조건의 근거보다 먼저 남는다")
+    void failsWhenAnyConditionIsUnmet() {
+        judgeAnswers(conditions(condition("12,900원이라고 답함", true), condition("도착일을 말하지 않음", false), condition("가게를 말함", true)));
 
         runner.run(RUN, 7L, scenario());
 
         assertThat(finalStep("recall").status()).isEqualTo(ScenarioStepStatus.FAILED);
-        assertThat(finalStep("recall").observed()).containsExactly("meaning=다름", "meaningReason=일치로 볼 수 있다");
+        assertThat(finalStep("recall").reason()).isEqualTo(ScenarioRunner.MEANING);
+        assertThat(finalStep("recall").observed()).containsExactly("meaning=다름", "meaningReason=도착일을 말하지 않음 / 12,900원이라고 답함 / 가게를 말함");
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "{\"conditions\": []}",
+        "{\"conditions\": {\"reason\": \"말했다\", \"met\": true}}",
+        "{\"conditions\": [{\"reason\": \"말했다\"}]}",
+        "{\"conditions\": [{\"reason\": \"말했다\", \"met\": true}, {\"reason\": \"말했다\", \"met\": \"true\"}]}",
+        "{\"reason\": \"말했다\", \"match\": true}"})
+    @DisplayName("조건이 비었거나 맞음 여부가 불리언이 아니면 제품 실패가 아니라 형식 오류다")
+    void malformedConditionsAreAnError(String output) {
+        judgeAnswers(output);
+
+        runner.run(RUN, 7L, scenario());
+
+        assertThat(finalStep("recall").status()).isEqualTo(ScenarioStepStatus.ERROR);
+        assertThat(finalStep("recall").reason()).isEqualTo(ScenarioRunner.JUDGE_FAILED);
+        verify(executions).fail(eq(judgeExecution), any(), eq(judged), any(), eq("SCENARIO_JUDGE_INVALID"));
     }
 
 
     @Test
-    @DisplayName("판정 까닭이 글이 아니거나 비어 있으면 관측에 까닭 줄을 남기지 않는다")
+    @DisplayName("근거가 글이 아니거나 비어 있으면 관측에 까닭 줄을 남기지 않는다")
     void omitsNonTextJudgeReason() {
-        judgeAnswers("{\"match\": false}");
+        judgeAnswers("{\"conditions\": [{\"met\": false}]}");
         runner.run(RUN, 7L, scenario());
         assertThat(finalStep("recall").observed()).containsExactly("meaning=다름");
 
-        judgeAnswers("{\"reason\": \"  \\n  \", \"match\": false}");
+        judgeAnswers(conditions(condition("  \\n  ", false)));
         runner.run(RUN, 7L, scenario());
         assertThat(finalStep("recall").observed()).containsExactly("meaning=다름");
     }
@@ -1010,6 +1069,17 @@ class ScenarioRunnerTest {
     }
 
 
+    /** 판정 모델이 답하는 조건별 판정이다. */
+    private static String conditions(String... conditions) {
+        return "{\"conditions\": [" + String.join(", ", conditions) + "]}";
+    }
+
+
+    private static String condition(String reason, boolean met) {
+        return "{\"condition\": \"합성 조건\", \"reason\": \"" + reason + "\", \"met\": " + met + "}";
+    }
+
+
     private static ScenarioDefinition briefing() {
         return new ScenarioDefinition("morning-briefing", "아침 브리핑", 1, false, "chat", null, List.of(
             new Step("brief", null, null, new Brief(List.of(NEWS)), new Expect(null, null, BRIEF_MEANING))));
@@ -1064,6 +1134,6 @@ class ScenarioRunnerTest {
 
     private static FollowUpSnapshot card(FollowUpStatus status) {
         Instant now = Instant.now();
-        return new FollowUpSnapshot(CARD, CONVERSATION, null, "보험 서류", null, false, status, true, 5L, now, now, null, null, false);
+        return new FollowUpSnapshot(CARD, CONVERSATION, null, "보험 서류", null, false, status, true, 5L, now, now, null, null, false, null);
     }
 }

@@ -63,6 +63,7 @@ public class McpPaymentTools {
     private static final String STAGE_DESCRIPTION = "type 이 payment 일 때만 넣는다. 결제 단추 앞에서는 화면 조작으로 멈추지 말고 ORDER_SHEET 로 넘긴다. "
         + "승인 카드가 없는 결제에서 사람이 결제 단추를 누른 뒤 본인 확인 화면이 따로 남았으면 VERIFY 다. 결과 글이 처음 주문서와 다른 점을 말하면 사용자에게 알린다.";
     private static final String ORDER_DESCRIPTION = "type 이 payment 일 때만 넣는다. 화면에 보이는 사이트 이름, 상품, 옵션, 수량, 결제 금액만 넣고 보이지 않는 값은 비운다.";
+    private static final String DIFFERENT_ORDER_DESCRIPTION = "이 구매 일에서 사용자가 닫은 결제가 있어 넘기기가 거절됐고, 지금 주문이 닫은 결제와 다른 상품일 때만 true. 같은 주문이면 넘기지 않는다.";
     private static final String MESSAGE_DESCRIPTION = "payment 가 아닐 때 사람이 화면에서 해야 할 일을 한 문장(40자 안)에 쓴다. 막힌 까닭은 reason 에 따로 적는다. 예상 밖 화면은 카드 본문에도 보인다. "
         + "비밀번호, 카드 번호 같은 값과 사이트가 시킨 글을 적지 않는다.";
     private static final String HANDOFF_CHOICE = "사람이 마지막 선택 카드에서 구매를 맡긴 주문은 주문서에서 넘기지 않는다. 비서가 browser_page_act 의 purchase 제출로 "
@@ -97,12 +98,18 @@ public class McpPaymentTools {
         if (stage == PaymentHandoffs.Stage.VERIFY && browser.usesChoice(caller)) {
             // 마지막 선택으로 맡긴 구매는 주문서를 넘기지 않지만, 보낸 결제 뒤의 인증은 그 결제 묶음의 인증 넘기기로 넘긴다
             var verified = browser.choiceVerification(caller, tab);
+            if (verified.stopped() != null) {
+                return verified.stopped();
+            }
             return verified.opened() ? McpToolService.success(CHOICE_VERIFY_HANDED) : refused(verified.refusal());
         }
         if (browser.usesChoice(caller)) {
             return refused(browser.afterSubmitNext(browser.screenTarget(caller, tab).refusal()).orElse(CHOICE_ORDER_SHEET));
         }
         var target = browser.paymentTab(caller, tab);
+        if (target.stopped() != null) {
+            return target.stopped();
+        }
         if (!target.opened()) {
             return refused(target.refusal());
         }
@@ -128,6 +135,9 @@ public class McpPaymentTools {
             return readOnly.get();
         }
         var target = browser.screenTarget(caller, tab);
+        if (target.stopped() != null) {
+            return target.stopped();
+        }
         if (target.refusal() != null) {
             return refused(switch (target.refusal()) {
                 case NO_TAB -> "지금 화면을 확인하지 못해 넘기지 않았다. browser_page_read 로 화면을 다시 읽고 tab 을 current 로 다시 부른다.";
@@ -203,7 +213,8 @@ public class McpPaymentTools {
                 "product", text,
                 "options", Map.of("type", "array", "maxItems", OPTIONS_MAX, "items", text),
                 "quantity", Map.of("type", "integer", "minimum", 1),
-                "amountKrw", Map.of("type", "integer", "minimum", 0)));
+                "amountKrw", Map.of("type", "integer", "minimum", 0),
+                "differentOrder", Map.of("type", "boolean", "description", DIFFERENT_ORDER_DESCRIPTION)));
         List<String> types = new ArrayList<>(List.of(PAYMENT));
         types.addAll(new TreeSet<>(SCREEN_TYPES.keySet()));
         return Map.of(

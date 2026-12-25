@@ -1,6 +1,6 @@
 package com.bifos.assistant.browser.login.domain;
 
-import com.google.common.net.InternetDomainName;
+import com.bifos.assistant.browser.domain.WebHosts;
 import java.net.IDN;
 import java.net.URI;
 import java.text.Normalizer;
@@ -132,9 +132,8 @@ public final class LoginSites {
             return Optional.empty();
         }
         try {
-            InternetDomainName name = InternetDomainName.from(normalize(host));
-            return name.isUnderPublicSuffix() ? Optional.of(name.topPrivateDomain().toString()) : Optional.empty();
-        } catch (IllegalArgumentException | IllegalStateException ex) {
+            return WebHosts.registeredDomain(normalize(host));
+        } catch (IllegalArgumentException ex) {
             return Optional.empty();
         }
     }

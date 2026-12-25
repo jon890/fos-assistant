@@ -238,7 +238,9 @@ function QuestionField({
               {question.header}
             </span>
           ) : null}
-          <span className="font-medium">{question.text}</span>
+          <span className="font-medium whitespace-pre-line">
+            {question.text}
+          </span>
           {question.multiple ? (
             <span className="ml-2 text-xs text-muted-foreground">
               여러 개를 고를 수 있어요

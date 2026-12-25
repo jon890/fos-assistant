@@ -22,6 +22,7 @@ import com.bifos.assistant.connector.action.application.HandoffLoginDisplays;
 import com.bifos.assistant.connector.action.application.HandoffOpenings;
 import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.LoginCardDispatch;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
@@ -193,7 +194,7 @@ public class HandoffLogins implements LoginCardSignals {
     private LoginCardState followed(ConnectorAction action, LoginCardState state) {
         if (state.step() == LoginStep.DONE && !state.asksAgain()) {
             // 값을 다시 받는 카드는 끝났다고 적지 않는다. 적으면 서버가 값을 받기 전에 카드를 닫는다
-            turns.confirmed(action.publicId(), action.userId());
+            turns.confirmed(action);
         }
         if (state.step() == LoginStep.WORKING) {
             follow.start(keys.of(action), action.publicId(), this);
@@ -225,7 +226,7 @@ public class HandoffLogins implements LoginCardSignals {
      */
     @Override
     public void finished(UUID handoffId, BrowserKey browserKey) {
-        turns.confirmed(handoffId, browserKey.userId());
+        actions.findByPublicId(handoffId).filter(found -> Objects.equals(found.userId(), browserKey.userId())).ifPresent(turns::confirmed);
         tasks.start("login-card-close", () -> {
             try {
                 Thread.sleep(CLOSE_DELAY.toMillis());
@@ -246,13 +247,22 @@ public class HandoffLogins implements LoginCardSignals {
         if (open.isEmpty()) {
             return;
         }
-        boolean recorded = open.get().loginDispatch() != null;
+        // 막힘 표시는 로그인을 확인한 기록이 아니다. 막혔던 카드도 사람이 원격 화면에서 마치면 보통 카드처럼 닫는다
+        String dispatch = open.get().loginDispatch();
+        boolean recorded = dispatch != null && !LoginCardDispatch.BLOCKED.equals(dispatch);
         if (recorded && !turns.claimConfirmed(handoffId, userId)) {
             return;
         }
         try {
             users.findById(userId).map(found -> new CurrentUser(found.id(), found.email(), found.displayName(), found.groupId(), found.role()))
-                .ifPresent(owner -> buttons.closeForGiveBack(owner, open.get()));
+                .ifPresent(owner -> {
+                    if (recorded) {
+                        // 서버가 이미 확인해 적어 둔 마침이다. 그 뒤 옮겨 간 화면을 다시 묻지 않는다
+                        buttons.closeConfirmed(owner, open.get());
+                    } else {
+                        buttons.closeForGiveBack(owner, open.get());
+                    }
+                });
         } finally {
             if (recorded) {
                 turns.releaseConfirmed(handoffId, userId);

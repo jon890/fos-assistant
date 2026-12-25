@@ -22,6 +22,7 @@ import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
 import com.bifos.assistant.mcp.conversation.application.McpConversationTools;
 import com.bifos.assistant.mcp.worktree.application.McpWorkTreeTools;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
+import com.bifos.assistant.runtime.domain.WithheldToolContent;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.time.Duration;
@@ -83,11 +84,34 @@ class McpToolCatalogTest {
 
 
     @Test
-    @DisplayName("작업 지식 읽기와 지난 대화 도구는 외부 출처 판단에서 안쪽 도구로 보지 않는다")
+    @DisplayName("예약 작업을 읽는 도구의 이름이 본문을 가릴 도구 목록과 같다")
+    void withholdsTaskReadTool() {
+        assertThat(WithheldToolContent.TASK_READ_TOOLS).containsExactly(McpTaskTools.LIST, McpTaskTools.READ);
+        assertThat(WithheldToolContent.TASK_READ_TOOLS).allSatisfy(
+            tool -> assertThat(WithheldToolContent.withholdsErrorText("mcp__fos_assistant__" + tool)).isTrue());
+    }
+
+
+    @Test
+    @DisplayName("감싼 지시문을 주고받는 두 도구의 설명은 감싼 표시와 안내문을 빼고 안쪽 글만 옮기라고 한다")
+    void tellsToMoveOnlyInnerInstruction() {
+        var definitions = new McpTaskTools(mock(TaskRequests.class), null, new ServiceTimeProperties("Asia/Seoul")).definitions();
+        assertThat(definitions).filteredOn(tool -> List.of(McpTaskTools.READ, McpTaskTools.UPDATE).contains(tool.get("name")))
+            .hasSize(2)
+            .allSatisfy(tool -> assertThat((String)tool.get("description")).contains("표시와 안내문은 빼고 안쪽 글만"));
+        assertThat(definitions).filteredOn(tool -> McpTaskTools.UPDATE.equals(tool.get("name"))).singleElement()
+            .satisfies(tool -> assertThat((String)tool.get("description")).contains("바꾸기 직전에 task_read 로 지금 지시문을 읽고"));
+    }
+
+
+    @Test
+    @DisplayName("작업 지식 읽기와 지난 대화 도구, 예약 작업의 지시문 읽기는 외부 출처 판단에서 안쪽 도구로 보지 않는다")
     void classifiesTaskKnowledgeAsExternalReading() {
         assertThat(McpCaptureJudge.INTERNAL_TOOLS)
             .doesNotContain("mcp__fos_assistant__task_knowledge_read")
             .doesNotContain("mcp__fos_assistant__conversation_search", "mcp__fos_assistant__conversation_read")
+            .doesNotContain("mcp__fos_assistant__" + McpTaskTools.READ)
+            .contains("mcp__fos_assistant__" + McpTaskTools.LIST)
             .contains("mcp__fos_assistant__task_knowledge_write", "mcp__fos_assistant__task_knowledge_result");
     }
 
@@ -117,7 +141,7 @@ class McpToolCatalogTest {
             new McpApprovalResumeTool(mock(ApprovalResumes.class), mock(BrowserToolAccess.class), mock(AnsweredStuckCards.class)),
             new McpFileSpaceTools(null, null, null),
             new McpConnectorListTool(mock(ConnectorListing.class)),
-            new McpTaskTools(mock(TaskRequests.class), new ServiceTimeProperties("Asia/Seoul")),
+            new McpTaskTools(mock(TaskRequests.class), null, new ServiceTimeProperties("Asia/Seoul")),
             new McpFollowUpTools(null, null, null, null, null, null, null, null, new ServiceTimeProperties("Asia/Seoul"), null),
             new McpMemoryForgetTool(null, null, null, null),
             new McpKnowledgeTools(null, null, null, null),
@@ -165,7 +189,7 @@ class McpToolCatalogTest {
         assertThat(description(catalog.tools(), "agent_delegate")).contains("끝날 때까지 기다리지 않는다.");
         assertThat(description(catalog.tools(), "agent_delegate"))
             .contains("최대 120초까지 결과를 기다려 output 으로 함께 돌려주므로")
-            .contains("status 가 끝나지 않은 상태면 note 를 따른다.");
+            .contains("note 가 있으면 따른다.");
     }
 
 
@@ -263,6 +287,26 @@ class McpToolCatalogTest {
 
 
     @Test
+    @DisplayName("후보 도구는 구매 예산 칸에 사용자가 말한 상한만 받고 다른 서비스에서 읽은 금액은 넣지 말라고 안내한다")
+    void offerTakesOnlyUserStatedBudget() {
+        LiveProperties<DelegationProperties> settings = mock(LiveProperties.class);
+        when(settings.current()).thenReturn(settings(20));
+        assertThat(description(catalog(settings).tools(), PurchaseCandidates.OFFER))
+            .contains("budgetKrw 에는 사용자가 이번 구매에 쓰겠다고 말한 상한만 넣고 말하지 않았으면 비운다", "다른 서비스에서 읽은 금액은 넣지 않는다");
+    }
+
+
+    @Test
+    @DisplayName("후보 보고 도구는 비교 링크만 비울 수 있고, 사용자가 준 링크는 그대로 넣고, 주소를 모르는 상품은 후보에서 빼고 비교에 까닭과 함께 넣으라고 안내한다")
+    void offerLeavesOutProductsWithoutAddress() {
+        LiveProperties<DelegationProperties> settings = mock(LiveProperties.class);
+        when(settings.current()).thenReturn(settings(20));
+        assertThat(description(catalog(settings).tools(), PurchaseCandidates.OFFER))
+            .contains("화면이나 도구에서 읽었거나 사용자가 준 주소만", "사용자가 준 상품 링크는", "두 주소 가운데 비워도 되는 것은 compareUrl 뿐이다", "candidates 에서 빼고 comparisons 에만 넣어 excludedReason 에");
+    }
+
+
+    @Test
     @DisplayName("조건 보고 도구는 적립, 조합별 합계, 기본값과 동의 기록을 받고, 동의 기록만 보내는 호출에 조건 칸을 요구하지 않는다")
     @SuppressWarnings("unchecked")
     void previewReportTakesRewardsAndDefaults() {
@@ -304,8 +348,8 @@ class McpToolCatalogTest {
         List<Map<String, Object>> plain = catalog.tools();
         List<Map<String, Object>> planned = catalog.tools();
 
-        assertThat(plain).extracting(tool -> tool.get("name")).doesNotContain("agent_plan_start");
-        assertThat(schema(planned, "agent_plan_start").get("required")).isEqualTo(List.of("work_id"));
+        assertThat(planned).extracting(tool -> tool.get("name")).as("시작은 서버가 하므로 켜도 도구가 늘지 않는다")
+            .containsExactlyElementsOf(plain.stream().map(tool -> tool.get("name")).toList());
         Map<String, Object> plainSteps = schema(plain, "agent_delegate_steps");
         assertThat((Map<String, Object>)plainSteps.get("properties")).doesNotContainKey("preview").doesNotContainKey("questions");
         assertThat((List<String>)stepItems(plainSteps).get("required")).contains("agent_code");
@@ -313,7 +357,7 @@ class McpToolCatalogTest {
         assertThat(description(plain, "agent_delegate_steps")).doesNotContain("계획 카드");
 
         Map<String, Object> plannedSteps = schema(planned, "agent_delegate_steps");
-        assertThat((Map<String, Object>)plannedSteps.get("properties")).containsKeys("preview", "questions", "known", "login_check");
+        assertThat((Map<String, Object>)plannedSteps.get("properties")).containsKeys("preview", "questions", "known").doesNotContainKey("login_check");
         assertThat((List<String>)stepItems(plannedSteps).get("required")).doesNotContain("agent_code");
         var plannedStepFields = (Map<String, Object>)stepItems(plannedSteps).get("properties");
         assertThat(plannedStepFields).containsKeys("summary", "purchase_scope");
@@ -368,7 +412,7 @@ class McpToolCatalogTest {
             new McpApprovalResumeTool(mock(ApprovalResumes.class), mock(BrowserToolAccess.class), mock(AnsweredStuckCards.class)),
             new McpFileSpaceTools(null, null, null),
             new McpConnectorListTool(mock(ConnectorListing.class)),
-            new McpTaskTools(mock(TaskRequests.class), new ServiceTimeProperties("Asia/Seoul")),
+            new McpTaskTools(mock(TaskRequests.class), null, new ServiceTimeProperties("Asia/Seoul")),
             new McpFollowUpTools(null, null, null, null, null, null, null, null, new ServiceTimeProperties("Asia/Seoul"), null),
             new McpMemoryForgetTool(null, null, null, null),
             new McpKnowledgeTools(null, null, null, null),

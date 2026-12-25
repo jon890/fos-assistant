@@ -67,6 +67,15 @@ public final class WithheldToolContent {
      */
     public static final List<String> CONVERSATION_TOOLS = List.of("conversation_search", "conversation_read");
 
+    /** 예약 작업을 읽는 도구다. 인자에 작업 이름이, 결과에 지시문과 시작 글, 저장한 부탁이 실린다. 정확한 이름과 {@code __} 뒤 이름만 가린다. */
+    public static final List<String> TASK_READ_TOOLS = List.of("task_list", "task_read");
+
+
+    /** 예약 작업을 읽는 도구인가. */
+    public static boolean taskRead(String toolName) {
+        return named(toolName, TASK_READ_TOOLS);
+    }
+
 
     /** 지난 대화를 찾고 읽는 도구인가. */
     public static boolean conversation(String toolName) {
@@ -143,6 +152,7 @@ public final class WithheldToolContent {
             || contentDraft(toolName)
             || browser(toolName)
             || conversation(toolName)
+            || taskRead(toolName)
             || taskKnowledgeRead(toolName)
             || toolName.endsWith(MEMORY_READ_TOOL_SUFFIX)
             || toolName.endsWith(MEMORY_SEARCH_TOOL_SUFFIX)

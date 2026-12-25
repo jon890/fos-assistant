@@ -190,7 +190,7 @@ class McpPaymentIdentityToolTest {
 
         purchase.releasePaymentWindow(caller);
         clearInvocations(purchase, identities);
-        when(browser.choicePaymentWindow(caller)).thenReturn(new PaymentTabResult("PAY", null, null));
+        when(browser.choicePaymentWindow(caller)).thenReturn(new PaymentTabResult("PAY", null));
         assertThat(call(FILL)).as("결제 창인지 확실하지 않다").contains("handed_off", "확실하지 않아 아무 값도 넣지 않았다");
         verify(identities, never()).request(any(), any(), any(), any(), any(), any(), any());
 

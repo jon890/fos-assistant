@@ -12,10 +12,11 @@ import java.util.List;
  * @param result 끝난 줄의 결과 글. 다른 에이전트가 쓴 글이라 감싼 채다. 끝나지 않았거나 결과를 싣지 않으면 null
  * @param asking 답을 기다리는 질문의 이름(docs/features/agent/delegated-ask/design.md 의 「비서 쪽에 보이는 것」). 맡은 에이전트가 쓴 글이라 감싼
  * 채다. 기다리는 질문이 없으면 null
+ * @param paymentClosed 결과를 함께 준 실패한 줄에서 사용자가 이번 지시의 결제를 끝냄이나 그만둠으로 닫았는가. 다시 맡기라는 안내를 뺄 때 쓴다
  */
 public record WorkLine(
     Long subtaskId, Long workId, String name, String agentCode, SubtaskStatus status, List<Long> after, Long executionId, String result,
-    String asking) {
+    String asking, boolean paymentClosed) {
 
     public WorkLine {
         after = List.copyOf(after);

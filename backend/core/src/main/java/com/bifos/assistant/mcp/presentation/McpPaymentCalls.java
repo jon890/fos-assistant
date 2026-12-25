@@ -32,7 +32,7 @@ import tools.jackson.databind.JsonNode;
 public class McpPaymentCalls {
 
     private static final Set<String> HANDOFF_FIELDS = Set.of("type", "tab", "message", "reason", "stage", "order");
-    private static final Set<String> ORDER_FIELDS = Set.of("siteName", "product", "options", "quantity", "amountKrw");
+    private static final Set<String> ORDER_FIELDS = Set.of("siteName", "product", "options", "quantity", "amountKrw", "differentOrder");
     private static final Set<String> REPORT_FIELDS = Set.of("lookupId", "readable", "orders", "ordersReadable", "paymentsReadable");
     private static final Set<String> LINE_FIELDS = Set.of("product", "amountKrw", "quantity", "orderedAt", "orderedOn", "source", "status", "orderKey", "options", "amountKind");
     private static final Set<String> STAGES = Set.of("ORDER_SHEET", "VERIFY");
@@ -146,12 +146,13 @@ public class McpPaymentCalls {
 
 
     /** 주문서 요약이다. 없으면 안이 비고, 틀린 모양이면 바깥이 비어 있다. */
-    private static Optional<Optional<PaymentHandoffs.Order>> orderOf(JsonNode node) {
+    static Optional<Optional<PaymentHandoffs.Order>> orderOf(JsonNode node) {
         if (node == null || node.isNull()) {
             return Optional.of(Optional.empty());
         }
         if (!node.isObject() || !ORDER_FIELDS.containsAll(node.propertyNames()) || !shortText(node, "siteName") || !shortText(node, "product")
-            || !count(node, "quantity", 1) || !count(node, "amountKrw", 0)) {
+            || !count(node, "quantity", 1) || !count(node, "amountKrw", 0)
+            || node.has("differentOrder") && !node.get("differentOrder").isBoolean()) {
             return Optional.empty();
         }
         JsonNode options = node.get("options");
@@ -168,7 +169,7 @@ public class McpPaymentCalls {
             }
         }
         return Optional.of(Optional.of(new PaymentHandoffs.Order(textOrNull(node, "siteName"), textOrNull(node, "product"), values,
-            intOrNull(node, "quantity"), longOrNull(node, "amountKrw"))));
+            intOrNull(node, "quantity"), longOrNull(node, "amountKrw"), node.path("differentOrder").asBoolean(false))));
     }
 
 

@@ -2,14 +2,11 @@ package com.bifos.assistant.chat.turn.presentation;
 
 import com.bifos.assistant.chat.conversation.application.dto.MessageCursor;
 import com.bifos.assistant.agent.application.AgentService;
-import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.dto.ChatTurn;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.conversation.application.ConversationEntry;
 import com.bifos.assistant.chat.conversation.application.port.ConversationTaskLabels;
-import com.bifos.assistant.chat.modelchoice.application.dto.ModelTierOptions;
-import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
 import com.bifos.assistant.chat.conversation.application.dto.TaskLabel;
 import com.bifos.assistant.chat.artifact.domain.MediaPathMask;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
@@ -63,7 +60,6 @@ public class ChatController {
     private final AgentService agents;
     private final ConversationAccess access;
     private final ChatEventStreams streams;
-    private final ModelTierService modelTiers;
     private final List<ConversationTaskLabels> taskLabels;
     private final ConversationEntry entry;
     private final MessageHistoryViews views;
@@ -76,7 +72,6 @@ public class ChatController {
         AgentService agents,
         ConversationAccess access,
         ChatEventStreams streams,
-        ModelTierService modelTiers,
         List<ConversationTaskLabels> taskLabels,
         ConversationEntry entry,
         MessageHistoryViews views) {
@@ -85,7 +80,6 @@ public class ChatController {
         this.agents = agents;
         this.access = access;
         this.streams = streams;
-        this.modelTiers = modelTiers;
         this.taskLabels = taskLabels;
         this.entry = entry;
         this.views = views;
@@ -135,7 +129,7 @@ public class ChatController {
             request.agentCode(),
             request.attachmentIds(),
             request.delegateTo(),
-            request.replyPick(), request.planEdit(), Boolean.TRUE.equals(request.card()),
+            request.replyPick(), request.planEdit(), request.source(), request.originExecutionId(),
             event -> event.forViewer(user).ifPresent(send)));
     }
 
@@ -197,15 +191,6 @@ public class ChatController {
         CurrentUser user = currentUser.require();
         Conversation renamed = chat.rename(user, access.requireOwnId(user, conversationId));
         return viewOf(renamed);
-    }
-
-
-    /** 고를 수 있는 단계와 범주다. 대화를 주면 그 대화가 고른 범주와 그 대화에서만 남는 「쓸 수 없음」 범주를 함께 낸다. */
-    @GetMapping("/model-tiers")
-    public ModelTierOptions modelTiers(@RequestParam String agentCode, @RequestParam(required = false) UUID conversationId) {
-        CurrentUser user = currentUser.require();
-        Agent agent = agents.requireStartable(user, agentCode);
-        return modelTiers.optionsFor(user, agent, conversationId == null ? null : access.requireOwn(user, conversationId));
     }
 
 

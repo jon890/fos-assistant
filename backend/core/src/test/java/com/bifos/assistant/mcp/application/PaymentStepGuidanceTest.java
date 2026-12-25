@@ -225,8 +225,8 @@ class PaymentStepGuidanceTest {
     private static final Map<String, Function<Fixture, Map<String, Object>>> GUIDES = Map.of(
         "화면 읽기", at -> at.tools.read(at.caller),
         "누르기", at -> at.tools.click(at.caller, "e1"),
-        "묶음 조작", at -> at.tools.act(at.caller, List.of(PageStep.click("e1")), false, false, false),
-        "결제 단추 앞 넘기기", at -> at.tools.act(at.caller, List.of(PageStep.click("e1")), true, true, true),
+        "묶음 조작", at -> at.tools.act(at.caller, List.of(PageStep.click("e1")), false, false, false, null),
+        "결제 단추 앞 넘기기", at -> at.tools.act(at.caller, List.of(PageStep.click("e1")), true, true, true, null),
         "구매 조작", at -> at.tools.purchase(at.caller, List.of(PageStep.click("e1")), false),
         "다시 제출", at -> at.tools.submit(at.caller, List.of(PageStep.click("e1")), at.order, true),
         "일반 넘기기", at -> at.payments.screen(at.caller, "identity", "current", null, null),

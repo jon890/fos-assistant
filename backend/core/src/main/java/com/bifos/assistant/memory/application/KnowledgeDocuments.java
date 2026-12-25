@@ -15,6 +15,7 @@ import com.bifos.assistant.memory.domain.entity.MemoryCapture;
 import com.bifos.assistant.memory.domain.type.MemoryCaptureKind;
 import com.bifos.assistant.memory.domain.type.MemoryEntryType;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
+import com.bifos.assistant.memory.domain.type.MemorySaveFit;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.domain.type.MemoryStatus;
 import com.bifos.assistant.memory.infra.MemoryCaptureRepository;
@@ -71,9 +72,20 @@ public class KnowledgeDocuments {
     private final MemoryForgetting forgetting;
     private final MemoryArchiving archiving;
     private final MemoryMerges merges;
+    private final MemorySaveTargets targets;
     private final MemoryExecutionReads executionReads;
     private final MemoryHeldRevisions heldRevisions;
     private final Clock clock;
+
+
+    /** 그 번호가 요청자의 예매와 딸린 기록의 묶음인가. 없는 번호와 남의 묶음은 거짓이다. 고칠 수 있는 상태인지는 {@link #write} 가 본다. */
+    @Transactional(readOnly = true)
+    public boolean ownsLinkedRecord(CurrentUser user, Long id) {
+        return memories.findById(id)
+            .filter(memory -> memory.scope() == MemoryScope.USER && Objects.equals(memory.ownerUserId(), user.id()))
+            .filter(memory -> MemoryTopics.linkedRecord(memory.documentKey()))
+            .isPresent();
+    }
 
 
     /** 새 문서를 만들거나 {@code memoryId} 의 문서를 고친다. 합칠 옛 문서는 지식 collection 에서 고른다. 요청이 고른 collection 도 지식이어야 한다. */
@@ -101,7 +113,7 @@ public class KnowledgeDocuments {
         if (request.memoryId() == null && (collection == null || !MemoryTopics.topicCollection(collection) || !access.allows(collection))) {
             return KnowledgeResult.of(Outcome.COLLECTION_NOT_ALLOWED);
         }
-        // 사람이 시작하지 않은 일은 습관 문서와 묶음을 새로 쓰지도 못한다. 있는 문서를 고치는 길은 ownDocument 가 막는다
+        // 사람이 시작하지 않은 일은 습관 문서와 묶음을 새로 쓰지도 못한다. 있는 문서를 고치는 길은 MemorySaveTargets 가 막는다
         if (request.memoryId() == null && !access.allowsKey(request.documentKey())) {
             return KnowledgeResult.of(Outcome.COLLECTION_NOT_ALLOWED);
         }
@@ -212,7 +224,7 @@ public class KnowledgeDocuments {
 
 
     /**
-     * 새 문서를 쓴다. 같은 key 의 받아들인 문서가 있으면 그 번호를 알리고, 보관한 문서면 번호는 null 이다. 같은 key 의 남은 제안은 본문이 같으면 받아들이고, 다르면 지우고 이번 본문으로
+     * 새 문서를 쓴다. 같은 글이 있으면 새 줄을 만들지 않는다. 같은 key 의 받아들인 문서가 있으면 그 번호를 알리고, 보관한 문서면 번호는 null 이다. 같은 key 의 남은 제안은 본문이 같으면 받아들이고, 다르면 지우고 이번 본문으로
      * 새로 만든다(설계 DECISION17). 고쳐 받아들이면 되돌릴 때 제안의 본문을 되살릴 길이 없어서다. 거절한 제안은 key 를 비우므로 같은 key 로 걸리지 않는다.
      * 같은 key 의 줄은 번호만 찾고 처음 읽을 때 잠근다(rule-68).
      *
@@ -223,6 +235,16 @@ public class KnowledgeDocuments {
      * 넘겨받지 않고 그 key 에 짧은 꼬리를 붙인 key 를 받는다({@code docs/features/memory/memory-topic-thread/design.md} 의 「영역을 넘는 합치기(PR2)」).
      */
     private KnowledgeResult create(CurrentUser user, MemoryAccess access, String collection, KnowledgeWriteRequest request, List<Long> proposals) {
+        // key 가 겹치는지보다 먼저 본다. 같은 글을 다시 저장한 것이면 key 를 바꿔 다시 부르게 하지 않는다
+        Optional<Memory> same = targets.sameText(user, access, request.documentKey(), request.title(), request.content(), request.replaces());
+        if (same.isPresent()) {
+            MemorySaveFit fit = MemorySaveTargets.fit(user, access, same.get());
+            if (fit != MemorySaveFit.WRITABLE) {
+                return refused(fit, same.get(), request, Outcome.NOT_ALLOWED);
+            }
+            merges.eraseProposals(proposals, MemoryCaptureService.ORGANIZE_PROPOSAL);
+            return new KnowledgeResult(Outcome.ALREADY_KNOWN, same.get().id(), List.of(), request.replaces().stream().distinct().toList());
+        }
         String key = request.documentKey();
         boolean inherits = merges.holdsKey(user, access, request.replaces(), key);
         Optional<Memory> elsewhere = activeTopicWithKeyElsewhere(user, access, collection, key, request.replaces());
@@ -273,7 +295,7 @@ public class KnowledgeDocuments {
         // 같은 key 의 제안 처리가 일찍 끝나는 길(받아들이기, 거절) 뒤에 두어, 합치지 않은 옛 문서가 key 만 잃지 않게 한다
         List<Long> keyHolders = inherits ? merges.releaseKey(user, access, request.replaces(), key) : List.of();
         Memory created = Memory.remembered(user.id(), request.title(), request.content(), new MemoryPlacement(collection, MemoryRetrieval.SEARCH),
-            request.executionId(), null, clock.instant()).asDocument(key)
+            request.executionId(), clock.instant()).asDocument(key)
             .fillSummary(request.summary() == null ? "" : request.summary());
         created.provenance(created.provenance().with(request.provenance()));
         Memory saved = texts.insert(created);
@@ -303,16 +325,39 @@ public class KnowledgeDocuments {
     }
 
 
-    /** @param organizing 하루 정리의 고치기다. 묶음은 고치지 않는다 */
+    /** 쓸 수 없는 줄을 가리킨 저장의 결과다. 아무것도 바꾸지 않았다. {@code hidden} 은 있다는 사실을 알리지 않을 때의 결과다. */
+    private static KnowledgeResult refused(MemorySaveFit fit, Memory memory, KnowledgeWriteRequest request, Outcome hidden) {
+        Outcome outcome = switch (fit) {
+            case ARCHIVED -> Outcome.ARCHIVED_COPY;
+            case SUPERSEDED -> Outcome.SUPERSEDED_COPY;
+            case OTHER_TOOL -> Outcome.WRONG_TOOL;
+            case HIDDEN -> hidden;
+            case WRITABLE -> throw new IllegalStateException("a writable document is not refused");
+        };
+        Long id = fit == MemorySaveFit.HIDDEN ? null : memory.id();
+        return new KnowledgeResult(outcome, id, List.of(), request.replaces().stream().distinct().toList());
+    }
+
+
+    /**
+     * 고칠 문서는 요청자가 쓰는 중인 개인 문서이고 그 실행이 받는 collection 에 있다. 사람이 화면에서 쓴 문서와 가져온 문서도 든다. 그룹 문서와 작업 지식은 들지 않는다.
+     *
+     * @param organizing 하루 정리의 고치기다. 묶음은 고치지 않는다
+     */
     private KnowledgeResult revise(
         CurrentUser user, MemoryAccess access, KnowledgeWriteRequest request, List<Long> proposals, boolean organizing) {
-        Optional<Memory> found = ownDocument(user, access, request.memoryId());
+        Optional<Memory> found = memories.findByIdForUpdate(request.memoryId());
         if (found.isEmpty()) {
             return KnowledgeResult.of(Outcome.TARGET_NOT_FOUND);
         }
         Memory target = found.get();
-        if (organizing && MemoryTopics.linkedRecord(target.documentKey())) {
+        MemorySaveFit fit = MemorySaveTargets.fit(user, access, target, MemoryEntryType.DOCUMENT);
+        // 보관한 묶음도 되살리라고 안내하지 않고 같은 까닭으로 거절한다. 볼 수 없는 묶음은 있다는 사실을 알리지 않는다
+        if (organizing && fit != MemorySaveFit.HIDDEN && MemoryTopics.linkedRecord(target.documentKey())) {
             return KnowledgeResult.of(Outcome.LINKED_RECORD);
+        }
+        if (fit != MemorySaveFit.WRITABLE) {
+            return refused(fit, target, request, Outcome.TARGET_NOT_FOUND);
         }
         // 요약을 주지 않았으면 지금 요약을 둔다. 빈 글이면 지운다
         String summary = request.summary() == null ? target.summary() : request.summary();
@@ -402,22 +447,6 @@ public class KnowledgeDocuments {
             }
             throw ex;
         }
-    }
-
-
-    /**
-     * 요청자의 받아들인 개인 문서이고 그 실행이 받는 collection 에 있고 대체되지 않았고 풀리는 줄을 쓰기 잠금으로 읽는다. 아니면 비어 있다. 사람이 화면에서 쓴 문서와
-     * 가져온 문서도 든다. 그룹 문서와 작업 지식은 들지 않는다.
-     */
-    private Optional<Memory> ownDocument(CurrentUser user, MemoryAccess access, Long id) {
-        return memories.findByIdForUpdate(id).filter(memory -> memory.scope() == MemoryScope.USER
-            && Objects.equals(memory.ownerUserId(), user.id())
-            && memory.entryType() == MemoryEntryType.DOCUMENT
-            && MemoryTopics.topicCollection(memory.collection())
-            && access.allows(memory)
-            && memory.status() == MemoryStatus.ACCEPTED
-            && memory.supersededByMemoryId() == null
-            && memory.readable());
     }
 
 

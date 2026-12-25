@@ -10,7 +10,7 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
-import com.bifos.assistant.connector.connection.application.dto.AutoSpecialistResult;
+import com.bifos.assistant.connector.connection.application.dto.ConnectionAttachment;
 import com.bifos.assistant.connector.connection.application.dto.BoundAgentSummary;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorSummary;
 import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
@@ -89,16 +89,18 @@ class ConnectorListingsTest {
     void primaryWaitsUntilRetriesStop() {
         primary();
         ConnectorSummary missing = summary("calendar", ConnectionStatus.READY, true, List.of());
-        ConnectorSummary stalled = summary("mail", ConnectionStatus.READY, true, List.of(stalled(CODE)));
-        when(connections.catalog(OWNER)).thenReturn(List.of(missing, stalled));
+        when(connections.catalog(OWNER)).thenReturn(List.of(missing,
+            summary("mail", ConnectionStatus.READY, true, List.of(retrying(CODE)))));
 
         assertThat(listings.list(OWNER, AGENT_ID)).allSatisfy(item -> assertThat(item)
             .containsEntry("thisAgent", "pending").doesNotContainKey("reason"));
 
+        when(connections.catalog(OWNER)).thenReturn(List.of(missing,
+            summary("mail", ConnectionStatus.READY, true, List.of(stalled(CODE)))));
         when(attachments.stopped(OWNER, "calendar"))
-            .thenReturn(Optional.of(AutoSpecialistResult.failed(ErrorCode.AGENT_SANDBOX_UNAVAILABLE.name())));
+            .thenReturn(Optional.of(ConnectionAttachment.failed(ErrorCode.AGENT_SANDBOX_UNAVAILABLE.name())));
         when(attachments.stopped(OWNER, "mail"))
-            .thenReturn(Optional.of(AutoSpecialistResult.failed(ErrorCode.CONNECTOR_OPERATION_FAILED.name())));
+            .thenReturn(Optional.of(ConnectionAttachment.failed(ErrorCode.CONNECTOR_OPERATION_FAILED.name())));
         List<Map<String, Object>> items = listings.list(OWNER, AGENT_ID);
         assertThat(items).allSatisfy(item -> assertThat(item).containsEntry("thisAgent", "stopped"));
         assertThat((String)items.get(0).get("reason")).contains("실행 공간");
@@ -107,17 +109,19 @@ class ConnectorListingsTest {
 
 
     @Test
-    @DisplayName("첫 설치가 한 번 실패해 반영 실패 표시가 있어도, 기본 비서에 다시 붙여 볼 횟수가 남았으면 기다리는 중으로 준다")
-    void failedFirstInstallStillWaitsWhileRetriesRemain() {
+    @DisplayName("다시 붙이기를 멈춘 줄에 반영 실패 표시가 함께 있으면, 반영 실패가 아니라 마지막으로 붙이지 못한 까닭을 준다")
+    void stoppedRetryTellsAttachReasonBeforeApplyFailure() {
         primary();
         when(connections.catalog(OWNER)).thenReturn(List.of(summary("calendar", ConnectionStatus.READY, true,
             List.of(new BoundAgentSummary(CODE, CODE, BindingStatus.PENDING, false, true, false, List.of(), true)))));
 
-        assertThat(listings.list(OWNER, AGENT_ID).getFirst()).containsEntry("thisAgent", "pending").doesNotContainKey("reason");
-
         when(attachments.stopped(OWNER, "calendar"))
-            .thenReturn(Optional.of(AutoSpecialistResult.failed(ErrorCode.CONNECTOR_OPERATION_FAILED.name())));
-        assertThat(listings.list(OWNER, AGENT_ID).getFirst()).containsEntry("thisAgent", "stopped").containsKey("reason");
+            .thenReturn(Optional.of(ConnectionAttachment.failed(ErrorCode.AGENT_SANDBOX_UNAVAILABLE.name())));
+
+        Map<String, Object> item = listings.list(OWNER, AGENT_ID).getFirst();
+
+        assertThat(item).containsEntry("thisAgent", "stopped");
+        assertThat((String)item.get("reason")).contains("실행 공간");
     }
 
 
@@ -173,7 +177,7 @@ class ConnectorListingsTest {
     void shellPluginIsStoppedWhenItsAgentLostIt() {
         primary();
         when(attachments.stopped(OWNER, "limit"))
-            .thenReturn(Optional.of(AutoSpecialistResult.failed(ErrorCode.AGENT_LIMIT_REACHED.name())));
+            .thenReturn(Optional.of(ConnectionAttachment.failed(ErrorCode.AGENT_LIMIT_REACHED.name())));
         when(connections.catalog(OWNER)).thenReturn(List.of(
             shell("held", List.of(bound("other", BindingStatus.READY, false))),
             shell("limit", List.of()),
@@ -202,6 +206,22 @@ class ConnectorListingsTest {
     }
 
 
+    @Test
+    @DisplayName("독립 기능이 자기 에이전트에서 준비하는 중이면 비서와 그 에이전트 모두 기다리는 중과 남은 분을 받는다")
+    void preparingShellPluginTellsRemainingMinutes() {
+        BoundAgentSummary other = new BoundAgentSummary("other", "예시 담당", BindingStatus.PENDING, false, false, false, List.of(), false, true, 3);
+        BoundAgentSummary own = new BoundAgentSummary(CODE, CODE, BindingStatus.PENDING, false, false, false, List.of(), false, true, 2);
+        primary();
+        when(connections.catalog(OWNER)).thenReturn(List.of(shell("preparing", List.of(other)), summary("own", ConnectionStatus.READY, true, List.of(own))));
+
+        List<Map<String, Object>> items = listings.list(OWNER, AGENT_ID);
+
+        assertThat(items.get(0)).containsEntry("connected", true).containsEntry("thisAgent", "pending").containsEntry("readyInMinutes", 3);
+        assertThat((String)items.get(0).get("reason")).contains("예시 담당");
+        assertThat(items.get(1)).containsEntry("thisAgent", "pending").containsEntry("readyInMinutes", 2).doesNotContainKey("reason");
+    }
+
+
     private void primary() {
         agent(AgentVisibility.PRIVATE, OWNER.id());
         Optional<Agent> own = agents.findById(AGENT_ID);
@@ -227,12 +247,19 @@ class ConnectorListingsTest {
     }
 
 
+    /** 첫 설치가 실패했지만 서버가 다시 할 예정인 줄이다. */
+    private static BoundAgentSummary retrying(String code) {
+        return new BoundAgentSummary(code, code, BindingStatus.PENDING, false, false, false, List.of(), false, true, null);
+    }
+
+
     private static BoundAgentSummary stalled(String code) {
         return new BoundAgentSummary(code, code, BindingStatus.PENDING, false, false, false, List.of(), true);
     }
 
 
     private static BoundAgentSummary bound(String code, BindingStatus status, boolean restartRequired) {
-        return new BoundAgentSummary(code, code, status, restartRequired, false);
+        boolean preparing = status == BindingStatus.PENDING || restartRequired;
+        return new BoundAgentSummary(code, code, status, restartRequired, false, false, List.of(), false, preparing, null);
     }
 }

@@ -17,7 +17,7 @@ public enum OfferStatus {
     FOLDED,
     /**
      * 하위 작업이 띄운 카드의 시간이 지나 사용자가 다시 찾기를 눌렀다. 누른 시각은 {@code choice.retried_at} 이다. 그 하위 작업이 같은 상품을 다시 읽어 새 카드를
-     * 띄운다(docs/features/connectors/purchase-flow/design.md 의 「다시 찾기」)
+     * 띄운다(docs/features/connectors/purchase-flow/design.md 의 「다시 찾기」). 누른 시각이 없으면 결제 묶음이 다시 고르게 했거나, 시간이 지난 로그인 카드를 다시 열면서 끝낸 카드다
      */
     RETRIED
 }

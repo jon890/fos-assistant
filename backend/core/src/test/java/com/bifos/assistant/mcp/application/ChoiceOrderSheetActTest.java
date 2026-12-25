@@ -161,7 +161,7 @@ class ChoiceOrderSheetActTest {
     @DisplayName("승인받은 주문서의 필수 약관은 purchase 를 빼고 켜도 화면이 바뀌었다고 하지 않고 바로 켠다. 누르기 도구와 묶음 조작이 같다")
     void agreesWithoutPurchase() {
         assertThat(tools.act(caller, AGREE, false).toString()).contains("\"done\":1");
-        assertThat(tools.act(caller, AGREE, false, false, false).toString()).contains("\"done\":1");
+        assertThat(tools.act(caller, AGREE, false, false, false, null).toString()).contains("\"done\":1");
         assertThat(tools.click(caller, "e1").toString()).contains("\"done\":1");
         assertThat(tools.purchase(caller, AGREE, false).toString()).as("purchase 를 붙인 조작").contains("\"done\":1");
         pressed(4, AGREE);
@@ -176,11 +176,11 @@ class ChoiceOrderSheetActTest {
     @Test
     @DisplayName("승인받은 주문서의 결제 단추는 purchase 없이 누르지 않고, 화면이 바뀌었다는 답 대신 까닭과 제출하는 방법을 알린다. 약관과 묶어 보내도 하나도 누르지 않는다")
     void refusesPaymentButtonWithReason() {
-        for (String told : List.of(tools.act(caller, PAY, false).toString(), tools.act(caller, PAY, false, false, false).toString(), tools.click(caller, "e3").toString(),
+        for (String told : List.of(tools.act(caller, PAY, false).toString(), tools.act(caller, PAY, false, false, false, null).toString(), tools.click(caller, "e3").toString(),
             tools.act(caller, List.of(PageStep.click("e1"), PageStep.click("e3")), false).toString())) {
             assertThat(told).contains("purchase_required", "purchase=true", "submission").doesNotContain("page_changed");
         }
-        assertThat(tools.act(caller, PAY, false, false, true).toString()).contains("submission_required");
+        assertThat(tools.act(caller, PAY, false, false, true, null).toString()).contains("submission_required");
         verify(acts, never()).assigned(any(), any(), any(), any(), any(), any(), any());
         verify(acts, never()).act(any(), any(), any(), any(), anyBoolean(), any());
         verify(acts, never()).click(any(), any(), any(), any(), anyBoolean());

@@ -1,6 +1,19 @@
 package com.bifos.assistant.connector.handoff;
 
+import com.bifos.assistant.chat.nextturn.application.NextTurnDispatcher;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import com.bifos.assistant.connector.workloop.presentation.LoginCardReopenController;
+import com.bifos.assistant.browser.login.application.dto.LoginValues;
+import com.bifos.assistant.connector.handoff.application.HandoffLogins;
+import com.bifos.assistant.connector.handoff.application.dto.LoginReopen;
+import com.bifos.assistant.connector.handoff.application.LoginReopens;
+import com.bifos.assistant.connector.workloop.application.LoginCardReopens;
+import com.bifos.assistant.connector.workloop.application.LoginCardExpirySweep;
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import com.bifos.assistant.connector.connection.domain.type.ConnectionActionSummary;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
@@ -19,6 +32,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.after;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
@@ -32,8 +46,10 @@ import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.browser.application.dto.LeftTabUrls;
+import com.bifos.assistant.browser.login.application.LoginScreens;
 import com.bifos.assistant.browser.login.application.SavedLogins;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
+import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
@@ -77,6 +93,7 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.ConnectorCatalogTimes;
 import com.bifos.assistant.testsupport.InternalResponseContract;
+import com.bifos.assistant.testsupport.SwitchableLoginJudgeRuns;
 import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.user.domain.AppUser;
@@ -185,6 +202,12 @@ class ConnectorHandoffEndpointTest {
 
     @Autowired
     BrowserLeftTabs tabs;
+
+    @Autowired
+    LoginScreens loginScreens;
+
+    @Autowired
+    SwitchableLoginJudgeRuns judgeRuns;
 
     @Autowired
     TestClock clock;
@@ -446,6 +469,21 @@ class ConnectorHandoffEndpointTest {
 
 
     @Test
+    @DisplayName("플러그인이 알린 로그인 카드에는 넘긴 탭에서 읽은 사이트가 적히고, 로그인 밖 넘기기에는 적히지 않는다")
+    void notesSiteOfPluginLoginCard() throws Exception {
+        doReturn(Optional.of("https://login.example.org/start")).when(tabs).url(any(), anyString(), any());
+        insertAction("root-43", "call-43", true, conversation.id());
+        insertAction("root-44", "call-44", true, other.id());
+
+        post(McpCallSigner.handoffBody(token, TOOL, "root-43", "root-43", "call-43", CODE, "login", "TAB1"));
+        post(McpCallSigner.handoffBody(token, TOOL, "root-44", "root-44", "call-44", "DEMO_CAPTCHA", "captcha", "TAB2"));
+
+        assertThat(jdbc.queryForList("SELECT login_site FROM connector_action WHERE handoff_need = 'LOGIN'", String.class)).containsExactly("example.org");
+        assertThat(jdbc.queryForObject("SELECT login_site FROM connector_action WHERE handoff_need = 'CAPTCHA'", String.class)).isNull();
+    }
+
+
+    @Test
     @DisplayName("통과한 같은 호출의 판정 줄에 넘기기를 한 번만 적고 알림 한 건을 남기며, 대화의 카드 목록에 보인다")
     void recordsOnceAndListsCard() throws Exception {
         insertAction("root-1", "call-1", true, conversation.id());
@@ -484,8 +522,8 @@ class ConnectorHandoffEndpointTest {
 
 
     @ParameterizedTest
-    @EnumSource(value = CheckTrigger.class, names = {"TASK_SUGGEST", "MEMORY_ORGANIZE"})
-    @DisplayName("비서 제안과 하루 정리 트리의 플러그인 호출은 루트 turn 이든 맡겨진 자식이든 로그인 넘기기를 적지 않아 카드와 알림이 없고 login_card 로 답하지 않는다. 같은 호출이 단추 살펴보기 트리면 적힌다")
+    @EnumSource(value = CheckTrigger.class, names = {"TASK_SUGGEST", "MEMORY_ORGANIZE", "WATCH"})
+    @DisplayName("비서 제안, 하루 정리, 지켜보기 트리의 플러그인 호출은 루트 turn 이든 맡겨진 자식이든 로그인 넘기기를 적지 않아 카드와 알림이 없고 login_card 로 답하지 않는다. 같은 호출이 단추 살펴보기 트리면 적힌다")
     void quietTreeRecordsNoHandoff(CheckTrigger trigger) throws Exception {
         AgentExecution root = running("root-60", null);
         AgentExecution child = running("child-61", root.id());
@@ -589,6 +627,9 @@ class ConnectorHandoffEndpointTest {
         assertThat(view.saved()).as("카드가 뜨기 전의 연결").isFalse();
         assertThat(view.available()).isTrue();
         assertThat(view.oauth()).isNull();
+        assertThat(view.examples()).as("예시를 선언하지 않은 플러그인").isEmpty();
+        assertThat(view.actionSummary()).isEqualTo(ConnectionActionSummary.READ_ONLY);
+        assertThat(view.secretCopied()).isFalse();
         assertThat(view.fields()).singleElement().satisfies(field -> {
             assertThat(field.key()).isEqualTo("api_token");
             assertThat(field.secret()).isTrue();
@@ -789,7 +830,7 @@ class ConnectorHandoffEndpointTest {
     void buttonClosesOnlyThatCardOnce() throws Exception {
         conversation = conversations.save(Conversation.startedForRoom(owner.id(), "기본 대화", agent.id(), NOW));
         connected();
-        doReturn(false).when(tabs).gone(any(), anyString(), any());
+        stuckTabLoggedIn();
         UUID first = handoffOf("root-15", "call-15", "TAB1", "sample-shopping");
         UUID second = handoffOf("root-16", "call-16", "TAB2", "naver-blog");
         asOwner();
@@ -942,7 +983,7 @@ class ConnectorHandoffEndpointTest {
 
         assertThat(controller.close(conversation.publicId(), only, new HandoffCloseRequest(HandoffCloseOutcome.DONE)).result())
             .isEqualTo(HandoffCloseResult.UNAVAILABLE);
-        doReturn(false).when(tabs).gone(any(), anyString(), any());
+        stuckTabLoggedIn();
         // 서버가 같은 대화에서 이어 간다
         assertThat(controller.close(conversation.publicId(), then, new HandoffCloseRequest(HandoffCloseOutcome.DONE)).result())
             .isEqualTo(HandoffCloseResult.RESUMED);
@@ -955,7 +996,7 @@ class ConnectorHandoffEndpointTest {
     @DisplayName("Control Plane 이 낸 로그인 카드는 플러그인 이름이 같아도 사이트 연결의 사이트나 남긴 탭의 주소로 그 사이트를 가리킨다")
     void controlPlaneLoginCardsNameTheirSites() throws Exception {
         conversation = conversations.save(Conversation.startedForRoom(owner.id(), "기본 대화", agent.id(), NOW));
-        doReturn(false).when(tabs).gone(any(), anyString(), any());
+        stuckTabLoggedIn();
         UUID connect = controlPlaneLogin(ControlPlaneActions.SERVICE_CONNECT, new ServiceConnectArgs("timetreeapp.com", true).json(), "TAB9");
         UUID login = controlPlaneLogin(ControlPlaneActions.BROWSER_LOGIN, null, "TAB8");
         doReturn(Optional.of("https://nid.naver.com/nidlogin.login")).when(tabs).url(any(), eq("TAB8"), any());
@@ -983,7 +1024,7 @@ class ConnectorHandoffEndpointTest {
         // 카드를 띄운 turn 이 쓴 session 이다. 이어 가는 turn 이 같은 session 으로 보낸다
         room.assignNewSession("session-before-login");
         conversation = conversations.save(room);
-        doReturn(false).when(tabs).gone(any(), anyString(), any());
+        stuckTabLoggedIn();
         // 카드를 띄운 turn 과 그 답이다. 로그인 카드 줄의 루트 실행이 그 turn 이고, 그 turn 은 사용자 질문에 묶여 있다
         ChatMessage asked = messages.save(ChatMessage.fromUser(conversation.id(), owner.id(), "주문 내역 정리해 줘", NOW));
         AgentExecution origin = executions.save(AgentExecution.builder()
@@ -1033,6 +1074,203 @@ class ConnectorHandoffEndpointTest {
     }
 
 
+    @Autowired
+    LoginCardReopens reopens;
+
+    @Autowired
+    LoginCardReopenController reopenApi;
+
+    @Autowired
+    LoginCardExpirySweep loginSweep;
+
+    @Autowired
+    HandoffLogins loginCardApi;
+
+
+    /** 비서가 답한 뒤 로그인 카드가 시간이 지나 닫힌 대화다. 카드를 띄운 답을 돌려준다. */
+    private ChatMessage expiredAssistantLogin() {
+        Conversation room = Conversation.startedForRoom(owner.id(), "기본 대화", agent.id(), NOW);
+        room.assignNewSession("session-before-login");
+        conversation = conversations.save(room);
+        ChatMessage asked = messages.save(ChatMessage.fromUser(conversation.id(), owner.id(), "주문 내역 정리해 줘", NOW));
+        AgentExecution origin = executions.save(AgentExecution.builder()
+            .userId(owner.id())
+            .conversationId(conversation.id())
+            .agentId(agent.id())
+            .profileName(PROFILE)
+            .hermesSessionId("session-before-login")
+            .costMode(CostMode.SUBSCRIPTION)
+            .status(ExecutionStatus.SUCCEEDED)
+            .startedAt(NOW)
+            .build());
+        questions.link(origin.id(), asked.id());
+        ChatMessage before = messages.save(ChatMessage.fromAssistant(conversation.id(), "네이버에 로그인해 주세요.", origin.id(), NOW));
+        closedLogin("expired", "{\"site\":\"naver.com\",\"then\":true}", HandoffOutcome.LOGIN_EXPIRED);
+        jdbc.update("UPDATE connector_action SET origin_execution_id = ?, login_dispatch = 'REOPENABLE' WHERE conversation_id = ?",
+            origin.id(), conversation.id());
+        asOwner();
+        return before;
+    }
+
+
+    private HandoffView expiredCard() {
+        return handoffs.closedLogins(user(), conversation.id(), true).getFirst();
+    }
+
+
+    private void assertRefused(Long conversationId, UUID card, ErrorCode code) {
+        assertThatThrownBy(() -> reopens.reopen(user(), conversationId, card)).isInstanceOfSatisfying(ApiException.class,
+            ex -> assertThat(ex.code()).isEqualTo(code));
+    }
+
+
+    @Test
+    @DisplayName("비서의 만료된 카드를 두 기기에서 함께 다시 열면 사용자 메시지 없이 카드가 있던 답을 잇는 실행이 하나만 돈다")
+    void reopensAssistantLoginOnce() throws Exception {
+        ChatMessage before = expiredAssistantLogin();
+        HandoffView card = expiredCard();
+        assertThat(card.reopen()).isEqualTo(LoginReopen.AVAILABLE);
+        assertThat(card.note()).as("단추가 있는 카드에는 대화에서 다시 요청하라는 글을 두지 않는다").isNull();
+        hermes.willReturn(completed("run-reopen", "주문 내역을 정리했어요."));
+        CurrentUser person = user();
+        Long room = conversation.id();
+        CountDownLatch start = new CountDownLatch(1);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            Callable<Void> press = () -> {
+                start.await();
+                reopens.reopen(person, room, card.handoffId());
+                return null;
+            };
+            var first = pool.submit(press);
+            var second = pool.submit(press);
+            start.countDown();
+            first.get(20, TimeUnit.SECONDS);
+            second.get(20, TimeUnit.SECONDS);
+        }
+        backgroundTasks.awaitIdle(Duration.ofSeconds(10));
+
+        assertThat(hermes.received()).singleElement().satisfies(command -> {
+            assertThat(command.input()).contains(LoginReopens.INSTRUCTION);
+            assertThat(command.sessionId()).isEqualTo("session-before-login");
+        });
+        List<ChatMessage> lines = messages.findByConversationIdOrderByIdAsc(room);
+        assertThat(lines).filteredOn(message -> message.role() == MessageRole.USER).as("내 메시지가 늘지 않는다").hasSize(1);
+        assertThat(lines.getLast().content()).isEqualTo("주문 내역을 정리했어요.");
+        assertThat(lines.getLast().continuesMessageId()).isEqualTo(before.id());
+        assertThat(expiredCard().reopen()).isEqualTo(LoginReopen.REOPENED);
+        reopenApi.reopen(conversation.publicId(), card.handoffId());
+        assertThat(hermes.received()).as("이미 연 카드를 다시 눌러도 실행이 늘지 않는다").hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("연결만 부탁한 카드를 다시 열면 비서가 로그인 카드 대신 같은 사이트의 연결 도구를 다시 부르라는 글을 받는다")
+    void reopensConnectCard() throws Exception {
+        expiredAssistantLogin();
+        UUID card = expiredCard().handoffId();
+        jdbc.update("UPDATE connector_action SET tool_name = ?, hermes_tool = ? WHERE conversation_id = ?", ControlPlaneActions.SERVICE_CONNECT,
+            ControlPlaneActions.hermesTool(ControlPlaneActions.SERVICE_CONNECT), conversation.id());
+        transactions.executeWithoutResult(tx -> choiceBodies.sealArgs(loginCards.findByPublicId(card).orElseThrow(), "{\"site\":\"naver.com\",\"then\":false}"));
+        hermes.willReturn(completed("run-reopen-connect", "연결 카드를 다시 띄웠어요."));
+
+        reopens.reopen(user(), conversation.id(), card);
+        backgroundTasks.awaitIdle(Duration.ofSeconds(10));
+
+        assertThat(hermes.received()).singleElement().satisfies(command -> assertThat(command.input())
+            .contains("service_connect 를 url=naver.com 의 로그인 주소, then=false").doesNotContain(LoginReopens.INSTRUCTION));
+    }
+
+
+    @Test
+    @DisplayName("대화가 답하는 중에 다시 열면 여는 중으로 기다리고, 그사이 서버가 다시 뜨면 다시 누를 수 있다")
+    void reopeningWaitsForBusyConversationAndRecovers() {
+        expiredAssistantLogin();
+        UUID card = expiredCard().handoffId();
+        TurnHandle running = turns.open(owner.id(), conversation.id());
+        try {
+            reopens.reopen(user(), conversation.id(), card);
+            assertThat(expiredCard().reopen()).isEqualTo(LoginReopen.OPENING);
+            reopens.reopen(user(), conversation.id(), card);
+            assertThat(expiredCard().reopen()).isEqualTo(LoginReopen.OPENING);
+
+            loginSweep.afterStart();
+            assertThat(expiredCard().reopen()).isEqualTo(LoginReopen.AVAILABLE);
+        } finally {
+            turns.close(running);
+        }
+        assertThat(hermes.received()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("답하는 중에 누른 다시 열기는 그 답이 끝난 뒤 이어진다")
+    void reopeningContinuesAfterBusyTurn() throws Exception {
+        expiredAssistantLogin();
+        UUID card = expiredCard().handoffId();
+        hermes.willReturn(completed("run-reopen-later", "이어서 마쳤어요."));
+        TurnHandle running = turns.open(owner.id(), conversation.id());
+        try {
+            reopens.reopen(user(), conversation.id(), card);
+        } finally {
+            turns.close(running);
+        }
+        nextTurns.tryNext(conversation.id());
+        backgroundTasks.awaitIdle(Duration.ofSeconds(10));
+
+        assertThat(expiredCard().reopen()).isEqualTo(LoginReopen.REOPENED);
+        assertThat(hermes.received()).singleElement().satisfies(command -> assertThat(command.input()).contains(LoginReopens.INSTRUCTION));
+    }
+
+
+    @Autowired
+    NextTurnDispatcher nextTurns;
+
+
+    @Test
+    @DisplayName("다른 대화의 카드, 남의 카드, 시간이 지나 닫히지 않은 카드는 다시 열기에서 없는 대화로 답하고, 막힌 카드는 거절한다")
+    void refusesOtherCards() {
+        expiredAssistantLogin();
+        UUID expired = expiredCard().handoffId();
+        assertRefused(other.id(), expired, ErrorCode.CONVERSATION_NOT_FOUND);
+        AppUser stranger = users.save(AppUser.of("handoff-stranger@example.com", "남", 1L, UserRole.MEMBER));
+        CurrentUser person = new CurrentUser(stranger.id(), stranger.email(), "남", 1L, UserRole.MEMBER);
+        assertThatThrownBy(() -> reopens.reopen(person, conversation.id(), expired)).isInstanceOf(ApiException.class);
+        for (HandoffOutcome outcome : List.of(HandoffOutcome.DONE, HandoffOutcome.STOPPED, HandoffOutcome.INVALID, HandoffOutcome.SUPERSEDED,
+            HandoffOutcome.MOVED_ON, HandoffOutcome.UNAVAILABLE)) {
+            jdbc.update("UPDATE connector_action SET handoff_outcome = ? WHERE conversation_id = ?", outcome.name(), conversation.id());
+            assertRefused(conversation.id(), expired, ErrorCode.CONVERSATION_NOT_FOUND);
+            assertThat(handoffs.closedLogins(user(), conversation.id(), true)).allSatisfy(view -> assertThat(view.reopen()).isNull());
+        }
+        jdbc.update("UPDATE connector_action SET handoff_outcome = 'LOGIN_EXPIRED', login_dispatch = 'BLOCKED' WHERE conversation_id = ?", conversation.id());
+        assertThat(expiredCard().reopen()).isEqualTo(LoginReopen.BLOCKED);
+        assertRefused(conversation.id(), expired, ErrorCode.BROWSER_LOGIN_NOT_REOPENABLE);
+        assertThat(hermes.received()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("지운 대화의 카드는 다시 열기에서 없는 대화로 답한다")
+    void refusesDeletedConversation() {
+        expiredAssistantLogin();
+        UUID card = expiredCard().handoffId();
+        jdbc.update("UPDATE conversation SET deleted_at = ? WHERE id = ?", Timestamp.from(NOW), conversation.id());
+        assertThatThrownBy(() -> reopenApi.reopen(conversation.publicId(), card)).isInstanceOfSatisfying(ApiException.class,
+            ex -> assertThat(ex.code()).isEqualTo(ErrorCode.CONVERSATION_NOT_FOUND));
+    }
+
+
+    @Test
+    @DisplayName("카드가 만료된 바로 뒤에 도착한 비밀번호는 받지 않고 저장한 로그인에도 남기지 않는다")
+    void dropsPasswordAfterExpiry() {
+        expiredAssistantLogin();
+        UUID card = expiredCard().handoffId();
+        var values = LoginValues.read("{\"username\":\"synthetic-user\",\"password\":\"synthetic-late-password\"}".getBytes(StandardCharsets.UTF_8));
+        assertThatThrownBy(() -> loginCardApi.submit(user(), conversation.id(), card, values)).isInstanceOfSatisfying(ApiException.class,
+            ex -> assertThat(ex.code()).isEqualTo(ErrorCode.CONVERSATION_NOT_FOUND));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM browser_saved_login", Long.class)).isZero();
+    }
+
+
     @Test
     @DisplayName("service_connect 가 적은 플러그인 연결 칸 카드는 인자의 플러그인 번호로 선언과 이름을 준다")
     void serviceConnectPluginCardReadsConnectorFromArgs() {
@@ -1074,6 +1312,8 @@ class ConnectorHandoffEndpointTest {
             return Optional.of(new LeftTabUrls(NOW.minusSeconds(60), Map.of("TAB8", "https://nid.naver.com/nidlogin.login", "TAB7", "http://192.168.0.10/login")));
         }).when(tabs).urls(any());
         asOwner();
+        // 플러그인 카드를 낼 때 사이트를 적으려고 탭 주소를 읽은 것은 세지 않는다
+        clearInvocations(tabs);
 
         List<HandoffView> views = controller.open(conversation.publicId());
 
@@ -1151,6 +1391,15 @@ class ConnectorHandoffEndpointTest {
     /** fos-ctx 의 도구 기록이 알린 호출의 끝이다. 최상위 run 이라 루트와 session 이 같다. */
     private void ended(String root, String call, boolean failed) {
         events.publishEvent(new PluginCallEnded(PROFILE, root, root, call, failed));
+    }
+
+
+    /** 비서가 보던 탭이 열려 있고 로그인을 마친 화면이다. 마침 단추가 그 화면을 새로 판단해 끝으로 본다. */
+    private void stuckTabLoggedIn() {
+        doReturn(false).when(tabs).gone(any(), anyString(), any());
+        doReturn(Optional.of(new LoginScreenDigest("https://example.com/my", "내 정보", 1, List.of(new LoginScreenDigest.Text(0, "로그아웃")), List.of(), List.of())))
+            .when(loginScreens).digest(any(), anyString());
+        judgeRuns.answer("{\"login\": false, \"done\": true}");
     }
 
 

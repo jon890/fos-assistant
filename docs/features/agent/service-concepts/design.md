@@ -15,7 +15,7 @@
 | REQ5 | Control Plane MCP 에 읽기 도구 `connector_list` 를 더한다. 요청자가 볼 수 있는 플러그인마다 id, 이름, 내 연결 상태, 지금 에이전트에 붙은 상태, 화면 링크를 돌려준다. `mcp` 는 `connector` 를 import 하지 않으므로 `mcp.application.port.ConnectorListing` 을 두고 `connector.connection` 이 구현한다(DECISION5). 링크의 `?agent=` 는 Control Plane 이 DECISION22 대로 정한다. 개념 목록의 연결 줄이 이 도구를 부르라고 한다 |
 | REQ6 | 문항은 평가 묶음 `backend/core/src/main/resources/quality/bundles/service-concepts.json` 이고, Control Plane 의 평가 실행기가 평가 전용 사용자로 돌려 `quality.expect` 의 기대 항목으로 판정한다([`agent-quality/design.md`](../../admin/agent-quality/design.md) 의 "PR2a: 평가 사용자로 묶음 문항 돌리기"). 항목은 대화에서 볼 것을 창구(`ExpectSource`)로 읽어 규칙으로 판정하고, 단위 테스트가 가짜 창구로 CI 에서 돈다. 처음에는 `test/model-eval/concepts/` 의 TypeScript 스크립트였고 묶음으로 옮긴 뒤 지웠다 |
 | REQ7 | PR2. 아래 「PR2 예약 작업 도구」. `mcp` 의 `task_create` 가 port `TaskRequests` 로 부르고 `task` 의 `TaskAgentRequests` 가 `TaskService.create` 와 같은 검사로 만든다 |
-| REQ8 | PR2. `task_list`, `task_update`, `task_set_state` 가 같은 port 로 부른다. 대상은 `task` 인자 하나(번호나 이름)로 찾고, 여럿이면 후보만 돌려준다 |
+| REQ8 | PR2. `task_list`, `task_read`, `task_update`, `task_set_state` 가 같은 port 로 부른다. 대상은 `task` 인자 하나(번호나 이름)로 찾고, 여럿이면 후보만 돌려준다 |
 | REQ9 | `task_delete` 는 `TaskService.archive` 로 바로 지운다. 승인 줄을 만들지 않는다. 아래 "PR2 예약 작업 도구" |
 | REQ10 | PR2. 먼저 살펴보기에서 받는 조건은 `McpController` 가 정한다. 맡긴 실행의 대화는 origin 실행에서 정하고, 에이전트는 기본 비서다 |
 | REQ11 | PR3. 아래 「PR3 할 일과 기억 도구」. `follow_up_propose` 가 `requested` 인자와 실행 출처(`McpFollowUpTools.userDirected`)로 바로 챙기는 줄(`OPEN`)과 제안(`PROPOSED`)을 나눈다. 바로 만드는 일은 `followup` 의 `FollowUpAgentRequests` 가 한다 |
@@ -108,15 +108,27 @@ PR2 부터 기대에 `instructionIncludes` 가 있다. 답이 링크한 예약 �
 
 | 도구 | 인자 | 하는 일 |
 | --- | --- | --- |
-| `task_list` | 없음 | 요청자의 일반 예약 작업(`TURN`, 지우지 않은 것)마다 `id`, `title`, `state`, `schedule`(cron 이나 한 번의 시각과 시간대), `next_run`, `notify`, `link` 를 준다. 매일 깨우기(`CHECK`)는 넣지 않는다 |
-| `task_create` | `title`, `instruction`, `cron` 이나 `fire_at` 하나, `notify`(선택) | 만든다. 결과는 `id`, `title`, `next_run`, `link`(`/tasks/{id}`) |
-| `task_update` | `task`, 고칠 칸(`title`, `instruction`, `cron`/`fire_at`, `notify`) 하나 이상 | 고친다. 모델 단계, 에이전트, 시간대, 대화 방식 인자는 스키마에 없다 |
+| `task_list` | 없음 | 요청자의 일반 예약 작업(`TURN`, 지우지 않은 것)마다 `id`, `title`, `state`, `schedule`(cron 이나 한 번의 시각과 시간대), `next_run`, `notify`, `link` 를 준다. 매일 깨우기(`CHECK`)는 넣지 않는다. |
+| `task_read` | `task` | 그 작업 하나를 `task` 칸에 주고 목록의 칸에 `instruction`(지시문)과 `base_hash`(지문)를 더한다. 아래 "작업 하나의 지시문 읽기" 를 따른다 |
+| `task_create` | `title`, `instruction`, `cron` 이나 `fire_at` 하나, `notify`(선택), `start_text`(선택) | 만든다. 결과는 `id`, `title`, `next_run`, `link`(`/tasks/{id}`)이고 시작 글이 있으면 `start_text` 도 준다. `start_text` 는 사람이 보낸 메시지로 시작한 실행만 받는다([카드 내역 설계](../../connectors/card-statement/design.md)의 "할 일에서 시작하기") |
+| `task_update` | `task`, 고칠 칸(`title`, `instruction`, `cron`/`fire_at`, `notify`, `start_text`) 하나 이상, `base_hash`(`instruction` 을 바꿀 때 필수) | 고친다. `start_text` 의 빈 글은 지운다. 모델 단계, 에이전트, 시간대, 대화 방식 인자는 스키마에 없다 |
 | `task_set_state` | `task`, `state`(`paused`, `active`) | 멈추거나 다시 켠다 |
 | `task_delete` | `task` | 바로 지우고 `status=deleted` 와 지우기 전의 요약을 돌려준다 |
 
-`task` 는 `task_list` 의 `id` 나 작업 이름이다. 번호가 맞으면 그 작업, 아니면 이름이 똑같은(앞뒤 공백과 대소문자 무시) 작업이다. 이름이 같은 작업이 둘 이상이면 `status: ambiguous` 와 후보(`id`, `title`, `next_run`)만 돌려주고 바꾸지 않는다. 없거나 남의 작업이면 `not_found` 다(REQ17).
+`task` 는 `task_list` 의 `id` 나 작업 이름이다. 번호가 맞으면 그 작업, 아니면 이름이 똑같은(앞뒤 공백과 대소문자 무시) 작업이다. 이름이 같은 작업이 둘 이상이면 `status: ambiguous` 와 후보(`id`, `title`, `next_run`)만 돌려주고 읽거나 바꾸지 않는다. 없거나 남의 작업이면 `not_found` 다(REQ17).
 
 시각은 사용자가 말한 시간대가 아니라 작업의 시간대(`Asia/Seoul`) 기준이다. `cron` 은 표준 5필드, `fire_at` 은 `2026-11-21T07:00` 꼴의 시간대 없는 시각이다. `next_run` 도 같은 시간대의 글(`2026-11-21 07:00 (Asia/Seoul)`)로 준다.
+
+### 작업 하나의 지시문 읽기
+
+사용자가 작업이 무엇을 하는지 묻거나 지시문의 일부만 고쳐 달라고 할 때 비서가 지금 지시문을 본다.
+
+- 지시문은 고른 작업 하나에만 준다. 목록에는 넣지 않는다. 남의 작업과 지운 작업은 없는 작업과 글자까지 같은 `not_found` 다.
+- 지시문은 `<external-data>` 로 감싼다. 비서가 적은 글이라 바깥에서 읽은 글이 섞일 수 있고, 읽기만 한 비서가 그 일을 바로 하지 않아야 한다. 시작 글은 목록과 같이 그대로 준다. 감싼 채로 `task_update` 에 옮기면 예약 실행이 자기 지시문을 따르지 않게 되므로, 두 도구의 설명이 감싼 표시와 안내문은 빼고 안쪽 글만 옮기라고 안내한다. 서버는 문자열을 걸러 내지 않는다.
+- `task_list` 와 `task_read` 의 인자와 결과, 오류 글은 실행 사건과 도구 기록에 남기지 않는다(`WithheldToolContent.TASK_READ_TOOLS`). 관리자가 실행 기록에서 남의 지시문을 읽지 못하게 하려는 것이다. 도구 이름과 성공 여부는 남는다. 읽은 지시문을 옮긴 `task_create` 와 `task_update` 가 실패해도 `instruction` 과 `request_quotes` 는 가린다(`TaskTextArguments`).
+- `task_update` 의 `instruction` 은 통째로 바뀐다. 바꾸기 직전에 읽고 바꾸지 않을 내용을 그대로 옮기라고 도구 설명이 안내한다.
+- 지시문을 바꾸려면 `task_read` 가 준 `base_hash` 를 돌려줘야 한다. 화면의 저장이 쓰는 `contentHash` 와 같은 값이다. 없거나 지금 작업과 다르면 아무것도 저장하지 않고 `stale` 로 답해 다시 읽게 한다. 앞에서 읽은 지시문으로 그사이 화면에서 고친 내용을 덮지 않게 하려는 것이다. 저장할 때는 `TaskService` 가 화면과 같은 잠금 안에서 견준다. 지켜보기의 조건도 같다. 이름, 시각, 알림, 시작 글만 바꿀 때는 받지 않아도 된다.
+- `task_read` 는 바깥 글을 읽은 것으로 센다. `McpCaptureJudge.INTERNAL_TOOLS` 에 넣지 않는다. 사람이 없는 실행이 바깥 글을 지시문에 옮겨 두었을 수 있어, 읽은 대화의 기억에는 바깥 글 표시가 붙고 할 일 끝내기는 확인 카드를 거친다. 사용자가 직접 적은 지시문을 읽어도 같다. 지시문을 주지 않는 `task_list` 는 안쪽 도구로 센다.
 
 ### 만들 때 정하는 값
 
@@ -147,7 +159,7 @@ PR2 부터 기대에 `instructionIncludes` 가 있다. 답이 링크한 예약 �
 
 | 도구 | 먼저 살펴보기(사건 살펴보기 포함) |
 | --- | --- |
-| `task_list` | 읽기라 늘 받는다 |
+| `task_list`, `task_read` | 읽기라 늘 받는다 |
 | `task_delete` | 사용자의 요청이 필요한 도구라 거절하며 승인 카드도 만들지 않는다(DECISION32) |
 | `task_create`, `task_update`, `task_set_state` | 승인 없는 동작이라 받는다. 하루 정리와 그 하위 실행만 거절한다([딸린 기록 맞추기 설계](../../proactive/linked-change/design.md)의 "하루 정리의 플러그인 쓰기"). 요청자의 권한을 확인한다. 만든 작업의 결과는 위 「만들 때 정하는 값」 대로 그 실행의 대화(점검 대화)에 쌓인다 |
 
