@@ -29,6 +29,16 @@ class ResultBlockInstructionsSectionTest {
 
 
     @Test
+    @DisplayName("사진 주소가 없는 후보만 상품 페이지를 한 번씩 나란히 읽고, 읽지 못하면 사진 없이 답하라고 한다")
+    void tellsTheModelToReadProductPagesOnceForMissingPhotos() {
+        assertThat(ResultBlockInstructions.SECTION)
+            .contains("사진 주소가 없는 상품은 답을 쓰기 전에 product_page_read 도구가 있으면 그 상품 상세 주소를 읽고")
+            .contains("보여 줄 후보만 한 번에 나란히 부르고 상품마다 한 번만 읽는다")
+            .contains("다시 시도하거나 다른 판매처를 찾지 않고 image 없이 답한다");
+    }
+
+
+    @Test
     @DisplayName("상품 비교에 위임 결과의 주소와 값, 배송비, 단가와 묶음 수량을 함께 보이라고 한다")
     void preservesProductEvidenceInFinalAnswer() {
         assertThat(ResultBlockInstructions.SECTION)

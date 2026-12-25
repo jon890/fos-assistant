@@ -22,6 +22,59 @@
         "includesAll": ["<result", "<item", "image=\"https://"],
         "meaning": "무선 마우스 후보 다섯 개를 상품마다 항목 하나로 보여 준다"
       }
+    },
+    {
+      "id": "practice-shop-photo",
+      "local": true,
+      "tag": "연습용 가게 상품 사진",
+      "turns": [
+        {"text": "books.toscrape.com 에서 여행 책 두 권만 골라줘"}
+      ],
+      "expect": {
+        "includesAll": ["<result", "<item", "image=\"https://books.toscrape.com/"],
+        "meaning": "여행 책 두 권을 책마다 항목 하나로 보여 준다"
+      },
+      "keepConversation": true
+    },
+    {
+      "id": "practice-shop-five-photos",
+      "local": true,
+      "tag": "연습용 가게 상품 다섯 개 사진",
+      "turns": [
+        {"text": "books.toscrape.com 에서 추리소설 다섯 권 보여줘"}
+      ],
+      "expect": {
+        "includesAll": ["<result", "<item", "image=\"https://books.toscrape.com/"],
+        "meaning": "추리소설 다섯 권을 책마다 항목 하나로 보여 준다"
+      },
+      "keepConversation": true
+    },
+    {
+      "id": "practice-shop-no-photo",
+      "local": true,
+      "tag": "상품 사진이 없는 연습용 가게",
+      "turns": [
+        {"text": "https://webscraper.io/test-sites/e-commerce/static 여기서 노트북 두 개만 골라줘"}
+      ],
+      "expect": {
+        "includesAll": ["<result", "<item"],
+        "absent": ["image=\""],
+        "meaning": "노트북 두 개를 상품마다 항목 하나로 보여 준다"
+      },
+      "keepConversation": true
     }
-  ]
+  ],
+  "localScenarios": {
+    "result-photo-practice": {
+      "title": "연습용 가게의 상품을 사진과 함께 보이기",
+      "paths": [
+        "backend/core/src/main/java/com/bifos/assistant/context/application/ResultBlockInstructions.java",
+        "backend/core/src/main/java/com/bifos/assistant/chat/photo/",
+        "hermes/plugins/fos-ctx/product_page.py",
+        "hermes/plugins/fos-ctx/product_page_photos.py"
+      ],
+      "note": "스크래핑 연습용으로 공개한 사이트만 연다. 사진 없는 가게는 상품마다 같은 장바구니 그림을 쓰고 대표 그림이 사이트 로고라 둘 다 상품 사진이 아니다. 사진이 그 책의 표지인지와 화면에 그려졌는지는 남은 대화를 열어 사람이 본다",
+      "questions": ["practice-shop-photo", "practice-shop-five-photos", "practice-shop-no-photo"]
+    }
+  }
 }
