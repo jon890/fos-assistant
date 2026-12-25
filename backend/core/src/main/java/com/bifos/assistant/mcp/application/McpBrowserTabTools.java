@@ -889,6 +889,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 return refused.get();
             }
         }
+        ScreenRead plain = screen;
         if (confirming) {
             screen = purchase.confirmationRead(caller, screen, sites.get(), McpBrowserActPlan.refs(requested));
             if (screen.read().status() != PageReadStatus.OK || !screen.dialogs().closed().isEmpty()) {
@@ -942,18 +943,19 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 return McpBrowserActPlan.identityRequired();
             }
             // 앞선 결제가 정리되지 않았으면 구매 단추를 판단하지 않는다. 결제 화면과 제출은 아래에서 같은 기록으로 거절한다
-            if (order == null && !read.paymentScreen() && MoneyPressGate.buys(steps, handoff, money)) {
+            // 보낸 결제를 한 번 더 묻는 확인은 구매용으로 다시 읽어 결제 화면으로 보이지 않는다. 그 결제의 확인인지는 아래의 확인 경로가 대조한다
+            if (order == null && !confirming && !read.paymentScreen() && MoneyPressGate.buys(steps, handoff, money)) {
                 var unsettled = purchase.unsettled(caller, screen);
                 if (unsettled.isPresent()) {
                     return actPlan.purchaseResult(requests, caller, tabId, unsettled.get());
                 }
             }
-            // 보낸 결제를 한 번 더 묻는 확인도 제출의 일부다. 그 결제의 확인인지는 아래의 확인 경로가 대조한다
+            // 보낸 결제를 한 번 더 묻는 확인도 제출의 일부다
             var checked = moneyGate.check(new MoneyPressAsk(caller, screen, readAt, MoneyPressGate.pressed(steps, handoff), order != null || confirming, money),
                 unread -> readPage(caller, sites.get(), null, unread, false, null, delegated, Asked.NONE));
             if (checked.refusal() != null) {
                 // 보낸 결제의 결과를 기다리는 동안은 새 구매나 다시 누르기를 안내하지 않는다
-                return purchase.checkingOrders(caller, screen).map(checking -> actPlan.purchaseResult(requests, caller, tabId, checking)).orElse(checked.refusal());
+                return purchase.checkingOrders(caller, plain).map(checking -> actPlan.purchaseResult(requests, caller, tabId, checking)).orElse(checked.refusal());
             }
             // 방금 읽은 결과를 조작에 넘겨 다시 읽지 않게 한다. 구매 단추를 판단했으면 그 뒤에 다시 읽은 화면이다
             PageActScreen view = PageActScreen.seen(checked.screen(), sites.get());
@@ -966,7 +968,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 return actPlan.purchaseResult(requests, caller, tabId, outcome);
             }
             if (confirming) {
-                return actPlan.purchaseResult(requests, caller, tabId, purchase.confirm(caller, view, steps, actLog));
+                return actPlan.purchaseResult(requests, caller, tabId, purchase.confirm(caller, view, plain, steps, actLog));
             }
             // 결제 뒤 정리 중인 묶음의 넘긴 탭이면 팝업 거절 단추만 받는다. 결제 뒤 팝업은 주문서 주소에 남는 일이 많아 구매 탭 허락보다 앞에서 본다
             Optional<Map<String, Object>> popup = actPlan.paymentPopup(acts, caller, view, steps, handoff, rebound, actLog);

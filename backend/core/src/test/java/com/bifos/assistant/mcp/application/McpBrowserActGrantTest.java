@@ -474,7 +474,7 @@ class McpBrowserActGrantTest {
         when(purchase.choiceTab(caller)).thenReturn(true);
         when(purchase.stale(any(), any(), any())).thenReturn(true);
         when(purchase.confirmationRead(eq(caller), any(), any(), eq(List.of("e1")))).thenReturn(new ScreenRead("T1", PAYMENT, null));
-        when(purchase.confirm(eq(caller), any(), eq(steps), eq(log))).thenReturn(new PurchaseActOutcome(false, Map.of("status", "done", "done", 1)));
+        when(purchase.confirm(eq(caller), any(), any(), eq(steps), eq(log))).thenReturn(new PurchaseActOutcome(false, Map.of("status", "done", "done", 1)));
 
         assertThat(tools.purchase(caller, steps, true, MONEY).toString()).as("제출이 연 화면이 아니다").contains("checking_orders");
         when(purchase.confirmScreen(eq(caller), any())).thenReturn(true);
@@ -482,7 +482,7 @@ class McpBrowserActGrantTest {
         assertThat(tools.purchase(caller, steps, null, MONEY).toString()).contains("checking_orders");
         assertThat(tools.submit(caller, steps, ORDER, true, MONEY).toString()).contains("checking_orders");
         assertThat(tools.purchase(caller, List.of(PageStep.click("e1"), PageStep.click("e1")), true, MONEY).toString()).contains("confirm_alone");
-        verify(purchase, never()).confirm(any(), any(), any(), any());
+        verify(purchase, never()).confirm(any(), any(), any(), any(), any());
         assertThat(tools.purchase(caller, steps, true, MONEY).toString()).contains("\"done\":1");
         verify(purchase, never()).delegated(any(), any(), any(), any());
         when(purchase.confirmationRead(eq(caller), any(), any(), any())).thenReturn(new ScreenRead("T1", PAYMENT, null)
@@ -490,7 +490,7 @@ class McpBrowserActGrantTest {
         assertThat(tools.purchase(caller, steps, true, MONEY).toString()).as("누르기 직전 다시 읽으며 알림창을 닫았다").contains("page_changed", "결제가 지연되고 있습니다");
         when(purchase.confirmationRead(eq(caller), any(), any(), any())).thenReturn(ScreenRead.failed(PageReadStatus.PAGE_CHANGED));
         assertThat(tools.purchase(caller, steps, true, MONEY).toString()).as("비서가 읽은 뒤 화면이 바뀌었다").contains("page_changed");
-        verify(purchase, times(1)).confirm(any(), any(), any(), any());
+        verify(purchase, times(1)).confirm(any(), any(), any(), any(), any());
     }
 
 
@@ -504,12 +504,12 @@ class McpBrowserActGrantTest {
         when(purchase.confirmScreen(eq(caller), any())).thenReturn(true);
         when(purchase.paymentStep(any(), any())).thenReturn(PaymentStep.IDENTITY);
         when(purchase.confirmationRead(eq(caller), any(), any(), eq(List.of("e1")))).thenReturn(new ScreenRead("T1", PAYMENT, null));
-        when(purchase.confirm(eq(caller), any(), eq(steps), eq(log))).thenReturn(new PurchaseActOutcome(false, Map.of("status", "done", "done", 1)));
+        when(purchase.confirm(eq(caller), any(), any(), eq(steps), eq(log))).thenReturn(new PurchaseActOutcome(false, Map.of("status", "done", "done", 1)));
 
         assertThat(tools.purchase(caller, steps, true, MONEY).toString()).contains("\"done\":1");
-        verify(purchase, times(1)).confirm(any(), any(), any(), any());
+        verify(purchase, times(1)).confirm(any(), any(), any(), any(), any());
         assertThat(tools.act(caller, steps, false, false, false, null, MONEY).toString()).contains("checking_orders", "browser_payment_identity", "필수 약관");
-        verify(purchase, times(1)).confirm(any(), any(), any(), any());
+        verify(purchase, times(1)).confirm(any(), any(), any(), any(), any());
         verifyNoInteractions(acts);
     }
 

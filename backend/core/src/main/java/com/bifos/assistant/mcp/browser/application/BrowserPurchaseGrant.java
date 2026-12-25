@@ -457,8 +457,12 @@ public class BrowserPurchaseGrant {
     }
 
 
-    /** 승인한 제출 뒤 페이지 안에서 결제를 한 번 더 묻는 확인을 누른다. 브라우저 확인 창의 수락과 같은 기록을 써서 한 제출에 둘을 합쳐 한 번만 한다. */
-    public PurchaseActOutcome confirm(McpCaller caller, PageActScreen view, List<PageStep> steps, PageActLog log) {
+    /**
+     * 승인한 제출 뒤 페이지 안에서 결제를 한 번 더 묻는 확인을 누른다. 브라우저 확인 창의 수락과 같은 기록을 써서 한 제출에 둘을 합쳐 한 번만 한다.
+     *
+     * @param plain 같은 화면의 일반 읽기. 구매용 읽기는 결제 화면인지 알리지 않으므로, 누르지 않았을 때의 다음 할 일은 이것으로 정한다
+     */
+    public PurchaseActOutcome confirm(McpCaller caller, PageActScreen view, ScreenRead plain, List<PageStep> steps, PageActLog log) {
         var screen = view.seen();
         var refs = steps.stream().map(PageStep::ref).toList();
         var since = tabs.screenSince(caller.browserKey());
@@ -472,12 +476,12 @@ public class BrowserPurchaseGrant {
             // 제출한 단추를 확인으로 알고 다시 누르면 두 번 결제된다. 새 창이 뜬 것이 확실하지 않으면 누르지 않고, 확인할 한 번도 쓰지 않는다
             refused(caller, "confirmation", "not_new");
             // 이미 보낸 그 결제의 확인이 확실할 때만 누르기 전의 준비 확인을 건너뛴다. 확실하지 않으면 돌려받은 화면과 주문 내역부터 본다
-            PaymentStep step = paymentStep(caller, screen);
+            PaymentStep step = paymentStep(caller, plain);
             return unready(caller).orElseGet(() -> step == PaymentStep.NONE ? pageChanged() : checking(resources, step, NOT_NEW));
         }
         if (!claimConfirmation(caller)) {
             // 확인은 승인한 제출 한 번에 한 번이다. 이미 썼으면 다시 제출한 것과 같은 답을 준다
-            return checkingOrders(caller, screen).orElseGet(this::pageChanged);
+            return checkingOrders(caller, plain).orElseGet(this::pageChanged);
         }
         var result = acts.assigned(caller.browserKey(), view, screen.read().screen(refs), steps, log, since.get(), window ? null : BrowserScreenLink.FOLLOW);
         if (!notPressed(result) && result.status() != PageActStatus.COVERED) {

@@ -667,7 +667,7 @@ class PaymentStepGuidanceTest {
             when(tabs.current(any())).thenReturn(Optional.of(new CdpTarget(state.tab, "", state.page == SHEET || state.page == SHEET_CODE ? "https://shop.example.com/order?no=1" : state.url())));
             when(tabs.read(any(), any(), any())).thenReturn(screen);
             when(tabs.readLeavingAlerts(any(), any(), any())).thenReturn(screen);
-            when(tabs.readAssigned(any(), any(), any(), any(), any(), any())).thenReturn(screen);
+            when(tabs.readAssigned(any(), any(), any(), any(), any(), any())).thenReturn(assigned(screen));
         }
 
 
@@ -676,7 +676,16 @@ class PaymentStepGuidanceTest {
             var screen = new ScreenRead("T1", COMPLETE, null, "https://shop.example.com/order?no=1", document).with(PageDialogs.NONE);
             when(tabs.read(any(), any(), any())).thenReturn(screen);
             when(tabs.readLeavingAlerts(any(), any(), any())).thenReturn(screen);
-            when(tabs.readAssigned(any(), any(), any(), any(), any(), any())).thenReturn(screen);
+            when(tabs.readAssigned(any(), any(), any(), any(), any(), any())).thenReturn(assigned(screen));
+        }
+
+
+        /** 구매용 읽기다. 맡은 단추를 누를 수 있게 결제 단추와 결제 영역 규칙을 꺼서, 같은 화면도 결제 화면으로 읽히지 않는다. */
+        private static ScreenRead assigned(ScreenRead screen) {
+            PageRead read = screen.read();
+            return new ScreenRead(screen.tabId(), new PageRead(read.status(), read.site(), read.title(), read.text(), read.textTruncated(), read.elements(),
+                read.elementsTruncated(), read.document(), read.image(), false, read.authenticationRequired(), "", read.authenticationRule()), null, screen.documentUrl(),
+                screen.documentOpened()).with(screen.dialogs());
         }
 
 
