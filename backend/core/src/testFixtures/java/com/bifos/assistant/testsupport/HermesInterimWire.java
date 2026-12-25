@@ -41,8 +41,8 @@ public final class HermesInterimWire {
         try {
             var keys = mock(HermesProfileKeyStore.class);
             when(keys.resolve("fixture")).thenReturn("synthetic-profile-key");
-            var properties = new HermesProperties(null, null, null, null, null,
-                Duration.ofSeconds(5), Duration.ofSeconds(5), Duration.ofSeconds(5));
+            var properties = ApplicationSettings.of(HermesProperties.class,
+                "hermes.run-timeout=5s", "hermes.connect-timeout=5s", "hermes.read-timeout=5s");
             new HermesRunEventStream(keys, properties, JsonMapper.builder().build()).open(
                 "http://127.0.0.1:" + server.getAddress().getPort(), "fixture", "fixture-run",
                 consumer, stream -> {

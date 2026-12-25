@@ -1,8 +1,8 @@
 package com.bifos.assistant.task.config;
 
+import jakarta.validation.constraints.NotNull;
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.validation.annotation.Validated;
 
 /**
@@ -14,7 +14,7 @@ import org.springframework.validation.annotation.Validated;
  */
 @Validated
 @ConfigurationProperties(prefix = "assistant.task.briefing-resume")
-public record BriefingResumeProperties(@DefaultValue("true") boolean enabled, @DefaultValue("7d") Duration window) {
+public record BriefingResumeProperties(@NotNull Boolean enabled, Duration window) {
 
     /** 기간이 0 이하면 아무것도 모으지 못하는데 기동은 성공해 알아채지 못하므로 기동을 멈춘다. */
     public BriefingResumeProperties {

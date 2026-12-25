@@ -42,7 +42,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 class MemoryEmbeddingRefresherTest {
 
     private static final CurrentUser USER = new CurrentUser(1L, "user1@example.com", "user1", 10L, UserRole.ADMIN);
-    private static final MemoryEmbeddingProperties ENABLED = new MemoryEmbeddingProperties("http://embedding.test", "test-model", null, null, 2, 16, null, null);
+    private static final MemoryEmbeddingProperties ENABLED = new MemoryEmbeddingProperties("http://embedding.test", "test-model", Duration.ofMillis(400), Duration.ofSeconds(30), 2, 16, 4_000, Duration.ofSeconds(60));
 
     @Autowired
     MemoryTexts texts;

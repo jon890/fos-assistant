@@ -30,7 +30,6 @@ const ROOT = join(import.meta.dirname, "../..");
 const EXCLUDED = new Set([
   "backend/core/src/main/java/com/bifos/assistant/browser/login/domain/LoginSites.java",
   "web/src/lib/service-marks.ts",
-  "backend/core/src/main/java/com/bifos/assistant/notification/config/PushProperties.java",
   "backend/core/src/main/resources/connector/removed.txt",
   "backend/core/src/main/resources/db/migration/V20261215081548__baseline_playbooks.sql",
   "backend/core/src/main/resources/quality/bundles/tossinvest-conditional-order.json",
@@ -81,7 +80,7 @@ export function findForbidden(
       /^backend\/core\/src\/main\/resources\/playbooks\/.+\.md$/.test(file)
     )
       return false;
-    const content = read(file);
+    const content = withoutPushHosts(file, read(file));
     const text = (
       /^backend\/core\/src\/main\/resources\/quality\/bundles\/[^/]+\.json$/.test(
         file,
@@ -91,6 +90,13 @@ export function findForbidden(
     ).toLowerCase();
     return FORBIDDEN.some((word) => text.includes(word));
   });
+}
+
+/** 서버 설정에서는 웹 푸시가 보낼 수 있는 호스트의 한 줄만 뺀다. 나머지 설정은 그대로 검사한다. */
+function withoutPushHosts(file: string, content: string): string {
+  return file === "backend/core/src/main/resources/application.yml"
+    ? content.replace(/^ {4}allowed-endpoint-hosts: .*$/m, "")
+    : content;
 }
 
 function productionContent(text: string): string {
@@ -127,6 +133,20 @@ test("운영 코드에 특정 서비스의 이름이 없다", () => {
     offenders,
     [],
     `금지 낱말이 든 파일이 있다: ${offenders.join(", ")}`,
+  );
+});
+
+test("서버 설정은 웹 푸시 호스트의 한 줄만 빼고 검사한다", () => {
+  const settings = "backend/core/src/main/resources/application.yml";
+  const hosts = "    allowed-endpoint-hosts: fcm.googleapis.com\n";
+
+  assert.deepEqual(
+    findForbidden([settings], () => hosts),
+    [],
+  );
+  assert.deepEqual(
+    findForbidden([settings], () => `${hosts}    other: fcm.googleapis.com\n`),
+    [settings],
   );
 });
 

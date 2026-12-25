@@ -1,7 +1,10 @@
 package com.bifos.assistant.context.config;
 
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import java.time.Duration;
 import java.util.Map;
+import org.hibernate.validator.constraints.time.DurationMin;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
@@ -15,7 +18,7 @@ import org.springframework.validation.annotation.Validated;
  * 그만큼 더 쓴다.
  *
  * <p>{@code resultStaleAfter} 는 결과가 끝난 시각과 묶음을 만든 시각의 차이가 이보다 크면 그 결과를 오래됐다고 보는
- * 시간이다(ADR-071). 비어 있거나 0 이하면 6시간이다.
+ * 시간이다(ADR-071).
  *
  * <p>{@code memoryStaleAfter} 는 Memory 를 고친 시각과 묶음을 만든 시각의 차이가 이보다 크면 오래됐다고 보는
  * 시간이다. {@code memoryCollectionStaleAfter} 에 collection 별 기준을 적으면 기본 기준보다 먼저 쓴다. 기준이
@@ -24,31 +27,13 @@ import org.springframework.validation.annotation.Validated;
 @Validated
 @ConfigurationProperties(prefix = "assistant.context")
 public record ContextProperties(
-    int indexBudgetRatio,
-    Duration resultStaleAfter,
-    Duration memoryStaleAfter,
+    @Positive int indexBudgetRatio,
+    @NotNull @DurationMin(nanos = 1) Duration resultStaleAfter,
+    @NotNull Duration memoryStaleAfter,
     Map<String, Duration> memoryCollectionStaleAfter) {
 
-
-    /** 설정에 값이 없을 때 쓰는 몫이다. */
-    private static final int DEFAULT_INDEX_BUDGET_RATIO = 4;
-
-    /** 설정에 값이 없을 때 쓰는 결과의 신선도 기준이다. */
-    private static final Duration DEFAULT_RESULT_STALE_AFTER = Duration.ofHours(6);
-
-    /** 설정에 값이 없을 때 쓰는 Memory 신선도 기준이다. */
-    private static final Duration DEFAULT_MEMORY_STALE_AFTER = Duration.ofDays(180);
-
     public ContextProperties {
-        if (indexBudgetRatio <= 0) {
-            indexBudgetRatio = DEFAULT_INDEX_BUDGET_RATIO;
-        }
-        if (resultStaleAfter == null || resultStaleAfter.isNegative() || resultStaleAfter.isZero()) {
-            resultStaleAfter = DEFAULT_RESULT_STALE_AFTER;
-        }
-        if (memoryStaleAfter == null) {
-            memoryStaleAfter = DEFAULT_MEMORY_STALE_AFTER;
-        }
+        // YAML 은 빈 맵을 값으로 남기지 않아, 따로 정한 collection 이 없으면 칸이 비어 온다
         memoryCollectionStaleAfter = memoryCollectionStaleAfter == null ? Map.of() : Map.copyOf(memoryCollectionStaleAfter);
     }
 }

@@ -42,7 +42,7 @@ public class HermesRunReplay {
         HermesProfileKeyStore keyStore,
         HermesProperties properties,
         ObjectMapper objectMapper,
-        @Value("${assistant.hermes.terminal-event-read-timeout:5s}") Duration readTimeout) {
+        @Value("${assistant.hermes.terminal-event-read-timeout}") Duration readTimeout) {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(properties.connectTimeout());
         factory.setReadTimeout(readTimeout);

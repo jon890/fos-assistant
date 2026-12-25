@@ -24,7 +24,7 @@ class AcpAgentRuntimeContractTest extends AgentRuntimeContractTest {
     private final AcpAgentRuntime runtime = new AcpAgentRuntime(
         new AcpProperties(
             true, Duration.ofSeconds(5), Duration.ofSeconds(5), Duration.ofSeconds(5),
-            Map.of(RuntimeKind.ACP, new AcpProperties.Launch(List.of("fake"), "/work/{unit}", null, null, false))),
+            Map.of(RuntimeKind.ACP, new AcpProperties.Launch(List.of("fake"), "/work/{unit}", "unknown", "unknown", false))),
         agent, new VirtualThreadBackgroundTasks(), JsonMapper.builder().build());
 
 

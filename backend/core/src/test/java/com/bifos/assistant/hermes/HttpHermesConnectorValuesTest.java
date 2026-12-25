@@ -16,6 +16,7 @@ import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.hermes.infra.HttpHermesConnectorClient;
 import com.bifos.assistant.hermes.infra.HttpHermesEventFeedClient;
 import com.bifos.assistant.hermes.infra.SandboxAttachmentDirectory;
+import com.bifos.assistant.testsupport.TestHermesProperties;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
@@ -41,7 +42,7 @@ class HttpHermesConnectorValuesTest {
     private static final String DEMO = "demo-notes";
     private static final String PROFILE = "user-demo";
     private static final String SECRET = "synthetic-secret-01";
-    private static final HermesProperties PROPERTIES = new HermesProperties("unused", BASE, "test-dashboard-token", BASE, null, null, null, null);
+    private static final HermesProperties PROPERTIES = TestHermesProperties.of("unused", BASE, "test-dashboard-token", BASE);
     private static final ConnectorRequestValuesSource SOURCE = (profile, connectorId) -> PROFILE.equals(profile)
         ? Optional.of(new ConnectorRequestValues(Map.of("token", SECRET), "https://cp.example.test/internal/connector-token/k1"))
         : Optional.empty();

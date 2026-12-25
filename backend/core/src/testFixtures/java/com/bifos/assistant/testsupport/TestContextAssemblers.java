@@ -1,6 +1,7 @@
 package com.bifos.assistant.testsupport;
 
 import com.bifos.assistant.context.application.UserProfileInstructions;
+import com.bifos.assistant.memory.config.MemoryEmbeddingProperties;
 import com.bifos.assistant.memory.taskknowledge.application.ServicePlaybooks;
 import com.bifos.assistant.memory.application.dto.MemoryContextBudget;
 import com.bifos.assistant.context.application.ContextAssembler;
@@ -36,7 +37,7 @@ public final class TestContextAssemblers {
 
     /** 그룹 설정 줄이 없는 그룹의 기본 예산으로 조립한다. */
     public static ContextAssembler of(MemoryService memories, ContextProperties properties, Clock clock) {
-        return of(memories, properties, MemoryContextBudget.DEFAULTS, clock, MemorySearchSectionProperties.defaults());
+        return of(memories, properties, MemoryContextBudget.DEFAULTS, clock, ApplicationSettings.of(MemorySearchSectionProperties.class));
     }
 
 
@@ -49,7 +50,7 @@ public final class TestContextAssemblers {
     /** 요약 구역 예산과 기억 전체 상한을 정한 조립기다. 0 인 요약 예산은 요약 구역을 끈다. */
     public static ContextAssembler of(
         MemoryService memories, ContextProperties properties, MemoryContextBudget budget, Clock clock) {
-        return of(memories, properties, budget, clock, MemorySearchSectionProperties.defaults());
+        return of(memories, properties, budget, clock, ApplicationSettings.of(MemorySearchSectionProperties.class));
     }
 
 
@@ -60,7 +61,7 @@ public final class TestContextAssemblers {
         Clock clock,
         MemorySearchSectionProperties search) {
         MemorySearchSection section = new MemorySearchSection(
-            MemoryRelevance.keywordOnly(MemoryRelevanceProperties.defaults()), search, QueryEmbedder.disabled());
+            MemoryRelevance.keywordOnly(ApplicationSettings.of(MemoryRelevanceProperties.class)), search, new QueryEmbedder(ApplicationSettings.of(MemoryEmbeddingProperties.class), null));
         return new ContextAssembler(memories, properties, groupId -> budget, clock, section, sharedDefaults(), UserProfileInstructions.none());
     }
 }

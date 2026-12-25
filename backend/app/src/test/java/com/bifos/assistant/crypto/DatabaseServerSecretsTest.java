@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.crypto.application.DataKeyRewrapper;
+import com.bifos.assistant.crypto.application.dto.BackfillDirection;
 import com.bifos.assistant.crypto.config.DataEncryptionProperties;
 import com.bifos.assistant.crypto.domain.entity.ServerSecret;
 import com.bifos.assistant.crypto.infra.DatabaseServerSecrets;
@@ -137,7 +138,7 @@ class DatabaseServerSecretsTest {
     @DisplayName("옛 KEK 로 감싼 줄은 기동 작업이 활성 KEK 로 다시 감싸고 바꾼 시각과 사람은 그대로이며 풀리지 않는 줄은 건너뛴다")
     void rewrapsRowsWrappedWithOldKek() {
         FileKeyEncryptionKeys oldKeks = new FileKeyEncryptionKeys(
-            new DataEncryptionProperties(properties.kekFile(), "test-kek-0", true, properties.dekCacheTtl(), 10, null, 0));
+            new DataEncryptionProperties(properties.kekFile(), "test-kek-0", true, properties.dekCacheTtl(), 10, BackfillDirection.SEAL, 200));
         secrets.write("probe_rewrap", "placeholder-value-44444", Map.of(), 9L);
         String oldSealed = oldKeks.wrap(VALUE.getBytes(StandardCharsets.UTF_8), "server_secret:probe_rewrap".getBytes(StandardCharsets.UTF_8));
         replaceSealedValue("probe_rewrap", "test-kek-0", oldSealed);
@@ -204,7 +205,7 @@ class DatabaseServerSecretsTest {
     /** 활성 KEK 가 아닌 KEK 로 감싼 줄을 만든다 */
     private void wrapWithOldKek(String name) {
         FileKeyEncryptionKeys oldKeks = new FileKeyEncryptionKeys(
-            new DataEncryptionProperties(properties.kekFile(), "test-kek-0", true, properties.dekCacheTtl(), 10, null, 0));
+            new DataEncryptionProperties(properties.kekFile(), "test-kek-0", true, properties.dekCacheTtl(), 10, BackfillDirection.SEAL, 200));
         secrets.write(name, "placeholder-value-44444", Map.of(), 1L);
         String sealed = oldKeks.wrap(VALUE.getBytes(StandardCharsets.UTF_8), ("server_secret:" + name).getBytes(StandardCharsets.UTF_8));
         replaceSealedValue(name, "test-kek-0", sealed);

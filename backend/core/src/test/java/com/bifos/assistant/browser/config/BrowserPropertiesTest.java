@@ -3,6 +3,7 @@ package com.bifos.assistant.browser.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.bifos.assistant.testsupport.ApplicationSettings;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -26,19 +27,19 @@ class BrowserPropertiesTest {
     void raisesWaitHoldToIdle() {
         BrowserProperties properties = new BrowserProperties(
             false, null, null, null, null, null, null, null, 1024, null, null, null, 2,
-            Duration.ofMinutes(40), Duration.ofSeconds(30), Duration.ofMinutes(30), Duration.ofMinutes(30), null, null);
+            Duration.ofMinutes(40), Duration.ofSeconds(30), Duration.ofMinutes(30), Duration.ofMinutes(30), null, Duration.ofSeconds(10), 4, null);
 
         assertThat(properties.waitHoldTimeout()).isEqualTo(Duration.ofMinutes(40));
     }
 
 
     @Test
-    @DisplayName("서비스가 다시 뜨기를 기다리는 시간은 비우면 양수인 기본값이고, 0 이하면 기동을 멈춘다")
+    @DisplayName("서비스가 다시 뜨기를 기다리는 시간은 application.yml 의 값이 양수이고, 0 이하면 기동을 멈춘다")
     void serviceRestartWaitHasPositiveDefault() {
-        assertThat(properties(null).serviceRestartWait()).isPositive();
+        assertThat(ApplicationSettings.of(BrowserProperties.class).serviceRestartWait()).isPositive();
         assertThatThrownBy(() -> new BrowserProperties(
             false, null, null, null, null, null, null, null, 1024, null, null, null, 2,
-            Duration.ofMinutes(10), Duration.ofSeconds(30), Duration.ofMinutes(30), Duration.ofMinutes(30), null, Duration.ZERO))
+            Duration.ofMinutes(10), Duration.ofSeconds(30), Duration.ofMinutes(30), Duration.ofMinutes(30), null, Duration.ZERO, 4, null))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("service-restart-wait");
     }
@@ -125,7 +126,7 @@ class BrowserPropertiesTest {
             Duration.ofSeconds(30),
             Duration.ofMinutes(30),
             Duration.ofMinutes(30),
-            gatewayBaseUrl, null);
+            gatewayBaseUrl, Duration.ofSeconds(10), 4, null);
     }
 
 
