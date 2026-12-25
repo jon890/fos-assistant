@@ -12,10 +12,10 @@ class ToolFailureTextTest {
     @Test
     @DisplayName("다른 길이 있는 실패는 「다음 방법:」 줄로 끝나고 그 줄을 따로 꺼낼 수 있다")
     void alternativeEndsWithNextLine() {
-        ToolFailureText text = ToolFailureText.alternative("고칠 기억을 찾지 못했다. ", "memory_id 없이 새로 남긴다");
+        ToolFailureText text = ToolFailureText.alternative("고칠 기억을 찾지 못했다. ", "memory_search 로 번호를 다시 찾는다");
 
-        assertThat(text.text()).isEqualTo("고칠 기억을 찾지 못했다.\n다음 방법: memory_id 없이 새로 남긴다");
-        assertThat(text.endLine()).isEqualTo("다음 방법: memory_id 없이 새로 남긴다");
+        assertThat(text.text()).isEqualTo("고칠 기억을 찾지 못했다.\n다음 방법: memory_search 로 번호를 다시 찾는다");
+        assertThat(text.endLine()).isEqualTo("다음 방법: memory_search 로 번호를 다시 찾는다");
     }
 
 

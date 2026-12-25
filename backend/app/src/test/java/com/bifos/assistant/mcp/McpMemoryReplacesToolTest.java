@@ -177,7 +177,7 @@ class McpMemoryReplacesToolTest {
 
         assertThat(result.path("isError").asBoolean()).isFalse();
         assertThat(text(result)).contains("옛 기억(번호 " + first.id() + ", " + second.id() + ")을 대신했다.")
-            .doesNotContain("대신하지 못함");
+            .doesNotContain("not_replaced=");
         Long fresh = newest().id();
         assertThat(reread(fresh).provenance().marks()).as("합친 새 기억은 옛 기억의 출처 표시를 이어받는다").containsExactly(external);
         assertThat(reread(first.id()).status()).isEqualTo(MemoryStatus.FORGOTTEN);
@@ -198,7 +198,7 @@ class McpMemoryReplacesToolTest {
 
 
     @Test
-    @DisplayName("대신할 수 없는 번호가 섞이면 새 기억은 저장하고 그 번호만 건너뛰며 까닭 없이 대신하지 못함만 알린다")
+    @DisplayName("대신할 수 없는 번호가 섞이면 새 기억은 저장하고 그 번호만 건너뛰며 까닭 없이 첫 줄의 not_replaced 로만 알린다")
     void skipsIrreplaceableIds() throws Exception {
         Memory mine = fact("내 운동 메모", "수영을 배운다");
         Memory others = memoryService.create(currentMom(), MemoryScope.USER, "엄마 운동 메모", "요가를 한다", false);
@@ -216,8 +216,8 @@ class McpMemoryReplacesToolTest {
 
         assertThat(result.path("isError").asBoolean()).isFalse();
         assertThat(text(result)).contains("옛 기억(번호 " + mine.id() + ")을 대신했다.")
-            .contains("대신하지 못함: " + others.id() + ", " + group.id() + ", " + health.id() + ", " + proposed.id() + ", "
-                + superseded.id() + ", " + missing + ".");
+            .contains(" not_replaced=" + others.id() + "," + group.id() + "," + health.id() + "," + proposed.id() + ","
+                + superseded.id() + "," + missing + "\n");
         assertThat(reread(mine.id()).status()).isEqualTo(MemoryStatus.FORGOTTEN);
         for (Memory untouched : List.of(others, group, health, proposed)) {
             assertThat(reread(untouched.id()).status()).isNotEqualTo(MemoryStatus.FORGOTTEN);
@@ -252,9 +252,9 @@ class McpMemoryReplacesToolTest {
 
         JsonNode result = call(merge("취미", "그림을 그린다", other.id()));
 
-        assertThat(text(result)).startsWith("기억했다.")
+        assertThat(text(result)).startsWith("saved=true status=created memory_id=" + proposal.id())
             .doesNotContain("대신했다")
-            .contains("대신하지 못함: " + other.id() + ".");
+            .contains(" not_replaced=" + other.id() + "\n");
         assertThat(reread(proposal.id()).status()).isEqualTo(MemoryStatus.ACCEPTED);
         assertThat(reread(recorded.id()).status()).isEqualTo(MemoryStatus.ACCEPTED);
         assertThat(reread(other.id()).status()).isEqualTo(MemoryStatus.ACCEPTED);
@@ -262,7 +262,7 @@ class McpMemoryReplacesToolTest {
 
 
     @Test
-    @DisplayName("합친 글이 이미 기억한 글과 같아 새로 남기지 않으면 replaces 를 대신하지 않고 대신하지 못함으로 알린다")
+    @DisplayName("합친 글이 이미 기억한 글과 같아 새로 남기지 않으면 replaces 를 대신하지 않고 not_replaced 로 알린다")
     void reportsReplacesWhenAlreadyKnown() throws Exception {
         Memory other = fact("다른 음식 메모", "국수를 좋아한다");
         askedInThisTurn();
@@ -271,7 +271,7 @@ class McpMemoryReplacesToolTest {
 
         JsonNode result = call(merge("이미 아는 음식 메모", "매운 음식을 좋아한다", other.id()));
 
-        assertThat(text(result)).startsWith("이미 같은 내용을 기억하고 있다.").contains("대신하지 못함: " + other.id() + ".");
+        assertThat(text(result)).startsWith("saved=true status=already_saved memory_id=" + known.id() + " not_replaced=" + other.id() + "\n");
         assertThat(MemorySupersedeRows.supersededBy(jdbc, other.id())).isNull();
         assertThat(MemorySupersedeRows.supersededBy(jdbc, known.id())).isNull();
     }
@@ -416,7 +416,7 @@ class McpMemoryReplacesToolTest {
 
 
     private static boolean similarFound(JsonNode result) {
-        return result.path("content").path(0).path("text").asString().startsWith("status=similar_found");
+        return result.path("content").path(0).path("text").asString().startsWith("saved=false status=similar_found\n");
     }
 
 

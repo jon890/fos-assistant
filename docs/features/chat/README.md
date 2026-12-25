@@ -24,6 +24,7 @@
 | [답이 도는 중 보낸 글의 말풍선과 읽음 표시](instant-bubble/README.md) | 구현됨 | [스펙](instant-bubble/spec.md), [설계](instant-bubble/design.md) |
 | [답이 도는 중 보낸 글의 의도 판단과 반영](mid-turn-message/README.md) | 구현됨 | [스펙](mid-turn-message/spec.md), [설계](mid-turn-message/design.md) |
 | [휴대폰의 기본 대화와 맡긴 일 카드](mobile-default-chat/README.md) | 구현됨 | [스펙](mobile-default-chat/spec.md), [설계](mobile-default-chat/design.md) |
+| [알림 화면](notifications/README.md) | 구현됨 | 없음 |
 | [지난 선택 카드 열어 두기](open-ask-cards/README.md) | 구현됨 | [스펙](open-ask-cards/spec.md), [설계](open-ask-cards/design.md) |
 | [결과 항목 사진](result-photo/README.md) | 구현됨 | [스펙](result-photo/spec.md) |
 | [기본 대화 하나와 아래 탭 바](single-chat-ui/README.md) | 구현됨 | [스펙](single-chat-ui/spec.md), [설계](single-chat-ui/design.md) |
