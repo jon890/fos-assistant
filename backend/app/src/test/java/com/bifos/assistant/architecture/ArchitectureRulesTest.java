@@ -417,6 +417,13 @@ class ArchitectureRulesTest {
 
 
     @Test
+    @DisplayName("user 는 shared 밖의 기능을 쓰지 않는다")
+    void userUsesOnlyShared() {
+        ArchitectureRules.USER_USES_ONLY_SHARED.check(mainClasses);
+    }
+
+
+    @Test
     @DisplayName("아래 층이 위 층을 새로 쓰지 않고 presentation 이 infra 를 새로 바로 쓰지 않는다")
     void layerDirection() {
         FreezingArchRule.freeze(ArchitectureRules.LAYER_DIRECTION).check(mainClasses);

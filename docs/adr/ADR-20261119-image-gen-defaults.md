@@ -65,4 +65,4 @@
   - Control Plane 밖에서 연 session(실행을 찾지 못한 호출)의 그림 만들기는 이 판정이 막지 않는다. Hermes 의 예약 작업 toolset 은 꺼져 있다.
   - 장수 상한이 없다. 한도가 소진되면 비서의 답 자체가 멈출 수 있다(스펙 DECISION27).
 
-- **적용 범위**: `agent/application/AgentPendingToolsets`, `AgentDefaultToolsets.enablePending`, `AgentToolService` 의 저장 뒤 정리, `people/application/FirstAgentCreator`, `HttpHermesToolsetClient` 의 `ensure_image_service`, `orchestration/application/EventToolGuard`, 대시보드 plugin 의 `image_service.py` 와 `PUT /api/config`.
+- **적용 범위**: `agent/application/AgentPendingToolsets`, `AgentDefaultToolsets.enablePending`, `AgentToolService` 의 저장 뒤 정리, `agent/application/FirstAgentCreator`, `HttpHermesToolsetClient` 의 `ensure_image_service`, `orchestration/application/EventToolGuard`, 대시보드 plugin 의 `image_service.py` 와 `PUT /api/config`.

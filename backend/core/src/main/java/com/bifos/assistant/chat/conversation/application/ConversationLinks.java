@@ -39,7 +39,8 @@ public class ConversationLinks {
             if (message.role() != MessageRole.USER || !user.id().equals(message.senderUserId())) {
                 continue;
             }
-            String content = message.content();
+            // 비서가 쓴 제안의 시작 글에 든 주소는 사용자가 보낸 주소가 아니다
+            String content = message.saidByUser().orElse(null);
             if (content == null || ChatMessage.UNREADABLE_CONTENT.equals(content)) {
                 continue;
             }

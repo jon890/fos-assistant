@@ -16,8 +16,8 @@ import com.bifos.assistant.followup.application.dto.SuggestedItem;
 import com.bifos.assistant.followup.application.dto.SuggestionOutcome;
 import com.bifos.assistant.followup.application.dto.ProposalHome;
 import com.bifos.assistant.followup.application.port.PaymentTodoStates;
-import com.bifos.assistant.followup.application.port.ScheduledStartTexts;
 import com.bifos.assistant.followup.domain.FollowUp;
+import com.bifos.assistant.followup.domain.ProposalText;
 import com.bifos.assistant.followup.domain.StartDetail;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
 import com.bifos.assistant.followup.infra.FollowUpRepository;
@@ -26,7 +26,6 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.util.Sha256;
-import com.bifos.assistant.user.infra.AppUserRepository;
 import java.text.Normalizer;
 import java.time.Clock;
 import java.time.Duration;
@@ -75,9 +74,6 @@ public class FollowUpService {
     /** 한 실행이 제안할 수 있는 줄의 상한이다. */
     static final int MAX_PROPOSALS_PER_EXECUTION = 2;
 
-    /** 제안 본문(JSON 글)의 글자 수 상한이다. 값은 {@link FollowUpSuggestions} 가 갖는다. */
-    public static final int SUGGESTION_DETAIL_MAX = FollowUpSuggestions.DETAIL_MAX;
-
     private static final Set<FollowUpStatus> LISTED = Set.of(FollowUpStatus.PROPOSED, FollowUpStatus.OPEN);
 
     private final FollowUpRepository followUps;
@@ -91,9 +87,7 @@ public class FollowUpService {
     private final ApplicationEventPublisher events;
     /** 결제 할 일의 "지금 하기" 를 읽는 포트다. 구현이 없는 검사 문맥에서는 비어 있다. */
     private final ObjectProvider<PaymentTodoStates> paymentStates;
-    private final ScheduledStartTexts startTexts;
     private final FollowUpStartDetails startDetails;
-    private final AppUserRepository users;
 
 
     // 생성자를 직접 쓴다. 저장만 감싸는 트랜잭션을 여기서 만든다.
@@ -108,9 +102,7 @@ public class FollowUpService {
         Clock clock,
         ApplicationEventPublisher events,
         ObjectProvider<PaymentTodoStates> paymentStates,
-        ScheduledStartTexts startTexts,
-        FollowUpStartDetails startDetails,
-        AppUserRepository users) {
+        FollowUpStartDetails startDetails) {
         this.followUps = followUps;
         this.conversations = conversations;
         this.conversationIds = conversationIds;
@@ -121,9 +113,7 @@ public class FollowUpService {
         this.clock = clock;
         this.events = events;
         this.paymentStates = paymentStates;
-        this.startTexts = startTexts;
         this.startDetails = startDetails;
-        this.users = users;
     }
 
 
@@ -203,22 +193,19 @@ public class FollowUpService {
      * @param conversationId origin 실행의 대화 번호
      * @param executionId 제안한 origin 실행의 번호
      * @param dueAt 기한. 없으면 null
+     * @param text 비서가 스스로 낸 제안의 카드 글과 시작 글. 부르는 쪽이 {@link ProposalText#problem} 을 확인했다. 사용자가 적어 달라고 했지만 바로 적지 못한 할
+     * 일이면 null 이고, 그 카드는 받아들이기와 거절을 그대로 쓴다
      */
     public FollowUpProposalOutcome propose(
-        CurrentUser owner, Long conversationId, Long executionId, String title, Instant dueAt, boolean waiting) {
+        CurrentUser owner, Long conversationId, Long executionId, String title, Instant dueAt, boolean waiting, ProposalText text) {
         String stripped = requireTitle(title);
         String key = titleKey(stripped);
         Instant now = clock.instant();
         ProposalHome home = homes.of(owner.id(), conversationId, executionId)
             .orElseThrow(() -> new ApiException(ErrorCode.AGENT_NOT_FOUND, "this user has no primary assistant"));
-        Optional<String> startText = startTexts.ofExecution(executionId);
         FollowUpProposalOutcome outcome;
         try {
             outcome = transactions.execute(status -> {
-                if (startText.isPresent()) {
-                    // 나란히 만든 두 할 일이 모두 처음이라고 보지 않게 사용자 줄을 먼저 잠근다
-                    users.findByIdForUpdate(owner.id());
-                }
                 if (followUps
                     .findByUserIdAndTitleKeyAndOpenMarker(owner.id(), key, FollowUp.OPEN_MARKER)
                     .isPresent()) {
@@ -230,14 +217,13 @@ public class FollowUpService {
                 if (homes.openCount(owner, home, now) >= MAX_OPEN_PROPOSALS_PER_CONVERSATION) {
                     return FollowUpProposalOutcome.TOO_MANY_PROPOSALS;
                 }
-                long made = followUps.countByProposedByExecutionId(executionId);
-                if (made >= MAX_PROPOSALS_PER_EXECUTION) {
+                if (followUps.countByProposedByExecutionId(executionId) >= MAX_PROPOSALS_PER_EXECUTION) {
                     return FollowUpProposalOutcome.TOO_MANY_IN_RUN;
                 }
                 FollowUp saved = followUps.saveAndFlush(
                     FollowUp.proposed(owner.id(), home.conversationId(), executionId, stripped, key, dueAt, waiting, now));
-                if (made == 0) {
-                    startText.ifPresent(text -> startDetails.write(saved, StartDetail.of(text)));
+                if (text != null) {
+                    startDetails.write(saved, StartDetail.of(text));
                 }
                 feedback.record(feedbackOf(saved, FeedbackEventType.SURFACED, FeedbackActor.AGENT, now));
                 return FollowUpProposalOutcome.CREATED;
@@ -499,23 +485,30 @@ public class FollowUpService {
             .collect(Collectors.toSet()));
         Set<Long> resumable = resumableOf(rows);
         return rows.stream()
-            .map(row -> new FollowUpSnapshot(
-                row.publicId(),
-                row.conversationId(),
-                row.conversationId() == null ? null : publicIds.get(row.conversationId()),
-                row.title(),
-                row.dueAt(),
-                row.waiting(),
-                row.status(),
-                row.proposedByAgent(),
-                row.proposedByExecutionId(),
-                row.createdAt(),
-                row.updatedAt(),
-                row.acceptedAt(),
-                row.closedAt(),
-                row.paymentActionId() != null && row.status() == FollowUpStatus.OPEN && resumable.contains(row.paymentActionId()),
-                row.status() == FollowUpStatus.OPEN ? startDetails.read(row).map(StartDetail::startText).orElse(null) : null))
+            .map(row -> snapshot(row, publicIds, resumable))
             .toList();
+    }
+
+
+    private FollowUpSnapshot snapshot(FollowUp row, Map<Long, UUID> publicIds, Set<Long> resumable) {
+        StartDetail start = row.status().open() ? startDetails.read(row).orElse(null) : null;
+        return new FollowUpSnapshot(
+            row.publicId(),
+            row.conversationId(),
+            row.conversationId() == null ? null : publicIds.get(row.conversationId()),
+            row.title(),
+            row.dueAt(),
+            row.waiting(),
+            row.status(),
+            row.proposedByAgent(),
+            row.proposedByExecutionId(),
+            row.createdAt(),
+            row.updatedAt(),
+            row.acceptedAt(),
+            row.closedAt(),
+            row.paymentActionId() != null && row.status() == FollowUpStatus.OPEN && resumable.contains(row.paymentActionId()),
+            start == null ? null : start.startText(),
+            start == null ? null : start.proposal());
     }
 
 

@@ -45,7 +45,7 @@ import com.bifos.assistant.memory.infra.MemoryRepository;
 import com.bifos.assistant.model.provider.application.ModelProviderDeclarations;
 import com.bifos.assistant.notification.infra.VapidKeys;
 import com.bifos.assistant.orchestration.application.AgentDelegationService;
-import com.bifos.assistant.people.application.HermesProfileProvisioner;
+import com.bifos.assistant.agent.application.HermesProfileProvisioner;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckService;
 import com.bifos.assistant.skill.library.application.SkillCommandCatalog;
