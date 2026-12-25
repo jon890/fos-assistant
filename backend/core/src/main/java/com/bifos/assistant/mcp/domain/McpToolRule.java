@@ -17,5 +17,7 @@ public enum McpToolRule {
     /** 하루 정리 트리가 부르면 읽기 경계 밖의 새 루트 실행으로 이어진다. */
     OPENS_NEW_RUN,
     /** 사람이 없는 예약 실행과 그 실행이 맡긴 일에서 받지 않는다. */
-    ATTENDED_ONLY
+    ATTENDED_ONLY,
+    /** 살펴보기가 부르면 그 점검 대화의 실행에서만 받는다. */
+    CHECK_CONVERSATION_ONLY
 }

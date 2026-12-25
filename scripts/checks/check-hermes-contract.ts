@@ -36,7 +36,7 @@ export const CONTRACT_TESTS = [
   "test_mcp_result_size_contract.py",
   // 로컬 검증 스택의 슬롯들이 Codex 로그인 파일을 링크로 함께 쓰며 기대는 잠금 자리와 링크를 지키는 저장이다(infra/local/README.md 「모델 계정」).
   "test_shared_auth_link_contract.py",
-  // 로컬 검증 스택이 backend 를 다시 만든 뒤 쉬는 MCP 를 Hermes 기록으로 알아보며 기대는 문구다(infra/local/local-stack.ts 의 fosMcpState).
+  // 로컬 검증 스택이 backend 를 다시 만든 뒤 쉬는 MCP 를 Hermes 기록으로 알아보며 기대는 문구다(infra/local/stack/mcp-ready.ts 의 fosMcpState).
   "test_mcp_park_log_contract.py",
   // Control Plane 이 연결마다 목록 변경 알림을 보내며 기대는 목록 다시 읽기다(hermes/docs/contract/mcp-connectors.md 「도구 정의의 갱신」).
   "test_mcp_list_changed_contract.py",
