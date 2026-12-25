@@ -65,7 +65,7 @@ class ScenarioMeaningJudge {
         AgentExecution execution = null;
         String session = null;
         try {
-            ResolvedModelTier resolved = modelTiers.detachedChoice(evaluation, agent);
+            ResolvedModelTier resolved = modelTiers.ownerDetachedChoice(evaluation, agent);
             session = runs.newModelSession(qualityRunId);
             execution = executions.startDetached(evaluation, agent, resolved.choice(), resolved.tier(), session, ExecutionAdmission.BACKGROUND,
                 QuotaScope.EVALUATION);

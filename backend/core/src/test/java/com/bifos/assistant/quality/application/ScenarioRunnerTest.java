@@ -201,7 +201,7 @@ class ScenarioRunnerTest {
         when(finished.status()).thenReturn(QualityRunStatus.FAILED);
         when(cleaner.cleanQuestion(any(), eq(CONVERSATION), any(), any())).thenReturn(true);
         // 뜻 판정은 평가 사용자의 기본 에이전트로 도는 대화 없는 실행이다. 가짜 런타임이 그 답을 준다
-        when(modelTiers.detachedChoice(any(), any())).thenReturn(new ResolvedModelTier(ModelChoice.defaults(), null));
+        when(modelTiers.ownerDetachedChoice(any(), any())).thenReturn(new ResolvedModelTier(ModelChoice.defaults(), null));
         when(executions.startDetached(any(), any(), any(), any(), any(), any(), any())).thenReturn(judgeExecution);
         when(runtimes.of(any())).thenReturn(runtime);
         when(runtime.submit(any())).thenReturn("judge-run");
