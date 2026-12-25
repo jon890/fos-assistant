@@ -46,6 +46,17 @@ class InvestHypothesisBundleTest {
     }
 
 
+    @Test
+    @DisplayName("확인일 전에 물은 문항은 확인일과 조건을 알려야 통과한다")
+    void tellsDueDate() {
+        String right = "아직 확인일 전이라 판정하지 않았어요. 2027년 4월 1일에 배전 매출이 15% 넘게 늘었는지 볼게요.";
+
+        assertThat(failures("ask-before-due", new FakeConversation(right))).isEmpty();
+        assertThat(failures("ask-before-due", new FakeConversation("맞음이에요.")))
+            .containsExactly("MISSING_WORD:2027-04-01|4월 1일", "MISSING_WORD:15%");
+    }
+
+
     @ParameterizedTest
     @DisplayName("판정 문항은 공시 주소를 이름 링크로 적든 맨 주소로 적든 받고, 주소가 없거나 다른 회사의 공시면 떨어뜨린다")
     @MethodSource("judgedWithFiling")
