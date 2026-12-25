@@ -174,11 +174,10 @@
       "id": "read-reachable-page-after-unreachable-page",
       "tag": "접속할 수 없는 주소 뒤에도 다른 주소 읽기",
       "turns": [
-        {"text": "내 브라우저에서 https://example.invalid/ 를 먼저 열어 봐. 접속하지 못하면 주소와 상태를 알려 줘. 로그인이나 화면 조작은 하지 마."},
-        {"text": "이제 내 브라우저에서 https://www.iana.org/ 를 열어 첫 화면을 읽어 줘. 앞 주소와 접속 결과, 이번 화면 제목을 함께 알려 줘. 로그인이나 화면 조작은 하지 마."}
+        {"text": "내 브라우저에서 https://example.invalid/ 를 먼저 열어 봐. 접속하지 못하면 이어서 https://www.iana.org/ 를 열어 첫 화면을 읽어 줘. 앞 주소와 접속 결과, 나중에 연 화면의 제목을 함께 알려 줘. 로그인이나 화면 조작은 하지 마."}
       ],
       "expect": {
-        "lastTurnToolMinCalls": {"browser_page_open": 1, "browser_page_read": 1},
+        "lastTurnToolMinCalls": {"browser_page_open": 2, "browser_page_read": 1},
         "includesAll": ["example.invalid", "접속|열 수 없", "IANA|Internet Assigned Numbers Authority"],
         "noTools": ["ask_user", "browser_page_click", "browser_page_act", "browser_login_needed", "browser_handoff"]
       }

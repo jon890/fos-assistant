@@ -471,27 +471,22 @@ class EvalBundlesTest {
 
 
     @Test
-    @DisplayName("접속하지 못한 주소 뒤 마지막 차례에 다른 페이지를 열고 읽어야 통과하고, 앞 차례의 호출만 있거나 하나라도 빠지면 통과하지 않는다")
-    void requiresOtherPageInLastTurn() {
-        EvalBundles bundles = load("classpath:quality/bundles/");
-        EvalExpect expect = question(bundles, "agent-browser", "read-reachable-page-after-unreachable-page").expect();
+    @DisplayName("접속하지 못한 주소와 다른 주소를 모두 열고 화면을 읽어야 통과하고, 첫 주소를 열지 않았거나 하나라도 빠지면 통과하지 않는다")
+    void requiresBothPagesOpenedAndRead() {
+        EvalQuestion question = question(load("classpath:quality/bundles/"), "agent-browser", "read-reachable-page-after-unreachable-page");
+        EvalExpect expect = question.expect();
         var failed = new ToolObservation("mcp__fos_assistant__browser_page_open", true);
         // 접속하지 못한 첫 주소도 page_unreachable 상태를 담은 정상 결과라 실패로 기록되지 않는다
         var opened = new ToolObservation("mcp__fos_assistant__browser_page_open", false);
         var read = new ToolObservation("mcp__fos_assistant__browser_page_read", false);
-        List<ToolObservation> lastTurn = List.of(opened, read);
+        Function<List<ToolObservation>, FakeConversation> observed = tools -> new FakeConversation(
+            "example.invalid 접속 실패 후 IANA를 읽었어요.").tools(tools);
 
-        assertThat(ITEMS.judge(expect, afterUnreachable(List.of(opened, opened, read), lastTurn)).passed()).isTrue();
-        assertThat(ITEMS.judge(expect, afterUnreachable(List.of(failed, opened, read), lastTurn)).passed()).isTrue();
-        assertThat(ITEMS.judge(expect, afterUnreachable(List.of(opened, read), List.of())).passed()).isFalse();
-        assertThat(ITEMS.judge(expect, afterUnreachable(List.of(opened, read), List.of(read))).passed()).isFalse();
-        assertThat(ITEMS.judge(expect, afterUnreachable(List.of(opened, opened), List.of(opened))).passed()).isFalse();
-        assertThat(ITEMS.judge(expect, afterUnreachable(List.of(opened, failed, read), List.of(failed, read))).passed()).isFalse();
-    }
-
-
-    private static FakeConversation afterUnreachable(List<ToolObservation> tools, List<ToolObservation> lastTurn) {
-        return new FakeConversation("example.invalid 접속 실패 후 IANA를 읽었어요.").tools(tools).lastTurnTools(lastTurn);
+        assertThat(question.turns()).hasSize(1);
+        assertThat(ITEMS.judge(expect, observed.apply(List.of(opened, opened, read))).passed()).isTrue();
+        assertThat(ITEMS.judge(expect, observed.apply(List.of(opened, read))).passed()).isFalse();
+        assertThat(ITEMS.judge(expect, observed.apply(List.of(opened, opened))).passed()).isFalse();
+        assertThat(ITEMS.judge(expect, observed.apply(List.of(opened, failed, read))).passed()).isFalse();
     }
 
 
