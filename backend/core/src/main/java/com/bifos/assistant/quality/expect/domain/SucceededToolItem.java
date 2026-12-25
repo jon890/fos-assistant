@@ -37,6 +37,13 @@ public final class SucceededToolItem extends TextsItem {
 
 
     @Override
+    public String problem(List<String> expected) {
+        String problem = super.problem(expected);
+        return problem == null ? emptyAlternative(expected) : problem;
+    }
+
+
+    @Override
     public String misplaced(List<String> expected, EvalQuestion question, PassRule pass) {
         boolean needsAction = key() == ExpectKeys.AFTER_ACTION_TOOLS_SUCCEEDED;
         return needsAction && question.turns().stream().allMatch(turn -> turn.actions().isEmpty())
