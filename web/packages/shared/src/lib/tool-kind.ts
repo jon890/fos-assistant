@@ -88,6 +88,7 @@ const KINDS: Record<
       "file_space_put",
       "file_space_search",
       "file_space_read",
+      "browser_file_save",
     ],
   },
   "follow-up": {
