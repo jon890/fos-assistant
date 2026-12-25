@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { setTimeout as pause } from "node:timers/promises";
 import type { CDPSession } from "playwright-core";
-import { submittableAddress } from "./page-read.ts";
+import { submittableAddress } from "./page-address.ts";
 import { paymentNavigation } from "./payment-navigation.ts";
 import { BrowserWindows } from "./windows.ts";
 import { BLANK, DeadlineExceeded } from "./operations.ts";

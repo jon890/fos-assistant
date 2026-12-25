@@ -68,6 +68,9 @@ function blocks(text: string): Block[] {
   return found;
 }
 
+// 한 줄 안의 코드. literal 을 거친 줄에는 짝이 맞는 것만 남는다.
+const SPAN = /(``[^`\n]+``|`[^`\n]+`)/;
+
 /**
  * 블록이 아닌 줄의 백틱과 물결을 정리한다. 길이가 같은 한두 개짜리 백틱이 짝수로 있을 때만 줄 안의 코드로 남긴다.
  * 그 밖의 백틱과 세 개 이상의 물결은 숫자 엔티티로 바꿔 글자로만 보이게 한다.
@@ -75,18 +78,24 @@ function blocks(text: string): Block[] {
 function literal(line: string): string {
   const asText = (marks: string) =>
     Array.from(marks, (char) => `&#${char.charCodeAt(0)};`).join("");
-  const safe = line.replace(/~{3,}/g, asText);
-  const runs = safe.match(/`+/g) ?? [];
+  const runs = line.match(/`+/g) ?? [];
   const paired =
     runs.length % 2 === 0 &&
     runs.every((run) => run.length <= 2 && run === runs[0]) &&
-    !safe.includes("\\`");
-  return paired ? safe : safe.replace(/\\*`+/g, asText);
+    !line.includes("\\`");
+  if (!paired) return line.replace(/\\*`+|~{3,}/g, asText);
+  // GitHub 는 코드 안의 엔티티를 풀지 않으므로 코드 밖의 물결만 바꾼다.
+  return line
+    .split(SPAN)
+    .map((part, index) =>
+      index % 2 === 1 ? part : part.replace(/~{3,}/g, asText),
+    )
+    .join("");
 }
 
 function prose(text: string): string {
   return text
-    .split(/(``[^`\n]+``|`[^`\n]+`)/)
+    .split(SPAN)
     .map((part, index) =>
       index % 2 === 1
         ? inert(part)

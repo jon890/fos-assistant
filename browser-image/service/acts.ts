@@ -11,11 +11,8 @@ import {
   mergeFrames,
   type InnerFrame,
 } from "./frames.ts";
-import {
-  elementSelector,
-  pageExpression,
-  readableAddress,
-} from "./page-read.ts";
+import { readableAddress } from "./page-address.ts";
+import { elementSelector, pageExpression } from "./page-read.ts";
 import { allowSite, ScreenFailure, type SiteRules } from "./sites.ts";
 import {
   locate,
