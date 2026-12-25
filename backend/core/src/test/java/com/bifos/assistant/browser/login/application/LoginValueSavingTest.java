@@ -65,6 +65,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.stream.IntStream;
@@ -1005,6 +1006,35 @@ class LoginValueSavingTest {
 
         verify(saved, times(returned ? 0 : 1)).save(eq(OWNER), eq(ACCOUNT), eq(ACCOUNT_HOST), any(), eq(SavedLoginStatus.READY));
         verify(saved).save(eq(OWNER), eq(other), eq(otherHost), any(), eq(SavedLoginStatus.READY));
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("저장 결과를 정하는 동안 잠금 없이 읽은 카드는 끝났다고 하지 않고, 정한 뒤에는 금융 사이트의 까닭까지 실어 끝났다고 한다")
+    void endIsShownOnlyWithSaving(boolean financial) {
+        LoginEntry entry = entry(financial ? ValueSaving.NEVER : ValueSaving.ALLOWED);
+        entry.step = LoginStep.UNKNOWN;
+        List<LoginStep> seen = new ArrayList<>();
+        if (financial) {
+            when(saved.target(OWNER, SITE)).thenAnswer(call -> {
+                seen.add(LoginCards.lastKnown(entry).step());
+                return Optional.empty();
+            });
+        } else {
+            when(saved.save(anyLong(), anyString(), anyString(), any(), any())).thenAnswer(call -> {
+                seen.add(LoginCards.lastKnown(entry).step());
+                return SaveOutcome.SAVED;
+            });
+        }
+
+        logins.finish(entry);
+
+        assertThat(seen).isNotEmpty().containsOnly(LoginStep.UNKNOWN);
+        LoginCardState done = LoginCards.lastKnown(entry);
+        assertThat(done.step()).isEqualTo(LoginStep.DONE);
+        assertThat(done.valueSaving()).isEqualTo(financial
+            ? new ValueSavingState(ValueSavingState.NOT_SAVED, ValueSavingState.Reason.FINANCIAL, false) : new ValueSavingState(ValueSavingState.SAVED, null, false));
     }
 
 

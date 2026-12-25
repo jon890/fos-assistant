@@ -267,7 +267,6 @@ public class LoginCards {
             if (status == JudgeStatus.DONE) {
                 // 제출 뒤 연 화면이 쿠키로 이미 로그인된 화면이다. 로그인을 끝까지 하지 않았어도 받은 값을 저장한다(스펙 DECISION103)
                 entry.useHeld(entry.valuesSite());
-                entry.step = LoginStep.DONE;
                 logins.finish(entry);
                 return state(entry, null);
             }
@@ -566,9 +565,9 @@ public class LoginCards {
             return state;
         }
         entry.site = entry.site.isEmpty() ? state.site() : entry.site;
+        rememberSaving(entry);
         entry.step = LoginStep.DONE;
         entry.finished = true;
-        rememberSaving(entry);
         log.info("card login finished on the stuck tab site={}", entry.site);
         return state(entry, null);
     }
