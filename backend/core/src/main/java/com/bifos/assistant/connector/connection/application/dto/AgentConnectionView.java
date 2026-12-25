@@ -1,8 +1,13 @@
 package com.bifos.assistant.connector.connection.application.dto;
 
+import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
+import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.connector.connection.domain.SkippedSkill;
 import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
+import com.bifos.assistant.shared.config.RemovedConnectors;
+import java.time.Instant;
 import java.util.List;
 
 /**
@@ -39,5 +44,31 @@ public record AgentConnectionView(
     public AgentConnectionView {
         skills = List.copyOf(skills);
         skippedSkills = List.copyOf(skippedSkills);
+    }
+
+
+    /**
+     * 카탈로그에서 빠진 커넥터는 이름 대신 번호를 쓰고 도구와 스킬을 모른다. 빠진 스킬은 바인딩의 기록이라 카탈로그와 상관없다.
+     *
+     * @param binding 이 에이전트에 붙인 줄. 붙어 있지 않으면 null
+     * @param manifest 카탈로그의 선언. 카탈로그에서 빠졌으면 null
+     * @param retrying 서버가 실패한 첫 설치를 다시 할 예정인가({@code ConnectorAttachRetries.scheduled}). 참이면 멈춤과 실패가 아니라 준비하는 중이다
+     */
+    public static AgentConnectionView from(
+        ConnectorConnection connection, ConnectorBinding binding, ConnectorManifest manifest, boolean retrying, Instant now) {
+        return new AgentConnectionView(
+            connection.connectorId(),
+            manifest == null ? connection.connectorId() : manifest.title(),
+            connection.status(),
+            binding != null,
+            binding == null ? null : binding.status(),
+            binding != null && binding.restartRequired(),
+            binding != null && binding.applyFailedAt() != null && !retrying,
+            RemovedConnectors.contains(connection.connectorId()),
+            manifest == null ? 0 : manifest.tools().size(),
+            manifest == null ? List.of() : manifest.skills(),
+            binding == null ? List.of() : binding.skippedSkills(),
+            binding != null && binding.installStalled(now) && !retrying,
+            binding != null && (binding.preparing(now) || retrying));
     }
 }

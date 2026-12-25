@@ -1,5 +1,8 @@
 package com.bifos.assistant.chat.attachment.application.dto;
 
+import com.bifos.assistant.chat.attachment.domain.type.ObservationClaimKind;
+import com.bifos.assistant.chat.attachment.domain.type.ObservationConfidence;
+import com.bifos.assistant.chat.attachment.domain.type.ObservationCoverageMode;
 import com.bifos.assistant.chat.attachment.domain.type.ObservationProvenanceKind;
 import com.bifos.assistant.chat.attachment.domain.type.ObservationStatus;
 import com.bifos.assistant.shared.error.ApiException;
@@ -8,7 +11,6 @@ import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Set;
 
 /** 관찰 본문은 Unicode code point와 직렬화한 UTF-8 크기로 제한한다. */
 @JsonPropertyOrder({"status", "summary", "claims", "uncertainties", "coverage", "evidence", "errorCode"})
@@ -49,8 +51,6 @@ public record MediaObservationInput(
             if (claim == null
                 || claim.kind() == null
                 || claim.confidence() == null
-                || !Set.of("VISUAL", "OCR", "USER").contains(claim.kind())
-                || !Set.of("CONFIRMED", "UNCERTAIN").contains(claim.confidence())
                 || claim.evidence().isEmpty()) {
                 throw invalid();
             }
@@ -124,7 +124,7 @@ public record MediaObservationInput(
 
 
     @JsonPropertyOrder({"kind", "text", "confidence", "evidence"})
-    public record Claim(String kind, String text, String confidence, List<String> evidence) {
+    public record Claim(ObservationClaimKind kind, String text, ObservationConfidence confidence, List<String> evidence) {
         public Claim {
             evidence = freeze(evidence);
         }
@@ -135,12 +135,11 @@ public record MediaObservationInput(
     }
 
     @JsonPropertyOrder({"mode", "region", "frame"})
-    public record Coverage(String mode, Region region, Integer frame) {
+    public record Coverage(ObservationCoverageMode mode, Region region, Integer frame) {
         private void validate() {
             if (mode == null
-                || !Set.of("ORIGINAL", "OVERVIEW", "CROP", "FIRST_FRAME").contains(mode)
-                || "CROP".equals(mode) != (region != null)
-                || ("FIRST_FRAME".equals(mode) ? !Integer.valueOf(0).equals(frame) : frame != null)) {
+                || mode == ObservationCoverageMode.CROP != (region != null)
+                || (mode == ObservationCoverageMode.FIRST_FRAME ? !Integer.valueOf(0).equals(frame) : frame != null)) {
                 throw invalid();
             }
             if (region != null

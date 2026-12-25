@@ -1,7 +1,7 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.mcp.registry.application.ServiceTimeJson;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
-import com.bifos.assistant.mcp.application.ServiceTimeJson;
 import static org.mockito.ArgumentMatchers.anyLong;
 import com.bifos.assistant.testsupport.McpInvalidParams;
 import ch.qos.logback.classic.Level;

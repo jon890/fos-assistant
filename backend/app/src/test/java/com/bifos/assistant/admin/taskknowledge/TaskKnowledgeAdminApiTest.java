@@ -515,6 +515,125 @@ class TaskKnowledgeAdminApiTest {
     }
 
 
+    @Test
+    @DisplayName("관리자가 모든 파일의 버전을 확인해 사이트를 지우면 목록과 읽기에서 사라지고 마지막 원문과 지운 관리자는 이력에 남으며 다시 등록할 수 있다")
+    void deletesSiteAndKeepsHistory() throws Exception {
+        String sites = "/api/v1/admin/task-knowledge/playbooks";
+        String url = sites + "/example-org";
+        var files = exampleFiles();
+        Map<String, Integer> revisionsRead = new LinkedHashMap<>();
+        files.keySet().forEach(path -> revisionsRead.put(path, 1));
+        String owned = "document_key like 'example-org--file--%'";
+        try {
+            assertThat(call(admin, "POST", url, Map.of("files", files)).statusCode()).isEqualTo(204);
+            String access = url + "?path=references%2Faccess.md";
+            String changed = files.get("references/access.md") + "다시 연다.\n";
+            body(call(other, "PATCH", access, Map.of("expectedRevision", 1, "content", changed)), 200);
+
+            assertThat(call(member, "POST", url + "/delete", Map.of("expectedRevisions", revisionsRead)).statusCode()).isEqualTo(403);
+            assertThat(call(admin, "POST", url + "/delete", Map.of("expectedRevisions", Map.of())).statusCode()).isEqualTo(400);
+            assertThat(body(call(admin, "POST", url + "/delete", Map.of("expectedRevisions", revisionsRead)), 409).path("code").asString())
+                .isEqualTo("MEMORY_REVISION_CONFLICT");
+            assertThat(call(admin, "POST", url + "/delete", Map.of("expectedRevisions", Map.of("references/access.md", 2))).statusCode())
+                .as("확인하지 않은 파일이 있으면 지우지 않는다").isEqualTo(409);
+            assertThat(jdbc.queryForObject("select count(*) from memory where " + owned, Integer.class)).isEqualTo(files.size());
+
+            revisionsRead.put("references/access.md", 2);
+            assertThat(call(admin, "POST", url + "/delete", Map.of("expectedRevisions", revisionsRead)).statusCode()).isEqualTo(204);
+            assertThat(body(call(admin, "GET", sites, null), 200).valueStream().map(site -> site.path("site").asString()))
+                .doesNotContain("example-org").contains("naver-shopping");
+            assertThat(call(admin, "GET", access, null).statusCode()).isEqualTo(404);
+            assertThat(call(admin, "POST", url + "/delete", Map.of("expectedRevisions", revisionsRead)).statusCode()).isEqualTo(404);
+            assertThat(jdbc.queryForList("select content from memory_revision where change_type = 'DELETED' and changed_by_user_id = ? and " + owned,
+                String.class, admin.id())).hasSize(files.size()).contains(changed, files.get(PlaybookFormat.MAIN));
+
+            assertThat(call(admin, "POST", url, Map.of("files", files)).statusCode()).isEqualTo(204);
+            assertThat(body(call(admin, "GET", access, null), 200).path("revision").asInt()).isEqualTo(3);
+        } finally {
+            jdbc.update("delete from memory_revision where " + owned);
+            jdbc.update("delete from memory where scope = 'SERVICE' and " + owned);
+        }
+    }
+
+
+    @Test
+    @DisplayName("브라우저 공통 요령과 로그인 값을 저장하지 않기로 정한 사이트는 관리자도 지울 수 없다")
+    void refusesToDeleteProtectedPlaybooks() throws Exception {
+        String base = "/api/v1/admin/task-knowledge/playbooks/";
+        TestPlaybookData.seedCommon(jdbc);
+        var files = new LinkedHashMap<>(exampleFiles());
+        files.computeIfPresent(PlaybookFormat.MAIN, (path, main) -> main.replace("domains:", "login_values: never\ndomains:"));
+        Map<String, Integer> revisionsRead = new LinkedHashMap<>();
+        files.keySet().forEach(path -> revisionsRead.put(path, 1));
+        try {
+            assertThat(call(admin, "POST", base + "browser/delete", Map.of("expectedRevisions", Map.of("PLAYBOOK.md", 1))).statusCode())
+                .isEqualTo(400);
+            assertThat(call(admin, "GET", base + "browser?path=PLAYBOOK.md", null).statusCode()).isEqualTo(200);
+
+            assertThat(call(admin, "POST", base + "example-org", Map.of("files", files)).statusCode()).isEqualTo(204);
+            assertThat(call(admin, "POST", base + "example-org/delete", Map.of("expectedRevisions", revisionsRead)).statusCode()).isEqualTo(400);
+            assertThat(call(admin, "GET", base + "example-org?path=PLAYBOOK.md", null).statusCode()).isEqualTo(200);
+        } finally {
+            // 다른 테스트가 공용 사이트 목록을 그대로 보게 공통 항목도 지운다
+            jdbc.update("delete from memory where scope = 'SERVICE' and (document_key like 'example-org--file--%' or document_key like 'browser--file--%')");
+        }
+    }
+
+
+    @Test
+    @DisplayName("지운 사이트를 다시 등록하면 버전이 이어져, 지우기 전에 확인한 버전으로는 새 원문을 지우거나 고치지 못한다")
+    void refusesRevisionsReadBeforeRecreation() throws Exception {
+        String url = "/api/v1/admin/task-knowledge/playbooks/example-org";
+        var files = exampleFiles();
+        Map<String, Integer> stale = new LinkedHashMap<>();
+        files.keySet().forEach(path -> stale.put(path, 1));
+        String owned = "document_key like 'example-org--file--%'";
+        try {
+            assertThat(call(admin, "POST", url, Map.of("files", files)).statusCode()).isEqualTo(204);
+            assertThat(call(other, "POST", url + "/delete", Map.of("expectedRevisions", stale)).statusCode()).isEqualTo(204);
+            assertThat(call(other, "POST", url, Map.of("files", files)).statusCode()).isEqualTo(204);
+
+            assertThat(call(admin, "POST", url + "/delete", Map.of("expectedRevisions", stale)).statusCode()).isEqualTo(409);
+            assertThat(call(admin, "PATCH", url + "?path=references%2Faccess.md",
+                Map.of("expectedRevision", 1, "content", files.get("references/access.md"))).statusCode()).isEqualTo(409);
+
+            Map<String, Integer> current = new LinkedHashMap<>();
+            files.keySet().forEach(path -> current.put(path, 2));
+            assertThat(call(admin, "POST", url + "/delete", Map.of("expectedRevisions", current)).statusCode()).isEqualTo(204);
+        } finally {
+            jdbc.update("delete from memory_revision where " + owned);
+            jdbc.update("delete from memory where scope = 'SERVICE' and " + owned);
+        }
+    }
+
+
+    @Test
+    @DisplayName("지금 형식 규칙에 맞지 않는 옛 원문도 지울 수 있고, 그때도 로그인 값을 저장하지 않는다는 표시가 있으면 막는다")
+    void deletesSiteThatNoLongerMatchesFormat() throws Exception {
+        String url = "/api/v1/admin/task-knowledge/playbooks/example-org";
+        var files = exampleFiles();
+        Map<String, Integer> revisionsRead = new LinkedHashMap<>();
+        files.keySet().forEach(path -> revisionsRead.put(path, 1));
+        String owned = "document_key like 'example-org--file--%'";
+        String change = "update memory set content = ? where scope = 'SERVICE' and document_key = ?";
+        String main = PlaybookFormat.documentKey("example-org", PlaybookFormat.MAIN);
+        try {
+            assertThat(call(admin, "POST", url, Map.of("files", files)).statusCode()).isEqualTo(204);
+            jdbc.update(change, "절 제목이 없는 옛 원문", PlaybookFormat.documentKey("example-org", "references/blocks.md"));
+            jdbc.update(change, files.get(PlaybookFormat.MAIN).replace("domains:", "login_values: never\ndomains:"), main);
+            var refused = body(call(admin, "POST", url + "/delete", Map.of("expectedRevisions", revisionsRead)), 400);
+            assertThat(refused.path("message").asString()).contains("로그인 값을 저장하지 않기로");
+
+            jdbc.update(change, files.get(PlaybookFormat.MAIN), main);
+            assertThat(call(admin, "POST", url + "/delete", Map.of("expectedRevisions", revisionsRead)).statusCode()).isEqualTo(204);
+            assertThat(jdbc.queryForObject("select count(*) from memory where " + owned, Integer.class)).isZero();
+        } finally {
+            jdbc.update("delete from memory_revision where " + owned);
+            jdbc.update("delete from memory where scope = 'SERVICE' and " + owned);
+        }
+    }
+
+
     private static Map<String, String> exampleFiles() {
         return Map.of("PLAYBOOK.md", "---\nsite: example-org\ntitle: 이용 내역\ndomains: [example.org]\n---\n## 이용 내역 {#history}\n내역 메뉴를 연다.\n",
             "references/access.md", "## 접근 {#access}\n첫 화면을 연다.\n",

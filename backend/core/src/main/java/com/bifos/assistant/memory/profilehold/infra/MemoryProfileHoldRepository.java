@@ -21,8 +21,8 @@ public interface MemoryProfileHoldRepository extends Repository<Memory, Long> {
 
 
     /** 그 기억들 가운데 가림이 있는 줄의 번호와 가림 글이다. */
-    @Query(nativeQuery = true, value = "SELECT id, profile_hold FROM memory WHERE id IN (:ids) AND profile_hold IS NOT NULL")
-    List<Object[]> findHolds(@Param("ids") Collection<Long> ids);
+    @Query(nativeQuery = true, value = "SELECT id AS id, profile_hold AS profileHold FROM memory WHERE id IN (:ids) AND profile_hold IS NOT NULL")
+    List<StoredHoldRow> findHolds(@Param("ids") Collection<Long> ids);
 
 
     /** 그 사용자가 주인인 USER 범위 기억 가운데 가림이 있는 줄의 번호다. 번호 순이다. */

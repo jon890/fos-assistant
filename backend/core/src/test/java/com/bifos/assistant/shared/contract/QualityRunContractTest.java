@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.quality.domain.ScenarioDefinition.Step;
 import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
+import com.bifos.assistant.quality.domain.type.ScenarioAction;
 import com.bifos.assistant.quality.infra.ScenarioDefinitions;
 import io.swagger.v3.oas.models.media.Schema;
 import java.util.Arrays;
@@ -20,6 +21,7 @@ class QualityRunContractTest {
         var actions = definitions.all().stream()
             .flatMap(definition -> definition.steps().stream())
             .map(Step::action)
+            .map(ScenarioAction::key)
             .distinct()
             .toList();
         Schema<?> step = ReadOnlyContract.schemas().get("StepView");

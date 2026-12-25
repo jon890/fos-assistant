@@ -236,7 +236,7 @@ Memory 제목 검색과 본문 읽기, 기억과 개인 지식 문서 남기기�
 
 **도구 설명은 영어 요지 한 문장으로 시작한다.** Hermes 의 도구 검색(`tool_search`)은 영어 낱말만 색인하고 매 실행 목록에는 설명의 첫 문장만 들어가서, 한국어 설명만 있으면 이름과 인자 이름으로만 찾힌다.
 요지는 무엇을 하는지와 언제 부르는지를 80자 안에 담고, 서비스 이름과 사이트 이름은 넣지 않는다.
-화면 도구의 요지는 `browser-image/service/agent-tools.ts` 의 `lead` 가, 나머지 도구의 요지는 도구 클래스의 선언(`McpToolDeclaration`)이 이름, 설명, 스키마, 부를 수 있는 조건(`McpToolRule`)과 함께 갖는다. 브라우저 순서와 로그인, 서비스 연결, 구매 후보, 결제 도구의 요지만 아직 `McpToolCatalog` 의 `ENGLISH_LEADS` 에 있고 조건은 `McpController` 에 있다. 목록을 만들 때 한국어 설명 앞에 붙인다.
+화면 도구의 요지는 `browser-image/service/agent-tools.ts` 의 `lead` 가, 나머지 도구의 요지는 도구 클래스가 이름, 부를 수 있는 조건(`McpToolRule`)과 함께 갖는다. 새 방식은 메서드에 붙인 `@McpTool` 이고([ADR-20261225 / mcp-tool-registry](../../../../backend/docs/adr/ADR-20261225-mcp-tool-registry.md)), 아직 옮기지 않은 도구는 `McpToolDeclaration` 이다. 브라우저 순서와 로그인, 서비스 연결, 구매 후보, 결제 도구의 요지만 아직 `McpToolCatalog` 의 `ENGLISH_LEADS` 에 있고 조건은 `McpController` 에 있다. 목록을 만들 때 한국어 설명 앞에 붙인다.
 계획 카드가 켜져 있으면 `agent_delegate_steps` 의 요지만 계획 카드를 말하는 문장으로 바뀐다([계획 카드 설계](../../agent/plan-preview/design.md) 의 "비서의 지시").
 `McpToolCatalogTest` 가 목록의 모든 도구를 만들어 이름이 영어 낱말 둘 이상의 snake_case 인지, 이름이 겹치지 않는지, 설명이 이름의 낱말을 담은 영어 문장으로 시작하는지 본다. 플러그인 도구의 같은 규칙은 `hermes/tests/connectors/test_connectors_contract.py` 의 `tool_search_problems` 가 본다.
 
@@ -365,7 +365,7 @@ profile 의 도구 구성이나 대화 길이가 달라지면 손익분기도 �
 ### 파일 공간에 넣는 도구
 
 `file_space_put` 은 에이전트가 만든 파일을 요청자의 "내 파일"(보관함)에 넣는다. 결정은 [ADR-20261119 / file-space-put](../../../adr/ADR-20261119-file-space-put.md), 기능은 [`workspace.md`](../../agent/workspace/flow.md) 의 "보관한 결과물" 이 갖는다.
-인자 검사는 `McpFileSpaceCalls`, 경로 판정과 결과 문구는 `McpFileSpaceTools` 가 갖는다.
+인자는 `FileSpacePutArguments`, 경로 판정과 결과 문구는 `McpFileSpacePut` 이 갖는다.
 
 - 인자는 `path`(필수), `title`, `description` 뿐이다. 대화와 사용자는 인자로 받지 않고 서명한 `_fos_ctx` 의 origin 실행에서 정한다
 - `path` 가 그 대화의 결과물 폴더 경로로 시작하거나 상대 경로면 결과물 폴더의 파일이다. `/workspace/` 로 시작하면 origin 실행의 에이전트가 쓰는 실행 공간(`Agent.sandboxOwner()`)의 파일이다. 그 밖의 절대 경로는 찾지 못한 것으로 답한다. `/workspace/` 가 아닌 경로에서 찾지 못하면 실패 글에 실행 공간에서 만든 파일은 `/workspace/` 경로로 다시 부르라는 안내를 덧붙인다. 실행 공간의 파일 도구가 결과물 폴더 경로에 쓴 파일은 Control Plane 에 보이지 않기 때문이다
@@ -376,7 +376,7 @@ profile 의 도구 구성이나 대화 길이가 달라지면 손익분기도 �
 ### 파일 공간에서 찾는 도구
 
 `file_space_search` 는 요청자의 "내 파일" 을 찾아 파일마다 제목, 설명, 종류, 넣은 날, 나온 대화의 제목, `/files?item=<번호>` 링크를 준다. 설계는 [workspace 설계](../../agent/workspace/design.md) 의 "`file_space_search` 도구(PR3a)" 가 갖는다.
-인자 검사는 `McpFileSpaceCalls`, 찾기와 결과 문구는 `McpFileSpaceSearch` 가 갖는다.
+인자는 `FileSpaceSearchArguments`, 찾기와 결과 문구는 `McpFileSpaceSearch` 가 갖는다.
 
 - 인자는 `query`, `kind`(`image`, `document`, `table`), `from`, `to`(`YYYY-MM-DD`, 서비스 시간대, 양 끝 포함)이고 모두 선택이다. 찾는 범위는 "내 파일" 화면의 검색과 같다
 - 최신순 20개와 `more` 를 준다. 파일 본문은 주지 않는다
@@ -387,7 +387,7 @@ profile 의 도구 구성이나 대화 길이가 달라지면 손익분기도 �
 ### 파일 공간의 글을 읽는 도구
 
 `file_space_read` 는 "내 파일" 링크(`/files?item=<번호>`, 서비스 주소가 붙은 꼴도 받는다)로 파일 하나의 글을 읽는다. 설계는 [file-space-read 설계](../../agent/file-space-read/design.md) 가 갖는다.
-인자 검사와 링크 풀기는 `McpFileSpaceCalls`, 쓸 수 있는 에이전트 판정과 결과의 크기 맞추기는 `McpFileSpaceRead`, 주인 확인과 글 풀기는 `VaultFileTexts` 가 갖는다.
+인자는 `FileSpaceReadArguments`, 링크 풀기와 쓸 수 있는 에이전트 판정과 결과의 크기 맞추기는 `McpFileSpaceRead`, 주인 확인과 글 풀기는 `VaultFileTexts` 가 갖는다.
 
 - 인자는 `link`(필수)와 `offset`(선택, 0 이상 코드 포인트 자리)이다. 링크 꼴이 아니면 `INVALID_LINK` 결과이고, 칸이 틀리면 인자 오류다
 - 글 형식(HTML 의 보이는 글, md, txt, csv, tsv, css)만 읽는다. UTF-8 이 아니면 CP949 로 푼다. 나머지 형식과 형식 표에 없는 옛 보관본은 `UNSUPPORTED_FORMAT` 에 제목과 설명만 준다

@@ -3,6 +3,7 @@ package com.bifos.assistant.orchestration.application;
 import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.chat.delivery.application.dto.AutoTurnResult;
+import com.bifos.assistant.chat.delivery.application.dto.ResultOrigin;
 import com.bifos.assistant.chat.delivery.application.port.AutoTurnResultSource;
 import com.bifos.assistant.chat.nextturn.config.DelegationWakeProperties;
 import com.bifos.assistant.chat.purge.application.port.ConversationNativeResultPurge;
@@ -116,6 +117,15 @@ public class NativeDelegationResultSource implements AutoTurnResultSource, Conve
             .collect(Collectors.toMap(HermesSessionBinding::id, Function.identity()));
         List<HermesSessionBinding> ordered = ids.stream().map(found::get).filter(binding -> binding != null).toList();
         return results(ordered, clock.instant());
+    }
+
+
+    @Override
+    public List<ResultOrigin> originsOf(Long conversationId, Long userId, List<String> keys) {
+        List<Long> ids = idsOf(keys);
+        return ids.isEmpty() ? List.of() : bindings.findStoppedIn(conversationId, userId, ids).stream()
+            .map(row -> new ResultOrigin(row.originExecutionId(), null, row.resultStatus() == NativeResultStatus.SUCCEEDED))
+            .toList();
     }
 
 

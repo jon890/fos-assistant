@@ -11,9 +11,16 @@ import com.bifos.assistant.shared.contract.chat.FinishedKindView;
 import com.bifos.assistant.shared.contract.common.AgentLabelView;
 import com.bifos.assistant.shared.contract.common.MessageFile;
 import com.bifos.assistant.shared.contract.common.MessageFileType;
-import com.bifos.assistant.mcp.application.dto.WorkTreeListQuery;
-import com.bifos.assistant.mcp.application.dto.WorkTreeToolResult;
-import com.bifos.assistant.mcp.application.port.WorkTreeReads;
+import com.bifos.assistant.mcp.tool.worktree.application.dto.BoardColumn;
+import com.bifos.assistant.mcp.tool.worktree.application.dto.WorkTreeDetail;
+import com.bifos.assistant.mcp.tool.worktree.application.dto.WorkTreeEntry;
+import com.bifos.assistant.mcp.tool.worktree.application.dto.WorkTreeFailure;
+import com.bifos.assistant.mcp.tool.worktree.application.dto.WorkTreeFound;
+import com.bifos.assistant.mcp.tool.worktree.application.dto.WorkTreeLinkText;
+import com.bifos.assistant.mcp.tool.worktree.application.dto.WorkTreeListArguments;
+import com.bifos.assistant.mcp.tool.worktree.application.dto.WorkTreeReadArguments;
+import com.bifos.assistant.mcp.tool.worktree.application.dto.WorkTreeReply;
+import com.bifos.assistant.mcp.tool.worktree.application.port.WorkTreeReads;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.contract.agent.WorkTreeColumnView;
@@ -25,13 +32,12 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -67,43 +73,39 @@ public class WorkTreeToolReads implements WorkTreeReads {
 
     @Override
     @Transactional(readOnly = true)
-    public WorkTreeToolResult list(CurrentUser user, WorkTreeListQuery query) {
+    public WorkTreeReply list(CurrentUser user, WorkTreeListArguments arguments) {
         ZoneId zone = serviceTime.zone();
         LocalDate today = LocalDate.ofInstant(clock.instant(), zone);
-        LocalDate to = query.to() != null ? query.to() : today;
-        LocalDate from = query.from() != null ? query.from() : to.minusDays(DEFAULT_DAYS - 1L);
+        LocalDate to = arguments.to() != null ? arguments.to() : today;
+        LocalDate from = arguments.from() != null ? arguments.from() : to.minusDays(DEFAULT_DAYS - 1L);
         if (to.isAfter(today) || from.isAfter(to) || ChronoUnit.DAYS.between(from, to) + 1 > MAX_DAYS) {
-            return WorkTreeToolResult.failed("invalid", "from 과 to 는 오늘까지, from 이 to 보다 앞이고 한 번에 " + MAX_DAYS + "일까지다.");
+            return new WorkTreeFailure(WorkTreeFailure.Status.INVALID, "from 과 to 는 오늘까지, from 이 to 보다 앞이고 한 번에 " + MAX_DAYS + "일까지다.");
         }
-        String column = query.column();
-        List<Map<String, Object>> found = new ArrayList<>();
-        if (column == null || !"finished".equals(column)) {
+        BoardColumn column = arguments.column();
+        boolean finished = column == null || column == BoardColumn.FINISHED;
+        List<WorkTreeEntry> found = new ArrayList<>();
+        if (column != BoardColumn.FINISHED) {
             WorkTreeView view = workTree.of(user);
             Stream.concat(view.waiting().stream(), view.running().stream())
-                .filter(item -> column == null || column.equals(columnName(item.column())))
-                .filter(item -> matches(titleOf(item), query.query()))
+                .filter(item -> column == null || column == columnOf(item))
+                .filter(item -> matches(titleOf(item), arguments.query()))
                 .forEach(item -> found.add(openSummary(item, zone)));
         }
-        if (column == null || "finished".equals(column)) {
+        if (finished) {
             finishedWork.between(user, from, to).view().items().stream()
-                .filter(item -> matches(titleOf(item), query.query()))
+                .filter(item -> matches(titleOf(item), arguments.query()))
                 .forEach(item -> found.add(finishedSummary(item)));
         }
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("items", found.stream().limit(LIST_LIMIT).toList());
-        if (found.size() > LIST_LIMIT) {
-            body.put("more", found.size() - LIST_LIMIT);
-        }
-        if (column == null || "finished".equals(column)) {
-            body.put("finished_range", Map.of("from", from.toString(), "to", to.toString()));
-        }
-        return WorkTreeToolResult.ok(body);
+        return new WorkTreeFound(found.stream().limit(LIST_LIMIT).toList(), found.size() > LIST_LIMIT ? found.size() - LIST_LIMIT : null,
+            finished ? new WorkTreeFound.Range(from, to) : null);
     }
 
 
     @Override
     @Transactional(readOnly = true)
-    public WorkTreeToolResult read(CurrentUser user, String key, LocalDate day, String link) {
+    public WorkTreeReply read(CurrentUser user, WorkTreeReadArguments arguments) {
+        String key = arguments.key();
+        LocalDate day = arguments.day();
         ZoneId zone = serviceTime.zone();
         WorkTreeView view = workTree.of(user);
         Optional<WorkTreeItem> open = Stream.concat(view.waiting().stream(), view.running().stream())
@@ -111,7 +113,7 @@ public class WorkTreeToolReads implements WorkTreeReads {
             .findFirst();
         if (open.isPresent()) {
             // 대기와 진행 중 작업은 아직 결과가 없어 링크가 없다
-            return link == null ? WorkTreeToolResult.ok(openDetail(open.get(), zone)) : notFound();
+            return arguments.link() == null ? openDetail(open.get(), zone) : notFound();
         }
         LocalDate today = LocalDate.ofInstant(clock.instant(), zone);
         if (day != null && day.isAfter(today)) {
@@ -125,143 +127,76 @@ public class WorkTreeToolReads implements WorkTreeReads {
         }
         ResultAnswer answer = range.answers().get(key);
         List<MessageFile> files = finished.get().files().stream().filter(file -> !file.deleted()).toList();
-        if (link == null) {
-            return WorkTreeToolResult.ok(finishedDetail(finished.get(), answer, files, zone));
-        }
-        return linkText(user, key, link, answer, files);
+        return arguments.link() == null ? finishedDetail(finished.get(), answer, files, zone) : linkText(user, key, arguments.link(), answer, files);
     }
 
 
     /** 링크 하나의 글이다. 그 작업의 링크 목록에 없는 링크는 찾지 못한 것이다. */
-    private WorkTreeToolResult linkText(CurrentUser user, String key, String link, ResultAnswer answer, List<MessageFile> files) {
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("key", key);
-        body.put("link", link);
+    private WorkTreeReply linkText(CurrentUser user, String key, String link, ResultAnswer answer, List<MessageFile> files) {
         if (answer != null && link.equals(ANSWER_LINK + answer.messageId())) {
             String text = answers.ofMessages(answer.conversationId(), List.of(answer.messageId())).get(answer.messageId());
-            if (text == null) {
-                return notFound();
-            }
-            body.put("text", cut(text));
-            return WorkTreeToolResult.ok(body);
+            return text == null ? notFound() : new WorkTreeLinkText(key, link, null, null, cut(text), null);
         }
-        Optional<MessageFile> file = files.stream().filter(it -> link.equals(FILE_LINK + it.id())).findFirst();
-        if (file.isEmpty()) {
+        Optional<MessageFile> found = files.stream().filter(it -> link.equals(FILE_LINK + it.id())).findFirst();
+        if (found.isEmpty()) {
             return notFound();
         }
-        body.put("title", file.get().title());
-        body.put("type", file.get().type().value());
-        fileTexts.text(user.id(), file.get(), LINK_CHARS).ifPresentOrElse(text -> body.put("text", text),
-            () -> body.put("note", file.get().type() == MessageFileType.IMAGE ? "그림이라 제목만 준다." : "글로 읽을 수 없는 파일이라 제목만 준다."));
-        return WorkTreeToolResult.ok(body);
+        MessageFile file = found.get();
+        String text = fileTexts.text(user.id(), file, LINK_CHARS).orElse(null);
+        String note = text != null ? null : file.type() == MessageFileType.IMAGE ? "그림이라 제목만 준다." : "글로 읽을 수 없는 파일이라 제목만 준다.";
+        return new WorkTreeLinkText(key, link, file.title(), file.type(), text, note);
     }
 
 
-    private static Map<String, Object> openSummary(WorkTreeItem item, ZoneId zone) {
-        Map<String, Object> summary = new LinkedHashMap<>();
-        summary.put("key", item.key());
-        summary.put("column", columnName(item.column()));
-        summary.put("kind", item.kind().name());
-        summary.put("title", titleOf(item));
-        summary.put("line", WorkTreeLines.text(item, zone));
-        if (item.changedAt() != null) {
-            summary.put("changed_on", LocalDate.ofInstant(item.changedAt(), zone).toString());
-        }
-        return summary;
+    private static WorkTreeEntry.Open openSummary(WorkTreeItem item, ZoneId zone) {
+        return new WorkTreeEntry.Open(item.key(), columnOf(item), item.kind(), titleOf(item), WorkTreeLines.text(item, zone),
+            item.changedAt() == null ? null : LocalDate.ofInstant(item.changedAt(), zone));
     }
 
 
-    private static Map<String, Object> openDetail(WorkTreeItem item, ZoneId zone) {
-        Map<String, Object> detail = openSummary(item, zone);
-        if (item.agent() != null && item.agent().name() != null) {
-            detail.put("agent", item.agent().name());
-        }
-        detail.put("steps", item.steps().stream().map(WorkTreeToolReads::step).toList());
-        detail.put("links", List.of());
-        return detail;
+    private static WorkTreeDetail openDetail(WorkTreeItem item, ZoneId zone) {
+        return WorkTreeDetail.builder()
+            .entry(openSummary(item, zone))
+            .agent(nameOf(item.agent()))
+            .steps(item.steps().stream().map(WorkTreeToolReads::step).toList())
+            .links(List.of())
+            .build();
     }
 
 
     /** 단계 한 줄이다. 맡은 에이전트가 올린 질문의 글은 「카드에서 답을 기다리는 질문」 구역이 주므로 여기서는 질문이 있는지와 답했는지만 준다. */
-    private static Map<String, Object> step(WorkTreeStep step) {
-        Map<String, Object> line = new LinkedHashMap<>();
-        line.put("kind", step.kind().name());
-        putIfPresent(line, "title", step.title());
-        putIfPresent(line, "report", step.text());
-        putIfPresent(line, "state", step.state());
-        putIfPresent(line, "need", step.need());
-        if (step.agent() != null) {
-            putIfPresent(line, "agent", step.agent().name());
-        }
-        if (step.refusal() != null) {
-            line.put("refusal", step.refusal());
-            line.put("retry", step.retry());
-        }
-        if (step.question() != null) {
-            line.put("asked", true);
-            line.put("answered", step.answered());
-        }
-        return line;
+    private static WorkTreeDetail.OpenStep step(WorkTreeStep step) {
+        boolean asked = step.question() != null;
+        return new WorkTreeDetail.OpenStep(step.kind(), step.title(), step.text(), step.state(), step.need(), nameOf(step.agent()),
+            step.refusal(), step.refusal() == null ? null : step.retry(), asked ? true : null, asked ? step.answered() : null);
     }
 
 
-    private static Map<String, Object> finishedSummary(FinishedItem item) {
-        Map<String, Object> summary = new LinkedHashMap<>();
-        summary.put("key", item.key());
-        summary.put("column", "finished");
-        summary.put("kind", item.kind().name());
-        summary.put("title", titleOf(item));
-        summary.put("state", item.state().name());
-        summary.put("day", item.day().toString());
-        return summary;
+    private static WorkTreeEntry.Finished finishedSummary(FinishedItem item) {
+        return new WorkTreeEntry.Finished(item.key(), BoardColumn.FINISHED, item.kind(), titleOf(item), item.state(), item.day());
     }
 
 
-    private static Map<String, Object> finishedDetail(FinishedItem item, ResultAnswer answer, List<MessageFile> files, ZoneId zone) {
-        Map<String, Object> detail = finishedSummary(item);
-        if (item.agent() != null && item.agent().name() != null) {
-            detail.put("agent", item.agent().name());
-        }
+    private static WorkTreeDetail finishedDetail(FinishedItem item, ResultAnswer answer, List<MessageFile> files, ZoneId zone) {
+        var detail = WorkTreeDetail.builder().entry(finishedSummary(item)).agent(nameOf(item.agent()));
         FinishedDetail more = item.detail();
         if (more != null) {
-            putIfPresent(detail, "result", more.result());
-            putIfPresent(detail, "error", more.errorCode());
-            putIfPresent(detail, "target", more.target());
-            if (more.dueAt() != null) {
-                detail.put("due_at", more.dueAt().atZone(zone).toOffsetDateTime().toString());
-            }
+            detail.result(more.result()).error(more.errorCode()).target(more.target())
+                .dueAt(more.dueAt() == null ? null : more.dueAt().atZone(zone).toOffsetDateTime());
             if (!more.lines().isEmpty()) {
-                detail.put("steps", more.lines().stream().map(line -> {
-                    Map<String, Object> step = new LinkedHashMap<>();
-                    step.put("kind", line.kind().name());
-                    putIfPresent(step, "title", line.title());
-                    putIfPresent(step, "target", line.target());
-                    step.put("state", line.state().name());
-                    return step;
-                }).toList());
+                detail.steps(more.lines().stream()
+                    .map(line -> new WorkTreeDetail.FinishedStep(line.kind(), line.title(), line.target(), line.state())).toList());
             }
             if (!more.members().isEmpty()) {
-                detail.put("members", more.members().stream().map(member -> {
-                    Map<String, Object> one = new LinkedHashMap<>();
-                    putIfPresent(one, "label", member.label());
-                    one.put("state", member.state().name());
-                    return one;
-                }).toList());
+                detail.members(more.members().stream().map(member -> new WorkTreeDetail.Member(member.label(), member.state())).toList());
             }
         }
-        List<Map<String, Object>> links = new ArrayList<>();
+        List<WorkTreeDetail.Link> links = new ArrayList<>();
         if (answer != null) {
-            links.add(Map.of("link", ANSWER_LINK + answer.messageId(), "title", "결과 답"));
+            links.add(new WorkTreeDetail.Link(ANSWER_LINK + answer.messageId(), "결과 답", null));
         }
-        files.forEach(file -> {
-            Map<String, Object> one = new LinkedHashMap<>();
-            one.put("link", FILE_LINK + file.id());
-            putIfPresent(one, "title", file.title());
-            one.put("type", file.type().value());
-            links.add(one);
-        });
-        detail.put("links", links);
-        return detail;
+        files.forEach(file -> links.add(new WorkTreeDetail.Link(FILE_LINK + file.id(), file.title(), file.type())));
+        return detail.links(links).build();
     }
 
 
@@ -295,8 +230,13 @@ public class WorkTreeToolReads implements WorkTreeReads {
     }
 
 
-    private static String columnName(WorkTreeColumnView column) {
-        return column == WorkTreeColumnView.WAITING ? "waiting" : "running";
+    private static BoardColumn columnOf(WorkTreeItem item) {
+        return item.column() == WorkTreeColumnView.WAITING ? BoardColumn.WAITING : BoardColumn.RUNNING;
+    }
+
+
+    private static @Nullable String nameOf(AgentLabelView agent) {
+        return agent == null ? null : agent.name();
     }
 
 
@@ -305,14 +245,7 @@ public class WorkTreeToolReads implements WorkTreeReads {
     }
 
 
-    private static void putIfPresent(Map<String, Object> map, String name, Object value) {
-        if (value != null) {
-            map.put(name, value);
-        }
-    }
-
-
-    private static WorkTreeToolResult notFound() {
-        return WorkTreeToolResult.failed("not_found", NOT_FOUND);
+    private static WorkTreeFailure notFound() {
+        return new WorkTreeFailure(WorkTreeFailure.Status.NOT_FOUND, NOT_FOUND);
     }
 }

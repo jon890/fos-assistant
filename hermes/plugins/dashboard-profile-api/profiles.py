@@ -102,7 +102,7 @@ FORBIDDEN_TOOLSETS = frozenset({"memory", "terminal", "file", "code_execution", 
 PROFILE_PLUGIN_FILES = (
     "plugin.yaml", "context.py", "connector_policy.py", "subagent.py", "product_page_photos.py", "product_page.py", "hooks.py",
     "image_headers.py", "image_conversion.py", "image_helper.py", "image_runtime.py", "attachment_inspect.py",
-    "tool_guard.py", "moved_modules.py", "approval_guard.py", "handoff.py", "generated_image.py", "image_source.py", "found_links.py", "next_step.py",
+    "tool_guard.py", "moved_modules.py", "approval_guard.py", "argument_names.py", "handoff.py", "generated_image.py", "image_source.py", "found_links.py", "next_step.py",
     "run_trace.py", "stdout_log.py", "model_calls.py", "provider_check.py", "__init__.py",
 )
 # POST /api/profiles 본문에 둘 수 있는 키다. clone_from 처럼 다른 profile 의 파일을 끌어오는 키를 막는다.

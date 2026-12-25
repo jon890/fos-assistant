@@ -13,6 +13,7 @@ import {
   type PlaybookSite,
 } from "../../lib/playbook-api.ts";
 import { readTaskProposals } from "../../lib/task-proposal-api.ts";
+import { PlaybookDelete } from "./playbook-delete.tsx";
 import { PlaybookFileTree } from "./playbook-file-tree.tsx";
 
 import { FileEditor } from "./playbook-file-editor.tsx";
@@ -30,6 +31,7 @@ export function PlaybookEditor({
   const [error, setError] = useState<string>();
   const [attempt, setAttempt] = useState(0);
   const [updates, setUpdates] = useState(0);
+  const [deleted, setDeleted] = useState<string>();
   const [proposalCounts, setProposalCounts] = useState<
     ReadonlyMap<string, number>
   >(new Map());
@@ -102,6 +104,17 @@ export function PlaybookEditor({
     (candidate) => candidate.path === selected.path,
   );
 
+  function removeSite(removed: PlaybookSite) {
+    const rest = sites?.filter((item) => item.site !== removed.site) ?? [];
+    setSites(rest);
+    setSelected({
+      site: rest[0]?.site ?? "",
+      path: rest[0]?.paths[0] ?? "",
+    });
+    setDeleted(removed.title);
+    setUpdates((value) => value + 1);
+  }
+
   return (
     <div className="grid min-w-0 gap-5 lg:grid-cols-[16rem_minmax(0,1fr)]">
       {candidates.length > 0 ? (
@@ -152,8 +165,24 @@ export function PlaybookEditor({
           selected={selected}
           blocked={blocked}
           proposalCounts={proposalCounts}
-          onSelect={setSelected}
+          onSelect={(next) => {
+            setDeleted(undefined);
+            setSelected(next);
+          }}
         />
+        {site && !site.common ? (
+          <PlaybookDelete
+            key={site.site}
+            site={site}
+            disabled={blocked}
+            onDeleted={() => removeSite(site)}
+          />
+        ) : null}
+        {deleted ? (
+          <p role="status" className="mt-3 text-sm text-muted-foreground">
+            {deleted} 작업 지식을 삭제했어요.
+          </p>
+        ) : null}
       </aside>
       {selected.path ? (
         <FileEditor

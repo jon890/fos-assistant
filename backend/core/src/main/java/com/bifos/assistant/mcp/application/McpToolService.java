@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.registry.application.dto.RetryFailure;
 import com.bifos.assistant.mcp.application.dto.McpToolDeclaration;
 import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.shared.util.RunRetryBudget;
@@ -68,9 +69,9 @@ public class McpToolService {
     public static final String ARTIFACT_WRITE = "artifact_write";
     public static final String AGENT_LIST = "agent_list";
     private static final JsonMapper JSON = JsonMapper.builder().build();
-    static final ToolFailureText INVALID_CONTEXT = ToolFailureText.askUser("호출 맥락을 확인할 수 없습니다. 새 대화에서 다시 시도해 주세요.");
+    public static final ToolFailureText INVALID_CONTEXT = ToolFailureText.askUser("호출 맥락을 확인할 수 없습니다. 새 대화에서 다시 시도해 주세요.");
     /** 서버 쪽 실패의 다음 방법이다. 같은 호출을 다시 부르지 않는다(docs/features/agent/tool-fallback/spec.md 의 DECISION10). */
-    static final String SERVER_FAILURE_NEXT = "다른 도구가 있으면 그것으로 해 보고, 없으면 잠시 뒤 다시 해 달라고 알린다";
+    public static final String SERVER_FAILURE_NEXT = "다른 도구가 있으면 그것으로 해 보고, 없으면 잠시 뒤 다시 해 달라고 알린다";
     /** 맡긴 실행이 실패했을 때의 다음 방법이다. 다시 맡기기는 한 번이다(multi-task-card 설계 「실패한 하위 작업 다시 하기」). */
     static final String FAILED_NEXT = "까닭을 보고 방법을 고쳐 한 번만 다시 맡기거나 직접 한다. 또 실패하면 못 한 것과 까닭을 사용자에게 말한다. "
         + "브라우저로 열었을 때 사이트가 막아 멈춘 일은 그 사이트를 다시 열거나 다시 맡기지 않는다";
@@ -679,12 +680,9 @@ public class McpToolService {
     }
 
 
-    /**
-     * 권한 거절 같은 업무 오류는 서버의 일시 장애로 처리하지 않는다.
-     * 그 밖의 예외는 원문으로 원인을 추측할 수 없어 읽기나 중복 방지가 보장된 요청에서만 한 번 더 시도할 후보로 본다.
-     */
+    /** 한 번 더 시도할 후보인가. 기준은 {@link RetryFailure#temporary} 가 갖는다. */
     public static boolean temporaryFailure(RuntimeException failure) {
-        return !(failure instanceof ApiException api) || api.code() == ErrorCode.INTERNAL_ERROR;
+        return RetryFailure.temporary(failure);
     }
 
 
@@ -694,8 +692,8 @@ public class McpToolService {
 
 
     public static Map<String, Object> retryServerFailure(RunRetryBudget budget, McpCaller caller, String tool, String status) {
-        return retryFailure(budget, caller, tool, Map.of("code", "INTERNAL_ERROR", "status", status), "server_error",
-            "서버에서 도구 요청을 처리하지 못했다.", "잠시 기다렸다가 요청 번호를 포함한 모든 인자를 그대로 두고 같은 도구를 한 번만 다시 부른다");
+        return retryFailure(budget, caller, tool, Map.of("code", "INTERNAL_ERROR", "status", status), RetryFailure.SERVER_ERROR,
+            RetryFailure.SERVER_MESSAGE, RetryFailure.SERVER_NEXT);
     }
 
 

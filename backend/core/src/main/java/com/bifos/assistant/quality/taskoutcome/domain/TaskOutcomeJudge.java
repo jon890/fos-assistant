@@ -1,8 +1,12 @@
 package com.bifos.assistant.quality.taskoutcome.domain;
 
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
+import com.bifos.assistant.connector.offer.domain.type.PurchaseTaskStatus;
 import com.bifos.assistant.quality.taskoutcome.domain.type.TaskOutcomeKind;
 import java.time.Instant;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -22,13 +26,8 @@ public final class TaskOutcomeJudge {
     /** 판정 규칙 버전이다. 규칙을 바꾸면 올리고 화면은 같은 버전끼리만 센다. */
     public static final int VERSION = 2;
 
-    static final String PAYMENT = "PAYMENT";
-    static final String STUCK = "UNEXPECTED_PAGE";
-    static final String STOPPED = "STOPPED";
-    static final String SUCCEEDED = "SUCCEEDED";
-    static final String CONFIRMED = "PURCHASE_CONFIRMED";
-    static final String REJECTED = "REJECTED";
-    private static final Set<String> ENDED = Set.of("FAILED", REJECTED, "UNKNOWN", "EXPIRED", CONFIRMED);
+    private static final Set<PurchaseTaskStatus> ENDED = EnumSet.of(PurchaseTaskStatus.FAILED, PurchaseTaskStatus.REJECTED,
+        PurchaseTaskStatus.UNKNOWN, PurchaseTaskStatus.EXPIRED, PurchaseTaskStatus.PURCHASE_CONFIRMED);
 
 
     /**
@@ -38,9 +37,9 @@ public final class TaskOutcomeJudge {
      * 그만두기는 비서가 막혀 넘긴 경우 사람에게 넘김이고 그 밖에는 실패다. 승인 카드가 만료된 일도 실패다.
      */
     public static TaskOutcomeKind judge(TaskSignals signals) {
-        boolean stuck = STUCK.equals(signals.handoffNeed()) && signals.handoffNote();
-        if (PAYMENT.equals(signals.handoffNeed()) && STOPPED.equals(signals.handoffOutcome())
-            || REJECTED.equals(signals.status()) && signals.errorCode() == null || "purchase_stopped".equals(signals.errorCode())) {
+        boolean stuck = signals.handoffNeed() == HandoffNeed.UNEXPECTED_PAGE && signals.handoffNote();
+        if (signals.handoffNeed() == HandoffNeed.PAYMENT && signals.handoffOutcome() == HandoffOutcome.STOPPED
+            || signals.status() == PurchaseTaskStatus.REJECTED && signals.errorCode() == null || "purchase_stopped".equals(signals.errorCode())) {
             return TaskOutcomeKind.ABANDONED;
         }
         if (stuck) {
@@ -57,8 +56,9 @@ public final class TaskOutcomeJudge {
 
 
     /** 주문이 확인됐거나 수동 결제 넘기기에 닿았는가. */
-    public static boolean reachedPayment(String status, String handoffNeed) {
-        return CONFIRMED.equals(status) || SUCCEEDED.equals(status) && PAYMENT.equals(handoffNeed);
+    public static boolean reachedPayment(PurchaseTaskStatus status, HandoffNeed handoffNeed) {
+        return status == PurchaseTaskStatus.PURCHASE_CONFIRMED
+            || status == PurchaseTaskStatus.SUCCEEDED && handoffNeed == HandoffNeed.PAYMENT;
     }
 
 
@@ -67,7 +67,7 @@ public final class TaskOutcomeJudge {
      * 없으면 빈 값이고, 그때는 마지막 turn 뒤 24시간을 끝으로 본다.
      */
     public static Optional<Instant> endEvent(TaskSignals signals, Instant handoffClosedAt, Instant settledAt, Instant nextTaskStart) {
-        Instant closed = PAYMENT.equals(signals.handoffNeed()) || STUCK.equals(signals.handoffNeed()) ? handoffClosedAt : null;
+        Instant closed = signals.handoffNeed() == HandoffNeed.PAYMENT || signals.handoffNeed() == HandoffNeed.UNEXPECTED_PAGE ? handoffClosedAt : null;
         Instant ended = signals.status() != null && ENDED.contains(signals.status()) ? settledAt : null;
         return Stream.of(closed, ended, nextTaskStart).filter(Objects::nonNull).min(Comparator.naturalOrder());
     }

@@ -2,6 +2,7 @@ package com.bifos.assistant.orchestration.application;
 
 import com.bifos.assistant.orchestration.application.dto.RunInput;
 import com.bifos.assistant.orchestration.domain.RunningDelegation;
+import com.bifos.assistant.orchestration.domain.DelegationRootLocks;
 import com.bifos.assistant.orchestration.domain.Handoff;
 import com.bifos.assistant.orchestration.application.dto.DelegationResult;
 import com.bifos.assistant.orchestration.application.dto.DelegationStop;
@@ -32,7 +33,6 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -50,14 +50,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Slf4j
 public class AgentDelegationService {
-
-    /**
-     * 루트별 잠금의 수다. 루트 번호로 하나를 고른다.
-     *
-     * <p>다른 루트가 같은 잠금을 쓰면 줄을 한 번 더 설 뿐 판정은 틀리지 않는다. 루트마다 잠금을 만들어 두면 루트
-     * 수만큼 쌓이고, 다 쓴 잠금을 지우면 지우는 순간 다른 스레드가 옛 잠금을 쥐는 경합이 생긴다.
-     */
-    private static final int ROOT_LOCK_STRIPES = 64;
 
     /** {@code agent_stop} 이 CANCELLED 가 적히기를 기다리는 시간이다. 넘으면 RUNNING 을 돌려준다. */
     private static final Duration STOP_WAIT = Duration.ofSeconds(5);
@@ -79,10 +71,7 @@ public class AgentDelegationService {
     private final SubtaskExecutionRepository subtaskExecutions;
     private final UserExecutionLimiter limiter;
 
-    /**
-     * 같은 호출 확인과 자리 판정부터 실행 줄 저장까지 한 프로세스에서 루트별로 잠근다.
-     */
-    private final ReentrantLock[] rootLocks = new ReentrantLock[ROOT_LOCK_STRIPES];
+    private final DelegationRootLocks rootLocks = new DelegationRootLocks();
 
     private final DelegationRuns runs;
 
@@ -119,9 +108,6 @@ public class AgentDelegationService {
         this.limiter = limiter;
         this.delegateGuides = delegateGuides;
         this.runs = new DelegationRuns(children, turns, runtimes, events, checkGuard, agents);
-        for (int i = 0; i < ROOT_LOCK_STRIPES; i++) {
-            rootLocks[i] = new ReentrantLock();
-        }
     }
 
 
@@ -236,7 +222,7 @@ public class AgentDelegationService {
      * 전달 표시가 실패해도 자식은 멈추며 끝나기를 기다리지 않는다.
      */
     public void stopRunningChildrenOf(Long rootExecutionId) {
-        ReentrantLock lock = lockOf(rootExecutionId);
+        ReentrantLock lock = rootLocks.of(rootExecutionId);
         lock.lock();
         try {
             executions.findById(rootExecutionId).ifPresent(root -> limiter.underUserLock(root.userId(),
@@ -292,7 +278,7 @@ public class AgentDelegationService {
         }
         // 중지 표시는 루트 잠금 안에서 켠다. 맡기기가 같은 잠금 안에서 줄을 만들고 부모의 표시를 보므로, 그 사이 생긴 자식도 빠지지 않는다.
         List<Runnable> stops;
-        ReentrantLock lock = lockOf(top.treeRootId());
+        ReentrantLock lock = rootLocks.of(top.treeRootId());
         lock.lock();
         try {
             stops = DelegationRuns.runningUnder(top, executions.findByRootExecutionId(top.treeRootId())).stream()
@@ -369,10 +355,10 @@ public class AgentDelegationService {
         Long rootId = origin.treeRootId();
         long deadline = System.nanoTime() + settings.submitTimeout().toNanos();
         Handoff handoff;
-        ReentrantLock lock = lockOf(rootId);
+        ReentrantLock lock = rootLocks.of(rootId);
         // 잠금도 제출 대기 시간 안에서만 기다린다. 못 잡으면 스레드도 줄도 만들지 않아, 같은 키로 다시 불러도 새로 시작한다.
         // 한도에 닿은 것이 아니라 제한 시간이 지난 것이라 BUSY 가 아니라 SUBMIT_TIMEOUT 이다. 잠깐의 일이라 모델이 한 번 다시 맡길 수 있다.
-        if (!tryLock(lock, deadline)) {
+        if (!DelegationRootLocks.tryLock(lock, deadline)) {
             return rejected(Failure.SUBMIT_TIMEOUT, origin, "제한 시간 안에 루트 잠금을 잡지 못했다");
         }
         try {
@@ -503,22 +489,6 @@ public class AgentDelegationService {
                 .orElse(null);
         }
         return depth;
-    }
-
-
-    private ReentrantLock lockOf(Long rootId) {
-        return rootLocks[Math.floorMod(rootId.hashCode(), ROOT_LOCK_STRIPES)];
-    }
-
-
-    /** 마감 시각까지 잠금을 기다린다. 끊기면 잡지 못한 것과 같게 보고 끊긴 표시는 되살린다. */
-    private static boolean tryLock(ReentrantLock lock, long deadline) {
-        try {
-            return lock.tryLock(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
-        } catch (InterruptedException ex) {
-            Thread.currentThread().interrupt();
-            return false;
-        }
     }
 
 

@@ -76,7 +76,7 @@ export function SpecialistStart({
     return null;
   return (
     <div className="space-y-2" data-testid="specialist-start">
-      {/* 단추를 먼저 둔다. 도구 상태를 읽은 뒤 생기는 안내가 단추를 밀지 않게 하려는 것이다(rule-69). */}
+      {/* 단추를 먼저 둔다. 도구 상태를 읽은 뒤 생기는 안내가 단추를 밀지 않게 하려는 것이다(rule-61). */}
       {startUseCase ? (
         <Button
           size="sm"

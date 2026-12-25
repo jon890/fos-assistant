@@ -19,6 +19,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** 서버 비밀값을 KEK 로 감싸 쓰고 읽고 비우는지, 캐시가 옛 값을 남기지 않는지 확인한다. 검사용 KEK 파일을 쓴다. */
@@ -43,6 +44,9 @@ class DatabaseServerSecretsTest {
     @Autowired
     TransactionTemplate transactions;
 
+    @Autowired
+    JdbcTemplate jdbc;
+
 
     @Test
     @DisplayName("쓴 값은 줄에 암호문으로만 있고 읽으면 원문이 나오며 로그에는 이름과 사용자만 남는다")
@@ -62,6 +66,22 @@ class DatabaseServerSecretsTest {
         assertThat(output.getAll()).contains("server secret written name=probe_secret by=7")
             .doesNotContain(VALUE)
             .doesNotContain("plai");
+    }
+
+
+    @Test
+    @DisplayName("저장된 부가 값에서 글자만 읽고, 글자가 아닌 값과 읽을 수 없는 JSON 은 없는 것으로 본다")
+    void readsOnlyTextMeta() {
+        secrets.write("probe_meta", VALUE, Map.of("clientId", "client"), 1L);
+        assertThat(rows.findById("probe_meta").orElseThrow().metaJson()).isEqualTo("{\"clientId\":\"client\"}");
+
+        for (Map.Entry<String, Map<String, String>> stored : Map.of(
+            "{\"clientId\":\"client\",\"version\":3,\"empty\":null}", Map.of("clientId", "client"),
+            "[1]", Map.<String, String>of(),
+            "{broken", Map.<String, String>of()).entrySet()) {
+            jdbc.update("UPDATE server_secret SET meta_json = ? WHERE name = 'probe_meta'", stored.getKey());
+            assertThat(secrets.find("probe_meta").orElseThrow().meta()).as(stored.getKey()).isEqualTo(stored.getValue());
+        }
     }
 
 
