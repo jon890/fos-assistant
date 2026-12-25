@@ -413,13 +413,13 @@ public class ChatTurnRunner {
 
     /**
      * 사용자가 없을 때 돌아 바깥 서비스를 보기만 하는 turn 인가. 예약 작업의 지시는 사용자가 다시 시도해도 참이다. 그 지시에 적힌 쓰기는
-     * 카드로 제안한다. 로그인 뒤 이어 가는 답과 맡긴 일의 결과를 전하는 답은 처음 연 실행의 값을 물려받는다. 정한 값은 실행 줄에 적어 그 뒤의 실행이 읽는다.
+     * 카드로 제안한다. 로그인 뒤 이어 가는 답, 그만둔 뒤의 마무리 답, 맡긴 일의 결과를 전하는 답은 처음 연 실행의 값을 물려받는다. 정한 값은 실행 줄에 적어 그 뒤의 실행이 읽는다.
      */
     private boolean viewOnly(TurnIntent intent) {
         return switch (intent) {
             case TurnIntent.Fresh ignored -> false;
             case TurnIntent.RetryQuestion retry -> ofSchedule(retry.question());
-            case TurnIntent.StopReply ignored -> false;
+            case TurnIntent.StopReply reply -> origins.viewOnly(reply.originExecutionId());
             case TurnIntent.DelegationResults results -> results.viewOnly();
             case TurnIntent.LoginContinuation continuation -> origins.viewOnly(continuation.originExecutionId());
             case TurnIntent.Scheduled ignored -> true;

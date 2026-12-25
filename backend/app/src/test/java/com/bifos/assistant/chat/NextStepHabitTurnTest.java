@@ -436,6 +436,25 @@ class NextStepHabitTurnTest {
     }
 
 
+    @Test
+    @DisplayName("예약 작업이 띄운 카드를 그만둔 뒤의 마무리 답은 바깥 서비스를 보기만 하고, 사람 대화의 카드였으면 기준을 받지 않는다")
+    void stopReplyKeepsViewOnly() {
+        stub().willReturn(result("run", "completed", "로그인해 주세요"));
+
+        stopReply(scheduledTurn());
+        assertViewOnly(true);
+
+        stopReply(chat.send(dad, conversation.id(), "주문을 확인해 줘", "dad").executionId());
+        assertViewOnly(false);
+    }
+
+
+    private void stopReply(Long originExecutionId) {
+        assertThat(chat.runStopReply(dad, conversation.id(), null, "[가게] 그만할게요", originExecutionId, event -> {
+        })).as("마무리 답을 돌렸는지").isTrue();
+    }
+
+
     /** 마지막으로 보낸 지시문에 보기만 하는 기준이 드는지와, 그 실행 줄에 적힌 값이 같은지 본다. */
     private void assertViewOnly(boolean expected) {
         assertThat(lastInstructions().contains(UnattendedInstructions.SECTION)).as("지시문에 보기만 하는 기준이 드는지").isEqualTo(expected);
