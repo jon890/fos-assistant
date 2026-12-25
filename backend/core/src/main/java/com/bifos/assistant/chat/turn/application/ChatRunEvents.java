@@ -235,6 +235,7 @@ class ChatRunEvents {
         Consumer<RunEvent> receive = raw -> {
             // 브라우저 도구의 끝 사건에 서버가 본 사이트 이름만 둔다(agent-browser 「PR4 도구 줄의 사이트 이름」)
             RunEvent event = browserSites.withSite(pending.execution().id(), raw);
+            steers.observed(handle, event);
             synchronized (pending) {
                 if (!handle.cancelled().get() || !turns.isStopConfirmed(handle)) {
                     if (event.kind().terminal()) {
@@ -273,6 +274,7 @@ class ChatRunEvents {
                 synchronized (pending) {
                     executions.finishEventObservation(pending.execution(), terminalSeen.get());
                 }
+                steers.observationEnded(handle);
                 turns.detachStream(handle);
                 streamDone.complete(null);
             }
@@ -333,13 +335,9 @@ class ChatRunEvents {
 
 
     /**
-     * 화면으로 보낼 답 조각이다. 예약 작업의 답은 끝의 알림용 요약 줄을 저장할 때 떼므로 흘릴 때도 보내지 않는다(알림 스펙 DECISION25). 그 밖의 turn 은 받은
-     * 조각 그대로다.
+     * 화면으로 보낼 답 조각이다. 답 끝의 알림용 요약 줄은 저장할 때 떼므로 흘릴 때도 보내지 않는다(알림 스펙 DECISION25).
      */
-    private static String visibleDelta(PendingTurn pending, String before, String text) {
-        if (!(pending.intent() instanceof TurnIntent.Scheduled)) {
-            return text;
-        }
+    private static String visibleDelta(PendingTurn pending, String before) {
         String sent = NoticeSummary.visibleWhileStreaming(before);
         String visible = NoticeSummary.visibleWhileStreaming(pending.streamed().toString());
         return visible.startsWith(sent) ? visible.substring(sent.length()) : "";
@@ -357,7 +355,7 @@ class ChatRunEvents {
                 String before = pending.streamed().toString();
                 pending.streamed().append(event.text());
                 // 살펴보기의 답은 결과 블록의 JSON 이 섞인 글이라 흘리지 않는다. 검사해 그린 글만 남긴다.
-                String delta = check == null ? visibleDelta(pending, before, event.text()) : "";
+                String delta = check == null ? visibleDelta(pending, before) : "";
                 if (!delta.isEmpty()) {
                     onEvent.accept(ChatEvent.delta(delta));
                     if (!delta.isBlank()) {
@@ -370,13 +368,17 @@ class ChatRunEvents {
                 int length = Boolean.TRUE.equals(event.alreadyStreamed()) && event.streamedPrefixLength() != null
                     ? event.streamedPrefixLength() : 0;
                 // 파서가 직전 구간의 출처를 확인한 경우만 중지 시 저장하는 답에서 뺀다.
+                // 화면은 받은 글에서 지우므로, 보내지 않은 요약 줄을 뺀 길이를 알린다.
+                int shown = 0;
                 if (length > 0 && length <= pending.streamed().length()) {
+                    int before = NoticeSummary.visibleWhileStreaming(pending.streamed().toString()).length();
                     pending.streamed().setLength(pending.streamed().length() - length);
+                    shown = before - NoticeSummary.visibleWhileStreaming(pending.streamed().toString()).length();
                 } else {
                     length = 0;
                 }
                 if (check == null && (length > 0 || (event.text() != null && !event.text().isBlank()))) {
-                    onEvent.accept(ChatEvent.interim(event.text(), event.alreadyStreamed(), length, event.interimId()));
+                    onEvent.accept(ChatEvent.interim(event.text(), event.alreadyStreamed(), shown, event.interimId()));
                     responseTimes.shown(pending);
                 }
                 // 흐른 답 글이 모두 안내로 옮겨졌으면 첫 글자는 다음 답 조각에서 다시 잡는다(응답 시간 추이 설계)

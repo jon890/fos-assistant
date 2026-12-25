@@ -205,7 +205,7 @@ public sealed interface TurnIntent {
      * @param memoryReadOnly 전하는 결과 가운데 질문을 올려 따로 돈 일의 것이 있다. 이 답은 기억을 읽기만 한다
      * @param fromUnattendedWork 전하는 결과 가운데 사람이 시작하지 않은 일에서 나온 것이 있다. 다시 전하는 답도 원래 출처대로 정하고, 이 답이 습관 문서와
      * 「이어서 할 일」 절을 받는지, 질문을 올린 일의 결과 답이 예약 작업의 지시를 받는지에만 쓴다
-     * @param viewOnly 전하는 결과 가운데 바깥 서비스를 보기만 하는 실행에서 나온 것이 있다. 이 답도 보기만 한다. 사용자가 단추로 다시 전하면 거짓이다
+     * @param viewOnly 전하는 결과 가운데 바깥 서비스를 보기만 하는 실행에서 나온 것이 있다. 이 답도, 사용자가 단추로 다시 전하는 답도 보기만 한다
      * @param evaluation 전하는 결과가 모두 품질 평가의 실행에서 나왔다. 다시 전하는 답도 같다
      * @param checkSpot 먼저 살펴보기의 점검 자리에서 도는 turn 이다. 지시에 {@link #CHECK_SPOT_RULE} 이 든다
      */

@@ -186,7 +186,7 @@ export function LoginCard({
     );
 
   // 카드에서 누른 뒤와 서버가 누른 일을 하는 동안(WORKING)은 칸을 치우고 누른 종류의 글 한 줄만 보인다. 누를 단추가 없다(스펙 REQ37)
-  // 응답을 기다리는 동안 칸 단계가 그대로면 휴대폰 입력창을 숨긴 채 남겨 응답 뒤 칸으로 돌아와도 새로 만들지 않는다(rule-69)
+  // 응답을 기다리는 동안 칸 단계가 그대로면 휴대폰 입력창을 숨긴 채 남겨 응답 뒤 칸으로 돌아와도 새로 만들지 않는다(rule-61)
   const sheetView = sheet.typing ? (
     <LoginSheet
       open={sheet.open}

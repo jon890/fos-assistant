@@ -246,7 +246,7 @@ test("줄 안의 질문 카드는 왜 묻는지와 미리 고른 권장, 이유,
       }),
     ]),
   ];
-  // 답마다 곧 다시 읽어, 카드를 다시 읽어도 고른 값과 직접 입력이 남는지 본다(rule-69).
+  // 답마다 곧 다시 읽어, 카드를 다시 읽어도 고른 값과 직접 입력이 남는지 본다(rule-61).
   const reads = await routeTasks(page, conversationId, () => cards, true);
   const calls = await routeAnswer(page, conversationId, () => ({
     status: 200,

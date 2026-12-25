@@ -50,6 +50,47 @@ class NoticeSummaryTest {
 
 
     @Test
+    @DisplayName("공백뿐인 끝 줄은 다음 조각까지 보류해, 들여쓴 표지 줄의 앞 공백이 화면에 남거나 두 번 가지 않는다")
+    void streamHoldsBlankTail() {
+        assertThat(NoticeSummary.visibleWhileStreaming("답\n  ")).isEqualTo("답\n");
+        assertThat(NoticeSummary.visibleWhileStreaming("답\n  <notice>요약</notice>\n")).isEqualTo("답\n");
+        assertThat(NoticeSummary.visibleWhileStreaming("답\n  글")).isEqualTo("답\n  글");
+    }
+
+
+    @Test
+    @DisplayName("표지 줄이 여럿이면 모두 떼고 마지막 줄을 요약으로 쓴다")
+    void splitsEveryMarkerLine() {
+        assertThat(NoticeSummary.split("첫 일\n\n<notice>공고 1건</notice>\n\n둘째 일\n<notice>회의 2건</notice>"))
+            .isEqualTo(new NoticeSummary("첫 일\n\n둘째 일", "회의 2건"));
+    }
+
+
+    @Test
+    @DisplayName("끝난 답이 요약 줄뿐이거나 첨부 파일 표지와 요약 줄뿐이면 표지만 벗긴 글을 자르지 않고 답으로 남긴다")
+    void finishedAnswerKeepsUnwrappedNoticeWhenNothingElseIsVisible() {
+        String longLine = "가".repeat(NoticeSummary.MAX_LENGTH + 20);
+
+        assertThat(NoticeSummary.ofFinished("<notice> 문서 1건 </notice>")).isEqualTo(new NoticeSummary("문서 1건", "문서 1건"));
+        assertThat(NoticeSummary.ofFinished("MEDIA:/tmp/report.docx\n\n<notice>문서 1건</notice>"))
+            .isEqualTo(new NoticeSummary("MEDIA:/tmp/report.docx\n\n문서 1건", "문서 1건"));
+        assertThat(NoticeSummary.ofFinished("<notice>" + longLine + "</notice>").text()).isEqualTo(longLine);
+    }
+
+
+    @Test
+    @DisplayName("끝난 답에 보일 글이 있거나 표지가 비었으면 요약 줄을 떼기만 하고, 코드 블록 안의 예시는 남긴다")
+    void finishedAnswerOtherwiseSplits() {
+        String example = "```\n<notice>예시</notice>\n```";
+
+        assertThat(NoticeSummary.ofFinished("답\n<notice>요약</notice>")).isEqualTo(new NoticeSummary("답", "요약"));
+        assertThat(NoticeSummary.ofFinished("<notice> </notice>")).isEqualTo(new NoticeSummary("", null));
+        assertThat(NoticeSummary.ofFinished(example)).isEqualTo(new NoticeSummary(example, null));
+        assertThat(NoticeSummary.ofFinished(null)).isEqualTo(new NoticeSummary("", null));
+    }
+
+
+    @Test
     @DisplayName("표지만 있는 답은 빈 답과 요약이 되고, 빈 표지는 요약이 없다")
     void markerOnlyAndBlankMarker() {
         assertThat(NoticeSummary.split("<notice>회의 2건</notice>")).isEqualTo(new NoticeSummary("", "회의 2건"));

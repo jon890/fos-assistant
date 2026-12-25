@@ -53,11 +53,26 @@ const READING: ReadonlySet<Operation> = new Set([
   "screen.read",
   "screen.screenshot",
 ]);
+/** 탭에 새 화면을 여는 동작이다. 주소로 연 앞 이동을 기다리지 않고 바꾼다. */
+const REPLACING: ReadonlySet<Operation> = new Set([
+  "screen.navigate",
+  "screen.blank",
+]);
+/** 비서가 지금 화면을 쓰는 동작이다. 사람이 주소로 연 이동의 응답을 기다리다가 오지 않으면 끊고 앞 화면을 쓴다. */
+const USING: ReadonlySet<Operation> = new Set([
+  "screen.read",
+  "screen.screenshot",
+  "screen.act",
+  "screen.entry",
+]);
 /** 마감 이만큼 전에 다른 탭의 창에 막혔는지 본다. 창 때문이면 시간 초과 대신 창을 알릴 시간이다. */
 const JUDGE_MARGIN_MS = 500;
 const NO_DIALOGS: OpenDialogs = {
   current: () => undefined,
   moving: () => false,
+  waiting: () => undefined,
+  sending: () => false,
+  stopped: () => {},
   watch: () => () => {},
   dismiss: () => Promise.resolve(false),
   reply: () => Promise.resolve(false),
@@ -187,8 +202,28 @@ export class ScreenService {
       const abort = () => expired.reject(new DeadlineExceeded());
       if (RENDERER.has(op))
         signal.addEventListener("abort", abort, { once: true });
+      // 동작을 시작할 때 탭이 이미 응답을 기다리던 이동이다. 그 이동이 그대로면 렌더러가 답하지 않아 아무것도 하지 못한 것이다
+      let before: { tabId: string; id: number } | undefined;
+      const waiting = () =>
+        before && this.dialogs.waiting(before.tabId) === before.id
+          ? new ScreenFailure("page_waiting", { tabId: before.tabId })
+          : undefined;
+      // 하지 않았다고 답할 수 있는 것은 화면에 아무것도 보내지 않은 동안뿐이다. 맡긴 구매는 그 답을 믿고 결제를 다시 준비한다.
+      // 그렇게 답한 뒤에는 화면이 풀려도 보내지 않는다
+      let refused = false;
+      const begin = () => {
+        if (refused) throw new DeadlineExceeded();
+        before = undefined;
+      };
       const judging = setTimeout(
-        () => dialogs.judge(),
+        () => {
+          dialogs.judge();
+          const failure = waiting();
+          if (failure) {
+            refused = true;
+            expired.reject(failure);
+          }
+        },
         until - this.clock() - JUDGE_MARGIN_MS,
       );
       try {
@@ -200,6 +235,11 @@ export class ScreenService {
           inspected,
           () => until - this.clock(),
           dialogs,
+          (tabId) => {
+            const id = this.dialogs.waiting(tabId);
+            if (id) before = { tabId, id };
+          },
+          begin,
         );
         void work.catch(() => {});
         const result = await Promise.race([work, expired.promise]);
@@ -208,7 +248,10 @@ export class ScreenService {
         await dialogs.settle();
         return { ...result, ...dialogs.report() };
       } catch (error) {
-        throw await dialogs.explain(error);
+        const silent =
+          error instanceof DeadlineExceeded ||
+          (error instanceof ScreenFailure && error.code === "page_changed");
+        throw await dialogs.explain((silent && waiting()) || error);
       } finally {
         clearTimeout(judging);
         signal.removeEventListener("abort", abort);
@@ -236,6 +279,8 @@ export class ScreenService {
     inspected: ((url: string) => void) | undefined,
     remaining: () => number,
     dialogs: DialogGuard,
+    using: (tabId: string) => void,
+    begin: () => void,
   ): Promise<Record<string, unknown>> {
     const windows = this.windows;
     if (op === "screen.act" || op === "screen.entry") {
@@ -249,8 +294,29 @@ export class ScreenService {
       if (this.taken(body.actId) && op === "screen.act")
         return { tabId: body.tabId, done: 0, stopped: "taken", steps: [] };
     }
-    const snapshot = await windows.snapshot(signal, caller !== "screen");
+    let snapshot = await windows.snapshot(signal, caller !== "screen");
     const id = snapshot.currentTabId;
+    const uses = USING.has(op) && caller !== "screen";
+    if (id && (REPLACING.has(op) || uses)) {
+      const waited = await windows.openings.clear(
+        id,
+        signal,
+        (elapsed) =>
+          uses
+            ? // 남은 마감의 반은 앞 화면을 쓰는 데 남긴다
+              Math.min(STEP_TIMEOUT_MS - elapsed, remaining() / 2)
+            : 0,
+        () => isString(body.actId) && this.taken(body.actId),
+      );
+      // 기다리는 동안 목록의 주소는 아직 열리지 않은 주소다
+      if (waited) {
+        snapshot = await windows.snapshot(signal, true);
+        if (snapshot.currentTabId !== id)
+          throw new ScreenFailure("page_changed");
+      }
+      if (caller !== "screen" && (!isString(body.tabId) || body.tabId === id))
+        using(id);
+    }
     const page = snapshot.tabs.find((tab) => tab.id === id);
     signal.throwIfAborted();
     // 서로 연 창들은 렌더러를 함께 쓸 수 있어 다른 창의 확인 창도 이 탭의 답을 막는다
@@ -294,9 +360,35 @@ export class ScreenService {
     };
     // 창에 멈춘 이동은 답하면 이어지므로 끊지 않는다. 다른 탭의 창은 판단한 뒤에야 남긴 창이 되는데, 이동의 기다림이
     // 마감 직전의 판단보다 먼저 끝날 수 있어 여기서 먼저 판단한다. 판단은 이미 아는 값만 보고 기다리지 않는다
-    const waiting = () => {
+    // 앞 화면의 제출도 함께 끊기므로 그 응답을 기다리면 끊지 않는다
+    const kept = (tabId: string) => {
       dialogs.judge();
-      return dialogs.left !== undefined;
+      return dialogs.left !== undefined || this.dialogs.sending(tabId);
+    };
+    // 제출 때문에 끊지 않고 남긴 이동은 계속 지켜보아, 제출의 응답이 온 뒤의 차례가 끊게 한다(openings.clear).
+    // 지켜볼 연결을 열지 못해도 이동은 한다
+    const go = async <T>(
+      tabId: string,
+      session: Parameters<typeof cutStalled>[0],
+      signal: AbortSignal,
+      url: string,
+      open: () => Promise<T>,
+    ): Promise<T> => {
+      const opening = await windows.openings
+        .watch(tabId, url)
+        .catch(() => undefined);
+      let left = false;
+      try {
+        return await cutStalled(
+          session,
+          signal,
+          () => (left = kept(tabId)),
+          open,
+          () => this.dialogs.stopped(tabId),
+        );
+      } finally {
+        if (!left || !opening?.waiting) opening?.end();
+      }
     };
     // 목록에 주소가 적히기를 짧게 기다려 실제 주소로 판정한다. 끝내 비어 있으면 빈 채로 돌려주어 빈 화면처럼 blocked_site 로 끝난다.
     // Control Plane 은 그 code 에서만 빈 화면인지 묻고 주소를 열라고 안내한다. 그사이 탭이 닫히면 화면이 바뀐 것이다
@@ -578,9 +670,21 @@ export class ScreenService {
             navigateDocument(
               {
                 goto: (...args) =>
-                  cutStalled(selected.session, signal, waiting, () =>
-                    selected.page.goto(...args),
-                  ),
+                  go(tab.id, selected.session, signal, args[0], () => {
+                    begin();
+                    return selected.page.goto(...args);
+                  }).catch((error: Error) => {
+                    // 앞 화면의 제출 때문에 끊지 않고 남긴 이동은 뒤에 열릴 수 있다. 접속하지 못한 주소로 답하면 다시 열지 못하게 막힌다
+                    if (
+                      error.name === "TimeoutError" &&
+                      !dialogs.left &&
+                      this.dialogs.sending(tab.id)
+                    )
+                      throw new ScreenFailure("page_waiting", {
+                        tabId: tab.id,
+                      });
+                    throw error;
+                  }),
               },
               body.url,
               Math.max(
@@ -697,10 +801,11 @@ export class ScreenService {
                 body.purchaseAssigned === true ? null : siteRules,
               ),
               () => ended.aborted,
+              begin,
             );
             const goto = driver.goto;
             driver.goto = (url, timeout) =>
-              cutStalled(session, ended, waiting, () => goto(url, timeout));
+              go(id, session, ended, url, () => goto(url, timeout));
             if (
               act?.steps.some(
                 (step) => step.effect && step.effect !== "approved",

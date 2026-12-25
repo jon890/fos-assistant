@@ -256,7 +256,7 @@ test("진행 중 카드가 화면 안에 있으면 첫 그림부터 띠가 한 �
   const conversationId = await longConversation(page);
   let cards: unknown[] = [work(1, 80, "RUNNING", { title: "구매 준비" })];
   await routeTasks(page, conversationId, () => cards);
-  // 띠가 문서에 한 번이라도 들어오면 적는다. 그렸다 지우는 것도 대화 영역을 밀기 때문이다(rule-69).
+  // 띠가 문서에 한 번이라도 들어오면 적는다. 그렸다 지우는 것도 대화 영역을 밀기 때문이다(rule-61).
   await page.addInitScript(() => {
     const flag = window as unknown as { stripSeen?: number };
     flag.stripSeen = 0;

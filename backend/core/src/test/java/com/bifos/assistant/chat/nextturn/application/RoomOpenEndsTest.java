@@ -33,7 +33,7 @@ class RoomOpenEndsTest {
     private final RoomCards cards = mock(RoomCards.class);
     private final Conversation room = mock(Conversation.class);
     private final RoomOpenEnds openEnds = new RoomOpenEnds(
-        mock(ChatMessageRepository.class), mock(ConversationSessionExecutions.class), roomContext, held, asks, List.of(cards));
+        mock(ChatMessageRepository.class), mock(ConversationSessionExecutions.class), roomContext, List.of(held), asks, List.of(cards));
 
 
     @BeforeEach
