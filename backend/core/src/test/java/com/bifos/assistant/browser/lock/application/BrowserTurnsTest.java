@@ -1051,6 +1051,26 @@ class BrowserTurnsTest {
     }
 
 
+    @Test
+    @DisplayName("가져갔던 일이 돌려준 뒤에도 로그인 카드의 사람 차지에 막히면 멈추지 않고 기다리고, 그 차지가 끝나면 다른 일보다 먼저 받는다")
+    void takenSeatWaitsForCardAfterGiveBack() {
+        turns.request(USER, "subtask:4", 5L, true);
+        human.set(Optional.of(taken()));
+        seats.takenOver(USER);
+        assertThat(turns.request(USER, "subtask:4", 5L, true).reason()).isEqualTo(BrowserTurnReason.TAKEN);
+
+        human.set(Optional.of(card()));
+        turns.request(USER, "turn:9", 6L, false);
+        assertThat(turns.request(USER, "subtask:4", 5L, true)).isEqualTo(BrowserTurnAnswer.refused(BrowserTurnReason.HUMAN, 0));
+        assertThat(turns.blocked(USER, "subtask:4")).as("실행이 끝나면 브라우저 대기로 간다").isTrue();
+
+        human.set(Optional.of(HumanCharge.NOBODY));
+        turns.refresh(USER);
+        assertThat(turns.holder(USER)).contains("subtask:4");
+        assertThat(turns.request(USER, "subtask:4", 5L, true).granted()).isTrue();
+    }
+
+
     private HumanCharge taken() {
         return new HumanCharge(true, false, clock.instant().minusSeconds(600), clock.instant(), null);
     }

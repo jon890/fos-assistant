@@ -2,6 +2,9 @@ package com.bifos.assistant.connector.browserlock;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doReturn;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.CostMode;
@@ -39,7 +42,10 @@ import com.bifos.assistant.connector.handoff.application.HandoffButtons;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseView;
+import com.bifos.assistant.connector.workloop.application.LoginCardExpirySweep;
 import com.bifos.assistant.mcp.McpCallSigner;
+import com.bifos.assistant.browser.application.BrowserLeftTabs;
+import com.bifos.assistant.browser.login.application.LoginScreens;
 import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
@@ -58,6 +64,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -126,6 +133,15 @@ class BrowserGiveBackFlowTest {
 
     @Autowired
     BrowserTurnRequests turnRequests;
+
+    @Autowired
+    LoginCardExpirySweep expiry;
+
+    @Autowired
+    BrowserLeftTabs leftTabs;
+
+    @Autowired
+    LoginScreens loginScreens;
 
     private AppUser owner;
     private Agent agent;
@@ -427,6 +443,54 @@ class BrowserGiveBackFlowTest {
         assertThat(waiting.granted()).as("다른 대화의 일은 맡아 둔 차례 뒤에서 기다린다").isFalse();
         assertThat(waiting.reason()).isEqualTo(BrowserTurnReason.OTHER);
         assertThat(turnRequests.request(resumed).granted()).as("같은 대화의 이어 가는 답이 맡아 둔 차례를 받는다").isTrue();
+    }
+
+
+    @Test
+    @DisplayName("오래된 로그인 카드가 열린 채 화면을 만지고 로그인하지 않은 채 돌려주면, 카드는 열어 두고 멈춘 답이 기다리지 않고 바로 차례를 받는다")
+    void openLoginCardDoesNotBlockGivenBackAnswer() {
+        clock.set(now);
+        AgentExecution stopped = McpCallSigner.running(executions, agents, owner.id(), conversation.id(), PROFILE, "fos-" + UUID.randomUUID());
+        assertThat(turnRequests.request(stopped).granted()).isTrue();
+        // 카드를 띄운 일의 차례를 같은 대화가 이어받으면 화면의 기준 시각이 카드보다 앞이라 그 카드를 계속 센다
+        jdbc.update("UPDATE user_browser SET screen_passed_at = ? WHERE id = ?", Timestamp.from(now.minus(Duration.ofMinutes(30))), browserId);
+        UUID login = openLogin(conversation);
+        assertThat(turnRequests.request(stopped).granted()).as("오래된 카드는 사람 차지가 아니다").isTrue();
+
+        handovers.takeOver(owner.id(), conversation.publicId().toString());
+        assertThat(turnRequests.request(stopped).reason()).isEqualTo(BrowserTurnReason.TAKEN);
+        owners.humanInput(owner.id());
+        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", stopped.id());
+        handovers.giveBack(owner.id(), null);
+
+        assertThat(outcomeOf(login)).as("로그인 카드는 열어 둔다").isNull();
+        assertThat(owners.refreshed(owner.id())).isNotEqualTo(BrowserOwner.HUMAN);
+        AgentExecution resumed = McpCallSigner.running(executions, agents, owner.id(), conversation.id(), PROFILE, "fos-" + UUID.randomUUID());
+        assertThat(turnRequests.request(resumed).granted()).isTrue();
+        expiry.scheduledSweep();
+        assertThat(outcomeOf(login)).as("돌려줬다고 바로 만료되지 않는다").isNull();
+        clock.advance(Duration.ofMinutes(11));
+        expiry.scheduledSweep();
+        assertThat(outcomeOf(login)).as("마지막 입력에서 10분이 지나면 만료된다").isNotNull();
+    }
+
+
+    /** 띄운 지 10분이 지났고 비서가 보던 화면이 남은 로그인 카드다. 값 칸을 보이지 않아 화면으로 마침을 확인해야 하고, 확인하지 못해 열린 채 남는다. */
+    private UUID openLogin(Conversation where) {
+        AgentExecution run = executions.save(AgentExecution.builder()
+            .userId(owner.id())
+            .conversationId(where.id())
+            .agentId(agent.id())
+            .profileName(PROFILE)
+            .costMode(CostMode.SUBSCRIPTION)
+            .status(ExecutionStatus.SUCCEEDED)
+            .timing(now.minus(Duration.ofMinutes(20)), now.minus(Duration.ofMinutes(12)))
+            .build());
+        UUID login = card("LOGIN", now.minus(Duration.ofMinutes(12)), run, where);
+        jdbc.update("UPDATE connector_action SET handoff_tab = 'TAB1' WHERE public_id = ?", (Object)bytes(login));
+        doReturn(false).when(leftTabs).gone(any(), anyString(), any());
+        doReturn(Optional.empty()).when(loginScreens).digest(any(), anyString());
+        return login;
     }
 
 

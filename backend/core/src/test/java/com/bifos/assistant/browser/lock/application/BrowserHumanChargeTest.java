@@ -131,6 +131,28 @@ class BrowserHumanChargeTest {
     }
 
 
+    @Test
+    @DisplayName("돌려주면 그때까지의 화면 입력으로는 로그인 카드가 다시 사람 차지가 되지 않고 카드 기한에 쓸 시각만 남으며, 그 뒤의 새 입력은 지우지 않는다")
+    void forgetsInputOnGiveBack() {
+        charge = new BrowserHumanCharge(browsers, (userId, since, activeAt) -> activeAt != null, userId -> false, mock(BrowserHumanHold.class), clock);
+        store(browser(true));
+        charge.refresh(USER);
+        charge.humanInput(USER);
+        Instant seen = clock.instant();
+        store(browser(false));
+        assertThat(charge.read(USER).human()).as("앞의 입력 때문에 로그인 카드가 사람 차지다").isTrue();
+
+        clock.advance(Duration.ofSeconds(1));
+        charge.humanInput(USER);
+        charge.forgetInput(USER, seen);
+        assertThat(charge.lastKnown(USER)).as("돌려준 뒤에 들어온 입력은 남는다").map(HumanCharge::human).contains(true);
+
+        charge.forgetInput(USER, clock.instant());
+        assertThat(charge.lastKnown(USER)).map(HumanCharge::human).contains(false);
+        assertThat(charge.givenBackInputAt(USER)).isEqualTo(clock.instant());
+    }
+
+
     private void store(UserBrowser browser) {
         // 이미 답을 정한 자리를 다시 정할 때 앞의 답이 돌지 않게 doReturn 을 쓴다
         doReturn(Optional.of(browser)).when(browsers).findByUserId(USER);

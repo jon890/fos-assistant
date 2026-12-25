@@ -42,6 +42,8 @@ public class BrowserHumanCharge {
     private final Map<Long, Judged> last = new ConcurrentHashMap<>();
     /** 사람 차지 동안 원격 화면에 마지막으로 입력한 시각이다. 로그인 카드의 10분을 이 시각부터도 센다. */
     private final Map<Long, Instant> humanInputs = new ConcurrentHashMap<>();
+    /** 돌려주기 전에 원격 화면에 마지막으로 입력한 시각이다. 사람 차지는 만들지 않고 열어 둔 로그인 카드의 기한만 센다. */
+    private final Map<Long, Instant> givenBackInputs = new ConcurrentHashMap<>();
 
 
     /** 지금 사람이 브라우저를 쥐었는가. DB 를 읽는다. 읽지 못하면 런타임 예외다. 중계와 Control Plane 브라우저 도구의 거절이 쓴다. */
@@ -96,6 +98,25 @@ public class BrowserHumanCharge {
     /** 사람 차지 동안 원격 화면에 입력했다. */
     public void humanInput(Long userId) {
         humanInputs.put(userId, clock.instant());
+    }
+
+
+    /**
+     * 사람이 돌려줬다. 돌려줄 때 본 마지막 입력({@code seen})을 잊고 다시 판정한다. 가져온 동안 화면을 만진 것이 오래된 로그인 카드를 다시 10분 동안 사람 차지로
+     * 만들지 않게 한다. 그 뒤에 들어온 입력과 카드 자체의 10분은 그대로 남는다.
+     */
+    public void forgetInput(Long userId, Instant seen) {
+        if (seen != null) {
+            givenBackInputs.put(userId, seen);
+            humanInputs.remove(userId, seen);
+            refresh(userId);
+        }
+    }
+
+
+    /** 돌려주기 전의 마지막 입력 시각이다. 없으면 null 이다. 돌려줬다고 열어 둔 로그인 카드가 바로 만료되지 않게 카드의 기한이 쓴다. */
+    public Instant givenBackInputAt(Long userId) {
+        return givenBackInputs.get(userId);
     }
 
 
