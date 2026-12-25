@@ -238,6 +238,18 @@ test(
             `가 상품 ${long}`,
             `나 상품 ${long}`,
           ],
+          // 이름과 단추 사이에 항목마다 같은 글이 있다
+          [
+            `<p id="name"></p><p>${long}</p><p>무료배송</p>${button}`,
+            "가 상품",
+            "나 상품",
+          ],
+          // 옆 글이 비교할 수 있는 길이를 넘고 반대쪽에 항목마다 같은 글이 있다
+          [
+            `<p id="name"></p>${button}<p>공유하기</p>`,
+            `가 상품 ${long.repeat(12)}`,
+            `나 상품 ${long.repeat(12)}`,
+          ],
         ] as const) {
           await show(`<div id="ad"></div><div>${card}</div>`);
           const fill = (value: string) =>

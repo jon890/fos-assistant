@@ -85,26 +85,22 @@ export const pageAround = ({ command, parts, text, traits }) => {
         dom.content(node).length <= MAX_RAW &&
         textOf(node).length <= MAX_AROUND,
     );
-    /** 요소를 담은 항목의 글이다. 더 큰 부모의 글이 길면 그 안의 바로 앞뒤 글까지 본다. 견줄 글이 없으면 null 이다. */
+    /**
+     * 요소를 담은 항목의 글이다. 짧은 부모에 단추의 글뿐이면 바로 위 긴 부모의 글 전체를 본다. 견줄 글이 없거나 너무 길면
+     * null 이다. 짧은 부모에 항목마다 같은 글만 있고 이름이 더 바깥에 있으면 다른 항목인지 알지 못한다.
+     */
     const aroundText = (el) => {
       const own = textOf(el);
       const around = [];
-      let top = el;
       let node = dom.parent(el);
       for (let depth = 0; node && depth < 5 && small(node); depth++) {
         around.push(textOf(node));
-        top = node;
         node = dom.parent(node);
       }
-      if (node && !small(node))
-        for (const side of sides) {
-          const sibling = beside(top, side);
-          if (sibling && dom.content(sibling).length <= MAX_RAW)
-            around.push(textOf(sibling));
-        }
-      return around.some((value) => value && value !== own)
-        ? around.join("\n")
-        : null;
+      const told = () => around.some((value) => value && value !== own);
+      if (!told() && node && dom.content(node).length <= MAX_RAW)
+        around.push(textOf(node));
+      return told() ? around.join("\n") : null;
     };
     /** 긴 글을 요소마다 들고 있지 않게 지문만 남긴다. */
     const printOf = (value) => {
