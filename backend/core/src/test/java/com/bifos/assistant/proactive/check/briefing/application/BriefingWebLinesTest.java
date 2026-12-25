@@ -1,7 +1,7 @@
-package com.bifos.assistant.proactive.check.application;
+package com.bifos.assistant.proactive.check.briefing.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import com.bifos.assistant.proactive.check.application.BriefingAnswerLines.Applied;
+import com.bifos.assistant.proactive.check.briefing.application.BriefingAnswerLines.Applied;
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext.Stop;
 import com.bifos.assistant.proactive.check.domain.BriefingWebLines.End;
 import com.bifos.assistant.proactive.check.domain.BriefingWebLines.Login;

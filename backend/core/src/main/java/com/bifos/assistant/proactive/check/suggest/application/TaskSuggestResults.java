@@ -1,4 +1,4 @@
-package com.bifos.assistant.proactive.check.application;
+package com.bifos.assistant.proactive.check.suggest.application;
 
 import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.crypto.domain.TextCipher;

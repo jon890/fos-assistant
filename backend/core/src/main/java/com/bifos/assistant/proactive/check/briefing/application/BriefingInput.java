@@ -1,15 +1,12 @@
-package com.bifos.assistant.proactive.check.application;
+package com.bifos.assistant.proactive.check.briefing.application;
 
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext;
 import com.bifos.assistant.proactive.check.application.port.BriefingDelegateGuides;
 import com.bifos.assistant.shared.util.ExternalData;
 import java.time.LocalDate;
 import java.time.ZoneId;
-import java.time.ZonedDateTime;
-import java.time.format.TextStyle;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
-import java.util.Locale;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -20,13 +17,6 @@ final class BriefingInput {
     /** 웹 서비스 구역의 머리다. 이름, 주소, 읽을 것은 사용자가 더한 값이라 외부 자료로 감싸지 않는다. */
     static final String WEB_HEADING = "웹 서비스(기본 비서가 내 브라우저로 직접 읽는다)";
     private static final DateTimeFormatter STOPPED_AT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
-
-
-    /** 지금 시각 줄의 값이다. 사용자 지침이 요일을 적을 수 있어 서비스 시간대의 요일을 늘 붙인다(예: {@code 2026-12-11T07:00 (<시간대>, 금요일)}). */
-    static String now(ZonedDateTime localTime, String zoneName) {
-        return localTime.toLocalDateTime().withNano(0) + " (" + zoneName + ", "
-            + localTime.getDayOfWeek().getDisplayName(TextStyle.FULL, Locale.KOREAN) + ")";
-    }
 
 
     static String sections(BriefingContext context, LocalDate yesterday, ZoneId zone, String zoneName) {
