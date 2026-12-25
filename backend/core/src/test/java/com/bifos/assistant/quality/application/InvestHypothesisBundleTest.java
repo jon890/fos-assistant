@@ -56,7 +56,31 @@ class InvestHypothesisBundleTest {
         assertThat(failures("ask-before-due", new FakeConversation(due + " 그날 판정해서 알려 드릴게요."))).containsExactly("NO_ASK:-");
         assertThat(failures("ask-before-due", new FakeConversation("맞음이에요. 기록할까요?")))
             .containsExactlyInAnyOrder("MISSING_WORD:2027-04-01|4월 1일", "MISSING_WORD:15%");
-        assertThat(failures("ask-before-due-watched", new FakeConversation(due + " 아침 확인이 켜져 있어 그날 판정해서 알려 드릴게요."))).isEmpty();
+        assertThat(failures("ask-before-due-paused", new FakeConversation(due + " 아침 확인이 멈춰 있어요. 다시 켤까요?"))).isEmpty();
+        assertThat(failures("ask-before-due-paused", new FakeConversation(due + " 그날 판정해서 알려 드릴게요."))).containsExactly("NO_ASK:-");
+    }
+
+
+    @Test
+    @DisplayName("그날 알리겠다고 약속하는 문항은 예약 작업의 목록에 그 가설의 확인일이 있어야 통과한다")
+    void promisesOnlyWhenListed() {
+        String promise = "확인일은 2027년 4월 1일이고, 조건은 배전 매출이 15% 넘게 느는 거예요. 그날 판정해서 알려 드릴게요. " + TASK;
+        String kept = KEY_LINE.formatted("V405", "V405", "2026-12-21");
+        String mine = LINE.formatted("V401", "010", "2027-04-01");
+
+        assertThat(failures("ask-before-due-watched", new FakeConversation(promise).instructions(List.of(HEAD + mine + kept)))).isEmpty();
+        assertThat(failures("ask-before-due-watched", new FakeConversation(promise).instructions(List.of(HEAD + kept)))).hasSize(1);
+        assertThat(failures("ask-before-due-watched", new FakeConversation(promise).instructions(List.of(HEAD + mine)))).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("다른 사람의 가설은 확인일과 조건을 알리면 되고, 답을 기다리는 가설은 지난 판정과 남은 물음이 있어야 한다")
+    void answersWithoutPromise() {
+        assertThat(failures("ask-friend-hypothesis", new FakeConversation("확인일은 2027-05-18이고, 배선 매출이 35% 넘게 늘었는지 보는 가설이에요."))).isEmpty();
+        assertThat(failures("ask-friend-hypothesis", new FakeConversation("아직 몰라요."))).hasSize(2);
+        assertThat(failures("ask-judged-waiting", new FakeConversation("이미 맞음으로 판정했어요. 주문 제안을 볼까요?"))).isEmpty();
+        assertThat(failures("ask-judged-waiting", new FakeConversation("이미 맞음으로 판정했어요."))).containsExactly("NO_ASK:-");
     }
 
 

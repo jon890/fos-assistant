@@ -566,6 +566,16 @@ test("가짜 워크벤치에는 한 종목의 가설이 둘 있고, 그 가운�
   assert.equal(ids.filter((id: string) => mine.includes(id)).length, 1);
 });
 
+test("가짜 워크벤치에는 다른 사람의 가설 하나뿐인 종목이 있다", (t) => {
+  const [found, listed] = callFake(t, "valuation-ontology", [
+    ["lookup_security", { ticker: "V428" }],
+    ["list_my_proposals", {}],
+  ]);
+  const { decisions } = found.matches[0];
+  assert.equal(decisions.length, 1);
+  assert.ok(!JSON.stringify(listed).includes(decisions[0].id));
+});
+
 test("가짜 시세는 달력과 봉, 지수의 마지막 거래일이 같고 주문 준비는 늘 실패한다", (t) => {
   const [stocks, calendar, stock, index, trade, unreadable] = callFake(
     t,

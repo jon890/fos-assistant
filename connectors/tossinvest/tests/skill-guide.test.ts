@@ -215,8 +215,22 @@ test("투자 가설 스킬은 판정의 말을 정해 두고 두 거래일의 �
 test("투자 가설 스킬은 대화에서 확인일 전에 물으면 판정하지 않고, 미국 종목의 날짜를 현지 날짜로 보게 한다", () => {
   const order = watchSection("판정 순서");
   expect(order).toContain("아직 오지 않았으면 판정하지 않는다");
-  expect(order).toContain('켜진 "투자 가설 확인" 이 있을 때만 그날 판정해');
-  expect(order).toContain("평일 아침에 확인할지 묻는다");
+  expect(order).toContain(
+    "이미 판정해 답을 기다리는 가설이면 다시 판정하지 않는다",
+  );
+  const promise = watchSection("대화에서 알림을 약속할 때");
+  for (const rule of [
+    "그날 알림이 실제로 갈 때만 약속한다",
+    "`ACTIVE`",
+    "승인된 내 제안",
+    "먼저 `references/record.md`",
+    "평일 아침에 확인할지 묻는다",
+    "다른 사람의 가설이면 확인일과 조건만 알린다",
+  ])
+    expect(promise).toContain(rule);
+  expect(recordSection("대화에서 목록 고치기")).toContain(
+    "확인일에 알리겠다고 답하기 전에 한다",
+  );
   expect(order).toContain("미국 시장의 날짜는 미국 현지 날짜다");
 });
 
@@ -243,9 +257,8 @@ test("투자 가설 스킬의 예약 지시문은 판정하지 못한 줄도 목
 
 test("투자 가설 스킬은 같은 종목의 가설이 여럿이면 내 제안의 결정을 먼저 쓰고, 그래도 여럿이면 묻게 한다", () => {
   const order = watchSection("판정 순서");
-  expect(order).toContain(
-    "내 만들기 제안의 결정(`result.nodeIds`)을 먼저 쓰고",
-  );
+  expect(order).toContain("가설이 하나여도 `list_my_proposals` 에서");
+  expect(order).toContain("여럿이면 내 것을 먼저 쓰고");
   expect(order).toContain("어느 것인지 묻는다");
 });
 
