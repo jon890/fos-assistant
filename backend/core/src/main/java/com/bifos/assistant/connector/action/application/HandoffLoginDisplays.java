@@ -61,7 +61,7 @@ public class HandoffLoginDisplays {
             provider = provider.withDisplay(shown.faviconDataUri(), LoginCardState.publishedName(shown.name(), provider.siteName()));
         }
         LoginSiteDisplay shown = visible(snapshot.display(), snapshot.host(), original);
-        return state.withDisplay(shown.name(), shown.faviconDataUri(), provider);
+        return logins.withSaving(userId, handoffId, state.withDisplay(shown.name(), shown.faviconDataUri(), provider));
     }
 
 

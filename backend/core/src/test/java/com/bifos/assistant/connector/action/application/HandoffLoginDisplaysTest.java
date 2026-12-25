@@ -254,6 +254,7 @@ class HandoffLoginDisplaysTest {
 
 
     private void open() {
+        when(logins.withSaving(eq(OWNER), eq(CARD), any())).thenAnswer(call -> call.getArgument(2));
         when(logins.displayHost(OWNER, CARD, SITE, false)).thenReturn(HOST);
         when(logins.displayHost(OWNER, CARD, PROVIDER, true)).thenReturn(PROVIDER_HOST);
         action = mock(ConnectorAction.class);
