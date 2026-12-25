@@ -654,14 +654,18 @@ public class McpBrowserActPlan {
             }
         }
         boolean requested = requests.handOff(caller.user(), caller.originExecution().id(), tabId);
+        String message = resources.text(requested ? BrowserToolText.ACT_HANDED_OFF_MESSAGE : BrowserToolText.ACT_HANDED_OFF_NO_CARD_MESSAGE);
         if (payment && payments != null) {
             // 그 사이에 사람이 마쳤거나 그만뒀으면 카드를 닫고 까닭을 준다. 카드를 새로 띄우지 못했을 때도 넘겼다고 답하지 않는다
-            Optional<String> refusal = payments.getObject().humanStep(caller.user().id(), caller.originExecution().id(), tabId, sheet);
-            if (refusal.isPresent()) {
-                return paymentRefused(refusal.get(), met);
+            PaymentHandoffs.HumanStep handed = payments.getObject().humanStep(caller.user().id(), caller.originExecution().id(), tabId, sheet);
+            if (handed.refusal() != null) {
+                return paymentRefused(handed.refusal(), met);
+            }
+            if (handed.differences() != null) {
+                message += " " + handed.differences();
             }
         }
-        return handedOff(done, resources.text(requested ? BrowserToolText.ACT_HANDED_OFF_MESSAGE : BrowserToolText.ACT_HANDED_OFF_NO_CARD_MESSAGE), met);
+        return handedOff(done, message, met);
     }
 
 

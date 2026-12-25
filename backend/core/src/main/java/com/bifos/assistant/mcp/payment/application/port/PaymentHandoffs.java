@@ -29,9 +29,9 @@ public interface PaymentHandoffs {
      * 구매인지만 본다.
      *
      * @param order 비서가 화면에서 읽은 주문서 요약. 없으면 null
-     * @return 사람이 이미 마쳤거나 그만둔 구매면 비서에게 돌려줄 까닭. 열린 카드는 닫는다. 그 밖에는 빈 값
+     * @return 사람이 이미 마쳤거나 그만둔 구매면 거절할 까닭이 있고 열린 카드는 닫는다. 다시 연 주문서가 처음과 다르면 다른 점이 있다
      */
-    Optional<String> humanStep(Long userId, Long originExecutionId, String tab, Order order);
+    HumanStep humanStep(Long userId, Long originExecutionId, String tab, Order order);
 
 
     /**
@@ -52,6 +52,17 @@ public interface PaymentHandoffs {
         ORDER_SHEET,
         /** 결제 단추를 누른 뒤 따로 남은 본인 확인 화면이다. */
         VERIFY
+    }
+
+    /**
+     * 화면 조작이 멈춰 넘긴 결과다.
+     *
+     * @param refusal 넘기지 않은 까닭. 넘겼으면 null
+     * @param differences 처음 주문서와 다른 점. 없으면 null
+     */
+    record HumanStep(String refusal, String differences) {
+
+        public static final HumanStep HANDED = new HumanStep(null, null);
     }
 
     /**

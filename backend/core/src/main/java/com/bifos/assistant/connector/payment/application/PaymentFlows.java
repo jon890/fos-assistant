@@ -221,7 +221,7 @@ public class PaymentFlows implements PaymentFlowHooks {
 
     /**
      * 그 하위 작업의 실행과, 그 일의 결과를 받아 전하는 답을 같은 구매로 본다. 답이 새로 맡긴 하위 작업은 함께 부탁한 다른 구매일 수 있어 막지 않는다. 닫은 뒤 사람이 고쳐 다시
-     * 시킨 구매는 새 부탁이라 그 실행과 결과 답을 모두 막지 않는다.
+     * 시킨 구매는 새 부탁이라 그 뒤에 시작한 실행과 결과 답을 막지 않는다.
      */
     private boolean sameDelegatedPurchase(PaymentRoot root, AgentExecution origin) {
         Long purchase = root.flow().scope().subtaskId();
@@ -232,7 +232,7 @@ public class PaymentFlows implements PaymentFlowHooks {
         if (origin.subtaskId() != null) {
             return purchase.equals(origin.subtaskId()) && !correctedAfter(origin, root.flow().stoppedAt());
         }
-        return subtasks.findById(purchase).filter(task -> !task.queuedAt().isAfter(root.flow().stoppedAt()))
+        return subtasks.findById(purchase).filter(task -> !task.queuedAt().isAfter(root.flow().stoppedAt()) || origin.startedAt().isBefore(task.queuedAt()))
             .map(DelegatedSubtask::workId).filter(work -> results.workOfAttempt(origin.id()).filter(work::equals).isPresent()).isPresent();
     }
 

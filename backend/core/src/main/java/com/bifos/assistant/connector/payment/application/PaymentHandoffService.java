@@ -98,43 +98,45 @@ public class PaymentHandoffService implements PaymentHandoffs {
                 return new Opened(true, HANDED);
             }
             Optional<String> differences = flows.orderSheetHanded(row, sheetOf(order), now);
-            if (!Objects.equals(row.paymentRootId(), row.id())) {
+            // 앞 카드를 닫는 갱신이 영속성 컨텍스트를 비우므로, 글을 적을 줄을 다시 읽는다. 앞의 줄에 적으면 저장되지 않는다
+            ConnectorAction handed = actions.findById(row.id()).orElseThrow();
+            if (!Objects.equals(handed.paymentRootId(), handed.id())) {
                 // 다시 연 주문서다. 넘겨받은 화면이 새로 띄운 까닭을 보이게 한다
-                bodies.noteHandoff(row, REOPENED_NOTE);
+                bodies.noteHandoff(handed, REOPENED_NOTE);
             }
             // 새로 띄운 까닭은 넘기기 응답의 reopened 로도 알리므로, 두 번 결제를 막는 이 글이 칸을 쓴다(PaymentFlows.reopenedPayments)
-            noteClosed(row, origin);
+            noteClosed(handed, origin);
             return new Opened(true, differences.map(text -> HANDED + " " + text).orElse(HANDED));
         });
     }
 
 
     @Override
-    public Optional<String> humanStep(Long userId, Long originExecutionId, String tab, Order order) {
+    public HumanStep humanStep(Long userId, Long originExecutionId, String tab, Order order) {
         // 화면 조작의 사람 몫 넘기기가 만든 줄이다. 같은 실행과 탭의 넘기기는 하나라 그 키로 찾는다
         String dedupeKey = Sha256.hex("fos-browser-handoff:" + userId + ":" + originExecutionId + ":" + tab);
         return new TransactionTemplate(transactionManager).execute(status -> {
             users.findByIdForUpdate(userId).orElseThrow();
             ConnectorAction row = actions.findByDedupeKey(dedupeKey).filter(found -> found.handoff() != null && found.handoff().closedAt() == null).orElse(null);
             if (row != null && (row.handoff().need() != HandoffNeed.HUMAN_STEP || row.paymentRootId() != null)) {
-                return Optional.<String>empty();
+                return HumanStep.HANDED;
             }
             AgentExecution origin = executions.findById(originExecutionId)
                 .filter(found -> found.conversationId() != null && Objects.equals(found.userId(), userId)).orElse(null);
             Optional<String> refusal = origin == null ? Optional.empty() : sheetRefusal(origin, order);
             if (row == null) {
                 // 앞서 거절해 닫은 카드는 다시 열지 않는다. 같은 탭에서 또 멈춰도 까닭을 준다
-                return refusal;
+                return new HumanStep(refusal.orElse(null), null);
             }
             if (refusal.isPresent()) {
                 handoffs.close(row, true, refusal.get().equals(STOPPED_PURCHASE) ? HandoffOutcome.STOPPED : HandoffOutcome.MOVED_ON);
-                return refusal;
+                return new HumanStep(refusal.orElse(null), null);
             }
+            Optional<String> differences = flows.orderSheetHanded(row, sheetOf(order), clock.instant());
             if (origin != null) {
-                noteClosed(row, origin);
+                noteClosed(actions.findById(row.id()).orElseThrow(), origin);
             }
-            flows.orderSheetHanded(row, sheetOf(order), clock.instant());
-            return Optional.<String>empty();
+            return new HumanStep(null, differences.orElse(null));
         });
     }
 

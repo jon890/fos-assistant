@@ -335,7 +335,7 @@ class McpBrowserActGrantTest {
         ObjectProvider<PaymentHandoffs> provider = mock(ObjectProvider.class);
         when(provider.getObject()).thenReturn(payments);
         when(requests.handOff(user, 31L, "T1")).thenReturn(requested);
-        when(payments.humanStep(7L, 31L, "T1", null)).thenReturn(Optional.of("주문서를 다시 넘기지 않는다."));
+        when(payments.humanStep(7L, 31L, "T1", null)).thenReturn(new PaymentHandoffs.HumanStep("주문서를 다시 넘기지 않는다.", null));
         when(caller.originExecution().id()).thenReturn(31L);
 
         var result = new McpBrowserActPlan(RESOURCES, provider, null, null).purchaseResult(requests, caller, "T1",
@@ -358,7 +358,7 @@ class McpBrowserActGrantTest {
         var declared = new PaymentHandoffs.Order("가게", "컵", List.of(), 1, 5000L, true);
         when(payments.refusal(7L, 31L, cup)).thenReturn(Optional.of("닫은 결제가 있다."));
         when(payments.refusal(7L, 31L, declared)).thenReturn(Optional.empty());
-        when(payments.humanStep(7L, 31L, "T1", declared)).thenReturn(Optional.empty());
+        when(payments.humanStep(7L, 31L, "T1", declared)).thenReturn(new PaymentHandoffs.HumanStep(null, "금액이 4000원에서 5000원으로 바뀌었다."));
         when(requests.handOff(user, 31L, "T1")).thenReturn(true);
         var plan = new McpBrowserActPlan(RESOURCES, provider, null, null);
         var outcome = new PurchaseActOutcome(false, Map.of("status", "handed_off", "done", 1));
@@ -366,7 +366,9 @@ class McpBrowserActGrantTest {
         assertThat(plan.purchaseResult(requests, caller, "T1", outcome, cup).toString()).contains("payment_handoff_refused", "닫은 결제가 있다.");
         verify(requests, never()).handOff(user, 31L, "T1");
 
-        assertThat(plan.purchaseResult(requests, caller, "T1", outcome, declared).get("isError")).isEqualTo(false);
+        var handed = plan.purchaseResult(requests, caller, "T1", outcome, declared);
+        assertThat(handed.get("isError")).isEqualTo(false);
+        assertThat(handed.toString()).as("처음 주문서와 다른 점도 비서에게 알린다").contains("handed_off", "금액이 4000원에서 5000원으로 바뀌었다.");
         verify(payments).humanStep(7L, 31L, "T1", declared);
     }
 
