@@ -5094,7 +5094,7 @@ components:
             $ref: common.yaml#/components/schemas/Tier
     ModelTierOptions:
       type: object
-      required: [tiers, userDefaultTier, groupDefaultTier, admin, categories, selectedCategory]
+      required: [tiers, userDefaultTier, groupDefaultTier, admin, categories, selectedCategory, sharedQuota]
       properties:
         tiers:
           type: array
@@ -5113,6 +5113,33 @@ components:
         selectedCategory:
           type: string
           nullable: true
+        sharedQuota:
+          $ref: '#/components/schemas/SharedQuota'
+    SharedQuota:
+      type: object
+      nullable: true
+      description: 요청자가 오늘 공용 계정으로 쓸 수 있는 양이다. 역할과 상관없이 금액은 담지 않는다. 오늘 쓴 양을 읽지 못하면 null 이다
+      required: [remainingPercent, status, resetsAt]
+      properties:
+        remainingPercent:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 100
+          description: 하루 한도의 남은 비율이다. 올림하므로 0 은 다 썼을 때만 나온다
+        status:
+          $ref: '#/components/schemas/SharedQuotaStatus'
+        resetsAt:
+          type: string
+          format: date-time
+          description: 한도가 다시 채워지는 서비스 시간대의 다음 0시다
+    SharedQuotaStatus:
+      type: string
+      description: AVAILABLE 은 80% 보다 적게 썼을 때, LOW 는 80% 이상 썼을 때, EXHAUSTED 는 한도를 다 썼을 때다
+      enum:
+      - AVAILABLE
+      - LOW
+      - EXHAUSTED
     ElsewhereWaiting:
       type: object
       required: [conversationId, title, approvals, handoffs]

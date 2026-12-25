@@ -7,6 +7,8 @@ import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.delivery.application.ResultDeliveryReads;
 import com.bifos.assistant.chat.turn.application.dto.WaitingAsk;
 import com.bifos.assistant.chat.turn.application.port.WaitingAsksSource;
+import com.bifos.assistant.memory.application.CardMemories;
+import com.bifos.assistant.memory.application.dto.CardMemory;
 import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.orchestration.application.dto.AskOutcome;
 import com.bifos.assistant.orchestration.infra.SubtaskTexts;
@@ -23,8 +25,10 @@ import com.bifos.assistant.orchestration.application.dto.DelegatedAskView;
 import com.bifos.assistant.orchestration.application.dto.SubtaskWaitState;
 import com.bifos.assistant.orchestration.application.dto.WorkSubtaskView;
 import com.bifos.assistant.orchestration.domain.AskContent;
+import com.bifos.assistant.orchestration.domain.AskSave;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.domain.SubtaskOrder;
+import com.bifos.assistant.orchestration.domain.type.AskSaveResult;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.proactive.check.application.port.CheckNotificationPolicy;
@@ -48,6 +52,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -75,6 +80,10 @@ public class DelegatedAsks implements WaitingAsksSource {
         + "요약 한 줄(summary, 별도 요약 칸이 없으면 요약에 쓰일 제목)과 본문에 ‘질문 카드에서 고름’이라는 말을 그대로 넣는다. "
         + "결과 글에 남긴 것을 알린다. 한 번만 쓸 답이면 남기지 않는다.";
 
+    /** 올라온 일의 답 뒤에 둔다. 기억에 남는 것은 서버가 저장한 것뿐이라 모델이 저장했다고 답하지 않게 한다(스펙 DECISION23). */
+    static final String SAVED_ONLY_HINT = "이 일에서 기억에 저장되는 것은 위에 저장 결과로 적힌 것뿐이다. 기억 쓰기 도구를 부르지 않는다. "
+        + "저장을 고른 답인데 저장 결과가 없으면 저장하지 않았다고 결과 글에 적는다.";
+
     private final DelegatedAskRepository asks;
     private final DelegatedSubtaskRepository subtasks;
     private final AgentExecutionRepository executions;
@@ -94,6 +103,7 @@ public class DelegatedAsks implements WaitingAsksSource {
     private final AskedWorkPromotion promotion;
     private final ResultDeliveryReads resultDeliveries;
     private final DeferredAskNotices deferredNotices;
+    private final CardMemories cardMemories;
 
 
     /** 같은 사용자 잠금의 한 트랜잭션에서 질문 자격을 확인하고 질문과 알림을 적는다. */
@@ -255,7 +265,7 @@ public class DelegatedAsks implements WaitingAsksSource {
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean open(Long executionId, AskContent content) {
         List<String> problems = content.problems();
-        if (!problems.isEmpty() || content.hasAnswers()) {
+        if (!problems.isEmpty() || content.hasAnswers() || !content.savesShown()) {
             throw new IllegalArgumentException("ask is not drawable: " + problems);
         }
         AgentExecution execution = executions.findById(executionId).orElseThrow();
@@ -314,7 +324,7 @@ public class DelegatedAsks implements WaitingAsksSource {
 
     /** 손자 이어 가기의 입력이다. 그 손자 질문의 답 글만 넣는다. 넘기기와 승인의 글은 하위 작업 자신의 다음 시도가 받는다. */
     String grandchildInput(DelegatedSubtask subtask, DelegatedAskRow row) {
-        return answered(subtask, answerLines(row));
+        return answered(subtask, List.of(row));
     }
 
 
@@ -390,15 +400,29 @@ public class DelegatedAsks implements WaitingAsksSource {
     }
 
 
+    /** 사용자가 카드에서 직접 고른 답이다. 저장 선택지를 골랐으면 카드에 보인 내용을 답과 한 트랜잭션에서 기억에 남긴다. 그 밖은 {@link #answer} 와 같다. */
+    public void answerOnCard(Long userId, DelegatedAskRow row, AskContent answered) {
+        answer(userId, row, answered, RunOrigin.INHERITED, () -> cardMemories.lockWrites(userId), save -> saveShown(row, save));
+    }
+
+
     /**
-     * 답을 적고 알림을 읽음으로 바꾼다. 그만두기와 같은 사용자 잠금의 트랜잭션에서 하위 작업 상태를 본 뒤 적으므로, 그만둔 뒤에는 답이 적히지 않는다. 두 창에서
+     * 답을 적고 알림을 읽음으로 바꾼다. 카드에서 직접 고른 답이 아니므로 저장 선택지의 이름이 와도 기억에 남기지 않는다. 그만두기와 같은 사용자 잠금의 트랜잭션에서 하위 작업 상태를 본 뒤 적으므로, 그만둔 뒤에는 답이 적히지 않는다. 두 창에서
      * 함께 답해도 조건부 갱신으로 하나만 적힌다(rule-68). 잠금을 놓기 전에 커밋한다.
      *
      * @param replier 답을 넘긴 실행의 출처. 참인 값을 이어 갈 하위 작업 줄과 그 뒤에 이어지는 줄에 함께 적는다. 사람이 카드에서 답하면 둘 다 거짓이다
      * @throws ApiException 그 하위 작업이 끝났거나 고쳐 다시 줄 섰으면 {@code ASK_CLOSED}, 이미 답했으면 {@code ASK_ALREADY_ANSWERED}
      */
     public void answer(Long userId, DelegatedAskRow row, AskContent answered, RunOrigin replier) {
+        answer(userId, row, answered, replier, () -> {
+        }, save -> AskSaveResult.NOT_ON_CARD);
+    }
+
+
+    private void answer(
+        Long userId, DelegatedAskRow row, AskContent answered, RunOrigin replier, Runnable lockFirst, Function<AskSave, AskSaveResult> settle) {
         limiter.underUserLock(userId, () -> transactions.execute(status -> {
+            lockFirst.run();
             // 호출자가 질문을 읽고 잠금을 얻는 사이에 실패하거나 이미 답했을 수 있다.
             DelegatedAskRow current = find(row.getSubtaskId(), row.getExecutionId())
                 .filter(question -> Objects.equals(question.getUserId(), userId))
@@ -410,7 +434,7 @@ public class DelegatedAsks implements WaitingAsksSource {
             if (current.getAnsweredAt() != null) {
                 throw new ApiException(ErrorCode.ASK_ALREADY_ANSWERED, "this question is already answered");
             }
-            Sealed sealed = seal(userId, current.getExecutionId(), answered);
+            Sealed sealed = seal(userId, current.getExecutionId(), answered.settling(settle));
             if (asks.answer(current.getExecutionId(), sealed.text(), sealed.keyId(), now()) == 0) {
                 throw new ApiException(ErrorCode.ASK_CLOSED, "this question has ended");
             }
@@ -427,6 +451,20 @@ public class DelegatedAsks implements WaitingAsksSource {
             }
             return null;
         }));
+    }
+
+
+    /** 답을 적는 트랜잭션에서 부른다. 답이 적히지 않으면 저장도 되돌아간다. */
+    private AskSaveResult saveShown(DelegatedAskRow row, AskSave save) {
+        return cardMemories.save(new CardMemory(row.getUserId(), row.getAgentId(), row.getConversationId(), row.getExecutionId(),
+            save.title(), save.content(), save.collection(), save.external(), save.replacesId(), save.replacesRevision()))
+            .map(outcome -> switch (outcome) {
+                case REMEMBERED -> AskSaveResult.SAVED;
+                case UPDATED -> AskSaveResult.UPDATED;
+                case ALREADY_KNOWN -> AskSaveResult.ALREADY_KNOWN;
+                case SECRET_REFUSED -> AskSaveResult.SECRET_REFUSED;
+                default -> AskSaveResult.NOT_SAVED;
+            }).orElse(AskSaveResult.CHANGED);
     }
 
 
@@ -447,14 +485,10 @@ public class DelegatedAsks implements WaitingAsksSource {
 
 
     private String resumeInput(DelegatedSubtask subtask, List<DelegatedAskRow> rows, Instant since) {
-        StringBuilder lines = new StringBuilder();
-        for (DelegatedAskRow row : rows) {
-            boolean fresh = row.getAnsweredAt() != null && (since == null || row.getAnsweredAt().isAfter(since));
-            if (!grandchild(subtask, row) && fresh) {
-                lines.append(answerLines(row));
-            }
-        }
-        return answered(subtask, lines.toString());
+        return answered(subtask, rows.stream()
+            .filter(row -> row.getAnsweredAt() != null && (since == null || row.getAnsweredAt().isAfter(since)))
+            .filter(row -> !grandchild(subtask, row))
+            .toList());
     }
 
 
@@ -466,21 +500,27 @@ public class DelegatedAsks implements WaitingAsksSource {
     }
 
 
-    /** 질문마다 {@code <header>: <고른 답>} 한 줄이다. 웹의 카드 답 형식과 같은 모양이다. */
-    private String answerLines(DelegatedAskRow row) {
+    /** 질문마다 {@code <header>: <고른 답>} 한 줄이다. 웹의 카드 답 형식과 같은 모양이다. 고른 저장이 있으면 그 결과를 뒤에 한 줄씩 붙인다. */
+    private static String answerLines(AskContent content) {
         StringBuilder lines = new StringBuilder();
-        content(row).filter(AskContent::hasAnswers).ifPresent(content -> {
-            for (int index = 0; index < content.questions().size(); index++) {
-                lines.append('\n').append(content.questions().get(index).title()).append(": ")
-                    .append(String.join(", ", content.answers().get(index)));
-            }
-        });
+        for (int index = 0; index < content.questions().size(); index++) {
+            lines.append('\n').append(content.questions().get(index).title()).append(": ")
+                .append(String.join(", ", content.answers().get(index)));
+        }
+        content.settledSaves().forEach(save -> lines.append('\n').append(save.resultLine()));
         return lines.toString();
     }
 
 
-    private static String answered(DelegatedSubtask subtask, String lines) {
-        return lines.isEmpty() ? "" : ANSWERED_HEADER + lines + (subtask.promoted() ? "" : "\n" + REMEMBER_HINT);
+    /** 답한 질문들의 답 글이다. 사람이 맡긴 일이어도 카드의 저장 결과가 있으면 기억에 남기라는 말을 붙이지 않는다. 서버가 이미 저장했거나 저장하지 않기로 했다. */
+    private String answered(DelegatedSubtask subtask, List<DelegatedAskRow> rows) {
+        List<AskContent> contents = rows.stream().flatMap(row -> content(row).stream()).filter(AskContent::hasAnswers).toList();
+        if (contents.isEmpty()) {
+            return "";
+        }
+        boolean settled = contents.stream().anyMatch(content -> !content.settledSaves().isEmpty());
+        String hint = subtask.promoted() ? "\n" + SAVED_ONLY_HINT : settled ? "" : "\n" + REMEMBER_HINT;
+        return ANSWERED_HEADER + contents.stream().map(DelegatedAsks::answerLines).collect(Collectors.joining()) + hint;
     }
 
 

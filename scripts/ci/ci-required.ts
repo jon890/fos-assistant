@@ -139,18 +139,59 @@ export function withShards(
   });
 }
 
+type ShardJob = { name?: string; status?: string };
+
+/** 끝난 shard 가 API 에 늦게 반영될 때 다시 조회하는 간격과 횟수다. 모두 8분이고 ci.yml 의 required 시간 한도보다 짧다. */
+export const SHARD_WAIT_MS = 15_000;
+export const SHARD_WAITS = 32;
+
+/**
+ * 폭별 shard 를 조회한다. needs 는 끝났다고 하는데 API 가 몇 분 동안 in_progress 로 돌려주는 때가 있어, 끝나지 않았다고 나온
+ * shard 가 있으면 기다렸다 다시 조회한다. 끝난 shard 의 결과는 바꾸지 않고, 끝내 반영되지 않으면 마지막 조회로 판정해 실패로 둔다.
+ */
+export async function settledShards(
+  projects: string[],
+  fetchJobs: () => Promise<ShardJob[]>,
+  wait: (ms: number) => Promise<void> = (ms) =>
+    new Promise((done) => setTimeout(done, ms)),
+): Promise<ShardJob[]> {
+  const running = (jobs: ShardJob[]) =>
+    jobs.some(
+      (job) =>
+        job.status !== "completed" &&
+        projects.some((project) =>
+          job.name?.startsWith(`browser-${project}-shard-`),
+        ),
+    );
+  let jobs = await fetchJobs();
+  for (let count = 0; count < SHARD_WAITS && running(jobs); count++) {
+    console.log("끝난 shard 가 아직 도는 중으로 조회돼 다시 기다린다");
+    await wait(SHARD_WAIT_MS);
+    jobs = await fetchJobs();
+  }
+  return jobs;
+}
+
 async function main(): Promise<void> {
   const needs = JSON.parse(process.env.NEEDS ?? "{}") as Needs;
   let verdicts = judge(needs);
-  if (verdicts.some((verdict) => needsShards(verdict, needs))) {
+  const projects = verdicts.flatMap(
+    (verdict) => needsShards(verdict, needs) ?? [],
+  );
+  if (projects.length > 0) {
     let jobs: unknown[] = [];
     try {
       // 실패한 job 만 재실행하면 앞 attempt 에서 성공한 shard 는 다시 돌지 않는다. latestJobs 가 이름마다 마지막 attempt 만 남긴다.
       const api = githubApi(process.env.GH_TOKEN);
-      jobs = latestJobs(
-        await api(
-          "GET",
-          runJobsPath(process.env.GITHUB_REPOSITORY, process.env.GITHUB_RUN_ID),
+      jobs = await settledShards(projects, async () =>
+        latestJobs(
+          await api(
+            "GET",
+            runJobsPath(
+              process.env.GITHUB_REPOSITORY,
+              process.env.GITHUB_RUN_ID,
+            ),
+          ),
         ),
       );
     } catch (error) {
