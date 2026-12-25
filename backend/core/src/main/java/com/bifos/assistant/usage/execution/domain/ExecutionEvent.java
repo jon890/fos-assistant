@@ -313,6 +313,30 @@ public class ExecutionEvent {
     }
 
 
+    /** 앞 실행을 이어 연 실행의 줄을 만든다. {@code sequence} 는 실시간 사건과 겹치지 않는 음수다. */
+    public static ExecutionEvent continuedFrom(Long executionId, int sequence, Long originExecutionId, Instant occurredAt) {
+        return builder()
+            .executionId(executionId)
+            .sequence(sequence)
+            .eventType(ExecutionEventType.CONTINUED_FROM)
+            .detail(originExecutionId.toString())
+            .occurredAt(occurredAt)
+            .build();
+    }
+
+
+    /** 카드에서 그만둔 일의 마무리 답을 쓰는 실행의 줄을 만든다. {@code sequence} 는 실시간 사건과 겹치지 않는 음수다. */
+    public static ExecutionEvent stoppedFrom(Long executionId, int sequence, Long originExecutionId, Instant occurredAt) {
+        return builder()
+            .executionId(executionId)
+            .sequence(sequence)
+            .eventType(ExecutionEventType.STOPPED_FROM)
+            .detail(originExecutionId.toString())
+            .occurredAt(occurredAt)
+            .build();
+    }
+
+
     private ExecutionEvent(Builder builder) {
         this.executionId = builder.executionId;
         this.sequence = builder.sequence;

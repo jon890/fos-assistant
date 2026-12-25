@@ -1,11 +1,15 @@
 "use client";
 
 import { LoaderCircle } from "lucide-react";
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import {
+  savingText,
+  storedUnusedText,
   withRo,
   type LoginApprovalAction,
+  type LoginCardState,
   type LoginField,
   type LoginProvider,
 } from "@/lib/handoff-login";
@@ -136,13 +140,8 @@ export function LoginForm({
           />
         </div>
       ))}
-      {fields.includes("password") ? (
-        <div className="rounded-xl bg-muted px-3 py-2.5 text-sm text-foreground-soft">
-          <p>로그인 정보를 저장해 다음부터 자동으로 로그인해요.</p>
-          <p className="text-xs text-muted-foreground">
-            암호화해 보관하고, 비서도 비밀번호는 볼 수 없어요.
-          </p>
-        </div>
+      {fields.includes("password") && state ? (
+        <SavingNote state={state} />
       ) : null}
       <StepFoot login={login} fields={fields} requests={codeRequests} />
       {settled ? <HumanStep login={login} /> : null}
@@ -395,6 +394,38 @@ function ChoiceButtons({
           {choice.label}
         </Button>
       ))}
+    </div>
+  );
+}
+
+/** 비밀번호 칸 아래의 저장 안내다. 서버가 저장한다고 답했을 때만 저장한다고 말한다(카드 이용 내역 설계의 「지키는 규칙」). */
+function SavingNote({ state }: { state: LoginCardState }) {
+  const saving = savingText(state);
+  const unused = storedUnusedText(state);
+  if (!saving && !unused) return null;
+  return (
+    <div
+      data-testid="login-card-saving"
+      className="rounded-xl bg-muted px-3 py-2.5 text-sm text-foreground-soft"
+    >
+      {unused ? (
+        <p>
+          {unused}{" "}
+          <Link href="/connections" className="underline underline-offset-2">
+            저장한 로그인
+          </Link>
+        </p>
+      ) : null}
+      {saving ? (
+        <>
+          <p>{saving}</p>
+          <p className="text-xs text-muted-foreground">
+            {state.valueSaving?.state === "not_saved"
+              ? "비서도 비밀번호는 볼 수 없어요."
+              : "암호화해 보관하고, 비서도 비밀번호는 볼 수 없어요."}
+          </p>
+        </>
+      ) : null}
     </div>
   );
 }

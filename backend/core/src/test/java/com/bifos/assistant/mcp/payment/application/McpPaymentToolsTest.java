@@ -236,6 +236,25 @@ class McpPaymentToolsTest {
 
 
     @Test
+    @DisplayName("넘기기 전에 사람이 가져가 멈춘 답을 받으면 다시 부르라고 하지 않고 그 답을 그대로 돌려주며 카드를 열지 않는다")
+    void returnsStoppedAnswerAsIs() {
+        McpCaller caller = caller(false, null);
+        Map<String, Object> stopped = Map.of("isError", true);
+        when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget(null, null, stopped));
+        when(browser.paymentTab(caller, "current")).thenReturn(new PaymentTabResult(null, null, stopped));
+        when(browser.choiceVerification(caller, "current")).thenReturn(new PaymentTabResult(null, null, stopped));
+
+        assertThat(tools.screen(caller, "captcha", "current", null, null)).isSameAs(stopped);
+        assertThat(tools.handoff(caller, "current", PaymentHandoffs.Stage.ORDER_SHEET, ORDER)).isSameAs(stopped);
+        when(browser.usesChoice(caller)).thenReturn(true);
+        assertThat(tools.handoff(caller, "current", PaymentHandoffs.Stage.VERIFY, null)).isSameAs(stopped);
+
+        verify(requests, never()).handOffScreen(any(), any(), any(), any(), any(), any(), anyBoolean());
+        verify(handoffs, never()).open(any(), any(), any(), any(), any());
+    }
+
+
+    @Test
     @DisplayName("브리핑의 웹 서비스 읽기처럼 읽기만 하는 범위에서는 화면을 사람에게 넘기지 않고 그 거절을 돌려준다")
     void screenHandoffRefusesReadOnlyScope() {
         McpCaller caller = caller(false, null);

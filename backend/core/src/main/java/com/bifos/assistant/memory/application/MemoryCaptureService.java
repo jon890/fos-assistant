@@ -410,6 +410,15 @@ public class MemoryCaptureService {
     }
 
 
+    /** 그 에이전트가 고칠 수 있는 요청자의 기억 가운데 제목이 같은 것이다. 제목은 암호문이라 풀어서 비교한다. */
+    List<Memory> updatableTitled(CurrentUser user, MemoryAccess access, String title) {
+        return memories.findByScopeAndOwnerUserIdAndStatusOrderByIdAsc(MemoryScope.USER, user.id(), MemoryStatus.ACCEPTED).stream()
+            .filter(memory -> MemorySaveTargets.fit(user, access, memory, MemoryEntryType.MEMORY) == MemorySaveFit.WRITABLE
+                && title.equals(memory.title().strip()))
+            .toList();
+    }
+
+
     /** 고칠 항목은 요청자가 쓰는 중인 개인 MEMORY 항목이고 이 에이전트가 받는 collection 에 있다. 고친 항목에 이번 호출의 출처 표시를 더한다. */
     private MemoryRememberResult update(
         CurrentUser user, MemoryAccess access, MemoryRememberRequest request, List<Long> proposals, boolean organizing) {

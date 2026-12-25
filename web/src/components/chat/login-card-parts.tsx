@@ -16,9 +16,9 @@ import { SiteIcon } from "./site-icon";
 export const BRAND_BUTTON =
   "h-auto min-h-12 w-full rounded-xl py-2 whitespace-normal wrap-anywhere bg-(--mark) text-base font-bold text-(--mark-fg) hover:bg-(--mark) hover:brightness-95 active:bg-(--mark) focus-visible:ring-(--mark-ring)/40";
 
-/** 카드의 큰 보조 단추다. 간편 로그인과 승인 화면의 단추에 쓴다. */
+/** 카드의 큰 보조 단추다. 간편 로그인과 승인 화면의 단추에 쓴다. 이름이 길면 줄을 바꾼다. */
 export const LARGE_OUTLINE =
-  "h-12 w-full justify-start gap-3 rounded-xl border-border bg-card px-4 text-base font-semibold";
+  "h-auto min-h-12 w-full justify-start gap-3 rounded-xl border-border bg-card px-4 py-2 text-left text-base font-semibold whitespace-normal wrap-anywhere";
 
 /**
  * 아이콘 옆 글 칸이다. 좁은 화면에서 글자를 키워 이 너비가 남지 않으면 아이콘 아래 줄로 내려간다. 줄 틀은 `flex-wrap` 을 둔다. 그대로 두면

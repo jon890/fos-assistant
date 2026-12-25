@@ -57,7 +57,7 @@ import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckStatus;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
-import com.bifos.assistant.mcp.application.port.UserTaskRuns;
+import com.bifos.assistant.mcp.tool.conversation.application.port.UserTaskRuns;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
@@ -1076,6 +1076,25 @@ class TaskRunStarterTest {
             assertThat(notification.targetPublicId()).isEqualTo(conversation.publicId());
         });
         assertThat(stub().received().getLast().instructions()).as("요약 줄을 쓰라는 지시").contains("<notice>");
+    }
+
+
+    @Test
+    @DisplayName("요약 줄뿐인 예약 작업의 답은 표지만 벗긴 글로 대화에 남고 알림 본문은 그 요약이다")
+    void noticeOnlyAnswerStaysReadable() {
+        Fixture fixture = fixture(ConversationMode.SINGLE, NotifyPolicy.ALWAYS);
+        answerWith("<notice>새 채용 공고 3건</notice>");
+        TaskRun run = queued(fixture, SCHEDULED, NOW);
+
+        starter.startQueued(NOW);
+
+        TaskRun finished = awaitFinished(run);
+        assertThat(messages.findByConversationIdOrderByIdAsc(finished.conversationId()))
+            .last()
+            .extracting(ChatMessage::content)
+            .isEqualTo("새 채용 공고 3건");
+        assertThat(notificationsOf(fixture.owner().id())).singleElement()
+            .satisfies(notification -> assertThat(notification.body()).isEqualTo("새 채용 공고 3건"));
     }
 
 

@@ -7,8 +7,11 @@ import {
   pressedWorking,
   rejectedText,
   safeLoginCardState,
+  doneSavingText,
   hintText,
   refusedText,
+  savingText,
+  storedUnusedText,
   unpressedText,
   withRo,
   workingText,
@@ -39,6 +42,7 @@ const STATE: LoginCardState = {
   working: null,
   siteMessage: null,
   saved: null,
+  valueSaving: null,
   humanMethod: null,
   humanTitle: null,
   choices: [],
@@ -390,7 +394,7 @@ test("접힌 줄(WORKING), 사이트 거부(REJECTED)와 새 칸을 받고, 옛 
     assert.equal(safeLoginCardState(broken), null, JSON.stringify(broken));
 });
 
-test("접힌 줄은 누른 종류의 글을, 거부 카드는 사이트 문구를 붙인 정해 둔 문장을 보인다", () => {
+test("접힌 줄은 누른 종류의 글을, 거부 카드는 사이트 문구를 붙인 정해 둔 문장을, 응답 없는 사이트의 카드는 다시 해 보라는 문장을 보인다", () => {
   assert.equal(
     loginCardText({ ...STATE, step: "WORKING", working: "credentials" }),
     "네이버 로그인 정보를 확인했어요. 로그인해 볼게요.",
@@ -406,6 +410,15 @@ test("접힌 줄은 누른 종류의 글을, 거부 카드는 사이트 문구�
   assert.equal(
     loginCardText({ ...STATE, step: "REJECTED" }),
     "네이버 (naver.com) 사이트가 로그인을 받지 않았어요.",
+  );
+  assert.equal(
+    loginCardText({ ...STATE, step: "REJECTED", hint: "no_response" }),
+    "네이버 (naver.com) 사이트가 응답하지 않아요. 잠시 뒤 다시 해 보기를 눌러 주세요.",
+  );
+  assert.equal(
+    loginCardText({ ...STATE, step: "REJECTED", hint: "no_response_blocked" }),
+    "네이버 (naver.com) 사이트가 응답하지 않아요. 화면에서 직접 확인해 주세요.",
+    "사이트가 로그인을 막은 카드는 다시 해 보기를 권하지 않는다",
   );
   assert.equal(
     loginCardText({ ...STATE, step: "HUMAN", siteMessage: "승인해 주세요" }),
@@ -847,4 +860,113 @@ test("동의 카드와 계정 고르기 카드는 사람이 할 일을 해요체
     loginCardText({ ...STATE, step: "ACCOUNT", fields: [] }),
     "화면에서 직접 계정을 골라 주세요.",
   );
+});
+
+test("저장하는지의 칸은 계약의 값만 받고, 모양이 다르면 카드를 버리지 않고 저장 안내 없이 그린다", () => {
+  const read = (valueSaving: unknown) =>
+    safeLoginCardState({ ...STATE, valueSaving })?.valueSaving;
+  assert.deepEqual(
+    read({ state: "not_saved", reason: "financial", storedUnused: true }),
+    { state: "not_saved", reason: "financial", storedUnused: true },
+  );
+  assert.deepEqual(read({ state: "saved", storedUnused: false }), {
+    state: "saved",
+    reason: null,
+    storedUnused: false,
+  });
+  for (const wrong of [
+    undefined,
+    null,
+    "saved",
+    { state: "maybe", storedUnused: false },
+    { state: "saved" },
+  ])
+    assert.equal(read(wrong), null);
+});
+
+test("저장한다는 안내는 저장하는 로그인에만 보이고, 판단 전이면 금융 사이트가 아닐 때만 저장한다고 하며, 저장하지 않으면 안내가 없다", () => {
+  const card = (
+    state: "saved" | "not_saved" | "unknown",
+    reason: "financial" | "unjudged" | null = null,
+    storedUnused = false,
+  ): LoginCardState => ({
+    ...STATE,
+    valueSaving: { state, reason, storedUnused },
+  });
+  assert.equal(
+    savingText(card("saved")),
+    "로그인 정보를 저장해 다음부터 자동으로 로그인해요.",
+  );
+  assert.equal(
+    savingText(card("unknown")),
+    "금융 사이트가 아니면 다음에 다시 쓰게 저장해요.",
+  );
+  assert.equal(
+    savingText(card("not_saved", "financial")),
+    "금융 사이트라 저장하지 않고 이번 로그인에만 써요.",
+  );
+  assert.equal(
+    savingText(card("not_saved")),
+    null,
+    "사용자가 저장을 껐으면 안내하지 않는다",
+  );
+  assert.equal(savingText(STATE), null);
+
+  assert.equal(
+    storedUnusedText(card("not_saved", "financial", true)),
+    "금융 사이트라 저장한 값을 넣지 않았어요.",
+  );
+  assert.equal(
+    storedUnusedText(card("unknown", null, true)),
+    "저장한 값을 넣지 않았어요.",
+    "금융 사이트로 판단하지 않았으면 그렇게 말하지 않는다",
+  );
+  assert.equal(storedUnusedText(card("not_saved", "financial")), null);
+});
+
+test("끝난 카드는 실제 저장 결과를 알리고, 까닭이 없으면 안내하지 않는다", () => {
+  const done = (
+    notice: LoginCardState["notice"],
+    valueSaving: LoginCardState["valueSaving"],
+  ) => doneSavingText({ ...STATE, step: "DONE", notice, valueSaving });
+  const not = (reason: "financial" | "unjudged" | null) => ({
+    state: "not_saved" as const,
+    reason,
+    storedUnused: false,
+  });
+  assert.match(
+    done("saved", { state: "saved", reason: null, storedUnused: false }) ?? "",
+    /저장했어요/,
+  );
+  assert.equal(
+    done(null, not("financial")),
+    "금융 사이트라 저장하지 않았어요.",
+  );
+  assert.equal(done(null, not("unjudged")), "로그인 정보를 저장하지 않았어요.");
+  assert.equal(done(null, not(null)), null);
+  assert.equal(done(null, null), null);
+  assert.match(done("save_unavailable", not(null)) ?? "", /저장할 수 없어요/);
+});
+
+test("한쪽만 금융 사이트라 저장하지 않았으면, 금융 사이트가 원래 사이트든 간편 로그인 계정이든 어느 쪽인지 단정하지 않는다", () => {
+  for (const [site, account] of [
+    ["example-bank.com", "momo-id.net"],
+    ["example-shop.com", "example-pay.com"],
+  ] as const)
+    for (const notice of ["saved", null] as const)
+      assert.equal(
+        doneSavingText({
+          ...STATE,
+          site,
+          provider: { site: account, siteName: account, name: account },
+          step: "DONE",
+          notice,
+          valueSaving: {
+            state: "saved",
+            reason: "financial",
+            storedUnused: false,
+          },
+        }),
+        "금융 사이트의 로그인 정보는 저장하지 않고, 다른 로그인 정보만 저장했어요.",
+      );
 });

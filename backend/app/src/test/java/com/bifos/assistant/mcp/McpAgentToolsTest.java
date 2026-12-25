@@ -907,7 +907,7 @@ class McpAgentToolsTest {
         HermesRunCommand command = stub().received().getFirst();
         assertThat(command.profileName()).isEqualTo(profileOf(OWN_A_CODE));
         assertThat(command.apiBaseUrl()).isEqualTo("http://agent-runtime.test/p/" + OWN_A_CODE);
-        assertThat(command.input()).isEqualTo("저녁 메뉴를 골라 줘");
+        assertThat(command.input()).startsWith("저녁 메뉴를 골라 줘");
         assertThat(command.instructions()).contains("가는 국물을 맵지 않게 먹는다").doesNotContain("나는 고수를 먹지 않는다");
     }
 
@@ -1440,7 +1440,7 @@ class McpAgentToolsTest {
             "run-" + UUID.randomUUID(),
             command.sessionId(),
             "completed",
-            "맡은 일의 답: " + command.input(),
+            "맡은 일의 답: " + command.input().lines().findFirst().orElse(""),
             "example-model",
             "example-provider",
             new TokenUsage(3L, 0L, 2L, 5L));

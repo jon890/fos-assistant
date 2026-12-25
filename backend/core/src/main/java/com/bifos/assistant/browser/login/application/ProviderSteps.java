@@ -10,6 +10,7 @@ import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.domain.BrowserLoginLink;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
+import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.ProviderFill;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
@@ -25,8 +26,10 @@ import com.bifos.assistant.browser.login.domain.type.AutoPressResult;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.browser.login.domain.type.JudgeStatus;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import com.bifos.assistant.browser.login.domain.type.TabReopen;
 import com.bifos.assistant.shared.error.FailureCause;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -55,6 +58,7 @@ public class ProviderSteps {
     private final SavedLoginFill fill;
     private final BrowserLoginLink service;
     private final LoginJudging judging;
+    private final BrowserOwnership owners;
     /** 기다리는 시간이다. 테스트가 줄인다. */
     private volatile Timing timing = Timing.DEFAULT;
 
@@ -156,11 +160,13 @@ public class ProviderSteps {
             if (!watch.ready() || entry.taken.getAsBoolean()) {
                 return Optional.empty();
             }
+            Optional<Instant> inputBefore = screenInput(entry.userId);
             entry.pressed();
             if (!elements.pressLabel(browserKey, entry.tab, entry.site, chosen.name(), chosen.label())) {
                 return Optional.empty();
             }
-            entry.provider = new ProviderStage(chosen, options, before.get().timeOrigin(), userSelected);
+            entry.choseProvider(new ProviderStage(chosen, options, before.get().timeOrigin(), userSelected));
+            entry.provider.inputBefore = inputBefore;
             log.info("provider login pressed site={}", entry.site);
             return Optional.of(follow(entry, browser, watch, count));
         }
@@ -226,6 +232,7 @@ public class ProviderSteps {
      * 판단으로 정한다.
      */
     Judged settle(LoginEntry entry, Judged given) {
+        noteTaken(entry);
         if (entry.provider == null) {
             return given;
         }
@@ -234,6 +241,31 @@ public class ProviderSteps {
             place(entry, running.browser().id());
         });
         return notEnded(given);
+    }
+
+
+    /** 사람이 원격 화면에 마지막으로 입력한 시각이다. 이 카드의 "화면 열기" 가 아닌 다른 화면의 입력도 든다. */
+    Optional<Instant> screenInput(Long userId) {
+        return owners.lastHumanInput(userId);
+    }
+
+
+    /**
+     * 사람이 카드의 "화면 열기" 가 아니라 다른 화면이나 "직접 할게요" 로 브라우저를 쓰는지 본다. 간편 로그인 단추를 누른 뒤 원격 화면에 입력했거나 브라우저를 가져갔으면 이
+     * 카드에서 원격 화면을 연 것과 같이 적어, 브라우저를 돌려준 뒤에도 사람이 진행한 화면을 새로 열지 않는다. 글 없이 돌아온 채 결과를 모르던 값은, 사람이 다른 값으로 마쳐도 확인된 값으로 저장하지 않게 틀린 값으로 확정한다.
+     */
+    private void noteTaken(LoginEntry entry) {
+        if (entry.provider != null && !entry.provider.inputBefore.equals(screenInput(entry.userId))) {
+            entry.provider.screenUsed = true;
+        }
+        boolean opensLater = entry.provider != null && !entry.provider.screenUsed;
+        if (!opensLater && !entry.awaitsAnswer() || !owners.taken(entry.userId)) {
+            return;
+        }
+        if (entry.provider != null) {
+            entry.provider.screenUsed = true;
+        }
+        entry.refuseReturned();
     }
 
 
@@ -425,7 +457,12 @@ public class ProviderSteps {
     Optional<Judged> again(LoginEntry entry) {
         ProviderStage stage = entry.provider;
         close(entry, Set.of("username", "password", "code"));
-        if (!stage.popups.isEmpty() || !driver.reopen(entry.browserKey, entry.tab)) {
+        if (!stage.popups.isEmpty()) {
+            return Optional.empty();
+        }
+        TabReopen reopened = driver.reopen(entry.browserKey, entry.tab);
+        stage.unanswered = reopened == TabReopen.NO_RESPONSE;
+        if (reopened != TabReopen.OPENED) {
             return Optional.empty();
         }
         if (stage.account != null) {
@@ -663,11 +700,13 @@ public class ProviderSteps {
 
     /**
      * 제공자 화면을 처음 본 탭을 계정 로그인 탭으로 두고 쿠키 지킴을 잡는다. {@code wanted} 이면 캐시와 서비스 워커 없이 새로 연다. 단추를 누른 뒤
-     * 사람이 원격 화면을 썼으면 사람이 진행한 로그인을 잃지 않게 새로 열지 않는다. 새로 열지 못하면 거짓이다. 앞 계정
+     * 사람이 원격 화면을 썼거나 브라우저를 가져갔으면 사람이 진행한 로그인을 잃지 않게 새로 열지 않는다. 새로 열지 못하면 거짓이다. 앞 계정
      * 사이트에서 받은 값은 그 사이트의 자리에 남고 새 사이트로 옮기지 않는다({@link ProviderStage#row}).
      */
     private boolean account(LoginEntry entry, LoginTab found, Long browserId, boolean wanted) {
         ProviderStage stage = entry.provider;
+        // 판단하는 동안 사람이 가져갔을 수 있어 새로 열기 직전에 다시 본다
+        noteTaken(entry);
         boolean reopen = wanted && !stage.screenUsed;
         // 같은 탭이 제공자로 옮겨 갔으면 로그인 탭의 처음 주소는 원래 사이트다. 지금 탭에 열린 주소로 계정 사이트를 정한다
         String url = urlOf(entry, found);
@@ -701,7 +740,7 @@ public class ProviderSteps {
         entry.keepSubmitted();
         entry.following = false;
         entry.progress = driver.progress(entry.browserKey, host, Optional.empty(), 0, Set.of());
-        stage.fresh = driver.reopen(entry.browserKey, stage.account);
+        stage.fresh = driver.reopen(entry.browserKey, stage.account) == TabReopen.OPENED;
         if (stage.fresh) {
             // 새로 열지 못했으면 적어 둔 채로 두어 카드가 값을 받지 않는다
             stage.found = null;
@@ -736,6 +775,10 @@ public class ProviderSteps {
     private Optional<Judged> fillAccount(LoginEntry entry, Long browserId, long deadline, boolean count) {
         LoginTab account = entry.provider.account;
         String filledSite = entry.workingSite();
+        if (entry.refills(filledSite)) {
+            // 그 계정에서 받은 값을 진행 기록이 쥐고 있다. 옛 저장값 대신 부르는 쪽이 그 값을 넣는다(LoginCards.refillRejected)
+            return Optional.empty();
+        }
         Judged form = driver.judge(entry.browserKey, account, entry.progress);
         if (form.form() == null || (form.step() != LoginStep.CREDENTIALS && form.step() != LoginStep.USERNAME)) {
             return Optional.empty();
@@ -744,11 +787,16 @@ public class ProviderSteps {
         if (filled.isEmpty()) {
             return Optional.empty();
         }
+        boolean withheld = entry.fillWithheld;
         Judged last = null;
         try {
             Judged after = track(entry, browserId, deadline, count);
             Judged given = filled.get().judged();
             last = new Judged(after.step(), after.form(), moved(entry, account) ? entry.progress : given.progress(), given.submitted());
+            if (withheld) {
+                // 아이디 뒤에 저장하지 말라는 답이 나와 비밀번호를 넣지 않았다. 저장값의 실패로 적지 않는다
+                return Optional.of(last);
+            }
             // 결과는 값을 넣은 사이트에 적는다. 다른 사이트로 옮겨 간 뒤의 틀림이나 거부는 넣은 값의 결과가 아니다
             boolean elsewhere = last.step() != LoginStep.DONE && !filledSite.equals(entry.workingSite());
             Judged outcome = elsewhere ? new Judged(LoginStep.UNKNOWN, last.form(), last.progress(), last.submitted()) : last;

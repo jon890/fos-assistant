@@ -6,6 +6,8 @@ import com.bifos.assistant.runtime.domain.ToolDetailRedactor;
 import com.bifos.assistant.runtime.domain.ToolDetailScope;
 import com.bifos.assistant.runtime.domain.WithheldToolContent;
 import com.bifos.assistant.hermes.application.dto.HermesRunEvent;
+import com.bifos.assistant.hermes.application.dto.HermesRunEventType;
+import com.bifos.assistant.hermes.application.dto.HermesRunStatus;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.io.BufferedReader;
@@ -21,6 +23,7 @@ import java.util.Locale;
 import java.util.List;
 import java.util.Map;
 import java.util.HashSet;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
@@ -40,19 +43,8 @@ import tools.jackson.databind.ObjectMapper;
 public class HermesRunEventStream {
     private static final Pattern THINK_BLOCK = Pattern.compile("(?is)<think>.*?(?:</think>|$)");
 
-    /** 알고 있는 사건만 상태와 소비자에게 넘긴다. 새 사건은 이후 답 조각을 막지 않는다. */
-    private static final Set<String> WIRE_EVENTS = Set.of(
-        "reset", "run.started", "run.steered", "message.delta", "message.interim", "reasoning.available",
-        "tool.started", "tool.completed", "subagent.start", "subagent.complete",
-        "approval.request", "approval.responded", "run.completed", "run.failed", "run.cancelled", "run.interrupted");
-
     /** 모델이 스킬을 읽는 Hermes 도구의 이름이다. */
     private static final String SKILL_VIEW_TOOL = "skill_view";
-
-    private static final String SKILL_VIEW_STARTED = "tool.started";
-
-    /** 인자를 {@code preview} 에 싣는 도구 시작 사건이다. */
-    private static final String MEMORY_READ_STARTED = "tool.started";
 
     private final RestClient restClient;
     private final HermesProfileKeyStore keyStore;
@@ -162,8 +154,10 @@ public class HermesRunEventStream {
         try {
             JsonNode root = objectMapper.readTree(raw);
             String type = firstText(root, root.path("data"), "event", "type");
-            if (type != null && WIRE_EVENTS.contains(type.toLowerCase(Locale.ROOT))) {
-                HermesRunTerminal.ofTerminalEvent(type.toLowerCase(Locale.ROOT), root).ifPresent(onTerminal);
+            Optional<HermesRunEventType> known = HermesRunEventType.fromWord(type);
+            // 알고 있는 사건만 상태와 소비자에게 넘긴다. 새 사건은 이후 답 조각을 막지 않는다.
+            if (known.isPresent()) {
+                HermesRunTerminal.ofTerminalEvent(known.get(), root).ifPresent(onTerminal);
                 onEvent.accept(toRunEvent(root, scope, state));
             } else {
                 // 본문은 로그에도 남기지 않는다. 새 사건 이름만 버전 올리기 때 확인한다.
@@ -194,20 +188,21 @@ public class HermesRunEventStream {
     private static HermesRunEvent toRunEvent(JsonNode root, ToolDetailScope scope, DetailState state) {
         JsonNode payload = root.path("data");
         String type = firstText(root, payload, "event", "type");
+        HermesRunEventType event = HermesRunEventType.fromWord(type).orElse(null);
         String toolName = firstText(root, payload, "tool", "tool_name", "toolName", "name");
         String detail = firstDetail(root, payload);
         boolean memorySearch = toolName != null && toolName.endsWith(WithheldToolContent.MEMORY_SEARCH_TOOL_SUFFIX);
         String text = firstText(root, payload, "delta", "text", "output");
         boolean toolEvent = type != null && type.toLowerCase(Locale.ROOT).startsWith("tool.");
         boolean subagentEvent = type != null && type.toLowerCase(Locale.ROOT).startsWith("subagent.");
-        boolean interimEvent = "message.interim".equalsIgnoreCase(type);
+        boolean interimEvent = event == HermesRunEventType.MESSAGE_INTERIM;
         Boolean alreadyStreamed = interimEvent ? firstBoolean(root, payload, "already_streamed") : null;
         JsonNode timestamp = number(root, "timestamp");
         if (timestamp == null) {
             timestamp = number(payload, "timestamp");
         }
         String interimId = interimEvent ? state.interimIdentity(timestamp, text) : null;
-        Integer streamedPrefixLength = state.classify(type, text, alreadyStreamed, interimId);
+        Integer streamedPrefixLength = state.classify(event, text, alreadyStreamed, interimId);
         boolean afterConnector = (toolEvent || subagentEvent || interimEvent) && state.afterConnector(scope, toolEvent ? toolName : null, root, payload);
         if (interimEvent) {
             // 재분류 길이는 가리기 전에 계산한다. 중간 안내도 도구 설명과 같은 민감 출력 경계를 따른다.
@@ -230,18 +225,19 @@ public class HermesRunEventStream {
             detail = null;
             text = null;
         }
-        if (WithheldToolContent.conversation(toolName)) {
-            // 지난 대화 도구는 인자에 검색어가, 결과에 옛 대화의 글이 실린다. 시작과 끝 모두 두 경로를 버린다.
+        if (WithheldToolContent.conversation(toolName) || WithheldToolContent.taskRead(toolName)) {
+            // 지난 대화 도구는 인자에 검색어가, 결과에 옛 대화의 글이 실린다. 예약 작업 읽기는 인자에 작업 이름이, 결과에 지시문이 실린다.
+            // 시작과 끝 모두 두 경로를 버린다.
             detail = null;
             text = null;
         }
-        if (!"USER".equalsIgnoreCase(type) && !"message.delta".equalsIgnoreCase(type) && !"message.interim".equalsIgnoreCase(type)
+        if (!"USER".equalsIgnoreCase(type) && event != HermesRunEventType.MESSAGE_DELTA && !interimEvent
             && (contentDraftTool(root) || contentDraftTool(payload))) {
             // 원고 도구는 별칭 전체를 확인하고 사건 이름과 역할에 관계없이 두 출력 경로를 버린다.
             detail = null;
             text = null;
         }
-        if (memoryReadResult(type, toolName)) {
+        if (memoryReadResult(event, toolName)) {
             // 결과에 Memory 본문이 실린다. 인자를 담은 tool.started 의 preview 만 실행 사건에 남긴다(ADR-071)
             detail = null;
         }
@@ -256,14 +252,14 @@ public class HermesRunEventStream {
         String toolCallId = toolEvent ? firstText(root, payload, "tool_call_id") : null;
         Long durationMs = durationMs(root, payload);
         if (toolEvent) {
-            durationMs = state.toolElapsed.of(type, toolCallId, timestamp == null ? null : timestamp.asDouble(), durationMs);
+            durationMs = state.toolElapsed.of(event, toolCallId, timestamp == null ? null : timestamp.asDouble(), durationMs);
         }
         String skillName = null;
         if (toolEvent) {
             // 긴 스킬 이름은 token 으로 보여 가려진다. 스킬 사용 기록에 넘길 이름은 가리기 전에 꺼내 검증한다.
             if (!scope.hideAll()
                 && !afterConnector
-                && SKILL_VIEW_STARTED.equalsIgnoreCase(type)
+                && event == HermesRunEventType.TOOL_STARTED
                 && SKILL_VIEW_TOOL.equals(toolName)) {
                 skillName = HermesSkillName.fromPreview(detail);
             }
@@ -322,12 +318,12 @@ public class HermesRunEventStream {
 
 
         /** 직전 구간 전체가 안내의 접두사인 경우만 재분류한다. 부분 문자열이나 최종 답에서는 찾지 않는다. */
-        Integer classify(String type, String text, Boolean alreadyStreamed, String interimId) {
-            if ("message.delta".equalsIgnoreCase(type) && text != null) {
+        Integer classify(HermesRunEventType event, String text, Boolean alreadyStreamed, String interimId) {
+            if (event == HermesRunEventType.MESSAGE_DELTA && text != null) {
                 deltaSegment.append(text);
                 return null;
             }
-            if ("message.interim".equalsIgnoreCase(type)) {
+            if (event == HermesRunEventType.MESSAGE_INTERIM) {
                 String key = interimId == null ? "text:" + normalize(text == null ? "" : text) : "id:" + interimId;
                 if (!interimKeys.add(key)) {
                     // 안내 뒤의 최종 답이 같은 접두사여도 재수신이 그 답을 지우지 않는다.
@@ -339,10 +335,10 @@ public class HermesRunEventStream {
                 deltaSegment.setLength(0);
                 return length;
             }
-            if ("tool.started".equalsIgnoreCase(type) || "run.started".equalsIgnoreCase(type)
-                || "reset".equalsIgnoreCase(type)) {
+            if (event == HermesRunEventType.TOOL_STARTED || event == HermesRunEventType.RUN_STARTED
+                || event == HermesRunEventType.RESET) {
                 deltaSegment.setLength(0);
-                if (!"tool.started".equalsIgnoreCase(type)) {
+                if (event != HermesRunEventType.TOOL_STARTED) {
                     interimKeys.clear();
                     interimIds.clear();
                 }
@@ -398,10 +394,10 @@ public class HermesRunEventStream {
 
 
     /** {@code memory_read} 도구의 사건 가운데 시작이 아닌 것이다. Hermes 가 뒤에 결과를 싣기 시작해도 본문을 남기지 않는다. */
-    private static boolean memoryReadResult(String type, String toolName) {
+    private static boolean memoryReadResult(HermesRunEventType event, String toolName) {
         return toolName != null
             && (toolName.endsWith(WithheldToolContent.MEMORY_READ_TOOL_SUFFIX) || WithheldToolContent.taskKnowledgeRead(toolName))
-            && !MEMORY_READ_STARTED.equalsIgnoreCase(type);
+            && event != HermesRunEventType.TOOL_STARTED;
     }
 
 
@@ -445,7 +441,7 @@ public class HermesRunEventStream {
             return value.asBoolean();
         }
         String status = firstText(root, payload, "status");
-        return status == null ? null : !"completed".equalsIgnoreCase(status);
+        return status == null ? null : !HermesRunStatus.COMPLETED.is(status);
     }
 
 

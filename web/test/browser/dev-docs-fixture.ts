@@ -8,6 +8,7 @@ import { dirname, join } from "node:path";
  */
 export const DEV_DOCS_COMMIT = "0123456789abcdef0123456789abcdef01234567";
 export const ROADMAP_ITEM = "견본 로드맵 항목";
+export const FORM_COMMENT = "문서 양식: 견본";
 export const SAMPLE_TITLE = "견본 기능";
 export const SAMPLE_SPEC_TITLE = "견본 스펙 문서";
 export const OTHER_TITLE = "다른 기능";
@@ -24,6 +25,8 @@ const FILES: Record<string, string> = {
     "| 단계 | 무엇 | 문서 |",
     "| --- | --- | --- |",
     `| 지금 | ${ROADMAP_ITEM} | [견본](features/chat/sample/README.md) |`,
+    "",
+    `<!-- ${FORM_COMMENT} -->`,
     "",
     "## 범위 밖",
     "",

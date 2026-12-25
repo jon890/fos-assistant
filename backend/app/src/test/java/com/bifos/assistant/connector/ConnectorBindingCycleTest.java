@@ -15,6 +15,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.mcp.tool.connector.application.dto.ConnectorListItem;
+import com.bifos.assistant.mcp.tool.connector.application.dto.ConnectorListItem.Attachment;
 import com.bifos.assistant.agent.application.AgentCapabilitiesReader;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
@@ -257,7 +259,7 @@ class ConnectorBindingCycleTest {
 
 
     private Integer minutesLeft() {
-        return transactions.execute(status -> BoundAgentSummary.from(onlyBinding(), clock.instant(), APPLY_DELAY, IDLE_MAX).readyInMinutes());
+        return transactions.execute(status -> BoundAgentSummary.from(onlyBinding(), false, clock.instant(), APPLY_DELAY, IDLE_MAX).readyInMinutes());
     }
 
 
@@ -483,8 +485,10 @@ class ConnectorBindingCycleTest {
     void failedManualCheckIsStoppedNotPreparing() {
         service.bind(owner, agent.code(), DEMO);
         stubInstall(UNCHANGED);
-        assertThat(listings.list(owner, agent.id()).getFirst()).containsEntry("thisAgent", "pending");
+        assertThat(listings.list(owner, agent.id()).getFirst()).returns(Attachment.PENDING, ConnectorListItem::thisAgent);
         assertThat(capabilities.read(List.of(agent)).get(agent.id()).preparingConnectors()).hasSize(1);
+        assertThat(connectionService.listForAdmin(user(UserRole.ADMIN))).singleElement()
+            .satisfies(row -> assertThat(row.preparing()).isTrue());
         clock.advance(APPLY_DELAY.plus(PAST));
         applier.runScheduled();
         assertThat(onlyBinding().status()).isEqualTo(BindingStatus.READY);
@@ -496,8 +500,12 @@ class ConnectorBindingCycleTest {
         assertThat(left.status()).isEqualTo(BindingStatus.PENDING);
         assertThat(left.applyFailedAt()).as("사람이 시작한 시도라 실패 표시가 없다").isNull();
         assertThat(listings.list(owner, agent.id()).getFirst())
-            .containsEntry("thisAgent", "stopped").containsEntry("link", "/connections/" + DEMO).containsKey("reason");
+            .returns(Attachment.STOPPED, ConnectorListItem::thisAgent).returns("/connections/" + DEMO, ConnectorListItem::link).doesNotReturn(null, ConnectorListItem::reason);
         assertThat(capabilities.read(List.of(agent)).get(agent.id()).preparingConnectors()).isEmpty();
+        assertThat(connectionService.listForAdmin(user(UserRole.ADMIN))).singleElement().satisfies(row -> {
+            assertThat(row.preparing()).isFalse();
+            assertThat(row.recheckable(clock.instant().minus(Duration.ofHours(24)))).as("관리자가 바로 다시 확인할 수 있다").isTrue();
+        });
     }
 
 

@@ -98,6 +98,31 @@ public class ServicePlaybookEdits {
     }
 
 
+    /** 확인한 파일과 버전이 지금과 모두 같을 때만 사이트를 지운다. 파일 하나만 빠지면 사이트를 읽을 수 없어 한 번에 지우고, 마지막 원문은 이력에 남긴다. */
+    @Transactional
+    public void delete(Long editor, String site, Map<String, Integer> expectedRevisions) {
+        if (PlaybookFormat.common(site)) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "브라우저 공통 요령은 지울 수 없습니다.");
+        }
+        // 편집과 같은 순서로 잠근다. main 을 먼저 잠가 같은 사이트의 저장과 겹치지 않게 한다.
+        Memory main = entries.lockPublicFile(fileKey(site, PlaybookFormat.MAIN)).orElseThrow(ServicePlaybookEdits::notFound);
+        Map<String, Memory> files = new LinkedHashMap<>();
+        PlaybookFormat.FILES.forEach(path -> entries.lockPublicFile(fileKey(site, path)).ifPresent(file -> files.put(path, file)));
+        var actual = files.entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, entry -> entry.getValue().revision()));
+        if (!actual.equals(expectedRevisions)) {
+            throw new ApiException(ErrorCode.MEMORY_REVISION_CONFLICT, "확인한 뒤 파일이 바뀌었습니다. 현재 파일을 다시 확인해 주세요.");
+        }
+        // 지금 형식 규칙에 맞지 않는 옛 원문도 지울 수 있게 표시만 읽는다.
+        if (PlaybookFormat.marksLoginValuesNever(main.content())) {
+            // 지우면 이 표시도 사라져 다음 로그인부터 값이 저장될 수 있다.
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "로그인 값을 저장하지 않기로 정한 사이트라 지울 수 없습니다. 지우면 그 보호도 사라집니다.");
+        }
+        Instant now = clock.instant();
+        revisions.saveAll(files.values().stream().map(file -> MemoryRevision.of(file, MemoryChangeType.DELETED, editor, null, now)).toList());
+        memories.deleteAll(files.values());
+    }
+
+
     private static Playbook validateNewSite(String site, Map<String, String> contents) {
         if (PlaybookFormat.common(site)) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "브라우저 공통 요령은 사이트로 만들 수 없습니다.");
@@ -114,7 +139,7 @@ public class ServicePlaybookEdits {
         Instant now = clock.instant();
         var files = PlaybookFormat.FILES.stream().map(path -> Memory.accepted(MemoryScope.SERVICE, null, null, path,
             contents.get(path), new MemoryPlacement(MemoryCollection.TASK_KNOWLEDGE, MemoryRetrieval.SEARCH), editor, now)
-            .asDocument(fileKey(site, path))).toList();
+            .asDocument(fileKey(site, path)).continuingFrom(revisions.lastDeletedServiceRevision(fileKey(site, path)))).toList();
         // 같은 사이트를 동시에 만들면 파일 key 의 유일 제약이 전체 트랜잭션을 되돌린다.
         memories.saveAllAndFlush(files);
     }

@@ -116,35 +116,36 @@ public class PendingMessageService {
     }
 
 
-    /** {@link #enqueue(CurrentUser, Long, String, boolean, Long, PlanEdit)} 와 같고, 글을 누가 만들었는지 함께 둔다. */
+    /** {@link #enqueue(CurrentUser, Long, String, boolean, Long, PlanEdit)} 와 같고, 글을 누가 만들었는지와 카드 글이 온 실행을 함께 둔다. */
     public PendingQueue enqueue(CurrentUser user, Long conversationId, String text, boolean steerRequested, Long replyMessageId,
-        PlanEdit planEdit, TextSource source) {
+        PlanEdit planEdit, TextSource source, Long originExecutionId) {
         if (source == TextSource.PERSON) {
             return enqueue(user, conversationId, text, steerRequested, replyMessageId, planEdit);
         }
-        return enqueuePressed(user, conversationId, text, source, false);
+        return enqueuePressed(user, conversationId, text, source, originExecutionId, false);
     }
 
 
     /**
      * 카드 단추가 만든 이어 가기 글을 더한다.
      *
+     * @param originExecutionId 카드를 띄운 실행. 모르면 null
      * @param evaluation 카드를 띄운 실행이 품질 평가다. 이어 가는 turn 도 평가로 돈다
      */
-    public PendingQueue enqueueCard(CurrentUser user, Long conversationId, String text, boolean evaluation) {
-        return enqueuePressed(user, conversationId, text, TextSource.CARD, evaluation);
+    public PendingQueue enqueueCard(CurrentUser user, Long conversationId, String text, Long originExecutionId, boolean evaluation) {
+        return enqueuePressed(user, conversationId, text, TextSource.CARD, originExecutionId, evaluation);
     }
 
 
     /** 단추가 만든 글은 사람이 쓴 말이 아니라 끼워 넣거나 의도를 판단하지 않는다. */
-    private PendingQueue enqueuePressed(CurrentUser user, Long conversationId, String text, TextSource source, boolean evaluation) {
-        return afterAppend(append(user, conversationId, text, false, null, null, PlanEdit.NONE, source, evaluation));
+    private PendingQueue enqueuePressed(CurrentUser user, Long conversationId, String text, TextSource source, Long originExecutionId, boolean evaluation) {
+        return afterAppend(append(user, conversationId, text, false, null, null, PlanEdit.NONE, source, originExecutionId, evaluation));
     }
 
 
     /** 품질 평가가 답 중에 보내는 글을 사람이 입력창에 쓴 글과 같은 길로 더한다. 다음 차례로 가도 평가로 남는다. */
     public PendingQueue enqueueEvaluation(CurrentUser user, Long conversationId, String text) {
-        return afterAppend(append(user, conversationId, text, true, null, null, PlanEdit.NONE, TextSource.PERSON, true));
+        return afterAppend(append(user, conversationId, text, true, null, null, PlanEdit.NONE, TextSource.PERSON, null, true));
     }
 
 
@@ -162,7 +163,7 @@ public class PendingMessageService {
     private PendingQueue enqueue(
         CurrentUser user, Long conversationId, String text, boolean steerRequested, Long replyMessageId, ResumeRef resume,
         PlanEdit planEdit) {
-        PendingAppend appended = append(user, conversationId, text, steerRequested, replyMessageId, resume, planEdit, TextSource.PERSON, false);
+        PendingAppend appended = append(user, conversationId, text, steerRequested, replyMessageId, resume, planEdit, TextSource.PERSON, null, false);
         return resume == null ? afterAppend(appended) : afterResumeAppended(appended);
     }
 
@@ -174,28 +175,30 @@ public class PendingMessageService {
      *
      * @param replyMessageId 가리킨 메시지 번호. 없으면 null
      * @param source 글을 누가 만들었는가
+     * @param originExecutionId 단추가 이어 가는 실행. 사용자가 쓴 글이거나 모르면 null
      * @param evaluation 품질 평가가 넣는 글이다
      * @throws ApiException 가리킨 메시지가 이 대화에 없으면 {@code MESSAGE_NOT_FOUND}, 줄이 가득 차면 {@code PENDING_QUEUE_FULL}
      */
-    public PendingAppend append(CurrentUser user, Long conversationId, String text, Long replyMessageId, TextSource source, boolean evaluation) {
-        return append(user, conversationId, text, false, replyMessageId, null, PlanEdit.NONE, source, evaluation);
+    public PendingAppend append(CurrentUser user, Long conversationId, String text, Long replyMessageId, TextSource source,
+        Long originExecutionId, boolean evaluation) {
+        return append(user, conversationId, text, false, replyMessageId, null, PlanEdit.NONE, source, originExecutionId, evaluation);
     }
 
 
     /**
-     * 단추가 보낸 글을 출처와 함께 대기 줄에 더하기만 한다. {@link #append(CurrentUser, Long, String, Long, TextSource, boolean)} 처럼 부르는 쪽 트랜잭션 안에서 더하고, 커밋한 뒤
+     * 단추가 보낸 글을 출처와 함께 대기 줄에 더하기만 한다. {@link #append(CurrentUser, Long, String, Long, TextSource, Long, boolean)} 처럼 부르는 쪽 트랜잭션 안에서 더하고, 커밋한 뒤
      * {@link #afterResumeAppended} 를 부른다. 할 일의 「지금 하기」 가 시작 표시와 글을 함께 남기거나 함께 되돌린다(card-statement 설계 「두 번 누르기 막기」).
      *
      * @throws ApiException 줄이 가득 차면 {@code PENDING_QUEUE_FULL}
      */
     public PendingAppend appendResume(CurrentUser user, Long conversationId, String text, ResumeRef resume) {
-        return append(user, conversationId, text, false, null, resume, PlanEdit.NONE, TextSource.PERSON, false);
+        return append(user, conversationId, text, false, null, resume, PlanEdit.NONE, TextSource.PERSON, null, false);
     }
 
 
     private PendingAppend append(
         CurrentUser user, Long conversationId, String text, boolean steerRequested, Long replyMessageId, ResumeRef resume,
-        PlanEdit planEdit, TextSource source, boolean evaluation) {
+        PlanEdit planEdit, TextSource source, Long originExecutionId, boolean evaluation) {
         Conversation conversation = access.requireOwn(user, conversationId);
         requireQueueable(conversation);
         if (replyMessageId != null) {
@@ -211,7 +214,7 @@ public class PendingMessageService {
                 if (queue.countable() >= MAX_ITEMS || queue.mergedLength(text) > MAX_MERGED_CHARS) {
                     throw new ApiException(ErrorCode.PENDING_QUEUE_FULL, "the pending queue is full");
                 }
-                PendingMessages appended = queue.append(text, Instant.now(clock), replyMessageId, resume, planEdit, source, evaluation);
+                PendingMessages appended = queue.append(text, Instant.now(clock), replyMessageId, resume, planEdit, source, originExecutionId, evaluation);
                 judgedId.set(null);
                 if (target != null && !queue.held()) {
                     // 판단 표시는 글을 더하는 같은 잠금 안에서 붙인다. 따로 붙이면 그 사이 다른 turn 이 그 글을 꺼내 간다(스펙 DECISION11)

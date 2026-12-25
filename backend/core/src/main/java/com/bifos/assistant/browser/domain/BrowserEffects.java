@@ -14,7 +14,7 @@ import lombok.NoArgsConstructor;
 /** 화면 글과 별개로 서버가 확인한 이동과 요소의 효과만 받는다. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class BrowserEffects {
-    // 상품 원문 도구가 주문서나 결제 실행 주소를 임시 탭에서 열지 않게 한다.
+    // 상품 원문 도구가 주문서나 결제 실행 주소를 임시 탭에서 열지 않게 한다. 비서에게 줄 주소를 고르는 LinkPath 도 이 목록을 쓴다.
     private static final Pattern PRODUCT_UNSAFE_ADDRESS = Pattern.compile(
         "주문하기|주문서|주문확인|주문제출|결제하기|결제수단|결제확인|구매하기|"
             + "checkout|payment|(?:^|[^a-z0-9가-힣])(?:결제|"
@@ -75,7 +75,8 @@ public final class BrowserEffects {
     }
 
 
-    private static boolean restrictedProductPart(String value) {
+    /** 주소의 한 부분에 주문서나 결제 실행 화면의 낱말이 있는가. */
+    static boolean restrictedProductPart(String value) {
         String decoded = URLDecoder.decode(value, StandardCharsets.UTF_8).toLowerCase(Locale.ROOT);
         return decoded.contains("%") || PRODUCT_UNSAFE_ADDRESS.matcher(decoded).find();
     }
@@ -112,14 +113,45 @@ public final class BrowserEffects {
         if ("approved".equals(step.effect()) || "write".equals(step.effect())) {
             return !step.free() && !step.wide() && List.of(BrowserScreenLink.TYPE, BrowserScreenLink.SELECT, BrowserScreenLink.CLICK).contains(step.action());
         }
-        String kind = step.effect().split(":", 2)[0];
+        Kind kind = Kind.of(step.effect());
         return switch (step.action()) {
-            case BrowserScreenLink.GOTO -> "link".equals(kind) && readable(step.href()) || "checkout".equals(kind);
-            case BrowserScreenLink.CLICK -> List.of("details", "search").contains(kind)
-                || step.free() && ("expand".equals(kind) || step.wide() && "wide".equals(kind));
-            case BrowserScreenLink.TYPE -> "query".equals(kind) || "quantity".equals(kind);
-            case BrowserScreenLink.SELECT -> "option".equals(kind);
+            case BrowserScreenLink.GOTO -> kind == Kind.LINK && readable(step.href()) || kind == Kind.CHECKOUT;
+            case BrowserScreenLink.CLICK -> kind == Kind.DETAILS || kind == Kind.SEARCH
+                || step.free() && (kind == Kind.EXPAND || step.wide() && kind == Kind.WIDE);
+            case BrowserScreenLink.TYPE -> kind == Kind.QUERY || kind == Kind.QUANTITY;
+            case BrowserScreenLink.SELECT -> kind == Kind.OPTION;
             default -> false;
         };
+    }
+
+
+    /** 화면 읽기 식이 효과의 앞 낱말로 보내는 종류다. 모르는 낱말은 어느 동작도 허락하지 않는다. */
+    private enum Kind {
+        LINK,
+        CHECKOUT,
+        DETAILS,
+        SEARCH,
+        EXPAND,
+        WIDE,
+        QUERY,
+        QUANTITY,
+        OPTION,
+        UNKNOWN;
+
+
+        private static Kind of(String effect) {
+            return switch (effect.split(":", 2)[0]) {
+                case "link" -> LINK;
+                case "checkout" -> CHECKOUT;
+                case "details" -> DETAILS;
+                case "search" -> SEARCH;
+                case "expand" -> EXPAND;
+                case "wide" -> WIDE;
+                case "query" -> QUERY;
+                case "quantity" -> QUANTITY;
+                case "option" -> OPTION;
+                default -> UNKNOWN;
+            };
+        }
     }
 }

@@ -13,9 +13,11 @@ import { createPortal } from "react-dom";
 export const CARD_PLACED_EVENT = "chat-card-placed";
 /** 옮긴 카드의 초점 있는 칸을 보여 달라는 메시지 목록 사건이다. 대상은 그 칸이다. `usePageAnchors` 가 화면 밖일 때만 옮긴다 */
 export const CARD_FOCUS_EVENT = "chat-card-focus";
+/** 따라가는 카드(`CardDock.follow`)가 새 자리로 옮겨졌다는 메시지 목록 사건이다. 대상은 카드가 든 요소다. `usePageAnchors` 가 그 카드를 보인다 */
+export const CARD_MOVED_EVENT = "chat-card-moved";
 
-/** 옮긴 뒤 초점을 되돌리고 칸을 보이게 맞추는 시간(ms)이다. 펼쳐지며 나타나는 카드는 그동안 초점을 받지 못한다 */
-const FOCUS_SETTLE_MS = 600;
+/** 옮긴 뒤 초점을 되돌리고 카드나 칸을 보이게 맞추는 시간(ms)이다. 펼쳐지며 나타나는 카드는 그동안 초점을 받지 못하고 높이도 자란다. 뒤에 있는 탭은 그리지 않아 펼쳐지지도 않으므로 처음 그릴 때부터 센다 */
+const SETTLE_MS = 600;
 
 /** 옮기는 동안 풀린 초점과 글자 고른 자리다. */
 type HeldFocus = {
@@ -41,6 +43,14 @@ type Berth = {
 export class CardDock {
   private readonly berths = new Map<string, Berth>();
   private readonly listeners = new Set<() => void>();
+  /** 화면이 따라가는 카드의 번호와 새로 뜬 카드인지, 사람이 움직이는지 듣는 것을 멈추는 손잡이다 */
+  private followed: {
+    id: string;
+    fresh: boolean;
+    person: AbortController;
+  } | null = null;
+  /** 카드의 첫 자리를 정하는 목록을 다 받았는가 */
+  private settled = false;
 
   readonly subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -60,6 +70,9 @@ export class CardDock {
     const berth = this.berth(id);
     berth.slots.push(slot);
     this.move(berth, slot);
+    // 첫 자리에 놓일 때는 카드가 아직 그려지지 않았고, 그려지면서 카드의 이동 신호가 화면을 옮긴다
+    if (this.followed?.id === id && berth.host.hasChildNodes())
+      reveal(berth.host);
     this.notify();
     return () => {
       berth.slots = berth.slots.filter((item) => item !== slot);
@@ -77,6 +90,29 @@ export class CardDock {
   /** 카드를 지운 뒤 부른다. 요소와 적어 둔 초점을 버린다. */
   leave(id: string) {
     if (!this.placed(id)) this.berths.delete(id);
+  }
+
+  /**
+   * 화면을 이 카드로 옮겼다. 첫 자리가 정해질 때까지(`settle`) 카드가 옮겨지면 화면도 따라간다. 카드가 다시 만들어지지 않아 카드의 이동 신호는
+   * 옮긴 자리에서 다시 돌지 않는다. 대화를 보는 중에 새로 뜬 카드(`fresh`)는 목록을 이미 다 받은 뒤라 목록을 기다리지 않고 옮겨질 때마다 따라간다. 그사이 사람이 스크롤하거나 누르거나 글쇠를 치면 그만둔다.
+   */
+  follow(id: string, fresh = false) {
+    this.unfollow();
+    if (this.settled && !fresh) return;
+    const person = new AbortController();
+    this.followed = { id, fresh, person };
+    onPerson([...PERSON_MOVES, "keydown"], () => this.unfollow(), person);
+  }
+
+  unfollow() {
+    this.followed?.person.abort();
+    this.followed = null;
+  }
+
+  /** 첫 자리를 정하는 목록을 다 받았는지 알린다. 받은 목록으로 카드를 옮긴 뒤에 부른다. */
+  settle(settled: boolean) {
+    this.settled = settled;
+    if (settled && !this.followed?.fresh) this.unfollow();
   }
 
   private move(berth: Berth, slot: HTMLElement) {
@@ -100,6 +136,18 @@ export class CardDock {
   }
 }
 
+/** 사람이 화면을 옮기거나 누르는 사건이다. */
+const PERSON_MOVES = ["pointerdown", "wheel", "touchstart"];
+
+function onPerson(types: string[], act: () => void, until: AbortController) {
+  for (const type of types)
+    window.addEventListener(type, act, {
+      capture: true,
+      passive: true,
+      signal: until.signal,
+    });
+}
+
 function focusIn(host: HTMLElement): HeldFocus | null {
   const element = document.activeElement;
   if (!(element instanceof HTMLElement) || !host.contains(element)) return null;
@@ -113,18 +161,38 @@ function focusIn(host: HTMLElement): HeldFocus | null {
 }
 
 /**
+ * 옮긴 카드를 화면에 보인다. 맡긴 일 카드가 펼쳐지며 나타나면 처음에는 높이가 거의 없어, 한 번만 맞추면 자란 카드가 화면 밖에 남는다. 그래서
+ * 잠깐 되풀이하고, 그사이 사람이 움직이면 바로 그만둔다.
+ */
+function reveal(host: HTMLElement) {
+  let until: number | null = null;
+  const person = new AbortController();
+  onPerson([...PERSON_MOVES, "keydown"], () => person.abort(), person);
+  const show = () => {
+    // 초점이 카드 안에 있으면 `restoreFocus` 가 그 칸을 보인다
+    if (!person.signal.aborted && !host.contains(document.activeElement))
+      host.dispatchEvent(new Event(CARD_MOVED_EVENT, { bubbles: true }));
+  };
+  const settle = () => {
+    until ??= performance.now() + SETTLE_MS;
+    if (person.signal.aborted) return;
+    if (!host.isConnected || performance.now() > until) return person.abort();
+    show();
+    window.requestAnimationFrame(settle);
+  };
+  // 이번 그리기의 스크롤 맞춤이 끝난 바로 뒤에 알린다. 먼저 알리면 목록이 따라가기를 멈춘 것으로 보고 「새 메시지」 단추를 켠다
+  queueMicrotask(show);
+  window.requestAnimationFrame(settle);
+}
+
+/**
  * 풀린 초점을 되돌리고 그 칸을 화면에 보인다. 펼쳐지며 나타나는 맡긴 일 카드 안은 처음 몇 프레임 동안 초점을 받지 못하고 높이도 바뀌므로 잠깐
  * 되풀이한다. 그사이 사람이 다른 곳에 초점을 두거나 화면을 누르거나 스크롤하면 바로 그만둔다.
  */
 function restoreFocus({ element, selection }: HeldFocus) {
-  const until = performance.now() + FOCUS_SETTLE_MS;
+  let until: number | null = null;
   const person = new AbortController();
-  for (const type of ["pointerdown", "wheel", "touchstart"])
-    window.addEventListener(type, () => person.abort(), {
-      capture: true,
-      passive: true,
-      signal: person.signal,
-    });
+  onPerson(PERSON_MOVES, () => person.abort(), person);
   /** 되돌렸거나 더 해 볼 수 있으면 참이다 */
   const refocus = () => {
     if (person.signal.aborted || !element.isConnected) return false;
@@ -140,6 +208,7 @@ function restoreFocus({ element, selection }: HeldFocus) {
     return true;
   };
   const settle = () => {
+    until ??= performance.now() + SETTLE_MS;
     if (!refocus() || performance.now() > until) return person.abort();
     if (document.activeElement === element)
       element.dispatchEvent(new Event(CARD_FOCUS_EVENT, { bubbles: true }));

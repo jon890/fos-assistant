@@ -8,6 +8,7 @@ import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.PressOutcome;
+import com.bifos.assistant.browser.login.domain.type.TabReopen;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Clock;
@@ -109,6 +110,7 @@ public class LoginApprovals {
                 entry.retriedAt = now;
                 entry.refusedReason = null;
                 entry.recordHumanActivity(now);
+                entry.keepForRetry();
                 int before = entry.presses;
                 if (entry.provider != null) {
                     // 간편 로그인의 계정 탭에서 만난 거부다. 원래 사이트 화면에 계정 사이트의 값을 넣지 않도록 고른 단추부터 다시 한다
@@ -119,7 +121,8 @@ public class LoginApprovals {
             // 승인 화면을 본 기록만 다시 요청한다. 로그인을 마치고 같은 주소에 머무는 화면은 처음부터 다시 하지 않는다
             if (entry.finished || entry.tab == null || entry.step != LoginStep.HUMAN || !entry.approvalSeen
                 || (entry.retriedAt != null && entry.retriedAt.plus(RETRY_GAP).isAfter(now))) {
-                return LoginCards.state(entry, null);
+                // 사이트가 응답하지 않은 카드를 바로 다시 눌렀다. 안내를 거부 문구로 바꾸지 않는다
+                return !entry.finished && entry.unanswered ? LoginCards.unanswered(entry) : LoginCards.state(entry, null);
             }
             entry.retriedAt = now;
             entry.refusedReason = null;
@@ -130,6 +133,7 @@ public class LoginApprovals {
             if (resend.isPresent()) {
                 return logins.collapse(entry, before, null, pressAndSettle(entry, resend.get()));
             }
+            entry.keepForRetry();
             return logins.collapse(entry, before, null, restart(entry));
         } finally {
             entry.lock.unlock();
@@ -138,8 +142,8 @@ public class LoginApprovals {
 
 
     /**
-     * 사이트 거부 카드의 "다시 해 보기" 다(설계 「PR11 다시 해 보기」). 로그인 탭을 처음 주소로 다시 열고 그 사이트 줄의 저장값(확인 안 됨 포함)을 세지 않고 넣어
-     * 제출한다. 넣을 값이 없으면 거부 문구를 둔 채 칸을 보인다.
+     * 사이트 거부 카드의 "다시 해 보기" 다(설계 「PR11 다시 해 보기」). 로그인 탭을 처음 주소로 다시 열고 진행 기록이 쥔 값을 넣어 제출한다. 쥔 값이 없으면
+     * 그 사이트 줄의 저장값(확인 안 됨 포함)을 세지 않고 넣는다. 넣을 값이 없으면 거부 문구를 둔 채 칸을 보인다.
      */
     private LoginCardState again(LoginEntry entry) {
         Long userId = entry.userId;
@@ -147,23 +151,47 @@ public class LoginApprovals {
         logins.pressing(entry);
         entry.forgetApproval();
         LoginForm.Progress fresh = driver.progress(entry.browserKey, entry.tab.loginHost(), Optional.empty(), 0, Set.of());
-        if (!driver.reopen(entry.browserKey, entry.tab)) {
+        TabReopen reopened = driver.reopen(entry.browserKey, entry.tab);
+        if (reopened == TabReopen.NO_RESPONSE) {
+            return unanswered(entry);
+        }
+        if (reopened == TabReopen.FAILED) {
             return LoginCards.state(entry, null);
         }
+        entry.startedOver();
         entry.progress = fresh;
         entry.retryMessage = message;
+        // 사람이 낸 값은 아직 저장하지 않고 진행 기록이 쥐고 있다. 그 값을 다시 넣고, 시간이 지나 지웠으면 저장값을 넣는다
+        Optional<LoginCardState> refilled = cards.refillRejected(logins, judging, entry);
+        if (refilled.isPresent()) {
+            log.info("card retry site={} step={}", entry.site, entry.step);
+            return refilled.get();
+        }
         Judged judged = driver.judge(entry.browserKey, entry.tab, fresh);
         if (judged.form() != null && (judged.step() == LoginStep.CREDENTIALS || judged.step() == LoginStep.USERNAME)) {
             Optional<Judged> filled = fill.card(entry, judged.form(), judged.step(), true);
             if (filled.isPresent()) {
                 // 저장값으로 새로 넣었다. 카드에 앞서 넣은 값은 이번 로그인에 쓰지 않아 저장 후보에서 지운다. 남기면 로그인이 끝날 때 방금 쓴 저장값을 덮는다
-                entry.wipe();
-                entry.valuesAt = null;
+                entry.forgetValues();
                 judged = filled.get();
             }
         }
         log.info("card retry site={} step={}", entry.site, judged.step());
         return apply(entry, judged);
+    }
+
+
+    /**
+     * 로그인 화면을 다시 열지 못했다. 값을 넣지 않고 사이트가 응답하지 않는다는 카드로 두어 사이트가 살아난 뒤 다시 누르게 한다. 닫지 않은 확인 창이 이동을 막은
+     * 것이면 사람이 원격 화면에서 답을 고르게 한다.
+     */
+    private static LoginCardState unanswered(LoginEntry entry) {
+        if (entry.dialogOpen) {
+            return LoginCards.state(entry, null);
+        }
+        entry.unanswered = true;
+        log.info("card retry unanswered site={}", entry.site);
+        return LoginCards.unanswered(entry);
     }
 
 
@@ -175,18 +203,24 @@ public class LoginApprovals {
         }
         LoginForm.Progress fresh = driver.progress(entry.browserKey, entry.tab.loginHost(), Optional.empty(), 0, Set.of());
         Judged judged = driver.judge(entry.browserKey, entry.tab, fresh);
-        if ((judged.form() == null || judged.form().cardFields(judged.step()).isEmpty()) && !driver.reopen(entry.browserKey, entry.tab)) {
+        if ((judged.form() == null || judged.form().cardFields(judged.step()).isEmpty())
+            && driver.reopen(entry.browserKey, entry.tab) != TabReopen.OPENED) {
             return LoginCards.state(entry, null);
         }
+        entry.startedOver();
         entry.progress = fresh;
         entry.forgetApproval();
+        Optional<LoginCardState> refilled = cards.refillRejected(logins, judging, entry);
+        if (refilled.isPresent()) {
+            log.info("card approval restarted site={} step={}", entry.site, entry.step);
+            return refilled.get();
+        }
         judged = driver.judge(entry.browserKey, entry.tab, fresh);
         if (judged.form() != null && (judged.step() == LoginStep.CREDENTIALS || judged.step() == LoginStep.USERNAME)) {
             Optional<Judged> filled = fill.card(entry, judged.form(), judged.step());
             if (filled.isPresent()) {
                 // 저장값으로 새로 넣었다. 카드에 앞서 넣은 값은 이번 로그인에 쓰지 않아 저장 후보에서 지운다. 넣은 저장 아이디는 가리기용으로 남는다
-                entry.wipe();
-                entry.valuesAt = null;
+                entry.forgetValues();
                 judged = filled.get();
             }
         }
@@ -200,13 +234,27 @@ public class LoginApprovals {
      * 없으면 누르지 않고 간편 로그인 선택지를 다시 보인다.
      */
     private LoginCardState restartProvider(LoginEntry entry) {
+        boolean rejected = entry.step == LoginStep.REJECTED;
+        // 다시 연 화면에 단추가 없어 누르지 않고 끝나도 앞 요청의 응답 없음 안내가 남지 않게 한다
+        entry.unanswered = false;
         entry.forgetApproval();
-        entry.wipe();
-        entry.valuesAt = null;
+        entry.forgetValues();
         Optional<Judged> again = steps.again(entry);
         log.info("card provider login restarted site={} pressed={}", entry.site, again.isPresent());
         if (again.isPresent()) {
-            return logins.applied(entry, again.get());
+            return logins.appliedProvider(entry, again.get());
+        }
+        if (rejected && entry.provider != null && entry.provider.unanswered) {
+            String loginTab = entry.tab.tab();
+            if (!loginTab.equals(entry.working().tab()) || !loginTab.equals(entry.judgedTab().tab())) {
+                // 계정 팝업은 이미 닫았다. 카드와 원격 화면이 닫힌 팝업이 아니라 로그인 탭을 보게 한다. 로그인 탭에서 이어진 계정 화면은 그대로 남아 있어 두고 본다
+                if (entry.provider.account != null) {
+                    entry.provider.account.release().close();
+                }
+                entry.provider = entry.provider.atLoginTab();
+                entry.refreshWatch.run();
+            }
+            return unanswered(entry);
         }
         Judged judged = driver.judge(entry.browserKey, entry.working(), entry.progress);
         entry.step = judged.step();

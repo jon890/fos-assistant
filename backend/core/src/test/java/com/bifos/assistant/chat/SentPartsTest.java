@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 
 /** 사용자 메시지의 글마다 경계 칸({@code chat_message.sent_parts})을 본다(instant-bubble 설계). */
 class SentPartsTest {
@@ -43,6 +44,10 @@ class SentPartsTest {
         assertThat(SentParts.decode(button.encode()).parts()).singleElement()
             .satisfies(part -> assertThat(part.button()).isTrue());
         assertThat(button.encode()).doesNotContain("card");
+        SentParts continued = SentParts.of(TextSource.CARD, 7L, "로그인을 마쳤어요.", at);
+        assertThat(SentParts.decode(continued.encode())).isEqualTo(continued);
+        assertThat(JsonMapper.builder().build().writeValueAsString(continued.parts())).as("화면에는 실행 번호를 보내지 않는다")
+            .contains("card").doesNotContain("originExecutionId");
         assertThat(typed.encode()).doesNotContain("card", "button");
         assertThat(SentParts.of(TextSource.PERSON, "직접 쓴 글", at)).isNull();
     }
@@ -195,6 +200,8 @@ class SentPartsTest {
         SentParts parts = SentParts.decode(SentParts.ofServer("예약한 지시", at).encode());
 
         assertThat(parts.byServer()).isTrue();
+        assertThat(parts.scheduled()).as("예약 지시가 아닌 서버 글").isFalse();
+        assertThat(SentParts.decode(SentParts.ofSchedule("예약한 지시", at).encode())).isEqualTo(SentParts.ofSchedule("예약한 지시", at));
         assertThat(ChatMessage.fromUser(1L, 2L, "예약한 지시", at).withSentParts(parts).typed()).isEmpty();
     }
 

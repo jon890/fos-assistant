@@ -377,6 +377,7 @@ class RoomSummaryAheadTest {
         TurnHandle handle = turns.open(dad.id(), roomId);
         try {
             assertThat(chat.runDelegationResults(dad, roomId, handle, event -> {
+            }, deferred -> {
             })).isPresent();
         } finally {
             turns.close(handle);
@@ -478,7 +479,7 @@ class RoomSummaryAheadTest {
         stub().beforeAwait(() -> {
             stub().beforeAwait(() -> {
             });
-            pending.afterAppend(pending.append(dad, roomId, "그중 제일 싼 걸로", null, TextSource.PERSON, false));
+            pending.afterAppend(pending.append(dad, roomId, "그중 제일 싼 걸로", null, TextSource.PERSON, null, false));
             assertThat(summaryRequests()).hasSize(1);
         });
 
@@ -686,6 +687,7 @@ class RoomSummaryAheadTest {
         TurnHandle handle = turns.open(dad.id(), roomId);
         try {
             chat.runDelegationResults(dad, roomId, handle, event -> {
+            }, deferred -> {
             });
         } catch (ApiException expected) {
             // 결과를 전하는 답이 실패한 상태를 만든다

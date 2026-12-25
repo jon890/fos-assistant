@@ -542,6 +542,8 @@ class McpMemoryRememberToolTest {
     void marksAfterOutsideTool() throws Exception {
         askedInThisTurn();
         toolStarted("mcp__fos_assistant__memory_read");
+        toolStarted("skills_list");
+        toolStarted("mcp__fos_assistant__agent_report");
 
         assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", "다른 사람은 홍길동이야"))))
             .startsWith("saved=true status=created memory_id=").contains(REMEMBERED);
@@ -555,6 +557,20 @@ class McpMemoryRememberToolTest {
             .containsExactlyInAnyOrder(
                 tuple(MemoryCaptureKind.CREATED, false),
                 tuple(MemoryCaptureKind.CREATED, true));
+        assertThat(marksOf("사는 곳")).containsExactly(Kind.EXTERNAL);
+    }
+
+
+    @Test
+    @DisplayName("예약 작업 목록만 부른 대화의 기억에는 표시가 없고, 작업의 지시문을 읽은 뒤의 기억에는 바깥 글 표시가 붙는다")
+    void marksAfterTaskRead() throws Exception {
+        askedInThisTurn();
+        toolStarted("mcp__fos_assistant__task_list");
+        assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", "다른 사람은 홍길동이야")))).startsWith("saved=true status=created memory_id=");
+        assertThat(marks()).isEmpty();
+
+        toolStarted("mcp__fos_assistant__task_read");
+        assertThat(text(call(remember("사는 곳", "서울에 산다", "홍길동이야")))).startsWith("saved=true status=created memory_id=");
         assertThat(marksOf("사는 곳")).containsExactly(Kind.EXTERNAL);
     }
 

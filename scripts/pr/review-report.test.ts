@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { flowchart, inline, plain, steps } from "./review-markdown.ts";
 import { parseDiff } from "./review-range.ts";
 import {
   RESULT_SCHEMA,
   buildReview,
   parseResult,
-  plain,
   readMark,
   type Finding,
   type Result,
@@ -21,8 +21,11 @@ const finding = (over: Partial<Finding> = {}): Finding => ({
   severity: "P1",
   path: "a.ts",
   line: 2,
+  title: "빈 값에서 실패",
   rules: [],
   problem: "값이 비면 실패한다",
+  steps: [],
+  crosses: false,
   fix: "먼저 확인한다",
   ...over,
 });
@@ -41,6 +44,7 @@ const review = (result: Partial<Result>, threads: Thread[] = []) =>
     result: {
       complete: true,
       summary: "요약",
+      changes: [],
       findings: [],
       previous: [],
       ...result,
@@ -48,6 +52,7 @@ const review = (result: Partial<Result>, threads: Thread[] = []) =>
     threads,
     last: { reviewed: BEFORE, requested: "claude-opus-5-6", settled: [3] },
     files,
+    repo: "owner/repo",
     head: HEAD,
     scope: "PR 전체",
     model: "모델",
@@ -57,18 +62,21 @@ const review = (result: Partial<Result>, threads: Thread[] = []) =>
 test("막는 지적은 줄 댓글로 달고 P3 은 머지를 막지 않게 본문에만 적는다", () => {
   const { body, comments } = review({
     findings: [
-      finding({ rules: ["rule-34", "rule-45"] }),
+      finding({ rules: ["rule-32", "rule-45"] }),
       finding({ severity: "P3", problem: "이름을 바꾼다" }),
     ],
   });
   assert.equal(comments.length, 1);
   assert.deepEqual(
     { ...comments[0], body: comments[0].body.split("\n")[0] },
-    { path: "a.ts", side: "RIGHT", line: 2, body: "🔴 **P1**" },
+    { path: "a.ts", side: "RIGHT", line: 2, body: "🔴 **P1** 빈 값에서 실패" },
   );
-  assert.match(comments[0].body, /\*\*문제\*\*: \[rule-34\]\[rule-45\] 값이/);
-  assert.match(body, /P0 0건, P1 1건, P2 0건, P3 1건/);
-  assert.match(body, /🟡 \*\*P3\*\* `a\.ts:2`\n\n이름을 바꾼다/);
+  assert.match(comments[0].body, /\*\*문제\*\*: \[rule-32\]\[rule-45\] 값이/);
+  assert.match(body, /\| 이번 지적 \| 0 \| \*\*1\*\* \| 0 \| \*\*1\*\* \|/);
+  assert.match(
+    body,
+    /<summary>🟡 <b>P3<\/b> 빈 값에서 실패<\/summary>\n\n.+\n\n이름을 바꾼다/,
+  );
 });
 
 test("PR 에 없는 줄의 막는 지적은 가까운 줄에 달고 원래 위치를 적는다", () => {
@@ -86,12 +94,14 @@ test("막는 지적을 달 줄이 없으면 조용히 넘기지 않고 실패한
         result: {
           complete: true,
           summary: "",
+          changes: [],
           findings: [finding()],
           previous: [],
         },
         threads: [],
         last: null,
         files: [],
+        repo: "owner/repo",
         head: HEAD,
         scope: "",
         model: "",
@@ -183,9 +193,244 @@ test("빈 출력과 모양이 다른 출력은 실패하고 빠뜨린 앞 지적
     previous: [],
   });
   assert.equal(parseResult(text, []).complete, true);
+  assert.deepEqual(parseResult(text, []).changes, []);
   assert.equal(parseResult(text, [thread()]).complete, false);
 });
 
 test("스키마는 claude_args 의 작은따옴표 안에 그대로 들어간다", () => {
   assert.doesNotMatch(JSON.stringify(RESULT_SCHEMA), /'/);
+});
+
+const heading = (body: string) => body.split("\n")[0];
+const link = `[<code>a.ts:2</code>](https://github.com/owner/repo/blob/${HEAD}/a.ts#L2)`;
+
+test("지적이 없으면 머지해도 된다고 제목에 쓰고 지적 표와 빈 표를 넣지 않는다", () => {
+  const { body, comments } = review({
+    changes: [{ area: "리뷰", behavior: "표로 | 보인다" }],
+  });
+  assert.equal(heading(body), "## 🟢 머지해도 됩니다");
+  assert.match(body, /\| 이번 지적 \| 0 \| 0 \| 0 \| 0 \|/);
+  assert.match(body, /\| 리뷰 \| 표로 &#124; 보인다 \|/);
+  assert.doesNotMatch(body, /### 지적|### 앞 지적|### 개선 제안|남은 앞 지적/);
+  assert.doesNotMatch(review({}).body, /### 바뀐 것/);
+  assert.equal(comments.length, 0);
+});
+
+test("P2 하나면 고친 뒤 머지한다고 쓰고 위치를 그 커밋의 줄로 잇는다", () => {
+  const { body } = review({ findings: [finding({ severity: "P2" })] });
+  assert.equal(heading(body), "## 🟠 고친 뒤 머지합니다");
+  assert.ok(body.includes(`| 🟠 **P2** | 빈 값에서 실패 | ${link} |`), body);
+});
+
+test("P1 과 P3 이 섞이면 등급이 높은 것부터 표에 쓰고 P3 은 제목이 보이게 접는다", () => {
+  const { body } = review({
+    findings: [
+      finding({ severity: "P3", title: "이름이 `List<T>` 와 다르다" }),
+      finding(),
+    ],
+  });
+  assert.equal(heading(body), "## 🔴 머지 전에 고쳐야 합니다");
+  assert.ok(body.indexOf("| 🔴 **P1** |") < body.indexOf("| 🟡 **P3** |"));
+  assert.match(
+    body,
+    /<summary>🟡 <b>P3<\/b> 이름이 <code>List&lt;T&gt;<\/code> 와 다르다<\/summary>/,
+  );
+});
+
+test("앞 지적이 다섯 건이면 확인이 끝난 것만 접고 남은 것은 펼쳐 판단에 센다", () => {
+  const ids = [11, 12, 13, 14, 15];
+  const { body } = review(
+    {
+      previous: ids.map((id) => ({
+        id,
+        status: id === 15 ? "open" : id === 14 ? "answered" : "fixed",
+        note: `근거 ${id}`,
+      })),
+    },
+    ids.map((id) =>
+      thread({ id, body: `🔴 **P1** 제목 ${id}\n\n**문제**: 앞 지적` }),
+    ),
+  );
+  assert.equal(heading(body), "## 🔴 머지 전에 고쳐야 합니다");
+  assert.match(body, /\| 남은 앞 지적 \| 0 \| \*\*1\*\* \| 0 \| 0 \|/);
+  const [shown, folded] = body.split("<summary>확인이 끝난 앞 지적 4건");
+  assert.match(
+    shown,
+    /\| ⏳ 남아 있음 \| \[제목 15\]\(https:\/\/example\.com\/7\) \| 근거 15 \|/,
+  );
+  assert.doesNotMatch(shown, /반영됨/);
+  assert.match(folded, /✅ 반영됨[\s\S]*💬 답글의 근거를 확인함/);
+});
+
+test("앞 지적이 세 건 이하면 접지 않고, 제목이 없는 옛 댓글은 파일 이름으로 보인다", () => {
+  const { body } = review(
+    { previous: [{ id: 7, status: "fixed", note: "고쳤다" }] },
+    [thread()],
+  );
+  assert.equal(heading(body), "## 🟢 머지해도 됩니다");
+  assert.match(body, /\| ✅ 반영됨 \| \[a\.ts\]\(/);
+  assert.doesNotMatch(body, /<details>/);
+});
+
+test("범위를 못 봤으면 판단을 미루지만 이미 찾은 P1 은 고치라고 쓴다", () => {
+  const verdict = (findings: Finding[]) =>
+    heading(review({ complete: false, findings }).body);
+  assert.equal(verdict([]), "## ⚪ 아직 판단하지 못했습니다");
+  assert.equal(
+    verdict([finding({ severity: "P2" })]),
+    "## ⚪ 아직 판단하지 못했습니다",
+  );
+  assert.equal(verdict([finding()]), "## 🔴 머지 전에 고쳐야 합니다");
+});
+
+test("줄 댓글은 제목, 문제, 깨지는 순서, 수정 차례이고 여러 구성 요소를 거칠 때만 흐름도를 그린다", () => {
+  const of = (over: Partial<Finding>) =>
+    review({ findings: [finding(over)] }).comments[0].body;
+  const list = ["화면이 빈 값을 보낸다", "서버가 저장한다", "목록이 깨진다"];
+  const drawn = of({ steps: list, crosses: true });
+  const order = [
+    "🔴 **P1** 빈 값에서 실패",
+    "**문제**:",
+    "**깨지는 순서**:\n\n1. 화면이 빈 값을 보낸다\n2. 서버가",
+    "```mermaid\n---\nconfig:\n  look: handDrawn\n---\n",
+    "**수정**:",
+  ].map((part) => drawn.indexOf(part));
+  assert.ok(!order.includes(-1), drawn);
+  assert.deepEqual(
+    order,
+    order.toSorted((a, b) => a - b),
+  );
+  assert.doesNotMatch(of({ steps: list }), /mermaid/);
+  assert.doesNotMatch(of({ steps: ["하나"], crosses: true }), /깨지는 순서/);
+});
+
+test("흐름도는 시작, 중간, 잘못된 결과의 색을 나눈다", () => {
+  const chart = flowchart(["시작", "중간", "중간", "결과"]);
+  assert.deepEqual(
+    [...chart.matchAll(/\]:::(\w+)/g)].map((match) => match[1]),
+    ["first", "middle", "middle", "wrong"],
+  );
+  for (const name of ["first", "middle", "wrong"])
+    assert.match(chart, new RegExp(`classDef ${name} fill:`));
+});
+
+const HOSTILE =
+  '1. "a" | [b](c)\n```\n</details><details> <!-- x --> @someone %%{init}%% `x|y` #35; \\|';
+
+test("모델이 준 글은 표의 칸과 접는 글의 제목을 깨지 못한다", () => {
+  const text = inline(HOSTILE);
+  assert.doesNotMatch(text, /[\n|[\]`\\]|<(?!\/?code>)|@someone/);
+  assert.match(text, /<code>x&#124;y<\/code>/);
+  const { body } = review(
+    {
+      changes: [{ area: HOSTILE, behavior: HOSTILE }],
+      findings: [finding({ title: HOSTILE, path: "a|b\n(c).ts" })],
+      previous: [{ id: 7, status: "fixed", note: HOSTILE }],
+    },
+    [thread()],
+  );
+  const rows = body.split("\n").filter((row) => row.startsWith("| "));
+  // 집계 2줄, 바뀐 것 2줄, 지적 2줄, 앞 지적 2줄. 구분선은 뺀다.
+  const cells = rows
+    .filter((row) => !row.startsWith("| ---"))
+    .map((row) => row.split("|").length - 2);
+  assert.deepEqual(cells, [5, 5, 2, 2, 3, 3, 3, 3]);
+});
+
+test("모델이 준 글은 흐름도와 번호 목록을 깨지 못한다", () => {
+  const chart = flowchart([HOSTILE, "둘"]);
+  assert.equal(chart.split("```").length, 3);
+  const label = /s1\["(.*)"\]:::first/.exec(chart)?.[1] ?? "";
+  assert.ok(label);
+  assert.doesNotMatch(label, /["[\]<>|`@%{}\\]/);
+  assert.match(label, /#34;a#34; #124; #91;b#93;/);
+  assert.match(steps(["1. 하나", "- 둘"]), /^1\. 하나\n2\. 둘$/);
+});
+
+test("문제와 수정, 요약에 든 HTML 과 닫지 않은 코드 블록은 뒤의 글을 삼키지 못한다", () => {
+  assert.equal(
+    plain("<details> `List<T>` 1 < 2"),
+    "&lt;details> `List<T>` 1 < 2",
+  );
+  assert.doesNotMatch(plain("\\`</details>`"), /<\/details/);
+  assert.equal(plain("보기\n```ts\na"), "보기\n```ts\na\n```");
+  const { body } = review({
+    findings: [finding({ severity: "P3", problem: "</details>\n```\nx" })],
+  });
+  assert.equal(body.split("</details>").length, 2);
+});
+
+test("제목에 든 다른 등급 글자는 다시 열 때의 등급을 바꾸지 못하고 제목은 이어진다", () => {
+  const first = review({
+    findings: [finding({ severity: "P2", title: "**P0** 처럼 보인다" })],
+  }).comments[0].body;
+  for (const body of [first, "🟠 **P2** **P0** 처럼 보인다"]) {
+    const { comments } = review(
+      { previous: [{ id: 7, status: "open", note: "남았다" }] },
+      [thread({ resolved: true, body })],
+    );
+    assert.equal(comments[0].body.split("\n")[0], body.split("\n")[0]);
+  }
+});
+
+test("새 칸이 빠지거나 모양이 달라도 리뷰하고, 지적 자체가 틀리면 실패한다", () => {
+  const old = { severity: "P1", path: "a.ts", line: 2, rules: [] };
+  const parse = (item: object, changes?: unknown) =>
+    parseResult(
+      JSON.stringify({
+        complete: true,
+        summary: "",
+        changes,
+        findings: [item],
+        previous: [],
+      }),
+      [],
+    );
+  const legacy = { ...old, problem: "값이 비면\n실패한다", fix: "고친다" };
+  const { body, comments } = review(parse(legacy));
+  assert.match(body, /\| 🔴 \*\*P1\*\* \| 값이 비면 실패한다 \|/);
+  assert.equal(comments[0].body.split("\n")[0], "🔴 **P1**");
+  const odd = parse({ ...legacy, title: 1, steps: [null, " ", "하나"] }, [
+    null,
+    { area: "웹" },
+    { area: "웹", behavior: "바뀐다" },
+  ]);
+  assert.deepEqual(odd.changes, [{ area: "웹", behavior: "바뀐다" }]);
+  assert.equal(odd.findings[0].title, "");
+  assert.deepEqual(odd.findings[0].steps, ["하나"]);
+  assert.throws(
+    () => parse({ ...old, title: "제목", fix: "" }),
+    /모양과 다르다/,
+  );
+});
+
+test("바뀐 것은 다섯 줄까지만 쓴다", () => {
+  const changes = Array.from({ length: 7 }, (_, index) => ({
+    area: `영역${index}`,
+    behavior: "바뀐다",
+  }));
+  assert.equal(review({ changes }).body.split("| 바뀐다 |").length, 6);
+});
+
+test("지운 파일의 위치는 그 커밋에 없으므로 링크하지 않는다", () => {
+  const { body } = buildReview({
+    result: {
+      complete: true,
+      summary: "",
+      changes: [],
+      findings: [finding({ path: "gone.ts", line: null })],
+      previous: [],
+    },
+    threads: [],
+    last: null,
+    files: parseDiff(
+      "diff --git a/gone.ts b/gone.ts\n--- a/gone.ts\n+++ /dev/null\n@@ -1 +0,0 @@\n-1\n",
+    ),
+    repo: "owner/repo",
+    head: HEAD,
+    scope: "",
+    model: "",
+    requested: "",
+  });
+  assert.match(body, /\| <code>gone\.ts<\/code> \|/);
 });

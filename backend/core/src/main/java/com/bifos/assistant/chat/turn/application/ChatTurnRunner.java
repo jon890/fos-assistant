@@ -34,6 +34,7 @@ import com.bifos.assistant.chat.attachment.domain.ChatAttachment;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.room.application.RoomContext;
 import com.bifos.assistant.chat.artifact.infra.ArtifactStore;
+import com.bifos.assistant.chat.reply.application.SentOrigins;
 import com.bifos.assistant.context.application.dto.AssembledContext;
 import com.bifos.assistant.context.application.AssistantNameInstructions;
 import com.bifos.assistant.context.application.ContextAssembler;
@@ -106,6 +107,7 @@ public class ChatTurnRunner {
     private final ConversationEventHub hub;
     private final TurnResponseTimes responseTimes;
     private final UnattendedOrigins origins;
+    private final SentOrigins sentOrigins;
 
 
     /** 대화가 비어 있을 때만 메시지를 저장하고, 같은 차례 잠금을 실행에 넘긴다. */
@@ -236,7 +238,7 @@ public class ChatTurnRunner {
             } else if (intent instanceof TurnIntent.ProactiveCheck proactive && proactive.check().delegates()) {
                 context = delegationTargets.appendTo(context, user, routed.agent().id(), proactive.check().delegateCodes());
             }
-            boolean viewOnly = viewOnly(intent);
+            boolean viewOnly = viewOnly(user, conversation, intent);
             context = context.withInstructions(UnattendedInstructions.appendTo(context.instructions(), viewOnly));
             // 사용자마다 다른 비서 이름은 공통 지시와 맡길 곳 뒤에 둔다. 모든 사용자에게 같은 앞부분이 바뀌지 않는다(agent-avatar spec REQ3)
             context = assistantName.appendTo(context, user, routed.agent());
@@ -270,7 +272,7 @@ public class ChatTurnRunner {
                     ModelChoice.defaults(), null, intent, requestReceivedAt, onEvent);
                 String code = ex instanceof ApiException api ? api.code().name() : "MODEL_TIER_RESOLVE_FAILED";
                 // 실패한 실행에도 질문을 잇는다. 맡김이면 이 연결로 맡김 질문을 가리고 다음 turn 에 실패로 싣는다.
-                chatTurnLifecycle.recordQuestion(failed.execution().id(), questionId);
+                chatTurnLifecycle.recordQuestion(failed.execution().id(), questionId, intent);
                 responseTimes.open(timing, failed.execution().id());
                 chatRunEvents.failBeforeRun(failed, ex, code);
                 throw ex;
@@ -281,7 +283,7 @@ public class ChatTurnRunner {
             if (command != null) {
                 skillUses.recordCommand(pending.execution().id(), command.name());
             }
-            chatTurnLifecycle.recordQuestion(pending.execution().id(), questionId);
+            chatTurnLifecycle.recordQuestion(pending.execution().id(), questionId, intent);
             responseTimes.open(timing, pending.execution().id());
             turns.rekey(handle, pending.execution().id());
             steers.turnStarted(handle, pending.execution().id());
@@ -412,14 +414,14 @@ public class ChatTurnRunner {
 
 
     /**
-     * 사용자가 없을 때 돌아 바깥 서비스를 보기만 하는 turn 인가. 예약 작업의 지시를 사용자가 다시 시도로 열면 그 자리에서 보는 실행이라 거짓이다. 로그인 뒤 이어 가는 답과
-     * 맡긴 일의 결과를 전하는 답은 처음 연 실행의 값을 물려받는다. 정한 값은 실행 줄에 적어 그 뒤의 실행이 읽는다.
+     * 사용자가 없을 때 돌아 바깥 서비스를 보기만 하는 turn 인가. 사용자 메시지로 보낸 글과 그 다시 시도는 {@link SentOrigins} 가
+     * 정한다. 로그인 뒤 이어 가는 답, 그만둔 뒤의 마무리 답, 맡긴 일의 결과를 전하는 답은 처음 연 실행의 값을 물려받는다. 정한 값은 실행 줄에 적어 그 뒤의 실행이 읽는다.
      */
-    private boolean viewOnly(TurnIntent intent) {
+    private boolean viewOnly(CurrentUser user, Conversation conversation, TurnIntent intent) {
         return switch (intent) {
-            case TurnIntent.Fresh ignored -> false;
-            case TurnIntent.RetryQuestion ignored -> false;
-            case TurnIntent.StopReply ignored -> false;
+            case TurnIntent.Fresh ignored -> sentOrigins.viewOnly(user, conversation.id(), sentPartsOf(intent));
+            case TurnIntent.RetryQuestion ignored -> sentOrigins.viewOnly(user, conversation.id(), sentPartsOf(intent));
+            case TurnIntent.StopReply reply -> origins.viewOnly(reply.originExecutionId());
             case TurnIntent.DelegationResults results -> results.viewOnly();
             case TurnIntent.LoginContinuation continuation -> origins.viewOnly(continuation.originExecutionId());
             case TurnIntent.Scheduled ignored -> true;
@@ -527,9 +529,15 @@ public class ChatTurnRunner {
 
     /** [이어 하기] 로 보낸 글의 브리핑 답과 항목이다. 꺼내는 자리는 {@link #partRepliesOf} 와 같다(resume-yesterday 설계 「다시 시키기(PR2)」). */
     static List<ResumeRef> resumesOf(TurnIntent intent) {
-        SentParts parts = intent instanceof TurnIntent.Fresh fresh ? fresh.parts()
-            : intent instanceof TurnIntent.RetryQuestion retry && retry.question() != null ? retry.question().sentParts() : null;
+        SentParts parts = sentPartsOf(intent);
         return parts == null ? List.of() : parts.resumes();
+    }
+
+
+    /** 새로 보낸 글이나 다시 시도하는 질문의 글마다 경계다. 사용자가 직접 쓴 글뿐이거나 다른 turn 이면 null 이다. */
+    private static SentParts sentPartsOf(TurnIntent intent) {
+        return intent instanceof TurnIntent.Fresh fresh ? fresh.parts()
+            : intent instanceof TurnIntent.RetryQuestion retry && retry.question() != null ? retry.question().sentParts() : null;
     }
 
 

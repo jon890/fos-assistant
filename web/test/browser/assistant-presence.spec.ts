@@ -17,7 +17,7 @@ import type {
  * 화면에서 잘 보이는 비서를 본다(docs/features/chat/assistant-presence/spec.md 의 REQ1 부터 REQ5, REQ8).
  *
  * <p>휴대폰은 스펙이 정한 360px 의 위 막대를, 넓은 화면은 머리 줄을 본다. 새 사용자로 들어와 다른 검사의 대화와 섞이지 않는다.
- * 답의 상태는 가짜 Hermes 대본의 사건과 멈춤으로 고정한다(rule-60).
+ * 답의 상태는 가짜 Hermes 대본의 사건과 멈춤으로 고정한다(rule-59).
  */
 
 const APP_NAME = "검사용 비서";
@@ -200,7 +200,7 @@ test("떠 있는 비서의 얼굴과 이름은 대화가 있는지와 이름을 
     const box = (await presence(page, testInfo).boundingBox())!;
     // 오른쪽 위에 떠 있던 「할 일」 단추는 없앴다. 할 일은 메인 내비게이션의 「할 일」 곳으로 간다(todo-screen spec REQ6, 사용자 2026-12-05).
     await expect(page.getByTestId("todo-entry")).toHaveCount(0);
-    // rule-69: 묶음을 빼도 대화 스크롤 상자와 입력창 자리가 같다. 묶음이 레이아웃 흐름 밖에 있다.
+    // rule-61: 묶음을 빼도 대화 스크롤 상자와 입력창 자리가 같다. 묶음이 레이아웃 흐름 밖에 있다.
     // 두 상태를 한 번의 동기 실행 안에서 재서, 그 사이 다른 갱신이 끼어 배치가 바뀌는 경우를 뺀다.
     const boxes = await presence(page, testInfo).evaluate((node) => {
       const element = node as HTMLElement;
@@ -431,7 +431,7 @@ test("비서 캐릭터는 목록이 늦거나 화면이 낮거나 움직임을 �
   await test.step("기본 비서가 없거나 목록이 늦게 와도 새 대화 화면이 흔들리지 않는다", async () => {
     await open(page, testInfo, null);
     const composer = page.getByRole("textbox", { name: "메시지" });
-    // 목록이 늦게 와도 캐릭터 자리를 미리 잡아 입력창이 밀리지 않는다(rule-69).
+    // 목록이 늦게 와도 캐릭터 자리를 미리 잡아 입력창이 밀리지 않는다(rule-61).
     let release = () => {};
     const gate = new Promise<void>((resolve) => {
       release = resolve;

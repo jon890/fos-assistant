@@ -35,6 +35,7 @@ import com.bifos.assistant.connector.financial.domain.ConnectorExecutionSnapshot
 import com.bifos.assistant.connector.financial.application.ConnectorFinancialGate;
 import com.bifos.assistant.connector.financial.application.FinancialDigest;
 import com.bifos.assistant.connector.financial.config.ConnectorFinancialProperties;
+import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.crypto.application.DataKeyService;
 import com.bifos.assistant.hermes.domain.ConnectorField;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
@@ -95,6 +96,8 @@ class ConnectorConditionalSnapshotTest {
     @Autowired
     ConnectorActionRepository actions;
     @Autowired
+    ConnectorHandoffRepository handoffs;
+    @Autowired
     ConnectorConnectionRepository connections;
     @Autowired
     ConnectorBindingRepository bindings;
@@ -136,6 +139,22 @@ class ConnectorConditionalSnapshotTest {
 
         assertThat(actions.closeAndRedeliver(action.id(), NOW.plusSeconds(1), HandoffOutcome.DONE)).isEqualTo(1);
         assertThat(actions.rememberLoginSiteDisplay(action.id(), action.userId(), HandoffNeed.LOGIN, NOW, null, late)).isZero();
+        assertThat(actions.findById(action.id()).orElseThrow().loginSiteDisplay()).isNull();
+    }
+
+
+    @MysqlCase(MysqlCase.Reason.MIGRATION_DDL)
+    @Test
+    @DisplayName("시간이 지나 닫힌 로그인 카드도 보관한 공개 이름을 지운다")
+    void expiryClearsLoginSiteDisplay() {
+        ConnectorAction action = fixture().action();
+        action.handOff(ActionHandoff.open(HandoffNeed.LOGIN, "login-tab", NOW));
+        actions.saveAndFlush(action);
+        jdbc.update("UPDATE connector_action SET status = NULL WHERE id = ?", action.id());
+        assertThat(actions.rememberLoginSiteDisplay(action.id(), action.userId(), HandoffNeed.LOGIN, NOW, null, "{\"site\":\"example.com\"}")).isEqualTo(1);
+
+        assertThat(handoffs.expireLogin(action.id(), action.userId(), NOW, NOW.plusSeconds(600), "REOPENABLE")).isEqualTo(1);
+
         assertThat(actions.findById(action.id()).orElseThrow().loginSiteDisplay()).isNull();
     }
 

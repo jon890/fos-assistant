@@ -96,7 +96,7 @@ export function useConversationTodo({
   refreshKey: number;
   /** 맡긴 일 카드의 「진행 내역 보기」 가 작업 과정 패널을 연다 */
   setPanelTarget: Dispatch<SetStateAction<SidePanelTarget | null>>;
-  submit: (text: string) => void;
+  submit: (text: string, originExecutionId?: number) => void;
   turns: Turn[];
   selectedVersions: Record<number, number>;
   sending: boolean;
@@ -282,7 +282,9 @@ export function useConversationTodo({
     submit,
     attached: attachedHandoffs,
     shownAnswers,
+    placesReady: !messagesLoading && tasks.answered,
     writable: conversation?.writable !== false,
+    onReopened: tasks.reload,
   });
   // 대화에 놓는 카드 목록이다. 종류를 더하면 그 훅을 부르고 놓을 자리의 묶음에 넣는다. 답 아래와 맨 아래의 자리, 셈, 알림 진입의 준비,
   // 변경 표시는 묶음에서 나온다. 맡긴 일 카드는 답과 질문, 옮긴 메시지를 함께 보아 묶음에 넣지 않는다.
@@ -378,6 +380,7 @@ export function useConversationTodo({
     handoffScreenFor: handoffs.screenFor,
     onDoneHandoff: handoffs.done,
     handoffErrorOf: handoffs.retryErrorOf,
+    onReopenLogin: handoffs.reopen,
     onResult: (card) => void navigation.onResult(card),
     onRetry: (card) => void navigation.onRetry(card),
     onRetryDelivery,
@@ -526,7 +529,7 @@ export function useConversationTodo({
           />
         ) : null,
       ],
-      tasksVersion: `${planPlace.version}|${tasks.cards.map((card) => `${taskCardKey(card)}:${card.movedAfterMessageId ?? ""}:${moves.moved.has(card)}:${card.state}:${card.plan?.state ?? ""}${card.plan?.plannedAt ?? ""}:${card.resultDelivery?.status ?? ""}:${card.subtasks.map((line) => `${line.subtaskId}${line.state}`).join(".")}`).join(",")}|${tasks.failedDeliveries.map((delivery) => `${delivery.deliveryId}:${delivery.status}:${delivery.afterMessageId ?? ""}`).join(",")}|${deliveryRetrying}|${lists.version}|${browserCards.version}|${tasks.elsewhere.map((waiting) => `${waiting.conversationId}:${waiting.approvals}:${waiting.handoffs}`).join(",")}`,
+      tasksVersion: `${planPlace.version}|${tasks.cards.map((card) => `${taskCardKey(card)}:${card.movedAfterMessageId ?? ""}:${moves.moved.has(card)}:${card.state}:${card.plan?.state ?? ""}${card.plan?.plannedAt ?? ""}:${card.resultDelivery?.status ?? ""}:${card.subtasks.map((line) => `${line.subtaskId}${line.state}${line.expiredLogin?.reopen ?? ""}`).join(".")}`).join(",")}|${tasks.failedDeliveries.map((delivery) => `${delivery.deliveryId}:${delivery.status}:${delivery.afterMessageId ?? ""}`).join(",")}|${deliveryRetrying}|${lists.version}|${browserCards.version}|${tasks.elsewhere.map((waiting) => `${waiting.conversationId}:${waiting.approvals}:${waiting.handoffs}`).join(",")}`,
     },
     progress,
     /** 입력창 위 진행 띠다. 화면 밖 진행 중이거나 확인 필요인 일 카드를 한 줄로 알린다(work-in-view spec REQ4, REQ5) */

@@ -72,7 +72,7 @@ function lengthDelta(draft: string, defaultBody: string): string {
 type Message = { error: boolean; text: string };
 
 /**
- * 절 하나를 읽고 다시 읽는다. 다시 읽기는 절만 바꾸고 편집 중의 글은 건드리지 않는다(rule-69).
+ * 절 하나를 읽고 다시 읽는다. 다시 읽기는 절만 바꾸고 편집 중의 글은 건드리지 않는다(rule-61).
  */
 function useSection(sectionKey: string) {
   const [section, setSection] = useState<SharedInstruction | null>(null);
@@ -174,7 +174,7 @@ function BodyForm({
  * 관리자 「공통 지침」 의 절 화면이다. 경고, 편집, 글자 수, 이력과 비교, 되돌리기를 둔다
  * (docs/features/admin/shared-instructions/design.md 의 「화면(PR2)」). 기본값이 바뀐 절의 비교와 품질 평가 시작도 여기 둔다.
  *
- * <p>편집 중의 글은 화면 상태에 두고 다시 읽기와 409 로 덮지 않는다(rule-69). 409 를 받으면 쓰던 글을 남긴 채 절을 다시 읽어 지금 글과의 차이를
+ * <p>편집 중의 글은 화면 상태에 두고 다시 읽기와 409 로 덮지 않는다(rule-61). 409 를 받으면 쓰던 글을 남긴 채 절을 다시 읽어 지금 글과의 차이를
  * 보이고, 다시 읽은 `revision` 으로 다시 저장할 수 있게 한다. 저장과 되돌리기가 성공했을 때만 편집 중의 글을 새 글로 맞춘다.
  */
 export function SharedInstructionEditor({
@@ -193,14 +193,14 @@ export function SharedInstructionEditor({
 
   /**
    * 쓰기 요청을 보내고 결과를 반영한다. 성공하면 편집 중의 글을 새 글로 맞추되, 응답을 기다리는 사이 더 고친 글은 남긴다.
-   * `keepDraft` 면 성공해도 편집 중의 글을 그대로 둔다. 글이 바뀌지 않는 「고친 글 유지」 가 쓴다(rule-69).
+   * `keepDraft` 면 성공해도 편집 중의 글을 그대로 둔다. 글이 바뀌지 않는 「고친 글 유지」 가 쓴다(rule-61).
    */
   async function apply(
     request: Promise<Response>,
     done: string,
     keepDraft = false,
   ) {
-    // 요청을 보낼 때의 글이다. 응답을 기다리는 사이 더 고쳤으면 그 글을 응답으로 덮지 않는다(rule-69).
+    // 요청을 보낼 때의 글이다. 응답을 기다리는 사이 더 고쳤으면 그 글을 응답으로 덮지 않는다(rule-61).
     const sent = draft;
     setBusy(true);
     setMessage(null);

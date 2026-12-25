@@ -43,7 +43,7 @@ import org.springframework.stereotype.Service;
  * 로그인 카드의 상태를 판단 결과로 채운다(docs/features/browser/in-chat-login/design.md 의 「PR8 판단 호출」, 「PR8 단계와 카드」).
  *
  * <p>카드를 읽을 때 지금 화면의 지문에 판단이 없으면 뒤에서 판단을 시작하고 {@code JUDGING} 을 돌려준다. 같은 문서에서 앞서 보인 판단이 있으면 새 판단이 끝날
- * 때까지 그 카드를 그대로 돌려 입력하던 칸이 사라지지 않게 한다(rule-69). 판단 실패와 호출 상한은 {@code UNKNOWN} 과 큰 화면 단추다. 다음 칸은
+ * 때까지 그 카드를 그대로 돌려 입력하던 칸이 사라지지 않게 한다(rule-61). 판단 실패와 호출 상한은 {@code UNKNOWN} 과 큰 화면 단추다. 다음 칸은
  * 판단의 상태({@link JudgeStatus})로만 고른다. 로그인이 끝났는지도 판단만 정하고, 주소나 입력 칸 수로 다시 판정하지 않는다(docs/features/browser/
  * in-chat-login/flow.md 의 「로그인 고리」). 뒤 따라가기({@link #cardNow})는 앞서 시작한 판단의 답을 지금 화면에 적용할지만 정한다. 탭이나 문서가 바뀌었거나
  * 로그인에 쓰는 칸이 새로 생겼으면 답을 버리고 다시 판단한다. 나머지 버리는 조건과 끝이라는 답을 한 번 더 확인하는 조건은 design.md 의 "뒤 따라가기" 표가
@@ -417,8 +417,9 @@ public class LoginJudging {
         LoginJudgeAsk ask = ask(entry, digest);
         logScreen(entry, ask, print);
         try {
-            judged = judge.judge(ask, digest);
+            judged = judge(entry, ask, digest);
         } finally {
+            noteSaving(entry, digest, judged);
             entry.judges.end(print, new JudgeSlot.Result(judged.orElse(null), digest, clock.instant(), digest.masked(ask.held())));
         }
         return entry.judges.result(print);
@@ -458,11 +459,31 @@ public class LoginJudging {
         LoginJudgeAsk ask = ask(entry, digest).withHeld(held).withBlocked(blocked);
         Optional<LoginJudgment> judged = Optional.empty();
         try {
-            judged = judge.judge(ask, digest);
+            judged = judge(entry, ask, digest);
         } finally {
+            noteSaving(entry, digest, judged);
             entry.judges.end(print, new JudgeSlot.Result(judged.orElse(null), digest, clock.instant(), digest.masked(ask.held())));
         }
         return entry.judges.result(print).filter(result -> result.judgment() != null);
+    }
+
+
+    /** 모델에게 묻는다. 카드의 모든 판단이 여기를 지난다. 화면이 그사이 바뀌어 카드에 보이지 않을 답이라도 사이트가 막았다는 판단은 남긴다. */
+    private Optional<LoginJudgment> judge(LoginEntry entry, LoginJudgeAsk ask, LoginScreenDigest digest) {
+        Optional<LoginJudgment> judged = judge.judge(ask, digest);
+        if (judged.filter(judgment -> judgment.login() && judgment.blocked()).isPresent()) {
+            cards.siteBlocked(entry);
+        }
+        return judged;
+    }
+
+
+    /** 이 화면의 값을 저장해도 되는지의 답을 적는다. 판단을 끝냈다고 알리기 전에 적어, 그 판단으로 이어 가는 쪽이 앞 답을 보지 않게 한다. */
+    private void noteSaving(LoginEntry entry, LoginScreenDigest digest, Optional<LoginJudgment> judged) {
+        judged.ifPresent(found -> {
+            entry.noteValueSaving(digest.host(), found);
+            cards.markSaving(entry, digest.host());
+        });
     }
 
 
@@ -509,8 +530,9 @@ public class LoginJudging {
             tasks.start("login-judge", () -> {
                 Optional<LoginJudgment> judged = Optional.empty();
                 try {
-                    judged = judge.judge(ask, digest);
+                    judged = judge(entry, ask, digest);
                 } finally {
+                    noteSaving(entry, digest, judged);
                     slot.end(print, new JudgeSlot.Result(judged.orElse(null), digest, clock.instant(), digest.masked(ask.held())));
                     judged.ifPresent(found -> note(entry, tab, digest, found));
                 }
@@ -650,16 +672,8 @@ public class LoginJudging {
     static List<String> held(LoginEntry entry) {
         List<String> held = new ArrayList<>();
         List<byte[]> values = new ArrayList<>(entry.oneTime);
-        values.add(entry.username);
-        values.add(entry.password);
-        if (entry.provider != null) {
-            entry.provider.rows().stream().filter(row -> row.values != null).forEach(row -> {
-                values.add(row.values.username());
-                values.add(row.values.password());
-            });
-        }
         values.add(entry.savedUsername);
-        values.addAll(entry.heldToMask());
+        values.addAll(entry.receivedToMask());
         for (byte[] value : values) {
             if (value != null && value.length > 0) {
                 held.add(new String(value, StandardCharsets.UTF_8));
@@ -731,7 +745,7 @@ public class LoginJudging {
             case MOVING -> moving(entry, result, formState);
             // 로그인 화면이 아니라는 답에도 판단이 쓴 물음을 보인다
             case NOT_LOGIN -> step(entry, formState, LoginStep.NOT_LOGIN, List.of(), null, null).withScreen(LoginCardState.PRIMARY)
-                .withSite(siteMessage(entry, result, judgment.message()), entry.savedAs);
+                .withSite(siteMessage(entry, result, judgment.message()), entry.savedMark());
             case DONE -> done(entry, formState);
             case HUMAN -> human(entry, tab, result, formState);
             case NEEDS_VALUES, WRONG_VALUES -> switch (judgment.stage()) {
@@ -740,7 +754,7 @@ public class LoginJudging {
                 case QUESTION -> question(entry, result, formState);
                 // 그림 보안문자는 판단이 옮긴 물음 한 줄을 카드 머리에 보인다. 글자 그림인지 그림에 대한 질문인지는 그 글이 알린다
                 case CAPTCHA -> captcha(entry, tab, result, step(entry, formState, LoginStep.CAPTCHA, List.of("captcha"), null, null)
-                    .withSite(siteMessage(entry, result, result.judgment().message()), entry.savedAs), formState);
+                    .withSite(siteMessage(entry, result, result.judgment().message()), entry.savedMark()), formState);
                 case CONSENT -> consent(entry, tab, result, formState);
                 case ACCOUNT -> account(entry, tab, result, formState);
                 case REJECTED -> rejected(entry, result, formState);
@@ -779,7 +793,7 @@ public class LoginJudging {
                 title != null ? "shown" : judgment.title() == null ? "none" : "masked",
                 judgment.pressable().size());
         }
-        LoginCardState state = step(entry, formState, LoginStep.HUMAN, List.of(), null, approval).withSite(message, entry.savedAs)
+        LoginCardState state = step(entry, formState, LoginStep.HUMAN, List.of(), null, approval).withSite(message, entry.savedMark())
             .withHumanMethod(LoginScreenDigest.siteMessage(judgment.method(), held(entry)).orElse(null)).withHumanTitle(title);
         if (approval != null) {
             return state;
@@ -847,9 +861,9 @@ public class LoginJudging {
             return unknown(entry, formState);
         }
         String message = siteMessage(entry, result, result.masked().text(result.judgment().error()).map(LoginScreenDigest.Text::text).orElse(null));
-        // 문구를 값으로 가린 뒤에 저장하거나 지운다. 지운 뒤에 문구를 만들면 넣은 값을 가리지 못한다
-        cards.saveRejected(entry);
-        return step(entry, formState, LoginStep.REJECTED, List.of(), null, null).withSite(message, entry.savedAs);
+        // 문구를 값으로 가린 뒤에 값을 남길지 정한다. 지운 뒤에 문구를 만들면 넣은 값을 가리지 못한다
+        cards.keepRejected(entry);
+        return step(entry, formState, LoginStep.REJECTED, List.of(), null, null).withSite(message, entry.savedMark());
     }
 
 
@@ -1171,8 +1185,13 @@ public class LoginJudging {
 
     /** 마지막으로 넣고 제출한 사이트가 그 칸을 그대로 다시 묻는 화면인가. 아이디를 먼저 받는 사이트의 다음 비밀번호 칸처럼 아직 내지 않은 칸이 있으면 거짓이다. */
     private static boolean cameBack(LoginEntry entry, List<String> fields) {
-        List<String> asked = fields.stream().filter(field -> !"captcha".equals(field)).toList();
+        List<String> asked = credentialFields(fields);
         return entry.progress.submitted().isPresent() && entry.submittedHere() && !asked.isEmpty() && entry.lastFilled.containsAll(asked);
+    }
+
+
+    private static List<String> credentialFields(List<String> fields) {
+        return fields.stream().filter(field -> !"captcha".equals(field)).toList();
     }
 
 
@@ -1193,22 +1212,32 @@ public class LoginJudging {
         if (!wrong && judgment.captcha() != null && entry.canJoin(fields, () -> cards.savedRefillable(entry)) && onWorkingTab(entry, entry.shownTab)) {
             // 앞서 넣은 아이디, 비밀번호 칸이 보안문자와 함께 다시 보인다. 쥔 값은 답을 넣을 때 같은 제출로 함께 넣으므로 카드는 답만 묻는다
             return captcha(entry, entry.shownTab, result, step(entry, formState, LoginStep.CAPTCHA, List.of("captcha"), null, null)
-                .withSite(siteMessage(entry, result, judgment.message()), entry.savedAs), formState);
+                .withSite(siteMessage(entry, result, judgment.message()), entry.savedMark()), formState);
         }
         // 그림 글자는 값을 넣을 탭의 그림이어야 한다. 멈춘 탭의 그림은 새로 연 로그인 탭의 그림과 달라 칸만 보이고, 제출 뒤 로그인 탭에서 다시 묻는다
         if (judgment.captcha() != null && !fields.isEmpty() && onWorkingTab(entry, entry.shownTab)) {
             fields.add("captcha");
         }
+        // 원격 화면을 연 뒤면 카드로 낸 값의 결과인지 알 수 없어, 나중에 저장할 값을 버리지 않는다
+        if (!entry.screenUsed && entry.progress.submitted().isPresent()) {
+            boolean returned = entry.returned(credentialFields(fields));
+            if (wrong || returned && result.digest().timeOrigin() != entry.progress.submittedOrigin()) {
+                entry.wrong();
+            } else if (returned) {
+                // 제출한 문서가 그대로면 응답이 느려 앞 화면을 다시 본 것일 수 있다
+                entry.returnedInPlace();
+            }
+        }
         LoginCardState state = step(entry, formState, wrong ? LoginStep.WRONG : LoginStep.CREDENTIALS, fields, wrong ? "wrong" : null, null);
         if (!wrong && entry.retryMessage != null) {
             // 사이트 거부 카드에서 다시 해 볼 값이 없어 칸을 다시 보인다. 거부 문구를 칸 위에 그대로 둔다(스펙 DECISION117)
-            state = state.withSite(entry.retryMessage, entry.savedAs);
+            state = state.withSite(entry.retryMessage, entry.savedMark());
         } else if (wrong || cameBack(entry, fields)) {
             // 낸 칸으로 돌아왔다. 판단이 옮긴 사이트 안내를 칸 위에 보이고, 안내가 없으면 다음 할 일을 알린다
             String reason = siteMessage(entry, result, judgment.message() != null ? judgment.message()
                 : result.masked().text(judgment.error()).map(LoginScreenDigest.Text::text).orElse(null));
             log.info("login card came back site={}, stage={}, reason={}", entry.site, judgment.stage(), reason == null ? "none" : "shown");
-            state = state.withSite(reason, entry.savedAs);
+            state = state.withSite(reason, entry.savedMark());
             if (!wrong && reason == null && !entry.screenUsed) {
                 // 원격 화면을 연 뒤면 카드로 낸 값의 결과인지 알 수 없어 달지 않는다. 화면에서 아무것도 내지 않고 돌아온 때도 그렇다
                 state = state.withHint(LoginCardMarks.NOT_ACCEPTED).withScreen(LoginCardState.PRIMARY);
@@ -1404,6 +1433,7 @@ public class LoginJudging {
         if (entry.tab != null) {
             entry.step = step;
             entry.notice = notice;
+            entry.passOnceAccepted();
         }
         if (approval == null) {
             entry.actions.clear();

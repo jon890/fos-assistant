@@ -192,6 +192,52 @@ class McpBrowserPageReadTest {
     }
 
 
+    @ParameterizedTest(name = "글자 {0}, 결과 {1}자이면 다음 안내가 짧은가: {2}")
+    @CsvSource({"가, 48000, true", "가, 48001, false", "/, 48000, true", "/, 48001, false", "😀, 48000, true", "😀, 48002, false"})
+    @DisplayName("JSON 문자열로 적은 읽기 결과가 48,000자이면 안내를 준 것으로 세고, 넘으면 다음 읽기에 온전한 안내를 다시 보낸다")
+    void countsNoticeUpToTheLimit(String letter, int size, boolean delivered) {
+        screenOn("A1", shopPage(padding(shopPage(""), letter, size)));
+        assertThat(literalLength(text(tools.read(reader(31L, "fos-root", "call_1", 0L), "A1")))).isEqualTo(size);
+
+        assertThat(notice(reader(31L, "fos-root", "call_2", 0L)))
+            .isEqualTo(RESOURCES.text(delivered ? BrowserToolText.NOTICE_PAGE_AGAIN : BrowserToolText.NOTICE_PAGE));
+    }
+
+
+    @ParameterizedTest(name = "주소를 다 준 결과가 {0}자이면 주소를 빼는가: {1}")
+    @CsvSource({"48000, false", "48001, true"})
+    @DisplayName("JSON 문자열로 적은 읽기 결과가 48,000자이면 상품 주소를 그대로 주고, 한 자라도 넘으면 주소를 뺀다")
+    void keepsLinksUpToTheLimit(int size, boolean shortened) {
+        screenOn("A1", linkPage(padding(linkPage(""), "가", size)));
+
+        JsonNode page = JsonMapper.builder().build().readTree(text(tools.read(caller, "A1")));
+
+        assertThat(page.path("links_truncated").asBoolean(false)).isEqualTo(shortened);
+        assertThat(page.path("elements").path(0).has("url")).isEqualTo(!shortened);
+    }
+
+
+    /** 이 글을 화면에 넣으면 JSON 문자열로 적은 읽기 결과의 길이가 정확히 {@code size} 가 된다. */
+    private String padding(PageRead empty, String letter, int size) {
+        screenOn("A1", empty);
+        int left = size - literalLength(text(tools.read(reader(1L, "measure", "call_0", 0L), "A1")));
+        // 화면의 글은 결과 JSON 안에 한 번, 결과를 문자열로 적을 때 한 번 더 이스케이프된다
+        int width = literalLength(JsonMapper.builder().build().writeValueAsString(letter)) - literalLength("\"\"");
+        return letter.repeat(left / width) + "가".repeat(left % width);
+    }
+
+
+    private static int literalLength(String text) {
+        return JsonMapper.builder().build().writeValueAsString(text).length();
+    }
+
+
+    private static PageRead linkPage(String text) {
+        return new PageRead(PageReadStatus.OK, "shop.example.com", "상품", text, false,
+            List.of(Map.of("ref", "e1", "kind", "link", "label", "가상 머그컵", PageRead.DESTINATION, "https://shop.example.com/products/123")), false, "S1");
+    }
+
+
     private static PageRead shopPage(String text) {
         return new PageRead(PageReadStatus.OK, "shop.example.com", "상품", text, false, List.of(), false, "S1");
     }
@@ -894,6 +940,24 @@ class McpBrowserPageReadTest {
 
 
     @Test
+    @DisplayName("앞 화면이 제출의 응답을 기다리면 읽기와 열기를 page_waiting 으로 알리고, 다시 제출하지 말라고 하며, 같은 주소를 다시 열 수 있다")
+    void reportsWaitingPage() {
+        when(startPolicy.canStart(execution)).thenReturn(true);
+        String url = "https://shop.example.com/";
+        BrowserKey browserKey = caller.browserKey();
+        when(tabs.open(eq(browserKey), any(), eq(url), anyBoolean(), any()))
+            .thenThrow(new BrowserNavigationException("page_waiting", "", PageDialogs.NONE))
+            .thenReturn(Optional.of(new PageOpened(new CdpTarget("N1", "", url), PageDialogs.NONE)));
+
+        assertThat(text(tools.open(caller, url))).contains("page_waiting", "아직 답하지 않아", "다시 제출하지 않는다").doesNotContain("unavailable");
+        assertThat(text(tools.open(caller, url))).as("같은 주소를 다시 열 수 있다").contains("\"ok\"");
+
+        screenOn(new ScreenRead("A1", PageRead.failed(PageReadStatus.PAGE_WAITING), null));
+        assertThat(text(tools.read(caller))).contains("page_waiting", "아직 답하지 않아", "다시 제출하지 않는다").doesNotContain("unavailable");
+    }
+
+
+    @Test
     @DisplayName("화면이 멈춰 읽지 못하면 unavailable 대신 tab_crashed 로 주소를 다시 열라고 안내한다")
     void mapsCrashedTab() {
         BrowserKey browserKey = caller.browserKey();
@@ -1028,6 +1092,30 @@ class McpBrowserPageReadTest {
         return new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), sites, runFrames, null, access, purchase, null, trail, ownedSites,
             loginGuard, TestBrowserScopes.none(),
             new McpBrowserClicks(tabs, null, ownedSites, loginGuard, purchase, sites, runFrames, trail, TestBrowserScopes.none(), RESOURCES, workPages), RESOURCES, new McpBrowserActPlan(RESOURCES), siteTerms, workPages, new BrowserReadNotices());
+    }
+
+
+    @Test
+    @DisplayName("읽기와 열기는 정리한 주소만 돌려주고, 주지 못한 주소는 표시하며 원래 주소의 값을 남기지 않는다")
+    void returnsCleanedAddresses() {
+        String product = "https://shop.example.com/products/123";
+        String arrived = product + "?utm_source=mail&memberName=hong";
+        PageRead read = new PageRead(PageReadStatus.OK, "shop.example.com", "상품", "", false, List.of(
+            Map.of("ref", "e1", "kind", "link", "label", "다른 상품", PageRead.DESTINATION, "https://shop.example.com/products/456?ref=raw91"),
+            Map.of("ref", "e2", "kind", "link", "label", "비밀번호 재설정", PageRead.DESTINATION, "https://shop.example.com/reset?token=raw92")), false, "S1");
+        screenOn(new ScreenRead("A1", read, null, arrived, "1"));
+        BrowserKey browserKey = caller.browserKey();
+        when(tabs.open(eq(browserKey), any(), eq(arrived), anyBoolean(), any()))
+            .thenReturn(Optional.of(new PageOpened(new CdpTarget("A1", "", arrived), PageDialogs.NONE)));
+
+        var page = JsonMapper.builder().build().readTree(text(tools.read(caller, "A1")));
+        var opened = JsonMapper.builder().build().readTree(text(tools.open(caller, arrived)));
+
+        assertThat(page.path("url").asString()).isEqualTo(product);
+        assertThat(page.path("elements").get(0).path("url").asString()).isEqualTo("https://shop.example.com/products/456");
+        assertThat(page.path("elements").get(1).path("url_withheld").asBoolean()).isTrue();
+        assertThat(opened.path("url").asString()).isEqualTo(product);
+        assertThat(page.toString() + opened).doesNotContain("raw91", "raw92", "hong", "utm_source", "destination");
     }
 
 

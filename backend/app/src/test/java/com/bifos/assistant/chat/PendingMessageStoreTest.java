@@ -293,7 +293,7 @@ class PendingMessageStoreTest {
     @Test
     @DisplayName("품질 평가의 글 표시는 저장했다 읽어도 남고, 사람의 글에는 그 칸을 쓰지 않는다")
     void roundTripsEvaluationMark() {
-        PendingMessages queue = PendingMessages.EMPTY.append("평가 글", NOW, null, null, PlanEdit.NONE, TextSource.PERSON, true);
+        PendingMessages queue = PendingMessages.EMPTY.append("평가 글", NOW, null, null, PlanEdit.NONE, TextSource.PERSON, null, true);
 
         String stored = PendingMessageStore.encode(queue);
 
@@ -302,7 +302,7 @@ class PendingMessageStoreTest {
         assertThat(PendingMessageStore.encode(PendingMessages.EMPTY.append("사람 글", NOW))).doesNotContain("evaluation");
 
         // 평가가 누른 「다시 시도」 는 단추 표시와 평가 표시를 함께 갖는다
-        PendingMessages pressed = PendingMessages.EMPTY.append("다시 해 줘", NOW, null, null, PlanEdit.NONE, TextSource.BUTTON, true);
+        PendingMessages pressed = PendingMessages.EMPTY.append("다시 해 줘", NOW, null, null, PlanEdit.NONE, TextSource.BUTTON, null, true);
         assertThat(PendingMessageStore.decode(PendingMessageStore.encode(pressed))).isEqualTo(pressed);
     }
 

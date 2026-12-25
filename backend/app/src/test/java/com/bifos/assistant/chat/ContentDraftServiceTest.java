@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat;
 
+import com.bifos.assistant.chat.attachment.domain.type.ObservationCoverageMode;
 import com.bifos.assistant.chat.attachment.application.MediaPipelineEvents;
 import com.bifos.assistant.chat.contentdraft.infra.ContentDraftCreationCallRepository;
 import com.bifos.assistant.chat.contentdraft.infra.ContentDraftCreationRequestRepository;
@@ -245,7 +246,7 @@ class ContentDraftServiceTest extends ContentDraftFixture {
     @DisplayName("PROCESSING 관찰 참조는 STALE로 거절하고 원고 행을 남기지 않는다")
     void rejectsProcessingObservationRefWithoutWrites() {
         var processing = new MediaObservationInput(ObservationStatus.PROCESSING, null, List.of(), List.of(),
-            new Coverage("ORIGINAL", null, null), null, null);
+            new Coverage(ObservationCoverageMode.ORIGINAL, null, null), null, null);
         record(0, UUID.randomUUID(), processing, model());
         var observation = observations.findAll().getFirst();
         var node = json.valueToTree(inputDraft("관찰 참조", true));

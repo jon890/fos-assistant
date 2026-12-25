@@ -21,7 +21,7 @@
 - 말일 같은 정한 시각에 비서를 돌리는 길은 예약 작업(`task.kind = TURN`)이다. 결과는 기본 대화에 남고 작업의 알림 설정에 따라 알린다([예약 작업](../schedule/README.md)). 작업 시각은 다섯 칸 cron 이고 Spring `CronExpression` 으로 읽으므로 말일(`L`)을 쓸 수 있다(`TaskSchedule.parseCron`). 사람이 작업을 만들거나 비서가 대화에서 `task_create` 로 만든다.
 - 아침 브리핑은 [기본 대화 하나 스펙](../../chat/single-chat-ui/spec.md) 의 PR5 로 구현했다(PR #944, 2026-11-30 머지). 연결한 플러그인을 보고 아침에 처리하면 좋을 것을 모델이 고르고(그 스펙 DECISION14), 기본 대화에 답 하나와 웹 푸시 한 줄을 남긴다.
 - Control Plane 은 플러그인의 서비스 이름과 의미를 모른다. 서비스 쪽 판단은 플러그인 선언과 플러그인 도구가 갖는다([ADR-20261204 / connector-generic-connection](../../../../backend/docs/adr/ADR-20261204-connector-generic-connection.md), [rule-65](../../../code-rules/rule-65.md)).
-- 예약 turn 과 브리핑 turn 이 쓰기 도구를 부르면 바로 돌지 않고 승인 카드가 생긴다([예약 작업](../schedule/flow.md) 의 "요구", [기본 대화 하나 스펙](../../chat/single-chat-ui/spec.md) REQ12).
+- 예약 turn 과 브리핑 turn 이 쓰기 도구를 부르면 서버가 거절하고 할 일 카드로 제안하게 한다([예약 작업](../schedule/flow.md) 의 "요구", [기본 대화 하나 스펙](../../chat/single-chat-ui/spec.md) REQ12).
 
 ## 범위
 

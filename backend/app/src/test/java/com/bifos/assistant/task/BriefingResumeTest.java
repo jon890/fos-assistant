@@ -24,6 +24,7 @@ import com.bifos.assistant.chat.nextturn.application.PendingMessageService;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.ConversationEventHub;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
+import com.bifos.assistant.context.domain.UnattendedInstructions;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
 import com.bifos.assistant.connector.handoff.application.StoppedWorkReads;
@@ -447,6 +448,25 @@ class BriefingResumeTest {
         List<Stop> stops = briefingStops.collect(owner, Instant.now().plus(Duration.ofDays(1)), Duration.ofDays(7));
 
         assertThat(stops).flatExtracting(Stop::keys).contains("action:" + again).doesNotContain("action:" + work.handoff());
+    }
+
+
+    @Test
+    @DisplayName("브리핑의 어제 멈춘 일을 이어 하면, 예약 작업에서 나온 일은 보기만 하고 사람이 시작한 일은 쓸 수 있다")
+    void resumedWorkFollowsFirstExecution() {
+        for (boolean viewOnly : new boolean[] {true, false}) {
+            AgentExecution turn = turn(yesterday);
+            jdbc.update("UPDATE agent_execution SET view_only = ? WHERE id = ?", viewOnly, turn.id());
+            UUID handoff = fixture.handoff(turn, turn.startedAt().plusSeconds(1), null, null);
+
+            assertThat(resume.resume(owner, briefing("action:" + handoff, turn), "r1").outcome()).isEqualTo(ResumeOutcome.RESUMED);
+            awaitIdle();
+
+            assertThat(stub().received().getLast().instructions().contains(UnattendedInstructions.SECTION)).as("지시문에 보기만 하는 기준이 드는지")
+                .isEqualTo(viewOnly);
+            assertThat(jdbc.queryForObject("SELECT view_only FROM agent_execution WHERE user_id = ? ORDER BY id DESC LIMIT 1", Boolean.class, owner.id()))
+                .as("실행 줄에 적힌 값").isEqualTo(viewOnly);
+        }
     }
 
 

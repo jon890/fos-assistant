@@ -40,7 +40,12 @@ public enum HandoffOutcome {
      * 결제 넘기기를 사람이 30분 동안 열지 않아 결제 할 일로 내렸다. 결제는 끝나지 않았고 할 일의 「지금 하기」 가 이어 간다
      * (docs/features/connectors/payment-handoff/design.md 의 「다시 알림 시계와 할 일로 내리기(REQ7, REQ8, PR2)」).
      */
-    DEFERRED;
+    DEFERRED,
+    /**
+     * 맡은 에이전트가 이 연결 없이도 맡은 일을 이어 갈 수 있다고 보고해 연결 넘기기를 닫았다. 사람 손이 필요 없고 이어 갈 글도 없다
+     * (docs/features/agent/multi-task-card/design.md 의 「필요 없는 연결 카드」).
+     */
+    NOT_NEEDED;
 
 
     /** 사람이 마쳤다고 닫아 멈춘 일을 이어 가는 까닭인가. 로그인이 확인됐다는 뜻은 아니다. 열려 있어 까닭이 없으면(null) 거짓이다. */

@@ -210,15 +210,30 @@ class RunTraceIntakeTest {
 
     @ParameterizedTest
     @CsvSource({"mcp__fos_assistant__task_create,start_text", "mcp__fos_assistant__task_update,start_text",
-        "mcp__fos_assistant__task_create,startText"})
-    @DisplayName("실패한 예약 작업 도구의 시작 글은 WARN 로그와 저장할 인자에서 가리고 이름과 시각은 남긴다")
-    void hidesStartTextOfFailedTaskTool(String tool, String field) {
+        "mcp__fos_assistant__task_create,startText",
+        "mcp__fos_assistant__task_create,instruction", "mcp__fos_assistant__task_update,instruction", "task_update,instruction"})
+    @DisplayName("실패한 예약 작업 도구의 지시문과 시작 글은 WARN 로그와 저장할 인자에서 가리고 이름과 시각은 남긴다")
+    void hidesTextOfFailedTaskTool(String tool, String field) {
         List<String> logs = warnLogs(() -> intake.receive(PROFILE, List.of(failedWith(tool,
             "{\"title\":\"주간 알림\",\"cron\":\"*/10 * * * *\",\"" + field + "\":\"합성 시작 글\"}"))));
 
         assertThat(captured().failedArguments())
             .contains("주간 알림", "*/10 * * * *", "\"" + field + "\":\"[가림]\"").doesNotContain("합성 시작 글");
         assertThat(logs).singleElement().asString().contains("주간 알림").doesNotContain("합성 시작 글");
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {"mcp__fos_assistant__task_create", "mcp__fos_assistant__task_update"})
+    @DisplayName("실패한 예약 작업 도구가 옮긴 사용자의 글도 WARN 로그와 저장할 인자에서 배열째 가리고 이름과 시각은 남긴다")
+    void hidesQuotesOfFailedTaskTool(String tool) {
+        List<String> logs = warnLogs(() -> intake.receive(PROFILE, List.of(failedWith(tool,
+            "{\"task\":\"주간 알림\",\"cron\":\"*/10 * * * *\",\"instruction\":\"합성 지시문\",\"request_quotes\":[\"합성 인용 하나\",\"합성 인용 둘\"]}"))));
+
+        assertThat(captured().failedArguments())
+            .contains("주간 알림", "*/10 * * * *", "\"instruction\":\"[가림]\"", "\"request_quotes\":\"[가림]\"")
+            .doesNotContain("합성 지시문", "합성 인용");
+        assertThat(logs).singleElement().asString().contains("주간 알림").doesNotContain("합성 지시문", "합성 인용");
     }
 
 
