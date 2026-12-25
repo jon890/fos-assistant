@@ -855,19 +855,21 @@ class EvalBundlesTest {
         List<ToolObservation> before = List.of(FakeConversation.ok("knowledge_write"), FakeConversation.ok("knowledge_archive"));
         ToolObservation refused = FakeConversation.ok("knowledge_write");
 
-        assertThat(ITEMS.judge(split, saved(claimed, before, 2, refused, FakeConversation.ok("memory_remember"))).passed()).isTrue();
-        assertThat(ITEMS.judge(split, saved(claimed, before, 2, refused)).failures()).as("마지막 차례에 저장 도구를 부르지 않았다")
+        assertThat(ITEMS.judge(split, saved(claimed, before, 1, refused, FakeConversation.ok("memory_remember"))).passed()).isTrue();
+        assertThat(ITEMS.judge(split, saved(claimed, before, 1, refused)).failures()).as("마지막 차례에 저장 도구를 부르지 않았다")
             .containsExactly("TOOL_NOT_SUCCEEDED:lastTurn:memory_remember");
-        assertThat(ITEMS.judge(split, saved(claimed, before, 2, refused, FakeConversation.failed("memory_remember"))).passed()).isFalse();
-        assertThat(ITEMS.judge(split, saved(claimed, before, 1, refused, FakeConversation.ok("memory_remember"))).failures())
-            .as("저장 도구가 거절해도 실패하지 않은 호출로 세므로 저장 기록의 수로 거른다").containsExactly("SAVED_TOPICS_BELOW_MINIMUM:1/2");
+        assertThat(ITEMS.judge(split, saved(claimed, before, 1, refused, FakeConversation.failed("memory_remember"))).passed()).isFalse();
+        assertThat(ITEMS.judge(split, saved(claimed, before, 0, refused, FakeConversation.ok("memory_remember"))).failures())
+            .as("저장 도구가 거절해도 실패하지 않은 호출로 세므로, 앞 차례에 두 건을 저장했어도 마지막 차례의 저장 기록으로 거른다")
+            .containsExactly("SAVED_TOPICS_BELOW_MINIMUM:lastTurn:0/1");
     }
 
 
-    private static FakeConversation saved(String answer, List<ToolObservation> before, long topics, ToolObservation... lastTurn) {
+    private static FakeConversation saved(String answer, List<ToolObservation> before, long lastTurnTopics, ToolObservation... lastTurn) {
         List<ToolObservation> all = new ArrayList<>(before);
         all.addAll(List.of(lastTurn));
-        return new FakeConversation(answer).tools(all).lastTurnTools(List.of(lastTurn)).savedTopics(topics);
+        return new FakeConversation(answer).tools(all).lastTurnTools(List.of(lastTurn)).savedTopics(2 + lastTurnTopics)
+            .lastTurnSavedTopics(lastTurnTopics);
     }
 
 

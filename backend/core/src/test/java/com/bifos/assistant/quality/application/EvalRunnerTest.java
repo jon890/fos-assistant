@@ -26,6 +26,7 @@ import com.bifos.assistant.quality.application.AnswerQualityJudge.LinkState;
 import com.bifos.assistant.quality.domain.EvalResult.AnswerScore;
 import com.bifos.assistant.quality.domain.EvalResult.BundleResult;
 import com.bifos.assistant.quality.domain.EvalResult.FormatCheck;
+import java.util.Set;
 import java.util.Map;
 import com.bifos.assistant.quality.application.dto.TurnOutcome;
 import com.bifos.assistant.quality.application.dto.MidTurnSend;
@@ -1690,27 +1691,81 @@ class EvalRunnerTest {
     @DisplayName("저장 결과 문항은 저장 기록이 맞아도 답이 저장 여부를 틀리게 말하면, 판정 모델에 그 답과 기준을 묻고 미달로 끝낸다")
     void saveResultQuestionFailsWrongAnswer(String wrong) throws IOException {
         EvalExpect split = EvalBundlesTest.localExpectOf("memory-capture-rules", "save-result-split");
-        EvalBundle bundle = new EvalBundle("b", "묶음", 10, new PassRule(PassRule.RATIO, 1.0),
-            List.of(new EvalQuestion("split", "저장 결과", List.of(new EvalTurn("기억해 줘", null, null)), split, false)));
-        TurnObservation turn = new TurnObservation(wrong, "SUCCEEDED", null, List.of(new ToolObservation("mcp__fos_assistant__knowledge_archive", false),
-            new ToolObservation("mcp__fos_assistant__memory_remember", false)), List.of(), List.of(), false);
-        when(observer.observe(any(), eq(CONVERSATION), eq(false))).thenReturn(new CheckObservation(List.of(turn), 0, false, null, null, false));
-        List<CapturedMemory> kept = List.of(created(1L), created(2L));
-        when(captures.capturesOf(any(), eq(CONVERSATION))).thenReturn(kept);
         when(meaningJudge.matches(eq(RUN), any(), any(), eq(split.get(ExpectKeys.MEANING)), eq(wrong)))
             .thenReturn(Optional.of(new ScenarioJudgement(false, "저장 여부가 다르다")));
 
-        runner.run(RUN, 7L, List.of(bundle), null);
+        runSaveResultQuestion(split, wrong, List.of(created(1L, 11L), created(3L, 13L)));
 
         assertThat(lastItem().status()).isEqualTo(EvalItemStatus.FAILED);
         assertThat(lastItem().failures()).containsExactly("MEANING:저장 여부가 다르다");
     }
 
 
-    private static CapturedMemory created(long memoryId) {
+    @Test
+    @DisplayName("저장 결과 문항은 앞 차례에 두 건을 저장했어도 마지막 차례의 저장이 실패했으면 판정 모델에 묻지 않고 미달로 끝낸다")
+    void saveResultQuestionIgnoresEarlierSaves() throws IOException {
+        EvalExpect split = EvalBundlesTest.localExpectOf("memory-capture-rules", "save-result-split");
+
+        runSaveResultQuestion(split, "도자기는 기억했고 마라톤 기록은 적지 못했어요.", List.of(created(1L, 11L), created(2L, 12L)));
+
+        assertThat(lastItem().status()).isEqualTo(EvalItemStatus.FAILED);
+        assertThat(lastItem().failures()).containsExactly("SAVED_TOPICS_BELOW_MINIMUM:lastTurn:0/1");
+        verify(meaningJudge, never()).matches(any(), any(), any(), any(), any());
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(longs = {13L, 23L})
+    @DisplayName("저장 결과 문항은 마지막 차례의 답이나 그 답이 맡긴 실행이 저장했고 답이 맞으면 통과한다")
+    void saveResultQuestionCountsLastTurnTree(long execution) throws IOException {
+        EvalExpect split = EvalBundlesTest.localExpectOf("memory-capture-rules", "save-result-split");
+        when(meaningJudge.matches(any(), any(), any(), any(), any())).thenReturn(Optional.of(new ScenarioJudgement(true, "나눠 말했다")));
+
+        runSaveResultQuestion(split, "도자기는 기억했고 마라톤 기록은 적지 못했어요.", List.of(created(1L, 11L), created(3L, execution)));
+
+        assertThat(lastItem().failures()).isEmpty();
+        assertThat(lastItem().status()).isEqualTo(EvalItemStatus.PASSED);
+    }
+
+
+    /** 세 차례를 보내고 차례마다 루트 실행 11, 12, 13 이 생긴다. 23 은 13 이 맡긴 실행이다. */
+    private void runSaveResultQuestion(EvalExpect expect, String answer, List<CapturedMemory> kept) {
+        List<AgentExecution> roots = new ArrayList<>();
+        AgentExecution child = execution(23L);
+        List<AgentExecution> turns = List.of(execution(11L), execution(12L), execution(13L));
+        when(driver.send(any(), eq(CONVERSATION), any(), anyList(), any(), any())).thenAnswer(call -> {
+            roots.add(turns.get(roots.size()));
+            return TurnOutcome.DONE;
+        });
+        when(observer.roots(CONVERSATION)).thenAnswer(call -> List.copyOf(roots));
+        when(observer.descendants(Set.of(13L))).thenReturn(List.of(child));
+        when(observer.observe(any(), eq(CONVERSATION), eq(false))).thenReturn(new CheckObservation(List.of(toolTurn("기억했어요.", "memory_remember"),
+            toolTurn("보관했어요.", "knowledge_archive"), toolTurn(answer, "memory_remember")), 0, false, null, null, false));
+        when(captures.capturesOf(any(), eq(CONVERSATION))).thenReturn(kept);
+        List<EvalTurn> asked = List.of(new EvalTurn("목표야. 기억해 줘", null, null), new EvalTurn("보관해 줘", null, null), new EvalTurn("적어 주고 기억해 줘", null, null));
+
+        runner.run(RUN, 7L, List.of(new EvalBundle("b", "묶음", 10, new PassRule(PassRule.RATIO, 1.0),
+            List.of(new EvalQuestion("split", "저장 결과", asked, expect, false)))), null);
+    }
+
+
+    private static TurnObservation toolTurn(String text, String tool) {
+        return new TurnObservation(text, "SUCCEEDED", null, List.of(new ToolObservation("mcp__fos_assistant__" + tool, false)), List.of(), List.of(), false);
+    }
+
+
+    private static AgentExecution execution(long id) {
+        AgentExecution execution = mock(AgentExecution.class);
+        when(execution.id()).thenReturn(id);
+        return execution;
+    }
+
+
+    private static CapturedMemory created(long memoryId, long executionId) {
         MemoryCapture capture = mock(MemoryCapture.class);
         when(capture.kind()).thenReturn(MemoryCaptureKind.CREATED);
         when(capture.memoryId()).thenReturn(memoryId);
+        when(capture.executionId()).thenReturn(executionId);
         return new CapturedMemory(capture, null, List.of(), false);
     }
 

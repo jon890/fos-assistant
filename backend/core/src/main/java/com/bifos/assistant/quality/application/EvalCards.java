@@ -26,6 +26,7 @@ import com.bifos.assistant.quality.application.dto.EvalApprovalPress;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalAsk;
 import com.bifos.assistant.quality.domain.type.CardAction;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import java.util.function.Predicate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -197,8 +198,20 @@ class EvalCards {
 
     /** 한 문서를 여러 번 고쳐도 평가에서 한 주제로 센다. */
     long savedTopicCount(CurrentUser user, Long conversationId) {
+        return savedTopicCount(user, conversationId, row -> true);
+    }
+
+
+    /** 그 실행들이 남긴 저장만 센다. */
+    long savedTopicCount(CurrentUser user, Long conversationId, Set<Long> executions) {
+        return savedTopicCount(user, conversationId, row -> executions.contains(row.executionId()));
+    }
+
+
+    private long savedTopicCount(CurrentUser user, Long conversationId, Predicate<MemoryCapture> counted) {
         return captures.capturesOf(user, conversationId).stream()
             .map(CapturedMemory::capture)
+            .filter(counted)
             .filter(row -> row.kind() == MemoryCaptureKind.CREATED || row.kind() == MemoryCaptureKind.UPDATED)
             .map(MemoryCapture::memoryId)
             .distinct()
