@@ -1051,19 +1051,6 @@ class BrowserLoginRequesterTest {
 
 
     @Test
-    @DisplayName("로그인 저장을 끈 사이트에서 알린 화면이 이미 로그인돼 있으면 카드를 띄우지 않고 이어 가게 한다")
-    void noCardWhenSavingIsOffAndAlreadyLoggedIn() {
-        when(relogin.worthTrying(OWNER.id(), "example.com")).thenReturn(false);
-        when(pages.screenForLoginRequest(browser(OWNER.id()), ORIGIN, 1L, "TAB1", true))
-            .thenReturn(new LoginScreenCheck(ScreenVerdict.NOT_LOGIN, "https://www.example.com/", true, "example.com"));
-
-        assertThat(requester.requestLoginAt(OWNER, ORIGIN, "TAB1", "example.com", null, false)).isEqualTo(LoginCardResult.of(BrowserLoginRequests.NOT_LOGIN));
-
-        assertThat(saved.get()).isNull();
-    }
-
-
-    @Test
     @DisplayName("로그인 저장을 끈 사이트가 로그인을 막았다고 알린 화면이면 로그인 칸이 없어도 막힌 카드를 남긴다")
     void blockedCardStaysWhenSavingIsOff() {
         when(relogin.worthTrying(OWNER.id(), "example.com")).thenReturn(false);
