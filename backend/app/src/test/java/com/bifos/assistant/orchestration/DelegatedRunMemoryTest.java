@@ -1,24 +1,38 @@
 package com.bifos.assistant.orchestration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.doReturn;
 
 import com.bifos.assistant.agent.domain.AgentMemoryCollection;
 import com.bifos.assistant.agent.infra.AgentMemoryCollectionRepository;
+import com.bifos.assistant.chat.attachment.application.dto.SentTextHandover;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.orchestration.application.AgentDelegationService;
 import com.bifos.assistant.orchestration.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.application.SkillDelegations;
+import com.bifos.assistant.orchestration.application.WorkDelegations;
 import com.bifos.assistant.orchestration.application.dto.AskOutcome;
 import com.bifos.assistant.orchestration.application.dto.NewSubtask;
+import com.bifos.assistant.orchestration.application.dto.WorkStep;
+import com.bifos.assistant.orchestration.application.WorkViews;
+import com.bifos.assistant.orchestration.application.dto.ReportOutcome;
 import com.bifos.assistant.orchestration.domain.AskContent;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.domain.SubtaskReport;
 import com.bifos.assistant.orchestration.infra.SubtaskTexts;
+import com.bifos.assistant.skill.library.application.SkillService;
+import com.bifos.assistant.skill.library.application.dto.SkillList;
+import com.bifos.assistant.skill.library.application.dto.SkillListItem;
+import com.bifos.assistant.skill.library.application.dto.SkillSource;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.DelegationKey;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import org.junit.jupiter.api.AfterEach;
@@ -36,12 +50,25 @@ class DelegatedRunMemoryTest extends SubtaskTestSupport {
     private static final String RELATED = "[질문과 관련된 기억]";
     private static final String CONNECTION_NOTE = "부르지 않으면 사용자가 연결할 때까지 일이 멈춘다";
     private static final String REPORT_NOTE = "일을 시작하기 전에 내 스킬 목록에서";
+    private static final String HANDOVER = SentTextHandover.ofFile("/workspace/attachments/보낸 글.txt").prefix();
 
     @Autowired
     AgentDelegationService delegations;
 
     @Autowired
     DelegatedAsks asks;
+
+    @Autowired
+    WorkDelegations works;
+
+    @Autowired
+    SkillDelegations skills;
+
+    @Autowired
+    WorkViews views;
+
+    @Autowired
+    SkillService skillService;
 
     @Autowired
     SubtaskTexts texts;
@@ -119,6 +146,69 @@ class DelegatedRunMemoryTest extends SubtaskTestSupport {
     }
 
 
+    @Test
+    @DisplayName("원문 파일을 붙여 바로 맡긴 실행은 관련 기억을 받고, 일이 되어 다시 해도 원문 안내를 받으며 일 이름에는 안내가 없다")
+    void directHandoverKeepsRelatedMemoryAndNotice() {
+        AgentExecution origin = originTurn();
+        stub().beforeAwait(() -> await(finish));
+        stub().willAnswer(command -> result(command.sessionId(),
+            command.input().contains(CONNECTION_NOTE) ? "failed" : "completed", "고른 식당"));
+        AgentExecution asking = delegate(origin, HANDOVER + TASK);
+        assertThat(asks.ask(dad.id(), asking.id(), question())).isEqualTo(AskOutcome.OPENED);
+        DelegatedSubtask work = subtasks.findAll().getFirst();
+        assertThat(texts.name(work)).endsWith(TASK).doesNotContain("원문 파일");
+
+        finish.countDown();
+
+        eventually(() -> sentTask().size() == 2, "실패한 일을 한 번 더 한다");
+        assertThat(sentTask()).allSatisfy(command -> assertNoticeOutsideMemoryQuestion(command.input()));
+        eventually(() -> executions.findAll().stream().noneMatch(row -> row.status().name().equals("RUNNING")), "다시 한 실행이 끝난다");
+        scheduler.stopSubtask(dad.id(), work.conversationId(), work.workId(), work.id());
+    }
+
+
+    @Test
+    @DisplayName("원문 파일을 붙여 여러 단계로 맡기면 단계마다, 실패해 다시 할 때도 관련 기억과 원문 안내를 함께 받는다")
+    void stepsHandoverKeepsRelatedMemoryAndNotice() {
+        AgentExecution origin = originTurn();
+        stub().willAnswer(command -> result(command.sessionId(),
+            command.input().contains(TASK) && sentTask().size() == 1 ? "failed" : "completed", "고른 곳"));
+        var created = works.create(dad, origin, "steps-" + UUID.randomUUID(), List.of(
+            new WorkStep("1", "첫 단계", worker.code(), TASK, List.of(), List.of(), null),
+            new WorkStep("2", "둘째 단계", worker.code(), TASK, List.of("1"), List.of(), null)), null, null, Map.of(worker.code(), HANDOVER));
+        assertThat(created.accepted()).as("맡기기 결과: %s", created).isTrue();
+
+        eventually(() -> sentTask().size() == 3, "첫 단계를 다시 하고 둘째 단계를 한다");
+        assertThat(sentTask()).allSatisfy(command -> assertNoticeOutsideMemoryQuestion(command.input()));
+    }
+
+
+    @Test
+    @DisplayName("예약 작업이 스킬로 맡긴 실행은 필요 없는 연결 카드를 닫으라는 안내를 받고, 안내가 붙어도 관련 기억을 받는다")
+    void scheduledSkillGetsConnectionNoteOutsideMemoryQuestion() {
+        doReturn(new SkillList(List.of(new SkillListItem("pick-place", "", SkillSource.UPLOADED, true, null)), false, true, 30))
+            .when(skillService).commandList(argThat(agent -> agent != null && WORKER.equals(agent.code())));
+        Long conversationId = originTurn().conversationId();
+
+        Long scheduled = skills.runScheduledOn(dad, conversationId, "예약 작업을 시작했어요", worker, "pick-place", "식당 고르기", TASK, null, false).executionId();
+
+        assertThat(sentTask()).singleElement().satisfies(command -> {
+            assertRelatedBeforeTask(command.input());
+            assertThat(command.input()).containsOnlyOnce(CONNECTION_NOTE);
+        });
+        // 안내대로 보고하면 부모 없는 예약 실행도 자기가 띄운 연결 카드를 닫는다
+        insertAction(scheduled, conversationId, null, "CONNECTION", null, null);
+        SubtaskReport report = new SubtaskReport(null, null, "연결 없이 골랐어요", List.of(), null, null, null, null);
+        assertThat(views.recordReport(dad.id(), scheduled, report, true).kind()).isEqualTo(ReportOutcome.Kind.CONNECTION_CLOSED);
+    }
+
+
+    private static void assertNoticeOutsideMemoryQuestion(String input) {
+        assertRelatedBeforeTask(input);
+        assertThat(input).containsOnlyOnce(HANDOVER + TASK);
+    }
+
+
     private static void assertRelatedBeforeTask(String input) {
         assertThat(input).startsWith(RELATED).containsSubsequence(ALLERGY, TASK);
     }
@@ -131,8 +221,13 @@ class DelegatedRunMemoryTest extends SubtaskTestSupport {
 
 
     private AgentExecution delegate(AgentExecution origin) {
+        return delegate(origin, TASK);
+    }
+
+
+    private AgentExecution delegate(AgentExecution origin, String task) {
         DelegationKey key = DelegationKey.of(origin.profileName(), origin.hermesSessionId(), origin.hermesSessionId(), UUID.randomUUID().toString());
-        var delegated = delegations.delegate(dad, origin, key, worker.code(), TASK);
+        var delegated = delegations.delegate(dad, origin, key, worker.code(), task);
         assertThat(delegated.accepted()).as("위임 결과: %s", delegated).isTrue();
         return executions.findById(delegated.executionId()).orElseThrow();
     }
