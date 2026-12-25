@@ -8,12 +8,13 @@ import { useScreenEscape } from "@/components/browser/use-screen-escape";
 import { useBackToClose } from "@/components/media/use-back-to-close";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import type { LoginFace } from "@/lib/login-face";
 import type { ServiceMark } from "@/lib/service-marks";
-import { BRAND_BUTTON } from "./login-card-parts";
+import { BRAND_BUTTON, LoginDomain } from "./login-card-parts";
 import { FIELD_LABEL, FieldInput } from "./login-fields";
 import { submitLabel } from "./login-form";
 import { isOneTimeOnly, StepHead, stepQuestion } from "./login-steps";
-import { ServiceIcon } from "./service-icon";
+import { SiteIcon } from "./site-icon";
 import type { useLoginCard } from "./use-login-card";
 
 /**
@@ -27,6 +28,7 @@ export function LoginSheet({
   login,
   handoffId,
   mark,
+  face,
   style,
   title,
   notice,
@@ -36,6 +38,8 @@ export function LoginSheet({
   login: ReturnType<typeof useLoginCard>;
   handoffId: string;
   mark: ServiceMark;
+  /** 카드 머리와 같은 표시다. 값을 받는 사이트의 이름, 도메인, 그림이다 */
+  face: LoginFace;
   /** 카드 틀과 같은 서비스 색 CSS 변수다. 입력창은 카드 밖에 그리므로 따로 받는다 */
   style: CSSProperties;
   title: string;
@@ -68,11 +72,20 @@ export function LoginSheet({
         open ? "flex" : "hidden",
       )}
     >
-      <div className="flex items-center gap-3 border-b border-border px-4 py-3">
-        <ServiceIcon mark={mark} className="size-9" />
-        <h2 className="min-w-0 flex-1 text-lg font-bold wrap-anywhere">
-          {title}
-        </h2>
+      {/* 큰 글자에서 이름과 도메인이 길어도 입력 칸을 화면 밖으로 밀지 않게 머리는 절반까지만 차지하고 안에서 스크롤한다 */}
+      <div
+        data-testid="login-sheet-head"
+        className="flex max-h-1/2 shrink-0 gap-3 overflow-y-auto border-b border-border px-4 py-3"
+      >
+        <SiteIcon
+          mark={mark}
+          favicon={face.favicon}
+          className="my-auto size-9"
+        />
+        <div className="my-auto min-w-0 flex-1">
+          <h2 className="text-lg font-bold wrap-anywhere">{title}</h2>
+          <LoginDomain domain={face.domain} className="text-foreground-soft" />
+        </div>
         <Button
           type="button"
           variant="ghost"
@@ -140,7 +153,7 @@ export function LoginSheet({
           disabled={!login.ready || login.sending}
         >
           {submitLabel(
-            login.state?.siteName ?? "",
+            face.name,
             login.reenter,
             isOneTimeOnly(fields),
             login.state?.provider ?? null,

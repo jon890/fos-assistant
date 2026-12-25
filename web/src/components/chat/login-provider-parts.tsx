@@ -7,6 +7,7 @@ import type { LoginChoice } from "@/lib/handoff-login-steps";
 import { serviceMark } from "@/lib/service-marks";
 import { LARGE_OUTLINE } from "./login-card-parts";
 import { ServiceIcon } from "./service-icon";
+import { SiteIcon } from "./site-icon";
 
 /*
  * 로그인 카드의 간편 로그인 부품이다. 제공자 단추, 기억한 방식의 안내, 고른 제공자의 계정 로그인 줄을 그린다. 모양은
@@ -17,8 +18,9 @@ import { ServiceIcon } from "./service-icon";
 export function ProviderHead({ provider }: { provider: LoginProvider }) {
   return (
     <div className="flex items-center gap-2.5">
-      <ServiceIcon
+      <SiteIcon
         mark={serviceMark(provider.site, provider.name)}
+        favicon={provider.faviconDataUri}
         className="size-7"
       />
       <p data-testid="login-card-provider" className="text-base font-semibold">
