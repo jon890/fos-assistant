@@ -6,12 +6,11 @@
     "https://checkstyle.org/dtds/configuration_1_3.dtd">
 <!--
   백엔드 코드 규칙이다. Gradle 의 checkstyleMain, checkstyleTest 가 읽는다.
-  넣은 규칙의 까닭과 예외는 docs/code-rules가 갖고 실행 조건은 이 파일이 갖는다. 뺀 규칙의 까닭과 기준 파일 갱신 방법은 backend/docs/code-architecture.md 에 있다.
+  넣은 규칙의 까닭과 예외는 docs/code-rules가 갖고 실행 조건은 이 파일이 갖는다. 뺀 규칙의 까닭과 예외 줄의 모양은 backend/docs/code-architecture.md 에 있다.
 
-  파일 셋
+  파일 둘
   - checkstyle.xml  이 파일. 규칙을 둔다
   - suppressions.xml  설계상 예외. 앞으로도 허용하는 것이다
-  - baseline.xml  기존 위반. (파일, 규칙) 단위로 줄여 가는 목록이다
 
   severity 가 warning 인 규칙은 빌드를 실패시키지 않고 보고서에만 남긴다.
 -->
@@ -23,11 +22,6 @@
   <!-- 설계상 예외 -->
   <module name="SuppressionFilter">
     <property name="file" value="${config_loc}/suppressions.xml"/>
-    <property name="optional" value="false"/>
-  </module>
-  <!-- 기존 위반 -->
-  <module name="SuppressionFilter">
-    <property name="file" value="${config_loc}/baseline.xml"/>
     <property name="optional" value="false"/>
   </module>
 
