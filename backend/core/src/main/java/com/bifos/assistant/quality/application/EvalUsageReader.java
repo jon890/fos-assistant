@@ -16,7 +16,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Predicate;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -40,7 +39,7 @@ class EvalUsageReader {
         List<AgentExecution> executions = executions(setupConversationIds, judgedConversationId);
         List<Long> ids = executions.stream().map(AgentExecution::id).toList();
         List<ExecutionEvent> found = ids.isEmpty() ? List.of() : events.findByExecutionIdInOrderByExecutionIdAscSequenceAsc(ids);
-        return count(executions, found);
+        return count(executions, found, observer.judgeIds(ids));
     }
 
 
@@ -68,8 +67,8 @@ class EvalUsageReader {
     }
 
 
-    /** 실행 줄과 사건으로 합을 낸다. 금액은 실제 청구액이 있는 줄은 그 값, 없으면 환산액이다. 확정되지 않은 줄이 있으면 합을 모르므로 비운다. */
-    static ItemUsage count(List<AgentExecution> executions, List<ExecutionEvent> found) {
+    /** 실행 줄과 사건으로 합을 낸다. 금액은 실제 청구액이 있는 줄은 그 값, 없으면 환산액이다. 확정되지 않은 줄이 있으면 합을 모르므로 비운다. {@code judgeIds} 의 판단 실행은 합에는 넣고 실제로 돈 모델에서만 뺀다. */
+    static ItemUsage count(List<AgentExecution> executions, List<ExecutionEvent> found, Set<Long> judgeIds) {
         int toolCalls = (int)found.stream().filter(event -> event.eventType() == ExecutionEventType.TOOL_COMPLETED).count();
         long input = 0;
         long output = 0;
@@ -77,10 +76,6 @@ class EvalUsageReader {
         String currency = null;
         Set<ServedModel> served = new LinkedHashSet<>();
         Set<String> errors = new LinkedHashSet<>();
-        Set<Long> midTurnJudges = found.stream()
-            .filter(event -> event.eventType() == ExecutionEventType.INTENT_JUDGED)
-            .map(ExecutionEvent::executionId)
-            .collect(Collectors.toSet());
         for (AgentExecution execution : executions) {
             input += execution.inputTokens() == null ? 0 : execution.inputTokens();
             output += execution.outputTokens() == null ? 0 : execution.outputTokens();
@@ -89,9 +84,8 @@ class EvalUsageReader {
                 cost = (cost == null ? 0 : cost) + micros;
                 currency = currency == null ? execution.costCurrency() : currency;
             }
-            // 답 중 글 판단은 고정 모델과 상관없이 판단 단계로 돌아 실제로 돈 모델에 넣지 않는다. 에이전트 번호가 없는 이전 판단 줄도 뺀다
-            boolean judge = execution.agentId() == null || midTurnJudges.contains(execution.id());
-            if (!judge && (execution.provider() != null || execution.model() != null)) {
+            // 로그인 화면 판단과 답 중 글 판단은 고정 모델과 상관없이 판단 단계로 돌아 실제로 돈 모델에 넣지 않는다
+            if (!judgeIds.contains(execution.id()) && (execution.provider() != null || execution.model() != null)) {
                 served.add(new ServedModel(execution.provider(), execution.model(), execution.reasoningEffort()));
             }
             if (execution.status() == ExecutionStatus.FAILED && execution.errorCode() != null) {

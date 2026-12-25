@@ -20,6 +20,7 @@ import com.bifos.assistant.quality.domain.ToolObservation;
 import com.bifos.assistant.quality.application.dto.TurnObservation;
 import com.bifos.assistant.quality.domain.EvalResult.ServedModel;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.usage.execution.application.LoginJudgeExecutions;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
 import com.bifos.assistant.runtime.domain.WithheldToolContent;
@@ -44,6 +45,7 @@ import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -73,6 +75,14 @@ class DeployCheckObserver {
     private final WorkViews works;
     private final PlaybookExecutionReads playbookReads;
     private final BrowserGuideReads guideReads;
+    private LoginJudgeExecutions judges;
+
+
+    /** 판단 실행의 표시를 읽는 곳이다. 모델을 비교할 때만 쓴다. */
+    @Autowired
+    void setJudges(LoginJudgeExecutions judges) {
+        this.judges = judges;
+    }
 
 
     /** 그 대화의 루트 실행이다. 만든 순서다. 사진 조회의 두 turn, 위임의 자동 turn 이 모두 든다. */
@@ -144,12 +154,18 @@ class DeployCheckObserver {
     }
 
 
-    /** 그 실행들이 실제로 돈 모델이다. 처음 나온 순서이고 겹치지 않는다. 고정과 상관없이 도는 답 중 글 판단은 뺀다. */
+    /** 그 실행들이 실제로 돈 모델이다. 처음 나온 순서이고 겹치지 않는다. 고정과 상관없이 도는 판단 실행은 뺀다. */
     List<ServedModel> servedModels(List<AgentExecution> tree) {
         List<Long> ids = tree.stream().map(AgentExecution::id).toList();
         return ids.isEmpty()
             ? List.of()
-            : EvalUsageReader.count(tree, events.findByExecutionIdInOrderByExecutionIdAscSequenceAsc(ids)).served();
+            : EvalUsageReader.count(tree, events.findByExecutionIdInOrderByExecutionIdAscSequenceAsc(ids), judgeIds(ids)).served();
+    }
+
+
+    /** 그 실행들 가운데 고정한 모델과 상관없이 판단 단계로 도는 판단 실행의 번호다. */
+    Set<Long> judgeIds(Collection<Long> executionIds) {
+        return judges.judgeIds(executionIds);
     }
 
 

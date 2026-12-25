@@ -7,8 +7,10 @@ import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.usage.execution.infra.LoginJudgeExecutionRepository;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -32,6 +34,12 @@ public class LoginJudgeExecutions {
     /** 판단 실행으로 적고 커밋한다. Hermes 에 보내기 전에 불러 기록 정리와 도구 판정에서 읽게 한다. */
     public void markJudge(Long executionId) {
         transactions.executeWithoutResult(status -> judges.markJudge(executionId));
+    }
+
+
+    /** 그 실행들 가운데 Control Plane 이 부른 판단 실행(로그인 화면 판단, 답 중 글 판단)의 번호다. */
+    public Set<Long> judgeIds(Collection<Long> executionIds) {
+        return executionIds.isEmpty() ? Set.of() : Set.copyOf(judges.findJudgeIds(executionIds));
     }
 
 
