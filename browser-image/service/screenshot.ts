@@ -41,7 +41,7 @@ async function frameClip(session: CDPSession, width: number) {
 
 /**
  * 화면의 글과 요소를 읽거나 사진을 찍는다. photo.engine 은 그 연결에 등록한 선택자 엔진의 이름이다. photo.frame 을 주면 사진을 그 폭과
- * 품질의 작은 그림으로 찍는다. 작은 그림도 사진과 같은 검사(photo-check.ts)를 거친다.
+ * 품질의 작은 그림으로 찍는다. 작은 그림도 사진과 같은 검사(photo-check.ts)를 거친다. whole 이면 글을 MAX_TEXT 에서 자르지 않는다.
  */
 export async function readScreen(
   page: Page,
@@ -55,6 +55,7 @@ export async function readScreen(
   signal: AbortSignal,
   purchaseAssigned = false,
   find?: string,
+  whole = false,
 ) {
   allowSite(beforeUrl, rules);
   const { frameTree } = await session.send("Page.getFrameTree");
@@ -81,13 +82,14 @@ export async function readScreen(
           purchaseAssigned,
           fieldValues: true,
           find,
+          whole,
         }),
   )) as PageValue;
   const documentUrl = value.url;
   if (documentUrl?.startsWith("chrome-error://"))
     throw new ScreenFailure("page_unreachable");
   if (beforeUrl !== documentUrl) throw new ScreenFailure("page_changed");
-  if (!photo) await mergeFrames(session, frameTree, value, rules);
+  if (!photo) await mergeFrames(session, frameTree, value, rules, whole);
   const readable = (url: string) => {
     try {
       allowSite(url, rules);

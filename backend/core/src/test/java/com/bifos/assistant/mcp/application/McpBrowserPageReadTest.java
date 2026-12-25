@@ -859,6 +859,42 @@ class McpBrowserPageReadTest {
 
 
     @Test
+    @DisplayName("글이 잘리면 다음에 읽을 위치를 주고, 그 위치로 이어 읽으며, 이어 주지 못했거나 더 줄 수 없으면 그 사실을 알린다")
+    void readContinuesCutText() {
+        PageRead cut = new PageRead(PageReadStatus.OK, "shop.example.com", "내역", "1번\n", true, List.of(), false, "S1");
+        PageRead last = new PageRead(PageReadStatus.OK, "shop.example.com", "내역", "2번\n", false, List.of(), false, "S1");
+        BrowserKey browserKey = caller.browserKey();
+        var json = JsonMapper.builder().build();
+        String place = "0a1b2c3d-19990";
+
+        screenOn(rest(cut, new ScreenRead.TextRest(place, false)));
+        var first = json.readTree(text(tools.read(caller)));
+        assertThat(first.path("page_text_next").asString()).isEqualTo(place);
+        assertThat(first.has("page_text_notice")).isFalse();
+
+        when(tabs.readOn(eq(browserKey), any(), any(), eq(place))).thenReturn(rest(last, ScreenRead.TextRest.NONE));
+        var second = json.readTree(text(tools.readOn(caller, place)));
+        assertThat(second.path("page_text").asString()).isEqualTo("2번\n");
+        assertThat(second.path("page_text_truncated").asBoolean()).isFalse();
+        assertThat(second.has("page_text_next")).isFalse();
+        assertThat(second.has("page_text_notice")).isFalse();
+
+        when(tabs.readOn(eq(browserKey), any(), any(), eq(place))).thenReturn(rest(cut, new ScreenRead.TextRest("ffffffff-5", true)));
+        var restarted = json.readTree(text(tools.readOn(caller, place)));
+        assertThat(restarted.path("page_text_restarted").asBoolean()).isTrue();
+        assertThat(restarted.path("page_text_notice").asString()).contains("합치지 않는다");
+
+        when(tabs.readOn(eq(browserKey), any(), any(), eq(place))).thenReturn(rest(cut, ScreenRead.TextRest.NONE));
+        assertThat(json.readTree(text(tools.readOn(caller, place))).path("page_text_notice").asString()).contains("다 읽었다고 하지 않는다");
+    }
+
+
+    private static ScreenRead rest(PageRead read, ScreenRead.TextRest rest) {
+        return new ScreenRead("A1", read, null, "", "", null, PageDialogs.NONE, rest);
+    }
+
+
+    @Test
     @DisplayName("사이트가 띄운 알림창을 서버가 닫았으면 읽기 결과에 그 글과 믿지 않는 자료라는 안내를 담고, 창이 없었으면 담지 않는다")
     void readCarriesClosedAlerts() {
         PageRead order = new PageRead(PageReadStatus.OK, "shop.example.com", "주문서", "", false, List.of(), false, "S1");

@@ -168,18 +168,30 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
     /** 지금 화면의 보이는 글과 누를 수 있는 요소를 읽는다. 화면을 바꾸지 않고 카드를 띄우지 않는다. */
     public Map<String, Object> read(McpCaller caller) {
-        return read(caller, null, null);
+        return read(caller, null, Asked.NONE);
     }
 
 
     /** @param find 요소가 많아 목록에서 빠진 것도 담을 이름. 찾지 않으면 null 이다 */
     public Map<String, Object> find(McpCaller caller, String find) {
-        return read(caller, null, find);
+        return read(caller, null, new Asked(find, null));
     }
 
 
-    private Map<String, Object> read(McpCaller caller, String tabId, String find) {
-        return runTool(caller, READ, () -> scoped(caller, true, root -> onScreen(caller, () -> readPage(caller, tabId, root, find))));
+    /** @param textFrom 잘린 앞 읽기가 {@code page_text_next} 로 준 위치. 그 자리부터 이어 읽는다 */
+    public Map<String, Object> readOn(McpCaller caller, String textFrom) {
+        return read(caller, null, new Asked(null, textFrom));
+    }
+
+
+    /** 화면을 읽을 때 비서가 함께 준 것이다. 둘 다 없거나 하나만 있다. */
+    private record Asked(String find, String textFrom) {
+        private static final Asked NONE = new Asked(null, null);
+    }
+
+
+    private Map<String, Object> read(McpCaller caller, String tabId, Asked asked) {
+        return runTool(caller, READ, () -> scoped(caller, true, root -> onScreen(caller, () -> readPage(caller, tabId, root, asked))));
     }
 
 
@@ -337,7 +349,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
 
     public Map<String, Object> read(McpCaller caller, String tabId) {
-        return scoped(caller, true, root -> ready(caller).orElseGet(() -> readPage(caller, tabId, root, null)));
+        return scoped(caller, true, root -> ready(caller).orElseGet(() -> readPage(caller, tabId, root, Asked.NONE)));
     }
 
 
@@ -360,12 +372,13 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     }
 
 
-    private Map<String, Object> readPage(McpCaller caller, String tabId, BrowserScopeRoot root, String find) {
+    private Map<String, Object> readPage(McpCaller caller, String tabId, BrowserScopeRoot root, Asked asked) {
         Map<String, Object> failure = new LinkedHashMap<>();
-        ScreenRead screen = readPage(caller, tabId, failure, false, root, find);
+        ScreenRead screen = readPage(caller, tabId, failure, false, root, asked);
         if (screen == null) {
             return failure;
         }
+        String find = asked.find();
         PageRead read = screen.read();
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("status", "ok");
@@ -383,6 +396,16 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         noteLeftOnLogin(caller, screen, body);
         body.put("page_text", read.text());
         body.put("page_text_truncated", read.textTruncated());
+        ScreenRead.TextRest rest = screen.textRest();
+        if (!rest.next().isEmpty()) {
+            body.put("page_text_next", rest.next());
+        }
+        if (rest.restarted()) {
+            body.put("page_text_restarted", true);
+            body.put("page_text_notice", resources.text(BrowserToolText.PAGE_TEXT_RESTARTED));
+        } else if (read.textTruncated() && rest.next().isEmpty()) {
+            body.put("page_text_notice", resources.text(BrowserToolText.PAGE_TEXT_UNREAD));
+        }
         purchase.remember(caller, screen);
         boolean canUsePurchase = root == null && !access.writeBlocked(caller) && actPlan.paymentHeld(caller).isEmpty();
         boolean available = canUsePurchase && purchase.available(caller, screen);
@@ -469,7 +492,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
     private Map<String, Object> screenshotPage(McpCaller caller, String tabId, BrowserScopeRoot root) {
         Map<String, Object> failure = new LinkedHashMap<>();
-        ScreenRead screen = readPage(caller, tabId, failure, true, root, null);
+        ScreenRead screen = readPage(caller, tabId, failure, true, root, Asked.NONE);
         if (screen == null) {
             return failure;
         }
@@ -566,7 +589,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         if (sites.isEmpty()) {
             return ownedSites.listUnavailable();
         }
-        ScreenRead screen = readPage(caller, sites.get(), expectedTab, failure, false, null, delegated, null);
+        ScreenRead screen = readPage(caller, sites.get(), expectedTab, failure, false, null, delegated, Asked.NONE);
         if (screen == null) {
             return failure;
         }
@@ -691,19 +714,19 @@ public class McpBrowserTabTools implements BrowserClickReplies {
      * @param expectedTab 읽으려던 탭 번호. 지금 화면이 그 탭이 아니면 화면이 바뀐 것으로 본다. 지금 화면을 그대로 읽으면 null 이다
      */
     private ScreenRead readPage(McpCaller caller, String expectedTab, Map<String, Object> failure, boolean screenshot, BrowserScopeRoot root,
-        String find) {
+        Asked asked) {
         Optional<List<OwnedSite>> sites = ownedSites.sites(caller);
         if (sites.isEmpty()) {
             failure.putAll(ownedSites.listUnavailable());
             return null;
         }
-        return readPage(caller, sites.get(), expectedTab, failure, screenshot, root, !screenshot && root == null && expectedTab == null, find);
+        return readPage(caller, sites.get(), expectedTab, failure, screenshot, root, !screenshot && root == null && expectedTab == null, asked);
     }
 
 
     private ScreenRead readPage(McpCaller caller, List<OwnedSite> sites, String expectedTab, Map<String, Object> failure, boolean screenshot,
         BrowserScopeRoot root) {
-        return readPage(caller, sites, expectedTab, failure, screenshot, root, false, null);
+        return readPage(caller, sites, expectedTab, failure, screenshot, root, false, Asked.NONE);
     }
 
 
@@ -768,11 +791,13 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
 
     private ScreenRead readPage(McpCaller caller, List<OwnedSite> sites, String expectedTab, Map<String, Object> failure, boolean screenshot,
-        BrowserScopeRoot root, boolean assigned, String find) {
+        BrowserScopeRoot root, boolean assigned, Asked asked) {
         BrowserTabScope scope = caller.browserTabScope();
         return accept(caller, sites, expectedTab, failure, screenshot, root, () -> {
             ScreenRead screen = screenshot ? tabs.screenshot(caller.browserKey(), scope, sites)
-                : find == null ? tabs.read(caller.browserKey(), scope, sites) : tabs.find(caller.browserKey(), scope, sites, find);
+                : asked.find() != null ? tabs.find(caller.browserKey(), scope, sites, asked.find())
+                    : asked.textFrom() != null ? tabs.readOn(caller.browserKey(), scope, sites, asked.textFrom())
+                        : tabs.read(caller.browserKey(), scope, sites);
             return assigned ? assignedRead(caller, screen, sites) : screen;
         });
     }

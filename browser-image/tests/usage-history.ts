@@ -20,6 +20,8 @@ export interface UsageHistory {
   total?: number;
   /** 처음부터 펼친 건수다. */
   shown?: number;
+  /** 건마다 긴 메모를 붙인다. 500건이면 한 번에 읽는 글의 상한을 넘는다. */
+  memo?: boolean;
 }
 
 /** 이용 내역 화면의 본문 HTML 이다. 누른 기간은 window.period, 조회 수는 window.queries 에 남는다. */
@@ -33,6 +35,7 @@ export function usageHistory({
   redraw = false,
   total = 500,
   shown = 20,
+  memo = false,
 }: UsageHistory = {}): string {
   const fixed = (edge: string) =>
     bars ? `position:sticky;${edge};z-index:10;background:#fff` : "";
@@ -66,7 +69,7 @@ export function usageHistory({
       const rows = [];
       for (const end = Math.min(${total}, count + size); count < end; ) {
         count++;
-        rows.push('<li><a href="/usage/' + count + '">지어낸 가게 ' + count + '</a> <span>' + count * 100 + '원</span> <button>상세</button></li>');
+        rows.push('<li><a href="/usage/' + count + '">지어낸 가게 ' + count + '</a> <span>' + count * 100 + '원</span>${memo ? " <span>승인 번호 없이 지어낸 메모와 이용한 곳의 안내를 함께 보이는 줄이다. 할부 없이 한 번에 냈다</span>" : ""} <button>상세</button></li>');
       }
       list.insertAdjacentHTML("beforeend", rows.join(""));
       const button = document.getElementById("more");

@@ -1,5 +1,7 @@
 export const limits = {
   MAX_TEXT: 20_000,
+  // 이어 읽을 수 있는 화면 글 전체의 길이다. 한 번에는 MAX_TEXT 까지만 준다
+  MAX_WHOLE_TEXT: 200_000,
   MAX_FIELD_VALUE: 8_000,
   MAX_FIELD_VALUES: 16_000,
   MAX_ELEMENTS: 150,

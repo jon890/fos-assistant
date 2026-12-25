@@ -249,6 +249,16 @@ Control Plane 은 쓰려는 동작의 목록을 상수 하나(`browser.service`)
 
 ### 2단계 읽는 동작
 
+#### 잘린 글 이어 읽기
+
+한 번에 주는 글은 2만 자다. 긴 목록의 뒤쪽을 읽으려고 비서가 정렬이나 조건을 바꾸다가 로그인이 풀리는 일이 있어, 화면을 건드리지 않고 이어 읽게 한다. 코드는 `browser-image/service/text-pages.ts` 다.
+
+- **위치**: 글이 잘리면 `page.text_next` 로 다음 위치를 준다. 비서는 그 값을 그대로 `text_from` 에 넣고, Control Plane 이 `textFrom` 으로 넘긴다. 모양이 다른 값은 양쪽이 거절한다. 되도록 줄 끝에서 자른다.
+- **사본에서 자른다**: 남은 시간이나 추천 글의 길이가 바뀌면 지금 글에서 같은 자리를 잘라도 줄이 빠지거나 겹친다. 그래서 처음 읽은 전체 글의 사본에서 이어 자른다. 사본은 서비스의 메모리에만 최근 세 개를 10분 두고 기록에 남기지 않는다. 끼워진 화면의 글을 합친 뒤의 글이다.
+- **판정은 매번 새로 한다**: 이어 읽을 때도 화면을 새로 읽어 사이트, 결제, 로그인, 인증 판정과 값 가림을 똑같이 거친다. 요소 목록도 지금 화면의 것이다.
+- **이어 주지 않는 때**: 창, 주소, 문서, 결제와 인증 판정이 다르거나, 지금 글과 사본이 10줄 넘게 다르거나, 줄 수가 2줄 넘게 다르면 처음부터 새로 준다. 이때 `text_restarted` 를 참으로 두고 Control Plane 이 앞의 글과 합치지 말라고 알린다.
+- **전체 상한**: 이어 읽을 수 있는 글은 20만 자까지다. 넘으면 마지막 부분도 잘렸다고 표시하고 다음 위치를 주지 않으며, Control Plane 이 다 읽은 것이 아니라고 알린다.
+
 #### 서비스 내부 계약
 
 비서는 화면 하나 설계의 읽기와 사진 도구를 그대로 부른다. 탭 목록은 서비스 내부 동작이며 탭 번호를 비서에게 내보내지 않는다. `BrowserCurrentScreen` 은 서비스가 정한 지금 화면의 번호와 주소를 CDP 로 남아 있는 호출에 넘긴다. 지금 화면을 고르는 규칙은 [화면 하나 설계의 지금 화면](../browser-single-screen/design.md#지금-화면)이 갖는다.
@@ -256,7 +266,7 @@ Control Plane 은 쓰려는 동작의 목록을 상수 하나(`browser.service`)
 | 서비스 동작 | 요청 본문 | 성공 응답의 `result` | 닿지 못하면 다시 보내기 |
 | --- | --- | --- | --- |
 | `screen.tabs` | `{}` | `{ currentTabId, tabs: [{ id, url }] }`. 살아 있는 창이 없으면 `currentTabId: null` | 한 번. `screen` 은 다시 보내지 않는다 |
-| `screen.read` | `{ blockedSites, ownedSites, excludedTabIds, busyRootTabIds }` | `{ tabId, openerTabIds, beforeUrl, documentUrl, afterUrl, page }`. `page` 는 읽기 식의 원값(`PageReadScript.parse` 전) | 한 번 |
+| `screen.read` | `{ blockedSites, ownedSites, excludedTabIds, busyRootTabIds, textFrom? }` | `{ tabId, openerTabIds, beforeUrl, documentUrl, afterUrl, page }`. `page` 는 읽기 식의 원값(`PageReadScript.parse` 전) | 한 번 |
 | `screen.screenshot` | `{ blockedSites, ownedSites, excludedTabIds, busyRootTabIds }` | `{ tabId, openerTabIds, beforeUrl, documentUrl, afterUrl, mimeType, imageBase64 }`. 기존 사진 형식과 크기 상한 적용 | 한 번 |
 | `document.read` | `{ url, blockedSites, ownedSites }` | `{ beforeUrl, afterUrl, status, location?, htmlBase64?, contentType? }`. `status` 는 사이트의 HTTP 상태 코드 | 한 번 |
 | `screen.trim` | `{ maxAttached, guardedTabIds, finishing, onlyOverflow }` | `{}`. 기존 맞추기와 일 끝 정리를 실행 | 다시 보내지 않는다 |

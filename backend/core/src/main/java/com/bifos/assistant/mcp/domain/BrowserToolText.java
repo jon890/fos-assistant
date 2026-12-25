@@ -8,6 +8,8 @@ import lombok.experimental.Accessors;
 @Getter
 @Accessors(fluent = true)
 public enum BrowserToolText {
+    PAGE_TEXT_RESTARTED("page_text.restarted"),
+    PAGE_TEXT_UNREAD("page_text.unread"),
     NOTICE_PAGE("notice.page"),
     NOTICE_PAGE_AGAIN("notice.page_again"),
     NOTICE_SHOT("notice.shot"),

@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.application;
 
 import com.bifos.assistant.browser.application.dto.PageRead;
+import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.runtime.domain.PersonalDataPatterns;
@@ -71,6 +72,13 @@ final class PageReadScript {
      */
     static PageRead parse(JsonNode result, String site) {
         return parse(result, site, url -> true);
+    }
+
+
+    /** 서비스가 나눠 준 글의 나머지를 읽는다. 모양이 다른 위치는 버린다. */
+    static ScreenRead.TextRest rest(JsonNode value) {
+        String next = value.path("text_next").asString("");
+        return new ScreenRead.TextRest(ScreenRead.TextRest.isPlace(next) ? next : "", value.path("text_restarted").asBoolean(false));
     }
 
 

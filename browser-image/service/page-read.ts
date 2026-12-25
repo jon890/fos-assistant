@@ -55,7 +55,8 @@ const readPage = (
   // 화면을 읽을 때부터 비밀번호 칸을 기억해 둔다. 사진 검사(photo-check.ts)가 쓴다
   if (!command?.op || command.op === "read") parts.watchPasswords();
   const purchaseAssigned = command?.purchaseAssigned === true;
-  const MAX_TEXT = limits.MAX_TEXT;
+  // 이어 읽을 글까지 모두 달라고 했으면 나누기 전의 글을 준다(text-pages.ts)
+  const maxText = command?.whole ? limits.MAX_WHOLE_TEXT : limits.MAX_TEXT;
   const MAX_ELEMENTS = limits.MAX_ELEMENTS;
   const MAX_HUMAN_EXTRA = limits.MAX_HUMAN_EXTRA;
   const MAX_PAYMENT_EXTRA = limits.MAX_PAYMENT_EXTRA;
@@ -2382,8 +2383,8 @@ const readPage = (
     // 이 문서가 열린 시각이다. 새로 고치거나 다른 페이지로 가면 바뀌고, 같은 문서 안에서 글이 바뀌는 것으로는 바뀌지 않는다(「PR3 화면 묶음 조작」)
     document: String(performance.timeOrigin),
     title: cut(document.title || "", 300),
-    text: cut(raw, MAX_TEXT),
-    text_truncated: raw.length > MAX_TEXT,
+    text: cut(raw, maxText),
+    text_truncated: raw.length > maxText,
     elements,
     elements_truncated: more,
     ...(find ? { find } : {}),
