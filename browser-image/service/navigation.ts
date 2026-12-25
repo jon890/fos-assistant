@@ -28,7 +28,7 @@ export function guardedNavigationFailure(
  * 식 실행)에 답하지 않아 다음 이동과 읽기가 모두 마감으로 끝난다(2026-12-25 실측).
  *
  * @param open 이동을 시작하고 문서가 바뀔 때까지 기다린다. signal 이 끝나면 기다리기를 그만둔다
- * @param kept 이동을 남겨야 하는가. 떠나기 확인 창에 멈춘 이동은 사람이나 비서가 답하면 이어진다
+ * @param kept 이동을 남겨야 하는가. 닫지 않고 남긴 창에 멈춘 이동은 사람이나 비서가 답하면 이어진다
  */
 export async function cutStalled<T>(
   session: CDPSession,

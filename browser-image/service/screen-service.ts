@@ -284,6 +284,12 @@ export class ScreenService {
         leads: op !== "screen.frame",
       });
     };
+    // 창에 멈춘 이동은 답하면 이어지므로 끊지 않는다. 다른 탭의 창은 판단한 뒤에야 남긴 창이 되는데, 이동의 기다림이
+    // 마감 직전의 판단보다 먼저 끝날 수 있어 여기서 먼저 판단한다. 판단은 이미 아는 값만 보고 기다리지 않는다
+    const waiting = () => {
+      dialogs.judge();
+      return dialogs.left !== undefined;
+    };
     // 마감이나 닫지 않는 창이 오면 브라우저에 남은 일을 끊는다
     const ended = AbortSignal.any([signal, dialogs.signal]);
     switch (op) {
@@ -548,11 +554,8 @@ export class ScreenService {
             navigateDocument(
               {
                 goto: (...args) =>
-                  cutStalled(
-                    selected.session,
-                    signal,
-                    () => dialogs.left !== undefined,
-                    () => selected.page.goto(...args),
+                  cutStalled(selected.session, signal, waiting, () =>
+                    selected.page.goto(...args),
                   ),
               },
               body.url,
@@ -672,12 +675,7 @@ export class ScreenService {
             );
             const goto = driver.goto;
             driver.goto = (url, timeout) =>
-              cutStalled(
-                session,
-                ended,
-                () => dialogs.left !== undefined,
-                () => goto(url, timeout),
-              );
+              cutStalled(session, ended, waiting, () => goto(url, timeout));
             if (
               act?.steps.some(
                 (step) => step.effect && step.effect !== "approved",
