@@ -22,7 +22,6 @@ class CheckResultParserTest {
               "sourceUrl": "https://example.com/kafka",
               "checkedAt": "2026-10-04T10:01:00+09:00",
               "publishedAt": "2026-09-30",
-              "freshness": "CURRENT",
               "whyItMatters": "결제 이벤트를 다룬다",
               "facts": ["트랜잭션 API 를 설명한다"],
               "inferences": ["멱등 프로듀서와 함께 읽어야 한다"],
@@ -82,7 +81,6 @@ class CheckResultParserTest {
         assertThat(finding.sourceUrl()).isEqualTo("https://example.com/kafka");
         assertThat(finding.checkedAt()).isEqualTo("2026-10-04T10:01:00+09:00");
         assertThat(finding.publishedAt()).isEqualTo("2026-09-30");
-        assertThat(finding.freshness()).isEqualTo("CURRENT");
         assertThat(finding.whyItMatters()).isEqualTo("결제 이벤트를 다룬다");
         assertThat(finding.facts()).containsExactly("트랜잭션 API 를 설명한다");
         assertThat(finding.inferences()).containsExactly("멱등 프로듀서와 함께 읽어야 한다");

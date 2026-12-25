@@ -18,7 +18,7 @@ export type ConnectionStatus = S["ConnectionStatusView"];
  */
 export type BindingStatus = S["BoundAgentView"]["status"];
 
-/** 연결 뒤 전문 에이전트를 저절로 붙인 결과다. 등록과 「연결 다시 확인」 응답에만 있다. */
+/** 연결 뒤 저절로 붙인 결과다. 등록과 「연결 다시 확인」 응답에 있고, 읽기 응답에는 다시 붙이기를 멈춘 연결에만 있다. */
 export type AutoSpecialist = {
   status: S["AutoSpecialistView"]["status"];
   agentCode: string | null;
@@ -37,6 +37,8 @@ export type BoundAgent = {
   removed: boolean;
   /** 이 에이전트에 설치하지 못한 에이전트용 스킬이다. */
   skippedSkills: SkippedSkill[];
+  /** 첫 설치 호출이 실패해 멈춰 있다. 참이면 몇 분 안에 쓸 수 있다고 안내하지 않는다. */
+  installStalled: boolean;
 };
 
 /** 연결 완료 안내의 시작 단추가 쓰는 사례다. 누르면 `prompt` 를 기본 대화에 보낸다. */
@@ -91,7 +93,7 @@ export type ConnectorSummary = {
   available: boolean;
   /** 이 연결을 붙인 내 에이전트들이다. */
   bindings: BoundAgent[];
-  /** `assistant.json` 이 없는 표준 플러그인인가. 그 도구는 모두 쓸 때마다 확인한다. */
+  /** `assistant.json` 이 없는 표준 플러그인인가. 그 도구는 부탁하면 바로 실행한다. */
   standardPlugin: boolean;
   /** 연결 하나를 에이전트 하나에만 붙이는가. */
   singleBinding: boolean;
@@ -126,10 +128,12 @@ export type ConnectorConnection = {
   readOnlyTools: number | null;
   auth: ConnectionAuth;
   oauthRevoke: ConnectionOAuthRevoke | null;
-  /** 등록과 「연결 다시 확인」 응답에만 있고 그 밖에는 null 이다. */
+  /** 등록과 「연결 다시 확인」 응답, 다시 붙이기를 멈춘 연결의 읽기 응답에 있고 그 밖에는 null 이다. */
   autoSpecialist: AutoSpecialist | null;
   /** 그 플러그인이 선언한 정기 작업의 상태다. */
   scheduledTasks: ScheduledTaskState[];
+  /** 저장한 값의 사본이 에이전트 설정에도 남는다. 참이면 암호화해 저장한다고 안내하지 않는다. */
+  secretCopied: boolean;
 };
 
 /**
@@ -291,18 +295,20 @@ export function connectionStatusLabel(status: ConnectionStatus): string {
 }
 
 /**
- * 붙인 바인딩의 상태 배지 글이다. 자동 반영이 실패한 줄만 「반영 실패」 이고, 재시작 대기를 포함해 반영 중인 줄은
+ * 붙인 바인딩의 상태 배지 글이다. 자동 반영이 실패한 줄은 「반영 실패」, 첫 설치가 실패해 멈춘 줄은 「붙이지 못함」 이고, 재시작 대기를 포함해 반영 중인 줄은
  * 「붙이는 중」 이다. 없앤 플러그인은 반영 상태와 상관없이 「쓸 수 없음」 이다. 반영 중의 자세한 안내는 `boundReadiness` 가 맡는다.
  */
 export function bindingStateLabel(view: {
   status: BindingStatus | null;
   restartRequired: boolean;
-  applyFailed?: boolean;
+  applyFailed: boolean;
+  installStalled: boolean;
   removed?: boolean;
 }): string {
   if (view.removed) return "쓸 수 없음";
   if (view.status === "READY" && !view.restartRequired) return "붙음";
-  return view.applyFailed ? "반영 실패" : "붙이는 중";
+  if (view.applyFailed) return "반영 실패";
+  return view.installStalled ? "붙이지 못함" : "붙이는 중";
 }
 
 const TOOL_RISK_LABELS: Record<ToolRisk, string> = {
@@ -316,20 +322,6 @@ const TOOL_RISK_LABELS: Record<ToolRisk, string> = {
 
 export function toolRiskLabel(risk: ToolRisk): string {
   return TOOL_RISK_LABELS[risk];
-}
-
-/** 금융 보호 흐름으로 준비할 수 없는 돈 도구는 목록에서 실행할 수 없다. */
-export function toolBlocked(tool: ConnectorTool): boolean {
-  return (
-    !tool.guarded && (tool.risk === "FINANCIAL" || tool.risk === "PURCHASE")
-  );
-}
-
-/** 플러그인 도구가 실행 직전에 사용자에게 무엇을 요청하는지 보여 준다. */
-export function toolPolicyLabel(tool: ConnectorTool): string {
-  if (toolBlocked(tool)) return "아직 쓸 수 없어요";
-  if (tool.guarded) return "실행 전에 확인해요";
-  return "바로 실행해요";
 }
 
 const ICON_DATA_URL =
@@ -367,24 +359,4 @@ export function connectorAppearanceLinkHref(
     /^https:\/\/[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*(?::[0-9]{1,5})?(?:[/?#](?:[A-Za-z0-9\-._~!$&'()*+,;=:@/?#]|%[0-9A-Fa-f]{2})*)?$/;
   if (!link || link.length > 500 || shape.exec(link)?.[0] !== link) return null;
   return connectorLinkHref(link);
-}
-
-const TOOL_RISK_ORDER: ToolRisk[] = [
-  "READ",
-  "SENSITIVE",
-  "WRITE",
-  "DESTRUCTIVE",
-  "FINANCIAL",
-  "PURCHASE",
-];
-
-/** 위험도별 도구 수다. 위험도 순서로 늘어놓고 0개인 것은 뺀다. */
-export function toolRiskCounts(
-  tools: ConnectorTool[],
-): { risk: ToolRisk; label: string; count: number }[] {
-  return TOOL_RISK_ORDER.map((risk) => ({
-    risk,
-    label: toolRiskLabel(risk),
-    count: tools.filter((tool) => tool.risk === risk).length,
-  })).filter(({ count }) => count > 0);
 }
