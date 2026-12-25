@@ -221,7 +221,7 @@ entity 패키지의 공개 중첩 타입으로도 두지 않는다. 예외는 pr
 `people` 은 사용자 정리 때 위 패키지 표의 줄을 직접 지우지 않는다. `people.application.port`에 port(`UserPurgeParticipant`)를 두고 `connector`, `task` 가 구현한다. 아래 패키지의 표는 그 패키지의 정리 빈을 부른다([ADR-20261101 / user-purge](adr/ADR-20261101-user-purge.md)).
 `finishedwork` 는 `worktree` 바로 아래다. 끝난 일을 읽으려고 `followup`, `worklog`, `connector`, `usage`, `chat` 의 `application` 을 부르고, `worktree` 만 그 응답 모양(`ChatPlace`)을 쓴다.
 `worktree` 는 `taskcatalog` 바로 아래다. 대기와 진행 중 작업을 읽으려고 `connector`, `followup`, `usage`, `chat` 의 `application` 과 `finishedwork` 의 응답 모양을 부르고, 어느 패키지도 `worktree` 를 import 하지 않는다.
-`taskcatalog` 는 `worktree` 와 `workspace` 사이다. 하다 만 일과 이어 하기를 쓰려고 `task` 를, 제안 숨기기와 다시 시킨 기록을 남기려고 `feedback` 을, 기본 대화와 메시지, 대기 글 취소 사건을 쓰려고 `chat` 을, 브리핑 줄의 짚은 일 기록을 읽으려고 `proactive` 를, 승인과 넘기기 줄의 상태를 읽으려고 `connector` 를, 질문 열쇠의 실행을 찾으려고 `usage` 를, 사용자 줄을 잠그려고 `user` 를 부른다. 어느 패키지도 `taskcatalog` 를 import 하지 않는다. 브리핑 이어 하기가 탭에서 다시 시킨 멈춤을 묻는 port(`TabResumes`)는 `task` 에 두고 `taskcatalog` 가 구현한다.
+`taskcatalog` 는 `worktree` 와 `workspace` 사이다. 하다 만 일과 이어 하기를 쓰려고 `task` 를, 제안 숨기기와 다시 시킨 기록을 남기려고 `feedback` 을, 기본 대화와 메시지, 대기 글 취소 사건을 쓰려고 `chat` 을, 브리핑 줄의 짚은 일 기록을 읽으려고 `proactive` 를, 승인과 넘기기 줄의 상태를 읽으려고 `connector` 를, 제목 없이 맡긴 일의 이름을 찾으려고 `orchestration` 을, 질문 열쇠의 실행을 찾으려고 `usage` 를, 사용자 줄을 잠그려고 `user` 를 부른다. 어느 패키지도 `taskcatalog` 를 import 하지 않는다. 브리핑 이어 하기가 탭에서 다시 시킨 멈춤을 묻는 port(`TabResumes`)는 `task` 에 두고 `taskcatalog` 가 구현한다.
 `workspace` 는 `quality` 아래다. 함께 쓰는 에이전트와 관리자 용량의 에이전트 이름을 읽으려고 `agent` 를, 도는 실행 수를 읽으려고 `usage` 를, 관리자 용량의 사용자 이름을 읽으려고 `user` 를 부른다. `admin` 을 뺀 어느 패키지도 `workspace` 를 import 하지 않는다.
 `quality` 는 `workspace` 위다. 사람과 같은 길을 부르므로 그 아래 기능을 쓴다. `admin` 을 뺀 어느 패키지도 `quality` 를 import 하지 않는다.
 `admin` 은 `quality` 위, 맨 위다. 관리자 전용 화면과 API 가 기능의 `application` 을 부르고, 어느 패키지도 `admin` 을 import 하지 않는다.
@@ -251,7 +251,7 @@ OAuth 앱 설정은 `connector.oauth` 가 맡고 아래 하위 기능인 `connec
 | --- | --- | --- | --- |
 | `AgentConnectorBindings` | `hasBindings`, `connectorServers`, `connectorToolPrefixes`. 저장한 바인딩만 읽고 대시보드를 부르지 않는다 | `ConnectorBindingLookup` | 공개 범위 변경과 관리자 수정(비공개 유지), 도구 저장과 스킬 게시(붙은 서버 이름을 함께 보낸다), 실행 기록의 도구 내용 가림, 먼저 살펴보기의 시작 전 점검과 지시 |
 | `AgentConnectorDetacher` | `detachAll`. 그 에이전트의 바인딩을 모두 뗀다 | `ConnectorBindingService` | 에이전트 지우기 |
-| `AgentConnectorNames` | `readyConnectorNames`. 연결과 바인딩이 모두 `READY` 인 플러그인의 이름이다. 카탈로그 캐시가 비었으면 대시보드를 부르고, 읽지 못하면 이름을 비운다 | `ConnectorNameLookup` | 에이전트 목록과 `agent_list` 의 할 수 있는 일(`AgentCapabilitiesReader`) |
+| `AgentConnectorNames` | `readyConnectorNames` 는 연결과 바인딩이 모두 `READY` 인 플러그인의 이름, `detachedConnectorNames` 는 사용자가 직접 떼어 붙은 곳이 없는 독립 기능 플러그인의 이름이다. 카탈로그 캐시가 비었으면 대시보드를 부르고, 읽지 못하면 이름을 비운다 | `ConnectorNameLookup` | 에이전트 목록과 `agent_list` 의 할 수 있는 일(`AgentCapabilitiesReader`) |
 | `AgentPurgeParticipant` | 지운 에이전트를 정리할 때 바인딩을 지우고, 연결과 승인 줄의 `agent_id` 를 비운다 | `ConnectorAgentPurge` | 지운 에이전트 정리 |
 
 `connector` 는 플러그인 도구 호출의 판정과 그 기록도 소유한다([ADR-049](adr/ADR-049-커넥터-도구-호출은-profile-plugin-의-hook-이-control-plane-에-물어-판정한다.md)).

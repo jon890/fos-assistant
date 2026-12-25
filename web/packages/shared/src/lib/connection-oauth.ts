@@ -350,7 +350,7 @@ const AUTO_AGENT_CODE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const AUTO_REASON = /^[A-Z][A-Z0-9_]{0,63}$/;
 
 /**
- * 연결 뒤 전문 에이전트를 저절로 붙인 결과다. 등록과 확인 응답에만 있고, 없거나 모양이 틀리면 null 로 두어 화면이 연결을 다시 읽은
+ * 연결 뒤 저절로 붙인 결과다. 등록과 확인 응답, 다시 붙이기를 멈춘 연결의 읽기 응답에 있고, 없거나 모양이 틀리면 null 로 두어 화면이 연결을 다시 읽은
  * 바인딩으로 안내를 정하게 한다.
  */
 function safeAutoSpecialist(value: unknown): AutoSpecialist | null {
@@ -385,5 +385,6 @@ export function safeConnectionExtras(item: Record<string, unknown>) {
     oauthRevoke: safeRevoke(item.oauthRevoke),
     autoSpecialist: safeAutoSpecialist(item.autoSpecialist),
     scheduledTasks: safeScheduledTasks(item.scheduledTasks),
+    secretCopied: item.secretCopied !== false,
   };
 }
