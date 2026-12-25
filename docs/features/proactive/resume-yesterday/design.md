@@ -6,9 +6,9 @@ covers: `docs/features/proactive/resume-yesterday/spec.md`
 
 ## 브리핑 순서 개정
 
-아래의 최초 설계에서 멈춘 일의 배치를 정한 부분을 이 절로 바꾼다. `BriefingStops` 는 멈춘 일 목록과 이어 하기 번호를 마련하고, `ProactiveCheckInstructions` 는 브리핑 모델에게 소식과 멈춘 일을 사용자 지침과 맥락에 맞춰 함께 배치하도록 한다. 목록을 모을 때의 순서는 번호와 입력을 안정적으로 만드는 데 쓰고, 출력의 순서는 모델이 정한다.
+아래의 최초 설계에서 멈춘 일의 배치를 정한 부분을 이 절로 바꾼다. `BriefingStops` 는 멈춘 일 목록과 이어 하기 번호를 마련하고, `BriefingInstructions` 는 브리핑 모델에게 소식과 멈춘 일을 사용자 지침과 맥락에 맞춰 함께 배치하도록 한다. 목록을 모을 때의 순서는 번호와 입력을 안정적으로 만드는 데 쓰고, 출력의 순서는 모델이 정한다.
 
-`ProactiveCheckResults` 와 `BriefingAnswerLines` 는 저장할 브리핑에서 아래 사항을 처리한다.
+`BriefingCheck` 와 `BriefingAnswerLines` 는 저장할 브리핑에서 아래 사항을 처리한다.
 
 - 결과 블록을 원래 줄 순서대로 읽는다. 올바른 번호의 멈춘 일 줄에서 `value` 를 지우고 이름이 비면 기본 이름을 채운 뒤 줄 목록인지 확인한다. 줄 목록에 쓴 유효한 줄의 위치는 유지한다. 중복 번호는 첫 유효한 줄만 남긴다. 모르는 번호의 이어 하기 속성을 제거해 실행 경로가 생기지 않도록 한다. 모델이 끝났다고 알린 유효한 번호는 기존 규칙대로 보충하지 않는다.
 - 누락된 멈춘 일은 마지막 유효한 줄 목록의 끝에 붙인다. 블록의 항목이 상한을 채웠거나 줄 목록이 없으면 보충 블록을 뒤에 만든다. 기존 줄을 삭제해 자리를 만들지 않는다. 빈 답에서도 보충 블록이 있으면 브리핑과 이어 하기를 남긴다.
@@ -38,8 +38,8 @@ covers: `docs/features/proactive/resume-yesterday/spec.md`
 | `task.application` 새 `BriefingStops` | 한 사용자의 멈춘 일을 모으고 일 하나로 묶고 짚은 것을 뺀다. 여러 모듈(`connector`, `chat`, `usage`, `orchestration`)을 읽으므로 그보다 위층인 `task` 에 둔다. 브리핑 발화(`BriefingTargets`)가 이미 `task` 에 있다 |
 | `task.application` `BriefingTargets` | 멈춘 일이 있으면 연결이 없어도 브리핑을 연다. 모은 목록을 `BriefingContext` 에 넣는다 |
 | `proactive.check.application.dto` `BriefingContext` | 멈춘 일 목록(`stops`)을 더 갖는다. 모델에 줄 글과 기록에 남길 열쇠를 함께 담는다 |
-| `proactive.check.application` `BriefingInput`, `ProactiveCheckInstructions` | 입력의 "멈춘 일" 구역과 지시 몇 줄 |
-| `proactive.check.application` `BriefingAnswerLines` | 답의 결과 블록을 고쳐 빠진 멈춘 일 줄을 보완한다. `BriefingCheck.answer` 가 부른다 |
+| `proactive.check.briefing.application` `BriefingInput`, `BriefingInstructions` | 입력의 "멈춘 일" 구역과 지시 몇 줄 |
+| `proactive.check.briefing.application` `BriefingAnswerLines` | 답의 결과 블록을 고쳐 빠진 멈춘 일 줄을 보완한다. `BriefingCheck.answer` 가 부른다 |
 | `proactive.check` `ProactiveCheck`, `ProactiveCheckRun.record` | 답을 남긴 브리핑 줄에 `resume_items` 를 적는다 |
 | `chat` 새 `AnswerBlocks` | 답 글에서 코드 블록 밖의 `<ask>` 와 `<result>` 블록을 찾고, 선택 카드의 질문과 답 꼴, 결과 블록의 모양을 웹과 같은 규칙으로 읽는 서버 쪽 해석. 지금 `ReplyViews` 는 인용 상자용으로 줄을 훑기만 해 이 규칙이 없다. 웹의 `parseResult`, `parseAsk`, `recoverAnswers` 를 Java 로 새로 옮기는 일이다. `ReplyViews` 는 그대로 둔다 |
 | `connector.handoff.application` 새 공개 읽기 `StoppedWorkReads` | `task` 가 부르는 입구. 대화마다 카드 묶음(`DelegatedTaskCards.bundles` 는 패키지 안 메서드라 이 클래스가 읽기 전용 트랜잭션을 열고 부른다), 넘기기를 이어 갈 수 있는지(`HandoffButtons.blocked` 의 판정을 패키지 안 공용 메서드로 꺼내 쓴다), 사이트 이름(`HandoffSiteNames`). 탭과 사이트 이름 판정은 CDP 를 부르므로 트랜잭션 밖에서만 부른다고 머리 주석에 적는다 |
@@ -185,7 +185,7 @@ covers: `docs/features/proactive/resume-yesterday/spec.md`
 ```
 
 이름 후보와 멈춘 자리에는 사용자의 질문, 모델이 쓴 카드 이름표, 사이트 이름이 들어가 `ExternalData` 로 감싼다(rule-55).
-`ProactiveCheckInstructions.briefing` 은 `stops` 가 있을 때만 아래 뜻의 지시를 더한다. 글은 plan 이 다듬는다.
+`BriefingInstructions.briefing` 은 `stops` 가 있을 때만 아래 뜻의 지시를 더한다. 글은 plan 이 다듬는다.
 
 - "멈춘 일" 은 사용자가 시킨 일이 사람을 기다리다 멈춘 것이다. 입력과 최근 대화로 보아 이미 끝난 일은 넣지 않고 답 끝의 `<resume-done ids="r2 r3"/>` 한 줄로 번호를 알린다(스펙 DECISION19). 나머지는 다른 소식과 함께 맥락과 사용자 지침에 맞는 순서로 놓고, 항목마다 `resume` 속성에 받은 번호를 그대로 적는다
 - 이름은 짧은 일 이름, `note` 는 무엇을 기다리다 멈췄는지 한 문장이다
