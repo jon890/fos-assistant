@@ -1,8 +1,8 @@
 package com.bifos.assistant.task.config;
 
+import jakarta.validation.constraints.NotNull;
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.validation.annotation.Validated;
 
 /**
@@ -17,11 +17,11 @@ import org.springframework.validation.annotation.Validated;
 @Validated
 @ConfigurationProperties(prefix = "assistant.event-watch")
 public record EventWatchProperties(
-    @DefaultValue("0 */15 * * * *") String checkCron,
-    @DefaultValue("30m") Duration overlap,
-    @DefaultValue("12") int maxRunsPerDay,
-    @DefaultValue("20") int maxItemsPerRun,
-    @DefaultValue("4") int failureThreshold) {
+    @NotNull String checkCron,
+    Duration overlap,
+    int maxRunsPerDay,
+    int maxItemsPerRun,
+    int failureThreshold) {
 
     /** 0 이하의 값이면 기동을 멈춘다. 상한이 0 이면 사건 감지가 켜져도 돌지 않는데 알아채지 못한다. */
     public EventWatchProperties {

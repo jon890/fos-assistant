@@ -1,14 +1,17 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
-import { ID, STATE, cardWithLogin } from "./login-card-fixture.ts";
+import {
+  ID,
+  POLL_MS,
+  STATE,
+  cardWithLogin,
+  serveState,
+} from "./login-card-fixture.ts";
 import { fakeScreen } from "./fake-screen.ts";
 import { enterLogin, openSheet } from "./login-input.ts";
 
 /** 간편 로그인 선택지 「모모」 의 번호다. */
 const MOMO = "0123456789abcdef";
-
-/** 펼친 카드가 상태를 다시 읽는 간격이다. 화면의 `POLL_MS` 와 같다. */
-const POLL_MS = 2_000;
 
 /** 간편 로그인을 고른 뒤 그 제공자의 계정 화면이 뜬 상태다. */
 const MOMO_ACCOUNT = {
@@ -17,30 +20,6 @@ const MOMO_ACCOUNT = {
   provider: { site: "momo-id.net", siteName: "momo-id.net", name: "모모" },
   tab: "POP1",
 };
-
-/**
- * 서버가 답할 카드 상태를 테스트가 바꾸게 한다. `show` 는 상태를 바꾸고 다시 읽기를 앞당긴다. 새 상태를 돌려준 뒤 한 번 더 읽을 때까지
- * 기다려, 돌아왔을 때는 앞 응답이 카드에 반영돼 있다. 값 넣기 요청은 앞의 대역이 받는다.
- */
-async function serveState(page: Page, first: object) {
-  let current = first;
-  // 지금 상태를 다 돌려준 횟수다. 상태를 바꾸기 전에 시작한 읽기는 세지 않는다.
-  let served = 0;
-  await page.route(`**/handoffs/${ID}/login`, async (route) => {
-    if (route.request().method() === "POST") return route.fallback();
-    const answer = current;
-    await route.fulfill({ json: answer });
-    if (answer === current) served += 1;
-  });
-  return async (next: object) => {
-    current = { ...next };
-    served = 0;
-    for (const expected of [1, 2]) {
-      await page.clock.runFor(POLL_MS);
-      await expect.poll(() => served).toBeGreaterThanOrEqual(expected);
-    }
-  };
-}
 
 test("사이트 칸과 간편 로그인 단추를 함께 보이고, 고르면 그 번호를 보내 계정 로그인 칸을 보이며, 단추를 누르지 못했으면 알리고 칸과 선택지를 다시 보인다 @both", async ({
   page,

@@ -1,9 +1,13 @@
 package com.bifos.assistant.mcp.presentation;
 
+import com.bifos.assistant.mcp.tool.memory.application.McpMemoryKindsTool;
+import com.bifos.assistant.mcp.tool.memory.domain.MemoryKindArguments;
 import com.bifos.assistant.mcp.registry.application.McpToolRegistry;
 import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
 import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.shared.util.RunRetryBudget;
+import com.bifos.assistant.memory.application.dto.MemoryKindsCursor;
+import com.bifos.assistant.memory.domain.MemoryKinds;
 import com.bifos.assistant.mcp.plan.application.McpAskReplyTool;
 import com.bifos.assistant.usage.tree.application.PurchaseRequests;
 import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
@@ -85,7 +89,8 @@ public class McpController {
     private final RunRetryBudget retries = new RunRetryBudget();
     private static final ToolFailureText SEARCH_RESTART = ToolFailureText.alternative(
         "검색 순위가 앞 페이지와 달라졌습니다.", "cursor 없이 다시 검색한다");
-    private static final Set<String> FOLLOW_UP_PROPOSE_FIELDS = Set.of("title", "due_at", "waiting", "requested");
+    private static final Set<String> FOLLOW_UP_PROPOSE_FIELDS = Set.of(
+        "title", "due_at", "waiting", "requested", "reason", "source", "offer", "start_text");
     private static final Set<String> FORGET_FIELDS = Set.of("memory_id", "remaining_title", "remaining_content", "remaining_summary");
     /** 살펴보기에서 받지 않는 브라우저와 결제 도구다. 다른 도구의 조건은 도구 곁의 선언({@link McpToolRule})이 갖는다. */
     private static final Set<String> CHECK_USER_REQUIRED_TOOLS = Set.of(
@@ -312,6 +317,11 @@ public class McpController {
         Optional<ProactiveCheck> check = checkGuard.checkOf(caller.originExecution());
         if (check.isPresent()) {
             ProactiveCheck run = check.get();
+            // 종류는 비서나 사용자가 바꿀 때만 바뀐다. 하루 정리는 합치기의 상속만 한다(docs/features/memory/career-doc-types/spec.md 의 DECISION8)
+            if (run.organizesMemory() && savesMemory(toolName)
+                && (McpMemoryKindsTool.NAME.equals(toolName) || MemoryKindArguments.given(arguments))) {
+                return refused(id, toolName, tools.noKindsInOrganize(McpMemoryKindsTool.NAME.equals(toolName)));
+            }
             if (ProactiveCheckGuard.restrictedMemory(run)
                 && (!run.organizesMemory() || !rules.contains(McpToolRule.MEMORY_JOB)
                     || !Objects.equals(caller.originExecution().id(), caller.originExecution().treeRootId()))) {
@@ -436,12 +446,14 @@ public class McpController {
     }
 
 
-    /** 검색 범위는 origin 실행에서만 정한다. null과 모르는 키는 인자 오류다. */
+    /** 검색 범위는 origin 실행에서만 정한다. {@code query} 와 {@code kinds} 는 정확히 하나만 받고 그 둘의 null 은 주지 않은 것으로 본다. 모르는 키는 인자 오류다. */
     private Map<String, Object> searchMemory(McpCaller caller, JsonNode id, JsonNode arguments) {
         JsonNode limit = arguments.get("limit");
         JsonNode cursor = arguments.get("cursor");
-        if (!Set.of("query", "limit", "cursor").containsAll(arguments.propertyNames())
-            || !text(arguments, "query")
+        boolean byKinds = MemoryKindArguments.given(arguments);
+        if (!Set.of("query", MemoryKindArguments.FIELD, "limit", "cursor").containsAll(arguments.propertyNames())
+            || byKinds == arguments.hasNonNull("query")
+            || !(byKinds ? MemoryKindArguments.valid(arguments, 1) : text(arguments, "query"))
             || (limit != null
                 && (!limit.isIntegralNumber()
                     || !limit.canConvertToInt()
@@ -449,6 +461,14 @@ public class McpController {
                     || limit.intValue() > 50))
             || (cursor != null && !cursor.isString())) {
             return invalidParams(id, INVALID_ARGUMENTS);
+        }
+        if (byKinds) {
+            MemoryKinds kinds = MemoryKindArguments.kindsOf(arguments);
+            Optional<MemoryKindsCursor> position = cursor == null
+                ? Optional.of(MemoryKindsCursor.first(kinds)) : MemoryKindsCursor.parse(cursor.asString(), kinds);
+            return position
+                .map(value -> response(id, tools.findMemoryByKinds(caller, kinds, limit == null ? 10 : limit.intValue(), value)))
+                .orElseGet(() -> invalidParams(id, SEARCH_RESTART, "search_restart"));
         }
         Optional<MemorySearchArguments> parsed = MemorySearchArguments.from(arguments);
         if (parsed.isEmpty()) {
@@ -486,14 +506,19 @@ public class McpController {
             || !text(arguments, "title")
             || !nullOr(arguments, "due_at", JsonNode::isString)
             || !nullOr(arguments, "waiting", JsonNode::isBoolean)
-            || !nullOr(arguments, "requested", JsonNode::isBoolean)) {
+            || !nullOr(arguments, "requested", JsonNode::isBoolean)
+            || !nullOr(arguments, "reason", JsonNode::isString)
+            || !nullOr(arguments, "source", JsonNode::isString)
+            || !nullOr(arguments, "offer", JsonNode::isString)
+            || !nullOr(arguments, "start_text", JsonNode::isString)) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
         FollowUpProposeArguments value = FollowUpProposeArguments.from(arguments);
         return response(
             id,
             tools.proposeFollowUp(
-                caller, value.title(), value.dueAt(), Boolean.TRUE.equals(value.waiting()), Boolean.TRUE.equals(value.requested())));
+                caller, value.title(), value.dueAt(), Boolean.TRUE.equals(value.waiting()), Boolean.TRUE.equals(value.requested()),
+                value.text()));
     }
 
 
@@ -542,6 +567,7 @@ public class McpController {
             || !nullOr(arguments, "archivable", JsonNode::isBoolean)
             || !nullOr(arguments, "propose_only", JsonNode::isBoolean)
             || !nullOr(arguments, "memory_id", node -> node.isIntegralNumber() && node.canConvertToLong())
+            || !MemoryKindArguments.valid(arguments, 1)
             || !MemoryRememberArguments.validReplaces(arguments, caller.organizing())) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
@@ -555,7 +581,8 @@ public class McpController {
                 value.summary(),
                 value.memoryId(),
                 value.collection(),
-                value.replaces()));
+                value.replaces(),
+                value.kinds()));
     }
 
 

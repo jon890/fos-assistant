@@ -61,7 +61,7 @@ PR1 의 책임이다.
 | `agent.application.port.ProfileSkillFiles` | `uploadedNames(String profile)` 을 더한다. 지금 버전과 표식 없이 남은 더 새 버전의 이름을 합친다(`NewSkillRules.uploadedNames` 와 같은 기준). `SkillStore` 에 번들 본문을 읽지 않고 디렉터리 이름만 읽는 메서드를 더한다 |
 | `agent.presentation.AgentController`, `AgentDtos` | 새 PATCH 경로와 `AgentView` 의 새 칸 |
 | `mcp.application.McpToolService` | `agent_list` 가 `AgentCapabilitiesReader` 로 같은 값을 싣는다. `McpToolCatalog` 의 설명을 고친다 |
-| `people.application.FirstAgentCreator` | 새 첫 에이전트를 「비서」 와 고정 소개로 만든다 |
+| `agent.application.FirstAgentCreator` | 새 첫 에이전트를 「비서」 와 고정 소개로 만든다 |
 | `web/src/app/globals.css` | 색 여덟의 밝은 화면·어두운 화면 토큰 쌍([rule-56](../../../code-rules/rule-56.md)) |
 | `web/packages/shared/src/lib/agent-badge.ts` | 색 목록과 토큰 class 대응, 자동 색, 머리글자. 서버 목록과 같은 값을 갖는다 |
 | `web/packages/shared/src/components/agent/agent-badge.tsx` | 아이콘이나 머리글자를 색 원 안에 그리는 부품 하나와, 답 줄에 그 대화의 에이전트를 알리는 context(`AnswerAgentProvider`). 답 말풍선과 기다림 줄이 같은 값을 props 를 거치지 않고 읽는다 |
@@ -570,7 +570,7 @@ REQ8, REQ9 의 책임이다. 테이블과 컬럼을 늘리지 않는다. 대화�
 - 기본 비서가 없으면(지운 첫 에이전트가 남은 옛 사용자) 만들지 않고 `AGENT_NOT_FOUND` 다. 화면은 새 대화 화면으로 간다
 - 기본 비서가 꺼져 있어도 방은 연다. 보내기는 지금처럼 `AGENT_DISABLED` 다
 
-**기본 비서는 「주인이 요청자이고 profile 이 요청자의 기본 profile(`allowed_person.hermes_profile`)인, 지우지 않은 에이전트」 다.** 칸을 두지 않는다(아래 결정 DECISION25). `agent` 가 `people` 보다 아래라 기존 port `ReservedProfileNames` 에 `profileOf(email)` 을 더하고 `people` 이 구현한다.
+**기본 비서는 「주인이 요청자이고 profile 이 요청자의 기본 profile(`allowed_person.hermes_profile`)인, 지우지 않은 에이전트」 다.** 칸을 두지 않는다(아래 결정 DECISION25). `agent` 의 port `ReservedProfileNames` 에 `profileOf(email)` 을 더하고 `AllowedPersonProfileNames` 가 `user` 의 허용 목록을 읽어 구현한다.
 
 **지우기는 profile 이 허용 목록의 누군가의 기본 profile 인 에이전트를 거절한다.** 주인과 `ADMIN` 모두 `PRIMARY_AGENT_PROTECTED`(409)다. 그런 에이전트는 첫 로그인이 만든 것뿐이다. 만들기가 그 profile 이름을 받지 않기 때문이다(`AgentLifecycleService` 의 profile 이름 판정). 사람을 허용 목록에서 지울 때의 정리(`AgentUserPurge`)는 이 경로를 타지 않아 그대로다. 끄기는 이미 관리자 경로에만 있어 바꾸지 않는다(spec DECISION24).
 
@@ -650,7 +650,7 @@ REQ8, REQ9 의 책임이다. 테이블과 컬럼을 늘리지 않는다. 대화�
 | `chat.turn.presentation.ChatController` | 대화방 두 경로 |
 | `usage.execution.infra.ConversationSessionExecutions` (새 저장소) | 대화와 루트 session 의 첫 실행 시각, 성공한 실행이 있는지. `AgentExecutionRepository` 가 파일 길이 상한에 닿아 따로 둔다 |
 | `agent.application.PrimaryAgents` (새 빈) | 요청자의 기본 비서 찾기와 기본 profile 을 가리키는지 판정. 2026-12-04 부터 관리 목록과 수정 응답의 주인 기준 `primary` 판정(`ownersPrimaryIds`)도 갖는다 |
-| `agent.application.port.ReservedProfileNames`, `people.application.AllowedPersonProfileNames` | `profileOf(email)` |
+| `agent.application.port.ReservedProfileNames`, `agent.application.AllowedPersonProfileNames` | `profileOf(email)` |
 | `agent.application.AgentLifecycleService` | 지우기 거절 |
 | `web/src/app/(home)/page.tsx`, `web/src/app/new/page.tsx` | `/` 는 대화방을 열어 넘기고, 새 대화 화면은 `/new` 다 |
 | `web/src/components/shell/room-link.tsx` | 사이드바 맨 위의 대화방 줄 |
@@ -658,7 +658,7 @@ REQ8, REQ9 의 책임이다. 테이블과 컬럼을 늘리지 않는다. 대화�
 | `web/src/components/chat-panel.tsx`, `screen-key.ts`, `use-shortcuts.ts`, `app-shell.tsx`, `sidebar.tsx`, `conversation-nav.tsx`, `conversation-session-view.tsx` | 새 대화 화면을 가리키던 `/` 를 `/new` 로 바꾼다. `ChatPanel` 은 주소가 `/new` 로 바뀌면 대화별 상태를 새로 만든다 |
 | `web/src/components/chat/system-message.tsx`, `web/src/lib/room.ts` | 요약 줄 |
 
-대화방의 두 빈은 새 하위 기능 `chat.room`(`starter` 와 `turn` 사이)에 둔다. `chat.turn.application` 이 직하 클래스 상한(25개, rule-70)에 닿았고, 요약이 `modelchoice` 를 써서 `conversation` 에 둘 수 없기 때문이다. 하위 기능 표는 [ADR-20261015 / package-layout](../../../../backend/docs/adr/ADR-20261015-package-layout.md) 이 갖는다. `chat` 은 `agent`, `usage` 보다 위라 두 빈을 그대로 부른다. `people` 은 `agent` 보다 위라 port 로 잇는다(지금 `ReservedProfileNames` 와 같은 모양).
+대화방의 두 빈은 새 하위 기능 `chat.room`(`starter` 와 `turn` 사이)에 둔다. `chat.turn.application` 이 직하 클래스 상한(25개, rule-70)에 닿았고, 요약이 `modelchoice` 를 써서 `conversation` 에 둘 수 없기 때문이다. 하위 기능 표는 [ADR-20261015 / package-layout](../../../../backend/docs/adr/ADR-20261015-package-layout.md) 이 갖는다. `chat` 은 `agent`, `usage` 보다 위라 두 빈을 그대로 부른다. 기본 profile 은 `agent` 의 port `ReservedProfileNames` 로 읽는다.
 
 ### 화면
 

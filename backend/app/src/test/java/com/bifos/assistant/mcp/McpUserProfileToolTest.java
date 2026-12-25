@@ -92,10 +92,23 @@ class McpUserProfileToolTest {
         AgentExecution delegated = execution(5L, 77L);
         McpCaller child = new McpCaller(user, delegated, mock(McpCallContext.class));
         McpCaller scheduled = new McpCaller(user, execution(null, 77L), mock(McpCallContext.class));
-        when(questions.questionOf(EXECUTION, user.id())).thenReturn(Optional.empty());
+        when(questions.saidByUser(EXECUTION, user.id())).thenReturn(Optional.empty());
 
         assertThat(tools.update(child, args("{\"name\":\"지수\"}")).get("isError")).isEqualTo(true);
         assertThat(text(tools.update(scheduled, args("{\"name\":\"지수\"}")))).contains("사람이 직접 말한 대화에서만");
+        assertThat(profiles.read(user.id()).profile().slot(UserProfileField.NAME)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("비서가 쓴 제안의 시작 글로 시작한 turn 은 그 글에 이름이 있어도 바꾸지 않는다")
+    void proposalStartTextRefused() {
+        activate();
+        when(questions.questionOf(EXECUTION, user.id())).thenReturn(Optional.of("앞으로 지수라고 불러"));
+        when(questions.saidByUser(EXECUTION, user.id())).thenReturn(Optional.empty());
+        McpCaller caller = new McpCaller(user, execution(null, 77L), mock(McpCallContext.class));
+
+        assertThat(text(tools.update(caller, args("{\"name\":\"지수\"}")))).contains("사람이 직접 말한 대화에서만");
         assertThat(profiles.read(user.id()).profile().slot(UserProfileField.NAME)).isEmpty();
     }
 
@@ -186,7 +199,7 @@ class McpUserProfileToolTest {
 
     private McpCaller humanTurn(String question) {
         AgentExecution origin = execution(null, 77L);
-        when(questions.questionOf(EXECUTION, user.id())).thenReturn(Optional.of(question));
+        when(questions.saidByUser(EXECUTION, user.id())).thenReturn(Optional.of(question));
         return new McpCaller(user, origin, mock(McpCallContext.class));
     }
 

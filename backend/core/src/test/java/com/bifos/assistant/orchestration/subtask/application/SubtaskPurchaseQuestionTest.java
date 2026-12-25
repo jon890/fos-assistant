@@ -56,6 +56,23 @@ class SubtaskPurchaseQuestionTest {
 
 
     @ParameterizedTest
+    @CsvSource({"BUY,true", "PREPARE,false", "LOOKUP,false"})
+    @DisplayName("결제까지 맡은 담당에게만 예매는 자리를 잡기 전에 후보 카드로 선택을 받고, 이미 잡았으면 화면을 넘기라고 알린다")
+    void asksChoiceBeforeHoldingSeats(PurchaseScope scope, boolean told) {
+        DelegatedSubtask row = mock(DelegatedSubtask.class);
+        Agent agent = mock(Agent.class);
+        when(row.purchaseQuestionId()).thenReturn(7L);
+        when(row.userId()).thenReturn(5L);
+        when(row.conversationId()).thenReturn(2L);
+        when(row.purchaseScope()).thenReturn(scope);
+        when(agent.acceptsAttachmentsFrom(5L)).thenReturn(true);
+        when(messages.findById(7L)).thenReturn(Optional.of(ChatMessage.fromUser(2L, 5L, "토요일 저녁 두 자리 예매해 줘", Instant.now())));
+
+        assertThat(runner.purchaseQuestion(row, agent).contains("좌석이나 자리를 잡기 전에 purchase_candidates")).isEqualTo(told);
+    }
+
+
+    @ParameterizedTest
     @EnumSource(PurchaseScope.class)
     @DisplayName("주문서 준비나 구매를 맡으면 후보를 고르기 전에 주문서를 열지 말라고 하고, 조회만 맡으면 후보 카드 없이 비교 결과만 알리라고 한다")
     void tellsWhenToOpenOrderSheet(PurchaseScope scope) {

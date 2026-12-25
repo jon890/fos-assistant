@@ -17,7 +17,7 @@ import com.bifos.assistant.hermes.domain.ConnectorCallError;
 import com.bifos.assistant.hermes.domain.ConnectorErrorDetail;
 import com.bifos.assistant.hermes.domain.ConnectorRecovery;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.ConnectorState;
-import com.bifos.assistant.people.domain.AllowedPerson;
+import com.bifos.assistant.user.domain.AllowedPerson;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.testsupport.OverridableLiveProperties;
 import java.time.Duration;
@@ -44,7 +44,7 @@ class FinancialConnectorProducerTest extends FinancialConnectorTestBase {
         var row = contents.findById(action.id()).orElseThrow();
         assertThat(action.status()).isEqualTo(ActionStatus.PENDING);
         assertThat(row.contentKeyId()).isNotNull();
-        assertThat(row.executionArgsJson()).doesNotContain("clientOrderId", "ABC");
+        assertThat(row.executionArgsJson().text()).doesNotContain("clientOrderId", "ABC");
         assertThat(row.supersedesUnknownActionId()).isNull();
         assertThat(counters().path("prepare").intValue()).isEqualTo(1);
         assertThat(counters().path("financial").intValue()).isZero();

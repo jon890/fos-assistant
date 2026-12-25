@@ -26,8 +26,9 @@ import org.hibernate.type.SqlTypes;
  * 사용자 한 사람의 할 일 한 줄이다(ADR-073).
  *
  * <p>칸의 뜻은 {@code backend/docs/data-schema.md} 의 「follow_up」 이 갖고, 상태 전이는 {@code docs/features/proactive/attention/flow.md} 의
- * 「상태」 가 갖는다. 대화와 실행은 지워져도 이 줄을 남기므로 번호로만 둔다. 먼저 살펴보기의 제안({@link #suggested})은 예외다. 그 줄과
- * 본문({@code detailJson})은 대화를 지울 때 함께 지운다. 제안 줄은 중복 열쇠({@code dedupeKey})가 있는 줄이다(ADR-20261101 / proactive-suggestion).
+ * 「상태」 가 갖는다. 대화와 실행은 지워져도 이 줄을 남기므로 번호로만 둔다. 비서가 스스로 낸 제안은 예외다. 대화를 지울 때
+ * 받아들이지 않았거나 거절한 제안은 줄과 본문({@code detailJson})을 함께 지우고, 받아들인 제안은 줄을 남기고 본문만 비운다. 먼저 살펴보기의
+ * 제안({@link #suggested})은 중복 열쇠({@code dedupeKey})로, 대화 중 낸 제안은 본문의 {@code proposal} 로 알아본다(ADR-20261101 / proactive-suggestion).
  *
  * <p>유일 제약을 엔티티에도 선언한다. 테스트는 엔티티로 스키마를 만들므로, 선언하지 않으면 같은 제목이 동시에 열릴 때의 처리가
  * 테스트에서 돌지 않는다.
@@ -106,8 +107,8 @@ public class FollowUp {
     private Instant closedAt;
 
     /**
-     * 먼저 살펴보기가 낸 제안의 글과 근거, 모델의 자유 출력이다. 사용자 데이터 key 로 암호화한 JSON 이고 {@code detailKeyId} 가 비면
-     * 평문이다. 중복 열쇠가 없는 줄은 예약 작업에서 받은 시작 글과 시작 표시({@link StartDetail})를 담거나 비어 있다.
+     * 시작 글과 시작 표시, 비서가 스스로 낸 제안의 카드 글이다({@link StartDetail}). 사용자 데이터 key 로 암호화한 JSON 이고 {@code detailKeyId}
+     * 가 비면 평문이다. 시작할 글이 없는 할 일이면 비어 있다.
      */
     @Column(name = "detail_json", columnDefinition = "LONGTEXT")
     private String detailJson;
@@ -146,9 +147,8 @@ public class FollowUp {
 
 
     /**
-     * 먼저 살펴보기가 낸 제안이다. {@link #proposed} 와 같은 {@code PROPOSED} 줄에 본문과 중복 열쇠, 만료 시각을 더한다.
-     *
-     * @param detailJson 암호화한 본문. 암호화가 꺼져 있으면 평문이고 {@code detailKeyId} 가 비어 있다
+     * 먼저 살펴보기가 낸 제안이다. {@link #proposed} 와 같은 {@code PROPOSED} 줄에 중복 열쇠와 만료 시각을 더한다. 카드 글과 시작 글은 줄을
+     * 넣은 뒤 {@link #keepStart} 로 적는다.
      */
     public static FollowUp suggested(
         Long userId,
@@ -157,14 +157,10 @@ public class FollowUp {
         String title,
         String titleKey,
         String dedupeKey,
-        String detailJson,
-        Long detailKeyId,
         Instant expiresAt,
         Instant now) {
         FollowUp followUp = proposed(userId, conversationId, executionId, title, titleKey, null, false, now);
         followUp.dedupeKey = dedupeKey;
-        followUp.detailJson = detailJson;
-        followUp.detailKeyId = detailKeyId;
         followUp.expiresAt = expiresAt == null ? null : expiresAt.truncatedTo(ChronoUnit.MICROS);
         return followUp;
     }
@@ -308,9 +304,9 @@ public class FollowUp {
     }
 
 
-    /** 시작 글과 시작 표시의 암호문을 적는다. 제안 본문이 든 줄과 결제 할 일에는 적지 않는다. */
+    /** 시작 글과 시작 표시의 암호문을 적는다. 결제 할 일에는 적지 않는다. */
     public void keepStart(String detail, Long keyId) {
-        if (dedupeKey != null || paymentActionId != null) {
+        if (paymentActionId != null) {
             throw new IllegalStateException("this follow-up cannot hold a start text");
         }
         this.detailJson = detail;
@@ -320,7 +316,7 @@ public class FollowUp {
 
     /** 시작 글을 담은 줄인가. 결제 할 일의 「지금 하기」 는 결제 카드를 다시 띄우는 다른 일이다. */
     public boolean mayStart() {
-        return detailJson != null && dedupeKey == null && paymentActionId == null;
+        return detailJson != null && paymentActionId == null;
     }
 
 

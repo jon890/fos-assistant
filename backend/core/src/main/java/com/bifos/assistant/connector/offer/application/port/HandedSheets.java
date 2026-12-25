@@ -1,0 +1,19 @@
+package com.bifos.assistant.connector.offer.application.port;
+
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import java.util.Optional;
+
+/** 같은 일에서 사람에게 넘긴 주문서 때문에 새 후보 카드를 받지 않을지 묻는다. 판정은 저장한 결제 상태로 하고 결제 쪽이 갖는다. */
+public interface HandedSheets {
+
+    /**
+     * 새 카드를 받지 않을 까닭이다. 받아도 되면 비어 있다. 사용자 줄을 잠근 트랜잭션 안에서 부른다.
+     *
+     * @param differentOrder 비서가 사용자가 닫은 결제와 다른 주문이라고 밝혔는가. 정리되지 않은 주문서가 있으면 밝혀도 거절한다
+     */
+    Optional<String> refusal(AgentExecution caller, boolean differentOrder);
+
+
+    /** 사용자가 닫은 결제를 새 카드에 알릴 글이다. 닫은 결제가 없으면 비어 있다. */
+    Optional<String> closedNote(AgentExecution caller);
+}

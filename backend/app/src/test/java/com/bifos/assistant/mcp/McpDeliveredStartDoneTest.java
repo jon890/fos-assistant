@@ -240,6 +240,22 @@ class McpDeliveredStartDoneTest {
     }
 
 
+    @Test
+    @DisplayName("비서가 낸 제안의 「지금 바로 진행하기」 로 시작한 일의 결과가 자동으로 오면 바로 끝내지 않고 확인 카드를 만든다")
+    void confirmsWhenStartedFromProposal() throws Exception {
+        Instant now = Instant.now();
+        String text = "공과금을 확인해 줘";
+        ChatMessage start = messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), text, now)
+            .withSentParts(new SentParts(List.of(new SentParts.Part(1L, text.length(), now, null, ResumeRef.proposal(bill))))));
+        String root = delivering(delegated(asked(start), ExecutionStatus.SUCCEEDED));
+
+        assertThat(text(done(root, OTHER))).contains("not_directed");
+        assertThat(text(done(root, "follow-up:" + bill))).contains("\"status\":\"confirm\"");
+
+        assertStatuses(FollowUpStatus.OPEN, FollowUpStatus.OPEN, FollowUpStatus.OPEN);
+    }
+
+
     @ParameterizedTest(name = "더 부른 도구 {0}")
     @CsvSource(nullValues = "없음", value = {"없음, done", "web_search, confirm", "skill_view, confirm"})
     @DisplayName("맡은 에이전트가 스킬 목록과 결과 보고만 불렀으면 카드 없이 끝내고, 웹이나 스킬 본문을 더 읽었으면 확인 카드를 만든다")

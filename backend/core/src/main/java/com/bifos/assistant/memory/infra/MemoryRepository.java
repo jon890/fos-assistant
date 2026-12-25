@@ -2,6 +2,7 @@ package com.bifos.assistant.memory.infra;
 
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.MemoryCollectionCount;
+import com.bifos.assistant.memory.domain.MemoryKinds;
 import com.bifos.assistant.memory.domain.StoredMemoryText;
 import com.bifos.assistant.memory.domain.type.MemoryEntryType;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
@@ -169,6 +170,12 @@ public interface MemoryRepository extends JpaRepository<Memory, Long>, JpaSpecif
     @Modifying(flushAutomatically = true)
     @Query(value = "update memory set superseded_by_memory_id = null where superseded_by_memory_id = :newerId", nativeQuery = true)
     int clearSupersededBy(@Param("newerId") Long newerId);
+
+
+    /** 종류만 바꾼다. 판 번호와 고친 때는 그대로다. 부르는 쪽이 그 줄을 쓰기 잠금으로 읽은 트랜잭션에서 부른다. */
+    @Modifying(flushAutomatically = true)
+    @Query("update Memory m set m.kinds = :kinds where m.id = :id")
+    int updateKinds(@Param("id") Long id, @Param("kinds") MemoryKinds kinds);
 
 
     /** key 가 빈 문서에 key 를 준다. 합치기를 되돌릴 때 옛 문서에 key 를 돌려준다. */

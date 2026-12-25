@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.fail;
 
+import com.bifos.assistant.followup.domain.ProposalText;
+import com.bifos.assistant.chat.turn.application.TurnQuestions;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
@@ -86,6 +88,8 @@ class FollowUpStartTest {
 
     private static final Duration WAIT_LIMIT = Duration.ofSeconds(10);
     private static final String START_TEXT = "평문-표식-7711 이번 달 명세서를 정리해 줘";
+    private static final ProposalText TEXT = new ProposalText("반납일이 금요일이에요.", "Gmail", "목요일 저녁 7시에 알림을 보내 드려요.",
+        "목요일 저녁 7시에 책 반납을 알려 줘");
     private static final String ASK_ANSWER = "기간을 골라 주세요.\n<ask>\n<question header=\"기간\">언제까지 볼까요?</question>\n"
         + "<option>이번 달</option>\n<option>지난달</option>\n</ask>";
 
@@ -118,6 +122,9 @@ class FollowUpStartTest {
 
     @Autowired
     ChatService chat;
+
+    @Autowired
+    TurnQuestions questions;
 
     @Autowired
     PendingMessageService pending;
@@ -220,18 +227,118 @@ class FollowUpStartTest {
 
 
     @Test
-    @DisplayName("예약 실행이 제안으로 남긴 할 일에도 글이 붙고, 받아들이기 전에는 보이지 않고 시작하지 못한다")
-    void attachesToProposalAndWaitsForAccept() {
+    @DisplayName("예약 작업에 저장한 글은 그 실행이 남긴 제안에 붙지 않아, 받아들여도 시작 글이 없고 누르지 못한다")
+    void savedTextNeverAttachesToProposal() {
         AgentExecution run = scheduledRun(START_TEXT);
-        followUps.propose(owner, room.id(), run.id(), "명세서 확인", null, false);
+        followUps.propose(owner, room.id(), run.id(), "명세서 확인", null, false, null);
         FollowUpSnapshot proposed = row("명세서 확인");
 
         assertThat(proposed.status()).isEqualTo(FollowUpStatus.PROPOSED);
         assertThat(proposed.startText()).isNull();
-        assertCode(() -> starts.start(owner, proposed.publicId()), ErrorCode.FOLLOW_UP_STATE_CONFLICT);
-
-        assertThat(followUps.accept(owner, proposed.publicId()).startText()).isEqualTo(START_TEXT);
+        assertThat(proposed.proposal()).isNull();
+        assertCode(() -> starts.start(owner, proposed.publicId(), true), ErrorCode.FOLLOW_UP_STATE_CONFLICT);
+        assertThat(followUps.accept(owner, proposed.publicId()).startText()).isNull();
         finish(run);
+    }
+
+
+    @Test
+    @DisplayName("비서의 제안은 카드에 보인 시작 글을 그대로 보내며 한 번에 받아들이고 시작하고, 보낸 메시지에 비서가 쓴 글이라는 표시가 남는다")
+    void proposalAcceptsAndStartsAtOnce() {
+        UUID id = proposal();
+        FollowUpSnapshot shown = row("책 반납을 다시 알려 드릴까요?");
+        assertThat(shown.startText()).isEqualTo(TEXT.startText());
+        assertThat(shown.proposal().offer()).isEqualTo(TEXT.offer());
+
+        assertThat(starts.start(owner, id, true)).isEqualTo(new FollowUpStart(true, room.publicId()));
+        awaitSent(1);
+
+        assertThat(userTexts()).containsExactly(TEXT.startText());
+        FollowUpSnapshot opened = row("책 반납을 다시 알려 드릴까요?");
+        assertThat(opened.status()).isEqualTo(FollowUpStatus.OPEN);
+        assertThat(opened.proposal()).as("시작 표시를 적어도 카드 글이 남는다").isNotNull();
+        assertThat(sent().getLast().sentParts().resumes()).singleElement().satisfies(ref -> assertThat(ref.proposed()).isTrue());
+        assertThat(questions.outsideTextArrived(room.id(), null)).as("비서가 쓴 글은 바깥 글처럼 본다").isTrue();
+        AgentExecution run = executions.findByConversationIdAndQuestionMessageId(room.id(), sent().getLast().id()).getFirst();
+        assertThat(questions.questionOf(run.id(), owner.id())).as("사람이 시작한 실행이다").contains(TEXT.startText());
+        assertThat(questions.saidByUser(run.id(), owner.id())).as("사용자의 말은 아니다").isEmpty();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM decision_feedback_event WHERE user_id = ? AND event_type = 'ACCEPTED'", Long.class, owner.id()))
+            .isEqualTo(1);
+    }
+
+
+    @Test
+    @DisplayName("다른 기기에 남은 제안 카드로 다시 눌러도, 일이 도는 동안은 그 대화로 가고 끝난 뒤에는 409 라 같은 일을 다시 시작하지 않는다")
+    void staleProposalCardNeverRestarts() {
+        UUID id = proposal();
+        stub().holdSubmits();
+        assertThat(starts.start(owner, id, true).started()).isTrue();
+        awaitUntil("시작 글의 제출", () -> !stub().received().isEmpty());
+        assertThat(starts.start(owner, id, true)).as("도는 중").isEqualTo(new FollowUpStart(false, room.publicId()));
+        stub().releaseSubmits();
+        awaitSent(1);
+
+        assertCode(() -> starts.start(owner, id, true), ErrorCode.FOLLOW_UP_STATE_CONFLICT);
+
+        assertThat(userTexts()).containsExactly(TEXT.startText());
+        assertThat(starts.start(owner, id, false).started()).as("챙기는 할 일의 「지금 하기」 는 다시 시작한다").isTrue();
+        awaitSent(2);
+    }
+
+
+    @Test
+    @DisplayName("받아들이지 않은 제안을 챙기는 할 일로 보고 눌렀다는 요청은 409 이고 제안 그대로 남는다")
+    void proposalNeedsProposalPress() {
+        UUID id = proposal();
+
+        assertCode(() -> starts.start(owner, id, false), ErrorCode.FOLLOW_UP_STATE_CONFLICT);
+
+        assertThat(row("책 반납을 다시 알려 드릴까요?").status()).isEqualTo(FollowUpStatus.PROPOSED);
+        assertThat(userTexts()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("사용자가 예약 작업에 저장한 글로 시작한 일은 사용자가 쓴 글이라 바깥 글로 보지 않는다")
+    void savedTextIsNotOutsideText() {
+        AgentExecution run = startedRun(startable());
+
+        assertThat(questions.outsideTextArrived(room.id(), null)).isFalse();
+        assertThat(questions.saidByUser(run.id(), owner.id())).contains(START_TEXT);
+    }
+
+
+    @Test
+    @DisplayName("거절했거나 만료된 제안은 누르지 못하고 아무 글도 보내지 않는다")
+    void refusesRejectedAndExpiredProposal() {
+        UUID rejected = proposal();
+        followUps.reject(owner, rejected);
+        assertCode(() -> starts.start(owner, rejected, true), ErrorCode.FOLLOW_UP_STATE_CONFLICT);
+
+        jdbc.update("DELETE FROM follow_up WHERE user_id = ?", owner.id());
+        UUID expired = proposal();
+        jdbc.update("UPDATE follow_up SET expires_at = created_at, open_marker = NULL WHERE public_id = ?", FinishedWorkFixture.bytes(expired));
+        // 만든 시각은 데이터베이스가 반올림한다. 멈춘 시계를 옮겨 이미 지난 시각으로 만든다
+        clock.set(clock.instant().plusSeconds(1));
+        assertCode(() -> starts.start(owner, expired, true), ErrorCode.FOLLOW_UP_STATE_CONFLICT);
+        assertThat(userTexts()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("제안을 눌렀는데 대기 줄이 가득 차면 받아들이기도 되돌아가 제안 그대로 남고, 자리가 나면 시작한다")
+    void fullQueueKeepsProposal() {
+        UUID id = proposal();
+        for (int index = 0; index < 5; index++) {
+            PendingQueueFixtures.queue(pendingRows, room.id(), "글 " + index, true, Instant.now());
+        }
+
+        assertCode(() -> starts.start(owner, id, true), ErrorCode.PENDING_QUEUE_FULL);
+
+        assertThat(row("책 반납을 다시 알려 드릴까요?").status()).isEqualTo(FollowUpStatus.PROPOSED);
+        PendingQueueFixtures.clearAll(jdbc);
+        assertThat(starts.start(owner, id, true).started()).isTrue();
+        awaitSent(1);
     }
 
 
@@ -243,7 +350,7 @@ class FollowUpStartTest {
         open(run, "명세서 확인");
         finish(run);
 
-        FollowUpStart started = starts.start(owner, row("명세서 확인").publicId());
+        FollowUpStart started = starts.start(owner, row("명세서 확인").publicId(), false);
         awaitSent(1);
 
         assertThat(started).isEqualTo(new FollowUpStart(true, room.publicId()));
@@ -297,7 +404,7 @@ class FollowUpStartTest {
         dataKeys.forgetCachedKeys();
 
         assertThat(row("우유 사기").startText()).isNull();
-        assertCode(() -> starts.start(owner, other), ErrorCode.FOLLOW_UP_STATE_CONFLICT);
+        assertCode(() -> starts.start(owner, other, false), ErrorCode.FOLLOW_UP_STATE_CONFLICT);
         assertThat(userTexts()).isEmpty();
     }
 
@@ -308,26 +415,27 @@ class FollowUpStartTest {
         UUID id = startable();
         CurrentUser stranger = fixture.user();
 
-        assertCode(() -> starts.start(owner, UUID.randomUUID()), ErrorCode.FOLLOW_UP_NOT_FOUND);
-        assertCode(() -> starts.start(stranger, id), ErrorCode.FOLLOW_UP_NOT_FOUND);
+        assertCode(() -> starts.start(owner, UUID.randomUUID(), false), ErrorCode.FOLLOW_UP_NOT_FOUND);
+        assertCode(() -> starts.start(stranger, id, false), ErrorCode.FOLLOW_UP_NOT_FOUND);
         followUps.done(owner, id);
-        assertCode(() -> starts.start(owner, id), ErrorCode.FOLLOW_UP_STATE_CONFLICT);
+        assertCode(() -> starts.start(owner, id, false), ErrorCode.FOLLOW_UP_STATE_CONFLICT);
         assertThat(userTexts()).isEmpty();
     }
 
 
-    @Test
+    @ParameterizedTest(name = "비서의 제안={0}")
+    @ValueSource(booleans = {false, true})
     @MysqlCase(MysqlCase.Reason.ROW_LOCK)
-    @DisplayName("같은 할 일을 동시에 두 번 눌러도 시작은 한 번이고 메시지는 하나다")
-    void concurrentPressesSendOnce() throws Exception {
-        UUID id = startable();
+    @DisplayName("같은 할 일이나 제안을 동시에 두 번 눌러도 시작은 한 번이고 메시지는 하나다")
+    void concurrentPressesSendOnce(boolean proposed) throws Exception {
+        UUID id = proposed ? proposal() : startable();
         stub().holdSubmits();
         CountDownLatch ready = new CountDownLatch(2);
 
         List<FollowUpStart> answers = together(() -> {
             ready.countDown();
             assertThat(ready.await(WAIT_LIMIT.toSeconds(), TimeUnit.SECONDS)).isTrue();
-            return starts.start(owner, id);
+            return starts.start(owner, id, proposed);
         });
         awaitUntil("시작 글의 제출", () -> !stub().received().isEmpty());
 
@@ -335,22 +443,22 @@ class FollowUpStartTest {
         assertThat(answers).extracting(FollowUpStart::conversationId).containsOnly(room.publicId());
         stub().releaseSubmits();
         awaitIdle();
-        assertThat(userTexts()).containsExactly(START_TEXT);
+        assertThat(userTexts()).containsExactly(proposed ? TEXT.startText() : START_TEXT);
         assertThat(pendingRows.read(room.id()).items()).isEmpty();
     }
 
 
     @Test
     @MysqlCase(MysqlCase.Reason.ROW_LOCK)
-    @DisplayName("한 예약 실행이 할 일 둘을 동시에 제안해도 글은 하나에만 붙는다")
-    void concurrentProposalsAttachOnce() throws Exception {
+    @DisplayName("한 예약 실행이 할 일 둘을 동시에 적어도 글은 하나에만 붙는다")
+    void concurrentOpensAttachOnce() throws Exception {
         AgentExecution run = scheduledRun(START_TEXT);
         CountDownLatch ready = new CountDownLatch(2);
 
         together(() -> {
             ready.countDown();
             assertThat(ready.await(WAIT_LIMIT.toSeconds(), TimeUnit.SECONDS)).isTrue();
-            return followUps.propose(owner, room.id(), run.id(), "할 일 " + UUID.randomUUID(), null, false);
+            return open(run, "할 일 " + UUID.randomUUID());
         });
 
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM follow_up WHERE user_id = ?", Long.class, owner.id())).isEqualTo(2);
@@ -369,8 +477,8 @@ class FollowUpStartTest {
         }));
         awaitUntil("앞 turn 의 제출", () -> !stub().received().isEmpty());
 
-        assertThat(starts.start(owner, id).started()).isTrue();
-        assertThat(starts.start(owner, id).started()).isFalse();
+        assertThat(starts.start(owner, id, false).started()).isTrue();
+        assertThat(starts.start(owner, id, false).started()).isFalse();
 
         assertThat(pendingRows.read(room.id()).items()).singleElement().satisfies(item -> {
             assertThat(item.content()).isEqualTo(START_TEXT);
@@ -390,13 +498,13 @@ class FollowUpStartTest {
     void restartsAfterRunEnds() {
         UUID id = startable();
         stub().holdSubmits();
-        starts.start(owner, id);
+        starts.start(owner, id, false);
         awaitUntil("시작 글의 제출", () -> !stub().received().isEmpty());
 
-        assertThat(starts.start(owner, id).started()).isFalse();
+        assertThat(starts.start(owner, id, false).started()).isFalse();
         stub().releaseSubmits();
         awaitSent(1);
-        assertThat(starts.start(owner, id).started()).isTrue();
+        assertThat(starts.start(owner, id, false).started()).isTrue();
         awaitSent(2);
 
         assertThat(userTexts()).containsExactly(START_TEXT, START_TEXT);
@@ -410,11 +518,11 @@ class FollowUpStartTest {
         AgentExecution run = startedRun(id);
         UUID card = fixture.handoff(run, Instant.now(), null, null);
 
-        assertThat(starts.start(owner, id)).isEqualTo(new FollowUpStart(false, room.publicId()));
+        assertThat(starts.start(owner, id, false)).isEqualTo(new FollowUpStart(false, room.publicId()));
         assertThat(userTexts()).containsExactly(START_TEXT);
 
         closeCard(card, "LOGIN_EXPIRED");
-        assertThat(starts.start(owner, id).started()).isTrue();
+        assertThat(starts.start(owner, id, false).started()).isTrue();
         awaitSent(2);
     }
 
@@ -429,16 +537,16 @@ class FollowUpStartTest {
         AgentExecution continued = fixture.root(owner, agent, room, closedAt.plusMillis(5), null, ExecutionStatus.RUNNING);
         ask(continued, sent().getLast());
 
-        assertThat(starts.start(owner, id).started()).as("이어 간 실행이 돈다").isFalse();
+        assertThat(starts.start(owner, id, false).started()).as("이어 간 실행이 돈다").isFalse();
         finish(continued);
         UUID second = fixture.handoff(continued, Instant.now(), null, null);
-        assertThat(starts.start(owner, id).started()).as("이어 간 실행이 다시 띄운 카드").isFalse();
+        assertThat(starts.start(owner, id, false).started()).as("이어 간 실행이 다시 띄운 카드").isFalse();
         closeCard(second, "STOPPED");
         AgentExecution unrelated = fixture.root(owner, agent, room, closedAt.plusMillis(20), null, ExecutionStatus.SUCCEEDED);
         ask(unrelated, fixture.said(room, owner, "관계없는 질문", Instant.now()));
         fixture.handoff(unrelated, Instant.now(), null, null);
 
-        assertThat(starts.start(owner, id).started()).as("관계없는 질문의 카드").isTrue();
+        assertThat(starts.start(owner, id, false).started()).as("관계없는 질문의 카드").isTrue();
         awaitSent(3);
     }
 
@@ -454,9 +562,9 @@ class FollowUpStartTest {
         delivered(failed, answer);
         Long again = work(answer, "RUNNING", Instant.now());
 
-        assertThat(starts.start(owner, id).started()).as("결과 답이 다시 맡긴 일").isFalse();
+        assertThat(starts.start(owner, id, false).started()).as("결과 답이 다시 맡긴 일").isFalse();
         end(again, "STOPPED");
-        assertThat(starts.start(owner, id).started()).isTrue();
+        assertThat(starts.start(owner, id, false).started()).isTrue();
         awaitSent(2);
     }
 
@@ -471,11 +579,11 @@ class FollowUpStartTest {
         fixture.handoff(run, closedAt, closedAt, outcome);
         TurnHandle handle = turns.open(owner.id(), room.id());
         try {
-            assertThat(starts.start(owner, id).started()).as("이어 갈 실행 줄이 아직 없다").isFalse();
+            assertThat(starts.start(owner, id, false).started()).as("이어 갈 실행 줄이 아직 없다").isFalse();
         } finally {
             turns.close(handle);
         }
-        assertThat(starts.start(owner, id).started()).isTrue();
+        assertThat(starts.start(owner, id, false).started()).isTrue();
         awaitSent(2);
     }
 
@@ -493,9 +601,9 @@ class FollowUpStartTest {
         fixture.handoff(answer, closedAt, closedAt, outcome);
         AgentExecution continued = fixture.root(owner, agent, room, closedAt.plusMillis(5), null, ExecutionStatus.RUNNING);
 
-        assertThat(starts.start(owner, id).started()).as("질문이 붙지 않은 이어 간 실행이 돈다").isFalse();
+        assertThat(starts.start(owner, id, false).started()).as("질문이 붙지 않은 이어 간 실행이 돈다").isFalse();
         finish(continued);
-        assertThat(starts.start(owner, id).started()).isTrue();
+        assertThat(starts.start(owner, id, false).started()).isTrue();
         awaitSent(2);
     }
 
@@ -509,19 +617,19 @@ class FollowUpStartTest {
         AgentExecution child = fixture.delegation(run, agent, Instant.now(), Instant.now(), ExecutionStatus.SUCCEEDED);
         jdbc.update("UPDATE agent_execution SET subtask_id = ? WHERE id = ?", quick, child.id());
         assertThat(cards.cards(owner, room.id()).cards()).as("빨리 끝난 일은 카드가 없다").isEmpty();
-        assertThat(starts.start(owner, id).started()).as("일은 끝났고 전달 기록이 아직 없다").isFalse();
+        assertThat(starts.start(owner, id, false).started()).as("일은 끝났고 전달 기록이 아직 없다").isFalse();
         assertThat(sent()).as("다시 보내지 않는다").hasSize(1);
         AgentExecution answer = fixture.root(owner, agent, room, Instant.now(), Instant.now(), ExecutionStatus.SUCCEEDED);
         delivered(quick, answer);
         jdbc.update("UPDATE agent_execution SET result_delivered_at = ? WHERE id = ?", Timestamp.from(Instant.now()), child.id());
         jdbc.update("UPDATE result_delivery SET status = 'DELIVERING' WHERE work_id = ?", quick);
-        assertThat(starts.start(owner, id).started()).as("결과를 전하는 중").isFalse();
+        assertThat(starts.start(owner, id, false).started()).as("결과를 전하는 중").isFalse();
         jdbc.update("UPDATE result_delivery SET status = 'DELIVERED' WHERE work_id = ?", quick);
         UUID card = fixture.handoff(answer, Instant.now(), null, null);
 
-        assertThat(starts.start(owner, id).started()).as("결과 답의 로그인 카드").isFalse();
+        assertThat(starts.start(owner, id, false).started()).as("결과 답의 로그인 카드").isFalse();
         closeCard(card, "LOGIN_EXPIRED");
-        assertThat(starts.start(owner, id).started()).isTrue();
+        assertThat(starts.start(owner, id, false).started()).isTrue();
         awaitSent(2);
     }
 
@@ -534,9 +642,9 @@ class FollowUpStartTest {
         Long waiting = work(run, "BROWSER_WAIT", Instant.now());
         assertThat(cards.cards(owner, room.id()).cards()).as("아직 카드가 없다").isEmpty();
 
-        assertThat(starts.start(owner, id).started()).isFalse();
+        assertThat(starts.start(owner, id, false).started()).isFalse();
         end(waiting, "STOPPED");
-        assertThat(starts.start(owner, id).started()).isTrue();
+        assertThat(starts.start(owner, id, false).started()).isTrue();
         awaitSent(2);
     }
 
@@ -548,15 +656,15 @@ class FollowUpStartTest {
         AgentExecution run = startedRun(id);
         AgentExecution child = fixture.delegation(run, agent, Instant.now(), null, ExecutionStatus.RUNNING);
 
-        assertThat(starts.start(owner, id).started()).as("맡긴 실행이 돈다").isFalse();
+        assertThat(starts.start(owner, id, false).started()).as("맡긴 실행이 돈다").isFalse();
         jdbc.update("UPDATE agent_execution SET status = 'CANCELLED', finished_at = started_at WHERE id = ?", child.id());
         DelegatedSubtask queued = subtasks.save(DelegatedSubtask.waiting(null, 0, "start-" + UUID.randomUUID(), owner.id(), room.id(), run.id(),
             null, agent.id(), "명세서 찾기", "명세서를 찾는다", List.of(), "fos-" + UUID.randomUUID(), null, Instant.now()));
         jdbc.update("UPDATE delegated_subtask SET work_id = id WHERE id = ?", queued.id());
-        assertThat(starts.start(owner, id).started()).as("차례를 기다리는 하위 작업").isFalse();
+        assertThat(starts.start(owner, id, false).started()).as("차례를 기다리는 하위 작업").isFalse();
         jdbc.update("UPDATE delegated_subtask SET status = 'STOPPED', work_stopped_at = ? WHERE id = ?", Timestamp.from(Instant.now()), queued.id());
 
-        assertThat(starts.start(owner, id).started()).isTrue();
+        assertThat(starts.start(owner, id, false).started()).isTrue();
         awaitSent(2);
     }
 
@@ -568,11 +676,11 @@ class FollowUpStartTest {
         stub().willReturn(HermesRunResult.of("run", "session", "completed", ASK_ANSWER, "model", "provider", TokenUsage.empty()));
         startedRun(id);
 
-        assertThat(starts.start(owner, id).started()).isFalse();
+        assertThat(starts.start(owner, id, false).started()).isFalse();
         assertThat(userTexts()).containsExactly(START_TEXT);
 
         fixture.said(room, owner, "그건 됐어", Instant.now());
-        assertThat(starts.start(owner, id).started()).isTrue();
+        assertThat(starts.start(owner, id, false).started()).isTrue();
         awaitSent(3);
     }
 
@@ -586,14 +694,14 @@ class FollowUpStartTest {
         AgentExecution answered = fixture.root(owner, agent, room, Instant.now(), null, ExecutionStatus.RUNNING);
         ask(answered, fixture.said(room, owner, "기간: 이번 달", Instant.now()));
 
-        assertThat(starts.start(owner, id).started()).as("카드에 답해 이어 간 실행이 돈다").isFalse();
+        assertThat(starts.start(owner, id, false).started()).as("카드에 답해 이어 간 실행이 돈다").isFalse();
         finish(answered);
         UUID card = fixture.handoff(answered, Instant.now(), null, null);
-        assertThat(starts.start(owner, id).started()).as("이어 간 실행이 띄운 로그인 카드").isFalse();
+        assertThat(starts.start(owner, id, false).started()).as("이어 간 실행이 띄운 로그인 카드").isFalse();
         assertThat(userTexts()).containsExactly(START_TEXT, "기간: 이번 달");
 
         closeCard(card, "STOPPED");
-        assertThat(starts.start(owner, id).started()).as("이어 간 일이 끝났다").isTrue();
+        assertThat(starts.start(owner, id, false).started()).as("이어 간 일이 끝났다").isTrue();
         awaitSent(3);
     }
 
@@ -610,9 +718,9 @@ class FollowUpStartTest {
         AgentExecution answered = fixture.root(owner, agent, room, Instant.now(), null, ExecutionStatus.RUNNING);
         ask(answered, reply);
 
-        assertThat(starts.start(owner, id).started()).isFalse();
+        assertThat(starts.start(owner, id, false).started()).isFalse();
         finish(answered);
-        assertThat(starts.start(owner, id).started()).isTrue();
+        assertThat(starts.start(owner, id, false).started()).isTrue();
         awaitSent(3);
     }
 
@@ -626,7 +734,7 @@ class FollowUpStartTest {
         AgentExecution unrelated = fixture.root(owner, agent, room, Instant.now(), null, ExecutionStatus.RUNNING);
         ask(unrelated, fixture.said(room, owner, "오늘 날씨 어때?", Instant.now()));
 
-        assertThat(starts.start(owner, id).started()).isTrue();
+        assertThat(starts.start(owner, id, false).started()).isTrue();
         awaitSent(3);
     }
 
@@ -639,7 +747,7 @@ class FollowUpStartTest {
         fixture.handoff(other, Instant.now().minusSeconds(50), null, null);
         startedRun(id);
 
-        assertThat(starts.start(owner, id).started()).isTrue();
+        assertThat(starts.start(owner, id, false).started()).isTrue();
         awaitSent(2);
     }
 
@@ -650,13 +758,13 @@ class FollowUpStartTest {
         UUID id = startable();
         PendingQueueFixtures.queue(pendingRows, room.id(), "멈춰 둔 글", true, Instant.now());
 
-        assertThat(starts.start(owner, id).started()).isTrue();
+        assertThat(starts.start(owner, id, false).started()).isTrue();
         String marked = detail();
-        assertThat(starts.start(owner, id).started()).isFalse();
+        assertThat(starts.start(owner, id, false).started()).isFalse();
         pending.cancel(owner, room.id(), queued().getLast().id());
 
         assertThat(detail()).as("취소하면 표시를 다시 적는다").isNotEqualTo(marked);
-        assertThat(starts.start(owner, id).started()).isTrue();
+        assertThat(starts.start(owner, id, false).started()).isTrue();
         assertThat(queued()).extracting(PendingMessage::content).containsExactly("멈춰 둔 글", START_TEXT);
     }
 
@@ -666,10 +774,10 @@ class FollowUpStartTest {
     void restartsWhenConversationWasCleared() {
         UUID id = startable();
         PendingQueueFixtures.queue(pendingRows, room.id(), "멈춰 둔 글", true, Instant.now());
-        starts.start(owner, id);
+        starts.start(owner, id, false);
         PendingQueueFixtures.clearAll(jdbc);
 
-        assertThat(starts.start(owner, id).started()).isTrue();
+        assertThat(starts.start(owner, id, false).started()).isTrue();
         awaitSent(1);
         assertThat(userTexts()).containsExactly(START_TEXT);
     }
@@ -684,13 +792,21 @@ class FollowUpStartTest {
         }
         String before = detail();
 
-        assertCode(() -> starts.start(owner, id), ErrorCode.PENDING_QUEUE_FULL);
+        assertCode(() -> starts.start(owner, id, false), ErrorCode.PENDING_QUEUE_FULL);
 
         assertThat(detail()).isEqualTo(before);
         assertThat(queued()).extracting(PendingMessage::content).doesNotContain(START_TEXT);
         PendingQueueFixtures.clearAll(jdbc);
-        assertThat(starts.start(owner, id).started()).isTrue();
+        assertThat(starts.start(owner, id, false).started()).isTrue();
         awaitSent(1);
+    }
+
+
+    /** 비서가 스스로 낸, 아직 누르지 않은 제안이다. */
+    private UUID proposal() {
+        AgentExecution run = fixture.root(owner, agent, room, Instant.now(), Instant.now(), ExecutionStatus.SUCCEEDED);
+        assertThat(followUps.propose(owner, room.id(), run.id(), "책 반납을 다시 알려 드릴까요?", null, false, TEXT)).isEqualTo(FollowUpProposalOutcome.CREATED);
+        return row("책 반납을 다시 알려 드릴까요?").publicId();
     }
 
 
@@ -705,7 +821,7 @@ class FollowUpStartTest {
 
     /** 한 번 눌러 보낸 글의 끝난 실행이다. */
     private AgentExecution startedRun(UUID id) {
-        assertThat(starts.start(owner, id).started()).isTrue();
+        assertThat(starts.start(owner, id, false).started()).isTrue();
         awaitSent(1);
         return executions.findByConversationIdAndQuestionMessageId(room.id(), sent().getLast().id()).getFirst();
     }

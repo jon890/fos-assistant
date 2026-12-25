@@ -150,6 +150,14 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
 
     @Override
     @Transactional(readOnly = true)
+    public boolean handedPayment(Long subtaskId) {
+        PaymentSubtaskInputs payments = paymentInputs.getIfAvailable();
+        return payments != null && payments.handedSheet(subtaskId);
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
     public Optional<String> endedPayment(Long subtaskId, Instant since) {
         PaymentSubtaskInputs payments = paymentInputs.getIfAvailable();
         return payments == null ? Optional.empty() : payments.endedPayment(subtaskId, since);

@@ -2,12 +2,12 @@ package com.bifos.assistant.admin.people.presentation;
 
 import com.bifos.assistant.admin.people.application.PersonQuotas;
 import com.bifos.assistant.admin.people.presentation.PeopleAdminDtos.ChangeDailyQuotaRequest;
-import com.bifos.assistant.people.application.PersonAccessService;
-import com.bifos.assistant.people.application.PersonPurgePreview;
-import com.bifos.assistant.people.application.PersonRegistrar;
-import com.bifos.assistant.people.application.dto.PurgePreview;
-import com.bifos.assistant.people.application.dto.PersonAccess;
-import com.bifos.assistant.people.application.dto.PersonSnapshot;
+import com.bifos.assistant.user.application.PersonAccessService;
+import com.bifos.assistant.user.application.PersonPurgePreview;
+import com.bifos.assistant.user.application.PersonRegistrar;
+import com.bifos.assistant.user.application.dto.PurgePreview;
+import com.bifos.assistant.user.application.dto.PersonAccess;
+import com.bifos.assistant.user.application.dto.PersonSnapshot;
 import com.bifos.assistant.admin.people.presentation.PeopleAdminDtos.CreatePersonRequest;
 import com.bifos.assistant.admin.people.presentation.PeopleAdminDtos.PersonView;
 import com.bifos.assistant.admin.people.presentation.PeopleAdminDtos.UpdatePersonRequest;

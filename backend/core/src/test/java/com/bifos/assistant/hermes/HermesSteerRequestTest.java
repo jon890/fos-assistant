@@ -5,9 +5,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.runtime.application.dto.SteerOutcome;
-import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.hermes.infra.HermesProfileKeyStore;
 import com.bifos.assistant.hermes.infra.HttpHermesRunsClient;
+import com.bifos.assistant.testsupport.TestHermesProperties;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
@@ -32,7 +32,7 @@ class HermesSteerRequestTest {
     private final AtomicReference<String> receivedAuthorization = new AtomicReference<>();
     private final HttpHermesRunsClient client = new HttpHermesRunsClient(
         keyStore,
-        new HermesProperties(
+        TestHermesProperties.of(
             "keys",
             "https://hermes-dashboard.example.com",
             "test-dashboard-token",

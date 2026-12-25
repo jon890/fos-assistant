@@ -199,7 +199,7 @@ class AnswerPhotoApiTest {
         byte[] png = {(byte)0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 1, 2, 3};
         // 검사 설정은 모든 바깥 받기를 막으므로, 공개 IP 로 풀리고 사진을 돌려주는 가짜 받기로 같은 서비스를 만든다.
         LinkImageFetcher fetcher = new LinkImageFetcher(
-            new LinkImageProperties(null, null, null, null, null, null, null, List.of(), List.of(), true),
+            new LinkImageProperties(Duration.ofSeconds(3), Duration.ofSeconds(5), Duration.ofSeconds(10), 5, 2_097_152, 20_971_520, 65_536, List.of(), List.of(), true),
             host -> new InetAddress[] {InetAddress.getByName("93.184.216.34")},
             (address, host, request, cancellation) -> PinnedSocketTransport.parseAnyStatus(
                 new Socket(), new ByteArrayInputStream(pngResponse(png)), request.maxHeaderBytes()));

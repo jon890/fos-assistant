@@ -6,9 +6,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.bifos.assistant.connector.contentdraft.application.ContentDraftSaveTicket;
 import com.bifos.assistant.connector.contentdraft.application.dto.ContentDraftSaveTicketPayload;
 import com.bifos.assistant.connector.contentdraft.presentation.ContentDraftJobAuthorizeDtos.AuthorizeRequest;
-import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.testsupport.TestHermesProperties;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
@@ -79,7 +79,7 @@ class ContentDraftSaveTicketTest {
 
 
     private static ContentDraftSaveTicket tickets(String token, Instant now) {
-        return new ContentDraftSaveTicket(new HermesProperties(null, "http://127.0.0.1", token, null, null, null, null, null),
+        return new ContentDraftSaveTicket(TestHermesProperties.of(null, "http://127.0.0.1", token, null),
             Clock.fixed(now, ZoneOffset.UTC));
     }
 

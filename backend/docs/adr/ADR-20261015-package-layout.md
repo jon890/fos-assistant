@@ -80,7 +80,7 @@
 | `orchestration.delegation` | 다른 에이전트의 실행 하나를 돌리고 기록하기, `agent_*` 도구로 맡기기와 조회, 중지, 서버 전체 실행 자리 |
 | `orchestration.subtask` | 하위 작업 줄의 저장과 상태 전이, 차례 정하기와 실행, 맡은 에이전트의 질문과 보고, 줄과 결과 읽기. 실행기는 `delegation` 의 포트로 기억을 읽기만 하는지 묻는다 |
 | `orchestration.work` | 하위 작업을 묶은 일의 만들기와 고치기, 시작 전 계획 카드, 스킬로 맡기기, 끝나기를 기다리기, 일의 마무리와 결과 답. 하위 작업 실행기는 `subtask` 의 포트로 계획을 읽는다 |
-| `proactive.check` | 먼저 살펴보기 turn, 결과 계약의 검사, 보고 |
+| `proactive.check` | 먼저 살펴보기 turn, 결과 계약의 검사, 보고. 종류마다 다른 일은 아래 `briefing`, `suggest`, `watch`, `memoryjob` 이 갖는다(2026-12-25 에 나눔) |
 | `proactive.seed` | 배포 때 있던 사용자마다 한 번 도는 개인 지식 처음 채우기 작업(2026-12-04 개인 지식 그래프 PR1 다에서 더함. `proactive.check.application` 이 클래스 상한에 닿아 있었다) |
 | `proactive.organize` | 하루 한 번 사용자의 개인 기억 collection 마다 도는 하루 정리 실행기(2026-12-07 기억 저장 기준 PR2b 에서 더함. [ADR-20261204 / memory-job-runs](../../../docs/adr/ADR-20261204-memory-job-runs.md)) |
 | `usage.pricing` | 가격표와 비용 환산 |

@@ -9,10 +9,10 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import com.bifos.assistant.hermes.application.dto.ModelProviderDeclaration;
-import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.hermes.infra.HttpHermesModelProviderClient;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.testsupport.TestHermesProperties;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -43,7 +43,7 @@ class HttpHermesModelProviderClientTest {
         var builder = RestClient.builder();
         server = MockRestServiceServer.bindTo(builder).build();
         client = new HttpHermesModelProviderClient(
-            new HermesProperties("unused", BASE + "/", "test-dashboard-token", BASE, null, null, null, null));
+            TestHermesProperties.of("unused", BASE + "/", "test-dashboard-token", BASE));
         ReflectionTestUtils.setField(client, "client", builder.build());
     }
 

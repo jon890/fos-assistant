@@ -8,6 +8,7 @@ import com.bifos.assistant.mcp.tool.file.application.McpFileSpacePut;
 import com.bifos.assistant.mcp.registry.application.McpToolRegistry;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import com.bifos.assistant.mcp.tool.connector.application.McpConnectorListTool;
+import com.bifos.assistant.mcp.tool.memory.application.McpMemoryKindsTool;
 import com.bifos.assistant.browser.login.config.SavedLoginProperties;
 import com.bifos.assistant.mcp.application.port.AnsweredStuckCards;
 import com.bifos.assistant.mcp.application.port.ApprovalResumes;
@@ -68,7 +69,8 @@ public final class TestToolCatalogs {
      * @param stubs 부른 것을 확인할 가짜 도구. 같은 클래스의 도구 자리에 들어간다
      */
     public static McpToolRegistry registry(Object... stubs) {
-        List<Object> tools = new ArrayList<>(List.of(new McpConnectorListTool(mock(ConnectorListing.class)), new McpReportTool(null),
+        List<Object> tools = new ArrayList<>(List.of(new McpConnectorListTool(mock(ConnectorListing.class)), new McpMemoryKindsTool(null, null),
+            new McpReportTool(null),
             new McpConversationTools(null, null, null), new McpWorkTreeTools(null), new McpFileSpacePut(null, null, null),
             new McpFileSpaceSearch(null, null, null), new McpFileSpaceRead(null, null), new McpTaskKnowledgeRead(null, null, null, null, null, null, null)));
         for (Object stub : stubs) {

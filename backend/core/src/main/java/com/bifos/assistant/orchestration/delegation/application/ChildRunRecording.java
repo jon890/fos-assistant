@@ -32,16 +32,23 @@ final class ChildRunRecording {
     }
 
 
-    boolean acceptsLateTool(RunEventKind kind, Integer pending) {
+    /**
+     * 끝을 기다리는 도구 호출 하나의 완료인가. 결과를 확정한 뒤에는 이런 완료만 받고, 늦게 온 시작은 받지 않는다.
+     *
+     * @param pending 그 호출 번호에 남은 시작의 수. 기록한 시작이 없으면 null
+     */
+    static boolean completesPendingTool(RunEventKind kind, Integer pending) {
         // 호출 번호를 재사용하는 런타임에서 앞서 기록한 시작을 하나로 특정할 수 있어야 한다.
-        if (kind == RunEventKind.TOOL_COMPLETED && pending != null && pending == 1) {
-            return true;
-        }
+        return kind == RunEventKind.TOOL_COMPLETED && pending != null && pending == 1;
+    }
+
+
+    /** 결과를 확정한 뒤 받지 않고 버린 사건이다. 도구나 하위 에이전트의 사건이면 기록이 빠졌다고 적는다. */
+    void dropped(RunEventKind kind) {
         if (kind == RunEventKind.TOOL_STARTED || kind == RunEventKind.TOOL_COMPLETED
             || kind == RunEventKind.SUBAGENT_STARTED || kind == RunEventKind.SUBAGENT_COMPLETED) {
             drainIncomplete = true;
         }
-        return false;
     }
 
 
