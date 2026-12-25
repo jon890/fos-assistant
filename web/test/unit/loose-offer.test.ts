@@ -18,6 +18,16 @@ test("띄운 답이 화면에 없는 상품 카드는 고를 수 있거나 승�
   assert.equal(offerAwaiting(ready), true);
 });
 
+test("다른 결제가 끝나기를 기다리는 승인 카드는 띄운 답이 화면에 없어도 그려 그만둘 수 있게 하고, 확인할 일로는 세지 않는다", () => {
+  const waiting = {
+    ...HIDDEN,
+    status: "CHOSEN",
+    purchaseApproval: { status: "WAITING" },
+  } as const;
+  assert.equal(looseOffer(waiting), true);
+  assert.equal(offerAwaiting(waiting), false);
+});
+
 test("조건의 수명이 먼저 지난 마지막 선택 카드는 상태가 열림이어도 대화 맨 아래에 두지 않는다", () => {
   const at = (stage: "CANDIDATES" | "READING" | "EXPIRED") =>
     looseOffer({ ...HIDDEN, lastChoice: { stage } });

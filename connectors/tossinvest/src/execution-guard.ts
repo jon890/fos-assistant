@@ -5,7 +5,7 @@ import { clock } from "./rate-limit.ts";
 import type { Env } from "./runtime.ts";
 import { validAccountSeq } from "./constants.ts";
 import { isObject, type JsonObject } from "./values.ts";
-import { reject, type Args } from "./trading-body.ts";
+import { reject } from "./trading-body.ts";
 
 export const sha256 = (raw: string) =>
   createHash("sha256").update(raw, "utf8").digest("hex");
@@ -130,7 +130,7 @@ export async function claimApproval(
   authority: Authority,
   env: Env,
   tool: string,
-  input: Args,
+  input: JsonObject,
 ): Promise<ClaimedApproval> {
   if (authority.used) reject();
   authority.used = true;

@@ -6,6 +6,7 @@ import com.bifos.assistant.browser.domain.BrowserLoginLink;
 import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import com.bifos.assistant.browser.login.application.dto.Judged;
+import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginElementPick;
 import com.bifos.assistant.browser.login.application.dto.LoginServiceScreen;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
@@ -158,7 +159,11 @@ public class LoginFill {
         for (int round = 1;; round++) {
             Blocked blocked;
             if (!site.equals(entry.workingSite())) {
-                blocked = new Blocked("site_changed", null, null, false);
+                blocked = new Blocked(LoginCardState.RefusedReason.SITE_CHANGED, null, null, false);
+                if (entry.submitting) {
+                    // 저장한 값을 서버가 넣던 때가 아니라 사람이 낸 값일 때만 카드에 까닭을 알린다
+                    entry.refuse(entry.workingSite());
+                }
             } else if (picks.isEmpty()) {
                 blocked = new Blocked(missed, null, null, true);
             } else {

@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.connection.infra;
 
 import com.bifos.assistant.connector.connection.domain.BoundConnector;
+import com.bifos.assistant.connector.connection.domain.BoundUse;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.connector.connection.domain.DetachTarget;
@@ -37,6 +38,13 @@ public interface ConnectorBindingRepository extends JpaRepository<ConnectorBindi
     @Query("select b.connection from ConnectorBinding b where b.agent.hermesProfile = :profile and b.agent.deletedAt is null"
         + " and b.connection.connectorId = :connectorId")
     List<ConnectorConnection> findBoundConnections(@Param("profile") String profile, @Param("connectorId") String connectorId);
+
+
+    /** 그 profile 의 에이전트에 붙은 연결들과 마지막 사용 시각이다. 생성자 식을 문자열로 두는 까닭은 {@link #findApplyDue} 와 같다. */
+    @Query("select new com.bifos.assistant.connector.connection.domain.BoundUse(b.connection.id, b.connection.connectorId, b.mcpServer,"
+        + " b.connection.lastUsedAt)"
+        + " from ConnectorBinding b where b.agent.hermesProfile = :profile and b.agent.deletedAt is null")
+    List<BoundUse> findUsesByProfile(@Param("profile") String profile);
 
 
     Optional<ConnectorBinding> findByAgentIdAndConnectionId(Long agentId, Long connectionId);

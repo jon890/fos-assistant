@@ -314,7 +314,7 @@ public class EvalActions {
         }
         UUID target = unexecuted.getFirst().publicId();
         trail.retried(new HashSet<>(pending(user, conversationId).stream().map(ConnectorAction::publicId).toList()), unexecuted.getFirst().hermesTool());
-        retries.retry(user, target, conversationPublicId);
+        retries.retryInEvaluation(user, target, conversationPublicId);
         trail.acknowledged(target);
         return null;
     }

@@ -17,6 +17,7 @@ import com.bifos.assistant.testsupport.InMemoryServerSecrets;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
+import com.bifos.assistant.browser.domain.BrowserLoginLink;
 import com.bifos.assistant.browser.domain.BrowserLoginLink.Action;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import java.time.Clock;
@@ -202,6 +203,22 @@ class BrowserServiceClientTest {
             assertThat(new String(request.body(), StandardCharsets.UTF_8)).contains("ciphertext", "tag")
                 .doesNotContain("synthetic-password-only", "synthetic-otp-only", "example.com", "values");
         }
+    }
+
+
+    @Test
+    @DisplayName("간편인증 요청이 마감을 넘겨 서비스가 서명한 504 로 답하면, 누르기 전에 막힌 거절과 나누어 시간 초과로 알리고 다시 보내지 않는다")
+    void tellsSignedTimeoutFromRefusal() {
+        BrowserServiceLogins logins = new BrowserServiceLogins(client());
+        Target target = new Target(CONTAINER, CDP);
+        service.answerWith("login.auth", "timeout");
+
+        assertThatThrownBy(() -> logins.call(target, Action.AUTH, Map.of()))
+            .isInstanceOfSatisfying(BrowserLoginLink.Refused.class, refused -> assertThat(refused.code()).isEqualTo("timeout"));
+        service.answerWith("login.auth", "unknown_operation");
+        assertThatThrownBy(() -> logins.call(target, Action.AUTH, Map.of()))
+            .isInstanceOfSatisfying(BrowserLoginLink.Refused.class, refused -> assertThat(refused.code()).isEqualTo("login_failed"));
+        assertThat(sent).hasSize(2);
     }
 
 

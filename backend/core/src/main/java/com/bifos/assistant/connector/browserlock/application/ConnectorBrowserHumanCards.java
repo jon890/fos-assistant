@@ -6,6 +6,8 @@ import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
 import com.bifos.assistant.browser.lock.application.port.BrowserHumanCards;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
+import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthUnconfirmed;
+import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionChanged;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
@@ -32,7 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>대화가 있고 이번 켜기 뒤에 생긴 열린 넘기기 가운데 단계가 {@code HUMAN_BROWSER}, {@code CONNECTION} 이 아닌 것이다. {@code HUMAN_BROWSER} 는
  * 가져오기의 결과라 가져오기 칸이 갖고, {@code CONNECTION} 은 브라우저를 넘기지 않는다. 로그인 카드와 간편인증 카드는 카드를 띄운 때, 카드에서 마지막으로 보낸 요청, 사람
- * 차지 동안의 마지막 원격 입력 가운데 늦은 때부터 10분 안만 센다(설계 DECISION3). 그 승인 실행의 차례를 쥔 채 Control Plane 이 저장 로그인으로 다시 로그인하는 동안은 세지 않는다.
+ * 차지 동안의 마지막 원격 입력 가운데 늦은 때부터 10분 안만 센다(설계 DECISION3). 요청이 갔는지 모른 채 끝난 간편인증 카드는 원격 입력만 센다. 그 승인 실행의 차례를 쥔 채 Control Plane 이 저장 로그인으로 다시 로그인하는 동안은 세지 않는다.
  *
  * <p>넘기기가 바뀔 때 내는 변경 사건 하나를 듣고 {@link BrowserOwnerChanged} 를 낸다. 넘기기를 열고 닫는 길이 많아 길마다 내지 않는다. 카드 로그인 기록은
  * 로그인 쪽 빈이 브라우저 도구를 거쳐 이 판정을 다시 부르므로 쓸 때 찾는다.
@@ -54,6 +56,7 @@ public class ConnectorBrowserHumanCards implements BrowserHumanCards {
     private final ApplicationEventPublisher events;
     private final Clock clock;
     private final CardBrowserKeys keys;
+    private final BackgroundTasks tasks;
 
 
     @Override
@@ -85,6 +88,22 @@ public class ConnectorBrowserHumanCards implements BrowserHumanCards {
     }
 
 
+    /**
+     * 간편인증 카드가 요청이 갔는지 모른 채 끝났다. 줄은 바뀌지 않으므로 여기서 주인을 다시 읽게 해, 다시 부탁한 일이 브라우저 차례를 기다리지 않게 한다. 이 사건은
+     * 카드 기록의 잠금 안에서 오고 차례 줄은 브라우저를 부를 수 있어 뒤에서 한다.
+     */
+    @EventListener
+    public void onSimpleAuthUnconfirmed(SimpleAuthUnconfirmed event) {
+        tasks.start("simple-auth-unconfirmed-turn", () -> {
+            try {
+                actions.findByPublicId(event.handoffId()).ifPresent(action -> events.publishEvent(new BrowserOwnerChanged(action.userId())));
+            } catch (RuntimeException ex) {
+                log.warn("browser owner change after unconfirmed auth failed kind={}", ex.getClass().getSimpleName());
+            }
+        });
+    }
+
+
     private boolean holds(ConnectorAction card, Instant cutoff, Instant humanActiveAt) {
         HandoffNeed need = card.handoff().need();
         if (need == HandoffNeed.HUMAN_BROWSER || need == HandoffNeed.CONNECTION) {
@@ -95,6 +114,10 @@ public class ConnectorBrowserHumanCards implements BrowserHumanCards {
         }
         if (reloggingInTurn(card)) {
             return false;
+        }
+        if (endedUnconfirmed(card)) {
+            // 휴대폰만 확인하면 되는 카드다. 사람이 원격 화면을 만지고 있을 때만 남긴다
+            return humanActiveAt != null && humanActiveAt.isAfter(cutoff);
         }
         return Stream.of(Optional.ofNullable(card.loginActivityAt()), humanActivityAt(card), Optional.ofNullable(humanActiveAt))
             .flatMap(Optional::stream)
@@ -112,6 +135,15 @@ public class ConnectorBrowserHumanCards implements BrowserHumanCards {
         BrowserQueuedApprovals queue = approvals.getIfAvailable();
         return relogging != null && queue != null && relogging.running(card.publicId())
             && queue.active(card.userId(), BrowserTurnKeys.action(card.publicId()));
+    }
+
+
+    private boolean endedUnconfirmed(ConnectorAction card) {
+        if (card.handoff().need() != HandoffNeed.SIMPLE_AUTH) {
+            return false;
+        }
+        SimpleAuths auths = simpleAuths.getIfAvailable();
+        return auths != null && auths.endedUnconfirmed(card.userId(), card.publicId());
     }
 
 

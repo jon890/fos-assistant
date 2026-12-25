@@ -715,6 +715,8 @@ test("보기 화면의 한 줄과 단추는 owner 사건을 따라 바뀌고, �
   await expect(line).toHaveText("직접 하는 중이에요", quick);
   await image.click();
   await expect.poll(() => mice().length).toBeGreaterThan(0);
+  // 넘기기 카드에서 연 화면이 아니라 카드 번호를 붙이지 않는다
+  expect(fake.cards()).toEqual([null]);
 
   // 돌려주기 응답보다 이어 간 일의 owner 사건이 먼저 오면 그 사건의 줄을 덮지 않는다
   await actions.getByRole("button", { name: "돌려주기", exact: true }).click();

@@ -16,6 +16,7 @@ import com.bifos.assistant.connector.offer.domain.type.OfferPicker;
 import com.bifos.assistant.connector.offer.domain.type.OfferStatus;
 import com.bifos.assistant.connector.offer.infra.ProductOfferRepository;
 import com.bifos.assistant.connector.offer.infra.SubtaskOfferRow;
+import com.bifos.assistant.shared.contract.common.ChoiceStage;
 import com.bifos.assistant.shared.util.ExternalData;
 import java.text.NumberFormat;
 import java.time.Clock;
@@ -30,6 +31,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -76,12 +78,46 @@ public class SubtaskOfferWaits {
     /** 이 일이 읽은 주문서가 아직 같은 화면에서 결제 승인을 기다리는가. */
     @Transactional(readOnly = true)
     public boolean waitingForPayment(Long userId, Long subtaskId, Long rootId, Instant since) {
+        return waitingSheets(userId, since)
+            .anyMatch(draft -> rootId != null ? rootId.equals(draft.rootId())
+                : executions.findById(draft.executionId()).filter(origin -> Objects.equals(origin.subtaskId(), subtaskId)).isPresent());
+    }
+
+
+    /**
+     * 그 사용자가 고를 상품이나 구매 선택 카드, 오른 금액을 다시 확인할 카드, 승인할 주문서가 {@code since} 뒤에 생겨 기다리는가. 브라우저 자동 중지가 쓴다.
+     */
+    @Transactional(readOnly = true)
+    public boolean waitingForPerson(Long userId, Instant since) {
+        return offers.existsByUserIdAndStatusAndExpiresAtAfterAndCreatedAtGreaterThanEqual(userId, OfferStatus.OPEN, clock.instant(), since)
+            || waitingSheets(userId, since).findAny().isPresent()
+            || offers.findLastChoices(userId, OfferStatus.CHOSEN).stream().anyMatch(offer -> confirmingPrice(offer, since));
+    }
+
+
+    /**
+     * 이번 켜기의 화면에서 금액이 올라 사람이 다시 확인할 카드인가. 수명은 카드 줄이 아니라 봉인한 선택의 기한으로 본다. 그만둔 하위 작업의 카드는 받아도 이어 갈
+     * 실행이 없어 세지 않는다.
+     */
+    private boolean confirmingPrice(ProductOffer offer, Instant since) {
+        try {
+            var choice = choices.read(offer);
+            // 카드를 띄운 뒤 브라우저가 다시 켜졌을 수 있어, 화면을 읽은 카드는 그 화면의 시각을 본다
+            Instant screen = choice.tab() == null ? offer.createdAt() : choice.tab().since();
+            return !screen.isBefore(since) && ChoiceCards.stage(offer, choice, clock.instant()) == ChoiceStage.PRICE
+                && subtaskRows.findById(choices.listing(offer).subtaskId()).filter(task -> !task.status().terminal()).isPresent();
+        } catch (RuntimeException ex) {
+            log.warn("구매 선택 카드를 읽지 못해 기다림에서 뺀다 offerId={}", offer.publicId());
+            return false;
+        }
+    }
+
+
+    private Stream<CheckoutDraft> waitingSheets(Long userId, Instant since) {
         return offers.findWaitingDrafts(userId, OfferStatus.CHOSEN).stream()
             .flatMap(offer -> draft(offer).stream())
             .filter(draft -> draft.sheet() != null && !draft.ended() && clock.instant().isBefore(draft.expiry())
-                && !draft.screenObservedAt().isBefore(since))
-            .anyMatch(draft -> rootId != null ? rootId.equals(draft.rootId())
-                : executions.findById(draft.executionId()).filter(origin -> Objects.equals(origin.subtaskId(), subtaskId)).isPresent());
+                && !draft.screenObservedAt().isBefore(since));
     }
 
 
@@ -178,6 +214,14 @@ public class SubtaskOfferWaits {
     public Optional<Long> retriedHandoff(Long userId, UUID offerId) {
         return offers.findByPublicIdAndUserId(offerId, userId).filter(offer -> offer.status() == OfferStatus.RETRIED)
             .flatMap(this::draft).map(CheckoutDraft::handoffId);
+    }
+
+
+    /** 그 시각 뒤에 사용자가 그 하위 작업의 카드에서 다시 찾기를 눌렀는가. 결제 복구가 다시 연 카드는 누른 시각이 없어 세지 않는다. */
+    @Transactional(readOnly = true)
+    public boolean retriedSince(Long subtaskId, Instant openedAt) {
+        return offers.findOfSubtask(subtaskId).stream().filter(offer -> offer.status() == OfferStatus.RETRIED)
+            .map(offer -> at(offer, "retried_at")).anyMatch(retriedAt -> retriedAt != null && retriedAt.isAfter(openedAt));
     }
 
 

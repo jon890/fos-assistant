@@ -1,6 +1,6 @@
 import { setTimeout as pause } from "node:timers/promises";
 import { check, invoke, LoginPage, type ElementInfo } from "./login-page.ts";
-import { loginScreen } from "./login-screen.ts";
+import { loginScreenSource } from "./login-screen.ts";
 import { LoginBytes, type Picked } from "./login-request.ts";
 import { ScreenFailure } from "./sites.ts";
 import { typeText } from "./text-input.ts";
@@ -250,7 +250,7 @@ export async function clearDocument(
   ids: string[],
 ) {
   if (ids.length)
-    await invoke(page.session, context, loginScreen, {
+    await invoke(page.session, context, loginScreenSource, {
       op: "clearPinned",
       ids,
     });
@@ -283,11 +283,11 @@ export async function fill(page: LoginPage, values: LoginBytes) {
   const written: string[] = [];
   // 표시는 남은 로그인 창을 찾아 닫는 데 쓴다. 결제 창은 사람이 이어 쓰므로 표시하지 않는다
   // 대신 비서가 넣은 값을 다시 읽거나 찍지 못하게 하는 표시를 남긴다. 값을 넣다 실패해도 지우지 않는다
-  await invoke(page.session, page.top.context, loginScreen, {
+  await invoke(page.session, page.top.context, loginScreenSource, {
     op: r.purpose === "payment" ? "markIdentity" : "mark",
   });
   let submitted = false;
-  // 결제 앱 요청은 두 번 가면 안 된다. 누르기 시작한 뒤에는 실패해도 누르지 않은 것으로 답하지 않는다
+  // 인증 요청은 두 번 가면 안 된다. 누르기 시작한 뒤에는 실패해도 누르지 않은 것으로 답하지 않는다
   let pressed = false;
   try {
     for (const field of r.fields) {
@@ -333,7 +333,7 @@ export async function fill(page: LoginPage, values: LoginBytes) {
     }
     if (r.submit)
       await page.click(page.find(r.submit), undefined, () => {
-        pressed = r.purpose === "payment";
+        pressed = auth;
       });
     else {
       check(!auth);

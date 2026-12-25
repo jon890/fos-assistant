@@ -187,7 +187,8 @@ abstract class FinancialConnectorTestBase {
         pluginUrl = shared.url();
         client = new HttpHermesConnectorClient(new HermesProperties(properties.profileKeyDir(), pluginUrl,
             properties.dashboardToken(), properties.sharedListenerBaseUrl(), null, null, Duration.ofSeconds(2), Duration.ofSeconds(5)), attachmentDirectory,
-            new StaticListableBeanFactory(Map.of("source", REQUEST_VALUES)).getBeanProvider(ConnectorRequestValuesSource.class));
+            new StaticListableBeanFactory(Map.of("source", REQUEST_VALUES)).getBeanProvider(ConnectorRequestValuesSource.class), event -> {
+            });
         doAnswer(invocation -> client.readCatalog()).when(hermes).readCatalog();
         doAnswer(invocation -> client.readConnector(invocation.getArgument(0), invocation.getArgument(1)))
             .when(hermes).readConnector(anyString(), anyString());
@@ -408,7 +409,7 @@ abstract class FinancialConnectorTestBase {
 
 
     ConnectorPolicyAnswer request() {
-        return producer.request(profile, session, session, UUID.randomUUID().toString(), "mcp__tossinvest__create_order", "create_order", ARGS);
+        return producer.request(profile, session, session, UUID.randomUUID().toString(), "mcp__tossinvest__create_order", "create_order", ARGS, Duration.ZERO);
     }
 
 

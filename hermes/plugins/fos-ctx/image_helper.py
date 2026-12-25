@@ -84,7 +84,7 @@ def main():
             emit({"code": "region_required", "display_width": exc.width, "display_height": exc.height,
                   "orientation_applied": True, "frame_index": 0})
             return
-        emit({"mime": "image/png", "first_frame": mime in {"image/gif", "image/webp"}, **details}, body)
+        emit({"first_frame": mime in {"image/gif", "image/webp"}, **details}, body)
     else:
         if (mime == "image/png" and not raw.startswith(b"\x89PNG\r\n\x1a\n")) \
                 or (mime == "image/jpeg" and not raw.startswith(b"\xff\xd8")):
