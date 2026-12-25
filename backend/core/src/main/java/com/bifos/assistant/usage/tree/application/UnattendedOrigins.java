@@ -6,6 +6,7 @@ import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,6 +38,23 @@ public class UnattendedOrigins {
      */
     public boolean viewOnly(Long executionId) {
         return executionId != null && executions.findById(executionId).map(this::judgeViewOnly).orElse(false);
+    }
+
+
+    /**
+     * 그 실행이 그 사용자의 것이고 바깥 서비스에 쓸 수 있는가. 단추로 이어 가는 글은 이것이 참일 때만 쓰기를 연다. {@link #viewOnly} 와 달리 번호가 없거나 줄을 찾지
+     * 못하거나 남의 실행이면 거짓이다. 사용자가 직접 쓴 말이 아니라서, 어느 일을 이어 가는지 모르면 보기만 한다.
+     */
+    public boolean writable(Long userId, Long executionId) {
+        return executionId != null && executions.findById(executionId).filter(execution -> Objects.equals(execution.userId(), userId))
+            .map(execution -> !judgeViewOnly(execution)).orElse(false);
+    }
+
+
+    /** {@link #writable(Long, Long)} 이면서 그 대화의 실행인가. 화면이 보낸 번호를 볼 때 쓴다. */
+    public boolean writable(Long userId, Long conversationId, Long executionId) {
+        return executionId != null && executions.findById(executionId).filter(execution -> Objects.equals(execution.conversationId(), conversationId)).isPresent()
+            && writable(userId, executionId);
     }
 
 

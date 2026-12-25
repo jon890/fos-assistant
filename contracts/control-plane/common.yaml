@@ -344,6 +344,10 @@ components:
         shippingKrw:
           type: integer
           format: int64
+          description: 0이면 무료배송이다. 배송이 있는데 읽지 못했으면 생략한다
+        noShipping:
+          type: boolean
+          description: 참이면 영화 예매처럼 배송이 없는 상품이라 화면이 배송비를 보이지 않는다. 배송이 있거나 비서가 알리지 않았으면 생략한다
         arrival:
           type: string
         lastPriceKrw:

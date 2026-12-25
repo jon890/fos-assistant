@@ -1,6 +1,9 @@
 package com.bifos.assistant.browser.login.application;
 
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import com.bifos.assistant.browser.login.application.dto.LoginTab;
+import com.bifos.assistant.browser.login.domain.LoginForm;
+import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.application.BrowserWorkPages;
 import com.bifos.assistant.browser.login.application.port.LoginCardBlocks;
 import com.bifos.assistant.browser.login.application.port.LoginKeepRecords;
@@ -143,6 +146,7 @@ class ProviderLoginsTest {
     private final FakeCdp cdp = new FakeCdp();
     private final BrowserLoginHold loginHold = new BrowserLoginHold();
     private final SavedLogins saved = mock(SavedLogins.class);
+    private final BrowserOwnership humans = mock(BrowserOwnership.class);
     private final LoginSubmitWatch watcher = mock(LoginSubmitWatch.class);
     /** 원격 화면의 제출 감지가 받은 값을 넘길 곳이다. */
     private volatile Consumer<LoginValues> captured;
@@ -232,7 +236,6 @@ class ProviderLoginsTest {
         UserBrowser browser = UserBrowser.create(OWNER, "p7", Instant.parse("2026-12-03T00:00:00Z"));
         ReflectionTestUtils.setField(browser, "id", 11L);
         when(tabs.running(browser(OWNER))).thenReturn(Optional.of(new RunningBrowser(browser, CDP)));
-        BrowserOwnership humans = mock(BrowserOwnership.class);
         service.handler = this::serve;
         BrowserScreenLink screens = mock(BrowserScreenLink.class);
         when(screens.tabs(any())).thenAnswer(call -> new BrowserScreenLink.Done<>(new BrowserScreenLink.Tabs(null,
@@ -263,7 +266,7 @@ class ProviderLoginsTest {
         }), cards, JudgeDoubles.NOW, JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class), judgeClock);
         LoginFill loginFill = new LoginFill(driver, judging, reads, service);
         SavedLoginFill fill = new SavedLoginFill(saved, JudgeDoubles.saving(saved), driver, workLogs, elements, judging, loginFill, mock(LoginKeepRecords.class));
-        steps = new ProviderSteps(tabs, loginHold, new BrowserUsage(), driver, elements, fill, service, judging);
+        steps = new ProviderSteps(tabs, loginHold, new BrowserUsage(), driver, elements, fill, service, judging, humans);
         steps.timing(Duration.ofMillis(5), Duration.ofMillis(40), Duration.ofMillis(80), Duration.ofMillis(1500));
         logins = new BrowserLogins(driver, judging, loginFill, watcher, mock(LoginKeepRecords.class), cards, steps, Clock.systemUTC());
         when(watcher.watch(eq(browser(OWNER)), any(), any())).thenAnswer(call -> {
@@ -812,6 +815,74 @@ class ProviderLoginsTest {
         assertThat(state.step()).isEqualTo(LoginStep.REJECTED);
         assertThat(state.provider().site()).isEqualTo("wrong-id.org");
         assertThat(judgeInputs.getLast()).as("다시 한 판단에도 값을 냈다고 알린다").contains("\"submitted\":true");
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("간편 로그인 카드가 열린 채 사람이 직접 할게요 로 가져간 제공자 값 칸은 돌려준 뒤에도 새로 열지 않고, 가져가지 않았으면 새로 열어 카드가 값을 받는다")
+    void screenTakenByPersonIsNotReopened(boolean taken) {
+        failedJudges.set(100);
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        failedJudges.set(0);
+        when(humans.taken(OWNER)).thenReturn(taken);
+        // 앞의 실패 횟수와 무관하게 새 화면으로 다시 판단하게 한다
+        pages.put(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password", "code"), List.of()));
+        card();
+        card();
+        when(humans.taken(OWNER)).thenReturn(false);
+        card();
+        LoginCardState state = card();
+
+        assertThat(service.requests(Action.REOPEN).stream().anyMatch(request -> POPUP.equals(request.get("tabId")))).isEqualTo(!taken);
+        assertThat(state.fields().contains("password")).isEqualTo(!taken);
+        assertThat(state.provider().site()).isEqualTo("momo-id.net");
+        if (taken) {
+            assertThat(state.screen()).as("이어 할 화면을 연다").isEqualTo(LoginCardState.PRIMARY);
+        }
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("간편 로그인 단추를 누른 뒤 사람이 다른 원격 화면에서 입력한 제공자 창은 카드 읽기가 새로 열지 않고, 누르기 전의 입력뿐이면 새로 연다")
+    void windowTypedOnOtherScreenIsNotReopened(boolean typedAfter) {
+        Instant before = Instant.parse("2026-12-25T00:00:00Z");
+        when(humans.lastHumanInput(OWNER)).thenReturn(Optional.of(before));
+        failedJudges.set(100);
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        failedJudges.set(0);
+        if (typedAfter) {
+            when(humans.lastHumanInput(OWNER)).thenReturn(Optional.of(before.plusSeconds(5)));
+        }
+        // 앞의 실패 횟수와 무관하게 새 화면으로 다시 판단하게 한다
+        pages.put(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password", "code"), List.of()));
+        card();
+        LoginCardState state = card();
+
+        assertThat(service.requests(Action.REOPEN).stream().anyMatch(request -> POPUP.equals(request.get("tabId")))).isEqualTo(!typedAfter);
+        assertThat(state.fields().contains("password")).isEqualTo(!typedAfter);
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("글 없이 돌아온 값의 결과를 모르는 동안 사람이 브라우저를 가져가면 로그인이 끝나도 그 값을 저장하지 않고, 가져가지 않았으면 저장한다")
+    void returnedValuesAreRefusedWhenPersonTakesBrowser(boolean taken) {
+        LoginEntry entry = new LoginEntry(browser(OWNER), Instant.parse("2026-12-25T00:00:00Z"));
+        entry.site = "example.com";
+        entry.tab = new LoginTab(LOGIN_TAB, "www.shop.example.com", () -> {
+        }, SITE_LOGIN);
+        entry.submitted(JudgeDoubles.sent("example.com", "www.shop.example.com", USER, SECRET, Instant.parse("2026-12-25T00:00:00Z")));
+        entry.returnedInPlace();
+        entry.screenInput = Optional::empty;
+        when(humans.taken(OWNER)).thenReturn(taken);
+
+        steps.settle(entry, new Judged(LoginStep.UNKNOWN, null, LoginForm.Progress.FRESH));
+
+        assertThat(entry.finishedWith()).hasSize(taken ? 0 : 1);
     }
 
 

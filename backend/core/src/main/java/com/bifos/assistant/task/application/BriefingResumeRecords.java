@@ -7,6 +7,7 @@ import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.reply.application.port.ResumeRecords;
 import com.bifos.assistant.chat.reply.domain.AnswerBlocks;
 import com.bifos.assistant.connector.handoff.application.StoppedWorkReads;
+import com.bifos.assistant.connector.handoff.application.dto.StopActionState;
 import com.bifos.assistant.connector.handoff.application.dto.SubtaskLineView;
 import com.bifos.assistant.connector.handoff.application.dto.SubtaskReportView;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardBundle;
@@ -19,6 +20,7 @@ import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.util.ExternalData;
 import com.bifos.assistant.task.application.dto.Revisit;
 import com.bifos.assistant.task.domain.BriefingWebService;
+import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -73,6 +75,7 @@ public class BriefingResumeRecords implements ResumeRecords {
     private final Clock clock;
     private final BriefingWebReads webReads;
     private final WatchResume watches;
+    private final UnattendedOrigins origins;
 
 
     @Override
@@ -120,6 +123,38 @@ public class BriefingResumeRecords implements ResumeRecords {
     @Override
     public List<String> requestOf(Long userId, Long conversationId, ResumeRef ref) {
         return ref.watch() ? watches.requestOf(userId, conversationId, ref) : List.of();
+    }
+
+
+    /**
+     * 로그인 줄에서 다시 읽는 것은 언제나 보기만 한다(briefing-personalization 스펙 DECISION34). 멈춘 일은 멈춘 자리를 낸 실행 가운데 하나라도 보기만 하는 실행이면 보기만 한다.
+     */
+    @Override
+    public boolean viewOnly(CurrentUser user, Long conversationId, ResumeRef ref) {
+        if (ref.followUp() != null || ref.watch()) {
+            return false;
+        }
+        try {
+            List<String> stopped = ref.catalog() != null ? ref.catalog().stops()
+                : briefingItem(user, conversationId, ref).filter(item -> item.web() == null).map(ResumeItems.Item::stops).orElse(List.of());
+            return stopped.isEmpty() || !stopped.stream().allMatch(key -> origins.writable(user.id(), stoppedExecution(user, key)));
+        } catch (RuntimeException ex) {
+            log.warn("이어 하는 일을 처음 연 실행을 찾지 못했다 messageId={} kind={}", ref.messageId(), ex.getClass().getSimpleName());
+            return true;
+        }
+    }
+
+
+    /** 그 멈춤을 낸 실행의 번호다. 승인과 넘기기는 그 줄을 만든 실행, 선택 카드는 그 답의 실행, 질문은 물은 실행이다. 모르면 null 이다. */
+    private Long stoppedExecution(CurrentUser user, String key) {
+        if (key.startsWith(BriefingResumeJudge.ACTION)) {
+            return works.states(user.id(), BriefingResumeJudge.actionIds(List.of(key))).stream().findFirst()
+                .map(StopActionState::originExecutionId).orElse(null);
+        }
+        if (key.startsWith(ASK)) {
+            return messages.findById(Long.valueOf(key.substring(ASK.length()))).map(ChatMessage::executionId).orElse(null);
+        }
+        return key.startsWith(BriefingResumeJudge.QUESTION) ? Long.valueOf(key.substring(BriefingResumeJudge.QUESTION.length())) : null;
     }
 
 

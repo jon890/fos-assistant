@@ -1219,8 +1219,14 @@ public class LoginJudging {
             fields.add("captcha");
         }
         // 원격 화면을 연 뒤면 카드로 낸 값의 결과인지 알 수 없어, 나중에 저장할 값을 버리지 않는다
-        if (!entry.screenUsed && entry.progress.submitted().isPresent() && (wrong || entry.returned(credentialFields(fields)))) {
-            entry.wrong();
+        if (!entry.screenUsed && entry.progress.submitted().isPresent()) {
+            boolean returned = entry.returned(credentialFields(fields));
+            if (wrong || returned && result.digest().timeOrigin() != entry.progress.submittedOrigin()) {
+                entry.wrong();
+            } else if (returned) {
+                // 제출한 문서가 그대로면 응답이 느려 앞 화면을 다시 본 것일 수 있다
+                entry.returnedInPlace();
+            }
         }
         LoginCardState state = step(entry, formState, wrong ? LoginStep.WRONG : LoginStep.CREDENTIALS, fields, wrong ? "wrong" : null, null);
         if (!wrong && entry.retryMessage != null) {
@@ -1427,6 +1433,7 @@ public class LoginJudging {
         if (entry.tab != null) {
             entry.step = step;
             entry.notice = notice;
+            entry.passOnceAccepted();
         }
         if (approval == null) {
             entry.actions.clear();

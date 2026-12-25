@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
+import com.bifos.assistant.chat.attachment.application.dto.SentTextHandover;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.HistoricalChatMessages;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
@@ -22,8 +23,10 @@ import com.bifos.assistant.chat.turn.application.TurnHandle;
 import com.bifos.assistant.connector.financial.application.PurchaseOrigins;
 import com.bifos.assistant.connector.plan.application.StartWorkPlans;
 import com.bifos.assistant.connector.plan.presentation.StartWorkPlanController;
+import com.bifos.assistant.orchestration.application.WorkDelegations;
 import com.bifos.assistant.orchestration.application.WorkViews;
 import com.bifos.assistant.orchestration.application.dto.WorkCreated;
+import com.bifos.assistant.orchestration.application.dto.WorkStep;
 import com.bifos.assistant.orchestration.domain.WorkPlan.Question;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import com.bifos.assistant.orchestration.infra.SubtaskTexts;
@@ -104,6 +107,9 @@ class WorkPlanStartTest extends SubtaskTestSupport {
 
     @Autowired
     WorkViews views;
+
+    @Autowired
+    WorkDelegations works;
 
 
     @BeforeEach
@@ -189,6 +195,35 @@ class WorkPlanStartTest extends SubtaskTestSupport {
         } finally {
             release(work);
         }
+    }
+
+
+    @Test
+    @DisplayName("보기만 하는 실행이 만든 계획은 사람이 카드에서 시작한 뒤의 쓰기도 거절되고 할 일 카드로 제안한다. 자동으로 시작해도, 실패해 다시 해도 같다")
+    void startingViewOnlyPlanDoesNotOpenWrites() throws Exception {
+        bindNotes();
+        AgentExecution origin = originTurn();
+        jdbc.update("UPDATE agent_execution SET from_unattended_work = TRUE, view_only = TRUE WHERE id = ?", origin.id());
+        String chosen = held("[CHOSEN]");
+        String automatic = held("[AUTOMATIC]");
+        Long chosenId = draft(origin, null, chosen, false);
+        String automaticKey = UUID.randomUUID().toString();
+        Long automaticId = drafts.save(dad, origin, automaticKey, new PlanDraft(
+            List.of(new PlanStep("a", "준비하기", "준비 한 단계", WORKER, automatic, List.of())), List.of(), List.of(), null, "자동 계획")).workId();
+
+        assertThat(start(origin, chosenId, row(chosenId, 0).plannedAt(), Map.of("budget", "30만 원")).getStatus()).isEqualTo(200);
+        assertThat(starts.automatic(dad, origin.conversationId(), automaticId, row(automaticId, 0).createKey())).isTrue();
+        eventually(() -> submitted(chosen) && submitted(automatic), "두 계획의 하위 작업이 실행된다");
+
+        assertOnlyViews(row(chosenId, 0).currentExecutionId(), "사람이 시작한 계획");
+        assertOnlyViews(row(automaticId, 0).currentExecutionId(), "사람이 시작하지 않은 계획");
+        Long first = row(chosenId, 0).currentExecutionId();
+        failing.add(chosen);
+        release(chosen);
+        eventually(() -> row(chosenId, 0).status().terminal() && !first.equals(row(chosenId, 0).currentExecutionId()), "실패한 하위 작업을 다시 한다");
+        assertThat(executions.findById(row(chosenId, 0).currentExecutionId()).orElseThrow().viewOnly()).as("다시 한 실행").isTrue();
+        assertThat(stub().received()).filteredOn(command -> instructionOf(command.input()).contains(chosen))
+            .allSatisfy(command -> assertThat(command.instructions()).contains("follow_up_propose"));
     }
 
 
@@ -447,6 +482,43 @@ class WorkPlanStartTest extends SubtaskTestSupport {
 
 
     @Test
+    @DisplayName("원문을 넘긴 계획의 끝난 단계를 원문을 붙여 다시 맡기면 새 원문 안내만 한 번 받는다")
+    void redoWithOriginalKeepsSingleNotice() throws Exception {
+        AgentExecution origin = originTurn();
+        Long id = originalPlanWithFirstStepDone(origin, held("[STILL-RUNNING]"));
+        String notice = SentTextHandover.ofFile("/workspace/attachments/다시 보낸 글.txt").prefix();
+
+        WorkCreated redone = redoFirstStep(origin, id, "[REDO-ORIGINAL]", List.of(), notice);
+
+        assertThat(redone.accepted()).as("%s", redone).isTrue();
+        eventually(() -> submitted("[REDO-ORIGINAL]"), "다시 맡긴 단계가 제출된다");
+        assertThat(stub().received().stream().filter(run -> run.input().contains("[REDO-ORIGINAL]")))
+            .singleElement().satisfies(run -> assertThat(run.input())
+                .containsOnlyOnce(notice + "[REDO-ORIGINAL]").containsOnlyOnce("사용자가 보낸 글의 원문 파일"));
+    }
+
+
+    @Test
+    @DisplayName("원문을 붙여 다시 맡긴 계획 단계가 기다리는 동안 에이전트가 공용이 되면 실행하지 않고 까닭을 남긴다")
+    void redoWithOriginalStaysWithinPrivateAgents() throws Exception {
+        AgentExecution origin = originTurn();
+        String running = held("[REDO-WAITS-FOR]");
+        Long id = originalPlanWithFirstStepDone(origin, running);
+        WorkCreated redone = redoFirstStep(origin, id, "[REDO-SHARED]", List.of(row(id, 1).id()),
+            SentTextHandover.ofFile("/workspace/attachments/다시 보낸 글.txt").prefix());
+        assertThat(redone.accepted()).as("%s", redone).isTrue();
+
+        worker.changeAccess(true, AgentVisibility.GROUP, dad.id());
+        agents.saveAndFlush(worker);
+        release(running);
+
+        eventually(() -> row(id, 0).status() == SubtaskStatus.FAILED, "권한이 바뀐 단계를 실행하지 않고 끝낸다");
+        assertThat(views.report(row(id, 0))).hasValueSatisfying(report -> assertThat(report.summary()).contains("비공개 에이전트"));
+        assertThat(submitted("[REDO-SHARED]")).isFalse();
+    }
+
+
+    @Test
     @DisplayName("공용 에이전트에게 원문을 넘기는 계획은 작성과 고치기에서 거절하고 시작 뒤 권한이 바뀌면 실패 까닭을 남긴다")
     void keepsOriginalWithinPrivateAgents() throws Exception {
         AgentExecution origin = originTurn();
@@ -486,6 +558,26 @@ class WorkPlanStartTest extends SubtaskTestSupport {
         var denied = start(origin, id, plannedAt, Map.of("budget", "20만 원"));
         assertThat(denied.getStatus()).isEqualTo(404);
         assertThat(row(id, 0).startRequestedAt()).isNull();
+    }
+
+
+    /** 원문을 넘긴 두 단계 계획을 시작해 첫 단계만 끝낸다. {@code running} 단계가 아직 돌아야 일이 열려 있어 끝난 단계를 다시 맡길 수 있다. */
+    private Long originalPlanWithFirstStepDone(AgentExecution origin, String running) throws Exception {
+        var saved = drafts.save(dad, origin, UUID.randomUUID().toString(), new PlanDraft(
+            List.of(new PlanStep("a", "준비하기", "준비 한 단계", WORKER, "[FIRST-ORIGINAL]", List.of()),
+                new PlanStep("b", "살펴보기", "살펴볼 단계", WORKER, running, List.of())),
+            List.of(), List.of(), null, "준비 계획", true));
+        assertThat(saved.accepted()).as("%s", saved).isTrue();
+        Long id = saved.workId();
+        assertThat(start(origin, id, row(id, 0).plannedAt(), Map.of()).getStatus()).isEqualTo(200);
+        eventually(() -> row(id, 0).status() == SubtaskStatus.SUCCEEDED, "계획의 단계가 끝난다");
+        return id;
+    }
+
+
+    private WorkCreated redoFirstStep(AgentExecution origin, Long id, String work, List<Long> after, String notice) {
+        return works.create(dad, origin, UUID.randomUUID().toString(), List.of(
+            new WorkStep("a", "다시 준비", WORKER, work, List.of(), after, row(id, 0).id())), null, null, Map.of(WORKER, notice));
     }
 
 
