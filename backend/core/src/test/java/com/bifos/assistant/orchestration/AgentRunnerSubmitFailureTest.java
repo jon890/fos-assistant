@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration;
 
+import com.bifos.assistant.orchestration.application.dto.RunInput;
 import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
 import com.bifos.assistant.context.application.UserProfileInstructions;
 import com.bifos.assistant.orchestration.application.DelegatedAsks;
@@ -258,7 +259,7 @@ class AgentRunnerSubmitFailureTest {
             user,
             Conversation.startedBy(user.id(), "대화", 2L, Instant.now()),
             agent,
-            "일",
+            RunInput.of("일"),
             null,
             null,
             RunSession.fresh(),

@@ -429,6 +429,14 @@ public class ConnectorHandoffs {
     }
 
 
+    /** 맡은 에이전트가 필요 없다고 알린 연결 카드를 닫는다. 그사이 로그인 카드로 바뀌었으면 닫지 않고 거짓이다. */
+    @Transactional
+    public boolean closeUnneededConnection(ConnectorAction action) {
+        return handoffs.closeConnection(action.id(), clock.instant(), HandoffOutcome.NOT_NEEDED) > 0
+            && finishClosed(action, true, HandoffOutcome.NOT_NEEDED);
+    }
+
+
     /**
      * 일을 그만두거나 놓으면서 열린 넘기기 하나를 닫는다. 결제 묶음에 든 넘기기면 묶음도 함께 정리한다({@link PaymentFlowHooks#abandoned}). 닫은 뒤 이어 갈 실행이
      * 없을 때만 부른다. 사람이 단추로 마치거나 다른 넘기기가 대신하는 길은 {@link #close} 를 쓴다.
