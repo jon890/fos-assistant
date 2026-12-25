@@ -220,7 +220,7 @@ class SharedInstructionsComposeTest {
     void calendarSectionSplitsRoles() {
         assertThat(CalendarInstructions.SECTION).contains("캘린더를 고르고 기억을 남기는 것은 사용자와 대화하는 비서만 한다",
             "맡은 에이전트는 받은 캘린더만 읽고 쓰며, 안 받은 조회는 모두 읽고, 다른 캘린더를 쓰는지 묻지 않고", "사람이 없는 실행은 묻지 않고 읽기만 하며",
-            "조회는 캘린더를 좁히지 않고, 쓰기는 내가 고른 곳을 넘긴다. 근거가 없으면 조회부터 한다");
+            "조회는 캘린더를 좁히지 않고, 쓰기는 내가 고른 곳을 넘긴다. 근거 없으면 조회부터 한다");
     }
 
 
