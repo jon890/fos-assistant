@@ -31,11 +31,14 @@ public class McpAskReplyTool {
 
     public static final String NAME = "agent_ask_answer";
 
-    static final String ANSWERED = "답을 넘겼다. 그 에이전트가 멈춘 곳부터 이어 가고 결과는 이 대화에 따로 온다. 무엇으로 전했는지 한 줄로 알리고 답을 마친다.";
+    static final String ANSWERED = "답을 넘겼다. 그 에이전트가 멈춘 곳부터 이어 가고 결과는 이 대화에 따로 온다. 무엇으로 전했는지 한 줄로 알리고 답을 마친다. "
+        + "답하지 않은 질문이 있었어도 사용자에게 다시 묻지 않는다. 그것은 맡은 에이전트가 정하거나 결과와 함께 알린다.";
 
     private static final String DESCRIPTION = "맡긴 일을 하던 에이전트가 올린 질문에 사용자가 이 대화에서 답했을 때, 그 답을 그 에이전트에게 넘긴다. 사용자가 카드에서 다시 고르지 않아도 멈춘 일이 이어진다. "
         + "work_id 와 ask_id 는 기다리는 질문 목록의 값을 쓴다. answers 는 그 질문 순서대로 질문마다 값 목록 하나다. 여러 개 고르기가 아니면 값은 하나다. "
-        + "사용자의 말이 선택지 가운데 하나면 그 선택지 이름을, 아니면 사용자가 말한 내용을 쓴다. 사용자가 답하지 않은 질문이 있으면 지어내지 말고 그것만 묻는다.";
+        + "사용자의 말이 선택지 가운데 하나면 그 선택지 이름을, 아니면 사용자가 말한 내용을 쓴다. "
+        + "답하지 않은 질문이 있어도 받은 답을 바로 넘긴다. 답하지 않은 질문의 값에는 「" + AskContent.UNANSWERED + "」 을 적는다. 값을 지어내지 않고 사용자에게 되묻지도 않는다. "
+        + "어느 질문에도 답하지 않은 글이면 부르지 않는다.";
 
     private final WorkDelegations works;
     private final WaitingAskReplies replies;
@@ -55,7 +58,7 @@ public class McpAskReplyTool {
             }
         } catch (ApiException ex) {
             String next = switch (ex.code()) {
-                case VALIDATION_FAILED -> "질문 수와 값 수를 맞춰 다시 부른다";
+                case VALIDATION_FAILED -> "질문 수와 값 수를 맞추고, 사용자가 답하지 않은 질문에는 「" + AskContent.UNANSWERED + "」 을 적어 다시 부른다";
                 case ASK_ALREADY_ANSWERED -> "이미 받은 답으로 이어 가고 있다고 알린다. 다른 답으로 바꾸려면 agent_delegate_steps 의 replaces 로 고쳐 맡긴다";
                 case ASK_CLOSED -> "그 일이 끝났다고 알린다. 계속하려면 답을 조건으로 적어 새로 맡긴다";
                 default -> "기다리는 질문 목록의 work_id 와 ask_id 를 다시 확인한다";
