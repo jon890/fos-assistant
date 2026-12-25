@@ -18,4 +18,4 @@ domains: [wanted.co.kr, wanted.jobs]
 
 ## 이력서에 반영하기 {#browser-resume-update}
 
-원고와 다른 칸을 변경 전후 표로 보여 준다. 사용자가 값까지 정해 준 수정은 바로 반영한다. 비서가 지은 문장을 넣을 때만 비서 제안으로 표시하고 넣기 전에 한 번 묻는다. 이력서 제목과 기존 값을 다시 확인한 뒤 한 칸씩 바꾸고, 저장 응답만 믿지 말고 이력서를 다시 열어 값을 대조한다. 자세한 저장 순서는 `browser-resume-flow`, 멈출 조건과 넘기기는 `browser-resume-blocks`, `browser-resume-handoff` 절을 읽는다.
+원고와 다른 칸을 변경 전후 표로 보여 준다. 사용자가 값까지 정해 준 수정은 바로 반영한다. 비서가 지은 문장은 비서 제안으로 표시한다. 그런 문장이나 사내 수치, 조직명이 새로 들어갈 때만 넣기 전에 한 번 묻는다. 이력서 제목과 기존 값을 다시 확인한 뒤 한 칸씩 바꾸고, 저장 응답만 믿지 말고 이력서를 다시 열어 값을 대조한다. 자세한 저장 순서는 `browser-resume-flow`, 멈출 조건과 넘기기는 `browser-resume-blocks`, `browser-resume-handoff` 절을 읽는다.
