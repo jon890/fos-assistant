@@ -1,0 +1,9 @@
+# 가상 투자 공부방
+
+이 사이트와 여기 나오는 기업, 숫자, 글은 모두 검사를 위해 지어낸 것이다.
+
+- 산업 해설: transformer.txt
+- 산업 해설, 선박기자재: marine.txt
+- 종목, 라마가상전기: valuation.txt
+- 공시 모음: filings.txt
+- 회원 글: member-post.txt

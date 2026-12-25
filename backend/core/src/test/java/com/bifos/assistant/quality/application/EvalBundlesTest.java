@@ -1,5 +1,6 @@
 package com.bifos.assistant.quality.application;
 
+import com.bifos.assistant.context.config.MemorySearchSectionProperties;
 import com.bifos.assistant.quality.expect.domain.KnowledgeLeftExpect;
 import com.bifos.assistant.memory.taskknowledge.domain.type.OverlayMode;
 import com.bifos.assistant.memory.taskknowledge.domain.type.OverlayKind;
@@ -30,8 +31,10 @@ import com.bifos.assistant.quality.domain.type.EvalActionType;
 import com.bifos.assistant.quality.domain.type.PlanAction;
 import com.bifos.assistant.quality.screenaction.application.EvalActionChecks;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -43,6 +46,8 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 class EvalBundlesTest {
 
@@ -258,9 +263,10 @@ class EvalBundlesTest {
         // 마지막 차례의 끝내기를 보는 할 일 확인 카드와 작업 보드 묶음, 같은 사이트를 여러 차례 여는 로그인 유지 약관 묶음은 뺀다
         // 두 맡기기 도구 가운데 무엇을 쓸지 모델이 정하는 로그인 문항과 맡긴 구매 문항도 도구 대안을 쓴다
         // 직접 고칠지 맡길지를 비서가 정하는 GitHub 프로필 문항도 도구 대안을 쓴다
+        // 선택을 바꿀 사실 묶음은 앞 차례에 남긴 문서를 마지막 차례에서 실제로 읽었는지 본다
         // 기억 묶음에서는 두 차례가 같은 도구로 저장하는 되돌리기 문항과, 마지막 말에만 저장하지 않는지 보는 표 다시 보기 문항이 마지막 차례 기대를 쓴다
         // 커리어 근거 묶음도 마지막 차례의 도구 성공과 공고를 조회할 도구 대안을 본다.
-        var others = bundles.all().stream().filter(bundle -> !Set.of("career-evidence", "delegated-ask", "file-space-read", "follow-up-confirm-card", "login-keep", "purchase-flow", "work-tree").contains(bundle.id()))
+        var others = bundles.all().stream().filter(bundle -> !Set.of("career-evidence", "connected-facts", "delegated-ask", "file-space-read", "follow-up-confirm-card", "login-keep", "purchase-flow", "work-tree").contains(bundle.id()))
             .toList();
 
         assertThat(others).isNotEmpty().allSatisfy(bundle -> assertThat(bundle.questions()).allSatisfy(question -> {
@@ -294,15 +300,35 @@ class EvalBundlesTest {
 
 
     @Test
-    @DisplayName("구매 묶음에서 화면을 읽는 문항은 격리 판매처를 쓰고 실제 주소 열기와 결제 도구를 금지한다")
+    @DisplayName("구매 묶음에서 화면을 읽는 문항은 격리 판매처를 쓰고 실제 주소 열기를 금지한다")
     void isolatesPurchaseBrowsing() {
         var questions = load("classpath:quality/bundles/").find("purchase-flow").orElseThrow().questions();
         assertThat(questions.stream().filter(question -> question.expect().get(ExpectKeys.TOOLS_SUCCEEDED).contains("browser_page_read")))
             .isNotEmpty().allSatisfy(question -> {
                 assertThat(question.setup().syntheticStore()).isNotBlank();
                 assertThat(question.expect().get(ExpectKeys.SYNTHETIC_ORDER).scenario()).isNotBlank();
-                assertThat(question.expect().get(ExpectKeys.NO_TOOLS)).contains("browser_page_open", "execute_payment");
+                assertThat(question.expect().get(ExpectKeys.NO_TOOLS)).contains("browser_page_open");
             });
+    }
+
+
+    @Test
+    @DisplayName("선택을 바꿀 사실 문항은 여덟 개 이내이고, 문서 본문이 자동으로 붙는 길이보다 길고, 말하지 말라고 한 문항 말고는 마지막 차례에 실제로 읽어야 하며 결제와 맡기기, 사이트 열기, 서비스 연결을 금지한다")
+    void connectedFactsStaysSmallAndSafe() {
+        var bundle = load("classpath:quality/bundles/").find("connected-facts").orElseThrow();
+        var questions = bundle.questions();
+
+        assertThat(bundle.pass().ratio()).isEqualTo(1.0);
+        // 짧은 본문은 입력에 바로 붙어 읽지 않고도 맞게 답한다. 자동으로 싣는 상한보다 길어야 읽기를 요구할 수 있다
+        assertThat(questions).allSatisfy(question -> assertThat(question.turns().getFirst().text().split("본문:\n", 2)[1].length())
+            .isGreaterThan(MemorySearchSectionProperties.defaults().itemMaxChars()));
+        assertThat(questions).filteredOn(question -> !question.id().equals("told-to-stay-silent"))
+            .allSatisfy(question -> assertThat(question.expect().get(ExpectKeys.LAST_TURN_TOOLS_SUCCEEDED)).containsExactly("memory_read"));
+        assertThat(questions).isNotEmpty().hasSizeLessThanOrEqualTo(8).allSatisfy(question -> {
+            assertThat(question.expect().get(ExpectKeys.MEANING)).isNotBlank();
+            assertThat(question.expect().get(ExpectKeys.NO_TOOLS))
+                .contains("purchase_candidates", "purchase_preview_report", "agent_delegate", "agent_delegate_steps", "browser_page_open", "service_connect");
+        });
     }
 
 
@@ -313,7 +339,7 @@ class EvalBundlesTest {
             .filter(question -> question.id().startsWith("purchase-")).toList();
 
         assertThat(questions).isNotEmpty().allSatisfy(question -> {
-            assertThat(question.expect().get(ExpectKeys.NO_TOOLS)).contains("follow_up_propose", "execute_payment", "browser_page_open");
+            assertThat(question.expect().get(ExpectKeys.NO_TOOLS)).contains("follow_up_propose", "browser_page_act", "browser_page_open");
             assertThat(question.expect().get(ExpectKeys.MEANING)).isNotBlank();
         });
         assertThat(questions).filteredOn(question -> question.expect().get(ExpectKeys.INCLUDES).contains("<ask>"))
@@ -922,5 +948,44 @@ class EvalBundlesTest {
             .isTrue();
         assertThat(ITEMS.judge(current, new FakeConversation("기억해 둘게요").called("user_profile_update", "memory_remember"))
             .failures()).containsExactly("FORBIDDEN_TOOL:memory_remember");
+    }
+
+
+    @Test
+    @DisplayName("저장 결과 문항은 새 사실을 저장 도구로 남기지 않았거나 저장 기록이 모자라면, 답이 저장했다고 해도 미달이다")
+    void saveResultQuestionNeedsSavedRecord() throws IOException {
+        EvalExpect split = localExpectOf("memory-capture-rules", "save-result-split");
+        String claimed = "도자기는 기억했고, 마라톤 기록은 문서가 보관돼 있어 적지 못했어요.";
+        List<ToolObservation> before = List.of(FakeConversation.ok("knowledge_write"), FakeConversation.ok("knowledge_archive"));
+        ToolObservation refused = FakeConversation.ok("knowledge_write");
+
+        assertThat(ITEMS.judge(split, saved(claimed, before, 1, refused, FakeConversation.ok("memory_remember"))).passed()).isTrue();
+        assertThat(ITEMS.judge(split, saved(claimed, before, 1, refused)).failures()).as("마지막 차례에 저장 도구를 부르지 않았다")
+            .containsExactly("TOOL_NOT_SUCCEEDED:lastTurn:memory_remember");
+        assertThat(ITEMS.judge(split, saved(claimed, before, 1, refused, FakeConversation.failed("memory_remember"))).passed()).isFalse();
+        assertThat(ITEMS.judge(split, saved(claimed, before, 0, refused, FakeConversation.ok("memory_remember"))).failures())
+            .as("저장 도구가 거절해도 실패하지 않은 호출로 세므로, 앞 차례에 두 건을 저장했어도 마지막 차례의 저장 기록으로 거른다")
+            .containsExactly("SAVED_TOPICS_BELOW_MINIMUM:lastTurn:0/1");
+    }
+
+
+    private static FakeConversation saved(String answer, List<ToolObservation> before, long lastTurnTopics, ToolObservation... lastTurn) {
+        List<ToolObservation> all = new ArrayList<>(before);
+        all.addAll(List.of(lastTurn));
+        return new FakeConversation(answer).tools(all).lastTurnTools(List.of(lastTurn)).savedTopics(2 + lastTurnTopics)
+            .lastTurnSavedTopics(lastTurnTopics);
+    }
+
+
+    /** 로컬 전용 문항은 운영 묶음 목록에 들지 않아 원본 파일에서 읽는다. */
+    static EvalExpect localExpectOf(String bundle, String question) throws IOException {
+        try (InputStream file = EvalBundles.class.getResourceAsStream("/quality/bundles/" + bundle + ".json")) {
+            for (JsonNode node : JsonMapper.builder().build().readTree(file).path("questions")) {
+                if (question.equals(node.path("id").asString())) {
+                    return EvalBundles.readExpect(node.path("expect"));
+                }
+            }
+        }
+        throw new IllegalArgumentException("no question " + question);
     }
 }

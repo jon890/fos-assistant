@@ -54,6 +54,8 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -695,6 +697,79 @@ class SavedLoginsTest {
         savedLogins.rememberProvider(owner, "musinsa.com", "www.musinsa.com", KAKAO);
         savedLogins.delete(owner, SavedLoginKind.LOGIN, "musinsa.com");
         assertThat(savedLogins.list(owner).deleted()).extracting(SavedLoginList.Deleted::site).contains("musinsa.com");
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {"none", "values", "method"})
+    @DisplayName("값을 받은 뒤 로그인 방식만 기록됐으면 저장값이 바뀐 것이 아니다. 줄이 없던 사이트와 값이 있던 사이트, 방식만 있던 사이트 모두 늦은 저장이 값을 넣고 기록한 방식을 남긴다")
+    void lateSaveIgnoresMethodRecord(String before) {
+        Long owner = user();
+        if ("values".equals(before)) {
+            savedLogins.save(owner, "example.com", "login.example.com", credentials("old-id", "old-pw"));
+        } else if ("method".equals(before)) {
+            savedLogins.rememberProvider(owner, "example.com", "login.example.com", LoginMethod.provider(NAVER_LABEL, "네이버", KAKAO.options()).confirmedByUser());
+        }
+        Instant received = clock.instant();
+        savedLogins.rememberProvider(owner, "example.com", "login.example.com", KAKAO);
+
+        assertThat(savedLogins.changedSince(owner, "example.com", received)).isFalse();
+        assertThat(savedLogins.saveUnfinished(owner, "example.com", "login.example.com", credentials(USERNAME, PASSWORD), received))
+            .isEqualTo("values".equals(before) ? SaveOutcome.REPLACED : SaveOutcome.SAVED);
+
+        BrowserSavedLogin row = repository.findByUserIdAndSite(owner, "example.com").orElseThrow();
+        assertThat(row.status()).isEqualTo(SavedLoginStatus.UNVERIFIED);
+        assertThat(open(row, row, "password_sealed")).contains(PASSWORD);
+        assertThat(savedLogins.method(owner, "example.com")).hasValueSatisfying(method -> assertThat(method.kind()).isEqualTo(LoginMethod.Kind.PROVIDER));
+        assertThat(savedLogins.changedSince(owner, "example.com", received)).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("값을 받은 뒤 다른 카드가 저장했거나 사용자가 지웠으면 늦은 저장이 덮지 않고, 그 앞에 저장한 값은 바꾼다")
+    void lateSaveKeepsNewerValues() {
+        Long owner = user();
+        Instant received = clock.instant();
+        savedLogins.save(owner, "example.com", "login.example.com", credentials("new-id", "new-pw"));
+
+        assertThat(savedLogins.saveUnfinished(owner, "example.com", "login.example.com", credentials(USERNAME, PASSWORD), received))
+            .isEqualTo(SaveOutcome.CHANGED);
+        BrowserSavedLogin row = repository.findByUserIdAndSite(owner, "example.com").orElseThrow();
+        assertThat(open(row, row, "password_sealed")).contains("new-pw");
+        assertThat(row.status()).isEqualTo(SavedLoginStatus.READY);
+
+        assertThat(savedLogins.saveUnfinished(owner, "example.com", "login.example.com", credentials(USERNAME, PASSWORD), clock.instant()))
+            .isEqualTo(SaveOutcome.REPLACED);
+        Instant beforeDelete = clock.instant();
+        savedLogins.delete(owner, SavedLoginKind.LOGIN, "example.com");
+        assertThat(savedLogins.saveUnfinished(owner, "example.com", "login.example.com", credentials(USERNAME, PASSWORD), beforeDelete))
+            .isEqualTo(SaveOutcome.CHANGED);
+        assertThat(repository.findByUserIdAndSite(owner, "example.com").orElseThrow().hasValues()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("늦은 저장과 다른 카드의 저장이 겹치면 어느 쪽이 먼저 끝나든 다른 카드가 저장한 값이 남는다")
+    void lateSaveLosesRace() throws Exception {
+        Long owner = user();
+        savedLogins.save(owner, "example.com", "login.example.com", credentials("old-id", "old-pw"));
+        Instant received = clock.instant();
+        CyclicBarrier start = new CyclicBarrier(2);
+        try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
+            Future<SaveOutcome> late = pool.submit(() -> {
+                start.await(10, TimeUnit.SECONDS);
+                return savedLogins.saveUnfinished(owner, "example.com", "login.example.com", credentials(USERNAME, PASSWORD), received);
+            });
+            Future<SaveOutcome> other = pool.submit(() -> {
+                start.await(10, TimeUnit.SECONDS);
+                return savedLogins.save(owner, "example.com", "login.example.com", credentials("new-id", "new-pw"));
+            });
+            late.get(20, TimeUnit.SECONDS);
+            assertThat(other.get(20, TimeUnit.SECONDS)).isEqualTo(SaveOutcome.REPLACED);
+        }
+
+        BrowserSavedLogin row = repository.findByUserIdAndSite(owner, "example.com").orElseThrow();
+        assertThat(open(row, row, "password_sealed")).contains("new-pw");
     }
 
 

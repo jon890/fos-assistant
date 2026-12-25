@@ -17,9 +17,12 @@ import com.bifos.assistant.testsupport.TestClock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -128,6 +131,46 @@ class BrowserHumanChargeTest {
 
         assertThat(charge.lastKnown(USER)).map(HumanCharge::human).contains(true);
         assertThat(turns.request(USER, "turn:1", null, false).reason()).isEqualTo(BrowserTurnReason.HUMAN);
+    }
+
+
+    @Test
+    @DisplayName("돌려주면 그때까지의 화면 입력으로는 로그인 카드가 다시 사람 차지가 되지 않고 카드 기한에 쓸 시각만 남으며, 그 뒤의 새 입력은 지우지 않는다")
+    void forgetsInputOnGiveBack() {
+        charge = new BrowserHumanCharge(browsers, (userId, since, activeAt) -> activeAt != null, userId -> false, mock(BrowserHumanHold.class), clock);
+        store(browser(true));
+        charge.refresh(USER);
+        charge.humanInput(USER);
+        Instant seen = clock.instant();
+        store(browser(false));
+        assertThat(charge.read(USER).human()).as("앞의 입력 때문에 로그인 카드가 사람 차지다").isTrue();
+
+        clock.advance(Duration.ofSeconds(1));
+        charge.humanInput(USER);
+        charge.forgetInput(USER, seen);
+        assertThat(charge.lastKnown(USER)).as("돌려준 뒤에 들어온 입력은 남는다").map(HumanCharge::human).contains(true);
+
+        charge.forgetInput(USER, clock.instant());
+        assertThat(charge.lastKnown(USER)).map(HumanCharge::human).contains(false);
+        assertThat(charge.givenBackInputAt(USER)).isEqualTo(clock.instant());
+    }
+
+
+    @ParameterizedTest(name = "가져오기={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("화면에 입력한 가져오기가 끝나면 그 시각을 로그인 카드의 기한에 남기고, 넘기기 카드의 사람 차지가 끝난 것이면 남기지 않는다")
+    void keepsInputOnlyWhenTakeoverEnds(boolean taken) {
+        AtomicBoolean card = new AtomicBoolean(!taken);
+        charge = new BrowserHumanCharge(browsers, (userId, since, activeAt) -> card.get(), userId -> false, mock(BrowserHumanHold.class), clock);
+        store(browser(taken));
+        assertThat(charge.read(USER).human()).isTrue();
+        charge.humanInput(USER);
+
+        card.set(false);
+        store(browser(false));
+
+        assertThat(charge.read(USER).human()).isFalse();
+        assertThat(charge.givenBackInputAt(USER)).isEqualTo(taken ? clock.instant() : null);
     }
 
 

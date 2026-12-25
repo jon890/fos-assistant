@@ -495,7 +495,7 @@ class SubtaskRetryTest extends SubtaskTestSupport {
         eventually(() -> delivered(work), "실패한 일의 결과 답이 열린다");
         AgentExecution answer = answerOf(work);
         PlanStep step = new PlanStep("a", "다른 방법", "자료를 찾는다", WORKER, "다른 방법으로 조회한다", List.of());
-        PlanDraft draft = new PlanDraft(List.of(step), List.of(), List.of(), false, null, null);
+        PlanDraft draft = new PlanDraft(List.of(step), List.of(), List.of(), null, null);
         String key = "preview-" + UUID.randomUUID();
 
         WorkCreated saved = drafts.save(dad, answer, key, draft);
