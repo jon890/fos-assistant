@@ -67,9 +67,7 @@ import {
   scopedListUrl,
   withBackendAddress,
 } from "../../infra/local/docker/docker-proxy.ts";
-import {
-  type ProxyCall,
-} from "../../infra/local/shared/request-block.ts";
+import { type ProxyCall } from "../../infra/local/shared/request-block.ts";
 import { readQualityBundles } from "../../infra/local/shared/quality-bundles.ts";
 import {
   envText,
