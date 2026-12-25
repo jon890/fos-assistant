@@ -5,6 +5,7 @@ import static com.bifos.assistant.hermes.infra.DashboardFields.requiredBoolean;
 import static com.bifos.assistant.hermes.infra.DashboardFields.requiredText;
 import static com.bifos.assistant.hermes.infra.DashboardFields.text;
 
+import com.bifos.assistant.hermes.application.dto.PurchaseAnswer;
 import com.bifos.assistant.hermes.application.port.DashboardCallFailed;
 import com.bifos.assistant.hermes.application.port.ConnectorProfileRejected;
 import com.bifos.assistant.hermes.application.port.ConnectorSandboxUnavailable;
@@ -22,7 +23,6 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -52,9 +52,6 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
     private static final String PLUGIN = "plugin";
     private static final String ENABLED = "enabled";
     private static final String RESTART_REQUIRED = "restart_required";
-    /** 구매 도구가 사이트에 접속해 답을 읽었다는 뜻의 {@code status} 다. 여기 없는 상태는 끝났는지 알 수 없는 것으로 본다. */
-    private static final Set<String> PURCHASE_ANSWERS = Set.of(
-        "READY", "NAVIGATE", "NOT_SHEET", "CHANGED", "SHEET_MISMATCH", "ORDER_SHEET_READY", "CONFIRMED");
     private static final int HTTP_CONFLICT = 409;
     private static final int HTTP_UNAUTHORIZED = 401;
     /** 실행 경로의 읽기 제한이다. 대시보드의 실행 제한 60초보다 길어야 대시보드가 내는 시간 초과 응답을 받는다. */
@@ -194,12 +191,12 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
 
     /**
      * 구매 도구의 결과를 알린다. 주문서 준비와 승인한 결제는 멈추거나 결과를 모를 때도 오류가 아닌 {@code status}({@code HANDOFF},
-     * {@code AUTH_REQUIRED}, {@code UNKNOWN})를 낸다. 새 상태를 잘못 세지 않게 {@link #PURCHASE_ANSWERS} 만 사용으로 본다.
+     * {@code AUTH_REQUIRED}, {@code UNKNOWN})를 낸다. 새 상태를 잘못 세지 않게 {@link PurchaseAnswer} 만 사용으로 본다.
      * 상품 카드 원문과 증권 주문처럼 {@code status} 칸이 없는 성공도 사용이다. 다른 도구의 {@code status} 는 뜻이 달라 이 두 경로에서만 본다.
      */
     private CallResult usedInPurchase(String profile, String connectorId, CallResult result) {
         boolean answered = result.result() == null || !result.result().has("status")
-            || PURCHASE_ANSWERS.contains(result.result().path("status").asString(""));
+            || PurchaseAnswer.known(result.result().path("status").asString(""));
         return answered ? used(profile, connectorId, result) : result;
     }
 
