@@ -177,12 +177,14 @@ class RepeatScheduleSuggestTest extends ProactiveTestSupport {
 
 
     @Test
-    @DisplayName("부탁이 두 개면 세 구역과 예약 카드 지시가 없고, 하나 더 하면 다음 날 생긴다")
+    @DisplayName("부탁이 두 개면 지난 부탁은 있고 예약 카드의 두 구역과 지시만 없다. 하나 더 하면 다음 날 생긴다")
     void needsThreeAsks() throws Exception {
         asks(2);
 
-        assertThat(open()).doesNotContain("지난 부탁", "반복 예약 작업", "쉬는 예약 제안");
-        assertThat(stub().received().getLast().instructions()).doesNotContain("지난 부탁");
+        String input = open();
+        assertThat(section(input, "지난 부탁").lines()).hasSize(2);
+        assertThat(input).doesNotContain("반복 예약 작업", "쉬는 예약 제안");
+        assertThat(stub().received().getLast().instructions()).doesNotContain("예약 카드를 하나까지");
 
         ask("할 일 정리해 줘", clock.instant());
         nextDay();
@@ -191,7 +193,7 @@ class RepeatScheduleSuggestTest extends ProactiveTestSupport {
 
 
     @Test
-    @DisplayName("반복 예약 작업 구역에는 켜진 것과 멈춘 것이 나오고 한 번 도는 예약은 없다. 작업이 상한에 닿으면 세 구역이 모두 없다")
+    @DisplayName("반복 예약 작업 구역에는 켜진 것과 멈춘 것이 나오고 한 번 도는 예약은 없다. 작업이 상한에 닿으면 예약 카드의 두 구역만 없고 지난 부탁은 남는다")
     void showsRepeatingTasksUntilLimit() throws Exception {
         asks(3);
         schedule("아침 날씨", new ScheduleInput(TriggerType.CRON, "0 7 * * *", null, null));
@@ -205,7 +207,9 @@ class RepeatScheduleSuggestTest extends ProactiveTestSupport {
             schedule("작업 " + i, new ScheduleInput(TriggerType.CRON, "0 9 * * 1", null, null));
         }
         nextDay();
-        assertThat(open()).doesNotContain("지난 부탁", "반복 예약 작업", "쉬는 예약 제안");
+        String full = open();
+        assertThat(full).doesNotContain("반복 예약 작업", "쉬는 예약 제안");
+        assertThat(section(full, "지난 부탁").lines()).hasSize(3);
     }
 
 
@@ -275,6 +279,24 @@ class RepeatScheduleSuggestTest extends ProactiveTestSupport {
 
 
     @Test
+    @DisplayName("빼 달라고 한 예약 카드는 쉬지 않고 지난 제안에 번호 없이 나오며, 다음 날 같은 부탁을 댄 카드를 다시 받는다")
+    void excludedRepeatCardIsNotBlocked() throws Exception {
+        asks(3);
+        answers(repeat(TITLE, "a1", "a2", "a3"));
+        open();
+        String id = cards.state(user).cards().getFirst().id();
+        cards.exclude(user, id);
+        assertThat(cards.state(user).cards()).isEmpty();
+
+        nextDay();
+        String input = open();
+        assertThat(input).contains("쉬는 예약 제안\n없음");
+        assertThat(section(input, "지난 제안")).isEqualTo("- " + TITLE + " (근거 지난 부탁, 사용자가 빼 달라고 말함)");
+        assertThat(cards.state(user).cards()).extracting(SuggestedCard::id).containsExactly(id);
+    }
+
+
+    @Test
     @DisplayName("카드가 나온 다음 날 새벽 직전에 숨겨도 30일이 되기 직전까지 쉬고, 30일이 되면 쉬지 않으며 새 부탁의 카드를 다른 번호로 받는다")
     void restsThirtyDaysFromHiding() throws Exception {
         asks(3);
@@ -300,7 +322,7 @@ class RepeatScheduleSuggestTest extends ProactiveTestSupport {
 
 
     @Test
-    @DisplayName("지난 제안의 카드를 풀지 못한 날에는 세 구역이 함께 빠지고 다른 제안은 그대로 나온다. 로그에는 구역 이름과 사용자 번호만 남는다")
+    @DisplayName("지난 제안의 카드를 풀지 못한 날에는 지난 제안이 읽지 못함이고 예약 카드의 두 구역이 함께 빠지며, 지난 부탁과 다른 제안은 그대로 나온다. 로그에는 구역 이름과 사용자 번호만 남는다")
     void unreadablePastDropsOnlyRepeat(CapturedOutput output) throws Exception {
         asks(3);
         answers(repeat(TITLE, "a1", "a2", "a3"));
@@ -309,7 +331,7 @@ class RepeatScheduleSuggestTest extends ProactiveTestSupport {
 
         nextDay();
         answers(other(), repeat(TITLE, "a1", "a2", "a3"));
-        assertThat(open()).doesNotContain("지난 부탁", "반복 예약 작업", "쉬는 예약 제안");
+        assertThat(open()).contains("지난 제안\n읽지 못함", "a3 ").doesNotContain("반복 예약 작업", "쉬는 예약 제안");
         assertThat(cards.state(user).cards()).extracting(SuggestedCard::title).containsExactly(OTHER);
         assertThat(output.getAll().lines().filter(line -> line.contains("예약 제안의")).toList()).singleElement()
             .satisfies(line -> assertThat(line).contains("쉬는 예약 제안", "userId=" + user.id()).doesNotContain("부탁 1"));

@@ -216,14 +216,14 @@ class WorkResponseContractTest {
         when(logins.retry(USER, 10L, HANDOFF)).thenReturn(expiredApproval());
         when(logins.action(USER, 10L, HANDOFF, "a1a1a1a1")).thenReturn(full);
         when(logins.method(USER, 10L, HANDOFF, "c1c1c1c1")).thenReturn(full.withUnpressed("네이버"));
-        when(logins.submit(eq(USER), eq(10L), eq(HANDOFF), any())).thenReturn(full.withRefusedReason(LoginCardState.RefusedReason.SITE_CHANGED));
+        when(logins.submit(eq(USER), eq(10L), eq(HANDOFF), any())).thenReturn(full.withRefusedReason(LoginCardState.RefusedReason.SITE_CHANGED, "example.net"));
 
         String login = "/api/v1/chat/conversations/{id}/handoffs/{handoffId}/login";
         mvc.perform(get(login, CONVERSATION, HANDOFF)).andExpect(status().isOk()).andExpect(jsonPath("$.unpressed").doesNotExist())
-            .andExpect(jsonPath("$.refusedReason").doesNotExist());
+            .andExpect(jsonPath("$.refusedReason").doesNotExist()).andExpect(jsonPath("$.refusedSite").doesNotExist());
         mvc.perform(get(login, CONVERSATION, HANDOFF)).andExpect(status().isOk());
         mvc.perform(post(login, CONVERSATION, HANDOFF).contentType(MediaType.APPLICATION_JSON).content("{\"username\":\"u\"}"))
-            .andExpect(status().isOk()).andExpect(jsonPath("$.refusedReason").value("site_changed"));
+            .andExpect(status().isOk()).andExpect(jsonPath("$.refusedReason").value("site_changed")).andExpect(jsonPath("$.refusedSite").value("example.net"));
         for (String step : List.of("/screen", "/done", "/retry")) {
             mvc.perform(post(login + step, CONVERSATION, HANDOFF)).andExpect(status().isOk());
         }

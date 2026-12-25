@@ -112,8 +112,9 @@ public record CheckoutDraft(long executionId, long rootId, long connectionId, St
     }
 
 
-    public PurchaseApprovalView view(UUID offerId, Instant now, boolean executing) {
-        PurchaseApprovalStatus status = ended ? (executing ? PurchaseApprovalStatus.EXECUTING : PurchaseApprovalStatus.FINISHED) : now.isBefore(expiry()) ? PurchaseApprovalStatus.READY : PurchaseApprovalStatus.EXPIRED;
+    public PurchaseApprovalView view(UUID offerId, Instant now, boolean executing, boolean waiting) {
+        PurchaseApprovalStatus status = ended ? (executing ? PurchaseApprovalStatus.EXECUTING : PurchaseApprovalStatus.FINISHED) : !now.isBefore(expiry()) ? PurchaseApprovalStatus.EXPIRED
+            : waiting ? PurchaseApprovalStatus.WAITING : PurchaseApprovalStatus.READY;
         List<PurchasePointChoice> points = List.of(sheet.points(PurchasePointsMode.ALL), sheet.points(PurchasePointsMode.NONE));
         return new PurchaseApprovalView(offerId, revision, expiry(), sheet.title(), sheet.options(), sheet.quantity(), sheet.orderTotalKrw(),
             sheet.usablePointsKrw(), points, sheet.cards().stream().map(card -> new PurchaseCardChoice(card.id(), card.label())).toList(),

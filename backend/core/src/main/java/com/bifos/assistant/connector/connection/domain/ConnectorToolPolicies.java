@@ -141,10 +141,12 @@ public final class ConnectorToolPolicies {
      * <p>대화 허락은 승인을 받아 실행하고 밖으로 나가지 않으며 {@code conversation_grant} 를 참으로 선언한 도구에만 줄 수
      * 있다(ADR-20261012 / conversation-grant). 그 칸을 내지 않는 옛 대시보드 plugin 이나 선언하지 않은 도구는 닫힌 것으로 읽는다.
      * plugin 이 같은 조건을 먼저 검사하고, 여기서 밖으로 나가는 도구를 한 번 더 거른다.
+     *
+     * <p>비밀 인자 선언을 읽을 수 없으면 무엇을 가릴지 모르므로 빈 값이다(ADR-20261225 / plugin-secret-arguments).
      */
     public static Optional<ToolPolicy> policy(ConnectorTool tool) {
         ToolApproval approval = ToolApproval.fromWord(tool.approval());
-        if (approval == null) {
+        if (approval == null || tool.secretArguments() == null) {
             return Optional.empty();
         }
         for (ToolRisk risk : ToolRisk.values()) {
@@ -174,7 +176,8 @@ public final class ConnectorToolPolicies {
             conversationGrantable,
             tool.attendedOnly(),
             tool.paymentContext(),
-            required && tool.replacesPending());
+            required && tool.replacesPending(),
+            Set.copyOf(tool.secretArguments()));
     }
 
 

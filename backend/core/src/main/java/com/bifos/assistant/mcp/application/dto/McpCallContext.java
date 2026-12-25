@@ -28,13 +28,19 @@ import tools.jackson.databind.node.ObjectNode;
  * @param rootSessionId 호출한 session 의 {@code parent_session_id} 사슬에서 처음 session
  * @param sessionId 그 호출의 session
  * @param toolCallId 그 도구 호출의 id. Hermes 가 다시 보내도 같다
+ * @param contextLosses 플러그인이 센, 그 session 의 모델이 앞에서 받은 글을 잃었을 수 있는 횟수. 대화가 요약되거나 화면 읽기의 결과가 닿지 못했을 때 오른다. 서명에 들지 않아 권한 판정에 쓰지 않는다. 없거나 모양이 틀리면 null 이다
  */
 @Slf4j
-public record McpCallContext(String rootSessionId, String sessionId, String toolCallId) {
+public record McpCallContext(String rootSessionId, String sessionId, String toolCallId, Long contextLosses) {
+
+    public McpCallContext(String rootSessionId, String sessionId, String toolCallId) {
+        this(rootSessionId, sessionId, toolCallId, null);
+    }
 
 
     /** 도구 인자 안에서 이 값이 놓이는 키다. */
     public static final String FIELD = "_fos_ctx";
+
 
     /**
      * profile 플러그인이 모든 도구 인자에 덮어쓴 {@code _fos_ctx} 를 뗀 복사본을 만든다.
@@ -92,7 +98,13 @@ public record McpCallContext(String rootSessionId, String sessionId, String tool
         if (!MessageDigest.isEqual(expected, HexFormat.of().parseHex(signature))) {
             throw reject(toolName, "sig 가 맞지 않는다");
         }
-        return new McpCallContext(rootSessionId, sessionId, toolCallId);
+        return new McpCallContext(rootSessionId, sessionId, toolCallId, contextLosses(fosCtx.get("context_losses")));
+    }
+
+
+    /** 없거나 0 이상의 정수가 아니면 모르는 것으로 본다. 안내에만 쓰는 값이라 호출을 거절하지 않는다. */
+    private static Long contextLosses(JsonNode value) {
+        return value != null && value.isIntegralNumber() && value.canConvertToLong() && value.longValue() >= 0 ? value.longValue() : null;
     }
 
 

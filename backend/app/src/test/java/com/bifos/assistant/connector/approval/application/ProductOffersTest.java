@@ -1,5 +1,10 @@
 package com.bifos.assistant.connector.approval.application;
 
+import static org.mockito.Mockito.times;
+import org.springframework.beans.factory.annotation.Autowired;
+import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
+import com.bifos.assistant.browser.lock.application.BrowserQueuedApprovals;
+import com.bifos.assistant.shared.contract.common.PurchaseApprovalStatus;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -63,6 +68,9 @@ import tools.jackson.databind.node.ObjectNode;
  * 카드 원문은 공유 사례 표의 첫 줄이고, 주문서 준비 응답은 주문서 사례 표의 첫 줄이다.
  */
 class ProductOffersTest extends ProductOfferTestBase {
+    @Autowired
+    BrowserQueuedApprovals queued;
+
 
     @Test
     @DisplayName("카드 도구 호출은 플러그인 원문으로 30분짜리 열린 카드를 만들고 같은 호출이 다시 와도 카드는 하나다")
@@ -722,6 +730,133 @@ class ProductOffersTest extends ProductOfferTestBase {
         }).when(hermes).executeApproved(anyString(), anyString(), anyString(), any());
         assertUnknownPayment(approveAndWait(ready));
         assertThat(paymentContexts.of(caller, manifest)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("다른 구매가 제출 중일 때 승인하면 카드가 기다리는 상태로 바뀌고, 그 제출이 끝나면 사람이 다시 누르지 않아도 한 번 결제한다")
+    void paysAfterOtherSubmissionEnds() throws Exception {
+        var ready = prepareFinalPurchase();
+        waitForPaymentAuthentication();
+        Long other = otherPurchaseSubmitting();
+        scheduler.capture();
+
+        var waiting = offers.decidePurchase(user, ready.offerId(), approve(ready.purchaseApproval()));
+        assertThat(waiting.actionId()).as("기다리는 동안에는 승인도 적지 않는다").isNull();
+        assertThat(waiting.purchaseApproval().status()).isEqualTo(PurchaseApprovalStatus.WAITING);
+        lookForSubmissionTurn();
+        verify(hermes, never()).executeApproved(anyString(), anyString(), anyString(), any());
+
+        otherPurchaseEnded(other);
+        lookForSubmissionTurn();
+        verify(hermes).executeApproved(anyString(), anyString(), anyString(), any());
+        assertThat(onlyCard().actionId()).isNotNull();
+        assertThat(onlyCard().purchaseApproval().status()).isNotEqualTo(PurchaseApprovalStatus.WAITING);
+    }
+
+
+    @Test
+    @DisplayName("기다리는 카드에서 같은 승인을 다시 보내면 기다리는 카드를 그대로 주고, 다른 조건의 승인과 직접 결제는 거절하며, 처음 승인한 조건으로만 결제한다")
+    void refusesOtherApprovalWhileWaiting() throws Exception {
+        var ready = prepareFinalPurchase();
+        waitForPaymentAuthentication();
+        Long other = otherPurchaseSubmitting();
+        scheduler.capture();
+        var first = approve(ready.purchaseApproval());
+        offers.decidePurchase(user, ready.offerId(), first);
+
+        assertThat(offers.decidePurchase(user, ready.offerId(), first).purchaseApproval().status()).isEqualTo(PurchaseApprovalStatus.WAITING);
+        var changed = new PurchaseApprovalDecision(first.revision(), first.decision(), first.pointsMode(), UUID.randomUUID());
+        var manual = new PurchaseApprovalDecision(first.revision(), PurchaseApprovalDecision.Decision.MANUAL, null, null);
+        for (var refused : List.of(changed, manual)) {
+            assertThatThrownBy(() -> offers.decidePurchase(user, ready.offerId(), refused)).isInstanceOfSatisfying(ApiException.class,
+                ex -> assertThat(ex.code()).isEqualTo(ErrorCode.PRODUCT_OFFER_NOT_OPEN));
+        }
+
+        otherPurchaseEnded(other);
+        lookForSubmissionTurn();
+        verify(hermes, times(1)).executeApproved(anyString(), anyString(), anyString(), any());
+    }
+
+
+    @Test
+    @DisplayName("다른 구매를 기다리는 카드에서 그만두기를 누르면, 앞선 제출이 끝나도 결제하지 않는다")
+    void stopWhileWaitingNeverPays() throws Exception {
+        var ready = prepareFinalPurchase();
+        Long other = otherPurchaseSubmitting();
+        scheduler.capture();
+        offers.decidePurchase(user, ready.offerId(), approve(ready.purchaseApproval()));
+
+        offers.decidePurchase(user, ready.offerId(),
+            new PurchaseApprovalDecision(ready.purchaseApproval().revision(), PurchaseApprovalDecision.Decision.STOP, null, null));
+        otherPurchaseEnded(other);
+        lookForSubmissionTurn();
+
+        verify(hermes, never()).executeApproved(anyString(), anyString(), anyString(), any());
+        assertThat(onlyCard().purchaseApproval().status()).isEqualTo(PurchaseApprovalStatus.FINISHED);
+    }
+
+
+    @Test
+    @DisplayName("기다린 승인의 차례가 났는데 같은 카드의 앞일이 아직 브라우저를 쥐고 있으면, 기다림을 잃지 않고 앞일이 끝난 뒤 한 번 결제한다")
+    void retriesWhenSameCardIsStillRunning() throws Exception {
+        var ready = prepareFinalPurchase();
+        waitForPaymentAuthentication();
+        Long other = otherPurchaseSubmitting();
+        scheduler.capture();
+        offers.decidePurchase(user, ready.offerId(), approve(ready.purchaseApproval()));
+        String key = BrowserTurnKeys.offer(ready.offerId());
+        var release = new CountDownLatch(1);
+        queued.enter(user.id(), key, () -> {
+            queued.handOff(user.id(), key, "still-running", () -> {
+                try {
+                    release.await(20, TimeUnit.SECONDS);
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                }
+            });
+            return true;
+        }, () -> {
+        });
+
+        otherPurchaseEnded(other);
+        scheduler.drain().forEach(Runnable::run);
+        // 예약 시각은 쌓이므로 처음 확인과 그 뒤의 다음 확인까지 둘이 된다
+        for (int i = 0; i < 200 && scheduler.startTimes().size() < 2; i++) {
+            Thread.sleep(50);
+        }
+        assertThat(scheduler.startTimes()).as("다음 확인이 남아 있다").hasSize(2);
+        assertThat(onlyCard().purchaseApproval().status()).isEqualTo(PurchaseApprovalStatus.WAITING);
+        verify(hermes, never()).executeApproved(anyString(), anyString(), anyString(), any());
+
+        release.countDown();
+        background.awaitIdle(Duration.ofSeconds(20));
+        lookForSubmissionTurn();
+        verify(hermes, times(1)).executeApproved(anyString(), anyString(), anyString(), any());
+        assertThat(scheduler.drain()).as("결제한 뒤에는 남은 확인이 없다").isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("승인한 결제가 다른 구매를 5분 기다려도 차례가 나지 않으면 결제하지 않고 승인 전 카드로 두며, 사람이 다시 누르면 그때 한 번 결제한다")
+    void approvalGivesUpAfterFiveMinutes() throws Exception {
+        clock.set(now);
+        var ready = prepareFinalPurchase();
+        waitForPaymentAuthentication();
+        Long other = otherPurchaseSubmitting();
+        scheduler.capture();
+
+        offers.decidePurchase(user, ready.offerId(), approve(ready.purchaseApproval()));
+        clock.advance(Duration.ofMinutes(5));
+        lookForSubmissionTurn();
+        assertThat(onlyCard().actionId()).as("승인을 적지 않는다").isNull();
+        assertThat(onlyCard().purchaseApproval().status()).isEqualTo(PurchaseApprovalStatus.READY);
+        verify(hermes, never()).executeApproved(anyString(), anyString(), anyString(), any());
+
+        otherPurchaseEnded(other);
+        offers.decidePurchase(user, ready.offerId(), approve(onlyCard().purchaseApproval()));
+        background.awaitIdle(Duration.ofSeconds(20));
+        verify(hermes).executeApproved(anyString(), anyString(), anyString(), any());
     }
 
 

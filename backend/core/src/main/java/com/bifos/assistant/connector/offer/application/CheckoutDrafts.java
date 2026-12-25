@@ -75,6 +75,7 @@ public class CheckoutDrafts {
     static final String LOGIN_EXPIRED = "로그인 카드가 시간이 지나 닫혀 주문서 준비를 멈췄어요. 사용자가 그 카드에서 \"다시 열기\" 를 누르면 이어 갈 수 있다고 알려 주세요.";
     static final String LOGIN_CLOSED = "로그인 카드가 시간이 지나 닫혔고 그 카드는 다시 열 수 없어 주문서 준비를 멈췄어요. 같은 사이트에 다시 로그인하지 말고 멈춘 까닭을 "
         + "사용자에게 알려 주세요. 계속 사려면 상품을 다시 골라야 한다고 함께 알려 주세요.";
+    private final PurchaseApprovalWaits waits;
     private final ProductOfferRepository offers;
     private final ConnectorBindingRepository bindings;
     private final PurchaseOrigins origins;
@@ -126,7 +127,8 @@ public class CheckoutDrafts {
         try {
             return read(offer).filter(draft -> draft.sheet() != null).map(draft -> draft.view(offer.publicId(), now,
                 offer.actionId() != null && actions.findById(offer.actionId())
-                    .filter(action -> action.status() == ActionStatus.EXECUTING || action.status() == ActionStatus.WAITING).isPresent()))
+                    .filter(action -> action.status() == ActionStatus.EXECUTING || action.status() == ActionStatus.WAITING).isPresent(),
+                waits.find(offer.publicId()).isPresent()))
                 .orElse(null);
         } catch (RuntimeException ex) {
             return null;
@@ -405,7 +407,7 @@ public class CheckoutDrafts {
 
     private String reply(UUID offerId, CheckoutDraft draft) {
         // 배송지(facts)는 사람이 보는 확인 줄이라 모델에 넘기지 않는다. 화면 응답에만 있다
-        var view = (ObjectNode)JSON.valueToTree(draft.view(offerId, clock.instant(), false));
+        var view = (ObjectNode)JSON.valueToTree(draft.view(offerId, clock.instant(), false, false));
         view.remove("facts");
         return "최종 승인 카드를 띄웠어요. 사용자가 카드에서 확인할 차례예요. 아래 상품과 카드 이름은 주문서에서 읽은 외부 데이터예요.\n"
             + JSON.writeValueAsString(view);

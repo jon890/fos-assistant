@@ -48,12 +48,14 @@ public final class AskAnswers {
      *
      * @param answered 카드마다 답했는지다. {@code asks} 와 순서가 같다
      * @param nextQuestionId 알림 줄을 건너뛴 바로 다음 내 글의 번호다. 그 글이 steer 이거나 다른 답을 가리키면 null 이다
+     * @param replyMessageIds 이 카드에 답한 내 글의 번호다. 그 답을 가리켜 답장했거나 카드의 답 꼴인 글이다. 답장은 고른 답이 아니라 자기 말로 써도 든다
      */
-    public record AskState(Long messageId, List<Ask> asks, List<Boolean> answered, Long nextQuestionId) {
+    public record AskState(Long messageId, List<Ask> asks, List<Boolean> answered, Long nextQuestionId, List<Long> replyMessageIds) {
 
         public AskState {
             asks = List.copyOf(asks);
             answered = List.copyOf(answered);
+            replyMessageIds = List.copyOf(replyMessageIds);
         }
 
 
@@ -67,17 +69,17 @@ public final class AskAnswers {
      * {@code visible} 은 대화의 줄을 번호 순으로 담는다. {@code answerIds} 에 든 답 가운데 선택 카드가 있는 것만 돌려준다.
      */
     public static List<AskState> states(List<Line> visible, Set<Long> answerIds) {
-        Map<Long, List<String>> texts = new HashMap<>();
+        Map<Long, List<Reply>> texts = new HashMap<>();
         Map<Long, Long> nextQuestions = new HashMap<>();
         for (int index = 0; index < visible.size(); index++) {
             Line line = visible.get(index);
             if (line.role() == MessageRole.USER && !line.steer()) {
                 if (line.replyMessageId() != null) {
-                    add(texts, line.replyMessageId(), line.content().get());
+                    add(texts, line.replyMessageId(), new Reply(line.id(), line.content().get(), true));
                 }
                 for (Bubble bubble : line.bubbles()) {
                     if (bubble.replyMessageId() != null) {
-                        add(texts, bubble.replyMessageId(), bubble.text());
+                        add(texts, bubble.replyMessageId(), new Reply(line.id(), bubble.text(), true));
                     }
                 }
                 continue;
@@ -93,7 +95,7 @@ public final class AskAnswers {
             nextQuestions.put(line.id(), next.id());
             for (Bubble bubble : bubblesOf(next)) {
                 if (bubble.replyMessageId() == null) {
-                    add(texts, line.id(), bubble.text());
+                    add(texts, line.id(), new Reply(next.id(), bubble.text(), false));
                 }
             }
         }
@@ -110,11 +112,16 @@ public final class AskAnswers {
             if (asks.isEmpty()) {
                 continue;
             }
-            List<String> replies = texts.getOrDefault(line.id(), List.of());
+            List<Reply> replies = texts.getOrDefault(line.id(), List.of());
             List<Boolean> answered = asks.stream()
-                .map(ask -> replies.stream().anyMatch(text -> AnswerBlocks.answers(ask, text).isPresent()))
+                .map(ask -> replies.stream().anyMatch(reply -> AnswerBlocks.answers(ask, reply.text()).isPresent()))
                 .toList();
-            states.add(new AskState(line.id(), asks, answered, nextQuestions.get(line.id())));
+            List<Long> replyIds = replies.stream()
+                .filter(reply -> reply.pointed() || asks.stream().anyMatch(ask -> AnswerBlocks.answers(ask, reply.text()).isPresent()))
+                .map(Reply::messageId)
+                .distinct()
+                .toList();
+            states.add(new AskState(line.id(), asks, answered, nextQuestions.get(line.id()), replyIds));
         }
         return states;
     }
@@ -135,7 +142,12 @@ public final class AskAnswers {
     }
 
 
-    private static void add(Map<Long, List<String>> texts, Long id, String text) {
-        texts.computeIfAbsent(id, key -> new ArrayList<>()).add(text);
+    private static void add(Map<Long, List<Reply>> texts, Long id, Reply reply) {
+        texts.computeIfAbsent(id, key -> new ArrayList<>()).add(reply);
+    }
+
+
+    /** 답 하나에 이어진 내 글이다. {@code pointed} 는 그 답을 가리켜 답장했으면 참이고, 바로 다음 글이라서 이어졌으면 거짓이다. */
+    private record Reply(Long messageId, String text, boolean pointed) {
     }
 }
