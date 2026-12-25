@@ -286,6 +286,13 @@ test("시작하기를 누르면 기본 대화로 옮겨 내 말풍선에 목표 
   expect(
     await page.evaluate(() => sessionStorage.getItem("use-case-prompt")),
   ).toBeNull();
+  // 실행을 남기고 끝내면 늦게 도착한 실행을 다음 테스트의 `holdNextRun` 이 대신 붙잡는다. 답까지 받고 끝낸다.
+  await expect(page.getByTestId("assistant-message")).toHaveCount(1, {
+    timeout: 30_000,
+  });
+  await expect(
+    page.getByTestId("composer-shell").getByRole("button", { name: "중지" }),
+  ).toHaveCount(0, { timeout: 30_000 });
 });
 
 test("답이 도는 중에 시작하기를 누르면 목표 글과 단계가 대기 말풍선으로 들어가고 답이 끝나면 보낸 말풍선이 된다", async ({

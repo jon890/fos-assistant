@@ -513,9 +513,8 @@ class McpBrowserTabToolsTest {
 
 
     @ParameterizedTest
-    @CsvSource({"TASK_SUGGEST, 먼저 살펴보기에서는 쓸 수 없는 도구", "WATCH, 먼저 살펴보기에서는 쓸 수 없는 도구",
-        "MEMORY_ORGANIZE, 하루 정리는 바깥 서비스를 읽기만 한다"})
-    @DisplayName("비서 제안과 지켜보기, 전체 하루 정리 실행은 브라우저 화면을 열고 읽을 수 있고, 로그인 카드를 부탁하는 browser_login_needed 는 거절한다")
+    @CsvSource({"TASK_SUGGEST, 먼저 살펴보기에서는 쓸 수 없는 도구", "WATCH, 먼저 살펴보기에서는 쓸 수 없는 도구", "MEMORY_ORGANIZE, 하루 정리는 바깥 서비스를 읽기만 한다"})
+    @DisplayName("비서 제안, 지켜보기, 전체 하루 정리 실행은 브라우저 화면을 열고 읽을 수 있고, 로그인 카드를 부탁하는 browser_login_needed 는 거절한다")
     void quietRunReadsBrowserButRefusesLoginCard(CheckTrigger trigger, String refusal) throws Exception {
         browsers.create(dad.id());
         control.setUser(current(dad), true);
