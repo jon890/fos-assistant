@@ -204,6 +204,22 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
     List<Long> findPaymentRootIdsOnTabs(@Param("userId") Long userId, @Param("tabs") Collection<String> tabs);
 
 
+    /**
+     * 그 실행들이 구매 일을 시작한 뒤 화면 조작으로 넘긴 주문서 카드다. 번호 순이다. 같은 종류의 다른 넘기기(게시, 전송 앞의 멈춤)는 결제 묶음이 없어 빠진다. 일을 시작한 실행이 하위
+     * 작업이면 같은 하위 작업이 넘긴 것만 읽어, 한 답이 함께 맡긴 다른 구매의 주문서와 섞이지 않게 한다.
+     */
+    @Query("""
+            select a from ConnectorAction a
+            where a.originExecutionId in :executionIds and a.handoff.need = HUMAN_STEP and a.paymentRootId is not null
+              and a.handoff.at >= :since
+              and exists (select e.id from AgentExecution e, AgentExecution o
+                where e.id = a.originExecutionId and o.id = :startedBy and (o.subtaskId is null or e.subtaskId = o.subtaskId))
+            order by a.id
+            """)
+    List<ConnectorAction> findHandedSheets(@Param("executionIds") Collection<Long> executionIds, @Param("startedBy") Long startedBy,
+        @Param("since") Instant since);
+
+
     /** 결제 묶음에 든 줄을 번호 순으로 읽는다. 승인값을 모으고 지금 넘기기를 찾는 데 쓴다. */
     List<ConnectorAction> findByPaymentRootIdOrderByIdAsc(Long paymentRootId);
 
