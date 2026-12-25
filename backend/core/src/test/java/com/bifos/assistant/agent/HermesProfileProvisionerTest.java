@@ -543,4 +543,11 @@ class HermesProfileProvisionerTest {
             .isEqualTo(ErrorCode.HERMES_PROFILE_EXISTS);
         assertThat(dashboard.deletedProfiles()).isEmpty();
     }
+
+
+    @Test
+    @DisplayName("발급한 토큰을 문자열로 바꿔도 번호만 보이고 원문은 나오지 않는다")
+    void issuedTokenHidesRawTokenInText() {
+        assertThat(new IssuedProfileToken(7L, "raw-value").toString()).contains("7").doesNotContain("raw-value");
+    }
 }

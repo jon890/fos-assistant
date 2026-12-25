@@ -21,13 +21,15 @@ public interface ConnectorActionCounts extends Repository<ConnectorAction, Long>
 
 
     /**
-     * 그 시각부터 거절한 호출 수다. 까닭, 플러그인 id, 도구 이름, 수 차례다. 원래 이름을 확인하지 못한 줄은 등록 이름으로 센다. 모든 그룹을 합치고 평가 전용
+     * 그 시각부터 거절한 호출 수를 까닭, 플러그인, 도구마다 센다. 원래 이름을 확인하지 못한 줄은 등록 이름으로 센다. 모든 그룹을 합치고 평가 전용
      * 사용자의 줄은 뺀다.
      */
     @Query("""
-            select a.denyReason, a.connectorId, coalesce(a.toolName, a.hermesTool), count(a) from ConnectorAction a, AppUser u
+            select new com.bifos.assistant.connector.action.infra.ToolDenialRow(
+                a.denyReason, a.connectorId, coalesce(a.toolName, a.hermesTool), count(a))
+              from ConnectorAction a, AppUser u
              where a.userId = u.id and u.evaluation = false and a.denyReason is not null and a.createdAt >= :since
              group by a.denyReason, a.connectorId, coalesce(a.toolName, a.hermesTool)
             """)
-    List<Object[]> denialsSince(@Param("since") Instant since);
+    List<ToolDenialRow> denialsSince(@Param("since") Instant since);
 }

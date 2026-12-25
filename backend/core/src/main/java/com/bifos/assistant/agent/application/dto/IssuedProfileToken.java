@@ -7,4 +7,10 @@ package com.bifos.assistant.agent.application.dto;
  * @param rawToken 토큰 원문. 이때 한 번만 나오고 로그에 남기지 않는다
  */
 public record IssuedProfileToken(Long tokenId, String rawToken) {
+
+    /** 토큰 원문이 로그나 예외 글에 섞이지 않게 뺀다. */
+    @Override
+    public String toString() {
+        return "IssuedProfileToken[tokenId=" + tokenId + "]";
+    }
 }
