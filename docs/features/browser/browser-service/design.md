@@ -286,7 +286,7 @@ Control Plane 은 쓰려는 동작의 목록을 상수 하나(`browser.service`)
 | `tab_in_use` | 409 | 기존 `UNKNOWN_TAB` 변환을 거쳐 도구 상태는 `page_changed`, 안내는 "다른 작업이 사용 중일 수 있다" 를 유지한다 |
 | `page_changed` | 409 | 고른 창이 닫혔거나 달라졌거나 접근할 수 없게 됐다. 기존 `page_changed` 와 다시 읽기 안내 |
 | `page_unreachable` | 502 | 기존 `page_unreachable` |
-| `page_waiting` | 504 | 앞 화면이 보낸 이동이 아직 응답을 기다려 아무것도 하지 못했다. 읽기, 사진, 주소로 가기의 도구 상태는 `page_waiting` 이고, 다시 제출하지 말고 다시 읽어 응답이 왔는지 확인하라고 안내한다. 문서 한 건은 `failed` |
+| `page_waiting` | 504 | 앞 화면이 보낸 이동이 아직 응답을 기다려 아무것도 하지 못했다. 예외로 주소로 가기는 요청을 보낸 뒤 앞 화면의 제출 때문에 끊지 않고 남긴 때에도 이 값으로 답하므로, 그 주소가 나중에 열릴 수 있다. 읽기, 사진, 주소로 가기의 도구 상태는 `page_waiting` 이고, 다시 제출하지 말고 다시 읽어 응답이 왔는지 확인하라고 안내한다. 문서 한 건은 `failed` |
 | `dialog_open` | 409 | 사이트가 띄운 창이 답을 기다린다. 도구 상태도 `dialog_open` 이고 창의 종류와 글, 사람에게 넘기는 방법을 돌려준다([사이트가 띄운 창](#사이트가-띄운-창)) |
 | `tab_crashed` | 409 | 기존 `tab_crashed` 와 반복 종료 기록. 서명된 실패의 `tabId` 로 `screen.recover` 를 부른다. 서비스는 그 탭이 여전히 죽어 있을 때만 기존 복구 규칙을 적용한다 |
 | `secret_visible` | 409 | 기존 `secret_visible`. 사진을 돌려주지 않는다 |
