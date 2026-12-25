@@ -117,4 +117,10 @@ public record LoginJudgeAsk(Long userId, Long originExecutionId, boolean child, 
     public String toString() {
         return "LoginJudgeAsk[userId=" + userId + ", originExecutionId=" + originExecutionId + ", question=" + question + ", site=" + site + "]";
     }
+
+
+    /** 로그인 방법을 묻는가. 카드는 사이트의 로그인 화면에서 값을 내기 전에만 방법을 보인다. 간편 로그인을 따라가는 중이거나 값을 낸 뒤면 묻지 않는다. */
+    public boolean waysAsked() {
+        return providerSite == null && pressedProvider == null && !providerReturned && !submitted;
+    }
 }

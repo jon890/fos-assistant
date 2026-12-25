@@ -104,6 +104,19 @@ class LoginJudgeTest {
     }
 
 
+    @Test
+    @DisplayName("로그인 방법과 앱에 넣을 코드, QR 은 사이트의 로그인 화면에서 값을 내기 전에만 묻고, 간편 로그인을 따라가는 중이거나 값을 낸 뒤에는 묻지 않는다")
+    void asksWaysOnlyBeforeSubmitOnSite() {
+        LoginJudgeAsk submitted = new LoginJudgeAsk(7L, 11L, false, JudgeQuestion.AFTER_SUBMIT, "example.com", null, null, true, null, List.of());
+        LoginJudgeAsk provider = new LoginJudgeAsk(7L, 11L, false, JudgeQuestion.FIRST, "example.com", "idp.example", null, false, null, List.of());
+
+        assertThat(LoginJudge.instructions(first(null))).contains("\"ways\": []", "- `ways`:", "- `appCode`:", "- `qr`:").doesNotContain("{{");
+        assertThat(List.of(submitted, provider, first(null).withPressedProvider(new LoginMethod.Option("모모", "모모로 계속")),
+            first(null).withProviderReturned(true))).map(LoginJudge::instructions)
+                .allSatisfy(text -> assertThat(text).doesNotContain("ways", "appCode", "whyEasy", "{{").contains("- `captcha`:"));
+    }
+
+
     private static LoginJudgeAsk first(String remembered) {
         return new LoginJudgeAsk(7L, 11L, false, JudgeQuestion.FIRST, "example.com", null, null, false, remembered, List.of());
     }

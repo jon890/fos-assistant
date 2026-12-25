@@ -56,6 +56,8 @@ public class LoginJudge {
     private static final Pattern SECTION = Pattern.compile("\\{\\{([#/])(\\w+)}}");
     /** 오류 페이지인지 묻는 지시문 구간의 이름이다. 입력의 맥락 칸은 아니다. */
     private static final String PAGE_ERROR_ASKED = "pageErrorAsked";
+    /** 로그인 방법과 앱에 넣을 코드, QR 도 묻는 구간의 이름이다. */
+    private static final String WAYS_ASKED = "waysAsked";
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String OPEN = "<external-data>";
     private static final String CLOSE = "</external-data>";
@@ -173,11 +175,17 @@ public class LoginJudge {
      *
      * <p>오류 페이지인지({@code pageError})는 비서의 로그인 알림에서만 묻는다. 카드와 다시 로그인의 판단에 넣으면 끝난 로그인을 오류 페이지로 답하거나, 저장한 로그인으로
      * 이어 갈 로그인 링크를 고르지 않을 수 있다.
+     *
+     * <p>로그인 방법({@code ways})과 앱에 넣을 코드, QR 은 카드가 쓰는 화면에서만 묻는다({@link LoginJudgeAsk#waysAsked}). 쓰지 않는 화면에서도 물으면 모델이 다른
+     * 서비스의 로그인 화면에 방법을 적을지 오래 따져 판단이 늦어진다.
      */
     static String instructions(LoginJudgeAsk ask) {
         Set<String> given = new HashSet<>(JSON.valueToTree(Context.of(ask)).propertyNames());
         if (ask.pageErrorAsked()) {
             given.add(PAGE_ERROR_ASKED);
+        }
+        if (ask.waysAsked()) {
+            given.add(WAYS_ASKED);
         }
         List<String> kept = new ArrayList<>();
         boolean keep = true;
