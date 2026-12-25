@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import {
+  onPhone,
   savingText,
   storedUnusedText,
   withRo,
@@ -13,7 +14,8 @@ import {
   type LoginField,
   type LoginProvider,
 } from "@/lib/handoff-login";
-import { ApprovalPanel } from "./approval-panel";
+import { wayName } from "@/lib/handoff-login-ways";
+import { ApprovalPanel, clock } from "./approval-panel";
 import {
   BRAND_BUTTON,
   Divider,
@@ -28,6 +30,7 @@ import {
   RememberedMethod,
 } from "./login-provider-parts";
 import { isOneTimeOnly, StepFoot, StepHead, stepQuestion } from "./login-steps";
+import { PhonePanel, WayList } from "./login-ways";
 import type { useLoginCard } from "./use-login-card";
 
 /** 단계 안내 글이다. 다른 사이트라 넣지 않은 값, 틀린 값, 다시 넣어 달라는 안내, 로그인 화면이 아니라는 안내만 칸 위에 둔다. 다른 단계의 안내는 머리 띠가 보인다. */
@@ -69,6 +72,7 @@ export function LoginForm({
   const fields = remembered ? [] : (state?.fields ?? []);
   const options = remembered ? [] : (state?.providers ?? []);
   const provider = state?.provider ?? null;
+  const back = state?.ways?.back ?? null;
   const codeRequests = remembered ? [] : (state?.codeRequests ?? []);
   const oneTimeOnly = isOneTimeOnly(fields);
   // 카드의 칸으로 할 수 없는 화면이다(서버의 `screen` 이 `primary`). 사람이 원격 화면에서 직접 하도록 큰 단추로 보인다.
@@ -96,6 +100,7 @@ export function LoginForm({
     >
       <FormNotice text={text} />
       {state?.step === "JUDGING" ? <JudgingLine /> : null}
+      <WayStep login={login} />
       {/* 실제 도메인을 확인하라는 줄이 동의와 계정 단추보다 먼저 보여야 한다 */}
       {provider ? <ProviderHead provider={provider} /> : null}
       <ProviderPick
@@ -164,7 +169,8 @@ export function LoginForm({
       <MainButtons
         cannot={wideScreen}
         finish={
-          (settled && !(approval && expired)) ||
+          // 앱에 옮긴 코드와 QR 은 서버가 끝을 알아채므로 마쳤다는 단추를 두지 않는다
+          (settled && !(approval && (expired || onPhone(approval)))) ||
           state?.step === "NOT_LOGIN" ||
           (state?.step === "UNKNOWN" && cannot)
         }
@@ -192,6 +198,7 @@ export function LoginForm({
         onFinished={onFinished}
         onScreen={onScreen}
         onStop={onStop}
+        onBack={back ? () => login.chooseWay(back) : undefined}
       />
     </form>
   );
@@ -208,6 +215,29 @@ export function submitLabel(
   if (oneTimeOnly) return "확인";
   if (provider || !siteName) return "로그인";
   return `${withRo(siteName)} 로그인`;
+}
+
+/** 로그인 방법이 둘 이상인 화면의 방법 고르기다. 간편 로그인은 지금의 선택지와 같은 길로 고른다. */
+function WayStep({ login }: { login: ReturnType<typeof useLoginCard> }) {
+  const { state, sending } = login;
+  if (state?.step !== "METHOD" || !state.ways) return null;
+  return (
+    <WayList
+      ways={state.ways}
+      busy={sending}
+      onChoose={(way) => {
+        const name = wayName(way);
+        if (way.kind === "provider")
+          login.chooseProvider({
+            id: way.id,
+            name,
+            label: name,
+            site: way.site,
+          });
+        else login.chooseWay(way.id);
+      }}
+    />
+  );
 }
 
 /** 서버가 로그인 화면을 읽는 동안의 도는 표시다. */
@@ -311,6 +341,7 @@ function FormFoot({
   onFinished,
   onScreen,
   onStop,
+  onBack,
 }: {
   cannot: boolean;
   reenter: boolean;
@@ -318,6 +349,8 @@ function FormFoot({
   onFinished: () => void;
   onScreen: () => void;
   onStop: () => void;
+  /** 방법 목록으로 돌아갈 수 있을 때만 있다 */
+  onBack?: () => void;
 }) {
   return (
     <>
@@ -327,6 +360,7 @@ function FormFoot({
           <FootLink onClick={onFinished}>저장 안 함</FootLink>
         ) : (
           <>
+            {onBack ? <FootLink onClick={onBack}>다른 방법</FootLink> : null}
             {cannot ? (
               <span />
             ) : (
@@ -348,6 +382,19 @@ function FormFoot({
  */
 function HumanStep({ login }: { login: ReturnType<typeof useLoginCard> }) {
   const { state, approval, expired, sending } = login;
+  const refresh = approval?.refresh;
+  if (approval && refresh)
+    return (
+      <PhonePanel
+        approval={approval}
+        remaining={
+          login.remainingSeconds === null ? null : clock(login.remainingSeconds)
+        }
+        expired={expired}
+        busy={sending}
+        onRefresh={() => login.chooseWay(refresh)}
+      />
+    );
   if (approval)
     return (
       <ApprovalPanel

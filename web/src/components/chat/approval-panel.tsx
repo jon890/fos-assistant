@@ -6,7 +6,7 @@ import type { LoginApproval } from "@/lib/handoff-login";
 import { BRAND_BUTTON, LARGE_OUTLINE } from "./login-card-parts";
 
 /** 초를 `m:ss` 로 적는다. */
-function clock(seconds: number) {
+export function clock(seconds: number) {
   const minutes = Math.floor(seconds / 60);
   return `${minutes}:${String(seconds % 60).padStart(2, "0")}`;
 }

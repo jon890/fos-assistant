@@ -68,9 +68,15 @@ export async function cardWithLogin(
   // 사람이 할 것이 정해진 단계로 열리면 카드가 저절로 펼쳐진다
   const waiting =
     "step" in first &&
-    ["HUMAN", "CODE", "QUESTION", "CAPTCHA", "CONSENT", "ACCOUNT"].includes(
-      first.step as string,
-    );
+    [
+      "METHOD",
+      "HUMAN",
+      "CODE",
+      "QUESTION",
+      "CAPTCHA",
+      "CONSENT",
+      "ACCOUNT",
+    ].includes(first.step as string);
   if (waiting) {
     await expect(card).toHaveAttribute("data-expanded", "true");
     return { card, posts, closes };

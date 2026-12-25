@@ -398,15 +398,20 @@ function useRememberedMethod(
 function useApprovalClock(state: LoginCardState | null) {
   const [deadline, setDeadline] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const code = useRef<string | null>(null);
   // 사람이 보낸 요청(넣기, 단추, 다시 요청)의 응답은 새 승인 기다림이라 남은 시간을 못 찾으면 앞의 끝 시각을 버린다
   const update = useCallback((next: LoginCardState, fresh: boolean) => {
     const remaining = next.approval?.remaining ?? null;
+    // 화면의 코드가 바뀌었으면 앞의 남은 시간은 옛 코드의 것이다
+    const nextCode = next.approval?.code ?? null;
+    const renewed = nextCode !== null && nextCode !== code.current;
+    code.current = nextCode;
     if (!next.approval || next.step !== "HUMAN") setDeadline(null);
     else if (remaining !== null) {
       const at = Date.now();
       setNow(at);
       setDeadline(at + remaining * 1000);
-    } else if (fresh) setDeadline(null);
+    } else if (fresh || renewed) setDeadline(null);
   }, []);
   const approval = state?.step === "HUMAN" ? (state.approval ?? null) : null;
   useEffect(() => {
@@ -472,6 +477,8 @@ function useApprovalRequests(
           ? { working: "credentials", providerName: null }
           : null,
       ),
+    // 방법 고르기, "다른 방법", "새 코드 받기" 다. 사이트에 값을 내지 않으므로 카드를 접지 않는다
+    chooseWay: (id: string) => void send("method", { id }, null),
     chooseProvider: (option: LoginChoice) =>
       void send(
         "method",

@@ -4,6 +4,7 @@ import {
   LOGIN_STEPS,
   loginCardText,
   loginErrorMessage,
+  onPhone,
   pressedWorking,
   rejectedText,
   safeLoginCardState,
@@ -17,6 +18,7 @@ import {
   workingText,
   type LoginCardState,
 } from "../../src/lib/handoff-login.ts";
+import { wayName } from "../../src/lib/handoff-login-ways.ts";
 
 const STATE: LoginCardState = {
   site: "naver.com",
@@ -45,6 +47,7 @@ const STATE: LoginCardState = {
   valueSaving: null,
   humanMethod: null,
   humanTitle: null,
+  ways: null,
   choices: [],
 };
 
@@ -63,6 +66,9 @@ const APPROVAL = {
       use: "OTHER_METHOD" as const,
     },
   ],
+  code: null,
+  qr: null,
+  refresh: null,
 };
 
 test("사람 할 일 카드의 화면 이름 글과 이어 가기 단추를 받고, 이어 가기 단추는 화면 글 그대로 보이며 금지 쓰임 단추가 오면 카드 상태를 버린다", () => {
@@ -937,4 +943,54 @@ test("한쪽만 금융 사이트라 저장하지 않았으면, 금융 사이트�
         }),
         "금융 사이트의 로그인 정보는 저장하지 않고, 다른 로그인 정보만 저장했어요.",
       );
+});
+
+test("방법 고르기는 쉬운 차례 그대로 받고, 이름이 없는 방법은 종류의 기본 이름을 보인다. 모르는 종류나 번호면 카드 상태를 버린다", () => {
+  const options = [
+    { id: ID, kind: "code", name: "앱으로 로그인" },
+    { id: "fedcba9876543210", kind: "id" },
+  ];
+  const state = safeLoginCardState({
+    ...STATE,
+    step: "METHOD",
+    fields: [],
+    ways: { options, why: "숫자만 넣으면 돼요" },
+  });
+
+  assert.deepEqual(state?.ways?.options.map(wayName), [
+    "앱으로 로그인",
+    "아이디로 로그인",
+  ]);
+  assert.equal(state?.ways?.why, "숫자만 넣으면 돼요");
+  assert.equal(state?.ways?.back, null);
+  for (const broken of [
+    { options: [{ id: ID, kind: "sms" }] },
+    { options: [{ id: "../x", kind: "id" }] },
+    { options: [], back: "나쁜 번호" },
+    { options: "x" },
+  ])
+    assert.equal(
+      safeLoginCardState({ ...STATE, ways: broken }),
+      null,
+      JSON.stringify(broken),
+    );
+});
+
+test("앱에 넣을 코드와 QR, 새 코드 번호를 받고, 너무 긴 코드나 PNG 가 아닌 QR 이면 카드 상태를 버린다", () => {
+  const phone = (part: object) =>
+    safeLoginCardState({
+      ...STATE,
+      step: "HUMAN",
+      fields: [],
+      approval: { ...APPROVAL, ...part },
+    });
+
+  const shown = phone({ code: "482 913", qr: PNG, refresh: ID })?.approval;
+  assert.equal(shown?.code, "482 913");
+  assert.equal(shown?.qr, PNG);
+  assert.equal(onPhone(shown ?? null), true);
+  assert.equal(onPhone(phone({})?.approval ?? null), false);
+  assert.equal(phone({ code: "1".repeat(41) }), null);
+  assert.equal(phone({ qr: "https://example.com/qr.png" }), null);
+  assert.equal(phone({ refresh: "x" }), null);
 });

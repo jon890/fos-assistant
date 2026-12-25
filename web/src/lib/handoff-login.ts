@@ -8,6 +8,7 @@ import {
   type LoginChoice,
   type LoginCodeRequest,
 } from "./handoff-login-steps.ts";
+import { isWayId, safeWays, type LoginWays } from "./handoff-login-ways.ts";
 
 /**
  * 로그인 카드의 칸 API(`/api/chat/conversations/:id/handoffs/:handoffId/login`)가 돌려주는 상태다.
@@ -64,6 +65,12 @@ export type LoginApproval = {
   remaining: number | null;
   expired: boolean;
   actions: LoginApprovalAction[];
+  /** 휴대폰 앱에 넣을 코드다. 없으면 `null` 이다. */
+  code: string | null;
+  /** 앱으로 찍을 QR 의 PNG data URL 이다. 없으면 `null` 이다. */
+  qr: string | null;
+  /** "새 코드 받기" 의 번호다. 앱에 옮길 것이 없는 승인 화면이면 `null` 이다. */
+  refresh: string | null;
 };
 
 /** 고른 간편 로그인으로 넘어간 계정 사이트다. 계정 로그인 칸을 보이는 동안만 있다. */
@@ -126,6 +133,8 @@ export type LoginCardState = {
   humanMethod: string | null;
   /** 사람 할 일(`HUMAN`)에서 판단이 고른 그 화면의 이름 글이다. 카드 제목이 화면 글 그대로 무엇이 떴는지를 보인다. 없으면 `null` 이다. */
   humanTitle: string | null;
+  /** 로그인 방법 고르기다. 방법이 하나뿐이거나 옛 서버면 `null` 이다. */
+  ways: LoginWays | null;
   /** 승인 화면 밖의 사람 할 일에서 판단이 고른 화면 단추다. 누르면 그 번호로 `action` 을 부른다. */
   choices: LoginApprovalAction[];
 };
@@ -165,6 +174,7 @@ const STEPS = [
   "ACCOUNT",
   "WORKING",
   "REJECTED",
+  "METHOD",
 ] as const;
 const WORKING_KINDS = [
   "credentials",
@@ -242,6 +252,10 @@ const USES = [
 ] as const;
 /** 승인 단추 글의 글자 상한이다. Control Plane 이 요소 글을 자르는 길이와 같다. */
 const ACTION_LABEL_LENGTH = 80;
+/** 앱에 넣을 코드의 글자 상한이다. Control Plane 의 상한과 같다. */
+const APP_CODE_LENGTH = 40;
+/** QR 그림 data URL 의 글자 상한이다. 보안문자 그림의 상한과 같다. */
+const QR_IMAGE_LENGTH = 200_022;
 const FIELDS = ["username", "password", "code", "answer", "captcha"] as const;
 const SAVING_STATES = ["saved", "not_saved", "unknown"] as const;
 const SAVING_REASONS = ["financial", "unjudged"] as const;
@@ -296,12 +310,24 @@ function safeApproval(value: unknown): LoginApproval | null | undefined {
   )
     return undefined;
   const shown = safeActions(actions);
-  if (shown === undefined) return undefined;
+  const code = row.code ?? null;
+  const qr = row.qr ?? null;
+  const refresh = row.refresh ?? null;
+  if (
+    shown === undefined ||
+    (code !== null && !isText(code, APP_CODE_LENGTH)) ||
+    (qr !== null && !isLoginPngDataUri(qr, QR_IMAGE_LENGTH)) ||
+    (refresh !== null && !isWayId(refresh))
+  )
+    return undefined;
   return {
     guide: guide as string[],
     remaining: remaining as number | null,
     expired: row.expired,
     actions: shown,
+    code,
+    qr,
+    refresh,
   };
 }
 
@@ -384,6 +410,7 @@ export function safeLoginCardState(value: unknown): LoginCardState | null {
   const approval = safeApproval(row.approval);
   const provider = safeProvider(row.provider);
   const parts = safeStepParts(row);
+  const ways = safeWays(row.ways);
   const working = row.working ?? null;
   const siteMessage = row.siteMessage ?? null;
   const saved = row.saved ?? null;
@@ -402,6 +429,7 @@ export function safeLoginCardState(value: unknown): LoginCardState | null {
     approval === undefined ||
     provider === undefined ||
     parts === null ||
+    ways === undefined ||
     typeof row.site !== "string" ||
     typeof row.siteName !== "string" ||
     (row.markSite !== undefined && typeof row.markSite !== "string") ||
@@ -446,6 +474,7 @@ export function safeLoginCardState(value: unknown): LoginCardState | null {
     provider,
     screen: screen as LoginCardState["screen"],
     ...parts,
+    ways,
     working: working as LoginWorking | null,
     siteMessage: siteMessage as string | null,
     saved: saved as "unverified" | null,
@@ -465,6 +494,11 @@ export function withRo(name: string): string {
   if (last < 0xac00 || last > 0xd7a3) return `${name}로`;
   const final = (last - 0xac00) % 28;
   return final === 0 || final === 8 ? `${name}로` : `${name}으로`;
+}
+
+/** 휴대폰 앱에 옮길 코드나 QR 의 카드인가. 시간이 지나 둘 다 비었어도 새로 받을 수 있으면 참이다. */
+export function onPhone(approval: LoginApproval | null): boolean {
+  return Boolean(approval?.refresh);
 }
 
 /** 브라우저에 그대로 넘기는 오류 코드와 그 문구다. 그 밖의 코드는 `INTERNAL_ERROR` 다. */
@@ -594,6 +628,7 @@ export function loginCardText(state: LoginCardState): string | null {
   }
   if (state.step === "QUESTION") return "화면의 질문에 답해 주세요.";
   if (state.step === "CAPTCHA") return "그림을 보고 질문에 답해 주세요.";
+  if (state.step === "METHOD") return "어떤 방법으로 로그인할까요?";
   if (state.step === "JUDGING") return "로그인 화면을 읽고 있어요.";
   if (state.step === "CONSENT")
     return state.consent?.allow
