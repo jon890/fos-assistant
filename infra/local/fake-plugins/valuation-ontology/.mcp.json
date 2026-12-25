@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "valuation-ontology": {
+      "command": "bun",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/server.js"],
+      "env": {
+        "FINANCIAL_WORKBENCH_TOKEN": "${FINANCIAL_WORKBENCH_TOKEN}"
+      }
+    }
+  }
+}

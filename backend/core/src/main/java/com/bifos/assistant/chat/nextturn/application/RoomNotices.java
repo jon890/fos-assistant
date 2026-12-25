@@ -81,7 +81,7 @@ public class RoomNotices {
      */
     public void transfer(Long userId, String firstLine, String answer) {
         // 답에 남은 Hermes 쪽 그림 경로는 답 메시지처럼 가린다. 옮긴 줄은 SYSTEM 이라 응답이 따로 가리지 않는다
-        write(userId, RoomLines.transferred(firstLine, MediaPathMask.strip(answer)), null, null);
+        write(userId, RoomLines.transferred(firstLine, MediaPathMask.strip(answer)), null, null, null);
     }
 
 
@@ -91,13 +91,26 @@ public class RoomNotices {
      */
     public void result(Long userId, RoomResult result) {
         String detail = result.detail() == null ? null : MediaPathMask.strip(result.detail());
-        write(userId, RoomResults.content(result.withDetail(detail)), null, null);
+        write(userId, RoomResults.content(result.withDetail(detail)), null, null, null);
+    }
+
+
+    /**
+     * 지켜보기의 결과 메시지를 기본 대화에 적는다. 알림이 루트 실행 번호로 그 메시지를 찾는다. 이 메시지는 부르는 쪽보다 먼저
+     * 커밋되므로, 부르는 쪽이 되돌아가 다시 부르면 이미 있는 메시지를 두고 다시 쓰지 않는다.
+     *
+     * @return 적었거나 이미 있으면 참. 기본 비서가 없거나 쓰지 못했으면 거짓이다
+     */
+    public boolean watchResult(Long userId, RoomResult result) {
+        boolean exists = rooms.find(userId).flatMap(room -> messages.findFirstByConversationIdAndExecutionIdAndRoleOrderByIdDesc(
+            room.id(), result.rootExecutionId(), MessageRole.SYSTEM)).isPresent();
+        return exists || write(userId, RoomResults.content(result), null, null, result.rootExecutionId());
     }
 
 
     /** 알림(알림 표의 줄) 없이 기본 대화에 알림 줄 하나를 남긴다. 웹 푸시는 가지 않는다. 처음 채우기가 검토할 지식 제안을 알린다. */
     public void post(Long userId, String content) {
-        write(userId, content, null, null);
+        write(userId, content, null, null, null);
     }
 
 
@@ -134,7 +147,7 @@ public class RoomNotices {
             String body = notification.body() == null || notification.body().isBlank()
                 ? notification.title()
                 : notification.title() + "\n" + notification.body();
-            write(notification.userId(), body, notification.id(), RoomNoticeLink.of(notification));
+            write(notification.userId(), body, notification.id(), RoomNoticeLink.of(notification), null);
         } catch (RuntimeException ex) {
             log.warn("알림을 기본 대화에 줄로 남기지 못했다 notificationId={}", event.notificationId(), ex);
         }
@@ -146,7 +159,8 @@ public class RoomNotices {
         if (SHOWN_IN_ROOM.contains(kind) || NOT_FOR_ROOM.contains(kind)) {
             return false;
         }
-        boolean toConversation = notification.targetType() == NotificationTargetType.CONVERSATION;
+        boolean toConversation = notification.targetType() == NotificationTargetType.CONVERSATION
+            || notification.targetType() == NotificationTargetType.RESULT_MESSAGE;
         if (kind == NotificationKind.TASK_FAILED) {
             // 대화가 갈 곳이면 예약 turn 이 기본 대화에 있다. 메시지를 남기기 전에 실패한 발화만 작업이 갈 곳이다(설계 DECISION28)
             return !toConversation;
@@ -171,17 +185,20 @@ public class RoomNotices {
     }
 
 
-    private void write(Long userId, String content, Long notificationId, RoomNoticeLink notice) {
+    /** @param resultExecutionId 지켜보기 결과 메시지의 루트 실행. 다른 줄은 null */
+    private boolean write(Long userId, String content, Long notificationId, RoomNoticeLink notice, Long resultExecutionId) {
         try {
             TransactionTemplate fresh = new TransactionTemplate(transactionManager);
             fresh.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
             Optional<ChatMessage> saved = fresh.execute(status -> roomOf(userId).map(room -> messages.save(
                 notificationId == null
-                    ? ChatMessage.fromSystem(room.id(), content, clock.instant())
+                    ? ChatMessage.fromResult(room.id(), content, resultExecutionId, clock.instant())
                     : ChatMessage.fromNotification(room.id(), content, notificationId, clock.instant()))));
             saved.ifPresent(message -> rooms.find(userId).ifPresent(room -> hub.publish(room.id(), lineEvent(room, message, notice))));
+            return saved.isPresent();
         } catch (RuntimeException ex) {
             log.warn("기본 대화에 줄을 남기지 못했다 userId={} notificationId={}", userId, notificationId, ex);
+            return false;
         }
     }
 

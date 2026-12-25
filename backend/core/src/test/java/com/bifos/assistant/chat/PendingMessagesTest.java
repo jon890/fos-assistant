@@ -13,6 +13,7 @@ import com.bifos.assistant.chat.conversation.domain.SentParts;
 import com.bifos.assistant.chat.conversation.domain.UnreadablePendingMessagesException;
 import com.bifos.assistant.chat.conversation.domain.type.PendingJudgment;
 import com.bifos.assistant.chat.conversation.domain.type.SteerState;
+import com.bifos.assistant.chat.conversation.domain.type.TextSource;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -239,7 +240,7 @@ class PendingMessagesTest {
     @Test
     @DisplayName("이번에 보낼 글이 모두 품질 평가의 글일 때만 그 turn 이 평가다")
     void evaluatesOnlyWhenWholeBatchIsEvaluation() {
-        PendingMessages evaluation = PendingMessages.EMPTY.append("평가 글", NOW, null, null, PlanEdit.NONE, false, true);
+        PendingMessages evaluation = PendingMessages.EMPTY.append("평가 글", NOW, null, null, PlanEdit.NONE, TextSource.PERSON, null, true);
 
         assertThat(evaluation.evaluation()).isTrue();
         assertThat(evaluation.append("사람 글", NOW).evaluation()).isFalse();

@@ -30,7 +30,6 @@ import com.bifos.assistant.mcp.application.McpReportTool;
 import com.bifos.assistant.mcp.application.McpAskTool;
 import com.bifos.assistant.mcp.application.McpWorkTools;
 import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
-import com.bifos.assistant.mcp.plan.application.McpPlanTools;
 import com.bifos.assistant.mcp.application.dto.McpPrincipal;
 import com.bifos.assistant.mcp.toollist.application.McpToolListSessions;
 import com.bifos.assistant.mcp.application.McpToolService;
@@ -185,7 +184,6 @@ public class McpController {
             Map.entry(McpPaymentTools.HANDOFF, (caller, id, args) -> paymentCalls.handoff(caller, id, args)),
             Map.entry(McpPaymentTools.OLD_HANDOFF, (caller, id, args) -> paymentCalls.oldHandoff(id)),
             Map.entry(McpPaymentTools.REPORT, (caller, id, args) -> paymentCalls.report(caller, id, args)),
-            Map.entry(McpPlanTools.START, (caller, id, args) -> workCalls.startPlan(caller, id, args)),
             Map.entry(AGENT_STOP, (caller, id, args) -> workCalls.stop(caller, id, args)),
             Map.entry(FOLLOW_UP_PROPOSE, this::proposeFollowUp),
             Map.entry(MEMORY_REMEMBER, this::remember),
@@ -361,9 +359,9 @@ public class McpController {
             if (run.organizesMemory() && ORGANIZE_NEW_RUN_TOOLS.contains(toolName)) {
                 return response(id, tools.opensNoRunInOrganize());
             }
-            boolean suggestionHandoff = run.trigger() == CheckTrigger.TASK_SUGGEST
+            boolean askingUser = (run.trigger() == CheckTrigger.TASK_SUGGEST || run.trigger() == CheckTrigger.WATCH)
                 && (McpAskTool.NAME.equals(toolName) || McpBrowserTabCalls.LOGIN_NEEDED.equals(toolName));
-            if (suggestionHandoff || CHECK_USER_REQUIRED_TOOLS.contains(toolName) || McpConversationTools.NAMES.contains(toolName) || !artifactAllowedInCheck(toolName, run, caller, arguments)) {
+            if (askingUser || CHECK_USER_REQUIRED_TOOLS.contains(toolName) || McpConversationTools.NAMES.contains(toolName) || !artifactAllowedInCheck(toolName, run, caller, arguments)) {
                 return refused(id, toolName, tools.notAllowedInCheck());
             }
         }

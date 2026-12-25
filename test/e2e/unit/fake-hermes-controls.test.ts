@@ -730,3 +730,41 @@ test("작업 보드 구역 제목은 Java 원본과 같고, 되돌리는 답에�
   );
   assert.equal(withoutOpenWork(MEMORY_BODY), MEMORY_BODY);
 });
+
+test("글을 정해 붙잡으면 먼저 온 다른 실행은 그대로 끝나고 그 글의 실행만 붙잡는다", async () => {
+  const hermes = await startFakeHermes(
+    { browser: "browser-key" },
+    "browser-hermes",
+  );
+  const headers = {
+    Authorization: "Bearer browser-key",
+    "Content-Type": "application/json",
+  };
+  const submit = async (input: string, session: string) => {
+    const response = await fetch(`${hermes.baseUrl}/p/browser/v1/runs`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ input, session_id: session }),
+    });
+    const { run_id } = (await response.json()) as { run_id: string };
+    const run = (await (
+      await fetch(`${hermes.baseUrl}/p/browser/v1/runs/${run_id}`, { headers })
+    ).json()) as { status: string };
+    return run.status;
+  };
+  try {
+    const held = await fetch(`${hermes.baseUrl}/__test/hold-next-run`, {
+      method: "POST",
+      body: JSON.stringify({ input: "이번 검사의 질문" }),
+    });
+    assert.equal(held.status, 204);
+
+    assert.equal(
+      await submit("앞 검사가 남긴 질문", "fos-before"),
+      "completed",
+    );
+    assert.equal(await submit("이번 검사의 질문", "fos-now"), "running");
+  } finally {
+    await hermes.close();
+  }
+});

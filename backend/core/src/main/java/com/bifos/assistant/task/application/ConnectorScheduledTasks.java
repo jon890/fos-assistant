@@ -129,7 +129,7 @@ public class ConnectorScheduledTasks implements ConnectionLifecycleListener, Sch
         if (declared.isEmpty()) {
             return List.of();
         }
-        boolean full = tasks.countByOwnerUserIdAndKindAndStateNot(user.id(), TaskKind.TURN, TaskState.ARCHIVED) >= properties.maxPerUser();
+        boolean full = tasks.countByOwnerUserIdAndKindInAndStateNot(user.id(), TaskKind.USER_KINDS, TaskState.ARCHIVED) >= properties.maxPerUser();
         List<ScheduledTaskStateView> states = new ArrayList<>();
         for (ConnectorScheduledTask task : declared) {
             Optional<Task> row = tasks.findByConnectorTask(user.id(), connectorId, task.id());
@@ -236,7 +236,7 @@ public class ConnectorScheduledTasks implements ConnectionLifecycleListener, Sch
             }
             return;
         }
-        if (tasks.countByOwnerUserIdAndKindAndStateNot(userId, TaskKind.TURN, TaskState.ARCHIVED) >= properties.maxPerUser()) {
+        if (tasks.countByOwnerUserIdAndKindInAndStateNot(userId, TaskKind.USER_KINDS, TaskState.ARCHIVED) >= properties.maxPerUser()) {
             log.info("작업 수 상한이라 정기 작업을 만들지 않았다 connector={} key={}", connectorId, declared.id());
             return;
         }

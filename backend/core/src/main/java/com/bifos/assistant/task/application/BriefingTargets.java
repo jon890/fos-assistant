@@ -230,11 +230,11 @@ class BriefingTargets implements BriefingDelegateGuides {
 
 
     /** 그 에이전트의 profile 에 판정 plugin 이 있는가. 읽지 못하면 없는 것으로 본다. */
-    private boolean guarded(Agent agent) {
+    boolean guarded(Agent agent) {
         try {
             return installs.readToolGuard(agent.hermesProfile());
         } catch (RuntimeException ex) {
-            log.warn("아침 브리핑의 판정 plugin 을 읽지 못했다 agentId={}", agent.id(), ex);
+            log.warn("사람 없는 실행의 판정 plugin 을 읽지 못했다 agentId={}", agent.id(), ex);
             return false;
         }
     }

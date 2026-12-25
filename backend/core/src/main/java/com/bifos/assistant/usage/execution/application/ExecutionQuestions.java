@@ -1,8 +1,14 @@
 package com.bifos.assistant.usage.execution.application;
 
+import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionQuestionRepository;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -17,6 +23,9 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class ExecutionQuestions {
     private final ExecutionQuestionRepository questions;
+    private final AgentExecutionRepository executions;
+    private final ExecutionEventRepository events;
+    private final Clock clock;
 
 
     /**
@@ -27,6 +36,23 @@ public class ExecutionQuestions {
     @Transactional
     public boolean link(Long executionId, Long messageId) {
         return questions.link(executionId, messageId) == 1;
+    }
+
+
+    /** 질문이 없는 실행에 그 실행이 이어 가는 앞 실행을 적는다. */
+    @Transactional
+    public void continueFrom(Long executionId, Long originExecutionId) {
+        if (executions.lockById(executionId).isPresent()) {
+            events.save(ExecutionEvent.continuedFrom(executionId, events.firstNegativeSequence(executionId) - 1, originExecutionId, clock.instant()));
+        }
+    }
+
+
+    /** 질문 없이 앞 실행을 이어 연 실행이면 그 앞 실행의 번호다. */
+    @Transactional(readOnly = true)
+    public Optional<Long> continuedFrom(Long executionId) {
+        return events.findByExecutionIdInAndEventTypeOrderByExecutionIdAscSequenceAsc(List.of(executionId), ExecutionEventType.CONTINUED_FROM).stream()
+            .map(ExecutionEvent::detail).filter(Objects::nonNull).map(Long::valueOf).findFirst();
     }
 
 

@@ -83,6 +83,8 @@ export function createFakeHermesState(
     reasoningEffort?: string;
   } = {};
   const holdNextRun = false;
+  /** 이 글로 시작하는 실행만 붙잡는다. 비어 있으면 다음에 오는 실행을 붙잡는다. */
+  let holdNextRunInput: string | undefined;
   /** 이 글로 시작하는 실행은 시나리오가 풀 때까지 도는 상태로 둔다. */
   let batchRunPrefix: string | undefined;
   /** 지연 중인 실행의 번호와 그 profile 이다. 완료나 중지로 빠진다. */
@@ -171,6 +173,7 @@ export function createFakeHermesState(
       reasoningEffort?: string;
     },
     holdNextRun,
+    holdNextRunInput: holdNextRunInput as string | undefined,
     batchRunPrefix: batchRunPrefix as string | undefined,
     batchRuns,
     maxTotalConcurrency,

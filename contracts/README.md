@@ -73,7 +73,7 @@ Redocly 의 strict 규칙을 쓰고 경고도 실패로 본다. 서버 주소를
 - 기억, 브라우저, 플랫폼, 에이전트, 먼저 살펴보기 영역의 MockMvc 테스트가 `OpenApiResponseContract` 로 상태 코드와 본문을 대조한다. 항상 오는 필드는 `required` 에 넣고, null 로 오는 필드는 `nullable: true` 로 표시한다. 계약 밖 필드는 검사 로그에 경고로 남긴다.
 - 관리자 영역에서는 MockMvc와 실제 HTTP 통합 테스트로 구독, 사용량을 포함한 관리자 경로의 응답을 대조한다. 웹은 계약에 적힌 경로와 메서드를 쓰고 응답을 생성 타입으로 읽는다.
 - 대화 영역은 `/api/v1/chat/conversations`, `/api/v1/chat/messages` 처럼 api/v1/chat 으로 시작하는 경로의 응답을 대조한다. 같은 테스트가 다른 영역 경로도 부르므로 `ChatResponseContract` 가 이 경로만 고르고, 그 아래의 기억 영역 경로(`memory-uses`)는 뺀다. api/v1/chat 밖의 대화 영역 경로(보관함, 끝난 일, 사용 사례, 맡길 일 목록)도 같은 검사가 고른다.
-- 플러그인 연결 영역은 연결, 단추 연결, 전문 에이전트, 승인 요청, 상시 허락, 플러그인 목록, 상품 카드 경로의 응답을 MockMvc 와 HTTP 통합 테스트에서 대조한다. 같은 테스트가 관리자, 대화 영역 경로도 부르므로 `ConnectorsResponseContract` 가 이 영역 경로만 고른다.
+- 플러그인 연결 영역은 연결, 단추 연결, 승인 요청, 상시 허락, 플러그인 목록, 상품 카드 경로의 응답을 MockMvc 와 HTTP 통합 테스트에서 대조한다. 같은 테스트가 관리자, 대화 영역 경로도 부르므로 `ConnectorsResponseContract` 가 이 영역 경로만 고른다.
 - 개인 작업 지식 경로(`/api/v1/task-knowledge`)는 HTTP 통합 테스트(`McpKnowledgeToolTest`)가 기억 영역 계약과 응답을 대조한다. 같은 테스트가 도구 호출 경로도 부르므로 이 경로만 고른다.
 - 내부 경로(`/internal`)는 `InternalResponseContract` 가 Hermes 플러그인, 커넥터 실행기, 운영 배포가 받는 응답을 대조한다. 본문을 그대로 넘기는 플러그인 중계(`/internal/connector-relay`)는 뺀다. profile 토큰 필터가 본문 없이 내는 401 은 각 연산에 본문 없는 응답으로 적는다. 화면에서 온 요청(`Origin` 헤더)을 끊는 본문 없는 403 은 같은 경로의 처리기 403 과 모양이 달라 적지 않고, 검사도 그 응답만 보지 않는다.
 - 응답 칸이 Java enum 값을 그대로 내면 계약 enum 으로 적고, 영역의 enum 대조 테스트(`ChatWorkEnumContractTest`, `ConnectorsEnumContractTest`, `TaskKnowledgeEnumContractTest`, `InternalEnumContractTest`)가 값 집합을 대조한다.

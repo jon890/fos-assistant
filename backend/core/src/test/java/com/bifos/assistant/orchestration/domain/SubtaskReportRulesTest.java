@@ -95,6 +95,16 @@ class SubtaskReportRulesTest {
 
 
     @Test
+    @DisplayName("목표를 이루지 못한 보고의 결과 한 줄은 600자까지 남기고 맨 앞의 물을 것을 지킨다")
+    void keepsLongerSummaryWhenUnachieved() {
+        String question = "11시로 옮길지 사용자가 정해야 한다. ";
+        SubtaskReport raw = new SubtaskReport(null, null, question + "가".repeat(700), List.of(), null, null, null, null, false, false);
+
+        assertThat(RULES.clean(raw).summary()).hasSize(600).startsWith(question).endsWith("…");
+    }
+
+
+    @Test
     @DisplayName("이름에 계좌나 카드가 든 칸은 붙여 쓴 번호여도 전후를 버린다")
     void dropsValuesOfAccountAndCardNamedFields() {
         SubtaskReport cleaned = RULES.clean(report("끝", List.of(

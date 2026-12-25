@@ -90,25 +90,22 @@ public class AgentDefaultToolsets {
      * <p>에이전트 행을 잠그고 최신 주인과 공개 범위를 다시 읽은 뒤 Hermes 에 쓴다(rule-68). 만든 직후 이 쓰기가 늦는 동안 주인이 그룹
      * 공개로 바꾸거나 관리자가 주인을 바꾸면, 만들 때의 엔티티로 쓰면 그룹 공개 에이전트에 셸을 켜거나 옛 주인 키로 새 주인의 공간
      * 설정을 덮는다. 도구 저장과 공개 범위 바꾸기, 주인 바꾸기가 같은 행 잠금을 쥐고 Hermes 를 쓰므로 그 사이에 끼지 않는다. 지운
-     * 에이전트면 쓰지 않는다.
-     *
-     * @return Hermes 에 쓴 목록. 쓸 것이 없었거나 쓰지 못했으면 빈 목록이다
+     * 에이전트면 쓰지 않는다. 쓰지 못하면 예외를 올리지 않고 로그만 남긴다.
      */
-    public List<String> apply(Agent agent, List<String> defaults) {
+    public void apply(Agent agent, List<String> defaults) {
         if (defaults.isEmpty()) {
-            return List.of();
+            return;
         }
         try {
-            return transactions.execute(status -> {
+            transactions.executeWithoutResult(status -> {
                 Agent current = agents.findByIdForUpdate(agent.id()).orElse(null);
                 if (current == null || current.isDeleted()) {
-                    return List.<String>of();
+                    return;
                 }
                 List<String> written = write(current, defaults);
                 if (!written.isEmpty()) {
                     warnIfNotApplied(current, written);
                 }
-                return written;
             });
         } catch (RuntimeException failure) {
             log.warn(
@@ -116,7 +113,6 @@ public class AgentDefaultToolsets {
                 agent.code(),
                 agent.hermesProfile(),
                 failure);
-            return List.of();
         }
     }
 

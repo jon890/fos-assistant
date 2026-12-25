@@ -266,10 +266,13 @@ test("시작하기를 누르면 기본 대화로 옮겨 내 말풍선에 목표 
     .filter({ hasText: "상품 비교해서 고르기" })
     .getByRole("button")
     .click();
+  const sending = page.waitForRequest("**/api/chat/stream");
   await page
     .getByRole("dialog")
     .getByRole("button", { name: "시작하기" })
     .click();
+  // 사용자가 직접 쓴 글로 세지 않게 표시해 보내되 말풍선은 그대로 그린다.
+  expect((await sending).postDataJSON()).toMatchObject({ button: true });
 
   const bubble = page.getByTestId("user-message");
   await expect(bubble).toHaveCount(1);
@@ -283,6 +286,13 @@ test("시작하기를 누르면 기본 대화로 옮겨 내 말풍선에 목표 
   expect(
     await page.evaluate(() => sessionStorage.getItem("use-case-prompt")),
   ).toBeNull();
+  // 실행을 남기고 끝내면 늦게 도착한 실행을 다음 테스트의 `holdNextRun` 이 대신 붙잡는다. 답까지 받고 끝낸다.
+  await expect(page.getByTestId("assistant-message")).toHaveCount(1, {
+    timeout: 30_000,
+  });
+  await expect(
+    page.getByTestId("composer-shell").getByRole("button", { name: "중지" }),
+  ).toHaveCount(0, { timeout: 30_000 });
 });
 
 test("답이 도는 중에 시작하기를 누르면 목표 글과 단계가 대기 말풍선으로 들어가고 답이 끝나면 보낸 말풍선이 된다", async ({
@@ -292,7 +302,8 @@ test("답이 도는 중에 시작하기를 누르면 목표 글과 단계가 대
   await page.route("**/api/use-cases", (route) =>
     route.fulfill({ json: DETAIL_BOARD }),
   );
-  await hermes.holdNextRun();
+  // 앞 검사가 답을 기다리지 않고 끝나 그 실행이 늦게 올 수 있다. 이 검사가 보낸 질문의 실행만 붙잡는다.
+  await hermes.holdNextRun("먼저 보낸 질문");
   await page.goto("/");
   await page.getByRole("textbox", { name: "메시지" }).fill("먼저 보낸 질문");
   await page
@@ -307,10 +318,15 @@ test("답이 도는 중에 시작하기를 누르면 목표 글과 단계가 대
     .filter({ hasText: "상품 비교해서 고르기" })
     .getByRole("button")
     .click();
+  const queueing = page.waitForRequest(
+    (request) =>
+      request.method() === "POST" && request.url().endsWith("/pending"),
+  );
   await page
     .getByRole("dialog")
     .getByRole("button", { name: "시작하기" })
     .click();
+  expect((await queueing).postDataJSON()).toMatchObject({ button: true });
 
   const queued = page.getByTestId("queued-bubble");
   await expect(queued).toHaveCount(1);
