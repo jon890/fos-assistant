@@ -4409,10 +4409,30 @@ components:
       enum:
       - primary
       - secondary
+    LoginValueSaving:
+      type: object
+      description: 이 로그인에서 받은 아이디와 비밀번호를 저장하는지다. 값은 담지 않는다
+      required: [state, storedUnused]
+      properties:
+        state:
+          type: string
+          enum: [saved, not_saved, unknown]
+          description: "`saved` 는 저장하는 로그인이고, 끝난 카드면 저장했다는 뜻이다. `not_saved` 는 저장하지 않는다. 저장하지 않는 사이트로 판단했거나, 승인된 공용 작업 지식에 저장하지 않음 표시가 있거나, 사용자가 그 사이트의 저장 스위치를 껐거나, 저장할 값 없이 끝났다. `unknown` 은 화면을 아직 판단하지 않아 모른다. 받은 값은 판단한 뒤에 저장할지 정한다"
+        reason:
+          type: string
+          enum: [financial, unjudged]
+          description: "저장하지 않은 까닭이다. 한 사이트의 값은 저장하고 다른 금융 사이트의 값은 저장하지 않은 끝난 카드는 `state` 가 `saved` 이면서 `financial` 이다. `financial` 은 돈을 옮기거나 빌리거나 금융 거래 내역을 볼 수 있는 사이트다. `unjudged` 는 저장해도 되는 사이트인지 판단을 받지 못한 채 로그인이 끝났다. 사용자가 스위치를 껐거나 저장할 값이 없던 것처럼 알릴 까닭이 아니면 필드를 생략한다"
+        storedUnused:
+          type: boolean
+          description: 전에 저장한 값이 있는데 저장하지 않는 로그인이라 넣지 않았으면 true 다. 저장한 값은 지우지 않는다
     LoginCardState:
       type: object
       required: [site, siteName, step, fields, notice, tab, approval, providers, provider, method, screen, codeRequests, question, captcha, consent, accounts, working, siteMessage, saved, humanMethod, humanTitle, choices]
       properties:
+        valueSaving:
+          description: 이 로그인의 값을 저장하는지다. 간편 로그인의 계정 화면이면 그 제공자의 값이다. 카드의 사이트를 모르면 필드를 생략한다
+          allOf:
+          - $ref: '#/components/schemas/LoginValueSaving'
         site:
           type: string
         markSite:
@@ -4523,7 +4543,7 @@ components:
         saved:
           type: string
           nullable: true
-          description: 이 카드가 받은 값을 확인 안 됨으로 저장했으면 unverified 다. 아니면 null 이다
+          description: 사이트가 받지 않은 이 카드의 값을 쥐고 있어, 끝나지 않고 카드가 닫히면 확인 안 됨으로 저장할 것이면 unverified 다. 아직 저장한 것은 아니다. 저장하지 않을 값이거나 쥔 값이 없으면 null 이다
           enum: [unverified, null]
         humanMethod:
           type: string
