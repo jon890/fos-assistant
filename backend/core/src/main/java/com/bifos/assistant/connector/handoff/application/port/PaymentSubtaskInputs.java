@@ -14,12 +14,20 @@ public interface PaymentSubtaskInputs {
     Optional<State> of(Long subtaskId);
 
 
-    /** 제출한 결제의 결과 확인을 일반 구매 재시도로 되돌리지 않게 하는 까닭이다. */
+    /** 제출한 결제의 결과 확인이나 사람이 마치거나 그만둔 주문서를 일반 구매 재시도로 되돌리지 않게 하는 까닭이다. */
     Optional<String> noRetryReason(Long subtaskId, Instant since);
 
 
     /** 이번 지시의 결제 결과와 조회 실패를 결과 답에 함께 전한다. */
     Optional<String> failureReason(Long subtaskId, Instant since);
+
+
+    /** {@code since} 뒤에 사람이 끝냄이나 그만둠으로 닫은 주문서 결제의 사실이다. 이어 가는 실행과 결과를 전하는 답이 받는다. */
+    Optional<String> endedPayment(Long subtaskId, Instant since);
+
+
+    /** {@code since} 뒤에 넘기거나 제출한 결제 가운데 서버가 완료를 확인한 결제의 사실이다. 결과를 전하는 답이 받는다. */
+    Optional<String> confirmedPayment(Long subtaskId, Instant since);
 
 
     /**

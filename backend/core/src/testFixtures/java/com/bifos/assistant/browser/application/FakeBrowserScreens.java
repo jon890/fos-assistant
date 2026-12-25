@@ -196,8 +196,7 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
         if (!document.isEmpty() && !document.equals(before)) {
             return refused("page_changed", "");
         }
-        if (photo && (value.path("secret_filled").asBoolean(true) || value.path("frames_truncated").asBoolean(true)
-            || !value.path("frames").isArray() || value.path("frames").size() > 0)) {
+        if (photo && !value.path("safe").asBoolean(false)) {
             return refused("secret_visible", "");
         }
         onRead.run();

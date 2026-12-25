@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.bifos.assistant.proactive.check.domain.type.CheckInvalidReason;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -73,6 +74,23 @@ class SuggestionBlockTest {
         assertThat(read.cards()).extracting(SuggestionBlock.Card::title).containsExactly("첫 카드");
         assertThat(read.dropped()).containsEntry("TITLE", 1).containsEntry("STEPS", 2).containsEntry("BASIS", 2)
             .containsEntry("DUPLICATE_BASIS", 1).containsEntry("NOT_OBJECT", 1);
+    }
+
+
+    @Test
+    @DisplayName("버린 까닭은 분류의 이름과 수를 이름 차례로 이은 로그 한 줄이 된다")
+    void describesDroppedReasons() {
+        String cards = String.join(",",
+            card("가".repeat(41), "life", "knowledge:a"),
+            card("근거가 없는 일", "life", ""),
+            card("첫 카드", "life", "knowledge:same"),
+            card("같은 근거 카드", "life", "knowledge:same"),
+            card("목표가 긴 일", "life", "knowledge:g").replace("메일로 온 안내를 보고 서류를 정리해 줘", "가".repeat(301)),
+            "1", "2");
+
+        Map<String, Integer> dropped = SuggestionBlock.read(answer(cards), CATEGORIES).dropped();
+
+        assertThat(SuggestionBlock.describe(new TreeMap<>(dropped))).isEqualTo("BASIS=1,DUPLICATE_BASIS=1,GOAL=1,NOT_OBJECT=2,TITLE=1");
     }
 
 
@@ -215,6 +233,26 @@ class SuggestionBlockTest {
         assertThat(read.cards().getFirst().asks()).containsExactly("a2", "a9", "a16");
         assertThat(read.cards().getLast().asks()).isEmpty();
         assertThat(read.dropped()).containsOnly(Map.entry("BASIS", 1));
+    }
+
+
+    @Test
+    @DisplayName("지난 부탁의 근거는 부탁 번호만, 공개 정보의 근거는 날짜나 달이 붙은 것만 받는다")
+    void readsAskAndPublicBases() {
+        String cards = String.join(",",
+            card("부탁", "life", "ask:a3"),
+            card("날짜", "life", "public:car-tax-prepay@2027-01-31"),
+            card("달", "life", "public:winter-pipe-check@2026-12"),
+            card("번호가 아닌 부탁", "life", "ask:자전거"),
+            card("날짜를 붙인 부탁", "life", "ask:a3@2026-12-20"),
+            card("날짜 없는 공개 정보", "life", "public:winter-pipe-check"));
+
+        SuggestionBlock.Read read = SuggestionBlock.read(answer(cards), CATEGORIES);
+
+        assertThat(read.cards()).extracting(SuggestionBlock.Card::title).containsExactly("부탁", "날짜", "달");
+        assertThat(read.dropped()).containsOnly(Map.entry("BASIS", 3));
+        assertThat(SuggestionBlock.askNumber(read.cards().getFirst().basis())).contains("a3");
+        assertThat(SuggestionBlock.askNumber(read.cards().get(1).basis())).isEmpty();
     }
 
 

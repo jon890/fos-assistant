@@ -1,6 +1,11 @@
 package com.bifos.assistant.connector.approval.application;
 
 import com.bifos.assistant.connector.action.application.ControlPlaneApprovals;
+import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
+import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
+import com.bifos.assistant.connector.action.domain.type.ActionDecision;
+import com.bifos.assistant.connector.action.domain.ToolPolicyDecision;
+import com.bifos.assistant.browser.application.port.BrowserWaitDemand;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -113,6 +118,8 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     SessionOwnerResolver owners;
     @Autowired
     SubtaskWaits waits;
+    @Autowired
+    BrowserWaitDemand demand;
     @Autowired
     WorkViews views;
     @Autowired
@@ -242,6 +249,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         assertThat(onlyCard().lastChoice().canCommit()).isFalse();
 
         report.put("orderSubtotalKrw", 21500);
+        report.path("combinations").forEach(row -> ((ObjectNode)row).put("discountKrw", 2600));
         assertThat(candidates.report(caller, report)).contains("조건을 카드에");
         assertThat(onlyCard().lastChoice().orderTotalKrw()).isEqualTo(18900L);
         assertThat(onlyCard().lastChoice().chargeKrw()).isEqualTo(18900L);
@@ -379,7 +387,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         var read = new PageRead(PageReadStatus.OK, "example.org", "주문서", "", false,
             List.of(Map.of("ref", "e1", "kind", "button", "label", "결제하기", "delegatable", true)), false, "doc");
         var screen = new ScreenRead("tab", read, null, "https://example.org/checkout", "1");
-        when(tabs.screenSince(user.id())).thenReturn(Optional.of(now));
+        when(tabs.screenSince(actor.browserKey())).thenReturn(Optional.of(now));
         when(tabs.readAssigned(any(), any(), any(), any(), any())).thenReturn(screen);
         gate.remember(actor, gate.assignedRead(actor, screen, List.of()));
         when(acts.assigned(any(), any(), any(), any(), any(), any())).thenAnswer(call -> {
@@ -399,7 +407,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
             refusal = String.valueOf(prepared.body().get("message"));
             return !prepared.refused();
         }
-        var after = new PageRead(PageReadStatus.OK, "example.org", "결과", "", false, List.of(), false, "next", true, "", true, auth);
+        var after = new PageRead(PageReadStatus.OK, "example.org", "결과", "", false, List.of(), false, "next", "", true, auth);
         var outcome = gate.submit(actor, PageActScreen.seen(screen, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order,
             next -> new ScreenRead(next, after, null));
         refusal = String.valueOf(outcome.body().get("message"));
@@ -413,7 +421,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         var gate = new BrowserPurchaseGrant(null, grants, mock(BrowserTabControl.class), mock(BrowserPageActs.class), new McpBrowserTabDefinitions(), null,
             submissions, new BrowserToolSites());
         var actor = new McpCaller(user, caller, new McpCallContext(session, session, "call-2"));
-        var authRead = new PageRead(PageReadStatus.OK, "card.example", "카드 인증", "", false, List.of(), false, "doc-auth", true, "", false, true);
+        var authRead = new PageRead(PageReadStatus.OK, "card.example", "카드 인증", "", false, List.of(), false, "doc-auth", "", false, true);
         var auth = new ScreenRead("GRAND", authRead, null, "https://card.example/auth", "1");
         assertThat(gate.paymentAuthentication(actor, auth)).as("보낸 결제가 없으면 구매와 무관한 본인 인증이다").isFalse();
 
@@ -464,7 +472,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         var gate = new BrowserPurchaseGrant(null, grants, mock(BrowserTabControl.class), mock(BrowserPageActs.class), new McpBrowserTabDefinitions(), null,
             submissions, new BrowserToolSites());
         var actor = new McpCaller(user, caller, new McpCallContext(session, session, "call-3"));
-        var authRead = new PageRead(PageReadStatus.OK, "card.example", "카드 인증", "", false, List.of(), false, "doc-auth", true, "", false, true);
+        var authRead = new PageRead(PageReadStatus.OK, "card.example", "카드 인증", "", false, List.of(), false, "doc-auth", "", false, true);
         var auth = new ScreenRead("OLD", authRead, null, "https://card.example/auth", "1");
         choose(2000);
         assertThat(click(order("컵", 2000, 18900, false), false)).isTrue();
@@ -1241,7 +1249,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
     private void handStep(AgentExecution origin, String tab) {
         assertThat(screenApprovals.handOffBrowser(user, origin.id(), tab)).isTrue();
-        paymentHandoffs.humanStep(user.id(), origin.id(), tab);
+        paymentHandoffs.humanStep(user.id(), origin.id(), tab, null);
     }
 
 
@@ -1433,7 +1441,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         jdbc.update("update agent_execution set status = 'FAILED', finished_at = ? where id = ?", Timestamp.from(clock.instant()), caller.id());
         jdbc.update("update delegated_subtask set status = 'FAILED' where id = ?", subtaskId);
         assertThat(views.work(user.id(), conversationId(), subtaskId, 500).orElseThrow().getFirst().result())
-            .contains("결제를 제출했고", "결과를 확인하지 못했다", "다시 구매하지 않는다");
+            .contains("결제를 제출했고", "결과를 확인하지 못했다", "다시 구매하지 않는다").doesNotContain("이어 간다");
         assertThat(clicks).hasValue(1);
     }
 
@@ -1508,7 +1516,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         closeTodo(true);
         assertThat(flow().phase()).isEqualTo(PaymentPhase.TODO_DONE);
         assertThat(waits.noRetryReason(subtaskId, Instant.EPOCH)).isPresent();
-        assertThat(failedResult()).contains("사용자가 결제를 마쳤다고 했다", "다시 구매하지 않는다");
+        assertThat(failedResult()).contains("비서가 이 결제를 제출한 적이 있", "사용자가 이 결제를 마쳤다고 알리고 닫았다", "다시 결제하거나 구매하지 않는다");
     }
 
 
@@ -1518,7 +1526,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         closeTodo(false);
         assertThat(flow().phase()).isEqualTo(PaymentPhase.STOPPED);
         assertThat(waits.noRetryReason(subtaskId, Instant.EPOCH)).isPresent();
-        assertThat(failedResult()).contains("결제를 제출한 적이 있", "그만", "다시 결제하거나 구매하지 않는다");
+        assertThat(failedResult()).contains("비서가 이 결제를 제출한 적이 있", "그만뒀다고 알리고 닫았다", "다시 결제하거나 구매하지 않는다");
     }
 
 
@@ -1616,6 +1624,34 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
     private void empty(UUID lookup) {
         flows.report(user.id(), conversationId(), caller.id(), lookup, new PaymentOrderReport(true, List.of(), true, true));
+    }
+
+
+    @Test
+    @DisplayName("다른 일의 구매가 결제 단추를 누르는 중이면 이 구매는 누르지 않고 선택도 그대로 두며, 그 제출이 끝나면 같은 요청으로 한 번 누른다")
+    void waitsForOtherPurchaseSubmission() {
+        choose(0);
+        var before = onlyCard().lastChoice().stage();
+        Long other = otherPurchaseSubmitting();
+
+        assertThat(click(order("컵", 0, 18900, true), false)).isFalse();
+        assertThat(clicks).hasValue(0);
+        assertThat(onlyCard().lastChoice().stage()).isEqualTo(before);
+
+        jdbc.update("update connector_action set status = 'FAILED' where id = ?", other);
+        assertThat(click(order("컵", 0, 18900, true), false)).isTrue();
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    /** 같은 사용자의 다른 일이 결제를 보내는 중인 승인 줄이다. */
+    private Long otherPurchaseSubmitting() {
+        var row = actions.save(ConnectorAction.decided(user.id(), "other-shop", caller.agentId(), caller, "mcp__other-shop__pay_order", "pay_order",
+            new ToolPolicyDecision(ActionDecision.NEEDS_APPROVAL, null, ToolRisk.PURCHASE, ToolApproval.ALWAYS), false, UUID.randomUUID().toString(),
+            "a".repeat(64), now));
+        jdbc.update("update connector_action set status = 'EXECUTING', product_offer_id = (select id from product_offer where user_id = ? limit 1) where id = ?",
+            user.id(), row.id());
+        return row.id();
     }
 
 
@@ -2039,7 +2075,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
     private long unknownNotices() {
         return purchaseMessages.findByConversationIdOrderByIdAsc(conversationId()).stream().map(ChatMessage::content)
-            .filter("결제가 됐는지 확인하지 못했어요. 주문 내역을 확인해 주세요."::equals).count();
+            .filter(text -> text.endsWith("결제가 됐는지 확인하지 못했어요. 주문 내역을 확인해 주세요.")).count();
     }
 
 
@@ -2119,6 +2155,25 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("인증이 만료되고 브라우저를 다시 켠 뒤 다시 준비한 주문서의 금액이 올라도 확인하는 동안 브라우저를 끄지 않고, 일을 그만두면 기다리지 않는다")
+    void holdsRestartedBrowserWhileRaisedPriceWaits() {
+        choose(0);
+        click(order("컵", 0, 18900, true), true);
+        empty(expired());
+        clock.advance(Duration.ofMinutes(1));
+        now = clock.instant();
+        assertThat(demand.waiting(user.id(), now)).as("비서가 다시 준비하는 중").isFalse();
+        assertThat(click(order("컵", 0, 19400, false), false)).isFalse();
+        assertThat(onlyCard().lastChoice().stage()).isEqualTo(ChoiceStage.PRICE);
+
+        assertThat(demand.waiting(user.id(), now)).as("오른 금액을 확인받는 중").isTrue();
+
+        jdbc.update("update delegated_subtask set status = 'STOPPED' where id = ?", subtaskId);
+        assertThat(demand.waiting(user.id(), now)).as("그만둔 일").isFalse();
+    }
+
+
+    @Test
     @DisplayName("오른 금액을 거절하면 하위 작업을 다시 시도하지 않고, 다시 준비하던 결제는 10분 제한이 닫는다")
     void declinedPriceStopsRetry() {
         waitForRaisedPrice();
@@ -2184,6 +2239,8 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
             .put("orderSheet", true);
         report.putArray("options");
         report.putArray("cards").add(JSON.createObjectNode().put("issuer", "가족카드").put("lastFour", "1234"));
+        report.putArray("combinations").addObject().put("pointsKrw", 0).put("discountKrw", 0).put("orderTotalKrw", 18900);
+        report.withArray("combinations").addObject().put("discountKrw", 0).put("orderTotalKrw", 18900);
         return report;
     }
 

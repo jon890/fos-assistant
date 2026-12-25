@@ -5,6 +5,7 @@ import com.bifos.assistant.chat.conversation.domain.PendingMessages;
 import com.bifos.assistant.chat.conversation.domain.ResumeRef;
 import com.bifos.assistant.chat.conversation.domain.UnreadablePendingMessagesException;
 import com.bifos.assistant.chat.conversation.domain.type.PendingJudgment;
+import com.bifos.assistant.chat.conversation.domain.type.TextSource;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
@@ -138,7 +139,7 @@ public class PendingMessageStore {
             List<StoredItem> items = queue.items().stream()
                 .map(item -> new StoredItem(item.id(), item.content(), item.createdAt().toString(), item.replyMessageId(), item.resume(),
                     nameOf(item.judgment()), item.judgedExecutionId(), textOf(item.judgedSince()), choicesOf(item.planEdit()), item.planEdit().workId(), item.beforeRun() ? true : null,
-                    item.directQuestion() ? true : null, item.card() ? true : null))
+                    item.directQuestion() ? true : null, item.source().card(), item.source().button(), item.originExecutionId(), item.evaluation() ? true : null))
                 .toList();
             return JSON.writeValueAsString(new Stored(VERSION, queue.held(), items));
         }
@@ -147,7 +148,7 @@ public class PendingMessageStore {
                 item.id(), item.content(), item.createdAt().toString(), item.messageId(), item.steering() ? true : null,
                 item.replyMessageId(), item.resume(), nameOf(item.judgment()), item.judgedExecutionId(), textOf(item.judgedSince()),
                 choicesOf(item.planEdit()), item.planEdit().workId(), item.beforeRun() ? true : null, item.directQuestion() ? true : null,
-                item.card() ? true : null))
+                item.source().card(), item.source().button(), item.originExecutionId(), item.evaluation() ? true : null))
             .toList();
         return JSON.writeValueAsString(new StoredSteer(judgment ? JUDGMENT_VERSION : STEER_VERSION, queue.held(), items));
     }
@@ -192,7 +193,7 @@ public class PendingMessageStore {
                     item.judgedExecutionId(),
                     item.judgedSince() == null ? null : Instant.parse(item.judgedSince()),
                     new PlanEdit(item.planWorkId(), item.planChoices()), Boolean.TRUE.equals(item.beforeRun()), Boolean.TRUE.equals(item.directQuestion()),
-                    Boolean.TRUE.equals(item.card())))
+                    TextSource.of(item.card(), item.button()), item.originExecutionId(), Boolean.TRUE.equals(item.evaluation())))
                 .toList();
             return new PendingMessages(stored.held(), items);
         } catch (DateTimeParseException ex) {
@@ -237,7 +238,7 @@ public class PendingMessageStore {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private record StoredItem(
         Long id, String content, String createdAt, Long replyMessageId, ResumeRef resume, String judgment, Long judgedExecutionId,
-        String judgedSince, List<PlanChoice> planChoices, Long planWorkId, Boolean beforeRun, Boolean directQuestion, Boolean card) {
+        String judgedSince, List<PlanChoice> planChoices, Long planWorkId, Boolean beforeRun, Boolean directQuestion, Boolean card, Boolean button, Long originExecutionId, Boolean evaluation) {
     }
 
     /** 버전 2 와 3 의 모양이다. 버전 1 도 이 모양으로 읽고 steer 칸은 버린다. 비어 있는 칸은 쓰지 않는다. */
@@ -249,7 +250,7 @@ public class PendingMessageStore {
     private record StoredSteerItem(
         Long id, String content, String createdAt, Long messageId, Boolean steering, Long replyMessageId, ResumeRef resume,
         String judgment, Long judgedExecutionId, String judgedSince, List<PlanChoice> planChoices, Long planWorkId, Boolean beforeRun, Boolean directQuestion,
-        Boolean card) {
+        Boolean card, Boolean button, Long originExecutionId, Boolean evaluation) {
 
         boolean incomplete() {
             return id == null || content == null || createdAt == null;

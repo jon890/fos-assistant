@@ -3,6 +3,7 @@ import {
   selectors as engines,
   type Browser,
   type CDPSession,
+  type Dialog,
   type Page,
   type ConnectOverCDPTransport,
 } from "playwright-core";
@@ -10,6 +11,7 @@ import { selectorEngine } from "./page-read.ts";
 import { ChromiumUnreachable, DeadlineExceeded } from "./operations.ts";
 
 import { ScreenFailure } from "./sites.ts";
+import { ScreenCdp } from "./stream-cdp.ts";
 
 interface Command {
   id: number;
@@ -55,6 +57,15 @@ type SelectPage = ((
 const selectors = new WeakMap<Browser, SelectPage>();
 // 창의 CDP 세션은 붙어 있는 동안 다시 쓴다. 호출마다 만들고 떼면 왕복이 둘 늘어난다.
 const sessions = new WeakMap<Page, Promise<CDPSession>>();
+const guards = new WeakMap<Page, Promise<CDPSession>>();
+const guarded = new WeakMap<CDPSession, CDPSession>();
+
+/**
+ * 이동을 감시하는 세션이다. 동작의 세션은 마감에 떼지만 이것은 창이 닫힐 때까지 떼지 않는다.
+ * 떼면 응답을 기다리던 이동이 어디로 넘어가는지 볼 수 없다. 렌더러가 답해야 하는 명령은 보내지 않는다. 막힌 탭에서 끝나지 않는다.
+ */
+export const guardSession = (session: CDPSession): CDPSession =>
+  guarded.get(session) ?? session;
 
 async function connect(port: number): Promise<Browser> {
   const deadline = AbortSignal.timeout(5000);
@@ -98,13 +109,26 @@ async function connect(port: number): Promise<Browser> {
       close,
     };
     let commandId = 0;
-    const commands = new Map<number, (ok: boolean) => void>();
+    const commands = new Map<number, (sessionId?: string) => void>();
+    const attached = new Map<string, Page>();
+    const leaving = new Map<Page, Dialog>();
     ws.onmessage = (event) => {
       const message = JSON.parse(event.data);
       if (message.id < 0) {
-        commands.get(message.id)?.(!message.error);
+        commands.get(message.id)?.(message.result?.sessionId);
         commands.delete(message.id);
-      } else transport.onmessage?.(message);
+        return;
+      }
+      const forward = () => transport.onmessage?.(message);
+      const page = attached.get(message.sessionId);
+      if (message.method !== "Page.javascriptDialogClosed" || !page)
+        return forward();
+      const dialog = leaving.get(page);
+      leaving.delete(page);
+      if (!dialog || message.params.result) return forward();
+      // 떠나기를 취소해도 Playwright 는 스스로 답한 때에만 그 이동을 잊는다. 잊지 않으면 다음 누르기가 끝나지 않을 이동을 기다린다.
+      // 이 답은 forwardCommand 가 브라우저에 보내지 않는다. 닫힌 뒤에는 답할 수 없어 닫혔다는 사건보다 먼저 한다
+      void dialog.dismiss().then(forward, forward);
     };
     ws.onclose = () => transport.onclose?.("closed");
     const browser = await chromium.connectOverCDP(transport, {
@@ -112,7 +136,10 @@ async function connect(port: number): Promise<Browser> {
       timeout: 5000,
     });
     const context = browser.contexts()[0];
-    context.on("dialog", () => {});
+    context.on("dialog", (dialog) => {
+      const page = dialog.page();
+      if (page && dialog.type() === "beforeunload") leaving.set(page, dialog);
+    });
     // 선택자 엔진을 격리된 실행 공간에서 돌게 등록한다(설계 DECISION19). 창에 붙기 전이어야 해서 연결 직후에 한다.
     // 연결 전에 등록해 둔 엔진은 connectOverCDP 의 기본 컨텍스트로 넘어가지 않고(playwright-core 1.65.2), 같은 이름은 두 번
     // 등록하지 못한다. 그래서 연결마다 새 이름으로 등록한다. 등록은 그때 붙어 있는 컨텍스트에 바로 간다.
@@ -145,8 +172,10 @@ async function connect(port: number): Promise<Browser> {
           context.once("page", opened);
           browser.once("disconnected", disconnected);
           request.addEventListener("abort", abort, { once: true });
-          commands.set(key, (ok) => {
-            if (!ok) result.resolve(null);
+          let sessionId = "";
+          commands.set(key, (attachedAs) => {
+            if (attachedAs) sessionId = attachedAs;
+            else result.resolve(null);
           });
           try {
             ws.send(
@@ -159,7 +188,12 @@ async function connect(port: number): Promise<Browser> {
             const page = await result.promise;
             if (page) {
               pages.set(id, page);
-              page.once("close", () => pages.delete(id));
+              attached.set(sessionId, page);
+              page.once("close", () => {
+                pages.delete(id);
+                attached.delete(sessionId);
+                leaving.delete(page);
+              });
             }
             return page;
           } finally {
@@ -216,6 +250,14 @@ export class BrowserConnection {
     await this.ask(id, ["Page.getFrameTree", "Inspector.enable"], signal);
   }
 
+  /** Playwright 를 거치지 않는 탭의 연결이다. 요청이 끝나도 남고 부른 쪽이 닫는다. 막힌 탭에도 붙는다. */
+  page(id: string): Promise<ScreenCdp> {
+    return ScreenCdp.connect(
+      `ws://127.0.0.1:${this.port}/devtools/page/${id}`,
+      new AbortController().signal,
+    );
+  }
+
   /** 첫 명령의 답이 오면 false, 렌더러가 죽었으면 true 다. */
   private async ask(
     id: string,
@@ -267,13 +309,18 @@ export class BrowserConnection {
     const browser = await this.get(signal);
     const page = await selectors.get(browser)!(id, signal);
     if (!page) return null;
-    let opening = sessions.get(page);
-    if (!opening) {
-      opening = page.context().newCDPSession(page);
-      sessions.set(page, opening);
-      opening.catch(() => sessions.delete(page));
-    }
-    const session = await opening;
+    const open = (known: typeof sessions) => {
+      let opening = known.get(page);
+      if (!opening) {
+        opening = page.context().newCDPSession(page);
+        known.set(page, opening);
+        opening.catch(() => known.delete(page));
+      }
+      return opening;
+    };
+    const opening = open(sessions);
+    const [session, guard] = await Promise.all([opening, open(guards)]);
+    guarded.set(session, guard);
     const drop = async () => {
       if (sessions.get(page) === opening) sessions.delete(page);
       await session.detach().catch(() => {});

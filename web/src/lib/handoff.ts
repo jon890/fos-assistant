@@ -5,6 +5,7 @@
  */
 import type { components } from "@/lib/contracts/generated/control-plane";
 import type { ContractFieldsCovered, SameValues } from "@/lib/contract-fields";
+import { safeLoginReopen, type LoginReopen } from "./closed-login.ts";
 export type HandoffNeed =
   | "LOGIN"
   | "CAPTCHA"
@@ -65,7 +66,7 @@ export type Handoff = {
   expectedTotalKrw: number | null;
   /** 카드에 보일 한 줄이다. 비서가 멈춘 단계를 쓴 글이나 확인 안내다. 없으면 칸이 없다. */
   note?: string;
-  /** 만료된 결제 인증 화면 대신 새로 띄운 화면이다. `note` 는 확인 안내가 써서 따로 온다. 아니면 칸이 없다. */
+  /** 만료된 결제 화면 대신 새로 띄운 화면이다. `note` 는 확인 안내나 앞서 닫은 결제의 글이 써서 따로 온다. 아니면 칸이 없다. */
   reopened?: boolean;
   /** 넘겨받은 화면의 한 줄에 보일 비서 글이다(40자까지). 카드 제목과 알림에는 쓰지 않는다. 없으면 null 이다. */
   guide: string | null;
@@ -74,7 +75,19 @@ export type Handoff = {
   /** 닫힌 로그인 카드의 닫은 까닭이다. 열린 카드면 null 이거나 칸이 없다. */
   closedReason?: LoginClosedReason | null;
   replacementId?: string | null;
+  /** 시간이 지나 닫힌 로그인 카드의 다시 열기 상태다. 다시 열 수 없으면 null 이거나 칸이 없다. */
+  reopen?: LoginReopen | null;
 };
+
+/** 만든 차례로 놓은 넘기기다. 서버는 최신 것부터 주는데, 대화에서는 오래된 카드가 위에 온다. */
+export function handoffsInOrder<T extends Pick<Handoff, "createdAt">>(
+  handoffs: readonly T[],
+): T[] {
+  // 시각이 같으면 서버 차례의 반대가 만든 차례다.
+  return handoffs
+    .toReversed()
+    .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+}
 
 /**
  * 사용자가 넘기라고 해서 넘긴 카드의 한 줄(`note`)이다. 새 종류 없이 이 글로 그 카드를 알아본다. Control Plane 의
@@ -128,7 +141,7 @@ export const HANDOFF_TEXT: Record<
   // 간편인증을 마친 화면은 새로 연 인증 탭에 남아 비서가 지금 화면을 다시 읽게 한다. Control Plane 의 `HandoffLoginContinuation` 과 같은 글이다
   SIMPLE_AUTH: {
     title: "간편인증이 필요해요",
-    done: "간편인증을 마쳤어요. 지금 화면을 다시 읽고 멈춘 단계부터 이어서 해 주세요.",
+    done: "간편인증 카드를 마쳤어요. 지금 화면을 다시 읽고 끝났는지 확인해 주세요. 안 끝났으면 다시 요청하지 말고 알려 주고, 끝났으면 멈춘 단계부터 이어서 해 주세요.",
   },
   PAYMENT: {
     title: "결제 차례예요",
@@ -151,9 +164,20 @@ export const HANDOFF_TEXT: Record<
 /**
  * 카드의 단추가 서버에 알리는 것이다. `DONE` 은 마쳤으니 이어 가라는 것이고 `STOP` 은 그만둔다는 것이다. 동작은
  * `docs/features/chat/mobile-default-chat/design.md` 의 「단추 닫기 API」 가 갖는다. `RETRY` 는 하위 작업의 막힌 주문서 준비 넘기기만
- * 받는 「다시 하기」 다(purchase-flow design 「막힌 넘기기의 다시 하기」).
+ * 받는 「다시 하기」 다(purchase-flow design 「막힌 넘기기의 다시 하기」). `DONE_UNCONFIRMED` 는 로그인됐는지 확인하지 못한 로그인 카드를 그대로
+ * 이어 가는 것이다(in-chat-login design 「마침 단추의 화면 확인」).
  */
-export type HandoffOutcome = "DONE" | "STOP" | "RETRY";
+export type HandoffOutcome = "DONE" | "STOP" | "RETRY" | "DONE_UNCONFIRMED";
+
+/** 닫기 본문의 `outcome` 이 서버가 받는 값인가. */
+export function isHandoffOutcome(value: unknown): value is HandoffOutcome {
+  return (
+    value === "DONE" ||
+    value === "STOP" ||
+    value === "RETRY" ||
+    value === "DONE_UNCONFIRMED"
+  );
+}
 
 /** 닫기 API 의 답이다. `CONTINUE` 에서만 이어 가는 글을 보낸다. `CHECKING` 은 결제 넘기기를 닫고 서버가 결제 화면을 확인하는 중이다. */
 export type HandoffCloseResult =
@@ -288,6 +312,7 @@ function loginClosure(row: Record<string, unknown>): Partial<Handoff> {
       /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(row.replacementId)
         ? row.replacementId
         : null;
+  if ("reopen" in row) result.reopen = safeLoginReopen(row.reopen);
   return result;
 }
 

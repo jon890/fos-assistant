@@ -36,29 +36,35 @@ import {
   DATA_ROOT,
   EVAL_LOCK,
   SLOT,
-} from "../../infra/local/config.ts";
+} from "../../infra/local/shared/config.ts";
 import {
   BASE_URL,
+  EVALUATION_PROFILE,
+  EVALUATION_USER_TIMEOUT_MS,
   LocalApiError,
   adminToken,
   call,
-} from "../../infra/local/api.ts";
+  evaluationToken,
+  requestEvaluationUser,
+} from "../../infra/local/shared/api.ts";
 import {
   acquireLockInTurn,
   ensureModelRoute,
   fosMcpState,
   pinnedModelProblem,
-  restedModelProblem,
+  modelRouteProblem,
   shareWithEvaluationUser,
   writeBundles,
 } from "../../infra/local/local-stack.ts";
-import { readQualityBundles } from "../../infra/local/quality-bundles.ts";
+import { readQualityBundles } from "../../infra/local/shared/quality-bundles.ts";
 import type { EvalView, ItemUsage } from "./run-eval.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 export const RESULT_ROOT =
   process.env.FOS_LOCAL_REGRESS_HOME ??
   join(homedir(), ".local/share/fos-assistant/regress");
+/** 붙인 연결을 떼는 요청을 거듭 보내는 횟수다. Hermes 가 바쁘면 한 번에 떼지 못한다. */
+const DETACH_TRIES = 3;
 const POLL_MS = 5_000;
 /** 시나리오 한 번의 기다림 상한이다. 묶음의 문항 상한이 먼저 끊으므로 넉넉히 둔다. */
 const RUN_WAIT_MS = 60 * 60_000;
@@ -73,10 +79,12 @@ export function resultDirName(startedAt: string, slot: string): string {
   return slot === "default" ? stamp : `${stamp}-${slot}`;
 }
 const PLIST_LABEL = "com.fos-assistant.local-regress";
-const EVALUATION_PROFILE = "local-evaluation";
 const MCP_WAIT_MS = 8 * 60_000;
 
 class RegressError extends Error {}
+
+/** 붙인 가짜 플러그인을 다 떼지 못했다. 다음 시나리오가 그 도구를 받으므로 남은 시나리오를 멈춘다. */
+export class LeftoverError extends RegressError {}
 
 /** 시나리오 파일의 모양이다. `bundle` 은 품질 묶음 형식 그대로이고, `useBundle` 은 운영 묶음 id 다. */
 export type Scenario = {
@@ -93,6 +101,8 @@ export type Scenario = {
   disabled: string | null;
   /** 반복마다 `reset-db` 로 비운 뒤 평가 사용자와 profile 을 새로 만들고 곧바로 돈다. 로컬 데이터를 지우므로 `--reset-db` 일 때만 돈다 */
   freshProfile: boolean;
+  /** 이 시나리오를 도는 동안만 평가 사용자의 전문 에이전트에 붙일 플러그인 id 다. 로컬 스택의 가짜 플러그인만 적는다 */
+  connectors: string[];
   /** 사람 계정으로 돌릴 문항. `human` 시나리오가 로컬 묶음을 적었을 때만 있다 */
   questions: HumanQuestion[];
 };
@@ -150,6 +160,7 @@ export function parseScenario(
     bundleId,
     disabled,
     freshProfile: raw.freshProfile === true,
+    connectors: Array.isArray(raw.connectors) ? raw.connectors.map(String) : [],
     questions,
   };
 }
@@ -676,22 +687,6 @@ async function runHuman(
   return [];
 }
 
-/** 평가 사용자 준비는 요청 하나에서 Hermes profile 을 여러 개 만들어, 맥이 바쁘면 기본 제한 30초를 넘긴다. */
-const EVALUATION_USER_TIMEOUT_MS = 180_000;
-
-export function requestEvaluationUser(
-  token: string,
-  request = call,
-): Promise<Response> {
-  return request(
-    token,
-    "POST",
-    "/admin/quality/evaluation-user",
-    { hermesProfile: EVALUATION_PROFILE },
-    { timeoutMs: EVALUATION_USER_TIMEOUT_MS },
-  );
-}
-
 /**
  * 평가 전용 사용자를 준비한다. 이미 있으면 그대로 쓴다.
  * 있던 profile 은 Control Plane 을 다시 띄운 뒤 MCP 연결이 쉬고 있을 수 있어 다시 붙을 때까지 기다린다.
@@ -716,6 +711,140 @@ async function ensureEvaluationUser(
   await new Promise((done) => setTimeout(done, POLL_MS));
   await waitForMcp();
 }
+
+/** 가짜 플러그인이 받는 자리표시 값이다. 가짜 서버는 값을 보지 않고 실제 서버로 보내지도 않는다. */
+const FAKE_CONNECTION_VALUES: Record<string, Record<string, string>> = {
+  "valuation-ontology": { token: `fwb_${"0".repeat(43)}` },
+  "gasang-securities": { key: "placeholder" },
+  "gasang-ledger": { key: "placeholder" },
+};
+/**
+ * 붙인 연결은 Control Plane 이 반영 지연(기본 150초) 뒤에 스스로 확인해 준비됨으로 바꾼다.
+ * 회차마다 비서에서 뗐다 다시 붙이면 그 서버를 껐다 켜느라 반영 지연을 두 번 지나 6분쯤 걸린다.
+ */
+const BINDING_WAIT_MS = 10 * 60_000;
+
+/**
+ * 평가 사용자에게 로컬 가짜 플러그인을 연결하고, 되돌리는 함수를 돌려준다.
+ * 연결하면 서버가 붙일 에이전트를 정한다. 보통은 기본 비서에 붙고, 셸이 필요한 독립 기능만 자기 에이전트가 생긴다. 실행기는 응답이 알려 준 에이전트에서 준비를 기다린다.
+ * 다른 시나리오에 도구가 남지 않게 끝나면 연결과, 연결하면서 생긴 에이전트를 지운다. 돌려주는 함수가 그 일을 하고, 거듭 시도해도
+ * 지우지 못한 것의 이름을 준다. 하나가 실패해도 나머지는 지운다.
+ */
+export async function attachConnectors(
+  token: () => string,
+  connectors: string[],
+  request = call,
+  wait = (ms: number) => new Promise((done) => setTimeout(done, ms)),
+): Promise<() => Promise<string[]>> {
+  const send = async (method: string, route: string, body?: unknown) => {
+    const response = await request(token(), method, route, body, {
+      timeoutMs: EVALUATION_USER_TIMEOUT_MS,
+    });
+    if (!response.ok)
+      throw new RegressError(
+        `${method} ${route} 실패: HTTP ${response.status}`,
+      );
+    return response;
+  };
+  if (connectors.length === 0) return async () => [];
+  for (const id of connectors)
+    if (!Object.hasOwn(FAKE_CONNECTION_VALUES, id))
+      throw new RegressError(`${id}: 로컬 가짜 플러그인만 붙일 수 있다`);
+  const codes = async () =>
+    ((await (await send("GET", "/agents")).json()) as { code: string }[]).map(
+      (agent) => agent.code,
+    );
+  const before = new Set(await codes());
+  const created = async () => (await codes()).filter((it) => !before.has(it));
+  const attached: string[] = [];
+  /** `gone` 은 이미 없다는 응답이다. 없으면 지운 것과 같다. */
+  const removed = async (route: string, gone: number[]) => {
+    for (let tried = 1; ; tried++) {
+      const response = await request(token(), "DELETE", route, undefined, {
+        timeoutMs: EVALUATION_USER_TIMEOUT_MS,
+      }).catch(() => null);
+      if (response?.ok || (response && gone.includes(response.status)))
+        return true;
+      if (tried === DETACH_TRIES) return false;
+      await wait(POLL_MS);
+    }
+  };
+  const detach = async () => {
+    const left: string[] = [];
+    for (const id of attached.splice(0))
+      // 등록이 확인 단계에서 실패해 연결이 만들어지지 않았으면 서버가 400 을 준다. 본문이 없는 요청이라 다른 뜻의 400 은 없다
+      if (!(await removed(`/connections/${id}`, [400, 404])))
+        left.push(`연결 ${id}`);
+    let agents: string[] | null = null;
+    for (let tried = 1; agents === null && tried <= DETACH_TRIES; tried++) {
+      if (tried > 1) await wait(POLL_MS);
+      agents = await created().catch(() => null);
+    }
+    if (agents === null) left.push("새로 생긴 에이전트(목록을 읽지 못함)");
+    for (const code of agents ?? [])
+      if (!(await removed(`/agents/${code}`, [404])))
+        left.push(`에이전트 ${code}`);
+    return left;
+  };
+  try {
+    const agentOf = new Map<string, string>();
+    for (const id of connectors) {
+      attached.push(id);
+      const response = await send("POST", `/connections/${id}`, {
+        values: FAKE_CONNECTION_VALUES[id],
+      });
+      const { bindings, attachment } = (await response.json()) as {
+        bindings: { agentCode: string }[];
+        attachment?: { reason: string | null } | null;
+      };
+      if (bindings.length === 0)
+        throw new RegressError(
+          `${id}: 에이전트에 붙지 않았다(${attachment?.reason ?? "까닭 없음"})`,
+        );
+      agentOf.set(id, bindings[0].agentCode);
+    }
+    for (let waited = 0; ; waited += POLL_MS) {
+      const ready = new Set<string>();
+      for (const agent of new Set(agentOf.values())) {
+        // 컴퓨터가 바쁘면 Hermes 가 늦어 503 이 온다. 읽지 못했으면 준비 전으로 보고 다시 읽는다
+        const response = await request(
+          token(),
+          "GET",
+          `/agents/${agent}/connections`,
+          undefined,
+          { timeoutMs: EVALUATION_USER_TIMEOUT_MS },
+        );
+        if (!response.ok) continue;
+        const view = (await response.json()) as {
+          connections: { connectorId: string; status: string | null }[];
+        };
+        for (const item of view.connections)
+          if (
+            agentOf.get(item.connectorId) === agent &&
+            item.status === "READY"
+          )
+            ready.add(item.connectorId);
+      }
+      const waiting = connectors.filter((id) => !ready.has(id));
+      if (waiting.length === 0) return detach;
+      if (waited >= BINDING_WAIT_MS)
+        throw new RegressError(
+          `붙인 가짜 플러그인이 준비되지 않았다: ${waiting.join(", ")}`,
+        );
+      await wait(POLL_MS);
+    }
+  } catch (error) {
+    const left = await detach();
+    if (left.length > 0)
+      throw new LeftoverError(
+        `${(error as Error).message.split("\n")[0]}. ${leftoverText(left)}`,
+      );
+    throw error;
+  }
+}
+
+const leftoverText = (left: string[]) =>
+  `가짜 플러그인을 떼지 못했다: ${left.join(", ")}`;
 
 /** DB 와 Control Plane 이 만든 profile 을 비우고 다시 띄운다. 끝나면 Control Plane 이 답할 때까지 기다린다. */
 async function resetStack(): Promise<void> {
@@ -910,7 +1039,7 @@ async function main(argv: string[]): Promise<number> {
       tier: { type: "string" },
       nightly: { type: "boolean" },
       "reset-db": { type: "boolean" },
-      // 값은 infra/local/config.ts 가 명령 인자에서 바로 읽는다. 여기서는 받기만 한다
+      // 값은 infra/local/shared/config.ts 가 명령 인자에서 바로 읽는다. 여기서는 받기만 한다
       slot: { type: "string" },
       help: { type: "boolean", short: "h" },
     },
@@ -1009,8 +1138,8 @@ async function main(argv: string[]): Promise<number> {
       `--provider ${values.provider} 를 지금 쓸 수 없다. 지금 쓰는 모델은 ${pinProblem}. 모델 고정 없이 돌리면 쓸 수 있는 provider 로 돈다`,
     );
   await ensureModelRoute();
-  const restProblem = restedModelProblem();
-  if (restProblem) throw new RegressError(restProblem);
+  const modelProblem = modelRouteProblem();
+  if (modelProblem) throw new RegressError(modelProblem);
   await ensureEvaluationUser(adminToken(), false, values.provider);
 
   const cells = new Map<string, Cell>();
@@ -1048,6 +1177,7 @@ async function main(argv: string[]): Promise<number> {
         );
         continue;
       }
+      let left: string[] = [];
       try {
         if (scenario.freshProfile) await resetStack();
         const view = await withEvalLock(
@@ -1058,7 +1188,16 @@ async function main(argv: string[]): Promise<number> {
             if (scenario.freshProfile)
               await ensureEvaluationUser(adminToken(), true, values.provider);
             // 차례를 오래 기다려도 만료되지 않게 토큰은 잠금을 잡은 뒤 만든다
-            return runEval(adminToken(), scenario.bundleId!, pin);
+            const detach = await attachConnectors(
+              evaluationToken,
+              scenario.connectors,
+            );
+            try {
+              return await runEval(adminToken(), scenario.bundleId!, pin);
+            } finally {
+              // 떼지 못해도 던지지 않는다. 다 돈 평가 결과나 원래 오류를 덮지 않게 한다
+              left = await detach();
+            }
           },
         );
         addEval(cells, scenario.name, view, streak);
@@ -1068,6 +1207,11 @@ async function main(argv: string[]): Promise<number> {
         cell.runs += 1;
         cell.failures.push((error as Error).message.split("\n")[0]);
         cells.set(key, cell);
+        if (error instanceof LeftoverError) streak.stop ??= error.message;
+      }
+      if (left.length > 0) {
+        console.error(leftoverText(left));
+        streak.stop ??= leftoverText(left);
       }
     }
   }

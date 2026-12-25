@@ -86,6 +86,8 @@ const OUTSIDE_DOCS = [
   /^(?:.+\/)?(?:AGENTS|CLAUDE)\.md$/,
   /\/skills\/(?:.+\/)?SKILL\.md$/,
   /^connectors\/[^/]+\/ICON-SOURCE\.md$/,
+  // 범용 플러그인의 스킬도 설치할 때 references, templates 를 함께 복사한다(connectors/README.md 의 「스킬」).
+  /^connectors\/[^/]+\/skills\/[a-z0-9-]+\/(?:references|templates)\/[^/]+\.md$/,
   // 서비스 전용 플러그인의 에이전트 스킬은 대시보드 plugin 이 SKILL.md 와 references, templates 를 복사해 스킬이 읽는다.
   /^connectors\/[^/]+\/plugin\/agent-skills\/[a-z0-9-]+\/(?:SKILL\.md|(?:references|templates)\/[^/]+\.md)$/,
   /^connectors\/[^/]+\/plugin\/ICON-SOURCE\.md$/,
@@ -224,6 +226,7 @@ test("모듈 docs 의 정해진 이름과 예외는 통과하고 새 주제 파�
     "backend/docs/adr/archive/ADR-006-x.md",
     "hermes/docs/contract/INDEX.md",
     "hermes/docs/contract/runs-api.md",
+    "connectors/x/skills/y/references/z.md",
   ]) {
     assert.equal(problemOf(file), undefined, file);
   }
@@ -241,6 +244,8 @@ test("모듈 docs 의 정해진 이름과 예외는 통과하고 새 주제 파�
     ".claude/notes.md",
     ".claude/skills/x/notes.md",
     ".claude/skills/x/references/sub/y.md",
+    "connectors/x/skills/y/notes.md",
+    "connectors/x/skills/y/references/sub/z.md",
     "hermes/plugins/x/NOTES.md",
     "hermes/docs/contract/sub/runs-api.md",
     "web/docs/contract/runs-api.md",
@@ -414,7 +419,7 @@ test("규칙 문서는 루트의 INDEX와 양의 정수 번호 파일만 허용�
   for (const file of [
     "docs/code-rules/INDEX.md",
     "docs/code-rules/rule-1.md",
-    "docs/code-rules/rule-120.md",
+    "docs/code-rules/rule-79.md",
   ]) {
     assert.equal(problemOf(file), undefined, file);
   }

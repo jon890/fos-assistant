@@ -46,6 +46,7 @@ assistant:
     purge-cron: "-"
   usage:
     reconcile-cron: "-"
+    waiting-cost-cron: "-"
   pricing:
     sync:
       # 검사가 뜰 때마다 바깥 가격표를 받지 않게 끈다. 검사는 그 메서드를 직접 부른다

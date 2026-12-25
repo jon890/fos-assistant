@@ -2,9 +2,9 @@ package com.bifos.assistant.mcp.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.mcp.application.dto.McpToolDeclaration;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
 import java.time.Duration;
-import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -17,17 +17,17 @@ import org.junit.jupiter.api.Test;
 class McpWorkToolsCardMemoryTest {
 
     @Test
-    @DisplayName("agent_delegate 와 agent_delegate_steps 설명 모두 기억한 선호를 조건으로 적고 다시 묻지 않으며, 맞는지 분명하지 않을 때만 묻게 한다")
+    @DisplayName("agent_delegate 와 agent_delegate_steps 설명 모두 기억한 선호를 조건으로 적고 다시 묻지 않으며, 맞는지 분명하지 않거나 아직 정하지 않은 것만 맡은 에이전트가 묻게 한다")
     void bothDelegateToolsPassRememberedPreference() {
         DelegationProperties delegation = new DelegationProperties(2, 4, 16, Duration.ofSeconds(30), 1000, Duration.ofSeconds(20), Duration.ZERO);
 
-        var descriptions = McpWorkTools.definitions(delegation).stream()
-            .filter(tool -> McpWorkTools.DELEGATE.equals(tool.get("name")) || McpWorkTools.DELEGATE_STEPS.equals(tool.get("name")))
-            .map(tool -> String.valueOf(((Map<?, ?>)tool).get("description")))
+        var descriptions = McpWorkTools.declarations(delegation).stream()
+            .filter(tool -> McpWorkTools.DELEGATE.equals(tool.name()) || McpWorkTools.DELEGATE_STEPS.equals(tool.name()))
+            .map(McpToolDeclaration::description)
             .toList();
 
         assertThat(descriptions).hasSize(2).allSatisfy(description -> assertThat(description).contains(
-            "task 에 조건으로 적고 기억에서 왔다고 밝힌다", "분명하지 않을 때만 ask_user 로")
+            "task 에 조건으로 적고 기억에서 왔다고 밝힌다", "분명하지 않거나 사용자가 아직 정하지 않은 것만 ask_user 로")
             .doesNotContain("질문 카드에서 고름"));
     }
 }

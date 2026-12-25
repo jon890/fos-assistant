@@ -9,6 +9,7 @@ import test from "node:test";
 import vm from "node:vm";
 import ts from "../../node_modules/typescript/lib/typescript.js";
 import * as conversationId from "../../src/lib/conversation-id.ts";
+import * as pendingMessages from "../../src/lib/pending-messages.ts";
 import * as workPlan from "../../src/lib/work-plan.ts";
 
 const GONE = {
@@ -28,6 +29,7 @@ async function loadRoute(
   const dependencies: Record<string, unknown> = {
     "@/lib/control-plane": controlPlane,
     "@/lib/conversation-id": conversationId,
+    "@/lib/pending-messages": pendingMessages,
     "@/lib/work-plan": workPlan,
     "next/server": { NextResponse: Response },
   };

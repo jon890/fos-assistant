@@ -86,6 +86,7 @@ class WorkTaskCards {
     private final WorkPlans plans;
     private final SubtaskOfferWaits offerWaits;
     private final ObjectProvider<PaymentFlowHooks> paymentHooks;
+    private final LoginReopens reopens;
 
 
     /**
@@ -309,7 +310,8 @@ class WorkTaskCards {
                 SubtaskReportView.from(line.report()), tally == null ? 0L : tally.steps(), tally == null ? null : tally.lastAt(),
                 line.loginExpiredSubtaskId(), line.status() == SubtaskStatus.LOGIN_EXPIRED ? SubtaskLineView.TIMED_OUT_LOGIN
                     : line.status() == SubtaskStatus.BROWSER_WAIT && lineStates.get(line.subtaskId()) == SubtaskLineState.TIMED_OUT
-                        ? SubtaskLineView.TIMED_OUT_BROWSER : null));
+                        ? SubtaskLineView.TIMED_OUT_BROWSER : null,
+                line.status() == SubtaskStatus.LOGIN_EXPIRED ? reopens.expiredOf(line.subtaskId()).orElse(null) : null));
         }
         return new TaskCardView(
             null,
@@ -336,6 +338,7 @@ class WorkTaskCards {
             plan,
             planView == null ? null : planView.conditions(),
             plan != null ? null : movedAt(work),
+            null,
             null);
     }
 

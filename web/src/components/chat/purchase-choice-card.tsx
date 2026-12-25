@@ -19,6 +19,8 @@ import {
   needsOptionStep,
   prefilledOptions,
   selectableOption,
+  shownTotal,
+  unread,
   variantGroups,
   won,
   type ChoiceCandidate,
@@ -43,7 +45,7 @@ import { PurchaseChoiceTerms } from "./purchase-choice-terms";
 import { useOfferNow } from "./use-offer-now";
 
 /**
- * 화면에서 고르는 중인 값이다. 카드가 단계 안과 답 아래 사이를 옮겨 다시 그려져도 남게 대화 수준이 카드마다 갖는다(rule-69).
+ * 화면에서 고르는 중인 값이다. 카드가 단계 안과 답 아래 사이를 옮겨 다시 그려져도 남게 대화 수준이 카드마다 갖는다(rule-61).
  * 옵션과 수량은 그 개정에만 쓰고, 서버가 개정을 올리면 서버 값으로 돌아간다. 포인트와 카드는 사람이 바꾼 것만 남긴다.
  */
 export type ChoiceDraft = {
@@ -102,7 +104,7 @@ export function PurchaseChoiceCard({
     (choice.stage !== "CLOSED" && Date.parse(choice.expiresAt) <= now);
   const stage = expired ? "EXPIRED" : choice.stage;
   // 화면 시각으로 만료되면 결제 조건을 그리지 않으므로 할인 아래에 두던 동의도 카드 아래에 보인다.
-  const inDiscount = stage === "READY" ? discountConsents(choice) : [];
+  const inDiscount = stage === "READY" ? discountConsents(choice, pick) : [];
   const live = !expired && !sending;
   useExpiryReload(expired && choice.stage !== "EXPIRED", onChanged);
   const candidate = choice.candidates.find(
@@ -115,6 +117,7 @@ export function PurchaseChoiceCard({
     candidateId: string,
     optionIds: string[],
     quantity: number,
+    asked: ChoicePick = { pointsKrw: 0, cardId: null },
   ) =>
     void send(() =>
       previewProductOffer(offer.offerId, {
@@ -122,7 +125,8 @@ export function PurchaseChoiceCard({
         candidateId,
         optionIds,
         quantity,
-        pointsKrw: 0,
+        pointsKrw: asked.pointsKrw,
+        ...(asked.cardId === null ? {} : { cardId: asked.cardId }),
       }),
     );
   const selectedIds = () =>
@@ -153,6 +157,7 @@ export function PurchaseChoiceCard({
         choice={choice}
         stage={stage}
         value={value}
+        totalKrw={shownTotal(choice, pick)}
         live={live}
         update={update}
         preview={preview}
@@ -171,7 +176,8 @@ export function PurchaseChoiceCard({
       ) : null}
       {stage === "READING" ? (
         <p className="text-xs text-muted-foreground" role="status">
-          비서가 배송비, 포인트와 카드를 읽고 있어요.
+          비서가 {candidate?.noShipping ? "" : "배송비, "}포인트와 카드를 읽고
+          있어요.
         </p>
       ) : null}
       {stage === "READY" && candidate ? (
@@ -181,6 +187,9 @@ export function PurchaseChoiceCard({
           live={live}
           onQuantity={(quantity) =>
             preview(candidate.id, [...choice.optionIds], quantity)
+          }
+          onReadTotal={() =>
+            preview(candidate.id, [...choice.optionIds], choice.quantity, pick)
           }
           onChange={(changed) =>
             update({ changed: { ...value.changed, ...changed } })
@@ -285,6 +294,7 @@ function CandidateSection({
   choice,
   stage,
   value,
+  totalKrw,
   live,
   update,
   preview,
@@ -292,6 +302,8 @@ function CandidateSection({
   choice: LastChoice;
   stage: LastChoice["stage"];
   value: ChoiceDraft;
+  /** 고른 카드와 포인트에서 읽은 주문 합계다 */
+  totalKrw: number | undefined;
   live: boolean;
   update: (next: Partial<ChoiceDraft>) => void;
   preview: (candidateId: string, optionIds: string[], quantity: number) => void;
@@ -323,6 +335,7 @@ function CandidateSection({
       choice={choice}
       candidate={candidate}
       configuration={configuration}
+      totalKrw={totalKrw}
       onShowOthers={
         reopenable && choice.candidates.length > 1
           ? () => update({ showCandidates: true })
@@ -388,6 +401,7 @@ function ReadyStep({
   pick,
   live,
   onQuantity,
+  onReadTotal,
   onChange,
   onCommit,
 }: {
@@ -395,6 +409,8 @@ function ReadyStep({
   pick: ChoicePick;
   live: boolean;
   onQuantity: (quantity: number) => void;
+  /** 고른 카드와 포인트의 할인과 합계를 비서에게 읽게 한다. 주문하지 않는다 */
+  onReadTotal: () => void;
   onChange: (changed: ChangedPick) => void;
   onCommit: () => void;
 }) {
@@ -422,6 +438,18 @@ function ReadyStep({
         disabled={!live}
         onChange={onChange}
       />
+      {unread(choice, pick) && choice.canPreview ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={!live}
+          data-testid="purchase-choice-read-total"
+          onClick={onReadTotal}
+        >
+          이 결제수단으로 합계 읽기
+        </Button>
+      ) : null}
       <CommitButton
         choice={choice}
         pick={pick}

@@ -100,7 +100,7 @@ API server 의 session 응답은 provider 를 주지 않는다. 그 값은 Herme
 **카탈로그 응답.** `fields[]` 는 manifest 의 칸 그대로(`env`, `options` 포함)이고 `verify` 는 `{tool}` 이다. `schema: 3` 은 `verify` 가 null 이다. `owner_browser` 는 `owner_browser_env` 를 선언했는지이고 env 이름은 내지 않는다. `owner_browser_login_url` 은 선언한 `https` 주소나 null 이다. 옛 대시보드 plugin 은 두 칸을 내지 않고 Control Plane 은 거짓과 null 로 읽는다. `transport` 는 MCP 서버 정의의 방식으로 로컬이면 `stdio`, 원격이면 `http` 다. Control Plane 이 바인딩 설치에 값 받기 주소(`bind.values_url`)와 값(`bind.values`) 가운데 무엇을 보낼지를 이 칸으로 고른다. 원격 플러그인만 `remote: {url, headers: [{name, prefix, field}]}` 를 더 낸다. Control Plane 중계가 원격 서버에 붙을 운영 목록 주소와 헤더 틀이고, `prefix` 는 `"Bearer "` 나 빈 글, `field` 는 칸 `key` 다. 칸이 없는 원격 플러그인은 `headers` 가 빈 목록이다. 옛 Control Plane 은 이 칸을 읽지 않는다. 이 칸이 없는 옛 대시보드 plugin 이면 Control Plane 은 방식을 모르는 것으로 보고 `bind.vault` 만 보낸다. 값의 자리가 없는 설치는 대시보드가 400 으로 거절해 설치 실패로 남는다([사용자 비밀값 보관 설계](../../../docs/features/platform/user-secret-store/design.md)). `upstream_errors` 는 `errors` 에서 `upstream: true` 를 선언한 코드 목록이다. `unknown_errors` 는 `outcome_unknown` 코드마다 선언한 `retry_key` 이름이나 null 이다. 옛 대시보드 plugin 은 내지 않고 Control Plane 은 어느 코드도 받지 않는 것으로 읽는다([ADR-20261013 / unknown-retry-key](../../../docs/adr/ADR-20261013-unknown-retry-key.md)). `use_cases` 는 검사를 통과한 사용 사례가 하나 이상일 때만 `{id, title, prompt, description?, category?, icon?, steps?}` 배열로 낸다. 없으면 칸이 없고 옛 Control Plane 은 읽지 않는다. 형식은 [`connectors/README.md`](../../../connectors/README.md) 의 "사용 사례 선언" 이 갖는다.
 `toolsets` 와 `attachments` 는 manifest 에 없으면 빈 목록과 거짓이다. 옛 대시보드 plugin 은 두 칸을 내지 않고, Control Plane 은 없는 칸을 같은 기본값으로 읽는다.
 `single_binding` 은 boolean 이고 선언이 없으면 거짓이다. 옛 대시보드 plugin 은 이 칸을 내지 않고, Control Plane 은 없는 칸을 거짓으로 읽는다. `sandbox_required` 는 싣지 않는다. 대시보드가 바인딩 설치에서 직접 판정한다([ADR-20261008 / connector-binding-guards](../../../docs/adr/ADR-20261008-connector-binding-guards.md)).
-`tools` 는 `{<이름>: {risk, approval, title, grant, outbound, conversation_grant, identifiers, description, arg_labels}}` 이고 `approval`, `grant`, `outbound`, `conversation_grant`, `identifiers` 는 기본값을 채운 값이다. 옛 대시보드 plugin 은 `conversation_grant` 를 내지 않고, Control Plane 은 없는 칸을 거짓으로 읽는다. `attended_only` 는 선언이 참일 때만 넣고, boolean 이 아닌 선언은 그 플러그인을 카탈로그에서 뺀다. `payment_context` 도 참일 때만 넣고, boolean 이 아니거나 `READ` 가 아닌 도구의 선언은 그 플러그인을 카탈로그에서 뺀다. `pending` 은 선언한 도구의 정책에만 `"replace"` 로 넣고, 다른 값이거나 `approval` 이 `required` 가 아닌 도구의 선언은 그 플러그인을 카탈로그에서 뺀다. 이 칸을 모르는 옛 대시보드 plugin 은 모르는 칸이 있는 도구 선언으로 보고 그 플러그인을 카탈로그에서 뺀다. `schema: 1` 은 `verify.tool` 과 `options.tool` 만 `READ` 로 담는다.
+`tools` 는 `{<이름>: {risk, approval, title, grant, outbound, conversation_grant, identifiers, description, arg_labels}}` 이고 `approval`, `grant`, `outbound`, `conversation_grant`, `identifiers` 는 기본값을 채운 값이다. 옛 대시보드 plugin 은 `conversation_grant` 를 내지 않고, Control Plane 은 없는 칸을 거짓으로 읽는다. `attended_only` 는 선언이 참일 때만 넣고, boolean 이 아닌 선언은 그 플러그인을 카탈로그에서 뺀다. `payment_context` 도 참일 때만 넣고, boolean 이 아니거나 `READ` 가 아닌 도구의 선언은 그 플러그인을 카탈로그에서 뺀다. `pending` 은 선언한 도구의 정책에만 `"replace"` 로 넣고, 다른 값이거나 `approval` 이 `required` 가 아닌 도구의 선언은 그 플러그인을 카탈로그에서 뺀다. `secret_arguments` 도 선언한 도구의 정책에만 이름 배열로 넣고, 빈 배열, 형식이 틀리거나 겹친 이름, `identifiers` 와 같은 이름의 선언은 그 플러그인을 카탈로그에서 뺀다. 이 칸들을 모르는 옛 대시보드 plugin 은 모르는 칸이 있는 도구 선언으로 보고 그 플러그인을 카탈로그에서 뺀다. `schema: 1` 은 `verify.tool` 과 `options.tool` 만 `READ` 로 담는다.
 `arg_labels`는 도구별 승인 인자 표시 이름이며 누락·불량 선언과 schema 1은 빈 객체다.
 정규화 manifest의 `tool_arg_labels`는 정책과 분리하고 카탈로그에서만 합친다. 설치 정책과 guard snapshot에는 넣지 않는다.
 검증과 원래 키 호환은 [승인 인자 표시 이름](../../../docs/features/connectors/connector-policy/flow.md#승인-인자-표시-이름)이 갖는다.
@@ -114,6 +114,12 @@ API server 의 session 응답은 provider 를 주지 않는다. 그 값은 Herme
 **`POST /api/profiles` 는 틀을 쓰지 못하면 만든 것을 지운다.**
 plugin 은 처리기에 넘기는 본문에 `mirror_credentials: false` 를 넣어 대시보드 profile 의 key 를 새 profile 로 복사하지 않는다. 그래도 새 `.env` 에 값이 있으면 지우고 500 이다.
 함께 넣을 key 는 운영이 `FOS_ASSISTANT_PROFILE_SHARED_ENV` 에 이름을 적은 것뿐이다. 판정 profile 에는 넣지 않는다.
+그 목록에 이름이 있는데 아래 가운데 하나라도 읽지 못하면, 사용자마다 따로 받는 값의 이름인지 확인할 수 없어 만든 것을 지우고 500 이다. 카탈로그 조회는 읽지 못한 것만 빼고 답한다. 허용 목록이 비어 있으면 선언을 읽지 않는다.
+
+- 플러그인 목록: 환경 변수 전체나 항목 하나의 모양이 틀림, 묶음 루트를 열지 못함, 묶음의 플러그인 디렉터리가 링크(끊어진 것 포함)이거나 manifest 가 없거나 깨졌거나 이름이 다름
+- 플러그인 선언: `assistant.json` 을 읽지 못함. 선언 파일이 없는 플러그인은 카탈로그 검증을 통과하지 못하거나 디렉터리가 없음
+- 제공자 선언: `provider.json` 이 깨졌거나 모양이 틀림, 선언 디렉터리가 없음
+
 본문은 `name`, `no_skills`, `description`, `kind`, `mcp_token` 만 받는다. `clone_from` 은 다른 profile 의 `.env` 를 끌어오므로 400 이다.
 clone 없이 만든 profile 은 그대로 두면 API 경로에 거의 모든 toolset 이 열린다.
 plugin 이 `default-config.yaml.template` 을 쓰고 `_get_platform_tools` 로 계산해,
@@ -266,6 +272,7 @@ provider credential 은 이 토큰으로 쓰지 못한다.
 소유 기록이 옛 정의였으면 `restart_required: true`로 답한다. gateway가 옛 서버를 쥐고 있을 수 있기 때문이다.
 설정이 새 정의와도 소유 기록과도 다르면 운영자의 변경으로 보고 계속 409다.
 소유 기록 없이 이 plugin이 쓴 모양의 서버만 남았으면 떼기도 그 서버와 도구 목록의 이름을 지운다. `.env`는 건드리지 않는다. 다른 모양의 서버는 그대로 두고 `changed: false`로 답한다.
+다른 플러그인의 소유 기록이 쓰는 서버 이름은 남은 서버로 보지 않는다. 소유 기록이 없는 플러그인이 그 이름으로 붙이면 설정이 새 정의와 같아도 409이고, 떼면 `changed: false`다.
 떼기는 소유 기록을 맨 나중에 써서, 멈춘 뒤 다시 떼면 나머지를 마친다.
 연결 확인과 관리자 반영 완료의 재설치, 재시작 대기 흐름은 [플러그인 설치](../../../docs/features/connectors/connector/flow.md) 의 "바인딩의 반영 맞추기" 가 갖는다.
 **플러그인은 바인딩으로만 붙인다.** 관리 표식이나 플러그인 표식이 있고, `platform_toolsets.api_server` 목록에 Control Plane MCP 가 있고, `fos-ctx` 가 켜진 profile 이 받는다. `enabled: true` 요청은 로컬 플러그인이면 중계 정의를 쓰고 칸 값을 어디에도 복사하지 않는다. 원격 플러그인이면 `bind.relay_url` 일 때 그 Control Plane 중계 주소의 헤더 없는 정의를 쓰고 남은 사본 줄을 지우며, `bind.values` 일 때는 그 값을 profile `.env` 에 복사한다. 둘 다 서버 이름만 더한다. 다른 API 도구와 Control Plane MCP 등록은 그대로 두며, 스킬 디렉터리를 그 profile 의 `skills/` 로 복사한다. `SOUL.md` 는 읽지도 쓰지도 않는다.
@@ -359,6 +366,9 @@ Hermes 는 허용 목록을 계산한 뒤 `agent.disabled_toolsets` 를 마지�
 API 목록을 쓸 때마다 `known_plugin_toolsets.api_server` 에 이 이름을 적어, 목록에 없으면 꺼지게 한다. 요청 목록의 이 이름은 `web` 에 맞춰 넣거나 빼고, 그 목록으로 검사한다.
 Hermes 처리기는 본문 목록을 그대로 쓰므로, 보정한 목록이 다르면 처리기가 성공한 뒤 경로가 파일의 목록을 보정한 목록으로 바꾼다. 새 이름을 모르는 이전 Control Plane 이 `web` 만 보내도 상품 페이지가 함께 켜진다.
 기동 때 `_migrate_product_page_toolset` 이 이미 있는 profile 의 기록을 채우고, 목록의 이 이름을 Hermes 가 최종 계산한 웹 검색 권한(`agent.disabled_toolsets` 포함)에 맞춘다. 까닭은 [Hermes 계약](../../docs/contract/settings-api.md#plugin-toolset-이름)의 "plugin toolset 이름" 이 갖는다.
+
+**대화 뒤의 되돌아보기는 모든 profile 에서 끈다.**
+기동 때 `_migrate_background_review` 가 이미 있는 profile 의 `auxiliary.background_review.enabled` 를 `false` 로 적는다. 새 profile 은 틀이 끈다. 까닭은 [Hermes 계약](../../docs/contract/settings-api.md#대화-뒤의-되돌아보기)의 "대화 뒤의 되돌아보기" 가 갖는다.
 
 Hermes 처리기의 병합은 본문의 키만 쓰므로, plugin 이 검사를 마친 설정 전체를 처리기보다 먼저 쓴다.
 검사한 뒤 파일이 바뀌었으면 쓰지 않고 409 를 돌려준다. 처리기가 실패하면 파일이 plugin 이 쓴 그대로일 때만 원래 바이트로 되돌린다.

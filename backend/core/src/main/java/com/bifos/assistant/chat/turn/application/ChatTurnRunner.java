@@ -43,6 +43,7 @@ import com.bifos.assistant.memory.application.dto.MemoryAccess;
 import com.bifos.assistant.runtime.application.dto.RunResult;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.model.domain.type.ModelTier;
+import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -53,6 +54,7 @@ import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
 import com.bifos.assistant.usage.responsetime.domain.PrepPart;
 import com.bifos.assistant.usage.responsetime.domain.ResponseTiming;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
+import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -98,11 +100,13 @@ public class ChatTurnRunner {
     private final TurnSteers steers;
     private final ChatDeliveryInput deliveryInput;
     private final ReplyInput replyInput;
+    private final AgentRuntimes runtimes;
     private final PersonalRunFailures personalFailures;
     private final BackgroundTasks background;
     private final ConversationEventHub hub;
     private final TurnResponseTimes responseTimes;
     private final UnattendedOrigins origins;
+    private final SentOrigins sentOrigins;
 
 
     /** 대화가 비어 있을 때만 메시지를 저장하고, 같은 차례 잠금을 실행에 넘긴다. */
@@ -179,10 +183,13 @@ public class ChatTurnRunner {
         TurnHandle handle = existingHandle == null ? chatTurnRouting.openTurn(user, routed) : existingHandle;
         boolean closesHandle = existingHandle == null;
         ResponseTiming timing = responseTimes.begin(routed, intent, handle);
+        // 실행 줄은 만들었고 아직 Hermes 에 보내지 않은 turn 이다. 이 사이의 오류는 아래 catch 가 실행을 닫는다
+        PendingTurn unsent = null;
         try {
             turns.markIntent(handle, intent);
+            boolean evaluation = evaluation(intent);
             // 질문을 저장하기 전에 읽는다. 대화방의 요약 알림 줄은 질문 앞에 남고, 맡김의 최근 줄과 대화 에이전트가 받을 맡김은 이번 질문 앞까지다.
-            String lead = leadOf(roomLead(user, routed, intent), mentionInputs.lead(conversation, intent), carriesRequest(intent));
+            String lead = leadOf(roomLead(user, routed, intent, evaluation), mentionInputs.lead(conversation, intent), carriesRequest(intent));
             // 중지한 답이 맡긴 하위 작업처럼 자동 turn 을 열지 않은 결과를 사용자가 보낸 turn 입력 앞에 넣는다(스펙 agent-team DECISION34)
             CarriedResults carried = deliveryInput.carriedInput(conversation.id(), intent);
             lead = openWorks.prependTo(carried.prependTo(lead), user, conversation.id(), intent);
@@ -200,8 +207,10 @@ public class ChatTurnRunner {
             // 답장으로 집은 것은 사진 참조 뒤, 질문 앞에 넣고 이미지를 이번 사진과 한 예산으로 함께 넣는다(스펙 chat-reference REQ7)
             // 대기 줄에서 합친 질문은 글마다 가리킨 메시지를 따로 넣는다(open-ask-cards 설계 「실행 입력」)
             ReplySection reply = replyInput.section(user, conversation.id(), routed.reply(), partRepliesOf(intent, text), resumesOf(intent));
+            String asking = asked;
             AgentInput agentInput = attachments.agentInput(
-                conversation.id(), routed.attached(), stoppedQuestion + reply.text() + asked, reply.extras(), reply.labels());
+                conversation.id(), routed.attached(), embedded -> stoppedQuestion + reply.text().apply(embedded) + asking, reply.extras(), reply.labels(),
+                runtimes.maxImages(routed.agent().runtimeTarget()));
             // 사용자가 보낸 글만 질문으로 넘긴다. 자동 turn 의 글은 Control Plane 이 정한 것이라 기억을 고르는 데 쓰지 않는다
             // 하루 정리 실행은 그 에이전트가 받는 collection 대신 그 실행의 collection 집합의 개인 기억만 받는다(ADR-20261214 / memory-organize-all-areas)
             Set<String> organizeCollections = intent instanceof TurnIntent.ProactiveCheck check ? check.check().memoryCollections() : null;
@@ -228,7 +237,7 @@ public class ChatTurnRunner {
             } else if (intent instanceof TurnIntent.ProactiveCheck proactive && proactive.check().delegates()) {
                 context = delegationTargets.appendTo(context, user, routed.agent().id(), proactive.check().delegateCodes());
             }
-            boolean viewOnly = viewOnly(intent);
+            boolean viewOnly = viewOnly(user, conversation, intent);
             context = context.withInstructions(UnattendedInstructions.appendTo(context.instructions(), viewOnly));
             // 사용자마다 다른 비서 이름은 공통 지시와 맡길 곳 뒤에 둔다. 모든 사용자에게 같은 앞부분이 바뀌지 않는다(agent-avatar spec REQ3)
             context = assistantName.appendTo(context, user, routed.agent());
@@ -252,26 +261,28 @@ public class ChatTurnRunner {
                         ? modelTiers.resolve(user, conversation, current)
                         : modelTiers.resolveAutomatic(user, conversation, current, tierOf(intent))),
                     (current, resolved) -> chatTurnLifecycle.begin(
-                        user, routed.withAgent(current), input, agentInput.images(), launchContext, snapshot,
+                        user, routed.withAgent(current), input, agentInput.images(), launchContext,
+                        snapshot.withQuotaScope(resolved.quotaScope(evaluation)),
                         resolved.choice(), resolved.tier(), intent, requestReceivedAt, onEvent));
             } catch (ModelResolutionFailure failure) {
                 RuntimeException ex = failure.failure();
-                PendingTurn failed = chatTurnLifecycle.begin(user, routed, input, agentInput.images(), context, snapshot,
+                PendingTurn failed = chatTurnLifecycle.begin(user, routed, input, agentInput.images(), context,
+                    snapshot.withQuotaScope(evaluation ? QuotaScope.EVALUATION : null),
                     ModelChoice.defaults(), null, intent, requestReceivedAt, onEvent);
                 String code = ex instanceof ApiException api ? api.code().name() : "MODEL_TIER_RESOLVE_FAILED";
                 // 실패한 실행에도 질문을 잇는다. 맡김이면 이 연결로 맡김 질문을 가리고 다음 turn 에 실패로 싣는다.
-                chatTurnLifecycle.recordQuestion(failed.execution().id(), questionId);
+                chatTurnLifecycle.recordQuestion(failed.execution().id(), questionId, intent);
                 responseTimes.open(timing, failed.execution().id());
-                executions.fail(failed.execution(), code);
-                chatRunEvents.append(failed, ExecutionEventType.RUN_FAILED, code);
+                chatRunEvents.failBeforeRun(failed, ex, code);
                 throw ex;
             }
             ModelChoice choice = started.model().choice();
             PendingTurn pending = started.execution();
+            unsent = pending;
             if (command != null) {
                 skillUses.recordCommand(pending.execution().id(), command.name());
             }
-            chatTurnLifecycle.recordQuestion(pending.execution().id(), questionId);
+            chatTurnLifecycle.recordQuestion(pending.execution().id(), questionId, intent);
             responseTimes.open(timing, pending.execution().id());
             turns.rekey(handle, pending.execution().id());
             steers.turnStarted(handle, pending.execution().id());
@@ -313,6 +324,7 @@ public class ChatTurnRunner {
                         throw ex;
                     }
                 }
+                unsent = null; // 여기부터는 submit 이 스스로 닫는다
                 runId = chatRunEvents.submit(pending);
                 if (runId == null) {
                     return chatTurnStopper.stoppedTurn(handle, pending, null, choice, startedAt);
@@ -327,7 +339,7 @@ public class ChatTurnRunner {
                 result = chatRunEvents.askAgainIfEmpty(handle, pending, choice, first, streaming ? onEvent : null);
                 chatRunEvents.failIfStillEmpty(handle, pending, choice, result);
             } catch (RuntimeException ex) {
-                chatTurnStopper.cancelAndHoldIfStopConfirmed(handle, pending, choice);
+                chatTurnStopper.cancelIfStopConfirmed(handle, pending, choice);
                 throw ex;
             } finally {
                 turns.untrackRun(pending.execution().id(), runId);
@@ -358,6 +370,11 @@ public class ChatTurnRunner {
                 throw new ApiException(ErrorCode.MODEL_QUOTA_EXHAUSTED, "the usage limit of the chosen model is reached");
             }
             throw new ApiException(ErrorCode.HERMES_RUN_FAILED, "the agent run did not complete");
+        } catch (RuntimeException ex) {
+            if (unsent != null) {
+                chatRunEvents.failBeforeRun(unsent, ex);
+            }
+            throw ex;
         } finally {
             // 끝난 방식대로 이 turn 의 steer 말풍선을 정리한다. 잠금을 풀기 전이다(ADR-20261116 / run-steer)
             steers.turnEnded(handle, routed.conversation().id());
@@ -396,18 +413,35 @@ public class ChatTurnRunner {
 
 
     /**
-     * 사용자가 없을 때 돌아 바깥 서비스를 보기만 하는 turn 인가. 예약 작업의 지시를 사용자가 다시 시도로 열면 그 자리에서 보는 실행이라 거짓이다. 로그인 뒤 이어 가는 답과
-     * 맡긴 일의 결과를 전하는 답은 처음 연 실행의 값을 물려받는다. 정한 값은 실행 줄에 적어 그 뒤의 실행이 읽는다.
+     * 사용자가 없을 때 돌아 바깥 서비스를 보기만 하는 turn 인가. 사용자 메시지로 보낸 글과 그 다시 시도는 {@link SentOrigins} 가
+     * 정한다. 로그인 뒤 이어 가는 답, 그만둔 뒤의 마무리 답, 맡긴 일의 결과를 전하는 답은 처음 연 실행의 값을 물려받는다. 정한 값은 실행 줄에 적어 그 뒤의 실행이 읽는다.
      */
-    private boolean viewOnly(TurnIntent intent) {
+    private boolean viewOnly(CurrentUser user, Conversation conversation, TurnIntent intent) {
         return switch (intent) {
-            case TurnIntent.Fresh ignored -> false;
-            case TurnIntent.RetryQuestion ignored -> false;
-            case TurnIntent.StopReply ignored -> false;
+            case TurnIntent.Fresh ignored -> sentOrigins.viewOnly(user, conversation.id(), sentPartsOf(intent));
+            case TurnIntent.RetryQuestion ignored -> sentOrigins.viewOnly(user, conversation.id(), sentPartsOf(intent));
+            case TurnIntent.StopReply reply -> origins.viewOnly(reply.originExecutionId());
             case TurnIntent.DelegationResults results -> results.viewOnly();
             case TurnIntent.LoginContinuation continuation -> origins.viewOnly(continuation.originExecutionId());
             case TurnIntent.Scheduled ignored -> true;
             case TurnIntent.ProactiveCheck proactive -> proactive.check().viewOnly();
+        };
+    }
+
+
+    /**
+     * 품질 평가의 turn 인가. 참이면 어느 계정으로 돌든 하루 한도에서 뺀다. 평가 실행기가 적은 표시나 이어 가는 원래 실행만 보고, 사용자가 평가용인지는 보지
+     * 않는다. 평가용 사용자가 화면에서 직접 한 대화와 다시 시도는 한도에 든다(docs/features/admin/usage-daily-quota/design.md 의 "저장").
+     */
+    private boolean evaluation(TurnIntent intent) {
+        return switch (intent) {
+            case TurnIntent.Fresh fresh -> fresh.evaluation();
+            case TurnIntent.RetryQuestion ignored -> false;
+            case TurnIntent.DelegationResults results -> results.evaluation();
+            case TurnIntent.LoginContinuation continuation -> origins.evaluation(continuation.originExecutionId());
+            case TurnIntent.StopReply reply -> origins.evaluation(reply.originExecutionId());
+            case TurnIntent.Scheduled scheduled -> scheduled.evaluation();
+            case TurnIntent.ProactiveCheck proactive -> proactive.check().evaluation();
         };
     }
 
@@ -433,14 +467,14 @@ public class ChatTurnRunner {
      * 그 밖의 turn 은 판정하지 않고 요약만 붙인다. 요약을 미리 만든 뒤에는 맡긴 결과를 전하는 turn 이 새 session 의 첫 turn 일 수 있다.
      * 대화방이 아닌 대화는 빈 글이다.
      */
-    private String roomLead(CurrentUser user, Routed routed, TurnIntent intent) {
+    private String roomLead(CurrentUser user, Routed routed, TurnIntent intent, boolean evaluation) {
         Conversation conversation = routed.conversation();
         boolean briefing = intent instanceof TurnIntent.ProactiveCheck proactive && proactive.check().rollsRoom();
         // 이 대화는 잠금을 잡기 전에 읽었다. 그 사이 예약 작업이 날을 넘겼으면 옛 session 으로 다시 요약하거나 답하지 않게 새로 읽는다
         roomContext.refresh(conversation);
         if (intent instanceof TurnIntent.Fresh || intent instanceof TurnIntent.Scheduled || briefing) {
             roomContext.rollIfNewDay(
-                user, routed.agent(), conversation, notice -> notices.publish(conversation.id(), notice));
+                user, routed.agent(), conversation, evaluation, notice -> notices.publish(conversation.id(), notice));
         }
         return roomContext.carriedLead(conversation);
     }
@@ -494,9 +528,15 @@ public class ChatTurnRunner {
 
     /** [이어 하기] 로 보낸 글의 브리핑 답과 항목이다. 꺼내는 자리는 {@link #partRepliesOf} 와 같다(resume-yesterday 설계 「다시 시키기(PR2)」). */
     static List<ResumeRef> resumesOf(TurnIntent intent) {
-        SentParts parts = intent instanceof TurnIntent.Fresh fresh ? fresh.parts()
-            : intent instanceof TurnIntent.RetryQuestion retry && retry.question() != null ? retry.question().sentParts() : null;
+        SentParts parts = sentPartsOf(intent);
         return parts == null ? List.of() : parts.resumes();
+    }
+
+
+    /** 새로 보낸 글이나 다시 시도하는 질문의 글마다 경계다. 사용자가 직접 쓴 글뿐이거나 다른 turn 이면 null 이다. */
+    private static SentParts sentPartsOf(TurnIntent intent) {
+        return intent instanceof TurnIntent.Fresh fresh ? fresh.parts()
+            : intent instanceof TurnIntent.RetryQuestion retry && retry.question() != null ? retry.question().sentParts() : null;
     }
 
 

@@ -2,6 +2,7 @@ package com.bifos.assistant.orchestration.application;
 
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.chat.attachment.application.dto.SentTextHandover;
 import com.bifos.assistant.orchestration.application.dto.AskOutcome;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
@@ -11,6 +12,7 @@ import com.bifos.assistant.proactive.check.domain.type.CheckStatus;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
 import java.util.List;
@@ -59,10 +61,10 @@ class AskedWorkPromotion {
         String task = runs.taskOf(top.id());
         String name = agents.findById(top.agentId()).map(Agent::name).orElse("맡은 에이전트");
         if (!task.isBlank()) {
-            name = WorkViews.clip(name + " · " + task.lines().findFirst().orElse(""), WorkDelegations.NAME_MAX_CHARS);
+            name = WorkViews.clip(name + " · " + SentTextHandover.withoutNotice(task).lines().findFirst().orElse(""), WorkDelegations.NAME_MAX_CHARS);
         }
         DelegatedSubtask row = subtasks.save(DelegatedSubtask.promoted(top.userId(), top.conversationId(), top.agentId(),
-            top.id(), name, task, top.hermesSessionId(), top.startedAt()));
+            top.id(), name, task, top.hermesSessionId(), top.startedAt()).inEvaluation(top.quotaScope() == QuotaScope.EVALUATION));
         row.joinWork(row.id());
         texts.seal(row);
         List<Long> ids = DelegationRuns.idsUnder(top.id(), tree).stream().sorted().toList();

@@ -63,7 +63,7 @@ class AdminOverviewServiceTest {
         when(names.namesInGroup(10L)).thenReturn(Map.of(2L, "아빠"));
         when(evaluationUsers.idIn(10L)).thenReturn(Optional.empty());
         when(summaries.monthly(anyCollection(), any(), any())).thenReturn(new MonthlyUsageSummary(
-            0, 0, 3, unpriced, 1, 0, pending, unconfirmed, unpricedSubagents, observation));
+            0, 0, 3, unpriced, 0, 1, 0, pending, unconfirmed, unpricedSubagents, observation));
 
         assertThat(overview.monthly(ADMIN).incomplete()).isEqualTo(expected);
     }
@@ -74,8 +74,8 @@ class AdminOverviewServiceTest {
     void evaluationUserIsCountedSeparately() {
         when(names.namesInGroup(10L)).thenReturn(Map.of(2L, "아빠", 9L, "평가 사용자"));
         when(evaluationUsers.idIn(10L)).thenReturn(Optional.of(9L));
-        when(summaries.monthly(eq(Set.of(2L)), any(), any())).thenReturn(new MonthlyUsageSummary(5000, 3000, 4, 0, 1, 0, 0, 0, 0, 0));
-        when(summaries.monthly(eq(Set.of(9L)), any(), any())).thenReturn(new MonthlyUsageSummary(1000, 2000, 6, 1, 0, 0, 0, 0, 0, 0));
+        when(summaries.monthly(eq(Set.of(2L)), any(), any())).thenReturn(new MonthlyUsageSummary(5000, 3000, 4, 0, 0, 1, 0, 0, 0, 0, 0));
+        when(summaries.monthly(eq(Set.of(9L)), any(), any())).thenReturn(new MonthlyUsageSummary(1000, 2000, 6, 1, 0, 0, 0, 0, 0, 0, 0));
 
         OverviewMonthly monthly = overview.monthly(ADMIN);
 

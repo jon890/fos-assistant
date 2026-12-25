@@ -1,8 +1,11 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.application.dto.McpToolDeclaration;
+import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.shared.util.RunRetryBudget;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.domain.MemorySaveStatus;
 import com.bifos.assistant.agent.application.AgentCapabilitiesReader;
 import com.bifos.assistant.agent.application.dto.AgentCapabilities;
 import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
@@ -60,6 +63,10 @@ import tools.jackson.databind.json.JsonMapper;
 @Slf4j
 @RequiredArgsConstructor
 public class McpToolService {
+    public static final String MEMORY_READ = "memory_read";
+    public static final String MEMORY_SEARCH = "memory_search";
+    public static final String ARTIFACT_WRITE = "artifact_write";
+    public static final String AGENT_LIST = "agent_list";
     private static final JsonMapper JSON = JsonMapper.builder().build();
     static final ToolFailureText INVALID_CONTEXT = ToolFailureText.askUser("호출 맥락을 확인할 수 없습니다. 새 대화에서 다시 시도해 주세요.");
     /** 서버 쪽 실패의 다음 방법이다. 같은 호출을 다시 부르지 않는다(docs/features/agent/tool-fallback/spec.md 의 DECISION10). */
@@ -127,6 +134,12 @@ public class McpToolService {
     }
 
 
+    /** 그 도구를 부를 수 있는 조건이다. */
+    public Set<McpToolRule> rulesOf(String toolName) {
+        return catalog.rulesOf(toolName);
+    }
+
+
     /**
      * 요청자를 정하지 못한 호출의 도구 결과다.
      * <p>서명 오류, profile 불일치, 부모 없음, 부모 둘 이상, 사용자 없음을 모두 이 결과 하나로 답한다(ADR-032).
@@ -148,8 +161,38 @@ public class McpToolService {
     }
 
 
+    /** 하루 정리 트리가 새 루트 실행으로 이어지는 도구(로그인 부탁, 예약 작업 바꾸기)를 부른 호출의 도구 결과다. 도구는 돌리지 않는다. */
+    public Map<String, Object> opensNoRunInOrganize() {
+        return failure(ToolFailureText.alternative(
+            "하루 정리는 바깥 서비스를 읽기만 한다. 로그인을 부탁하거나 예약 작업을 만들고 바꾸지 않는다.",
+            "이 도구를 다시 부르지 않는다. 읽지 못한 것에 걸린 문서는 그대로 두고 기억 정리를 이어 간다"));
+    }
+
+
     public Map<String, Object> memoryWriteInPromotedWork() {
-        return failure(ToolFailureText.alternative("예약 작업이나 아침 브리핑에서 올라온 일은 기억을 읽기만 한다.", "기억을 쓰지 않고 일을 이어 간다"));
+        return failure(ToolFailureText.alternative("예약 작업이나 아침 브리핑에서 올라온 일은 기억을 읽기만 한다.", "기억을 쓰지 않고 일을 이어 간다. 카드 답에 저장 결과로 적힌 것 밖에는 저장하거나 고치거나 지우지 않았다고 결과에 적는다"));
+    }
+
+
+    /** 사람이 시작한 일의 결과를 전하는 답이 예매와 딸린 기록의 묶음 말고 다른 기억을 쓰려 한 호출의 도구 결과다. 묶음의 보관과 옛 문서 대신하기도 든다. */
+    public Map<String, Object> onlyLinkedRecordInResultAnswer() {
+        return failure(ToolFailureText.alternative(
+            "맡긴 일의 결과를 전하는 답에서는 딸린 기록 묶음만 knowledge_write 로 새로 쓰거나 고칠 수 있다. 보관하거나 옛 문서를 대신하지 못하고, 다른 문서와 기억은 쓰지 못한다.",
+            "묶음이면 replaces 없이 knowledge_write 로 쓴다. 그 밖의 것은 쓰지 않고, 일의 결과에 카드에서 저장했다고 적힌 것 밖에는 저장하거나 고치거나 지우지 않았다고 답에 적는다"));
+    }
+
+
+    static McpToolDeclaration memoryReadDeclaration() {
+        return new McpToolDeclaration(MEMORY_READ, "Read the full body of a saved memory item by its id.",
+            "지금 묻는 사람의 Memory 항목 본문을 번호로 읽는다. 번호는 지시문의 요약 구역이나 색인, memory_search 결과에 있다.",
+            Map.of(
+                "type",
+                "object",
+                "properties",
+                Map.of("id", Map.of("type", "integer")),
+                "required",
+                List.of("id")),
+            McpToolRule.RETRYABLE, McpToolRule.MEMORY_JOB);
     }
 
 
@@ -175,6 +218,28 @@ public class McpToolService {
     }
 
 
+    static McpToolDeclaration memorySearchDeclaration() {
+        return new McpToolDeclaration(MEMORY_SEARCH, "Search saved memories and knowledge documents by title and body text.",
+            "색인에 없는 기억도 현재 실행의 권한으로 제목과 본문에서 찾아 관련도 순으로 낸다. 결과의 id로 memory_read를 불러 본문을 읽는다. nextCursor가 있으면 cursor에 넣어 다음 페이지를 읽는다.",
+            Map.of(
+                "type",
+                "object",
+                "additionalProperties",
+                false,
+                "properties",
+                Map.of(
+                    "query", Map.of("type", "string", "minLength", 1, "maxLength", 200),
+                    "limit",
+                    Map.of(
+                        "type", "integer", "minimum", 1, "maximum", 50,
+                        "default", 10),
+                    "cursor", Map.of("type", "string", "minLength", 1, "maxLength", 200)),
+                "required",
+                List.of("query")),
+            McpToolRule.RETRYABLE, McpToolRule.MEMORY_JOB);
+    }
+
+
     /** 제목만 반환한다. 본문 사용 기록은 뒤이은 성공한 memory_read가 남긴다. */
     public Map<String, Object> searchMemory(McpCaller caller, String query, int limit, MemorySearchCursor cursor) {
         // 질문 임베딩은 검색의 2초 트랜잭션 밖에서 한다. 늦거나 실패하면 키워드 점수만 쓴다
@@ -191,6 +256,36 @@ public class McpToolService {
             page.items().size(),
             page.selector());
         return success(ExternalData.wrap(JSON.writeValueAsString(data)));
+    }
+
+
+    static McpToolDeclaration artifactWriteDeclaration() {
+        return new McpToolDeclaration(ARTIFACT_WRITE, "Write an HTML, CSS, or image file as a conversation artifact.",
+            "대화의 결과물에 쓸 파일을 저장한다. conversation_id는 비우면 지금 대화에 쓴다. 다른 대화에 쓰려면 그 대화 UUID를 넣는다. path에는 폴더 안 상대 경로를 준다. content로 html 또는 css 본문을 쓰거나 source_url로 png, jpg, jpeg, gif, webp 이미지를 가져온다. 두 방식은 하나만 쓰며 파일 하나는 5MB를 넘을 수 없다. 실행 공간의 파일은 content에 본문을 넣는다. source_url에 file 주소는 넣지 않는다. 같은 path는 새 내용으로 바뀐다. HTML에는 title에 짧은 한국어 제목, description에 한 줄 설명을 붙인다. 사용자의 파일 공간(내 파일)에 그 제목으로 보인다.",
+            Map.of(
+                "type", "object",
+                "additionalProperties", false,
+                "properties",
+                Map.of(
+                    "conversation_id", Map.of("type", "string"),
+                    "path", Map.of("type", "string"),
+                    "content", Map.of("type", "string"),
+                    "source_url", Map.of("type", "string"),
+                    "title", Map.of("type", "string"),
+                    "description", Map.of("type", "string")),
+                "required", List.of("path"),
+                "oneOf",
+                List.of(
+                    Map.of(
+                        "required",
+                        List.of("content"),
+                        "not",
+                        Map.of("required", List.of("source_url"))),
+                    Map.of(
+                        "required",
+                        List.of("source_url"),
+                        "not",
+                        Map.of("required", List.of("content"))))));
     }
 
 
@@ -234,6 +329,14 @@ public class McpToolService {
                 "unexpected artifact write failure");
             return failure(ARTIFACT_FAILED);
         }
+    }
+
+
+    static McpToolDeclaration agentListDeclaration() {
+        return new McpToolDeclaration(AGENT_LIST, "List agents the user can delegate work to, with their connectors and skills.",
+            "지금 묻는 사람이 일을 맡길 수 있는 에이전트의 code, 이름, 한 줄 소개(description), 붙은 서비스(connectors), 스킬(skills)을 읽는다. 소개와 서비스, 스킬을 보고 맡길 에이전트를 고른다. 시킨 일의 서비스 도구가 내 도구에 없으면 다른 도구로 대신 하기 전에 이것을 불러 그 서비스가 붙은 에이전트가 있는지 본다. detached_connectors 는 사용자가 그 에이전트에서 직접 떼어 지금 쓸 수 없는 서비스다. 비어 있는 칸은 빠진다.",
+            Map.of("type", "object", "additionalProperties", false, "properties", Map.of()),
+            McpToolRule.RETRYABLE);
     }
 
 
@@ -430,6 +533,19 @@ public class McpToolService {
         if (!capabilities.skills().isEmpty()) {
             summary.put("skills", capabilities.skills());
         }
+        if (!capabilities.detachedConnectors().isEmpty()) {
+            summary.put("detached_connectors", capabilities.detachedConnectors());
+        }
+        if (!capabilities.preparingConnectors().isEmpty()) {
+            summary.put("preparing_connectors", capabilities.preparingConnectors().stream().map(preparing -> {
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("name", preparing.name());
+                if (preparing.readyInMinutes() != null) {
+                    item.put("ready_in_minutes", preparing.readyInMinutes());
+                }
+                return item;
+            }).toList());
+        }
         return summary;
     }
 
@@ -499,6 +615,25 @@ public class McpToolService {
     /** 끝 줄이 있는 실패 글만 받는다(docs/features/agent/tool-fallback/spec.md 의 REQ3). */
     public static Map<String, Object> failure(ToolFailureText failure) {
         return toolResult(failure.text(), true);
+    }
+
+
+    /** 저장 도구의 글로 된 결과 앞에 저장 여부 줄을 붙인다. {@code isError} 와 나머지 글은 그대로다. */
+    public static Map<String, Object> saveResult(MemorySaveStatus status, Map<String, Object> result) {
+        return saveResult(status, null, List.of(), result);
+    }
+
+
+    /**
+     * 저장 도구의 글로 된 결과 앞에 저장 여부 줄을 붙인다.
+     *
+     * @param memoryId 알릴 번호. 없으면 null 이다
+     * @param notReplaced 합치기에서 대신하지 못한 번호
+     */
+    public static Map<String, Object> saveResult(
+        MemorySaveStatus status, Long memoryId, List<Long> notReplaced, Map<String, Object> result) {
+        String text = String.valueOf(((Map<?, ?>)((List<?>)result.get("content")).getFirst()).get("text"));
+        return toolResult(status.line(memoryId, notReplaced) + "\n" + text, Boolean.TRUE.equals(result.get("isError")));
     }
 
 

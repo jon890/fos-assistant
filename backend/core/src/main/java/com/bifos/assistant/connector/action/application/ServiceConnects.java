@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.action.application;
 
+import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
 import com.bifos.assistant.connector.site.application.ServiceConnectTabs;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
@@ -89,7 +90,9 @@ class ServiceConnects implements ServiceConnectRequests {
         ReentrantLock lock = locks[Math.floorMod((user.id() + ":" + site).hashCode(), LOCK_STRIPES)];
         lock.lock();
         try {
-            Optional<ConnectorAction> open = openCard(user, origin, args -> args.site().equals(site) && !args.forPlugin(), card -> true);
+            // 비서는 하위 작업의 카드도 다시 쓴다. 그 하위 작업이 아직 도는 중이면 카드를 바꿀 수 없어 연결이 실패하기 때문이다
+            Optional<ConnectorAction> open = openCard(user, origin, args -> args.site().equals(site) && !args.forPlugin(),
+                card -> origin.subtaskId() == null || sameSubtask(origin, card));
             Optional<Map<String, Object>> reopened = open.flatMap(card -> reopen(card, LOGIN_REQUESTED, then));
             return reopened.orElseGet(() -> open(user, origin, url, site, then, start));
         } finally {
@@ -163,8 +166,8 @@ class ServiceConnects implements ServiceConnectRequests {
 
 
     /**
-     * 그 대화에서 같은 사이트의 열린 연결 카드다. 다른 대화(예약 작업이 남긴 카드 등)의 카드는 지금 대화에 보이지 않으므로 다시 쓰지 않는다. 인자가 암호문이라
-     * 줄을 읽어 사이트로 맞춘다.
+     * 그 대화에서 이 실행이 다시 쓸 수 있는 같은 대상의 열린 연결 카드다. 다른 대화(예약 작업이 남긴 카드 등)의 카드는 지금 대화에 보이지 않으므로 다시 쓰지
+     * 않는다. 인자가 암호문이라 줄을 읽어 대상으로 맞춘다.
      */
     private Optional<ConnectorAction> openCard(CurrentUser user, AgentExecution origin, Predicate<ServiceConnectArgs> sameTarget,
         Predicate<ConnectorAction> sameOwner) {
@@ -177,8 +180,9 @@ class ServiceConnects implements ServiceConnectRequests {
 
 
     /**
-     * 열린 플러그인 연결 카드가 이 실행과 같은 하위 작업의 것인가. 이어 가기는 카드를 낸 실행의 하위 작업만 깨우므로, 다른 하위 작업의 카드를 다시 펼치면 그 작업은 연결 대기가
-     * 기록되지 않아 연결을 마쳐도 이어 가지 못한다. 그래서 하위 작업이 다르면 자기 카드를 새로 만든다.
+     * 열린 연결 카드가 이 실행과 같은 하위 작업의 것인가. 이어 가기는 카드를 낸 실행의 하위 작업만 깨우므로, 다른 하위 작업의 카드를 다시 펼치면 그 작업은 연결 대기가
+     * 기록되지 않아 연결을 마쳐도 이어 가지 못한다. 그래서 하위 작업이 다르면 자기 카드를 새로 만든다. 하위 작업이 낸 사이트 카드는
+     * 앞 카드를 대신하고, 앞 카드를 기다리던 하위 작업도 새 카드를 기다린다({@link BrowserLoginRequester}).
      */
     private boolean sameSubtask(AgentExecution origin, ConnectorAction card) {
         Long cardSubtask = card.originExecutionId() == null ? null
@@ -220,12 +224,12 @@ class ServiceConnects implements ServiceConnectRequests {
 
 
     private Map<String, Object> open(CurrentUser user, AgentExecution origin, String url, String site, boolean then, boolean start) {
-        var opened = tabs.navigate(user.id(), url, start);
+        var opened = tabs.navigate(BrowserTurnKeys.browser(origin), url, start);
         if (opened.isEmpty()) {
             return status(BROWSER_STOPPED);
         }
         String tab = opened.get().id();
-        Optional<LoginPage> page = pages.settle(user.id(), tab);
+        Optional<LoginPage> page = pages.settle(BrowserTurnKeys.browser(origin), tab);
         if (page.isPresent()) {
             Optional<Map<String, Object>> moved = moved(user, origin, tab, page.get().url(), then);
             if (moved.isPresent()) {
@@ -234,14 +238,14 @@ class ServiceConnects implements ServiceConnectRequests {
         }
         Map<String, Object> body;
         // 로그인 화면인지는 모델의 첫 판단이 정한다. 판단이 실패하면 비서가 그 탭을 읽고 로그인 화면이면 알림 도구를 부른다(in-chat-login 설계 「PR9 비서의 로그인 알림」)
-        var check = page.isEmpty() ? null : pages.screen(user.id(), origin.id(), origin.treeRootId(), tab, false);
+        var check = page.isEmpty() ? null : pages.screen(BrowserTurnKeys.browser(origin), origin.id(), origin.treeRootId(), tab, false);
         if (check == null || check.verdict() != ScreenVerdict.LOGIN) {
             connectTabs.remember(user.id(), origin.id(), tab, site, then);
             body = status(NOT_LOGIN_PAGE);
         } else if (!check.https()) {
             body = status(INVALID_URL);
         } else {
-            LoginCardResult requested = requester.requestConnect(user, origin, tab, site, then);
+            LoginCardResult requested = requester.requestConnect(user, origin, tab, site, then, check.siteBlocked());
             body = status(requested.status());
             if (requested.cardId() != null) {
                 body.put(requested.is(BrowserLoginRequests.SITE_CHANGE_PENDING) ? "cardId" : "handoff_id", requested.cardId().toString());
@@ -270,14 +274,14 @@ class ServiceConnects implements ServiceConnectRequests {
             log.warn("service connect moved check failed kind={}", ex.getClass().getSimpleName());
             body = status(UNAVAILABLE);
         }
-        close(user, tab);
+        close(origin, tab);
         return Optional.of(body);
     }
 
 
     /** 이 연결 요청이 연 탭을 닫는다. 공개 웹이 아닌 주소로 옮겨 간 탭도 닫아야 하므로 일반 닫기(그런 탭을 건너뜀)가 아니라 연 쪽이 회수하는 길을 쓴다. */
-    private void close(CurrentUser user, String tab) {
-        leftTabs.close(user.id(), tab, clock.instant());
+    private void close(AgentExecution origin, String tab) {
+        leftTabs.close(BrowserTurnKeys.browser(origin), tab, clock.instant());
     }
 
 

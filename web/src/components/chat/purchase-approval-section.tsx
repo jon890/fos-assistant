@@ -10,6 +10,7 @@ import {
   initialPurchaseChoice,
   pointChoice,
   purchaseApprovalOpen,
+  purchaseApprovalStatus,
   type PurchaseApproval,
   type PurchaseChoiceGroup,
   type PurchaseDecisionBody,
@@ -22,6 +23,8 @@ const WON = new Intl.NumberFormat("ko-KR");
 const won = (value: number) => `${WON.format(value)}원`;
 
 const ENDED: Record<Exclude<PurchaseApproval["status"], "READY">, string> = {
+  WAITING:
+    "다른 결제가 끝나기를 기다리고 있어요. 끝나면 승인한 조건으로 이어서 결제해요.",
   EXECUTING:
     "이미 승인한 조건으로 결제를 진행하고 있어요. 결과는 대화로 알려 드릴게요.",
   FINISHED: "이 주문서의 확인을 마쳤어요.",
@@ -40,7 +43,7 @@ const FACT_NAMES: Record<string, string> = {
  * 계약」). 주문서에서 읽은 상품, 옵션, 수량, 금액과 읽기 전용 확인 줄(`facts`), 고를 묶음(`choices`)을 보이고 고른 조합의 카드 청구액을
  * 결제 단추에 쓴다. 묶음은 종류(`points`, `payment_method`)로만 그리고 사이트 이름을 모른다.
  * 금액은 서버가 계산한 선택지 값만 쓴다. 고른 값은 대화 수준(`useProductOffers`)이 카드와 개정마다 갖는다. 카드가 답 아래와 대화 맨 아래
- * 사이를 옮겨 다시 그려져도 고른 값이 남고, 개정이 바뀌면 서버 기본값으로 돌아간다([rule-69]).
+ * 사이를 옮겨 다시 그려져도 고른 값이 남고, 개정이 바뀌면 서버 기본값으로 돌아간다([rule-61]).
  */
 export function PurchaseApprovalSection({
   approval,
@@ -75,11 +78,7 @@ export function PurchaseApprovalSection({
   const inFlight = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const open = purchaseApprovalOpen(approval, now);
-  const status = open
-    ? "READY"
-    : approval.status === "READY"
-      ? "EXPIRED"
-      : approval.status;
+  const status = purchaseApprovalStatus(approval, now);
   const chosen = pointsMode === null ? null : pointChoice(approval, pointsMode);
   const body = approveBody(approval, pointsMode, cardId);
   const needsCard = chosen !== null && chosen.chargeKrw > 0;
@@ -219,6 +218,20 @@ export function PurchaseApprovalSection({
                 ? "시간이 지나 승인할 수 없어요. 다시 찾으면 지금 가격으로 다시 준비해요."
                 : ENDED[status as keyof typeof ENDED]}
           </p>
+          {status === "WAITING" && !retried ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={sending}
+              data-testid="purchase-approval-stop"
+              onClick={() =>
+                void send({ revision: approval.revision, decision: "STOP" })
+              }
+            >
+              그만두기
+            </Button>
+          ) : null}
           {retry !== null && status === "EXPIRED" && !retried ? (
             <Button
               type="button"
@@ -268,7 +281,7 @@ function OrderSummary({ approval }: { approval: PurchaseApproval }) {
   );
 }
 
-/** 읽기 전용 확인 줄 하나다. 모델이 아니라 주문서에서 읽은 글이지만 평문으로만 그린다(rule-57). */
+/** 읽기 전용 확인 줄 하나다. 모델이 아니라 주문서에서 읽은 글이지만 평문으로만 그린다(rule-55). */
 function FactRow({ fact }: { fact: PurchaseFact }) {
   const name = Object.hasOwn(FACT_NAMES, fact.kind)
     ? FACT_NAMES[fact.kind]

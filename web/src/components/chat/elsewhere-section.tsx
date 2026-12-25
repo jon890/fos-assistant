@@ -85,9 +85,11 @@ function ElsewhereConversation({
   });
   const [handoffs, setHandoffs] = useState<Handoff[]>([]);
   const [reloads, setReloads] = useState(0);
-  const [error, setError] = useState<{ id: string; message: string } | null>(
-    null,
-  );
+  const [error, setError] = useState<{
+    id: string;
+    message: string;
+    code?: string;
+  } | null>(null);
   const [loginScreen, setLoginScreen] = useState<string | null>(null);
   const [closing, setClosing] = useState(false);
 
@@ -113,7 +115,11 @@ function ElsewhereConversation({
     );
     setClosing(false);
     if (!result.ok) {
-      setError({ id: handoff.handoffId, message: result.message });
+      setError({
+        id: handoff.handoffId,
+        message: result.message,
+        code: result.code,
+      });
       return;
     }
     setHandoffs((current) =>
@@ -133,7 +139,7 @@ function ElsewhereConversation({
       className="flex flex-col gap-2"
     >
       <p className="text-sm break-words text-muted-foreground">{line.title}</p>
-      {approvals.list.loose}
+      {approvals.list.loose.map(({ node }) => node)}
       {handoffs.map((handoff) =>
         handoff.need === "CONNECTION" ? (
           <ConnectionCard
@@ -162,6 +168,7 @@ function ElsewhereConversation({
             conversationId={line.conversationId}
             screenOpen={loginScreen === handoff.handoffId}
             error={error?.id === handoff.handoffId ? error.message : undefined}
+            errorCode={error?.id === handoff.handoffId ? error.code : undefined}
             onErrorClear={() =>
               setError((previous) =>
                 previous?.id === handoff.handoffId ? null : previous,

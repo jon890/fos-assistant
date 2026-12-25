@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.mcp.domain.BrowserToolText;
 import com.bifos.assistant.proactive.check.application.port.BriefingWebServices.ResumeScope;
@@ -196,8 +198,8 @@ public class BriefingBrowserScope implements BriefingWebOutcomes {
      * 지금 화면을 다루는 도구(읽기, 사진, 누르기, 주소 없는 로그인 알림)의 판정이다. 이 루트가 이번에 연 화면이어야 한다. 마지막으로 연 시각이 그 브라우저가 지금
      * 화면으로 켜진 시각보다 앞이면 그사이 사람이나 다른 일이 화면을 가져갔다 돌려준 것이라 다시 열어야 한다.
      */
-    public Optional<Map<String, Object>> beforeScreen(BrowserScopeRoot root, Long userId) {
-        Optional<Instant> screenSince = screenSince(userId);
+    public Optional<Map<String, Object>> beforeScreen(BrowserScopeRoot root, BrowserKey browserKey) {
+        Optional<Instant> screenSince = screenSince(browserKey);
         synchronized (root) {
             Instant now = clock.instant();
             if (!now.isBefore(root.runEnd())) {
@@ -237,7 +239,7 @@ public class BriefingBrowserScope implements BriefingWebOutcomes {
         }
         ScreenVerdict verdict;
         try {
-            verdict = pages.screen(caller.user().id(), caller.originExecution().id(), caller.originExecution().treeRootId(), tabId, false).verdict();
+            verdict = pages.screen(caller.browserKey(), caller.originExecution().id(), caller.originExecution().treeRootId(), tabId, false).verdict();
         } catch (RuntimeException ex) {
             log.warn("briefing browser scope login check failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
             verdict = ScreenVerdict.FAILED;
@@ -255,7 +257,8 @@ public class BriefingBrowserScope implements BriefingWebOutcomes {
         return switch (verdict) {
             case LOGIN -> Optional.empty();
             case NOT_LOGIN, BLOCKED, NOT_HTTPS -> Optional.of(outside(resources.text(BrowserToolText.OUTSIDE_SERVICE_OUTSIDE_SCREEN_MESSAGE)));
-            case FAILED, LIMIT, UNREADABLE -> Optional.of(refuse(LOGIN_CHECK_FAILED,
+            // 오류 페이지는 비서가 로그인을 요청한 물음에만 답하는 값이라 여기로 오지 않는다
+            case FAILED, LIMIT, UNREADABLE, PAGE_ERROR -> Optional.of(refuse(LOGIN_CHECK_FAILED,
                 resources.text(BrowserToolText.BRIEFING_LOGIN_CHECK_FAILED_MESSAGE), resources.text(BrowserToolText.BRIEFING_LOGIN_CHECK_FAILED_NEXT)));
         };
     }
@@ -284,7 +287,7 @@ public class BriefingBrowserScope implements BriefingWebOutcomes {
         }
         try {
             ScreenVerdict verdict = pages
-                .screen(caller.user().id(), caller.originExecution().id(), caller.originExecution().treeRootId(), tabId, false).verdict();
+                .screen(caller.browserKey(), caller.originExecution().id(), caller.originExecution().treeRootId(), tabId, false).verdict();
             if (verdict != ScreenVerdict.NOT_LOGIN) {
                 return;
             }
@@ -369,8 +372,9 @@ public class BriefingBrowserScope implements BriefingWebOutcomes {
         }
         // 이 루트가 연 화면이 지금 화면이면 빈 화면으로 보낸다. 사람이 쥐었거나 그사이 화면이 넘어갔으면 건드리지 않는다
         try {
-            if (openedAt != null && screenSince(userId).filter(since -> !openedAt.isBefore(since)).isPresent()) {
-                tabs.blankScreen(userId);
+            BrowserKey browserKey = new BrowserKey(userId, BrowserTurnKeys.root(rootExecutionId));
+            if (openedAt != null && screenSince(browserKey).filter(since -> !openedAt.isBefore(since)).isPresent()) {
+                tabs.blankScreen(browserKey);
             }
         } catch (RuntimeException ex) {
             log.info("briefing browser screen left as is rootExecutionId={} kind={}", rootExecutionId, ex.getClass().getSimpleName());
@@ -379,9 +383,9 @@ public class BriefingBrowserScope implements BriefingWebOutcomes {
     }
 
 
-    private Optional<Instant> screenSince(Long userId) {
+    private Optional<Instant> screenSince(BrowserKey browserKey) {
         try {
-            return tabs.screenSince(userId);
+            return tabs.screenSince(browserKey);
         } catch (RuntimeException ex) {
             return Optional.empty();
         }

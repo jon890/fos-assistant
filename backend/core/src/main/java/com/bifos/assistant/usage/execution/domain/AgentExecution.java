@@ -7,6 +7,7 @@ import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.usage.execution.domain.type.CostBasis;
 import com.bifos.assistant.usage.execution.domain.type.EventObservation;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
 import com.bifos.assistant.usage.execution.domain.type.ReasoningEffortSource;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embedded;
@@ -147,10 +148,15 @@ public class AgentExecution {
 
     /**
      * 사용자가 없을 때 돌아 바깥 서비스를 보기만 하는 실행인가. 시작할 때 앞 실행의 값을 물려받아 한 번만 적는다. 이 칸이 생기기 전의 실행은 비어 있어, 읽는 곳은
-     * {@code UnattendedOrigins.viewOnly} 를 쓴다. 지시문을 고르는 데만 쓰고 도구를 막는 데는 쓰지 않는다.
+     * {@code UnattendedOrigins.viewOnly} 를 쓴다. 지시문을 고르고, 연결 도구의 쓰기를 막는 데 쓴다.
      */
     @Column(name = "view_only", updatable = false)
     private Boolean viewOnly;
+
+    /** 하루 한도의 어느 쪽에 드는 실행인가. 시작할 때 한 번만 적는다. 이 칸이 생기기 전의 실행은 비어 있고 한도에 세지 않는다. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "quota_scope", length = 16, updatable = false)
+    private QuotaScope quotaScope;
 
     /** 맡긴 실행의 마지막 중간 안내와 그 key. 암호문일 수 있어 {@code ExecutionProgress} 의 쿼리로만 쓰고 읽는다. */
     @Column(name = "progress_line", length = 1024, insertable = false, updatable = false)
@@ -315,6 +321,7 @@ public class AgentExecution {
         this.firstDeltaAt = builder.firstDeltaAt;
         this.fromUnattendedWork = builder.fromUnattendedWork;
         this.viewOnly = builder.viewOnly;
+        this.quotaScope = builder.quotaScope;
     }
 
 
@@ -346,7 +353,7 @@ public class AgentExecution {
      * 답도 안다. 적어 둔 값이 없으면 무인 표시와 트리 루트로 정하고, 루트 줄이 없으면 참이다
      * ({@code docs/features/proactive/next-step-habit/design.md} 의 「사람이 시작한 일인지 판정하기」).
      *
-     * <p>습관 문서를 다루는 범위와 예약 제안이 세는 부탁에만 쓴다. 결제, 연결 도구, 기억 쓰기 금지는 {@link #unattended} 를 그대로 본다.
+     * <p>습관 문서와 묶음을 다루는 범위, 예약 제안이 세는 부탁, 결과 답에서 묶음 쓰기를 여는 예외에만 쓴다. 결제, 연결 도구, 기억 쓰기 금지는 {@link #unattended} 를 그대로 본다.
      *
      * @param lookup 실행 번호로 실행을 읽는 함수
      */
@@ -395,6 +402,13 @@ public class AgentExecution {
             submittedAt = at;
             eventObservation = EventObservation.INCOMPLETE;
         }
+    }
+
+
+    /** 적어 둔 제출 시각을 되돌린다. Hermes 에 보내지 못한 실행이 보낸 것으로 남지 않게 한다. */
+    public void undoSubmitted() {
+        submittedAt = null;
+        eventObservation = EventObservation.UNKNOWN;
     }
 
 
@@ -555,6 +569,7 @@ public class AgentExecution {
         private Instant firstDeltaAt;
         private Boolean fromUnattendedWork;
         private Boolean viewOnly;
+        private QuotaScope quotaScope;
 
 
         public Builder userId(Long userId) {
@@ -744,6 +759,13 @@ public class AgentExecution {
         /** 바깥 서비스를 보기만 하는 실행인가. 모르면 null 이다. */
         public Builder viewOnly(Boolean viewOnly) {
             this.viewOnly = viewOnly;
+            return this;
+        }
+
+
+        /** 하루 한도의 어느 쪽에 드는 실행인가. 모델을 정하지 못했으면 null 이다. */
+        public Builder quotaScope(QuotaScope quotaScope) {
+            this.quotaScope = quotaScope;
             return this;
         }
 

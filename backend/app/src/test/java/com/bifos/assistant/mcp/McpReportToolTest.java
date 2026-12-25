@@ -25,6 +25,7 @@ import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
@@ -36,6 +37,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -73,6 +75,9 @@ class McpReportToolTest {
 
     @LocalServerPort
     int port;
+
+    @Autowired
+    TrackingBackgroundTasks background;
 
     @Autowired
     AgentTokenService tokens;
@@ -142,6 +147,12 @@ class McpReportToolTest {
         release.countDown();
         awaitTrue(() -> executions.findAll().stream().noneMatch(row -> row.status() == ExecutionStatus.RUNNING && row.subtaskId() != null),
             "도는 하위 작업 실행이 끝났다");
+        // 실행 줄이 끝난 뒤에도 저장이 이어진다. 그 작업까지 끝난 뒤에 지워야 교착이 나지 않는다
+        background.awaitIdle(Duration.ofSeconds(30));
+        // 그룹에 공개한 에이전트라 남으면 모두에게 보인다. 이름이 같은 에이전트에 스킬을 맡기는 다른 검사가 실패한다
+        jdbc.update("DELETE FROM delegated_subtask");
+        jdbc.update("DELETE FROM hermes_session_binding");
+        agents.findByCode(TARGET_CODE).ifPresent(agents::delete);
     }
 
 
@@ -213,6 +224,32 @@ class McpReportToolTest {
 
 
     @Test
+    @DisplayName("connection_not_needed 를 true 로 보고하면 연결 카드를 닫고 하위 작업을 끝내며, 불리언이 아니면 인자 오류이고 카드는 그대로다")
+    void connectionNotNeededClosesCard() throws Exception {
+        DelegatedSubtask line = runningLine();
+        jdbc.update("INSERT INTO connector_action (public_id, user_id, agent_id, connector_id, tool_name, hermes_tool, risk, decision, passed,"
+            + " origin_execution_id, conversation_id, dedupe_key, args_sha256, created_at, handoff_need, handoff_at)"
+            + " VALUES (?, ?, ?, 'demo-notes', 'list_notes', 'mcp__demo_notes__list_notes', 'READ', 'ALLOWED', TRUE, ?, ?, ?, ?, ?, 'CONNECTION', ?)",
+            UUID.randomUUID().toString().substring(0, 16).getBytes(StandardCharsets.UTF_8), user.id(), line.agentId(), line.currentExecutionId(),
+            line.conversationId(), UUID.randomUUID().toString(), "0".repeat(64), Timestamp.from(Instant.now()), Timestamp.from(Instant.now()));
+        String open = "SELECT COUNT(*) FROM connector_action WHERE origin_execution_id = ? AND handoff_closed_at IS NULL";
+
+        HttpResponse<String> wrong = call("agent_report", json.createObjectNode().put("summary", "끝").put("connection_not_needed", "yes"), targetToken,
+            line.runtimeSessionId(), line.runtimeSessionId());
+        assertThat(McpInvalidParams.is(json.readTree(wrong.body()))).isTrue();
+        assertThat(jdbc.queryForObject(open, Long.class, line.currentExecutionId())).isEqualTo(1);
+
+        result(call("agent_report", json.createObjectNode().put("summary", "연결 없이 마쳤어요").put("achieved", true).put("connection_not_needed", true),
+            targetToken, line.runtimeSessionId(), line.runtimeSessionId()));
+        assertThat(jdbc.queryForObject(open, Long.class, line.currentExecutionId())).isZero();
+        release.countDown();
+
+        awaitTrue(() -> subtasks.findById(line.id()).orElseThrow().status() == SubtaskStatus.SUCCEEDED, "연결을 기다리지 않고 끝난다");
+        jdbc.update("DELETE FROM connector_action WHERE origin_execution_id = ?", line.currentExecutionId());
+    }
+
+
+    @Test
     @DisplayName("단계 보고는 steps 와 칸의 단계 종류를 저장하고, 도구 정의가 두 칸을 선택 칸으로 낸다")
     void savesStepReport() throws Exception {
         DelegatedSubtask line = runningLine();
@@ -227,9 +264,42 @@ class McpReportToolTest {
         SubtaskReport report = views.report(subtasks.findById(line.id()).orElseThrow()).orElseThrow();
         assertThat(report.steps()).isTrue();
         assertThat(report.fields()).extracting(SubtaskReport.Field::stage).containsExactly("find", "pick", null);
-        var schema = (Map<?, ?>)McpReportTool.definition().get("inputSchema");
-        assertThat(((Map<?, ?>)schema.get("properties")).keySet()).map(Object::toString).contains("steps", "achieved", "site_blocked");
+        var schema = McpReportTool.declaration().inputSchema();
+        assertThat(((Map<?, ?>)schema.get("properties")).keySet()).map(Object::toString).contains("steps", "achieved", "site_blocked", "connection_not_needed");
         assertThat(((List<?>)schema.get("required")).stream().map(Object::toString).toList()).containsExactly("summary");
+    }
+
+
+    @Test
+    @DisplayName("하위 작업이 다시 맡긴 실행이 필요 없는 연결 카드를 보고하면 보고는 저장하지 않고 카드를 닫았다고 답하며, 닫을 카드가 없으면 NOT_ALLOWED 다")
+    void grandchildClosesItsOwnUnneededConnection() throws Exception {
+        DelegatedSubtask line = runningLine();
+        String session = McpCallSigner.newRoot();
+        AgentExecution grandchild = McpCallSigner.running(executions, user.id(), line.conversationId(), TARGET_PROFILE, session);
+        jdbc.update("UPDATE agent_execution SET subtask_id = ? WHERE id = ?", line.id(), grandchild.id());
+        ObjectNode arguments = json.createObjectNode().put("summary", "다 했어요");
+
+        ObjectNode unneeded = arguments.deepCopy().put("connection_not_needed", true);
+        String dedupeKey = UUID.randomUUID().toString();
+        jdbc.update("INSERT INTO connector_action (public_id, user_id, agent_id, connector_id, tool_name, hermes_tool, risk, decision, passed,"
+            + " origin_execution_id, conversation_id, dedupe_key, args_sha256, created_at, expires_at, handoff_need, handoff_at)"
+            + " VALUES (?, ?, ?, 'google-calendar', 'list', 'mcp__google_calendar__list', 'READ', 'ALLOWED', TRUE, ?, ?, ?, ?, ?, ?, 'CONNECTION', ?)",
+            ByteBuffer.allocate(16).putLong(UUID.randomUUID().getMostSignificantBits()).putLong(UUID.randomUUID().getLeastSignificantBits()).array(),
+            user.id(), agents.findByCode(TARGET_CODE).orElseThrow().id(), grandchild.id(), line.conversationId(), dedupeKey, "0".repeat(64),
+            Timestamp.from(Instant.now()), Timestamp.from(Instant.now().plusSeconds(600)), Timestamp.from(Instant.now()));
+
+        JsonNode plain = refusal(call("agent_report", arguments, targetToken, session, session));
+        JsonNode closed = result(call("agent_report", unneeded, targetToken, session, session));
+        String outcome = jdbc.queryForObject("SELECT handoff_outcome FROM connector_action WHERE dedupe_key = ?", String.class, dedupeKey);
+        JsonNode again = refusal(call("agent_report", unneeded, targetToken, session, session));
+
+        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", grandchild.id());
+        assertThat(plain.path("code").asString()).isEqualTo("NOT_ALLOWED");
+        assertThat(closed.path("saved").asBoolean()).isFalse();
+        assertThat(closed.path("note").asString()).contains("연결 카드를 닫았다", "결과는 답 글로 돌려준다");
+        assertThat(outcome).isEqualTo("NOT_NEEDED");
+        assertThat(again.path("code").asString()).isEqualTo("NOT_ALLOWED");
+        assertThat(views.report(subtasks.findById(line.id()).orElseThrow())).isEmpty();
     }
 
 

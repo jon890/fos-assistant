@@ -8,7 +8,7 @@ fos-assistant is a self-hosted AI assistant for families and small groups. Each 
 
 - **Chat** with your default assistant and follow its tool calls and work handed off to other agents. [Chat](docs/features/chat/chat/README.md)
 - **To-dos** shows what the assistant has brought to your attention and what needs your input. [Notifications and to-dos](docs/features/proactive/attention/README.md)
-- **Connections** lets you link external service accounts and choose which agents can use each connection. [Plugin connections](docs/features/connectors/connector/README.md)
+- **Connections** lets you link external service accounts and choose which agents can use each connection. Available plugins include Gmail, Google Calendar, GitHub, and Toss Securities. [Plugin connections](docs/features/connectors/connector/README.md)
 - **Settings** lets you manage agents and memories and read past conversations in the archive. [Feature documentation](docs/features/README.md)
 
 ## Working in the browser
@@ -34,7 +34,7 @@ The Control Plane starts runs using the Hermes profile bound to the requester. H
 
 Follow the [local verification guide](infra/local/README.md) to run the real Control Plane and Hermes Agent with model calls. For browser flows, use Chromium against the actual website.
 
-Before pushing changes, run the lightweight checks with `node scripts/dev/check-local.ts --fast` from the repository root. After pushing, open a draft PR so CI runs the lightweight checks, and mark it ready once they pass to run the full CI. If you changed the backend or Hermes, run the tests for the modules you touched locally before marking it ready. See [AGENTS.md](AGENTS.md) for development rules and where to start reading, and the [plugin contribution guide](connectors/README.md) for adding an external service plugin.
+Before pushing changes, run the lightweight checks with `node scripts/dev/check-local.ts --fast` from the repository root. After pushing, open the PR as ready for review so the full CI and the review run together. Open it as a draft only when it needs real-world verification before merging. The full CI runs the backend and Hermes tests, so you do not need to run them locally first. See [AGENTS.md](AGENTS.md) for development rules and where to start reading, and the [plugin contribution guide](connectors/README.md) for adding an external service plugin.
 
 ## License
 

@@ -1,11 +1,13 @@
 package com.bifos.assistant.proactive.check.domain;
 
 import com.bifos.assistant.proactive.check.domain.type.CheckInvalidReason;
+import com.bifos.assistant.proactive.check.domain.type.SuggestionDropReason;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Matcher;
@@ -26,7 +28,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 돌려준다. 틀린 카드는 버리고 까닭 분류의 수만 남긴다. 카드 글은 개인 맥락을 담을 수 있어 까닭에 넣지 않는다.
  *
  * <p>근거가 실제로 있는지와 읽은 곳 기록({@code readIds}, {@code readFrom}, {@code skipped})이 맞는지는 보지 않는다(스펙 DECISION30). 근거는 숨김과 시작을
- * 맞추는 열쇠로만 쓰고, 읽은 곳 기록은 글이 아닌 원소만 빼고 저장 크기만 자른다.
+ * 맞추는 열쇠로만 쓰고(날짜나 공개 정보로 고른 근거는 날짜가 붙어야 숨긴 제안이 다음 해까지 막히지 않는다), 읽은 곳 기록은 글이 아닌 원소만 빼고 저장 크기만 자른다.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class SuggestionBlock {
@@ -57,7 +59,9 @@ public final class SuggestionBlock {
     private static final JsonMapper JSON = JsonMapper.builder().enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build();
     private static final Pattern FORMAT_CHARS = Pattern.compile("\\p{Cf}+");
     private static final Pattern NEWLINES = Pattern.compile("\\s*\\R\\s*");
-    private static final Pattern BASIS = Pattern.compile("(knowledge|memory|mail|order|work|connector):\\S.*");
+    private static final Pattern BASIS = Pattern.compile(
+        "(?:knowledge|memory|mail|order|work|connector):\\S.*|ask:a\\d+|public:\\S.*@\\d{4}-\\d{2}(?:-\\d{2})?");
+    private static final String ASK_BASIS = "ask:";
     private static final Pattern AMOUNT = Pattern.compile("\\d[\\d,.]*\\s*(?:[만천억]\\s*)?원|₩\\s*\\d");
     private static final Pattern DIGITS = Pattern.compile("\\d(?:[\\d,]*\\d)?");
     private static final Pattern EMAIL = Pattern.compile("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}");
@@ -91,7 +95,7 @@ public final class SuggestionBlock {
      *
      * @param invalid 블록을 읽지 못한 까닭. 읽었으면 null
      * @param cards 받은 순서대로 검사를 통과한 카드
-     * @param dropped 버린 카드의 까닭 분류와 수
+     * @param dropped 버린 카드의 까닭({@link SuggestionDropReason} 의 이름)과 수. 받는 쪽이 자기 까닭을 더해 로그로 남긴다
      * @param skipped 비서가 건너뛰었다고 적은 기록. 대조하지 않고 꼴도 보지 않는다
      */
     public record Read(CheckInvalidReason invalid, List<Card> cards, Map<String, Integer> dropped, List<String> skipped) {
@@ -106,6 +110,16 @@ public final class SuggestionBlock {
         static Read invalid(CheckInvalidReason reason) {
             return new Read(reason, List.of(), Map.of(), List.of());
         }
+    }
+
+    /** 카드 하나를 검사한 결과다. */
+    private sealed interface Checked {
+    }
+
+    private record Accepted(Card card) implements Checked {
+    }
+
+    private record Dropped(SuggestionDropReason reason) implements Checked {
     }
 
 
@@ -138,17 +152,28 @@ public final class SuggestionBlock {
             if (seen++ >= RECEIVED_MAX) {
                 break;
             }
-            Object checked = card(node, categories);
-            if (checked instanceof Card card && card.basis() != null && !bases.add(card.basis())) {
-                checked = "DUPLICATE_BASIS";
+            Checked checked = card(node, categories);
+            if (checked instanceof Accepted(Card card) && card.basis() != null && !bases.add(card.basis())) {
+                checked = new Dropped(SuggestionDropReason.DUPLICATE_BASIS);
             }
-            if (checked instanceof Card card) {
-                cards.add(card);
-            } else {
-                dropped.merge((String)checked, 1, Integer::sum);
+            switch (checked) {
+                case Accepted(Card card) -> cards.add(card);
+                case Dropped(SuggestionDropReason reason) -> dropped.merge(reason.name(), 1, Integer::sum);
             }
         }
         return new Read(null, cards, dropped, skipped);
+    }
+
+
+    /** 지난 부탁 하나를 근거로 댄 카드의 부탁 번호다({@code a3}). 다른 종류의 근거면 비어 있다. 번호가 입력에 있는지는 받는 쪽이 본다. */
+    public static Optional<String> askNumber(String basis) {
+        return basis != null && basis.startsWith(ASK_BASIS) ? Optional.of(basis.substring(ASK_BASIS.length())) : Optional.empty();
+    }
+
+
+    /** 지난 부탁의 근거다. 날마다 바뀌는 입력의 번호 대신 메시지 번호로 적어, 숨김과 시작이 다음 날에도 같은 부탁에 걸린다. */
+    public static String askBasis(Long messageId) {
+        return ASK_BASIS + messageId;
     }
 
 
@@ -158,49 +183,49 @@ public final class SuggestionBlock {
     }
 
 
-    /** 카드 하나를 검사한다. 통과하면 {@link Card}, 아니면 버린 까닭 분류다. */
-    private static Object card(JsonNode node, Set<String> categories) {
+    /** 카드 하나를 검사한다. */
+    private static Checked card(JsonNode node, Set<String> categories) {
         if (node == null || !node.isObject()) {
-            return "NOT_OBJECT";
+            return new Dropped(SuggestionDropReason.NOT_OBJECT);
         }
         String title = line(node.get("title"));
         if (!within(title, TITLE_MAX)) {
-            return "TITLE";
+            return new Dropped(SuggestionDropReason.TITLE);
         }
         String evidence = line(node.get("evidence"));
         String why = line(node.get("why"));
         String offer = line(node.get("offer"));
         if (isEmpty(evidence) || isEmpty(why) || isEmpty(offer)) {
-            return "THREE_PARTS";
+            return new Dropped(SuggestionDropReason.THREE_PARTS);
         }
         String description = String.join(" ", sentence(evidence), sentence(why), sentence(offer));
         if (!within(description, DESCRIPTION_MAX)) {
-            return "DESCRIPTION";
+            return new Dropped(SuggestionDropReason.DESCRIPTION);
         }
         String goal = text(node.get("goal"));
         if (!within(goal, GOAL_MAX)) {
-            return "GOAL";
+            return new Dropped(SuggestionDropReason.GOAL);
         }
         List<String> steps = steps(node.get("steps"));
         if (steps == null) {
-            return "STEPS";
+            return new Dropped(SuggestionDropReason.STEPS);
         }
         List<String> asks = strings(node.get("asks"), ASKS_MAX);
         String basis = asks.isEmpty() ? text(node.get("basis")) : null;
         basis = basis == null ? null : normalizeBasis(basis);
         if (asks.isEmpty()
             && (basis == null || basis.codePointCount(0, basis.length()) > BASIS_MAX || !BASIS.matcher(basis).matches())) {
-            return "BASIS";
+            return new Dropped(SuggestionDropReason.BASIS);
         }
         String all = String.join("\n", title, evidence, why, offer, goal, String.join("\n", steps));
         if (sensitive(all)) {
-            return "SENSITIVE";
+            return new Dropped(SuggestionDropReason.SENSITIVE);
         }
         String category = text(node.get("category"));
         category = category == null ? OTHER : category.strip().toLowerCase(Locale.ROOT);
         String readFrom = line(node.get("readFrom"));
-        return new Card(title, description, evidence, why, offer, goal, steps, categories.contains(category) ? category : OTHER, basis,
-            strings(node.get("readIds"), READ_IDS_MAX), isEmpty(readFrom) ? null : cut(readFrom, READ_FROM_MAX), asks);
+        return new Accepted(new Card(title, description, evidence, why, offer, goal, steps, categories.contains(category) ? category : OTHER, basis,
+            strings(node.get("readIds"), READ_IDS_MAX), isEmpty(readFrom) ? null : cut(readFrom, READ_FROM_MAX), asks));
     }
 
 

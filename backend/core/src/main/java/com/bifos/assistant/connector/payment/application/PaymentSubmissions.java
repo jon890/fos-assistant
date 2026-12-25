@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.payment.application;
 
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.application.BrowserPageActs;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.dto.BrowserTabScope;
@@ -16,6 +18,9 @@ import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.action.infra.ConnectorActionExecutionRepository;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.approval.application.PurchasePaymentExecutions;
+import com.bifos.assistant.connector.offer.application.PurchaseSubmissionRetries;
+import com.bifos.assistant.connector.payment.application.dto.ConfirmPress;
+import com.bifos.assistant.connector.approval.application.port.PurchaseSubmissionTurn;
 import com.bifos.assistant.connector.financial.domain.ConnectorExecutionSnapshot;
 import com.bifos.assistant.connector.financial.application.ConnectorFinancialConflicts;
 import com.bifos.assistant.connector.financial.application.FinancialDigest;
@@ -28,6 +33,7 @@ import com.bifos.assistant.crypto.domain.TextCipher;
 import com.bifos.assistant.orchestration.application.RunWorkLogs;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.worklog.application.dto.WorkLogContext;
+import java.time.Duration;
 import java.util.List;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
@@ -35,6 +41,7 @@ import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -56,6 +63,8 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 public class PaymentSubmissions implements PaymentSubmission {
     private static final JsonMapper JSON = JsonMapper.builder().build();
+    /** 다른 구매의 제출이 끝나기를 기다리는 상한이다. */
+    static final Duration TURN_WAIT = Duration.ofMinutes(2);
     private final AppUserRepository users;
     private final ConnectorActionRepository actions;
     private final ConnectorActionExecutionRepository contents;
@@ -72,6 +81,10 @@ public class PaymentSubmissions implements PaymentSubmission {
     private final RunWorkLogs workLogs;
     private final PlatformTransactionManager transactionManager;
     private final Clock clock;
+    private final CardBrowserKeys keys;
+    private final PurchaseSubmissionTurn submitting;
+    private final PurchaseSubmissionRetries retries;
+    private final PaymentJudgeExecutor executor;
 
 
     /** 다시 준비에 쓰는 처음 승인값이다. */
@@ -81,6 +94,11 @@ public class PaymentSubmissions implements PaymentSubmission {
 
     @Override
     public void submit(Long rootId, Long approvalActionId) {
+        submit(rootId, approvalActionId, clock.instant().plus(TURN_WAIT));
+    }
+
+
+    private void submit(Long rootId, Long approvalActionId, Instant until) {
         var tx = new TransactionTemplate(transactionManager);
         Approved approved = tx.execute(status -> actions.findById(approvalActionId)
             .filter(action -> Objects.equals(action.paymentRootId(), rootId) && action.productOfferId() != null)
@@ -90,6 +108,14 @@ public class PaymentSubmissions implements PaymentSubmission {
             .orElse(null));
         if (approved == null) {
             giveUp(rootId, approvalActionId, "승인값을 열지 못함");
+            return;
+        }
+        if (!resubmitting(rootId, approvalActionId)) {
+            // 기다리는 동안 사람이 그만두거나 정리가 묶음을 닫았다
+            return;
+        }
+        if (!retries.free(approved.userId(), approvalActionId)) {
+            submitLater(rootId, approvalActionId, approved.userId(), until);
             return;
         }
         Optional<PurchasePaymentEvidence> fresh;
@@ -104,12 +130,30 @@ public class PaymentSubmissions implements PaymentSubmission {
             return;
         }
         PurchasePaymentEvidence next = fresh.get();
-        boolean sealed = Boolean.TRUE.equals(tx.execute(status -> seal(rootId, approvalActionId, approved.userId(), next)));
-        if (!sealed) {
+        Optional<Boolean> sealed = whenOnlySubmission(approved.userId(), approvalActionId,
+            () -> seal(rootId, approvalActionId, approved.userId(), next));
+        if (sealed.isEmpty()) {
+            submitLater(rootId, approvalActionId, approved.userId(), until);
+            return;
+        }
+        if (!sealed.get()) {
             return;
         }
         payments.execute(approved.userId(), approved.publicId(), next);
         settle(rootId, approvalActionId, approved.userId());
+    }
+
+
+    private void submitLater(Long rootId, Long approvalActionId, Long userId, Instant until) {
+        retries.later(userId, approvalActionId, until, () -> executor.submit(() -> submit(rootId, approvalActionId, until)),
+            () -> giveUp(rootId, approvalActionId, "다른 구매의 제출이 끝나지 않음"));
+    }
+
+
+    private boolean resubmitting(Long rootId, Long approvalActionId) {
+        return Boolean.TRUE.equals(new TransactionTemplate(transactionManager).execute(status -> flows.peek(rootId)
+            .filter(found -> found.flow().phase() == PaymentPhase.RESUBMITTING && Objects.equals(found.flow().attemptActionId(), approvalActionId))
+            .isPresent()));
     }
 
 
@@ -118,11 +162,16 @@ public class PaymentSubmissions implements PaymentSubmission {
     }
 
 
+    private BrowserKey keyOf(Pressing pressing) {
+        return keys.of(pressing.userId(), pressing.originExecutionId(), pressing.publicId());
+    }
+
+
     @Override
-    public boolean confirm(Long rootId, Long approvalActionId, String target) {
+    public ConfirmPress confirm(Long rootId, Long approvalActionId, String target) {
         int mark = target == null ? -1 : target.indexOf(PaymentScreens.TOKEN_MARK);
         if (mark <= 0) {
-            return false;
+            return ConfirmPress.NOT_PRESSED;
         }
         String ref = target.substring(0, mark);
         String screen = target.substring(mark + PaymentScreens.TOKEN_MARK.length());
@@ -133,27 +182,32 @@ public class PaymentSubmissions implements PaymentSubmission {
                 action.handoff().tab(), new BrowserTabScope(locked.flow().scope().conversationId(), locked.flow().scope().subtaskId()))))
             .orElse(null));
         if (pressing == null) {
-            return false;
+            return ConfirmPress.NOT_PRESSED;
         }
         // claim 을 쓰기 전에 화면이 판단 때와 같은지 본다. 바뀌었으면 claim 을 쓰지 않고 멈춘다
         Optional<ScreenRead> seen = sameScreen(pressing, ref, screen);
         if (seen.isEmpty()) {
             log.info("확정 단추를 누르지 않음 rootId={} why=screen_changed_or_not_confirm", rootId);
-            return false;
+            return ConfirmPress.NOT_PRESSED;
         }
-        boolean claimed = Boolean.TRUE.equals(tx.execute(status -> claimConfirm(rootId, approvalActionId, pressing.userId())));
-        if (!claimed) {
+        Optional<Boolean> claimed = whenOnlySubmission(pressing.userId(), approvalActionId, () -> claimConfirm(rootId, approvalActionId, pressing.userId()));
+        if (claimed.isEmpty()) {
+            return ConfirmPress.BUSY;
+        }
+        if (!claimed.get()) {
             log.info("확정 단추를 누르지 않음 rootId={} why=claim", rootId);
-            return false;
+            return ConfirmPress.NOT_PRESSED;
         }
         try {
             PageActResult result = press(pressing, ref, screen, seen.get());
             log.info("확정 단추 누름 rootId={} status={}", rootId, result.status());
-            return result.status() == PageActStatus.DONE;
+            return result.status() == PageActStatus.DONE ? ConfirmPress.PRESSED : ConfirmPress.NOT_PRESSED;
         } catch (RuntimeException ex) {
             // 눌렸는지 모른다. claim 을 썼으므로 다시 누르지 않고 부르는 쪽이 화면을 다시 판단한다
             log.warn("확정 단추 누르기 결과를 모름 rootId={} kind={}", rootId, ex.getClass().getSimpleName());
-            return true;
+            return ConfirmPress.PRESSED;
+        } finally {
+            finishConfirm(approvalActionId);
         }
     }
 
@@ -165,7 +219,7 @@ public class PaymentSubmissions implements PaymentSubmission {
      */
     private Optional<ScreenRead> sameScreen(Pressing pressing, String ref, String screen) {
         try {
-            ScreenRead seen = tabs.readLeavingAlerts(pressing.userId(), pressing.scope(), List.of());
+            ScreenRead seen = tabs.readLeavingAlerts(keyOf(pressing), pressing.scope(), List.of());
             PageRead read = seen.read();
             if (read.status() != PageReadStatus.OK || !pressing.tab().equals(seen.tabId()) || !read.screen(List.of(ref)).equals(screen)) {
                 return Optional.empty();
@@ -208,7 +262,7 @@ public class PaymentSubmissions implements PaymentSubmission {
             : executions.findById(pressing.originExecutionId()).map(workLogs::of).orElse(null);
         PageActLog actLog = new PageActLog(context != null ? context : new WorkLogContext(pressing.userId(), null, null, null, null),
             "payment:confirm:" + pressing.publicId());
-        return acts.confirmPayment(pressing.userId(), seen, ref, screen, actLog, pressing.scope());
+        return acts.confirmPayment(keyOf(pressing), seen, ref, screen, actLog, pressing.scope());
     }
 
 
@@ -276,6 +330,26 @@ public class PaymentSubmissions implements PaymentSubmission {
             }
             flows.close(locked, result == ActionStatus.SUCCEEDED, clock.instant());
         });
+    }
+
+
+    /** 같은 사용자의 다른 구매가 제출 중이 아닐 때만 제출 권한을 얻는다. 기다리지 않는다. 제출 중이면 {@code claim} 을 부르지 않고 빈 값이다. */
+    private Optional<Boolean> whenOnlySubmission(Long userId, Long approvalActionId, BooleanSupplier claim) {
+        return new TransactionTemplate(transactionManager).execute(status -> {
+            users.findByIdForUpdate(userId).orElseThrow();
+            return submitting.free(userId, approvalActionId) ? Optional.of(claim.getAsBoolean()) : Optional.empty();
+        });
+    }
+
+
+    /** 확정 단추 누르기가 끝난 시각을 적어 다른 구매를 바로 풀어 준다. 적지 못하면 {@link PurchaseSubmissionTurns#CONFIRM_MAX} 가 지난 뒤 풀린다. */
+    private void finishConfirm(Long approvalActionId) {
+        try {
+            new TransactionTemplate(transactionManager).executeWithoutResult(status -> contents.findByActionIdForUpdate(approvalActionId)
+                .ifPresent(row -> row.finishConfirm(clock.instant())));
+        } catch (RuntimeException ex) {
+            log.warn("확정 단추가 끝난 시각을 적지 못했다 approvalId={} kind={}", approvalActionId, ex.getClass().getSimpleName());
+        }
     }
 
 

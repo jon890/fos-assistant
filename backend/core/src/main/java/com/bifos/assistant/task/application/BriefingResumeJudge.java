@@ -64,7 +64,7 @@ public class BriefingResumeJudge {
     /** 열쇠가 멈춘 때보다 앞당겨 보는 여유다. 브리핑 모으기의 기록 여유와 같다. */
     private static final Duration STOP_MARGIN = Duration.ofDays(1);
     private static final String ASK = "ask:";
-    private static final String QUESTION = "question:";
+    static final String QUESTION = "question:";
     private static final int VERSION_LIMIT = 50;
 
     private final ChatMessageRepository messages;
@@ -87,7 +87,7 @@ public class BriefingResumeJudge {
     /**
      * 요청자의 기본 대화에 있는 브리핑 답과 그 답의 항목 하나를 찾는다. 다시 만든 답이면 첫 버전의 실행으로 브리핑 줄을 찾는다.
      *
-     * @throws ApiException 요청자의 기본 대화 답이 아니거나 브리핑 답이 아니거나 그 항목이 없으면 {@code CONVERSATION_NOT_FOUND}. 남의 대화와 같은 답이다(rule-49)
+     * @throws ApiException 요청자의 기본 대화 답이 아니거나 브리핑 답이 아니거나 그 항목이 없으면 {@code CONVERSATION_NOT_FOUND}. 남의 대화와 같은 답이다(rule-47)
      */
     @Transactional(readOnly = true)
     public ResumeFound find(CurrentUser user, Long messageId, String itemId) {

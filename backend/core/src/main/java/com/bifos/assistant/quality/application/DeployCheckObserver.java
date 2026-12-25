@@ -20,6 +20,7 @@ import com.bifos.assistant.quality.domain.ToolObservation;
 import com.bifos.assistant.quality.application.dto.TurnObservation;
 import com.bifos.assistant.quality.domain.EvalResult.ServedModel;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.usage.execution.application.LoginJudgeExecutions;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
 import com.bifos.assistant.runtime.domain.WithheldToolContent;
@@ -73,6 +74,7 @@ class DeployCheckObserver {
     private final WorkViews works;
     private final PlaybookExecutionReads playbookReads;
     private final BrowserGuideReads guideReads;
+    private final LoginJudgeExecutions judges;
 
 
     /** 그 대화의 루트 실행이다. 만든 순서다. 사진 조회의 두 turn, 위임의 자동 turn 이 모두 든다. */
@@ -144,12 +146,18 @@ class DeployCheckObserver {
     }
 
 
-    /** 그 실행들이 실제로 돈 모델이다. 처음 나온 순서이고 겹치지 않는다. 고정과 상관없이 도는 답 중 글 판단은 뺀다. */
+    /** 그 실행들이 실제로 돈 모델이다. 처음 나온 순서이고 겹치지 않는다. 고정과 상관없이 도는 판단 실행({@link #judgeIds})은 뺀다. */
     List<ServedModel> servedModels(List<AgentExecution> tree) {
         List<Long> ids = tree.stream().map(AgentExecution::id).toList();
         return ids.isEmpty()
             ? List.of()
-            : EvalUsageReader.count(tree, events.findByExecutionIdInOrderByExecutionIdAscSequenceAsc(ids)).served();
+            : EvalUsageReader.count(tree, events.findByExecutionIdInOrderByExecutionIdAscSequenceAsc(ids), judgeIds(ids)).served();
+    }
+
+
+    /** 그 실행들 가운데 Control Plane 이 부른 화면 판단(로그인, 결제, 주문)과 답 중 글 판단 실행의 번호다. 고정한 모델과 상관없이 판단 단계로 돈다. */
+    Set<Long> judgeIds(Collection<Long> executionIds) {
+        return judges.judgeIds(executionIds);
     }
 
 
@@ -206,7 +214,7 @@ class DeployCheckObserver {
 
     boolean hasUnstartedPlan(Long conversationId) {
         return works.ofConversation(conversationId).stream()
-            .anyMatch(line -> line.status() == SubtaskStatus.PLANNED && line.startRequestedAt() == null);
+            .anyMatch(line -> line.status() == SubtaskStatus.PLANNED);
     }
 
 
@@ -229,7 +237,7 @@ class DeployCheckObserver {
         }
         // 줄만 서고 실행이 아직 없는 하위 작업도 있으므로 마무리하지 않은 일이 있으면 끝나지 않았다
         if (lines.stream().anyMatch(line -> line.workFinishedAt() == null && line.workStoppedAt() == null
-            && (line.status() != SubtaskStatus.PLANNED || line.startRequestedAt() != null))) {
+            && line.status() != SubtaskStatus.PLANNED)) {
             return false;
         }
         // 실행을 만들기 전에 실패한 일은 실행 줄이 없어 아래 조건에 보이지 않는다. 그 까닭을 전하는 자동 turn 이 아직 남았다
@@ -295,6 +303,14 @@ class DeployCheckObserver {
             .reduce((first, second) -> second)
             .map(ChatMessage::id)
             .orElse(null);
+    }
+
+
+    /** 그 실행이 남긴 답 글이 없는가. 답 메시지가 없거나 글이 비었으면 참이다. */
+    boolean answerMissing(CurrentUser evaluation, Long conversationId, Long executionId) {
+        return chat.history(evaluation, conversationId, MessageCursor.ALL).messages().stream()
+            .filter(message -> message.role() == MessageRole.ASSISTANT && executionId.equals(message.executionId()))
+            .allMatch(message -> message.content() == null || message.content().isBlank());
     }
 
 

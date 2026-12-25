@@ -1,6 +1,83 @@
 # 구조
 
-## 경계
+## 디렉터리 배치
+
+| 폴더 | 넣는 것 | 넣지 않는 것 |
+| --- | --- | --- |
+| `backend/` | Control Plane. Gradle 모듈 `core`, `admin`, `app` 과 그 문서 | 서비스마다의 기능 |
+| `web/` | Next.js 화면과 서버 라우트, 공용과 관리자 패키지, 웹 테스트 | 서비스마다의 기능 |
+| `hermes/` | Hermes 에 설치하는 plugin 과 profile 틀, 모델 provider 선언 | 플러그인, Hermes core 의 수정 |
+| `connectors/` | 플러그인과 그 배포 묶음 | 공통 장치 |
+| `browser-image/` | 사용자마다 하나씩 띄우는 브라우저의 이미지와 그 안의 서비스 | |
+| `contracts/` | Control Plane API 의 OpenAPI 계약 | 구현 |
+| `docs/` | 여러 모듈에 걸친 문서와 기능 문서. 모듈 하나의 문서는 그 모듈의 `docs/` 에 둔다 | 운영 절차와 운영 값 |
+| `infra/local/` | 로컬 검증 스택 | 운영 설정 |
+| `playbook/` | 공용 작업 지식의 Git 이력 사본. 실행은 데이터베이스의 원문을 읽는다 | 직접 고친 내용 |
+| `scripts/` | 검사, CI, 문서, 개발 도구 스크립트와 그 테스트 | 운영 코드 |
+| `test/` | 여러 모듈에 걸친 테스트와 함께 쓰는 자료 | 모듈 하나만 보는 테스트 |
+
+모듈 안의 폴더는 하위 문서가 갖는다: [Control Plane](../backend/docs/code-architecture.md), [웹](../web/docs/code-architecture.md), [Hermes](../hermes/docs/code-architecture.md), [플러그인](../connectors/README.md).
+
+## 새 파일을 둘 자리
+
+1. 서비스 하나에만 쓰는 도구, 스킬, 선언은 `connectors/` 의 그 플러그인에 둔다. 공통 장치는 `backend/`, `web/`, `hermes/plugins/` 에 둔다. 가르는 기준은 아래 「Control Plane 과 플러그인이 맡는 것」 이다.
+2. 한 모듈만 쓰는 파일은 그 모듈에 둔다. 모듈 안의 자리는 위 하위 문서가 정한다.
+3. 테스트는 확인하는 대상의 모듈에 두고, 여러 모듈의 파일을 읽으면 `test/repo/` 에 둔다. 아래 「화면을 검증하는 방법」 의 표를 본다.
+4. 문서의 자리는 [ADR-20261102 / feature-loop](adr/ADR-20261102-feature-loop.md) 와 [ADR-20261201 / feature-areas](adr/ADR-20261201-feature-areas.md) 가 정하고 [문서 배치 검사](../test/repo/doc-files.test.ts) 가 지킨다.
+
+### Control Plane 과 플러그인이 맡는 것
+
+**Control Plane 은 에이전트를 쓰고 관리하는 공통 장치만 갖고, 서비스마다의 구체적인 기능은 플러그인에 드러난다**(사용자 결정 2026-12-01).
+새 서비스를 붙일 때 Control Plane 과 웹을 고치지 않고 플러그인 하나를 더하는 것으로 끝나게 하려는 것이다.
+
+| 쪽 | 맡는 것 | 두는 곳 |
+| --- | --- | --- |
+| Control Plane 과 웹 | 사용자, 에이전트, 실행, 승인, 비밀값, 로그인 같은 공통 장치. 서비스 이름을 모른다. 로그인도 대화 안에서 Control Plane 이 맡는다 | `backend/`, `web/` |
+| Hermes plugin | 위 장치를 Hermes 에 잇는 범용 통로. 서비스 이름을 모른다 | `hermes/plugins/` |
+| 플러그인 | 서비스마다의 도구와 스킬, 그 사이트를 더 잘 쓰는 법(화면 다루는 법), 안전 경계 선언(`assistant.json` 의 위험도, 승인, 보호 선언) | `connectors/` |
+
+`test/repo/connector-neutral.test.ts` 가 Control Plane, 웹, Hermes plugin 의 운영 코드에 서비스 이름이 들어오지 않는지 본다([rule-65](code-rules/rule-65.md)).
+
+#### 알려진 예외와 정리할 곳
+
+아래는 지금 Control Plane 에 남은 서비스 전용 흔적이다. 고치지 않고 적어 두며, 그 기능을 고치는 PR 이 플러그인 선언으로 옮긴다.
+
+- `backend/core/src/main/java/com/bifos/assistant/connector/financial/domain/ConnectorConditionalSnapshot.java` 는 조건주문의 칸 이름과 상태 값을 직접 안다. 증권 플러그인 하나의 조건주문 모양이 Control Plane 의 검증 코드에 들어 있다.
+
+### 화면을 검증하는 방법
+
+테스트는 확인하는 대상을 나눠 둔다.
+
+| 위치 | 확인하는 것 | 띄우는 것 |
+| --- | --- | --- |
+| `web/test/unit/` | 화면이 쓰는 순수 함수와 소스 파일의 구조 | 없음 |
+| `web/test/node/` | 웹 API 라우트와 화면 함수. 웹의 `node_modules` 를 쓴다 | 없음 |
+| `web/test/browser/` | 화면의 배치와 동작 | 웹, Control Plane, 가짜 Hermes, Chromium |
+| `web/test/screenshots/` | 화면 둘러보기 스크린샷 | 브라우저 테스트와 같다 |
+| `test/e2e/` | Control Plane 의 응답과 권한과 기록 | 가짜 Hermes, 백엔드, 데이터베이스. 웹은 띄우지 않는다 |
+| `test/repo/` | 문서 링크와 파일 배치, 마이그레이션 불변과 버전, ADR 과 코드 규칙 목록처럼 여러 모듈에 걸친 저장소 규칙 | 없음 |
+| [평가 묶음](features/admin/agent-quality/README.md) | 실제 모델이 지시와 도구를 따르는가 | Control Plane, Hermes, 모델 |
+| `scripts/**/*.test.ts` | 그 스크립트의 동작. 스크립트 옆에 둔다 | 없음 |
+| `infra/local/**/*.test.ts` | 로컬 검증 스택을 준비하는 스크립트의 동작 | 없음 |
+
+`test/support/`, `test/fixtures/`, `test/resources/` 는 여러 모듈이 함께 쓰는 부품과 자료다.
+부품의 단위 테스트는 부품 옆(`test/support/*.test.ts`, `test/e2e/unit/`)에 둔다.
+어디에 둘지는 [ADR-20261110 / test-layout](adr/ADR-20261110-test-layout.md) 이 정한다.
+
+브라우저 테스트는 `desktop` 폭에서 모두 돌고, 제목 끝에 `@both` 를 단 테스트만 `mobile` 폭에서도 돈다. 폭의 값은 `web/test/browser/playwright.config.ts` 가, 고르는 기준은 `web/test/browser/README.md` 의 "두 폭에서 돌릴 테스트" 가 갖는다.
+
+**운영 코드에 시험용 문을 만들지 않는다.**
+로그인은 테스트가 NextAuth 세션 쿠키를 직접 만들어 넣는다.
+테스트일 때만 켜지는 우회를 두면 그 문이 운영에도 남는다.
+
+## 의존 방향
+
+- 웹은 Control Plane 을, Control Plane 은 Hermes 를 부른다. Hermes 가 Control Plane 을 부르는 길은 MCP 와 plugin 의 호출이다.
+- 백엔드와 웹은 서로의 코드를 읽지 않고 `contracts/` 의 계약만 읽는다.
+- Control Plane, 웹, Hermes plugin 의 운영 코드는 서비스 이름을 모른다([rule-65](code-rules/rule-65.md)).
+- `backend/`, `web/`, `hermes/` 안의 방향은 각 하위 문서의 「의존 방향」 이 갖는다.
+
+### 경계
 
 ```
 브라우저
@@ -22,24 +99,12 @@ Hermes 가 Control Plane 을 부르는 반대 방향도 있고 토큰이 서로 
 백엔드 테스트가 컨트롤러의 경로와 메서드를 계약과 대조하고, 운영 코드는 계약을 읽지 않는다.
 백엔드와 웹은 계약 파일만 읽고 서로의 코드를 읽지 않는다. 읽는 법과 바꾸는 순서는 [`contracts/README.md`](../contracts/README.md) 가 갖는다.
 
-## Control Plane 과 플러그인이 맡는 것
+## 이름 규칙
 
-**Control Plane 은 에이전트를 쓰고 관리하는 공통 장치만 갖고, 서비스마다의 구체적인 기능은 플러그인에 드러난다**(사용자 결정 2026-12-01).
-새 서비스를 붙일 때 Control Plane 과 웹을 고치지 않고 플러그인 하나를 더하는 것으로 끝나게 하려는 것이다.
+모든 모듈에 공통인 파일 이름 규칙은 따로 없다. `backend/`, `web/`, `hermes/` 의 규칙은 각 하위 문서의 「이름 규칙」 이 갖는다.
 
-| 쪽 | 맡는 것 | 두는 곳 |
-| --- | --- | --- |
-| Control Plane 과 웹 | 사용자, 에이전트, 실행, 승인, 비밀값, 로그인 같은 공통 장치. 서비스 이름을 모른다. 로그인도 대화 안에서 Control Plane 이 맡는다 | `backend/`, `web/` |
-| Hermes plugin | 위 장치를 Hermes 에 잇는 범용 통로. 서비스 이름을 모른다 | `hermes/plugins/` |
-| 플러그인 | 서비스마다의 도구와 스킬, 그 사이트를 더 잘 쓰는 법(화면 다루는 법), 안전 경계 선언(`assistant.json` 의 위험도, 승인, 보호 선언) | `connectors/` |
-
-`test/repo/connector-neutral.test.ts` 가 Control Plane, 웹, Hermes plugin 의 운영 코드에 서비스 이름이 들어오지 않는지 본다([rule-65](code-rules/rule-65.md)).
-
-### 알려진 예외와 정리할 곳
-
-아래는 지금 Control Plane 에 남은 서비스 전용 흔적이다. 고치지 않고 적어 두며, 그 기능을 고치는 PR 이 플러그인 선언으로 옮긴다.
-
-- `backend/core/src/main/java/com/bifos/assistant/connector/financial/domain/ConnectorConditionalSnapshot.java` 는 조건주문의 칸 이름과 상태 값을 직접 안다. 증권 플러그인 하나의 조건주문 모양이 Control Plane 의 검증 코드에 들어 있다.
+- 제품 용어는 [용어집](glossary.md) 의 말을 쓴다.
+- ADR 의 파일 이름과 식별자는 [ADR 목록](adr/INDEX.md) 의 규칙을 따른다.
 
 ## 사용자와 profile, 에이전트, 대화
 
@@ -133,7 +198,7 @@ LLM 은 최대한 자율적으로 판단하고, 서버 규칙은 최대한 없�
 **화면 카드는 모델이 읽은 내용을 그대로 보인다.** 고정 문구는 모델 글이 없을 때 보이는 단계 중립 문구 하나만 둔다.
 반례는 2026-12-18 원티드 로그인 카드다. 모델은 "이미 가입한 계정이 있어요" 화면을 맞게 읽었는데, 웹이 단계 값만 보고 고정된 휴대폰 승인 문구를 보여 사용자가 무엇을 해야 하는지 알 수 없었다.
 
-로그인 화면의 판단은 [ADR-20261223 / assistant-login-loop](adr/ADR-20261223-assistant-login-loop.md) 가 이 원칙에 맞춰 다시 정했고 아직 구현하지 않았다. 이 원칙과 어긋나는 지난 결정은 [ADR-081](../backend/docs/adr/ADR-081-살펴보기-결과는-답-끝의-구조화-블록으로-받고-control-plane-이-검사해-그린다.md), [ADR-093](../backend/docs/adr/ADR-093-문제-찾기는-살펴보기-결과의-문제-후보로-받고-control-plane-이-근거와-중복을-결정적으로-검사한다.md), [계획 카드 스펙](features/agent/plan-preview/spec.md) 의 DECISION33 에 개정 줄로 남겼다. 계획 카드는 구현했고 나머지는 아직 하지 않았다.
+로그인 화면의 판단은 [ADR-20261223 / assistant-login-loop](adr/ADR-20261223-assistant-login-loop.md) 가 이 원칙에 맞춰 다시 정했고 아직 구현하지 않았다. 이 원칙과 어긋나는 지난 결정은 [ADR-081](../backend/docs/adr/ADR-081-살펴보기-결과는-답-끝의-구조화-블록으로-받고-control-plane-이-검사해-그린다.md), [ADR-093](../backend/docs/adr/ADR-093-문제-찾기는-살펴보기-결과의-문제-후보로-받고-control-plane-이-근거와-중복을-결정적으로-검사한다.md), [계획 카드 스펙](features/agent/plan-preview/spec.md) 의 DECISION33 에 개정 줄로 남겼다. 셋 다 구현했다.
 
 판단의 수준, 축, 종류 같은 분류를 테이블 컬럼이나 enum으로 고정하지 않는다.
 모델이 좋아지면 판단이 더 세분화될 수 있어, 분류를 고정하면 모델을 바꿀 때마다 스키마와 코드를 함께 고쳐야 한다.
@@ -147,7 +212,7 @@ Control Plane은 안전 판정에 쓰는 값만 구조로 정하고, 나머지�
 - 도메인 목록, 사이트별 셀렉터, 사이트 이름 조건으로 동작을 나누지 않는다. 플러그인 코드도 같다.
 - 화면이나 응답을 읽은 결과를 모델에 주고 모델이 다음 행동을 고르게 한다.
 - 사이트마다의 순서와 요령은 [작업 지식](features/memory/task-knowledge/README.md) 의 playbook 에 적어 모델이 따르게 한다.
-- 코드가 정하는 것은 위 안전 경계와 모델이 판단할 재료를 모으는 일이다. 안전 경계에 쓰는 금융 호스트 목록은 이 원칙의 예외다.
+- 코드가 정하는 것은 위 안전 경계와 모델이 판단할 재료를 모으는 일이다. 로그인에는 금융 호스트 목록이 없다. 값을 저장하지 않을 금융 사이트인지는 화면을 읽은 모델과 작업 지식의 `login_values: never` 표시가 정하고, 코드는 답이 없으면 저장하지 않는 경계만 갖는다.
 - 서버는 모델이 낸 판단을 자기 규칙(주소 변화, 화면의 입력 칸 값)으로 다시 판정해 덮어쓰지 않는다(사용자 결정 2026-12-14). 모델 판단이 틀릴 수 있으면 다음 화면을 다시 모델에 보여 판단하게 한다. 반례는 로그인에서 "로그인 주소를 벗어나면 끝" 으로 보고 모델 판단을 건너뛰던 규칙과, 모델이 끝이라고 본 뒤 작업 탭을 다시 열어 그 결과로 판단을 뒤집던 확인이다.
 
 플러그인은 공식 API 호출을 연결하는 데 쓴다. 사용자 브라우저의 사이트 화면은 범용 도구와 작업 지식으로 다루고, 구매와 외부 게시의 안전 경계는 공통으로 적용한다. 화면 플러그인에서 옮기는 기준과 순서는 [ADR-20261213 / api-plugins-browser-playbooks](adr/ADR-20261213-api-plugins-browser-playbooks.md)와 [쇼핑 주문 스펙](features/connectors/shopping-order-by-model/spec.md)이 갖는다.
@@ -162,32 +227,6 @@ Control Plane은 안전 판정에 쓰는 값만 구조로 정하고, 나머지�
 - 정해 둔 횟수나 시간 상한을 다 썼다.
 
 멈출 때는 어디까지 진행했는지, 무엇이 남았는지, 사람이 해야 할 일이 있는지 알린다. 쓰기 결과가 불확실하면 불확실한 상태를 그대로 알리고, 같은 쓰기를 반복하기 전에 읽기로 반영 여부를 확인한다.
-
-## 화면을 검증하는 방법
-
-테스트는 확인하는 대상을 나눠 둔다.
-
-| 위치 | 확인하는 것 | 띄우는 것 |
-| --- | --- | --- |
-| `web/test/unit/` | 화면이 쓰는 순수 함수와 소스 파일의 구조 | 없음 |
-| `web/test/node/` | 웹 API 라우트와 화면 함수. 웹의 `node_modules` 를 쓴다 | 없음 |
-| `web/test/browser/` | 화면의 배치와 동작 | 웹, Control Plane, 가짜 Hermes, Chromium |
-| `web/test/screenshots/` | 화면 둘러보기 스크린샷 | 브라우저 테스트와 같다 |
-| `test/e2e/` | Control Plane 의 응답과 권한과 기록 | 가짜 Hermes, 백엔드, 데이터베이스. 웹은 띄우지 않는다 |
-| `test/repo/` | 문서 링크와 파일 배치, 마이그레이션 불변과 버전, ADR 과 코드 규칙 목록처럼 여러 모듈에 걸친 저장소 규칙 | 없음 |
-| [평가 묶음](features/admin/agent-quality/README.md) | 실제 모델이 지시와 도구를 따르는가 | Control Plane, Hermes, 모델 |
-| `scripts/**/*.test.ts` | 그 스크립트의 동작. 스크립트 옆에 둔다 | 없음 |
-| `infra/local/**/*.test.ts` | 로컬 검증 스택을 준비하는 스크립트의 동작 | 없음 |
-
-`test/support/`, `test/fixtures/`, `test/resources/` 는 여러 모듈이 함께 쓰는 부품과 자료다.
-부품의 단위 테스트는 부품 옆(`test/support/*.test.ts`, `test/e2e/unit/`)에 둔다.
-어디에 둘지는 [ADR-20261110 / test-layout](adr/ADR-20261110-test-layout.md) 이 정한다.
-
-브라우저 테스트는 `desktop` 폭에서 모두 돌고, 제목 끝에 `@both` 를 단 테스트만 `mobile` 폭에서도 돈다. 폭의 값은 `web/test/browser/playwright.config.ts` 가, 고르는 기준은 `web/test/browser/README.md` 의 "두 폭에서 돌릴 테스트" 가 갖는다.
-
-**운영 코드에 시험용 문을 만들지 않는다.**
-로그인은 테스트가 NextAuth 세션 쿠키를 직접 만들어 넣는다.
-테스트일 때만 켜지는 우회를 두면 그 문이 운영에도 남는다.
 
 ## 비밀값을 두는 곳
 
@@ -217,7 +256,7 @@ profile key 와 AI credential 은 아직 운영 서버의 파일과 Hermes 쪽�
 
 요청 record 의 문자열 표현, 외부 오류, 로그와 응답에 비밀 원문을 남기지 않는다.
 `connector_action` 은 도구 호출마다의 판정과 승인 줄을 저장한다. 인자 원문은 승인 줄에만 두고 주인에게만 보인다. 관리자 목록에는 넣지 않는다.
-실패한 도구 호출의 인자만 비밀값, 토큰 모양, 식별자, 개인 식별 값 형식을 가린 값으로 실행 기록(`execution_event.failed_arguments`)과 Control Plane 로그의 실패 한 줄에 남긴다(사용자 결정 2026-12-14). 원문은 어디에도 남기지 않는다. 규칙은 [실행 추적 설계](features/agent/run-trace/design.md) 의 "실패한 호출의 인자" 가 갖는다.
+실패한 도구 호출의 인자만 비밀값, 토큰 모양, 식별자, 개인 식별 값 형식을 가린 값으로 실행 기록(`execution_event.failed_arguments`)과 Control Plane 로그의 실패 한 줄에 남긴다(사용자 결정 2026-12-14). 플러그인이 비밀 인자를 선언한 도구는 이 두 곳과 작업 기록에 값을 모두 가린 인자의 모양만 남긴다. 실패한 플러그인 도구의 선언을 찾지 못하면 인자를 통째로 가린다([ADR-20261225 / plugin-secret-arguments](adr/ADR-20261225-plugin-secret-arguments.md)). 원문은 어디에도 남기지 않는다. 규칙은 [실행 추적 설계](features/agent/run-trace/design.md) 의 "실패한 호출의 인자" 가 갖는다.
 
 **칸 값의 원본은 `connector_connection` 의 암호문 칸이다.** 주인의 데이터 key 로 감싸 둔다([ADR-20261202 / connector-secrets](adr/ADR-20261202-connector-secrets.md), [사용자 비밀값 보관 설계](features/platform/user-secret-store/design.md)).
 중계 대상이 아닌 원격 플러그인(칸이 없거나 카탈로그가 원격 선언을 내지 않음)의 사본만 Hermes 쪽에 남는다. 대시보드 plugin 은 옛 보관 파일과 OAuth 파일을 쓰지도 읽지도 않는다.
@@ -243,3 +282,5 @@ profile key 와 AI credential 은 아직 운영 서버의 파일과 Hermes 쪽�
 | Hermes gateway | INFO 이상, 줄 앞에 `[profile=<이름>]`. 대화 내용을 INFO 로 찍는 로거는 WARNING 이상만 | [fos-ctx README](../hermes/plugins/fos-ctx/README.md) 의 「표준 출력 로그」 |
 
 `request_id` 는 요청을 받은 스레드의 로그에만 붙는다. SSE 전송과 백그라운드 작업처럼 다른 스레드로 넘긴 일에는 이어지지 않는다.
+
+<!-- 문서 양식: code-architecture -->

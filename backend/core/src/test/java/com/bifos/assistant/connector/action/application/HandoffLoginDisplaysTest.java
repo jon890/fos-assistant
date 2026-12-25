@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.action.application;
 
+import static com.bifos.assistant.testsupport.TestCardBrowserKeys.cardKeys;
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -77,8 +79,9 @@ class HandoffLoginDisplaysTest {
         HandoffLoginDisplays service = service();
         service.decorate(OWNER, CARD, card(null));
 
-        var provider = new Provider(PROVIDER, "기존 제공자 이름", "기존 단추");
+        var provider = new Provider(PROVIDER, "기존 제공자 이름", "기존 단추").withConfirmSite(true);
         LoginCardState account = service.decorate(OWNER, CARD, card(provider));
+        assertThat(account.provider().confirmSite()).as("실제 도메인을 보이라는 표시를 지우지 않는다").isTrue();
         assertThat(account.provider().site()).isEqualTo(PROVIDER);
         assertThat(account.provider().siteName()).isEqualTo("기존 제공자 이름");
         assertThat(account.provider().publicSiteName()).isEqualTo("제공자 이름");
@@ -105,6 +108,32 @@ class HandoffLoginDisplaysTest {
         var other = service.decorate(OWNER, CARD, card(null));
         assertThat(other.siteName()).isEqualTo(SITE);
         assertThat(other.faviconDataUri()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("로그인 탭이 다른 사이트로 옮겨 가 값을 넣지 않은 카드에는 원래 사이트의 공개 이름과 그림을 붙이지 않고, 원래 사이트로 돌아오면 다시 붙인다")
+    void movedAwayCardNeverShowsOriginalDisplay() {
+        open();
+        String moved = "other-login.com";
+        when(current.forSite(SITE, HOST)).thenReturn(new LoginSiteDisplay("원래 이름", ICON));
+        when(current.forSite(moved, null)).thenReturn(new LoginSiteDisplay(moved, null));
+        when(tabs.url(browser(OWNER), "tab", OPENED)).thenReturn(Optional.of("https://" + HOST + "/login"));
+        HandoffLoginDisplays service = service();
+        assertThat(service.decorate(OWNER, CARD, card(null)).publicSiteName()).isEqualTo("원래 이름");
+
+        LoginCardState away = service.decorate(OWNER, CARD, new LoginCardState(moved, moved, LoginStep.UNKNOWN, List.of(), null, "tab")
+            .withRefusedReason(LoginCardState.RefusedReason.SITE_CHANGED, moved));
+
+        assertThat(away.site()).isEqualTo(moved);
+        assertThat(away.siteName()).isEqualTo(moved);
+        assertThat(away.publicSiteName()).isNull();
+        assertThat(away.faviconDataUri()).isNull();
+        assertThat(away.refusedReason()).isEqualTo("site_changed");
+        assertThat(away.refusedSite()).isEqualTo(moved);
+        LoginCardState back = service.decorate(OWNER, CARD, card(null));
+        assertThat(back.publicSiteName()).isEqualTo("원래 이름");
+        assertThat(back.faviconDataUri()).isEqualTo(ICON);
     }
 
 
@@ -146,7 +175,7 @@ class HandoffLoginDisplaysTest {
     void firstCardUsesStuckTabWhenScreenHostMissing() {
         open();
         when(logins.displayHost(OWNER, CARD, SITE, false)).thenReturn(null);
-        when(tabs.url(OWNER, "tab", OPENED)).thenReturn(Optional.of("https://id.example.com/login"));
+        when(tabs.url(browser(OWNER), "tab", OPENED)).thenReturn(Optional.of("https://id.example.com/login"));
         when(current.forSite(SITE, HOST)).thenReturn(new LoginSiteDisplay("탭 이름", ICON));
 
         LoginCardState shown = service().decorate(OWNER, CARD, card(null));
@@ -225,6 +254,7 @@ class HandoffLoginDisplaysTest {
 
 
     private void open() {
+        when(logins.withSaving(eq(OWNER), eq(CARD), any())).thenAnswer(call -> call.getArgument(2));
         when(logins.displayHost(OWNER, CARD, SITE, false)).thenReturn(HOST);
         when(logins.displayHost(OWNER, CARD, PROVIDER, true)).thenReturn(PROVIDER_HOST);
         action = mock(ConnectorAction.class);
@@ -244,7 +274,7 @@ class HandoffLoginDisplaysTest {
 
 
     private HandoffLoginDisplays service() {
-        return new HandoffLoginDisplays(rows, current, transactions, logins, Clock.systemUTC(), tabs);
+        return new HandoffLoginDisplays(rows, current, transactions, logins, Clock.systemUTC(), tabs, cardKeys());
     }
 
 

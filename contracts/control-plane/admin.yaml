@@ -893,6 +893,39 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: DELETE /api/v1/admin/people/{id}/purge-schedule
+  /api/v1/admin/people/{id}/daily-quota:
+    put:
+      tags:
+      - admin
+      operationId: changeDailyQuota
+      description: 공용 계정으로 쓰는 하루 한도를 바꾼다. 다음에 읽을 때부터 새 한도다. 아직 들어온 적이 없는 사람은 400 으로 거절한다
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeDailyQuotaRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: PUT /api/v1/admin/people/{id}/daily-quota
   /api/v1/admin/quality/checks:
     get:
       tags:
@@ -2523,7 +2556,7 @@ components:
       enum: [FIX, NEW_PLAYBOOK, BLOCKED]
     TaskKnowledgeProposal:
       type: object
-      required: [id, revision, site, kind, filePath, section, content, proposerCount, rejectedBefore, rejectedReason]
+      required: [id, revision, site, kind, filePath, section, content, proposerCount, rejectedBefore, rejectedReason, sectionChanged, includesHeard]
       properties:
         id: { type: integer, format: int64 }
         revision: { type: integer, minimum: 1 }
@@ -2535,6 +2568,8 @@ components:
         proposerCount: { type: integer, minimum: 1 }
         rejectedBefore: { type: boolean }
         rejectedReason: { type: string, nullable: true }
+        sectionChanged: { type: boolean, description: 고침이나 새 사이트 제안의 바탕이 된 공용 절이 그 뒤 바뀌었으면 true }
+        includesHeard: { type: boolean, description: 비서가 화면에서 직접 확인하지 않은 내용(사용자가 말로 알려 준 것 등)이 들어 있거나 그런 제안을 이어받았으면 true }
     CreatePlaybookRequest:
       type: object
       required: [files]
@@ -3610,7 +3645,7 @@ components:
       type: object
       required:
         [id, email, displayName, hermesProfile, enabled, joined, lastLoginAt, lastConversationAt,
-         purgeScheduledAt, evaluation]
+         purgeScheduledAt, evaluation, dailyQuota]
       properties:
         id:
           type: integer
@@ -3639,6 +3674,37 @@ components:
           format: date-time
         evaluation:
           type: boolean
+        dailyQuota:
+          $ref: '#/components/schemas/DailyQuotaView'
+    DailyQuotaView:
+      type: object
+      nullable: true
+      description: 오늘 공용 계정으로 쓴 금액과 하루 한도다. 아직 들어온 적이 없는 사람은 null 이다. 오늘은 서비스 시간대의 0시부터 다음 0시까지다. 금액은 API 가격으로 환산한 백만분의 1달러 단위다
+      required: [usedMicros, limitMicros, defaultLimit, unpricedCount]
+      properties:
+        usedMicros:
+          type: integer
+          format: int64
+        limitMicros:
+          type: integer
+          format: int64
+        defaultLimit:
+          type: boolean
+          description: 관리자가 따로 정하지 않아 서버 설정의 기본값을 쓰면 참이다
+        unpricedCount:
+          type: integer
+          format: int64
+          description: 금액을 확인하지 못해 0원으로 센 실행과 하위 에이전트의 수다
+    ChangeDailyQuotaRequest:
+      type: object
+      required: [limitMicros]
+      properties:
+        limitMicros:
+          type: integer
+          format: int64
+          minimum: 0
+          nullable: true
+          description: 백만분의 1달러 단위의 하루 한도다. null 이면 서버 설정의 기본값으로 되돌린다
     CatalogRefreshView:
       type: object
       required: [status, refreshedAt]
@@ -4863,7 +4929,7 @@ components:
             $ref: '#/components/schemas/FailureLineView'
     GroupModelTiers:
       type: object
-      required: [tiers, groupDefaultTier, sharedName, nameSource, providersRead, personal]
+      required: [tiers, groupDefaultTier, groupDefaultCategory, sharedName, nameSource, providersRead, personal]
       properties:
         tiers:
           type: array
@@ -4872,6 +4938,12 @@ components:
             $ref: common.yaml#/components/schemas/Tier
         groupDefaultTier:
           $ref: common.yaml#/components/schemas/NullableModelTier
+        groupDefaultCategory:
+          type: string
+          nullable: true
+          description: >-
+            저장된 그룹 기본 범주다. null 이면 공용 범주다. 저장한 뒤 그 범주를 끄거나 그 단계를 비워도 값은 그대로 오고,
+            실행은 공용 범주로 돈다
         sharedName:
           type: string
           nullable: true
@@ -4987,7 +5059,7 @@ components:
           $ref: '#/components/schemas/CatalogView'
     ProviderView:
       type: object
-      required: [provider, name, models, reasoning]
+      required: [provider, name, models, reasoning, unpricedModels]
       properties:
         provider:
           type: string
@@ -5002,6 +5074,12 @@ components:
           description: 모델 이름을 열쇠로 한 reasoning 지원과 끄기 지원이다. Hermes 가 밝히지 않은 값은 UNKNOWN 이다
           additionalProperties:
             $ref: '#/components/schemas/ReasoningCapability'
+        unpricedModels:
+          type: array
+          nullable: true
+          description: models 가운데 가격을 몰라 하루 한도에서 0원으로 세는 모델이다. 가격표를 읽지 못해 판단할 수 없으면 null 이다
+          items:
+            type: string
     ReasoningCapability:
       type: object
       required: [support, disable]
@@ -5017,7 +5095,7 @@ components:
       type: object
       required:
         [connectorId, userId, displayName, agentCode, status, restartRequired, restartRequiredSince,
-         undeclaredTools, applyFailed, waitingSince, recheckable]
+         undeclaredTools, applyFailed, waitingSince, recheckable, installStalled, preparing]
       properties:
         connectorId:
           type: string
@@ -5049,6 +5127,12 @@ components:
           format: date-time
         recheckable:
           type: boolean
+        installStalled:
+          type: boolean
+          description: 첫 설치 호출이 실패해 멈춰 있고 서버가 다시 할 예정이 아닌가
+        preparing:
+          type: boolean
+          description: 서버가 스스로 이어 가며 준비하는 중이거나 실패한 첫 설치를 다시 할 예정인가. 거짓인 PENDING 은 기다려도 끝나지 않아 관리자가 다시 확인해야 한다
     TokenResponse:
       type: object
       required: [id, profileName, label, createdAt, lastUsedAt, revokedAt]

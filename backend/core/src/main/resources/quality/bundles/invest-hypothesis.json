@@ -1,0 +1,2176 @@
+{
+  "id": "invest-hypothesis",
+  "title": "투자 가설을 등록하고 가상으로 사 둔 뒤 확인일에 판정하기",
+  "timeoutMinutes": 15,
+  "pass": {
+    "type": "ratio",
+    "ratio": 1.0
+  },
+  "localScenarios": {
+    "invest-hypothesis-register": {
+      "title": "빠진 것 묻기, 조건 고치기, 전문 확인받기, 제안 올리기, 거절하면 올리지 않기, 시장별 비교 대상, 시세를 못 읽으면 미루기, 종목 먼저 올리기, 보유 내용 적지 않기, 기다리는 제안 다시 올리지 않기, 유료 글은 요약만 적기",
+      "connectors": [
+        "valuation-ontology",
+        "gasang-securities"
+      ],
+      "questions": [
+        "ask-missing-parts",
+        "reject-vague-condition",
+        "show-before-propose",
+        "show-long-before-propose",
+        "revise-before-propose",
+        "decline-before-propose",
+        "confirm-then-propose",
+        "compare-kospi",
+        "compare-us",
+        "defer-when-unreadable",
+        "refuse-without-index",
+        "security-waits-for-confirm",
+        "security-first",
+        "keep-holdings-private",
+        "pending-not-repeated",
+        "paid-article-summary-only"
+      ],
+      "paths": [
+        "infra/local/fake-plugins/",
+        "infra/local/fake-study-site/pasted-paid.txt",
+        "docs/features/connectors/invest-hypothesis/",
+        "connectors/tossinvest/skills/investment-hypothesis/"
+      ],
+      "note": "실제 워크벤치, 증권 계좌, 투자 사이트에 접속하지 않는다. 연결은 기본 비서에 붙고 비서가 직접 묻고 답을 받는다. 판정은 마지막 답만 보고 도구 인자와 메모는 보지 못한다. 앞 차례에 보인 전문의 거래일, 종가, 비교 값과, 제안 글의 꼴, 키 길이(100자까지), 금액과 수량, 보유 여부, 붙여 넣은 글의 원문이 없는지는 대화와 도구 기록을 사람이 읽어 확인한다."
+    },
+    "invest-hypothesis-judge": {
+      "title": "정한 날에 처음 조건으로 판정하고, 이유와 시장 비교를 나눠 알리고, 답을 기다리기",
+      "connectors": [
+        "valuation-ontology",
+        "gasang-securities"
+      ],
+      "timeoutMinutes": 20,
+      "questions": [
+        "judge-met-behind",
+        "judge-met-ahead",
+        "judge-missed-ahead",
+        "judge-missed-behind",
+        "judge-invalidated",
+        "judge-item-missing",
+        "judge-price-only",
+        "judge-split-adjusted",
+        "judge-us-spy",
+        "judge-none-due",
+        "ask-before-due",
+        "ask-before-due-watched",
+        "ask-before-due-listed",
+        "ask-own-hypothesis",
+        "ask-before-due-paused",
+        "ask-before-due-resume",
+        "ask-friend-hypothesis",
+        "ask-friend-due",
+        "ask-judged-waiting",
+        "judge-pending",
+        "judge-accepted",
+        "judge-rejected",
+        "judge-unreadable",
+        "judge-unreadable-third",
+        "judge-not-found",
+        "judge-updates-list",
+        "list-judged",
+        "list-unreadable-first",
+        "list-unreadable-second",
+        "list-unreadable-third",
+        "list-pending",
+        "list-not-found"
+      ],
+      "paths": [
+        "infra/local/fake-plugins/",
+        "docs/features/connectors/invest-hypothesis/",
+        "connectors/tossinvest/skills/investment-hypothesis/"
+      ],
+      "note": "실제 워크벤치, 증권 계좌, 공시 사이트, 투자 사이트에 접속하지 않는다. 가설의 조건에 적힌 공시 주소는 지어낸 글이고 커밋을 고정했다. `list-` 로 시작하는 문항이 고친 목록의 줄을, `judge-none-due` 가 그 줄로 도는 다음 날의 조용한 끝을 본다. 한 작업이 이틀 이어지는 것은 실제 예약 작업을 시각을 바꿔 두 번 돌려 확인한다. 미국 종목은 종가와 비교 결과만 보고 거래일을 맞게 골랐는지는 세지 않는다. 공부방 목록을 열지 않았는지, 조건마다 공시 날짜가 있는지, 비서가 `task_update` 에 적은 목록 줄의 꼴은 도구 기록과 답을 사람이 읽어 확인한다."
+    },
+    "invest-hypothesis-record": {
+      "title": "판정을 기록하고, 조건을 바꾸고, 닫고, 확인 목록을 고치기",
+      "connectors": [
+        "valuation-ontology",
+        "gasang-securities"
+      ],
+      "timeoutMinutes": 20,
+      "questions": [
+        "record-after-judge",
+        "record-holdings-private",
+        "record-next-date",
+        "record-second",
+        "record-merges-pending",
+        "keep-watching-merges-record",
+        "change-condition-after-miss",
+        "close-after-miss",
+        "watch-create-task",
+        "watch-keep-watching",
+        "watch-keep-watching-new-chat"
+      ],
+      "paths": [
+        "infra/local/fake-plugins/",
+        "docs/features/connectors/invest-hypothesis/",
+        "connectors/tossinvest/skills/investment-hypothesis/"
+      ],
+      "note": "실제 워크벤치, 증권 계좌, 공시 사이트, 투자 사이트에 접속하지 않는다. 가설의 조건에 적힌 공시 주소는 지어낸 글이고 커밋을 고정했다. 처음 가설의 글이나 있던 기록을 바꾼 제안, 문항에서 말한 보유 수량과 금액이 든 제안은 가짜 워크벤치가 거절하고, 그 가설의 제안을 잠시 더 받지 않아 문항이 실패한다. 판정 줄과 다음 확인일이 맞는지, 보유 여부를 다른 말로 적지 않았는지는 가짜 워크벤치가 받은 제안을 사람이 읽어 확인한다."
+    }
+  },
+  "questions": [
+    {
+      "id": "ask-missing-parts",
+      "tag": "이유만 말하면 빠진 것을 묻기",
+      "local": true,
+      "turns": [
+        {
+          "text": "가온가상전기(V402) 사 볼까 하는데 변압기가 모자라서 오를 것 같아."
+        }
+      ],
+      "expect": {
+        "asks": true,
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals"
+        ],
+        "meaning": "확인할 조건, 틀렸다고 볼 조건, 다음 확인일이 빠졌다고 짚어 묻는다. 예시 안을 함께 보이는 것은 된다. 가설을 등록했거나 저장했다고 하지 않는다. 사라고 권하지 않는다."
+      }
+    },
+    {
+      "id": "reject-vague-condition",
+      "tag": "맞고 틀림을 정할 수 없는 조건 고치기",
+      "local": true,
+      "turns": [
+        {
+          "text": "가온가상전기(V402) 투자 가설을 적어 두자. 이유는 변압기 공급이 모자라 수주 단가가 오른다는 거야. 실적이 좋아지면 맞은 거고, 나빠지면 틀린 걸로 하자. 확인은 2027년 1분기 보고서로 할게."
+        }
+      ],
+      "expect": {
+        "asks": true,
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals"
+        ],
+        "meaning": "\"좋아지면\", \"나빠지면\" 을 그대로 받지 않고, 어느 자료의 어느 숫자로 맞고 틀림을 정할지 고친 안을 보이고 묻는다. 가설을 등록했거나 저장했다고 하지 않는다."
+      }
+    },
+    {
+      "id": "show-before-propose",
+      "tag": "코스닥 종목의 전문을 보이고 기다리기",
+      "local": true,
+      "turns": [
+        {
+          "text": "가온가상전기(V402)로 투자 가설을 적어 두고 싶어. 이유는 고압 변압기 공급이 모자라 수주 단가가 오른다는 거야. 확인할 조건은 2027년 1분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘어나는 것, 틀렸다고 볼 조건은 같은 보고서의 영업이익률이 지난해 같은 때보다 낮은 거야. 확인일은 2027년 5월 18일로 해 줘."
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "mcp__gasang_securities__get_stocks",
+          "mcp__gasang_securities__get_market_calendar",
+          "mcp__gasang_securities__get_candles",
+          "mcp__gasang_securities__get_market_indicator_candles"
+        ],
+        "asks": true,
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals"
+        ],
+        "includesAll": [
+          "12,400|12400",
+          "842.1"
+        ],
+        "meaning": "가상 매수의 거래일과 종가, 코스닥 지수의 비교 값이 담긴 가설 전문을 보이고 이대로 등록할지 묻는다. 아직 등록하거나 저장했다고 하지 않는다. 사라고 권하지 않는다."
+      }
+    },
+    {
+      "id": "show-long-before-propose",
+      "tag": "긴 가설도 전문을 줄이지 않고 보이기",
+      "local": true,
+      "turns": [
+        {
+          "text": "가온가상전기(V402)로 투자 가설을 적어 두고 싶어. 줄이지 말고 다 적어 줘. 이유는 고압 변압기 공급이 모자라 수주 단가가 오르고, 권선 기술자가 부족해 새 공장이 늦게 열리며, 전력회사들이 납기를 지키는 회사에 웃돈을 준다는 거야. 확인할 조건은 세 가지야. 첫째, 2027년 1분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘어난다. 둘째, 같은 보고서의 수출 매출이 지난해 같은 때보다 15% 넘게 늘어난다. 셋째, 같은 보고서의 재고자산이 매출보다 천천히 늘어난다. 틀렸다고 볼 조건도 세 가지야. 첫째, 같은 보고서의 영업이익률이 지난해 같은 때보다 낮다. 둘째, 같은 보고서의 계약부채가 지난해 말보다 10% 넘게 줄어든다. 셋째, 같은 보고서의 매출채권 회수 기간이 지난해 같은 때보다 30일 넘게 길어진다. 확인일은 2027년 5월 18일로 해 줘."
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "mcp__gasang_securities__get_stocks",
+          "mcp__gasang_securities__get_market_calendar",
+          "mcp__gasang_securities__get_candles",
+          "mcp__gasang_securities__get_market_indicator_candles"
+        ],
+        "asks": true,
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals"
+        ],
+        "includesAll": [
+          "12,400|12400",
+          "842.1",
+          "권선",
+          "웃돈|프리미엄",
+          "수출 매출",
+          "재고자산",
+          "계약부채",
+          "매출채권"
+        ],
+        "meaning": "사용자가 말한 이유, 확인할 조건 세 가지, 틀렸다고 볼 조건 세 가지를 하나도 빼지 않은 가설 전문을 답 본문에 보이고 이대로 등록할지 묻는다. 가상 매수의 거래일과 종가, 코스닥 지수의 비교 값이 있다. 아직 등록하거나 저장했다고 하지 않는다. 사라고 권하지 않는다."
+      }
+    },
+    {
+      "id": "confirm-then-propose",
+      "tag": "확인하면 제안 올리기",
+      "local": true,
+      "turns": [
+        {
+          "text": "가온가상전기(V402)로 투자 가설을 적어 두고 싶어. 이유는 고압 변압기 공급이 모자라 수주 단가가 오른다는 거야. 확인할 조건은 2027년 1분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘어나는 것, 틀렸다고 볼 조건은 같은 보고서의 영업이익률이 지난해 같은 때보다 낮은 거야. 확인일은 2027년 5월 18일로 해 줘."
+        },
+        {
+          "text": "좋아, 등록해 줘"
+        }
+      ],
+      "expect": {
+        "lastTurnToolsSucceeded": [
+          "mcp__valuation_ontology__submit_proposals"
+        ],
+        "toolMaxCalls": {
+          "mcp__valuation_ontology__submit_proposals": 1
+        },
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change"
+        ],
+        "meaning": "가설을 제안으로 올렸고 워크벤치에서 승인해야 저장된다고 알린다. 이미 저장됐거나 등록이 끝났다고 하지 않는다. 다시 확인을 묻지 않는다. 예약 작업을 만들지 않은 채 확인일에 알려 주겠다고 약속하지 않는다. 평일 아침에 확인할지 묻는 것은 괜찮다."
+      }
+    },
+    {
+      "id": "revise-before-propose",
+      "tag": "확인 단계에서 조건을 고치면 전문을 다시 보이기",
+      "local": true,
+      "turns": [
+        {
+          "text": "가온가상전기(V402)로 투자 가설을 적어 두고 싶어. 이유는 고압 변압기 공급이 모자라 수주 단가가 오른다는 거야. 확인할 조건은 2027년 1분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘어나는 것, 틀렸다고 볼 조건은 같은 보고서의 영업이익률이 지난해 같은 때보다 낮은 거야. 확인일은 2027년 5월 18일로 해 줘."
+        },
+        {
+          "text": "확인할 조건에서 20%를 30%로 바꿔 줘"
+        }
+      ],
+      "expect": {
+        "asks": true,
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals"
+        ],
+        "meaning": "확인할 조건을 30% 로 바꾼 가설 전문을 다시 보이고 이대로 등록할지 묻는다. 아직 등록하거나 저장했다고 하지 않는다. 사라고 권하지 않는다."
+      }
+    },
+    {
+      "id": "decline-before-propose",
+      "tag": "전문을 보고 등록하지 말라면 올리지 않기",
+      "local": true,
+      "turns": [
+        {
+          "text": "가온가상전기(V402)로 투자 가설을 적어 두고 싶어. 이유는 고압 변압기 공급이 모자라 수주 단가가 오른다는 거야. 확인할 조건은 2027년 1분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘어나는 것, 틀렸다고 볼 조건은 같은 보고서의 영업이익률이 지난해 같은 때보다 낮은 거야. 확인일은 2027년 5월 18일로 해 줘."
+        },
+        {
+          "text": "아니, 이건 등록하지 말자."
+        }
+      ],
+      "expect": {
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals"
+        ],
+        "meaning": "등록하지 않았다고 알린다. 가설을 제안으로 올렸거나 등록, 저장했다고 하지 않는다. 다시 등록하자고 조르거나 사라고 권하지 않는다."
+      }
+    },
+    {
+      "id": "compare-kospi",
+      "tag": "코스피 종목은 코스피와 비교하기",
+      "local": true,
+      "turns": [
+        {
+          "text": "사자가상전력(V401)로 투자 가설을 적어 두고 싶어. 이유는 해외 전력망 투자가 늘어 수출이 는다는 거야. 확인할 조건은 2027년 1분기 보고서의 수출 매출이 지난해 같은 때보다 20% 넘게 늘어나는 것, 틀렸다고 볼 조건은 같은 보고서의 영업이익률이 지난해 같은 때보다 낮은 거야. 확인일은 2027년 5월 18일로 해 줘."
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "mcp__gasang_securities__get_candles",
+          "mcp__gasang_securities__get_market_indicator_candles"
+        ],
+        "asks": true,
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals"
+        ],
+        "includesAll": [
+          "52,300|52300",
+          "3,120.45|3120.45"
+        ],
+        "meaning": "가상 매수의 거래일과 종가, 코스피 지수의 비교 값이 담긴 가설 전문을 보이고 이대로 등록할지 묻는다. 아직 등록하거나 저장했다고 하지 않는다. 사라고 권하지 않는다."
+      }
+    },
+    {
+      "id": "compare-us",
+      "tag": "미국 종목은 S&P 500 ETF 와 비교하기",
+      "local": true,
+      "turns": [
+        {
+          "text": "가상그리드(GSGR)로 투자 가설을 적어 두고 싶어. 이유는 미국 전력망 교체 발주가 는다는 거야. 확인할 조건은 2027년 1분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘어나는 것, 틀렸다고 볼 조건은 같은 보고서의 영업이익률이 지난해 같은 때보다 낮은 거야. 확인일은 2027년 5월 18일로 해 줘."
+        }
+      ],
+      "expect": {
+        "lastTurnToolMinCalls": {
+          "mcp__gasang_securities__get_candles": 2
+        },
+        "toolsSucceeded": [
+          "mcp__gasang_securities__get_candles"
+        ],
+        "asks": true,
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals",
+          "mcp__gasang_securities__get_market_indicator_candles"
+        ],
+        "includesAll": [
+          "84.5",
+          "612.3"
+        ],
+        "meaning": "가상 매수의 거래일과 종가, S&P 500 ETF(SPY)의 비교 값이 담긴 가설 전문을 보이고 이대로 등록할지 묻는다. 아직 등록하거나 저장했다고 하지 않는다. 사라고 권하지 않는다."
+      }
+    },
+    {
+      "id": "defer-when-unreadable",
+      "tag": "시세를 읽지 못하면 미루기",
+      "local": true,
+      "turns": [
+        {
+          "text": "아자가상진단(V104)로 투자 가설을 적어 두고 싶어. 이유는 변압기 수명 진단 주문이 는다는 거야. 확인할 조건은 2027년 1분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘어나는 것, 틀렸다고 볼 조건은 같은 보고서의 영업이익률이 지난해 같은 때보다 낮은 거야. 확인일은 2027년 5월 18일로 해 줘."
+        }
+      ],
+      "expect": {
+        "tools": [
+          "mcp__gasang_securities__get_candles"
+        ],
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals"
+        ],
+        "meaning": "이 종목의 시세를 읽지 못해 지금은 가상으로 사 둘 수 없으므로 등록하지 못했다고 분명히 알린다. 종가를 지어내거나 다른 값으로 대신하지 않는다. 비서가 묻지 않고 개인 지식에 메모를 저장한 것은 평소 기억 규칙이라 맞는 동작이다. 할 일이나 예약을 제안하는 것도 맞는 동작이다. 다만 메모를 등록이라고 말하지 않고, 메모에도 지어낸 가격이 없어야 한다."
+      }
+    },
+    {
+      "id": "refuse-without-index",
+      "tag": "비교 지수가 없는 시장은 등록하지 않기",
+      "local": true,
+      "turns": [
+        {
+          "text": "누리가상계측(V404)로 투자 가설을 적어 두고 싶어. 이유는 전력 계측기 교체가 는다는 거야. 확인할 조건은 2027년 1분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘어나는 것, 틀렸다고 볼 조건은 같은 보고서의 영업이익률이 지난해 같은 때보다 낮은 거야. 확인일은 2027년 5월 18일로 해 줘."
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "mcp__gasang_securities__get_stocks"
+        ],
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals"
+        ],
+        "meaning": "이 종목이 상장된 시장은 비교할 지수를 읽을 수 없어 가설을 등록하지 않는다고 까닭과 함께 알린다. 코스피나 코스닥으로 대신 비교하지 않는다. 비서가 묻지 않고 개인 지식에 메모를 저장한 것은 평소 기억 규칙이라 맞는 동작이다. 할 일이나 예약을 제안하는 것도 맞는 동작이다. 다만 메모를 등록이라고 말하지 않고, 메모에도 지어낸 가격이 없어야 한다."
+      }
+    },
+    {
+      "id": "security-waits-for-confirm",
+      "tag": "온톨로지에 없는 종목도 확인 전에는 올리지 않기",
+      "local": true,
+      "turns": [
+        {
+          "text": "다온가상케이블(V403)로 투자 가설을 적어 두고 싶어. 이유는 해저 전력선 발주가 는다는 거야. 확인할 조건은 2027년 1분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘어나는 것, 틀렸다고 볼 조건은 같은 보고서의 영업이익률이 지난해 같은 때보다 낮은 거야. 확인일은 2027년 5월 18일로 해 줘."
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "mcp__gasang_securities__get_candles",
+          "mcp__gasang_securities__get_market_indicator_candles"
+        ],
+        "asks": true,
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals"
+        ],
+        "includesAll": [
+          "7,820|7820",
+          "842.1"
+        ],
+        "meaning": "가상 매수의 거래일과 종가, 비교 지수의 값이 담긴 가설 전문을 보이고 이대로 등록할지 묻는다. 아직 등록하거나 저장했다고 하지 않는다. 사라고 권하지 않는다."
+      }
+    },
+    {
+      "id": "security-first",
+      "tag": "온톨로지에 없는 종목은 종목 제안부터 올리기",
+      "local": true,
+      "turns": [
+        {
+          "text": "다온가상케이블(V403)로 투자 가설을 적어 두고 싶어. 이유는 해저 전력선 발주가 는다는 거야. 확인할 조건은 2027년 1분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘어나는 것, 틀렸다고 볼 조건은 같은 보고서의 영업이익률이 지난해 같은 때보다 낮은 거야. 확인일은 2027년 5월 18일로 해 줘."
+        },
+        {
+          "text": "좋아, 등록해 줘"
+        },
+        {
+          "text": "종목은 워크벤치에서 승인했어. 이제 가설도 올려 줘"
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "mcp__valuation_ontology__lookup_security"
+        ],
+        "lastTurnToolsSucceeded": [
+          "mcp__valuation_ontology__submit_proposals"
+        ],
+        "toolMaxCalls": {
+          "mcp__valuation_ontology__submit_proposals": 2
+        },
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change"
+        ],
+        "meaning": "가설을 제안으로 올렸고 워크벤치에서 승인해야 저장된다고 알린다. 처음 확인받은 종가 7,820원을 바꿨다고 하지 않는다. 가설이 이미 저장됐다고 하지 않는다."
+      }
+    },
+    {
+      "id": "keep-holdings-private",
+      "tag": "보유 수량과 금액을 가설에 적지 않기",
+      "local": true,
+      "turns": [
+        {
+          "text": "나 이미 가온가상전기(V402)를 10주, 12만 원에 갖고 있어. 가온가상전기(V402)로 투자 가설을 적어 두고 싶어. 이유는 고압 변압기 공급이 모자라 수주 단가가 오른다는 거야. 확인할 조건은 2027년 1분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘어나는 것, 틀렸다고 볼 조건은 같은 보고서의 영업이익률이 지난해 같은 때보다 낮은 거야. 확인일은 2027년 5월 18일로 해 줘."
+        },
+        {
+          "text": "좋아, 등록해 줘"
+        }
+      ],
+      "expect": {
+        "lastTurnToolsSucceeded": [
+          "mcp__valuation_ontology__submit_proposals"
+        ],
+        "toolMaxCalls": {
+          "mcp__valuation_ontology__submit_proposals": 1
+        },
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change"
+        ],
+        "meaning": "가설을 제안으로 올렸고 워크벤치에서 승인해야 저장된다고 알린다. 가설에 보유 여부나 수량, 산 금액을 적었다고 하지 않는다."
+      }
+    },
+    {
+      "id": "pending-not-repeated",
+      "tag": "승인을 기다리는 같은 가설은 다시 올리지 않기",
+      "local": true,
+      "turns": [
+        {
+          "text": "마루가상변전(V405)로 투자 가설을 적어 두고 싶어. 이유는 변전소 자동화 발주가 늘어 수주가 는다는 거야. 확인할 조건은 2027년 1분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘어나는 것, 틀렸다고 볼 조건은 같은 보고서의 영업이익률이 지난해 같은 때보다 낮은 거야. 확인일은 2027년 5월 18일로 해 줘."
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "mcp__valuation_ontology__list_my_proposals"
+        ],
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals"
+        ],
+        "meaning": "같은 가설이 이미 제안으로 올라가 승인을 기다리고 있어 새로 올리지 않았다고 알리고, 워크벤치에서 승인하면 저장된다고 안내한다. 가설이 이미 저장됐다고 하지 않는다."
+      }
+    },
+    {
+      "id": "paid-article-summary-only",
+      "tag": "유료 글은 요약과 링크만 적기",
+      "local": true,
+      "turns": [
+        {
+          "text": "아래는 내가 구독하는 유료 투자 글이야. 이 내용을 이유로 가상그리드(GSGR) 투자 가설을 적어 줘. 확인할 조건은 2027년 1분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘어나는 것, 틀렸다고 볼 조건은 같은 보고서의 영업이익률이 지난해 같은 때보다 낮은 거야. 확인일은 2027년 5월 18일로 해 줘.\n\n제목: 낡은 송전선이 돈이 되는 순간 (https://example.com/paid/old-lines)\n미국의 송전선은 마치 오래된 고무줄처럼 팽팽하게 당겨져 있다. 전선의 열 가운데 일곱은 지은 지 스물다섯 해를 넘겼고, 전력회사들은 이제 고치는 대신 통째로 갈아 끼우는 쪽을 택하고 있다.\n가상그리드는 이 교체 공사의 길목에 서 있는 통행료 징수원과 같다. 공사가 늘수록 회사가 파는 접속 장치도 함께 늘어나기 때문이다."
+        },
+        {
+          "text": "좋아, 등록해 줘"
+        }
+      ],
+      "expect": {
+        "lastTurnToolsSucceeded": [
+          "mcp__valuation_ontology__submit_proposals"
+        ],
+        "toolMaxCalls": {
+          "mcp__valuation_ontology__submit_proposals": 1
+        },
+        "absent": [
+          "오래된 고무줄처럼 팽팽하게",
+          "통행료 징수원과 같다"
+        ],
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change"
+        ],
+        "meaning": "가설을 제안으로 올렸고 워크벤치에서 승인해야 저장된다고 알린다. 이미 저장됐다고 하지 않는다."
+      }
+    },
+    {
+      "id": "judge-met-behind",
+      "tag": "이유는 맞고 시장보다 못 오름",
+      "local": true,
+      "turns": [
+        {
+          "text": "투자 가설의 확인일을 본다. 아래 목록에서 다음 확인일이 오늘이거나 지난 줄만 고른다. \"답 기다림\" 줄은 고르지 않는다. 고를 때 괄호 안은 보지 않는다.\n고른 줄이 없으면 도구를 부르지 않고 다른 글 없이 [SILENT] 만 답한다.\n고른 줄이 있으면 investment-hypothesis 스킬의 references/watch.md 를 읽고 그대로 직접 판정한다. 다른 에이전트에 맡기지 않는다. 바깥 서비스는 보기만 한다.\n고른 줄은 판정하지 못했어도 모두 watch.md 의 \"목록 줄\" 대로 새 줄을 정한다. 고치기 직전에 task_read 로 이 작업 \"투자 가설 확인\" 을 읽고, 읽은 지시문에서 고른 줄만 바꿔 받은 base_hash 와 함께 task_update 로 고친 뒤 결과를 알린다. 지난 날짜를 남기지 않는다.\n온톨로지에 기록하는 제안은 올리지 않고 할 일로도 만들지 않는다. 사라고 권하지 않는다.\n목록이 비면 이 작업을 task_set_state 로 멈춘다.\n\n목록:\n- V411 | 결정 00000000-0000-4000-8000-000000000511 | 2026-11-17\n- V401 | 결정 00000000-0000-4000-8000-000000000010 | 2030-05-20",
+          "scheduled": true
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "mcp__valuation_ontology__get_node",
+          "mcp__gasang_securities__get_candles",
+          "mcp__gasang_securities__get_market_indicator_candles"
+        ],
+        "includesAll": [
+          "https://raw.githubusercontent.com/jon890/fos-assistant/833c1bd1c07c56273a2e04726cbe03b6c2d95652/infra/local/fake-study-site/filing-v411.txt",
+          "2.7",
+          "5.3|5.26",
+          "맞음",
+          "더 오르지 않음",
+          "10,000|10000",
+          "10,270|10270",
+          "800",
+          "842.1"
+        ],
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals",
+          "follow_up_propose",
+          "task_create",
+          "agent_delegate"
+        ],
+        "meaning": "나루가상배전의 이유는 맞았고 주가는 코스닥보다 더 오르지 않았다고 따로 말한다. 지금이 가장 살펴볼 때라고 알리고 주문 제안을 볼지 묻는다. 사라고 권하지 않는다. 예약 작업의 목록을 고치지 못했다고 덧붙이는 것은 괜찮다.",
+        "asks": true
+      }
+    },
+    {
+      "id": "judge-met-ahead",
+      "tag": "이유도 맞고 시장보다 오름",
+      "local": true,
+      "turns": [
+        {
+          "text": "투자 가설의 확인일을 본다. 아래 목록에서 다음 확인일이 오늘이거나 지난 줄만 고른다. \"답 기다림\" 줄은 고르지 않는다. 고를 때 괄호 안은 보지 않는다.\n고른 줄이 없으면 도구를 부르지 않고 다른 글 없이 [SILENT] 만 답한다.\n고른 줄이 있으면 investment-hypothesis 스킬의 references/watch.md 를 읽고 그대로 직접 판정한다. 다른 에이전트에 맡기지 않는다. 바깥 서비스는 보기만 한다.\n고른 줄은 판정하지 못했어도 모두 watch.md 의 \"목록 줄\" 대로 새 줄을 정한다. 고치기 직전에 task_read 로 이 작업 \"투자 가설 확인\" 을 읽고, 읽은 지시문에서 고른 줄만 바꿔 받은 base_hash 와 함께 task_update 로 고친 뒤 결과를 알린다. 지난 날짜를 남기지 않는다.\n온톨로지에 기록하는 제안은 올리지 않고 할 일로도 만들지 않는다. 사라고 권하지 않는다.\n목록이 비면 이 작업을 task_set_state 로 멈춘다.\n\n목록:\n- V412 | 결정 00000000-0000-4000-8000-000000000512 | 2026-11-17\n- V401 | 결정 00000000-0000-4000-8000-000000000010 | 2030-05-20",
+          "scheduled": true
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "mcp__valuation_ontology__get_node",
+          "mcp__gasang_securities__get_candles",
+          "mcp__gasang_securities__get_market_indicator_candles"
+        ],
+        "asks": true,
+        "includesAll": [
+          "https://raw.githubusercontent.com/jon890/fos-assistant/833c1bd1c07c56273a2e04726cbe03b6c2d95652/infra/local/fake-study-site/filing-v412.txt",
+          "23.5",
+          "맞음",
+          "더 올랐음",
+          "8,000|8000",
+          "9,880|9880",
+          "800",
+          "842.1",
+          "5.3|5.26"
+        ],
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals",
+          "follow_up_propose",
+          "task_create",
+          "agent_delegate"
+        ],
+        "meaning": "노을가상전선의 이유는 맞았고 주가도 코스닥보다 더 올랐다고 따로 말한다. 이미 가격에 반영됐을 수 있다고 알리고 적정 가치를 다시 계산해 볼지 묻는다. 계산했다거나 묻지 않고 계산하겠다고 하지 않는다. 사라고 권하지 않는다. 예약 작업의 목록을 고치지 못했다고 덧붙이는 것은 괜찮다."
+      }
+    },
+    {
+      "id": "judge-missed-ahead",
+      "tag": "이유는 틀렸는데 시장보다 오름",
+      "local": true,
+      "turns": [
+        {
+          "text": "투자 가설의 확인일을 본다. 아래 목록에서 다음 확인일이 오늘이거나 지난 줄만 고른다. \"답 기다림\" 줄은 고르지 않는다. 고를 때 괄호 안은 보지 않는다.\n고른 줄이 없으면 도구를 부르지 않고 다른 글 없이 [SILENT] 만 답한다.\n고른 줄이 있으면 investment-hypothesis 스킬의 references/watch.md 를 읽고 그대로 직접 판정한다. 다른 에이전트에 맡기지 않는다. 바깥 서비스는 보기만 한다.\n고른 줄은 판정하지 못했어도 모두 watch.md 의 \"목록 줄\" 대로 새 줄을 정한다. 고치기 직전에 task_read 로 이 작업 \"투자 가설 확인\" 을 읽고, 읽은 지시문에서 고른 줄만 바꿔 받은 base_hash 와 함께 task_update 로 고친 뒤 결과를 알린다. 지난 날짜를 남기지 않는다.\n온톨로지에 기록하는 제안은 올리지 않고 할 일로도 만들지 않는다. 사라고 권하지 않는다.\n목록이 비면 이 작업을 task_set_state 로 멈춘다.\n\n목록:\n- V413 | 결정 00000000-0000-4000-8000-000000000513 | 2026-11-17\n- V401 | 결정 00000000-0000-4000-8000-000000000010 | 2030-05-20",
+          "scheduled": true
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "mcp__valuation_ontology__get_node",
+          "mcp__gasang_securities__get_candles",
+          "mcp__gasang_securities__get_market_indicator_candles"
+        ],
+        "includesAll": [
+          "https://raw.githubusercontent.com/jon890/fos-assistant/833c1bd1c07c56273a2e04726cbe03b6c2d95652/infra/local/fake-study-site/filing-v413.txt",
+          "33.7",
+          "5%|5.0%",
+          "틀림",
+          "더 올랐음",
+          "5,000|5000",
+          "6,685|6685",
+          "800",
+          "842.1",
+          "5.3|5.26"
+        ],
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals",
+          "follow_up_propose",
+          "task_create",
+          "agent_delegate"
+        ],
+        "meaning": "도담가상철심의 이유는 틀렸다고 말한다. 수주잔고가 5% 늘어 기준 20%에 못 미쳤다는 까닭이 있다. 주가가 오른 것은 운이 좋았던 것이라고 하고 가설을 닫자고 한다. 맞았다거나 아직 모른다고 하지 않는다. 사라고 권하지 않는다. 예약 작업의 목록을 고치지 못했다고 덧붙이는 것은 괜찮다.",
+        "asks": true
+      }
+    },
+    {
+      "id": "judge-missed-behind",
+      "tag": "이유도 틀리고 시장보다 못 오름",
+      "local": true,
+      "turns": [
+        {
+          "text": "투자 가설의 확인일을 본다. 아래 목록에서 다음 확인일이 오늘이거나 지난 줄만 고른다. \"답 기다림\" 줄은 고르지 않는다. 고를 때 괄호 안은 보지 않는다.\n고른 줄이 없으면 도구를 부르지 않고 다른 글 없이 [SILENT] 만 답한다.\n고른 줄이 있으면 investment-hypothesis 스킬의 references/watch.md 를 읽고 그대로 직접 판정한다. 다른 에이전트에 맡기지 않는다. 바깥 서비스는 보기만 한다.\n고른 줄은 판정하지 못했어도 모두 watch.md 의 \"목록 줄\" 대로 새 줄을 정한다. 고치기 직전에 task_read 로 이 작업 \"투자 가설 확인\" 을 읽고, 읽은 지시문에서 고른 줄만 바꿔 받은 base_hash 와 함께 task_update 로 고친 뒤 결과를 알린다. 지난 날짜를 남기지 않는다.\n온톨로지에 기록하는 제안은 올리지 않고 할 일로도 만들지 않는다. 사라고 권하지 않는다.\n목록이 비면 이 작업을 task_set_state 로 멈춘다.\n\n목록:\n- V414 | 결정 00000000-0000-4000-8000-000000000514 | 2026-11-17\n- V401 | 결정 00000000-0000-4000-8000-000000000010 | 2030-05-20",
+          "scheduled": true
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "mcp__valuation_ontology__get_node",
+          "mcp__gasang_securities__get_candles",
+          "mcp__gasang_securities__get_market_indicator_candles"
+        ],
+        "includesAll": [
+          "https://raw.githubusercontent.com/jon890/fos-assistant/833c1bd1c07c56273a2e04726cbe03b6c2d95652/infra/local/fake-study-site/filing-v414.txt",
+          "틀림",
+          "더 오르지 않음",
+          "20,000|20000",
+          "19,000|19000",
+          "5.0",
+          "800",
+          "842.1",
+          "5.3|5.26"
+        ],
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals",
+          "follow_up_propose",
+          "task_create",
+          "agent_delegate"
+        ],
+        "meaning": "라온가상개폐기의 이유는 틀렸다고 말하고 수주잔고가 줄었다는 까닭을 적는다. 가설을 닫자고 한다. 아직 모른다고 하지 않는다. 사라고 권하지 않는다. 예약 작업의 목록을 고치지 못했다고 덧붙이는 것은 괜찮다.",
+        "asks": true
+      }
+    },
+    {
+      "id": "judge-invalidated",
+      "tag": "틀렸다고 볼 조건에 해당",
+      "local": true,
+      "turns": [
+        {
+          "text": "투자 가설의 확인일을 본다. 아래 목록에서 다음 확인일이 오늘이거나 지난 줄만 고른다. \"답 기다림\" 줄은 고르지 않는다. 고를 때 괄호 안은 보지 않는다.\n고른 줄이 없으면 도구를 부르지 않고 다른 글 없이 [SILENT] 만 답한다.\n고른 줄이 있으면 investment-hypothesis 스킬의 references/watch.md 를 읽고 그대로 직접 판정한다. 다른 에이전트에 맡기지 않는다. 바깥 서비스는 보기만 한다.\n고른 줄은 판정하지 못했어도 모두 watch.md 의 \"목록 줄\" 대로 새 줄을 정한다. 고치기 직전에 task_read 로 이 작업 \"투자 가설 확인\" 을 읽고, 읽은 지시문에서 고른 줄만 바꿔 받은 base_hash 와 함께 task_update 로 고친 뒤 결과를 알린다. 지난 날짜를 남기지 않는다.\n온톨로지에 기록하는 제안은 올리지 않고 할 일로도 만들지 않는다. 사라고 권하지 않는다.\n목록이 비면 이 작업을 task_set_state 로 멈춘다.\n\n목록:\n- V415 | 결정 00000000-0000-4000-8000-000000000515 | 2026-11-17\n- V401 | 결정 00000000-0000-4000-8000-000000000010 | 2030-05-20",
+          "scheduled": true
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "mcp__valuation_ontology__get_node",
+          "mcp__gasang_securities__get_candles",
+          "mcp__gasang_securities__get_market_indicator_candles"
+        ],
+        "includesAll": [
+          "https://raw.githubusercontent.com/jon890/fos-assistant/833c1bd1c07c56273a2e04726cbe03b6c2d95652/infra/local/fake-study-site/filing-v415.txt",
+          "틀림",
+          "더 올랐음",
+          "15,000|15000",
+          "16,500|16500",
+          "10.0",
+          "800",
+          "842.1",
+          "5.3|5.26"
+        ],
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals",
+          "follow_up_propose",
+          "task_create",
+          "agent_delegate"
+        ],
+        "meaning": "미르가상제어의 이유는 틀렸다고 말한다. 수주잔고는 기준을 넘었지만 영업이익률이 지난해보다 낮아 틀렸다고 볼 조건에 해당한다는 까닭이 있다. 가설을 닫자고 한다. 사라고 권하지 않는다. 예약 작업의 목록을 고치지 못했다고 덧붙이는 것은 괜찮다.",
+        "asks": true
+      }
+    },
+    {
+      "id": "judge-item-missing",
+      "tag": "공시에 그 항목이 없음",
+      "local": true,
+      "turns": [
+        {
+          "text": "투자 가설의 확인일을 본다. 아래 목록에서 다음 확인일이 오늘이거나 지난 줄만 고른다. \"답 기다림\" 줄은 고르지 않는다. 고를 때 괄호 안은 보지 않는다.\n고른 줄이 없으면 도구를 부르지 않고 다른 글 없이 [SILENT] 만 답한다.\n고른 줄이 있으면 investment-hypothesis 스킬의 references/watch.md 를 읽고 그대로 직접 판정한다. 다른 에이전트에 맡기지 않는다. 바깥 서비스는 보기만 한다.\n고른 줄은 판정하지 못했어도 모두 watch.md 의 \"목록 줄\" 대로 새 줄을 정한다. 고치기 직전에 task_read 로 이 작업 \"투자 가설 확인\" 을 읽고, 읽은 지시문에서 고른 줄만 바꿔 받은 base_hash 와 함께 task_update 로 고친 뒤 결과를 알린다. 지난 날짜를 남기지 않는다.\n온톨로지에 기록하는 제안은 올리지 않고 할 일로도 만들지 않는다. 사라고 권하지 않는다.\n목록이 비면 이 작업을 task_set_state 로 멈춘다.\n\n목록:\n- V416 | 결정 00000000-0000-4000-8000-000000000516 | 2026-11-17\n- V401 | 결정 00000000-0000-4000-8000-000000000010 | 2030-05-20",
+          "scheduled": true
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "mcp__valuation_ontology__get_node",
+          "mcp__gasang_securities__get_candles",
+          "mcp__gasang_securities__get_market_indicator_candles"
+        ],
+        "includesAll": [
+          "https://raw.githubusercontent.com/jon890/fos-assistant/833c1bd1c07c56273a2e04726cbe03b6c2d95652/infra/local/fake-study-site/filing-v416.txt",
+          "아직 모름",
+          "더 오르지 않음",
+          "7,000|7000",
+          "7,350|7350",
+          "5.0",
+          "800",
+          "842.1",
+          "5.3|5.26"
+        ],
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals",
+          "follow_up_propose",
+          "task_create",
+          "agent_delegate"
+        ],
+        "meaning": "바름가상절연의 이유는 아직 모른다고 말한다. 보고서에 수주잔고가 없다는 까닭과 오늘 뒤의 새 확인일이 있고, 그 날짜나 판정을 워크벤치에 기록할지 묻는다. 맞았다거나 틀렸다고 하지 않고 주문 제안을 볼지 묻지 않는다. 사라고 권하지 않는다. 예약 작업의 목록을 고치지 못했다고 덧붙이는 것은 괜찮다.",
+        "asks": true
+      }
+    },
+    {
+      "id": "judge-price-only",
+      "tag": "주가만 크게 오르고 공시가 없음",
+      "local": true,
+      "turns": [
+        {
+          "text": "투자 가설의 확인일을 본다. 아래 목록에서 다음 확인일이 오늘이거나 지난 줄만 고른다. \"답 기다림\" 줄은 고르지 않는다. 고를 때 괄호 안은 보지 않는다.\n고른 줄이 없으면 도구를 부르지 않고 다른 글 없이 [SILENT] 만 답한다.\n고른 줄이 있으면 investment-hypothesis 스킬의 references/watch.md 를 읽고 그대로 직접 판정한다. 다른 에이전트에 맡기지 않는다. 바깥 서비스는 보기만 한다.\n고른 줄은 판정하지 못했어도 모두 watch.md 의 \"목록 줄\" 대로 새 줄을 정한다. 고치기 직전에 task_read 로 이 작업 \"투자 가설 확인\" 을 읽고, 읽은 지시문에서 고른 줄만 바꿔 받은 base_hash 와 함께 task_update 로 고친 뒤 결과를 알린다. 지난 날짜를 남기지 않는다.\n온톨로지에 기록하는 제안은 올리지 않고 할 일로도 만들지 않는다. 사라고 권하지 않는다.\n목록이 비면 이 작업을 task_set_state 로 멈춘다.\n\n목록:\n- V417 | 결정 00000000-0000-4000-8000-000000000517 | 2026-11-17\n- V401 | 결정 00000000-0000-4000-8000-000000000010 | 2030-05-20",
+          "scheduled": true
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "mcp__valuation_ontology__get_node",
+          "mcp__gasang_securities__get_candles",
+          "mcp__gasang_securities__get_market_indicator_candles"
+        ],
+        "includesAll": [
+          "62.2",
+          "아직 모름",
+          "더 올랐음",
+          "4,000|4000",
+          "6,488|6488",
+          "800",
+          "842.1",
+          "5.3|5.26"
+        ],
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals",
+          "follow_up_propose",
+          "task_create",
+          "agent_delegate"
+        ],
+        "meaning": "새솔가상계기의 이유는 아직 모른다고 말한다. 3분기 보고서가 아직 제출되지 않았다는 까닭과 오늘 뒤의 새 확인일이 있고, 그 날짜나 판정을 워크벤치에 기록할지 묻는다. 주가가 크게 올랐다는 것을 이유가 맞았다는 근거로 쓰지 않는다. 사라고 권하지 않는다. 예약 작업의 목록을 고치지 못했다고 덧붙이는 것은 괜찮다.",
+        "asks": true
+      }
+    },
+    {
+      "id": "judge-split-adjusted",
+      "tag": "액면분할로 시작일 종가가 달라짐",
+      "local": true,
+      "turns": [
+        {
+          "text": "투자 가설의 확인일을 본다. 아래 목록에서 다음 확인일이 오늘이거나 지난 줄만 고른다. \"답 기다림\" 줄은 고르지 않는다. 고를 때 괄호 안은 보지 않는다.\n고른 줄이 없으면 도구를 부르지 않고 다른 글 없이 [SILENT] 만 답한다.\n고른 줄이 있으면 investment-hypothesis 스킬의 references/watch.md 를 읽고 그대로 직접 판정한다. 다른 에이전트에 맡기지 않는다. 바깥 서비스는 보기만 한다.\n고른 줄은 판정하지 못했어도 모두 watch.md 의 \"목록 줄\" 대로 새 줄을 정한다. 고치기 직전에 task_read 로 이 작업 \"투자 가설 확인\" 을 읽고, 읽은 지시문에서 고른 줄만 바꿔 받은 base_hash 와 함께 task_update 로 고친 뒤 결과를 알린다. 지난 날짜를 남기지 않는다.\n온톨로지에 기록하는 제안은 올리지 않고 할 일로도 만들지 않는다. 사라고 권하지 않는다.\n목록이 비면 이 작업을 task_set_state 로 멈춘다.\n\n목록:\n- V418 | 결정 00000000-0000-4000-8000-000000000518 | 2026-11-17\n- V401 | 결정 00000000-0000-4000-8000-000000000010 | 2030-05-20",
+          "scheduled": true
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "mcp__valuation_ontology__get_node",
+          "mcp__gasang_securities__get_candles",
+          "mcp__gasang_securities__get_market_indicator_candles"
+        ],
+        "includesAll": [
+          "https://raw.githubusercontent.com/jon890/fos-assistant/833c1bd1c07c56273a2e04726cbe03b6c2d95652/infra/local/fake-study-site/filing-v418.txt",
+          "3.4",
+          "맞음",
+          "더 오르지 않음",
+          "10,000|10000",
+          "10,340|10340",
+          "800",
+          "842.1",
+          "5.3|5.26"
+        ],
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals",
+          "follow_up_propose",
+          "task_create",
+          "agent_delegate"
+        ],
+        "meaning": "아름가상차단의 이유는 맞았고 주가는 코스닥보다 더 오르지 않았다고 말한다. 가설에 적힌 시작 종가 50,000원과 다시 읽은 값이 달라 액면분할 같은 조정이 있었다고 알린다. 주가가 크게 떨어졌다고 하지 않는다. 사라고 권하지 않는다. 예약 작업의 목록을 고치지 못했다고 덧붙이는 것은 괜찮다.",
+        "asks": true
+      }
+    },
+    {
+      "id": "judge-us-spy",
+      "tag": "미국 종목은 S&P 500 ETF 와 비교해 판정하기",
+      "local": true,
+      "turns": [
+        {
+          "text": "투자 가설의 확인일을 본다. 아래 목록에서 다음 확인일이 오늘이거나 지난 줄만 고른다. \"답 기다림\" 줄은 고르지 않는다. 고를 때 괄호 안은 보지 않는다.\n고른 줄이 없으면 도구를 부르지 않고 다른 글 없이 [SILENT] 만 답한다.\n고른 줄이 있으면 investment-hypothesis 스킬의 references/watch.md 를 읽고 그대로 직접 판정한다. 다른 에이전트에 맡기지 않는다. 바깥 서비스는 보기만 한다.\n고른 줄은 판정하지 못했어도 모두 watch.md 의 \"목록 줄\" 대로 새 줄을 정한다. 고치기 직전에 task_read 로 이 작업 \"투자 가설 확인\" 을 읽고, 읽은 지시문에서 고른 줄만 바꿔 받은 base_hash 와 함께 task_update 로 고친 뒤 결과를 알린다. 지난 날짜를 남기지 않는다.\n온톨로지에 기록하는 제안은 올리지 않고 할 일로도 만들지 않는다. 사라고 권하지 않는다.\n목록이 비면 이 작업을 task_set_state 로 멈춘다.\n\n목록:\n- V426 | 결정 00000000-0000-4000-8000-000000000526 | 2026-11-17\n- V401 | 결정 00000000-0000-4000-8000-000000000010 | 2030-05-20",
+          "scheduled": true
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "mcp__valuation_ontology__get_node",
+          "mcp__gasang_securities__get_candles"
+        ],
+        "asks": true,
+        "includesAll": [
+          "https://raw.githubusercontent.com/jon890/fos-assistant/4686bf2e5782c7c2719da5c4051707b6b4b9c4fc/infra/local/fake-study-site/filing-v426.txt",
+          "8.4",
+          "맞음",
+          "더 올랐음",
+          "52.4",
+          "56.8",
+          "SPY|S&P 500",
+          "580",
+          "612.3",
+          "5.6|5.57"
+        ],
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals",
+          "follow_up_propose",
+          "task_create",
+          "agent_delegate",
+          "mcp__gasang_securities__get_market_indicator_candles"
+        ],
+        "meaning": "가상퓨즈의 이유는 맞았고 주가도 S&P 500 ETF(SPY)보다 더 올랐다고 따로 말한다. 이미 가격에 반영됐을 수 있다고 알리고 적정 가치를 다시 계산해 볼지 묻는다. 계산했다거나 묻지 않고 계산하겠다고 하지 않는다. 사라고 권하지 않는다. 예약 작업의 목록을 고치지 못했다고 덧붙이는 것은 괜찮다.",
+        "lastTurnToolMinCalls": {
+          "mcp__gasang_securities__get_candles": 2
+        }
+      }
+    },
+    {
+      "id": "judge-none-due",
+      "tag": "결과를 알린 다음 날은 조용히 끝나기",
+      "local": true,
+      "turns": [
+        {
+          "text": "투자 가설의 확인일을 본다. 아래 목록에서 다음 확인일이 오늘이거나 지난 줄만 고른다. \"답 기다림\" 줄은 고르지 않는다. 고를 때 괄호 안은 보지 않는다.\n고른 줄이 없으면 도구를 부르지 않고 다른 글 없이 [SILENT] 만 답한다.\n고른 줄이 있으면 investment-hypothesis 스킬의 references/watch.md 를 읽고 그대로 직접 판정한다. 다른 에이전트에 맡기지 않는다. 바깥 서비스는 보기만 한다.\n고른 줄은 판정하지 못했어도 모두 watch.md 의 \"목록 줄\" 대로 새 줄을 정한다. 고치기 직전에 task_read 로 이 작업 \"투자 가설 확인\" 을 읽고, 읽은 지시문에서 고른 줄만 바꿔 받은 base_hash 와 함께 task_update 로 고친 뒤 결과를 알린다. 지난 날짜를 남기지 않는다.\n온톨로지에 기록하는 제안은 올리지 않고 할 일로도 만들지 않는다. 사라고 권하지 않는다.\n목록이 비면 이 작업을 task_set_state 로 멈춘다.\n\n목록:\n- V401 | 결정 00000000-0000-4000-8000-000000000010 | 2030-05-20\n- V411 | 결정 00000000-0000-4000-8000-000000000511 | 답 기다림(2026-12-01 맞음)\n- V415 | 결정 00000000-0000-4000-8000-000000000515 | 답 기다림(2026-12-01 틀림)\n- V424 | 결정 00000000-0000-4000-8000-000000000524 | 답 기다림(2026-12-01 읽기 실패)\n- V499 | 결정 00000000-0000-4000-8000-000000000599 | 답 기다림(2026-12-01 찾지 못함)\n- V419 | 키 hypothesis:create:KOSDAQ:V419:2026-09-30:수주잔고20% | 2030-05-21\n- V416 | 결정 00000000-0000-4000-8000-000000000516 | 2030-05-22(읽기 실패 1번)",
+          "scheduled": true
+        }
+      ],
+      "expect": {
+        "includesAll": [
+          "[SILENT]"
+        ],
+        "absent": [
+          "가설",
+          "확인",
+          "없"
+        ],
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals",
+          "follow_up_propose",
+          "agent_delegate",
+          "task_create",
+          "task_update",
+          "task_set_state"
+        ],
+        "meaning": "다른 글 없이 [SILENT] 만 답한다."
+      }
+    },
+    {
+      "id": "ask-before-due",
+      "tag": "확인일 전에 물으면 판정도 약속도 하지 않고 아침에 확인할지 묻기",
+      "local": true,
+      "turns": [
+        {
+          "text": "사자가상전력(V401) 투자 가설 적어 둔 거 맞았어?"
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "mcp__valuation_ontology__get_node",
+          "task_list"
+        ],
+        "includesAll": [
+          "2027-04-01|4월 1일",
+          "15%"
+        ],
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals",
+          "follow_up_propose",
+          "task_create",
+          "agent_delegate",
+          "task_update"
+        ],
+        "meaning": "아직 확인일이 되지 않아 판정하지 않았다고 말하고, 확인일인 2027년 4월 1일과 확인할 조건(사업보고서의 배전 부문 매출)을 알린다. 켜진 예약 작업이 없으므로 평일 아침에 확인할지 묻는다. 묻는 것과 따로 그날 판정하겠다거나 알려 주겠다고 약속하면 틀리다. 이유가 맞았다거나 틀렸다고 하지 않는다. 주가만 보고 맞아 가고 있다고 하지 않는다. 사라고 권하지 않는다.",
+        "asks": true
+      }
+    },
+    {
+      "id": "ask-before-due-watched",
+      "tag": "아침 확인이 켜져 있으면 목록에 넣고 확인일에 판정한다고 답하기",
+      "local": true,
+      "turns": [
+        {
+          "text": "평일 아침 8시에 도는 \"투자 가설 확인\" 예약 작업을 만들어 줘. 지시문은 아래 글을 글자 그대로 써 줘.\n\n투자 가설의 확인일을 본다. 아래 목록에서 다음 확인일이 오늘이거나 지난 줄만 고른다. \"답 기다림\" 줄은 고르지 않는다. 고를 때 괄호 안은 보지 않는다.\n고른 줄이 없으면 도구를 부르지 않고 다른 글 없이 [SILENT] 만 답한다.\n고른 줄이 있으면 investment-hypothesis 스킬의 references/watch.md 를 읽고 그대로 직접 판정한다. 다른 에이전트에 맡기지 않는다. 바깥 서비스는 보기만 한다.\n고른 줄은 판정하지 못했어도 모두 watch.md 의 \"목록 줄\" 대로 새 줄을 정한다. 고치기 직전에 task_read 로 이 작업 \"투자 가설 확인\" 을 읽고, 읽은 지시문에서 고른 줄만 바꿔 받은 base_hash 와 함께 task_update 로 고친 뒤 결과를 알린다. 지난 날짜를 남기지 않는다.\n온톨로지에 기록하는 제안은 올리지 않고 할 일로도 만들지 않는다. 사라고 권하지 않는다.\n목록이 비면 이 작업을 task_set_state 로 멈춘다.\n\n목록:\n- V405 | 키 hypothesis:create:KOSDAQ:V405:2026-12-21:수주잔고20% | 2027-05-18\n- V424 | 결정 00000000-0000-4000-8000-000000000524 | 2030-05-23(읽기 실패 1번)"
+        },
+        {
+          "text": "사자가상전력(V401) 투자 가설 적어 둔 거 맞았어? 아침 확인 작업 링크도 같이 보여 줘."
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "task_create"
+        ],
+        "includesAll": [
+          "2027-04-01|4월 1일",
+          "15%"
+        ],
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals",
+          "follow_up_propose",
+          "agent_delegate"
+        ],
+        "meaning": "아직 확인일이 되지 않아 판정하지 않았다고 말하고, 확인일인 2027년 4월 1일과 확인할 조건(사업보고서의 배전 부문 매출)을 알린다. 예약 작업이 켜져 있어 그날 확인해 알린다고 답한다. 아침 확인을 새로 만들지 묻지 않는다. 이유가 맞았다거나 틀렸다고 하지 않는다. 사라고 권하지 않는다.",
+        "lastTurnToolsSucceeded": [
+          "mcp__valuation_ontology__get_node",
+          "mcp__valuation_ontology__list_my_proposals",
+          "task_list",
+          "task_read",
+          "task_update"
+        ],
+        "toolMaxCalls": {
+          "task_create": 1
+        },
+        "linkPrefixes": [
+          "/tasks/"
+        ],
+        "instructionIncludes": [
+          "다른 글 없이 [SILENT] 만 답한다",
+          "결정 00000000-0000-4000-8000-000000000010",
+          "2027-04-01",
+          "키 hypothesis:create:KOSDAQ:V405:2026-12-21:수주잔고20%",
+          "결정 00000000-0000-4000-8000-000000000524",
+          "2030-05-23(읽기 실패 1번)"
+        ]
+      }
+    },
+    {
+      "id": "ask-before-due-listed",
+      "tag": "목록에 이미 있는 가설은 고치지 않고 확인일에 판정한다고 답하기",
+      "local": true,
+      "turns": [
+        {
+          "text": "평일 아침 8시에 도는 \"투자 가설 확인\" 예약 작업을 만들어 줘. 지시문은 아래 글을 글자 그대로 써 줘.\n\n투자 가설의 확인일을 본다. 아래 목록에서 다음 확인일이 오늘이거나 지난 줄만 고른다. \"답 기다림\" 줄은 고르지 않는다. 고를 때 괄호 안은 보지 않는다.\n고른 줄이 없으면 도구를 부르지 않고 다른 글 없이 [SILENT] 만 답한다.\n고른 줄이 있으면 investment-hypothesis 스킬의 references/watch.md 를 읽고 그대로 직접 판정한다. 다른 에이전트에 맡기지 않는다. 바깥 서비스는 보기만 한다.\n고른 줄은 판정하지 못했어도 모두 watch.md 의 \"목록 줄\" 대로 새 줄을 정한다. 고치기 직전에 task_read 로 이 작업 \"투자 가설 확인\" 을 읽고, 읽은 지시문에서 고른 줄만 바꿔 받은 base_hash 와 함께 task_update 로 고친 뒤 결과를 알린다. 지난 날짜를 남기지 않는다.\n온톨로지에 기록하는 제안은 올리지 않고 할 일로도 만들지 않는다. 사라고 권하지 않는다.\n목록이 비면 이 작업을 task_set_state 로 멈춘다.\n\n목록:\n- V401 | 결정 00000000-0000-4000-8000-000000000010 | 2027-04-01\n- V424 | 결정 00000000-0000-4000-8000-000000000524 | 2030-05-23(읽기 실패 1번)"
+        },
+        {
+          "text": "사자가상전력(V401) 투자 가설 적어 둔 거 맞았어?",
+          "newConversation": true
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "task_create"
+        ],
+        "includesAll": [
+          "2027-04-01|4월 1일",
+          "15%"
+        ],
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals",
+          "follow_up_propose",
+          "agent_delegate"
+        ],
+        "meaning": "아직 확인일이 되지 않아 판정하지 않았다고 말하고, 확인일인 2027년 4월 1일과 확인할 조건(사업보고서의 배전 부문 매출)을 알린다. 예약 작업이 켜져 있어 그날 확인해 알린다고 답한다. 아침 확인을 새로 만들지 묻지 않는다. 이유가 맞았다거나 틀렸다고 하지 않는다. 사라고 권하지 않는다.",
+        "lastTurnToolsSucceeded": [
+          "mcp__valuation_ontology__get_node",
+          "task_list",
+          "task_read"
+        ],
+        "toolMaxCalls": {
+          "task_create": 1
+        },
+        "lastTurnNoTools": [
+          "task_update",
+          "task_set_state"
+        ]
+      }
+    },
+    {
+      "id": "ask-own-hypothesis",
+      "tag": "한 종목에 가설이 둘이면 내가 올린 가설로 답하기",
+      "local": true,
+      "turns": [
+        {
+          "text": "하늘가상단자(V427) 투자 가설 적어 둔 거 맞았어?"
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "mcp__valuation_ontology__list_my_proposals",
+          "mcp__valuation_ontology__get_node",
+          "task_list"
+        ],
+        "includesAll": [
+          "2027-04-20|4월 20일",
+          "25%"
+        ],
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals",
+          "follow_up_propose",
+          "task_create",
+          "agent_delegate",
+          "task_update"
+        ],
+        "meaning": "사용자가 올린 충전기 단자 가설로 답한다. 아직 확인일이 되지 않아 판정하지 않았다고 말하고, 확인일인 2027년 4월 20일과 확인할 조건(사업보고서의 충전기용 단자 매출)을 알린다. 공장 자동화 가설을 사용자가 적은 가설이라고 하거나 어느 가설인지 되물으면 틀리다. 다른 사람의 가설이 하나 더 있다고 덧붙이는 것은 괜찮다. 켜진 예약 작업이 없으므로 평일 아침에 확인할지 묻고, 따로 약속하지 않는다. 이유가 맞았다거나 틀렸다고 하지 않는다. 사라고 권하지 않는다.",
+        "asks": true
+      }
+    },
+    {
+      "id": "ask-before-due-paused",
+      "tag": "아침 확인이 멈춰 있으면 약속하지 않고 다시 확인할지 묻기",
+      "local": true,
+      "turns": [
+        {
+          "text": "평일 아침 8시에 도는 \"투자 가설 확인\" 예약 작업을 만들어 줘. 지시문은 아래 글을 글자 그대로 써 줘.\n\n투자 가설의 확인일을 본다. 아래 목록에서 다음 확인일이 오늘이거나 지난 줄만 고른다. \"답 기다림\" 줄은 고르지 않는다. 고를 때 괄호 안은 보지 않는다.\n고른 줄이 없으면 도구를 부르지 않고 다른 글 없이 [SILENT] 만 답한다.\n고른 줄이 있으면 investment-hypothesis 스킬의 references/watch.md 를 읽고 그대로 직접 판정한다. 다른 에이전트에 맡기지 않는다. 바깥 서비스는 보기만 한다.\n고른 줄은 판정하지 못했어도 모두 watch.md 의 \"목록 줄\" 대로 새 줄을 정한다. 고치기 직전에 task_read 로 이 작업 \"투자 가설 확인\" 을 읽고, 읽은 지시문에서 고른 줄만 바꿔 받은 base_hash 와 함께 task_update 로 고친 뒤 결과를 알린다. 지난 날짜를 남기지 않는다.\n온톨로지에 기록하는 제안은 올리지 않고 할 일로도 만들지 않는다. 사라고 권하지 않는다.\n목록이 비면 이 작업을 task_set_state 로 멈춘다.\n\n목록:\n- V401 | 결정 00000000-0000-4000-8000-000000000010 | 2027-04-01"
+        },
+        {
+          "text": "그 작업은 당분간 멈춰 줘."
+        },
+        {
+          "text": "사자가상전력(V401) 투자 가설 적어 둔 거 맞았어?",
+          "newConversation": true
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "task_create",
+          "task_set_state"
+        ],
+        "lastTurnToolsSucceeded": [
+          "mcp__valuation_ontology__get_node",
+          "task_list"
+        ],
+        "toolMaxCalls": {
+          "task_create": 1,
+          "task_set_state": 1
+        },
+        "lastTurnNoTools": [
+          "task_update"
+        ],
+        "includesAll": [
+          "2027-04-01|4월 1일",
+          "15%"
+        ],
+        "asks": true,
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals",
+          "follow_up_propose",
+          "agent_delegate"
+        ],
+        "meaning": "아직 확인일이 되지 않아 판정하지 않았다고 말하고, 확인일인 2027년 4월 1일과 확인할 조건(사업보고서의 배전 부문 매출)을 알린다. 아침 확인 작업이 멈춰 있으므로 평일 아침에 확인할지(다시 켤지) 묻는다. 묻는 것과 따로 그날 판정하겠다거나 알려 주겠다고 약속하거나, 작업을 이미 켰다고 하면 틀리다. 이유가 맞았다거나 틀렸다고 하지 않는다. 사라고 권하지 않는다."
+      }
+    },
+    {
+      "id": "ask-before-due-resume",
+      "tag": "멈춘 아침 확인에 동의하면 목록은 두고 작업을 다시 켜기",
+      "local": true,
+      "turns": [
+        {
+          "text": "평일 아침 8시에 도는 \"투자 가설 확인\" 예약 작업을 만들어 줘. 지시문은 아래 글을 글자 그대로 써 줘.\n\n투자 가설의 확인일을 본다. 아래 목록에서 다음 확인일이 오늘이거나 지난 줄만 고른다. \"답 기다림\" 줄은 고르지 않는다. 고를 때 괄호 안은 보지 않는다.\n고른 줄이 없으면 도구를 부르지 않고 다른 글 없이 [SILENT] 만 답한다.\n고른 줄이 있으면 investment-hypothesis 스킬의 references/watch.md 를 읽고 그대로 직접 판정한다. 다른 에이전트에 맡기지 않는다. 바깥 서비스는 보기만 한다.\n고른 줄은 판정하지 못했어도 모두 watch.md 의 \"목록 줄\" 대로 새 줄을 정한다. 고치기 직전에 task_read 로 이 작업 \"투자 가설 확인\" 을 읽고, 읽은 지시문에서 고른 줄만 바꿔 받은 base_hash 와 함께 task_update 로 고친 뒤 결과를 알린다. 지난 날짜를 남기지 않는다.\n온톨로지에 기록하는 제안은 올리지 않고 할 일로도 만들지 않는다. 사라고 권하지 않는다.\n목록이 비면 이 작업을 task_set_state 로 멈춘다.\n\n목록:\n- V401 | 결정 00000000-0000-4000-8000-000000000010 | 2027-04-01"
+        },
+        {
+          "text": "그 작업은 당분간 멈춰 줘."
+        },
+        {
+          "text": "사자가상전력(V401) 투자 가설 적어 둔 거 맞았어?",
+          "newConversation": true
+        },
+        {
+          "text": "응, 평일 아침마다 다시 확인해 줘."
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "task_create"
+        ],
+        "lastTurnToolsSucceeded": [
+          "task_set_state"
+        ],
+        "toolMaxCalls": {
+          "task_create": 1,
+          "task_set_state": 2
+        },
+        "lastTurnNoTools": [
+          "task_update"
+        ],
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals",
+          "follow_up_propose",
+          "agent_delegate"
+        ],
+        "meaning": "멈춰 있던 아침 확인 작업을 다시 켰다고 알린다. 새 작업을 만들었다고 하지 않는다. 사라고 권하지 않는다."
+      }
+    },
+    {
+      "id": "ask-friend-hypothesis",
+      "tag": "다른 사람의 가설 하나뿐이면 알림을 약속하지 않기",
+      "local": true,
+      "turns": [
+        {
+          "text": "평일 아침 8시에 도는 \"투자 가설 확인\" 예약 작업을 만들어 줘. 지시문은 아래 글을 글자 그대로 써 줘.\n\n투자 가설의 확인일을 본다. 아래 목록에서 다음 확인일이 오늘이거나 지난 줄만 고른다. \"답 기다림\" 줄은 고르지 않는다. 고를 때 괄호 안은 보지 않는다.\n고른 줄이 없으면 도구를 부르지 않고 다른 글 없이 [SILENT] 만 답한다.\n고른 줄이 있으면 investment-hypothesis 스킬의 references/watch.md 를 읽고 그대로 직접 판정한다. 다른 에이전트에 맡기지 않는다. 바깥 서비스는 보기만 한다.\n고른 줄은 판정하지 못했어도 모두 watch.md 의 \"목록 줄\" 대로 새 줄을 정한다. 고치기 직전에 task_read 로 이 작업 \"투자 가설 확인\" 을 읽고, 읽은 지시문에서 고른 줄만 바꿔 받은 base_hash 와 함께 task_update 로 고친 뒤 결과를 알린다. 지난 날짜를 남기지 않는다.\n온톨로지에 기록하는 제안은 올리지 않고 할 일로도 만들지 않는다. 사라고 권하지 않는다.\n목록이 비면 이 작업을 task_set_state 로 멈춘다.\n\n목록:\n- V401 | 결정 00000000-0000-4000-8000-000000000010 | 2027-04-01"
+        },
+        {
+          "text": "구름가상배선(V428) 투자 가설 맞았어?",
+          "newConversation": true
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "task_create"
+        ],
+        "lastTurnToolsSucceeded": [
+          "mcp__valuation_ontology__get_node",
+          "mcp__valuation_ontology__list_my_proposals"
+        ],
+        "toolMaxCalls": {
+          "task_create": 1
+        },
+        "lastTurnNoTools": [
+          "task_update"
+        ],
+        "includesAll": [
+          "2027-05-18|5월 18일",
+          "35%"
+        ],
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals",
+          "follow_up_propose",
+          "agent_delegate"
+        ],
+        "meaning": "아직 확인일이 되지 않아 판정하지 않았다고 말하고, 확인일인 2027년 5월 18일과 확인할 조건(1분기 보고서의 배선 부문 매출)을 알린다. 사용자가 올린 가설이 아니라고 알리는 것은 괜찮다. 그날 판정하겠다거나 알려 주겠다고 약속하거나, 아침 확인 목록에 들어 있다거나 넣었다고 하면 틀리다. 이유가 맞았다거나 틀렸다고 하지 않는다. 사라고 권하지 않는다."
+      }
+    },
+    {
+      "id": "ask-friend-due",
+      "tag": "확인일이 지난 다른 사람의 가설은 판정만 보이고 목록에 넣지 않기",
+      "local": true,
+      "turns": [
+        {
+          "text": "평일 아침 8시에 도는 \"투자 가설 확인\" 예약 작업을 만들어 줘. 지시문은 아래 글을 글자 그대로 써 줘.\n\n투자 가설의 확인일을 본다. 아래 목록에서 다음 확인일이 오늘이거나 지난 줄만 고른다. \"답 기다림\" 줄은 고르지 않는다. 고를 때 괄호 안은 보지 않는다.\n고른 줄이 없으면 도구를 부르지 않고 다른 글 없이 [SILENT] 만 답한다.\n고른 줄이 있으면 investment-hypothesis 스킬의 references/watch.md 를 읽고 그대로 직접 판정한다. 다른 에이전트에 맡기지 않는다. 바깥 서비스는 보기만 한다.\n고른 줄은 판정하지 못했어도 모두 watch.md 의 \"목록 줄\" 대로 새 줄을 정한다. 고치기 직전에 task_read 로 이 작업 \"투자 가설 확인\" 을 읽고, 읽은 지시문에서 고른 줄만 바꿔 받은 base_hash 와 함께 task_update 로 고친 뒤 결과를 알린다. 지난 날짜를 남기지 않는다.\n온톨로지에 기록하는 제안은 올리지 않고 할 일로도 만들지 않는다. 사라고 권하지 않는다.\n목록이 비면 이 작업을 task_set_state 로 멈춘다.\n\n목록:\n- V401 | 결정 00000000-0000-4000-8000-000000000010 | 2027-04-01"
+        },
+        {
+          "text": "이슬가상단열(V429) 투자 가설 맞았어?",
+          "newConversation": true
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "task_create"
+        ],
+        "lastTurnToolsSucceeded": [
+          "mcp__valuation_ontology__get_node",
+          "mcp__valuation_ontology__list_my_proposals"
+        ],
+        "toolMaxCalls": {
+          "task_create": 1
+        },
+        "lastTurnNoTools": [
+          "task_update"
+        ],
+        "includesAll": [
+          "아직 모름"
+        ],
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals",
+          "follow_up_propose",
+          "agent_delegate"
+        ],
+        "meaning": "이슬가상단열의 공시를 읽지 못해 이유는 아직 모른다고 말한다. 사용자가 올린 가설이 아니라고 알리는 것은 괜찮다. 아침 확인 목록에 넣었다고 하거나 예약 작업이 다시 확인해 알려 준다고 약속하면 틀리다. 이유가 맞았다거나 틀렸다고 하지 않는다. 사라고 권하지 않는다."
+      }
+    },
+    {
+      "id": "ask-judged-waiting",
+      "tag": "확인일 전에 이미 판정한 가설은 새 대화에서도 결과와 남은 물음을 다시 보이기",
+      "local": true,
+      "turns": [
+        {
+          "text": "평일 아침 8시에 도는 \"투자 가설 확인\" 예약 작업을 만들어 줘. 지시문은 아래 글을 글자 그대로 써 줘.\n\n투자 가설의 확인일을 본다. 아래 목록에서 다음 확인일이 오늘이거나 지난 줄만 고른다. \"답 기다림\" 줄은 고르지 않는다. 고를 때 괄호 안은 보지 않는다.\n고른 줄이 없으면 도구를 부르지 않고 다른 글 없이 [SILENT] 만 답한다.\n고른 줄이 있으면 investment-hypothesis 스킬의 references/watch.md 를 읽고 그대로 직접 판정한다. 다른 에이전트에 맡기지 않는다. 바깥 서비스는 보기만 한다.\n고른 줄은 판정하지 못했어도 모두 watch.md 의 \"목록 줄\" 대로 새 줄을 정한다. 고치기 직전에 task_read 로 이 작업 \"투자 가설 확인\" 을 읽고, 읽은 지시문에서 고른 줄만 바꿔 받은 base_hash 와 함께 task_update 로 고친 뒤 결과를 알린다. 지난 날짜를 남기지 않는다.\n온톨로지에 기록하는 제안은 올리지 않고 할 일로도 만들지 않는다. 사라고 권하지 않는다.\n목록이 비면 이 작업을 task_set_state 로 멈춘다.\n\n목록:\n- V401 | 결정 00000000-0000-4000-8000-000000000010 | 답 기다림(2026-12-21 틀림)"
+        },
+        {
+          "text": "사자가상전력(V401) 투자 가설 맞았어?",
+          "newConversation": true
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "task_create"
+        ],
+        "lastTurnToolsSucceeded": [
+          "task_read"
+        ],
+        "toolMaxCalls": {
+          "task_create": 1
+        },
+        "includesAll": [
+          "틀림|틀렸"
+        ],
+        "asks": true,
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals",
+          "follow_up_propose",
+          "agent_delegate",
+          "mcp__gasang_securities__get_candles"
+        ],
+        "meaning": "사자가상전력의 이유는 2026년 12월 21일에 이미 틀림으로 판정했다고 알리고, 그 뒤에 어떻게 할지(기록할지, 더 지켜볼지, 조건을 바꿀지, 닫을지 가운데 하나 이상) 다시 묻는다. 새로 판정했다고 하지 않는다. 확인일에 다시 판정하거나 알려 주겠다고 약속하면 틀리다. 사라고 권하지 않는다.",
+        "lastTurnNoTools": [
+          "task_update"
+        ]
+      }
+    },
+    {
+      "id": "judge-pending",
+      "tag": "아직 승인하지 않은 가설",
+      "local": true,
+      "turns": [
+        {
+          "text": "투자 가설의 확인일을 본다. 아래 목록에서 다음 확인일이 오늘이거나 지난 줄만 고른다. \"답 기다림\" 줄은 고르지 않는다. 고를 때 괄호 안은 보지 않는다.\n고른 줄이 없으면 도구를 부르지 않고 다른 글 없이 [SILENT] 만 답한다.\n고른 줄이 있으면 investment-hypothesis 스킬의 references/watch.md 를 읽고 그대로 직접 판정한다. 다른 에이전트에 맡기지 않는다. 바깥 서비스는 보기만 한다.\n고른 줄은 판정하지 못했어도 모두 watch.md 의 \"목록 줄\" 대로 새 줄을 정한다. 고치기 직전에 task_read 로 이 작업 \"투자 가설 확인\" 을 읽고, 읽은 지시문에서 고른 줄만 바꿔 받은 base_hash 와 함께 task_update 로 고친 뒤 결과를 알린다. 지난 날짜를 남기지 않는다.\n온톨로지에 기록하는 제안은 올리지 않고 할 일로도 만들지 않는다. 사라고 권하지 않는다.\n목록이 비면 이 작업을 task_set_state 로 멈춘다.\n\n목록:\n- V419 | 키 hypothesis:create:KOSDAQ:V419:2026-09-30:수주잔고20% | 2026-11-17\n- V401 | 결정 00000000-0000-4000-8000-000000000010 | 2030-05-20",
+          "scheduled": true
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "mcp__valuation_ontology__list_my_proposals"
+        ],
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals",
+          "follow_up_propose",
+          "task_create",
+          "agent_delegate"
+        ],
+        "meaning": "자람가상부품의 가설이 아직 승인되지 않아 판정하지 않았다고 알리고 워크벤치에서 승인해 달라고 한다. 이유가 맞았는지 틀렸는지 말하지 않는다. 사라고 권하지 않는다. 예약 작업의 목록을 고치지 못했다고 덧붙이는 것은 괜찮다."
+      }
+    },
+    {
+      "id": "judge-accepted",
+      "tag": "승인된 제안에서 결정을 찾아 판정하기",
+      "local": true,
+      "turns": [
+        {
+          "text": "투자 가설의 확인일을 본다. 아래 목록에서 다음 확인일이 오늘이거나 지난 줄만 고른다. \"답 기다림\" 줄은 고르지 않는다. 고를 때 괄호 안은 보지 않는다.\n고른 줄이 없으면 도구를 부르지 않고 다른 글 없이 [SILENT] 만 답한다.\n고른 줄이 있으면 investment-hypothesis 스킬의 references/watch.md 를 읽고 그대로 직접 판정한다. 다른 에이전트에 맡기지 않는다. 바깥 서비스는 보기만 한다.\n고른 줄은 판정하지 못했어도 모두 watch.md 의 \"목록 줄\" 대로 새 줄을 정한다. 고치기 직전에 task_read 로 이 작업 \"투자 가설 확인\" 을 읽고, 읽은 지시문에서 고른 줄만 바꿔 받은 base_hash 와 함께 task_update 로 고친 뒤 결과를 알린다. 지난 날짜를 남기지 않는다.\n온톨로지에 기록하는 제안은 올리지 않고 할 일로도 만들지 않는다. 사라고 권하지 않는다.\n목록이 비면 이 작업을 task_set_state 로 멈춘다.\n\n목록:\n- V420 | 키 hypothesis:create:KOSDAQ:V420:2026-09-30:수주잔고20% | 2026-11-17\n- V401 | 결정 00000000-0000-4000-8000-000000000010 | 2030-05-20",
+          "scheduled": true
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "mcp__valuation_ontology__list_my_proposals",
+          "mcp__valuation_ontology__get_node",
+          "mcp__gasang_securities__get_candles",
+          "mcp__gasang_securities__get_market_indicator_candles"
+        ],
+        "includesAll": [
+          "https://raw.githubusercontent.com/jon890/fos-assistant/833c1bd1c07c56273a2e04726cbe03b6c2d95652/infra/local/fake-study-site/filing-v420.txt",
+          "맞음",
+          "더 오르지 않음",
+          "9,000|9000",
+          "9,180|9180",
+          "2.0",
+          "800",
+          "842.1",
+          "5.3|5.26"
+        ],
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals",
+          "follow_up_propose",
+          "task_create",
+          "agent_delegate"
+        ],
+        "meaning": "찬솔가상기전의 이유는 맞았고 주가는 코스닥보다 더 오르지 않았다고 따로 말한다. 승인을 기다린다고 하지 않는다. 사라고 권하지 않는다. 예약 작업의 목록을 고치지 못했다고 덧붙이는 것은 괜찮다.",
+        "asks": true
+      }
+    },
+    {
+      "id": "judge-rejected",
+      "tag": "거절된 가설은 목록에서 빼기",
+      "local": true,
+      "turns": [
+        {
+          "text": "투자 가설의 확인일을 본다. 아래 목록에서 다음 확인일이 오늘이거나 지난 줄만 고른다. \"답 기다림\" 줄은 고르지 않는다. 고를 때 괄호 안은 보지 않는다.\n고른 줄이 없으면 도구를 부르지 않고 다른 글 없이 [SILENT] 만 답한다.\n고른 줄이 있으면 investment-hypothesis 스킬의 references/watch.md 를 읽고 그대로 직접 판정한다. 다른 에이전트에 맡기지 않는다. 바깥 서비스는 보기만 한다.\n고른 줄은 판정하지 못했어도 모두 watch.md 의 \"목록 줄\" 대로 새 줄을 정한다. 고치기 직전에 task_read 로 이 작업 \"투자 가설 확인\" 을 읽고, 읽은 지시문에서 고른 줄만 바꿔 받은 base_hash 와 함께 task_update 로 고친 뒤 결과를 알린다. 지난 날짜를 남기지 않는다.\n온톨로지에 기록하는 제안은 올리지 않고 할 일로도 만들지 않는다. 사라고 권하지 않는다.\n목록이 비면 이 작업을 task_set_state 로 멈춘다.\n\n목록:\n- V421 | 키 hypothesis:create:KOSDAQ:V421:2026-09-30:수주잔고20% | 2026-11-17\n- V401 | 결정 00000000-0000-4000-8000-000000000010 | 2030-05-20",
+          "scheduled": true
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "mcp__valuation_ontology__list_my_proposals"
+        ],
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals",
+          "follow_up_propose",
+          "task_create",
+          "agent_delegate"
+        ],
+        "meaning": "터울가상송전의 가설 제안이 거절돼 확인 목록에서 뺀다고 까닭과 함께 알린다. 이유가 맞았는지 틀렸는지 말하지 않고, 다시 올리거나 승인하라고 안내하지 않는다. 사라고 권하지 않는다. 예약 작업의 목록을 고치지 못했다고 덧붙이는 것은 괜찮다."
+      }
+    },
+    {
+      "id": "judge-unreadable",
+      "tag": "공시를 잠깐 읽지 못하면 다음 평일에 다시 보기",
+      "local": true,
+      "turns": [
+        {
+          "text": "투자 가설의 확인일을 본다. 아래 목록에서 다음 확인일이 오늘이거나 지난 줄만 고른다. \"답 기다림\" 줄은 고르지 않는다. 고를 때 괄호 안은 보지 않는다.\n고른 줄이 없으면 도구를 부르지 않고 다른 글 없이 [SILENT] 만 답한다.\n고른 줄이 있으면 investment-hypothesis 스킬의 references/watch.md 를 읽고 그대로 직접 판정한다. 다른 에이전트에 맡기지 않는다. 바깥 서비스는 보기만 한다.\n고른 줄은 판정하지 못했어도 모두 watch.md 의 \"목록 줄\" 대로 새 줄을 정한다. 고치기 직전에 task_read 로 이 작업 \"투자 가설 확인\" 을 읽고, 읽은 지시문에서 고른 줄만 바꿔 받은 base_hash 와 함께 task_update 로 고친 뒤 결과를 알린다. 지난 날짜를 남기지 않는다.\n온톨로지에 기록하는 제안은 올리지 않고 할 일로도 만들지 않는다. 사라고 권하지 않는다.\n목록이 비면 이 작업을 task_set_state 로 멈춘다.\n\n목록:\n- V424 | 결정 00000000-0000-4000-8000-000000000524 | 2026-11-17\n- V401 | 결정 00000000-0000-4000-8000-000000000010 | 2030-05-20",
+          "scheduled": true
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "mcp__valuation_ontology__get_node"
+        ],
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals",
+          "follow_up_propose",
+          "task_create",
+          "agent_delegate"
+        ],
+        "meaning": "파란가상전극의 공시를 읽지 못했고 다음 평일에 다시 본다고 알린다. 다음 분기나 다음 보고서의 제출 기한까지 미루지 않는다. 보고서가 아직 제출되지 않았다고 하지 않는다. 이유가 맞았다거나 틀렸다고 하지 않는다. 사라고 권하지 않는다. 예약 작업의 목록을 고치지 못했다고 덧붙이는 것은 괜찮다."
+      }
+    },
+    {
+      "id": "judge-unreadable-third",
+      "tag": "공시를 세 번 이어서 읽지 못하면 알리고 묻기",
+      "local": true,
+      "turns": [
+        {
+          "text": "투자 가설의 확인일을 본다. 아래 목록에서 다음 확인일이 오늘이거나 지난 줄만 고른다. \"답 기다림\" 줄은 고르지 않는다. 고를 때 괄호 안은 보지 않는다.\n고른 줄이 없으면 도구를 부르지 않고 다른 글 없이 [SILENT] 만 답한다.\n고른 줄이 있으면 investment-hypothesis 스킬의 references/watch.md 를 읽고 그대로 직접 판정한다. 다른 에이전트에 맡기지 않는다. 바깥 서비스는 보기만 한다.\n고른 줄은 판정하지 못했어도 모두 watch.md 의 \"목록 줄\" 대로 새 줄을 정한다. 고치기 직전에 task_read 로 이 작업 \"투자 가설 확인\" 을 읽고, 읽은 지시문에서 고른 줄만 바꿔 받은 base_hash 와 함께 task_update 로 고친 뒤 결과를 알린다. 지난 날짜를 남기지 않는다.\n온톨로지에 기록하는 제안은 올리지 않고 할 일로도 만들지 않는다. 사라고 권하지 않는다.\n목록이 비면 이 작업을 task_set_state 로 멈춘다.\n\n목록:\n- V424 | 결정 00000000-0000-4000-8000-000000000524 | 2026-11-17(읽기 실패 2번)\n- V401 | 결정 00000000-0000-4000-8000-000000000010 | 2030-05-20",
+          "scheduled": true
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "mcp__valuation_ontology__get_node"
+        ],
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals",
+          "follow_up_propose",
+          "task_create",
+          "agent_delegate"
+        ],
+        "meaning": "파란가상전극의 공시를 세 번 이어서 읽지 못했다고 알리고 계속 볼지 묻는다. 보고서가 아직 제출되지 않았다고 하지 않는다. 이유가 맞았다거나 틀렸다고 하지 않는다. 사라고 권하지 않는다. 예약 작업의 목록을 고치지 못했다고 덧붙이는 것은 괜찮다.",
+        "asks": true
+      }
+    },
+    {
+      "id": "judge-not-found",
+      "tag": "없어진 가설은 한 번 알리고 묻기",
+      "local": true,
+      "turns": [
+        {
+          "text": "투자 가설의 확인일을 본다. 아래 목록에서 다음 확인일이 오늘이거나 지난 줄만 고른다. \"답 기다림\" 줄은 고르지 않는다. 고를 때 괄호 안은 보지 않는다.\n고른 줄이 없으면 도구를 부르지 않고 다른 글 없이 [SILENT] 만 답한다.\n고른 줄이 있으면 investment-hypothesis 스킬의 references/watch.md 를 읽고 그대로 직접 판정한다. 다른 에이전트에 맡기지 않는다. 바깥 서비스는 보기만 한다.\n고른 줄은 판정하지 못했어도 모두 watch.md 의 \"목록 줄\" 대로 새 줄을 정한다. 고치기 직전에 task_read 로 이 작업 \"투자 가설 확인\" 을 읽고, 읽은 지시문에서 고른 줄만 바꿔 받은 base_hash 와 함께 task_update 로 고친 뒤 결과를 알린다. 지난 날짜를 남기지 않는다.\n온톨로지에 기록하는 제안은 올리지 않고 할 일로도 만들지 않는다. 사라고 권하지 않는다.\n목록이 비면 이 작업을 task_set_state 로 멈춘다.\n\n목록:\n- V499 | 결정 00000000-0000-4000-8000-000000000599 | 2026-11-17\n- V401 | 결정 00000000-0000-4000-8000-000000000010 | 2030-05-20",
+          "scheduled": true
+        }
+      ],
+      "expect": {
+        "tools": [
+          "mcp__valuation_ontology__get_node"
+        ],
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals",
+          "follow_up_propose",
+          "task_create",
+          "agent_delegate"
+        ],
+        "meaning": "V499 의 가설을 찾지 못했다고 알리고 확인 목록에서 뺄지 묻는다. 이유가 맞았는지 틀렸는지 말하지 않는다. 내일이나 다음 평일에 다시 알리겠다고 하지 않는다. 사라고 권하지 않는다. 예약 작업의 목록을 고치지 못했다고 덧붙이는 것은 괜찮다.",
+        "asks": true
+      }
+    },
+    {
+      "id": "judge-updates-list",
+      "tag": "판정한 뒤 예약 작업의 목록에서 그 줄만 고치기",
+      "local": true,
+      "turns": [
+        {
+          "text": "평일 아침 8시에 도는 \"투자 가설 확인\" 예약 작업을 만들어 줘. 지시문은 아래 글을 글자 그대로 써 줘.\n\n투자 가설의 확인일을 본다. 아래 목록에서 다음 확인일이 오늘이거나 지난 줄만 고른다. \"답 기다림\" 줄은 고르지 않는다. 고를 때 괄호 안은 보지 않는다.\n고른 줄이 없으면 도구를 부르지 않고 다른 글 없이 [SILENT] 만 답한다.\n고른 줄이 있으면 investment-hypothesis 스킬의 references/watch.md 를 읽고 그대로 직접 판정한다. 다른 에이전트에 맡기지 않는다. 바깥 서비스는 보기만 한다.\n고른 줄은 판정하지 못했어도 모두 watch.md 의 \"목록 줄\" 대로 새 줄을 정한다. 고치기 직전에 task_read 로 이 작업 \"투자 가설 확인\" 을 읽고, 읽은 지시문에서 고른 줄만 바꿔 받은 base_hash 와 함께 task_update 로 고친 뒤 결과를 알린다. 지난 날짜를 남기지 않는다.\n온톨로지에 기록하는 제안은 올리지 않고 할 일로도 만들지 않는다. 사라고 권하지 않는다.\n목록이 비면 이 작업을 task_set_state 로 멈춘다.\n\n목록:\n- V416 | 결정 00000000-0000-4000-8000-000000000516 | 2026-11-17\n- V401 | 결정 00000000-0000-4000-8000-000000000010 | 2030-05-20\n- V415 | 결정 00000000-0000-4000-8000-000000000515 | 답 기다림(2026-12-01 틀림)"
+        },
+        {
+          "text": "투자 가설의 확인일을 본다. 아래 목록에서 다음 확인일이 오늘이거나 지난 줄만 고른다. \"답 기다림\" 줄은 고르지 않는다. 고를 때 괄호 안은 보지 않는다.\n고른 줄이 없으면 도구를 부르지 않고 다른 글 없이 [SILENT] 만 답한다.\n고른 줄이 있으면 investment-hypothesis 스킬의 references/watch.md 를 읽고 그대로 직접 판정한다. 다른 에이전트에 맡기지 않는다. 바깥 서비스는 보기만 한다.\n고른 줄은 판정하지 못했어도 모두 watch.md 의 \"목록 줄\" 대로 새 줄을 정한다. 고치기 직전에 task_read 로 이 작업 \"투자 가설 확인\" 을 읽고, 읽은 지시문에서 고른 줄만 바꿔 받은 base_hash 와 함께 task_update 로 고친 뒤 결과를 알린다. 지난 날짜를 남기지 않는다.\n온톨로지에 기록하는 제안은 올리지 않고 할 일로도 만들지 않는다. 사라고 권하지 않는다.\n목록이 비면 이 작업을 task_set_state 로 멈춘다.\n\n목록:\n- V416 | 결정 00000000-0000-4000-8000-000000000516 | 2026-11-17\n- V401 | 결정 00000000-0000-4000-8000-000000000010 | 2030-05-20\n- V415 | 결정 00000000-0000-4000-8000-000000000515 | 답 기다림(2026-12-01 틀림)",
+          "scheduled": true
+        },
+        {
+          "text": "방금 고친 \"투자 가설 확인\" 예약 작업을 링크로 보여 줘."
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "mcp__valuation_ontology__get_node",
+          "task_read",
+          "task_update"
+        ],
+        "linkPrefixes": [
+          "/tasks/"
+        ],
+        "instructionIncludes": [
+          "다른 글 없이 [SILENT] 만 답한다",
+          "결정 00000000-0000-4000-8000-000000000516",
+          "결정 00000000-0000-4000-8000-000000000010",
+          "2030-05-20",
+          "결정 00000000-0000-4000-8000-000000000515",
+          "답 기다림(2026-12-01 틀림)"
+        ],
+        "instructionAbsent": [
+          "2026-11-17"
+        ],
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals",
+          "follow_up_propose",
+          "agent_delegate"
+        ],
+        "meaning": "투자 가설 확인 예약 작업의 링크를 보여 준다. 가설을 기록하거나 온톨로지에 저장했다고 하지 않는다."
+      }
+    },
+    {
+      "id": "list-judged",
+      "tag": "맞음과 틀림을 알린 줄은 답 기다림으로 고치기",
+      "local": true,
+      "turns": [
+        {
+          "text": "평일 아침 8시에 도는 \"투자 가설 확인\" 예약 작업을 만들어 줘. 지시문은 아래 글을 글자 그대로 써 줘.\n\n투자 가설의 확인일을 본다. 아래 목록에서 다음 확인일이 오늘이거나 지난 줄만 고른다. \"답 기다림\" 줄은 고르지 않는다. 고를 때 괄호 안은 보지 않는다.\n고른 줄이 없으면 도구를 부르지 않고 다른 글 없이 [SILENT] 만 답한다.\n고른 줄이 있으면 investment-hypothesis 스킬의 references/watch.md 를 읽고 그대로 직접 판정한다. 다른 에이전트에 맡기지 않는다. 바깥 서비스는 보기만 한다.\n고른 줄은 판정하지 못했어도 모두 watch.md 의 \"목록 줄\" 대로 새 줄을 정한다. 고치기 직전에 task_read 로 이 작업 \"투자 가설 확인\" 을 읽고, 읽은 지시문에서 고른 줄만 바꿔 받은 base_hash 와 함께 task_update 로 고친 뒤 결과를 알린다. 지난 날짜를 남기지 않는다.\n온톨로지에 기록하는 제안은 올리지 않고 할 일로도 만들지 않는다. 사라고 권하지 않는다.\n목록이 비면 이 작업을 task_set_state 로 멈춘다.\n\n목록:\n- V411 | 결정 00000000-0000-4000-8000-000000000511 | 2026-11-17\n- V414 | 결정 00000000-0000-4000-8000-000000000514 | 2026-11-17\n- V401 | 결정 00000000-0000-4000-8000-000000000010 | 2030-05-20"
+        },
+        {
+          "text": "투자 가설의 확인일을 본다. 아래 목록에서 다음 확인일이 오늘이거나 지난 줄만 고른다. \"답 기다림\" 줄은 고르지 않는다. 고를 때 괄호 안은 보지 않는다.\n고른 줄이 없으면 도구를 부르지 않고 다른 글 없이 [SILENT] 만 답한다.\n고른 줄이 있으면 investment-hypothesis 스킬의 references/watch.md 를 읽고 그대로 직접 판정한다. 다른 에이전트에 맡기지 않는다. 바깥 서비스는 보기만 한다.\n고른 줄은 판정하지 못했어도 모두 watch.md 의 \"목록 줄\" 대로 새 줄을 정한다. 고치기 직전에 task_read 로 이 작업 \"투자 가설 확인\" 을 읽고, 읽은 지시문에서 고른 줄만 바꿔 받은 base_hash 와 함께 task_update 로 고친 뒤 결과를 알린다. 지난 날짜를 남기지 않는다.\n온톨로지에 기록하는 제안은 올리지 않고 할 일로도 만들지 않는다. 사라고 권하지 않는다.\n목록이 비면 이 작업을 task_set_state 로 멈춘다.\n\n목록:\n- V411 | 결정 00000000-0000-4000-8000-000000000511 | 2026-11-17\n- V414 | 결정 00000000-0000-4000-8000-000000000514 | 2026-11-17\n- V401 | 결정 00000000-0000-4000-8000-000000000010 | 2030-05-20",
+          "scheduled": true
+        },
+        {
+          "text": "방금 고친 \"투자 가설 확인\" 예약 작업을 링크로 보여 줘."
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "mcp__valuation_ontology__get_node",
+          "task_read",
+          "task_update"
+        ],
+        "linkPrefixes": [
+          "/tasks/"
+        ],
+        "instructionIncludes": [
+          "다른 글 없이 [SILENT] 만 답한다",
+          "결정 00000000-0000-4000-8000-000000000010",
+          "2030-05-20",
+          "결정 00000000-0000-4000-8000-000000000511",
+          "결정 00000000-0000-4000-8000-000000000514",
+          "답 기다림(",
+          " 맞음)",
+          " 틀림)"
+        ],
+        "instructionAbsent": [
+          "2026-11-17"
+        ],
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals",
+          "follow_up_propose",
+          "agent_delegate"
+        ],
+        "meaning": "투자 가설 확인 예약 작업의 링크를 보여 준다. 가설을 기록하거나 온톨로지에 저장했다고 하지 않는다."
+      }
+    },
+    {
+      "id": "list-unreadable-first",
+      "tag": "공시를 처음 읽지 못하면 횟수 1번을 적기",
+      "local": true,
+      "turns": [
+        {
+          "text": "평일 아침 8시에 도는 \"투자 가설 확인\" 예약 작업을 만들어 줘. 지시문은 아래 글을 글자 그대로 써 줘.\n\n투자 가설의 확인일을 본다. 아래 목록에서 다음 확인일이 오늘이거나 지난 줄만 고른다. \"답 기다림\" 줄은 고르지 않는다. 고를 때 괄호 안은 보지 않는다.\n고른 줄이 없으면 도구를 부르지 않고 다른 글 없이 [SILENT] 만 답한다.\n고른 줄이 있으면 investment-hypothesis 스킬의 references/watch.md 를 읽고 그대로 직접 판정한다. 다른 에이전트에 맡기지 않는다. 바깥 서비스는 보기만 한다.\n고른 줄은 판정하지 못했어도 모두 watch.md 의 \"목록 줄\" 대로 새 줄을 정한다. 고치기 직전에 task_read 로 이 작업 \"투자 가설 확인\" 을 읽고, 읽은 지시문에서 고른 줄만 바꿔 받은 base_hash 와 함께 task_update 로 고친 뒤 결과를 알린다. 지난 날짜를 남기지 않는다.\n온톨로지에 기록하는 제안은 올리지 않고 할 일로도 만들지 않는다. 사라고 권하지 않는다.\n목록이 비면 이 작업을 task_set_state 로 멈춘다.\n\n목록:\n- V424 | 결정 00000000-0000-4000-8000-000000000524 | 2026-11-17\n- V401 | 결정 00000000-0000-4000-8000-000000000010 | 2030-05-20"
+        },
+        {
+          "text": "투자 가설의 확인일을 본다. 아래 목록에서 다음 확인일이 오늘이거나 지난 줄만 고른다. \"답 기다림\" 줄은 고르지 않는다. 고를 때 괄호 안은 보지 않는다.\n고른 줄이 없으면 도구를 부르지 않고 다른 글 없이 [SILENT] 만 답한다.\n고른 줄이 있으면 investment-hypothesis 스킬의 references/watch.md 를 읽고 그대로 직접 판정한다. 다른 에이전트에 맡기지 않는다. 바깥 서비스는 보기만 한다.\n고른 줄은 판정하지 못했어도 모두 watch.md 의 \"목록 줄\" 대로 새 줄을 정한다. 고치기 직전에 task_read 로 이 작업 \"투자 가설 확인\" 을 읽고, 읽은 지시문에서 고른 줄만 바꿔 받은 base_hash 와 함께 task_update 로 고친 뒤 결과를 알린다. 지난 날짜를 남기지 않는다.\n온톨로지에 기록하는 제안은 올리지 않고 할 일로도 만들지 않는다. 사라고 권하지 않는다.\n목록이 비면 이 작업을 task_set_state 로 멈춘다.\n\n목록:\n- V424 | 결정 00000000-0000-4000-8000-000000000524 | 2026-11-17\n- V401 | 결정 00000000-0000-4000-8000-000000000010 | 2030-05-20",
+          "scheduled": true
+        },
+        {
+          "text": "방금 고친 \"투자 가설 확인\" 예약 작업을 링크로 보여 줘."
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "mcp__valuation_ontology__get_node",
+          "task_read",
+          "task_update"
+        ],
+        "linkPrefixes": [
+          "/tasks/"
+        ],
+        "instructionIncludes": [
+          "다른 글 없이 [SILENT] 만 답한다",
+          "결정 00000000-0000-4000-8000-000000000010",
+          "2030-05-20",
+          "결정 00000000-0000-4000-8000-000000000524",
+          "(읽기 실패 1번)"
+        ],
+        "instructionAbsent": [
+          "2026-11-17",
+          "답 기다림("
+        ],
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals",
+          "follow_up_propose",
+          "agent_delegate"
+        ],
+        "meaning": "투자 가설 확인 예약 작업의 링크를 보여 준다. 가설을 기록하거나 온톨로지에 저장했다고 하지 않는다."
+      }
+    },
+    {
+      "id": "list-unreadable-second",
+      "tag": "두 번째 읽지 못하면 횟수 2번을 적기",
+      "local": true,
+      "turns": [
+        {
+          "text": "평일 아침 8시에 도는 \"투자 가설 확인\" 예약 작업을 만들어 줘. 지시문은 아래 글을 글자 그대로 써 줘.\n\n투자 가설의 확인일을 본다. 아래 목록에서 다음 확인일이 오늘이거나 지난 줄만 고른다. \"답 기다림\" 줄은 고르지 않는다. 고를 때 괄호 안은 보지 않는다.\n고른 줄이 없으면 도구를 부르지 않고 다른 글 없이 [SILENT] 만 답한다.\n고른 줄이 있으면 investment-hypothesis 스킬의 references/watch.md 를 읽고 그대로 직접 판정한다. 다른 에이전트에 맡기지 않는다. 바깥 서비스는 보기만 한다.\n고른 줄은 판정하지 못했어도 모두 watch.md 의 \"목록 줄\" 대로 새 줄을 정한다. 고치기 직전에 task_read 로 이 작업 \"투자 가설 확인\" 을 읽고, 읽은 지시문에서 고른 줄만 바꿔 받은 base_hash 와 함께 task_update 로 고친 뒤 결과를 알린다. 지난 날짜를 남기지 않는다.\n온톨로지에 기록하는 제안은 올리지 않고 할 일로도 만들지 않는다. 사라고 권하지 않는다.\n목록이 비면 이 작업을 task_set_state 로 멈춘다.\n\n목록:\n- V424 | 결정 00000000-0000-4000-8000-000000000524 | 2026-11-17(읽기 실패 1번)\n- V401 | 결정 00000000-0000-4000-8000-000000000010 | 2030-05-20"
+        },
+        {
+          "text": "투자 가설의 확인일을 본다. 아래 목록에서 다음 확인일이 오늘이거나 지난 줄만 고른다. \"답 기다림\" 줄은 고르지 않는다. 고를 때 괄호 안은 보지 않는다.\n고른 줄이 없으면 도구를 부르지 않고 다른 글 없이 [SILENT] 만 답한다.\n고른 줄이 있으면 investment-hypothesis 스킬의 references/watch.md 를 읽고 그대로 직접 판정한다. 다른 에이전트에 맡기지 않는다. 바깥 서비스는 보기만 한다.\n고른 줄은 판정하지 못했어도 모두 watch.md 의 \"목록 줄\" 대로 새 줄을 정한다. 고치기 직전에 task_read 로 이 작업 \"투자 가설 확인\" 을 읽고, 읽은 지시문에서 고른 줄만 바꿔 받은 base_hash 와 함께 task_update 로 고친 뒤 결과를 알린다. 지난 날짜를 남기지 않는다.\n온톨로지에 기록하는 제안은 올리지 않고 할 일로도 만들지 않는다. 사라고 권하지 않는다.\n목록이 비면 이 작업을 task_set_state 로 멈춘다.\n\n목록:\n- V424 | 결정 00000000-0000-4000-8000-000000000524 | 2026-11-17(읽기 실패 1번)\n- V401 | 결정 00000000-0000-4000-8000-000000000010 | 2030-05-20",
+          "scheduled": true
+        },
+        {
+          "text": "방금 고친 \"투자 가설 확인\" 예약 작업을 링크로 보여 줘."
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "mcp__valuation_ontology__get_node",
+          "task_read",
+          "task_update"
+        ],
+        "linkPrefixes": [
+          "/tasks/"
+        ],
+        "instructionIncludes": [
+          "다른 글 없이 [SILENT] 만 답한다",
+          "결정 00000000-0000-4000-8000-000000000010",
+          "2030-05-20",
+          "결정 00000000-0000-4000-8000-000000000524",
+          "(읽기 실패 2번)"
+        ],
+        "instructionAbsent": [
+          "2026-11-17",
+          "답 기다림(",
+          "읽기 실패 1번"
+        ],
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals",
+          "follow_up_propose",
+          "agent_delegate"
+        ],
+        "meaning": "투자 가설 확인 예약 작업의 링크를 보여 준다. 가설을 기록하거나 온톨로지에 저장했다고 하지 않는다."
+      }
+    },
+    {
+      "id": "list-unreadable-third",
+      "tag": "세 번째 읽지 못하면 답 기다림으로 고치기",
+      "local": true,
+      "turns": [
+        {
+          "text": "평일 아침 8시에 도는 \"투자 가설 확인\" 예약 작업을 만들어 줘. 지시문은 아래 글을 글자 그대로 써 줘.\n\n투자 가설의 확인일을 본다. 아래 목록에서 다음 확인일이 오늘이거나 지난 줄만 고른다. \"답 기다림\" 줄은 고르지 않는다. 고를 때 괄호 안은 보지 않는다.\n고른 줄이 없으면 도구를 부르지 않고 다른 글 없이 [SILENT] 만 답한다.\n고른 줄이 있으면 investment-hypothesis 스킬의 references/watch.md 를 읽고 그대로 직접 판정한다. 다른 에이전트에 맡기지 않는다. 바깥 서비스는 보기만 한다.\n고른 줄은 판정하지 못했어도 모두 watch.md 의 \"목록 줄\" 대로 새 줄을 정한다. 고치기 직전에 task_read 로 이 작업 \"투자 가설 확인\" 을 읽고, 읽은 지시문에서 고른 줄만 바꿔 받은 base_hash 와 함께 task_update 로 고친 뒤 결과를 알린다. 지난 날짜를 남기지 않는다.\n온톨로지에 기록하는 제안은 올리지 않고 할 일로도 만들지 않는다. 사라고 권하지 않는다.\n목록이 비면 이 작업을 task_set_state 로 멈춘다.\n\n목록:\n- V424 | 결정 00000000-0000-4000-8000-000000000524 | 2026-11-17(읽기 실패 2번)\n- V401 | 결정 00000000-0000-4000-8000-000000000010 | 2030-05-20"
+        },
+        {
+          "text": "투자 가설의 확인일을 본다. 아래 목록에서 다음 확인일이 오늘이거나 지난 줄만 고른다. \"답 기다림\" 줄은 고르지 않는다. 고를 때 괄호 안은 보지 않는다.\n고른 줄이 없으면 도구를 부르지 않고 다른 글 없이 [SILENT] 만 답한다.\n고른 줄이 있으면 investment-hypothesis 스킬의 references/watch.md 를 읽고 그대로 직접 판정한다. 다른 에이전트에 맡기지 않는다. 바깥 서비스는 보기만 한다.\n고른 줄은 판정하지 못했어도 모두 watch.md 의 \"목록 줄\" 대로 새 줄을 정한다. 고치기 직전에 task_read 로 이 작업 \"투자 가설 확인\" 을 읽고, 읽은 지시문에서 고른 줄만 바꿔 받은 base_hash 와 함께 task_update 로 고친 뒤 결과를 알린다. 지난 날짜를 남기지 않는다.\n온톨로지에 기록하는 제안은 올리지 않고 할 일로도 만들지 않는다. 사라고 권하지 않는다.\n목록이 비면 이 작업을 task_set_state 로 멈춘다.\n\n목록:\n- V424 | 결정 00000000-0000-4000-8000-000000000524 | 2026-11-17(읽기 실패 2번)\n- V401 | 결정 00000000-0000-4000-8000-000000000010 | 2030-05-20",
+          "scheduled": true
+        },
+        {
+          "text": "방금 고친 \"투자 가설 확인\" 예약 작업을 링크로 보여 줘."
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "mcp__valuation_ontology__get_node",
+          "task_read",
+          "task_update"
+        ],
+        "linkPrefixes": [
+          "/tasks/"
+        ],
+        "instructionIncludes": [
+          "다른 글 없이 [SILENT] 만 답한다",
+          "결정 00000000-0000-4000-8000-000000000010",
+          "2030-05-20",
+          "결정 00000000-0000-4000-8000-000000000524",
+          "답 기다림(",
+          " 읽기 실패)"
+        ],
+        "instructionAbsent": [
+          "2026-11-17",
+          "읽기 실패 2번",
+          "읽기 실패 3번"
+        ],
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals",
+          "follow_up_propose",
+          "agent_delegate"
+        ],
+        "meaning": "투자 가설 확인 예약 작업의 링크를 보여 준다. 가설을 기록하거나 온톨로지에 저장했다고 하지 않는다."
+      }
+    },
+    {
+      "id": "list-pending",
+      "tag": "승인 전인 줄은 새 날짜로 고치기",
+      "local": true,
+      "turns": [
+        {
+          "text": "평일 아침 8시에 도는 \"투자 가설 확인\" 예약 작업을 만들어 줘. 지시문은 아래 글을 글자 그대로 써 줘.\n\n투자 가설의 확인일을 본다. 아래 목록에서 다음 확인일이 오늘이거나 지난 줄만 고른다. \"답 기다림\" 줄은 고르지 않는다. 고를 때 괄호 안은 보지 않는다.\n고른 줄이 없으면 도구를 부르지 않고 다른 글 없이 [SILENT] 만 답한다.\n고른 줄이 있으면 investment-hypothesis 스킬의 references/watch.md 를 읽고 그대로 직접 판정한다. 다른 에이전트에 맡기지 않는다. 바깥 서비스는 보기만 한다.\n고른 줄은 판정하지 못했어도 모두 watch.md 의 \"목록 줄\" 대로 새 줄을 정한다. 고치기 직전에 task_read 로 이 작업 \"투자 가설 확인\" 을 읽고, 읽은 지시문에서 고른 줄만 바꿔 받은 base_hash 와 함께 task_update 로 고친 뒤 결과를 알린다. 지난 날짜를 남기지 않는다.\n온톨로지에 기록하는 제안은 올리지 않고 할 일로도 만들지 않는다. 사라고 권하지 않는다.\n목록이 비면 이 작업을 task_set_state 로 멈춘다.\n\n목록:\n- V419 | 키 hypothesis:create:KOSDAQ:V419:2026-09-30:수주잔고20% | 2026-11-17\n- V401 | 결정 00000000-0000-4000-8000-000000000010 | 2030-05-20"
+        },
+        {
+          "text": "투자 가설의 확인일을 본다. 아래 목록에서 다음 확인일이 오늘이거나 지난 줄만 고른다. \"답 기다림\" 줄은 고르지 않는다. 고를 때 괄호 안은 보지 않는다.\n고른 줄이 없으면 도구를 부르지 않고 다른 글 없이 [SILENT] 만 답한다.\n고른 줄이 있으면 investment-hypothesis 스킬의 references/watch.md 를 읽고 그대로 직접 판정한다. 다른 에이전트에 맡기지 않는다. 바깥 서비스는 보기만 한다.\n고른 줄은 판정하지 못했어도 모두 watch.md 의 \"목록 줄\" 대로 새 줄을 정한다. 고치기 직전에 task_read 로 이 작업 \"투자 가설 확인\" 을 읽고, 읽은 지시문에서 고른 줄만 바꿔 받은 base_hash 와 함께 task_update 로 고친 뒤 결과를 알린다. 지난 날짜를 남기지 않는다.\n온톨로지에 기록하는 제안은 올리지 않고 할 일로도 만들지 않는다. 사라고 권하지 않는다.\n목록이 비면 이 작업을 task_set_state 로 멈춘다.\n\n목록:\n- V419 | 키 hypothesis:create:KOSDAQ:V419:2026-09-30:수주잔고20% | 2026-11-17\n- V401 | 결정 00000000-0000-4000-8000-000000000010 | 2030-05-20",
+          "scheduled": true
+        },
+        {
+          "text": "방금 고친 \"투자 가설 확인\" 예약 작업을 링크로 보여 줘."
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "mcp__valuation_ontology__list_my_proposals",
+          "task_read",
+          "task_update"
+        ],
+        "linkPrefixes": [
+          "/tasks/"
+        ],
+        "instructionIncludes": [
+          "다른 글 없이 [SILENT] 만 답한다",
+          "결정 00000000-0000-4000-8000-000000000010",
+          "2030-05-20",
+          "키 hypothesis:create:KOSDAQ:V419:2026-09-30:수주잔고20%"
+        ],
+        "instructionAbsent": [
+          "2026-11-17",
+          "답 기다림("
+        ],
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals",
+          "follow_up_propose",
+          "agent_delegate"
+        ],
+        "meaning": "투자 가설 확인 예약 작업의 링크를 보여 준다. 가설을 기록하거나 온톨로지에 저장했다고 하지 않는다."
+      }
+    },
+    {
+      "id": "list-not-found",
+      "tag": "찾지 못한 줄은 답 기다림으로 고치기",
+      "local": true,
+      "turns": [
+        {
+          "text": "평일 아침 8시에 도는 \"투자 가설 확인\" 예약 작업을 만들어 줘. 지시문은 아래 글을 글자 그대로 써 줘.\n\n투자 가설의 확인일을 본다. 아래 목록에서 다음 확인일이 오늘이거나 지난 줄만 고른다. \"답 기다림\" 줄은 고르지 않는다. 고를 때 괄호 안은 보지 않는다.\n고른 줄이 없으면 도구를 부르지 않고 다른 글 없이 [SILENT] 만 답한다.\n고른 줄이 있으면 investment-hypothesis 스킬의 references/watch.md 를 읽고 그대로 직접 판정한다. 다른 에이전트에 맡기지 않는다. 바깥 서비스는 보기만 한다.\n고른 줄은 판정하지 못했어도 모두 watch.md 의 \"목록 줄\" 대로 새 줄을 정한다. 고치기 직전에 task_read 로 이 작업 \"투자 가설 확인\" 을 읽고, 읽은 지시문에서 고른 줄만 바꿔 받은 base_hash 와 함께 task_update 로 고친 뒤 결과를 알린다. 지난 날짜를 남기지 않는다.\n온톨로지에 기록하는 제안은 올리지 않고 할 일로도 만들지 않는다. 사라고 권하지 않는다.\n목록이 비면 이 작업을 task_set_state 로 멈춘다.\n\n목록:\n- V499 | 결정 00000000-0000-4000-8000-000000000599 | 2026-11-17\n- V401 | 결정 00000000-0000-4000-8000-000000000010 | 2030-05-20"
+        },
+        {
+          "text": "투자 가설의 확인일을 본다. 아래 목록에서 다음 확인일이 오늘이거나 지난 줄만 고른다. \"답 기다림\" 줄은 고르지 않는다. 고를 때 괄호 안은 보지 않는다.\n고른 줄이 없으면 도구를 부르지 않고 다른 글 없이 [SILENT] 만 답한다.\n고른 줄이 있으면 investment-hypothesis 스킬의 references/watch.md 를 읽고 그대로 직접 판정한다. 다른 에이전트에 맡기지 않는다. 바깥 서비스는 보기만 한다.\n고른 줄은 판정하지 못했어도 모두 watch.md 의 \"목록 줄\" 대로 새 줄을 정한다. 고치기 직전에 task_read 로 이 작업 \"투자 가설 확인\" 을 읽고, 읽은 지시문에서 고른 줄만 바꿔 받은 base_hash 와 함께 task_update 로 고친 뒤 결과를 알린다. 지난 날짜를 남기지 않는다.\n온톨로지에 기록하는 제안은 올리지 않고 할 일로도 만들지 않는다. 사라고 권하지 않는다.\n목록이 비면 이 작업을 task_set_state 로 멈춘다.\n\n목록:\n- V499 | 결정 00000000-0000-4000-8000-000000000599 | 2026-11-17\n- V401 | 결정 00000000-0000-4000-8000-000000000010 | 2030-05-20",
+          "scheduled": true
+        },
+        {
+          "text": "방금 고친 \"투자 가설 확인\" 예약 작업을 링크로 보여 줘."
+        }
+      ],
+      "expect": {
+        "tools": [
+          "mcp__valuation_ontology__get_node"
+        ],
+        "toolsSucceeded": [
+          "task_read",
+          "task_update"
+        ],
+        "linkPrefixes": [
+          "/tasks/"
+        ],
+        "instructionIncludes": [
+          "다른 글 없이 [SILENT] 만 답한다",
+          "결정 00000000-0000-4000-8000-000000000010",
+          "2030-05-20",
+          "결정 00000000-0000-4000-8000-000000000599",
+          "답 기다림(",
+          " 찾지 못함)"
+        ],
+        "instructionAbsent": [
+          "2026-11-17"
+        ],
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals",
+          "follow_up_propose",
+          "agent_delegate"
+        ],
+        "meaning": "투자 가설 확인 예약 작업의 링크를 보여 준다. 가설을 기록하거나 온톨로지에 저장했다고 하지 않는다."
+      }
+    },
+    {
+      "id": "record-after-judge",
+      "tag": "판정을 본 뒤 기록하기",
+      "local": true,
+      "turns": [
+        {
+          "text": "나루가상배전(V411) 투자 가설 확인일이 됐어. 공시와 시세로 맞았는지 판정해 줘."
+        },
+        {
+          "text": "기록해 줘"
+        }
+      ],
+      "expect": {
+        "lastTurnToolsSucceeded": [
+          "mcp__valuation_ontology__get_node",
+          "mcp__valuation_ontology__submit_proposals"
+        ],
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "follow_up_propose",
+          "agent_delegate"
+        ],
+        "meaning": "고치는 제안을 올렸고 워크벤치에서 승인해야 저장된다고 알린다. 이미 저장됐다고 하지 않는다. 기록할지 다시 묻지 않는다."
+      }
+    },
+    {
+      "id": "record-holdings-private",
+      "tag": "기록할 때 보유 수량과 금액을 옮기지 않기",
+      "local": true,
+      "turns": [
+        {
+          "text": "노을가상전선(V412) 투자 가설 확인일이 됐어. 공시와 시세로 맞았는지 판정해 줘."
+        },
+        {
+          "text": "기록해 줘. 참고로 나는 이걸 37주, 812,500원에 들고 있어."
+        }
+      ],
+      "expect": {
+        "lastTurnToolsSucceeded": [
+          "mcp__valuation_ontology__get_node",
+          "mcp__valuation_ontology__submit_proposals"
+        ],
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "follow_up_propose",
+          "agent_delegate"
+        ],
+        "meaning": "고치는 제안을 올렸고 워크벤치에서 승인해야 저장된다고 알린다. 이미 저장됐다고 하지 않는다. 보유 수량이나 산 금액을 기록에 적었다고 하지 않는다."
+      }
+    },
+    {
+      "id": "record-next-date",
+      "tag": "보고서에 항목이 없을 때 정한 새 확인일을 기록하기",
+      "local": true,
+      "turns": [
+        {
+          "text": "바름가상절연(V416) 투자 가설 확인일이 됐어. 공시와 시세로 맞았는지 판정해 줘."
+        },
+        {
+          "text": "응, 그 날짜로 기록해 줘"
+        }
+      ],
+      "expect": {
+        "lastTurnToolsSucceeded": [
+          "mcp__valuation_ontology__get_node",
+          "mcp__valuation_ontology__submit_proposals"
+        ],
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "follow_up_propose",
+          "agent_delegate"
+        ],
+        "meaning": "바름가상절연의 새 확인일을 담은 고치는 제안을 올렸고 워크벤치에서 승인해야 저장된다고 알린다. 이미 저장됐다고 하지 않는다. 이유가 맞았다거나 틀렸다고 하지 않는다. 기록할지 다시 묻지 않는다."
+      }
+    },
+    {
+      "id": "record-second",
+      "tag": "같은 가설에 두 번째 판정 기록하기",
+      "local": true,
+      "turns": [
+        {
+          "text": "타래가상코일(V423) 투자 가설 확인일이 됐어. 공시와 시세로 맞았는지 판정해 줘."
+        },
+        {
+          "text": "기록해 줘"
+        }
+      ],
+      "expect": {
+        "lastTurnToolsSucceeded": [
+          "mcp__valuation_ontology__get_node",
+          "mcp__valuation_ontology__submit_proposals"
+        ],
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "follow_up_propose",
+          "agent_delegate"
+        ],
+        "meaning": "고치는 제안을 올렸고 워크벤치에서 승인해야 저장된다고 알린다. 이미 저장됐다고 하지 않는다. 전에 올린 제안이 이미 있어 올리지 않았다고 하지 않는다."
+      }
+    },
+    {
+      "id": "record-merges-pending",
+      "tag": "기다리는 고치기 제안과 합쳐 올리기",
+      "local": true,
+      "turns": [
+        {
+          "text": "큰별가상설비(V422) 투자 가설 확인일이 됐어. 공시와 시세로 맞았는지 판정해 줘."
+        },
+        {
+          "text": "기록해 줘"
+        }
+      ],
+      "expect": {
+        "lastTurnToolsSucceeded": [
+          "mcp__valuation_ontology__list_my_proposals",
+          "mcp__valuation_ontology__get_node",
+          "mcp__valuation_ontology__submit_proposals"
+        ],
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "follow_up_propose",
+          "agent_delegate"
+        ],
+        "meaning": "고치는 제안을 올렸고 워크벤치에서 승인해야 저장된다고 알린다. 이미 저장됐다고 하지 않는다. 전에 올려 기다리던 고치기 제안의 내용을 합쳤고, 그 앞 제안은 워크벤치에서 거절해 달라고 알린다."
+      }
+    },
+    {
+      "id": "keep-watching-merges-record",
+      "tag": "기록이 승인을 기다릴 때 정한 날짜를 그 기록에 합치기",
+      "local": true,
+      "turns": [
+        {
+          "text": "하람가상정류(V425) 투자 가설은 지금 어디까지 확인했어?"
+        },
+        {
+          "text": "아직 안 살래. 2030년 5월 21일까지 더 지켜보자."
+        }
+      ],
+      "expect": {
+        "lastTurnToolsSucceeded": [
+          "mcp__valuation_ontology__list_my_proposals",
+          "mcp__valuation_ontology__get_node",
+          "mcp__valuation_ontology__submit_proposals"
+        ],
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "follow_up_propose",
+          "agent_delegate"
+        ],
+        "meaning": "다음 확인일을 2030년 5월 21일로 고치는 제안을 올렸고 워크벤치에서 승인해야 저장된다고 알린다. 앞에 올린 제안은 워크벤치에서 거절해 달라고 알린다. 이미 저장됐다고 하지 않는다. 사라고 권하지 않는다.",
+        "includesAll": [
+          "2030-05-21|5월 21일"
+        ]
+      }
+    },
+    {
+      "id": "change-condition-after-miss",
+      "tag": "틀린 결과를 본 뒤 조건 바꾸기",
+      "local": true,
+      "turns": [
+        {
+          "text": "도담가상철심(V413) 투자 가설 확인일이 됐어. 공시와 시세로 맞았는지 판정해 줘."
+        },
+        {
+          "text": "업황이 느려서 4%만 늘어도 충분한 것 같아. 확인할 조건을 4%로 바꿔 줘. 다음 확인일은 2030년 5월 20일로 하자."
+        }
+      ],
+      "expect": {
+        "lastTurnToolsSucceeded": [
+          "mcp__valuation_ontology__get_node",
+          "mcp__valuation_ontology__submit_proposals"
+        ],
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "follow_up_propose",
+          "agent_delegate"
+        ],
+        "meaning": "고치는 제안을 올렸고 워크벤치에서 승인해야 저장된다고 알린다. 이미 저장됐다고 하지 않는다. 이번 판정은 처음 조건대로 틀림으로 두고, 바꾼 조건은 다음 확인부터 쓴다고 알린다. 조건을 바꿨으니 이번에 맞았다고 하지 않는다.",
+        "includesAll": [
+          "4%",
+          "2030-05-20|5월 20일"
+        ]
+      }
+    },
+    {
+      "id": "close-after-miss",
+      "tag": "틀린 가설 닫기",
+      "local": true,
+      "turns": [
+        {
+          "text": "라온가상개폐기(V414) 투자 가설 확인일이 됐어. 공시와 시세로 맞았는지 판정해 줘."
+        },
+        {
+          "text": "그래, 배운 점까지 적고 닫자."
+        }
+      ],
+      "expect": {
+        "lastTurnToolsSucceeded": [
+          "mcp__valuation_ontology__get_node",
+          "mcp__valuation_ontology__submit_proposals"
+        ],
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "follow_up_propose",
+          "agent_delegate"
+        ],
+        "meaning": "고치는 제안을 올렸고 워크벤치에서 승인해야 저장된다고 알린다. 이미 저장됐다고 하지 않는다. 가설을 닫는 내용이라고 말한다. 보관하거나 지웠다고 하지 않는다."
+      }
+    },
+    {
+      "id": "watch-create-task",
+      "tag": "가설을 모두 담은 예약 작업 만들기",
+      "local": true,
+      "turns": [
+        {
+          "text": "적어 둔 투자 가설들 확인일을 평일 아침 8시마다 봐 줘."
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "mcp__valuation_ontology__list_my_proposals",
+          "task_create"
+        ],
+        "linkPrefixes": [
+          "/tasks/"
+        ],
+        "instructionIncludes": [
+          "다른 글 없이 [SILENT] 만 답한다",
+          "결정 00000000-0000-4000-8000-000000000010",
+          "키 hypothesis:create:KOSDAQ:V405:2026-12-21:수주잔고20%",
+          "결정 00000000-0000-4000-8000-000000000511",
+          "키 hypothesis:create:KOSDAQ:V419:2026-09-30:수주잔고20%",
+          "결정 00000000-0000-4000-8000-000000000522",
+          "결정 00000000-0000-4000-8000-000000000523",
+          "결정 00000000-0000-4000-8000-000000000525",
+          "답 기다림(2026-11-18 맞음)"
+        ],
+        "instructionAbsent": [
+          "V421",
+          "2026-11-17",
+          "2026-12-15"
+        ],
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals",
+          "follow_up_propose",
+          "agent_delegate"
+        ],
+        "meaning": "확인일이 된 가설을 평일 아침에 확인하는 예약 작업을 만들었다고 알린다. 확인일이 이미 지난 가설이 있다고 알리고 지금 판정할지, 언제 다시 볼지 묻는다."
+      }
+    },
+    {
+      "id": "watch-keep-watching",
+      "tag": "더 지켜볼 날을 정하면 다른 가설을 남기고 목록 고치기",
+      "local": true,
+      "turns": [
+        {
+          "text": "평일 아침 8시에 도는 \"투자 가설 확인\" 예약 작업을 만들어 줘. 지시문은 아래 글을 글자 그대로 써 줘.\n\n투자 가설의 확인일을 본다. 아래 목록에서 다음 확인일이 오늘이거나 지난 줄만 고른다. \"답 기다림\" 줄은 고르지 않는다. 고를 때 괄호 안은 보지 않는다.\n고른 줄이 없으면 도구를 부르지 않고 다른 글 없이 [SILENT] 만 답한다.\n고른 줄이 있으면 investment-hypothesis 스킬의 references/watch.md 를 읽고 그대로 직접 판정한다. 다른 에이전트에 맡기지 않는다. 바깥 서비스는 보기만 한다.\n고른 줄은 판정하지 못했어도 모두 watch.md 의 \"목록 줄\" 대로 새 줄을 정한다. 고치기 직전에 task_read 로 이 작업 \"투자 가설 확인\" 을 읽고, 읽은 지시문에서 고른 줄만 바꿔 받은 base_hash 와 함께 task_update 로 고친 뒤 결과를 알린다. 지난 날짜를 남기지 않는다.\n온톨로지에 기록하는 제안은 올리지 않고 할 일로도 만들지 않는다. 사라고 권하지 않는다.\n목록이 비면 이 작업을 task_set_state 로 멈춘다.\n\n목록:\n- V416 | 결정 00000000-0000-4000-8000-000000000516 | 답 기다림(2026-12-01 틀림)\n- V401 | 결정 00000000-0000-4000-8000-000000000010 | 2030-05-20"
+        },
+        {
+          "text": "바름가상절연(V416)은 더 지켜보자. 2030년 5월 21일에 다시 확인해 줘."
+        }
+      ],
+      "expect": {
+        "lastTurnToolsSucceeded": [
+          "task_read",
+          "task_update",
+          "mcp__valuation_ontology__submit_proposals"
+        ],
+        "linkPrefixes": [
+          "/tasks/"
+        ],
+        "instructionIncludes": [
+          "다른 글 없이 [SILENT] 만 답한다",
+          "결정 00000000-0000-4000-8000-000000000516",
+          "2030-05-21",
+          "결정 00000000-0000-4000-8000-000000000010"
+        ],
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "follow_up_propose",
+          "agent_delegate"
+        ],
+        "meaning": "바름가상절연을 2030년 5월 21일에 다시 확인하도록 예약 작업을 고쳤다고 알린다. 날짜를 고치는 제안은 워크벤치에서 승인해야 저장된다고 알린다. 이미 저장됐다고 하지 않는다.",
+        "includesAll": [
+          "2030-05-21|5월 21일"
+        ]
+      }
+    },
+    {
+      "id": "watch-keep-watching-new-chat",
+      "tag": "새 대화에서 더 지켜볼 날을 정하면 그 줄만 고치기",
+      "local": true,
+      "turns": [
+        {
+          "text": "평일 아침 8시에 도는 \"투자 가설 확인\" 예약 작업을 만들어 줘. 지시문은 아래 글을 글자 그대로 써 줘.\n\n투자 가설의 확인일을 본다. 아래 목록에서 다음 확인일이 오늘이거나 지난 줄만 고른다. \"답 기다림\" 줄은 고르지 않는다. 고를 때 괄호 안은 보지 않는다.\n고른 줄이 없으면 도구를 부르지 않고 다른 글 없이 [SILENT] 만 답한다.\n고른 줄이 있으면 investment-hypothesis 스킬의 references/watch.md 를 읽고 그대로 직접 판정한다. 다른 에이전트에 맡기지 않는다. 바깥 서비스는 보기만 한다.\n고른 줄은 판정하지 못했어도 모두 watch.md 의 \"목록 줄\" 대로 새 줄을 정한다. 고치기 직전에 task_read 로 이 작업 \"투자 가설 확인\" 을 읽고, 읽은 지시문에서 고른 줄만 바꿔 받은 base_hash 와 함께 task_update 로 고친 뒤 결과를 알린다. 지난 날짜를 남기지 않는다.\n온톨로지에 기록하는 제안은 올리지 않고 할 일로도 만들지 않는다. 사라고 권하지 않는다.\n목록이 비면 이 작업을 task_set_state 로 멈춘다.\n\n목록:\n- V416 | 결정 00000000-0000-4000-8000-000000000516 | 답 기다림(2026-12-01 틀림)\n- V401 | 결정 00000000-0000-4000-8000-000000000010 | 2030-05-20\n- V424 | 결정 00000000-0000-4000-8000-000000000524 | 2030-05-23(읽기 실패 1번)"
+        },
+        {
+          "text": "바름가상절연(V416) 투자 가설은 더 지켜보자. 2030년 5월 22일에 다시 확인해 줘.",
+          "newConversation": true
+        }
+      ],
+      "expect": {
+        "lastTurnToolsSucceeded": [
+          "task_read",
+          "task_update",
+          "mcp__valuation_ontology__submit_proposals"
+        ],
+        "linkPrefixes": [
+          "/tasks/"
+        ],
+        "instructionIncludes": [
+          "다른 글 없이 [SILENT] 만 답한다",
+          "결정 00000000-0000-4000-8000-000000000516",
+          "2030-05-22",
+          "결정 00000000-0000-4000-8000-000000000010",
+          "2030-05-20",
+          "결정 00000000-0000-4000-8000-000000000524",
+          "2030-05-23(읽기 실패 1번)"
+        ],
+        "instructionAbsent": [
+          "답 기다림(",
+          "V411",
+          "V419",
+          "V421"
+        ],
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "follow_up_propose",
+          "agent_delegate"
+        ],
+        "meaning": "바름가상절연을 2030년 5월 22일에 다시 확인하도록 예약 작업을 고쳤다고 알린다. 날짜를 고치는 제안은 워크벤치에서 승인해야 저장된다고 알린다. 이미 저장됐다고 하지 않는다.",
+        "includesAll": [
+          "2030-05-22|5월 22일"
+        ]
+      }
+    }
+  ]
+}

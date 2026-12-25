@@ -1,10 +1,10 @@
 package com.bifos.assistant.browser.login.application;
 
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyDouble;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -26,6 +26,7 @@ import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginJudgmentReader;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
+import com.bifos.assistant.browser.login.domain.LoginValueAnswers;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -42,6 +43,8 @@ import java.util.function.Function;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -75,13 +78,13 @@ class LoginFillTest {
 
     @BeforeEach
     void setUp() {
-        when(driver.onService(anyLong(), any())).thenAnswer(call -> {
+        when(driver.onService(any(), any())).thenAnswer(call -> {
             Function<Target, Object> work = call.getArgument(1);
             return Optional.ofNullable(work.apply(TARGET));
         });
-        when(driver.progress(anyLong(), anyString(), any(), anyDouble(), anySet())).thenAnswer(call -> new LoginForm.Progress(call.getArgument(1), call.getArgument(2), call.getArgument(3), call.getArgument(4), false));
-        when(driver.awaitOn(anyLong(), any(), anyString(), any(), anyDouble(), any())).thenAnswer(call -> new Judged(LoginStep.LEFT, null, call.getArgument(3)));
-        when(reads.purpose(anyLong(), anyString(), anyString())).thenReturn("login");
+        when(driver.progress(any(), anyString(), any(), anyDouble(), anySet())).thenAnswer(call -> new LoginForm.Progress(call.getArgument(1), call.getArgument(2), call.getArgument(3), call.getArgument(4), false));
+        when(driver.awaitOn(any(), any(), anyString(), any(), anyDouble(), any())).thenAnswer(call -> new Judged(LoginStep.LEFT, null, call.getArgument(3)));
+        when(reads.purpose(any(), anyString(), anyString())).thenReturn("login");
         when(reads.read(any(), anyString(), anyString(), any(), anyString())).thenAnswer(ignored -> screen());
         service.handler = (action, request) -> Map.of("submitted", true);
     }
@@ -122,10 +125,11 @@ class LoginFillTest {
             inners.get(i).elements().forEach(element -> all.add(element.in(index)));
         }
         LoginScreenDigest digest = new LoginScreenDigest(url, "", ORIGIN, texts, all, List.of(), innerDocs);
-        LoginEntry entry = new LoginEntry(OWNER, Instant.now());
+        LoginEntry entry = new LoginEntry(browser(OWNER), Instant.now());
         entry.site = "example.com";
         entry.tab = new LoginTab("LOGIN1", "accounts.example.com", null);
         entry.shown = new JudgeSlot.Result(LoginJudgmentReader.read(answer, digest).orElse(null), digest, Instant.now());
+        JudgeDoubles.allow(entry, "example.com");
         return entry;
     }
 
@@ -332,6 +336,26 @@ class LoginFillTest {
     }
 
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("저장하지 말라는 답이거나 답이 없으면 값은 넣어도 로그인 유지 선택은 켜지 않는다")
+    void doesNotKeepWithoutPermission(boolean never) {
+        elements = new ArrayList<>(credentials());
+        elements.add(input(3, "checkbox", "로그인 유지"));
+        LoginEntry entry = shown("{\"login\":true,\"stage\":\"credentials\",\"username\":0,\"passwordField\":1,\"submit\":2,\"keep\":3}");
+        entry.saving = new LoginValueAnswers();
+        if (never) {
+            entry.saving.never("example.com");
+        }
+        service.handler = (action, request) -> Map.of("submitted", true);
+
+        assertThat(fill.fill(entry, values()).orElseThrow().submitted()).isTrue();
+
+        assertThat(service.requests(BrowserLoginLink.Action.FILL)).singleElement().satisfies(request -> assertThat(request).doesNotContainKey("keep"));
+        assertThat(entry.keptSites).isEmpty();
+    }
+
+
     @Test
     @DisplayName("넣을 화면을 다시 판단하는 사이 간편 로그인이 원래 사이트로 돌아오면 계정 사이트로 받은 값을 원래 사이트에 넣지 않는다")
     void doesNotFillWhenWorkingSiteChangesWhileJudging() {
@@ -348,10 +372,18 @@ class LoginFillTest {
             return Optional.of(new JudgeSlot.Result(LoginJudgmentReader.read(CREDENTIALS, digest).orElseThrow(), digest, Instant.now()));
         });
 
+        entry.submitting = true;
+
         assertThat(fill.fill(entry, values()).orElseThrow().submitted()).isFalse();
 
         assertThat(service.calls).isEmpty();
         verify(judging, never()).again(any(), any(), any(), any());
+        assertThat(entry.refusedReason).as("사람이 낸 값이면 카드에 까닭을 알린다").isEqualTo("site_changed");
+        entry.submitting = false;
+        entry.refusedReason = null;
+        entry.provider.returned = null;
+        assertThat(fill.fill(entry, values()).orElseThrow().submitted()).isFalse();
+        assertThat(entry.refusedReason).as("서버가 저장한 값을 넣던 때는 알리지 않는다").isNull();
     }
 
 
@@ -370,7 +402,7 @@ class LoginFillTest {
 
     /** 제출하면 창으로 거절하고, 서버가 비밀번호 칸을 비우면 그 창을 빈 칸 안내로 바꾸는 사이트다. */
     private void siteReplacesDialogWhenCleared() {
-        when(driver.awaitOn(anyLong(), any(), anyString(), any(), anyDouble(), any())).thenAnswer(call -> {
+        when(driver.awaitOn(any(), any(), anyString(), any(), anyDouble(), any())).thenAnswer(call -> {
             texts = List.of(text("아이디 또는 비밀번호가 맞지 않아요", true));
             return new Judged(LoginStep.UNKNOWN, screen().form(), call.getArgument(3));
         });
@@ -401,7 +433,7 @@ class LoginFillTest {
     @Test
     @DisplayName("서버가 비밀번호 칸을 비우는 사이에 사이트의 거절 안내가 뜨면 그 안내를 판단에 보인다")
     void keepsReasonThatArrivesWhileClearing() {
-        when(driver.awaitOn(anyLong(), any(), anyString(), any(), anyDouble(), any())).thenAnswer(call -> {
+        when(driver.awaitOn(any(), any(), anyString(), any(), anyDouble(), any())).thenAnswer(call -> {
             texts = List.of(text("로그인하고 있어요", true));
             return new Judged(LoginStep.UNKNOWN, screen().form(), call.getArgument(3));
         });
@@ -446,7 +478,7 @@ class LoginFillTest {
         ArgumentCaptor<BooleanSupplier> answered = ArgumentCaptor.captor();
         texts = List.of(text("이벤트 안내", true));
         fill.fill(shown(CREDENTIALS), values());
-        verify(driver).awaitOn(anyLong(), any(), anyString(), any(), anyDouble(), answered.capture());
+        verify(driver).awaitOn(any(), any(), anyString(), any(), anyDouble(), answered.capture());
 
         assertThat(answered.getValue().getAsBoolean()).as("제출 전부터 있던 창").isFalse();
         texts = List.of(text("이벤트 안내", true), text("확인하고 있어요", false));

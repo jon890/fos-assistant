@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.browser.login.application.port.LoginKeepRecords;
 import com.bifos.assistant.browser.login.application.dto.LoginCardMarks;
 import com.bifos.assistant.browser.login.application.dto.LoginCardTick;
@@ -7,7 +8,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyDouble;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -113,7 +113,7 @@ class LoginCardFollowTest {
         Clock clock = mock(Clock.class);
         when(clock.instant()).thenAnswer(call -> now);
         when(clock.getZone()).thenReturn(ZoneOffset.UTC);
-        LoginCards cards = BrowserLoginsTest.cards(driver, saved, new LoginWaits(driver, clock));
+        LoginCards cards = BrowserLoginsTest.cards(driver, saved, clock);
         LoginJudging judging = judge.judging(elements, cards, clock);
         fill = spy(judge.fill(driver, judging));
         logins = new BrowserLogins(driver, judging, fill, watcher, mock(LoginKeepRecords.class), cards, BrowserLoginsTest.passthroughSteps(),
@@ -121,12 +121,12 @@ class LoginCardFollowTest {
         follow = new LoginCardFollow(logins, JudgeDoubles.NOW);
         tab = new LoginTab("LOGIN1", "nid.naver.com", () -> {
         });
-        when(driver.inspect(OWNER, STUCK)).thenReturn(Optional.of(form(LOGIN, 1, "username", "password")));
-        when(driver.open(OWNER, STUCK)).thenReturn(Optional.of(tab));
-        when(driver.progress(eq(OWNER), eq("nid.naver.com"), any(), anyDouble(), anySet())).thenReturn(LoginForm.Progress.FRESH);
-        when(driver.close(anyLong(), anyString(), anySet())).thenReturn(true);
-        when(driver.resumeWork(anyLong(), any())).thenReturn(true);
-        when(watcher.dialogs(eq(OWNER), any(), any(), any())).thenAnswer(call -> {
+        when(driver.inspect(browser(OWNER), STUCK)).thenReturn(Optional.of(form(LOGIN, 1, "username", "password")));
+        when(driver.open(browser(OWNER), STUCK)).thenReturn(Optional.of(tab));
+        when(driver.progress(eq(browser(OWNER)), eq("nid.naver.com"), any(), anyDouble(), anySet())).thenReturn(LoginForm.Progress.FRESH);
+        when(driver.close(any(), anyString(), anySet())).thenReturn(true);
+        when(driver.resumeWork(any(), any())).thenReturn(true);
+        when(watcher.dialogs(eq(browser(OWNER)), any(), any(), any())).thenAnswer(call -> {
             dialogWatch.add("started");
             return (Runnable)() -> dialogWatch.add("stopped");
         });
@@ -143,9 +143,9 @@ class LoginCardFollowTest {
     private UUID collapsedOnCode() {
         UUID key = UUID.randomUUID();
         LoginValues entered = values("username", USER, "password", SECRET);
-        when(driver.fill(eq(OWNER), eq(tab), any(), eq(entered)))
+        when(driver.fill(eq(browser(OWNER)), eq(tab), any(), eq(entered), any()))
             .thenReturn(new Judged(LoginStep.CODE, form("https://nid.naver.com/2fa", 2, "code"), submitted(LoginStep.CREDENTIALS), true));
-        LoginCardState state = logins.submit(OWNER, key, STUCK, entered);
+        LoginCardState state = logins.submit(browser(OWNER), key, STUCK, entered);
         assertThat(state.step()).isEqualTo(LoginStep.WORKING);
         return key;
     }
@@ -156,19 +156,33 @@ class LoginCardFollowTest {
     void submitCollapsesAndViewStaysWorking() {
         UUID key = UUID.randomUUID();
         LoginValues entered = values("username", USER, "password", SECRET);
-        when(driver.fill(eq(OWNER), eq(tab), any(), eq(entered)))
+        when(driver.fill(eq(browser(OWNER)), eq(tab), any(), eq(entered), any()))
             .thenReturn(new Judged(LoginStep.CODE, form("https://nid.naver.com/2fa", 2, "code"), submitted(LoginStep.CREDENTIALS), true));
 
-        LoginCardState state = logins.submit(OWNER, key, STUCK, entered);
+        LoginCardState state = logins.submit(browser(OWNER), key, STUCK, entered);
         clearInvocations(driver);
-        LoginCardState viewed = logins.view(OWNER, key, STUCK, ORIGIN);
+        LoginCardState viewed = logins.view(browser(OWNER), key, STUCK, ORIGIN);
 
         assertThat(state.step()).isEqualTo(LoginStep.WORKING);
         assertThat(state.working()).isEqualTo(LoginCardMarks.CREDENTIALS);
         assertThat(state.fields()).isEmpty();
         assertThat(state.toString()).doesNotContain(SECRET).doesNotContain(USER);
         assertThat(viewed.step()).isEqualTo(LoginStep.WORKING);
-        verify(driver, never()).judge(anyLong(), any(), any());
+        verify(driver, never()).judge(any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("값을 내 접힌 동안만 진행 중인 로그인이고, 사람이 할 단계로 펼쳐지거나 다른 사용자가 보면 진행 중이 아니다")
+    void inProgressOnlyWhileCollapsed() {
+        CardLoginFinish finish = new CardLoginFinish(logins, mock(LoginJudging.class));
+        UUID key = collapsedOnCode();
+
+        assertThat(finish.inProgress(browser(OWNER), key)).isTrue();
+        assertThat(finish.inProgress(browser(OWNER + 1), key)).isFalse();
+
+        follow.giveUp(browser(OWNER), key);
+        assertThat(finish.inProgress(browser(OWNER), key)).isFalse();
     }
 
 
@@ -177,9 +191,9 @@ class LoginCardFollowTest {
     void otherPressesAreBusyWhileWorking() {
         UUID key = collapsedOnCode();
 
-        assertThatThrownBy(() -> logins.submit(OWNER, key, STUCK, values("code", "123456"))).isInstanceOfSatisfying(ApiException.class,
+        assertThatThrownBy(() -> logins.submit(browser(OWNER), key, STUCK, values("code", "123456"))).isInstanceOfSatisfying(ApiException.class,
             ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_BUSY));
-        assertThatThrownBy(() -> logins.screen(OWNER, key, STUCK)).isInstanceOfSatisfying(ApiException.class,
+        assertThatThrownBy(() -> logins.screen(browser(OWNER), key, STUCK)).isInstanceOfSatisfying(ApiException.class,
             ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_BUSY));
     }
 
@@ -188,17 +202,17 @@ class LoginCardFollowTest {
     @DisplayName("따라가기가 사람이 할 단계(인증번호)를 보면 누른 종류를 지우고 그 단계로 펼치며, 그 뒤 카드 읽기는 그 단계이고 다음 누르기를 받는다")
     void humanStepReopens() {
         UUID key = collapsedOnCode();
-        when(driver.judge(eq(OWNER), eq(tab), any()))
+        when(driver.judge(eq(browser(OWNER)), eq(tab), any()))
             .thenReturn(new Judged(LoginStep.CODE, form("https://nid.naver.com/2fa", 2, "code"), submitted(LoginStep.CREDENTIALS)));
 
-        LoginCardTick seen = follow.tick(OWNER, key);
+        LoginCardTick seen = follow.tick(browser(OWNER), key);
 
         assertThat(seen.kind()).isEqualTo(LoginCardTick.Kind.REOPENED);
         assertThat(seen.state().step()).isEqualTo(LoginStep.CODE);
         assertThat(seen.state().fields()).containsExactly("code");
-        assertThat(logins.entry(OWNER, key).orElseThrow().pressedKind).isNull();
-        assertThat(logins.view(OWNER, key, STUCK).step()).isEqualTo(LoginStep.CODE);
-        assertThat(follow.tick(OWNER, key).kind()).as("펼친 뒤에는 더 따라가지 않는다").isEqualTo(LoginCardTick.Kind.GONE);
+        assertThat(logins.entry(browser(OWNER), key).orElseThrow().pressedKind).isNull();
+        assertThat(logins.view(browser(OWNER), key, STUCK).step()).isEqualTo(LoginStep.CODE);
+        assertThat(follow.tick(browser(OWNER), key).kind()).as("펼친 뒤에는 더 따라가지 않는다").isEqualTo(LoginCardTick.Kind.GONE);
     }
 
 
@@ -206,12 +220,12 @@ class LoginCardFollowTest {
     @DisplayName("웹이 읽지 않아도 따라가기가 끝을 보면 저장하고 DONE 이며 알림 없이 끝을 알린다")
     void followFinishesWithoutView() {
         UUID key = collapsedOnCode();
-        LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
+        LoginEntry entry = logins.entry(browser(OWNER), key).orElseThrow();
         // 접은 요청의 카드가 판단 중이었던 것과 같다. 따라가기가 화면을 다시 읽어 끝을 본다
         entry.folded = null;
-        when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.DONE, form("https://www.naver.com/", 3), submitted(LoginStep.CODE)));
+        when(driver.judge(eq(browser(OWNER)), eq(tab), any())).thenReturn(new Judged(LoginStep.DONE, form("https://www.naver.com/", 3), submitted(LoginStep.CODE)));
 
-        LoginCardTick seen = follow.tick(OWNER, key);
+        LoginCardTick seen = follow.tick(browser(OWNER), key);
 
         assertThat(seen.kind()).isEqualTo(LoginCardTick.Kind.DONE);
         assertThat(seen.state().step()).isEqualTo(LoginStep.DONE);
@@ -226,7 +240,7 @@ class LoginCardFollowTest {
         UUID key = collapsedOnCode();
         assertThat(dialogWatch).containsExactly("started");
 
-        follow.tick(OWNER, key);
+        follow.tick(browser(OWNER), key);
 
         assertThat(dialogWatch).containsExactly("started", "stopped");
     }
@@ -238,17 +252,17 @@ class LoginCardFollowTest {
         UUID key = collapsedOnCode();
         now = now.plus(LoginCardFollow.LIMIT);
 
-        LoginCardTick seen = follow.tick(OWNER, key);
+        LoginCardTick seen = follow.tick(browser(OWNER), key);
 
         assertThat(seen.kind()).isEqualTo(LoginCardTick.Kind.REOPENED);
         assertThat(seen.state().step()).isEqualTo(LoginStep.UNKNOWN);
         assertThat(seen.state().approval()).isNull();
         assertThat(seen.state().screen()).isEqualTo(LoginCardState.PRIMARY);
         clearInvocations(driver);
-        when(driver.judge(anyLong(), any(), any())).thenReturn(new Judged(LoginStep.UNKNOWN, null, LoginForm.Progress.FRESH));
-        assertThat(logins.view(OWNER, key, STUCK).step()).isEqualTo(LoginStep.UNKNOWN);
+        when(driver.judge(any(), any(), any())).thenReturn(new Judged(LoginStep.UNKNOWN, null, LoginForm.Progress.FRESH));
+        assertThat(logins.view(browser(OWNER), key, STUCK).step()).isEqualTo(LoginStep.UNKNOWN);
         // 상한에 닿아도 끝으로 보지 않고, 펼친 뒤의 읽기는 다시 판단한다(flow.md 「로그인 고리」 의 경로 표)
-        verify(driver).judge(anyLong(), any(), any());
+        verify(driver).judge(any(), any(), any());
     }
 
 
@@ -257,12 +271,12 @@ class LoginCardFollowTest {
     void giveUpReopensCard() {
         UUID key = collapsedOnCode();
 
-        follow.giveUp(OWNER, key);
+        follow.giveUp(browser(OWNER), key);
 
-        LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
+        LoginEntry entry = logins.entry(browser(OWNER), key).orElseThrow();
         assertThat(entry.pressedKind).isNull();
-        when(driver.judge(anyLong(), any(), any())).thenReturn(new Judged(LoginStep.UNKNOWN, null, LoginForm.Progress.FRESH));
-        LoginCardState viewed = logins.view(OWNER, key, STUCK);
+        when(driver.judge(any(), any(), any())).thenReturn(new Judged(LoginStep.UNKNOWN, null, LoginForm.Progress.FRESH));
+        LoginCardState viewed = logins.view(browser(OWNER), key, STUCK);
         assertThat(viewed.step()).isEqualTo(LoginStep.UNKNOWN);
         assertThat(viewed.screen()).isEqualTo(LoginCardState.PRIMARY);
     }
@@ -273,19 +287,19 @@ class LoginCardFollowTest {
     void sameScreenIsJudgedAgainAfterPress() {
         UUID key = UUID.randomUUID();
         // 웹이 카드를 처음 읽어 판단할 실행을 정한다
-        logins.view(OWNER, key, STUCK, ORIGIN);
-        when(elements.digest(OWNER, "LOGIN1")).thenReturn(Optional.of(codeScreen(5)));
+        logins.view(browser(OWNER), key, STUCK, ORIGIN);
+        when(elements.digest(browser(OWNER), "LOGIN1")).thenReturn(Optional.of(codeScreen(5)));
         judge.answer.set(CODE_ANSWER);
         LoginValues entered = values("username", USER, "password", SECRET);
-        when(driver.fill(eq(OWNER), eq(tab), any(), eq(entered)))
+        when(driver.fill(eq(browser(OWNER)), eq(tab), any(), eq(entered), any()))
             .thenReturn(new Judged(LoginStep.CODE, form(LOGIN, 5, "code"), submitted(LoginStep.CREDENTIALS), true));
-        LoginCardState first = CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, entered, ORIGIN));
+        LoginCardState first = CardFollows.unfold(logins, OWNER, key, logins.submit(browser(OWNER), key, STUCK, entered, ORIGIN));
         int before = judge.runs.size();
 
         LoginValues code = values("code", "123456");
         // 판단이 고른 칸에 넣는 길(LoginFill)은 운전기의 탭 작업으로 넣는다. 넣고 제출한 판정을 돌려주게 한다
         doReturn(Optional.of(new Judged(LoginStep.CODE, form(LOGIN, 5, "code"), submitted(LoginStep.CODE), true))).when(fill).fill(any(), eq(code));
-        LoginCardState pressed = logins.submit(OWNER, key, STUCK, code, ORIGIN);
+        LoginCardState pressed = logins.submit(browser(OWNER), key, STUCK, code, ORIGIN);
 
         assertThat(first.step()).isEqualTo(LoginStep.CODE);
         assertThat(pressed.step()).isEqualTo(LoginStep.WORKING);
@@ -298,15 +312,15 @@ class LoginCardFollowTest {
     @DisplayName("따라가기는 화면이 1초 그대로이기를 기다리지 않고 지금 화면을 판단해 그 단계로 펼치며, 펼치기 전의 카드 읽기는 접힌 줄이다")
     void judgesCurrentScreenWithoutWaiting() {
         UUID key = collapsedOnCode();
-        LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
+        LoginEntry entry = logins.entry(browser(OWNER), key).orElseThrow();
         entry.judgeOrigin = ORIGIN;
         entry.folded = null;
-        when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.CODE, form(LOGIN, 7, "code"), submitted(LoginStep.CREDENTIALS)));
-        when(elements.digest(OWNER, "LOGIN1")).thenReturn(Optional.of(codeScreen(7)));
+        when(driver.judge(eq(browser(OWNER)), eq(tab), any())).thenReturn(new Judged(LoginStep.CODE, form(LOGIN, 7, "code"), submitted(LoginStep.CREDENTIALS)));
+        when(elements.digest(browser(OWNER), "LOGIN1")).thenReturn(Optional.of(codeScreen(7)));
         judge.answer.set(CODE_ANSWER);
 
-        LoginStep viewed = logins.view(OWNER, key, STUCK).step();
-        LoginCardTick reopened = follow.tick(OWNER, key);
+        LoginStep viewed = logins.view(browser(OWNER), key, STUCK).step();
+        LoginCardTick reopened = follow.tick(browser(OWNER), key);
 
         assertThat(viewed).as("따라가기가 펼치기 전의 카드 읽기는 접힌 줄이다").isEqualTo(LoginStep.WORKING);
         assertThat(reopened.kind()).isEqualTo(LoginCardTick.Kind.REOPENED);
@@ -318,19 +332,19 @@ class LoginCardFollowTest {
     @DisplayName("누른 뒤 판단이 실패하면 끝인지 모르므로 큰 화면 단추의 UNKNOWN 으로 펼치고, 처음 화면의 판단 실패는 지금처럼 UNKNOWN 이다")
     void judgmentFailureAfterPressSettles() {
         UUID first = UUID.randomUUID();
-        when(elements.digest(OWNER, STUCK)).thenReturn(Optional.of(codeScreen(1)));
-        when(elements.digest(OWNER, "LOGIN1")).thenReturn(Optional.of(codeScreen(5)));
+        when(elements.digest(browser(OWNER), STUCK)).thenReturn(Optional.of(codeScreen(1)));
+        when(elements.digest(browser(OWNER), "LOGIN1")).thenReturn(Optional.of(codeScreen(5)));
         judge.answer.set(null);
-        logins.view(OWNER, first, STUCK, ORIGIN);
+        logins.view(browser(OWNER), first, STUCK, ORIGIN);
         now = now.plusSeconds(1);
-        assertThat(logins.view(OWNER, first, STUCK, ORIGIN).step()).isEqualTo(LoginStep.UNKNOWN);
+        assertThat(logins.view(browser(OWNER), first, STUCK, ORIGIN).step()).isEqualTo(LoginStep.UNKNOWN);
 
         UUID key = UUID.randomUUID();
-        logins.view(OWNER, key, STUCK, ORIGIN);
+        logins.view(browser(OWNER), key, STUCK, ORIGIN);
         LoginValues entered = values("username", USER, "password", SECRET);
-        when(driver.fill(eq(OWNER), eq(tab), any(), eq(entered)))
+        when(driver.fill(eq(browser(OWNER)), eq(tab), any(), eq(entered), any()))
             .thenReturn(new Judged(LoginStep.CODE, form(LOGIN, 5, "code"), submitted(LoginStep.CREDENTIALS), true));
-        LoginCardState reopened = CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, entered, ORIGIN));
+        LoginCardState reopened = CardFollows.unfold(logins, OWNER, key, logins.submit(browser(OWNER), key, STUCK, entered, ORIGIN));
 
         assertThat(reopened.step()).isEqualTo(LoginStep.UNKNOWN);
         assertThat(reopened.approval()).isNull();
@@ -343,20 +357,20 @@ class LoginCardFollowTest {
     void unfilledDoesNotCollapse() {
         UUID key = UUID.randomUUID();
         LoginValues entered = values("username", USER, "password", SECRET);
-        when(driver.fill(eq(OWNER), eq(tab), any(), eq(entered)))
+        when(driver.fill(eq(browser(OWNER)), eq(tab), any(), eq(entered), any()))
             .thenReturn(new Judged(LoginStep.CREDENTIALS, form(LOGIN, 1, "username", "password"), LoginForm.Progress.FRESH));
-        when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.CREDENTIALS, form(LOGIN, 1, "username", "password"),
+        when(driver.judge(eq(browser(OWNER)), eq(tab), any())).thenReturn(new Judged(LoginStep.CREDENTIALS, form(LOGIN, 1, "username", "password"),
             LoginForm.Progress.FRESH));
 
-        LoginCardState state = logins.submit(OWNER, key, STUCK, entered);
+        LoginCardState state = logins.submit(browser(OWNER), key, STUCK, entered);
 
         assertThat(state.step()).isNotEqualTo(LoginStep.WORKING);
         assertThat(state.notice()).isEqualTo(BrowserLogins.UNFILLED);
         assertThat(state.screen()).isEqualTo(LoginCardState.PRIMARY);
-        LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
+        LoginEntry entry = logins.entry(browser(OWNER), key).orElseThrow();
         assertThat(entry.pressedKind).as("접지 않았으니 뒤 따라가기도 없다").isNull();
         assertThat(dialogWatch).containsExactly("started", "stopped");
-        assertThat(logins.view(OWNER, key, STUCK).notice()).isEqualTo(BrowserLogins.UNFILLED);
+        assertThat(logins.view(browser(OWNER), key, STUCK).notice()).isEqualTo(BrowserLogins.UNFILLED);
     }
 
 
@@ -364,8 +378,8 @@ class LoginCardFollowTest {
     @DisplayName("값을 받은 요청이나 다른 요청이 잠금을 쥐고 판단하는 동안의 카드 읽기는 BROWSER_LOGIN_BUSY 대신 칸 없는 판단 중(JUDGING)이고, 사이트를 모르면 바쁨이다")
     void viewWhileSubmittingIsJudging() throws Exception {
         UUID key = UUID.randomUUID();
-        logins.view(OWNER, key, STUCK, ORIGIN);
-        LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
+        logins.view(browser(OWNER), key, STUCK, ORIGIN);
+        LoginEntry entry = logins.entry(browser(OWNER), key).orElseThrow();
         entry.site = "naver.com";
         // 칸이 필요한 단계라 마지막으로 알던 단계를 돌려줄 수 없는 때다
         entry.step = LoginStep.CREDENTIALS;
@@ -387,15 +401,15 @@ class LoginCardFollowTest {
         holder.start();
         held.await();
         try {
-            LoginCardState viewed = logins.view(OWNER, key, STUCK, ORIGIN);
+            LoginCardState viewed = logins.view(browser(OWNER), key, STUCK, ORIGIN);
 
             assertThat(viewed.step()).isEqualTo(LoginStep.JUDGING);
             assertThat(viewed.fields()).isEmpty();
             entry.submitting = false;
-            assertThat(logins.view(OWNER, key, STUCK, ORIGIN).step()).as("값을 받은 요청이 아닌 잠금도 사람이 넣을 단계면 바쁨 대신 판단 중이다(카드를 만드는 사이)")
+            assertThat(logins.view(browser(OWNER), key, STUCK, ORIGIN).step()).as("값을 받은 요청이 아닌 잠금도 사람이 넣을 단계면 바쁨 대신 판단 중이다(카드를 만드는 사이)")
                 .isEqualTo(LoginStep.JUDGING);
             entry.site = null;
-            assertThatThrownBy(() -> logins.view(OWNER, key, STUCK, ORIGIN)).as("사이트를 아직 모르면 그대로 바쁨이다")
+            assertThatThrownBy(() -> logins.view(browser(OWNER), key, STUCK, ORIGIN)).as("사이트를 아직 모르면 그대로 바쁨이다")
                 .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_BUSY));
         } finally {
             release.countDown();
@@ -411,17 +425,17 @@ class LoginCardFollowTest {
             UUID key = UUID.randomUUID();
             LoginForm screen = step == LoginStep.CODE ? form(LOGIN, 1, "code") : form(LOGIN, 1, "username", "password");
             Judged result = new Judged(step, screen, submitted(LoginStep.CREDENTIALS), true);
-            when(driver.fill(eq(OWNER), eq(tab), any(), any())).thenReturn(result);
+            when(driver.fill(eq(browser(OWNER)), eq(tab), any(), any(), any())).thenReturn(result);
             // 판단이 고른 칸에 넣는 길도 같은 문서에 넣고 제출한 판정을 돌려준다
             doReturn(Optional.of(result)).when(fill).fill(any(), any());
 
             for (int round = 0; round < 2; round++) {
-                LoginCardState state = logins.submit(OWNER, key, STUCK, values("username", USER, "password", SECRET));
+                LoginCardState state = logins.submit(browser(OWNER), key, STUCK, values("username", USER, "password", SECRET));
                 assertThat(state.step()).as("%s %d번째 제출", step, round + 1).isEqualTo(LoginStep.WORKING);
-                LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
+                LoginEntry entry = logins.entry(browser(OWNER), key).orElseThrow();
                 entry.folded = new LoginCardState("naver.com", "네이버", step, screen.cardFields(step), null, null);
 
-                LoginCardTick seen = follow.tick(OWNER, key);
+                LoginCardTick seen = follow.tick(browser(OWNER), key);
 
                 assertThat(seen.kind()).as("%s %d번째 제출", step, round + 1).isEqualTo(LoginCardTick.Kind.REOPENED);
             }
@@ -434,15 +448,15 @@ class LoginCardFollowTest {
     void unfilledClearsWhenScreenOpens() {
         UUID key = UUID.randomUUID();
         LoginValues entered = values("username", USER, "password", SECRET);
-        when(driver.fill(eq(OWNER), eq(tab), any(), eq(entered)))
+        when(driver.fill(eq(browser(OWNER)), eq(tab), any(), eq(entered), any()))
             .thenReturn(new Judged(LoginStep.CREDENTIALS, form(LOGIN, 1, "username", "password"), LoginForm.Progress.FRESH));
-        when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.CREDENTIALS, form(LOGIN, 1, "username", "password"),
+        when(driver.judge(eq(browser(OWNER)), eq(tab), any())).thenReturn(new Judged(LoginStep.CREDENTIALS, form(LOGIN, 1, "username", "password"),
             LoginForm.Progress.FRESH));
-        assertThat(logins.submit(OWNER, key, STUCK, entered).notice()).isEqualTo(BrowserLogins.UNFILLED);
+        assertThat(logins.submit(browser(OWNER), key, STUCK, entered).notice()).isEqualTo(BrowserLogins.UNFILLED);
 
-        logins.screen(OWNER, key, STUCK);
+        logins.screen(browser(OWNER), key, STUCK);
 
-        assertThat(logins.entry(OWNER, key).orElseThrow().unfilled).isFalse();
+        assertThat(logins.entry(browser(OWNER), key).orElseThrow().unfilled).isFalse();
     }
 
 
@@ -487,8 +501,8 @@ class LoginCardFollowTest {
         Clock clock = mock(Clock.class);
         when(clock.instant()).thenAnswer(call -> now);
         when(clock.getZone()).thenReturn(ZoneOffset.UTC);
-        LoginCards cards = BrowserLoginsTest.cards(driver, saved, new LoginWaits(driver, clock));
-        LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> {
+        LoginCards cards = BrowserLoginsTest.cards(driver, saved, clock);
+        LoginJudging judging = new LoginJudging(elements, JudgeDoubles.judge(run -> {
             banner++;
             return answers.get();
         }), cards, deferred, JudgeDoubles.accountPicks(), driver, clock);
@@ -497,13 +511,13 @@ class LoginCardFollowTest {
         follow = new LoginCardFollow(logins, JudgeDoubles.NOW);
         UUID key = UUID.randomUUID();
         LoginValues entered = values("username", USER, "password", SECRET);
-        when(driver.fill(eq(OWNER), eq(tab), any(), eq(entered)))
+        when(driver.fill(eq(browser(OWNER)), eq(tab), any(), eq(entered), any()))
             .thenReturn(new Judged(LoginStep.UNKNOWN, after, submitted(LoginStep.CREDENTIALS), true));
-        when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.UNKNOWN, after, submitted(LoginStep.CREDENTIALS)));
-        when(driver.inspect(OWNER, "LOGIN1")).thenReturn(Optional.of(after));
-        when(elements.digest(OWNER, "LOGIN1")).thenAnswer(call -> Optional.of(screen.get()));
-        assertThat(logins.submit(OWNER, key, STUCK, entered, ORIGIN).step()).isEqualTo(LoginStep.WORKING);
-        LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
+        when(driver.judge(eq(browser(OWNER)), eq(tab), any())).thenReturn(new Judged(LoginStep.UNKNOWN, after, submitted(LoginStep.CREDENTIALS)));
+        when(driver.inspect(browser(OWNER), "LOGIN1")).thenReturn(Optional.of(after));
+        when(elements.digest(browser(OWNER), "LOGIN1")).thenAnswer(call -> Optional.of(screen.get()));
+        assertThat(logins.submit(browser(OWNER), key, STUCK, entered, ORIGIN).step()).isEqualTo(LoginStep.WORKING);
+        LoginEntry entry = logins.entry(browser(OWNER), key).orElseThrow();
         entry.judgeOrigin = ORIGIN;
         entry.folded = null;
         return key;
@@ -514,7 +528,7 @@ class LoginCardFollowTest {
     private LoginCardTick followSeconds(UUID key, int seconds) {
         LoginCardTick seen = null;
         for (int i = 0; i < seconds; i++) {
-            seen = follow.tick(OWNER, key);
+            seen = follow.tick(browser(OWNER), key);
             if (seen.kind() != LoginCardTick.Kind.WAIT) {
                 return seen;
             }
@@ -543,9 +557,9 @@ class LoginCardFollowTest {
     @DisplayName("따라가기는 모델의 답을 기다리는 동안 로그인 잠금을 쥐지 않아 그만두기가 멈추지 않는다")
     void followDoesNotHoldLockWhileJudging() {
         UUID key = collapsedOnChurningScreen("{\"login\": false, \"done\": true}", form(HOME, 3), List.of());
-        LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
+        LoginEntry entry = logins.entry(browser(OWNER), key).orElseThrow();
 
-        LoginCardTick seen = follow.tick(OWNER, key);
+        LoginCardTick seen = follow.tick(browser(OWNER), key);
 
         assertThat(seen.kind()).isEqualTo(LoginCardTick.Kind.WAIT);
         assertThat(banner).as("모델 호출은 따라가기 읽기 밖에서 돈다").isZero();
@@ -584,6 +598,20 @@ class LoginCardFollowTest {
 
 
     @Test
+    @DisplayName("값을 낸 뒤 로그인하지 않은 홈으로 옮겨 가면 접힌 카드를 끝내지 않고 다시 펼치며 저장하지 않는다")
+    void loggedOutHomeReopensCard() {
+        UUID key = collapsedOnChurningScreen("{\"login\": false, \"done\": false}", form(HOME, 3), List.of());
+
+        LoginCardTick seen = followSeconds(key, 8);
+
+        assertThat(seen.kind()).isEqualTo(LoginCardTick.Kind.REOPENED);
+        assertThat(seen.state().step()).isEqualTo(LoginStep.NOT_LOGIN);
+        assertThat(logins.entry(browser(OWNER), key).orElseThrow().finished).isFalse();
+        assertThat(savedValues).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("판단이 아직 넘어가는 중이라고 답하는 화면은 끝내지 않고 저장하지 않는다")
     void churningMovingScreenDoesNotFinish() {
         UUID key = collapsedOnChurningScreen("{\"login\": false, \"moving\": true}", form(HOME, 3), List.of());
@@ -601,9 +629,9 @@ class LoginCardFollowTest {
         UUID key = collapsedWithJudge(() -> Optional.of(DONE_ANSWER), form(HOME, 3, "password"), () -> banner == 0 ? screenAt(HOME, 3)
             : screenAt(HOME, 3, new LoginScreenDigest.Element(1, "input", "password", "", "비밀번호")));
 
-        follow.tick(OWNER, key);
+        follow.tick(browser(OWNER), key);
         later.removeFirst().run();
-        LoginCardTick seen = follow.tick(OWNER, key);
+        LoginCardTick seen = follow.tick(browser(OWNER), key);
 
         assertThat(seen.kind()).isEqualTo(LoginCardTick.Kind.WAIT);
         assertThat(savedValues).isEmpty();
@@ -663,9 +691,9 @@ class LoginCardFollowTest {
         UUID key = collapsedWithJudge(() -> Optional.of(answer[0]), form(HOME, 3, "code"), () -> banner == 0 ? screenAt(HOME, 3)
             : screenAt(HOME, 3, new LoginScreenDigest.Element(1, "input", "text", "", "인증번호")));
 
-        follow.tick(OWNER, key);
+        follow.tick(browser(OWNER), key);
         later.removeFirst().run();
-        LoginCardTick seen = follow.tick(OWNER, key);
+        LoginCardTick seen = follow.tick(browser(OWNER), key);
 
         assertThat(seen.kind()).isEqualTo(LoginCardTick.Kind.WAIT);
         assertThat(savedValues).isEmpty();
@@ -821,14 +849,14 @@ class LoginCardFollowTest {
         double[] origin = {3};
         UUID key = collapsedWithJudge(() -> Optional.of(DONE_ANSWER), form(HOME, 3), () -> new LoginScreenDigest(HOME, "화면", origin[0],
             List.of(new LoginScreenDigest.Text(0, "본문" + "가".repeat(banner))), List.of(), List.of()));
-        follow.tick(OWNER, key);
+        follow.tick(browser(OWNER), key);
         later.removeFirst().run();
-        follow.tick(OWNER, key);
+        follow.tick(browser(OWNER), key);
         origin[0] = 4;
-        follow.tick(OWNER, key);
+        follow.tick(browser(OWNER), key);
         later.removeFirst().run();
 
-        LoginCardTick seen = follow.tick(OWNER, key);
+        LoginCardTick seen = follow.tick(browser(OWNER), key);
 
         assertThat(seen.kind()).isEqualTo(LoginCardTick.Kind.WAIT);
         assertThat(savedValues).isEmpty();

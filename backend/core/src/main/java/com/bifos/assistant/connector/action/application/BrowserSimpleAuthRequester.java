@@ -1,8 +1,11 @@
 package com.bifos.assistant.connector.action.application;
 
+import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
 import com.bifos.assistant.browser.login.application.SimpleAuthScreens;
 import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
+import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthAuto;
+import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthCardState;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequest;
 import com.bifos.assistant.mcp.application.dto.SimpleAuthResult;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthVerdict;
@@ -57,7 +60,7 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
 
 
     @Override
-    public SimpleAuthResult request(CurrentUser user, Long originExecutionId, String tabId, SimpleAuthRequest request, String guide) {
+    public SimpleAuthResult request(CurrentUser user, Long originExecutionId, String tabId, SimpleAuthRequest request, String guide, boolean previousSettled) {
         AgentExecution origin = executions.findById(originExecutionId).orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN, "no origin execution"));
         if (origin.conversationId() == null) {
             return new SimpleAuthResult(NO_CONVERSATION);
@@ -67,7 +70,7 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
         if (existing.isPresent()) {
             return new SimpleAuthResult(existing.get());
         }
-        SimpleAuthVerdict verdict = screens.judge(user.id(), tabId, request);
+        SimpleAuthVerdict verdict = screens.judge(BrowserTurnKeys.browser(origin), tabId, request);
         switch (verdict.kind()) {
             case INVALID :
                 return new SimpleAuthResult(INVALID);
@@ -81,24 +84,39 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
             default :
                 break;
         }
+        // 사람이 없는 실행은 카드만 남기고 보내지 않으므로 앞 요청을 묻지 않는다. 루트로 판정한다. 예약 작업이나 먼저 살펴보기가 맡긴 자식 실행은 자기 줄에 사람 없음 표시가 없다
+        boolean unattended = owners.unattendedTree(origin);
+        if (!unattended) {
+            // 기억을 먼저 읽고 기다리는 카드를 나중에 본다. 그사이 앞 요청이 간 것으로 확인됐으면 묻지 않고 그 카드의 승인 기다림을 알린다
+            Optional<Instant> previous = previousSettled ? Optional.empty() : auths.unconfirmedAt(user.id(), verdict.site());
+            Optional<SimpleAuthCardState> awaiting = auths.awaiting(user.id(), verdict.site());
+            if (awaiting.isPresent()) {
+                return new SimpleAuthResult(statusOf(awaiting.get()));
+            }
+            if (previous.isPresent()) {
+                return new SimpleAuthResult(PREVIOUS_UNCONFIRMED, null, previous.get());
+            }
+        }
         SimpleAuthPlan plan = verdict.plan();
         String cleaned = HandoffGuides.clean(guide).orElse(null);
         ConnectorAction written = transactions.execute(status -> write(user, origin, dedupeKey, tabId, plan, cleaned));
-        if (owners.unattendedTree(origin)) {
-            // 루트로 판정한다. 예약 작업이나 먼저 살펴보기가 맡긴 자식 실행은 자기 줄에 사람 없음 표시가 없다.
+        if (unattended) {
             // 사람이 없는 트리에서는 저장한 본인 정보를 꺼내지 않는다. 카드가 남고 사람이 「인증 요청」 을 누르면 채운다
             return new SimpleAuthResult(REQUESTED);
         }
-        if (!auths.auto(user.id(), written.publicId(), verdict.site(), plan, tabId, originExecutionId)) {
+        SimpleAuthAuto sent = auths.auto(BrowserTurnKeys.browser(origin), written.publicId(), verdict.site(), plan, tabId, originExecutionId);
+        if (sent == SimpleAuthAuto.NOT_SENT) {
             return new SimpleAuthResult(REQUESTED);
         }
         try {
             conversations.post(origin.conversationId(),
-                "저장한 본인 정보로 " + LoginSites.withAddress(LoginSites.name(verdict.site()), verdict.site()) + " 간편인증을 요청했어요");
+                "저장한 본인 정보로 " + LoginSites.withAddress(LoginSites.name(verdict.site()), verdict.site()) + (sent == SimpleAuthAuto.UNSURE
+                    ? " 간편인증을 요청하다 응답이 끊겼어요. 휴대폰에 인증 요청이 왔는지 확인해 주세요"
+                    : " 간편인증을 요청했어요"));
         } catch (RuntimeException ex) {
             log.warn("simple auth notice failed kind={}", ex.getClass().getSimpleName());
         }
-        return new SimpleAuthResult(APPROVAL);
+        return new SimpleAuthResult(sent == SimpleAuthAuto.UNSURE ? UNCONFIRMED : APPROVAL);
     }
 
 
@@ -127,9 +145,23 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
     }
 
 
-    /** 같은 실행과 탭으로 적은 줄이 있으면 그 카드의 상태다. */
+    /** 같은 실행과 탭으로 적은 줄이 있으면 그 카드의 지금 상태다. */
     private Optional<String> existing(String dedupeKey) {
-        return actions.findByDedupeKey(dedupeKey).map(action -> action.handoff() != null && action.handoff().closedAt() == null ? REQUESTED : CLOSED);
+        return actions.findByDedupeKey(dedupeKey).map(action -> action.handoff() != null && action.handoff().closedAt() == null
+            ? auths.known(action.userId(), action.publicId()).map(BrowserSimpleAuthRequester::statusOf).orElse(REQUESTED) : CLOSED);
+    }
+
+
+    /** 열린 카드의 지금 단계에 맞는 상태다. 이미 요청한 카드에 본인 정보를 넣어 달라고 하지 않게 한다. */
+    private static String statusOf(SimpleAuthCardState card) {
+        boolean unsure = SimpleAuths.UNSURE.equals(card.notice());
+        return switch (card.step()) {
+            case FORM -> REQUESTED;
+            case APPROVAL -> unsure ? UNCONFIRMED : APPROVAL;
+            case EXPIRED -> unsure ? UNCONFIRMED_ENDED : EXPIRED;
+            case DONE -> ENDED;
+            case SCREEN -> REMOTE;
+        };
     }
 
 

@@ -51,6 +51,15 @@ final class BrowserTurnLine {
     /** 끝난 일의 창을 정리할 때까지 새 차례를 주지 않는다. */
     boolean cleanupPending;
     long changes;
+    /** 기다리는 쪽을 깨운 횟수다. 차례를 확인하고 기다리기 전에 늘었으면 그 신호를 놓치지 않도록 기다리지 않고 다시 확인한다 */
+    long signals;
+
+
+    /** 기다리는 쪽을 깨운다. 아직 기다리기 전인 쪽도 알도록 횟수를 함께 올린다. */
+    void wake() {
+        signals++;
+        notifyAll();
+    }
 
 
     /** 그 열쇠에 손댄 차례 번호를 적는다. 훑기가 묻는 동안 손댄 열쇠의 답을 버리는 데 쓴다. */
@@ -118,12 +127,21 @@ final class BrowserTurnLine {
     }
 
 
-    /** 사람 차지 동안의 답이다. 맡아 둔 열쇠면 그 까닭이고, 아니면 기다리는 줄에 선다. 앞에 선 수는 세지 않는다. */
-    BrowserTurnAnswer whileHuman(String key, Instant now) {
+    /**
+     * 사람 차지 동안의 답이다. 맡아 둔 열쇠면 그 까닭이고, 아니면 기다리는 줄에 선다. 앞에 선 수는 세지 않는다. 가져가서 맡은 자리인데 이미 돌려줬고 다른 카드가
+     * 사람 차지를 만들고 있으면 멈추지 않고 기다리게 한다. 자리는 그대로라 사람 차지가 끝나면 먼저 받는다.
+     *
+     * @param taken 지금 사람 차지가 가져오기 때문인가
+     */
+    BrowserTurnAnswer whileHuman(String key, boolean taken, Instant now) {
         if (gaveUp.contains(key)) {
             return BrowserTurnAnswer.refused(BrowserTurnReason.GAVE_UP, 0);
         }
         BrowserSeatCause reason = reserved.get(key);
+        if (reason == BrowserSeatCause.TAKEN && !taken) {
+            since.putIfAbsent(key, now);
+            return BrowserTurnAnswer.refused(BrowserTurnReason.HUMAN, 0);
+        }
         if (reason != null) {
             return BrowserTurnAnswer.refused(reason.answer, 0);
         }

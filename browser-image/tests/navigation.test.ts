@@ -1,12 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { errors, type Response } from "playwright-core";
+import { type CDPSession, errors, type Response } from "playwright-core";
 import {
+  cutStalled,
   guardedNavigationFailure,
   navigateDocument,
 } from "../service/navigation.ts";
 import { DeadlineExceeded } from "../service/operations.ts";
+import { ScreenService } from "../service/screen-service.ts";
 import { ScreenFailure } from "../service/sites.ts";
+import { type BrowserWindows, WindowOrder } from "../service/windows.ts";
+import { idleOpenings } from "./idle-openings.ts";
 
 const URL = "https://example.com/";
 
@@ -91,4 +95,113 @@ test("호출 마감을 넘겼으면 접속 오류보다 마감 결과를 먼저 
     navigateDocument(page, URL, 1000, AbortSignal.abort()),
     DeadlineExceeded,
   );
+});
+
+/** 보낸 명령을 적는 세션이다. */
+function recorded(fails = false) {
+  const sent: string[] = [];
+  const session = {
+    send: async (method: string) => {
+      sent.push(method);
+      if (fails) throw new Error("Target closed");
+    },
+  } as unknown as CDPSession;
+  return { sent, session };
+}
+const late = new errors.TimeoutError("page.goto: Timeout");
+const never = () => false;
+
+test("시간이 지난 이동을 끊는 명령이 실패해도 원래 오류를 돌려준다", async () => {
+  const { sent, session } = recorded(true);
+  const { signal } = new AbortController();
+  await assert.rejects(
+    cutStalled(session, signal, never, () => Promise.reject(late)),
+    (error) => error === late,
+  );
+  assert.deepEqual(sent, ["Page.stopLoading"]);
+});
+
+test("이동이 성공한 뒤에 온 취소는 열린 화면을 끊지 않는다", async () => {
+  const { sent, session } = recorded();
+  const cancel = new AbortController();
+  assert.equal(
+    await cutStalled(session, cancel.signal, never, async () => "열림"),
+    "열림",
+  );
+  cancel.abort();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(sent, []);
+});
+
+test("창에 멈춰 남기기로 한 이동은 시간이 지나거나 취소돼도 끊지 않는다", async () => {
+  const { sent, session } = recorded();
+  const cancel = new AbortController();
+  const kept = () => true;
+  await assert.rejects(
+    cutStalled(session, cancel.signal, kept, () => Promise.reject(late)),
+  );
+  await assert.rejects(
+    cutStalled(session, cancel.signal, kept, async () => {
+      cancel.abort();
+      throw new Error("aborted");
+    }),
+  );
+  assert.deepEqual(sent, []);
+});
+
+test("이동의 기다림이 마감보다 먼저 끝나도 다른 탭의 확인 창에 막혔는지 먼저 보고, 막혔으면 끊지 않고 창을 알린다", async () => {
+  for (const blocked of [true, false]) {
+    const { sent, session } = recorded();
+    const order = new WindowOrder();
+    order.order = ["parent", "tab"];
+    order.parents.set("tab", "parent");
+    const page = {
+      goto: async () => {
+        // 답이 없는 탭을 막혔다고 보는 1초보다 오래 기다린 뒤 끝난다
+        await new Promise((resolve) => setTimeout(resolve, 1200));
+        throw late;
+      },
+    };
+    const windows = {
+      order,
+      blocked: { enter: () => {} },
+      openings: idleOpenings,
+      exclusive: (_signal: AbortSignal, work: () => unknown) => work(),
+      snapshot: async () => ({
+        currentTabId: "tab",
+        tabs: [{ id: "tab", url: URL }],
+      }),
+      session: async () => ({ page, session, drop: async () => {} }),
+      connection: {
+        isCrashed: async () => false,
+        answered: () =>
+          blocked ? new Promise<void>(() => {}) : Promise.resolve(),
+      },
+    };
+    const dialog = { id: 1, kind: "confirm", message: "", urls: [] };
+    const service = new ScreenService(
+      windows as unknown as BrowserWindows,
+      undefined,
+      {
+        current: (tab) => (tab === "parent" ? dialog : undefined),
+        moving: () => false,
+        waiting: () => undefined,
+        sending: () => false,
+        stopped: () => {},
+        watch: () => () => {},
+        dismiss: async () => false,
+        reply: async () => false,
+      },
+    );
+    await assert.rejects(
+      service.run(
+        "screen.navigate",
+        { url: URL, ownedSites: [] },
+        "screen",
+        new AbortController().signal,
+      ),
+      { code: blocked ? "dialog_open" : "page_unreachable" },
+    );
+    assert.deepEqual(sent, blocked ? [] : ["Page.stopLoading"]);
+  }
 });

@@ -27,6 +27,15 @@ public interface ProductOfferRepository extends JpaRepository<ProductOffer, Long
     List<ProductOffer> findWaitingDrafts(@Param("userId") Long userId, @Param("status") OfferStatus status);
 
 
+    /** 그 상태의 구매 선택 카드다. 인증이 만료돼 다시 준비하는 카드는 승인 줄이 붙은 채 사람을 기다리므로 {@link #findWaitingDrafts} 와 달리 함께 읽는다. */
+    @Query("select o from ProductOffer o where o.userId = :userId and o.status = :status and o.lastChoice = true and o.sealedCheckoutDraft is not null")
+    List<ProductOffer> findLastChoices(@Param("userId") Long userId, @Param("status") OfferStatus status);
+
+
+    /** 그 시각 뒤에 띄운 그 상태의 수명 안 카드가 있는가. 브라우저 자동 중지가 사람을 기다리는지 볼 때 쓴다. */
+    boolean existsByUserIdAndStatusAndExpiresAtAfterAndCreatedAtGreaterThanEqual(Long userId, OfferStatus status, Instant now, Instant since);
+
+
     Optional<ProductOffer> findByDedupeKey(String dedupeKey);
 
 
@@ -63,6 +72,14 @@ public interface ProductOfferRepository extends JpaRepository<ProductOffer, Long
             order by o.id
             """)
     List<ProductOffer> findOfSubtask(@Param("subtaskId") Long subtaskId);
+
+
+    /** 그 하위 작업의 가장 새 카드를 잠그기 전에 공개 번호만 읽는다. 카드 엔티티를 먼저 올리면 이어지는 잠금 읽기가 잠금 전 상태를 그대로 쓴다. */
+    @Query("""
+            select o.publicId from ProductOffer o
+            where o.id = (select max(p.id) from AgentExecution e, ProductOffer p where e.subtaskId = :subtaskId and p.originExecutionId = e.id)
+            """)
+    Optional<UUID> findNewestPublicIdOfSubtask(@Param("subtaskId") Long subtaskId);
 
 
     /** 그 하위 작업들이 띄운 카드와 그 하위 작업 번호를 만든 차례로 읽는다. 일 카드 응답이 줄마다 카드를 모은다. */

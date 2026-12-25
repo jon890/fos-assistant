@@ -5,6 +5,8 @@ import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.List;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 /**
  * 로그인 카드가 그릴 상태다. 칸 뜻은 docs/features/browser/in-chat-login/design.md 의 「PR1 카드 API」 가 갖는다. 값은 없고, 문구는 웹이
@@ -27,6 +29,9 @@ import java.util.List;
  * {@code unpressed} 는 사람이 고른 간편 로그인 단추를 누르지 못했으면 그 방식의 이름이고, 아니면 null 이며 응답에서 뺀다.
  * {@code hint} 는 카드에 덧붙이는 안내({@link LoginCardMarks#CHECKING}, {@link LoginCardMarks#NOT_DONE}, {@link LoginCardMarks#NOT_ACCEPTED})이고 없으면 null 이며
  * 응답에서 뺀다. 웹은 모르는 값을 안내 없이 그리므로 {@code notice} 나 {@code working} 의 새 값과 달리 앞 버전의 웹에서도 카드가 그려진다.
+ * {@code refusedReason} 은 사람이 낸 값을 사이트에 넣지 않은 까닭의 code({@link RefusedReason#SITE_CHANGED})이고, 아니면 null 이며 응답에서 뺀다.
+ * {@code refusedSite} 는 그때 로그인 화면이 옮겨 가 있던 등록 도메인이고, 까닭이 없으면 null 이며 응답에서 뺀다.
+ * {@code valueSaving} 은 이 로그인의 값을 저장하는지이고 응답으로 나갈 때 붙인다({@link ValueSavingState}).
  */
 public record LoginCardState(
     String site, String siteName, LoginStep step, List<String> fields, String notice, String tab, LoginApproval approval, List<Choice> providers,
@@ -34,7 +39,9 @@ public record LoginCardState(
     List<Account> accounts, String working, String siteMessage, String saved, String humanMethod, String humanTitle,
     List<LoginApproval.Action> choices, @JsonInclude(JsonInclude.Include.NON_NULL) String faviconDataUri,
     @JsonInclude(JsonInclude.Include.NON_NULL) String publicSiteName, @JsonInclude(JsonInclude.Include.NON_NULL) String unpressed,
-    @JsonInclude(JsonInclude.Include.NON_NULL) String hint) {
+    @JsonInclude(JsonInclude.Include.NON_NULL) String hint,
+    @JsonInclude(JsonInclude.Include.NON_NULL) String refusedReason, @JsonInclude(JsonInclude.Include.NON_NULL) String refusedSite,
+    @JsonInclude(JsonInclude.Include.NON_NULL) ValueSavingState valueSaving) {
 
 
     public static final String PRIMARY = "primary";
@@ -70,7 +77,7 @@ public record LoginCardState(
         List<Account> accounts, String working, String siteMessage, String saved, String humanMethod, String humanTitle,
         List<LoginApproval.Action> choices) {
         this(site, siteName, step, fields, notice, tab, approval, providers, provider, method, screen, codeRequests, question, captcha, consent, accounts,
-            working, siteMessage, saved, humanMethod, humanTitle, choices, null, null, null, null);
+            working, siteMessage, saved, humanMethod, humanTitle, choices, null, null, null, null, null, null, null);
     }
 
 
@@ -80,7 +87,7 @@ public record LoginCardState(
      */
     public LoginCardState withDisplay(String name, String icon, Provider shownProvider) {
         return new LoginCardState(site, siteName, step, fields, notice, tab, approval, providers, shownProvider, method, screen, codeRequests, question,
-            captcha, consent, accounts, working, siteMessage, saved, humanMethod, humanTitle, choices, icon, publishedName(name, siteName), unpressed, hint);
+            captcha, consent, accounts, working, siteMessage, saved, humanMethod, humanTitle, choices, icon, publishedName(name, siteName), unpressed, hint, refusedReason, refusedSite, valueSaving);
     }
 
 
@@ -90,6 +97,12 @@ public record LoginCardState(
             return null;
         }
         return shown;
+    }
+
+
+    /** 저장할 값을 다시 받는 카드인가. 끝난 단계({@code DONE})여도 값을 받을 때까지 카드를 닫지 않는다. */
+    public boolean asksAgain() {
+        return LoginCardMarks.REENTER.equals(notice);
     }
 
 
@@ -103,10 +116,17 @@ public record LoginCardState(
     }
 
 
+    /** 계정 사이트만 바꾼 카드다. */
+    public LoginCardState withProvider(Provider opened) {
+        return new LoginCardState(site, siteName, step, fields, notice, tab, approval, providers, opened, method, screen, codeRequests, question,
+            captcha, consent, accounts, working, siteMessage, saved, humanMethod, humanTitle, choices, faviconDataUri, publicSiteName, unpressed, hint, refusedReason, refusedSite, valueSaving);
+    }
+
+
     /** 탭 번호를 비운 카드다. 응답은 이 값으로 낸다. 웹은 탭 번호 없이 지금 화면을 연다(docs/features/browser/browser-single-screen/design.md 의 「원격 화면」). */
     public LoginCardState withoutTab() {
         return new LoginCardState(site, siteName, step, fields, notice, null, approval, providers, provider, method, screen, codeRequests, question, captcha,
-            consent, accounts, working, siteMessage, saved, humanMethod, humanTitle, choices, faviconDataUri, publicSiteName, unpressed, hint);
+            consent, accounts, working, siteMessage, saved, humanMethod, humanTitle, choices, faviconDataUri, publicSiteName, unpressed, hint, refusedReason, refusedSite, valueSaving);
     }
 
 
@@ -149,91 +169,106 @@ public record LoginCardState(
     /** 간편 로그인 선택지를 더한 카드다. */
     public LoginCardState withProviders(List<Choice> found) {
         return new LoginCardState(site, siteName, step, fields, notice, tab, approval, found, provider, method, screen, codeRequests, question, captcha,
-            consent, accounts, working, siteMessage, saved, humanMethod, humanTitle, choices, faviconDataUri, publicSiteName, unpressed, hint);
+            consent, accounts, working, siteMessage, saved, humanMethod, humanTitle, choices, faviconDataUri, publicSiteName, unpressed, hint, refusedReason, refusedSite, valueSaving);
     }
 
 
     /** 기억한 간편 로그인을 더한 카드다. 선택지는 비운다. */
     public LoginCardState withMethod(Choice remembered) {
         return new LoginCardState(site, siteName, step, fields, notice, tab, approval, List.of(), provider, remembered, screen, codeRequests, question,
-            captcha, consent, accounts, working, siteMessage, saved, humanMethod, humanTitle, choices, faviconDataUri, publicSiteName, unpressed, hint);
+            captcha, consent, accounts, working, siteMessage, saved, humanMethod, humanTitle, choices, faviconDataUri, publicSiteName, unpressed, hint, refusedReason, refusedSite, valueSaving);
     }
 
 
     /** 화면 단추의 무게를 바꾼 카드다. */
     public LoginCardState withScreen(String weight) {
         return new LoginCardState(site, siteName, step, fields, notice, tab, approval, providers, provider, method, weight, codeRequests, question, captcha,
-            consent, accounts, working, siteMessage, saved, humanMethod, humanTitle, choices, faviconDataUri, publicSiteName, unpressed, hint);
+            consent, accounts, working, siteMessage, saved, humanMethod, humanTitle, choices, faviconDataUri, publicSiteName, unpressed, hint, refusedReason, refusedSite, valueSaving);
     }
 
 
     /** 인증번호 요청 단추, 보안 질문 글, 그림 글자를 더한 카드다. */
     public LoginCardState withSteps(List<CodeRequest> requests, String asked, Captcha picture) {
         return new LoginCardState(site, siteName, step, fields, notice, tab, approval, providers, provider, method, screen, requests, asked, picture,
-            consent, accounts, working, siteMessage, saved, humanMethod, humanTitle, choices, faviconDataUri, publicSiteName, unpressed, hint);
+            consent, accounts, working, siteMessage, saved, humanMethod, humanTitle, choices, faviconDataUri, publicSiteName, unpressed, hint, refusedReason, refusedSite, valueSaving);
     }
 
 
     /** 동의 안내와 계정 항목을 더한 카드다. */
     public LoginCardState withConsent(Consent shown, List<Account> items) {
         return new LoginCardState(site, siteName, step, fields, notice, tab, approval, providers, provider, method, screen, codeRequests, question, captcha,
-            shown, items, working, siteMessage, saved, humanMethod, humanTitle, choices, faviconDataUri, publicSiteName, unpressed, hint);
+            shown, items, working, siteMessage, saved, humanMethod, humanTitle, choices, faviconDataUri, publicSiteName, unpressed, hint, refusedReason, refusedSite, valueSaving);
     }
 
 
     /** 사람이 누른 일을 서버가 하는 동안의 접힌 카드다. 칸과 단추가 없다. */
     public LoginCardState asWorking(String kind) {
         return new LoginCardState(site, siteName, LoginStep.WORKING, List.of(), null, tab, null, List.of(), provider, null, SECONDARY, List.of(), null,
-            null, null, List.of(), kind, null, null, null, null, List.of(), faviconDataUri, publicSiteName, null, null);
+            null, null, List.of(), kind, null, null, null, null, List.of(), faviconDataUri, publicSiteName, null, null, null, null, null);
     }
 
 
     /** 안내를 바꾼 카드다. */
     public LoginCardState withNotice(String text) {
         return new LoginCardState(site, siteName, step, fields, text, tab, approval, providers, provider, method, screen, codeRequests, question, captcha,
-            consent, accounts, working, siteMessage, saved, humanMethod, humanTitle, choices, faviconDataUri, publicSiteName, unpressed, hint);
+            consent, accounts, working, siteMessage, saved, humanMethod, humanTitle, choices, faviconDataUri, publicSiteName, unpressed, hint, refusedReason, refusedSite, valueSaving);
     }
 
 
     /** 사람이 할 일({@code HUMAN})의 방식을 더한 카드다. 판단이 쓴 자유 글을 넣은 값으로 가린 것이고 카드 제목이 "무엇이 떴는지" 로 쓴다. */
     public LoginCardState withHumanMethod(String way) {
         return new LoginCardState(site, siteName, step, fields, notice, tab, approval, providers, provider, method, screen, codeRequests, question, captcha,
-            consent, accounts, working, siteMessage, saved, way, humanTitle, choices, faviconDataUri, publicSiteName, unpressed, hint);
+            consent, accounts, working, siteMessage, saved, way, humanTitle, choices, faviconDataUri, publicSiteName, unpressed, hint, refusedReason, refusedSite, valueSaving);
     }
 
 
     /** 사람이 할 일({@code HUMAN})이 남은 화면의 이름 글을 더한 카드다. 판단이 고른 화면 글을 넣은 값으로 가린 것이다. */
     public LoginCardState withHumanTitle(String name) {
         return new LoginCardState(site, siteName, step, fields, notice, tab, approval, providers, provider, method, screen, codeRequests, question, captcha,
-            consent, accounts, working, siteMessage, saved, humanMethod, name, choices, faviconDataUri, publicSiteName, unpressed, hint);
+            consent, accounts, working, siteMessage, saved, humanMethod, name, choices, faviconDataUri, publicSiteName, unpressed, hint, refusedReason, refusedSite, valueSaving);
     }
 
 
     /** 판단이 고른 화면 단추를 사람이 고를 단추로 더한 카드다. 승인 화면 밖의 사람 할 일과 물음에서 쓴다. 누르면 {@code action} 입구로 같은 단추를 누른다. */
     public LoginCardState withChoices(List<LoginApproval.Action> found) {
         return new LoginCardState(site, siteName, step, fields, notice, tab, approval, providers, provider, method, screen, codeRequests, question, captcha,
-            consent, accounts, working, siteMessage, saved, humanMethod, humanTitle, found, faviconDataUri, publicSiteName, unpressed, hint);
+            consent, accounts, working, siteMessage, saved, humanMethod, humanTitle, found, faviconDataUri, publicSiteName, unpressed, hint, refusedReason, refusedSite, valueSaving);
     }
 
 
     /** 고른 간편 로그인 단추를 누르지 못했다는 안내를 더한 카드다. 선택지와 칸은 그대로 두고 "화면 열기" 를 큰 단추로 둔다. */
     public LoginCardState withUnpressed(String name) {
         return new LoginCardState(site, siteName, step, fields, notice, tab, approval, providers, provider, method, PRIMARY, codeRequests, question, captcha,
-            consent, accounts, working, siteMessage, saved, humanMethod, humanTitle, choices, faviconDataUri, publicSiteName, name, hint);
+            consent, accounts, working, siteMessage, saved, humanMethod, humanTitle, choices, faviconDataUri, publicSiteName, name, hint, refusedReason, refusedSite, valueSaving);
     }
 
 
     /** 덧붙이는 안내를 바꾼 카드다. */
     public LoginCardState withHint(String text) {
         return new LoginCardState(site, siteName, step, fields, notice, tab, approval, providers, provider, method, screen, codeRequests, question, captcha,
-            consent, accounts, working, siteMessage, saved, humanMethod, humanTitle, choices, faviconDataUri, publicSiteName, unpressed, text);
+            consent, accounts, working, siteMessage, saved, humanMethod, humanTitle, choices, faviconDataUri, publicSiteName, unpressed, text, refusedReason, refusedSite, valueSaving);
+    }
+
+
+    /** 사람이 낸 값을 넣지 않은 까닭을 더한 카드다. 칸과 단추, 화면 단추의 무게는 그대로 둔다. */
+    public LoginCardState withRefusedReason(String reason, String movedTo) {
+        return new LoginCardState(site, siteName, step, fields, notice, tab, approval, providers, provider, method, screen, codeRequests, question, captcha,
+            consent, accounts, working, siteMessage, saved, humanMethod, humanTitle, choices, faviconDataUri, publicSiteName, unpressed, hint, reason, movedTo, valueSaving);
+    }
+
+
+    /** 이 로그인의 값을 저장하는지를 붙인 카드다. 저장하지 않으면 확인 안 됨으로 저장한다는 표시도 뺀다. */
+    public LoginCardState withValueSaving(ValueSavingState saving) {
+        String kept = ValueSavingState.SAVED.equals(saving.state()) ? saved : null;
+        return new LoginCardState(site, siteName, step, fields, notice, tab, approval, providers, provider, method, screen, codeRequests, question, captcha,
+            consent, accounts, working, siteMessage, kept, humanMethod, humanTitle, choices, faviconDataUri, publicSiteName, unpressed, hint, refusedReason, refusedSite, saving);
     }
 
 
     /** 사이트 문구와 저장 표시를 더한 카드다. */
     public LoginCardState withSite(String message, String savedAs) {
         return new LoginCardState(site, siteName, step, fields, notice, tab, approval, providers, provider, method, screen, codeRequests, question, captcha,
-            consent, accounts, working, message, savedAs, humanMethod, humanTitle, choices, faviconDataUri, publicSiteName, unpressed, hint);
+            consent, accounts, working, message, savedAs, humanMethod, humanTitle, choices, faviconDataUri, publicSiteName, unpressed, hint, refusedReason, refusedSite, valueSaving);
     }
 
 
@@ -272,17 +307,40 @@ public record LoginCardState(
         }
     }
 
-    /** 고른 간편 로그인의 계정 사이트와 그 이름, 고른 단추에서 뗀 이름이다. {@code publicSiteName} 은 확인한 공개 이름이고 없으면 생략한다. */
+    /**
+     * 고른 간편 로그인의 계정 사이트와 그 이름, 고른 단추에서 뗀 이름이다. {@code publicSiteName} 은 확인한 공개 이름이고 없으면 생략한다. {@code confirmSite} 는 {@code site} 가
+     * 고른 단추의 서비스인지 확인하지 못해 카드가 실제 도메인을 보여야 하면 참이고, 아니면 생략한다.
+     */
     public record Provider(String site, String siteName, String name, @JsonInclude(JsonInclude.Include.NON_NULL) String faviconDataUri,
-        @JsonInclude(JsonInclude.Include.NON_NULL) String publicSiteName) {
+        @JsonInclude(JsonInclude.Include.NON_NULL) String publicSiteName, @JsonInclude(JsonInclude.Include.NON_NULL) Boolean confirmSite) {
 
         public Provider(String site, String siteName, String name) {
-            this(site, siteName, name, null, null);
+            this(site, siteName, name, null, null, null);
         }
 
 
         public Provider(String site, String siteName, String name, String faviconDataUri) {
-            this(site, siteName, name, faviconDataUri, null);
+            this(site, siteName, name, faviconDataUri, null, null);
         }
+
+
+        /** 실제 도메인을 보일지 정한 제공자다. */
+        public Provider withConfirmSite(boolean confirm) {
+            return new Provider(site, siteName, name, faviconDataUri, publicSiteName, confirm ? Boolean.TRUE : null);
+        }
+
+
+        /** 확인한 그림과 공개 이름을 붙인 제공자다. */
+        public Provider withDisplay(String icon, String publicName) {
+            return new Provider(site, siteName, name, icon, publicName, confirmSite);
+        }
+    }
+
+    /** 사람이 낸 값을 사이트에 넣지 않은 까닭의 code 다. {@code refusedReason} 칸의 값 목록이고 계약의 enum 과 같다. */
+    @NoArgsConstructor(access = AccessLevel.PRIVATE)
+    public static final class RefusedReason {
+
+        /** 값을 받은 카드가 보이던 사이트와 지금 로그인 화면의 사이트가 달라 값을 넣지 않았다. */
+        public static final String SITE_CHANGED = "site_changed";
     }
 }

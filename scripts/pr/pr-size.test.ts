@@ -21,6 +21,25 @@ import {
   report,
 } from "./pr-size.mjs";
 
+type Counts = Record<"production" | "tests" | "docs" | "ignored", number>;
+// `--json` 출력에서 이 검사가 읽는 칸이다.
+type SizeReport = {
+  schema_version: number;
+  total_lines: number;
+  counts: Counts;
+  layers: Record<string, number>;
+  max_lines: number;
+  layer_mix_lines: number;
+  large: boolean;
+  warnings: { code: string }[];
+  split_candidates: {
+    kind: string;
+    name: string;
+    files: string[];
+    counts: Counts;
+  }[];
+};
+
 const SCRIPT = new URL("./pr-size.mjs", import.meta.url).pathname;
 // 시험 자식이 CI 작업의 출력과 요약을 바꾸거나 CI 경고 주석을 내지 않게 한다.
 const CLI_ENV = { ...process.env };
@@ -56,8 +75,6 @@ test("생성 파일만 제외하고 소스와 직접 관리하는 설정은 센�
     "test/__snapshots__/a.snap",
     "web/test/browser/page.spec.ts-snapshots/page.png",
     "backend/app/config/archunit/store/stored.rules",
-    "backend/config/checkstyle/baseline.xml",
-    "oxlint-suppressions.json",
     "test/repo/migration-checksums.json",
   ];
   for (const file of generated) assert.equal(excluded(file), true, file);
@@ -333,7 +350,7 @@ test("JSON 계약과 phase·순수 이동·기능 영역 후보를 실제 git di
       env: CLI_ENV,
     });
     assert.equal(result.status, 0, result.stderr);
-    const json = JSON.parse(result.stdout);
+    const json: SizeReport = JSON.parse(result.stdout);
     assert.deepEqual(json, report(base, "HEAD", cwd));
     assert.deepEqual(
       Object.keys(json).sort(),
@@ -355,19 +372,16 @@ test("JSON 계약과 phase·순수 이동·기능 영역 후보를 실제 git di
     assert.equal(json.layer_mix_lines, LAYER_MIX_LINES);
     assert.equal(
       json.total_lines,
-      Object.values(json.counts).reduce(
-        (sum: number, value: any) => sum + value,
-        0,
-      ),
+      Object.values(json.counts).reduce((sum, value) => sum + value, 0),
     );
     assert.deepEqual(json.layers, { server: MAX_LINES + 1, web: 1 });
     assert.equal(json.large, true);
     assert.deepEqual(
-      json.warnings.map((warning: any) => warning.code),
+      json.warnings.map((warning) => warning.code),
       ["over_limit"],
     );
     const phase = json.split_candidates.find(
-      (c: any) => c.name === "tasks/plan-test/phase-01.md",
+      (c) => c.name === "tasks/plan-test/phase-01.md",
     );
     assert.deepEqual(phase, {
       kind: "phase",
@@ -377,17 +391,19 @@ test("JSON 계약과 phase·순수 이동·기능 영역 후보를 실제 git di
     });
     assert.equal(
       json.split_candidates.find(
-        (c: any) => c.name === "tasks/plan-test/phase-02.md",
-      ).counts.production,
+        (c) => c.name === "tasks/plan-test/phase-02.md",
+      )?.counts.production,
       1,
     );
     const featurePhase = json.split_candidates.find(
-      (c: any) =>
+      (c) =>
         c.name === "docs/features/chat/chat/tasks/plan-feature/phase-03.md",
     );
+    assert.ok(featurePhase);
     assert.equal(featurePhase.kind, "phase");
     assert.deepEqual(featurePhase.files, ["web/src/app/page.tsx"]);
-    const move = json.split_candidates.find((c: any) => c.kind === "move");
+    const move = json.split_candidates.find((c) => c.kind === "move");
+    assert.ok(move);
     assert.deepEqual(move.files, [
       "web/src/features/chat/new.ts",
       "web/src/features/chat/old.ts",
@@ -400,7 +416,7 @@ test("JSON 계약과 phase·순수 이동·기능 영역 후보를 실제 git di
     });
     assert.ok(
       json.split_candidates.some(
-        (c: any) =>
+        (c) =>
           c.kind === "area" &&
           c.name === "backend/core/src/main/java/com/bifos/assistant/chat",
       ),

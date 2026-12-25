@@ -23,6 +23,7 @@ import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.task.application.TaskDispatcher;
 import com.bifos.assistant.task.application.TaskFiring;
+import com.bifos.assistant.task.application.TaskCheckRuns;
 import com.bifos.assistant.task.application.TaskNotices;
 import com.bifos.assistant.task.application.TaskRunRecovery;
 import com.bifos.assistant.task.application.TaskRunStarter;
@@ -82,6 +83,9 @@ class TaskRunRecoveryTest {
 
     @Autowired
     TaskNotices notices;
+
+    @Autowired
+    TaskCheckRuns checkRuns;
 
     @Autowired
     TransactionTemplate transactions;
@@ -164,7 +168,7 @@ class TaskRunRecoveryTest {
         pausedTask.pause();
         tasks.save(pausedTask);
         TaskRun waiting = runs.save(TaskRun.queued(paused.task().id(), paused.ownerId(), SCHEDULED, NOW));
-        TaskRunRecovery fresh = new TaskRunRecovery(runs, tasks, notices, checks, transactions, fixedClock());
+        TaskRunRecovery fresh = new TaskRunRecovery(runs, tasks, notices, checkRuns, transactions, fixedClock());
         TaskDispatcher dispatcher = new TaskDispatcher(firing, starter, fresh, fixedClock());
 
         dispatcher.runScheduled();
@@ -192,7 +196,7 @@ class TaskRunRecoveryTest {
     void marksFinishedEvenWhenRecoveryFails() {
         TaskRunRepository broken = mock(TaskRunRepository.class);
         when(broken.findByStatusOrderByScheduledForAscIdAsc(any())).thenThrow(new IllegalStateException("db down"));
-        TaskRunRecovery failing = new TaskRunRecovery(broken, tasks, notices, checks, transactions, fixedClock());
+        TaskRunRecovery failing = new TaskRunRecovery(broken, tasks, notices, checkRuns, transactions, fixedClock());
 
         failing.onReady();
 

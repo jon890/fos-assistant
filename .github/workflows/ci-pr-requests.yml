@@ -31,6 +31,8 @@ jobs:
             const label = '검사:전체';
             const titlePrefix = `PR #${pull_number}: `;
 
+            const pause = () => new Promise((resolve) => setTimeout(resolve, 3_000));
+
             async function currentPr() {
               const { data } = await github.request('GET /repos/{owner}/{repo}/pulls/{pull_number}', pull);
               return data;
@@ -43,15 +45,20 @@ jobs:
                 head_sha === sha && head_repository?.id === head.repo.id && display_title.startsWith(titlePrefix));
             }
 
-            async function cancel(runId) {
+            async function cancel(runId, how = 'cancel') {
               const target = { ...repo, run_id: runId };
               try {
-                await github.request('POST /repos/{owner}/{repo}/actions/runs/{run_id}/cancel', target);
+                await github.request(`POST /repos/{owner}/{repo}/actions/runs/{run_id}/${how}`, target);
                 core.notice(`CI 실행 ${runId} 에 취소를 요청했다.`);
               } catch (error) {
                 if (error.status !== 409) throw error;
-                const { data } = await github.request('GET /repos/{owner}/{repo}/actions/runs/{run_id}', target);
-                if (data.status !== 'completed') throw error;
+                // 방금 끝난 실행은 취소를 거절하면서도 조회에는 잠시 진행 중으로 나온다.
+                for (let tries = 0; tries < 10; tries += 1) {
+                  const { data } = await github.request('GET /repos/{owner}/{repo}/actions/runs/{run_id}', target);
+                  if (data.status === 'completed') return;
+                  await pause();
+                }
+                throw error;
               }
             }
 
@@ -64,8 +71,6 @@ jobs:
               }
               return;
             }
-
-            const pause = () => new Promise((resolve) => setTimeout(resolve, 3_000));
 
             async function runById(run_id) {
               const { data } = await github.request('GET /repos/{owner}/{repo}/actions/runs/{run_id}', { ...repo, run_id });
@@ -121,6 +126,11 @@ jobs:
             if (run.status !== 'completed') await cancel(run.id);
             let lastError;
             for (let tries = 0; tries < 80; tries += 1) {
+              // Ready 로 바꾼 실행이 먼저 앞 실행을 밀어냈으면 그 실행이 라벨을 읽는다. 다시 돌리면 그 실행이 취소된다.
+              if ((await runsFor(head.sha)).some(({ id, status }) => id > run.id && status !== 'completed')) {
+                core.notice('같은 커밋의 새 CI 실행이 현재 라벨을 읽는다.');
+                return;
+              }
               const latest = await runById(run.id);
               if (latest.run_attempt !== run.run_attempt) {
                 core.notice(`CI 실행 ${run.id} 을 다른 요청이 먼저 다시 돌렸다. 그 시도가 현재 라벨을 읽는다.`);
@@ -145,6 +155,8 @@ jobs:
                 core.notice(`CI 실행 ${run.id} 에서 전체 검사를 다시 요청했다.`);
                 return;
               }
+              // 취소해도 required 는 남아 뒷정리를 한다. runner 를 오래 기다리면 그것까지 취소한다. 다시 돌리면 결과가 바뀌므로 필요 없다.
+              if (tries === 10) await cancel(run.id, 'force-cancel');
               await pause();
             }
             core.setFailed(`CI 실행 ${run.id} 을 다시 돌리지 못했다. 실행 화면에서 모든 job 을 다시 돌린다. ${lastError?.message ?? '취소가 끝나지 않았다.'}`);

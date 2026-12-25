@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import static com.bifos.assistant.testsupport.TestCardBrowserKeys.cardKeys;
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -26,6 +28,7 @@ import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.connection.application.ConnectionReadyFollowUps;
+import com.bifos.assistant.connector.connection.application.ConnectionSecretCopies;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
 import com.bifos.assistant.connector.connection.application.dto.ConnectionSnapshot;
@@ -56,9 +59,10 @@ class HandoffConnectionsStartTest {
     private final ConnectionReadyFollowUps readyFollowUps = mock(ConnectionReadyFollowUps.class);
     private final BrowserRelogin relogin = mock(BrowserRelogin.class);
     private final BrowserLogins logins = mock(BrowserLogins.class);
+    private final HandoffLoginTurns loginTurns = mock(HandoffLoginTurns.class);
     private final HandoffConnections connections = new HandoffConnections(repository, mock(ConnectorCatalogCache.class),
-        mock(ConnectionOAuth.class), mock(ConnectorConnectionRepository.class), service, handoffs, readyFollowUps, relogin, logins,
-        mock(SavedLoginAlerts.class));
+        mock(ConnectionOAuth.class), mock(ConnectorConnectionRepository.class), mock(ConnectionSecretCopies.class), service, handoffs, readyFollowUps, relogin, logins,
+        mock(SavedLoginAlerts.class), cardKeys(), loginTurns);
     private final UUID id = UUID.randomUUID();
     private final ConnectorAction action = mock(ConnectorAction.class);
 
@@ -126,7 +130,7 @@ class HandoffConnectionsStartTest {
 
 
     @Test
-    @DisplayName("확인 도구가 로그인 화면에서 멈추면 카드 줄을 그 탭의 로그인 카드로 바꾼다")
+    @DisplayName("확인 도구가 로그인 화면에서 멈추면 카드 줄을 그 탭의 로그인 카드로 바꾸고 사이트를 적는다")
     void switchesToLoginWhenCheckStopsAtLogin() {
         ConnectorLoginRequired login = mock(ConnectorLoginRequired.class);
         when(login.tab()).thenReturn("TAB9");
@@ -135,6 +139,7 @@ class HandoffConnectionsStartTest {
         assertThat(connections.start(OWNER, 40L, id).result()).isEqualTo(ConnectionStartView.LOGIN);
 
         verify(handoffs).toLogin(action, "TAB9");
+        verify(loginTurns).noteSite(action, "TAB9");
     }
 
 
@@ -156,13 +161,13 @@ class HandoffConnectionsStartTest {
         when(login.tab()).thenReturn("TAB9");
         ConnectionSnapshot registered = snapshot(ConnectionStatus.READY);
         when(service.register(OWNER, "shop", Map.of())).thenThrow(login).thenReturn(registered);
-        when(relogin.attempt(7L, "TAB9", 11L, false)).thenReturn(new Relogin(ReloginOutcome.DONE, null, false, "shop.example", LoginStep.DONE, null, null));
+        when(relogin.attempt(browser(7L), "TAB9", 11L, false)).thenReturn(new Relogin(ReloginOutcome.DONE, null, false, "shop.example", LoginStep.DONE, null, null));
 
         assertThat(connections.start(OWNER, 40L, id).result()).isEqualTo(ConnectionStartView.CONNECTED);
 
         var order = inOrder(service, relogin);
         order.verify(service).register(OWNER, "shop", Map.of());
-        order.verify(relogin).attempt(7L, "TAB9", 11L, false);
+        order.verify(relogin).attempt(browser(7L), "TAB9", 11L, false);
         order.verify(service).register(OWNER, "shop", Map.of());
         verify(handoffs, never()).toLogin(any(), any());
     }
@@ -177,12 +182,12 @@ class HandoffConnectionsStartTest {
         Relogin needsCode = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "shop.example", LoginStep.HUMAN, null,
             new LoginTab("LOGIN", "shop.example", () -> {
             }));
-        when(relogin.attempt(7L, "TAB9", 11L, false)).thenReturn(needsCode);
+        when(relogin.attempt(browser(7L), "TAB9", 11L, false)).thenReturn(needsCode);
 
         assertThat(connections.start(OWNER, 40L, id).result()).isEqualTo(ConnectionStartView.LOGIN);
 
         verify(handoffs).toLogin(action, "TAB9");
-        verify(logins).adopt(id, 7L, needsCode);
+        verify(logins).adopt(id, browser(7L), needsCode);
         verify(service, times(1)).register(OWNER, "shop", Map.of());
     }
 
@@ -196,12 +201,12 @@ class HandoffConnectionsStartTest {
         Relogin needsCode = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "shop.example", LoginStep.CODE, null,
             new LoginTab("LOGIN", "shop.example", () -> {
             }));
-        when(relogin.attempt(7L, "TAB9", 11L, false)).thenReturn(needsCode);
+        when(relogin.attempt(browser(7L), "TAB9", 11L, false)).thenReturn(needsCode);
         when(handoffs.toLogin(action, "TAB9")).thenThrow(new IllegalStateException("lock timeout"));
 
         assertThatThrownBy(() -> connections.start(OWNER, 40L, id)).isInstanceOf(IllegalStateException.class);
 
-        verify(relogin).discard(7L, needsCode);
+        verify(relogin).discard(browser(7L), needsCode);
         verify(logins, never()).adopt(any(), any(), any());
     }
 
@@ -215,7 +220,7 @@ class HandoffConnectionsStartTest {
 
         assertThat(connections.start(OWNER, 40L, id).result()).isEqualTo(ConnectionStartView.LOGIN);
 
-        verify(relogin).attempt(7L, "TAB9", 11L, false);
+        verify(relogin).attempt(browser(7L), "TAB9", 11L, false);
         verify(handoffs).toLogin(action, "TAB9");
         verify(service, times(1)).register(OWNER, "shop", Map.of());
     }

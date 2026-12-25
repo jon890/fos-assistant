@@ -14,13 +14,19 @@ import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.attachment.infra.ChatAttachmentRepository;
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.domain.PendingMessages;
+import com.bifos.assistant.chat.conversation.domain.PlanEdit;
+import com.bifos.assistant.chat.conversation.domain.SentParts;
+import com.bifos.assistant.chat.conversation.domain.type.TextSource;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.delivery.application.dto.AutoTurnResult;
 import com.bifos.assistant.chat.delivery.domain.ResultDelivery;
 import com.bifos.assistant.chat.delivery.domain.type.DeliveryStatus;
 import com.bifos.assistant.chat.delivery.infra.ResultDeliveryRepository;
+import com.bifos.assistant.chat.nextturn.application.PendingMessageService;
 import com.bifos.assistant.chat.nextturn.application.dto.DelegationFinished;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
@@ -50,6 +56,7 @@ import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -86,6 +93,9 @@ class NextStepHabitTurnTest {
 
     @Autowired
     ChatService chat;
+
+    @Autowired
+    PendingMessageService pending;
 
     @Autowired
     TurnCancellation turns;
@@ -383,8 +393,8 @@ class NextStepHabitTurnTest {
 
 
     @Test
-    @DisplayName("이어 간 예약 작업이 맡긴 일의 결과를 전하는 답은 보기만 하고, 사용자가 단추로 다시 전하면 기준을 받지 않는다")
-    void delegationResultKeepsViewOnlyUntilUserRetries() {
+    @DisplayName("이어 간 예약 작업이 맡긴 일의 결과를 전하는 답은 보기만 하고, 사용자가 단추로 다시 전해도 같다")
+    void delegationResultKeepsViewOnlyWhenUserRetries() {
         stub().willReturn(result("run", "completed", "로그인해 주세요"));
         AgentExecution continued = executions.findById(continueAfterLogin(scheduledTurn())).orElseThrow();
         stub().reset();
@@ -400,7 +410,125 @@ class NextStepHabitTurnTest {
         deliverTwice(executions.save(child));
 
         assertThat(stub().received()).extracting(command -> command.instructions().contains(UnattendedInstructions.SECTION))
-            .as("첫 전달과 다시 전달").containsExactly(true, false);
+            .as("첫 전달과 다시 전달").containsExactly(true, true);
+        assertThat(latest().viewOnly()).as("다시 전한 실행 줄에 적힌 값").isTrue();
+    }
+
+
+    @Test
+    @DisplayName("예약 지시를 사용자가 다시 시도한 답은 바깥 서비스를 보기만 하고, 사람이 보낸 질문을 다시 시도한 답은 기준을 받지 않는다")
+    void retriedScheduleIsViewOnly() {
+        stub().willReturn(result("run", "failed", null));
+        assertThatThrownBy(this::scheduledTurn).isInstanceOf(ApiException.class);
+        retry();
+        assertViewOnly(true);
+
+        stub().willReturn(result("run", "failed", null));
+        assertThatThrownBy(() -> chat.send(dad, conversation.id(), "주문을 확인해 줘", "dad")).isInstanceOf(ApiException.class);
+        retry();
+        assertViewOnly(false);
+    }
+
+
+    @Test
+    @DisplayName("실행을 만들기 전에 끊긴 예약 지시도 다시 시도하면 보기만 하고, 같은 때에 끊긴 사람의 질문은 기준을 받지 않는다")
+    void retryBeforeAnyExecutionTellsScheduleFromPerson() {
+        messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "메모를 정리해 줘", Instant.now())
+            .withSentParts(SentParts.ofSchedule("메모를 정리해 줘", Instant.now())));
+        retry();
+        assertViewOnly(true);
+
+        messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "메모를 정리해 줘", Instant.now()));
+        retry();
+        assertViewOnly(false);
+    }
+
+
+    @Test
+    @DisplayName("예약 작업이 띄운 카드를 그만둔 뒤의 마무리 답은 바깥 서비스를 보기만 하고, 사람 대화의 카드였으면 기준을 받지 않는다")
+    void stopReplyKeepsViewOnly() {
+        stub().willReturn(result("run", "completed", "로그인해 주세요"));
+
+        stopReply(scheduledTurn());
+        assertViewOnly(true);
+
+        stopReply(chat.send(dad, conversation.id(), "주문을 확인해 줘", "dad").executionId());
+        assertViewOnly(false);
+    }
+
+
+    @Test
+    @DisplayName("예약 작업이 띄운 카드의 \"다 했어요\" 로 이어 간 답은 보기만 하고 다시 시도해도 같으며, 사람 대화의 카드였으면 둘 다 기준을 받지 않는다")
+    void cardTextKeepsViewOnly() {
+        stub().willReturn(result("run", "completed", "그림 글자를 넣어 주세요"));
+        Long scheduled = scheduledTurn();
+        Long human = chat.send(dad, conversation.id(), "주문을 확인해 줘", "dad").executionId();
+
+        cardDone(scheduled);
+        assertViewOnly(true);
+        retry();
+        assertViewOnly(true);
+
+        cardDone(human);
+        assertViewOnly(false);
+        retry();
+        assertViewOnly(false);
+    }
+
+
+    @Test
+    @DisplayName("카드 글이 어느 실행의 것인지 모르거나, 화면이 다른 사람이나 다른 대화의 실행 번호를 보내면 보기만 한다")
+    void unverifiedCardTextIsViewOnly() {
+        AppUser stranger = users.save(AppUser.of("mom@example.com", "mom", 1L, UserRole.MEMBER));
+        Conversation elsewhere = conversations.save(Conversation.startedForRoom(dad.id(), "다른 대화", chief.id(), Instant.now()));
+        Long others = executions.save(execution(chief).userId(stranger.id()).viewOnly(false).build()).id();
+        Long moved = executions.save(execution(chief).conversationId(elsewhere.id()).viewOnly(false).build()).id();
+
+        for (Long origin : Arrays.asList(null, others, moved)) {
+            cardDone(origin);
+            assertViewOnly(true);
+        }
+    }
+
+
+    @Test
+    @DisplayName("여러 글이 합쳐지면 사람이 쓴 글이나 사람 대화의 카드가 함께 있어도, 예약 작업의 카드가 하나라도 있으면 보기만 한다")
+    void mergedTextsAreViewOnlyWhenAnyIs() {
+        stub().willReturn(result("run", "completed", "그림 글자를 넣어 주세요"));
+        Long scheduled = scheduledTurn();
+        Long human = chat.send(dad, conversation.id(), "주문을 확인해 줘", "dad").executionId();
+
+        merged(human, scheduled);
+        assertViewOnly(true);
+
+        merged(human, human);
+        assertViewOnly(false);
+    }
+
+
+    /** 답이 도는 동안 사람이 쓴 글과 카드 글 둘을 쌓아, 그 답이 끝난 뒤 한 번에 보낸다. */
+    private void merged(Long first, Long second) {
+        PendingMessages queue = PendingMessages.EMPTY.append("영수증도 보여 줘", Instant.now())
+            .append("다 했어요", Instant.now(), null, null, PlanEdit.NONE, TextSource.CARD, first, false)
+            .append("이것도 다 했어요", Instant.now(), null, null, PlanEdit.NONE, TextSource.CARD, second, false);
+        stub().willReturn(result("run", "failed", null));
+        messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), queue.questionText(), Instant.now()).withSentParts(queue.questionParts()));
+        retry();
+    }
+
+
+    /** 카드 글을 바로 보낸다. 다시 시도할 수 있게 그 답은 실패로 끝낸다. */
+    private void cardDone(Long originExecutionId) {
+        stub().willReturn(result("run", "failed", null));
+        assertThatThrownBy(() -> chat.stream(dad, conversation.id(), "다 했어요", null, List.of(), null, null, PlanEdit.NONE, TextSource.CARD,
+            originExecutionId, event -> {
+            })).isInstanceOf(ApiException.class);
+    }
+
+
+    private void stopReply(Long originExecutionId) {
+        assertThat(chat.runStopReply(dad, conversation.id(), null, "[가게] 그만할게요", originExecutionId, event -> {
+        })).as("마무리 답을 돌렸는지").isTrue();
     }
 
 
@@ -447,7 +575,7 @@ class NextStepHabitTurnTest {
     /** 질문을 올려 따로 돈 일의 결과를 실패로 끝내고 한 번 다시 전한다. 기억을 읽기만 하는 답이 된다. */
     private void promotedTwice(boolean fromUnattendedWork) {
         testResults.offer(conversation.id(),
-            new AutoTurnResult(UUID.randomUUID().toString(), null, "질문 답에 맞춰 조사했다", null, false, null, true, fromUnattendedWork, false));
+            new AutoTurnResult(UUID.randomUUID().toString(), null, "질문 답에 맞춰 조사했다", null, false, null, true, fromUnattendedWork, false, false));
         deliverTwice(delegated(root, fromUnattendedWork));
     }
 

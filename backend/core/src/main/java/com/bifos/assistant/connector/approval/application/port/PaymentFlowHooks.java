@@ -90,13 +90,13 @@ public interface PaymentFlowHooks {
 
 
     /**
-     * 열린 결제 넘기기 가운데 만료된 인증 화면 대신 결제 단추를 다시 눌러 새로 띄운 것이다. 넘겨받은 화면이 새로 띄운 까닭을 보일 때 읽는다(스펙 DECISION25).
-     * 다시 연 주문서는 넘기기의 {@code note} 가 알리므로 넣지 않는다. 잠그지 않고 읽는다.
+     * 열린 결제 넘기기 가운데 만료된 인증 화면 대신 결제 단추를 다시 눌러 새로 띄운 것과 다시 연 주문서다. 넘겨받은 화면이 새로 띄운 까닭을 보일 때 읽는다(스펙 DECISION25).
+     * 넘기기의 {@code note} 는 확인 안내나 닫은 결제의 글이 쓸 수 있어 따로 알린다. 잠그지 않고 읽는다.
      *
      * @param handoffs 결제 묶음에 든 열린 넘기기 줄
      * @return 새로 띄운 넘기기의 줄 번호
      */
-    Set<Long> reopenedAuthentications(Collection<ConnectorAction> handoffs);
+    Set<Long> reopenedPayments(Collection<ConnectorAction> handoffs);
 
 
     /**

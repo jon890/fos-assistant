@@ -12,6 +12,7 @@ import type { ServiceMark } from "@/lib/service-marks";
 import { BRAND_BUTTON } from "./login-card-parts";
 import { FIELD_LABEL, FieldInput } from "./login-fields";
 import { submitLabel } from "./login-form";
+import { ProviderAddress } from "./login-provider-parts";
 import { isOneTimeOnly, StepHead, stepQuestion } from "./login-steps";
 import { ServiceIcon } from "./service-icon";
 import type { useLoginCard } from "./use-login-card";
@@ -94,10 +95,14 @@ export function LoginSheet({
         }}
       >
         {notice ? (
-          <p role="alert" className="text-sm font-semibold text-destructive">
+          <p
+            role="alert"
+            className="text-sm font-semibold break-words text-destructive"
+          >
             {notice}
           </p>
         ) : null}
+        <ProviderAddress provider={login.state?.provider ?? null} />
         {fields.map((field) => (
           <div key={field} className="space-y-1.5">
             <StepHead

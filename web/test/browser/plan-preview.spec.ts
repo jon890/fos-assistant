@@ -455,7 +455,7 @@ test("화면을 열어 둔 채 기한이 오면 새로 고치지 않아도 접�
     page,
     `곧 접힐 계획 ${Date.now()}`,
   );
-  // 실제 시간을 기다리지 않고 시계를 넘긴다(rule-60).
+  // 실제 시간을 기다리지 않고 시계를 넘긴다(rule-59).
   const now = Date.now();
   await page.clock.install({ time: now });
   await routeTasks(page, conversationId, () => [
@@ -503,26 +503,6 @@ test("계획이 붙은 답이 아직 흐르는 동안에는 진행하기와 고�
   await expect(plan.getByTestId("plan-card-state")).toHaveText("시작 전");
   await expect(plan.getByRole("button", { name: "진행하기" })).toBeDisabled();
   await expect(plan.getByRole("button", { name: "고칠게요" })).toBeDisabled();
-});
-
-test("로그인 확인 중인 계획에는 시작 단추 없이 고칠게요와 그만두기가 있다 @both", async ({
-  page,
-}) => {
-  const { conversationId, executionId } = await createConversation(
-    page,
-    `시작 중 계획 ${Date.now()}`,
-  );
-  await routeTasks(page, conversationId, () => [
-    planCard(executionId, { state: "STARTING", questions: [] }),
-  ]);
-  await page.goto(`/chat/${conversationId}`);
-  const plan = planOf(page);
-  await expect(plan.getByTestId("plan-card-state")).toHaveText("시작 중");
-  await expect(plan.getByRole("button", { name: "고칠게요" })).toBeEnabled();
-  await expect(plan.getByRole("button", { name: "그만두기" })).toBeEnabled();
-  await expect(
-    plan.getByRole("button", { name: /시작|진행하기|조건 보내기/ }),
-  ).toHaveCount(0);
 });
 
 test("이어 쓸 수 없는 대화의 계획 카드는 기한이 지나도 단계만 읽기 전용으로 보인다", async ({

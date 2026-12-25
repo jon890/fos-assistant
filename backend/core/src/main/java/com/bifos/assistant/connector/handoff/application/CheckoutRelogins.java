@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.BrowserRelogin;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
@@ -44,6 +46,7 @@ public class CheckoutRelogins {
     private final ConnectorApprovalResume resumes;
     private final BackgroundTasks tasks;
     private final ConnectorApprovalBrowser approvalBrowser;
+    private final CardBrowserKeys keys;
 
 
     /**
@@ -61,11 +64,25 @@ public class CheckoutRelogins {
                 // 승인 실행의 차례 밖에서 멈췄다(이어 가기 도구가 부른 일의 차례로 돈 길). 승인 열쇠로 줄에 서서 차례를 받은 뒤 그 차례 안에서 다시 로그인하고
                 // 이어 간다. 줄에서 기다리는 동안 그 로그인 카드는 사람 차지가 아니라 자기 카드에 막히지 않는다. 너무 오래 기다리면 카드로 넘긴다
                 approvalBrowser.inTurn(event.userId(), key, () -> approvalBrowser.continueInTurn(event.userId(), key, name, work),
-                    () -> fallback(tracked, event.redeliver()));
+                    () -> fallbackLater(tracked, event.redeliver()));
             }
         } catch (RuntimeException ex) {
             log.warn("checkout relogin start failed kind={}", ex.getClass().getSimpleName());
-            fallback(tracked, event.redeliver());
+            fallbackLater(tracked, event.redeliver());
+        }
+    }
+
+
+    /**
+     * 시작하지 못한 다시 로그인을 새 스레드에서 카드로 넘긴다. {@link #onStopped} 는 커밋 뒤 단계에서 돌아 끝난 트랜잭션이 아직 묶여 있고, 그 안에서 저장하면
+     * 알림이 남지 않는다. 던지지 않는다.
+     */
+    private void fallbackLater(Tracked tracked, boolean redeliver) {
+        try {
+            tasks.start("checkout-relogin-fallback-" + tracked.key, () -> fallback(tracked, redeliver));
+        } catch (RuntimeException | Error ex) {
+            log.warn("checkout relogin fallback start failed kind={}", ex.getClass().getSimpleName());
+            tracked.release();
         }
     }
 
@@ -87,17 +104,19 @@ public class CheckoutRelogins {
             return;
         }
         ConnectorAction action = found.get();
-        if (!possible(action)) {
+        Optional<BrowserKey> browser = browserFor(action);
+        if (browser.isEmpty()) {
             // 쓸 수 있는 저장한 로그인이 없다. 미룬 알림과 사건을 바로 낸다
             announce(tracked, action, redeliver);
             return;
         }
+        BrowserKey browserKey = browser.get();
         Relogin result = Relogin.skipped("");
         try {
             // 승인 API 가 커밋된 뒤 실행 밖에서 돈다. 판단 실행은 그 실행의 자식으로 세지 않는다
-            result = relogin.attempt(action.userId(), action.handoff().tab(), action.originExecutionId(), false);
+            result = relogin.attempt(browserKey, action.handoff().tab(), action.originExecutionId(), false);
         } finally {
-            settle(tracked, action, result, redeliver);
+            settle(tracked, action, browserKey, result, redeliver);
         }
     }
 
@@ -106,14 +125,14 @@ public class CheckoutRelogins {
      * 결과 표대로 이어 가거나 카드에 넘긴다. 그사이 기다림이 끝났거나 넘기기가 닫혔으면 남은 로그인 탭만 닫는다. 이어 가는 실행이 끝날 때까지 카드는
      * {@code relogging} 안내를 보인다.
      */
-    private void settle(Tracked tracked, ConnectorAction action, Relogin result, boolean redeliver) {
+    private void settle(Tracked tracked, ConnectorAction action, BrowserKey browserKey, Relogin result, boolean redeliver) {
         UUID key = action.publicId();
         boolean handed = false;
         try {
             Optional<ConnectorAction> current = waiting(key);
             if (current.isEmpty()) {
                 handed = true;
-                relogin.discard(action.userId(), result);
+                relogin.discard(browserKey, result);
                 endedMeanwhile(key, redeliver);
                 return;
             }
@@ -137,14 +156,14 @@ public class CheckoutRelogins {
                 return;
             }
             handed = true;
-            logins.adopt(key, action.userId(), result);
+            logins.adopt(key, browserKey, result);
             alerts.blocked(action.userId(), result);
             announce(tracked, current.get(), redeliver);
         } catch (RuntimeException ex) {
             log.warn("checkout relogin settle failed kind={}", ex.getClass().getSimpleName());
             if (!handed) {
                 // 카드에 넘기지 못한 로그인 탭과 로그인 잠금을 남기지 않는다
-                relogin.discard(action.userId(), result);
+                relogin.discard(browserKey, result);
             }
             fallback(tracked, redeliver);
         } finally {
@@ -192,12 +211,13 @@ public class CheckoutRelogins {
     }
 
 
-    private boolean possible(ConnectorAction action) {
+    /** 다시 로그인을 해 볼 카드면 그 일의 브라우저다. 정리 경로가 DB 를 다시 읽지 않게 시작하기 전에 한 번만 구한다. 확인하지 못하면 비어 있어 미룬 알림을 바로 낸다. */
+    private Optional<BrowserKey> browserFor(ConnectorAction action) {
         try {
-            return relogin.possible(action.userId());
+            return relogin.possible(action.userId()) ? Optional.of(keys.of(action)) : Optional.empty();
         } catch (RuntimeException ex) {
             log.warn("checkout relogin check failed kind={}", ex.getClass().getSimpleName());
-            return false;
+            return Optional.empty();
         }
     }
 

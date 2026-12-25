@@ -83,6 +83,8 @@ export function createFakeHermesState(
     reasoningEffort?: string;
   } = {};
   const holdNextRun = false;
+  /** 이 글로 시작하는 실행만 붙잡는다. 비어 있으면 다음에 오는 실행을 붙잡는다. */
+  let holdNextRunInput: string | undefined;
   /** 이 글로 시작하는 실행은 시나리오가 풀 때까지 도는 상태로 둔다. */
   let batchRunPrefix: string | undefined;
   /** 지연 중인 실행의 번호와 그 profile 이다. 완료나 중지로 빠진다. */
@@ -171,6 +173,7 @@ export function createFakeHermesState(
       reasoningEffort?: string;
     },
     holdNextRun,
+    holdNextRunInput: holdNextRunInput as string | undefined,
     batchRunPrefix: batchRunPrefix as string | undefined,
     batchRuns,
     maxTotalConcurrency,
@@ -291,7 +294,7 @@ export type FakeConnectorField = {
  * 대역이 흉내 내는 플러그인 선언이다. 칸, 확인 도구, 서버 이름, 도구 이름, MCP 서버 방식만 본다.
  *
  * <p>`transport` 는 실제 대시보드 카탈로그처럼 늘 낸다. 로컬은 `stdio`, 원격은 `http` 다. 이 칸이 없으면 Control Plane 은 옛
- * 대시보드로 보고 보관 파일로 설치하므로 실제와 다른 길을 탄다(rule-64).
+ * 대시보드로 보고 보관 파일로 설치하므로 실제와 다른 길을 탄다(rule-63).
  */
 export type FakeConnector = {
   id: string;

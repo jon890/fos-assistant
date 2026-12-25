@@ -1,5 +1,6 @@
+import { NextResponse } from "next/server";
 import { errorResponse } from "@/lib/api-response";
-import { appearanceSaved } from "@/lib/appearance-cookie";
+import { withAppearanceCookie } from "@/lib/appearance-cookie";
 import { readJsonBody } from "@/lib/json-body";
 import { TRANSPARENCY_COOKIE } from "@/themes/appearance";
 
@@ -14,5 +15,9 @@ export async function PUT(request: Request) {
       "요청 내용이 올바르지 않아요.",
       400,
     );
-  return appearanceSaved(TRANSPARENCY_COOKIE, reduced ? "reduced" : "normal");
+  return withAppearanceCookie(
+    new NextResponse(null, { status: 204 }),
+    TRANSPARENCY_COOKIE,
+    reduced ? "reduced" : "normal",
+  );
 }

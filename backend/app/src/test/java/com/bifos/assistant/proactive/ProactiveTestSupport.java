@@ -146,7 +146,7 @@ abstract class ProactiveTestSupport {
     Long wake(CurrentUser user, Agent agent, String output) throws InterruptedException {
         stub().willAnswer(command -> answer(output));
         AtomicReference<Long> started = new AtomicReference<>();
-        checkService.startScheduled(user, agent.code(), saved -> started.set(saved.id()));
+        checkService.startScheduled(user, agent.code(), false, saved -> started.set(saved.id()));
         backgroundTasks.awaitIdle(IDLE_LIMIT);
         return started.get();
     }
@@ -171,7 +171,7 @@ abstract class ProactiveTestSupport {
         return block("{\"version\":3,\"outcome\":\"FINDINGS\",\"findings\":[{"
             + "\"area\":\"position\",\"topicKey\":\"" + FINDING_KEY + "\",\"title\":\"예시 회사 지원 마감 하루 전\","
             + "\"sourceUrl\":\"https://example.com/position/example-deadline\",\"checkedAt\":\"" + now + "\","
-            + "\"freshness\":\"CURRENT\",\"whyItMatters\":\"합성 fixture 의 발견이다\","
+            + "\"whyItMatters\":\"합성 fixture 의 발견이다\","
             + "\"facts\":[\"합성 사실\"],\"next\":{\"type\":\"QUESTION\",\"text\":\"살펴볼까요\"}}],"
             + "\"problemCandidates\":[{\"problemKey\":\"" + CANDIDATE_KEY + "\","
             + "\"problem\":\"관심 포지션의 지원 마감이 내일인데 공고 요건을 아직 정리하지 않았다\","

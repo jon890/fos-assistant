@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
 import com.bifos.assistant.connector.action.application.HandoffOpenings;
 import com.bifos.assistant.connector.action.application.ConnectorActionDetails;
@@ -17,8 +18,10 @@ import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
 import com.bifos.assistant.connector.action.infra.ConnectorActionExecutionRepository;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.approval.application.port.PaymentFlowHooks;
+import com.bifos.assistant.connector.approval.application.port.PurchaseSubmissionTurn;
+import com.bifos.assistant.connector.approval.domain.AnotherPurchaseSubmitting;
 import com.bifos.assistant.connector.connection.application.ConnectorManifests;
-import com.bifos.assistant.connector.connection.application.LastPurchaseCard;
+import com.bifos.assistant.connector.secret.application.LastPurchaseCard;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.HermesToolName;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
@@ -92,13 +95,22 @@ public class PurchasePaymentExecutions {
     private final HandoffOpenings openings;
     /** 결제 묶음 전이다. {@code connector.payment} 가 이 클래스를 쓰므로 늦게 꺼낸다(설계 DECISION37). */
     private final ObjectProvider<PaymentFlowHooks> paymentFlows;
+    private final CardBrowserKeys browserKeys;
+    private final PurchaseSubmissionTurn submissions;
 
 
-    /** 사용자와 카드 행을 잠근 승인 트랜잭션에서만 부른다. */
+    /**
+     * 사용자와 카드 행을 잠근 승인 트랜잭션에서만 부른다.
+     *
+     * @throws AnotherPurchaseSubmitting 같은 사용자의 다른 구매가 제출 중이면. 승인은 적히지 않는다
+     */
     @Transactional(propagation = Propagation.MANDATORY)
     public ConnectorAction approved(ConnectorBinding binding, AgentExecution origin, String tool, Long productOfferId, Instant expiresAt,
         PurchasePaymentEvidence approved) {
         financial.requireOpen();
+        if (!submissions.free(origin.userId(), null)) {
+            throw new AnotherPurchaseSubmitting();
+        }
         String raw = JSON.writeValueAsString(approved);
         Instant now = clock.instant();
         var action = action(binding, origin, tool, productOfferId, expiresAt, digest.of("args_json", "{}"), now);
@@ -146,14 +158,19 @@ public class PurchasePaymentExecutions {
     }
 
 
-    /** 준비가 막히면 실행 권한 없이 사람이 이어 할 화면만 기록한다. */
+    /**
+     * 준비가 막히면 실행 권한 없이 사람이 이어 할 화면만 기록한다.
+     *
+     * @param loginSite 로그인에서 멈췄을 때 그 판매처의 사이트. 로그인이 아니거나 모르면 null
+     */
     @Transactional(propagation = Propagation.MANDATORY)
     public ConnectorAction preparationHandoff(ConnectorBinding binding, AgentExecution origin, String tool, HandoffNeed need,
-        String tab, String explanation) {
+        String tab, String explanation, String loginSite) {
         Instant now = clock.instant();
         var action = ConnectorAction.decided(binding.connection(), binding.agent().id(), origin, HermesToolName.of(binding.mcpServer(), tool),
             tool, new ToolPolicyDecision(ActionDecision.ALLOWED, null, ToolRisk.READ, ToolApproval.NONE), true,
             Sha256.hex(UUID.randomUUID().toString()), Sha256.hex("{}"), now);
+        action.rememberLoginSite(loginSite);
         openings.open(action, ActionHandoff.open(need, tab, now), NOTICE);
         bodies.noteHandoff(action, explanation);
         return action;
@@ -241,7 +258,7 @@ public class PurchasePaymentExecutions {
         }
         var evidence = paid.evidence();
         // 먼저 돌려받은 탭 화면을 판단 한 번으로 본다. 완료로 읽히지 않을 때만 결제 내역을 한 번 읽는다(설계 「인증 뒤 주문 확인」)
-        boolean onScreen = read && screens.completed(userId, paid.originExecutionId(), paid.productOfferId(), evidence);
+        boolean onScreen = read && screens.completed(browserKeys.of(userId, paid.originExecutionId(), actionId), paid.originExecutionId(), paid.productOfferId(), evidence);
         var receipt = read && !onScreen ? readReceipt(actionId, evidence, paid.consumedAt()) : null;
         tx.executeWithoutResult(status -> {
             users.findByIdForUpdate(userId).orElseThrow(ConnectorActionDetails::notFound);

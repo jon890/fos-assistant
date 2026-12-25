@@ -10,7 +10,7 @@ import java.util.UUID;
  * 신호」). 넘기기 줄은 {@code connector} 가 갖고 {@code mcp} 가 그보다 아래라 이 인터페이스를 두고 {@code connector} 가 구현한다.
  */
 public interface BrowserLoginRequests {
-    /** 카드를 띄웠거나, 같은 실행이 같은 탭으로, 또는 같은 대화가 같은 사이트로 띄운 카드가 아직 열려 있다. */
+    /** 카드를 띄웠거나(같은 사이트의 앞 카드를 새 카드로 바꾼 때도 같다), 같은 실행이 같은 탭이나 사이트로 띄운 카드가 아직 열려 있다. */
     String REQUESTED = "login_requested";
     /** 같은 실행이 같은 탭으로 띄운 카드가 이미 닫혔다. */
     String CLOSED = "closed";
@@ -36,8 +36,8 @@ public interface BrowserLoginRequests {
 
 
     /**
-     * 그 탭으로 로그인 넘기기 줄을 적고 처음 적을 때 알림 한 건을 낸다. 같은 실행과 탭이면 줄은 하나이고, 같은 대화에 같은 사이트의 열린 카드가 있으면 실행이
-     * 바뀌어도 새 줄 없이 그 카드를 가리킨다. 적기 전에 저장한 로그인으로 다시 로그인해 보고, 마치거나 탭만 새로 고쳤으면 줄을 적지 않는다.
+     * 그 탭으로 로그인 넘기기 줄을 적고 처음 적을 때 알림 한 건을 낸다. 같은 실행과 탭이면 줄은 하나이고, 그 사용자의 같은 사이트 카드가 열려
+     * 있으면 대화나 실행이 달라도 새 카드로 바꾼다. 적기 전에 저장한 로그인으로 다시 로그인해 보고, 마치거나 탭만 새로 고쳤으면 줄을 적지 않는다.
      *
      * <p>{@code guide} 는 비서가 사람에게 무엇을 하면 되는지 쓴 원문이다. 구현이 잘라 넘겨받은 화면의 한 줄로 둔다(docs/features/browser/handoff-screen/
      * design.md 의 「서버의 비서 글(3번)」). 카드 제목과 알림은 바꾸지 않는다. 없으면 null 이다.
@@ -47,8 +47,12 @@ public interface BrowserLoginRequests {
     LoginCardResult requestLogin(CurrentUser user, Long originExecutionId, String tabId, String guide);
 
 
-    /** 이미 화면에서 로그인이 필요하다고 판단한 호출임을 재로그인 판단까지 전달한다. */
-    default LoginCardResult requestLogin(CurrentUser user, Long originExecutionId, String tabId, String guide, boolean loginRequested) {
+    /**
+     * 이미 화면에서 로그인이 필요하다고 판단한 호출임을 재로그인 판단까지 전달한다.
+     *
+     * @param siteBlocked 부르는 쪽의 판단이 사이트가 로그인을 막은 화면이라고 보았는가. 참이면 카드에 남겨 만료된 뒤 다시 열지 않는다
+     */
+    default LoginCardResult requestLogin(CurrentUser user, Long originExecutionId, String tabId, String guide, boolean loginRequested, boolean siteBlocked) {
         return requestLogin(user, originExecutionId, tabId, guide);
     }
 
@@ -59,10 +63,11 @@ public interface BrowserLoginRequests {
      * 사이트면 줄은 하나다. 비서 글은 {@link #requestLogin} 과 같게 둔다.
      *
      * @param site 비서가 준 주소의 등록 도메인
+     * @param siteBlocked 부르는 쪽의 판단이 사이트가 로그인을 막은 화면이라고 보았는가. 참이면 카드에 남겨 만료된 뒤 다시 열지 않는다
      * @return 상태는 {@link #REQUESTED}, {@link #CLOSED}, {@link #NO_CONVERSATION}, {@link #RELOGGED}, {@link #REFRESHED}, {@link #NOT_LOGIN},
      * {@link #SITE_CHANGE_PENDING} 가운데 하나다
      */
-    LoginCardResult requestLoginAt(CurrentUser user, Long originExecutionId, String tabId, String site, String guide);
+    LoginCardResult requestLoginAt(CurrentUser user, Long originExecutionId, String tabId, String site, String guide, boolean siteBlocked);
 
 
     /** {@link #reloginOnly} 가 저장한 로그인으로 끝내지 못했다. 줄과 카드는 없고 남은 로그인 탭은 닫았다. */

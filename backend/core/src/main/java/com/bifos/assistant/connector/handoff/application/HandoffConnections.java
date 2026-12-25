@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.BrowserRelogin;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
@@ -8,18 +10,21 @@ import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.connection.application.ConnectionReadyFollowUps;
+import com.bifos.assistant.connector.connection.application.ConnectionSecretCopies;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorLoginRequired;
 import com.bifos.assistant.connector.connection.application.port.ConnectionOAuth;
 import com.bifos.assistant.connector.connection.domain.ConnectionValuesStored;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
+import com.bifos.assistant.connector.connection.domain.ConnectorToolPolicies;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.connector.handoff.application.dto.ConnectionCardView;
 import com.bifos.assistant.connector.handoff.application.dto.ConnectionStartView;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorUseCase;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -50,12 +55,15 @@ public class HandoffConnections {
     private final ConnectorCatalogCache catalog;
     private final ConnectionOAuth oauth;
     private final ConnectorConnectionRepository connections;
+    private final ConnectionSecretCopies secretCopies;
     private final ConnectorConnectionService connectionService;
     private final ConnectorHandoffs handoffs;
     private final ConnectionReadyFollowUps readyFollowUps;
     private final BrowserRelogin relogin;
     private final BrowserLogins logins;
     private final SavedLoginAlerts alerts;
+    private final CardBrowserKeys keys;
+    private final HandoffLoginTurns loginTurns;
     /** 사용자와 플러그인마다 마지막으로 값을 저장한 시각이다. 사용자 수와 플러그인 수의 곱을 넘지 않는다. */
     private final Map<String, Instant> lastStored = new ConcurrentHashMap<>();
 
@@ -70,14 +78,16 @@ public class HandoffConnections {
         boolean saved = connection.filter(found -> savedSince(found, action.handoff().at())).isPresent();
         Optional<ConnectorManifest> found = manifest(connectorId);
         if (found.isEmpty()) {
-            return new ConnectionCardView(connectorId, connectorId, status, saved, false, null, List.of());
+            return new ConnectionCardView(connectorId, connectorId, status, saved, false, null, List.of(), List.of(), null, false);
         }
         ConnectorManifest manifest = found.get();
         ConnectionCardView.OAuth button = manifest.oauth() == null ? null
             : new ConnectionCardView.OAuth(manifest.oauth().provider(), oauth.ready(manifest), manifest.oauth().fields());
         return new ConnectionCardView(
             connectorId, manifest.title(), status, saved, true, button,
-            manifest.fields().stream().map(ConnectionCardView.Field::from).toList());
+            manifest.fields().stream().map(ConnectionCardView.Field::from).toList(),
+            manifest.useCases().stream().map(ConnectorUseCase::title).limit(ConnectionCardView.MAX_EXAMPLES).toList(),
+            ConnectorToolPolicies.actionSummary(manifest), secretCopies.copied(user, connectorId));
     }
 
 
@@ -100,7 +110,9 @@ public class HandoffConnections {
             login = stopped;
         }
         // 사용자가 누른 단추라 실행 밖이다. 판단 실행은 그 카드를 낸 실행의 자식으로 세지 않는다
-        Relogin result = relogin.attempt(user.id(), login.tab(), action.originExecutionId(), false);
+        // 남은 로그인 탭을 정리할 때 DB 를 다시 읽지 않게 시작하기 전에 한 번만 구한다
+        BrowserKey browserKey = keys.of(action);
+        Relogin result = relogin.attempt(browserKey, login.tab(), action.originExecutionId(), false);
         if (result.done()) {
             try {
                 return register(user, connectorId);
@@ -117,14 +129,15 @@ public class HandoffConnections {
             switched = handoffs.toLogin(action, login.tab());
         } catch (RuntimeException ex) {
             // 카드가 이어받지 못한 로그인 탭과 로그인 잠금을 남기지 않는다
-            relogin.discard(user.id(), result);
+            relogin.discard(browserKey, result);
             throw ex;
         }
         if (!switched) {
-            relogin.discard(user.id(), result);
+            relogin.discard(browserKey, result);
             return new ConnectionStartView(ConnectionStartView.LOGIN);
         }
-        logins.adopt(action.publicId(), user.id(), result);
+        loginTurns.noteSite(action, login.tab());
+        logins.adopt(action.publicId(), browserKey, result);
         return new ConnectionStartView(ConnectionStartView.LOGIN);
     }
 

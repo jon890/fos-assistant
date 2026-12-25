@@ -52,7 +52,7 @@ import org.springframework.stereotype.Service;
  * (docs/features/agent/multi-task-card/design.md 의 「맡기는 도구」, spec.md 의 DECISION32).
  *
  * <p>무엇을 몇 개로 나누고 무엇이 앞인지는 비서가 정한다. 여기서는 그 목록이 저장할 수 있는 모양인지만 본다. 하나라도 어기면 아무것도 저장하지 않고
- * 고칠 방법을 담은 글로 거절한다. 다른 사용자나 다른 대화의 번호는 없는 번호와 같은 거절이다(rule-49). 한도로 거절하지 않고 저장한 뒤 차례를
+ * 고칠 방법을 담은 글로 거절한다. 다른 사용자나 다른 대화의 번호는 없는 번호와 같은 거절이다(rule-47). 한도로 거절하지 않고 저장한 뒤 차례를
  * 기다린다(스펙 DECISION23).
  */
 @Service
@@ -110,7 +110,7 @@ public class WorkDelegations {
      * 자리에서 다시 하고, 그 뒤에 이어지는 줄도 함께 다시 한다(스펙 DECISION32). 일 이름 {@code title} 은 새 일에만 적고, 더한 줄은 그 일의 이름을 잇는다.
      *
      * @param createKey 이 요청의 키. 같은 요청이 다시 오면 먼저 저장한 일을 돌려준다
-     * @param handovers 에이전트 코드마다 지시 앞에 붙일 서버 안내(사용자 원문 파일). 길이 상한은 모델이 쓴 지시로만 재고, 안내는 잰 뒤에 붙인다
+     * @param handovers 에이전트 코드마다 지시 앞에 붙일 서버 안내(사용자 원문 파일). 길이 상한은 모델이 쓴 지시로만 재고, 안내는 잰 뒤에 붙인다. 다시 시도할 때도 보내도록 지시와 함께 저장한다
      */
     public WorkCreated create(
         CurrentUser user, AgentExecution origin, String createKey, List<WorkStep> written, Long workId, String title, Map<String, String> handovers) {

@@ -14,7 +14,10 @@ import {
   DeadlineExceeded,
   trimStartup,
 } from "../service/operations.ts";
+import type { Operation } from "../service/protocol.ts";
+import { ScreenFailure } from "../service/sites.ts";
 import { BrowserWindows, WindowOrder } from "../service/windows.ts";
+import { idleOpenings } from "./idle-openings.ts";
 
 test("원격 화면의 탭 목록은 브라우저에 붙지 못한 동안 재연결을 기다리지 않고 시간 초과를 돌려준다", async (t) => {
   const directory = mkdtempSync(join(tmpdir(), "fos-disconnected-"));
@@ -67,6 +70,7 @@ test("맞추기는 보호 창과 현재 창을 두고 일 끝 정리는 첫 창�
   }));
   const state = {
     order: { order: pages.map((p) => p.id) },
+    openings: idleOpenings,
     exclusive: (_signal: AbortSignal, work: () => unknown) => work(),
     snapshot: async () => ({ currentTabId: "current", tabs: pages }),
     cdp: {
@@ -114,6 +118,7 @@ test("recover는 죽은 창 번호만 정리하고, 맨 앞 창을 닫을 때만
   const state = {
     order: { order: ["first", "current"] },
     connection: { isCrashed: async (id: string) => id === "first" },
+    openings: idleOpenings,
     exclusive: (_signal: AbortSignal, work: () => unknown) => work(),
     snapshot: async () => ({ currentTabId: null, tabs: [] }),
     cdp: {
@@ -149,6 +154,7 @@ function fakeWindows(current: string | null = "parent", errorText = "") {
     order,
     crashed: new Set<string>(),
     connection: { known: () => true, isCrashed: async () => false },
+    openings: idleOpenings,
     exclusive: (_signal: AbortSignal, work: () => unknown) => work(),
     snapshot: async () => ({
       currentTabId: current,
@@ -379,12 +385,114 @@ test("카드 그림은 없는 창과 임시 탭, 플러그인이 맡는 사이�
   assert.deepEqual(calls, []);
 });
 
+/** 이동 직후처럼 목록의 주소가 비어 있다가 urls 의 차례로 보이는 탭 하나다. */
+function settling(...urls: (string | null)[]) {
+  let asked = 0;
+  let now = 0;
+  const order = new WindowOrder();
+  const state = {
+    order,
+    crashed: new Set<string>(),
+    // 사이트 판정을 지나면 처음 닿는 곳이다. 통과한 것을 여기서 끊어 알린다
+    connection: {
+      known: () => {
+        throw new ScreenFailure("tab_crashed");
+      },
+    },
+    openings: idleOpenings,
+    exclusive: (_signal: AbortSignal, work: () => unknown) => work(),
+    snapshot: async () => ({
+      currentTabId: "tab",
+      tabs: [{ id: "tab", url: "" }],
+    }),
+    hiddenPages: () => new Set(),
+    isLogin: () => false,
+    cdp: {
+      pages: async () => {
+        now += 100;
+        const url = urls[Math.min(asked++, urls.length - 1)];
+        return url === null ? [] : [{ id: "tab", url }];
+      },
+    },
+  };
+  const service = new ScreenService(
+    state as unknown as BrowserWindows,
+    () => now,
+  );
+  const inspected: string[] = [];
+  const run = (op: Operation, more: object = {}) =>
+    service.run(
+      op,
+      {
+        ownedSites: [{ host: "owned.example.org", connectorId: "shop" }],
+        excludedTabIds: [],
+        busyRootTabIds: { relay: [], login: [] },
+        tabId: "tab",
+        ...more,
+      },
+      "tool",
+      new AbortController().signal,
+      (url) => inspected.push(url),
+    );
+  return { run, inspected, asked: () => asked };
+}
+
+const PRESS = {
+  actId: "act-1",
+  documentUrl: "https://example.org/",
+  document: "doc",
+  steps: [
+    {
+      action: "click",
+      effect: "approved",
+      target: {
+        ref: "e1",
+        kind: "button",
+        label: "다음",
+        human: false,
+        state: "",
+      },
+    },
+  ],
+};
+
+test("이동 직후 목록의 주소가 비어 있으면 적힐 때까지 기다려 그 주소로 사이트를 판정한다", async () => {
+  for (const [op, more] of [
+    ["screen.read", {}],
+    ["screen.screenshot", {}],
+    ["screen.act", PRESS],
+    ["screen.frame", {}],
+  ] as const) {
+    // screen.frame 은 목록에서 탭을 찾으며 한 번 더 읽는다
+    const open = settling("", "", "https://example.org/");
+    await assert.rejects(open.run(op, more), { code: "tab_crashed" }, op);
+    assert.deepEqual(open.inspected, ["https://example.org/"], op);
+    // 기다린 끝에 적힌 주소에도 막는 규칙은 그대로다
+    for (const [url, code] of [
+      ["http://127.0.0.1/", "blocked_site"],
+      ["about:blank", "blocked_site"],
+      ["https://owned.example.org/", "owned_site"],
+    ])
+      await assert.rejects(settling("", url).run(op, more), { code }, op + url);
+  }
+});
+
+test("주소가 끝내 적히지 않으면 빈 화면처럼 blocked_site 로, 기다리는 사이 탭이 닫히면 화면이 바뀐 것으로 끝낸다", async () => {
+  for (const op of ["screen.read", "screen.frame"] as const) {
+    const empty = settling("");
+    await assert.rejects(empty.run(op), { code: "blocked_site" }, op);
+    assert.ok(empty.asked() <= 7, `${op} 가 상한 안에 끝난다`);
+    await assert.rejects(settling("", null).run(op), { code: "page_changed" });
+  }
+});
+
 test("로그인 창의 자손은 다섯 단계까지 보호하고 예전 중계 목록은 무시한다", async () => {
   const order = new WindowOrder();
   for (let depth = 0; depth < 6; depth++)
     order.parents.set(String(depth), String(depth + 1));
   const state = {
     order,
+    openings: idleOpenings,
     exclusive: (_signal: AbortSignal, work: () => unknown) => work(),
     snapshot: async () => ({
       currentTabId: "0",

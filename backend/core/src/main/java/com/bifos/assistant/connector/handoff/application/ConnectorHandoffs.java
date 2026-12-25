@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
@@ -28,6 +29,7 @@ import com.bifos.assistant.connector.approval.application.port.PaymentFlowHooks;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.handoff.application.dto.ConnectorHandoffRequest;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffView;
+import com.bifos.assistant.connector.handoff.application.dto.LoginReopen;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
@@ -103,6 +105,8 @@ public class ConnectorHandoffs {
     private final HandoffOpenings openings;
     private final HandoffLoginDisplays displays;
     private final ObjectProvider<PaymentFlowHooks> paymentFlows;
+    private final LoginReopens reopens;
+    private final CardBrowserKeys browserKeys;
     private final DelegatedSubtaskRepository subtasks;
 
 
@@ -128,9 +132,9 @@ public class ConnectorHandoffs {
         if (!action.passed() || !action.hermesTool().equals(request.hermesTool())) {
             throw ConnectorHandoffRequest.reject("통과한 같은 도구의 판정 줄이 아니다");
         }
-        if (action.originExecutionId() != null && checkGuard.isSuggestRoot(trees.treeRootIdsOf(List.of(action.originExecutionId())).get(action.originExecutionId()))) {
-            // 비서 제안 트리는 넘기기 줄을 만들지 않는다. 모델은 플러그인 결과를 보고 그 서비스를 건너뛴다(ADR-20261208 / task-suggestions)
-            log.info("비서 제안 트리의 넘기기를 적지 않았다 actionId={}", action.id());
+        if (action.originExecutionId() != null && checkGuard.refusesHandoffRoot(trees.treeRootIdsOf(List.of(action.originExecutionId())).get(action.originExecutionId()))) {
+            // 비서 제안, 하루 정리, 지켜보기 트리는 넘기기 줄을 만들지 않는다. 모델은 플러그인 결과를 보고 그 서비스를 건너뛴다(ADR-20261208 / task-suggestions)
+            log.info("사람에게 넘기지 않는 살펴보기 트리의 넘기기를 적지 않았다 actionId={}", action.id());
             return Optional.empty();
         }
         if (handoffs.record(action.id(), request.need(), request.tab(), clock.instant()) == 0) {
@@ -239,6 +243,13 @@ public class ConnectorHandoffs {
     }
 
 
+    /** 로그인 카드의 사이트를 적는다. 이미 적혀 있으면 그대로 둔다. */
+    @Transactional
+    public void noteLoginSite(ConnectorAction card, String site) {
+        handoffs.noteLoginSite(card.publicId(), card.userId(), site);
+    }
+
+
     /** 카드가 뜨게 변경 사건만 낸다. 다시 로그인이 상한을 넘겨 도는 동안 쓴다. */
     public void changed(ConnectorAction action) {
         afterCommit(action);
@@ -261,17 +272,17 @@ public class ConnectorHandoffs {
     }
 
 
-    /** 만료된 인증 화면 대신 새로 띄운 결제 넘기기의 줄 번호다. 결제 묶음은 {@code connector.payment} 가 갖고 여기서는 포트로 읽는다. */
+    /** 만료된 결제 화면 대신 새로 띄운 결제 넘기기의 줄 번호다. 결제 묶음은 {@code connector.payment} 가 갖고 여기서는 포트로 읽는다. */
     private Set<Long> reopenedPayments(List<ConnectorAction> open) {
         List<ConnectorAction> paying = open.stream().filter(action -> action.paymentRootId() != null).toList();
         PaymentFlowHooks hooks = paying.isEmpty() ? null : paymentFlows.getIfAvailable();
-        return hooks == null ? Set.of() : hooks.reopenedAuthentications(paying);
+        return hooks == null ? Set.of() : hooks.reopenedPayments(paying);
     }
 
 
     /**
-     * 닫힌 로그인 카드다. 탭이나 입력 안내는 다시 돌려주지 않는다. 탭은 이미 없을 수 있어 사이트 이름은 카드를 띄울 때 봉인한 사이트로만 정하고, 봉인한 사이트가
-     * 없으면 비운다.
+     * 닫힌 로그인 카드다. 탭이나 입력 안내는 다시 돌려주지 않는다. 탭은 이미 없을 수 있어 사이트 이름은 카드에 적힌 사이트로만 정하고, 적힌 사이트가 없으면
+     * 비운다.
      */
     @Transactional(readOnly = true)
     public List<HandoffView> closedLogins(CurrentUser user, Long conversationId, boolean includeLoginResults) {
@@ -279,20 +290,23 @@ public class ConnectorHandoffs {
         Pageable page = includeLoginResults ? PageRequest.of(0, CLOSED_LOGIN_LIMIT) : Pageable.unpaged();
         var closed = handoffs.closedLogins(user.id(), conversationId, includeLoginResults, page);
         var answers = places.answersOrOriginsOf(closed, ConnectorAction::originExecutionId);
+        var states = reopens.of(closed);
         return closed.stream().map(action -> {
             String reason = switch (action.handoff().outcome()) {
                 case SUPERSEDED -> "REPLACED";
+                case DONE_UNCONFIRMED -> "DONE";
                 case STOPPED -> action.loginReplacementId() == null ? "STOPPED" : "SITE_CHANGED";
                 default -> action.handoff().outcome().name();
             };
-            String note = "LOGIN_EXPIRED".equals(reason) ? "로그인 시간이 지났어요. 대화에서 다시 요청해 주세요." : null;
+            LoginReopen reopen = states.get(action.id());
+            String note = "LOGIN_EXPIRED".equals(reason) && reopen == null ? "로그인 시간이 지났어요. 대화에서 다시 요청해 주세요." : null;
             String connector = ServiceConnectArgs.connectorOf(action);
-            String site = ServiceConnectArgs.loginSiteOf(action).orElse(null);
+            String site = LoginReopens.siteOf(action).orElse(null);
             String label = site == null ? null : LoginSites.name(site);
             String shown = site == null ? null : displays.name(action, site);
             return new HandoffView(action.publicId(), connector, titleOf(connector), HandoffNeed.LOGIN, null, action.handoff().at(),
                 null, null, answers.get(action.originExecutionId()), note, null,
-                label, reason, action.loginReplacementId(), false, LoginCardState.publishedName(shown, label));
+                label, reason, action.loginReplacementId(), false, reopen, LoginCardState.publishedName(shown, label));
         }).toList();
     }
 
@@ -415,6 +429,14 @@ public class ConnectorHandoffs {
     }
 
 
+    /** 맡은 에이전트가 필요 없다고 알린 연결 카드를 닫는다. 그사이 로그인 카드로 바뀌었으면 닫지 않고 거짓이다. */
+    @Transactional
+    public boolean closeUnneededConnection(ConnectorAction action) {
+        return handoffs.closeConnection(action.id(), clock.instant(), HandoffOutcome.NOT_NEEDED) > 0
+            && finishClosed(action, true, HandoffOutcome.NOT_NEEDED);
+    }
+
+
     /**
      * 일을 그만두거나 놓으면서 열린 넘기기 하나를 닫는다. 결제 묶음에 든 넘기기면 묶음도 함께 정리한다({@link PaymentFlowHooks#abandoned}). 닫은 뒤 이어 갈 실행이
      * 없을 때만 부른다. 사람이 단추로 마치거나 다른 넘기기가 대신하는 길은 {@link #close} 를 쓴다.
@@ -434,7 +456,7 @@ public class ConnectorHandoffs {
         afterCommit(action);
         if (action.handoff().need() == HandoffNeed.LOGIN) {
             if (outcome == HandoffOutcome.DONE || outcome == HandoffOutcome.RELOGGED) {
-                ServiceConnectArgs.loginSiteOf(action).or(() -> logins.site(action.userId(), action.publicId()))
+                ServiceConnectArgs.loginSiteOf(action).or(() -> logins.site(browserKeys.of(action), action.publicId()))
                     .ifPresent(site -> {
                         // 커밋하면 기다리던 하위 작업이 바로 이어 가며 기다림을 지운다. 그 전에 읽어 사건에 담는다
                         var waiting = subtasks.loginFollowers(action.userId(), action.publicId(), action.originExecutionId()).stream()
@@ -443,7 +465,7 @@ public class ConnectorHandoffs {
                     });
             }
             // 카드 로그인의 진행 기록을 끝낸다. 칸을 비우고 로그인 탭을 닫는 CDP 일과 저장을 요청 밖에서 한다(in-chat-login 설계 「PR1 카드 API」)
-            runAfterCommit(() -> scheduler.schedule(() -> logins.end(action.publicId(), outcome == HandoffOutcome.DONE), scheduler.getClock().instant()));
+            runAfterCommit(() -> scheduler.schedule(() -> logins.end(action.publicId(), HandoffOutcome.continues(outcome)), scheduler.getClock().instant()));
         }
         if (action.handoff().need() == HandoffNeed.SIMPLE_AUTH) {
             // 간편인증 카드의 진행 기록을 끝낸다. 끝 판정이 아니면 칸을 비우고 인증 탭을 닫는다(chat-service-connection 설계 「PR8 간편인증 카드」 의 끝 표)
@@ -484,7 +506,7 @@ public class ConnectorHandoffs {
     private void releaseTab(ConnectorAction action, String tab) {
         try {
             if (!keptTabs.kept(action.userId(), tab, action.handoff().at())) {
-                leftTabs.close(action.userId(), tab, action.handoff().at());
+                leftTabs.close(browserKeys.of(action), tab, action.handoff().at());
             }
         } catch (RuntimeException ex) {
             log.warn("남긴 탭을 놓지 못했다 actionId={} kind={}", action.publicId(), ex.getClass().getSimpleName());

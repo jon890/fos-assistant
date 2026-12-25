@@ -2,20 +2,29 @@
  * 두 번째 플러그인이 코드 변경 없이 붙는지 전체 흐름으로 본다.
  *
  * <p>대역의 카탈로그에는 시험 플러그인만 있다. Control Plane 은 그 선언만 읽고 등록, 확인, 해제까지 돈다. 시험 플러그인은
- * 칸 이름과 env 이름이 다른 서비스와 겹치지 않는다. 연결은 계정 하나이고 에이전트를 만들지 않는다(ADR-20261204 / connector-binding). 값은 Control Plane 의
- * 암호문 칸에만 두고 대역의 보관 파일에 쓰지 않는다. 에이전트에 붙이는 흐름은 연결 붙이기 시나리오가 본다.
+ * 칸 이름과 env 이름이 다른 서비스와 겹치지 않는다. 연결은 계정 하나이고 에이전트를 만들지 않는다(ADR-20261204 / connector-binding).
+ * 독립 기능이 아니므로 등록하면 기본 비서에 붙는다(ADR-20261224 / primary-uses-connections). 값은 Control Plane 의
+ * 암호문 칸에만 두고 대역의 보관 파일에 쓰지 않는다. 다른 에이전트에 붙이는 흐름은 연결 붙이기 시나리오가 본다.
  */
-import { call, expect, expectStatus, step, type Scenario } from "../harness.ts";
+import {
+  call,
+  expect,
+  expectStatus,
+  step,
+  type Context,
+  type Scenario,
+} from "../harness.ts";
 import {
   DEMO_CONNECTOR,
   DEMO_TOKEN_BAD,
   DEMO_TOKEN_OK,
 } from "../fake-hermes.ts";
 import {
-  dropAutoSpecialist,
+  connectUnbound,
   type BoundAgentView,
   type ConnectionView,
 } from "../connector-support.ts";
+import { DAD_BINDING } from "./binding.ts";
 
 type FieldView = {
   key: string;
@@ -41,6 +50,50 @@ type ConnectorView = {
 };
 
 const CONNECTION = `/connections/${DEMO_CONNECTOR.id}`;
+/** dad 의 기본 비서다. 에이전트 등록 시나리오가 만들었다. */
+const PRIMARY = "dad";
+const PRIMARY_PROFILE = DAD_BINDING.profileName;
+
+/** dad 에게 보이는 에이전트와 Hermes profile 의 수다. 연결이 에이전트를 늘리지 않는지 본다. */
+async function agentCounts(context: Context): Promise<string> {
+  const agents = expectStatus(
+    await call(context, "/agents", { token: context.tokens.dad }),
+    200,
+    "에이전트 목록",
+  ).json<unknown[]>();
+  return `에이전트 ${agents.length}, profile ${context.hermes.profiles().length}`;
+}
+
+/** 붙은 곳이 기본 비서 하나인가. */
+function onlyOnPrimary(view: { bindings: BoundAgentView[] }): boolean {
+  return view.bindings.map((binding) => binding.agentCode).join() === PRIMARY;
+}
+
+/** dad 의 연결을 해제하고 그동안 대시보드가 받은 요청이 `requests` 뿐인지 본다. */
+async function expectDisconnect(
+  context: Context,
+  requests: string[],
+): Promise<void> {
+  const before = context.hermes.connectorRequests().length;
+  const disconnected = expectStatus(
+    await call(context, CONNECTION, {
+      method: "DELETE",
+      token: context.tokens.dad,
+    }),
+    200,
+    "해제",
+  );
+  const view = disconnected.json<ConnectionView>();
+  expect(
+    view.status === "DISCONNECTED" && view.bindings.length === 0,
+    `해제 뒤 상태가 다르다\n${disconnected.body}`,
+  );
+  const received = context.hermes.connectorRequests().slice(before);
+  expect(
+    received.join(" | ") === requests.join(" | "),
+    `해제 동안 받은 요청이 다르다: ${received.join(" | ")}`,
+  );
+}
 
 export const connectorScenario: Scenario = {
   name: "플러그인 연결",
@@ -126,7 +179,7 @@ export const connectorScenario: Scenario = {
     );
 
     step("거절된 토큰은 등록되지 않고 아무것도 저장되지 않는다");
-    const profilesBefore = context.hermes.profiles().length;
+    const countsBefore = await agentCounts(context);
     const requestsBefore = context.hermes.connectorRequests().length;
     const rejected = expectStatus(
       await call(context, CONNECTION, {
@@ -157,8 +210,8 @@ export const connectorScenario: Scenario = {
       `거절됐는데 연결이 남았다: ${JSON.stringify(rejectedState)}`,
     );
     expect(
-      context.hermes.profiles().length === profilesBefore,
-      "거절됐는데 profile 이 만들어졌다",
+      (await agentCounts(context)) === countsBefore,
+      "거절됐는데 에이전트나 profile 이 만들어졌다",
     );
     expect(
       context.hermes.connectorRequests().slice(requestsBefore).join() ===
@@ -167,7 +220,7 @@ export const connectorScenario: Scenario = {
     );
 
     step(
-      "통과한 토큰으로 등록하면 READY 이고 「검사용 메모 담당」 전문 에이전트를 저절로 만들어 붙인다",
+      "통과한 토큰으로 등록하면 READY 이고 에이전트를 만들지 않고 기본 비서에 붙인다",
     );
     const requestsAtRegister = context.hermes.connectorRequests().length;
     const registered = expectStatus(
@@ -182,19 +235,17 @@ export const connectorScenario: Scenario = {
     const connected = registered.json<
       ConnectionView & { agentCode?: unknown }
     >();
-    const made = connected.autoSpecialist;
     expect(
       connected.status === "READY" &&
         !("agentCode" in connected) &&
-        made?.status === "ATTACHED" &&
-        made.agentName === `${DEMO_CONNECTOR.title} 담당` &&
-        typeof made.agentCode === "string",
-      `등록 응답이 전문 에이전트에 저절로 붙은 READY 가 아니다\n${registered.body}`,
+        connected.attachment?.status === "ATTACHED",
+      `등록 응답이 붙이기를 마친 READY 가 아니다\n${registered.body}`,
     );
     expect(
-      connected.bindings.length === 1 &&
-        connected.bindings[0].agentCode === made!.agentCode,
-      `등록 응답의 바인딩이 저절로 만든 에이전트 하나가 아니다\n${registered.body}`,
+      onlyOnPrimary(connected) &&
+        context.hermes.boundConnectorsOf(PRIMARY_PROFILE).join() ===
+          DEMO_CONNECTOR.id,
+      `등록한 연결이 기본 비서 하나에만 붙지 않았다\n${registered.body}`,
     );
     expect(
       connected.secretPrefixes.token === DEMO_TOKEN_OK.slice(0, 4) &&
@@ -214,11 +265,11 @@ export const connectorScenario: Scenario = {
       `등록은 확인으로 시작하고 값은 보관 파일이 아니라 암호문 칸에 둬야 한다: ${context.hermes.connectorRequests().slice(requestsAtRegister).join(" | ")}`,
     );
     expect(
-      context.hermes.profiles().length === profilesBefore + 1,
-      "저절로 만든 전문 에이전트의 profile 이 하나가 아니다",
+      (await agentCounts(context)) === countsBefore,
+      `등록이 에이전트나 profile 을 만들었다: ${countsBefore} 에서 ${await agentCounts(context)}`,
     );
 
-    step("저절로 만든 에이전트가 있으면 다시 확인해도 하나 더 만들지 않는다");
+    step("다시 확인해도 기본 비서에 하나만 붙어 있고 에이전트가 늘지 않는다");
     const again = expectStatus(
       await call(context, `${CONNECTION}/check`, {
         method: "POST",
@@ -228,22 +279,16 @@ export const connectorScenario: Scenario = {
       "다시 확인",
     ).json<ConnectionView>();
     expect(
-      again.autoSpecialist?.status === "SKIPPED" &&
-        again.autoSpecialist.reason === "ALREADY_BOUND" &&
-        again.bindings.length === 1,
-      `다시 확인이 에이전트를 또 만들었다: ${JSON.stringify(again)}`,
+      again.attachment === null && onlyOnPrimary(again),
+      `다시 확인이 붙은 곳을 바꿨다: ${JSON.stringify(again)}`,
     );
     expect(
-      context.hermes.profiles().length === profilesBefore + 1,
-      "다시 확인이 profile 을 또 만들었다",
+      (await agentCounts(context)) === countsBefore,
+      "다시 확인이 에이전트나 profile 을 만들었다",
     );
-
-    step("저절로 만든 에이전트를 지우면 연결은 붙은 곳 없는 READY 로 남는다");
-    await dropAutoSpecialist(context, context.tokens.dad, made!.agentCode!);
 
     step("값을 바꾸면 확인 도구를 한 번 다시 부르고 선택 칸이 반영된다");
     const requestsAtReplace = context.hermes.connectorRequests().length;
-    const profilesAtReplace = context.hermes.profiles().length;
     const replaced = expectStatus(
       await call(context, CONNECTION, {
         method: "POST",
@@ -257,7 +302,7 @@ export const connectorScenario: Scenario = {
     expect(
       replacedView.status === "READY" &&
         replacedView.values.scope === "a" &&
-        replacedView.autoSpecialist?.status === "ATTACHED",
+        onlyOnPrimary(replacedView),
       `값을 바꾼 응답이 다르다\n${replaced.body}`,
     );
     expect(
@@ -273,14 +318,8 @@ export const connectorScenario: Scenario = {
       `값 교체는 확인으로 시작하고 값은 보관 파일이 아니라 암호문 칸에 둬야 한다: ${context.hermes.connectorRequests().slice(requestsAtReplace).join(" | ")}`,
     );
     expect(
-      context.hermes.profiles().length === profilesAtReplace + 1,
-      "붙은 곳 없는 연결의 값 교체가 전문 에이전트를 만들지 않았다",
-    );
-    // 아래 확인과 해제는 붙은 곳 없는 연결을 본다. 다시 만든 에이전트를 지운다.
-    await dropAutoSpecialist(
-      context,
-      context.tokens.dad,
-      replacedView.autoSpecialist!.agentCode!,
+      (await agentCounts(context)) === countsBefore,
+      "값 교체가 에이전트나 profile 을 만들었다",
     );
 
     step(
@@ -308,16 +347,6 @@ export const connectorScenario: Scenario = {
         .startsWith("call list_scopes"),
       `연결 확인은 확인 도구로 시작해야 한다: ${context.hermes.connectorRequests().slice(requestsAtCheck).join(" | ")}`,
     );
-    // 붙은 곳 없는 연결을 확인하면 그때도 전문 에이전트를 저절로 만든다. 아래 목록과 해제는 붙은 곳 없는 연결을 본다.
-    expect(
-      ready.autoSpecialist?.status === "ATTACHED",
-      `붙은 곳 없는 연결 확인이 전문 에이전트를 만들지 않았다\n${checked.body}`,
-    );
-    await dropAutoSpecialist(
-      context,
-      context.tokens.dad,
-      ready.autoSpecialist!.agentCode!,
-    );
     expect(
       DEMO_TOKEN_OK.length >= 16,
       "검사용 토큰이 앞부분을 저장하는 길이보다 짧다",
@@ -339,8 +368,8 @@ export const connectorScenario: Scenario = {
       .json<ConnectorView[]>()
       .find((connector) => connector.id === DEMO_CONNECTOR.id);
     expect(
-      listed?.myStatus === "READY" && listed.bindings.length === 0,
-      `등록 뒤 목록의 시험 플러그인이 붙은 에이전트 없는 READY 가 아니다\n${catalogAfter.body}`,
+      listed?.myStatus === "READY" && onlyOnPrimary(listed),
+      `등록 뒤 목록의 시험 플러그인이 기본 비서에 붙은 READY 가 아니다\n${catalogAfter.body}`,
     );
     const reads = [
       registered.body,
@@ -391,28 +420,44 @@ export const connectorScenario: Scenario = {
       "다른 사용자의 해제",
     );
 
-    step(
-      "해제하면 DISCONNECTED 이고 붙은 에이전트가 없으면 대시보드를 부르지 않는다",
+    step("해제하면 기본 비서에서 떼고 DISCONNECTED 가 된다");
+    await expectDisconnect(context, [`unbind ${PRIMARY_PROFILE}`]);
+    expect(
+      context.hermes.boundConnectorsOf(PRIMARY_PROFILE).length === 0,
+      "해제 뒤 기본 비서의 profile 에 플러그인이 남았다",
     );
-    const requestsAtDisconnect = context.hermes.connectorRequests().length;
-    const disconnected = expectStatus(
-      await call(context, CONNECTION, {
-        method: "DELETE",
+
+    step(
+      "붙은 곳 없는 연결을 확인하면 에이전트를 만들지 않고 기본 비서에 붙인다",
+    );
+    await connectUnbound(context, context.tokens.dad);
+    const reattached = expectStatus(
+      await call(context, `${CONNECTION}/check`, {
+        method: "POST",
         token: context.tokens.dad,
       }),
       200,
-      "해제",
+      "붙은 곳 없는 연결 확인",
     );
-    const disconnectedView = disconnected.json<ConnectionView>();
+    const reattachedView = reattached.json<ConnectionView>();
     expect(
-      disconnectedView.status === "DISCONNECTED" &&
-        disconnectedView.bindings.length === 0,
-      `해제 뒤 상태가 다르다\n${disconnected.body}`,
+      reattachedView.status === "READY" &&
+        reattachedView.attachment?.status === "ATTACHED" &&
+        onlyOnPrimary(reattachedView),
+      `붙은 곳 없는 연결 확인이 기본 비서에 붙이지 않았다\n${reattached.body}`,
     );
     expect(
-      context.hermes.connectorRequests().slice(requestsAtDisconnect).length ===
-        0,
-      `붙은 에이전트가 없는 해제는 대시보드를 부르지 않아야 한다: ${context.hermes.connectorRequests().slice(requestsAtDisconnect).join(" | ")}`,
+      !reattached.body.includes(DEMO_TOKEN_OK),
+      "붙은 곳 없는 연결 확인 응답에 토큰 원문이 있다",
     );
+    expect(
+      (await agentCounts(context)) === countsBefore,
+      "붙은 곳 없는 연결 확인이 에이전트나 profile 을 만들었다",
+    );
+    await expectDisconnect(context, [`unbind ${PRIMARY_PROFILE}`]);
+
+    step("붙은 곳 없는 연결을 해제하면 대시보드를 부르지 않는다");
+    await connectUnbound(context, context.tokens.dad);
+    await expectDisconnect(context, []);
   },
 };

@@ -524,6 +524,12 @@ class LoginKeepNoticeTurnTest {
 
 
             @Override
+            public boolean evaluation() {
+                return false;
+            }
+
+
+            @Override
             public boolean renewSession() {
                 return false;
             }
@@ -548,12 +554,6 @@ class LoginKeepNoticeTurnTest {
             @Override
             public String stoppedNotice() {
                 return null;
-            }
-
-
-            @Override
-            public boolean holdPendingOnStop() {
-                return false;
             }
         };
     }

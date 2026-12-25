@@ -14,6 +14,7 @@ import com.bifos.assistant.notification.domain.NoticeVoice;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.domain.TaskRun;
+import com.bifos.assistant.task.infra.TaskRunRepository;
 import com.bifos.assistant.task.domain.type.NotifyPolicy;
 import com.bifos.assistant.task.domain.type.TaskKind;
 import com.bifos.assistant.task.domain.type.TaskRunReason;
@@ -28,7 +29,8 @@ class TaskNoticesBodyTest {
     private static final NoticeVoice CASUAL_JISU = new NoticeVoice(true, "지수");
 
     private final NotificationService notifications = mock(NotificationService.class);
-    private final TaskNotices notices = new TaskNotices(notifications, mock(ConversationPublicIdLookup.class));
+    private final TaskNotices notices = new TaskNotices(notifications, mock(ConversationPublicIdLookup.class),
+        mock(TaskRunRepository.class));
 
 
     @Test

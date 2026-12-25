@@ -13,7 +13,7 @@ public interface ConnectorListing {
 
     /**
      * 요청자가 연결할 수 있는 플러그인마다 {@code id}, {@code title}, {@code connected}, {@code thisAgent}({@code none}, {@code ready},
-     * {@code pending}), {@code link} 를 담은 항목이다.
+     * {@code pending}, {@code stopped}), {@code link} 를 담은 항목이다. 멈췄거나 붙을 수 없는 항목에는 까닭({@code reason})이 더 있다.
      *
      * @param agentId 도구를 부른 실행의 에이전트 번호. 붙은 상태를 정한다. 없으면 null 이다
      */

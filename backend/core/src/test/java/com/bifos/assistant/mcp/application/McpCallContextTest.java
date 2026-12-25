@@ -50,6 +50,23 @@ class McpCallContextTest {
 
 
     @Test
+    @DisplayName("플러그인이 센 대화를 잃은 횟수를 읽고, 없거나 틀리면 거절하지 않고 모르는 것으로 본다")
+    void readsContextLossesAndTreatsBadValueAsUnknown() {
+        ObjectNode counted = ctx(DELEGATE_SIG);
+        counted.put("context_losses", 2);
+        ObjectNode negative = ctx(DELEGATE_SIG);
+        negative.put("context_losses", -1);
+        ObjectNode text = ctx(DELEGATE_SIG);
+        text.put("context_losses", "2");
+
+        assertThat(McpCallContext.verify("agent_delegate", counted, TOKEN_HASH).contextLosses()).isEqualTo(2L);
+        for (ObjectNode unknown : new ObjectNode[] {ctx(DELEGATE_SIG), negative, text}) {
+            assertThat(McpCallContext.verify("agent_delegate", unknown, TOKEN_HASH).contextLosses()).isNull();
+        }
+    }
+
+
+    @Test
     @DisplayName("도구 이름이 서명에 들어가 다른 도구의 서명은 통과하지 못한다")
     void toolNameIsInSignatureSoOtherToolsSignatureFails() {
         assertThat(McpCallContext.verify("agent_status", ctx(STATUS_SIG), TOKEN_HASH)

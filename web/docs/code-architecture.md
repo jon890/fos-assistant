@@ -3,13 +3,50 @@
 화면 목록과 화면 틀, 부품을 두는 자리, 화면 전체에 걸리는 규칙을 갖는다.
 화면이 보이는 것과 화면 전환, 부르는 순서는 [`docs/features/`](../../docs/features/) 의 기능 파일이 갖는다.
 
-## 웹 패키지
+## 디렉터리 배치
 
 - `web/src` 는 Next.js 앱이다. 사용자 화면과 `/admin`, `/api/admin` 의 라우트를 갖는다.
 - `@fos/shared` 는 양쪽 화면이 쓰는 UI 부품과 호출 도우미를 갖는다.
 - `@fos/admin` 은 관리자 화면과 관리자 전용 호출을 갖는다. 앱의 관리자 라우트에서 불러온다.
 
-앱의 `@/` 별칭은 먼저 앱을 찾고 이어서 공용 소스를 찾는다. 패키지에서는 상대 경로나 패키지 이름을 쓴다. lint(oxlint)가 사용자 화면과 공용 코드의 관리자 패키지 참조를 막는다. Next.js가 두 패키지의 소스를 앱과 함께 컴파일하고 하나의 웹 이미지로 빌드한다.
+Next.js가 두 패키지의 소스를 앱과 함께 컴파일하고 하나의 웹 이미지로 빌드한다.
+
+| 폴더 | 넣는 것 | 넣지 않는 것 |
+| --- | --- | --- |
+| `src/app/` | 경로와 서버에서 읽는 것 | 화면을 이루는 부품 |
+| `src/components/` | 화면을 이루는 부품. 화면마다 폴더를 나눈다 | 관리자 화면의 부품 |
+| `src/lib/` | 화면과 라우트가 쓰는 함수와 API 호출 | 화면 부품 |
+| `src/themes/` | 테마 팩과 그 생성물 | |
+| `packages/shared/` | 양쪽 화면이 쓰는 UI 부품과 호출 도우미 | 한 화면만 쓰는 부품 |
+| `packages/admin/` | 관리자 화면과 관리자 전용 호출 | 라우트 |
+| `test/` | 웹 테스트. 폴더마다의 구분은 [테스트의 자리](../../docs/code-architecture.md#화면을-검증하는-방법)가 갖는다 | 여러 모듈의 파일을 읽는 테스트 |
+
+## 새 파일을 둘 자리
+
+`app/` 은 경로와 서버에서 읽는 것만 담고, 화면을 이루는 부품은 `components/` 에 둔다.
+`components/ui/` 는 어느 화면에도 속하지 않는 조각이고, 그 밖의 파일은 한 화면의 부품이다.
+
+**서버에서 데이터를 읽는 화면 경로는 `loading.tsx` 를 함께 둔다.** 옮기는 동안 보일 뼈대다.
+뼈대는 그 화면의 바깥 틀(최대 폭, 제목 자리, 목록이나 표의 줄 높이)을 `page.tsx` 와 같게 둔다.
+화면 머리 틀을 쓰는 화면은 같은 틀을 `busy` 로 그려 폭과 제목 자리를 맞추고, 본문은 화면과 상관없이 같은 `ListSkeleton` 을 둔다. 읽는 중의 모양을 화면마다 같게 하려는 것이라 줄 높이는 맞추지 않는다.
+`/` 에는 두지 않는다. 로그인 확인 말고는 서버에서 읽는 데이터가 없다.
+
+**`components/ui/` 를 shadcn/ui 에서 복사한 부품으로 채우기로 했다.** 근거는
+[ADR-023](adr/ADR-023-화면-컴포넌트는-shadcn-ui-를-저장소에-복사해-쓴다.md) 에 있다.
+대화상자, 메뉴, 서랍, 알림 풍선을 직접 만들지 않는다.
+
+## 의존 방향
+
+앱의 `@/` 별칭은 먼저 앱을 찾고 이어서 공용 소스를 찾는다. 패키지에서는 상대 경로나 패키지 이름을 쓴다. lint(oxlint)가 사용자 화면과 공용 코드의 관리자 패키지 참조를 막는다.
+
+- `@fos/admin` 은 `@fos/shared` 를 쓰고 반대는 없다([ADR-20261205 / admin-module-split](../../docs/adr/ADR-20261205-admin-module-split.md)).
+- import 를 적는 법과 예외는 [rule-59](../../docs/code-rules/rule-59.md) 가 갖는다.
+
+## 이름 규칙
+
+- 서버 라우트는 Next.js 의 `route.ts`, 화면은 `page.tsx`, 옮기는 동안의 뼈대는 `loading.tsx` 다.
+- 브라우저 테스트는 `*.spec.ts`, 나머지 테스트는 `*.test.ts` 다.
+- 화면에 보이는 이름은 아래 「화면 문구와 제품 용어」 를 따른다.
 
 ## 화면 목록
 
@@ -38,7 +75,7 @@
 | `/agents/{code}` | 에이전트 하나의 설정. 성격, 도구, 스킬, 먼저 살펴보기와 매일 깨우기. 주인과 `ADMIN` 에게 공개와 삭제 |
 | `/agents/{code}/skills/new` | 새 스킬. 주인과 `ADMIN` |
 | `/agents/{code}/skills/{name}` | 올린 스킬 편집. 주인과 `ADMIN` |
-| `/connections` | "연결" 곳의 "외부 서비스 연결". 플러그인 카드와 저장한 로그인을 한 목록으로 보고 끊는다. 위의 "전체", "연결함", "연결 안 함" 필터는 주소의 `filter` 에 남고, "연결하기" 는 대화로 간다([`docs/features/connectors/chat-service-connection/design.md`](../../docs/features/connectors/chat-service-connection/design.md) 의 "PR3 연결 관리 화면"). [`docs/features/connectors/connector/flow.md`](../../docs/features/connectors/connector/flow.md) 의 "연결 뒤 전문 에이전트에 붙이기" 를 따른다. 카드마다 아이콘, 이름, 연결 상태, 설명, 링크, 도구 수와 위험도별 수, 붙인 에이전트 수를 보인다([ADR-20261008 / connector-card](../../docs/adr/ADR-20261008-connector-card.md)) 맨 아래 "브라우저" 칸(`#browser`)에 "에이전트가 이 브라우저를 쓰게 하기" 스위치와 "모든 사이트에서 로그아웃" 만 둔다. 없앤 `/browser` 는 이 칸으로 보낸다([`docs/features/browser/handoff-screen/spec.md`](../../docs/features/browser/handoff-screen/spec.md) REQ9, REQ10) |
+| `/connections` | "연결" 곳의 "외부 서비스 연결". 플러그인 카드와 저장한 로그인을 한 목록으로 보고 끊는다. 위의 "전체", "연결함", "연결 안 함" 필터는 주소의 `filter` 에 남고, "연결하기" 는 대화로 간다([`docs/features/connectors/chat-service-connection/design.md`](../../docs/features/connectors/chat-service-connection/design.md) 의 "PR3 연결 관리 화면"). [`docs/features/connectors/connector/flow.md`](../../docs/features/connectors/connector/flow.md) 의 "연결 뒤 붙이기" 를 따른다. 카드마다 아이콘, 이름, 연결 상태, 설명, 링크, 도구 수와 위험도별 수, 붙인 에이전트 수를 보인다([ADR-20261008 / connector-card](../../docs/adr/ADR-20261008-connector-card.md)) 맨 아래 "브라우저" 칸(`#browser`)에 "에이전트가 이 브라우저를 쓰게 하기" 스위치와 "모든 사이트에서 로그아웃" 만 둔다. 없앤 `/browser` 는 이 칸으로 보낸다([`docs/features/browser/handoff-screen/spec.md`](../../docs/features/browser/handoff-screen/spec.md) REQ9, REQ10) |
 | `/connections/{id}` | 플러그인 하나의 외부 서비스 연결 화면. 머리에 아이콘, 이름, 설명, 링크를 보이고, 계정을 연결하고, 이 연결을 붙인 에이전트를 보인다 |
 | `/connections/oauth/callback` | 단추 연결의 서비스 화면에서 돌아오는 주소. 결과를 그 연결 화면으로 넘긴다([`docs/features/connectors/connector-oauth/design.md`](../../docs/features/connectors/connector-oauth/design.md) 의 「웹 화면」) |
 | `/connections/accountbook` | 옛 주소. `/connections/{id}` 로 넘긴다 |
@@ -49,10 +86,10 @@
 | `/tasks` | 내 예약 작업 목록과 "새 작업"([`docs/features/proactive/schedule/flow.md`](../../docs/features/proactive/schedule/flow.md) 의 "화면(예약 작업)") |
 | `/tasks/new` | 예약 작업 만들기 |
 | `/tasks/{id}` | 예약 작업 하나. 고치기, 멈추기와 다시 켜기, 지우기, 최근 실행 |
-| `/notifications` | 전의 알림 화면 주소. `/` 로 넘긴다([`docs/features/proactive/attention/flow.md`](../../docs/features/proactive/attention/flow.md) 의 "화면(알림)") |
+| `/notifications` | 지난 알림. 기본 대화의 이름 옆 종 단추와 갈 곳 없는 푸시가 연다([`docs/features/chat/notifications/README.md`](../../docs/features/chat/notifications/README.md)) |
 | `/admin` | 관리자 영역의 첫 화면(요약). 그룹 전체의 최근 7일 실패와 이번 달 사용량 카드 둘. 카드마다 따로 읽는다([`docs/features/admin/admin-area/README.md`](../../docs/features/admin/admin-area/README.md)). 평가 전용 사용자는 두 카드의 합계에서 빠지고 사용량 카드에 「평가」 한 줄로 따로 보인다 |
 | `/admin/quality` | 품질. 첫 칸은 배포 뒤 확인 기록이다. 시각, 계기, 결과, 걸린 시간을 한 줄로, 펼치면 기능별 결과와 까닭을 보인다. 실패 기능은 남겨 둔 평가 대화의 실행 트리(`/admin/quality/executions/{id}`)로 잇는다. "확인 시작", "다시 확인". 둘째 칸은 평가 기록이다. 시각, 고른 묶음, 모델 단계, 결과, 걸린 시간을 한 줄로, 펼치면 묶음 결과와 문항 결과를 보이고, 남긴 대화(`/admin/quality/conversations/{publicId}`, 읽기 전용)와 실행 트리로 잇는다. "지금 돌리기" 는 묶음과 모델 단계를 고르는 작은 창이고, 도는 평가가 있으면 막힌다. 셋째 칸은 시나리오다. 목록에서 시나리오 하나를 골라 "시나리오 시작" 으로 돌리고, 실행을 최근 순으로 보인다. 펼치면 단계마다 상태와 까닭, 기대와 관측 요약을 보이고 남긴 대화로 잇는다. 제품 실패("실패")와 서버 재시작으로 끊긴 실행("끊김"), 판정이나 실행기 오류("실행 오류")를 나눠 보인다([`docs/features/admin/scenario-checks/README.md`](../../docs/features/admin/scenario-checks/README.md)). 평가 사용자가 없거나 덜 준비됐으면 "평가 사용자 준비" 칸을 보인다([`docs/features/admin/agent-quality/design.md`](../../docs/features/admin/agent-quality/design.md)) |
-| `/admin/people` | 사용자 관리 |
+| `/admin/people` | 사용자 관리. 사람마다 오늘 쓴 금액과 하루 한도, 한도 변경([`docs/features/admin/usage-daily-quota/README.md`](../../docs/features/admin/usage-daily-quota/README.md)) |
 | `/admin/agents` | 그룹의 모든 에이전트와 운영 profile 등록 |
 | `/admin/agents/{code}` | 에이전트 하나의 관리. 일반 상세의 절에 「모델」, 「기억 영역」, 「관리」 절이 더해진다 |
 | `/admin/models` | 그룹 모델 설정과 모델 숨김. 개인 구독 범주에는 목록에 없는 모델을 이름으로 추가하는 칸이 있다([`docs/features/admin/claude-model-list/README.md`](../../docs/features/admin/claude-model-list/README.md)) |
@@ -215,21 +252,9 @@
 대화 식별자가 생겼다고 새로 만들면 방금 올린 사진이 사라진다.
 배치를 옮길 때도 같은 입력창 하나를 그대로 두고 자리만 바꾼다. 시작 화면의 가운데에서 아래로 내려갈 때가 그렇다.
 
-## 디렉터리
-
-`app/` 은 경로와 서버에서 읽는 것만 담고, 화면을 이루는 부품은 `components/` 에 둔다.
-`components/ui/` 는 어느 화면에도 속하지 않는 조각이고, 그 밖의 파일은 한 화면의 부품이다.
-
-**서버에서 데이터를 읽는 화면 경로는 `loading.tsx` 를 함께 둔다.** 옮기는 동안 보일 뼈대다.
-뼈대는 그 화면의 바깥 틀(최대 폭, 제목 자리, 목록이나 표의 줄 높이)을 `page.tsx` 와 같게 둔다.
-화면 머리 틀을 쓰는 화면은 같은 틀을 `busy` 로 그려 폭과 제목 자리를 맞추고, 본문은 화면과 상관없이 같은 `ListSkeleton` 을 둔다. 읽는 중의 모양을 화면마다 같게 하려는 것이라 줄 높이는 맞추지 않는다.
-`/` 에는 두지 않는다. 로그인 확인 말고는 서버에서 읽는 데이터가 없다.
+## 서버 액션 요청 거르기
 
 `src/proxy.ts` 는 서버 액션 헤더(`Next-Action`)가 있는 요청에서만 돈다. 값이 Next 가 만드는 ID 모양(42자 소문자 16진수)이 아닌 POST 를 400 으로 돌려보내 Next 의 에러 로그와 운영 알림을 막는다. Next 버전을 올리면 그 파일에 적은 Next 소스에서 ID 모양이 그대로인지 확인한다.
-
-**`components/ui/` 를 shadcn/ui 에서 복사한 부품으로 채우기로 했다.** 근거는
-[ADR-023](adr/ADR-023-화면-컴포넌트는-shadcn-ui-를-저장소에-복사해-쓴다.md) 에 있다.
-대화상자, 메뉴, 서랍, 알림 풍선을 직접 만들지 않는다.
 
 ## 색과 간격은 테마 토큰이 소유한다
 
@@ -239,14 +264,9 @@
 | 자리 | 갖는 것 |
 | --- | --- |
 | `src/themes/packs/` | 테마 팩 파일. 팩마다 두 밝기의 색과 그림자, 유리, 글자 크기, 모서리, 기본 단추와 입력칸의 높이 |
-| `src/themes/theme-pack.ts` | 팩이 가져야 하는 값의 종류 |
-| `src/themes/default-theme-pack.ts` | 기본 팩의 이름. 물유리다 |
-| `src/themes/appearance.ts` | 고른 팩과 투명도 줄이기를 두는 쿠키의 이름과 읽는 규칙 |
-| `src/components/shell/appearance.tsx` | 지금 보이는 팩과 투명도, 저장 중인 요청. 화면을 옮겨도 남게 화면 틀 위에 둔다 |
 | `src/themes/generated/` | 생성기가 팩 파일에서 만든 CSS 변수와 팩 목록. 커밋하지 않는다 |
-| `src/app/globals.css` | 팩의 변수와 Tailwind 클래스의 연결, 유리 클래스(`.glass`), 움직임, 비서 캐릭터와 에이전트의 색 |
 
-레이아웃이 쿠키를 읽어 `<html>` 에 `data-theme-pack` 과 `data-transparency` 를 붙이고, 사용자가 고르면 `AppearanceProvider` 가 바로 바꾼다. 쿠키는 `/api/appearance/` 의 라우트가 응답 헤더로 쓴다. 밝기는 `dark` 클래스가 정한다. 속성은 레이아웃과 `AppearanceProvider`, "화면 모양" 의 미리보기만 쓴다. 다른 화면 코드는 팩의 이름과 속성을 쓰지 않는다.
+레이아웃이 내 정보의 팩과 쿠키를 읽어 `<html>` 에 `data-theme-pack` 과 `data-transparency` 를 붙이고, 사용자가 고르면 `AppearanceProvider` 가 바로 바꾼다. 팩은 `/api/appearance/` 의 라우트가 계정에 저장한 뒤 쿠키에도 쓰고, 투명도는 쿠키에만 쓴다. 쿠키가 계정과 다르면 화면이 뜬 뒤 한 번 맞춘다. 밝기는 `dark` 클래스가 정한다. 속성은 레이아웃과 `AppearanceProvider`, "화면 모양" 의 미리보기만 쓴다. 다른 화면 코드는 팩의 이름과 속성을 쓰지 않는다.
 개발 서버를 띄운 채 팩을 고쳤으면 `pnpm theme-packs` 로 다시 만든다. 근거는 [ADR-20261224 / theme-packs](adr/ADR-20261224-theme-packs.md) 가 갖는다.
 
 토큰 이름은 shadcn 의 이름 체계를 쓴다. 옛 이름과의 대응표와 근거는 [ADR-023](adr/ADR-023-화면-컴포넌트는-shadcn-ui-를-저장소에-복사해-쓴다.md) 이 갖는다.
@@ -284,7 +304,7 @@
 ## 화면 밖에서 오는 글은 마크다운으로 읽는다
 
 에이전트의 답은 마크다운으로 그려 표와 목록과 코드 블록이 제 모양으로 보이게 한다.
-외부 본문의 렌더링 경계는 [rule-57](../../docs/code-rules/rule-57.md)이 갖는다.
+외부 본문의 렌더링 경계는 [rule-55](../../docs/code-rules/rule-55.md)가 갖는다.
 
 ## 화면 문구와 제품 용어
 
@@ -330,3 +350,5 @@ docs 와 코드 식별자는 원래 이름을 그대로 쓴다.
 
 첫 화면이 밝게 그려졌다가 어둡게 바뀌는 일이 없어야 한다.
 `next-themes` 가 그리기 전에 저장된 값을 읽어 `html` 에 붙인다.
+
+<!-- 문서 양식: code-architecture -->

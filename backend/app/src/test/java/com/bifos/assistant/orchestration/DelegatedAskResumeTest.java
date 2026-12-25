@@ -206,7 +206,9 @@ class DelegatedAskResumeTest extends SubtaskTestSupport {
 
         eventually(() -> subtaskRuns(running).size() == 2, "다시 하는 시도가 시작한다");
         if (answered) {
-            assertThat(subtaskRuns(running).getLast().input()).contains("결제 카드: 현대카드");
+            assertThat(subtaskRuns(running).getLast().input()).as("받은 답이 우선이라는 안내, 앞 까닭, 사용자의 답 순서")
+                .containsSubsequence("사용자의 답이나 승인 결과가 있으면 그것대로 이어 간다", "앞 시도가 이 일을 끝내지 못해", "질문을 올리고 실패했다",
+                    "사람이 질문 카드에 답했다", "결제 카드: 현대카드");
         } else {
             assertThatThrownBy(() -> asks.answer(dad.id(), snapshot, CARD.answered(List.of(List.of("현대카드"))), RunOrigin.INHERITED))
                 .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.ASK_CLOSED));

@@ -431,13 +431,14 @@ class McpAskToolTest {
             for (String tool : List.of("memory_remember", "memory_forget", "knowledge_write", "knowledge_archive")) {
                 HttpResponse<String> response = call(tool, json.createObjectNode(), targetToken, ordinary.hermesSessionId(), ordinary.hermesSessionId());
                 assertThat(json.readTree(response.body()).path("result").path("isError").asBoolean()).isTrue();
-                assertThat(response.body()).contains("기억을 읽기만 한다");
+                assertThat(response.body()).contains("기억을 읽기만 한다")
+                    .as("기억을 바꿨다고 답하지 않게 한다").contains("저장하거나 고치거나 지우지 않았다고 결과에 적는다");
             }
 
             if (stopped) {
                 check.stop("TIME_LIMIT", 0, 2, six);
             } else {
-                check.succeed(CheckOutcome.FINDINGS, null, 0, 2, six);
+                check.succeed(CheckOutcome.FINDINGS, 0, 2, six);
             }
             checks.save(check);
             delegations.stopRunningChildrenOf(root.id());
@@ -496,7 +497,7 @@ class McpAskToolTest {
         try {
             assertThat(text(call("ask_user", cardArguments(), targetToken, child.hermesSessionId(), child.hermesSessionId())))
                 .contains("질문을 올렸다");
-            check.succeed(CheckOutcome.FINDINGS, null, 0, 1, six);
+            check.succeed(CheckOutcome.FINDINGS, 0, 1, six);
             checks.save(check);
             jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", child.id());
             scheduler.sweepOnce();

@@ -17,6 +17,7 @@ covers: `backend/core/src/main/java/com/bifos/assistant/task/`, `web/src/compone
 - 작업 화면: `web/src/components/task/`
 
 에이전트가 예약을 먼저 제안하고 사람이 받아들이는 것은 [되풀이한 부탁의 예약 제안](../repeat-schedule/README.md)이 갖는다. 받아들이기 전에는 작업을 만들지 않는다.
+조건을 기다리는 부탁을 계속 확인하는 것은 [조건 지켜보기](../condition-watch/README.md)가 갖는다. 예약 작업의 한 종류(`WATCH`)다.
 
 ## 다음 단계
 

@@ -1,21 +1,28 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import static com.bifos.assistant.testsupport.TestCardBrowserKeys.cardKeys;
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.browser.lock.application.BrowserHandovers;
+import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.CardLoginFinish;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
+import com.bifos.assistant.browser.login.domain.type.LoginProof;
+import com.bifos.assistant.connector.action.application.dto.SiteLoggedIn;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
@@ -36,12 +43,19 @@ import com.bifos.assistant.orchestration.application.SubtaskScheduler;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.scheduling.TaskScheduler;
 
 /** 남긴 탭이 닫힌 로그인 카드의 「다 했어요」 다(docs/features/agent/multi-task-card/design.md 의 「대화가 넘어간 로그인 카드」). */
 class HandoffButtonsLoginTabTest {
@@ -61,7 +75,7 @@ class HandoffButtonsLoginTabTest {
     private final HandoffButtons buttons = new HandoffButtons(repository, handoffs, mock(ConnectorConnectionRepository.class), tabs,
         conversations, continuation, logins, subtaskExecutions, mock(SubtaskScheduler.class), siteNames, mock(HandoffStopReplies.class),
         mock(ConnectorConnectionService.class), mock(HandoffLoginJudgeRuns.class), messages, loginTurns, mock(BrowserHandovers.class),
-        mock(SubtaskOfferWaits.class), mock(ConnectionReadyFollowUps.class), new StaticListableBeanFactory().getBeanProvider(PaymentFlowHooks.class));
+        mock(SubtaskOfferWaits.class), mock(ConnectionReadyFollowUps.class), new StaticListableBeanFactory().getBeanProvider(PaymentFlowHooks.class), cardKeys());
 
 
     /** 비서 turn 의 에이전트 브라우저 로그인 카드다. 남긴 탭은 이미 닫혔다. */
@@ -77,7 +91,8 @@ class HandoffButtonsLoginTabTest {
         when(action.hermesTool()).thenReturn(ControlPlaneActions.hermesTool(ControlPlaneActions.BROWSER_LOGIN));
         when(action.handoff()).thenReturn(ActionHandoff.open(HandoffNeed.LOGIN, "TAB1", AT));
         when(repository.findByPublicId(id)).thenReturn(Optional.of(action));
-        when(tabs.gone(7L, "TAB1", AT)).thenReturn(true);
+        when(tabs.gone(browser(7L), "TAB1", AT)).thenReturn(true);
+        when(logins.confirmApproval(any(), any(), any(), any(), any())).thenReturn(LoginProof.UNCONFIRMED);
         when(siteNames.shown(action)).thenReturn("네이버 (naver.com)");
         when(siteNames.reference(action)).thenReturn("naver.com");
         when(handoffs.close(any(ConnectorAction.class), eq(false), any())).thenReturn(true);
@@ -122,13 +137,86 @@ class HandoffButtonsLoginTabTest {
     }
 
 
+    @ParameterizedTest(name = "서버가 로그인을 확인함 {0}, 하위 작업 {1}, 닫은 까닭 {2}")
+    @CsvSource({"false,false,DONE_UNCONFIRMED", "false,true,DONE_UNCONFIRMED", "true,false,DONE", "true,true,DONE"})
+    @DisplayName("탭이 닫히고 그사이 다른 작업이 브라우저를 쓴 로그인 카드는 이어 가되, 서버가 확인한 로그인이 아니면 로그인을 마친 것으로 남기거나 알리지 않는다")
+    void goneLoginTabAfterOtherWorkIsUnconfirmed(boolean loggedIn, boolean subtask, HandoffOutcome outcome) {
+        UUID id = goneLoginCard();
+        ConnectorAction card = repository.findByPublicId(id).orElseThrow();
+        when(loginTurns.resumeNote(card)).thenReturn(Optional.of("그사이 다른 작업이 브라우저 화면을 썼어요."));
+        when(logins.confirmApproval(any(), any(), any(), any(), any())).thenReturn(loggedIn ? LoginProof.CONFIRMED : LoginProof.UNCONFIRMED);
+        if (subtask) {
+            when(subtaskExecutions.findSubtaskId(501L)).thenReturn(95L);
+        }
+        when(loginTurns.hold(any(), any())).thenReturn(Optional.empty());
+        // 닫기는 실제 코드로 돌려 로그인을 마친 사건이 나가는지까지 본다
+        ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
+        BrowserLogins records = mock(BrowserLogins.class);
+        when(records.site(any(), any())).thenReturn(Optional.of("naver.com"));
+        TaskScheduler scheduler = mock(TaskScheduler.class);
+        when(scheduler.getClock()).thenReturn(Clock.fixed(AT, ZoneOffset.UTC));
+        ConnectorHandoffs closer = ConnectorHandoffsLoginEndTest.handoffs(repository, scheduler, events, records);
+        when(repository.close(anyList(), any(), any())).thenReturn(1);
+        when(handoffs.close(any(ConnectorAction.class), eq(false), any())).thenAnswer(call -> closer.close(call.getArgument(0), false, call.getArgument(2)));
+        when(continuation.resume(any())).thenAnswer(call -> {
+            LoginContinuationRequest request = call.getArgument(0);
+            if (loggedIn) {
+                assertThat(request.text()).contains("사용자가 확인 카드를 마쳤어요");
+            } else {
+                assertThat(request.text()).contains(HandoffButtons.LOGIN_UNCONFIRMED).contains("그사이 다른 작업이");
+            }
+            assertThat(request.close().getAsBoolean()).isTrue();
+            return HandoffCloseResult.RESUMED;
+        });
+
+        assertThat(buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.RESUMED);
+
+        verify(repository).close(anyList(), any(), eq(outcome));
+        verify(events, times(loggedIn ? 1 : 0)).publishEvent(any(SiteLoggedIn.class));
+    }
+
+
+    @ParameterizedTest(name = "다른 작업이 브라우저를 씀 {0}")
+    @CsvSource({"false", "true"})
+    @DisplayName("탭이 닫혀 화면 확인을 지나간 로그인 카드는, 그 직후 브라우저가 내려가는 중이라 탭이 닫히지 않았다고 답해도 로그인을 마친 것으로 닫지 않는다")
+    void changedGoneAnswerIsNotDone(boolean usedByOther) {
+        UUID id = goneLoginCard();
+        when(tabs.gone(any(), any(), any())).thenReturn(true, false);
+        when(logins.confirmApproval(any(), any(), any(), any(), any()))
+            .thenAnswer(call -> ((BooleanSupplier)call.getArgument(4)).getAsBoolean() ? LoginProof.UNCONFIRMED : LoginProof.TRUSTED);
+        ConnectorAction card = repository.findByPublicId(id).orElseThrow();
+        when(loginTurns.resumeNote(card)).thenReturn(usedByOther ? Optional.of("그사이 다른 작업이 브라우저 화면을 썼어요.") : Optional.empty());
+        when(continuation.resume(any())).thenAnswer(call -> {
+            ((LoginContinuationRequest)call.getArgument(0)).close().getAsBoolean();
+            return HandoffCloseResult.RESUMED;
+        });
+
+        buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE);
+
+        verify(handoffs).close(any(ConnectorAction.class), eq(false), eq(HandoffOutcome.DONE_UNCONFIRMED));
+        verify(handoffs, never()).close(any(ConnectorAction.class), eq(false), eq(HandoffOutcome.DONE));
+    }
+
+
+    @Test
+    @DisplayName("값 칸이라 사람의 말을 믿은 카드도 닫는 사이 탭이 닫혔으면 로그인을 마친 것으로 닫지 않는다")
+    void trustedCardWithGoneTabIsNotDone() {
+        UUID id = goneLoginCard();
+        when(logins.confirmApproval(any(), any(), any(), any(), any())).thenReturn(LoginProof.TRUSTED);
+
+        assertThat(buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.UNAVAILABLE);
+
+        verify(handoffs).close(any(ConnectorAction.class), eq(false), eq(HandoffOutcome.UNAVAILABLE));
+    }
+
+
     @Test
     @DisplayName("화면이 그대로인 기기 인증 카드는 웹이 기존 사용자 메시지를 보내 이어 간다")
     void keepsCurrentScreenContinuation() {
         UUID id = goneLoginCard();
         var card = repository.findByPublicId(id).orElseThrow();
         when(card.handoff()).thenReturn(ActionHandoff.open(HandoffNeed.DEVICE_CHECK, "TAB1", AT));
-        when(tabs.gone(7L, "TAB1", AT)).thenReturn(false);
+        when(tabs.gone(browser(7L), "TAB1", AT)).thenReturn(false);
 
         assertThat(buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.CONTINUE);
         verify(continuation, never()).resume(any());
@@ -139,7 +227,7 @@ class HandoffButtonsLoginTabTest {
     @DisplayName("서버가 로그인 마침을 확인했으면 탭이 없어도 실패로 닫지 않고 같은 답을 이어 간다")
     void confirmedLoginContinuesWithoutTab() {
         UUID id = goneLoginCard();
-        when(logins.loggedIn(7L, id)).thenReturn(true);
+        when(logins.confirmApproval(any(), any(), any(), any(), any())).thenReturn(LoginProof.CONFIRMED);
         when(continuation.resume(any())).thenReturn(HandoffCloseResult.RESUMED);
 
         assertThat(buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.RESUMED);
@@ -154,7 +242,7 @@ class HandoffButtonsLoginTabTest {
     @DisplayName("돌려주기가 닫는 로그인 카드는 카드를 띄운 답이 돌고 있을 수 있어 바로 이어 가지 않고 대화가 비면 이어 가도록 미룬다")
     void giveBackDefersLoginContinuation() {
         UUID id = goneLoginCard();
-        when(logins.loggedIn(7L, id)).thenReturn(true);
+        when(logins.confirmApproval(any(), any(), any(), any(), any())).thenReturn(LoginProof.CONFIRMED);
         when(continuation.resumeWhenIdle(any(), any())).thenReturn(true);
         ConnectorAction card = repository.findByPublicId(id).orElseThrow();
 

@@ -230,6 +230,12 @@ public class HermesRunEventStream {
             detail = null;
             text = null;
         }
+        if (WithheldToolContent.conversation(toolName) || WithheldToolContent.taskRead(toolName)) {
+            // 지난 대화 도구는 인자에 검색어가, 결과에 옛 대화의 글이 실린다. 예약 작업 읽기는 인자에 작업 이름이, 결과에 지시문이 실린다.
+            // 시작과 끝 모두 두 경로를 버린다.
+            detail = null;
+            text = null;
+        }
         if (!"USER".equalsIgnoreCase(type) && !"message.delta".equalsIgnoreCase(type) && !"message.interim".equalsIgnoreCase(type)
             && (contentDraftTool(root) || contentDraftTool(payload))) {
             // 원고 도구는 별칭 전체를 확인하고 사건 이름과 역할에 관계없이 두 출력 경로를 버린다.

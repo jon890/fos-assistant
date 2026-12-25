@@ -142,150 +142,160 @@ async function finish(
 test.describe("움직임을 켠 브라우저", () => {
   test.use({ reducedMotion: "no-preference" });
 
-  test("답을 기다리는 동안 답 자리에 생각 중 캐릭터가 움직이고, 답 자리가 보여도 큰 얼굴이 같은 모습으로 움직인다 @both", async ({
+  test("비서의 얼굴은 답을 기다리고 도구를 쓰는 동안 하는 일에 맞게 움직인다 @both", async ({
     page,
     hermes,
   }, testInfo) => {
-    await openRoomAsNewPerson(page, testInfo);
-    // 새 대화 화면에서는 위 막대와 머리 줄 가운데에 얼굴이 없다(assistant-presence 스펙 DECISION21).
-    await expect(face(page, testInfo)).toHaveCount(0);
-    // 대본의 첫 줄에서 멈춰, 풀기 전에는 사건이 하나도 오지 않는다(rule-60).
-    const input = `젤리 기다림 검사 ${testInfo.project.name}`;
-    await script(input, "다 했어요.", [{ event: SCRIPT_PAUSE_EVENT }]);
-    try {
-      await send(page, input);
-      // REQ4: 첫 사건 전에는 점 셋 대신 생각 중 캐릭터가 움직인다.
-      const waiting = page.getByTestId("waiting-indicator");
-      await expectLook(waiting.getByTestId("live-avatar"), "thinking", "loop");
-      await expect(waiting.locator(".animate-pulse")).toHaveCount(0);
-      expect(await animationOf(avatar(page), ".jelly-jig")).toBe("jelly-jig");
-      // assistant-presence 스펙 REQ4: 답 자리가 보이는 동안에도 큰 얼굴은 답 자리와 같은 상태로 움직인다.
-      await expectLook(face(page, testInfo), "thinking", "loop");
-      expect(await animationOf(face(page, testInfo), ".jelly-jig")).toBe(
-        "jelly-jig",
-      );
-    } finally {
-      await finish(page, () => hermes.releaseLongActivity(), 1);
-    }
-  });
-
-  test("도구를 쓰는 동안 알약 앞 캐릭터가 하는 일에 따라 바뀌고, 답이 끝나면 사라진다 @both", async ({
-    page,
-    hermes,
-  }, testInfo) => {
-    await openRoomAsNewPerson(page, testInfo);
-    const input = `젤리 상태 검사 ${testInfo.project.name}`;
-    // 사건 뒤의 멈춤은 그 사건이 화면에 닿았을 때 이미 걸려 있으므로, 화면을 확인한 뒤 한 번씩 푼다.
-    await script(input, "다 했어요.", [
-      { event: "tool.started", tool: "web_search", preview: "서울 날씨" },
-      { event: SCRIPT_PAUSE_EVENT },
-      {
-        event: "tool.completed",
-        tool: "web_search",
-        duration: 0.2,
-        error: false,
-      },
-      { event: "tool.started", tool: "browser_page_read", preview: "" },
-      { event: SCRIPT_PAUSE_EVENT },
-      {
-        event: "tool.completed",
-        tool: "browser_page_read",
-        duration: 0.2,
-        error: false,
-      },
-      { event: "tool.started", tool: "clarify", preview: "" },
-      { event: SCRIPT_PAUSE_EVENT },
-      { event: "tool.completed", tool: "clarify", duration: 0.2, error: false },
-      { event: SCRIPT_PAUSE_EVENT },
-    ]);
-    try {
-      await send(page, input);
-      // REQ5: 알약 앞 캐릭터가 도구 사용, 브라우저 조작, 사람을 기다림, 생각 중으로 바뀐다.
-      const pill = page.locator('[data-testid="activity-block"][data-pill]');
-      await expect(pill.getByTestId("live-avatar")).toHaveAttribute(
-        "data-mood",
-        "tool",
-      );
-      for (const mood of ["browser", "waiting", "thinking"]) {
-        await hermes.releaseLongActivity();
-        await expect(avatar(page)).toHaveAttribute("data-mood", mood);
-        // 답 자리가 보이는 채로 큰 얼굴과 답 자리 캐릭터가 함께 같은 모습이다(assistant-presence 스펙 REQ4).
-        await expectLook(face(page, testInfo), mood, "loop");
-        if (mood === "browser") await shoot(page, testInfo, "pill");
+    await test.step("답을 기다리는 동안 답 자리에 생각 중 캐릭터가 움직이고, 답 자리가 보여도 큰 얼굴이 같은 모습으로 움직인다", async () => {
+      await openRoomAsNewPerson(page, testInfo);
+      // 새 대화 화면에서는 위 막대와 머리 줄 가운데에 얼굴이 없다(assistant-presence 스펙 DECISION21).
+      await expect(face(page, testInfo)).toHaveCount(0);
+      // 대본의 첫 줄에서 멈춰, 풀기 전에는 사건이 하나도 오지 않는다(rule-59).
+      const input = `젤리 기다림 검사 ${testInfo.project.name}`;
+      await script(input, "다 했어요.", [{ event: SCRIPT_PAUSE_EVENT }]);
+      try {
+        await send(page, input);
+        // REQ4: 첫 사건 전에는 점 셋 대신 생각 중 캐릭터가 움직인다.
+        const waiting = page.getByTestId("waiting-indicator");
+        await expectLook(
+          waiting.getByTestId("live-avatar"),
+          "thinking",
+          "loop",
+        );
+        await expect(waiting.locator(".animate-pulse")).toHaveCount(0);
+        expect(await animationOf(avatar(page), ".jelly-jig")).toBe("jelly-jig");
+        // assistant-presence 스펙 REQ4: 답 자리가 보이는 동안에도 큰 얼굴은 답 자리와 같은 상태로 움직인다.
+        await expectLook(face(page, testInfo), "thinking", "loop");
+        expect(await animationOf(face(page, testInfo), ".jelly-jig")).toBe(
+          "jelly-jig",
+        );
+      } finally {
+        await finish(page, () => hermes.releaseLongActivity(), 1);
       }
-    } finally {
-      await finish(page, () => hermes.releaseLongActivity(), 1);
-    }
-    // 답이 끝나면 알약과 캐릭터가 사라지고 접힌 줄만 남는다. 얼굴은 확인할 일이 없어 멈춘다.
-    await expect(avatar(page)).toHaveCount(0);
-    await expect(
-      page.locator('[data-testid="activity-block"][data-mode="saved"]'),
-    ).toHaveCount(1);
-    await expectLook(face(page, testInfo), "idle", "still");
+    });
+
+    await test.step("도구를 쓰는 동안 알약 앞 캐릭터가 하는 일에 따라 바뀌고, 답이 끝나면 사라진다", async () => {
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+      await openRoomAsNewPerson(page, testInfo);
+      const input = `젤리 상태 검사 ${testInfo.project.name}`;
+      // 사건 뒤의 멈춤은 그 사건이 화면에 닿았을 때 이미 걸려 있으므로, 화면을 확인한 뒤 한 번씩 푼다.
+      await script(input, "다 했어요.", [
+        { event: "tool.started", tool: "web_search", preview: "서울 날씨" },
+        { event: SCRIPT_PAUSE_EVENT },
+        {
+          event: "tool.completed",
+          tool: "web_search",
+          duration: 0.2,
+          error: false,
+        },
+        { event: "tool.started", tool: "browser_page_read", preview: "" },
+        { event: SCRIPT_PAUSE_EVENT },
+        {
+          event: "tool.completed",
+          tool: "browser_page_read",
+          duration: 0.2,
+          error: false,
+        },
+        { event: "tool.started", tool: "clarify", preview: "" },
+        { event: SCRIPT_PAUSE_EVENT },
+        {
+          event: "tool.completed",
+          tool: "clarify",
+          duration: 0.2,
+          error: false,
+        },
+        { event: SCRIPT_PAUSE_EVENT },
+      ]);
+      try {
+        await send(page, input);
+        // REQ5: 알약 앞 캐릭터가 도구 사용, 브라우저 조작, 사람을 기다림, 생각 중으로 바뀐다.
+        const pill = page.locator('[data-testid="activity-block"][data-pill]');
+        await expect(pill.getByTestId("live-avatar")).toHaveAttribute(
+          "data-mood",
+          "tool",
+        );
+        for (const mood of ["browser", "waiting", "thinking"]) {
+          await hermes.releaseLongActivity();
+          await expect(avatar(page)).toHaveAttribute("data-mood", mood);
+          // 답 자리가 보이는 채로 큰 얼굴과 답 자리 캐릭터가 함께 같은 모습이다(assistant-presence 스펙 REQ4).
+          await expectLook(face(page, testInfo), mood, "loop");
+          if (mood === "browser") await shoot(page, testInfo, "pill");
+        }
+      } finally {
+        await finish(page, () => hermes.releaseLongActivity(), 1);
+      }
+      // 답이 끝나면 알약과 캐릭터가 사라지고 접힌 줄만 남는다. 얼굴은 확인할 일이 없어 멈춘다.
+      await expect(avatar(page)).toHaveCount(0);
+      await expect(
+        page.locator('[data-testid="activity-block"][data-mode="saved"]'),
+      ).toHaveCount(1);
+      await expectLook(face(page, testInfo), "idle", "still");
+    });
   });
 
-  test("글만 흐르는 답을 보는 동안에도, 위로 스크롤한 뒤에도 큰 얼굴은 생각 중 모습으로 움직인다 @both", async ({
+  test("비서의 큰 얼굴은 글이 흐르거나 사람을 기다리는 동안에도 상태에 맞게 움직인다 @both", async ({
     page,
     hermes,
   }, testInfo) => {
-    await openRoomAsNewPerson(page, testInfo);
-    const long = `긴 답 ${testInfo.project.name}`;
-    await script(
-      long,
-      Array.from(
-        { length: 60 },
-        (_, index) => `${index + 1}번째 문단이에요.`,
-      ).join("\n\n"),
-      [],
-    );
-    await send(page, long);
-    await expect(page.getByTestId("assistant-message")).toHaveCount(1, {
-      timeout: 30_000,
-    });
-
-    const input = `글만 흐르는 답 ${testInfo.project.name}`;
-    await script(input, "끝까지 썼어요.", [
-      { event: "message.delta", delta: "쓰고 있어요" },
-      { event: SCRIPT_PAUSE_EVENT },
-    ]);
-    try {
-      await send(page, input);
-      await expect(page.getByText("쓰고 있어요")).toBeVisible();
-      await expect(avatar(page)).toHaveCount(0);
-      await expectLook(face(page, testInfo), "thinking", "loop");
-      await page
-        .getByTestId("message-scroll")
-        .evaluate((box) => box.scrollTo({ top: 0 }));
-      await expectLook(face(page, testInfo), "thinking", "loop");
-      expect(await animationOf(face(page, testInfo), ".jelly-jig")).toBe(
-        "jelly-jig",
+    await test.step("글만 흐르는 답을 보는 동안에도, 위로 스크롤한 뒤에도 큰 얼굴은 생각 중 모습으로 움직인다", async () => {
+      await openRoomAsNewPerson(page, testInfo);
+      const long = `긴 답 ${testInfo.project.name}`;
+      await script(
+        long,
+        Array.from(
+          { length: 60 },
+          (_, index) => `${index + 1}번째 문단이에요.`,
+        ).join("\n\n"),
+        [],
       );
-      await shoot(page, testInfo, "scrolled");
-    } finally {
-      await finish(page, () => hermes.releaseLongActivity(), 2);
-    }
-    await expectLook(face(page, testInfo), "idle", "still");
-  });
+      await send(page, long);
+      await expect(page.getByTestId("assistant-message")).toHaveCount(1, {
+        timeout: 30_000,
+      });
 
-  test("답이 끝난 뒤 확인할 일이 남으면 얼굴이 사람을 기다리는 모습으로 움직인다 @both", async ({
-    page,
-  }, testInfo) => {
-    await openRoomAsNewPerson(page, testInfo);
-    const input = `묻는 카드 ${testInfo.project.name}`;
-    const ask = [
-      "골라 주세요.",
-      "<ask>",
-      '<question header="식당">어디로 갈까?</question>',
-      "<option>행복담</option>",
-      "<option>소담</option>",
-      "</ask>",
-    ].join("\n");
-    await script(input, ask, []);
-    await send(page, input);
-    await expect(page.getByTestId("assistant-message")).toHaveCount(1, {
-      timeout: 30_000,
+      const input = `글만 흐르는 답 ${testInfo.project.name}`;
+      await script(input, "끝까지 썼어요.", [
+        { event: "message.delta", delta: "쓰고 있어요" },
+        { event: SCRIPT_PAUSE_EVENT },
+      ]);
+      try {
+        await send(page, input);
+        await expect(page.getByText("쓰고 있어요")).toBeVisible();
+        await expect(avatar(page)).toHaveCount(0);
+        await expectLook(face(page, testInfo), "thinking", "loop");
+        await page
+          .getByTestId("message-scroll")
+          .evaluate((box) => box.scrollTo({ top: 0 }));
+        await expectLook(face(page, testInfo), "thinking", "loop");
+        expect(await animationOf(face(page, testInfo), ".jelly-jig")).toBe(
+          "jelly-jig",
+        );
+        await shoot(page, testInfo, "scrolled");
+      } finally {
+        await finish(page, () => hermes.releaseLongActivity(), 2);
+      }
+      await expectLook(face(page, testInfo), "idle", "still");
     });
-    await expectLook(face(page, testInfo), "waiting", "loop");
+
+    await test.step("답이 끝난 뒤 확인할 일이 남으면 얼굴이 사람을 기다리는 모습으로 움직인다", async () => {
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+      await openRoomAsNewPerson(page, testInfo);
+      const input = `묻는 카드 ${testInfo.project.name}`;
+      const ask = [
+        "골라 주세요.",
+        "<ask>",
+        '<question header="식당">어디로 갈까?</question>',
+        "<option>행복담</option>",
+        "<option>소담</option>",
+        "</ask>",
+      ].join("\n");
+      await script(input, ask, []);
+      await send(page, input);
+      await expect(page.getByTestId("assistant-message")).toHaveCount(1, {
+        timeout: 30_000,
+      });
+      await expectLook(face(page, testInfo), "waiting", "loop");
+    });
   });
 });
 

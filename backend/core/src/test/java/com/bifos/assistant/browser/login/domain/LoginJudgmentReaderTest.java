@@ -7,6 +7,7 @@ import com.bifos.assistant.browser.login.domain.type.JudgeQuestion;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.browser.login.domain.type.JudgeStatus;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.IntStream;
@@ -41,6 +42,18 @@ class LoginJudgmentReaderTest {
         assertThat(List.of(question.question(), question.answer())).containsExactly(2, 6);
         assertThat(captcha.stage()).isEqualTo(JudgeStage.CAPTCHA);
         assertThat(captcha.captcha()).isEqualTo(new LoginJudgment.Captcha(100_000, 6, 3));
+    }
+
+
+    @Test
+    @DisplayName("저장해도 되는지의 답은 로그인 화면과 아닌 화면에서 모두 읽고, 없거나 모르는 값이면 판단을 버리지 않고 비운다")
+    void readsValueSaving() {
+        assertThat(read("{\"login\": true, \"stage\": \"done\", \"value_saving\": \"never\"}").orElseThrow().valueSaving()).isEqualTo(LoginJudgment.ValueSaving.NEVER);
+        assertThat(read("{\"login\": false, \"done\": true, \"value_saving\": \"allowed\"}").orElseThrow().valueSaving())
+            .isEqualTo(LoginJudgment.ValueSaving.ALLOWED);
+        for (String wrong : List.of("", ", \"value_saving\": null", ", \"value_saving\": true", ", \"value_saving\": \"ALLOWED\"", ", \"value_saving\": \"yes\"")) {
+            assertThat(read("{\"login\": false, \"done\": true" + wrong + "}").orElseThrow().valueSaving()).as(wrong).isNull();
+        }
     }
 
 
@@ -110,6 +123,41 @@ class LoginJudgmentReaderTest {
 
         assertThat(judged.title()).isNull();
         assertThat(judged.flow()).isEqualTo(LoginJudgment.Flow.NONE);
+    }
+
+
+    /** 단추 3 을 이어 가기와 스스로 누를 단추로 고르고, 간편 로그인 줄은 따로 받는 답이다. */
+    private static LoginJudgment autoWithProviders(String providers) {
+        return read("{\"login\": true, \"stage\": \"credentials\", \"providers\": [" + providers
+            + "], \"buttons\": [{\"n\": 3, \"use\": \"continue\"}], \"auto\": 3}").orElseThrow();
+    }
+
+
+    @Test
+    @DisplayName("간편 로그인 단추로도 고른 번호는, 제공자 도메인이 등록 도메인이 아니라 그 줄을 버려도 스스로 누를 단추로 받지 않는다")
+    void autoRefusesProviderWithWrongSite() {
+        for (String row : List.of("{\"n\": 3, \"site\": \"accounts.kakao.com\"}", "{\"n\": 3, \"site\": null}", "{\"n\": 3}", "3",
+            "{\"n\": \"3\", \"site\": \"kakao.com\"}")) {
+            LoginJudgment judged = autoWithProviders(row);
+
+            assertThat(judged.providers()).as(row).isEmpty();
+            assertThat(judged.flow().auto()).as(row).isNull();
+            assertThat(judged.flow().autoDropped()).as(row).isTrue();
+        }
+        assertThat(autoWithProviders("{\"n\": 4, \"site\": \"accounts.kakao.com\"}").flow().auto()).as("다른 번호의 줄이면 그대로 받는다").isEqualTo(3);
+    }
+
+
+    @Test
+    @DisplayName("간편 로그인 단추가 상한을 넘어 잘린 여섯째 줄의 번호도 스스로 누를 단추로 받지 않는다")
+    void autoRefusesSixthProvider() {
+        String five = String.join(", ", Collections.nCopies(5, "{\"n\": 4, \"site\": \"google.com\"}"));
+
+        LoginJudgment judged = autoWithProviders(five + ", {\"n\": 3, \"site\": \"kakao.com\"}");
+
+        assertThat(judged.providers()).as("여섯째 줄은 잘린다").extracting(LoginJudgment.Provider::n).doesNotContain(3);
+        assertThat(judged.flow().auto()).isNull();
+        assertThat(judged.flow().autoDropped()).isTrue();
     }
 
 
@@ -470,5 +518,26 @@ class LoginJudgmentReaderTest {
         assertThat(read(answer.formatted(continued)).orElseThrow().flow().auto()).isEqualTo(3);
         assertThat(read(answer.formatted("\"resend\": null, " + continued)).orElseThrow().flow().auto()).isEqualTo(3);
         assertThat(read(answer.formatted(others)).orElseThrow().flow().auto()).isEqualTo(3);
+    }
+
+
+    @Test
+    @DisplayName("같은 단추를 이어 가기와 탈퇴, 결제처럼 다른 쓰임으로 함께 답하면 적은 순서와 상관없이 스스로 누르지 않고, 다른 단추의 쓰임이면 누른다")
+    void autoRefusesContinueWithConflictingUse() {
+        String continued = "{\"n\": 3, \"use\": \"continue\"}";
+        String human = "{\"login\": true, \"stage\": \"human\", \"buttons\": [%s, %s], \"auto\": 3}";
+        for (String use : List.of("\"withdraw\"", "\"payment\"", "\"consent\"", "\"secret\"", "\"cancel\"", "\"other_method\"", "\"unknown_use\"", "7")) {
+            String row = "{\"n\": 3, \"use\": " + use + "}";
+            for (String answer : List.of(human.formatted(continued, row), human.formatted(row, continued))) {
+                LoginJudgment judged = read(answer).orElseThrow();
+                assertThat(judged.flow().auto()).as(answer).isNull();
+                assertThat(judged.flow().autoDropped()).as(answer).isTrue();
+            }
+            String other = human.formatted(continued, "{\"n\": 4, \"use\": " + use + "}");
+            assertThat(read(other).orElseThrow().flow().auto()).as(other).isEqualTo(3);
+        }
+        for (String same : List.of(continued, "3", "{\"n\": 3, \"use\": null}")) {
+            assertThat(read(human.formatted(continued, same)).orElseThrow().flow().auto()).as(same).isEqualTo(3);
+        }
     }
 }

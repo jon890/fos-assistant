@@ -23,7 +23,7 @@ type Required = {
   name: string;
   // needs.changes.outputs 의 판정 값 이름. 없으면 경로와 상관없이 늘 도는 검사다.
   flag?: string;
-  // 함께 실행하거나 함께 건너뛰는 검사 job.
+  // 함께 실행하거나 함께 건너뛰는 ci.yml 의 job. 재사용 workflow 를 부르는 job 은 안의 job 을 모은 결과를 갖는다.
   works: string[];
   // works 의 job 결과 대신 쓰는 값. web 은 quality job 안의 웹 단계 결과로 판정한다.
   result?: (needs: Needs) => string | undefined;
@@ -33,27 +33,13 @@ type Required = {
   shards?: string;
 };
 
-export const SHARDS = 3;
-export const BACKEND_JOBS = [
-  "backend-unit-core",
-  "backend-unit-connector",
-  "backend-unit-chat",
-  "backend-unit-rest",
-  "backend-mysql-1",
-  "backend-mysql-2",
-  "backend-login-icon-image",
-];
-export const BROWSER_SHARDS = ["desktop", "mobile"].flatMap((project) =>
-  Array.from(
-    { length: SHARDS },
-    (_, index) => `browser-${project}-shard-${index + 1}`,
-  ),
-);
+/** 화면 폭마다 브라우저 검사를 나누는 수다. 휴대폰 폭은 `@both` 테스트만 돌아 데스크톱의 절반이 안 된다. */
+export const SHARDS: Record<string, number> = { desktop: 2, mobile: 1 };
 
 export const REQUIRED: Required[] = [
   { name: "unit", works: ["unit"] },
   { name: "quality", works: ["quality"] },
-  { name: "backend", flag: "backend", works: BACKEND_JOBS },
+  { name: "backend", flag: "backend", works: ["backend"] },
   {
     name: "web",
     flag: "web",
@@ -67,22 +53,18 @@ export const REQUIRED: Required[] = [
     flag: "browser-related",
     works: ["browser-related"],
   },
-  { name: "e2e", flag: "e2e", works: ["e2e-tests"] },
-  {
-    name: "hermes",
-    flag: "hermes",
-    works: ["hermes-connectors", "hermes-python"],
-  },
+  { name: "e2e", flag: "e2e", works: ["e2e"] },
+  { name: "hermes", flag: "hermes", works: ["hermes"] },
   {
     name: "browser-mobile",
     flag: "browser",
-    works: ["browser-backend", ...BROWSER_SHARDS],
+    works: ["browser"],
     shards: "mobile",
   },
   {
     name: "browser-desktop",
     flag: "browser",
-    works: ["browser-backend", ...BROWSER_SHARDS],
+    works: ["browser"],
     shards: "desktop",
   },
 ];
@@ -149,7 +131,7 @@ export function withShards(
     const project = needsShards(verdict, needs);
     if (!project) return verdict;
     try {
-      checkShards(jobs, project, SHARDS);
+      checkShards(jobs, project, SHARDS[project]);
       return { ...verdict, reason: `${verdict.reason}. 모든 shard 성공` };
     } catch (error) {
       return { ...verdict, pass: false, reason: (error as Error).message };
@@ -157,18 +139,59 @@ export function withShards(
   });
 }
 
+type ShardJob = { name?: string; status?: string };
+
+/** 끝난 shard 가 API 에 늦게 반영될 때 다시 조회하는 간격과 횟수다. 모두 8분이고 ci.yml 의 required 시간 한도보다 짧다. */
+export const SHARD_WAIT_MS = 15_000;
+export const SHARD_WAITS = 32;
+
+/**
+ * 폭별 shard 를 조회한다. needs 는 끝났다고 하는데 API 가 몇 분 동안 in_progress 로 돌려주는 때가 있어, 끝나지 않았다고 나온
+ * shard 가 있으면 기다렸다 다시 조회한다. 끝난 shard 의 결과는 바꾸지 않고, 끝내 반영되지 않으면 마지막 조회로 판정해 실패로 둔다.
+ */
+export async function settledShards(
+  projects: string[],
+  fetchJobs: () => Promise<ShardJob[]>,
+  wait: (ms: number) => Promise<void> = (ms) =>
+    new Promise((done) => setTimeout(done, ms)),
+): Promise<ShardJob[]> {
+  const running = (jobs: ShardJob[]) =>
+    jobs.some(
+      (job) =>
+        job.status !== "completed" &&
+        projects.some((project) =>
+          job.name?.startsWith(`browser-${project}-shard-`),
+        ),
+    );
+  let jobs = await fetchJobs();
+  for (let count = 0; count < SHARD_WAITS && running(jobs); count++) {
+    console.log("끝난 shard 가 아직 도는 중으로 조회돼 다시 기다린다");
+    await wait(SHARD_WAIT_MS);
+    jobs = await fetchJobs();
+  }
+  return jobs;
+}
+
 async function main(): Promise<void> {
   const needs = JSON.parse(process.env.NEEDS ?? "{}") as Needs;
   let verdicts = judge(needs);
-  if (verdicts.some((verdict) => needsShards(verdict, needs))) {
+  const projects = verdicts.flatMap(
+    (verdict) => needsShards(verdict, needs) ?? [],
+  );
+  if (projects.length > 0) {
     let jobs: unknown[] = [];
     try {
       // 실패한 job 만 재실행하면 앞 attempt 에서 성공한 shard 는 다시 돌지 않는다. latestJobs 가 이름마다 마지막 attempt 만 남긴다.
       const api = githubApi(process.env.GH_TOKEN);
-      jobs = latestJobs(
-        await api(
-          "GET",
-          runJobsPath(process.env.GITHUB_REPOSITORY, process.env.GITHUB_RUN_ID),
+      jobs = await settledShards(projects, async () =>
+        latestJobs(
+          await api(
+            "GET",
+            runJobsPath(
+              process.env.GITHUB_REPOSITORY,
+              process.env.GITHUB_RUN_ID,
+            ),
+          ),
         ),
       );
     } catch (error) {

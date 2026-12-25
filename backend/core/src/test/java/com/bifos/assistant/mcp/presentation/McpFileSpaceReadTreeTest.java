@@ -14,7 +14,6 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.mcp.application.McpApprovalResumeTool;
 import com.bifos.assistant.mcp.application.McpCallerResolver;
-import com.bifos.assistant.mcp.application.McpConnectorAttachTool;
 import com.bifos.assistant.mcp.application.McpConnectorListTool;
 import com.bifos.assistant.mcp.application.McpContentDraftSnapshots;
 import com.bifos.assistant.mcp.application.McpContentDraftTools;
@@ -24,12 +23,14 @@ import com.bifos.assistant.mcp.application.McpMemoryForgetTool;
 import com.bifos.assistant.mcp.application.McpMemoryRemember;
 import com.bifos.assistant.mcp.toollist.application.McpToolListSessions;
 import com.bifos.assistant.mcp.application.McpToolService;
+import com.bifos.assistant.mcp.application.TestToolCatalogs;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.dto.McpPrincipal;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeRead;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
 import com.bifos.assistant.mcp.userprofile.application.McpUserProfileTools;
+import com.bifos.assistant.mcp.conversation.application.McpConversationTools;
 import com.bifos.assistant.mcp.worktree.application.McpWorkTreeTools;
 import com.bifos.assistant.orchestration.application.DelegatedAsks;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
@@ -74,12 +75,13 @@ class McpFileSpaceReadTreeTest {
 
     @BeforeEach
     void setUp() {
+        TestToolCatalogs.answerRules(tools);
         controller = new McpController(tools, mock(DelegatedAsks.class), mock(McpTaskKnowledgeRead.class), mock(McpTaskKnowledgeWrites.class),
             artifacts, fileSpace, callers, mock(McpMediaObservationTools.class),
             mock(McpContentDraftTools.class), mock(McpContentDraftSnapshots.class), mock(McpApprovalResumeTool.class),
             mock(McpConnectorListTool.class), mock(McpTaskCalls.class), mock(McpFollowUpTools.class), mock(McpMemoryForgetTool.class), mock(McpUserProfileTools.class),
-            remember, mock(McpKnowledgeCalls.class), mock(McpConnectorAttachTool.class), mock(McpBrowserTabCalls.class),
-            mock(McpWorkCalls.class), mock(McpReportCalls.class), mock(McpAskCalls.class), payments, mock(McpWorkTreeTools.class), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
+            remember, mock(McpKnowledgeCalls.class), mock(McpBrowserTabCalls.class),
+            mock(McpWorkCalls.class), mock(McpReportCalls.class), mock(McpAskCalls.class), payments, mock(McpWorkTreeTools.class), mock(McpConversationTools.class), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
         when(origin.id()).thenReturn(31L);
         when(callers.resolve(any(), any(), any())).thenReturn(new McpCaller(OWNER, origin, new McpCallContext("root", "root", "call_1")));
         when(checks.checkOf(any())).thenReturn(Optional.of(check));
@@ -113,8 +115,10 @@ class McpFileSpaceReadTreeTest {
     @DisplayName("권한 밖 기억을 읽는 정리 및 프로필 처음 나누기 트리는 file_space_read 를 거절한다")
     void organizeTreesRefuse() {
         when(check.trigger()).thenReturn(CheckTrigger.MEMORY_ORGANIZE);
+        when(check.organizesMemory()).thenReturn(true);
         assertThat(text(call())).isEqualTo("정리 막힘");
         when(check.trigger()).thenReturn(CheckTrigger.PROFILE_SEED);
+        when(check.organizesMemory()).thenReturn(false);
         assertThat(text(call())).isEqualTo("정리 막힘");
         verify(fileSpace, never()).read(any(), any(), any());
     }
@@ -124,6 +128,7 @@ class McpFileSpaceReadTreeTest {
     @DisplayName("기본 비서가 읽을 수 있는 영역만 정리하는 실행은 file_space_read 를 받는다")
     void ordinaryOrganizeTreeReads() {
         when(check.trigger()).thenReturn(CheckTrigger.MEMORY_ORGANIZE);
+        when(check.organizesMemory()).thenReturn(true);
         when(check.organizesAllAreas()).thenReturn(true);
 
         assertThat(text(call())).isEqualTo("읽음");
@@ -135,6 +140,7 @@ class McpFileSpaceReadTreeTest {
     @DisplayName("전체 영역 정리의 루트만 정리 범위를 받고 맡긴 실행은 자신의 기억 권한을 쓴다")
     void ordinaryOrganizeRootOnlyReceivesOrganizeScope() {
         when(check.trigger()).thenReturn(CheckTrigger.MEMORY_ORGANIZE);
+        when(check.organizesMemory()).thenReturn(true);
         when(check.organizesAllAreas()).thenReturn(true);
         when(check.organizeCollections()).thenReturn(Set.of("core", "knowledge"));
         when(origin.treeRootId()).thenReturn(31L);

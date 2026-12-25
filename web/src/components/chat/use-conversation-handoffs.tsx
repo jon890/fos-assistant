@@ -12,12 +12,13 @@ import {
   handoffCloseSends,
   handoffDoneText,
   handoffKey,
+  handoffsInOrder,
   inChatHandoff,
   newHandoffs,
   type Handoff,
   type HandoffAction,
 } from "@/lib/handoff";
-import { closeHandoff, readHandoffs } from "@/lib/handoff-api";
+import { closeHandoff, readHandoffs, reopenLogin } from "@/lib/handoff-api";
 import { handoffCloseError } from "@/lib/handoff-retry";
 import { closedLoginLines } from "@/lib/closed-login";
 import { HANDOFF_ENTRY_PARAM, handoffEntry } from "@/lib/notification";
@@ -41,6 +42,8 @@ type Leaving = {
   conversationId: string;
   handoffs: ReadonlyMap<string, Handoff>;
 };
+
+const REOPEN_FAILED = "다시 열지 못했어요. 잠시 뒤 다시 눌러 주세요.";
 
 const NO_LEAVING: ReadonlyMap<string, Handoff> = new Map();
 
@@ -79,20 +82,24 @@ export function useConversationHandoffs({
   attached,
   shownAnswers,
   writable,
+  onReopened,
 }: {
   conversationId: string | null;
   refreshKey: string;
-  submit: (text: string) => void;
+  submit: (text: string, originExecutionId?: number) => void;
   /** 맡긴 일 카드 안에 그리는 넘기기다. 답 아래나 대화 맨 아래의 따로 선 카드와 수에서 뺀다 */
   attached: ReadonlySet<string>;
   shownAnswers: ReadonlySet<number>;
   writable: boolean;
+  /** 로그인 카드를 다시 연 뒤 맡긴 일 카드를 다시 읽게 한다 */
+  onReopened: () => void;
 }) {
   const [loginScreen, setLoginScreen] = useState<string | null>(null);
   // 로그인 카드와 「다시 하기」 의 거절 까닭이다. 넘기기 번호로 그 카드에만 보인다.
   const [loginError, setLoginError] = useState<{
     id: string;
     message: string;
+    code?: string;
   } | null>(null);
   const [loginJump, setLoginJump] = useState<string | null>(null);
   /** 원격 화면을 펼친 넘기기 번호다. 한 번에 하나만 펼친다 */
@@ -282,13 +289,18 @@ export function useConversationHandoffs({
       if (!inChat) hide();
       setScreen((current) => (current === id ? null : current));
       // 이어 간 실행이 닫기 응답보다 먼저 보일 수 있어 닫기 전에 남기고, 이어 가지 않으면 지운다.
-      if (action.outcome === "DONE") startResume(handoff);
+      if (action.outcome === "DONE" || action.outcome === "DONE_UNCONFIRMED")
+        startResume(handoff);
       void closeHandoff(conversationId, id, action.outcome).then((result) => {
         closing.current.delete(id);
         if (!result.ok) {
           cancelResume(handoff);
           if (shows)
-            setLoginError({ id, message: handoffCloseError(action, result) });
+            setLoginError({
+              id,
+              message: handoffCloseError(action, result),
+              code: result.code,
+            });
           if (!inChat)
             setHidden((previous) => {
               const ids = idsFor(previous, conversationId);
@@ -314,10 +326,32 @@ export function useConversationHandoffs({
         const sends = writable && handoffCloseSends(result.data.result);
         if (!sends && result.data.result !== "RESUMED") cancelResume(handoff);
         if (sends)
-          submit(handoffDoneText(handoff, result.data.siteName ?? null));
+          submit(
+            handoffDoneText(handoff, result.data.siteName ?? null),
+            handoff.originExecutionId ?? undefined,
+          );
       });
     },
     [cancelResume, conversationId, startResume, submit, writable],
+  );
+
+  /**
+   * 시간이 지난 로그인 카드의 "다시 열기" 다. 성공했거나 서버가 다시 열 수 없다고 했으면 카드와 맡긴 일을 다시 읽어 지금 상태를 그린다. 그 밖의 실패만 다시
+   * 누르라는 글을 돌려준다.
+   */
+  const reopen = useCallback(
+    async (handoffId: string): Promise<string | null> => {
+      if (conversationId === null) return null;
+      const result = await reopenLogin(conversationId, handoffId);
+      setLoginRevision((value) => value + 1);
+      onReopened();
+      return result.ok ||
+        result.code === "BROWSER_LOGIN_NOT_REOPENABLE" ||
+        result.code === "CONVERSATION_NOT_FOUND"
+        ? null
+        : REOPEN_FAILED;
+    },
+    [conversationId, onReopened],
   );
 
   // 원격 화면의 「돌려주기」 다. 멈춘 일을 이어 가는 글은 서버가 넣는다(browser-lock 설계 DECISION17). 화면이 함께 보내면 글이 두 번 간다.
@@ -342,19 +376,21 @@ export function useConversationHandoffs({
       />
     );
   };
-  const others = shown.filter((handoff) => !inChatHandoff(handoff.need));
+  const others = handoffsInOrder(shown).filter(
+    (handoff) => !inChatHandoff(handoff.need),
+  );
   const loose = others.filter((handoff) => !attached.has(handoff.handoffId));
   // 보관함 대화의 로그인과 연결 카드도 그 대화에 그린다. 기본 대화의 「다른 대화에서 기다리는 것」 줄이 이리로 온다(chat-flow-only spec REQ3).
   const leavingNow =
     leaving !== null && leaving.conversationId === conversationId
       ? leaving.handoffs
       : NO_LEAVING;
-  const logins = [
+  const logins = handoffsInOrder([
     ...shown.filter((handoff) => inChatHandoff(handoff.need)),
     ...[...leavingNow.values()].filter(
       (handoff) => !shown.some((item) => item.handoffId === handoff.handoffId),
     ),
-  ];
+  ]);
   // 다 접힌 카드를 숨김에 넣고 접히는 목록에서 뺀다
   const gone = (id: string) => {
     if (conversationId === null) return;
@@ -420,6 +456,9 @@ export function useConversationHandoffs({
               ? loginError.message
               : undefined
           }
+          errorCode={
+            loginError?.id === handoff.handoffId ? loginError.code : undefined
+          }
           onErrorClear={() =>
             setLoginError((previous) =>
               previous?.id === handoff.handoffId ? null : previous,
@@ -441,17 +480,21 @@ export function useConversationHandoffs({
     /** 그 대화의 열린 넘기기 전부다. 브라우저 카드와 상태 줄이 답마다 기다림을 정할 때 읽는다 */
     all: shown,
     loginVersion: [...logins, ...closed]
-      .map((item) => `${item.handoffId}:${item.closedReason ?? ""}`)
+      .map(
+        (item) =>
+          `${item.handoffId}:${item.closedReason ?? ""}:${item.reopen ?? ""}`,
+      )
       .join(","),
     /** 그 답이 띄운 닫힌 로그인의 결과 한 줄들이다 */
     closedFor: (id: number) =>
       closedLoginLines(closed, id).map((item) => (
-        <ClosedLogin key={item.handoffId} handoff={item} />
+        <ClosedLogin key={item.handoffId} handoff={item} onReopen={reopen} />
       )),
     ...loginCardSlots(loginCards, attached, shownAnswers),
     resumes: resumes.resumes,
     open,
     done,
+    reopen,
     /** 그 넘기기의 「다시 하기」 가 거절된 까닭이다. 없으면 null 이다 */
     retryErrorOf: (id: string) =>
       loginError?.id === id ? loginError.message : null,
@@ -472,7 +515,10 @@ export function useConversationHandoffs({
           handoff.originExecutionId == null ||
           !shownAnswers.has(handoff.originExecutionId),
       )
-      .map(otherCard),
+      .map((handoff) => ({
+        answer: handoff.originExecutionId ?? null,
+        node: otherCard(handoff),
+      })),
     othersVersion: loose.map((handoff) => handoff.handoffId).join(","),
     screenFor,
     /** 알림 진입이 찾아갈 넘기기 번호다. 대화 화면이 그 카드로 스크롤한 뒤 `clearEntrySeek` 로 비운다 */

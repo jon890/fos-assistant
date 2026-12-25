@@ -218,7 +218,7 @@ class AgentDelegationServiceTest {
     @DisplayName("답이 상한을 넘으면 잘리고 잘렸다는 한 줄이 붙는다")
     void truncatesAnswerOverLimitAndAppendsTruncationLine() throws Exception {
         stub().willAnswer(
-            command -> completed(command, command.input().equals("길다") ? "가".repeat(21) : "나".repeat(20)));
+            command -> completed(command, command.input().startsWith("길다") ? "가".repeat(21) : "나".repeat(20)));
 
         DelegationResult longer = delegate("길다");
         DelegationResult exact = delegate("딱 맞다");
@@ -872,7 +872,7 @@ class AgentDelegationServiceTest {
         connectorAgent(CONNECTOR, user.id());
         Instant now = Instant.parse("2026-09-30T00:05:00Z");
         List<Consumer<ProactiveCheck>> endings = List.of(
-            check -> check.succeed(CheckOutcome.NOTHING_NEW, null, 0, 0, now),
+            check -> check.succeed(CheckOutcome.NOTHING_NEW, 0, 0, now),
             check -> check.stop("CHECK_TIME_LIMIT", 0, 0, now),
             check -> check.stop(null, 0, 0, now),
             check -> check.fail("HERMES_RUN_FAILED", 0, 0, now));

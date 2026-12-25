@@ -1,12 +1,14 @@
 package com.bifos.assistant.browser.login.application;
 
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
@@ -16,7 +18,6 @@ import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.type.JudgeQuestion;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
-import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -46,10 +47,14 @@ class LoginJudgingRejectedTest {
 
     /** 판단 답을 차례로 돌려주고 받은 판단 입력을 모으는 판단 연결이다. */
     private static LoginJudging judging(LoginScreens elements, List<String> inputs, String... answers) {
-        LoginCards cards = mock(LoginCards.class);
-        when(cards.offer(anyLong(), anyString(), any(), anyString(), anyList(), anyBoolean())).thenAnswer(call -> call.getArgument(2));
+        return judging(mock(LoginCards.class), elements, inputs, answers);
+    }
+
+
+    private static LoginJudging judging(LoginCards cards, LoginScreens elements, List<String> inputs, String... answers) {
+        when(cards.offer(any(), anyString(), any(), anyString(), anyList(), anyBoolean())).thenAnswer(call -> call.getArgument(2));
         int[] at = {0};
-        return new LoginJudging(elements, new LoginJudge(run -> {
+        return new LoginJudging(elements, JudgeDoubles.judge(run -> {
             inputs.add(run.input());
             return Optional.of(answers[Math.min(at[0]++, answers.length - 1)]);
         }), cards, JudgeDoubles.NOW, JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class), Clock.fixed(NOW, ZoneOffset.UTC));
@@ -57,7 +62,7 @@ class LoginJudgingRejectedTest {
 
 
     private static LoginEntry entry(boolean submitted) {
-        LoginEntry entry = new LoginEntry(7L, NOW);
+        LoginEntry entry = new LoginEntry(browser(7L), NOW);
         entry.judgeOrigin = 11L;
         entry.tab = new LoginTab("T1", "login.example.com", null);
         entry.site = "example.com";
@@ -65,7 +70,7 @@ class LoginJudgingRejectedTest {
             entry.progress = new LoginForm.Progress("login.example.com", Optional.of(LoginStep.CREDENTIALS), 1, Set.of("username", "password"), false);
             entry.submits = 1;
             entry.presses = 1;
-            entry.username = "fos-test-user@example.com".getBytes(StandardCharsets.UTF_8);
+            entry.current = JudgeDoubles.sent("example.com", "login.example.com", "fos-test-user@example.com", null, NOW);
         }
         return entry;
     }
@@ -78,7 +83,7 @@ class LoginJudgingRejectedTest {
     @DisplayName("제출 뒤 판단이 rejected 면 REJECTED 와 오류 글 번호의 문구이고 큰 화면 단추다")
     void rejectedAfterSubmitShowsSiteMessage() {
         LoginScreens elements = mock(LoginScreens.class);
-        when(elements.digest(7L, "T1")).thenReturn(Optional.of(screen("데이터 요청에 실패\n하였습니다")));
+        when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(screen("데이터 요청에 실패\n하였습니다")));
 
         LoginCardState card = judging(elements, new ArrayList<>(), REJECTED).card(entry(true), "T1", FORM, true);
 
@@ -89,10 +94,41 @@ class LoginJudgingRejectedTest {
 
 
     @Test
+    @DisplayName("첫 화면이든 값을 넣은 뒤든 모델이 사이트가 로그인을 막았다고 보면 카드에 막힘을 남긴다")
+    void blockedScreenMarksCard() {
+        for (boolean submitted : List.of(false, true)) {
+            LoginScreens elements = mock(LoginScreens.class);
+            when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(screen("비정상적인 접근이 감지되어 로그인할 수 없습니다")));
+            LoginCards cards = mock(LoginCards.class);
+            LoginEntry entry = entry(submitted);
+
+            judging(cards, elements, new ArrayList<>(), "{\"login\": true, \"stage\": \"human\", \"blocked\": true}").card(entry, "T1", FORM, true);
+
+            verify(cards).siteBlocked(entry);
+        }
+    }
+
+
+    @Test
+    @DisplayName("거부 화면이라도 막힘이 아니거나 로그인 화면이 아니라는 답이면 카드에 막힘을 남기지 않는다")
+    void otherAnswersDoNotMarkCard() {
+        for (String answer : List.of(REJECTED, "{\"login\": true, \"stage\": \"human\", \"blocked\": false}", "{\"login\": false, \"blocked\": true}")) {
+            LoginScreens elements = mock(LoginScreens.class);
+            when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(screen("잠시 후 다시 시도해 주세요")));
+            LoginCards cards = mock(LoginCards.class);
+
+            judging(cards, elements, new ArrayList<>(), answer).card(entry(true), "T1", FORM, true);
+
+            verify(cards, never()).siteBlocked(any(LoginEntry.class));
+        }
+    }
+
+
+    @Test
     @DisplayName("오류 글 번호가 없으면 문구 없이 REJECTED 다")
     void rejectedWithoutErrorHasNoMessage() {
         LoginScreens elements = mock(LoginScreens.class);
-        when(elements.digest(7L, "T1")).thenReturn(Optional.of(screen("잠시 후 다시 시도해 주세요")));
+        when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(screen("잠시 후 다시 시도해 주세요")));
 
         LoginCardState card = judging(elements, new ArrayList<>(), "{\"login\": true, \"stage\": \"rejected\"}").card(entry(true), "T1", FORM, true);
 
@@ -105,7 +141,7 @@ class LoginJudgingRejectedTest {
     @DisplayName("사이트 문구에 넣은 아이디가 대문자로 되풀이돼 있으면 문구를 내지 않는다")
     void messageWithHeldValueIsDropped() {
         LoginScreens elements = mock(LoginScreens.class);
-        when(elements.digest(7L, "T1")).thenReturn(Optional.of(screen("FOS-TEST-USER@EXAMPLE.COM 계정을 찾을 수 없습니다")));
+        when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(screen("FOS-TEST-USER@EXAMPLE.COM 계정을 찾을 수 없습니다")));
 
         LoginCardState card = judging(elements, new ArrayList<>(), REJECTED).card(entry(true), "T1", FORM, true);
 
@@ -118,7 +154,7 @@ class LoginJudgingRejectedTest {
     @DisplayName("제출 전 물음의 rejected 는 넣은 값이 없어 거부가 아니라 큰 화면 단추의 UNKNOWN 이다")
     void rejectedBeforeSubmitIsUnknown() {
         LoginScreens elements = mock(LoginScreens.class);
-        when(elements.digest(7L, "T1")).thenReturn(Optional.of(screen("접근이 제한되었습니다")));
+        when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(screen("접근이 제한되었습니다")));
 
         LoginCardState card = judging(elements, new ArrayList<>(), REJECTED).card(entry(false), "T1", FORM, true);
 
@@ -131,7 +167,7 @@ class LoginJudgingRejectedTest {
     void pressSplitsJudgmentsOfSameFingerprint() {
         LoginScreens elements = mock(LoginScreens.class);
         LoginScreenDigest same = screen("로그인");
-        when(elements.digest(7L, "T1")).thenReturn(Optional.of(same));
+        when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(same));
         List<String> inputs = new ArrayList<>();
         LoginJudging judging = judging(elements, inputs, "{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 1}", REJECTED);
         LoginEntry entry = entry(false);
@@ -170,7 +206,7 @@ class LoginJudgingRejectedTest {
     @DisplayName("창 글이 있는 판단은 그 글을 맨 앞 dialog 글로 판단 입력에 넣는다")
     void dialogTextReachesTheJudge() {
         LoginScreens elements = mock(LoginScreens.class);
-        when(elements.digest(7L, "T1")).thenReturn(Optional.of(screen("로그인")));
+        when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(screen("로그인")));
         LoginEntry entry = entry(true);
         entry.dialogText = "데이터 요청에 실패 하였습니다";
         entry.dialogPresses = 1;

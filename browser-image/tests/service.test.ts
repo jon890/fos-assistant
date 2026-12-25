@@ -374,7 +374,10 @@ test("ready 는 서명한 응답으로 이름표와 동작 목록, Chromium 응�
   assert.deepEqual(answer.body, responses.ready.body);
   assert.equal(answer.verified, true);
   assert.deepEqual(
-    service.entries.map(({ ms, ...rest }) => rest),
+    service.entries.map(({ ms, ...rest }) => {
+      assert.equal(typeof ms, "number");
+      return rest;
+    }),
     [
       {
         op: "ready",
@@ -488,6 +491,9 @@ test("마감에 걸린 순간 닫는 중이던 알림창은 닫혔다는 답을 
       const guard = new DialogGuard({
         current: () => dialog,
         moving: () => false,
+        waiting: () => undefined,
+        sending: () => false,
+        stopped: () => {},
         watch: () => () => {},
         reply: async () => false,
         dismiss: () =>

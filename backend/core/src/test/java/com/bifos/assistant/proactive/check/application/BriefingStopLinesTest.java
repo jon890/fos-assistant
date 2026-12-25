@@ -27,6 +27,8 @@ import com.bifos.assistant.task.application.BriefingResumeJudge;
 import com.bifos.assistant.task.application.BriefingResumeRecords;
 import com.bifos.assistant.task.application.BriefingStops;
 import com.bifos.assistant.task.application.BriefingWebReads;
+import com.bifos.assistant.task.application.WatchResume;
+import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -292,7 +294,7 @@ class BriefingStopLinesTest {
         when(stops.revisit(any(), any(), any(), any())).thenReturn(Map.of());
         CurrentUser user = new CurrentUser(1L, "user@example.com", "사용자", 1L, UserRole.MEMBER);
         BriefingResumeRecords records = new BriefingResumeRecords(judge, stops, checks, messages, works, new ServiceTimeProperties("Asia/Seoul"),
-            Clock.systemUTC(), mock(BriefingWebReads.class));
+            Clock.systemUTC(), mock(BriefingWebReads.class), mock(WatchResume.class), mock(UnattendedOrigins.class));
 
         String section = records.sectionOf(user, 4L, List.of(new ResumeRef(8L, "r1")));
 

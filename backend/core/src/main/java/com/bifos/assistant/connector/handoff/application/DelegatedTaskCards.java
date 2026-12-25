@@ -144,12 +144,18 @@ public class DelegatedTaskCards implements DelegationSubtaskStates {
     }
 
 
-    /** 사람 차례가 있었던 카드에 옮겨 그릴 메시지 번호를 붙인다(docs/features/agent/work-in-view/design.md 의 "옮길 자리 계산"). */
+    /**
+     * 사람 차례가 있었던 카드에 옮겨 그릴 메시지 번호를 붙인다(docs/features/agent/work-in-view/design.md 의 "옮길 자리 계산"). 질문 아래에 붙는 카드에는 답 번호가 없어
+     * 다른 카드와 순서를 견줄 실행 번호도 붙인다(docs/features/chat/chat-flow-only/flow.md 의 "카드의 자리").
+     */
     private TaskCardView placed(Long conversationId, TaskCardView card) {
-        if (card.movedAt() == null) {
-            return card;
+        TaskCardView ordered = card.anchorMessageId() == null ? card
+            : card.withOrder(executions.findFirstByConversationIdAndStartedAtLessThanEqualOrderByIdDesc(conversationId, card.startedAt())
+                .map(AgentExecution::id).orElse(null));
+        if (ordered.movedAt() == null) {
+            return ordered;
         }
-        return card.withMovedAfter(placeMessages.lastAt(conversationId, card.movedAt()).orElse(null));
+        return ordered.withMovedAfter(placeMessages.lastAt(conversationId, ordered.movedAt()).orElse(null));
     }
 
 
@@ -198,7 +204,7 @@ public class DelegatedTaskCards implements DelegationSubtaskStates {
         load(user, conversationId, known, rows.stream().map(TaskActionRow::originExecutionId).toList());
         load(user, conversationId, known, known.values().stream().map(AgentExecution::treeRootId).toList());
         List<AgentExecution> later = rows.stream()
-            .filter(row -> row.outcome() == HandoffOutcome.DONE)
+            .filter(row -> HandoffOutcome.continues(row.outcome()))
             .map(TaskActionRow::closedAt)
             .min(Comparator.naturalOrder())
             .map(since -> executions
@@ -444,14 +450,14 @@ public class DelegatedTaskCards implements DelegationSubtaskStates {
         private void bind(List<TaskActionRow> rows, List<AgentExecution> later, Map<TaskActionRow, Long> causes) {
             Set<Long> taken = new HashSet<>();
             rows.stream()
-                .filter(row -> (row.outcome() == HandoffOutcome.DONE || causes.containsKey(row))
+                .filter(row -> (HandoffOutcome.continues(row.outcome()) || causes.containsKey(row))
                     && known.containsKey(row.originExecutionId()))
                 .sorted(Comparator.comparing(TaskActionRow::closedAt))
                 .forEach(row -> {
                     AgentExecution origin = known.get(row.originExecutionId());
                     Long task = keyOf(origin);
                     AgentExecution cause = causes.containsKey(row) ? known.get(causes.get(row)) : null;
-                    List<AgentExecution> candidates = row.outcome() == HandoffOutcome.DONE ? later.stream()
+                    List<AgentExecution> candidates = HandoffOutcome.continues(row.outcome()) ? later.stream()
                         .filter(root -> !root.startedAt().isBefore(row.closedAt()) && root.retryOfExecutionId() == null)
                         .toList()
                         : cause == null ? List.of() : Stream.ofNullable(known.get(cause.treeRootId())).toList();

@@ -41,6 +41,7 @@ import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
 import com.bifos.assistant.usage.responsetime.application.ResponseTimeRecorder;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
+import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -141,7 +142,12 @@ class ChatTurnLifecycle {
         }
         // 사람이 없는 실행은 Hermes 에 보내기 전에 적는다. 도구 판정이 도는 중에 이 값을 읽는다.
         if (TurnIntent.unattended(intent)) {
-            executionMarks.markUnattended(execution.id());
+            try {
+                executionMarks.markUnattended(execution.id());
+            } catch (RuntimeException ex) {
+                chatRunEvents.failBeforeRun(pending, ex);
+                throw ex;
+            }
         }
         return pending;
     }
@@ -157,7 +163,7 @@ class ChatTurnLifecycle {
         try {
             check.started(pending.execution().id(), pending.conversation().hermesRootSessionId());
         } catch (RuntimeException ex) {
-            failBeforeRun(pending, ex);
+            chatRunEvents.failBeforeRun(pending, ex);
             throw ex;
         }
     }
@@ -175,18 +181,11 @@ class ChatTurnLifecycle {
             }
         } catch (RuntimeException ex) {
             if (results.memoryReadOnly()) {
-                failBeforeRun(pending, ex);
+                chatRunEvents.failBeforeRun(pending, ex);
                 throw ex;
             }
             log.warn("전달 시도에 실행 줄을 잇지 못했다 attempt={} executionId={}", results.attempt(), executionId, ex);
         }
-    }
-
-
-    private void failBeforeRun(PendingTurn pending, RuntimeException exception) {
-        String code = exception instanceof ApiException api ? api.code().name() : ErrorCode.INTERNAL_ERROR.name();
-        executions.fail(pending.execution(), code);
-        chatRunEvents.append(pending, ExecutionEventType.RUN_FAILED, code);
     }
 
 
@@ -206,12 +205,12 @@ class ChatTurnLifecycle {
             publishNotice(pending, saveSessionLost(pending, result));
             return finishCheck(pending, proactive.check(), execution.id(), answer);
         }
-        // 예약 작업의 답 끝 알림용 요약 줄은 대화에 남기지 않고 알림 본문으로만 넘긴다(알림 스펙 DECISION25)
-        NoticeSummary notice = pending.intent() instanceof TurnIntent.Scheduled ? NoticeSummary.split(answer) : new NoticeSummary(answer, null);
+        // 답 끝의 알림용 요약 줄은 어느 turn 이든 대화에 남기지 않는다. 알림 본문으로 넘기는 것은 예약 작업뿐이다(알림 스펙 DECISION25)
+        NoticeSummary notice = NoticeSummary.ofFinished(answer);
         Finished finished = saveAnswer(pending, result, requested, notice.text());
         chatRunEvents.append(pending, ExecutionEventType.RUN_COMPLETED, null);
         publishNotice(pending, finished.notice());
-        starterSuggestions.refreshIfStale(pending.user(), pending.agent());
+        starterSuggestions.refreshIfStale(pending.user(), pending.agent(), pending.execution().quotaScope() == QuotaScope.EVALUATION);
         return new ChatTurn(
             pending.conversation().id(),
             pending.conversation().publicId(),
@@ -219,7 +218,7 @@ class ChatTurnLifecycle {
             finished.text(),
             finished.message().id(),
             false,
-            notice.summary());
+            pending.intent() instanceof TurnIntent.Scheduled ? notice.summary() : null);
     }
 
 
@@ -310,9 +309,7 @@ class ChatTurnLifecycle {
             answer = "";
             stoppedNotice = proactive.check().stoppedNotice();
         }
-        if (pending.intent() instanceof TurnIntent.Scheduled) {
-            answer = NoticeSummary.split(answer).text();
-        }
+        answer = NoticeSummary.split(answer).text();
         Finished finished = saveStopped(pending, result, requested, stoppedNotice, answer);
         synchronized (pending) {
             chatRunEvents.append(pending, ExecutionEventType.RUN_CANCELLED, null);
@@ -360,17 +357,27 @@ class ChatTurnLifecycle {
 
     /**
      * 사람이 보낸 turn 의 실행에 질문을 잇는다(ADR-20261204 / memory-auto-save). 잇지 못해도 turn 은 잇는다. 그 실행에서 남긴 기억에는 사람이 묻지 않은 실행
-     * 표시가 붙는다.
+     * 표시가 붙는다. 질문 없는 실행을 이어 연 turn 은 질문 대신 그 앞 실행을 적는다.
      */
-    void recordQuestion(Long executionId, Long questionId) {
-        if (questionId == null) {
-            return;
-        }
+    void recordQuestion(Long executionId, Long questionId, TurnIntent intent) {
         try {
-            executionQuestions.link(executionId, questionId);
+            if (questionId != null) {
+                executionQuestions.link(executionId, questionId);
+            } else if (continuedExecutionId(intent) != null) {
+                executionQuestions.continueFrom(executionId, continuedExecutionId(intent));
+            }
         } catch (RuntimeException ex) {
             log.warn("could not link the turn question executionId={}", executionId, ex);
         }
+    }
+
+
+    private static Long continuedExecutionId(TurnIntent intent) {
+        return switch (intent) {
+            case TurnIntent.LoginContinuation continuation -> continuation.originExecutionId();
+            case TurnIntent.StopReply reply -> reply.originExecutionId();
+            default -> null;
+        };
     }
 
 

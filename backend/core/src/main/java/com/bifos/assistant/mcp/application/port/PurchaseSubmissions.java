@@ -48,6 +48,17 @@ public interface PurchaseSubmissions {
     void requireReady(AgentExecution caller) throws NotReady;
 
 
+    /** 같은 사용자의 다른 구매가 제출 중이다. 이번 시도는 기록하지 않았다. */
+    final class AnotherSubmitting extends RuntimeException {
+    }
+
+
+    /**
+     * 제출 직전에 시도를 기록하고 누를 권한을 준다.
+     *
+     * @return 금액이 올라 사람의 확인을 기다리면 빈 값
+     * @throws AnotherSubmitting 같은 사용자의 다른 구매가 제출 중이면
+     */
     Optional<Claim> claim(AgentExecution caller, Bound bound, Order order);
 
 

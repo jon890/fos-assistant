@@ -1,11 +1,13 @@
 package com.bifos.assistant.orchestration.application;
 
+import com.bifos.assistant.orchestration.application.dto.RunInput;
 import com.bifos.assistant.orchestration.domain.Handoff;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.application.PrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.conversation.application.ConversationEntry;
+import com.bifos.assistant.chat.conversation.domain.type.TextSource;
 import com.bifos.assistant.chat.nextturn.application.SkillDelegationQuestions;
 import com.bifos.assistant.chat.nextturn.application.dto.SkillDelegationQuestion;
 import com.bifos.assistant.chat.turn.application.dto.DelegatedSkillCommand;
@@ -115,8 +117,9 @@ public class SkillDelegations {
      * @param conversationId 이어 쓸 대화. 없으면 기본 대화
      * @param agentCode 맡을 에이전트. 글의 에이전트 이름이 그사이 바뀌어도 이 코드로 정한다
      * @param text {@code /<에이전트 이름> · <스킬> [나머지]}
+     * @param source 글을 누가 만들었는가
      */
-    public SkillDelegationStarted delegate(CurrentUser user, Long conversationId, String agentCode, String text) {
+    public SkillDelegationStarted delegate(CurrentUser user, Long conversationId, String agentCode, String text, TextSource source) {
         DelegatedSkillCommand command = DelegatedSkillCommand.parse(text)
             .orElseThrow(() -> new ApiException(ErrorCode.VALIDATION_FAILED, "the text must start with /<agent> · <skill>"));
         if (conversationId != null) {
@@ -128,7 +131,7 @@ public class SkillDelegations {
         }
         requireSkill(agent, command);
         // 자리가 없어도 거절하지 않고 하위 작업 하나인 일로 줄을 선다(docs/features/agent/multi-task-card/design.md 의 「맡기는 도구」)
-        SkillDelegationQuestion question = questions.ask(user, conversationId, text);
+        SkillDelegationQuestion question = questions.ask(user, conversationId, text, source);
         Long workId;
         try {
             workId = scheduler.create(user.id(), question.conversation().id(), null, question.messageId(), "skill:" + question.messageId(),
@@ -167,11 +170,12 @@ public class SkillDelegations {
      * 예약 작업의 지시로 맡기고 끝날 때까지 그 스레드에서 돌린다. 에이전트는 이름으로 찾는다. 같은 이름이 둘이면 찾지 못한 것으로 본다. 실행은 사람이
      * 없는 실행으로 적는다.
      *
+     * @param evaluation 품질 평가가 만든 예약 작업이다
      * @return 끝난 실행의 상태와 답
      * @throws ApiException 에이전트가 없으면 {@code AGENT_NOT_FOUND}, 스킬이 켜져 있지 않으면 {@code SKILL_COMMAND_UNKNOWN}. 발화가
      * 실패로 닫힌다
      */
-    public SkillDelegationRun runScheduled(CurrentUser user, Long conversationId, String notice, String text, ModelTier tier) {
+    public SkillDelegationRun runScheduled(CurrentUser user, Long conversationId, String notice, String text, ModelTier tier, boolean evaluation) {
         DelegatedSkillCommand command = DelegatedSkillCommand.parse(text)
             .orElseThrow(() -> new ApiException(ErrorCode.VALIDATION_FAILED, "the text must start with /<agent> · <skill>"));
         List<Agent> named = delegable(user).stream().filter(agent -> agent.name().equals(command.agentName())).toList();
@@ -180,7 +184,7 @@ public class SkillDelegations {
         }
         Agent agent = named.getFirst();
         requireSkill(agent, command);
-        return runScheduledFor(user, conversationId, notice, agent, text, command.command().hermesInput(), tier);
+        return runScheduledFor(user, conversationId, notice, agent, text, command.command().rest(), command.command().hermesInput(), tier, evaluation);
     }
 
 
@@ -192,16 +196,19 @@ public class SkillDelegations {
      * @throws ApiException 스킬이 켜져 있지 않으면 {@code SKILL_COMMAND_UNKNOWN}. 발화가 실패로 닫힌다
      */
     public SkillDelegationRun runScheduledOn(
-        CurrentUser user, Long conversationId, String notice, Agent agent, String skill, String question, String hermesInput, ModelTier tier) {
+        CurrentUser user, Long conversationId, String notice, Agent agent, String skill, String question, String hermesInput, ModelTier tier,
+        boolean evaluation) {
         if (!skillCommands.enabledNames(agent).contains(skill)) {
             throw new ApiException(ErrorCode.SKILL_COMMAND_UNKNOWN, "this agent has no enabled skill with that name");
         }
-        return runScheduledFor(user, conversationId, notice, agent, question, hermesInput, tier);
+        return runScheduledFor(user, conversationId, notice, agent, question, question, hermesInput, tier, evaluation);
     }
 
 
+    /** @param instruction 스킬 이름과 서버가 붙인 글을 뺀 사용자의 지시. 관련 기억을 이 글로 고른다. 없으면 빈 글이다 */
     private SkillDelegationRun runScheduledFor(
-        CurrentUser user, Long conversationId, String notice, Agent agent, String text, String hermesInput, ModelTier tier) {
+        CurrentUser user, Long conversationId, String notice, Agent agent, String text, String instruction, String hermesInput, ModelTier tier,
+        boolean evaluation) {
         DelegationRuns runs = delegations.runs();
         if (!runs.tryAcquire(properties.current().maxActive())) {
             throw new ApiException(ErrorCode.USER_BUSY, "too many delegations are running");
@@ -214,7 +221,9 @@ public class SkillDelegations {
             throw ex;
         }
         Handoff handoff = new Handoff();
-        runs.runUnparented(user, question.conversation(), agent, hermesInput, newKey(agent), tier, true, linkQuestion(question, true), handoff);
+        // 이 실행도 사용자에게 물으면 하위 작업이 되어 열린 연결 카드를 기다린다. 필요 없는 카드를 스스로 닫게 한다
+        RunInput input = RunInput.withNote(hermesInput, AgentDelegationService.CONNECTION_NOTE).askedAs(instruction);
+        runs.runUnparented(user, question.conversation(), agent, input, newKey(agent), tier, true, evaluation, linkQuestion(question, true), handoff);
         if (!handoff.rowCreated()) {
             throw failureOf(handoff);
         }

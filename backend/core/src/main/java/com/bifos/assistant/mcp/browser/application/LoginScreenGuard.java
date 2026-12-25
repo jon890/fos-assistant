@@ -52,7 +52,7 @@ public class LoginScreenGuard {
         if (tabId == null || requests.waiting(caller.user().id(), tabId) || !listed(caller, tabId).orElse(false)) {
             return Set.of();
         }
-        return pages.readableFields(caller.user().id(), caller.originExecution().id(), caller.originExecution().treeRootId(), screen);
+        return pages.readableFields(caller.browserKey(), caller.originExecution().id(), caller.originExecution().treeRootId(), screen);
     }
 
 
@@ -84,7 +84,7 @@ public class LoginScreenGuard {
             // 이 실행이 볼 수 없는 탭(다른 작업, 지킬 탭, 닫힌 탭)은 화면을 판단에 보내지 않는다. 도구가 그 까닭을 알린다
             return Optional.empty();
         }
-        ScreenVerdict verdict = pages.screen(caller.user().id(), caller.originExecution().id(), caller.originExecution().treeRootId(), tabId, false, refs)
+        ScreenVerdict verdict = pages.screen(caller.browserKey(), caller.originExecution().id(), caller.originExecution().treeRootId(), tabId, false, refs)
             .verdict();
         return switch (verdict) {
             case NOT_LOGIN -> Optional.empty();
@@ -92,7 +92,8 @@ public class LoginScreenGuard {
             case BLOCKED -> Optional.empty();
             case UNREADABLE -> Optional.of(refuse(resources, CHECK_FAILED, resources.text(BrowserToolText.LOGIN_CHECK_FAILED_MESSAGE)));
             case LIMIT -> Optional.of(refuse(resources, CHECK_LIMIT, resources.text(BrowserToolText.LOGIN_CHECK_LIMIT_MESSAGE)));
-            case FAILED, NOT_HTTPS -> Optional.of(refuse(resources, CHECK_FAILED, resources.text(BrowserToolText.LOGIN_CHECK_FAILED_MESSAGE)));
+            // 오류 페이지는 비서가 로그인을 요청한 물음에만 답하는 값이라 여기로 오지 않는다
+            case FAILED, NOT_HTTPS, PAGE_ERROR -> Optional.of(refuse(resources, CHECK_FAILED, resources.text(BrowserToolText.LOGIN_CHECK_FAILED_MESSAGE)));
         };
     }
 
@@ -103,7 +104,7 @@ public class LoginScreenGuard {
      */
     private Optional<Boolean> listed(McpCaller caller, String tabId) {
         try {
-            BrowserTabs found = tabs.list(caller.user().id(), caller.browserTabScope());
+            BrowserTabs found = tabs.list(caller.browserKey(), caller.browserTabScope());
             return Optional.of(found.running() && found.tabs().stream().anyMatch(tab -> tab.id().equals(tabId)));
         } catch (RuntimeException ex) {
             return Optional.empty();

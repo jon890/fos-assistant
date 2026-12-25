@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { setTimeout as pause } from "node:timers/promises";
 import {
   type ActDriver,
   type ActRequest,
@@ -20,6 +21,7 @@ import {
   selectorEngine,
   submittableAddress,
 } from "../service/page-read.ts";
+import type { OpenDialogs } from "../service/dialogs.ts";
 import { DeadlineExceeded } from "../service/operations.ts";
 import { ScreenService } from "../service/screen-service.ts";
 import { readScreen } from "../service/screenshot.ts";
@@ -32,6 +34,7 @@ import {
   unchanged,
 } from "../service/targets.ts";
 import { BrowserWindows } from "../service/windows.ts";
+import { idleOpenings } from "./idle-openings.ts";
 
 const fixture = JSON.parse(
   readFileSync(
@@ -884,25 +887,38 @@ function fakeWindows(
   hooks: {
     onClick?: () => void;
     hang?: () => boolean;
+    /** 읽기가 답하기 전에 기다릴 것이다. */
+    held?: () => Promise<void> | undefined;
     events?: EventEmitter;
     onBinding?: (name: string) => void;
   } = {},
 ) {
   // hang 이 참이면 답하지 않는 렌더러처럼 읽기가 끝나지 않는다
-  const read = async () =>
-    hooks.hang?.()
+  const read = async () => {
+    await hooks.held?.();
+    return hooks.hang?.()
       ? new Promise<never>(() => {})
       : { result: { value: { elements, url: URL_NOW, document: DOCUMENT } } };
+  };
   const events = hooks.events ?? new EventEmitter();
   const session = {
     send: async (
       method: string,
-      params?: { name: string; requestId: string },
+      params?: {
+        name: string;
+        requestId: string;
+        patterns?: { urlPattern: string }[];
+      },
     ) => {
       if (method === "Runtime.addBinding") hooks.onBinding?.(params!.name);
       if (method.startsWith("Fetch."))
+        // 문서 요청을 멈춰 세우는 켜기와, 아무 주소도 멈추지 않는 끄기를 나눠 적는다
         calls.push(
-          params?.requestId ? method + " " + params.requestId : method,
+          params?.requestId
+            ? method + " " + params.requestId
+            : params?.patterns?.[0].urlPattern === "*"
+              ? "guard on"
+              : "guard off",
         );
       return method === "Page.getFrameTree"
         ? { frameTree: { frame: { id: "frame" } } }
@@ -928,6 +944,7 @@ function fakeWindows(
     order: { order: ["A"], ancestors: () => [] },
     crashed: new Set<string>(),
     connection: { isCrashed: async () => false, known: () => true },
+    openings: idleOpenings,
     exclusive: (_signal: AbortSignal, work: () => unknown) => work(),
     snapshot: async () => ({
       currentTabId: "A",
@@ -1026,6 +1043,67 @@ test("도는 조작에 멈춤이 닿으면 하던 단계까지만 하고 taken �
   );
 });
 
+/** 탭이 늘 같은 이동의 응답을 기다린다고 알리는 시작 프로세스의 대역이다. */
+const waitingTab: OpenDialogs = {
+  current: () => undefined,
+  moving: () => false,
+  waiting: () => 7,
+  sending: () => false,
+  stopped: () => {},
+  watch: () => () => {},
+  dismiss: async () => false,
+  reply: async () => false,
+};
+
+test("단계를 시작한 뒤 화면이 멈추면 이동을 기다린다고 알려 와도 하지 않았다고 답하지 않는다", async () => {
+  const calls: string[] = [];
+  let hang = false;
+  const service = new ScreenService(
+    fakeWindows(two, calls, {
+      onClick: () => (hang = true),
+      hang: () => hang,
+    }),
+    undefined,
+    waitingTab,
+  );
+  await assert.rejects(
+    service.run(
+      "screen.act",
+      actBody(),
+      "tool",
+      AbortSignal.timeout(900),
+      undefined,
+      900,
+    ),
+    DeadlineExceeded,
+  );
+  assert.equal(calls.filter((each) => each === "click").length, 1);
+});
+
+test("아무것도 하지 못했다고 답한 조작은 그 뒤에 화면이 풀려도 누르지 않는다", async () => {
+  const calls: string[] = [];
+  const held = Promise.withResolvers<void>();
+  const service = new ScreenService(
+    fakeWindows(two, calls, { held: () => held.promise }),
+    undefined,
+    waitingTab,
+  );
+  await assert.rejects(
+    service.run(
+      "screen.act",
+      actBody(),
+      "tool",
+      AbortSignal.timeout(900),
+      undefined,
+      900,
+    ),
+    { code: "page_waiting" },
+  );
+  held.resolve();
+  await pause(300);
+  assert.ok(!calls.includes("click"));
+});
+
 test("렌더러가 답하지 않아 조작이 끝나지 않으면 마감에 세션을 떼고 끝내서 다음 요청이 돈다", async () => {
   const calls: string[] = [];
   let hang = true;
@@ -1119,11 +1197,11 @@ test("여는 항목 누르기는 이동을 끊는 장치와 새 창 감시를 �
     afterUrl: URL_NOW,
   });
   assert.deepEqual(calls, [
-    "Fetch.enable",
+    "guard on",
     "watch",
     "click",
     "unwatch",
-    "Fetch.disable",
+    "guard off",
   ]);
 });
 
@@ -1174,10 +1252,10 @@ test("여는 항목을 누른 뒤 지키는 사이 마감이 오면 장치와 �
     DeadlineExceeded,
   );
   assert.deepEqual(calls.toSorted(), [
-    "Fetch.disable",
-    "Fetch.enable",
     "click",
     "drop",
+    "guard off",
+    "guard on",
     "unwatch",
     "watch",
   ]);
@@ -3199,7 +3277,16 @@ test("화면 서비스는 같은 탭과 문서의 제출 하나와 연결된 GET
     ],
   );
   assert.equal(events.listenerCount("Runtime.bindingCalled"), 0);
-  assert.equal(events.listenerCount("Fetch.requestPaused"), 0);
+  // 끄기 직전에 시작해 늦게 멈춘 제출에도 답하되, 누르기가 끝난 뒤라 보내지 않는다
+  request("late", "POST", url);
+  assert.equal(calls.at(-1), "Fetch.failRequest late");
+  // 보낸 제출의 응답이 누르기보다 늦게 와서 이어지는 GET 은 끝까지 보낸다
+  request("late-redirect", "GET", result, "redirect");
+  request("late-again", "GET", result, "late-redirect");
+  assert.deepEqual(
+    calls.filter((call) => call.includes(" late-")),
+    ["Fetch.continueRequest late-redirect", "Fetch.continueRequest late-again"],
+  );
 });
 
 test(
@@ -3255,6 +3342,206 @@ test(
           ((await page.evaluate(pageExpression(command))) as { ok: boolean })
             .ok,
           false,
+        );
+      }
+    } finally {
+      await browser.close();
+    }
+  },
+);
+
+test(
+  "공개 화면의 슬라이드 쪽 번호는 본인 인증으로 보지 않고, 본인 인증 화면과 인증을 말하는 제목 링크, 공개 화면 위에 뜬 인증 창은 그대로 막는다",
+  { skip: !process.env.TEST_CHROMIUM },
+  async () => {
+    const { chromium } = await import("playwright-core");
+    const browser = await chromium.launch({
+      executablePath: process.env.TEST_CHROMIUM,
+    });
+    try {
+      const page = await browser.newPage({ offline: true });
+      await page.route("**/*", (route) =>
+        route.fulfill({ body: "<html></html>" }),
+      );
+      await page.goto(URL_NOW);
+      const key = (name: string | number, extra = "") =>
+        `<button ${extra} style="width:40px;height:40px;padding:0">${name}</button>`;
+      const pages = (from: number, to: number, extra = "") =>
+        Array.from({ length: to - from + 1 }, (_, index) =>
+          key(from + index, extra),
+        ).join("");
+      const row = (inner: string, extra = "") =>
+        `<div ${extra} style="display:flex">${inner}</div>`;
+      const arrows = key("") + key("");
+      const list = (titles: string[]) =>
+        `<ul>${titles.map((title, index) => `<li><h3><a href="/board/${index}">${title}</a></h3></li>`).join("")}</ul>`;
+      const news = [
+        "가을 특별전을 엽니다",
+        "전시 해설 신청",
+        "주차장 이용 안내",
+        "단체 관람 예약 방법",
+      ];
+      const slides = row(row(pages(1, 9, "role=tab"), "role=tablist") + arrows);
+      const site = (body: string) =>
+        `<title>가상 박물관</title><nav><a href="/reserve">통합예약</a><a href="/faq">자주하는 질문</a></nav>
+        <a href="/login">로그인</a><h2>소식</h2>${body}`;
+      const home = site(list(news) + slides);
+      const layer = (body: string) =>
+        `<div style="position:fixed;inset:40px;background:white">${body}</div>`;
+      const read = async (html: string) => {
+        await page.setContent("<!doctype html>" + html);
+        return (await page.evaluate(pageExpression())) as {
+          authentication_required: boolean;
+          authentication_rule?: string;
+          elements: { label: string; free_click?: boolean; reason?: string }[];
+        };
+      };
+
+      const open: [string, string][] = [
+        ["탭으로 밝힌 쪽 번호 아홉 개와 화살표", site(slides)],
+        ["열두 쪽까지 이어진 번호와 화살표", site(row(pages(1, 12) + arrows))],
+        ["글 목록과 쪽 번호가 함께 있는 첫 화면", home],
+      ];
+      for (const [name, html] of open) {
+        const result = await read(html);
+        assert.equal(result.authentication_required, false, name);
+        assert.equal(result.authentication_rule, undefined, name);
+        for (const label of ["통합예약", "자주하는 질문"])
+          assert.equal(
+            result.elements.find((each) => each.label === label)?.free_click,
+            true,
+            `${name} ${label}`,
+          );
+        assert.ok(
+          result.elements.every((each) => each.reason !== "secret"),
+          name,
+        );
+      }
+
+      const code = '<input aria-label="인증번호 6자리">';
+      const shuffled = Array.from("3817405926", (digit) => key(digit)).join("");
+      const closed: [string, string, string][] = [
+        [
+          "휴대폰 본인 확인",
+          `<title>휴대폰 본인확인</title><h1>본인확인</h1><input aria-label="휴대폰 번호">${code}<button>확인</button>`,
+          "field",
+        ],
+        [
+          "간편인증 승인 대기",
+          "<h1>간편인증</h1><h2>인증 앱에서 승인해 주세요</h2><button>인증 완료</button>",
+          "heading",
+        ],
+        [
+          "새 기기 인증",
+          '<h1>새로운 기기에서 로그인</h1><input autocomplete="one-time-code"><button>기기 등록</button>',
+          "one_time_code",
+        ],
+        [
+          "제목 링크가 결제 비밀번호 입력 하나인 화면",
+          '<h2><a href="/pay/password">결제 비밀번호 입력</a></h2>',
+          "heading",
+        ],
+        [
+          "인증번호 입력 안내와 도움말 제목 링크가 있는 화면",
+          `<p>문자로 받은 인증번호를 입력해 주세요</p><input><button>확인</button>
+          <h3><a href="/help/code">인증번호가 오지 않아요</a></h3>${list(["이용 안내", "자주 묻는 질문"])}`,
+          "heading",
+        ],
+        [
+          "공개 글 목록에 인증번호를 말하는 제목 링크가 있는 화면",
+          site(list([...news, "인증번호 문자가 오지 않아요"])),
+          "heading",
+        ],
+        [
+          "제목 링크로 인증 방법을 고르는 화면",
+          `<h1>본인 확인 방법</h1>${list(["OTP 인증", "휴대폰", "우편", "방문"])}`,
+          "heading",
+        ],
+        [
+          "화면 제목 없이 인증 방법만 늘어놓은 화면",
+          list(["OTP 인증", "휴대폰 인증", "공동인증서"]),
+          "heading",
+        ],
+        [
+          "0 이 있는 한 줄 키패드",
+          site(row(pages(1, 9) + key(0) + arrows)),
+          "keypad",
+        ],
+        [
+          "0 의 이름이 없는 한 줄 키패드",
+          site(row(pages(1, 9) + key(""))),
+          "keypad",
+        ],
+        [
+          "탭으로 밝힌 1~9 와 같은 탭 묶음 안의 이름 없는 0 과 지움 단추",
+          site(row(pages(1, 9, "role=tab") + arrows, "role=tablist")),
+          "keypad",
+        ],
+        [
+          "탭으로 밝힌 1~9 의 다음 줄에 놓인 이름 없는 0 과 지움 단추",
+          site(row(pages(1, 9, "role=tab"), "role=tablist") + row(arrows)),
+          "keypad",
+        ],
+        [
+          "탭으로 밝힌 1~9 옆에 단추가 있고 다음 줄에 0 이 있는 묶음",
+          site(
+            `<div>${row(row(pages(1, 9, "role=tab"), "role=tablist") + key(""))}</div>${row(key(0))}`,
+          ),
+          "keypad",
+        ],
+        [
+          "숫자를 섞은 키패드에 두 자리 수를 더한 묶음",
+          site(row(shuffled + pages(10, 12))),
+          "keypad",
+        ],
+        [
+          "여러 줄로 놓은 번호",
+          site(
+            `<div style="display:grid;grid-template-columns:repeat(3,40px)">${pages(1, 12)}${key("")}</div>`,
+          ),
+          "keypad",
+        ],
+        [
+          "쪽 번호와 비밀번호 입력 안내",
+          site(`<p>비밀번호를 입력해 주세요</p>${slides}`),
+          "keypad",
+        ],
+        // 공개 화면 위에 인증 창이 함께 떴다
+        [
+          "첫 화면 위의 인증번호 창",
+          home + layer(`<h2>휴대폰 본인확인</h2>${code}`),
+          "field",
+        ],
+        [
+          "첫 화면 위의 앱 승인 창",
+          home + layer("<h2>인증 앱에서 승인해 주세요</h2>"),
+          "heading",
+        ],
+        [
+          "첫 화면 위의 이름 붙은 인증 창",
+          home + '<div role="dialog" aria-label="인증번호 확인">확인</div>',
+          "dialog",
+        ],
+        [
+          "첫 화면 위의 링크 제목이 있는 인증 창",
+          home + layer('<h2><a href="/auth">인증번호로 본인 확인</a></h2>'),
+          "heading",
+        ],
+        [
+          "첫 화면 위의 키패드 창",
+          home +
+            layer(
+              `<div style="display:grid;grid-template-columns:repeat(3,40px)">${shuffled}</div>`,
+            ),
+          "keypad",
+        ],
+      ];
+      for (const [name, html, rule] of closed) {
+        const result = await read(html);
+        assert.equal(result.authentication_required, true, name);
+        assert.ok(
+          result.authentication_rule?.split(",").includes(rule),
+          `${name} ${result.authentication_rule}`,
         );
       }
     } finally {
@@ -3621,6 +3908,164 @@ test(
           .filter((row) => row.kind === "button")
           .every((row) => row.effect === "locked"),
       );
+    } finally {
+      await browser.close();
+    }
+  },
+);
+
+test(
+  "날짜가 이어지는 달력은 키패드로 보지 않고, 달력이라고 확실하지 않은 숫자와 이름 없는 단추 묶음은 키패드로 막는다",
+  { skip: !process.env.TEST_CHROMIUM },
+  async () => {
+    const { chromium } = await import("playwright-core");
+    const browser = await chromium.launch({
+      executablePath: process.env.TEST_CHROMIUM,
+    });
+    try {
+      const page = await browser.newPage({ offline: true });
+      await page.route("**/*", (route) =>
+        route.fulfill({ body: "<html></html>" }),
+      );
+      await page.goto(URL_NOW);
+      const days = (from: number, to: number) =>
+        Array.from({ length: to - from + 1 }, (_, index) => `${from + index}`);
+      const button = (name: string) =>
+        `<button style="width:40px;height:40px;padding:0;font-size:12px">${name}</button>`;
+      const grid = (columns: number, names: string[]) =>
+        `<div style="display:grid;grid-template-columns:repeat(${columns},40px)">${names.map((name) => button(name)).join("")}</div>`;
+      const table = (names: string[]) => {
+        const rows = [];
+        for (let start = 0; start < names.length; start += 7)
+          rows.push(
+            `<tr>${names
+              .slice(start, start + 7)
+              .map((name) => `<td>${button(name)}</td>`)
+              .join("")}</tr>`,
+          );
+        return `<table><tbody>${rows.join("")}</tbody></table>`;
+      };
+      // 한 글자 날짜가 다음 달 첫머리까지 합쳐 18개다
+      const month = [...days(29, 30), ...days(1, 31), ...days(1, 9)];
+      const short = [...days(29, 30), ...days(1, 31), ...days(1, 2)];
+      const shuffled = [..."3817405926"];
+      const blank = Array.from({ length: 12 }, () => "");
+      const read = async (html: string) => {
+        await page.setContent("<!doctype html>" + html);
+        return (await page.evaluate(pageExpression())) as {
+          authentication_required: boolean;
+          elements: { kind: string; label: string; reason?: string }[];
+        };
+      };
+      const secrets = (result: Awaited<ReturnType<typeof read>>) =>
+        result.elements.filter((row) => row.reason === "secret").length;
+
+      const calendars: [string, string][] = [
+        ["앞뒤 달의 날짜가 있는 표 달력", table(month)],
+        ["다음 달 날짜가 이틀뿐인 표 달력", table(short)],
+        ["격자로 그린 달력", grid(7, month)],
+        [
+          "오늘 표시가 붙은 달력",
+          grid(
+            7,
+            month.map((day) => (day === "24" ? "24<br>오늘" : day)),
+          ),
+        ],
+        [
+          "이름 없는 이전 달과 다음 달 단추가 있는 달력",
+          `<div>${button("")}${button("")}${grid(7, days(1, 30))}</div>`,
+        ],
+        [
+          "두 달을 나란히 놓은 달력",
+          `<div style="display:flex">${grid(7, days(1, 31))}${grid(7, days(1, 28))}</div>`,
+        ],
+      ];
+      for (const [name, html] of calendars) {
+        const result = await read(html);
+        assert.ok(result.elements.length >= 28, name);
+        assert.equal(secrets(result), 0, name);
+        assert.equal(result.authentication_required, false, name);
+      }
+
+      // 한 글자 숫자와 이름 없는 단추가 모두 사람 몫으로 남아야 한다
+      const keypads: [string, string, number][] = [
+        ["숫자를 섞은 키패드", grid(3, shuffled), 10],
+        ["차례대로 놓은 키패드", grid(3, [...days(1, 9), "0"]), 10],
+        ["이름 없는 키패드", grid(3, blank), 12],
+        [
+          "두 자리 수를 몇 개 섞은 키패드",
+          grid(4, [...shuffled, "10", "11", "12"]),
+          10,
+        ],
+        [
+          "0 뒤에 두 자리 날짜를 모두 이은 키패드",
+          grid(7, ["0", ...days(1, 31)]),
+          10,
+        ],
+        [
+          "숫자를 섞고 두 자리 날짜를 모두 이은 키패드",
+          grid(7, [...shuffled, ...days(10, 31)]),
+          10,
+        ],
+        [
+          "날짜가 빠져 달력인지 확실하지 않은 묶음",
+          grid(7, [...days(1, 14), ...days(16, 31), ...days(1, 9)]),
+          18,
+        ],
+        ["달력처럼 이어지지만 일곱 칸 격자가 아닌 묶음", grid(5, month), 18],
+        [
+          "달력과 숫자를 섞은 키패드가 한 덩어리",
+          grid(7, [...month, ...shuffled]),
+          28,
+        ],
+        [
+          "달력과 이름 없는 키패드가 한 덩어리",
+          grid(7, [...month, ...blank]),
+          30,
+        ],
+        [
+          "이름 없는 단추가 세 개 붙은 달력",
+          grid(7, [...month, "", "", ""]),
+          21,
+        ],
+        [
+          "말일까지 가지 않는 일곱 칸 번호와 이름 없는 단추",
+          grid(7, [...days(1, 12), ""]),
+          10,
+        ],
+        [
+          "말일을 넘어 이어지는 일곱 칸 번호와 이름 없는 단추",
+          grid(7, [...days(1, 45), ""]),
+          10,
+        ],
+        [
+          "7일 뒤 날짜가 같은 칸의 위에 있는 묶음",
+          `<div style="display:flex;flex-wrap:wrap-reverse;width:280px">${month.map((day) => button(day)).join("")}</div>`,
+          18,
+        ],
+        [
+          "달력 바로 뒤에 1부터 9까지만 놓은 키패드",
+          `<div>${grid(7, days(1, 31))}${grid(3, days(1, 9))}</div>`,
+          18,
+        ],
+      ];
+      for (const [name, html, count] of keypads) {
+        const result = await read(html);
+        assert.equal(secrets(result), count, name);
+        assert.equal(result.authentication_required, true, name);
+      }
+
+      // 달력과 키패드가 따로 있으면 달력의 날짜만 풀고 키패드는 모두 막는다
+      for (const [name, keys] of [
+        ["섞은 숫자", grid(3, shuffled)],
+        ["이름 없음", grid(3, blank)],
+      ]) {
+        const result = await read(
+          `<section>${table(month)}</section><section>${keys}</section>`,
+        );
+        assert.equal(secrets(result), name === "섞은 숫자" ? 10 : 12, name);
+        assert.equal(result.authentication_required, true, name);
+      }
     } finally {
       await browser.close();
     }
@@ -4912,10 +5357,9 @@ test(
             session,
             page.url(),
             { ownedSites: [], pluginTabs: [] } as never,
-            false,
+            null,
             new AbortController().signal,
             assigned,
-            undefined,
             find,
           )
         ).page as unknown as Booking;

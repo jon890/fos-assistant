@@ -81,8 +81,8 @@ from .common import (
     logger,
 )
 from .connector_manifest import _connector_catalog
-from .connector_manifest_io import _connector_roots, _read_assistant_json
-from .model_providers import DECLARATION_ROOT, _load_declarations
+from .connector_manifest_io import _read_assistant_json, _read_connector_roots
+from .model_providers import DECLARATION_ROOT, _read_declarations
 from .judge_profile import _apply_judge_template
 
 
@@ -102,7 +102,7 @@ FORBIDDEN_TOOLSETS = frozenset({"memory", "terminal", "file", "code_execution", 
 PROFILE_PLUGIN_FILES = (
     "plugin.yaml", "context.py", "connector_policy.py", "subagent.py", "product_page_photos.py", "product_page.py", "hooks.py",
     "image_headers.py", "image_conversion.py", "image_helper.py", "image_runtime.py", "attachment_inspect.py",
-    "tool_guard.py", "moved_modules.py", "approval_guard.py", "handoff.py", "generated_image.py", "image_source.py", "found_links.py", "next_step.py",
+    "tool_guard.py", "moved_modules.py", "approval_guard.py", "argument_names.py", "handoff.py", "generated_image.py", "image_source.py", "found_links.py", "next_step.py",
     "run_trace.py", "stdout_log.py", "model_calls.py", "provider_check.py", "__init__.py",
 )
 # POST /api/profiles 본문에 둘 수 있는 키다. clone_from 처럼 다른 profile 의 파일을 끌어오는 키를 막는다.
@@ -199,14 +199,28 @@ def _credential_env_names() -> frozenset:
     """제공자 선언의 토큰 이름과 플러그인 선언의 칸 이름이다. 사용자마다 따로 받는 값이라 새 profile 에 함께 넣지 않는다.
 
     카탈로그에 더해 선언 파일도 읽는다. 운영자 값이 빠져 카탈로그에 없는 플러그인의 칸도 막는다.
+    목록이나 선언에 읽지 못한 것이 하나라도 있으면 막을 이름을 모두 알 수 없으므로 만들기를 거절한다. 무엇을 읽지 못했는지는 경고로 남긴다.
     """
-    fields = {field["env"] for manifest in _connector_catalog().values() for field in manifest["fields"]}
-    names = fields | {value["credential"]["env"] for value in _load_declarations(DECLARATION_ROOT)}
-    for plugin, entry in _connector_roots().items():
+    providers, providers_complete = _read_declarations(DECLARATION_ROOT)
+    if not providers_complete:
+        raise _ProvisionRefused("제공자 선언을 읽지 못해 %s 의 이름을 확인할 수 없다" % SHARED_ENV)
+    catalog = _connector_catalog()
+    roots, connectors_complete = _read_connector_roots()
+    names = ({field["env"] for manifest in catalog.values() for field in manifest["fields"]}
+             | {value["credential"]["env"] for value in providers})
+    for plugin, entry in roots.items():
         try:
-            names |= {field["env"] for field in (_read_assistant_json(entry["root"]) or {}).get("fields") or []}
+            declared = _read_assistant_json(entry["root"])
+            if declared is not None:
+                names |= {field["env"] for field in declared.get("fields") or []}
+            elif plugin not in catalog:
+                # 선언 파일이 없는 플러그인의 칸은 카탈로그 검증을 통과해야만 안다. 디렉터리가 없는 항목도 여기 든다.
+                raise ValueError("선언 파일이 없고 카탈로그에도 없다")
         except Exception as error:
             logger.warning("dashboard-profile-api: 플러그인 %r 의 칸 이름을 읽지 못했다: %s", plugin, _failure_kind(error))
+            connectors_complete = False
+    if not connectors_complete:
+        raise _ProvisionRefused("플러그인 선언을 읽지 못해 %s 의 이름을 확인할 수 없다" % SHARED_ENV)
     return names
 
 

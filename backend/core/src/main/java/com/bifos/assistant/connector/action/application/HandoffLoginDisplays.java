@@ -43,6 +43,7 @@ public class HandoffLoginDisplays {
     private final BrowserLogins logins;
     private final Clock clock;
     private final BrowserLeftTabs tabs;
+    private final CardBrowserKeys keys;
     private final Map<CardKey, Snapshot> fallback = new ConcurrentHashMap<>();
 
 
@@ -57,11 +58,10 @@ public class HandoffLoginDisplays {
         Snapshot snapshot = choose(userId, handoffId, original, account, state.step() == LoginStep.JUDGING);
         if (providerSite != null) {
             LoginSiteDisplay shown = visible(snapshot.providers().get(providerSite), snapshot.providerHosts().get(providerSite), account);
-            provider = new Provider(providerSite, provider.siteName(), provider.name(), shown.faviconDataUri(),
-                LoginCardState.publishedName(shown.name(), provider.siteName()));
+            provider = provider.withDisplay(shown.faviconDataUri(), LoginCardState.publishedName(shown.name(), provider.siteName()));
         }
         LoginSiteDisplay shown = visible(snapshot.display(), snapshot.host(), original);
-        return state.withDisplay(shown.name(), shown.faviconDataUri(), provider);
+        return logins.withSaving(userId, handoffId, state.withDisplay(shown.name(), shown.faviconDataUri(), provider));
     }
 
 
@@ -207,7 +207,7 @@ public class HandoffLoginDisplays {
             return null;
         }
         try {
-            return tabs.url(action.userId(), handoff.tab(), handoff.at()).map(WebHosts::host).filter(host -> sameSite(site, host)).orElse(null);
+            return tabs.url(keys.of(action), handoff.tab(), handoff.at()).map(WebHosts::host).filter(host -> sameSite(site, host)).orElse(null);
         } catch (RuntimeException unavailable) {
             return null;
         }

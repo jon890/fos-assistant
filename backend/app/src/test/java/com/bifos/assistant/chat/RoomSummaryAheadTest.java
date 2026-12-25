@@ -11,6 +11,7 @@ import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
+import com.bifos.assistant.chat.conversation.domain.type.TextSource;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.delivery.application.dto.AutoTurnResult;
@@ -477,7 +478,7 @@ class RoomSummaryAheadTest {
         stub().beforeAwait(() -> {
             stub().beforeAwait(() -> {
             });
-            pending.afterAppend(pending.append(dad, roomId, "그중 제일 싼 걸로", null));
+            pending.afterAppend(pending.append(dad, roomId, "그중 제일 싼 걸로", null, TextSource.PERSON, null, false));
             assertThat(summaryRequests()).hasSize(1);
         });
 
@@ -526,10 +527,10 @@ class RoomSummaryAheadTest {
         stub().beforeAwait(() -> {
             stub().beforeAwait(() -> {
             });
-            roomContext.rollIfNewDay(dad, agent, second, published::add);
+            roomContext.rollIfNewDay(dad, agent, second, false, published::add);
         });
 
-        roomContext.rollIfNewDay(dad, agent, first, published::add);
+        roomContext.rollIfNewDay(dad, agent, first, false, published::add);
 
         assertThat(summaryRequests()).as("두 쪽 모두 요약을 불렀다").hasSize(2);
         assertThat(notices(roomId)).hasSize(1);

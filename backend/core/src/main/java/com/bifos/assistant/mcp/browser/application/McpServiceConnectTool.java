@@ -159,8 +159,7 @@ public class McpServiceConnectTool {
                 return result;
             }
             if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD) {
-                return McpToolService.jsonFailure(Map.of("status", "human_held", "message", "사용자가 「직접 할게요」 로 브라우저를 쓰는 중이라 열지 않았다."),
-                    ToolFailureText.askUser("human_held"));
+                return access.humanHeld(caller, "서비스 연결을 마치지 못했다");
             }
             log.warn("service connect failed executionId={} kind={}", caller.executionId(), ex.code());
             return unavailable();
@@ -179,7 +178,7 @@ public class McpServiceConnectTool {
         Object site = body.get("site");
         if (tab instanceof String tabId && site instanceof String siteName && !siteName.isEmpty()) {
             toolSites.record(caller.executionId(), caller.context().toolCallId(), siteName);
-            runFrames.record(caller.user().id(), caller.originExecution().treeRootId(), tabId, siteName);
+            runFrames.record(caller.browserKey(), caller.originExecution().treeRootId(), tabId, siteName);
         }
     }
 
