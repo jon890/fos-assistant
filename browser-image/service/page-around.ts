@@ -86,20 +86,29 @@ export const pageAround = ({ command, parts, text, traits }) => {
         textOf(node).length <= MAX_AROUND,
     );
     /**
-     * 요소를 담은 항목의 글이다. 짧은 부모에 단추의 글뿐이면 바로 위 긴 부모의 글 전체를 본다. 견줄 글이 없거나 너무 길면
-     * null 이다. 짧은 부모에 항목마다 같은 글만 있고 이름이 더 바깥에 있으면 다른 항목인지 알지 못한다.
+     * 요소를 담은 항목의 글이다. 짧은 부모들의 글을 보고, 긴 부모에서 멈추면 그 안의 바로 앞뒤 글도 본다. 짧은 부모에 단추의 글뿐이면
+     * 긴 부모의 글 전체를 본다. MAX_RAW 를 넘는 글은 항목이 아니라 목록이나 화면으로 보고 뺀다. 견줄 글이 없으면 null 이다.
+     * 단추와 묶인 글이 항목마다 같고 이름이 바로 앞뒤에도 없으면 다른 항목인지 알지 못한다. 긴 부모의 글 전체를 늘 보면 옆의 추천 글만
+     * 바뀌어도 누르지 못한다.
      */
     const aroundText = (el) => {
       const own = textOf(el);
       const around = [];
+      let top = el;
       let node = dom.parent(el);
       for (let depth = 0; node && depth < 5 && small(node); depth++) {
         around.push(textOf(node));
+        top = node;
         node = dom.parent(node);
       }
       const told = () => around.some((value) => value && value !== own);
-      if (!told() && node && dom.content(node).length <= MAX_RAW)
-        around.push(textOf(node));
+      const add = (other) => {
+        if (other && dom.content(other).length <= MAX_RAW)
+          around.push(textOf(other));
+      };
+      if (node && !small(node))
+        if (told()) for (const side of sides) add(beside(top, side));
+        else add(node);
       return told() ? around.join("\n") : null;
     };
     /** 긴 글을 요소마다 들고 있지 않게 지문만 남긴다. */
