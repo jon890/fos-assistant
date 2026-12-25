@@ -221,7 +221,7 @@ class McpBrowserLoginNeededToolTest {
         Map<String, Object> result = tool.notify(caller, null, null);
 
         assertThat(result.get("isError")).isEqualTo(true);
-        assertThat(text(result)).contains("browser_stopped", "browser_page_open", "켜 달라고 하지 않는다", "다시 부른다").doesNotContain("바로 알린다");
+        assertThat(text(result)).contains("browser_stopped", "browser_page_open", "켜 달라고 하지 않는다", "다시 부른다", "열지 못하면").doesNotContain("바로 알린다");
         verify(requests, never()).requestLogin(any(), anyLong(), anyString(), any(), anyBoolean(), anyBoolean(), anyBoolean());
     }
 

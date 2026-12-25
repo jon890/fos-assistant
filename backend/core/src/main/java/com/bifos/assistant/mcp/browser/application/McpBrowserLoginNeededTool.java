@@ -558,7 +558,7 @@ public class McpBrowserLoginNeededTool {
     static Map<String, Object> browserStopped(String message) {
         return McpToolService.jsonFailure(Map.of("status", "browser_stopped", "message", message),
             ToolFailureText.alternative("browser_stopped", "사용자에게 브라우저를 켜 달라고 하지 않는다. browser_page_open 으로 그 사이트를 다시 열면 브라우저가 켜진다. "
-                + "앞에서 본 화면과 로그인 카드, 코드는 사라졌으니 쓰지 않는다. 작업 지식의 순서대로 로그인 화면까지 다시 들어간 뒤 이 도구를 다시 부른다."));
+                + "앞에서 본 화면과 로그인 카드, 코드는 사라졌으니 쓰지 않는다. 작업 지식의 순서대로 로그인 화면까지 다시 들어간 뒤 이 도구를 다시 부른다. 사이트를 열지 못하면 이 도구를 다시 부르지 않고 사용자에게 알린다."));
     }
 
 

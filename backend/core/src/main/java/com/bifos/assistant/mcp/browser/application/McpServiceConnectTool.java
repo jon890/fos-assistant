@@ -246,7 +246,7 @@ public class McpServiceConnectTool {
         return switch (status) {
             case ServiceConnectRequests.CLOSED -> "이 실행에서 띄운 연결 카드가 이미 닫혔다. " + NOT_DONE;
             case ServiceConnectRequests.NO_CONVERSATION -> "카드를 보일 대화가 없는 실행이라 연결하지 않았다.";
-            case ServiceConnectRequests.BROWSER_STOPPED -> "「내 브라우저」 가 꺼져 있어 열지 않았다.";
+            case ServiceConnectRequests.BROWSER_STOPPED -> "브라우저가 꺼져 열지 못했다. 이 도구를 다시 부르면 브라우저가 켜진다.";
             case ServiceConnectRequests.UNKNOWN_CONNECTOR -> "그 번호의 플러그인이 없다. connector_list 로 번호를 확인한다.";
             case ServiceConnectRequests.INVALID_URL -> "옮겨 간 주소가 공개 웹 주소가 아니라 열었던 화면을 닫았다.";
             default -> "지금 연결하지 못했다. " + NOT_DONE;
@@ -255,7 +255,7 @@ public class McpServiceConnectTool {
 
 
     private static ToolFailureText next(String status) {
-        return ServiceConnectRequests.UNAVAILABLE.equals(status) || "unavailable".equals(status)
+        return ServiceConnectRequests.UNAVAILABLE.equals(status) || ServiceConnectRequests.BROWSER_STOPPED.equals(status)
             ? ToolFailureText.alternative(status, "잠시 뒤 한 번 더 부르고, 또 실패하면 사용자에게 알린다")
             : ToolFailureText.askUser(status);
     }
