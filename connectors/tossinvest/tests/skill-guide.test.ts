@@ -410,6 +410,11 @@ test("투자 가설 스킬은 오래된 맞음 기록을 쓰지 않고, 기록�
   const section = orderSection("제안할 수 있는지 보기");
   expect(section).toContain('"다음 확인일" 이 오늘이거나 지났다');
   expect(section).toContain("`PENDING` 제안에 더 새로운 판정이 있다");
+  expect(section).toContain(
+    "`task_read` 로 읽은 이 가설의 줄에 기록보다 새로운 판정이 있다",
+  );
+  expect(section).toContain("전이면 판정하지 않는다");
+  expect(section).toContain("확인일과 확인할 조건을 알리고 제안을 보류한다");
   expect(section).toContain("`references/watch.md` 대로 다시 판정한다");
   expect(section).toContain("답을 기다리는 가설은 다시 판정하지 말라고 해도");
   expect(section).toContain("판정한 날을 보이고");
