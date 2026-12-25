@@ -44,6 +44,7 @@ const checkstyleReports = options.checkstyle.length
         join(root, "backend/crypto/build/reports/checkstyle/main.xml"),
         join(root, "backend/crypto/build/reports/checkstyle/test.xml"),
         join(root, "backend/user/build/reports/checkstyle/main.xml"),
+        join(root, "backend/user/build/reports/checkstyle/test.xml"),
         join(root, "backend/core/build/reports/checkstyle/main.xml"),
         join(root, "backend/core/build/reports/checkstyle/test.xml"),
         join(root, "backend/core/build/reports/checkstyle/testFixtures.xml"),

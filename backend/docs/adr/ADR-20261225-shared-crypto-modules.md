@@ -8,7 +8,7 @@
 
 ### 결정
 
-**최상위 패키지 `shared` 와 `crypto` 를 각각 Gradle 모듈로 둔다. `crypto` 는 `shared` 에, `core` 는 둘에 의존한다.**
+**최상위 패키지 `shared` 와 `crypto` 를 각각 Gradle 모듈로 둔다. `crypto` 는 `shared` 에, `core` 는 `shared`, `crypto`, `user` 에 의존한다.**
 
 - 패키지 이름은 바꾸지 않는다. 구조 규칙과 기준 파일, 설정의 prefix 가 그대로 맞는다.
 - 계약에서 만드는 응답 record 는 패키지가 `shared.contract` 이고 `shared.error` 가 쓰므로 `shared` 가 만든다. 계약을 읽는 검사 도구도 `shared` 의 testFixtures 에 둔다.
