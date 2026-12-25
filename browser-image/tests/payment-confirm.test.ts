@@ -123,6 +123,12 @@ const dialogs: [string, string][] = [
     "dialog 요소의 창",
     `<dialog id="native"><p>12,000원을 결제할까요?</p><button onclick="window.confirmed=(window.confirmed??0)+1">확인</button></dialog>`,
   ],
+  // 양식은 안에 든 칸의 이름을 자기 속성으로 내놓아 창의 크기와 종류를 읽지 못하게 할 수 있다.
+  // getAttribute 는 넣지 않는다. 읽기는 되지만 playwright 가 누르기 전 검사에서 직접 불러 실패하고, 이때는 누르지 않는다
+  ...["getBoundingClientRect", "matches"].map((field): [string, string] => [
+    `${field} 이름의 칸이 든 양식 창`,
+    `<div style="${DIM}"></div><form ${MODAL} style="${BOX}"><input type="hidden" name="${field}"><p>12,000원을 결제할까요?</p><button type="button" onclick="window.confirmed=(window.confirmed??0)+1">확인</button></form>`,
+  ]),
 ];
 for (const [name, html] of dialogs)
   test(

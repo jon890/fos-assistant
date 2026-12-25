@@ -1953,27 +1953,29 @@ const readPage = (
   const pressNames = (el, label = "") =>
     [
       label,
-      el.getAttribute("aria-label"),
-      el.getAttribute("title"),
-      el.innerText,
-      el.localName === "input" ? el.value : "",
+      dom.attr(el, "aria-label"),
+      dom.attr(el, "title"),
+      dom.text(el),
+      dom.tag(el) === "INPUT" ? el.value : "",
       // 그림 단추는 안의 alt 나 svg 제목에만 "다시 결제" 를 적기도 한다
-      ...[...el.querySelectorAll("[alt], [aria-label], [title], title")].map(
-        (part) =>
-          part.localName === "title"
-            ? part.textContent
-            : [
-                part.getAttribute("alt"),
-                part.getAttribute("aria-label"),
-                part.getAttribute("title"),
-              ]
-                .filter(Boolean)
-                .join(" "),
+      ...[...dom.all(el, "[alt], [aria-label], [title], title")].map((part) =>
+        dom.tag(part).toLowerCase() === "title"
+          ? dom.content(part)
+          : [
+              dom.attr(part, "alt"),
+              dom.attr(part, "aria-label"),
+              dom.attr(part, "title"),
+            ]
+              .filter(Boolean)
+              .join(" "),
       ),
-      ...(el.getAttribute("aria-labelledby") ?? "")
+      ...(dom.attr(el, "aria-labelledby") ?? "")
         .split(/\s+/)
         .filter(Boolean)
-        .map((id) => document.getElementById(id)?.textContent),
+        .map((id) => {
+          const named = document.getElementById(id);
+          return named && dom.content(named);
+        }),
     ]
       .map((name) =>
         String(name ?? "")
@@ -1986,11 +1988,12 @@ const readPage = (
     // 제출한 뒤 새로 뜬 대화 상자의 확인에만 표시한다. 놓치면 사람이 누르지만 잘못 표시하면 두 번 결제되므로 확실한 것만 받는다.
     // 제출한 단추의 노드가 그대로 남아 있고 그때 없던 것이 그 단추를 덮었어야 한다. 화면을 다시 그리거나 새로 고쳤으면 표시하지 않는다
     const { button, names, shown } = globalThis.__fosSubmitted;
-    const hit = button.isConnected && visible(button) ? topAt(button) : null;
-    const covered = hit && !shown.has(hit) && !button.contains(hit);
+    const hit =
+      dom.get(button, "isConnected") && visible(button) ? topAt(button) : null;
+    const covered = hit && !shown.has(hit) && !dom.contains(button, hit);
     // 하단 고정 막대와 주문서를 다시 그린 층은 대화 상자로 보지 않는다. 화면 가장자리에 붙었거나 화면을 거의 채우면 구별할 수 없다
     const floating = (dialog) => {
-      const box = dialog.getBoundingClientRect();
+      const box = dom.box(dialog);
       const middle = (box.top + box.height / 2) / innerHeight;
       return (
         box.top > 2 &&
@@ -2004,27 +2007,30 @@ const readPage = (
     const plain = ["확인", "예", "네", "동의", "계속", "ok", "yes"];
     elements.forEach((row, index) => {
       const el = nodes[index];
-      if (!covered || shown.has(el) || el.getRootNode() !== document) return;
-      const dialog = el.closest("dialog, [role=dialog], [role=alertdialog]");
+      if (!covered || shown.has(el) || dom.root(el) !== document) return;
+      const dialog = dom.closest(
+        el,
+        "dialog, [role=dialog], [role=alertdialog]",
+      );
       if (
         !dialog ||
         shown.has(dialog) ||
         !(
-          dialog.matches("dialog:modal") ||
-          (dialog.matches("[role=dialog], [role=alertdialog]") &&
-            dialog.getAttribute("aria-modal") === "true")
+          dom.matches(dialog, "dialog:modal") ||
+          (dom.matches(dialog, "[role=dialog], [role=alertdialog]") &&
+            dom.attr(dialog, "aria-modal") === "true")
         ) ||
         !floating(dialog)
       )
         return;
-      const outer = dialog.getBoundingClientRect();
-      const box = el.getBoundingClientRect();
+      const outer = dom.box(dialog);
+      const box = dom.box(el);
       if (
         box.left < outer.left ||
         box.right > outer.right ||
         box.top < outer.top ||
         box.bottom > outer.bottom ||
-        !el.contains(topAt(el))
+        !dom.contains(el, topAt(el))
       )
         return;
       // 제출한 단추의 이름도 "확인" 이었으면 다시 그린 그 단추일 수 있다
