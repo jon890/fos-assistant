@@ -112,9 +112,9 @@ public class LoginApprovals {
                 int before = entry.presses;
                 if (entry.provider != null) {
                     // 간편 로그인의 계정 탭에서 만난 거부다. 원래 사이트 화면에 계정 사이트의 값을 넣지 않도록 고른 단추부터 다시 한다
-                    return logins.collapse(entry, before, null, restartProvider(entry));
+                    return logins.collapse(entry, before, null, entry.resending(() -> restartProvider(entry)));
                 }
-                return logins.collapse(entry, before, LoginCardMarks.CREDENTIALS, again(entry));
+                return logins.collapse(entry, before, LoginCardMarks.CREDENTIALS, entry.resending(() -> again(entry)));
             }
             // 승인 화면을 본 기록만 다시 요청한다. 로그인을 마치고 같은 주소에 머무는 화면은 처음부터 다시 하지 않는다
             if (entry.finished || entry.tab == null || entry.step != LoginStep.HUMAN || !entry.approvalSeen
@@ -130,7 +130,7 @@ public class LoginApprovals {
             if (resend.isPresent()) {
                 return logins.collapse(entry, before, null, pressAndSettle(entry, resend.get()));
             }
-            return logins.collapse(entry, before, null, restart(entry));
+            return logins.collapse(entry, before, null, entry.resending(() -> restart(entry)));
         } finally {
             entry.lock.unlock();
         }
@@ -152,7 +152,7 @@ public class LoginApprovals {
         }
         entry.progress = fresh;
         entry.retryMessage = message;
-        // 사이트가 받지 않은 값은 아직 저장하지 않고 진행 기록이 쥐고 있다. 그 값을 다시 넣고, 시간이 지나 지웠으면 저장값을 넣는다
+        // 사람이 낸 값은 아직 저장하지 않고 진행 기록이 쥐고 있다. 그 값을 다시 넣고, 시간이 지나 지웠으면 저장값을 넣는다
         Optional<LoginCardState> refilled = cards.refillRejected(logins, judging, entry);
         if (refilled.isPresent()) {
             log.info("card retry site={} step={}", entry.site, entry.step);

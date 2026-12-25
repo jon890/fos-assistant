@@ -15,6 +15,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.login.application.dto.ReceivedLogin;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
@@ -125,8 +126,7 @@ class LoginValueSavingTest {
         LoginEntry entry = new LoginEntry(BROWSER, NOW);
         entry.site = SITE;
         entry.tab = tab;
-        entry.username = bytes("test-user");
-        entry.usePassword(bytes("test-secret"));
+        entry.submitted(JudgeDoubles.sent(SITE, HOST, "test-user", "test-secret", NOW));
         entry.noteValueSaving(HOST, LoginJudgment.notLogin().withValueSaving(answer));
         return entry;
     }
@@ -154,7 +154,7 @@ class LoginValueSavingTest {
         LoginEntry rejected = entry(ValueSaving.ALLOWED);
         cards.keepRejected(rejected);
         verify(saved, never()).save(eq(OWNER), eq(SITE), eq(HOST), any(), eq(SavedLoginStatus.UNVERIFIED));
-        assertThat(rejected.password).isNotNull();
+        assertThat(rejected.current).isNotNull();
         cards.saveClosed(rejected);
         verify(saved).save(eq(OWNER), eq(SITE), eq(HOST), any(), eq(SavedLoginStatus.UNVERIFIED));
     }
@@ -166,15 +166,16 @@ class LoginValueSavingTest {
     void doesNotSaveWithoutPermission(boolean never) {
         ValueSaving answer = never ? ValueSaving.NEVER : null;
         LoginEntry done = entry(answer);
-        byte[] password = done.password;
+        byte[] password = done.current.password();
 
         assertThat(cards.save(done)).isEqualTo(SaveOutcome.WITHHELD);
+        done.wipe();
         assertThat(password).containsOnly((byte)0);
         assertThat(reasonOf(done)).isEqualTo(never ? ValueSavingState.Reason.FINANCIAL : ValueSavingState.Reason.UNJUDGED);
 
         LoginEntry rejected = entry(answer);
         cards.keepRejected(rejected);
-        assertThat(rejected.password).isNull();
+        assertThat(rejected.current).isNull();
         verifyNotSaved();
     }
 
@@ -364,13 +365,16 @@ class LoginValueSavingTest {
         if ("never".equals(answer)) {
             entry.noteValueSaving(HOST, LoginJudgment.notLogin().withValueSaving(ValueSaving.NEVER));
         }
-        entry.valuesAt = NOW.minus(Duration.ofMinutes(11));
+        ReceivedLogin old = entry.unfinished().iterator().next();
+        entry.keepUnfinished(new ReceivedLogin(SITE, HOST, old.username().clone(), old.password().clone(), old.sent(), NOW.minus(Duration.ofMinutes(11)), old.state()));
+        entry.keepUnfinished(JudgeDoubles.sent("later.example.org", "login.later.example.org", "later-user", "later-secret", NOW));
 
         logins.expire();
 
         assertThat(logins.entry(BROWSER, key)).as("카드를 다시 만져 기록은 남는다").contains(entry);
-        assertThat(entry.keepsUnverified()).isFalse();
-        assertThat(entry.valuesAt).isNull();
+        assertThat(entry.unfinished()).as("10분은 받은 값마다 센다. 나중에 받은 다른 사이트의 값은 그대로 쥔다").extracting(ReceivedLogin::site)
+            .containsExactly("later.example.org");
+        entry.dropUnfinished("later.example.org");
         logins.expire();
         logins.end(key, false);
         verify(saved, times("allowed".equals(answer) ? 1 : 0)).save(eq(OWNER), eq(SITE), eq(HOST), any(), eq(SavedLoginStatus.UNVERIFIED));
@@ -394,15 +398,20 @@ class LoginValueSavingTest {
         LoginEntry entry = entry(ValueSaving.ALLOWED);
 
         cards.keepRejected(entry);
-        LoginEntry.Unfinished kept = entry.unfinished().get(SITE);
+        ReceivedLogin kept = kept(entry);
         cards.keepRejected(entry);
 
-        assertThat(entry.unfinished().get(SITE)).isSameAs(kept);
+        assertThat(kept(entry)).isSameAs(kept);
         verify(saved, times(1)).savesFor(OWNER, SITE);
         entry.noteValueSaving(HOST, LoginJudgment.notLogin().withValueSaving(ValueSaving.NEVER));
         cards.keepRejected(entry);
         assertThat(entry.keepsUnverified()).isFalse();
-        assertThat(entry.password).isNull();
+        assertThat(entry.current).isNull();
+    }
+
+
+    private static ReceivedLogin kept(LoginEntry entry) {
+        return entry.unfinished().stream().filter(login -> login.from(SITE)).findFirst().orElseThrow();
     }
 
 
@@ -410,13 +419,90 @@ class LoginValueSavingTest {
     @DisplayName("같은 값을 사람이 나중에 다시 내 거부되면 받은 때를 새로 적는다")
     void renewsReceivedAt() {
         LoginEntry entry = entry(ValueSaving.ALLOWED);
-        entry.receivedAt = NOW;
         cards.keepRejected(entry);
-        entry.receivedAt = NOW.plusSeconds(5);
+        entry.submitted(JudgeDoubles.sent(SITE, HOST, "test-user", "test-secret", NOW.plusSeconds(5)));
 
         cards.keepRejected(entry);
 
-        assertThat(entry.unfinished().get(SITE).at()).isEqualTo(NOW.plusSeconds(5));
+        assertThat(kept(entry).at()).isEqualTo(NOW.plusSeconds(5));
+    }
+
+
+    @Test
+    @DisplayName("거부된 뒤 다른 값을 내면 앞서 쥔 값의 받은 때는 그대로이고, 새 값이 틀리면 화면이 거부로 바뀌어도 앞서 쥔 값이 남는다")
+    void otherValuesKeepFormerReceivedAt() {
+        LoginEntry entry = entry(ValueSaving.ALLOWED);
+        cards.keepRejected(entry);
+        entry.submitted(JudgeDoubles.sent(SITE, HOST, "test-user", "other-secret", NOW.plusSeconds(5)));
+        assertThat(kept(entry).at()).isEqualTo(NOW);
+
+        entry.wrong();
+        cards.keepRejected(entry);
+
+        assertThat(kept(entry).at()).isEqualTo(NOW);
+        assertThat(kept(entry).password()).isEqualTo(bytes("test-secret"));
+    }
+
+
+    @Test
+    @DisplayName("아이디를 먼저 받는 사이트에 다시 넣은 아이디가 틀리면 비밀번호를 아직 넣지 않았어도 같은 값으로 보고 저장하지 않는다")
+    void wrongUsernameDropsRefilledValues() {
+        LoginEntry entry = entry(ValueSaving.ALLOWED);
+        cards.keepRejected(entry);
+        assertThat(entry.reholdRejected()).isTrue();
+        entry.submitted(JudgeDoubles.sent(SITE, HOST, "test-user", null, entry.heldAt()));
+
+        entry.wrong();
+
+        StoredLogins stored = StoredLogins.behind(saved, Clock.fixed(NOW, ZoneOffset.UTC));
+        cards.saveClosed(entry);
+        assertThat(stored.row(SITE)).isNull();
+    }
+
+
+    @Test
+    @DisplayName("다시 요청하면 앞서 거부된 값이 아니라 마지막에 낸 값을 다시 넣고, 마지막 값이 틀렸다고 나왔으면 앞서 거부된 값을 넣는다")
+    void refillsLastSubmittedValues() {
+        LoginEntry entry = entry(ValueSaving.ALLOWED);
+        cards.keepRejected(entry);
+        entry.submitted(JudgeDoubles.sent(SITE, HOST, "test-user", "other-secret", NOW.plusSeconds(5)));
+
+        assertThat(refilled(entry)).isEqualTo("other-secret");
+        assertThat(entry.heldAt()).as("서버가 다시 넣은 것이라 받은 때는 그대로다").isEqualTo(NOW.plusSeconds(5));
+
+        entry.wrong();
+        assertThat(refilled(entry)).isEqualTo("test-secret");
+        assertThat(entry.heldAt()).isEqualTo(NOW);
+        StoredLogins stored = StoredLogins.behind(saved, Clock.fixed(NOW.plusSeconds(9), ZoneOffset.UTC));
+        cards.saveClosed(entry);
+        assertThat(stored.password(SITE)).isEqualTo("test-secret");
+        assertThat(stored.row(SITE).status()).isEqualTo(SavedLoginStatus.UNVERIFIED);
+    }
+
+
+    @Test
+    @DisplayName("승인 대기에서 다시 요청해 마지막에 낸 값으로 끝나면 그 값만 쓸 수 있음으로 저장한다")
+    void retriedLoginStoresLastValues() {
+        StoredLogins stored = StoredLogins.behind(saved, Clock.fixed(NOW.plusSeconds(9), ZoneOffset.UTC));
+        LoginEntry entry = entry(ValueSaving.ALLOWED);
+        cards.keepRejected(entry);
+        entry.submitted(JudgeDoubles.sent(SITE, HOST, "test-user", "other-secret", NOW.plusSeconds(5)));
+        entry.submitted(JudgeDoubles.sent(SITE, HOST, "test-user", refilled(entry), entry.heldAt()));
+
+        logins.finish(entry);
+
+        assertThat(stored.password(SITE)).isEqualTo("other-secret");
+        assertThat(stored.row(SITE).status()).isEqualTo(SavedLoginStatus.READY);
+        assertThat(stored.method(SITE)).isEqualTo(LoginMethod.Kind.SITE);
+        assertThat(stored.row(SITE).savedAt()).isEqualTo(NOW.plusSeconds(9));
+    }
+
+
+    private static String refilled(LoginEntry entry) {
+        return entry.resending(() -> {
+            assertThat(entry.reholdRejected()).isTrue();
+            return new String(entry.heldCopy(SITE, "password").orElseThrow().get("password").orElseThrow(), StandardCharsets.UTF_8);
+        });
     }
 
 
@@ -425,13 +511,13 @@ class LoginValueSavingTest {
     void rejectedNewPasswordKeepsEarlierValues() {
         LoginEntry entry = entry(ValueSaving.ALLOWED);
         cards.keepRejected(entry);
-        entry.usePassword(bytes("next-secret"));
+        entry.submitted(JudgeDoubles.sent(SITE, HOST, null, "next-secret", NOW));
         entry.newPassword = true;
 
         cards.keepRejected(entry);
 
-        assertThat(entry.password).isNull();
-        assertThat(entry.unfinished().get(SITE).values().password()).isEqualTo(bytes("test-secret"));
+        assertThat(entry.current).isNull();
+        assertThat(kept(entry).password()).isEqualTo(bytes("test-secret"));
     }
 
 
@@ -439,12 +525,12 @@ class LoginValueSavingTest {
     @DisplayName("다른 사이트의 값을 쥐고 있어도 봇 확인 화면을 만난 사이트의 값을 함께 쥔다")
     void keepsValuesOfEachSite() {
         LoginEntry entry = entry(ValueSaving.ALLOWED);
-        entry.keepUnfinished("example-id.com", "accounts.example-id.com", bytes("a"), bytes("b"), NOW);
-        entry.hold(values(), SITE);
+        entry.keepUnfinished(JudgeDoubles.sent("example-id.com", "accounts.example-id.com", "a", "b", NOW));
+        entry.hold(values(), SITE, NOW);
 
-        entry.keepHeld(NOW);
+        entry.keepHeld();
 
-        assertThat(entry.unfinished()).containsOnlyKeys("example-id.com", SITE);
+        assertThat(entry.unfinished()).extracting(ReceivedLogin::site).containsExactlyInAnyOrder("example-id.com", SITE);
     }
 
 
@@ -535,7 +621,7 @@ class LoginValueSavingTest {
         LoginMethod.Option option = new LoginMethod.Option("예시", "예시로 로그인", "example-id.com");
         entry.provider = new ProviderStage(option, List.of(option), 0, true);
         entry.provider.returned = tab;
-        entry.provider.row("example-id.com").receive("accounts.example-id.com", bytes("test-user"), bytes("test-secret"), false);
+        entry.provider.receive(JudgeDoubles.sent("example-id.com", "accounts.example-id.com", "test-user", "test-secret", NOW), false);
         if (never) {
             entry.saving.never("example-id.com");
         }

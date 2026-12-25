@@ -16,7 +16,6 @@ import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.type.JudgeQuestion;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
-import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -65,7 +64,7 @@ class LoginJudgingRejectedTest {
             entry.progress = new LoginForm.Progress("login.example.com", Optional.of(LoginStep.CREDENTIALS), 1, Set.of("username", "password"), false);
             entry.submits = 1;
             entry.presses = 1;
-            entry.username = "fos-test-user@example.com".getBytes(StandardCharsets.UTF_8);
+            entry.current = JudgeDoubles.sent("example.com", "login.example.com", "fos-test-user@example.com", null, NOW);
         }
         return entry;
     }

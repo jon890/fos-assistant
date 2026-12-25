@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.login.application.dto.ReceivedLogin;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
@@ -11,7 +12,6 @@ import com.bifos.assistant.browser.login.domain.LoginValueAnswers;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
 import com.bifos.assistant.shared.error.FailureCause;
-import java.time.Instant;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -69,8 +69,10 @@ public class LoginValueSaving {
 
 
     /** 로그인하지 못한 값을 확인 안 됨으로 저장한다. 검사는 {@link #save} 와 같고, 값을 받은 뒤 그 사이트의 저장값이 바뀌었으면 덮지 않는다. */
-    SaveOutcome saveUnfinished(LoginEntry entry, String site, String loginHost, LoginCredentials credentials, Instant receivedAt) {
-        return save(entry, site, credentials, () -> savedLogins.saveUnfinished(entry.userId, site, loginHost, credentials, receivedAt));
+    SaveOutcome saveUnfinished(LoginEntry entry, ReceivedLogin kept) {
+        LoginCredentials credentials = kept.credentials();
+        return save(entry, kept.site(), credentials,
+            () -> savedLogins.saveUnfinished(entry.userId, kept.site(), kept.host(), credentials, kept.at()));
     }
 
 

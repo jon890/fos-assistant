@@ -643,7 +643,7 @@ public class ProviderSteps {
     private Optional<Judged> fillAccount(LoginEntry entry, Long browserId, long deadline, boolean count) {
         LoginTab account = entry.provider.account;
         String filledSite = entry.workingSite();
-        if (entry.keepsUnfinished(filledSite)) {
+        if (entry.refills(filledSite)) {
             // 그 계정에서 받은 값을 진행 기록이 쥐고 있다. 옛 저장값 대신 부르는 쪽이 그 값을 넣는다(LoginCards.refillRejected)
             return Optional.empty();
         }
