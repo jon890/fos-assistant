@@ -622,4 +622,25 @@ class LoginJudgmentReaderTest {
         assertThat(read("{\"login\": false, \"moving\": true}").orElseThrow().unopened()).isFalse();
         assertThat(read("{\"login\": true, \"stage\": \"credentials\"}").orElseThrow().unopened()).isFalse();
     }
+
+
+    @Test
+    @DisplayName("인증번호 칸이 읽기 전용이면 고르지 않는다. 번호를 보내 달라는 단추가 있으면 인증번호 단계 그대로이고, 없으면 앱에서 이어 가는 단계다")
+    void dropsReadOnlyCodeField() {
+        LoginScreenDigest digest = new LoginScreenDigest(List.of(),
+            List.of(new LoginScreenDigest.Element(1, "input", "tel", "", "인증번호", "", "", "", -1, "", false, 0, null, true),
+                new LoginScreenDigest.Element(2, "input", "tel", "", "인증번호"), new LoginScreenDigest.Element(3, "button", "", "", "인증번호 받기")));
+
+        LoginJudgment locked = LoginJudgmentReader.read("{\"login\": true, \"stage\": \"code\", \"code\": 1}", digest).orElseThrow();
+        LoginJudgment requestable = LoginJudgmentReader
+            .read("{\"login\": true, \"stage\": \"code\", \"code\": 1, \"codeRequests\": [3]}", digest).orElseThrow();
+        LoginJudgment open = LoginJudgmentReader.read("{\"login\": true, \"stage\": \"code\", \"code\": 2}", digest).orElseThrow();
+
+        assertThat(locked.code()).isNull();
+        assertThat(locked.stage()).isEqualTo(JudgeStage.APPROVAL);
+        assertThat(requestable.code()).isNull();
+        assertThat(requestable.stage()).isEqualTo(JudgeStage.CODE);
+        assertThat(open.code()).isEqualTo(2);
+        assertThat(open.stage()).isEqualTo(JudgeStage.CODE);
+    }
 }

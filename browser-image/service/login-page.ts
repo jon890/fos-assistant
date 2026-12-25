@@ -11,6 +11,7 @@ import {
 import { frameNumber, frameRef } from "./frames.ts";
 import { sha256Hex } from "./protocol.ts";
 import { ScreenFailure, allowSite } from "./sites.ts";
+import { typedCodes } from "./typed-codes.ts";
 
 export function check(ok: unknown): asserts ok {
   if (!ok) throw new ScreenFailure("page_changed");
@@ -337,6 +338,10 @@ export class LoginPage {
       });
       check(!reply.exceptionDetails && reply.result.value);
       const { form, screen } = reply.result.value;
+      // 사용자가 넣은 번호를 사이트가 잠긴 칸에 다시 보인 것이면 뺀다. 글의 번호는 그대로 둔다
+      screen.texts = screen.texts?.flatMap(({ shownCode, ...text }) =>
+        shownCode && typedCodes.has(text.text) ? [] : [text],
+      );
       // 판정만 읽을 때(formOnly)는 번호 대응이 없다
       screen.refs = screen.refs?.flatMap(({ ref, n }) =>
         [ref, `f${number}${ref}`]

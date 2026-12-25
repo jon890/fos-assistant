@@ -102,10 +102,19 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
      * {@code role} 속성이고 없으면 빈 글이다. {@code form} 은 그 문서 양식의 차례이고 양식 밖이면 -1, {@code href} 는 링크의 호스트이고 갈 곳이 없는 링크면 빈 글이다.
      * {@code frame} 은 요소가 든 같은 등록 도메인 끼워진 화면의 번호이고 최상위면 0 이다. 모델 입력에서 빈 속성과 최상위 화면 번호를 생략해 요약 한도 안에
      * 요소를 더 많이 보낸다. {@code pressable} 은 다른 요소에 덮이거나 접힌 곳 안에 있거나 꺼져 지금 눌리지 않을 때만 거짓이고, 눌리면 null 이다.
+     * {@code readonly} 는 사람이 고칠 수 없는 칸일 때만 참이고, 아니면 null 이다. 사이트가 앱에 옮길 코드를 띄우는 칸이 그렇다.
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record Element(int n, String tag, String type, String role, String label, String autocomplete, String name, String id, int form,
-        String href, boolean disabled, @JsonInclude(JsonInclude.Include.NON_DEFAULT) int frame, @JsonInclude(JsonInclude.Include.NON_NULL) Boolean pressable) {
+        String href, boolean disabled, @JsonInclude(JsonInclude.Include.NON_DEFAULT) int frame, @JsonInclude(JsonInclude.Include.NON_NULL) Boolean pressable,
+        @JsonInclude(JsonInclude.Include.NON_NULL) Boolean readonly) {
+
+        /** 고칠 수 있는 칸이거나 칸이 아닌 요소다. */
+        public Element(int n, String tag, String type, String role, String label, String autocomplete, String name, String id, int form, String href,
+            boolean disabled, int frame, Boolean pressable) {
+            this(n, tag, type, role, label, autocomplete, name, id, form, href, disabled, frame, pressable, null);
+        }
+
 
         /** 지금 눌리는 요소다. */
         public Element(int n, String tag, String type, String role, String label, String autocomplete, String name, String id, int form, String href,
@@ -135,7 +144,7 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
         /** 끼워진 화면에서 읽은 요소를 그 화면 번호와 요약 번호로 옮긴 요소다. */
         public Element in(int frameIndex) {
             return new Element(frameIndex * FRAME_STEP + n, tag, type, role, label, autocomplete, name, id, form, href, disabled, frameIndex,
-                pressable);
+                pressable, readonly);
         }
 
 
@@ -393,6 +402,9 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
             int order = signature.lastIndexOf('\n');
             return "blocked " + signature.substring(0, order).replaceAll("\\d", "") + signature.substring(order);
         }).sorted().forEach(blocked -> all.append(blocked).append('\n'));
+        // 인증번호를 요청하면 잠겨 있던 칸이 풀리는 화면이 있다. 그때 앞 판단을 다시 쓰지 않는다
+        elements.stream().filter(element -> Boolean.TRUE.equals(element.readonly()))
+            .map(element -> "readonly " + signatures.get(element.n()).replaceAll("\\d", "")).sorted().forEach(locked -> all.append(locked).append('\n'));
         return Sha256.hex16(all.toString());
     }
 
@@ -411,7 +423,7 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
         List<Text> maskedTexts = texts.stream().map(text -> new Text(text.n(), mask(text.text(), held), text.within(), text.frame(), text.dialog())).toList();
         List<Element> maskedElements = elements.stream()
             .map(element -> new Element(element.n(), element.tag(), element.type(), element.role(), mask(element.label(), held), element.autocomplete(),
-                element.name(), element.id(), element.form(), mask(element.href(), held), element.disabled(), element.frame(), element.pressable()))
+                element.name(), element.id(), element.form(), mask(element.href(), held), element.disabled(), element.frame(), element.pressable(), element.readonly()))
             .toList();
         return new LoginScreenDigest(mask(url, held), mask(title, held), timeOrigin, maskedTexts, maskedElements, frames, inner);
     }

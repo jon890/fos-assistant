@@ -180,8 +180,13 @@ public final class LoginJudgmentReader {
         boolean credentials = (stage == JudgeStage.CREDENTIALS || stage == JudgeStage.WRONG) && (username != null || password != null);
         Integer submit = credentials ? screen.optionalCandidate(root.path("submit"), "submit")
             : screen.optionalElement(root.path("submit"), Use.PRESS, "submit");
+        Integer code = screen.typedCode(root.path("code"));
+        if (stage == JudgeStage.CODE && code == null && root.path("code").isInt() && codeRequests.isEmpty()) {
+            // 판단이 고른 칸은 사이트가 코드를 띄운 읽기 전용 칸이다. 사람이 여기에 넣을 번호가 없고 앱에서 이어 가는 화면이다
+            stage = JudgeStage.APPROVAL;
+        }
         return new LoginJudgment(true, stage, username, password, submit,
-            cut(providers, MAX_PROVIDERS), screen.optionalElement(root.path("code"), Use.CODE, "code"),
+            cut(providers, MAX_PROVIDERS), code,
             codeRequests, screen.shownTexts(root.path("guide"), "guide", MAX_GUIDE),
             seconds(root.path("remainingSeconds")), flag(root.path("expired"), "expired"), buttons,
             screen.optionalCandidate(root.path("resend"), "resend"), screen.optionalText(root.path("error"), "error"),
@@ -487,6 +492,17 @@ public final class LoginJudgmentReader {
 
         Integer optionalElement(JsonNode value, Use use, String field) {
             return value.isMissingNode() || value.isNull() ? null : element(value, use, field);
+        }
+
+
+        /** 사람이 인증번호를 넣을 칸이다. 읽기 전용 칸이면 넣을 수 없으므로 판단을 버리지 않고 그 칸만 뺀다. */
+        Integer typedCode(JsonNode value) {
+            Integer found = optionalElement(value, Use.CODE, "code");
+            if (found != null && Boolean.TRUE.equals(elements.get(found).readonly())) {
+                dropped.add("code.readonly");
+                return null;
+            }
+            return found;
         }
 
 

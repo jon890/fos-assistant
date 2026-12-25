@@ -1,7 +1,7 @@
 // 로그인 방법이 여럿인 지어낸 사이트다. 이름, 값, 코드는 모두 가짜이고 실제 서비스와 관계없다.
 // 화면의 종류(kind)마다 로그인 카드가 방법을 고르게 하는지, 코드와 QR 을 옮겨 보이는지, 앱에서 승인한 뒤 스스로 끝나는지 확인한다.
 
-export const KINDS = ["three", "single", "tabs", "providers"] as const;
+export const KINDS = ["three", "single", "tabs", "providers", "window"] as const;
 export type Kind = (typeof KINDS)[number];
 
 /** 지어낸 계정이다. */
@@ -110,6 +110,13 @@ const codeBox = (state: State, left: number) =>
 const qrBox = (state: State) =>
   `<section><h2>QR 코드 로그인</h2><p>구름나루 앱의 QR 찍기로 아래 그림을 찍어 주세요.</p><img alt="로그인 QR 코드" width="180" height="180" src="/qr.svg?n=${state.issued}"></section>`;
 
+/** 창의 읽기 전용 칸에 띄우는 7자리 코드다. */
+export const lockedCode = (code: string) => code.replace(/\D/g, "").slice(0, 7);
+
+/** QR 과 읽기 전용 코드 칸이 함께 있는 창이다. 칸에는 이름표가 없고 가까운 글만 무엇인지 말한다. */
+const windowBox = (state: State, left: number) =>
+  `<div role="dialog" aria-modal="true" style="border:1px solid;padding:16px"><h2>앱카드 로그인</h2><ol><li>구름나루 앱에서 PC 로그인 선택</li><li>7자리 인증코드 입력 또는 QR코드 촬영<div><img alt="QR 코드" width="180" height="180" src="/qr.svg?n=${state.issued}"><p>남은 시간 <span id="left" data-left="${left}">${clock(left)}</span></p><div><span>7자리 인증코드</span><div><input type="tel" readonly value="${lockedCode(state.code)}"></div></div></div></li><li>결제비밀번호 6자리 입력</li></ol><button type="button">취소</button><button type="button">확인</button></div>`;
+
 const clock = (left: number) =>
   `${Math.floor(left / 60)}분 ${String(left % 60).padStart(2, "0")}초`;
 
@@ -128,6 +135,9 @@ function login(state: State, now: number, tab: string, why?: string): Reply {
   }
   if (state.kind === "three") {
     return page(title, `<h1>구름나루</h1>${idForm(why)}${codeBox(state, left)}${qrBox(state)}${watch}`);
+  }
+  if (state.kind === "window") {
+    return page(title, `<h1>구름나루</h1>${windowBox(state, left)}${watch}`);
   }
   const tabs = [
     ["id", "아이디"],

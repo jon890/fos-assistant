@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { ACCOUNT, RECEIPT, codeOf, control, fresh, respond } from "./site.ts";
+import { ACCOUNT, RECEIPT, codeOf, control, fresh, lockedCode, respond } from "./site.ts";
 
 const START = 1_000_000;
 const get = (path: string, session?: string) => ({ method: "GET", path, body: "", session });
@@ -30,6 +30,14 @@ test("하나뿐인 화면과 간편 로그인 화면에는 코드와 QR 이 없�
     const html = respond(state, get("/login"), START).body ?? "";
     assert.ok(!html.includes(codeOf(1)) && !html.includes("QR"), kind);
   }
+});
+
+test("창 화면은 코드를 글이 아니라 읽기 전용 칸에 띄운다", () => {
+  const state = fresh(START);
+  set(state, "kind=window");
+  const html = respond(state, get("/login"), START).body ?? "";
+  assert.ok(html.includes(`<input type="tel" readonly value="${lockedCode(codeOf(1))}">`));
+  assert.ok(!html.includes(codeOf(1)) && !html.includes('type="password"'));
 });
 
 test("시간이 지나면 코드를 감추고, 새 번호를 받으면 다른 코드를 보인다", () => {

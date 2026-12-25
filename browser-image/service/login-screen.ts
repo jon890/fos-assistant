@@ -483,6 +483,8 @@ export const loginScreen = (command, parts) => {
           dom.attr(el, "aria-disabled") === "true",
         // 숨은 체크 상자는 누르기가 그 label 을 누른다
         pressable: !parts.blockOf(visible(el) ? el : labelBox(el) || el),
+        // 고칠 수 없는 칸은 사람이 번호를 넣을 칸이 아니다
+        ...(dom.get(el, "readOnly") === true ? { readonly: true } : {}),
       };
     };
     // 보이는 요소가 200개를 넘으면 떠 있는 창(대화 상자, 고정 위치)의 요소, 글자 칸, 단추, 링크, 그 밖의 차례로 골라 문서 차례로 담는다.
@@ -607,6 +609,19 @@ export const loginScreen = (command, parts) => {
           });
       }
     }
+    // 사이트가 고칠 수 없는 칸에 띄운 코드는 글 노드가 아니라 칸의 값이라 따로 넣는다. 앱에 옮겨 적을 코드만 넣고, 끼워진 화면의 코드는 넣지 않는다
+    if (window === window.top)
+      for (const [n, el] of visibleAll) {
+        const text = parts.shownCode(el);
+        if (text)
+          texts.push({
+            n: texts.length,
+            text,
+            within: n,
+            ...(dom.closest(el, DIALOGS) ? { dialog: true } : {}),
+            shownCode: true,
+          });
+      }
     const limit = texts.length + 150;
     for (const el of document.body ? document.body.querySelectorAll("*") : []) {
       if (texts.length >= limit) break;

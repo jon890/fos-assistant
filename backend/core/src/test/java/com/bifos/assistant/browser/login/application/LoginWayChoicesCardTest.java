@@ -159,6 +159,40 @@ class LoginWayChoicesCardTest {
     }
 
 
+    /** 사이트가 앱 결제 창의 읽기 전용 칸에 코드를 띄운 화면이다. 코드는 그 칸(1)에 든 글(1)이다. */
+    private static LoginScreenDigest lockedCode() {
+        return new LoginScreenDigest("https://login.example.com/login", "로그인", 5,
+            List.of(new LoginScreenDigest.Text(0, "7자리 인증코드", -1, 0, true), new LoginScreenDigest.Text(1, "1364319", 1, 0, true),
+                new LoginScreenDigest.Text(2, "남은 시간 4분 52초", -1, 0, true), new LoginScreenDigest.Text(3, "결제비밀번호 6자리 입력", -1, 0, true)),
+            List.of(new LoginScreenDigest.Element(1, "input", "tel", "", "", "", "", "", -1, "", false, 0, null, true),
+                new LoginScreenDigest.Element(2, "button", "", "", "취소"), new LoginScreenDigest.Element(3, "button", "", "", "확인")),
+            List.of());
+    }
+
+
+    @Test
+    @DisplayName("사이트가 읽기 전용 칸에 띄운 코드는, 판단이 인증번호를 넣는 화면이라고 답해도 입력 칸 대신 앱에 넣을 코드로 보인다")
+    void readOnlyCodeIsShownNotAsked() {
+        LoginCardState shown = card("{\"login\": true, \"stage\": \"code\", \"code\": 1, \"remainingSeconds\": 292, "
+            + "\"appCode\": {\"texts\": [1], \"refresh\": null}}", lockedCode());
+
+        assertThat(shown.step()).isEqualTo(LoginStep.HUMAN);
+        assertThat(shown.fields()).isEmpty();
+        assertThat(shown.approval().code()).isEqualTo("1364319");
+        assertThat(shown.approval().remaining()).isEqualTo(292);
+    }
+
+
+    @Test
+    @DisplayName("넣을 수 있는 칸이 없으면, 판단이 읽기 전용 칸만 고르고 코드를 고르지 않았어도 인증번호 입력 카드로 바뀌지 않는다")
+    void readOnlyFieldNeverBecomesInputCard() {
+        LoginCardState shown = card("{\"login\": true, \"stage\": \"code\", \"code\": 1}", lockedCode());
+
+        assertThat(shown.step()).isEqualTo(LoginStep.HUMAN);
+        assertThat(shown.fields()).isEmpty();
+    }
+
+
     @Test
     @DisplayName("QR 이 나온 화면에서 QR 을 고르면 그림을 보이고, 함께 있는 코드도 준다")
     void showsQrWithCode() {

@@ -1634,6 +1634,43 @@ test(
       },
     );
     await t.test(
+      "사이트가 읽기 전용 칸에 띄운 코드는 화면 글로 주고 그 칸은 읽기 전용이라고 알린다. 넣은 번호와 비밀번호, 끼워진 화면의 코드는 주지 않는다",
+      async () => {
+        const locked = (label: string, value: string) =>
+          `<div role="dialog"><p>남은 시간 4분 52초</p><div><span>${label}</span><div><input type="tel" readonly value="${value}"></div></div><p>결제비밀번호 6자리 입력</p><button>취소</button><button>확인</button></div>`;
+        const shown = async (body: string) => {
+          const [{ screen }] = (await load(body)).frames;
+          const field = screen.elements.find((el) => el.tag === "input");
+          return {
+            readonly: field?.readonly,
+            codes: screen.texts
+              .filter((text) => text.within === field?.n)
+              .map(({ text, dialog }) => [text, dialog]),
+          };
+        };
+        assert.deepEqual(await shown(locked("7자리 인증코드", "1364319")), {
+          readonly: true,
+          codes: [["1364319", true]],
+        });
+        typedCodes.note("7730915");
+        for (const body of [
+          locked("7자리 인증코드", "7730915"),
+          locked("결제 비밀번호", "1364319"),
+        ])
+          assert.deepEqual(await shown(body), { readonly: true, codes: [] });
+        assert.deepEqual(
+          await shown(
+            '<label>인증번호 <input type="tel" value="1364319"></label>',
+          ),
+          { readonly: undefined, codes: [] },
+        );
+        const framed = await load(
+          `<iframe srcdoc='${locked("7자리 인증코드", "1364319")}'></iframe>`,
+        );
+        assert.ok(!JSON.stringify(framed).includes("1364319"));
+      },
+    );
+    await t.test(
       "문서 교체와 HTTP 이동, 새 비밀번호, 중복 비밀번호, 초점 이탈, 두 번째 칸 교체에서 멈추고 비운다",
       async () => {
         for (const action of [

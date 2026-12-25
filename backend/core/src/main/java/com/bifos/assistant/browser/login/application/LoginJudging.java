@@ -1353,7 +1353,7 @@ public class LoginJudging {
         }
         // 글자 칸은 요청 단추와 같은 문서(최상위나 같은 끼워진 화면)에서만 센다
         boolean typed = digest.elements().stream().anyMatch(element -> element.tag().equals("input") && LoginFill.CODE_TYPES.contains(element.type())
-            && !element.disabled() && element.frame() == request.frame());
+            && !element.disabled() && !Boolean.TRUE.equals(element.readonly()) && element.frame() == request.frame());
         return typed ? null : "no_code_field";
     }
 
