@@ -174,7 +174,19 @@ entity 패키지의 공개 중첩 타입으로도 두지 않는다. 예외는 pr
 
 ### proactive
 
-하위 기능은 `check` 하나다. 가치 평가와 행동 정책, 자동 실행 동의, 매일 루프는 지웠다([옛 판단 층의 자료](../../docs/features/proactive/proactive/README.md)).
+하위 기능은 `check`, `seed`, `organize` 다. `check` 는 살펴보기의 종류마다 다른 입력, 지시, 답 받기와 끝처리를 port `CheckKind` 로 나눈다.
+
+| 패키지 | 두는 것 |
+| --- | --- |
+| `proactive.check` | 자리 확인, 줄 저장, 실행 시작과 닫기, 상한. 단추와 매일 깨우기(`WakeCheck`), 사건 실행(`EventCheck`) |
+| `proactive.check.briefing` | 아침 브리핑 |
+| `proactive.check.suggest` | 비서 제안 |
+| `proactive.check.watch` | 조건 지켜보기 |
+| `proactive.check.memoryjob` | 개인 지식 처음 채우기, 하루 정리, 프로필 나누기 |
+
+`ProactiveCheckService` 는 종류 패키지의 만드는 빈(`BriefingChecks` 등)에서 `CheckKind` 를 받는다. 새 종류는 구현과 만드는 빈을 더한다.
+
+가치 평가와 행동 정책, 자동 실행 동의, 매일 루프는 지웠다([옛 판단 층의 자료](../../docs/features/proactive/proactive/README.md)).
 
 `proactive` 는 `followup` 바로 위다. 살펴보기 turn 은 `ChatService.runProactiveCheck` 가 돌리고, 살펴보기만의 일은 `chat` 이 가진 port `CheckTurn` 을 `proactive` 가 구현해 넘긴다.
 `chat` 은 `proactive` 를 import 하지 않는다. 기동 정리가 끝낸 살펴보기 turn 의 답을 대화에 남기지 않도록, `chat` 의 port `RecoveredAnswerGuard` 도 `proactive` 가 구현한다. 사용자가 점검 대화를 읽으면 그 대화의 보고를 연 것으로 적도록 `chat` 의 port `CheckReportReads` 도 `proactive` 가 구현한다.

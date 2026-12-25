@@ -39,7 +39,7 @@ covers: `docs/features/proactive/resume-yesterday/spec.md`
 | `task.application` `BriefingTargets` | 멈춘 일이 있으면 연결이 없어도 브리핑을 연다. 모은 목록을 `BriefingContext` 에 넣는다 |
 | `proactive.check.application.dto` `BriefingContext` | 멈춘 일 목록(`stops`)을 더 갖는다. 모델에 줄 글과 기록에 남길 열쇠를 함께 담는다 |
 | `proactive.check.application` `BriefingInput`, `ProactiveCheckInstructions` | 입력의 "멈춘 일" 구역과 지시 몇 줄 |
-| `proactive.check.application` `BriefingAnswerLines` | 답의 결과 블록을 고쳐 빠진 멈춘 일 줄을 보완한다. `ProactiveCheckResults.briefingAnswer` 가 부른다 |
+| `proactive.check.application` `BriefingAnswerLines` | 답의 결과 블록을 고쳐 빠진 멈춘 일 줄을 보완한다. `BriefingCheck.answer` 가 부른다 |
 | `proactive.check` `ProactiveCheck`, `ProactiveCheckRun.record` | 답을 남긴 브리핑 줄에 `resume_items` 를 적는다 |
 | `chat` 새 `AnswerBlocks` | 답 글에서 코드 블록 밖의 `<ask>` 와 `<result>` 블록을 찾고, 선택 카드의 질문과 답 꼴, 결과 블록의 모양을 웹과 같은 규칙으로 읽는 서버 쪽 해석. 지금 `ReplyViews` 는 인용 상자용으로 줄을 훑기만 해 이 규칙이 없다. 웹의 `parseResult`, `parseAsk`, `recoverAnswers` 를 Java 로 새로 옮기는 일이다. `ReplyViews` 는 그대로 둔다 |
 | `connector.handoff.application` 새 공개 읽기 `StoppedWorkReads` | `task` 가 부르는 입구. 대화마다 카드 묶음(`DelegatedTaskCards.bundles` 는 패키지 안 메서드라 이 클래스가 읽기 전용 트랜잭션을 열고 부른다), 넘기기를 이어 갈 수 있는지(`HandoffButtons.blocked` 의 판정을 패키지 안 공용 메서드로 꺼내 쓴다), 사이트 이름(`HandoffSiteNames`). 탭과 사이트 이름 판정은 CDP 를 부르므로 트랜잭션 밖에서만 부른다고 머리 주석에 적는다 |
@@ -194,7 +194,7 @@ covers: `docs/features/proactive/resume-yesterday/spec.md`
 
 ### 답 고치기
 
-`ProactiveCheckResults.briefingAnswer` 가 `BriefingAnswerLines` 에 멈춘 일 목록과 등록 웹 서비스의 읽기 결과를 준다. 빈 답과 `[SILENT]` 에 보완할 줄이 있으면 플러그인 줄도 이어서 남긴다.
+`BriefingCheck.answer` 가 `BriefingAnswerLines` 에 멈춘 일 목록과 등록 웹 서비스의 읽기 결과를 준다. 빈 답과 `[SILENT]` 에 보완할 줄이 있으면 플러그인 줄도 이어서 남긴다.
 
 0. 한 줄 전체가 `<resume-done ids="..."/>` 인 줄을 읽어 입력에 준 번호만 "끝난 일" 로 두고 그 줄을 지운다. 끝난 일은 아래 2번에서 그 번호의 모델 줄을 지우고 3번과 4번에서 채우지 않는다. 모든 멈춘 일이 끝난 일이고 답이 비었거나 `[SILENT]` 면 채우지 않고 멈춘 일이 없는 브리핑 규칙(플러그인 줄 채우기, 없으면 `NOTHING_NEW`)으로 정한다. 그때도 짚은 일은 적는다(스펙 DECISION19)
 1. 코드 블록 밖의 멈춘 일 항목을 먼저 찾아 유효한 `resume` 번호의 `value` 를 지운다. 이름이 비면 그 일의 기본 이름을 넣고, 웹 로그인 안내도 다듬은 뒤 `AnswerBlocks` 로 블록을 확인한다. 이어 하기 줄이 있는 줄 목록의 `focus` 를 지워 화면이 단추를 그리게 한다.
