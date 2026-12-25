@@ -186,6 +186,64 @@ test("붙이기나 자동 반영이 실패하거나 재시작을 기다리는 �
     });
   }
 
+  await test.step("첫 설치가 멈춘 바인딩은 연결 화면으로 안내하고 그 화면의 배지도 붙이지 못함이다", async () => {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    const code = await createAgent(page);
+    const stalled = {
+      status: "PENDING",
+      restartRequired: false,
+      applyFailed: false,
+      installStalled: true,
+    };
+    await page.route(
+      `**/api/agents/${code}/connections/demo-notes`,
+      async (route) => {
+        if (route.request().method() !== "PUT") return route.fallback();
+        const response = await route.fetch();
+        await route.fulfill({
+          response,
+          json: { ...(await response.json()), ...stalled },
+        });
+      },
+    );
+    await page.route("**/api/connections/demo-notes", async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      const response = await route.fetch();
+      const body = (await response.json()) as { bindings: object[] };
+      await route.fulfill({
+        response,
+        json: {
+          ...body,
+          bindings: body.bindings.map((item) => ({ ...item, ...stalled })),
+        },
+      });
+    });
+    await page.goto(`/agents/${code}`);
+    const row = section(page).getByTestId("agent-connection");
+    await row.getByRole("button", { name: "붙이기" }).click();
+    await page
+      .getByRole("alertdialog")
+      .getByRole("button", { name: "붙이기" })
+      .click();
+    await expect(row).toContainText(
+      "붙이지 못했어요. 연결 화면에서 「연결 다시 확인」 을 눌러 주세요.",
+    );
+    await expect(row).not.toContainText("몇 분 안에");
+    await expect(row.getByTestId("agent-connection-state")).toHaveText(
+      "붙이지 못함",
+    );
+
+    await row.getByRole("link", { name: "연결 화면" }).click();
+    await expect(page).toHaveURL(/\/connections\/demo-notes$/);
+    // 앞 단계의 에이전트에도 붙어 있어 줄이 여럿이다. 모두 멈춘 상태로 바꿔 두었다.
+    await expect(page.getByTestId("connection-binding").first()).toContainText(
+      "붙이지 못함",
+    );
+    await expect(
+      page.getByRole("button", { name: "연결 다시 확인" }),
+    ).toBeVisible();
+  });
+
   await test.step("자동 반영이 실패한 바인딩은 실패를 알리고 반영 실패로 보인다", async () => {
     await page.unrouteAll({ behavior: "ignoreErrors" });
     const code = await createAgent(page);
