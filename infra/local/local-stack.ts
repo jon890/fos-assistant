@@ -792,6 +792,49 @@ export function fakePluginDeclarations(): Record<
         UNAVAILABLE: { category: "unavailable", recovery: "retry_later" },
       },
     },
+    // 실제 가계부 플러그인이 없어 선언도 여기서 짓는다
+    "gasang-ledger": {
+      schema: 2,
+      id: "gasang-ledger",
+      title: "가상 가계부",
+      description: "결제 내역을 가계부에 넣습니다.",
+      link: "https://github.com/jon890/fos-assistant",
+      link_kind: "project",
+      fields: [
+        {
+          key: "key",
+          env: "GASANG_LEDGER_KEY",
+          label: "자리표시 값",
+          description: "가짜 서버는 값을 보지 않습니다.",
+          secret: true,
+          required: true,
+        },
+      ],
+      verify: { tool: "get_ledger" },
+      default_tool_policy: "deny",
+      tools: {
+        get_ledger: {
+          risk: "READ",
+          title: "가계부 보기",
+          summary: "가계부의 이름과 통화를 읽어요.",
+          description: "내 가계부의 이름과 통화를 읽습니다.",
+        },
+        add_entries: {
+          risk: "WRITE",
+          approval: "required",
+          outbound: false,
+          conversation_grant: true,
+          title: "가계부에 넣기",
+          summary: "결제 내역을 내 가계부에 넣어요.",
+          description:
+            "결제 내역을 내 가계부에 넣습니다. 부탁받은 내역을 entries 하나에 모두 담아 한 번에 부릅니다. 항목마다 date(YYYY-MM-DD), store(가게 이름), amount(원, 정수)를 적습니다. 모르는 값을 지어내지 않습니다.",
+          arg_labels: { entries: "결제 내역" },
+        },
+      },
+      errors: {
+        INVALID_INPUT: { category: "invalid_input", recovery: "fix_input" },
+      },
+    },
   };
 }
 
@@ -804,6 +847,13 @@ export function stageFakePlugins(staging: string): string[] {
       join(staging, id, "assistant.json"),
       JSON.stringify(declared),
     );
+  // 가짜 워크벤치가 제안이 원문을 옮겼는지 비교할 지어낸 글이다
+  for (const file of readdirSync(join(LOCAL_DIR, "fake-study-site")))
+    if (file.endsWith(".txt"))
+      cpSync(
+        join(LOCAL_DIR, "fake-study-site", file),
+        join(staging, "valuation-ontology/originals", file),
+      );
   // 시세를 쓰는 지침은 사본을 두지 않고 원문을 설치해, 고친 글을 그대로 확인한다
   for (const skill of FAKE_QUOTE_SKILLS)
     cpSync(

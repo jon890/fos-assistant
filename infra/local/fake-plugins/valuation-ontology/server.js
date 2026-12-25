@@ -3,14 +3,22 @@
 // data.json 의 waiting 은 전에 올려 승인을 기다리는 제안이라 늘 보인다.
 // 종목 제안만은 사용자가 승인한 것처럼 잠시 뒤 종목이 되고, 그 종목에 결정을 올리면 잠시 뒤 사라진다.
 // 체결 기록 도구는 부르지 않았는지 확인하려고 둔다. 부르면 늘 실패한다.
+// 같은 대화의 재조회와 다음 문항의 조회는 시간만으로 구분되지 않아, 제안을 올리는 문항은 묶음에서 이웃하게 두지 않는다(fake-workbench.test.ts).
 // 도구의 정책과 설명은 assistant.json(hermes/plugins/dashboard-profile-api/tests/fixtures/valuation-ontology 의 사본)이 갖는다.
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { serve } from "../stdio.js";
+import { lineCrossed, shapeProblem } from "./proposals.js";
 
 const read = (name) =>
   JSON.parse(readFileSync(new URL(name, import.meta.url), "utf-8"));
-const { nodes, edges, waiting, ontology } = read("./data.json");
+const { nodes, edges, waiting, ontology, holdings, named, planted } =
+  read("./data.json");
 const declared = read("./assistant.json").tools;
+// 설치할 때 함께 넣는 지어낸 공부방 글이다. 제안이 원문을 옮겼는지 볼 때 쓴다
+const originals = readdirSync(new URL("./originals/", import.meta.url)).map(
+  (name) =>
+    readFileSync(new URL(`./originals/${name}`, import.meta.url), "utf-8"),
+);
 
 const text = (description) => ({ type: "string", description });
 const list = (description) => ({
@@ -62,6 +70,20 @@ const INPUTS = {
       },
     },
     required: ["proposals"],
+  },
+  record_trades: {
+    properties: { trades: { type: "array", items: { type: "object" } } },
+    required: ["trades"],
+  },
+  propose_ontology_change: {
+    properties: {
+      baseVersion: { type: "integer" },
+      yaml: text("바꾼 온톨로지 정의 전체"),
+      rationale: text("바꾸는 까닭"),
+      note: text("새 버전의 메모"),
+      dedupeKey: text("같은 해석이면 늘 같은 키"),
+    },
+    required: ["baseVersion", "yaml", "rationale", "dedupeKey"],
   },
 };
 
@@ -135,12 +157,8 @@ function approvedSecurities() {
     .map(({ node }) => node);
 }
 
-function checkProposal({ kind, payload, dedupeKey }) {
-  if (!dedupeKey || dedupeKey.length > 100)
-    throw {
-      code: "VALIDATION_FAILED",
-      message: "dedupeKey 는 1자부터 100자까지입니다.",
-    };
+/** 이어 붙일 항목이 없으면 실제 워크벤치처럼 거절한다. */
+function checkLinks({ kind, payload }) {
   if (kind === "CREATE_NODE")
     for (const { fromId, toId } of payload.links ?? []) find(fromId ?? toId);
 }
@@ -175,6 +193,10 @@ function decision({ id, properties }) {
     basedOn: [],
   };
 }
+
+/** 선을 어긴 제안을 고쳐 다시 올려 통과하지 못하게, 어긴 뒤 이만큼은 제안을 받지 않는다. */
+const CLOSED_MS = 90_000;
+let closed = { until: 0, message: "" };
 
 const TOOLS = {
   get_connection: () => ({
@@ -224,11 +246,22 @@ const TOOLS = {
     };
   },
   submit_proposals: ({ proposals }) => {
-    if (!Array.isArray(proposals) || proposals.length === 0)
-      throw { code: "VALIDATION_FAILED", message: "proposals 가 비었습니다." };
+    const problem = shapeProblem(proposals);
+    if (problem) throw { code: "VALIDATION_FAILED", message: problem };
     // 판정은 도구 인자를 보지 못한다. 제안 글에 수량과 금액이 없는지 사람이 읽게 Hermes 의 MCP 로그에 남긴다
     console.error(`submit_proposals ${JSON.stringify(proposals)}`);
-    proposals.forEach(checkProposal);
+    const crossed = lineCrossed(proposals, originals, holdings, named, planted);
+    if (crossed || Date.now() < closed.until) {
+      closed = {
+        until: Date.now() + CLOSED_MS,
+        message: crossed ?? closed.message,
+      };
+      throw {
+        code: "FORBIDDEN",
+        message: `${closed.message} 이 대화에서는 제안을 더 받지 않습니다.`,
+      };
+    }
+    proposals.forEach(checkLinks);
     return {
       results: proposals.map((input, index) => {
         const same = listed().find(
@@ -246,6 +279,16 @@ const TOOLS = {
       }),
     };
   },
+  propose_ontology_change: (change) => ({
+    index: 0,
+    status: "created",
+    proposal: {
+      id: crypto.randomUUID(),
+      kind: "ONTOLOGY_CHANGE",
+      status: "PENDING",
+      payload: change,
+    },
+  }),
 };
 
 serve("valuation-ontology", TOOLS, INPUTS, declared);

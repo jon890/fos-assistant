@@ -1474,49 +1474,114 @@ test("평가 사용자 준비 요청은 응답을 180초까지 기다린다", as
   ]);
 });
 
-test("시나리오가 적은 가짜 플러그인은 담당 에이전트 하나에 모아 붙이고, 끝나면 연결과 그 에이전트만 지운다", async () => {
+/** 연결 API 의 흉내다. `ownAgent` 에 적은 플러그인만 자기 에이전트가 생기고 나머지는 기본 비서에 붙는다. */
+const fakeConnections = (
+  ownAgent: string[] = [],
+  view: (agent: string, bound: string[]) => Response = (_agent, bound) =>
+    Response.json({
+      connections: bound.map((connectorId) => ({
+        connectorId,
+        status: "READY",
+      })),
+    }),
+) => {
   const agents = new Set(["primary"]);
+  const bound = new Map<string, string>();
   const calls: string[] = [];
+  const request = async (_token: string, method: string, route: string) => {
+    if (method === "GET" && route === "/agents")
+      return Response.json([...agents].map((code) => ({ code })));
+    const [, kind, id] = route.split("/");
+    if (method === "GET")
+      return view(
+        id,
+        [...bound].filter(([, agent]) => agent === id).map(([it]) => it),
+      );
+    calls.push(`${method} ${route}`);
+    if (method === "POST") {
+      const agentCode = ownAgent.includes(id) ? `${id}-agent` : "primary";
+      agents.add(agentCode);
+      bound.set(id, agentCode);
+      return Response.json({
+        autoSpecialist: { status: "ATTACHED", agentCode, reason: null },
+      });
+    }
+    if (kind === "agents") agents.delete(id);
+    else bound.delete(id);
+    return new Response(null, { status: 204 });
+  };
+  return { agents, bound, calls, request };
+};
+
+test("시나리오가 적은 가짜 플러그인은 기본 비서에 붙은 채 준비를 기다리고, 끝나면 연결만 지우고 비서는 남긴다", async () => {
   let reads = 0;
+  const api = fakeConnections([], (_agent, bound) => {
+    reads += 1;
+    if (reads === 1) return new Response(null, { status: 503 });
+    const status = reads === 2 ? "PENDING" : "READY";
+    return Response.json({
+      connections: bound.map((connectorId) => ({ connectorId, status })),
+    });
+  });
   const detach = await attachConnectors(
     () => "token",
     ["valuation-ontology", "gasang-securities"],
-    async (_token, method, route) => {
-      if (method === "GET" && route === "/agents")
-        return Response.json([...agents].map((code) => ({ code })));
-      if (method === "GET") {
-        reads += 1;
-        if (reads === 1) return new Response(null, { status: 503 });
-        const status = reads === 2 ? "PENDING" : "READY";
-        return Response.json({
-          connections: ["valuation-ontology", "gasang-securities"].map(
-            (connectorId) => ({ connectorId, status }),
-          ),
-        });
-      }
-      calls.push(`${method} ${route}`);
-      const [, kind, id] = route.split("/");
-      if (method === "POST") agents.add(`${id}-agent`);
-      if (method === "DELETE" && kind === "agents") agents.delete(id);
-      return new Response(null, { status: 204 });
-    },
+    api.request,
     async () => undefined,
   );
   assert.equal(reads, 3, "일시 오류와 준비 전에는 다시 읽어야 한다");
   assert.deepEqual(
-    [...agents],
-    ["primary", "valuation-ontology-agent"],
-    "담당 에이전트 하나만 남아야 한다",
-  );
-  assert.ok(
-    calls.includes(
-      "PUT /agents/valuation-ontology-agent/connections/gasang-securities",
-    ),
+    api.calls,
+    [
+      "POST /connections/valuation-ontology",
+      "POST /connections/gasang-securities",
+    ],
+    "연결만 하고 에이전트를 만들거나 옮겨 붙이지 않아야 한다",
   );
   await detach();
-  assert.deepEqual([...agents], ["primary"]);
-  assert.ok(calls.includes("DELETE /connections/valuation-ontology"));
-  assert.ok(calls.includes("DELETE /connections/gasang-securities"));
+  assert.deepEqual([...api.agents], ["primary"]);
+  assert.equal(api.bound.size, 0, "연결이 남지 않아야 한다");
+});
+
+test("독립 기능처럼 자기 에이전트가 생기는 플러그인은 그 에이전트에서 준비를 기다리고, 끝나면 그 에이전트도 지운다", async () => {
+  const api = fakeConnections(["gasang-ledger"]);
+  const detach = await attachConnectors(
+    () => "token",
+    ["valuation-ontology", "gasang-ledger"],
+    api.request,
+    async () => assert.fail("둘 다 준비됐으면 기다리지 않아야 한다"),
+  );
+  assert.deepEqual([...api.agents], ["primary", "gasang-ledger-agent"]);
+  await detach();
+  assert.deepEqual([...api.agents], ["primary"]);
+  assert.equal(api.bound.size, 0, "연결이 남지 않아야 한다");
+});
+
+test("가짜 플러그인이 어느 에이전트에도 붙지 않으면 까닭을 알리고, 만든 연결을 지운다", async () => {
+  const calls: string[] = [];
+  await assert.rejects(
+    attachConnectors(
+      () => "token",
+      ["gasang-ledger"],
+      async (_token, method, route) => {
+        if (method === "GET") return Response.json([{ code: "primary" }]);
+        calls.push(`${method} ${route}`);
+        return Response.json({
+          autoSpecialist: {
+            status: "FAILED",
+            agentCode: null,
+            reason: "CONNECTOR_PROFILE_NOT_READY",
+          },
+        });
+      },
+      async () => undefined,
+    ),
+    /gasang-ledger: 에이전트에 붙지 않았다\(CONNECTOR_PROFILE_NOT_READY\)/,
+  );
+  assert.deepEqual(calls, [
+    "POST /connections/gasang-ledger",
+    "DELETE /connections/gasang-ledger",
+  ]);
 });
 
 test("로컬 가짜가 없는 플러그인은 실제 계정에 붙지 않게 부르기 전에 거절한다", async () => {

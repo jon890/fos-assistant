@@ -97,7 +97,10 @@ function sector(id) {
   return found;
 }
 
-/** 석 달 전 값에서 마지막 종가까지 고르게 움직인 일봉이다. 최신순이다. */
+/**
+ * 석 달 전 값에서 마지막 종가까지 움직인 일봉이다. 최신순이다. 부를 때마다 같다.
+ * 봉이 모두 똑같으면 답이 시세를 의심하고 다른 출처를 웹에서 찾는다. 처음과 마지막 종가는 흔들지 않아 등락률은 그대로다.
+ */
 function candles({ close, change3mo }) {
   const start = close / (1 + change3mo);
   const days = [];
@@ -106,14 +109,18 @@ function candles({ close, change3mo }) {
       days.push(new Date(at).toISOString().slice(0, 10));
   return days.map((day, index) => {
     const ratio = 1 - index / (TRADING_DAYS - 1);
-    const price = String(Math.round(start + (close - start) * ratio));
+    const inner = index > 0 && index < TRADING_DAYS - 1;
+    const sway = inner ? Math.sin(index * 2.3) * 0.018 : 0;
+    const price = (start + (close - start) * ratio) * (1 + sway);
+    const open = price * (1 + Math.cos(index * 1.7) * 0.011);
+    const at = (value) => String(Math.round(value));
     return {
       timestamp: `${day}T00:00:00+09:00`,
-      openPrice: price,
-      highPrice: price,
-      lowPrice: price,
-      closePrice: price,
-      volume: "100000",
+      openPrice: at(open),
+      highPrice: at(Math.max(open, price) * 1.006),
+      lowPrice: at(Math.min(open, price) * 0.994),
+      closePrice: at(price),
+      volume: at(100_000 * (1 + Math.sin(index * 3.1) * 0.35)),
     };
   });
 }

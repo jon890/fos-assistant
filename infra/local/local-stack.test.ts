@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   utimesSync,
@@ -27,8 +29,8 @@ import {
   runningContainers,
   slotMemoryProblem,
   slotOwnerProblem,
-  staleImages,
   stageFakePlugins,
+  staleImages,
   startClaimed,
   tearDown,
   type PruneSteps,
@@ -319,6 +321,33 @@ test("가짜 시세의 거래일은 장이 끝나야 오늘이 되고 쉬는 날
     closed.calendar("US", day).today.regularMarket?.startTime.slice(11, 16);
   assert.equal(opens("2026-07-01"), "22:30");
   assert.equal(opens("2026-12-23"), "23:30");
+});
+
+test("가짜 플러그인은 묶음 폴더 바로 아래에서 스스로 등록되도록, 폴더 이름과 이름이 같은 선언과 서버 파일을 갖춘다", (t) => {
+  const staging = folder(t);
+  const ids = stageFakePlugins(staging);
+  assert.deepEqual(ids, Object.keys(fakePluginDeclarations()));
+  const read = (...at: string[]) =>
+    JSON.parse(readFileSync(join(staging, ...at), "utf-8"));
+  for (const id of ids) {
+    assert.equal(read(id, ".claude-plugin/plugin.json").name, id);
+    const declared = read(id, "assistant.json");
+    assert.equal(declared.id, id);
+    assert.ok(
+      !declared.operator_env,
+      "운영자 값이 필요하면 카탈로그에서 빠진다",
+    );
+    assert.ok(existsSync(join(staging, id, "server.js")));
+    assert.ok(
+      readdirSync(join(staging, id, "skills")).length > 0,
+      "스킬 폴더가 없으면 카탈로그에서 빠진다",
+    );
+  }
+  assert.ok(existsSync(join(staging, "stdio.js")));
+  // 원문이 없으면 가짜 워크벤치가 옮긴 제안을 거절하지 못한다
+  assert.ok(
+    existsSync(join(staging, "valuation-ontology/originals/transformer.txt")),
+  );
 });
 
 test("저장된 상태가 healthy 여도 지금 세 번 이어서 답하지 않으면 unhealthy 로 본다", () => {
