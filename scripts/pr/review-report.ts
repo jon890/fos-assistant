@@ -69,6 +69,8 @@ const STATUS: Record<PreviousStatus, string> = {
 };
 const CHANGES_SHOWN = 5;
 const PREVIOUS_SHOWN = 3;
+// docs/code-review.md 가 정한 리뷰 하나의 P3 상한이다.
+const ADVICE_SHOWN = 3;
 
 // claude_args 는 작은따옴표로 감싸 넘기므로 설명에 작은따옴표를 쓰지 않는다.
 // 보기 좋게만 하는 칸(changes, title, steps, crosses)은 required 에 넣지 않는다. 빠져도 지적은 게시한다.
@@ -240,7 +242,9 @@ export function mergeResults(
     changes: results.flatMap(({ result }) =>
       many ? result.changes.slice(0, 2) : result.changes,
     ),
-    findings: results.flatMap(({ result }) => result.findings),
+    findings: many
+      ? limitAdvice(results.map(({ result }) => result.findings))
+      : results[0].result.findings,
     previous: results.flatMap(({ result }) => result.previous),
     unfinished: [
       ...results
@@ -249,6 +253,20 @@ export function mergeResults(
       ...(missed ? ["리뷰를 시작한 뒤 생긴 앞 지적"] : []),
     ],
   };
+}
+
+/** P3 은 부분을 돌아가며 하나씩 골라 상한까지만 남긴다. 막는 지적은 모두 남긴다. */
+function limitAdvice(parts: Finding[][]): Finding[] {
+  const kept = parts
+    .flatMap((findings) =>
+      findings
+        .filter(({ severity }) => severity === "P3")
+        .map((finding, turn) => ({ finding, turn })),
+    )
+    .toSorted((a, b) => a.turn - b.turn)
+    .slice(0, ADVICE_SHOWN)
+    .map(({ finding }) => finding);
+  return [...parts.flat().filter(({ severity }) => severity !== "P3"), ...kept];
 }
 
 function list<T>(value: T[]): T[] {

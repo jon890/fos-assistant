@@ -23,6 +23,7 @@ import {
   outputsOf,
   partInputs,
   reviewPrompt,
+  singleResult,
   skipReason,
 } from "./claude-review.ts";
 
@@ -163,6 +164,11 @@ const changed = (path: string, size: number) => ({
   hunks: [[{ kind: "+" as const, old: 0, now: 1, text: "가".repeat(size) }]],
 });
 
+const changed = (path: string, size: number) => ({
+  path,
+  hunks: [[{ kind: "+" as const, old: 0, now: 1, text: "가".repeat(size) }]],
+});
+
 test("나눈 부분은 자기 파일의 diff 와 지적만 받고 나머지 파일은 이름만 안다", () => {
   const thread = (id: number, path: string) => ({
     id,
@@ -224,6 +230,47 @@ test("다시 돌린 실행은 앞 준비에서 나온 부분의 결과를 쓰지
   );
   assert.equal(used, "a, b");
   assert.equal(outputsOf([record("", 1, "a")], "").results.size, 0);
+});
+
+test("모델을 한 번만 부르는 옛 워크플로의 결과는 모든 앞 지적을 맡은 한 부분으로 읽는다", () => {
+  const threads = openThreads(
+    [
+      {
+        isResolved: false,
+        path: "a.ts",
+        line: 1,
+        comments: {
+          nodes: [
+            {
+              databaseId: 7,
+              url: "",
+              body: "글",
+              author: { login: "github-actions", __typename: "Bot" },
+              authorAssociation: "NONE",
+            },
+          ],
+        },
+      },
+    ],
+    [],
+  );
+  const text = (previous: object[]) =>
+    JSON.stringify({ complete: true, summary: "", findings: [], previous });
+  const seen = [{ id: 7, status: "open", note: "남았다" }];
+  assert.equal(singleResult(text(seen), threads).complete, true);
+  assert.equal(singleResult(text([]), threads).complete, false);
+  assert.throws(() => singleResult(undefined, threads), /구조화 출력/);
+});
+
+test("워크플로가 부르는 명령과 읽는 출력을 도구가 모두 갖는다", () => {
+  const source = readFileSync("scripts/pr/claude-review.ts", "utf8");
+  const calls = [...workflow.matchAll(/claude-review\.ts (\w+)/g)].map(
+    (match) => match[1],
+  );
+  for (const command of [...calls, "record"])
+    assert.match(source, new RegExp(`command === "${command}"`), command);
+  for (const [, name] of workflow.matchAll(/steps\.prepare\.outputs\.(\w+)/g))
+    assert.match(source, new RegExp(`^ {4}${name}(?:,|:)`, "m"), name);
 });
 
 test("한 부분이 실패해도 나머지 부분을 멈추지 않고, 모든 부분이 준비한 커밋을 읽는다", () => {

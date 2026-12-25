@@ -19,14 +19,19 @@ export function plain(text: string): string {
 /** 닫지 않은 코드 블록을 닫는다. 그대로 두면 댓글의 나머지가 모두 코드가 된다. */
 export function closed(text: string): string {
   let open = "";
+  let indent = "";
   for (const line of text.split("\n")) {
     if (open) {
       // 같은 문자로 같거나 더 길게 쓴 줄만 닫는다.
       const end = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line)?.[1] ?? "";
       if (end.startsWith(open)) open = "";
-    } else open = opening(line);
+    } else {
+      open = opening(line);
+      indent = /^ */.exec(line)![0];
+    }
   }
-  return open ? `${text}\n${open}` : text;
+  // 목록 안의 블록은 여는 줄만큼 들여 써야 닫힌다. 줄 머리에 쓰면 목록이 끝나고 새 블록이 열린다.
+  return open ? `${text}\n${indent}${open}` : text;
 }
 
 /** 이름표 뒤에 글을 붙인다. 코드 블록은 줄 머리에서만 열리므로 그때는 줄을 바꾼다. */

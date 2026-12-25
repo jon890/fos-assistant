@@ -457,6 +457,29 @@ test("부분마다 낸 지적과 앞 지적 확인을 리뷰 하나로 합친다
   assert.equal(readMark(body)?.reviewed, HEAD);
 });
 
+test("합친 리뷰의 P3 은 부분을 돌아가며 세 개까지만 남기고 막는 지적은 모두 남긴다", () => {
+  const advice = (title: string) => finding({ severity: "P3", title });
+  const { findings } = mergeResults(
+    [part(1), part(2)],
+    new Map([
+      [
+        1,
+        output({
+          findings: [advice("가1"), advice("가2"), advice("가3"), finding()],
+        }),
+      ],
+      [2, output({ findings: [advice("나1"), finding({ severity: "P2" })] })],
+    ]),
+    [],
+  );
+  assert.deepEqual(
+    findings.map(({ severity, title }) =>
+      severity === "P3" ? title : severity,
+    ),
+    ["P1", "P2", "가1", "나1", "가2"],
+  );
+});
+
 test("한 부분이라도 끝까지 못 보면 전체를 덜 본 것으로 치고 어느 부분인지 적는다", () => {
   const result = mergeResults(
     [part(1), part(2)],
@@ -523,6 +546,10 @@ test("백틱 네 개 블록 안의 백틱 세 개는 블록을 닫거나 새로 
 test("닫지 않은 물결 블록은 물결로 닫는다", () => {
   assert.equal(plain("~~~\n```"), "~~~\n```\n~~~");
   assert.equal(plain("~~~\na\n~~~"), "~~~\na\n~~~");
+});
+
+test("목록 안에서 닫지 않은 코드 블록은 여는 줄만큼 들여 써서 닫는다", () => {
+  assert.equal(plain("- 예\n  ```ts\n  a"), "- 예\n  ```ts\n  a\n  ```");
 });
 
 test("이름표 바로 뒤에 코드 블록이 오면 줄을 바꿔 블록으로 읽히게 한다", () => {
