@@ -5,6 +5,7 @@ import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.feedback.application.dto.ReactionRecord;
 import com.bifos.assistant.proactive.check.application.TaskSuggestResults;
 import com.bifos.assistant.proactive.check.application.dto.SuggestContext.Ask;
+import com.bifos.assistant.proactive.check.application.dto.SuggestContext.Facts;
 import com.bifos.assistant.proactive.check.application.dto.SuggestContext.RepeatTask;
 import com.bifos.assistant.proactive.check.application.dto.SuggestContext.Repeats;
 import com.bifos.assistant.proactive.check.application.dto.SuggestContext.RestingCard;
@@ -32,9 +33,10 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
 
 /**
- * 되풀이한 부탁의 예약 카드를 고를 재료를 모은다(docs/features/proactive/repeat-schedule/design.md 의 「입력」, 「쉬는 기간」).
+ * 지난 부탁과, 되풀이한 부탁의 예약 카드를 고를 재료를 모은다(docs/features/proactive/custom-suggestion/design.md 의 「입력」,
+ * docs/features/proactive/repeat-schedule/design.md 의 「입력」, 「쉬는 기간」).
  *
- * <p>지난 부탁, 반복 예약 작업, 쉬는 예약 제안은 함께 주거나 함께 뺀다. 사실이 빠진 채 고르면 이미 예약했거나 거절한 일을 권할 수 있다. 같은 부탁인지와 예약할 일인지는
+ * <p>지난 부탁은 늘 준다. 반복 예약 작업과 쉬는 예약 제안은 함께 주거나 함께 뺀다. 사실이 빠진 채 고르면 이미 예약했거나 거절한 일을 권할 수 있다. 같은 부탁인지와 예약할 일인지는
  * 모델이 정하고 여기서는 글을 견주지 않는다.
  */
 @Slf4j
@@ -53,26 +55,36 @@ class RepeatAskFacts {
     private final TaskSuggestResults results;
 
 
+    /** 본인이 최근 30일에 보낸 부탁이다. 예약 카드를 고르지 않는 날에도 준다. 읽지 못하면 읽지 못한 것으로 남긴다. */
+    Facts<Ask> asks(CurrentUser user, Instant now) {
+        try {
+            return Facts.of(asks(user.id(), now));
+        } catch (RuntimeException ex) {
+            log.warn("비서 제안 입력의 지난 부탁 구역을 읽지 못했다 userId={} kind={}", user.id(), ex.getClass().getSimpleName());
+            return Facts.unread();
+        }
+    }
+
+
     /**
-     * 예약 카드의 재료다. 부탁이 3개보다 적거나, 예약 작업 자리가 없거나, 하나라도 읽지 못하면 {@link Repeats#NONE} 이다.
+     * 예약 카드의 재료다. 부탁을 읽지 못했거나 3개보다 적거나, 예약 작업 자리가 없거나, 하나라도 읽지 못하면 {@link Repeats#NONE} 이다.
      *
+     * @param asks {@link #asks(CurrentUser, Instant)} 가 읽은 부탁
      * @param controls 근거 해시마다 지금 제어
      */
-    Repeats of(CurrentUser user, Instant now, Map<String, ReactionRecord> controls) {
-        String section = "지난 부탁";
+    Repeats of(CurrentUser user, Instant now, Facts<Ask> asks, Map<String, ReactionRecord> controls) {
+        if (asks.items().size() < TaskSuggestResults.REPEAT_MIN) {
+            return Repeats.NONE;
+        }
+        String section = "반복 예약 작업";
         try {
-            List<Ask> asks = asks(user.id(), now);
-            if (asks.size() < TaskSuggestResults.REPEAT_MIN) {
-                return Repeats.NONE;
-            }
-            section = "반복 예약 작업";
             List<TaskDetail> owned = tasks.list(user);
             if (owned.size() >= taskProperties.maxPerUser()) {
                 return Repeats.NONE;
             }
             List<RepeatTask> scheduled = scheduled(owned, tasks.activeBriefing(user));
             section = "쉬는 예약 제안";
-            return new Repeats(asks, scheduled, resting(user.id(), now, controls));
+            return new Repeats(true, scheduled, resting(user.id(), now, controls));
         } catch (RuntimeException ex) {
             log.warn("예약 제안의 {} 구역을 읽지 못해 예약 제안을 뺀다 userId={} kind={}", section, user.id(), ex.getClass().getSimpleName());
             return Repeats.NONE;
@@ -90,7 +102,8 @@ class RepeatAskFacts {
     }
 
 
-    private static String brief(String content) {
+    /** 한 줄로 줄이고 {@link #ASK_TEXT_MAX} 자에서 자른다. */
+    static String brief(String content) {
         String line = content.strip().replaceAll("\\s+", " ");
         return line.codePointCount(0, line.length()) <= ASK_TEXT_MAX ? line : line.substring(0, line.offsetByCodePoints(0, ASK_TEXT_MAX));
     }

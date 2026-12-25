@@ -170,7 +170,7 @@ public class McpToolCatalog {
                 "name",
                 "agent_list",
                 "description",
-                "지금 묻는 사람이 일을 맡길 수 있는 에이전트의 code, 이름, 한 줄 소개(description), 붙은 서비스(connectors), 스킬(skills)을 읽는다. 소개와 서비스, 스킬을 보고 맡길 에이전트를 고른다. 시킨 일의 서비스 도구가 내 도구에 없으면 다른 도구로 대신 하기 전에 이것을 불러 그 서비스가 붙은 에이전트가 있는지 본다. 비어 있는 칸은 빠진다.",
+                "지금 묻는 사람이 일을 맡길 수 있는 에이전트의 code, 이름, 한 줄 소개(description), 붙은 서비스(connectors), 스킬(skills)을 읽는다. 소개와 서비스, 스킬을 보고 맡길 에이전트를 고른다. 시킨 일의 서비스 도구가 내 도구에 없으면 다른 도구로 대신 하기 전에 이것을 불러 그 서비스가 붙은 에이전트가 있는지 본다. detached_connectors 는 사용자가 그 에이전트에서 직접 떼어 지금 쓸 수 없는 서비스다. 비어 있는 칸은 빠진다.",
                 "inputSchema",
                 Map.of("type", "object", "additionalProperties", false, "properties", Map.of()))),
             McpWorkTools.definitions(delegation),
@@ -336,7 +336,7 @@ public class McpToolCatalog {
             Map.of("name", PurchaseCandidates.OFFER, "description", "사람이 직접 고를 구매 후보와 옵션을 제시한다. 이 도구는 주문하지 않는다. "
                 + "구매 범위가 LOOKUP(조회와 비교)이면 부르지 않고 비교 결과만 알린다. "
                 + "후보가 하나이거나 직접 링크여도, 고르기를 맡겼어도 부른다. 비서가 후보를 확정하지 않는다. "
-                + "후보마다 상품 사진, 판매처, 상품 값, 배송비, 비교 링크와 아는 지난 구매가를 넣는다. 바로 살 수 없는 판매처는 available=false 로 넣는다. "
+                + "후보마다 상품 사진, 판매처, 상품 값, 배송비, 비교 링크와 아는 지난 구매가를 넣는다. 상품 url 과 compareUrl 에는 화면이나 도구에서 읽었거나 사용자가 준 주소만 넣고 지어내지 않는다. 사용자가 준 상품 링크는 화면이 주소를 주지 않아도(url_withheld) 받은 그대로 넣는다. 두 주소 가운데 비워도 되는 것은 compareUrl 뿐이다. 상품 url 을 읽지도 받지도 못한 상품은 candidates 에서 빼고 comparisons 에만 넣어 excludedReason 에 주소를 읽지 못했다고 적는다. 주소가 있는 상품이 하나도 없으면 이 도구를 부르지 않고 비교 결과와 까닭을 글로 알린다. 바로 살 수 없는 판매처는 available=false 로 넣는다. "
                 + "영화 예매나 모바일 이용권처럼 배송이 없는 상품이면 noShipping=true 로 넣고 shippingKrw 를 비운다. 무료배송이면 shippingKrw 에 0 을 넣는다. 배송이 있는데 배송비를 읽지 못했거나 배송이 있는지 모르면 두 칸을 모두 비운다. "
                 + "priceKrw 와 extraKrw 는 한 개나 한 명의 금액이다. 카드가 수량을 곱하므로 quantity 를 곱하지 않는다. 화면에 여러 명의 합계만 보이면 한 명 값으로 나눠 넣는다. 예: 2명 60,000원이면 priceKrw 는 30000, quantity 는 2, expectedTotalKrw 는 60000 이다. "
                 + "옵션은 묶음(group)마다 값 하나씩 옵션별 사진(imageUrl)과 추가 금액(extraKrw), 품절을 넣는다. 추가 금액이 없음을 확인했으면 extraKrw 에 0 을 명시한다. "

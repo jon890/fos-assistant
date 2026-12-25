@@ -121,6 +121,40 @@ class PublicLoginSiteDisplayTest {
 
 
     @Test
+    @DisplayName("아이콘을 SVG 로만 선언한 사이트는 서버가 바꾼 PNG 를 받고 SVG 원문은 넘기지 않는다")
+    void convertsSvgOnlyIcon() throws IOException {
+        add("/", 200, Map.of("content-type", "text/html"), "<head><link rel='icon' type='image/svg+xml' href='/favicon.svg'></head>");
+        add("/favicon.svg", 200, Map.of("content-type", "image/svg+xml"), """
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 16"><rect width="32" height="16" fill="#0050a0"/></svg>
+            """);
+
+        var shown = displays.confirm(SITE, HOST, new SiteDisplayCandidate(null, List.of(ROOT + "/favicon.svg")), new SocketCancellation());
+
+        var png = ImageIO.read(new ByteArrayInputStream(shown.png()));
+        assertThat(png.getWidth()).isEqualTo(64);
+        assertThat(png.getHeight()).isEqualTo(32);
+        assertThat(png.getRGB(32, 16)).isEqualTo(0xff0050a0);
+        assertThat(requested).containsExactly(ROOT + "/", ROOT + "/favicon.svg");
+    }
+
+
+    @Test
+    @DisplayName("SVG 안의 외부 주소는 요청하지 않고 아이콘 없이 남긴다")
+    void neverRequestsAddressInsideSvg() {
+        add("/", 200, Map.of("content-type", "text/html"), "<head><link rel='icon' href='/favicon.svg'></head>");
+        add("/favicon.svg", 200, Map.of("content-type", "image/svg+xml"), """
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16"/><image href="https://other.example.org/a.png"/></svg>
+            """);
+
+        var shown = displays.confirm(SITE, HOST, new SiteDisplayCandidate(null, List.of(ROOT + "/favicon.svg")), new SocketCancellation());
+
+        assertThat(shown.png()).isNull();
+        assertThat(lookedUp).containsOnly(HOST);
+        assertThat(requested).containsExactly(ROOT + "/", ROOT + "/favicon.svg");
+    }
+
+
+    @Test
     @DisplayName("이름표의 이름을 그 도메인이 아닌 사이트가 쓰면 버리고, 그 도메인과 이름표에 없는 이름은 남긴다")
     void dropsLabelUsedByAnotherSite() {
         assertThat(confirm("example.com", "id.example.com", "네이버").name()).isNull();

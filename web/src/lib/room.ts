@@ -62,7 +62,18 @@ export type RoomResult = {
   lines: RoomResultLine[];
   rootExecutionId: number | null;
   detail: string;
+  /** 지켜보기 결과의 작업이다. 다른 종류는 없다 */
+  watch?: { taskId: string; halted: boolean } | null;
 };
+
+/** 지켜보기 결과의 단추가 쓸 값이다. 작업 번호가 틀리면 단추를 그리지 않는다 */
+function watchOf(raw: unknown): RoomResult["watch"] {
+  if (typeof raw !== "object" || raw === null) return null;
+  const { taskId, halted } = raw as Record<string, unknown>;
+  return typeof taskId === "string" && isPublicId(taskId)
+    ? { taskId, halted: halted === true }
+    : null;
+}
 
 /**
  * 결과 메시지면 그 값을, 머리는 있지만 읽지 못했거나 모르는 버전이면 `{ unreadable: true }` 를, 결과 메시지가 아니면 null 을 돌려준다.
@@ -106,6 +117,7 @@ export function roomResultOf(
     rootExecutionId:
       typeof value.rootExecutionId === "number" ? value.rootExecutionId : null,
     detail: typeof value.detail === "string" ? value.detail : "",
+    watch: watchOf(value.watch),
   };
 }
 
@@ -129,7 +141,7 @@ export function roomResultText(content: string): string | null {
   return detail ? `${rows.join("\n")}\n\n${detail}` : rows.join("\n");
 }
 
-/** 승인 뒤 점검 자리에서 이어진 답에 결과 블록이 없을 때의 결과 메시지 종류다. 줄이 비고 자세히 보기가 답 글이다 */
+/** 승인 뒤 점검 자리에서 이어진 답에 결과 블록이 없거나 블록에 요약만 있을 때의 결과 메시지 종류다. 줄이 비고 자세히 보기가 답 글이나 요약이다 */
 export const ROOM_RESULT_CHECK_ANSWER = "CHECK_ANSWER";
 
 /**

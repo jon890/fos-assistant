@@ -5,6 +5,7 @@ import type { ConversationQueue } from "./use-conversation-queue";
 import type { ConversationEvents } from "./use-conversation-events";
 import type { MessageAttachment } from "./message-types";
 import type { ReplyTarget } from "@/lib/reply";
+import type { PressedText } from "@/lib/pending-messages";
 
 /** 보내기 hook 이 세션 상태와 다른 hook 에서 받아 쓰는 것이다. */
 export type Context = Pick<
@@ -48,6 +49,6 @@ export type ConversationSend = {
     attachments?: MessageAttachment[],
     reply?: ReplyTarget,
     onAttachmentsGone?: (ids: number[]) => void,
-    card?: boolean,
+    pressed?: PressedText,
   ): Promise<boolean>;
 };

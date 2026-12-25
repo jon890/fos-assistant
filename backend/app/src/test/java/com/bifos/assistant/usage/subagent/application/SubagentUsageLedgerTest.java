@@ -171,7 +171,7 @@ class SubagentUsageLedgerTest {
         finishedParent(USER_ID, justFinished());
 
         assertThat(summaries.monthly(USER_ID, from, to))
-            .isEqualTo(new MonthlyUsageSummary(PARENT_MICROS, PARENT_MICROS, 1, 0, 0, 0, 0, 0, 0, 0));
+            .isEqualTo(new MonthlyUsageSummary(PARENT_MICROS, PARENT_MICROS, 1, 0, 0, 0, 0, 0, 0, 0, 0));
         assertThat(summaries.byAgent(USER_ID, from, to))
             .singleElement()
             .satisfies(line -> assertThat(line.subagents()).isZero());
@@ -470,7 +470,7 @@ class SubagentUsageLedgerTest {
         startEvent(running, 2, null);
 
         assertThat(summaries.monthly(USER_ID, from, to))
-            .isEqualTo(new MonthlyUsageSummary(0, 0, 0, 0, 0, 0, 0, 0, 0, 0));
+            .isEqualTo(new MonthlyUsageSummary(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0));
     }
 
 
@@ -509,7 +509,7 @@ class SubagentUsageLedgerTest {
         startEvent(others, 3, null);
 
         assertThat(summaries.monthly(USER_ID, from, to))
-            .isEqualTo(new MonthlyUsageSummary(PARENT_MICROS, PARENT_MICROS, 1, 0, 0, 0, 0, 0, 0, 0));
+            .isEqualTo(new MonthlyUsageSummary(PARENT_MICROS, PARENT_MICROS, 1, 0, 0, 0, 0, 0, 0, 0, 0));
         assertThat(summaries.byModel(USER_ID, from, to))
             .singleElement()
             .satisfies(line -> assertThat(line.subagents()).isZero());

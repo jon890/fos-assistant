@@ -257,7 +257,8 @@ public class BriefingBrowserScope implements BriefingWebOutcomes {
         return switch (verdict) {
             case LOGIN -> Optional.empty();
             case NOT_LOGIN, BLOCKED, NOT_HTTPS -> Optional.of(outside(resources.text(BrowserToolText.OUTSIDE_SERVICE_OUTSIDE_SCREEN_MESSAGE)));
-            case FAILED, LIMIT, UNREADABLE -> Optional.of(refuse(LOGIN_CHECK_FAILED,
+            // 오류 페이지는 비서가 로그인을 요청한 물음에만 답하는 값이라 여기로 오지 않는다
+            case FAILED, LIMIT, UNREADABLE, PAGE_ERROR -> Optional.of(refuse(LOGIN_CHECK_FAILED,
                 resources.text(BrowserToolText.BRIEFING_LOGIN_CHECK_FAILED_MESSAGE), resources.text(BrowserToolText.BRIEFING_LOGIN_CHECK_FAILED_NEXT)));
         };
     }

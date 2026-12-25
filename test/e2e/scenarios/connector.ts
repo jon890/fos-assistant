@@ -238,9 +238,8 @@ export const connectorScenario: Scenario = {
     expect(
       connected.status === "READY" &&
         !("agentCode" in connected) &&
-        connected.autoSpecialist?.status === "ATTACHED" &&
-        connected.autoSpecialist.agentCode === PRIMARY,
-      `등록 응답이 기본 비서에 저절로 붙은 READY 가 아니다\n${registered.body}`,
+        connected.attachment?.status === "ATTACHED",
+      `등록 응답이 붙이기를 마친 READY 가 아니다\n${registered.body}`,
     );
     expect(
       onlyOnPrimary(connected) &&
@@ -280,9 +279,7 @@ export const connectorScenario: Scenario = {
       "다시 확인",
     ).json<ConnectionView>();
     expect(
-      again.autoSpecialist?.status === "SKIPPED" &&
-        again.autoSpecialist.reason === "ALREADY_BOUND" &&
-        onlyOnPrimary(again),
+      again.attachment === null && onlyOnPrimary(again),
       `다시 확인이 붙은 곳을 바꿨다: ${JSON.stringify(again)}`,
     );
     expect(
@@ -445,8 +442,7 @@ export const connectorScenario: Scenario = {
     const reattachedView = reattached.json<ConnectionView>();
     expect(
       reattachedView.status === "READY" &&
-        reattachedView.autoSpecialist?.status === "ATTACHED" &&
-        reattachedView.autoSpecialist.agentCode === PRIMARY &&
+        reattachedView.attachment?.status === "ATTACHED" &&
         onlyOnPrimary(reattachedView),
       `붙은 곳 없는 연결 확인이 기본 비서에 붙이지 않았다\n${reattached.body}`,
     );

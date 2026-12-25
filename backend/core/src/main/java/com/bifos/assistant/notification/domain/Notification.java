@@ -144,6 +144,10 @@ public class Notification extends CreatedAtEntity {
     @Column(name = "deliver_after")
     private Instant deliverAfter;
 
+    /** 만든 때가 그때의 설정으로 받는 사람의 조용한 시간이었는가. 뒤에 조용한 시간을 바꿔도 고치지 않는다. */
+    @Column(name = "created_in_quiet_hours", nullable = false, updatable = false)
+    private boolean createdInQuietHours;
+
     /** 읽음으로 표시한 시각이다. 비면 읽지 않았다. {@code DATETIME(6)} 칸에 맞춰 마이크로초까지만 둔다. */
     @Column(name = "read_at")
     private Instant readAt;
@@ -246,6 +250,13 @@ public class Notification extends CreatedAtEntity {
     /** 이 알림을 만든 원인을 적는다. 저장하기 전에 부른다. */
     public Notification caused(UUID sourcePublicId) {
         this.sourcePublicId = sourcePublicId;
+        return this;
+    }
+
+
+    /** 만드는 지금이 받는 사람의 조용한 시간인지 적는다. 저장하기 전에 부른다. */
+    public Notification inQuietHours(boolean quiet) {
+        this.createdInQuietHours = quiet;
         return this;
     }
 

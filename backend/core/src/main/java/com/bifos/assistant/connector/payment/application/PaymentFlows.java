@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.payment.application;
 
+import com.bifos.assistant.chat.delivery.application.ResultDeliveryReads;
 import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.runtime.domain.WithheldToolContent;
@@ -32,6 +33,8 @@ import com.bifos.assistant.connector.approval.domain.PaymentBundleHandoffs;
 import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
 import com.bifos.assistant.connector.payment.application.port.PaymentOrderLookup;
 import com.bifos.assistant.connector.payment.application.port.PaymentSubmission;
+import com.bifos.assistant.connector.payment.application.dto.ConfirmPress;
+import com.bifos.assistant.connector.offer.application.PurchaseSubmissionRetries;
 import com.bifos.assistant.connector.payment.config.PaymentHandoffProperties;
 import com.bifos.assistant.connector.payment.domain.PaymentEntry;
 import com.bifos.assistant.connector.payment.domain.PaymentFlow;
@@ -72,6 +75,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -129,8 +133,8 @@ public class PaymentFlows implements PaymentFlowHooks {
     /** 한 {@code WRAPPING} 에서 카드 없이 누르는 팝업 거절 단추의 상한이다. */
     static final int MAX_WRAP_CLICKS = 3;
     /** 사람이 닫은 넘기기의 까닭이다. {@link #answered} 가 읽는다. */
-    private static final Set<HandoffOutcome> ANSWERED = EnumSet.of(HandoffOutcome.DONE, HandoffOutcome.STOPPED, HandoffOutcome.UNAVAILABLE,
-        HandoffOutcome.MOVED_ON);
+    private static final Set<HandoffOutcome> ANSWERED = EnumSet.of(HandoffOutcome.DONE, HandoffOutcome.DONE_UNCONFIRMED,
+        HandoffOutcome.STOPPED, HandoffOutcome.UNAVAILABLE, HandoffOutcome.MOVED_ON);
 
     private final AppUserRepository users;
     private final LastChoiceOffers choices;
@@ -149,6 +153,7 @@ public class PaymentFlows implements PaymentFlowHooks {
     private final SubtaskExecutionRepository subtaskExecutions;
     private final ConversationNotices notices;
     private final PaymentJudgeExecutor executor;
+    private final PurchaseSubmissionRetries retries;
     private final PaymentHandoffProperties properties;
     private final ServiceTimeProperties serviceTime;
     private final PlatformTransactionManager transactionManager;
@@ -163,6 +168,9 @@ public class PaymentFlows implements PaymentFlowHooks {
     private final UserExecutionLimiter limiter;
     private final SubtaskTexts subtaskTexts;
     private final CardBrowserKeys browserKeys;
+    private final ResultDeliveryReads results;
+    /** 다른 구매의 제출이 끝나기를 기다려 확정 단추를 미룬 묶음이다. 아직 비서에게 정리를 맡기지 않았으므로 turn 이 끝나도 정리가 끝난 것으로 보지 않는다. */
+    private final Set<Long> confirmWaiting = ConcurrentHashMap.newKeySet();
 
 
     /** 그만두기와 겹쳐 늦게 온 넘기기 요청은 같은 사용자 잠금에서 거절한다. */
@@ -181,13 +189,51 @@ public class PaymentFlows implements PaymentFlowHooks {
      * 주문서를 다시 여는 중에 사람이 마쳤거나 그만둔 구매인가. 다시 열라는 지시를 받고 이미 돌던 답이 주문서를 또 넘기면 같은 주문을 두 번 결제할 수 있어 거절한다(스펙 DECISION4).
      * 내역으로 결제를 확인하기 전이거나 그만뒀으면 같은 구매를 모두 거절하고, 내역으로 확인해 닫힌 뒤에는 그 전에 시작한 실행만 거절한다. 새 메시지로 부탁했거나 사람이 고쳐 다시
      * 시킨 구매는 막지 않는다.
+     *
+     * @param differentOrder 비서가 닫은 결제와 다른 주문이라고 밝혔다. 맡긴 구매에서 끝냄이나 그만둠으로 닫은 결제는 보지 않는다
      */
-    boolean answeredReopening(AgentExecution origin) {
+    boolean answeredReopening(AgentExecution origin, boolean differentOrder) {
         return roots(origin.userId(), origin.conversationId()).stream()
             .filter(root -> root.flow().kind() == PaymentKind.ORDER_SHEET && root.flow().retried())
+            .filter(root -> !(differentOrder && origin.subtaskId() != null && closedByUser(root.flow().phase())))
             .filter(root -> Objects.equals(root.flow().scope().subtaskId(), origin.subtaskId())
                 && (origin.subtaskId() != null || samePurchaseQuestion(root.first(), origin)))
             .anyMatch(root -> todoClosedWhileReopening(root.flow()) || reopeningAnsweredAt(root).filter(at -> refusesLateSheet(root.flow().phase(), at, origin)).isPresent());
+    }
+
+
+    /**
+     * 같은 맡긴 구매에서 사람이 끝냄이나 그만둠으로 닫은 결제다. 나중에 닫은 것이 앞이다. 화면에 남은 결제 전 주문서를 다시 넘기면 같은 주문을 두 번 결제할 수 있어 결제 종류와
+     * 상관없이 찾는다. 상품 이름은 비서가 적은 글이라 서버가 비교하지 않는다. 새 메시지로 부탁했거나 사람이 고쳐 다시 시킨 구매에는 없다.
+     */
+    List<PaymentFlow> closedPayments(AgentExecution origin) {
+        return roots(origin.userId(), origin.conversationId()).stream()
+            .filter(root -> root.flow().stoppedAt() != null && closedByUser(root.flow().phase()))
+            .filter(root -> sameDelegatedPurchase(root, origin)).map(PaymentRoot::flow)
+            .sorted(Comparator.comparing(PaymentFlow::stoppedAt).reversed()).toList();
+    }
+
+
+    private static boolean closedByUser(PaymentPhase phase) {
+        return phase == PaymentPhase.TODO_DONE || phase == PaymentPhase.STOPPED;
+    }
+
+
+    /**
+     * 그 하위 작업의 실행과, 그 일의 결과를 받아 전하는 답을 같은 구매로 본다. 답이 새로 맡긴 하위 작업은 함께 부탁한 다른 구매일 수 있어 막지 않는다. 닫은 뒤 사람이 고쳐 다시
+     * 시킨 구매는 새 부탁이라 그 뒤에 시작한 실행과 결과 답을 막지 않는다.
+     */
+    private boolean sameDelegatedPurchase(PaymentRoot root, AgentExecution origin) {
+        Long purchase = root.flow().scope().subtaskId();
+        if (purchase == null) {
+            // 직접 대화는 할 일을 닫아도 이어 가는 답이 없고, 한 질문에 상품이 여럿일 수 있어 여기서 막지 않는다
+            return false;
+        }
+        if (origin.subtaskId() != null) {
+            return purchase.equals(origin.subtaskId()) && !correctedAfter(origin, root.flow().stoppedAt());
+        }
+        return subtasks.findById(purchase).filter(task -> !task.queuedAt().isAfter(root.flow().stoppedAt()) || origin.startedAt().isBefore(task.queuedAt()))
+            .map(DelegatedSubtask::workId).filter(work -> results.workOfAttempt(origin.id()).filter(work::equals).isPresent()).isPresent();
     }
 
 
@@ -1093,31 +1139,77 @@ public class PaymentFlows implements PaymentFlowHooks {
 
     /**
      * 인증 넘기기의 마침 단추 뒤 화면이 아직 결제 중이다(설계 「확정 단추(REQ5)와 팝업(REQ6)」). 확정 단추 판단을 한 번 해, 보이는 값이 모두 승인값과 같을 때만 확정
-     * 누르기 경계로 한 번 누른다. 누른 뒤에는 화면을 한 번 더 판단한다. 누르지 않았으면 승인 줄이 그사이 끝났을 때 내역 읽기로, 아니면 팝업 정리로 간다.
+     * 누르기 경계로 한 번 누른다. 다른 구매가 제출 중이면 끝난 뒤 이 판단부터 다시 한다. 누른 뒤에는 화면을 한 번 더 판단한다. 누르지 않았으면 승인 줄이 그사이 끝났을 때 내역 읽기로, 아니면 팝업 정리로 간다.
      */
     void confirmThenWrap(Long rootId) {
+        confirmThenWrap(rootId, clock.instant().plus(PaymentSubmissions.TURN_WAIT));
+    }
+
+
+    private void confirmThenWrap(Long rootId, Instant until) {
+        boolean waits = false;
+        try {
+            waits = confirmOrWait(rootId, until);
+        } finally {
+            if (!waits) {
+                confirmWaiting.remove(rootId);
+            }
+        }
+    }
+
+
+    /** @return 다른 구매의 제출을 기다리게 되어 확정을 미뤘는가 */
+    private boolean confirmOrWait(Long rootId, Instant until) {
         Screen screen = wrappingScreen(rootId).orElse(null);
         if (screen == null) {
-            return;
+            return false;
         }
         Long approvalId = peek(rootId).map(found -> found.flow().attemptActionId()).orElse(null);
-        boolean pressed = false;
+        Long userId = screen.browserKey().userId();
+        if (approvalId != null && !retries.free(userId, approvalId)) {
+            confirmLater(rootId, userId, approvalId, until);
+            return true;
+        }
+        ConfirmPress press = ConfirmPress.NOT_PRESSED;
         if (screen.approval() != null && approvalId != null) {
             Optional<PaymentConfirmTarget> target = screens.confirmTarget(screen.browserKey(), screen.originExecutionId(), scopeOf(rootId),
                 screen.tab(), screen.order());
             if (target.isPresent() && PaymentScreens.confirmable(target.get(), screen.approval())) {
-                pressed = submissions.getObject().confirm(rootId, approvalId, target.get().token());
+                press = submissions.getObject().confirm(rootId, approvalId, target.get().token());
             } else if (target.isPresent()) {
                 log.info("확정 단추의 보이는 값이 승인값과 달라 누르지 않음 rootId={}", rootId);
             }
         }
-        if (pressed) {
-            wrapJudged(rootId, screens.judge(screen.browserKey(), screen.originExecutionId(), screen.tab(), screen.handedAt(), screen.order()), true);
-            return;
+        if (press == ConfirmPress.BUSY) {
+            confirmLater(rootId, userId, approvalId, until);
+            return true;
         }
+        // 여기부터는 정리를 이어 가는 turn 이 돌 수 있다. 그 turn 의 끝은 정리의 끝이다
+        confirmWaiting.remove(rootId);
+        if (press == ConfirmPress.PRESSED) {
+            wrapJudged(rootId, screens.judge(screen.browserKey(), screen.originExecutionId(), screen.tab(), screen.handedAt(), screen.order()), true);
+            return false;
+        }
+        wrapWithoutPress(rootId, userId);
+        return false;
+    }
+
+
+    private void confirmLater(Long rootId, Long userId, Long approvalId, Instant until) {
+        confirmWaiting.add(rootId);
+        retries.later(userId, approvalId, until, () -> executor.submit(() -> confirmThenWrap(rootId, until)), () -> {
+            log.info("다른 구매의 제출이 끝나지 않아 확정 단추를 누르지 않음 rootId={}", rootId);
+            confirmWaiting.remove(rootId);
+            executor.submit(() -> wrapWithoutPress(rootId, userId));
+        });
+    }
+
+
+    /** 확정 단추를 누르지 않았다. 승인 줄이 아직 인증 중이면 팝업 정리로, 그사이 끝났으면 내역 읽기로 간다. */
+    private void wrapWithoutPress(Long rootId, Long userId) {
         Runnable[] after = new Runnable[1];
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            users.findByIdForUpdate(screen.browserKey().userId()).orElseThrow();
+            users.findByIdForUpdate(userId).orElseThrow();
             PaymentRoot locked = lock(rootId).filter(found -> found.flow().phase() == PaymentPhase.WRAPPING).orElse(null);
             if (locked == null) {
                 return;
@@ -1164,7 +1256,7 @@ public class PaymentFlows implements PaymentFlowHooks {
 
     /**
      * 대화의 turn 이 닫혔다. 그 대화 범위의 정리 중인 묶음 가운데 정리가 시작된 뒤 시작한 turn 이 끝났고 도는 실행이 없으면 화면을 한 번 더 판단해 완료나 내역
-     * 읽기로 간다(설계 「확정 단추(REQ5)와 팝업(REQ6)」 의 마지막 줄).
+     * 읽기로 간다(설계 「확정 단추(REQ5)와 팝업(REQ6)」 의 마지막 줄). 확정 단추의 차례를 기다리는 묶음은 정리를 시작하지 않았으므로 고르지 않는다.
      */
     public void wrapTurnEnded(Long conversationId) {
         if (conversationId == null) {
@@ -1179,6 +1271,7 @@ public class PaymentFlows implements PaymentFlowHooks {
                 .filter(found -> found.flow().phase() == PaymentPhase.WRAPPING && conversationId.equals(found.flow().scope().conversationId()))
                 .filter(found -> found.first().paymentWaitSince() != null && !latest.startedAt().isBefore(found.first().paymentWaitSince()))
                 .map(found -> found.first().id())
+                .filter(rootId -> !confirmWaiting.contains(rootId))
                 .toList();
             for (Long rootId : due) {
                 Screen screen = wrappingScreen(rootId).orElse(null);
@@ -1400,10 +1493,20 @@ public class PaymentFlows implements PaymentFlowHooks {
 
     @Override
     @Transactional(readOnly = true)
-    public Set<Long> reopenedAuthentications(Collection<ConnectorAction> handoffs) {
+    public Set<Long> reopenedPayments(Collection<ConnectorAction> handoffs) {
         return handoffs.stream()
-            .filter(row -> row.paymentRootId() != null && peek(row.paymentRootId()).filter(found -> reopenedAuthentication(found.flow(), row)).isPresent())
+            .filter(row -> row.paymentRootId() != null && peek(row.paymentRootId()).filter(found -> reopenedSheet(found.flow(), row) || reopenedAuthentication(found.flow(), row)).isPresent())
             .map(ConnectorAction::id).collect(Collectors.toSet());
+    }
+
+
+    /** 만료되거나 할 일로 내린 화면 대신 다시 연 주문서인가. 사람이 응답한 뒤에 붙는 추가 인증 화면은 다시 연 것이 아니다. */
+    private boolean reopenedSheet(PaymentFlow flow, ConnectorAction row) {
+        if (flow.kind() != PaymentKind.ORDER_SHEET || Objects.equals(row.id(), row.paymentRootId())) {
+            return false;
+        }
+        return handoffRows(row.paymentRootId()).stream().filter(earlier -> earlier.id() < row.id()).reduce((first, second) -> second)
+            .filter(earlier -> earlier.handoff().outcome() != HandoffOutcome.DONE).isPresent();
     }
 
 

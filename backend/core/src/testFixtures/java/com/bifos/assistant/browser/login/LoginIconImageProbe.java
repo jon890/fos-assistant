@@ -8,6 +8,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
 import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
 import javax.imageio.stream.MemoryCacheImageInputStream;
@@ -26,6 +27,10 @@ final class LoginIconImageProbe {
         requireSmallPng(SiteIconPng.convert(ico(png)).orElseThrow());
         if (SiteIconPng.convert(ico(new byte[40])).isPresent()) {
             throw new IllegalStateException("비트맵만 있는 ICO를 받았다");
+        }
+        requireSmallPng(SiteIconPng.convert(svg("<path d='M0 0h32v16H0z' fill='#0050a0'/>")).orElseThrow());
+        if (SiteIconPng.convert(svg("<path d='M0 0h32v16H0z'/><text y='9'>글</text>")).isPresent()) {
+            throw new IllegalStateException("글꼴이 필요한 SVG를 받았다");
         }
         System.out.println("읽기 전용 서버 이미지에서 파비콘 변환 통과");
     }
@@ -50,6 +55,11 @@ final class LoginIconImageProbe {
             .putShort((short)0).putShort((short)1).putShort((short)1)
             .put((byte)0).put((byte)128).putShort((short)0).putShort((short)1).putShort((short)32)
             .putInt(frame.length).putInt(22).put(frame).array();
+    }
+
+
+    private static byte[] svg(String content) {
+        return ("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 16'>" + content + "</svg>").getBytes(StandardCharsets.UTF_8);
     }
 
 
