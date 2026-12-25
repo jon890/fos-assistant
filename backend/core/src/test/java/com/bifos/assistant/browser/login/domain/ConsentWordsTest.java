@@ -40,6 +40,6 @@ class ConsentWordsTest {
         assertThat(List.of("혜택 소식 받기", "쿠폰 받기", "이벤트 참여", "혜택 받고 닫기", "광고 수신 후 닫기", "이벤트 약관 동의", "약관 동의하고 닫기",
             "이벤트 참여하고 닫기", "쿠폰 다운로드 후 닫기", "혜택 확인하고 오늘 하루 보지 않기", "쿠폰 발급하고 창 닫기",
             "쿠폰 발급 후 창 닫기", "이벤트 응모하면서 닫기", "Accept offers and close", "Accept offers then close"))
-            .allMatch(ConsentWords::mentionsUnlessClosing);
+                .allMatch(ConsentWords::mentionsUnlessClosing);
     }
 }
