@@ -176,7 +176,8 @@ export function PurchaseChoiceCard({
       ) : null}
       {stage === "READING" ? (
         <p className="text-xs text-muted-foreground" role="status">
-          비서가 배송비, 포인트와 카드를 읽고 있어요.
+          비서가 {candidate?.noShipping ? "" : "배송비, "}포인트와 카드를 읽고
+          있어요.
         </p>
       ) : null}
       {stage === "READY" && candidate ? (

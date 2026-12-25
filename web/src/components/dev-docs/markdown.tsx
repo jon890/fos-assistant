@@ -3,10 +3,13 @@
 import Link from "next/link";
 import { useEffect, useMemo, type ReactNode } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
+import { remarkDropComments } from "@/lib/dev-docs/comments";
 import { rehypeHeadingIds } from "@/lib/dev-docs/headings";
 import { resolveDocLink } from "@/lib/dev-docs/links";
 import { MermaidBlock } from "@/components/ui/mermaid-block";
 import { MARKDOWN_SYNTAX_PLUGINS } from "@/lib/markdown-syntax";
+
+const REMARK_PLUGINS = [...MARKDOWN_SYNTAX_PLUGINS, remarkDropComments];
 
 type HeadingTag = "h1" | "h2" | "h3" | "h4" | "h5" | "h6";
 
@@ -140,6 +143,7 @@ function docComponents(
 
 /**
  * 개발 문서 본문이다. react-markdown 의 기본값(HTML 을 그리지 않음, 기본 주소 검사)을 바꾸지 않는다(rule-55).
+ * HTML 주석은 빼고, 다른 HTML 은 글자로 보인다.
  * 링크는 목록 안이면 화면 안, 밖이면 같은 커밋의 GitHub 로 보낸다. 그림은 그리지 않고 링크로 바꾼다.
  * 채팅의 Markdown 은 모든 링크를 새 탭으로 보내고 흐르는 답의 효과가 있어 따로 둔다(design.md 의 DECISION3).
  */
@@ -175,7 +179,7 @@ export function DevDocMarkdown({
   return (
     <article className="min-w-0 text-sm leading-6">
       <ReactMarkdown
-        remarkPlugins={MARKDOWN_SYNTAX_PLUGINS}
+        remarkPlugins={REMARK_PLUGINS}
         rehypePlugins={[rehypeHeadingIds]}
         components={components}
       >
