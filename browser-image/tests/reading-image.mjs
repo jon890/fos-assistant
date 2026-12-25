@@ -120,7 +120,7 @@ try {
     "같은 길이 비밀번호의 사진이 달라졌다",
   );
   await page.evaluate(
-    "document.querySelector('input').type='text'; document.querySelector('input').autocomplete='one-time-code'; true",
+    "document.querySelector('input').type='text'; document.querySelector('input').autocomplete='cc-number'; true",
   );
   assert.equal((await call("screen.screenshot", rules)).code, "secret_visible");
   await page.evaluate("document.querySelector('input').remove(); true");
@@ -258,7 +258,7 @@ try {
   assert.ok(frameWidth > 0 && frameWidth <= 960, "카드 그림 폭 " + frameWidth);
   // 카드 그림도 사진과 같이 비밀 칸에 값이 있으면 찍지 않는다
   await page.evaluate(
-    "(() => { const i = document.createElement('input'); i.id = 'frame-secret'; i.autocomplete = 'one-time-code'; i.value = '123456'; document.body.append(i); return true; })()",
+    "(() => { const i = document.createElement('input'); i.id = 'frame-secret'; i.autocomplete = 'cc-csc'; i.value = '123'; document.body.append(i); return true; })()",
   );
   assert.equal(
     (await call("screen.frame", { tabId: target.id, ownedSites: [] })).code,

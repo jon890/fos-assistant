@@ -7,8 +7,8 @@ import { screenParts } from "./screen-parts.ts";
 /** 끼워진 화면 하나의 확인을 기다리는 상한이다. 넘으면 확인하지 못한 것으로 본다. */
 const FRAME_CHECK_MS = 1_500;
 
-/** 격리된 실행 공간에서 돈다. 이 문서에 비밀값이 글자로 보이는 칸이 없으면 참이다. */
-export const photoSafe = (screenParts) => {
+/** 격리된 실행 공간에서 돈다. 이 문서에 비밀값이 글자로 보이는 칸이 없으면 참이다. 사이트가 띄운 코드로 보고 넘긴 값은 codes 에 남긴다. */
+export const photoSafe = (screenParts, codes = []) => {
   const parts = screenParts();
   const { dom } = parts;
   parts.watchPasswords();
@@ -43,7 +43,7 @@ export const photoSafe = (screenParts) => {
     ) {
       const fields = Array.from(dom.all(box, "input")).filter(typed);
       const text = dom.text(box) || "";
-      // 인증번호는 한 글자씩 나눈 칸이 여럿이다
+      // 인증번호와 주민등록번호는 한 글자씩 나눈 칸이 여럿이기도 하다
       const digits = fields.every((field) => field.maxLength === 1);
       if (fields.length > (digits ? 8 : 4) || text.length > 200) return false;
       if (
@@ -77,10 +77,18 @@ export const photoSafe = (screenParts) => {
       )
     )
       return false;
+    // 사이트가 띄운 앱에 옮겨 적을 코드는 사용자에게 알려 줄 값이라 찍는다. 사용자가 넣은 인증번호는 찍지 않는다.
+    // 끼워진 화면은 사용자가 넣은 표시가 닿지 않을 수 있어 찍지 않는다
+    const code = parts.shownCode(el);
+    if (code) {
+      codes.push(code);
+      return window !== window.top;
+    }
     const name = parts.fieldName(el);
     return (
       parts.wasPassword(el) ||
       parts.secretField(el, name) ||
+      parts.headings(el).some(parts.secretName) ||
       RESIDENT.test(name) ||
       numbered(value) ||
       (/^\d{1,8}$/.test(value) && near(el))
@@ -97,8 +105,8 @@ export const photoSafe = (screenParts) => {
   return safe(document, 0);
 };
 
-/** 읽기와 같은 실행 공간에서 돌리는 식이다. */
-export const photoExpression = `({ url: location.href, safe: (${photoSafe.toString()})(${screenParts.toString()}) })`;
+/** 읽기와 같은 실행 공간에서 돌리는 식이다. codes 는 사용자가 넣은 값인지 서비스가 견준다(typed-codes.ts). */
+export const photoExpression = `((codes) => ({ url: location.href, safe: (${photoSafe.toString()})(${screenParts.toString()}, codes), codes }))([])`;
 
 const within = <T>(work: Promise<T>): Promise<T> => {
   let timer: NodeJS.Timeout;
