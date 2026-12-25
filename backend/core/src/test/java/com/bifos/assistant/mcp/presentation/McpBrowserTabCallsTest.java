@@ -9,6 +9,8 @@ import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.UUID;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
+import com.bifos.assistant.browser.login.domain.type.WayKind;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -142,6 +144,24 @@ class McpBrowserTabCallsTest {
         for (var key : List.of("x", "y", "tab_id", "session", "effect", "allowHuman", "url")) {
             assertThat(McpBrowserTabCalls.steps(json.valueToTree(List.of(Map.of("ref", "e1", "action", "click", key, "1"))))).isEmpty();
         }
+    }
+
+
+    @Test
+    @DisplayName("로그인 방법 바꾸기의 method 는 id, code, qr 하나만 단독으로 받고, 모르는 방법이거나 다른 인자와 함께 오면 카드를 건드리지 않고 거절한다")
+    void loginMethodComesAlone() {
+        var json = JsonMapper.builder().build();
+        var tool = mock(McpBrowserLoginNeededTool.class);
+        var calls = new McpBrowserTabCalls(null, null, null, tool, null, null, new McpBrowserTabDefinitions(), null);
+        var caller = mock(McpCaller.class);
+        when(tool.method(caller, WayKind.CODE)).thenReturn(Map.of("content", List.of()));
+
+        assertThat(calls.loginNeeded(caller, json.valueToTree(1), json.valueToTree(Map.of("method", "code")))).containsKey("result");
+        for (var wrong : List.of(Map.of("method", "provider"), Map.of("method", "code", "url", "https://member.example-shop.com/login"), Map.of("method", 1))) {
+            assertThat(calls.loginNeeded(caller, json.valueToTree(2), json.valueToTree(wrong))).as(wrong.toString()).containsKey("error");
+        }
+        verify(tool).method(caller, WayKind.CODE);
+        verifyNoMoreInteractions(tool);
     }
 
 

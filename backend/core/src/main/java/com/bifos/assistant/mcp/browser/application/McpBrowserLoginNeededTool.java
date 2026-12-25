@@ -1,5 +1,8 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.browser.login.domain.type.WayKind;
+import com.bifos.assistant.mcp.application.dto.LoginMethodResult;
+import com.bifos.assistant.mcp.application.port.LoginMethodRequests;
 import com.bifos.assistant.shared.util.RunRetryBudget;
 import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeAccess;
@@ -25,10 +28,12 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import java.net.URI;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -62,13 +67,19 @@ public class McpBrowserLoginNeededTool {
      * 상태로 열어 이미 로그인됐는지 본다(in-chat-login 설계 「로그인 알림 앞의 계정 화면 확인」).
      */
     public static final String ACCOUNT = "account";
+    /** 사용자가 대화에서 로그인 방법을 말했을 때 열린 카드를 그 방법으로 바꾸는 선택 인자다. {@link #URL}, {@link #ACCOUNT}, {@link #MESSAGE} 와 함께 받지 않는다. */
+    public static final String METHOD = "method";
+    /** 카드에서 하나로 정해지는 방법만 받는다. 간편 로그인은 단추가 여럿일 수 있어 사용자가 카드에서 고른다. */
+    public static final List<WayKind> METHODS = List.of(WayKind.ID, WayKind.CODE, WayKind.QR);
     /** 다시 불러도 풀리지 않는 까닭으로 카드를 띄우지 못했다. 비서에게는 로그인이 필요하다고만 알린다. */
     private static final String REFUSED = "refused";
     /** 화면 열기가 사람이나 다른 일 때문에 멈췄다는 답의 상태다. */
     private static final Set<String> STOPPED = Set.of(BrowserToolAccess.HUMAN_HELD, BrowserToolAccess.NOT_YOUR_TURN, BrowserToolAccess.GIVEN_BACK);
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String WAIT = "사용자가 카드에서 로그인을 마치면 이어 가라는 메시지가 온다. 그 전에는 이 화면을 다시 읽거나 조작하지 않는다. 끝났다고 말하지 않는다. "
-        + "로그인 칸, 2단계 인증, 동의, 오류 글처럼 화면에서 본 근거를 한 문장 덧붙여 카드에서 로그인해 달라고 알린다.";
+        + "로그인 칸, 2단계 인증, 동의, 오류 글처럼 화면에서 본 근거를 한 문장 덧붙여 카드에서 로그인해 달라고 알린다. "
+        + "로그인 방법이 여럿이면 카드가 방법을 고르게 하므로, 아이디와 비밀번호를 넣으라고 정해 말하지 않고 카드에서 편한 방법을 골라 달라고 한다. "
+        + "사용자가 대화에서 코드, QR, 아이디처럼 방법을 말하면 이 도구를 method 만 넣어 부른다.";
     /** 로그인 주소로 알린 결과가 줄을 남기지 않을 때(이미 로그인됨, 다시 로그인함) 덧붙인다. 다시 부르면 작업 탭이 또 로그인 주소로 옮겨 간다. */
     private static final String ONCE = " 이 실행에서 같은 사이트로 이 도구를 다시 부르지 않는다.";
     private static final String ASK_USER = "사용자에게 그 사이트 로그인이 필요해 멈췄다고 짧게 알린다. 어디서 로그인하라고 따로 안내하지 않는다.";
@@ -82,6 +93,53 @@ public class McpBrowserLoginNeededTool {
     private final BriefingBrowserScope scope;
     private final McpBrowserTabDefinitions resources;
     private final BrowserWorkPages workPages;
+    private final LoginMethodRequests methods;
+
+
+    /** 사용자가 대화에서 말한 방법으로 이 대화의 열린 로그인 카드를 바꾼다. 카드를 새로 띄우지 않는다. */
+    public Map<String, Object> method(McpCaller caller, WayKind kind) {
+        BrowserScopeAccess judged = scope.access(caller);
+        if (judged.refusal() != null) {
+            return judged.refusal();
+        }
+        Long conversationId = caller.originExecution().conversationId();
+        if (conversationId == null) {
+            return failure("no_conversation", "카드를 보일 대화가 없는 실행이라 로그인 방법을 바꾸지 않았다. " + ASK_USER);
+        }
+        Optional<UUID> card = requests.blockingLogin(caller.user(), conversationId);
+        if (card.isEmpty()) {
+            return McpToolService.success(JSON.writeValueAsString(Map.of("status", "no_login_card", "message",
+                "이 대화에 열린 로그인 카드가 없다. 로그인이 필요하면 method 없이 이 도구를 불러 카드를 띄운다.")));
+        }
+        try {
+            return chosen(methods.choose(caller.user(), conversationId, card.get(), kind), kind);
+        } catch (ApiException ex) {
+            log.info("browser login method not changed executionId={} kind={}", caller.executionId(), ex.code());
+            return McpToolService.jsonFailure(Map.of("status", "method_unconfirmed", "message", "카드가 다른 일을 처리하는 중이거나 방금 닫혀 로그인 방법을 바꾸지 못했다."),
+                ToolFailureText.askUser("method_unconfirmed"));
+        }
+    }
+
+
+    private static Map<String, Object> chosen(LoginMethodResult result, WayKind kind) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("status", result.status());
+        body.put("method", kind.wire());
+        if (!result.offered().isEmpty()) {
+            body.put("offered", result.offered().stream().map(WayKind::wire).toList());
+        }
+        if (result.code() != null) {
+            body.put("code", result.code());
+        }
+        body.put("message", switch (result.status()) {
+            case LoginMethodRequests.CHANGED -> result.code() != null
+                ? "카드를 코드로 바꿨다. code 를 답에 그대로 적고, 그 사이트의 휴대폰 앱에 넣어 승인해 달라고 알린다. 코드는 곧 바뀔 수 있으니 카드에 보이는 것이 최신이라고 덧붙인다. 코드를 기억이나 다른 도구에 적지 않는다."
+                : "카드를 그 방법으로 바꿨다. 카드에서 이어서 로그인해 달라고 알린다. 카드에 보이는 코드나 QR 을 봤다고 말하지 않는다.";
+            case LoginMethodRequests.NOT_OFFERED -> "지금 카드의 화면에서 그 방법을 찾지 못해 카드를 그대로 두었다. offered 에 있는 방법 가운데 카드에서 골라 달라고 알린다. offered 가 없으면 카드에 보이는 대로 로그인해 달라고 알린다.";
+            default -> "그 방법을 골랐지만 사이트 화면에 나오지 않았다. 카드에서 다른 방법을 고르거나 화면 열기로 로그인해 달라고 알린다.";
+        });
+        return McpToolService.success(JSON.writeValueAsString(body));
+    }
 
 
     /**
@@ -512,10 +570,13 @@ public class McpBrowserLoginNeededTool {
         properties.put(ACCOUNT, Map.of("type", "string", "maxLength", McpBrowserTabTools.MAX_URL, "description",
             "url 과 함께 쓰는 선택 인자다. 맡은 일에 필요한 그 사이트의 계정 화면 https 주소(주문 내역, 장바구니, 내 정보)를 넣는다. 서버가 로그인 주소보다 먼저 "
                 + "사용자 브라우저의 로그인 상태로 이 화면을 열어, 이미 로그인돼 있으면 카드 없이 already_logged_in 을 돌려준다."));
+        properties.put(METHOD, Map.of("type", "string", "enum", METHODS.stream().map(WayKind::wire).toList(), "description",
+            "이미 띄운 로그인 카드의 방법을 바꿀 때만 단독으로 넣는다. 사용자가 대화에서 방법을 말했을 때 쓴다. code 는 휴대폰 앱에 넣을 코드(예: 코드 보내 줘), "
+                + "qr 은 QR(예: QR 로 할래), id 는 아이디와 비밀번호다. code 면 결과의 code 를 답에 적는다. 다른 인자와 함께 넣지 않는다."));
         schema.put("properties", properties);
         return Map.of("name", NAME, "description",
             "로그인이 필요한 일을 맡으면 그 사이트 화면을 열기 전에 url 에 그 사이트의 로그인 주소를 넣어 부른다. 서버가 저장한 로그인부터 확인해 로그인하거나, "
-                + "없으면 대화에 아이디와 비밀번호를 받는 로그인 카드를 띄운다. 쿠키로 이미 로그인돼 있으면 not_login 이고 그 화면을 다시 읽어 이어 간다. "
+                + "없으면 대화에 로그인 카드를 띄운다. 카드가 그 사이트의 로그인 방법(아이디, 앱에 넣을 코드, QR, 간편 로그인)을 보이고 사용자가 고른다. 쿠키로 이미 로그인돼 있으면 not_login 이고 그 화면을 다시 읽어 이어 간다. "
                 + "그 일의 계정 화면 주소를 알면 account 에 함께 넣는다. 이미 로그인돼 있으면 already_logged_in 이고 탭이 그 계정 화면에 있으니 읽어 이어 간다. "
                 + "web_search 나 web_extract 로 읽은 결과는 사용자 로그인 없이 읽은 것이라 그것만 보고 이 도구를 부르지 않는다. "
                 + "브라우저에서 읽은 화면이 로그인을 요구하면(로그인 칸이 있는 화면, 간편 로그인 단추만 있는 화면 포함) url 없이 지금 화면에서 부른다. "

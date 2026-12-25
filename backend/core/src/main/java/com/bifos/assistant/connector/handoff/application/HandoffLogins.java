@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import com.bifos.assistant.browser.login.application.dto.LoginWays;
+import com.bifos.assistant.browser.login.domain.type.WayKind;
 import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
@@ -26,6 +28,8 @@ import com.bifos.assistant.connector.action.domain.LoginCardDispatch;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
+import com.bifos.assistant.mcp.application.dto.LoginMethodResult;
+import com.bifos.assistant.mcp.application.port.LoginMethodRequests;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.error.ApiException;
@@ -62,10 +66,13 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class HandoffLogins implements LoginCardSignals {
+public class HandoffLogins implements LoginCardSignals, LoginMethodRequests {
 
     /** 끝난 접힌 카드를 서버가 닫기 전에 기다리는 시간이다. 웹이 보고 있으면 1.5초 뒤 웹이 먼저 닫는다(설계 DECISION73). */
     static final Duration CLOSE_DELAY = Duration.ofSeconds(5);
+    /** 대화에서 고른 방법이 카드에 나오기를 기다리는 상한과 다시 읽는 간격이다. 보통 판단(6초에서 10초)은 이 안에 끝난다. */
+    static final Duration METHOD_WAIT = Duration.ofSeconds(20);
+    static final Duration METHOD_POLL = Duration.ofMillis(700);
     static final String SIMPLE_AUTH_UNCONFIRMED = "간편인증 요청이 갔는지 확인하지 못했어요. 다시 부탁하기 전에 휴대폰에 온 인증 요청이 있는지 확인해 주세요";
 
     private final ConnectorHandoffRepository actions;
@@ -171,6 +178,39 @@ public class HandoffLogins implements LoginCardSignals {
     public LoginCardState method(CurrentUser user, Long conversationId, UUID handoffId, String choiceId) {
         ConnectorAction opened = open(user, conversationId, handoffId);
         return followed(opened, card(user, handoffId, opened, () -> providers.method(keys.of(opened), handoffId, opened.handoff().tab(), choiceId)));
+    }
+
+
+    /** 대화에서 말한 방법으로 카드를 바꾼다. 지금 카드가 그 방법을 낼 때만 고르고, 간편 로그인을 따라가던 중처럼 목록이 접힌 카드에서는 첫 화면으로 돌아가 찾는다. */
+    @Override
+    public LoginMethodResult choose(CurrentUser user, Long conversationId, UUID handoffId, WayKind kind) {
+        LoginWays ways = settled(user, conversationId, handoffId, view(user, conversationId, handoffId)).ways();
+        List<WayKind> offered = ways == null ? List.of() : ways.options().stream().map(LoginWays.Option::kind).distinct().toList();
+        if (ways == null || !offered.contains(kind) && (!offered.isEmpty() || ways.back() == null)) {
+            return new LoginMethodResult(LoginMethodRequests.NOT_OFFERED, offered, null);
+        }
+        LoginCardState shown = settled(user, conversationId, handoffId, method(user, conversationId, handoffId, LoginWays.choiceId(kind)));
+        if (shown.unpressed() != null || shown.step() == LoginStep.METHOD) {
+            return new LoginMethodResult(LoginMethodRequests.NOT_SHOWN, offered, null);
+        }
+        String code = kind == WayKind.CODE && shown.approval() != null ? shown.approval().code() : null;
+        return new LoginMethodResult(LoginMethodRequests.CHANGED, offered, code);
+    }
+
+
+    /** 화면을 읽는 중인 카드면 읽기가 끝나거나 {@link #METHOD_WAIT} 이 지날 때까지 다시 읽는다. */
+    private LoginCardState settled(CurrentUser user, Long conversationId, UUID handoffId, LoginCardState first) {
+        LoginCardState card = first;
+        for (long left = METHOD_WAIT.dividedBy(METHOD_POLL); left > 0 && (card.step() == LoginStep.JUDGING || card.step() == LoginStep.WORKING); left--) {
+            try {
+                Thread.sleep(METHOD_POLL.toMillis());
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                return card;
+            }
+            card = view(user, conversationId, handoffId);
+        }
+        return card;
     }
 
 

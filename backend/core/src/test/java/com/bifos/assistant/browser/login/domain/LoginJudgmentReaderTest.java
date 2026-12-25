@@ -549,7 +549,7 @@ class LoginJudgmentReaderTest {
         JudgedWays ways = read("{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"passwordField\": 2, "
             + "\"providers\": [{\"n\": 4, \"site\": \"kakao.com\"}], \"ways\": [{\"kind\": \"code\", \"n\": null, \"text\": 3}, "
             + "{\"kind\": \"qr\", \"n\": 5, \"text\": 4}], \"whyEasy\": \"숫자만 넣으면 돼요\", \"appCode\": {\"texts\": [7], \"refresh\": 3}}")
-            .orElseThrow().ways();
+                .orElseThrow().ways();
 
         assertThat(ways.options()).extracting(JudgedWays.Option::kind).containsExactly(WayKind.CODE, WayKind.QR, WayKind.ID, WayKind.PROVIDER);
         assertThat(ways.option(WayKind.QR).orElseThrow().press()).isEqualTo(5);
@@ -584,7 +584,7 @@ class LoginJudgmentReaderTest {
         assertThat(read("{\"login\": true, \"stage\": \"credentials\", " + providers + "}").orElseThrow().ways()).isEqualTo(JudgedWays.NONE);
         assertThat(read("{\"login\": true, \"stage\": \"credentials\", " + providers
             + ", \"ways\": [{\"kind\": \"provider\", \"n\": 4}, {\"kind\": \"provider\", \"n\": 7}]}").orElseThrow().ways().asks())
-            .as("간편 로그인만 여럿이면 지금의 선택지 카드가 맡는다").isFalse();
+                .as("간편 로그인만 여럿이면 지금의 선택지 카드가 맡는다").isFalse();
     }
 
 

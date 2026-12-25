@@ -16,8 +16,8 @@ import java.util.Optional;
  */
 public record JudgedWays(List<Option> options, String why, List<Integer> code, Integer refresh, Integer qr) {
 
-    public static final JudgedWays NONE = new JudgedWays(List.of(), null, List.of(), null, null);
 
+    public static final JudgedWays NONE = new JudgedWays(List.of(), null, List.of(), null, null);
 
     public JudgedWays {
         options = List.copyOf(options);

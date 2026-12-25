@@ -1284,6 +1284,7 @@ public class BrowserLogins {
         return new ApiException(ErrorCode.BROWSER_LOGIN_BUSY, "a card login is in progress");
     }
 
+
     /** 로그인 탭과 팝업이 모두 닫힌 뒤 잠금을 놓는다. 확인하지 못한 탭은 다음 점검에 다시 닫는다. */
     private static final class TabCleanup {
 

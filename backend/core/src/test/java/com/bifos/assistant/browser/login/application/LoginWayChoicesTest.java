@@ -14,6 +14,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.login.application.dto.LoginWays;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
@@ -81,7 +82,7 @@ class LoginWayChoicesTest {
         shown(TAB_CLOSED);
         when(elements.attempt(any(), any(), any(), any())).thenReturn(PressOutcome.PRESSED);
 
-        assertThat(choices.choose(entry, "T0", LoginWayCards.id(WayKind.CODE))).contains(now);
+        assertThat(choices.choose(entry, "T0", LoginWays.choiceId(WayKind.CODE))).contains(now);
 
         verify(elements, times(1)).attempt(eq(browser(7L)), eq(entry.tab), any(), argThat(element -> element.n() == 4));
         assertThat(entry.ways.chosen).isEqualTo(WayKind.CODE);
@@ -94,7 +95,7 @@ class LoginWayChoicesTest {
     void failedPressReturnsToList() {
         shown(TAB_CLOSED);
 
-        choices.choose(entry, "T0", LoginWayCards.id(WayKind.CODE));
+        choices.choose(entry, "T0", LoginWays.choiceId(WayKind.CODE));
 
         assertThat(entry.ways.chosen).isNull();
         assertThat(entry.unpressed).isEqualTo("앱으로 로그인");
@@ -106,8 +107,8 @@ class LoginWayChoicesTest {
     void visibleWayPressesNothing() {
         shown(CODE_SHOWN);
 
-        choices.choose(entry, "T0", LoginWayCards.id(WayKind.CODE));
-        choices.choose(entry, "T0", LoginWayCards.id(WayKind.ID));
+        choices.choose(entry, "T0", LoginWays.choiceId(WayKind.CODE));
+        choices.choose(entry, "T0", LoginWays.choiceId(WayKind.ID));
 
         verify(elements, never()).attempt(any(), any(), any(), any());
         assertThat(entry.ways.chosen).isEqualTo(WayKind.ID);

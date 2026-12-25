@@ -41,15 +41,9 @@ final class LoginWayCards {
     private static final Set<JudgeStage> STAGES = Set.of(JudgeStage.CREDENTIALS, JudgeStage.APPROVAL, JudgeStage.HUMAN);
 
 
-    /** 종류마다 하나인 방법의 번호다. 화면이 바뀌어도 같아, 카드를 다시 그리는 사이에 눌러도 그 방법을 찾는다. */
-    static String id(WayKind kind) {
-        return Sha256.hex16("way\n" + kind.wire());
-    }
-
-
     /** 그 번호의 방법이다. 간편 로그인은 단추마다 번호가 달라 여기서 찾지 않는다. */
     static Optional<WayKind> kind(String id) {
-        return Stream.of(WayKind.ID, WayKind.CODE, WayKind.QR).filter(kind -> id(kind).equals(id)).findFirst();
+        return Stream.of(WayKind.ID, WayKind.CODE, WayKind.QR).filter(kind -> LoginWays.choiceId(kind).equals(id)).findFirst();
     }
 
 
@@ -196,7 +190,7 @@ final class LoginWayCards {
             .map(option -> option.kind() == WayKind.PROVIDER
                 ? provider(entry, result, option).map(choice -> new LoginWays.Option(choice.id(), WayKind.PROVIDER, choice.label(), choice.site()))
                     .orElseThrow()
-                : new LoginWays.Option(id(option.kind()), option.kind(), name(entry, result, option), null))
+                : new LoginWays.Option(LoginWays.choiceId(option.kind()), option.kind(), name(entry, result, option), null))
             .toList();
         String why = ordered.getFirst().equals(result.judgment().ways().options().getFirst())
             ? LoginScreenDigest.siteMessage(result.judgment().ways().why(), LoginJudging.held(entry)).orElse(null) : null;

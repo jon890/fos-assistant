@@ -76,7 +76,6 @@ public class LoginCards {
     /** "판단 전" 카드에서 비서의 멈춘 탭을 먼저 읽기 시작한 때다. 읽기를 마쳤으면 {@link Instant#MIN} 이다(스펙 DECISION132). */
     private final Map<UUID, Instant> peeked = new ConcurrentHashMap<>();
 
-
     /**
      * 카드마다 저장해도 되는지의 답을 두는 자리다. 카드를 띄우기 전의 다시 로그인이 받은 답으로 시작하고, "판단 전" 카드가 처음 읽은 작업 지식의 표시도 여기 남는다. 그
      * 카드의 진행 기록이 같은 답을 이어 쓴다. 카드가 닫힐 때 빠진다.

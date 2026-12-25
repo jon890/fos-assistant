@@ -16,9 +16,14 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.LoginCardFollow;
+import com.bifos.assistant.browser.login.application.dto.LoginApproval;
+import com.bifos.assistant.browser.login.application.dto.LoginWays;
+import com.bifos.assistant.browser.login.domain.type.WayKind;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.application.HandoffOpenings;
 import com.bifos.assistant.connector.action.application.HandoffLoginDisplays;
+import com.bifos.assistant.mcp.application.dto.LoginMethodResult;
+import com.bifos.assistant.mcp.application.port.LoginMethodRequests;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -68,7 +73,8 @@ class HandoffLoginsTest {
     private final SimpleAuths simpleAuths = mock(SimpleAuths.class);
     private final HandoffLoginTurns turns = mock(HandoffLoginTurns.class);
     private final ConversationNotices notices = mock(ConversationNotices.class);
-    private final HandoffLogins api = new HandoffLogins(actions, logins, gate, relogins, approvals, mock(ProviderLogins.class),
+    private final ProviderLogins providers = mock(ProviderLogins.class);
+    private final HandoffLogins api = new HandoffLogins(actions, logins, gate, relogins, approvals, providers,
         turns, simpleAuths, mock(LoginCardFollow.class), mock(HandoffButtons.class), mock(HandoffOpenings.class),
         notices, mock(AppUserRepository.class), mock(TransactionTemplate.class), mock(BackgroundTasks.class),
         cardKeys(), mock(HandoffLoginDisplays.class));
@@ -266,5 +272,63 @@ class HandoffLoginsTest {
             .isInstanceOf(ApiException.class);
         assertThat(name).containsOnly((byte)0);
         verify(simpleAuths, never()).submit(any(), any(), anyString(), any(), anyString(), any(), any());
+    }
+
+
+    private LoginCardState wayCard(LoginStep step, LoginWays ways) {
+        return new LoginCardState("naver.com", "네이버", step, List.of(), null, "TAB1").withWays(ways);
+    }
+
+
+    private void openLoginCard() {
+        ConnectorAction action = action(OWNER.id(), CONVERSATION, ActionHandoff.open(HandoffNeed.LOGIN, "TAB1", Instant.now()));
+        when(action.publicId()).thenReturn(HANDOFF);
+        when(actions.findByPublicId(HANDOFF)).thenReturn(Optional.of(action));
+    }
+
+
+    @Test
+    @DisplayName("대화에서 코드로 하겠다고 하면 그 대화의 열린 카드에서 코드를 고르고, 화면을 읽는 동안 기다렸다가 앱에 넣을 코드를 돌려준다")
+    void choosesCodeFromChat() {
+        openLoginCard();
+        LoginWays list = new LoginWays(List.of(new LoginWays.Option(LoginWays.choiceId(WayKind.ID), WayKind.ID, null, null),
+            new LoginWays.Option(LoginWays.choiceId(WayKind.CODE), WayKind.CODE, "일회용 번호", null)), null, null);
+        LoginCardState coded = new LoginCardState("naver.com", "네이버", LoginStep.HUMAN, List.of(), null, "TAB1",
+            new LoginApproval(List.of(), 100, false, List.of()).withCode("1234 5678"));
+        when(logins.view(browser(OWNER.id()), HANDOFF, "TAB1", ORIGIN)).thenReturn(wayCard(LoginStep.METHOD, list), coded);
+        when(providers.method(browser(OWNER.id()), HANDOFF, "TAB1", LoginWays.choiceId(WayKind.CODE))).thenReturn(wayCard(LoginStep.JUDGING, null));
+
+        LoginMethodResult result = api.choose(OWNER, CONVERSATION, HANDOFF, WayKind.CODE);
+
+        assertThat(result.status()).isEqualTo(LoginMethodRequests.CHANGED);
+        assertThat(result.code()).isEqualTo("1234 5678");
+        assertThat(result.toString()).as("로그에 코드가 남지 않는다").doesNotContain("1234");
+    }
+
+
+    @Test
+    @DisplayName("다른 대화의 카드거나 그 화면에 없는 방법이면 아무것도 누르지 않는다")
+    void doesNotPressWithoutTheMethod() {
+        openLoginCard();
+        when(logins.view(browser(OWNER.id()), HANDOFF, "TAB1", ORIGIN)).thenReturn(wayCard(LoginStep.METHOD,
+            new LoginWays(List.of(new LoginWays.Option(LoginWays.choiceId(WayKind.ID), WayKind.ID, null, null)), null, null)));
+
+        assertThatThrownBy(() -> api.choose(OWNER, 99L, HANDOFF, WayKind.ID)).isInstanceOf(ApiException.class);
+        LoginMethodResult missing = api.choose(OWNER, CONVERSATION, HANDOFF, WayKind.QR);
+        assertThat(missing.status()).isEqualTo(LoginMethodRequests.NOT_OFFERED);
+        assertThat(missing.offered()).containsExactly(WayKind.ID);
+        verifyNoInteractions(providers);
+    }
+
+
+    @Test
+    @DisplayName("아이디로 시작한 카드에서 코드로 바꿔 달라고 했는데 화면에 코드가 나오지 않으면 바꿨다고 하지 않는다")
+    void tellsWhenMethodDidNotShow() {
+        openLoginCard();
+        when(logins.view(browser(OWNER.id()), HANDOFF, "TAB1", ORIGIN)).thenReturn(wayCard(LoginStep.CREDENTIALS, new LoginWays(List.of(), null, "back")));
+        when(providers.method(browser(OWNER.id()), HANDOFF, "TAB1", LoginWays.choiceId(WayKind.CODE)))
+            .thenReturn(wayCard(LoginStep.METHOD, null).withUnpressed("일회용 번호"));
+
+        assertThat(api.choose(OWNER, CONVERSATION, HANDOFF, WayKind.CODE).status()).isEqualTo(LoginMethodRequests.NOT_SHOWN);
     }
 }

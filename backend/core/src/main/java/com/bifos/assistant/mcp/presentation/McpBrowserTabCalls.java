@@ -105,7 +105,7 @@ public class McpBrowserTabCalls {
     /**
      * 인자는 선택 {@code message}(문자열)와 선택 {@code url}, {@code account}(문자열, 화면 열기와 같은 길이 상한)이다. null 은 빠진 것과 같다. 문자열이
      * 아니거나, 빈 주소이거나, {@code url} 없이 {@code account} 만 있거나, 다른 인자가 있으면 거절한다(in-chat-login 설계 「PR10 저장한 로그인 먼저」 의
-     * 도구 인자, 「로그인 알림 앞의 계정 화면 확인」).
+     * 도구 인자, 「로그인 알림 앞의 계정 화면 확인」). {@code method} 는 단독으로만 받고 열린 카드의 방법을 바꾼다.
      */
     Map<String, Object> loginNeeded(McpCaller caller, JsonNode id, JsonNode arguments) {
         if (arguments == null || arguments.isNull()) {
@@ -114,11 +114,18 @@ public class McpBrowserTabCalls {
         if (!arguments.isObject()) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
+        JsonNode method = present(arguments.get(McpBrowserLoginNeededTool.METHOD));
+        if (method != null) {
+            // 카드의 방법만 바꾼다. 다른 인자가 함께 오면 무엇을 하라는 것인지 정할 수 없어 거절한다
+            boolean alone = arguments.propertyNames().stream().allMatch(name -> McpBrowserLoginNeededTool.METHOD.equals(name) || present(arguments.get(name)) == null);
+            return McpBrowserLoginNeededTool.METHODS.stream().filter(kind -> alone && method.isString() && kind.wire().equals(method.asString())).findFirst()
+                .map(kind -> response(id, loginNeeded.method(caller, kind))).orElseGet(() -> invalidParams(id, INVALID_ARGUMENTS));
+        }
         JsonNode message = present(arguments.get(McpBrowserLoginNeededTool.MESSAGE));
         JsonNode url = present(arguments.get(McpBrowserLoginNeededTool.URL));
         JsonNode account = present(arguments.get(McpBrowserLoginNeededTool.ACCOUNT));
         boolean onlyKnown = arguments.propertyNames().stream().allMatch(name -> McpBrowserLoginNeededTool.MESSAGE.equals(name)
-            || McpBrowserLoginNeededTool.URL.equals(name) || McpBrowserLoginNeededTool.ACCOUNT.equals(name));
+            || McpBrowserLoginNeededTool.URL.equals(name) || McpBrowserLoginNeededTool.ACCOUNT.equals(name) || McpBrowserLoginNeededTool.METHOD.equals(name));
         if (!onlyKnown || message != null && !message.isString() || !validUrl(url) || !validUrl(account) || account != null && url == null) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }

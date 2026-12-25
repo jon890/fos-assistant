@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.login.application.dto;
 
 import com.bifos.assistant.browser.login.domain.type.WayKind;
+import com.bifos.assistant.shared.util.Sha256;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.List;
 
@@ -16,6 +17,12 @@ public record LoginWays(List<Option> options, @JsonInclude(JsonInclude.Include.N
 
     public LoginWays {
         options = List.copyOf(options);
+    }
+
+
+    /** 종류마다 하나인 방법의 번호다. 화면이 바뀌어도 같아, 카드를 다시 그리는 사이에 눌러도 그 방법을 찾는다. 간편 로그인은 단추마다 번호가 다르다. */
+    public static String choiceId(WayKind kind) {
+        return Sha256.hex16("way\n" + kind.wire());
     }
 
 

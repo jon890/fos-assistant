@@ -82,7 +82,7 @@
 - `qr`: 휴대폰으로 찍어 로그인하는 QR 그림이 보이면 그 `img` 나 `canvas` 의 번호, 아니면 null. 앱을 내려받는 QR 은 고르지 않는다.
   - 아이디나 비밀번호 칸 없이 코드나 QR 만 보이면 `stage` 는 `approval` 이다. 칸이 함께 보이면 `credentials` 다.
   - 결제, 송금, 주문, 인출을 승인하라는 화면의 코드와 QR 은 `appCode` 와 `qr` 로 고르지 않고, `code` 와 `qr` 방법으로도 적지 않는다.
-  - 코드의 글자를 `message`, `method`, `whyEasy` 에 옮겨 쓰지 않고 `title` 로 고르지 않는다.
+  - 코드는 카드가 번호로 읽어 따로 크게 보이므로 코드의 글자를 `message`, `method`, `whyEasy` 에 옮겨 쓰지 않고 `title` 로 고르지 않는다.
 - `captcha`: 그림 보안문자면 `{"image": 그림 요소 번호, "field": 답을 넣는 칸, "refresh": "다른 그림" 단추 번호나 null}`, 아니면 null. `credentials`, `wrong`, `rejected` 화면에도 보안문자 그림과 답 칸이 있으면 채운다. 로그인 칸만 보고 null 로 두지 않는다. `image` 는 그림만 담은 `img` 나 `canvas` 이고 입력 칸이나 단추를 감싼 요소가 아니다. 그림의 글자를 읽거나 질문에 답하지 않는다.
 
 입력의 `question` 은 물음의 종류다. `first` 는 처음 본 화면, `after_submit` 은 값을 넣고 제출했거나 사용자가 화면에서 무언가 한 뒤의 화면, `provider_return` 은 `providerSite` 서비스 계정으로 로그인하는 단계를 마치고 `site` 로 돌아온 화면이다. `site` 는 로그인하려는 사이트, `providerSite` 는 다른 서비스 계정으로 로그인하는 중이면 그 서비스, `previousStep` 은 직전 단계, `submitted` 는 값을 넣고 제출했는지다.

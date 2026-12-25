@@ -1484,6 +1484,7 @@ final class LoginEntry {
         return "BrowserLogins.LoginEntry[값 숨김]";
     }
 
+
     /**
      * 한 로그인에서 방법을 고른 진행이다(docs/features/browser/in-chat-login/flow.md 의 「로그인 방법 고르기」). 진행 기록의 잠금을 쥔 쪽만 읽고 바꾼다. 코드 글은
      * 바뀐 코드를 한 번만 다시 판단하려고 {@link #rotated} 에만 잠깐 두고, 카드가 닫히면 {@link #forget} 이 지운다.

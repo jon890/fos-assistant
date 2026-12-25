@@ -2,6 +2,9 @@ package com.bifos.assistant.mcp.browser.application;
 
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.application.BrowserWorkPages;
+import com.bifos.assistant.browser.login.domain.type.WayKind;
+import com.bifos.assistant.mcp.application.dto.LoginMethodResult;
+import com.bifos.assistant.mcp.application.port.LoginMethodRequests;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeRoot;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeAccess;
 import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
@@ -36,6 +39,8 @@ import com.bifos.assistant.mcp.application.dto.LoginCardResult;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.List;
@@ -63,7 +68,9 @@ class McpBrowserLoginNeededToolTest {
     private final BrowserLoginRequests requests = mock(BrowserLoginRequests.class);
     private final BrowserToolSites toolSites = mock(BrowserToolSites.class);
     private final McpBrowserTabTools pageTools = mock(McpBrowserTabTools.class);
-    private final McpBrowserLoginNeededTool tool = new McpBrowserLoginNeededTool(control, access, tabs, pages, requests, toolSites, pageTools, TestBrowserScopes.none(), RESOURCES, new BrowserWorkPages());
+    private static final UUID CARD = UUID.randomUUID();
+    private final LoginMethodRequests methods = mock(LoginMethodRequests.class);
+    private final McpBrowserLoginNeededTool tool = new McpBrowserLoginNeededTool(control, access, tabs, pages, requests, toolSites, pageTools, TestBrowserScopes.none(), RESOURCES, new BrowserWorkPages(), methods);
     private final AgentExecution origin = mock(AgentExecution.class);
     private McpCaller caller;
 
@@ -89,10 +96,10 @@ class McpBrowserLoginNeededToolTest {
 
 
     @Test
-    @DisplayName("로그인 도구는 현재 화면을 쓰므로 탭을 받지 않고, 선택 문자열 message, url, account 만 받으며 message 설명이 40자와 금지 값을 알린다")
+    @DisplayName("로그인 도구는 현재 화면을 쓰므로 탭을 받지 않고, 선택 문자열 message, url, account, method 만 받으며 message 설명이 40자와 금지 값을 알린다")
     void onlyOptionalMessage() {
         var schema = JSON.valueToTree(tool.definition()).path("inputSchema");
-        assertThat(schema.path("properties").propertyNames()).containsExactly("message", "url", "account");
+        assertThat(schema.path("properties").propertyNames()).containsExactly("message", "url", "account", "method");
         assertThat(schema.path("properties").path("message").path("type").asString()).isEqualTo("string");
         assertThat(schema.path("properties").path("message").path("description").asString()).contains("40자", "카드 번호", "비밀번호", "옮기지");
         assertThat(schema.path("required").isMissingNode()).isTrue();
@@ -461,7 +468,7 @@ class McpBrowserLoginNeededToolTest {
         when(root.briefing()).thenReturn(true);
         BriefingBrowserScope scope = mock(BriefingBrowserScope.class);
         when(scope.access(any())).thenReturn(new BrowserScopeAccess(null, root));
-        McpBrowserLoginNeededTool briefing = new McpBrowserLoginNeededTool(control, access, tabs, pages, requests, toolSites, pageTools, scope, RESOURCES, new BrowserWorkPages());
+        McpBrowserLoginNeededTool briefing = new McpBrowserLoginNeededTool(control, access, tabs, pages, requests, toolSites, pageTools, scope, RESOURCES, new BrowserWorkPages(), methods);
         BrowserKey browserKey = caller.browserKey();
         when(pages.screenForLoginRequest(browserKey, 31L, 30L, "T1", true)).thenReturn(new LoginScreenCheck(ScreenVerdict.LOGIN, LOGIN_URL, true, "example-shop.com"));
 
@@ -479,7 +486,7 @@ class McpBrowserLoginNeededToolTest {
         when(root.briefing()).thenReturn(true);
         BriefingBrowserScope scope = mock(BriefingBrowserScope.class);
         when(scope.access(any())).thenReturn(new BrowserScopeAccess(null, root));
-        McpBrowserLoginNeededTool briefing = new McpBrowserLoginNeededTool(control, access, tabs, pages, requests, toolSites, pageTools, scope, RESOURCES, new BrowserWorkPages());
+        McpBrowserLoginNeededTool briefing = new McpBrowserLoginNeededTool(control, access, tabs, pages, requests, toolSites, pageTools, scope, RESOURCES, new BrowserWorkPages(), methods);
         when(pages.screenForLoginRequest(caller.browserKey(), 31L, 30L, "T1", true))
             .thenReturn(new LoginScreenCheck(ScreenVerdict.PAGE_ERROR, LOGIN_URL, true, "example-shop.com"));
 
@@ -596,5 +603,49 @@ class McpBrowserLoginNeededToolTest {
         when(requests.requestLogin(OWNER, 31L, "T1", null, true, false)).thenReturn(LoginCardResult.of(BrowserLoginRequests.NOT_OPENED));
 
         assertThat(text(tool.notify(caller, null, null))).contains("not_login_screen").doesNotContain("login_required");
+    }
+
+
+    @Test
+    @DisplayName("대화에서 코드로 하겠다고 하면 열린 카드를 코드로 바꾸고, 앱에 넣을 코드를 답에 적으라고 돌려준다. 카드를 새로 띄우지 않는다")
+    void methodReturnsCodeForChat() {
+        when(requests.blockingLogin(OWNER, 40L)).thenReturn(Optional.of(CARD));
+        when(methods.choose(OWNER, 40L, CARD, WayKind.CODE)).thenReturn(new LoginMethodResult(LoginMethodRequests.CHANGED, List.of(WayKind.ID, WayKind.CODE), "1234 5678"));
+
+        assertThat(text(tool.method(caller, WayKind.CODE))).contains("method_changed", "1234 5678", "code 를 답에 그대로 적고");
+        verify(requests, never()).requestLogin(any(), anyLong(), anyString(), any(), anyBoolean(), anyBoolean());
+        verifyNoInteractions(pageTools);
+    }
+
+
+    @Test
+    @DisplayName("열린 로그인 카드가 없으면 방법을 바꾸지 않고 카드부터 띄우라고 답한다")
+    void methodNeedsOpenCard() {
+        when(requests.blockingLogin(OWNER, 40L)).thenReturn(Optional.empty());
+
+        assertThat(text(tool.method(caller, WayKind.QR))).contains("no_login_card");
+        verifyNoInteractions(methods);
+    }
+
+
+    @Test
+    @DisplayName("그 화면에 없는 방법을 말하면 고를 수 있는 방법을 알려 주고, 코드를 아직 못 읽었으면 봤다고 말하지 못하게 한다")
+    void methodNotOfferedOrNotReadYet() {
+        when(requests.blockingLogin(OWNER, 40L)).thenReturn(Optional.of(CARD));
+        when(methods.choose(OWNER, 40L, CARD, WayKind.QR)).thenReturn(new LoginMethodResult(LoginMethodRequests.NOT_OFFERED, List.of(WayKind.ID, WayKind.CODE), null));
+        when(methods.choose(OWNER, 40L, CARD, WayKind.CODE)).thenReturn(new LoginMethodResult(LoginMethodRequests.CHANGED, List.of(), null));
+
+        assertThat(text(tool.method(caller, WayKind.QR))).contains("method_not_offered", "[\"id\",\"code\"]");
+        assertThat(text(tool.method(caller, WayKind.CODE))).contains("봤다고 말하지 않는다").doesNotContain("\"code\":");
+    }
+
+
+    @Test
+    @DisplayName("카드가 다른 일을 처리하는 중이면 방법을 바꾸지 못했다고 알리고 바꿨다고 말하지 않는다")
+    void busyCardKeepsMethod() {
+        when(requests.blockingLogin(OWNER, 40L)).thenReturn(Optional.of(CARD));
+        when(methods.choose(any(), any(), any(), any())).thenThrow(new ApiException(ErrorCode.BROWSER_LOGIN_BUSY, "busy"));
+
+        assertThat(text(tool.method(caller, WayKind.CODE))).contains("method_unconfirmed").doesNotContain("method_changed");
     }
 }
