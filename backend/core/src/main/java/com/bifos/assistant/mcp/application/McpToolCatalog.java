@@ -73,6 +73,7 @@ public class McpToolCatalog {
         Map.entry("follow_up_list", "List the follow-ups currently tracked for the user."),
         Map.entry("follow_up_done", "Mark a tracked follow-up as done."),
         Map.entry("task_list", "List the scheduled tasks of the user."),
+        Map.entry("task_read", "Read one scheduled task of the user with its full instruction."),
         Map.entry("task_create", "Create a scheduled task that runs once or on a cron schedule."),
         Map.entry("task_update", "Update the title, instruction, schedule, or notify setting of a scheduled task."),
         Map.entry("task_set_state", "Pause or resume a scheduled task by setting its state."),

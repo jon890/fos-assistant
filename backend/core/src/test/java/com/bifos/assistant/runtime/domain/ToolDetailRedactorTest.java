@@ -408,6 +408,18 @@ class ToolDetailRedactorTest {
 
 
     @Test
+    @DisplayName("예약 작업 읽기의 오류 글과 실패한 인자는 도구 기록에 원문을 남기지 않고, 이름이 비슷한 다른 도구는 가리지 않는다")
+    void withholdsTaskReadContent() {
+        for (String tool : List.of("task_list", "mcp__fos_assistant__task_list", "task_read", "mcp__fos_assistant__task_read")) {
+            assertThat(ToolDetailRedactor.redactError("합성지시문", tool, ToolDetailScope.NONE, false))
+                .isEqualTo(ToolDetailRedactor.WITHHELD_ERROR_HIDDEN);
+            assertThat(ToolDetailRedactor.redactFailedArguments("{\"task\":\"합성작업이름\"}", tool)).doesNotContain("합성작업이름");
+        }
+        assertThat(WithheldToolContent.withholdsErrorText("my_task_list")).isFalse();
+    }
+
+
+    @Test
     @DisplayName("접두어가 붙은 보고 도구의 오류 글은 실행 기록에 남기지 않는다")
     void withholdsPrefixedReportToolErrorText() {
         assertThat(WithheldToolContent.withholdsErrorText("mcp__fos_assistant__agent_report")).isTrue();
