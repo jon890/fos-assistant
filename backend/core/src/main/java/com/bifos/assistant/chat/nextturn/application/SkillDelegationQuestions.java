@@ -83,7 +83,7 @@ public class SkillDelegationQuestions {
             conversationWriter.fillTitleIfBlank(conversation, titleFrom(text));
             Instant savedAt = clock.instant();
             ChatMessage question = messages.save(ChatMessage.fromUser(conversation.id(), user.id(), text, savedAt)
-                .withSentParts(SentParts.ofServer(text, savedAt)));
+                .withSentParts(SentParts.ofSchedule(text, savedAt)));
             conversationWriter.resetAutoTurns(conversation.id());
             return List.of(line, question);
         });

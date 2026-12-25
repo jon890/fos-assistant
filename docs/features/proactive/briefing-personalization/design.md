@@ -327,6 +327,7 @@ Hermes 쪽(fos-ctx, profile 틀)과 Hermes core 는 바꾸지 않는다. 사이�
 - 이 turn 은 사람이 누른 turn 이라 로그인 카드가 지금처럼 뜬다. 로그인을 마치면 `HandoffLoginContinuation.resume` 이 새 turn 과 새 루트 실행을 열어 그 서비스를 이어 읽는다. 이 새 루트도 같은 범위여야 하므로(스펙 DECISION34), `connector.handoff.application.port` 에 새 포트 `ContinuedRoots`(구현 `task`)를 두고 이어 가는 turn 을 열 때(`HandoffLoginTurns.continued`) "카드를 만든 실행의 루트, 새 루트" 를 알린다. 구현은 앞 루트가 든 웹 항목이 있으면 같은 잠금과 전용 `UPDATE` 로 새 루트를 그 항목의 `runExecutionIds` 에 더한다. 새 turn 의 Hermes run 을 내기 전에 커밋한다. 이어 가는 turn 이 다시 로그인 카드를 내고 또 이어 가도 같은 길로 더해진다. 읽기 경계는 위 브라우저 경계 표와 같다
 - 이 turn 이나 이어 가는 turn 이 그 서비스의 로그인 화면이 아닌 화면을 읽으면 그 자리에서 `loginRequired` 를 거짓으로 바꾼다(`BriefingWebServices.readAgain`). 등록 사이트와 같은 도메인의 로그인 화면을 읽은 것만으로 끄지 않게, 그 화면의 로그인 화면 판단이 "로그인 화면이 아님" 일 때만 끄고 판단하지 못하면 끄지 않는다. 대화 turn 에는 브리핑 같은 끝 처리 자리가 없어 읽은 때에 적는다. 다시 로그인에 실패하고 카드도 마치지 않으면 그대로다
 - `BriefingStops` 는 루트가 어떤 웹 항목의 `runExecutionIds` 에 든 멈춤(그 turn 의 로그인 카드)을 모으지 않는다. 같은 판정을 쓰는 맡길 일 탭의 멈춘 일 카드에서도 빠진다. 다음 브리핑이 아직 로그인이 필요하면 로그인 줄로 다시 알린다(스펙 DECISION24)
+- 읽기 turn 은 플러그인 쓰기도 하지 않는다. 실행 줄의 `view_only` 가 참이고, 로그인을 마친 뒤 이어 가는 turn 과 다시 시도한 답도 같다([기본 열린 도구 설계](../../agent/open-agent-tools/design.md) 의 "제안만 하는 실행")
 - 다음에 사용자가 대화로 따로 시키는 일은 새 루트라 범위가 없다. 보통 대화 규칙이다
 
 ### 작업 지식 쓰기(PR3)

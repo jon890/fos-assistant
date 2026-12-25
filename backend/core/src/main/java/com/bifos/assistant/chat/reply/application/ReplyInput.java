@@ -109,6 +109,13 @@ public class ReplyInput {
     }
 
 
+    /** 단추로 이어 가는 글의 답이 바깥 서비스를 보기만 하는가({@link ResumeRecords#viewOnly}). 물을 곳이 없으면 참이다. */
+    public boolean resumeViewOnly(CurrentUser user, Long conversationId, ResumeRef resume) {
+        ResumeRecords records = resumeRecords.getIfAvailable();
+        return records == null || records.viewOnly(user, conversationId, resume);
+    }
+
+
     /** [이어 하기] 로 보낸 글이 든 turn 의 루트 실행이 생겼다고 알린다({@link ResumeRecords#started}). 던지지 않는다. */
     public void resumeStarted(CurrentUser user, Long conversationId, List<ResumeRef> resumes, Long rootExecutionId) {
         if (resumes.isEmpty()) {

@@ -183,6 +183,41 @@ class ChatRunEventsBlockedToolTest {
     }
 
 
+    @Test
+    @DisplayName("맡긴 일의 결과를 전하는 답과 사용자가 물은 질문의 답도 알림용 요약 줄을 흘리지 않고, 코드 블록 안의 예시는 흘린다")
+    void everyStreamHoldsNoticeLine() {
+        for (TurnIntent intent : List.of(new TurnIntent.DelegationResults(null, false, List.of(), false), new TurnIntent.Fresh())) {
+            PendingTurn pending = new PendingTurn(null, null, null, null, mock(AgentExecution.class), new SequenceCounter(),
+                new StringBuilder(), intent, null);
+            List<ChatEvent> sent = new ArrayList<>();
+
+            for (String piece : List.of("```\n<notice>예시</notice>\n```\n", "정리했어요.\n<not", "ice>공고 3건</notice>")) {
+                events.forward(pending, delta(piece), sent::add);
+            }
+
+            assertThat(sent).extracting(ChatEvent::text).containsExactly("```\n<notice>예시</notice>\n```\n", "정리했어요.\n");
+        }
+    }
+
+
+    @Test
+    @DisplayName("흘린 글이 중간 안내로 옮겨지면 화면에 보내지 않은 요약 줄을 뺀 길이만 지우게 한다")
+    void interimCutsOnlyShownLength() {
+        PendingTurn pending = new PendingTurn(null, null, null, null, mock(AgentExecution.class), new SequenceCounter(),
+            new StringBuilder(), new TurnIntent.Fresh(), null);
+        List<ChatEvent> sent = new ArrayList<>();
+        String moved = "안내\n<notice>요약</notice>";
+
+        events.forward(pending, delta("앞 답\n"), sent::add);
+        events.forward(pending, delta(moved), sent::add);
+        events.forward(pending, new RunEvent(RunEventKind.MESSAGE_INTERIM, "안내", null, null, null, null, null, null, null, null, null,
+            null, null, null, true, moved.length(), "1"), sent::add);
+
+        assertThat(sent.getLast().streamedPrefixLength()).isEqualTo("안내\n".length());
+        assertThat(pending.streamed()).hasToString("앞 답\n");
+    }
+
+
     private static RunEvent delta(String text) {
         return new RunEvent(RunEventKind.MESSAGE_DELTA, text, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
             null, null, null);
