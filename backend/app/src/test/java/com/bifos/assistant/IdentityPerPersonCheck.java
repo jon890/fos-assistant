@@ -14,7 +14,7 @@ import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class IdentityPerPersonCheck {
 
-    private static final String FILE = "db/migration/V20261225122117__identity_per_person.sql";
+    private static final String FILE = "db/migration/V20261225122118__identity_per_person.sql";
 
 
     static void verify(JdbcTemplate jdbc) {
