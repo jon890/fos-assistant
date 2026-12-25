@@ -270,7 +270,7 @@ class McpToolCatalogTest {
         assertThat(description(tools, PurchaseCandidates.OFFER)).contains("후보 카드를 띄우고 사람이 고르기 전에는 주문서를 열지 않는다. 구매하기처럼 주문서로 가거나 주문을 넣는 단추와 링크를 누르지 않고(같은 화면에서 옵션 창만 여는 것이 확인된 단추는 제외한다), 후보에 넣을 값은 상품 화면에서 읽는다. 거기서 읽지 못한 값은 비운다.",
             "부른 뒤에도 사람이 고를 때까지 주문서를 열거나 구매하지 않는다",
             "그때 필요하면 purchase_preview_report 의 설명에 맞는 경우에만 결제 승인 전이어도 주문서를 열 수 있다.");
-        assertThat(description(tools, PurchaseCandidates.REPORT)).contains("누르는 것만으로 주문이 확정될 수 있거나(원클릭 구매, 저장한 결제수단으로 바로 주문) 그런지 구분할 수 없는 단추는 누르지 않는다. 바로 주문된다는 글이나 안내가 있는 링크는 열지 않는다. 이때는 상품 화면과 결제수단 관리 화면에서 읽는다. "
+        assertThat(description(tools, PurchaseCandidates.REPORT)).contains("누르는 것만으로 주문이 확정될 수 있거나(원클릭 구매, 저장한 결제수단으로 바로 주문) 그런지 구분할 수 없는 단추와 free_click 이 아닌 링크는 누르지 않는다. 바로 주문된다는 글이나 안내가 있는 링크는 열지 않는다. 이때는 상품 화면과 결제수단 관리 화면에서 읽는다. "
             + "단추의 글이나 화면의 안내에서 주문서로 옮겨 가기만 한다는 것을 확인했거나, 바로 주문된다는 글이나 안내가 없고 browser_page_read 에서 free_click 이 참인 링크이고, 결제 수단, 포인트, 주문 합계나 조합별 할인과 합계 가운데 읽지 못한 값이 있으면 주문서를 열고 읽는다. free_click 은 주문되지 않는다는 뜻이 아니다. 이 링크는 주소로 옮겨 가기만 하는 browser_page_click 으로만 열고, 페이지의 동작이 함께 돌 수 있는 browser_page_act 로 누르지 않는다. 승인 전 주문서를 열 때 browser_page_click 이 write_required 로 거절하면 그 안내와 달리 browser_page_act 로 누르지 않는다. 열지 못한 것으로 보고 읽지 못한 값을 failureReason 에 적는다. "
             + "이렇게 주문서를 여는 것은 이 조건 조회에 들어 있어 결제 승인을 기다리지 않는다. 연 주문서에서 결제하기나 주문 확정은 누르지 않는다.", "포인트를 실제로 쓰거나 주문하지 않는다");
     }
