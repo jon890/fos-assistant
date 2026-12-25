@@ -270,7 +270,7 @@ PR11 은 카드를 접은 뒤의 진행을 서버로 옮긴다. 경계는 그대
 | `login_host` | 저장할 때의 로그인 호스트. 저장값은 이 호스트에만 넣는다(설계 DECISION20) |
 | `username_sealed`, `password_sealed` | 암호문. 지운 줄은 비어 있다 |
 | `content_key_id` | 감싼 데이터 key 의 `user_data_key` 번호. 외래 키 없음 |
-| `status` | `READY`(쓸 수 있음), `RECHECK`(다시 확인 필요) |
+| `status` | `READY`(로그인 저장됨), `RECHECK`(다시 확인 필요) |
 | `enabled` | 「저장과 자동 다시 로그인」 스위치 |
 | `saved_at`, `last_used_at` | 저장하거나 바꾼 때, 마지막으로 다시 로그인에 쓴 때 |
 | `history` | 기록의 JSON 텍스트(`MEDIUMTEXT`, 「PR2 사용 기록」) |

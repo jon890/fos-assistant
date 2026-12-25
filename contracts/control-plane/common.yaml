@@ -65,7 +65,7 @@ components:
       - enabled
     AgentConnectionResponse:
       type: object
-      required: [connectorId, title, connectionStatus, bound, status, restartRequired, applyFailed, removed, toolCount, skills, skippedSkills]
+      required: [connectorId, title, connectionStatus, bound, status, restartRequired, applyFailed, removed, toolCount, skills, skippedSkills, installStalled]
       properties:
         connectorId:
           type: string
@@ -99,6 +99,9 @@ components:
           description: 마지막 설치에서 빠진 에이전트용 스킬이다. 바인딩이 없으면 빈 목록이다
           items:
             $ref: '#/components/schemas/SkippedSkillResponse'
+        installStalled:
+          type: boolean
+          description: 첫 설치 호출이 실패해 멈춰 있는가. 참이면 몇 분 안에 쓸 수 있다고 안내하지 않는다. 바인딩이 없으면 거짓이다
     SkippedSkillResponse:
       type: object
       required: [name, reasons]

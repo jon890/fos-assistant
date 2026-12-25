@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector;
 
 import com.bifos.assistant.connector.connection.application.ConnectionAttachments;
+import com.bifos.assistant.connector.connection.application.ConnectionSecretCopies;
 import com.bifos.assistant.connector.connection.application.port.ConnectionLifecycleListener;
 import com.bifos.assistant.shared.contract.connectors.ScheduledTaskStateView;
 import com.bifos.assistant.shared.contract.connectors.ScheduledTaskStatusView;
@@ -86,18 +87,19 @@ class ConnectorConnectionControllerTest {
     private static final String LINK = "https://notes.example.test/";
     private static final List<BoundAgentSummary> BINDINGS = List.of(new BoundAgentSummary(
         AGENT, "비서", BindingStatus.PENDING, true, true, true,
-        List.of(new SkippedSkill("memo-skill", List.of("sandbox_env_missing"))), false));
+        List.of(new SkippedSkill("memo-skill", List.of("sandbox_env_missing"))), true));
 
     private final ConnectorConnectionService service = mock(ConnectorConnectionService.class);
     private final ConnectorBindingService bindingService = mock(ConnectorBindingService.class);
     private final CurrentUserProvider currentUser = mock(CurrentUserProvider.class);
     private final ConnectorBindingAlerts alerts = mock(ConnectorBindingAlerts.class);
     private final ConnectionAttachments attachments = mock(ConnectionAttachments.class);
+    private final ConnectionSecretCopies secretCopies = mock(ConnectionSecretCopies.class);
     private final ConnectionLifecycleListener lifecycle = mock(ConnectionLifecycleListener.class);
     private final ScheduledTaskStates scheduledTasks = mock(ScheduledTaskStates.class);
     private final ConnectorIcons icons = mock(ConnectorIcons.class);
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(
-        new ConnectorConnectionController(service, icons, attachments, List.of(lifecycle), scheduledTasks, currentUser),
+        new ConnectorConnectionController(service, icons, attachments, secretCopies, List.of(lifecycle), scheduledTasks, currentUser),
         new ConnectorConnectionAdminController(service, currentUser, alerts),
         new AdminAgentConnectionController(bindingService, currentUser))
         .setControllerAdvice(new GlobalExceptionHandler())
@@ -195,6 +197,7 @@ class ConnectorConnectionControllerTest {
             .andExpect(jsonPath("$[0].bindings[0].applyFailed").value(true))
             .andExpect(jsonPath("$[0].bindings[0].skippedSkills[0].name").value("memo-skill"))
             .andExpect(jsonPath("$[0].bindings[0].skippedSkills[0].reasons[0]").value("sandbox_env_missing"))
+            .andExpect(jsonPath("$[0].bindings[0].installStalled").value(true))
             .andExpect(jsonPath("$[0].startUseCase.id").value("start"))
             .andExpect(jsonPath("$[0].startUseCase.title").value("시작하기"))
             .andExpect(jsonPath("$[0].startUseCase.prompt").value("메모를 시작해 줘"))
@@ -265,6 +268,17 @@ class ConnectorConnectionControllerTest {
 
         assertThat(result.getResponse().getContentAsString()).doesNotContain(TOKEN, "DEMO_TOKEN");
         verify(service).register(MEMBER, DEMO, Map.of("token", TOKEN));
+    }
+
+
+    @Test
+    @DisplayName("연결 응답은 저장한 값의 사본이 에이전트 설정에도 남는지 알린다")
+    void connectionTellsWhetherSecretIsCopied() throws Exception {
+        when(service.read(MEMBER, DEMO)).thenReturn(snapshot(ConnectionStatus.READY));
+        when(secretCopies.copied(MEMBER, DEMO)).thenReturn(true, false);
+
+        mvc.perform(get("/api/v1/connections/" + DEMO)).andExpect(jsonPath("$.secretCopied").value(true));
+        mvc.perform(get("/api/v1/connections/" + DEMO)).andExpect(jsonPath("$.secretCopied").value(false));
     }
 
 
@@ -556,7 +570,7 @@ class ConnectorConnectionControllerTest {
     void adminConfirmUsesAgentPathAndHidesPrefixesAndValues() throws Exception {
         when(bindingService.confirmApplied(ADMIN, AGENT, DEMO, SHOWN))
             .thenReturn(new AgentConnectionView(
-                DEMO, "검사용 메모", ConnectionStatus.READY, true, BindingStatus.READY, false, false, false, 3, List.of(), List.of()));
+                DEMO, "검사용 메모", ConnectionStatus.READY, true, BindingStatus.READY, false, false, false, 3, List.of(), List.of(), false));
 
         mvc.perform(post("/api/v1/admin/agents/" + AGENT + "/connections/" + DEMO + "/confirm")
             .contentType(MediaType.APPLICATION_JSON)
