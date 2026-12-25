@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.presentation;
 
+import com.bifos.assistant.mcp.tool.file.application.McpFileSpaceRead;
+import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -51,12 +53,11 @@ class McpEventStreamLineTest {
         String text = "가\u0085나\u2028다\u2029라\n마 \\u2028";
         McpToolListSessions sessions = mock(McpToolListSessions.class);
         when(sessions.notifyChange(any(), anyBoolean())).thenReturn(true);
-        McpFileSpaceCalls fileSpace = mock(McpFileSpaceCalls.class);
-        when(fileSpace.read(any(), any(), any())).thenReturn(Map.of("jsonrpc", "2.0", "id", 1, "result",
-            Map.of("content", List.of(Map.of("type", "text", "text", text)), "isError", false)));
+        McpFileSpaceRead fileSpace = mock(McpFileSpaceRead.class);
+        when(fileSpace.read(any(), any())).thenReturn(new McpToolResult(text, false));
 
         Object answer = controller(sessions, fileSpace).handle(null, "session", new McpPrincipal(1L, "profile", "hash"), json.readTree(
-            "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"file_space_read\",\"arguments\":{\"_fos_ctx\":{\"sig\":\"signed\"}}}}")).getBody();
+            "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"file_space_read\",\"arguments\":{\"link\":\"/files?item=1\",\"_fos_ctx\":{\"sig\":\"signed\"}}}}")).getBody();
 
         List<String> lines = Arrays.stream(((String)answer).split(PYTHON_LINE_BREAK)).filter(line -> !line.isEmpty()).toList();
         assertThat(lines).hasSize(4).allMatch(line -> line.startsWith("event: ") || line.startsWith("data: "));
@@ -64,13 +65,13 @@ class McpEventStreamLineTest {
     }
 
 
-    private McpController controller(McpToolListSessions sessions, McpFileSpaceCalls fileSpace) {
+    private McpController controller(McpToolListSessions sessions, McpFileSpaceRead fileSpace) {
         return new McpController(mock(McpToolService.class), mock(DelegatedAsks.class), mock(McpTaskKnowledgeRead.class), mock(McpTaskKnowledgeWrites.class),
-            mock(McpArtifactCalls.class), fileSpace, callers(), mock(McpMediaObservationTools.class),
+            mock(McpArtifactCalls.class), callers(), mock(McpMediaObservationTools.class),
             mock(McpContentDraftTools.class), mock(McpContentDraftSnapshots.class), mock(McpApprovalResumeTool.class),
             mock(McpTaskCalls.class), mock(McpFollowUpTools.class), mock(McpMemoryForgetTool.class), mock(McpUserProfileTools.class),
             mock(McpMemoryRemember.class), mock(McpKnowledgeCalls.class), mock(McpBrowserTabCalls.class),
-            mock(McpWorkCalls.class), mock(McpAskCalls.class), mock(McpPaymentCalls.class), TestToolCatalogs.registry(), mock(ProactiveCheckGuard.class), mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), sessions, json);
+            mock(McpWorkCalls.class), mock(McpAskCalls.class), mock(McpPaymentCalls.class), TestToolCatalogs.registry(fileSpace), mock(ProactiveCheckGuard.class), mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), sessions, json);
     }
 
 

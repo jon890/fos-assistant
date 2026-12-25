@@ -97,7 +97,6 @@ public class McpController {
     private final McpTaskKnowledgeRead taskKnowledge;
     private final McpTaskKnowledgeWrites taskKnowledgeWrites;
     private final McpArtifactCalls artifactCalls;
-    private final McpFileSpaceCalls fileSpaceCalls;
     private final McpCallerResolver callers;
     private final McpMediaObservationTools mediaObservations;
     private final McpContentDraftTools contentDrafts;
@@ -135,9 +134,6 @@ public class McpController {
             Map.entry(McpTaskKnowledgeWrites.RESULT, (caller, id, args) -> McpTaskKnowledgeWrites.acceptsResult(args)
                 ? response(id, taskKnowledgeWrites.record(caller, args)) : invalidParams(id, INVALID_ARGUMENTS)),
             Map.entry(McpToolService.ARTIFACT_WRITE, (caller, id, args) -> artifactCalls.writeArtifact(caller, id, args)),
-            Map.entry(McpFileSpaceCalls.PUT, (caller, id, args) -> fileSpaceCalls.put(caller, id, args)),
-            Map.entry(McpFileSpaceCalls.SEARCH, (caller, id, args) -> fileSpaceCalls.search(caller, id, args)),
-            Map.entry(McpFileSpaceCalls.READ, (caller, id, args) -> fileSpaceCalls.read(caller, id, args)),
             Map.entry(McpToolService.AGENT_LIST, this::listAgents),
             Map.entry(McpWorkTools.STATUS, (caller, id, args) -> workCalls.status(caller, id, args)),
             Map.entry(McpWorkTools.DELEGATE, (caller, id, args) -> workCalls.delegate(caller, id, args)),
@@ -335,7 +331,7 @@ public class McpController {
             }
             boolean askingUser = (run.trigger() == CheckTrigger.TASK_SUGGEST || run.trigger() == CheckTrigger.WATCH)
                 && (rules.contains(McpToolRule.ASKS_USER) || McpBrowserTabCalls.LOGIN_NEEDED.equals(toolName));
-            if (askingUser || rules.contains(McpToolRule.NOT_IN_CHECK) || CHECK_USER_REQUIRED_TOOLS.contains(toolName) || !artifactAllowedInCheck(toolName, run, caller, arguments)) {
+            if (askingUser || rules.contains(McpToolRule.NOT_IN_CHECK) || CHECK_USER_REQUIRED_TOOLS.contains(toolName) || !artifactAllowedInCheck(toolName, rules, run, caller, arguments)) {
                 return refused(id, toolName, tools.notAllowedInCheck());
             }
         }
@@ -407,8 +403,8 @@ public class McpController {
 
 
     /** 살펴보기의 결과물은 해당 점검 대화에만 쓴다. 다른 사용자나 대화의 파일을 바꾸지 못한다. */
-    private boolean artifactAllowedInCheck(String toolName, ProactiveCheck check, McpCaller caller, JsonNode arguments) {
-        if (McpFileSpaceCalls.PUT.equals(toolName)) {
+    private boolean artifactAllowedInCheck(String toolName, Set<McpToolRule> rules, ProactiveCheck check, McpCaller caller, JsonNode arguments) {
+        if (rules.contains(McpToolRule.CHECK_CONVERSATION_ONLY)) {
             return check.conversationId() != null
                 && check.conversationId().equals(caller.originExecution().conversationId());
         }

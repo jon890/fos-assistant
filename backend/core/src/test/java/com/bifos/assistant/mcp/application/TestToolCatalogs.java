@@ -1,5 +1,9 @@
 package com.bifos.assistant.mcp.application;
 
+import java.util.ArrayList;
+import java.util.List;
+import com.bifos.assistant.mcp.tool.file.application.McpFileSpaceRead;
+import com.bifos.assistant.mcp.tool.file.application.McpFileSpaceSearch;
 import com.bifos.assistant.mcp.tool.file.application.McpFileSpacePut;
 import com.bifos.assistant.mcp.registry.application.McpToolRegistry;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
@@ -46,7 +50,6 @@ public final class TestToolCatalogs {
             new McpContentDraftTools(null, null, null, null, null),
             new McpContentDraftSnapshots(null, null, null, null),
             new McpApprovalResumeTool(mock(ApprovalResumes.class), mock(BrowserToolAccess.class), mock(AnsweredStuckCards.class)),
-            new McpFileSpacePut(null, null, null),
             new McpTaskTools(mock(TaskRequests.class), null, new ServiceTimeProperties("Asia/Seoul")),
             new McpFollowUpTools(null, null, null, null, null, null, null, null, new ServiceTimeProperties("Asia/Seoul"), null, null),
             new McpMemoryForgetTool(null, null, null, null),
@@ -59,24 +62,19 @@ public final class TestToolCatalogs {
     }
 
 
-    /** 실제 도구의 정의를 가진 등록부다. 도구가 쓰는 서비스는 비워 두어 부르면 실패한다. */
-    public static McpToolRegistry registry() {
-        return registry(new McpConversationTools(null, null, null));
-    }
-
-
-    /** @param conversations 부른 것을 확인할 지난 대화 도구 */
-    public static McpToolRegistry registry(McpConversationTools conversations) {
-        return registry(conversations, new McpWorkTreeTools(null));
-    }
-
-
     /**
-     * @param conversations 부른 것을 확인할 지난 대화 도구
-     * @param workTree 부른 것을 확인할 작업 보드 도구
+     * 실제 도구의 정의를 가진 등록부다. 도구가 쓰는 서비스는 비워 두어 부르면 실패한다.
+     *
+     * @param stubs 부른 것을 확인할 가짜 도구. 같은 클래스의 도구 자리에 들어간다
      */
-    public static McpToolRegistry registry(McpConversationTools conversations, McpWorkTreeTools workTree) {
-        return registryOf(new McpConnectorListTool(mock(ConnectorListing.class)), new McpReportTool(null), conversations, workTree);
+    public static McpToolRegistry registry(Object... stubs) {
+        List<Object> tools = new ArrayList<>(List.of(new McpConnectorListTool(mock(ConnectorListing.class)), new McpReportTool(null),
+            new McpConversationTools(null, null, null), new McpWorkTreeTools(null), new McpFileSpacePut(null, null, null),
+            new McpFileSpaceSearch(null, null, null), new McpFileSpaceRead(null, null)));
+        for (Object stub : stubs) {
+            tools.replaceAll(tool -> tool.getClass().isInstance(stub) ? stub : tool);
+        }
+        return registryOf(tools.toArray());
     }
 
 

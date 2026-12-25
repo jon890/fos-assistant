@@ -1,6 +1,5 @@
 package com.bifos.assistant.mcp.application;
 
-import com.bifos.assistant.mcp.tool.file.application.McpFileSpacePut;
 import com.bifos.assistant.mcp.registry.application.McpToolRegistry;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolDefinition;
 import java.util.Comparator;
@@ -17,8 +16,6 @@ import com.bifos.assistant.mcp.browser.application.McpBrowserSimpleAuthRequestTo
 import com.bifos.assistant.mcp.browser.application.McpBrowserTurnWaitTool;
 import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
 import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
-import com.bifos.assistant.mcp.tool.file.application.McpFileSpaceRead;
-import com.bifos.assistant.mcp.tool.file.application.McpFileSpaceSearch;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeRead;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
 import com.bifos.assistant.mcp.userprofile.application.McpUserProfileTools;
@@ -66,7 +63,6 @@ public class McpToolCatalog {
     private final McpContentDraftTools contentDrafts;
     private final McpContentDraftSnapshots contentSnapshots;
     private final McpApprovalResumeTool approvalResume;
-    private final McpFileSpacePut fileSpace;
     private final McpTaskTools taskTools;
     private final McpFollowUpTools followUpTools;
     private final McpMemoryForgetTool memoryForget;
@@ -137,8 +133,7 @@ public class McpToolCatalog {
                     mediaObservations.listDeclaration(), mediaObservations.recordDeclaration(),
                     contentDrafts.writeDeclaration(), contentDrafts.readDeclaration(), contentDrafts.imageDeclaration(),
                     contentSnapshots.previewDeclaration(), contentSnapshots.saveDeclaration(),
-                    approvalResume.declaration(),
-                    fileSpace.declaration(), McpFileSpaceSearch.declaration(), McpFileSpaceRead.declaration()))),
+                    approvalResume.declaration()))),
             new KeptBlock(280, joined(
                 List.of(memoryRemember.declaration(), McpToolService.memorySearchDeclaration()),
                 taskTools.declarations(), followUpTools.declarations())),
