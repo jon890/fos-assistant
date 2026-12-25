@@ -22,6 +22,7 @@ import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
 import com.bifos.assistant.mcp.conversation.application.McpConversationTools;
 import com.bifos.assistant.mcp.worktree.application.McpWorkTreeTools;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
+import com.bifos.assistant.runtime.domain.WithheldToolContent;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.time.Duration;
@@ -83,11 +84,34 @@ class McpToolCatalogTest {
 
 
     @Test
-    @DisplayName("작업 지식 읽기와 지난 대화 도구는 외부 출처 판단에서 안쪽 도구로 보지 않는다")
+    @DisplayName("예약 작업을 읽는 도구의 이름이 본문을 가릴 도구 목록과 같다")
+    void withholdsTaskReadTool() {
+        assertThat(WithheldToolContent.TASK_READ_TOOLS).containsExactly(McpTaskTools.LIST, McpTaskTools.READ);
+        assertThat(WithheldToolContent.TASK_READ_TOOLS).allSatisfy(
+            tool -> assertThat(WithheldToolContent.withholdsErrorText("mcp__fos_assistant__" + tool)).isTrue());
+    }
+
+
+    @Test
+    @DisplayName("감싼 지시문을 주고받는 두 도구의 설명은 감싼 표시와 안내문을 빼고 안쪽 글만 옮기라고 한다")
+    void tellsToMoveOnlyInnerInstruction() {
+        var definitions = new McpTaskTools(mock(TaskRequests.class), null, new ServiceTimeProperties("Asia/Seoul")).definitions();
+        assertThat(definitions).filteredOn(tool -> List.of(McpTaskTools.READ, McpTaskTools.UPDATE).contains(tool.get("name")))
+            .hasSize(2)
+            .allSatisfy(tool -> assertThat((String)tool.get("description")).contains("표시와 안내문은 빼고 안쪽 글만"));
+        assertThat(definitions).filteredOn(tool -> McpTaskTools.UPDATE.equals(tool.get("name"))).singleElement()
+            .satisfies(tool -> assertThat((String)tool.get("description")).contains("바꾸기 직전에 task_read 로 지금 지시문을 읽고"));
+    }
+
+
+    @Test
+    @DisplayName("작업 지식 읽기와 지난 대화 도구, 예약 작업의 지시문 읽기는 외부 출처 판단에서 안쪽 도구로 보지 않는다")
     void classifiesTaskKnowledgeAsExternalReading() {
         assertThat(McpCaptureJudge.INTERNAL_TOOLS)
             .doesNotContain("mcp__fos_assistant__task_knowledge_read")
             .doesNotContain("mcp__fos_assistant__conversation_search", "mcp__fos_assistant__conversation_read")
+            .doesNotContain("mcp__fos_assistant__" + McpTaskTools.READ)
+            .contains("mcp__fos_assistant__" + McpTaskTools.LIST)
             .contains("mcp__fos_assistant__task_knowledge_write", "mcp__fos_assistant__task_knowledge_result");
     }
 

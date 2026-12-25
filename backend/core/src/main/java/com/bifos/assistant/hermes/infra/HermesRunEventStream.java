@@ -230,8 +230,9 @@ public class HermesRunEventStream {
             detail = null;
             text = null;
         }
-        if (WithheldToolContent.conversation(toolName)) {
-            // 지난 대화 도구는 인자에 검색어가, 결과에 옛 대화의 글이 실린다. 시작과 끝 모두 두 경로를 버린다.
+        if (WithheldToolContent.conversation(toolName) || WithheldToolContent.taskRead(toolName)) {
+            // 지난 대화 도구는 인자에 검색어가, 결과에 옛 대화의 글이 실린다. 예약 작업 읽기는 인자에 작업 이름이, 결과에 지시문이 실린다.
+            // 시작과 끝 모두 두 경로를 버린다.
             detail = null;
             text = null;
         }
