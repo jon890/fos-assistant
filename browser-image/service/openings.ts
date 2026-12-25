@@ -116,14 +116,18 @@ export class Opening {
    * 요청이 BEGIN_MS 안에 나가지 않으면 그만 지켜본다. 떠나기 확인 창이 떠 있는 동안에는 재지 않고, 창에 답한 때부터 다시 잰다.
    */
   limit(): void {
-    let timer: NodeJS.Timeout | undefined;
+    const start = () =>
+      setTimeout(() => {
+        if (!this.waiting) this.end();
+      }, BEGIN_MS);
+    let timer = start();
+    let asking = false;
+    // 다른 탭의 창과 이동에도 불린다. 이 탭의 창이 뜨거나 없어진 때만 다룬다
     const check = () => {
+      if (asking === !!this.cutting.current(this.tabId)) return;
+      asking = !asking;
       clearTimeout(timer);
-      timer = this.cutting.current(this.tabId)
-        ? undefined
-        : setTimeout(() => {
-            if (!this.waiting) this.end();
-          }, BEGIN_MS);
+      if (!asking) timer = start();
     };
     const unwatch = this.cutting.watch(check);
     check();
@@ -144,10 +148,12 @@ export class Opening {
   /**
    * 응답을 기다리는 이동이면 끊는다. 브라우저 프로세스가 답하는 명령이라 막힌 탭에서도 끝난다.
    * 앞 화면이 보낸 제출이 함께 끊기면 끊지 않고 계속 지켜본다. 제출의 응답이 온 뒤의 차례가 끊는다.
+   * 이 탭에 창이 떠 있어도 끊지 않는다. 떠나기 확인 창에 멈춘 다른 이동까지 취소되어 나가기를 골라도 가지 않는다(2026-12-25 실측).
    */
   async cut(): Promise<void> {
     if (this.waiting) {
-      if (this.cutting.sending(this.tabId)) return;
+      if (this.cutting.current(this.tabId) || this.cutting.sending(this.tabId))
+        return;
       await this.send("Page.stopLoading").catch(() => {});
       this.cutting.stopped(this.tabId);
     }

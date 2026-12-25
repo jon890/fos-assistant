@@ -65,6 +65,7 @@ export async function navigateDocument(
     .goto(url, { waitUntil: "commit", timeout, signal })
     .catch((error: unknown) => {
       if (signal.aborted) throw new DeadlineExceeded();
+      if (error instanceof ScreenFailure) throw error;
       // Playwright 진단 첫 줄의 오류 코드만 본다. 그 뒤에 붙는 주소나 호출 기록은 보지 않는다.
       const code =
         error instanceof Error

@@ -728,6 +728,54 @@ for (const { input, path } of HUMAN)
     },
   );
 
+for (const { input, path } of [
+  { input: { type: "reload" }, path: "/second" },
+  { input: { type: "back" }, path: "/first" },
+] as const)
+  for (const action of ["accept", "dismiss"] as const)
+    test(
+      `실제 Chromium 에서 응답 없는 주소를 기다리다 누른 이동(${input.type})이 떠나기 확인 창에 멈췄으면 비서가 읽으려 해도 끊지 않고, 사람의 답(${action})대로 이어진다`,
+      live,
+      async (t) => {
+        const tools = await remote(t);
+        const { site, start, reached } = tools;
+        site.pages.set(
+          "/second",
+          `<p>둘째 화면</p><script>addEventListener('beforeunload',(e)=>{e.preventDefault();e.returnValue='x'})</script>`,
+        );
+        site.unstored.add("/second");
+        const { tab, screen } = await start();
+        await site.inject(tab, "0");
+        site.hold("/dead");
+        const requested = site.requested("/dead");
+        screen.send({ type: "navigate", url: SHOP + "dead" });
+        await screen.asks();
+        screen.send({ type: "dialog", action: "accept" });
+        await requested;
+        await until(async () => !screen.seen.dialog);
+        site.requests.length = 0;
+        screen.send(input);
+        await screen.asks();
+        // 새 이동을 시작하면 창이 뜨기 전에 Chromium 이 앞 이동을 스스로 취소한다
+        await until(async () => site.dropped.includes("GET /dead"));
+        const { answer } = await tools.read();
+        assert.equal(answer.code, "dialog_open", JSON.stringify(answer));
+        assert.equal(reached("GET " + path), 0);
+        screen.send({ type: "dialog", action });
+        if (action === "accept")
+          await until(async () => reached("GET " + path) === 1);
+        await until(async () => (await tools.read()).answer.ok);
+        assert.match(
+          await tools.texts(),
+          action === "accept" && input.type === "back"
+            ? /첫 화면/
+            : /둘째 화면/,
+        );
+        assert.equal(reached("GET " + path), action === "accept" ? 1 : 0);
+        await screen.close();
+      },
+    );
+
 /** 끊으면 함께 사라지는 앞 화면의 제출이다. 맨 위 이동이 아니라 어디까지 갔는지 비서는 모른다. */
 const BESIDE = {
   "같은 사이트를 끼운 화면의 양식": `<iframe src="/form"></iframe>`,
@@ -786,7 +834,8 @@ for (const [name, body] of Object.entries(BESIDE))
         assert.equal((await tools.go("beside")).answer.ok, true, at);
         release = await submit(tab, at);
         const { answer: late } = await tools.go("dead", undefined, 2000);
-        assert.equal(late.ok, false, at);
+        // 남긴 이동은 뒤에 열릴 수 있어 접속하지 못한 주소라고 답하지 않는다
+        assert.equal(late.code, "page_waiting", at);
         await pause(300);
         assert.deepEqual(site.dropped, [], at);
         release();

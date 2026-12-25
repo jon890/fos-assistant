@@ -673,6 +673,17 @@ export class ScreenService {
                   go(tab.id, selected.session, signal, args[0], () => {
                     begin();
                     return selected.page.goto(...args);
+                  }).catch((error: Error) => {
+                    // 앞 화면의 제출 때문에 끊지 않고 남긴 이동은 뒤에 열릴 수 있다. 접속하지 못한 주소로 답하면 다시 열지 못하게 막힌다
+                    if (
+                      error.name === "TimeoutError" &&
+                      !dialogs.left &&
+                      this.dialogs.sending(tab.id)
+                    )
+                      throw new ScreenFailure("page_waiting", {
+                        tabId: tab.id,
+                      });
+                    throw error;
                   }),
               },
               body.url,

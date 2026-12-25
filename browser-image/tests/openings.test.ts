@@ -241,3 +241,31 @@ test("새 이동을 보내지 않고 그만둬도 응답을 기다리는 앞 이
   assert.equal(await wire.openings.clear(TAB, never), true);
   assert.equal(wire.cuts(), 1);
 });
+
+test("탭에 창이 떠 있으면 앞 이동을 끊지 않고 계속 지켜보다가, 창에 답한 뒤의 차례가 끊는다", async () => {
+  const { openings, ask, request, cuts, closed } = setup();
+  await openings.watch(TAB, PAGE);
+  request("1");
+  // 사람이 새로고침을 눌러 떠나기를 묻는 사이 비서의 차례가 온다
+  await openings.open(TAB, "Page.reload", {}, PAGE, () => true);
+  ask(true);
+  assert.equal(await openings.clear(TAB, never), true);
+  assert.deepEqual([cuts(), closed()], [0, 0]);
+  // 떠나기를 취소했다
+  ask(false);
+  assert.equal(await openings.clear(TAB, never), true);
+  assert.equal(cuts(), 1);
+});
+
+test("다른 탭의 창과 이동 사건은 요청을 기다리는 시간을 다시 재게 하지 않는다", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { openings, ask, closed } = setup();
+  await openings.open(TAB, "Page.reload", {}, PAGE, () => true);
+  for (let i = 0; i < 9; i++) {
+    t.mock.timers.tick(1_000);
+    ask(false);
+  }
+  assert.equal(closed(), 0);
+  t.mock.timers.tick(1_000);
+  assert.equal(closed(), 1);
+});
