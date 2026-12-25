@@ -342,11 +342,14 @@ public class SubtaskRunner {
         StringBuilder input = new StringBuilder(task).append("\n\n").append(RESULTS_HEADER);
         subtasks.findAllById(dependsOn).stream()
             .sorted(Comparator.comparingInt(DelegatedSubtask::seq))
-            .forEach(previous -> input.append("\n\n## ")
-                .append(texts.name(previous))
-                .append('\n')
-                .append(previous.status() == SubtaskStatus.STOPPED ? LOGIN_STOPPED_RESULT
-                    : ExternalData.wrap(WorkViews.clip(views.resultOf(previous), maxChars))));
+            .forEach(previous -> {
+                input.append("\n\n## ")
+                    .append(texts.name(previous))
+                    .append('\n')
+                    .append(previous.status() == SubtaskStatus.STOPPED ? LOGIN_STOPPED_RESULT
+                        : ExternalData.wrap(WorkViews.clip(views.resultOf(previous), maxChars)));
+                views.endedPayment(previous).ifPresent(fact -> input.append("\n결제: ").append(fact));
+            });
         return input.toString();
     }
 }

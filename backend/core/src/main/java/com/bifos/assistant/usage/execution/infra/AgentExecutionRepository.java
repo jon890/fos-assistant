@@ -97,6 +97,16 @@ public interface AgentExecutionRepository extends JpaRepository<AgentExecution, 
         @Param("pricingVersion") String pricingVersion);
 
 
+    /** {@code [from, before)} 에 끝났고 금액을 이 근거로 센 실행이다. 먼저 끝난 것부터 준다. */
+    @Query("""
+            select e.id from AgentExecution e
+            where e.finishedAt >= :from and e.finishedAt < :before and e.costBasis = :basis
+            order by e.finishedAt, e.id
+            """)
+    List<Long> findIdsByCostBasis(
+        @Param("basis") CostBasis basis, @Param("from") Instant from, @Param("before") Instant before, Pageable pageable);
+
+
     @Query("""
             select e from AgentExecution e where e.finishedAt >= :since
             and e.reasoningEffort is null and e.reasoningEffortSource = 'UNKNOWN'
@@ -306,13 +316,19 @@ public interface AgentExecutionRepository extends JpaRepository<AgentExecution, 
      * <p>구독 경로 실행은 실제 청구액이 비어 있는지가 아니라 {@code costMode} 로 센다. 가격표에 없는
      * 모델로 돈 API 경로 실행은 환산액과 실제 청구액이 모두 비어 있어, 금액으로 세면 구독 경로로
      * 잘못 세어진다. 그런 실행은 {@code unpricedExecutions} 로만 세어진다.
+     *
+     * <p>금액을 확정하기 전인 실행은 1분쯤 뒤 확정되므로 {@code unpricedExecutions} 로 세지 않는다. 받은 왕복이
+     * 없어 금액이 빈 것만 {@code awaitingExecutions} 로 따로 세어, 실행 건수에서 빠지지 않게 한다.
      */
     @Query("""
             select new com.bifos.assistant.usage.execution.domain.MonthlyCostDetail(
                 sum(e.estimatedCostMicros),
                 sum(e.actualCostMicros),
                 sum(case when e.estimatedCostMicros is null then 0L else 1L end),
-                sum(case when e.estimatedCostMicros is null then 1L else 0L end),
+                sum(case when e.estimatedCostMicros is null
+                    and (e.costBasis is null or e.costBasis <> com.bifos.assistant.usage.execution.domain.type.CostBasis.AWAITING_CALLS) then 1L else 0L end),
+                sum(case when e.estimatedCostMicros is null
+                    and e.costBasis = com.bifos.assistant.usage.execution.domain.type.CostBasis.AWAITING_CALLS then 1L else 0L end),
                 sum(case when e.costMode = com.bifos.assistant.agent.domain.type.CostMode.SUBSCRIPTION then 1L else 0L end))
             from AgentExecution e
             where e.userId = :userId and e.startedAt >= :from and e.startedAt < :to

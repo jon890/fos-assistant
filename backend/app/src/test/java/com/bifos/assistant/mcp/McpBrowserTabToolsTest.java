@@ -915,6 +915,7 @@ class McpBrowserTabToolsTest {
             {"ref":"e2","kind":"button","label":"원클릭 구매","effect":"blocked"}""");
         readBeforeAction();
         ObjectNode arguments = act("e2", "click", null).put("handoff_required", true).put("handoff_reason", "payment");
+        arguments.putObject("order").put("siteName", "가게").put("product", "컵").put("amountKrw", 5000).put("differentOrder", true);
 
         JsonNode requested = call("browser_page_act", arguments);
 
@@ -926,13 +927,17 @@ class McpBrowserTabToolsTest {
 
 
     @Test
-    @DisplayName("넘기는 까닭은 handoff_required 와 함께만 받고, 정한 값이 아니면 인자 오류다")
+    @DisplayName("넘기는 까닭은 handoff_required 와 함께만 받고, 주문 요약은 결제로 넘길 때만 받으며, 정한 값이 아니면 인자 오류다")
     void handoffReasonNeedsHandoff() throws Exception {
         turnOn(dad);
         cdp.pageRead = page("https://shop.example.com/product", """
             {"ref":"e2","kind":"button","label":"원클릭 구매","effect":"blocked"}""");
         readBeforeAction();
-        for (ObjectNode arguments : List.of(act("e2", "click", null).put("handoff_reason", "payment"),
+        ObjectNode orderWithoutPayment = act("e2", "click", null).put("handoff_required", true);
+        orderWithoutPayment.putObject("order").put("product", "컵");
+        ObjectNode wrongOrder = act("e2", "click", null).put("handoff_required", true).put("handoff_reason", "payment");
+        wrongOrder.putObject("order").put("differentOrder", "true");
+        for (ObjectNode arguments : List.of(orderWithoutPayment, wrongOrder, act("e2", "click", null).put("handoff_reason", "payment"),
             act("e2", "click", null).put("handoff_required", true).put("handoff_reason", "money"),
             act("e2", "click", null).put("handoff_required", true).put("handoff_reason", 1))) {
             assertThat(text(call("browser_page_act", arguments))).as(arguments.toString()).contains("invalid_params");
