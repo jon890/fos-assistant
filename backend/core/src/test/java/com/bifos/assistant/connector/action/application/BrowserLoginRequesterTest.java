@@ -1055,9 +1055,9 @@ class BrowserLoginRequesterTest {
     void blockedCardStaysWhenSavingIsOff() {
         when(relogin.worthTrying(OWNER.id(), "example.com")).thenReturn(false);
         when(pages.screenForLoginRequest(browser(OWNER.id()), ORIGIN, 1L, "TAB1", true))
-            .thenReturn(new LoginScreenCheck(ScreenVerdict.NOT_OPENED, "https://www.example.com/", true, "example.com", true));
+            .thenReturn(new LoginScreenCheck(ScreenVerdict.NOT_OPENED, "https://www.example.com/", true, "example.com"));
 
-        assertThat(requester.requestLoginAt(OWNER, ORIGIN, "TAB1", "example.com", null, false).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
+        assertThat(requester.requestLoginAt(OWNER, ORIGIN, "TAB1", "example.com", null, true).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
 
         verify(logins).siteBlocked(saved.get().publicId(), OWNER.id());
     }
