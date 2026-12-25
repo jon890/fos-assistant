@@ -13,7 +13,7 @@ export const RECENT_STEPS = 3;
 
 /**
  * 진행 중인 일 카드 줄의 최근 동작 세 줄이다(docs/features/agent/work-in-view/spec.md 의 REQ3, DECISION11, DECISION14). 조작 수가
- * 바뀔 때만 마지막 세 줄을 다시 읽고, 읽는 동안에는 앞 세 줄을 두어 카드 높이가 흔들리지 않는다(rule-69). 줄이 끝나면 세 줄을 접는다.
+ * 바뀔 때만 마지막 세 줄을 다시 읽고, 읽는 동안에는 앞 세 줄을 두어 카드 높이가 흔들리지 않는다(rule-61). 줄이 끝나면 세 줄을 접는다.
  * 더 앞의 줄이 있으면 "작업 과정 보기" 로 펼친다. 결과 보고가 있는 줄은 보고 아래에 이미 "작업 과정 보기" 가 있어 여기서 그리지 않는다.
  */
 export function RecentSteps({

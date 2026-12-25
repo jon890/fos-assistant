@@ -971,9 +971,9 @@ export function stageFakePlugins(staging: string): string[] {
       join(staging, id, "assistant.json"),
       JSON.stringify(declared),
     );
-  // 가짜 워크벤치가 제안이 원문을 옮겼는지 비교할 지어낸 글이다
+  // 가짜 워크벤치가 제안이 원문을 옮겼는지 비교할 지어낸 글이다. 공시는 판정 기록에 수치를 적어야 해서 뺀다
   for (const file of readdirSync(join(LOCAL_DIR, "fake-study-site")))
-    if (file.endsWith(".txt"))
+    if (file.endsWith(".txt") && !file.startsWith("filing-"))
       cpSync(
         join(LOCAL_DIR, "fake-study-site", file),
         join(staging, "valuation-ontology/originals", file),

@@ -186,7 +186,7 @@ stateDiagram-v2
 
 처리 순서는 이렇다.
 
-1. 요청자의 대화이고 그 대화의 일인지 본다. 아니면 `CONVERSATION_NOT_FOUND` 다(rule-49)
+1. 요청자의 대화이고 그 대화의 일인지 본다. 아니면 `CONVERSATION_NOT_FOUND` 다(rule-47)
 2. 사용자 잠금(`UserExecutionLimiter.underUserLock`)을 잡는다. 3 과 4 가 이 잠금 안이고 트랜잭션 밖에서 잡는다. 같은 계획의 시작 요청은 여기서 한 줄로 선다
 3. 최신 줄을 읽어, 이미 시작했으면 아무것도 바꾸지 않고 200 과 지금 일 카드를 준다. 다음으로 열린 계획인지, `plannedAt` 이 같은지, 질문마다 값이 있는지 본다
 4. 한 트랜잭션에서 `known` 과 고른 값으로 만든 조건 줄을 `work_plan_text.conditions` 에 적고, 모든 줄을 `WAITING` 으로 바꾸며 `start_requested_at` 과 `queued_at` 을 적는다. 갱신 조건은 `status = 'PLANNED' and planned_at = ? and planned_at > now - 24시간` 이다. 바꾼 줄이 없으면(잠금 밖의 기한 정리가 먼저 접었다) 409 `PLAN_CLOSED` 다

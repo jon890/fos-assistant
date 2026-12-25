@@ -19,5 +19,7 @@ public enum PageReadStatus {
     /** 사진이 상한보다 커서 버렸다. */
     TOO_LARGE,
     /** 사이트가 확인 창을 띄워 답을 기다린다. 사람이 답하기 전에는 읽을 수 없다. */
-    DIALOG_OPEN
+    DIALOG_OPEN,
+    /** 앞 화면이 보낸 이동이 아직 응답을 기다려 아무것도 하지 못했다. 양식 제출일 수 있어 서비스가 끊지 않았다. */
+    PAGE_WAITING
 }
