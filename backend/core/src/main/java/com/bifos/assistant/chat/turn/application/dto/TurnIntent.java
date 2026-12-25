@@ -119,9 +119,10 @@ public sealed interface TurnIntent {
      * @param parts {@code questionText} 의 글마다 경계. 새 사용자 메시지에 적는다. 대기 줄에서 연 turn 이 아니면 null 이다
      * @param planEdit Hermes 입력 끝에만 붙일, 고칠 계획과 고르던 조건 구역. 없으면 빈 글이다
      * @param firstSentAt 합친 대기 글 가운데 가장 먼저 보낸 글의 시각. 응답 시간의 시작이다. 대기 줄에서 연 turn 이 아니면 null 이다
+     * @param evaluation 품질 평가가 보낸 글이다. 평가용 사용자가 화면에서 직접 보낸 글은 거짓이다
      */
     record Fresh(List<Long> pendingIds, List<Long> carriedMessageIds, String questionText, SentParts parts, Long savedQuestionId, String cardInstruction,
-        String planEdit, Instant firstSentAt)
+        String planEdit, Instant firstSentAt, boolean evaluation)
         implements
             TurnIntent {
         public Fresh {
@@ -132,22 +133,31 @@ public sealed interface TurnIntent {
 
         public Fresh(List<Long> pendingIds, List<Long> carriedMessageIds, String questionText, SentParts parts, Long savedQuestionId,
             String cardInstruction) {
-            this(pendingIds, carriedMessageIds, questionText, parts, savedQuestionId, cardInstruction, "", null);
+            this(pendingIds, carriedMessageIds, questionText, parts, savedQuestionId, cardInstruction, "", null, false);
         }
 
 
         public Fresh(List<Long> pendingIds, List<Long> carriedMessageIds, String questionText, SentParts parts, Instant firstSentAt) {
-            this(pendingIds, carriedMessageIds, questionText, parts, null, null, "", firstSentAt);
+            this(pendingIds, carriedMessageIds, questionText, parts, null, null, "", firstSentAt, false);
         }
 
 
         public Fresh withParts(SentParts value) {
-            return new Fresh(pendingIds, carriedMessageIds, questionText, value, savedQuestionId, cardInstruction, planEdit, firstSentAt);
+            return new Fresh(pendingIds, carriedMessageIds, questionText, value, savedQuestionId, cardInstruction, planEdit, firstSentAt,
+                evaluation);
         }
 
 
         public Fresh withPlanEdit(String section) {
-            return new Fresh(pendingIds, carriedMessageIds, questionText, parts, savedQuestionId, cardInstruction, section, firstSentAt);
+            return new Fresh(pendingIds, carriedMessageIds, questionText, parts, savedQuestionId, cardInstruction, section, firstSentAt,
+                evaluation);
+        }
+
+
+        /** 품질 평가가 보낸 글인지를 적은 새 값을 낸다. */
+        public Fresh withEvaluation(boolean value) {
+            return new Fresh(pendingIds, carriedMessageIds, questionText, parts, savedQuestionId, cardInstruction, planEdit, firstSentAt,
+                value);
         }
 
 
@@ -189,9 +199,10 @@ public sealed interface TurnIntent {
      * @param fromUnattendedWork 전하는 결과 가운데 사람이 시작하지 않은 일에서 나온 것이 있다. 다시 전하는 답도 원래 출처대로 정하고, 이 답이 습관 문서와
      * 「이어서 할 일」 절을 받는지, 질문을 올린 일의 결과 답이 예약 작업의 지시를 받는지에만 쓴다
      * @param viewOnly 전하는 결과 가운데 바깥 서비스를 보기만 하는 실행에서 나온 것이 있다. 이 답도 보기만 한다. 사용자가 단추로 다시 전하면 거짓이다
+     * @param evaluation 전하는 결과가 모두 품질 평가의 실행에서 나왔다. 다시 전하는 답도 같다
      */
     record DelegationResults(DeliveryAttemptRef attempt, boolean retry, List<ContextItem> items, boolean fromUnattended, boolean memoryReadOnly,
-        boolean fromUnattendedWork, boolean viewOnly)
+        boolean fromUnattendedWork, boolean viewOnly, boolean evaluation)
         implements
             TurnIntent {
         public DelegationResults {
@@ -200,13 +211,13 @@ public sealed interface TurnIntent {
 
 
         public DelegationResults(DeliveryAttemptRef attempt, boolean retry, List<ContextItem> items, boolean fromUnattended) {
-            this(attempt, retry, items, fromUnattended, false, true, false);
+            this(attempt, retry, items, fromUnattended, false, true, false, false);
         }
 
 
         /** 사람이 연 트리의 결과만 전하는 turn 이다. 결과가 어떤 일에서 나왔는지는 모른다고 본다. */
         public DelegationResults(DeliveryAttemptRef attempt, boolean retry, List<ContextItem> items) {
-            this(attempt, retry, items, false, false, true, false);
+            this(attempt, retry, items, false, false, true, false, false);
         }
     }
 
@@ -217,10 +228,11 @@ public sealed interface TurnIntent {
      * @param tier 작업이 고른 모델 단계. 이 turn 에만 쓰고 대화의 선택은 바꾸지 않는다. 고르지 않았으면 null 이다
      * @param inputSuffix Hermes 입력 끝에만 붙이는 글. 질문으로 저장하지 않는다. 연결이 만든 작업의 실행 시각 두 줄이다. 없으면 null
      * @param userTask 사용자가 만든 예약 작업이면 결과 답에 셸 사용을 표시한다
+     * @param evaluation 품질 평가가 연 예약 turn 이다
      */
-    record Scheduled(String notice, ModelTier tier, String inputSuffix, boolean userTask) implements TurnIntent {
+    record Scheduled(String notice, ModelTier tier, String inputSuffix, boolean userTask, boolean evaluation) implements TurnIntent {
         public Scheduled(String notice, ModelTier tier) {
-            this(notice, tier, null, false);
+            this(notice, tier, null, false, false);
         }
 
 
@@ -244,8 +256,10 @@ public sealed interface TurnIntent {
      *
      * <p>사람이 단추로 연 turn 이라 대화의 모델로 돈다. 사용자 메시지를 남기지 않는다. 입력의 안내 글은 Control Plane 이 정한 것이라 질문으로 보이지
      * 않게 한다(docs/features/chat/mobile-default-chat/design.md 의 「그만둔 뒤의 마무리 답」).
+     *
+     * @param originExecutionId 그만둔 카드를 띄운 실행. 모르면 null 이다
      */
-    record StopReply() implements TurnIntent {
+    record StopReply(Long originExecutionId) implements TurnIntent {
     }
 
     /**

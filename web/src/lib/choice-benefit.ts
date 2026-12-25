@@ -1,11 +1,15 @@
 import {
   candidateTotal,
   chargeOf,
+  combinationOf,
   initialPick,
   needsOptionStep,
-  pointsLimit,
+  pointsBlocked,
+  readPoints,
   selectableOption,
+  usablePoints,
   variantGroups,
+  won,
   type ChoiceCandidate,
   type ChoiceComparison,
   type ChoicePick,
@@ -200,32 +204,116 @@ export function rewardOf(choice: LastChoice, pick: ChoicePick) {
  */
 export type ChangedPick = { pointsKrw?: number; cardLabel?: string };
 
-/** 서버의 기본값에 사람이 바꾼 값을 얹는다. 바꾼 카드가 새 목록에 없으면 다른 카드를 대신 고르지 않고 비워 둔다 */
+/**
+ * 서버의 기본값에 사람이 바꾼 값을 얹는다. 바꾼 카드가 새 목록에 없으면 다른 카드를 대신 고르지 않고 비워 둔다. 고른 카드와 함께 쓸 수 없는
+ * 포인트는 0원으로 두고, 쓸 수 있는 카드로 바꾸면 정한 값으로 돌아온다.
+ */
 export function pickOf(choice: LastChoice, changed: ChangedPick): ChoicePick {
   const initial = initialPick(choice);
   const { cardLabel, pointsKrw } = changed;
+  const cardId =
+    cardLabel === undefined
+      ? initial.cardId
+      : (choice.conditions?.cards.find((card) => card.label === cardLabel)
+          ?.id ?? null);
   return {
-    pointsKrw:
-      pointsKrw === undefined
-        ? initial.pointsKrw
-        : Math.min(pointsKrw, pointsLimit(choice)),
-    cardId:
-      cardLabel === undefined
-        ? initial.cardId
-        : (choice.conditions?.cards.find((card) => card.label === cardLabel)
-            ?.id ?? null),
+    pointsKrw: usablePoints(choice, pointsKrw ?? choice.pointsKrw, cardId),
+    cardId,
   };
 }
 
-/** 비서가 기본값을 고른 까닭이다. 사람이 다른 값으로 바꾸면 화면의 값과 어긋나므로 보이지 않는다 */
+/** 비서가 기본값을 고른 까닭이다. 사람이 다른 값으로 바꾸거나 함께 쓸 수 없는 포인트를 비웠으면 화면의 값과 어긋나므로 보이지 않는다 */
 export function defaultReason(
   choice: LastChoice,
   pick: ChoicePick,
 ): string | null {
   const initial = initialPick(choice);
-  return pick.pointsKrw === initial.pointsKrw && pick.cardId === initial.cardId
+  return pick.pointsKrw === choice.pointsKrw &&
+    pick.pointsKrw === initial.pointsKrw &&
+    pick.cardId === initial.cardId
     ? (choice.conditions?.defaultReason ?? null)
     : null;
+}
+
+/**
+ * 고른 카드와 포인트를 함께 쓸 수 없는 까닭이다. 서버가 함께 쓸 수 없는 기본 포인트를 0원으로 비웠으면(`refusedPointsKrw`) 고른 값에는 까닭이
+ * 없으므로 비운 금액과 그 까닭을 준다.
+ */
+export function conflictReason(
+  choice: LastChoice,
+  pick: ChoicePick,
+): string | null {
+  const reasonAt = (pointsKrw: number) =>
+    combinationOf(choice, { pointsKrw, cardId: pick.cardId })
+      ?.unavailableReason;
+  const picked = reasonAt(pick.pointsKrw);
+  if (picked !== undefined) return picked;
+  const refused = choice.conditions?.refusedPointsKrw;
+  if (pick.pointsKrw > 0 || refused === undefined) return null;
+  const reason = reasonAt(refused);
+  return reason === undefined ? null : `포인트 ${won(refused)}: ${reason}`;
+}
+
+/** 고른 카드와 포인트를 함께 쓸 수 없을 때 보일, 합계를 읽은 다른 조합이다 */
+export type OtherCombination = {
+  label: string;
+  pointsKrw: number;
+  orderTotalKrw: number;
+  chargeKrw: number;
+};
+
+/**
+ * 고른 카드와 포인트가 함께 되지 않으면 가능한 조합을 카드마다 하나씩 보인다. 예산 안에서 읽은 조합 가운데 포인트를 가장 많이 쓰는 것이다.
+ * 지금 고른 금액이 안 되는 것이면 포인트를 쓰지 않는 조합도 넣는다. 포인트로 전액을 내는 조합은 카드를 쓰지 않으므로 카드 이름 없이 한 번만 둔다.
+ */
+export function otherCombinations(
+  choice: LastChoice,
+  pick: ChoicePick,
+): OtherCombination[] {
+  if (
+    pointsBlocked(choice, pick.cardId) === null &&
+    conflictReason(choice, pick) === null
+  )
+    return [];
+  const rejected = combinationOf(choice, pick)?.unavailableReason !== undefined;
+  const best = (cardId: string | null, label: string) => {
+    for (const pointsKrw of [
+      ...readPoints(choice, cardId),
+      ...(rejected && cardId !== null ? [0] : []),
+    ]) {
+      const total = combinationOf(choice, { pointsKrw, cardId })?.orderTotalKrw;
+      if (
+        total !== undefined &&
+        !overBudget(choice, total) &&
+        (total === pointsKrw) === (cardId === null)
+      )
+        return [
+          {
+            label,
+            pointsKrw,
+            orderTotalKrw: total,
+            chargeKrw: total - pointsKrw,
+          },
+        ];
+    }
+    return [];
+  };
+  return [
+    ...(choice.conditions?.cards ?? []).flatMap(({ id, label }) =>
+      best(id, label),
+    ),
+    ...best(null, "카드 없이"),
+  ];
+}
+
+/** 고른 조합에서 받는 할인이다. 합계를 읽지 않은 조합이면 없다. 준비만 맡긴 일은 주문서의 할인이다 */
+export function discountOf(
+  choice: LastChoice,
+  pick: ChoicePick,
+): number | undefined {
+  return choice.intent === "PREPARE"
+    ? choice.conditions?.discountKrw
+    : combinationOf(choice, pick)?.discountKrw;
 }
 
 export type ChoiceConsent = NonNullable<LastChoice["consents"]>[number];
@@ -243,13 +331,16 @@ export function consentText({ store, coupon, state }: ChoiceConsent): string {
 }
 
 /** 이번 주문서의 할인 아래에 보일 동의다. 지금 고른 판매처에서 받은 쿠폰만 이 할인과 관련된다 */
-export function discountConsents(choice: LastChoice): ChoiceConsent[] {
+export function discountConsents(
+  choice: LastChoice,
+  pick: ChoicePick,
+): ChoiceConsent[] {
   const store = choice.candidates.find(
     (row) => row.id === choice.candidateId,
   )?.store;
   return choice.stage === "READY" &&
     choice.orderTotalKrw !== undefined &&
-    (choice.conditions?.discountKrw ?? 0) > 0
+    (discountOf(choice, pick) ?? 0) > 0
     ? (choice.consents ?? []).filter(
         (row) => row.state === "RECEIVED" && row.store === store,
       )

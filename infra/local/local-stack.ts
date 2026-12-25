@@ -66,13 +66,14 @@ import {
   loosePermissions,
   GOOGLE_FIELDS,
   googleOffWarning,
+  financialAccountEnv,
   googleWebEnv,
   missingFields,
   missingMessage,
   parseEnvFile,
   resolveSlot,
   withoutSlotArgument,
-} from "./config.ts";
+} from "./shared/config.ts";
 import {
   type MemoryLimit,
   BROWSER_BUILD_UID,
@@ -81,8 +82,8 @@ import {
   currentSlotMemory,
   hermesNeedsRootImage,
   userSpec,
-} from "./docker-host.ts";
-import { readQualityBundles } from "./quality-bundles.ts";
+} from "./docker/docker-host.ts";
+import { readQualityBundles } from "./shared/quality-bundles.ts";
 import {
   type GradleInvocation,
   type JavaSearch,
@@ -94,7 +95,7 @@ import {
   waitForFirstAdmin,
   adminToken,
   restoreSandboxDefaults,
-} from "./api.ts";
+} from "./shared/api.ts";
 import {
   LANGFUSE_PLUGIN,
   catalogMismatch,
@@ -108,7 +109,7 @@ import {
   sdkMismatch,
   withLangfuseEnabled,
   withLangfuseInTemplate,
-} from "./langfuse.ts";
+} from "./langfuse/langfuse.ts";
 import {
   LOCAL_PROVIDERS,
   describeRoute,
@@ -128,14 +129,14 @@ import {
   type ConfigChange,
   type RouteOptions,
   type RoutePaths,
-} from "./provider-route.ts";
-import { SUBSCRIPTION } from "./personal-subscription.ts";
+} from "./model-account/provider-route.ts";
+import { SUBSCRIPTION } from "./model-account/personal-subscription.ts";
 import {
   openSession,
   sessionStateFile,
   sessionTarget,
   writeSessionState,
-} from "./web-session.ts";
+} from "./shared/web-session.ts";
 
 const LOCAL_DIR = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(LOCAL_DIR, "../..");
@@ -147,8 +148,8 @@ const COMPOSE_ENV = join(PATHS.run, "compose.env");
 /** `up` 이 쓸 이미지 태그를 compose.env 에 적는 일과 옛 이미지를 지우는 일이 겹치지 않게 하는 잠금 폴더다. 빌드 동안에는 쥐지 않는다. */
 const IMAGE_LOCK = join(dirname(BUILD_LOCK), "local-stack-images.lock");
 const LANGFUSE = langfusePaths(PATHS.langfuse);
-const LANGFUSE_COMPOSE_FILE = join(LOCAL_DIR, "langfuse.yml");
-const LANGFUSE_HERMES_FILE = join(LOCAL_DIR, "langfuse-hermes.yml");
+const LANGFUSE_COMPOSE_FILE = join(LOCAL_DIR, "langfuse/langfuse.yml");
+const LANGFUSE_HERMES_FILE = join(LOCAL_DIR, "langfuse/langfuse-hermes.yml");
 const LANGFUSE_PLUGIN_SRC = join(
   PATHS.src,
   "hermes-official-plugins",
@@ -315,6 +316,10 @@ function localSecrets(): Record<string, string> {
   const kek = join(PATHS.secrets, "kek.keys");
   if (!existsSync(kek))
     writeSecretFile(kek, `local-kek-1:${randomBytes(32).toString("base64")}\n`);
+  // Control Plane 이 파일로만 읽는다. 바꾸면 이전 키로 만든 주문 줄이 남은 동안 금융이 닫히므로 한 번만 만든다
+  const digestKey = join(PATHS.secrets, "financial-digest-key");
+  if (!existsSync(digestKey))
+    writeSecretFile(digestKey, randomBytes(32).toString("hex"));
   return values;
 }
 
@@ -340,6 +345,11 @@ function writeSecretEnvFiles(
       ASSISTANT_JWT_SECRET: secrets["jwt-secret"],
       HERMES_DASHBOARD_TOKEN: secrets["dashboard-token"],
       ASSISTANT_FIRST_ADMIN_EMAIL: user.get("ASSISTANT_FIRST_ADMIN_EMAIL")!,
+      ...financialAccountEnv(
+        SLOT.index,
+        process.env.FOS_LOCAL_FINANCIAL_ACCOUNT,
+        user.get("ASSISTANT_FIRST_ADMIN_EMAIL")!,
+      ),
     },
     web: {
       ASSISTANT_JWT_SECRET: secrets["jwt-secret"],
@@ -1279,8 +1289,8 @@ function prepare(services: string[] = []): Record<string, string> {
     localSandboxPolicy(PATHS, values.SANDBOX_NETWORK, values.SANDBOX_IMAGE),
   );
   values.DOCKER_PROXY_TAG = createHash("sha256")
-    .update(readFileSync(join(LOCAL_DIR, "docker-proxy.ts")))
-    .update(readFileSync(join(LOCAL_DIR, "sandbox-proxy.ts")))
+    .update(readFileSync(join(LOCAL_DIR, "docker/docker-proxy.ts")))
+    .update(readFileSync(join(LOCAL_DIR, "docker/sandbox-proxy.ts")))
     .digest("hex")
     .slice(0, 12);
   writeComposeEnv(values);

@@ -1,6 +1,6 @@
 # 브라우저 잠금 기술 설계
 
-[비서의 작업 상태 관리](../../agent/agent-work-loop/design.md) 적용 시 아래의 기존 규칙보다 이 절을 먼저 따른다. 새 로그인 전이가 켜지면 카드가 열린 시각과 마지막 유효 조작 시각 중 늦은 때부터 10분을 센다. 차례를 먼저 놓아도 카드 기한을 점검한다. 유효한 결제 승인과 실제 사람 조작을 보호하되 로그인 차례를 이유로 승인 수명을 늘리지 않는다.
+[비서의 작업 상태 관리](../../agent/agent-work-loop/design.md) 적용 시 아래의 기존 규칙보다 이 절을 먼저 따른다. 로그인 기한은 카드가 열린 시각과 마지막 유효 조작 시각 중 늦은 때부터 10분을 센다. 차례를 먼저 놓아도 카드 기한을 점검한다. 유효한 결제 승인과 실제 사람 조작을 보호하되 로그인 차례를 이유로 승인 수명을 늘리지 않는다.
 
 고침: 2026-12-08 [브라우저 화면 하나 스펙](../browser-single-screen/spec.md)이 이 설계의 탭 부분을 대신한다. PR1 에서 비서 일의 탭(`BrowserWorkTabs`), 탭 하나 규칙, 남길 탭 표시 도구(`browser_tab_keep`), 일이 끝날 때 탭 닫기가 빠지고 주인 판정만 구현한다. 그 스펙의 PR1 뒤에는 사람을 기다리는 카드가 화면을 붙잡은 동안의 기다림 상한이 5분이고, 사람이 가져간 동안과 일끼리의 기다림 상한은 이 설계의 값 그대로다. PR2 의 "열어 둔 탭" 카드는 만들지 않는다. 계획 단계는 이 고침에 맞춰 이 문서의 해당 절을 고친 뒤 시작한다.
 
@@ -32,7 +32,7 @@
 | --- | --- |
 | `browser` | 주인 판정(`BrowserOwnership`), 차례 줄(`BrowserTurns`), 기다리는 승인(`BrowserQueuedApprovals`), 사람 잠금 칸(`BrowserHumanHold`), 로그인 잠금(`BrowserLoginHold`), 화면의 입력 막기, 중계의 거절. 사건 `BrowserOwnerChanged`, `BrowserGivenBack`. 줄과 주인 판정은 하위 패키지 `browser.lock` 에 둔다 |
 | `connector` | 넘기기 카드와 승인 줄. 열린 브라우저 넘기기 카드를 `browser` 의 포트로 답한다. 돌려주기 사건을 듣고 이어 간다(`BrowserGiveBackResumer`). 승인한 실행의 길마다 `BrowserQueuedApprovals` 에 "차례가 오면 다시 부를 길" 을 넘긴다. 가져간 일의 `HUMAN_BROWSER` 넘기기 적기 |
-| `mcp` | 비서 도구의 차례 청하기(`BrowserTurnRequests`, `BrowserToolAccess`), `browser_turn_wait` 의 포기. `HUMAN_BROWSER` 를 적을 때는 `mcp` 의 새 포트 `BrowserTakenNotices` 를 부르고 `connector` 가 구현한다(지금 `EarlierLoginCards` 와 같은 방향) |
+| `mcp` | 비서 도구의 차례 청하기(`BrowserTurnRequests`, `BrowserToolAccess`), `browser_turn_wait` 의 포기. `HUMAN_BROWSER` 를 적을 때는 `mcp` 의 새 포트 `BrowserTakenNotices` 를 부르고 `connector` 가 구현한다 |
 | `orchestration` | 하위 작업의 브라우저 대기와 이어 가기. 포기한 브라우저 대기는 다시 세우지 않는다 |
 | `chat` | 돌려주기의 글을 대기 메시지(`PendingMessageService.enqueue`, `NextTurnDispatcher.tryNext`)나 읽기 전용 대화의 이어 가는 turn(`ChatService.runContinuation`)으로 받는다 |
 | web | PR2. 띠, 보기 전용, 돌려주기 단추, 기다림 글. PR1 은 한 곳(대화 패널의 돌려주기 글 보내기 지우기)만 |
@@ -59,7 +59,7 @@ BrowserOwnership.owner(userId) =
 | 열린 브라우저 넘기기 카드 | 새 포트 `browser.application.port.BrowserHumanCards`. `connector` 의 `ConnectorBrowserHumanCards` 가 구현한다 | 카드가 닫힐 때, 로그인 카드는 아래 10분이 지날 때 |
 
 - **브라우저 넘기기 카드**: 대화가 있고 이번 켜기(`started_at`) 뒤에 생긴 열린 넘기기 가운데 단계가 `HUMAN_BROWSER`, `CONNECTION` 이 아닌 것이다. `HUMAN_BROWSER` 는 가져오기의 결과라 가져오기 칸이 갖고, `CONNECTION` 은 브라우저를 넘기지 않는다. 범위는 지금 `BrowserWaitDemand` 의 "이번 켜기 뒤의 열린 화면 넘기기" 와 같다.
-- **로그인 카드의 10분**(스펙 DECISION16): 로그인과 간편인증 카드는 카드를 띄운 때, 사람이 카드에서 마지막으로 조작한 때, 사람 차지 동안 원격 화면에서 마지막으로 입력을 받은 때 가운데 가장 늦은 때부터 10분 동안 사람 차지다. 진행 기록을 새로 만들거나 조회해도 사람 활동은 생기지 않는다. 진행 기록의 보존 시각은 로그인 탭과 잠금을 정리할 때 쓴다(큰 작업 카드 스펙 DECISION36). 로그인 잠금(`BrowserLoginHold`) 자체는 사람 차지를 만들지 않는다. Control Plane 이 저장한 로그인으로 스스로 다시 로그인할 때도 잡히기 때문이다.
+- **로그인 카드의 10분**(스펙 DECISION16): 로그인과 간편인증 카드는 카드를 띄운 때, 사람이 카드에서 마지막으로 조작한 때, 사람 차지 동안 원격 화면에서 마지막으로 입력을 받은 때 가운데 가장 늦은 때부터 10분 동안 사람 차지다. 요청이 갔는지 모른 채 끝난 간편인증 카드는 휴대폰만 확인하면 되므로 원격 화면의 마지막 입력만 센다. 인증 탭이 닫힌 것을 확인하기 전에는 다른 로그인 카드처럼 10분을 센다. 진행 기록을 새로 만들거나 조회해도 사람 활동은 생기지 않는다. 진행 기록의 보존 시각은 로그인 탭과 잠금을 정리할 때 쓴다(큰 작업 카드 스펙 DECISION36). 로그인 잠금(`BrowserLoginHold`) 자체는 사람 차지를 만들지 않는다. Control Plane 이 저장한 로그인으로 스스로 다시 로그인할 때도 잡히기 때문이다.
 - **승인한 실행의 두 모양**(스펙 DECISION36): 가져오기를 막는 실행은 지금 `BrowserApprovedRuns` 의 범위(브라우저를 쓰는 `FINANCIAL`, `PURCHASE` 줄의 `EXECUTING`) 그대로다. 그 밖의 승인 실행(글 저장 같은 플러그인 승인, 화면 조작 카드)은 차례 줄에서 승인 열쇠로 쥐어도 주인을 `AGENT` 로 답한다. 띠가 "에이전트가 쓰는 중이에요" 이고 가져올 수 있다.
 - **빠른 판정**: 원격 화면의 입력은 입력마다 판정한다. 비서와 승인 실행은 차례 줄의 메모리라 바로 읽는다. 사람 차지는 DB 를 읽으므로 `BrowserOwnership` 이 사용자마다 마지막 판정을 메모리에 둔다. 다시 읽는 때는 셋이다. 주인이 바뀌는 자리가 내는 `BrowserOwnerChanged`, 열린 화면의 탭 확인(2초), 차례 줄 훑기(15초)다. 넘기기 쪽 사건은 넘기기가 바뀔 때 지금 내는 변경 사건 하나를 `connector` 가 듣고 낸다. 열고 닫는 길이 많아 길마다 내지 않는다. 메모리에 판정이 없으면 그 자리에서 읽는다.
 
@@ -130,7 +130,7 @@ BrowserOwnership.owner(userId) =
 | --- | --- | --- |
 | `ACTIVE` | 실행 중이거나 곧 실행한다 | 자리를 지킨다 |
 | `HANDED` | 그 일이 띄운 카드가 지금 사람 차지를 만든다. 위 "브라우저 넘기기 카드"(이번 켜기 뒤, 로그인은 10분)이거나, 지금 가져오기(`human_held_at`) 뒤에 생긴 `HUMAN_BROWSER` 넘기기다 | 쥔 쪽이면 맡아 둔 자리로 옮긴다. 맡아 둔 자리를 지킨다 |
-| `PARKED` | 그 일이 띄운 카드가 열려 있지만 사람 차지를 만들지 않는다. 가져오기가 풀린 뒤의 `HUMAN_BROWSER`, 10분 지난 로그인 카드, 지난 켜기 때의 카드, 며칠 남은 옛 카드가 여기 든다 | 차례 후보로 올리지 않고 맡아 둔 자리에서 뺀다. 훑기가 다시 넣지 않는다. 탭은 닫지 않는다. 그 카드의 단추로 이어 갈 때만 `BrowserTurns.resuming` 으로 다시 맡는다 |
+| `PARKED` | 그 일이 띄운 카드가 열려 있지만 사람 차지를 만들지 않는다. 가져오기가 풀린 뒤의 `HUMAN_BROWSER`, 10분 지난 로그인 카드, 요청이 갔는지 모른 채 끝난 간편인증 카드, 지난 켜기 때의 카드, 며칠 남은 옛 카드가 여기 든다 | 차례 후보로 올리지 않고 맡아 둔 자리에서 뺀다. 훑기가 다시 넣지 않는다. 탭은 닫지 않는다. 그 카드의 단추로 이어 갈 때만 `BrowserTurns.resuming` 으로 다시 맡는다 |
 | `IDLE` | 하위 작업이 질문이나 승인을 기다리며 `PAUSED` 다 | 쥔 쪽이면 놓는다. 그 일의 탭은 닫지 않는다 |
 | `GONE` | 끝났다(답이 끝남, 실패, 중지, 하위 작업의 끝 상태, 승인 실행의 끝, 포기한 브라우저 대기) | 놓고 줄에서 뺀다. 이어 가는 길로 알린 맡아 둔 자리면 `resume-hold` 동안 남는다 |
 

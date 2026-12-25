@@ -10,6 +10,7 @@ import {
   proxyFreeEnvironment,
 } from "./runtime.ts";
 import { createToolRegistration } from "./tool-registration.ts";
+import { registerWriteTools } from "./write-tools.ts";
 
 export { isSupportedBunVersion } from "./runtime.ts";
 export type { GoogleCalendarOptions } from "./google-client.ts";
@@ -24,6 +25,7 @@ export function createGoogleCalendarServer(
   });
   const register = createToolRegistration(server, new GoogleCalendar(options));
   registerReadTools(register);
+  registerWriteTools(register);
   return server;
 }
 

@@ -10,9 +10,11 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.DisplayName;
@@ -32,7 +34,7 @@ class AttachmentImagesTest {
         byte[] picture = png(2000, 1000);
 
         EmbeddedImages embedded = images.embed(List.of(), Map.of(), List.of(
-            ExtraImage.ofBytes(picture), ExtraImage.ofBytes(new byte[] {1, 2, 3})));
+            ExtraImage.ofBytes(picture), ExtraImage.ofBytes(new byte[] {1, 2, 3})), 10);
 
         assertThat(embedded.photos()).isEmpty();
         assertThat(embedded.extraDataUrls()).hasSize(2);
@@ -40,6 +42,17 @@ class AttachmentImagesTest {
         assertThat(embedded.extraDataUrls().get(1)).isNull();
         assertThat(embedded.extraImages(List.of("집은 그림 1", "집은 그림 2"))).extracting(RunImage::label)
             .containsExactly("집은 그림 1");
+    }
+
+
+    @Test
+    @DisplayName("이미지 수 상한이 없는 런타임이면 집은 그림 열두 장을 모두 넣고, 상한이 열 장이면 앞 열 장만 넣는다")
+    void limitsImagesOnlyByTheGivenMaximum() throws IOException {
+        AttachmentImages images = new AttachmentImages(Mockito.mock(AttachmentStore.class), new MediaPipelineEvents());
+        List<ExtraImage> pictures = Collections.nCopies(12, ExtraImage.ofBytes(png(20, 10)));
+
+        assertThat(images.embed(List.of(), Map.of(), pictures, Integer.MAX_VALUE).extraDataUrls()).doesNotContainNull();
+        assertThat(images.embed(List.of(), Map.of(), pictures, 10).extraDataUrls().stream().filter(Objects::nonNull)).hasSize(10);
     }
 
 

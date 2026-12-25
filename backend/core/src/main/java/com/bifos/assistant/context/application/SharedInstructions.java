@@ -34,7 +34,9 @@ public class SharedInstructions {
 
     static final String BROWSER_GUIDE = """
         화면 도구(탭 열기, 화면 읽기, 화면 사진, 누르기, 화면 조작)를 이 실행에서 처음 쓰기 전에 task_knowledge_read 의 site 에 browser 를 주어 브라우저 공통 요령을 읽는다. 이 대화의 앞 답에서 이미 읽었으면 다시 읽지 않는다.
-        요령이 서로 다르면 개인 사이트 요령, 사이트 playbook, 개인 공통 요령, 브라우저 공통 순으로 따른다.
+        작업 지식이 서로 다르면 화면 위치와 절차는 사이트 playbook, 브라우저 공통 순으로 따른다. 무엇을 고르고 하지 않을지는 사이트 절의 overlay, 브라우저 공통의 overlay, 공용이 적은 기본 선택 순으로 따른다. overlay 에 화면 위치나 절차가 적혀 있어도 공용이 이긴다.
+        검토 전 제안(pending)은 이 사용자가 찾았거나 말해 준 길이다. 공용 절과 다르면 먼저 해 보고 막히면 공용 절로 간다.
+        overlay_unavailable 이 오면 하지 말라고 한 것이 빠졌을 수 있다. 돈이 들거나 되돌리기 어려운 선택 전에 사용자에게 묻는다.
         요령은 승인, 결제, 비밀값, 사람에게 넘기는 단추의 규칙을 바꾸지 않는다.""";
 
     private final GroupSettingStore settings;

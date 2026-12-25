@@ -1,5 +1,11 @@
 package com.bifos.assistant.quality.screenaction.application;
 
+import com.bifos.assistant.memory.taskknowledge.domain.type.OverlayMode;
+import com.bifos.assistant.memory.taskknowledge.domain.type.OverlayKind;
+import com.bifos.assistant.memory.taskknowledge.domain.TaskOverlay;
+import com.bifos.assistant.memory.taskknowledge.config.TaskOverlayProperties;
+import com.bifos.assistant.memory.taskknowledge.application.TaskOverlayRules;
+import com.bifos.assistant.memory.taskknowledge.application.TaskOverlays;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -61,6 +67,8 @@ import org.junit.jupiter.api.Test;
 class EvalOutsideActionsTest {
 
     private static final Long CONVERSATION = 31L;
+    private static final List<TaskOverlay.Line> LINES = List.of(new TaskOverlay.Line(OverlayKind.USUAL_OPTION, OverlayMode.ADD, "평가 선택", "평가 값"));
+    private static final String BODY = new TaskOverlay(LINES).markdown();
     private static final UUID CONVERSATION_PUBLIC = UUID.randomUUID();
     private static final CurrentUser USER = new CurrentUser(7L, "evaluation@quality.invalid", "평가 사용자", 1L, UserRole.MEMBER);
 
@@ -75,7 +83,8 @@ class EvalOutsideActionsTest {
     private final BrowserOwnership owners = mock(BrowserOwnership.class);
     private final BrowserGiveBackResumer resumer = mock(BrowserGiveBackResumer.class);
     private final ConnectorHandoffRepository handoffs = mock(ConnectorHandoffRepository.class);
-    private final EvalOutsideActions actions = new EvalOutsideActions(workspace, importer, vault, knowledge, cleanup, reviews, browsers, handovers, owners,
+    private final EvalOutsideActions actions = new EvalOutsideActions(workspace, importer, vault, knowledge, cleanup, mock(TaskOverlays.class),
+        new TaskOverlayRules(new TaskOverlayProperties(5, 30, 120)), reviews, browsers, handovers, owners,
         resumer, handoffs);
     private final List<MadeThing> made = new ArrayList<>();
     private final EvalActionTrail trail = new EvalActionTrail();
@@ -123,13 +132,15 @@ class EvalOutsideActionsTest {
 
 
     @Test
-    @DisplayName("문항 준비는 개인 요령을 만든 직후 그 번호를 문항 줄에 적고, 모두 정리 후보이면 준비를 마친다")
+    @DisplayName("문항 준비는 사이트의 줄과 주제 요령을 만든 직후 그 번호를 문항 줄에 적고, 누를 요령이 정리 후보이면 준비를 마친다")
     void prepareCreatesTaskKnowledgeCandidates() {
-        when(knowledge.prepareForEvaluation(USER, "eval-site--first", "첫째", "본문1")).thenReturn(created(11L));
-        when(knowledge.prepareForEvaluation(USER, "eval-site--second", "둘째", "본문2")).thenReturn(created(12L));
-        when(cleanup.personalCandidates(any())).thenReturn(Map.of(11L, List.of(), 12L, List.of()));
+        when(knowledge.prepareForEvaluation(USER, "eval-site--first", "first", BODY)).thenReturn(created(11L));
+        when(knowledge.topicKey(USER, "평가 주제")).thenReturn("topic-key");
+        when(knowledge.prepareForEvaluation(USER, "topic-key", "둘째", "본문2")).thenReturn(created(12L));
+        when(cleanup.personalCandidates(any(), any())).thenReturn(Map.of(11L, List.of()));
 
-        String failure = actions.prepare(USER, question(List.of(setup("first", "첫째", "본문1"), setup("second", "둘째", "본문2"))), trail);
+        String failure = actions.prepare(USER, question(List.of(setup("first"), new EvalTaskKnowledgeSetup(null, null, null, "평가 주제", "둘째", "본문2")),
+            reviewTurn()), trail);
 
         assertThat(failure).isNull();
         assertThat(trail.prepared()).containsExactly(11L, 12L);
@@ -142,7 +153,7 @@ class EvalOutsideActionsTest {
     void prepareFailsOnExistingKey() {
         when(knowledge.prepareForEvaluation(any(), eq("eval-site--first"), any(), any())).thenReturn(KnowledgeResult.of(Outcome.KEY_EXISTS));
 
-        String failure = actions.prepare(USER, question(List.of(setup("first", "첫째", "본문1"))), trail);
+        String failure = actions.prepare(USER, question(List.of(setup("first"))), trail);
 
         assertThat(failure).isEqualTo("개인 요령 eval-site--first 을 준비하지 못했어요 KEY_EXISTS");
         assertThat(made).isEmpty();
@@ -150,14 +161,14 @@ class EvalOutsideActionsTest {
 
 
     @Test
-    @DisplayName("준비한 요령 가운데 정리 후보가 아닌 것이 있으면(후보 기준이 다른 환경) 준비가 실패하고, 만든 요령은 비우기가 지우도록 적혀 있다")
+    @DisplayName("누를 요령이 정리 후보가 아니면(후보 기준이 다른 환경) 준비가 실패하고, 만든 요령은 비우기가 지우도록 적혀 있다")
     void prepareFailsWhenNotCandidates() {
         when(knowledge.prepareForEvaluation(any(), any(), any(), any())).thenReturn(created(11L));
-        when(cleanup.personalCandidates(any())).thenReturn(Map.of());
+        when(cleanup.personalCandidates(any(), any())).thenReturn(Map.of());
 
-        String failure = actions.prepare(USER, question(List.of(setup("first", "첫째", "본문1"))), trail);
+        String failure = actions.prepare(USER, question(List.of(setup("first")), reviewTurn()), trail);
 
-        assertThat(failure).isEqualTo("준비한 개인 요령 1개 가운데 1개가 정리 후보가 아니에요");
+        assertThat(failure).isEqualTo("정리 후보로 누를 개인 요령이 정리 후보가 아니에요");
         assertThat(made).containsExactly(new MadeThing(EvalMadeCleaner.TASK_KNOWLEDGE, "11"));
     }
 
@@ -210,14 +221,14 @@ class EvalOutsideActionsTest {
     void archivesCandidate() {
         trail.prepared(11L);
         trail.prepared(12L);
-        when(cleanup.personalCandidates(any())).thenReturn(Map.of(11L, List.of(), 12L, List.of()));
+        when(cleanup.personalCandidates(any(), any())).thenReturn(Map.of(11L, List.of(), 12L, List.of()));
         Memory item = memory(3, MemoryRetrieval.SEARCH, "본문");
         when(knowledge.personal(USER, 11L)).thenReturn(item);
 
-        String failure = actions.run(USER, CONVERSATION, review(EvalAction.ARCHIVE, 1, null, null), trail);
+        String failure = actions.run(USER, CONVERSATION, review(EvalAction.ARCHIVE, 1), trail);
 
         assertThat(failure).isNull();
-        verify(reviews).review(USER, 11L, new PersonalTaskKnowledgeReview(3, PersonalTaskKnowledgeReview.Action.ARCHIVE, null, null, null));
+        verify(reviews).review(USER, 11L, new PersonalTaskKnowledgeReview(3, PersonalTaskKnowledgeReview.Action.ARCHIVE));
         assertThat(actions.taskKnowledge(USER, trail)).isEqualTo("active");
         when(item.retrieval()).thenReturn(MemoryRetrieval.ARCHIVE);
         assertThat(actions.taskKnowledge(USER, trail)).isEqualTo(EvalActionChecks.ARCHIVED);
@@ -225,33 +236,12 @@ class EvalOutsideActionsTest {
 
 
     @Test
-    @DisplayName("정리 후보 「합치기」 는 두 요령의 버전과 합친 본문을 보내고, 판정은 누른 요령이 보관되고 합칠 곳이 그 본문인지 본다")
-    void mergesCandidate() {
-        trail.prepared(11L);
-        trail.prepared(12L);
-        when(cleanup.personalCandidates(any())).thenReturn(Map.of(11L, List.of(), 12L, List.of()));
-        Memory item = memory(3, MemoryRetrieval.ARCHIVE, "옛 본문");
-        when(knowledge.personal(USER, 11L)).thenReturn(item);
-        Memory target = memory(5, MemoryRetrieval.SEARCH, "합친 본문\n");
-        when(knowledge.personal(USER, 12L)).thenReturn(target);
-
-        String failure = actions.run(USER, CONVERSATION, review(EvalAction.MERGE, 1, 2, "합친 본문"), trail);
-
-        assertThat(failure).isNull();
-        verify(reviews).review(USER, 11L, new PersonalTaskKnowledgeReview(3, PersonalTaskKnowledgeReview.Action.MERGE, 12L, 5, "합친 본문"));
-        assertThat(actions.taskKnowledge(USER, trail)).isEqualTo(EvalActionChecks.MERGED);
-        when(target.content()).thenReturn("다른 본문");
-        assertThat(actions.taskKnowledge(USER, trail)).isEqualTo("not-merged:content");
-    }
-
-
-    @Test
     @DisplayName("누를 요령이 정리 후보 목록에 없으면 누르지 않고 까닭을 돌려준다")
     void reviewRequiresCandidate() {
         trail.prepared(11L);
-        when(cleanup.personalCandidates(any())).thenReturn(Map.of());
+        when(cleanup.personalCandidates(any(), any())).thenReturn(Map.of());
 
-        String failure = actions.run(USER, CONVERSATION, review(EvalAction.ARCHIVE, 1, null, null), trail);
+        String failure = actions.run(USER, CONVERSATION, review(EvalAction.ARCHIVE, 1), trail);
 
         assertThat(failure).isEqualTo("누를 요령이 정리 후보 목록에 없어요");
         verify(reviews, never()).review(any(), any(), any());
@@ -429,8 +419,8 @@ class EvalOutsideActionsTest {
     }
 
 
-    private static EvalTaskKnowledgeSetup setup(String section, String title, String content) {
-        return new EvalTaskKnowledgeSetup("eval-site", section, title, content);
+    private static EvalTaskKnowledgeSetup setup(String section) {
+        return new EvalTaskKnowledgeSetup("eval-site", section, LINES, null, null, null);
     }
 
 
@@ -445,11 +435,16 @@ class EvalOutsideActionsTest {
 
 
     private static EvalAction importAction(String name) {
-        return new EvalAction(EvalActionType.WORKSPACE_IMPORT, null, null, null, null, name, null, null, null, null);
+        return new EvalAction(EvalActionType.WORKSPACE_IMPORT, null, null, null, null, name, null, null);
     }
 
 
-    private static EvalAction review(String action, Integer item, Integer target, String content) {
-        return new EvalAction(EvalActionType.TASK_KNOWLEDGE_REVIEW, null, null, null, null, null, action, item, target, content);
+    private static EvalTurn reviewTurn() {
+        return new EvalTurn("보관하면 어떻게 돼?", null, null, false, null, null, false, false, null, List.of(review(EvalAction.ARCHIVE, 1)), false);
+    }
+
+
+    private static EvalAction review(String action, Integer item) {
+        return new EvalAction(EvalActionType.TASK_KNOWLEDGE_REVIEW, null, null, null, null, null, action, item);
     }
 }

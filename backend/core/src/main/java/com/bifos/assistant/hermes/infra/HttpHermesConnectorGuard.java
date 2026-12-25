@@ -102,10 +102,14 @@ final class HttpHermesConnectorGuard {
     }
 
 
-    static RestClient prepareClient(RestClient client, HermesProperties properties) {
+    /** 금융 준비의 읽기 제한이다. 대시보드의 준비 한도(15초)보다 길고, 앞뒤의 연결 확인까지 더한 금융 준비의 기한(22초)보다 짧다. */
+    static final Duration PREPARE_READ_TIMEOUT = Duration.ofSeconds(17);
+
+
+    static RestClient prepareClient(RestClient client, HermesProperties properties, Duration readTimeout) {
         var factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(properties.connectTimeout());
-        factory.setReadTimeout(Duration.ofSeconds(2));
+        factory.setReadTimeout(readTimeout);
         return client.mutate().requestFactory(factory).build();
     }
 

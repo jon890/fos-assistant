@@ -15,6 +15,7 @@ const ADR_DIRECTORIES = [
   "hermes/docs/adr",
   "connectors/career/docs/adr",
   "connectors/gmail/docs/adr",
+  "connectors/google-calendar/docs/adr",
   "connectors/tossinvest/docs/adr",
 ];
 const ROOT_DIRECTORY = "docs/adr";

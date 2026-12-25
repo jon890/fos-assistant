@@ -191,7 +191,7 @@ public class ContextAssembler implements OmittedMemories {
 
 
     /**
-     * 실행을 여는 쪽이 쓰는 조립이다. 사람이 시작하지 않은 일의 실행이면 이어서 할 일 습관 문서를 요약, 색인, 질문 관련 구역에서 모두 뺀다.
+     * 실행을 여는 쪽이 쓰는 조립이다. 사람이 시작하지 않은 일의 실행이면 이어서 할 일 습관 문서와 예매의 묶음을 요약, 색인, 질문 관련 구역에서 모두 뺀다.
      *
      * @param fromUnattendedWork 사람이 시작하지 않은 일에서 나온 실행인가. 실행 줄에도 같은 값을 적는다
      */
@@ -362,9 +362,12 @@ public class ContextAssembler implements OmittedMemories {
     }
 
 
-    /** 색인에 오를 항목 가운데 개인 맥락 주제 문서(기억과 개인 지식 문서)가 요약 구역의 후보다. 요약이 없으면 주제만 싣는다. */
+    /**
+     * 색인에 오를 항목 가운데 개인 맥락 주제 문서(기억과 개인 지식 문서)가 요약 구역의 후보다. 요약이 없으면 주제만 싣는다. 예매의 묶음은 빼고 색인에 제목만 둔다. 예매가 늘면
+     * 가족 사실과 취향이 요약 구역에서 밀려난다(linked-change 설계 「요약 구역에서 빼기」).
+     */
     private static boolean factCandidate(Memory memory) {
-        return MemoryTopics.personal(memory) && memory.readable();
+        return MemoryTopics.personal(memory) && memory.readable() && !MemoryTopics.linkedRecord(memory.documentKey());
     }
 
 

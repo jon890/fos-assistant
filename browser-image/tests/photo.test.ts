@@ -1,0 +1,218 @@
+// 화면 사진을 찍는지, 비밀값이 글자로 드러나면 막는지 실제 Chromium 으로 확인한다. 값은 모두 합성이다.
+// TEST_CHROMIUM 이 없으면 건너뛴다.
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { chromium, selectors } from "playwright-core";
+import { selectorEngine } from "../service/page-read.ts";
+import { readScreen } from "../service/screenshot.ts";
+
+const TOP = "https://www.example.org/";
+const SAME = "https://auth.example.org/";
+const OTHER = "https://widget.example.net/";
+const CARD = "4111111111111111";
+const frame = (src: string, style = "") =>
+  `<iframe src="${src}" style="width:400px;height:200px;${style}"></iframe>`;
+const code = `<label>인증번호 <input value="123456"></label>`;
+
+test(
+  "비밀값이 글자로 드러난 화면만 사진을 막는다",
+  { skip: !process.env.TEST_CHROMIUM },
+  async (t) => {
+    const browser = await chromium.launch({
+      executablePath: process.env.TEST_CHROMIUM,
+      args: ["--no-sandbox", "--disable-dev-shm-usage", "--site-per-process"],
+    });
+    t.after(() => browser.close());
+    await selectors.register(
+      "fosphoto",
+      { content: selectorEngine() },
+      { contentScript: true },
+    );
+    const context = await browser.newContext({
+      viewport: { width: 800, height: 600 },
+    });
+    let bodies: Record<string, string> = {};
+    await context.route("**/*", (route) =>
+      route.fulfill({
+        contentType: "text/html; charset=utf-8",
+        body: `<!doctype html><meta charset="utf-8"><body>${bodies[route.request().url()] ?? ""}`,
+      }),
+    );
+    const page = await context.newPage();
+    const session = await context.newCDPSession(page);
+    const open = async (top: string, inner: Record<string, string> = {}) => {
+      bodies = { [TOP]: top, ...inner };
+      await page.goto(TOP);
+    };
+    const look = (photo: boolean) =>
+      readScreen(
+        page,
+        session,
+        TOP,
+        { ownedSites: [] },
+        photo ? { engine: "fosphoto" } : null,
+        AbortSignal.timeout(10_000),
+      );
+    const shot = () =>
+      look(true).then(
+        (result) => (result.imageBase64 ? "찍힘" : "빈 사진"),
+        (error) => error.code,
+      );
+    /** 화면마다 새로 열어 찍고, 이름과 결과를 한 번에 대조한다. */
+    const expectAll = async (
+      expected: string,
+      screens: Record<string, [string, Record<string, string>?]>,
+    ) => {
+      const results: Record<string, string> = {};
+      for (const [name, [top, inner]] of Object.entries(screens)) {
+        await open(top, inner);
+        results[name] = await shot();
+      }
+      assert.deepEqual(
+        results,
+        Object.fromEntries(
+          Object.keys(screens).map((name) => [name, expected]),
+        ),
+      );
+    };
+
+    await t.test(
+      "검색어, 아이디, 점으로 가려진 비밀번호와 빈 비밀 칸이 있는 화면은 찍는다",
+      () =>
+        expectAll("찍힘", {
+          검색어: [`<input type="search" aria-label="검색" value="겨울 외투">`],
+          "로그인 양식": [
+            `<form><label>아이디 <input value="hong"></label><label>비밀번호 <input type="password" value="hidden-1"></label></form>`,
+          ],
+          "스타일로 가린 비밀번호": [
+            `<label>비밀번호 <input style="-webkit-text-security:disc" value="hidden-1"></label>`,
+          ],
+          "빈 인증번호와 카드 번호": [
+            `<label>인증번호 <input></label><label>카드 번호 <input></label>`,
+          ],
+          "숨은 인증번호 칸": [`<div style="display:none">${code}</div>`],
+          "인증번호 받기 단추 옆의 휴대폰 번호": [
+            `<div><input aria-label="휴대폰" value="01012345678"><button>인증번호 받기</button></div>`,
+          ],
+          "번호 모양이 아닌 긴 숫자": [
+            `<input aria-label="주문 조회" value="${CARD.slice(0, 15)}2">`,
+          ],
+        }),
+    );
+
+    await t.test(
+      "글자로 보이는 비밀번호, 인증번호, 주민등록번호, 카드 번호가 있는 화면은 찍지 않는다",
+      () =>
+        expectAll("secret_visible", {
+          "처음부터 글자로 보이는 비밀번호": [
+            `<label>비밀번호 <input value="shown-1"></label>`,
+          ],
+          인증번호: [code],
+          "한 글자씩 나눈 인증번호": [
+            `<div>인증번호 입력<br>${`<input maxlength="1" size="1" value="1">`.repeat(6)}</div>`,
+          ],
+          "카드 번호": [`<label>카드 번호 <input value="${CARD}"></label>`],
+          "네 칸으로 나눈 카드 번호": [
+            `<div><b>카드번호</b>${`<input size="4" value="4111">`.repeat(4)}</div>`,
+          ],
+          "두 칸으로 나눈 주민등록번호": [
+            `<div><b>주민등록번호</b><input value="900101"> - <input type="password"></div>`,
+          ],
+          "이름 없는 칸의 카드 번호": [`<input value="${CARD}">`],
+          "카드 유효기간": [
+            `<input type="month" autocomplete="cc-exp" value="2030-12">`,
+          ],
+          "shadow DOM 안의 인증번호": [
+            `<div><template shadowrootmode="open">${code}</template></div>`,
+          ],
+        }),
+    );
+
+    await t.test(
+      "비밀번호 보기를 켜면 이름으로 알 수 없는 칸이라도 찍지 않고, 읽기도 그 값을 주지 않는다",
+      async () => {
+        const secret = "shown-secret-1";
+        const toggle = async () => {
+          await page.locator("input").evaluate((el: HTMLInputElement) => {
+            el.type = "text";
+          });
+        };
+        await open(`<input type="password" aria-label="PW" value="${secret}">`);
+        assert.equal(await shot(), "찍힘");
+        await toggle();
+        assert.equal(await shot(), "secret_visible");
+        assert.ok(!JSON.stringify(await look(false)).includes(secret));
+
+        // 화면을 읽은 뒤에 생긴 칸도 기억한다
+        await open(`<main></main>`);
+        await look(false);
+        await page.evaluate((value) => {
+          document.querySelector("main")!.innerHTML =
+            `<input type="password" aria-label="PW" value="${value}">`;
+        }, secret);
+        await toggle();
+        assert.equal(await shot(), "secret_visible");
+      },
+    );
+
+    await t.test(
+      "찍는 사이에 비밀번호 보기를 켜면 찍은 사진을 버린다",
+      async () => {
+        await open(`<input type="password" aria-label="PW" value="shown-1">`);
+        const send = session.send.bind(session);
+        session.send = (async (method: string, params: never) => {
+          const result = await send(method as never, params);
+          if (method === "Page.captureScreenshot")
+            await page.locator("input").evaluate((el: HTMLInputElement) => {
+              el.type = "text";
+            });
+          return result;
+        }) as never;
+        try {
+          assert.equal(await shot(), "secret_visible");
+        } finally {
+          session.send = send;
+        }
+      },
+    );
+
+    await t.test(
+      "끼워진 화면은 출처가 달라도 안을 확인해, 비밀값이 드러난 것이 보일 때만 막는다",
+      async () => {
+        const plain = `<p>안내</p><input aria-label="검색" value="외투">`;
+        await expectAll("찍힘", {
+          "같은 사이트": [frame(SAME), { [SAME]: plain }],
+          "다른 사이트": [frame(OTHER), { [OTHER]: plain }],
+          "숨은 다른 사이트의 인증번호": [
+            frame(OTHER, "visibility:hidden"),
+            { [OTHER]: code },
+          ],
+        });
+        await expectAll("secret_visible", {
+          "같은 사이트의 인증번호": [frame(SAME), { [SAME]: code }],
+          "다른 사이트의 인증번호": [frame(OTHER), { [OTHER]: code }],
+          "두 겹 안의 인증번호": [
+            frame(SAME),
+            { [SAME]: frame(OTHER), [OTHER]: code },
+          ],
+          "글로 끼운 화면의 인증번호": [
+            `<iframe srcdoc='${code}' style="width:400px;height:200px"></iframe>`,
+          ],
+        });
+      },
+    );
+
+    await t.test(
+      "보이는 끼워진 화면이 답하지 않아 확인하지 못하면 찍지 않는다",
+      async () => {
+        await open(frame(OTHER), {
+          [OTHER]: `<p>안내</p><script>onmessage = () => { for (;;); }</script>`,
+        });
+        assert.equal(await shot(), "찍힘");
+        await page.evaluate(() => frames[0].postMessage("stop", "*"));
+        assert.equal(await shot(), "secret_visible");
+      },
+    );
+  },
+);

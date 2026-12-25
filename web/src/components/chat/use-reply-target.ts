@@ -21,7 +21,7 @@ export function useReplyTarget() {
 /**
  * 원래 메시지로 스크롤하고 잠시 강조한다. 이전 버전이면 먼저 그 버전으로 넘긴다(설계 chat-reference DECISION19).
  *
- * @param onScroll 맨 아래 따라가기를 끄는 등 스크롤하기 직전에 할 일
+ * @param onScrolled 맨 아래 따라가기를 끄고 옮긴 자리를 적는 등 스크롤한 직후에 할 일
  * @param askIndex 원래 답 안의 몇 번째 선택 카드로 갈지. 없으면 메시지 줄로 간다
  */
 export function jumpToMessage(
@@ -29,7 +29,7 @@ export function jumpToMessage(
   turns: { id: number | string; replacesMessageId?: number | null }[],
   onVersionChange: (slotId: number, index: number) => void,
   content: HTMLElement | null,
-  onScroll: () => void,
+  onScrolled: () => void,
   askIndex: number | null = null,
 ) {
   const version = versionOf(turns, messageId);
@@ -46,8 +46,8 @@ export function jumpToMessage(
             `[data-testid="ask-card"][data-ask-index="${askIndex}"]`,
           )) ?? row;
     if (!element) return;
-    onScroll();
     element.scrollIntoView({ block: "center" });
+    onScrolled();
     element.dataset.highlight = "true";
     setTimeout(() => delete element.dataset.highlight, 1500);
   });

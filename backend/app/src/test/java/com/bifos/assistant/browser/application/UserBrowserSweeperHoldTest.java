@@ -87,7 +87,7 @@ class UserBrowserSweeperHoldTest {
         Long id = running();
         holds.takeOver(USER, null);
         ageHold(id, Duration.ofMinutes(30));
-        screens.open(id, USER, new Target("container", CDP), null, new RecordingScreenSink());
+        screens.open(id, USER, null, new Target("container", CDP), new RecordingScreenSink());
         screens.close(id);
 
         // 사람을 기다리는 브라우저가 꺼지는 기준(마지막 활동에서 30분)보다 짧게 둔다
