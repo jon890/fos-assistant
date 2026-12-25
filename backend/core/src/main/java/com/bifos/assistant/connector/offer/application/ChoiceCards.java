@@ -197,6 +197,9 @@ class ChoiceCards {
         String instruction;
         if (choice.lookupId() != null) {
             data.put("lookupId", choice.lookupId().toString());
+            if (Boolean.TRUE.equals(candidate.noShipping())) {
+                data.put("noShipping", true);
+            }
             if (choice.asked() != null) {
                 data.put("card", choice.asked().label());
             }

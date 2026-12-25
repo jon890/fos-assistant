@@ -1214,6 +1214,92 @@ test("영화 좌석을 고르는 단계는 추천한 좌석과 하나뿐인 관�
   ]);
 });
 
+test("배송이 없는 영화는 어느 단계에도 배송비가 없고, 배송비 0원과 모르는 배송비는 따로 알린다", async ({
+  page,
+}) => {
+  const ticket = {
+    id: "ticket",
+    title: "합성 영화 19:30",
+    store: "합성극장",
+    url: "https://cinema.example/showtimes/1",
+    priceKrw: 15000,
+    noShipping: true,
+    available: true,
+    options: [],
+  };
+  const { shippingKrw: _, ...unknown } = { ...cup, id: "unknown" };
+  const free = { ...conditions, shippingKrw: 0 };
+  const last = (candidate: { id: string }) =>
+    offer(
+      ready({
+        candidates: [candidate],
+        candidateId: candidate.id,
+        optionIds: [],
+        conditions: free,
+      }),
+    );
+  await checkEach(page, [
+    {
+      name: "후보 카드는 배송 없음, 0원, 모름을 다르게 보인다",
+      offers: [offer(choice({ candidates: [ticket, cup, unknown] }))],
+      check: async (card) => {
+        const rows = card.getByTestId("purchase-choice-candidate");
+        await expect(rows).toHaveCount(3);
+        await expect(rows.nth(0)).toContainText("15,000원");
+        await expect(rows.nth(0)).not.toContainText("배송");
+        await expect(
+          rows.nth(0).getByTestId("purchase-choice-included"),
+        ).toHaveCount(0);
+        await expect(rows.nth(1)).toContainText("무료배송");
+        await expect(rows.nth(2)).toContainText("배송비는 주문서에서 확인돼요");
+      },
+    },
+    {
+      name: "예산을 넘는 배송 없는 후보는 배송비를 까닭으로 들지 않는다",
+      offers: [offer(choice({ candidates: [ticket], budgetKrw: 10000 }))],
+      check: async (card) => {
+        await expect(card).toContainText("예산 10,000원을 넘어요");
+        await expect(card).not.toContainText("배송");
+      },
+    },
+    {
+      name: "조건을 읽는 동안에도 배송비를 읽는다고 하지 않는다",
+      offers: [
+        offer(
+          choice({
+            stage: "READING",
+            candidates: [ticket],
+            candidateId: "ticket",
+            canPreview: false,
+          }),
+        ),
+      ],
+      check: async (card) => {
+        await expect(card).toContainText("포인트와 카드를 읽고 있어요");
+        await expect(card).not.toContainText("배송비");
+      },
+    },
+    {
+      name: "마지막 확인 카드는 배송이 없으면 배송비 줄이 없다",
+      offers: [last(ticket)],
+      check: async (card) => {
+        const terms = card.getByTestId("purchase-choice-terms");
+        await expect(terms).toContainText("주문 합계");
+        await expect(terms).not.toContainText("배송비");
+      },
+    },
+    {
+      name: "마지막 확인 카드는 배송비가 0원이면 무료라고 보인다",
+      offers: [last(cup)],
+      check: async (card) => {
+        await expect(card.getByTestId("purchase-choice-terms")).toContainText(
+          "배송비무료",
+        );
+      },
+    },
+  ]);
+});
+
 test("후보가 하나여도 조건을 읽은 뒤 옵션 다시 고르기로 같은 후보의 옵션 단계를 다시 연다", async ({
   page,
 }) => {

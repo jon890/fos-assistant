@@ -99,8 +99,8 @@ class LoginEntryProviderReturnTest {
 
 
     @Test
-    @DisplayName("같은 아이디만 다시 내면 쥔 비밀번호와 저장값 표시를 그대로 두고, 다른 사이트에 낸 아이디는 그 사이트 밖의 저장값 표시를 지우지 않는다")
-    void sameUsernameAloneKeepsFormerValues() {
+    @DisplayName("같은 아이디만 다시 내도 쥔 비밀번호는 그대로 두고 앞서 넣은 저장값이 확인됐다고 보지 않으며, 다른 사이트에 낸 아이디는 그 사이트 밖의 저장값 표시를 지우지 않는다")
+    void sameUsernameAloneKeepsHeldPasswordOnly() {
         entry.site = "example.com";
         entry.hold(credentials("first-user", "first-secret"), "example.com", AT);
         entry.savedUsername = "first-user".getBytes(StandardCharsets.UTF_8);
@@ -109,8 +109,9 @@ class LoginEntryProviderReturnTest {
         entry.submitted(JudgeDoubles.sent("example.com", "www.shop.example.com", "first-user", null, AT));
 
         assertThat(entry.holds("example.com", "password")).isTrue();
-        assertThat(entry.savedValuesSite).isEqualTo("example.com");
+        assertThat(entry.savedValuesSite).isNull();
 
+        entry.savedValuesSite = "example.com";
         entry.submitted(JudgeDoubles.sent("momo-id.net", "accounts.momo-id.net", "other-user", null, AT));
         assertThat(entry.savedValuesSite).isEqualTo("example.com");
     }

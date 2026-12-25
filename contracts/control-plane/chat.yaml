@@ -3751,7 +3751,7 @@ components:
           type: integer
           format: int64
           nullable: true
-          description: card 가 참일 때 그 카드의 `originExecutionId`. 저장한 글에 남겨 이어 간 답이 어느 부탁의 일인지 정하는 데만 쓴다. 이 대화의 요청자 실행이 아니면 없는 것으로 본다
+          description: card 가 참일 때 그 카드의 `originExecutionId`. 저장한 글에 남겨 이어 간 답이 어느 부탁의 일인지와, 그 답이 바깥 서비스에 쓸 수 있는지 정하는 데 쓴다. 이 대화의 요청자 실행이 아니면 없는 것으로 본다. 카드 글에 이 값이 없거나 확인되지 않으면 이어 간 답은 바깥 서비스를 보기만 한다
     SendMessageResponse:
       type: object
       required: [conversationId, executionId, assistantText]
@@ -4389,7 +4389,7 @@ components:
           type: integer
           format: int64
           nullable: true
-          description: card 가 참일 때 그 카드의 `originExecutionId`. 저장한 글에 남겨 이어 간 답이 어느 부탁의 일인지 정하는 데만 쓴다. 이 대화의 요청자 실행이 아니면 없는 것으로 본다
+          description: card 가 참일 때 그 카드의 `originExecutionId`. 저장한 글에 남겨 이어 간 답이 어느 부탁의 일인지와, 그 답이 바깥 서비스에 쓸 수 있는지 정하는 데 쓴다. 이 대화의 요청자 실행이 아니면 없는 것으로 본다. 카드 글에 이 값이 없거나 확인되지 않으면 이어 간 답은 바깥 서비스를 보기만 한다
       required:
       - text
     Action:

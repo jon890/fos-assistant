@@ -478,7 +478,7 @@ class RoomSummaryAheadTest {
         stub().beforeAwait(() -> {
             stub().beforeAwait(() -> {
             });
-            pending.afterAppend(pending.append(dad, roomId, "그중 제일 싼 걸로", null, TextSource.PERSON, false));
+            pending.afterAppend(pending.append(dad, roomId, "그중 제일 싼 걸로", null, TextSource.PERSON, null, false));
             assertThat(summaryRequests()).hasSize(1);
         });
 
