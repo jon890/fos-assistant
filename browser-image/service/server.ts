@@ -87,6 +87,13 @@ export class RejectLog {
   }
 }
 
+/** 파일을 받게 할 수 있는 조작이다. 받은 파일이 이 조작 뒤의 것인지 가릴 때 쓴다. */
+const OPENS_FILE = new Set<Operation>([
+  "screen.navigate",
+  "screen.act",
+  "screen.entry",
+]);
+
 export interface ServiceOptions {
   key: Buffer | null;
   allowed: string;
@@ -94,7 +101,7 @@ export interface ServiceOptions {
   evaluations?: SyntheticSessions;
   screen?: Pick<ScreenService, "run">;
   login?: LoginService;
-  files?: Pick<ReceivedFiles, "run">;
+  files?: Pick<ReceivedFiles, "run" | "acted">;
   stream?: { windows: BrowserWindows; port: number };
   /** Playwright 연결이 붙어 있는지다. ready 가 답한다. */
   attached?: () => boolean;
@@ -192,6 +199,7 @@ async function run(
       ]);
       return { status: 200, body: { ok: true, result } };
     }
+    if (OPENS_FILE.has(operation)) options.files?.acted();
     const screen = operation !== "ready" && operation !== "startup.trim";
     const work =
       operation === "evaluation.open" ||

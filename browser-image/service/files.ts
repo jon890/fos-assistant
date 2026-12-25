@@ -36,6 +36,8 @@ export const KEEP_FILES = 20;
 export const SWEEP_MS = 60_000;
 /** 누른 뒤 파일이 생기기를 기다리는 상한이다. */
 export const WAIT_MS = 8_000;
+/** 이보다 전에 받은 파일은 이번 것으로 보지 않는다. */
+export const FRESH_MS = 30_000;
 /** 이 시간 동안 바뀌지 않은 파일만 다 쓴 것으로 본다. */
 export const QUIET_MS = 700;
 const POLL_MS = 200;
@@ -103,10 +105,16 @@ const FILE_ID = /^[0-9a-f]{32}$/;
 export class ReceivedFiles {
   private readonly directory: string;
   private readonly clock: () => number;
+  private actedAt = 0;
 
   constructor(directory = filesDirectory(), clock: () => number = Date.now) {
     this.directory = directory;
     this.clock = clock;
+  }
+
+  /** 비서가 화면을 조작하기 시작했다. 그 전에 받은 파일은 이번 조작이 받은 것이 아니다. */
+  acted(): void {
+    this.actedAt = this.clock();
   }
 
   /** 새것부터 준다. busy 는 아직 쓰는 중인 파일이 있다는 뜻이다. */
@@ -169,24 +177,52 @@ export class ReceivedFiles {
       : file.entry;
   }
 
-  /** 가장 새 파일이다. 쓰는 중이거나 아직 없으면 잠시 기다린다. */
+  /** 마지막 조작보다 먼저 받았거나 받은 지 오래된 파일인가. 다른 부탁으로 받은 문서일 수 있다. */
+  private earlier(file: Found): boolean {
+    return (
+      file.changed < this.actedAt || this.clock() - file.changed > FRESH_MS
+    );
+  }
+
+  private answer(file: Found | undefined, busy: boolean, count: number) {
+    if (!file) return { file: null, downloading: busy, remaining: count };
+    return {
+      file: {
+        id: file.id,
+        name: this.nameOf(file),
+        size: file.size,
+        secondsAgo: Math.max(
+          0,
+          Math.round((this.clock() - file.changed) / 1000),
+        ),
+        earlier: this.earlier(file),
+      },
+      downloading: false,
+      remaining: count - 1,
+    };
+  }
+
+  /** 가장 새 파일이다. 쓰는 중이거나 앞서 받은 것뿐이면 새 파일을 잠시 기다린다. */
   private async latest(signal: AbortSignal, waitMs: number) {
     const until = this.clock() + waitMs;
     for (;;) {
       const { files, busy } = this.list();
       const [file] = files;
-      if ((file && !busy) || this.clock() >= until) {
+      if ((file && !busy && !this.earlier(file)) || this.clock() >= until)
         // 받는 중인 것이 있으면 앞서 받은 파일을 이번 것으로 넘기지 않는다
-        if (!file || busy)
-          return { file: null, downloading: busy, remaining: files.length };
-        return {
-          file: { id: file.id, name: this.nameOf(file), size: file.size },
-          downloading: false,
-          remaining: files.length - 1,
-        };
-      }
+        return this.answer(busy ? undefined : file, busy, files.length);
       await pause(POLL_MS, undefined, { signal });
     }
+  }
+
+  /** 비서가 이름을 보고 고른 파일이다. 새 파일을 기다리지 않는다. */
+  private named(name: string) {
+    const { files, busy } = this.list();
+    return this.answer(
+      files.find((file) => this.nameOf(file) === name),
+      busy,
+      files.length,
+    );
   }
 
   private find(id: unknown): Found | undefined {
@@ -201,7 +237,10 @@ export class ReceivedFiles {
     signal: AbortSignal,
     waitMs = WAIT_MS,
   ): Promise<Record<string, unknown>> {
-    if (operation === "file.latest") return this.latest(signal, waitMs);
+    if (operation === "file.latest")
+      return typeof body.name === "string"
+        ? this.named(body.name)
+        : this.latest(signal, waitMs);
     const file = this.find(body.id);
     if (operation === "file.remove") {
       if (file) rmSync(join(this.directory, file.entry), { force: true });

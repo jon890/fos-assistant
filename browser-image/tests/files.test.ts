@@ -19,6 +19,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import {
+  FRESH_MS,
   KEEP_FILES,
   KEEP_MS,
   PART_BYTES,
@@ -31,7 +32,13 @@ import { RULES } from "./dialog-desk.ts";
 import { LiveBrowser, SHOP, until } from "./live-browser.ts";
 
 interface Latest {
-  file: { id: string; name: string; size: number } | null;
+  file: {
+    id: string;
+    name: string;
+    size: number;
+    secondsAgo: number;
+    earlier: boolean;
+  } | null;
   downloading: boolean;
   remaining: number;
 }
@@ -81,6 +88,45 @@ test("방금 쓴 파일은 다 썼는지 알 수 없어 아직 넘기지 않는�
   put("문서.pdf", "%PDF-1.4");
   later(0);
   assert.equal((await latest()).downloading, true);
+});
+
+test("앞서 받은 파일이 남아 있으면 바로 주지 않고, 2초 뒤에 생긴 새 파일을 준다", async (t) => {
+  for (const age of [FRESH_MS + 5_000, 1_000]) {
+    const { files, put, later } = folder(t);
+    put("앞 문서.pdf", "%PDF-1.4 old");
+    later(age);
+    // 받은 지 30초가 안 된 파일도 그 뒤에 비서가 다시 눌렀으면 이번 파일이 아니다
+    if (age < FRESH_MS) files.acted();
+    setTimeout(() => {
+      put("새 문서.pdf", "%PDF-1.4 new");
+      // 앞세운 시계를 되돌려 새 파일이 방금 받은 것으로 보이게 한다
+      later(QUIET_MS + 100);
+    }, 2_000);
+    const { file, remaining } = (await files.run(
+      "file.latest",
+      {},
+      new AbortController().signal,
+    )) as unknown as Latest;
+    assert.equal(file?.name, "새 문서.pdf", `앞 파일의 나이 ${age}`);
+    assert.equal(file?.earlier, false);
+    assert.equal(remaining, 1);
+  }
+});
+
+test("앞서 받은 파일뿐이면 앞서 받았다는 표시와 지난 시간을 함께 주고, 이름으로 고르면 기다리지 않고 준다", async (t) => {
+  const { files, latest, put, later } = folder(t);
+  put("앞 문서.pdf", "%PDF-1.4 old");
+  later(FRESH_MS + 5_000);
+  const { file } = await latest();
+  assert.equal(file?.earlier, true);
+  assert.equal(file?.secondsAgo, 35);
+  const signal = new AbortController().signal;
+  const started = Date.now();
+  const chosen = (name: string) =>
+    files.run("file.latest", { name }, signal) as Promise<unknown> as Promise<Latest>;
+  assert.equal((await chosen("앞 문서.pdf")).file?.id, file?.id);
+  assert.equal((await chosen("없는 문서.pdf")).file, null);
+  assert.ok(Date.now() - started < 1_000);
 });
 
 test("확장자 없이 내려온 PDF 는 이름에 확장자를 붙이고 다른 형식의 이름은 그대로 둔다", async (t) => {
@@ -187,7 +233,7 @@ test("실제 Chromium 에서 받은 파일", live, async (t) => {
   // 내려받기 단추 없이 그림으로 그린 문서와 인쇄 단추만 있는 새 창 뷰어다
   browser.pages.set(
     "/",
-    `<button onclick="window.open('/viewer','viewer','width=800,height=600')">문서출력</button><a href="/statement">명세서 받기</a>`,
+    `<button onclick="window.open('/viewer','viewer','width=800,height=600')">문서출력</button><a href="/statement">명세서 받기</a><button>아무 일 없음</button>`,
   );
   browser.pages.set(
     "/viewer",
@@ -267,6 +313,33 @@ test("실제 Chromium 에서 받은 파일", live, async (t) => {
         assert.ok(taken.body.equals(body));
         assert.deepEqual(readdirSync(browser.files), []);
       }
+    },
+  );
+
+  await t.test(
+    "앞 문서가 남은 채 다른 단추를 누르면 앞서 받은 파일로 표시하고, 다시 받으면 새 파일을 준다",
+    async () => {
+      const latest = async () =>
+        (
+          (await browser.call(
+            "file.latest",
+            {},
+            { deadline: 12_000 },
+          )) as unknown as { result: Latest }
+        ).result;
+      await press("명세서 받기");
+      const first = (await latest()).file;
+      assert.equal(first?.earlier, false);
+      await press("아무 일 없음");
+      const left = (await latest()).file;
+      assert.equal(left?.id, first?.id);
+      assert.equal(left?.earlier, true);
+      await press("명세서 받기");
+      const second = (await latest()).file;
+      assert.notEqual(second?.id, first?.id);
+      assert.equal(second?.earlier, false);
+      for (const file of [first, second])
+        await browser.call("file.remove", { id: file!.id });
     },
   );
 
