@@ -472,7 +472,8 @@ class ConnectionAttachmentsTest {
 
         assertThat(checkedWhileAttaching).containsExactly(ConnectionAttachment.skipped(ConnectionAttachment.ALREADY_BOUND));
         assertThat(detachedWhileAttaching).as("붙이는 동안").isEmpty();
-        assertThat(reasonsWhileAttaching).as("붙이는 동안 직접 뗀 까닭을 주지 않는다").isEmpty();
+        assertThat(reasonsWhileAttaching).as("붙이는 동안에는 직접 뗀 까닭이 아니라 준비하는 중이라고 준다").singleElement()
+            .satisfies(reason -> assertThat((String)reason).contains("준비하는 중").doesNotContain("직접 뗐다"));
         doReturn(new InstallResult(false, false, true)).when(connector)
             .bindConnector(anyString(), anyString(), anyString(), anyString());
         assertThat(attachments.attachReady(owner, SHELL))
