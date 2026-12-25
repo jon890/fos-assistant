@@ -85,13 +85,15 @@ Hermes 의 동작 계약은 [Hermes 계약 목록](hermes/docs/contract/INDEX.md
 
 JavaScript 와 TypeScript 의 lint 와 포맷 범위, 고치는 명령은 [`web/AGENTS.md`](web/AGENTS.md) 가 갖는다.
 
-가벼운 로컬 검사, push 와 Draft PR, 가벼운 CI, 필요한 독립 verify, Ready, 전체 CI 와 자동 리뷰, 머지 순서로 올린다.
+가벼운 로컬 검사 뒤 push 하고 처음부터 Ready PR 로 연다. 전체 CI, 자동 리뷰, 필요한 독립 verify 를 함께 돌리고, 모두 통과하면 바로 머지한다(사용자 결정 2026-12-25).
 
 1. 백엔드와 Hermes 테스트는 로컬에서 미리 통과시키지 않고 Ready 뒤의 전체 CI 로 확인한다(사용자 결정 2026-12-25). 바뀐 동작의 테스트는 지금처럼 함께 쓰고, push 전에 테스트 코드까지 컴파일한다. CI 가 실패하면 그 테스트만 로컬에서 돌려 고친다. 동작을 바꾸면 아래 "동작을 바꾸는 개발의 순서" 에 따라 로컬 실제 검증을 머지 전이나 뒤에 한다. 화면 PR 의 관련 브라우저 테스트는 아래 규칙대로 CI 가 돌린다.
 2. push 전에 `node scripts/dev/check-local.ts --fast` 를 돌린다. 공개 정보 검사를 포함한 가벼운 단계만 돈다.
-3. push 하고 Draft PR 을 연다. Draft 의 CI 는 `public-safe`(공개 정보, PR 크기 경고)와 `quality`(저장소 단위 테스트, 코드 규칙, lint, 포맷, 웹 타입과 테스트)만 돈다. 실패하면 고쳐 다시 push 한다.
-4. 가벼운 CI 를 통과하고 필요한 독립 verify 를 마치면 Ready 로 바꾼다. 이때 백엔드와 Hermes 를 포함한 전체 CI 가 바뀐 경로대로 돌고 자동 리뷰가 함께 시작된다. 필수 체크 `required` 는 이 실행에서만 나온다. 스펙과 설계처럼 문서만 바꾼 PR 은 문서 테스트만 돈다.
-5. 전체 CI 와 자동 리뷰를 통과하면 머지한다. 실패를 고치려고 다시 Draft 로 바꾸면 다음 커밋부터 가벼운 검사만 돈다.
+3. push 하고 Ready PR 을 연다. 백엔드와 Hermes 를 포함한 전체 CI 가 바뀐 경로대로 돌고 자동 리뷰가 함께 시작된다. 필수 체크 `required` 는 Ready 의 실행에서만 나온다. 스펙과 설계처럼 문서만 바꾼 PR 은 문서 테스트만 돈다.
+   - 아래 "동작을 바꾸는 개발의 순서" 에서 머지 전에 검증하는 PR(결제와 주문, 로그인 비밀번호와 그 저장, 삭제, 권한)은 Draft 로 열고 `검사:전체` 라벨을 붙여 전체 CI 를 미리 돌린다. 로컬 실제 검증을 마치면 Ready 로 바꾼다.
+   - 라벨이 없는 Draft 의 CI 는 `public-safe`(공개 정보, PR 크기 경고)와 `quality`(저장소 단위 테스트, 코드 규칙, lint, 포맷, 웹 타입과 테스트)만 돈다.
+4. 독립 verify 대상이면 PR 을 연 직후 코디네이터가 검증을 시작한다. CI 와 리뷰, 검증의 지적은 모아서 한 번에 고쳐 push 한다.
+5. 전체 CI 와 자동 리뷰, 필요한 독립 verify 를 모두 통과하면 머지한다. 코디네이터는 검증을 기다리는 PR 을 머지 큐에 넣지 않는다.
 
 공개 정보 검사는 추적 파일의 지금 내용만 보므로, 커밋 메시지와 앞 커밋에 넣었다 지운 값은 push 전에 직접 확인한다.
 CI 가 돌지 못할 때는 `--fast` 대신 `--no-ci` 로 CI 가 맡던 빠른 검사까지 로컬에서 돌린다. 가벼운 단계 뒤의 나머지를 스스로 맥 공용 대기열에 넣으므로 `orch slot heavy` 로 감싸지 않는다.
@@ -105,7 +107,7 @@ node scripts/dev/check-local.ts --fast
 **전체 브라우저 테스트와 E2E 는 PR 과 main push 에서 돌지 않는다. 화면을 바꾼 Ready PR 은 관련 브라우저 테스트만 CI 에서 돈다.**
 
 1. main 정기 실행이 돌린다. 경로를 지우거나 화면 흐름, 모델 지시문, Hermes toolset 목록을 바꾸는 등 위험한 PR 은 작성자나 코디네이터가 `검사:전체` 라벨을 붙여 머지 전에 돌린다. 라벨을 붙이면 현재 커밋에서 CI 가 다시 시작되고 브라우저 shard 와 E2E 는 경로 판정대로 돈다.
-2. 화면(`web/`)이나 화면이 부르는 API 를 바꾼 PR 은 Ready 로 바꾸면 CI 의 `browser-related` 가 관련 spec 을 골라 두 폭으로 돌리고, 결과를 `required` 가 모은다. 로컬에서 미리 돌릴 필요는 없다. 고른 spec 은 `public-safe` 의 실행 요약에 나온다.
+2. 화면(`web/`)이나 화면이 부르는 API 를 바꾼 PR 은 Ready 이면 CI 의 `browser-related` 가 관련 spec 을 골라 두 폭으로 돌리고, 결과를 `required` 가 모은다. 로컬에서 미리 돌릴 필요는 없다. 고른 spec 은 `public-safe` 의 실행 요약에 나온다.
    - 관련 spec 을 찾지 못한 화면 파일이 있으면 실패한다. `검사:전체` 라벨로 전체를 돌린다.
    - 상한을 넘어 빠진 spec 이 있으면 경고가 나온다. 공용 컴포넌트를 고쳤거나 빠진 목록에 이번 변경이 걸리면 `검사:전체` 를 붙인다.
    - 컨트롤러 밖의 백엔드만 고친 PR 은 고르지 않는다. 대화의 진행이나 멈춤처럼 화면에 보이는 동작이 바뀌면 `검사:전체` 를 붙인다.
@@ -142,7 +144,7 @@ pnpm --dir web test:browser chat.spec.ts
 
 ## 머지는 PR 로 한다
 
-PR 은 관심사 하나만 담고 층(backend 다음 web 연동)으로 나눈다. 리팩터링은 이동만 하는 커밋과 동작을 바꾸는 커밋을 나눈다. Draft 로 열어 Ready 로 바꾸는 순서, 독립 verify 대상, 리뷰 반영은 [ADR-20261102 / feature-loop](docs/adr/ADR-20261102-feature-loop.md#결정) 4~6절이 갖는다.
+PR 은 관심사 하나만 담고 층(backend 다음 web 연동)으로 나눈다. 리팩터링은 이동만 하는 커밋과 동작을 바꾸는 커밋을 나눈다. PR 을 여는 순서, 독립 verify 대상, 리뷰 반영은 [ADR-20261102 / feature-loop](docs/adr/ADR-20261102-feature-loop.md#결정) 4~6절이 갖는다.
 
 ## Code Review Rules
 

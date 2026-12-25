@@ -1277,6 +1277,8 @@ test("PR 크기는 경로 판정 job 이 재고, 라벨이 달라질 때만 PR �
   const label = jobs.get("size-label") ?? assert.fail("size-label job 이 없다");
   assert.doesNotMatch(label, /checkout|secrets\.|^ {8}run:/m);
   assert.match(label, /pull-requests: write\n {6}issues: write\n/);
+  // 라벨 API 가 한 번 실패해도 CI 실행의 결론은 실패가 되지 않는다.
+  assert.match(label, /^ {8}continue-on-error: true$/m);
   const condition = /^ {4}if: >-\n {6}\$\{\{ ([\s\S]+?) \}\}\n/m.exec(
     label,
   )![1];

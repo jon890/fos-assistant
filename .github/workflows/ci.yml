@@ -160,6 +160,8 @@ jobs:
       issues: write
     steps:
       - uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        # 라벨 API 가 한 번 실패해 CI 전체가 실패가 되면 버전 봇의 PR 을 머지하는 version-automerge 가 그 PR 을 건너뛴다.
+        continue-on-error: true
         env:
           LARGE: ${{ needs.changes.outputs.pr-large }}
         with:

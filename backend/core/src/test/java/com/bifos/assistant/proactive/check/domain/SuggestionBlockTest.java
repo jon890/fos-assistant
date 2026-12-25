@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.bifos.assistant.proactive.check.domain.type.CheckInvalidReason;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -73,6 +74,23 @@ class SuggestionBlockTest {
         assertThat(read.cards()).extracting(SuggestionBlock.Card::title).containsExactly("첫 카드");
         assertThat(read.dropped()).containsEntry("TITLE", 1).containsEntry("STEPS", 2).containsEntry("BASIS", 2)
             .containsEntry("DUPLICATE_BASIS", 1).containsEntry("NOT_OBJECT", 1);
+    }
+
+
+    @Test
+    @DisplayName("버린 까닭은 분류의 이름과 수를 이름 차례로 이은 로그 한 줄이 된다")
+    void describesDroppedReasons() {
+        String cards = String.join(",",
+            card("가".repeat(41), "life", "knowledge:a"),
+            card("근거가 없는 일", "life", ""),
+            card("첫 카드", "life", "knowledge:same"),
+            card("같은 근거 카드", "life", "knowledge:same"),
+            card("목표가 긴 일", "life", "knowledge:g").replace("메일로 온 안내를 보고 서류를 정리해 줘", "가".repeat(301)),
+            "1", "2");
+
+        Map<String, Integer> dropped = SuggestionBlock.read(answer(cards), CATEGORIES).dropped();
+
+        assertThat(SuggestionBlock.describe(new TreeMap<>(dropped))).isEqualTo("BASIS=1,DUPLICATE_BASIS=1,GOAL=1,NOT_OBJECT=2,TITLE=1");
     }
 
 
