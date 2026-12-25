@@ -203,7 +203,7 @@ public class AgentRunner {
             target.runtimeTarget(),
             // 질문마다 바뀌는 관련 기억은 지침이 아니라 작업 글 앞에 붙인다. 대화의 turn 과 같은 자리이고 작업 글 앞에 표지를 둔다
             context.turnMemory() == null ? input.text() : context.inputWithTurnMemory(TASK_LABEL + input.text()),
-            turnInstructions(context.instructions(), instructionAddition, scope),
+            turnInstructions(context.instructions(), instructionAddition),
             runSession.runtimeSessionId(),
             choice.provider(),
             choice.model(),
@@ -370,10 +370,9 @@ public class AgentRunner {
     }
 
 
-    /** turn 전용 지시다. 지문을 뜬 뒤에 붙인다. 대화 실행이면 끝에 오늘 날짜 줄을 더한다. */
-    private String turnInstructions(String instructions, String addition, InstructionScope scope) {
-        String appended = appendInstruction(instructions, addition);
-        return scope.conversation() ? turnDate.appendTo(appended) : appended;
+    /** turn 전용 지시다. 지문을 뜬 뒤에 붙인다. 끝에 오늘 날짜 줄을 더한다. */
+    private String turnInstructions(String instructions, String addition) {
+        return turnDate.appendTo(appendInstruction(instructions, addition));
     }
 
 
