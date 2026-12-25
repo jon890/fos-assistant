@@ -1,6 +1,7 @@
 package com.bifos.assistant.mcp.application;
 
 import com.bifos.assistant.followup.domain.ProposalText;
+import com.bifos.assistant.mcp.tool.report.application.McpReportTool;
 import com.bifos.assistant.mcp.browser.application.McpBrowserSimpleAuthRequestTool;
 import com.bifos.assistant.mcp.tool.file.application.McpFileSpaceRead;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;

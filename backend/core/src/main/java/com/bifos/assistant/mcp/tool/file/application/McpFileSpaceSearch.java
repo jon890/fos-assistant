@@ -1,6 +1,13 @@
 package com.bifos.assistant.mcp.tool.file.application;
 
-import com.bifos.assistant.mcp.application.dto.McpToolDeclaration;
+import com.bifos.assistant.chat.artifact.application.dto.VaultListKind;
+import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
+import com.bifos.assistant.mcp.registry.domain.McpTool;
+import com.bifos.assistant.mcp.registry.domain.McpToolBean;
+import com.bifos.assistant.mcp.registry.application.dto.RetryFailure;
+import com.bifos.assistant.mcp.tool.file.application.dto.FileSpaceFailure;
+import com.bifos.assistant.mcp.tool.file.application.dto.FileSpaceFound;
+import com.bifos.assistant.mcp.tool.file.application.dto.FileSpaceSearchArguments;
 import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.shared.util.RunRetryBudget;
 import com.bifos.assistant.agent.application.AgentService;
@@ -9,26 +16,17 @@ import com.bifos.assistant.chat.artifact.application.dto.ArtifactVaultEntry;
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactVaultItem;
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactVaultPage;
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactVaultQuery;
-import com.bifos.assistant.mcp.application.McpToolService;
-import com.bifos.assistant.mcp.tool.file.application.dto.FileSpaceSearchQuery;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
-import com.bifos.assistant.shared.util.ExternalData;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
-import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
-import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.stereotype.Service;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 에이전트가 요청자의 「내 파일」 을 찾아 링크를 받는 MCP 도구다(스펙 workspace REQ19, REQ20, 설계의 「{@code file_space_search} 도구(PR3a)」).
@@ -37,8 +35,8 @@ import tools.jackson.databind.json.JsonMapper;
  * 에이전트에서만 찾는다. 찾은 제목이 그 에이전트의 작업 폴더로 옮겨질 수 있어서다(스펙 DECISION22). 제목과 설명이 웹에서 읽은 글일 수 있어
  * 결과를 바깥 글로 감싼다.
  */
-@Service
 @Slf4j
+@McpToolBean
 @RequiredArgsConstructor
 public class McpFileSpaceSearch {
     private final RunRetryBudget retries = new RunRetryBudget();
@@ -52,47 +50,41 @@ public class McpFileSpaceSearch {
     static final String UNAVAILABLE = "파일 공간을 지금 찾지 못했다. 찾았다고 말하지 않는다.";
     static final String EMPTY = "찾은 파일이 없다. 사용자에게 없다고 답하고 파일이나 링크를 지어내지 않는다.";
     static final String FOUND = "찾은 파일이다. 사용자에게 알릴 파일은 link 를 마크다운 링크로 붙인다. 파일 내용은 주지 않는다. 내용은 file_space_read 에 link 를 넘겨 읽는다.";
-    private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final ArtifactVaultFinder finder;
     private final AgentService agents;
     private final ServiceTimeProperties serviceTime;
 
 
-    public Map<String, Object> search(McpCaller caller, FileSpaceSearchQuery criteria) {
+    @McpTool(name = NAME, order = 250, lead = "Search the user file space (my files) by words, kind, or date.", rules = McpToolRule.RETRYABLE)
+    public McpToolResult search(McpCaller caller, FileSpaceSearchArguments arguments) {
         Long userId = caller.user().id();
         if (!allowed(agents, caller)) {
             log.info("file space search refused userId={} executionId={}", userId, caller.executionId());
-            return McpToolService.jsonFailure(
-                Map.of("status", "NOT_ALLOWED", "message", NOT_ALLOWED),
-                ToolFailureText.alternative(NOT_ALLOWED, "사용자에게 혼자 쓰는 에이전트에서 찾거나 「내 파일」 화면(/files)에서 찾으라고 안내한다"));
+            return failed(FileSpaceFailure.Status.NOT_ALLOWED, NOT_ALLOWED, "사용자에게 혼자 쓰는 에이전트에서 찾거나 「내 파일」 화면(/files)에서 찾으라고 안내한다");
         }
         try {
             ZoneId zone = serviceTime.zone();
-            Instant since = criteria.from() == null ? null : criteria.from().atStartOfDay(zone).toInstant();
-            Instant until = criteria.to() == null ? null : criteria.to().plusDays(1).atStartOfDay(zone).toInstant();
-            ArtifactVaultPage page = finder.page(
-                userId, new ArtifactVaultQuery(criteria.kind(), criteria.query(), null, null, LIMIT, since, until));
-            List<Map<String, Object>> files = new ArrayList<>();
-            for (ArtifactVaultEntry entry : page.items()) {
-                files.add(file(entry, zone));
-            }
-            Map<String, Object> body = new LinkedHashMap<>();
-            body.put("files", files);
-            body.put("more", page.nextCursor() != null);
-            body.put("message", files.isEmpty() ? EMPTY : FOUND);
-            return McpToolService.success(ExternalData.wrap(JSON.writeValueAsString(body)));
+            Instant since = arguments.from() == null ? null : arguments.from().atStartOfDay(zone).toInstant();
+            Instant until = arguments.to() == null ? null : arguments.to().plusDays(1).atStartOfDay(zone).toInstant();
+            VaultListKind kind = arguments.kind() == null ? null : arguments.kind().listKind();
+            ArtifactVaultPage page = finder.page(userId, new ArtifactVaultQuery(kind, arguments.query(), null, null, LIMIT, since, until));
+            List<FileSpaceFound.Item> files = page.items().stream().map(entry -> item(entry, zone)).toList();
+            return McpToolResult.external(new FileSpaceFound(files, page.nextCursor() != null, files.isEmpty() ? EMPTY : FOUND));
         } catch (RuntimeException ex) {
             log.warn(
                 "file space search failed userId={} executionId={} exceptionClass={}", userId, caller.executionId(),
                 ex.getClass().getSimpleName());
-            if (McpToolService.temporaryFailure(ex)) {
-                return McpToolService.retryServerFailure(retries, caller, NAME, "UNAVAILABLE");
+            if (RetryFailure.temporary(ex)) {
+                return RetryFailure.server(retries, caller, NAME, RetryFailure.Status.FILE_UNAVAILABLE);
             }
-            return McpToolService.jsonFailure(
-                Map.of("status", "UNAVAILABLE", "message", UNAVAILABLE),
-                ToolFailureText.alternative(UNAVAILABLE, "잠시 뒤 다시 찾아 달라고 사용자에게 알린다"));
+            return failed(FileSpaceFailure.Status.UNAVAILABLE, UNAVAILABLE, "잠시 뒤 다시 찾아 달라고 사용자에게 알린다");
         }
+    }
+
+
+    private static McpToolResult failed(FileSpaceFailure.Status status, String message, String next) {
+        return McpToolResult.failed(new FileSpaceFailure(status, message), ToolFailureText.alternative(message, next));
     }
 
 
@@ -109,16 +101,11 @@ public class McpFileSpaceSearch {
     }
 
 
-    private static Map<String, Object> file(ArtifactVaultEntry entry, ZoneId zone) {
+    private static FileSpaceFound.Item item(ArtifactVaultEntry entry, ZoneId zone) {
         ArtifactVaultItem item = entry.item();
-        Map<String, Object> file = new LinkedHashMap<>();
-        file.put("title", displayTitle(item.path(), item.title()));
-        file.put("description", item.description());
-        file.put("kind", item.kind() == null ? "other" : item.kind().toLowerCase(Locale.ROOT));
-        file.put("savedOn", LocalDate.ofInstant(item.vaultedAt(), zone).toString());
-        file.put("conversation", entry.conversationTitle());
-        file.put("link", LINK_PREFIX + item.id());
-        return file;
+        return new FileSpaceFound.Item(displayTitle(item.path(), item.title()), item.description(),
+            item.kind() == null ? FileSpaceFound.Kind.OTHER : FileSpaceFound.Kind.valueOf(item.kind()),
+            LocalDate.ofInstant(item.vaultedAt(), zone), entry.conversationTitle(), LINK_PREFIX + item.id());
     }
 
 
@@ -140,23 +127,5 @@ public class McpFileSpaceSearch {
             return name.substring(0, dot);
         }
         return name;
-    }
-
-
-    public static McpToolDeclaration declaration() {
-        Map<String, Object> properties = new LinkedHashMap<>();
-        properties.put("query", Map.of("type", "string", "minLength", 1, "maxLength", 100));
-        properties.put("kind", Map.of("type", "string", "enum", List.of("image", "document", "table")));
-        properties.put("from", Map.of("type", "string"));
-        properties.put("to", Map.of("type", "string"));
-        return new McpToolDeclaration(
-            NAME, "Search the user file space (my files) by words, kind, or date.",
-            "사용자의 파일 공간(내 파일)에서 파일을 찾는다. 사용자가 파일 공간에서 무엇을 찾아 달라고 하면 부른다. query 는 제목, 설명, 파일 이름, "
-                + "나온 대화 제목에 든 낱말이고 kind 는 image(그림), document(문서), table(표)이다. from, to(YYYY-MM-DD)는 넣은 날의 범위이고 양 끝을 포함한다. "
-                + "넣은 차례의 최신순으로 20개까지 title, description, kind, savedOn, conversation(나온 대화 제목), link 를 주고 더 있으면 more 가 참이다. "
-                + "more 면 낱말이나 기간으로 좁혀 다시 부른다. 파일 내용은 주지 않는다. 내용은 file_space_read 에 link 를 넘겨 읽는다. 찾은 파일은 link 를 마크다운 링크로 답에 붙인다. "
-                + "결과가 비면 없다고 답하고 지어내지 않는다. 사용자 혼자 쓰는 에이전트에서만 쓸 수 있다. isError 면 찾지 못한 것이다. 찾았다고 말하지 않는다.",
-            Map.of("type", "object", "additionalProperties", false, "properties", properties),
-            McpToolRule.RETRYABLE);
     }
 }

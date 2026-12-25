@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.connection.application;
 
+import com.bifos.assistant.connector.connection.application.dto.ConnectorErrors;
 import com.bifos.assistant.crypto.domain.SecretPrefix;
 import com.bifos.assistant.connector.connection.domain.ConnectionAuth;
 import com.bifos.assistant.connector.connection.domain.ConnectionFields;

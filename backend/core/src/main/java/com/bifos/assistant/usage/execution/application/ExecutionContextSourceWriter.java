@@ -21,7 +21,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 한다. 부르는 쪽에 트랜잭션이 있어도 여기서 난 저장 오류가 그 트랜잭션을 롤백 전용으로 만들지 않아, 실행 줄은 그대로 남는다.
  * 로그에는 제목과 본문 없이 실행 번호와 개수만 낸다.
  *
- * <p>{@link ExecutionRecorder} 가 사용자 잠금 밖에서 실행 줄을 만든 직후에 부른다. 잠금 안의 일이 늘면 같은 사용자의 다른
+ * <p>{@link ExecutionStarter} 가 사용자 잠금 밖에서 실행 줄을 만든 직후에 부른다. 잠금 안의 일이 늘면 같은 사용자의 다른
  * turn 이 기다린다. 실행 도중에는 {@code memory_read} 처리가 {@link #append} 로 그 실행의 마지막 줄 뒤에 덧붙인다.
  */
 @Component
