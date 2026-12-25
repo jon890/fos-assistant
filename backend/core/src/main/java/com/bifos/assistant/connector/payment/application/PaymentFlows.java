@@ -156,6 +156,7 @@ public class PaymentFlows implements PaymentFlowHooks {
     private final SubtaskExecutionRepository subtaskExecutions;
     private final ConversationNotices notices;
     private final PaymentJudgeExecutor executor;
+    private final PaymentJudgeSeats judgeSeats;
     private final PurchaseSubmissionRetries retries;
     private final PaymentHandoffProperties properties;
     private final ServiceTimeProperties serviceTime;
@@ -511,7 +512,22 @@ public class PaymentFlows implements PaymentFlowHooks {
     }
 
 
+    /** 카드를 닫기 전부터 결과를 확인할 실행을 보낼 때까지 그 일의 브라우저 차례 자리를 지킨다. 화면 판단을 맡겼으면 판단이 끝날 때 놓는다. */
     private FinishResult finishAdmitted(ConnectorAction handoff, Answer answer) {
+        Optional<PaymentJudgeSeats.Seat> held = judgeSeats.hold(handoff.userId(), handoff.originExecutionId());
+        boolean[] judging = new boolean[1];
+        try {
+            return finishHeld(handoff, answer, held, judging);
+        } finally {
+            if (!judging[0]) {
+                held.ifPresent(judgeSeats::release);
+            }
+        }
+    }
+
+
+    /** @param judging 자리를 화면 판단에 맡겼으면 첫 칸을 참으로 바꾼다. 그 자리는 판단이 끝날 때 놓는다 */
+    private FinishResult finishHeld(ConnectorAction handoff, Answer answer, Optional<PaymentJudgeSeats.Seat> held, boolean[] judging) {
         Runnable[] after = new Runnable[1];
         FinishResult result = limiter.underUserLock(handoff.userId(), () -> new TransactionTemplate(transactionManager).execute(status -> {
             users.findByIdForUpdate(handoff.userId()).orElseThrow();
@@ -546,13 +562,18 @@ public class PaymentFlows implements PaymentFlowHooks {
             }
             if (flow.phase() == PaymentPhase.HANDED) {
                 seal(first, flow.checking(PaymentEntry.FINISH), now);
-                after[0] = () -> executor.submit(() -> judgeSafely(handoff.paymentRootId(), handoff.id()));
+                after[0] = () -> {
+                    judging[0] = true;
+                    judgeSeats.submit(handoff.paymentRootId(), held, () -> judgeSafely(handoff.paymentRootId(), handoff.id()));
+                };
                 return FinishResult.CHECKING;
             }
             PaymentFlow switched = flow.finishedWhileChecking();
             if (switched != flow) {
                 seal(first, switched, now);
             }
+            // 카드를 열 때 시작한 판단이 아직 돌면 그 판단이 이 마침을 처리한다. 그때까지 자리를 지킨다
+            after[0] = () -> judging[0] = held.filter(seat -> judgeSeats.join(handoff.paymentRootId(), seat)).isPresent();
             return FinishResult.CHECKING;
         }));
         if (after[0] != null) {
@@ -661,7 +682,7 @@ public class PaymentFlows implements PaymentFlowHooks {
                 return false;
             });
             if (Boolean.TRUE.equals(judge)) {
-                executor.submit(() -> judgeSafely(handoff.paymentRootId(), handoff.id()));
+                judgeSeats.submit(handoff.paymentRootId(), Optional.empty(), () -> judgeSafely(handoff.paymentRootId(), handoff.id()));
             }
         } finally {
             admitted.ifPresent(Admission::close);
