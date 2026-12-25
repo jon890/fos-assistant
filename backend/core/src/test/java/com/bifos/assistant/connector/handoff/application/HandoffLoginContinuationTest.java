@@ -1,13 +1,10 @@
 package com.bifos.assistant.connector.handoff.application;
 
-import com.bifos.assistant.orchestration.plan.application.WorkPlanStarts;
-import com.bifos.assistant.orchestration.plan.application.dto.LoginStart;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.clearInvocations;
@@ -69,11 +66,9 @@ class HandoffLoginContinuationTest {
     private final TurnHandle handle = mock(TurnHandle.class);
     private final DeployIntake intake = mock(DeployIntake.class);
     private final HandoffLoginTurns loginTurns = mock(HandoffLoginTurns.class);
-    private final WorkPlanStarts plans = mock(WorkPlanStarts.class);
     private final AtomicInteger admissions = new AtomicInteger();
     private final HandoffLoginContinuation continuation = new HandoffLoginContinuation(
-        access, agents, turns, chat, events, notices, tasks, intake, loginTurns,
-        plans);
+        access, agents, turns, chat, events, notices, tasks, intake, loginTurns);
 
 
     @BeforeEach
@@ -123,33 +118,6 @@ class HandoffLoginContinuationTest {
 
 
     @Test
-    @DisplayName("계획의 로그인 뒤 같은 일을 시작하도록 안내하고 이어 간 실행을 붙인 뒤 시작 전 상태를 정리한다")
-    void reconnectsPlanWhenLoginCardResumes() {
-        LoginStart plan = new LoginStart(19L, 7L, Instant.EPOCH);
-        ChatEvent complete = ChatEvent.done(null, 30L, 42L);
-        when(loginTurns.planForCard(OWNER.id(), CONVERSATION_ID, ORIGIN_ID)).thenReturn(Optional.of(plan));
-        when(close.getAsBoolean()).thenReturn(true);
-        doAnswer(call -> {
-            assertThat(call.<String>getArgument(3)).contains("work_id=19", "agent_plan_start");
-            Consumer<ChatEvent> relay = call.getArgument(5);
-            relay.accept(ChatEvent.started(null, 42L, null));
-            relay.accept(complete);
-            return null;
-        }).when(chat).runContinuation(eq(OWNER), eq(CONVERSATION_ID), eq(handle), anyString(), eq(ORIGIN_ID), any());
-
-        assertThat(continuation.resume(login(HandoffNeed.LOGIN))).isEqualTo(HandoffCloseResult.RESUMED);
-        ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
-        verify(tasks).start(anyString(), task.capture());
-        task.getValue().run();
-
-        var order = inOrder(plans, loginTurns, events);
-        order.verify(plans).loginExecution(OWNER.id(), plan, 42L);
-        order.verify(loginTurns).finishPlan(OWNER.id(), plan, 42L);
-        order.verify(events).publish(CONVERSATION_ID, complete);
-    }
-
-
-    @Test
     @DisplayName("연결 카드는 연결을 마쳤다는 글로 이어 간다")
     void resumesConnectionWithConnectionText() {
         when(close.getAsBoolean()).thenReturn(true);
@@ -195,7 +163,7 @@ class HandoffLoginContinuationTest {
                 throw new ApiException(ErrorCode.HERMES_RUN_FAILED, "failed");
             }).when(chat).runContinuation(eq(OWNER), eq(CONVERSATION_ID), eq(handle), anyString(), eq(ORIGIN_ID), any());
 
-            continuation.resume(new LoginContinuationRequest(OWNER, CONVERSATION_ID, ORIGIN_ID, "다시 연 글", close, null, notStarted));
+            continuation.resume(new LoginContinuationRequest(OWNER, CONVERSATION_ID, ORIGIN_ID, "다시 연 글", close, notStarted));
             ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
             verify(tasks).start(anyString(), task.capture());
             task.getValue().run();

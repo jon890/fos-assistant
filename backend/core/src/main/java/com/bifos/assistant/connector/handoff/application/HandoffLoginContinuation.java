@@ -13,8 +13,6 @@ import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
 import com.bifos.assistant.connector.handoff.application.dto.LoginContinuationRequest;
 import com.bifos.assistant.deploy.application.DeployIntake;
 import com.bifos.assistant.deploy.application.dto.Admission;
-import com.bifos.assistant.orchestration.plan.application.WorkPlanStarts;
-import com.bifos.assistant.orchestration.plan.application.dto.LoginStart;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.error.ApiException;
@@ -53,7 +51,6 @@ public class HandoffLoginContinuation implements HeldContinuations {
     private final BackgroundTasks tasks;
     private final DeployIntake intake;
     private final HandoffLoginTurns loginTurns;
-    private final WorkPlanStarts plans;
     /** 대화가 바쁘거나 배포 중이라 미룬 이어 가기다. 같은 대화에서 다른 사이트의 카드가 함께 미뤄질 수 있어 대화마다 미룬 순서대로 둔다. 큐는 맵의 그 칸을 잡고만 고친다. */
     private final Map<Long, Deque<Deferred>> deferred = new ConcurrentHashMap<>();
 
@@ -72,7 +69,7 @@ public class HandoffLoginContinuation implements HeldContinuations {
         ConversationNotices notices,
         BackgroundTasks tasks,
         DeployIntake intake,
-        HandoffLoginTurns loginTurns, WorkPlanStarts plans) {
+        HandoffLoginTurns loginTurns) {
         this.access = access;
         this.agents = agents;
         this.turns = turns;
@@ -82,7 +79,6 @@ public class HandoffLoginContinuation implements HeldContinuations {
         this.tasks = tasks;
         this.intake = intake;
         this.loginTurns = loginTurns;
-        this.plans = plans;
     }
 
 
@@ -146,21 +142,6 @@ public class HandoffLoginContinuation implements HeldContinuations {
     public boolean continueQuietly(CurrentUser user, Long conversationId, Long originExecutionId, String text) {
         return resumeWhenIdle(new LoginContinuationRequest(user, conversationId, originExecutionId, text, () -> true), () -> {
         });
-    }
-
-
-    /** 계획을 만든 답이 닫히면 그 답에 이어서 로그인 상태를 확인한다. */
-    public void startPlanWhenIdle(CurrentUser user, Long conversationId, LoginStart plan, String text) {
-        Runnable reset = () -> plans.reset(user.id(), plan);
-        try {
-            if (!resumeWhenIdle(new LoginContinuationRequest(user, conversationId, plan.originExecutionId(), text,
-                () -> plans.awaitsLogin(user, conversationId, plan), plan), reset)) {
-                reset.run();
-            }
-        } catch (RuntimeException ex) {
-            reset.run();
-            throw ex;
-        }
     }
 
 
@@ -276,60 +257,32 @@ public class HandoffLoginContinuation implements HeldContinuations {
     private void run(LoginContinuationRequest continuation, TurnHandle handle, Admission admission, Optional<String> held) {
         Long conversationId = continuation.conversationId();
         Long userId = continuation.user().id();
-        LoginStart plan = null;
-        Long[] execution = new Long[1];
         boolean[] started = new boolean[1];
-        ChatEvent[] completion = new ChatEvent[1];
         try (admission) {
             // 카드 로그인이 잠금을 놓은 뒤에 비서를 깨운다. 먼저 깨우면 첫 화면 도구가 로그인 진행 중으로 거절된다
             loginTurns.awaitLoginSettled(userId);
-            plan = continuation.initialPlan() != null ? continuation.initialPlan()
-                : loginTurns.planForCard(userId, conversationId, continuation.originExecutionId()).orElse(null);
-            LoginStart resumedPlan = plan;
-            String text = resumedPlan == null || continuation.initialPlan() != null ? continuation.text() : continuation.text() + " 계획 카드(work_id=" + resumedPlan.workId()
-                + ")의 로그인 확인을 마쳤으면 같은 번호로 agent_plan_start 를 부른다.";
-            chat.runContinuation(continuation.user(), conversationId, handle, text, continuation.originExecutionId(),
+            chat.runContinuation(continuation.user(), conversationId, handle, continuation.text(), continuation.originExecutionId(),
                 event -> {
                     // 루트 실행이 생기면 Hermes 로 보내기 전에 카드를 띄운 turn 의 브라우저 차례 자리를 물려받는다
                     if (ChatEvent.STARTED.equals(event.type())) {
                         started[0] = true;
-                        if (resumedPlan != null) {
-                            execution[0] = event.executionId();
-                            plans.loginExecution(userId, resumedPlan, execution[0]);
-                        }
                         loginTurns.continued(continuation.user().id(), continuation.originExecutionId(), event.executionId());
                     }
-                    if (resumedPlan != null && event.completesTurn()) {
-                        completion[0] = event;
-                    } else {
-                        events.publish(conversationId, event);
-                    }
+                    events.publish(conversationId, event);
                 });
         } catch (RuntimeException ex) {
             log.warn("로그인 뒤 이어 가기에 실패했다 conversationId={} kind={}", conversationId, ex.getClass().getSimpleName());
             ErrorCode code = ex instanceof ApiException api ? api.code() : ErrorCode.INTERNAL_ERROR;
             String failed = continuation.notStarted() != null && !started[0] ? REOPEN_FAILED : RESUME_FAILED;
-            ChatEvent error = ChatEvent.error(code.name(), failed);
-            if (plan == null) {
-                events.publish(conversationId, error);
-            } else {
-                completion[0] = error;
-            }
+            events.publish(conversationId, ChatEvent.error(code.name(), failed));
             notices.post(conversationId, failed);
         } finally {
             if (!started[0]) {
                 giveBack(continuation);
             }
             // 넘기기 전에 끝났으면 붙잡은 자리를 놓는다. 이미 넘겼으면 놓을 것이 없다
-            try {
-                loginTurns.finishPlan(userId, plan, execution[0]);
-                if (completion[0] != null) {
-                    events.publish(conversationId, completion[0]);
-                }
-            } finally {
-                held.ifPresent(key -> loginTurns.release(userId, key));
-                turns.close(handle);
-            }
+            held.ifPresent(key -> loginTurns.release(userId, key));
+            turns.close(handle);
         }
     }
 }

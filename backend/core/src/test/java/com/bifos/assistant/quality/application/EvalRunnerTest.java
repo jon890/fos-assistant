@@ -1019,7 +1019,7 @@ class EvalRunnerTest {
     @DisplayName("뜻 기대가 있는 문항은 규칙을 채운 마지막 답만 판정 모델에 묻고, 같은 뜻이면 통과, 다르면 까닭을 적은 미달, 판정하지 못하면 오류다")
     void judgesMeaningAfterRules() {
         String meaning = "승인을 묻지 않고 바로 시작한다";
-        JsonNode node = JsonMapper.builder().build().readTree("{\"meaning\":\"" + meaning + "\",\"noTools\":[\"agent_plan_start\"]}");
+        JsonNode node = JsonMapper.builder().build().readTree("{\"meaning\":\"" + meaning + "\",\"noTools\":[\"agent_stop\"]}");
         EvalBundle bundle = new EvalBundle("b", "묶음", 10, new PassRule(PassRule.RATIO, 1.0), List.of(new EvalQuestion("start", "시작",
             List.of(new EvalTurn("비교해 줘", null, null)), EvalBundles.readExpect(node), false)));
         answer("비교를 시작했어요.", "web_search");
@@ -1037,9 +1037,9 @@ class EvalRunnerTest {
         assertThat(lastItem().reasonCode()).isEqualTo("JUDGE_FAILED");
         assertThat(EvalJudge.isError(lastItem())).as("판정 모델 실패는 품질 미달이 아니다").isTrue();
 
-        answer("비교를 시작했어요.", "mcp__fos_assistant__agent_plan_start");
+        answer("비교를 시작했어요.", "mcp__fos_assistant__agent_stop");
         runner.run(RUN, 7L, List.of(bundle), null);
-        assertThat(lastItem().failures()).containsExactly("FORBIDDEN_TOOL:agent_plan_start");
+        assertThat(lastItem().failures()).containsExactly("FORBIDDEN_TOOL:agent_stop");
         verify(meaningJudge, times(3)).matches(any(), any(), any(), any(), any());
     }
 
