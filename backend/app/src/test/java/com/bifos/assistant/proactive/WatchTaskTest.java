@@ -753,6 +753,25 @@ class WatchTaskTest extends ProactiveTestSupport {
 
 
     @Test
+    @DisplayName("지켜보기 하나를 읽으면 지시문과 저장한 부탁을 함께 주고, 지워진 부탁은 글 대신 지워진 표시를 준다")
+    void readsWatchWithInstructionAndRequest() throws Exception {
+        Long first = watch(TITLE, HOURLY).requestMessageIds().getFirst();
+        Long second = say("세 자리로 바꿔 줘");
+        edit(TITLE, changed("세 자리를 본다", List.of("세 자리로"), List.of()));
+
+        Map<String, Object> read = (Map<String, Object>)requests.read(user, TITLE).body().get("task");
+        assertThat(read).containsEntry("watch", true)
+            .containsEntry("request", List.of(Map.of("id", first, "text", ASK), Map.of("id", second, "text", "세 자리로 바꿔 줘")));
+        assertThat((String)read.get("instruction")).contains("<external-data>\n세 자리를 본다\n</external-data>");
+
+        messages.deleteById(first);
+        read = (Map<String, Object>)requests.read(user, TITLE).body().get("task");
+        assertThat(read).containsEntry("request", List.of(Map.of("id", first, "deleted", true), Map.of("id", second, "text", "세 자리로 바꿔 줘")));
+        assertThat((String)read.get("instruction")).contains("세 자리를 본다");
+    }
+
+
+    @Test
     @DisplayName("저장한 부탁이 하나라도 지워지면 이어서 하지 않고, 이미 넣은 글에는 다시 말해 달라는 지시만 준다. 목록은 원문과 지워진 표시를 준다")
     void refusesResumeWithoutRequest() throws Exception {
         Task task = watch(TITLE, HOURLY);

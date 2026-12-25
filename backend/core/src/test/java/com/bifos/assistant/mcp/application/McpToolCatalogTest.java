@@ -22,6 +22,7 @@ import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
 import com.bifos.assistant.mcp.conversation.application.McpConversationTools;
 import com.bifos.assistant.mcp.worktree.application.McpWorkTreeTools;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
+import com.bifos.assistant.runtime.domain.WithheldToolContent;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.time.Duration;
@@ -80,6 +81,24 @@ class McpToolCatalogTest {
 
 
     private static final McpBrowserTabDefinitions RESOURCES = new McpBrowserTabDefinitions();
+
+
+    @Test
+    @DisplayName("예약 작업을 읽는 도구의 이름이 본문을 가릴 도구 목록과 같다")
+    void withholdsTaskReadTool() {
+        assertThat(WithheldToolContent.TASK_READ_TOOLS).containsExactly(McpTaskTools.LIST);
+        assertThat(WithheldToolContent.withholdsErrorText("mcp__fos_assistant__" + McpTaskTools.LIST)).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("감싼 지시문을 주고받는 두 도구의 설명은 감싼 표시와 안내문을 빼고 안쪽 글만 옮기라고 한다")
+    void tellsToMoveOnlyInnerInstruction() {
+        var definitions = new McpTaskTools(mock(TaskRequests.class), null, new ServiceTimeProperties("Asia/Seoul")).definitions();
+        assertThat(definitions).filteredOn(tool -> List.of(McpTaskTools.LIST, McpTaskTools.UPDATE).contains(tool.get("name")))
+            .hasSize(2)
+            .allSatisfy(tool -> assertThat((String)tool.get("description")).contains("표시와 안내문은 빼고 안쪽 글만"));
+    }
 
 
     @Test
