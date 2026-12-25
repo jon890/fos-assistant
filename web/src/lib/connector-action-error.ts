@@ -20,6 +20,9 @@ export const CONNECTOR_ACTION_ERROR_MESSAGES: Record<string, string> = {
   // 「로그인을 마쳤어요」 를 눌렀지만 카드가 보던 화면이 아직 로그인 전이다. 카드는 그대로 남는다(in-chat-login design 「마침 단추의 화면 확인」).
   BROWSER_LOGIN_NOT_DONE:
     "아직 로그인이 안 됐어요. 카드의 안내대로 남은 단계를 마친 뒤 다시 눌러 주세요.",
+  // 화면을 새로 판단했지만 로그인됐는지 알 수 없다. 카드에 「이대로 이어서 할게요」 가 생긴다.
+  BROWSER_LOGIN_UNCONFIRMED:
+    "로그인됐는지 확인하지 못했어요. 화면을 열어 확인하거나, 로그인을 마쳤다면 그대로 이어서 할 수 있어요.",
   PRODUCT_OFFER_NOT_FOUND: "카드를 찾지 못했어요.",
   PRODUCT_OFFER_NOT_OPEN: "이미 고르거나 끝난 카드예요.",
   PRODUCT_OFFER_INVALID_CHOICE:

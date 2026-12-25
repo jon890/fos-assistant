@@ -2,10 +2,12 @@ package com.bifos.assistant.browser.login.application;
 
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.login.domain.type.JudgeStatus;
+import com.bifos.assistant.browser.login.domain.type.LoginProof;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -24,58 +26,143 @@ public class CardLoginFinish {
 
 
     /**
-     * 사람이 사람 할 일 카드에서 「다 했어요」 를 눌렀다. 카드가 보던 화면을 다시 판단해 끝일 때만 지나가고, 아니면 카드와 로그인 탭을 그대로 둔 채
-     * {@code BROWSER_LOGIN_NOT_DONE} 이다(docs/features/browser/in-chat-login/flow.md 의 「로그인 고리」). 끝이면 받은 값의 저장을 확정하고 기억한 작업
+     * 사람이 「로그인을 마쳤어요」 를 눌렀다. 카드가 보던 화면을 새로 판단해 끝일 때만 지나가고, 아니면 카드와 로그인 탭을 그대로 둔 채 거절한다. 판단이 휴대폰 승인이나
+     * 값 칸을 보았으면 {@code BROWSER_LOGIN_NOT_DONE}, 로그인됐는지 모르면 {@code BROWSER_LOGIN_UNCONFIRMED} 다. 뒤의 것이면 사람이 그대로 이어서 하기를 고를
+     * 수 있다({@link #continueUnconfirmed}, docs/features/browser/in-chat-login/flow.md 의 「로그인 고리」). 끝이면 받은 값의 저장을 확정하고 기억한 작업
      * 주소로 돌아간다. 작업 탭을 다시 열어 판단을 뒤집지 않는다.
      *
-     * <p>카드가 보던 화면은 로그인 탭이 있으면 그 탭이고, 없으면 비서가 보던 멈춘 탭이다. 멈춘 탭에서는 판단이 아직 사람 할 일(승인 기다림)로 볼 때만 닫지
-     * 않는다. Control Plane 이 다시 떠 진행 기록이 없으면 카드를 읽을 때처럼 새로 만든다.
+     * <p>경우마다의 답은 docs/features/browser/in-chat-login/design.md 의 「마침 단추의 화면 확인」 표가 갖는다. 잠금을 얻은 뒤의 진행 기록으로만 정하므로, 앞의
+     * 카드 읽기가 바쁨으로 끝나도 답이 같다.
      *
      * @param stuckTab 넘기기가 남긴 탭. 없으면 null
      * @param origin 그 넘기기를 낸 실행. 판단을 그 실행으로 돌린다. 없으면 판단하지 않는다
+     * @param stuckGone 넘기기가 남긴 탭이 닫혔는가. 닫혔으면 확인할 화면이 없어 확인하지 못한 채 지나간다
+     * @return 지나갔을 때 로그인됐는지를 무엇으로 아는가. 값 칸을 보인 카드가 아닌데 진행 기록이나 볼 화면이 없으면 {@code UNCONFIRMED} 다
      * @throws ApiException 앞선 판단이 {@link LoginEntry#CLOSE_WAIT} 안에 끝나지 않으면 {@code BROWSER_LOGIN_BUSY}
      */
-    public void confirmApproval(BrowserKey browserKey, UUID key, String stuckTab, Long origin) {
-        if (stuckTab != null && origin != null) {
-            try {
-                // 진행 기록이 없으면 만들고, 그사이 끝난 로그인은 여기서 끝으로 바뀐다
-                logins.view(browserKey, key, stuckTab, origin);
-            } catch (ApiException ex) {
-                log.debug("card login view before finish skipped code={}", ex.code());
-            }
-        }
+    public LoginProof confirmApproval(BrowserKey browserKey, UUID key, String stuckTab, Long origin, BooleanSupplier stuckGone) {
+        LoginStep shown = stuckTab != null && origin != null ? prepare(browserKey, key, stuckTab, origin) : null;
         LoginEntry entry = logins.entry(browserKey, key).orElse(null);
-        if (entry == null || entry.finished) {
-            return;
+        if (entry == null) {
+            return withoutScreen(shown, stuckTab, stuckGone);
+        }
+        if (entry.finished) {
+            return LoginProof.CONFIRMED;
         }
         if (!entry.lockSettled(LoginEntry.CLOSE_WAIT)) {
             log.info("card login finish refused site={} reason=busy", entry.site);
             throw BrowserLogins.busy();
         }
         try {
-            if (entry.ended || entry.finished || entry.reenter || entry.unsaved) {
-                return;
+            // 앞서 이어서 하기를 골랐지만 카드가 닫히지 않았을 수 있다. 다시 확인하는 길에서는 그 표시를 쓰지 않는다
+            entry.trusted = false;
+            if (entry.finished || entry.reenter || entry.unsaved) {
+                // 값을 다시 받거나 저장 없이 마친 기록은 판단이 끝을 본 뒤에만 생긴다
+                return LoginProof.CONFIRMED;
             }
-            if (entry.provider != null && entry.provider.returned != null && entry.submits <= entry.provider.accountSubmits && entry.step != LoginStep.DONE) {
-                // 값 입력 없이 끝나는 단계일 수 있어 지금 화면을 다시 판단한다
-                if (entry.tab != null && logins.confirmApproval(entry)) {
-                    return;
+            if (entry.ended) {
+                return LoginProof.UNCONFIRMED;
+            }
+            if (entry.tab != null) {
+                if (returnedWithoutValues(entry) || entry.unconfirmed()) {
+                    requireDone(entry, logins.confirmApproval(entry).orElse(null));
+                    return LoginProof.CONFIRMED;
                 }
+                return withoutScreen(entry.step, stuckTab, stuckGone);
+            }
+            if (returnedWithoutValues(entry)) {
                 throw notDone(entry, "provider returned without site credentials");
             }
-            if (entry.tab == null) {
-                if (stuckTab != null && (entry.approvalSeen || entry.shown == null || entry.step == LoginStep.HUMAN)
-                    && judging.statusOn(entry, stuckTab).filter(JudgeStatus.HUMAN::equals).isPresent()) {
-                    throw notDone(entry, "human step");
-                }
-                return;
+            if (stuckTab == null || LoginEntry.asksValues(entry.stuckStep) || stuckGone.getAsBoolean()) {
+                return withoutScreen(entry.stuckStep, stuckTab, stuckGone);
             }
-            if (entry.pendingApproval() && !logins.confirmApproval(entry)) {
-                throw notDone(entry, "not done");
-            }
+            judging.forgetUnfinished(entry, stuckTab);
+            requireDone(entry, judging.statusOn(entry, stuckTab).orElse(null));
+            return LoginProof.CONFIRMED;
         } finally {
             entry.lock.unlock();
         }
+    }
+
+
+    /** 화면을 판단하지 않고 지나가는 카드다. 값 칸을 보였을 때만 사람의 말을 믿고, 비서가 보던 탭이 닫혔으면 그 말을 받쳐 줄 화면이 없어 믿지 않는다. */
+    private static LoginProof withoutScreen(LoginStep shown, String stuckTab, BooleanSupplier stuckGone) {
+        return LoginEntry.asksValues(shown) && (stuckTab == null || !stuckGone.getAsBoolean()) ? LoginProof.TRUSTED : LoginProof.UNCONFIRMED;
+    }
+
+
+    /**
+     * 카드를 한 번 읽어 진행 기록을 맞춘다. 기록이 없으면(Control Plane 이 다시 뜬 뒤 등) 만들고, 그사이 끝난 로그인은 끝으로 바뀐다. 읽지 못해도 이어서 기록으로
+     * 정한다.
+     *
+     * @return 카드가 보인 단계. 읽지 못했으면 null
+     */
+    private LoginStep prepare(BrowserKey browserKey, UUID key, String stuckTab, Long origin) {
+        try {
+            LoginStep shown = logins.view(browserKey, key, stuckTab, origin).step();
+            if (!LoginEntry.asksValues(shown) && logins.entry(browserKey, key).isEmpty() && logins.takeUnjudged(browserKey, key)) {
+                // "판단 전" 카드인데 앞서 본 사람 확인 화면이라 값 칸이 없다. 기록이 없으면 확인할 수 없으므로 지금처럼 판단하는 카드로 다시 읽는다
+                return logins.view(browserKey, key, stuckTab, origin).step();
+            }
+            return shown;
+        } catch (ApiException ex) {
+            log.debug("card login view before finish skipped code={}", ex.code());
+            return null;
+        }
+    }
+
+
+    /** 간편 로그인이 사이트의 값을 받지 않은 채 원래 사이트로 돌아왔는가. 값 입력 없이 끝나는 단계일 수 있어 값 칸을 보여도 지금 화면을 다시 판단한다. */
+    private static boolean returnedWithoutValues(LoginEntry entry) {
+        return entry.provider != null && entry.provider.returned != null && entry.submits <= entry.provider.accountSubmits && entry.step != LoginStep.DONE;
+    }
+
+
+    /**
+     * 판단이 로그인됐는지 확인하지 못한 카드에서 사람이 그대로 이어서 하기를 골랐다. 카드를 닫을 때 다시 판단하거나 받은 값을 저장하지 않게 표시한다. 로그인이 확인된 것은
+     * 아니므로 {@link #loggedIn} 은 거짓 그대로다.
+     *
+     * @return 그사이 로그인이 확인돼 끝났으면 참. 부르는 쪽은 확인된 마침으로 다룬다
+     * @throws ApiException 앞선 판단이 {@link LoginEntry#CLOSE_WAIT} 안에 끝나지 않으면 {@code BROWSER_LOGIN_BUSY}
+     */
+    public boolean continueUnconfirmed(BrowserKey browserKey, UUID key) {
+        LoginEntry entry = logins.entry(browserKey, key).orElse(null);
+        if (entry == null) {
+            return false;
+        }
+        if (!entry.lockSettled(LoginEntry.CLOSE_WAIT)) {
+            throw BrowserLogins.busy();
+        }
+        try {
+            if (entry.finished) {
+                return true;
+            }
+            entry.trusted = true;
+            log.info("card login continued without confirmation site={} step={}", entry.site, entry.step);
+            return false;
+        } finally {
+            entry.lock.unlock();
+        }
+    }
+
+
+    /** 새로 판단한 답이 끝이 아니면 거절한다. 판단하지 못했으면 null 이다. */
+    private static void requireDone(LoginEntry entry, JudgeStatus status) {
+        if (status == JudgeStatus.DONE) {
+            return;
+        }
+        boolean waiting = status == JudgeStatus.HUMAN && !entry.unclearHuman;
+        if (waiting || status == JudgeStatus.NEEDS_VALUES || status == JudgeStatus.WRONG_VALUES) {
+            throw notDone(entry, "login step remains");
+        }
+        throw unconfirmed(entry, status);
+    }
+
+
+    /** 로그인됐는지 알 수 없어 거절한다. 사람이 그대로 이어서 하기를 고를 수 있다. */
+    private static ApiException unconfirmed(LoginEntry entry, JudgeStatus status) {
+        log.info("card login finish refused site={} reason=unconfirmed step={} status={}", entry.site, entry.step, status);
+        return new ApiException(ErrorCode.BROWSER_LOGIN_UNCONFIRMED, "the login could not be confirmed");
     }
 
 

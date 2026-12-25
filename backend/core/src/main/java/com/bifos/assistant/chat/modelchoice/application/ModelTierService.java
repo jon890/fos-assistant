@@ -49,7 +49,7 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>범주는 실행 종류로 정한다(Claude 구독 설계 DECISION15). 사용자가 보낸 turn({@link #resolve})은 대화의 범주를 읽는다. 사람 없는
  * 실행({@link #resolveAutomatic}, {@link #ownerDetachedChoice})은 그 사용자의 기본 범주를 읽고, 기본 범주가 없거나 쓸 수 없으면 공용
  * 범주다(2026-12-20 사용자 결정). 맡긴 실행({@link #resolveDelegated})은 부모의 범주를 따르고 그 에이전트에서 쓸 수 없으면 공용 범주다.
- * 판단 실행({@link #judgeChoice})은 원래 실행의 범주와 판단 단계를 따른다. 품질 평가의 채점({@link #detachedChoice})은 공용 범주다.
+ * 판단 실행({@link #judgeChoice})은 원래 실행의 범주와 판단 단계를 따른다. 품질 평가의 채점({@link #ownerDetachedChoice})은 평가 사용자의 기본 범주다.
  *
  * <p>평가가 모델을 고정한 대화({@link EvaluationModelPins})는 실행 종류와 상관없이 그 모델로 돈다.
  */
@@ -309,7 +309,7 @@ public class ModelTierService {
 
 
     /**
-     * 대화 없이 사용자 한 사람의 일을 하는 실행(추천 질문)이 보낼 값이다. 그 사용자의 기본 범주를 쓸 수 있으면 그 범주이고, 아니면
+     * 대화 없이 사용자 한 사람의 일을 하는 실행(추천 질문, 품질 평가 채점)이 보낼 값이다. 그 사용자의 기본 범주를 쓸 수 있으면 그 범주이고, 아니면
      * {@link #detachedChoice} 다.
      */
     @Transactional(readOnly = true)
@@ -319,7 +319,7 @@ public class ModelTierService {
 
 
     /**
-     * 대화 없이 도는 공용 범주 실행(품질 평가 채점)이 보낼 값이다. 사용자 기본 칸, 그룹 기본 칸 차례로 정하고 둘 다 없거나 그 칸이 비었으면
+     * 대화 없이 도는 실행이 공용 범주로 돌 때 보낼 값이다. 사용자 기본 칸, 그룹 기본 칸 차례로 정하고 둘 다 없거나 그 칸이 비었으면
      * 채운 칸으로 돈다.
      *
      * <p>숨김은 판정하지 않는다. 실행 줄을 먼저 만든 뒤 {@link #requireRunnable(CurrentUser, Agent, ModelChoice)} 로
