@@ -146,7 +146,7 @@ class DeployCheckObserver {
     }
 
 
-    /** 그 실행들이 실제로 돈 모델이다. 처음 나온 순서이고 겹치지 않는다. 고정과 상관없이 도는 판단 실행은 뺀다. */
+    /** 그 실행들이 실제로 돈 모델이다. 처음 나온 순서이고 겹치지 않는다. 고정과 상관없이 도는 판단 실행({@link #judgeIds})은 뺀다. */
     List<ServedModel> servedModels(List<AgentExecution> tree) {
         List<Long> ids = tree.stream().map(AgentExecution::id).toList();
         return ids.isEmpty()
@@ -155,7 +155,7 @@ class DeployCheckObserver {
     }
 
 
-    /** 그 실행들 가운데 고정한 모델과 상관없이 판단 단계로 도는 판단 실행의 번호다. */
+    /** 그 실행들 가운데 Control Plane 이 부른 화면 판단(로그인, 결제, 주문)과 답 중 글 판단 실행의 번호다. 고정한 모델과 상관없이 판단 단계로 돈다. */
     Set<Long> judgeIds(Collection<Long> executionIds) {
         return judges.judgeIds(executionIds);
     }

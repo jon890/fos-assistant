@@ -84,7 +84,7 @@ class EvalUsageReader {
                 cost = (cost == null ? 0 : cost) + micros;
                 currency = currency == null ? execution.costCurrency() : currency;
             }
-            // 로그인 화면 판단과 답 중 글 판단은 고정 모델과 상관없이 판단 단계로 돌아 실제로 돈 모델에 넣지 않는다
+            // Control Plane 이 부른 화면 판단(로그인, 결제, 주문)과 답 중 글 판단은 고정 모델과 상관없이 판단 단계로 돌아 실제로 돈 모델에 넣지 않는다
             if (!judgeIds.contains(execution.id()) && (execution.provider() != null || execution.model() != null)) {
                 served.add(new ServedModel(execution.provider(), execution.model(), execution.reasoningEffort()));
             }

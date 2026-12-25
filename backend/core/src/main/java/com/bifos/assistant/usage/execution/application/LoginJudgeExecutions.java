@@ -37,7 +37,7 @@ public class LoginJudgeExecutions {
     }
 
 
-    /** 그 실행들 가운데 Control Plane 이 부른 판단 실행(로그인 화면 판단, 답 중 글 판단)의 번호다. */
+    /** 그 실행들 가운데 Control Plane 이 부른 화면 판단(로그인, 결제, 주문)과 답 중 글 판단 실행의 번호다. */
     public Set<Long> judgeIds(Collection<Long> executionIds) {
         return executionIds.isEmpty() ? Set.of() : Set.copyOf(judges.findJudgeIds(executionIds));
     }
