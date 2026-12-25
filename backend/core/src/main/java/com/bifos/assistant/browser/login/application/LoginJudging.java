@@ -92,7 +92,14 @@ public class LoginJudging {
 
     /** 새로 판단하지 않고 판정 식이 읽은 화면({@code form})의 칸을 그대로 보일 카드다. 옮겨 간 다른 사이트의 칸은 {@link #card} 와 같이 가린다. */
     LoginCardState formCard(LoginEntry entry, LoginForm form, LoginCardState formState) {
-        return LoginCards.movedAway(entry, form.host(), formState);
+        return unjudged(entry, form.host(), formState);
+    }
+
+
+    /** 판단하지 못한 화면의 판정 식 카드다. 값을 받으면 안 되는 계정 화면이면 칸 대신 화면 열기를 보인다. */
+    private static LoginCardState unjudged(LoginEntry entry, String host, LoginCardState formState) {
+        boolean hidden = entry.provider != null && !entry.finished && !formState.fields().isEmpty() && entry.provider.notFresh();
+        return LoginCards.movedAway(entry, host, hidden ? unknown(entry, formState) : formState);
     }
 
 
@@ -104,7 +111,7 @@ public class LoginJudging {
         Function<LoginScreenDigest, LoginCardState> judge) {
         String formHost = form == null ? null : form.host();
         if (!judgeable(entry) || entry.finished || formState.step() == LoginStep.DONE) {
-            return LoginCards.movedAway(entry, formHost, formState);
+            return unjudged(entry, formHost, formState);
         }
         if (entry.dialogOpen) {
             // 닫지 않은 확인 창이 떠 있다. 사람이 고를 답이 있어 요약을 읽지 않고 원격 화면으로 보인다
@@ -112,7 +119,7 @@ public class LoginJudging {
         }
         Optional<LoginScreenDigest> read = elements.digest(entry.browserKey, tab);
         if (read.isEmpty()) {
-            return LoginCards.movedAway(entry, formHost, formState);
+            return unjudged(entry, formHost, formState);
         }
         LoginScreenDigest digest = entry.withDialog(read.get());
         return LoginCards.movedAway(entry, digest.host(), judge.apply(digest));
@@ -538,7 +545,7 @@ public class LoginJudging {
      * 정한다. 제공자 화면이면 사용자가 전에 고른 계정의 요소 번호를 사실로 더한다. 그 계정을 누를지는 판단이 정한다.
      */
     private LoginJudgeAsk ask(LoginEntry entry, LoginScreenDigest digest) {
-        return ask(entry, question(entry)).withRememberedAccount(picks.remembered(entry, digest).orElse(null));
+        return ask(entry, question(entry), digest.host()).withRememberedAccount(picks.remembered(entry, digest).orElse(null));
     }
 
 
@@ -552,12 +559,14 @@ public class LoginJudging {
 
 
     /**
-     * 그 요약을 지금 진행 기록의 누르기 차례와 물음에서 판단한 결과의 키다. 물음, 비서의 로그인 요청, 기억한 간편 로그인, 사람이 화면을 돌려준 횟수가 다르면 같은
-     * 화면도 다시 판단한다. 사람이 펼친 것이 지문에 드러나지 않는 화면이 있기 때문이다.
+     * 그 요약을 지금 진행 기록의 누르기 차례와 물음에서 판단한 결과의 키다. 물음, 비서의 로그인 요청, 기억한 간편 로그인, 간편 로그인의 계정 사이트와 누른 단추를
+     * 알렸는지, 사람이 화면을 돌려준 횟수가 다르면 같은 화면도 다시 판단한다. 사람이 펼친 것이 지문에 드러나지 않는 화면이 있기 때문이다.
      */
     static String printOf(LoginEntry entry, LoginScreenDigest digest) {
+        ProviderStage stage = entry.provider;
         return JudgeKeys.of(digest, entry.presses, question(entry)) + (entry.loginRequested ? "#requested" : "")
-            + (rememberedProvider(entry) == null ? "" : "#remembered") + (entry.handedBack == 0 ? "" : "#back" + entry.handedBack);
+            + (rememberedProvider(entry) == null ? "" : "#remembered") + (stage == null || stage.accountSite == null ? "" : "#account:" + stage.accountSite)
+            + (stage == null || stage.pressed(entry.site, digest.host()) == null ? "" : "#pressed") + (entry.handedBack == 0 ? "" : "#back" + entry.handedBack);
     }
 
 
@@ -621,8 +630,10 @@ public class LoginJudging {
     /**
      * 판단의 물음과 맥락이다. 진행 기록이 쥔 아이디와 비밀번호, 넣은 저장 아이디, 이번 요청에서 넣은 한 번 쓰는 값은 요약에서 가리도록 넘긴다(스펙 REQ7,
      * REQ34).
+     *
+     * @param host 지금 판단하는 화면의 호스트. 누른 간편 로그인 단추를 알릴지 정한다
      */
-    static LoginJudgeAsk ask(LoginEntry entry, JudgeQuestion question) {
+    static LoginJudgeAsk ask(LoginEntry entry, JudgeQuestion question, String host) {
         List<String> held = held(entry);
         // 계정 탭에 값을 내고 따라가는 동안은 진행 기록을 아직 바꾸지 않았다. 모델에는 냈다고 알린다
         boolean submitted = entry.progress.submitted().isPresent() || entry.following;
@@ -630,7 +641,8 @@ public class LoginJudging {
         return new LoginJudgeAsk(entry.userId, entry.judgeOrigin, entry.child, question, entry.site, provider, entry.step, submitted, rememberedProvider(entry),
             held).withProviderReturned(entry.provider != null && entry.provider.returned != null)
                 .withLoginRequested(entry.loginRequested)
-                .withSavedSiteLogin(entry.savedSiteLogin && provider == null && !submitted);
+                .withSavedSiteLogin(entry.savedSiteLogin && entry.provider == null && !submitted)
+                .withPressedProvider(entry.provider == null ? null : entry.provider.pressed(entry.site, host));
     }
 
 
@@ -640,13 +652,11 @@ public class LoginJudging {
         List<byte[]> values = new ArrayList<>(entry.oneTime);
         values.add(entry.username);
         values.add(entry.password);
-        if (entry.providerValues != null) {
-            values.add(entry.providerValues.values().username());
-            values.add(entry.providerValues.values().password());
-        }
-        if (entry.provider != null && entry.provider.accountValues != null) {
-            values.add(entry.provider.accountValues.username());
-            values.add(entry.provider.accountValues.password());
+        if (entry.provider != null) {
+            entry.provider.rows().stream().filter(row -> row.values != null).forEach(row -> {
+                values.add(row.values.username());
+                values.add(row.values.password());
+            });
         }
         values.add(entry.savedUsername);
         values.addAll(entry.heldToMask());
@@ -679,8 +689,9 @@ public class LoginJudging {
 
     private LoginCardState judgedState(LoginEntry entry, String tab, JudgeSlot.Result result, LoginCardState formState) {
         LoginJudgment judgment = result.judgment();
+        ProviderSteps.judged(entry, result);
         if (judgment == null) {
-            return failed(entry, formState);
+            return onScreen(entry, failed(entry, formState));
         }
         JudgeStatus status = LoginJudgment.statusOf(judgment, mayEnd(entry));
         if (status != JudgeStatus.MOVING) {
@@ -693,9 +704,23 @@ public class LoginJudging {
             entry.actions.clear();
             return judgingState(formState);
         }
+        boolean waited = entry.provider != null && entry.provider.found != null;
+        if (status != JudgeStatus.MOVING && ProviderSteps.found(entry, tab, result)) {
+            // 아직 계정 로그인 탭으로 두지 않은 제공자 화면이다. 다음 카드 읽기가 지금 열린 주소로 탭을 정한 뒤 다시 판단한다. 한 번 더 읽어도 정하지 못했으면
+            // 어느 사이트의 값인지 모르므로 값 칸 없이 실제 도메인과 화면 열기만 보인다
+            entry.actions.clear();
+            return (waited ? unknown(entry, formState) : judgingState(formState)).withProvider(entry.provider.shown(entry.site));
+        }
         if (status != JudgeStatus.MOVING && status != JudgeStatus.DONE && ProviderSteps.seen(entry, tab, result, driver)) {
             // 간편 로그인이 원래 사이트로 처음 돌아왔다. 돌아온 화면 물음으로 다시 판단한다
             return judgingState(formState);
+        }
+        if (ProviderSteps.unverified(entry, result)) {
+            // 서버가 주소를 확인하지 못했거나 값을 받으면 안 되는 화면이다. 그 화면의 단추와 칸을 올리지 않고 실제 도메인과 화면 열기만 보인다. 판단이 쓴 확인 부탁은 그대로 보인다
+            LoginCardState shown = judgment.stage() == JudgeStage.HUMAN
+                ? human(entry, tab, result, formState).withChoices(List.of()).withScreen(LoginCardState.PRIMARY) : unknown(entry, formState);
+            entry.actions.clear();
+            return shown.withProvider(entry.provider.opened(entry.site, result.digest().host()));
         }
         if (tabOf(entry, tab).map(found -> autoPress(entry, found, result)).orElse(AutoPressResult.NONE) != AutoPressResult.NONE) {
             // 앞서 사람에게 보인 단추 번호가 남지 않게 한다. 바뀐 화면은 오른 누르기 차례로 새로 판단한다
@@ -722,6 +747,12 @@ public class LoginJudging {
                 default -> unknown(entry, formState);
             };
         };
+    }
+
+
+    /** 카드의 계정 사이트를 방금 판단한 화면의 주소로 맞춘다. 판정 식 카드는 판단하기 전에 만들어 앞 화면의 계정 사이트를 들고 있을 수 있다. */
+    private static LoginCardState onScreen(LoginEntry entry, LoginCardState card) {
+        return entry.provider == null ? card : card.withProvider(entry.provider.shown(entry.site));
     }
 
 
@@ -1001,7 +1032,7 @@ public class LoginJudging {
         }
         LoginScreenDigest digest = result.digest();
         Optional<LoginScreenDigest.Element> element = digest.element(auto);
-        String blocked = autoBlock(entry, tab, judgment, digest, element.orElse(null), auto, afterScreen);
+        String blocked = autoBlock(entry, tab, result, element.orElse(null), auto, afterScreen);
         if (blocked != null) {
             skipped(entry, tab, result, "blocked:" + blocked);
             return Optional.empty();
@@ -1017,10 +1048,15 @@ public class LoginJudging {
 
 
     /** 스스로 누를 단추를 막는 조건의 이름이다. 막는 것이 없으면 null 이다. */
-    private String autoBlock(LoginEntry entry, LoginTab tab, LoginJudgment judgment, LoginScreenDigest digest, LoginScreenDigest.Element element,
-        Integer auto, boolean afterScreen) {
+    private String autoBlock(LoginEntry entry, LoginTab tab, JudgeSlot.Result result, LoginScreenDigest.Element element, Integer auto,
+        boolean afterScreen) {
+        LoginJudgment judgment = result.judgment();
+        LoginScreenDigest digest = result.digest();
         if (judgment.consent() != null || judgment.stage() == JudgeStage.CONSENT) {
             return "consent";
+        }
+        if (ProviderSteps.unverified(entry, result)) {
+            return "address";
         }
         if (providerButton(judgment, auto)) {
             // 간편 로그인 단추는 기억한 제공자인지 확인하는 길(ProviderSteps)로만 누른다
@@ -1133,10 +1169,10 @@ public class LoginJudging {
     }
 
 
-    /** 마지막으로 넣고 제출한 칸을 그대로 다시 묻는 화면인가. 아이디를 먼저 받는 사이트의 다음 비밀번호 칸처럼 아직 내지 않은 칸이 있으면 거짓이다. */
+    /** 마지막으로 넣고 제출한 사이트가 그 칸을 그대로 다시 묻는 화면인가. 아이디를 먼저 받는 사이트의 다음 비밀번호 칸처럼 아직 내지 않은 칸이 있으면 거짓이다. */
     private static boolean cameBack(LoginEntry entry, List<String> fields) {
         List<String> asked = fields.stream().filter(field -> !"captcha".equals(field)).toList();
-        return entry.progress.submitted().isPresent() && !asked.isEmpty() && entry.lastFilled.containsAll(asked);
+        return entry.progress.submitted().isPresent() && entry.submittedHere() && !asked.isEmpty() && entry.lastFilled.containsAll(asked);
     }
 
 
@@ -1240,9 +1276,9 @@ public class LoginJudging {
         if (entry.requestedAt == entry.submits) {
             return "already_requested";
         }
-        if (entry.provider != null && entry.provider.backOnSite() && !entry.workingSite().equals(entry.valuesSite)) {
-            // 제공자에서 제출한 기록만으로 돌아온 사이트의 인증번호를 보내지 않는다.
-            return "returned_site";
+        if (entry.provider != null && !entry.submittedHere()) {
+            // 제공자에 값을 낸 뒤 원래 사이트로 돌아왔거나 다른 도메인으로 옮겨 갔다. 지금 사이트에는 낸 값이 없으므로 요청할지 사람이 정한다
+            return "submitted_elsewhere";
         }
         Optional<String> site = LoginSites.site(digest.host());
         if (site.isEmpty() || !site.equals(LoginSites.site(entry.working().loginHost()))) {

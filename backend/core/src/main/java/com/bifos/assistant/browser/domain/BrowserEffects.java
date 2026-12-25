@@ -14,7 +14,7 @@ import lombok.NoArgsConstructor;
 /** 화면 글과 별개로 서버가 확인한 이동과 요소의 효과만 받는다. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class BrowserEffects {
-    // 상품 원문 도구가 주문서나 결제 실행 주소를 임시 탭에서 열지 않게 한다.
+    // 상품 원문 도구가 주문서나 결제 실행 주소를 임시 탭에서 열지 않게 한다. 비서에게 줄 주소를 고르는 LinkPath 도 이 목록을 쓴다.
     private static final Pattern PRODUCT_UNSAFE_ADDRESS = Pattern.compile(
         "주문하기|주문서|주문확인|주문제출|결제하기|결제수단|결제확인|구매하기|"
             + "checkout|payment|(?:^|[^a-z0-9가-힣])(?:결제|"
@@ -75,7 +75,8 @@ public final class BrowserEffects {
     }
 
 
-    private static boolean restrictedProductPart(String value) {
+    /** 주소의 한 부분에 주문서나 결제 실행 화면의 낱말이 있는가. */
+    static boolean restrictedProductPart(String value) {
         String decoded = URLDecoder.decode(value, StandardCharsets.UTF_8).toLowerCase(Locale.ROOT);
         return decoded.contains("%") || PRODUCT_UNSAFE_ADDRESS.matcher(decoded).find();
     }
