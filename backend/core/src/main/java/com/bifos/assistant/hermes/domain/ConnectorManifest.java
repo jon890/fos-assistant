@@ -62,7 +62,7 @@ public record ConnectorManifest(
     Briefing briefing,
     ConnectorUseCase startUseCase,
     boolean needsShell,
-    String transport,
+    ConnectorTransport transport,
     ConnectorRemote remoteServer,
     List<String> ownedSites) {
 
@@ -87,12 +87,6 @@ public record ConnectorManifest(
         ownedSites = ownedSites == null ? List.of() : List.copyOf(ownedSites);
     }
 
-    /** MCP 서버의 방식이다. 로컬 서버는 {@code stdio}, 원격 서버는 {@code http} 다. */
-    public static final String TRANSPORT_LOCAL = "stdio";
-
-    /** 원격 MCP 서버의 방식이다. */
-    public static final String TRANSPORT_REMOTE = "http";
-
 
     /** 원격 선언을 모르는 기존 생성자다. {@link #remoteServer()} 는 null 이다. */
     public ConnectorManifest(String id, String title, String description, List<ConnectorField> fields,
@@ -102,7 +96,7 @@ public record ConnectorManifest(
         ConnectorSnapshotDeclaration snapshot, ConnectorUnknownErrors unknownErrors, String defaultToolPolicy,
         ConnectorEventWatch eventWatch, ConnectorOAuthDeclaration oauth, List<ConnectorUseCase> useCases,
         List<ConnectorScheduledTask> scheduledTasks, Briefing briefing, ConnectorUseCase startUseCase, boolean needsShell,
-        String transport) {
+        ConnectorTransport transport) {
         this(id, title, description, fields, verifyTool, mcpServer, schema, tools, skills,
             appearance, singleBinding, ownerBrowser, ownerBrowserLoginUrl, executionGuard, executionGuardManifestSha256, snapshot,
             unknownErrors, defaultToolPolicy, eventWatch, oauth, useCases, scheduledTasks, briefing, startUseCase, needsShell, transport,
@@ -118,7 +112,7 @@ public record ConnectorManifest(
         ConnectorSnapshotDeclaration snapshot, ConnectorUnknownErrors unknownErrors, String defaultToolPolicy,
         ConnectorEventWatch eventWatch, ConnectorOAuthDeclaration oauth, List<ConnectorUseCase> useCases,
         List<ConnectorScheduledTask> scheduledTasks, Briefing briefing, ConnectorUseCase startUseCase, boolean needsShell,
-        String transport, ConnectorRemote remoteServer) {
+        ConnectorTransport transport, ConnectorRemote remoteServer) {
         this(id, title, description, fields, verifyTool, mcpServer, schema, tools, skills,
             appearance, singleBinding, ownerBrowser, ownerBrowserLoginUrl, executionGuard, executionGuardManifestSha256, snapshot,
             unknownErrors, defaultToolPolicy, eventWatch, oauth, useCases, scheduledTasks, briefing, startUseCase, needsShell, transport,
@@ -144,13 +138,13 @@ public record ConnectorManifest(
 
     /** 대시보드가 로컬인지 원격인지 아는 값으로 알려 준 플러그인인가. 칸이 없거나 모르는 값이면 거짓이다. */
     public boolean transportKnown() {
-        return TRANSPORT_LOCAL.equals(transport) || TRANSPORT_REMOTE.equals(transport);
+        return transport != null;
     }
 
 
     /** 원격 MCP 서버의 플러그인인가. 방식을 모르면 거짓이다. */
     public boolean remote() {
-        return TRANSPORT_REMOTE.equals(transport);
+        return transport == ConnectorTransport.REMOTE;
     }
 
 

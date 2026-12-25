@@ -49,7 +49,7 @@ test("모든 MCP 도구는 사용자가 판단할 수 있는 설명을 제공한
   });
 });
 
-test("Gmail 서버 소스에는 메일 삭제와 messages.trash endpoint가 없고 첨부 endpoint는 본문 조각을 받는 한 곳뿐이다", () => {
+test("Gmail 서버 소스에는 메일 삭제와 messages.trash endpoint가 없고 첨부 endpoint를 부르는 곳은 하나뿐이다", () => {
   const files = readdirSync(join(root, "src"))
     .filter((name) => name.endsWith(".ts"))
     .map((name) => ({
@@ -61,7 +61,7 @@ test("Gmail 서버 소스에는 메일 삭제와 messages.trash endpoint가 없�
   // 휴지통 이동은 trash_messages 가 batchModify 로 한다. messages.trash 와 untrash endpoint 는 부르지 않는다.
   expect(source).not.toMatch(/\/messages\/[^\n]*\/(?:un)?trash\b/);
   expect(source).not.toMatch(/\/messages[^\n]*"DELETE"/);
-  // 파일 이름 없는 본문 조각만 받는다. 이름 있는 첨부를 받지 않는지는 body-parts.test.ts 가 본다.
+  // 메일을 읽는 도구가 이름 있는 첨부를 받지 않는지는 body-parts.test.ts 가, read_attachment 가 고른 첨부만 받는지는 attachment.test.ts 가 본다.
   const uses = files.flatMap((file) =>
     (file.text.match(/[^\n]*\/attachments\/[^\n]*/g) ?? []).map((line) => ({
       name: file.name,
@@ -84,6 +84,7 @@ test("도구를 나누어도 MCP 목록의 등록 순서를 유지한다", async
       "search_messages",
       "get_message",
       "get_thread",
+      "read_attachment",
       "create_draft",
       "modify_labels",
       "send_message",

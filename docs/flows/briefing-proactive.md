@@ -62,7 +62,7 @@ flowchart TD
 | 7 답 검사와 제안 저장 | Control Plane | [먼저 살펴보기 흐름의 결과 계약](../features/proactive/proactive/flow.md#결과-계약), [어제 멈춘 일 짚기 흐름의 브리핑에 넣기](../features/proactive/resume-yesterday/flow.md#브리핑에-넣기), [지금 화면과 알림 흐름의 제안 도구](../features/proactive/attention/flow.md#제안-도구) |
 | 8 기본 대화의 브리핑 답 | 화면, Control Plane | [먼저 살펴보기 흐름의 아침 브리핑](../features/proactive/proactive/flow.md#아침-브리핑), [기본 대화](../features/chat/single-chat-ui/README.md) |
 | 9 알림과 웹 푸시 | Control Plane, 화면 | [지금 화면과 알림 흐름의 알림 종류](../features/proactive/attention/flow.md#알림-종류), [웹 푸시](../features/proactive/attention/flow.md#웹-푸시) |
-| 10 제안 받아들이기와 이어 하기 | 화면, Control Plane | [지금 화면과 알림 흐름의 상태](../features/proactive/attention/flow.md#상태), [어제 멈춘 일 짚기 흐름의 이어 하기](../features/proactive/resume-yesterday/flow.md#이어-하기) |
+| 10 제안 바로 진행하기와 이어 하기 | 화면, Control Plane | [지금 화면과 알림 흐름의 제안 카드](../features/proactive/attention/flow.md#제안-카드), [어제 멈춘 일 짚기 흐름의 이어 하기](../features/proactive/resume-yesterday/flow.md#이어-하기) |
 | 매일 깨우기와 사건 감지 | Control Plane, Hermes, 플러그인 | [먼저 살펴보기 흐름의 매일 깨우기](../features/proactive/proactive/flow.md#매일-깨우기), [사건 감지](../features/proactive/proactive/flow.md#사건-감지), [살펴보기 결과 메시지 흐름](../features/proactive/check-result-message/flow.md) |
 
 ## 브리핑과 다른 깨우기
@@ -75,7 +75,7 @@ flowchart TD
 
 - 사용자에게 도는 turn 이 있어 바쁘면 브리핑은 시작하지 않고 발화를 대기로 남겨, 다음 차례에 다시 본다. 시작 시간 한도를 넘으면 그 발화를 닫는다. 규칙은 [예약 작업 흐름의 시작](../features/proactive/schedule/flow.md#시작) 이 갖는다.
 - 맡긴 에이전트가 질문으로 멈추면 브리핑은 기다리지 않고 나머지 내용으로 마친다. 질문 카드에 답하면 그 일이 따로 이어 간다.
-- 어제 멈춘 일은 브리핑 답 맨 앞 줄의 [이어 하기] 로 다시 시작한다. 서버가 그 일의 멈춤을 지금 상태로 다시 본 뒤 살아 있는 카드로 보내거나 다시 시킨다.
+- 어제 멈춘 일은 브리핑에서 해당 일에 붙은 [이어 하기] 로 다시 시작한다. 서버가 그 일의 멈춤을 지금 상태로 다시 본 뒤 살아 있는 카드로 보내거나 다시 시킨다.
 
 ## 실패와 건너뛰기
 

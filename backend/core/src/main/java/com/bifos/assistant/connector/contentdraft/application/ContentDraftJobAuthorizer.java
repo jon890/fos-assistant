@@ -36,9 +36,6 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @Service
 @RequiredArgsConstructor
 public class ContentDraftJobAuthorizer {
-    public static final String START = "start";
-    public static final String PHOTO = "photo";
-    public static final String SAVE = "save";
 
     private final ContentDraftSaveTicket tickets;
     private final ContentDraftSnapshotRepository snapshotRows;
@@ -54,11 +51,12 @@ public class ContentDraftJobAuthorizer {
      * @param position 사진 단계에서 전송할 canonical block 위치. 다른 단계에서는 null
      * @throws ApiException 서명·형식이 틀리면 401, 그 밖의 거절은 403
      */
-    public void authorize(String ticket, String stage, Integer position) {
+    public void authorize(String ticket, String stageWord, Integer position) {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
         var payload = tickets.authenticate(ticket);
-        boolean photo = PHOTO.equals(stage);
-        if (!(START.equals(stage) || SAVE.equals(stage) || photo) || photo != (position != null)
+        Stage stage = Stage.of(stageWord);
+        boolean photo = stage == Stage.PHOTO;
+        if (stage == Stage.UNKNOWN || photo != (position != null)
             || (photo && (position < 0 || position > 499))) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "content save authorize request rejected");
         }
@@ -89,13 +87,13 @@ public class ContentDraftJobAuthorizer {
             });
         } catch (RuntimeException ex) {
             // 어느 검사에서 거절했는지 worker 에 알리지 않는다. 로그에도 ticket 과 본문을 남기지 않는다.
-            log.info("원고 저장 허가를 거절했다 stage={} kind={}", stage, ex.getClass().getSimpleName());
+            log.info("원고 저장 허가를 거절했다 stage={} kind={}", stageWord, ex.getClass().getSimpleName());
             throw denied();
         }
     }
 
 
-    private void claim(CurrentUser user, ContentDraftSaveTicketPayload payload, String stage, Integer position,
+    private void claim(CurrentUser user, ContentDraftSaveTicketPayload payload, Stage stage, Integer position,
         List<Long> executionIds, Long snapshotRowId, Long agentId) {
         var locked = locks.lock(user, payload.conversationId(), agentId, executionIds, payload.actionId(), snapshotRowId);
         var action = locked.action();
@@ -113,11 +111,31 @@ public class ContentDraftJobAuthorizer {
         switch (stage) {
             case START -> require(snapshotRows.claimStart(snapshotRowId, now) == 1);
             case SAVE -> require(snapshotRows.claimSave(snapshotRowId, now) == 1);
-            default -> {
+            case PHOTO -> {
                 var blocks = input.canonicalDraft().path("blocks");
                 require(job.startClaimedAt() != null && job.saveClaimedAt() == null && IntStream.range(0, blocks.size())
                     .filter(index -> "image".equals(blocks.get(index).path("type").stringValue())).anyMatch(index -> index == position));
             }
+            case UNKNOWN -> throw denied();
+        }
+    }
+
+
+    /** worker 가 허가를 묻는 단계다. */
+    private enum Stage {
+        START,
+        PHOTO,
+        SAVE,
+        UNKNOWN;
+
+
+        static Stage of(String word) {
+            return switch (word) {
+                case "start" -> START;
+                case "photo" -> PHOTO;
+                case "save" -> SAVE;
+                case null, default -> UNKNOWN;
+            };
         }
     }
 

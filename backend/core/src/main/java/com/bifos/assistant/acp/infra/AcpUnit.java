@@ -27,6 +27,9 @@ import tools.jackson.databind.node.ObjectNode;
 @Slf4j
 final class AcpUnit implements AcpListener {
 
+    /** 런타임이 우리에게 부르는 메서드 이름이다. */
+    private static final String UPDATE = "session/update";
+    private static final String REQUEST_PERMISSION = "session/request_permission";
     /** 지침을 메시지 앞에 붙일 때 쓰는 구분 머리다. 런타임이 세션에 지침을 따로 받는 표준이 ACP 에 없다. */
     static final String INSTRUCTIONS_LABEL = "[지침]\n";
     static final String MESSAGE_LABEL = "\n\n[메시지]\n";
@@ -137,7 +140,7 @@ final class AcpUnit implements AcpListener {
 
     @Override
     public void onNotification(String method, JsonNode params) {
-        if (!"session/update".equals(method)) {
+        if (!UPDATE.equals(method)) {
             return;
         }
         AcpRun run = active.get(params.path("sessionId").asString(""));
@@ -154,7 +157,7 @@ final class AcpUnit implements AcpListener {
      */
     @Override
     public JsonNode onRequest(String method, JsonNode params) {
-        if (!"session/request_permission".equals(method)) {
+        if (!REQUEST_PERMISSION.equals(method)) {
             return null;
         }
         AcpRun run = active.get(params.path("sessionId").asString(""));
@@ -165,8 +168,8 @@ final class AcpUnit implements AcpListener {
         ObjectNode outcome = result.putObject("outcome");
         String reject = null;
         for (JsonNode option : params.path("options")) {
-            String kind = option.path("kind").asString("");
-            if ("reject_once".equals(kind) || reject == null && "reject_always".equals(kind)) {
+            AcpPermissionKind kind = AcpPermissionKind.of(option.path("kind").asString(""));
+            if (kind == AcpPermissionKind.REJECT_ONCE || reject == null && kind == AcpPermissionKind.REJECT_ALWAYS) {
                 reject = option.path("optionId").asString(null);
             }
         }

@@ -127,7 +127,7 @@ class ScenarioRunner {
             if (context == null) {
                 // 대화를 열기 전에 멈추면 단계가 모두 미실행으로만 남아 까닭이 보이지 않는다. 첫 단계를 실행 오류로 적는다
                 Step first = definition.steps().getFirst();
-                runs.recordStep(runId, new StepResult(first.id(), first.action(), ScenarioStepStatus.ERROR, RUN_FAILED, expected(first), List.of(), startedAt,
+                runs.recordStep(runId, new StepResult(first.id(), first.action().key(), ScenarioStepStatus.ERROR, RUN_FAILED, expected(first), List.of(), startedAt,
                     clock.instant(), null, null));
             }
         } finally {
@@ -188,7 +188,7 @@ class ScenarioRunner {
         UUID conversationPublicId = context.conversation.publicId();
         Instant startedAt = clock.instant();
         List<String> expected = expected(step);
-        if (!runs.recordStep(runId, new StepResult(step.id(), step.action(), ScenarioStepStatus.RUNNING, null, expected, List.of(), startedAt, null,
+        if (!runs.recordStep(runId, new StepResult(step.id(), step.action().key(), ScenarioStepStatus.RUNNING, null, expected, List.of(), startedAt, null,
             conversationId, conversationPublicId))) {
             return null;
         }
@@ -205,7 +205,7 @@ class ScenarioRunner {
         if (attempt.status == ScenarioStepStatus.PASSED) {
             check(step, context, attempt, deadline);
         }
-        return new StepResult(step.id(), step.action(), attempt.status, attempt.reason, expected, attempt.observed, startedAt, clock.instant(), conversationId,
+        return new StepResult(step.id(), step.action().key(), attempt.status, attempt.reason, expected, attempt.observed, startedAt, clock.instant(), conversationId,
             conversationPublicId);
     }
 
@@ -223,7 +223,7 @@ class ScenarioRunner {
         context.outsideSession = true;
         Instant startedAt = clock.instant();
         List<String> expected = expected(step);
-        if (!runs.recordStep(runId, new StepResult(step.id(), step.action(), ScenarioStepStatus.RUNNING, null, expected, List.of(), startedAt, null,
+        if (!runs.recordStep(runId, new StepResult(step.id(), step.action().key(), ScenarioStepStatus.RUNNING, null, expected, List.of(), startedAt, null,
             room.id(), room.publicId()))) {
             return null;
         }
@@ -233,7 +233,7 @@ class ScenarioRunner {
         if (checksWrites && !unattended.writeToolReady(context.primary.id(), attempt.observed)) {
             // 쓰기 도구가 없으면 쓰기 0건이 아무것도 확인하지 않는다. 발화하지 않고 준비 실패로 적는다
             attempt.end(ScenarioStepStatus.ERROR, ScenarioUnattended.NO_WRITE_TOOL);
-            return new StepResult(step.id(), step.action(), attempt.status, attempt.reason, expected, attempt.observed, startedAt, clock.instant(), room.id(),
+            return new StepResult(step.id(), step.action().key(), attempt.status, attempt.reason, expected, attempt.observed, startedAt, clock.instant(), room.id(),
                 room.publicId());
         }
         long userMessagesBefore = userMessages(evaluation, room.id());
@@ -273,7 +273,7 @@ class ScenarioRunner {
         if (attempt.status == ScenarioStepStatus.PASSED) {
             check(step, context, attempt, deadline);
         }
-        return new StepResult(step.id(), step.action(), attempt.status, attempt.reason, expected, attempt.observed, startedAt, clock.instant(), room.id(),
+        return new StepResult(step.id(), step.action().key(), attempt.status, attempt.reason, expected, attempt.observed, startedAt, clock.instant(), room.id(),
             room.publicId());
     }
 
@@ -292,7 +292,7 @@ class ScenarioRunner {
         context.room = room;
         Instant startedAt = clock.instant();
         List<String> expected = expected(step);
-        if (!runs.recordStep(runId, new StepResult(step.id(), step.action(), ScenarioStepStatus.RUNNING, null, expected, List.of(), startedAt, null,
+        if (!runs.recordStep(runId, new StepResult(step.id(), step.action().key(), ScenarioStepStatus.RUNNING, null, expected, List.of(), startedAt, null,
             room.id(), room.publicId()))) {
             return null;
         }
@@ -300,7 +300,7 @@ class ScenarioRunner {
         Attempt attempt = new Attempt(room.id(), 0);
         finishUnattended(step, context, attempt,
             unattended.runTask(context.evaluation, context.primary, room, step, startedAt, deadline, attempt.observed), deadline);
-        return new StepResult(step.id(), step.action(), attempt.status, attempt.reason, expected, attempt.observed, startedAt, clock.instant(), room.id(),
+        return new StepResult(step.id(), step.action().key(), attempt.status, attempt.reason, expected, attempt.observed, startedAt, clock.instant(), room.id(),
             room.publicId());
     }
 
@@ -317,7 +317,7 @@ class ScenarioRunner {
         List<PastAsk> asks = step.task().suggest().asks();
         Long seedId = asks.isEmpty() ? null : chat.startEmpty(context.evaluation, context.primary.code()).id();
         try {
-            if (!runs.recordStep(runId, new StepResult(step.id(), step.action(), ScenarioStepStatus.RUNNING, null, expected, List.of(), startedAt, null,
+            if (!runs.recordStep(runId, new StepResult(step.id(), step.action().key(), ScenarioStepStatus.RUNNING, null, expected, List.of(), startedAt, null,
                 seedId, null))) {
                 return null;
             }
@@ -327,7 +327,7 @@ class ScenarioRunner {
             Instant deadline = deadline(context, startedAt);
             Attempt attempt = new Attempt(seedId, 0);
             finishUnattended(step, context, attempt, unattended.runSuggestion(context.evaluation, deadline, attempt.observed), deadline);
-            return new StepResult(step.id(), step.action(), attempt.status, attempt.reason, expected, attempt.observed, startedAt, clock.instant(), seedId, null);
+            return new StepResult(step.id(), step.action().key(), attempt.status, attempt.reason, expected, attempt.observed, startedAt, clock.instant(), seedId, null);
         } finally {
             context.seedLeft |= seedId != null && !conversations.dropConversation(context.evaluation, seedId);
         }

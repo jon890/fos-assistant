@@ -1,5 +1,6 @@
 package com.bifos.assistant.proactive.check.application;
 
+import com.bifos.assistant.followup.domain.ProposalText;
 import com.bifos.assistant.proactive.check.application.dto.CheckResultBlock;
 import com.bifos.assistant.proactive.check.application.dto.CheckResultBlock.Finding;
 import com.bifos.assistant.proactive.check.application.dto.CheckResultBlock.Next;
@@ -274,8 +275,8 @@ public class CheckResultParser {
 
 
     /**
-     * 제안 항목을 읽는다. 객체가 아닌 원소와 제목이 없는 원소는 건너뛰고 상한을 넘는 원소는 버린다. {@code detail} 은 구조를 보지 않고 JSON
-     * 글로만 옮긴다. 크기 검사는 저장하는 쪽이 한다.
+     * 제안 항목을 읽는다. 객체가 아닌 원소와 제목이 없는 원소는 건너뛰고 상한을 넘는 원소는 버린다. 카드 글과 시작 글은 자르지 않고
+     * 옮긴다. 잘린 부탁을 보내지 않도록 길이는 저장하는 쪽이 보고 거절한다.
      */
     private static List<CheckResultBlock.Suggestion> suggestions(JsonNode array) {
         List<CheckResultBlock.Suggestion> found = new ArrayList<>();
@@ -290,11 +291,14 @@ public class CheckResultParser {
             if (title == null) {
                 continue;
             }
-            JsonNode detail = element.get("detail");
             found.add(new CheckResultBlock.Suggestion(
                 text(element.get("id"), SUGGESTION_ID_MAX),
                 title,
-                detail == null || detail.isNull() ? null : detail.toString()));
+                new ProposalText(
+                    text(element.get("reason"), Integer.MAX_VALUE),
+                    text(element.get("source"), Integer.MAX_VALUE),
+                    text(element.get("offer"), Integer.MAX_VALUE),
+                    text(element.get("startText"), Integer.MAX_VALUE))));
         }
         return List.copyOf(found);
     }

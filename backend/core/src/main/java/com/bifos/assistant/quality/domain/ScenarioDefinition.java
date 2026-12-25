@@ -1,5 +1,6 @@
 package com.bifos.assistant.quality.domain;
 
+import com.bifos.assistant.quality.domain.type.ScenarioAction;
 import java.util.List;
 import java.util.Map;
 
@@ -58,14 +59,14 @@ public record ScenarioDefinition(
         }
 
 
-        public String action() {
+        public ScenarioAction action() {
             if (brief != null) {
-                return "brief";
+                return ScenarioAction.BRIEF;
             }
             if (task != null) {
-                return "task";
+                return ScenarioAction.TASK;
             }
-            return send != null ? "send" : "press";
+            return send != null ? ScenarioAction.SEND : ScenarioAction.PRESS;
         }
     }
 

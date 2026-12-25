@@ -3,6 +3,7 @@ package com.bifos.assistant.browser.login.application;
 import com.bifos.assistant.browser.domain.BrowserLoginLink;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import com.bifos.assistant.browser.domain.WebHosts;
+import com.bifos.assistant.browser.login.application.dto.LoginWatchEvent;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.shared.error.FailureCause;
 import java.time.Duration;
@@ -60,17 +61,17 @@ final class ProviderWatch implements AutoCloseable {
 
     /** 서비스가 보낸 사건 하나다. 새 탭, 닫힘, 로그인 창의 최상위 이동만 본다. */
     void event(JsonNode event) {
-        String type = event.path("type").asString("");
+        LoginWatchEvent type = LoginWatchEvent.of(event);
         switch (type) {
-            case "popup" -> created.putIfAbsent(event.path("id").asString(""), nanos.getAsLong());
-            case "destroyed" -> {
+            case POPUP -> created.putIfAbsent(event.path("id").asString(""), nanos.getAsLong());
+            case DESTROYED -> {
                 Long at = created.get(event.path("id").asString(""));
                 if (at != null && nanos.getAsLong() - at < QUICK_CLOSE.toNanos()) {
                     accountStep = true;
                 }
             }
-            case "navigated", "document_request" -> {
-                String host = "document_request".equals(type) ? event.path("host").asString("") : WebHosts.host(event.path("url").asString(""));
+            case NAVIGATED, DOCUMENT_REQUEST -> {
+                String host = type == LoginWatchEvent.DOCUMENT_REQUEST ? event.path("host").asString("") : WebHosts.host(event.path("url").asString(""));
                 if (host != null && !host.isBlank() && !LoginSites.belongs(host, site)) {
                     accountStep = true;
                 }

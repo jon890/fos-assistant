@@ -7,13 +7,14 @@ import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.infra.MemoryQueries;
 import com.bifos.assistant.memory.infra.MemoryRepository;
 import com.bifos.assistant.memory.maintenance.application.MemoryMaintenanceRules.Proposal;
+import com.bifos.assistant.memory.maintenance.domain.type.MaintenanceAction;
 import com.bifos.assistant.memory.profilehold.application.MemoryExecutionReads;
 import com.bifos.assistant.usage.execution.application.ExecutionMemoryRefs;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.EnumMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -48,7 +49,7 @@ public class MemoryMaintenanceJob {
      *
      * @return 동작별로 보관한 문서 수
      */
-    public Map<String, Integer> run(Instant now) {
+    public Map<MaintenanceAction, Integer> run(Instant now) {
         return runFor(now, null);
     }
 
@@ -59,7 +60,7 @@ public class MemoryMaintenanceJob {
      * @param ownerUserIds 문서의 주인. null 이면 모든 사용자다
      * @return 동작별로 보관한 문서 수
      */
-    public Map<String, Integer> runFor(Instant now, Collection<Long> ownerUserIds) {
+    public Map<MaintenanceAction, Integer> runFor(Instant now, Collection<Long> ownerUserIds) {
         // 가림이 있는 기억은 보지 않는다. 실행에서 빠진 기억이 쓰이지 않은 것으로 세어져 보관되지 않게 한다(user-profile 설계 「가린 글로 읽기」)
         // 이어서 할 일 습관 문서는 규칙에서 뺀다. 오래 안 쓰여도 멈춤 기록이 남아야 하고, 요약만 다른 문서를 사본으로 볼 수 있다(next-step-habit 설계)
         // 묶음도 뺀다. 몇 달 뒤의 예매가 끝나기 전에 치워질 수 있다. 끝난 묶음은 하루 정리의 모델이 보관한다(linked-change 설계)
@@ -68,9 +69,9 @@ public class MemoryMaintenanceJob {
             .filter(memory -> !MemoryTopics.guarded(memory.documentKey()))
             .toList();
         Instant idleSince = now.minus(Duration.ofDays(properties.archiveIdleDays()));
-        Map<String, Integer> applied = new LinkedHashMap<>();
-        applied.put(MemoryMaintenanceRules.ARCHIVE, 0);
-        applied.put(MemoryMaintenanceRules.DEDUP, 0);
+        Map<MaintenanceAction, Integer> applied = new EnumMap<>(MaintenanceAction.class);
+        applied.put(MaintenanceAction.ARCHIVE, 0);
+        applied.put(MaintenanceAction.DEDUP, 0);
         Set<Long> archived = new HashSet<>();
         for (Proposal proposal : MemoryMaintenanceRules.archive(
             active, refs.loadedSince(idleSince), events.unwantedCounts(), properties.archiveIdleDays(), now)) {
@@ -83,14 +84,14 @@ public class MemoryMaintenanceJob {
         }
         log.info(
             "memory maintenance archived archive={} dedup={}",
-            applied.get(MemoryMaintenanceRules.ARCHIVE),
-            applied.get(MemoryMaintenanceRules.DEDUP));
+            applied.get(MaintenanceAction.ARCHIVE),
+            applied.get(MaintenanceAction.DEDUP));
         return applied;
     }
 
 
     /** 문서 하나를 보관한다. 실패하면 그 문서만 남기고 다음 문서로 간다. */
-    private void apply(Proposal proposal, Instant now, Map<String, Integer> applied, Set<Long> archived) {
+    private void apply(Proposal proposal, Instant now, Map<MaintenanceAction, Integer> applied, Set<Long> archived) {
         try {
             if (applier.apply(proposal, now)) {
                 applied.merge(proposal.action(), 1, Integer::sum);

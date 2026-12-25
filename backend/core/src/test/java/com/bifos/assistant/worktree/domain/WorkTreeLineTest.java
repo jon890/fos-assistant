@@ -2,6 +2,7 @@ package com.bifos.assistant.worktree.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.worktree.domain.type.WorkTreeColumn;
 import com.bifos.assistant.worktree.domain.type.WorkTreeKind;
 import com.bifos.assistant.worktree.domain.type.WorkTreeWait;
@@ -54,7 +55,7 @@ class WorkTreeLineTest {
     @Test
     @DisplayName("로그인과 연결 넘기기는 종류 이름과 기다리는 것이 다르고, 실행하지 못한 승인은 다시 시도할 수 있는지 적는다")
     void rendersHandoffsAndRefusals() {
-        WorkTreeLine login = new WorkTreeLine(WorkTreeColumn.WAITING, WorkTreeKind.HANDOFF, false, "네이버 쇼핑", WorkTreeWait.HANDOFF, "login",
+        WorkTreeLine login = new WorkTreeLine(WorkTreeColumn.WAITING, WorkTreeKind.HANDOFF, false, "네이버 쇼핑", WorkTreeWait.HANDOFF, HandoffNeed.LOGIN,
             "네이버 쇼핑", null, false, null, null, null, null, "handoff:1");
         assertThat(login.text()).isEqualTo("- [대기] 네이버 쇼핑(로그인할 일): 로그인을 기다린다 key=handoff:1");
         WorkTreeLine refused = new WorkTreeLine(WorkTreeColumn.WAITING, WorkTreeKind.APPROVAL, false, "메일 보내기", WorkTreeWait.APPROVAL, null,

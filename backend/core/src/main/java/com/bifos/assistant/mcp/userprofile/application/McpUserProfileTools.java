@@ -158,13 +158,13 @@ public class McpUserProfileTools {
     }
 
 
-    /** 사람이 보낸 turn 의 루트이면 그 질문 글이다. 맡긴 실행, 대화 밖 실행, 질문 없는 turn 은 빈 값이다({@code McpCaptureJudge} 의 기준). */
+    /** 사람이 보낸 turn 의 루트이면 그 질문 가운데 사용자의 말이다. 맡긴 실행, 대화 밖 실행, 질문 없는 turn, 비서가 쓴 제안의 시작 글뿐인 turn 은 빈 값이다({@code McpCaptureJudge} 의 기준). */
     private Optional<String> humanQuestion(McpCaller caller) {
         AgentExecution origin = caller.originExecution();
         if (origin.parentExecutionId() != null || origin.conversationId() == null) {
             return Optional.empty();
         }
-        return turnQuestions.questionOf(origin.id(), caller.user().id());
+        return turnQuestions.saidByUser(origin.id(), caller.user().id());
     }
 
 

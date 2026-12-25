@@ -9,6 +9,7 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -173,6 +174,25 @@ public record SentParts(List<Part> parts, StoppedQuestionRef stoppedQuestion, bo
 
 
     /**
+     * 비서가 쓴 제안의 시작 글을 뺀 본문이다. {@link #typed} 와 달리 사용자가 정해 둔 글로 시작한 조각은 남긴다. 그런 조각이 있는데 본문과 경계가 맞지 않으면 어느 글이 비서의 것인지
+     * 알 수 없어 빈 글이다.
+     */
+    String withoutAssistantText(String content) {
+        if (parts.stream().noneMatch(SentParts::writtenByAssistant)) {
+            return content;
+        }
+        List<PartReply> bubbles = bubbles(content);
+        return IntStream.range(0, bubbles.size()).filter(index -> !writtenByAssistant(parts.get(index)))
+            .mapToObj(index -> bubbles.get(index).text()).collect(Collectors.joining(PendingMessages.SEPARATOR));
+    }
+
+
+    private static boolean writtenByAssistant(Part part) {
+        return part.resume() != null && part.resume().writtenByAssistant();
+    }
+
+
+    /**
      * 지켜보기의 「이어서 하기」 가 넣은 조각을 그 조각이 대신하는 글로 바꾼 본문이다. 그 조각에는 모델이 지은 작업 이름이 들어 있어 사용자의 말로 전하면 안 되는 곳에서 쓴다. 본문과 경계가 맞지
      * 않으면 어느 글이 단추의 것인지 알 수 없어 바꿀 글만 준다.
      */
@@ -248,6 +268,17 @@ public record SentParts(List<Part> parts, StoppedQuestionRef stoppedQuestion, bo
             offset += part.length();
         }
         return offset == content.length() ? bubbles : List.of();
+    }
+
+
+    /**
+     * 여러 글을 합친 메시지에서 그 참조로 보낸 글이다. 글이 하나뿐이면 본문이 곧 그 글이라 비어 있다. 그 참조가 없거나 본문과 경계가 맞지 않아도 비어 있다.
+     */
+    public Optional<String> mergedTextOf(ResumeRef resume, String content) {
+        List<PartReply> bubbles = bubbles(content);
+        return bubbles.size() < 2 ? Optional.empty()
+            : IntStream.range(0, bubbles.size()).filter(index -> resume.equals(parts.get(index).resume()))
+                .mapToObj(index -> bubbles.get(index).text()).findFirst();
     }
 
 
