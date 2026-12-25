@@ -252,7 +252,6 @@ public class BrowserPageActs {
     }
 
 
-    /** 조작 요청을 보내기 전에 화면이 달라졌다고 끝낸다. 어느 대조에서 걸렸는지만 남긴다. */
     /**
      * 첫 단계를 보내지 않은 까닭이다. 막을지는 {@link #sendable} 과 {@link #checked} 가 정하고, 이것은 막은 뒤에 같은 차례로 까닭만 찾는다. 화면 글과 주소는
      * 돌려주지 않는다.
@@ -285,6 +284,7 @@ public class BrowserPageActs {
     }
 
 
+    /** 조작 요청을 보내기 전에 화면이 달라졌다고 끝낸다. 어느 대조에서 걸렸는지만 남긴다. */
     private static PageActResult notSent(String stage, String tabId) {
         log.info("browser page act not sent stage={}", stage);
         return new PageActResult(PageActStatus.SCREEN_CHANGED, 0, tabId);

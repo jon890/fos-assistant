@@ -2635,7 +2635,7 @@ test(
 );
 
 test(
-  "라디오와 체크 칸은 이름에 유효기간이 들어도 누를 수 있고, 같은 양식에 비밀번호나 유효기간을 적는 칸이 있으면 계속 잠근다",
+  "라디오와 체크 칸은 이름에 유효기간이 들어도 누를 수 있고, 같은 양식에 비밀번호나 유효기간을 적는 칸이 있거나 결제 화면이면 계속 잠근다",
   { skip: !process.env.TEST_CHROMIUM },
   async () => {
     const { chromium, selectors } = await import("playwright-core");
@@ -2704,6 +2704,15 @@ test(
         }
         assert.equal(await page.locator(":checked").count(), locked ? 0 : 3);
       }
+      // 카드번호가 든 선택지는 결제 제목이 있으면 결제 화면의 신호다
+      await page.setContent(
+        '<!doctype html><h1>결제 방법</h1><label><input type="checkbox">저장한 카드번호로 결제</label><button>다음</button>',
+      );
+      const payment = (await driver.read()) as { elements: Element[] };
+      assert.deepEqual(
+        payment.elements.map((el) => el.effect),
+        ["locked", "locked"],
+      );
     } finally {
       await browser.close();
     }

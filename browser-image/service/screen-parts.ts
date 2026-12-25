@@ -137,11 +137,7 @@ export const screenParts = () => {
   const secretField = (el, name) =>
     (el.getAttribute("type") || "").toLowerCase() === "password" ||
     SECRET_AUTOCOMPLETE.test(el.getAttribute("autocomplete") || "") ||
-    // 고르는 칸은 비밀 글자를 담지 않는다. "유효기간 표시" 같은 선택지의 이름 때문에 양식 전체를 잠그지 않는다
-    (!["radio", "checkbox"].includes(
-      (el.getAttribute("type") || "").toLowerCase(),
-    ) &&
-      secretName(name));
+    secretName(name);
   /** 앱에 넣을 코드나 인증번호 칸의 이름인가. */
   const CODE_LABEL =
     /인증\s*번호|인증\s*코드|숫자\s*코드|\botp\b|verification code/i;
