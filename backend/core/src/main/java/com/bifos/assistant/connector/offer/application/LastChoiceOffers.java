@@ -65,8 +65,10 @@ public class LastChoiceOffers implements PurchaseCandidates {
     /** 사람이 고를 결제 수단이 없는 카드는 승인할 수 없어 모델에게 돌려준다. */
     private static final String NO_METHOD = "ready=true 인데 cards 가 비어 있어 사람이 구매를 승인할 수 없다. 카드에 표시하지 않았다. 나머지 칸은 그대로 두고 이렇게 고쳐 다시 보고한다. "
         + "이번 요청이나 기억에서 사용자가 정한 결제 수단이 있으면 화면에서 보지 못했어도 cards 와 preferred.card 에 넣는다. 토스페이 같은 간편결제는 issuer 에 이름만 적는다. "
-        + "결제 수단이 결제하기를 누른 뒤에만 보이면 paymentMethodsLater=true 도 함께 보낸다. 둘 다 아니면 ready=false 와 failureReason 으로 보고한다. 같은 보고를 되풀이하지 않는다.";
+        + "결제 수단이 결제하기를 누른 뒤에만 보이면 paymentMethodsLater=true 도 함께 보내고, combinations 에는 card 없이 지금 읽은 합계의 줄을 넣는다. 둘 다 아니면 ready=false 와 failureReason 으로 보고한다. 같은 보고를 되풀이하지 않는다.";
     private static final int RETURNED_MAX = 1000;
+    private static final String COMBINATION_RULE = "줄마다 card 는 cards 에 있는 카드이고, orderSubtotalKrw 에 shippingKrw 를 더하고 그 줄의 discountKrw 를 뺀 값이 그 줄의 orderTotalKrw 여야 한다. "
+        + "함께 쓸 수 없는 조합은 금액 없이 unavailableReason 만 넣는다. 포인트로 전액을 내는 줄은 card 를 비운다. 같은 조합을 두 번 넣지 않고 pointsKrw 는 쓸 수 있는 포인트를 넘지 않는다. 고른 포인트가 최상위 orderTotalKrw 와 같으면 전액 결제이므로 card 를 비운 줄을 읽어 넣는다. 그보다 작지만 그 카드의 합계 이상이면 그 카드의 줄을 pointsKrw 없이 넣는다. 짐작해 채우지 말고 화면에서 읽어 나머지 칸과 함께 다시 보고한다.";
     private static final String READ_ONLY = "이번에는 조회만 했어요. 구매나 예매를 원하시면 다시 부탁해 주세요.";
     private final PurchaseRequests requests;
     private final PurchaseOrigins origins;
@@ -113,12 +115,14 @@ public class LastChoiceOffers implements PurchaseCandidates {
             return "할인 전 상품 합계에 배송비를 더하고 할인을 뺀 금액이 실제 주문 합계와 다르다. 주문서를 다시 읽어 네 값을 확인하고 보고한다.";
         } catch (LastChoice.ComparisonMismatch ex) {
             return "comparisons 의 candidateId 와 optionIds 는 같은 보고의 candidates 에 넣은 후보와 그 옵션의 id 여야 한다. 후보에 넣지 않은 상품은 두 칸을 비우고 다시 보고한다.";
+        } catch (LastChoice.CombinationMismatch ex) {
+            return "combinations 의 줄이 틀렸다. " + COMBINATION_RULE;
         } catch (LastChoice.UnitPriceMismatch ex) {
             return ex.detail() + " 카드가 후보 값에 수량을 곱하므로 candidates 의 priceKrw 와 extraKrw 는 한 개나 한 명의 금액으로, comparisons 의 expectedTotalKrw 는 요청 수량 전체의 금액으로 고쳐 다시 보고한다. "
                 + "묶음 상품이면 priceKrw 는 묶음 하나의 금액이고 expectedTotalKrw 는 그 묶음을 요청 수량만큼 산 금액이다. "
                 + "묶음 할인으로 금액이 같아졌으면 그 할인을 discountKrw 에 적는다.";
         } catch (LastChoice.CardNameMismatch ex) {
-            return "카드의 issuer 는 글자, 공백, `.`, `&`, `-` 만 40자까지, lastFour 는 끝 네 자리 숫자만 받는다. 토스페이 같은 간편결제는 lastFour 를 빼고 issuer 에 이름만 적는다. 숫자, 밑줄, 괄호가 든 상품 이름 대신 발급사 이름만 적는다. cards, rewards, preferred 의 카드를 같은 값으로 고치고 나머지 칸은 빼지 말고 그대로 다시 보고한다.";
+            return "카드의 issuer 는 글자, 공백, `.`, `&`, `-` 만 40자까지, lastFour 는 끝 네 자리 숫자만 받는다. 토스페이 같은 간편결제는 lastFour 를 빼고 issuer 에 이름만 적는다. 숫자, 밑줄, 괄호가 든 상품 이름 대신 발급사 이름만 적는다. cards, rewards, combinations, preferred 의 카드를 같은 값으로 고치고 나머지 칸은 빼지 말고 그대로 다시 보고한다.";
         } catch (LastChoice.FieldMismatch ex) {
             return "후보나 조회 결과의 형식을 확인해 주세요. 틀린 칸: " + (ex.getField().isEmpty() ? "보고 전체" : ex.getField()) + ". 받는 값: " + ex.getAccepted()
                 + ". 값은 실제로 읽거나 요청받은 것으로 고치고 나머지 칸은 빼지 말고 그대로 다시 보고한다.";
@@ -210,6 +214,9 @@ public class LastChoiceOffers implements PurchaseCandidates {
                 return NO_METHOD;
             }
             var saved = state.choice().report(state.listing(), lookupId, terms, state.now());
+            if (terms.ready() && "BUY".equals(state.listing().scope()) && !saved.quoted()) {
+                return "미리 골라 둘 카드와 포인트의 합계가 combinations 에 없다. 빠진 조합: " + selected(saved) + ". 입력에 card 나 pointsKrw 가 있으면 사람이 고른 그 조합을 읽는다. " + COMBINATION_RULE;
+            }
             cards.save(state.row(), saved);
             if (read.orderSheet()) {
                 boolean payable = state.task().purchaseScope() == PurchaseScope.BUY && saved.selectable(state.listing());
@@ -230,6 +237,16 @@ public class LastChoiceOffers implements PurchaseCandidates {
             }
             return returned.add(lookupId);
         }
+    }
+
+
+    /** 미리 골라 둘 카드와 포인트의 이름이다. 비서가 어느 줄이 빠졌는지 알고 그 줄만 더해 다시 보고하게 한다. */
+    private static String selected(LastChoice saved) {
+        var item = saved.selection();
+        var read = saved.terms().cards();
+        String card = read.stream().filter(row -> row.id().equals(item.cardId())).map(row -> "카드 " + row.label()).findFirst()
+            .orElse("cards 의 카드 가운데 하나");
+        return (read.isEmpty() || saved.terms().whole(item.pointsKrw()) ? "카드 없이" : card) + ", 포인트 " + item.pointsKrw() + "원";
     }
 
 

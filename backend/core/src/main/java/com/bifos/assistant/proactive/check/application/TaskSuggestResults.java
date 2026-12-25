@@ -210,7 +210,7 @@ public class TaskSuggestResults {
 
 
     /**
-     * 비서 제안 실행의 입력이다. 오늘 날짜와 요일, 이어서 하기에 있는 일, 최근 끝난 일, 지난 제안, 범주를 넣는다. 사용자 글과 모델이 쓴 값이 든 구역은 {@code <external-data>} 로
+     * 비서 제안 실행의 입력이다. 오늘 날짜와 요일, 직접 읽을 서비스, 이어서 하기에 있는 일, 최근 끝난 일, 지난 제안, 범주를 넣는다. 사용자 글과 모델이 쓴 값이 든 구역은 {@code <external-data>} 로
      * 감싼다(rule-57). 기억 문맥은 지시문의 Memory 구역이 준다. 예약 카드의 재료가 있으면 지난 부탁, 반복 예약 작업, 쉬는 예약 제안도 넣는다.
      */
     static String input(SuggestContext context, Instant now, ZoneId zone, String zoneName) {
@@ -218,6 +218,10 @@ public class TaskSuggestResults {
         StringBuilder input = new StringBuilder(OPENING)
             .append("\n\n오늘: ").append(today).append(' ').append(today.getDayOfWeek().getDisplayName(TextStyle.FULL, Locale.KOREAN))
             .append(" (").append(zoneName).append(')');
+        if (!context.services().isEmpty()) {
+            // 카탈로그의 이름이라 사용자 글이 아니다.
+            input.append("\n\n직접 읽을 서비스\n").append(context.services().stream().map(name -> "- " + name).collect(Collectors.joining("\n")));
+        }
         section(input, "이어서 하기에 있는 일", context.openWorks().stream().map(name -> "- " + name).toList());
         section(input, "최근 끝난 일", context.finished().stream().map(title -> "- " + title).toList());
         section(input, "지난 제안", context.past().stream()

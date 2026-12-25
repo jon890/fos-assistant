@@ -12,6 +12,8 @@ import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.application.PrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.connector.briefing.application.BriefingConnections;
+import com.bifos.assistant.connector.briefing.application.dto.BoundConnection;
+import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckService;
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext;
@@ -105,6 +107,21 @@ class BriefingTargetsTest {
         ArgumentCaptor<BriefingContext> context = ArgumentCaptor.forClass(BriefingContext.class);
         verify(proactiveChecks).startBriefing(eq(owner), eq("primary"), eq(List.of()), context.capture(), eq(false), any());
         assertThat(context.getValue().stops()).extracting(Stop::id).containsExactly("r1");
+    }
+
+
+    @Test
+    @DisplayName("연결이 기본 비서에만 붙어 있으면 맡길 곳 없이 비서가 직접 읽는 브리핑을 연다")
+    void startsWithoutDelegatesWhenOnlyPrimaryHasConnections() {
+        when(briefingStops.collect(eq(owner), eq(NOW), eq(Duration.ofDays(7)))).thenReturn(List.of());
+        when(connections.targets(owner.id())).thenReturn(
+            List.of(new BoundConnection(ConnectorConnection.pending(owner.id(), "demo-mail", NOW), List.of(3L))));
+
+        assertThat(targets.start(owner, (checkId, conversationId) -> true, reason -> {
+            throw new IllegalStateException(reason.name());
+        })).isTrue();
+
+        verify(proactiveChecks).startBriefing(eq(owner), eq("primary"), eq(List.of()), any(), eq(false), any());
     }
 
 

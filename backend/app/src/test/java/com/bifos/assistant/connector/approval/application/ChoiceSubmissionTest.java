@@ -226,6 +226,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         assertThat(onlyCard().lastChoice().canCommit()).isFalse();
 
         report.put("orderSubtotalKrw", 21500);
+        report.path("combinations").forEach(row -> ((ObjectNode)row).put("discountKrw", 2600));
         assertThat(candidates.report(caller, report)).contains("조건을 카드에");
         assertThat(onlyCard().lastChoice().orderTotalKrw()).isEqualTo(18900L);
         assertThat(onlyCard().lastChoice().chargeKrw()).isEqualTo(18900L);
@@ -1682,6 +1683,8 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
             .put("orderSheet", true);
         report.putArray("options");
         report.putArray("cards").add(JSON.createObjectNode().put("issuer", "가족카드").put("lastFour", "1234"));
+        report.putArray("combinations").addObject().put("pointsKrw", 0).put("discountKrw", 0).put("orderTotalKrw", 18900);
+        report.withArray("combinations").addObject().put("discountKrw", 0).put("orderTotalKrw", 18900);
         return report;
     }
 

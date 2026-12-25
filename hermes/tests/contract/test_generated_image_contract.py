@@ -1,4 +1,4 @@
-# 코드 규칙: rule-64. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
+# 코드 규칙: rule-63. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
 """만든 그림 올리기가 기대는 Hermes 의 동작이 그대로인지 본다(fos-assistant ADR-20261119 / generated-image).
 
 fos-ctx 는 Hermes 의 이름을 새로 import 하지 않지만 아래 동작에 기댄다. Hermes 를 올릴 때 바뀌면 그림이 조용히 보이지 않게 되거나
