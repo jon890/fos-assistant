@@ -184,7 +184,7 @@ public record LoginJudgment(
         return new LoginJudgment(login, stage, username, password, submit, providers, code, codeRequests,
             guide.stream().filter(n -> !texts.contains(n)).toList(), remainingSeconds, expired, buttons, resend, error, consent, accounts, blocked, question,
             answer, captcha, keep, kept.apply(method), kept.apply(message), title != null && texts.contains(title) ? null : title, flow, valueSaving,
-            new JudgedWays(options, kept.apply(ways.why()), ways.code(), ways.refresh(), ways.qr()));
+            new JudgedWays(options, kept.apply(ways.why()), ways.code(), ways.refresh(), ways.qr(), ways.confirm()));
     }
 
 

@@ -69,6 +69,7 @@ const APPROVAL = {
   code: null,
   qr: null,
   refresh: null,
+  confirm: null,
 };
 
 test("사람 할 일 카드의 화면 이름 글과 이어 가기 단추를 받고, 이어 가기 단추는 화면 글 그대로 보이며 금지 쓰임 단추가 오면 카드 상태를 버린다", () => {
@@ -1025,4 +1026,6 @@ test("앱에 넣을 코드와 QR, 새 코드 번호를 받고, 너무 긴 코드
   assert.equal(phone({ code: "1".repeat(41) }), null);
   assert.equal(phone({ qr: "https://example.com/qr.png" }), null);
   assert.equal(phone({ refresh: "x" }), null);
+  assert.equal(phone({ confirm: ID })?.approval?.confirm, ID);
+  assert.equal(phone({ confirm: "x" }), null);
 });

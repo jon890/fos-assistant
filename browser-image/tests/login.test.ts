@@ -2229,7 +2229,7 @@ test(
       "작은 그림만 자르고 동의 문구가 든 유지 선택은 누르지 않는다",
       async () => {
         const result = await load(
-          '<canvas width="160" height="52"></canvas><label><input type=checkbox>로그인 유지</label><label><input type=checkbox>약관 동의</label>',
+          '<canvas width="160" height="52"></canvas><button type="button" onclick="window.confirmed=(window.confirmed??0)+1">확인</button><label><input type=checkbox>로그인 유지</label><label><input type=checkbox>약관 동의</label>',
         );
         const { frameId, screen } = result.frames[0];
         const args = { ...base, tabId, documents: result.documents, frameId };
@@ -2239,7 +2239,7 @@ test(
           photo.picture?.startsWith("data:image/png;base64,"),
           photo.code,
         );
-        // 비서가 보던 작업 탭의 QR 도 카드에 옮긴다. 그 탭에서 누르는 요청은 거절한다
+        // 비서가 보던 작업 탭의 QR 도 카드에 옮기고, 앱에서 승인한 뒤의 확인 단추를 누른다. 값을 지우거나 유지를 켜는 요청은 거절한다
         dedicated = false;
         try {
           const work = await read("work");
@@ -2252,10 +2252,16 @@ test(
             ),
           };
           assert.ok((await call("picture", seen)).picture);
-          assert.equal(
-            (await call("press", seen)).code,
-            "invalid_login_request",
+          const button = work.frames[0].screen.elements.find(
+            (e) => e.tag === "button",
           );
+          assert.equal(
+            (await call("press", { ...seen, target: button })).pressed,
+            true,
+          );
+          assert.equal(await page.evaluate(() => window.confirmed), 1);
+          for (const op of ["clear", "keep"])
+            assert.equal((await call(op, seen)).code, "invalid_login_request");
         } finally {
           dedicated = true;
         }

@@ -14,10 +14,11 @@ import java.util.List;
  * @param code 앱에 넣을 코드. 주인의 카드 응답에만 나가고 로그에 남지 않게 {@link #toString} 에서 뺀다. 없으면 null 이다
  * @param qr 앱으로 찍을 QR 의 PNG data URL. {@code code} 와 같이 다룬다
  * @param refresh "새 코드 받기" 의 번호. 코드나 QR 카드가 아니면 null 이다
+ * @param confirm "앱에서 승인했어요" 의 번호. 사이트 화면의 단추를 눌러야 끝나는 곳이 아니면 null 이다
  */
 public record LoginApproval(List<String> guide, Integer remaining, boolean expired, List<Action> actions,
     @JsonInclude(JsonInclude.Include.NON_NULL) String code, @JsonInclude(JsonInclude.Include.NON_NULL) String qr,
-    @JsonInclude(JsonInclude.Include.NON_NULL) String refresh) {
+    @JsonInclude(JsonInclude.Include.NON_NULL) String refresh, @JsonInclude(JsonInclude.Include.NON_NULL) String confirm) {
 
     public LoginApproval {
         guide = List.copyOf(guide);
@@ -27,13 +28,13 @@ public record LoginApproval(List<String> guide, Integer remaining, boolean expir
 
     /** 앱에 옮길 코드와 QR 이 없는 승인 화면이다. */
     public LoginApproval(List<String> guide, Integer remaining, boolean expired, List<Action> actions) {
-        this(guide, remaining, expired, actions, null, null, null);
+        this(guide, remaining, expired, actions, null, null, null, null);
     }
 
 
     /** 앱에 넣을 코드를 더한 승인 화면이다. */
     public LoginApproval withCode(String shown) {
-        return new LoginApproval(guide, remaining, expired, actions, shown, qr, refresh);
+        return new LoginApproval(guide, remaining, expired, actions, shown, qr, refresh, confirm);
     }
 
 

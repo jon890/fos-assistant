@@ -384,6 +384,7 @@ function FormFoot({
 function HumanStep({ login }: { login: ReturnType<typeof useLoginCard> }) {
   const { state, approval, expired, sending } = login;
   const refresh = approval?.refresh;
+  const confirm = approval?.confirm;
   if (approval && refresh)
     return (
       <PhonePanel
@@ -394,6 +395,7 @@ function HumanStep({ login }: { login: ReturnType<typeof useLoginCard> }) {
         expired={expired}
         busy={sending}
         onRefresh={() => login.chooseWay(refresh)}
+        onConfirm={confirm ? () => login.chooseWay(confirm) : undefined}
       />
     );
   if (approval)

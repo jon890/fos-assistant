@@ -368,6 +368,9 @@ public class LoginJudging {
         judgment.ways().options().forEach(option -> targets.add(option.press()));
         targets.add(judgment.ways().refresh());
         targets.add(judgment.ways().qr());
+        if (judgment.ways().confirm() != null) {
+            targets.add(judgment.ways().confirm().n());
+        }
         return targets;
     }
 
@@ -748,6 +751,11 @@ public class LoginJudging {
             return shown.withProvider(entry.provider.opened(entry.site, result.digest().host()));
         }
         if (status != JudgeStatus.MOVING && status != JudgeStatus.DONE) {
+            if (LoginWayChoices.ready(entry, tab, result) && confirm(entry, tab, result) == PressOutcome.PRESSED) {
+                // 화면이 앱 승인이 끝났다고 알려 서버가 확인 단추를 눌렀다. 바뀐 화면을 새로 판단한다
+                entry.actions.clear();
+                return judgingState(formState);
+            }
             Optional<LoginCardState> way = LoginWayChoices.card(entry, tab, result, formState, elements, cards, clock.instant());
             if (way.isPresent()) {
                 return way.get();
@@ -1033,6 +1041,39 @@ public class LoginJudging {
     }
 
 
+    /**
+     * 앱에서 마친 뒤의 확인 단추를 카드가 보던 그 탭에서 누르고 화면이 자리 잡기를 기다린다. 누르기 차례가 올라 그 뒤의 화면은 새로 판단한다. 사이트가 아직
+     * 승인되지 않았다고 하면 새 판단이 코드와 단추를 다시 보인다. 누를 수 있는 화면인지는 {@link LoginWayChoices#confirmer} 가 본다.
+     */
+    PressOutcome confirm(LoginEntry entry, String tab, JudgeSlot.Result result) {
+        LoginScreenDigest digest = result.digest();
+        Optional<LoginScreenDigest.Element> element = LoginWayChoices.confirmer(entry, result);
+        if (element.isEmpty()) {
+            return PressOutcome.NOT_SENT;
+        }
+        entry.confirmed.add(confirmKey(tab, result));
+        // 이미 고른 방법의 다음 화면이다. 방법 목록을 다시 묻지 않아 판단이 빨리 끝난다
+        entry.ways.opened = entry.ways.onPhone;
+        entry.pressed();
+        PressOutcome outcome;
+        try {
+            outcome = digest.docOf(element.get()).map(doc -> elements.confirm(entry.browserKey, tab, doc, element.get())).orElse(PressOutcome.NOT_SENT);
+            driver.settle(entry.browserKey, tab);
+        } catch (RuntimeException ex) {
+            log.info("login confirm press failed site={} cause={}", entry.site, FailureCause.trace(ex));
+            outcome = PressOutcome.UNKNOWN;
+        }
+        log.info("login confirm pressed site={} ready={} outcome={}", entry.site, result.judgment().ways().confirm().ready(), outcome);
+        return outcome;
+    }
+
+
+    /** 그 문서의 그 확인 단추다. 서버가 스스로 누르는 것은 같은 문서에서 한 번뿐이다. */
+    static String confirmKey(String tab, JudgeSlot.Result result) {
+        return tab + "@" + result.digest().timeOrigin() + "#" + result.judgment().ways().confirm().n();
+    }
+
+
     private static AutoPressResult logPressed(LoginEntry entry, LoginJudgment judgment) {
         log.info("login auto pressed site={} stage={}", entry.site, judgment.stage());
         return AutoPressResult.PRESSED;
@@ -1158,7 +1199,7 @@ public class LoginJudging {
      * 그 단추의 글이나 단추 안의 글 덩어리에 동의 낱말이 들었는가. 누르는 것이 곧 동의가 되는 글이다. 로그인 입구({@code entrance})에서는 "광고 닫기" 처럼 가린
      * 안내 창을 닫는 글이면 창의 이름일 뿐인 낱말을 보지 않는다.
      */
-    private static boolean mentionsConsent(LoginScreenDigest digest, LoginScreenDigest.Element element, boolean entrance) {
+    static boolean mentionsConsent(LoginScreenDigest digest, LoginScreenDigest.Element element, boolean entrance) {
         Predicate<String> mentions = entrance ? ConsentWords::mentionsUnlessClosing : ConsentWords::mentions;
         return mentions.test(element.label()) || digest.texts().stream().anyMatch(text -> text.within() == element.n() && mentions.test(text.text()));
     }

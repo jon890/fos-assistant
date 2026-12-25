@@ -625,6 +625,24 @@ class LoginJudgmentReaderTest {
 
 
     @Test
+    @DisplayName("앱에서 마친 뒤 누를 단추는 누를 수 있는 요소만 받고, 다시 보내기나 결제로도 적은 단추는 버린다. 끝났다는 답이 참이 아니면 끝나지 않은 것으로 본다")
+    void readsConfirm() {
+        String confirm = "{\"login\": true, \"stage\": \"approval\", \"confirm\": {\"n\": %s, \"ready\": %s}%s}";
+        LoginScreenDigest digest = new LoginScreenDigest(List.of(new LoginScreenDigest.Text(1, "482 913")),
+            List.of(new LoginScreenDigest.Element(1, "input", "text", "", "아이디"), new LoginScreenDigest.Element(3, "button", "", "", "확인")));
+
+        assertThat(LoginJudgmentReader.read(confirm.formatted(3, true, ""), digest).orElseThrow().ways().confirm())
+            .isEqualTo(new JudgedWays.Confirm(3, true));
+        assertThat(LoginJudgmentReader.read(confirm.formatted(3, "\"yes\"", ""), digest).orElseThrow().ways().confirm())
+            .isEqualTo(new JudgedWays.Confirm(3, false));
+        for (String wrong : List.of(confirm.formatted(1, true, ""), confirm.formatted(9, true, ""), confirm.formatted(3, true, ", \"resend\": 3"),
+            confirm.formatted(3, true, ", \"buttons\": [{\"n\": 3, \"use\": \"payment\"}]"))) {
+            assertThat(LoginJudgmentReader.read(wrong, digest).orElseThrow().ways().confirm()).as(wrong).isNull();
+        }
+    }
+
+
+    @Test
     @DisplayName("인증번호 칸이 읽기 전용이면 고르지 않는다. 번호를 보내 달라는 단추가 있으면 인증번호 단계 그대로이고, 없으면 앱에서 이어 가는 단계다")
     void dropsReadOnlyCodeField() {
         LoginScreenDigest digest = new LoginScreenDigest(List.of(),

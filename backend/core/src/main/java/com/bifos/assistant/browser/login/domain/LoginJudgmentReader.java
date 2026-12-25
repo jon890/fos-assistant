@@ -207,12 +207,14 @@ public final class LoginJudgmentReader {
         List<Integer> code = appCode.path("texts").isArray() ? screen.shownTexts(appCode.path("texts"), "appCode.texts", MAX_CODE_TEXTS) : List.of();
         Integer refresh = screen.optionalCandidate(appCode.path("refresh"), "appCode.refresh");
         Integer qr = screen.optionalImage(root.path("qr"), "qr");
+        JudgedWays.Confirm confirm = confirm(root, screen);
         List<JudgedWays.Option> options = new ArrayList<>();
         for (JsonNode row : root.path("ways")) {
             way(row, screen, providers).filter(way -> options.stream().noneMatch(seen -> sameWay(seen, way))).ifPresent(options::add);
         }
         if (options.isEmpty() && code.isEmpty() && refresh == null && qr == null) {
-            return JudgedWays.NONE;
+            // 앱에서 마치면 코드와 QR 이 사라지고 이 단추만 남는 화면도 있다
+            return confirm == null ? JudgedWays.NONE : new JudgedWays(List.of(), null, List.of(), null, null, confirm);
         }
         List<JudgedWays.Option> shown = new ArrayList<>();
         if (!code.isEmpty() || refresh != null) {
@@ -226,7 +228,25 @@ public final class LoginJudgmentReader {
         }
         providers.forEach(provider -> shown.add(new JudgedWays.Option(WayKind.PROVIDER, provider.n(), null, provider.site())));
         shown.stream().filter(way -> options.stream().noneMatch(seen -> sameWay(seen, way))).forEach(options::add);
-        return new JudgedWays(cut(options, MAX_WAYS), line(root.path("whyEasy")), code, refresh, qr);
+        return new JudgedWays(cut(options, MAX_WAYS), line(root.path("whyEasy")), code, refresh, qr, confirm);
+    }
+
+
+    /**
+     * 앱에서 마친 뒤 누를 단추다. 누를 수 있는 요소가 아니거나, 답이 같은 번호를 결제, 탈퇴, 다시 보내기 같은 다른 쓰임이나 간편 로그인 단추로도 적었으면
+     * null 이다. 끝났다는 답({@code ready})이 분명한 참이 아니면 사람이 알린 뒤에 누르는 단추로 본다.
+     */
+    private static JudgedWays.Confirm confirm(JsonNode root, Screen screen) {
+        JsonNode row = root.path("confirm");
+        Integer n = screen.optionalCandidate(row.path("n"), "confirm");
+        if (n == null) {
+            return null;
+        }
+        if (!clear(root, n) || provider(root, n)) {
+            screen.dropped.add("confirm");
+            return null;
+        }
+        return new JudgedWays.Confirm(n, row.path("ready").isBoolean() && row.path("ready").asBoolean());
     }
 
 

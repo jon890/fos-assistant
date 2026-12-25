@@ -41,9 +41,10 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 class LoginWayChoices {
 
-    /** "다른 방법" 과 "새 코드 받기" 의 번호다. 방법의 번호처럼 {@code method} 입구로 온다. */
+    /** "다른 방법", "새 코드 받기", "앱에서 승인했어요" 의 번호다. 방법의 번호처럼 {@code method} 입구로 온다. */
     static final String BACK = Sha256.hex16("way\nback");
     static final String REFRESH = Sha256.hex16("way\nrefresh");
+    static final String CONFIRM = Sha256.hex16("way\nconfirm");
     /** 카드에 보일 코드의 글자 수 상한이다. 넘으면 코드가 아니라 문장이라 보이지 않는다. */
     private static final int MAX_CODE = 40;
     /** 코드가 바뀔 때마다 남은 시간을 다시 판단하는 횟수의 상한이다. 카드를 오래 열어 두어도 판단이 끝없이 늘지 않게 한다. */
@@ -61,12 +62,13 @@ class LoginWayChoices {
     private final Clock clock;
 
 
-    /** 방법, "다른 방법", "새 코드 받기" 의 번호면 처리한 카드다. 그 밖의 번호면 아무것도 하지 않고 빈 값이다. */
+    /** 방법, "다른 방법", "새 코드 받기", "앱에서 승인했어요" 의 번호면 처리한 카드다. 그 밖의 번호면 아무것도 하지 않고 빈 값이다. */
     Optional<LoginCardState> choose(LoginEntry entry, String stuckTab, String choiceId) {
         boolean back = BACK.equals(choiceId);
         boolean refresh = REFRESH.equals(choiceId);
+        boolean confirm = CONFIRM.equals(choiceId);
         Optional<WayKind> kind = kind(choiceId);
-        if (!back && !refresh && kind.isEmpty()) {
+        if (!back && !refresh && !confirm && kind.isEmpty()) {
             return Optional.empty();
         }
         entry.recordHumanActivity(clock.instant());
@@ -80,8 +82,10 @@ class LoginWayChoices {
             cards.takeUnjudged(entry.card, entry.browserKey);
         }
         int before = entry.presses;
-        LoginCardState card = back ? back(entry, stuckTab) : refresh ? refresh(entry, stuckTab) : pick(entry, stuckTab, kind.orElseThrow());
-        log.info("card login way site={} choice={} step={}", entry.site, back ? "back" : refresh ? "refresh" : kind.get().wire(), card.step());
+        LoginCardState card = back ? back(entry, stuckTab) : refresh ? refresh(entry, stuckTab)
+            : confirm ? confirm(entry, stuckTab) : pick(entry, stuckTab, kind.orElseThrow());
+        log.info("card login way site={} choice={} step={}", entry.site, back ? "back" : refresh ? "refresh" : confirm ? "confirm" : kind.get().wire(),
+            card.step());
         return Optional.of(logins.collapse(entry, before, null, card));
     }
 
@@ -167,7 +171,11 @@ class LoginWayChoices {
         JudgeSlot.Result shown = entry.shown;
         entry.forgetApproval();
         if (entry.tab == null) {
-            return reveal(entry, stuckTab, kind, shown);
+            if (!cards.openTab(entry, entry.browserKey, stuckTab)) {
+                return reveal(entry, stuckTab, kind, shown);
+            }
+            // 새로 연 로그인 탭에도 시간이 지난 코드가 그대로일 수 있다. 그 화면의 단추를 다시 찾아 누른다
+            shown = judging.nowOn(entry, entry.tab.tab()).orElse(null);
         }
         Optional<LoginScreenDigest.Element> button = shown == null || shown.judgment() == null ? Optional.empty()
             : refresher(shown.judgment(), shown.digest());
@@ -175,6 +183,51 @@ class LoginWayChoices {
             return logins.current(entry, stuckTab);
         }
         return restart(entry) ? reveal(entry, stuckTab, kind, null) : logins.current(entry, stuckTab);
+    }
+
+
+    /**
+     * 사람이 앱에서 승인했다고 알렸다. 코드를 보인 그 탭에서 판단이 고른 확인 단추를 누르고 바뀐 화면의 카드를 준다. 사이트가 아직 승인되지 않았다고 하면 코드와
+     * 단추가 그대로 남아 다시 누를 수 있다.
+     */
+    private LoginCardState confirm(LoginEntry entry, String stuckTab) {
+        JudgeSlot.Result shown = entry.shown;
+        String tab = entry.shownTab;
+        Optional<LoginScreenDigest.Element> button = tab == null || shown == null ? Optional.empty() : confirmer(entry, shown);
+        if (button.isEmpty()) {
+            return logins.current(entry, stuckTab);
+        }
+        logins.pressing(entry);
+        if (judging.confirm(entry, tab, shown) == PressOutcome.NOT_SENT) {
+            entry.unpressed = LoginScreenDigest.siteMessage(button.get().label(), LoginJudging.held(entry)).orElse("확인");
+        }
+        return logins.current(entry, stuckTab);
+    }
+
+
+    /** 화면이 앱 승인이 끝났다고 알려 서버가 확인 단추를 스스로 눌러도 되는가. 같은 문서에서 이미 눌렀거나 사람이 브라우저나 원격 화면을 쥔 동안이면 거짓이다. */
+    static boolean ready(LoginEntry entry, String tab, JudgeSlot.Result result) {
+        JudgedWays.Confirm confirm = result.judgment().ways().confirm();
+        return confirm != null && confirm.ready() && !entry.screenHeld && !entry.taken.getAsBoolean() && confirmer(entry, result).isPresent()
+            && !entry.confirmed.contains(LoginJudging.confirmKey(tab, result));
+    }
+
+
+    /**
+     * 앱에서 마친 뒤 눌러도 되는 확인 단추다. 그 사이트의 로그인 화면에서 값을 내기 전이고, 코드를 보여도 되는 화면이며, 동의를 묻는 화면이나 동의 글이 든 단추가 아닐
+     * 때만이다. 화면이나 앞선 카드에 앱에 옮길 코드나 QR 이 있었어야 한다. 결제 승인 화면의 단추를 판단이 잘못 골라도 눌리지 않게 하려는 것이다. 로그인 탭이 없는 카드는 사이트를 아직 정하지 않아 카드가 보던 탭의 화면을 그대로 쓴다. 아니면 빈 값이다.
+     */
+    static Optional<LoginScreenDigest.Element> confirmer(LoginEntry entry, JudgeSlot.Result result) {
+        LoginJudgment judgment = result.judgment();
+        LoginScreenDigest digest = result.digest();
+        if (judgment == null || judgment.ways().confirm() == null || !judgment.login() || !STAGES.contains(judgment.stage()) || judgment.consent() != null
+            || entry.provider != null || entry.progress.submitted().isPresent() || !showable(judgment, digest)
+            || (!entry.site.isEmpty() && !LoginSites.belongs(digest.host(), entry.site))) {
+            return Optional.empty();
+        }
+        boolean phone = !judgment.ways().code().isEmpty() || judgment.ways().qr() != null || entry.ways.onPhone != null;
+        return digest.element(judgment.ways().confirm().n())
+            .filter(element -> phone && openable(element, digest) && !LoginJudging.mentionsConsent(digest, element, false));
     }
 
 
@@ -248,7 +301,7 @@ class LoginWayChoices {
 
 
     private static boolean asks(List<JudgedWays.Option> options) {
-        return new JudgedWays(options, null, List.of(), null, null).asks();
+        return new JudgedWays(options, null, List.of(), null, null, null).asks();
     }
 
 
@@ -435,7 +488,8 @@ class LoginWayChoices {
         entry.ways.onPhone = kind;
         entry.ways.host = digest.host();
         LoginApproval approval = new LoginApproval(entry.guide(result), rotated ? null : entry.remaining(result, now), expired, List.of(),
-            expired ? null : code.orElse(null), qr.orElse(null), REFRESH);
+            expired ? null : code.orElse(null), qr.orElse(null), REFRESH,
+            !expired && confirmer(entry, result).isPresent() ? CONFIRM : null);
         String title = result.masked().text(judgment.title()).map(LoginScreenDigest.Text::text)
             .flatMap(text -> LoginScreenDigest.siteMessage(text, LoginJudging.held(entry))).orElse(null);
         return Optional.of(LoginJudging.step(entry, formState, LoginStep.HUMAN, List.of(), null, approval)

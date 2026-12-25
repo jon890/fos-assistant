@@ -245,6 +245,8 @@ final class LoginEntry {
     String movingStuck;
     /** 판단의 스스로 누를 단추를 누른 탭, 문서, 단추다. 같은 문서의 같은 단추는 한 번만 누른다. */
     final Set<String> autoPressed = ConcurrentHashMap.newKeySet();
+    /** 앱에서 마친 뒤의 확인 단추를 눌러 본 자리다. 서버가 같은 문서에서 스스로 거듭 누르지 않게 한다. */
+    final Set<String> confirmed = ConcurrentHashMap.newKeySet();
     /** 누르기 요청을 보내지 못해 다시 판단하게 한 자동 누르기다. 같은 문서의 같은 단추는 한 번만 다시 한다. */
     final Set<String> autoMissed = ConcurrentHashMap.newKeySet();
     /** 자동 누르기를 건너뛴 까닭을 이미 로그에 남긴 것이다. 카드를 읽을 때마다 같은 줄을 남기지 않으려고 둔다. */

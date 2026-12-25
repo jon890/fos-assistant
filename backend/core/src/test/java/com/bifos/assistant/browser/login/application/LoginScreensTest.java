@@ -100,6 +100,23 @@ class LoginScreensTest {
 
 
     @Test
+    @DisplayName("앱에서 마친 뒤의 확인은 비서가 보던 탭에서도 그 탭의 용도로 누르고, 다른 누르기는 비서가 보던 탭에 보내지 않는다")
+    void confirmsOnWorkTab() {
+        Element button = new Element(1, "button", "button", "", "확인");
+        FakeLoginLink service = new FakeLoginLink();
+        service.handler = (action, request) -> Map.of("pressed", true);
+        LoginScreenDigest digest = screen(button);
+        LoginScreens elements = actions(digest, button, service);
+        LoginScreenDigest.Doc doc = digest.docOf(button).orElseThrow();
+
+        assertThat(elements.attempt(browser(7L), new LoginTab("T2", "login.example.com", null), doc, button)).isEqualTo(PressOutcome.NOT_SENT);
+        assertThat(service.calls).isEmpty();
+        assertThat(elements.confirm(browser(7L), "T2", doc, button)).isEqualTo(PressOutcome.PRESSED);
+        assertThat(service.requests(BrowserLoginLink.Action.PRESS)).extracting(request -> request.get("purpose")).containsExactly("work");
+    }
+
+
+    @Test
     @DisplayName("문서가 바뀌면 그림을 요청하지 않고 서비스가 큰 그림을 돌려줘도 카드에 보내지 않는다")
     void refusesLargeOrChangedPicture() {
         FakeLoginLink service = new FakeLoginLink();
@@ -136,6 +153,7 @@ class LoginScreensTest {
             return answered ? Optional.of(result) : Optional.empty();
         });
         LoginReads reads = mock(LoginReads.class);
+        when(reads.purpose(any(), anyString(), anyString())).thenReturn("login");
         when(reads.read(any(), anyString(), any(), any(), anyString())).thenReturn(new LoginServiceScreen(null, screen(button),
             JsonMapper.builder().build().createArrayNode(), Map.of(button.n(), new LoginElementPick("F1", button.n(), "a".repeat(64), "b".repeat(36))),
             Map.of(), Map.of(), Set.of(), Map.of()));

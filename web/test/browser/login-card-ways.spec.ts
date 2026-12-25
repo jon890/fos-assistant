@@ -8,6 +8,7 @@ const WAY = {
   id: "aaaaaaaaaaaaaaa3",
   back: "bbbbbbbbbbbbbbb1",
   refresh: "bbbbbbbbbbbbbbb2",
+  confirm: "bbbbbbbbbbbbbbb3",
 };
 const SITE = { site: "example.com", siteName: "예시카드" };
 const PNG =
@@ -106,6 +107,26 @@ test("코드 카드는 코드와 넣는 자리, 줄어드는 남은 시간을 �
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
     "482913",
   );
+});
+
+test("코드 카드는 문자 인증번호 칸 없이 앱에서 승인하라고 안내한다. 사이트의 확인까지 눌러야 하는 곳이면 앱에서 승인했다고 알리는 단추가 있고, 아직이면 코드가 남아 다시 누를 수 있다", async ({
+  page,
+}) => {
+  const { card, server, show } = await openCard(page, CODE);
+  const confirm = card.getByRole("button", { name: "앱에서 승인했어요" });
+
+  await expect(card).toContainText("앱에서 승인하면 저절로 이어서 할게요");
+  await expect(card.getByRole("textbox")).toHaveCount(0);
+  await expect(confirm).toHaveCount(0);
+
+  await show(phone({ code: "482 913", confirm: WAY.confirm }));
+  await expect(card).toContainText("앱에서 승인한 뒤 아래 단추를 눌러 주세요");
+  await confirm.click();
+  await expect(card.getByTestId("login-code")).toHaveText("482 913");
+  await confirm.click();
+  await expect
+    .poll(() => server.chosen)
+    .toEqual([{ id: WAY.confirm }, { id: WAY.confirm }]);
 });
 
 test("화면의 코드가 바뀌면 카드도 새 코드를 보이고 옛 코드의 남은 시간은 지운다", async ({

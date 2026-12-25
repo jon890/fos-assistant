@@ -4451,6 +4451,9 @@ components:
         refresh:
           type: string
           description: '"새 코드 받기" 의 번호다. 사람이 누르면 이 번호로 login/method 를 부른다. 코드나 QR 이 없는 승인 화면이면 필드를 생략한다'
+        confirm:
+          type: string
+          description: '"앱에서 승인했어요" 의 번호다. 사람이 누르면 이 번호로 login/method 를 부르고, 서버가 사이트 화면의 확인 단추를 누른다. 사이트 화면에 그런 단추가 없으면 필드를 생략한다'
     LoginWayKind:
       type: string
       description: 로그인 방법의 종류다. id 는 아이디와 비밀번호, code 는 휴대폰 앱에 넣는 코드, qr 는 앱으로 찍는 QR, provider 는 간편 로그인이다
@@ -6253,7 +6256,7 @@ components:
         id:
           type: string
           pattern: ^[0-9a-f]{8,64}$
-          description: 카드 응답이 준 번호다. providers 와 method 의 id, ways 의 방법 id 와 back, approval 의 refresh 가운데 하나다
+          description: 카드 응답이 준 번호다. providers 와 method 의 id, ways 의 방법 id 와 back, approval 의 refresh 와 confirm 가운데 하나다
     ChatStreamEvent:
       type: object
       required: [type, text, toolName, detail, conversationId, messageId, executionId, code, message, phase, durationMs, failed, subagentId, goal, model, inputTokens, outputTokens, alreadyStreamed, streamedPrefixLength, interimId, delegation, deliveredResults, steer, nativeResult, connector, notice, parts, continuesMessageId, goneAttachmentIds]

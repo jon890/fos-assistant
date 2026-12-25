@@ -73,6 +73,8 @@ export type LoginApproval = {
   qr: string | null;
   /** "새 코드 받기" 의 번호다. 앱에 옮길 것이 없는 승인 화면이면 `null` 이다. */
   refresh: string | null;
+  /** "앱에서 승인했어요" 의 번호다. 누르면 서버가 사이트 화면의 확인 단추를 누른다. 그런 단추가 없는 화면이면 `null` 이다 */
+  confirm: string | null;
 };
 
 /** 고른 간편 로그인으로 넘어간 계정 사이트다. 계정 로그인 칸을 보이는 동안만 있다. */
@@ -326,11 +328,13 @@ function safeApproval(value: unknown): LoginApproval | null | undefined {
   const code = row.code ?? null;
   const qr = row.qr ?? null;
   const refresh = row.refresh ?? null;
+  const confirm = row.confirm ?? null;
   if (
     shown === undefined ||
     (code !== null && !isText(code, APP_CODE_LENGTH)) ||
     (qr !== null && !isLoginPngDataUri(qr, QR_IMAGE_LENGTH)) ||
-    (refresh !== null && !isWayId(refresh))
+    (refresh !== null && !isWayId(refresh)) ||
+    (confirm !== null && !isWayId(confirm))
   )
     return undefined;
   return {
@@ -341,6 +345,7 @@ function safeApproval(value: unknown): LoginApproval | null | undefined {
     code,
     qr,
     refresh,
+    confirm,
   };
 }
 

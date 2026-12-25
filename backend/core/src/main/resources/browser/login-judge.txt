@@ -21,7 +21,7 @@
  "consent": null, "accounts": [], "blocked": false, "question": null, "answer": null, "captcha": null, "keep": 5,
  "method": null, "message": null, "moving": false, "service": "site", "done": false, "title": null, "auto": null,
 {{#phoneAsked}}
- "ways": [], "whyEasy": null, "appCode": null, "qr": null,
+ "ways": [], "whyEasy": null, "appCode": null, "qr": null, "confirm": null,
 {{/phoneAsked}}
  "value_saving": "allowed"}
 ```
@@ -84,14 +84,17 @@
 {{/waysAsked}}
 {{#chosenWay}}
 - `ways`: `chosenWay` 는 사용자가 이미 고른 로그인 방법이라 방법을 다시 묻지 않는다. 언제나 빈 목록이고 `whyEasy` 는 null 이다.
-  - 화면이 그 방법의 코드나 QR 을 보이거나, 시간이 지나 새로 받으라는 자리면 `"stage": "approval"` 로 적는다. 아래도 다른 칸의 규칙보다 먼저다. `auto`, `title`, `method`, `message`, `resend` 는 null 이고 `buttons` 와 `codeRequests` 는 빈 목록이다. `chosenWay` 가 `code` 면 `appCode`, `guide`, `remainingSeconds`, `expired` 를, `qr` 면 `qr` 과 `guide`, `expired` 를 채운다. 이 값들은 더 따지지 않는다.
+  - 화면이 그 방법의 코드나 QR 을 보이거나, 시간이 지나 새로 받으라는 자리면 `"stage": "approval"` 로 적는다. 아래도 다른 칸의 규칙보다 먼저다. `auto`, `title`, `method`, `message`, `resend` 는 null 이고 `buttons` 와 `codeRequests` 는 빈 목록이다. `chosenWay` 가 `code` 면 `appCode`, `guide`, `remainingSeconds`, `expired` 를, `qr` 면 `qr` 과 `guide`, `expired` 를 채우고, 둘 다 `confirm` 을 채운다. 이 값들은 더 따지지 않는다.
   - 로그인이 끝났거나 다음 단계로 넘어간 화면이면 위 규칙대로 답한다.
 {{/chosenWay}}
 {{#phoneAsked}}
 - `appCode`: 휴대폰 앱에 넣으라는 코드가 화면에 보이면 `{"texts": [코드가 든 글 덩어리 번호], "refresh": 새 코드를 받는 단추의 `elements` 번호나 null}`, 아니면 null. 코드가 글자마다 나뉘어 있으면 화면 차례대로 모두 적는다. 남은 시간과 안내 글은 `texts` 에 넣지 않고 `remainingSeconds` 와 `guide` 에 적는다. `guide` 는 앱의 어디에서 넣는지 알리는 글 한두 개면 되고 더 고르지 않는다. 시간이 지난 코드면 `expired` 도 true 로 둔다. 시간이 지나 코드가 사라지고 새 코드를 받는 단추만 남았으면 `{"texts": [], "refresh": 그 단추}`, `expired` 는 true, `ways` 의 `code` 방법은 이미 나와 있는 것으로 보아 `n` 이 null 이다.
 - `qr`: 휴대폰으로 찍어 로그인하는 QR 그림이 보이면 그 `img` 나 `canvas` 의 번호, 아니면 null. 앱을 내려받는 QR 은 고르지 않는다.
+- `confirm`: 앱에서 코드를 넣거나 QR 을 찍고 승인한 뒤 이 화면에서 눌러야 로그인이 이어지는 단추(예: 코드가 보이는 창의 "확인", "인증 완료")가 있으면 `{"n": 그 단추의 `elements` 번호, "ready": true 나 false}`, 없으면 null. 취소, 닫기, 새 코드 받기, 인증번호 보내기, 아이디와 비밀번호를 내는 로그인 단추는 고르지 않는다. 다른 칸의 규칙 때문에 `buttons` 와 `auto` 가 비어도 이 칸은 채운다.
+  - `ready` 는 앱에서 승인이 끝났다고 화면이 스스로 알릴 때만 true 다(예: "앱 인증이 완료되었습니다. 확인을 눌러 주세요"). "앱에서 인증한 뒤 확인을 누르세요" 처럼 할 일을 안내하는 글, 아직 승인되지 않았다는 글, 아무 말도 없는 화면이면 false 다. 헷갈리면 false 로 둔다.
+  - 승인이 끝났다고 알려도 이 단추를 눌러야 하면 로그인은 아직 끝나지 않았으므로 `login` 은 true, `stage` 는 `approval`, `done` 은 false 로 둔다. 코드와 QR 이 사라졌어도 같다.
   - 방법이 하나뿐이어도 아이디나 비밀번호 칸 없이 코드나 QR 만 보이면 `stage` 는 `approval` 이다.
-  - 낼 금액, 산 곳, 받을 사람, 주문 내용이 보이는 결제, 송금, 주문, 인출 승인 화면의 코드와 QR 은 `appCode` 와 `qr` 로 고르지 않고, `code` 와 `qr` 방법으로도 적지 않는다. 카드사나 은행의 로그인 창은 앱의 메뉴나 비밀번호 이름에 `결제` 가 들어 있어도(예: "앱에서 PC결제 선택", "결제비밀번호 입력") 그런 내용이 보이지 않으면 결제 화면이 아니므로 다른 로그인 화면처럼 코드와 QR 을 고른다.
+  - 낼 금액, 산 곳, 받을 사람, 주문 내용이 보이는 결제, 송금, 주문, 인출 승인 화면의 코드와 QR 은 `appCode` 와 `qr` 로 고르지 않고, `code` 와 `qr` 방법으로도 적지 않으며, `confirm` 도 null 이다. 카드사나 은행의 로그인 창은 앱의 메뉴나 비밀번호 이름에 `결제` 가 들어 있어도(예: "앱에서 PC결제 선택", "결제비밀번호 입력") 그런 내용이 보이지 않으면 결제 화면이 아니므로 다른 로그인 화면처럼 코드와 QR 을 고른다.
   - 코드는 카드가 번호로 읽어 따로 크게 보이므로 코드의 글자를 `message`, `method`, `whyEasy` 에 옮겨 쓰지 않고 `title` 로 고르지 않는다.
 {{/phoneAsked}}
 - `captcha`: 그림 보안문자면 `{"image": 그림 요소 번호, "field": 답을 넣는 칸, "refresh": "다른 그림" 단추 번호나 null}`, 아니면 null. `credentials`, `wrong`, `rejected` 화면에도 보안문자 그림과 답 칸이 있으면 채운다. 로그인 칸만 보고 null 로 두지 않는다. `image` 는 그림만 담은 `img` 나 `canvas` 이고 입력 칸이나 단추를 감싼 요소가 아니다. 그림의 글자를 읽거나 질문에 답하지 않는다.

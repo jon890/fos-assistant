@@ -121,19 +121,30 @@ public class LoginScreens {
      * 보냈는지까지 알린다. 브라우저 서비스는 클릭 도중의 오류도 누르기 전 거절과 같은 코드로 돌려줘, 요청을 보낸 뒤의 실패는 눌렸는지 모르는 것으로 본다.
      */
     public PressOutcome attempt(BrowserKey browserKey, LoginTab tab, LoginScreenDigest.Doc doc, LoginScreenDigest.Element element) {
-        if (!loginHold.guarded(browserKey.userId()).contains(tab.tab())) {
-            return PressOutcome.NOT_SENT;
-        }
+        return loginHold.guarded(browserKey.userId()).contains(tab.tab()) ? press(browserKey, tab.tab(), doc, element) : PressOutcome.NOT_SENT;
+    }
+
+
+    /**
+     * 앱에서 마친 뒤 누르는 사이트의 확인 단추를 누른다. 코드를 띄운 화면에서 눌러야 그 코드의 로그인이 끝나므로, 비서가 보던 탭이면 그 탭에서 누른다. 비서가 보던
+     * 탭에서 누르는 것은 이 단추뿐이고 값은 넣지 않는다. 그 밖의 확인은 {@link #attempt} 와 같다.
+     */
+    PressOutcome confirm(BrowserKey browserKey, String tab, LoginScreenDigest.Doc doc, LoginScreenDigest.Element element) {
+        return press(browserKey, tab, doc, element);
+    }
+
+
+    private PressOutcome press(BrowserKey browserKey, String tab, LoginScreenDigest.Doc doc, LoginScreenDigest.Element element) {
         boolean[] sent = {false};
-        try (BrowserUsageHandle ignored = driver.agentHold(browserKey, tab.tab())) {
+        try (BrowserUsageHandle ignored = driver.agentHold(browserKey, tab)) {
             return driver.onService(browserKey, target -> {
-                LoginServiceScreen screen = screen(browserKey, target, tab.tab());
+                LoginServiceScreen screen = screen(browserKey, target, tab);
                 boolean same = screen.digest().element(element.n()).filter(element::equals).flatMap(screen.digest()::docOf).filter(doc::equals).isPresent();
                 if (!same || screen.pick(element.n()).isEmpty()) {
                     return PressOutcome.NOT_SENT;
                 }
                 sent[0] = true;
-                return click(target, tab.tab(), screen, element) ? PressOutcome.PRESSED : PressOutcome.UNKNOWN;
+                return click(target, tab, reads.purpose(browserKey, tab, BrowserScreenLink.LOGIN), screen, element) ? PressOutcome.PRESSED : PressOutcome.UNKNOWN;
             }).orElse(sent[0] ? PressOutcome.UNKNOWN : PressOutcome.NOT_SENT);
         }
     }
@@ -182,7 +193,7 @@ public class LoginScreens {
                 if (!LoginSites.belongs(screen.digest().host(), site)) {
                     return false;
                 }
-                return button(screen.digest(), name, label).map(element -> click(target, tab.tab(), screen, element)).orElse(false);
+                return button(screen.digest(), name, label).map(element -> click(target, tab.tab(), "login", screen, element)).orElse(false);
             }).orElse(false);
         }
     }
@@ -216,13 +227,13 @@ public class LoginScreens {
 
 
     /** 그 요소를 누른다. 서비스가 거절하면 거짓이다. */
-    private boolean click(Target target, String tab, LoginServiceScreen screen, LoginScreenDigest.Element element) {
+    private boolean click(Target target, String tab, String purpose, LoginServiceScreen screen, LoginScreenDigest.Element element) {
         Optional<LoginElementPick> pick = screen.pick(element.n());
         if (pick.isEmpty()) {
             return false;
         }
         try {
-            return service.call(target, BrowserLoginLink.Action.PRESS, request(tab, "login", screen, pick.get())).path("pressed").asBoolean(false);
+            return service.call(target, BrowserLoginLink.Action.PRESS, request(tab, purpose, screen, pick.get())).path("pressed").asBoolean(false);
         } catch (BrowserLoginLink.Refused refused) {
             log.info("login press refused code={}", refused.code());
             return false;
@@ -233,7 +244,7 @@ public class LoginScreens {
     /**
      * 그 요소를 가리키는 요청이다. 읽은 문서 목록과 요소가 든 문서를 붙인다.
      *
-     * @param purpose 그 탭의 용도. 누르기는 로그인 탭({@code login})에서만 하고, 그림은 비서가 보던 탭({@code work})에서도 자른다
+     * @param purpose 그 탭의 용도. 누르기는 로그인 탭({@code login})에서 하고, 비서가 보던 탭({@code work})에서는 앱에서 마친 뒤의 확인 단추와 그림만 다룬다
      */
     private static Map<String, Object> request(String tab, String purpose, LoginServiceScreen screen, LoginElementPick pick) {
         String host = screen.digest().host();

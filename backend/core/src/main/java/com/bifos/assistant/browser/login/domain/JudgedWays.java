@@ -13,11 +13,12 @@ import java.util.Optional;
  * @param code 앱에 넣을 코드의 글 덩어리. 여럿이면 차례대로 이어 붙인다. 없으면 빈 목록이다
  * @param refresh 새 코드를 받는 단추. 없으면 null 이다
  * @param qr 앱으로 찍을 QR 의 그림 요소. 없으면 null 이다
+ * @param confirm 앱에서 마친 뒤 사이트 화면에서 눌러야 하는 단추. 없으면 null 이다
  */
-public record JudgedWays(List<Option> options, String why, List<Integer> code, Integer refresh, Integer qr) {
+public record JudgedWays(List<Option> options, String why, List<Integer> code, Integer refresh, Integer qr, Confirm confirm) {
 
 
-    public static final JudgedWays NONE = new JudgedWays(List.of(), null, List.of(), null, null);
+    public static final JudgedWays NONE = new JudgedWays(List.of(), null, List.of(), null, null, null);
 
     public JudgedWays {
         options = List.copyOf(options);
@@ -33,6 +34,16 @@ public record JudgedWays(List<Option> options, String why, List<Integer> code, I
      * @param site 간편 로그인 제공자의 등록 도메인. 그 밖에는 null 이다
      */
     public record Option(WayKind kind, Integer press, Integer text, String site) {
+    }
+
+
+    /**
+     * 앱에서 마친 뒤 사이트 화면에서 눌러야 로그인이 끝나는 단추다.
+     *
+     * @param n 단추의 요소 번호
+     * @param ready 화면이 앱에서 할 일이 끝났다고 알리는가. 참이면 서버가 스스로 누르고, 거짓이면 사람이 마쳤다고 알린 뒤에 누른다
+     */
+    public record Confirm(int n, boolean ready) {
     }
 
 

@@ -90,6 +90,7 @@ export function PhonePanel({
   expired,
   busy,
   onRefresh,
+  onConfirm,
 }: {
   approval: LoginApproval;
   /** 줄어드는 남은 시간의 글이다. 모르면 `null` 이다 */
@@ -97,6 +98,8 @@ export function PhonePanel({
   expired: boolean;
   busy: boolean;
   onRefresh: () => void;
+  /** 사이트 화면의 확인 단추까지 눌러야 끝나는 곳에만 있다. 서버가 그 단추를 누른다 */
+  onConfirm?: () => void;
 }) {
   if (expired)
     return (
@@ -144,9 +147,21 @@ export function PhonePanel({
           남은 시간 {remaining}
         </p>
       ) : null}
-      <p className="text-sm text-muted-foreground">
-        앱에서 마치면 저절로 이어서 할게요.
+      <p className="text-sm break-keep text-muted-foreground">
+        {onConfirm
+          ? "앱에서 승인한 뒤 아래 단추를 눌러 주세요."
+          : "앱에서 승인하면 저절로 이어서 할게요."}
       </p>
+      {onConfirm ? (
+        <Button
+          type="button"
+          className={BRAND_BUTTON}
+          disabled={busy}
+          onClick={onConfirm}
+        >
+          앱에서 승인했어요
+        </Button>
+      ) : null}
       <Button
         type="button"
         variant="outline"

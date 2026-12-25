@@ -7,7 +7,12 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
@@ -17,6 +22,7 @@ import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import com.bifos.assistant.browser.login.domain.type.PressOutcome;
 import com.bifos.assistant.browser.login.domain.type.WayKind;
 import com.bifos.assistant.testsupport.TestClock;
 import java.time.Duration;
@@ -159,6 +165,10 @@ class LoginWayChoicesCardTest {
     }
 
 
+    private static final String CONFIRM = "{\"login\": true, \"stage\": \"approval\", \"appCode\": {\"texts\": [1], \"refresh\": null}, "
+        + "\"confirm\": {\"n\": 3, \"ready\": %s}}";
+
+
     /** 사이트가 앱 결제 창의 읽기 전용 칸에 코드를 띄운 화면이다. 코드는 그 칸(1)에 든 글(1)이다. */
     private static LoginScreenDigest lockedCode() {
         return new LoginScreenDigest("https://login.example.com/login", "로그인", 5,
@@ -180,6 +190,70 @@ class LoginWayChoicesCardTest {
         assertThat(shown.fields()).isEmpty();
         assertThat(shown.approval().code()).isEqualTo("1364319");
         assertThat(shown.approval().remaining()).isEqualTo(292);
+    }
+
+
+    @Test
+    @DisplayName("확인을 눌러야 끝나는 창에서 승인이 끝났는지 알 수 없으면, 서버가 누르지 않고 \"앱에서 승인했어요\" 단추를 코드와 함께 보인다")
+    void offersConfirmWhenUnknown() {
+        LoginCardState shown = card(CONFIRM.formatted(false), lockedCode());
+
+        assertThat(shown.approval().code()).isEqualTo("1364319");
+        assertThat(shown.approval().confirm()).isEqualTo(LoginWayChoices.CONFIRM);
+        verify(elements, never()).confirm(any(), anyString(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("화면이 앱 승인이 끝났다고 알리면 서버가 확인을 누르고 바뀐 화면을 다시 판단한다. 화면이 그대로여도 같은 문서에서 두 번 누르지 않는다")
+    void pressesConfirmOnceWhenReady() {
+        when(elements.confirm(any(), anyString(), any(), any())).thenReturn(PressOutcome.PRESSED);
+
+        LoginCardState pressed = card(CONFIRM.formatted(true), lockedCode());
+        LoginCardState again = card(CONFIRM.formatted(true), lockedCode());
+
+        assertThat(pressed.step()).isEqualTo(LoginStep.JUDGING);
+        assertThat(again.approval().confirm()).as("서버가 다시 누르지 않고 사람이 누를 수 있게 둔다").isEqualTo(LoginWayChoices.CONFIRM);
+        verify(elements, times(1)).confirm(eq(browser(7L)), eq("T1"), any(), argThat(element -> element.n() == 3));
+    }
+
+
+    @Test
+    @DisplayName("카드에 코드를 보인 뒤 코드가 사라지고 확인만 남은 화면에서도 서버가 확인을 누른다. 코드를 보인 적이 없으면 무엇의 승인인지 모르므로 누르지 않는다")
+    void pressesConfirmAfterCodeGone() {
+        String gone = "{\"login\": true, \"stage\": \"approval\", \"confirm\": {\"n\": 3, \"ready\": true}}";
+        when(elements.confirm(any(), anyString(), any(), any())).thenReturn(PressOutcome.PRESSED);
+
+        card(gone, lockedCode());
+        verify(elements, never()).confirm(any(), anyString(), any(), any());
+
+        entry.ways.onPhone = WayKind.CODE;
+        LoginCardState shown = card(gone, lockedCode());
+
+        assertThat(shown.step()).isEqualTo(LoginStep.JUDGING);
+        verify(elements).confirm(any(), anyString(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("사람이 원격 화면을 쥔 동안에는 승인이 끝났다고 알려도 서버가 확인을 누르지 않는다")
+    void leavesConfirmWhileHeld() {
+        entry.screenHeld = true;
+
+        card(CONFIRM.formatted(true), lockedCode());
+
+        verify(elements, never()).confirm(any(), anyString(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("결제 단추가 있는 화면과 동의를 함께 묻는 화면의 확인은 서버가 누르지 않고 카드 단추로도 보이지 않는다")
+    void neverConfirmsPaymentOrConsent() {
+        String ready = CONFIRM.formatted(true);
+        card(ready.replace("\"stage\"", "\"buttons\": [{\"n\": 2, \"use\": \"payment\"}], \"stage\""), lockedCode());
+        card(ready.replace("\"stage\"", "\"consent\": {\"items\": [0], \"allow\": 3}, \"stage\""), lockedCode());
+
+        verify(elements, never()).confirm(any(), anyString(), any(), any());
     }
 
 

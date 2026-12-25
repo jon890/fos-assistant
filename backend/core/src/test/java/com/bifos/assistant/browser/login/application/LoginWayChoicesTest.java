@@ -158,6 +158,49 @@ class LoginWayChoicesTest {
 
 
     @Test
+    @DisplayName("비서가 보던 탭의 코드가 시간이 지났을 때 새 코드 받기를 누르면, 로그인 탭을 열고 그 화면의 새 코드 단추까지 누른다")
+    void refreshesInNewTab() {
+        shown(CODE_SHOWN);
+        JudgeSlot.Result inTab = entry.shown;
+        LoginTab opened = entry.tab;
+        entry.tab = null;
+        entry.ways.choose(WayKind.CODE);
+        when(cards.openTab(entry, browser(7L), "T0")).thenAnswer(call -> {
+            entry.tab = opened;
+            return true;
+        });
+        when(judging.nowOn(entry, "T1")).thenReturn(Optional.of(inTab));
+        when(elements.attempt(any(), any(), any(), any())).thenReturn(PressOutcome.PRESSED);
+
+        choices.choose(entry, "T0", LoginWayChoices.REFRESH);
+
+        verify(elements, times(1)).attempt(any(), eq(opened), any(), argThat(element -> element.n() == 5));
+    }
+
+
+    @Test
+    @DisplayName("\"앱에서 승인했어요\" 는 코드를 보인 탭의 확인을 누르고, 화면이 아직이면 다시 눌러 또 확인한다. 누르지 못하면 단추 이름으로 알린다")
+    void confirmsOnShownTab() {
+        String confirmable = CODE_SHOWN.replace("\"login\": true", "\"login\": true, \"confirm\": {\"n\": 5, \"ready\": false}");
+        entry.tab = null;
+        entry.shownTab = "T0";
+        when(judging.confirm(any(), any(), any())).thenReturn(PressOutcome.PRESSED, PressOutcome.PRESSED, PressOutcome.NOT_SENT);
+
+        for (int i = 0; i < 2; i++) {
+            shown(confirmable);
+            choices.choose(entry, "T0", LoginWayChoices.CONFIRM);
+            assertThat(entry.unpressed).isNull();
+        }
+        shown(confirmable);
+        choices.choose(entry, "T0", LoginWayChoices.CONFIRM);
+
+        verify(judging, times(3)).confirm(eq(entry), eq("T0"), any());
+        verify(cards, never()).openTab(any(), any(), any());
+        assertThat(entry.unpressed).isEqualTo("새 코드 받기");
+    }
+
+
+    @Test
     @DisplayName("다른 방법은 지금 화면에 방법 목록이 있으면 로그인 탭을 다시 열지 않고 고른 것만 버린다")
     void backKeepsScreen() {
         shown(CODE_SHOWN);
