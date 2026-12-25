@@ -226,6 +226,10 @@ public class PaymentHandoffService implements PaymentHandoffs {
         if (flows.submittedCard(origin)) {
             return Optional.of(CARD_SUBMITTED);
         }
+        // 다른 주문이라고 밝혀도 받지 않는 구매면, 밝히라고 안내하지 않는다
+        if (flows.answeredReopening(origin, true)) {
+            return Optional.of(ANSWERED_REOPENING);
+        }
         // 확인했거나 결과를 모르는 결제가 있으면 다른 주문이라고 밝혀도 넘기지 못하므로, 밝히라고 안내하지 않는다
         Optional<String> ended = flows.handedSheetEnded(origin).map(reason -> reason + SHEET_ENDED);
         if (!differentOrder && ended.isEmpty()) {
@@ -289,7 +293,7 @@ public class PaymentHandoffService implements PaymentHandoffs {
         List<PaymentFlow> latest = earlier.reversed();
         List<PaymentFlow> related = flows.relatedPayments(origin);
         List<PaymentFlow> closed = Stream.of(latest.stream().limit(1), latest.stream().filter(flow -> unsettled(flow.phase())),
-            flows.unknownPayments(origin).stream(),
+            flows.unknownPayments(origin).stream(), flows.unansweredPayments(origin).stream(),
             related.stream().filter(flow -> unsettled(flow.phase())), flows.closedPayments(origin).stream(), flows.confirmedPayments(origin).stream(),
             related.stream(), latest.stream()).flatMap(found -> found).distinct().toList();
         closedNote(closed.stream().map(PriorPayment::of).toList()).ifPresent(note -> bodies.noteHandoff(row, note));

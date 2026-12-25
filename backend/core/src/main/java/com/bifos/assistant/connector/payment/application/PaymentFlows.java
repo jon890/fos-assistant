@@ -253,6 +253,18 @@ public class PaymentFlows implements PaymentFlowHooks {
     }
 
 
+    /**
+     * 사람의 응답 없이 시간 제한으로 결과 모름이 된 같은 구매의 주문서다. 새 주문서는 받되, 화면에서 결제했을 수 있으므로 새 카드에 적는다. 내역에 없는 것을 확인하고 다시 열지 못한
+     * 주문서는 뺀다.
+     */
+    List<PaymentFlow> unansweredPayments(AgentExecution origin) {
+        return purchaseSheets(origin).filter(root -> root.flow().phase() == PaymentPhase.UNKNOWN).filter(root -> {
+            List<ActionHandoff> handed = handoffRows(root.first().id()).stream().map(ConnectorAction::handoff).toList();
+            return answeredAt(root.flow(), handed) == null && !neverReopened(root.flow(), handed);
+        }).map(PaymentRoot::flow).toList();
+    }
+
+
     /** 같은 구매의 주문서 묶음이다. */
     private Stream<PaymentRoot> purchaseSheets(AgentExecution origin) {
         return roots(origin.userId(), origin.conversationId()).stream()
@@ -980,8 +992,10 @@ public class PaymentFlows implements PaymentFlowHooks {
             PaymentFlow flow = locked.flow();
             Instant now = clock.instant();
             if (flow.phase() == PaymentPhase.REAPPROVING) {
-                // 화면을 닫으면 새 승인 카드를 준비하라고 다시 알린다
-                seal(locked.first(), flow, now);
+                // 화면을 닫으면 새 승인 카드를 준비하라고 다시 알린다. 카드가 붙었으면 기다림 시각이 그 카드의 만료 시각이라 덮지 않는다
+                if (!flow.reapprovalCard()) {
+                    seal(locked.first(), flow, now);
+                }
             } else if (flow.phase() == PaymentPhase.REOPENING || flow.phase() == PaymentPhase.LOOKUP && flow.lookup().entry() == PaymentEntry.OPEN) {
                 // 마지막 선택의 앞선 승인은 거둔다. 내역에 주문이 없으면 새로 고르게 한다
                 revokeRetry(locked);
@@ -1778,7 +1792,10 @@ public class PaymentFlows implements PaymentFlowHooks {
         // 같은 승인으로 다시 준비하던 중이었거나 그 뒤 새로 시작한 읽기면 앞선 승인을 다시 쓰지 않는다
         boolean unused = flow.phase() != PaymentPhase.REOPENING && (flow.lookup() == null || flow.lookup().withinResubmit());
         boolean within = unused && handedAt(locked.first().id(), flow).map(at -> now.isBefore(at.plus(properties.resubmitWithin()))).orElse(false);
-        seal(locked.first(), flow.lookingUp(new PaymentFlow.Lookup(UUID.randomUUID(), sources, entry, now, within)), now);
+        PaymentFlow.Lookup next = new PaymentFlow.Lookup(UUID.randomUUID(), sources, entry, now, within);
+        // 앞서 이번 결제일 수 있는 주문을 보고 시각을 되물었으면, 새로 읽어 없다고 해도 없다고 정하지 않는다
+        boolean asked = flow.lookup() != null && flow.lookup().timeAsked();
+        seal(locked.first(), flow.lookingUp(asked ? next.askedTime() : next), now);
         Long rootId = locked.first().id();
         return () -> lookups.request(rootId, sources);
     }

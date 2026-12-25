@@ -1634,6 +1634,25 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("시각을 되물은 뒤 사람이 결제 화면을 열었다 닫아 내역을 새로 읽어도, 앞 보고에 이번 결제일 수 있는 주문이 있었으므로 없다고 보지 않고 다시 결제하지 않는다")
+    void viewedAfterAskingTimeDoesNotResubmit() {
+        choose(0);
+        click(order("컵", 0, 18900, true), true);
+        var lookup = expired();
+        judgeRuns.answer("{\"verdict\": \"UNSURE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"테스트 판정\"}");
+        flows.report(user.id(), conversationId(), caller.id(), lookup, new PaymentOrderReport(true, List.of(dated()), true, true));
+
+        openScreen(handoff().publicId());
+        closeScreen();
+        assertThat(flow().lookup().lookupId()).isNotEqualTo(lookup);
+        empty(flow().lookup().lookupId());
+
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @Test
     @DisplayName("첫 제출보다 앞선 날의 날짜만 온 보고는 시각을 되묻지 않는다")
     void earlierDateIsNotAsked() {
         choose(2000);
