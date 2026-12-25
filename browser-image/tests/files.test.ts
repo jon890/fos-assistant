@@ -135,6 +135,25 @@ test("조작 전에 받기 시작해 조작 뒤에 끝난 파일은 앞서 받�
   assert.equal(left?.earlier, true);
 });
 
+test("앞서 시작한 내려받기가 아직 끝나지 않았어도 이번에 받은 파일을 기다리지 않고 주고, 오래되면 이번 조작의 파일부터 알린다", async (t) => {
+  const { directory, files, latest, put, later } = folder(t);
+  put("앞 문서.pdf.crdownload", "%PDF-1.4 old");
+  files.acted();
+  await pause(QUIET_MS + 300);
+  put("새 문서.pdf", "%PDF-1.4 new");
+  const { file, downloading } = await latest();
+  assert.equal(file?.name, "새 문서.pdf");
+  assert.equal(file?.earlier, false);
+  assert.equal(downloading, false);
+  await pause(50);
+  const finish = join(directory, "앞 문서.pdf");
+  renameSync(`${finish}.crdownload`, finish);
+  later(FRESH_MS + 5_000);
+  const left = (await latest()).file;
+  assert.equal(left?.name, "새 문서.pdf");
+  assert.equal(left?.earlier, true);
+});
+
 test("앞서 받은 파일뿐이면 앞서 받았다는 표시와 지난 시간을 함께 주고, 이름으로 고르면 기다리지 않고 준다", async (t) => {
   const { files, latest, put, later } = folder(t);
   put("앞 문서.pdf", "%PDF-1.4 old");

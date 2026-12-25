@@ -120,10 +120,10 @@ export class ReceivedFiles {
     this.actedAt = this.clock();
   }
 
-  /** 새것부터 준다. busy 는 아직 쓰는 중인 파일이 있다는 뜻이다. */
-  private list(): { files: Found[]; busy: boolean } {
+  /** 새것부터 준다. started 는 아직 쓰는 중인 파일마다 받기 시작한 때다. */
+  private list(): { files: Found[]; started: number[] } {
     const files: Found[] = [];
-    let busy = false;
+    const started: number[] = [];
     let names: string[] = [];
     try {
       names = readdirSync(this.directory);
@@ -137,12 +137,13 @@ export class ReceivedFiles {
       if (!stat?.isFile()) continue;
       // 점으로 시작하는 이름과 빈 파일은 Chromium 이 받기 시작할 때 잡아 두는 자리다
       if (entry.endsWith(PARTIAL)) {
-        busy ||= this.clock() - stat.ctimeMs < STALLED_MS;
+        if (this.clock() - stat.ctimeMs < STALLED_MS)
+          started.push(stat.birthtimeMs);
         continue;
       }
       if (entry.startsWith(".") || stat.size === 0) continue;
       if (this.clock() - stat.ctimeMs < QUIET_MS) {
-        busy = true;
+        started.push(stat.birthtimeMs);
         continue;
       }
       files.push({
@@ -157,7 +158,7 @@ export class ReceivedFiles {
       });
     }
     files.sort((a, b) => b.changed - a.changed);
-    return { files, busy };
+    return { files, started };
   }
 
   private bytes(file: Found, offset: number, length: number): Buffer {
@@ -213,13 +214,17 @@ export class ReceivedFiles {
   private async latest(signal: AbortSignal, waitMs: number) {
     const until = this.clock() + waitMs;
     for (;;) {
-      const { files, busy } = this.list();
-      // 앞서 시작한 큰 파일이 나중에 끝나도 이번에 받은 파일을 먼저 고른다
-      const fresh = files.find((file) => !this.earlier(file));
-      if ((fresh && !busy) || this.clock() >= until)
+      const { files, started } = this.list();
+      const busy = started.length > 0;
+      // 앞서 시작한 큰 파일이 나중에 끝나도 이번 조작 뒤에 시작한 파일을 먼저 고른다
+      const mine = files.find((file) => file.started >= this.actedAt);
+      const pending = started.some((time) => time >= this.actedAt);
+      if (mine && !pending && !this.earlier(mine))
+        return this.answer(mine, false, files.length);
+      if (this.clock() >= until)
         // 받는 중인 것이 있으면 앞서 받은 파일을 이번 것으로 넘기지 않는다
         return this.answer(
-          busy ? undefined : (fresh ?? files[0]),
+          busy ? undefined : (mine ?? files[0]),
           busy,
           files.length,
         );
@@ -229,10 +234,10 @@ export class ReceivedFiles {
 
   /** 비서가 이름을 보고 고른 파일이다. 새 파일을 기다리지 않는다. */
   private named(name: string) {
-    const { files, busy } = this.list();
+    const { files, started } = this.list();
     return this.answer(
       files.find((file) => this.nameOf(file) === name),
-      busy,
+      started.length > 0,
       files.length,
     );
   }
