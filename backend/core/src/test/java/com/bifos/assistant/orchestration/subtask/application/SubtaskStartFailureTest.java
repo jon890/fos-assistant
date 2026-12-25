@@ -7,7 +7,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.bifos.assistant.orchestration.delegation.application.AgentDelegationService;
 import com.bifos.assistant.orchestration.delegation.application.ChildExecutionRunner;
 import com.bifos.assistant.orchestration.delegation.application.DelegationRunner;
 import com.bifos.assistant.orchestration.delegation.application.DelegationRuns;
@@ -50,8 +49,6 @@ class SubtaskStartFailureTest {
     void routesTransientStartFailuresThroughRetry(String branch, String reason) {
         DelegatedSubtaskRepository rows = mock(DelegatedSubtaskRepository.class);
         Subtasks store = mock(Subtasks.class);
-        AgentDelegationService delegations = mock(AgentDelegationService.class);
-        DelegationRuns runs = mock(DelegationRuns.class);
         ChildExecutionRunner children = mock(ChildExecutionRunner.class);
         AgentService agents = mock(AgentService.class);
         ConversationRepository conversations = mock(ConversationRepository.class);
@@ -62,7 +59,7 @@ class SubtaskStartFailureTest {
         AttachmentService attachments = mock(AttachmentService.class);
         WorkViews views = mock(WorkViews.class);
         SubtaskTexts texts = mock(SubtaskTexts.class);
-        SubtaskRunner runner = new SubtaskRunner(rows, store, delegations, mock(DelegationRunner.class), children, agents, conversations, mock(ChatMessageRepository.class), mock(), users, executions,
+        SubtaskRunner runner = new SubtaskRunner(rows, store, mock(DelegationRuns.class), mock(DelegationRunner.class), children, agents, conversations, mock(ChatMessageRepository.class), mock(), users, executions,
             mock(SubtaskExecutionRepository.class), mock(ExecutionOutputs.class), mock(ExecutionQuestions.class), texts,
             plans, sentTexts, attachments, views, mock(SubtaskWaits.class), mock(BrowserTurns.class), mock(DelegatedAsks.class), null, mock(UnattendedOrigins.class));
         DelegatedSubtask row = mock(DelegatedSubtask.class);
@@ -82,7 +79,6 @@ class SubtaskStartFailureTest {
         when(agent.code()).thenReturn("worker");
         when(agents.findById(4L)).thenReturn(Optional.of(agent));
         when(children.startableAgent(any(), eq("worker"))).thenReturn(agent);
-        when(delegations.runs()).thenReturn(runs);
         if ("NOT_SAVED".equals(branch)) {
             WorkPlan plan = mock(WorkPlan.class);
             when(row.plannedAt()).thenReturn(now);

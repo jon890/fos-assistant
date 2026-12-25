@@ -1,6 +1,5 @@
 package com.bifos.assistant.orchestration.subtask.application;
 
-import com.bifos.assistant.orchestration.delegation.application.AgentDelegationService;
 import com.bifos.assistant.orchestration.delegation.application.ChildExecutionRunner;
 import com.bifos.assistant.orchestration.delegation.application.DelegationRunner;
 import com.bifos.assistant.orchestration.delegation.application.DelegationRuns;
@@ -72,7 +71,7 @@ public class SubtaskRunner {
 
     private final DelegatedSubtaskRepository subtasks;
     private final Subtasks store;
-    private final AgentDelegationService delegations;
+    private final DelegationRuns runs;
     private final DelegationRunner runner;
     private final ChildExecutionRunner children;
     private final AgentService agents;
@@ -186,7 +185,7 @@ public class SubtaskRunner {
             }
         } finally {
             if (!handedOff) {
-                delegations.runs().release();
+                runs.release();
             }
         }
     }
@@ -198,7 +197,7 @@ public class SubtaskRunner {
         return execution -> {
             if (!store.attach(userId, subtask.id(), execution.id(), subtask.updatedAt())) {
                 log.warn("하위 작업에 붙지 못한 실행을 제출 전에 멈춘다 subtaskId={} executionId={}", subtask.id(), execution.id());
-                delegations.runs().markStopping(execution);
+                runs.markStopping(execution);
             } else if (unparented && firstRun && subtask.questionMessageId() != null) {
                 executionQuestions.link(execution.id(), subtask.questionMessageId());
             }

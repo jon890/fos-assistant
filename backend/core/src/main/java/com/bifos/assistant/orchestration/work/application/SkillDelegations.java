@@ -73,7 +73,7 @@ public class SkillDelegations {
     private final SkillService skillService;
     private final ConversationEntry entry;
     private final SkillDelegationQuestions questions;
-    private final AgentDelegationService delegations;
+    private final DelegationRuns runs;
     private final DelegationRunner runner;
     private final ExecutionQuestions executionQuestions;
     private final ExecutionDeliveryWriter executionMarks;
@@ -215,7 +215,6 @@ public class SkillDelegations {
     private SkillDelegationRun runScheduledFor(
         CurrentUser user, Long conversationId, String notice, Agent agent, String text, String instruction, String hermesInput, ModelTier tier,
         boolean evaluation) {
-        DelegationRuns runs = delegations.runs();
         if (!runs.tryAcquire(properties.current().maxActive())) {
             throw new ApiException(ErrorCode.USER_BUSY, "too many delegations are running");
         }

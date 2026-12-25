@@ -1,6 +1,5 @@
 package com.bifos.assistant.orchestration.subtask.application;
 
-import com.bifos.assistant.orchestration.delegation.application.AgentDelegationService;
 import com.bifos.assistant.orchestration.delegation.application.DelegationRuns;
 import com.bifos.assistant.usage.tree.application.dto.RunOrigin;
 import com.bifos.assistant.agent.application.AgentService;
@@ -62,7 +61,6 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -118,8 +116,7 @@ public class DelegatedAsks implements WaitingAsksSource, PromotedWorkMemory {
     private final UserExecutionLimiter limiter;
     private final TransactionTemplate transactions;
     private final Clock clock;
-    /** 멈춤 표시를 볼 때만 꺼낸다. 위임 서비스가 실행 기록을 거쳐 하위 작업 저장과 이 서비스에 닿아 생성자로 받으면 순환한다. */
-    private final ObjectProvider<AgentDelegationService> delegations;
+    private final DelegationRuns runs;
     private final SubtaskTexts texts;
     private final CheckNotificationPolicy notificationPolicy;
     private final AskedWorkPromotion promotion;
@@ -140,7 +137,6 @@ public class DelegatedAsks implements WaitingAsksSource, PromotedWorkMemory {
                 return AskOutcome.ALREADY_ASKED;
             }
             DelegatedSubtask subtask = subtaskId == null ? null : subtasks.findById(subtaskId).orElse(null);
-            DelegationRuns runs = delegations.getObject().runs();
             if (subtaskId != null && (subtask == null || subtask.status().terminal())
                 || execution.status() != ExecutionStatus.RUNNING || runs.stopping(execution)) {
                 return AskOutcome.STOPPING;

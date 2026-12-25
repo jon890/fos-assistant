@@ -258,7 +258,7 @@ flowchart LR
 | 쓰기 허용(`ProactiveCheckService.startedCheck`) | 거짓, 그리고 `delegate_agent_ids` 를 적는다(지금은 브리핑만 적는다) | 읽기 경계와 맡길 곳 판정 |
 | 맡기기 판정(`ProactiveCheckGuard.delegateAllowed`) | 브리핑 갈래. 주인이 요청자이고 대상이 적어 둔 목록에 있어야 한다 | 고른 맡길 곳 밖으로 맡기지 않는다 |
 | 맡길 곳 목록과 멈추기의 짝(`ProactiveCheckRun.delegates()`, `ChatTurnRunner` 의 맡길 곳 구역, `ChatTurnStopper` 의 자식 중지) | 참. 브리핑과 같은 짝이다. 맡길 곳 구역에 고른 에이전트가 들고, 멈출 때 자식은 턴 멈추기가 아니라 브리핑의 종료 리스너가 사용자 잠금 안에서 멈춘다 | 거짓이면 맡길 곳 구역이 없어 메일과 주문이 붙은 전문 에이전트에 맡기지 못한다(스펙 DECISION5, DECISION23). 참이면 자식 정리를 그 리스너가 맡으므로 아래 둘도 브리핑 갈래로 맞춘다 |
-| 자식 중지 처리(`DelegationRuns` 의 브리핑 갈래)와 종료 리스너 | 브리핑 갈래. `isBriefingTree` 로 나누던 자식 정리를 "고른 맡길 곳으로 맡기는 계기" 판정(`CheckTrigger` 의 한 메서드, 브리핑과 제안)으로 바꾼다 | 위 짝이 어긋나면 멈춘 제안 실행의 자식이 아무도 멈추지 않고 돈다 |
+| 자식 중지 처리(`DelegationRunner` 의 브리핑 갈래)와 종료 리스너 | 브리핑 갈래. `isBriefingTree` 로 나누던 자식 정리를 "고른 맡길 곳으로 맡기는 계기" 판정(`CheckTrigger` 의 한 메서드, 브리핑과 제안)으로 바꾼다 | 위 짝이 어긋나면 멈춘 제안 실행의 자식이 아무도 멈추지 않고 돈다 |
 | 맡기기 수 상한(`AgentDelegationService.withinCheckLimit`) | 일반 살펴보기 갈래(상한을 받는다) | 브리핑만 상한을 빼는 것은 플러그인 줄마다 맡기기 때문이다. 제안은 몇 번이면 된다. 이 자리만 브리핑과 다르다 |
 | 마지막 살펴보기 읽기(`ProactiveCheckService` 의 보고 읽기, `ProactiveScheduleService` 의 다음 깨우기) | 처음 채우기처럼 뺀다 | 매일 도는 제안 실행이 마지막 살펴보기로 보이면 매일 깨우기의 간격과 보고가 어긋난다 |
 | 도는 살펴보기 판정(`runningCheck`) | 브리핑처럼 세지 않는다 | 제안 실행이 도는 동안 단추와 사건 살펴보기가 바쁨으로 거절되면 다른 기능의 동작이 바뀐다. 동시 실행은 사용자 실행 한도와 배경 자리 남기기가 막는다. 제안 실행끼리는 위 "열 때 만들기" 의 그날 `RUNNING` 판정이 하나로 묶는다 |

@@ -56,7 +56,7 @@ class DelegationLineFinishOrderTest {
         try (var context = new AnnotationConfigApplicationContext()) {
             context.registerBean(DelegationLineNotifier.class, () -> notifier);
             context.registerBean(SubtaskScheduler.class, () -> new SubtaskScheduler(mock(DelegatedSubtaskRepository.class), subtasks,
-                null, null, null, null, null, null, executions, null, mock(TurnCancellation.class), null, null, mock(BrowserTurns.class),
+                null, null, null, null, null, null, null, executions, null, mock(TurnCancellation.class), null, null, mock(BrowserTurns.class),
                 null, null, context));
             context.refresh();
             context.publishEvent(new DelegationFinished(2L, 20L));
