@@ -1657,9 +1657,10 @@ class ProviderLoginsTest {
     }
 
 
-    @Test
-    @DisplayName("원래 사이트에 낸 값이 거부된 뒤 「다시 해 보기」 로 연 화면에 칸이 없어 간편 로그인을 고르고 계정 값을 치지 않고 끝나면, 앞서 낸 값은 확인된 값이 되지 않고 방식은 간편 로그인으로 남는다")
-    void earlierSiteValuesDoNotFinishProviderLogin() {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("원래 사이트에 낸 값이 거부된 뒤 「다시 해 보기」 로 연 화면에 칸이 없어 간편 로그인을 고르고 계정 화면이 휴대폰 승인이든 새로 연 값 칸이든 계정 값을 치지 않고 끝나면, 앞서 낸 값은 확인된 값이 되지 않고 방식은 간편 로그인으로 남는다")
+    void earlierSiteValuesDoNotFinishProviderLogin(boolean fields) {
         StoredLogins stored = StoredLogins.behind(saved, Clock.systemUTC());
         onFormSubmit = () -> {
             pages.put(LOGIN_TAB, page(SITE_REJECTED, List.of(), List.of(LABEL)));
@@ -1670,8 +1671,8 @@ class ProviderLoginsTest {
             logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET), 41L));
         assertThat(sent.step()).isEqualTo(LoginStep.REJECTED);
         CardFollows.unfold(logins, OWNER, KEY, approvals.retry(browser(OWNER), KEY, "STUCK"));
-        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of(), List.of()));
-        assertThat(choose(LABEL).step()).as("휴대폰 승인을 기다린다").isEqualTo(LoginStep.HUMAN);
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, fields ? List.of("username", "password") : List.of(), List.of()));
+        assertThat(choose(LABEL).step()).isEqualTo(fields ? LoginStep.CREDENTIALS : LoginStep.HUMAN);
 
         closePopup(POPUP);
         loginTabReturns();
