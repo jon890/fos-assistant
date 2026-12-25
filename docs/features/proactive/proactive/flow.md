@@ -138,7 +138,7 @@ flowchart TD
 ### 제안 저장
 
 살펴보기가 답을 저장한 뒤 결과 블록의 `suggestions`(최대 5개, `id`, `title`, `reason`, `source`, `offer`, `startText`)를 `FollowUpService.proposeSuggestion` 으로 넘긴다. 항목마다 따로 저장해 한 항목의 실패가 나머지를 막지 않는다.
-칸과 상한은 "결과 계약" 과 같이 `ProactiveCheckInstructions.COMMON_RULES` 와 `CheckResultParser` 가 갖는다. 제안은 사용자가 카드의 "지금 바로 진행하기" 를 눌러야 시작한다([제안 카드](../attention/flow.md#제안-카드)). 살펴보기의 도구 실행 여부는 아래 "읽기 경계" 에서 따로 판단한다.
+칸과 상한은 "결과 계약" 과 같이 `ProactiveCheckInstructions.COMMON_RULES` 와 `CheckResultFields` 가 갖는다. 제안은 사용자가 카드의 "지금 바로 진행하기" 를 눌러야 시작한다([제안 카드](../attention/flow.md#제안-카드)). 살펴보기의 도구 실행 여부는 아래 "읽기 경계" 에서 따로 판단한다.
 
 - 사용자는 넘긴 실행의 실행 줄에서 정한다. 요청 본문이 사용자를 정하지 못한다. 살펴보기 실행(점검 종류 대화의 실행)의 제안은 그 사용자의 기본 대화에 둔다. 점검 자리에 두면 자리를 지울 때 제안이 함께 지워져서다. 기본 대화를 만들 수 없으면 모든 항목이 `INVALID` 다(`ProposalHomes`)
 - 제목은 1자부터 200자까지다. `reason`, `source`, `offer`, `startText` 는 모두 있어야 하고 길이는 `ProposalText` 가 갖는다. 서버는 이 크기와 소유만 검사하고 근거의 가치를 보지 않는다. 긴 글을 자르지 않고, 어긋난 항목은 건너뛰고 나머지를 저장한다
@@ -219,7 +219,7 @@ backend 의 읽기 기준(`AgentService.requireReadable`)은 바꾸지 않는다
 
 예약 실행에서 「새로 알릴 것」 으로 남은 발견, 질문, 출처 장애가 모두 없으면 모델이 `FINDINGS` 로 답했어도 무소식으로 다룬다.
 대화 답과 무소식 알림 줄, 보고를 남기지 않는다. 그래서 알릴 것이 없던 깨우기가 다음 날 깨우기를 `UNREAD_REPORT` 로 막지 않는다. 같은 블록의 제안은 저장한다.
-다섯 칸 보고의 칸과 상한은 ADR-085 와 `CheckResultParser` 가 갖는다. `report_opened_at` 은 요청자가 자신의 보고를 열 때 채운다. 기본 대화의 메시지 목록을 읽을 때도 그 전에 끝난 열지 않은 자신의 보고를 모두 채운다(`ChatService` 의 `CheckReportReads` port). 건너뛸지는 같은 사용자와 에이전트의 단추와 매일 깨우기 보고로 본다. 건너뛴 살펴보기 줄은 방금 만든 자리를 가리키고 그 자리는 바로 지운다.
+다섯 칸 보고의 칸과 상한은 ADR-085 와 `CheckResultFields` 가 갖는다. `report_opened_at` 은 요청자가 자신의 보고를 열 때 채운다. 기본 대화의 메시지 목록을 읽을 때도 그 전에 끝난 열지 않은 자신의 보고를 모두 채운다(`ChatService` 의 `CheckReportReads` port). 건너뛸지는 같은 사용자와 에이전트의 단추와 매일 깨우기 보고로 본다. 건너뛴 살펴보기 줄은 방금 만든 자리를 가리키고 그 자리는 바로 지운다.
 대기 줄에서 꺼내 보낸 질문은 기록하지 않는다. 앞 turn 이 끝난 뒤에 저장되므로 그 사이 만든 보고를 사용자가 보지 않았을 수 있다.
 
 #### 사건 감지
@@ -346,7 +346,7 @@ backend 의 읽기 기준(`AgentService.requireReadable`)은 바꾸지 않는다
 
 ### 끝날 때
 
-브리핑을 중지할 때 `ChatTurnStopper` 는 먼저 루트 run 에 중지를 보낸다. turn 이 어떻게 끝나든 잠금을 풀기 전에 `ProactiveCheckService` 가 줄을 적고, `ProactiveCheckEnded` 를 낸다. 리스너는 그 트리의 위임 결과를 전했다고 적고 도는 위임 자식을 멈춘다. 질문을 올려 별도 일이 된 가지는 같은 사용자 잠금에서 확인해 전달 표시와 중지 대상에서 뺀다.
+브리핑을 중지할 때 `ChatTurnStopper` 는 먼저 루트 run 에 중지를 보낸다. turn 이 어떻게 끝나든 잠금을 풀기 전에 `ProactiveCheckRunner` 가 줄을 적고, `ProactiveCheckEnded` 를 낸다. 리스너는 그 트리의 위임 결과를 전했다고 적고 도는 위임 자식을 멈춘다. 질문을 올려 별도 일이 된 가지는 같은 사용자 잠금에서 확인해 전달 표시와 중지 대상에서 뺀다.
 잠금을 풀면 닫기 리스너가 곧바로 다음 turn 을 정하므로, 그 전에 전달을 적어야 점검 자리에 자동 turn 이 열리지 않는다. 잠금을 푼 뒤 정리기에 그 자리를 한 번 보게 한다. 승인을 기다리거나 결과를 전하는 turn 이 열렸으면 그 자리는 정리기가 나중에 지운다.
 실패하면 끝내지 못했다는 알림 줄과 SSE `error` 를, 멈춘 뒤 예외로 끝나면 멈췄다는 알림 줄과 `stopped` 를 보낸다. 알림 줄은 한 살펴보기에 하나다.
 
@@ -370,7 +370,7 @@ backend 의 읽기 기준(`AgentService.requireReadable`)은 바꾸지 않는다
 ### 결과 계약
 
 답 끝에 `<fos-check-result>` 블록 하나를 둔다. 블록 밖의 글은 버리고, 블록이 여럿이면 마지막 것을 읽는다.
-칸과 상한은 모든 살펴보기가 모델에 보내는 `ProactiveCheckInstructions.COMMON_RULES` 와, 그것을 읽는 `CheckResultParser`, `CheckResultBlock` 이 갖는다.
+칸과 상한은 모든 살펴보기가 모델에 보내는 `ProactiveCheckInstructions.COMMON_RULES` 와, 그것을 읽는 `CheckResultFields`, `CheckResultBlock` 이 갖는다.
 버전 1, 2, 3을 읽는다. 1은 보고 카드를, 1과 2는 문제 후보를 만들지 않는다.
 상한을 넘는 글은 잘라 읽고 넘는 배열 원소는 버린다. 블록 전체를 거절하지 않는다.
 읽지 못하면 `INVALID_RESULT` 와 까닭(`CheckInvalidReason`)을 적는다. 답은 개인 맥락을 담을 수 있어 로그에 본문을 남기지 않는다.
