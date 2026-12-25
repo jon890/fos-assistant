@@ -177,7 +177,7 @@ class HandoffViewSitesTest {
 
         assertThat(sites.fill(7L, List.of(handed(HandoffNeed.UNEXPECTED_PAGE, "T1", null, null), handed(HandoffNeed.DEVICE_CHECK, "T1", null, null),
             handed(HandoffNeed.UNEXPECTED_PAGE, "T2", null, null), handed(HandoffNeed.LOGIN, "T1", null, null), handed(HandoffNeed.SIMPLE_AUTH, "T1", null, null))))
-            .extracting(HandoffView::authUnconfirmed).containsExactly(true, true, false, false, false);
+                .extracting(HandoffView::authUnconfirmed).containsExactly(true, true, false, false, false);
     }
 
 
