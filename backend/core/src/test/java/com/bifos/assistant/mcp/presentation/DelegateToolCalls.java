@@ -10,19 +10,17 @@ import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.attachment.application.SentTextAttachments;
 import com.bifos.assistant.mcp.application.McpApprovalResumeTool;
-import com.bifos.assistant.mcp.application.McpAskTool;
 import com.bifos.assistant.mcp.application.McpCallerResolver;
 import com.bifos.assistant.mcp.application.McpToolCatalog;
 import com.bifos.assistant.mcp.application.McpToolService;
-import com.bifos.assistant.mcp.application.McpWorkTools;
 import com.bifos.assistant.mcp.application.TestToolCatalogs;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.dto.McpPrincipal;
 import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
-import com.bifos.assistant.mcp.application.port.WaitingAskReplies;
-import com.bifos.assistant.mcp.plan.application.McpAskReplyTool;
-import com.bifos.assistant.mcp.plan.application.McpPlanTools;
+import com.bifos.assistant.mcp.tool.delegate.application.port.WaitingAskReplies;
+import com.bifos.assistant.mcp.tool.delegate.application.DelegateToolBeans;
+import com.bifos.assistant.mcp.purchase.application.dto.PurchaseReachText;
 import com.bifos.assistant.mcp.purchase.application.PurchaseReachNotices;
 import com.bifos.assistant.mcp.purchase.application.dto.PurchaseReachNotice;
 import com.bifos.assistant.mcp.tool.knowledge.application.LinkedRecordWrites;
@@ -52,9 +50,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -112,18 +108,8 @@ class DelegateToolCalls {
 
     /** 이번에 알릴 구매 사이트가 있게 한다. */
     void tellsReach() {
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("sites", List.of(new LinkedHashMap<>(Map.of("site", "example.com")), site("example.org", "주문서")));
-        body.put("instruction", "안내 지시");
+        var body = new PurchaseReachText(List.of(new PurchaseReachText.Site("example.com", null), new PurchaseReachText.Site("example.org", "주문서")), "안내 지시");
         when(notices.claim(any(), any())).thenReturn(new PurchaseReachNotice(42L, List.of("example.com", "example.org"), body));
-    }
-
-
-    private static Map<String, Object> site(String site, String reached) {
-        Map<String, Object> item = new LinkedHashMap<>();
-        item.put("site", site);
-        item.put("reached", reached);
-        return item;
     }
 
 
@@ -141,18 +127,18 @@ class DelegateToolCalls {
     ObjectNode call(String tool, String arguments) {
         var properties = LiveProperties.fixed(DelegationProperties.class, settings(planPreview, Duration.ofSeconds(120)));
         Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
-        var service = new McpToolService(delegations, sentTexts, waiter, capabilities, deliveries, outputs, agents, bindings,
-            catalog(planPreview, Duration.ofSeconds(120)), clock, progress);
-        var work = new McpWorkTools(service, works, views, waiter, scheduler, sentTexts, properties, clock, asks, membership, waits, notices);
-        var plan = new McpPlanTools(drafts, starts, works, scheduler, notices);
+        var service = new McpToolService(catalog(planPreview, Duration.ofSeconds(120)));
+        var tools = DelegateToolBeans.builder().delegations(delegations).capabilities(capabilities).sentTexts(sentTexts).waiter(waiter).deliveries(deliveries)
+            .outputs(outputs).agents(agents).bindings(bindings).progress(progress).works(works).views(views).scheduler(scheduler).asks(asks).membership(membership)
+            .waits(waits).notices(notices).drafts(drafts).starts(starts).replies(replies).properties(properties).clock(clock).build().all();
         var callers = mock(McpCallerResolver.class);
         var checks = mock(ProactiveCheckGuard.class);
         var context = new McpCallContext("fos-root", "fos-root", "call_1");
         when(callers.resolve(any(), any(), any())).thenReturn(new McpCaller(user, origin, context, false));
         when(checks.checkOf(any())).thenReturn(Optional.empty());
         var controller = new McpController(service, membership, callers, mock(McpApprovalResumeTool.class), mock(McpTaskCalls.class),
-            mock(LinkedRecordWrites.class), mock(McpBrowserTabCalls.class), new McpWorkCalls(work, new McpPlanCalls(plan, properties)),
-            new McpAskCalls(mock(McpAskTool.class), new McpAskReplyTool(works, replies)), mock(McpPaymentCalls.class), TestToolCatalogs.registry(), checks,
+            mock(LinkedRecordWrites.class), mock(McpBrowserTabCalls.class), mock(McpAskCalls.class),
+            mock(McpPaymentCalls.class), TestToolCatalogs.registry(tools), checks,
             mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), JSON);
 
         ObjectNode given = (ObjectNode)JSON.readTree(arguments);
