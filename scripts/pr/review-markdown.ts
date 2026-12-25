@@ -21,17 +21,19 @@ export function labeled(label: string, text: string): string {
   return `${label}${/^```+[^`\n]*(?:\n|$)/.test(text) ? "\n\n" : " "}${text}`;
 }
 
-// 목록이나 인용 안에서 여는 것까지 찾는다. 백틱 뒤의 설명에 백틱이 있으면 블록이 아니라 줄 안의 코드다.
+// 코드 블록으로 받는 모양. 3칸 이내로 들여 쓴 줄과 목록 표시 하나 바로 뒤뿐이다.
+// 백틱 뒤의 설명에 백틱이 있으면 블록이 아니라 줄 안의 코드다.
 const OPENING =
-  /^((?:[ \t>]|[-*+](?=[ \t])|\d{1,9}[.)](?=[ \t]))*)(`{3,}(?=[^`]*$)|~{3,})(.*)$/;
+  /^( {0,3}(?:(?:[-*+]|\d{1,9}[.)]) {1,3})?)(`{3,}(?=[^`]*$)|~{3,})(.*)$/;
 
 /**
  * 글과 코드 블록을 나누고, 코드 블록은 줄 머리에서 열고 꼭 닫는 모양으로 다시 쓴다.
- * 모델이 쓴 표시를 그대로 두면 GitHub 가 우리와 다르게 짝지을 때 댓글의 나머지가 모두 코드가 된다.
+ * 아는 모양만 블록으로 받고 나머지 표시는 글자로 바꾼다. 그래서 우리가 연 것 말고는 블록이 열리지 않는다.
+ * 모델의 표시를 그대로 두면 GitHub 가 우리와 다르게 짝지을 때 댓글의 나머지가 모두 코드가 된다.
  */
 function blocks(text: string): Block[] {
   const found: Block[] = [];
-  const lines = text.trim().split("\n");
+  const lines = text.trim().split(/\r?\n/);
   let words: string[] = [];
   const flush = () => {
     if (words.length > 0) found.push({ code: false, text: words.join("\n") });
@@ -40,14 +42,15 @@ function blocks(text: string): Block[] {
   for (let at = 0; at < lines.length; at++) {
     const [, before, fence, info] = OPENING.exec(lines[at]) ?? [];
     if (!fence) {
-      words.push(lines[at]);
+      words.push(literal(lines[at]));
       continue;
     }
     flush();
     const code: string[] = [];
     while (++at < lines.length) {
-      const end = /^[ \t>]*(`{3,}|~{3,})[ \t]*$/.exec(lines[at])?.[1] ?? "";
-      if (end.startsWith(fence)) break;
+      const [, gap, end] = /^( *)(`{3,}|~{3,})[ \t]*$/.exec(lines[at]) ?? [];
+      if (end?.startsWith(fence) && Math.abs(gap.length - before.length) <= 3)
+        break;
       // 목록 안에 있던 블록은 여는 자리만큼의 들여쓰기를 뺀다.
       const spaces = /^ */.exec(lines[at])![0].length;
       code.push(lines[at].slice(Math.min(spaces, before.length)));
@@ -65,9 +68,25 @@ function blocks(text: string): Block[] {
   return found;
 }
 
+/**
+ * 블록이 아닌 줄의 백틱과 물결을 정리한다. 길이가 같은 한두 개짜리 백틱이 짝수로 있을 때만 줄 안의 코드로 남긴다.
+ * 그 밖의 백틱과 세 개 이상의 물결은 숫자 엔티티로 바꿔 글자로만 보이게 한다.
+ */
+function literal(line: string): string {
+  const asText = (marks: string) =>
+    Array.from(marks, (char) => `&#${char.charCodeAt(0)};`).join("");
+  const safe = line.replace(/~{3,}/g, asText);
+  const runs = safe.match(/`+/g) ?? [];
+  const paired =
+    runs.length % 2 === 0 &&
+    runs.every((run) => run.length <= 2 && run === runs[0]) &&
+    !safe.includes("\\`");
+  return paired ? safe : safe.replace(/\\*`+/g, asText);
+}
+
 function prose(text: string): string {
   return text
-    .split(/(`[^`\n]*`)/)
+    .split(/(``[^`\n]+``|`[^`\n]+`)/)
     .map((part, index) =>
       index % 2 === 1
         ? inert(part)
