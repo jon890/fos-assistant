@@ -32,7 +32,8 @@ public class WorkLoopLoginWaits {
             .filter(a -> HandoffOutcome.continues(a.handoff().outcome()) || a.handoff().outcome() == HandoffOutcome.STOPPED)
             .ifPresent(a -> tasks.start("login-waits", () -> subtasks.loginFollowers(a.userId(), a.publicId(), a.originExecutionId())
                 .forEach(row -> {
-                    if (HandoffOutcome.continues(a.handoff().outcome())) {
+                    if (HandoffOutcome.continues(a.handoff().outcome()) || handoffs.droppedWithOtherConversation(a.id(), row.id())) {
+                        // 카드가 있던 다른 대화를 지워 닫혔으면 이 일을 그만둔 것이 아니다. 이어 가며 로그인을 다시 청한다
                         scheduler.requestResume(a.userId(), row.id());
                     } else {
                         scheduler.stopSubtask(a.userId(), row.id(), a.loginReplacementId() == null);
