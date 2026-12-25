@@ -38,22 +38,35 @@ public enum IdentityCarrier {
             return Optional.empty();
         }
         IdentityCarrier network = networks.iterator().next();
-        boolean budget = text.contains("알뜰") || text.contains("MVNO");
-        return Optional.of(budget ? valueOf(network.name() + "_MVNO") : network);
+        return Optional.of(budget(text) ? valueOf(network.name() + "_MVNO") : network);
     }
 
 
-    /** 화면의 선택지가 가리키는 통신사들이다. */
+    private static boolean budget(String text) {
+        return text.contains("알뜰") || text.contains("MVNO");
+    }
+
+
+    /** 화면의 선택지로 고를 수 있는 통신사들이다. 통신사 이름 없는 「알뜰폰」 은 세 통신사의 알뜰폰을 모두 따로 고르게 하는 선택지다. */
     public static Set<IdentityCarrier> offeredBy(Collection<String> options) {
         Set<IdentityCarrier> offered = EnumSet.noneOf(IdentityCarrier.class);
-        options.forEach(option -> of(option).ifPresent(offered::add));
+        for (String option : options) {
+            Optional<IdentityCarrier> carrier = of(option);
+            carrier.ifPresent(offered::add);
+            if (carrier.isEmpty() && budget(option.toUpperCase(Locale.ROOT))) {
+                offered.addAll(EnumSet.of(SKT_MVNO, KT_MVNO, LGU_MVNO));
+            }
+        }
         return offered;
     }
 
 
-    /** 이 통신사를 고를 수 있는 화면이 그 알뜰폰도 따로 보이는가. 보이지 않으면 알뜰폰 사용자도 이 통신사를 고른다. 알뜰폰 자신은 언제나 참이다. */
-    public boolean distinctIn(Set<IdentityCarrier> offered) {
-        return name().endsWith("_MVNO") || offered.contains(valueOf(name() + "_MVNO"));
+    /**
+     * 그 화면에서 고른 통신사를 내 통신사로 믿고 저장할 수 있는가. 통신사와 알뜰폰을 모두 고를 수 있을 때만 참이다. 하나라도 없으면 그 통신사의 사용자가 다른 것을 고를
+     * 수밖에 없다.
+     */
+    public static boolean complete(Set<IdentityCarrier> offered) {
+        return offered.containsAll(EnumSet.allOf(IdentityCarrier.class));
     }
 
 

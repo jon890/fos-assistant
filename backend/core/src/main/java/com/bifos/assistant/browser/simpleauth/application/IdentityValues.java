@@ -82,9 +82,8 @@ final class IdentityValues {
 
 
     /**
-     * 있던 한 벌에 새 값을 더한 새 값이다. 새로 받은 칸이 이긴다. 여섯 자리로 받은 생년월일이 있던 여덟 자리와 같은 날이면 여덟 자리를 남기고, 있던 통신사가 그 화면의
-     * 선택지에 없었으면 거기서 고른 통신사는 그때만 쓴 것이라 있던 것을 남긴다. 화면이 알뜰폰을 구분하지 않으면 고른 것이 내 통신사인지 몰라 있던
-     * 것이 있든 없든 저장하지 않는다(chat-service-connection 스펙 REQ17).
+     * 있던 한 벌에 새 값을 더한 새 값이다. 새로 받은 칸이 이긴다. 여섯 자리로 받은 생년월일이 있던 여덟 자리와 같은 날이면 여덟 자리를 남기고, 통신사는 화면에서
+     * 통신사와 알뜰폰을 모두 고를 수 있을 때만 바꾸고, 아니면 그때만 쓴 것이라 있던 것을 남긴다(chat-service-connection 스펙 REQ17).
      *
      * @param offered 새 값을 받은 화면의 통신사. 사용자가 프로필에서 고쳤으면 모든 통신사다
      * @param newer 새 값을 받은 뒤 사용자가 직접 고친 칸. 있던 것을 남긴다
@@ -94,17 +93,20 @@ final class IdentityValues {
         for (IdentityKind kind : IdentityKind.values()) {
             Optional<byte[]> old = before.get(kind.field());
             Optional<byte[]> fresh = added.get(kind.field());
-            if (kind == IdentityKind.CARRIER) {
-                fresh = fresh.filter(value -> carrier(value).filter(chosen -> chosen.distinctIn(offered)).isPresent());
-            }
-            boolean keepOld = fresh.isEmpty() || newer.contains(kind.field()) || old.isPresent() && switch (kind) {
-                case BIRTH -> sameDay(old.get(), fresh.get());
-                case CARRIER -> carrier(old.get()).filter(offered::contains).isEmpty();
+            boolean keepOld = fresh.isEmpty() || newer.contains(kind.field()) || switch (kind) {
+                case BIRTH -> old.isPresent() && sameDay(old.get(), fresh.get());
+                case CARRIER -> !IdentityCarrier.complete(offered);
                 case NAME, GENDER_DIGIT, PHONE, APP -> false;
             };
             (keepOld ? old : fresh).ifPresent(value -> kept.put(kind.field(), value.clone()));
         }
         return new SimpleAuthValues(kept);
+    }
+
+
+    /** 두 한 벌의 칸과 값이 모두 같은가. */
+    static boolean same(SimpleAuthValues one, SimpleAuthValues other) {
+        return one.fields().equals(other.fields()) && one.fields().stream().allMatch(field -> Arrays.equals(one.get(field).orElseThrow(), other.get(field).orElseThrow()));
     }
 
 

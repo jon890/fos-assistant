@@ -5,6 +5,8 @@ import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
 import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthCardState;
 import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthCardState.Step;
+import com.bifos.assistant.browser.simpleauth.domain.type.IdentityCarrier;
+import com.bifos.assistant.browser.simpleauth.domain.type.IdentityKind;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.nio.charset.StandardCharsets;
@@ -65,8 +67,18 @@ final class SimpleAuthAsks {
             shownApps.add(new SimpleAuthCardState.App(APP_ID + i, plan.apps().get(i).label()));
         }
         List<SimpleAuthCardState.Field> fields = plan.fields().stream().filter(field -> missing == null || missing.contains(field.kind()))
-            .map(field -> new SimpleAuthCardState.Field(field.kind(), field.target().label(), SimpleAuthValues.SECRET.equals(field.kind()), field.options()))
+            .map(SimpleAuthAsks::shown)
             .toList();
         return new SimpleAuthCardState(site, LoginSites.name(site), Step.FORM, shownApps, fields, null, saved, saving, notice, null);
+    }
+
+
+    /** 통신사를 저장하는 기준은 {@link IdentityValues#merged} 와 같다. */
+    private static SimpleAuthCardState.Field shown(SimpleAuthPlan.Field field) {
+        boolean secret = SimpleAuthValues.SECRET.equals(field.kind());
+        boolean carrier = IdentityKind.CARRIER.field().equals(field.kind());
+        boolean saving = !secret && (!carrier || IdentityCarrier.complete(IdentityCarrier.offeredBy(field.options())));
+        List<String> once = carrier ? field.options().stream().filter(option -> IdentityCarrier.of(option).isEmpty()).toList() : List.of();
+        return new SimpleAuthCardState.Field(field.kind(), field.target().label(), secret, field.options(), saving, once);
     }
 }

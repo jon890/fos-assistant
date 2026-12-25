@@ -115,27 +115,23 @@ class IdentityValuesTest {
     }
 
 
-    @Test
-    @DisplayName("저장한 통신사가 그 화면에 없어 고른 통신사는 그때만 쓰고, 화면에 있는데 다른 것을 골랐으면 바꾼다")
-    void keepsCarrierMissingFromScreen() {
-        SimpleAuthValues before = values("carrier", "SKT_MVNO");
-        SimpleAuthValues chosen = values("carrier", "SKT");
-
-        assertThat(texts(IdentityValues.merged(before, chosen, EnumSet.of(IdentityCarrier.SKT, IdentityCarrier.KT), Set.of()))).containsEntry("carrier", "SKT_MVNO");
-        assertThat(texts(IdentityValues.merged(before, chosen, EnumSet.of(IdentityCarrier.SKT, IdentityCarrier.SKT_MVNO), Set.of()))).containsEntry("carrier", "SKT");
+    private static Set<IdentityCarrier> offered(String... options) {
+        return IdentityCarrier.offeredBy(List.of(options));
     }
 
 
     @Test
-    @DisplayName("알뜰폰을 구분하지 않는 화면에서 고른 통신사는 이미 저장한 통신사가 있든 없든 저장하지 않고, 구분하는 화면에서 고르거나 알뜰폰을 골랐으면 저장한다")
-    void doesNotKeepAmbiguousCarrier() {
+    @DisplayName("통신사와 알뜰폰을 모두 고를 수 있는 화면에서 고른 통신사만 저장하고, 하나라도 없는 화면에서 고른 통신사는 저장한 것이 있든 없든 그때만 쓴다")
+    void keepsCarrierOnlyFromCompleteScreen() {
         SimpleAuthValues chosen = values("carrier", "SKT");
+        List<Set<IdentityCarrier>> partial = List.of(offered("SKT", "KT", "LG U+"), offered("SKT", "KT", "KT 알뜰폰"), offered());
 
-        assertThat(IdentityValues.merged(values(), chosen, EnumSet.of(IdentityCarrier.SKT, IdentityCarrier.KT), Set.of()).fields()).isEmpty();
-        assertThat(texts(IdentityValues.merged(values("carrier", "KT"), chosen, EnumSet.of(IdentityCarrier.SKT, IdentityCarrier.KT), Set.of())))
-            .as("카드가 이번에만 쓴다고 알린 값은 저장한 통신사를 바꾸지 않는다").containsEntry("carrier", "KT");
-        assertThat(texts(IdentityValues.merged(values(), chosen, EnumSet.of(IdentityCarrier.SKT, IdentityCarrier.SKT_MVNO), Set.of()))).containsEntry("carrier", "SKT");
-        assertThat(texts(IdentityValues.merged(values(), values("carrier", "SKT_MVNO"), EnumSet.of(IdentityCarrier.SKT_MVNO), Set.of()))).containsEntry("carrier", "SKT_MVNO");
+        assertThat(partial).allSatisfy(screen -> {
+            assertThat(IdentityValues.merged(values(), chosen, screen, Set.of()).fields()).isEmpty();
+            assertThat(texts(IdentityValues.merged(values("carrier", "SKT_MVNO"), chosen, screen, Set.of()))).containsEntry("carrier", "SKT_MVNO");
+        });
+        assertThat(texts(IdentityValues.merged(values("carrier", "SKT_MVNO"), chosen, offered("SKT", "KT", "LG U+", "알뜰폰"), Set.of()))).containsEntry("carrier", "SKT");
+        assertThat(texts(IdentityValues.merged(values(), chosen, EnumSet.allOf(IdentityCarrier.class), Set.of()))).containsEntry("carrier", "SKT");
     }
 
 

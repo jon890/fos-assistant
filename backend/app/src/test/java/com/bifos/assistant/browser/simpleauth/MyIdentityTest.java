@@ -316,6 +316,62 @@ class MyIdentityTest {
     }
 
 
+    private static SimpleAuthPlan.Field carrierOf(String... options) {
+        return new SimpleAuthPlan.Field("carrier", TARGET, List.of(options));
+    }
+
+
+    @Test
+    @DisplayName("통신사 이름 없는 알뜰폰을 따로 고를 수 있는 화면이면 카드가 통신사를 저장한다고 알리고, 고른 통신사가 다음 사이트에도 쓰인다")
+    void cardAndStorageAgreeOnCarrier() {
+        String host = "cert.other.example";
+        SimpleAuthPlan plan = plan(host, field("name"), carrierOf("SKT", "KT", "LG U+", "알뜰폰"));
+        save("first.example", values("app", "가짜톡", "name", "가짜이름"));
+        SimpleAuths auths = screen(host, plan);
+        UUID card = UUID.randomUUID();
+        auths.auto(browser(owner), card, "other.example", plan, STUCK, null);
+
+        assertThat(auths.view(browser(owner), card, "other.example", plan).fields()).singleElement().satisfies(field -> {
+            assertThat(field.saving()).isTrue();
+            assertThat(field.onceOptions()).containsExactly("알뜰폰");
+        });
+        auths.submit(browser(owner), card, "other.example", plan, STUCK, values("carrier", "SKT"), null);
+        assertThat(auths.view(browser(owner), card, "other.example", plan).notice()).isEqualTo("saved");
+        assertThat(auths.auto(browser(owner), UUID.randomUUID(), "third.example", plan, STUCK, null)).isEqualTo(SimpleAuthAuto.REQUESTED);
+    }
+
+
+    @Test
+    @DisplayName("이번에만 쓰는 칸(알뜰폰을 구분하지 않는 화면의 통신사, 주민등록번호 뒷자리)만 물은 카드는 마친 뒤 저장했다고 알리지 않고 기록도 늘리지 않는다")
+    void doesNotSaySavedForOnceOnlyCard() {
+        save("first.example", values("app", "가짜톡", "name", "가짜이름"));
+        Map<SimpleAuthPlan.Field, String> once = Map.of(carrierOf("SKT", "KT", "LG U+"), "SKT", field("rrn_back"), RRN_BACK);
+
+        once.forEach((asked, value) -> {
+            String host = "cert.other.example";
+            SimpleAuthPlan plan = plan(host, field("name"), asked);
+            SimpleAuths auths = screen(host, plan);
+            UUID card = UUID.randomUUID();
+            auths.auto(browser(owner), card, "other.example", plan, STUCK, null);
+            assertThat(auths.view(browser(owner), card, "other.example", plan).fields()).singleElement().satisfies(field -> assertThat(field.saving()).isFalse());
+
+            auths.submit(browser(owner), card, "other.example", plan, STUCK, values(asked.kind(), value), null);
+
+            assertThat(auths.view(browser(owner), card, "other.example", plan)).satisfies(done -> {
+                assertThat(done.step()).isEqualTo(Step.DONE);
+                assertThat(done.notice()).isNull();
+            });
+        });
+        assertThat(replacedCount()).isZero();
+    }
+
+
+    private int replacedCount() {
+        String history = jdbc.queryForObject("SELECT history FROM browser_saved_login WHERE user_id = ? AND kind = 'SIMPLE_AUTH'", String.class, owner);
+        return history.split("REPLACED", -1).length - 1;
+    }
+
+
     @Test
     @DisplayName("카드는 스위치가 켜졌을 때만 넣은 값을 저장한다고 알린다")
     void cardTellsWhetherItSaves() {

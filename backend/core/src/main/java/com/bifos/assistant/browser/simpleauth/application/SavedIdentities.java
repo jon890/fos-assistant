@@ -159,8 +159,14 @@ public class SavedIdentities {
             // 덮어쓰면 다른 칸을 잃는다. 사용자가 프로필에서 지우면 다시 저장된다
             return SaveOutcome.UNAVAILABLE;
         }
-        BrowserSavedLogin row = found.orElseGet(() -> repository.saveAndFlush(BrowserSavedLogin.emptyIdentity(userId, now)));
         SimpleAuthValues merged = IdentityValues.merged(before.get(), added, offered, newer);
+        if (receivedAt != null && IdentityValues.same(before.get(), merged)) {
+            // 이번에만 쓰는 칸만 받았다. 저장했다고 알리지 않고 기록도 늘리지 않는다
+            merged.wipe();
+            before.get().wipe();
+            return SaveOutcome.UNCHANGED;
+        }
+        BrowserSavedLogin row = found.orElseGet(() -> repository.saveAndFlush(BrowserSavedLogin.emptyIdentity(userId, now)));
         byte[] json = merged.json();
         try {
             SealedText sealed = cipher.sealBytes(row.userId(), SavedLogins.aad(row, COLUMN), json)
