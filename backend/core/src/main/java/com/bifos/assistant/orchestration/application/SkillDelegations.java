@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.application;
 
+import com.bifos.assistant.orchestration.application.dto.RunInput;
 import com.bifos.assistant.orchestration.domain.Handoff;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.agent.application.AgentService;
@@ -219,7 +220,7 @@ public class SkillDelegations {
             throw ex;
         }
         Handoff handoff = new Handoff();
-        runs.runUnparented(user, question.conversation(), agent, hermesInput, newKey(agent), tier, true, evaluation, linkQuestion(question, true), handoff);
+        runs.runUnparented(user, question.conversation(), agent, RunInput.of(hermesInput), newKey(agent), tier, true, evaluation, linkQuestion(question, true), handoff);
         if (!handoff.rowCreated()) {
             throw failureOf(handoff);
         }
