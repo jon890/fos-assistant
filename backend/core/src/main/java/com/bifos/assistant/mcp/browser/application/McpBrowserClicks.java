@@ -183,7 +183,8 @@ public class McpBrowserClicks {
                 ToolFailureText.alternative(status, resources.text(BrowserToolText.CLICK_UNKNOWN_ELEMENT_NEXT)));
             case COVERED -> McpBrowserActPlan.covered(resources, Map.of("site", click.site()), purchase.shown(caller, click.cover()), click.dialogs(), root != null);
             case OWNED_SITE -> ownedSites.refusal(caller, "https://" + click.site() + "/").orElseGet(replies::unavailable);
-            case BROWSER_STOPPED, UNKNOWN_TAB, NON_PUBLIC_ADDRESS, PAGE_UNREACHABLE -> replies.readFailure(PageReadStatus.valueOf(click.status().name()), click.dialogs());
+            case BROWSER_STOPPED, UNKNOWN_TAB, NON_PUBLIC_ADDRESS, PAGE_UNREACHABLE, PAGE_WAITING ->
+                replies.readFailure(PageReadStatus.valueOf(click.status().name()), click.dialogs());
             case TAKEN_BEFORE, TAKEN_OVER -> McpBrowserActPlan.withClosedAlerts(resources, replies.humanHeld(caller,
                 click.status() == PageClick.Status.TAKEN_BEFORE ? resources.text(BrowserToolText.DONE_NOT_CLICKED) : BrowserToolAccess.UNSURE),
                 click.dialogs().closedOnly());

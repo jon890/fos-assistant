@@ -403,7 +403,7 @@ test("공통 지침 저장은 충돌, 재시작, 늦은 응답에도 쓰던 글�
         .getByRole("region", { name: "지금 기본값과 고친 글" })
         .locator('[data-diff="added"]'),
     ).toHaveText([/고친 실패 안내/]);
-    // 「고친 글 유지」 는 글을 바꾸지 않으므로 저장하지 않은 편집 중의 글을 덮지 않는다(rule-69).
+    // 「고친 글 유지」 는 글을 바꾸지 않으므로 저장하지 않은 편집 중의 글을 덮지 않는다(rule-61).
     await page
       .getByRole("textbox", { name: "본문" })
       .fill("아직 저장하지 않은 글");

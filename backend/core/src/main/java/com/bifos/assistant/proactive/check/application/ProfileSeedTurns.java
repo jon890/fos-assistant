@@ -45,7 +45,7 @@ public class ProfileSeedTurns {
     }
 
 
-    /** 그 실행의 입력이다. 기억마다 번호, revision, 볼 칸, 제목, 요약, 본문이고 기억 글은 {@code <external-data>} 로 감싼다(rule-57). */
+    /** 그 실행의 입력이다. 기억마다 번호, revision, 볼 칸, 제목, 요약, 본문이고 기억 글은 {@code <external-data>} 로 감싼다(rule-55). */
     String input(ProactiveCheck check) {
         SeedBatch batch = batches.get(check.id());
         if (batch == null) {
