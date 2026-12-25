@@ -384,6 +384,9 @@ public class BrowserLogins {
      * 끝낸다. 사이트가 받아들인 저장값으로 이어 온 로그인은 이미 값이 있어 묻지 않는다.
      */
     private LoginCardState readEnd(LoginEntry entry, LoginCardState state) {
+        if (state.step() == LoginStep.DONE && !entry.finished && entry.watch != null) {
+            entry.settleCaptured();
+        }
         if (state.step() == LoginStep.DONE && !entry.finished && entry.watch != null && entry.captured.get() == null) {
             entry.dropDoubted();
             if (!entry.hasPassword() && entry.savedValuesSite == null) {
@@ -618,8 +621,9 @@ public class BrowserLogins {
         if (judged.submitted()) {
             if (credentials) {
                 // 앞서 원격 화면에서 받은 값은 이번에 넣은 값보다 오래됐다. 뒤에 끝을 볼 때 이번 값을 덮지 않게 먼저 거둔다
+                boolean known = entry.trustsCaptured();
                 Optional.ofNullable(entry.captured.getAndSet(null)).ifPresent(got -> {
-                    if (hold) {
+                    if (hold && known) {
                         cards.holdCaptured(entry, got);
                     } else {
                         got.wipe();
@@ -794,6 +798,7 @@ public class BrowserLogins {
             if (first) {
                 keepBeforeScreen(entry);
             }
+            judging.judgeOpened(entry);
             // 제출 감지는 값을 넣는 탭에 걸고, 화면은 간편 로그인이 원래 사이트로 돌아왔으면 그 사이트 탭을 보인다
             return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.UNKNOWN, List.of(), null, entry.judgedTab().tab());
         } finally {
@@ -820,7 +825,7 @@ public class BrowserLogins {
         }
         if (entry.watch != null) {
             entry.watch.run();
-            Optional.ofNullable(entry.captured.getAndSet(null)).ifPresent(got -> cards.holdCaptured(entry, got));
+            Optional.ofNullable(entry.takeCaptured()).ifPresent(got -> cards.holdCaptured(entry, got));
             log.info("login submit watch moved site={} row={}", entry.site, entry.workingSite());
         }
         String site = entry.workingSite();
@@ -1131,7 +1136,8 @@ public class BrowserLogins {
     /** 끝을 본 로그인을 저장하고 로그인 탭을 닫은 뒤 기억한 작업 주소로 돌아간다. 진행 기록의 잠금을 쥔 쪽이 부른다. */
     private void finishWithWork(LoginEntry entry) {
         // 원격 화면에서 냈지만 아직 거두지 않은 값이 있으면 저장 후보로 옮긴다. 카드 읽기가 끝을 봐도 카드로 낸 앞선 값이 아니라 마지막에 낸 값을 저장한다
-        Optional.ofNullable(entry.captured.getAndSet(null)).ifPresent(got -> cards.holdCaptured(entry, got));
+        entry.settleCaptured();
+        Optional.ofNullable(entry.takeCaptured()).ifPresent(got -> cards.holdCaptured(entry, got));
         entry.dropDoubted();
         finish(entry, true);
     }

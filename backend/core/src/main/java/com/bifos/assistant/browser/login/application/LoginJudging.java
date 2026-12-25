@@ -513,6 +513,24 @@ public class LoginJudging {
     }
 
 
+    /**
+     * 사람이 원격 화면을 연 탭을 뒤에서 한 번 판단한다. 화면을 연 동안에는 카드를 읽지 않아 다른 판단이 돌지 않으므로, 사람이 거기서 낸 비밀번호가 로그인 비밀번호인지 이
+     * 답으로 안다. 화면 요약만 읽고 판단은 기다리지 않는다. 진행 기록의 잠금을 쥔 쪽이 부른다.
+     */
+    void judgeOpened(LoginEntry entry) {
+        String tab = entry.working().tab();
+        if (!judgeable(entry) || entry.judges.running()) {
+            return;
+        }
+        elements.digest(entry.browserKey, tab).map(entry::withDialog).filter(entry::needsJudging).ifPresent(digest -> {
+            String print = printOf(entry, digest);
+            if (entry.judges.begin(print, clock.instant(), false) == JudgeSlot.Start.STARTED) {
+                startJudging(entry, tab, digest, print);
+            }
+        });
+    }
+
+
     /** 판단을 뒤에서 시작한다. 띄우지 못하면 그 지문을 판단 실패로 끝내 진행 중 표시가 남지 않게 한다. 카드는 {@code UNKNOWN} 이 된다. */
     private void startJudging(LoginEntry entry, String tab, LoginScreenDigest digest, String print) {
         JudgeSlot slot = entry.judges;

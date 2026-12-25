@@ -32,6 +32,7 @@ import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
 import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
+import com.bifos.assistant.browser.login.domain.JudgeSlot;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
@@ -2067,6 +2068,100 @@ class BrowserLoginsTest {
     }
 
 
+    @Test
+    @DisplayName("판단하지 않은 로그인 화면을 원격 화면으로 열면 뒤에서 한 번만 판단하고, 거기서 처음 로그인한 값을 다시 묻지 않고 저장한다")
+    void openedLoginPageIsJudgedOnce() {
+        UUID key = UUID.randomUUID();
+        when(saved.available()).thenReturn(true);
+        LoginScreenDigest landed = elements.digest(browser(OWNER), "LOGIN1").orElseThrow();
+        when(elements.digest(browser(OWNER), "LOGIN1")).thenReturn(Optional.of(LOGIN_PAGE));
+        judge.answer.set("{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 1}");
+        Consumer<JsonNode> screen = screenWatch(key);
+        logins.screen(browser(OWNER), key, STUCK, ORIGIN);
+        assertThat(judge.runs).as("화면을 두 번 열어도 판단은 한 번이다").hasSize(1);
+
+        screen.accept(submittedEvent(USER, SECRET, "login-field", null));
+        when(elements.digest(browser(OWNER), "LOGIN1")).thenReturn(Optional.of(landed));
+        judge.answer.set("{\"login\": false, \"done\": true}");
+
+        assertThat(logins.done(browser(OWNER), key).notice()).isEqualTo("saved");
+        assertSaved("화면을 열 때의 판단을 쓰지 않았다");
+    }
+
+
+    @Test
+    @DisplayName("원격 화면을 열 때 다른 판단이 돌고 있으면 새로 판단하지 않는다")
+    void openedPageIsNotJudgedWhileJudging() {
+        UUID key = UUID.randomUUID();
+        screenWatch(key);
+        logins.entry(browser(OWNER), key).orElseThrow().judges.begin("running", now, false);
+        when(elements.digest(browser(OWNER), "LOGIN1")).thenReturn(Optional.of(LOGIN_PAGE));
+
+        logins.screen(browser(OWNER), key, STUCK, ORIGIN);
+
+        assertThat(judge.runs).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("로그인 비밀번호 화면이라는 판단이 값을 낸 뒤에 늦게 와도 기다렸다가 저장한다")
+    void lateLoginJudgmentIsAwaited() throws InterruptedException {
+        UUID key = UUID.randomUUID();
+        when(saved.available()).thenReturn(true);
+        Consumer<JsonNode> screen = screenWatch(key);
+        LoginEntry entry = logins.entry(browser(OWNER), key).orElseThrow();
+        entry.judges.begin("late", now, false);
+        screen.accept(submittedEvent(USER, SECRET, "login-field", null));
+        Thread late = Thread.ofVirtual().start(() -> {
+            try {
+                Thread.sleep(200);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+            }
+            loginPageJudged(key);
+            entry.judges.end("late", new JudgeSlot.Result(loginPassword(), LOGIN_PAGE, now));
+        });
+
+        entry.settleCaptured();
+        late.join();
+
+        assertThat(logins.done(browser(OWNER), key).notice()).isEqualTo("saved");
+        assertSaved("늦게 온 판단을 기다리지 않았다");
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("값을 낸 뒤에 늦게 온 판단이 다른 화면의 것이거나 2차 비밀번호 화면이라는 답이면 저장하지 않고 다시 묻는다")
+    void lateJudgmentOfOtherOrSecondScreenIsNotSaved(boolean second) {
+        UUID key = UUID.randomUUID();
+        when(saved.available()).thenReturn(true);
+        Consumer<JsonNode> screen = screenWatch(key);
+        LoginEntry entry = logins.entry(browser(OWNER), key).orElseThrow();
+
+        screen.accept(submittedEvent("900101", "4829", "pin-field", null));
+        screen.accept(submittedEvent("900101", "4829", "pin-field", null));
+        entry.judgedPassword(second ? secondPassword() : loginPassword(), second ? PIN_PAGE : LOGIN_PAGE, now.minusSeconds(1));
+
+        assertThat(logins.done(browser(OWNER), key).notice()).isEqualTo("reenter");
+        assertThat(savedValues).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("판단하지 못한 화면에서 받은 값은 카드를 닫거나 다시 요청할 때도 확인 안 됨으로 저장하지 않는다")
+    void unjudgedValueIsNotKeptForRetry() {
+        UUID key = UUID.randomUUID();
+        when(saved.available()).thenReturn(true);
+        screenWatch(key).accept(submittedEvent("900101", "4829", "pin-field", null));
+
+        logins.entry(browser(OWNER), key).orElseThrow().keepForRetry();
+        logins.end(key, false);
+
+        assertThat(savedValues).isEmpty();
+    }
+
+
     private static final String WAITING = "{\"login\": true, \"stage\": \"approval\", \"message\": \"휴대폰에서 확인해 주세요\"}";
 
 
@@ -2292,7 +2387,7 @@ class BrowserLoginsTest {
 
 
     @Test
-    @DisplayName("카드로 아이디만 낸 뒤 판단보다 먼저 틀린 PIN 을 내고, 2차 비밀번호라고 답한 화면의 같은 칸에 다시 내면 어느 PIN 도 저장하지 않고 다시 묻는다")
+    @DisplayName("카드로 아이디만 낸 뒤 판단보다 먼저 틀린 PIN 을 내고, 2차 비밀번호라고 답한 화면의 같은 칸에 다시 내면 앞의 PIN 도 버리고 저장하지도 다시 묻지도 않는다")
     void wrongPinBeforeJudgmentIsDropped() {
         UUID key = screenAfterUsername("{\"login\": true, \"stage\": \"username\", \"username\": 1}");
         typedOnScreen(key, "111111", "pin-field");
@@ -2301,7 +2396,7 @@ class BrowserLoginsTest {
 
         typedOnScreen(key, "482913", "pin-field");
 
-        assertThat(readUntilDone(key).notice()).isEqualTo("reenter");
+        assertThat(readUntilDone(key).notice()).isNull();
         assertSaved("판단보다 먼저 낸 PIN 을 저장했다");
     }
 
