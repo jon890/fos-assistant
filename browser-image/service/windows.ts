@@ -83,7 +83,12 @@ export class BrowserWindows {
     cdp: CdpHttp,
     connection: BrowserConnection,
     directory = join(tmpdir(), "fos-browser-windows"),
-    cutting: Cutting = { sending: () => false, stopped: () => {} },
+    cutting: Cutting = {
+      current: () => undefined,
+      watch: () => () => {},
+      sending: () => false,
+      stopped: () => {},
+    },
   ) {
     this.openings = new Openings((id) => connection.page(id), cutting);
     this.cdp = cdp;

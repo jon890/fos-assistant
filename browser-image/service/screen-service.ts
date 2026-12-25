@@ -375,7 +375,7 @@ export class ScreenService {
       open: () => Promise<T>,
     ): Promise<T> => {
       const opening = await windows.openings
-        .watch(tabId, URL.canParse(url) ? new URL(url).href : url)
+        .watch(tabId, url)
         .catch(() => undefined);
       let left = false;
       try {

@@ -10,10 +10,12 @@ import { DeadlineExceeded } from "./operations.ts";
 import type { OpenDialogs } from "./dialogs.ts";
 import type { Command, ScreenCdp } from "./stream-cdp.ts";
 
-/** 명령을 보낸 뒤 문서 요청이 나가기를 기다리는 상한이다. 뒤로 가기는 요청 없이 끝나기도 한다. */
+/** 명령을 보내거나 떠나기 확인 창에 답한 뒤 문서 요청이 나가기를 기다리는 상한이다. 뒤로 가기는 요청 없이 끝나기도 한다. */
 const BEGIN_MS = 10_000;
 
-const withoutHash = (url: string) => url.split("#", 1)[0];
+/** 요청에 적히는 모양의 주소다. 받은 주소는 끝의 / 가 없거나 대문자 host, 인코딩하지 않은 한글일 수 있다. */
+const requestUrl = (url: string) =>
+  (URL.canParse(url) ? new URL(url).href : url).split("#", 1)[0];
 
 interface DocumentRequest {
   requestId: string;
@@ -23,12 +25,16 @@ interface DocumentRequest {
   request: { method: string; url: string };
 }
 
-/** 끊기 전에 보고 끊은 뒤에 알리는 곳이다. */
-export type Cutting = Pick<OpenDialogs, "sending" | "stopped">;
+/** 떠나기 확인 창을 보고, 끊기 전에 제출을 보고, 끊은 뒤에 알리는 곳이다. */
+export type Cutting = Pick<
+  OpenDialogs,
+  "current" | "watch" | "sending" | "stopped"
+>;
 
 /** 주소로 연 이동 하나다. 이동을 지켜보는 연결은 원격 화면이 닫혀도 이동이 끝날 때까지 남는다. */
 export class Opening {
-  readonly started = performance.now();
+  /** 이 이동의 문서 요청이 나간 때다. 떠나기 확인 창에 멈춘 시간은 응답을 기다린 시간이 아니다. */
+  started = performance.now();
   /** 이 이동의 문서 요청이 나갔다. 떠나기 확인 창에 멈춘 동안에는 나가지 않는다. */
   readonly began: Promise<void>;
   /** 응답이 왔거나, 실패했거나, 다른 이동에 밀렸다. */
@@ -57,7 +63,7 @@ export class Opening {
     this.cdp = cdp;
     this.tabId = tabId;
     this.cutting = cutting;
-    this.expected = expected && withoutHash(expected);
+    this.expected = expected && requestUrl(expected);
     const began = Promise.withResolvers<void>();
     const ended = Promise.withResolvers<void>();
     this.began = began.promise;
@@ -90,8 +96,10 @@ export class Opening {
     this.ours =
       request.method === "GET" &&
       (this.expected === undefined ||
-        withoutHash(request.url) === this.expected);
-    if (this.ours) this.begin();
+        requestUrl(request.url) === this.expected);
+    if (!this.ours) return;
+    this.started = performance.now();
+    this.begin();
   }
 
   /** 지켜보는 연결로 명령을 보낸다. */
@@ -102,6 +110,27 @@ export class Opening {
   /** 주소로 연 이동이 틀림없고 아직 응답을 기다리는가. */
   get waiting(): boolean {
     return this.ours && !this.over;
+  }
+
+  /**
+   * 요청이 BEGIN_MS 안에 나가지 않으면 그만 지켜본다. 떠나기 확인 창이 떠 있는 동안에는 재지 않고, 창에 답한 때부터 다시 잰다.
+   */
+  limit(): void {
+    let timer: NodeJS.Timeout | undefined;
+    const check = () => {
+      clearTimeout(timer);
+      timer = this.cutting.current(this.tabId)
+        ? undefined
+        : setTimeout(() => {
+            if (!this.waiting) this.end();
+          }, BEGIN_MS);
+    };
+    const unwatch = this.cutting.watch(check);
+    check();
+    void Promise.race([this.began, this.ended]).then(() => {
+      clearTimeout(timer);
+      unwatch();
+    });
   }
 
   /** 그만 지켜본다. 이동은 그대로 둔다. */
@@ -126,9 +155,13 @@ export class Opening {
   }
 }
 
-/** 탭마다 마지막으로 주소로 연 이동이다. */
+/** 탭마다 주소로 연 이동이다. */
 export class Openings {
-  private readonly last = new Map<string, Opening>();
+  /**
+   * 새 이동의 요청이 나가면 앞 이동은 스스로 끝난다. 그 전에는 함께 둔다. 새 이동을 보내지 않고 그만두거나 떠나기를 취소해도
+   * 응답을 기다리는 앞 이동을 다음 차례가 끊을 수 있어야 한다.
+   */
+  private readonly watched = new Map<string, Set<Opening>>();
   private readonly connect: (tabId: string) => Promise<ScreenCdp>;
 
   private readonly cutting: Cutting;
@@ -145,9 +178,12 @@ export class Openings {
   async watch(tabId: string, expected?: string): Promise<Opening> {
     const cdp = await this.connect(tabId);
     const opening = new Opening(cdp, tabId, this.cutting, expected);
-    this.last.set(tabId, opening);
+    const watched = this.watched.get(tabId) ?? new Set();
+    this.watched.set(tabId, watched.add(opening));
     void opening.ended.then(() => {
-      if (this.last.get(tabId) === opening) this.last.delete(tabId);
+      watched.delete(opening);
+      if (!watched.size && this.watched.get(tabId) === watched)
+        this.watched.delete(tabId);
     });
     // 막힌 탭에서는 렌더러의 답이 오지 않아 기다리지 않는다. 브라우저 프로세스가 답하는 다음 명령이 끝나면 이미 켜져 있다
     void cdp.send("Network.enable", { maxTotalBufferSize: 0 }).catch(() => {});
@@ -185,12 +221,7 @@ export class Openings {
         () => opening.end(),
         () => opening.end(),
       );
-    else {
-      const timer = setTimeout(() => {
-        if (!opening.waiting) opening.end();
-      }, BEGIN_MS);
-      void opening.ended.then(() => clearTimeout(timer));
-    }
+    else opening.limit();
     await Promise.race([answer, opening.began, opening.ended]);
     return true;
   }
@@ -198,7 +229,7 @@ export class Openings {
   /**
    * 탭을 이어서 쓰기 전에 부른다. 주소로 연 이동이 응답을 기다리고 있으면 잠시 더 기다리고, 그래도 오지 않으면 끊는다.
    *
-   * @param patience 더 기다릴 시간(ms)이다. 이동을 시작한 뒤 지난 시간을 받는다
+   * @param patience 더 기다릴 시간(ms)이다. 이동의 요청이 나간 뒤 지난 시간을 받는다
    * @param kept 기다린 뒤에 보아 끊지 않을 까닭이 생겼는가
    * @return 기다리는 이동이 있었는가. 그랬으면 탭의 주소를 다시 읽어야 한다
    */
@@ -208,8 +239,10 @@ export class Openings {
     patience: (elapsed: number) => number = () => 0,
     kept: () => boolean = () => false,
   ): Promise<boolean> {
-    const opening = this.last.get(tabId);
-    if (!opening?.waiting) return false;
+    const opening = [...(this.watched.get(tabId) ?? [])].find(
+      ({ waiting }) => waiting,
+    );
+    if (!opening) return false;
     const wait = patience(performance.now() - opening.started);
     if (wait > 0) {
       const done = new AbortController();

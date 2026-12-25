@@ -679,6 +679,55 @@ test(
   },
 );
 
+/** 떠나기 확인 창을 이보다 오래 띄워 둔다. 이동을 기다리는 상한과 요청을 기다리는 상한이 모두 10초다. */
+const LONG_ASK_MS = 10_500;
+
+for (const { input, path } of HUMAN)
+  test(
+    `실제 Chromium 에서 사람이 떠나기 확인 창을 10초 넘게 두었다가 나가기를 고른 이동(${input.type})은 곧 열리면 끊지 않고, 응답이 없으면 끊는다`,
+    live,
+    async (t) => {
+      const tools = await remote(t);
+      const { site, start, reached } = tools;
+      site.pages.set("/dead", "<p>늦게 열린 화면</p>");
+      const asks = `<script>addEventListener('beforeunload',(e)=>{e.preventDefault();e.returnValue='x'})</script>`;
+      site.pages.set("/second", `<p>둘째 화면</p>${asks}`);
+      site.unstored.add("/second");
+      /** 창에 오래 머문 뒤 나가기를 고른다. 돌려준 함수가 응답을 보낸다. */
+      const leave = async () => {
+        const { tab, screen } = await start();
+        await site.inject(tab, "0");
+        const release = site.hold(path);
+        site.requests.length = site.dropped.length = 0;
+        screen.send(input);
+        await screen.asks();
+        await pause(LONG_ASK_MS);
+        assert.equal(reached("GET " + path), 0);
+        const left = site.requested(path);
+        screen.send({ type: "dialog", action: "accept" });
+        await left;
+        return { screen, release };
+      };
+      const alive = await leave();
+      const reading = tools.read();
+      await pause(700);
+      alive.release();
+      await reading;
+      await until(async () => (await tools.read()).answer.ok, 5000);
+      assert.deepEqual(site.dropped, [], "곧 열릴 이동을 끊지 않았다");
+      assert.equal(reached("GET " + path), 1);
+      await alive.screen.close();
+
+      const stalled = await leave();
+      const { answer } = await tools.read();
+      assert.equal(answer.ok, true, JSON.stringify(answer));
+      assert.match(answer.result!.page.text, /둘째 화면/);
+      assert.deepEqual(site.dropped, ["GET " + path]);
+      stalled.release();
+      await stalled.screen.close();
+    },
+  );
+
 /** 끊으면 함께 사라지는 앞 화면의 제출이다. 맨 위 이동이 아니라 어디까지 갔는지 비서는 모른다. */
 const BESIDE = {
   "같은 사이트를 끼운 화면의 양식": `<iframe src="/form"></iframe>`,

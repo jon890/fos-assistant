@@ -2685,7 +2685,12 @@ test(
         };
         return cdp;
       },
-      { sending: () => false, stopped: () => {} },
+      {
+        current: () => undefined,
+        watch: () => () => {},
+        sending: () => false,
+        stopped: () => {},
+      },
     );
     let dedicated = true;
     const service = new LoginService({
@@ -2739,6 +2744,20 @@ test(
       );
       assert.equal(await answers(), true, op);
       assert.equal(page.url(), at("/work"), op);
+      // 이어 가기의 주소는 비서가 넘긴 원문일 수 있다. 요청에 적히는 모양과 달라도 스스로 연 이동으로 알아보고 끊는다
+      if (op === "login.resume") {
+        dead.add("/");
+        for (const raw of [
+          "https://id.example.test",
+          "https://ID.Example.Test/dead",
+          at("/dead?q=한글"),
+        ]) {
+          await assert.rejects(run(op, raw, 1000), { message: "timeout" }, raw);
+          assert.equal(await answers(), true, raw);
+          assert.equal(page.url(), at("/work"), raw);
+        }
+        dead.delete("/");
+      }
       // 연 화면이 스스로 양식을 보냈고 그 응답을 기다린다
       dead.add("/saved");
       requests.length = 0;

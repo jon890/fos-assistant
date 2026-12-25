@@ -14,7 +14,8 @@ function setup() {
   const sent: string[] = [];
   const wires: ScreenCdp[] = [];
   let closed = 0;
-  const page = { sending: false, stopped: 0 };
+  const page = { sending: false, stopped: 0, asking: false };
+  let changed = () => {};
   const openings = new Openings(
     async () => {
       const wire = {
@@ -33,6 +34,14 @@ function setup() {
       return wire;
     },
     {
+      current: () =>
+        page.asking
+          ? { id: 1, kind: "beforeunload", message: "", urls: [] }
+          : undefined,
+      watch: (listener) => {
+        changed = listener;
+        return () => (changed = () => {});
+      },
       sending: () => page.sending,
       stopped: () => void page.stopped++,
     },
@@ -52,6 +61,11 @@ function setup() {
   return {
     openings,
     page,
+    /** 떠나기 확인 창이 뜨거나 답을 받는다. */
+    ask: (asking: boolean) => {
+      page.asking = asking;
+      changed();
+    },
     sent,
     request,
     event: (method: string, requestId: string) =>
@@ -172,4 +186,58 @@ test("앞 화면의 제출이 응답을 기다리면 끊지 않고 계속 지켜
   page.sending = false;
   assert.equal(await openings.clear(TAB, never), true);
   assert.deepEqual([cuts(), page.stopped, closed()], [1, 1, 1]);
+});
+
+test("떠나기 확인 창에 멈춘 시간은 세지 않고, 내 이동의 요청이 나간 때부터 기다린 시간을 잰다", async (t) => {
+  let now = 0;
+  t.mock.method(performance, "now", () => now);
+  const { openings, ask, request } = setup();
+  await openings.watch(TAB, PAGE);
+  ask(true);
+  now = 15_000;
+  ask(false);
+  request("1");
+  now = 15_200;
+  let elapsed = -1;
+  await openings.clear(TAB, never, (each) => {
+    elapsed = each;
+    return 0;
+  });
+  assert.equal(elapsed, 200);
+});
+
+test("새로고침과 뒤로 가기는 떠나기 확인 창이 떠 있는 동안 지켜보기를 끝내지 않고, 창에 답한 때부터 다시 재어 요청이 없으면 끝낸다", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  for (const method of ["Page.reload", "Page.navigateToHistoryEntry"]) {
+    const start = async () => {
+      const wire = setup();
+      await wire.openings.open(TAB, method, {}, PAGE, () => true);
+      wire.ask(true);
+      t.mock.timers.tick(60_000);
+      assert.equal(wire.closed(), 0, method);
+      wire.ask(false);
+      t.mock.timers.tick(9_000);
+      return wire;
+    };
+    const left = await start();
+    left.request("1");
+    t.mock.timers.tick(60_000);
+    assert.equal(await left.openings.clear(TAB, never), true, method);
+    assert.equal(left.cuts(), 1, method);
+
+    const stayed = await start();
+    assert.equal(stayed.closed(), 0, method);
+    t.mock.timers.tick(1_000);
+    assert.equal(stayed.closed(), 1, `${method}: 떠나지 않았다`);
+  }
+});
+
+test("새 이동을 보내지 않고 그만둬도 응답을 기다리는 앞 이동을 잊지 않고 다음 차례가 끊는다", async () => {
+  const wire = setup();
+  await wire.openings.watch(TAB, PAGE);
+  wire.request("1");
+  const sent = wire.openings.open(TAB, "Page.reload", {}, PAGE, () => false);
+  assert.equal(await sent, false);
+  assert.equal(await wire.openings.clear(TAB, never), true);
+  assert.equal(wire.cuts(), 1);
 });
