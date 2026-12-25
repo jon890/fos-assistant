@@ -57,7 +57,7 @@ const LOGIN_CARDS: Shown[] = [
     text: "저장한 로그인",
     login: {
       ...LONG,
-      // 안내 두 가지가 함께 붙는 가장 긴 경우다
+      // 저장 안내는 서버가 저장 여부를 답할 때만 보인다. 안내 두 가지가 함께 붙는 가장 긴 경우다
       valueSaving: {
         state: "not_saved",
         reason: "financial",
