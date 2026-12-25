@@ -197,7 +197,7 @@
 
 | type | 쓰는 화면 | 서버가 하는 것 |
 | --- | --- | --- |
-| `payment` | 결제 단추 앞 주문서, 결제 뒤 본인 확인 | [결제 넘기기 설계](../../connectors/payment-handoff/design.md) 의 검사와 카드를 그대로 쓴다. `stage` 와 `order` 를 받는다 |
+| `payment` | 결제 단추 앞 주문서, 결제 뒤 본인 확인 | [결제 넘기기 설계](../../connectors/payment-handoff/design.md) 의 검사와 카드를 그대로 쓴다. `stage` 와 `order` 를 받는다. 마지막 선택 방식에서 주문서를 받는 때는 [결제 화면에서 할 일](../../connectors/payment-handoff/design.md#결제-화면에서-할-일)이 정한다 |
 | `human_check`, `captcha`, `identity`, `unknown_screen`, `no_progress`, `user_asked` | 사람 확인, 그림 글자, 본인 인증, 진행할 수 없는 화면, 여러 번 해도 진척 없음, 사용자가 넘기라고 함 | 지금 탭으로 Control Plane 넘기기 카드(`BOT_CHECK`, `CAPTCHA`, `DEVICE_CHECK`, `UNEXPECTED_PAGE`)를 띄우고 `message` 를 넘겨받은 화면의 한 줄에 둔다 |
 
 - 대화가 없거나 사람이 지켜보지 않는 실행은 거절한다. 지금 탭이 없으면 넘기지 않는다
