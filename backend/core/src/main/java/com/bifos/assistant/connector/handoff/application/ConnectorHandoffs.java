@@ -284,6 +284,7 @@ public class ConnectorHandoffs {
         return closed.stream().map(action -> {
             String reason = switch (action.handoff().outcome()) {
                 case SUPERSEDED -> "REPLACED";
+                case DONE_UNCONFIRMED -> "DONE";
                 case STOPPED -> action.loginReplacementId() == null ? "STOPPED" : "SITE_CHANGED";
                 default -> action.handoff().outcome().name();
             };
@@ -445,7 +446,7 @@ public class ConnectorHandoffs {
                     });
             }
             // 카드 로그인의 진행 기록을 끝낸다. 칸을 비우고 로그인 탭을 닫는 CDP 일과 저장을 요청 밖에서 한다(in-chat-login 설계 「PR1 카드 API」)
-            runAfterCommit(() -> scheduler.schedule(() -> logins.end(action.publicId(), outcome == HandoffOutcome.DONE), scheduler.getClock().instant()));
+            runAfterCommit(() -> scheduler.schedule(() -> logins.end(action.publicId(), HandoffOutcome.continues(outcome)), scheduler.getClock().instant()));
         }
         if (action.handoff().need() == HandoffNeed.SIMPLE_AUTH) {
             // 간편인증 카드의 진행 기록을 끝낸다. 끝 판정이 아니면 칸을 비우고 인증 탭을 닫는다(chat-service-connection 설계 「PR8 간편인증 카드」 의 끝 표)

@@ -439,6 +439,8 @@ public enum ErrorCode {
      * 로그인 화면이 남았다). 카드와 로그인 탭을 그대로 두고 다시 누르게 한다(docs/features/browser/in-chat-login/design.md 의 「마침 단추의 화면 확인」).
      */
     BROWSER_LOGIN_NOT_DONE(HttpStatus.CONFLICT),
+    /** 카드가 보던 화면을 새로 판단했지만 로그인됐는지 알 수 없다. 카드는 남고 사람이 그대로 이어서 하기를 고를 수 있다. */
+    BROWSER_LOGIN_UNCONFIRMED(HttpStatus.CONFLICT),
     /** 브라우저를 쓰는 승인한 실행이 도는 중이라 사람이 넘겨받지 못한다. 실행이 끝나면 다시 할 수 있다. */
     BROWSER_APPROVAL_RUNNING(HttpStatus.CONFLICT),
     /** 관리자가 그룹 전체의 에이전트 브라우저 조작을 꺼 두어 사용자가 켜지 못한다(docs/features/browser/agent-browser/design.md). */
