@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext;
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext.Stop;
+import com.bifos.assistant.proactive.check.application.dto.CheckResultRead;
 import com.bifos.assistant.proactive.check.application.dto.SuggestContext;
 import com.bifos.assistant.proactive.check.domain.SuggestionBlock;
 import com.bifos.assistant.shared.util.ExternalData;
@@ -92,6 +93,17 @@ class ProactiveCheckInstructionsTest {
             assertThat(card.readIds()).isNotEmpty();
         });
         assertThat(read.skipped()).isNotEmpty();
+    }
+
+
+    @Test
+    @DisplayName("살펴보기 지시의 제안 예시는 서버 해석으로 읽혀 카드에 필요한 칸이 모두 있다")
+    void suggestionExampleParses() {
+        CheckResultRead read = new CheckResultParser().read("<fos-check-result>{\"version\":3,\"outcome\":\"NOTHING_NEW\",\"suggestions\":["
+            + ProactiveCheckInstructions.SUGGESTION_EXAMPLE + "]}</fos-check-result>");
+
+        assertThat(ProactiveCheckInstructions.COMMON_RULES).endsWith(ProactiveCheckInstructions.SUGGESTION_EXAMPLE);
+        assertThat(read.block().suggestions()).singleElement().satisfies(suggestion -> assertThat(suggestion.text().problem()).isEmpty());
     }
 
 
