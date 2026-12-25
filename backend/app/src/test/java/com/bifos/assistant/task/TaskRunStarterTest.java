@@ -354,7 +354,7 @@ class TaskRunStarterTest {
         TaskRun run = queued(fixture, SCHEDULED, NOW);
         List<Boolean> seen = new ArrayList<>();
         stub().willAnswer(command -> {
-            // 도구 호출은 Hermes 가 도는 동안 온다. 끝나기 전에 task_run 에 실행 번호가 적혀 있어야 한다.
+            // 도구 호출은 Hermes 가 도는 동안 온다. 끝나기 전에 task_run 에 실행 번호가 적혀 있어야 사용자의 작업인지 알고, 할 일에 시작 글도 붙인다.
             AgentExecution running = executions.findAll().stream()
                 .filter(execution -> execution.userId().equals(fixture.owner().id()))
                 .filter(execution -> execution.status() == ExecutionStatus.RUNNING)

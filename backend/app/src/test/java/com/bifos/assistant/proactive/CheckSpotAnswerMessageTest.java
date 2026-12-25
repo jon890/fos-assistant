@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.RoomLines;
 import com.bifos.assistant.chat.conversation.domain.RoomResult;
@@ -112,6 +113,47 @@ class CheckSpotAnswerMessageTest extends ProactiveTestSupport {
 
 
     @Test
+    @DisplayName("이어진 답의 블록에 새 발견 없이 제안만 있어도 제안 줄과 요약에 적은 결과가 남고 제안 카드로 저장된다")
+    void suggestionOnlyBlockIsSaved() throws InterruptedException {
+        UUID action = checkWithPendingApproval();
+
+        Long autoRoot = approveAndContinue(action,
+            block("{\"version\":3,\"outcome\":\"NOTHING_NEW\",\"summary\":\"메일을 보냈어요\"," + suggestions("하나") + "\"findings\":[]}"));
+
+        assertThat(continuedResult().lines()).extracting(Line::type, Line::text).containsExactly(tuple("SUGGESTIONS", "할 일 1건을 제안했어요"));
+        assertThat(continuedResult().detail()).startsWith("메일을 보냈어요");
+        assertThat(jdbc.queryForObject(
+            "SELECT COUNT(*) FROM follow_up WHERE status = 'PROPOSED' AND proposed_by_execution_id = ?", Long.class, autoRoot)).isEqualTo(1L);
+    }
+
+
+    @Test
+    @DisplayName("이어진 답의 블록에 새 발견 없이 질문만 있어도 요약에 적은 결과가 자세히 보기에 남는다")
+    void questionOnlyBlockKeepsSummary() throws InterruptedException {
+        UUID action = checkWithPendingApproval();
+
+        approveAndContinue(action,
+            block("{\"version\":3,\"outcome\":\"NOTHING_NEW\",\"summary\":\"메일을 보냈어요\",\"findings\":[],\"questions\":[\"더 보낼까요\"]}"));
+
+        assertThat(continuedResult().lines()).extracting(Line::type, Line::text).containsExactly(tuple("QUESTION", "더 보낼까요"));
+        assertThat(continuedResult().detail()).startsWith("메일을 보냈어요");
+    }
+
+
+    @Test
+    @DisplayName("이어진 답의 블록에 요약만 있으면 그 글을 이스케이프해 CHECK_ANSWER 로 남긴다")
+    void summaryOnlyBlockBecomesCheckAnswer() throws InterruptedException {
+        UUID action = checkWithPendingApproval();
+
+        approveAndContinue(action,
+            block("{\"version\":3,\"outcome\":\"NOTHING_NEW\",\"summary\":\"메일을 [보냈어요](x)\",\"findings\":[]}"));
+
+        assertThat(continuedResult().kind()).isEqualTo(RoomResult.CHECK_ANSWER);
+        assertThat(continuedResult().detail()).isEqualTo("메일을 \\[보냈어요\\]\\(x\\)");
+    }
+
+
+    @Test
     @DisplayName("이어진 답에 결과 블록이 없으면 줄이 빈 CHECK_ANSWER 결과 메시지이고 자세히 보기가 답 글이며, 옮긴 줄은 없다")
     void plainAnswerBecomesCheckAnswer() throws InterruptedException {
         UUID action = checkWithPendingApproval();
@@ -128,7 +170,7 @@ class CheckSpotAnswerMessageTest extends ProactiveTestSupport {
 
 
     @Test
-    @DisplayName("이어진 답의 결과 블록이 무소식이고 제안도 없으면 기본 대화에 새 결과 메시지를 남기지 않는다")
+    @DisplayName("이어진 답의 결과 블록이 무소식이고 요약과 제안도 없으면 기본 대화에 새 결과 메시지를 남기지 않는다")
     void emptyBlockLeavesNothing() throws InterruptedException {
         UUID action = checkWithPendingApproval();
 
@@ -140,12 +182,16 @@ class CheckSpotAnswerMessageTest extends ProactiveTestSupport {
 
 
     @Test
-    @DisplayName("처음 살펴보기가 이미 알린 발견만 이어진 답이 다시 내면 새 결과 메시지를 남기지 않는다")
-    void alreadyAnnouncedFindingIsNotRepeated() throws InterruptedException {
+    @DisplayName("이어진 turn 은 앞 답을 다시 쓰지 말고 새로 나온 것만 블록에 적으라는 지시를 받고, 고르지 않으면 새 결과 메시지를 남기지 않는다")
+    void continuedTurnIsToldNotToRepeat() throws InterruptedException {
         UUID action = checkWithPendingApproval(findingOutput(""));
 
-        approveAndContinue(action, findingOutput(""));
+        approveAndContinue(action, block("{\"version\":3,\"outcome\":\"NOTHING_NEW\",\"findings\":[]}"));
 
+        assertThat(stub().received().getLast().instructions())
+            .contains(TurnIntent.CHECK_SPOT_RULE)
+            .doesNotContain(TurnIntent.FULL_ANSWER_RULE)
+            .doesNotContain(TurnIntent.OWN_RESULT_RULE);
         assertThat(resultLines()).as("첫 살펴보기의 결과만 있다").hasSize(1);
         assertThat(transferLines()).isEmpty();
     }
@@ -230,7 +276,7 @@ class CheckSpotAnswerMessageTest extends ProactiveTestSupport {
         return block("{\"version\":3,\"outcome\":\"FINDINGS\",\"findings\":[{"
             + "\"area\":\"study\",\"topicKey\":\"study:kafka\",\"title\":\"카프카 정확히 한 번 처리\","
             + "\"sourceUrl\":\"https://docs.example.test/kafka\",\"checkedAt\":\"" + now + "\","
-            + "\"freshness\":\"CURRENT\",\"whyItMatters\":\"합성 근거\",\"facts\":[\"합성 사실\"],"
+            + "\"whyItMatters\":\"합성 근거\",\"facts\":[\"합성 사실\"],"
             + "\"next\":{\"type\":\"QUESTION\",\"text\":\"살펴볼까요\"}}],"
             + "\"sourceFailures\":[]," + suggestions
             + "\"report\":{\"changed\":[\"합성 변화\"],\"done\":[\"합성 확인\"],\"next\":[\"합성 다음\"]}}");

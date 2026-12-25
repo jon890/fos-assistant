@@ -263,11 +263,11 @@ public class ConnectorHandoffs {
     }
 
 
-    /** 만료된 인증 화면 대신 새로 띄운 결제 넘기기의 줄 번호다. 결제 묶음은 {@code connector.payment} 가 갖고 여기서는 포트로 읽는다. */
+    /** 만료된 결제 화면 대신 새로 띄운 결제 넘기기의 줄 번호다. 결제 묶음은 {@code connector.payment} 가 갖고 여기서는 포트로 읽는다. */
     private Set<Long> reopenedPayments(List<ConnectorAction> open) {
         List<ConnectorAction> paying = open.stream().filter(action -> action.paymentRootId() != null).toList();
         PaymentFlowHooks hooks = paying.isEmpty() ? null : paymentFlows.getIfAvailable();
-        return hooks == null ? Set.of() : hooks.reopenedAuthentications(paying);
+        return hooks == null ? Set.of() : hooks.reopenedPayments(paying);
     }
 
 
@@ -284,6 +284,7 @@ public class ConnectorHandoffs {
         return closed.stream().map(action -> {
             String reason = switch (action.handoff().outcome()) {
                 case SUPERSEDED -> "REPLACED";
+                case DONE_UNCONFIRMED -> "DONE";
                 case STOPPED -> action.loginReplacementId() == null ? "STOPPED" : "SITE_CHANGED";
                 default -> action.handoff().outcome().name();
             };
@@ -445,7 +446,7 @@ public class ConnectorHandoffs {
                     });
             }
             // 카드 로그인의 진행 기록을 끝낸다. 칸을 비우고 로그인 탭을 닫는 CDP 일과 저장을 요청 밖에서 한다(in-chat-login 설계 「PR1 카드 API」)
-            runAfterCommit(() -> scheduler.schedule(() -> logins.end(action.publicId(), outcome == HandoffOutcome.DONE), scheduler.getClock().instant()));
+            runAfterCommit(() -> scheduler.schedule(() -> logins.end(action.publicId(), HandoffOutcome.continues(outcome)), scheduler.getClock().instant()));
         }
         if (action.handoff().need() == HandoffNeed.SIMPLE_AUTH) {
             // 간편인증 카드의 진행 기록을 끝낸다. 끝 판정이 아니면 칸을 비우고 인증 탭을 닫는다(chat-service-connection 설계 「PR8 간편인증 카드」 의 끝 표)

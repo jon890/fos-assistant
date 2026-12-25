@@ -19,6 +19,7 @@ import {
   run,
   treeState,
 } from "./check-local-actions.ts";
+import { checkJavaImports } from "./check-local-imports.ts";
 import {
   type FastPlan,
   type FastTest,
@@ -235,6 +236,8 @@ export function checks(
   const docLength = cmd("node", [
     join(ROOT, "scripts/checks/check-doc-length.mjs"),
   ]);
+  const javaImports: Action = (out) =>
+    checkJavaImports(ROOT, changedSinceBase(ROOT), out);
   const webInstall = cmd("pnpm", [
     "--dir",
     web,
@@ -328,6 +331,7 @@ export function checks(
     step("public-safe", publicSafe);
     const prSizePassed = plan ? step("pr-size", checkPrSize, true) : true;
     step("doc-length", docLength);
+    step("java-imports", javaImports);
     step(
       "migration-versions",
       plan ? migrationVersions("--check-comments") : migrationVersions(),

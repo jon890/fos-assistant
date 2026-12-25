@@ -155,7 +155,7 @@ class McpLinkedRecordAccessTest {
     void humanRunHandlesLinkedRecord() throws Exception {
         origin(false);
 
-        assertThat(text(write("linked-record-train"))).startsWith("지식 문서를 남겼다");
+        assertThat(text(write("linked-record-train"))).startsWith("saved=true status=created");
         assertThat(text(search())).contains("\"id\":" + linked.id());
         assertThat(text(read(linked))).contains(LINKED_BODY);
         assertThat(isError(rewrite(linked, "영화 별빛 항해 17시 15분"))).isFalse();
@@ -173,6 +173,7 @@ class McpLinkedRecordAccessTest {
         JsonNode fresh = write("linked-record-train");
         assertThat(isError(fresh)).isTrue();
         assertThat(text(write(LINKED_KEY))).as("이미 있는 key 라는 것도 알리지 않는다").isEqualTo(text(fresh));
+        assertThat(text(fresh)).startsWith("saved=false status=not_allowed\n");
         assertThat(ownedBy(dad)).extracting(Memory::documentKey).containsExactlyInAnyOrder(LINKED_KEY, "receipt-ledger");
     }
 
@@ -213,7 +214,7 @@ class McpLinkedRecordAccessTest {
 
         assertUntouchable(hers);
         assertThat(text(read(linked))).contains(LINKED_BODY);
-        assertThat(isError(rewrite(linked, "영화 별빛 항해"))).isTrue();
+        assertThat(text(rewrite(linked, "영화 별빛 항해"))).startsWith("saved=false status=linked_record\n");
         assertThat(stored(linked).content()).isEqualTo(LINKED_BODY);
         assertThat(isError(archive(linked))).isFalse();
         assertThat(stored(linked).retrieval()).isEqualTo(MemoryRetrieval.ARCHIVE);

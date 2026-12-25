@@ -107,7 +107,7 @@ public class FollowUp {
 
     /**
      * 먼저 살펴보기가 낸 제안의 글과 근거, 모델의 자유 출력이다. 사용자 데이터 key 로 암호화한 JSON 이고 {@code detailKeyId} 가 비면
-     * 평문이다. 사람이 직접 더했거나 대화 중 제안한 줄은 비어 있다.
+     * 평문이다. 중복 열쇠가 없는 줄은 예약 작업에서 받은 시작 글과 시작 표시({@link StartDetail})를 담거나 비어 있다.
      */
     @Column(name = "detail_json", columnDefinition = "LONGTEXT")
     private String detailJson;
@@ -305,6 +305,22 @@ public class FollowUp {
     public void clearDetail() {
         this.detailJson = null;
         this.detailKeyId = null;
+    }
+
+
+    /** 시작 글과 시작 표시의 암호문을 적는다. 제안 본문이 든 줄과 결제 할 일에는 적지 않는다. */
+    public void keepStart(String detail, Long keyId) {
+        if (dedupeKey != null || paymentActionId != null) {
+            throw new IllegalStateException("this follow-up cannot hold a start text");
+        }
+        this.detailJson = detail;
+        this.detailKeyId = keyId;
+    }
+
+
+    /** 시작 글을 담은 줄인가. 결제 할 일의 「지금 하기」 는 결제 카드를 다시 띄우는 다른 일이다. */
+    public boolean mayStart() {
+        return detailJson != null && dedupeKey == null && paymentActionId == null;
     }
 
 

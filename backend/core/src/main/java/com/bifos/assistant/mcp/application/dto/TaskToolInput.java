@@ -6,11 +6,12 @@ package com.bifos.assistant.mcp.application.dto;
  * @param cron 표준 5필드 cron
  * @param fireAt {@code 2026-11-21T07:00} 꼴의 시간대 없는 시각
  * @param notifyPolicy {@code always}, {@code on_failure}, {@code never}
+ * @param startText 이 작업이 남긴 할 일에서 "지금 하기" 를 누르면 사용자 메시지로 보낼 글. 고칠 때 빈 글이면 지운다
  */
-public record TaskToolInput(String title, String instruction, String cron, String fireAt, String notifyPolicy) {
+public record TaskToolInput(String title, String instruction, String cron, String fireAt, String notifyPolicy, String startText) {
 
     /** 고칠 칸이 하나도 없는가. */
     public boolean empty() {
-        return title == null && instruction == null && cron == null && fireAt == null && notifyPolicy == null;
+        return title == null && instruction == null && cron == null && fireAt == null && notifyPolicy == null && startText == null;
     }
 }

@@ -101,11 +101,11 @@ public class McpFollowUpTools {
      */
     private Run runOf(McpCaller caller) {
         AgentExecution origin = caller.originExecution();
-        if (origin.parentExecutionId() != null || origin.conversationId() == null || checkGuard.isCheckTree(origin)) {
+        if (!conversationRoot(origin)) {
             return Run.NONE;
         }
         Long conversationId = origin.conversationId();
-        if (turnQuestions.questionOf(origin.id(), caller.user().id()).isPresent()) {
+        if (asked(caller)) {
             if (!captureJudge.externalRead(conversationId, turnQuestions.followUpReadSince(conversationId).orElse(null), INTERNAL_TOOLS)) {
                 return Run.DIRECT;
             }
@@ -114,6 +114,28 @@ public class McpFollowUpTools {
         // 사람의 질문이 없는 루트 실행 가운데 사람이 없는 실행으로 적힌 것이 예약 작업의 발화와 그 결과를 전하는 turn 이다.
         // 살펴보기의 결과를 전하는 turn 도 같은 표시라 점검 대화는 뺀다.
         return executions.countUnattendedIn(List.of(origin.id())) > 0 && outsideCheck(conversationId) ? Run.DIRECT : Run.NONE;
+    }
+
+
+    /**
+     * 사람이 보낸 메시지로 시작한 루트 실행인가. 예약 작업의 시작 글을 저장하거나 고쳐도 되는지 본다(docs/features/connectors/card-statement/design.md 의
+     * 「할 일에서 시작하기」). 바깥 글을 읽었는지는 보지 않는다. 예약 실행, 그 지시를 다시 시도한 실행, 먼저 살펴보기, 맡긴 실행, 질문을 올려 따로 도는 하위 작업은
+     * 거짓이다.
+     */
+    boolean fromPerson(McpCaller caller) {
+        AgentExecution origin = caller.originExecution();
+        return !caller.fromUnattendedWork() && origin.subtaskId() == null && conversationRoot(origin) && asked(caller);
+    }
+
+
+    /** 대화의 루트 실행이고 먼저 살펴보기 트리가 아니다. */
+    private boolean conversationRoot(AgentExecution origin) {
+        return origin.parentExecutionId() == null && origin.conversationId() != null && !checkGuard.isCheckTree(origin);
+    }
+
+
+    private boolean asked(McpCaller caller) {
+        return turnQuestions.questionOf(caller.originExecution().id(), caller.user().id()).isPresent();
     }
 
 
@@ -251,12 +273,13 @@ public class McpFollowUpTools {
     public List<Map<String, Object>> definitions() {
         return List.of(
             definition(LIST,
-                "요청자가 챙기는 할 일(「지금 볼 것」 /now 의 「할 것」)을 읽는다. 할 일마다 id, title, due_at, waiting 을 준다. "
+                "요청자가 챙기는 할 일(「지금 볼 것」 /now 의 「할 것」)을 읽는다. 할 일마다 id, title, due_at, waiting 을 주고, 「지금 하기」 로 보낼 시작 글이 있으면 start_text 도 준다. "
                     + "지금 챙기는 할 일 목록을 물으면 먼저 부른다. 사용자가 무엇을 끝냈다고 했는데 지시의 「지금 맡았거나 챙기는 일」 에서 어느 할 일인지 모를 때도 부른다. "
                     + "화면 위치만 묻거나, 그 구역에서 특정 할 일을 찾았거나, 방금 follow_up_propose 로 남긴 것을 확인할 때는 부르지 않는다. 받아들이지 않은 제안은 나오지 않는다.",
                 Map.of(), List.of()),
             definition(DONE,
-                "사용자가 할 일을 끝냈다고 말하면(「그거 끝냈어」, 「병원 예약했어」) 그 할 일을 끝내 달라고 부른다. 사용자가 끝냈다고 하지 않았는데 "
+                "사용자가 할 일을 끝냈다고 말하면(「그거 끝냈어」, 「병원 예약했어」) 그 할 일을 끝내 달라고 부른다. "
+                    + "사용자가 할 일의 「지금 하기」 로 시작한 일(사용자 메시지가 follow_up_list 의 start_text 와 같거나 그 글이 들어 있다)을 마친 때도 그 할 일에 부른다. 그 밖에는 사용자가 끝냈다고 하지 않았는데 "
                     + "스스로 판단해 부르지 않는다. 여러 할 일을 끝내 달라고 하면 할 일마다 부른다. follow_up 에는 지시의 「지금 맡았거나 챙기는 일」 에 있는 그 할 일 줄의 key(follow-up:…)를 그대로 준다. 구역에 없으면 follow_up_list 의 id 나 대화에 나온 제목을 준다. 맞는 할 일이 여럿이면 status ambiguous 와 "
                     + "후보만 돌려주고 바꾸지 않으므로 사용자에게 어느 것인지 되묻는다. "
                     + "status done 이면 끝낸 것이다. 답에 무엇을 끝냈는지 적고 /now 링크를 붙인다. "
@@ -308,6 +331,9 @@ public class McpFollowUpTools {
             item.put("due_at", DUE.format(row.dueAt().atZone(serviceTime.zone())) + " (" + serviceTime.name() + ")");
         }
         item.put("waiting", row.waiting());
+        if (row.startText() != null) {
+            item.put("start_text", row.startText());
+        }
         return item;
     }
 
