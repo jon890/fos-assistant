@@ -1,10 +1,11 @@
+import { SignJWT } from "../../node_modules/jose/dist/webapi/index.js";
 import { expect, setSession, test } from "./fixtures.ts";
 import {
   clickAndWaitForResponse,
   openAdminMenu,
   seedTaskProposal,
 } from "./helpers.ts";
-import { TEST_EMAIL } from "./settings.ts";
+import { CONTROL_PLANE_BASE_URL, JWT_SECRET, TEST_EMAIL } from "./settings.ts";
 
 const ROOT = "/api/admin/task-knowledge/playbooks/naver-shopping";
 const FILE = `${ROOT}?path=references%2Faccess.md`;
@@ -392,4 +393,88 @@ test("공용 요령은 공통을 맨 앞에 두고 겹친 줄과 저장 충돌�
     await other.click();
     await expect(main).toHaveValue(/site: second-example/);
   });
+});
+
+test("관리자가 이름과 영향을 확인해야 사이트가 지워지고 그사이 파일이 바뀌면 지워지지 않는다 @both", async ({
+  page,
+}, testInfo) => {
+  // 두 폭이 같은 서버를 함께 쓸 수 있어 폭마다 다른 사이트를 만든다. 하이픈이 든 도메인은 key 에 해시가 붙어 쓰지 않는다.
+  const key = `delete${testInfo.project.name}${testInfo.repeatEachIndex}`
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "");
+  const title = `삭제 검사 ${key}`;
+  const url = `/api/admin/task-knowledge/playbooks/${key}-com`;
+  const removal = new RegExp(`^${url}/delete$`);
+  const token = await new SignJWT({ name: "브라우저 검사 사용자" })
+    .setProtectedHeader({ alg: "HS256" })
+    .setSubject(TEST_EMAIL)
+    .setIssuedAt()
+    .setExpirationTime("2m")
+    .sign(new TextEncoder().encode(JWT_SECRET));
+  const created = await page.request.post(
+    `${CONTROL_PLANE_BASE_URL}/api/v1/admin/task-knowledge/playbooks/${key}-com`,
+    {
+      headers: { Authorization: `Bearer ${token}` },
+      data: {
+        files: {
+          "PLAYBOOK.md": `---\nsite: ${key}-com\ntitle: ${title}\ndomains: [${key}.com]\n---\n## 이용 내역 {#history}\n내역 메뉴를 연다.\n`,
+          "references/access.md": "## 접근 {#access}\n첫 화면을 연다.\n",
+          "references/flow.md": "## 흐름 {#flow}\n메뉴에서 고른다.\n",
+          "references/blocks.md": "## 막힘 {#blocks}\n새로 열어 확인한다.\n",
+          "references/handoff.md":
+            "## 넘기기 {#handoff}\n확인이 필요하면 알린다.\n",
+        },
+      },
+    },
+  );
+  expect(created.status()).toBe(204);
+
+  await page.goto("/admin/task-knowledge");
+  const folder = page.getByRole("treeitem", { name: new RegExp(`^${title}`) });
+  const remove = page.getByRole("button", { name: `${title} 삭제` });
+  // 처음 고른 브라우저 공통 요령에는 삭제가 없다.
+  await expect(folder).toBeVisible();
+  await expect(page.getByRole("button", { name: /삭제$/ })).toHaveCount(0);
+  await folder.click();
+  await folder.getByRole("treeitem", { name: /^PLAYBOOK\.md/ }).click();
+
+  const dialog = page.getByRole("alertdialog", {
+    name: `${title} 작업 지식을 삭제할까요?`,
+  });
+  const confirm = dialog.getByRole("button", { name: "삭제", exact: true });
+  await remove.click();
+  await expect(dialog).toContainText("모든 사용자의 비서가 다음 실행부터");
+  await expect(confirm).toBeEnabled();
+  await dialog.getByRole("button", { name: "취소" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(folder).toBeVisible();
+
+  await remove.click();
+  await expect(confirm).toBeEnabled();
+  const edited = await page.request.patch(`${url}?path=references%2Fflow.md`, {
+    data: {
+      expectedRevision: 1,
+      content: "## 흐름 {#flow}\n다른 관리자가 고쳤다.\n",
+    },
+  });
+  expect(edited.ok()).toBeTruthy();
+  const refused = page.waitForResponse((response) =>
+    removal.test(new URL(response.url()).pathname),
+  );
+  await confirm.click();
+  expect((await refused).status()).toBe(409);
+  await expect(dialog.getByRole("alert")).toContainText("파일이 바뀌었습니다");
+  await expect(confirm).toBeDisabled();
+  await dialog.getByRole("button", { name: "취소" }).click();
+
+  await remove.click();
+  const deleted = await clickAndWaitForResponse(page, confirm, "POST", removal);
+  expect(deleted.status()).toBe(204);
+  await expect(
+    page.getByText(`${title} 작업 지식을 삭제했어요.`),
+  ).toBeVisible();
+  await expect(folder).toHaveCount(0);
+  expect((await page.request.get(`${url}?path=PLAYBOOK.md`)).status()).toBe(
+    404,
+  );
 });
