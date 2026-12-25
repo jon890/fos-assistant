@@ -44,7 +44,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Predicate;
@@ -69,9 +68,6 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 public class BrowserPageActs {
 
-    /** 서비스가 아무것도 하지 않고 끝냈다고 서명해 답하는 원인 code 다. 이 밖의 실패는 단계가 됐는지 모른다. */
-    private static final Set<String> NOTHING_DONE = Set.of("page_changed", "tab_in_use", "blocked_site", "owned_site", "page_unreachable", "tab_crashed",
-        "dialog_open", "page_waiting");
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final BrowserTabControl tabs;
@@ -393,7 +389,7 @@ public class BrowserPageActs {
         if (sent.taken() && !(sent.reply() instanceof BrowserScreenLink.Done<Acted>)) {
             // 멈춤을 보낸 뒤 답을 받지 못했거나 거절됐다. 거절이면 아무것도 하지 않았고, 답이 없으면 어디까지 했는지 모른다
             settle(lines, 0, sent.reply() instanceof BrowserScreenLink.Refused<Acted> ? WorkLogResult.FAILED : WorkLogResult.UNKNOWN);
-            return new PageActResult(PageActStatus.TAKEN_OVER, 0, tabId);
+            return new PageActResult(BrowserScreenReplies.notStarted(sent.reply()) ? PageActStatus.TAKEN_BEFORE : PageActStatus.TAKEN_OVER, 0, tabId);
         }
         PageActResult result = switch (sent.reply()) {
             case BrowserScreenLink.Unreachable<Acted> unreachable -> {
@@ -401,7 +397,7 @@ public class BrowserPageActs {
                 throw new IllegalStateException("page act failed");
             }
             case BrowserScreenLink.Refused<Acted> refused -> {
-                settle(lines, 0, NOTHING_DONE.contains(refused.code()) ? WorkLogResult.FAILED : WorkLogResult.UNKNOWN);
+                settle(lines, 0, BrowserScreenReplies.NOTHING_DONE.contains(refused.code()) ? WorkLogResult.FAILED : WorkLogResult.UNKNOWN);
                 yield new PageActResult(switch (refused.code()) {
                     case "page_changed" -> steps.size() == 1 && steps.getFirst().target().clickMatch() != null
                         ? PageActStatus.PAGE_CHANGED : PageActStatus.SCREEN_CHANGED;
@@ -442,7 +438,7 @@ public class BrowserPageActs {
                     yield new PageActResult(count == 0 ? PageActStatus.SCREEN_CHANGED : PageActStatus.STOPPED, count, tabId);
                 }
                 if (sent.taken() || BrowserScreenLink.TAKEN.equals(acted.stopped())) {
-                    yield new PageActResult(PageActStatus.TAKEN_OVER, count, tabId);
+                    yield new PageActResult(BrowserScreenReplies.notStarted(done) ? PageActStatus.TAKEN_BEFORE : PageActStatus.TAKEN_OVER, count, tabId);
                 }
                 if (acted.stopped() == null) {
                     yield new PageActResult(PageActStatus.DONE, count, tabId, acted.openedTabId());

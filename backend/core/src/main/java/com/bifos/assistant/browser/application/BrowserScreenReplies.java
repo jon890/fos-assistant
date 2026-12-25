@@ -16,6 +16,7 @@ import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
 import com.bifos.assistant.browser.domain.OwnedSite;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
+import java.util.Set;
 import java.util.function.Predicate;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
@@ -27,6 +28,11 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 @Slf4j
 final class BrowserScreenReplies {
+
+    /** 서비스가 아무것도 하지 않고 끝냈다고 서명해 답하는 원인 code 다. 이 밖의 실패는 단계가 됐는지 모른다. */
+    static final Set<String> NOTHING_DONE = Set.of("page_changed", "tab_in_use", "blocked_site", "owned_site", "page_unreachable", "tab_crashed",
+        "dialog_open", "page_waiting");
+
 
     /** 서비스의 원인 code 를 옮기기 전 읽기 결과로 옮긴다(설계의 「사이트 판정 순서와 응답」 표). */
     static ScreenRead refused(BrowserScreenLink.Refused<BrowserScreenLink.Screen> refused) {
@@ -120,10 +126,21 @@ final class BrowserScreenReplies {
     }
 
 
+    /** 서비스가 한 단계도 시작하지 않은 것이 확실한가. 답을 받지 못했거나, 시작한 뒤에도 나올 수 있는 거절과 실패면 확실하지 않다. */
+    static boolean notStarted(BrowserScreenLink.Reply<Acted> reply) {
+        return switch (reply) {
+            case BrowserScreenLink.Unreachable<Acted> unreachable -> false;
+            case BrowserScreenLink.Refused<Acted> refused -> BrowserScreenLink.TAKEN.equals(refused.code()) || NOTHING_DONE.contains(refused.code());
+            case BrowserScreenLink.Done<Acted> done -> done.value().done() == 0 && done.value().steps().isEmpty()
+                && !BrowserScreenLink.FAILED.equals(done.value().stopped());
+        };
+    }
+
+
     /** 단계 하나짜리 조작의 답을 누르기 결과로 옮긴다(설계의 「판정 순서와 응답」 표). */
     static PageClick.Status clicked(Sent sent, ScreenRead seen, ActStep step, List<OwnedSite> ownedSites, Predicate<String> owned) {
         if (sent.taken()) {
-            return PageClick.Status.TAKEN_OVER;
+            return notStarted(sent.reply()) ? PageClick.Status.TAKEN_BEFORE : PageClick.Status.TAKEN_OVER;
         }
         return switch (sent.reply()) {
             case BrowserScreenLink.Unreachable<Acted> unreachable -> throw new IllegalStateException("page click failed");
@@ -142,7 +159,8 @@ final class BrowserScreenReplies {
                     yield PageClick.Status.PAGE_CHANGED;
                 }
                 yield acted.stopped() == null ? PageClick.Status.CLICKED : acted.cover() != null ? PageClick.Status.COVERED
-                    : BrowserScreenLink.TAKEN.equals(acted.stopped()) ? PageClick.Status.TAKEN_OVER : PageClick.Status.PAGE_CHANGED;
+                    : !BrowserScreenLink.TAKEN.equals(acted.stopped()) ? PageClick.Status.PAGE_CHANGED
+                        : notStarted(done) ? PageClick.Status.TAKEN_BEFORE : PageClick.Status.TAKEN_OVER;
             }
         };
     }

@@ -225,7 +225,7 @@
     "done.unread": "읽지 못했다",
     "done.not_read": "읽지 않았다",
     "done.not_done": "하지 않았다",
-    "done.not_opened": "열지 않았다",
+    "done.not_opened": "화면을 다 열지 못했다",
     "done.not_clicked": "누르지 않았다",
     "done.click_failed": "누르지 못했다",
     "done.act_unfinished": "조작을 마치지 못했다",

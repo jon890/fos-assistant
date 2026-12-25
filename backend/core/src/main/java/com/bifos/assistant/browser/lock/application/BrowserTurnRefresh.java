@@ -158,6 +158,12 @@ final class BrowserTurnRefresh {
     }
 
 
+    /** 그 사람 차지가 가져오기 때문인가. 읽지 못했으면 가져온 것으로 본다. */
+    static boolean takenNow(Optional<HumanCharge> human) {
+        return human.map(HumanCharge::taken).orElse(true);
+    }
+
+
     static BrowserSeatCause reasonOf(Optional<HumanCharge> human) {
         return human.filter(HumanCharge::taken).isPresent() ? BrowserSeatCause.TAKEN : BrowserSeatCause.HANDED;
     }
