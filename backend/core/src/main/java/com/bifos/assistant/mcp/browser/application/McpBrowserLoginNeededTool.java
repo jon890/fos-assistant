@@ -216,12 +216,13 @@ public class McpBrowserLoginNeededTool {
         if (briefingRoot != null) {
             return unattended(caller, briefingRoot, tab.get());
         }
+        Optional<String> code = shownCode(caller, tab.get(), site);
         Optional<LoginCardResult> card = requestAt(caller, tab.get(), site, message, false);
         if (card.filter(result -> result.is(BrowserLoginRequests.NOT_LOGIN)).isPresent()) {
             return McpToolService.success(JSON.writeValueAsString(Map.of("status", "not_login", "site", site, "message",
                 "이미 로그인된 화면이라 카드를 띄우지 않았다. browser_page_read 로 화면을 다시 읽고 맡은 일을 이어 간다." + ONCE)));
         }
-        return card.map(result -> answer(result, site, ONCE)).orElseGet(() -> cardRetry(caller));
+        return card.map(result -> requested(result, site, code, ONCE)).orElseGet(() -> cardRetry(caller));
     }
 
 
@@ -301,6 +302,7 @@ public class McpBrowserLoginNeededTool {
             return Optional.empty();
         }
         // 계정 화면이 로그인 화면으로 옮겨 갔다. 로그인 주소를 다시 열지 않고 그 화면에서 저장한 로그인부터 확인한다
+        Optional<String> code = shownCode(caller, tab.get(), site);
         Optional<LoginCardResult> card = requestAt(caller, tab.get(), site, message, screen.siteBlocked());
         if (card.isEmpty()) {
             return Optional.of(cardRetry(caller));
@@ -309,7 +311,7 @@ public class McpBrowserLoginNeededTool {
             return Optional.of(McpToolService.success(JSON.writeValueAsString(Map.of("status", ALREADY_LOGGED_IN, "site", site, "message",
                 "이미 로그인돼 카드를 띄우지 않았다. browser_page_read 로 지금 화면을 읽고 맡은 일을 이어 간다." + ONCE))));
         }
-        return Optional.of(answer(card.get(), site, ONCE));
+        return Optional.of(requested(card.get(), site, code, ONCE));
     }
 
 
@@ -460,6 +462,12 @@ public class McpBrowserLoginNeededTool {
             log.warn("browser login code read failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
         }
         return Optional.empty();
+    }
+
+
+    /** 새 카드를 띄웠고 화면에 앱에 넣을 코드가 있었으면 코드를 함께 준다. 그 밖에는 {@link #answer} 와 같다. */
+    private static Map<String, Object> requested(LoginCardResult card, String site, Optional<String> code, String once) {
+        return card.is(BrowserLoginRequests.REQUESTED) && code.isPresent() ? withCode(site, code.get()) : answer(card, site, once);
     }
 
 
