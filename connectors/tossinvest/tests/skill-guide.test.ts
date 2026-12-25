@@ -161,10 +161,12 @@ const guideOf = (name: string) =>
 /** 예약 실행과 대화가 함께 읽는 판정, 대화에서만 읽는 목록과 기록이다. */
 const watch = guideOf("watch");
 const record = guideOf("record");
+const order = guideOf("order");
 const inGuide = (guide: string, title: string) =>
   guide.split(`## ${title}\n`)[1]?.split("\n## ")[0] ?? "";
 const watchSection = (title: string) => inGuide(watch, title);
 const recordSection = (title: string) => inGuide(record, title);
+const orderSection = (title: string) => inGuide(order, title);
 /** 예약 작업에 그대로 넣는 지시문이다. */
 const watchTask =
   recordSection("예약 작업의 지시문").match(/```text\n([\s\S]+?)```/)?.[1] ??
@@ -193,7 +195,7 @@ test("투자 가설 스킬은 확인일의 판정과 목록을 비서가 직접 
   expect(watchTask).toContain("그대로 직접 판정한다");
   expect(watchTask).toContain("도구를 부르지 않고 다른 글 없이 [SILENT]");
   expect(watchSection("알리기")).toContain("답 끝의 `<ask>` 에 한 줄로");
-  for (const guide of [watch, record]) {
+  for (const guide of [watch, record, order]) {
     const [direct, delegated] = guide.split("## 다른 에이전트가 맡긴 일이면\n");
     expect(direct).not.toMatch(/ask_user|agent_report|achieved/);
     expect(delegated).toContain("`achieved` 를 `true` 로 둔다");
@@ -336,4 +338,53 @@ test("투자 가설 스킬의 고치기 키 꼴은 100자를 넘지 않는다", 
     .replace("<judge, condition, date, close 가운데 하나>", "condition-2");
   expect(key).toMatch(/^hypothesis:update:0+:r99999:2027-05-18:condition-2$/);
   expect(key.length).toBeLessThanOrEqual(100);
+});
+
+test("투자 가설 스킬은 사자고 하면 주문 제안 파일을 읽게 하고, 토스증권 스킬도 가설의 종목이면 그 파일을 가리킨다", () => {
+  const path = "`references/order.md`";
+  expect(sectionOf("하지 않는 것")).toContain(path);
+  expect(recordSection("사용자가 답하면")).toContain(path);
+  expect(watchSection("알리기")).toContain(path);
+  expect(inGuide(guide, "주문")).toContain(path);
+});
+
+test("투자 가설 스킬은 맞음이고 조건마다 연 공시가 있을 때만 주문을 제안하게 한다", () => {
+  const section = orderSection("제안할 수 있는지 보기");
+  expect(section).toContain('이유의 판정이 "맞음" 이고');
+  expect(section).toContain("직접 연 공시의 링크와 날짜가 있을 때만 제안한다");
+  expect(section).toContain('"틀림" 이나 "아직 모름" 이거나');
+});
+
+test("투자 가설 스킬의 주문 제안은 근거를 모두 보이고 돈이 걸린 값을 채우거나 권하지 않게 한다", () => {
+  const section = orderSection("제안 보이기");
+  for (const part of [
+    "처음 적은 이유와 조건",
+    "판정",
+    "시장과 비교",
+    "불확실한 점",
+  ])
+    expect(section).toContain(`**${part}**`);
+  expect(section).toContain("검토를 거친 주장이 아니라 사용자의 판단");
+  expect(section).toContain(
+    "수량, 금액, 주문 방식, 지정가를 채우거나 권하지 않는다",
+  );
+});
+
+test("투자 가설 스킬은 제안을 보이는 차례에 주문을 준비하지 않고, 주문의 인자와 승인은 토스증권 스킬을 가리킨다", () => {
+  expect(orderSection("제안 보이기")).toContain(
+    "제안을 보이는 차례에는 `prepare_trade` 를 부르지 않는다",
+  );
+  expect(orderSection("실행을 부탁받으면")).toContain(
+    '`tossinvest` 스킬의 "주문"',
+  );
+  // 같은 규칙을 두 곳에 두면 한쪽만 고쳐진다
+  expect(order).not.toMatch(/create_order|orderType|orderAmount|LIMIT|MARKET/);
+});
+
+test("투자 가설 스킬은 워크벤치에 돈 정보를 보내지 않고 제안의 사본을 남기지 않게 한다", () => {
+  const section = orderSection("남기지 않는 것");
+  expect(section).toContain(
+    "수량, 금액, 보유 여부, 계좌, 주문했다는 사실을 넣지 않는다",
+  );
+  expect(section).toContain("제안은 대화에만 남긴다");
 });
