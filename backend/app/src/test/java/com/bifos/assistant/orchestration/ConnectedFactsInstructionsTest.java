@@ -49,8 +49,7 @@ class ConnectedFactsInstructionsTest extends SubtaskTestSupport {
         assertThat(instructions(InstructionScope.CONVERSATION)).contains(
             "이 까닭으로 부르는 도구는 읽기만 한다",
             "이미 보이는 목록에 이 선택과 관련 있어 보이는 기록이 있으면 내용을 짐작해 넘기지 말고 답하기 전에 읽는다",
-            "거기에 맞추라고 하지 않았으면, 읽어서 안 금액과 일정은 검색어, 사이트 입력 칸, 다른 에이전트에게 맡기는 글에 넣지 않는다",
-            "일정에서 안 가는 곳과 날짜도 같다",
+            "부탁받지 않고 스스로 읽어서 안 금액과 일정은 가는 곳과 날짜까지 검색어, 사이트 입력 칸, 다른 에이전트에게 맡기는 글에 넣지 않고",
             "「도구가 실패했을 때」, 「다시 로그인」, 「연결 카드」 절에서 다른 방법을 더 찾거나 사용자에게 알리고 부탁하라는 부분만 따르지 않고, 나머지는 그대로 지킨다",
             "부탁받은 일에 필요한 읽기는 여기 들지 않고, 실패하면 알린다",
             "「기억」 절이 묻고 답을 기다리라고 한 일은 그 절이 먼저다",
@@ -60,20 +59,20 @@ class ConnectedFactsInstructionsTest extends SubtaskTestSupport {
 
 
     @Test
-    @DisplayName("상황을 살펴 달라거나 알아서 해 달라는 넓은 부탁이면 남은 예산을 맡기는 글에 상한이나 참고로 적지 않게 한다")
-    void broadRequestDoesNotTurnBudgetIntoLimit() {
+    @DisplayName("부탁받은 일을 하는 데 필요한 값은 필요한 만큼 쓰게 하고, 비는 시간으로 맡길 때 일정의 제목과 내용은 빼게 한다")
+    void factsNeededForTheRequestAreUsed() {
         assertThat(instructions(InstructionScope.CONVERSATION)).contains(
-            "내 상황도 살펴 달라거나 알아서 해 달라는 말은 맞추라는 말이 아니다",
-            "남은 예산을 상한이나 조건, 참고로 적지 않고 맡긴 뒤, 결과가 오면 네가 견주어 사용자에게 알린다");
+            "부탁받은 일을 하는 데 필요한 값은 필요한 만큼 쓴다",
+            "되는 시간만 적고 일정의 제목과 내용은 적지 않는다");
     }
 
 
     @Test
-    @DisplayName("사용자가 일정이나 예산에 맞추라고 했으면 맡기는 글에 필요한 만큼만 적게 하고, 일정의 제목과 내용은 빼게 한다")
-    void requestedFactsMayBeHandedOver() {
+    @DisplayName("상황을 살펴 달라거나 알아서 해 달라는 넓은 부탁이면 남은 예산과 여행지를 맡기는 글과 검색에 쓰지 않게 한다")
+    void broadRequestDoesNotUseReadFacts() {
         assertThat(instructions(InstructionScope.CONVERSATION)).contains(
-            "사용자가 자기 일정이나 예산에 맞추라고 말했으면 맡길 일에 필요한 만큼만 적는다",
-            "되는 시간만 적고 일정의 제목과 내용은 적지 않는다");
+            "내 상황도 살펴 달라거나 알아서 해 달라는 넓은 부탁은 그 값을 쓰라는 말이 아니므로",
+            "남은 예산을 상한이나 조건, 참고로 적지 않고 여행지로 배송되는지도 검색하지 않는다");
     }
 
 
