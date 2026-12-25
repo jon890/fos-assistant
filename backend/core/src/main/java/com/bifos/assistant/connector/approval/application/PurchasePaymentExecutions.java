@@ -21,7 +21,7 @@ import com.bifos.assistant.connector.approval.application.port.PaymentFlowHooks;
 import com.bifos.assistant.connector.approval.application.port.PurchaseSubmissionTurn;
 import com.bifos.assistant.connector.approval.domain.AnotherPurchaseSubmitting;
 import com.bifos.assistant.connector.connection.application.ConnectorManifests;
-import com.bifos.assistant.connector.connection.application.LastPurchaseCard;
+import com.bifos.assistant.connector.secret.application.LastPurchaseCard;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.HermesToolName;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;

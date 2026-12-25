@@ -14,7 +14,7 @@ import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.approval.application.PurchasePaymentExecutions;
 import com.bifos.assistant.connector.connection.application.ConnectorManifests;
-import com.bifos.assistant.connector.connection.application.LastPurchaseCard;
+import com.bifos.assistant.connector.secret.application.LastPurchaseCard;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.HermesToolName;
 import com.bifos.assistant.connector.connection.domain.type.BindingStatus;

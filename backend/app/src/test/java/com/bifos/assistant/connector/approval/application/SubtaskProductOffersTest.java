@@ -46,6 +46,9 @@ import com.bifos.assistant.hermes.application.dto.ConnectorApprovedExecution;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.hermes.domain.ConnectorTool;
 import static org.mockito.Mockito.when;
+import com.bifos.assistant.orchestration.domain.SubtaskReport;
+import com.bifos.assistant.orchestration.application.dto.ReportOutcome;
+import com.bifos.assistant.orchestration.application.WorkViews;
 import com.bifos.assistant.orchestration.application.SessionOwnerResolver;
 import com.bifos.assistant.orchestration.application.SubtaskScheduler;
 import com.bifos.assistant.orchestration.application.port.SubtaskWaits;
@@ -108,6 +111,8 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
     ConnectorCatalogCache cache;
     @Autowired
     SubtaskWaits waits;
+    @Autowired
+    WorkViews works;
     @Autowired
     DelegatedTaskCards cards;
     @Autowired
@@ -1632,6 +1637,30 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         assertThat(messageCount()).as("대화에 메시지가 생기지 않는다").isEqualTo(messagesBefore);
         assertThat(runCount()).as("비서 turn 을 열지 않는다").isEqualTo(runsBefore);
         assertThat(waits.resumeInput(subtaskId, since)).contains("에서 판매처를 골랐다").contains("판매처: 가게A").contains("23,000원");
+        eventually(() -> !"PAUSED".equals(subtaskStatus()), "고른 사건이 멈춘 하위 작업의 다시 실행을 청한다");
+    }
+
+
+    @Test
+    @DisplayName("연결 없이도 이어 갈 수 있다고 보고한 연결 카드는 상품을 고른 뒤 다시 시작을 막지 않고, 말이 없으면 연결 카드가 닫힐 때까지 멈춰 있다")
+    void choiceResumesWithoutUnneededConnection() throws Exception {
+        showCard(UUID.randomUUID().toString());
+        UUID offerId = onlyCard().offerId();
+        Long run = jdbc.queryForObject("select current_execution_id from delegated_subtask where id = ?", Long.class, subtaskId);
+        UUID connection = openLogin(owners.resolve(profile, session, session), "example.com");
+        jdbc.update("update connector_action set handoff_need = 'CONNECTION', handoff_tab = null where public_id = ?", bytes(connection));
+        offers.choose(user, offerId, new OfferChoice(0, Map.of("색상", "빨강"), 2));
+        background.awaitIdle(Duration.ofSeconds(10));
+        assertThat(subtaskStatus()).as("필요한지 말하지 않은 연결은 기다린다").isEqualTo("PAUSED");
+
+        jdbc.update("update delegated_subtask set status = 'RUNNING' where id = ?", subtaskId);
+        var report = new SubtaskReport(null, null, "상품 고르기를 기다려요", List.of(), null, null, null, null);
+        assertThat(works.recordReport(user.id(), run, report, true).kind()).isEqualTo(ReportOutcome.Kind.SAVED);
+        background.awaitIdle(Duration.ofSeconds(10));
+        jdbc.update("update delegated_subtask set status = 'PAUSED' where id = ?", subtaskId);
+
+        assertThat(waits.of(subtaskId, Instant.EPOCH).blocked()).isFalse();
+        events.publishEvent(new ConnectorActionChanged(conversationId(), offerId));
         eventually(() -> !"PAUSED".equals(subtaskStatus()), "고른 사건이 멈춘 하위 작업의 다시 실행을 청한다");
     }
 
