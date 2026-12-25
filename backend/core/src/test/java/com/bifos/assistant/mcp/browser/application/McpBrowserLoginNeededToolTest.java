@@ -40,6 +40,8 @@ import com.bifos.assistant.mcp.application.dto.LoginCardResult;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.List;
@@ -146,7 +148,7 @@ class McpBrowserLoginNeededToolTest {
             .thenReturn(codeScreen(CODE_TEXT, "T1", Map.of("ref", "e1", "kind", "button", "label", "확인")),
                 codeScreen(CODE_TEXT, "T1", Map.of("ref", "e9", "kind", "input", "label", "", "readonly", true, PageRead.SHOWN_CODE, "1364319")));
 
-        var body = JSON.readTree(text(tool.notify(caller, null, null)));
+        var body = JSON.readTree(JSON.valueToTree(tool.notify(caller, null, null).get("content")).path(0).path("text").asString());
 
         assertThat(body.path("status").asString()).isEqualTo("login_required");
         assertThat(body.path("code").asString()).isEqualTo("1364319");
@@ -170,8 +172,25 @@ class McpBrowserLoginNeededToolTest {
             when(tabs.readLeavingAlerts(eq(caller.browserKey()), any(), any())).thenReturn(read);
             assertThat(text(tool.notify(caller, null, null))).contains("login_required").doesNotContain("\"code\"", "839201", "1364319");
         }
+        when(tabs.readLeavingAlerts(eq(caller.browserKey()), any(), any())).thenReturn(new ScreenRead("T1",
+            new PageRead(PageReadStatus.OK, "pay.example.com", "로그인", "", false, List.of(shown), false, "", "", false), null));
+        assertThat(text(tool.notify(caller, null, null))).contains("login_required").doesNotContain("\"code\"", "1364319");
         when(tabs.readLeavingAlerts(eq(caller.browserKey()), any(), any())).thenThrow(new IllegalStateException("unreachable"));
         assertThat(text(tool.notify(caller, null, null))).contains("login_required").doesNotContain("\"code\"");
+    }
+
+
+    @Test
+    @DisplayName("코드를 읽는 사이 사람이 화면을 가져갔으면 로그인 카드를 띄우지 않고 차례를 기다린다. 사람이 쓰는 화면 위에 카드가 뜨지 않게 한다")
+    void noCardWhenHumanTakesScreen() {
+        loginCard();
+        when(ownedSites.sites(caller)).thenReturn(Optional.of(List.of()));
+        when(tabs.readLeavingAlerts(eq(caller.browserKey()), any(), any())).thenThrow(new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "held"));
+
+        tool.notify(caller, null, null);
+
+        verify(access).humanHeld(eq(caller), anyString());
+        verify(requests, never()).requestLogin(any(), anyLong(), anyString(), any(), anyBoolean(), anyBoolean(), anyBoolean());
     }
 
 

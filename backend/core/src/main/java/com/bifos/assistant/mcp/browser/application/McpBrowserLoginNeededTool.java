@@ -424,7 +424,7 @@ public class McpBrowserLoginNeededTool {
             return notLogin.get();
         }
         // 카드를 띄우면 그 탭을 지켜 더 읽지 못하므로 먼저 읽는다
-        Optional<String> code = shownCode(caller, tabId);
+        Optional<String> code = shownCode(caller, tabId, screen.site());
         // 지금 화면에서 부른 답에는 사이트 변경 카드의 번호를 넣지 않는다. 비서가 받는 답의 모양을 지킨다
         return request(caller, tabId, message, screen).map(card -> card.is(BrowserLoginRequests.REQUESTED) && code.isPresent()
             ? withCode(screen.site(), code.get()) : answer(LoginCardResult.of(card.status()), screen.site())).orElseGet(() -> cardRetry(caller));
@@ -433,13 +433,17 @@ public class McpBrowserLoginNeededTool {
 
     /**
      * 사이트가 앱에 넣으라고 띄운 코드다. 비서가 화면을 읽은 순간에는 창이 아직 불러오는 중이라 코드가 없을 수 있어, 카드를 띄우기 직전에 서버가 한 번 더 읽는다. 코드를
-     * 말하는 글이 있는데 코드가 아직 없으면 짧게 기다린다. 읽지 못해도 카드는 그대로 띄우므로 빈 값이다.
+     * 말하는 글이 있는데 코드가 아직 없으면 짧게 기다린다. 그 사이 다른 사이트로 옮겨 간 화면의 코드는 주지 않는다. 읽지 못해도 카드는 그대로 띄우므로 빈 값이다.
+     *
+     * @throws ApiException 그 사이 사람이 화면을 가져갔으면 {@code BROWSER_HUMAN_HELD}. 카드를 띄우지 않고 차례를 기다린다
      */
-    private Optional<String> shownCode(McpCaller caller, String tabId) {
+    private Optional<String> shownCode(McpCaller caller, String tabId, String site) {
         try {
             for (int left = CODE_READS; left > 0; left--) {
                 Optional<PageRead> read = ownedSites.sites(caller).map(sites -> tabs.readLeavingAlerts(caller.browserKey(), caller.browserTabScope(), sites))
-                    .filter(seen -> seen.connectorId() == null && tabId.equals(seen.tabId()) && seen.read().status() == PageReadStatus.OK).map(ScreenRead::read);
+                    .filter(seen -> seen.connectorId() == null && tabId.equals(seen.tabId()) && seen.read().status() == PageReadStatus.OK
+                        && LoginSites.site(seen.read().site()).filter(site::equals).isPresent())
+                    .map(ScreenRead::read);
                 Optional<String> code = read.flatMap(PageRead::codeForApp);
                 if (code.isPresent() || left == 1 || read.filter(seen -> CODE_NAME.matcher(seen.text()).find()).isEmpty()) {
                     log.info("browser login code read executionId={} shown={} reads={}", caller.executionId(), code.isPresent(), CODE_READS - left + 1);
@@ -450,6 +454,9 @@ public class McpBrowserLoginNeededTool {
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
         } catch (RuntimeException ex) {
+            if (ex instanceof ApiException held && held.code() == ErrorCode.BROWSER_HUMAN_HELD) {
+                throw held;
+            }
             log.warn("browser login code read failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
         }
         return Optional.empty();
