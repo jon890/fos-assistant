@@ -381,23 +381,34 @@ export function googleWebEnv(
   );
 }
 
+/** 평가 전용 사용자의 주소다. 제품의 DeployCheckItems.EMAIL 과 같다. */
+export const EVALUATION_EMAIL = "evaluation@quality.invalid";
+
+/** 로컬 가짜 시세(infra/local/fake-plugins/gasang-securities)의 지어낸 계좌 순번이다. 증권사에 없는 값이다. */
+export const FAKE_ACCOUNT_SEQ = "9900000000000000001";
+
 /**
  * 주문을 준비할 수 있는 계좌다. 셸에서 계좌 순번을 줄 때만 로컬 관리자에게 연다.
  * 기본 슬롯에는 사용자의 실제 연결이 있을 수 있어 열지 않는다.
+ * 가짜 시세의 지어낸 계좌는 어느 슬롯에서든 평가 사용자에게만 연다. 승인 카드가 뜨는지 보는 문항이 쓴다.
+ * 평가 사용자의 금융 승인은 서버가 거절하고 가짜 서버의 주문 도구는 늘 실패하므로 주문은 나가지 않는다.
  */
 export function financialAccountEnv(
   slotIndex: number,
   account: string | undefined,
   email: string,
 ): Record<string, string> {
-  if (!account) return {};
+  const accounts = [`${FAKE_ACCOUNT_SEQ}:${EVALUATION_EMAIL}`];
+  if (!account)
+    return { ASSISTANT_FINANCIAL_ALLOWED_ACCOUNTS: accounts.join(",") };
   if (slotIndex === 0)
     throw new Error(
       "FOS_LOCAL_FINANCIAL_ACCOUNT 는 기본 슬롯에서 쓰지 않는다. --slot 으로 만든 슬롯에서 대역 연결로 돌린다",
     );
   if (!/^[0-9]{1,19}$/.test(account))
     throw new Error("FOS_LOCAL_FINANCIAL_ACCOUNT 는 계좌 순번(숫자)이다");
-  return { ASSISTANT_FINANCIAL_ALLOWED_ACCOUNTS: `${account}:${email}` };
+  accounts.push(`${account}:${email}`);
+  return { ASSISTANT_FINANCIAL_ALLOWED_ACCOUNTS: accounts.join(",") };
 }
 
 /** `KEY=VALUE` 줄만 읽는다. 따옴표 하나로 감싼 값은 벗긴다. 주석과 빈 줄은 건너뛴다. */

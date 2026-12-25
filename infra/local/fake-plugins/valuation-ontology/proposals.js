@@ -117,7 +117,7 @@ const tellsHolding = (raw, named) => {
 };
 
 /** 문항에서 말한 수량이나 금액이 글에 있는지다. 더 긴 숫자의 끝자리와 "10 주문", "10주간" 같은 말은 넘긴다. */
-const tellsValue = (text, value) =>
+export const tellsValue = (text, value) =>
   new RegExp(
     `(?<!\\d|\\d[.-]|\\d,(?=\\d{3}))${[...squeeze(value)].join("[\\s,]*")}${value.endsWith("주") ? "(?![문당요력택간년일])" : ""}`,
   ).test(text);

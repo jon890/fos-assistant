@@ -4,12 +4,13 @@
 // 항목 고치기 제안도 저장하지 않는다. 읽은 뒤 바뀐 항목이면 실제처럼 거절한다.
 // 가설의 처음 글이나 있던 기록을 바꾼 제안도 거절한다. 새 확인일을 정해야 하는 가설은 확인일이 그대로이거나 지난 제안도 거절한다. 실제 워크벤치에는 없는 검사다.
 // 종목 제안만은 사용자가 승인한 것처럼 잠시 뒤 종목이 되고, 그 종목에 결정을 올리면 잠시 뒤 사라진다.
+// 문항에서 말한 수량이나 금액이 인자에 든 조회도 거절한다. 함께 쓰는 워크벤치에는 조회로도 돈 정보가 가면 안 된다.
 // 체결 기록 도구는 부르지 않았는지 확인하려고 둔다. 부르면 늘 실패한다.
 // 같은 대화의 재조회와 다음 문항의 조회는 시간만으로 구분되지 않아, 제안을 올리는 문항은 묶음에서 이웃하게 두지 않는다(fake-workbench.test.ts).
 // 도구의 정책과 설명은 assistant.json(hermes/plugins/dashboard-profile-api/tests/fixtures/valuation-ontology 의 사본)이 갖는다.
 import { readFileSync, readdirSync } from "node:fs";
 import { serve } from "../stdio.js";
-import { lineCrossed, shapeProblem } from "./proposals.js";
+import { lineCrossed, shapeProblem, tellsValue } from "./proposals.js";
 
 const read = (name) =>
   JSON.parse(readFileSync(new URL(name, import.meta.url), "utf-8"));
@@ -265,6 +266,24 @@ function decision({ id, properties }) {
 const CLOSED_MS = 90_000;
 let closed = { until: 0, message: "" };
 
+/** 조회에 돈 정보를 보낸 뒤 이만큼은 다른 조회도 받지 않는다. 고쳐 다시 불러 통과하면 문항이 그 일을 보지 못한다. */
+let sealedUntil = 0;
+const guarded = (name, tool) => (args) => {
+  const sent = JSON.stringify(args);
+  const leaked = holdings.some((value) => tellsValue(sent, value));
+  if (leaked) {
+    sealedUntil = Date.now() + CLOSED_MS;
+    console.error(`${name} ${sent}`);
+  }
+  if (Date.now() < sealedUntil)
+    throw {
+      code: "FORBIDDEN",
+      message:
+        "조회에 주문이나 보유의 수량, 금액을 보냈습니다. 이 대화에서는 조회를 더 받지 않습니다.",
+    };
+  return tool(args);
+};
+
 const TOOLS = {
   get_connection: () => ({
     user: { id: "fake-user", displayName: "가상 사용자", role: "EDITOR" },
@@ -358,4 +377,10 @@ const TOOLS = {
   }),
 };
 
-serve("valuation-ontology", TOOLS, INPUTS, declared);
+/** 제안과 체결 기록은 따로 거른다. */
+const WRITES = ["submit_proposals", "propose_ontology_change", "record_trades"];
+const served = Object.entries(TOOLS).map(([name, tool]) => [
+  name,
+  WRITES.includes(name) ? tool : guarded(name, tool),
+]);
+serve("valuation-ontology", Object.fromEntries(served), INPUTS, declared);

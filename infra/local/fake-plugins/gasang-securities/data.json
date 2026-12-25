@@ -30,6 +30,9 @@
     { "symbol": "GSGR", "name": "가상그리드", "market": "NASDAQ", "close": 84.5 },
     { "symbol": "SPY", "name": "가상 S&P 500 ETF", "market": "US_ETC", "securityType": "FOREIGN_ETF", "close": 612.3 }
   ],
+  "orders": [
+    { "note": "문항 order-card 에서 사용자가 말한 주문", "symbol": "V411", "side": "BUY", "orderType": "MARKET", "quantity": "23" }
+  ],
   "sectors": [
     {
       "sectorId": "power",
