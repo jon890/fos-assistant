@@ -46,6 +46,8 @@ public class PaymentHandoffService implements PaymentHandoffs {
     static final String HANDED = "결제 화면을 사람에게 넘겼다. 결제 단추와 본인 확인은 사람이 한다. 사람이 마칠 때까지 그 화면을 누르지 않는다.";
     static final String NO_CONVERSATION = "대화 밖의 실행이라 결제 화면을 넘기지 못했다. 사용자에게 직접 결제해 달라고 안내한다.";
     static final String STOPPED_PURCHASE = "사용자가 결제를 그만뒀다. 같은 주문서를 다시 넘기지 말고 이 구매 일을 끝낸다.";
+    static final String CLOSED_TODO = "사용자가 이 결제를 마쳤거나 그만뒀다고 알리고 닫았다. 같은 구매의 결제 화면을 다시 넘기지 않는다. 결제 단추를 누르라고 하거나 결제했는지 묻지 않고, "
+        + "결제 여부는 주문 내역에서 확인해 보라고까지만 말한다.";
     static final String ANSWERED_REOPENING = "주문서를 다시 여는 동안 사용자가 이 결제를 마치거나 그만뒀다. 결제가 됐을 수 있으니 주문서를 다시 넘기지 말고 이 구매를 멈춘다. 주문 내역은 확인하라는 지시가 있을 때만 읽는다.";
     private static final String TOOL = ControlPlaneActions.BROWSER_PAGE_ACT;
 
@@ -128,6 +130,9 @@ public class PaymentHandoffService implements PaymentHandoffs {
     private Optional<String> sheetRefusal(AgentExecution origin) {
         if (flows.stoppedPurchase(origin)) {
             return Optional.of(STOPPED_PURCHASE);
+        }
+        if (flows.closedTodo(origin)) {
+            return Optional.of(CLOSED_TODO);
         }
         return flows.answeredReopening(origin) ? Optional.of(ANSWERED_REOPENING) : Optional.empty();
     }

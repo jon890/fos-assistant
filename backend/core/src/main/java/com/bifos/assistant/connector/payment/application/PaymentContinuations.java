@@ -41,6 +41,12 @@ import org.springframework.transaction.annotation.Propagation;
 @RequiredArgsConstructor
 public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskInputs {
 
+    /** 끝냄이나 그만둠으로 닫힌 결제를 이어 가는 담당과 결과를 전하는 비서가 함께 받는 글이다. 화면에는 결제 전 주문서가 남아 있을 수 있다. */
+    private static final String ENDED_RULE = " 다시 결제하거나 구매하지 않는다. 화면에 주문서가 남아 있어도 이 결제의 단추를 누르라고 하거나 결제 화면을 다시 넘기지 않고, "
+        + "결제했는지 묻지 않는다. 결제 여부는 주문 내역에서 확인해 보라고까지만 말한다.";
+    private static final String TODO_DONE_ENDED = "사용자가 이 결제를 마쳤다고 알리고 닫았다. 결제 내역으로 확인한 것은 아니다." + ENDED_RULE;
+    private static final String STOPPED_ENDED = "사용자가 이 결제를 그만뒀다고 알리고 닫았다." + ENDED_RULE;
+
     private final ConnectorActionRepository actions;
     private final PaymentFlowCodec codec;
     private final LastChoiceOffers choices;
@@ -160,6 +166,22 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     }
 
 
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<String> endedPayment(Long subtaskId, Instant since) {
+        List<Reason> reasons = new ArrayList<>();
+        for (ConnectorAction first : actions.findPaymentRootsOfSubtask(subtaskId)) {
+            codec.open(first).filter(flow -> flow.kind() == PaymentKind.ORDER_SHEET)
+                .flatMap(flow -> Reason.of(flow.stoppedAt(), flow, switch (flow.phase()) {
+                    case TODO_DONE -> TODO_DONE_ENDED;
+                    case STOPPED -> STOPPED_ENDED;
+                    default -> null;
+                })).filter(reason -> since == null || !reason.at().isBefore(since)).ifPresent(reasons::add);
+        }
+        return joined(reasons);
+    }
+
+
     /** 결제마다의 까닭을 나중 결제부터 한 줄씩 모두 전한다. */
     private Optional<String> paymentReason(Long subtaskId, Instant since, boolean includeChoiceLookup) {
         List<Reason> reasons = new ArrayList<>();
@@ -170,6 +192,11 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
                 case AUTH -> Optional.empty();
             }).filter(reason -> since == null || !reason.at().isBefore(since)).ifPresent(reasons::add);
         }
+        return joined(reasons);
+    }
+
+
+    private static Optional<String> joined(List<Reason> reasons) {
         boolean several = reasons.size() > 1;
         return reasons.stream().sorted(Comparator.comparing(Reason::at).reversed()).map(reason -> reason.line(several))
             .reduce((left, right) -> left + "\n" + right);

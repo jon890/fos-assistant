@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.payment.application;
 
+import com.bifos.assistant.chat.delivery.infra.ResultDeliveryRepository;
 import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.runtime.domain.WithheldToolContent;
@@ -163,6 +164,7 @@ public class PaymentFlows implements PaymentFlowHooks {
     private final UserExecutionLimiter limiter;
     private final SubtaskTexts subtaskTexts;
     private final CardBrowserKeys browserKeys;
+    private final ResultDeliveryRepository results;
 
 
     /** 그만두기와 겹쳐 늦게 온 넘기기 요청은 같은 사용자 잠금에서 거절한다. */
@@ -188,6 +190,35 @@ public class PaymentFlows implements PaymentFlowHooks {
             .filter(root -> Objects.equals(root.flow().scope().subtaskId(), origin.subtaskId())
                 && (origin.subtaskId() != null || samePurchaseQuestion(root.first(), origin)))
             .anyMatch(root -> todoClosedWhileReopening(root.flow()) || reopeningAnsweredAt(root).filter(at -> refusesLateSheet(root.flow().phase(), at, origin)).isPresent());
+    }
+
+
+    /**
+     * 사람이 끝냄이나 그만둠으로 닫은 결제와 같은 맡긴 구매인가. 화면에 남은 결제 전 주문서를 다시 넘기면 같은 주문을 두 번 결제할 수 있어 거절한다. 상품 이름은 비서가 적은 글이라
+     * 비교하지 않고 같은 구매를 모두 거절한다. 새 메시지로 부탁했거나 사람이 고쳐 다시 시킨 구매는 막지 않는다.
+     */
+    boolean closedTodo(AgentExecution origin) {
+        return roots(origin.userId(), origin.conversationId()).stream()
+            .filter(root -> root.flow().kind() == PaymentKind.ORDER_SHEET && root.flow().stoppedAt() != null
+                && (root.flow().phase() == PaymentPhase.TODO_DONE || root.flow().phase() == PaymentPhase.STOPPED))
+            .filter(root -> origin.subtaskId() == null || !correctedAfter(origin, root.flow().stoppedAt()))
+            .anyMatch(root -> sameDelegatedPurchase(root, origin));
+    }
+
+
+    /** 그 하위 작업의 실행과, 그 일의 결과를 받아 전하는 답을 같은 구매로 본다. 답이 새로 맡긴 하위 작업은 함께 부탁한 다른 구매일 수 있어 막지 않는다. */
+    private boolean sameDelegatedPurchase(PaymentRoot root, AgentExecution origin) {
+        Long purchase = root.flow().scope().subtaskId();
+        if (purchase == null) {
+            // 직접 대화는 할 일을 닫아도 이어 가는 답이 없고, 한 질문에 상품이 여럿일 수 있어 여기서 막지 않는다
+            return false;
+        }
+        if (origin.subtaskId() != null) {
+            return purchase.equals(origin.subtaskId());
+        }
+        Long work = subtasks.findById(purchase).map(DelegatedSubtask::workId).orElse(null);
+        return work != null && results.findByLastAttemptExecutionIdAndWorkIdIsNotNull(origin.id()).filter(delivered -> work.equals(delivered.workId()))
+            .isPresent();
     }
 
 
