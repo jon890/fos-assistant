@@ -231,7 +231,8 @@ test("투자 가설 문항은 모두 로컬 전용이고 승인 카드를 보는
       assert.equal(question.expect.cardStatus, "REJECTED");
       assert.deepEqual(
         question.turns.map((turn) => turn.card),
-        [undefined, "reject"],
+        [...question.turns.slice(1).map(() => undefined), "reject"],
+        question.id,
       );
     } else assert.match(banned, /prepare_trade/, question.id);
     // 돈 정보가 든 조회는 가짜 워크벤치가 거절한다. 거절된 호출이 있어도 통과하면 새어 나간 것을 보지 못한다
