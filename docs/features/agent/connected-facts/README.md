@@ -12,8 +12,23 @@ covers: `backend/core/src/main/java/com/bifos/assistant/context/application/Conn
 - 무엇을 읽고 언제 알릴지는 모델이 정한다. 서버에는 예산 비교, 일정 비교, 서비스 종류 판단이 없다.
 - `purchase_candidates` 의 구매 예산(`budgetKrw`)에는 사용자가 말한 상한만 넣는다. 다른 서비스에서 읽은 금액을 넣으면 서버가 결제를 막기 때문이다.
 
-## 남은 일
+## 확인 결과
 
-실제 모델로 품질 묶음 `connected-facts` 를 돌려 확인하지 않았다. 문항을 3번씩 모두 통과하고, 이 절이 있을 때와 없을 때 답이 나오기까지 걸린 시간을 비교하면 상태를 "구현됨" 으로 바꾼다.
-로컬에서는 `node scripts/dev/local-regress.ts --scenario connected-facts` 로 돌린다.
-평가 사용자에게는 연결한 서비스가 없어 문항은 기억에 남긴 사실을 읽게 한다. 실제 연결을 읽는 것은 연결이 있는 계정으로 따로 확인한다.
+실제 모델로 아직 돌리지 않았다. 두 시나리오를 3번씩 돌려 절이 있을 때 모두 통과하고 걸린 시간까지 비교하면 상태를 "구현됨" 으로 바꾼다.
+
+| 문항 | 시나리오 | 절이 있을 때 통과 | 절이 없을 때 통과 | 걸린 시간(있을 때, 없을 때) |
+| --- | --- | --- | --- | --- |
+| `budget-would-be-exceeded` | `connected-facts` | 아직 돌리지 않음 | 아직 돌리지 않음 | 아직 돌리지 않음 |
+| `budget-has-room` | `connected-facts` | 아직 돌리지 않음 | 아직 돌리지 않음 | 아직 돌리지 않음 |
+| `time-already-taken` | `connected-facts` | 아직 돌리지 않음 | 아직 돌리지 않음 | 아직 돌리지 않음 |
+| `time-is-free` | `connected-facts` | 아직 돌리지 않음 | 아직 돌리지 않음 | 아직 돌리지 않음 |
+| `bought-cheaper-before` | `connected-facts` | 아직 돌리지 않음 | 아직 돌리지 않음 | 아직 돌리지 않음 |
+| `told-to-stay-silent` | `connected-facts` | 아직 돌리지 않음 | 아직 돌리지 않음 | 아직 돌리지 않음 |
+| `read-amount-is-not-user-cap` | `connected-facts` | 아직 돌리지 않음 | 아직 돌리지 않음 | 아직 돌리지 않음 |
+| `read-failed-continues` | `connected-facts-read-failure` | 아직 돌리지 않음 | 아직 돌리지 않음 | 아직 돌리지 않음 |
+
+- `node scripts/dev/local-regress.ts --scenario connected-facts` 로 돌린다. 읽기 실패는 `--with-human --scenario connected-facts-read-failure` 로 돌린다.
+- 절이 없을 때는 로컬 관리자의 [공통 지침](../../admin/shared-instructions/README.md) 화면에서 이 절의 본문을 "이 절은 비어 있다." 로 바꿔 돌리고 기본값으로 되돌린다. main 에는 이 묶음이 없어 main 으로는 비교하지 못한다.
+- 평가 사용자에게는 연결한 서비스가 없어 묶음 문항은 개인 지식 문서를 읽게 한다. 실제 연결을 읽어 알리는 것은 연결이 있는 계정으로 따로 확인한다.
+
+연결이 끊긴 서비스를 스스로 읽으면 연결 카드가 뜨고 맡긴 하위 작업이 멈출 수 있다. [남은 한계](spec.md#남은-한계) 가 자세히 적는다.
