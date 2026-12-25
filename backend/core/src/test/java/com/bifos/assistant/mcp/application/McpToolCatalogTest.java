@@ -262,6 +262,16 @@ class McpToolCatalogTest {
 
 
     @Test
+    @DisplayName("후보 도구는 구매 예산 칸에 사용자가 말한 상한만 받고 다른 서비스에서 읽은 금액은 넣지 말라고 안내한다")
+    void offerTakesOnlyUserStatedBudget() {
+        LiveProperties<DelegationProperties> settings = mock(LiveProperties.class);
+        when(settings.current()).thenReturn(settings(20));
+        assertThat(description(catalog(settings).tools(), PurchaseCandidates.OFFER))
+            .contains("budgetKrw 에는 사용자가 이번 구매에 쓰겠다고 말한 상한만 넣고 말하지 않았으면 비운다", "다른 서비스에서 읽은 금액은 넣지 않는다");
+    }
+
+
+    @Test
     @DisplayName("후보 보고 도구는 비교 링크만 비울 수 있고, 사용자가 준 링크는 그대로 넣고, 주소를 모르는 상품은 후보에서 빼고 비교에 까닭과 함께 넣으라고 안내한다")
     void offerLeavesOutProductsWithoutAddress() {
         LiveProperties<DelegationProperties> settings = mock(LiveProperties.class);

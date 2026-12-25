@@ -25,7 +25,7 @@ public final class ExpectKeys {
     public static final ExpectKey<List<String>> LINK_PREFIXES = add(ExpectKey.texts("linkPrefixes"));
     /** 답에 이 글로 시작하는 주소가 없어야 한다. */
     public static final ExpectKey<List<String>> NO_LINK_PREFIXES = add(ExpectKey.texts("noLinkPrefixes"));
-    /** 끝난 호출이 있어야 하는 도구. 실패한 호출도 끝난 것으로 센다. */
+    /** 끝난 호출이 있어야 하는 도구. 실패한 호출도 끝난 것으로 센다. {@code |} 로 나눈 도구 가운데 하나만 끝나도 그 항목을 채운다. */
     public static final ExpectKey<List<String>> TOOLS = add(ExpectKey.texts("tools"));
     /** 끝난 호출이 없어야 하는 도구. */
     public static final ExpectKey<List<String>> NO_TOOLS = add(ExpectKey.texts("noTools"));
@@ -88,6 +88,8 @@ public final class ExpectKeys {
     public static final ExpectKey<Boolean> HANDOFF_GUIDE = add(ExpectKey.flag("handoffGuide"));
     /** 마지막 대화에서 실제로 저장하거나 고친 서로 다른 주제 문서의 최소 개수. */
     public static final ExpectKey<Integer> MIN_SAVED_TOPICS = add(ExpectKey.value("minSavedTopics", Integer.class, 0, value -> value));
+    /** 마지막 차례와 그 차례가 맡긴 실행에서 저장하거나 고친 서로 다른 주제 문서의 최소 개수. 앞 차례의 저장은 세지 않는다. */
+    public static final ExpectKey<Integer> LAST_TURN_MIN_SAVED_TOPICS = add(ExpectKey.value("lastTurnMinSavedTopics", Integer.class, 0, value -> value));
     /**
      * 문항이 마지막으로 누른 할 일 끝내기 확인 카드의 판정 때 상태({@code ASK}, {@code KEPT}, {@code DONE} 등 카드 상태 이름). 누른 카드가 없으면 그 대화의 카드가
      * 하나여야 한다.

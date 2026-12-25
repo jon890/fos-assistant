@@ -125,15 +125,16 @@ public class ConnectorListings implements ConnectorListing {
         if (own.status() == BindingStatus.READY && !own.restartRequired()) {
             return Standing.of(READY);
         }
-        // 첫 설치가 실패한 줄은 기본 비서에서 몇 번 더 붙여 본다. 그 한 번의 실패로도 반영 실패 표시가 서므로 이쪽을 먼저 본다.
+        // 실패한 첫 설치를 다시 할 예정인 줄도 여기 든다. 그 판단은 연결 응답과 같이 ConnectorAttachRetries 가 한다.
+        if (own.preparing()) {
+            return new Standing(PENDING, null, null, own.readyInMinutes());
+        }
+        // 다시 붙이기를 멈춘 줄에는 반영 실패 표시도 있다. 마지막 까닭을 아는 이쪽을 먼저 본다.
         if (own.installStalled() && kept) {
-            return waitingUnlessStopped(user, connectorId);
+            return new Standing(STOPPED, stoppedReason(user, connectorId).orElse(NOT_ATTACHED));
         }
         if (own.applyFailed()) {
             return new Standing(STOPPED, APPLY_FAILED);
-        }
-        if (own.preparing()) {
-            return new Standing(PENDING, null, null, own.readyInMinutes());
         }
         return new Standing(STOPPED, own.installStalled() ? NOT_ATTACHED : NOT_CONFIRMED);
     }

@@ -20,6 +20,7 @@ import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.modelchoice.application.ModelSettingStore;
+import com.bifos.assistant.orchestration.application.dto.RunInput;
 import com.bifos.assistant.user.infra.GroupSettingRepository;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
@@ -461,7 +462,7 @@ class ChildExecutionRunnerTest {
 
 
     @Test
-    @DisplayName("맡긴 실행과 부모 없이 맡긴 실행 모두 모델 지시에 자료가 없으면 묻지 않고 없다고 돌려주라는 안내가 들어간다")
+    @DisplayName("맡긴 실행과 부모 없이 맡긴 실행 모두 모델 지시에 자료가 없으면 묻지 않고 없다고 돌려주고, 못 찾은 조건도 빼지 않고 보고하라는 안내가 들어간다")
     void delegatedRunsAreToldToReportMissingDataInsteadOfAsking() {
         CurrentUser dad = member("child-dad@example.com", "child-dad");
         Conversation conversation = conversationOf(dad, "child-dad");
@@ -473,7 +474,7 @@ class ChildExecutionRunnerTest {
             dad,
             conversation,
             children.startableAgent(dad, "child-dad"),
-            "다음 주 할 일을 찾아라",
+            RunInput.of("다음 주 할 일을 찾아라"),
             DelegationKey.of("child-dad", "session", "session", "call-unparented"),
             null,
             false,
@@ -489,7 +490,8 @@ class ChildExecutionRunnerTest {
 
         assertThat(stub().received()).hasSize(2).allSatisfy(command -> assertThat(command.instructions()).contains(
             "확실하지 않아 사람이 정해야 하는 것은 ask_user 로 묻고",
-            "찾아봤지만 자료가 없으면 묻지 않고 없다고 결과로 돌려준다"));
+            "찾아봤지만 자료가 없으면 묻지 않고 없다고 결과로 돌려준다",
+            "다른 에이전트가 맡긴 일의 결과를 보고할 때는 예외다. 표의 항목을 빼지 않고, 못 찾은 조건과 찾아본 곳을 모두 적는다"));
     }
 
 

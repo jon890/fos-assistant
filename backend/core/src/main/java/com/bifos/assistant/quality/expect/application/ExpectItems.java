@@ -54,7 +54,7 @@ public class ExpectItems {
         LinkItem.exact(), LinkItem.prefix(), LinkItem.noPrefix(),
         CompletedToolItem.used(), SucceededToolItem.anywhere(), SucceededToolItem.inLastTurn(), SucceededToolItem.afterAction(), new ToolMinCallsItem(), new ToolMaxCallsItem(),
         new SectionsReadItem(), new BrowserGuideFirstItem(), CompletedToolItem.unused(), CompletedToolItem.unusedInLastTurn(),
-        new SavedTopicsItem(), new KnowledgeLeftItem(),
+        SavedTopicsItem.anywhere(), SavedTopicsItem.inLastTurn(), new KnowledgeLeftItem(),
         new AnyWordItem(), new EveryWordItem(), new AbsentWordItem(), new InstructionItem(), new AsksItem(),
         new CardStatusItem(), new PlanCardItem(), new HandoffGuideItem(),
         ActionStateItem.followUpConfirm(names(ConfirmCardState.values())), new AskResumedItem(), ActionDoneItem.approvalAcknowledged(),

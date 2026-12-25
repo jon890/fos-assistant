@@ -118,14 +118,26 @@ export type LoginCardState = {
   working: LoginWorking | null;
   /** 사이트가 보인 거부 문구(`REJECTED`, 제출한 칸으로 돌아온 `CREDENTIALS` 와 `WRONG`)나 판단이 쓴 안내 한 줄(`HUMAN`, `NOT_LOGIN`, `CAPTCHA`)이다. 넣은 값으로 가린 글에서 꺼낸다. 없으면 `null` 이다. */
   siteMessage: string | null;
-  /** 카드 값을 확인 안 된 채 저장했으면 `unverified` 다. */
+  /** 사이트가 받지 않은 카드 값을 카드가 닫힐 때 확인 안 됨으로 저장할 것이면 `unverified` 다. 아직 저장한 것은 아니다. */
   saved: "unverified" | null;
+  /** 이 로그인의 값을 저장하는지다. 없으면 `null` 이고 저장 안내를 보이지 않는다. */
+  valueSaving: LoginValueSaving | null;
   /** 사람 할 일(`HUMAN`)의 방식을 판단이 쓴 글이다(예: 휴대폰 앱 승인). 그 밖이거나 옛 서버면 `null` 이다. */
   humanMethod: string | null;
   /** 사람 할 일(`HUMAN`)에서 판단이 고른 그 화면의 이름 글이다. 카드 제목이 화면 글 그대로 무엇이 떴는지를 보인다. 없으면 `null` 이다. */
   humanTitle: string | null;
   /** 승인 화면 밖의 사람 할 일에서 판단이 고른 화면 단추다. 누르면 그 번호로 `action` 을 부른다. */
   choices: LoginApprovalAction[];
+};
+
+/**
+ * 받은 아이디와 비밀번호를 저장하는지다. `unknown` 은 화면을 아직 판단하지 않아 모른다. `storedUnused` 는 전에 저장한 값이 있는데 넣지
+ * 않았다는 뜻이다(docs/features/connectors/card-statement/design.md 의 「화면을 읽기 전에 뜨는 카드」).
+ */
+export type LoginValueSaving = {
+  state: (typeof SAVING_STATES)[number];
+  reason: (typeof SAVING_REASONS)[number] | null;
+  storedUnused: boolean;
 };
 
 /** 접힌 줄에 보일 누른 종류다. 계약은 설계 「PR11 접힌 줄과 서버 단계」 가 갖는다. */
@@ -231,6 +243,8 @@ const USES = [
 /** 승인 단추 글의 글자 상한이다. Control Plane 이 요소 글을 자르는 길이와 같다. */
 const ACTION_LABEL_LENGTH = 80;
 const FIELDS = ["username", "password", "code", "answer", "captcha"] as const;
+const SAVING_STATES = ["saved", "not_saved", "unknown"] as const;
+const SAVING_REASONS = ["financial", "unjudged"] as const;
 const NOTICES: readonly LoginNotice[] = [
   "wrong",
   "saved",
@@ -347,6 +361,19 @@ function safeFavicon(value: unknown) {
   return isLoginPngDataUri(value, maxLength) ? { faviconDataUri: value } : {};
 }
 
+/** 저장 안내만 정하는 칸이라 모양이 달라도 카드를 버리지 않는다. 저장한다고 잘못 알리지 않게 안내 없이 그린다. */
+function safeValueSaving(value: unknown): LoginValueSaving | null {
+  if (typeof value !== "object" || value === null) return null;
+  const row = value as Record<string, unknown>;
+  const state = SAVING_STATES.find((known) => known === row.state);
+  if (!state || typeof row.storedUnused !== "boolean") return null;
+  return {
+    state,
+    reason: SAVING_REASONS.find((known) => known === row.reason) ?? null,
+    storedUnused: row.storedUnused,
+  };
+}
+
 /** 응답의 모양을 보고 계약 안이면 그 값을, 아니면 `null` 을 돌려준다. */
 export function safeLoginCardState(value: unknown): LoginCardState | null {
   if (typeof value !== "object" || value === null) return null;
@@ -422,6 +449,7 @@ export function safeLoginCardState(value: unknown): LoginCardState | null {
     working: working as LoginWorking | null,
     siteMessage: siteMessage as string | null,
     saved: saved as "unverified" | null,
+    valueSaving: safeValueSaving(row.valueSaving),
     humanMethod: humanMethod as string | null,
     humanTitle: humanTitle as string | null,
     choices,
@@ -495,6 +523,46 @@ export function hintText(state: LoginCardState): string | null {
     return loginErrorMessage("BROWSER_LOGIN_NOT_DONE");
   return state.hint === "not_accepted"
     ? "사이트가 로그인을 받지 않았어요. 화면을 열어 확인해 주세요."
+    : null;
+}
+
+/**
+ * 비밀번호 칸 아래에 둘 저장 안내다. 저장하는 로그인일 때만 저장한다고 말하고, 화면을 판단하기 전이면 금융 사이트가 아닐 때만 저장한다고
+ * 한다. 금융 사이트면 저장하지 않는다고 말한다. 그 밖에 저장하지 않으면(사용자가 끈 스위치) 안내가 없다.
+ */
+export function savingText(state: LoginCardState): string | null {
+  if (state.valueSaving?.state === "saved")
+    return "로그인 정보를 저장해 다음부터 자동으로 로그인해요.";
+  if (state.valueSaving?.state === "unknown")
+    return "금융 사이트가 아니면 다음에 다시 쓰게 저장해요.";
+  return state.valueSaving?.reason === "financial"
+    ? "금융 사이트라 저장하지 않고 이번 로그인에만 써요."
+    : null;
+}
+
+/** 전에 저장한 값을 넣지 않은 카드의 안내다. 금융 사이트로 판단했을 때만 그 까닭을 말한다. */
+export function storedUnusedText(state: LoginCardState): string | null {
+  if (!state.valueSaving?.storedUnused) return null;
+  return state.valueSaving.reason === "financial"
+    ? "금융 사이트라 저장한 값을 넣지 않았어요."
+    : "저장한 값을 넣지 않았어요.";
+}
+
+/** 끝난 로그인의 저장 안내다. 저장했는지 알릴 것이 없으면 `null` 이다. */
+export function doneSavingText(state: LoginCardState): string | null {
+  // 원래 사이트와 간편 로그인 계정 가운데 어느 쪽이 금융 사이트인지 응답이 알리지 않으므로 단정하지 않는다
+  if (
+    state.valueSaving?.state === "saved" &&
+    state.valueSaving.reason === "financial"
+  )
+    return "금융 사이트의 로그인 정보는 저장하지 않고, 다른 로그인 정보만 저장했어요.";
+  if (state.notice === "saved" || state.notice === "save_unavailable")
+    return loginCardText(state);
+  if (state.valueSaving?.state !== "not_saved") return null;
+  if (state.valueSaving.reason === "financial")
+    return "금융 사이트라 저장하지 않았어요.";
+  return state.valueSaving.reason === "unjudged"
+    ? "로그인 정보를 저장하지 않았어요."
     : null;
 }
 

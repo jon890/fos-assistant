@@ -52,6 +52,7 @@ public class SavedLoginFill {
     private static final int MAX_AUTO = 2;
 
     private final SavedLogins savedLogins;
+    private final LoginValueSaving saving;
     private final BrowserLoginDriver driver;
     private final SavedLoginWorkLogs workLogs;
     private final LoginScreens elements;
@@ -77,6 +78,7 @@ public class SavedLoginFill {
     public Optional<Judged> card(LoginEntry entry, LoginForm form, LoginStep step, boolean humanRetry) {
         Long userId = entry.userId;
         String site = entry.site;
+        int submitted = entry.submits;
         if (!savedLogins.available()) {
             return Optional.empty();
         }
@@ -92,6 +94,10 @@ public class SavedLoginFill {
             return Optional.empty();
         }
         Optional<Judged> last = forPerson(entry, humanRetry);
+        if (entry.fillWithheld) {
+            // 저장하지 않는 사이트라 넣다가 멈췄다. 실패로 적지 않고, 넣은 것이 없으면 카드가 칸을 다시 보인다
+            return entry.submits == submitted ? Optional.empty() : last;
+        }
         last.ifPresent(judged -> {
             SavedLoginReason reason = result(userId, site, judged);
             confirmed(entry, site, reason, judged);
@@ -123,11 +129,15 @@ public class SavedLoginFill {
                 record(userId, accountSite, SavedLoginEvent.FAILED, SavedLoginReason.RATE_LIMITED);
                 return Optional.empty();
             }
-            savedLogins.markAttempt(userId, accountSite);
         }
+        // 화면을 판단해 넣어도 되는지 본 뒤 센다. 저장하지 않는 사이트라 넣지 않은 것은 시도가 아니다
+        entry.attemptCounter = count ? () -> savedLogins.markAttempt(userId, accountSite) : () -> {
+        };
+        int submitted = entry.submits;
         Long[] workLog = new Long[1];
         try {
-            return Optional.of(new ProviderFill(fillLogged(entry, accountSite, entry.originExecutionId, workLog, false), workLog[0]));
+            Judged last = fillLogged(entry, accountSite, entry.originExecutionId, workLog, false);
+            return entry.fillWithheld && entry.submits == submitted ? Optional.empty() : Optional.of(new ProviderFill(last, workLog[0]));
         } catch (OpeningNotLogged ex) {
             return Optional.empty();
         } catch (RuntimeException ex) {
@@ -135,6 +145,10 @@ public class SavedLoginFill {
                 workLogs.finished(workLog[0], WorkLogResult.UNKNOWN);
             }
             throw ex;
+        } finally {
+            if (!entry.fillWithheld) {
+                entry.countAttempt();
+            }
         }
     }
 
@@ -214,6 +228,7 @@ public class SavedLoginFill {
 
 
     private Judged fillLogged(LoginEntry entry, String site, Long executionId, Long[] workLog, boolean humanRetry) {
+        entry.fillWithheld = false;
         LoginTab tab = entry.working();
         Judged judged = new Judged(LoginStep.UNKNOWN, null, entry.progress);
         Optional<JudgeSlot.Result> shown = openSiteFields(entry, tab, first(entry, tab));
@@ -229,6 +244,13 @@ public class SavedLoginFill {
             if (!fillable) {
                 break;
             }
+            if (!saving.allowed(entry, site)) {
+                // 저장한 값이 있어도 저장하지 않는 사이트에는 넣지 않는다. 값을 풀지 않고 지우지도 않는다
+                log.info("saved login not filled site={}", site);
+                entry.fillWithheld = true;
+                break;
+            }
+            entry.countAttempt();
             openLog(entry.userId, site, executionId, workLog);
             Optional<LoginCredentials> credentials = humanRetry ? savedLogins.open(entry.userId, site, Set.copyOf(fields), true)
                 : savedLogins.open(entry.userId, site, Set.copyOf(fields));

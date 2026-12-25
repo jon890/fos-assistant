@@ -100,7 +100,7 @@ export function QuestionNote({
     <p
       id={id}
       data-testid="ask-why"
-      className="break-words text-sm text-muted-foreground"
+      className="break-words whitespace-pre-line text-sm text-muted-foreground"
     >
       {text}
     </p>
