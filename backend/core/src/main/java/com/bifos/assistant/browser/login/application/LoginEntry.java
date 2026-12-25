@@ -433,6 +433,9 @@ final class LoginEntry {
     /** 사람이 원격 화면을 열었다. 앞서 의심한 값은 화면에서 단계가 넘어가도 그대로 의심한다. */
     void screenOpened() {
         screenUsed = true;
+        if (provider != null) {
+            provider.screenUsed = true;
+        }
         firstWaiting = false;
         valuesDoubted |= !accepted();
     }
@@ -563,11 +566,13 @@ final class LoginEntry {
 
 
     /**
-     * 받은 값을 넣어도 되는 사이트다. 주소를 확인하지 못했고 판단도 제공자 화면이라고 답하지 않은 계정 화면이면 그 화면의 사이트가 아니라 원래 사이트다. 값 넣기의
-     * 경계가 다른 사이트로 거절한다.
+     * 받은 값을 넣어도 되는 사이트다. 주소를 확인하지 못했고 판단도 제공자 화면이라고 답하지 않은 계정 화면이거나, 새로 열지 않은 계정 화면에 아이디나 비밀번호를
+     * 넣으려 하면 그 화면의 사이트가 아니라 원래 사이트다. 값 넣기의 경계가 다른 사이트로 거절한다.
+     *
+     * @param credentials 아이디나 비밀번호를 넣는가
      */
-    String fillSite() {
-        return provider != null && provider.disputed ? site : workingSite();
+    String fillSite(boolean credentials) {
+        return provider != null && (provider.disputed() || (credentials && provider.notFresh())) ? site : workingSite();
     }
 
 

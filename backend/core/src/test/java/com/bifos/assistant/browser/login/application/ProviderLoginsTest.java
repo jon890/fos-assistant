@@ -729,6 +729,75 @@ class ProviderLoginsTest {
     }
 
 
+    /** 첫 판단이 실패한 뒤 사람이 원격 화면을 열고, 쥔 동안의 카드 읽기가 제공자의 값 칸을 판단하게 한다. */
+    private void personOpensProviderFields() {
+        failedJudges.set(100);
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        logins.screen(browser(OWNER), KEY, "STUCK");
+        failedJudges.set(0);
+        // 앞의 실패 횟수와 무관하게 새 화면으로 다시 판단하게 한다
+        pages.put(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password", "code"), List.of()));
+        card();
+        card();
+    }
+
+
+    @Test
+    @DisplayName("원격 화면을 쥔 동안 값 칸을 판단했고 다 했어요 를 누른 뒤 승인 화면으로 바뀌어도, 그 승인 화면을 새로 열어 끊지 않는다")
+    void approvalReachedRightAfterHandingBackIsNotReopened() {
+        personOpensProviderFields();
+        logins.done(browser(OWNER), KEY);
+        pages.put(POPUP, page("https://accounts.momo-id.net/approve", List.of(), List.of()));
+        replaceTarget(POPUP, "https://accounts.momo-id.net/approve");
+
+        card();
+        LoginCardState approval = card();
+
+        assertThat(approval.step()).isEqualTo(LoginStep.HUMAN);
+        assertThat(approval.provider().site()).isEqualTo("momo-id.net");
+        assertThat(service.requests(Action.REOPEN)).as("사람이 진행한 화면을 새로 열지 않는다").extracting(request -> request.get("tabId")).doesNotContain(POPUP);
+    }
+
+
+    @Test
+    @DisplayName("사람이 원격 화면을 쓴 제공자 탭에 값 칸이 남아 있으면, 새로 열지 않으므로 카드가 값을 받지 않고 화면 열기만 보인다")
+    void fieldsLeftByPersonAreFinishedOnScreen() {
+        personOpensProviderFields();
+        logins.done(browser(OWNER), KEY);
+        card();
+        LoginCardState state = card();
+
+        assertThat(state.step()).isEqualTo(LoginStep.UNKNOWN);
+        assertThat(state.screen()).isEqualTo(LoginCardState.PRIMARY);
+        assertThat(state.provider().site()).isEqualTo("momo-id.net");
+        assertNoButtons(state);
+
+        logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET), 41L);
+
+        assertThat(typed).as("새로 열지 않은 화면에는 값을 넣지 않는다").isEmpty();
+        assertThat(service.requests(Action.REOPEN)).extracting(request -> request.get("tabId")).doesNotContain(POPUP);
+    }
+
+
+    @Test
+    @DisplayName("카드로 제공자 값을 낸 뒤 같은 탭이 다른 도메인의 거부 화면으로 가도, 낸 기록이 남아 거부 카드를 보인다")
+    void rejectionOnOtherDomainAfterSubmitIsShown() {
+        String refused = "https://login.wrong-id.org/rejected";
+        answers.put(refused, "{\"login\": true, \"stage\": \"rejected\", \"service\": \"provider\"}");
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        popupMovesOnSubmit(page(refused, List.of(), List.of()));
+
+        LoginCardState state = CardFollows.unfold(logins, OWNER, KEY,
+            logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET), 41L));
+
+        assertThat(state.step()).isEqualTo(LoginStep.REJECTED);
+        assertThat(state.provider().site()).isEqualTo("wrong-id.org");
+        assertThat(judgeInputs.getLast()).as("다시 한 판단에도 값을 냈다고 알린다").contains("\"submitted\":true");
+    }
+
+
     @Test
     @DisplayName("새로 열지 않고 둔 승인 화면이 값 칸으로 바뀌면, 값을 받기 전에 그 화면을 새로 연다")
     void fieldsAfterApprovalAreReopenedBeforeValues() {
@@ -808,6 +877,7 @@ class ProviderLoginsTest {
         assertOnlyAddress(card());
         assertThat(judgeInputs).as("옮겨 간 화면의 판단에 누른 단추를 알린다").isNotEmpty()
             .allSatisfy(input -> assertThat(input).contains("\"pressedProvider\""));
+        assertThat(judgeInputs.getLast()).as("옮겨 간 사이트를 정한 뒤 앞 답을 다시 쓰지 않고 새 맥락으로 판단한다").contains("\"providerSite\":\"wrong-id.org\"");
         assertThat(providerPresses()).as("서버가 그 화면의 단추를 누르지 않는다").isEqualTo(presses);
         assertThat(loginHold.held(OWNER, "wrong-id.org")).isTrue();
     }

@@ -71,12 +71,10 @@ final class ProviderStage {
     LoginTab found;
     /** 계정 로그인 탭에서 마지막으로 판단한 화면의 호스트다. 넘어가는 중인 화면은 적지 않는다. 카드가 보일 도메인을 이 주소로 정한다. */
     String screenHost;
-    /** 누른 서비스의 것으로 확인된 계정 사이트에서 확인되지 않은 주소로 옮겨 갔다. 확인된 주소로 돌아오면 거짓이다. */
-    boolean strayed;
-    /** 확인되지 않은 주소의 로그인 화면인데 마지막 판단이 제공자 화면이라고 답하지 않았다. 그동안 그 화면에 값을 넣지 않는다. */
-    boolean disputed;
-    /** 다시 둔 뒤 버릴 판단의 키다. 원래 사이트의 화면으로 보고 한 답이라 새 계정 사이트의 맥락으로 한 번 다시 판단한다. 없으면 null 이다. */
-    String staleJudgment;
+    /** 마지막 판단이 제공자 화면이라고 답한 사이트다. 그렇게 답하지 않았으면 null 이다. */
+    String answeredSite;
+    /** 간편 로그인 단추를 누른 뒤 사람이 원격 화면을 열었다. 그 뒤로는 사람이 진행한 로그인을 잃지 않게 서버가 탭을 다시 열지 않는다. */
+    boolean screenUsed;
     /** 이 흐름에서 계정 로그인 칸에 값을 넣었다. 저장값을 다시 넣지 않는다. */
     boolean filled;
     /** 계정 단계가 있었다. 다른 등록 도메인의 최상위 문서 요청을 봤거나 팝업이 1초 안에 닫혔다(설계 「계정 쪽이 이미 로그인돼 있을 때」). */
@@ -238,13 +236,26 @@ final class ProviderStage {
     }
 
 
-    /** 계정 로그인 탭의 사이트를 새로 정한다. 확인된 주소에서 확인되지 않은 주소로 옮겨 갔는지를 함께 적는다. 새 탭을 두기 전에 부른다. */
-    void moveTo(String host, String nextSite) {
-        boolean confirmedBefore = account != null && !sameSite && !siteUnconfirmed(accountSite);
-        strayed = siteUnconfirmed(nextSite) && (strayed || confirmedBefore);
-        accountSite = nextSite;
-        screenHost = host;
-        disputed = false;
+    /** 이 흐름에서 누른 서비스의 것으로 확인된 계정 사이트를 거쳤는가. 확인되지 않은 주소와 함께 보면 확인된 곳에서 옮겨 간 것이다. */
+    boolean confirmedOnce() {
+        return accounts.keySet().stream().anyMatch(each -> !siteUnconfirmed(each));
+    }
+
+
+    /** 주소를 확인하지 못한 계정 사이트인데 마지막 판단이 그곳을 제공자 화면이라고 답하지 않았는가. 그동안 그 화면에 값을 넣지 않는다. */
+    boolean disputed() {
+        return onAccountTab() && siteUnconfirmed(accountSite) && !accountSite.equals(answeredSite);
+    }
+
+
+    /** 계정 로그인 탭이 캐시와 서비스 워커 없이 새로 연 화면이 아닌가. 그동안 아이디와 비밀번호를 받거나 넣지 않는다. */
+    boolean notFresh() {
+        return onAccountTab() && !fresh;
+    }
+
+
+    private boolean onAccountTab() {
+        return account != null && !sameSite && returned == null;
     }
 
 

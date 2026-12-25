@@ -439,7 +439,8 @@ public class LoginFill {
         if (!digest.https()) {
             return Optional.of(new Blocked("not_https", null, null, false));
         }
-        if (!LoginSites.belongs(digest.host(), entry.fillSite())) {
+        boolean credentials = picks.fields().containsKey("username") || picks.fields().containsKey("password");
+        if (!LoginSites.belongs(digest.host(), entry.fillSite(credentials))) {
             return Optional.of(new Blocked("other_site", null, null, false));
         }
         if (BrowserTabControl.nonPublicAddress(digest.url())) {
@@ -453,7 +454,7 @@ public class LoginFill {
         }
         return picks.fields().entrySet().stream().filter(field -> !fieldAllowed(entry, digest, picks, field)).findFirst()
             .map(field -> new Blocked("field_refused_" + field.getKey() + (field.getKey().equals("password") ? "_count" + digest.passwords() : ""),
-                field.getKey(), field.getValue().n(), pickable(entry, digest, picks.fields().containsKey("password") || picks.fields().containsKey("username"), field.getKey())));
+                field.getKey(), field.getValue().n(), pickable(entry, digest, credentials, field.getKey())));
     }
 
 

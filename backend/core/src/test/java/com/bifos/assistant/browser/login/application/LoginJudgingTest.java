@@ -4,7 +4,6 @@ import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.browser.login.domain.type.KeepPress;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -141,7 +140,7 @@ class LoginJudgingTest {
         LoginCards cards = mock(LoginCards.class);
         when(cards.offer(any(), anyString(), any(), anyString(), anyList(), anyBoolean())).thenAnswer(call -> call.getArgument(2));
         BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
-        when(driver.progress(any(), any(), any(), anyInt(), any())).thenReturn(LoginForm.Progress.FRESH);
+        when(driver.progress(any(), any(), any(), anyDouble(), any())).thenReturn(LoginForm.Progress.FRESH);
         return new LoginJudging(elements, new LoginJudge(run -> Optional.of(answer)), cards, JudgeDoubles.NOW, JudgeDoubles.accountPicks(),
             driver, Clock.fixed(Instant.parse("2026-12-06T00:00:00Z"), ZoneOffset.UTC));
     }
@@ -503,7 +502,7 @@ class LoginJudgingTest {
         LoginCardState state = judging.card(entry, "T1", form(), true);
 
         assertThat(entry.provider.backOnSite()).isTrue();
-        assertThat(entry.fillSite()).isEqualTo("wanted.co.kr");
+        assertThat(entry.fillSite(true)).isEqualTo("wanted.co.kr");
         assertThat(state.step()).isEqualTo(LoginStep.CREDENTIALS);
         assertThat(LoginCards.state(entry, null).provider()).as("원래 사이트의 카드라 제공자와 주소 확인이 없다").isNull();
     }
