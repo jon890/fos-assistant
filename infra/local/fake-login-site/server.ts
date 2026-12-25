@@ -28,12 +28,20 @@ https
         response.end(JSON.stringify(control(state, query, Date.now())));
         return;
       }
-      const session = /(?:^|; )session=([\w-]+)/.exec(request.headers.cookie ?? "")?.[1];
-      const reply = respond(state, { method: request.method ?? "GET", path, body, session }, Date.now());
+      const session = /(?:^|; )session=([\w-]+)/.exec(
+        request.headers.cookie ?? "",
+      )?.[1];
+      const reply = respond(
+        state,
+        { method: request.method ?? "GET", path, body, session },
+        Date.now(),
+      );
       const headers: Record<string, string> = { "cache-control": "no-store" };
       if (reply.type) headers["content-type"] = reply.type;
       if (reply.location) headers.location = reply.location;
-      if (reply.session) headers["set-cookie"] = `session=${reply.session}; Path=/; Secure; HttpOnly`;
+      if (reply.session)
+        headers["set-cookie"] =
+          `session=${reply.session}; Path=/; Secure; HttpOnly`;
       response.writeHead(reply.status, headers).end(reply.body);
     },
   )
