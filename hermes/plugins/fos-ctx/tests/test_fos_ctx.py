@@ -1455,6 +1455,30 @@ class ToolGuardTest(GuardServerFixture):
             TOOL_GUARD_V2_VECTOR_SIG)
 
 
+class ToollessSessionTest(GuardServerFixture):
+    """도구를 쓰지 않는 판단 session 의 호출을 서버에 묻지 않고 막는지 본다."""
+
+    TOOLS = ("mcp__fos_assistant__browser_page_act", "mcp__fos_assistant__memory_search", "mcp__demo__write_note",
+             "mcp__demo__list_scopes", "terminal", "read_file", "execute_code", "delegate_task", "web_search",
+             "vision_analyze", "image_generate", "skill_manage")
+
+    def test_money_judge_session_blocks_every_tool_without_asking(self):
+        """돈 판단 session 이면 Control Plane, 플러그인, 내장 도구를 서버에 묻지 않고 모두 막는다."""
+        for tool in self.TOOLS:
+            for call_id in (VECTOR_CALL, ""):
+                with self.subTest(tool=tool, call_id=call_id):
+                    self.assertEqual(self.call(tool, session="money-judge-1", call_id=call_id),
+                                     {"action": "block", "message": self.plugin.TOOLLESS_MESSAGE})
+        self.assertEqual(self.requests, [])
+
+    def test_login_judge_session_keeps_tools(self):
+        """로그인 판단 session 의 도구는 그대로 서명하거나 서버에 묻는다."""
+        signed = self.call("mcp__fos_assistant__browser_page_act", session="login-judge-1")
+        self.assertIn("_fos_ctx", signed["args"])
+        self.assertIsNone(self.call("terminal", session="login-judge-1", args={"command": "ls"}))
+        self.assertEqual(len(self.requests), 1)
+
+
 class ApprovalGuardTest(GuardServerFixture):
     """Hermes 승인 관문으로 갈 호출을 판정에 묻기 전에 막는지 본다(스펙 hermes-upgrade REQ5).
 

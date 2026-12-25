@@ -250,7 +250,8 @@ public class BrowserPageActs {
             return result;
         }
         if (owners.human(browserKey.userId())) {
-            return new PageActResult(PageActStatus.TAKEN_OVER, result.done(), tabId).with(result.dialogs());
+            // 넘기기만 하는 호출은 브라우저에 보낸 조작이 없어 됐을 수 있는 일도 없다
+            return new PageActResult(sending.isEmpty() ? PageActStatus.TAKEN_BEFORE : PageActStatus.TAKEN_OVER, result.done(), tabId).with(result.dialogs());
         }
         if (sending.size() < steps.size()) {
             // 사람만 할 요소나 허락 밖의 단계, 한 요청에 담기지 않는 단계 앞까지만 보냈다. 한 것까지 알리고 남은 단계를 멈춘다

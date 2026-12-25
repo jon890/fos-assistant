@@ -13,6 +13,10 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.mcp.browser.application.McpBrowserRetries;
+import com.bifos.assistant.mcp.browser.application.MoneyPressGate;
+import com.bifos.assistant.mcp.browser.application.MoneyActionJudge;
+import com.bifos.assistant.mcp.browser.application.dto.MoneyPress;
 import com.bifos.assistant.mcp.application.port.PurchaseTabGrants;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.BrowserPageActs;
@@ -98,6 +102,9 @@ import tools.jackson.databind.json.JsonMapper;
  * 쪽을 따로 모의하면 둘이 어긋나도 드러나지 않으므로, 구매 판정과 화면 도구, 넘기기 도구, 본인 정보 도구는 모두 실제 코드다. 브라우저와 저장만 대역이다.
  */
 class PaymentStepGuidanceTest {
+    /** 비서가 확인 단추에 돈이 나간다고 적은 값이다. 보낸 결제의 확인이면 새 구매로 보아 막지 않아야 한다. */
+    private static final MoneyPress PAYS = new MoneyPress(MoneyPress.Kind.PAYMENT, true, "결제를 확정한다");
+    private static final MoneyPress MONEY = new MoneyPress(MoneyPress.Kind.NONE, false, "약관을 연다");
 
     private static final McpBrowserTabDefinitions RESOURCES = new McpBrowserTabDefinitions();
     private static final PageRead DUE = page("pay.example.org", true, false, "payment_submit:due");
@@ -237,12 +244,12 @@ class PaymentStepGuidanceTest {
     private static final Map<String, Function<Fixture, Map<String, Object>>> GUIDES = Map.of(
         "화면 읽기", at -> at.tools.read(at.caller),
         "누르기", at -> at.tools.click(at.caller, "e1"),
-        "묶음 조작", at -> at.tools.act(at.caller, List.of(PageStep.click("e1")), false, false, false, null),
-        "결제 단추 앞 넘기기", at -> at.tools.act(at.caller, List.of(PageStep.click("e1")), true, true, true, null),
-        "구매 조작", at -> at.tools.purchase(at.caller, List.of(PageStep.click("e1")), false),
-        "다시 제출", at -> at.tools.submit(at.caller, List.of(PageStep.click("e1")), at.order, true),
+        "묶음 조작", at -> at.tools.act(at.caller, List.of(PageStep.click("e1")), false, false, false, null, MONEY),
+        "결제 단추 앞 넘기기", at -> at.tools.act(at.caller, List.of(PageStep.click("e1")), true, true, true, null, MONEY),
+        "구매 조작", at -> at.tools.purchase(at.caller, List.of(PageStep.click("e1")), false, MONEY),
+        "다시 제출", at -> at.tools.submit(at.caller, List.of(PageStep.click("e1")), at.order, true, MONEY),
         "일반 넘기기", at -> at.payments.screen(at.caller, "identity", "current", null, null),
-        "주문서 넘기기", at -> at.payments.handoff(at.caller, "current", PaymentHandoffs.Stage.ORDER_SHEET, null));
+        "주문서 넘기기", at -> at.payments.handoff(at.caller, "current", PaymentHandoffs.Stage.ORDER_SHEET));
 
 
     @ParameterizedTest(name = "{0}")
@@ -271,7 +278,7 @@ class PaymentStepGuidanceTest {
             }
             String accepted = switch (state.step) {
                 case IDENTITY -> at.identity("{\"handoff\":true}");
-                case VERIFY, SHEET -> at.payments.handoff(at.caller, "current", PaymentHandoffs.Stage.VERIFY, null).toString();
+                case VERIFY, SHEET -> at.payments.handoff(at.caller, "current", PaymentHandoffs.Stage.VERIFY).toString();
                 default -> "";
             };
             assertThat(accepted).as(name).doesNotContain("refused");
@@ -290,7 +297,7 @@ class PaymentStepGuidanceTest {
             assertThat(guided(told)).as(told).isEqualTo(PaymentStep.SHEET);
             assertThat(told).contains("먼저 browser_page_screenshot");
         }
-        assertThat(at.payments.handoff(at.caller, "current", PaymentHandoffs.Stage.VERIFY, null).toString()).doesNotContain("refused");
+        assertThat(at.payments.handoff(at.caller, "current", PaymentHandoffs.Stage.VERIFY).toString()).doesNotContain("refused");
     }
 
 
@@ -322,7 +329,7 @@ class PaymentStepGuidanceTest {
     void changedSheetIsNotHanded(State state) {
         Fixture at = new Fixture(state);
 
-        assertThat(at.payments.handoff(at.caller, "current", PaymentHandoffs.Stage.VERIFY, null).toString()).contains("refused");
+        assertThat(at.payments.handoff(at.caller, "current", PaymentHandoffs.Stage.VERIFY).toString()).contains("refused");
 
         verify(at.submissions, never()).handVerification(any(), any());
     }
@@ -398,7 +405,7 @@ class PaymentStepGuidanceTest {
     void guidedConfirmationIsAcceptedOnce(State state) {
         Fixture at = new Fixture(state);
         List<PageStep> press = List.of(PageStep.click("e1"));
-        boolean guided = at.tools.purchase(at.caller, press, false).toString().contains("confirms_payment=true");
+        boolean guided = at.tools.purchase(at.caller, press, false, MONEY).toString().contains("confirms_payment=true");
         boolean ordinary = state == State.COMPLETED;
         if (!ordinary) {
             // 결제 신호가 없는 화면의 읽기는 여느 화면과 같아 확인을 따로 알리지 않는다
@@ -411,11 +418,11 @@ class PaymentStepGuidanceTest {
             assertThat(guided).as("주문 내역을 볼 화면은 제출한 주문서 그대로일 때만 확인을 받는다").isFalse();
         }
 
-        String told = at.tools.purchase(at.caller, press, true).toString();
+        String told = at.tools.purchase(at.caller, press, true, PAYS).toString();
 
         if (guided) {
             assertThat(told).contains("\"done\":1");
-            String again = at.tools.purchase(at.caller, press, true).toString();
+            String again = at.tools.purchase(at.caller, press, true, PAYS).toString();
             assertThat(again).as("확인을 쓴 뒤").doesNotContain("\"done\":1", "confirms_payment=true");
             assertThat(guided(again)).as("확인을 써도 다음 일은 그대로다").isEqualTo(state.step);
             if (!ordinary) {
@@ -441,7 +448,7 @@ class PaymentStepGuidanceTest {
         }
 
         assertThat(at.answer()).contains("refused", "VERIFY");
-        assertThat(at.payments.handoff(at.caller, "current", PaymentHandoffs.Stage.VERIFY, null).toString()).doesNotContain("refused");
+        assertThat(at.payments.handoff(at.caller, "current", PaymentHandoffs.Stage.VERIFY).toString()).doesNotContain("refused");
         verify(at.tabs, answerable ? times(1) : never()).answerDialog(any(), any(), any(), any(), any(), anyBoolean());
         verify(at.submissions, times(1)).handVerification(any(), eq(state.tab));
     }
@@ -454,7 +461,7 @@ class PaymentStepGuidanceTest {
         Fixture at = new Fixture(state);
 
         for (String told : List.of(at.read(), at.answer(), at.identity("{\"handoff\":true}"),
-            at.payments.handoff(at.caller, "current", PaymentHandoffs.Stage.VERIFY, null).toString(),
+            at.payments.handoff(at.caller, "current", PaymentHandoffs.Stage.VERIFY).toString(),
             at.payments.screen(at.caller, "unknown_screen", "current", "창에 답해 주세요", "확인 창에 막혔다").toString())) {
             assertThat(told).contains("다른 탭에서 주문 내역으로 결과를 확인").doesNotContain("VERIFY", "browser_dialog_answer", "handed_off");
         }
@@ -474,7 +481,7 @@ class PaymentStepGuidanceTest {
         at.recordActs(state);
         switch (press) {
             case "약관" -> assertThat(at.identity("{\"fields\":[{\"ref\":\"e1\",\"kind\":\"phone\"}],\"submit\":\"e2\",\"agree\":[\"e3\"]}")).contains("approval_requested");
-            case "페이지 안 확인" -> assertThat(at.tools.purchase(at.caller, List.of(PageStep.click("e1")), true).toString()).contains("\"done\":1");
+            case "페이지 안 확인" -> assertThat(at.tools.purchase(at.caller, List.of(PageStep.click("e1")), true, MONEY).toString()).contains("\"done\":1");
             default -> assertThat(at.answer()).contains("accepted");
         }
         // 앱으로 요청한 뒤에는 승인을 기다리는 화면이 보인다
@@ -492,7 +499,7 @@ class PaymentStepGuidanceTest {
         List<PageStep> press = List.of(PageStep.click("e1"));
 
         Fixture pressed = new Fixture(state);
-        assertThat(pressed.tools.purchase(pressed.caller, press, true).toString()).contains("\"done\":1");
+        assertThat(pressed.tools.purchase(pressed.caller, press, true, MONEY).toString()).contains("\"done\":1");
         pressed.show(state, BLOCKED);
         assertThat(pressed.answer()).contains("refused", "한 번만 수락할 수 있고");
         verify(pressed.tabs, never()).answerDialog(any(), any(), any(), any(), any(), anyBoolean());
@@ -503,7 +510,7 @@ class PaymentStepGuidanceTest {
         answered.show(state, SHEET);
         assertThat(answered.read()).doesNotContain("confirms_payment=true");
         assertThat(guided(answered.read())).isEqualTo(PaymentStep.ORDERS);
-        assertThat(answered.tools.purchase(answered.caller, press, true).toString()).contains("checking_orders").doesNotContain("\"done\":1");
+        assertThat(answered.tools.purchase(answered.caller, press, true, MONEY).toString()).contains("checking_orders").doesNotContain("\"done\":1");
         // 제출한 한 번뿐이다
         verify(answered.acts, times(1)).assigned(any(), any(), any(), any(), any(), any(), any());
     }
@@ -605,7 +612,8 @@ class PaymentStepGuidanceTest {
             var guards = new StaticListableBeanFactory(Map.of("guard", (PaymentHandoffGuard)root -> held.get()));
             tools = new McpBrowserTabTools(control, tabs, requests, sites, frames, null, access, grant, logs, trail, ownedSites, guard,
                 TestBrowserScopes.none(), new McpBrowserClicks(tabs, acts, ownedSites, guard, grant, sites, frames, trail, TestBrowserScopes.none(), RESOURCES, pages),
-                RESOURCES, new McpBrowserActPlan(RESOURCES, null, guards.getBeanProvider(PaymentHandoffGuard.class), null), mock(BrowserSiteTerms.class), pages, new BrowserReadNotices());
+                RESOURCES, new McpBrowserActPlan(RESOURCES, null, guards.getBeanProvider(PaymentHandoffGuard.class), null), mock(BrowserSiteTerms.class), pages, new BrowserReadNotices(),
+                new MoneyPressGate(new MoneyActionJudge(run -> Optional.empty()), grant, new McpBrowserRetries(), RESOURCES, sites));
             if (state.page == BLOCKED) {
                 // 브라우저 서비스는 창에 막힌 화면을 누르지 않고 창을 알려 준다
                 when(acts.click(any(), any(), any(), any(), anyBoolean())).thenReturn(new PageClick(PageClick.Status.PAGE_CHANGED, "",

@@ -427,8 +427,8 @@ class BriefingWebRunTest extends EventWatchTestSupport {
         assertThat(String.valueOf(toolAccess.readOnlyScope(caller(next.id()), "넘기지 않았다").orElseThrow())).contains("read_only");
         // 읽기만 하는 이어 가기는 화면 넘기기로 사람에게 조작을 부탁하지 않는다
         assertThat(String.valueOf(paymentTools.screen(caller(next.id()), "identity", "current", null, null))).contains("read_only");
-        assertThat(String.valueOf(paymentTools.handoff(caller(next.id()), "current", PaymentHandoffs.Stage.ORDER_SHEET, null))).contains("읽기만 하는 일이라");
-        assertThat(String.valueOf(paymentTools.handoff(caller(next.id()), "current", PaymentHandoffs.Stage.VERIFY, null))).as("맡긴 구매의 인증 넘기기").contains("read_only");
+        assertThat(String.valueOf(paymentTools.handoff(caller(next.id()), "current", PaymentHandoffs.Stage.ORDER_SHEET))).contains("읽기만 하는 일이라");
+        assertThat(String.valueOf(paymentTools.handoff(caller(next.id()), "current", PaymentHandoffs.Stage.VERIFY))).as("맡긴 구매의 인증 넘기기").contains("read_only");
         assertThat(String.valueOf(paymentIdentity.call(caller(next.id()), new PaymentIdentityCall(List.of(), List.of(), "", false)))).as("본인 정보 준비").contains("read_only");
         assertThat(String.valueOf(purchaseDialog.call(caller(next.id()), new DialogAnswerCall("결제할까요?", true, true)))).as("사이트의 확인 창 답").contains("read_only");
 

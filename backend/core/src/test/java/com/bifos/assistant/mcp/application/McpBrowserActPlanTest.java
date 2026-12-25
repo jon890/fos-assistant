@@ -31,6 +31,8 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 
@@ -101,6 +103,24 @@ class McpBrowserActPlanTest {
     }
 
 
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"사용자가 결제를 그만뒀다. 같은 주문서를 다시 넘기지 않는다., false", "앞서 넘긴 결제가 있다., true"})
+    @DisplayName("앞 단계를 마친 뒤 결제 넘기기가 거절되면, 그만둔 구매에는 다시 넘기는 방법을 안내하지 않고 다른 거절에는 안내한다")
+    void stoppedPurchaseGetsNoHandoffRetryGuide(String refusal, boolean guided) {
+        var handoffs = Mockito.mock(PaymentHandoffs.class);
+        Mockito.when(handoffs.open(Mockito.anyLong(), Mockito.anyLong(), Mockito.anyString(), Mockito.any(), Mockito.isNull()))
+            .thenReturn(new PaymentHandoffs.Opened(false, refusal));
+        var beans = new StaticListableBeanFactory();
+        beans.addBean("handoffs", handoffs);
+        var plan = new McpBrowserActPlan(RESOURCES, beans.getBeanProvider(PaymentHandoffs.class), null, null);
+
+        String reply = String.valueOf(plan.unexpectedOrder(caller(7L), "TAB1", new PurchaseActOutcome(false, Map.of("done", 1)), false));
+
+        assertThat(reply).contains("payment_handoff_refused", refusal);
+        assertThat(reply.contains("다시 넘길 때는")).isEqualTo(guided);
+    }
+
+
     @Test
     @DisplayName("결제 뒤 정리의 넘긴 탭이면 팝업 허락이 거절하거나 카드 없이 한 번 누르고, 넘긴 탭이 아니면 구매 탭 허락으로 넘긴다")
     void paymentPopupDecidesBeforePurchaseGrant() {
@@ -110,7 +130,7 @@ class McpBrowserActPlanTest {
         var log = new PageActLog(new WorkLogContext(7L, null, null, null, null), "k");
         var view = PageActScreen.seen(new ScreenRead("TAB1", READ, null), List.of());
         var beans = new StaticListableBeanFactory();
-        beans.addBean("popup", (PaymentPopupGrant)(userId, conversationId, tab, read, steps) -> switch (steps.isEmpty() ? "" : steps.getFirst().ref()) {
+        beans.addBean("popup", (PaymentPopupGrant)(origin, tab, read, steps) -> switch (steps.isEmpty() ? "" : steps.getFirst().ref()) {
             case "e3" -> PaymentPopupGrant.Decision.ALLOW;
             case "", "e1" -> PaymentPopupGrant.Decision.REFUSE;
             default -> PaymentPopupGrant.Decision.NONE;

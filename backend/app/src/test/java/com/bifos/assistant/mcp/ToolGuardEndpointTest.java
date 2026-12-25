@@ -1,6 +1,7 @@
 package com.bifos.assistant.mcp;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
@@ -24,6 +25,9 @@ import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.InternalResponseContract;
 import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
 import com.bifos.assistant.usage.execution.application.LoginJudgeExecutions;
+import com.bifos.assistant.orchestration.application.SessionOwnerResolver;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.application.dto.ExecutionAdmission;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
@@ -88,6 +92,8 @@ class ToolGuardEndpointTest {
 
     @Autowired
     LoginJudgeExecutions judges;
+    @Autowired
+    SessionOwnerResolver owners;
 
     @Autowired
     ConversationRepository conversations;
@@ -321,6 +327,30 @@ class ToolGuardEndpointTest {
         jdbc.update("UPDATE agent_execution SET status = 'FAILED' WHERE id = ?", judge.id());
         assertBlocked(ask("browser_navigate", root, root), "판단 실행은 이미 끝나거나");
         assertBlocked(ask("delegate_task", root, "compressed-" + UUID.randomUUID()), "판단 실행은 이미 끝나거나");
+    }
+
+
+    @Test
+    @DisplayName("돈 판단 실행의 내장 도구와 바깥 도구는 도는 동안과 끝난 뒤 모두 거절하고, 그 session 으로는 실행을 찾지 못한다")
+    void moneyJudgeSessionBlocksEveryTool() throws Exception {
+        String root = "money-judge-" + UUID.randomUUID();
+        AgentExecution judge = running(root, null, null);
+        judges.markJudge(judge.id());
+
+        for (String tool : List.of("browser_navigate", "terminal", "delegate_task", "read_file")) {
+            assertBlocked(ask(tool, root, root), "도구를 쓸 수 없다");
+        }
+        for (String tool : List.of("web_search", "web_extract", "vision_analyze")) {
+            assertBlocked(askOutward(tool, root, root), "도구를 쓸 수 없다");
+        }
+        assertBlocked(ask("browser_navigate", root, "child-" + UUID.randomUUID()), "도구를 쓸 수 없다");
+        // Control Plane 의 도구와 플러그인 도구는 이 해석을 거쳐 요청자를 정한다
+        assertThatThrownBy(() -> owners.resolve(PROFILE, root, root)).isInstanceOfSatisfying(ApiException.class,
+            ex -> assertThat(ex.code()).isEqualTo(ErrorCode.MCP_CALL_CONTEXT_INVALID));
+
+        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", judge.id());
+        assertBlocked(ask("terminal", root, root), "도구를 쓸 수 없다");
+        assertBlocked(askOutward("web_search", root, root), "도구를 쓸 수 없다");
     }
 
 

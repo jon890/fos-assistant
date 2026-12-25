@@ -1274,6 +1274,45 @@ class BrowserPurchaseGrantTest {
     }
 
 
+    @Test
+    @DisplayName("한 번 더 묻는 확인은 이미 제출한 그 결제의 것일 때만 주문 내역 확인 없이 누르고, 그 결제인지 확실하지 않으면 누르지 않고 주문 내역부터 확인하게 한다")
+    void confirmationSkipsReadinessOnlyForTheSubmittedPayment() {
+        var submissions = mock(PurchaseSubmissions.class);
+        var tabs = mock(BrowserTabControl.class);
+        var acts = mock(BrowserPageActs.class);
+        var preparation = mock(PurchasePreparationGrants.class);
+        var execution = mock(AgentExecution.class);
+        var caller = clickCaller(execution);
+        var gate = new BrowserPurchaseGrant(null, preparation, tabs, acts, RESOURCES, mock(DelegationOutput.class), submissions, new BrowserToolSites());
+        var order = new PurchaseSubmissions.Order(UUID.randomUUID(), 1L, "컵", "가게", List.of(), List.of(), 1, 0, "토스페이", null, 1000, 1000, true);
+        var bound = new Bound(order.offerId(), 1L, "T1", Instant.EPOCH, "S1");
+        when(tabs.ledActs(any())).thenReturn(LedActs.NONE);
+        when(tabs.screenSince(caller.browserKey())).thenReturn(Optional.of(Instant.EPOCH));
+        when(preparation.usesChoice(execution)).thenReturn(true);
+        when(preparation.allows(7L, caller.executionId(), caller.originExecution().conversationId())).thenReturn(true);
+        when(preparation.bind(eq(execution), eq("T1"), eq(Instant.EPOCH), eq("S1"), anyBoolean())).thenReturn(Optional.of(bound));
+        when(submissions.claim(execution, bound, order)).thenReturn(Optional.of(new PurchaseSubmissions.Claim(1L, UUID.randomUUID())));
+        when(acts.assigned(any(), any(), any(), any(), any(), any(), any())).thenReturn(new PageActResult(PageActStatus.DONE, 1, "T1"));
+        var click = List.of(PageStep.click("e1"));
+        var follows = confirmScreen("T1", Map.of("ref", "e1", "kind", "button", "label", "확인", "delegatable", true, "follows_submit", true));
+        var unsure = confirmScreen("T1", Map.of("ref", "e1", "kind", "button", "label", "결제하기", "delegatable", true));
+        gate.remember(caller, follows);
+        gate.submit(caller, PageActScreen.seen(follows, List.of()), click, mock(PageActLog.class), order, next -> null);
+        when(preparation.bind(any(), any(), any(), any(), anyBoolean())).thenReturn(Optional.empty());
+        when(submissions.awaitingResult(execution)).thenReturn(true);
+        when(submissions.checkOrders(execution)).thenReturn("주문 내역을 먼저 확인한다");
+        doThrow(new PurchaseSubmissions.OrdersUnchecked()).when(submissions).requireReady(execution);
+
+        assertThat(gate.confirm(caller, PageActScreen.seen(unsure, List.of()), click, mock(PageActLog.class)).body()).as("제출한 결제의 확인인지 확실하지 않다")
+            .containsEntry("status", "purchase_orders_unchecked").containsEntry("message", "주문 내역을 먼저 확인한다");
+        verify(acts, never()).assigned(any(), any(), any(), any(), any(), any(), eq("follow"));
+
+        assertThat(gate.confirm(caller, PageActScreen.seen(follows, List.of()), click, mock(PageActLog.class)).refused()).as("제출한 그 결제의 확인이다").isFalse();
+        verify(acts, times(1)).assigned(any(), any(), any(), any(), any(), any(), eq("follow"));
+        verify(submissions, times(1)).requireReady(execution);
+    }
+
+
     private static ScreenRead confirmScreen(String tab, Map<String, Object> button) {
         return new ScreenRead(tab, new PageRead(PageReadStatus.OK, "shop.example.test", "주문서", "", false, List.of(button), false, "S1", "", true, false),
             null, PRODUCT, "1");

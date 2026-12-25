@@ -110,6 +110,12 @@ Control Plane 의 `agent_*` 도구는 이 값으로 부모 실행을 찾고, 서
 모델은 `tool_call` 로 `mcp__fos_assistant__<도구>` 를 부르고, Hermes 는 그때도 실제 도구 이름으로 `pre_tool_call` 을 부른다.
 일회용 컨테이너에서 이 경로로 서명이 붙어 도착하는 것을 확인했다.
 
+### 돈 판단 실행의 도구를 모두 막는다
+
+session 이름이 `money-judge-` 로 시작하면 `pre_tool_call` 이 도구 종류를 나누기 전에 모든 호출을 막는다. 1.46.0 부터다.
+서명을 붙이지 않고 Control Plane 에 묻지도 않는다. 앞붙임은 Control Plane 이 정하고, 로그인 판단 session 은 막지 않는다.
+Control Plane 도 같은 앞붙임의 호출을 따로 거절한다. 까닭은 [결제 화면 판단](../../../docs/features/connectors/money-screen-judgment/README.md)이 갖는다.
+
 ### skill_manage 를 막는다
 
 올린 스킬은 Control Plane 이 쓰고 Hermes 는 읽기 전용으로 본다.

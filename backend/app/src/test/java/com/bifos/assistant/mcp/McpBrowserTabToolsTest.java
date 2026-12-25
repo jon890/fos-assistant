@@ -79,11 +79,14 @@ import com.bifos.assistant.connector.payment.domain.PaymentEntry;
 import com.bifos.assistant.connector.payment.domain.PaymentFlow;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderReport;
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
+import com.bifos.assistant.connector.payment.domain.PaymentSheet;
 import com.bifos.assistant.mcp.application.AgentTokenService;
+import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.mcp.application.McpBrowserTabTools;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.dto.PaymentTabResult;
+import com.bifos.assistant.mcp.domain.BrowserToolText;
 import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
 import com.bifos.assistant.orchestration.application.SessionOwnerResolver;
 import com.bifos.assistant.orchestration.application.WorkResultSource;
@@ -100,6 +103,8 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.FakeBrowserRuntime;
 import com.bifos.assistant.testsupport.FakeCdpTargets;
+import com.bifos.assistant.browser.login.application.dto.LoginJudgeRun;
+import com.bifos.assistant.mcp.browser.application.MoneyActionJudge;
 import com.bifos.assistant.testsupport.SwitchableLoginJudgeRuns;
 import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -118,9 +123,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BinaryOperator;
 import java.util.function.Consumer;
-import java.util.function.UnaryOperator;
 import java.util.function.Function;
+import java.util.function.UnaryOperator;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -161,6 +169,12 @@ class McpBrowserTabToolsTest {
         {"ref":"e3","kind":"link","label":"구매하기","human_only":true,"reason":"payment"}]}}}""";
     /** 로그인 화면 판단의 답이다. */
     private static final String LOGIN = "{\"login\": true, \"stage\": \"credentials\"}";
+    private static final String PRESSABLE = "{\"reason\": \"주문서로 넘어간다\", \"verdict\": \"none\"}";
+    /** 이름으로는 결제인지 알 수 없는 구매 단추가 있는 상품 화면이다. */
+    private static final String PRODUCT_ON_SALE = page("https://shop.example.com/product?secret=1", """
+        {"ref":"e1","kind":"select","label":"색상","options":["검정"],"effect":"option:test"},
+        {"ref":"e2","kind":"button","label":"장바구니","effect":"cart:test"},
+        {"ref":"e3","kind":"button","label":"바로구매","effect":"buy:test"}""");
     private static final String NOT_LOGIN = "{\"login\": false}";
     /** 로그인 제공자의 OAuth 승인 요청 주소로 가는 링크가 있는 화면이다. */
     private static final String OAUTH_LINK = """
@@ -1233,7 +1247,7 @@ class McpBrowserTabToolsTest {
             {"ref":"e1","kind":"input","label":"제목","input_type":"text","effect":"blocked"},
             {"ref":"e2","kind":"button","label":"올리기","human_only":true,"reason":"publish"}]}}}""";
         // 결제 단추 앞 넘기기는 결제 묶음이 되어 마침 단추가 화면 판단으로 간다. 여기서는 결제가 아닌 사람 몫 단추를 본다
-        ObjectNode arguments = act("e1", "type", "안녕하세요");
+        ObjectNode arguments = money(act("e1", "type", "안녕하세요"), "none", false);
         ((ArrayNode)arguments.get("steps")).addObject().put("ref", "e2").put("action", "click");
 
         readBeforeAction();
@@ -1300,6 +1314,23 @@ class McpBrowserTabToolsTest {
         assertThat(service.acts).isEmpty();
         ConnectorAction card = actions.findAll().getFirst();
         assertThat(actions.findById(card.id()).orElseThrow().paymentRootId()).as("모델이 준 판단으로 결제 묶음의 첫 줄이 된다").isEqualTo(card.id());
+    }
+
+
+    @Test
+    @DisplayName("서버가 결제 화면으로 읽었으면 넘기는 까닭을 other 로 주거나 적지 않아도 결제 묶음이 된다")
+    void paymentScreenHandOffAlwaysJoinsPaymentFlow() throws Exception {
+        turnOn(dad);
+        cdp.pageRead = page("https://shop.example.com/order", """
+            {"ref":"e2","kind":"button","label":"다음","effect":"blocked"}""").replace("\"elements\":", "\"payment_screen\":true,\"elements\":");
+        readBeforeAction();
+        ObjectNode arguments = act("e2", "click", null).put("handoff_required", true).put("handoff_reason", "other");
+
+        assertThat(text(call("browser_page_act", arguments))).contains("handed_off");
+
+        assertThat(service.acts).isEmpty();
+        ConnectorAction card = actions.findAll().getFirst();
+        assertThat(actions.findById(card.id()).orElseThrow().paymentRootId()).isEqualTo(card.id());
     }
 
 
@@ -1408,7 +1439,7 @@ class McpBrowserTabToolsTest {
             {"ref":"e1","kind":"select","label":"색상","options":["검정"],"effect":"option:test"},
             {"ref":"e2","kind":"button","label":"구매하기","human_only":true,"reason":"payment"}""");
         readBeforeAction();
-        var arguments = json.createObjectNode().put("handoff_required", true);
+        var arguments = money(json.createObjectNode().put("handoff_required", true), "none", false);
         var steps = arguments.putArray("steps");
         steps.addObject().put("ref", "e1").put("action", "select").put("option", "검정");
         steps.addObject().put("ref", "e2").put("action", "click");
@@ -1439,7 +1470,6 @@ class McpBrowserTabToolsTest {
         var product = json.readTree(text(call("browser_page_read", json.createObjectNode())));
         assertThat(product.path("elements").get(1).has("human_only")).isFalse();
         assertThat(product.path("purchase_available").asBoolean()).isTrue();
-        assertThat(product.path("message").asString()).contains("browser_page_act", "purchase");
         service.acting = act -> {
             cdp.pages.add(0, new CdpTarget("NEW", "주문서", sheet));
             service.current = "NEW";
@@ -1459,7 +1489,7 @@ class McpBrowserTabToolsTest {
 
 
     @Test
-    @DisplayName("구매를 맡기지 않은 이전 일에서는 인증이나 화면 넘기기 대신 새 구매 계획을 안내한다")
+    @DisplayName("구매를 맡기지 않은 이전 일에서는 누르지 않고 새 구매 계획을 안내한다")
     void requestsNewPlanWithoutPurchaseGrant() throws Exception {
         startPurchasePlan();
         jdbc.update("UPDATE delegated_subtask SET planned_at = NULL WHERE origin_execution_id = ?", run.id());
@@ -1469,11 +1499,6 @@ class McpBrowserTabToolsTest {
         assertThat(text(call("browser_page_act", act("e1", "click", null).put("purchase", true))))
             .contains("purchase_not_granted", "구매 맡김이 없어", "사람에게 넘기지 않는다", "기존 일을 고쳐 이어 가지 말고", "agent_delegate_steps", "새 구매 계획 카드")
             .doesNotContain("VERIFY", "추가 인증", "payment_handoff_required", "purchase_page_changed");
-        for (String stage : List.of("VERIFY", "ORDER_SHEET")) {
-            assertThat(text(call("browser_handoff", json.createObjectNode().put("type", "payment").put("tab", "current").put("stage", stage))))
-                .contains("refused", "구매 맡김이 없어", "새 구매 계획 카드")
-                .doesNotContain("결제 화면을 확인하지 못했다");
-        }
         assertThat(service.acts).isEmpty();
         assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();
     }
@@ -1518,61 +1543,6 @@ class McpBrowserTabToolsTest {
 
 
     @Test
-    @DisplayName("구매 맡긴 탭이 직접 연 팝업의 인증은 넘기고 관계없는 탭은 거절한다")
-    void handsOffAuthenticationFromDirectPopupOnly() throws Exception {
-        startPurchasePlan();
-        service.current = "TAB1";
-        cdp.pageRead = page("https://mail.example.com/inbox", """
-            {"ref":"e1","kind":"button","label":"계속","delegatable":true}""");
-        readBeforeAction();
-        service.acting = act -> {
-            cdp.pages.add(new CdpTarget("POPUP", "인증", "https://mail.example.com/auth"));
-            cdp.openedBy.put("POPUP", "TAB1");
-            cdp.pageRead = page("https://mail.example.com/inbox", """
-                {"ref":"e1","kind":"button","label":"확인","delegatable":true}""");
-            return FakeBrowserScreens.allDone(act);
-        };
-        assertThat(text(call("browser_page_act", act("e1", "click", null).put("purchase", true)))).contains("done");
-
-        String authentication = """
-            {"result":{"value":{"url":"https://mail.example.com/auth","authentication_required":true,"title":"인증","text":"문자 인증","elements":[
-            {"ref":"e1","kind":"input","label":"인증번호","human_only":true,"reason":"secret"}]}}}""";
-        cdp.pages.add(new CdpTarget("OTHER", "인증", "https://mail.example.com/auth"));
-        service.current = "OTHER";
-        cdp.pageRead = authentication;
-        call("browser_page_read", json.createObjectNode());
-        assertThat(text(call("browser_handoff", json.createObjectNode().put("type", "payment").put("tab", "current").put("stage", "VERIFY"))))
-            .contains("refused", "결제 화면을 확인하지 못했다");
-        assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();
-
-        service.current = "POPUP";
-        cdp.pageRead = authentication;
-        call("browser_page_read", json.createObjectNode());
-        assertThat(text(call("browser_handoff", json.createObjectNode().put("type", "payment").put("tab", "current").put("stage", "VERIFY"))))
-            .contains("결제 화면을 사람에게 넘겼다");
-        assertThat(handoffs.open(current(dad), conversation.id())).singleElement().satisfies(open -> {
-            assertThat(open.need()).isEqualTo(HandoffNeed.PAYMENT);
-            assertThat(open.tab()).isEqualTo("POPUP");
-        });
-    }
-
-
-    @Test
-    @DisplayName("구매를 맡겨도 인증 화면을 일반 누르기와 일반 조작으로 우회하지 못한다")
-    void refusesApprovalOnBothPaths() throws Exception {
-        startPurchasePlan();
-        cdp.pageRead = page("https://mail.example.com/inbox", """
-            {"ref":"e1","kind":"button","label":"승인","free_click":true,"effect":"expand:test"}""")
-            .replace("\"elements\":", "\"authentication_required\":true,\"elements\":");
-        assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("payment_handoff_required", "VERIFY");
-        assertThat(text(call("browser_page_click", click("e1")))).contains("payment_handoff_required", "VERIFY");
-        assertThat(text(call("browser_page_act", act("e1", "click", null)))).contains("payment_handoff_required", "VERIFY");
-        assertThat(text(call("browser_page_act", act("e1", "click", null).put("purchase", true)))).contains("payment_handoff_required", "VERIFY");
-        assertThat(service.acts).isEmpty();
-    }
-
-
-    @Test
     @DisplayName("마지막 선택을 승인하기 전에 purchase 를 참으로 보내면 조작을 거절하고 조건 조회 방법을 안내한다")
     void explainsPurchaseFlagBeforeChoiceApproval() throws Exception {
         startPurchasePlan();
@@ -1611,11 +1581,11 @@ class McpBrowserTabToolsTest {
         openPaymentScreen();
 
         for (String told : toldOnPaymentScreen()) {
-            assertThat(told).contains("좌석이나 자리를 아직 잡지 않았으면 purchase_candidates", "이미 잡았으면 browser_handoff", "ORDER_SHEET", "결제 단추는 누르지 않는다");
+            assertThat(told).contains("좌석이나 자리를 아직 잡지 않았으면 purchase_candidates", "이미 잡았으면 화면을 넘겨", "handoff_required", "결제 단추를 누르지 말고");
         }
-        assertThat(text(call("browser_handoff", orderSheet()))).contains("사람에게 넘겼다").doesNotContain("refused");
+        assertThat(text(call("browser_page_act", stopAtPayment()))).contains("handed_off").doesNotContain("refused");
         assertThat(handoffs.open(current(dad), conversation.id())).singleElement().satisfies(open -> {
-            assertThat(open.need()).isEqualTo(HandoffNeed.PAYMENT);
+            assertThat(open.need()).isEqualTo(HandoffNeed.HUMAN_STEP);
             assertThat(open.tab()).isEqualTo("TAB1");
         });
 
@@ -1634,7 +1604,7 @@ class McpBrowserTabToolsTest {
         takeChoicePurchase("BUY");
         openPaymentScreen();
         call("browser_page_read", json.createObjectNode());
-        assertThat(text(call("browser_handoff", orderSheet()))).contains("사람에게 넘겼다");
+        assertThat(text(call("browser_page_act", stopAtPayment()))).contains("handed_off");
         var card = handoffs.open(current(dad), conversation.id()).getFirst();
 
         assertThat(buttons.close(current(dad), conversation.id(), card.handoffId(), HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.CHECKING);
@@ -1685,11 +1655,58 @@ class McpBrowserTabToolsTest {
         Long subtask = answeredSheet(PaymentPhase.REOPENING);
         openLockedScreen(seat);
 
-        assertThat(readMessage()).contains("다시 여는 중", "같은 주문", "ORDER_SHEET").doesNotContain("purchase_candidates");
-        refusesCup(false, "다시 여는 중", "ORDER_SHEET");
-        refusesCup(true, "다시 여는 중", "ORDER_SHEET");
-        assertThat(text(call("browser_handoff", orderSheet()))).contains("사람에게 넘겼다").doesNotContain("refused");
+        assertThat(readMessage()).contains("다시 여는 중", "같은 주문", "handoff_required").doesNotContain("purchase_candidates");
+        refusesCup(false, "다시 여는 중", "handoff_required");
+        refusesCup(true, "다시 여는 중", "handoff_required");
+        assertThat(text(call("browser_page_act", stopAtPayment()))).contains("handed_off").doesNotContain("refused");
         assertThat(actions.findPaymentRootsOfSubtask(subtask)).as("새 결제 묶음을 만들지 않는다").hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("승인한 카드가 남아 있어도, 넘긴 주문서가 만료되고 내역에 주문이 없으면 결제하지 않고 같은 주문서를 다시 넘기며 사용자가 할 일을 말하게 한다")
+    void handsReopenedSheetWithApprovedCard() throws Exception {
+        Long subtask = answeredSheet(PaymentPhase.REOPENING);
+        Long rootId = actions.findPaymentRootsOfSubtask(subtask).getFirst().id();
+        // 카드를 만들고 승인하는 동안만 결제 묶음을 숨긴다
+        jdbc.update("UPDATE connector_action SET payment_root_id = NULL WHERE id = ?", rootId);
+        choosePurchaseInCurrentTask(owners.resolve(PROFILE, root, root));
+        jdbc.update("UPDATE connector_action SET payment_root_id = ? WHERE id = ?", rootId, rootId);
+        assertThat(submitChosen()).contains("다시 여는 중", "handoff_required");
+        assertThat(service.acts).isEmpty();
+
+        openLockedScreen(false);
+        assertThat(readMessage()).contains("다시 여는 중", "사용자에게 한 문장으로 말한다").doesNotContain("화면을 넘기지 않는다");
+        assertThat(text(call("browser_page_act", stopAtPayment()))).contains("handed_off").doesNotContain("refused");
+        assertThat(actions.findPaymentRootsOfSubtask(subtask)).as("앞 결제에 이어진다").hasSize(1);
+        assertThat(jdbc.queryForList("SELECT status FROM product_offer WHERE user_id = ?", String.class, dad.id())).as("넘기면서 남은 승인을 거둔다").containsExactly("RETRIED");
+        assertThat(submitChosen()).doesNotContain("\"status\":\"done\"");
+        assertThat(service.acts).as("넘긴 뒤에는 앞선 승인으로 누르지 않는다").isEmpty();
+    }
+
+
+    @ParameterizedTest
+    @CsvSource({"DONE,마쳤다고 하셨어요", "STOPPED,화면을 그만두셨고"})
+    @DisplayName("주문을 확인하지 못한 결제가 있는 채 새 메시지로 다시 부탁하면, 새 후보 카드가 앞 결제의 상품과 사용자의 마지막 응답을 알린다")
+    void tellsUnconfirmedPaymentOnCardOfNewRequest(String outcome, String told) throws Exception {
+        Long subtask = answeredSheet(PaymentPhase.UNKNOWN);
+        refusesCup(true, "결제 결과가 확인되지 않았다");
+        // 같은 대화에서 다른 일이 넘긴 주문서로 바꾼다
+        var first = actions.findPaymentRootsOfSubtask(subtask).getFirst();
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            var row = actions.findById(first.id()).orElseThrow();
+            var flow = paymentCodec.open(row).orElseThrow();
+            var sheet = new PaymentSheet("가게", "컵", List.of(), 1, 18900L);
+            paymentCodec.seal(row, new PaymentFlow(flow.kind(), new PaymentFlow.Scope(subtask + 1000, conversation.id()), flow.orderSince(), sheet, sheet,
+                flow.attemptActionId(), flow.retried(), flow.phase(), flow.checkFrom(), flow.reapprovalCard(), flow.lookup(), flow.wrapClicks(), flow.resumed(), flow.opened(),
+                flow.followUpId(), flow.deferredOnce(), flow.choice()), null);
+        });
+        jdbc.update("UPDATE delegated_subtask SET queued_at = ? WHERE id = ?", Timestamp.from(Instant.now()), subtask);
+        jdbc.update("UPDATE connector_action SET handoff_outcome = ? WHERE id = ?", outcome, first.id());
+
+        assertThat(candidates.receive(owners.resolve(PROFILE, root, root), cup(false))).contains("사람이 고를 카드");
+        assertThat(offers.list(current(dad), conversation.id())).singleElement()
+            .satisfies(offer -> assertThat(offer.lastChoice().closedNote()).contains("「컵」", told, "같은 주문이 아닌지 확인해 주세요"));
     }
 
 
@@ -1700,7 +1717,7 @@ class McpBrowserTabToolsTest {
         takeChoicePurchase("BUY");
         openPaymentScreen();
         call("browser_page_read", json.createObjectNode());
-        assertThat(text(call("browser_handoff", orderSheet()))).contains("사람에게 넘겼다");
+        assertThat(text(call("browser_page_act", stopAtPayment()))).contains("handed_off");
 
         refusesCup(false, "이미 사람에게 넘겼다");
         refusesCup(true, "이미 사람에게 넘겼다");
@@ -1801,6 +1818,31 @@ class McpBrowserTabToolsTest {
         runAgain(subtask, now -> assertThat(tasks.requeueAsNew(subtask, now)).isOne());
 
         assertThat(openSheet(owners.resolve(PROFILE, root, root)).opened()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("후보 카드로 보낸 결제의 결과를 모르는 채 서버가 일을 다시 시작했으면, 사람이 고친 것이 아니라 주문서를 넘기지 않는다")
+    void refusesSheetAfterRestartingSubmittedCard() throws Exception {
+        Long subtask = submittedCard(PaymentPhase.UNKNOWN).subtaskId();
+        runAgain(subtask, now -> assertThat(tasks.requeue(subtask, tasks.findById(subtask).orElseThrow().updatedAt(), now)).isOne());
+
+        assertThat(openSheet(owners.resolve(PROFILE, root, root)).message()).contains("후보 카드로 고른 결제를 이미 보냈다");
+    }
+
+
+    @Test
+    @DisplayName("맡긴 구매의 결제 결과를 모르고 같은 부탁의 답이 넘긴 카드도 있으면, 밝혀도 넘기지 못하므로 다른 주문이라고 밝히라고 안내하지 않는다")
+    void refusesUnsettledSheetWithoutSuggestingDifferentOrder() throws Exception {
+        answeredSheet(PaymentPhase.UNKNOWN);
+        assertThat(openSheet(run).opened()).as("같은 부탁의 답이 다른 상품이라고 밝혀 넘긴 카드").isTrue();
+        AgentExecution caller = owners.resolve(PROFILE, root, root);
+
+        for (boolean different : List.of(false, true)) {
+            assertThat(paymentHandoffs.open(dad.id(), caller.id(), "TAB2", PaymentHandoffs.Stage.ORDER_SHEET,
+                new PaymentHandoffs.Order("가게", "컵", List.of(), 1, 18900L, different)).message())
+                    .as("다른 주문이라고 밝힘=" + different).contains("결제 결과가 확인되지 않았다", "주문서를 다시 넘기지 않고").doesNotContain("differentOrder");
+        }
     }
 
 
@@ -1935,14 +1977,13 @@ class McpBrowserTabToolsTest {
         Long subtask = answeredSheet(phase, buy ? "BUY" : null);
         // 할 일을 닫으면 멈춘 하위 작업이 새 실행으로 깨어난다
         runAgain(subtask, now -> assertThat(tasks.requeue(subtask, tasks.findById(subtask).orElseThrow().updatedAt(), now)).isOne());
-        String tool = buy ? "browser_handoff" : "browser_page_act";
 
-        assertThat(readMessage()).contains("사용자가 닫은 결제가 있다", "order.differentOrder 를 true 로").doesNotContain("이미 사람에게 넘겼다", "남은 결제");
-        assertThat(text(call(tool, withOrder(buy ? orderSheet() : stopAtPayment(), false))))
-            .contains("닫은 결제와 같은 주문이면 다시 넘기지 않는다", "order.differentOrder 를 true 로").doesNotContain("남은 결제");
+        assertThat(readMessage()).contains("사용자가 닫았거나 내역에서 확인된 결제가 있다", "order.differentOrder 를 true 로").doesNotContain("이미 사람에게 넘겼다", "남은 결제");
+        assertThat(text(call("browser_page_act", withOrder(stopAtPayment(), false))))
+            .contains("이 가운데 하나와 같은 주문이면 다시 넘기지 않는다", "order.differentOrder 를 true 로").doesNotContain("남은 결제");
         assertThat(handoffs.open(current(dad), conversation.id())).as("밝히지 않은 넘기기").isEmpty();
 
-        assertThat(text(call(tool, withOrder(buy ? orderSheet() : stopAtPayment(), true)))).contains(buy ? "사람에게 넘겼다" : "handed_off");
+        assertThat(text(call("browser_page_act", withOrder(stopAtPayment(), true)))).contains("handed_off");
         assertThat(handoffs.open(current(dad), conversation.id())).as("다른 상품이라고 밝힌 넘기기").hasSize(1);
         assertThat(service.acts).isEmpty();
     }
@@ -1982,7 +2023,7 @@ class McpBrowserTabToolsTest {
         jdbc.update("UPDATE product_offer SET status = 'EXPIRED', action_id = ? WHERE conversation_id = ?",
             actions.findPaymentRootsOfSubtask(subtask).getFirst().id(), conversation.id());
 
-        assertThat(readMessage()).contains("사용자가 닫은 결제가 있다", "handoff_reason 을 payment, order.differentOrder 를 true 로").doesNotContain("확인하는 중");
+        assertThat(readMessage()).contains("사용자가 닫았거나 내역에서 확인된 결제가 있다", "order.differentOrder 를 true 로 두고", "handoff_reason 을 payment").doesNotContain("확인하는 중");
         assertThat(text(call("browser_page_act", withOrder(stopAtPayment(), true)))).contains("handed_off");
         assertThat(service.acts).isEmpty();
     }
@@ -2055,7 +2096,7 @@ class McpBrowserTabToolsTest {
         if (scope == null) {
             assertThat(text(call("browser_page_act", stopAtPayment()))).contains("handed_off");
         } else {
-            assertThat(text(call("browser_handoff", orderSheet()))).contains("사람에게 넘겼다");
+            assertThat(text(call("browser_page_act", stopAtPayment()))).contains("handed_off");
         }
         answer(actions.findPaymentRootsOfSubtask(caller.subtaskId()).getFirst(), phase);
         return caller.subtaskId();
@@ -2096,7 +2137,7 @@ class McpBrowserTabToolsTest {
         call("browser_page_read", json.createObjectNode());
         cdp.pageRead = cdp.pageRead.replace("https://mail.example.com/checkout", "https://mail.example.com/other");
 
-        assertThat(text(call("browser_handoff", orderSheet()))).contains("refused", "화면을 다시 읽고 같은 주문서인지 확인한다");
+        assertThat(text(call("browser_page_act", stopAtPayment()))).contains("page_changed").doesNotContain("handed_off");
         assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();
     }
 
@@ -2678,7 +2719,7 @@ class McpBrowserTabToolsTest {
 
 
     @Test
-    @DisplayName("주문서 화면을 결제가 아닌 type 으로 넘기면 결제 추적 없이 넘기지 않고 지금 단계에서 할 일을 알리며 거절한다")
+    @DisplayName("주문서 화면을 결제가 아닌 type 으로 넘기면 결제 추적 없이 넘기지 않고 화면 조작 도구로 넘기라고 거절한다")
     void screenHandoffRefusesPaymentScreen() throws Exception {
         cdp.pageRead = page("https://mail.example.com/checkout", """
             {"ref":"e1","kind":"button","label":"결제하기","human_only":true,"reason":"payment","effect":"locked"}""")
@@ -2686,7 +2727,7 @@ class McpBrowserTabToolsTest {
         readBeforeAction();
         var handoff = json.createObjectNode().put("type", "human_check").put("tab", "current");
 
-        assertThat(text(call("browser_handoff", handoff))).contains("refused", "구매로 맡은 일이 아니다", "handoff_required");
+        assertThat(text(call("browser_handoff", handoff))).contains("refused", "결제 화면", "구매로 맡은 일이 아니다", "browser_page_act", "handoff_required");
         assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();
     }
 
@@ -2761,6 +2802,7 @@ class McpBrowserTabToolsTest {
 
     @Autowired
     PurchaseRequests purchases;
+    private final McpBrowserTabDefinitions browserDefinitions = new McpBrowserTabDefinitions();
 
 
     @Test
@@ -2777,6 +2819,55 @@ class McpBrowserTabToolsTest {
         assertThat(executions.findById(run.id()).orElseThrow().externalReadAt()).isNotNull();
         var registered = store.locked(dad.id(), now -> purchases.register(dad.id(), conversation.id(), run.id()));
         assertThat(registered).isEmpty();
+    }
+
+
+    @ParameterizedTest(name = "{0}, {1}")
+    @CsvSource({
+        "conversation,read", "conversation,click", "conversation,act", "conversation,payment", "conversation,user_asked",
+        "subtask,read", "subtask,click", "subtask,act", "subtask,payment", "subtask,user_asked",
+        "purchase,read", "purchase,click", "purchase,act", "purchase,payment", "purchase,user_asked"
+    })
+    @DisplayName("주문서를 넘겨 달라는 대화와 맡긴 일에서 읽기 안내와 누르기, 조작, 넘기기의 거절이 같은 방법을 가리키고, 그대로 부르면 누르지 않고 결제 카드가 뜬다")
+    void guidedPaymentHandoffOpensCard(String place, String asked) throws Exception {
+        if ("conversation".equals(place)) {
+            turnOn(dad);
+        } else {
+            startPurchasePlan();
+            jdbc.update("UPDATE agent_execution SET last_choice = TRUE, purchase_registered = ? WHERE id = ?", "purchase".equals(place), run.id());
+            jdbc.update("UPDATE delegated_subtask SET purchase_scope = ? WHERE origin_execution_id = ?", "purchase".equals(place) ? "BUY" : null, run.id());
+        }
+        cdp.pageRead = page("https://shop.example.com/checkout", """
+            {"ref":"e1","kind":"button","label":"결제하기","human_only":true,"reason":"payment","effect":"locked"},
+            {"ref":"e2","kind":"button","label":"더 보기","free_click":true,"effect":"locked"}""")
+            .replace("\"elements\":", "\"payment_screen\":true,\"elements\":");
+        String read = text(call("browser_page_read", json.createObjectNode()));
+        var handoff = json.createObjectNode().put("tab", "current");
+        String guide = switch (asked) {
+            case "read" -> json.readTree(read).path("message").asString();
+            case "click" -> text(call("browser_page_click", click("e2")));
+            case "act" -> text(call("browser_page_act", act("e1", "click", null)));
+            case "payment" -> text(call("browser_handoff", handoff.put("type", "payment").put("stage", "ORDER_SHEET")));
+            default -> text(call("browser_handoff", handoff.put("type", "user_asked")));
+        };
+        assertThat(guide).contains(browserDefinitions.text(BrowserToolText.PAYMENT_SCREEN_HAND));
+        assertThat(guide).contains("browser_page_act", "purchase 없이", "steps 를 그 단추 ref 의 click 하나만", "handoff_required 를 true",
+            "handoff_reason 을 payment", "order 에 화면의 주문 요약", "사이트 이름, 상품, 옵션, 수량, 결제 금액");
+        assertThat(guide).as("수량과 옵션은 앞 화면에서 바꾸고 새 금액을 읽어 넘기게 한다")
+            .contains("앞 화면으로 돌아가 바꾸고", "새 수량과 금액을 읽은 뒤 넘긴다", "돌아갈 수 없을 때만 그대로 넘기고");
+        assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();
+
+        ObjectNode told = act("e1", "click", null).put("handoff_required", true).put("handoff_reason", "payment");
+        told.putObject("order").put("siteName", "가게").put("product", "두유").put("quantity", 2).put("amountKrw", 12000).putArray("options").add("무가당");
+        assertThat(text(call("browser_page_act", told))).contains("handed_off");
+
+        assertThat(handoffs.open(current(dad), conversation.id())).singleElement().satisfies(open -> {
+            assertThat(open.need()).isEqualTo(HandoffNeed.HUMAN_STEP);
+            assertThat(open.tab()).isEqualTo("TAB1");
+        });
+        assertThat(service.acts).as("결제 단추를 누르지 않는다").isEmpty();
+        assertThat(text(call("browser_handoff", json.createObjectNode().put("tab", "current").put("type", "payment").put("stage", "ORDER_SHEET"))))
+            .as("넘긴 카드는 결제 묶음이라 사람이 마칠 때까지 다시 넘기지 않는다").contains("이미 사람에게 넘겼다").doesNotContain("handoff_required");
     }
 
 
@@ -2845,11 +2936,11 @@ class McpBrowserTabToolsTest {
         assertThat(text(call("browser_page_click", click("e2")))).contains("payment_handoff_required");
         assertThat(text(call("browser_page_act", act("e2", "click", null)))).contains("payment_handoff_required");
         assertThat(service.acts).hasSize(1);
-        cdp.pageRead = page("https://mail.example.com/session", """
-            {"ref":"e1","kind":"button","label":"주문하기","human_only":true,"reason":"payment","effect":"locked"}""");
-        assertThat(text(call("browser_handoff", handoff))).contains("사람에게 넘겼다");
+        ObjectNode pay = act("e1", "click", null).put("handoff_required", true).put("handoff_reason", "payment");
+        pay.set("order", handoff.get("order"));
+        assertThat(text(call("browser_page_act", pay))).contains("handed_off");
         assertThat(handoffs.open(current(dad), conversation.id())).singleElement().satisfies(open -> {
-            assertThat(open.need()).isEqualTo(HandoffNeed.PAYMENT);
+            assertThat(open.need()).isEqualTo(HandoffNeed.HUMAN_STEP);
             assertThat(open.tab()).isEqualTo("TAB1");
         });
         assertThat(service.acts).hasSize(1);
@@ -2930,11 +3021,534 @@ class McpBrowserTabToolsTest {
         steps.addObject().put("ref", "e3").put("action", "select").put("option", "소식");
         steps.addObject().put("ref", "e4").put("action", "click");
         steps.addObject().put("ref", "e5").put("action", "click");
+        money(arguments, "none", false);
         JsonNode result = call("browser_page_act", arguments);
         assertThat(isError(result)).as(text(result)).isFalse();
         assertThat(service.acts).singleElement().satisfies(act -> assertThat(act.steps()).extracting(BrowserScreenLink.ActStep::action)
             .containsExactly("type", "type", "select", "click", "click"));
         assertThat(actions.findAll()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("승인 전 상품 화면에서 바로 주문되는 구매 단추는 누르지 않고 승인 카드로 안내한다")
+    void guidesToCardWhenButtonMayCharge() throws Exception {
+        List<LoginJudgeRun> asked = productScreen(run -> "{\"reason\": \"저장한 카드로 바로 주문된다\", \"verdict\": \"may_charge\"}");
+
+        JsonNode refused = call("browser_page_act", buy());
+
+        assertThat(isError(refused)).as(text(refused)).isTrue();
+        assertThat(text(refused)).contains("purchase_approval_required", "저장한 카드로 바로 주문된다", "agent_delegate_steps", "purchase_candidates");
+        assertThat(text(call("browser_page_act", buy()))).contains("purchase_approval_required");
+        assertThat(asked).as("막은 단추를 다시 판단하지 않는다").singleElement().satisfies(run -> {
+            assertThat(run.toolless()).isTrue();
+            assertThat(run.originExecutionId()).isEqualTo(this.run.id());
+            assertThat(run.input()).contains("바로구매", "장바구니", "화면 본문", "example.com", "<assistant-claim>").doesNotContain("/product", "secret=1");
+        });
+        assertThat(service.acts).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("주문서로 넘어가는 구매 단추는 누른다")
+    void pressesButtonThatOpensOrderSheet() throws Exception {
+        List<LoginJudgeRun> asked = productScreen(run -> PRESSABLE);
+
+        JsonNode pressed = call("browser_page_act", buy());
+
+        assertThat(isError(pressed)).as(text(pressed)).isFalse();
+        assertThat(asked).hasSize(1);
+        assertThat(service.acts).singleElement().satisfies(sent -> assertThat(sent.steps()).singleElement()
+            .satisfies(step -> assertThat(step.target().label()).isEqualTo("바로구매")));
+    }
+
+
+    @Test
+    @DisplayName("판단이 시간을 넘기면 누르지 않는다")
+    void refusesWhenJudgeTimesOut() throws Exception {
+        List<LoginJudgeRun> asked = productScreen(run -> null);
+
+        assertThat(text(call("browser_page_act", buy()))).contains("purchase_recheck_unsure", "browser_page_read").doesNotContain("purchase_candidates");
+
+        assertThat(asked).hasSize(1);
+        assertThat(service.acts).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("두 번 모르면 승인 카드로 안내한다")
+    void guidesToCardWhenUnsureTwice() throws Exception {
+        List<LoginJudgeRun> asked = productScreen(run -> "{\"reason\": \"모르겠다\", \"verdict\": \"unsure\"}");
+
+        assertThat(text(call("browser_page_act", buy()))).contains("purchase_recheck_unsure");
+        assertThat(text(call("browser_page_act", buy()))).contains("purchase_approval_required", "purchase_candidates");
+        judgeRuns.answer(PRESSABLE);
+        assertThat(text(call("browser_page_act", buy()))).as("다른 답이 나올 때까지 되풀이하지 않는다").contains("purchase_approval_required");
+
+        assertThat(asked).hasSize(2);
+        assertThat(service.acts).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("장바구니 담기와 옵션 고르기는 다시 보지 않는다")
+    void pressesCartAndOptionsWithoutJudging() throws Exception {
+        List<LoginJudgeRun> asked = productScreen(run -> null);
+        ObjectNode option = act("e1", "select", null);
+        ((ObjectNode)option.path("steps").get(0)).put("option", "검정");
+
+        for (ObjectNode arguments : List.of(option, act("e2", "click", null))) {
+            JsonNode result = call("browser_page_act", arguments);
+            assertThat(isError(result)).as(text(result)).isFalse();
+        }
+
+        assertThat(asked).isEmpty();
+        assertThat(service.acts).flatExtracting(sent -> sent.steps()).extracting(step -> step.action()).containsExactly("select", "click");
+    }
+
+
+    @ParameterizedTest(name = "화면 금액={0}")
+    @ValueSource(ints = {18_900, 99_000})
+    @DisplayName("승인한 구매의 탭에서는 다시 보지 않고 승인 조건을 대조한다")
+    void comparesApprovedConditionsWithoutJudging(int charge) throws Exception {
+        startPurchasePlan();
+        choosePurchaseInCurrentTask(owners.resolve(PROFILE, root, root));
+        List<LoginJudgeRun> asked = judgePurchases(run -> PRESSABLE);
+        cdp.pageRead = page("https://mail.example.com/inbox", """
+            {"ref":"e1","kind":"button","label":"결제하기","human_only":true,"reason":"payment","effect":"blocked","delegatable":true}""");
+        readBeforeAction();
+
+        // 확정하지 않는다고 적어도 돈이 나간다고 적었으면 제출 내용 없이 누르지 않는다
+        assertThat(text(call("browser_page_act", money(act("e1", "click", null).put("purchase", true).put("confirms_payment", false), "payment", true))))
+            .contains("purchase_submission_required", "submission");
+        assertThat(service.acts).isEmpty();
+        String submitted = text(call("browser_page_act", submission(charge)));
+
+        if (charge == 18_900) {
+            assertThat(submitted).contains("checking_orders");
+            assertThat(service.acts).hasSize(1);
+        } else {
+            assertThat(submitted).contains("price_confirmation_required");
+            assertThat(service.acts).as("승인한 금액과 다르면 누르지 않는다").isEmpty();
+        }
+        assertThat(asked).isEmpty();
+    }
+
+
+    @ParameterizedTest
+    @EnumSource(value = PaymentPhase.class, names = {"CHECKING", "WRAPPING", "LOOKUP", "DEFERRED", "UNKNOWN", "DONE", "PAYMENT_CONFIRMED"})
+    @DisplayName("넘긴 주문서의 결제가 정리되지 않았으면 상품 화면의 구매 단추를 판단하지 않고 누르지 않으며 승인 카드로도 안내하지 않는다")
+    void refusesPurchaseButtonBeforeJudgingWhenSheetWasHanded(PaymentPhase phase) throws Exception {
+        answeredSheet(phase);
+
+        assertUnsettled("purchase_already_handed", "이미 사람에게 넘겼다");
+    }
+
+
+    @Test
+    @DisplayName("승인받은 카드가 있어도 카드에 알리지 않은 닫은 결제가 있으면 상품 화면의 구매 단추를 판단하지 않고 누르지 않는다")
+    void refusesPurchaseButtonBeforeJudgingWhenClosedPaymentIsUntold() throws Exception {
+        Long rootId = actions.findPaymentRootsOfSubtask(answeredSheet(PaymentPhase.STOPPED)).getFirst().id();
+        // 카드를 만들고 승인하는 동안만 결제 묶음을 숨긴다
+        jdbc.update("UPDATE connector_action SET payment_root_id = NULL WHERE id = ?", rootId);
+        choosePurchaseInCurrentTask(owners.resolve(PROFILE, root, root));
+        jdbc.update("UPDATE connector_action SET payment_root_id = ? WHERE id = ?", rootId, rootId);
+
+        assertUnsettled("purchase_already_handed", "결제 단추는 누르지 않았다");
+    }
+
+
+    @Test
+    @DisplayName("승인한 뒤 넘긴 화면을 돌려받고 주문 내역을 확인하지 않았으면 구매 단추를 판단하지 않고 내역부터 확인하게 한다")
+    void refusesPurchaseButtonBeforeJudgingUntilOrdersAreChecked() throws Exception {
+        startPurchasePlan();
+        choosePurchaseInCurrentTask(owners.resolve(PROFILE, root, root));
+        cdp.pageRead = page("https://mail.example.com/challenge", """
+            {"ref":"e1","kind":"button","label":"Verify you are human","free_click":true,"effect":"locked"}""");
+        readBeforeAction();
+        assertThat(text(call("browser_handoff", json.createObjectNode().put("type", "human_check").put("tab", "current").put("message", "사람 확인을 풀어 주세요")))).contains("handed_off");
+        var handed = actions.findAll().stream().filter(row -> row.handoff() != null).findFirst().orElseThrow();
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> assertThat(handoffs.close(handed, false, HandoffOutcome.DONE)).isTrue());
+
+        assertUnsettled("purchase_orders_unchecked", "결제 전 주문 확인");
+    }
+
+
+    @Test
+    @DisplayName("보낸 결제의 결과를 기다리는 동안에는 다른 화면의 구매 단추도 판단하지 않고 주문 내역부터 보게 한다")
+    void refusesPurchaseButtonBeforeJudgingWhileOrderIsChecked() throws Exception {
+        startPurchasePlan();
+        choosePurchaseInCurrentTask(owners.resolve(PROFILE, root, root));
+        submitChosen();
+        assertThat(service.acts).hasSize(1);
+        service.acts.clear();
+
+        assertUnsettled("checking_orders", "주문 내역");
+    }
+
+
+    @Test
+    @DisplayName("주문서를 다시 여는 중이면 같은 주문의 자리를 다시 잡을 수 있게, 승인에 묶이지 않은 화면의 구매 단추를 재확인하고 누른다")
+    void judgesPurchaseButtonWhileSheetIsReopening() throws Exception {
+        answeredSheet(PaymentPhase.REOPENING);
+        List<LoginJudgeRun> asked = judgePurchases(run -> PRESSABLE);
+        cdp.pageRead = PRODUCT_ON_SALE;
+        readBeforeAction();
+
+        JsonNode pressed = call("browser_page_act", buy());
+
+        assertThat(isError(pressed)).as(text(pressed)).isFalse();
+        assertThat(asked).hasSize(1);
+        assertThat(service.acts).hasSize(1);
+    }
+
+
+    /** 판단이 눌러도 된다고 답하게 해 두고, 묻기 전에 거절하는지 본다. 결제라고 적어도 같다. */
+    private void assertUnsettled(String status, String told) throws Exception {
+        List<LoginJudgeRun> asked = judgePurchases(run -> PRESSABLE);
+        cdp.pageRead = PRODUCT_ON_SALE;
+        readBeforeAction();
+        for (String kind : List.of("none", "payment")) {
+            String refused = text(call("browser_page_act", money(act("e3", "click", null).put("confirms_payment", kind.equals("payment")), kind, true)));
+            assertThat(refused).as(kind).contains(status, told).doesNotContain("purchase_approval_required");
+        }
+        assertThat(asked).as("판단을 부르지 않는다").isEmpty();
+        assertThat(service.acts).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("송금이라고 답한 단추는 누르지 않고 사람에게 넘긴다")
+    void handsTransferToPerson() throws Exception {
+        List<LoginJudgeRun> asked = productScreen(run -> PRESSABLE);
+
+        JsonNode refused = call("browser_page_act", money(act("e3", "click", null), "transfer", false));
+        assertThat(text(refused)).contains("transfer_handoff_required", "handoff_required");
+        assertThat(service.acts).isEmpty();
+
+        // 안내한 대로 보내면 누르지 않고 카드로 넘어간다
+        ObjectNode handoff = act("e3", "click", null).put("handoff_required", true).put("handoff_reason", "payment");
+        handoff.remove("money");
+        assertThat(text(call("browser_page_act", handoff))).contains("handed_off");
+        assertThat(handoffs.open(current(dad), conversation.id())).hasSize(1);
+        assertThat(service.acts).isEmpty();
+        assertThat(asked).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("승인 없이 결제라고 답한 단추는 다시 보지 않고 누르지 않으며, 구매면 승인 카드로 그 밖이면 사람에게 넘기게 한다")
+    void refusesDeclaredPayment() throws Exception {
+        List<LoginJudgeRun> asked = productScreen(run -> PRESSABLE);
+
+        assertThat(text(call("browser_page_act", money(act("e3", "click", null), "payment", true)))).contains("purchase_approval_required");
+        assertThat(text(call("browser_page_act", money(act("e3", "click", null), "payment", false)))).contains("payment_handoff_required", "handoff_required",
+            "order 에 화면의 주문 요약").doesNotContain("browser_handoff");
+
+        assertThat(asked).isEmpty();
+        assertThat(service.acts).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("누르기의 결과가 없거나 구매 단추를 다른 단계와 묶으면 화면을 읽기 전에 거절하고, 모양이 틀리면 인자 오류다")
+    void refusesMissingOrBundledMoneyBeforeReading() throws Exception {
+        List<LoginJudgeRun> asked = productScreen(run -> PRESSABLE);
+        service.onRead = () -> {
+            throw new AssertionError("화면을 읽었다");
+        };
+        ObjectNode missing = act("e2", "click", null);
+        missing.remove("money");
+        ObjectNode bundled = buy();
+        ((ArrayNode)bundled.get("steps")).insertObject(0).put("ref", "e1").put("action", "select").put("option", "검정");
+        try {
+            assertThat(text(call("browser_page_act", missing))).contains("money_required", "purchase_button");
+            assertThat(text(call("browser_page_act", bundled))).contains("purchase_button_alone");
+        } finally {
+            service.onRead = () -> {
+            };
+        }
+        for (Consumer<ObjectNode> wrong : List.<Consumer<ObjectNode>>of(money -> money.put("kind", "buy"), money -> money.put("purchase_button", "true"),
+            money -> money.put("effect", " "), money -> money.put("effect", "가".repeat(201)), money -> money.remove("effect"), money -> money.put("more", 1))) {
+            ObjectNode arguments = act("e2", "click", null);
+            wrong.accept((ObjectNode)arguments.get("money"));
+            assertThat(McpInvalidParams.is(call("browser_page_act", arguments))).as(arguments.toString()).isTrue();
+        }
+        assertThat(asked).isEmpty();
+        assertThat(service.acts).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("판단하는 동안 화면이 세 번 바뀌면 사람에게 넘기지 않고 승인 카드로 안내한다")
+    void guidesToCardWhenScreenKeepsChanging() throws Exception {
+        AtomicInteger seen = new AtomicInteger(120);
+        List<LoginJudgeRun> asked = productScreen(run -> {
+            int viewers = seen.incrementAndGet();
+            cdp.pageRead = PRODUCT_ON_SALE.replace("화면 본문", "화면 본문 " + viewers + "명이 보는 중, 남은 수량 " + (200 - viewers) + "개");
+            return PRESSABLE;
+        });
+
+        assertThat(text(call("browser_page_act", buy()))).contains("page_changed", "browser_page_read").doesNotContain("purchase_candidates");
+        assertThat(text(call("browser_page_act", buy()))).contains("page_changed").doesNotContain("purchase_candidates");
+        for (String when : List.of("세 번째", "그 뒤")) {
+            assertThat(text(call("browser_page_act", buy()))).as(when).contains("purchase_approval_required", "화면이 계속 바뀌어", "purchase_candidates",
+                "조회나 비교만 부탁받았으면 카드를 띄우지 않고").doesNotContain("handoff_required");
+        }
+
+        assertThat(asked).as("카드로 안내한 단추는 다시 판단하지 않는다").hasSize(3);
+        assertThat(service.acts).isEmpty();
+        assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("판단하는 동안 금액이 바뀌면 누를 수 있다는 답을 버리고 누르지 않으며, 다시 읽어 그대로면 누른다")
+    void dropsAnswerWhenPriceChanged() throws Exception {
+        List<LoginJudgeRun> asked = productScreen(run -> {
+            cdp.pageRead = PRODUCT_ON_SALE.replace("화면 본문", "화면 본문 19,900원");
+            return PRESSABLE;
+        });
+        cdp.pageRead = PRODUCT_ON_SALE.replace("화면 본문", "화면 본문 18,900원");
+        readBeforeAction();
+
+        assertThat(text(call("browser_page_act", buy()))).contains("page_changed", "browser_page_read");
+        assertThat(service.acts).isEmpty();
+
+        JsonNode pressed = call("browser_page_act", buy());
+        assertThat(isError(pressed)).as(text(pressed)).isFalse();
+        assertThat(asked).hasSize(2);
+        assertThat(service.acts).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("돈 판단 session 으로 서명한 화면 조작은 거절하고 브라우저에 조작을 보내지 않는다")
+    void refusesActFromMoneyJudgeSession() throws Exception {
+        List<LoginJudgeRun> asked = productScreen(run -> PRESSABLE);
+        ObjectNode cart = act("e2", "click", null);
+        assertThat(isError(call("browser_page_act", cart))).as("보통 session").isFalse();
+        assertThat(service.acts).hasSize(1);
+
+        root = "money-judge-" + UUID.randomUUID();
+        jdbc.update("UPDATE agent_execution SET hermes_session_id = ? WHERE id = ?", root, run.id());
+
+        for (ObjectNode arguments : List.of(cart, buy())) {
+            JsonNode refused = call("browser_page_act", arguments);
+            assertThat(isError(refused)).as(refused.toString()).isTrue();
+            assertThat(text(refused)).contains("호출 맥락을 확인할 수 없습니다");
+        }
+        assertThat(service.acts).hasSize(1);
+        assertThat(asked).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("판단하는 동안 남은 시간만 흘렀으면 같은 화면으로 보고 누른다")
+    void ignoresRunningClock() throws Exception {
+        productScreen(run -> {
+            cdp.pageRead = PRODUCT_ON_SALE.replace("화면 본문", "화면 본문 마감까지 01:59:58");
+            return PRESSABLE;
+        });
+        cdp.pageRead = PRODUCT_ON_SALE.replace("화면 본문", "화면 본문 마감까지 01:59:59");
+        readBeforeAction();
+
+        JsonNode pressed = call("browser_page_act", buy());
+
+        assertThat(isError(pressed)).as(text(pressed)).isFalse();
+        assertThat(service.acts).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("이름이 같은 구매 단추가 둘이고 다른 요소와 단추 이름의 남은 시간만 흘렀으면 같은 화면으로 보고 다시 읽은 단추를 누른다")
+    void ignoresClockInElementLabels() throws Exception {
+        UnaryOperator<String> at = clock -> page("https://shop.example.com/product", """
+            {"ref":"e1","kind":"link","label":"타임딜 %1$s","effect":"link:test"},
+            {"ref":"e2","kind":"button","label":"%1$s 안에 구매","effect":"buy:test"},
+            {"ref":"e3","kind":"button","label":"%1$s 안에 구매","effect":"buy:test"}""".formatted(clock));
+        List<LoginJudgeRun> asked = productScreen(run -> {
+            cdp.pageRead = at.apply("01:59:58");
+            return PRESSABLE;
+        });
+        cdp.pageRead = at.apply("01:59:59");
+        readBeforeAction();
+
+        JsonNode pressed = call("browser_page_act", buy());
+
+        assertThat(isError(pressed)).as(text(pressed)).isFalse();
+        assertThat(asked).hasSize(1);
+        assertThat(service.acts).singleElement().satisfies(sent -> assertThat(sent.steps()).singleElement()
+            .satisfies(step -> assertThat(step.target().label()).isEqualTo("01:59:58 안에 구매")));
+    }
+
+
+    @Test
+    @DisplayName("회차 시각만 다른 예매 단추는 하나가 막힌 뒤에도 다른 하나를 새로 판단한다")
+    void judgesAnotherShowtimeAnew() throws Exception {
+        List<LoginJudgeRun> asked = productScreen(run -> run.input().contains("\"label\":\"13:00") ? PRESSABLE : "{\"reason\": \"\", \"verdict\": \"may_charge\"}");
+        cdp.pageRead = page("https://ticket.example.com/show", """
+            {"ref":"e3","kind":"button","label":"10:30 예매","effect":"buy:test"},
+            {"ref":"e4","kind":"button","label":"13:00 예매","effect":"buy:test"}""");
+        readBeforeAction();
+
+        assertThat(text(call("browser_page_act", buy()))).contains("purchase_approval_required");
+        JsonNode pressed = call("browser_page_act", money(act("e4", "click", null), "none", true));
+
+        assertThat(isError(pressed)).as(text(pressed)).isFalse();
+        assertThat(asked).hasSize(2);
+        assertThat(service.acts).singleElement().satisfies(sent -> assertThat(sent.steps()).singleElement()
+            .satisfies(step -> assertThat(step.target().label()).isEqualTo("13:00 예매")));
+    }
+
+
+    @ParameterizedTest(name = "{0}, {2} 에서 {1}, {3} 로")
+    @CsvSource({"10:30 예매, 13:00 예매, 본문, 본문", "10:30 예매, 10:31 예매, 본문, 본문", "예매, 예매, 10:30 회차, 13:00 회차", "예매, 예매, 10:30:00 회차, 10:30:40 회차"})
+    @DisplayName("판단하는 동안 같은 번호의 단추 이름이나 화면 글의 회차가 바뀌면 누르지 않는다")
+    void dropsAnswerWhenShowtimeChanged(String was, String now, String wasText, String nowText) throws Exception {
+        BinaryOperator<String> show = (label, body) -> page("https://ticket.example.com/show",
+            "{\"ref\":\"e3\",\"kind\":\"button\",\"label\":\"" + label + "\",\"effect\":\"buy:test\"}").replace("화면 본문", body);
+        productScreen(run -> {
+            cdp.pageRead = show.apply(now, nowText);
+            return PRESSABLE;
+        });
+        cdp.pageRead = show.apply(was, wasText);
+        readBeforeAction();
+
+        assertThat(text(call("browser_page_act", buy()))).contains("page_changed");
+        assertThat(service.acts).isEmpty();
+    }
+
+
+    @ParameterizedTest(name = "판단={0}")
+    @ValueSource(strings = {"none", "unsure"})
+    @DisplayName("이름에 분과 초가 흐르는 구매 단추는 누르지 않고, 다시 읽어 되풀이하면 세 번째에 승인 카드로 안내한다")
+    void guidesToCardWhenLabelTicks(String verdict) throws Exception {
+        AtomicInteger left = new AtomicInteger(59);
+        Runnable tick = () -> cdp.pageRead = page("https://shop.example.com/product",
+            "{\"ref\":\"e3\",\"kind\":\"button\",\"label\":\"09:" + left.getAndDecrement() + " 안에 구매\",\"effect\":\"buy:test\"}");
+        List<LoginJudgeRun> asked = productScreen(run -> {
+            tick.run();
+            return "{\"reason\": \"\", \"verdict\": \"" + verdict + "\"}";
+        });
+        tick.run();
+
+        for (int turn = 1; turn <= 3; turn++) {
+            readBeforeAction();
+            assertThat(text(call("browser_page_act", buy()))).as(turn + "번째")
+                .contains(turn == 3 ? "purchase_approval_required" : "none".equals(verdict) ? "page_changed" : "purchase_recheck_unsure");
+        }
+
+        assertThat(asked).hasSize(3);
+        assertThat(service.acts).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("주소의 조회 글로 나뉜 다른 상품의 구매 단추는 앞 상품에서 막혔어도 새로 판단한다")
+    void judgesAnotherProductInQueryAnew() throws Exception {
+        List<LoginJudgeRun> asked = productScreen(run -> "{\"reason\": \"\", \"verdict\": \"may_charge\"}");
+        assertThat(text(call("browser_page_act", buy()))).contains("purchase_approval_required");
+
+        judgePurchases(run -> {
+            asked.add(run);
+            return PRESSABLE;
+        });
+        assertThat(text(call("browser_page_act", buy()))).as("같은 상품").contains("purchase_approval_required");
+        cdp.pageRead = PRODUCT_ON_SALE.replace("secret=1", "secret=2");
+        readBeforeAction();
+        JsonNode pressed = call("browser_page_act", buy());
+
+        assertThat(isError(pressed)).as(text(pressed)).isFalse();
+        assertThat(asked).hasSize(2);
+        assertThat(service.acts).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("판단하는 동안 사람이 브라우저를 가져가면 누를 수 있다는 답이 와도 누르지 않는다")
+    void stopsWhenTakenDuringJudgment() throws Exception {
+        productScreen(run -> {
+            CompletableFuture.runAsync(() -> handovers.takeOver(dad.id(), null)).orTimeout(10, TimeUnit.SECONDS).join();
+            return PRESSABLE;
+        });
+
+        assertThat(text(call("browser_page_act", buy()))).contains("human_held", "가져갔다");
+
+        assertThat(service.acts).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("사람이 시작하지 않은 실행에서 막은 구매 단추는 카드로 안내하지 않고 누르지 않았다는 것만 적게 한다")
+    void doesNotOfferCardInUnattendedRun() throws Exception {
+        productScreen(run -> "{\"reason\": \"\", \"verdict\": \"may_charge\"}");
+        jdbc.update("UPDATE agent_execution SET unattended = TRUE WHERE id = ?", run.id());
+
+        assertThat(text(call("browser_page_act", buy()))).contains("purchase_unattended", "누르지 않았다").doesNotContain("purchase_candidates",
+            "handoff_required");
+
+        assertThat(service.acts).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("예전 방식의 구매 맡김은 승인으로 세지 않아 purchase 가 참이어도 누르기의 결과를 받고 구매 단추를 다시 본다")
+    void rechecksLegacyPurchaseGrant() throws Exception {
+        startPurchasePlan();
+        List<LoginJudgeRun> asked = judgePurchases(run -> "{\"reason\": \"\", \"verdict\": \"may_charge\"}");
+        cdp.pageRead = page("https://mail.example.com/inbox", """
+            {"ref":"e1","kind":"button","label":"구매하기","human_only":true,"reason":"payment","effect":"blocked","delegatable":true}""");
+        readBeforeAction();
+        ObjectNode missing = act("e1", "click", null).put("purchase", true);
+        missing.remove("money");
+
+        assertThat(text(call("browser_page_act", missing))).contains("money_required");
+        assertThat(text(call("browser_page_act", money(act("e1", "click", null).put("purchase", true), "none", true)))).contains("purchase_approval_required");
+
+        assertThat(asked).hasSize(1);
+        assertThat(service.acts).isEmpty();
+    }
+
+
+    /** 사람이 물은 대화에서 구매 단추가 있는 상품 화면을 읽어 둔다. 돌려준 목록에 구매 단추 판단의 요청이 쌓인다. */
+    private List<LoginJudgeRun> productScreen(Function<LoginJudgeRun, String> verdict) throws Exception {
+        turnOn(dad);
+        var question = messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "검정으로 사 줘", Instant.now()));
+        jdbc.update("UPDATE agent_execution SET question_message_id = ? WHERE id = ?", question.id(), run.id());
+        cdp.pageRead = PRODUCT_ON_SALE;
+        readBeforeAction();
+        return judgePurchases(verdict);
+    }
+
+
+    private List<LoginJudgeRun> judgePurchases(Function<LoginJudgeRun, String> verdict) {
+        List<LoginJudgeRun> asked = new CopyOnWriteArrayList<>();
+        judgeRuns.answer(run -> {
+            if (!MoneyActionJudge.INSTRUCTIONS.equals(run.instructions())) {
+                return NOT_LOGIN;
+            }
+            asked.add(run);
+            return verdict.apply(run);
+        });
+        return asked;
+    }
+
+
+    private ObjectNode buy() {
+        return money(act("e3", "click", null), "none", true);
+    }
+
+
+    private ObjectNode submission(int charge) {
+        var offer = offers.list(current(dad), conversation.id()).getFirst();
+        ObjectNode submit = money(act("e1", "click", null).put("purchase", true).put("confirms_payment", true), "payment", true);
+        var order = submit.putObject("submission").put("offerId", offer.offerId().toString())
+            .put("revision", offer.lastChoice().revision().longValue()).put("product", "컵").put("store", "가게").put("quantity", 1)
+            .put("pointsKrw", 0).put("orderTotalKrw", charge).put("chargeKrw", charge).put("humanConfirms", false);
+        order.putArray("options");
+        order.putArray("matchedOptions");
+        return submit;
     }
 
 
@@ -3026,6 +3640,13 @@ class McpBrowserTabToolsTest {
         if (value != null) {
             step.put("text", value);
         }
+        return "type".equals(action) ? arguments : money(arguments, "none", false);
+    }
+
+
+    /** 비서가 낸 누르기의 결과를 더한다. */
+    private static ObjectNode money(ObjectNode arguments, String kind, boolean purchaseButton) {
+        arguments.putObject("money").put("kind", kind).put("purchase_button", purchaseButton).put("effect", "비서가 적은 누른 뒤의 일");
         return arguments;
     }
 

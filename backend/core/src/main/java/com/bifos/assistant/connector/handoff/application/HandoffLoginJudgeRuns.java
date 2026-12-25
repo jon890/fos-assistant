@@ -126,7 +126,8 @@ public class HandoffLoginJudgeRuns implements LoginJudgeRuns {
                     throw new ApiException(ErrorCode.AGENT_NOT_FOUND, "no runnable agent for judgment");
                 }
                 ResolvedModelTier resolved = modelTiers.judgeChoice(user.get(), current, origin.orElseThrow().provider(), properties.judgeTier());
-                AgentExecution execution = recorder.startJudgment(user.get(), current, resolved.choice(), resolved.tier(), SESSION_PREFIX + UUID.randomUUID(),
+                AgentExecution execution = recorder.startJudgment(user.get(), current, resolved.choice(), resolved.tier(),
+                    (run.toolless() ? LoginJudgeExecutions.TOOLLESS_PREFIX : SESSION_PREFIX) + UUID.randomUUID(),
                     run.child() ? ExecutionAdmission.CHILD : ExecutionAdmission.BACKGROUND, origin.orElseThrow(), resolved.quotaScope(false));
                 return new PreparedJudge(current, execution, resolved);
             });

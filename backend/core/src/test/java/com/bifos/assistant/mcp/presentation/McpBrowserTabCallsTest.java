@@ -51,7 +51,7 @@ class McpBrowserTabCallsTest {
 
         assertThat(calls.act(caller, json.valueToTree(1), request)).containsEntry("result", answer);
         verify(synthetic).submit(caller, click, order);
-        verify(real, never()).submit(any(), any(), any(), any());
+        verify(real, never()).submit(any(), any(), any(), any(), any());
         when(real.confirmationRefusal(caller, List.of(click), true, true)).thenReturn(Optional.of(Map.of("status", "refused")));
         assertThat(calls.act(caller, json.valueToTree(1), request).toString()).as("격리 문항도 같은 기준으로 거절한다").contains("refused");
         verify(synthetic, times(1)).submit(any(), any(), any());
@@ -72,13 +72,13 @@ class McpBrowserTabCallsTest {
         }
         verifyNoInteractions(real);
         calls.act(caller, json.valueToTree(1), json.readTree(steps + ",\"purchase\":true}"));
-        verify(real).purchase(caller, List.of(PageStep.click("e1")), null);
+        verify(real).purchase(caller, List.of(PageStep.click("e1")), null, null);
         calls.act(caller, json.valueToTree(1), json.readTree(steps + ",\"purchase\":true,\"confirms_payment\":false}"));
-        verify(real).purchase(caller, List.of(PageStep.click("e1")), false);
+        verify(real).purchase(caller, List.of(PageStep.click("e1")), false, null);
         calls.act(caller, json.valueToTree(1), json.readTree(steps + ",\"confirms_payment\":true}"));
-        verify(real).act(caller, List.of(PageStep.click("e1")), false, false, true, null);
+        verify(real).act(caller, List.of(PageStep.click("e1")), false, false, true, null, null);
         calls.act(caller, json.valueToTree(1), json.readTree(steps + ",\"handoff_required\":true,\"handoff_reason\":\"payment\"}"));
-        verify(real).act(caller, List.of(PageStep.click("e1")), true, true, null, null);
+        verify(real).act(caller, List.of(PageStep.click("e1")), true, true, null, null, null);
     }
 
 

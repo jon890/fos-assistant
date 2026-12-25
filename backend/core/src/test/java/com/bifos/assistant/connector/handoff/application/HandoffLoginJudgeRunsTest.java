@@ -9,6 +9,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -269,6 +270,21 @@ class HandoffLoginJudgeRunsTest {
 
         verify(runtime, never()).submit(any());
         verify(recorder).fail(judge, "LOGIN_JUDGE_STOPPED");
+    }
+
+
+    @Test
+    @DisplayName("도구를 쓰지 않는 판단은 session 이름의 앞붙임으로 가르고, 로그인 판단의 session 은 그대로 둔다")
+    void namesToollessSession() {
+        runs.run(new LoginJudgeRun(USER, ORIGIN, true, "지시문", "화면 요약", true));
+        runs.run(request(true));
+
+        var sessions = ArgumentCaptor.forClass(String.class);
+        verify(recorder, times(2)).startJudgment(any(), any(), any(), any(), sessions.capture(), any(), any(), any());
+        assertThat(sessions.getAllValues().getFirst()).startsWith("money-judge-");
+        assertThat(sessions.getAllValues().getLast()).startsWith("login-judge-");
+        assertThat(LoginJudgeExecutions.toolless(sessions.getAllValues().getFirst(), null)).isTrue();
+        assertThat(LoginJudgeExecutions.toolless(null, sessions.getAllValues().getLast())).isFalse();
     }
 
 

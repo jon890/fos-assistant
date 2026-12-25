@@ -8,8 +8,14 @@ package com.bifos.assistant.browser.login.application.dto;
  * @param child 도는 실행 안에서 부르는 판단인가. 참이면 그 사용자 한도의 자식 자리, 아니면 백그라운드 자리로 센다
  * @param instructions 고정 지시문
  * @param input 물음과 맥락, {@code <external-data>} 로 감싼 화면 요약
+ * @param toolless 도구를 모두 거절하는 판단인가. 사이트 글을 읽고 돈이 나가는 단추를 정하는 판단이 쓴다
  */
-public record LoginJudgeRun(Long userId, Long originExecutionId, boolean child, String instructions, String input) {
+public record LoginJudgeRun(Long userId, Long originExecutionId, boolean child, String instructions, String input, boolean toolless) {
+
+    public LoginJudgeRun(Long userId, Long originExecutionId, boolean child, String instructions, String input) {
+        this(userId, originExecutionId, child, instructions, input, false);
+    }
+
 
     @Override
     public String toString() {

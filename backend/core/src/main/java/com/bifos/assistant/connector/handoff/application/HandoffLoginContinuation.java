@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.handoff.application;
 
 import com.bifos.assistant.agent.application.AgentService;
+import com.bifos.assistant.browser.lock.application.dto.BrowserTurnHold;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.nextturn.application.port.HeldContinuations;
 import com.bifos.assistant.chat.turn.application.ChatService;
@@ -55,8 +56,12 @@ public class HandoffLoginContinuation implements HeldContinuations {
     private final Map<Long, Deque<Deferred>> deferred = new ConcurrentHashMap<>();
 
 
-    /** 미룬 이어 가기와 그것이 끝내 열리지 못했을 때 할 일이다. */
-    private record Deferred(LoginContinuationRequest continuation, Runnable onClosed) {
+    /**
+     * 미룬 이어 가기와 그것이 끝내 열리지 못했을 때 할 일이다.
+     *
+     * @param held 열 때까지 붙잡은 브라우저 차례 자리의 표
+     */
+    private record Deferred(LoginContinuationRequest continuation, Runnable onClosed, Optional<BrowserTurnHold> held) {
     }
 
 
@@ -101,7 +106,7 @@ public class HandoffLoginContinuation implements HeldContinuations {
         try {
             TurnHandle handle = turns.open(user.id(), conversationId);
             // 카드를 닫은 뒤 이어 가는 turn 의 루트 실행이 생길 때까지 카드를 띄운 실행의 브라우저 차례 자리를 붙잡는다
-            Optional<String> held = loginTurns.hold(user.id(), continuation.originExecutionId());
+            Optional<BrowserTurnHold> held = loginTurns.hold(user.id(), continuation.originExecutionId());
             try {
                 if (!continuation.close().getAsBoolean()) {
                     return HandoffCloseResult.ALREADY_CLOSED;
@@ -112,7 +117,7 @@ public class HandoffLoginContinuation implements HeldContinuations {
                 return HandoffCloseResult.RESUMED;
             } finally {
                 if (!started) {
-                    held.ifPresent(key -> loginTurns.release(user.id(), key));
+                    held.ifPresent(hold -> loginTurns.release(user.id(), hold));
                     turns.close(handle);
                 }
             }
@@ -167,7 +172,8 @@ public class HandoffLoginContinuation implements HeldContinuations {
             if (!deferrable(ex)) {
                 throw ex;
             }
-            defer(continuation.conversationId(), new Deferred(continuation, onClosed), false);
+            defer(continuation.conversationId(), new Deferred(continuation, onClosed,
+                loginTurns.hold(continuation.user().id(), continuation.originExecutionId())), false);
             // 넣는 사이에 turn 이 닫혔거나 받지 않기가 풀렸으면 다음 turn 을 정하는 자리가 이미 지나갔다. 도는 turn 이 없으면 한 번 더 연다.
             // 아직 바쁘거나 배포 중이면 start 가 그대로 다시 미룬다
             if (!turns.markOf(continuation.conversationId()).running()) {
@@ -192,7 +198,9 @@ public class HandoffLoginContinuation implements HeldContinuations {
     public boolean start(Long conversationId) {
         for (Deferred waiting = take(conversationId); waiting != null; waiting = take(conversationId)) {
             try {
-                if (resume(waiting.continuation()) == HandoffCloseResult.RESUMED) {
+                boolean resumed = resume(waiting.continuation()) == HandoffCloseResult.RESUMED;
+                release(waiting);
+                if (resumed) {
                     return true;
                 }
                 continue;
@@ -205,9 +213,16 @@ public class HandoffLoginContinuation implements HeldContinuations {
             } catch (RuntimeException ex) {
                 log.warn("미룬 로그인 뒤 이어 가기를 열지 못했다 conversationId={} kind={}", conversationId, ex.getClass().getSimpleName());
             }
+            release(waiting);
             waiting.onClosed().run();
         }
         return false;
+    }
+
+
+    /** 미루는 동안 붙잡은 자리를 놓는다. 이어 가기를 열었으면 그 이어 가기가 따로 붙잡고 있어 자리는 남는다. */
+    private void release(Deferred waiting) {
+        waiting.held().ifPresent(hold -> loginTurns.release(waiting.continuation().user().id(), hold));
     }
 
 
@@ -254,7 +269,7 @@ public class HandoffLoginContinuation implements HeldContinuations {
     }
 
 
-    private void run(LoginContinuationRequest continuation, TurnHandle handle, Admission admission, Optional<String> held) {
+    private void run(LoginContinuationRequest continuation, TurnHandle handle, Admission admission, Optional<BrowserTurnHold> held) {
         Long conversationId = continuation.conversationId();
         Long userId = continuation.user().id();
         boolean[] started = new boolean[1];
@@ -281,7 +296,7 @@ public class HandoffLoginContinuation implements HeldContinuations {
                 giveBack(continuation);
             }
             // 넘기기 전에 끝났으면 붙잡은 자리를 놓는다. 이미 넘겼으면 놓을 것이 없다
-            held.ifPresent(key -> loginTurns.release(userId, key));
+            held.ifPresent(hold -> loginTurns.release(userId, hold));
             turns.close(handle);
         }
     }

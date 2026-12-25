@@ -12,6 +12,10 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.mcp.browser.application.McpBrowserRetries;
+import com.bifos.assistant.mcp.browser.application.MoneyPressGate;
+import com.bifos.assistant.mcp.browser.application.MoneyActionJudge;
+import com.bifos.assistant.mcp.browser.application.dto.MoneyPress;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.BrowserPageActs;
 import com.bifos.assistant.browser.application.BrowserTabControl;
@@ -68,6 +72,7 @@ import org.junit.jupiter.api.Test;
  * 마지막 선택으로 승인받아 맡은 구매 탭을 비서가 purchase 를 붙이지 않고 조작할 때다. 비서가 읽은 화면은 구매용 읽기라 요소의 effect 와 delegatable 이 일반 읽기와 다르다.
  */
 class ChoiceOrderSheetActTest {
+    private static final MoneyPress MONEY = new MoneyPress(MoneyPress.Kind.NONE, false, "약관을 연다");
     private static final McpBrowserTabDefinitions RESOURCES = new McpBrowserTabDefinitions();
     private static final List<PageStep> AGREE = List.of(PageStep.click("e1"));
     private static final List<PageStep> PAY = List.of(PageStep.click("e3"));
@@ -113,7 +118,8 @@ class ChoiceOrderSheetActTest {
         var pages = new BrowserWorkPages();
         tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), sites, frames, acts, access, grant, logs, trail, ownedSites,
             guard, TestBrowserScopes.none(), new McpBrowserClicks(tabs, acts, ownedSites, guard, grant, sites, frames, trail, TestBrowserScopes.none(), RESOURCES, pages),
-            RESOURCES, new McpBrowserActPlan(RESOURCES), mock(BrowserSiteTerms.class), pages, new BrowserReadNotices());
+            RESOURCES, new McpBrowserActPlan(RESOURCES), mock(BrowserSiteTerms.class), pages, new BrowserReadNotices(),
+            new MoneyPressGate(new MoneyActionJudge(run -> Optional.empty()), grant, new McpBrowserRetries(), RESOURCES, sites));
         shows(true, "[필수] 결제 대행 서비스 약관 동의");
         tools.read(caller);
     }
@@ -160,14 +166,14 @@ class ChoiceOrderSheetActTest {
     @Test
     @DisplayName("승인받은 주문서의 필수 약관은 purchase 를 빼고 켜도 화면이 바뀌었다고 하지 않고 바로 켠다. 누르기 도구와 묶음 조작이 같다")
     void agreesWithoutPurchase() {
-        assertThat(tools.act(caller, AGREE, false).toString()).contains("\"done\":1");
-        assertThat(tools.act(caller, AGREE, false, false, false, null).toString()).contains("\"done\":1");
+        assertThat(tools.act(caller, AGREE, false, false, null, null, MONEY).toString()).contains("\"done\":1");
+        assertThat(tools.act(caller, AGREE, false, false, false, null, MONEY).toString()).contains("\"done\":1");
         assertThat(tools.click(caller, "e1").toString()).contains("\"done\":1");
-        assertThat(tools.purchase(caller, AGREE, false).toString()).as("purchase 를 붙인 조작").contains("\"done\":1");
+        assertThat(tools.purchase(caller, AGREE, false, MONEY).toString()).as("purchase 를 붙인 조작").contains("\"done\":1");
         pressed(4, AGREE);
 
         List<PageStep> both = List.of(PageStep.click("e1"), PageStep.click("e2"));
-        assertThat(tools.act(caller, both, false).toString()).contains("\"done\":1");
+        assertThat(tools.act(caller, both, false, false, null, null, MONEY).toString()).contains("\"done\":1");
         pressed(1, both);
         verify(acts, never()).act(any(), any(), any(), any(), anyBoolean(), any());
     }
@@ -176,11 +182,11 @@ class ChoiceOrderSheetActTest {
     @Test
     @DisplayName("승인받은 주문서의 결제 단추는 purchase 없이 누르지 않고, 화면이 바뀌었다는 답 대신 까닭과 제출하는 방법을 알린다. 약관과 묶어 보내도 하나도 누르지 않는다")
     void refusesPaymentButtonWithReason() {
-        for (String told : List.of(tools.act(caller, PAY, false).toString(), tools.act(caller, PAY, false, false, false, null).toString(), tools.click(caller, "e3").toString(),
-            tools.act(caller, List.of(PageStep.click("e1"), PageStep.click("e3")), false).toString())) {
+        for (String told : List.of(tools.act(caller, PAY, false, false, null, null, MONEY).toString(), tools.act(caller, PAY, false, false, false, null, MONEY).toString(), tools.click(caller, "e3").toString(),
+            tools.act(caller, List.of(PageStep.click("e1"), PageStep.click("e3")), false, false, null, null, MONEY).toString())) {
             assertThat(told).contains("purchase_required", "purchase=true", "submission").doesNotContain("page_changed");
         }
-        assertThat(tools.act(caller, PAY, false, false, true, null).toString()).contains("submission_required");
+        assertThat(tools.act(caller, PAY, false, false, true, null, MONEY).toString()).contains("submission_required");
         verify(acts, never()).assigned(any(), any(), any(), any(), any(), any(), any());
         verify(acts, never()).act(any(), any(), any(), any(), anyBoolean(), any());
         verify(acts, never()).click(any(), any(), any(), any(), anyBoolean());
@@ -192,7 +198,7 @@ class ChoiceOrderSheetActTest {
     void reportsRealChange() {
         shows(true, "[선택] 광고 수신 동의");
 
-        for (String told : List.of(tools.act(caller, AGREE, false).toString(), tools.click(caller, "e1").toString(), tools.purchase(caller, AGREE, false).toString())) {
+        for (String told : List.of(tools.act(caller, AGREE, false, false, null, null, MONEY).toString(), tools.click(caller, "e1").toString(), tools.purchase(caller, AGREE, false, MONEY).toString())) {
             assertThat(told).contains("page_changed");
         }
         verify(acts, never()).assigned(any(), any(), any(), any(), any(), any(), any());
@@ -207,7 +213,7 @@ class ChoiceOrderSheetActTest {
         tools.read(caller);
         List<PageStep> both = List.of(PageStep.click("e1"), PageStep.click("e2"));
 
-        assertThat(tools.act(caller, both, false).get("isError")).isEqualTo(false);
+        assertThat(tools.act(caller, both, false, false, null, null, MONEY).get("isError")).isEqualTo(false);
 
         verify(acts).act(any(), any(), any(), eq(both), eq(false), any());
     }
