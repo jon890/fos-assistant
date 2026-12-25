@@ -12,6 +12,7 @@ import {
 } from "./operations.ts";
 import { BlockedTab } from "./blocked-tab.ts";
 import type { BrowserConnection } from "./connection.ts";
+import { OpenedWindows, type Press } from "./opened-window.ts";
 import { type Cutting, Openings } from "./openings.ts";
 
 export class WindowOrder {
@@ -306,6 +307,19 @@ export class BrowserWindows {
       for (const info of await pages().catch(() => [])) close(info);
       return (await Promise.all(closing.values())).filter(Boolean).length;
     };
+  }
+
+  /** 그 창의 쓰기 누르기가 여는 창을 멈춘 채 받기 시작한다. 켜지 못하면 던진다. */
+  async watchOpened(
+    openerId: string,
+    press: () => Press | undefined,
+    signal: AbortSignal,
+  ): Promise<OpenedWindows> {
+    return OpenedWindows.watch(
+      await this.connection.whole(signal),
+      openerId,
+      press,
+    );
   }
 
   /**
