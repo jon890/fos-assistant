@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   safeSimpleAuthCardState,
+  simpleAuthApprovalLine,
   simpleAuthApprovalText,
-  simpleAuthDoneText,
+  simpleAuthDoneLine,
   simpleAuthErrorMessage,
+  simpleAuthExpiredText,
   simpleAuthFieldName,
 } from "../../src/lib/handoff-simple-auth.ts";
 
@@ -68,6 +70,28 @@ test("승인 기다림 문구는 화면의 앱 이름에 「앱」 을 한 번�
   );
 });
 
+test("요청이 갔는지 모르는 카드는 요청했거나 마쳤거나 승인을 못 받았다고 하지 않고 휴대폰을 먼저 보라고 한다", () => {
+  /** 갔는지 모르는데 승인만 하면 된다거나 마쳤다고 보이면 깨진다. 모르는 안내로 보고 응답을 버려도 깨진다. */
+  const state = safeSimpleAuthCardState({
+    ...FORM,
+    step: "APPROVAL",
+    app: "네이버",
+    notice: "unsure",
+  });
+  assert.ok(state);
+  const waiting = simpleAuthApprovalLine(state);
+  assert.match(waiting.title, /확인하지 못했어요/);
+  assert.match(waiting.sub, /휴대폰/);
+  const done = simpleAuthDoneLine({ ...state, step: "DONE" }, "정부24");
+  assert.doesNotMatch(done.title + done.sub, /마쳤어요/);
+  assert.match(done.sub, /비서가/);
+  assert.match(simpleAuthExpiredText(state), /휴대폰을 먼저 확인/);
+  assert.match(
+    simpleAuthExpiredText({ ...state, notice: "expired" }),
+    /승인을 받지 못했어요/,
+  );
+});
+
 test("칸 이름표가 비면 칸 종류의 이름을 쓰고, 끝난 안내와 오류 문구는 코드로 정한다", () => {
   /** 이름표 없는 칸이 빈 이름으로 그려지거나 저장 결과 안내가 틀리면 깨진다. */
   const state = safeSimpleAuthCardState(FORM);
@@ -75,11 +99,15 @@ test("칸 이름표가 비면 칸 종류의 이름을 쓰고, 끝난 안내와 �
   assert.equal(simpleAuthFieldName(state.fields[1]), "주민등록번호 뒷자리");
   assert.equal(simpleAuthFieldName(state.fields[0]), "이름");
   assert.match(
-    simpleAuthDoneText({ ...state, step: "DONE", notice: "saved" }),
+    simpleAuthDoneLine({ ...state, step: "DONE", notice: "saved" }, "정부24")
+      .sub,
     /저장했어요/,
   );
   assert.match(
-    simpleAuthDoneText({ ...state, step: "DONE", notice: "save_unavailable" }),
+    simpleAuthDoneLine(
+      { ...state, step: "DONE", notice: "save_unavailable" },
+      "정부24",
+    ).sub,
     /저장할 수 없어요/,
   );
   assert.equal(
