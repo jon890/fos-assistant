@@ -2,6 +2,8 @@ package com.bifos.assistant.chat;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.chat.attachment.domain.type.ObservationClaimKind;
+import com.bifos.assistant.chat.attachment.domain.type.ObservationConfidence;
 import com.bifos.assistant.chat.attachment.application.MediaObservationPages;
 import com.bifos.assistant.chat.attachment.application.dto.MediaObservationInput;
 import com.bifos.assistant.chat.attachment.application.dto.MediaObservationView;
@@ -27,7 +29,7 @@ class MediaObservationPagesTest extends ObservationFixture {
             expected.add(attachment.id().toString());
             var claims = new ArrayList<MediaObservationInput.Claim>();
             for (int count = 0; count < index % 3 + 5; count++) {
-                claims.add(new MediaObservationInput.Claim("OCR", "😀\\\"".repeat(120), "UNCERTAIN", List.of("합성 근거")));
+                claims.add(new MediaObservationInput.Claim(ObservationClaimKind.OCR, "😀\\\"".repeat(120), ObservationConfidence.UNCERTAIN, List.of("합성 근거")));
             }
             var body = new MediaObservationInput(
                 input().status(), "한글 😀", claims, List.of(), input().coverage(), input().evidence(), null);

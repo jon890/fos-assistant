@@ -19,7 +19,8 @@ test("서버 액션 헤더 값이 x 인 POST 는 웹 서버가 400 으로 바로
 test("로그인 버튼의 서버 액션은 proxy 를 지나 Google 로그인으로 보낸다", async ({
   page,
 }) => {
-  // 실제 Google 에 닿지 않게 로그인 화면 이동을 대역 응답으로 받는다.
+  // 실제 Google 에 닿지 않게 로그인 화면 이동을 대역 응답으로 받는다. 웹 서버가 이 주소를 알아내려고 Google 에 보내는
+  // 요청은 브라우저를 지나지 않아 여기서 가로챌 수 없다. 그 응답은 google-discovery.ts 가 대신한다.
   let googleUrl = "";
   await page.route("https://accounts.google.com/**", async (route) => {
     googleUrl = route.request().url();

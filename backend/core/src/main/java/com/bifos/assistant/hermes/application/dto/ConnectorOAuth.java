@@ -1,10 +1,12 @@
 package com.bifos.assistant.hermes.application.dto;
 
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
+import lombok.RequiredArgsConstructor;
 
 /** 대시보드 OAuth 경로가 주고받는 값이다. 새로 받은 access token 외에 서비스 토큰은 오지 않는다. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
@@ -20,13 +22,25 @@ public final class ConnectorOAuth {
         }
     }
 
+    /** 대시보드가 {@code outcome} 으로 주는 결과다. */
+    @RequiredArgsConstructor
     public enum Outcome {
-        OK,
-        GRANT_REVOKED,
-        APP_REJECTED,
-        SCOPE_DENIED,
-        UNAVAILABLE,
-        MISSING
+        OK("ok"),
+        GRANT_REVOKED("grant_revoked"),
+        APP_REJECTED("app_rejected"),
+        SCOPE_DENIED("scope_denied"),
+        /** 답을 받지 못했거나 읽을 수 없는 답이다. 모르는 글자도 이것으로 읽는다. */
+        UNAVAILABLE("unavailable"),
+        MISSING("missing");
+
+
+        private final String word;
+
+
+        /** 모르는 글자와 null 은 {@link #UNAVAILABLE} 이다. */
+        public static Outcome fromWord(String word) {
+            return Arrays.stream(values()).filter(value -> value.word.equals(word)).findFirst().orElse(UNAVAILABLE);
+        }
     }
 
     public record Authorization(

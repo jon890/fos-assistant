@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.contentdraft.domain;
 
+import com.bifos.assistant.chat.contentdraft.domain.type.ContentDraftBlockType;
 import java.util.Comparator;
 
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -81,14 +82,15 @@ public final class ContentDraftSnapshotHash {
 
     private static ArrayNode blockTuple(JsonNode block, int position, Map<String, JsonNode> byId,
         ArrayNode manifest, ObjectNode notes, List<String> lines) {
-        String type = block.path("type").stringValue();
-        var tuple = JSON.createArrayNode().add(type);
+        var type = ContentDraftBlockType.of(block.path("type").stringValue())
+            .orElseThrow(() -> unavailable("local-compile:block-type"));
+        var tuple = JSON.createArrayNode().add(type.key());
         switch (type) {
-            case "paragraph" -> {
+            case PARAGRAPH -> {
                 tuple.add(block.get("text"));
                 lines.add(block.path("text").stringValue());
             }
-            case "image" -> {
+            case IMAGE -> {
                 var asset = byId.get(block.path("assetId").stringValue());
                 if (asset == null || manifest.size() == 50) {
                     throw unavailable("local-compile:image");
@@ -110,15 +112,14 @@ public final class ContentDraftSnapshotHash {
                     notes.set(Integer.toString(number), asset.get("observationNote"));
                 }
             }
-            case "sticker" -> {
+            case STICKER -> {
                 tuple.add(block.get("code"));
                 lines.add("[스티커: " + block.path("code").stringValue() + "]");
             }
-            case "map" -> {
+            case MAP -> {
                 tuple.add(block.get("name")).add(block.get("address"));
                 lines.add("[지도: " + block.path("name").stringValue() + " | " + block.path("address").stringValue() + "]");
             }
-            default -> throw unavailable("local-compile:block-type");
         }
         return tuple;
     }

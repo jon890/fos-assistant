@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.chat.attachment.domain.type.ObservationCoverageMode;
 import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
 import com.bifos.assistant.testsupport.McpInvalidParams;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -484,7 +485,7 @@ class McpMediaObservationToolTest {
             "사용자 정정",
             List.of(),
             List.of(),
-            new MediaObservationInput.Coverage("ORIGINAL", null, null),
+            new MediaObservationInput.Coverage(ObservationCoverageMode.ORIGINAL, null, null),
             new MediaObservationInput.Evidence(source.kind(), "USER_CORRECTION"),
             null);
         service.record(current(), conversation.id(), photo.id(), 0, UUID.randomUUID(), input, source);
@@ -567,7 +568,7 @@ class McpMediaObservationToolTest {
                 "합성 관찰",
                 List.of(),
                 List.of(),
-                new MediaObservationInput.Coverage("ORIGINAL", null, null),
+                new MediaObservationInput.Coverage(ObservationCoverageMode.ORIGINAL, null, null),
                 new MediaObservationInput.Evidence(
                     kind, userSource ? "USER_CORRECTION" : origin.id().toString()),
                 null);

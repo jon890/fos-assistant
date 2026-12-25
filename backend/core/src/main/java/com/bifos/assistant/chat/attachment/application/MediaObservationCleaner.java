@@ -2,6 +2,7 @@ package com.bifos.assistant.chat.attachment.application;
 
 import com.bifos.assistant.chat.attachment.application.dto.ChatContentMutationTarget;
 import com.bifos.assistant.chat.attachment.infra.MediaObservationRepository;
+import com.bifos.assistant.chat.attachment.infra.ObservationCleanupRow;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -47,16 +48,16 @@ public class MediaObservationCleaner {
 
     public int cleanExpired(Instant now) {
         int deleted = 0;
-        for (Object[] candidate : observations.findCleanupCandidates(now)) {
-            Long conversationId = (Long)candidate[0];
-            Long attachmentId = (Long)candidate[1];
+        for (ObservationCleanupRow candidate : observations.findCleanupCandidates(now)) {
+            Long conversationId = candidate.conversationId();
+            Long attachmentId = candidate.attachmentId();
             try {
                 deleted += mutations.run(
-                    (Long)candidate[2],
+                    candidate.userId(),
                     new ChatContentMutationTarget(conversationId, List.of(attachmentId)),
                     () -> {
                         boolean stillBlocked = observations.findCleanupCandidates(now).stream()
-                            .anyMatch(row -> conversationId.equals(row[0]) && attachmentId.equals(row[1]));
+                            .anyMatch(row -> conversationId.equals(row.conversationId()) && attachmentId.equals(row.attachmentId()));
                         return stillBlocked ? observations.deleteForAttachment(conversationId, attachmentId) : 0;
                     });
             } catch (RuntimeException ex) {
