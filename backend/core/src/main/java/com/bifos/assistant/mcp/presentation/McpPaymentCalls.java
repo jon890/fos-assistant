@@ -50,7 +50,7 @@ public class McpPaymentCalls {
         "두 내역의 읽기 표시가 빠졌거나 readable 과 어긋난다. 보고를 받지 않았다.",
         "지시가 ordersReadable 과 paymentsReadable 을 적어 달라고 하지 않았으면(주문 내역만 확인하라는 지시) 둘을 빼고 lookupId, readable, orders 로 다시 부른다. readable 은 지시한 내역을 읽었으면 true 다. "
             + "적어 달라고 했으면 실제로 읽은 대로 둘 다 넣고, readable 은 둘 다 읽었을 때만 true 로 둔다.");
-    private static final String TIME_NEXT = "화면에 보이는 시각을 2026-12-26T04:23 모양으로 orderedAt 에 넣는다. 시간대는 화면에 보일 때만 뒤에 붙인다. "
+    private static final String TIME_NEXT = "화면에 보이는 시각을 2026-12-26T04:23 모양으로 orderedAt 에 넣는다. 한국 시각이 아닌 것을 알면 그 시간대를 뒤에 붙인다. 어느 나라 시각인지 모르면 orderedAt 과 orderedOn 을 모두 뺀다. "
         + "날짜만 보이면 orderedAt 을 빼고 orderedOn 에 2026-12-26 모양으로 넣는다. 보이지 않는 시각을 지어내지 않고 나머지 칸은 그대로 다시 보고한다.";
     /** 날짜와 시각 사이의 빈칸이다. 화면은 대개 T 대신 빈칸으로 적는다. */
     private static final Pattern DATE_GAP = Pattern.compile("^(\\d{4}-\\d{2}-\\d{2})\\s+(?=\\d)");

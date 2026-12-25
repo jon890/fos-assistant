@@ -1,6 +1,7 @@
 package com.bifos.assistant.mcp.presentation;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
@@ -11,6 +12,10 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.chat.conversation.domain.RunSession;
+import com.bifos.assistant.connector.payment.domain.ChoicePayment;
+import com.bifos.assistant.connector.payment.domain.PaymentFlow;
+import com.bifos.assistant.connector.payment.domain.PaymentOrderMatch;
+import com.bifos.assistant.connector.payment.domain.PaymentOrderReport;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
@@ -19,6 +24,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Map;
 import java.util.List;
 import java.util.UUID;
@@ -62,8 +68,47 @@ class McpPaymentCallsTest {
         orders.addObject().put("source", "ORDERS").put(field, seen);
 
         assertThat(new McpPaymentCalls(tools, SEOUL).report(null, json.valueToTree(1), request).toString())
-            .contains("order_time_malformed", "2번째 줄", told, "날짜만 보이면 orderedAt 을 빼고 orderedOn 에").doesNotContain("어제 오후", "12월 26일");
+            .contains("order_time_malformed", "2번째 줄", told, "날짜만 보이면 orderedAt 을 빼고 orderedOn 에", "한국 시각이 아닌 것을 알면", "모르면 orderedAt 과 orderedOn 을 모두 뺀다").doesNotContain("어제 오후", "12월 26일");
         verifyNoInteractions(tools);
+    }
+
+
+    @Test
+    @DisplayName("UTC 로 보이는 내역에 시간대를 붙이면 이번 결제로 읽고, 시각과 날짜를 모두 빼면 판정 모델이 없다고 해도 없음으로 받지 않는다")
+    void readsForeignOrderAsThisPayment() {
+        Instant sent = Instant.parse("2026-12-26T04:23:00Z");
+        PaymentFlow flow = PaymentFlow.submitting(new PaymentFlow.Scope(null, 7L), new ChoicePayment.Attempt(UUID.randomUUID(), UUID.randomUUID(), 1, sent,
+            "컵", "가게", List.of(), 1, 0, "카드", "집", 18900, 18900));
+
+        PaymentOrderReport zoned = reported("2026-12-26 04:23Z");
+        assertThat(zoned.orders().getFirst().orderedAt()).isEqualTo(sent);
+        assertThat(PaymentOrderMatch.accepted(flow, List.of(), zoned, PaymentOrderMatch.Result.PAYMENT_FOUND, 1, 1, sent.plusSeconds(120)))
+            .isEqualTo(PaymentOrderMatch.Result.PAYMENT_FOUND);
+        for (PaymentOrderReport report : List.of(zoned, reported(null))) {
+            assertThat(PaymentOrderMatch.accepted(flow, List.of(), new PaymentOrderReport(true, report.orders(), true, true), PaymentOrderMatch.Result.NONE,
+                null, null, sent.plusSeconds(120))).isEqualTo(PaymentOrderMatch.Result.AMBIGUOUS);
+        }
+    }
+
+
+    /** 결제 내역만 읽은 보고를 도구 인자에서 판정이 받는 모양으로 바꾼다. */
+    private static PaymentOrderReport reported(String seen) {
+        var tools = mock(McpPaymentTools.class);
+        var json = JsonMapper.builder().build();
+        var request = json.createObjectNode().put("readable", true);
+        var line = request.putArray("orders").addObject().put("source", "PAYMENTS").put("amountKrw", 18900).put("status", "CONFIRMED").put("amountKind", "CHARGE");
+        if (seen != null) {
+            line.put("orderedAt", seen);
+        }
+        var lines = new ArrayList<PaymentHandoffs.Line>();
+        when(tools.report(isNull(), isNull(), eq(true), any())).thenAnswer(call -> {
+            lines.addAll(call.getArgument(3));
+            return Map.of();
+        });
+        new McpPaymentCalls(tools, SEOUL).report(null, json.valueToTree(1), request);
+        var read = lines.getFirst();
+        return new PaymentOrderReport(false, List.of(new PaymentOrderReport.Line("컵", read.amountKrw(), 1, read.orderedAt(), read.orderedOn(),
+            PaymentOrderReport.Source.PAYMENTS, read.status(), null, null, read.amountKind())), false, true);
     }
 
 
