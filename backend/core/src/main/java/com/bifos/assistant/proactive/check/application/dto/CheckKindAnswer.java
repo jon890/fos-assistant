@@ -17,7 +17,6 @@ import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
 public record CheckKindAnswer(CheckAnswer answer, CheckOutcome outcome, CheckInvalidReason invalidReason, CheckReport report,
     CheckResultMaterial material, EventBatch event) {
 
-
     /** 답과 결과만 있고 보고와 결과 메시지는 남기지 않는다. */
     public static CheckKindAnswer of(CheckAnswer answer, CheckOutcome outcome) {
         return new CheckKindAnswer(answer, outcome, null, null, null, null);

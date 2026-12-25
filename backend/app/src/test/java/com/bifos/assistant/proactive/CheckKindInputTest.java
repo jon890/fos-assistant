@@ -148,8 +148,8 @@ class CheckKindInputTest extends ProactiveTestSupport {
             List.of(new BriefingContext.Guide("메모", List.of("helper-a"), "새 메모만 읽는다")),
             List.of("일정"),
             List.of(new BriefingContext.Stop("r1", "장보기 주문", "장보기 사이트 로그인", BASE.minus(Duration.ofHours(18)), true, List.of("ask:1"), "ask:1", 1L, "answer:7")))
-            .withUserGuides("짧게 세 줄로", List.of(new BriefingContext.UserGuide("메모", "업무 메모만")))
-            .withWeb(List.of(new BriefingContext.Web("w1", "달력", "https://calendar.example.test", "example.test", "오늘 일정")), List.of(), null);
+                .withUserGuides("짧게 세 줄로", List.of(new BriefingContext.UserGuide("메모", "업무 메모만")))
+                .withWeb(List.of(new BriefingContext.Web("w1", "달력", "https://calendar.example.test", "example.test", "오늘 일정")), List.of(), null);
     }
 
 

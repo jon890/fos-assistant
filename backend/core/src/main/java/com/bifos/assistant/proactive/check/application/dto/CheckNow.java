@@ -13,7 +13,6 @@ import java.util.Locale;
  */
 public record CheckNow(Instant instant, ZoneId zone, String zoneName) {
 
-
     public ZonedDateTime localTime() {
         return instant.atZone(zone);
     }
