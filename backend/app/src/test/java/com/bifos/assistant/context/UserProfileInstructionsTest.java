@@ -39,7 +39,7 @@ class UserProfileInstructionsTest {
         assertThat(section).contains("# 이 사람의 프로필")
             .contains("- 부를 이름: 지수")
             .contains("- 말투: 없음. 존댓말로 쓴다")
-            .contains("- 사는 곳: 서울 마포구, 시간대 America/New_York (참고만 한다. 예약 작업 시각은 한국 시간이다)")
+            .contains("- 사는 곳: 서울 마포구, 시간대 America/New_York (참고만. 예약 작업 시각은 한국 시간)")
             .contains("- 직업과 회사: 없음")
             .contains("- 생일과 기념일: 생일, 결혼기념일 (날짜는 user_profile_read 로 읽는다)")
             .doesNotContain("5월").doesNotContain("20일").doesNotContain("3월");

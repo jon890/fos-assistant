@@ -37,7 +37,7 @@ public class UserProfileInstructions {
     static final String HEADER = """
             # 이 사람의 프로필
 
-            이 사람이 직접 정한 값이다. 대화 답, 브리핑, 알림 글에서 이 이름으로 부르고 이 말투로 쓴다. 빈 칸은 지어내지 않는다.""";
+            이 사람이 정한 값이다. 대화·브리핑·알림 글에서 이 이름으로 부르고 이 말투로 쓴다. 빈 칸은 지어내지 않는다.""";
     /** 비서가 프로필 칸을 기억으로 남기지 않게 하는 줄이다. 기억을 남기는 실행만 받는다(기억 저장 기준의 변경). */
     static final String STORE_RULE = "프로필은 memory_remember 와 knowledge_write 로 남기지 않고 user_profile_update 로 쓴다. 가족 생일·보고 싶은 회사·옛 경력은 기억이다.";
     /** 대화에서 바꾸는 안내다. 대화 범위만 받는다. */
@@ -49,8 +49,8 @@ public class UserProfileInstructions {
      * 모델이 고른다. 글과 질문 카드로 프로필 칸을 물을 때는 한 답에 하나이고, 계획 조건은 여러 개다
      * (스펙 REQ11, DECISION37, DECISION38). 구역 1,000자 안에 두려고 짧게 적는다.
      */
-    static final String ASK_RULE = "답에 필요한데 모르는 사용자 정보면 묻는다. 답 글, 질문 카드, 계획의 questions 중 고른다. "
-        + "칸은 프로필 도구에 asked 로 적고 한 번만. "
+    static final String ASK_RULE = "답에 필요한데 모르는 사용자 정보면 묻는다. 답 글·질문 카드·계획의 questions 중 고른다. "
+        + "칸은 user_profile_update 에 asked 로 적고 한 번만. "
         + "글과 질문 카드는 한 답에 하나, 계획 조건은 여러 개다.";
 
     private final Function<Long, Optional<UserProfileSnapshot>> profiles;
@@ -130,7 +130,7 @@ public class UserProfileInstructions {
             parts.add(place.region());
         }
         if (place.timezone() != null) {
-            parts.add("시간대 " + place.timezone() + " (참고만 한다. 예약 작업 시각은 한국 시간이다)");
+            parts.add("시간대 " + place.timezone() + " (참고만. 예약 작업 시각은 한국 시간)");
         }
         return String.join(", ", parts);
     }
