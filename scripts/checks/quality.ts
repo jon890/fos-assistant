@@ -3,12 +3,12 @@
 // backend 와 web 의 품질 검사를 한 번에 돌리거나 자동으로 고칠 수 있는 것을 고친다.
 //
 //   node scripts/checks/quality.ts check  파일을 바꾸지 않고 검사한다. backend 와 web 을 모두 돌린 뒤 하나라도 실패하면 1 로 끝난다.
-//   node scripts/checks/quality.ts fix    사람이 판단하지 않아도 되는 것만 고친 뒤 check 를 돌린다. 새 위반을 기준 파일에 더하지 않는다.
+//   node scripts/checks/quality.ts fix    사람이 판단하지 않아도 되는 것만 고친 뒤 check 를 돌린다. 새 위반을 ArchUnit 기준 파일에 더하지 않는다.
 //   ArchUnit 구조 규칙은 backend 의 test 가 돌리므로 check 에 들지 않는다. fix 만 archTest 로 기준을 줄인다.
 //   타입 없는 코드의 기준은 fix 도 낮추지 않는다. 정리가 끝난 뒤 check-untyped-code.ts fix 로 한 번에 낮춘다.
 //
 // 규칙은 backend 는 ArchitectureRules.java 와 backend/config/checkstyle/, check-untyped-code.ts 가, JavaScript 와 TypeScript 는 저장소 root 의 oxlint.config.ts 가 갖는다.
-// 기준 파일을 다루는 방법은 backend/docs/code-architecture.md 와 docs/code-rules/rule-45.md 에 있다.
+// ArchUnit 과 타입 없는 코드의 기준 파일을 다루는 방법은 backend/docs/code-architecture.md 에, lint 와 Checkstyle 의 위반과 예외는 docs/code-rules/rule-45.md 에 있다.
 import { spawnSync } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -130,19 +130,13 @@ function runFix(): number {
     "--rerun",
     "-Parchunit.freeze.store.default.allowStoreUpdate=true",
   ]);
-  const lintFix = run("pnpm", [
-    "--dir",
-    WEB,
-    "lint",
-    "--fix",
-    "--prune-suppressions",
-  ]);
+  const lintFix = run("pnpm", ["--dir", WEB, "lint", "--fix"]);
   const format = run("pnpm", ["format:write"], WEB);
 
   console.log("");
   describe("OpenRewrite (rewriteChanged)", rewrite);
   describe("Spotless 와 ArchUnit 기준 줄이기", spotless);
-  describe("oxlint --fix --prune-suppressions", lintFix);
+  describe("oxlint --fix", lintFix);
   describe("oxfmt (format:write)", format);
   console.log("");
   console.log("남은 위반을 확인하려고 check 를 돌린다.");
