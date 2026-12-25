@@ -26,75 +26,6 @@ async function groupCatalog(page: Page): Promise<Catalog> {
   return (await response.json()) as Catalog;
 }
 
-test("관리자가 모델을 숨기면 고를 수 있는 목록에서 빠지고 새로 고쳐도 숨김이 남는다", async ({
-  page,
-}) => {
-  await clearHidden(page);
-  try {
-    await page.goto("/admin/models");
-    const section = page.getByRole("region", { name: "모델 숨김" });
-    const save = section.getByRole("button", { name: "숨김 저장" });
-    await expect(save).toBeDisabled();
-    await section
-      .getByRole("checkbox", { name: `${HIDDEN_MODEL} 숨기기` })
-      .check();
-    await save.click();
-    await expect(section.getByRole("status")).toHaveText(
-      "숨김 설정을 저장했어요.",
-    );
-
-    const { catalog } = await groupCatalog(page);
-    expect(catalog?.providers[0]?.models).not.toContain(HIDDEN_MODEL);
-    expect(catalog?.providers[0]?.models).toContain(KEPT_MODEL);
-
-    await page.reload();
-    await expect(
-      section.getByRole("checkbox", { name: `${HIDDEN_MODEL} 숨기기` }),
-    ).toBeChecked();
-    // 숨긴 모델도 후보에 남아 풀 수 있다
-    await expect(
-      section.getByRole("checkbox", { name: `${KEPT_MODEL} 숨기기` }),
-    ).not.toBeChecked();
-  } finally {
-    await clearHidden(page);
-  }
-});
-
-test("후보를 읽지 못해도 관리자가 저장된 숨김을 풀 수 있다", async ({
-  page,
-}) => {
-  await clearHidden(page);
-  const saved = await page.request.put("/api/admin/model-hidden", {
-    data: { entries: [{ provider: "openai-codex", model: HIDDEN_MODEL }] },
-  });
-  expect(saved.ok()).toBeTruthy();
-  try {
-    await page.route(
-      (url) => url.pathname === "/api/admin/model-hidden/candidates",
-      (route) => route.fulfill({ json: { catalog: null } }),
-    );
-    await page.goto("/admin/models");
-    const section = page.getByRole("region", { name: "모델 숨김" });
-    await expect(
-      section.getByTestId("model-hidden-catalog-missing"),
-    ).toBeVisible();
-    await section
-      .getByRole("checkbox", { name: `ChatGPT 구독 ${HIDDEN_MODEL} 숨기기` })
-      // 체크를 풀면 그 줄이 사라진다. uncheck 는 사라진 요소의 상태를 확인하려다 멈추므로 누르기만 한다.
-      .click();
-    await section.getByRole("button", { name: "숨김 저장" }).click();
-    await expect(section.getByRole("status")).toHaveText(
-      "숨김 설정을 저장했어요.",
-    );
-    const hidden = await page.request.get("/api/admin/model-hidden");
-    expect(((await hidden.json()) as { entries: unknown[] }).entries).toEqual(
-      [],
-    );
-  } finally {
-    await clearHidden(page);
-  }
-});
-
 type Candidates = {
   catalog: {
     providers: {
@@ -135,81 +66,154 @@ async function stubRefreshedCandidates(
   );
 }
 
-test("목록을 다시 읽으면 숨길 후보에 새 모델이 생기고 저장 전에 고친 체크가 남는다", async ({
+test("관리자는 모델을 숨기고 풀며 후보를 다시 읽거나 못 읽어도 저장된 숨김이 남는다", async ({
   page,
 }) => {
-  await clearHidden(page);
-  await stubRefreshedCandidates(page, (first) => ({
-    catalog: {
-      ...first.catalog,
-      providers: first.catalog.providers.map((row) =>
-        row.provider === "openai-codex"
-          ? { ...row, models: [...row.models, "brand-new"] }
-          : row,
-      ),
-    },
-  }));
-  await page.goto("/admin/models");
-  const section = page.getByRole("region", { name: "모델 숨김" });
-  const kept = section.getByRole("checkbox", { name: `${KEPT_MODEL} 숨기기` });
-  await kept.check();
-  await expect(
-    section.getByRole("checkbox", { name: "brand-new 숨기기" }),
-  ).toHaveCount(0);
+  await test.step("관리자가 모델을 숨기면 고를 수 있는 목록에서 빠지고 새로 고쳐도 숨김이 남는다", async () => {
+    await clearHidden(page);
+    try {
+      await page.goto("/admin/models");
+      const section = page.getByRole("region", { name: "모델 숨김" });
+      const save = section.getByRole("button", { name: "숨김 저장" });
+      await expect(save).toBeDisabled();
+      await section
+        .getByRole("checkbox", { name: `${HIDDEN_MODEL} 숨기기` })
+        .check();
+      await save.click();
+      await expect(section.getByRole("status")).toHaveText(
+        "숨김 설정을 저장했어요.",
+      );
 
-  await page.getByTestId("model-catalog-refresh").click();
+      const { catalog } = await groupCatalog(page);
+      expect(catalog?.providers[0]?.models).not.toContain(HIDDEN_MODEL);
+      expect(catalog?.providers[0]?.models).toContain(KEPT_MODEL);
 
-  await expect(
-    section.getByRole("checkbox", { name: "brand-new 숨기기" }),
-  ).toHaveCount(1);
-  await expect(kept).toBeChecked();
-});
+      await page.reload();
+      await expect(
+        section.getByRole("checkbox", { name: `${HIDDEN_MODEL} 숨기기` }),
+      ).toBeChecked();
+      // 숨긴 모델도 후보에 남아 풀 수 있다
+      await expect(
+        section.getByRole("checkbox", { name: `${KEPT_MODEL} 숨기기` }),
+      ).not.toBeChecked();
+    } finally {
+      await clearHidden(page);
+    }
+  });
 
-test("다시 읽은 뒤 후보를 불러오지 못하면 보이던 후보를 그대로 두고 알린다", async ({
-  page,
-}) => {
-  await clearHidden(page);
-  await stubRefreshedCandidates(page, () => null);
-  await page.goto("/admin/models");
-  const section = page.getByRole("region", { name: "모델 숨김" });
-  const kept = section.getByRole("checkbox", { name: `${KEPT_MODEL} 숨기기` });
-  await expect(kept).toHaveCount(1);
+  await test.step("후보를 읽지 못해도 관리자가 저장된 숨김을 풀 수 있다", async () => {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await clearHidden(page);
+    const saved = await page.request.put("/api/admin/model-hidden", {
+      data: { entries: [{ provider: "openai-codex", model: HIDDEN_MODEL }] },
+    });
+    expect(saved.ok()).toBeTruthy();
+    try {
+      await page.route(
+        (url) => url.pathname === "/api/admin/model-hidden/candidates",
+        (route) => route.fulfill({ json: { catalog: null } }),
+      );
+      await page.goto("/admin/models");
+      const section = page.getByRole("region", { name: "모델 숨김" });
+      await expect(
+        section.getByTestId("model-hidden-catalog-missing"),
+      ).toBeVisible();
+      await section
+        .getByRole("checkbox", { name: `ChatGPT 구독 ${HIDDEN_MODEL} 숨기기` })
+        // 체크를 풀면 그 줄이 사라진다. uncheck 는 사라진 요소의 상태를 확인하려다 멈추므로 누르기만 한다.
+        .click();
+      await section.getByRole("button", { name: "숨김 저장" }).click();
+      await expect(section.getByRole("status")).toHaveText(
+        "숨김 설정을 저장했어요.",
+      );
+      const hidden = await page.request.get("/api/admin/model-hidden");
+      expect(((await hidden.json()) as { entries: unknown[] }).entries).toEqual(
+        [],
+      );
+    } finally {
+      await clearHidden(page);
+    }
+  });
 
-  await page.getByTestId("model-catalog-refresh").click();
+  await test.step("목록을 다시 읽으면 숨길 후보에 새 모델이 생기고 저장 전에 고친 체크가 남는다", async () => {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await clearHidden(page);
+    await stubRefreshedCandidates(page, (first) => ({
+      catalog: {
+        ...first.catalog,
+        providers: first.catalog.providers.map((row) =>
+          row.provider === "openai-codex"
+            ? { ...row, models: [...row.models, "brand-new"] }
+            : row,
+        ),
+      },
+    }));
+    await page.goto("/admin/models");
+    const section = page.getByRole("region", { name: "모델 숨김" });
+    const kept = section.getByRole("checkbox", {
+      name: `${KEPT_MODEL} 숨기기`,
+    });
+    await kept.check();
+    await expect(
+      section.getByRole("checkbox", { name: "brand-new 숨기기" }),
+    ).toHaveCount(0);
 
-  await expect(page.getByTestId("model-catalog-refresh-notice")).toContainText(
-    "다시 읽은 목록을 불러오지 못했어요. 보이던 목록을 그대로 둬요.",
-  );
-  await expect(kept).toHaveCount(1);
-  await expect(section.getByTestId("model-hidden-catalog-missing")).toHaveCount(
-    0,
-  );
-});
+    await page.getByTestId("model-catalog-refresh").click();
 
-test("후보에 없는 숨김 항목은 따로 보이고 저장해도 지워지지 않는다", async ({
-  page,
-}) => {
-  await page.route(
-    (url) => url.pathname === "/api/admin/model-hidden",
-    (route) => {
-      if (route.request().method() !== "GET") return route.fallback();
-      return route.fulfill({
-        json: {
-          entries: [{ provider: "openai-codex", model: "retired-model" }],
-        },
-      });
-    },
-  );
-  await page.goto("/admin/models");
-  const section = page.getByRole("region", { name: "모델 숨김" });
-  await expect(
-    section.getByRole("group", { name: "후보에 없는 숨김" }),
-  ).toBeVisible();
-  await expect(
-    section.getByRole("checkbox", {
-      name: "ChatGPT 구독 retired-model 숨기기",
-    }),
-  ).toBeChecked();
+    await expect(
+      section.getByRole("checkbox", { name: "brand-new 숨기기" }),
+    ).toHaveCount(1);
+    await expect(kept).toBeChecked();
+  });
+
+  await test.step("다시 읽은 뒤 후보를 불러오지 못하면 보이던 후보를 그대로 두고 알린다", async () => {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await clearHidden(page);
+    await stubRefreshedCandidates(page, () => null);
+    await page.goto("/admin/models");
+    const section = page.getByRole("region", { name: "모델 숨김" });
+    const kept = section.getByRole("checkbox", {
+      name: `${KEPT_MODEL} 숨기기`,
+    });
+    await expect(kept).toHaveCount(1);
+
+    await page.getByTestId("model-catalog-refresh").click();
+
+    await expect(
+      page.getByTestId("model-catalog-refresh-notice"),
+    ).toContainText(
+      "다시 읽은 목록을 불러오지 못했어요. 보이던 목록을 그대로 둬요.",
+    );
+    await expect(kept).toHaveCount(1);
+    await expect(
+      section.getByTestId("model-hidden-catalog-missing"),
+    ).toHaveCount(0);
+  });
+
+  await test.step("후보에 없는 숨김 항목은 따로 보이고 저장해도 지워지지 않는다", async () => {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await page.route(
+      (url) => url.pathname === "/api/admin/model-hidden",
+      (route) => {
+        if (route.request().method() !== "GET") return route.fallback();
+        return route.fulfill({
+          json: {
+            entries: [{ provider: "openai-codex", model: "retired-model" }],
+          },
+        });
+      },
+    );
+    await page.goto("/admin/models");
+    const section = page.getByRole("region", { name: "모델 숨김" });
+    await expect(
+      section.getByRole("group", { name: "후보에 없는 숨김" }),
+    ).toBeVisible();
+    await expect(
+      section.getByRole("checkbox", {
+        name: "ChatGPT 구독 retired-model 숨기기",
+      }),
+    ).toBeChecked();
+  });
 });
 
 test("관리자가 아닌 사용자는 숨김과 숨길 후보를 읽거나 바꾸지 못한다 @both", async ({

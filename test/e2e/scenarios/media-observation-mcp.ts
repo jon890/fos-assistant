@@ -37,6 +37,9 @@ import {
 import { checkPipelineEvidence } from "./media-pipeline-draft.ts";
 import { NEW_PERSON } from "./people.ts";
 
+/** Control Plane 이 한 요청에 넣는 이미지 수의 상한이다. */
+const MAX_RUN_IMAGES = 10;
+
 export const MEDIA_OBSERVATION_PROFILE = "media-observation-mcp";
 const AGENT = "media-observation-mcp";
 const LIST = "list_media_observations";
@@ -213,8 +216,8 @@ export const mediaObservationMcpScenario: Scenario = {
       const firstRunId = context.hermes.heldRun()?.runId;
       if (session === undefined) fail("관찰 실행 session이 없다");
       expect(
-        context.hermes.lastSubmittedImages().length === ids.length,
-        "기존 native 이미지 입력이 사라졌다",
+        context.hermes.lastSubmittedImages().length === MAX_RUN_IMAGES,
+        "앞 열 장만 이미지로 넣어야 한다",
       );
       const listAll = async (activeSession: string): Promise<Observation[]> => {
         const items: Observation[] = [];
@@ -254,11 +257,16 @@ export const mediaObservationMcpScenario: Scenario = {
         return items;
       };
       const listed = await listAll(session);
+      // 한 요청에는 앞 열 장만 이미지로 들어간다. 나머지는 비서가 원본 조회 도구로 연다
+      const direct = expected.slice(0, MAX_RUN_IMAGES);
+      const directListed = listed.filter((item) =>
+        direct.some((one) => one.assetId === item.assetId),
+      );
       const received = inspectSubmittedMediaBatch(
         context.hermes.lastSubmittedImages(),
-        expected.map((item) => item.orientation),
+        direct.map((item) => item.orientation),
       );
-      const mapping = validateMediaMapping(expected, listed, received);
+      const mapping = validateMediaMapping(direct, directListed, received);
       const swapped = [...received];
       [swapped[0], swapped[1]] = [
         { ...received[1], label: received[0].label },
@@ -266,7 +274,7 @@ export const mediaObservationMcpScenario: Scenario = {
       ];
       let crosslinked = false;
       try {
-        validateMediaMapping(expected, listed, swapped);
+        validateMediaMapping(direct, directListed, swapped);
       } catch (error) {
         crosslinked =
           error instanceof Error && error.message === "MARKER_MISMATCH";
@@ -298,8 +306,8 @@ export const mediaObservationMcpScenario: Scenario = {
           },
           contextFor(token, RECORD, session),
         );
-      for (const row of mapping.rows) {
-        const summary = `합성 픽셀 ID ${row.recoveredId}`;
+      for (const row of expected) {
+        const summary = `합성 픽셀 ID ${row.expectedMarker}`;
         const saved = data<Observation>(
           await record(Number(row.assetId), 0, summary),
         );
@@ -335,7 +343,7 @@ export const mediaObservationMcpScenario: Scenario = {
       const recordRequestsAfterSave = recordRequests;
       // 카운터가 실제 record 요청을 세는지 저장 구간으로 먼저 대조한다.
       expect(
-        recordRequestsAfterSave === mapping.rows.length,
+        recordRequestsAfterSave === expected.length,
         "record 요청 카운터가 저장 요청을 세지 못했다",
       );
       await checkPipelineEvidence(
@@ -416,7 +424,7 @@ export const mediaObservationMcpScenario: Scenario = {
       console.log(
         JSON.stringify({
           sourceFixturePixels: 30,
-          cpPreparedToFakeHermesPixels: 30,
+          cpPreparedToFakeHermesPixels: mapping.rows.length,
           cpStoredMapping: 30,
           nextTurnReuse: 30,
           additionalRecords,

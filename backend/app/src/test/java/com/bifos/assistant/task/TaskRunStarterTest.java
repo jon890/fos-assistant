@@ -57,6 +57,7 @@ import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckStatus;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
+import com.bifos.assistant.mcp.application.port.UserTaskRuns;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
@@ -90,6 +91,7 @@ import com.bifos.assistant.usage.execution.domain.TurnSlot;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
@@ -110,6 +112,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -232,6 +235,12 @@ class TaskRunStarterTest {
     @Autowired
     DeployIntake deployIntake;
 
+    @Autowired
+    UserTaskRuns userTasks;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
     private final List<Long> createdUsers = new ArrayList<>();
     private final List<Long> createdChecks = new ArrayList<>();
     private final List<TurnSlot> heldSlots = new ArrayList<>();
@@ -307,6 +316,22 @@ class TaskRunStarterTest {
 
 
     @Test
+    @DisplayName("사람의 예약 작업은 공용으로, 품질 평가로 표시한 예약 작업은 평가로 실행을 적어 하루 한도에서 뺀다")
+    void recordsQuotaScopeOfScheduledTurn() {
+        Fixture own = fixture(ConversationMode.NEW_PER_RUN, NotifyPolicy.NEVER);
+        TaskRun ownRun = queued(own, SCHEDULED, NOW);
+        starter.startQueued(NOW);
+        assertThat(executions.findById(awaitFinished(ownRun).executionId()).orElseThrow().quotaScope()).isEqualTo(QuotaScope.SHARED);
+
+        Fixture evaluation = fixture(ConversationMode.NEW_PER_RUN, NotifyPolicy.NEVER);
+        newUserTransaction().executeWithoutResult(status -> tasks.markEvaluation(evaluation.task().id()));
+        TaskRun evaluationRun = queued(evaluation, SCHEDULED, NOW);
+        starter.startQueued(NOW);
+        assertThat(executions.findById(awaitFinished(evaluationRun).executionId()).orElseThrow().quotaScope()).isEqualTo(QuotaScope.EVALUATION);
+    }
+
+
+    @Test
     @DisplayName("배포로 받지 않는 동안에는 QUEUED 줄을 열지 않고 두었다가, 풀린 뒤 시작 시한 안이면 연다(무중단 배포 스펙 REQ2)")
     void defersQueuedRunWhileDeployPaused() {
         Fixture fixture = fixture(ConversationMode.NEW_PER_RUN, NotifyPolicy.NEVER);
@@ -323,27 +348,31 @@ class TaskRunStarterTest {
 
 
     @Test
-    @DisplayName("예약 작업 turn 은 도는 동안 이미 사람이 없는 실행으로 적혀 있어 도구 판정이 그 트리를 사람이 없는 실행으로 본다")
+    @DisplayName("예약 작업 turn 은 도는 동안 이미 사람이 없는 실행이고 사용자가 등록한 예약 작업으로도 알아본다. 플러그인이 만든 작업은 아니다")
     void scheduledTurnIsUnattendedWhileRunning() {
         Fixture fixture = fixture(ConversationMode.NEW_PER_RUN, NotifyPolicy.NEVER);
         TaskRun run = queued(fixture, SCHEDULED, NOW);
         List<Boolean> seen = new ArrayList<>();
         stub().willAnswer(command -> {
-            // 도구 호출은 Hermes 가 도는 동안 온다. task_run 의 실행 번호는 아직 비어 있다.
+            // 도구 호출은 Hermes 가 도는 동안 온다. 끝나기 전에 task_run 에 실행 번호가 적혀 있어야 한다.
             AgentExecution running = executions.findAll().stream()
                 .filter(execution -> execution.userId().equals(fixture.owner().id()))
                 .filter(execution -> execution.status() == ExecutionStatus.RUNNING)
                 .findFirst()
                 .orElseThrow();
             seen.add(owners.unattendedTree(running));
-            seen.add(runs.findById(run.id()).orElseThrow().executionId() == null);
+            seen.add(running.id().equals(runs.findById(run.id()).orElseThrow().executionId()));
+            seen.add(userTasks.startedByUserTask(running.id()));
+            jdbc.update("UPDATE task SET connector_id = 'sample', connector_task_key = 'weekly' WHERE id = ?", fixture.task().id());
+            seen.add(userTasks.startedByUserTask(running.id()));
+            jdbc.update("UPDATE task SET connector_id = NULL, connector_task_key = NULL WHERE id = ?", fixture.task().id());
             return HermesRunResult.of("run-task", "session", "completed", "정리한 답", "model", "provider", TokenUsage.empty());
         });
 
         starter.startQueued(NOW);
 
         assertThat(awaitFinished(run).status()).isEqualTo(TaskRunStatus.SUCCEEDED);
-        assertThat(seen).as("도는 중의 판정과 task_run 실행 번호가 비었는지").containsExactly(true, true);
+        assertThat(seen).as("사람 없음, 적힌 실행 번호, 사용자의 작업, 플러그인의 작업").containsExactly(true, true, true, false);
     }
 
 

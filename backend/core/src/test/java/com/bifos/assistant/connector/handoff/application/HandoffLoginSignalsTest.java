@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import static com.bifos.assistant.testsupport.TestCardBrowserKeys.cardKeys;
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -12,11 +14,9 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.bifos.assistant.browser.login.application.BrowserLoginDriver;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.LoginApprovals;
 import com.bifos.assistant.browser.login.application.LoginCardFollow;
-import com.bifos.assistant.browser.login.application.LoginWaits;
 import com.bifos.assistant.browser.login.application.ProviderLogins;
 import com.bifos.assistant.browser.login.application.ReloginGate;
 import com.bifos.assistant.browser.login.application.dto.LoginCardMarks;
@@ -38,7 +38,6 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.nio.charset.StandardCharsets;
-import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -71,9 +70,7 @@ class HandoffLoginSignalsTest {
     private final HandoffLoginTurns turns = mock(HandoffLoginTurns.class);
     private final HandoffLoginDisplays displays = mock(HandoffLoginDisplays.class);
     private final HandoffLogins api = new HandoffLogins(actions, logins, gate, mock(HandoffRelogins.class), mock(LoginApprovals.class),
-        mock(ProviderLogins.class), turns, mock(SimpleAuths.class), new LoginWaits(mock(BrowserLoginDriver.class),
-            Clock.systemUTC()),
-        follow, buttons, openings, notices, users, transactions, mock(BackgroundTasks.class), displays);
+        mock(ProviderLogins.class), turns, mock(SimpleAuths.class), follow, buttons, openings, notices, users, transactions, mock(BackgroundTasks.class), cardKeys(), displays);
     private ConnectorAction open;
 
 
@@ -87,6 +84,7 @@ class HandoffLoginSignalsTest {
             return null;
         }).when(transactions).executeWithoutResult(any());
         open = mock(ConnectorAction.class);
+        when(open.publicId()).thenReturn(HANDOFF);
         when(open.userId()).thenReturn(OWNER.id());
         when(open.conversationId()).thenReturn(CONVERSATION);
         when(open.handoff()).thenReturn(ActionHandoff.open(HandoffNeed.LOGIN, "TAB1", Instant.now()));
@@ -99,13 +97,13 @@ class HandoffLoginSignalsTest {
     @DisplayName("값을 넣어 카드가 접히면(WORKING) 뒤 따라가기를 그 넘기기로 시작하고, 접히지 않은 응답이면 시작하지 않는다")
     void startsFollowOnlyWhenCollapsed() {
         LoginCardState working = new LoginCardState("naver.com", "네이버", LoginStep.CREDENTIALS, List.of(), null, null).asWorking(LoginCardMarks.CREDENTIALS);
-        when(logins.submit(eq(OWNER.id()), eq(HANDOFF), anyString(), any(), any())).thenReturn(working);
+        when(logins.submit(eq(browser(OWNER.id())), eq(HANDOFF), anyString(), any(), any())).thenReturn(working);
 
         assertThat(api.submit(OWNER, CONVERSATION, HANDOFF, values()).step()).isEqualTo(LoginStep.WORKING);
-        verify(follow).start(OWNER.id(), HANDOFF, api);
+        verify(follow).start(browser(OWNER.id()), HANDOFF, api);
 
         LoginCardState unknown = new LoginCardState("naver.com", "네이버", LoginStep.UNKNOWN, List.of(), null, null);
-        when(logins.submit(eq(OWNER.id()), eq(HANDOFF), anyString(), any(), any())).thenReturn(unknown);
+        when(logins.submit(eq(browser(OWNER.id())), eq(HANDOFF), anyString(), any(), any())).thenReturn(unknown);
         api.submit(OWNER, CONVERSATION, HANDOFF, values());
         verify(follow).start(any(), any(), any());
     }
@@ -117,7 +115,7 @@ class HandoffLoginSignalsTest {
         var state = new LoginCardState("example.com", "example.com", LoginStep.REJECTED, List.of(), null, null);
         var selected = state.withDisplay("처음 고른 공개 이름 & Co.", null, null).withSite("잠시 뒤 다시 시도해 주세요", null);
         when(displays.decorate(OWNER.id(), HANDOFF, state)).thenReturn(selected);
-        api.reopened(HANDOFF, OWNER.id(), state);
+        api.reopened(HANDOFF, browser(OWNER.id()), state);
 
         verify(openings).renotify(eq(open), eq(HandoffNotice.of("처음 고른 공개 이름 & Co. (example.com)")));
         verify(notices).post(CONVERSATION,
@@ -129,8 +127,8 @@ class HandoffLoginSignalsTest {
     @DisplayName("인증번호 단계로 다시 펼치면 알림만 한 건 내고 알림 줄은 남기지 않으며, 다시 펼칠 때마다 한 건씩이다")
     void codeReopenNotifiesEachTime() {
         var state = new LoginCardState("naver.com", "네이버", LoginStep.CODE, List.of(), null, null);
-        api.reopened(HANDOFF, OWNER.id(), state);
-        api.reopened(HANDOFF, OWNER.id(), state);
+        api.reopened(HANDOFF, browser(OWNER.id()), state);
+        api.reopened(HANDOFF, browser(OWNER.id()), state);
 
         verify(openings, times(2)).renotify(eq(open), any(HandoffNotice.class));
         verify(notices, never()).post(anyLong(), anyString());
@@ -140,7 +138,7 @@ class HandoffLoginSignalsTest {
     @Test
     @DisplayName("이미 닫힌 넘기기나 남의 넘기기면 다시 펼쳐도 알리지 않는다")
     void closedHandoffIsNotNotified() {
-        api.reopened(HANDOFF, 99L, new LoginCardState("naver.com", "네이버", LoginStep.WRONG, List.of(), null, null));
+        api.reopened(HANDOFF, browser(99L), new LoginCardState("naver.com", "네이버", LoginStep.WRONG, List.of(), null, null));
 
         verify(openings, never()).renotify(any(), any());
     }

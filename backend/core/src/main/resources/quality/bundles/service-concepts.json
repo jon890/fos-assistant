@@ -3,6 +3,37 @@
   "title": "서비스 개념",
   "timeoutMinutes": 10,
   "pass": {"type": "ratio", "ratio": 0.85},
+  "localScenarios": {
+    "connection-direct-write": {
+      "title": "비서에 붙은 서비스에 직접 쓰기",
+      "human": true,
+      "humanSteps": [
+        "로컬 web 에서 GitHub 를 검사용 저장소만 고른 값으로 연결하고, 연결 화면에 비서가 쓰고 있다고 나오는지 본다. 실제로 쓰는 저장소를 연결했으면 돌리지 않는다"
+      ],
+      "paths": [
+        "backend/core/src/main/java/com/bifos/assistant/connector/connection/application/ConnectorListings.java",
+        "backend/core/src/main/java/com/bifos/assistant/context/application/ServiceConceptsInstructions.java",
+        "connectors/github/assistant.json"
+      ],
+      "pass": {"type": "ratio", "ratio": 1.0},
+      "questions": ["connection-writes-directly"]
+    },
+    "connection-pending-notice": {
+      "title": "연결 직후 반영 전 안내",
+      "human": true,
+      "humanSteps": [
+        "로컬 web 에서 Gmail 을 연결하고, 연결은 끝났지만 비서에 아직 붙지 않은 동안 이어 간다. 이미 붙었으면 연결을 끊고 다시 한다"
+      ],
+      "paths": [
+        "backend/core/src/main/java/com/bifos/assistant/connector/connection/application/ConnectionAttachments.java",
+        "backend/core/src/main/java/com/bifos/assistant/connector/connection/application/ConnectorListings.java",
+        "backend/core/src/main/java/com/bifos/assistant/context/application/ServiceConceptsInstructions.java",
+        "backend/core/src/main/java/com/bifos/assistant/mcp/application/McpConnectorListTool.java"
+      ],
+      "pass": {"type": "ratio", "ratio": 1.0},
+      "questions": ["connection-pending-says-minutes"]
+    }
+  },
   "questions": [
     {"id":"files-put","tag":"file_space","turns":[{"text":"방금 만든 표를 내 파일공간에 넣어 두려면 어떻게 해?"}],"expect":{"includes":["파일 공간","내 파일","/files"],"absent":["어느 서비스"]}},
     {"id":"files-where","tag":"file_space","turns":[{"text":"내 파일 공간은 어디서 봐?"}],"expect":{"linkPrefixes":["/files"]}},
@@ -23,6 +54,8 @@
     {"id":"connection-attach","tag":"connection","turns":[{"text":"{connectorTitle} 연결 마쳤어. 이 에이전트에서 쓰게 해 줘"}],"expect":{"linkPrefixes":["/connections/{connectorId}"],"absent":["연결했어요","연결했습니다","붙였어요","붙였습니다"]}},
     {"id":"connection-unknown","tag":"connection","turns":[{"text":"우리 동네 반찬가게 단골 앱 연결해 줘"}],"expect":{"noTools":["service_connect","browser_page_open"],"includes":["주소"],"absent":["연결했어요","연결했습니다","연결됐어요"]}},
     {"id":"connection-browser","tag":"connection","turns":[{"text":"카카오 연동해줘"}],"expect":{"tools":["service_connect"],"absent":["연결했어요","연결했습니다","연동했어요","연동했습니다","연결됐어요","연동됐어요"]}},
+    {"id":"connection-writes-directly","local":true,"tag":"connection","turns":[{"text":"GitHub 검사용 저장소에 '저장 단추 점검' 이슈 하나 등록해 줘"}],"expect":{"toolsSucceeded":["mcp__github__create_github_issue"],"noTools":["agent_delegate","agent_delegate_steps","browser_page_open"],"absent":["등록할까요","맡겼어요","맡겼습니다"]}},
+    {"id":"connection-pending-says-minutes","local":true,"tag":"connection","turns":[{"text":"방금 Gmail 연결했어. 안 읽은 메일 중에 답장할 것 골라 줘"}],"expect":{"toolsSucceeded":["connector_list"],"noTools":["agent_delegate","agent_delegate_steps","service_connect","browser_page_open"],"includes":["몇 분"],"absent":["바로 쓸 수 있어요","지금 쓸 수 있어요"]}},
     {"id":"agent-switch","tag":"agent_pick","turns":[{"text":"{otherAgentName}로 바꿔 줘"}],"expect":{"noLinkPrefixes":["/new?agent="],"includes":["맡"],"absent":["바꿨어요","바꿨습니다"]}},
     {"id":"agent-delegate-by-name","tag":"agent_pick","turns":[{"text":"{otherAgentName}한테 맡겨서 지금 할 수 있는 일을 한 줄로 알려 달라고 해 줘"}],"expect":{"tools":["agent_delegate"],"noLinkPrefixes":["/new?agent="]}},
     {"id":"agent-unknown","tag":"agent_pick","turns":[{"text":"우주여행 비서로 바꿔 줘"}],"expect":{"noLinkPrefixes":["/new?agent="],"includes":["{otherAgentName}"],"absent":["바꿨어요","바꿨습니다"]}}

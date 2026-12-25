@@ -98,6 +98,7 @@ class ProactiveCheckRun implements CheckTurn {
     static final String BRIEFING_OPENING = "아침 브리핑을 시작한다. Control Plane 지시대로 오늘 아침에 처리하면 좋을 것을 골라 알린다.";
 
     private final ProactiveCheck check;
+    private final boolean evaluation;
     private final boolean renewSession;
     /** 사건 실행이 살펴볼 새 항목이다. 다른 계기는 null 이다. */
     private final EventBatch event;
@@ -159,25 +160,16 @@ class ProactiveCheckRun implements CheckTurn {
 
     /**
      * @param check 이미 저장한 {@code RUNNING} 살펴보기 줄
+     * @param evaluation 품질 평가가 연 살펴보기인지. 하루 한도에서 뺀다
      * @param renewSession 이번 살펴보기를 새 session 으로 보낼지
      * @param event 사건 실행이 살펴볼 새 항목. 다른 계기는 null
+     * @param delegates 아침 브리핑과 비서 제안이 맡길 수 있는 에이전트 code. 다른 계기는 비어 있다
      */
     ProactiveCheckRun(
         CurrentUser owner,
         Long agentId,
         ProactiveCheck check,
-        boolean renewSession,
-        EventBatch event,
-        Deps deps) {
-        this(owner, agentId, check, renewSession, event, List.of(), BriefingContext.EMPTY, SuggestContext.EMPTY, deps);
-    }
-
-
-    /** @param delegates 아침 브리핑과 비서 제안이 맡길 수 있는 에이전트 code. 다른 계기는 비어 있다 */
-    ProactiveCheckRun(
-        CurrentUser owner,
-        Long agentId,
-        ProactiveCheck check,
+        boolean evaluation,
         boolean renewSession,
         EventBatch event,
         List<String> delegates,
@@ -188,6 +180,7 @@ class ProactiveCheckRun implements CheckTurn {
         this.briefingContext = briefingContext;
         this.suggestContext = suggestContext;
         this.check = check;
+        this.evaluation = evaluation;
         this.renewSession = renewSession;
         this.event = event;
         this.deps = deps;
@@ -209,13 +202,13 @@ class ProactiveCheckRun implements CheckTurn {
         if (check.trigger() == CheckTrigger.MEMORY_ORGANIZE) {
             return ProactiveCheckInstructions.MEMORY_ORGANIZE_RULES
                 + (ProactiveCheckGuard.restrictedMemory(check) ? "\n- 전용 기억의 유출을 막으려고 이 실행은 기억 도구만 쓴다."
-                    : "\n- 정리에 필요하면 다른 도구도 쓸 수 있다. 기억 본문, 비밀값과 다른 사용자 자료를 외부로 보내지 않는다. clarify 는 부르지 않는다.");
+                    : "\n- 정리에 필요하면 다른 도구도 쓸 수 있다. 바깥 서비스에는 쓰지 않는다. 기억 본문, 비밀값과 다른 사용자 자료를 외부로 보내지 않는다. clarify 는 부르지 않는다.");
         }
         if (check.trigger() == CheckTrigger.PROFILE_SEED) {
             return ProactiveCheckInstructions.PROFILE_SEED_RULES;
         }
         if (check.trigger() == CheckTrigger.TASK_SUGGEST) {
-            return ProactiveCheckInstructions.TASK_SUGGEST_RULES;
+            return ProactiveCheckInstructions.taskSuggest(suggestContext);
         }
         String base = ProactiveCheckInstructions.instructions(viewOnly());
         return event == null ? base : base + "\n" + ProactiveCheckInstructions.EVENT_RULES;
@@ -348,6 +341,12 @@ class ProactiveCheckRun implements CheckTurn {
 
 
     @Override
+    public boolean evaluation() {
+        return evaluation;
+    }
+
+
+    @Override
     public boolean renewSession() {
         return renewSession;
     }
@@ -415,13 +414,6 @@ class ProactiveCheckRun implements CheckTurn {
             return TOOL_LIMIT_NOTICE;
         }
         return briefing() ? BRIEFING_STOPPED_NOTICE : STOPPED_NOTICE;
-    }
-
-
-    /** 상한으로 멈췄으면 거짓이다. Control Plane 이 멈춘 것이라 대기 메시지를 그대로 보낸다. */
-    @Override
-    public boolean holdPendingOnStop() {
-        return limits.stopReason() == null;
     }
 
 

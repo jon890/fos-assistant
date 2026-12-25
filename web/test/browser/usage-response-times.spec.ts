@@ -158,12 +158,16 @@ test("화면에서 보낸 질문이 끝나면 응답 시간 탭의 그 종류 �
     const response = await page.request.get(ROUTE);
     expect(response.ok()).toBeTruthy();
     const body = (await response.json()) as {
-      kinds: { kind: string; bundles: { count: number }[] }[];
+      kinds: { kind: string; bundles: { number: number; count: number }[] }[];
     };
     return Object.fromEntries(
       body.kinds.map((kind) => [
         kind.kind,
-        kind.bundles.reduce((sum, each) => sum + each.count, 0),
+        // 화면은 최근 묶음 10개만 받는다. 건수를 더하면 새 묶음이 옛 묶음을 밀어낼 때 줄어드므로 끝 묶음의 번호로 센다
+        Math.max(
+          0,
+          ...kind.bundles.map((each) => (each.number - 1) * 20 + each.count),
+        ),
       ]),
     );
   };

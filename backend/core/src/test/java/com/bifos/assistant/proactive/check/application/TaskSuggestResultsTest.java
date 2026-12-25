@@ -2,7 +2,11 @@ package com.bifos.assistant.proactive.check.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.proactive.check.application.dto.SuggestContext;
+import com.bifos.assistant.proactive.check.application.dto.SuggestContext.Repeats;
 import com.bifos.assistant.proactive.check.application.dto.SuggestedCard;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -31,8 +35,19 @@ class TaskSuggestResultsTest {
     }
 
 
+    @Test
+    @DisplayName("기본 비서에 붙은 서비스가 있으면 입력에 직접 읽을 서비스를 넣고, 없으면 그 구역이 없다")
+    void listsServicesToReadDirectly() {
+        Instant now = Instant.parse("2026-12-24T00:00:00Z");
+        SuggestContext withMail = new SuggestContext(null, List.of(), List.of(), List.of(), List.of(), Repeats.NONE, List.of("검사용 메일"));
+
+        assertThat(TaskSuggestResults.input(withMail, now, ZoneOffset.UTC, "UTC")).contains("직접 읽을 서비스\n- 검사용 메일");
+        assertThat(TaskSuggestResults.input(SuggestContext.EMPTY, now, ZoneOffset.UTC, "UTC")).doesNotContain("직접 읽을 서비스");
+    }
+
+
     private static SuggestedCard card(List<String> readIds) {
         return new SuggestedCard("0".repeat(32), "제목", "설명", "근거", "까닭", "할 일", "목표", List.of("하나", "둘"), "life", "knowledge:a",
-            readIds, "읽은 곳");
+            readIds, "읽은 곳", List.of());
     }
 }

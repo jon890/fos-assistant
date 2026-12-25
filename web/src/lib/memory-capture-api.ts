@@ -1,4 +1,8 @@
-import { memoryRequest, type MemoryApiResult } from "@/lib/memory-api";
+import {
+  MEMORY_REVISION_CONFLICT,
+  memoryRequest,
+  type MemoryApiResult,
+} from "@/lib/memory-api";
 import type { components } from "@/lib/contracts/generated/control-plane";
 import type { ContractFieldsCovered } from "@/lib/contract-fields";
 
@@ -25,6 +29,8 @@ export type MemoryCapture = {
   title: string;
   content: string;
   alwaysInject: boolean;
+  /** 기억의 지금 버전 번호다. 고칠 때 돌려보낸다. 지우기가 확정되어 기억이 없으면 null 이다. */
+  revision: number | null;
   /** 이 기록을 남긴 대화가 그 전에 바깥 글을 읽었다. 제안 카드가 그 사실을 보인다. */
   externalRead?: boolean;
   createdAt: string;
@@ -64,23 +70,10 @@ export async function undoMemoryCapture(
     ACT_FAILED,
     { method: "POST" },
   );
-  return !result.ok && result.code === "MEMORY_REVISION_CONFLICT"
+  return !result.ok && result.code === MEMORY_REVISION_CONFLICT
     ? { ...result, message: conflictMessage }
     : result;
 }
-
-export const editMemory = (
-  memoryId: number,
-  input: { content: string; alwaysInject: boolean },
-) =>
-  memoryRequest<components["schemas"]["MemoryView"]>(
-    `/api/memories/${memoryId}`,
-    ACT_FAILED,
-    {
-      method: "PATCH",
-      body: input,
-    },
-  );
 
 /** 위 화면 타입이 계약의 기억 기록 칸을 모두 받는지 타입 검사가 본다 */
 export const MEMORY_CAPTURE_CONTRACT_FIELDS: ContractFieldsCovered<

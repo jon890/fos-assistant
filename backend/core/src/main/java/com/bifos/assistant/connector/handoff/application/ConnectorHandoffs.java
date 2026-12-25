@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
@@ -11,6 +12,7 @@ import com.bifos.assistant.connector.action.application.ConnectorBrowserKeptTabs
 import com.bifos.assistant.connector.action.application.HandoffLoginDisplays;
 import com.bifos.assistant.connector.action.application.HandoffOpenings;
 import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
+import com.bifos.assistant.connector.action.application.dto.SiteLoggedIn;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionChanged;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ConnectorActionBodyOpener;
@@ -33,6 +35,8 @@ import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.orchestration.application.dto.PluginCallEnded;
+import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.usage.execution.application.ExecutionAgentQuery;
 import java.time.Clock;
@@ -100,6 +104,8 @@ public class ConnectorHandoffs {
     private final HandoffOpenings openings;
     private final HandoffLoginDisplays displays;
     private final ObjectProvider<PaymentFlowHooks> paymentFlows;
+    private final CardBrowserKeys browserKeys;
+    private final DelegatedSubtaskRepository subtasks;
 
 
     /**
@@ -124,9 +130,9 @@ public class ConnectorHandoffs {
         if (!action.passed() || !action.hermesTool().equals(request.hermesTool())) {
             throw ConnectorHandoffRequest.reject("통과한 같은 도구의 판정 줄이 아니다");
         }
-        if (action.originExecutionId() != null && checkGuard.isSuggestRoot(trees.treeRootIdsOf(List.of(action.originExecutionId())).get(action.originExecutionId()))) {
-            // 비서 제안 트리는 넘기기 줄을 만들지 않는다. 모델은 플러그인 결과를 보고 그 서비스를 건너뛴다(ADR-20261208 / task-suggestions)
-            log.info("비서 제안 트리의 넘기기를 적지 않았다 actionId={}", action.id());
+        if (action.originExecutionId() != null && checkGuard.refusesHandoffRoot(trees.treeRootIdsOf(List.of(action.originExecutionId())).get(action.originExecutionId()))) {
+            // 비서 제안과 하루 정리 트리는 넘기기 줄을 만들지 않는다. 모델은 플러그인 결과를 보고 그 서비스를 건너뛴다(ADR-20261208 / task-suggestions)
+            log.info("사람에게 넘기지 않는 살펴보기 트리의 넘기기를 적지 않았다 actionId={}", action.id());
             return Optional.empty();
         }
         if (handoffs.record(action.id(), request.need(), request.tab(), clock.instant()) == 0) {
@@ -429,6 +435,15 @@ public class ConnectorHandoffs {
         notifications.resolve(action.userId(), NotificationKind.HANDOFF_REQUESTED, action.publicId());
         afterCommit(action);
         if (action.handoff().need() == HandoffNeed.LOGIN) {
+            if (outcome == HandoffOutcome.DONE || outcome == HandoffOutcome.RELOGGED) {
+                ServiceConnectArgs.loginSiteOf(action).or(() -> logins.site(browserKeys.of(action), action.publicId()))
+                    .ifPresent(site -> {
+                        // 커밋하면 기다리던 하위 작업이 바로 이어 가며 기다림을 지운다. 그 전에 읽어 사건에 담는다
+                        var waiting = subtasks.loginFollowers(action.userId(), action.publicId(), action.originExecutionId()).stream()
+                            .map(DelegatedSubtask::id).toList();
+                        events.publishEvent(new SiteLoggedIn(action.userId(), action.originExecutionId(), waiting, site));
+                    });
+            }
             // 카드 로그인의 진행 기록을 끝낸다. 칸을 비우고 로그인 탭을 닫는 CDP 일과 저장을 요청 밖에서 한다(in-chat-login 설계 「PR1 카드 API」)
             runAfterCommit(() -> scheduler.schedule(() -> logins.end(action.publicId(), outcome == HandoffOutcome.DONE), scheduler.getClock().instant()));
         }
@@ -471,7 +486,7 @@ public class ConnectorHandoffs {
     private void releaseTab(ConnectorAction action, String tab) {
         try {
             if (!keptTabs.kept(action.userId(), tab, action.handoff().at())) {
-                leftTabs.close(action.userId(), tab, action.handoff().at());
+                leftTabs.close(browserKeys.of(action), tab, action.handoff().at());
             }
         } catch (RuntimeException ex) {
             log.warn("남긴 탭을 놓지 못했다 actionId={} kind={}", action.publicId(), ex.getClass().getSimpleName());

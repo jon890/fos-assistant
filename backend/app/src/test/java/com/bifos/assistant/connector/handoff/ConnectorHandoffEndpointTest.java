@@ -1,7 +1,9 @@
 package com.bifos.assistant.connector.handoff;
 
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
+import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import org.springframework.transaction.support.TransactionTemplate;
 import com.bifos.assistant.chat.turn.application.ConversationEventHub;
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
@@ -14,7 +16,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.after;
@@ -108,6 +109,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.ApplicationEventPublisher;
@@ -480,12 +483,13 @@ class ConnectorHandoffEndpointTest {
     }
 
 
-    @Test
-    @DisplayName("비서 제안 트리의 플러그인 호출은 루트 turn 이든 맡겨진 자식이든 로그인 넘기기를 적지 않아 카드와 알림이 없고 login_card 로 답하지 않는다. 같은 호출이 단추 살펴보기 트리면 적힌다")
-    void suggestTreeRecordsNoHandoff() throws Exception {
+    @ParameterizedTest
+    @EnumSource(value = CheckTrigger.class, names = {"TASK_SUGGEST", "MEMORY_ORGANIZE"})
+    @DisplayName("비서 제안과 하루 정리 트리의 플러그인 호출은 루트 turn 이든 맡겨진 자식이든 로그인 넘기기를 적지 않아 카드와 알림이 없고 login_card 로 답하지 않는다. 같은 호출이 단추 살펴보기 트리면 적힌다")
+    void quietTreeRecordsNoHandoff(CheckTrigger trigger) throws Exception {
         AgentExecution root = running("root-60", null);
         AgentExecution child = running("child-61", root.id());
-        ProactiveCheck check = ProactiveCheck.started(owner.id(), agent.id(), conversation.id(), CheckTrigger.TASK_SUGGEST, false, NOW);
+        ProactiveCheck check = ProactiveCheck.started(owner.id(), agent.id(), conversation.id(), trigger, false, NOW);
         check.attachRoot(root.id(), null);
         checks.save(check);
         insertAction("root-60", "call-60", true, conversation.id(), "sample-shopping", root.id());
@@ -729,11 +733,13 @@ class ConnectorHandoffEndpointTest {
         ended("root-5", "call-5", false);
         assertThat(handoffs.open(user(), conversation.id())).as("넘기기를 낸 그 호출의 기록").hasSize(1);
 
+        UUID closing = handoffs.open(user(), conversation.id()).getFirst().handoffId();
         insertAction("root-5", "call-9", true, conversation.id());
         ended("root-5", "call-9", false);
 
         assertThat(handoffs.open(user(), conversation.id())).isEmpty();
-        verify(tabs, timeout(10_000)).close(eq(owner.id()), eq("TAB1"), any());
+        // 카드를 낸 실행을 찾지 못해 그 카드만의 브라우저를 가리킨다
+        verify(tabs, timeout(10_000)).close(eq(browser(owner.id(), BrowserTurnKeys.action(closing))), eq("TAB1"), any());
         assertThat(handoffs.open(user(), other.id())).singleElement()
             .satisfies(card -> assertThat(card.need()).isEqualTo(HandoffNeed.DEVICE_CHECK));
         assertThat(jdbc.queryForList("SELECT read_at FROM notification ORDER BY id"))
@@ -774,7 +780,7 @@ class ConnectorHandoffEndpointTest {
         assertThat(handoffs.open(user(), conversation.id())).singleElement()
             .satisfies(card -> assertThat(card.need()).isEqualTo(HandoffNeed.DEVICE_CHECK));
         // 기록이 먼저 와 앞선 카드를 닫았어도, 뒤이어 같은 탭으로 생긴 새 카드가 그 탭을 지킨다.
-        verify(tabs, after(5_000).never()).close(anyLong(), eq("TAB1"), any());
+        verify(tabs, after(5_000).never()).close(any(), eq("TAB1"), any());
     }
 
 
@@ -783,7 +789,7 @@ class ConnectorHandoffEndpointTest {
     void buttonClosesOnlyThatCardOnce() throws Exception {
         conversation = conversations.save(Conversation.startedForRoom(owner.id(), "기본 대화", agent.id(), NOW));
         connected();
-        doReturn(false).when(tabs).gone(anyLong(), anyString(), any());
+        doReturn(false).when(tabs).gone(any(), anyString(), any());
         UUID first = handoffOf("root-15", "call-15", "TAB1", "sample-shopping");
         UUID second = handoffOf("root-16", "call-16", "TAB2", "naver-blog");
         asOwner();
@@ -807,7 +813,7 @@ class ConnectorHandoffEndpointTest {
             .containsExactly(true, true);
         backgroundTasks.awaitIdle(Duration.ofSeconds(10));
         assertThat(systemLines()).as("비서가 마무리했으므로 알림 줄을 남기지 않는다").isEmpty();
-        verify(tabs, never()).close(anyLong(), anyString(), any());
+        verify(tabs, never()).close(any(), anyString(), any());
     }
 
 
@@ -908,7 +914,7 @@ class ConnectorHandoffEndpointTest {
     @Test
     @DisplayName("남긴 탭이 없어졌거나 연결이 끊겼으면 카드를 닫고 이어 가지 않으며 대화에 알림 줄을 남긴다")
     void doneWithoutTabOrConnectionIsUnavailable() throws Exception {
-        doReturn(true).when(tabs).gone(anyLong(), anyString(), any());
+        doReturn(true).when(tabs).gone(any(), anyString(), any());
         UUID noConnection = handoffOf("root-17", "call-17", "TAB1", "sample-shopping");
         asOwner();
 
@@ -929,14 +935,14 @@ class ConnectorHandoffEndpointTest {
     @Test
     @DisplayName("연결만 부탁한 카드라도 서버가 로그인 마침을 확인하지 못하면 연결됐다고 남기지 않고 지금 닫기 규칙을 따르며, 이어 갈 일이 있으면 지금처럼 이어 간다")
     void connectCardWithoutConfirmedLoginFollowsUsualRules() {
-        doReturn(true).when(tabs).gone(anyLong(), anyString(), any());
+        doReturn(true).when(tabs).gone(any(), anyString(), any());
         UUID only = connectCard(false);
         UUID then = connectCard(true);
         asOwner();
 
         assertThat(controller.close(conversation.publicId(), only, new HandoffCloseRequest(HandoffCloseOutcome.DONE)).result())
             .isEqualTo(HandoffCloseResult.UNAVAILABLE);
-        doReturn(false).when(tabs).gone(anyLong(), anyString(), any());
+        doReturn(false).when(tabs).gone(any(), anyString(), any());
         // 서버가 같은 대화에서 이어 간다
         assertThat(controller.close(conversation.publicId(), then, new HandoffCloseRequest(HandoffCloseOutcome.DONE)).result())
             .isEqualTo(HandoffCloseResult.RESUMED);
@@ -949,10 +955,10 @@ class ConnectorHandoffEndpointTest {
     @DisplayName("Control Plane 이 낸 로그인 카드는 플러그인 이름이 같아도 사이트 연결의 사이트나 남긴 탭의 주소로 그 사이트를 가리킨다")
     void controlPlaneLoginCardsNameTheirSites() throws Exception {
         conversation = conversations.save(Conversation.startedForRoom(owner.id(), "기본 대화", agent.id(), NOW));
-        doReturn(false).when(tabs).gone(anyLong(), anyString(), any());
+        doReturn(false).when(tabs).gone(any(), anyString(), any());
         UUID connect = controlPlaneLogin(ControlPlaneActions.SERVICE_CONNECT, new ServiceConnectArgs("timetreeapp.com", true).json(), "TAB9");
         UUID login = controlPlaneLogin(ControlPlaneActions.BROWSER_LOGIN, null, "TAB8");
-        doReturn(Optional.of("https://nid.naver.com/nidlogin.login")).when(tabs).url(anyLong(), eq("TAB8"), any());
+        doReturn(Optional.of("https://nid.naver.com/nidlogin.login")).when(tabs).url(any(), eq("TAB8"), any());
         asOwner();
 
         hermes.willReturn(completed("run-continue-login", "연결을 이어서 할게요."));
@@ -977,7 +983,7 @@ class ConnectorHandoffEndpointTest {
         // 카드를 띄운 turn 이 쓴 session 이다. 이어 가는 turn 이 같은 session 으로 보낸다
         room.assignNewSession("session-before-login");
         conversation = conversations.save(room);
-        doReturn(false).when(tabs).gone(anyLong(), anyString(), any());
+        doReturn(false).when(tabs).gone(any(), anyString(), any());
         // 카드를 띄운 turn 과 그 답이다. 로그인 카드 줄의 루트 실행이 그 turn 이고, 그 turn 은 사용자 질문에 묶여 있다
         ChatMessage asked = messages.save(ChatMessage.fromUser(conversation.id(), owner.id(), "주문 내역 정리해 줘", NOW));
         AgentExecution origin = executions.save(AgentExecution.builder()
@@ -994,7 +1000,7 @@ class ConnectorHandoffEndpointTest {
         ChatMessage before = messages.save(ChatMessage.fromAssistant(conversation.id(), "네이버에 로그인해 주세요.", origin.id(), NOW));
         UUID login = controlPlaneLogin(ControlPlaneActions.BROWSER_LOGIN, null, "TAB8");
         jdbc.update("UPDATE connector_action SET origin_execution_id = ? WHERE handoff_tab = 'TAB8'", origin.id());
-        doReturn(Optional.of("https://nid.naver.com/nidlogin.login")).when(tabs).url(anyLong(), eq("TAB8"), any());
+        doReturn(Optional.of("https://nid.naver.com/nidlogin.login")).when(tabs).url(any(), eq("TAB8"), any());
         hermes.willReturn(completed("run-continue", "주문 내역을 정리했어요."));
         asOwner();
         List<ChatEvent> published = new CopyOnWriteArrayList<>();
@@ -1066,7 +1072,7 @@ class ConnectorHandoffEndpointTest {
         doAnswer(call -> {
             inTransaction.set(TransactionSynchronizationManager.isActualTransactionActive());
             return Optional.of(new LeftTabUrls(NOW.minusSeconds(60), Map.of("TAB8", "https://nid.naver.com/nidlogin.login", "TAB7", "http://192.168.0.10/login")));
-        }).when(tabs).urls(anyLong());
+        }).when(tabs).urls(any());
         asOwner();
 
         List<HandoffView> views = controller.open(conversation.publicId());
@@ -1087,11 +1093,11 @@ class ConnectorHandoffEndpointTest {
             .satisfies(view -> assertThat(view.siteName()).as("IP 주소라 사이트를 정하지 못한다").isNull());
         assertThat(views).filteredOn(view -> List.of(connect, login, elsewhere).contains(view.handoffId())).hasSize(3)
             .as("Control Plane 이 낸 넘기기는 탭 번호 없이 응답한다").extracting(HandoffView::tab).containsOnlyNulls();
-        verify(tabs, times(1)).urls(anyLong());
+        verify(tabs, times(1)).urls(any());
         assertThat(inTransaction).as("탭 주소는 읽기 트랜잭션 밖에서 읽는다").isFalse();
 
         // 브라우저가 꺼져 있으면 이름 없이 목록을 그대로 준다
-        doReturn(Optional.empty()).when(tabs).urls(anyLong());
+        doReturn(Optional.empty()).when(tabs).urls(any());
         assertThat(controller.open(conversation.publicId())).filteredOn(view -> view.handoffId().equals(login)).singleElement()
             .satisfies(view -> assertThat(view.siteName()).isNull());
     }

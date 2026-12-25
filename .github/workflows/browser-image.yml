@@ -47,7 +47,7 @@ jobs:
             --env TEST_CHROMIUM=/usr/bin/chromium \
             --mount "type=bind,src=$GITHUB_WORKSPACE/browser-image/tests,dst=/usr/local/lib/browser-service/probe/tests,readonly" \
             --mount "type=bind,src=$GITHUB_WORKSPACE/browser-image/service,dst=/usr/local/lib/browser-service/probe/service,readonly" \
-            browser-image-probe:ci --test /usr/local/lib/browser-service/probe/tests/acts.test.ts /usr/local/lib/browser-service/probe/tests/synthetic-store.test.ts /usr/local/lib/browser-service/probe/tests/login.test.ts /usr/local/lib/browser-service/probe/tests/dialogs.test.ts /usr/local/lib/browser-service/probe/tests/dialog-tabs.test.ts /usr/local/lib/browser-service/probe/tests/expander.test.ts /usr/local/lib/browser-service/probe/tests/covered.test.ts /usr/local/lib/browser-service/probe/tests/reading.test.ts
+            browser-image-probe:ci --test /usr/local/lib/browser-service/probe/tests/acts.test.ts /usr/local/lib/browser-service/probe/tests/synthetic-store.test.ts /usr/local/lib/browser-service/probe/tests/login.test.ts /usr/local/lib/browser-service/probe/tests/dialogs.test.ts /usr/local/lib/browser-service/probe/tests/dialog-tabs.test.ts /usr/local/lib/browser-service/probe/tests/expander.test.ts /usr/local/lib/browser-service/probe/tests/covered.test.ts /usr/local/lib/browser-service/probe/tests/reading.test.ts /usr/local/lib/browser-service/probe/tests/pressable.test.ts /usr/local/lib/browser-service/probe/tests/frames.test.ts /usr/local/lib/browser-service/probe/tests/photo.test.ts /usr/local/lib/browser-service/probe/tests/leave-dialog.test.ts /usr/local/lib/browser-service/probe/tests/frame-load.test.ts /usr/local/lib/browser-service/probe/tests/live-browser.test.ts /usr/local/lib/browser-service/probe/tests/late-redirect.test.ts
       - name: 빌드 인자가 빠지거나 SOURCE_COMMIT 모양이 틀리면 빌드가 멈춘다
         run: |
           if docker build --build-arg BROWSER_UID=4321 --build-arg BROWSER_GID=4321 browser-image >/dev/null 2>&1; then
@@ -61,6 +61,14 @@ jobs:
             echo "모양이 틀린 SOURCE_COMMIT 으로 빌드가 통과했다" >&2
             exit 1
           fi
+      - name: 끄기 직전에 받은 로그인 쿠키가 다시 켠 뒤에 남는지, 답 없는 Chromium 도 시간 안에 꺼지는지 확인
+        # 끄는 시간을 재므로 다른 테스트와 겹치지 않게 따로 돌린다
+        run: |
+          docker run --rm --init --network none --shm-size 320m --entrypoint node \
+            --env TEST_CHROMIUM=/usr/bin/chromium \
+            --mount "type=bind,src=$GITHUB_WORKSPACE/browser-image/tests,dst=/usr/local/lib/browser-service/probe/tests,readonly" \
+            --mount "type=bind,src=$GITHUB_WORKSPACE/browser-image/service,dst=/usr/local/lib/browser-service/probe/service,readonly" \
+            browser-image-probe:ci --test /usr/local/lib/browser-service/probe/tests/shutdown.test.ts
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version-file: .tool-versions

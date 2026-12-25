@@ -1,10 +1,12 @@
 package com.bifos.assistant.browser.login.application;
 
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.browser.application.BrowserWorkPages;
 import com.bifos.assistant.browser.login.application.port.LoginKeepRecords;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -108,7 +110,11 @@ class ProviderLoginsTest {
     private static final String ACCOUNT_REJECTED = "https://accounts.momo-id.net/rejected";
     /** 새로 연 로그인 탭이 옮겨 가는 다른 등록 도메인의 로그인 화면이다. */
     private static final String MOVED_LOGIN = "https://sso.other-login.com/login";
+    /** 로그인 탭이 옮겨 간 다른 사이트의 칸 없는 사람 할 일 화면이다. */
+    private static final String MOVED_CHECK = "https://sso.other-login.com/check";
     private static final String LOGIN_TAB = "NEW1";
+    /** 접힌 간편 로그인 단추를 여는 탭의 번호다. */
+    private static final int TAB_N = 50;
     private static final String POPUP = "POP1";
     private static final String LABEL = "모모로 로그인";
     private static final String USER = "fos-test-user";
@@ -175,6 +181,10 @@ class ProviderLoginsTest {
         final double origin;
         final List<String> kinds;
         final List<String> providers;
+        /** 간편 로그인 단추가 접혀 있으면 그것을 여는 탭의 글이다. 접히지 않았으면 null 이다. */
+        String tab;
+        /** 판단 대역이 간편 로그인 단추를 스스로 누를 단추로도 잘못 고르는 화면인가. */
+        boolean providerAsAuto;
 
 
         Page(String url, double origin, List<String> kinds, List<String> providers) {
@@ -196,7 +206,7 @@ class ProviderLoginsTest {
         BrowserTabControl tabs = mock(BrowserTabControl.class);
         UserBrowser browser = UserBrowser.create(OWNER, "p7", Instant.parse("2026-12-03T00:00:00Z"));
         ReflectionTestUtils.setField(browser, "id", 11L);
-        when(tabs.running(OWNER)).thenReturn(Optional.of(new RunningBrowser(browser, CDP)));
+        when(tabs.running(browser(OWNER))).thenReturn(Optional.of(new RunningBrowser(browser, CDP)));
         BrowserOwnership humans = mock(BrowserOwnership.class);
         service.handler = this::serve;
         BrowserScreenLink screens = mock(BrowserScreenLink.class);
@@ -211,23 +221,23 @@ class ProviderLoginsTest {
         LoginScreens elements = new LoginScreens(driver, reads, service, loginHold);
         SavedLoginWorkLogs workLogs = mock(SavedLoginWorkLogs.class);
         when(workLogs.opening(any(), any(), anyString())).thenReturn(1L);
-        cards = new LoginCards(driver, saved, new LoginWaits(driver, Clock.systemUTC()));
+        cards = new LoginCards(driver, saved, Clock.systemUTC());
         judgeClock.set(Instant.parse("2026-12-05T00:00:00Z"));
         LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> {
             judgeInputs.add(run.input());
-            return Optional.ofNullable(judgeAnswer(judged));
+            return Optional.ofNullable(judged != null && judged.tab != null ? foldedAnswer(judged, run.input()) : judgeAnswer(judged));
         }), cards, JudgeDoubles.NOW, JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class), judgeClock);
         LoginFill loginFill = new LoginFill(driver, judging, reads, service);
         SavedLoginFill fill = new SavedLoginFill(saved, driver, workLogs, elements, judging, loginFill, mock(LoginKeepRecords.class));
         steps = new ProviderSteps(tabs, loginHold, new BrowserUsage(), driver, elements, fill, service, judging);
         steps.timing(Duration.ofMillis(5), Duration.ofMillis(40), Duration.ofMillis(80), Duration.ofMillis(1500));
         logins = new BrowserLogins(driver, judging, loginFill, watcher, mock(LoginKeepRecords.class), cards, steps, Clock.systemUTC());
-        when(watcher.watch(eq(OWNER), any(), any())).thenAnswer(call -> {
+        when(watcher.watch(eq(browser(OWNER)), any(), any())).thenAnswer(call -> {
             captured = call.getArgument(2);
             return (Runnable)() -> {
             };
         });
-        providers = new ProviderLogins(logins, driver, steps, cards, saved, Clock.systemUTC());
+        providers = new ProviderLogins(logins, driver, judging, steps, cards, saved, Clock.systemUTC());
         relogin = new BrowserRelogin(saved, driver, humans, loginHold, new ReloginGate(), logins, fill,
             new ProviderRelogin(driver, steps, logins, fill, saved,
                 new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class), mock(BrowserSavedLoginRepository.class))),
@@ -279,11 +289,17 @@ class ProviderLoginsTest {
         if (!page.kinds.isEmpty()) {
             rows.add(Map.of("n", page.kinds.size() + page.providers.size(), "tag", "button", "type", "submit", "label", "로그인", "form", 0));
         }
+        if (page.tab != null) {
+            rows.add(Map.of("n", TAB_N, "tag", "button", "type", "button", "label", page.tab));
+        }
         return rows.stream().map(row -> {
             Map<String, Object> picked = new HashMap<>(row);
             int n = (Integer)row.get("n");
             picked.put("identity", String.format("00000000-0000-4000-8000-%012d", n));
             picked.put("signature", String.format("%064x", n + 1));
+            if (page.tab != null && n >= page.kinds.size() && n < page.kinds.size() + page.providers.size()) {
+                picked.put("pressable", false);
+            }
             if (n < page.kinds.size()) {
                 picked.put("basic", page.kinds.get(n));
             }
@@ -307,6 +323,14 @@ class ProviderLoginsTest {
     }
 
 
+    /** 간편 로그인이 접힌 화면의 답이다. 지시문대로 접힌 단추는 고르지 않고, 전에 쓴 방식을 알 때만 여는 탭을 스스로 누를 단추로 고른다. */
+    private static String foldedAnswer(Page page, String input) {
+        return "{\"login\": true, \"stage\": \"credentials\", \"username\": 0, \"passwordField\": 1, \"submit\": "
+            + (page.kinds.size() + page.providers.size()) + ", \"providers\": [], \"buttons\": [{\"n\": " + TAB_N
+            + ", \"use\": \"continue\"}], \"auto\": " + (input.contains("\"rememberedProvider\"") ? TAB_N : "null") + ", \"service\": \"site\"}";
+    }
+
+
     private static String siteAnswer(Page page) {
         if (page == null || page.url.startsWith("about:") || page.url.equals(SITE_BROKEN)) {
             return null;
@@ -316,6 +340,9 @@ class ProviderLoginsTest {
         }
         if (page.url.equals(ACCOUNT_PICK) || page.url.equals(SITE_NEXT)) {
             return "{\"login\": true, \"stage\": \"human\", \"buttons\": [{\"n\": 0, \"use\": \"continue\"}], \"auto\": 0}";
+        }
+        if (page.url.equals(MOVED_CHECK)) {
+            return "{\"login\": true, \"stage\": \"human\", \"method\": \"사람 확인\", \"message\": \"사람인지 확인해 주세요\"}";
         }
         if (page.url.equals(SITE_LINK)) {
             return "{\"login\": true, \"stage\": \"human\", \"method\": \"계정 연결\", \"message\": \"사이트 계정 연결을 화면에서 마쳐 주세요\"}";
@@ -338,6 +365,11 @@ class ProviderLoginsTest {
             String site = label.equals(LABEL) ? "momo-id.net" : label.equals("Continue with Zeta") ? "zeta-id.net" : "other-id.net";
             found.add("{\"n\": " + (page.kinds.size() + j) + ", \"site\": \"" + site + "\"}");
         }
+        if (page.providerAsAuto) {
+            int first = page.kinds.size();
+            return "{\"login\": true, \"stage\": \"credentials\", \"username\": 0, \"passwordField\": 1, \"submit\": " + (first + page.providers.size())
+                + ", \"providers\": [" + String.join(", ", found) + "], \"buttons\": [{\"n\": " + first + ", \"use\": \"continue\"}], \"auto\": " + first + "}";
+        }
         int username = page.kinds.indexOf("username");
         int password = page.kinds.indexOf("password");
         return "{\"login\": true, \"stage\": \"credentials\", \"username\": " + (username < 0 ? "null" : username) + ", \"passwordField\": "
@@ -348,15 +380,15 @@ class ProviderLoginsTest {
 
     /** 판단을 부를 실행으로 카드를 읽는다. 처음 본 화면은 1초 그대로여야 판단하므로 1초 뒤에 한 번 더 읽는다. */
     private LoginCardState card() {
-        logins.view(OWNER, KEY, "STUCK", 41L);
+        logins.view(browser(OWNER), KEY, "STUCK", 41L);
         judgeClock.advance(Duration.ofSeconds(1));
-        return logins.view(OWNER, KEY, "STUCK", 41L);
+        return logins.view(browser(OWNER), KEY, "STUCK", 41L);
     }
 
 
     /** 카드를 읽어 판단 결과를 보인 뒤 그 글의 간편 로그인 단추를 고른다. */
     private LoginCardState choose(String label) {
-        return CardFollows.unfold(logins, OWNER, KEY, providers.method(OWNER, KEY, "STUCK", idOf(card(), label)));
+        return CardFollows.unfold(logins, OWNER, KEY, providers.method(browser(OWNER), KEY, "STUCK", idOf(card(), label)));
     }
 
 
@@ -377,7 +409,10 @@ class ProviderLoginsTest {
                 Page now = pages.get(tab);
                 Page from = now == null || now.url.startsWith("about:") ? pages.get("STUCK") : now;
                 String url = movedLogin != null ? movedLogin : String.valueOf(request.get("url"));
-                pages.put(tab, new Page(url, origins.incrementAndGet(), from.kinds, from.providers));
+                Page opened = new Page(url, origins.incrementAndGet(), from.kinds, from.providers);
+                opened.tab = from.tab;
+                opened.providerAsAuto = from.providerAsAuto;
+                pages.put(tab, opened);
                 replaceTarget(tab, url);
                 yield served(tab, true);
             }
@@ -551,7 +586,7 @@ class ProviderLoginsTest {
         assertThat(state.providers()).extracting(LoginCardState.Choice::site).containsExactly("momo-id.net", "zeta-id.net");
 
         when(saved.method(OWNER, "example.com")).thenReturn(Optional.of(LoginMethod.site()));
-        assertThat(logins.view(OWNER, KEY, "STUCK").providers()).isEmpty();
+        assertThat(logins.view(browser(OWNER), KEY, "STUCK").providers()).isEmpty();
     }
 
 
@@ -573,7 +608,7 @@ class ProviderLoginsTest {
         assertThat(state.fields()).isEmpty();
         assertThat(state.providers()).extracting(LoginCardState.Choice::label).containsExactly(LABEL);
 
-        assertThat(logins.view(OWNER, KEY, "STUCK").providers()).extracting(LoginCardState.Choice::label).containsExactly(LABEL);
+        assertThat(logins.view(browser(OWNER), KEY, "STUCK").providers()).extracting(LoginCardState.Choice::label).containsExactly(LABEL);
     }
 
 
@@ -599,7 +634,7 @@ class ProviderLoginsTest {
             closePopup(POPUP);
             loginTabReturns();
         };
-        LoginCardState done = CardFollows.unfold(logins, OWNER, KEY, logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET)));
+        LoginCardState done = CardFollows.unfold(logins, OWNER, KEY, logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET)));
 
         assertThat(done.step()).isEqualTo(LoginStep.DONE);
         assertThat(typed).containsExactly(POPUP + ":" + USER, POPUP + ":" + SECRET);
@@ -617,7 +652,7 @@ class ProviderLoginsTest {
         choose(LABEL);
         onFormSubmit = () -> pages.put(POPUP, page(ACCOUNT_LOGIN, List.of("password"), List.of()));
         LoginCardState password = CardFollows.unfold(logins, OWNER, KEY,
-            logins.submit(OWNER, KEY, "STUCK", values("username", USER)));
+            logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER)));
         assertThat(password.fields()).containsExactly("password");
 
         onFormSubmit = () -> {
@@ -625,7 +660,7 @@ class ProviderLoginsTest {
             loginTabReturns();
         };
         LoginCardState done = CardFollows.unfold(logins, OWNER, KEY,
-            logins.submit(OWNER, KEY, "STUCK", values("password", SECRET)));
+            logins.submit(browser(OWNER), KEY, "STUCK", values("password", SECRET)));
 
         assertThat(done.step()).isEqualTo(LoginStep.DONE);
         assertThat(savedSites).containsExactly("momo-id.net@accounts.momo-id.net");
@@ -637,24 +672,24 @@ class ProviderLoginsTest {
     void providerPopupReturningToSiteKeepsSiteHost() {
         onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
         choose(LABEL);
-        assertThat(logins.screen(OWNER, KEY, "STUCK").tab()).isEqualTo(POPUP);
+        assertThat(logins.screen(browser(OWNER), KEY, "STUCK").tab()).isEqualTo(POPUP);
         Consumer<LoginValues> providerCapture = captured;
         onFormSubmit = () -> {
             pages.put(POPUP, page(SITE_LOGIN, List.of("username", "password"), List.of()));
             replaceTarget(POPUP, SITE_LOGIN);
         };
         LoginCardState returned = CardFollows.unfold(logins, OWNER, KEY,
-            logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET)));
+            logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET)));
         assertThat(returned.tab()).isEqualTo(POPUP);
         assertThat(returned.step()).isEqualTo(LoginStep.CREDENTIALS);
-        assertThat(logins.screen(OWNER, KEY, "STUCK").tab()).isEqualTo(POPUP);
-        verify(watcher, times(2)).watch(eq(OWNER), any(), any());
+        assertThat(logins.screen(browser(OWNER), KEY, "STUCK").tab()).isEqualTo(POPUP);
+        verify(watcher, times(2)).watch(eq(browser(OWNER)), any(), any());
         captured.accept(values("username", "site-user", "password", "site-secret"));
         providerCapture.accept(values("username", "late-provider-user", "password", "late-provider-secret"));
 
         pages.put(POPUP, page(SITE_HOME, List.of(), List.of()));
         replaceTarget(POPUP, SITE_HOME);
-        LoginCardState done = logins.done(OWNER, KEY);
+        LoginCardState done = logins.done(browser(OWNER), KEY);
 
         assertThat(done.step()).isEqualTo(LoginStep.DONE);
         assertThat(savedSites).containsExactly("momo-id.net@accounts.momo-id.net", "example.com@www.shop.example.com");
@@ -672,7 +707,7 @@ class ProviderLoginsTest {
             pages.put(LOGIN_TAB, page(SITE_LOGIN, List.of(), List.of(LABEL)));
         };
         LoginCardState pending = CardFollows.unfold(logins, OWNER, KEY,
-            logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET)));
+            logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET)));
 
         assertThat(pending.step()).isNotEqualTo(LoginStep.DONE);
         assertThat(pending.tab()).isEqualTo(LOGIN_TAB);
@@ -682,8 +717,8 @@ class ProviderLoginsTest {
         assertThat(savedSites).isEmpty();
         verify(saved, never()).rememberProvider(eq(OWNER), eq("example.com"), anyString(), any());
         assertThat(loginHold.guarded(OWNER)).contains(LOGIN_TAB);
-        CardLoginFinish finish = new CardLoginFinish(logins, mock(LoginJudging.class), new LoginWaits(mock(BrowserLoginDriver.class), Clock.systemUTC()));
-        assertThatThrownBy(() -> finish.confirmApproval(OWNER, KEY, null, null))
+        CardLoginFinish finish = new CardLoginFinish(logins, mock(LoginJudging.class));
+        assertThatThrownBy(() -> finish.confirmApproval(browser(OWNER), KEY, null, null))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_NOT_DONE));
     }
 
@@ -698,7 +733,7 @@ class ProviderLoginsTest {
             pages.put(LOGIN_TAB, page(SITE_LOGIN, List.of("username", "password"), List.of()));
         };
         LoginCardState pending = CardFollows.unfold(logins, OWNER, KEY,
-            logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET)));
+            logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET)));
 
         assertThat(pending.step()).isEqualTo(LoginStep.CREDENTIALS);
         assertThat(pending.tab()).isEqualTo(LOGIN_TAB);
@@ -709,7 +744,7 @@ class ProviderLoginsTest {
 
         onFormSubmit = this::loginTabReturns;
         LoginCardState done = CardFollows.unfold(logins, OWNER, KEY,
-            logins.submit(OWNER, KEY, "STUCK", values("username", "site-user", "password", "site-secret")));
+            logins.submit(browser(OWNER), KEY, "STUCK", values("username", "site-user", "password", "site-secret")));
         assertThat(done.step()).isEqualTo(LoginStep.DONE);
         assertThat(typed).containsExactly(POPUP + ":" + USER, POPUP + ":" + SECRET, LOGIN_TAB + ":site-user", LOGIN_TAB + ":site-secret");
         assertThat(savedSites).containsExactly("momo-id.net@accounts.momo-id.net", "example.com@www.shop.example.com");
@@ -726,12 +761,12 @@ class ProviderLoginsTest {
             pages.put(LOGIN_TAB, page(SITE_LOGIN, List.of("password"), List.of()));
         };
         LoginCardState pending = CardFollows.unfold(logins, OWNER, KEY,
-            logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET)));
+            logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET)));
         assertThat(pending.fields()).containsExactly("password");
 
         onFormSubmit = this::loginTabReturns;
         LoginCardState done = CardFollows.unfold(logins, OWNER, KEY,
-            logins.submit(OWNER, KEY, "STUCK", values("password", "site-secret")));
+            logins.submit(browser(OWNER), KEY, "STUCK", values("password", "site-secret")));
 
         assertThat(done.step()).isEqualTo(LoginStep.DONE);
         assertThat(savedSites).containsExactly("momo-id.net@accounts.momo-id.net");
@@ -748,13 +783,13 @@ class ProviderLoginsTest {
             closePopup(POPUP);
             pages.put(LOGIN_TAB, page(SITE_LOGIN, List.of("username", "password"), List.of()));
         };
-        CardFollows.unfold(logins, OWNER, KEY, logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET)));
-        assertThat(logins.screen(OWNER, KEY, "STUCK").tab()).isEqualTo(LOGIN_TAB);
+        CardFollows.unfold(logins, OWNER, KEY, logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET)));
+        assertThat(logins.screen(browser(OWNER), KEY, "STUCK").tab()).isEqualTo(LOGIN_TAB);
 
         captured.accept(values("username", "site-user", "password", "site-secret"));
         loginTabReturns();
 
-        LoginCardState done = logins.done(OWNER, KEY);
+        LoginCardState done = logins.done(browser(OWNER), KEY);
 
         assertThat(done.step()).isEqualTo(LoginStep.DONE);
         assertThat(savedSites).containsExactly("momo-id.net@accounts.momo-id.net", "example.com@www.shop.example.com");
@@ -770,13 +805,13 @@ class ProviderLoginsTest {
             closePopup(POPUP);
             pages.put(LOGIN_TAB, page(SITE_LOGIN, List.of("username", "password"), List.of()));
         };
-        CardFollows.unfold(logins, OWNER, KEY, logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET)));
-        logins.screen(OWNER, KEY, "STUCK");
+        CardFollows.unfold(logins, OWNER, KEY, logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET)));
+        logins.screen(browser(OWNER), KEY, "STUCK");
         captured.accept(values("username", "site-user", "password", "site-secret"));
         loginTabReturns();
-        CardLoginFinish finish = new CardLoginFinish(logins, mock(LoginJudging.class), new LoginWaits(mock(BrowserLoginDriver.class), Clock.systemUTC()));
+        CardLoginFinish finish = new CardLoginFinish(logins, mock(LoginJudging.class));
 
-        finish.confirmApproval(OWNER, KEY, null, null);
+        finish.confirmApproval(browser(OWNER), KEY, null, null);
 
         assertThat(savedSites).containsExactly("momo-id.net@accounts.momo-id.net", "example.com@www.shop.example.com");
     }
@@ -791,17 +826,17 @@ class ProviderLoginsTest {
             closePopup(POPUP);
             pages.put(LOGIN_TAB, page(SITE_LOGIN, List.of("username", "password"), List.of()));
         };
-        CardFollows.unfold(logins, OWNER, KEY, logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET)));
-        logins.screen(OWNER, KEY, "STUCK");
+        CardFollows.unfold(logins, OWNER, KEY, logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET)));
+        logins.screen(browser(OWNER), KEY, "STUCK");
         captured.accept(values("username", "site-user", "password", "site-secret"));
 
         // 사이트가 같은 서비스의 다른 호스트로 옮겨 가면 카드 읽기가 감지를 다시 걸며 받아 둔 값을 거둔다
         String otp = "https://otp.shop.example.com/verify";
         pages.put(LOGIN_TAB, page(otp, List.of("code"), List.of()));
         replaceTarget(LOGIN_TAB, otp);
-        logins.view(OWNER, KEY, "STUCK", 1L);
+        logins.view(browser(OWNER), KEY, "STUCK", 1L);
         loginTabReturns();
-        LoginCardState done = logins.done(OWNER, KEY);
+        LoginCardState done = logins.done(browser(OWNER), KEY);
 
         assertThat(done.step()).isEqualTo(LoginStep.DONE);
         assertThat(savedSites).containsExactly("momo-id.net@accounts.momo-id.net", "example.com@www.shop.example.com");
@@ -822,7 +857,7 @@ class ProviderLoginsTest {
             loginTabReturns();
         };
 
-        Relogin automatic = relogin.attemptAtLoginUrl(OWNER, "STUCK", 41L);
+        Relogin automatic = relogin.attemptAtLoginUrl(browser(OWNER), "STUCK", 41L);
         assertThat(automatic.outcome()).isEqualTo(ReloginOutcome.PROVIDER_CHOICE);
         assertThat(automatic.tries()).isEmpty();
         assertThat(providerPresses()).isZero();
@@ -940,7 +975,7 @@ class ProviderLoginsTest {
             pages.put(LOGIN_TAB, page(SITE_LOGIN, List.of(), List.of(LABEL)));
         };
 
-        CardFollows.unfold(logins, OWNER, KEY, logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET)));
+        CardFollows.unfold(logins, OWNER, KEY, logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET)));
 
         Map<?, ?> entries = (Map<?, ?>)ReflectionTestUtils.getField(logins, "entries");
         assertThat(((LoginEntry)entries.get(KEY)).submittedInFlow()).isTrue();
@@ -953,7 +988,7 @@ class ProviderLoginsTest {
         card();
         int before = judgeInputs.size();
 
-        logins.loginRequested(KEY, OWNER);
+        logins.loginRequested(KEY, browser(OWNER));
         card();
 
         assertThat(judgeInputs).hasSizeGreaterThan(before);
@@ -971,10 +1006,10 @@ class ProviderLoginsTest {
             replaceTarget(POPUP, ACCOUNT_REJECTED);
         };
         LoginCardState rejected = CardFollows.unfold(logins, OWNER, KEY,
-            logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET), 41L));
+            logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET), 41L));
         assertThat(rejected.step()).isEqualTo(LoginStep.REJECTED);
         onProviderPress = () -> openPopup("POP2", page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
-        CardFollows.unfold(logins, OWNER, KEY, approvals.retry(OWNER, KEY, "STUCK"));
+        CardFollows.unfold(logins, OWNER, KEY, approvals.retry(browser(OWNER), KEY, "STUCK"));
         card();
         onFormSubmit = () -> {
             pages.put("POP2", page(ACCOUNT_CODE, List.of("code"), List.of("인증번호 받기")));
@@ -984,7 +1019,7 @@ class ProviderLoginsTest {
         onProviderPress = () -> pages.put("POP2", page(ACCOUNT_CODE, List.of("code"), List.of("인증번호 받기")));
         int before = providerClicks.get();
 
-        CardFollows.unfold(logins, OWNER, KEY, logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET), 41L));
+        CardFollows.unfold(logins, OWNER, KEY, logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET), 41L));
         card();
         card();
 
@@ -1000,7 +1035,7 @@ class ProviderLoginsTest {
         };
         onProviderPress = () -> pages.put(POPUP, page(ACCOUNT_CODE, List.of("code"), List.of("인증번호 받기")));
         long before = providerPresses();
-        CardFollows.unfold(logins, OWNER, KEY, logins.submit(OWNER, KEY, "STUCK", next, 41L));
+        CardFollows.unfold(logins, OWNER, KEY, logins.submit(browser(OWNER), KEY, "STUCK", next, 41L));
         card();
         card();
         return providerPresses() - before;
@@ -1016,7 +1051,7 @@ class ProviderLoginsTest {
             pages.put(POPUP, page(ACCOUNT_LOGIN, List.of("password"), List.of()));
             replaceTarget(POPUP, ACCOUNT_LOGIN);
         };
-        CardFollows.unfold(logins, OWNER, KEY, logins.submit(OWNER, KEY, "STUCK", values("username", USER), 41L));
+        CardFollows.unfold(logins, OWNER, KEY, logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER), 41L));
         card();
 
         assertThat(requestsAfterNextSubmit(values("password", SECRET))).isEqualTo(1);
@@ -1029,7 +1064,7 @@ class ProviderLoginsTest {
         onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
         choose(LABEL);
         onFormSubmit = () -> pages.put(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
-        CardFollows.unfold(logins, OWNER, KEY, logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET), 41L));
+        CardFollows.unfold(logins, OWNER, KEY, logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET), 41L));
         card();
 
         assertThat(requestsAfterNextSubmit(values("username", USER, "password", SECRET))).isEqualTo(1);
@@ -1047,7 +1082,7 @@ class ProviderLoginsTest {
         };
         int before = judgeInputs.size();
 
-        CardFollows.unfold(logins, OWNER, KEY, logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET), 41L));
+        CardFollows.unfold(logins, OWNER, KEY, logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET), 41L));
 
         assertThat(judgeInputs.subList(before, judgeInputs.size())).isNotEmpty()
             .allMatch(input -> input.contains("\"submitted\":true"));
@@ -1061,7 +1096,7 @@ class ProviderLoginsTest {
         choose(LABEL);
         onFormSubmit = () -> openPopup("POP2", page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
 
-        CardFollows.unfold(logins, OWNER, KEY, logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET), 41L));
+        CardFollows.unfold(logins, OWNER, KEY, logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET), 41L));
 
         assertThat(judgeInputs.getLast()).contains("\"submitted\":false");
     }
@@ -1081,7 +1116,7 @@ class ProviderLoginsTest {
             replaceTarget(POPUP, SITE_LINK);
         };
 
-        CardFollows.unfold(logins, OWNER, KEY, logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET), 41L));
+        CardFollows.unfold(logins, OWNER, KEY, logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET), 41L));
 
         assertThat(judgeInputs.getLast()).contains("\"submitted\":false");
     }
@@ -1096,7 +1131,7 @@ class ProviderLoginsTest {
             replaceTarget(POPUP, SITE_LINK);
         };
         LoginCardState returned = CardFollows.unfold(logins, OWNER, KEY,
-            logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET), 41L));
+            logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET), 41L));
         assertThat(returned.step()).isEqualTo(LoginStep.HUMAN);
         assertThat(returned.tab()).as("돌아온 팝업의 화면이다").isEqualTo(POPUP);
         assertThat(judgeInputs.getLast()).contains(PROVIDER_RETURN);
@@ -1197,11 +1232,11 @@ class ProviderLoginsTest {
         afterRefuse = page(SITE_LOADING, List.of(), List.of());
 
         assertOnlyNotice(choose(LABEL), "momo-id.net");
-        assertOnlyNotice(logins.view(OWNER, KEY, "STUCK", 41L), "momo-id.net");
+        assertOnlyNotice(logins.view(browser(OWNER), KEY, "STUCK", 41L), "momo-id.net");
         assertOnlyNotice(card(), "momo-id.net");
         assertOnlyNotice(viewWhileLocked(LoginStep.UNKNOWN), "momo-id.net");
 
-        LoginCardState early = providers.method(OWNER, KEY, "STUCK", zeta);
+        LoginCardState early = providers.method(browser(OWNER), KEY, "STUCK", zeta);
         assertThat(service.requests(Action.PRESS)).as("지금 판단에 없는 선택지는 누르지 않는다").hasSize(1);
         assertThat(early.unpressed()).as("누르지 않았으면 누르지 못했다고 하지 않는다").isNull();
 
@@ -1230,7 +1265,7 @@ class ProviderLoginsTest {
         }
 
         assertThat(last.step()).isEqualTo(LoginStep.UNKNOWN);
-        assertThat(logins.screen(OWNER, KEY, "STUCK").tab()).isEqualTo(LOGIN_TAB);
+        assertThat(logins.screen(browser(OWNER), KEY, "STUCK").tab()).isEqualTo(LOGIN_TAB);
     }
 
 
@@ -1257,7 +1292,7 @@ class ProviderLoginsTest {
         String chosen = idOf(card(), LABEL);
         openFails = true;
 
-        LoginCardState refused = providers.method(OWNER, KEY, "STUCK", chosen);
+        LoginCardState refused = providers.method(browser(OWNER), KEY, "STUCK", chosen);
 
         assertThat(service.requests(Action.PRESS)).isEmpty();
         assertThat(refused.step()).isEqualTo(LoginStep.UNKNOWN);
@@ -1284,10 +1319,10 @@ class ProviderLoginsTest {
     void submitForgetsNoticeEvenWhenTabStaysUnopened() {
         String chosen = idOf(card(), LABEL);
         openFails = true;
-        assertThat(providers.method(OWNER, KEY, "STUCK", chosen).unpressed()).isEqualTo("momo-id.net");
+        assertThat(providers.method(browser(OWNER), KEY, "STUCK", chosen).unpressed()).isEqualTo("momo-id.net");
         assertThat(card().unpressed()).isEqualTo("momo-id.net");
 
-        LoginCardState submitted = logins.submit(OWNER, KEY, "STUCK", values("username", "fos-test-user", "password", "fos-test-secret"));
+        LoginCardState submitted = logins.submit(browser(OWNER), KEY, "STUCK", values("username", "fos-test-user", "password", "fos-test-secret"));
 
         assertThat(submitted.step()).isEqualTo(LoginStep.UNKNOWN);
         assertThat(submitted.unpressed()).isNull();
@@ -1302,7 +1337,7 @@ class ProviderLoginsTest {
         String remembered = card().method().id();
         openFails = true;
 
-        assertThat(providers.method(OWNER, KEY, "STUCK", remembered).unpressed()).isNull();
+        assertThat(providers.method(browser(OWNER), KEY, "STUCK", remembered).unpressed()).isNull();
         assertThat(card().unpressed()).isNull();
     }
 
@@ -1314,7 +1349,7 @@ class ProviderLoginsTest {
         choose(LABEL);
         assertThat(card().unpressed()).isEqualTo("momo-id.net");
 
-        LoginCardState state = providers.method(OWNER, KEY, "STUCK", "deadbeef");
+        LoginCardState state = providers.method(browser(OWNER), KEY, "STUCK", "deadbeef");
 
         assertThat(service.requests(Action.PRESS)).hasSize(1);
         assertThat(state.unpressed()).isNull();
@@ -1328,7 +1363,7 @@ class ProviderLoginsTest {
         choose(LABEL);
         assertThat(card().unpressed()).isEqualTo("momo-id.net");
 
-        logins.screen(OWNER, KEY, "STUCK");
+        logins.screen(browser(OWNER), KEY, "STUCK");
 
         assertThat(viewWhileLocked(LoginStep.CREDENTIALS).unpressed()).isNull();
     }
@@ -1336,11 +1371,11 @@ class ProviderLoginsTest {
 
     /** 다른 요청이 진행 기록의 잠금을 쥐고 단계를 {@code step} 으로 둔 사이의 카드 읽기다. */
     private LoginCardState viewWhileLocked(LoginStep step) throws Exception {
-        LoginEntry entry = logins.entry(OWNER, KEY).orElseThrow();
+        LoginEntry entry = logins.entry(browser(OWNER), KEY).orElseThrow();
         entry.lock.lock();
         try {
             entry.step = step;
-            return CompletableFuture.supplyAsync(() -> logins.view(OWNER, KEY, "STUCK", 41L)).get(5, TimeUnit.SECONDS);
+            return CompletableFuture.supplyAsync(() -> logins.view(browser(OWNER), KEY, "STUCK", 41L)).get(5, TimeUnit.SECONDS);
         } finally {
             entry.lock.unlock();
         }
@@ -1354,12 +1389,12 @@ class ProviderLoginsTest {
         assertThat(choose(LABEL).unpressed()).isEqualTo("momo-id.net");
         assertThat(choose("Continue with Zeta").unpressed()).as("다른 방식도 누르지 못하면 그 이름으로 바뀐다").isEqualTo("zeta-id.net");
 
-        logins.screen(OWNER, KEY, "STUCK");
+        logins.screen(browser(OWNER), KEY, "STUCK");
         assertThat(card().unpressed()).as("화면을 연 뒤").isNull();
 
         assertThat(choose(LABEL).unpressed()).isEqualTo("momo-id.net");
-        logins.submit(OWNER, KEY, "STUCK", values("username", "fos-test-user", "password", "fos-test-secret"));
-        assertThat(logins.entry(OWNER, KEY).orElseThrow().unpressed).as("값을 낸 뒤").isNull();
+        logins.submit(browser(OWNER), KEY, "STUCK", values("username", "fos-test-user", "password", "fos-test-secret"));
+        assertThat(logins.entry(browser(OWNER), KEY).orElseThrow().unpressed).as("값을 낸 뒤").isNull();
     }
 
 
@@ -1385,7 +1420,7 @@ class ProviderLoginsTest {
         refusePress = true;
         LoginCardState remembered = card();
 
-        LoginCardState refused = providers.method(OWNER, KEY, "STUCK", remembered.method().id());
+        LoginCardState refused = providers.method(browser(OWNER), KEY, "STUCK", remembered.method().id());
 
         assertThat(service.requests(Action.PRESS)).hasSize(1);
         assertThat(refused.unpressed()).isNull();
@@ -1400,11 +1435,11 @@ class ProviderLoginsTest {
         remembered(LABEL);
         refusePress = true;
 
-        Relogin result = relogin.attempt(OWNER, "STUCK", 44L);
+        Relogin result = relogin.attempt(browser(OWNER), "STUCK", 44L);
 
         assertThat(result.done()).isFalse();
         assertThat(service.requests(Action.PRESS)).isNotEmpty();
-        logins.adopt(KEY, OWNER, result);
+        logins.adopt(KEY, browser(OWNER), result);
         assertThat(card().unpressed()).isNull();
     }
 
@@ -1417,9 +1452,9 @@ class ProviderLoginsTest {
         assertThat(service.requests(Action.PRESS)).isEmpty();
 
         onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
-        CardFollows.unfold(logins, OWNER, KEY, providers.method(OWNER, KEY, "STUCK", idOf(missing, LABEL)));
+        CardFollows.unfold(logins, OWNER, KEY, providers.method(browser(OWNER), KEY, "STUCK", idOf(missing, LABEL)));
         long pressed = providerPresses();
-        LoginCardState again = CardFollows.unfold(logins, OWNER, KEY, providers.method(OWNER, KEY, "STUCK", idOf(missing, LABEL)));
+        LoginCardState again = CardFollows.unfold(logins, OWNER, KEY, providers.method(browser(OWNER), KEY, "STUCK", idOf(missing, LABEL)));
 
         assertThat(providerPresses()).isEqualTo(pressed);
         assertThat(again.provider()).isNotNull();
@@ -1467,12 +1502,12 @@ class ProviderLoginsTest {
         onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
         choose(LABEL);
         onFormSubmit = () -> pages.put(POPUP, page(ACCOUNT_LOGIN, List.of(), List.of()));
-        LoginCardState waiting = CardFollows.unfold(logins, OWNER, KEY, logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET)));
+        LoginCardState waiting = CardFollows.unfold(logins, OWNER, KEY, logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET)));
         assertThat(waiting.step()).isEqualTo(LoginStep.HUMAN);
-        assertThat(logins.view(OWNER, KEY, "STUCK").approval()).isNotNull();
+        assertThat(logins.view(browser(OWNER), KEY, "STUCK").approval()).isNotNull();
 
         onProviderPress = () -> openPopup("POP2", page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
-        LoginCardState again = approvals.retry(OWNER, KEY, "STUCK");
+        LoginCardState again = approvals.retry(browser(OWNER), KEY, "STUCK");
 
         assertThat(again.step()).isEqualTo(LoginStep.CREDENTIALS);
         assertThat(again.tab()).isEqualTo("POP2");
@@ -1493,7 +1528,7 @@ class ProviderLoginsTest {
         pages.put(POPUP, page("https://auth.momo-id.net/approve", List.of(), List.of()));
         replaceTarget(POPUP, "https://auth.momo-id.net/approve");
 
-        LoginCardState state = logins.view(OWNER, KEY, "STUCK");
+        LoginCardState state = logins.view(browser(OWNER), KEY, "STUCK");
 
         assertThat(state.step()).isNotEqualTo(LoginStep.DONE);
         assertThat(cdp.closed).doesNotContain(POPUP, LOGIN_TAB);
@@ -1507,25 +1542,25 @@ class ProviderLoginsTest {
         onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
         choose(LABEL);
         onFormSubmit = () -> pages.put(POPUP, page(ACCOUNT_LOGIN, List.of(), List.of()));
-        assertThat(CardFollows.unfold(logins, OWNER, KEY, logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET))).step()).isEqualTo(LoginStep.HUMAN);
-        CardLoginFinish finish = new CardLoginFinish(logins, mock(LoginJudging.class), new LoginWaits(mock(BrowserLoginDriver.class), Clock.systemUTC()));
+        assertThat(CardFollows.unfold(logins, OWNER, KEY, logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET))).step()).isEqualTo(LoginStep.HUMAN);
+        CardLoginFinish finish = new CardLoginFinish(logins, mock(LoginJudging.class));
 
-        assertThatThrownBy(() -> finish.confirmApproval(OWNER, KEY, null, null))
+        assertThatThrownBy(() -> finish.confirmApproval(browser(OWNER), KEY, null, null))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_NOT_DONE));
-        assertThat(finish.loggedIn(OWNER, KEY)).isFalse();
+        assertThat(finish.loggedIn(browser(OWNER), KEY)).isFalse();
         assertThat(cdp.closed).doesNotContain(POPUP, LOGIN_TAB);
         assertThat(savedSites).isEmpty();
 
         closePopup(POPUP);
-        assertThatThrownBy(() -> finish.confirmApproval(OWNER, KEY, null, null))
+        assertThatThrownBy(() -> finish.confirmApproval(browser(OWNER), KEY, null, null))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_NOT_DONE));
         assertThat(loginHold.held(OWNER)).isTrue();
 
         loginTabReturns();
         steps.timing(Duration.ofMillis(5), Duration.ofMillis(400), Duration.ofMillis(80), Duration.ofMillis(1500));
-        finish.confirmApproval(OWNER, KEY, null, null);
+        finish.confirmApproval(browser(OWNER), KEY, null, null);
 
-        assertThat(finish.loggedIn(OWNER, KEY)).isTrue();
+        assertThat(finish.loggedIn(browser(OWNER), KEY)).isTrue();
         assertThat(loginHold.held(OWNER)).isFalse();
         assertThat(savedSites).containsExactly("momo-id.net@accounts.momo-id.net");
     }
@@ -1536,14 +1571,14 @@ class ProviderLoginsTest {
     void doneAfterPopupClosed() {
         onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
         choose(LABEL);
-        assertThat(logins.screen(OWNER, KEY, "STUCK").tab()).isEqualTo(POPUP);
+        assertThat(logins.screen(browser(OWNER), KEY, "STUCK").tab()).isEqualTo(POPUP);
         captured.accept(values("username", USER, "password", SECRET));
         closePopup(POPUP);
         loginTabReturns();
         // 맥이 바쁘면 40ms 여유로는 끝 화면을 두 번 보지 못해 끝을 놓친다(doneWaitsForProviderEnd 와 같은 까닭). 이 검사도 여유를 넓힌다
         steps.timing(Duration.ofMillis(5), Duration.ofMillis(400), Duration.ofMillis(80), Duration.ofMillis(1500));
 
-        LoginCardState state = logins.done(OWNER, KEY);
+        LoginCardState state = logins.done(browser(OWNER), KEY);
 
         assertThat(state.step()).isEqualTo(LoginStep.DONE);
         assertThat(savedSites).containsExactly("momo-id.net@accounts.momo-id.net");
@@ -1555,17 +1590,17 @@ class ProviderLoginsTest {
     void doneWaitsForProviderEnd() {
         onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
         choose(LABEL);
-        logins.screen(OWNER, KEY, "STUCK");
+        logins.screen(browser(OWNER), KEY, "STUCK");
         captured.accept(values("username", USER, "password", SECRET));
         pages.put(POPUP, page(ACCOUNT_LOGIN, List.of(), List.of()));
 
-        assertThat(logins.done(OWNER, KEY).step()).isEqualTo(LoginStep.HUMAN);
+        assertThat(logins.done(browser(OWNER), KEY).step()).isEqualTo(LoginStep.HUMAN);
         assertThat(cdp.closed).doesNotContain(POPUP);
         assertThat(savedSites).isEmpty();
 
         closePopup(POPUP);
         loginTabReturns();
-        assertThat(logins.done(OWNER, KEY).step()).isEqualTo(LoginStep.DONE);
+        assertThat(logins.done(browser(OWNER), KEY).step()).isEqualTo(LoginStep.DONE);
         assertThat(savedSites).containsExactly("momo-id.net@accounts.momo-id.net");
         // 계정 고르기 없이 아이디와 비밀번호를 넣어 로그인했으니 같은 제공자의 지난 계정 기억을 남기지 않는다
         verify(saved).rememberProvider(eq(OWNER), eq("example.com"), anyString(), argThat(LoginMethod::replacesAccount));
@@ -1595,11 +1630,11 @@ class ProviderLoginsTest {
     void sameSitePopupDoneLikeNormalLogin() {
         onProviderPress = () -> openPopup(POPUP, page("https://login.shop.example.com/form", List.of("username", "password"), List.of()));
         choose(LABEL);
-        logins.screen(OWNER, KEY, "STUCK");
+        logins.screen(browser(OWNER), KEY, "STUCK");
         captured.accept(values("username", USER, "password", SECRET));
         pages.put(POPUP, page("https://login.shop.example.com/welcome", List.of(), List.of()));
 
-        assertThat(logins.done(OWNER, KEY).step()).isEqualTo(LoginStep.DONE);
+        assertThat(logins.done(browser(OWNER), KEY).step()).isEqualTo(LoginStep.DONE);
         assertThat(savedSites).containsExactly("example.com@login.shop.example.com");
         // 같은 사이트 팝업은 간편 로그인이 아니라 방식을 기록하지 않는다
         verify(saved, never()).rememberProvider(anyLong(), anyString(), anyString(), any());
@@ -1642,7 +1677,7 @@ class ProviderLoginsTest {
             replaceTarget(POPUP, "about:blank");
         };
 
-        LoginCardState submitted = CardFollows.unfold(logins, OWNER, KEY, logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET)));
+        LoginCardState submitted = CardFollows.unfold(logins, OWNER, KEY, logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET)));
         // 넣은 뒤 빈 화면의 판단은 실패라 끝인지 모르므로 원격 화면을 권하는 UNKNOWN 으로 펼친다
         assertThat(submitted.step()).isEqualTo(LoginStep.UNKNOWN);
         assertThat(submitted.approval()).isNull();
@@ -1650,9 +1685,9 @@ class ProviderLoginsTest {
 
         pages.put(POPUP, page(ACCOUNT_LOGIN, List.of(), List.of()));
         replaceTarget(POPUP, ACCOUNT_LOGIN);
-        assertThat(logins.view(OWNER, KEY, "STUCK").step()).isEqualTo(LoginStep.JUDGING);
+        assertThat(logins.view(browser(OWNER), KEY, "STUCK").step()).isEqualTo(LoginStep.JUDGING);
         judgeClock.advance(Duration.ofSeconds(1));
-        LoginCardState waiting = logins.view(OWNER, KEY, "STUCK");
+        LoginCardState waiting = logins.view(browser(OWNER), KEY, "STUCK");
 
         assertThat(waiting.step()).isEqualTo(LoginStep.HUMAN);
         assertThat(waiting.approval()).isNotNull();
@@ -1710,14 +1745,14 @@ class ProviderLoginsTest {
             replaceTarget(LOGIN_TAB, existing);
         };
         LoginCardState card = CardFollows.unfold(logins, OWNER, KEY,
-            logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET), 41L));
+            logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET), 41L));
         assertThat(card.step()).isEqualTo(LoginStep.CREDENTIALS);
         assertThat(card.fields()).containsExactly("username", "password");
         assertThat(card.tab()).isEqualTo(LOGIN_TAB);
         assertThat(card.provider()).isNull();
         onFormSubmit = this::loginTabReturns;
         LoginCardState done = CardFollows.unfold(logins, OWNER, KEY,
-            logins.submit(OWNER, KEY, "STUCK", values("username", "local", "password", "local-pass"), 41L));
+            logins.submit(browser(OWNER), KEY, "STUCK", values("username", "local", "password", "local-pass"), 41L));
         assertThat(done.step()).isEqualTo(LoginStep.DONE);
         assertThat(savedPasswords).containsEntry("momo-id.net", SECRET).containsEntry("example.com", "local-pass");
         assertThat(typed).contains(POPUP + ":" + SECRET, LOGIN_TAB + ":local-pass").doesNotContain(POPUP + ":local-pass");
@@ -1735,11 +1770,11 @@ class ProviderLoginsTest {
             replaceTarget(LOGIN_TAB, unrelated);
         };
         choose(LABEL);
-        LoginEntry entry = logins.entry(OWNER, KEY).orElseThrow();
+        LoginEntry entry = logins.entry(browser(OWNER), KEY).orElseThrow();
         assertThat(entry.provider.backOnSite()).isTrue();
         assertThat(entry.working().loginHost()).isEqualTo("outside.example.org");
         entry.shown = null;
-        logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET), 41L);
+        logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET), 41L);
         assertThat(typed).isEmpty();
         assertThat(savedSites).isEmpty();
         assertThat(entry.password).isNull();
@@ -1754,17 +1789,17 @@ class ProviderLoginsTest {
         onFormSubmit = () -> pages.put(LOGIN_TAB, page(SITE_LOGIN, List.of("password"), List.of(LABEL)));
         when(saved.method(OWNER, "example.com")).thenReturn(Optional.of(LoginMethod.provider(LABEL, "momo-id.net", "momo-id.net", List.of())));
         String remembered = card().method().id();
-        CardFollows.unfold(logins, OWNER, KEY, logins.submit(OWNER, KEY, "STUCK", values("username", "other-user"), 41L));
+        CardFollows.unfold(logins, OWNER, KEY, logins.submit(browser(OWNER), KEY, "STUCK", values("username", "other-user"), 41L));
         String popupLogin = "https://login.shop.example.com/member";
         onProviderPress = () -> openPopup(POPUP, page(popupLogin, List.of("username", "password"), List.of()));
-        CardFollows.unfold(logins, OWNER, KEY, providers.method(OWNER, KEY, "STUCK", remembered));
-        assertThat(logins.screen(OWNER, KEY, "STUCK").tab()).isEqualTo(POPUP);
+        CardFollows.unfold(logins, OWNER, KEY, providers.method(browser(OWNER), KEY, "STUCK", remembered));
+        assertThat(logins.screen(browser(OWNER), KEY, "STUCK").tab()).isEqualTo(POPUP);
         pages.put(POPUP, page("https://login.shop.example.com/home", List.of(), List.of()));
         replaceTarget(POPUP, "https://login.shop.example.com/home");
-        assertThat(logins.done(OWNER, KEY).notice()).isEqualTo("reenter");
+        assertThat(logins.done(browser(OWNER), KEY).notice()).isEqualTo("reenter");
         assertThat(savedSites).isEmpty();
 
-        logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET), 41L);
+        logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET), 41L);
 
         assertThat(savedSites).containsExactly("example.com@login.shop.example.com");
         assertThat(savedUsernames).containsExactly("example.com:" + USER);
@@ -1793,11 +1828,11 @@ class ProviderLoginsTest {
             replaceTarget(LOGIN_TAB, existing);
         };
         LoginCardState card = CardFollows.unfold(logins, OWNER, KEY,
-            logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET), 41L));
+            logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET), 41L));
         assertThat(card.fields()).containsExactly("password");
         onFormSubmit = this::loginTabReturns;
         LoginCardState done = CardFollows.unfold(logins, OWNER, KEY,
-            logins.submit(OWNER, KEY, "STUCK", values("password", "local-pass"), 41L));
+            logins.submit(browser(OWNER), KEY, "STUCK", values("password", "local-pass"), 41L));
         assertThat(done.step()).isEqualTo(LoginStep.DONE);
         assertThat(typed).contains(LOGIN_TAB + ":local-pass").doesNotContain(LOGIN_TAB + ":" + USER);
         assertThat(savedPasswords).containsOnlyKeys("momo-id.net").containsEntry("momo-id.net", SECRET);
@@ -1808,7 +1843,7 @@ class ProviderLoginsTest {
     @DisplayName("기존 계정의 비밀번호만 거부돼도 먼저 제출한 제공자 후보는 원래 만료 시각까지 남는다")
     void rejectionKeepsProviderCandidate() {
         popupReturnedToSite();
-        LoginEntry entry = logins.entry(OWNER, KEY).orElseThrow();
+        LoginEntry entry = logins.entry(browser(OWNER), KEY).orElseThrow();
         Instant received = entry.valuesAt;
         cards.holdFor(entry, entry.workingSite(), entry.working().loginHost());
         entry.usePassword("wrong".getBytes(StandardCharsets.UTF_8));
@@ -1826,14 +1861,14 @@ class ProviderLoginsTest {
     void watchMovesOnReturn() {
         onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
         choose(LABEL);
-        logins.screen(OWNER, KEY, "STUCK");
-        verify(watcher).watch(eq(OWNER), argThat(tab -> POPUP.equals(tab.tab())), any());
-        LoginEntry entry = logins.entry(OWNER, KEY).orElseThrow();
+        logins.screen(browser(OWNER), KEY, "STUCK");
+        verify(watcher).watch(eq(browser(OWNER)), argThat(tab -> POPUP.equals(tab.tab())), any());
+        LoginEntry entry = logins.entry(browser(OWNER), KEY).orElseThrow();
         LoginScreenDigest screen = new LoginScreenDigest(SITE_LINK, "계정 연결", entry.provider.pressOrigin + 1, List.of(), List.of(), List.of());
         JudgeSlot.Result result = new JudgeSlot.Result(LoginJudgmentReader.read("{\"login\":true,\"stage\":\"human\",\"service\":\"site\"}", screen)
             .orElseThrow(), screen, judgeClock.instant(), screen);
         assertThat(ProviderSteps.seen(entry, LOGIN_TAB, result)).isTrue();
-        verify(watcher).watch(eq(OWNER), argThat(tab -> LOGIN_TAB.equals(tab.tab()) && "www.shop.example.com".equals(tab.loginHost())), any());
+        verify(watcher).watch(eq(browser(OWNER)), argThat(tab -> LOGIN_TAB.equals(tab.tab()) && "www.shop.example.com".equals(tab.loginHost())), any());
         captured.accept(values("username", USER, "password", SECRET));
         assertThat(entry.captured.get().site()).isEqualTo("example.com");
         entry.wipe();
@@ -1845,10 +1880,10 @@ class ProviderLoginsTest {
     void screenAfterProvider() {
         returnsThroughAccountTo(SITE_LINK);
         choose(LABEL);
-        assertThat(logins.screen(OWNER, KEY, "STUCK").tab()).isEqualTo(LOGIN_TAB);
+        assertThat(logins.screen(browser(OWNER), KEY, "STUCK").tab()).isEqualTo(LOGIN_TAB);
         captured.accept(values("username", USER, "password", SECRET));
         loginTabReturns();
-        assertThat(logins.done(OWNER, KEY).step()).isEqualTo(LoginStep.DONE);
+        assertThat(logins.done(browser(OWNER), KEY).step()).isEqualTo(LoginStep.DONE);
         assertThat(savedSites).containsExactly("example.com@www.shop.example.com");
     }
 
@@ -1862,7 +1897,7 @@ class ProviderLoginsTest {
 
         assertThat(state.step()).as("칸이 없는 중간 화면이 3초 그대로여도 판단이 사람 할 일로 보면 끝이 아니다").isEqualTo(LoginStep.HUMAN);
         assertThat(state.siteMessage()).isEqualTo("사이트 계정 연결을 화면에서 마쳐 주세요");
-        LoginEntry entry = logins.entry(OWNER, KEY).orElseThrow();
+        LoginEntry entry = logins.entry(browser(OWNER), KEY).orElseThrow();
         assertThat(LoginCards.lastKnown(entry).siteMessage()).as("펼친 직후 읽기가 겹쳐도 물음이 남는다").isEqualTo(state.siteMessage());
         assertThat(state.tab()).as("화면 열기는 돌아온 원래 사이트 탭을 연다").isEqualTo(LOGIN_TAB);
         assertThat(state.provider()).as("원래 사이트의 남은 단계라 계정 사이트 머리줄(Google 계정으로 로그인)을 달지 않는다").isNull();
@@ -1872,7 +1907,7 @@ class ProviderLoginsTest {
         assertThat(loginHold.held(OWNER)).isTrue();
 
         // 카드를 다시 읽어도 같은 사이트 탭의 판단으로 남은 단계를 보인다
-        assertThat(logins.view(OWNER, KEY, "STUCK", 41L).step()).isEqualTo(LoginStep.HUMAN);
+        assertThat(logins.view(browser(OWNER), KEY, "STUCK", 41L).step()).isEqualTo(LoginStep.HUMAN);
         verify(saved, never()).rememberProvider(any(), any(), any(), any());
     }
 
@@ -1882,14 +1917,14 @@ class ProviderLoginsTest {
     void providerReturnFinishedOnScreenRemembersMethod() {
         returnsThroughAccountTo(SITE_LINK);
         assertThat(choose(LABEL).step()).isEqualTo(LoginStep.HUMAN);
-        assertThat(logins.screen(OWNER, KEY, "STUCK").tab()).isEqualTo(LOGIN_TAB);
+        assertThat(logins.screen(browser(OWNER), KEY, "STUCK").tab()).isEqualTo(LOGIN_TAB);
 
         loginTabReturnsTo(SITE_LINK);
-        assertThat(logins.done(OWNER, KEY).step()).as("아직 남은 단계면 끝내지 않고 남은 단계 카드로 돌아간다").isEqualTo(LoginStep.HUMAN);
+        assertThat(logins.done(browser(OWNER), KEY).step()).as("아직 남은 단계면 끝내지 않고 남은 단계 카드로 돌아간다").isEqualTo(LoginStep.HUMAN);
         verify(saved, never()).rememberProvider(any(), any(), any(), any());
 
         loginTabReturns();
-        LoginCardState state = logins.done(OWNER, KEY);
+        LoginCardState state = logins.done(browser(OWNER), KEY);
 
         assertThat(state.step()).isEqualTo(LoginStep.DONE);
         verify(saved).rememberProvider(eq(OWNER), eq("example.com"), eq("www.shop.example.com"), any());
@@ -1913,7 +1948,7 @@ class ProviderLoginsTest {
         assertThat(account.fields()).containsExactly("username", "password");
 
         onFormSubmit = this::loginTabReturns;
-        LoginCardState done = CardFollows.unfold(logins, OWNER, KEY, logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET)));
+        LoginCardState done = CardFollows.unfold(logins, OWNER, KEY, logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET)));
 
         assertThat(done.step()).isEqualTo(LoginStep.DONE);
         assertThat(typed).contains(LOGIN_TAB + ":" + USER, LOGIN_TAB + ":" + SECRET);
@@ -2001,7 +2036,7 @@ class ProviderLoginsTest {
         remembered(LABEL);
         returnsThroughAccountTo(SITE_LINK);
 
-        Relogin result = relogin.attempt(OWNER, "STUCK", 41L);
+        Relogin result = relogin.attempt(browser(OWNER), "STUCK", 41L);
 
         assertThat(result.done()).isFalse();
         assertThat(result.step()).isEqualTo(LoginStep.HUMAN);
@@ -2023,7 +2058,7 @@ class ProviderLoginsTest {
         };
         LoginCardState remembered = card();
 
-        LoginCardState pressed = CardFollows.unfold(logins, OWNER, KEY, providers.method(OWNER, KEY, "STUCK", remembered.method().id()));
+        LoginCardState pressed = CardFollows.unfold(logins, OWNER, KEY, providers.method(browser(OWNER), KEY, "STUCK", remembered.method().id()));
 
         assertThat(pressed.step()).isEqualTo(LoginStep.DONE);
         assertThat(service.requests(Action.PRESS)).isNotEmpty();
@@ -2045,11 +2080,11 @@ class ProviderLoginsTest {
         assertThat(state.fields()).containsExactly("username", "password");
 
         when(saved.method(OWNER, "example.com")).thenReturn(Optional.of(LoginMethod.provider(LABEL, "카카오", List.of()).confirmedByUser()));
-        assertThat(logins.view(OWNER, KEY, "STUCK").method().site()).as("도메인 없이 저장된 옛 기록도 이름표의 이름으로 도메인을 찾는다")
+        assertThat(logins.view(browser(OWNER), KEY, "STUCK").method().site()).as("도메인 없이 저장된 옛 기록도 이름표의 이름으로 도메인을 찾는다")
             .isEqualTo("kakao.com");
 
         when(saved.method(OWNER, "example.com")).thenReturn(Optional.of(LoginMethod.site()));
-        LoginCardState site = logins.view(OWNER, KEY, "STUCK");
+        LoginCardState site = logins.view(browser(OWNER), KEY, "STUCK");
         assertThat(site.method()).isNull();
         assertThat(site.providers()).isEmpty();
     }
@@ -2062,15 +2097,15 @@ class ProviderLoginsTest {
         LoginCardState remembered = card();
         assertThat(remembered.method()).isNotNull();
 
-        LoginCardState missing = CardFollows.unfold(logins, OWNER, KEY, providers.method(OWNER, KEY, "STUCK", remembered.method().id()));
+        LoginCardState missing = CardFollows.unfold(logins, OWNER, KEY, providers.method(browser(OWNER), KEY, "STUCK", remembered.method().id()));
 
         assertThat(service.requests(Action.PRESS)).isEmpty();
         assertThat(missing.method()).isNull();
         assertThat(missing.providers()).extracting(LoginCardState.Choice::label).containsExactly(LABEL, "Continue with Zeta");
         // 로그인 탭은 새 화면이라 1초 그대로인 뒤에 판단한다
-        assertThat(logins.view(OWNER, KEY, "STUCK").step()).isEqualTo(LoginStep.JUDGING);
+        assertThat(logins.view(browser(OWNER), KEY, "STUCK").step()).isEqualTo(LoginStep.JUDGING);
         judgeClock.advance(Duration.ofSeconds(1));
-        LoginCardState later = logins.view(OWNER, KEY, "STUCK");
+        LoginCardState later = logins.view(browser(OWNER), KEY, "STUCK");
         assertThat(later.method()).isNull();
         assertThat(later.providers()).extracting(LoginCardState.Choice::label).containsExactly(LABEL, "Continue with Zeta");
     }
@@ -2085,7 +2120,7 @@ class ProviderLoginsTest {
             loginTabReturns();
         };
 
-        Relogin result = relogin.attempt(OWNER, "STUCK", 41L);
+        Relogin result = relogin.attempt(browser(OWNER), "STUCK", 41L);
 
         assertThat(result.done()).isTrue();
         assertThat(result.tab()).isNull();
@@ -2103,7 +2138,7 @@ class ProviderLoginsTest {
     void reloginWithoutSameButtonDoesNotPress() {
         remembered("없는로 로그인");
 
-        Relogin result = relogin.attempt(OWNER, "STUCK", 42L);
+        Relogin result = relogin.attempt(browser(OWNER), "STUCK", 42L);
 
         assertThat(result.done()).isFalse();
         assertThat(result.outcome()).isEqualTo(ReloginOutcome.SKIPPED);
@@ -2121,14 +2156,14 @@ class ProviderLoginsTest {
         remembered(LABEL);
         onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
 
-        Relogin result = relogin.attempt(OWNER, "STUCK", 43L);
+        Relogin result = relogin.attempt(browser(OWNER), "STUCK", 43L);
 
         assertThat(result.reason()).isEqualTo(SavedLoginReason.NEEDS_HUMAN);
         assertThat(result.tab().tab()).isEqualTo(LOGIN_TAB);
         verify(saved).record(OWNER, "example.com", SavedLoginEvent.FAILED, SavedLoginReason.NEEDS_HUMAN);
-        logins.adopt(KEY, OWNER, result);
+        logins.adopt(KEY, browser(OWNER), result);
         // 다시 로그인의 고리가 이미 판단한 계정 화면이라 카드가 그 판단을 바로 보인다
-        LoginCardState card = logins.view(OWNER, KEY, "STUCK");
+        LoginCardState card = logins.view(browser(OWNER), KEY, "STUCK");
         assertThat(card.provider()).isEqualTo(new LoginCardState.Provider("momo-id.net", "momo-id.net", "momo-id.net"));
         assertThat(card.tab()).isEqualTo(POPUP);
         assertThat(card.fields()).containsExactly("username", "password");
@@ -2147,7 +2182,7 @@ class ProviderLoginsTest {
         remembered(LABEL);
         onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
 
-        relogin.discard(OWNER, relogin.attempt(OWNER, "STUCK", 44L));
+        relogin.discard(browser(OWNER), relogin.attempt(browser(OWNER), "STUCK", 44L));
 
         assertThat(cdp.closed).contains(POPUP, LOGIN_TAB);
         assertThat(loginHold.guarded(OWNER)).isEmpty();
@@ -2168,7 +2203,7 @@ class ProviderLoginsTest {
             loginTabReturns();
         };
 
-        Relogin result = relogin.attempt(OWNER, "STUCK", 45L);
+        Relogin result = relogin.attempt(browser(OWNER), "STUCK", 45L);
 
         assertThat(result.done()).isTrue();
         assertThat(typed).containsExactly(POPUP + ":" + USER, POPUP + ":" + SECRET);
@@ -2187,7 +2222,7 @@ class ProviderLoginsTest {
         when(saved.available()).thenReturn(true);
         rows.put("example.com", new ReloginOrder.Row(true, false, LoginMethod.provider(LABEL, "모모", List.of()).confirmedByUser(), 3));
 
-        Relogin result = relogin.attempt(OWNER, "STUCK", 46L);
+        Relogin result = relogin.attempt(browser(OWNER), "STUCK", 46L);
 
         assertThat(result.done()).isFalse();
         assertThat(result.tab()).isNull();
@@ -2205,12 +2240,12 @@ class ProviderLoginsTest {
         onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
         choose(LABEL);
         onFormSubmit = () -> pages.put(POPUP, page(ACCOUNT_LOGIN, List.of(), List.of()));
-        assertThat(CardFollows.unfold(logins, OWNER, KEY, logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET))).step()).isEqualTo(LoginStep.HUMAN);
-        assertThat(logins.view(OWNER, KEY, "STUCK").approval()).isNotNull();
+        assertThat(CardFollows.unfold(logins, OWNER, KEY, logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET))).step()).isEqualTo(LoginStep.HUMAN);
+        assertThat(logins.view(browser(OWNER), KEY, "STUCK").approval()).isNotNull();
         // 다시 연 로그인 화면에는 그 단추가 사라지고 다른 단추만 남는다
         pages.put(LOGIN_TAB, page(SITE_LOGIN, List.of("username", "password"), List.of("Continue with Zeta")));
 
-        LoginCardState again = approvals.retry(OWNER, KEY, "STUCK");
+        LoginCardState again = approvals.retry(browser(OWNER), KEY, "STUCK");
 
         assertThat(again.method()).isNull();
         assertThat(again.providers()).extracting(LoginCardState.Choice::label).containsExactly("Continue with Zeta");
@@ -2229,7 +2264,7 @@ class ProviderLoginsTest {
 
     /** {@code site} 를 보이던 카드에서 아이디와 비밀번호를 낸다. */
     private LoginCardState submitShownOn(String site) {
-        return logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET).shownOn(site), 41L);
+        return logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET).shownOn(site), 41L);
     }
 
 
@@ -2239,6 +2274,8 @@ class ProviderLoginsTest {
         assertThat(savedSites).isEmpty();
         assertThat(state.site()).isEqualTo("other-login.com");
         assertThat(state.step()).isNotEqualTo(LoginStep.WORKING);
+        assertThat(state.refusedReason()).as("값을 넣지 않은 까닭").isEqualTo("site_changed");
+        assertThat(state.refusedSite()).isEqualTo("other-login.com");
         assertThat(sent.get("password")).get().satisfies(bytes -> assertThat(bytes).containsOnly((byte)0));
     }
 
@@ -2246,10 +2283,10 @@ class ProviderLoginsTest {
     @Test
     @DisplayName("옮겨 간 새 사이트의 화면을 읽는 중에 앞 사이트 카드의 값을 내면 넣지 않고 지우며 새 사이트의 카드를 돌려준다")
     void lateSubmitWhileReadingMovedSiteIsRefused() {
-        providers.method(OWNER, KEY, "STUCK", movesWhilePressing());
+        providers.method(browser(OWNER), KEY, "STUCK", movesWhilePressing());
         LoginValues sent = values("username", USER, "password", SECRET).shownOn("example.com");
 
-        LoginCardState state = logins.submit(OWNER, KEY, "STUCK", sent, 41L);
+        LoginCardState state = logins.submit(browser(OWNER), KEY, "STUCK", sent, 41L);
 
         assertRefused(state, sent);
     }
@@ -2258,11 +2295,11 @@ class ProviderLoginsTest {
     @Test
     @DisplayName("새 사이트의 화면을 다 읽은 뒤 앞 사이트 카드의 값을 내면 넣지 않고, 새 사이트의 카드에서 다시 내면 넣는다")
     void lateSubmitAfterMovedSiteIsJudgedIsRefused() {
-        providers.method(OWNER, KEY, "STUCK", movesWhilePressing());
+        providers.method(browser(OWNER), KEY, "STUCK", movesWhilePressing());
         assertThat(card().site()).isEqualTo("other-login.com");
         LoginValues sent = values("username", USER, "password", SECRET).shownOn("example.com");
 
-        LoginCardState state = logins.submit(OWNER, KEY, "STUCK", sent, 41L);
+        LoginCardState state = logins.submit(browser(OWNER), KEY, "STUCK", sent, 41L);
 
         assertRefused(state, sent);
         assertThat(state.fields()).containsExactly("username", "password");
@@ -2287,11 +2324,11 @@ class ProviderLoginsTest {
         };
         LoginValues sent = values("username", USER, "password", SECRET).shownOn("example.com");
 
-        CompletableFuture<LoginCardState> press = CompletableFuture.supplyAsync(() -> providers.method(OWNER, KEY, "STUCK", id));
+        CompletableFuture<LoginCardState> press = CompletableFuture.supplyAsync(() -> providers.method(browser(OWNER), KEY, "STUCK", id));
         assertThat(pressing.await(5, TimeUnit.SECONDS)).isTrue();
-        CompletableFuture<LoginCardState> submit = CompletableFuture.supplyAsync(() -> logins.submit(OWNER, KEY, "STUCK", sent, 41L));
+        CompletableFuture<LoginCardState> submit = CompletableFuture.supplyAsync(() -> logins.submit(browser(OWNER), KEY, "STUCK", sent, 41L));
         long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
-        while (!logins.entry(OWNER, KEY).orElseThrow().lock.hasQueuedThreads() && System.nanoTime() < until) {
+        while (!logins.entry(browser(OWNER), KEY).orElseThrow().lock.hasQueuedThreads() && System.nanoTime() < until) {
             Thread.sleep(5);
         }
         release.countDown();
@@ -2308,9 +2345,408 @@ class ProviderLoginsTest {
         assertThat(card().site()).isEqualTo("example.com");
         LoginValues sent = values("username", USER, "password", SECRET).shownOn("example.com");
 
-        LoginCardState state = logins.submit(OWNER, KEY, "STUCK", sent, 41L);
+        LoginCardState state = logins.submit(browser(OWNER), KEY, "STUCK", sent, 41L);
 
         assertRefused(state, sent);
+    }
+
+
+    /** 다른 사이트로 옮겨 간 뒤 앞 사이트 카드의 값을 내 거절된 카드를 만든다. */
+    private void refusedOnOtherSite() {
+        providers.method(browser(OWNER), KEY, "STUCK", movesWhilePressing());
+        assertThat(card().refusedReason()).as("값을 내기 전에는 까닭이 없다").isNull();
+        assertThat(submitShownOn("example.com").refusedReason()).isEqualTo("site_changed");
+    }
+
+
+    @Test
+    @DisplayName("다른 사이트라 값을 넣지 않은 까닭은 카드를 다시 읽어도, 다른 요청이 처리 중이어도 남고, 새 사이트의 카드에서 다시 내면 사라진다")
+    void refusedReasonStaysUntilNextSubmit() throws Exception {
+        refusedOnOtherSite();
+
+        for (int i = 0; i < 2; i++) {
+            LoginCardState later = card();
+            assertThat(later.refusedReason()).isEqualTo("site_changed");
+            assertThat(later.fields()).containsExactly("username", "password");
+        }
+        LoginCardState locked = viewWhileLocked(LoginStep.UNKNOWN);
+        assertThat(locked.refusedReason()).isEqualTo("site_changed");
+        assertThat(locked.site()).isEqualTo("other-login.com");
+
+        LoginCardState again = submitShownOn("other-login.com");
+
+        assertThat(typed).containsExactly(LOGIN_TAB + ":" + USER, LOGIN_TAB + ":" + SECRET);
+        assertThat(again.refusedReason()).isNull();
+        assertThat(card().refusedReason()).as("카드를 다시 읽어도").isNull();
+        assertThat(logins.entry(browser(OWNER), KEY).orElseThrow().refusedReason).as("접힌 카드가 펼쳐질 때 알릴 까닭").isNull();
+    }
+
+
+    /** 열려 있는 로그인 탭이 스스로 그 주소의 로그인 화면으로 옮겨 간다. */
+    private void loginTabMovesTo(String url) {
+        pages.put(LOGIN_TAB, page(url, List.of("username", "password"), List.of()));
+        replaceTarget(LOGIN_TAB, url);
+    }
+
+
+    /** 값을 넣지 않은 까닭과 옮겨 간 사이트만 알리고, 넣을 칸 없이 "화면 열기" 를 크게 보인 카드인지 본다. */
+    private static void assertMovedAway(LoginCardState state) {
+        assertThat(state.refusedReason()).isEqualTo("site_changed");
+        assertThat(state.refusedSite()).isEqualTo("other-login.com");
+        assertThat(state.site()).isEqualTo("other-login.com");
+        assertThat(state.fields()).isEmpty();
+        assertThat(state.providers()).isEmpty();
+        assertThat(state.screen()).isEqualTo(LoginCardState.PRIMARY);
+    }
+
+
+    @Test
+    @DisplayName("열어 둔 로그인 탭이 스스로 다른 사이트로 옮겨 간 뒤 낸 값은 넣지 않고 까닭과 그 사이트만 알리며, 그 사이트 이름으로 다시 내도 넣지 않고, 원래 사이트로 돌아오면 다시 받는다")
+    void submitAfterLoginTabMovedAwayIsExplained() throws Exception {
+        refusePress = true;
+        providers.method(browser(OWNER), KEY, "STUCK", idOf(card(), LABEL));
+        LoginCardState shown = card();
+        assertThat(shown.site()).isEqualTo("example.com");
+        assertThat(shown.fields()).containsExactly("username", "password");
+        loginTabMovesTo(MOVED_LOGIN);
+
+        assertMovedAway(submitShownOn("example.com"));
+
+        assertMovedAway(card());
+        assertMovedAway(viewWhileLocked(LoginStep.CREDENTIALS));
+        assertMovedAway(submitShownOn("other-login.com"));
+        assertThat(typed).as("옮겨 간 사이트에는 어떤 제출도 넣지 않는다").isEmpty();
+        assertThat(savedSites).isEmpty();
+
+        loginTabMovesTo(SITE_LOGIN);
+        LoginCardState back = card();
+        assertThat(back.site()).isEqualTo("example.com");
+        assertThat(back.fields()).containsExactly("username", "password");
+        assertThat(back.refusedReason()).as("돌아온 카드에도 까닭이 남는다").isEqualTo("site_changed");
+        assertThat(back.refusedSite()).as("지금 사이트가 아니라 옮겨 갔던 사이트다").isEqualTo("other-login.com");
+        submitShownOn("example.com");
+        assertThat(typed).containsExactly(LOGIN_TAB + ":" + USER, LOGIN_TAB + ":" + SECRET);
+    }
+
+
+    @Test
+    @DisplayName("값을 낸 뒤 옮겨 간 탭에 확인 창이 떠 화면을 읽지 못하면, 까닭은 남기고 원래 사이트의 칸은 보이지 않는다")
+    void dialogOnMovedAwayTabKeepsReasonWithoutFields() {
+        refusePress = true;
+        choose(LABEL);
+        card();
+        loginTabMovesTo(MOVED_LOGIN);
+        assertMovedAway(submitShownOn("example.com"));
+        logins.entry(browser(OWNER), KEY).orElseThrow().dialogOpen = true;
+
+        LoginCardState unread = card();
+
+        assertThat(unread.site()).isEqualTo("example.com");
+        assertThat(unread.fields()).isEmpty();
+        assertThat(unread.method()).isNull();
+        assertThat(unread.refusedReason()).isEqualTo("site_changed");
+        assertThat(unread.refusedSite()).isEqualTo("other-login.com");
+    }
+
+
+    @Test
+    @DisplayName("값을 넣지 않은 새 사이트에 기억한 간편 로그인과 저장한 로그인이 있어도, 카드를 읽는 것만으로 서버가 단추를 누르거나 저장한 값을 넣지 않는다")
+    void refusedCardNeverLogsInByItself() {
+        when(saved.available()).thenReturn(true);
+        when(saved.method(OWNER, "other-login.com")).thenReturn(Optional.of(LoginMethod.provider(LABEL, "모모", List.of()).confirmedByUser()));
+        providers.method(browser(OWNER), KEY, "STUCK", movesWhilePressing());
+        // 앞서 누르지 못한 단추 때문에 기억한 방식을 숨기던 표시를 지워, 새 사이트의 방식이 카드에 오게 한다
+        logins.entry(browser(OWNER), KEY).orElseThrow().methodMissing = false;
+        card();
+        int pressed = service.requests(Action.PRESS).size();
+        submitShownOn("example.com");
+
+        LoginCardState refused = card();
+
+        assertThat(refused.site()).isEqualTo("other-login.com");
+        assertThat(refused.refusedReason()).isEqualTo("site_changed");
+        assertThat(refused.refusedSite()).isEqualTo("other-login.com");
+        assertThat(refused.method()).as("사람이 누를 기억한 방식").isNotNull();
+        assertThat(service.requests(Action.PRESS)).hasSize(pressed);
+        assertThat(typed).isEmpty();
+        verify(saved, never()).open(anyLong(), anyString(), anySet());
+        verify(saved, never()).open(anyLong(), anyString(), anySet(), anyBoolean());
+    }
+
+
+    @Test
+    @DisplayName("열어 둔 로그인 탭이 다른 사이트의 칸 없는 사람 할 일 화면으로 옮겨 간 뒤 낸 값은 넣지 않고, 카드를 확인했다는 줄로 접지 않고 까닭을 돌려준다")
+    void submitAfterLoginTabMovedToHumanStepIsNotFolded() throws Exception {
+        refusePress = true;
+        providers.method(browser(OWNER), KEY, "STUCK", idOf(card(), LABEL));
+        assertThat(card().site()).isEqualTo("example.com");
+        pages.put(LOGIN_TAB, page(MOVED_CHECK, List.of(), List.of()));
+        replaceTarget(LOGIN_TAB, MOVED_CHECK);
+
+        assertMovedAway(submitShownOn("example.com"));
+
+        LoginEntry entry = logins.entry(browser(OWNER), KEY).orElseThrow();
+        assertThat(entry.pressedKind).as("뒤 따라가기가 다시 펼칠 접힌 카드가 없다").isNull();
+        assertThat(entry.folded).isNull();
+        assertMovedAway(card());
+        assertThat(typed).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("탭이 다른 사이트로 옮겨 가 넣지 않은 까닭을 지운 뒤에도, 탭이 그 사이트에 있는 동안은 넣을 칸을 다시 보이지 않고 원래 사이트로 돌아오면 보인다")
+    void movedAwayTabKeepsFieldsHiddenAfterReasonIsCleared() throws Exception {
+        refusePress = true;
+        providers.method(browser(OWNER), KEY, "STUCK", idOf(card(), LABEL));
+        card();
+        loginTabMovesTo(MOVED_LOGIN);
+        assertMovedAway(submitShownOn("example.com"));
+
+        logins.entry(browser(OWNER), KEY).orElseThrow().refusedReason = null;
+
+        LoginCardState cleared = card();
+        assertThat(cleared.refusedReason()).isNull();
+        assertThat(cleared.site()).isEqualTo("other-login.com");
+        assertThat(cleared.fields()).isEmpty();
+        assertThat(cleared.screen()).isEqualTo(LoginCardState.PRIMARY);
+
+        loginTabMovesTo(SITE_LOGIN);
+        LoginCardState back = card();
+        assertThat(back.site()).isEqualTo("example.com");
+        assertThat(back.fields()).containsExactly("username", "password");
+    }
+
+
+    @Test
+    @DisplayName("다른 사이트라 넣지 않은 뒤 화면을 열고 탭이 아직 그 사이트일 때 다 했어요를 누르면, 그 사이트의 칸을 원래 사이트 이름으로 보이지 않는다")
+    void doneOnMovedAwayTabKeepsFieldsHidden() throws Exception {
+        refusePress = true;
+        providers.method(browser(OWNER), KEY, "STUCK", idOf(card(), LABEL));
+        card();
+        loginTabMovesTo(MOVED_LOGIN);
+        assertMovedAway(submitShownOn("example.com"));
+        logins.screen(browser(OWNER), KEY, "STUCK");
+
+        LoginCardState done = logins.done(browser(OWNER), KEY);
+
+        assertThat(done.refusedReason()).isNull();
+        assertThat(done.site()).isEqualTo("other-login.com");
+        assertThat(done.fields()).isEmpty();
+        assertThat(done.screen()).isEqualTo(LoginCardState.PRIMARY);
+
+        loginTabMovesTo(SITE_LOGIN);
+        LoginCardState back = logins.done(browser(OWNER), KEY);
+        assertThat(back.site()).isEqualTo("example.com");
+        assertThat(back.fields()).containsExactly("username", "password");
+    }
+
+
+    /** 까닭은 지웠지만 탭이 아직 다른 사이트에 있어, 칸 없이 그 사이트와 "화면 열기" 만 크게 보인 카드인지 본다. */
+    private static void assertFieldsHidden(LoginCardState state) {
+        assertThat(state.refusedReason()).isNull();
+        assertThat(state.site()).isEqualTo("other-login.com");
+        assertThat(state.fields()).isEmpty();
+        assertThat(state.providers()).isEmpty();
+        assertThat(state.method()).isNull();
+        assertThat(state.screen()).isEqualTo(LoginCardState.PRIMARY);
+    }
+
+
+    @Test
+    @DisplayName("다른 사이트로 옮겨 간 뒤 앞 카드에 남은 기억한 간편 로그인을 누르면, 그 사이트의 칸을 원래 사이트 이름으로 보이지 않는다")
+    void rememberedMethodOnMovedAwayTabKeepsFieldsHidden() throws Exception {
+        when(saved.method(OWNER, "example.com")).thenReturn(Optional.of(LoginMethod.provider(LABEL, "모모", List.of()).confirmedByUser()));
+        refusePress = true;
+        String remembered = card().method().id();
+        providers.method(browser(OWNER), KEY, "STUCK", remembered);
+        assertThat(card().fields()).containsExactly("username", "password");
+        loginTabMovesTo(MOVED_LOGIN);
+        assertMovedAway(submitShownOn("example.com"));
+
+        assertFieldsHidden(providers.method(browser(OWNER), KEY, "STUCK", remembered));
+
+        assertFieldsHidden(card());
+        assertThat(typed).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("간편 로그인의 계정 화면이 다른 사이트로 옮겨 간 뒤 앞 카드의 간편 로그인을 다시 누르면, 그 사이트의 칸을 계정 사이트 이름으로 보이지 않고 값을 넣지 않은 까닭도 계속 보인다")
+    void methodAgainOnMovedAwayAccountTabKeepsFieldsHidden() {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        String id = idOf(card(), LABEL);
+        assertThat(choose(LABEL).fields()).containsExactly("username", "password");
+        pages.put(POPUP, page(MOVED_LOGIN, List.of("username", "password"), List.of()));
+        replaceTarget(POPUP, MOVED_LOGIN);
+        assertMovedAway(submitShownOn("momo-id.net"));
+
+        LoginCardState again = providers.method(browser(OWNER), KEY, "STUCK", id);
+
+        assertThat(again.site()).isEqualTo("other-login.com");
+        assertThat(again.fields()).isEmpty();
+        assertThat(again.screen()).isEqualTo(LoginCardState.PRIMARY);
+        assertThat(again.refusedReason()).as("새로 누른 단추가 없어 까닭이 남는다").isEqualTo("site_changed");
+        assertThat(card().refusedReason()).as("카드를 다시 읽어도").isEqualTo("site_changed");
+        assertThat(typed).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("저장할 값을 다시 넣어 달라는 카드가 떠 있을 때 다른 창에 남은 앞 카드의 간편 로그인을 누르면, 다시 넣는 칸이 그대로 남고 다시 낸 값을 저장한다")
+    void methodWhileReenteringKeepsReenterCard() {
+        when(saved.available()).thenReturn(true);
+        onProviderPress = () -> openPopup(POPUP, page("https://login.shop.example.com/form", List.of("username", "password"), List.of()));
+        String id = idOf(card(), LABEL);
+        choose(LABEL);
+        logins.screen(browser(OWNER), KEY, "STUCK");
+        pages.put(POPUP, page("https://login.shop.example.com/home", List.of(), List.of()));
+        replaceTarget(POPUP, "https://login.shop.example.com/home");
+        LoginCardState asked = logins.done(browser(OWNER), KEY);
+        assertThat(asked.notice()).isEqualTo("reenter");
+
+        assertThat(providers.method(browser(OWNER), KEY, "STUCK", id)).isEqualTo(asked);
+
+        submitShownOn("example.com");
+        assertThat(typed).isEmpty();
+        assertThat(savedSites).containsExactly("example.com@login.shop.example.com");
+        assertThat(savedUsernames).containsExactly("example.com:" + USER);
+    }
+
+
+    @Test
+    @DisplayName("간편 로그인을 누르지 않고 원격 화면으로 마쳐 값을 다시 받는 동안, 앞 카드의 간편 로그인을 눌러도 단추를 누르지 않고 다시 낸 값을 저장한다")
+    void methodWhileReenteringWithoutProviderKeepsReenterCard() {
+        when(saved.available()).thenReturn(true);
+        String id = idOf(card(), LABEL);
+        logins.screen(browser(OWNER), KEY, "STUCK");
+        loginTabReturns();
+        LoginCardState asked = logins.done(browser(OWNER), KEY);
+        assertThat(asked.notice()).isEqualTo("reenter");
+        assertThat(logins.entry(browser(OWNER), KEY).orElseThrow().provider).isNull();
+
+        assertThat(providers.method(browser(OWNER), KEY, "STUCK", id)).isEqualTo(asked);
+
+        assertThat(service.requests(Action.PRESS)).isEmpty();
+        submitShownOn("example.com");
+        assertThat(savedSites).containsExactly("example.com@www.shop.example.com");
+        assertThat(savedUsernames).containsExactly("example.com:" + USER);
+    }
+
+
+    @Test
+    @DisplayName("저장할 값을 다시 받는 동안 값을 넣지 않은 까닭이 보일 때 앞 카드의 간편 로그인을 누르면, 까닭을 지우고 다음 카드 읽기에도 다시 보이지 않는다")
+    void methodWhileReenteringForgetsRefusedReason() {
+        when(saved.available()).thenReturn(true);
+        String id = idOf(card(), LABEL);
+        logins.screen(browser(OWNER), KEY, "STUCK");
+        loginTabReturns();
+        LoginCardState asked = logins.done(browser(OWNER), KEY);
+        assertThat(asked.notice()).isEqualTo("reenter");
+        assertThat(submitShownOn("other-login.com").refusedReason()).isEqualTo("site_changed");
+        assertThat(logins.view(browser(OWNER), KEY, "STUCK").refusedReason()).isEqualTo("site_changed");
+
+        assertThat(providers.method(browser(OWNER), KEY, "STUCK", id)).isEqualTo(asked);
+
+        assertThat(logins.view(browser(OWNER), KEY, "STUCK")).as("다음 카드 읽기").isEqualTo(asked);
+        assertThat(savedSites).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("간편 로그인이 연 다른 사이트의 창을 판단이 원래 사이트라고 답해도, 그 창을 다시 판단하기 전에 낸 원래 사이트의 값을 넣지 않는다")
+    void siteValuesNeverFillOtherSitePopup() {
+        LoginCardState state = submitToUnjudgedPopup(MOVED_LOGIN, "example.com");
+
+        assertThat(typed).isEmpty();
+        assertThat(savedSites).isEmpty();
+        assertThat(state.refusedReason()).isEqualTo("site_changed");
+        assertThat(state.fields()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("간편 로그인이 연 창이 같은 사이트의 다른 호스트이면, 그 창을 다시 판단하기 전에 낸 값도 넣는다")
+    void siteValuesFillSameSitePopupBeforeJudged() {
+        submitToUnjudgedPopup("https://login.shop.example.com/form", "example.com");
+
+        assertThat(typed).containsExactly(POPUP + ":" + USER, POPUP + ":" + SECRET);
+    }
+
+
+    @Test
+    @DisplayName("간편 로그인이 연 계정 창이면, 그 창을 다시 판단하기 전에 낸 계정 사이트의 값도 넣는다")
+    void accountValuesFillAccountPopupBeforeJudged() {
+        submitToUnjudgedPopup(ACCOUNT_LOGIN, "momo-id.net");
+
+        assertThat(typed).containsExactly(POPUP + ":" + USER, POPUP + ":" + SECRET);
+    }
+
+
+    /** 간편 로그인이 연 창이 새로 열리는 중이라 읽지 못할 때 값을 내고, 창이 다시 보이면 카드를 읽기 전에 한 번 더 낸다. */
+    private LoginCardState submitToUnjudgedPopup(String popup, String site) {
+        onProviderPress = () -> openPopup(POPUP, page(popup, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        Page shown = pages.get(POPUP);
+        pages.put(POPUP, page("about:blank", List.of(), List.of()));
+        submitShownOn(site);
+        assertThat(typed).isEmpty();
+        assertThat(logins.entry(browser(OWNER), KEY).orElseThrow().shown).as("다시 열린 창의 판단이 아직 없다").isNull();
+
+        pages.put(POPUP, shown);
+        return submitShownOn(site);
+    }
+
+
+    @Test
+    @DisplayName("로그인 탭이 다른 사이트로 옮겨 간 카드는 공개 이름과 그림을 찾을 호스트가 없고, 원래 사이트의 호스트를 그 사이트의 것으로 주지 않는다")
+    void movedAwayCardHasNoDisplayHost() {
+        refusePress = true;
+        choose(LABEL);
+        assertThat(card().site()).isEqualTo("example.com");
+        loginTabMovesTo(MOVED_LOGIN);
+        LoginCardState moved = submitShownOn("example.com");
+
+        assertMovedAway(moved);
+        assertThat(moved.publicSiteName()).isNull();
+        assertThat(moved.faviconDataUri()).isNull();
+        assertThat(logins.displayHost(OWNER, KEY, moved.site(), false)).isNull();
+        assertThat(logins.displayHost(OWNER, KEY, "example.com", false)).isEqualTo("www.shop.example.com");
+    }
+
+
+    @Test
+    @DisplayName("다시 낸 값도 앞 사이트를 보이던 카드의 것이면 또 넣지 않고 까닭을 다시 알린다")
+    void refusedReasonIsShownAgain() {
+        refusedOnOtherSite();
+
+        assertThat(submitShownOn("example.com").refusedReason()).isEqualTo("site_changed");
+
+        assertThat(card().refusedReason()).isEqualTo("site_changed");
+        assertThat(typed).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("다른 사이트라 값을 넣지 않은 까닭은 원격 화면을 열면 사라진다")
+    void openedScreenForgetsRefusedReason() throws Exception {
+        refusedOnOtherSite();
+
+        logins.screen(browser(OWNER), KEY, "STUCK");
+
+        assertThat(viewWhileLocked(LoginStep.CREDENTIALS).refusedReason()).isNull();
+        assertThat(card().refusedReason()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("다른 사이트라 값을 넣지 않은 까닭은 간편 로그인을 고르면 사라진다")
+    void pressedProviderForgetsRefusedReason() {
+        refusedOnOtherSite();
+        refusePress = false;
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+
+        assertThat(choose(LABEL).refusedReason()).isNull();
+        assertThat(card().refusedReason()).isNull();
     }
 
 
@@ -2331,7 +2767,7 @@ class ProviderLoginsTest {
     void submitWithoutShownSiteIsAccepted() {
         card();
 
-        logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET), 41L);
+        logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET), 41L);
 
         assertThat(typed).containsExactly(LOGIN_TAB + ":" + USER, LOGIN_TAB + ":" + SECRET);
     }
@@ -2350,6 +2786,119 @@ class ProviderLoginsTest {
         assertThat(refused.provider().site()).isEqualTo("momo-id.net");
         submitShownOn("momo-id.net");
         assertThat(typed).containsExactly(POPUP + ":" + USER, POPUP + ":" + SECRET);
+    }
+
+
+    /** 간편 로그인 단추가 "소셜 로그인" 탭 안에 접힌 로그인 화면이다. 첫 누르기가 탭을 열고 다음 누르기가 계정 사이트를 거쳐 돌아온다. */
+    private void foldedProviders() {
+        Page folded = page(SITE_LOGIN, List.of("username", "password"), List.of(LABEL, "Continue with Zeta"));
+        folded.tab = "소셜 로그인";
+        pages.put("STUCK", folded);
+        onProviderPress = () -> {
+            Page now = pages.get(LOGIN_TAB);
+            if (now.tab != null) {
+                pages.put(LOGIN_TAB, new Page(now.url, now.origin, now.kinds, now.providers));
+                return;
+            }
+            documentRequest(LOGIN_TAB, "F1", "https://accounts.momo-id.net/authorize?state=x");
+            loginTabReturns();
+        };
+    }
+
+
+    @Test
+    @DisplayName("기억한 간편 로그인 단추가 접혀 있으면 다시 로그인이 새 로그인 탭에서 여는 탭을 먼저 누르고 다시 판단해 그 단추로 로그인한다")
+    void reloginOpensFoldedRememberedProvider() {
+        foldedProviders();
+        when(saved.available()).thenReturn(true);
+        rows.put("example.com", new ReloginOrder.Row(true, false, LoginMethod.provider(LABEL, "모모", "momo-id.net", List.of()).confirmedByUser(), 0));
+
+        Relogin result = relogin.attempt(browser(OWNER), "STUCK", 41L);
+
+        assertThat(judgeInputs.getFirst()).as("제공자 등록 도메인을 아는 방식도 판단에 알린다").contains("\"rememberedProvider\":\"" + LABEL + "\"");
+        assertThat(result.done()).isTrue();
+        assertThat(providerPresses()).as("여는 탭과 간편 로그인 단추를 한 번씩 누른다").isEqualTo(2);
+        verify(saved).markAttempt(OWNER, "example.com");
+        verify(saved, never()).record(OWNER, "example.com", SavedLoginEvent.FAILED, SavedLoginReason.METHOD_MISSING);
+        assertThat(cdp.closed).contains(LOGIN_TAB);
+    }
+
+
+    @Test
+    @DisplayName("여는 탭을 눌러도 기억한 간편 로그인 단추가 나오지 않으면 다른 단추를 누르지 않고 method_missing 을 남긴다")
+    void reloginStopsWhenOpenedTabHasOtherProviders() {
+        foldedProviders();
+        when(saved.available()).thenReturn(true);
+        rows.put("example.com",
+            new ReloginOrder.Row(true, false, LoginMethod.provider("없는로 로그인", "없는", "missing-id.net", List.of()).confirmedByUser(), 0));
+
+        Relogin result = relogin.attempt(browser(OWNER), "STUCK", 41L);
+
+        assertThat(result.done()).isFalse();
+        assertThat(providerPresses()).as("여는 탭만 누른다").isEqualTo(1);
+        verify(saved).record(OWNER, "example.com", SavedLoginEvent.FAILED, SavedLoginReason.METHOD_MISSING);
+        assertThat(cdp.closed).contains(LOGIN_TAB);
+    }
+
+
+    /** 화면에 없는 제공자를 기억해 둔다. */
+    private void rememberedElsewhere() {
+        when(saved.available()).thenReturn(true);
+        rows.put("example.com",
+            new ReloginOrder.Row(true, false, LoginMethod.provider("없는로 로그인", "없는", "missing-id.net", List.of()).confirmedByUser(), 0));
+    }
+
+
+    @Test
+    @DisplayName("기억한 방식이 화면에 없는데 판단이 다른 제공자의 단추를 스스로 누를 단추로도 고르면, 다시 로그인이 로그인 탭을 열지 않고 그 단추도 누르지 않는다")
+    void reloginNeverPressesOtherProviderAsAuto() {
+        rememberedElsewhere();
+        Page wrong = page(SITE_LOGIN, List.of("username", "password"), List.of(LABEL));
+        wrong.providerAsAuto = true;
+        pages.put("STUCK", wrong);
+
+        Relogin result = relogin.attempt(browser(OWNER), "STUCK", 41L);
+
+        assertThat(result.done()).isFalse();
+        assertThat(providerPresses()).as("사람 없이 다른 제공자의 단추를 누르지 않는다").isZero();
+        assertThat(service.requests(Action.OPEN)).isEmpty();
+        verify(saved, never()).markAttempt(anyLong(), anyString());
+        verify(saved).record(OWNER, "example.com", SavedLoginEvent.FAILED, SavedLoginReason.METHOD_MISSING);
+    }
+
+
+    @Test
+    @DisplayName("여는 탭을 누른 뒤 판단이 다른 제공자의 단추를 스스로 누를 단추로도 고르면, 여는 탭만 누르고 그 단추는 누르지 않는다")
+    void unfoldNeverPressesOtherProviderAsAuto() {
+        foldedProviders();
+        rememberedElsewhere();
+        onProviderPress = () -> {
+            Page now = pages.get(LOGIN_TAB);
+            Page opened = new Page(now.url, now.origin, now.kinds, List.of(LABEL));
+            opened.providerAsAuto = true;
+            pages.put(LOGIN_TAB, opened);
+        };
+
+        Relogin result = relogin.attempt(browser(OWNER), "STUCK", 41L);
+
+        assertThat(result.done()).isFalse();
+        assertThat(providerPresses()).as("여는 탭만 누른다").isEqualTo(1);
+        verify(saved).record(OWNER, "example.com", SavedLoginEvent.FAILED, SavedLoginReason.METHOD_MISSING);
+    }
+
+
+    @Test
+    @DisplayName("카드에서 기억한 간편 로그인을 눌렀는데 그 단추가 접혀 있으면 여는 탭을 먼저 누르고 그 단추로 로그인한다")
+    void cardOpensFoldedRememberedProvider() {
+        foldedProviders();
+        when(saved.method(OWNER, "example.com"))
+            .thenReturn(Optional.of(LoginMethod.provider(LABEL, "모모", "momo-id.net", List.of()).confirmedByUser()));
+        LoginCardState remembered = card();
+
+        LoginCardState pressed = CardFollows.unfold(logins, OWNER, KEY, providers.method(browser(OWNER), KEY, "STUCK", remembered.method().id()));
+
+        assertThat(pressed.step()).isEqualTo(LoginStep.DONE);
+        assertThat(providerPresses()).as("여는 탭과 간편 로그인 단추를 한 번씩 누른다").isEqualTo(2);
     }
 
 

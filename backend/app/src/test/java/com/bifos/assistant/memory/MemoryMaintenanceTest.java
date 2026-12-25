@@ -113,7 +113,9 @@ class MemoryMaintenanceTest {
             jdbc.update("DELETE FROM memory WHERE owner_user_id = ?", id);
             jdbc.update("DELETE FROM app_user WHERE id = ?", id);
         }
-        jdbc.update("DELETE FROM memory WHERE group_id = 1 AND title LIKE '정비 테스트%'");
+        // 제목은 암호문으로 저장돼 글자로 찾을 수 없다. 남으면 같은 그룹의 다른 검사가 읽는다
+        jdbc.update("DELETE FROM memory_revision WHERE memory_id IN (SELECT id FROM memory WHERE scope = 'GROUP' AND group_id = 1)");
+        jdbc.update("DELETE FROM memory WHERE scope = 'GROUP' AND group_id = 1");
     }
 
 
@@ -139,7 +141,7 @@ class MemoryMaintenanceTest {
         assertThat(event.actor()).isEqualTo(FeedbackActor.SYSTEM);
         assertThat(event.subjectVersion()).isEqualTo("1");
         assertThat(event.detail().mode()).isEqualTo("APPLY");
-        assertThat(event.detail().ruleVersion()).isEqualTo(3);
+        assertThat(event.detail().ruleVersion()).isEqualTo(4);
         assertThat(event.detail().evidence())
             .containsEntry("idleDays", 90)
             .containsEntry("unwantedMarks", 1)
@@ -248,7 +250,7 @@ class MemoryMaintenanceTest {
         marked(dad, stale, FeedbackEventType.MARKED_WRONG);
         job.runFor(now, owners());
         archiving.restore(dad, stale.id());
-        memoryService.update(dad, stale.id(), "새 마감은 다음 달 20일이다", false);
+        memoryService.update(dad, stale.id(), "새 마감은 다음 달 20일이다", false, 3);
 
         job.runFor(now.plus(Duration.ofDays(1)), owners());
 
@@ -308,6 +310,24 @@ class MemoryMaintenanceTest {
         assertThat(memories.findById(older.id()).orElseThrow().retrieval()).isEqualTo(MemoryRetrieval.SEARCH);
         assertThat(memories.findById(newer.id()).orElseThrow().retrieval()).isEqualTo(MemoryRetrieval.SEARCH);
         assertThat(memories.findById(ordinaryNewer.id()).orElseThrow().retrieval()).isEqualTo(MemoryRetrieval.ARCHIVE);
+    }
+
+
+    @Test
+    @DisplayName("묶음은 오래 안 쓰이고 부정 단추가 눌려도, 제목과 본문이 같은 묶음이 둘이어도 정비 규칙이 보관하지 않는다")
+    void skipsLinkedRecords() {
+        Memory older = oldDocument(dad, "linked-record-a", "정비 테스트 묶음", "영화 15시, 지출 19,000원", 100);
+        Memory newer = oldDocument(dad, "linked-record-b", "정비 테스트 묶음", "영화 15시, 지출 19,000원", 99);
+        Memory ordinary = oldDocument(dad, "movie", "정비 테스트 일반", "영화 취향", 100);
+        for (Memory memory : List.of(older, newer, ordinary)) {
+            marked(dad, memory, FeedbackEventType.MARKED_WRONG);
+        }
+
+        job.runFor(now, owners());
+
+        assertThat(memories.findById(older.id()).orElseThrow().retrieval()).isEqualTo(MemoryRetrieval.SEARCH);
+        assertThat(memories.findById(newer.id()).orElseThrow().retrieval()).isEqualTo(MemoryRetrieval.SEARCH);
+        assertThat(memories.findById(ordinary.id()).orElseThrow().retrieval()).as("대조").isEqualTo(MemoryRetrieval.ARCHIVE);
     }
 
 

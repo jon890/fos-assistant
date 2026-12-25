@@ -4,6 +4,7 @@ import com.bifos.assistant.chat.turn.application.ConversationEventHub;
 import com.bifos.assistant.chat.turn.application.MidTurnSwitch;
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
 import com.bifos.assistant.chat.turn.application.dto.PendingQueue;
+import com.bifos.assistant.chat.turn.application.port.PlanEditTargets;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
@@ -23,7 +24,7 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.chat.turn.application.dto.JudgmentTarget;
 import java.time.Clock;
 import java.time.Instant;
-import com.bifos.assistant.chat.conversation.domain.PlanChoice;
+import com.bifos.assistant.chat.conversation.domain.PlanEdit;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import lombok.RequiredArgsConstructor;
@@ -55,6 +56,7 @@ public class PendingMessageService {
     private final MidTurnJudgeService judge;
     private final MidTurnSwitch midTurn;
     private final ReplyTargets replyTargets;
+    private final PlanEditTargets planEditTargets;
     private final ApplicationEventPublisher events;
 
     private final Clock clock = Clock.systemUTC();
@@ -103,24 +105,37 @@ public class PendingMessageService {
      */
     public PendingQueue enqueue(
         CurrentUser user, Long conversationId, String text, boolean steerRequested, Long replyMessageId) {
-        return enqueue(user, conversationId, text, steerRequested, replyMessageId, List.of());
+        return enqueue(user, conversationId, text, steerRequested, replyMessageId, PlanEdit.NONE);
     }
 
 
     public PendingQueue enqueue(CurrentUser user, Long conversationId, String text, boolean steerRequested, Long replyMessageId,
-        List<PlanChoice> planChoices) {
-        return enqueue(user, conversationId, text, steerRequested, replyMessageId, null, planChoices);
+        PlanEdit planEdit) {
+        return enqueue(user, conversationId, text, steerRequested, replyMessageId, null, planEdit);
     }
 
 
-    /** {@link #enqueue(CurrentUser, Long, String, boolean, Long, List)} 와 같고, 카드 단추가 만든 이어 가기 글인지 함께 둔다. */
+    /** {@link #enqueue(CurrentUser, Long, String, boolean, Long, PlanEdit)} 와 같고, 카드 단추가 만든 이어 가기 글인지 함께 둔다. */
     public PendingQueue enqueue(CurrentUser user, Long conversationId, String text, boolean steerRequested, Long replyMessageId,
-        List<PlanChoice> planChoices, boolean card) {
-        if (!card) {
-            return enqueue(user, conversationId, text, steerRequested, replyMessageId, planChoices);
-        }
-        // 카드가 만든 글은 사람이 쓴 말이 아니라 끼워 넣거나 의도를 판단하지 않는다
-        return afterAppend(append(user, conversationId, text, false, null, null, List.of(), true));
+        PlanEdit planEdit, boolean card) {
+        return card ? enqueueCard(user, conversationId, text, false)
+            : enqueue(user, conversationId, text, steerRequested, replyMessageId, planEdit);
+    }
+
+
+    /**
+     * 카드 단추가 만든 이어 가기 글을 더한다. 사람이 쓴 말이 아니라 끼워 넣거나 의도를 판단하지 않는다.
+     *
+     * @param evaluation 카드를 띄운 실행이 품질 평가다. 이어 가는 turn 도 평가로 돈다
+     */
+    public PendingQueue enqueueCard(CurrentUser user, Long conversationId, String text, boolean evaluation) {
+        return afterAppend(append(user, conversationId, text, false, null, null, PlanEdit.NONE, true, evaluation));
+    }
+
+
+    /** 품질 평가가 답 중에 보내는 글을 사람이 입력창에 쓴 글과 같은 길로 더한다. 다음 차례로 가도 평가로 남는다. */
+    public PendingQueue enqueueEvaluation(CurrentUser user, Long conversationId, String text) {
+        return afterAppend(append(user, conversationId, text, true, null, null, PlanEdit.NONE, false, true));
     }
 
 
@@ -131,14 +146,14 @@ public class PendingMessageService {
      * @throws ApiException 줄이 가득 차면 {@code PENDING_QUEUE_FULL}
      */
     public PendingQueue enqueueResume(CurrentUser user, Long conversationId, String text, ResumeRef resume) {
-        return enqueue(user, conversationId, text, false, null, resume, List.of());
+        return enqueue(user, conversationId, text, false, null, resume, PlanEdit.NONE);
     }
 
 
     private PendingQueue enqueue(
         CurrentUser user, Long conversationId, String text, boolean steerRequested, Long replyMessageId, ResumeRef resume,
-        List<PlanChoice> planChoices) {
-        PendingAppend appended = append(user, conversationId, text, steerRequested, replyMessageId, resume, planChoices, false);
+        PlanEdit planEdit) {
+        PendingAppend appended = append(user, conversationId, text, steerRequested, replyMessageId, resume, planEdit, false, false);
         if (resume != null) {
             return afterResumeQueued(appended.conversation(), appended.queue());
         }
@@ -152,22 +167,24 @@ public class PendingMessageService {
      * turn 이 찾는다.
      *
      * @param replyMessageId 가리킨 메시지 번호. 없으면 null
+     * @param evaluation 품질 평가가 넣는 글이다
      * @throws ApiException 가리킨 메시지가 이 대화에 없으면 {@code MESSAGE_NOT_FOUND}, 줄이 가득 차면 {@code PENDING_QUEUE_FULL}
      */
-    public PendingAppend append(CurrentUser user, Long conversationId, String text, Long replyMessageId) {
-        return append(user, conversationId, text, false, replyMessageId, null, List.of(), false);
+    public PendingAppend append(CurrentUser user, Long conversationId, String text, Long replyMessageId, boolean evaluation) {
+        return append(user, conversationId, text, false, replyMessageId, null, PlanEdit.NONE, false, evaluation);
     }
 
 
     private PendingAppend append(
         CurrentUser user, Long conversationId, String text, boolean steerRequested, Long replyMessageId, ResumeRef resume,
-        List<PlanChoice> planChoices, boolean card) {
+        PlanEdit planEdit, boolean card, boolean evaluation) {
         Conversation conversation = access.requireOwn(user, conversationId);
         requireQueueable(conversation);
         if (replyMessageId != null) {
             replyTargets.resolve(conversation, new ReplyPick(replyMessageId, null, null));
         }
-        JudgmentTarget target = replyMessageId == null && resume == null && (planChoices == null || planChoices.isEmpty())
+        planEditTargets.requirePlan(user, conversation.id(), planEdit.workId());
+        JudgmentTarget target = replyMessageId == null && resume == null && planEdit.isEmpty()
             ? steer.judgeRoot(conversation, text, steerRequested).orElse(null) : null;
         AtomicReference<Long> judgedId = new AtomicReference<>();
         boolean early = target != null && target.executionId() == null;
@@ -176,7 +193,7 @@ public class PendingMessageService {
                 if (queue.countable() >= MAX_ITEMS || queue.mergedLength(text) > MAX_MERGED_CHARS) {
                     throw new ApiException(ErrorCode.PENDING_QUEUE_FULL, "the pending queue is full");
                 }
-                PendingMessages appended = queue.append(text, Instant.now(clock), replyMessageId, resume, planChoices, card);
+                PendingMessages appended = queue.append(text, Instant.now(clock), replyMessageId, resume, planEdit, card, evaluation);
                 judgedId.set(null);
                 if (target != null && !queue.held()) {
                     // 판단 표시는 글을 더하는 같은 잠금 안에서 붙인다. 따로 붙이면 그 사이 다른 turn 이 그 글을 꺼내 간다(스펙 DECISION11)
@@ -287,7 +304,7 @@ public class PendingMessageService {
                 return queue;
             }
             chosen.set(item);
-            return queue.withJudgment(pendingId, null, null, null).withSteering(pendingId, true);
+            return queue.steeringAgain(pendingId, root);
         });
         if (chosen.get() != null) {
             hub.publish(conversation.id(), ChatEvent.pending(conversation.publicId()));
@@ -310,6 +327,12 @@ public class PendingMessageService {
         hub.publish(conversation.id(), ChatEvent.pending(conversation.publicId()));
         dispatcher.tryNext(conversation.id());
         return queueOf(conversation.id());
+    }
+
+
+    /** 대기 줄을 멈춘다. 자동으로 묻는 평가가 대화를 정리할 때 남은 글로 새 turn 이 열리지 않게 한다. */
+    public void hold(CurrentUser user, Long conversationId) {
+        pendingMessages.hold(access.requireOwn(user, conversationId).id(), true);
     }
 
 

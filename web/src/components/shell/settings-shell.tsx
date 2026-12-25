@@ -95,6 +95,7 @@ function SettingsGroupLinks({
  * <p>화면 틀이 옆 막대(넓은 화면)와 아래 탭 바(휴대폰) 사이에 이 틀을 둔다. 머리에 「대화로」(늘 `/`)를 둔다.
  * 넓은 화면은 왼쪽에 묶음 목록, 오른쪽에 본문이다.
  * 휴대폰은 `/settings` 에서 묶음 목록만, 다른 주소에서는 본문만 보이고 머리의 뒤로 가기가 목록으로 돌아간다.
+ * 휴대폰의 목록은 화면 전체라 면을 칠하지 않고 화면 틀의 바탕이 보이게 둔다.
  * 넓이는 CSS 로만 나눠 첫 그림과 hydration 사이에 배치가 바뀌지 않게 한다.
  */
 export function SettingsShell({
@@ -136,7 +137,7 @@ export function SettingsShell({
         <nav
           aria-label="설정 메뉴"
           className={cn(
-            "flex shrink-0 flex-col gap-2 overflow-y-auto bg-muted px-3 py-4 md:w-64 md:border-r md:border-border",
+            "flex shrink-0 flex-col gap-2 overflow-y-auto px-3 py-4 md:w-64 md:border-r md:border-border md:bg-muted",
             onList ? "min-h-0 flex-1 md:flex-none" : "max-md:hidden",
           )}
         >

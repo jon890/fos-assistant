@@ -1,7 +1,10 @@
 package com.bifos.assistant.connector.browserlock.application;
 
+import static com.bifos.assistant.testsupport.TestCardBrowserKeys.cardKeys;
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.lock.application.BrowserQueuedApprovals;
@@ -17,7 +20,10 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
 import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
+import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthUnconfirmed;
+import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
@@ -33,6 +39,7 @@ class ConnectorBrowserHumanCardsReloginTest {
 
     private final ConnectorHandoffRepository handoffs = mock(ConnectorHandoffRepository.class);
     private final HandoffRelogins relogins = mock(HandoffRelogins.class);
+    private final TrackingBackgroundTasks tasks = new TrackingBackgroundTasks();
 
 
     @Test
@@ -55,7 +62,7 @@ class ConnectorBrowserHumanCardsReloginTest {
         when(queueProvider.getIfAvailable()).thenReturn(queue);
         ConnectorBrowserHumanCards cards = new ConnectorBrowserHumanCards(mock(ConnectorActionRepository.class), handoffs,
             mock(ObjectProvider.class), mock(ObjectProvider.class), reloginProvider, queueProvider, mock(ApplicationEventPublisher.class),
-            Clock.fixed(NOW, ZoneOffset.UTC));
+            Clock.fixed(NOW, ZoneOffset.UTC), cardKeys(), tasks);
 
         assertThat(cards.holding(OWNER, STARTED, null)).isTrue();
 
@@ -83,14 +90,65 @@ class ConnectorBrowserHumanCardsReloginTest {
         SimpleAuths auths = mock(SimpleAuths.class);
         ObjectProvider<SimpleAuths> authProvider = mock(ObjectProvider.class);
         when(authProvider.getIfAvailable()).thenReturn(auths);
-        when(auths.humanActivityAt(OWNER, id)).thenReturn(Optional.empty());
+        when(auths.humanActivityAt(browser(OWNER), id)).thenReturn(Optional.empty());
         ConnectorBrowserHumanCards cards = new ConnectorBrowserHumanCards(mock(ConnectorActionRepository.class), handoffs,
             mock(ObjectProvider.class), authProvider, mock(ObjectProvider.class), mock(ObjectProvider.class), mock(ApplicationEventPublisher.class),
-            Clock.fixed(NOW, ZoneOffset.UTC));
+            Clock.fixed(NOW, ZoneOffset.UTC), cardKeys(), tasks);
 
         assertThat(cards.holding(OWNER, STARTED, null)).as("띄운 지 11분이고 요청이 없는 카드").isFalse();
 
-        when(auths.humanActivityAt(OWNER, id)).thenReturn(Optional.of(NOW.minus(Duration.ofMinutes(2))));
+        when(auths.humanActivityAt(browser(OWNER), id)).thenReturn(Optional.of(NOW.minus(Duration.ofMinutes(2))));
         assertThat(cards.holding(OWNER, STARTED, null)).as("2분 전에 카드에서 요청을 보냄").isTrue();
+    }
+
+
+    @Test
+    @DisplayName("요청이 갔는지 모른 채 끝난 간편인증 카드는 띄운 지 10분이 안 됐어도 차례를 놓고, 사람이 원격 화면을 쓰고 있을 때만 쥔다")
+    @SuppressWarnings("unchecked")
+    void unconfirmedEndedCardReleasesTurn() {
+        UUID id = UUID.randomUUID();
+        ConnectorAction card = mock(ConnectorAction.class);
+        when(card.publicId()).thenReturn(id);
+        when(card.userId()).thenReturn(OWNER);
+        when(card.conversationId()).thenReturn(30L);
+        var handoff = ActionHandoff.open(HandoffNeed.SIMPLE_AUTH, "TAB1", NOW.minus(Duration.ofMinutes(6)));
+        when(card.handoff()).thenReturn(handoff);
+        when(card.loginActivityAt()).thenReturn(handoff.at());
+        when(handoffs.findOpenHandoffsSince(OWNER, STARTED)).thenReturn(List.of(card));
+        SimpleAuths auths = mock(SimpleAuths.class);
+        ObjectProvider<SimpleAuths> authProvider = mock(ObjectProvider.class);
+        when(authProvider.getIfAvailable()).thenReturn(auths);
+        when(auths.humanActivityAt(browser(OWNER), id)).thenReturn(Optional.of(handoff.at()));
+        ConnectorBrowserHumanCards cards = new ConnectorBrowserHumanCards(mock(ConnectorActionRepository.class), handoffs,
+            mock(ObjectProvider.class), authProvider, mock(ObjectProvider.class), mock(ObjectProvider.class), mock(ApplicationEventPublisher.class),
+            Clock.fixed(NOW, ZoneOffset.UTC), cardKeys(), tasks);
+
+        assertThat(cards.holding(OWNER, STARTED, null)).as("아직 승인을 기다리는 카드").isTrue();
+
+        when(auths.endedUnconfirmed(OWNER, id)).thenReturn(true);
+        assertThat(cards.holding(OWNER, STARTED, null)).as("모른 채 끝난 카드").isFalse();
+        assertThat(cards.charges(card, STARTED, null)).isFalse();
+        assertThat(cards.holding(OWNER, STARTED, NOW.minusSeconds(30))).as("사람이 원격 화면을 쓰는 중").isTrue();
+        assertThat(card.handoff().closedAt()).as("카드는 열린 채 안내를 보인다").isNull();
+    }
+
+
+    @Test
+    @DisplayName("요청이 갔는지 모른 채 카드가 끝나면 다른 일이 기다리지 않게 그 사용자의 브라우저 주인을 다시 읽게 한다")
+    @SuppressWarnings("unchecked")
+    void unconfirmedEndRefreshesOwner() throws InterruptedException {
+        UUID id = UUID.randomUUID();
+        ConnectorAction card = mock(ConnectorAction.class);
+        when(card.userId()).thenReturn(OWNER);
+        ConnectorActionRepository actions = mock(ConnectorActionRepository.class);
+        when(actions.findByPublicId(id)).thenReturn(Optional.of(card));
+        ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
+        ConnectorBrowserHumanCards cards = new ConnectorBrowserHumanCards(actions, handoffs, mock(ObjectProvider.class), mock(ObjectProvider.class),
+            mock(ObjectProvider.class), mock(ObjectProvider.class), events, Clock.fixed(NOW, ZoneOffset.UTC), cardKeys(), tasks);
+
+        cards.onSimpleAuthUnconfirmed(new SimpleAuthUnconfirmed(id));
+        tasks.awaitIdle(Duration.ofSeconds(5));
+
+        verify(events).publishEvent(new BrowserOwnerChanged(OWNER));
     }
 }

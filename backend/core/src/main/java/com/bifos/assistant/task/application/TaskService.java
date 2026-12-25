@@ -36,6 +36,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
@@ -112,16 +113,30 @@ public class TaskService {
     }
 
 
+    /** 품질 평가가 쓸 작업을 만든다. 검사는 {@link #create(CurrentUser, TaskInput)} 와 같고, 발화한 실행을 하루 한도에서 빼도록 표시한다. */
+    @Transactional
+    public TaskDetail createForEvaluation(CurrentUser user, TaskInput input) {
+        TaskDetail created = create(user, input, null);
+        tasks.markEvaluation(created.task().id());
+        return created;
+    }
+
+
     /**
      * 작업을 고친다. 작업 수 상한은 보지 않는다.
      *
      * <p>시각(종류, cron, {@code fireAt})이 저장된 값과 다를 때만 시각을 검사하고 다음 예정 시각을 다시 계산한다. 그래서
      * 이미 발화한 {@code ONCE} 작업도 같은 시각을 보내며 이름을 고칠 수 있다.
+     *
+     * @param baseHash 부르는 쪽이 읽은 작업의 {@link Task#contentHash()}. 지금 값과 다르면 고치지 않고 {@code TASK_STALE} 이다
      */
     @Transactional
-    public TaskDetail update(CurrentUser user, UUID taskId, TaskInput input) {
+    public TaskDetail update(CurrentUser user, UUID taskId, TaskInput input, String baseHash) {
         Instant now = clock.instant();
         Task task = requireTaskForUpdate(user, taskId);
+        if (!task.contentHash().equals(baseHash)) {
+            throw new ApiException(ErrorCode.TASK_STALE, "the task has changed since it was read");
+        }
         Agent agent = requirePrimary(user);
         requireRunnableCommand(agent, input.instruction());
         task.edit(agent.id(), title(input.title()), input.instruction(), modeOf(input), notifyOf(input));
@@ -184,6 +199,13 @@ public class TaskService {
         return found.stream()
             .map(task -> new TaskDetail(task, byAgent.get(task.agentId())))
             .toList();
+    }
+
+
+    /** 내 켜진 아침 브리핑이다. 껐거나 아직 줄이 없으면 비어 있고, 없는 줄을 만들지 않는다. 만들기와 바꾸기는 {@link BriefingSchedules} 가 맡는다. */
+    @Transactional(readOnly = true)
+    public Optional<Task> activeBriefing(CurrentUser user) {
+        return tasks.findFirstByOwnerUserIdAndKind(user.id(), TaskKind.BRIEFING).filter(task -> task.state() == TaskState.ACTIVE);
     }
 
 

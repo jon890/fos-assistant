@@ -76,6 +76,16 @@ export type Handoff = {
   replacementId?: string | null;
 };
 
+/** 만든 차례로 놓은 넘기기다. 서버는 최신 것부터 주는데, 대화에서는 오래된 카드가 위에 온다. */
+export function handoffsInOrder<T extends Pick<Handoff, "createdAt">>(
+  handoffs: readonly T[],
+): T[] {
+  // 시각이 같으면 서버 차례의 반대가 만든 차례다.
+  return handoffs
+    .toReversed()
+    .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+}
+
 /**
  * 사용자가 넘기라고 해서 넘긴 카드의 한 줄(`note`)이다. 새 종류 없이 이 글로 그 카드를 알아본다. Control Plane 의
  * `ControlPlaneApprovals.USER_ASKED_NOTE` 와 같아야 한다.
@@ -128,7 +138,7 @@ export const HANDOFF_TEXT: Record<
   // 간편인증을 마친 화면은 새로 연 인증 탭에 남아 비서가 지금 화면을 다시 읽게 한다. Control Plane 의 `HandoffLoginContinuation` 과 같은 글이다
   SIMPLE_AUTH: {
     title: "간편인증이 필요해요",
-    done: "간편인증을 마쳤어요. 지금 화면을 다시 읽고 멈춘 단계부터 이어서 해 주세요.",
+    done: "간편인증 카드를 마쳤어요. 지금 화면을 다시 읽고 끝났는지 확인해 주세요. 안 끝났으면 다시 요청하지 말고 알려 주고, 끝났으면 멈춘 단계부터 이어서 해 주세요.",
   },
   PAYMENT: {
     title: "결제 차례예요",

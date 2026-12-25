@@ -280,20 +280,11 @@ function connectorCall(
 /**
  * 그 사용자로 시험 플러그인을 등록하고 확인해 `READY` 로 만든다. 연결의 상태를 돌려준다.
  *
- * <p>연결을 마치면 Control Plane 이 「검사용 메모 담당」 전문 에이전트를 저절로 만들어 붙인다(docs/features/connectors/connector/flow.md 의
- * 「연결 뒤 전문 에이전트에 붙이기」). 기본으로는 그 에이전트를 지워, 붙은 곳 없는 연결로 시작하는 검사의 준비를 그대로 둔다.
- * 그 에이전트가 필요하면 `keepAutoSpecialist` 를 켠다. 에이전트에 붙이는 것은 `bindDemoConnector` 가 한다.
+ * <p>그 사용자에게 기본 비서가 있으면 Control Plane 이 거기에 저절로 붙인다(docs/features/connectors/connector/flow.md 의
+ * 「연결 뒤 붙이기」). 기본 비서가 없으면 붙은 곳 없는 연결로 남는다. 다른 에이전트에 붙이는 것은 `bindDemoConnector` 가 한다.
  * 플러그인 호출에는 사용자별 동시 1개 제한이 있어 등록과 확인을 차례로 보낸다.
  */
-type ConnectedView = {
-  status: string;
-  autoSpecialist?: { status: string; agentCode: string | null } | null;
-};
-
-export async function connectDemoConnector(
-  email: string,
-  options: { keepAutoSpecialist?: boolean } = {},
-): Promise<string> {
+export async function connectDemoConnector(email: string): Promise<string> {
   const registered = await connectorCall(email, "POST", "", {
     values: { token: DEMO_TOKEN_OK },
   });
@@ -301,29 +292,14 @@ export async function connectDemoConnector(
     throw new Error(
       `시험 플러그인을 등록하지 못했다: ${registered.status} ${await registered.text()}`,
     );
-  const first = (await registered.json()) as ConnectedView;
   const checked = await connectorCall(email, "POST", "/check");
   if (!checked.ok)
     throw new Error(
       `시험 플러그인을 확인하지 못했다: ${checked.status} ${await checked.text()}`,
     );
-  const view = (await checked.json()) as ConnectedView;
+  const view = (await checked.json()) as { status: string };
   if (view.status !== "READY") {
     throw new Error(`시험 플러그인이 READY 가 아니다: ${view.status}`);
-  }
-  if (!options.keepAutoSpecialist) {
-    for (const made of [first.autoSpecialist, view.autoSpecialist]) {
-      if (made?.status !== "ATTACHED" || !made.agentCode) continue;
-      const deleted = await callAs(
-        email,
-        "DELETE",
-        `/api/v1/agents/${made.agentCode}`,
-      );
-      if (!deleted.ok)
-        throw new Error(
-          `저절로 만든 전문 에이전트를 지우지 못했다: ${made.agentCode} ${deleted.status}`,
-        );
-    }
   }
   return view.status;
 }
@@ -833,6 +809,24 @@ export function waitForStreamedContentAfterLoad(
   };
 }
 
+/**
+ * 검사마다 새 사용자는 기억이 없어 첫 접속에 프로필이 켜지고 온보딩 창이 화면을 덮는다(사용자 프로필 설계의 「켜지는 때(PR1, PR2)」).
+ * 다른 화면의 검사를 가리지 않게 브라우저의 온보딩 요청에는 꺼진 사용자의 응답을 준다. 서버 API 를 직접 부르는 준비는 그대로다.
+ * page.route 는 이 context.route 보다 먼저 돈다. 검사가 모든 요청을 가로채면 route.continue 대신 route.fallback 으로 넘겨야 이 응답이 쓰인다.
+ */
+export async function hideOnboarding(context: BrowserContext): Promise<void> {
+  await context.route(/\/api\/me\/onboarding(\/|$)/, (route) =>
+    route.fulfill({
+      json: {
+        active: false,
+        remaining: [],
+        autoOpen: false,
+        banner: false,
+      },
+    }),
+  );
+}
+
 export const test = base.extend<{
   hermes: FakeHermesControl;
   isolatedMember: { email: string; name: string };
@@ -884,20 +878,7 @@ export const test = base.extend<{
   },
   page: async ({ context, page, waitForShellReady, realOnboarding }, use) => {
     await setSession(context, { email: TEST_EMAIL, name: "브라우저 테스트" });
-    // 검사마다 새 사용자는 기억이 없어 첫 접속에 프로필이 켜지고 온보딩 창이 화면을 덮는다(사용자 프로필 설계의 「켜지는 때(PR1, PR2)」).
-    // 다른 화면의 검사를 가리지 않게 브라우저의 온보딩 요청에는 꺼진 사용자의 응답을 준다. 서버 API 를 직접 부르는 준비는 그대로다.
-    // page.route 는 이 context.route 보다 먼저 돈다. 검사가 모든 요청을 가로채면 route.continue 대신 route.fallback 으로 넘겨야 이 응답이 쓰인다.
-    if (!realOnboarding)
-      await context.route(/\/api\/me\/onboarding(\/|$)/, (route) =>
-        route.fulfill({
-          json: {
-            active: false,
-            remaining: [],
-            autoOpen: false,
-            banner: false,
-          },
-        }),
-      );
+    if (!realOnboarding) await hideOnboarding(context);
     waitForStreamedContentAfterLoad(page, waitForShellReady);
     await use(page);
   },

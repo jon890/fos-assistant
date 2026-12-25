@@ -333,6 +333,7 @@ test("기억했어요 줄에서 되돌리면 읽은 기억 목록을 다시 읽�
         title: "딸 이름",
         content: "딸 이름은 하늘이에요.",
         alwaysInject: false,
+        revision: 1,
         createdAt: "2026-10-07T12:00:00Z",
       },
     ],

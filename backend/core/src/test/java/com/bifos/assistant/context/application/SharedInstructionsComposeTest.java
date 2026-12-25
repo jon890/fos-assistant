@@ -109,6 +109,21 @@ class SharedInstructionsComposeTest {
 
 
     @Test
+    @DisplayName("이번 건에 고른 값을 다음 건에 가져오지 않는다는 기준은 기억 절에 있고, 카드에서 고르기와 묻지 않고 정하기는 이어서 할 일 절에만 있다")
+    void keepsOneTimeValuesOutOfStandards() {
+        String rule = "사용자가 이번 건에 고른 값(분류, 사람, 장소, 시각, 금액)은 이번 건에만 쓰고 다음 건의 값으로 가져오지 않는다";
+        assertThat(MemoryInstructions.SECTION).contains(rule, "다음 일까지 말했을 때만 말한 범위 그대로 기준으로 남긴다",
+            "누구의 것인지 같은 조건도 빼지 않는다")
+            .doesNotContain("카드에서 고르게");
+        assertThat(MemoryInstructions.NEXT_STEP_HABIT).contains("한 번 시킨 것으로 충분하다", "다음 일까지 정한 기준",
+            "앞 건에서 고른 값으로 채우지 않고, 같은 카드에 질문을 하나 더 두어 고르게 한다",
+            "정해지지 않은 값이 있어도 그 까닭으로 묻지 않는다")
+            .doesNotContain(rule, "다음에도 쓸 기준");
+        assertThat(MemoryInstructions.WORK_WRAPUP).doesNotContain(rule, "그 기준을 쓸 상황");
+    }
+
+
+    @Test
     @DisplayName("그룹이 없는 요청자는 줄을 읽지 않고 모든 절이 기본값이다")
     void noGroupReadsNothing() {
         String composed = shared.compose(null, InstructionScope.PROACTIVE, false);
@@ -119,7 +134,7 @@ class SharedInstructionsComposeTest {
 
 
     @Test
-    @DisplayName("그룹이 작업 지식 절을 고쳐도 브라우저 공통 요령을 먼저 읽는 줄이 붙고, 공용 playbook 사이트 목록에는 공통 요령이 없다")
+    @DisplayName("그룹이 작업 지식 절을 고쳐도 브라우저 공통 요령을 먼저 읽는 줄과 이기는 순서가 붙고, 공용 playbook 사이트 목록에는 공통 요령이 없다")
     void browserGuideLineSurvivesGroupEdit() {
         ServicePlaybooks playbooks = mock(ServicePlaybooks.class);
         when(playbooks.all()).thenReturn(List.of(
@@ -131,6 +146,7 @@ class SharedInstructionsComposeTest {
         for (InstructionScope scope : InstructionScope.values()) {
             String text = composer.compose(GROUP, scope, scope == InstructionScope.CONVERSATION).split("# 작업 지식\n\n", 2)[1];
             assertThat(text).startsWith("그룹이 줄인 작업 지식 안내다.\n" + SharedInstructions.BROWSER_GUIDE)
+                .contains("화면 위치와 절차는 사이트 playbook, 브라우저 공통 순", "overlay 에 화면 위치나 절차가 적혀 있어도 공용이 이긴다")
                 .contains("공용 playbook: shop-example-com (shop.example.com)")
                 .doesNotContain("browser ()");
         }

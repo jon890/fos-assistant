@@ -145,8 +145,9 @@ class McpMemoryOrganizeWriteTest {
         jdbc.update("DELETE FROM memory_capture WHERE user_id = ?", dad.id());
         jdbc.update("DELETE FROM memory_revision WHERE owner_user_id = ?", dad.id());
         jdbc.update("DELETE FROM memory WHERE owner_user_id = ?", dad.id());
-        jdbc.update("DELETE FROM memory_revision WHERE memory_id IN (SELECT id FROM memory WHERE scope = 'GROUP' AND title = ?)", "정리 그룹 기억");
-        jdbc.update("DELETE FROM memory WHERE scope = 'GROUP' AND title = ?", "정리 그룹 기억");
+        // 제목은 암호문으로 저장돼 글자로 찾을 수 없다. 남으면 같은 그룹의 다른 검사가 읽는다
+        jdbc.update("DELETE FROM memory_revision WHERE memory_id IN (SELECT id FROM memory WHERE scope = 'GROUP' AND group_id = 1)");
+        jdbc.update("DELETE FROM memory WHERE scope = 'GROUP' AND group_id = 1");
         jdbc.update("DELETE FROM conversation WHERE user_id = ?", dad.id());
         clear();
     }
@@ -329,7 +330,7 @@ class McpMemoryOrganizeWriteTest {
         Memory edited = fact("되살린 뒤 고친 과제", "과제 마감은 지난주였다");
         archiving.archive(currentDad(), edited.id());
         archiving.restore(currentDad(), edited.id());
-        memoryService.update(currentDad(), edited.id(), "과제 마감이 다음 주 금요일로 미뤄졌다", false);
+        memoryService.update(currentDad(), edited.id(), "과제 마감이 다음 주 금요일로 미뤄졌다", false, 3);
 
         JsonNode archived = call("knowledge_archive", json.createObjectNode().put("memory_id", edited.id()));
 
@@ -455,6 +456,49 @@ class McpMemoryOrganizeWriteTest {
             array.add(value);
         }
         return array;
+    }
+
+
+    @Test
+    @DisplayName("하루 정리는 묶음을 새로 쓰거나 고치거나 합치지 못한다. 남은 제안을 함께 주어도, 깨진 연결이 있어도 같고 제안도 그대로 남으며, 읽고 보관만 할 수 있다고 알린다")
+    void neverWritesLinkedRecords() throws Exception {
+        String body = "영화 15시, [[missing-ledger]] 에 19,000원";
+        Memory linked = memoryService.createDocument(currentDad(), "core", "linked-record-movie", "딸린 기록: 영화", body);
+        Memory other = memoryService.createDocument(currentDad(), "core", "linked-record-movie-2", "딸린 기록: 영화", "영화 19시");
+        Long proposal = proposal("영화 제안", "영화 17시", false);
+
+        ObjectNode revise = json.createObjectNode().put("memory_id", linked.id()).put("title", "딸린 기록: 영화").put("content", "영화 17시");
+        ObjectNode create = json.createObjectNode().put("document_key", "linked-record-new").put("title", "딸린 기록: 새").put("content", "영화 17시")
+            .put("collection", "core");
+        ObjectNode merge = create.deepCopy().put("document_key", "movies");
+        List<JsonNode> refused = List.of(
+            call("knowledge_write", revise),
+            call("knowledge_write", revise.deepCopy().set("replaces", ids(proposal))),
+            call("knowledge_write", create.deepCopy().set("replaces", ids(proposal))),
+            call("knowledge_write", merge.set("replaces", ids(linked.id(), other.id()))),
+            call("memory_remember", remember("영화 모음", "영화 둘").set("replaces", ids(linked.id(), other.id()))));
+
+        assertThat(refused).allSatisfy(result -> assertThat(text(result)).contains("읽고 보관만 할 수 있다", "다시 하지 않는다"));
+        assertThat(mine()).extracting(Memory::id).containsExactlyInAnyOrder(linked.id(), other.id(), proposal);
+        assertThat(memories.findById(linked.id()).orElseThrow().content()).isEqualTo(body);
+        assertThat(status(linked.id())).isEqualTo(MemoryStatus.ACCEPTED);
+        assertThat(status(proposal)).isEqualTo(MemoryStatus.PROPOSED);
+    }
+
+
+    @Test
+    @DisplayName("하루 정리는 묶음을 읽고 보관한다. 사용자가 되살린 그대로인 묶음은 다시 보관하지 않는다")
+    void readsAndArchivesLinkedRecord() throws Exception {
+        Memory linked = memoryService.createDocument(currentDad(), "core", "linked-record-movie", "딸린 기록: 영화", "상태: 끝남");
+        ObjectNode target = json.createObjectNode().put("memory_id", linked.id());
+
+        assertThat(text(call("memory_read", json.createObjectNode().put("id", linked.id())))).contains("상태: 끝남");
+        assertThat(call("knowledge_archive", target).path("isError").asBoolean()).isFalse();
+        assertThat(memories.findById(linked.id()).orElseThrow().retrieval()).isEqualTo(MemoryRetrieval.ARCHIVE);
+
+        archiving.restore(currentDad(), linked.id());
+        call("knowledge_archive", target);
+        assertThat(memories.findById(linked.id()).orElseThrow().retrieval()).isNotEqualTo(MemoryRetrieval.ARCHIVE);
     }
 
 

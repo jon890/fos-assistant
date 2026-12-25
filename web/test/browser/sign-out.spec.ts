@@ -16,29 +16,63 @@ async function createConversation(page: Page, title: string): Promise<string> {
 /** 기본 검사 사용자로 이 context 에 세션을 다시 넣는다. 세션 쿠키는 테스트마다 자기 context 에만 있다. */
 const TEST_USER = { email: TEST_EMAIL, name: "브라우저 테스트" };
 
-test("로그아웃하면 로그인 화면으로 가고 뒤로 가기와 저장한 주소로는 화면이 열리지 않는다 @both", async ({
-  context,
+test("로그아웃은 우리 화면에서 성공했을 때만 끝나고 뒤로 가기와 저장한 주소로는 화면이 열리지 않는다 @both", async ({
   page,
+  context,
 }, testInfo) => {
-  const title = `로그아웃 전 대화 ${Date.now()}`;
-  const id = await createConversation(page, title);
-  await page.goto("/");
-  await page.goto(`/chat/${id}`);
+  for (const failure of ["500", "끊김"] as const) {
+    await test.step(`로그아웃 요청이 ${failure} 이면 안내가 보이고 화면은 그대로다`, async () => {
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+      await page.route("**/signout", (route) =>
+        failure === "500"
+          ? route.fulfill({ status: 500 })
+          : route.abort("internetdisconnected"),
+      );
+      await page.goto("/");
+      await openAccountMenu(page, testInfo);
+      await page.getByRole("button", { name: "로그아웃" }).click();
+      await expect(
+        page.getByRole("alert").filter({ hasText: "로그아웃하지 못했어요" }),
+      ).toBeVisible();
+      await expect(page).toHaveURL(/\/settings$/);
+    });
+  }
 
-  await openAccountMenu(page, testInfo);
-  await page.getByRole("button", { name: "로그아웃" }).click();
-  await expect(page).toHaveURL(/\/signin$/);
+  await test.step("다른 출처에서 보낸 로그아웃 요청은 거절하고 로그인은 그대로다", async () => {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await page.goto("/");
+    for (const origin of ["https://other.example", "null"]) {
+      const response = await page.request.post("/signout", {
+        headers: { origin },
+      });
+      expect(response.status(), origin).toBe(403);
+    }
+    await page.goto("/");
+    await expect(page).toHaveURL(CONVERSATION_URL);
+  });
 
-  await page.goBack();
-  await expect(page).toHaveURL(/\/signin$/);
-  await page.goto(`/chat/${id}`);
-  await expect(page).toHaveURL(/\/signin$/);
+  await test.step("로그아웃하면 로그인 화면으로 가고 뒤로 가기와 저장한 주소로는 화면이 열리지 않는다", async () => {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    const title = `로그아웃 전 대화 ${Date.now()}`;
+    const id = await createConversation(page, title);
+    await page.goto("/");
+    await page.goto(`/chat/${id}`);
 
-  // 데이터는 지워지지 않는다. 같은 사용자로 다시 들어오면 기본 대화가 그대로다.
-  await setSession(context, TEST_USER);
-  await page.goto("/");
-  await expect(page).toHaveURL(new RegExp(`/chat/${id}$`));
-  await expect(page.getByTestId("user-message").first()).toContainText(title);
+    await openAccountMenu(page, testInfo);
+    await page.getByRole("button", { name: "로그아웃" }).click();
+    await expect(page).toHaveURL(/\/signin$/);
+
+    await page.goBack();
+    await expect(page).toHaveURL(/\/signin$/);
+    await page.goto(`/chat/${id}`);
+    await expect(page).toHaveURL(/\/signin$/);
+
+    // 데이터는 지워지지 않는다. 같은 사용자로 다시 들어오면 기본 대화가 그대로다.
+    await setSession(context, TEST_USER);
+    await page.goto("/");
+    await expect(page).toHaveURL(new RegExp(`/chat/${id}$`));
+    await expect(page.getByTestId("user-message").first()).toContainText(title);
+  });
 });
 
 test("로그아웃은 다른 브라우저의 로그인을 풀지 않는다 @both", async ({
@@ -60,25 +94,6 @@ test("로그아웃은 다른 브라우저의 로그인을 풀지 않는다 @both
     await other.close();
   }
 });
-
-for (const failure of ["500", "끊김"] as const) {
-  test(`로그아웃 요청이 ${failure} 이면 안내가 보이고 화면은 그대로다 @both`, async ({
-    page,
-  }, testInfo) => {
-    await page.route("**/signout", (route) =>
-      failure === "500"
-        ? route.fulfill({ status: 500 })
-        : route.abort("internetdisconnected"),
-    );
-    await page.goto("/");
-    await openAccountMenu(page, testInfo);
-    await page.getByRole("button", { name: "로그아웃" }).click();
-    await expect(
-      page.getByRole("alert").filter({ hasText: "로그아웃하지 못했어요" }),
-    ).toBeVisible();
-    await expect(page).toHaveURL(/\/settings$/);
-  });
-}
 
 test("bfcache 에서 돌아온 문서는 세션이 있으면 그대로 두고 없으면 다시 읽는다 @both", async ({
   context,
@@ -109,18 +124,4 @@ test("bfcache 에서 돌아온 문서는 세션이 있으면 그대로 두고 �
   await restore();
   await reloaded;
   await expect(page).toHaveURL(/\/signin$/);
-});
-
-test("다른 출처에서 보낸 로그아웃 요청은 거절하고 로그인은 그대로다 @both", async ({
-  page,
-}) => {
-  await page.goto("/");
-  for (const origin of ["https://other.example", "null"]) {
-    const response = await page.request.post("/signout", {
-      headers: { origin },
-    });
-    expect(response.status(), origin).toBe(403);
-  }
-  await page.goto("/");
-  await expect(page).toHaveURL(CONVERSATION_URL);
 });
