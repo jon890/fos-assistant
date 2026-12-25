@@ -282,6 +282,26 @@ class WatchTaskTest extends ProactiveTestSupport {
 
 
     @Test
+    @DisplayName("막혔던 지켜보기를 사용자가 다시 켠 뒤 확인 없이 직접 멈추면 사이트가 막아 멈춘 일로 보지 않고, 다른 지켜보기의 입력에도 넣지 않는다")
+    void pausedAfterResumeIsNotBlocked() throws Exception {
+        Task task = watch(TITLE, HOURLY);
+        fire(task, 0, result("보지 못했다", false, null, "비정상 접근이라고 안내했다"));
+        clock.set(BASE.plus(Duration.ofMinutes(30)));
+        service.resume(user, task.publicId());
+
+        service.pause(user, task.publicId());
+
+        assertThat(service.get(user, task.publicId()).lastSeen().blocked()).as("상세").isFalse();
+        assertThat(service.overview(user).tasks()).as("목록").singleElement().satisfies(row -> assertThat(row.lastSeen().blocked()).isFalse());
+        assertThat(String.valueOf(create(TITLE, HOURLY).body().get("message"))).contains("확인이 돌지 않는다").doesNotContain("사이트가 막아");
+        Task other = watch("가상극장 다른 회차", "0 9 * * *");
+        fire(other, 1, result("표가 없다", false, null, null));
+        assertThat(stub().received().getLast().input()).doesNotContain("비정상 접근이라고 안내했다");
+        assertThat(requests.setPaused(user, TITLE, false, true).body()).as("사용자 없는 실행도 켤 수 있다").containsEntry("status", "active");
+    }
+
+
+    @Test
     @DisplayName("시각이 되면 발화기가 지켜보기의 회차를 기다리는 줄로 만들고 알리지 않는다")
     void dueWatchIsQueuedByFiring() {
         Task task = watch(TITLE, HOURLY);

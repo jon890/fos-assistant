@@ -164,7 +164,9 @@ public class TaskCheckRuns {
     }
 
 
-    /** 사이트가 막아 멈춘 채인 지켜보기인가. 돌아 본 마지막 회차로 정한다. 멈춘 뒤 건너뛴 회차는 보지 않는다. */
+    /**
+     * 사이트가 막아 멈춘 채인 지켜보기인가. 돌아 본 마지막 회차로 정한다. 멈춘 뒤 건너뛴 회차는 보지 않는다. 사용자가 다시 켠 뒤 확인 없이 직접 멈췄으면 막힌 일이 아니다.
+     */
     boolean blocked(Task task) {
         return blockedRun(task).isPresent();
     }
@@ -172,7 +174,13 @@ public class TaskCheckRuns {
 
     private Optional<TaskRun> blockedRun(Task task) {
         return task.kind() != TaskKind.WATCH || task.state() != TaskState.PAUSED ? Optional.empty()
-            : runs.findFirstByTaskIdAndStatusInOrderByScheduledForDescIdDesc(task.id(), RAN).filter(run -> run.reason() == TaskRunReason.SITE_BLOCKED);
+            : runs.findFirstByTaskIdAndStatusInOrderByScheduledForDescIdDesc(task.id(), RAN).filter(run -> blockedBy(task, run));
+    }
+
+
+    private static boolean blockedBy(Task task, TaskRun run) {
+        return task.state() == TaskState.PAUSED && run.reason() == TaskRunReason.SITE_BLOCKED
+            && (task.resumedAt() == null || run.finishedAt().isAfter(task.resumedAt()));
     }
 
 
@@ -181,6 +189,6 @@ public class TaskCheckRuns {
         return runs.findFirstByTaskIdAndStatusInOrderByScheduledForDescIdDesc(task.id(), RAN)
             .map(run -> new LastSeen(run.finishedAt(), Optional.ofNullable(run.proactiveCheckId()).flatMap(checks::findById).flatMap(results::resultOf)
                 .map(result -> result.halted() ? result.halt() : result.state()).orElse(null),
-                task.state() == TaskState.PAUSED && run.reason() == TaskRunReason.SITE_BLOCKED));
+                blockedBy(task, run)));
     }
 }
