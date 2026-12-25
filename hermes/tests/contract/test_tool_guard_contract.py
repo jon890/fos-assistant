@@ -1,4 +1,4 @@
-# 코드 규칙: rule-64. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
+# 코드 규칙: rule-63. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
 """사건 실행의 도구 판정이 기대는 Hermes 의 도구 목록과 호출 지점이 그대로인지 본다.
 
 fos-ctx 의 `pre_tool_call` 은 안전 목록(`SAFE_TOOLS`) 밖의 도구를 Control Plane 에 묻는다(fos-assistant

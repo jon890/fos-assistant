@@ -146,7 +146,7 @@ abstract class ProactiveTestSupport {
     Long wake(CurrentUser user, Agent agent, String output) throws InterruptedException {
         stub().willAnswer(command -> answer(output));
         AtomicReference<Long> started = new AtomicReference<>();
-        checkService.startScheduled(user, agent.code(), saved -> started.set(saved.id()));
+        checkService.startScheduled(user, agent.code(), false, saved -> started.set(saved.id()));
         backgroundTasks.awaitIdle(IDLE_LIMIT);
         return started.get();
     }

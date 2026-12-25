@@ -41,6 +41,7 @@ import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
 import com.bifos.assistant.usage.responsetime.application.ResponseTimeRecorder;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
+import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -209,7 +210,7 @@ class ChatTurnLifecycle {
         Finished finished = saveAnswer(pending, result, requested, notice.text());
         chatRunEvents.append(pending, ExecutionEventType.RUN_COMPLETED, null);
         publishNotice(pending, finished.notice());
-        starterSuggestions.refreshIfStale(pending.user(), pending.agent());
+        starterSuggestions.refreshIfStale(pending.user(), pending.agent(), pending.execution().quotaScope() == QuotaScope.EVALUATION);
         return new ChatTurn(
             pending.conversation().id(),
             pending.conversation().publicId(),

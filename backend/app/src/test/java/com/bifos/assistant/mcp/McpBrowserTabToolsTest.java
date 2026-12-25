@@ -1194,6 +1194,7 @@ class McpBrowserTabToolsTest {
             .put("pointsSupported", false).put("cardsSupported", true).put("ready", true);
         report.putArray("options");
         report.putArray("cards").add(json.createObjectNode().put("issuer", "가족카드").put("lastFour", "1234"));
+        report.putArray("combinations").addObject().put("pointsKrw", 0).put("discountKrw", 0).put("orderTotalKrw", 18900);
         assertThat(candidates.report(caller, report)).contains("조건을 카드에");
         var card = offers.list(user, conversation.id()).getFirst().lastChoice();
         var withCard = new LastChoice.Selection("cup", List.of(), 1, 0, card.conditions().cards().getFirst().id());
