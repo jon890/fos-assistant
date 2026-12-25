@@ -165,28 +165,28 @@ public class TurnSteers {
      * <p>{@code undelivered} 는 모델이 이 글을 받지 못한 것이 확실할 때만 한 번 부른다. 보내지 않았거나, 런타임이 거절했거나 돌려줬거나, 받을 실행이 이미 끝난
      * 때다. 받았는지 모르면 부르지 않는다. 부르면 같은 일에 답이 두 번 나올 수 있다. 사용자가 멈춘 turn 도 부르지 않는다.
      *
-     * @param rootExecutionId 그 카드를 띄운 답의 루트 실행. 다른 답이 돌면 그 답에는 보내지 않는다
+     * <p>중지를 요청만 한 turn 에는 보내지 않고 적어 둔다. 중지가 실패하면 답이 계속 돌기 때문이다. 멈췄는지는 turn 이 끝날 때 정한다.
+     *
+     * @param handle 카드를 닫기 전에 {@link #answering} 으로 얻은 turn. 그 사이 닫혔어도 멈춰서 닫혔는지 읽는다
+     * @param rootExecutionId 그 카드를 띄운 답의 루트 실행
      * @param text 서버가 정한 한 줄 글. 외부에서 읽은 글을 넣지 않는다. 원래 요청과 같은 사용자 권한으로 들어간다
      */
-    public void tellCardFact(Long conversationId, Long rootExecutionId, String text, Runnable undelivered) {
-        TurnHandle handle = liveTurn(conversationId, rootExecutionId).orElse(null);
-        if (handle != null) {
-            synchronized (handle.steerLock) {
-                if (handle.cancelled().get()) {
-                    return;
-                }
-                if (handle.steerRoot != null) {
-                    handle.cardFacts.add(new CardFact(text, sendCardFact(handle, text), undelivered));
-                    return;
-                }
+    public void tellCardFact(TurnHandle handle, Long rootExecutionId, String text, Runnable undelivered) {
+        synchronized (handle.steerLock) {
+            if (Objects.equals(handle.steerRoot, rootExecutionId)) {
+                handle.cardFacts.add(new CardFact(text, sendCardFact(handle, text), undelivered));
+                return;
+            }
+            if (turns.isStopConfirmed(handle)) {
+                return;
             }
         }
-        runUndelivered(undelivered, conversationId);
+        runUndelivered(undelivered, handle.conversationId);
     }
 
 
     private SteerOutcome sendCardFact(TurnHandle handle, String text) {
-        if (!steerable(handle) || handle.runningTools.isEmpty()) {
+        if (handle.cancelled().get() || !steerable(handle) || handle.runningTools.isEmpty()) {
             return SteerOutcome.REJECTED;
         }
         TurnRunRef run = handle.getRootRun();
@@ -271,9 +271,9 @@ public class TurnSteers {
     }
 
 
-    /** 그 루트 실행의 답이 아직 닫히지 않았다. {@link #isOpen} 과 달리 받기를 닫은 뒤에도 참이다. */
-    public boolean answering(Long conversationId, Long rootExecutionId) {
-        return liveTurn(conversationId, rootExecutionId).isPresent();
+    /** 아직 닫히지 않은 그 루트 실행의 turn 이다. {@link #isOpen} 과 달리 받기를 닫은 뒤에도 준다. */
+    public Optional<TurnHandle> answering(Long conversationId, Long rootExecutionId) {
+        return liveTurn(conversationId, rootExecutionId);
     }
 
 

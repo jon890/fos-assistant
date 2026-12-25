@@ -419,7 +419,7 @@ class TurnSteersTest {
         TurnHandle handle = turnRunningTool();
         AtomicInteger undelivered = new AtomicInteger();
 
-        steers.tellCardFact(CONVERSATION, ROOT, "카드 사실", undelivered::incrementAndGet);
+        steers.tellCardFact(handle, ROOT, "카드 사실", undelivered::incrementAndGet);
         steers.runEnded(handle, succeeded("답", null));
         steers.turnEnded(handle, CONVERSATION);
 
@@ -434,13 +434,13 @@ class TurnSteersTest {
     void cardFactIsSentOnlyWhileToolRuns() {
         TurnHandle handle = runningTurn();
         AtomicInteger undelivered = new AtomicInteger();
-        steers.tellCardFact(CONVERSATION, ROOT, "도구 전 사실", undelivered::incrementAndGet);
+        steers.tellCardFact(handle, ROOT, "도구 전 사실", undelivered::incrementAndGet);
         steers.observed(handle, event(RunEventKind.TOOL_STARTED, "call-1"));
         steers.observed(handle, event(RunEventKind.TOOL_STARTED, "call-2"));
         steers.observed(handle, event(RunEventKind.TOOL_COMPLETED, "call-1"));
-        steers.tellCardFact(CONVERSATION, ROOT, "도구 중 사실", undelivered::incrementAndGet);
+        steers.tellCardFact(handle, ROOT, "도구 중 사실", undelivered::incrementAndGet);
         steers.observed(handle, event(RunEventKind.TOOL_COMPLETED, "call-2"));
-        steers.tellCardFact(CONVERSATION, ROOT, "첫 글자 전 사실", undelivered::incrementAndGet);
+        steers.tellCardFact(handle, ROOT, "첫 글자 전 사실", undelivered::incrementAndGet);
         assertThat(undelivered).as("답이 도는 동안에는 부르지 않는다").hasValue(0);
 
         steers.runEnded(handle, succeeded("답", null));
@@ -466,7 +466,7 @@ class TurnSteersTest {
         for (Runnable end : lost) {
             steers.observed(handle, event(RunEventKind.TOOL_STARTED, "call-1"));
             end.run();
-            steers.tellCardFact(CONVERSATION, ROOT, "모르는 때의 사실", undelivered::incrementAndGet);
+            steers.tellCardFact(handle, ROOT, "모르는 때의 사실", undelivered::incrementAndGet);
         }
         steers.runEnded(handle, succeeded("답", null));
         steers.turnEnded(handle, CONVERSATION);
@@ -488,7 +488,7 @@ class TurnSteersTest {
         AtomicInteger undelivered = new AtomicInteger();
 
         steers.steer(conversation, 1L, "최근 3개월만", USER, ROOT);
-        steers.tellCardFact(CONVERSATION, ROOT, "카드 사실", undelivered::incrementAndGet);
+        steers.tellCardFact(handle, ROOT, "카드 사실", undelivered::incrementAndGet);
         steers.runEnded(handle, succeeded("답", "최근 3개월만\n카드 사실"));
         steers.turnEnded(handle, CONVERSATION);
         steers.turnEnded(handle, CONVERSATION);
@@ -504,10 +504,10 @@ class TurnSteersTest {
         TurnHandle handle = turnRunningTool();
         AtomicInteger undelivered = new AtomicInteger();
         when(runtime.steer(any(), anyString(), anyString())).thenReturn(SteerOutcome.REJECTED);
-        steers.tellCardFact(CONVERSATION, ROOT, "거절된 사실", undelivered::incrementAndGet);
+        steers.tellCardFact(handle, ROOT, "거절된 사실", undelivered::incrementAndGet);
         steers.runEnded(handle, succeeded("", null));
         steers.nextRunStarting(handle);
-        steers.tellCardFact(CONVERSATION, ROOT, "늦은 사실", undelivered::incrementAndGet);
+        steers.tellCardFact(handle, ROOT, "늦은 사실", undelivered::incrementAndGet);
         assertThat(undelivered).as("답이 도는 동안에는 부르지 않는다").hasValue(0);
 
         steers.runEnded(handle, succeeded("다시 물은 답", null));
@@ -524,16 +524,16 @@ class TurnSteersTest {
         TurnHandle handle = turnRunningTool();
         AtomicInteger undelivered = new AtomicInteger();
         when(runtime.steer(any(), anyString(), anyString())).thenReturn(SteerOutcome.UNKNOWN);
-        steers.tellCardFact(CONVERSATION, ROOT, "모르는 사실", undelivered::incrementAndGet);
+        steers.tellCardFact(handle, ROOT, "모르는 사실", undelivered::incrementAndGet);
         steers.runEnded(handle, succeeded("답", null));
         steers.turnEnded(handle, CONVERSATION);
         turns.close(handle);
 
         TurnHandle stopped = turnRunningTool();
         when(runtime.steer(any(), anyString(), anyString())).thenReturn(SteerOutcome.REJECTED);
-        steers.tellCardFact(CONVERSATION, ROOT, "멈추기 전 사실", undelivered::incrementAndGet);
+        steers.tellCardFact(stopped, ROOT, "멈추기 전 사실", undelivered::incrementAndGet);
         confirmStop(stopped);
-        steers.tellCardFact(CONVERSATION, ROOT, "멈춘 뒤 사실", undelivered::incrementAndGet);
+        steers.tellCardFact(stopped, ROOT, "멈춘 뒤 사실", undelivered::incrementAndGet);
         steers.runEnded(stopped, result(RunOutcome.CANCELLED, null, null, true));
         steers.turnEnded(stopped, CONVERSATION);
 
@@ -546,12 +546,68 @@ class TurnSteersTest {
     void cardFactAfterEndIsReportedAtOnce() {
         TurnHandle handle = turnRunningTool();
         AtomicInteger undelivered = new AtomicInteger();
-        steers.tellCardFact(CONVERSATION, ROOT + 1, "다른 답의 카드", undelivered::incrementAndGet);
+        steers.tellCardFact(handle, ROOT + 1, "다른 답의 카드", undelivered::incrementAndGet);
         steers.turnEnded(handle, CONVERSATION);
-        steers.tellCardFact(CONVERSATION, ROOT, "정리한 뒤의 사실", undelivered::incrementAndGet);
+        steers.tellCardFact(handle, ROOT, "정리한 뒤의 사실", undelivered::incrementAndGet);
 
         verify(runtime, never()).steer(any(), anyString(), anyString());
         assertThat(undelivered).hasValue(2);
+    }
+
+
+    @Test
+    @DisplayName("중지를 요청한 사이 알린 카드 사실은 보내지 않고, 중지가 실패해 정상으로 끝나면 한 번 알린다")
+    void cardFactDuringFailedStopIsReportedOnce() {
+        TurnHandle handle = turnRunningTool();
+        AtomicInteger undelivered = new AtomicInteger();
+        turns.cancel(handle);
+        steers.tellCardFact(handle, ROOT, "중지 요청 중 사실", undelivered::incrementAndGet);
+        turns.endStop(handle, true);
+        assertThat(handle.cancelled().get()).as("중지가 실패해 답이 계속 돈다").isFalse();
+        assertThat(undelivered).as("답이 도는 동안에는 부르지 않는다").hasValue(0);
+
+        steers.runEnded(handle, succeeded("답", null));
+        steers.turnEnded(handle, CONVERSATION);
+        turns.close(handle);
+
+        verify(runtime, never()).steer(any(), anyString(), anyString());
+        assertThat(undelivered).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("중지를 요청한 사이 알린 카드 사실은 중지가 확정되면 알리지 않는다")
+    void cardFactDuringConfirmedStopIsNotReported() {
+        TurnHandle handle = turnRunningTool();
+        AtomicInteger undelivered = new AtomicInteger();
+        turns.cancel(handle);
+        steers.tellCardFact(handle, ROOT, "중지 요청 중 사실", undelivered::incrementAndGet);
+        turns.confirmStop(handle);
+        turns.endStop(handle, false);
+
+        steers.runEnded(handle, result(RunOutcome.CANCELLED, null, null, true));
+        steers.turnEnded(handle, CONVERSATION);
+        steers.tellCardFact(handle, ROOT, "정리한 뒤의 사실", undelivered::incrementAndGet);
+        turns.close(handle);
+        steers.tellCardFact(handle, ROOT, "turn 이 지워진 뒤의 사실", undelivered::incrementAndGet);
+
+        verify(runtime, never()).steer(any(), anyString(), anyString());
+        assertThat(undelivered).hasValue(0);
+    }
+
+
+    @Test
+    @DisplayName("답을 정리한 뒤 중지 요청만 걸려 있으면 멈춘 답으로 보지 않고 카드 사실을 바로 알린다")
+    void cardFactAfterEndWithUnconfirmedStopIsReported() {
+        TurnHandle handle = turnRunningTool();
+        AtomicInteger undelivered = new AtomicInteger();
+        steers.runEnded(handle, succeeded("답", null));
+        steers.turnEnded(handle, CONVERSATION);
+        turns.cancel(handle);
+
+        steers.tellCardFact(handle, ROOT, "정리한 뒤의 사실", undelivered::incrementAndGet);
+
+        assertThat(undelivered).hasValue(1);
     }
 
 

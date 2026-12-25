@@ -115,13 +115,14 @@ class HandoffStopReplies implements HeldContinuations {
         }
         Long conversationId = action.conversationId();
         Long root = executions.treeRootIdsOf(List.of(origin)).get(origin);
-        if (root == null || !steers.answering(conversationId, root)) {
+        TurnHandle answer = root == null ? null : steers.answering(conversationId, root).orElse(null);
+        if (answer == null) {
             return Optional.empty();
         }
         // 사이트 이름은 등록 도메인이나 플러그인 이름이다. 화면에서 읽은 상품과 가게 이름은 넣지 않는다
         String stopped = stoppedText(siteNames.reference(action), HandoffNeed.PAYMENT) + sheetOrder(user, action, root);
         StopReply reply = new StopReply(user, conversationId, origin, stopped + " " + REPLY_GUIDE, null);
-        return Optional.of(() -> steers.tellCardFact(conversationId, root, stopped + " " + SHEET_CLOSED, () -> openWhenIdle(reply)));
+        return Optional.of(() -> steers.tellCardFact(answer, root, stopped + " " + SHEET_CLOSED, () -> openWhenIdle(reply)));
     }
 
 
