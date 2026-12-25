@@ -10,7 +10,7 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
-import com.bifos.assistant.connector.connection.application.dto.AutoSpecialistResult;
+import com.bifos.assistant.connector.connection.application.dto.ConnectionAttachment;
 import com.bifos.assistant.connector.connection.application.dto.BoundAgentSummary;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorSummary;
 import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
@@ -96,9 +96,9 @@ class ConnectorListingsTest {
             .containsEntry("thisAgent", "pending").doesNotContainKey("reason"));
 
         when(attachments.stopped(OWNER, "calendar"))
-            .thenReturn(Optional.of(AutoSpecialistResult.failed(ErrorCode.AGENT_SANDBOX_UNAVAILABLE.name())));
+            .thenReturn(Optional.of(ConnectionAttachment.failed(ErrorCode.AGENT_SANDBOX_UNAVAILABLE.name())));
         when(attachments.stopped(OWNER, "mail"))
-            .thenReturn(Optional.of(AutoSpecialistResult.failed(ErrorCode.CONNECTOR_OPERATION_FAILED.name())));
+            .thenReturn(Optional.of(ConnectionAttachment.failed(ErrorCode.CONNECTOR_OPERATION_FAILED.name())));
         List<Map<String, Object>> items = listings.list(OWNER, AGENT_ID);
         assertThat(items).allSatisfy(item -> assertThat(item).containsEntry("thisAgent", "stopped"));
         assertThat((String)items.get(0).get("reason")).contains("실행 공간");
@@ -116,7 +116,7 @@ class ConnectorListingsTest {
         assertThat(listings.list(OWNER, AGENT_ID).getFirst()).containsEntry("thisAgent", "pending").doesNotContainKey("reason");
 
         when(attachments.stopped(OWNER, "calendar"))
-            .thenReturn(Optional.of(AutoSpecialistResult.failed(ErrorCode.CONNECTOR_OPERATION_FAILED.name())));
+            .thenReturn(Optional.of(ConnectionAttachment.failed(ErrorCode.CONNECTOR_OPERATION_FAILED.name())));
         assertThat(listings.list(OWNER, AGENT_ID).getFirst()).containsEntry("thisAgent", "stopped").containsKey("reason");
     }
 
@@ -173,7 +173,7 @@ class ConnectorListingsTest {
     void shellPluginIsStoppedWhenItsAgentLostIt() {
         primary();
         when(attachments.stopped(OWNER, "limit"))
-            .thenReturn(Optional.of(AutoSpecialistResult.failed(ErrorCode.AGENT_LIMIT_REACHED.name())));
+            .thenReturn(Optional.of(ConnectionAttachment.failed(ErrorCode.AGENT_LIMIT_REACHED.name())));
         when(connections.catalog(OWNER)).thenReturn(List.of(
             shell("held", List.of(bound("other", BindingStatus.READY, false))),
             shell("limit", List.of()),

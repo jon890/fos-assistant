@@ -1,10 +1,8 @@
 package com.bifos.assistant.connector.connection.presentation;
 
-import com.bifos.assistant.agent.domain.AgentIntroduction;
-import com.bifos.assistant.agent.domain.type.AgentColor;
 import com.bifos.assistant.connector.connection.application.dto.AgentConnectionView;
 import com.bifos.assistant.connector.connection.application.dto.AgentConnectionsView;
-import com.bifos.assistant.connector.connection.application.dto.AutoSpecialistResult;
+import com.bifos.assistant.connector.connection.application.dto.ConnectionAttachment;
 import com.bifos.assistant.connector.connection.application.dto.BoundAgentSummary;
 import com.bifos.assistant.connector.connection.application.dto.ConnectionOAuthRevoke;
 import com.bifos.assistant.connector.connection.application.dto.ConnectionSnapshot;
@@ -16,7 +14,6 @@ import com.bifos.assistant.connector.connection.application.dto.ConnectorPolicyA
 import com.bifos.assistant.connector.connection.application.dto.ConnectorRestartSnapshot;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorSummary;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorToolSummary;
-import com.bifos.assistant.connector.connection.application.dto.SpecialistAgent;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.hermes.domain.ConnectorChange;
 import com.bifos.assistant.hermes.domain.ConnectorUseCase;
@@ -24,9 +21,9 @@ import com.bifos.assistant.shared.contract.common.AgentBindingStatus;
 import com.bifos.assistant.shared.contract.common.AgentConnectionResponse;
 import com.bifos.assistant.shared.contract.common.ConnectionStatusView;
 import com.bifos.assistant.shared.contract.common.SkippedSkillResponse;
+import com.bifos.assistant.shared.contract.connectors.ConnectionAttachmentStatus;
+import com.bifos.assistant.shared.contract.connectors.ConnectionAttachmentView;
 import com.bifos.assistant.shared.contract.connectors.AuthView;
-import com.bifos.assistant.shared.contract.connectors.AutoSpecialistStatus;
-import com.bifos.assistant.shared.contract.connectors.AutoSpecialistView;
 import com.bifos.assistant.shared.contract.connectors.BoundAgentStatus;
 import com.bifos.assistant.shared.contract.connectors.BoundAgentView;
 import com.bifos.assistant.shared.contract.connectors.ConnectionAuthMethod;
@@ -40,12 +37,10 @@ import com.bifos.assistant.shared.contract.connectors.ConnectorToolApproval;
 import com.bifos.assistant.shared.contract.common.ConnectorToolRisk;
 import com.bifos.assistant.shared.contract.connectors.ConnectorToolView;
 import com.bifos.assistant.shared.contract.connectors.ConnectorView;
-import com.bifos.assistant.shared.contract.connectors.DetachedAgentResponse;
 import com.bifos.assistant.shared.contract.connectors.OAuthRevokeStatus;
 import com.bifos.assistant.shared.contract.connectors.OAuthRevokeView;
 import com.bifos.assistant.shared.contract.connectors.OptionView;
 import com.bifos.assistant.shared.contract.connectors.ScheduledTaskStateView;
-import com.bifos.assistant.shared.contract.connectors.SpecialistAgentResponse;
 import com.bifos.assistant.shared.contract.connectors.StartUseCaseView;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -154,9 +149,9 @@ public final class ConnectionDtos {
     }
 
 
-    /** 등록과 「연결 다시 확인」 의 응답이다. 연결 뒤 전문 에이전트를 저절로 붙인 결과를 함께 준다. */
+    /** 등록과 「연결 다시 확인」 의 응답이다. 연결 뒤 에이전트에 붙인 결과를 함께 준다. */
     static ConnectionView connectionView(
-        ConnectionSnapshot value, AutoSpecialistResult auto, List<ScheduledTaskStateView> states, boolean secretCopied) {
+        ConnectionSnapshot value, ConnectionAttachment attachment, List<ScheduledTaskStateView> states, boolean secretCopied) {
         return new ConnectionView(
             value.connectorId(),
             connectionStatus(value.status()),
@@ -171,19 +166,19 @@ public final class ConnectionDtos {
             new AuthView(
                 value.auth().usesOAuth() ? ConnectionAuthMethod.OAUTH : ConnectionAuthMethod.MANUAL, value.auth().provider(), value.auth().reconnectRequired()),
             oauthRevokeView(value.oauthRevoke()),
-            autoSpecialistView(auto),
+            attachmentView(attachment),
             List.copyOf(states),
             secretCopied);
     }
 
 
-    private static AutoSpecialistView autoSpecialistView(AutoSpecialistResult value) {
-        return value == null ? null
-            : new AutoSpecialistView(switch (value.status()) {
-                case ATTACHED -> AutoSpecialistStatus.ATTACHED;
-                case SKIPPED -> AutoSpecialistStatus.SKIPPED;
-                case FAILED -> AutoSpecialistStatus.FAILED;
-            }, value.agentCode(), value.agentName(), value.reason());
+    /** 붙였거나 붙이지 못한 결과만 담는다. 할 일이 없어 건너뛴 결과는 화면이 쓰지 않아 null 로 준다. */
+    private static ConnectionAttachmentView attachmentView(ConnectionAttachment value) {
+        return value == null ? null : switch (value.status()) {
+            case ATTACHED -> new ConnectionAttachmentView(ConnectionAttachmentStatus.ATTACHED, null);
+            case SKIPPED -> null;
+            case FAILED -> new ConnectionAttachmentView(ConnectionAttachmentStatus.FAILED, value.reason());
+        };
     }
 
 
@@ -289,29 +284,6 @@ public final class ConnectionDtos {
                 value.blockedReason());
         }
     }
-
-    /**
-     * 전문 에이전트를 만드는 요청이다. 소개 네 칸은 에이전트 소개 고치기와 같은 판정이다.
-     *
-     * @param detach 그 연결이 지금 붙은 다른 에이전트에서 모두 뗀다
-     */
-    public record SpecialistAgentRequest(String name, String description, String icon, AgentColor color, boolean detach) {
-        AgentIntroduction toIntroduction() {
-            return AgentIntroduction.of(name, description, icon, color);
-        }
-    }
-
-
-    static SpecialistAgentResponse specialistAgentResponse(SpecialistAgent value) {
-        return new SpecialistAgentResponse(
-            value.agentCode(),
-            value.agentName(),
-            agentConnectionResponse(value.connection()),
-            value.detachedFrom().stream()
-                .map(agent -> new DetachedAgentResponse(agent.agentCode(), agent.agentName()))
-                .toList());
-    }
-
 
     /** 운영 정기 작업의 재시작 조회 응답이다. 칸의 뜻은 {@link ConnectorRestartSnapshot} 이 갖는다. */
     public record RestartResponse(long restartWaiting, Instant oldestWaitingSince, int runningExecutions) {

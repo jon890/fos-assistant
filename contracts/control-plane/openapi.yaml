@@ -381,8 +381,6 @@ paths:
     $ref: './agent.yaml#/paths/~1api~1v1~1workspace~1files~1{path}'
   /api/v1/connections/oauth/complete:
     $ref: './connectors.yaml#/paths/~1api~1v1~1connections~1oauth~1complete'
-  /api/v1/connections/{connectorId}/specialist:
-    $ref: './connectors.yaml#/paths/~1api~1v1~1connections~1{connectorId}~1specialist'
   /api/v1/connections/{id}:
     $ref: './connectors.yaml#/paths/~1api~1v1~1connections~1{id}'
   /api/v1/connections/{id}/check:
