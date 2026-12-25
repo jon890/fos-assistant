@@ -86,7 +86,7 @@ import org.springframework.data.domain.PageRequest;
  * <ol>
  * <li>새 포지션을 찾아 답과 보고를 남긴다
  * <li>보고를 열지 않아 모델 없이 건너뛴다. 사용자가 보고를 열고 「이런 공고는 관심 없어」 라고 답하고 Memory 제안이 생긴다
- * <li>사용자 답이 변화 신호에 실린다. 모델이 같은 공고를 다시 내도 이미 알린 것이라 답과 보고 없이 침묵한다
+ * <li>사용자 답이 변화 신호에 실린다. 이미 알린 공고가 입력에 실리고, 모델이 고르지 않으면 답과 보고 없이 침묵한다
  * <li>사용자가 Memory 제안을 받아들인 뒤 Memory 문맥이 바뀌었다고 실린다. 새 근거가 없어 침묵한다
  * <li>커리어 출처를 읽지 못해 장애를 무소식과 구분해 남긴다
  * <li>사용자가 깨우기를 끄면 발화하지 않는다
@@ -215,7 +215,7 @@ class CareerDailyPilotTest {
 
 
     @Test
-    @DisplayName("매일 깨우기가 엿새 동안 발견, 건너뛰기, 피드백 뒤 되풀이 침묵, 정상 침묵, 출처 장애, 끄기를 차례로 지킨다")
+    @DisplayName("매일 깨우기가 엿새 동안 발견, 건너뛰기, 피드백 뒤 고르지 않은 침묵, 정상 침묵, 출처 장애, 끄기를 차례로 지킨다")
     void runsCareerDailyCycleAcrossSixDays() {
         // 살펴보기의 결과 메시지와 사용자의 답은 기본 대화에 남는다
         primaries.make(owner, agents.save(Agent.of(
@@ -279,8 +279,8 @@ class CareerDailyPilotTest {
         messages.save(ChatMessage.fromUser(room.id(), owner.id(), FEEDBACK, clock.instant()));
         Memory proposal = memories.proposeUser(owner, "커리어 선호", "백엔드 플랫폼 공고는 원하지 않는다", null);
 
-        // 3일: 사용자 답이 실리고, 모델이 같은 공고를 다시 내도 침묵한다.
-        answerWith(command -> result(positionFindings(null)));
+        // 3일: 사용자 답과 이미 알린 공고가 실리고, 모델이 새로 알릴 것을 고르지 않아 침묵한다.
+        answerWith(command -> result("{\"version\":2,\"outcome\":\"NOTHING_NEW\"}"));
         ProactiveCheck third = wake(3);
         HermesRunCommand thirdCommand = stub().received().getLast();
         assertThat(thirdCommand.input())
@@ -291,7 +291,7 @@ class CareerDailyPilotTest {
             .contains("- " + POSITION_KEY + " · ")
             .contains("그 뒤 사용자 메시지 1개");
         assertThat(thirdCommand.sessionId()).as("살펴보기마다 새 점검 자리의 session").isNotEqualTo(firstCommand.sessionId());
-        assertThat(third.report()).as("되풀이만 있으면 보고를 만들지 않는다").isNull();
+        assertThat(third.report()).as("고른 것이 없으면 보고를 만들지 않는다").isNull();
         assertThat(messagesOf(third)).as("3일은 답을 남기지 않는다").extracting(ChatMessage::role).doesNotContain(MessageRole.ASSISTANT);
 
         // 사용자가 Memory 제안을 받아들인다.
@@ -323,7 +323,7 @@ class CareerDailyPilotTest {
         assertThat(runsOfAgent()).as("끈 뒤 발화 줄").hasSize(5);
         assertThat(stub().received()).hasSize(submittedBeforeOff);
 
-        // 지표: 깨우기 5번, 모델 4번, 메시지 2번, 침묵 2번, 건너뛰기 1번, 출처 장애 1번. 되풀이 억제는 3일 단언이 본다.
+        // 지표: 깨우기 5번, 모델 4번, 메시지 2번, 침묵 2번, 건너뛰기 1번, 출처 장애 1번. 이미 알린 공고가 실리는지는 3일 단언이 본다.
         List<ProactiveCheck> all = checksOfAgent();
         assertThat(runsOfAgent()).as("wake count").hasSize(5);
         assertThat(all.stream().filter(check -> check.skippedReason() == null))
@@ -521,7 +521,7 @@ class CareerDailyPilotTest {
         return "{\"version\":2,\"outcome\":\"FINDINGS\",\"summary\":\"새 포지션을 찾았어요\",\"findings\":[{"
             + "\"area\":\"position\",\"topicKey\":\"" + POSITION_KEY + "\",\"title\":\"예시 회사 백엔드 플랫폼\","
             + "\"sourceUrl\":\"" + POSITION_URL + "\",\"checkedAt\":\"" + clock.instant() + "\","
-            + "\"freshness\":\"CURRENT\",\"whyItMatters\":\"선호한 플랫폼 역할과 맞아요\","
+            + "\"whyItMatters\":\"선호한 플랫폼 역할과 맞아요\","
             + "\"facts\":[\"공고가 열려 있다\"],\"next\":{\"type\":\"QUESTION\",\"text\":\"지원을 검토해 볼까요\"}"
             + change + "}],\"report\":{\"changed\":[\"새 포지션 하나\"],\"done\":[\"공고 원문을 확인했다\"],"
             + "\"next\":[\"지원 여부를 정한다\"]}}";

@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.handoff;
 
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import com.bifos.assistant.connector.connection.domain.type.ConnectionActionSummary;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
@@ -112,6 +113,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.ApplicationEventPublisher;
@@ -490,12 +493,13 @@ class ConnectorHandoffEndpointTest {
     }
 
 
-    @Test
-    @DisplayName("비서 제안 트리의 플러그인 호출은 루트 turn 이든 맡겨진 자식이든 로그인 넘기기를 적지 않아 카드와 알림이 없고 login_card 로 답하지 않는다. 같은 호출이 단추 살펴보기 트리면 적힌다")
-    void suggestTreeRecordsNoHandoff() throws Exception {
+    @ParameterizedTest
+    @EnumSource(value = CheckTrigger.class, names = {"TASK_SUGGEST", "MEMORY_ORGANIZE"})
+    @DisplayName("비서 제안과 하루 정리 트리의 플러그인 호출은 루트 turn 이든 맡겨진 자식이든 로그인 넘기기를 적지 않아 카드와 알림이 없고 login_card 로 답하지 않는다. 같은 호출이 단추 살펴보기 트리면 적힌다")
+    void quietTreeRecordsNoHandoff(CheckTrigger trigger) throws Exception {
         AgentExecution root = running("root-60", null);
         AgentExecution child = running("child-61", root.id());
-        ProactiveCheck check = ProactiveCheck.started(owner.id(), agent.id(), conversation.id(), CheckTrigger.TASK_SUGGEST, false, NOW);
+        ProactiveCheck check = ProactiveCheck.started(owner.id(), agent.id(), conversation.id(), trigger, false, NOW);
         check.attachRoot(root.id(), null);
         checks.save(check);
         insertAction("root-60", "call-60", true, conversation.id(), "sample-shopping", root.id());
@@ -595,6 +599,9 @@ class ConnectorHandoffEndpointTest {
         assertThat(view.saved()).as("카드가 뜨기 전의 연결").isFalse();
         assertThat(view.available()).isTrue();
         assertThat(view.oauth()).isNull();
+        assertThat(view.examples()).as("예시를 선언하지 않은 플러그인").isEmpty();
+        assertThat(view.actionSummary()).isEqualTo(ConnectionActionSummary.READ_ONLY);
+        assertThat(view.secretCopied()).isFalse();
         assertThat(view.fields()).singleElement().satisfies(field -> {
             assertThat(field.key()).isEqualTo("api_token");
             assertThat(field.secret()).isTrue();

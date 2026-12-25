@@ -126,7 +126,7 @@ abstract class EventWatchTestSupport extends ProactiveTestSupport {
         String findings = Arrays.stream(ids)
             .map(id -> "{\"area\":\"mail\",\"topicKey\":\"" + id + "\",\"title\":\"" + FINDING_TITLE + "\","
                 + "\"sourceUrl\":\"https://notes.example.test/n/" + id + "\",\"checkedAt\":\"" + now + "\","
-                + "\"freshness\":\"CURRENT\",\"whyItMatters\":\"마감이 걸렸다\",\"facts\":[\"합성 사실\"],"
+                + "\"whyItMatters\":\"마감이 걸렸다\",\"facts\":[\"합성 사실\"],"
                 + "\"next\":{\"type\":\"ACTION\",\"text\":\"답장한다\"}}")
             .collect(Collectors.joining(","));
         return "<fos-check-result>\n{\"version\":3,\"outcome\":\"FINDINGS\",\"findings\":[" + findings + "]}\n</fos-check-result>";

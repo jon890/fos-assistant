@@ -12,6 +12,7 @@ import {
   type Response,
   type Scenario,
 } from "../harness.ts";
+import { chatScenario } from "./chat.ts";
 
 type FollowUp = {
   id: string;
@@ -32,6 +33,8 @@ const DUE_AT = "2026-10-05T09:00:00Z";
 
 export const followUpScenario: Scenario = {
   name: "할 일",
+  // 대화가 연 dad 의 기본 대화에 할 일을 연결한다.
+  needs: [chatScenario],
 
   async run(context) {
     const dad = context.tokens.dad;
