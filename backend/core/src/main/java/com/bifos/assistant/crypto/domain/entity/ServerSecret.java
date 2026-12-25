@@ -1,13 +1,16 @@
 package com.bifos.assistant.crypto.domain.entity;
 
+import com.bifos.assistant.crypto.domain.ServerSecretMetaConverter;
 import com.bifos.assistant.shared.domain.AuditedEntity;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.PostLoad;
 import jakarta.persistence.PostPersist;
 import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
+import java.util.Map;
 import lombok.Getter;
 import lombok.experimental.Accessors;
 import org.springframework.data.domain.Persistable;
@@ -37,8 +40,10 @@ public class ServerSecret extends AuditedEntity implements Persistable<String> {
     @Column(name = "prefix", length = 16)
     private String prefix;
 
+    /** 비밀이 아닌 부가 값이다. 없으면 비어 있다. */
+    @Convert(converter = ServerSecretMetaConverter.class)
     @Column(name = "meta_json", columnDefinition = "TEXT")
-    private String metaJson;
+    private Map<String, Object> meta = Map.of();
 
     @Column(name = "updated_by")
     private Long updatedBy;
@@ -61,18 +66,18 @@ public class ServerSecret extends AuditedEntity implements Persistable<String> {
 
 
     /** 값을 감싼 채로 둔다 */
-    public void seal(String kekId, String sealedValue, String prefix, String metaJson, Long updatedBy) {
+    public void seal(String kekId, String sealedValue, String prefix, Map<String, Object> meta, Long updatedBy) {
         this.kekId = kekId;
         this.sealedValue = sealedValue;
         this.prefix = prefix;
-        this.metaJson = metaJson;
+        this.meta = meta == null ? Map.of() : meta;
         this.updatedBy = updatedBy;
     }
 
 
     /** 값을 비운다. 부가 값도 함께 비운다 */
     public void clear(Long updatedBy) {
-        seal(null, null, null, null, updatedBy);
+        seal(null, null, null, Map.of(), updatedBy);
     }
 
 

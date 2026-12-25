@@ -20,9 +20,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
-import tools.jackson.core.JacksonException;
-import tools.jackson.core.type.TypeReference;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 서버 비밀값을 KEK 로 바로 감싸 {@code server_secret} 에 둔다(ADR-20261120 / server-secret).
@@ -41,9 +38,6 @@ import tools.jackson.databind.json.JsonMapper;
 public class DatabaseServerSecrets implements ServerSecrets {
 
     private static final String AAD_PREFIX = "server_secret:";
-    private static final JsonMapper JSON = JsonMapper.builder().build();
-    private static final TypeReference<Map<String, Object>> META = new TypeReference<>() {
-    };
 
     private final ServerSecretRepository rows;
     private final KeyEncryptionKeys keks;
@@ -102,7 +96,7 @@ public class DatabaseServerSecrets implements ServerSecrets {
         }
         String sealed = keks.wrap(value.getBytes(StandardCharsets.UTF_8), aad(name));
         ServerSecret row = rows.findById(name).orElseGet(() -> ServerSecret.named(name));
-        row.seal(keks.activeKeyId(), sealed, SecretPrefix.of(value), metaJson(meta), updatedBy);
+        row.seal(keks.activeKeyId(), sealed, SecretPrefix.of(value), meta, updatedBy);
         rows.save(row);
         afterCommit(name, Optional.of(value));
         log.info("server secret written name={} by={}", name, updatedBy);
@@ -213,19 +207,7 @@ public class DatabaseServerSecrets implements ServerSecrets {
     }
 
 
-    private static String metaJson(Map<String, Object> meta) {
-        return meta == null || meta.isEmpty() ? null : JSON.writeValueAsString(meta);
-    }
-
-
     private static ServerSecretRecord record(ServerSecret row) {
-        Map<String, Object> meta;
-        try {
-            meta = row.metaJson() == null ? Map.of() : JSON.readValue(row.metaJson(), META);
-        } catch (JacksonException ex) {
-            log.warn("server secret meta is not JSON name={}", row.name());
-            meta = Map.of();
-        }
-        return new ServerSecretRecord(row.name(), row.set(), row.prefix(), meta, row.updatedBy(), row.updatedAt());
+        return new ServerSecretRecord(row.name(), row.set(), row.prefix(), row.meta(), row.updatedBy(), row.updatedAt());
     }
 }
