@@ -5,6 +5,7 @@ import java.util.Collections;
 import java.util.stream.IntStream;
 import com.bifos.assistant.mcp.registry.application.dto.ToolSchema;
 import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
+import com.bifos.assistant.mcp.registry.domain.ToolBody;
 import com.bifos.assistant.mcp.registry.domain.ToolField;
 import java.io.IOException;
 import java.lang.reflect.Constructor;
@@ -56,6 +57,14 @@ final class ToolArguments {
      * @throws IllegalStateException 지원하지 않는 타입이거나 표시가 그 타입에 맞지 않을 때
      */
     static ToolSchema schemaOf(@Nullable Class<?> type) {
+        ToolBody body = type == null ? null : type.getAnnotation(ToolBody.class);
+        if (body != null) {
+            RecordComponent[] components = type.getRecordComponents();
+            if (components.length != 1 || components[0].getType() != JsonNode.class) {
+                throw new IllegalStateException(type.getName() + ": ToolBody 는 JsonNode 칸 하나만 있는 record 에 쓴다");
+            }
+            return ToolSchema.builder().body(bodyOf(body.value())).build();
+        }
         return type == null ? ToolSchema.builder().type(List.of("object")).properties(Map.of()).required(List.of()).build() : object(type).build();
     }
 
@@ -63,6 +72,10 @@ final class ToolArguments {
     /** @throws McpArgumentsRejected 받지 않는 인자일 때 */
     static Object read(Class<?> type, JsonNode arguments) {
         RecordComponent[] components = type.getRecordComponents();
+        if (type.isAnnotationPresent(ToolBody.class)) {
+            accept(arguments.isObject());
+            return create(type, components, new Object[] {arguments});
+        }
         Set<String> names = Arrays.stream(components).map(ToolArguments::nameOf).collect(Collectors.toSet());
         if (!arguments.isObject() || !names.containsAll(arguments.propertyNames())) {
             throw new McpArgumentsRejected();

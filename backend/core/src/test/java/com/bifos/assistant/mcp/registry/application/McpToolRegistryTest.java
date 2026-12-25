@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.LocalDate;
+import com.bifos.assistant.mcp.registry.domain.ToolBody;
 import com.bifos.assistant.mcp.registry.domain.ToolField;
 import com.fasterxml.jackson.annotation.JsonValue;
 import org.jspecify.annotations.Nullable;
@@ -177,6 +178,18 @@ class McpToolRegistryTest {
 
 
     @Test
+    @DisplayName("인자 전체를 받는 record 는 파일의 스키마를 그대로 알리고, null 을 준 칸도 받은 그대로 갖는다")
+    void passesWholeBody() {
+        assertThat(JSON.readTree(JSON.writeValueAsString(ToolArguments.schemaOf(BodyArguments.class)))).isEqualTo(JSON.readTree("""
+            {"type": "object", "required": ["text"], "properties": {"text": {"type": "string"}}}"""));
+        JsonNode given = JSON.readTree("{\"text\": null}");
+        assertThat(ToolArguments.read(BodyArguments.class, given)).isEqualTo(new BodyArguments(given));
+        assertThatThrownBy(() -> ToolArguments.read(BodyArguments.class, JSON.readTree("[]"))).isInstanceOf(McpArgumentsRejected.class);
+        assertThatThrownBy(() -> ToolArguments.schemaOf(WrongBody.class)).isInstanceOf(IllegalStateException.class).hasMessageContaining("JsonNode 칸 하나만");
+    }
+
+
+    @Test
     @DisplayName("값 목록을 받은 그대로 넘기는 표시 없이 쓰면 시작하지 않는다")
     void refusesValuesWithoutAsGiven() {
         record Arguments(@ToolField(values = "on") String state) {
@@ -233,6 +246,14 @@ class McpToolRegistryTest {
     private record StrictArguments(@ToolField(pattern = "^[1-9]+$") String asset, UUID id,
         @ToolField(min = 1, max = 30, nulls = ToolField.Nulls.SHOWN) @Nullable Integer limit,
         @ToolField(nulls = ToolField.Nulls.REJECTED) @Nullable Long page, @ToolField(schema = "sample_note") JsonNode note) {
+    }
+
+    @ToolBody("sample_note")
+    private record BodyArguments(JsonNode body) {
+    }
+
+    @ToolBody("sample_note")
+    private record WrongBody(JsonNode body, String more) {
     }
 
     /** 하나만 받는 칸이 필수다. */
