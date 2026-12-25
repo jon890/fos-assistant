@@ -160,6 +160,21 @@ function checkAuth(page: LoginPage) {
   }
 }
 
+// 앱을 누른 뒤에 쓴다. 고른 앱의 이름표에 "선택됨" 이 붙는 사이트가 있어(정부24) 서명은 달라질 수 있다. 같은 문서의 같은 노드면 누른 그 앱이다
+function adoptApp(page: LoginPage, app: Picked) {
+  const same = page.target.screen.elements.find(
+    (el) => el.identity === app.identity && !el.disabled,
+  );
+  if (same) {
+    app.n = same.n;
+    app.signature = same.signature;
+  }
+  return !!same;
+}
+
+/** 간편인증이 어디까지 갔는가. 멈추면 로그에 남기므로 값, 이름표, 주소를 넣지 않는다. */
+type Progress = { step: string; target: string };
+
 async function refresh(page: LoginPage, rebind = false) {
   const { app, fields, submit } = page.request;
   if (page.request.purpose !== "login") {
@@ -174,6 +189,7 @@ async function refresh(page: LoginPage, rebind = false) {
       ...fields.map((f) => f.n),
       submit!.n,
     ]);
+    if (app) adoptApp(page, app);
     checkAuth(page);
   } else {
     await page.verify();
@@ -186,7 +202,7 @@ async function refresh(page: LoginPage, rebind = false) {
 }
 
 // 여는 항목과 앱을 누른 뒤 새로 그려진 요소를 서명으로 다시 고른다. 첫 입력부터는 문서와 노드까지 고정한다.
-async function prepareAuth(page: LoginPage) {
+async function prepareAuth(page: LoginPage, at: Progress) {
   const r = page.request;
   const app = r.app!;
   await page.verify();
@@ -224,24 +240,44 @@ async function prepareAuth(page: LoginPage) {
     r.entry &&
     !page.target.screen.elements.some((el) => el.signature === app.signature)
   ) {
+    at.target = "entry";
     await select(r.entry);
+    at.step = "find";
+    at.target = "app";
     await waitFor(() => Object.assign(app, resolve(app)));
   }
+  at.step = "press";
+  at.target = "app";
   await select(app);
+  const { signature } = app;
+  const targets: [string, Picked][] = [
+    ["app", app],
+    ...r.fields.map((f): [string, Picked] => [f.kind, f]),
+    ["submit", r.submit!],
+    ...(r.consent ? [["consent", r.consent] as [string, Picked]] : []),
+  ];
   await waitFor(async () => {
-    for (const p of [
-      app,
-      ...r.fields,
-      r.submit!,
-      ...(r.consent ? [r.consent] : []),
-    ]) {
+    at.step = "find";
+    for (const [target, p] of targets) {
+      at.target = target;
+      if (p === app) {
+        if (adoptApp(page, app)) continue;
+        // 노드가 새로 그려졌으면 누르기 전의 서명으로 찾는다
+        app.signature = signature;
+      }
       const el = resolve(p);
       p.identity = el.identity;
       p.n = el.n;
     }
+    at.step = "check";
+    at.target = "form";
     await refresh(page);
   });
-  if (r.consent) await keep(page, r.consent, false, true);
+  if (r.consent) {
+    at.step = "press";
+    at.target = "consent";
+    await keep(page, r.consent, false, true);
+  }
 }
 
 export async function clearDocument(
@@ -257,12 +293,35 @@ export async function clearDocument(
 }
 
 export async function fill(page: LoginPage, values: LoginBytes) {
+  const { purpose } = page.request;
+  const at: Progress = { step: "press", target: "app" };
+  try {
+    return await fillSteps(page, values, at);
+  } catch (error) {
+    if (purpose !== "login") {
+      const kind =
+        error instanceof ScreenFailure
+          ? error.code
+          : page.signal.aborted
+            ? "aborted"
+            : "error";
+      console.error(
+        `간편인증 멈춤 purpose=${purpose} step=${at.step} target=${at.target} kind=${kind}`,
+      );
+    }
+    throw error;
+  }
+}
+
+async function fillSteps(page: LoginPage, values: LoginBytes, at: Progress) {
   const r = page.request;
   const auth = r.purpose !== "login";
   let kept;
   await page.session.send("Page.bringToFront");
-  if (r.purpose === "auth") await prepareAuth(page);
+  if (r.purpose === "auth") await prepareAuth(page, at);
   else {
+    at.step = "check";
+    at.target = "form";
     await refresh(page);
     if (r.keep) {
       try {
@@ -275,9 +334,13 @@ export async function fill(page: LoginPage, values: LoginBytes) {
   }
   // 값을 넣기 전에 켠다. 켜지 못했으면 본인 정보를 넣지 않는다. 이미 켜진 칸은 누르지 않는다
   for (const term of r.agree ?? []) {
+    at.step = "press";
+    at.target = "agree";
     await refresh(page, true);
     check((await keep(page, term, false, true)).after);
   }
+  at.step = "check";
+  at.target = "form";
   await refresh(page, true);
   const { context, document } = page.target;
   const written: string[] = [];
@@ -291,6 +354,8 @@ export async function fill(page: LoginPage, values: LoginBytes) {
   let pressed = false;
   try {
     for (const field of r.fields) {
+      at.step = "fill";
+      at.target = field.kind;
       await refresh(page, true);
       let el = page.find(field);
       await page.point(el);
@@ -321,6 +386,8 @@ export async function fill(page: LoginPage, values: LoginBytes) {
         );
       }
     }
+    at.step = "press";
+    at.target = "submit";
     await refresh(page, true);
     if (kept && r.keep) {
       try {

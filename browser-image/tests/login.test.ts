@@ -1896,6 +1896,180 @@ test(
         );
       },
     );
+    // 정부24 의 인증 앱 단추처럼 글이 없어 title 과 그림의 alt 로 이름을 만든다
+    const iconForm = `<form onsubmit="event.preventDefault();window.sent=true">
+      <ul id="apps"><li><a href="javascript:void 0" class="logoBg" title=""><img alt="카카오톡" width="40" height="40"></a></li></ul>
+      <input name="name" oninput="window.received=true">
+      <button>인증 요청</button>
+    </form>`;
+    const stops = async (work: () => Promise<unknown>) => {
+      const lines: string[] = [];
+      const mocked = t.mock.method(console, "error", (line: string) =>
+        lines.push(line),
+      );
+      try {
+        await work();
+      } finally {
+        mocked.mock.restore();
+      }
+      return lines.filter((line) => line.startsWith("간편인증 멈춤"));
+    };
+    await t.test(
+      "앱을 누르면 title 이 선택됨으로 바뀌는 화면에서도 바로 바뀌든 칸을 채우는 사이에 바뀌든 요청까지 한다",
+      async () => {
+        for (const when of ["click", "input"]) {
+          const request = await authPlan(iconForm);
+          assert.equal(request.app.label, "카카오톡");
+          const frame = page.frames().at(-1)!;
+          await frame.evaluate((when) => {
+            const app = document.querySelector("#apps a")!;
+            app.addEventListener("click", () => {
+              window.chosen = (window.chosen ?? 0) + 1;
+            });
+            (when === "click"
+              ? app
+              : document.querySelector("input")!
+            ).addEventListener(when, () => app.setAttribute("title", "선택됨"));
+          }, when);
+          const lines = await stops(async () => {
+            const response = await call("auth", request);
+            assert.equal(response.submitted, true, when + response.code);
+          });
+          assert.deepEqual(lines, []);
+          assert.deepEqual(
+            await frame.evaluate(() => [
+              window.chosen,
+              window.sent,
+              document.querySelector("#apps a")!.getAttribute("title"),
+            ]),
+            [1, true, "선택됨"],
+          );
+        }
+      },
+    );
+    await t.test(
+      "앱의 이름표가 바뀌고 휴대폰 앞자리를 따로 고르는 화면에서 앱 누르기부터 인증 요청까지 한 번에 한다",
+      async () => {
+        const base = await authPlan(
+          iconForm.replace(
+            "<button>",
+            `<input name="birth"><select name="prefix" title="휴대폰번호 앞자리 선택"><option>010</option><option>011</option></select>
+             <input name="phone" maxlength="8"><button>`,
+          ),
+        );
+        const frame = page.frames().at(-1)!;
+        await frame.evaluate(() => {
+          const app = document.querySelector("#apps a")!;
+          app.addEventListener("click", () =>
+            app.setAttribute("title", "선택됨"),
+          );
+        });
+        const { elements } = (await read("auth")).frames.at(-1).screen;
+        const field = (name: string, kind: string) => ({
+          ...elements.find((e) => e.name === name),
+          kind,
+        });
+        const request = {
+          ...base,
+          fields: [
+            field("name", "name"),
+            field("birth", "birth"),
+            field("phone", "phone"),
+          ],
+          values: { name: samples[2], birth: "19000101", phone: "01000001234" },
+        };
+        // 앞자리 칸을 빠뜨린 요청은 값을 넣지 않고 멈춘다
+        assert.equal(
+          (await call("auth", structuredClone(request))).code,
+          "page_changed",
+        );
+        await untouched();
+        await frame.evaluate(() =>
+          document.querySelector("#apps a")!.setAttribute("title", ""),
+        );
+        const response = await call("auth", {
+          ...request,
+          fields: [...request.fields, field("prefix", "phone_prefix")],
+        });
+        assert.equal(response.submitted, true, response.code);
+        assert.deepEqual(
+          await frame.evaluate(() => [
+            window.sent,
+            document.querySelector("select")!.value,
+            document.querySelector<HTMLInputElement>("[name=phone]")!.value,
+            document.querySelector<HTMLInputElement>("[name=birth]")!.value,
+          ]),
+          [true, "010", "00001234", "19000101"],
+        );
+      },
+    );
+    await t.test(
+      "앱을 눌러 이름표가 바뀐 뒤 목록이 같은 이름의 새 노드로 다시 그려지면 처음 서명으로 앱을 다시 찾는다",
+      async () => {
+        const request = await authPlan(iconForm);
+        const frame = page.frames().at(-1)!;
+        await frame.evaluate(() => {
+          const list = document.querySelector("#apps")!;
+          const before = list.innerHTML;
+          const input = document.querySelector("input")!;
+          list.querySelector("a")!.addEventListener("click", (event) => {
+            (event.currentTarget as Element).setAttribute("title", "선택됨");
+            input.hidden = true;
+            setTimeout(() => {
+              list.innerHTML = before;
+              input.hidden = false;
+            }, 200);
+          });
+        });
+        assert.equal((await call("auth", request)).submitted, true);
+        assert.equal(await frame.evaluate(() => window.sent), true);
+      },
+    );
+    await t.test(
+      "누른 앱이 사라지고 다른 앱만 남으면 본인 정보를 넣지 않고, 멈춘 단계를 값과 이름표, 주소 없이 기록한다",
+      async () => {
+        const request = await authPlan(iconForm);
+        const frame = page.frames().at(-1)!;
+        await frame.evaluate(() => {
+          const app = document.querySelector("#apps a")!;
+          app.addEventListener("click", () => {
+            app.outerHTML = '<a href="javascript:void 0" title="다른 앱">.</a>';
+          });
+        });
+        const lines = await stops(async () => {
+          assert.equal((await call("auth", request)).code, "page_changed");
+        });
+        await untouched();
+        assert.deepEqual(lines, [
+          "간편인증 멈춤 purpose=auth step=find target=app kind=page_changed",
+        ]);
+      },
+    );
+    await t.test(
+      "칸이 사라지거나 요청 단추가 사라지면 각각 칸 종류와 요청 단추에서 멈췄다고 기록한다",
+      async () => {
+        for (const [selector, target] of [
+          ["input", "name"],
+          ["button", "submit"],
+        ]) {
+          const request = await authPlan(iconForm);
+          const frame = page.frames().at(-1)!;
+          await frame.evaluate((selector) => {
+            document
+              .querySelector("#apps a")!
+              .addEventListener("click", () =>
+                document.querySelector(selector)!.remove(),
+              );
+          }, selector);
+          const lines = await stops(async () => {
+            assert.equal((await call("auth", request)).code, "page_changed");
+          });
+          assert.deepEqual(lines, [
+            `간편인증 멈춤 purpose=auth step=find target=${target} kind=page_changed`,
+          ]);
+        }
+      },
+    );
     await t.test(
       "간편인증 요청 단추를 누르는 도중 창이 닫히면 갔는지 모른다고 답하고, 앱을 누르다 닫히면 그렇게 답하지 않는다",
       async () => {
