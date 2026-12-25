@@ -432,6 +432,9 @@ test("투자 가설 스킬은 오래된 맞음 기록을 쓰지 않고, 기록�
   expect(section).toContain("답을 기다리는 가설은 다시 판정하지 말라고 해도");
   expect(section).toContain("판정한 날을 보이고");
   expect(section).toContain("새로 읽는다");
+  expect(section).toContain(
+    "그 판정의 날짜와 결과도 마지막 답의 본문에 적는다",
+  );
 });
 
 test("투자 가설 스킬은 내 가설로만 제안하고, 내 것을 찾지 못하면 단정하지 않고 내 것인지 묻게 한다", () => {
