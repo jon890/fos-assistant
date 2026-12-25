@@ -12,7 +12,7 @@ import com.bifos.assistant.connector.payment.domain.PaymentKind;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderReport;
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
 import com.bifos.assistant.connector.payment.infra.PaymentFlowCodec;
-import com.bifos.assistant.orchestration.application.SubtaskScheduler;
+import com.bifos.assistant.orchestration.subtask.application.SubtaskScheduler;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;

@@ -1,6 +1,6 @@
 package com.bifos.assistant.orchestration;
 
-import static com.bifos.assistant.orchestration.domain.type.SubtaskStatus.STOPPED;
+import static com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus.STOPPED;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.chat.nextturn.application.DelegationWakeService;
@@ -21,8 +21,8 @@ import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.dto.NewFollowUp;
-import com.bifos.assistant.orchestration.application.DelegationOutput;
-import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.delegation.application.DelegationOutput;
+import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;

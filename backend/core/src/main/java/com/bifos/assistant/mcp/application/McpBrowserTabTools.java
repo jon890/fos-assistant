@@ -48,7 +48,7 @@ import com.bifos.assistant.mcp.browser.application.dto.PaymentHandoffAccess;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
 import com.bifos.assistant.mcp.browser.application.LoginScreenGuard;
 import com.bifos.assistant.mcp.browser.application.McpBrowserClicks;
-import com.bifos.assistant.orchestration.application.RunWorkLogs;
+import com.bifos.assistant.orchestration.trace.application.RunWorkLogs;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;

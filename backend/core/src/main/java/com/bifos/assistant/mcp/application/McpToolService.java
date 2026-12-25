@@ -33,11 +33,11 @@ import com.bifos.assistant.memory.application.dto.MemorySearchPage;
 import com.bifos.assistant.memory.application.QueryEmbedder;
 import com.bifos.assistant.memory.domain.MemoryKinds;
 import com.bifos.assistant.memory.domain.entity.Memory;
-import com.bifos.assistant.orchestration.application.AgentDelegationService;
-import com.bifos.assistant.orchestration.application.DelegationWaiter;
-import com.bifos.assistant.orchestration.application.dto.DelegationWait;
-import com.bifos.assistant.orchestration.application.dto.DelegationResult;
-import com.bifos.assistant.orchestration.application.dto.DelegationResult.Failure;
+import com.bifos.assistant.orchestration.delegation.application.AgentDelegationService;
+import com.bifos.assistant.orchestration.work.application.DelegationWaiter;
+import com.bifos.assistant.orchestration.work.application.dto.DelegationWait;
+import com.bifos.assistant.orchestration.delegation.application.dto.DelegationResult;
+import com.bifos.assistant.orchestration.delegation.application.dto.DelegationResult.Failure;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -47,7 +47,7 @@ import com.bifos.assistant.usage.execution.application.ExecutionProgress;
 import com.bifos.assistant.usage.execution.application.dto.ContextSourceRef;
 import com.bifos.assistant.usage.execution.application.ExecutionContextSourceWriter;
 import com.bifos.assistant.usage.execution.application.ExecutionDeliveryWriter;
-import com.bifos.assistant.orchestration.domain.DelegationFailureText;
+import com.bifos.assistant.orchestration.subtask.domain.DelegationFailureText;
 import com.bifos.assistant.usage.execution.application.ExecutionOutputs;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.DelegationKey;
@@ -486,6 +486,7 @@ public class McpToolService {
      * 할 일을 남기고 그 결과를 한 줄 글로 돌려준다. 결과마다의 글과 {@code isError} 는 이 메서드가 갖는다.
      * <p>모델이 사용자가 시켰다고 했고({@code requested}) 실행의 출처가 맞으면 바로 챙기는 {@code OPEN} 이고, 아니면 {@code PROPOSED}
      * 제안이다(스펙 service-concepts REQ11). 출처 판정은 {@link McpFollowUpTools#userDirected} 가 갖는다.
+     * 시킨 할 일이 제안으로 남을 때는 대화의 제안 상한과 거절한 제목의 쉬는 기간을 보지 않는다.
      * <p>주인과 대화는 origin 실행에서 정한다. 인자로 받지 않는다(ADR-032). 값이 틀린 인자는 모델이 고쳐 다시 부를 수 있게
      * {@code isError} 와 무엇이 틀렸는지 한 줄로 답한다.
      * @param dueAt 모델이 준 기한 글. 없으면 null
@@ -527,7 +528,7 @@ public class McpToolService {
                 ToolFailureText.askUser("이 대화에 받아들이기를 기다리는 제안이 많다. 사용자가 정한 뒤에 제안한다."));
             case TOO_MANY_IN_RUN -> failure(ToolFailureText.askUser(direct
                 ? "이번 답에서 이미 할 일을 많이 적었다. 더 적지 않았다. 남은 것은 사용자에게 알린다."
-                : "이 대화에 받아들이기를 기다리는 제안이 많다. 사용자가 정한 뒤에 제안한다."));
+                : "이번 답에서 이미 제안을 많이 냈다. 이 할 일은 더 적지 않았다. 남은 것은 사용자에게 알린다."));
         };
     }
 

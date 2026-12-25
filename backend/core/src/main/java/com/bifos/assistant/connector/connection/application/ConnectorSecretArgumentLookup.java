@@ -3,7 +3,7 @@ package com.bifos.assistant.connector.connection.application;
 import com.bifos.assistant.connector.connection.domain.ConnectorToolPolicies;
 import com.bifos.assistant.connector.connection.domain.HermesToolName;
 import com.bifos.assistant.connector.connection.domain.ToolPolicy;
-import com.bifos.assistant.orchestration.application.port.PluginSecretArguments;
+import com.bifos.assistant.orchestration.trace.application.port.PluginSecretArguments;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;

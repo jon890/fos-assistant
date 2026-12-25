@@ -2,13 +2,13 @@ package com.bifos.assistant.orchestration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.bifos.assistant.orchestration.application.WorkViews;
-import com.bifos.assistant.orchestration.application.dto.ReportOutcome;
-import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
-import com.bifos.assistant.orchestration.domain.SubtaskReport;
-import com.bifos.assistant.orchestration.domain.SubtaskReport.Field;
-import com.bifos.assistant.orchestration.domain.SubtaskReport.Link;
-import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.subtask.application.WorkViews;
+import com.bifos.assistant.orchestration.subtask.application.dto.ReportOutcome;
+import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.subtask.domain.SubtaskReport;
+import com.bifos.assistant.orchestration.subtask.domain.SubtaskReport.Field;
+import com.bifos.assistant.orchestration.subtask.domain.SubtaskReport.Link;
+import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.time.Instant;

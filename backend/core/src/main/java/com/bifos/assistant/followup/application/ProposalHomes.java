@@ -3,6 +3,7 @@ package com.bifos.assistant.followup.application;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.room.application.RoomConversations;
 import com.bifos.assistant.followup.application.dto.ProposalHome;
+import com.bifos.assistant.followup.domain.FollowUp;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
 import com.bifos.assistant.followup.infra.FollowUpRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -63,14 +64,43 @@ public class ProposalHomes {
     }
 
 
-    /** 받아들이기를 기다리는 제안 수. 보통 대화는 그 대화의 모든 열린 제안, 살펴보기 제안은 같은 에이전트의 최근 7일 제안을 센다. */
+    /**
+     * 같은 제목의 열린 줄이 새 제안을 막는가. 만료돼 화면에서 빠진 제안은 막지 않게 열린 줄에서 뺀다. 트랜잭션 안에서 부른다.
+     *
+     * <p>줄이 있을 때만 잠가 다시 읽는다. 그 사이 화면에서 받아들인 줄을 옛 값으로 덮지 않고(rule-68), 없는 제목의 빈 자리를 잠그지 않는다.
+     */
+    public boolean titleTaken(Long userId, String titleKey, Instant now) {
+        if (!followUps.existsByUserIdAndTitleKeyAndOpenMarker(userId, titleKey, FollowUp.OPEN_MARKER)) {
+            return false;
+        }
+        FollowUp sameTitle = followUps.findForUpdateByUserIdAndTitleKeyAndOpenMarker(userId, titleKey, FollowUp.OPEN_MARKER).orElse(null);
+        if (sameTitle == null) {
+            return false;
+        }
+        if (!sameTitle.expiredAt(now)) {
+            return true;
+        }
+        sameTitle.releaseExpired(now);
+        followUps.saveAndFlush(sameTitle);
+        return false;
+    }
+
+
+    /** 보통 대화의 제안이면 그 대화가 요청자의 것이고 지워지지 않았는지 본다. 살펴보기 제안은 {@link #of} 가 찾은 기본 대화에 둔다. */
+    public void requireOwn(CurrentUser owner, ProposalHome home) {
+        if (!home.fromCheck()) {
+            conversations.requireOwn(owner, home.conversationId());
+        }
+    }
+
+
+    /** 받아들이기를 기다리는 제안 수. 보통 대화는 그 대화의 실행이 낸 열린 제안만, 살펴보기 제안은 같은 에이전트의 최근 7일 제안을 센다. 만료된 제안은 세지 않는다. */
     public long openCount(CurrentUser owner, ProposalHome home, Instant now) {
         if (home.fromCheck()) {
             return followUps.countOfCheckAgent(
                 owner.id(), home.checkAgentId(), FollowUpStatus.PROPOSED, now.minus(CHECK_PROPOSAL_WINDOW), now);
         }
-        conversations.requireOwn(owner, home.conversationId());
-        return followUps.countUnexpired(home.conversationId(), FollowUpStatus.PROPOSED, now);
+        return followUps.countProposedInConversation(home.conversationId(), FollowUpStatus.PROPOSED, now);
     }
 
 }
