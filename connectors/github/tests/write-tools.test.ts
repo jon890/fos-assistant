@@ -1,5 +1,5 @@
 /**
- * 댓글과 라벨 쓰기를 본다(design.md 의 검증 전략 REQ5). 쓴 뒤 다시 읽어 확인하고, 없는 라벨이면 쓰기 요청이 하나도 가지 않는다.
+ * 이슈 고치기와 댓글, 라벨 쓰기를 본다(design.md 의 검증 전략 REQ5, REQ10). 쓴 뒤 다시 읽어 확인하고, 없는 라벨이면 쓰기 요청이 하나도 가지 않는다.
  */
 import { describe, expect, test } from "bun:test";
 import {
@@ -294,4 +294,177 @@ describe("라벨 바꾸기", () => {
       });
     },
   );
+});
+
+/** 고치기가 이슈를 실제로 바꾸는 대역이다. */
+function editable(fake: FakeGithub, extra: object = {}, status = 200) {
+  let current: object = issue(5, "이슈", extra);
+  fake.handle("GET", ISSUE, () => json(current));
+  fake.handle("PATCH", ISSUE, (request) => {
+    current = { ...current, ...JSON.parse(request.body) };
+    return json(current, status);
+  });
+}
+
+describe("이슈 고치고 닫기", () => {
+  test("닫기는 상태와 까닭만 보내고 다시 읽은 상태를 답한다", async () => {
+    await run(tokenServer, editable, async (client, fake) => {
+      const { body } = await tool(client, "update_github_issue", {
+        repo: REPO,
+        number: 5,
+        state: "closed",
+        state_reason: "completed",
+      });
+      expect(body).toMatchObject({
+        number: 5,
+        state: "closed",
+        verified: true,
+      });
+      expect(JSON.parse(fake.seen("PATCH", ISSUE)[0]!.body)).toEqual({
+        state: "closed",
+        state_reason: "completed",
+      });
+    });
+  });
+
+  test("제목과 본문만 주면 그 칸만 바꾸고 상태는 보내지 않는다", async () => {
+    await run(tokenServer, editable, async (client, fake) => {
+      const { body } = await tool(client, "update_github_issue", {
+        repo: REPO,
+        number: 5,
+        title: "새 제목",
+        body: "새 본문",
+      });
+      expect(body).toMatchObject({
+        title: "새 제목",
+        state: "open",
+        verified: true,
+      });
+      expect(JSON.parse(fake.seen("PATCH", ISSUE)[0]!.body)).toEqual({
+        title: "새 제목",
+        body: "새 본문",
+      });
+    });
+  });
+
+  test("답을 받지 못했어도 다시 읽어 닫혀 있으면 성공이고 다시 보내지 않는다", async () => {
+    await run(
+      tokenServer,
+      (fake) => editable(fake, {}, 502),
+      async (client, fake) => {
+        const { body } = await tool(client, "update_github_issue", {
+          repo: REPO,
+          number: 5,
+          state: "closed",
+        });
+        expect(body).toMatchObject({ state: "closed", verified: true });
+        expect(fake.writes()).toHaveLength(1);
+      },
+    );
+  });
+
+  test("답을 받지 못했고 바뀌지 않았으면 GITHUB_WRITE_UNKNOWN 이다", async () => {
+    await run(
+      tokenServer,
+      (fake) => {
+        fake.on("GET", ISSUE, issue(5, "이슈"));
+        fake.on("PATCH", ISSUE, {}, 502);
+      },
+      async (client, fake) => {
+        await expectFailure(
+          client,
+          "GITHUB_WRITE_UNKNOWN",
+          "update_github_issue",
+          { repo: REPO, number: 5, state: "closed" },
+        );
+        expect(fake.writes()).toHaveLength(1);
+      },
+    );
+  });
+
+  test.each([
+    ["PR 번호", { pull_request: {} }, { state: "closed" }],
+    ["잘려 읽히는 본문", { body: "가".repeat(20_001) }, { body: "짧은 본문" }],
+    ["바꿀 칸이 없는 인자", {}, {}],
+    ["모르는 상태", {}, { state: "deleted" }],
+    ["열면서 준 닫는 까닭", {}, { state: "open", state_reason: "completed" }],
+  ])(
+    "%s 는 아무것도 바꾸지 않고 GITHUB_INVALID_INPUT 이다",
+    async (_name, extra, args) => {
+      await run(
+        tokenServer,
+        (fake) => editable(fake, extra),
+        async (client, fake) => {
+          await expectFailure(
+            client,
+            "GITHUB_INVALID_INPUT",
+            "update_github_issue",
+            { repo: REPO, number: 5, ...args },
+          );
+          expect(fake.writes()).toHaveLength(0);
+        },
+      );
+    },
+  );
+});
+
+describe("라벨 만들기", () => {
+  const LABELS = `/repos/${REPO}/labels`;
+
+  test("없는 이름이면 색과 설명을 넣어 만든다", async () => {
+    await run(
+      tokenServer,
+      (fake) => {
+        fake.on("GET", LABELS, [{ name: "bug" }]);
+        fake.on("POST", LABELS, { name: "급함" }, 201);
+      },
+      async (client, fake) => {
+        const { body } = await tool(client, "create_github_label", {
+          repo: REPO,
+          name: "급함",
+          color: "#FF0000",
+          description: "먼저 볼 것",
+        });
+        expect(body).toEqual({ created: true, name: "급함" });
+        expect(JSON.parse(fake.seen("POST", LABELS)[0]!.body)).toEqual({
+          name: "급함",
+          color: "FF0000",
+          description: "먼저 볼 것",
+        });
+      },
+    );
+  });
+
+  test("대소문자만 다른 라벨이 있으면 만들지 않고 그 이름을 답한다", async () => {
+    await run(
+      tokenServer,
+      (fake) => fake.on("GET", LABELS, [{ name: "bug" }]),
+      async (client, fake) => {
+        const { body } = await tool(client, "create_github_label", {
+          repo: REPO,
+          name: "Bug",
+        });
+        expect(body).toEqual({ created: false, name: "bug" });
+        expect(fake.writes()).toHaveLength(0);
+      },
+    );
+  });
+
+  test("답을 받지 못했고 라벨도 없으면 GITHUB_WRITE_UNKNOWN 이다", async () => {
+    await run(
+      tokenServer,
+      (fake) => {
+        fake.on("GET", LABELS, []);
+        fake.on("POST", LABELS, {}, 502);
+      },
+      async (client) => {
+        await expectFailure(
+          client,
+          "GITHUB_WRITE_UNKNOWN",
+          "create_github_label",
+          { repo: REPO, name: "급함" },
+        );
+      },
+    );
+  });
 });

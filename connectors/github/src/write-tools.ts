@@ -1,6 +1,10 @@
 import { z } from "zod";
 import {
   CLOCK_SKEW_MS,
+  ISSUE_BODY_MAX_CHARS,
+  LABEL_COLOR,
+  LABEL_DESCRIPTION_MAX_CHARS,
+  LABEL_NAME_MAX_CHARS,
   PAGE_SIZE,
   TITLE_MAX_CHARS,
   TITLE_QUERY_MAX_CHARS,
@@ -9,6 +13,7 @@ import {
 import { GithubError, type GithubErrorCode } from "./errors.ts";
 import type { GithubCall, GithubData } from "./github-client.ts";
 import {
+  codePoints,
   labelsArg,
   link,
   normalizeTitle,
@@ -118,6 +123,15 @@ async function findSameTitle(
   );
 }
 
+const ISSUE_STATES = new Set(["open", "closed"]);
+const CLOSE_REASONS = new Set(["completed", "not_planned"]);
+
+/** GitHub 은 본문의 줄 끝을 바꾸고 빈 본문을 null 로 줄 수 있다. */
+const sameBody = (actual: string | null | undefined, sent: string) => {
+  const plain = (text: string) => text.replaceAll("\r\n", "\n").trim();
+  return plain(actual ?? "") === plain(sent);
+};
+
 const issueResult = (issue: GithubData) => ({
   number: issue?.number,
   title: short(issue?.title),
@@ -198,6 +212,138 @@ export function registerWriteTools(register: RegisterTool) {
           ? {}
           : { labels_dropped: true }),
       };
+    },
+  );
+
+  register(
+    "update_github_issue",
+    {
+      repo: z.string().default(""),
+      number: z.number().int().default(0),
+      title: z.string().optional(),
+      body: z.string().optional(),
+      state: z.string().optional(),
+      state_reason: z.string().optional(),
+    },
+    async ({ repo, number, title, body, state, state_reason }, call) => {
+      const target = repoArg(repo);
+      const issueNumber = numberArg(number);
+      const changes = {
+        ...(title === undefined
+          ? {}
+          : { title: textArg(title, TITLE_MAX_CHARS) }),
+        ...(body === undefined
+          ? {}
+          : { body: textArg(body, WRITE_BODY_MAX_CHARS, false) }),
+        ...(state === undefined ? {} : { state }),
+      };
+      if (
+        !Object.keys(changes).length ||
+        (state !== undefined && !ISSUE_STATES.has(state)) ||
+        (state_reason !== undefined &&
+          (state !== "closed" || !CLOSE_REASONS.has(state_reason)))
+      )
+        throw new GithubError("GITHUB_INVALID_INPUT");
+      const before = await readIssue(call, target, issueNumber);
+      // GitHub 은 PR 번호도 이 경로로 닫고 고친다. 이 도구는 이슈만 바꾼다.
+      // 읽기 도구가 자르는 긴 본문은 모델이 끝까지 읽지 못했으므로 통째로 바꾸면 뒷부분이 사라진다.
+      if (
+        isPullRequest(before) ||
+        (body !== undefined &&
+          codePoints(before.body ?? "") > ISSUE_BODY_MAX_CHARS)
+      )
+        throw new GithubError("GITHUB_INVALID_INPUT");
+      const applied = (issue: GithubData) =>
+        (title === undefined || issue.title === title.trim()) &&
+        (body === undefined || sameBody(issue.body, body)) &&
+        (state === undefined || issue.state === state);
+      const view = (issue: GithubData, verified: boolean) => ({
+        ...issueResult(issue),
+        state: short(issue.state, 20),
+        verified,
+      });
+      let posted: GithubData | undefined;
+      try {
+        posted = (
+          await call.api("PATCH", `/repos/${target}/issues/${issueNumber}`, {
+            repo: target,
+            body: { ...changes, ...(state_reason ? { state_reason } : {}) },
+          })
+        ).data;
+      } catch (error) {
+        if (!(error instanceof GithubError) || !error.outcomeUnknown)
+          throw error;
+        // 답을 받지 못했다. 다시 보내지 않고 이슈를 읽어 바뀌었는지 본다.
+        const read = await readIssue(call, target, issueNumber).catch(
+          () => undefined,
+        );
+        if (!read || !applied(read))
+          throw new GithubError("GITHUB_WRITE_UNKNOWN", {
+            stage: "update",
+            ...error.diagnostic,
+          });
+        return view(read, true);
+      }
+      const read = await readIssue(call, target, issueNumber).catch(
+        () => undefined,
+      );
+      return read ? view(read, applied(read)) : view(posted ?? before, false);
+    },
+  );
+
+  register(
+    "create_github_label",
+    {
+      repo: z.string().default(""),
+      name: z.string().default(""),
+      color: z.string().optional(),
+      description: z.string().default(""),
+    },
+    async ({ repo, name, color, description }, call) => {
+      const target = repoArg(repo);
+      const label = textArg(name, LABEL_NAME_MAX_CHARS).trim();
+      const about = textArg(description, LABEL_DESCRIPTION_MAX_CHARS, false);
+      const tint = color?.trim().replace(/^#/, "");
+      if (tint !== undefined && !LABEL_COLOR.test(tint))
+        throw new GithubError("GITHUB_INVALID_INPUT");
+      const find = async () => {
+        try {
+          return (await resolveLabels(call, target, [label]))[0];
+        } catch (error) {
+          if (
+            error instanceof GithubError &&
+            error.code === "GITHUB_UNKNOWN_LABEL"
+          )
+            return undefined;
+          throw error;
+        }
+      };
+      const existing = await find();
+      if (existing) return { created: false, name: existing };
+      try {
+        const made = (
+          await call.api("POST", `/repos/${target}/labels`, {
+            repo: target,
+            body: {
+              name: label,
+              ...(tint ? { color: tint } : {}),
+              ...(about.trim() ? { description: about } : {}),
+            },
+          })
+        ).data;
+        return { created: true, name: short(made?.name ?? label) };
+      } catch (error) {
+        if (!(error instanceof GithubError) || !error.outcomeUnknown)
+          throw error;
+        // 답을 받지 못했다. 만들기 전에 없던 라벨이 있으면 이번에 만든 것이다.
+        const made = await find().catch(() => undefined);
+        if (!made)
+          throw new GithubError("GITHUB_WRITE_UNKNOWN", {
+            stage: "label",
+            ...error.diagnostic,
+          });
+        return { created: true, name: made };
+      }
     },
   );
 
