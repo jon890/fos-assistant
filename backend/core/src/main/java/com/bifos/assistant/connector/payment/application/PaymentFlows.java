@@ -268,6 +268,16 @@ public class PaymentFlows implements PaymentFlowHooks {
     }
 
 
+    /**
+     * 이미 닫힌 그 카드들이 넘긴 결제다. 다시 열기를 기다리는 결제는 같은 주문서를 다시 넘겨야 하고, 보내지 않은 결제는 두 번 결제될 일이 없어 뺀다.
+     */
+    List<PaymentFlow> earlierPayments(List<ConnectorAction> cards) {
+        return cards.stream().filter(card -> card.paymentRootId() != null && card.handoff() != null && card.handoff().closedAt() != null)
+            .map(ConnectorAction::paymentRootId).distinct().map(this::peek).flatMap(Optional::stream).map(PaymentRoot::flow)
+            .filter(flow -> flow.phase() != PaymentPhase.REOPENING && flow.phase() != PaymentPhase.NOT_SENT).toList();
+    }
+
+
     private static boolean closedByUser(PaymentPhase phase) {
         return phase == PaymentPhase.TODO_DONE || phase == PaymentPhase.STOPPED;
     }

@@ -71,6 +71,7 @@ public class McpBrowserActPlan {
     /** {@link #withDialogs} 가 결과에 넣는 칸이다. */
     /** 결제를 이미 보내고 주문 내역으로 결과를 확인하는 중이라는 상태다. */
     public static final String CHECKING_ORDERS = "checking_orders";
+    private static final String NO_CARD = "handoff_card_unavailable";
     /** 화면을 다시 읽고 이어서 조작하라고 답하는 거절의 상태다. */
     private static final Set<String> REREAD = Set.of("page_changed", "purchase_page_changed", "unknown_element", TAKEN_OVER,
         BrowserToolAccess.HUMAN_HELD, BrowserToolAccess.NOT_YOUR_TURN, BrowserToolAccess.GIVEN_BACK);
@@ -701,17 +702,19 @@ public class McpBrowserActPlan {
      */
     Map<String, Object> handOff(BrowserTabRequests requests, McpCaller caller, String tabId, Object done, boolean payment,
         PaymentHandoffs.Order sheet, Map<String, Object> met) {
-        if (payment && payments != null) {
-            // 거절할 구매면 카드를 띄우지 않는다. 같은 실행과 화면의 카드는 하나라, 띄웠다 닫으면 다른 주문이라고 밝혀 다시 넘겨도 열리지 않는다
-            Optional<String> refusal = payments.getObject().refusal(caller.user().id(), caller.originExecution().id(), sheet);
+        if (payments != null) {
+            // 거절할 구매면 카드를 띄우지 않는다. 띄웠다 닫으면 사용자에게 누를 수 없는 카드의 알림이 간다
+            Long execution = caller.originExecution().id();
+            Optional<String> refusal = payment ? payments.getObject().refusal(caller.user().id(), execution, tabId, sheet)
+                : payments.getObject().undeclaredRefusal(caller.user().id(), execution, tabId);
             if (refusal.isPresent()) {
                 return paymentRefused(refusal.get(), met);
             }
         }
         boolean requested = requests.handOff(caller.user(), caller.originExecution().id(), tabId);
-        String message = resources.text(requested ? BrowserToolText.ACT_HANDED_OFF_MESSAGE : BrowserToolText.ACT_HANDED_OFF_NO_CARD_MESSAGE);
+        String message = resources.text(BrowserToolText.ACT_HANDED_OFF_MESSAGE);
         if (payment && payments != null) {
-            // 그 사이에 사람이 마쳤거나 그만뒀으면 카드를 닫고 까닭을 준다. 카드를 새로 띄우지 못했을 때도 넘겼다고 답하지 않는다
+            // 그 사이에 사람이 마쳤거나 그만뒀으면 카드를 닫고 까닭을 준다
             PaymentHandoffs.HumanStep handed = payments.getObject().humanStep(caller.user().id(), caller.originExecution().id(), tabId, sheet);
             if (handed.refusal() != null) {
                 return paymentRefused(handed.refusal(), met);
@@ -720,7 +723,17 @@ public class McpBrowserActPlan {
                 message += " " + handed.differences();
             }
         }
-        return handedOff(done, message, met);
+        return requested ? handedOff(done, message, met) : noCard(done, met);
+    }
+
+
+    /** 사람이 누를 카드가 없다. 넘겼다고 답하면 비서가 없는 카드를 누르라고 안내한다. */
+    private Map<String, Object> noCard(Object done, Map<String, Object> met) {
+        Map<String, Object> body = new LinkedHashMap<>(dialogFields(met));
+        body.put("status", NO_CARD);
+        body.put("message", resources.text(BrowserToolText.ACT_NO_CARD_MESSAGE));
+        body.put("done", done);
+        return McpToolService.jsonFailure(body, ToolFailureText.alternative(NO_CARD, resources.text(BrowserToolText.ACT_NO_CARD_NEXT)));
     }
 
 

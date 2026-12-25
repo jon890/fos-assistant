@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.payment.application;
 
+import com.bifos.assistant.connector.action.application.BrowserHandoffCards;
 import com.bifos.assistant.connector.action.application.HandoffOpenings;
 import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
@@ -55,6 +56,11 @@ public class PaymentHandoffService implements PaymentHandoffs {
     /** 자리에는 내역에서 확인한 결제들을 넣는다. 그 전부터 돌던 일이 같은 주문서를 다시 넘기는 것을 막고, 다른 상품이면 밝혀 넘기게 한다. */
     static final String CONFIRMED_PAYMENT = "이 구매 일에서 이미 결제가 확인된 주문이 있다: %s. 넘기려는 것이 같은 주문이면 다시 넘기지 말고 끝낸다. "
         + "사용자가 함께 부탁한 다른 상품의 주문이면 order 에 화면의 상품과 금액을 적고 order.differentOrder 를 true 로 주어 다시 넘긴다.";
+    /** 자리에는 이 실행이 같은 탭에서 앞서 넘긴 결제들을 넣는다. 결과를 기다리는 중이라 같은 주문서를 또 넘기면 두 번 결제할 수 있다. */
+    static final String EARLIER_PAYMENT = "이 화면에서 앞서 넘긴 결제가 있다: %s. 넘기려는 것이 같은 주문이면 다시 넘기지 말고 그 결제의 결과를 기다리거나 주문 내역에서 확인한다. "
+        + "사용자가 함께 부탁한 다른 상품의 주문이면 order 에 화면의 상품과 금액을 적고 order.differentOrder 를 true 로 주어 다시 넘긴다.";
+    static final String UNDECLARED_AFTER_PAYMENT = "이 화면에서 앞서 넘긴 결제가 있어 카드를 띄우지 않았다: %s. 다른 상품의 결제 단추면 handoff_reason 을 payment 로 하고 order 에 화면의 상품과 금액, "
+        + "order.differentOrder 는 true 를 주어 다시 넘긴다. 결제 단추가 없는 화면이면 browser_handoff 로 넘긴다.";
     /** 닫은 결제가 있는 일에서 다른 주문을 넘긴 카드의 끝 문장이다. */
     private static final String CLOSED_NOTE_END = " 같은 주문이 아닌지 확인해 주세요.";
     /** 카드의 글 칸에 이름을 적을 닫은 결제 수의 상한이다. 웹이 이 칸을 200자에서 잘라, 나머지는 건수로 적고 상품 이름도 자른다. */
@@ -70,6 +76,7 @@ public class PaymentHandoffService implements PaymentHandoffs {
     private final HandoffOpenings openings;
     private final ConnectorHandoffs handoffs;
     private final PaymentFlows flows;
+    private final BrowserHandoffCards cards;
     private final PlatformTransactionManager transactionManager;
     private final Clock clock;
 
@@ -84,7 +91,7 @@ public class PaymentHandoffService implements PaymentHandoffs {
             if (origin == null || origin.conversationId() == null || !Objects.equals(origin.userId(), userId)) {
                 return new Opened(false, NO_CONVERSATION);
             }
-            Optional<String> refusal = stage == Stage.ORDER_SHEET ? sheetRefusal(origin, order) : Optional.empty();
+            Optional<String> refusal = stage == Stage.ORDER_SHEET ? sheetRefusal(origin, order, List.of()) : Optional.empty();
             if (refusal.isPresent()) {
                 return new Opened(false, refusal.get());
             }
@@ -107,7 +114,7 @@ public class PaymentHandoffService implements PaymentHandoffs {
                 bodies.noteHandoff(handed, REOPENED_NOTE);
             }
             // 새로 띄운 까닭은 넘기기 응답의 reopened 로도 알리므로, 두 번 결제를 막는 이 글이 칸을 쓴다(PaymentFlows.reopenedPayments)
-            noteClosed(handed, origin);
+            noteClosed(handed, origin, List.of());
             return new Opened(true, differences.map(text -> HANDED + " " + text).orElse(HANDED));
         });
     }
@@ -115,19 +122,19 @@ public class PaymentHandoffService implements PaymentHandoffs {
 
     @Override
     public HumanStep humanStep(Long userId, Long originExecutionId, String tab, Order order) {
-        // 화면 조작의 사람 몫 넘기기가 만든 줄이다. 같은 실행과 탭의 넘기기는 하나라 그 키로 찾는다
-        String dedupeKey = Sha256.hex("fos-browser-handoff:" + userId + ":" + originExecutionId + ":" + tab);
         return new TransactionTemplate(transactionManager).execute(status -> {
             users.findByIdForUpdate(userId).orElseThrow();
-            ConnectorAction row = actions.findByDedupeKey(dedupeKey).filter(found -> found.handoff() != null && found.handoff().closedAt() == null).orElse(null);
+            // 화면 조작의 사람 몫 넘기기가 만든 줄이다. 같은 실행과 탭의 열린 넘기기는 하나다
+            List<ConnectorAction> handedOnTab = cards.all(userId, originExecutionId, tab);
+            ConnectorAction row = BrowserHandoffCards.open(handedOnTab).orElse(null);
             if (row != null && (row.handoff().need() != HandoffNeed.HUMAN_STEP || row.paymentRootId() != null)) {
                 return HumanStep.HANDED;
             }
             AgentExecution origin = executions.findById(originExecutionId)
                 .filter(found -> found.conversationId() != null && Objects.equals(found.userId(), userId)).orElse(null);
-            Optional<String> refusal = origin == null ? Optional.empty() : sheetRefusal(origin, order);
+            List<PaymentFlow> earlier = flows.earlierPayments(handedOnTab);
+            Optional<String> refusal = origin == null ? Optional.empty() : sheetRefusal(origin, order, earlier);
             if (row == null) {
-                // 앞서 거절해 닫은 카드는 다시 열지 않는다. 같은 탭에서 또 멈춰도 까닭을 준다
                 return new HumanStep(refusal.orElse(null), null);
             }
             if (refusal.isPresent()) {
@@ -136,7 +143,7 @@ public class PaymentHandoffService implements PaymentHandoffs {
             }
             Optional<String> differences = flows.orderSheetHanded(row, sheetOf(order), clock.instant());
             if (origin != null) {
-                noteClosed(actions.findById(row.id()).orElseThrow(), origin);
+                noteClosed(actions.findById(row.id()).orElseThrow(), origin, earlier);
             }
             return new HumanStep(null, differences.orElse(null));
         });
@@ -144,11 +151,21 @@ public class PaymentHandoffService implements PaymentHandoffs {
 
 
     @Override
-    public Optional<String> refusal(Long userId, Long originExecutionId, Order order) {
+    public Optional<String> refusal(Long userId, Long originExecutionId, String tab, Order order) {
         return new TransactionTemplate(transactionManager).execute(status -> {
             users.findByIdForUpdate(userId).orElseThrow();
             return executions.findById(originExecutionId).filter(found -> found.conversationId() != null && Objects.equals(found.userId(), userId))
-                .flatMap(origin -> sheetRefusal(origin, order));
+                .flatMap(origin -> sheetRefusal(origin, order, flows.earlierPayments(cards.all(userId, originExecutionId, tab))));
+        });
+    }
+
+
+    @Override
+    public Optional<String> undeclaredRefusal(Long userId, Long originExecutionId, String tab) {
+        return new TransactionTemplate(transactionManager).execute(status -> {
+            users.findByIdForUpdate(userId).orElseThrow();
+            List<PaymentFlow> earlier = flows.earlierPayments(cards.all(userId, originExecutionId, tab));
+            return earlier.isEmpty() ? Optional.empty() : Optional.of(UNDECLARED_AFTER_PAYMENT.formatted(closedTexts(earlier.stream())));
         });
     }
 
@@ -158,8 +175,12 @@ public class PaymentHandoffService implements PaymentHandoffs {
     }
 
 
-    /** 사람이 이미 그만뒀거나 마친 구매면 주문서를 넘기지 않는 까닭이다. 사용자 줄을 잠근 트랜잭션 안에서 부른다. */
-    private Optional<String> sheetRefusal(AgentExecution origin, Order order) {
+    /**
+     * 사람이 이미 그만뒀거나 마친 구매면 주문서를 넘기지 않는 까닭이다. 사용자 줄을 잠근 트랜잭션 안에서 부른다.
+     *
+     * @param earlier 같은 실행이 같은 탭에서 앞서 넘긴 결제
+     */
+    private Optional<String> sheetRefusal(AgentExecution origin, Order order, List<PaymentFlow> earlier) {
         boolean differentOrder = order != null && order.differentOrder();
         if (flows.stoppedPurchase(origin)) {
             return Optional.of(STOPPED_PURCHASE);
@@ -170,10 +191,18 @@ public class PaymentHandoffService implements PaymentHandoffs {
             List<PaymentFlow> confirmed = flows.confirmedPayments(origin);
             if (!closed.isEmpty() || !confirmed.isEmpty()) {
                 return Optional.of((closed.isEmpty() ? CONFIRMED_PAYMENT : CLOSED_PAYMENT)
-                    .formatted(Stream.concat(closed.stream(), confirmed.stream()).map(PaymentHandoffService::closedText).collect(Collectors.joining(", "))));
+                    .formatted(closedTexts(Stream.of(closed, confirmed, earlier).flatMap(List::stream).distinct())));
             }
         }
-        return flows.answeredReopening(origin, differentOrder) ? Optional.of(ANSWERED_REOPENING) : Optional.empty();
+        if (flows.answeredReopening(origin, differentOrder)) {
+            return Optional.of(ANSWERED_REOPENING);
+        }
+        return differentOrder || earlier.isEmpty() ? Optional.empty() : Optional.of(EARLIER_PAYMENT.formatted(closedTexts(earlier.stream())));
+    }
+
+
+    private static String closedTexts(Stream<PaymentFlow> payments) {
+        return payments.map(PaymentHandoffService::closedText).collect(Collectors.joining(", "));
     }
 
 
@@ -181,25 +210,30 @@ public class PaymentHandoffService implements PaymentHandoffs {
         String facts = Stream.of(flow.siteName(), flow.amountKrw().map(amount -> amount + "원"), Optional.of(switch (flow.phase()) {
             case TODO_DONE -> "사용자가 마쳤다고 함";
             case STOPPED -> "사용자가 그만둠";
-            default -> "내역에서 결제를 확인함";
+            case DONE, PAYMENT_CONFIRMED -> "내역에서 결제를 확인함";
+            case DEFERRED -> "사용자가 나중에 하기로 함";
+            case UNKNOWN -> "결제 결과를 확인하지 못함";
+            default -> "결제 결과를 확인하는 중";
         }))
             .flatMap(Optional::stream).collect(Collectors.joining(", "));
         return flow.productName().map(name -> "「" + name + "」").orElse("상품 이름을 읽지 못한 결제") + "(" + facts + ")";
     }
 
 
-    /** 같은 일에서 사용자가 닫았거나 내역에서 확인한 결제를 새 카드에 함께 보인다. 비서가 다른 주문이라고 잘못 밝혀도 사용자가 두 번 결제하는 것을 알아챌 수 있다. */
-    private void noteClosed(ConnectorAction row, AgentExecution origin) {
-        List<PaymentFlow> closed = Stream.concat(flows.closedPayments(origin).stream(), flows.confirmedPayments(origin).stream()).toList();
+    /** 같은 일에서 사용자가 닫았거나 내역에서 확인한 결제와 같은 화면에서 앞서 넘긴 결제를 새 카드에 함께 보인다. 비서가 다른 주문이라고 잘못 밝혀도 사용자가 두 번 결제하는 것을 알아챌 수 있다. */
+    private void noteClosed(ConnectorAction row, AgentExecution origin, List<PaymentFlow> earlier) {
+        List<PaymentFlow> closed = Stream.of(flows.closedPayments(origin), flows.confirmedPayments(origin), earlier).flatMap(List::stream).distinct().toList();
         if (closed.isEmpty()) {
             return;
         }
         String others = closed.size() > CLOSED_NOTE_LIMIT ? " 외 " + (closed.size() - CLOSED_NOTE_LIMIT) + "건도 닫으셨어요." : "";
         bodies.noteHandoff(row, closed.stream().limit(CLOSED_NOTE_LIMIT)
-            .map(flow -> "앞서 " + flow.productName().map(name -> "「" + shortened(name) + "」 결제").orElse("이 일의 다른 결제") + "를 " + switch (flow.phase()) {
-                case TODO_DONE -> "마쳤다고 하셨어요.";
-                case STOPPED -> "그만두셨어요.";
-                default -> "내역에서 확인했어요.";
+            .map(flow -> "앞서 " + flow.productName().map(name -> "「" + shortened(name) + "」 결제").orElse("이 일의 다른 결제") + switch (flow.phase()) {
+                case TODO_DONE -> "를 마쳤다고 하셨어요.";
+                case STOPPED -> "를 그만두셨어요.";
+                case DONE, PAYMENT_CONFIRMED -> "를 내역에서 확인했어요.";
+                case DEFERRED -> "를 나중에 하기로 하셨어요.";
+                default -> " 결과를 아직 확인하지 못했어요.";
             })
             .collect(Collectors.joining(" ")) + others + CLOSED_NOTE_END);
     }

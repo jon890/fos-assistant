@@ -20,8 +20,17 @@ public interface PaymentHandoffs {
     Opened open(Long userId, Long originExecutionId, String tab, Stage stage, Order order);
 
 
-    /** 카드를 띄우기 전에 주문서를 거절할 구매인지만 본다. 거절할 구매면 비서에게 돌려줄 까닭이다. 카드와 묶음은 바꾸지 않는다. */
-    Optional<String> refusal(Long userId, Long originExecutionId, Order order);
+    /**
+     * 카드를 띄우기 전에 주문서를 거절할 구매인지만 본다. 카드와 묶음은 바꾸지 않는다.
+     *
+     * @param tab 넘길 탭. 같은 실행이 이 탭에서 앞서 넘긴 결제도 본다
+     * @return 거절할 구매면 비서에게 돌려줄 까닭
+     */
+    Optional<String> refusal(Long userId, Long originExecutionId, String tab, Order order);
+
+
+    /** 결제라고 밝히지 않은 넘기기를 거절할 까닭이다. 같은 실행이 이 탭에서 앞서 결제를 넘겼으면, 앞 결제를 보이지 않는 카드로 주문서를 또 넘기지 않게 막는다. */
+    Optional<String> undeclaredRefusal(Long userId, Long originExecutionId, String tab);
 
 
     /**

@@ -149,7 +149,7 @@
               },
               "differentOrder": {
                 "type": "boolean",
-                "description": "이 구매 일에서 사용자가 닫았거나 이미 확인된 결제가 있어 넘기기가 거절됐고, 지금 주문이 그 결제와 다른 상품일 때만 true. 같은 주문이면 넘기지 않는다."
+                "description": "이 구매 일에서 앞서 넘겼거나 사용자가 닫았거나 이미 확인된 결제가 있어 넘기기가 거절됐고, 지금 주문이 그 결제와 다른 상품일 때만 true. 같은 주문이면 넘기지 않는다."
               }
             }
           },
@@ -299,7 +299,8 @@
     "act.result.message": "browser_page_read 로 화면을 다시 읽어 작업 결과를 확인한다. 끝나지 않았으면 현재 화면을 보고 이어서 한다.",
     "act.result.next": "browser_page_read 로 작업 결과와 현재 화면을 확인한다",
     "act.handed_off.message": "넘기기 카드를 띄웠다. 마지막 단추는 사용자가 직접 누른다.",
-    "act.handed_off.no_card.message": "마지막 단추는 사용자가 직접 누른다.",
+    "act.no_card.message": "마지막 단추는 누르지 않았고 넘기기 카드도 띄우지 못했다. 이 실행에는 카드를 보일 대화가 없다.",
+    "act.no_card.next": "화면을 넘겼다거나 카드를 누르라고 말하지 않는다. 멈춘 화면과 남은 단계를 알리고, 사용자가 대화에서 부탁하면 그 대화에서 다시 넘긴다",
     "act.handed_off.alerts.message": "앞 단계에서 사이트가 띄운 창의 글을 사용자에게 알린다. 마지막 단추를 누르기 전에 보고 정하게 한다.",
     "act.unread.message": "조작은 done 에 적힌 단계까지 했고 뒤 화면만 읽지 못했다. 그 단계를 다시 하지 않는다.",
     "act_unavailable.message": "조작을 어디까지 했는지 화면에서 확인한다.",
