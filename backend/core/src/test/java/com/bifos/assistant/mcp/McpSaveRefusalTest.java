@@ -11,7 +11,6 @@ import com.bifos.assistant.mcp.application.McpCallerResolver;
 import com.bifos.assistant.mcp.application.McpContentDraftSnapshots;
 import com.bifos.assistant.mcp.application.McpContentDraftTools;
 import com.bifos.assistant.mcp.application.McpFollowUpTools;
-import com.bifos.assistant.mcp.tool.mediaobservation.application.McpMediaObservationTools;
 import com.bifos.assistant.mcp.application.McpMemoryForgetTool;
 import com.bifos.assistant.mcp.application.McpMemoryRemember;
 import com.bifos.assistant.mcp.toollist.application.McpToolListSessions;
@@ -69,7 +68,7 @@ class McpSaveRefusalTest {
     void setUp() {
         TestToolCatalogs.answerRules(tools);
         controller = new McpController(tools, delegatedAsks, mock(McpTaskKnowledgeWrites.class),
-            mock(McpArtifactCalls.class), callers, mock(McpMediaObservationTools.class),
+            mock(McpArtifactCalls.class), callers,
             mock(McpContentDraftTools.class), mock(McpContentDraftSnapshots.class), mock(McpApprovalResumeTool.class),
             mock(McpTaskCalls.class), mock(McpFollowUpTools.class), mock(McpMemoryForgetTool.class), mock(McpUserProfileTools.class),
             remember, new McpKnowledgeCalls(knowledge), mock(McpBrowserTabCalls.class),

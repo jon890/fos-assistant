@@ -34,7 +34,7 @@ import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.mcp.tool.mediaobservation.application.McpMediaObservationTools;
 import com.bifos.assistant.mcp.presentation.McpBrowserTabCalls;
 import com.bifos.assistant.mcp.presentation.McpController;
-import com.bifos.assistant.mcp.presentation.McpDtos.MediaObservationRecordArguments;
+import com.bifos.assistant.mcp.tool.mediaobservation.application.dto.MediaObservationRecordArguments;
 import com.bifos.assistant.mcp.registry.application.McpToolRegistry;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolDefinition;
 import com.bifos.assistant.people.domain.AllowedPerson;

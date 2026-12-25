@@ -1,6 +1,5 @@
 package com.bifos.assistant.mcp.application;
 
-import com.bifos.assistant.mcp.tool.mediaobservation.application.McpMediaObservationTools;
 import com.bifos.assistant.mcp.registry.application.McpToolRegistry;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolDefinition;
 import java.util.Comparator;
@@ -59,7 +58,6 @@ public class McpToolCatalog {
 
     private final LiveProperties<DelegationProperties> delegationProperties;
     private final McpMemoryRemember memoryRemember;
-    private final McpMediaObservationTools mediaObservations;
     private final McpContentDraftTools contentDrafts;
     private final McpContentDraftSnapshots contentSnapshots;
     private final McpApprovalResumeTool approvalResume;
@@ -128,9 +126,9 @@ public class McpToolCatalog {
             new KeptBlock(110, joined(
                 List.of(McpAskTool.declaration(), McpAskReplyTool.declaration()),
                 keptHere(List.of(McpPaymentTools.handoffDefinition(AgentExecution.LAST_CHOICE_INTAKE), McpPaymentTools.reportDefinition(AgentExecution.LAST_CHOICE_INTAKE))),
-                List.of(McpFollowUpTools.proposeDeclaration(),
-                    mediaObservations.listDeclaration(), mediaObservations.recordDeclaration(),
-                    contentDrafts.writeDeclaration(), contentDrafts.readDeclaration(), contentDrafts.imageDeclaration(),
+                List.of(McpFollowUpTools.proposeDeclaration()))),
+            new KeptBlock(140, joined(
+                List.of(contentDrafts.writeDeclaration(), contentDrafts.readDeclaration(), contentDrafts.imageDeclaration(),
                     contentSnapshots.previewDeclaration(), contentSnapshots.saveDeclaration(),
                     approvalResume.declaration()))),
             new KeptBlock(280, joined(

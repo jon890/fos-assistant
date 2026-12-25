@@ -2,7 +2,6 @@ package com.bifos.assistant.mcp.presentation;
 
 import com.bifos.assistant.mcp.application.McpApprovalResumeTool;
 import com.bifos.assistant.mcp.application.McpToolService;
-import com.bifos.assistant.chat.attachment.application.MediaObservationInputReader;
 import com.bifos.assistant.chat.contentdraft.application.ContentDraftInputReader;
 import com.bifos.assistant.mcp.application.McpContentDraftTools;
 import com.bifos.assistant.memory.application.dto.MemorySearchCursor;
@@ -170,49 +169,6 @@ public final class McpDtos {
         return ContentDraftInputReader.uuid(node.stringValue());
     }
 
-
-    public record MediaObservationListArguments(String afterAssetId, int limit) {
-        static MediaObservationListArguments from(JsonNode node) {
-            MediaObservationInputReader.fields(node, Set.of("afterAssetId", "limit"));
-            JsonNode cursor = node.get("afterAssetId");
-            if (cursor != null && !cursor.isNull() && !cursor.isTextual()) {
-                throw MediaObservationInputReader.invalid();
-            }
-            String after = cursor == null || cursor.isNull() ? null : cursor.asString();
-            if (after != null) {
-                MediaObservationInputReader.assetId(after);
-            }
-            JsonNode limit = node.get("limit");
-            long value = limit == null || limit.isNull() ? 30 : MediaObservationInputReader.revision(limit);
-            if (value < 1 || value > 30) {
-                throw MediaObservationInputReader.invalid();
-            }
-            return new MediaObservationListArguments(after, (int)value);
-        }
-    }
-
-    public record MediaObservationRecordArguments(
-        String assetId, long expectedRevision, UUID requestId, JsonNode observation) {
-        static MediaObservationRecordArguments from(JsonNode node) {
-            MediaObservationInputReader.fields(node, Set.of("assetId", "expectedRevision", "requestId", "observation"));
-            JsonNode asset = node.get("assetId");
-            if (asset == null || !asset.isTextual()) {
-                throw MediaObservationInputReader.invalid();
-            }
-            MediaObservationInputReader.assetId(asset.asString());
-            return new MediaObservationRecordArguments(
-                asset.asString(),
-                MediaObservationInputReader.revision(node.get("expectedRevision")),
-                MediaObservationInputReader.requestId(node.get("requestId")),
-                node.get("observation"));
-        }
-
-
-        @Override
-        public String toString() {
-            return "MediaObservationRecordArguments[body omitted]";
-        }
-    }
 
     public record MemoryReadArguments(Long id) {
     }

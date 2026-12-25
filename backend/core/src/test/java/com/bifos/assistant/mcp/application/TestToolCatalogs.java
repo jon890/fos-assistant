@@ -47,7 +47,6 @@ public final class TestToolCatalogs {
         var resources = new McpBrowserTabDefinitions();
         return new McpToolCatalog(properties,
             new McpMemoryRemember(null, null, null, null),
-            new McpMediaObservationTools(null, null, null, null, null),
             new McpContentDraftTools(null, null, null, null, null),
             new McpContentDraftSnapshots(null, null, null, null),
             new McpApprovalResumeTool(mock(ApprovalResumes.class), mock(BrowserToolAccess.class), mock(AnsweredStuckCards.class)),
@@ -71,7 +70,8 @@ public final class TestToolCatalogs {
     public static McpToolRegistry registry(Object... stubs) {
         List<Object> tools = new ArrayList<>(List.of(new McpConnectorListTool(mock(ConnectorListing.class)), new McpReportTool(null),
             new McpConversationTools(null, null, null), new McpWorkTreeTools(null), new McpFileSpacePut(null, null, null),
-            new McpFileSpaceSearch(null, null, null), new McpFileSpaceRead(null, null), new McpTaskKnowledgeRead(null, null, null, null, null, null, null)));
+            new McpFileSpaceSearch(null, null, null), new McpFileSpaceRead(null, null), new McpTaskKnowledgeRead(null, null, null, null, null, null, null),
+            new McpMediaObservationTools(null, null, null, null, null)));
         for (Object stub : stubs) {
             tools.replaceAll(tool -> tool.getClass().isInstance(stub) ? stub : tool);
         }

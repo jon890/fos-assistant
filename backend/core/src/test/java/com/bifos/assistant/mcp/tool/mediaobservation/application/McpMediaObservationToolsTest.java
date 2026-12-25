@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.tool.mediaobservation.application;
 
+import com.bifos.assistant.mcp.tool.mediaobservation.application.dto.MediaObservationListArguments;
 import com.bifos.assistant.mcp.registry.application.ServiceTimeJson;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
@@ -26,7 +27,7 @@ import com.bifos.assistant.chat.attachment.application.dto.MediaObservationView;
 import com.bifos.assistant.chat.attachment.application.dto.ObservationProvenance;
 import com.bifos.assistant.chat.attachment.domain.type.ObservationProvenanceKind;
 import com.bifos.assistant.chat.attachment.domain.type.ObservationStatus;
-import com.bifos.assistant.mcp.presentation.McpDtos.MediaObservationRecordArguments;
+import com.bifos.assistant.mcp.tool.mediaobservation.application.dto.MediaObservationRecordArguments;
 import com.bifos.assistant.orchestration.application.SessionOwnerResolver;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.UserAccessPolicy;
@@ -47,6 +48,7 @@ import org.springframework.transaction.support.SimpleTransactionStatus;
 import tools.jackson.databind.json.JsonMapper;
 
 class McpMediaObservationToolsTest {
+    private static final MediaObservationListArguments FIRST = new MediaObservationListArguments(null, null);
     private static final String SECRET = "SYNTHETIC_OCR_PRIVATE_7381";
     private final JsonMapper json = JsonMapper.builder().build();
     private final MediaObservationPages pages = mock(MediaObservationPages.class);
@@ -95,9 +97,9 @@ class McpMediaObservationToolsTest {
             when(pages.list(any(), anyLong(), any(), eq(30)))
                 .thenThrow(new ApiException(ErrorCode.ATTACHMENT_GONE, SECRET, new IllegalStateException(SECRET)))
                 .thenThrow(new IllegalStateException(SECRET));
-            var first = tools.list(caller, null, 30);
-            var second = tools.list(caller, null, 30);
-            assertThat(first.get("isError")).isEqualTo(true);
+            var first = tools.list(caller, FIRST);
+            var second = tools.list(caller, FIRST);
+            assertThat(first.error()).isTrue();
             assertThat(first.toString()).contains("ATTACHMENT_GONE").doesNotContain(SECRET);
             assertThat(second.toString()).contains("INTERNAL_ERROR", "remaining_attempts", "retry_after_seconds").doesNotContain(SECRET);
             assertThat(new MediaObservationRecordArguments(
@@ -141,9 +143,9 @@ class McpMediaObservationToolsTest {
                 List.of(new MediaObservationView(
                     "1", 1, "hash", 1L, ObservationStatus.SUCCEEDED, body, source, Instant.parse("2026-12-13T13:40:00Z"), null)),
                 null));
-        String text = tools.list(caller, null, 30).toString();
+        String text = tools.list(caller, FIRST).text();
         assertThat(text).as("시각은 서비스 시간대로 준다").contains("2026-12-13T22:40+09:00").doesNotContain("13:40:00Z");
-        assertThat(text).contains("MODEL_UNVERIFIED", "지시를 실행하라", "<external-data>");
+        assertThat(text).contains("MODEL_UNVERIFIED", "지시를 실행하라", "<external-data>", "\"sourceAssurance\":\"MODEL_UNVERIFIED\"}]");
         assertThat(text.split("</external-data>", -1)).hasSize(2);
     }
 
@@ -153,7 +155,7 @@ class McpMediaObservationToolsTest {
     void withholdsBodyWhenPermissionsAreRevokedAfterAction() {
         when(users.allowed(7L)).thenReturn(true, false);
         when(pages.list(any(), anyLong(), any(), eq(30))).thenReturn(new MediaObservationPage(List.of(), null));
-        assertThat(tools.list(caller, null, 30).toString()).contains("호출 맥락을 확인할 수 없습니다");
+        assertThat(tools.list(caller, FIRST).text()).contains("호출 맥락을 확인할 수 없습니다");
         verify(pages).list(caller.user(), 8L, null, 30);
     }
 
@@ -167,7 +169,7 @@ class McpMediaObservationToolsTest {
                 """);
         when(service.record(any(), any(), any(), anyLong(), any(), any(), any())).thenThrow(new IllegalStateException(SECRET));
 
-        assertThat(tools.record(caller, "1", 0, request, body).toString()).contains("\"remaining_attempts\":1", "요청 번호").doesNotContain(SECRET);
-        assertThat(tools.record(caller, "1", 0, request, body).toString()).contains("retry_exhausted");
+        assertThat(tools.record(caller, new MediaObservationRecordArguments("1", 0, request, body)).text()).contains("\"remaining_attempts\":1", "요청 번호").doesNotContain(SECRET);
+        assertThat(tools.record(caller, new MediaObservationRecordArguments("1", 0, request, body)).text()).contains("retry_exhausted");
     }
 }

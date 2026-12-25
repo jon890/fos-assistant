@@ -26,7 +26,6 @@ import com.bifos.assistant.mcp.application.McpKnowledgeTools;
 import com.bifos.assistant.mcp.application.McpMemoryForgetTool;
 import com.bifos.assistant.mcp.application.McpMemoryRemember;
 import com.bifos.assistant.mcp.application.McpCallerResolver;
-import com.bifos.assistant.mcp.tool.mediaobservation.application.McpMediaObservationTools;
 import com.bifos.assistant.mcp.application.McpTaskTools;
 import com.bifos.assistant.mcp.application.McpAskTool;
 import com.bifos.assistant.mcp.application.McpWorkTools;
@@ -37,8 +36,6 @@ import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
 import com.bifos.assistant.mcp.userprofile.application.McpUserProfileTools;
 import com.bifos.assistant.mcp.presentation.McpDtos.FollowUpProposeArguments;
-import com.bifos.assistant.mcp.presentation.McpDtos.MediaObservationListArguments;
-import com.bifos.assistant.mcp.presentation.McpDtos.MediaObservationRecordArguments;
 import com.bifos.assistant.mcp.presentation.McpDtos.MemoryReadArguments;
 import com.bifos.assistant.mcp.presentation.McpDtos.MemoryRememberArguments;
 import com.bifos.assistant.mcp.presentation.McpDtos.MemorySearchArguments;
@@ -96,7 +93,6 @@ public class McpController {
     private final McpTaskKnowledgeWrites taskKnowledgeWrites;
     private final McpArtifactCalls artifactCalls;
     private final McpCallerResolver callers;
-    private final McpMediaObservationTools mediaObservations;
     private final McpContentDraftTools contentDrafts;
     private final McpContentDraftSnapshots contentSnapshots;
     private final McpApprovalResumeTool approvalResume;
@@ -142,10 +138,6 @@ public class McpController {
             Map.entry(McpWorkTools.STOP, (caller, id, args) -> workCalls.stop(caller, id, args)),
             Map.entry(McpFollowUpTools.PROPOSE, this::proposeFollowUp),
             Map.entry(McpMemoryRemember.NAME, this::remember),
-            Map.entry(McpMediaObservationTools.LIST, (caller, id, args) -> validated(id, args,
-                MediaObservationListArguments::from, value -> this.mediaObservations.list(caller, value.afterAssetId(), value.limit()))),
-            Map.entry(McpMediaObservationTools.RECORD, (caller, id, args) -> validated(id, args,
-                MediaObservationRecordArguments::from, value -> this.mediaObservations.record(caller, value.assetId(), value.expectedRevision(), value.requestId(), value.observation()))),
             Map.entry(McpContentDraftTools.WRITE, (caller, id, args) -> validated(id, args,
                 McpDtos.ContentDraftWriteArguments::from, value -> this.contentDrafts.write(caller, value.requestId(), value.draftId(), value.expectedRevision(), value.draft()))),
             Map.entry(McpContentDraftTools.READ, (caller, id, args) -> validated(id, args,
