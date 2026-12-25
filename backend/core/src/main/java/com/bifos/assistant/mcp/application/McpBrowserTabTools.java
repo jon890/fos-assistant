@@ -9,6 +9,7 @@ import com.bifos.assistant.browser.application.BrowserWorkPages;
 import com.bifos.assistant.browser.domain.BrowserEffects;
 import com.bifos.assistant.mcp.domain.BrowserScreenTools;
 import com.bifos.assistant.mcp.domain.BrowserToolText;
+import com.bifos.assistant.mcp.domain.ToolResultSize;
 import com.bifos.assistant.browser.domain.BrowserNavigationException;
 import com.bifos.assistant.browser.domain.CrashedTabException;
 
@@ -107,8 +108,6 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     public static final int MAX_FIND = 80;
     /** 범위가 있는 루트가 브라우저를 켤 자리를 기다리며 다시 켜 보는 간격이다. */
     private static final Duration CAPACITY_RETRY = Duration.ofSeconds(2);
-    /** 이보다 긴 읽기 결과는 Hermes 가 미리보기로 바꿔 끝의 안내문이 모델에 닿지 않을 수 있다. 기준은 {@code McpFileSpaceRead} 의 결과 상한과 같다. */
-    private static final int DELIVERED_MAX = 48_000;
     /** 로그인은 끝났는데 탭이 작업 주소로 돌아가지 못했을 때 읽기 결과에 넣는 글이다. 브라우저 이미지의 문구와 따로 배포되므로 여기 둔다. */
     private static final String LEFT_ON_LOGIN = "사용자가 이 사이트의 로그인을 마쳤지만 원래 보던 화면으로 돌아가지 못했다. 로그인 화면이 그대로 남아 있을 수 있다. "
         + "이 화면만 보고 로그인이 필요하다고 판단하거나 browser_login_needed 를 부르지 않는다. browser_page_open 으로 하던 일의 주소를 다시 열고 browser_page_read 로 읽은 뒤 판단한다.";
@@ -414,7 +413,8 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         boolean received = readNotices.received(caller);
         body.put("notice", resources.text(received ? BrowserToolText.NOTICE_PAGE_AGAIN : BrowserToolText.NOTICE_PAGE));
         String result = fitted(body, links, screen);
-        if (!received && JSON.writeValueAsString(result).length() <= DELIVERED_MAX) {
+        // 상한보다 긴 결과는 Hermes 가 미리보기로 바꿔 끝의 안내문이 모델에 닿지 않을 수 있다
+        if (!received && ToolResultSize.overLimit(result) <= 0) {
             readNotices.gave(caller);
         }
         return McpToolService.success(result);
@@ -424,7 +424,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     /** 읽기 결과를 글로 만든다. Hermes 가 미리보기로 바꿀 만큼 길면 주소부터 뺀다. */
     private String fitted(Map<String, Object> body, PageLinks links, ScreenRead screen) {
         String result = JSON.writeValueAsString(McpBrowserActPlan.withDialogs(resources, body, screen.dialogs()));
-        int over = JSON.writeValueAsString(result).length() - DELIVERED_MAX;
+        int over = ToolResultSize.overLimit(result);
         if (over <= 0) {
             return result;
         }

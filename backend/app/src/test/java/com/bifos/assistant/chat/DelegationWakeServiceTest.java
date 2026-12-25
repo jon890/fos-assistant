@@ -287,6 +287,38 @@ class DelegationWakeServiceTest {
 
 
     @Test
+    @DisplayName("맡긴 일의 결과를 전하는 답과 이어서 물은 질문의 답에서 알림용 요약 줄을 떼고 남긴다")
+    void dropsNoticeLineFromDeliveryAndFollowUpAnswers() {
+        stub().willReturn(result("auto", "정리한 답\n\n<notice>문서 1건</notice>"));
+
+        finished(delegated(root, ExecutionStatus.SUCCEEDED, "조사 결과", null));
+        awaitIdle(conversation.id());
+        // 이 검사의 대화는 보관함 대화라 읽기만 된다. 질문은 기본 대화에 보낸다
+        var asked = chat.send(dad, null, "이어서 물은 질문", "dad");
+
+        assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()))
+            .extracting(ChatMessage::content)
+            .containsExactly("정리한 답");
+        assertThat(messages.findById(asked.messageId()).orElseThrow().content()).isEqualTo("정리한 답");
+        assertThat(asked.noticeSummary()).as("예약 작업이 아닌 turn 의 요약은 버린다").isNull();
+    }
+
+
+    @Test
+    @DisplayName("첨부 파일 표지와 알림용 요약 줄뿐인 결과 답은 표지만 벗긴 요약 글을 남긴다")
+    void keepsUnwrappedNoticeWhenDeliveryAnswerHasOnlyAttachment() {
+        stub().willReturn(result("auto", "MEDIA:/tmp/report.docx\n<notice>문서 1건을 만들었어요</notice>"));
+
+        finished(delegated(root, ExecutionStatus.SUCCEEDED, "조사 결과", null));
+        awaitIdle(conversation.id());
+
+        assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()))
+            .extracting(ChatMessage::content)
+            .containsExactly("MEDIA:/tmp/report.docx\n\n문서 1건을 만들었어요");
+    }
+
+
+    @Test
     @DisplayName("기본 대화의 자동 답은 옮긴 줄을 따로 남기지 않는다")
     void roomAutoTurnIsNotTransferred() {
         Conversation room = rooms.findOrCreate(dad);
