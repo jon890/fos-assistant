@@ -18,7 +18,7 @@
 | REQ8 | PR2. `task_list`, `task_read`, `task_update`, `task_set_state` 가 같은 port 로 부른다. 대상은 `task` 인자 하나(번호나 이름)로 찾고, 여럿이면 후보만 돌려준다 |
 | REQ9 | `task_delete` 는 `TaskService.archive` 로 바로 지운다. 승인 줄을 만들지 않는다. 아래 "PR2 예약 작업 도구" |
 | REQ10 | PR2. 먼저 살펴보기에서 받는 조건은 `McpController` 가 정한다. 맡긴 실행의 대화는 origin 실행에서 정하고, 에이전트는 기본 비서다 |
-| REQ11 | PR3. 아래 「PR3 할 일과 기억 도구」. `follow_up_propose` 가 `requested` 인자와 실행 출처(`McpFollowUpTools.userDirected`)로 바로 챙기는 줄(`OPEN`)과 제안(`PROPOSED`)을 나눈다. 바로 만드는 일은 `followup` 의 `FollowUpAgentRequests` 가 한다 |
+| REQ11 | PR3. 아래 「PR3 할 일과 기억 도구」. `follow_up_propose` 가 `requested` 인자와 실행 출처(`FollowUpRights.userDirected`)로 바로 챙기는 줄(`OPEN`)과 제안(`PROPOSED`)을 나눈다. 바로 만드는 일은 `followup` 의 `FollowUpAgentRequests` 가 한다 |
 | REQ12 | PR3. `follow_up_list` 가 챙기는 할 일을 주고 `follow_up_done` 이 `follow_up` 인자 하나(번호나 제목. 작업 보드 구역의 key `follow-up:<번호>` 도 번호로 받는다, 개정 2026-12-08)로 찾아 끝낸다. 바로 끝내는 조건은 REQ11 과 같은 판정이다. 바깥 글을 읽은 대화의 사람 메시지 실행은 끝내지 않고 확인 카드를 만든다([확인 카드 설계](../../proactive/follow-up-confirm-card/design.md), 개정 2026-12-10) |
 | REQ13 | PR3(2026-12-06 대체: 아래 "기억 지우기 승인 카드" 의 대체 줄). `memory_forget` 은 지우지 않고 PR2 의 Control Plane 승인 줄을 만든다. `mcp` 의 port `MemoryForgetRequests` 를 `connector.action` 이 구현하고, 승인하면 `MemoryForgetRunner` 가 `memory` 의 `MemoryForgetting` 으로 지운다 |
 | REQ14 | PR3. 개념 목록의 기억 줄과 할 일 줄이 화면을 설명하고 새 도구를 가리킨다. 평가 세트에 직접 처리 문항을 더한다 |
@@ -177,7 +177,7 @@ PR2 부터 기대에 `instructionIncludes` 가 있다. 답이 링크한 예약 �
 
 `requested` 는 모델이 「사용자가 이번 메시지에서, 또는 예약 작업의 지시문이 적어 두라고 시켰다」 고 알리는 값이다. 모델의 말만으로 바로 만들지 않고 실행의 출처가 함께 맞아야 한다. 스스로 판단한 후속 작업은 `requested` 없이 불러 제안으로 남긴다(스펙 DECISION5). 시킨 할 일이 제안으로 남을 때 쓰는 억제 규칙은 [할 일 흐름](../../proactive/attention/flow.md#제안-억제) 의 "제안 억제" 가 갖는다.
 
-**바로 바꾸는 실행**은 `McpFollowUpTools.userDirected` 가 정한다. 만들기와 끝내기가 같은 판정을 쓴다.
+**바로 바꾸는 실행**은 `FollowUpRights.userDirected` 가 정한다. 만들기와 끝내기가 같은 판정을 쓴다.
 
 | origin 실행 | 판정 |
 | --- | --- |

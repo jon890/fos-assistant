@@ -19,6 +19,7 @@ import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckService;
+import com.bifos.assistant.proactive.check.application.dto.CheckNow;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -29,6 +30,7 @@ import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -157,6 +159,12 @@ abstract class ProactiveTestSupport {
         stub().willAnswer(command -> answer(output));
         checkService.start(user, agent.code(), CheckTrigger.MANUAL);
         backgroundTasks.awaitIdle(IDLE_LIMIT);
+    }
+
+
+    /** 입력이 시각을 적는 꼴이다. */
+    static String serviceTime(Instant at) {
+        return new CheckNow(at, ZoneId.of("Asia/Seoul"), "Asia/Seoul").text();
     }
 
 

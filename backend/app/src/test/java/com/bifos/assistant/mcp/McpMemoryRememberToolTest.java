@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp;
 
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import com.bifos.assistant.testsupport.McpInvalidParams;
 import java.util.Objects;
 import com.bifos.assistant.task.infra.TaskRunRepository;
@@ -269,6 +271,19 @@ class McpMemoryRememberToolTest {
     @DisplayName("옛 인자 propose_only 도 boolean 이어야 한다")
     void rejectsNonBooleanProposeOnly() throws Exception {
         ObjectNode arguments = remember("과일", "아빠는 배를 좋아한다", null).put("propose_only", "true");
+
+        assertThat(McpInvalidParams.is(body(send(signed(arguments))))).isTrue();
+        assertThat(memoriesOfDad()).isEmpty();
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {"\"title\": null", "\"content\": 3", "\"summary\": 3", "\"evidence\": 3", "\"sensitive\": \"true\"", "\"memory_id\": \"1\"",
+        "\"kinds\": []", "\"kinds\": [\"career\", \"career\"]", "\"replaces\": []", "\"replaces\": [1, 1]", "\"memory_id\": 1, \"replaces\": [2]", "\"unknown\": 1"})
+    @DisplayName("모양이 틀린 칸이나 모르는 칸이 하나라도 있으면 인자 오류이고 아무것도 저장하지 않는다")
+    void rejectsMalformedArguments(String fields) throws Exception {
+        ObjectNode arguments = remember("과일", "아빠는 배를 좋아한다", null);
+        arguments.setAll((ObjectNode)json.readTree("{" + fields + "}"));
 
         assertThat(McpInvalidParams.is(body(send(signed(arguments))))).isTrue();
         assertThat(memoriesOfDad()).isEmpty();

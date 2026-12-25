@@ -19,6 +19,7 @@ import com.bifos.assistant.browser.login.application.dto.Relogin;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
+import com.bifos.assistant.browser.login.domain.type.ScreenVerdict;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
@@ -176,6 +177,10 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
             // 다른 사이트의 저장 줄만 있어 이 사이트에서 저장한 로그인으로 해 보지 못했다. 저장한 로그인이 없을 때처럼 정보부터 받는다.
             // 이미 화면을 판단했으므로 저장해도 되는지의 답은 카드가 이어받는다
             before = result;
+        }
+        if (unsaved.verdict() == ScreenVerdict.NOT_OPENED && !blocked) {
+            // 넣을 칸도 누를 입구도 없는 화면이다. 카드를 띄우지 않고 비서가 로그인 화면을 연 뒤 다시 알리게 한다
+            return LoginCardResult.of(NOT_OPENED);
         }
         Optional<ConnectorAction> open = openCard(user, origin, tabId, site);
         if (open.isPresent()) {

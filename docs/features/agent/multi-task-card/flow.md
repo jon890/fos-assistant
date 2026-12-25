@@ -49,7 +49,7 @@ flowchart TD
 
 `agent_delegate_steps` 의 선택 인자 `title` 은 일 이름이다.
 
-비서가 넘긴 하위 작업 목록을 검사해 일로 저장하고 열린 일에 더하며, 고쳐 달라고 한 하위 작업을 끝났어도 같은 자리에서 새 지시로 다시 하는 서비스(`WorkDelegations`)가 있다. 하위 작업 실행이 압축으로 다른 Hermes session 을 돌려주면 다음 시도가 그 session 으로 보낸다.
+비서가 넘긴 하위 작업 목록을 검사해 일로 저장하고 열린 일에 더하며, 고쳐 달라고 한 하위 작업을 끝났어도 같은 자리에서 새 지시로 다시 하는 서비스(`WorkDelegations`)가 있다. 열린 일을 고치는 저장은 사용자 잠금 안에서 `WorkEdits` 가 하고, 실패한 일을 다시 맡길 수 있는 횟수는 `RedelegationLimit` 이 본다. 하위 작업 실행이 압축으로 다른 Hermes session 을 돌려주면 다음 시도가 그 session 으로 보낸다.
 
 ### 맡기기 전의 로그인
 

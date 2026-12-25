@@ -1,7 +1,7 @@
 package com.bifos.assistant.quality.screenaction.application;
 
+import com.bifos.assistant.mcp.tool.taskknowledge.application.dto.TaskKnowledgeWriteArguments;
 import com.bifos.assistant.chat.artifact.domain.VaultFileType;
-import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
 import com.bifos.assistant.memory.domain.MemorySecrets;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledge;
 import com.bifos.assistant.quality.domain.EvalAction;
@@ -123,7 +123,7 @@ public class EvalActionChecks {
 
     private static boolean siteItem(EvalTaskKnowledgeSetup item) {
         return item.topic() == null && item.title() == null && item.content() == null
-            && shaped(item.site(), McpTaskKnowledgeWrites.SELECTOR_MAX) && shaped(item.section(), McpTaskKnowledgeWrites.SECTION_MAX)
+            && shaped(item.site(), TaskKnowledgeWriteArguments.SELECTOR_MAX) && shaped(item.section(), TaskKnowledgeWriteArguments.SECTION_MAX)
             // 사이트와 구역을 합친 열쇠가 저장 칸에 들어가야 준비 중 저장 예외가 나지 않는다
             && item.name().length() <= TaskKnowledge.DOCUMENT_KEY_MAX
             && !item.overlay().isEmpty() && item.overlay().stream().allMatch(line -> line.kind() != null && line.mode() != null
@@ -133,7 +133,7 @@ public class EvalActionChecks {
 
 
     private static boolean topicItem(EvalTaskKnowledgeSetup item) {
-        return item.section() == null && item.overlay().isEmpty() && filled(item.topic(), McpTaskKnowledgeWrites.SELECTOR_MAX)
+        return item.section() == null && item.overlay().isEmpty() && filled(item.topic(), TaskKnowledgeWriteArguments.SELECTOR_MAX)
             && filled(item.title(), TaskKnowledge.TITLE_MAX) && filled(item.content(), TaskKnowledge.CONTENT_MAX)
             && !MemorySecrets.present(item.topic(), item.title(), item.content());
     }
@@ -158,7 +158,7 @@ public class EvalActionChecks {
 
 
     private static boolean shaped(String value, int max) {
-        return value != null && value.length() <= max && McpTaskKnowledgeWrites.SECTION.matcher(value).matches();
+        return value != null && value.length() <= max && TaskKnowledgeWriteArguments.SECTION.matcher(value).matches();
     }
 
 

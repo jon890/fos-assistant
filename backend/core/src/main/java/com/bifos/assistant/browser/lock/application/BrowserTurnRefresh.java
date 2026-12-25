@@ -160,6 +160,15 @@ final class BrowserTurnRefresh {
     }
 
 
+    /**
+     * 훑기가 사람 차지로 읽었지만 그 뒤에 시작한 읽기가 사람 없음을 마지막 판정으로 적었는가. 참이면 읽은 값과 그 값으로 물은 열쇠 상태가 모두 옛것이라 버린다.
+     * 마지막 판정만 보고 차례를 주지 않고, 부르는 쪽이 DB 를 다시 읽는다.
+     */
+    static boolean outdated(Optional<HumanCharge> read, Optional<HumanCharge> last) {
+        return read.filter(HumanCharge::human).isPresent() && last.filter(charge -> !charge.human()).isPresent();
+    }
+
+
     /** 사람 차지인가. 읽지 못했으면 사람 차지로 보고 차례를 주지 않는다. */
     static boolean humanHolds(Optional<HumanCharge> human) {
         return human.map(HumanCharge::human).orElse(true);

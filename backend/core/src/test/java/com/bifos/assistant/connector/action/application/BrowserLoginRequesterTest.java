@@ -1034,4 +1034,31 @@ class BrowserLoginRequesterTest {
         verify(logins).adopt(saved.get().publicId(), browser(OWNER.id()), entered);
         verify(logins, never()).unjudged(any(), any(), anyString(), any());
     }
+
+
+    @Test
+    @DisplayName("로그인 저장을 끈 사이트에서 알린 화면에 로그인 칸도 입구도 없으면 카드를 띄우지 않고 비서에게 돌려준다")
+    void noCardWhenSavingIsOffAndNoLoginScreen() {
+        when(relogin.worthTrying(OWNER.id(), "example.com")).thenReturn(false);
+        when(pages.screenForLoginRequest(browser(OWNER.id()), ORIGIN, 1L, "TAB1", true))
+            .thenReturn(new LoginScreenCheck(ScreenVerdict.NOT_OPENED, "https://www.example.com/", true, "example.com"));
+
+        assertThat(requester.requestLoginAt(OWNER, ORIGIN, "TAB1", "example.com", null, false)).isEqualTo(LoginCardResult.of(BrowserLoginRequests.NOT_OPENED));
+
+        assertThat(saved.get()).isNull();
+        verify(logins, never()).unjudged(any(), any(), anyString(), any());
+    }
+
+
+    @Test
+    @DisplayName("로그인 저장을 끈 사이트가 로그인을 막았다고 알린 화면이면 로그인 칸이 없어도 막힌 카드를 남긴다")
+    void blockedCardStaysWhenSavingIsOff() {
+        when(relogin.worthTrying(OWNER.id(), "example.com")).thenReturn(false);
+        when(pages.screenForLoginRequest(browser(OWNER.id()), ORIGIN, 1L, "TAB1", true))
+            .thenReturn(new LoginScreenCheck(ScreenVerdict.NOT_OPENED, "https://www.example.com/", true, "example.com"));
+
+        assertThat(requester.requestLoginAt(OWNER, ORIGIN, "TAB1", "example.com", null, true).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
+
+        verify(logins).siteBlocked(saved.get().publicId(), OWNER.id());
+    }
 }
