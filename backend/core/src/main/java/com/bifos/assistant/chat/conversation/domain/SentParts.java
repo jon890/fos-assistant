@@ -9,6 +9,7 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -227,6 +228,17 @@ public record SentParts(List<Part> parts, StoppedQuestionRef stoppedQuestion, bo
             offset += part.length();
         }
         return offset == content.length() ? bubbles : List.of();
+    }
+
+
+    /**
+     * 여러 글을 합친 메시지에서 그 참조로 보낸 글이다. 글이 하나뿐이면 본문이 곧 그 글이라 비어 있다. 그 참조가 없거나 본문과 경계가 맞지 않아도 비어 있다.
+     */
+    public Optional<String> mergedTextOf(ResumeRef resume, String content) {
+        List<PartReply> bubbles = bubbles(content);
+        return bubbles.size() < 2 ? Optional.empty()
+            : IntStream.range(0, bubbles.size()).filter(index -> resume.equals(parts.get(index).resume()))
+                .mapToObj(index -> bubbles.get(index).text()).findFirst();
     }
 
 
