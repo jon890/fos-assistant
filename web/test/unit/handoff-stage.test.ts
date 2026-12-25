@@ -204,6 +204,14 @@ test("결제 화면을 새로 띄운 넘기기는 그 까닭이 정해 둔 글�
     true,
   );
   assert.equal(paymentReopened({ need: "PAYMENT_AUTH", note: confirm }), false);
+  // 다시 연 주문서의 note 는 앞서 닫은 결제의 글이 쓸 수 있다.
+  const closed =
+    "앞서 「두유」 결제를 마쳤다고 하셨어요. 같은 주문이 아닌지 확인해 주세요.";
+  assert.equal(
+    paymentReopened({ need: "PAYMENT", note: closed, reopened: true }),
+    true,
+  );
+  assert.equal(paymentReopened({ need: "PAYMENT", note: closed }), false);
   assert.equal(paymentReopened({ need: "CAPTCHA", reopened: true }), false);
   const line = (changed: boolean) =>
     stageLine({

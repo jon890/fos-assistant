@@ -263,11 +263,11 @@ public class ConnectorHandoffs {
     }
 
 
-    /** 만료된 인증 화면 대신 새로 띄운 결제 넘기기의 줄 번호다. 결제 묶음은 {@code connector.payment} 가 갖고 여기서는 포트로 읽는다. */
+    /** 만료된 결제 화면 대신 새로 띄운 결제 넘기기의 줄 번호다. 결제 묶음은 {@code connector.payment} 가 갖고 여기서는 포트로 읽는다. */
     private Set<Long> reopenedPayments(List<ConnectorAction> open) {
         List<ConnectorAction> paying = open.stream().filter(action -> action.paymentRootId() != null).toList();
         PaymentFlowHooks hooks = paying.isEmpty() ? null : paymentFlows.getIfAvailable();
-        return hooks == null ? Set.of() : hooks.reopenedAuthentications(paying);
+        return hooks == null ? Set.of() : hooks.reopenedPayments(paying);
     }
 
 

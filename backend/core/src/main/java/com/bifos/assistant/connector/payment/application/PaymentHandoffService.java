@@ -55,8 +55,9 @@ public class PaymentHandoffService implements PaymentHandoffs {
         + "결제 여부는 주문 내역에서 확인해 보라고까지만 말한다. 사용자가 함께 부탁한 다른 상품의 주문이면 order 에 화면의 상품과 금액을 적고 order.differentOrder 를 true 로 주어 다시 넘긴다.";
     /** 닫은 결제가 있는 일에서 다른 주문을 넘긴 카드의 끝 문장이다. */
     private static final String CLOSED_NOTE_END = " 같은 주문이 아닌지 확인해 주세요.";
-    /** 카드의 글 칸에 적을 닫은 결제 수의 상한이다. 웹이 이 칸을 200자에서 자른다. */
+    /** 카드의 글 칸에 이름을 적을 닫은 결제 수의 상한이다. 웹이 이 칸을 200자에서 잘라, 나머지는 건수로 적고 상품 이름도 자른다. */
     private static final int CLOSED_NOTE_LIMIT = 2;
+    private static final int CLOSED_NOTE_NAME = 40;
     static final String ANSWERED_REOPENING = "주문서를 다시 여는 동안 사용자가 이 결제를 마치거나 그만뒀다. 결제가 됐을 수 있으니 주문서를 다시 넘기지 말고 이 구매를 멈춘다. 주문 내역은 확인하라는 지시가 있을 때만 읽는다.";
     private static final String TOOL = ControlPlaneActions.BROWSER_PAGE_ACT;
 
@@ -101,7 +102,7 @@ public class PaymentHandoffService implements PaymentHandoffs {
                 // 다시 연 주문서다. 넘겨받은 화면이 새로 띄운 까닭을 보이게 한다
                 bodies.noteHandoff(row, REOPENED_NOTE);
             }
-            // 두 번 결제를 막는 글이라 새로 띄운 까닭보다 앞선다
+            // 새로 띄운 까닭은 넘기기 응답의 reopened 로도 알리므로, 두 번 결제를 막는 이 글이 칸을 쓴다(PaymentFlows.reopenedPayments)
             noteClosed(row, origin);
             return new Opened(true, differences.map(text -> HANDED + " " + text).orElse(HANDED));
         });
@@ -180,9 +181,15 @@ public class PaymentHandoffService implements PaymentHandoffs {
         if (closed.isEmpty()) {
             return;
         }
+        String others = closed.size() > CLOSED_NOTE_LIMIT ? " 외 " + (closed.size() - CLOSED_NOTE_LIMIT) + "건도 닫으셨어요." : "";
         bodies.noteHandoff(row, closed.stream().limit(CLOSED_NOTE_LIMIT)
-            .map(flow -> "앞서 " + flow.productName().map(name -> "「" + name + "」 결제").orElse("이 일의 다른 결제") + "를 " + (done(flow) ? "마쳤다고 하셨어요." : "그만두셨어요."))
-            .collect(Collectors.joining(" ")) + CLOSED_NOTE_END);
+            .map(flow -> "앞서 " + flow.productName().map(name -> "「" + shortened(name) + "」 결제").orElse("이 일의 다른 결제") + "를 " + (done(flow) ? "마쳤다고 하셨어요." : "그만두셨어요."))
+            .collect(Collectors.joining(" ")) + others + CLOSED_NOTE_END);
+    }
+
+
+    private static String shortened(String name) {
+        return name.codePointCount(0, name.length()) > CLOSED_NOTE_NAME ? name.substring(0, name.offsetByCodePoints(0, CLOSED_NOTE_NAME)).strip() + "…" : name;
     }
 
 

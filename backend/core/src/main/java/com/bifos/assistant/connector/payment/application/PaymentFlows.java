@@ -1493,10 +1493,20 @@ public class PaymentFlows implements PaymentFlowHooks {
 
     @Override
     @Transactional(readOnly = true)
-    public Set<Long> reopenedAuthentications(Collection<ConnectorAction> handoffs) {
+    public Set<Long> reopenedPayments(Collection<ConnectorAction> handoffs) {
         return handoffs.stream()
-            .filter(row -> row.paymentRootId() != null && peek(row.paymentRootId()).filter(found -> reopenedAuthentication(found.flow(), row)).isPresent())
+            .filter(row -> row.paymentRootId() != null && peek(row.paymentRootId()).filter(found -> reopenedSheet(found.flow(), row) || reopenedAuthentication(found.flow(), row)).isPresent())
             .map(ConnectorAction::id).collect(Collectors.toSet());
+    }
+
+
+    /** 만료되거나 할 일로 내린 화면 대신 다시 연 주문서인가. 사람이 응답한 뒤에 붙는 추가 인증 화면은 다시 연 것이 아니다. */
+    private boolean reopenedSheet(PaymentFlow flow, ConnectorAction row) {
+        if (flow.kind() != PaymentKind.ORDER_SHEET || Objects.equals(row.id(), row.paymentRootId())) {
+            return false;
+        }
+        return handoffRows(row.paymentRootId()).stream().filter(earlier -> earlier.id() < row.id()).reduce((first, second) -> second)
+            .filter(earlier -> earlier.handoff().outcome() != HandoffOutcome.DONE).isPresent();
     }
 
 
