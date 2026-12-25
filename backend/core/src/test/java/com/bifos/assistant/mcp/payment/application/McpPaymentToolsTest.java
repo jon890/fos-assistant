@@ -168,7 +168,9 @@ class McpPaymentToolsTest {
         when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget(null, ScreenTarget.Refusal.PAYMENT_SCREEN));
         when(browser.paymentNext(caller)).thenReturn("되는 넘기기 방법.");
         assertThat(tools.screen(caller, "human_check", "current", null, null).toString()).contains("결제 화면", "되는 넘기기 방법").doesNotContain("ORDER_SHEET")
-            .as("비밀번호 화면이 결제 화면으로 읽혀 넘길 길이 없을 때").contains("비밀번호 확인", "더 넘기지 말고").doesNotContain("직접 할게요");
+            .as("비밀번호만 다시 묻는 화면이 결제 화면으로 읽혔을 때")
+            .contains("비밀번호만 다시 묻는다면", "맡은 일의 종류와 상관없이", "handoff_required 를 true", "상품과 금액은 비운다", "이 넘기기도 거절됐을 때만")
+            .doesNotContain("직접 할게요", "unknown_screen");
         when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget(null, ScreenTarget.Refusal.PAYMENT_AUTH));
         assertThat(tools.screen(caller, "identity", "current", null, null).toString()).contains("type 을 payment", "VERIFY");
 

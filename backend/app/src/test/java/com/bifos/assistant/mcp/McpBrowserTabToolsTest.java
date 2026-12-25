@@ -2294,6 +2294,34 @@ class McpBrowserTabToolsTest {
     }
 
 
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"주문 요약 없음", "사이트 이름만 있는 주문 요약"})
+    @DisplayName("구매로 맡지 않은 일에서 비밀번호만 다시 묻는 화면이 결제 화면으로 읽히면, 알려 준 대로 상품과 금액을 비우고 확인 단추를 넘겨 누르지 않고 카드를 띄운다")
+    void handsOffPasswordScreenOutsidePurchase(String summary) throws Exception {
+        turnOn(dad);
+        cdp.pageRead = page("https://shop.example.com/payment-methods", """
+            {"ref":"e1","kind":"text_field","label":"비밀번호","human_only":true,"reason":"password","effect":"locked"},
+            {"ref":"e2","kind":"button","label":"확인","effect":"blocked"}""").replace("\"elements\":", "\"payment_screen\":true,\"elements\":");
+        readBeforeAction();
+        assertThat(text(call("browser_handoff", json.createObjectNode().put("type", "user_asked").put("tab", "current"))))
+            .contains("refused", "비밀번호만 다시 묻는다면", "맡은 일의 종류와 상관없이", "상품과 금액은 비운다");
+        assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();
+
+        ObjectNode confirm = act("e2", "click", null).put("handoff_required", true).put("handoff_reason", "payment");
+        if (summary.startsWith("사이트")) {
+            confirm.putObject("order").put("siteName", "가게");
+        }
+        assertThat(text(call("browser_page_act", confirm))).contains("handed_off");
+
+        assertThat(service.acts).as("확인 단추를 누르지 않는다").isEmpty();
+        assertThat(handoffs.open(current(dad), conversation.id())).singleElement().satisfies(open -> {
+            assertThat(open.need()).isEqualTo(HandoffNeed.HUMAN_STEP);
+            assertThat(open.tab()).isEqualTo("TAB1");
+            assertThat(json.writeValueAsString(open)).as("빈 상품과 금액을 글로 보이지 않는다").doesNotContain("null원", "「null」", "0원");
+        });
+    }
+
+
     @ParameterizedTest
     @ValueSource(strings = {"BUY", "PREPARE", "LOOKUP", "WAITING"})
     @DisplayName("사람이 고르고 승인하기 전에는 일반 누르기, 구매 표시, 지어낸 제출 어느 것으로도 결제 단추를 누르지 못한다")
