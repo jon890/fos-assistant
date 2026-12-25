@@ -477,7 +477,7 @@ public class McpBrowserActPlan {
      * 요소로 만든다. 멈출 단추는 누르지 않으므로 넣지 않는다.
      */
     static BrowserActRequest request(PageRead read, String tabId, List<PageStep> steps, boolean handoff) {
-        return request(read, tabId, steps, handoff, false);
+        return request(read, tabId, steps, handoff, false, null);
     }
 
 
@@ -485,7 +485,8 @@ public class McpBrowserActPlan {
      * @param paymentHandoff 모델이 마지막 단추를 누르는 순간 돈이 나가는 단추로 판단해 넘겼다({@code handoff_reason} 이 {@code payment}). 단추 이름으로는
      * 정하지 않는다(사용자 결정 2026-12-15)
      */
-    static BrowserActRequest request(PageRead read, String tabId, List<PageStep> steps, boolean handoff, boolean paymentHandoff) {
+    static BrowserActRequest request(PageRead read, String tabId, List<PageStep> steps, boolean handoff, boolean paymentHandoff,
+        PaymentHandoffs.Order sheet) {
         List<BrowserActRequest.Step> rows = new ArrayList<>();
         String stop = null;
         boolean payment = false;
@@ -506,7 +507,7 @@ public class McpBrowserActPlan {
             }
         }
         String screen = read.screen(rows.stream().map(row -> row.step().ref()).toList());
-        return new BrowserActRequest(tabId, screen, read.title(), read.site(), rows, stop, payment);
+        return new BrowserActRequest(tabId, screen, read.title(), read.site(), rows, stop, payment, sheet);
     }
 
 
@@ -522,7 +523,7 @@ public class McpBrowserActPlan {
             request.steps().stream().map(BrowserActRequest.Step::step).toList(), stop, actLog);
         String status = result.status().name().toLowerCase(Locale.ROOT);
         if (result.status() == PageActStatus.HANDED_OFF) {
-            return handOff(requests, caller, request.tabId(), result.done(), request.stopPayment(), withDialogs(Map.of(), result.dialogs()));
+            return handOff(requests, caller, request.tabId(), result.done(), request.stopPayment(), request.sheet(), withDialogs(Map.of(), result.dialogs()));
         }
         if (result.stoppedByDialog()) {
             return dialogOpen(result, false);
@@ -543,10 +544,17 @@ public class McpBrowserActPlan {
 
     /** 구매 탭 조작 결과를 일반 조작과 같은 도구 응답으로 옮긴다. */
     Map<String, Object> purchaseResult(BrowserTabRequests requests, McpCaller caller, String tabId, PurchaseActOutcome outcome) {
+        return purchaseResult(requests, caller, tabId, outcome, null);
+    }
+
+
+    /** @param sheet 결제로 넘길 때 비서가 화면에서 읽은 주문서 요약. 없으면 null */
+    Map<String, Object> purchaseResult(BrowserTabRequests requests, McpCaller caller, String tabId, PurchaseActOutcome outcome,
+        PaymentHandoffs.Order sheet) {
         String status = String.valueOf(outcome.body().get("status"));
         if ("handed_off".equals(status)) {
             // 구매 탭은 결제 단추를 마지막에 누를 때만 사람에게 넘긴다(BrowserPurchaseGrant)
-            return handOff(requests, caller, tabId, outcome.body().get("done"), true, outcome.body());
+            return handOff(requests, caller, tabId, outcome.body().get("done"), true, sheet, outcome.body());
         }
         return outcome.refused() ? McpToolService.jsonFailure(outcome.body(), ToolFailureText.alternative(status,
             resources.text(switch (status) {
@@ -627,24 +635,37 @@ public class McpBrowserActPlan {
 
 
     Map<String, Object> handOff(BrowserTabRequests requests, McpCaller caller, String tabId, Object done) {
-        return handOff(requests, caller, tabId, done, false, Map.of());
+        return handOff(requests, caller, tabId, done, false, null, Map.of());
     }
 
 
     /**
-     * @param payment 결제 단추 앞에서 멈췄다. 넘긴 카드를 요약 없는 주문서 묶음으로 만든다(결제 넘기기 설계 「비서가 부르는 도구」)
+     * @param payment 결제 단추 앞에서 멈췄다. 넘긴 카드를 주문서 묶음으로 만든다(결제 넘기기 설계 「비서가 부르는 도구」)
+     * @param sheet 비서가 화면에서 읽은 주문서 요약. 없으면 null
      * @param met 앞 단계의 결과 본문. 그 가운데 창의 글만 옮긴다
      */
-    Map<String, Object> handOff(BrowserTabRequests requests, McpCaller caller, String tabId, Object done, boolean payment, Map<String, Object> met) {
-        boolean requested = requests.handOff(caller.user(), caller.originExecution().id(), tabId);
+    Map<String, Object> handOff(BrowserTabRequests requests, McpCaller caller, String tabId, Object done, boolean payment,
+        PaymentHandoffs.Order sheet, Map<String, Object> met) {
         if (payment && payments != null) {
-            // 사람이 이미 마쳤거나 그만둔 구매면 카드를 닫고 까닭을 준다. 카드를 새로 띄우지 못했을 때도 넘겼다고 답하지 않는다
-            Optional<String> refusal = payments.getObject().humanStep(caller.user().id(), caller.originExecution().id(), tabId);
+            // 거절할 구매면 카드를 띄우지 않는다. 같은 실행과 화면의 카드는 하나라, 띄웠다 닫으면 다른 주문이라고 밝혀 다시 넘겨도 열리지 않는다
+            Optional<String> refusal = payments.getObject().refusal(caller.user().id(), caller.originExecution().id(), sheet);
             if (refusal.isPresent()) {
                 return paymentRefused(refusal.get(), met);
             }
         }
-        return handedOff(done, resources.text(requested ? BrowserToolText.ACT_HANDED_OFF_MESSAGE : BrowserToolText.ACT_HANDED_OFF_NO_CARD_MESSAGE), met);
+        boolean requested = requests.handOff(caller.user(), caller.originExecution().id(), tabId);
+        String message = resources.text(requested ? BrowserToolText.ACT_HANDED_OFF_MESSAGE : BrowserToolText.ACT_HANDED_OFF_NO_CARD_MESSAGE);
+        if (payment && payments != null) {
+            // 그 사이에 사람이 마쳤거나 그만뒀으면 카드를 닫고 까닭을 준다. 카드를 새로 띄우지 못했을 때도 넘겼다고 답하지 않는다
+            PaymentHandoffs.HumanStep handed = payments.getObject().humanStep(caller.user().id(), caller.originExecution().id(), tabId, sheet);
+            if (handed.refusal() != null) {
+                return paymentRefused(handed.refusal(), met);
+            }
+            if (handed.differences() != null) {
+                message += " " + handed.differences();
+            }
+        }
+        return handedOff(done, message, met);
     }
 
 
