@@ -20,4 +20,11 @@ public record MemoryReadArguments(JsonNode body) {
     public long id() {
         return body.get("id").longValue();
     }
+
+
+    /** 모델이 보낸 다른 칸을 로그에 남기지 않는다. */
+    @Override
+    public String toString() {
+        return "MemoryReadArguments[id=" + id() + "]";
+    }
 }
