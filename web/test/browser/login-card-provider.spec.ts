@@ -2,7 +2,6 @@ import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import {
   ID,
-  POLL_MS,
   STATE,
   cardWithLogin,
   serveState,
