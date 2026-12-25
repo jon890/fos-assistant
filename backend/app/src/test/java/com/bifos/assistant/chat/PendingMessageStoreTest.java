@@ -7,6 +7,7 @@ import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.PendingMessage;
 import com.bifos.assistant.chat.conversation.domain.PendingMessages;
+import com.bifos.assistant.chat.conversation.domain.PlanEdit;
 import com.bifos.assistant.chat.conversation.domain.ResumeRef;
 import com.bifos.assistant.chat.conversation.domain.UnreadablePendingMessagesException;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
@@ -289,10 +290,23 @@ class PendingMessageStoreTest {
 
 
     @Test
+    @DisplayName("품질 평가의 글 표시는 저장했다 읽어도 남고, 사람의 글에는 그 칸을 쓰지 않는다")
+    void roundTripsEvaluationMark() {
+        PendingMessages queue = PendingMessages.EMPTY.append("평가 글", NOW, null, null, PlanEdit.NONE, false, true);
+
+        String stored = PendingMessageStore.encode(queue);
+
+        assertThat(stored).contains("\"evaluation\":true");
+        assertThat(PendingMessageStore.decode(stored)).isEqualTo(queue);
+        assertThat(PendingMessageStore.encode(PendingMessages.EMPTY.append("사람 글", NOW))).doesNotContain("evaluation");
+    }
+
+
+    @Test
     @DisplayName("말풍선 번호나 끼우는 중 표시가 있으면 버전 2 로 쓰고 그대로 다시 읽는다")
     void roundTripsVersionTwoWithSteerFields() {
         PendingMessages queue = PendingMessages.EMPTY.append("새 글", NOW)
-            .prependCarried(List.of(new PendingMessages.Carried(31L, "돌아온 글")), NOW)
+            .prependCarried(List.of(new PendingMessages.Carried(31L, "돌아온 글", false)), NOW)
             .withHeld(true);
         queue = queue.withSteering(queue.items().getLast().id(), true);
 

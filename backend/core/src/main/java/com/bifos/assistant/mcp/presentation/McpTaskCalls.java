@@ -21,8 +21,8 @@ import tools.jackson.databind.JsonNode;
 @Component
 @RequiredArgsConstructor
 public class McpTaskCalls {
-    private static final Set<String> CREATE_FIELDS = Set.of("title", "instruction", "cron", "fire_at", "notify");
-    private static final Set<String> UPDATE_FIELDS = Set.of("task", "title", "instruction", "cron", "fire_at", "notify");
+    private static final Set<String> CREATE_FIELDS = Set.of("title", "instruction", "cron", "fire_at", "notify", "start_text");
+    private static final Set<String> UPDATE_FIELDS = Set.of("task", "title", "instruction", "cron", "fire_at", "notify", "start_text");
     private static final Set<String> STATE_FIELDS = Set.of("task", "state");
     private static final Set<String> DELETE_FIELDS = Set.of("task");
     private final McpTaskTools tools;
@@ -39,6 +39,7 @@ public class McpTaskCalls {
     Map<String, Object> create(McpCaller caller, JsonNode id, JsonNode arguments) {
         Optional<TaskToolInput> input = input(arguments, CREATE_FIELDS);
         if (input.isEmpty() || input.get().title() == null || input.get().instruction() == null
+            || "".equals(input.get().startText())
             || (input.get().cron() == null) == (input.get().fireAt() == null)) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
@@ -82,11 +83,18 @@ public class McpTaskCalls {
         if (!fieldsWithin(arguments, allowed)) {
             return Optional.empty();
         }
-        String[] values = new String[5];
-        String[] names = {"title", "instruction", "cron", "fire_at", "notify"};
-        int[] limits = {McpTaskTools.TITLE_MAX, McpTaskTools.INSTRUCTION_MAX, Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE};
+        String[] values = new String[6];
+        String[] names = {"title", "instruction", "cron", "fire_at", "notify", "start_text"};
+        int[] limits = {McpTaskTools.TITLE_MAX, McpTaskTools.INSTRUCTION_MAX, Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE,
+            McpTaskTools.START_TEXT_MAX};
         for (int i = 0; i < names.length; i++) {
-            if (arguments.get(names[i]) == null) {
+            JsonNode node = arguments.get(names[i]);
+            if (node == null) {
+                continue;
+            }
+            if ("start_text".equals(names[i]) && node.isString() && node.stringValue().isBlank()) {
+                // 고치기의 빈 시작 글은 지우라는 뜻이다. 만들기는 부르는 쪽이 거절한다
+                values[i] = "";
                 continue;
             }
             Optional<String> value = text(arguments, names[i], limits[i]);
@@ -98,7 +106,7 @@ public class McpTaskCalls {
         if (values[4] != null && !McpTaskTools.NOTIFY.contains(values[4])) {
             return Optional.empty();
         }
-        return Optional.of(new TaskToolInput(values[0], values[1], values[2], values[3], values[4]));
+        return Optional.of(new TaskToolInput(values[0], values[1], values[2], values[3], values[4], values[5]));
     }
 
 

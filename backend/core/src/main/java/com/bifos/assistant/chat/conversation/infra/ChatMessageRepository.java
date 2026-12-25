@@ -2,6 +2,7 @@ package com.bifos.assistant.chat.conversation.infra;
 
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.UserLastMessage;
+import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.domain.type.SteerState;
 import jakarta.persistence.LockModeType;
@@ -44,6 +45,45 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long>,
             """)
     List<ChatMessage> findUnitsAfter(
         @Param("conversationId") Long conversationId, @Param("after") Long after, Pageable pageable);
+
+
+    /**
+     * 그 사용자의 지난 대화에서 찾을 줄의 번호를 최근 것부터 읽는다. 주인, 지운 대화, 숨긴 대화 종류, 알림 줄, 비서에게 보내지 않은 글, 대신한 이전 답을
+     * 여기서 거른다(docs/features/chat/conversation-search/design.md 의 「권한 경계」). 본문은 {@link #findSearchable} 로 나눠 읽는다.
+     */
+    @Query("""
+            select m.id from ChatMessage m join Conversation c on c.id = m.conversationId
+            where c.userId = :owner and c.deletedAt is null and c.purpose not in :hidden
+                and m.notificationId is null
+                and (m.steerState is null or m.steerState not in :unsent)
+                and not exists (select r.id from ChatMessage r where r.replacesMessageId = m.id)
+                and m.role in :roles and m.id < :before and m.createdAt >= :from and m.createdAt < :until
+            order by m.id desc
+            """)
+    List<Long> findSearchableIds(
+        @Param("owner") Long owner, @Param("hidden") Collection<ConversationPurpose> hidden, @Param("unsent") Collection<SteerState> unsent,
+        @Param("roles") Collection<MessageRole> roles, @Param("before") Long before, @Param("from") Instant from, @Param("until") Instant until,
+        Pageable pageable);
+
+
+    /** 그 번호 가운데 {@link #findSearchableIds} 의 조건을 지금도 지키는 줄을 최근 것부터 읽는다. 남의 것, 지운 것, 없는 번호는 똑같이 빠진다. */
+    @Query("""
+            select m from ChatMessage m join Conversation c on c.id = m.conversationId
+            where c.userId = :owner and c.deletedAt is null and c.purpose not in :hidden
+                and m.notificationId is null
+                and (m.steerState is null or m.steerState not in :unsent)
+                and not exists (select r.id from ChatMessage r where r.replacesMessageId = m.id)
+                and m.id in :ids
+            order by m.id desc
+            """)
+    List<ChatMessage> findSearchable(
+        @Param("owner") Long owner, @Param("hidden") Collection<ConversationPurpose> hidden, @Param("unsent") Collection<SteerState> unsent,
+        @Param("ids") Collection<Long> ids);
+
+
+    /** 그 시각까지 그 대화에 남은 마지막 질문이다. 끼워 넣은 글은 빼고 본다. */
+    Optional<ChatMessage> findFirstByConversationIdAndRoleAndSteerStateIsNullAndCreatedAtLessThanEqualOrderByIdDesc(
+        Long conversationId, MessageRole role, Instant at);
 
 
     /** 그 대화의 그 번호 줄들이다. 다른 대화의 번호는 빠진다. */
@@ -130,6 +170,15 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long>,
     /** 대화에서 그 번호 뒤의 그 역할 메시지를 번호 순으로 읽는다. 개수는 {@code pageable} 이 정한다. */
     List<ChatMessage> findByConversationIdAndIdGreaterThanAndRoleOrderByIdAsc(Long conversationId, Long afterId, MessageRole role,
         Pageable pageable);
+
+
+    /** 대화에서 그 번호 뒤에 대기 줄을 거쳐 보낸 글이다. 번호의 역순이다. 할 일의 시작 글을 보낸 메시지를 찾는다. */
+    List<ChatMessage> findByConversationIdAndIdGreaterThanAndRoleAndSentPartsIsNotNullOrderByIdDesc(
+        Long conversationId, Long afterId, MessageRole role);
+
+
+    /** 대화의 마지막 메시지다. */
+    Optional<ChatMessage> findFirstByConversationIdOrderByIdDesc(Long conversationId);
 
 
     /** 대화에서 그 번호 뒤에 그 역할이 처음 남긴 메시지를 읽는다. 결과 도착 알림 줄 뒤의 첫 답을 찾는다. */

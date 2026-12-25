@@ -1,0 +1,193 @@
+name: CI backend
+
+# ci.yml 이 돌리기로 한 때에만 부른다. 부르지 않으면 PR 의 검사 목록에 부르는 job 한 줄만 남는다(ADR-20261202 의 「검사 목록」).
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+# Gradle 캐시를 다른 job 과 같은 이름으로 읽고 쓴다. 까닭은 ci.yml 의 같은 값 위에 있다. 부르는 쪽의 env 는 넘어오지 않아 여기에도 둔다.
+env:
+  GRADLE_BUILD_ACTION_CACHE_KEY_JOB: ci-gradle
+  GRADLE_BUILD_ACTION_CACHE_KEY_JOB_INSTANCE: shared
+
+jobs:
+  # 2026-12-09 측정. PR 의 backend-unit 은 12.6~20.0분이고 상한 20분에 닿았다(실행 48292328461, Gradle test 19.2분).
+  # 테스트가 runner 의 CPU 를 다 써서 JVM 을 늘려도 빨라지지 않는다(2026-12-14, JVM 4개에서 클래스 시간 합이 두 배).
+  # 그래서 runner 를 늘린다. app 은 묶음 넷(그 가운데 admin 은 core 와 한 job), MySQL 검사는 hash 로 둘로 나눈다(-PtestShard, backend/build.gradle.kts 의 testShardPackages).
+  # 갈래마다 준비와 컴파일에 약 2분이 들어 job 을 늘릴수록 runner 사용 합과 동시 job 한도의 대기가 는다(2026-12-14).
+  # 판정 이름은 backend 하나다. 측정은 ADR-20261202 의 백엔드 단위 검사 시간 절이 갖는다.
+  # core 와 admin 검사를 함께 돌리고, 각 작업은 같은 검사의 준비 단계와 실행 명령을 쓴다.
+  backend-unit-core:
+    name: backend-unit-core admin
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BACKEND_SUITE: unit
+      BACKEND_MODULE: core
+      BACKEND_TASKS: ":core:test :app:test :admin:test -PtestShard=admin"
+    steps: &backend-steps
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version-file: .tool-versions
+      # 원고 검사는 core, 금융과 실행 보호 검사는 connector와 chat에서 Python을 띄운다.
+      # MySQL 갈래도 금융과 실행 보호 테스트를 상속해 같은 플러그인을 띄운다.
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7
+        if: env.BACKEND_MODULE != 'app-rest'
+        with:
+          python-version-file: .tool-versions
+      - name: 실제 plugin 왕복 시험의 Python 의존성
+        if: env.BACKEND_MODULE != 'app-rest'
+        run: python -m pip install 'mcp==2.3.0' 'PyYAML==6.0.4'
+      # gradle/actions v6 의 기본 캐시(cache-provider: enhanced)는 비공개 라이선스 컴포넌트라 쓰면 Gradle 이용 약관에 동의한다.
+      # 사용자 결정(2026-12-01)으로 받아들였다. 다른 job 의 setup-gradle 도 같은 커밋을 쓴다.
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          # main 에서 저장하는 갈래는 quality 와 이 job 의 app 첫 묶음뿐이다. app 이 core 까지 컴파일하므로 의존이 더 넓다.
+          # 나머지 갈래는 읽기만 해 같은 내용을 여러 번 저장하지 않는다.
+          cache-read-only: ${{ github.ref != 'refs/heads/main' || env.BACKEND_SAVE_CACHE != 'true' }}
+        env:
+          # 저장 이름이 같아도 갈래마다 끝을 달리해 같은 commit 에서 두 갈래가 같은 키에 저장하다 부딪히지 않게 한다.
+          GRADLE_BUILD_ACTION_CACHE_KEY_JOB_EXECUTION: ${{ github.sha }}-${{ github.job }}-${{ env.BACKEND_MODULE }}
+      # 저장할 때 이 job 이 쓰지 않은 파일은 캐시에서 지워진다(cache-cleanup). Checkstyle 처럼 테스트가 쓰지 않는 것도 여기서 써 남긴다.
+      - name: main 캐시에 담을 라이브러리 받기
+        if: github.ref == 'refs/heads/main' && env.BACKEND_SAVE_CACHE == 'true'
+        working-directory: backend
+        run: ./gradlew resolveCiDependencies
+      # 백엔드의 금융 producer 왕복 검사가 Bun을 쓴다.
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: .tool-versions
+      # 금융 producer 왕복 검사가 tossinvest 테스트 원본을 생성하고 금융 SDK를 bundle한다.
+      - name: 금융 producer 왕복 fixture 의존성
+        run: bun install --cwd connectors/tossinvest --frozen-lockfile
+      # --continue: 한 job 이 여러 모듈의 test 를 돌 때(core admin) 앞 모듈이 실패해도 뒤 모듈을 돌려 실패를 한 번에 보인다.
+      - name: 백엔드 테스트
+        if: env.BACKEND_SUITE == 'unit'
+        working-directory: backend
+        run: ./gradlew --continue ${{ env.BACKEND_TASKS }}
+      # 링크 바꿔치기 경쟁(#359) 재현 테스트는 스레드 경쟁이라 결과가 확률적이고 시간이 든다. PR 마다 돌리지 않고
+      # 정기 실행과 수동 실행에서만 짧게 돌려 핸들 경로가 유출 0 을 지키는지 본다. Linux 라 MOVE 와 EXCHANGE 모두 돈다.
+      - name: 링크 경쟁 재현 테스트 (#359)
+        if: env.BACKEND_MODULE == 'core' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        working-directory: backend
+        run: ./gradlew :core:linkRaceTest -PlinkRace.seconds=2
+      # H2 는 정렬 규칙이 다른 칸의 비교 같은 MySQL 고유의 실패를 내지 않는다. 운영과 같은 판과 기본 정렬 규칙으로 띄워
+      # 마이그레이션과 저장소 쿼리를 검사한다.
+      - name: 실제 MySQL 검사
+        if: env.BACKEND_SUITE == 'mysql'
+        run: bun scripts/checks/check-mysql-migration.ts ${{ env.BACKEND_TASKS }}
+      # 버전 날짜로 14일이 지난 마이그레이션 데이터 테스트가 남아 있으면 경고만 낸다. 지우는 절차는 backend/docs/data-schema.md 가 갖는다.
+      - name: 지울 마이그레이션 데이터 테스트 후보 (경고)
+        if: env.BACKEND_FIRST_MYSQL == 'true'
+        run: bun scripts/checks/migration-test-prune.ts --github
+      - name: 실패한 백엔드 검사 보고서
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: backend-report-${{ env.BACKEND_MODULE }}-attempt-${{ github.run_attempt }}
+          path: |
+            backend/core/build/test-results
+            backend/admin/build/test-results
+            backend/app/build/test-results
+          if-no-files-found: ignore
+          retention-days: 7
+      # 테스트 시간 기록이다. JUnit XML 만 올려 orch 가 테스트 클래스별 시간을 모은다(이름은 test-times-* 로 맞춘다).
+      # 성공한 실행의 보고서(backend-report-ok-*)를 대신한다. 실패한 실행도 올리고, orch 가 실패한 묶음을 시간 기록에서 뺀다.
+      # 업로드가 실패해도 검사 결과는 바꾸지 않는다.
+      - name: 테스트 시간 기록
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: test-times-backend-${{ env.BACKEND_MODULE }}-attempt-${{ github.run_attempt }}
+          path: backend/*/build/test-results/**/TEST-*.xml
+          if-no-files-found: ignore
+          retention-days: 7
+
+  backend-unit-connector:
+    name: backend-unit-app connector
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BACKEND_SUITE: unit
+      BACKEND_MODULE: app-connector
+      BACKEND_TASKS: ":app:test :admin:test -PtestShard=connector"
+      BACKEND_SAVE_CACHE: "true"
+    steps: *backend-steps
+
+  backend-unit-chat:
+    name: backend-unit-app chat
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BACKEND_SUITE: unit
+      BACKEND_MODULE: app-chat
+      BACKEND_TASKS: ":app:test :admin:test -PtestShard=chat"
+    steps: *backend-steps
+
+  backend-unit-rest:
+    name: backend-unit-app rest
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BACKEND_SUITE: unit
+      BACKEND_MODULE: app-rest
+      BACKEND_TASKS: ":app:test :admin:test -PtestShard=rest"
+    steps: *backend-steps
+
+  backend-mysql-1:
+    name: backend-mysql 1/2
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BACKEND_SUITE: mysql
+      BACKEND_MODULE: mysql-1
+      BACKEND_TASKS: "-PtestShard=1/2"
+      BACKEND_FIRST_MYSQL: "true"
+    steps: *backend-steps
+
+  backend-mysql-2:
+    name: backend-mysql 2/2
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BACKEND_SUITE: mysql
+      BACKEND_MODULE: mysql-2
+      BACKEND_TASKS: "-PtestShard=2/2"
+    steps: *backend-steps
+
+  backend-login-icon-image:
+    name: backend-login-icon-image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version-file: .tool-versions
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .tool-versions
+          package-manager-cache: false
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-read-only: true
+      - name: 서버 실행 JAR 빌드
+        working-directory: backend
+        run: ./gradlew :app:bootJar
+      # Dockerfile 의 builder 단계를 위에서 만든 JAR 로 바꾼다. Docker 안의 Gradle 은 캐시가 없어 Maven Central 이 429 로 막을 수 있다.
+      - name: 로그인 파비콘을 실제 서버 이미지에서 변환
+        run: |
+          mkdir -p "$RUNNER_TEMP/builder/app/app/build/libs"
+          cp backend/app/build/libs/*.jar "$RUNNER_TEMP/builder/app/app/build/libs/"
+          docker buildx build --load --build-context "builder=$RUNNER_TEMP/builder" --build-context repo=. -t fos-login-icon-check -f backend/Dockerfile backend
+          node scripts/dev/check-login-icon-image.ts --image fos-login-icon-check

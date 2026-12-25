@@ -10,8 +10,10 @@
 | [브리핑 줄](briefing-lines/README.md) | 구현됨 | [스펙](briefing-lines/spec.md), [설계](briefing-lines/design.md) |
 | [아침 브리핑 맞춤 지침과 웹 로그인 서비스](briefing-personalization/README.md) | 구현됨 | [스펙](briefing-personalization/spec.md), [설계](briefing-personalization/design.md) |
 | [살펴보기 결과 메시지](check-result-message/README.md) | 구현됨 | [스펙](check-result-message/spec.md), [설계](check-result-message/design.md) |
+| [조건 지켜보기](condition-watch/README.md) | 스펙만 | [스펙](condition-watch/spec.md), [설계](condition-watch/design.md) |
+| [맞춤 제안 카드](custom-suggestion/README.md) | 구현됨 | [스펙](custom-suggestion/spec.md), [설계](custom-suggestion/design.md) |
 | [바깥 글을 읽은 대화의 할 일 끝내기 확인 카드](follow-up-confirm-card/README.md) | 구현됨 | [스펙](follow-up-confirm-card/spec.md), [설계](follow-up-confirm-card/design.md) |
-| [예매나 구매가 바뀌면 딸린 기록을 맞추자고 먼저 제안하기](linked-change/README.md) | 스펙만 | [스펙](linked-change/spec.md) |
+| [예매나 구매가 바뀌면 딸린 기록을 맞추자고 먼저 제안하기](linked-change/README.md) | 설계까지 | [스펙](linked-change/spec.md), [설계](linked-change/design.md) |
 | [일이 끝난 뒤 이어서 하던 행동 제안](next-step-habit/README.md) | 구현됨 | [스펙](next-step-habit/spec.md), [설계](next-step-habit/design.md) |
 | [사용자 개인 지식 그래프](personal-knowledge/README.md) | 일부 구현 | [스펙](personal-knowledge/spec.md), [설계](personal-knowledge/design.md) |
 | [먼저 살펴보기 기능](proactive/README.md) | 구현됨 | [스펙](proactive/spec.md), [설계](proactive/design.md) |

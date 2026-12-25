@@ -3,8 +3,10 @@ package com.bifos.assistant.quality.application;
 import com.bifos.assistant.quality.domain.EvalResult.ItemUsage;
 import com.bifos.assistant.quality.domain.EvalResult.PinnedModel;
 import com.bifos.assistant.quality.domain.EvalResult.ServedModel;
+import com.bifos.assistant.quality.domain.type.EvalItemStatus;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
+import com.bifos.assistant.usage.execution.domain.type.CostBasis;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
@@ -13,6 +15,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -34,6 +37,25 @@ class EvalUsageReader {
 
     /** 문항의 앞 대화와 판정한 대화의 루트와 자손 실행을 센다. */
     ItemUsage read(List<Long> setupConversationIds, Long judgedConversationId) {
+        List<AgentExecution> executions = executions(setupConversationIds, judgedConversationId);
+        List<Long> ids = executions.stream().map(AgentExecution::id).toList();
+        List<ExecutionEvent> found = ids.isEmpty() ? List.of() : events.findByExecutionIdInOrderByExecutionIdAscSequenceAsc(ids);
+        return count(executions, found);
+    }
+
+
+    /** {@link #read} 가 셀 실행의 금액이 모두 확정됐는가. 왕복을 기다리는 동안의 금액은 최종 금액보다 작다. */
+    boolean costSettled(List<Long> setupConversationIds, Long judgedConversationId) {
+        return executions(setupConversationIds, judgedConversationId).stream().noneMatch(EvalUsageReader::awaitingCost);
+    }
+
+
+    private static boolean awaitingCost(AgentExecution execution) {
+        return execution.costBasis() == CostBasis.AWAITING_CALLS;
+    }
+
+
+    private List<AgentExecution> executions(List<Long> setupConversationIds, Long judgedConversationId) {
         List<Long> conversationIds = new ArrayList<>(setupConversationIds);
         conversationIds.add(judgedConversationId);
         List<AgentExecution> executions = new ArrayList<>();
@@ -42,13 +64,11 @@ class EvalUsageReader {
             executions.addAll(roots);
             executions.addAll(observer.descendants(roots.stream().map(AgentExecution::id).toList()));
         }
-        List<Long> ids = executions.stream().map(AgentExecution::id).toList();
-        List<ExecutionEvent> found = ids.isEmpty() ? List.of() : events.findByExecutionIdInOrderByExecutionIdAscSequenceAsc(ids);
-        return count(executions, found);
+        return executions;
     }
 
 
-    /** 실행 줄과 사건으로 합을 낸다. 금액은 실제 청구액이 있는 줄은 그 값, 없으면 환산액이다. */
+    /** 실행 줄과 사건으로 합을 낸다. 금액은 실제 청구액이 있는 줄은 그 값, 없으면 환산액이다. 확정되지 않은 줄이 있으면 합을 모르므로 비운다. */
     static ItemUsage count(List<AgentExecution> executions, List<ExecutionEvent> found) {
         int toolCalls = (int)found.stream().filter(event -> event.eventType() == ExecutionEventType.TOOL_COMPLETED).count();
         long input = 0;
@@ -78,6 +98,10 @@ class EvalUsageReader {
                 errors.add(execution.errorCode());
             }
         }
+        if (executions.stream().anyMatch(EvalUsageReader::awaitingCost)) {
+            cost = null;
+            currency = null;
+        }
         return new ItemUsage(executions.size(), toolCalls, input, output, cost, currency, List.copyOf(served), List.copyOf(errors));
     }
 
@@ -85,18 +109,28 @@ class EvalUsageReader {
     /**
      * 판정까지 가지 못한 문항으로 바꿀 까닭이다. 바꾸지 않으면 null 이다.
      *
-     * <p>규칙 미달이어도 판정한 대화의 마지막 루트 실행이 실패했으면 {@link EvalRunner#RUN_FAILED} 다. 실행이 실패해도 보내기는 끝난 것으로 돌아와 규칙
-     * 판정까지 가므로, 무료 한도나 제공업체 장애가 품질 미달로 섞이지 않게 한다. 고정한 모델과 다른 모델로 돈 실행이 있으면 {@link #MODEL_MISMATCH} 다.
+     * <p>통과했거나 규칙에 미달한 문항이라도 판정한 대화의 마지막 루트 실행이 실패했거나 성공하고도 답이 비었으면 {@link EvalRunner#RUN_FAILED} 다. 실행이 실패해도
+     * 보내기는 끝난 것으로 돌아와 규칙 판정까지 간다. 그대로 두면 무료 한도나 제공업체 장애가 품질 미달로 섞이고, 부르지 말아야 할 도구만 보는 문항은 답이 없어도
+     * 통과한다. 멈춘 실행은 답이 없어도 정상이라 그대로 둔다. 고정한 모델과 다른 모델로 돈 실행이 있으면 {@link #MODEL_MISMATCH} 다.
      *
+     * @param status 지금까지 정한 판정
      * @param reason 지금까지 정한 까닭
      * @param roots 판정한 대화의 루트 실행. 오래된 것부터다
+     * @param answerMissing 그 실행 번호가 남긴 답 글이 없는가
      */
-    static String unjudgedReason(String reason, List<AgentExecution> roots, PinnedModel pinned, ItemUsage usage) {
+    static String unjudgedReason(EvalItemStatus status, String reason, List<AgentExecution> roots, PinnedModel pinned, ItemUsage usage,
+        Predicate<Long> answerMissing) {
         if (mismatched(pinned, usage)) {
             return MODEL_MISMATCH;
         }
-        boolean ruleFailure = EvalRunner.RULES.equals(reason) || EvalJudge.NO_ANSWER.equals(reason);
-        return ruleFailure && !roots.isEmpty() && roots.getLast().status() == ExecutionStatus.FAILED ? EvalRunner.RUN_FAILED : null;
+        boolean judged = status == EvalItemStatus.PASSED || EvalRunner.RULES.equals(reason) || EvalJudge.NO_ANSWER.equals(reason);
+        if (!judged || roots.isEmpty()) {
+            return null;
+        }
+        AgentExecution last = roots.getLast();
+        boolean unanswered = last.status() == ExecutionStatus.SUCCEEDED && !EvalJudge.NO_ANSWER.equals(reason)
+            && answerMissing.test(last.id());
+        return last.status() == ExecutionStatus.FAILED || unanswered ? EvalRunner.RUN_FAILED : null;
     }
 
 

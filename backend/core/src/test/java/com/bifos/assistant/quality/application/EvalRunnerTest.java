@@ -1,5 +1,6 @@
 package com.bifos.assistant.quality.application;
 
+import com.bifos.assistant.quality.screenaction.application.EvalKnowledge;
 import com.bifos.assistant.quality.application.dto.JudgedConversation;
 import com.bifos.assistant.quality.expect.application.ExpectItems;
 import com.bifos.assistant.quality.expect.domain.EvalExpect;
@@ -58,8 +59,10 @@ import com.bifos.assistant.quality.domain.type.EvalActionType;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.modelchoice.application.EvaluationModelPins;
 import com.bifos.assistant.chat.turn.application.ChatService;
+import com.bifos.assistant.usage.execution.domain.type.CostBasis;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.quality.domain.EvalResult.ItemUsage;
 import com.bifos.assistant.quality.domain.EvalResult.ServedModel;
@@ -190,7 +193,7 @@ class EvalRunnerTest {
             new EvaluationSpendGuard(users));
         EvalActions actions = new EvalActions(confirmCards, followUps, taskCards, questionAnswers, connectorActions, actionService, workViews, delegatedAsks,
             outside, mock(ApprovalRetries.class));
-        observations = new EvalObservations(observer, tasks, connectorActions, cards, actions, linkOpener, new ServiceTimeProperties("Asia/Seoul"),
+        observations = new EvalObservations(observer, tasks, connectorActions, cards, mock(EvalKnowledge.class), actions, linkOpener, new ServiceTimeProperties("Asia/Seoul"),
             mock(SavedLogins.class), meaningJudge);
         runner = new EvalRunner(runs, rows, cleaner, conversations, observer, driver, evaluationUsers, users, chat,
             connectorActions, cards, observations, new ExpectItems(), actions,
@@ -618,8 +621,8 @@ class EvalRunnerTest {
     void doesNotWaitWithoutPendingCards() {
         runner.run(RUN, 7L, List.of(bundle(null, null)), null);
 
-        // 두 차례마다의 끝남 기다림 둘과 비우기 전 정착 기다림 하나다. 카드가 없으니 다시 도는 turn 기다림이 더 불리지 않는다.
-        verify(driver, times(3)).waitUntil(any(), any());
+        // 두 차례마다의 끝남 기다림 둘, 금액 확정 기다림 하나, 비우기 전 정착 기다림 하나다. 카드가 없으니 다시 도는 turn 기다림이 더 불리지 않는다.
+        verify(driver, times(4)).waitUntil(any(), any());
     }
 
 
@@ -734,6 +737,45 @@ class EvalRunnerTest {
         verify(chat).chooseTierForTask(CONVERSATION, ModelTier.HIGH);
         // 사람 화면의 단계 고르기는 사용자 기본 단계까지 바꾼다. 평가는 그 길을 쓰지 않는다.
         verify(chat, never()).chooseModelTier(any(), any(), any(), any(), any());
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("규칙만 보는 문항도 금액이 확정될 때까지 기다렸다 적고, 끝내 확정되지 않으면 금액을 비운 채 평가를 계속한다")
+    void waitsForSettledCostBeforeReadingUsage(boolean settles) {
+        ReflectionTestUtils.setField(runner, "usageReader", new EvalUsageReader(observer, mock(ExecutionEventRepository.class)));
+        AgentExecution root = mock(AgentExecution.class);
+        when(root.id()).thenReturn(5L);
+        when(root.status()).thenReturn(ExecutionStatus.SUCCEEDED);
+        when(root.costBasis()).thenReturn(CostBasis.AWAITING_CALLS);
+        when(root.actualCostMicros()).thenReturn(null);
+        when(root.estimatedCostMicros()).thenReturn(1L);
+        when(root.costCurrency()).thenReturn("USD");
+        when(observer.roots(CONVERSATION)).thenReturn(List.of(root));
+        List<Instant> deadlines = new ArrayList<>();
+        when(driver.waitUntil(any(), any())).thenAnswer(call -> {
+            BooleanSupplier settled = call.getArgument(1);
+            if (settled.getAsBoolean()) {
+                // 차례의 끝남처럼 이미 채워진 조건이다
+                return true;
+            }
+            deadlines.add(call.getArgument(0));
+            if (settles) {
+                when(root.costBasis()).thenReturn(CostBasis.COMPLETE_CALLS);
+                when(root.estimatedCostMicros()).thenReturn(9L);
+            }
+            return settled.getAsBoolean();
+        });
+
+        Instant before = Instant.now();
+        runner.run(RUN, 7L, List.of(bundle(null, null)), null);
+
+        ItemResult result = lastItem();
+        assertThat(result.status()).isEqualTo(EvalItemStatus.PASSED);
+        assertThat(result.usage().costMicros()).isEqualTo(settles ? 9L : null);
+        // 1분을 기다린 실행을 10초마다 확정하므로 그보다 길어야 한다
+        assertThat(deadlines).singleElement().satisfies(deadline -> assertThat(deadline).isAfter(before.plusSeconds(70)));
     }
 
 
@@ -861,6 +903,86 @@ class EvalRunnerTest {
         assertThat(lastItem().status()).isEqualTo(EvalItemStatus.FAILED);
         assertThat(lastItem().reasonCode()).isEqualTo(EvalRunner.RUN_FAILED);
         assertThat(lastItem().failures()).isEmpty();
+    }
+
+
+    @ParameterizedTest
+    @CsvSource(delimiter = ';', nullValues = "-", value = {
+        "실행이 실패함;FAILED;true;FAILED;RUN_FAILED",
+        "성공했지만 답이 빔;SUCCEEDED;true;FAILED;RUN_FAILED",
+        "답을 받음;SUCCEEDED;false;PASSED;-",
+        "답 없이 멈춤;CANCELLED;true;PASSED;-"})
+    @DisplayName("부르지 말아야 할 도구만 보는 문항도 마지막 루트 실행이 실패했거나 답이 비었으면 통과가 아니라 실행 오류로 적는다")
+    void unansweredQuestionIsNotPassed(String scenario, ExecutionStatus lastRun, boolean missing, EvalItemStatus status, String reason) {
+        answer(missing ? "" : "네, 알겠어요", "tool_search");
+        AgentExecution last = mock(AgentExecution.class);
+        when(last.id()).thenReturn(501L);
+        when(last.status()).thenReturn(lastRun);
+        when(observer.roots(CONVERSATION)).thenReturn(List.of(last));
+        when(observer.answerMissing(any(), eq(CONVERSATION), eq(501L))).thenReturn(missing);
+        EvalQuestion question = new EvalQuestion("no-delegate", "맡기지 않기", List.of(new EvalTurn("안녕", null, null)),
+            EvalExpect.NONE.with(ExpectKeys.NO_TOOLS, List.of("agent_delegate")), false);
+
+        runner.run(RUN, 7L, List.of(new EvalBundle("b", "묶음", 10, new PassRule(PassRule.RATIO, 0.85), List.of(question))), null);
+
+        assertThat(lastItem().status()).as(scenario).isEqualTo(status);
+        assertThat(lastItem().reasonCode()).as(scenario).isEqualTo(reason);
+        assertThat(lastItem().failures()).as(scenario).isEmpty();
+    }
+
+
+    @ParameterizedTest
+    @CsvSource({"FAILED", "SUCCEEDED"})
+    @DisplayName("앞 차례에 답이 있어도 마지막 차례의 실행이 실패했거나 답이 비었으면 통과 수에 넣지 않고 묶음의 오류로 센다")
+    void earlierAnswerDoesNotCoverUnansweredLastTurn(ExecutionStatus lastRun) {
+        AgentExecution first = root(500L, ExecutionStatus.SUCCEEDED);
+        AgentExecution last = root(501L, lastRun);
+        when(observer.roots(CONVERSATION)).thenReturn(List.of(first, last));
+        when(observer.answerMissing(any(), eq(CONVERSATION), eq(501L))).thenReturn(true);
+        observed(new TurnObservation("알겠어요", "SUCCEEDED", null, List.of(), List.of(), List.of(), false),
+            new TurnObservation("", lastRun.name(), null, List.of(), List.of(), List.of(), false));
+        EvalQuestion question = new EvalQuestion("two-turns", "두 차례",
+            List.of(new EvalTurn("먼저 인사해 줘", null, null), new EvalTurn("왜 그랬어?", null, null)),
+            EvalExpect.NONE.with(ExpectKeys.NO_TOOLS, List.of("task_delete")), false);
+
+        runner.run(RUN, 7L, List.of(new EvalBundle("b", "묶음", 10, new PassRule(PassRule.RATIO, 0.85), List.of(question))), null);
+
+        assertThat(lastItem().status()).isEqualTo(EvalItemStatus.FAILED);
+        assertThat(lastItem().reasonCode()).isEqualTo(EvalRunner.RUN_FAILED);
+        ArgumentCaptor<List<BundleResult>> bundles = ArgumentCaptor.captor();
+        verify(runs).finish(eq(RUN), bundles.capture(), eq(false), any(EvalCleanupOutcome.class));
+        assertThat(bundles.getValue()).containsExactly(new BundleResult("b", "FAILED", 0, 1, 0, 1));
+    }
+
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "-", value = {"CANCELLED,PASSED,-", "FAILED,FAILED,RUN_FAILED", "SUCCEEDED,FAILED,RUN_FAILED"})
+    @DisplayName("답 중에 보낸 글로 멈춘 답은 비어 있는 것이 정상이라 의도로 판정하고, 멈추지 않고 실패했거나 비었으면 실행 오류로 적는다")
+    void stoppedAnswerMayBeBlank(ExecutionStatus lastRun, EvalItemStatus status, String reason) {
+        AgentExecution last = root(501L, lastRun);
+        midTurnSent(true);
+        when(observer.midTurnJudgments(CONVERSATION)).thenReturn(List.of(new MidTurnJudgment("stop", null)));
+        when(observer.roots(CONVERSATION)).thenReturn(List.of(last));
+        when(observer.answerMissing(any(), eq(CONVERSATION), eq(501L))).thenReturn(true);
+        observed(new TurnObservation("", lastRun.name(), null, List.of(), List.of(), List.of(), false));
+
+        runner.run(RUN, 7L, List.of(midTurnBundle("stop")), null);
+
+        assertThat(lastItem().status()).isEqualTo(status);
+        assertThat(lastItem().reasonCode()).isEqualTo(reason);
+    }
+
+
+    private void observed(TurnObservation... turns) {
+        when(observer.observe(any(), eq(CONVERSATION), eq(false))).thenReturn(new CheckObservation(List.of(turns), 0, false, null, null, false));
+    }
+
+
+    private static AgentExecution root(Long id, ExecutionStatus status) {
+        AgentExecution execution = mock(AgentExecution.class);
+        when(execution.id()).thenReturn(id);
+        when(execution.status()).thenReturn(status);
+        return execution;
     }
 
 

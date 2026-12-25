@@ -1,7 +1,6 @@
 package com.bifos.assistant.mcp;
 
 import com.bifos.assistant.testsupport.McpInvalidParams;
-import java.util.Map;
 import com.bifos.assistant.orchestration.plan.application.WorkPlans;
 import static org.assertj.core.api.Assertions.assertThat;
 

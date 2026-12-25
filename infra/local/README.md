@@ -20,18 +20,30 @@ PyYAML 은 `hermes/bundle.sh` 가 쓴다. 없으면 `up` 이 맨 앞에서 설�
 
 | 맞추는 것 | 값 |
 | --- | --- |
-| Hermes root 설정의 `model` 절 | 운영과 같은 `openai-codex` 와 기본 모델. 새 에이전트 profile 은 이 절을 물려받지 않고 설정 틀의 `fos-unselected` 를 쓴다 |
+| Hermes root 설정의 `model` 절 | 운영과 같은 `openai-codex` 와 기본 모델. 새 에이전트 profile 은 이 절을 물려받지 않고 설정 틀의 `fos-unselected` 를 쓴다. 단계표가 빈 동안은 다르다([단계표가 빈 동안의 새 에이전트](#단계표가-빈-동안의-새-에이전트)) |
 | 그룹 모델 단계표 | 비었을 때만 Instant, Medium, High 칸을 Codex 모델 하나와 추론 강도 low, medium, high 로 채우고 기본 칸을 Medium 으로 둔다. 쓸 수 있는 공용 계정이 없으면 비워 두고, 로그인하거나 한도가 풀리면 감시가 채운다(아래 "모델 계정") |
-| Claude 범주의 단계표 | 한 번도 정하지 않았을 때만 켜고 운영과 같은 모델로 채운다. Instant 는 `claude-haiku-5-5` high, Medium 은 `claude-sonnet-5-6` medium, High 는 `claude-sonnet-5-6` high 다. 원본은 [`personal-subscription.ts`](personal-subscription.ts) 의 `CLAUDE_TIERS` 다(아래 "모델 계정") |
+| Claude 범주의 단계표 | 한 번도 정하지 않았을 때만 켜고 운영과 같은 모델로 채운다. Instant 는 `claude-haiku-5-5` high, Medium 은 `claude-sonnet-5-6` medium, High 는 `claude-sonnet-5-6` high 다. 원본은 [`personal-subscription.ts`](model-account/personal-subscription.ts) 의 `CLAUDE_TIERS` 다(아래 "모델 계정") |
 | 기본 도구 | 실행 공간 정책을 설치하고 Control Plane 의 기본 도구 재시도를 켠다. 기동 점검은 이미 켜진 실행 공간 도구를 현재 정책으로 다시 저장한다. 슬롯의 첫 전체 `up` 은 기존 로컬 에이전트에서 빠진 셸 기본 도구도 한 번 복구한다 |
 
 Control Plane 이 뜬 뒤 첫 관리자가 등록될 때까지 기다린다. 관리 API 를 끝내 부르지 못하면 `up` 은 이유를 알리고 멈춘다. 이미 띄운 컨테이너는 계속 실행되며, 실패 원인을 해결한 뒤 `up` 을 다시 돌리면 나머지 준비도 이어진다.
 
 MySQL 컨테이너에는 root 비밀번호(`MYSQL_ROOT_PASSWORD`)만 주고 클라이언트 기본 비밀번호(`MYSQL_PWD`)는 주지 않는다. 주면 빈 볼륨의 첫 초기화에서 공식 이미지의 초기화 스크립트가 root 접속을 거절당해 사용자를 만들지 못한다. 그렇게 첫 초기화가 멈춘 볼륨은 `down` 뒤 볼륨 `fos-local-mysql` 을 지우고 다시 띄운다.
 
+### 사용 금액과 가격표
+
+사용 금액은 models.dev 가격표로 환산한다. 가격표는 Control Plane 이 기동한 뒤 백그라운드에서 받아 슬롯 데이터 자리의 `pricing/models-dev.json` 에 둔다. 손으로 넣을 파일이나 값은 없다. 모든 슬롯이 같은 주소에서 받고 파일은 슬롯마다 따로 둔다.
+
+| 상황 | 동작 |
+| --- | --- |
+| 처음 띄웠다 | 받은 파일을 읽은 뒤(받고 나서 최대 1분) 끝난 실행부터 금액이 적힌다. 그 전에 끝난 실행은 금액이 비고 합계에서 0원으로 센다 |
+| 인터넷이 없거나 받기에 실패했다 | 스택은 그대로 뜬다. 받아 둔 파일이 있으면 오래됐어도 계속 쓰고, 없으면 금액만 비운다. 한 시간마다 다시 받는다 |
+| 받은 지 하루가 지났거나 Control Plane 을 다시 띄웠다 | 새로 받는다. 내용이 같으면 파일을 바꾸지 않는다 |
+
+`down`, `up`, `reset-db` 는 이 파일을 남긴다. 하루 한도처럼 금액을 보는 칸을 돌리기 전에는 `logs backend` 에서 "가격표를 새로 받아 바꿨다" 나 "받은 가격표가 지금 것과 같아 그대로 둔다" 줄을 확인한다.
+
 ## 리눅스에서 띄우기
 
-명령은 맥과 같다. `up` 이 `docker info` 의 보안 옵션으로 Docker 의 종류를 구분하고 컨테이너의 사용자 번호를 정한다. 사람이 줄 값은 없다. 판단은 [`docker-host.ts`](docker-host.ts) 한곳에 있다.
+명령은 맥과 같다. `up` 이 `docker info` 의 보안 옵션으로 Docker 의 종류를 구분하고 컨테이너의 사용자 번호를 정한다. 사람이 줄 값은 없다. 판단은 [`docker-host.ts`](docker/docker-host.ts) 한곳에 있다.
 
 | 종류 | 호스트 폴더의 주인 | 컨테이너의 사용자 번호 |
 | --- | --- | --- |
@@ -52,6 +64,19 @@ MySQL 컨테이너에는 root 비밀번호(`MYSQL_ROOT_PASSWORD`)만 주고 클�
 - 일반 리눅스에서 `up` 을 처음부터 끝까지 돌려 보지 않았다. 리눅스 폴더를 이미지마다 붙여 파일 주인만 확인했다.
 - Langfuse 는 저장소 컨테이너의 사용자 번호가 이미지마다 달라 일반 리눅스와 rootless 에서 뜨지 않을 수 있다.
 - 리눅스용 Docker Desktop 에서 사용자 번호가 맞는지 보지 않았다.
+
+## 파일의 자리
+
+| 자리 | 두는 것 |
+| --- | --- |
+| 바로 아래 | 진입점 `local-stack.ts` 와 그 테스트, 이 안내, `compose.yml` 과 `hermes.Dockerfile` |
+| `claude-code/` | Hermes 이미지에 넣는 Claude Code 의 버전 |
+| `model-account/` | 공용 모델 계정의 한도를 보고 provider 를 바꾸는 코드와 사용자의 Claude 구독 |
+| `docker/` | Docker 의 종류 판단, 브라우저와 실행 공간의 Docker 중계 |
+| `langfuse/` | 로컬 Langfuse 의 구성과 켜고 끄기 |
+| `shared/` | 진입점과 회귀 실행기가 함께 쓰는 설정, API 호출, 로그인 쿠키, 품질 묶음 읽기 |
+
+테스트는 대상 파일 곁에 둔다. 바로 아래에 둘 수 있는 파일은 [`infra-layout.test.ts`](../../test/repo/infra-layout.test.ts) 가 정한다.
 
 ## 띄우고 내리기
 
@@ -75,7 +100,7 @@ node infra/local/local-stack.ts reset-db           # Control Plane DB 와 그것
 | --- | --- | --- |
 | mysql | `mysql:8.4`. 데이터는 볼륨 `fos-local-mysql` | 열지 않는다 |
 | hermes | `hermes/tests/hermes_contract.py` 의 상류 버전 이미지에 [`hermes.Dockerfile`](hermes.Dockerfile) 이 Claude Code CLI, Python 패키지, managed 설정, bun 을 더한다. `hermes/bundle.sh` 묶음, 고정 commit 의 provider 플러그인, `connectors/Dockerfile` 의 플러그인 묶음을 붙인다 | 열지 않는다 |
-| docker-proxy | [`docker-proxy.ts`](docker-proxy.ts). 사용자 브라우저와 Hermes 실행 공간의 Docker 중계 | 열지 않는다 |
+| docker-proxy | [`docker-proxy.ts`](docker/docker-proxy.ts). 사용자 브라우저와 Hermes 실행 공간의 Docker 중계 | 열지 않는다 |
 | backend | 맥에서 `./gradlew :app:bootJar` 로 만든 jar 를 Java 컨테이너로 띄운다. 브라우저 컨테이너의 망 주소로 붙어야 해서 같은 망에 둔다 | loopback 의 47380 포트(기본 슬롯만 `FOS_LOCAL_BACKEND_PORT` 로 바꾼다) |
 | web | `web/Dockerfile` | `http://localhost:47300`(기본 슬롯만 `FOS_LOCAL_WEB_PORT` 로 바꾼다) |
 
@@ -92,7 +117,7 @@ Control Plane 은 real profile(`backend/core/src/main/resources/application-real
 
 `up` 은 [Hermes 실행 공간 정책](../../hermes/README.md#셸-실행-공간)을 슬롯마다 설치한다. Hermes 는 셸, 파일, Python 코드 실행을 슬롯 전용 Docker 망에서 돌린다. 사용자 전용 에이전트는 주인의 작업 폴더를 쓰고, 그룹 공개 에이전트와 주인 없는 에이전트는 에이전트 전용 폴더를 쓴다. 원문 첨부는 해당 실행 공간에 읽기 전용으로 붙는다.
 
-Hermes 는 전용 Unix 소켓으로 [Docker 중계](sandbox-proxy.ts)를 부른다. 중계는 지정한 이미지와 망, 작업 폴더와 읽기 전용 마운트만 전달한다. `down` 은 슬롯의 실행 공간 컨테이너와 전용 망을 내리고 작업 파일은 남긴다.
+Hermes 는 전용 Unix 소켓으로 [Docker 중계](docker/sandbox-proxy.ts)를 부른다. 중계는 지정한 이미지와 망, 작업 폴더와 읽기 전용 마운트만 전달한다. `down` 은 슬롯의 실행 공간 컨테이너와 전용 망을 내리고 작업 파일은 남긴다.
 
 확인할 때는 기본 비서와 일을 맡긴 하위 에이전트의 켜진 도구에서 `terminal`, `file`, `code_execution` 을 확인한다. 대화로 셸을 시켜 작업 폴더에 작은 파일을 만들고 내용을 다시 읽는다. 첨부를 맡긴 경우 하위 에이전트가 그 원문을 작업 폴더로 복사해 읽는지 본다.
 
@@ -117,9 +142,9 @@ node infra/local/local-stack.ts --slot a remove    # 슬롯의 컨테이너, MyS
 | git 의 연결된 워크트리 | 요청을 보내기 전에 멈추고 고르는 방법을 알린다 | `--slot default` |
 
 - 환경 변수 `FOS_LOCAL_SLOT` 으로도 같은 이름을 준다. `--slot` 이 먼저다. 이름 자리가 비어 있으면(`--slot ""`) 어느 체크아웃에서나 멈춘다.
-- [`api.ts`](api.ts) 나 [`config.ts`](config.ts) 를 import 하는 스크립트도 같다. `node <스크립트> --slot a` 처럼 부르면 그 슬롯의 주소와 토큰을 쓴다. 전용 슬롯을 검증하던 스크립트가 이름을 빠뜨려 사용자가 쓰는 기본 슬롯에 예약을 만든 뒤로 이렇게 한다.
+- [`api.ts`](shared/api.ts) 나 [`config.ts`](shared/config.ts) 를 import 하는 스크립트도 같다. `node <스크립트> --slot a` 처럼 부르면 그 슬롯의 주소와 토큰을 쓴다. 전용 슬롯을 검증하던 스크립트가 이름을 빠뜨려 사용자가 쓰는 기본 슬롯에 예약을 만든 뒤로 이렇게 한다.
 - 이 문서에서 `--slot` 이 없는 명령은 메인 체크아웃에서 부르는 꼴이다. 워크트리에서는 `--slot` 을 붙인다.
-- `config.ts` 를 불러오는 테스트는 [`test-slot.ts`](test-slot.ts) 를 맨 앞에 import 한다. 빠뜨리면 워크트리에서 테스트가 멈춘다.
+- `config.ts` 를 불러오는 테스트는 [`test-slot.ts`](shared/test-slot.ts) 를 맨 앞에 import 한다. 빠뜨리면 워크트리에서 테스트가 멈춘다.
 
 | 칸 | 기본 슬롯 | 다른 슬롯(번호 n) |
 | --- | --- | --- |
@@ -219,9 +244,9 @@ node infra/local/local-stack.ts langfuse down    # Hermes 의 plugin 을 끄고 
 ```
 
 - 화면은 `http://localhost:47330` 이다(`FOS_LOCAL_LANGFUSE_PORT` 로 바꾼다). 로그인 주소와 비밀번호는 데이터 자리의 `langfuse/login.txt` 를 열어 본다. 스크립트는 출력하지 않는다.
-- 구성은 [`langfuse.yml`](langfuse.yml) 이 갖는다. 공식 docker compose 에서 화면, worker, Postgres, ClickHouse, Redis, MinIO 만 남겼다.
-- 켜면 Hermes 이미지에 든 Langfuse SDK 와 Hermes 카탈로그의 Langfuse plugin 을 쓴다. 고정한 plugin 원본과 SDK 버전은 [`langfuse.ts`](langfuse.ts) 가 갖는다.
-  - 키는 [`langfuse-hermes.yml`](langfuse-hermes.yml) 이 Hermes 의 관리자 고정 env 로 붙여 모든 profile 이 같은 프로젝트로 보낸다.
+- 구성은 [`langfuse.yml`](langfuse/langfuse.yml) 이 갖는다. 공식 docker compose 에서 화면, worker, Postgres, ClickHouse, Redis, MinIO 만 남겼다.
+- 켜면 Hermes 이미지에 든 Langfuse SDK 와 Hermes 카탈로그의 Langfuse plugin 을 쓴다. 고정한 plugin 원본과 SDK 버전은 [`langfuse.ts`](langfuse/langfuse.ts) 가 갖는다.
+  - 키는 [`langfuse-hermes.yml`](langfuse/langfuse-hermes.yml) 이 Hermes 의 관리자 고정 env 로 붙여 모든 profile 이 같은 프로젝트로 보낸다.
   - 이미 있는 에이전트 profile 은 `local-stack.ts` 가, 새로 만들 profile 은 고친 설치 묶음의 설정 틀이 plugin 을 켠다. 판정 전용 profile 은 켜지 않는다.
   - 켜고 끄면 Hermes 를 다시 만든다. 다시 띄운 뒤에는 위 "슬롯" 의 MCP 확인이 profile 마다 Control Plane 도구가 붙었는지 본다.
 - plugin 은 지시문(system, developer)과 대화 메시지, 도구 호출, 토큰(캐시 읽기와 추론 토큰 포함), 시간을 남긴다. 모델에 보낸 도구 정의(도구 설명)는 남기지 않는다. 지시문 크기는 각 호출의 metadata 의 `system_prompt_chars` 로 본다.
@@ -278,7 +303,7 @@ Google 칸은 비어도 뜬다. 그때는 로컬 web 의 Google 로그인만 꺼
 
 | 상황 | 하는 일 |
 | --- | --- |
-| 쓰던 provider 가 한도에 걸림 | 로그인이 있고 한도가 남은 다음 provider 로 바꾼다. 차례와 모델은 [`provider-route.ts`](provider-route.ts) 의 `LOCAL_PROVIDERS` 가 갖는다 |
+| 쓰던 provider 가 한도에 걸림 | 로그인이 있고 한도가 남은 다음 provider 로 바꾼다. 차례와 모델은 [`provider-route.ts`](model-account/provider-route.ts) 의 `LOCAL_PROVIDERS` 가 갖는다 |
 | 한도가 풀림 | 바꾸기 전 모델로 되돌린다. 그 사이 사람이 고친 값은 두고, 이 전환이 쓴 값만 되돌린다 |
 | 사람이 쉬게 함 | 한도가 남아 있어도 다음 provider 로 바꾼다(아래 "공용 계정 쉬게 하기") |
 | 쓸 수 있는 provider 가 없음 | 아무것도 바꾸지 않고 어느 `login` 을 돌려야 하는지 알린다 |
@@ -314,7 +339,8 @@ node infra/local/local-stack.ts resume codex grok  # 다시 쓴다
 - **감시는 그 슬롯을 `up` 한 체크아웃의 코드로 돈다.** 이 설정이 없던 코드의 감시는 설정을 읽지 않고 Codex 를 계속 쓴다. `rest` 와 `status` 가 알려 주며, 이 설정이 든 체크아웃에서 그 슬롯을 `up` 해야 한다. 옛 체크아웃의 `up` 이나 회귀 실행은 옛 감시를 다시 띄운다.
 - 갈 곳이 없으면(쉬게 했고 Claude 토큰도 없음) 쉬게 한 provider 로 되돌리지 않고 안내를 남긴다. 단계표와 설정은 바꿀 곳이 없어 Codex 그대로라 화면에서 보낸 대화는 Codex 를 부를 수 있다. 그래서 `up` 은 스택을 띄운 뒤 실패로 끝나고 회귀 실행은 돌기 전에 멈춘다. 기본 슬롯 web 의 "AI 구독" 에 토큰을 넣으면 풀린다.
 - 쉬게 함을 단계표와 설정에 맞추지 못했을 때도 `up` 과 회귀 실행이 멈춘다. 까닭은 데이터 자리의 `logs/provider-route.log` 를 본다.
-- **쉬게 해도 Codex 를 부를 수 있는 길이 남는다.** 그룹 공개 에이전트처럼 토큰을 받지 못하는 에이전트는 Claude 로 바꾸지 않으므로, profile 설정의 `model` 절(Codex)로 돈다. Codex 만 쉬게 했고 Grok 이 쓸 수 있으면 Grok 으로 간다. Codex 를 전혀 쓰지 않아야 하는 확인은 비공개 에이전트로 한다.
+- **쉬게 해도 Codex 를 부를 수 있는 길이 남는다.** 쉬게 하기 전부터 있던 에이전트 가운데 그룹 공개 에이전트처럼 토큰을 받지 못하는 것은 Claude 로 바꾸지 않으므로, profile 설정의 `model` 절(Codex)로 돈다. Codex 만 쉬게 했고 Grok 이 쓸 수 있으면 Grok 으로 간다. Codex 를 전혀 쓰지 않아야 하는 확인은 비공개 에이전트로 한다.
+- Codex 와 Grok 을 모두 쉬게 해 Claude 로 도는 동안 새로 만든 그룹 공개 에이전트는 Claude 설정으로 시작한다. 토큰이 없어 쓸 수 있는 공용 계정이 생길 때까지 실행이 실패한다(위 "단계표가 빈 동안의 새 에이전트").
 - 판정 전용 profile 은 토큰을 받아 Claude 로 돈다. 감시가 돌기 전에 새로 만든 판정 profile 은 다음 주기에 토큰을 받는다.
 
 #### Claude 구독 토큰을 나눠 쓰는 예외
@@ -324,7 +350,7 @@ node infra/local/local-stack.ts resume codex grok  # 다시 쓴다
 
 - 감시가 기본 슬롯의 `local-admin` profile 에서 토큰을 읽어, 각 슬롯의 관리자와 평가 사용자에게는 "AI 구독" API 로, 주인이 없는 판정 전용 profile 에는 대시보드 plugin 경로로 넣는다. 평가 사용자는 준비된 뒤에만 넣는다. 먼저 평가용 토큰으로 부르면 기본 비서 없는 사용자가 만들어진다. 갱신 토큰이 없는 값이라 나눠 써도 한쪽이 다른 쪽을 끊지 않는다.
 - 공용 단계에는 개인 구독을 저장할 수 없으므로 단계표를 비우고 Hermes 설정의 기본 모델을 Claude 로 바꾼다. 공용 계정이 풀리거나 `resume` 하면 단계, 강도, 기본 모델을 모두 되돌린다.
-- 토큰을 받지 못한 에이전트는 Claude 로 바꾸지 않는다. 제품이 비공개 에이전트에만 토큰을 넣으므로, 그룹 공개 에이전트는 공용 계정이 풀릴 때까지 실패한다(쉬게 한 때는 위 "공용 계정 쉬게 하기"). Hermes root 가 Claude 인 동안 옛 버전으로 만든 에이전트는 그 설정을 물려받았고, 쓸 수 있는 공용 계정이 생긴 주기에 그 모델로 돌아온다. 로그인이 없거나 막힌 모델로는 돌리지 않는다. 토큰이 몇 초 뒤에 오는 새 에이전트의 첫 실행이 그 계정으로 가기 때문이다.
+- 이미 있는 에이전트가 토큰을 받지 못했으면 Claude 로 바꾸지 않는다. 구독으로 도는 동안 새로 만드는 에이전트는 토큰과 상관없이 Claude 설정으로 시작한다(위 "단계표가 빈 동안의 새 에이전트"). 제품이 비공개 에이전트에만 토큰을 넣으므로, 그룹 공개 에이전트는 공용 계정이 풀릴 때까지 실패한다(쉬게 한 때는 위 "공용 계정 쉬게 하기"). Hermes root 가 Claude 인 동안 옛 버전으로 만든 에이전트는 그 설정을 물려받았고, 쓸 수 있는 공용 계정이 생긴 주기에 그 모델로 돌아온다. 로그인이 없거나 막힌 모델로는 돌리지 않는다. 토큰이 몇 초 뒤에 오는 새 에이전트의 첫 실행이 그 계정으로 가기 때문이다.
 - 토큰 값은 로그, 명령 인자, 상태 파일에 남기지 않는다. 상태 파일에는 값의 해시만 둔다.
 - 기본 슬롯 web 에서 토큰을 지우면 나눠 넣은 것도 다음 주기에 지운다. 기본 슬롯을 `reset-db` 하면 토큰도 지워지므로 다시 넣는다.
 - worker 의 검증과 평가가 사용자의 Claude 한도를 함께 쓴다.
@@ -430,3 +456,22 @@ node infra/local/local-stack.ts up backend   # 끝나면 끈다
 - 판정 재료는 상태 응답의 카드, backend 로그의 "비서 제안을 받았다" 줄(카드 순번, 번호 꼴의 `readIds`, `skipped`), 그 실행의 Hermes 대화 기록이다. 로컬 스택은 로컬 KEK 로 봉인하므로 봉인 칸은 DB 에서 바로 읽지 못한다. `readFrom` 과 블록 원문, 맡긴 실행이 돌려준 결과는 정리를 끈 동안 Hermes 데이터 자리의 그 profile 대화 기록(`state.db`)에서 본다.
 - `NONE` 만으로는 빈 결과로 보지 않는다. 그날 줄이 끝남이고 결과가 `NOTHING_NEW` 이며 로그 줄이 있을 때만 빈 결과다.
 - 카드 글과 메일 내용은 PR 본문에 옮기지 않는다.
+
+## 주문 승인 카드 돌려 보기
+
+토스증권 주문은 Control Plane 의 금융 확인을 모두 통과해야 승인 카드가 뜬다. 스택이 맞추는 것과 직접 켜는 것은 아래와 같다.
+
+| 조건 | 로컬에서 맞추는 법 |
+| --- | --- |
+| Hermes 가 Control Plane 에 금융 보호 상태를 묻는 주소 | `compose.yml` 이 준다 |
+| 주문 기록을 해시하는 키 파일 | `up` 이 비밀값 폴더에 한 번 만든다 |
+| 주문할 수 있는 계좌 | 셸 값 `FOS_LOCAL_FINANCIAL_ACCOUNT` 에 계좌 순번을 주고 띄운다. 그 계좌는 로컬 관리자만 쓴다. 값이 없으면 주문은 닫혀 있다 |
+
+```bash
+# cwd: 저장소 root. 순번은 대역 연결이 주는 계좌의 것이다
+FOS_LOCAL_FINANCIAL_ACCOUNT=1 node infra/local/local-stack.ts --slot <이름> up
+```
+
+- **기본 슬롯에서는 켤 수 없다.** 사용자의 실제 증권 연결이 있을 수 있어서 `up` 이 멈춘다.
+- 전용 슬롯에서도 지어낸 계좌를 주는 대역 연결만 쓰고, 카드가 뜨는 데까지만 본다. 승인하지 않는다.
+- 카드가 뜨지 않으면 backend 로그의 "금융 준비를 거절했다" 줄에서 `stage` 를 본다. `guard_state` 면 Hermes 로그의 "금융 보호 지원을 확인하지 못했다" 줄에 까닭이 있다.

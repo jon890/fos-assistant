@@ -74,7 +74,6 @@ type Kind =
   | "agentConnections"
   | "agentConnection"
   | "adminAgentConnection"
-  | "specialist"
   | "none";
 
 /** 비정상 응답 본문 때문에 Control Plane 호출 자체가 던져도 고정 오류로 돌린다. 호출은 계약 경로의 `callContract` 다. */
@@ -112,8 +111,6 @@ function safeData(kind: Kind, value: unknown) {
       return safeAgentConnection(value);
     case "adminAgentConnection":
       return safeAdminAgentConnection(value);
-    case "specialist":
-      return safeSpecialist(value);
     case "none":
       // 본문 없는 성공(204)이다. 원격이 무엇을 실어 보내도 옮기지 않는다.
       return null;
@@ -185,6 +182,7 @@ function safeBindings(value: unknown) {
       applyFailed: bool(item.applyFailed),
       removed: item.removed === true,
       skippedSkills: safeSkippedSkills(item.skippedSkills),
+      installStalled: item.installStalled === true,
     };
   });
 }
@@ -307,6 +305,9 @@ function safeConnection(value: unknown) {
   const checkedAt = nullableText(item.checkedAt);
   if (checkedAt !== null && !Number.isFinite(Date.parse(checkedAt)))
     throw new Error();
+  const lastUsedAt = nullableText(item.lastUsedAt);
+  if (lastUsedAt !== null && !Number.isFinite(Date.parse(lastUsedAt)))
+    throw new Error();
   const secretPrefixes = stringMap(item.secretPrefixes);
   if (Object.values(secretPrefixes).some((prefix) => prefix.length > 4))
     throw new Error();
@@ -316,6 +317,7 @@ function safeConnection(value: unknown) {
     secretPrefixes,
     values: stringMap(item.values),
     checkedAt,
+    lastUsedAt,
     bindings: safeBindings(item.bindings),
     undeclaredTools: undeclaredCount(item.undeclaredTools),
     listedTools: listedCount(item.listedTools),
@@ -376,6 +378,7 @@ function safeAgentConnection(value: unknown): Agent.AgentConnectionView {
     toolCount: count(item.toolCount),
     skills: list(item.skills).map(text),
     skippedSkills: safeSkippedSkills(item.skippedSkills),
+    installStalled: item.installStalled === true,
   };
 }
 
@@ -385,21 +388,4 @@ function safeAgentConnection(value: unknown): Agent.AgentConnectionView {
  */
 function safeAdminAgentConnection(value: unknown): Agent.AgentConnectionView {
   return safeAgentConnection({ ...record(value), skippedSkills: [] });
-}
-
-/** 전문 에이전트를 만든 결과다. 새 에이전트에서 본 연결과 연결을 뗀 에이전트들만 옮긴다. */
-function safeSpecialist(value: unknown) {
-  const item = record(value);
-  return {
-    agentCode: agentCode(item.agentCode),
-    agentName: text(item.agentName),
-    connection: safeAgentConnection(item.connection),
-    detachedFrom: list(item.detachedFrom).map((entry) => {
-      const detached = record(entry);
-      return {
-        agentCode: agentCode(detached.agentCode),
-        agentName: text(detached.agentName),
-      };
-    }),
-  };
 }

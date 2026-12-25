@@ -74,6 +74,7 @@ const disconnected = {
   secretPrefixes: {},
   values: {},
   checkedAt: null,
+  lastUsedAt: null,
   bindings: [],
   undeclaredTools: 0,
 };
@@ -165,8 +166,8 @@ test("연결 다시 확인은 확인 시각을 갱신하고, 실패하면 준비
     return route.fulfill({ status: reply.status ?? 200, json: reply.json });
   });
   const badge = page.getByTestId("connection-status");
-  // 붙은 곳이 없는 준비된 연결이라 전문 에이전트 만들기를 권한다.
-  const offer = page.getByTestId("specialist-agent-offer");
+  // 붙은 곳이 없는 준비된 연결이라 곧 붙는다고 알린다.
+  const waiting = page.getByTestId("connector-connected-notice");
   const check = page.getByRole("button", { name: "연결 다시 확인" });
   const press = () =>
     clickAndWaitForResponse(
@@ -176,15 +177,25 @@ test("연결 다시 확인은 확인 시각을 갱신하고, 실패하면 준비
       /\/connections\/demo-notes\/check$/,
     );
 
-  await test.step("성공하면 확인 시각이 바뀐다", async () => {
-    reply = { json: { ...ready, checkedAt: "2026-10-01T12:00:00Z" } };
+  const lastUsed = page.getByTestId("connection-last-used");
+
+  await test.step("성공하면 확인 시각이 바뀌고, 비서가 쓴 연결에만 마지막 사용 시각이 보인다", async () => {
+    reply = {
+      json: {
+        ...ready,
+        checkedAt: "2026-10-01T12:00:00Z",
+        lastUsedAt: "2026-10-01T03:05:00Z",
+      },
+    };
     await page.goto(`/connections/${DEMO_ID}`);
     await expect(badge).toHaveText("연결됨");
     await expect(check).toHaveAttribute("data-variant", "outline");
+    await expect(lastUsed).toHaveCount(0);
     const before = await page.getByText(/마지막 확인:/).textContent();
     await press();
     expect(checks).toBe(1);
     await expect(page.getByText(/마지막 확인:/)).not.toHaveText(before!);
+    await expect(lastUsed).toHaveText(/^마지막 사용: .*12:05$/);
     await expect(badge).toHaveText("연결됨");
     await expect(check).toBeEnabled();
   });
@@ -211,12 +222,12 @@ test("연결 다시 확인은 확인 시각을 갱신하고, 실패하면 준비
         after: pending,
       };
       await expect(badge).toHaveText("연결됨");
-      await expect(offer).toBeVisible();
+      await expect(waiting).toBeVisible();
       await expect(page.getByLabel("토큰", { exact: true })).toBeHidden();
       await check.click();
       await expect(badge).toHaveText("준비 중");
       await expect(badge).toHaveAttribute("data-variant", "warning");
-      await expect(offer).toHaveCount(0);
+      await expect(waiting).toHaveCount(0);
       await expect(page.getByRole("main").getByRole("alert")).toHaveText(
         message,
       );
@@ -629,7 +640,7 @@ test("관리자의 다시 확인이 거절되면 까닭마다 정해 둔 문구�
     });
 });
 
-test("도구마다 사람 말 이름과 요약, 위험도와 실행 방식을 보이고 실제 이름은 숨기며, 도구가 없거나 선언하지 않았으면 알린다", async ({
+test("도구를 하는 방식으로 묶어 사람 말 이름과 요약을 보이고 실제 이름은 숨기며, 도구가 없거나 선언하지 않았으면 알린다", async ({
   page,
 }) => {
   let view: unknown = disconnected;
@@ -647,20 +658,21 @@ test("도구마다 사람 말 이름과 요약, 위험도와 실행 방식을 �
   });
   await page.goto(`/connections/${DEMO_ID}`);
   await expect(page.getByTestId("connector-tool")).toHaveCount(3);
-  const write = page
-    .getByTestId("connector-tool")
-    .filter({ hasText: "메모 쓰기" });
-  await expect(write).toContainText("쓰기");
-  await expect(write).toContainText("바로 실행해요");
-  await expect(write).toContainText("메모를 한 건 남겨요.");
+  const group = (title: string) =>
+    page.getByTestId("connector-tool-group").filter({ hasText: title });
   await expect(
-    page.getByTestId("connector-tool").filter({ hasText: "범위 목록 보기" }),
-  ).toContainText("바로 실행해요");
-  await expect(
-    page.getByTestId("connector-tool").filter({ hasText: "이름 없는 도구" }),
-  ).toContainText("바로 실행해요");
+    group("볼 수 있는 것").getByTestId("connector-tool"),
+  ).toContainText(["범위 목록 보기"]);
+  const direct = group("부탁하면 바로 하는 일").getByTestId("connector-tool");
+  await expect(direct).toHaveCount(2);
+  await expect(direct.nth(1)).toHaveText("이름 없는 도구");
+  await expect(group("승인한 뒤에만 하는 일")).toHaveCount(0);
+  await direct.nth(0).getByText("메모 쓰기", { exact: true }).click();
+  await expect(direct.nth(0).getByText("메모를 한 건 남겨요.")).toBeVisible();
+  // 도구마다 붙던 실행 배지는 없다
+  await expect(page.getByText("바로 실행해요", { exact: true })).toHaveCount(0);
   await expect(page.getByTestId("connection-undeclared")).toHaveCount(0);
-  // 저장한 로그인 펼침의 설명은 플러그인 연결 상세에 더하지 않는다(connection-guide spec REQ1)
+  // 저장한 로그인 펼침의 절은 플러그인 연결 상세에 그리지 않는다. 상세의 설명은 connection-explain 스펙이 갖는다
   await expect(page.getByText("안전하게 지키는 방법")).toHaveCount(0);
   await expect(page.getByText("알아 둘 점")).toHaveCount(0);
   // 실제 도구 이름과 모델이 읽는 설명은 화면에 보이지 않는다.
@@ -701,13 +713,13 @@ test("도구마다 사람 말 이름과 요약, 위험도와 실행 방식을 �
     await expect(page.getByTestId("connection-undeclared")).toContainText(
       "2개",
     );
-    await expect(page.getByTestId("connector-tool")).toHaveCount(5);
-    const share = page
-      .getByTestId("connector-tool")
-      .filter({ hasText: "메모 공유" });
-    await expect(share).toContainText("바로 실행해요");
-    await expect(share).not.toContainText("실행 전에 물어봐요");
-    await expect(page.getByText("할 수 있는 일")).toBeVisible();
+    await expect(direct).toHaveCount(3);
+    await expect(direct.nth(2)).toHaveText("메모 공유");
+    // 보호 선언이 열지 않은 주문은 승인하면 한다고 하지 않고 수만 알린다
+    await expect(page.getByText("주문 넣기")).toHaveCount(0);
+    await expect(page.getByTestId("connector-tools-blocked")).toHaveText(
+      "돈이 나가는 도구 1개는 아직 쓸 수 없어요.",
+    );
     await expect(page.getByText("주문 상한")).toHaveCount(0);
     await expect(page.getByText("묻지 않고 실행하는 동작")).toHaveCount(0);
     expect(grantsRead).toBe(false);

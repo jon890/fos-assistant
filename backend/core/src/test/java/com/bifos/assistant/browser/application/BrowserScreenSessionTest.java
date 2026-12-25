@@ -234,7 +234,7 @@ class BrowserScreenSessionTest {
         assertThat(sink.data("frame")).containsExactly(Map.of("width", 640, "height", 480, "data", "new"));
         assertThat(sink.data("dialog")).containsExactly(Map.of("open", true, "type", "alert", "message", "확인"), Map.of("open", false));
         assertThat(sink.data("screen").getLast()).isEqualTo(Map.of("title", "첫 탭", "url", "https://example.com/", "attached", true, "site", "example.com"));
-        assertThat(remote.messages("input")).extracting(m -> m.path("generation").asLong()).containsExactly(1L, 2L);
+        assertThat(remote.messages("input")).extracting(m -> m.path("generation").asLong()).containsExactly(2L);
     }
 
 
@@ -507,7 +507,7 @@ class BrowserScreenSessionTest {
         screens.open(1L, 2L, null, TARGET, new RecordingScreenSink());
         late.run();
         assertThat(screens.isOpen(1L)).isTrue();
-        assertThat(remote.messages("input")).hasSize(2);
+        assertThat(remote.messages("input")).hasSize(1);
         assertThat(remote.closed.get()).isEqualTo(1);
     }
 

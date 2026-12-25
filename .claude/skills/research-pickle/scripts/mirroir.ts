@@ -279,11 +279,6 @@ export function mergeScreens(screens: string[][], gapsAfter: Set<number>, toward
   return merged;
 }
 
-async function readScreen(mirroir: Mirroir, settle: number, top: number, bottom: number): Promise<string[]> {
-  const result = await mirroir.call("describe_screen", { omit_screenshot: true, settle_ms: settle });
-  return screenLines(texts(result).join("\n"), top, bottom);
-}
-
 /** mirror.ts 의 명령을 부른다. 화면을 찍지 않는 입력(trackpad, key)이라 덮는 창을 띄우지 않는다. */
 function mirrorInput(args: string[]): void {
   const result = spawnSync("node", [join(SCRIPT_DIR, "mirror.ts"), ...args], { encoding: "utf8" });

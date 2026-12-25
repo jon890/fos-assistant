@@ -1,6 +1,8 @@
 package com.bifos.assistant.mcp;
 
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import com.bifos.assistant.browser.login.application.LoginScreens;
+import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
@@ -9,6 +11,7 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import java.util.Optional;
 import org.slf4j.LoggerFactory;
 import com.bifos.assistant.mcp.domain.BrowserScreenTools;
 import com.bifos.assistant.orchestration.application.Subtasks;
@@ -17,10 +20,12 @@ import com.bifos.assistant.orchestration.domain.WorkPlan;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
-import java.util.Map;
 import java.util.stream.Collectors;
 import org.springframework.core.io.ClassPathResource;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
@@ -101,6 +106,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -124,7 +130,7 @@ class McpBrowserTabToolsTest {
     private static final String TITLE_OF_CHAT = "브라우저 탭 대화";
     /** 구매 단추가 있는 상품 화면이다. */
     private static final String PRODUCT = """
-        {"result":{"value":{"url":"https://mail.example.com/inbox","title":"상품","text":"구매하기 장바구니","secret_filled":false,"frames":[],"frames_truncated":false,"elements":[
+        {"result":{"value":{"url":"https://mail.example.com/inbox","title":"상품","text":"구매하기 장바구니","safe":true,"elements":[
         {"ref":"e1","kind":"link","label":"홈"},
         {"ref":"e2","kind":"button","label":"장바구니"},
         {"ref":"e3","kind":"link","label":"구매하기","human_only":true,"reason":"payment"}]}}}""";
@@ -232,6 +238,9 @@ class McpBrowserTabToolsTest {
 
     @Autowired
     SwitchableLoginJudgeRuns judgeRuns;
+
+    @Autowired
+    LoginScreens loginScreens;
 
     @Autowired
     SessionOwnerResolver owners;
@@ -507,12 +516,16 @@ class McpBrowserTabToolsTest {
     }
 
 
-    @Test
-    @DisplayName("비서 제안 실행은 브라우저 화면을 열고 읽을 수 있고, 로그인 카드를 부탁하는 browser_login_needed 는 거절한다")
-    void suggestRunReadsBrowserButRefusesLoginCard() throws Exception {
+    @ParameterizedTest
+    @CsvSource({"TASK_SUGGEST, 먼저 살펴보기에서는 쓸 수 없는 도구", "MEMORY_ORGANIZE, 하루 정리는 바깥 서비스를 읽기만 한다"})
+    @DisplayName("비서 제안과 전체 하루 정리 실행은 브라우저 화면을 열고 읽을 수 있고, 로그인 카드를 부탁하는 browser_login_needed 는 거절한다")
+    void quietRunReadsBrowserButRefusesLoginCard(CheckTrigger trigger, String refusal) throws Exception {
         browsers.create(dad.id());
         control.setUser(current(dad), true);
-        ProactiveCheck check = ProactiveCheck.started(dad.id(), run.agentId(), conversation.id(), CheckTrigger.TASK_SUGGEST, true, Instant.now());
+        ProactiveCheck check = ProactiveCheck.started(dad.id(), run.agentId(), conversation.id(), trigger, true, Instant.now());
+        if (trigger == CheckTrigger.MEMORY_ORGANIZE) {
+            check.recordTargetCollections(List.of("core"));
+        }
         check.attachRoot(run.id(), root);
         ProactiveCheck saved = checks.save(check);
         try {
@@ -523,7 +536,34 @@ class McpBrowserTabToolsTest {
             assertThat(isError(read)).as(text(read)).isFalse();
             JsonNode login = call("browser_login_needed", json.createObjectNode());
             assertThat(isError(login)).as(text(login)).isTrue();
-            assertThat(text(login)).contains("먼저 살펴보기에서는 쓸 수 없는 도구");
+            assertThat(text(login)).contains(refusal);
+            assertThat(actions.findAll()).isEmpty();
+        } finally {
+            checks.delete(saved);
+        }
+    }
+
+
+    @Test
+    @DisplayName("하루 정리는 화면을 읽을 수 있지만, 글자 넣기도 누르기도 browser_page_act 로 보내면 read_only_run 으로 거절하고 브라우저에 조작이 가지 않는다")
+    void organizeRunCannotActOnPage() throws Exception {
+        browsers.create(dad.id());
+        control.setUser(current(dad), true);
+        ProactiveCheck check = ProactiveCheck.started(
+            dad.id(), run.agentId(), conversation.id(), CheckTrigger.MEMORY_ORGANIZE, false, Instant.now());
+        check.recordTargetCollections(List.of("core"));
+        check.attachRoot(run.id(), root);
+        ProactiveCheck saved = checks.save(check);
+        try {
+            assertThat(isError(call("browser_page_open", url("https://www.example.com/")))).isFalse();
+            cdp.pageRead = FREE;
+            readBeforeAction();
+            for (ObjectNode steps : List.of(act("e3", "type", "검색어"), act("e1", "click", null))) {
+                JsonNode refused = call("browser_page_act", steps);
+                assertThat(isError(refused)).as(text(refused)).isTrue();
+                assertThat(text(refused)).contains("read_only_run");
+            }
+            assertThat(service.acts).isEmpty();
             assertThat(actions.findAll()).isEmpty();
         } finally {
             checks.delete(saved);
@@ -687,7 +727,7 @@ class McpBrowserTabToolsTest {
 
         cdp.pageRead = """
             {"result":{"value":{"url":"https://bank.example.com/quics","title":"인터넷 뱅킹","text":"계좌 내역","elements":[],
-            "secret_filled":false,"frames":[],"frames_truncated":false}}}
+            "safe":true}}}
             """;
         JsonNode bank = call("browser_page_read", json.createObjectNode());
         assertThat(isError(bank)).isFalse();
@@ -754,7 +794,7 @@ class McpBrowserTabToolsTest {
         turnOn(dad);
         cdp.pageRead = """
             {"result":{"value":{"url":"https://mail.example.com/inbox","title":"받은 편지함","text":"새 메일","elements":[],
-            "secret_filled":false,"frames":[],"frames_truncated":false}}}
+            "safe":true}}}
             """;
         JsonNode shot = call("browser_page_screenshot", json.createObjectNode());
         assertThat(isError(shot)).isFalse();
@@ -929,6 +969,11 @@ class McpBrowserTabToolsTest {
         assertThat(card.status()).isNull();
         String requested = "SELECT COUNT(*) FROM notification WHERE kind = 'HANDOFF_REQUESTED' AND source_public_id = ?";
         assertThat(jdbc.queryForObject(requested, Integer.class, card.publicId())).isEqualTo(1);
+
+        // 사람이 그 탭에서 로그인을 마쳤다. 마침 단추가 화면을 새로 판단해 끝으로 본다
+        doReturn(Optional.of(new LoginScreenDigest("https://www.linkedin.com/feed", "홈", 1, List.of(new LoginScreenDigest.Text(0, "로그아웃")), List.of(), List.of())))
+            .when(loginScreens).digest(any(), eq("TAB1"));
+        judgeRuns.answer("{\"login\": false, \"done\": true}");
 
         // 연결 없이 Control Plane 이 낸 줄이라 연결이 끊겼다고 막지 않는다. 이 대화는 읽기 전용이라 서버가 이어 간다
         assertThat(buttons.close(current(dad), conversation.id(), card.publicId(), HandoffCloseOutcome.DONE))
@@ -1190,6 +1235,7 @@ class McpBrowserTabToolsTest {
             .put("pointsSupported", false).put("cardsSupported", true).put("ready", true);
         report.putArray("options");
         report.putArray("cards").add(json.createObjectNode().put("issuer", "가족카드").put("lastFour", "1234"));
+        report.putArray("combinations").addObject().put("pointsKrw", 0).put("discountKrw", 0).put("orderTotalKrw", 18900);
         assertThat(candidates.report(caller, report)).contains("조건을 카드에");
         var card = offers.list(user, conversation.id()).getFirst().lastChoice();
         var withCard = new LastChoice.Selection("cup", List.of(), 1, 0, card.conditions().cards().getFirst().id());

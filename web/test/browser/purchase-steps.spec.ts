@@ -884,6 +884,36 @@ test("시간이 지나거나 준비가 막힌 구매는 결제 대신 다시 찾
     expect(calls).toEqual([`/api/product-offers/${OFFER_ID}/retry`]);
   });
 
+  await test.step("다른 결제를 기다리던 줄의 승인 카드도 주문서의 수명이 지나면 서버의 새 상태를 기다리지 않고 「다시 찾기」 를 둔다", async () => {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    const { conversationId, executionId } = await createConversation(page);
+    const steps = report([
+      "applied",
+      "applied",
+      "applied",
+      "applied",
+      "not_yet",
+      "not_yet",
+    ]);
+    await routeAll(page, conversationId, {
+      cards: [work(executionId, "TIMED_OUT", "TIMED_OUT", steps, [OFFER_ID])],
+      offers: [
+        offer(executionId, {
+          status: "CHOSEN",
+          choice: { store: "가게A", total_krw: 18900, quantity: 1, by: "USER" },
+          purchaseApproval: approval({ expiresAt: PAST, status: "WAITING" }),
+        }),
+      ],
+    });
+    await page.goto(`/chat/${conversationId}`);
+
+    const section = page
+      .getByTestId("task-card")
+      .getByTestId("purchase-approval");
+    await expect(section).toHaveAttribute("data-status", "EXPIRED");
+    await expect(section.getByTestId("purchase-approval-retry")).toBeVisible();
+  });
+
   await test.step("주문서 준비가 막힌 줄의 넘기기 카드는 「다시 하기」 를 두고, 누르면 그 넘기기를 RETRY 로 닫는다", async () => {
     await page.unrouteAll({ behavior: "ignoreErrors" });
     const { conversationId } = await stuckPreparation(page);

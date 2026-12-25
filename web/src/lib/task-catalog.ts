@@ -28,6 +28,8 @@ export const SECTION_FIRST = 3;
 /** 고르는 중이면 상태만 다시 읽는 간격과 그만 읽는 때다(설계 「제안의 하루와 상태(PR3)」) */
 export const SUGGESTION_POLL_MS = 5_000;
 export const SUGGESTION_POLL_LIMIT_MS = 5 * 60_000;
+/** 카드가 이만큼 화면에 머물러야 보인 것으로 센다. 지나치며 스친 카드를 세지 않고 함께 보인 카드를 한 번에 보낸다 */
+export const SEEN_SETTLE_MS = 300;
 /** 숨긴 뒤 「되돌리기」 를 보이는 시간이다(스펙 DECISION15) */
 export const UNDO_MS = 6_000;
 
@@ -84,6 +86,11 @@ export function suggestionsIn(
 ): SuggestionCard[] {
   if (filter === ALL_CATEGORIES) return [...cards];
   return cards.filter((card) => categoryOfName(card.category) === filter);
+}
+
+/** 「이런 건 빼 줘」 가 기본 대화에 보내는 글이다. 무엇을 언제까지 뺄지는 비서가 말뜻으로 정한다(custom-suggestion spec REQ5, REQ6) */
+export function excludeText(card: SuggestionCard): string {
+  return `「${card.title}」 같은 제안은 빼 줘`;
 }
 
 /** 숨긴 카드를 원래 자리에 되돌린다. 이미 있으면 그대로다 */

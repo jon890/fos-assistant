@@ -84,6 +84,7 @@ class SubtaskPauseResumeTest extends SubtaskTestSupport {
         assertThat(row(workId, 0).movedAt()).isEqualTo(row(workId, 0).pausedAt());
         var movedAt = row(workId, 0).movedAt();
 
+        loggedIn(handoff);
         assertThat(buttons.close(dad, origin.conversationId(), handoff, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.RESUMED);
 
         eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "같은 하위 작업이 다시 실행해 끝난다");
@@ -94,6 +95,34 @@ class SubtaskPauseResumeTest extends SubtaskTestSupport {
         assertThat(runs.get(1).input()).isEqualTo(LOGIN_DONE);
         assertThat(runs).extracting(HermesRunCommand::sessionId).containsOnly(running.runtimeSessionId());
         assertThat(messages.count()).isEqualTo(messagesBefore);
+    }
+
+
+    @Test
+    @DisplayName("앞 단계가 로그인을 기다리는 동안 뒤 단계는 시작하지 않고, 로그인을 마치면 앞 단계를 이어서 끝낸 뒤에 뒤 단계를 시작한다")
+    void laterStepWaitsUntilEarlierStepFinishesAfterLogin() {
+        AgentExecution origin = originTurn();
+        String booking = held("예매단계");
+        Long workId = create(origin, step(booking), step("가계부단계", 0));
+        DelegatedSubtask running = runningRow(workId);
+        UUID handoff = insertAction(running.currentExecutionId(), origin.conversationId(), null, "LOGIN", null, null);
+        String resumed = held("로그인을 마쳤어요");
+
+        release(booking);
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "앞 단계가 로그인을 기다린다");
+        scheduler.sweepOnce();
+        assertThat(row(workId, 1).status()).as("로그인을 기다리는 동안의 뒤 단계").isEqualTo(SubtaskStatus.WAITING);
+
+        loggedIn(handoff);
+        assertThat(buttons.close(dad, origin.conversationId(), handoff, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.RESUMED);
+        eventually(() -> subtaskRuns(running).size() == 2, "로그인 뒤 앞 단계가 이어 간다");
+        scheduler.sweepOnce();
+        assertThat(row(workId, 1).status()).as("앞 단계가 이어 가는 동안의 뒤 단계").isEqualTo(SubtaskStatus.WAITING);
+        assertThat(submitted("가계부단계")).isFalse();
+
+        release(resumed);
+        eventually(() -> row(workId, 1).status() == SubtaskStatus.SUCCEEDED, "앞 단계가 끝난 뒤에 뒤 단계가 돈다");
+        assertThat(row(workId, 0).status()).isEqualTo(SubtaskStatus.SUCCEEDED);
     }
 
 
@@ -120,6 +149,7 @@ class SubtaskPauseResumeTest extends SubtaskTestSupport {
         assertThat(cards.cards(dad, origin.conversationId()).cards()).filteredOn(card -> workId.equals(card.workId()))
             .singleElement().satisfies(card -> assertThat(card.movedAfterMessageId()).isEqualTo(lastMessage));
 
+        loggedIn(handoff);
         assertThat(buttons.close(dad, origin.conversationId(), handoff, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.RESUMED);
         eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "이어 가 끝난다");
         assertThat(cards.work(dad, origin.conversationId(), workId).orElseThrow().movedAfterMessageId()).isEqualTo(lastMessage);
@@ -142,6 +172,7 @@ class SubtaskPauseResumeTest extends SubtaskTestSupport {
         eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "열린 넘기기를 남긴 하위 작업이 멈춘다");
         assertThat(cards.work(dad, origin.conversationId(), workId)).hasValueSatisfying(card -> assertThat(card.subtasks().getFirst().report().summary()).isEqualTo("로그인을 기다려요"));
 
+        loggedIn(handoff);
         assertThat(buttons.close(dad, origin.conversationId(), handoff, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.RESUMED);
         eventually(() -> {
             DelegatedSubtask line = row(workId, 0);
@@ -172,6 +203,24 @@ class SubtaskPauseResumeTest extends SubtaskTestSupport {
         List<HermesRunCommand> runs = subtaskRuns(running);
         assertThat(runs).hasSize(2);
         assertThat(runs.get(1).input()).isEqualTo(LOGIN_DONE);
+    }
+
+
+    @Test
+    @DisplayName("맡긴 일의 로그인 카드를 확인하지 못한 채 이어서 하기로 닫으면 로그인을 마쳤다고 하지 않고 화면을 먼저 확인하라는 글로 다시 실행한다")
+    void unconfirmedLoginResumesWithCheckFirstText() {
+        AgentExecution origin = originTurn();
+        String mark = held("확인못한로그인");
+        Long workId = create(origin, step(mark));
+        DelegatedSubtask running = runningRow(workId);
+        UUID handoff = insertAction(running.currentExecutionId(), origin.conversationId(), null, "LOGIN", null, null);
+        release(mark);
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "로그인을 기다리며 멈춘다");
+
+        assertThat(buttons.close(dad, origin.conversationId(), handoff, HandoffCloseOutcome.DONE_UNCONFIRMED)).isEqualTo(HandoffCloseResult.RESUMED);
+
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "같은 하위 작업이 다시 실행해 끝난다");
+        assertThat(subtaskRuns(running).get(1).input()).contains("로그인됐는지 확인하지 못했어요", "화면을 먼저 확인").doesNotContain(LOGIN_DONE);
     }
 
 

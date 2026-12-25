@@ -81,6 +81,26 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
 
 
     /**
+     * 그 사용자의 결제 묶음 첫 줄 모두다. 브라우저 자동 중지가 끝나지 않은 결제가 있는지 볼 때 쓴다. 끝났는지와 마지막으로 제출한 시각은 봉인한 상태에만 있어 여기서
+     * 좁히지 않는다.
+     */
+    @Query("""
+            select a from ConnectorAction a
+            where a.userId = :userId and a.paymentRootId = a.id and a.paymentFlow is not null
+            """)
+    List<ConnectorAction> findPaymentRootsOfUser(@Param("userId") Long userId);
+
+
+    /** 그 결제 묶음에서 {@code since} 뒤에 사람에게 넘긴 화면이 있는가. 닫힌 넘기기도 센다. */
+    @Query("""
+            select case when count(a) > 0 then true else false end
+            from ConnectorAction a
+            where a.paymentRootId = :rootId and a.handoff.at >= :since
+            """)
+    boolean existsPaymentHandoffSince(@Param("rootId") Long rootId, @Param("since") Instant since);
+
+
+    /**
      * 그 사용자의 살아 있는 사람 기다림 승인이 {@code since} 뒤에 처음 멈춘 것이 있는가. 브라우저 자동 중지가 사람을 기다리는지 볼 때
      * 쓴다(browser-cowork spec REQ1). 그 전에 멈춘 줄의 탭은 다시 켜진 브라우저에 없다.
      */
@@ -178,6 +198,31 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
             limit 20
             """, nativeQuery = true)
     List<ConnectorAction> findPaymentRootsOfSubtask(@Param("subtaskId") Long subtaskId);
+
+
+    /** 그 사용자의 결제 묶음 가운데 서버나 비서를 기다리는 첫 줄이다. 묶음 상태는 암호문이라 부르는 쪽이 열어 본다. */
+    @Query("""
+            select a from ConnectorAction a
+            where a.userId = :userId and a.paymentRootId = a.id and a.paymentFlow is not null and a.paymentWaitSince is not null
+            order by a.id
+            """)
+    List<ConnectorAction> findWaitingPaymentRootsByUser(@Param("userId") Long userId);
+
+
+    /**
+     * 지금 결제 단추를 누르고 있는 승인 줄의 번호다. 승인한 결제는 {@code EXECUTING} 이고, 인증 뒤 확정 단추를 누른 줄은 {@code WAITING} 인 채
+     * {@code confirm_claimed_at} 이 {@code pressedAfter} 뒤이고 {@code confirm_finished_at} 이 비었다. 주문서만 채우는 승인은 상품 카드가 없어 고르지 않는다.
+     */
+    @Query("""
+            select a.id from ConnectorAction a
+            where a.userId = :userId and a.risk = PURCHASE
+                and a.productOfferId is not null
+                and (a.status = EXECUTING
+                    or a.status = WAITING
+                        and exists (select e.actionId from ConnectorActionExecution e
+                            where e.actionId = a.id and e.confirmClaimedAt > :pressedAfter and e.confirmFinishedAt is null))
+            """)
+    List<Long> findSubmittingPurchases(@Param("userId") Long userId, @Param("pressedAfter") Instant pressedAfter);
 
 
     /** 기다림 시각이 {@code before} 보다 앞선 결제 묶음 첫 줄의 번호다. 시간 제한 일정이 쓴다. */

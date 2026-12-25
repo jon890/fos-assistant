@@ -1,5 +1,5 @@
 import type { components } from "@/lib/contracts/generated/control-plane";
-import type { ContractFieldsCovered } from "@/lib/contract-fields";
+import type { ContractFieldsCovered, SameValues } from "@/lib/contract-fields";
 import { callConnectorApi } from "./connector-action.ts";
 import {
   connectionCall,
@@ -35,7 +35,24 @@ export type ConnectionCard = {
   available: boolean;
   oauth: { provider: string; ready: boolean; fields: string[] } | null;
   fields: ConnectionCardField[];
+  /** 맡길 수 있는 일의 예시 제목이다. 플러그인이 선언하지 않았으면 빈 목록이다 */
+  examples: string[];
+  /** 도구를 실행하는 방식이다. 카탈로그에 없거나 모르는 값이면 null 이다 */
+  actionSummary: ConnectionActionSummary | null;
+  /** 넣은 값의 사본이 에이전트 설정에도 남는다. 응답에 없으면 참으로 읽어 지키지 못할 약속을 보이지 않는다 */
+  secretCopied: boolean;
 };
+
+const ACTION_SUMMARIES = [
+  "READ_ONLY",
+  "DIRECT",
+  "APPROVED_ONLY",
+  "MIXED",
+  "UNDECLARED",
+] as const;
+
+/** 플러그인의 도구를 실행하는 방식이다. 값의 뜻은 `docs/features/connectors/connection-explain/spec.md` 가 갖는다. */
+export type ConnectionActionSummary = (typeof ACTION_SUMMARIES)[number];
 
 const STATUSES: readonly ConnectionStatus[] = [
   "DISCONNECTED",
@@ -135,6 +152,15 @@ export function safeConnectionCard(value: unknown): ConnectionCard | null {
     available: row.available,
     oauth,
     fields: fields as ConnectionCardField[],
+    examples: Array.isArray(row.examples)
+      ? row.examples.filter(
+          (title): title is string =>
+            typeof title === "string" && title.trim() !== "",
+        )
+      : [],
+    actionSummary:
+      ACTION_SUMMARIES.find((value) => value === row.actionSummary) ?? null,
+    secretCopied: row.secretCopied !== false,
   };
 }
 
@@ -176,4 +202,8 @@ type S = components["schemas"];
 export const CONNECTION_CARD_CONTRACT_FIELDS: [
   ContractFieldsCovered<S["ConnectionCardView"], ConnectionCard>,
   ContractFieldsCovered<S["Field"], ConnectionCardField>,
-] = [{}, {}];
+  SameValues<
+    NonNullable<S["ConnectionActionSummary"]>,
+    ConnectionActionSummary
+  >,
+] = [{}, {}, true];
