@@ -110,7 +110,7 @@ public class SpecialistAgentCreator {
     }
 
 
-    /** 사용자가 직접 떼어 이 연결이 붙은 곳이 없으면 마지막으로 뗀 에이전트다. 그 에이전트를 지웠으면 빈 값이고, 그때는 새로 만들 수 있다. */
+    /** 사용자가 직접 떼어 이 연결이 붙은 곳이 없으면 마지막으로 뗀 에이전트다. 그 에이전트를 지웠으면 빈 값이고, 그때는 새로 만들 수 있다. 부르는 쪽이 붙은 줄이 없는지 먼저 본다. */
     Optional<Agent> detachedByOwner(CurrentUser user, String connectorId) {
         return remembered(user, connectorId, ConnectorConnection::detachedAgent);
     }

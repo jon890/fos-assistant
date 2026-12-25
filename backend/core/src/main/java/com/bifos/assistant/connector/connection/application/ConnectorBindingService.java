@@ -89,12 +89,8 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
     private record Confirmed(ConnectorBindingAttempt attempt, ConnectorManifest manifest) {
     }
 
-    /**
-     * 이미 붙은 바인딩이면 view만 있고, 새 붙이기면 커밋한 설치 입력이 있다.
-     *
-     * @param detachedAgent 붙이기 전에 있던 직접 뗀 기록. 붙이기가 거절되면 되돌린다. 없었으면 null
-     */
-    private record Bound(AgentConnectionView view, ConnectorBindingAttempt attempt, Long detachedAgent) {
+    /** 이미 붙은 바인딩이면 view만 있고, 새 붙이기면 커밋한 설치 입력만 있다. */
+    private record Bound(AgentConnectionView view, ConnectorBindingAttempt attempt) {
     }
 
 
@@ -158,7 +154,7 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
      * {@code skills} toolset 은 켜지 않는다. 도구 선택은 주인이 화면에서 정하고 (ADR-029) 붙이기가 다른 도구를 몰래 켜지
      * 않는다.
      *
-     * <p>대시보드가 409 나 401 로 거절하면 대시보드는 아무것도 바꾸지 않았고, 결과 트랜잭션이 현재 시도의 바인딩 행만 지우고 직접 뗀 기록을 되돌린다.
+     * <p>대시보드가 409 나 401 로 거절하면 대시보드는 아무것도 바꾸지 않았고, 결과 트랜잭션이 현재 시도의 바인딩 행만 지운다.
      * 그 밖의 외부 실패는 바인딩을 {@code PENDING} 으로 남기고 연결 실패로 끝낸다. 대시보드가 반쯤 반영했을 수 있어 다음 연결
      * 확인이 그 바인딩의 설치를 다시 보낸다.
      *
@@ -181,18 +177,18 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
         try {
             outcome = attempts.execute(attempt);
         } catch (ConnectorSandboxUnavailable ex) {
-            if (attempts.reject(attempt, started.detachedAgent())) {
+            if (attempts.reject(attempt)) {
                 throw new ApiException(ErrorCode.AGENT_SANDBOX_UNAVAILABLE,
                     "the agent profile has no isolated workspace for this connector");
             }
             outcome = Optional.empty();
         } catch (ConnectorInstallConflict ex) {
-            if (attempts.reject(attempt, started.detachedAgent())) {
+            if (attempts.reject(attempt)) {
                 throw new ApiException(ErrorCode.CONNECTOR_BIND_CONFLICT, "the agent profile conflicts with this connector");
             }
             outcome = Optional.empty();
         } catch (ConnectorProfileRejected ex) {
-            if (attempts.reject(attempt, started.detachedAgent())) {
+            if (attempts.reject(attempt)) {
                 throw new ApiException(ErrorCode.CONNECTOR_PROFILE_NOT_READY, "the agent profile does not accept connectors yet");
             }
             outcome = Optional.empty();
@@ -245,7 +241,7 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
             .orElseThrow(() -> new ApiException(ErrorCode.CONNECTOR_NOT_CONNECTED, "connect this connector first"));
         Optional<ConnectorBinding> existing = bindings.findByAgentIdAndConnectionId(agent.id(), connection.id());
         if (existing.isPresent()) {
-            return new Bound(view(connection, existing.get(), manifest.orElse(null)), null, null);
+            return new Bound(view(connection, existing.get(), manifest.orElse(null)), null);
         }
         ConnectorManifest declared = manifest.orElseThrow(ConnectorErrors::notFound);
         if (declared.singleBinding()
@@ -260,9 +256,7 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
         }
         Instant now = now();
         ConnectorBinding binding = bindings.save(ConnectorBinding.pending(agent, connection, declared.mcpServer(), now));
-        Long detachedAgent = connection.detachedAgent().orElse(null);
-        connection.attached();
-        return new Bound(null, attempts.begin(binding, manifest, false, false, false, now), detachedAgent);
+        return new Bound(null, attempts.begin(binding, manifest, false, false, false, now));
     }
 
 

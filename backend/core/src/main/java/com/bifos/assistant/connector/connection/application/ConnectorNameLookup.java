@@ -66,7 +66,10 @@ public class ConnectorNameLookup implements AgentConnectorNames {
     }
 
 
-    /** 보통 플러그인은 직접 떼어도 기본 비서에 저절로 붙으므로 독립 기능({@link ConnectorManifest#needsShell()})만 센다. 준비되지 않은 연결은 다시 붙일 수 없어 뺀다. */
+    /**
+     * 보통 플러그인은 직접 떼어도 기본 비서에 저절로 붙으므로 독립 기능({@link ConnectorManifest#needsShell()})만 센다. 준비되지 않은 연결은 다시 붙일 수
+     * 없어 뺀다. 직접 뗀 기록은 다시 붙이는 설치가 끝나야 지워지므로, 붙은 줄이 있는 연결도 뺀다.
+     */
     @Override
     public Map<Long, List<String>> detachedConnectorNames(Map<Long, Long> ownerByAgentId) {
         if (ownerByAgentId.isEmpty()) {
@@ -79,9 +82,13 @@ public class ConnectorNameLookup implements AgentConnectorNames {
         if (detached.isEmpty()) {
             return Map.of();
         }
+        Set<Long> bound = bindings.findBoundConnectionIds(detached.stream().map(ConnectorConnection::id).toList());
         Map<Long, TreeSet<String>> names = new HashMap<>();
         try {
             for (ConnectorConnection connection : detached) {
+                if (bound.contains(connection.id())) {
+                    continue;
+                }
                 catalog.find(connection.connectorId()).filter(ConnectorManifest::needsShell).ifPresent(
                     manifest -> names.computeIfAbsent(connection.detachedAgent().orElseThrow(), key -> new TreeSet<>()).add(manifest.title()));
             }

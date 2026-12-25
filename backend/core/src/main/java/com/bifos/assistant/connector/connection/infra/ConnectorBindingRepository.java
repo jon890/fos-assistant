@@ -16,6 +16,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -32,6 +33,11 @@ public interface ConnectorBindingRepository extends JpaRepository<ConnectorBindi
 
 
     List<ConnectorBinding> findByConnectionId(Long connectionId);
+
+
+    /** 그 연결들 가운데 에이전트에 붙은 줄이 있는 연결의 번호다. 트랜잭션 밖에서도 읽도록 번호만 준다. */
+    @Query("select b.connection.id from ConnectorBinding b where b.connection.id in :connectionIds")
+    Set<Long> findBoundConnectionIds(@Param("connectionIds") Collection<Long> connectionIds);
 
 
     /** 그 profile 의 에이전트에 붙은 그 플러그인의 연결이다. 실행 밖 호출의 본문에 넣을 값을 찾는다. 하나보다 많으면 고르지 않는다. */

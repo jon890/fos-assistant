@@ -142,7 +142,7 @@ public class ConnectionAttachments {
     }
 
 
-    /** 사용자가 직접 떼어 독립 기능 연결이 붙은 곳이 없으면 마지막으로 뗀 에이전트다. 서버는 이 연결을 저절로 붙이지 않는다. */
+    /** 사용자가 직접 떼어 독립 기능 연결이 붙은 곳이 없으면 마지막으로 뗀 에이전트다. 서버는 이 연결을 저절로 붙이지 않는다. 부르는 쪽이 붙은 줄이 없는지 먼저 본다. */
     public Optional<Agent> detachedByOwner(CurrentUser user, String connectorId) {
         return specialists.detachedByOwner(user, connectorId);
     }

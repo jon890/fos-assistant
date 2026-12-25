@@ -189,7 +189,11 @@ public class ConnectorInstallAttempts {
     }
 
 
-    /** 결과 트랜잭션에서 현재 설치 맥락과 UUID를 대조하고 한 번만 적용한다. 연결 revision은 변경하지 않는다. */
+    /**
+     * 결과 트랜잭션에서 현재 설치 맥락과 UUID를 대조하고 한 번만 적용한다. 연결 revision은 변경하지 않는다.
+     *
+     * <p>거절이 아니어서 바인딩이 남으므로 직접 뗀 기록을 여기서 지운다. 붙이기를 시작할 때 지우면 겹친 붙이기가 모두 거절됐을 때 기록이 사라진다.
+     */
     public Optional<ResyncOutcome> complete(ConnectorBindingAttempt attempt, ConnectorInstallResult result) {
         requireOutsideTransaction();
         return transactions.execute(status -> {
@@ -198,6 +202,7 @@ public class ConnectorInstallAttempts {
                 return Optional.empty();
             }
             installs.record(current, attempt, result);
+            current.connection().attached();
             bindings.save(current);
             return Optional.of(result.outcome());
         });
@@ -205,23 +210,17 @@ public class ConnectorInstallAttempts {
 
 
     /**
-     * 새 붙이기가 아무것도 설치하지 않고 거절됐을 때 그 시도의 행만 지운다. 새 시도와 다른 바인딩은 건드리지 않는다. 붙은 곳이 다시 없어지면
-     * 붙이기 전에 있던 직접 뗀 기록을 되돌려, 사용자가 뗀 연결이 저절로 다시 붙지 않게 한다.
-     *
-     * @param detachedAgent 붙이기를 시작하며 지운 직접 뗀 기록의 에이전트 번호. 없었으면 null
+     * 새 붙이기가 아무것도 설치하지 않고 거절됐을 때 그 시도의 행만 지운다. 새 시도와 다른 바인딩은 건드리지 않는다. 직접 뗀 기록도 그대로 두어,
+     * 사용자가 뗀 연결이 저절로 다시 붙지 않게 한다.
      */
-    public boolean reject(ConnectorBindingAttempt attempt, Long detachedAgent) {
+    public boolean reject(ConnectorBindingAttempt attempt) {
         requireOutsideTransaction();
         return Boolean.TRUE.equals(transactions.execute(status -> {
             ConnectorBinding current = current(attempt);
             if (current == null || !current.consumeInstall(attempt.attemptId())) {
                 return false;
             }
-            ConnectorConnection connection = current.connection();
             bindings.delete(current);
-            if (detachedAgent != null && bindings.findByConnectionId(connection.id()).isEmpty()) {
-                connection.detachedByOwner(detachedAgent);
-            }
             return true;
         }));
     }

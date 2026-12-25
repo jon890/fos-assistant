@@ -69,6 +69,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -428,6 +429,56 @@ class ConnectionAttachmentsTest {
             }
         }
         assertThat(agentCount(owner)).isEqualTo(3);
+    }
+
+
+    @Test
+    @DisplayName("직접 뗀 뒤 두 에이전트에 겹쳐 붙이다 모두 거절돼도 뗀 기록이 남아 저절로 붙이지 않고, 붙이는 동안에는 떨어진 연결로 보이지 않는다")
+    void overlappingRejectedReattachesKeepDetachRecord() throws Exception {
+        CurrentUser owner = member();
+        Agent primary = primary(owner);
+        Agent mine = plainAgent(owner, "내가 만든 에이전트");
+        connect(owner, SHELL);
+        String made = attachments.attachReady(owner, SHELL).agentCode();
+        bindingService.unbind(owner, made, SHELL);
+        String madeProfile = agents.findByCode(made).orElseThrow().hermesProfile();
+        CountDownLatch firstSent = new CountDownLatch(1);
+        CountDownLatch rejectFirst = new CountDownLatch(1);
+        doAnswer(call -> {
+            firstSent.countDown();
+            assertThat(rejectFirst.await(30, TimeUnit.SECONDS)).isTrue();
+            throw new ConnectorProfileRejected();
+        }).when(connector).bindConnector(eq(madeProfile), anyString(), anyString(), anyString());
+        CompletableFuture<Void> first = new CompletableFuture<>();
+        List<String> detachedWhileAttaching = new ArrayList<>();
+        List<ConnectionAttachment> checkedWhileAttaching = new ArrayList<>();
+        List<Object> reasonsWhileAttaching = new ArrayList<>();
+        // 뒤에 시작한 붙이기가 설치를 보내는 동안 먼저 시작한 붙이기가 거절된다.
+        doAnswer(call -> {
+            rejectFirst.countDown();
+            assertThatThrownBy(() -> first.get(30, TimeUnit.SECONDS)).hasCauseInstanceOf(ApiException.class);
+            detachedWhileAttaching.addAll(detachedNames(made));
+            checkedWhileAttaching.add(attachments.attachReady(owner, SHELL));
+            listings.list(owner, primary.id()).stream().filter(item -> SHELL.equals(item.get("id")))
+                .map(item -> item.get("reason")).filter(Objects::nonNull).forEach(reasonsWhileAttaching::add);
+            throw new ConnectorProfileRejected();
+        }).when(connector).bindConnector(eq(mine.hermesProfile()), anyString(), anyString(), anyString());
+
+        // 대역 설정과 호출이 스레드 사이에서 섞이지 않게 설정을 모두 마친 뒤 시작한다.
+        CompletableFuture.runAsync(() -> bindingService.bind(owner, made, SHELL))
+            .whenComplete((done, failure) -> first.completeExceptionally(failure == null ? new IllegalStateException("붙었다") : failure.getCause()));
+        assertThat(firstSent.await(30, TimeUnit.SECONDS)).isTrue();
+        assertThatThrownBy(() -> bindingService.bind(owner, mine.code(), SHELL)).isInstanceOf(ApiException.class);
+
+        assertThat(checkedWhileAttaching).containsExactly(ConnectionAttachment.skipped(ConnectionAttachment.ALREADY_BOUND));
+        assertThat(detachedWhileAttaching).as("붙이는 동안").isEmpty();
+        assertThat(reasonsWhileAttaching).as("붙이는 동안 직접 뗀 까닭을 주지 않는다").isEmpty();
+        doReturn(new InstallResult(false, false, true)).when(connector)
+            .bindConnector(anyString(), anyString(), anyString(), anyString());
+        assertThat(attachments.attachReady(owner, SHELL))
+            .isEqualTo(ConnectionAttachment.skipped(ConnectionAttachment.DETACHED_BY_OWNER));
+        assertThat(detachedNames(made)).containsExactly("셸 메모");
+        assertThat(bindingsOf(mine)).isEmpty();
     }
 
 
