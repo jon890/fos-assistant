@@ -18,6 +18,8 @@ public final class ConnectionAdminDtos {
      * @param applyFailed 자동 반영이 실패했다
      * @param waitingSince 자동 대기가 시작된 시각. 대기가 없으면 null
      * @param recheckable 「다시 확인」 단추를 보일 줄이다. 실패했거나 대기가 24시간을 넘었다(스펙 DECISION16)
+     * @param installStalled 첫 설치 호출이 실패해 멈춰 있다
+     * @param preparing 서버가 스스로 이어 가며 준비하는 중이다. 거짓인 {@code PENDING} 은 관리자가 다시 확인해야 풀린다
      */
     public record AdminConnectionView(
         String connectorId,
@@ -30,7 +32,9 @@ public final class ConnectionAdminDtos {
         int undeclaredTools,
         boolean applyFailed,
         Instant waitingSince,
-        boolean recheckable) {
+        boolean recheckable,
+        boolean installStalled,
+        boolean preparing) {
         static AdminConnectionView from(AdminConnectionSnapshot value, Instant staleBefore) {
             return new AdminConnectionView(
                 value.connectorId(),
@@ -43,7 +47,9 @@ public final class ConnectionAdminDtos {
                 value.undeclaredTools(),
                 value.applyFailed(),
                 value.waitingSince(),
-                value.recheckable(staleBefore));
+                value.recheckable(staleBefore),
+                value.installStalled(),
+                value.preparing());
         }
     }
 

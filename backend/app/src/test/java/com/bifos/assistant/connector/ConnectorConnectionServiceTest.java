@@ -1162,7 +1162,8 @@ class ConnectorConnectionServiceTest {
 
         assertThat(listed)
             .containsExactly(new AdminConnectionSnapshot(
-                DEMO, member.id(), member.displayName(), agent.code(), BindingStatus.PENDING, true, NOW, 0, false, null, false));
+                DEMO, member.id(), member.displayName(), agent.code(), BindingStatus.PENDING, true, NOW, 0, false, null, false,
+                false, true));
         assertCode(() -> service.listForAdmin(member), ErrorCode.FORBIDDEN);
     }
 

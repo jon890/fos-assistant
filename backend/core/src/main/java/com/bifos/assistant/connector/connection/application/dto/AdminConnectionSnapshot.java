@@ -11,6 +11,8 @@ import java.time.Instant;
  * @param applyFailed 자동 반영이 실패했다(스펙 DECISION10)
  * @param waitingSince 자동 대기가 시작된 시각. 대기가 없으면 null
  * @param installing 시작한 설치의 결과를 아직 적지 않았다. 다시 확인하면 진행 중인 설치를 덮는다
+ * @param installStalled 첫 설치 호출이 실패해 멈춰 있다({@link ConnectorBinding#installStalled})
+ * @param preparing 서버가 스스로 이어 가며 준비하는 중이다({@link ConnectorBinding#preparing}). 거짓인 {@code PENDING} 은 기다려도 끝나지 않는다
  */
 public record AdminConnectionSnapshot(
     String connectorId,
@@ -23,7 +25,9 @@ public record AdminConnectionSnapshot(
     int undeclaredTools,
     boolean applyFailed,
     Instant waitingSince,
-    boolean installing) {
+    boolean installing,
+    boolean installStalled,
+    boolean preparing) {
 
     public static AdminConnectionSnapshot from(ConnectorBinding binding, String displayName, Instant now) {
         return new AdminConnectionSnapshot(
@@ -37,7 +41,9 @@ public record AdminConnectionSnapshot(
             binding.connection().undeclaredTools(),
             binding.applyFailedAt() != null,
             binding.waitingSince(),
-            binding.installInFlight(now));
+            binding.installInFlight(now),
+            binding.installStalled(now),
+            binding.preparing(now));
     }
 
 

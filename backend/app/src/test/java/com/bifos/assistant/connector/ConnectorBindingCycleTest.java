@@ -485,6 +485,8 @@ class ConnectorBindingCycleTest {
         stubInstall(UNCHANGED);
         assertThat(listings.list(owner, agent.id()).getFirst()).containsEntry("thisAgent", "pending");
         assertThat(capabilities.read(List.of(agent)).get(agent.id()).preparingConnectors()).hasSize(1);
+        assertThat(connectionService.listForAdmin(user(UserRole.ADMIN))).singleElement()
+            .satisfies(row -> assertThat(row.preparing()).isTrue());
         clock.advance(APPLY_DELAY.plus(PAST));
         applier.runScheduled();
         assertThat(onlyBinding().status()).isEqualTo(BindingStatus.READY);
@@ -498,6 +500,10 @@ class ConnectorBindingCycleTest {
         assertThat(listings.list(owner, agent.id()).getFirst())
             .containsEntry("thisAgent", "stopped").containsEntry("link", "/connections/" + DEMO).containsKey("reason");
         assertThat(capabilities.read(List.of(agent)).get(agent.id()).preparingConnectors()).isEmpty();
+        assertThat(connectionService.listForAdmin(user(UserRole.ADMIN))).singleElement().satisfies(row -> {
+            assertThat(row.preparing()).isFalse();
+            assertThat(row.recheckable(clock.instant().minus(Duration.ofHours(24)))).as("관리자가 바로 다시 확인할 수 있다").isTrue();
+        });
     }
 
 
