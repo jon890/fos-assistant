@@ -7,6 +7,23 @@ import {
 import type { Command } from "./stream-cdp.ts";
 import { pressCharacter } from "./text-input.ts";
 
+/**
+ * 사람이 글자를 넣는 칸에 표시를 남긴다. 사이트가 뒤에 칸을 잠가도 화면 읽기가 그 값을 사이트가 띄운 코드로 알려 주지 않게 한다(screen-parts.ts 의 wasTyped).
+ * 읽기가 문서를 지켜보기 전에 넣은 값도 막으려고 넣을 때마다 남긴다. 다른 사이트의 끼워진 화면 안은 닿지 않는다.
+ */
+export const MARK_TYPED = `(() => {
+  let el = document.activeElement;
+  for (;;) {
+    let next = el?.shadowRoot?.activeElement;
+    try {
+      next ||= el?.contentDocument?.activeElement;
+    } catch {}
+    if (!next) break;
+    el = next;
+  }
+  if (el?.localName === "input") el.setAttribute("data-fos-filled", "");
+})()`;
+
 type Size = { width: number; height: number };
 type Result = Extract<ScreenEvent, { type: "ack" }>["result"];
 /** 주소로 여는 이동을 보내고 요청이 나가면 끝난다(openings.ts 의 open). 보내지 않았으면 false 다. */
@@ -152,6 +169,9 @@ export class TabInputs {
         break;
       }
       case "text":
+        void send("Runtime.evaluate", { expression: MARK_TYPED }).catch(
+          () => {},
+        );
         // 여러 글자가 한 번에 오면 붙여넣기나 입력기의 확정 글로 보고 한 번에 넣는다.
         await (pressCharacter(send, input.text) ??
           send("Input.insertText", { text: input.text }));

@@ -83,13 +83,14 @@ public class BrowserPurchaseGrant {
      * 흐름은 그 실행의 범위에서 보낸 결제 제출이 결과를 확인하는 중이면(결제 대행 창이 다시 연 창에 늦게 뜬 인증 포함) 결제 인증이다.
      */
     public boolean paymentAuthentication(McpCaller caller, ScreenRead screen) {
-        // 앱카드 결제 창의 코드 칸은 이름표가 없어 인증 화면으로 읽히지 않을 수 있다
-        if (!screen.read().authenticationRequired() && !screen.read().showsCode()) {
-            return false;
-        }
+        var read = screen.read();
         if (usesChoice(caller)) {
             // 마지막 선택 흐름은 결제를 보낸 뒤 결과를 확인하는 동안의 인증만 결제 인증이다. 보내기 전 맡긴 탭의 인증(결제 전 성인 인증 등)은 일반 넘기기다
-            return attended(caller) && submissions.awaitingResult(caller.originExecution());
+            return (read.authenticationRequired() || read.showsCode()) && attended(caller) && submissions.awaitingResult(caller.originExecution());
+        }
+        // 앱카드 결제 창의 코드 칸은 이름표가 없어 인증 화면으로 읽히지 않는다. 본인 확인을 마치고 잠긴 인증번호 칸은 주문서에도 남으므로 세지 않는다
+        if (!read.authenticationRequired() && !read.showsUnnamedCode()) {
+            return false;
         }
         return available(caller, screen) || paymentHandoffAccess(caller, screen) == PaymentHandoffAccess.ALLOWED;
     }
