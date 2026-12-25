@@ -19,6 +19,7 @@ public final class NotificationDtos {
      * @param id 알림의 공개 식별자
      * @param targetType 누르면 갈 곳의 종류. 갈 곳이 없으면 null
      * @param targetId 갈 곳의 공개 식별자. 대화면 대화의 공개 식별자이고, 실행 기록이면 루트 실행 번호다. 목록 화면이거나 갈 곳이 없으면 null
+     * @param createdInQuietHours 생긴 때가 그때의 설정으로 받는 사람의 조용한 시간이었는가
      * @param readAt 읽음으로 표시한 시각. 읽지 않았으면 null
      */
     public record NotificationView(
@@ -29,6 +30,7 @@ public final class NotificationDtos {
         NotificationTargetType targetType,
         String targetId,
         Instant createdAt,
+        boolean createdInQuietHours,
         Instant readAt) {
 
         /** 대화 같은 곳은 공개 식별자, 실행 기록은 루트 실행 번호의 십진수 글이다. */
@@ -49,6 +51,7 @@ public final class NotificationDtos {
                 notification.targetType(),
                 targetIdOf(notification),
                 notification.createdAt(),
+                notification.createdInQuietHours(),
                 notification.readAt());
         }
     }

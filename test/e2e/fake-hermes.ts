@@ -202,6 +202,7 @@ export function startFakeHermes(
         resolvedRuns: () => [...state.resolvedRuns],
         holdNextRun: () => {
           state.holdNextRun = true;
+          state.holdNextRunInput = undefined;
           state.heldRunReady = new Promise<void>((done) => {
             state.heldRunWaiter = done;
           });

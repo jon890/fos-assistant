@@ -45,6 +45,7 @@ import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.user.domain.GroupSetting;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.domain.type.ModelSelectionMode;
+import com.bifos.assistant.chat.conversation.domain.type.TextSource;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.user.infra.GroupSettingRepository;
@@ -510,7 +511,7 @@ class ChatServiceTest {
         stub().willReturn(HermesRunResult.of("run-1", "sess-1", "completed", "네", "dad", null, TokenUsage.empty()));
         String text = "[네이버] 로그인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요. 다른 일은 그대로 두세요.";
 
-        chat.stream(dad, null, text, "dad", List.of(), null, null, PlanEdit.NONE, true, event -> {
+        chat.stream(dad, null, text, "dad", List.of(), null, null, PlanEdit.NONE, TextSource.CARD, event -> {
         });
 
         assertThat(stub().received().getFirst().input()).endsWith(text);
@@ -521,6 +522,27 @@ class ChatServiceTest {
         assertThat(question.content()).isEqualTo(text);
         assertThat(question.sentParts().parts()).singleElement()
             .satisfies(part -> assertThat(part.card()).isTrue());
+    }
+
+
+    @Test
+    @DisplayName("단추가 대신 넣은 글을 바로 보내면 Hermes 입력은 글 그대로이고, 저장한 질문은 단추 표시를 가져 직접 쓴 글로 세지 않는다")
+    void keepsButtonMarkOnDirectSend() {
+        CurrentUser dad = member("dad@example.com", "dad");
+        stub().willReturn(HermesRunResult.of("run-1", "sess-1", "completed", "네", "dad", null, TokenUsage.empty()));
+        String text = "살 물건을 찾아 비교해 줘";
+
+        chat.stream(dad, null, text, "dad", List.of(), null, null, PlanEdit.NONE, TextSource.BUTTON, event -> {
+        });
+
+        assertThat(stub().received().getFirst().input()).endsWith(text);
+        ChatMessage question = messages.findAll().stream().filter(message -> message.role() == MessageRole.USER).findFirst().orElseThrow();
+        assertThat(question.content()).isEqualTo(text);
+        assertThat(question.typed()).isEmpty();
+        assertThat(question.sentParts().parts()).singleElement().satisfies(part -> {
+            assertThat(part.button()).isTrue();
+            assertThat(part.card()).isNull();
+        });
     }
 
 

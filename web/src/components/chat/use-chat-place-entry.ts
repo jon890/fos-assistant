@@ -2,12 +2,13 @@
 
 import { useEffect, useRef } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { RESULT_ENTRY_PARAM } from "@/lib/notification";
 import { useCatalogResumeEntry } from "./briefing-resume";
 import { scrollToTask } from "./task-stop-actions";
 import { FLOW_SEEK_EVENT } from "./todo-entry-focus";
 import type { MessagePaging } from "./use-message-pages";
 
-const PARAMS = ["at", "atMessage", "card"] as const;
+const PARAMS = ["at", "atMessage", "card", RESULT_ENTRY_PARAM] as const;
 const CARD_KEY = /^(task|work):\d+$/;
 
 function numberParam(value: string | null): number | null {
@@ -34,7 +35,10 @@ export function useChatPlaceEntry({
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
-  const at = numberParam(searchParams.get("at"));
+  // 결과 메시지 알림(`result`)도 실행 번호로 줄을 찾는다. 답 대신 그 실행이 남긴 결과 메시지로 간다.
+  const at = numberParam(
+    searchParams.get("at") ?? searchParams.get(RESULT_ENTRY_PARAM),
+  );
   const atMessage = numberParam(searchParams.get("atMessage"));
   const rawCard = searchParams.get("card");
   // 카드 열쇠는 `task:<번호>` 와 `work:<번호>` 뿐이다. 다른 값은 선택자에 넣지 않는다.

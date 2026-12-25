@@ -60,4 +60,6 @@ BROWSER_WEB_SERVER=dev pnpm test:browser
 
 **브라우저 테스트는 기본으로 데스크톱 폭에서만 돈다.** 배치, 터치, 휴대폰 전용 화면, 폭 분기, 안전 경계를 보는 테스트만 제목 끝에 `@both` 를 붙여 휴대폰 폭에서도 돌린다. `--project` 를 주지 않으면 데스크톱 프로젝트는 모든 테스트를, 모바일 프로젝트는 `@both` 를 단 테스트만 돈다. 기준은 그 파일의 "두 폭에서 돌릴 테스트" 가 갖는다.
 
+E2E 에서 실패한 시나리오만 다시 돌릴 때는 저장소 root 에서 `node test/e2e/run.ts --scenario '<시나리오 이름>'` 을 쓴다. 그 시나리오가 기대는 앞 시나리오도 함께 돈다.
+
 브라우저 검사의 포트를 고정하고 싶으면 `BROWSER_WEB_PORT` 와 `BROWSER_CONTROL_PLANE_PORT` 를 준다.

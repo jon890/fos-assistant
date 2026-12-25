@@ -23,6 +23,12 @@ public final class MemoryTopics {
      */
     public static final String NEXT_STEP_KEY_PREFIX = "next-step-";
 
+    /**
+     * 예매나 구매 하나와 딸린 기록을 묶은 문서의 key 접두다. 뜻은 {@code docs/features/proactive/linked-change/design.md} 의 「묶음의 형식」 이 갖는다. 서버는 앞머리만
+     * 보고 본문의 금액이나 시각, 상태는 읽지 않는다.
+     */
+    public static final String LINKED_RECORD_KEY_PREFIX = "linked-record-";
+
 
     /** 기억 몫의 key 인가. 지식 문서와 문서 API 가 새 key 로 받지 않는다. */
     public static boolean reservedKey(String documentKey) {
@@ -33,6 +39,27 @@ public final class MemoryTopics {
     /** 이어서 할 일 습관 문서의 key 인가. 문서가 아니면(key 가 없으면) 거짓이다. */
     public static boolean nextStepHabit(String documentKey) {
         return documentKey != null && documentKey.startsWith(NEXT_STEP_KEY_PREFIX);
+    }
+
+
+    /** 예매나 구매와 딸린 기록을 묶은 문서의 key 인가. 문서가 아니면(key 가 없으면) 거짓이다. */
+    public static boolean linkedRecord(String documentKey) {
+        return documentKey != null && documentKey.startsWith(LINKED_RECORD_KEY_PREFIX);
+    }
+
+
+    /**
+     * 두 글을 같은 글이나 비슷한 글로 견줄 수 있는가. 습관 문서는 습관 문서끼리, 묶음은 묶음끼리, 나머지 글은 나머지끼리만 견준다. 낱말이나 글이 같아도 쓰임이 달라,
+     * 섞으면 습관이나 묶음을 저장했다고 답하고 만들지 않는다. 기억처럼 key 를 받지 않는 새 글은 null 이다. 따로 두는 종류가 늘면 여기에 더한다.
+     */
+    public static boolean comparable(String documentKey, String otherKey) {
+        return nextStepHabit(documentKey) == nextStepHabit(otherKey) && linkedRecord(documentKey) == linkedRecord(otherKey);
+    }
+
+
+    /** 습관 문서나 묶음의 key 인가. 정비 규칙, 깨진 연결 고치기, 프로필 나누기처럼 본문을 스스로 바꾸거나 치우는 길이 둘을 함께 뺀다. */
+    public static boolean guarded(String documentKey) {
+        return nextStepHabit(documentKey) || linkedRecord(documentKey);
     }
 
 

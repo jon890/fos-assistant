@@ -167,9 +167,9 @@ final class MemoryEvalFixture {
                     group ? firstUserIdOfGroup(seed.group()) : ownerId,
                     at),
                 seed.summary());
-            case PROPOSED -> Memory.proposed(ownerId, seed.title(), body, placement, null, null, at);
+            case PROPOSED -> Memory.proposed(ownerId, seed.title(), body, placement, null, at);
             case REJECTED -> {
-                Memory proposed = Memory.proposed(ownerId, seed.title(), body, placement, null, null, at);
+                Memory proposed = Memory.proposed(ownerId, seed.title(), body, placement, null, at);
                 proposed.reject(at);
                 yield proposed;
             }

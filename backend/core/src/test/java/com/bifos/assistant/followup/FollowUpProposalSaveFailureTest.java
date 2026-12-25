@@ -19,8 +19,10 @@ import com.bifos.assistant.followup.application.dto.ProposalHome;
 import com.bifos.assistant.followup.application.dto.FollowUpProposalOutcome;
 import com.bifos.assistant.followup.domain.FollowUp;
 import com.bifos.assistant.followup.infra.FollowUpRepository;
+import com.bifos.assistant.followup.infra.FollowUpStartDetails;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -64,7 +66,10 @@ class FollowUpProposalSaveFailureTest {
             mock(PlatformTransactionManager.class),
             Clock.fixed(NOW, ZoneOffset.UTC),
             mock(ApplicationEventPublisher.class),
-            mock(ObjectProvider.class));
+            mock(ObjectProvider.class),
+            executionId -> Optional.empty(),
+            mock(FollowUpStartDetails.class),
+            mock(AppUserRepository.class));
     }
 
 
