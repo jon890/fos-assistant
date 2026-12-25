@@ -602,16 +602,38 @@ test("인증이 끝난 창의 전용 표시는 그 창의 모든 문서에 값�
   // 문서마다 답을 정한다. 답하지 않는 문서는 확인하지 못한 문서다
   let answers: (() => Promise<unknown>)[] = [];
   let url = "https://id.example.test/";
+  let frames: unknown[] = [];
   const page = {
     url: () => url,
     frames: () => frames,
+    mainFrame: () => frames[0],
+    context: () => ({
+      newCDPSession: () => Promise.reject(new Error("같은 프로세스")),
+    }),
   };
-  let frames: unknown[] = [];
+  let hidden = 0;
+  const session = {
+    send: async (method: string, params) => {
+      if (method === "Page.getFrameTree")
+        return {
+          frameTree: {
+            frame: { id: "0" },
+            childFrames: answers
+              .slice(1, answers.length - hidden)
+              .map((_, i) => ({ frame: { id: String(i + 1) } })),
+          },
+        };
+      if (method === "Page.createIsolatedWorld")
+        return { executionContextId: Number(params.frameId) };
+      assert.equal(method, "Runtime.callFunctionOn");
+      return { result: { value: await answers[params.executionContextId]() } };
+    },
+  };
   const show = (...each: (() => Promise<unknown>)[]) => {
     answers = each;
-    frames = answers.map((evaluate) => ({ evaluate }));
+    frames = answers.map(() => ({}));
   };
-  windows.session = async () => ({ page, session: {}, drop: async () => {} });
+  windows.session = async () => ({ page, session, drop: async () => {} });
   const service = new LoginService(windows);
   const release = (id = "login", purpose = "auth", caller = "login") => {
     const parts = sealedRequest("login.release", {
@@ -649,6 +671,10 @@ test("인증이 끝난 창의 전용 표시는 그 창의 모든 문서에 값�
   await refused(release(), "page_changed", "읽지 못한 문서가 있다");
   show(empty, () => new Promise(() => {}));
   await refused(release(), "page_changed", "답하지 않는 문서가 있다");
+  show(empty, empty);
+  hidden = 1;
+  await refused(release(), "page_changed", "세션이 보지 못한 화면이 있다");
+  hidden = 0;
   show(async () => {
     url = "https://id.example.test/next";
     return true;
@@ -2776,6 +2802,10 @@ test(
             `<div id="host"></div><script>document.getElementById("host").attachShadow({mode:"open"}).innerHTML='<input value="합성인물">'</script>`,
           ],
           ["다른 사이트의 끼워진 화면", frame('<input value="합성인물">')],
+          [
+            "사이트가 함수를 바꿔 둔 화면",
+            '<script>Array.from=()=>[];Array.prototype.every=()=>true;Document.prototype.querySelectorAll=()=>[];Object.defineProperty(HTMLInputElement.prototype,"value",{get:()=>""})</script><input value="합성인물">',
+          ],
         ]) {
           await load(body, "auth");
           assert.equal((await release()).code, "page_changed", why);

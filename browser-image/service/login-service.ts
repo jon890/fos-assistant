@@ -348,7 +348,12 @@ export class LoginService {
       check(!tabs.some((t) => t.id !== tab.id && inside(t.id)));
       check(tab.url.startsWith("https://"));
       const active = await w.session(tab.id, signal);
-      check(active && (await released(active.page)));
+      check(active);
+      check(
+        await withSession(active, signal, (session) =>
+          released(active.page, session),
+        ),
+      );
       signal.throwIfAborted();
       check(w.releaseLogin(tab.id));
       for (const watch of [...this.watching.values()])
