@@ -27,7 +27,8 @@ import org.springframework.stereotype.Component;
  * 살펴보기)은 {@code browser_turn_wait} 를 되풀이해 그 답 안에서 기다린다.
  *
  * <p>사람이 이 일에게서 브라우저를 가져갔으면({@code TAKEN}) 사용자 잠금 안에서 가져오기가 아직 있는지 다시 보고 「사람이 브라우저를 쓰는 중」 넘기기를
- * 적는다. 그사이 돌려줬으면 넘기기를 적지 않고 차례를 다시 청한다(docs/features/browser/browser-lock/design.md 의 「멈춤과 돌려주기의 경합」).
+ * 적는다. 그사이 돌려줬으면 넘기기를 적지 않고 차례를 다시 청한다(docs/features/browser/browser-lock/design.md 의 「멈춤과 돌려주기의 경합」). 차례를 받은 도구가
+ * 도는 도중에 가져간 때({@link #interrupted})도 같은 판정을 지난다.
  */
 @Component
 @RequiredArgsConstructor
@@ -87,14 +88,28 @@ public class BrowserTurnRequests {
         if (answer.reason() != BrowserTurnReason.TAKEN) {
             return answer;
         }
+        return stopOrRequest(caller);
+    }
+
+
+    /**
+     * 차례를 받은 도구가 도는 도중에 사람이 브라우저를 쥐어 끝났다. 가져가서 멈췄으면 넘기기를 적고 {@code TAKEN} 을, 그사이 돌려줬으면 차례를 다시 청한 답을 준다.
+     */
+    public BrowserTurnAnswer interrupted(AgentExecution caller) {
+        return stopOrRequest(caller);
+    }
+
+
+    /** 사용자 잠금 안에서 가져오기가 아직 있는지 다시 보고, 있으면 멈춘 일을 적고 없으면 차례를 다시 청한다. */
+    private BrowserTurnAnswer stopOrRequest(AgentExecution caller) {
         // 잠금 순서: 사용자 잠금을 먼저 잡고 차례 줄의 잠금은 그 안에서만 잡는다
         return userLocks.exclusive(caller.userId(), () -> {
             if (charge.read(caller.userId()).taken()) {
                 takenNotices.record(caller);
-                return answer;
+                return BrowserTurnAnswer.refused(BrowserTurnReason.TAKEN, 0);
             }
             // 그사이 돌려줬다. 멈추지 않고 차례를 다시 청한다
-            return turns.request(caller.userId(), key, caller.conversationId(), subtask);
+            return turns.request(caller.userId(), BrowserTurnKeys.of(caller), caller.conversationId(), caller.subtaskId() != null);
         });
     }
 

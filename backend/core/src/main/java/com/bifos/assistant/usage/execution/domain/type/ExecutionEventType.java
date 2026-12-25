@@ -47,7 +47,13 @@ public enum ExecutionEventType {
      *
      * <p>모델 왕복 줄처럼 음수 {@code sequence} 를 쓴다. 작업 과정과 실행 트리 응답에는 넣지 않는다.
      */
-    INSTRUCTIONS_SENT;
+    INSTRUCTIONS_SENT,
+    /**
+     * 질문 없이 앞 실행을 이어 연 실행이다. 맡긴 일의 결과를 전하던 답에서 로그인 카드를 마친 뒤 이어 간 실행이 그렇다. {@code detail} 은 앞 실행 번호다.
+     *
+     * <p>모델 왕복 줄처럼 음수 {@code sequence} 를 쓴다. 작업 과정과 실행 트리 응답에는 넣지 않는다.
+     */
+    CONTINUED_FROM;
 
 
     /** 플러그인이 보낸 모델 왕복 기록 줄인가. 작업 과정을 읽는 쪽에서 뺀다. */

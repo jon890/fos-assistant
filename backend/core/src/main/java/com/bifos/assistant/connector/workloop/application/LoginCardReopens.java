@@ -9,6 +9,7 @@ import com.bifos.assistant.connector.handoff.application.HandoffLoginContinuatio
 import com.bifos.assistant.connector.handoff.application.LoginReopens;
 import com.bifos.assistant.connector.handoff.application.dto.LoginContinuationRequest;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
+import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
 import com.bifos.assistant.orchestration.application.SubtaskScheduler;
 import com.bifos.assistant.orchestration.application.Subtasks;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
@@ -43,6 +44,7 @@ public class LoginCardReopens {
     private final Subtasks subtasks;
     private final SubtaskScheduler scheduler;
     private final TransactionTemplate transactions;
+    private final SubtaskOfferWaits offerWaits;
 
 
     /** 이 요청이 바꾼 것이다. */
@@ -114,6 +116,7 @@ public class LoginCardReopens {
             return Opened.ALREADY;
         }
         subtasks.reopenLoginExpiredLocked(observed.userId(), rows, now);
+        rows.forEach(id -> offerWaits.releaseExpiredChoice(observed.userId(), id, observed.handoff().at()));
         return ofSubtask ? Opened.SUBTASK : Opened.ASSISTANT;
     }
 

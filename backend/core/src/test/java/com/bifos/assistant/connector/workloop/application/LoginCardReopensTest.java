@@ -18,6 +18,7 @@ import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
 import com.bifos.assistant.connector.handoff.application.HandoffLoginContinuation;
 import com.bifos.assistant.connector.handoff.application.LoginReopens;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
+import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
 import com.bifos.assistant.orchestration.application.SubtaskScheduler;
 import com.bifos.assistant.orchestration.application.Subtasks;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -50,7 +51,7 @@ class LoginCardReopensTest {
     private final SubtaskScheduler scheduler = mock(SubtaskScheduler.class);
     private final TransactionTemplate transactions = mock(TransactionTemplate.class);
     private final LoginCardReopens reopens = new LoginCardReopens(handoffs, mock(ConnectorHandoffs.class), states, continuation, subtasks, scheduler,
-        transactions);
+        transactions, mock(SubtaskOfferWaits.class));
     private final ConnectorAction card = mock(ConnectorAction.class);
 
 

@@ -124,7 +124,7 @@ class BrowserPageActRunner implements ControlPlaneActionRunner {
                 + "개는 멈췄어요. 이어서 하려면 다시 부탁해 주세요" + alerts);
             case EDITOR_CLEARED -> ControlPlaneActionOutcome.failed("조작 " + result.done() + "개를 한 뒤 문단을 나눠 넣는 사이 칸의 글이 비어 남은 글을 넣지 않았어요. "
                 + "그 칸이 글을 보냈을 수 있으니 화면을 확인해 주세요" + alerts, "editor_cleared");
-            case TAKEN_OVER -> ControlPlaneActionOutcome.failed("직접 하시겠다고 해서 조작 " + result.done() + "개까지 하고 멈췄어요" + alerts, "taken_over");
+            case TAKEN_BEFORE, TAKEN_OVER -> ControlPlaneActionOutcome.failed("직접 하시겠다고 해서 조작 " + result.done() + "개까지 하고 멈췄어요" + alerts, "taken_over");
             case BROWSER_STOPPED -> ControlPlaneActionOutcome.failed("브라우저가 꺼져 있어 하지 않았어요", "browser_stopped");
             case UNKNOWN_TAB -> ControlPlaneActionOutcome.failed("탭이 없어졌거나 다른 작업이 쓰는 중이라 하지 않았어요", "unknown_tab");
             case NON_PUBLIC_ADDRESS -> ControlPlaneActionOutcome.failed("공개 웹이 아닌 주소라 하지 않았어요", "non_public_address");
