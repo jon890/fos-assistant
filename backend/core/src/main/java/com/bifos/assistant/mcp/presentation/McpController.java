@@ -14,7 +14,6 @@ import static com.bifos.assistant.mcp.presentation.McpRpc.INVALID_ARGUMENTS;
 import static com.bifos.assistant.mcp.presentation.McpRpc.error;
 import static com.bifos.assistant.mcp.presentation.McpRpc.invalidParams;
 import static com.bifos.assistant.mcp.presentation.McpRpc.response;
-import static com.bifos.assistant.mcp.presentation.McpRpc.text;
 
 import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.agent.domain.AgentToolPolicy;
@@ -22,7 +21,6 @@ import com.bifos.assistant.mcp.domain.MemorySaveStatus;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.McpApprovalResumeTool;
-import com.bifos.assistant.mcp.tool.followup.application.McpFollowUpTools;
 import com.bifos.assistant.mcp.application.McpCallerResolver;
 import com.bifos.assistant.mcp.application.McpTaskTools;
 import com.bifos.assistant.mcp.application.McpAskTool;
@@ -32,7 +30,6 @@ import com.bifos.assistant.mcp.application.dto.McpPrincipal;
 import com.bifos.assistant.mcp.toollist.application.McpToolListSessions;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
-import com.bifos.assistant.mcp.presentation.McpDtos.FollowUpProposeArguments;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
@@ -46,7 +43,6 @@ import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Predicate;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -74,8 +70,6 @@ public class McpController {
     private static final MediaType EVENT_STREAM = new MediaType(MediaType.TEXT_EVENT_STREAM, StandardCharsets.UTF_8);
     private static final Map<String, Object> LIST_CHANGED = Map.of("jsonrpc", "2.0", "method", "notifications/tools/list_changed");
     private final RunRetryBudget retries = new RunRetryBudget();
-    private static final Set<String> FOLLOW_UP_PROPOSE_FIELDS = Set.of(
-        "title", "due_at", "waiting", "requested", "reason", "source", "offer", "start_text");
     /** 살펴보기에서 받지 않는 브라우저와 결제 도구다. 다른 도구의 조건은 도구 곁의 선언({@link McpToolRule})이 갖는다. */
     private static final Set<String> CHECK_USER_REQUIRED_TOOLS = Set.of(
         McpPaymentTools.HANDOFF, McpPaymentTools.OLD_HANDOFF, McpPaymentTools.REPORT, McpBrowserTabCalls.SIMPLE_AUTH, McpBrowserTabCalls.CONNECT);
@@ -87,7 +81,6 @@ public class McpController {
     private final McpCallerResolver callers;
     private final McpApprovalResumeTool approvalResume;
     private final McpTaskCalls taskCalls;
-    private final McpFollowUpTools followUpTools;
     private final LinkedRecordWrites linkedRecords;
     private final McpBrowserTabCalls browserTabs;
     private final McpWorkCalls workCalls;
@@ -121,7 +114,6 @@ public class McpController {
             Map.entry(McpPaymentTools.OLD_HANDOFF, (caller, id, args) -> paymentCalls.oldHandoff(id)),
             Map.entry(McpPaymentTools.REPORT, (caller, id, args) -> paymentCalls.report(caller, id, args)),
             Map.entry(McpWorkTools.STOP, (caller, id, args) -> workCalls.stop(caller, id, args)),
-            Map.entry(McpFollowUpTools.PROPOSE, this::proposeFollowUp),
             Map.entry(McpApprovalResumeTool.NAME, (caller, id, args) -> validated(id, args,
                 McpDtos.ApprovalResumeArguments::from, value -> value.pointsMode() != null || value.cardId() != null
                     ? this.approvalResume.suggestPurchase(caller, value.offer(), value.pointsMode(), value.cardId())
@@ -132,8 +124,6 @@ public class McpController {
             Map.entry(McpTaskTools.UPDATE, (caller, id, args) -> taskCalls.update(caller, id, args)),
             Map.entry(McpTaskTools.SET_STATE, (caller, id, args) -> taskCalls.setState(caller, id, args)),
             Map.entry(McpTaskTools.DELETE, (caller, id, args) -> taskCalls.delete(caller, id, args)),
-            Map.entry(McpFollowUpTools.LIST, this::listFollowUps),
-            Map.entry(McpFollowUpTools.DONE, this::finishFollowUp),
             Map.entry(McpBrowserTabCalls.CONNECT, (caller, id, args) -> browserTabs.connect(caller, id, args)),
             Map.entry(McpBrowserTabCalls.TURN_WAIT, (caller, id, args) -> browserTabs.turnWait(caller, id, args)), Map.entry(McpBrowserTabCalls.LOGIN_NEEDED, (caller, id, args) -> browserTabs.loginNeeded(caller, id, args)), Map.entry(McpBrowserTabCalls.SIMPLE_AUTH, (caller, id, args) -> browserTabs.simpleAuth(caller, id, args)));
         if (!AgentExecution.LAST_CHOICE_INTAKE) {
@@ -402,56 +392,10 @@ public class McpController {
         return response(id, tools.listAgents(caller));
     }
 
-
     /**
      * 인자는 {@code title}, {@code due_at}, {@code waiting}, {@code requested} 만 받는다. 다른 키가 오면 인자 오류다.
      *
      * <p>사용자와 대화를 인자로 받지 않는다(ADR-032). 모델은 쓰지 않는 선택 인자에 {@code null} 을 자주 보내므로 선택 인자의
      * {@code null} 은 없는 것으로 본다. 필수인 {@code title} 의 {@code null} 은 빠진 것이다.
      */
-    private Map<String, Object> proposeFollowUp(McpCaller caller, JsonNode id, JsonNode arguments) {
-        if (!FOLLOW_UP_PROPOSE_FIELDS.containsAll(arguments.propertyNames())
-            || !text(arguments, "title")
-            || !nullOr(arguments, "due_at", JsonNode::isString)
-            || !nullOr(arguments, "waiting", JsonNode::isBoolean)
-            || !nullOr(arguments, "requested", JsonNode::isBoolean)
-            || !nullOr(arguments, "reason", JsonNode::isString)
-            || !nullOr(arguments, "source", JsonNode::isString)
-            || !nullOr(arguments, "offer", JsonNode::isString)
-            || !nullOr(arguments, "start_text", JsonNode::isString)) {
-            return invalidParams(id, INVALID_ARGUMENTS);
-        }
-        FollowUpProposeArguments value = FollowUpProposeArguments.from(arguments);
-        return response(
-            id,
-            tools.proposeFollowUp(
-                caller, value.title(), value.dueAt(), Boolean.TRUE.equals(value.waiting()), Boolean.TRUE.equals(value.requested()),
-                value.text()));
-    }
-
-
-    /** 인자가 없는 도구다. */
-    private Map<String, Object> listFollowUps(McpCaller caller, JsonNode id, JsonNode arguments) {
-        if (!arguments.isEmpty()) {
-            return invalidParams(id, INVALID_ARGUMENTS);
-        }
-        return response(id, followUpTools.list(caller));
-    }
-
-
-    /** 인자는 비지 않은 글 {@code follow_up} 하나다. */
-    private Map<String, Object> finishFollowUp(McpCaller caller, JsonNode id, JsonNode arguments) {
-        if (arguments.size() != 1 || !text(arguments, "follow_up") || arguments.get("follow_up").asString().isBlank()) {
-            return invalidParams(id, INVALID_ARGUMENTS);
-        }
-        return response(id, followUpTools.done(caller, arguments.get("follow_up").asString()));
-    }
-
-
-    /** 키가 없거나 {@code null} 이거나, 그 값이 {@code type} 을 만족한다. */
-    private static boolean nullOr(JsonNode arguments, String name, Predicate<JsonNode> type) {
-        JsonNode value = arguments.get(name);
-        return value == null || value.isNull() || type.test(value);
-    }
-
 }

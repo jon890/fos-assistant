@@ -56,7 +56,6 @@ public final class TestToolCatalogs {
         return new McpToolCatalog(properties,
             new McpApprovalResumeTool(mock(ApprovalResumes.class), mock(BrowserToolAccess.class), mock(AnsweredStuckCards.class)),
             new McpTaskTools(mock(TaskRequests.class), null, new ServiceTimeProperties("Asia/Seoul")),
-            new McpFollowUpTools(null, null, null, null, null, null, null, null, new ServiceTimeProperties("Asia/Seoul"), null, null),
             new McpServiceConnectTool(null, null, null, null, null, null, null, new McpBrowserRetries(), resources), new McpBrowserTurnWaitTool(null, null, null),
             new McpBrowserLoginNeededTool(null, null, null, null, null, null, null, null, resources, null),
             new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null, new ServiceTimeProperties("Asia/Seoul")),
@@ -73,7 +72,7 @@ public final class TestToolCatalogs {
     public static McpToolRegistry registry(Object... stubs) {
         List<Object> tools = new ArrayList<>(List.of(new McpConnectorListTool(mock(ConnectorListing.class)), new McpMemoryKindsTool(null, null),
             new McpMemoryForgetTool(null, null, null, null), new McpUserProfileTools(null, null), new McpMemoryRemember(null, null, null, null), new McpMemoryReadTool(null, null, null, null, null), new McpKnowledgeTools(null, null, null, null),
-            new McpReportTool(null),
+            new McpReportTool(null), new McpFollowUpTools(null, null, null, null, new ServiceTimeProperties("Asia/Seoul"), null),
             new McpConversationTools(null, null, null), new McpWorkTreeTools(null), new McpFileSpacePut(null, null, null),
             new McpFileSpaceSearch(null, null, null), new McpFileSpaceRead(null, null), new McpTaskKnowledgeRead(null, null, null, null, null, null, null),
             new McpMediaObservationTools(null, null, null, null, null), new McpContentDraftTools(null, null, null, null, null),

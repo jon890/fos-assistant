@@ -41,7 +41,6 @@ import com.bifos.assistant.mcp.application.McpCallerResolver;
 import com.bifos.assistant.mcp.tool.contentdraft.application.McpContentDraftSnapshots;
 import com.bifos.assistant.mcp.tool.contentdraft.application.McpContentDraftTools;
 import com.bifos.assistant.mcp.application.McpCurrentCallerGuard;
-import com.bifos.assistant.mcp.tool.followup.application.McpFollowUpTools;
 import com.bifos.assistant.mcp.application.dto.McpPrincipal;
 import com.bifos.assistant.mcp.toollist.application.McpToolListSessions;
 import com.bifos.assistant.mcp.application.McpToolService;
@@ -97,7 +96,7 @@ class McpContentDraftSnapshotsTest {
         var tool = new McpContentDraftSnapshots(snapshots, saves, bindings, drafts);
         controller = new McpController(tools, mock(DelegatedAsks.class), mock(McpTaskKnowledgeWrites.class),
             mock(McpArtifactCalls.class), callers,
-            mock(McpApprovalResumeTool.class), mock(McpTaskCalls.class), mock(McpFollowUpTools.class),
+            mock(McpApprovalResumeTool.class), mock(McpTaskCalls.class),
             mock(LinkedRecordWrites.class),
             mock(McpBrowserTabCalls.class), mock(McpWorkCalls.class), mock(McpAskCalls.class), mock(McpPaymentCalls.class), TestToolCatalogs.registry(drafts, tool), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
         var origin = mock(AgentExecution.class);

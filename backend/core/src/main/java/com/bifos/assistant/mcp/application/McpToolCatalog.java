@@ -1,6 +1,5 @@
 package com.bifos.assistant.mcp.application;
 
-import com.bifos.assistant.mcp.tool.followup.application.McpFollowUpTools;
 import com.bifos.assistant.mcp.registry.application.McpToolRegistry;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolDefinition;
 import java.util.Comparator;
@@ -59,7 +58,6 @@ public class McpToolCatalog {
     private final LiveProperties<DelegationProperties> delegationProperties;
     private final McpApprovalResumeTool approvalResume;
     private final McpTaskTools taskTools;
-    private final McpFollowUpTools followUpTools;
     private final McpServiceConnectTool serviceConnect;
     private final McpBrowserTurnWaitTool browserTurnWait;
     private final McpBrowserLoginNeededTool browserLoginNeeded;
@@ -119,10 +117,9 @@ public class McpToolCatalog {
             keptHere(AgentExecution.LAST_CHOICE_INTAKE ? purchaseTools() : List.of()))),
             new KeptBlock(110, joined(
                 List.of(McpAskTool.declaration(), McpAskReplyTool.declaration()),
-                keptHere(List.of(McpPaymentTools.handoffDefinition(AgentExecution.LAST_CHOICE_INTAKE), McpPaymentTools.reportDefinition(AgentExecution.LAST_CHOICE_INTAKE))),
-                List.of(McpFollowUpTools.proposeDeclaration()))),
+                keptHere(List.of(McpPaymentTools.handoffDefinition(AgentExecution.LAST_CHOICE_INTAKE), McpPaymentTools.reportDefinition(AgentExecution.LAST_CHOICE_INTAKE))))),
             new KeptBlock(190, List.of(approvalResume.declaration())),
-            new KeptBlock(310, joined(taskTools.declarations(), followUpTools.declarations())),
+            new KeptBlock(310, taskTools.declarations()),
             new KeptBlock(450, joined(
                 keptHere(List.of(serviceConnect.definition(), browserTurnWait.definition(), browserLoginNeeded.definition())),
                 keptHere(browserDefinitions.all()),

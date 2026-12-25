@@ -21,6 +21,12 @@ public record McpToolResult(String text, boolean error) {
     }
 
 
+    /** 상태 칸 없이 한 줄 글로 답하는 도구가 쓴다. */
+    public static McpToolResult text(String text) {
+        return new McpToolResult(text, false);
+    }
+
+
     /** 항목의 목록이 결과 전체인 도구가 쓴다. */
     public static McpToolResult json(List<? extends Record> items) {
         return new McpToolResult(JSON.writeValueAsString(items), false);
@@ -50,6 +56,12 @@ public record McpToolResult(String text, boolean error) {
     /** 안내 없이 감싸기만 한다. */
     public static McpToolResult external(Record body) {
         return new McpToolResult(ExternalData.wrap(JSON.writeValueAsString(body)), false);
+    }
+
+
+    /** 항목의 목록이 결과 전체이고 바깥 글이 섞일 수 있다. */
+    public static McpToolResult external(List<? extends Record> items) {
+        return new McpToolResult(ExternalData.wrap(JSON.writeValueAsString(items)), false);
     }
 
 
