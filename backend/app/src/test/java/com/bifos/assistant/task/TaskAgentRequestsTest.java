@@ -132,7 +132,7 @@ class TaskAgentRequestsTest {
         Agent agent = agentOf(owner);
         AgentExecution origin = rootOf(owner, agent, conversationOf(owner, agent));
 
-        TaskToolResult result = requests.create(owner, origin.id(), new TaskToolInput("내일 알려줘", "확인한다", null, "2026-11-21T09:00", null));
+        TaskToolResult result = requests.create(owner, origin.id(), new TaskToolInput("내일 알려줘", "확인한다", null, "2026-11-21T09:00", null, null));
 
         assertThat(result.error()).isFalse();
         Task task = tasks.findByOwnerUserIdAndKindAndStateNotOrderByIdDesc(owner.id(), TaskKind.TURN, TaskState.ARCHIVED).getFirst();
@@ -170,7 +170,7 @@ class TaskAgentRequestsTest {
 
         TaskToolResult frequent = requests.create(owner, origin.id(), input("촘촘한 감시", "*/15 * * * *", null));
         TaskToolResult invalid = requests.create(owner, origin.id(), input("틀린 시각", "*/5 * * * *", null));
-        TaskToolResult past = requests.create(owner, origin.id(), new TaskToolInput("지난 시각", "확인한다", null, "2026-11-19T07:00", null));
+        TaskToolResult past = requests.create(owner, origin.id(), new TaskToolInput("지난 시각", "확인한다", null, "2026-11-19T07:00", null, null));
 
         assertThat(frequent.error()).isTrue();
         assertThat(frequent.body()).containsEntry("status", "daily_limit");
@@ -191,7 +191,7 @@ class TaskAgentRequestsTest {
         created.chooseModelTier(ModelTier.PRO);
         tasks.save(created);
 
-        TaskToolResult result = requests.update(owner, "아침 날씨", new TaskToolInput(null, null, "30 6 * * *", null, "never"));
+        TaskToolResult result = requests.update(owner, null, "아침 날씨", new TaskToolInput(null, null, "30 6 * * *", null, "never", null), false);
 
         assertThat(result.error()).isFalse();
         Task updated = only(owner);
@@ -214,7 +214,7 @@ class TaskAgentRequestsTest {
         requests.create(owner, origin.id(), input("뉴스", "0 7 * * *", null));
         requests.create(owner, origin.id(), input("뉴스", "0 19 * * *", null));
 
-        TaskToolResult ambiguous = requests.setPaused(owner, "뉴스", true);
+        TaskToolResult ambiguous = requests.setPaused(owner, "뉴스", true, false);
 
         assertThat(ambiguous.error()).isTrue();
         assertThat(ambiguous.body()).containsEntry("status", "ambiguous");
@@ -224,9 +224,9 @@ class TaskAgentRequestsTest {
 
         UUID first = tasks.findByOwnerUserIdAndKindAndStateNotOrderByIdDesc(owner.id(), TaskKind.TURN, TaskState.ARCHIVED)
             .getFirst().publicId();
-        assertThat(requests.setPaused(owner, first.toString(), true).body()).containsEntry("status", "paused");
+        assertThat(requests.setPaused(owner, first.toString(), true, false).body()).containsEntry("status", "paused");
         assertThat(stateOf(owner, first)).isEqualTo(TaskState.PAUSED);
-        assertThat(requests.setPaused(owner, first.toString(), false).body()).containsEntry("status", "active");
+        assertThat(requests.setPaused(owner, first.toString(), false, false).body()).containsEntry("status", "active");
         assertThat(stateOf(owner, first)).isEqualTo(TaskState.ACTIVE);
     }
 
@@ -245,7 +245,7 @@ class TaskAgentRequestsTest {
         check.changeMissedPolicy(MissedPolicy.SKIP);
         tasks.save(check);
 
-        TaskToolResult paused = requests.setPaused(owner, othersTask.toString(), true);
+        TaskToolResult paused = requests.setPaused(owner, othersTask.toString(), true, false);
         TaskToolResult listed = requests.list(owner);
 
         assertThat(paused.body()).containsEntry("status", "not_found");
@@ -315,8 +315,34 @@ class TaskAgentRequestsTest {
     }
 
 
+    @Test
+    @DisplayName("이름과 시각이 같은 작업이 있으면 준 시작 글을 저장하지 않았다고 알리고, 저장한 글과 같거나 글이 없으면 알리지 않는다")
+    void tellsUnsavedStartTextOfExistingTask() {
+        CurrentUser owner = member();
+        Agent agent = agentOf(owner);
+        AgentExecution origin = rootOf(owner, agent, conversationOf(owner, agent));
+        requests.create(owner, origin.id(), withStartText("처음 글"));
+
+        TaskToolResult other = requests.create(owner, origin.id(), withStartText("다른 글"));
+        TaskToolResult same = requests.create(owner, origin.id(), withStartText("처음 글"));
+        TaskToolResult none = requests.create(owner, origin.id(), withStartText(null));
+
+        assertThat(other.error()).isFalse();
+        assertThat(other.body()).containsEntry("status", "exists");
+        assertThat(other.body().get("message")).asString().contains("start_text 는 저장하지 않았다", "task_update");
+        assertThat(same.body()).containsEntry("status", "exists").doesNotContainKey("message");
+        assertThat(none.body()).containsEntry("status", "exists").doesNotContainKey("message");
+        assertThat(only(owner).startText()).isEqualTo("처음 글");
+    }
+
+
+    private static TaskToolInput withStartText(String startText) {
+        return new TaskToolInput("주간 알림", "할 일을 남긴다", "0 9 * * 1", null, null, startText);
+    }
+
+
     private static TaskToolInput input(String title, String cron, String notify) {
-        return new TaskToolInput(title, title + " 를 확인해 알린다", cron, null, notify);
+        return new TaskToolInput(title, title + " 를 확인해 알린다", cron, null, notify, null);
     }
 
 

@@ -3,6 +3,7 @@ package com.bifos.assistant.task.presentation;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.task.application.TaskService;
+import com.bifos.assistant.task.presentation.TaskDtos.TaskListView;
 import com.bifos.assistant.task.presentation.TaskDtos.TaskRequest;
 import com.bifos.assistant.task.presentation.TaskDtos.TaskRunView;
 import com.bifos.assistant.task.presentation.TaskDtos.TaskView;
@@ -37,10 +38,10 @@ public class TaskController {
     private final TaskService tasks;
 
 
-    /** 보관하지 않은 작업을 만든 순서의 역순으로 돌려준다. */
+    /** 보관하지 않은 작업을 만든 순서의 역순으로, 켜진 되풀이 작업의 하루 합계와 함께 돌려준다. */
     @GetMapping
-    public List<TaskView> list() {
-        return tasks.list(currentUser.require()).stream().map(task -> TaskView.from(task, serviceTime.zone())).toList();
+    public TaskListView list() {
+        return TaskListView.from(tasks.overview(currentUser.require()), serviceTime.zone());
     }
 
 

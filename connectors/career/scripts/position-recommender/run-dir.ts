@@ -10,6 +10,8 @@ import { analysisUpdatesInputSchema } from "./commit_position_analysis.ts";
 
 export const RUN_DIR_FILE_NAMES = {
   postingCandidates: "posting-candidates.json",
+  postingList: "posting-list.txt",
+  postingOrder: "posting-order.json",
   companyTierQueue: "company-tier-queue.json",
   companyEvidence: "company-evidence.json",
   analysisQueue: "analysis-queue.json",
@@ -68,6 +70,8 @@ export function runDirectoryPaths(runDirectory: string) {
   return {
     directory,
     postingCandidates: resolve(directory, RUN_DIR_FILE_NAMES.postingCandidates),
+    postingList: resolve(directory, RUN_DIR_FILE_NAMES.postingList),
+    postingOrder: resolve(directory, RUN_DIR_FILE_NAMES.postingOrder),
     companyTierQueue: resolve(directory, RUN_DIR_FILE_NAMES.companyTierQueue),
     companyEvidence: resolve(directory, RUN_DIR_FILE_NAMES.companyEvidence),
     analysisQueue: resolve(directory, RUN_DIR_FILE_NAMES.analysisQueue),

@@ -57,6 +57,9 @@ final class LoginEntry {
     static final Duration SETTLE_WAIT = LoginCardFollow.LIMIT.plusSeconds(30);
     /** 카드의 「로그인을 마쳤어요」 가 기다리는 상한이다. 웹이 Control Plane 의 답을 기다리는 시간 안에 답하게 {@link #SETTLE_WAIT} 보다 짧다. */
     static final Duration CLOSE_WAIT = Duration.ofSeconds(60);
+    /** 카드가 값 칸을 보이는 단계다. 사람이 마쳤다고 하면 그 말을 믿고 닫는다. */
+    private static final Set<LoginStep> VALUE_STEPS = Set.of(LoginStep.CREDENTIALS, LoginStep.USERNAME, LoginStep.WRONG, LoginStep.CODE,
+        LoginStep.QUESTION, LoginStep.CAPTCHA);
     /** 접힌 카드가 펼쳐졌는지 다시 보는 간격이다. */
     private static final Duration SETTLE_POLL = Duration.ofMillis(200);
     final ReentrantLock lock = new ReentrantLock();
@@ -72,6 +75,8 @@ final class LoginEntry {
     volatile LoginStep step;
     /** 잠금을 쥔 카드 읽기가 마지막으로 돌려준 카드다. 다른 요청이 잠금을 쥔 동안의 읽기가 같은 단계면 이 카드를 돌려준다. */
     volatile LoginCardState viewed;
+    /** 로그인 탭이 없는 카드가 비서가 보던 탭에서 마지막으로 보인 단계다. 아직 보인 적이 없으면 null 이다. {@link #step} 은 로그인 탭의 단계라 따로 둔다. */
+    LoginStep stuckStep;
     byte[] username;
     byte[] password;
     /**
@@ -104,8 +109,11 @@ final class LoginEntry {
      */
     String valuesSite;
     String valuesHost;
-    /** 원래 사이트가 다시 값을 물으면 제공자 후보는 따로 보관했다가 로그인이 끝나야 저장한다. */
-    Captured providerValues;
+    /**
+     * 아이디나 비밀번호를 마지막으로 넣고 제출한 화면의 줄이다. 저장값, 카드 값, 원격 화면의 제출을 모두 센다. 계정 로그인 탭은 제출 뒤에 다른 도메인으로 옮겨 갈
+     * 수 있으므로, 제출의 결과를 다루는 곳은 지금 화면의 사이트 대신 이 값을 본다. 낸 적이 없으면 null 이다. 값이 아니다.
+     */
+    String credentialsSite;
     /** 원격 화면의 제출 감지를 건 탭과 호스트다. 값을 넣는 탭이 바뀌면 다시 건다. 걸지 않았으면 null 이다. */
     String watchKey;
     /** 원격 화면을 연 뒤에는 판단이 입력 탭을 정하는 즉시 제출 감지를 옮긴다. */
@@ -173,6 +181,20 @@ final class LoginEntry {
     boolean screenWithoutFields;
     /** 원격 화면을 저장 없이 마쳤다. 카드 닫기가 승인 완료 저장을 하지 않는다. */
     boolean unsaved;
+    /**
+     * 판단이 로그인됐는지 확인하지 못했는데 사람이 그대로 이어서 하기를 골랐다. 카드 닫기가 다시 판단하거나 받은 값을 저장하지 않고 작업 주소로만 돌아간다.
+     */
+    boolean trusted;
+    /**
+     * "판단 전" 기본 칸 카드의 첫 제출을 받았다. 사이트에 값을 내기 전이어도 판단이 로그인됐다고 보면 끝이다(스펙 DECISION103). 넘어가는 중을 거쳐 다시 판단할 때도
+     * 같게 하려고 진행 기록에 둔다.
+     */
+    boolean firstReceived;
+    /**
+     * 첫 제출 뒤 연 화면이 아직 넘어가는 중이라 받은 값을 넣을지 정하지 못했다. 화면이 정해지면 {@link LoginCards#resumeFirst} 가 이어서 정한다. 그사이 값을 넣거나
+     * 무언가 눌렀거나 사람이 원격 화면을 열면 비운다. 쥔 값의 수명은 이 표시와 상관없다.
+     */
+    boolean firstWaiting;
     /** 진행 기록을 만들거나 카드 조작 요청을 받은 때다. 점검이 잠금 없이 읽는다. */
     volatile Instant retainedAt;
     /** 사람이 마지막으로 카드에서 조작한 때다. 조회나 자동 로그인만 있었으면 null 이다. */
@@ -204,6 +226,8 @@ final class LoginEntry {
     int failurePresses;
     /** 끝이라고 판단한 마지막 화면이다. 로그인이 끝나면 이어 가는 실행이 같은 화면을 다시 판단하지 않게 알린다. 없으면 null 이다. */
     LoginScreenDigest doneScreen;
+    /** 사람이 마쳤다고 해 새로 판단한 답이 로그인됐는지 알 수 없는 사람 단계다({@link LoginJudgment#unclearHuman}). 사람이 그대로 이어서 하기를 고를 수 있다. */
+    boolean unclearHuman;
     /** 판단한 뒤 화면이 달라진 채로 끝이라는 답을 받은 탭과 문서다. 같은 문서에서 이어서 한 번 더 끝이면 받는다. */
     String doneDocument;
     /** 카드에 마지막으로 보인 판단과 그 요약이다. 값 넣기와 단추 누르기가 이 판단이 고른 요소를 쓴다. 없으면 null 이다. */
@@ -402,12 +426,17 @@ final class LoginEntry {
         screenUsed = false;
         lastFilled = Set.of();
         retryMessage = null;
+        firstWaiting = false;
     }
 
 
     /** 사람이 원격 화면을 열었다. 앞서 의심한 값은 화면에서 단계가 넘어가도 그대로 의심한다. */
     void screenOpened() {
         screenUsed = true;
+        if (provider != null) {
+            provider.screenUsed = true;
+        }
+        firstWaiting = false;
         valuesDoubted |= !accepted();
     }
 
@@ -537,6 +566,15 @@ final class LoginEntry {
 
 
     /**
+     * 그 호스트의 화면에 아이디와 비밀번호를 받거나 넣어도 되는가. 새로 연 계정 로그인 탭이 그 계정 사이트에 있거나, 원래 사이트의 화면일 때만 참이다. 카드가 칸을
+     * 보일지와 카드로 받은 값, 저장값을 넣을지가 모두 이 답을 쓴다.
+     */
+    boolean takesValues(String host) {
+        return (provider == null || !provider.notFresh()) && LoginSites.belongs(host, workingSite());
+    }
+
+
+    /**
      * 저장 후보(아이디와 비밀번호)를 넣은 줄과 호스트를 적는다. 후보가 다른 줄의 것이면 참이고, 부르는 쪽이 앞 후보를 그 줄에 저장하거나 지운 뒤 새 값을
      * 둔다. 계정 사이트 비밀번호 뒤에 원래 사이트 비밀번호를 받아도 두 값이 한 줄에 섞이지 않는다.
      */
@@ -585,6 +623,22 @@ final class LoginEntry {
     /** 사람 할 일이 남은 카드다. 사람이 마쳤다고 하면 로그인 탭을 다시 판단한다. */
     boolean pendingApproval() {
         return tab != null && step == LoginStep.HUMAN && !finished && !reenter && !unsaved;
+    }
+
+
+    /**
+     * 카드를 닫기 전에 로그인 탭의 판단이 끝을 봐야 하는가. 로그인 탭이 있으면 값 칸을 보이는 단계만 빼고 모두 그렇다. 새 문서로 바뀐 직후에는 판단이 아직 없어
+     * 판정 식의 단계({@code LEFT} 등)만 남으므로, 확인할 단계를 하나씩 고르지 않는다. 사람의 말만으로 닫으면 로그인하지 않은 채 일이 이어진다.
+     * 탭이 다른 사이트로 옮겨 갔으면({@link #strayedSite}) 단계가 값 칸이어도 카드는 칸을 가리고 보이므로 확인한다.
+     */
+    boolean unconfirmed() {
+        return tab != null && !finished && !reenter && !unsaved && (strayedSite != null || !asksValues(step));
+    }
+
+
+    /** 카드가 값 칸을 보이는 단계인가. */
+    static boolean asksValues(LoginStep step) {
+        return step != null && VALUE_STEPS.contains(step);
     }
 
 
@@ -851,6 +905,30 @@ final class LoginEntry {
     }
 
 
+    /**
+     * 카드로 받아 그 사이트에 낸 아이디로 저장 후보를 바꾼다. 비밀번호 없이 다른 아이디만 냈으면 앞 아이디와 함께 받은 비밀번호, 쥔 값, 저장값 확인 표시를 지운다.
+     * 휴대폰 승인처럼 비밀번호를 내지 않고 끝나면 새 아이디가 앞 계정의 비밀번호와 한 쌍으로 저장되기 때문이다.
+     *
+     * @param alone 비밀번호 없이 아이디만 냈는가
+     */
+    void useUsername(byte[] value, String site, boolean alone) {
+        if (alone && !Arrays.equals(username, value)) {
+            if (password != null) {
+                Arrays.fill(password, (byte)0);
+            }
+            password = null;
+            passwordFromHeld = false;
+        }
+        if (alone && heldUsername != null && !Arrays.equals(heldUsername, value)) {
+            dropHeld();
+        }
+        if (alone && site.equals(savedValuesSite) && !Arrays.equals(savedUsername, value)) {
+            savedValuesSite = null;
+        }
+        username = replace(username, value);
+    }
+
+
     /** 앞선 값을 지우고 새 값의 사본을 돌려준다. */
     static byte[] replace(byte[] old, byte[] value) {
         if (old != null) {
@@ -972,12 +1050,17 @@ final class LoginEntry {
         boolean again = provider.separated;
         provider.separated = true;
         dropDoubted();
-        boolean mine = valuesSite == null || valuesSite.equals(provider.accountSite);
+        // 값을 낸 뒤 계정 로그인 탭이 다른 등록 도메인으로 바뀌었을 수 있다. 지금 계정 사이트가 아니라 값을 받은 사이트의 줄에 둔다
+        boolean mine = valuesSite == null || provider.isAccount(valuesSite);
+        String receivedSite = valuesSite != null ? valuesSite : provider.accountSite;
         Captured capturedValues = captured.get();
         // 돌아온 사이트 화면에 감지를 건 뒤 받은 값은 원래 사이트의 것이라 감지에 남긴다
-        if (capturedValues != null && (capturedValues.site() == null || capturedValues.site().equals(provider.accountSite))
+        if (capturedValues != null && (capturedValues.site() == null || provider.isAccount(capturedValues.site()))
             && captured.compareAndSet(capturedValues, null)) {
-            if (mine) {
+            if (capturedValues.site() != null && !capturedValues.site().equals(receivedSite)) {
+                // 카드로 낸 값과 다른 사이트의 화면에서 받았다. 섞지 않고 받은 사이트의 줄에 따로 둔다
+                receive(capturedValues.site(), capturedValues.host(), capturedValues.values());
+            } else if (mine) {
                 LoginCredentials got = capturedValues.values();
                 if (got.username().length > 0) {
                     username = replace(username, got.username());
@@ -988,14 +1071,12 @@ final class LoginEntry {
         }
         if (mine) {
             boolean typed = submits > 0 || username != null || password != null;
-            provider.accountTyped = again ? provider.accountTyped || username != null || password != null : typed;
-            if (provider.account != null && (username != null || password != null)) {
-                LoginCredentials previous = provider.accountValues;
-                byte[] name = username != null ? username.clone() : previous == null ? new byte[0] : previous.username().clone();
-                byte[] secret = password != null ? password.clone() : previous == null ? new byte[0] : previous.password().clone();
-                Optional.ofNullable(previous).ifPresent(LoginCredentials::wipe);
-                provider.accountValues = new LoginCredentials(name, secret);
-                provider.accountSaveable = !newPassword && name.length > 0 && secret.length > 0;
+            if (receivedSite != null) {
+                ProviderStage.AccountRow row = provider.row(receivedSite);
+                row.typed = again ? row.typed || username != null || password != null : typed;
+                if (provider.account != null && (username != null || password != null)) {
+                    row.receive(valuesHost != null ? valuesHost : provider.account.loginHost(), username, password, newPassword);
+                }
             }
             for (byte[] value : new byte[][] {username, password}) {
                 if (value != null) {
@@ -1008,8 +1089,8 @@ final class LoginEntry {
             valuesSite = null;
             valuesHost = null;
         }
-        if (savedValuesSite != null && savedValuesSite.equals(provider.accountSite)) {
-            provider.savedAccountValues = true;
+        if (provider.isAccount(savedValuesSite)) {
+            provider.row(savedValuesSite).savedUsed = true;
             savedValuesSite = null;
         } else if (!again) {
             savedValuesSite = null;
@@ -1020,7 +1101,7 @@ final class LoginEntry {
         }
         keptByScreen = null;
         provider.returned = returned;
-        submittedBeforeReturn = submittedInFlow();
+        keepSubmitted();
         progress = fresh;
         newPassword = false;
         if (!again) {
@@ -1041,6 +1122,14 @@ final class LoginEntry {
     }
 
 
+    /** 원격 화면에서 받은 계정 사이트의 값을 받은 사이트의 줄에 둔다. */
+    private void receive(String site, String host, LoginCredentials got) {
+        ProviderStage.AccountRow row = provider.row(site);
+        row.typed = true;
+        row.receive(host, got.username().length > 0 ? got.username() : null, got.password(), newPassword);
+    }
+
+
     /** 값을 내고 그 결과를 따라가는 중인가. 진행 기록이 바뀌기 전에도 판단에 냈다고 알리려고 둔다. */
     boolean following;
 
@@ -1051,18 +1140,45 @@ final class LoginEntry {
     }
 
 
-    /** 이 로그인 흐름에서 한 번이라도 값을 제출했는가. 복귀 전의 제출도 센다. 유지 켜기와 유지 질문 누르기가 본다. */
+    /** 진행 기록을 새로 잡기 전에, 앞 화면에 냈으면 이 흐름에서 냈다는 것을 남긴다. */
+    void keepSubmitted() {
+        submittedBeforeReturn = submittedInFlow();
+    }
+
+
+    /** 이 로그인 흐름에서 한 번이라도 값을 제출했는가. 화면이 돌아오거나 옮겨 가기 전의 제출도 센다. 유지 켜기와 유지 질문 누르기, 한 번 쓰는 값의 경계가 본다. */
     boolean submittedInFlow() {
         return submittedBeforeReturn || progress.submitted().isPresent();
     }
 
 
+    /** 지금 값을 넣는 화면이 아이디나 비밀번호를 마지막으로 낸 사이트의 것인가. */
+    boolean submittedHere() {
+        return workingSite().equals(credentialsSite);
+    }
+
+
+    /** 저장 후보가 계정 사이트의 것이면 그 사이트의 자리로 옮긴다. 같은 사이트의 값이 두 곳에 남아 옛 값이 새 값을 덮지 않게 한다. */
+    void moveToAccountRow(String host) {
+        if (provider == null || !provider.isAccount(valuesSite) || passwordFromHeld || (username == null && password == null)) {
+            return;
+        }
+        ProviderStage.AccountRow row = provider.row(valuesSite);
+        row.typed = true;
+        row.receive(host, username, password, newPassword);
+        for (byte[] value : new byte[][] {username, password}) {
+            if (value != null) {
+                Arrays.fill(value, (byte)0);
+            }
+        }
+        username = null;
+        password = null;
+    }
+
+
     void wipe() {
-        Optional.ofNullable(providerValues).ifPresent(Captured::wipe);
-        providerValues = null;
-        if (provider != null && provider.accountValues != null) {
-            provider.accountValues.wipe();
-            provider.accountValues = null;
+        if (provider != null) {
+            provider.wipeValues();
         }
         wipeCurrent();
     }

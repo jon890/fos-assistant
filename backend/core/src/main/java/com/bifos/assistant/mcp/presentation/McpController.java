@@ -12,6 +12,7 @@ import static com.bifos.assistant.mcp.presentation.McpRpc.text;
 
 import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.agent.domain.AgentToolPolicy;
+import com.bifos.assistant.mcp.domain.MemorySaveStatus;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.McpConnectorListTool;
@@ -50,6 +51,7 @@ import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.HashMap;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -313,10 +315,10 @@ public class McpController {
             body = dispatch(principal, id, params);
         } catch (RuntimeException ex) {
             McpCallLog.failed(params, ex);
-            return serverFailure(id, ex);
+            return serverFailure(id, params.path("name").asString(""), ex);
         }
         McpCallLog.rejected(params, body);
-        return McpRpc.asToolResult(body);
+        return McpRpc.asToolResult(body, savesMemory(params.path("name").asString("")) ? MemorySaveStatus.INVALID_ARGUMENTS.fields() : Map.of());
     }
 
 
@@ -340,7 +342,7 @@ public class McpController {
             if (ex.code() != ErrorCode.MCP_CALL_CONTEXT_INVALID) {
                 throw ex;
             }
-            return response(id, tools.invalidContext());
+            return refused(id, toolName, tools.invalidContext());
         }
         McpCallLog.bind(caller);
         Optional<ProactiveCheck> check = checkGuard.checkOf(caller.originExecution());
@@ -349,7 +351,7 @@ public class McpController {
             if (ProactiveCheckGuard.restrictedMemory(run)
                 && (!run.organizesMemory() || !MEMORY_JOB_TOOLS.contains(toolName)
                     || !Objects.equals(caller.originExecution().id(), caller.originExecution().treeRootId()))) {
-                return response(id, tools.notAllowedInOrganize());
+                return refused(id, toolName, tools.notAllowedInOrganize());
             }
             if (run.organizesMemory()
                 && Objects.equals(caller.originExecution().id(), caller.originExecution().treeRootId())
@@ -359,10 +361,10 @@ public class McpController {
             if (run.organizesMemory() && ORGANIZE_NEW_RUN_TOOLS.contains(toolName)) {
                 return response(id, tools.opensNoRunInOrganize());
             }
-            boolean suggestionHandoff = run.trigger() == CheckTrigger.TASK_SUGGEST
+            boolean askingUser = (run.trigger() == CheckTrigger.TASK_SUGGEST || run.trigger() == CheckTrigger.WATCH)
                 && (McpAskTool.NAME.equals(toolName) || McpBrowserTabCalls.LOGIN_NEEDED.equals(toolName));
-            if (suggestionHandoff || CHECK_USER_REQUIRED_TOOLS.contains(toolName) || McpConversationTools.NAMES.contains(toolName) || !artifactAllowedInCheck(toolName, run, caller, arguments)) {
-                return response(id, tools.notAllowedInCheck());
+            if (askingUser || CHECK_USER_REQUIRED_TOOLS.contains(toolName) || McpConversationTools.NAMES.contains(toolName) || !artifactAllowedInCheck(toolName, run, caller, arguments)) {
+                return refused(id, toolName, tools.notAllowedInCheck());
             }
         }
         if (ATTENDED_ONLY.contains(toolName) && callers.unattended(caller)) {
@@ -372,7 +374,7 @@ public class McpController {
         }
         if (MEMORY_WRITE_TOOLS.contains(toolName)
             && delegatedAsks.memoryReadOnly(caller.executionId(), caller.originExecution().treeRootId())) {
-            return response(id, tools.memoryWriteInPromotedWork());
+            return refused(id, toolName, tools.memoryWriteInPromotedWork());
         }
         if (McpBrowserTabCalls.NAMES.contains(toolName) && !McpBrowserTabCalls.TURN_WAIT.equals(toolName)
             && !McpBrowserTabCalls.LOGIN_NEEDED.equals(toolName)) {
@@ -385,19 +387,37 @@ public class McpController {
             if (McpToolService.temporaryFailure(ex) && RETRYABLE_TOOLS.contains(toolName)) {
                 return response(id, McpToolService.retryServerFailure(retries, caller, toolName));
             }
-            return serverFailure(id, ex);
+            return serverFailure(id, toolName, ex);
         }
     }
 
 
-    private Map<String, Object> serverFailure(JsonNode id, RuntimeException ex) {
+    /** 결과가 저장 여부와 상태를 갖는 도구인가. 새 저장 도구는 여기에 더한다(docs/features/memory/career-doc-types/design.md 의 「저장 결과」). */
+    private static boolean savesMemory(String toolName) {
+        return MEMORY_REMEMBER.equals(toolName) || McpKnowledgeTools.WRITE.equals(toolName);
+    }
+
+
+    /** 도구를 부르기 전에 거절한 답이다. 저장 도구면 저장하기 전에 끝났으므로 저장하지 않았다고 적는다. */
+    private static Map<String, Object> refused(JsonNode id, String toolName, Map<String, Object> result) {
+        return response(id, savesMemory(toolName) ? McpToolService.saveResult(MemorySaveStatus.NOT_ALLOWED, result) : result);
+    }
+
+
+    /** 저장 도구면 저장됐는지 확인되지 않았다는 두 칸을 더하고, 찾아 확인하게 한다. */
+    private Map<String, Object> serverFailure(JsonNode id, String toolName, RuntimeException ex) {
         if (ex instanceof ApiException api && api.code() == ErrorCode.MCP_CALL_CONTEXT_INVALID) {
-            return response(id, tools.invalidContext());
+            return refused(id, toolName, tools.invalidContext());
         }
         String reason = ex instanceof ApiException api ? api.code().name() : "server_error";
-        return response(id, McpToolService.jsonFailure(Map.of("reason", reason, "remaining_attempts", 0,
-            "message", "도구 요청을 처리하지 못했다. 실행 결과가 확인되지 않아 같은 요청을 반복하지 않는다."),
-            ToolFailureText.askUser(reason)));
+        Map<String, Object> fields = new LinkedHashMap<>(Map.of("reason", reason, "remaining_attempts", 0,
+            "message", "도구 요청을 처리하지 못했다. 실행 결과가 확인되지 않아 같은 요청을 반복하지 않는다."));
+        if (!savesMemory(toolName)) {
+            return response(id, McpToolService.jsonFailure(fields, ToolFailureText.askUser(reason)));
+        }
+        fields.put("message", fields.get("message") + " memory_search 로 그 글을 찾아 확인하기 전에는 저장했다고도 못 했다고도 하지 않는다.");
+        fields.putAll(MemorySaveStatus.UNCONFIRMED.fields());
+        return response(id, McpToolService.jsonFailure(fields, ToolFailureText.askUser(reason)));
     }
 
 

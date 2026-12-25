@@ -10,6 +10,7 @@ import java.nio.ByteOrder;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Optional;
+import java.util.function.LongSupplier;
 import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
 import javax.imageio.stream.MemoryCacheImageInputStream;
@@ -17,7 +18,7 @@ import javax.imageio.stream.MemoryCacheImageOutputStream;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
-/** 공개로 받은 정지 이미지에서 저장할 작은 PNG를 만든다. 파일 캐시를 쓰지 않는다. */
+/** 공개로 받은 정지 이미지와 SVG 에서 저장할 작은 PNG를 만든다. 파일 캐시를 쓰지 않는다. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class SiteIconPng {
 
@@ -32,6 +33,12 @@ public final class SiteIconPng {
 
 
     public static Optional<byte[]> convert(byte[] body) {
+        return convert(body, System::nanoTime);
+    }
+
+
+    /** 시간 상한을 재는 시계를 받는다. 느린 컴퓨터에서도 같은 결과를 확인하는 테스트가 쓴다. */
+    static Optional<byte[]> convert(byte[] body, LongSupplier nanoTime) {
         if (body.length == 0 || body.length > MAX_INPUT_BYTES) {
             return Optional.empty();
         }
@@ -40,6 +47,9 @@ public final class SiteIconPng {
         }
         if (startsWith(body, JPEG)) {
             return decode(body, "JPEG");
+        }
+        if (SiteIconSvg.looksLikeXml(body)) {
+            return SiteIconSvg.draw(body, MAX_OUTPUT_SIDE, nanoTime).flatMap(SiteIconPng::encode);
         }
         return ico(body);
     }
@@ -122,7 +132,7 @@ public final class SiteIconPng {
     }
 
 
-    private static Optional<byte[]> encode(BufferedImage image) throws IOException {
+    private static Optional<byte[]> encode(BufferedImage image) {
         double scale = Math.min(1.0, (double)MAX_OUTPUT_SIDE / Math.max(image.getWidth(), image.getHeight()));
         int width = Math.max(1, (int)Math.round(image.getWidth() * scale));
         int height = Math.max(1, (int)Math.round(image.getHeight() * scale));
@@ -143,6 +153,8 @@ public final class SiteIconPng {
         try (var output = new MemoryCacheImageOutputStream(bytes)) {
             writer.setOutput(output);
             writer.write(null, new IIOImage(resized, null, null), writer.getDefaultWriteParam());
+        } catch (IOException unwritable) {
+            return Optional.empty();
         } finally {
             writer.dispose();
         }

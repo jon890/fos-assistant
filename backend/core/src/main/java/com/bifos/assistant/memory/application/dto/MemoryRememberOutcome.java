@@ -11,9 +11,15 @@ public enum MemoryRememberOutcome {
     /** 같은 제목과 본문이 이미 저장돼 있다. */
     ALREADY_KNOWN,
     /**
-     * 같은 제목과 본문이 저장돼 있지만 다른 기억이 대체해 실리지 않는다(ADR-20261202 / table-drop-steps).
+     * 같은 글이나 고칠 항목이 있지만 다른 기억이 대체해 실리지 않는다(ADR-20261202 / table-drop-steps).
      */
     SUPERSEDED_BEFORE,
+    /** 같은 글이나 고칠 항목이 보관돼 있다. 아무것도 바꾸지 않았다. */
+    ARCHIVED_COPY,
+    /** 고칠 번호가 이 도구가 아니라 {@code knowledge_write} 로 고칠 문서다. */
+    WRONG_TOOL,
+    /** 그 에이전트가 받지 않는 영역에 같은 글이 있다. 있다는 사실과 번호를 알리지 않는다. */
+    NOT_ALLOWED,
     /** 그 에이전트가 받지 않는 collection 이다. */
     COLLECTION_NOT_ALLOWED,
     /** 고칠 항목을 찾지 못했다. 없거나, 남의 것이거나, 이 에이전트가 받지 않거나, 승인 전이다. */
