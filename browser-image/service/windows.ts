@@ -307,6 +307,21 @@ export class BrowserWindows {
     };
   }
 
+  /** 그 창이 지금 연 주소다. 렌더러에 묻지 않아 멈춘 창에서도 답한다. 읽지 못하면 null 이다. */
+  async address(id: string): Promise<string | null> {
+    return (
+      (await this.targets
+        ?.send("Target.getTargetInfo", { targetId: id })
+        .then(({ targetInfo }) => targetInfo.url)
+        .catch(() => null)) ?? null
+    );
+  }
+
+  /** 조작이 연 창을 닫는다. 이미 닫힌 창이면 그대로 끝난다. */
+  async closeChild(id: string): Promise<void> {
+    await this.cdp.close(id, AbortSignal.timeout(2000)).catch(() => {});
+  }
+
   session(id: string, signal: AbortSignal) {
     return this.connection.session(id, signal);
   }
