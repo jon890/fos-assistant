@@ -86,9 +86,7 @@ public class SentTextAttachments {
             return missingSource();
         }
         try {
-            String file = pathOf(userId, conversationId, messageId.get());
-            return SentTextHandover.passed("사용자가 보낸 글의 원문 파일: " + file + "\n"
-                + "이 파일을 셸에서 복사해 원본으로 쓴다. 내용을 옮겨 적거나 요약해 원본으로 두지 않는다.\n\n");
+            return SentTextHandover.ofFile(pathOf(userId, conversationId, messageId.get()));
         } catch (ApiException ex) {
             log.warn("could not store the sent text rootExecutionId={} code={}", rootExecutionId, ex.code());
             return SentTextHandover.rejected("NOT_SAVED", NOT_SAVED, serverFailureNext);

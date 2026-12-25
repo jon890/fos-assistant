@@ -1080,6 +1080,25 @@ class TaskRunStarterTest {
 
 
     @Test
+    @DisplayName("요약 줄뿐인 예약 작업의 답은 표지만 벗긴 글로 대화에 남고 알림 본문은 그 요약이다")
+    void noticeOnlyAnswerStaysReadable() {
+        Fixture fixture = fixture(ConversationMode.SINGLE, NotifyPolicy.ALWAYS);
+        answerWith("<notice>새 채용 공고 3건</notice>");
+        TaskRun run = queued(fixture, SCHEDULED, NOW);
+
+        starter.startQueued(NOW);
+
+        TaskRun finished = awaitFinished(run);
+        assertThat(messages.findByConversationIdOrderByIdAsc(finished.conversationId()))
+            .last()
+            .extracting(ChatMessage::content)
+            .isEqualTo("새 채용 공고 3건");
+        assertThat(notificationsOf(fixture.owner().id())).singleElement()
+            .satisfies(notification -> assertThat(notification.body()).isEqualTo("새 채용 공고 3건"));
+    }
+
+
+    @Test
     @DisplayName("완료 알림을 꺼도 셸을 쓴 예약 작업의 답에 셸 줄을 붙이지 않고 알림도 없다")
     void noShellLineWithoutCompletionNotice() {
         Fixture fixture = fixture(ConversationMode.SINGLE, NotifyPolicy.ON_FAILURE);

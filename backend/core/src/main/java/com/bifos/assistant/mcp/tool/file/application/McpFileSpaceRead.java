@@ -8,7 +8,7 @@ import com.bifos.assistant.chat.artifact.application.VaultFileTexts;
 import com.bifos.assistant.chat.artifact.application.dto.VaultFileText;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
-import com.bifos.assistant.mcp.tool.file.domain.ToolResultSize;
+import com.bifos.assistant.mcp.domain.ToolResultSize;
 import com.bifos.assistant.shared.util.ExternalData;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import java.util.LinkedHashMap;
@@ -37,8 +37,6 @@ public class McpFileSpaceRead {
     public static final String NAME = "file_space_read";
     /** 한 번에 주는 본문의 최대 글자 수(코드 포인트)다(스펙 DECISION2). */
     static final int BODY_MAX = 40_000;
-    /** Hermes 와 같은 셈으로 잰 결과 전체의 최대 길이다. Hermes 의 50,000자 기준에서 버전 차이와 셈 오차를 위한 2,000자를 뺐다. */
-    static final int RESULT_MAX = 48_000;
     /** 자르는 자리의 앞 이만큼 안에 줄바꿈이 있으면 그 줄 끝에서 자른다. CSV 한 줄이 두 결과로 갈리지 않게 한다. */
     static final int LINE_LOOKBACK = 2_000;
     static final String SEPARATOR = "\n---\n";
@@ -130,7 +128,7 @@ public class McpFileSpaceRead {
         int high = max;
         while (low < high) {
             int middle = (low + high + 1) >>> 1;
-            if (resultLength(meta, rest, middle) <= RESULT_MAX) {
+            if (resultLength(meta, rest, middle) <= ToolResultSize.MAX) {
                 low = middle;
             } else {
                 high = middle - 1;

@@ -173,7 +173,7 @@ public class McpToolCatalog {
             "required", List.of("id", "title", "store", "url", "priceKrw", "available", "options"),
             "properties", Map.ofEntries(Map.entry("id", text), Map.entry("title", text), Map.entry("store", text), Map.entry("url", text),
                 Map.entry("priceKrw", number), Map.entry("available", flag), Map.entry("imageUrl", text), Map.entry("compareUrl", text),
-                Map.entry("shippingKrw", number), Map.entry("arrival", text), Map.entry("lastPriceKrw", number), Map.entry("lastPaidAt", text),
+                Map.entry("shippingKrw", number), Map.entry("noShipping", flag), Map.entry("arrival", text), Map.entry("lastPriceKrw", number), Map.entry("lastPaidAt", text),
                 Map.entry("options", Map.of("type", "array", "maxItems", OPTIONS_MAX, "items", option))));
         var card = Map.of("type", "object", "additionalProperties", false, "required", List.of("issuer", "lastFour"),
             "properties", Map.of("issuer", Map.of("type", "string", "pattern", "^[가-힣A-Za-z .&-]{1,40}$"), "lastFour", Map.of("type", "string", "pattern", "^[0-9]{4}$")));
@@ -199,6 +199,7 @@ public class McpToolCatalog {
                 + "구매 범위가 LOOKUP(조회와 비교)이면 부르지 않고 비교 결과만 알린다. "
                 + "후보가 하나이거나 직접 링크여도, 고르기를 맡겼어도 부른다. 비서가 후보를 확정하지 않는다. "
                 + "후보마다 상품 사진, 판매처, 상품 값, 배송비, 비교 링크와 아는 지난 구매가를 넣는다. 상품 url 과 compareUrl 에는 화면이나 도구에서 읽었거나 사용자가 준 주소만 넣고 지어내지 않는다. 사용자가 준 상품 링크는 화면이 주소를 주지 않아도(url_withheld) 받은 그대로 넣는다. 두 주소 가운데 비워도 되는 것은 compareUrl 뿐이다. 상품 url 을 읽지도 받지도 못한 상품은 candidates 에서 빼고 comparisons 에만 넣어 excludedReason 에 주소를 읽지 못했다고 적는다. 주소가 있는 상품이 하나도 없으면 이 도구를 부르지 않고 비교 결과와 까닭을 글로 알린다. 바로 살 수 없는 판매처는 available=false 로 넣는다. "
+                + "영화 예매나 모바일 이용권처럼 배송이 없는 상품이면 noShipping=true 로 넣고 shippingKrw 를 비운다. 무료배송이면 shippingKrw 에 0 을 넣는다. 배송이 있는데 배송비를 읽지 못했거나 배송이 있는지 모르면 두 칸을 모두 비운다. "
                 + "priceKrw 와 extraKrw 는 한 개나 한 명의 금액이다. 카드가 수량을 곱하므로 quantity 를 곱하지 않는다. 화면에 여러 명의 합계만 보이면 한 명 값으로 나눠 넣는다. 예: 2명 60,000원이면 priceKrw 는 30000, quantity 는 2, expectedTotalKrw 는 60000 이다. "
                 + "옵션은 묶음(group)마다 값 하나씩 옵션별 사진(imageUrl)과 추가 금액(extraKrw), 품절을 넣는다. 추가 금액이 없음을 확인했으면 extraKrw 에 0 을 명시한다. "
                 + "추가 금액을 읽지 못한 옵션은 사람이 고를 수 없다. 묶음마다 고를 수 있는 값이 없으면 그 후보는 available=false 로 넣는다. 다른 색상의 사진을 대신 쓰지 않는다. "
@@ -223,6 +224,7 @@ public class McpToolCatalog {
                 + "주문서 화면을 실제로 열어 이 조건을 읽었으면 orderSheet=true, 상품 화면이나 장바구니, 결제수단 관리 화면에서만 읽었으면 false 다. "
                 + "할인 전 실제 상품 합계(orderSubtotalKrw), 배송비(shippingKrw), 그 합계에 적용되는 할인(discountKrw), 포인트 차감 전 실제 주문 합계(orderTotalKrw)를 각각 읽는다. "
                 + "이미 할인된 후보 가격에서 주문서 할인을 다시 빼지 않는다. 네 값을 모두 읽고 합계가 맞아야 ready=true 로 보고한다. "
+                + "noShipping=true 로 보고한 후보면 shippingKrw 에 0 을 넣는다. 주문서에 배송비가 붙어 있으면 그 금액을 그대로 넣는다. "
                 + "조건을 미리 읽는 화면 조작은 purchase 없이 부른다. 마지막 선택 승인 뒤 지금 화면에 purchase_available 이 참일 때만 purchase 를 쓴다. "
                 + "주문서를 미리 열면 주문이 확정될 수 있는 사이트는 상품 화면과 결제수단 관리 화면에서 읽는다. 읽지 못한 금액은 비우고 ready=false 와 failureReason(읽지 못한 까닭)을 보고한다. "
                 + "잔액만 모르면 balanceKrw 를 비운다. 필요한 값을 모두 읽었을 때만 ready=true 로 둔다. 포인트를 실제로 쓰거나 주문하지 않는다. "

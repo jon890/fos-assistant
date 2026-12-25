@@ -1,7 +1,7 @@
 # 코드 규칙: rule-63. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
-"""내 파일 읽기 도구의 결과 크기 계산이 기대는 Hermes 의 동작이 그대로인지 본다(docs/features/agent/file-space-read/design.md 의 「한 번에 읽는 양」).
+"""내 파일과 브라우저 화면 읽기 도구의 결과 크기 계산이 기대는 Hermes 의 동작이 그대로인지 본다(docs/features/agent/file-space-read/design.md 의 「한 번에 읽는 양」).
 
-Control Plane 의 `file_space_read` 는 Hermes 가 재는 방식대로 결과 길이를 세어 한 번에 48,000자까지만 돌려준다.
+Control Plane 의 `ToolResultSize` 가 상한 48,000자와 셈을 갖는다. `file_space_read` 는 Hermes 가 재는 방식대로 세어 그만큼만 돌려주고, `browser_page_read` 는 넘으면 주소를 뺀다.
 
 - MCP 결과의 글을 `json.dumps({"result": 글}, ensure_ascii=False)` 로 감싼다
 - 이름이 `mcp_` 로 시작하는 도구의 기준이 50,000자다
@@ -22,7 +22,7 @@ import hermes_contract as contract
 
 
 REPO = pathlib.Path(__file__).resolve().parents[3]
-READ_TOOL = REPO / "backend/core/src/main/java/com/bifos/assistant/mcp/tool/file/application/McpFileSpaceRead.java"
+RESULT_SIZE = REPO / "backend/core/src/main/java/com/bifos/assistant/mcp/domain/ToolResultSize.java"
 SOURCE_ENV = "HERMES_SOURCE"
 REQUIRED_ENV = "HERMES_CONTRACT_REQUIRED"
 
@@ -32,11 +32,11 @@ def _function(tree, name):
 
 
 class ControlPlaneLimitTest(unittest.TestCase):
-    def test_read_tool_stays_under_hermes_limit(self):
-        """`file_space_read` 의 결과 상한이 Hermes 의 MCP 결과 기준보다 작다. 같거나 크면 긴 파일 결과가 미리보기로 잘린다."""
-        source = READ_TOOL.read_text(encoding="utf-8")
-        found = re.search(r"static final int RESULT_MAX = ([\d_]+);", source)
-        self.assertIsNotNone(found, "McpFileSpaceRead.RESULT_MAX 를 찾지 못했다")
+    def test_result_limit_stays_under_hermes_limit(self):
+        """도구 결과의 상한이 Hermes 의 MCP 결과 기준보다 작다. 같거나 크면 긴 결과가 미리보기로 잘린다."""
+        source = RESULT_SIZE.read_text(encoding="utf-8")
+        found = re.search(r"static final int MAX = ([\d_]+);", source)
+        self.assertIsNotNone(found, "ToolResultSize.MAX 를 찾지 못했다")
         self.assertLess(int(found.group(1).replace("_", "")), contract.MCP_RESULT_LIMIT[2])
 
 

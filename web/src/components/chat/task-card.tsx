@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReopenLogin } from "./expired-login";
 import type { ReactNode } from "react";
 import type { HandoffAction, Handoff } from "@/lib/handoff";
 import type { ProductOffer } from "@/lib/product-offer";
@@ -26,6 +27,8 @@ export type TaskCardActions = PlanCardActions & {
   loginCardsOf?: (handoffIds: readonly string[]) => ReactNode[];
   onOpenHandoff: (handoff: Handoff) => void;
   onDoneHandoff: (handoff: Handoff, action: HandoffAction) => void;
+  /** 로그인 만료로 끝난 줄의 "다시 열기" 다. 읽기 전용 지난 대화에도 준다. 이어 갈 수 있는지는 서버가 본다 */
+  onReopenLogin?: ReopenLogin;
   /** 줄 안 넘기기의 「다시 하기」 가 거절된 까닭이다. 없으면 null 이다 */
   handoffErrorOf?: (handoffId: string) => string | null;
   /** 그 넘기기 카드 자리에 펼친 원격 화면이다. 펼치지 않았으면 null 이다 */

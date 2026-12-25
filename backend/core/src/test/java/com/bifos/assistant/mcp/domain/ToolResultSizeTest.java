@@ -1,4 +1,4 @@
-package com.bifos.assistant.mcp.tool.file.domain;
+package com.bifos.assistant.mcp.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -6,6 +6,7 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Hermes 가 MCP 결과 하나를 재는 셈을 Python {@code len(json.dumps({"result": 글}, ensure_ascii=False))} 로 잰 값과 맞춘다
@@ -44,5 +45,28 @@ class ToolResultSizeTest {
             .collect(Collectors.joining());
 
         assertThat(ToolResultSize.hermesLength(mixed)).isEqualTo(13_104);
+    }
+
+
+    @Test
+    @DisplayName("상한은 48,000자이고, JSON 문자열로 적은 길이가 그보다 한 자 짧거나 같거나 길면 넘은 글자 수가 -1, 0, 1 이다")
+    void countsCharactersOverTheLimit() {
+        assertThat(ToolResultSize.MAX).isEqualTo(48_000);
+        assertThat(ToolResultSize.overLimit("가".repeat(47_997))).isEqualTo(-1);
+        assertThat(ToolResultSize.overLimit("가".repeat(47_998))).isZero();
+        assertThat(ToolResultSize.overLimit("가".repeat(47_999))).isEqualTo(1);
+        assertThat(ToolResultSize.overLimit("\"".repeat(23_999))).isZero();
+        assertThat(ToolResultSize.overLimit(new String(Character.toChars(0x1F600)).repeat(23_999))).isZero();
+    }
+
+
+    @Test
+    @DisplayName("넘은 글자 수는 모든 문자에서 JSON 문자열로 적은 길이로 잰 값과 같다")
+    void matchesJsonStringForEveryCharacter() {
+        JsonMapper json = JsonMapper.builder().build();
+        for (int codePoint = 0; codePoint <= 0x1FFFF; codePoint++) {
+            String text = new String(Character.toChars(codePoint));
+            assertThat(ToolResultSize.overLimit(text)).as("U+%04X", codePoint).isEqualTo(json.writeValueAsString(text).length() - 48_000);
+        }
     }
 }

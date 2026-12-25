@@ -118,6 +118,7 @@ public class BrowserLogins {
 
     private LoginEntry newEntry(UUID key, BrowserKey browserKey) {
         LoginEntry entry = new LoginEntry(browserKey, clock.instant());
+        entry.screenInput = () -> steps.screenInput(entry.userId);
         entry.card = key;
         entry.loginRequested = Objects.equals(requestedKeys.get(key), browserKey.userId());
         if (!closed.containsKey(key)) {
@@ -1036,6 +1037,7 @@ public class BrowserLogins {
         LoginEntry entry = Optional.ofNullable(parked.remove(tab.tab())).filter(found -> Objects.equals(found.userId, browserKey.userId()))
             .orElseGet(() -> new LoginEntry(browserKey, clock.instant()));
         entry.tab = tab;
+        entry.screenInput = () -> steps.screenInput(entry.userId);
         return entry;
     }
 
@@ -1145,7 +1147,6 @@ public class BrowserLogins {
         // 원격 화면에서 냈지만 아직 거두지 않은 값이 있으면 저장 후보로 옮긴다. 카드 읽기가 끝을 봐도 카드로 낸 앞선 값이 아니라 마지막에 낸 값을 저장한다
         Optional.ofNullable(entry.captured.getAndSet(null)).ifPresent(got -> cards.holdCaptured(entry, got));
         entry.dropDoubted();
-        entry.step = LoginStep.DONE;
         finish(entry, true);
     }
 
@@ -1174,9 +1175,11 @@ public class BrowserLogins {
     }
 
 
-    /** 로그인이 끝났다. 묻지 않고 저장한 뒤 값을 지우고 로그인 탭을 닫는다. {@code reloadStuck} 이면 멈춘 탭을 기억한 작업 주소로 돌린다. */
+    /**
+     * 로그인이 끝났다. 묻지 않고 저장한 뒤 값을 지우고 로그인 탭을 닫는다. {@code reloadStuck} 이면 멈춘 탭을 기억한 작업 주소로 돌린다. 끝났다는 표시는 저장 결과를 적은 뒤에
+     * 둔다. 잠금 없이 읽는 쪽이 저장 안내가 빠진 끝난 카드를 보지 않게 하려는 것이다.
+     */
     private void finish(LoginEntry entry, boolean reloadStuck) {
-        entry.finished = true;
         judging.ended(entry);
         // 원격 화면에서 사람이 유지 선택을 켠 채 제출했으면 켠 사이트다. 꺼서 냈거나 켜 둔 선택이 없었으면 세지 않는다
         if (Boolean.TRUE.equals(entry.keptByScreen)) {
@@ -1190,6 +1193,9 @@ public class BrowserLogins {
             cards.rememberMethod(entry);
         } finally {
             entry.notice = outcome.notice().orElse(null);
+            cards.rememberSaving(entry);
+            entry.step = LoginStep.DONE;
+            entry.finished = true;
             entry.wipe();
             cleanup.close(entry, Set.of(), driver, steps);
             cards.reloadStuck(entry.browserKey, entry.site, entry.tab, reloadStuck);
