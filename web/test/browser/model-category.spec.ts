@@ -207,6 +207,37 @@ test("범주가 둘이면 범주를 먼저 고르고 고른 범주의 단계가 
   ]);
 });
 
+test("모델을 고른 적 없는 사용자의 입력창은 그룹 기본 범주와 단계를 고르기 전부터 보인다 @both", async ({
+  page,
+}) => {
+  await serveCategories(
+    page,
+    [
+      SHARED_CATEGORY,
+      {
+        id: PERSONAL,
+        name: "Claude",
+        nameSource: null,
+        kind: "PERSONAL",
+        available: true,
+        defaultTier: "MEDIUM",
+        tiers: PERSONAL_TIERS,
+      },
+    ],
+    // 고른 적 없는 사용자에게 Control Plane 이 정하는 시작 범주다.
+    PERSONAL,
+  );
+  const conversationId = await createConversation(page);
+  await page.goto(`/chat/${conversationId}`);
+
+  await expect(trigger(page)).toHaveText("Claude · Medium");
+  await openList(page);
+  await expect(category(page, "Claude")).toBeChecked();
+  await expect(
+    tierList(page).getByRole("radio", { name: "Medium", exact: true }),
+  ).toBeChecked();
+});
+
 test("토큰을 지운 대화는 쓸 수 없는 범주가 고른 상태로 보이고 공용으로 바꾸면 사라진다 @both", async ({
   page,
 }) => {
