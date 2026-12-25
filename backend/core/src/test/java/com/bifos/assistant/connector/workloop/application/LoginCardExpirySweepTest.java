@@ -29,6 +29,7 @@ import java.util.function.Function;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -93,7 +94,7 @@ class LoginCardExpirySweepTest {
     void keepsCardWhileHumanUsesBrowser() {
         ConnectorAction action = action(NOW.minus(LoginCardExpirySweep.LIFETIME));
         when(gate.enterExpiry(action.userId())).thenReturn(true);
-        when(human.read(action.userId())).thenReturn(new HumanCharge(true, false, NOW.minusSeconds(900), NOW));
+        when(human.read(action.userId())).thenReturn(new HumanCharge(true, false, NOW.minusSeconds(900), NOW, Set.of("turn:1")));
 
         assertThat(sweep.expire(action, NOW.minus(LoginCardExpirySweep.LIFETIME))).isFalse();
 

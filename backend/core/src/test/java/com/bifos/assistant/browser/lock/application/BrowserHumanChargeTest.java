@@ -19,6 +19,7 @@ import com.bifos.assistant.testsupport.TestClock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -59,7 +60,7 @@ class BrowserHumanChargeTest {
             store(true);
             charge.refresh(USER);
             charge.humanInput(USER);
-            return false;
+            return Set.of();
         });
 
         charge.refresh(USER);
@@ -81,7 +82,7 @@ class BrowserHumanChargeTest {
         when(cards.holding(any(), any(), any())).thenAnswer(call -> {
             store(true);
             charge.refresh(USER);
-            return false;
+            return Set.of();
         });
 
         assertThat(charge.known(USER)).map(HumanCharge::human).contains(true);
@@ -98,7 +99,7 @@ class BrowserHumanChargeTest {
             store(true);
             charge.refresh(USER);
             store(false);
-            return false;
+            return Set.of();
         });
 
         charge.refresh(USER);
@@ -118,7 +119,7 @@ class BrowserHumanChargeTest {
             charge.refresh(USER);
             // 같은 영속성 컨텍스트는 다시 읽어도 처음 올린 상태을 돌려준다
             store(false);
-            return false;
+            return Set.of();
         });
         TransactionSynchronizationManager.initSynchronization();
         try {
@@ -135,7 +136,7 @@ class BrowserHumanChargeTest {
     /** 사람이 쥔 열린 넘기기 카드가 있는지를 정한다. */
     private void store(boolean held) {
         // 이미 답을 정한 자리를 다시 정할 때 앞의 답이 돌지 않게 doReturn 을 쓴다
-        doReturn(held).when(cards).holding(any(), any(), any());
+        doReturn(held ? Set.of("turn:9") : Set.of()).when(cards).holding(any(), any(), any());
     }
 
 

@@ -144,6 +144,31 @@ class BrowserTurnFlowTest extends SubtaskTestSupport {
 
 
     @Test
+    @DisplayName("하위 작업이 쓰던 브라우저를 사람이 다른 일의 카드로 쓰면 그 하위 작업은 끝나지 않고 브라우저 대기로 멈췄다가, 그 카드를 마치면 이어 가 끝난다")
+    void otherCardParksRunningSubtask() {
+        runningBrowser();
+        AgentExecution origin = originTurn();
+        String mark = held("밀린일");
+        Long workId = create(origin, step(mark));
+        DelegatedSubtask subtask = running(workId, 0);
+        AgentExecution run = execution(subtask);
+        assertThat(requests.refusal(run)).isEmpty();
+
+        UUID card = insertAction(origin.id(), origin.conversationId(), null, "HUMAN_STEP", null, null);
+        turns.refresh(dad.id());
+        assertThat(requests.refusal(run)).as("넘긴 적이 없는 일이라 기다리라고 한다").contains(BrowserTurnRequests.SUBTASK_HUMAN);
+        release(mark);
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.BROWSER_WAIT, "막힌 하위 작업이 성공으로 끝나지 않고 브라우저 대기로 멈춘다");
+
+        jdbc.update("UPDATE connector_action SET handoff_closed_at = ?, handoff_outcome = 'DONE' WHERE public_id = ?", Timestamp.from(Instant.now()), bytes(card));
+        turns.refresh(dad.id());
+
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "카드가 끝나면 밀린 하위 작업이 이어 가 끝난다");
+        assertThat(subtaskRuns(subtask).getLast().input()).startsWith(TURN_RESUME);
+    }
+
+
+    @Test
     @DisplayName("질문을 열고 멈춘 하위 작업은 차례를 놓아, 막혔던 하위 작업이 기다리지 않고 이어 간다")
     void questionPauseReleasesTurn() {
         AgentExecution origin = originTurn();

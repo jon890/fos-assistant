@@ -19,6 +19,8 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -61,10 +63,10 @@ public class ConnectorBrowserHumanCards implements BrowserHumanCards {
 
     @Override
     @Transactional(readOnly = true)
-    public boolean holding(Long userId, Instant since, Instant humanActiveAt) {
+    public Set<String> holding(Long userId, Instant since, Instant humanActiveAt) {
         Instant cutoff = clock.instant().minus(LOGIN_HOLD);
         return handoffs.findOpenHandoffsSince(userId, since).stream()
-            .anyMatch(card -> holds(card, cutoff, humanActiveAt));
+            .filter(card -> holds(card, cutoff, humanActiveAt)).map(card -> keys.of(card).work()).collect(Collectors.toUnmodifiableSet());
     }
 
 

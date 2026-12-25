@@ -55,11 +55,11 @@ final class BrowserTurnRefresh {
         if (line.holder != null) {
             settleHolder(line, states.get(line.holder.key), now, properties);
         }
+        if (humanHolds(human)) {
+            holdForHuman(line, human);
+        }
         handoff.ifPresent(card -> {
-            if (!line.passing && line.holder == null && line.reserved.isEmpty()) {
-                line.reserved.put(card.key(), BrowserSeatCause.HANDED);
-                line.remember(card.key(), card.conversationId());
-            }
+            line.reserveCard(card.key(), card.conversationId());
             if (!line.reserved.isEmpty()) {
                 line.reservedSince.put(line.reserved.firstEntry().getKey(), card.at());
             }
@@ -77,15 +77,23 @@ final class BrowserTurnRefresh {
             line.cleanupPending = false;
         }
         Optional<String> granted = Optional.empty();
-        if (humanHolds(human)) {
-            line.reserveHolder(BrowserSeatCause.HANDED);
-        } else {
+        if (!humanHolds(human)) {
             granted = line.promote(now);
         }
         line.wake();
         line.touched.keySet().removeIf(key -> line.touched.get(key) <= since && !line.inLine(key));
         keys.forEach(line::forget);
         return new Result(granted, cleanup, expired);
+    }
+
+
+    /**
+     * 사람 차지 동안 쥔 쪽을 맡아 둔 자리로 옮기고, 자리마다 자기 카드인지 남의 카드인지 적는다. 사람 차지를 읽지 못했으면 어느 일의 카드인지 모르므로 남의 카드로
+     * 보고 기다리게 한다. 읽게 되면 바로잡는다.
+     */
+    static void holdForHuman(BrowserTurnLine line, Optional<HumanCharge> human) {
+        line.reserveHolder(BrowserSeatCause.DISPLACED);
+        human.ifPresent(charge -> line.settleCauses(charge.cards()));
     }
 
 

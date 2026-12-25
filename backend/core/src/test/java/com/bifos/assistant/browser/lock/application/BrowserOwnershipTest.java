@@ -30,6 +30,7 @@ import com.bifos.assistant.browser.login.application.ReloginGate;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.BeforeEach;
@@ -50,7 +51,7 @@ class BrowserOwnershipTest {
     private final BrowserHumanStops stops = mock(BrowserHumanStops.class);
     private final AtomicBoolean cardOpen = new AtomicBoolean();
     private final AtomicBoolean approvedRun = new AtomicBoolean();
-    private final BrowserHumanCards cards = (userId, since, activeAt) -> cardOpen.get();
+    private final BrowserHumanCards cards = (userId, since, activeAt) -> cardOpen.get() ? Set.of("turn:1") : Set.of();
     private static final BrowserWork AGENT_WORK = new BrowserWork("깃허브 이슈 등록", UUID.randomUUID(), null);
     private static final BrowserWork CARD_WORK = new BrowserWork("쿠팡 로그인", UUID.randomUUID(), UUID.randomUUID());
     private final AtomicBoolean labelsFail = new AtomicBoolean();
@@ -208,7 +209,7 @@ class BrowserOwnershipTest {
     @DisplayName("사람 차지 동안의 원격 입력 시각을 카드 판정에 넘기고, 사람 차지가 끝나면 잊는다")
     void passesHumanInputToCards() {
         BrowserHumanCards asked = mock(BrowserHumanCards.class);
-        when(asked.holding(any(), any(), any())).thenReturn(true);
+        when(asked.holding(any(), any(), any())).thenReturn(Set.of("turn:1"));
         BrowserHumanCharge charge = new BrowserHumanCharge(browsers, asked, userId -> false, stops, clock);
         charge.refresh(USER);
         charge.humanInput(USER);
@@ -216,7 +217,7 @@ class BrowserOwnershipTest {
         charge.refresh(USER);
         verify(asked).holding(eq(USER), eq(browser.startedAt()), notNull());
 
-        when(asked.holding(any(), any(), any())).thenReturn(false);
+        when(asked.holding(any(), any(), any())).thenReturn(Set.of());
         charge.refresh(USER);
         charge.refresh(USER);
         verify(asked, times(2)).holding(USER, browser.startedAt(), null);
@@ -227,7 +228,7 @@ class BrowserOwnershipTest {
     @DisplayName("승인한 구매가 도는 동안 오래된 카드의 화면을 열면 보기만 하고 그 실행을 끊지 않으며, 끝난 뒤 다시 열면 사람이 쓴다")
     void openingScreenDuringApprovedRunOnlyWatches() {
         AtomicBoolean approved = new AtomicBoolean(true);
-        BrowserHumanCards old = (userId, since, activeAt) -> activeAt != null;
+        BrowserHumanCards old = (userId, since, activeAt) -> activeAt != null ? Set.of("turn:1") : Set.of();
         BrowserHumanCharge charge = new BrowserHumanCharge(browsers, old, userId -> approved.get(), stops, clock);
         BrowserOwnership owners = new BrowserOwnership(new ReloginGate(), charge, mock(BrowserTurns.class), mock());
 

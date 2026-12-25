@@ -11,6 +11,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.RequiredArgsConstructor;
@@ -161,8 +162,9 @@ public class BrowserHumanCharge {
 
 
     private HumanCharge chargeOf(Long userId, UserBrowser browser, Instant activeAt) {
-        boolean human = browser.screenSince() != null && cards.holding(userId, browser.screenSince(), activeAt);
-        return new HumanCharge(human, !human && approvedRuns.running(userId), browser.screenSince(), activeAt);
+        Set<String> works = browser.screenSince() == null ? Set.of() : cards.holding(userId, browser.screenSince(), activeAt);
+        boolean human = !works.isEmpty();
+        return new HumanCharge(human, !human && approvedRuns.running(userId), browser.screenSince(), activeAt, works);
     }
 
 

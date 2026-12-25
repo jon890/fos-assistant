@@ -38,8 +38,8 @@ import org.springframework.stereotype.Component;
  * {@link BrowserTurnGranted} 를 낸다. 열쇠의 일이 끝났는지는 {@link BrowserTurnHolders} 에 묻는다. 서버가 다시 뜨면 줄이 사라지고, 하위 작업 쪽은
  * {@code orchestration} 이 브라우저 대기 줄로 다시 세운다.
  *
- * <p>사람 차지 동안은 차례를 주지 않는다. 쥔 쪽은 맡아 둔 자리({@code HANDED})로 옮기고, 청한 다른 일은
- * {@code HUMAN} 으로 줄에 선다. 사람 차지를 읽지 못하면 사람 차지로 본다. 잠금 순서는 사용자 잠금이 먼저이고 이 줄의 잠금은 그 안에서만 잡는다.
+ * <p>사람 차지 동안은 차례를 주지 않는다. 쥔 쪽은 맡아 둔 자리로 옮긴다. 그 일이 띄운 카드면 {@code HANDED} 라 짧게 끝내고, 남의 카드면
+ * {@code HUMAN} 으로 기다렸다가 자리를 돌려받는다. 청한 다른 일은 {@code HUMAN} 으로 줄에 선다. 사람 차지를 읽지 못하면 사람 차지로 본다. 잠금 순서는 사용자 잠금이 먼저이고 이 줄의 잠금은 그 안에서만 잡는다.
  */
 @Slf4j
 @Component
@@ -76,7 +76,7 @@ public class BrowserTurns {
             }
             granted = Optional.empty();
             if (BrowserTurnRefresh.humanHolds(human)) {
-                line.reserveHolder(BrowserTurnLine.BrowserSeatCause.HANDED);
+                BrowserTurnRefresh.holdForHuman(line, human);
                 answer = line.whileHuman(key, clock.instant());
             } else {
                 granted = line.promote(clock.instant());
@@ -459,7 +459,7 @@ public class BrowserTurns {
             line.touch(key);
             line.remember(key, conversationId);
             if (BrowserTurnRefresh.humanHolds(human)) {
-                line.reserveHolder(BrowserTurnLine.BrowserSeatCause.HANDED);
+                BrowserTurnRefresh.holdForHuman(line, human);
                 answer = line.whileHuman(key, clock.instant());
             } else {
                 granted = line.promote(clock.instant());

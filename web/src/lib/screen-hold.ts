@@ -12,7 +12,7 @@ export function viewOnlyText(owner: ScreenOwner | null): string | null {
     case "APPROVED":
       return "승인한 작업을 마무리하는 중이에요. 끝난 뒤 화면을 닫았다 다시 열면 입력할 수 있어요.";
     case "NONE":
-      return "지금은 볼 수만 있어요.";
+      return "지금은 볼 수만 있어요. 화면을 닫았다 다시 열면 입력할 수 있어요.";
     default:
       return null;
   }

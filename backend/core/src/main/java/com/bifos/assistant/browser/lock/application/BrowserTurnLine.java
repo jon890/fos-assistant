@@ -127,6 +127,26 @@ final class BrowserTurnLine {
     }
 
 
+    /**
+     * 맡아 둔 자리마다 사람 차지를 만든 카드가 그 일의 것인지 다시 적는다. 남의 카드에 밀린 일을 {@code HANDED} 로 두면 마칠 카드가 없는데도 끝내 이어 가지
+     * 못한다. 승인한 실행은 그 승인을 낸 일의 카드도 자기 카드로 본다. 확인을 기다리는 자리({@code PENDING})는 그대로 둔다.
+     */
+    void settleCauses(Set<String> cards) {
+        reserved.replaceAll((key, cause) -> cause == BrowserSeatCause.PENDING ? cause
+            : cards.contains(key) || cards.contains(approvalOrigins.getOrDefault(key, key)) ? BrowserSeatCause.HANDED : BrowserSeatCause.DISPLACED);
+    }
+
+
+    /** 카드를 띄운 일의 자리를 맡는다. 그 카드에 밀린 자리만 있으면 그 앞에 둔다. 사람이 방금 만진 화면을 카드를 띄운 일이 먼저 이어 가게 한다. */
+    void reserveCard(String key, Long conversationId) {
+        if (passing || holder != null || reserved.containsKey(key) || reserved.values().stream().anyMatch(cause -> cause != BrowserSeatCause.DISPLACED)) {
+            return;
+        }
+        reserved.putFirst(key, BrowserSeatCause.HANDED);
+        remember(key, conversationId);
+    }
+
+
     /** 사람 차지 동안의 답이다. 맡아 둔 열쇠면 그 까닭이고, 아니면 기다리는 줄에 선다. 앞에 선 수는 세지 않는다. */
     BrowserTurnAnswer whileHuman(String key, Instant now) {
         if (gaveUp.contains(key)) {
@@ -134,6 +154,9 @@ final class BrowserTurnLine {
         }
         BrowserSeatCause reason = reserved.get(key);
         if (reason != null) {
+            if (reason == BrowserSeatCause.DISPLACED) {
+                since.putIfAbsent(key, now);
+            }
             return BrowserTurnAnswer.refused(reason.answer, 0);
         }
         waiting.add(key);
@@ -192,6 +215,7 @@ final class BrowserTurnLine {
         if (holds(key)) {
             holder = null;
         }
+        reserved.remove(key, BrowserSeatCause.DISPLACED);
         waiting.remove(key);
         approvals.remove(key);
         parking.remove(key);
@@ -225,6 +249,7 @@ final class BrowserTurnLine {
                 return own;
             }
             reserved.remove(first.getKey());
+            waiting.remove(first.getKey());
             holder = BrowserTurnHolder.seat(first.getKey(), first.getValue(), conversations.get(first.getKey()), now);
             return Optional.of(first.getKey());
         }
@@ -306,7 +331,7 @@ final class BrowserTurnLine {
             return null;
         }
         var seat = reserved.firstEntry();
-        if (resuming.containsKey(seat.getKey())) {
+        if (seat.getValue() == BrowserSeatCause.DISPLACED || resuming.containsKey(seat.getKey())) {
             return null;
         }
         Instant since = reservedSince.computeIfAbsent(seat.getKey(), unused -> now);
@@ -448,7 +473,11 @@ final class BrowserTurnLine {
 
 
     enum BrowserSeatCause {
+        /** 이 일이 띄운 카드로 사람이 쓴다 */
         HANDED(BrowserTurnReason.HANDED),
+        /** 다른 일이 띄운 카드로 사람이 쓴다. 이 일은 기다렸다가 차례를 돌려받는다 */
+        DISPLACED(BrowserTurnReason.HUMAN),
+        /** 이 일이 띄운 확인을 기다린다 */
         PENDING(BrowserTurnReason.HELD);
 
 
