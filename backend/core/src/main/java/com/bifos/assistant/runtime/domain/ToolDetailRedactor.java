@@ -1,9 +1,6 @@
 package com.bifos.assistant.runtime.domain;
 
-import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -67,77 +64,6 @@ public final class ToolDetailRedactor {
     private static final Pattern AUTH_HEADER = Pattern.compile("(?im)\\b(authorization|cookie)\\s*[:=]\\s*[^\\r\\n]+");
 
     /**
-     * 글 속 계좌 낱말이나 은행 이름 뒤의 숫자열이다. 붙여 쓴 계좌번호는 모양만으로 알 수 없어 앞 낱말로 찾는다. JSON 으로 다시 쓴 글에 걸므로 사이의
-     * 줄바꿈은 {@code \n} 두 글자로 본다. 은행 이름 목록은 비밀값을 가리는 안전 경계라 코드에 둔다. 흔한 낱말(우리, 하나)이 걸려도 더 가리는 쪽을
-     * 고른다.
-     */
-    private static final Pattern ACCOUNT_AFTER_WORD = Pattern.compile("(?i)((?:계좌|account|acct|bank|은행|뱅크|국민|신한|우리|하나|농협|기업|"
-        + "우체국|새마을|신협|수협|씨티|제일|부산|대구|광주|경남|전북|제주|카카오|토스|케이)(?:[^0-9\"\\\\\\n]|\\\\[nrt]){0,10}?)"
-        + "\\d[\\d -]{4,}\\d");
-
-    /** 주소 질의의 이름과 값이다. 값은 다음 {@code &}, {@code #}, 공백, 따옴표에서 끝난다. */
-    private static final Pattern QUERY_PARAMETER = Pattern.compile("([?&;])([A-Za-z0-9_.-]+)=([^&#\\s\"'\\\\]*)");
-
-
-    /**
-     * 명령 이름이다. 앞이 낱말 글자가 아니거나 JSON 으로 다시 쓴 글의 {@code \n}, {@code \t}, {@code \r} 이면 명령의 시작으로 본다.
-     * 다시 쓴 글에서 줄바꿈은 역슬래시와 {@code n} 두 글자라 {@code \b} 만으로는 그 뒤 명령 이름의 앞 경계를 얻지 못한다. 원문이 역슬래시와
-     * {@code n} 이었던 글도 경계로 읽어 더 가리는 쪽을 고른다.
-     */
-    private static String commandName(String name) {
-        return "(?:(?<!\\w)|(?<=\\\\[nrt]))" + name + "\\b";
-    }
-
-
-    /**
-     * 명령 이름에서 옵션까지 사이의 글이다. 같은 명령 안에서만 찾도록 따옴표, 줄바꿈, {@code |}, {@code ;}, {@code &} 와 같은 명령 이름이 다시
-     * 나오는 곳에서 멈추고 길이 상한을 둔다. 둘이 없으면 명령 이름이 여러 번 나오는 긴 글에서 시간이 길이의 제곱으로 는다. 작은따옴표 덩어리와 JSON
-     * 으로 다시 쓴 글의 {@code \"..\"} 덩어리(200자까지)는 한 번에 건너뛰어 주소 질의의 {@code &} 에서 멈추지 않는다. 짝이 없는 따옴표는 한 글자로
-     * 읽는다. 덩어리마다 한 가지로만 읽어 실패한 찾기가 되돌아가며 경우를 늘리지 않는다.
-     */
-    private static String commandGap(String commandName) {
-        return "(?:(?!" + commandName + ")(?>'(?:[^'\"\\\\\\n]|\\\\[^n]){0,200}'|\\\\\"(?:[^\"\\\\\\n]|\\\\[^n\"]){0,200}\\\\\""
-            + "|[^\"\\\\\\n|;&]|\\\\[^n])){0,1000}?";
-    }
-
-
-    /**
-     * 명령 이름과 옵션, 옵션과 값 사이의 빈칸 한 글자다. JSON 으로 다시 쓴 글의 탭과 캐리지 리턴은 {@code \t}, {@code \r} 두 글자라
-     * 따로 본다. 다시 쓴 줄바꿈 {@code \n} 은 명령이 끝난 것으로 보아 넣지 않는다.
-     */
-    private static final String BLANK = "(?:\\s|\\\\[tr])";
-
-    /** 옵션 값이다. 작은따옴표 값, JSON 으로 다시 쓴 글의 {@code \"..\"} 값, 공백까지의 값 중 하나다. */
-    private static final String OPTION_VALUE = "(?:'[^']*'|\\\\\"[^\"\\\\]*\\\\\"|[^\\s\"\\\\]+)";
-
-    /** {@code curl -u 사용자:값} 의 사용자와 값이다. 같은 명령 안에서만 찾는다. */
-    private static final Pattern CURL_USER = Pattern.compile(
-        "(" + commandName("curl") + commandGap(commandName("curl")) + BLANK + "(?:-u|--user)(?:" + BLANK + "+|=))" + OPTION_VALUE);
-
-    /** {@code curl -b 이름=값} 과 {@code curl --cookie 이름=값} 의 쿠키 값이다. */
-    private static final Pattern CURL_COOKIE = Pattern.compile(
-        "(" + commandName("curl") + commandGap(commandName("curl")) + BLANK + "(?:-b|--cookie)(?:" + BLANK + "+|=))" + OPTION_VALUE);
-
-    /** {@code sshpass -p 값} 과 {@code sshpass -p값} 의 값이다. */
-    private static final Pattern SSHPASS_PASSWORD = Pattern.compile(
-        "(" + commandName("sshpass") + commandGap(commandName("sshpass")) + BLANK + "-p" + BLANK + "*)" + OPTION_VALUE);
-
-    /** {@code docker login -p 값} 의 값이다. */
-    private static final Pattern DOCKER_LOGIN_PASSWORD = Pattern.compile(
-        "(" + commandName("docker\\s+login") + commandGap(commandName("docker\\s+login")) + BLANK + "-p(?:" + BLANK + "+|=))" + OPTION_VALUE);
-
-    /**
-     * 띄어 쓰거나 {@code =} 로 붙인 비밀 옵션의 값이다. 끝 낱말이 password, token, secret, key 인 합성 옵션({@code --client-secret},
-     * {@code --db-password})도 본다. {@code --password-stdin} 처럼 이름이 더 이어지는 옵션은 값을 받지 않아 건드리지 않는다.
-     */
-    private static final Pattern SECRET_OPTION = Pattern.compile(
-        "(?i)((?<![\\w-])--(?:[a-z0-9]{1,32}[-_]){0,6}(?:password|passwd|token|secret|key|apikey)(?:\\s+|=))" + OPTION_VALUE);
-
-    /** 주소의 사용자 정보 {@code 방식://사용자:값@} 의 값이다. 방식을 가리지 않는다. */
-    private static final Pattern URL_USER_INFO = Pattern.compile(
-        "(?i)((?<![a-z0-9+.-])[a-z][a-z0-9+.-]{0,31}://[^\\s/@:\"'\\\\]+:)[^\\s/@\"'\\\\]+(?=@)");
-
-    /**
      * 실패한 인자의 글에서 이름 붙은 값을 찾는다. {@link #ASSIGNMENT} 와 달리 값이 여는 중괄호나 대괄호면 그 한 글자에서 멈춰 안쪽 키를 따로 찾고,
      * 이름 뒤에서 줄을 넘지 않아 들여쓴 YAML 의 안쪽 줄을 따로 본다. 한글 칸 이름과 셸 글 속 역슬래시 따옴표로 감싼 이름과 값도 본다. 이름은 글자
      * 덩어리의 맨 앞에서만 시작하고 길이 상한을 둔다. 밑줄이나 숫자로 시작하는 이름({@code _authToken}, {@code 1password})은 그 접두까지
@@ -156,10 +82,6 @@ public final class ToolDetailRedactor {
 
     /** 이름과 값을 따로 담는 쌍에서 값을 담는 칸이다. */
     private static final Set<String> PAIR_VALUE_KEYS = Set.of("value", "val", "content");
-
-    /** MySQL 계열 명령의 {@code -p값} 이다. {@code -p} 뒤에 붙여 쓴 값만 가린다. 띄어 쓴 {@code -p} 는 값을 묻는 뜻이다. */
-    private static final Pattern MYSQL_PASSWORD = Pattern.compile(
-        "(" + commandName("(?:mysql|mysqldump|mysqladmin|mariadb)") + commandGap(commandName("(?:mysql|mysqldump|mysqladmin|mariadb)")) + BLANK + "-p)" + OPTION_VALUE);
 
 
     static String redact(String detail, boolean connectorManaged) {
@@ -282,8 +204,11 @@ public final class ToolDetailRedactor {
         try {
             String redacted = redactFailedContent(secretArguments.isEmpty() ? argsJson : DeclaredSecretArguments.shapeOnly(argsJson));
             // 주소의 사용자 정보는 개인 정보 모양보다 먼저 가린다. 이메일 모양이 값의 뒷부분과 호스트를 먼저 잡으면 앞부분이 남는다.
-            String userInfoMasked = URL_USER_INFO.matcher(redacted).replaceAll(match -> Matcher.quoteReplacement(match.group(1) + HIDDEN));
-            return truncate(maskCommandSecrets(PersonalDataPatterns.mask(userInfoMasked)), FAILED_ARGUMENTS_LIMIT);
+            String masked = UrlSecrets.maskUserInfo(redacted);
+            masked = PersonalDataPatterns.mask(masked);
+            masked = PersonalDataPatterns.maskAccountAfterWord(masked);
+            masked = UrlSecrets.maskQueryValues(masked);
+            return truncate(CommandSecrets.maskOptions(masked), FAILED_ARGUMENTS_LIMIT);
         } catch (StackOverflowError ex) {
             // 정규식이 반복 하나를 재귀로 읽어 긴 글에서 스택이 넘칠 수 있다. 기록 수신을 실패시키지 않고 인자를 통째로 가린다.
             return FAILED_ARGUMENTS_UNREADABLE;
@@ -413,53 +338,6 @@ public final class ToolDetailRedactor {
             return quote + redactFailedText(value.substring(1, value.length() - 1), identifiers, depth + 1) + quote;
         }
         return value;
-    }
-
-
-    /**
-     * JSON 으로 다시 쓴 실패 인자 글에서 글 속 계좌번호, 주소 질의의 비밀 값, 셸 명령의 비밀번호를 가린다. 따옴표 밖으로
-     * 넘지 않는다.
-     */
-    private static String maskCommandSecrets(String text) {
-        String masked = ACCOUNT_AFTER_WORD.matcher(text).replaceAll(match -> Matcher.quoteReplacement(match.group(1) + HIDDEN));
-        masked = QUERY_PARAMETER.matcher(masked).replaceAll(match -> Matcher.quoteReplacement(
-            SecretKeyNames.isQuerySecretName(match.group(2)) && !match.group(3).isEmpty()
-                ? match.group(1) + match.group(2) + "=" + HIDDEN
-                : match.group()));
-        for (Pattern option : List.of(CURL_USER, CURL_COOKIE, DOCKER_LOGIN_PASSWORD, SSHPASS_PASSWORD, MYSQL_PASSWORD)) {
-            masked = maskOptionOfEachCommand(option, masked);
-        }
-        return SECRET_OPTION.matcher(masked).replaceAll(match -> Matcher.quoteReplacement(match.group(1) + HIDDEN));
-    }
-
-
-    /**
-     * 명령 이름이 나오는 자리마다 따로 옵션 값을 찾아 모두 가린다. 따옴표 덩어리가 안쪽 명령 치환({@code "$(curl -u 값 …)"})까지 바깥 명령의
-     * 앞부분으로 읽어도, 안쪽 명령의 자리에서 다시 찾으므로 안쪽 값과 바깥 값이 함께 가려진다. {@code replaceAll} 은 찾은 글 뒤에서만 다시
-     * 찾아 안쪽 값을 놓친다.
-     */
-    private static String maskOptionOfEachCommand(Pattern option, String text) {
-        Matcher matcher = option.matcher(text);
-        List<int[]> values = new ArrayList<>();
-        int from = 0;
-        while (from < text.length() && matcher.find(from)) {
-            values.add(new int[] {matcher.end(1), matcher.end()});
-            from = matcher.start() + 1;
-        }
-        if (values.isEmpty()) {
-            return text;
-        }
-        values.sort(Comparator.comparingInt(range -> range[0]));
-        StringBuilder masked = new StringBuilder(text.length());
-        int written = 0;
-        for (int[] range : values) {
-            if (range[1] <= written) {
-                continue;
-            }
-            masked.append(text, written, Math.max(written, range[0])).append(HIDDEN);
-            written = range[1];
-        }
-        return masked.append(text, written, text.length()).toString();
     }
 
 
