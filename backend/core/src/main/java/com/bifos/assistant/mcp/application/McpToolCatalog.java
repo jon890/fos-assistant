@@ -60,7 +60,6 @@ public class McpToolCatalog {
     private final McpApprovalResumeTool approvalResume;
     private final McpTaskTools taskTools;
     private final McpFollowUpTools followUpTools;
-    private final McpKnowledgeTools knowledgeTools;
     private final McpServiceConnectTool serviceConnect;
     private final McpBrowserTurnWaitTool browserTurnWait;
     private final McpBrowserLoginNeededTool browserLoginNeeded;
@@ -128,8 +127,7 @@ public class McpToolCatalog {
             new KeptBlock(450, joined(
                 keptHere(List.of(serviceConnect.definition(), browserTurnWait.definition(), browserLoginNeeded.definition())),
                 keptHere(browserDefinitions.all()),
-                keptHere(browserSimpleAuth.definitions()),
-                knowledgeTools.declarations())),
+                keptHere(browserSimpleAuth.definitions()))),
             new KeptBlock(610, taskKnowledgeWrites.declarations()));
     }
 

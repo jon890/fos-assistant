@@ -48,20 +48,20 @@ public class McpMemoryRemember {
     public static final String HELD_NOTICE = " 칸 구절은 프로필로 옮기는 중이라 그대로 두었다. 바꾸거나 지우려면 user_profile_update 를 쓴다.";
 
     /** 저장 도구 둘의 정의 끝에 함께 싣는, 결과를 사용자에게 알리는 규칙이다. */
-    static final String SAVE_RULE = "첫 줄이 saved=true 인 결과를 받은 문서만 저장했다고 말하고, 여러 문서면 문서마다 말한다. status=already_saved 면 이미 저장돼 있었다고 말한다. "
+    public static final String SAVE_RULE = "첫 줄이 saved=true 인 결과를 받은 문서만 저장했다고 말하고, 여러 문서면 문서마다 말한다. status=already_saved 면 이미 저장돼 있었다고 말한다. "
         + "saved=false 면 저장되지 않은 것이고, saved=unknown 이거나 결과에 saved 가 없으면 확인되지 않은 것이라 memory_search 로 찾아 확인하기 전에는 저장했다고도 못 했다고도 하지 않는다. "
         + "긴 문서를 기억해 달라고 하면 남길 내용을 주제별로 나눠 모두 저장하고, 저장한 항목을 답에 한 줄씩 알린다.";
     /** 본문을 두고 종류만 바꾼 결과 글이다. 기억과 지식 문서 도구가 함께 쓴다. */
-    static final String KINDS_UPDATED = "종류만 바꿨다. 본문과 요약은 그대로다. 지금 종류는 첫 줄의 kinds 이고, kinds 가 없으면 종류가 없다. "
+    public static final String KINDS_UPDATED = "종류만 바꿨다. 본문과 요약은 그대로다. 지금 종류는 첫 줄의 kinds 이고, kinds 가 없으면 종류가 없다. "
         + "답에서 종류를 바꿨다고 짧게 알리고 내용을 저장했다고 하지 않는다.";
-    static final String ARCHIVED_COPY = "같은 글이나 고칠 문서가 보관돼 있다. 아무것도 바꾸지 않았다. 저장되지 않았고 지금은 쓰이지 않는다고 알리고, "
+    public static final String ARCHIVED_COPY = "같은 글이나 고칠 문서가 보관돼 있다. 아무것도 바꾸지 않았다. 저장되지 않았고 지금은 쓰이지 않는다고 알리고, "
         + "사용자가 기억 화면에서 되살릴 수 있다고 안내한다.";
-    static final ToolFailureText SUPERSEDED_COPY = ToolFailureText.askUser(
+    public static final ToolFailureText SUPERSEDED_COPY = ToolFailureText.askUser(
         "같은 글이나 고칠 문서를 다른 문서가 대신하고 있어 지금은 쓰이지 않는다. 아무것도 바꾸지 않았고 저장되지 않았다.");
     /** 받지 않는 영역에 같은 글이 있을 때다. 있다는 사실을 알리지 않는다. */
-    static final ToolFailureText NOT_SAVED = ToolFailureText.askUser("이 에이전트는 이 내용을 저장하지 못했다.");
+    public static final ToolFailureText NOT_SAVED = ToolFailureText.askUser("이 에이전트는 이 내용을 저장하지 못했다.");
     /** 하루 정리가 묶음을 쓰거나 합치려 한 결과 글이다. 기억과 지식 문서 도구가 함께 쓴다. */
-    static final ToolFailureText LINKED_RECORD_KEPT = ToolFailureText.alternative(
+    public static final ToolFailureText LINKED_RECORD_KEPT = ToolFailureText.alternative(
         "제목이 「딸린 기록:」 으로 시작하는 문서는 하루 정리에서 읽고 보관만 할 수 있다. 아무것도 쓰지 않았다.",
         "이 문서를 고치거나 합치는 호출을 다시 하지 않는다. 끝난 것이면 knowledge_archive 로 보관하고 아니면 그대로 둔다");
 
@@ -182,11 +182,11 @@ public class McpMemoryRemember {
         // 번호로 고치기는 사용자 프로필 칸과만 본다(사용자 프로필 설계 「기억 저장 기준의 변경(PR1)」)
         if (!caller.organizing()) {
             boolean merging = replaces != null && !replaces.isEmpty();
-            Optional<Map<String, Object>> similar = memoryId == null && !merging
+            Optional<McpToolResult> similar = memoryId == null && !merging
                 ? similarTopics.refuse(caller, access, null, strippedTitle, strippedSummary, strippedContent)
                 : memoryId != null ? similarTopics.refuseProfileField(caller, strippedTitle, strippedSummary, strippedContent) : Optional.empty();
             if (similar.isPresent()) {
-                return similar.get();
+                return McpToolService.success(similar.get().text());
             }
         }
         // 하루 정리 트리는 그 실행이 아니라 옮기는 제안과 합치는 옛 기억의 출처를 남긴다(설계 「하루 정리(PR2)」 의 쓰기)

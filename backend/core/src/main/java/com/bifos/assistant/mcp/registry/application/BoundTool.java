@@ -81,12 +81,13 @@ final class BoundTool {
     }
 
 
-    /** 한 문장마다 줄을 바꿔 적은 지시문을 빈칸 하나로 이어 한 줄로 만든다. */
+    /** 한 문장마다 줄을 바꿔 적은 지시문을 빈칸 하나로 이어 한 줄로 만든다. 모델에게 줄바꿈으로 보일 곳은 글자 {@code \n} 으로 적는다. */
     private static String instructionOf(String name) {
         ClassPathResource file = new ClassPathResource(INSTRUCTIONS + name + ".md");
         String text;
         try {
-            text = file.getContentAsString(StandardCharsets.UTF_8).lines().map(String::strip).filter(line -> !line.isEmpty()).collect(Collectors.joining(" "));
+            text = file.getContentAsString(StandardCharsets.UTF_8).lines().map(String::strip).filter(line -> !line.isEmpty()).collect(Collectors.joining(" "))
+                .replace("\\n", "\n");
         } catch (IOException ex) {
             throw new IllegalStateException("도구 지시문 파일이 없다: " + file.getPath(), ex);
         }

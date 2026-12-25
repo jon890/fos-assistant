@@ -52,8 +52,20 @@ public @interface ToolField {
     Nulls nulls() default Nulls.ABSENT;
 
 
+    /** 목록의 가장 적은 개수다. 0 이면 한도가 없다. */
+    int minItems() default 0;
+
+
     /** 목록의 가장 많은 개수다. 0 이면 한도가 없다. */
     int maxItems() default 0;
+
+
+    /** 목록에 같은 값을 두 번 적으면 인자 오류로 볼까. */
+    boolean uniqueItems() default false;
+
+
+    /** 스키마에 알리지 않고 받기만 할까. 옛 도구 정의를 기억하는 모델이 보내도 인자 오류로 보지 않을 옛 칸에 쓴다. 필수가 아닌 칸에만 쓴다. */
+    boolean hidden() default false;
 
 
     /** enum 칸의 글자를 대소문자를 가리지 않고 받을까. 스키마에는 enum 의 글자만 나온다. */

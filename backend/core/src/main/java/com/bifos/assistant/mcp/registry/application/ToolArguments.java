@@ -106,7 +106,8 @@ final class ToolArguments {
             ToolField field = fieldOf(component);
             require(!nullable(component) || !component.getType().isPrimitive(), component, "기본형에는 @Nullable 을 붙일 수 없다");
             require(!field.blankAsAbsent() || nullable(component), component, "blankAsAbsent 는 @Nullable 칸에만 쓴다");
-            require(field.maxItems() == 0 || component.getType() == List.class, component, "maxItems 는 목록에만 쓴다");
+            require(field.minItems() == 0 && field.maxItems() == 0 && !field.uniqueItems() || component.getType() == List.class, component, "minItems, maxItems, uniqueItems 는 목록에만 쓴다");
+            require(!field.hidden() || nullable(component), component, "hidden 은 @Nullable 칸에만 쓴다");
             require(field.minLength() == 0 && field.maxLength() == 0 || component.getType() == String.class, component, "길이 한도는 글에만 쓴다");
             require(field.min() == Long.MIN_VALUE && field.max() == Long.MAX_VALUE || integer(component.getType()), component, "min 과 max 는 정수에만 쓴다");
             require(field.pattern().isEmpty() || !field.asGiven() && (component.getType() == String.class || component.getType() == UUID.class), component, "pattern 은 글과 UUID 에만 쓰고 asGiven 과 함께 쓰지 않는다");
@@ -115,7 +116,11 @@ final class ToolArguments {
             require(!field.ignoreCase() || component.getType().isEnum(), component, "ignoreCase 는 enum 에만 쓴다");
             require(!field.asGiven() || component.getType() == String.class && !field.blankAsAbsent(), component, "asGiven 은 글에만 쓰고 blankAsAbsent 와 함께 쓰지 않는다");
             require(field.values().length == 0 || field.asGiven(), component, "values 는 asGiven 과 함께 쓴다");
-            require(properties.put(name, schema(component.getGenericType(), field)) == null, component, "칸 이름이 겹친다");
+            ToolSchema schema = schema(component.getGenericType(), field);
+            if (field.hidden()) {
+                continue;
+            }
+            require(properties.put(name, schema) == null, component, "칸 이름이 겹친다");
             if (!nullable(component)) {
                 required.add(name);
             }
@@ -161,7 +166,8 @@ final class ToolArguments {
     private static ToolSchema schema(Type type, ToolField field) {
         ToolSchema.ToolSchemaBuilder schema;
         if (type instanceof ParameterizedType list && list.getRawType() == List.class) {
-            schema = ToolSchema.builder().type(List.of("array")).items(schema(list.getActualTypeArguments()[0], PLAIN)).maxItems(limit(field.maxItems()));
+            schema = ToolSchema.builder().type(List.of("array")).items(schema(list.getActualTypeArguments()[0], PLAIN))
+                .minItems(limit(field.minItems())).maxItems(limit(field.maxItems())).uniqueItems(field.uniqueItems() ? true : null);
         } else if (type == String.class) {
             schema = ToolSchema.builder().type(List.of("string")).minLength(limit(field.minLength())).maxLength(limit(field.maxLength()))
                 .values(field.values().length == 0 ? null : List.of(field.values()));
@@ -202,8 +208,10 @@ final class ToolArguments {
     /** {@link #schema} 가 받은 타입만 온다. */
     private static Object value(Type type, ToolField field, JsonNode value) {
         if (type instanceof ParameterizedType list) {
-            accept(value.isArray() && (field.maxItems() == 0 || value.size() <= field.maxItems()));
-            return value.valueStream().map(item -> value(list.getActualTypeArguments()[0], PLAIN, item)).toList();
+            accept(value.isArray() && value.size() >= field.minItems() && (field.maxItems() == 0 || value.size() <= field.maxItems()));
+            List<Object> items = value.valueStream().map(item -> value(list.getActualTypeArguments()[0], PLAIN, item)).toList();
+            accept(!field.uniqueItems() || Set.copyOf(items).size() == items.size());
+            return items;
         }
         if (type == long.class || type == Long.class) {
             accept(value.isIntegralNumber() && value.canConvertToLong() && value.longValue() >= field.min() && value.longValue() <= field.max());

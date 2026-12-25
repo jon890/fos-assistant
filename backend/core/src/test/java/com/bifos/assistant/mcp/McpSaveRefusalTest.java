@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.mcp.tool.knowledge.application.LinkedRecordWrites;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
@@ -20,7 +21,6 @@ import com.bifos.assistant.mcp.presentation.McpArtifactCalls;
 import com.bifos.assistant.mcp.presentation.McpAskCalls;
 import com.bifos.assistant.mcp.presentation.McpBrowserTabCalls;
 import com.bifos.assistant.mcp.presentation.McpController;
-import com.bifos.assistant.mcp.presentation.McpKnowledgeCalls;
 import com.bifos.assistant.mcp.presentation.McpPaymentCalls;
 import com.bifos.assistant.mcp.presentation.McpTaskCalls;
 import com.bifos.assistant.mcp.presentation.McpWorkCalls;
@@ -31,7 +31,6 @@ import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
-import com.bifos.assistant.mcp.application.McpKnowledgeTools;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -55,7 +54,6 @@ class McpSaveRefusalTest {
     private final McpToolService tools = mock(McpToolService.class, CALLS_REAL_METHODS);
     private final WorkMembership workMembership = mock(WorkMembership.class);
     private final McpMemoryRemember remember = mock(McpMemoryRemember.class);
-    private final McpKnowledgeTools knowledge = mock(McpKnowledgeTools.class);
     private final ProactiveCheckGuard checks = mock(ProactiveCheckGuard.class);
     private McpController controller;
 
@@ -67,7 +65,7 @@ class McpSaveRefusalTest {
             mock(McpArtifactCalls.class), callers,
             mock(McpApprovalResumeTool.class),
             mock(McpTaskCalls.class), mock(McpFollowUpTools.class),
-            remember, new McpKnowledgeCalls(knowledge), mock(McpBrowserTabCalls.class),
+            remember, mock(LinkedRecordWrites.class), mock(McpBrowserTabCalls.class),
             mock(McpWorkCalls.class), mock(McpAskCalls.class), mock(McpPaymentCalls.class), TestToolCatalogs.registry(), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
         AgentExecution origin = mock(AgentExecution.class);
         when(origin.id()).thenReturn(31L);
@@ -82,8 +80,7 @@ class McpSaveRefusalTest {
     @DisplayName("저장하다 서버 오류가 나면 saved 는 unknown, status 는 unconfirmed 이고 기존 칸은 그대로다")
     void serverFailureIsUnconfirmed(String tool) {
         when(remember.remember(any(), any(), any(), any(), any(), any(), any(), any())).thenThrow(new IllegalStateException("private"));
-        when(knowledge.write(any(), any(), any(), any(), any(), any(), any(), any(), any())).thenThrow(new IllegalStateException("private"));
-        // memory_set_kinds 는 등록부의 도구라 서비스를 비워 둔 채로 불러 실패한다
+        // knowledge_write 와 memory_set_kinds 는 등록부의 도구라 서비스를 비워 둔 채로 불러 실패한다
 
         JsonNode body = json.readTree(text(call(tool)));
 
