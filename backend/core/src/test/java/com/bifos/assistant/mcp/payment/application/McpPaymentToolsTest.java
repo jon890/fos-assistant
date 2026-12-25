@@ -275,12 +275,16 @@ class McpPaymentToolsTest {
 
 
     @Test
-    @DisplayName("마지막 선택으로 맡긴 구매에서 type payment VERIFY 는 주문서 넘기기 대신 보낸 결제 뒤 인증 넘기기로 받고, 아니면 까닭을 돌려준다")
+    @DisplayName("마지막 선택으로 맡긴 구매에서 type payment VERIFY 는 주문서 넘기기 대신 보낸 결제 뒤 인증 넘기기로 받고, 앞 인증 요청이 갔는지 모르면 휴대폰 확인도 알리며, 아니면 까닭을 돌려준다")
     void choiceVerificationHandoff() {
         McpCaller caller = caller(false, null);
         when(browser.usesChoice(caller)).thenReturn(true);
         when(browser.choiceVerification(caller, "current")).thenReturn(new PaymentTabResult("TAB1", null));
-        assertThat(tools.handoff(caller, "current", PaymentHandoffs.Stage.VERIFY, null).toString()).contains("결제 인증 화면을 사람에게 넘겼다");
+        assertThat(tools.handoff(caller, "current", PaymentHandoffs.Stage.VERIFY, null).toString()).contains("결제 인증 화면을 사람에게 넘겼다")
+            .doesNotContain("간편인증 요청");
+        unconfirmedOnTab(caller);
+        assertThat(tools.handoff(caller, "current", PaymentHandoffs.Stage.VERIFY, null).toString()).as("앞 인증 요청이 갔는지 모르는 사이트")
+            .contains("결제 인증 화면을 사람에게 넘겼다", "휴대폰에 인증 요청이 왔는지 먼저 확인");
         when(browser.choiceVerification(caller, "current")).thenReturn(new PaymentTabResult(null, "보낸 결제 뒤의 결제 인증 화면이 아니라 넘기지 않았다."));
         assertThat(tools.handoff(caller, "current", PaymentHandoffs.Stage.VERIFY, null).toString()).contains("refused", "넘기지 않았다");
         verify(browser, never()).paymentTab(any(), any());

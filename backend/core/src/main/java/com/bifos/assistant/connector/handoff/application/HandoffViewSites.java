@@ -38,7 +38,10 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class HandoffViewSites {
 
-    /** 카드가 따로 있어 휴대폰 확인 안내를 스스로 보이는 넘기기다. */
+    /**
+     * 넘기기 카드 대신 자기 카드로 그려 이 표시를 붙이지 않는 넘기기다. 로그인 카드는 간편인증 도구가 원격 화면으로 넘겼을 때만 비서 글 자리에 휴대폰 확인 안내가 있다.
+     * 로그인 도구로 띄운 로그인 카드에는 안내가 없다.
+     */
     private static final Set<HandoffNeed> OWN_CARD = Set.of(HandoffNeed.LOGIN, HandoffNeed.CONNECTION, HandoffNeed.SIMPLE_AUTH);
 
     private final BrowserLeftTabs tabs;

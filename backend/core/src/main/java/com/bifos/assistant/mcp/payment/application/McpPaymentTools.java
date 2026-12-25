@@ -168,7 +168,7 @@ public class McpPaymentTools {
     }
 
 
-    /** 넘길 화면의 사이트에 앞서 보낸 간편인증 요청이 갔는지 모르면 그 요청을 보낸 때다. 넘기면 사람이 화면을 쥐므로 넘기기 전에 읽는다. */
+    /** 넘길 화면의 사이트에 앞서 보낸 간편인증 요청이 갔는지 모르면 그 요청을 보낸 때다. 맡긴 구매의 결제 인증은 확인과 넘기기가 한 번에 끝나 넘긴 뒤에 읽고, 나머지는 넘기기 전에 읽는다. */
     private Optional<Instant> unconfirmed(McpCaller caller, String tab) {
         return browser.handoffSite(caller, tab).flatMap(site -> simpleAuths.unconfirmedAt(caller.user(), site));
     }
