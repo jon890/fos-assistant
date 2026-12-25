@@ -112,6 +112,10 @@ class ProviderLoginsTest {
     private static final String WRONG_CHECK = "https://login.wrong-id.org/check";
     /** 같은 주소에서 판단 대역이 값 칸이라고 잘못 답하는 화면이다. */
     private static final String WRONG_LOGIN = "https://login.wrong-id.org/login";
+    /** 누른 서비스가 아닌 도메인이 아이디나 비밀번호가 틀렸다고 보이는 화면이다. */
+    private static final String WRONG_REFUSED = "https://login.wrong-id.org/refused";
+    /** 누른 서비스가 아닌 도메인의 인증번호 화면이다. */
+    private static final String WRONG_CODE = "https://login.wrong-id.org/code";
     /** 새로 연 로그인 탭이 옮겨 가는 다른 등록 도메인의 로그인 화면이다. */
     private static final String MOVED_LOGIN = "https://sso.other-login.com/login";
     /** 로그인 탭이 옮겨 간 다른 사이트의 칸 없는 사람 할 일 화면이다. */
@@ -359,7 +363,10 @@ class ProviderLoginsTest {
         if (page.url.equals(SITE_LINK)) {
             return "{\"login\": true, \"stage\": \"human\", \"method\": \"계정 연결\", \"message\": \"사이트 계정 연결을 화면에서 마쳐 주세요\"}";
         }
-        if (page.url.equals(ACCOUNT_CODE)) {
+        if (page.url.equals(WRONG_REFUSED)) {
+            return "{\"login\": true, \"stage\": \"wrong\", \"username\": 0, \"passwordField\": 1, \"submit\": 2}";
+        }
+        if (page.url.equals(ACCOUNT_CODE) || page.url.equals(WRONG_CODE)) {
             return "{\"login\": true, \"stage\": \"code\", \"code\": 0, \"codeRequests\": [1], \"buttons\": [{\"n\": 1, \"use\": \"continue\"}], \"auto\": 1}";
         }
         if (page.url.equals(ACCOUNT_REJECTED)) {
@@ -771,14 +778,92 @@ class ProviderLoginsTest {
             logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET), 41L));
         assertThat(moved.provider().site()).isEqualTo("wrong-id.org");
         assertThat(moved.provider().confirmSite()).isTrue();
+        assertThat(moved.step()).isEqualTo(LoginStep.CREDENTIALS);
+        assertThat(moved.hint()).as("그 도메인에는 낸 값이 없어 받아들이지 않았다고 하지 않는다").isNull();
 
         closePopup(POPUP);
         loginTabReturns();
         card();
 
-        assertThat(savedSites).allMatch("momo-id.net@accounts.momo-id.net"::equals);
-        verify(saved, never()).save(anyLong(), eq("wrong-id.org"), anyString(), any(), any());
-        verify(saved, never()).save(anyLong(), eq("example.com"), anyString(), any(), any());
+        assertThat(card().step()).isEqualTo(LoginStep.DONE);
+        assertThat(savedSites).containsExactly("momo-id.net@accounts.momo-id.net");
+    }
+
+
+    /** 제공자 팝업에 값을 내면 같은 탭이 그 화면으로 옮겨 간다. */
+    private void popupMovesOnSubmit(Page next) {
+        onFormSubmit = () -> {
+            pages.put(POPUP, next);
+            replaceTarget(POPUP, next.url);
+        };
+    }
+
+
+    @Test
+    @DisplayName("제공자의 저장값을 넣은 뒤 같은 탭이 다른 도메인의 틀림 화면으로 가면, 결과를 값을 넣은 제공자 줄에만 적고 그 값을 틀렸다고 하지 않는다")
+    void savedValueResultStaysWithFilledSite() {
+        when(saved.available()).thenReturn(true);
+        when(saved.target(eq(OWNER), anyString())).thenAnswer(call -> Optional.of(new SavedLoginTarget("login." + call.getArgument(1), 0, null)));
+        when(saved.open(eq(OWNER), eq("momo-id.net"), anySet())).thenAnswer(call -> Optional.of(new LoginCredentials(USER.getBytes(StandardCharsets.UTF_8),
+            SECRET.getBytes(StandardCharsets.UTF_8))));
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        popupMovesOnSubmit(page(WRONG_REFUSED, List.of("username", "password"), List.of()));
+
+        choose(LABEL);
+
+        assertThat(typed).as("저장값을 제공자에 넣었다").containsExactly(POPUP + ":" + USER, POPUP + ":" + SECRET);
+        verify(saved).record(OWNER, "momo-id.net", SavedLoginEvent.FAILED, SavedLoginReason.NEEDS_HUMAN);
+        verify(saved, never()).record(anyLong(), eq("wrong-id.org"), any(), any());
+        verify(saved, never()).recordValuesUsed(anyLong(), eq("wrong-id.org"));
+    }
+
+
+    @Test
+    @DisplayName("제공자에 값을 낸 뒤 같은 탭이 값을 낸 적 없는 도메인의 인증번호 화면으로 가면, 서버가 인증번호 요청을 스스로 누르지 않는다")
+    void codeIsNotRequestedOnSiteWithoutSubmit() {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        popupMovesOnSubmit(page(WRONG_CODE, List.of("code"), List.of("인증번호 받기")));
+        onProviderPress = () -> {
+        };
+        long before = providerPresses();
+
+        CardFollows.unfold(logins, OWNER, KEY, logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET), 41L));
+        card();
+        LoginCardState state = card();
+
+        assertThat(state.step()).isEqualTo(LoginStep.CODE);
+        assertThat(state.provider().site()).isEqualTo("wrong-id.org");
+        assertThat(providerPresses() - before).isZero();
+    }
+
+
+    @Test
+    @DisplayName("제공자에 값을 낸 뒤 다른 도메인을 거쳐 제공자로 돌아와 새 값을 내면, 새 값만 제공자 줄에 한 번 저장한다")
+    void newerValuesReplaceOlderOnesOfSameSite() {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        popupMovesOnSubmit(page(WRONG_LOGIN, List.of("username"), List.of()));
+        CardFollows.unfold(logins, OWNER, KEY, logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", "old-secret"), 41L));
+        popupMovesOnSubmit(page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        LoginCardState back = CardFollows.unfold(logins, OWNER, KEY,
+            logins.submit(browser(OWNER), KEY, "STUCK", values("username", "other-user"), 41L));
+        assertThat(back.provider().site()).isEqualTo("momo-id.net");
+        // 새 값을 내면 원래 사이트의 로그인 화면으로 돌아오고, 거기에도 값을 내야 끝난다
+        popupMovesOnSubmit(page(SITE_LOGIN, List.of("username", "password"), List.of()));
+        CardFollows.unfold(logins, OWNER, KEY, logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET), 41L));
+        assertThat(typed).as("다른 도메인에도 값을 냈다").contains(POPUP + ":other-user");
+        onFormSubmit = () -> {
+            closePopup(POPUP);
+            loginTabReturns();
+        };
+
+        LoginCardState done = CardFollows.unfold(logins, OWNER, KEY,
+            logins.submit(browser(OWNER), KEY, "STUCK", values("username", "site-user", "password", "site-secret"), 41L));
+
+        assertThat(done.step()).isEqualTo(LoginStep.DONE);
+        assertThat(savedSites).containsExactly("momo-id.net@accounts.momo-id.net", "example.com@www.shop.example.com");
+        assertThat(savedPasswords).containsOnly(Map.entry("momo-id.net", SECRET), Map.entry("example.com", "site-secret"));
     }
 
 

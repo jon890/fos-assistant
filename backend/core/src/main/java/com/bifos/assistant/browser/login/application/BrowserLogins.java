@@ -6,7 +6,6 @@ import com.bifos.assistant.browser.login.domain.type.KeepPress;
 import com.bifos.assistant.browser.login.application.dto.LoginApproval;
 import com.bifos.assistant.browser.login.application.dto.LoginCardMarks;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
-import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
@@ -562,6 +561,10 @@ public class BrowserLogins {
         String filledHost = entry.working().loginHost();
         Judged filled = loginFill.fill(entry, values).orElseGet(() -> driver.fill(browserKey, entry.working(), entry.progress, values, filledSite));
         entry.shown = null;
+        if (credentials && filled.submitted()) {
+            // 넣은 뒤의 고리가 화면을 다른 사이트로 옮길 수 있어 그 전에 적는다
+            entry.credentialsSite = filledSite;
+        }
         Optional<String> moved = filled.form() == null ? Optional.empty() : LoginCards.movedTo(filled.form().host(), filledSite);
         if (entry.submitting && !filled.submitted() && moved.isPresent()) {
             // 로그인 탭이 스스로 다른 등록 도메인으로 옮겨 가 넣기 경계가 거절했다. 첫 제출이 쥔 값도 새 사이트의 것이 아니다

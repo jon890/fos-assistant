@@ -115,7 +115,7 @@ final class ProviderStage {
         }
 
 
-        private void wipe() {
+        void wipe() {
             Optional.ofNullable(values).ifPresent(LoginCredentials::wipe);
             values = null;
         }

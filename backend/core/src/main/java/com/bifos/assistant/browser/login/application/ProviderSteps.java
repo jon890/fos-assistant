@@ -186,6 +186,7 @@ public class ProviderSteps {
             entry.markSubmitted();
         }
         boolean wasBack = entry.provider.returned != null;
+        LoginTab account = entry.provider.account;
         entry.following = given.submitted();
         Judged after;
         try {
@@ -195,7 +196,13 @@ public class ProviderSteps {
         }
         // 이번에 원래 사이트로 돌아왔으면 제공자의 제출 진행을 사이트 화면에 옮기지 않는다
         boolean returnedNow = !wasBack && entry.provider != null && entry.provider.returned != null;
-        return new Judged(after.step(), after.form(), returnedNow ? entry.progress : given.progress(), given.submitted());
+        return new Judged(after.step(), after.form(), returnedNow || moved(entry, account) ? entry.progress : given.progress(), given.submitted());
+    }
+
+
+    /** 값을 낸 뒤 계정 로그인 탭을 다시 두었는가. 그러면 제출 진행도 새로 잡혔으므로 앞 화면의 진행을 옮기지 않는다. */
+    private static boolean moved(LoginEntry entry, LoginTab before) {
+        return before != null && entry.provider != null && entry.provider.account != before;
     }
 
 
@@ -633,6 +640,7 @@ public class ProviderSteps {
      */
     private Optional<Judged> fillAccount(LoginEntry entry, Long browserId, long deadline, boolean count) {
         LoginTab account = entry.provider.account;
+        String filledSite = entry.workingSite();
         Judged form = driver.judge(entry.browserKey, account, entry.progress);
         if (form.form() == null || (form.step() != LoginStep.CREDENTIALS && form.step() != LoginStep.USERNAME)) {
             return Optional.empty();
@@ -644,8 +652,12 @@ public class ProviderSteps {
         Judged last = null;
         try {
             Judged after = track(entry, browserId, deadline, count);
-            last = new Judged(after.step(), after.form(), filled.get().judged().progress(), filled.get().judged().submitted());
-            SavedLoginFill.confirmed(entry, fill.result(entry.userId, entry.provider.accountSite, last), last);
+            Judged given = filled.get().judged();
+            last = new Judged(after.step(), after.form(), moved(entry, account) ? entry.progress : given.progress(), given.submitted());
+            // 결과는 값을 넣은 사이트에 적는다. 다른 사이트로 옮겨 간 뒤의 틀림이나 거부는 넣은 값의 결과가 아니다
+            boolean elsewhere = last.step() != LoginStep.DONE && !filledSite.equals(entry.workingSite());
+            Judged outcome = elsewhere ? new Judged(LoginStep.UNKNOWN, last.form(), last.progress(), last.submitted()) : last;
+            SavedLoginFill.confirmed(entry, filledSite, fill.result(entry.userId, filledSite, outcome), outcome);
             return Optional.of(last);
         } finally {
             fill.finishProvider(filled.get(), last);

@@ -641,10 +641,6 @@ public class LoginJudging {
         List<byte[]> values = new ArrayList<>(entry.oneTime);
         values.add(entry.username);
         values.add(entry.password);
-        if (entry.providerValues != null) {
-            values.add(entry.providerValues.values().username());
-            values.add(entry.providerValues.values().password());
-        }
         if (entry.provider != null) {
             entry.provider.rows().stream().filter(row -> row.values != null).forEach(row -> {
                 values.add(row.values.username());
@@ -1143,10 +1139,10 @@ public class LoginJudging {
     }
 
 
-    /** 마지막으로 넣고 제출한 칸을 그대로 다시 묻는 화면인가. 아이디를 먼저 받는 사이트의 다음 비밀번호 칸처럼 아직 내지 않은 칸이 있으면 거짓이다. */
+    /** 마지막으로 넣고 제출한 사이트가 그 칸을 그대로 다시 묻는 화면인가. 아이디를 먼저 받는 사이트의 다음 비밀번호 칸처럼 아직 내지 않은 칸이 있으면 거짓이다. */
     private static boolean cameBack(LoginEntry entry, List<String> fields) {
         List<String> asked = fields.stream().filter(field -> !"captcha".equals(field)).toList();
-        return entry.progress.submitted().isPresent() && !asked.isEmpty() && entry.lastFilled.containsAll(asked);
+        return entry.progress.submitted().isPresent() && entry.submittedHere() && !asked.isEmpty() && entry.lastFilled.containsAll(asked);
     }
 
 
@@ -1250,9 +1246,9 @@ public class LoginJudging {
         if (entry.requestedAt == entry.submits) {
             return "already_requested";
         }
-        if (entry.provider != null && entry.provider.backOnSite() && !entry.workingSite().equals(entry.valuesSite)) {
-            // 제공자에서 제출한 기록만으로 돌아온 사이트의 인증번호를 보내지 않는다.
-            return "returned_site";
+        if (entry.provider != null && !entry.submittedHere()) {
+            // 제공자에 값을 낸 뒤 원래 사이트로 돌아왔거나 다른 도메인으로 옮겨 갔다. 지금 사이트에는 낸 값이 없으므로 요청할지 사람이 정한다
+            return "submitted_elsewhere";
         }
         Optional<String> site = LoginSites.site(digest.host());
         if (site.isEmpty() || !site.equals(LoginSites.site(entry.working().loginHost()))) {

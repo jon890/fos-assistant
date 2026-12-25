@@ -109,8 +109,11 @@ final class LoginEntry {
      */
     String valuesSite;
     String valuesHost;
-    /** 원래 사이트가 다시 값을 물으면 제공자 후보는 따로 보관했다가 로그인이 끝나야 저장한다. */
-    Captured providerValues;
+    /**
+     * 아이디나 비밀번호를 마지막으로 넣고 제출한 화면의 줄이다. 저장값, 카드 값, 원격 화면의 제출을 모두 센다. 계정 로그인 탭은 제출 뒤에 다른 도메인으로 옮겨 갈
+     * 수 있으므로, 제출의 결과를 다루는 곳은 지금 화면의 사이트 대신 이 값을 본다. 낸 적이 없으면 null 이다. 값이 아니다.
+     */
+    String credentialsSite;
     /** 원격 화면의 제출 감지를 건 탭과 호스트다. 값을 넣는 탭이 바뀌면 다시 건다. 걸지 않았으면 null 이다. */
     String watchKey;
     /** 원격 화면을 연 뒤에는 판단이 입력 탭을 정하는 즉시 제출 감지를 옮긴다. */
@@ -1107,9 +1110,31 @@ final class LoginEntry {
     }
 
 
+    /** 지금 값을 넣는 화면이 아이디나 비밀번호를 마지막으로 낸 사이트의 것인가. */
+    boolean submittedHere() {
+        return workingSite().equals(credentialsSite);
+    }
+
+
+    /** 저장 후보가 계정 사이트의 것이면 그 사이트의 자리로 옮긴다. 같은 사이트의 값이 두 곳에 남아 옛 값이 새 값을 덮지 않게 한다. */
+    void moveToAccountRow(String host) {
+        if (provider == null || !provider.isAccount(valuesSite) || passwordFromHeld || (username == null && password == null)) {
+            return;
+        }
+        ProviderStage.AccountRow row = provider.row(valuesSite);
+        row.typed = true;
+        row.receive(host, username, password, newPassword);
+        for (byte[] value : new byte[][] {username, password}) {
+            if (value != null) {
+                Arrays.fill(value, (byte)0);
+            }
+        }
+        username = null;
+        password = null;
+    }
+
+
     void wipe() {
-        Optional.ofNullable(providerValues).ifPresent(Captured::wipe);
-        providerValues = null;
         if (provider != null) {
             provider.wipeValues();
         }

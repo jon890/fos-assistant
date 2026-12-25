@@ -358,8 +358,12 @@ public class LoginCards {
             entry.savedAs = LoginCardMarks.UNVERIFIED;
             return;
         }
+        if (entry.provider != null && entry.provider.isAccount(entry.valuesSite)) {
+            // 거부된 값과 같은 계정 사이트에서 앞서 받은 값도 남기지 않는다
+            entry.provider.row(entry.valuesSite).wipe();
+        }
         entry.wipeCurrent();
-        if (entry.providerValues == null && (entry.provider == null || !entry.provider.holdsValues())) {
+        if (entry.provider == null || !entry.provider.holdsValues()) {
             entry.valuesAt = null;
         }
     }
@@ -391,7 +395,9 @@ public class LoginCards {
     SaveOutcome save(LoginEntry entry) {
         try {
             SaveOutcome outcome = SaveOutcome.SKIPPED;
+            boolean received = entry.password != null;
             if (entry.provider != null) {
+                entry.moveToAccountRow(valuesHost(entry));
                 // 받은 값은 받은 사이트의 줄에만 저장한다. 계정 로그인 탭이 거친 사이트마다 자리가 따로 있다
                 for (ProviderStage.AccountRow row : entry.provider.rows()) {
                     if (row.storable()) {
@@ -403,18 +409,14 @@ public class LoginCards {
             }
             if (entry.provider != null && entry.provider.viaAccount()) {
                 // 간편 로그인으로 끝났다. 사이트 줄에 방식을 기록한다(설계 「PR7 로그인 방식 저장」)
-                boolean typed = entry.provider.returned != null ? entry.provider.typed() : entry.submits > 0 || entry.username != null;
+                boolean typed = entry.provider.returned != null ? entry.provider.typed() : entry.provider.typed() || entry.submits > 0 || entry.username != null;
                 savedLogins.rememberProvider(entry.userId, entry.site, entry.tab.loginHost(), entry.provider.method(typed));
-            }
-            LoginEntry.Captured earlier = entry.providerValues;
-            if (!entry.newPassword && earlier != null && !earlier.site().equals(valuesSite(entry))) {
-                savedLogins.save(entry.userId, earlier.site(), earlier.host(), earlier.values(), SavedLoginStatus.READY);
             }
             if (entry.provider == null) {
                 // 판단 전 카드로 받은 값은 빈 저장 후보에만 채운다. 사이트가 아이디를 기억해 비밀번호만 제출한 로그인도 받은 아이디로 저장한다
                 entry.useHeld(valuesSite(entry));
             }
-            if (entry.password == null && entry.savedValuesSite != null) {
+            if (!received && entry.password == null && entry.savedValuesSite != null) {
                 // 다시 로그인이 넣은 저장값으로 시작한 로그인을 카드에서 추가 인증만 마쳐 끝냈다. 새로 받은 값이 없어 저장하지 않고, 넣은 저장값이 확인됐다
                 savedLogins.recordValuesUsed(entry.userId, entry.savedValuesSite);
             }
@@ -445,15 +447,10 @@ public class LoginCards {
     }
 
 
-    /** 다른 줄의 아이디와 비밀번호를 섞지 않는다. 완전한 제공자 값은 로그인 성공까지 따로 둔다. */
+    /** 다른 줄의 아이디와 비밀번호를 섞지 않는다. 계정 사이트의 값은 그 사이트의 자리에 로그인 성공까지 둔다. */
     void holdFor(LoginEntry entry, String site, String host) {
         if (entry.valuesElsewhere(site)) {
-            if (entry.provider != null && entry.provider.isAccount(entry.valuesSite) && !entry.newPassword
-                && !entry.passwordFromHeld && entry.username != null && entry.username.length > 0 && entry.password != null) {
-                Optional.ofNullable(entry.providerValues).ifPresent(LoginEntry.Captured::wipe);
-                entry.providerValues = new LoginEntry.Captured(entry.valuesSite, valuesHost(entry),
-                    new LoginCredentials(entry.username.clone(), entry.password.clone()), null);
-            }
+            entry.moveToAccountRow(valuesHost(entry));
             for (byte[] value : new byte[][] {entry.username, entry.password}) {
                 if (value != null) {
                     Arrays.fill(value, (byte)0);
@@ -474,6 +471,7 @@ public class LoginCards {
         try {
             String site = got.site() != null ? got.site() : entry.workingSite();
             holdFor(entry, site, got.host());
+            entry.credentialsSite = site;
             if (got.values().username().length > 0) {
                 entry.username = LoginEntry.replace(entry.username, got.values().username());
             }
