@@ -368,7 +368,7 @@ class McpHeldMemoryEditTest {
 
         assertThat(text(send("memory_set_kinds", set))).startsWith("saved=true status=kinds_updated memory_id=" + memory.id() + " kinds=career\n");
 
-        assertThat(text(send("memory_read", json.createObjectNode().put("id", memory.id())))).isEqualTo(before)
+        assertThat(text(send("memory_read", json.createObjectNode().put("id", memory.id())))).isEqualTo(before + "\n\n[지금 종류(kinds): career. 이 줄은 본문이 아니다]")
             .contains(FOOD.strip()).doesNotContain(NAME_QUOTE);
         ObjectNode find = json.createObjectNode();
         find.putArray("kinds").add("career");

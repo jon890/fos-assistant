@@ -202,7 +202,8 @@ public class McpToolService {
 
     static McpToolDeclaration memoryReadDeclaration() {
         return new McpToolDeclaration(MEMORY_READ, "Read the full body of a saved memory item by its id.",
-            "지금 묻는 사람의 Memory 항목 본문을 번호로 읽는다. 번호는 지시문의 요약 구역이나 색인, memory_search 결과에 있다.",
+            "지금 묻는 사람의 Memory 항목 본문을 번호로 읽는다. 번호는 지시문의 요약 구역이나 색인, memory_search 결과에 있다. "
+                + "커리어 종류가 붙은 글이면 끝에 지금 종류를 한 줄로 알린다.",
             Map.of(
                 "type",
                 "object",
@@ -221,7 +222,7 @@ public class McpToolService {
             Memory memory = memories.bodyFor(user, access, id);
             // 지식 문서면 본문의 [[key]] 를 번호로 푼 줄을 덧붙인다
             String content = memories.contentOf(memory) + knowledge.appendixOf(user, access, memory)
-                + (caller.organizing() ? knowledge.selfLinkOf(memory) : "");
+                + (caller.organizing() ? knowledge.selfLinkOf(memory) : "") + MemoryKindArguments.lineOf(memory.kinds());
             log.info("memory read userId={} memoryId={} executionId={}", user.id(), id, caller.executionId());
             // 본문을 낸 호출만 도구 호출 id 와 함께 남긴다. 작업 과정의 「기억을 떠올렸어요」 줄이 이 줄로 제목을 붙인다
             ContextSourceRef read = new ContextSourceRef("MEMORY_READ", "memory:" + id, "INLINE", "UNKNOWN");

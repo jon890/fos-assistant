@@ -470,6 +470,24 @@ class McpMemoryKindsToolTest {
     }
 
 
+    @Test
+    @DisplayName("memory_read 는 종류가 있는 문서면 본문 뒤에 지금 종류를 알리고, 종류를 주지 않고 내용만 고치면 고쳐 둔 종류가 그대로다")
+    void readTellsKindsAndEditKeepsThem() throws Exception {
+        Long id = document("practice", "면접 연습 기록", "1회차", "application");
+        Long plain = document("coffee", "커피 습관", "라떼");
+        set(id, "interview");
+
+        assertThat(text(call("memory_read", json.createObjectNode().put("id", id)))).isEqualTo("1회차\n\n[지금 종류(kinds): interview. 이 줄은 본문이 아니다]");
+        assertThat(text(call("memory_read", json.createObjectNode().put("id", plain)))).isEqualTo("라떼");
+
+        newTurn();
+        String edited = text(call("knowledge_write", fix(id, "면접 연습 기록", "1회차, 2회차")));
+
+        assertThat(first(edited)).isEqualTo("saved=true status=updated memory_id=" + id + " kinds=interview");
+        assertThat(keys(id)).containsExactly("interview");
+    }
+
+
     /** 개인 문서를 만들고 종류를 붙인다. */
     private Long document(String key, String title, String content, String... kinds) throws Exception {
         Long id = memoryService.createDocument(current(), "core", key, title, content).id();
