@@ -147,7 +147,7 @@ function AccountButton({
     <Button
       type="button"
       variant="outline"
-      className={`${LARGE_OUTLINE} h-auto min-h-12 flex-col items-start gap-0.5 py-2.5 text-left whitespace-normal`}
+      className={`${LARGE_OUTLINE} flex-col items-start gap-0.5 py-2.5`}
       disabled={disabled}
       onClick={onClick}
     >

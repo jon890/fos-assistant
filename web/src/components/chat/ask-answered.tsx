@@ -98,7 +98,9 @@ function PastQuestion({
   return (
     <div className="flex min-w-0 flex-col gap-1 text-sm">
       <QuestionNote kind="why" text={question.why} />
-      <p className="font-medium break-words">{question.text}</p>
+      <p className="font-medium break-words whitespace-pre-line">
+        {question.text}
+      </p>
       <ul className="flex flex-col gap-1">
         {options.map((option) => (
           <PastOption

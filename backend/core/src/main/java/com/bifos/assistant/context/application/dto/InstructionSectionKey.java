@@ -24,8 +24,10 @@ public enum InstructionSectionKey {
     SEARCH,
     VERIFY,
     REPORTED_PROBLEM,
+    CONNECTED_FACTS,
     MEMORY,
     PERSONAL_KNOWLEDGE,
+    CALENDAR,
     NEXT_STEP_HABIT,
     WORK_WRAPUP;
 

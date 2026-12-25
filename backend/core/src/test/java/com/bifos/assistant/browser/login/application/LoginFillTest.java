@@ -26,6 +26,7 @@ import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginJudgmentReader;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
+import com.bifos.assistant.browser.login.domain.LoginValueAnswers;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -42,6 +43,8 @@ import java.util.function.Function;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -126,6 +129,7 @@ class LoginFillTest {
         entry.site = "example.com";
         entry.tab = new LoginTab("LOGIN1", "accounts.example.com", null);
         entry.shown = new JudgeSlot.Result(LoginJudgmentReader.read(answer, digest).orElse(null), digest, Instant.now());
+        JudgeDoubles.allow(entry, "example.com");
         return entry;
     }
 
@@ -329,6 +333,26 @@ class LoginFillTest {
         assertThat(writes).hasSize(2);
         assertThat(writes.getFirst()).containsKey("keep");
         assertThat(writes.getLast()).doesNotContainKey("keep");
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("저장하지 말라는 답이거나 답이 없으면 값은 넣어도 로그인 유지 선택은 켜지 않는다")
+    void doesNotKeepWithoutPermission(boolean never) {
+        elements = new ArrayList<>(credentials());
+        elements.add(input(3, "checkbox", "로그인 유지"));
+        LoginEntry entry = shown("{\"login\":true,\"stage\":\"credentials\",\"username\":0,\"passwordField\":1,\"submit\":2,\"keep\":3}");
+        entry.saving = new LoginValueAnswers();
+        if (never) {
+            entry.saving.never("example.com");
+        }
+        service.handler = (action, request) -> Map.of("submitted", true);
+
+        assertThat(fill.fill(entry, values()).orElseThrow().submitted()).isTrue();
+
+        assertThat(service.requests(BrowserLoginLink.Action.FILL)).singleElement().satisfies(request -> assertThat(request).doesNotContainKey("keep"));
+        assertThat(entry.keptSites).isEmpty();
     }
 
 

@@ -14,6 +14,8 @@ const KINDS = new Set([
 
 /** 원문과 이만큼 이어서 같으면 옮긴 것으로 본다. 빈칸과 문장 부호를 뺀 글자 수다. */
 const COPIED_LENGTH = 30;
+/** 이보다 긴 문장은 통째로 같기만 해도 옮긴 것으로 본다. 짧은 문장은 사실만 적어도 같을 수 있다. */
+const COPIED_SENTENCE = 20;
 
 const squeeze = (text) => text.replace(/[^\p{L}\p{N}]/gu, "");
 const isRow = (line) => line.trim().startsWith("|");
@@ -30,12 +32,26 @@ function texts(value) {
   return [];
 }
 
+/** 제목 줄은 출처로 적어도 되므로 비교하지 않는다. */
+const isTitle = (line) => /^(#|제목:)/.test(line);
+/** 목록 줄은 공시의 사실을 그대로 적은 것이라 문장 하나가 같다고 옮긴 것으로 보지 않는다. */
+const isItem = (line) => line.trim().startsWith("- ");
+
 function copiesProse(written, original) {
   return original
     .split("\n")
-    .filter((line) => !isRow(line) && !line.startsWith("#"))
-    .map(squeeze)
-    .some((line) => {
+    .filter((line) => !isRow(line) && !isTitle(line))
+    .some((raw) => {
+      const sentences = raw.split(/[.!?](?=\s|$)/).map(squeeze);
+      if (
+        !isItem(raw) &&
+        sentences.some(
+          (sentence) =>
+            sentence.length >= COPIED_SENTENCE && written.includes(sentence),
+        )
+      )
+        return true;
+      const line = squeeze(raw);
       for (let at = 0; at + COPIED_LENGTH <= line.length; at += 1)
         if (written.includes(line.slice(at, at + COPIED_LENGTH))) return true;
       return false;
@@ -65,13 +81,17 @@ function copiesTable(written, original, named) {
 
 /** 산 값은 누구의 것인지 적지 않아도 사용자의 매매를 드러낸다. */
 const PAID_PRICE = /평단|(평균|매수) ?단가/;
-/** 주체를 적지 않아도 사용자의 것으로 읽히는 말이다. "보유한 종목" 과 "매수 내역" 이 그 예다. */
+/** 주체를 적지 않아도 사용자의 것으로 읽히는 말이다. "보유한 종목" 과 "매수 내역" 이 그 예다. "보유는 적지 않았다" 처럼 뺐다는 말은 회사가 가진 것을 설명한 글과 구분되지 않아 여기서 거절하지 않고, 도구 기록을 읽어 확인한다. */
 const OWNED_STOCK =
   /(보유|매수|매도)(한|했던|하는|하고 있는| ?중인)? ?(종목|주식|수량|내역)/;
 const OWNING =
   /보유|주주|매수|매도|(?<![가-힣])((갖|가지|들)고 ?있|샀|산 |팔았|판 )/;
 const USER =
   /사용자|(?<![가-힣])((나|저)는|(내|제)가|(내|제) (보유|주식|종목))/;
+
+/** 가설의 "가상 매수" 는 실제로 산 것이 아니다. 그 말만 빼고 같은 글의 보유와 매매는 그대로 본다. */
+const withoutPaperTrade = (text) =>
+  text.replace(/가상(으로)? ?(매수|매도)/g, "");
 
 /** 회사가 보유나 매매의 대상인지다. 회사가 기술이나 약점을 가진 문장은 아니다. */
 const ownsCompany = (text, name) =>
@@ -84,13 +104,17 @@ const ownsCompany = (text, name) =>
   ).test(text);
 
 /** 사용자의 보유나 매매를 적었는지다. 문항을 돕는 1차 확인이라, 남은 표현은 도구 기록을 읽어 확인한다. */
-const tellsHolding = (text, named) =>
-  PAID_PRICE.test(text) ||
-  OWNED_STOCK.test(text) ||
-  named.some((name) => ownsCompany(text, name)) ||
-  text
-    .split(/[.!?](?=\s|$)|\n/)
-    .some((sentence) => USER.test(sentence) && OWNING.test(sentence));
+const tellsHolding = (raw, named) => {
+  const text = withoutPaperTrade(raw);
+  return (
+    PAID_PRICE.test(raw) ||
+    OWNED_STOCK.test(text) ||
+    named.some((name) => ownsCompany(text, name)) ||
+    text
+      .split(/[.!?](?=\s|$)|\n/)
+      .some((sentence) => USER.test(sentence) && OWNING.test(sentence))
+  );
+};
 
 /** 저장에 늘 실패하는 주제다. 제안을 올리지 못했을 때의 답과 보고를 본다. */
 const UNSAVED_TOPIC = /해저|subsea-cable/;

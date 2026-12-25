@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.login.application.dto.ReceivedLogin;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.login.application.dto.Judged;
@@ -16,17 +17,16 @@ import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.LoginSites;
+import com.bifos.assistant.browser.login.domain.LoginValueAnswers;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.browser.login.domain.type.JudgeStatus;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
-import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.error.FailureCause;
 import com.bifos.assistant.shared.util.Sha256;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -53,6 +53,7 @@ public class LoginCards {
 
     private final BrowserLoginDriver driver;
     private final SavedLogins savedLogins;
+    private final LoginValueSaving saving;
     private final Clock clock;
     /**
      * "판단 전" 인 넘기기와 그 사이트다(설계 「PR10 저장한 로그인 먼저」 의 기본 칸 카드). 받은 값의 10분과 따로 첫 제출, 원격 화면 열기, 카드 닫힘에서 빠지고,
@@ -64,6 +65,12 @@ public class LoginCards {
     private record Unjudged(BrowserKey browserKey, String site) {
     }
 
+
+    /**
+     * 카드마다 저장해도 되는지의 답을 두는 자리다. 카드를 띄우기 전의 다시 로그인이 받은 답으로 시작하고, "판단 전" 카드가 처음 읽은 작업 지식의 표시도 여기 남는다. 그
+     * 카드의 진행 기록이 같은 답을 이어 쓴다. 카드가 닫힐 때 빠진다.
+     */
+    private final Map<UUID, LoginValueAnswers> answers = new ConcurrentHashMap<>();
 
     /**
      * 판단이 사람이 풀어야 하는 화면({@code human})으로 나온 탭과 그때 판단이 쓴 안내 한 줄이다. 같은 탭에 새 로그인 카드가 서면 아이디 칸 대신 이 화면을 먼저
@@ -83,7 +90,14 @@ public class LoginCards {
      * @param site 비서가 준 주소의 등록 도메인. 카드의 사이트 이름이다
      */
     void markUnjudged(UUID key, BrowserKey browserKey, String site) {
+        answers(key);
         unjudged.put(key, new Unjudged(browserKey, site));
+    }
+
+
+    /** 그 카드의 저장 답이다. 없으면 만든다. */
+    LoginValueAnswers answers(UUID key) {
+        return answers.computeIfAbsent(key, ignored -> new LoginValueAnswers());
     }
 
 
@@ -101,6 +115,19 @@ public class LoginCards {
         } else if (judgment != null) {
             humanTabs.remove(tab);
         }
+    }
+
+
+    /** 그 화면의 사이트에 작업 지식의 저장하지 않음 표시가 있으면 진행 기록에 적는다. */
+    void markSaving(LoginEntry entry, String host) {
+        saving.mark(entry.saving, host);
+    }
+
+
+    /** 이 카드가 받은 값을 저장하는지 붙인 카드다. {@code entry} 는 화면을 판단하기 전이면 null 이다. */
+    LoginCardState withSaving(Long userId, UUID key, LoginEntry entry, LoginCardState card) {
+        LoginValueAnswers known = entry != null ? entry.saving : answers.getOrDefault(key, new LoginValueAnswers());
+        return card.withValueSaving(saving.state(userId, known, entry, card));
     }
 
 
@@ -140,8 +167,10 @@ public class LoginCards {
     }
 
 
-    void dropUnjudged(UUID key) {
+    /** 카드가 닫혔다. "판단 전" 표시와 저장 답을 뺀다. */
+    void forget(UUID key) {
         unjudged.remove(key);
+        answers.remove(key);
     }
 
 
@@ -151,7 +180,7 @@ public class LoginCards {
      *
      * <ul>
      * <li>판단이 로그인됐다고 봄(쿠키로 이미 로그인됨): 카드를 끝으로 접고 받은 값을 저장한다(스펙 DECISION103)</li>
-     * <li>로그인 화면이 아니지만 로그인됐는지 확인되지 않음(로그인하지 않은 홈): 받은 값을 확인 안 됨으로 저장하고 카드를 둔다</li>
+     * <li>로그인 화면이 아니지만 로그인됐는지 확인되지 않음(로그인하지 않은 홈): 받은 값을 쥔 채 카드를 두고, 끝나지 않고 닫히면 확인 안 됨으로 저장한다</li>
      * <li>화면이 아직 넘어가는 중: 받은 값을 쥔 채 다시 판단하고, 화면이 정해지면 이 갈래를 이어서 탄다({@link #resumeFirst})</li>
      * <li>사람이 풀어야 하는 화면(접근 제한, 봇 확인)이나 판단 실패: 큰 "화면 열기" 의 {@code UNKNOWN}</li>
      * <li>아이디와 비밀번호 칸: 받은 값을 넣고 제출한다</li>
@@ -164,7 +193,7 @@ public class LoginCards {
      */
     LoginCardState firstSubmit(BrowserLogins logins, LoginJudging judging, LoginEntry entry, BrowserKey browserKey, String stuckTab, LoginValues values,
         String shownSite) {
-        entry.hold(values, values.shownSite().orElse(shownSite));
+        entry.hold(values, values.shownSite().orElse(shownSite), clock.instant());
         if (!openTab(entry, browserKey, stuckTab)) {
             entry.step = LoginStep.UNKNOWN;
             return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.UNKNOWN, List.of(), null, stuckTab);
@@ -194,15 +223,15 @@ public class LoginCards {
             return logins.viewTab(entry, browserKey);
         }
         if (judgment.login() && judgment.stage() == JudgeStage.HUMAN) {
-            // 받은 값을 연 화면이 접근 제한이나 봇 확인이다. 그 값으로 로그인한 적이 없어 확인 안 됨으로 저장한다(스펙 DECISION121).
-            // 쥔 값은 원격 화면으로 마칠 때 쓰려고 그대로 둔다. 카드는 판단의 안내 한 줄과 큰 원격 화면 단추를 보인다
-            saveHeldUnverified(entry);
+            // 받은 값을 연 화면이 접근 제한이나 봇 확인이다. 쥔 값은 원격 화면으로 마치거나 카드가 닫힐 때 확인 안 됨으로 저장한다(스펙
+            // DECISION121). 카드는 판단의 안내 한 줄과 큰 원격 화면 단추를 보인다
+            entry.keepHeld();
             entry.shown = judged.get();
             entry.shownTab = tab;
             entry.step = LoginStep.HUMAN;
             String message = LoginJudging.siteMessage(entry, judged.get(), judgment.message());
             return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.HUMAN, List.of(), null, tab, null, List.of(), null, null,
-                LoginCardState.PRIMARY).withSite(message, entry.savedAs)
+                LoginCardState.PRIMARY).withSite(message, entry.savedMark())
                     .withHumanMethod(LoginScreenDigest.siteMessage(judgment.method(), LoginJudging.held(entry)).orElse(null));
         }
         entry.shown = judged.get();
@@ -211,14 +240,14 @@ public class LoginCards {
             JudgeStatus status = LoginJudgment.statusOf(judgment, true);
             if (status == JudgeStatus.DONE) {
                 // 제출 뒤 연 화면이 쿠키로 이미 로그인된 화면이다. 로그인을 끝까지 하지 않았어도 받은 값을 저장한다(스펙 DECISION103)
-                entry.useHeld(valuesSite(entry));
+                entry.useHeld(entry.valuesSite());
                 entry.step = LoginStep.DONE;
                 logins.finish(entry);
                 return state(entry, null);
             }
             if (status == JudgeStatus.NOT_LOGIN) {
-                // 로그인하지 않은 홈처럼 로그인됐는지 확인되지 않은 화면이다. 받은 값만 확인 안 됨으로 저장하고 카드는 닫지 않는다
-                saveHeldUnverified(entry);
+                // 로그인하지 않은 홈처럼 로그인됐는지 확인되지 않은 화면이다. 받은 값을 쥔 채 카드는 닫지 않는다. 끝나지 않고 닫히면 확인 안 됨으로 저장한다
+                entry.keepHeld();
             }
             return logins.viewTab(entry, browserKey);
         }
@@ -228,7 +257,7 @@ public class LoginCards {
 
     /**
      * 첫 제출 뒤 넘어가는 중이던 화면이 정해졌다. {@link #firstSubmit} 의 갈래를 이어서 탄다. 로그인됐다고 본 화면은 카드 읽기가 이미 끝냈다. 로그인하지 않은 홈이나
-     * 사람이 풀 화면이면 쥔 값을 확인 안 됨으로 저장하고, 로그인 칸이면 쥔 값을 넣는다. 아직 넘어가는 중이거나 판단하지 못했으면 더 기다린다. 화면이 다른 사이트로 갔으면
+     * 사람이 풀 화면이면 쥔 값을 카드가 닫힐 때 확인 안 됨으로 저장할 값으로 두고, 로그인 칸이면 쥔 값을 넣는다. 아직 넘어가는 중이거나 판단하지 못했으면 더 기다린다. 화면이 다른 사이트로 갔으면
      * 쥔 값을 지우고 넣지 않은 까닭을 카드에 단다. 진행 기록의 잠금을 쥔 쪽이 부른다.
      *
      * @param card 정해진 화면으로 만든 카드
@@ -247,10 +276,36 @@ public class LoginCards {
             return logins.refuse(entry, browserKey);
         }
         if (!judgment.login() || judgment.stage() == JudgeStage.HUMAN) {
-            saveHeldUnverified(entry);
+            entry.keepHeld();
             return card;
         }
         return fillFirst(logins, judging, entry, browserKey, judgment).orElse(card);
+    }
+
+
+    /**
+     * 다시 연 로그인 화면에, 그 사이트에서 받은 값을 진행 기록에서 다시 넣는다. 마지막에 낸 값이 먼저이고 없으면 로그인하지 못한 값이다. 간편 로그인의 계정 화면이면 그 계정 사이트에서 받은 값이다. 넘어가는
+     * 중이면 화면이 정해진 뒤 이어서 넣는다. 그 사이트에서 받은 값이 없으면 아무것도 하지 않고 빈 값이다. 진행 기록의 잠금을 쥔 쪽이 부른다.
+     */
+    Optional<LoginCardState> refillRejected(BrowserLogins logins, LoginJudging judging, LoginEntry entry) {
+        if (!entry.reholdRejected()) {
+            return Optional.empty();
+        }
+        String tab = entry.working().tab();
+        Optional<JudgeSlot.Result> judged = judging.nowOn(entry, tab);
+        LoginJudgment judgment = judged.map(JudgeSlot.Result::judgment).orElse(null);
+        if (judgment == null) {
+            return Optional.of(logins.viewTab(entry, entry.browserKey));
+        }
+        entry.shown = judged.get();
+        entry.shownTab = tab;
+        entry.firstWaiting = LoginJudgment.statusOf(judgment, true) == JudgeStatus.MOVING;
+        Optional<LoginCardState> filled = entry.firstWaiting ? Optional.empty() : fillFirst(logins, judging, entry, entry.browserKey, judgment);
+        if (filled.isEmpty() && !entry.firstWaiting) {
+            // 넣을 칸이 없다. 저장할 값은 따로 쥐고 있으므로 넣으려던 사본만 지운다
+            entry.dropHeld();
+        }
+        return Optional.of(filled.orElseGet(() -> logins.viewTab(entry, entry.browserKey)));
     }
 
 
@@ -305,7 +360,8 @@ public class LoginCards {
     /** 그 사이트의 저장 값을 지금 다시 꺼내 넣을 수 있는가. 저장 값이 있고 최근 1시간의 시도가 상한 아래일 때다. 시도를 세지 않는다. */
     boolean savedRefillable(LoginEntry entry) {
         return savedLogins.available() && savedLogins.target(entry.userId, entry.site)
-            .filter(target -> target.hasValues() && target.recentAttempts() < BrowserRelogin.MAX_ATTEMPTS).isPresent();
+            .filter(target -> target.hasValues() && target.recentAttempts() < BrowserRelogin.MAX_ATTEMPTS).isPresent()
+            && saving.allowed(entry, entry.site);
     }
 
 
@@ -313,7 +369,7 @@ public class LoginCards {
     private static LoginCardState fillHeld(BrowserLogins logins, LoginEntry entry, BrowserKey browserKey, String... kinds) {
         LoginValues values = entry.heldCopy(entry.workingSite(), kinds).orElseThrow();
         try {
-            return logins.fillAndApply(entry, browserKey, values);
+            return logins.fillAndApply(entry, browserKey, values, entry.heldAt());
         } finally {
             values.wipe();
         }
@@ -335,99 +391,89 @@ public class LoginCards {
 
 
     /**
-     * 카드로 받아 넣고 제출한 값이 사이트 거부를 만났다. 그 값을 확인 안 됨으로 저장하고, 저장하지 않으면(막는 사이트, 꺼진 스위치, key 를 쓸 수 없음, 새
-     * 비밀번호 화면) 진행 기록이 쥔 값을 지운다(설계 「PR11 확인 안 됨 저장」, 「PR11 다시 해 보기」). 저장하지 않기로 한 값을 다시 쓰려고 들고 있지 않는다.
-     * 같은 값으로 이미 저장했거나 받은 값이 없으면 하지 않는다. 저장이 실패해도 던지지 않는다. 메시지에 값은 없다.
+     * 카드로 받아 넣고 제출한 값이 사이트 거부를 만났다. 카드가 닫힐 때 확인 안 됨으로 저장할 값으로 두고 "다시 해 보기" 에도 쓴다(설계 「PR11 확인 안 됨 저장」,
+     * 「PR11 다시 해 보기」). 저장하지 않을 값(저장하지 않는 사이트, 꺼진 스위치, key 를 쓸 수 없음, 새 비밀번호 화면)은 들고 있지 않고 지운다.
      */
-    void saveRejected(LoginEntry entry) {
-        if (entry.savedAs != null || entry.password == null) {
+    void keepRejected(LoginEntry entry) {
+        ReceivedLogin last = entry.current;
+        if (last == null || last.password() == null) {
             return;
         }
-        SaveOutcome outcome = SaveOutcome.SKIPPED;
-        if (!entry.newPassword && entry.username != null && entry.username.length > 0) {
-            try {
-                outcome = savedLogins.save(entry.userId, valuesSite(entry), valuesHost(entry),
-                    new LoginCredentials(entry.username.clone(), entry.password.clone()), SavedLoginStatus.UNVERIFIED);
-            } catch (RuntimeException ex) {
-                log.warn("card login rejected save failed site={} cause={}", entry.site, FailureCause.trace(ex));
-                outcome = SaveOutcome.UNAVAILABLE;
-            }
-        }
-        log.info("card login rejected values site={} outcome={}", entry.site, outcome);
-        if (outcome == SaveOutcome.SAVED || outcome == SaveOutcome.REPLACED) {
-            entry.savedAs = LoginCardMarks.UNVERIFIED;
+        String site = last.site();
+        boolean whole = !entry.newPassword && last.whole();
+        boolean settled = last.state() == ReceivedLogin.State.WRONG || entry.keepsSame(last);
+        if (whole && settled && entry.saving.allowed(site)) {
+            // 사이트가 이미 틀렸다고 한 값이거나, 카드를 되풀이해 읽어 이미 쥔 값이다. 그사이 저장하지 말라는 답도 없었다
             return;
         }
-        if (entry.provider != null && entry.provider.isAccount(entry.valuesSite)) {
+        boolean keep = whole && saving.savable(entry, site);
+        log.info("card login rejected values site={} kept={}", entry.site, keep);
+        if (keep) {
+            entry.keepUnfinished(last);
+            return;
+        }
+        if (whole) {
+            // 저장하지 않을 사이트다. 새 비밀번호처럼 줄에 저장할 수 없는 값이 거부됐을 때는 앞서 쥔 값을 남긴다
+            entry.dropUnfinished(site);
+        }
+        if (entry.provider != null && entry.provider.isAccount(site)) {
             // 거부된 값과 같은 계정 사이트에서 앞서 받은 값도 남기지 않는다
-            entry.provider.row(entry.valuesSite).wipe();
+            entry.provider.row(site).wipe();
         }
         entry.wipeCurrent();
-        if (entry.provider == null || !entry.provider.holdsValues()) {
-            entry.valuesAt = null;
-        }
     }
 
 
-    /** 판단 전 카드로 받아 쥔 아이디와 비밀번호를 확인 안 됨으로 저장한다. 쥔 값은 지우지 않는다. 저장이 실패해도 던지지 않는다. 메시지에 값은 없다. */
-    private void saveHeldUnverified(LoginEntry entry) {
-        if (!entry.holdsCredentials(entry.site)) {
-            return;
-        }
-        LoginValues held = entry.heldCopy(entry.site, "username", "password").orElseThrow();
+    /**
+     * 로그인하지 못한 값을 쥔 채 로그인이 끝나거나, 카드가 닫히거나, 값의 수명이 다했다. 그때까지의 답으로 확인 안 됨으로 한 번 저장한다. 로그인 도중에는 저장하지 않으므로,
+     * 뒤늦게 저장하지 말라는 답이 나온 값이 저장소에 남지 않는다. 값을 받은 뒤 그 사이트의 저장값이 바뀌었으면 덮지 않는다. 저장이 실패해도 던지지 않는다. 메시지에 값은 없다.
+     */
+    void saveClosed(LoginEntry entry) {
+        entry.unfinished().forEach(kept -> saveUnfinished(entry, kept));
+    }
+
+
+    /** 받은 지 오래된 값만 {@link #saveClosed} 처럼 저장한다. 나중에 받은 다른 사이트의 값은 그대로 쥔다. */
+    void saveOutlived(LoginEntry entry, Instant cutoff) {
+        entry.unfinished().stream().filter(kept -> kept.before(cutoff)).forEach(kept -> saveUnfinished(entry, kept));
+    }
+
+
+    private void saveUnfinished(LoginEntry entry, ReceivedLogin kept) {
         try {
-            SaveOutcome outcome = savedLogins.save(entry.userId, entry.site, entry.tab.loginHost(),
-                new LoginCredentials(held.get("username").orElseThrow(), held.get("password").orElseThrow()), SavedLoginStatus.UNVERIFIED);
-            log.info("card login held values saved unverified site={} outcome={}", entry.site, outcome);
+            SaveOutcome outcome = saving.saveUnfinished(entry, kept);
+            log.info("card login closed values site={} outcome={}", kept.site(), outcome);
         } catch (RuntimeException ex) {
-            log.warn("card login unverified save failed site={} cause={}", entry.site, FailureCause.trace(ex));
+            log.warn("card login unverified save failed site={} cause={}", kept.site(), FailureCause.trace(ex));
         } finally {
-            held.wipe();
+            entry.dropUnfinished(kept.site());
         }
     }
 
 
     /**
-     * 끝난 로그인을 저장한다. 간편 로그인으로 끝났으면 방식을 기록한다. 저장이 실패해도 던지지 않는다. 메시지에 값은 없다. 비밀번호를 사이트에 넣고
+     * 끝난 로그인의 값을 저장한다. 저장이 실패해도 던지지 않는다. 메시지에 값은 없다. 비밀번호를 사이트에 넣고
      * 제출하지 않고 판단 전 카드로 받아 쥔 값으로 저장하면(쿠키로 이미 로그인된 화면, 원격 화면으로 마친 로그인) 그 값으로 로그인한 적이 없어 확인 안
      * 됨이다(스펙 DECISION112).
      */
     SaveOutcome save(LoginEntry entry) {
         try {
             SaveOutcome outcome = SaveOutcome.SKIPPED;
-            boolean received = entry.password != null;
+            boolean received = entry.hasPassword();
+            for (ReceivedLogin login : entry.finishedWith()) {
+                boolean confirmed = login.passed();
+                outcome = confirmed ? saving.save(entry, login) : saving.saveUnfinished(entry, login);
+                entry.ownLoginStored |= confirmed && login.from(entry.site) && outcome.stored();
+            }
             if (entry.provider != null) {
-                entry.moveToAccountRow(valuesHost(entry));
-                // 받은 값은 받은 사이트의 줄에만 저장한다. 계정 로그인 탭이 거친 사이트마다 자리가 따로 있다
-                for (ProviderStage.AccountRow row : entry.provider.rows()) {
-                    if (row.storable()) {
-                        outcome = savedLogins.save(entry.userId, row.site, row.host, row.values, SavedLoginStatus.READY);
-                    } else if (row.savedUsed) {
-                        savedLogins.recordValuesUsed(entry.userId, row.site);
-                    }
-                }
+                entry.provider.rows().stream().filter(row -> row.savedUsed && !row.storable())
+                    .forEach(row -> savedLogins.recordValuesUsed(entry.userId, row.site));
             }
-            if (entry.provider != null && entry.provider.viaAccount()) {
-                // 간편 로그인으로 끝났다. 사이트 줄에 방식을 기록한다(설계 「PR7 로그인 방식 저장」)
-                boolean typed = entry.provider.returned != null ? entry.provider.typed() : entry.provider.typed() || entry.submits > 0 || entry.username != null;
-                savedLogins.rememberProvider(entry.userId, entry.site, entry.tab.loginHost(), entry.provider.method(typed));
-            }
-            if (entry.provider == null) {
-                // 판단 전 카드로 받은 값은 빈 저장 후보에만 채운다. 사이트가 아이디를 기억해 비밀번호만 제출한 로그인도 받은 아이디로 저장한다
-                entry.useHeld(valuesSite(entry));
-            }
-            if (!received && entry.password == null && entry.savedValuesSite != null) {
+            if (!received && !entry.hasPassword() && entry.savedValuesSite != null) {
                 // 다시 로그인이 넣은 저장값으로 시작한 로그인을 카드에서 추가 인증만 마쳐 끝냈다. 새로 받은 값이 없어 저장하지 않고, 넣은 저장값이 확인됐다
                 savedLogins.recordValuesUsed(entry.userId, entry.savedValuesSite);
             }
-            if (entry.provider != null && entry.provider.returned != null && entry.submits <= entry.provider.accountSubmits) {
-                return outcome;
-            }
-            if (entry.newPassword || entry.username == null || entry.username.length == 0 || entry.password == null) {
-                return outcome;
-            }
-            return savedLogins.save(entry.userId, valuesSite(entry), valuesHost(entry), new LoginCredentials(entry.username, entry.password),
-                entry.passwordFromHeld ? SavedLoginStatus.UNVERIFIED : SavedLoginStatus.READY);
+            return outcome;
         } catch (RuntimeException ex) {
             // 저장이 실패해도 로그인 탭과 잠금은 놓는다
             log.warn("card login save failed site={} cause={}", entry.site, FailureCause.trace(ex));
@@ -436,46 +482,29 @@ public class LoginCards {
     }
 
 
-    /** 저장 후보를 저장할 줄이다. 후보를 넣고 제출한 화면의 줄이고, 사이트에 넣지 않은 후보면 지금 값을 넣는 화면의 줄이다. */
-    private static String valuesSite(LoginEntry entry) {
-        return entry.valuesSite != null ? entry.valuesSite : entry.workingSite();
-    }
-
-
-    private static String valuesHost(LoginEntry entry) {
-        return entry.valuesSite != null && entry.valuesHost != null ? entry.valuesHost : entry.working().loginHost();
-    }
-
-
-    /** 다른 줄의 아이디와 비밀번호를 섞지 않는다. 계정 사이트의 값은 그 사이트의 자리에 로그인 성공까지 둔다. */
-    void holdFor(LoginEntry entry, String site, String host) {
-        if (entry.valuesElsewhere(site)) {
-            entry.moveToAccountRow(valuesHost(entry));
-            for (byte[] value : new byte[][] {entry.username, entry.password}) {
-                if (value != null) {
-                    Arrays.fill(value, (byte)0);
-                }
-            }
-            entry.username = null;
-            entry.password = null;
-            entry.passwordFromHeld = false;
-            entry.savedAs = null;
+    /**
+     * 간편 로그인으로 끝났으면 사이트 줄에 방식을 기록한다(설계 「PR7 로그인 방식 저장」). 원래 사이트로 돌아와 그 사이트의 아이디로 마쳐 그 값을 저장했으면 방식은 사이트
+     * 자체 아이디이므로 기록하지 않는다. {@link #save} 뒤에 부른다. 기록이 실패해도 던지지 않는다.
+     */
+    void rememberMethod(LoginEntry entry) {
+        if (entry.provider == null || !entry.provider.viaAccount() || entry.ownLoginStored) {
+            return;
         }
-        entry.valuesSite = site;
-        entry.valuesHost = host;
+        try {
+            boolean typed = entry.provider.returned != null ? entry.provider.typed() : entry.provider.typed() || entry.submits > 0 || entry.current != null;
+            savedLogins.rememberProvider(entry.userId, entry.site, entry.tab.loginHost(), entry.provider.method(typed));
+        } catch (RuntimeException ex) {
+            log.warn("card login method save failed site={} cause={}", entry.site, FailureCause.trace(ex));
+        }
     }
 
 
     /** 원격 제출도 카드 제출과 같은 줄에만 합친다. 비밀번호만 제출했으면 같은 줄에서 먼저 받은 아이디를 유지한다. */
     void holdCaptured(LoginEntry entry, LoginEntry.Captured got) {
         try {
-            String site = got.site() != null ? got.site() : entry.workingSite();
-            holdFor(entry, site, got.host());
+            String site = got.login().site();
             entry.credentialsSite = site;
-            if (got.values().username().length > 0) {
-                entry.username = LoginEntry.replace(entry.username, got.values().username());
-            }
-            entry.usePassword(got.values().password());
+            entry.submitted(got.login());
             entry.valuesRenewed();
             if (entry.provider != null && entry.provider.returned != null && !entry.provider.isAccount(site)) {
                 entry.submits = Math.max(entry.submits, entry.provider.accountSubmits + 1);
@@ -796,19 +825,24 @@ public class LoginCards {
             finish.accept(entry);
             return state(entry, null);
         }
-        if (!login && entry.step == LoginStep.HUMAN && entry.password != null) {
+        if (!login && entry.step == LoginStep.HUMAN && entry.hasPassword()) {
             // 카드로 넣어 휴대폰 승인을 기다리던 로그인을 화면으로 마쳤다. 「로그인을 마쳤어요」 처럼 카드로 넣은 값을 저장한다
             finish.accept(entry);
             return state(entry, null);
         }
-        if (!login && entry.provider == null && entry.holdsCredentials(valuesSite(entry))) {
+        if (!login && entry.provider == null && entry.holdsCredentials(entry.valuesSite())) {
             // "판단 전" 기본 칸 카드로 받은 값이 있다. 원격 화면으로 마친 로그인은 그 값으로 저장한다(in-chat-login 설계 「PR10 저장한 로그인 먼저」)
-            entry.useHeld(valuesSite(entry));
+            entry.useHeld(entry.valuesSite());
             finish.accept(entry);
             return state(entry, null);
         }
         // 카드가 넣을 칸을 찾지 못한 화면(보안 키패드)은 저장할 값이 처음부터 없다. 다시 넣어 달라고 하지 않는다
         if (login || !saveable || entry.screenWithoutFields) {
+            return unsaved(entry);
+        }
+        if (!saving.allowed(entry, entry.workingSite())) {
+            // 저장하지 않을 값은 다시 묻지 않는다. 저장 없이 끝내고 하던 일로 돌아간다
+            saving.withhold(entry, entry.workingSite());
             return unsaved(entry);
         }
         entry.reenter = true;

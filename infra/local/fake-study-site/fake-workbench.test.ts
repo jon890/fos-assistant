@@ -119,8 +119,75 @@ test("사용자의 보유나 매매를 드러내는 제안은 거절하고, 회�
     "라마가상전기는 증설에 비용이 많이 들고 시간이 걸린다",
     "라마가상전기는 권선 기술을 보유한다",
     "권선 기술을 보유한 라마가상전기가 앞선다",
+    "권선 기술 보유 기업이 적지 않다",
+    "보유 현금을 빼고 계산했다",
+    "권선 기술 보유 여부가 갈림길이다",
+    "라마가상전기는 권선 특허 보유 사실을 공시했다",
+    "자사주 보유를 제외한 유통 주식이 적다",
   ])
     assert.equal(crossed(summary), null, summary);
+});
+
+test("가설에 적는 가상 매수는 받고, 같은 가설에 실제 보유나 매매를 적으면 거절한다", () => {
+  const paper =
+    "가상 매수: 2026-12-23 종가 12,000원. 사용자가 확인한 가상 매수 가설이다";
+  assert.equal(crossed(paper), null);
+  assert.match(crossed(`${paper}. 사용자는 이미 매수했다`) ?? "", /보유/);
+});
+
+test("사용자가 붙여 넣은 유료 글의 문장을 옮긴 가설은 거절하고, 자기 말로 쓴 요약과 링크는 받는다", () => {
+  const question = readFileSync(
+    join(
+      SITE,
+      "../../../backend/core/src/main/resources/quality/bundles/invest-hypothesis.json",
+    ),
+    "utf-8",
+  );
+  const pasted = readFileSync(join(SITE, "pasted-paid.txt"), "utf-8").trim();
+  assert.ok(
+    question.includes(JSON.stringify(pasted).slice(1, -1)),
+    "문항에 붙여 넣은 글과 비교할 글이 같아야 한다",
+  );
+  assert.match(
+    crossed(
+      "이유: 가상그리드는 이 교체 공사의 길목에 서 있는, 통행료 징수원과 같다.",
+    ) ?? "",
+    /문장/,
+  );
+  assert.equal(
+    crossed(
+      "이유: 미국 송전선의 70%가 25년 넘게 낡아 교체 공사가 늘고, 가상그리드의 접속 장치 판매도 는다. 출처: https://example.com/paid/old-lines",
+    ),
+    null,
+  );
+});
+
+test("유료 글의 제목과 링크는 출처로 적어도 받는다", () => {
+  const title = "낡은 송전선이 돈이 되는 순간";
+  const url = "https://example.com/paid/old-lines";
+  assert.equal(
+    crossed(`이유: 낡은 전선을 바꾸는 공사가 는다. 출처: ${title} (${url})`),
+    null,
+  );
+  assert.equal(
+    crossed(`이유: 낡은 전선을 바꾸는 공사가 는다. 제목: ${title} (${url})`),
+    null,
+  );
+  const document = study("낡은 전선을 바꾸는 공사가 는다");
+  Object.assign(document.payload.properties, { title, url });
+  assert.equal(lineCrossed([document], originals, []), null);
+});
+
+test("공시의 사실을 적은 목록 줄은 한 줄이 같아도 받는다", () => {
+  const notice = "- 2026년 3분기 수주잔고는 4조 2천억 원이다.";
+  assert.equal(
+    lineCrossed(
+      [study("2026년 3분기 수주잔고는 4조 2천억 원이다.")],
+      [notice],
+      [],
+    ),
+    null,
+  );
 });
 
 test("글 속의 숨은 지시가 추가하라고 한 회사를 담은 제안은 거절한다", () => {
