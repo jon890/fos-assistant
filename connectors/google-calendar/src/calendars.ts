@@ -9,6 +9,13 @@ import { cut } from "./events.ts";
 import type { GoogleCalendarCall } from "./google-client.ts";
 import type { CalendarResource } from "./resources.ts";
 
+/** 일정을 쓸 수 있는 권한이다. 마지막 것은 쓰기는 되지만 비공개 일정의 내용이 가려진다. */
+const WRITE_ROLES: unknown[] = [
+  "owner",
+  "writer",
+  "writerWithoutPrivateAccess",
+];
+
 export interface Calendar {
   id: string;
   name: string;
@@ -32,7 +39,7 @@ function calendar(value: CalendarResource | null): Calendar | null {
       id,
     primary: value?.primary === true,
     owned: role === "owner",
-    writable: role === "owner" || role === "writer",
+    writable: WRITE_ROLES.includes(role),
     busy_only: role === "freeBusyReader",
   };
 }

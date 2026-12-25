@@ -67,7 +67,7 @@ public class MemoryTopicSimilarity {
      * 저장은 같은 글로 알아보고 「이미 기억하고 있다」 로 답하므로 돌려보내지 않는다.
      *
      * <p>이어서 할 일 습관 문서(key 가 {@code next-step-})와 다른 글은 낱말이 같아도 쓰임이 달라 서로 후보가 되지 않는다. 새 글이 습관 문서면 습관
-     * 문서하고만, 아니면 습관 문서가 아닌 것하고만 비교한다.
+     * 문서하고만 비교한다. 예매와 딸린 기록의 묶음(key 가 {@code linked-record-})도 묶음하고만 비교한다. 나머지 글은 둘을 뺀 것하고만 비교한다.
      *
      * @param documentKey 새 글의 key. 기억처럼 key 를 받지 않는 글은 null 이다
      * @param queryVector {@link #queryOf} 의 질의 벡터. 트랜잭션 밖에서 만든다. 비어 있으면 키워드 점수만 쓴다
@@ -83,7 +83,8 @@ public class MemoryTopicSimilarity {
             MemoryQueries.activePersonalTopics(user.id(), access.unrestricted() ? null : access.collections()), Sort.by("id"))
             .stream()
             .filter(memory -> memory.readable() && access.allows(memory))
-            .filter(memory -> MemoryTopics.nextStepHabit(memory.documentKey()) == MemoryTopics.nextStepHabit(documentKey))
+            .filter(memory -> MemoryTopics.nextStepHabit(memory.documentKey()) == MemoryTopics.nextStepHabit(documentKey)
+                && MemoryTopics.linkedRecord(memory.documentKey()) == MemoryTopics.linkedRecord(documentKey))
             .toList(), access.personalOnly());
         if (candidates.isEmpty() || candidates.stream().anyMatch(memory -> memory.title().equals(title) && memory.content().equals(content))) {
             return List.of();

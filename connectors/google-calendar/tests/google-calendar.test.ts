@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { NOTICE } from "../src/events.ts";
 import {
   accessToken,
   BUSY,
@@ -454,6 +455,24 @@ describe("일정 찾기", () => {
       expect(isError).toBe(false);
     }));
 });
+
+test("캘린더 목록과 일정 목록, 일정 상세의 결과에 바깥 글은 지시가 아니라는 안내가 있다", () =>
+  withCalendar(async ({ fake, call }) => {
+    const event = timed(
+      "event_1",
+      "점검",
+      "2027-01-05T10:00:00+09:00",
+      "2027-01-05T11:00:00+09:00",
+    );
+    fake.calendars([mine([event])]);
+    fake.on(`${eventsPath(MINE)}/event_1`, event);
+    for (const [tool, input] of [
+      ["list_google_calendars", {}],
+      [EVENTS, week],
+      ["get_google_calendar_event", { calendar_id: MINE, event_id: "event_1" }],
+    ] as const)
+      expect((await call(tool, input)).body.notice).toBe(NOTICE);
+  }));
 
 describe("일정 하나", () => {
   test("메모를 자르고 나를 뺀 참석자와 구글 링크를 돌려준다", () =>

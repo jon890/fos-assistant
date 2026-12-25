@@ -1,8 +1,16 @@
 openapi: 3.0.3
 info:
   title: Control Plane API
-  version: 45.0.0
+  version: 47.4.0
   description: |
+    47.4.0 은 구매 승인 카드의 상태 `PurchaseApprovalStatus` 에 `WAITING` 을 더한다. 승인을 눌렀지만 같은 사용자의 다른 구매가 제출 중이라 기다리는 카드이고, 그만두기(`STOP`)만 받는다.
+    47.3.0 은 간편인증 카드 상태의 `notice` 에 `unsure` 를 더한다. 인증 요청의 응답을 잃어 요청이 갔는지 모른다는 뜻이고, 승인 기다림부터 끝까지 남는다.
+    47.2.0 은 마지막 선택 카드의 결제 조건에 선택 칸 `combinations` 를 더한다. 카드와 포인트 조합마다 읽은 할인과 주문 합계, 함께 쓸 수 없는 까닭을 알리고, 줄이 없는 조합은 합계를 읽지 않은 것이라 고를 수 없다. 구매를 맡기기 전의 `orderTotalKrw` 는 카드 할인과 포인트를 쓰지 않은 합계이고 `chargeKrw` 는 그 조합의 합계를 읽었을 때만 온다. 미리 고르려던 포인트를 함께 쓸 수 없어 비웠으면 결제 조건의 선택 칸 `refusedPointsKrw` 가 그 금액을 알린다. 사람이 맡긴 카드에는 선택 칸 `committed` 가 와서, 카드가 닫히거나 시간이 지나도 두 금액이 확정한 값임을 알린다.
+    47.1.1 은 연결 응답의 `autoSpecialist` 는 기본 비서나 독립 기능의 에이전트에 저절로 붙인 결과이고, 읽기 응답에도 다시 붙이기를 멈춘 연결이면 `FAILED` 와 까닭을 담는다. 사용자가 직접 뗀 독립 기능의 연결은 `SKIPPED` 와 `DETACHED_BY_OWNER` 를 담는다.
+    47.1.0 은 로그인 카드 응답에 값을 넣지 않을 때 로그인 화면이 옮겨 가 있던 등록 도메인(refusedSite)을 선택 항목으로 추가한다.
+    47.0.0 은 웹이 부르지 않는 경로를 없앴다. 브라우저를 만들고 켜고 끄는 `POST /api/v1/browser`, `/api/v1/browser/start`, `/api/v1/browser/stop` 이 없고, `GET /api/v1/browser/screen` 은 시작 주소 `url` 을 받지 않는다. 브라우저는 비서가 쓸 때와 화면을 열 때 서버가 켠다.
+    46.0.0 은 로그인 카드 상태의 notice 에서 같은 사이트의 다른 로그인 카드를 기다리던 값 elsewhere 를 지운다.
+    45.1.0 은 관리자의 사람 목록에 오늘 공용 사용량과 하루 한도(`dailyQuota`)를 더하고 한도를 바꾸는 경로를 만든다. 관리자 모델 목록에는 가격을 모르는 모델(`unpricedModels`)을 더한다.
     45.0.0 은 부르는 곳이 없던 도구 전체 저장 `PUT /api/v1/agents/{code}/tools` 를 없앤다. 화면은 도구 하나만 바꾸는 `PUT /api/v1/agents/{code}/tools/{name}/enabled` 를 쓰고, 관리자 경로는 그대로다.
     44.5.0 은 관리자 공용 제안에 비서가 화면에서 직접 확인하지 않은 내용(사용자가 말로 알려 준 것 등)이 들어 있는지 알리는 `includesHeard` 를 더한다.
     44.4.0 은 연결 상태 응답(`ConnectionView`)에 `lastUsedAt` 을 더한다. 비서가 그 연결의 도구를 마지막으로 성공해 쓴 시각이고, 쓴 적이 없으면 `null` 이다.

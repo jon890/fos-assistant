@@ -51,6 +51,15 @@ final class BrowserTurnLine {
     /** 끝난 일의 창을 정리할 때까지 새 차례를 주지 않는다. */
     boolean cleanupPending;
     long changes;
+    /** 기다리는 쪽을 깨운 횟수다. 차례를 확인하고 기다리기 전에 늘었으면 그 신호를 놓치지 않도록 기다리지 않고 다시 확인한다 */
+    long signals;
+
+
+    /** 기다리는 쪽을 깨운다. 아직 기다리기 전인 쪽도 알도록 횟수를 함께 올린다. */
+    void wake() {
+        signals++;
+        notifyAll();
+    }
 
 
     /** 그 열쇠에 손댄 차례 번호를 적는다. 훑기가 묻는 동안 손댄 열쇠의 답을 버리는 데 쓴다. */

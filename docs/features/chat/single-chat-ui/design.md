@@ -33,7 +33,7 @@
 | `connector.handoff` | 맡긴 일 카드(`DelegatedTaskCards`)에 보관함 대화의 기다리는 것을 더하고, (PR4) 카드 그만두기(`DelegatedTaskStop`, 새) |
 | `orchestration` | (PR4) 맡긴 실행 하나와 그 자손만 멈추는 `AgentDelegationService.stopSubtree`(새). (PR5) 브리핑 트리에서만 맡기기를 받는다. `EventToolGuard` 가 기본 대화에서 도는 브리핑 트리도 사건 실행 트리처럼 판정한다 |
 | `connector.approval` | (PR4) 그만두기가 부르는 「이 카드의 기다리는 승인을 거절로 닫기」. 거절은 지금 거절 길을 탄다 |
-| `connector.connection` | (PR2) 연결이 처음 준비되면 전문 에이전트를 만들어 붙이는 `ConnectorAutoSpecialist`(새). 만들기는 지금의 `SpecialistAgentCreator` 를 쓴다 |
+| `connector.connection` | 연결이 준비되면 쓸 에이전트에 붙이는 `ConnectionAttachments`. 보통 플러그인은 기본 비서에 붙이고, 독립 기능의 에이전트 만들기는 `SpecialistAgentCreator` 가 맡는다 |
 | `usecase`(새 최상위 패키지) | (PR1) 플러그인이 필요 없는 사례 목록, (PR2) 카탈로그의 사례와 사용자의 연결·바인딩으로 위·아래 묶음을 정한다. 읽기만 하고 쓰지 않는다. 층 순서(`TopLevelPackageOrder.ORDER`)에서 `connector` 바로 뒤에 둔다 |
 | `hermes`(backend) | (PR2) 카탈로그의 `use_cases` 해석(`ConnectorCatalogDecoder`) |
 | 대시보드 plugin | (PR2) `assistant.json` 의 `use_cases` 검증과 카탈로그 노출(`connector_manifest.py`) |
@@ -312,11 +312,13 @@ Control Plane 의 판정 층과 그 API, 관리자 지표는 부르는 화면이
 | 위(`available`) | 플러그인이 필요 없는 사례. 그리고 요청자가 쓸 수 있고 켜진 에이전트(기본 비서 포함)에 그 플러그인의 연결이 붙어 바인딩이 `READY` 이고 재시작 대기가 아니며 연결이 `READY` 인 플러그인의 사례 |
 | 아래(`connectable`) | 운영 목록에 있는 플러그인 가운데 위에 들지 않은 것의 사례. 연결이 없거나, 다시 연결이 필요하거나, 준비 중이거나, 지금 쓸 수 있게 붙은 에이전트가 없는 경우다. 카드에 그 플러그인 번호를 붙여 연결 화면으로 간다 |
 
-기본 비서에만 붙은 배포 전 연결도 바인딩이 지금 쓸 수 있으면 위 묶음이다(spec DECISION48 의 2026-12-01 고침). "시작하기" 가 기본 대화로 가고 비서가 자기 profile 에 붙은 그 도구를 직접 쓴다. 맡기기 판정(`ConnectorAttachRequester`)도 기본 비서에만 붙은 연결은 카드 없이 그대로 쓰게 한다. 카탈로그를 읽지 못하면 플러그인이 필요 없는 사례만 위에 두고 아래는 비운다. 응답 모양은 [플러그인 연결](../../connectors/connector/flow.md) 의 "플러그인 연결 API" 가 갖는다.
+기본 비서에만 붙은 배포 전 연결도 바인딩이 지금 쓸 수 있으면 위 묶음이다(spec DECISION48 의 2026-12-01 고침). "시작하기" 가 기본 대화로 가고 비서가 자기 profile 에 붙은 그 도구를 직접 쓴다. 카탈로그를 읽지 못하면 플러그인이 필요 없는 사례만 위에 두고 아래는 비운다. 응답 모양은 [플러그인 연결](../../connectors/connector/flow.md) 의 "플러그인 연결 API" 가 갖는다.
 
 **범주 칩과 아이콘(spec DECISION55).** 범주 목록과 칩의 순서, 선언에 쓸 수 있는 아이콘 이름은 `web/src/lib/use-cases.ts` 가 갖고, 이름마다 그릴 lucide 아이콘과 범주 색(에이전트 이름표의 테마 토큰)은 `components/use-cases/use-case-look.tsx` 가 갖는다. Control Plane 과 대시보드 plugin 은 이름의 형식만 본다(DECISION40). 칩은 두 묶음 어디에든 카드가 있는 범주만 보이고, 범주가 하나뿐이면 칩 줄을 그리지 않는다. 칩을 누르면 두 묶음에 그 범주의 카드만 남기고 묶음 머리에 남은 카드 수를 보인다. 아래 묶음 카드는 플러그인 이름 대신 "<플러그인> 연결 필요" 를 보인다. 다시 읽어 고른 범주의 카드가 없어지면 "전체" 로 본다. 이 저장소의 선언이 화면이 아는 이름만 쓰는지는 `test/repo/use-case-looks.test.ts` 가 본다.
 
 **「시작하기」.** 웹이 고른 사례의 글을 탭 사이 저장소(`sessionStorage`)에 두고 `/` 로 옮긴다. 기본 대화의 입력이 처음 그려질 때 그 글을 꺼내 지우고 지금 보내기 길로 보낸다. 답이 도는 중이면 지금 대기열로 들어간다(spec DECISION23). 주소에 글을 넣지 않는다. 기록과 공유 링크에 남지 않게 하려는 것이다.
+
+2026-12-24 개정: 아래 저절로 붙이기는 독립 기능 플러그인에만 남았다. 지금 차례는 [플러그인 연결](../../connectors/connector/flow.md) 의 「연결 뒤 붙이기」 가 갖는다.
 
 **연결할 때 저절로 붙이기(PR2).** 연결이 `READY` 가 되는 세 길(값 등록, 「연결 다시 확인」, 단추 연결의 돌아오기)의 컨트롤러가 서비스가 커밋한 뒤 `SpecialistAgentCreator.createIfUnbound` 를 부른다(DECISION37). 「처음」 을 상태 전이로 보지 않고 붙은 바인딩이 없는지로 본다.
 
@@ -522,7 +524,7 @@ Control Plane 의 판정 층과 그 API, 관리자 지표는 부르는 화면이
 | PR1a2 | 할 일과 제안 카드(`follow-ups` API), 맡긴 일 카드 응답의 `elsewhere`, 옆 패널의 「할 일」·「다른 대화에서 기다리는 것」 절. PR1a 가 변경 줄 상한을 넘어 나눴다 | `attention.md`(할 일) |
 | PR1b1 | 서버의 대화 하나(이어 쓰기 판정, 대화 없이 온 요청을 기본 대화로, 이름 바꾸기 거절, 평가 예외, 보관함 대화의 대기 줄 멈춤)와 그에 맞춘 테스트 준비. Control Plane 테스트 이전이 커서 PR1b 를 나눴다(2026-11-30) | `chat.md`(이어 쓸 수 없는 대화), `assistant-hub.md` |
 | PR1b2 | 웹의 주소 넘기기, 화면 틀(탭 바와 옆 막대, 설정 묶음, 보관함), 위 막대 한 줄과 「할 일」 단추, 「지금 볼 것」 과 알림 목록 지우기와 알림 갈 곳, 사용 사례 탭의 화면. PR1b1 의 브라우저 검사가 지금 웹을 전제로 해 PR1b1 을 병합해 함께 머지한다(코디네이터 결정 2026-11-30) | `app-shell.md`, `web/docs/code-architecture.md`, `chat.md`(지난 대화 보관함, 시작 화면), `attention.md`, `single-chat-ui.md`, `mobile-default-chat/spec.md`(DECISION7) |
-| PR2 | 사용 사례 선언과 묶음 API, 플러그인이 필요 없는 사례(`general.json`), 저절로 붙이기, 에이전트 상세의 연결 입구 지우기, 품질 묶음 | `connector.md`(연결 뒤 전문 에이전트에 붙이기, API), `agent-team.md`(전문 에이전트 만들기), `assistant-hub.md`, `web/docs/code-architecture.md`, `connectors/README.md` 와 플러그인 README, 대시보드 plugin README, `backend/docs/code-architecture.md`(`usecase`) |
+| PR2 | 사용 사례 선언과 묶음 API, 플러그인이 필요 없는 사례(`general.json`), 저절로 붙이기, 에이전트 상세의 연결 입구 지우기, 품질 묶음 | `connector.md`(연결 뒤 붙이기, API), `agent-team.md`(전문 에이전트 만들기), `assistant-hub.md`, `web/docs/code-architecture.md`, `connectors/README.md` 와 플러그인 README, 대시보드 plugin README, `backend/docs/code-architecture.md`(`usecase`) |
 | PR3 | 「＋」 메뉴 | `app-shell.md`(입력창) |
 | PR4 | 카드 「⋯」 와 그만두기, 붙여넣기와 확대 | `mobile-default-chat.md`(카드), `user-browser.md`, `backend/docs/data-schema.md` |
 | PR5 | 아침 브리핑 | `proactive.md`, `memory.md`(바로 저장 판정의 조건 5), `attention.md`(알림 종류), `backend/docs/data-schema.md`, ADR-080 과 ADR-083, [ADR-20261105 / event-watch](../../../adr/ADR-20261105-event-watch.md) 의 대체된 부분 |
