@@ -83,8 +83,7 @@ public class MemoryTopicSimilarity {
             MemoryQueries.activePersonalTopics(user.id(), access.unrestricted() ? null : access.collections()), Sort.by("id"))
             .stream()
             .filter(memory -> memory.readable() && access.allows(memory))
-            .filter(memory -> MemoryTopics.nextStepHabit(memory.documentKey()) == MemoryTopics.nextStepHabit(documentKey)
-                && MemoryTopics.linkedRecord(memory.documentKey()) == MemoryTopics.linkedRecord(documentKey))
+            .filter(memory -> MemoryTopics.comparable(memory.documentKey(), documentKey))
             .toList(), access.personalOnly());
         if (candidates.isEmpty() || candidates.stream().anyMatch(memory -> memory.title().equals(title) && memory.content().equals(content))) {
             return List.of();

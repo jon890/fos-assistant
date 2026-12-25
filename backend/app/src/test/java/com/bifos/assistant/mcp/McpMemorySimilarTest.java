@@ -26,6 +26,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -287,23 +289,24 @@ class McpMemorySimilarTest {
     }
 
 
-    @Test
-    @DisplayName("제목과 본문이 똑같아도 묶음과 일반 문서는 서로 이미 저장된 글로 보지 않고, 묶음끼리는 already_saved 다")
-    void sameTextDoesNotMixLinkedRecordsWithOthers() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"linked-record-movie", "next-step-movie"})
+    @DisplayName("제목과 본문이 똑같아도 묶음이나 습관 문서는 일반 문서와 서로 이미 저장된 글로 보지 않고, 같은 종류끼리는 already_saved 다")
+    void sameTextDoesNotMixKinds(String kindKey) throws Exception {
         Long plain = created(call("knowledge_write", write("movie", "영화 별빛 항해 예매", "15시, 19,000원")));
         newTurn();
-        Long linked = created(call("knowledge_write", write("linked-record-movie", "영화 별빛 항해 예매", "15시, 19,000원")));
-        assertThat(linked).isNotEqualTo(plain);
+        Long special = created(call("knowledge_write", write(kindKey, "영화 별빛 항해 예매", "15시, 19,000원")));
+        assertThat(special).isNotEqualTo(plain);
 
-        for (String key : List.of("linked-record-movie", "linked-record-movie-2")) {
+        for (String key : List.of(kindKey, kindKey + "-2")) {
             newTurn();
             assertThat(text(call("knowledge_write", write(key, "영화 별빛 항해 예매", "15시, 19,000원"))))
-                .startsWith("saved=true status=already_saved memory_id=" + linked + "\n");
+                .startsWith("saved=true status=already_saved memory_id=" + special + "\n");
         }
         newTurn();
         assertThat(text(call("memory_remember", remember("영화 별빛 항해 예매", "15시, 19,000원"))))
             .startsWith("saved=true status=already_saved memory_id=" + plain + "\n");
-        assertThat(own()).extracting(Memory::id).containsExactlyInAnyOrder(plain, linked);
+        assertThat(own()).extracting(Memory::id).containsExactlyInAnyOrder(plain, special);
     }
 
 
