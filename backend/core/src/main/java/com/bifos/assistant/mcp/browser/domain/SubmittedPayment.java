@@ -75,6 +75,12 @@ public record SubmittedPayment(BrowserKey browser, String identitySite, String s
     }
 
 
+    /** 새 탭을 열지 않은 제출의 주문서 문서가 확실히 그대로인가. 이 위에 끼워진 결제 창이 떠 있을 수 있다. 문서가 열린 시각을 모르면 거짓이다. */
+    public boolean sheetUntouched(String current, String document, String host) {
+        return tab.equals(sheetTab) && document != null && !document.isEmpty() && sheetKept(current, document, host);
+    }
+
+
     /** 확인 창에 막혀 읽지 못하는 화면이 주소로 보아 제출한 주문서의 탭이거나 주문한 사이트를 벗어난 화면인가. 아니면 새로 열린 주문서일 수 있다. */
     public boolean dialogKnown(String current, String url) {
         String address = address(url);

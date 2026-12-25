@@ -136,7 +136,7 @@ public class McpBrowserClicks {
                 }
                 if (seen.read().paymentScreen()) {
                     toolSites.recordRule(caller.executionId(), caller.context().toolCallId(), McpBrowserActPlan.paymentRule(caller, seen.read()));
-                    return step == PaymentStep.ORDERS ? McpBrowserActPlan.ordersToCheck(resources) : McpBrowserActPlan.paymentRequired();
+                    return step == PaymentStep.ORDERS || step == PaymentStep.SHEET ? McpBrowserActPlan.ordersToCheck(resources, step) : McpBrowserActPlan.paymentRequired();
                 }
                 // 로그인 중 2단계 인증번호 화면은 로그인 판단이 로그인 화면으로 보고 대화의 로그인 카드로 받는다(로그인 값은 카드에서 받는다)
                 Optional<Map<String, Object>> login = loginGuard.refusal(caller, target, List.of(clickRef));

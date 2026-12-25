@@ -319,7 +319,8 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             if (step != PaymentStep.IDENTITY) {
                 return paymentTabRefused("지금 화면은 승인한 결제가 연 창으로 확인되지 않아 본인 정보를 넣지 않았다. " + (step == PaymentStep.VERIFY
                     ? resources.text(BrowserToolText.PURCHASE_VERIFY_MESSAGE)
-                    : "browser_page_read 로 화면을 다시 확인하고, 결제 창이 아니면 주문 내역으로 결과를 확인한다."));
+                    : step == PaymentStep.SHEET ? resources.text(BrowserToolText.PURCHASE_SHEET_NEXT) + "."
+                        : "browser_page_read 로 화면을 다시 확인하고, 결제 창이 아니면 주문 내역으로 결과를 확인한다."));
             }
             return new PaymentTabResult(screen.tabId(), null, purchase.paymentDocument(caller, screen).isPresent() ? screen.documentOpened() : null);
         });
@@ -346,7 +347,8 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         return Optional.ofNullable(refusal).map(each -> switch (each) {
             case PAYMENT_WINDOW -> resources.text(BrowserToolText.PURCHASE_WINDOW_READ);
             case PAYMENT_AUTH -> resources.text(BrowserToolText.PURCHASE_VERIFY_MESSAGE);
-            case PAYMENT_CHECKING -> ordersMessage();
+            case PAYMENT_CHECKING -> ordersMessage(PaymentStep.ORDERS);
+            case PAYMENT_SHEET -> ordersMessage(PaymentStep.SHEET);
             case PAYMENT_DIALOG_UNSURE -> resources.text(BrowserToolText.PURCHASE_DIALOG_UNSURE_NEXT) + ".";
             default -> null;
         });
@@ -430,6 +432,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 }
                 if (step == PaymentStep.VERIFY) {
                     return ScreenTarget.refused(ScreenTarget.Refusal.PAYMENT_AUTH);
+                }
+                if (step == PaymentStep.SHEET) {
+                    return ScreenTarget.refused(ScreenTarget.Refusal.PAYMENT_SHEET);
                 }
                 if (screen.read().paymentScreen()) {
                     return ScreenTarget.refused(step == PaymentStep.ORDERS ? ScreenTarget.Refusal.PAYMENT_CHECKING : ScreenTarget.Refusal.PAYMENT_SCREEN);
@@ -521,9 +526,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             body.put("message", (purchase.paymentDocument(caller, screen).isPresent() ? BrowserPurchaseGrant.WINDOW_READ : BrowserPurchaseGrant.WINDOW_UNSURE)
                 + purchase.confirmationNext(caller, screen).orElse(""));
         } else if (DUE_ONLY.equals(read.paymentRule())) {
-            body.put("message", dueScreenMessage(caller, screen));
-        } else if (step == PaymentStep.ORDERS) {
-            body.put("message", ordersMessage() + purchase.confirmationNext(caller, screen).orElse(""));
+            body.put("message", dueScreenMessage(caller, screen, step));
+        } else if (step == PaymentStep.ORDERS || step == PaymentStep.SHEET) {
+            body.put("message", ordersMessage(step) + purchase.confirmationNext(caller, screen).orElse(""));
         } else if (read.paymentScreen()) {
             body.put("payment_handoff_required", true);
             body.put("message", "결제 화면이다. 더 조작하지 말고 browser_handoff 에 type 을 payment, tab 을 current 로 주어 사용자에게 넘긴다.");
@@ -598,9 +603,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
      * 이어 가라고만 한다. 어느 도구인지는 그 지시를 받은 모델이 정한다.
      * 보낸 결제의 결과를 기다리는 중이면 새 구매를 권하지 않고 주문 내역부터 보게 한다.
      */
-    private String dueScreenMessage(McpCaller caller, ScreenRead screen) {
+    private String dueScreenMessage(McpCaller caller, ScreenRead screen, PaymentStep step) {
         if (purchase.awaitingResult(caller)) {
-            return ordersMessage() + purchase.confirmationNext(caller, screen).orElse("");
+            return ordersMessage(step) + purchase.confirmationNext(caller, screen).orElse("");
         }
         String next = purchase.usesChoice(caller) ? "화면이 잠긴 것이지 실패가 아니다. 읽은 조건과 금액으로 맡은 지시의 다음 구매 단계를 이어 간다. "
             : "사용자가 구매를 요청했을 때만 browser_handoff 에 type 을 payment, tab 을 current 로 주어 사용자에게 넘긴다. ";
@@ -608,8 +613,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     }
 
 
-    private String ordersMessage() {
-        return resources.text(BrowserToolText.PURCHASE_CHECKING_NOTICE) + " " + resources.text(BrowserToolText.PURCHASE_CHECKING_NEXT) + ".";
+    private String ordersMessage(PaymentStep step) {
+        return resources.text(BrowserToolText.PURCHASE_CHECKING_NOTICE) + " "
+            + resources.text(step == PaymentStep.SHEET ? BrowserToolText.PURCHASE_SHEET_NEXT : BrowserToolText.PURCHASE_CHECKING_NEXT) + ".";
     }
 
 
@@ -907,9 +913,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             if (popup.isPresent()) {
                 return popup.get();
             }
-            if (step == PaymentStep.ORDERS) {
+            if (step == PaymentStep.ORDERS || step == PaymentStep.SHEET) {
                 // 이미 보낸 결제의 주문서는 결제 단추 앞에서 멈춰 넘기는 길로도 사람에게 넘기지 않는다
-                return McpBrowserActPlan.ordersToCheck(resources);
+                return McpBrowserActPlan.ordersToCheck(resources, step);
             }
             if (read.paymentScreen() && !(handoff && steps.size() == 1)) {
                 return McpBrowserActPlan.paymentRequired();

@@ -28,6 +28,8 @@ public record ScreenTarget(String tab, Refusal refusal, Map<String, Object> stop
         PAYMENT_WINDOW,
         /** 결제를 보내고 결과를 기다리는데 결제 창이 아닌 결제 화면이다. 주문 내역으로 결과를 확인한다 */
         PAYMENT_CHECKING,
+        /** 결제를 보낸 주문서가 그대로 보인다. 끼워진 결제 창이 떠 있는지 비서가 먼저 본다 */
+        PAYMENT_SHEET,
         /** 그 실행의 구매 상태로 본 결제 인증 화면이다. 결제 넘기기의 인증 단계로 넘긴다 */
         PAYMENT_AUTH,
         /** 확인 창이 떠 있어 읽지 못하는데 그 실행의 구매나 결제와 이어진 화면이다 */

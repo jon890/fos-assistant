@@ -539,6 +539,8 @@ export const texts: Readonly<Record<string, string>> = {
     "결제를 이미 보내고 결과를 확인하는 중이라 누르지 않았다. 주문 내역을 확인하기 전에는 다시 누르지 않는다.",
   "purchase.checking.next":
     "결제 단추를 다시 찾지 않고 purchase 없이 주문 내역을 열어 결과를 확인한다",
+  "purchase.sheet.next":
+    "제출한 주문서가 그대로 보인다. 주문 내역을 열면 진행 중인 결제가 끊길 수 있으니 먼저 browser_page_screenshot 으로 주문서 위에 결제 창이 떠 있는지 본다. 결제 창이 떠 있으면 조작하지 말고 browser_handoff 에 type 은 payment, tab 은 current, stage 는 VERIFY 로 주어 사용자에게 넘긴다. 떠 있지 않거나 결제가 실패했다고 나오면 화면을 넘기지 않고, purchase 없이 주문 내역을 열어 결과를 확인한다. 사진을 찍지 못했으면 사용자에게 결제 창이 떠 있는지 묻는다",
   "purchase.dialog_unsure.next":
     "이 창에 답하지 않고 화면도 넘기지 않는다. 결제가 이미 됐을 수 있는데 창에 막혀 새로 열린 주문서인지 알 수 없다. 사용자에게 창의 글을 알리고, 이 창에서 결제나 확인을 누르지 말고 다른 탭에서 주문 내역으로 결과를 확인해 달라고 한다",
   "purchase.window.message":

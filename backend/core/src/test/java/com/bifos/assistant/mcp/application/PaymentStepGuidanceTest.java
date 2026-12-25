@@ -123,8 +123,9 @@ class PaymentStepGuidanceTest {
         SAME_TAB("주문서 탭이 결제 문서로 옮겨 갔다", true, null, "T1", null, DUE, PaymentStep.IDENTITY),
         SAME_TAB_UNPREPARED("본인 정보를 준비하지 않은 제출에서 주문서 탭이 옮겨 갔다", false, null, "T1", null, CARD, PaymentStep.IDENTITY),
         UNPREPARED_AUTH("본인 정보를 준비하지 않은 제출에서 늦게 열린 창이 인증 창을 열었다", false, null, "NEXT", "PAY", AUTH, PaymentStep.VERIFY),
-        UNPREPARED_SHEET("본인 정보를 준비하지 않은 제출에서 주문서가 그대로 있다", false, null, "T1", null, SHEET, PaymentStep.ORDERS),
-        PREPARED_SHEET("본인 정보를 준비한 제출에서도 주문서가 그대로 있다", true, null, "T1", null, SHEET, PaymentStep.ORDERS),
+        UNPREPARED_SHEET("본인 정보를 준비하지 않은 제출에서 주문서가 그대로 있다. 끼워진 결제 창이 떠 있을 수 있다", false, null, "T1", null, SHEET, PaymentStep.SHEET),
+        PREPARED_SHEET("본인 정보를 준비한 제출에서도 주문서가 그대로 있다", true, null, "T1", null, SHEET, PaymentStep.SHEET),
+        LED_SHEET("제출한 주문서가 그대로 보이지만 비서가 그 탭에서 주소를 열었다", false, null, "T1", null, SHEET, PaymentStep.ORDERS),
         SUBDOMAIN_SAME_TAB("준비하지 않은 제출에서 주문서 탭이 같은 사이트의 하위 도메인 결제 화면으로 갔다", false, null, "T1", null, SUBDOMAIN, PaymentStep.VERIFY),
         SUBDOMAIN_LATE("준비하지 않은 제출에서 늦게 열린 창이 같은 사이트의 하위 도메인 결제 화면이다", false, null, "PAY", "T1", SUBDOMAIN, PaymentStep.VERIFY),
         SUBDOMAIN_PREPARED("준비한 제출에서 주문서 탭이 하위 도메인 결제 화면으로 갔다", true, null, "T1", null, SUBDOMAIN, PaymentStep.IDENTITY),
@@ -252,17 +253,31 @@ class PaymentStepGuidanceTest {
                 told = at.payments.screen(at.caller, "unknown_screen", "current", "창에 답해 주세요", "확인 창에 막혔다").toString();
             }
             assertThat(guided(told)).as(name + ": " + told).isEqualTo(state.step);
-            if (state.step != PaymentStep.ORDERS) {
+            if (state.step == PaymentStep.SHEET) {
+                assertThat(told).as(name + " 은 주문 내역보다 화면 확인을 먼저 시킨다").contains("먼저 browser_page_screenshot");
+            } else if (state.step != PaymentStep.ORDERS) {
                 assertThat(told).as(name + " 은 지금 탭을 옮기게 하지 않는다").doesNotContain("browser_page_open", "주문 내역을 열어");
             }
             String accepted = switch (state.step) {
                 case IDENTITY -> at.identity("{\"handoff\":true}");
-                case VERIFY -> at.payments.handoff(at.caller, "current", PaymentHandoffs.Stage.VERIFY, null).toString();
+                case VERIFY, SHEET -> at.payments.handoff(at.caller, "current", PaymentHandoffs.Stage.VERIFY, null).toString();
                 default -> "";
             };
             assertThat(accepted).as(name).doesNotContain("refused");
             verify(at.submissions, state.step == PaymentStep.ORDERS ? never() : times(1)).handVerification(any(), eq(state.tab));
         });
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(value = State.class, names = {"RELOADED", "RELOADED_UNPREPARED", "RELOADED_IN_WINDOW", "REOPENED", "LED_SHOP", "LED_SHEET", "LED_OTHER_SHOP", "BACK_ON_SHEET"})
+    @DisplayName("새로 고쳤거나 다시 열린 주문서, 비서가 옮긴 화면, 새 창을 연 제출의 주문서는 인증 넘기기를 바로 불러도 사람에게 넘기지 않는다")
+    void changedSheetIsNotHanded(State state) {
+        Fixture at = new Fixture(state);
+
+        assertThat(at.payments.handoff(at.caller, "current", PaymentHandoffs.Stage.VERIFY, null).toString()).contains("refused");
+
+        verify(at.submissions, never()).handVerification(any(), any());
     }
 
 
@@ -287,7 +302,7 @@ class PaymentStepGuidanceTest {
         if (state.step == PaymentStep.IDENTITY) {
             assertThat(told).contains("handed_off");
         } else {
-            assertThat(told).contains("refused", state.step == PaymentStep.VERIFY ? "VERIFY" : state.page == BLOCKED ? "다른 탭에서 주문 내역" : "browser_page_read");
+            assertThat(told).contains("refused", state.step == PaymentStep.VERIFY || state.step == PaymentStep.SHEET ? "VERIFY" : state.page == BLOCKED ? "다른 탭에서 주문 내역" : "browser_page_read");
             verify(at.submissions, never()).handVerification(any(), anyString());
         }
     }
@@ -450,6 +465,11 @@ class PaymentStepGuidanceTest {
     private static PaymentStep guided(String result) {
         // 읽기 결과의 notice 는 어느 화면에나 붙는 글이다
         String told = result.split("\"notice\"")[0];
+        if (told.contains("제출한 주문서가 그대로 보인다")) {
+            // 화면을 보고 넘길지 주문 내역을 열지 비서가 고르는 안내라 두 길이 함께 나온다
+            assertThat(told).contains("VERIFY", "주문 내역을 열어 결과를 확인한다").doesNotContain("browser_payment_identity");
+            return PaymentStep.SHEET;
+        }
         boolean identity = told.contains("browser_payment_identity");
         boolean verify = told.contains("VERIFY");
         boolean orders = told.contains("주문 내역을 열어 결과를 확인한다") || told.contains("다른 탭에서 주문 내역으로 결과를 확인");

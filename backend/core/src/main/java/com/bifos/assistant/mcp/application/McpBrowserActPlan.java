@@ -29,6 +29,7 @@ import com.bifos.assistant.browser.application.dto.PageActResult;
 import com.bifos.assistant.browser.application.dto.PageActScreen;
 import com.bifos.assistant.browser.application.dto.PageActStatus;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.browser.application.dto.PaymentStep;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
 import java.util.ArrayList;
@@ -75,6 +76,8 @@ public class McpBrowserActPlan {
     public static final String PAYMENT_HANDOFF = "payment_handoff_required";
     /** 보낸 결제가 연 결제 창을 아직 마치지 않았다는 결과의 칸이다. */
     public static final String PAYMENT_WINDOW = "payment_window";
+    /** 결제를 보낸 주문서가 그대로 보인다는 표시다. 비서가 끼워진 결제 창이 떠 있는지 먼저 본다. */
+    public static final String ORDER_SHEET = "order_sheet";
     /** 화면을 다시 읽고 이어서 조작하라고 답하는 거절의 상태다. */
     private static final Set<String> REREAD = Set.of("page_changed", "purchase_page_changed", "unknown_element", TAKEN_OVER,
         BrowserToolAccess.HUMAN_HELD, BrowserToolAccess.NOT_YOUR_TURN, BrowserToolAccess.GIVEN_BACK);
@@ -209,9 +212,10 @@ public class McpBrowserActPlan {
 
 
     /** 결제를 보내고 결과를 기다리는데 제출한 주문서이거나 비서의 조작으로 바뀐 화면이다. 주문서 넘기기는 이 구매에서 거절되므로 주문 내역으로 이끈다. */
-    public static Map<String, Object> ordersToCheck(McpBrowserTabDefinitions resources) {
+    public static Map<String, Object> ordersToCheck(McpBrowserTabDefinitions resources, PaymentStep step) {
         return McpToolService.jsonFailure(Map.of("status", CHECKING_ORDERS, "message", resources.text(BrowserToolText.PURCHASE_CHECKING_MESSAGE)),
-            ToolFailureText.alternative(CHECKING_ORDERS, resources.text(BrowserToolText.PURCHASE_CHECKING_NEXT)));
+            ToolFailureText.alternative(CHECKING_ORDERS,
+                resources.text(step == PaymentStep.SHEET ? BrowserToolText.PURCHASE_SHEET_NEXT : BrowserToolText.PURCHASE_CHECKING_NEXT)));
     }
 
 
@@ -639,7 +643,7 @@ public class McpBrowserActPlan {
                 case "page_waiting" -> BrowserToolText.PAGE_WAITING_NEXT;
                 case COVERED -> BrowserToolText.COVERED_PURCHASE_NEXT;
                 case CHECKING_ORDERS -> outcome.body().containsKey(PAYMENT_WINDOW) ? BrowserToolText.PURCHASE_WINDOW_NEXT
-                    : BrowserToolText.PURCHASE_CHECKING_NEXT;
+                    : outcome.body().containsKey(ORDER_SHEET) ? BrowserToolText.PURCHASE_SHEET_NEXT : BrowserToolText.PURCHASE_CHECKING_NEXT;
                 case PAYMENT_HANDOFF -> BrowserToolText.PURCHASE_VERIFY_MESSAGE;
                 default -> BrowserToolText.PURCHASE_REFUSED_NEXT;
             })))

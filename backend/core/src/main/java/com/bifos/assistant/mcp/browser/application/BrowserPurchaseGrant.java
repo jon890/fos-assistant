@@ -134,9 +134,16 @@ public class BrowserPurchaseGrant {
     }
 
 
-    /** 마지막 선택으로 맡긴 구매에서 보낸 결제 제출 뒤의 결제 인증 화면이나 진행 중일 수 있는 결제 화면을 그 결제 묶음의 인증 넘기기로 넘긴다. 넘겼으면 참이다. */
+    /**
+     * 마지막 선택으로 맡긴 구매에서 보낸 결제 제출 뒤의 결제 인증 화면이나 진행 중일 수 있는 결제 화면을 그 결제 묶음의 인증 넘기기로 넘긴다. 제출한 주문서가 그대로면 비서가
+     * 끼워진 결제 창을 보고 부른 것으로 받는다. 넘겼으면 참이다.
+     */
     public boolean handChoiceVerification(McpCaller caller, ScreenRead screen) {
-        if (!usesChoice(caller) || !paymentAuthentication(caller, screen) && paymentStep(caller, screen) != PaymentStep.VERIFY
+        if (!usesChoice(caller)) {
+            return false;
+        }
+        PaymentStep step = paymentStep(caller, screen);
+        if (!paymentAuthentication(caller, screen) && step != PaymentStep.VERIFY && step != PaymentStep.SHEET
             || !submissions.handVerification(caller.originExecution(), screen.tabId())) {
             return false;
         }
@@ -214,7 +221,7 @@ public class BrowserPurchaseGrant {
      *
      * <p>주문 내역을 열면 지금 탭이 옮겨 가므로, 진행 중인 결제 창에서 안내하면 승인한 결제가 끊긴다. 그래서 제출 뒤 생긴 탭이나 바뀐 문서는 결제가
      * 진행 중일 수 있다고 본다. 다만 제출한 주문서({@link SubmittedPayment#sheetShown})와 비서의 조작으로 바뀐 화면은 결제의 남은 단계가 아니고, 사람이 거기서 결제를 누르면 두 번째
-     * 주문이 들어갈 수 있어 주문 내역으로 이끈다. 둘 다 인증 화면이면 사람에게 넘긴다. 본인 정보 도구가 받지 않는 화면은 값을 넣지 않고 {@code VERIFY} 로 사람에게 넘긴다. 결제나 인증 신호가 없는 주문한
+     * 주문이 들어갈 수 있어 주문 내역으로 이끈다. 제출할 때의 문서가 그대로인 주문서는 끼워진 결제 창이 떠 있을 수 있어, 비서가 화면을 보고 넘길지 주문 내역을 열지 고른다({@code SHEET}). 둘 다 인증 화면이면 사람에게 넘긴다. 본인 정보 도구가 받지 않는 화면은 값을 넣지 않고 {@code VERIFY} 로 사람에게 넘긴다. 결제나 인증 신호가 없는 주문한
      * 사이트의 화면은 주문 완료일 수 있어 결과를 확인한다. 제출한 기록이 없으면(서버가 다시 떴거나 이미 넘김) 주문서와 구분할 수 없어 인증 화면만 넘긴다.
      */
     public PaymentStep paymentStep(McpCaller caller, ScreenRead screen) {
@@ -224,9 +231,15 @@ public class BrowserPurchaseGrant {
         PageRead read = screen.read();
         boolean authentication = paymentAuthentication(caller, screen);
         SubmittedPayment payment = waitingPayment(caller).orElse(null);
-        if (payment == null || read.status() != PageReadStatus.OK || ledSinceSubmit(caller, payment, screen)
+        boolean led = payment != null && ledSinceSubmit(caller, payment, screen);
+        if (payment == null || read.status() != PageReadStatus.OK || led
             || payment.sheetShown(screen.tabId(), screen.documentOpened(), read.site(), screen.documentUrl())) {
-            return authentication ? PaymentStep.VERIFY : PaymentStep.ORDERS;
+            if (authentication) {
+                return PaymentStep.VERIFY;
+            }
+            boolean untouched = payment != null && !led && read.status() == PageReadStatus.OK
+                && payment.sheetUntouched(screen.tabId(), screen.documentOpened(), read.site());
+            return untouched ? PaymentStep.SHEET : PaymentStep.ORDERS;
         }
         boolean leftShop = payment.leftShop(read.site());
         if (submittedTab(caller, screen.tabId()) && (windowToFinish(caller) || leftShop)) {
@@ -825,6 +838,8 @@ public class BrowserPurchaseGrant {
             case IDENTITY -> Map.of("status", McpBrowserActPlan.CHECKING_ORDERS, McpBrowserActPlan.PAYMENT_WINDOW, true, "message",
                 resources.text(BrowserToolText.PURCHASE_WINDOW_MESSAGE) + more);
             case VERIFY -> Map.of("status", McpBrowserActPlan.PAYMENT_HANDOFF, "message", resources.text(BrowserToolText.PURCHASE_VERIFY_MESSAGE) + more);
+            case SHEET -> Map.of("status", McpBrowserActPlan.CHECKING_ORDERS, McpBrowserActPlan.ORDER_SHEET, true, "message",
+                resources.text(BrowserToolText.PURCHASE_CHECKING_MESSAGE) + more);
             default -> Map.of("status", McpBrowserActPlan.CHECKING_ORDERS, "message", resources.text(BrowserToolText.PURCHASE_CHECKING_MESSAGE) + more);
         });
     }
