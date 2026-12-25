@@ -32,7 +32,7 @@ class SubtaskPurchaseQuestionTest {
 
     @ParameterizedTest
     @CsvSource({"2,5,true", "3,5,false", "2,6,false"})
-    @DisplayName("구매 담당은 같은 사용자와 대화에 속한 질문 원문만 전달받는다")
+    @DisplayName("구매 담당은 같은 사용자와 대화에 속한 질문 원문만 전달받고, 후보를 고르기 전에는 주문서를 열지 말라는 지시를 함께 받는다")
     void conveysOnlyRequestersQuestion(long conversationId, long senderId, boolean allowed) {
         DelegatedSubtask row = mock(DelegatedSubtask.class);
         Agent agent = mock(Agent.class);
@@ -46,7 +46,8 @@ class SubtaskPurchaseQuestionTest {
         String input = runner.purchaseQuestion(row, agent);
 
         if (allowed) {
-            assertThat(input).contains(original, "실제 이전 구매 품목과 구성은 비교 후보로 확인한다");
+            assertThat(input).contains(original, "실제 이전 구매 품목과 구성은 비교 후보로 확인한다",
+                "purchase_candidates 로 후보 카드를 띄우고 사람이 고르기 전에는 주문서를 열지 않는다. 상품 화면에서 읽지 못한 배송비와 결제 조건은 비워 두고 후보를 올린다.");
         } else {
             assertThat(input).isEmpty();
         }
