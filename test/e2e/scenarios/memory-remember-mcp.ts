@@ -21,10 +21,11 @@ import { signedCallContext } from "../mcp-context.ts";
 export const MEMORY_REMEMBER_MCP_PROFILE = "memory-remember-mcp";
 
 const AGENT_CODE = "memory-remember-mcp";
-const REMEMBERED = "기억했다";
-/** 요청자를 정하지 못한 MCP 호출이 받는 도구 결과 문구다. */
+/** 새로 저장한 결과의 첫 줄이 시작하는 글이다. 뒤에 번호가 온다. */
+const REMEMBERED = "saved=true status=created memory_id=";
+/** 요청자를 정하지 못한 저장 도구 호출이 받는 결과다. 첫 줄이 저장하지 않았다고 알린다. */
 const INVALID_CALL_CONTEXT =
-  "호출 맥락을 확인할 수 없습니다. 새 대화에서 다시 시도해 주세요.\n사용자에게 바로 알린다.";
+  "saved=false status=not_allowed\n호출 맥락을 확인할 수 없습니다. 새 대화에서 다시 시도해 주세요.\n사용자에게 바로 알린다.";
 
 const DIRECT_TEXT = "다른 사람은 홍길동이야. 기억해 줘";
 // 새 기억은 같은 사용자의 비슷한 주제가 있으면 만들어지지 않는다(memory-capture-rules 의 비슷한 주제 막기).
