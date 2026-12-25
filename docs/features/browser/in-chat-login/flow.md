@@ -236,6 +236,59 @@ flowchart TD
 - 인증번호, 보안 질문의 답, 그림 글자는 제출한 요청 안에서만 쓰고 저장 후보에 넣지 않는다. 그 요청이 시작한 판단의 요약에는 이 값이 화면에 다시 보여도 "[입력한 값]" 으로 가린다.
 - 펼친 웹 카드는 끝나지 않은 모든 단계에서 상태를 다시 읽는다. `JUDGING` 은 1초, 그 밖은 2초마다다.
 
+## 로그인 방법 고르기
+
+위 [로그인 고리](#로그인-고리) 의 첫 카드에서 방법을 고르는 부분이다(스펙 REQ43 부터 REQ46).
+
+```mermaid
+---
+config:
+  look: handDrawn
+---
+flowchart TD
+  need[비서가 로그인 필요를 알린다]:::cp
+  saved{저장한 로그인이 있는가}:::rule
+  reuse[서버: 저장한 값으로 로그인한다]:::cp
+  judge{LLM: 화면의 로그인 방법과 쉬운 차례}:::llm
+  bound{서버 경계: 고른 번호가 그 화면의 글, 단추, 그림이고 결제 화면이 아닌가}:::rule
+  ask[카드: 어떤 방법으로 로그인할까요. 쉬운 방법이 맨 위]:::web
+  pick{사람: 방법}:::human
+  fields[카드: 아이디와 비밀번호 칸]:::web
+  provider[간편 로그인]:::cp
+  press[서버: 방법이 화면에 없으면 고른 탭을 누르고 다시 판단한다]:::cp
+  show[카드: 코드와 남은 시간, 또는 QR]:::web
+  app{사람: 휴대폰 앱에서 승인}:::human
+  done[서버: 방법을 기억하고 하던 일로 돌아간다]:::cp
+
+  need --> saved
+  saved -- 있음 --> reuse
+  saved -- "없거나 다시 확인 필요" --> judge --> bound
+  bound -- "방법 둘 이상" --> ask --> pick
+  bound -- "아이디 하나" --> fields
+  bound -- "코드나 QR 하나, 또는 기억한 방법" --> press
+  pick -- 아이디 --> fields
+  pick -- "간편 로그인 단추" --> provider
+  pick -- "코드나 QR" --> press --> show
+  show -- "새 코드 받기" --> press
+  show -- "다른 방법" --> ask
+  fields -- "다른 방법" --> ask
+  show --> app -- "화면이 넘어감" --> done
+
+  classDef web fill:#dbeafe,stroke:#1d4ed8
+  classDef cp fill:#dcfce7,stroke:#15803d
+  classDef rule fill:#e0e7ff,stroke:#4338ca
+  classDef llm fill:#ffedd5,stroke:#c2410c
+  classDef human fill:#f5f5f4,stroke:#44403c
+```
+
+- 판단은 방법마다 종류(`id`, `code`, `qr`, `provider`), 눌러야 보이면 누를 요소의 번호, 이름이 되는 글의 번호를 쉬운 차례로 준다. 코드 글과 QR 그림도 번호로 준다. 서버는 번호가 그 화면 요약의 글, 단추, 그림인지 보고 틀린 번호의 칸만 버린다.
+- 코드 글은 판단 답이 아니라 카드를 읽을 때마다 지금 화면 요약의 그 번호에서 꺼낸다. 그래서 화면의 코드가 바뀌면 판단을 기다리지 않고 카드가 따라간다. 남은 시간은 새 판단이 나올 때까지 비운다.
+- QR 그림은 보안문자와 같은 화면 캡처로 잘라 응답에만 넣는다. 화면 넓이의 절반 이상이면 자르지 않는다. 화면 요약이 모으는 그림은 `img` 와 `canvas` 라 SVG 로 그린 QR 은 고르지 못하고 "화면 열기" 로 남는다.
+- 코드와 QR 카드의 단계는 `HUMAN` 이고 `approval` 에 `code`, `qr`, `refresh` 가 있다. 끝은 아래 [휴대폰 앱 승인 카드](#휴대폰-앱-승인-카드) 와 같은 길로 알아챈다.
+- 방법 고르기, "다른 방법", "새 코드 받기" 는 간편 로그인 단추와 같은 `method` 입구로 온다. "새 코드 받기" 는 판단이 고른 단추를 누르고, 단추가 없으면 로그인 탭을 다시 연다.
+- `https` 가 아니거나 결제나 인출 쓰임의 단추가 있는 화면은 코드와 QR 을 카드에 보이지 않는다.
+- 비서 도구 `browser_login_needed` 가 방법을 받으면 그 대화의 열린 카드에 같은 고르기를 한다. 결과 글에는 코드와 QR 이 없다.
+
 ## 휴대폰 앱 승인 카드
 
 판정의 원본은 [설계](design.md) 의 "PR6 승인 화면 읽기", "PR6 카드 단추와 누르기", "PR6 다시 요청" 과 "PR8 단계와 카드" 다.
