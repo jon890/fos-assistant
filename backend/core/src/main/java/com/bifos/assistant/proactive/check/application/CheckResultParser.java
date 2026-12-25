@@ -79,7 +79,7 @@ public class CheckResultParser {
     private static final int ACTION_TEXT_MAX = 200;
     private static final int EXPECTED_BENEFIT_MAX = 300;
     private static final int RISK_MAX = 200;
-    /** 계약에 상한이 없는 짧은 칸(시각, 신선도, next 종류)이 끝없이 길어지지 않게 하는 값이다. */
+    /** 계약에 상한이 없는 짧은 칸(시각, next 종류)이 끝없이 길어지지 않게 하는 값이다. */
     private static final int SHORT_FIELD_MAX = 64;
 
 
@@ -232,9 +232,9 @@ public class CheckResultParser {
             text(node.get("sourceUrl"), SOURCE_URL_MAX),
             text(node.get("checkedAt"), SHORT_FIELD_MAX),
             text(node.get("publishedAt"), SHORT_FIELD_MAX),
-            text(node.get("freshness"), SHORT_FIELD_MAX),
             text(node.get("whyItMatters"), WHY_IT_MATTERS_MAX),
             texts(node.get("facts"), ITEMS_MAX, ITEM_MAX),
+            exceeds(node.get("facts"), ITEMS_MAX, ITEM_MAX),
             texts(node.get("inferences"), ITEMS_MAX, ITEM_MAX),
             texts(node.get("unknowns"), ITEMS_MAX, ITEM_MAX),
             next(node.get("next")),
@@ -353,6 +353,13 @@ public class CheckResultParser {
             }
         }
         return List.copyOf(items);
+    }
+
+
+    /** {@link #texts} 가 같은 상한에서 글을 자르거나 원소를 버리는지 본다. */
+    private static boolean exceeds(JsonNode array, int maxItems, int maxLength) {
+        List<String> all = texts(array, Integer.MAX_VALUE, Integer.MAX_VALUE);
+        return all.size() > maxItems || all.stream().anyMatch(item -> item.length() > maxLength);
     }
 
 

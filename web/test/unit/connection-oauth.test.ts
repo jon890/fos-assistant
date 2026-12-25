@@ -179,50 +179,38 @@ test("시작 기억은 같은 플러그인의 15분 안 값만 되살리고 틀�
   }
 });
 
-test("연결 응답의 저절로 붙이기 결과는 정한 모양만 옮기고, 틀리면 비운다", () => {
+test("연결 응답의 붙이기 결과는 정한 모양만 옮기고, 틀리면 비운다", () => {
   assert.deepEqual(
     safeConnectionExtras({
-      autoSpecialist: {
+      attachment: {
         status: "ATTACHED",
-        agentCode: "a-made",
-        agentName: "Gmail 담당",
         reason: null,
         extra: "x",
       },
-    }).autoSpecialist,
+    }).attachment,
     {
       status: "ATTACHED",
-      agentCode: "a-made",
-      agentName: "Gmail 담당",
       reason: null,
     },
   );
   assert.deepEqual(
     safeConnectionExtras({
-      autoSpecialist: { status: "FAILED", reason: "AGENT_LIMIT_REACHED" },
-    }).autoSpecialist,
+      attachment: { status: "FAILED", reason: "AGENT_LIMIT_REACHED" },
+    }).attachment,
     {
       status: "FAILED",
-      agentCode: null,
-      agentName: null,
       reason: "AGENT_LIMIT_REACHED",
     },
   );
   assert.equal(
-    safeConnectionExtras({
-      autoSpecialist: { status: "ATTACHED", agentCode: "../x" },
-    }).autoSpecialist,
+    safeConnectionExtras({ attachment: { status: "SKIPPED" } }).attachment,
     null,
   );
-  assert.equal(
-    safeConnectionExtras({ autoSpecialist: { status: "DONE" } }).autoSpecialist,
-    null,
-  );
-  assert.equal(safeConnectionExtras({}).autoSpecialist, null);
+  assert.equal(safeConnectionExtras({}).attachment, null);
   assert.equal(
     safeConnectionExtras({
-      autoSpecialist: { status: "FAILED", reason: "<script>" },
-    }).autoSpecialist?.reason,
+      attachment: { status: "FAILED", reason: "<script>" },
+    }).attachment?.reason,
     null,
   );
 });
@@ -247,4 +235,12 @@ test("연결 부가 칸 파서는 상한에 걸린 정기 작업 줄을 옮기�
     ],
   );
   assert.deepEqual(safeConnectionExtras({}).scheduledTasks, []);
+});
+
+test("값의 사본이 남는지 알 수 없는 연결 응답은 남는 것으로 읽는다", () => {
+  assert.equal(safeConnectionExtras({}).secretCopied, true);
+  assert.equal(
+    safeConnectionExtras({ secretCopied: false }).secretCopied,
+    false,
+  );
 });

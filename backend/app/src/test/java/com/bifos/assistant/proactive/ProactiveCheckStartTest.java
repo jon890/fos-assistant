@@ -37,7 +37,6 @@ import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckService;
 import com.bifos.assistant.proactive.check.application.dto.EventBatch;
-import com.bifos.assistant.proactive.check.domain.CheckReport;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
 import com.bifos.assistant.proactive.check.domain.type.CheckSkippedReason;
@@ -312,11 +311,11 @@ class ProactiveCheckStartTest {
             owner.id(), agent.id(), conversation.id(), CheckTrigger.MANUAL, false, Instant.now()));
         report.succeed(
             CheckOutcome.FINDINGS,
-            new CheckReport(List.of("바뀜"), List.of(), List.of(), List.of(), List.of()),
             0,
             0,
             Instant.now());
         checks.save(report);
+        transactions.executeWithoutResult(status -> checks.recordReport(report.id(), "{}", null));
         int receivedBefore = stub().received().size();
 
         service.start(owner, agent.code(), CheckTrigger.SCHEDULED);
@@ -340,11 +339,11 @@ class ProactiveCheckStartTest {
             owner.id(), agent.id(), conversation.id(), CheckTrigger.MANUAL, false, clock.instant().minusSeconds(120)));
         report.succeed(
             CheckOutcome.FINDINGS,
-            new CheckReport(List.of("바뀜"), List.of(), List.of(), List.of(), List.of()),
             0,
             0,
             clock.instant().minusSeconds(60));
         checks.save(report);
+        transactions.executeWithoutResult(status -> checks.recordReport(report.id(), "{}", null));
 
         chat.history(owner, rooms.findOrCreate(owner).id(), MessageCursor.ALL).messages();
 

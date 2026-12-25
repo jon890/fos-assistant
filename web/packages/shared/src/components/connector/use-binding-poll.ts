@@ -4,6 +4,7 @@ import {
   BINDING_POLL_MS,
   isAwaitingApply,
 } from "../../lib/binding-poll.ts";
+import { isAwaitingAttach } from "../../lib/connector-onboarding.ts";
 import { readConnection } from "../../lib/connection.ts";
 import type { Loaded } from "../../lib/connection-load.ts";
 
@@ -41,7 +42,7 @@ export function useBindingPoll(waiting: boolean, refresh: () => Promise<void>) {
 }
 
 /**
- * 연결 하나의 화면이 읽은 상태에 기다리는 바인딩이 있으면 그 연결을 다시 읽어 바꾼다.
+ * 연결 하나의 화면이 읽은 상태에 기다리는 바인딩이 있거나 서버가 비서에 붙이기를 기다리면 그 연결을 다시 읽어 바꾼다.
  *
  * <p>서버는 붙인 바인딩을 `PENDING` 으로 두었다가 반영이 끝나면 스스로 `READY` 로 바꾼다. 확인이나 해제가 도는 중(`busy`)에는
  * 그 결과와 엇갈리지 않게 읽지 않고, 읽는 사이 화면 상태가 바뀌었으면 응답을 버린다.
@@ -54,7 +55,13 @@ export function useConnectionPoll(
   setLoaded: Dispatch<SetStateAction<Loaded>>,
 ) {
   const waiting =
-    loaded.kind === "ready" && loaded.connection.bindings.some(isAwaitingApply);
+    loaded.kind === "ready" &&
+    (loaded.connection.bindings.some(isAwaitingApply) ||
+      isAwaitingAttach({
+        ...loaded.connection,
+        available: loaded.connector?.available === true,
+        needsShell: loaded.connector?.needsShell === true,
+      }));
   useBindingPoll(waiting, async () => {
     if (!validId || busy) return;
     const started = loaded;

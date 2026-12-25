@@ -12,6 +12,9 @@ export const HANDOFF_ENTRY_PARAM = "handoff";
 export const HANDOFF_ENTRY_OPEN = "open";
 /** 승인 알림에서 들어와 대화 흐름의 맨 위 카드로 가라는 주소 검색어다. 값은 `HANDOFF_ENTRY_OPEN` 과 같은 `open` 이다. */
 export const TODO_ENTRY_PARAM = "todo";
+/** 결과 메시지 알림에서 들어와 그 메시지로 가라는 주소 검색어다. 값은 그 결과를 낸 루트 실행 번호다. */
+export const RESULT_ENTRY_PARAM = "result";
+const EXECUTION_NUMBER = /^\d{1,15}$/;
 
 /**
  * 알림을 누르면 갈 주소다. 갈 곳이 없으면 null 이다.
@@ -35,6 +38,10 @@ export function notificationHref(
     return view.targetId && /^\d+$/.test(view.targetId)
       ? `/executions/${view.targetId}`
       : null;
+  if (view.targetType === "RESULT_MESSAGE")
+    return view.targetId && EXECUTION_NUMBER.test(view.targetId)
+      ? `/?${RESULT_ENTRY_PARAM}=${view.targetId}`
+      : "/";
   if (view.targetType === "CONVERSATION") {
     // 화면 넘기기 알림은 그 넘기기 카드로, 승인 알림은 대화 흐름의 맨 위 카드로 간다. `/` 가 기본 대화 주소로 옮기고 대화 화면이 읽고 지운다.
     if (view.kind === "HANDOFF_REQUESTED") {
@@ -56,7 +63,7 @@ export function notificationHref(
 export const RETRY_ENTRY_PARAM = "retry";
 
 /**
- * `/` 가 기본 대화 주소로 넘길 때 옮길 검색어다. 탭을 여는 두 값과 보드의 「다시 시도」 값만 옮기고 나머지는 버린다. 옮길 것이 없으면 빈 글이다.
+ * `/` 가 기본 대화 주소로 넘길 때 옮길 검색어다. 탭을 여는 두 값, 보드의 「다시 시도」 값, 결과 메시지의 실행 번호만 옮기고 나머지는 버린다. 옮길 것이 없으면 빈 글이다.
  */
 export function roomEntryQuery(
   params: Record<string, string | string[] | undefined>,
@@ -74,6 +81,9 @@ export function roomEntryQuery(
   const retry = params[RETRY_ENTRY_PARAM];
   if (typeof retry === "string" && isPublicId(retry))
     kept.set(RETRY_ENTRY_PARAM, retry);
+  const result = params[RESULT_ENTRY_PARAM];
+  if (typeof result === "string" && EXECUTION_NUMBER.test(result))
+    kept.set(RESULT_ENTRY_PARAM, result);
   const query = kept.toString();
   return query ? `?${query}` : "";
 }

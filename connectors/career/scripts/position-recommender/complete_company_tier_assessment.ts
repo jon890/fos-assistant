@@ -1,7 +1,5 @@
-#!/usr/bin/env bun
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import { runCli, type CliSpec } from "../lib/cli.ts";
 import { canonicalRequestHash } from "../lib/career-store/request-hash.ts";
 import {
   companyTierQueueFileSchema,
@@ -24,6 +22,8 @@ export async function completeCompanyTierAssessment(
   queuePath: string,
   inputPath: string,
   analysisQueueOutputPath: string,
+  /** 모델이 고른 후보 id 의 순서다. */
+  candidateOrder: string[],
   createClient: ClientFactory = createPositionStore,
 ) {
   const queue = companyTierQueueFileSchema.parse(
@@ -80,6 +80,7 @@ export async function completeCompanyTierAssessment(
     const analysisQueue = await client.createPositionAnalysisRun(
       queue.collectionRunId,
       `analysis-run:${queue.collectionRunId}`,
+      candidateOrder,
     );
     analysisRunId = analysisQueue.analysisRunId;
     const resolvedOutput = resolve(analysisQueueOutputPath);
@@ -104,40 +105,4 @@ export async function completeCompanyTierAssessment(
     analysisRunId,
     analysisQueueOutput,
   };
-}
-
-const spec: CliSpec = {
-  name: "complete_company_tier_assessment.ts",
-  summary:
-    "회사 tier 평가 결과를 Backend에 반영하고 이어서 공고 분석 큐를 만든다.",
-  options: {
-    "--queue": { value: true, description: "준비 단계 회사 tier 큐 JSON" },
-    "--input": { value: true, description: "모델 회사 tier 평가 갱신 JSON" },
-    "--analysis-queue-output": {
-      value: true,
-      description: "run이 completed 또는 partial일 때 남길 분석 큐 JSON 출력",
-    },
-  },
-};
-
-if (import.meta.main) {
-  await runCli(spec, async ({ options }) => {
-    const queuePath = options["--queue"];
-    const inputPath = options["--input"];
-    const analysisQueueOutputPath = options["--analysis-queue-output"];
-    if (
-      typeof queuePath !== "string" ||
-      typeof inputPath !== "string" ||
-      typeof analysisQueueOutputPath !== "string"
-    ) {
-      throw new Error(
-        "--queue, --input과 --analysis-queue-output이 필요합니다.",
-      );
-    }
-    return completeCompanyTierAssessment(
-      queuePath,
-      inputPath,
-      analysisQueueOutputPath,
-    );
-  });
 }

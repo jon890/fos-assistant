@@ -118,6 +118,24 @@ class TaskPlaintextBackfillTest {
 
 
     @Test
+    @DisplayName("평문 시작 글도 제목과 함께 암호화되고 UNSEAL 이면 평문으로 돌아간다")
+    void sealsAndUnsealsStartText() {
+        Long id = plainTask(TITLE, INSTRUCTION);
+        jdbc.update("UPDATE task SET start_text = ?, start_text_key_id = NULL WHERE id = ?", "평문-표식-6626 정리해 줘", id);
+
+        backfill.run(BackfillDirection.SEAL, ALL);
+
+        assertThat(jdbc.queryForObject("SELECT start_text FROM task WHERE id = ?", String.class, id)).startsWith("v1.");
+        assertThat(tasks.findById(id).orElseThrow().startText()).isEqualTo("평문-표식-6626 정리해 줘");
+
+        backfill.run(BackfillDirection.UNSEAL, ALL);
+
+        assertThat(jdbc.queryForMap("SELECT start_text, start_text_key_id FROM task WHERE id = ?", id))
+            .containsEntry("START_TEXT", "평문-표식-6626 정리해 줘").containsEntry("START_TEXT_KEY_ID", null);
+    }
+
+
+    @Test
     @DisplayName("한 번에 고치는 줄 수는 배치 크기까지다")
     void sealsOnlyBatchSizeRowsPerRun() {
         Long first = plainTask(TITLE, INSTRUCTION);

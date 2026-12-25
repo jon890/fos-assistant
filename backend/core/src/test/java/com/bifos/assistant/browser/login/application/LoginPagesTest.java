@@ -36,6 +36,8 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -279,6 +281,35 @@ class LoginPagesTest {
 
         assertThat(judge.runs).hasSize(2);
         assertThat(judge.runs.getLast().input()).contains("\"loginRequested\":true");
+    }
+
+
+    @Test
+    @DisplayName("비서가 로그인을 요청한 화면이 사이트의 오류 페이지면 PAGE_ERROR 이고 카드에 쓸 표시를 읽지 않으며, 요청이 아닌 화면 판단은 그 칸을 보지 않는다")
+    void errorPageOfLoginRequest() {
+        when(elements.digest(browser(USER), "T1", List.of())).thenReturn(Optional.of(screen("https://www.example.com/my/orders", "페이지를 찾을 수 없습니다")));
+        judge.answer.set("{\"login\": true, \"stage\": \"human\", \"pageError\": true}");
+
+        assertThat(pages.screenForLoginRequest(browser(USER), ORIGIN, ROOT, "T1", true).verdict()).isEqualTo(ScreenVerdict.PAGE_ERROR);
+        verifyNoInteractions(driver);
+        assertThat(judge.runs.getLast().instructions()).contains("`pageError`");
+        assertThat(pages.screen(browser(USER), ORIGIN, ROOT, "T1", true).verdict()).isEqualTo(ScreenVerdict.LOGIN);
+        assertThat(judge.runs.getLast().instructions()).doesNotContain("`pageError`");
+    }
+
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "{\"login\": false, \"done\": true, \"pageError\": true} | NOT_LOGIN",
+        "{\"login\": true, \"stage\": \"done\", \"done\": true, \"pageError\": true} | LOGIN",
+        "{\"login\": true, \"stage\": \"human\"} | LOGIN",
+        "{\"login\": true, \"stage\": \"human\", \"pageError\": \"true\"} | LOGIN"})
+    @DisplayName("로그인했다는 답이면 오류 페이지로 읽지 않고, 오류 페이지 칸이 없거나 참거짓이 아니면 전처럼 로그인 화면이다")
+    void loggedInWinsOverErrorPage(String answer, ScreenVerdict verdict) {
+        when(elements.digest(browser(USER), "T1", List.of())).thenReturn(Optional.of(screen("https://www.example.com/my/orders", "페이지를 찾을 수 없습니다")));
+        judge.answer.set(answer);
+
+        assertThat(pages.screenForLoginRequest(browser(USER), ORIGIN, ROOT, "T1", true).verdict()).isEqualTo(verdict);
     }
 
 

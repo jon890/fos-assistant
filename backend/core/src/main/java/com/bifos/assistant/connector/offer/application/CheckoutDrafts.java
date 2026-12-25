@@ -248,7 +248,7 @@ public class CheckoutDrafts {
                 }
                 return new Preparation(binding.agent().hermesProfile(), binding.mcpServer(), draft, true);
             }
-            if (handoff == null || handoff.outcome() != HandoffOutcome.DONE) {
+            if (handoff == null || !HandoffOutcome.continues(handoff.outcome())) {
                 return new Preparation(binding.agent().hermesProfile(), binding.mcpServer(), draft, false);
             }
             draft = draft.handoff(null);

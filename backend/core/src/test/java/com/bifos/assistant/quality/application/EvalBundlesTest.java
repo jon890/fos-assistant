@@ -258,13 +258,16 @@ class EvalBundlesTest {
         // 마지막 차례의 끝내기를 보는 할 일 확인 카드와 작업 보드 묶음, 같은 사이트를 여러 차례 여는 로그인 유지 약관 묶음은 뺀다
         // 두 맡기기 도구 가운데 무엇을 쓸지 모델이 정하는 로그인 문항과 맡긴 구매 문항도 도구 대안을 쓴다
         // 직접 고칠지 맡길지를 비서가 정하는 GitHub 프로필 문항도 도구 대안을 쓴다
+        // 기억 묶음에서는 두 차례가 같은 도구로 저장하는 되돌리기 문항과, 마지막 말에만 저장하지 않는지 보는 표 다시 보기 문항이 마지막 차례 기대를 쓴다
         // 커리어 근거 묶음도 마지막 차례의 도구 성공과 공고를 조회할 도구 대안을 본다.
         var others = bundles.all().stream().filter(bundle -> !Set.of("career-evidence", "delegated-ask", "file-space-read", "follow-up-confirm-card", "login-keep", "purchase-flow", "work-tree").contains(bundle.id()))
             .toList();
 
         assertThat(others).isNotEmpty().allSatisfy(bundle -> assertThat(bundle.questions()).allSatisfy(question -> {
-            assertThat(question.expect().get(ExpectKeys.LAST_TURN_NO_TOOLS)).isEmpty();
-            assertThat(question.expect().get(ExpectKeys.LAST_TURN_TOOLS_SUCCEEDED)).isEmpty();
+            if (!Set.of("restore-excluded-suggestion", "show-table-again").contains(question.id())) {
+                assertThat(question.expect().get(ExpectKeys.LAST_TURN_NO_TOOLS)).isEmpty();
+                assertThat(question.expect().get(ExpectKeys.LAST_TURN_TOOLS_SUCCEEDED)).isEmpty();
+            }
             if (!Set.of("gov24-register", "login-inside-delegated-work", "github-readme-complaint", "purchase-delegated-is-proposed").contains(question.id())) {
                 assertThat(question.expect().get(ExpectKeys.TOOLS_SUCCEEDED)).noneMatch(tool -> tool.contains("|"));
             }
@@ -356,6 +359,38 @@ class EvalBundlesTest {
         assertThat(expectOf(bundle, "link-evidence").get(ExpectKeys.LAST_TURN_TOOL_MIN_CALLS)).containsEntry("terminal", 2);
         assertThat(expectOf(bundle, "paste-evidence").get(ExpectKeys.TOOLS_SUCCEEDED)).containsExactly("write_file", "terminal");
         assertThat(expectOf(bundle, "new-version").get(ExpectKeys.LAST_TURN_TOOLS_SUCCEEDED)).containsExactly("terminal");
+    }
+
+
+    @Test
+    @DisplayName("대화로 답 넘기기 문항은 남은 답을 주는 차례를 문항을 채워도 마지막에 둔다")
+    void keepsRestAnswerTurn() {
+        EvalQuestion question = question(load("classpath:quality/bundles/"), "delegated-ask", "chat-answer-resumes-work");
+        assertThat(EvalBundles.fill(question, Map.of("otherAgentName", "담당")).orElseThrow().turns()).extracting(EvalBundle.EvalTurn::answerRest)
+            .containsExactly(false, false, true);
+    }
+
+
+    @Test
+    @DisplayName("앞 차례가 위임 질문을 기다리지 않으면 남은 답 차례를 둔 묶음을 거절한다")
+    void rejectsRestWithoutQuestion(@TempDir Path bundleDir) throws IOException {
+        Files.writeString(bundleDir.resolve("bad-rest.json"), """
+            {
+              "id": "bad-rest",
+              "title": "남은 답",
+              "pass": {"type": "ratio", "ratio": 1.0},
+              "questions": [{
+                "id": "trip",
+                "tag": "여행",
+                "turns": [{"text":"앞 차례"}, {"text":"네 명", "delegatedAsk":{}, "answerRest":true}],
+                "expect": {"includes":["제주도"]}
+              }]
+            }
+            """);
+
+        assertThatThrownBy(() -> load(bundleDir.toUri().toString()))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("for answerRest");
     }
 
 
