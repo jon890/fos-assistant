@@ -639,10 +639,10 @@ public class LastChoiceOffers implements PurchaseCandidates {
     }
 
 
-    /** 그 카드가 같은 일에서 사용자가 닫은 결제를 알렸는가. 사용자 줄을 잠근 쪽에서 부른다. */
+    /** 그 카드가 {@code closedAt} 까지 같은 일에서 사용자가 닫은 결제를 알렸는가. 사용자 줄을 잠근 쪽에서 부른다. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public boolean toldClosedPayment(Long userId, UUID id) {
-        return offers.findByPublicIdAndUserIdForUpdate(id, userId).filter(row -> cards.listing(row).closedNote() != null).isPresent();
+    public boolean toldClosedPayment(Long userId, UUID id, Instant closedAt) {
+        return offers.findByPublicIdAndUserIdForUpdate(id, userId).filter(row -> cards.listing(row).closedNote() != null && !row.createdAt().isBefore(closedAt)).isPresent();
     }
 
 

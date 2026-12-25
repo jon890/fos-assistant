@@ -14,6 +14,7 @@ import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
+import com.bifos.assistant.connector.offer.application.LastChoiceOffers;
 import com.bifos.assistant.connector.payment.domain.PaymentFlow;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderReport;
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
@@ -63,11 +64,11 @@ public class PaymentHandoffService implements PaymentHandoffs {
     static final String SHEET_UNSETTLED = "그 결제가 아직 정리되지 않았다. 사람의 응답과 결과 확인을 기다린다.";
     static final String SHEET_REOPENING = "넘긴 주문서가 만료되고 주문 내역에 그 주문이 없어 다시 여는 중이다. 새 후보 카드를 띄우지 않고 앞에 넘긴 것과 같은 주문으로 이어 간다. "
         + "자리가 풀렸으면 같은 회차와 같은 자리를 다시 잡아 주문서까지 가고, browser_handoff 에 type 을 payment, tab 을 current, stage 를 ORDER_SHEET 로 주어 넘긴다. "
-        + "같은 자리를 잡을 수 없으면 다른 자리로 바꾸지 않고 그 사실을 알리고 끝낸다. 결제 단추는 누르지 않는다.";
+        + "넘기면서 주문이 없어 다시 열었다는 것과 화면에서 직접 결제해 달라는 것을 사용자에게 한 문장으로 말한다. 같은 자리를 잡을 수 없으면 다른 자리로 바꾸지 않고 그 사실을 알리고 끝낸다. 결제 단추는 누르지 않는다.";
     static final String CARD_SUBMITTED = "이 구매 일에서 후보 카드로 고른 결제를 이미 보냈다. 다른 주문이라고 밝혀도 주문서를 넘기지 않는다. 맡은 지시대로 결과를 확인하거나 확인한 만큼 알린다.";
     /** 자리에는 닫은 결제들을 넣는다. 넘기기와 달리 구분하는 칸이 도구의 첫 단계에 있다. */
     private static final String CLOSED_CHOICE = "이 구매 일에서 사용자가 닫은 결제가 있다: %s. 닫은 결제와 같은 주문이면 새 후보 카드를 띄우지 않고 닫은 사실을 알리고 끝낸다. "
-        + "사용자가 함께 부탁한 다른 상품이면 differentOrder 를 true 로 주어 다시 부른다.";
+        + "사용자가 함께 부탁한 다른 상품이거나, 사용자가 그 결제를 그만둔 뒤 새 카드로 다시 사 달라고 분명히 말했으면 differentOrder 를 true 로 주어 다시 부른다. 카드가 닫은 결제를 사용자에게 알린다.";
     static final String SHEET_ENDED = " 주문서를 다시 넘기지 않고, 맡은 지시대로 결과를 확인하거나 확인한 만큼 알린다.";
     private static final String TOOL = ControlPlaneActions.BROWSER_PAGE_ACT;
 
@@ -79,6 +80,7 @@ public class PaymentHandoffService implements PaymentHandoffs {
     private final ConnectorHandoffs handoffs;
     private final PaymentFlows flows;
     private final OrderChecks checks;
+    private final LastChoiceOffers offers;
     private final PlatformTransactionManager transactionManager;
     private final Clock clock;
 
@@ -96,6 +98,9 @@ public class PaymentHandoffService implements PaymentHandoffs {
             Optional<String> refusal = stage == Stage.ORDER_SHEET ? sheetRefusal(origin, order) : Optional.empty();
             if (refusal.isPresent()) {
                 return new Opened(false, refusal.get());
+            }
+            if (stage == Stage.ORDER_SHEET) {
+                withdrawApproval(origin);
             }
             Instant now = clock.instant();
             var decision = new ToolPolicyDecision(ActionDecision.ALLOWED, null, ToolRisk.WRITE, ToolApproval.NONE);
@@ -143,6 +148,9 @@ public class PaymentHandoffService implements PaymentHandoffs {
                 handoffs.close(row, true, refusal.get().equals(STOPPED_PURCHASE) ? HandoffOutcome.STOPPED : HandoffOutcome.MOVED_ON);
                 return new HumanStep(refusal.orElse(null), null);
             }
+            if (origin != null) {
+                withdrawApproval(origin);
+            }
             Optional<String> differences = flows.orderSheetHanded(row, sheetOf(order), clock.instant());
             if (origin != null) {
                 noteClosed(actions.findById(row.id()).orElseThrow(), origin);
@@ -159,6 +167,14 @@ public class PaymentHandoffService implements PaymentHandoffs {
             return executions.findById(originExecutionId).filter(found -> found.conversationId() != null && Objects.equals(found.userId(), userId))
                 .flatMap(origin -> sheetRefusal(origin, order));
         });
+    }
+
+
+    /** 다시 여는 주문서는 사용자가 직접 결제한다. 남은 승인으로 비서가 나중에 또 결제하지 못하게 넘기는 잠금 안에서 거둔다. */
+    private void withdrawApproval(AgentExecution origin) {
+        if (flows.reopeningSheet(origin)) {
+            offers.approved(origin).ifPresent(offers::withdraw);
+        }
     }
 
 
@@ -235,7 +251,8 @@ public class PaymentHandoffService implements PaymentHandoffs {
 
 
     private static boolean done(PaymentFlow flow) {
-        return flow.phase() == PaymentPhase.TODO_DONE;
+        // 닫지 않고 결과를 확인하지 못한 결제도 사용자가 마쳤다고 한 것이다
+        return flow.phase() != PaymentPhase.STOPPED;
     }
 
 

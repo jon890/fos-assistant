@@ -99,6 +99,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -156,6 +158,8 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     PaymentHandoffGuard heldPayments;
     @Autowired
     ControlPlaneApprovals screenApprovals;
+    @Autowired
+    PlatformTransactionManager transactionManager;
     @Autowired
     ExecutionEventRepository events;
     private Long subtaskId;
@@ -764,9 +768,27 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     @Test
-    @DisplayName("주문서를 돌려받은 뒤 사람이 새로 승인한 구매는 옛 넘기기에 막히지 않고 한 번 결제한다")
-    void paysOnceWithApprovalAfterSheetReturned() {
+    @DisplayName("주문서를 돌려받은 뒤 정리가 끝나지 않았으면 새로 승인해도 결제하지 않고, 사용자가 그만둔 결제를 알린 새 카드를 승인하면 한 번 결제한다")
+    void paysOnlyWithCardThatToldClosedPayment() {
         wrapped();
+        clock.advance(Duration.ofMinutes(1));
+        approvedOnTab();
+        assertThat(pay()).as("정리 중").isFalse();
+        assertThat(clicks).hasValue(0);
+
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            var first = actions.findPaymentRoots(user.id(), conversationId()).getFirst();
+            codec.seal(first, codec.open(first).orElseThrow().stopped(clock.instant()), null);
+        });
+        assertThat(pay()).as("그만둔 결제를 알리지 않은 카드").isFalse();
+        assertThat(clicks).hasValue(0);
+        clock.advance(Duration.ofMinutes(1));
+
+        jdbc.update("delete from product_offer where user_id = ?", user.id());
+        assertThat(candidates.receive(caller, cupListing())).as("같은 주문인지 밝히지 않음").contains("사용자가 닫은 결제").doesNotContain("사람이 고를 카드");
+        assertThat(candidates.receive(caller, ((ObjectNode)cupListing()).put("differentOrder", true))).contains("사람이 고를 카드");
+        id = offers.list(user, conversationId()).getLast().offerId();
+        assertThat(onlyCard().lastChoice().closedNote()).contains("그만두셨어요");
         clock.advance(Duration.ofMinutes(1));
         approvedOnTab();
 
@@ -1143,14 +1165,15 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     @Test
-    @DisplayName("사람이 주문서에서 결제한 뒤 새로 승인한 구매는 제출 표시 없는 준비 조작을 막지 않는다")
-    void newApprovalKeepsPreparing() {
+    @DisplayName("돌려받은 주문서가 정리되기 전에 승인한 구매는 제출 표시 없이 purchase=true 로 눌러도 결제를 보내지 않는다")
+    void doesNotPressWithNewApprovalBeforeSheetSettled() {
         wrapped();
         clock.advance(Duration.ofMinutes(1));
         approvedOnTab();
 
-        assertThat(pressWithoutSubmission()).isTrue();
-        assertThat(clicks).hasValue(1);
+        assertThat(pressWithoutSubmission()).isFalse();
+        assertThat(refusal).contains("결제 결과를 아직 확인하지 못했다", "결제 단추는 누르지 않았다");
+        assertThat(clicks).hasValue(0);
     }
 
 
@@ -1159,7 +1182,8 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     void preparingAgainIsNotApproval() {
         approvedOnTab();
         assertThat(click(order("컵", 0, 18900, false), false, () -> {
-            wrapped();
+            // 결제를 보내는 동안 구매 하위 작업의 주문서 넘기기는 거절되므로, 같은 탭을 대화의 비서가 넘긴다
+            wrapped(conversationRun());
             clock.advance(Duration.ofMinutes(1));
         }, PageActStatus.SCREEN_CHANGED)).isFalse();
         clock.advance(Duration.ofMinutes(1));
@@ -1175,7 +1199,9 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         approvedOnTab();
         assertThat(click(order("컵", 0, 18900, true), true)).isTrue();
         var sent = handoff();
-        handStep("sheet");
+        // 결제를 보낸 하위 작업은 주문서를 넘기지 못하므로, 구매가 맡은 탭을 대화의 비서가 넘긴다
+        handStep(conversationRun(), "tab");
+        assertThat(handoff().id()).isNotEqualTo(sent.id());
         doReturn(PaymentJudgement.of(PaymentJudgement.Screen.UNREADABLE)).when(screens).judge(any(), any(), any(), any(), any());
         flows.finished(handoff(), true);
         clock.advance(Duration.ofMinutes(1));
@@ -1208,7 +1234,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     @Test
-    @DisplayName("돌려받은 화면을 판단하는 사이에 새로 승인한 구매는 뒤늦게 시작된 정리에 막히지 않는다")
+    @DisplayName("돌려받은 화면을 판단하는 사이에 새로 승인한 구매는 팝업 정리로 다루지 않되, 그 주문서가 정리되기 전에는 결제하지 않는다")
     void approvalWhileJudgingIsNew() {
         doNothing().when(continuations).wrapUp(any());
         doReturn(Optional.empty()).when(screens).declineTarget(any(), any(), any());
@@ -1231,8 +1257,8 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         when(nextMessage.conversationId()).thenReturn(conversationId());
         when(nextMessage.questionMessageId()).thenReturn(-1L);
         assertThat(popup(nextMessage, "tab")).as("새로 승인하지 않은 다음 말의 조작").isEqualTo(Decision.REFUSE);
-        assertThat(pay()).isTrue();
-        assertThat(clicks).hasValue(1);
+        assertThat(pay()).isFalse();
+        assertThat(clicks).hasValue(0);
     }
 
 
@@ -1266,8 +1292,8 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     @Test
-    @DisplayName("금액 확인을 기다리는 사이 주문서를 돌려받았으면 오른 금액을 수락해도 내역에 주문이 없음을 확인한 뒤에만 결제한다")
-    void acceptingPriceDoesNotSkipOrderCheck() {
+    @DisplayName("금액 확인을 기다리는 사이 주문서를 돌려받았으면 오른 금액을 수락해도 그 주문서가 정리되기 전에는 결제하지 않는다")
+    void acceptingPriceDoesNotPayUnsettledSheet() {
         approvedOnTab();
         assertThat(click(order("컵", 0, 19400, false), false)).as("오른 금액 확인").isFalse();
         wrapped();
@@ -1275,12 +1301,9 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         offers.confirmPrice(user, id, onlyCard().lastChoice().revision(), true);
         clock.advance(Duration.ofMinutes(1));
 
-        assertThat(click(order("컵", 0, 19400, false), false)).as("내역을 확인하기 전").isFalse();
+        assertThat(click(order("컵", 0, 19400, false), false)).as("제출").isFalse();
+        assertThat(pressWithoutSubmission()).as("제출 표시 없는 조작").isFalse();
         assertThat(clicks).hasValue(0);
-        assertThat(checked(true, List.of())).contains("이 주문이 없다");
-
-        assertThat(click(order("컵", 0, 19400, false), false)).isTrue();
-        assertThat(clicks).hasValue(1);
     }
 
 
@@ -1314,10 +1337,15 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
     /** 화면을 넘기고 사람이 마쳤다고 해 정리 중인 묶음을 같은 하위 작업에 만든다. */
     private void wrapped() {
+        wrapped(caller);
+    }
+
+
+    private void wrapped(AgentExecution origin) {
         doNothing().when(continuations).wrapUp(any());
         doReturn(PaymentJudgement.of(PaymentJudgement.Screen.ACTIVE)).when(screens).judge(any(), any(), any(), any(), any());
         doReturn(Optional.empty()).when(screens).declineTarget(any(), any(), any());
-        handStep("tab");
+        handStep(origin, "tab");
         flows.finished(handoff(), true);
         assertThat(flow().phase()).isEqualTo(PaymentPhase.WRAPPING);
     }

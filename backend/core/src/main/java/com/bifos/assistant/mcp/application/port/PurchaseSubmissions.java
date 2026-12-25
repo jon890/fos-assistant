@@ -45,7 +45,7 @@ public interface PurchaseSubmissions {
 
 
     /** 승인한 구매의 화면을 제출 표시 없이 조작해도 되는지 본다. 누르는 단추가 결제 단추인지 서버는 모르므로 {@link #claim} 과 같은 기록을 본다. */
-    void requireReady(AgentExecution caller) throws NotReady;
+    void requireReady(AgentExecution caller) throws NotReady, SheetHanded;
 
 
     /** 같은 사용자의 다른 구매가 제출 중이다. 이번 시도는 기록하지 않았다. */

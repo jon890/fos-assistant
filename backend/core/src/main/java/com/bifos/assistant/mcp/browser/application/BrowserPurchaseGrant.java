@@ -60,7 +60,10 @@ import org.springframework.stereotype.Service;
 public class BrowserPurchaseGrant {
     /** 승인한 뒤 주문서를 사람에게 넘겼다가 돌려받아 그 승인으로 이어 가지 않았을 때의 안내다. */
     private static final String HANDED_OVER = "승인한 뒤 주문서를 사람에게 넘겼다가 돌려받았다. 사람이 거기서 이미 결제했을 수 있어 누르지 않았다. 이 승인으로 다시 제출하지 않는다. "
-        + "주문 내역을 확인해 사용자에게 알리고, 주문이 없으면 구매를 새로 요청해 다시 승인해 달라고 안내한다.";
+        + "주문 내역을 확인해 본 만큼 알린다. 내역에 없어도 늦게 나타날 수 있으므로 결제되지 않았다고 단정하지 않고 사용자에게 내역을 한 번 더 확인해 달라고 한다. "
+        + "결제하지 않았거나 그만두기로 했다고 알려 주면 새 후보 카드로 다시 승인받아 결제까지 대신 이어 갈 수 있다고 함께 말한다.";
+    /** 돌려받은 주문서를 다시 여는 중이라 같은 주문서를 넘길 수 있을 때의 앞말이다. 구매용 조작은 결제 단추도 누를 수 있어 열지 않는다. */
+    private static final String HANDED_OVER_REOPENING = "승인한 뒤 주문서를 사람에게 넘겼으므로 이 승인으로 누르지 않는다. purchase 없이 browser_page_open 으로 주문서를 다시 연다. ";
     private static final JsonMapper JSON = JsonMapper.builder().build();
     /**
      * 한 단계도 하지 못했다는 답과 함께 오면 제출 단추를 누르지 않은 것이 확실한 상태다. 조작을 보내기 전에 멈췄거나 브라우저 서비스가 아무것도 하지 않고 거절했을
@@ -122,6 +125,11 @@ public class BrowserPurchaseGrant {
             return ended.map(reason -> "주문서를 이미 사람에게 넘겼다. " + reason + " 화면이 아직 결제 화면이어도 결제 단추를 누르거나 화면을 다시 넘기지 않는다. "
                 + "맡은 지시대로 결과를 확인하고, 확인하지 못했으면 사용자에게 주문 내역을 확인해 달라고 알린다.");
         }
+        // 승인한 카드가 남아 있어도 그 승인으로는 결제하지 않는다. 다시 여는 주문서를 넘기는 길을 먼저 알린다
+        var reopening = reopeningSheet(caller);
+        if (reopening.isPresent()) {
+            return reopening;
+        }
         return preparation.progress(caller.originExecution()).map(progress -> switch (progress) {
             case NOT_PURCHASE -> submissions.confirmedSheets(caller.originExecution())
                 .map(names -> "이 일에서 이미 확인한 결제가 있다: " + names + ". 앞에 확인한 결제와 같은 주문이면 넘기지 않는다. ").orElse("") + closedPayments(caller) + "구매로 맡은 일이 아니다. 조회만 부탁받았으면 읽은 내용으로 답한다. "
@@ -131,9 +139,9 @@ public class BrowserPurchaseGrant {
                 + "좌석이나 자리, 상품을 아직 잡지 않았으면 purchase_candidates 로 후보 카드를 띄워 선택부터 받는다. 이미 주문서까지 왔으면 주문서 상태를 알리고 끝낸다.";
             case PREPARE -> "주문서까지만 맡은 일이고 사람이 골랐다. 결제 단추를 누르거나 화면을 넘기지 않는다. "
                 + "좌석 고르기처럼 아직 주문서가 아니면 고른 대로 주문서까지 이어 간다. 주문서면 주문서 상태를 알리고 끝낸다.";
-            case NO_CHOICE -> submissions.reopeningSheet(caller.originExecution()).orElseGet(() -> closedPayments(caller) + "구매를 맡았지만 사람이 아직 고르고 승인하지 않았다. 좌석이나 자리를 아직 잡지 않았으면 purchase_candidates 로 후보 카드를 띄워 선택부터 받는다. "
+            case NO_CHOICE -> closedPayments(caller) + "구매를 맡았지만 사람이 아직 고르고 승인하지 않았다. 좌석이나 자리를 아직 잡지 않았으면 purchase_candidates 로 후보 카드를 띄워 선택부터 받는다. "
                 + "이미 잡았으면 browser_handoff 에 type 을 payment, tab 을 current, stage 를 ORDER_SHEET 로 주어 화면을 넘기고 사용자가 직접 결제하게 한다. "
-                + "어느 경우에도 결제 단추는 누르지 않는다.");
+                + "어느 경우에도 결제 단추는 누르지 않는다.";
             case WAITING -> "후보 카드가 사람을 기다리고 있어 결제 단추를 누르거나 화면을 넘기지 않는다. 조건을 읽으라는 지시를 받았으면 읽은 조건을 purchase_preview_report 로 보고한다. "
                 + "그 밖에는 카드에서 고르거나 확인해 달라고 알리고 사람의 선택을 기다린다.";
             // 승인에 묶인 화면은 구매용으로 다시 읽어 purchase_available 이 켜진다. 여기 온 화면은 묶이지 않았다
@@ -174,10 +182,17 @@ public class BrowserPurchaseGrant {
     }
 
 
-    /** 고른 카드가 없거나 구매 범위 없이 맡은 일에서 넘긴 주문서의 결제를 확인했거나 그 결과를 아직 모르거나 할 일로 내렸으면 까닭이다. */
+    /** 사람에게 넘긴 주문서가 만료되고 내역에 주문이 없어 다시 여는 중이면 같은 주문서를 넘길 방법이다. */
+    private Optional<String> reopeningSheet(McpCaller caller) {
+        return submissions.reopeningSheet(caller.originExecution());
+    }
+
+
+    /** 고른 카드가 없거나 승인했거나 구매 범위 없이 맡은 일에서 넘긴 주문서의 결제를 확인했거나 그 결과를 아직 모르거나 할 일로 내렸으면 까닭이다. */
     private Optional<String> handedSheetEnded(McpCaller caller) {
         return preparation.progress(caller.originExecution())
-            .filter(progress -> progress == ChoiceProgress.NO_CHOICE || progress == ChoiceProgress.NOT_PURCHASE)
+            .filter(progress -> progress == ChoiceProgress.NO_CHOICE || progress == ChoiceProgress.NOT_PURCHASE
+                || progress == ChoiceProgress.APPROVED)
             .flatMap(progress -> submissions.handedSheetEnded(caller.originExecution()));
     }
 
@@ -192,9 +207,9 @@ public class BrowserPurchaseGrant {
     }
 
 
-    /** 구매를 맡았지만 사람이 고를 카드도, 보낸 결제도, 확인했거나 결과를 모르는 주문서도 없어 주문서를 사람에게 넘겨 직접 결제하게 할 수 있는가. */
+    /** 구매를 맡았지만 사람이 고를 카드도, 보낸 결제도, 확인했거나 결과를 모르는 주문서도 없거나, 넘긴 주문서를 다시 여는 중이라 주문서를 사람에게 넘겨 직접 결제하게 할 수 있는가. */
     public boolean payableByHuman(McpCaller caller) {
-        return noChoice(caller) && handedSheetEnded(caller).isEmpty();
+        return (noChoice(caller) || reopeningSheet(caller).isPresent()) && handedSheetEnded(caller).isEmpty();
     }
 
 
@@ -439,6 +454,8 @@ public class BrowserPurchaseGrant {
             submissions.requireReady(caller.originExecution());
         } catch (PurchaseSubmissions.NotReady ex) {
             return notReady(caller, ex);
+        } catch (PurchaseSubmissions.SheetHanded ex) {
+            return sheetHanded(ex);
         }
         preparation.moving(caller.originExecution(), grant);
         var result = acts.assigned(caller.browserKey(), view, read.screen(refs), steps, log, grant.since());
@@ -474,9 +491,15 @@ public class BrowserPurchaseGrant {
     }
 
 
+    private static PurchaseActOutcome sheetHanded(PurchaseSubmissions.SheetHanded why) {
+        return new PurchaseActOutcome(true, Map.of("status", "purchase_already_handed", "message", why.getMessage() + " 결제 단추는 누르지 않았다."));
+    }
+
+
     private PurchaseActOutcome notReady(McpCaller caller, PurchaseSubmissions.NotReady why) {
         return new PurchaseActOutcome(true, switch (why) {
-            case PurchaseSubmissions.HandedAfterApproval ex -> Map.of("status", McpBrowserActPlan.PURCHASE_HANDED_OVER, "message", HANDED_OVER);
+            case PurchaseSubmissions.HandedAfterApproval ex -> Map.of("status", McpBrowserActPlan.PURCHASE_HANDED_OVER, "message",
+                reopeningSheet(caller).map(HANDED_OVER_REOPENING::concat).orElse(HANDED_OVER));
             case PurchaseSubmissions.HandoffOpen ex -> Map.of("status", McpBrowserActPlan.PURCHASE_WAITING_RETURN, "message",
                 "승인한 뒤 사람에게 넘긴 화면을 아직 돌려받지 않아 누르지 않았다. 사람이 마칠 때까지 기다린다.");
             case PurchaseSubmissions.OrdersUnchecked ex -> Map.of("status", McpBrowserActPlan.PURCHASE_ORDERS_UNCHECKED, "message",
@@ -508,7 +531,7 @@ public class BrowserPurchaseGrant {
             return new PurchaseActOutcome(true, Map.of("status", "another_purchase_submitting", "message",
                 "사용자의 다른 구매를 제출하는 중이라 결제 단추를 누르지 않았다. 10초쯤 뒤 주문서를 다시 읽고 같은 단추를 다시 누른다."));
         } catch (PurchaseSubmissions.SheetHanded ex) {
-            return new PurchaseActOutcome(true, Map.of("status", "purchase_already_handed", "message", ex.getMessage() + " 결제 단추는 누르지 않았다."));
+            return sheetHanded(ex);
         } catch (PurchaseSubmissions.ConfigurationMismatch ex) {
             return new PurchaseActOutcome(true, Map.of("status", "purchase_configuration_changed", "message",
                 "주문서의 실제 수량 또는 확인한 옵션이 선택과 다르다. 선택과 일치하도록 바로잡고 다시 읽는다. 결제 단추는 누르지 않았다."));

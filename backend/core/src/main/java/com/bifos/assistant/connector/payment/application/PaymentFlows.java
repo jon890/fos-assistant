@@ -67,6 +67,7 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.Comparator;
@@ -179,6 +180,8 @@ public class PaymentFlows implements PaymentFlowHooks {
     private final CardBrowserKeys browserKeys;
     private final ResultDeliveryReads results;
     /** 다른 구매의 제출이 끝나기를 기다려 확정 단추를 미룬 묶음이다. 아직 비서에게 정리를 맡기지 않았으므로 turn 이 끝나도 정리가 끝난 것으로 보지 않는다. */
+    /** 새 후보 카드에 앞선 결제를 알리는 기간이다. 오래된 결제까지 알리면 상관없는 구매마다 같은 글이 붙는다. */
+    private static final Duration TELL_WITHIN = Duration.ofDays(1);
     private final Set<Long> confirmWaiting = ConcurrentHashMap.newKeySet();
 
 
@@ -284,6 +287,22 @@ public class PaymentFlows implements PaymentFlowHooks {
             .filter(root -> root.flow().stoppedAt() != null && root.flow().phase().closedByUser())
             .filter(root -> sameDelegatedPurchase(root, origin)).map(PaymentRoot::flow)
             .sorted(Comparator.comparing(PaymentFlow::stoppedAt).reversed()).toList();
+    }
+
+
+    /**
+     * 새 후보 카드에 알릴 앞선 결제다. {@link #closedPayments} 를 앞에 두고, 새 메시지나 고친 지시로 다시 부탁한 구매도 알 수 있게 같은 대화에서 하루 안에 사용자가 그만뒀거나
+     * 마쳤다고 했지만 서버가 확인하지 못한 주문서 결제를 더한다. 알리기만 하고 막지는 않는다.
+     */
+    List<PaymentFlow> paymentsToTell(AgentExecution origin) {
+        Instant since = clock.instant().minus(TELL_WITHIN);
+        List<PaymentFlow> closed = closedPayments(origin);
+        var others = roots(origin.userId(), origin.conversationId()).stream()
+            .filter(root -> root.flow().kind() == PaymentKind.ORDER_SHEET && !root.flow().phase().confirmed() && !closed.contains(root.flow()))
+            .flatMap(root -> Optional.ofNullable(answeredAt(root.flow(), handoffRows(root.first().id()).stream().map(ConnectorAction::handoff).toList()))
+                .filter(at -> at.isAfter(since)).map(at -> Map.entry(at, root.flow())).stream())
+            .sorted(Map.Entry.<Instant, PaymentFlow>comparingByKey().reversed()).map(Map.Entry::getValue);
+        return Stream.concat(closed.stream(), others).toList();
     }
 
 

@@ -1701,6 +1701,50 @@ class McpBrowserTabToolsTest {
 
 
     @Test
+    @DisplayName("승인한 카드가 남아 있어도, 넘긴 주문서가 만료되고 내역에 주문이 없으면 결제하지 않고 같은 주문서를 다시 넘기며 사용자가 할 일을 말하게 한다")
+    void handsReopenedSheetWithApprovedCard() throws Exception {
+        Long subtask = answeredSheet(PaymentPhase.REOPENING);
+        Long rootId = actions.findPaymentRootsOfSubtask(subtask).getFirst().id();
+        // 카드를 만들고 승인하는 동안만 결제 묶음을 숨긴다
+        jdbc.update("UPDATE connector_action SET payment_root_id = NULL WHERE id = ?", rootId);
+        choosePurchaseInCurrentTask(owners.resolve(PROFILE, root, root));
+        jdbc.update("UPDATE connector_action SET payment_root_id = ? WHERE id = ?", rootId, rootId);
+        assertThat(submitChosen()).contains("다시 여는 중", "ORDER_SHEET");
+        assertThat(service.acts).isEmpty();
+
+        openLockedScreen(false);
+        assertThat(readMessage()).contains("다시 여는 중", "사용자에게 한 문장으로 말한다").doesNotContain("화면을 넘기지 않는다");
+        assertThat(text(call("browser_handoff", orderSheet()))).contains("사람에게 넘겼다").doesNotContain("refused");
+        assertThat(actions.findPaymentRootsOfSubtask(subtask)).as("앞 결제에 이어진다").hasSize(1);
+        assertThat(jdbc.queryForList("SELECT status FROM product_offer WHERE user_id = ?", String.class, dad.id())).as("넘기면서 남은 승인을 거둔다").containsExactly("RETRIED");
+        assertThat(submitChosen()).doesNotContain("\"status\":\"done\"");
+        assertThat(service.acts).as("넘긴 뒤에는 앞선 승인으로 누르지 않는다").isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("결제했다고 한 주문서의 주문을 확인하지 못한 채 새 메시지로 다시 부탁하면, 새 후보 카드가 앞 결제를 마쳤다고 했던 사실을 알린다")
+    void tellsUnconfirmedPaymentOnCardOfNewRequest() throws Exception {
+        Long subtask = answeredSheet(PaymentPhase.UNKNOWN);
+        refusesCup(true, "결제 결과가 확인되지 않았다");
+        // 같은 대화에서 다른 일이 넘긴 주문서로 바꾼다
+        var first = actions.findPaymentRootsOfSubtask(subtask).getFirst();
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            var row = actions.findById(first.id()).orElseThrow();
+            var flow = paymentCodec.open(row).orElseThrow();
+            paymentCodec.seal(row, new PaymentFlow(flow.kind(), new PaymentFlow.Scope(subtask + 1000, conversation.id()), flow.orderSince(), flow.orderSheet(), flow.sheet(),
+                flow.attemptActionId(), flow.retried(), flow.phase(), flow.checkFrom(), flow.reapprovalCard(), flow.lookup(), flow.wrapClicks(), flow.resumed(), flow.opened(),
+                flow.followUpId(), flow.deferredOnce(), flow.choice()), null);
+        });
+        jdbc.update("UPDATE delegated_subtask SET queued_at = ? WHERE id = ?", Timestamp.from(Instant.now()), subtask);
+
+        assertThat(candidates.receive(owners.resolve(PROFILE, root, root), cup(false))).contains("사람이 고를 카드");
+        assertThat(offers.list(current(dad), conversation.id())).singleElement()
+            .satisfies(offer -> assertThat(offer.lastChoice().closedNote()).contains("마쳤다고 하셨어요", "같은 주문이 아닌지 확인해 주세요"));
+    }
+
+
+    @Test
     @DisplayName("넘긴 주문서를 사람이 아직 쥐고 있으면 새 후보 카드를 받지 않는다")
     void refusesCandidatesWhileSheetIsOpen() throws Exception {
         startPurchasePlan();

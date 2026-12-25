@@ -65,9 +65,7 @@ public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
             throw new AnotherSubmitting();
         }
         // 카드를 받을 때와 같은 기준을 누르기 직전에도 본다
-        refusal(caller, offers.toldClosedPayment(caller.userId(), bound.offerId())).ifPresent(reason -> {
-            throw new SheetHanded(reason);
-        });
+        requireSettledSheet(caller, bound.offerId());
         var offer = offers.submitting(caller, bound, order, choice -> checks.require(caller, choice));
         if (offer.isEmpty()) {
             return Optional.empty();
@@ -95,7 +93,21 @@ public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void requireReady(AgentExecution caller) {
-        offers.approved(caller).ifPresent(approved -> checks.require(caller, approved.choice()));
+        offers.approved(caller).ifPresent(approved -> {
+            checks.require(caller, approved.choice());
+            // 제출 표시 없이 누르는 단추가 결제 단추인지 서버는 모른다. 제출과 같은 기준을 본다
+            requireSettledSheet(caller, approved.row().publicId());
+        });
+    }
+
+
+    private void requireSettledSheet(AgentExecution caller, UUID offerId) {
+        // 카드를 받은 뒤에 닫은 결제는 그 카드가 알리지 못했다
+        boolean told = flows.closedPayments(caller).stream().findFirst().map(PaymentFlow::stoppedAt)
+            .filter(closedAt -> offers.toldClosedPayment(caller.userId(), offerId, closedAt)).isPresent();
+        refusal(caller, told).ifPresent(reason -> {
+            throw new SheetHanded(reason);
+        });
     }
 
 
@@ -124,7 +136,7 @@ public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
 
     @Override
     public Optional<String> closedNote(AgentExecution caller) {
-        return PaymentHandoffService.closedNote(flows.closedPayments(caller));
+        return PaymentHandoffService.closedNote(flows.paymentsToTell(caller));
     }
 
 
