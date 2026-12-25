@@ -1,0 +1,293 @@
+import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
+import {
+  CONVERSATION_URL,
+  conversationIdOf,
+  expect,
+  test,
+} from "./fixtures.ts";
+import { clickAndWaitForResponse } from "./helpers.ts";
+
+/**
+ * 시작 글이 있는 할 일의 「지금 하기」 를 본다(docs/features/connectors/card-statement/spec.md 의 REQ2, design.md 의 「할 일에서 시작하기」).
+ *
+ * <p>시작 글은 예약 실행이 만든 할 일에만 붙어, 할 일 목록과 시작 응답은 대역으로 준다. 시작 대역은 서버처럼 기본 대화의 실제 대기 줄에 글을 넣는다.
+ * 글을 붙이는 조건, 동시에 누르기, 취소 뒤 표시 풀기는 backend `FollowUpStartTest` 가 본다.
+ */
+
+const START_ID = "0190f5b4-0000-7000-8000-0000000000a1";
+const PLAIN_ID = "0190f5b4-0000-7000-8000-0000000000a2";
+const PAYMENT_ID = "0190f5b4-0000-7000-8000-0000000000a3";
+const SHORT_TEXT = "하늘카드 이용 내역을 읽어 가계부에 정리해 줘";
+
+/** 상한인 300자다. 줄바꿈과 Markdown 기호, 띄어쓰기 없는 긴 낱말을 넣어 그대로 보이는지와 넘치는지를 함께 본다 */
+const LONG_TEXT = (() => {
+  const head =
+    "**하늘카드** 이용 내역을 읽어 가계부에 정리해 줘.\n- 새 거래만 넣기\n# 할부는 할부 목록에\n";
+  const tail = " 끝까지 보여요";
+  const word = "가나다라마바사아자차".repeat(30);
+  return head + word.slice(0, 300 - head.length - tail.length) + tail;
+})();
+
+function followUp(id: string, title: string, extra: object = {}) {
+  return {
+    id,
+    title,
+    status: "OPEN",
+    dueAt: null,
+    waiting: false,
+    conversationId: null,
+    proposed: true,
+    createdAt: "2026-12-19T00:00:00Z",
+    acceptedAt: "2026-12-19T00:01:00Z",
+    closedAt: null,
+    paymentResumable: false,
+    startText: null,
+    ...extra,
+  };
+}
+
+async function routeFollowUps(page: Page, rows: () => unknown[]) {
+  await page.route("**/api/follow-ups", (route: Route) =>
+    route.request().method() === "GET"
+      ? route.fulfill({ json: rows() })
+      : route.continue(),
+  );
+}
+
+function cardOf(page: Page, title: string) {
+  return page.getByTestId("follow-up-card").filter({ hasText: title });
+}
+
+function startButton(page: Page, title: string) {
+  return cardOf(page, title).getByRole("button", { name: "지금 하기" });
+}
+
+test("시작 글은 두 폭에서 300자를 모두 그대로 보이고 시작할 수 있는 할 일에만 지금 하기가 있다 @both", async ({
+  page,
+}, testInfo) => {
+  if (testInfo.project.name === "mobile")
+    await page.setViewportSize({ width: 360, height: 780 });
+  expect(LONG_TEXT).toHaveLength(300);
+  await routeFollowUps(page, () => [
+    followUp(START_ID, "카드 내역 정리할 때예요", { startText: LONG_TEXT }),
+    followUp(PLAIN_ID, "보통 할 일"),
+    followUp(PAYMENT_ID, "장보기 결제 마치기", { paymentResumable: true }),
+  ]);
+  await page.goto("/todo");
+
+  await test.step("시작 글이 있으면 끝냄 앞에 지금 하기가 있고 글을 Markdown 으로 바꾸지 않고 모두 보인다", async () => {
+    const card = cardOf(page, "카드 내역 정리할 때예요");
+    await expect(card.getByRole("button")).toHaveText([
+      "지금 하기",
+      "끝냄",
+      "그만둠",
+      "고치기",
+    ]);
+    const text = card.getByTestId("follow-up-start-text");
+    await expect(text).toBeVisible();
+    expect(await text.textContent()).toBe(LONG_TEXT);
+    await expect(text.locator("*")).toHaveCount(0);
+    const box = await text.evaluate((element) => ({
+      wide: element.scrollWidth - element.clientWidth,
+      tall: element.scrollHeight - element.clientHeight,
+      clamp: getComputedStyle(element).webkitLineClamp,
+      right: element.getBoundingClientRect().right,
+      page: document.documentElement.scrollWidth - window.innerWidth,
+      width: window.innerWidth,
+    }));
+    expect(box.wide, "글이 가로로 넘친다").toBeLessThanOrEqual(0);
+    expect(box.tall, "글이 세로로 잘린다").toBeLessThanOrEqual(0);
+    expect(box.clamp).toBe("none");
+    expect(box.page, "화면이 가로로 넘친다").toBeLessThanOrEqual(0);
+    expect(box.right).toBeLessThanOrEqual(box.width);
+  });
+
+  await test.step("시작 글이 없는 할 일에는 글과 단추가 없고 결제 할 일에는 결제의 지금 하기 하나만 있다", async () => {
+    await expect(startButton(page, "보통 할 일")).toHaveCount(0);
+    await expect(startButton(page, "장보기 결제 마치기")).toHaveCount(1);
+    await expect(page.getByTestId("follow-up-start-text")).toHaveCount(1);
+  });
+});
+
+test("지금 하기가 실패하면 까닭을 보이고 다시 누를 수 있으며 시작할 수 없게 된 할 일은 단추가 빠진다", async ({
+  page,
+}) => {
+  let startText: string | null = SHORT_TEXT;
+  await routeFollowUps(page, () => [
+    followUp(START_ID, "카드 내역 정리할 때예요", { startText }),
+  ]);
+  const answers = [
+    { status: 409, code: "PENDING_QUEUE_FULL" },
+    { status: 409, code: "FOLLOW_UP_STATE_CONFLICT" },
+  ];
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let calls = 0;
+  await page.route(
+    `**/api/follow-ups/${START_ID}/start`,
+    async (route: Route) => {
+      const answer = answers[calls++]!;
+      if (calls === 1) await held;
+      else startText = null;
+      await route.fulfill({
+        status: answer.status,
+        json: { code: answer.code, message: "대역의 거절" },
+      });
+    },
+  );
+  await page.goto("/todo");
+  const card = cardOf(page, "카드 내역 정리할 때예요");
+  const start = startButton(page, "카드 내역 정리할 때예요");
+
+  await test.step("부르는 동안 카드의 단추를 잠가 두 번 눌러도 요청은 하나고, 대기 줄이 가득 차면 까닭을 보인다", async () => {
+    await start.dblclick();
+    await expect(card.getByRole("button", { name: "끝냄" })).toBeDisabled();
+    await expect(card.getByRole("button").first()).toBeDisabled();
+    release();
+    await expect(card).toContainText("대기 중인 메시지가 가득 찼어요");
+    await expect(start).toBeEnabled();
+    await expect(page).toHaveURL(/\/todo$/);
+    expect(calls).toBe(1);
+  });
+
+  await test.step("그사이 시작할 수 없게 됐으면 알리고 다시 읽어 단추와 시작 글을 뺀다", async () => {
+    await start.click();
+    await expect(card).toContainText("지금은 시작할 수 없는 할 일이에요.");
+    await expect(start).toHaveCount(0);
+    await expect(card.getByTestId("follow-up-start-text")).toHaveCount(0);
+  });
+
+  await test.step("시작 글이 없는 실제 할 일은 Control Plane 이 409 로 거절한다", async () => {
+    const created = await page.request.post("/api/follow-ups", {
+      data: { title: "보통 할 일", dueAt: null, waiting: false },
+    });
+    expect(created.ok(), await created.text()).toBeTruthy();
+    const { id } = (await created.json()) as { id: string };
+    const refused = await page.request.post(`/api/follow-ups/${id}/start`);
+    expect(refused.status()).toBe(409);
+    expect(((await refused.json()) as { code: string }).code).toBe(
+      "FOLLOW_UP_STATE_CONFLICT",
+    );
+    // 함께 쓰는 사용자의 할 일을 다음 검사에 남기지 않는다.
+    expect(
+      (await page.request.post(`/api/follow-ups/${id}/drop`)).ok(),
+    ).toBeTruthy();
+  });
+});
+
+test("답이 도는 중에 지금 하기를 누르면 대기 말풍선 하나로 기다리고 취소하면 다시 눌러 답이 끝난 뒤 한 번만 보낸다", async ({
+  page,
+  hermes,
+}) => {
+  const title = "카드 내역 정리할 때예요";
+  const row = followUp(START_ID, title, { startText: SHORT_TEXT });
+  const composer = page.getByRole("textbox", { name: "메시지" });
+  const bubble = page.getByTestId("queued-bubble");
+
+  await page.goto("/");
+  await expect(page).toHaveURL(CONVERSATION_URL);
+  const roomId = conversationIdOf(page.url());
+  await composer.fill("오늘 날씨 어때?");
+  await composer.press("Enter");
+  await expect(page.getByTestId("assistant-message")).toHaveCount(1);
+  // 답은 화면에 먼저 그려지고 조금 뒤 이력에 저장된다.
+  let answerExecutionId: number | null = null;
+  await expect
+    .poll(async () => {
+      const response = await page.request.get(
+        `/api/chat/conversations/${roomId}/messages/page`,
+      );
+      const { messages } = (await response.json()) as {
+        messages: { role: string; executionId: number | null }[];
+      };
+      answerExecutionId =
+        messages.find((message) => message.role === "ASSISTANT")?.executionId ??
+        null;
+      return answerExecutionId;
+    })
+    .not.toBeNull();
+
+  await routeFollowUps(page, () => [row]);
+  await page.route(
+    `**/api/chat/conversations/${roomId}/follow-ups`,
+    (route: Route) =>
+      route.fulfill({ json: [{ followUp: row, answerExecutionId }] }),
+  );
+  // 서버처럼 같은 글이 기다리면 새로 넣지 않는다.
+  const outcomes: string[] = [];
+  await page.route(
+    `**/api/follow-ups/${START_ID}/start`,
+    async (route: Route) => {
+      expect(route.request().postData(), "보낼 글을 요청에 담는다").toBeNull();
+      const url = `/api/chat/conversations/${roomId}/pending`;
+      const { items } = (await (await page.request.get(url)).json()) as {
+        items: { text: string }[];
+      };
+      const waiting = items.some((item) => item.text === SHORT_TEXT);
+      if (!waiting) {
+        const queued = await page.request.post(url, {
+          data: { text: SHORT_TEXT, steer: false },
+        });
+        expect(queued.ok(), await queued.text()).toBeTruthy();
+      }
+      const outcome = waiting ? "ALREADY_STARTED" : "STARTED";
+      outcomes.push(outcome);
+      await route.fulfill({ json: { outcome, conversationId: roomId } });
+    },
+  );
+
+  await hermes.holdNextRun();
+  await composer.fill("도는 질문");
+  await composer.press("Enter");
+  await hermes.waitForHeldRun();
+
+  await test.step("할 일 화면에서 누르면 기본 대화로 가고 대기 말풍선이 하나 있다", async () => {
+    await page.goto("/todo");
+    await startButton(page, title).click();
+    await expect(page).toHaveURL(new RegExp(`/chat/${roomId}$`));
+    await expect(bubble).toHaveCount(1);
+    await expect(bubble).toContainText(SHORT_TEXT);
+  });
+
+  await test.step("이미 시작한 할 일을 할 일 화면에서 다시 눌러도 그 대화로 가고 말풍선은 하나다", async () => {
+    await page.goto("/todo");
+    await startButton(page, title).click();
+    await expect(page).toHaveURL(new RegExp(`/chat/${roomId}$`));
+    await expect(bubble).toHaveCount(1);
+    expect(outcomes).toEqual(["STARTED", "ALREADY_STARTED"]);
+  });
+
+  await test.step("말풍선을 취소하면 대화 안의 할 일 카드에서 다시 눌러 그 자리에서 대기시킨다", async () => {
+    const cancel = page.getByRole("button", { name: "보내기 취소" });
+    await cancel.focus();
+    await cancel.press("Enter");
+    await expect(bubble).toHaveCount(0);
+    await composer.fill("");
+
+    await clickAndWaitForResponse(
+      page,
+      startButton(page, title),
+      "POST",
+      /\/start$/,
+    );
+    await expect(bubble).toHaveCount(1);
+    await expect(page).toHaveURL(new RegExp(`/chat/${roomId}$`));
+    await expect(startButton(page, title)).toBeEnabled();
+    expect(outcomes).toEqual(["STARTED", "ALREADY_STARTED", "STARTED"]);
+  });
+
+  await test.step("앞 답이 끝나면 그 글이 내 메시지 하나로 가고 답이 시작된다", async () => {
+    await hermes.releaseHeldRun();
+    await expect(page.getByTestId("assistant-message")).toHaveCount(3, {
+      timeout: 30_000,
+    });
+    await expect(bubble).toHaveCount(0);
+    await expect(page.getByTestId("user-message").locator("p")).toHaveText([
+      "오늘 날씨 어때?",
+      "도는 질문",
+      SHORT_TEXT,
+    ]);
+  });
+});

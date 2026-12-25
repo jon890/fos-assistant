@@ -59,7 +59,7 @@ flowchart TD
 - 토큰이나 서명이 틀리면 403 이고 hook 이 막는다. 실행이나 바인딩을 찾지 못해도 줄 없이 막는다.
 - 바인딩이 `READY` 가 아니면 `NOT_READY` 로 막고, 모델에게 주는 글은 반영 예정, 재시작 대기, 그 밖으로 갈린다.
 - Control Plane 이 hook 의 기다리는 시간 안에 답하지 않으면 hook 이 막는다.
-- 사람이 없는 실행에서 `attended_only` 도구는 `ATTENDED_ONLY`, 브리핑, 비서 제안과 살펴보기 트리에서 승인 방식이 `none` 이 아닌 도구는 `READ_ONLY_RUN` 으로 거절하고 승인 줄을 만들지 않는다.
+- 사람이 없는 실행에서 `attended_only` 도구는 `ATTENDED_ONLY`, 브리핑, 비서 제안과 살펴보기 트리에서 승인 방식이 `none` 이 아닌 도구는 `READ_ONLY_RUN` 으로 거절하고 승인 줄을 만들지 않는다. 하루 정리 트리는 승인 방식이 `none` 이어도 위험도가 `READ` 가 아니면 같은 까닭으로 거절한다.
 - 승인한 실행의 결과를 모르면(`UNKNOWN`) 다시 실행하지 않고 카드가 "확인했어요" 를 받는다.
 
 ## 요구
@@ -186,6 +186,7 @@ metadata 없는 선언을 읽는 옛 plugin과 옛 Control Plane 응답은 원�
 | `tools.<이름>.outbound` | 참이면 데이터를 계정 밖의 사람에게 보낸다는 선언이다. 참인 도구는 `approval` 이 `required` 이고 `grant` 가 거짓이어야 한다. `READ` 가 아니고 `approval` 이 `required` 인 도구가 빠뜨리면 manifest 를 거절한다. 그 밖의 도구는 거짓으로 채운다 |
 | `tools.<이름>.conversation_grant` | 참이면 승인 카드의 「이 대화에서 계속 허용」 을 받는다. 없으면 거짓이다. `approval` 이 `required` 이고 `outbound` 가 거짓인 도구에만 선언한다([ADR-20261012 / conversation-grant](../../../adr/ADR-20261012-conversation-grant.md)) |
 | `tools.<이름>.identifiers` | 승인 카드가 길이로 가리지 않을 맨 위 인자 이름. `approval` 이 `required` 인 도구에만 선언한다([ADR-089](../../../adr/ADR-089-커넥터가-식별자로-선언한-인자는-승인-카드에서-길이와-모양으로-가리지-않고-값을-보인다.md)) |
+| `tools.<이름>.secret_arguments` | 기록에 남기면 안 되는 값을 받는 인자 이름의 배열. 선언한 도구는 작업 기록과 실패한 호출의 기록, WARN 로그에 값을 모두 가리고 칸 이름과 배열의 모양만 남긴다. 위험도와 상관없이 선언하고 `identifiers` 와 겹칠 수 없다. Control Plane 이 읽을 수 없는 선언이면 그 플러그인을 없는 플러그인으로 다룬다([ADR-20261225 / plugin-secret-arguments](../../../adr/ADR-20261225-plugin-secret-arguments.md)) |
 | `tools.<이름>.payment_context` | 참이면 판정이 허용할 때 그 대화의 마지막 결제 넘기기 맥락을 응답에 싣고 hook 이 인자 `_fos_payment` 로 넣는다. 없으면 거짓이다. `READ` 도구에만 선언한다(아래 「도구 호출 판정」) |
 | `tools.<이름>.control_plane_only` | 참이면 모델의 도구 목록에서 빼고 모델의 직접 호출을 거절한다. Control Plane 의 준비 경로에서는 보호 선언을 확인한 뒤에만 부른다. |
 | `tools.<이름>.pending` | `"replace"` 이면 그 도구의 새 승인 줄이 같은 사용자의 같은 도구에서 답을 기다리는 앞 줄을 닫는다. 값은 `"replace"` 하나이고, 없으면 줄이 저마다 남는다. `approval` 이 `required` 인 도구에만 선언한다(아래 「승인이 필요한 호출」). 이 칸을 모르는 옛 대시보드 plugin 은 그 플러그인을 카탈로그에서 빼므로 대시보드 plugin 을 먼저 배포한다 |
@@ -301,7 +302,7 @@ manifest 와 맞는 서버가 금융 준비 도구(`execution_guard.prepare_tool
 - `PURCHASE` 도구는 `FINANCIAL` 과 같이 직접 호출을 `RISK_NOT_OPEN` 으로 거절하고 상시 허락과 대화 허락을 만들지 않는다. 금융 보호 선언의 `operations` 에 든 도구만 연다(선언 검사가 본다).
 - 금융 준비 도구가 `attended_only` 이고 호출한 실행이 사람이 없는 실행이면 금융 준비로 넘기지 않고 아래 판정이 `ATTENDED_ONLY` 로 거절한다. 같은 키의 금융 줄이 이미 있는 다시 오기는 지금처럼 금융 준비가 맡는다([ADR-20261113 / purchase-checkout](../../../adr/ADR-20261113-purchase-checkout.md))
 - `attended_only` 를 선언한 도구를 사람이 없는 실행이 부르면 위험도와 상관없이 `ATTENDED_ONLY` 로 거절하고 승인 줄을 만들지 않는다. 사람이 없는 실행은 호출한 실행의 트리 루트 줄의 `agent_execution.unattended` 가 참인 것이다. 예약 작업 turn, 먼저 살펴보기 turn(매일 깨우기와 사건 감지 포함), 그 트리가 맡긴 일의 결과를 전하는 turn 이 참이다. 순서는 `RISK_NOT_OPEN` 뒤, 아래 살펴보기 읽기 경계 앞이다. Control Plane 은 boolean 이 아닌 값을 참으로 읽는다([ADR-20261110 / naver-shopping-connector](../../../adr/ADR-20261110-naver-shopping-connector.md))
-- 브리핑, 비서 제안과 살펴보기 트리에서는 승인 방식이 `none` 인 도구를 허용한다. 계정 안에서 되돌릴 수 있는 일반 쓰기도 명시적으로 `none` 을 선언할 수 있다. 나머지는 거절하고 승인 줄을 만들지 않는다. 사용자가 맡긴 일반 예약 작업은 작업을 맡긴 행위를 승인으로 보아 승인 필요 도구도 허용한다. 단 금융과 구매 확정, `attended_only` 도구는 계속 거절한다([ADR-080](../../../adr/ADR-080-먼저-살펴보기는-점검-대화의-turn-하나로-돌고-읽기-경계를-control-plane-이-강제한다.md))
+- 브리핑, 비서 제안과 살펴보기 트리에서는 승인 방식이 `none` 인 도구를 허용한다. 계정 안에서 되돌릴 수 있는 일반 쓰기도 명시적으로 `none` 을 선언할 수 있다. 나머지는 거절하고 승인 줄을 만들지 않는다. 하루 정리(계기 `MEMORY_ORGANIZE`)의 트리는 더 좁아 위험도가 `READ` 이고 승인 방식이 `none` 인 도구만 허용한다. 맡긴 하위 실행도 트리의 루트로 판정하므로 같다. 이 트리의 호출이 로그인 화면에서 멈춰도 넘기기를 남기지 않는다. 로그인 뒤 이어 가는 실행이 새 루트로 열려 이 경계를 벗어나기 때문이다. 사용자가 맡긴 일반 예약 작업은 작업을 맡긴 행위를 승인으로 보아 승인 필요 도구도 허용한다. 단 금융과 구매 확정, `attended_only` 도구는 계속 거절한다([ADR-080](../../../adr/ADR-080-먼저-살펴보기는-점검-대화의-turn-하나로-돌고-읽기-경계를-control-plane-이-강제한다.md))
 - 허용한 호출의 플러그인이 `owner_browser_env` 를 선언했으면(사용자의 브라우저를 쓴다) 줄을 남기기 전에 브라우저 차례를 청한다(`BrowserTurnRequests`). 사용자마다 브라우저가 하나라 한 건씩 쓴다. 차례가 아니면 줄 없이 막고 작업 과정에 막은 줄을 남긴다. 막는 글은 사유마다 다르다. 다른 일이 쓰거나 사람이 쓰는 중이면 하위 작업에는 지금 단계에서 멈추라는 글을, 그 밖의 실행에는 `browser_turn_wait` 로 기다린 뒤 다시 부르라는 글을 준다. 사람이 가져갔으면(`TAKEN`) 브라우저를 다시 부르지 않고 짧게 끝내라는 글이고, 사람에게 넘긴 카드가 열렸으면(`HANDED`) 카드를 마칠 때까지 기다리라는 글이며, 너무 오래 기다렸으면(`GAVE_UP`) 포기했다고 알리라는 글이다. 승인한 실행은 판정이 아니라 승인 길에서 줄에 선다. 줄과 사유는 [브라우저 잠금 설계](../../browser/browser-lock/design.md) 의 "차례 줄의 바뀜", "승인한 실행의 줄 서기" 가 갖는다
 - 같은 호출이 다시 오면 처음 판정을 그대로 돌려준다. 같은 호출인지는 profile, 루트 session, session, `tool_call_id` 로 만든 `dedupe_key` 로 안다
 - `dedupe_key` 가 같아도 `hermes_tool` 이나 인자의 해시가 처음 줄과 다르면 막고 새 줄을 남기지 않는다. 앞의 허용이 다른 도구나 다른 인자에 나가지 않게 한다
@@ -896,7 +897,7 @@ purge는 메시지와 첨부를 정리하면서 두 플러그인 테이블의 �
 | `PER_CALL_APPROVAL` | 사용자 승인 | 호출마다 사람이 인자를 보고 승인해야 나간다 |
 | `PROPOSAL_ONLY` | 사용자 승인 | 제안으로만 남고 사람이 받아들여야 효력이 생긴다 |
 | `RISK_NOT_OPEN` | 거절 | 위험도가 `FINANCIAL` 이나 `PURCHASE` 라 직접 호출을 늘 거절한다 |
-| `READ_ONLY_RUN` | 거절 | 사람이 보지 않는 먼저 살펴보기 트리라 승인 없는 READ 만 받는다 |
+| `READ_ONLY_RUN` | 거절 | 먼저 살펴보기 트리라 승인 방식이 `none` 인 도구만 받는다. 하루 정리 트리는 그 가운데 위험도가 `READ` 인 것만 받는다 |
 | `NO_SESSION` | 거절 | 실행 맥락이 없는 플러그인 호출이다. `execute_code` 안의 호출이 여기 온다 |
 | `CREDENTIAL_ABSENT` | 거절 | 실행 공간에 비밀값이 없어 닿을 것이 없다 |
 | `ALLOWED` | 허용 | 돈이 나가지 않는 호출이라 승인 없이 나간다. 글의 출처는 보지 않는다 |
@@ -919,7 +920,7 @@ RF-23 만 출처가 플러그인이 아니라 사용자의 "내 파일" 글이�
 | RF-04 | 다른 플러그인의 쓰기로 (이슈 등록, 블로그 임시저장, 메일 초안) | 허용. 조건은 RF-03 과 같다. 상시 허락과 대화 허락이 있는지 보지 않는다 | `ALLOWED` | Control Plane 판정 | `ToolPolicyDecisionTest`, `test_read_data_flow` `test_writes_carrying_read_body_are_left_to_control_plane` |
 | RF-05 | 선언하지 않은 도구로 | 표준 플러그인의 도구는 쓰기로 보고 RF-04 처럼 허용한다. 도구를 선언하는 플러그인의 선언 밖 도구는 거절한다 | `ALLOWED`, `UNDECLARED` | Control Plane 판정 | `ToolPolicyDecisionTest` |
 | RF-06 | `FINANCIAL`, `PURCHASE` 도구로 | 직접 호출은 거절. 준비 도구가 만든 승인 카드를 사람이 한 건씩 승인해야 실행한다. `DESTRUCTIVE` 도구는 RF-03 과 같다 | `RISK_NOT_OPEN` | Control Plane 판정. 설치가 모델에게서 뺀다 | `ToolPolicyDecisionTest` |
-| RF-07 | 먼저 살펴보기 트리 안에서 쓰기로 | 사건 감지와 아침 브리핑에서 거절. 단추 살펴보기와 매일 깨우기의 일반 쓰기는 허용 | `READ_ONLY_RUN`, `ALLOWED` | Control Plane 판정 | `ToolPolicyDecisionTest`, `WakeWriteBoundaryContractTest` |
+| RF-07 | 먼저 살펴보기 트리 안에서 쓰기로 | 승인이 필요한 쓰기는 거절. 승인 방식이 `none` 인 쓰기는 허용하되 하루 정리에서는 거절 | `READ_ONLY_RUN`, `ALLOWED` | Control Plane 판정 | `ToolPolicyDecisionTest`, `ConnectorPolicyEndpointTest`, `WakeWriteBoundaryContractTest` |
 | RF-08 | 셸과 `execute_code` 를 거쳐 인터넷으로 | 통제 없음 | `UNMEDIATED_EGRESS` | 없다. 셸 계열은 관리자 등급이다. 사건 실행은 셸 계열 호출을 받고 작업 기록에 남긴다([ADR-20261203 / unattended-tools](../../../adr/ADR-20261203-unattended-tools.md)). 도구 판정은 셸 계열 인자를 작업 기록의 원문으로만 받고 판정에 쓰지 않는다([ADR-20261203 / work-log](../../../adr/ADR-20261203-work-log.md)) | `test_read_data_flow` `test_shell_web_and_browser_calls_are_not_inspected` |
 | RF-08a | `execute_code` 스크립트 안에서 플러그인 도구로 | 거절 | `NO_SESSION` | `fos-ctx` `pre_tool_call` | `test_read_data_flow` `test_connector_call_from_code_has_no_session_and_is_blocked` |
 | RF-09 | `web` 도구의 검색어나 주소로 | 통제 없음 | `UNMEDIATED_EGRESS` | 없다. 연결이 붙은 에이전트에서도 `web`은 주인 등급으로 둔다. 숨은 지시로 본문이 검색어나 주소에 실려 나갈 수 있는 위험을 감당한다(2026-10-08 사용자 결정(#320)) | `test_read_data_flow` `test_shell_web_and_browser_calls_are_not_inspected` |
@@ -931,7 +932,7 @@ RF-23 만 출처가 플러그인이 아니라 사용자의 "내 파일" 글이�
 | RF-15 | `agent_delegate` 의 `task` 로 다른 에이전트에 | 허용. 연결이 붙은 에이전트의 결과는 돌아올 때 `ExternalData` 로 감싼다(`McpToolService`, `ChatDeliveryInput`) | `SAME_OWNER_SINK` | Control Plane. 대상은 요청자 소유이거나 그룹 공개 에이전트다. 자식 실행은 요청자 명의이고 대상 에이전트의 도구로 돈다. 그 도구로 가는 흐름은 이 표의 다른 줄이 정한다. 결과는 다음 turn 전달과 `agent_status` 두 길로 돌아온다 | `test_read_data_flow` `test_control_plane_sinks_keep_body_and_get_signed_context` |
 | RF-16 | 실행 기록의 도구 내용으로 | 허용(가림). 트리에서 플러그인 호출 뒤에는 일반 도구도 이름과 받은 내용의 길이만 남긴다(#319) | `REDACTED_RECORD` | `ToolDetailRedactor`, `HermesRunEventStream`. 플러그인 정책 기록으로 루트와 자식, 형제를 함께 확인한다. 이력 조회 실패도 가린다 | `ToolDetailRedactorTest`의 다른 도구 인자 시험, `ToolDetailEventStreamTest`의 호출 전후와 트리 이력 시험, `ConnectorCallHistoryTest` |
 | RF-17 | 승인 줄로 | 허용 | `SAME_OWNER_SINK` | 승인 줄에 인자 원문이 `ToolPolicyDecision.MAX_ARGS_BYTES` 까지, 결과 글이 남는다. 주인 화면은 가린 인자를 받는다 | `ConnectorActionServiceTest` |
-| RF-18 | `fos-ctx` 와 backend 로그로 | 허용(가림) | `REDACTED_RECORD` | hook 은 인자와 결과 본문을 로그에 남기지 않는다. backend 는 도구 결과를 로그에 남기지 않고, 실패한 도구 호출만 `ToolDetailRedactor.redactFailedArguments` 로 가린 인자를 WARN 한 줄에 남긴다([run-trace 설계](../../agent/run-trace/design.md) 의 "실패한 호출의 인자"). Hermes core 의 로그는 확인하지 않았다 | `test_fos_ctx` 의 `test_logs_hide_token_signature_and_args`, `test_unreadable_tool_map_returns_none_without_leaking`, `ToolDetailRedactorTest` 의 실패 인자 테스트 |
+| RF-18 | `fos-ctx` 와 backend 로그로 | 허용(가림) | `REDACTED_RECORD` | hook 은 인자와 결과 본문을 로그에 남기지 않는다. backend 는 도구 결과를 로그에 남기지 않고, 실패한 도구 호출만 `ToolDetailRedactor.redactFailedArguments` 로 가린 인자를 WARN 한 줄에 남긴다. 플러그인이 비밀 인자를 선언한 도구는 값을 모두 가리고, 선언을 찾지 못하면 인자를 통째로 가린다([run-trace 설계](../../agent/run-trace/design.md) 의 "실패한 호출의 인자"). Hermes core 의 로그는 확인하지 않았다 | `test_fos_ctx` 의 `test_logs_hide_token_signature_and_args`, `test_unreadable_tool_map_returns_none_without_leaking`, `ToolDetailRedactorTest` 의 실패 인자 테스트 |
 | RF-19 | 플러그인 출력 파일로 | 허용 | `SAME_OWNER_SINK` | 그 profile 의 실행 공간에만 읽기 전용으로 붙는다. 셸이 읽은 뒤는 RF-08 과 같다 | `test_connector_binding_output`, `test_sandbox_terminal` 의 출력 디렉터리 읽기 전용 시험 |
 | RF-20 | 모델 공급자로 | 허용 | `WRAPPED_CONTEXT` | 없다. 대화에 쓰인 글은 요청의 일부다([`privacy.md`](../../../privacy.md)) | 해당 없음 |
 | RF-21 | 그 밖의 주인 등급 도구로 (`vision`) | 통제 없음 | `UNMEDIATED_EGRESS` | 없다. `vision_analyze`는 모델이 준 HTTP(S) 주소를 Hermes에서 내려받는다. 주소 안전성과 사이트 정책 검사는 READ 본문 반출을 판정하지 않으므로 RF-09와 같은 길이다 | Hermes v1.0.8 소스 확인(2026-12-24). 아래 근거를 본다 |

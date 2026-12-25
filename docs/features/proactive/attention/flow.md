@@ -113,10 +113,11 @@ flowchart TD
 
 Control Plane MCP 서버가 `follow_up_propose` 를 둔다. 먼저 살펴보기 트리에서도 이 도구를 받는다([ADR-085](../../../adr/ADR-085-매일-깨우기는-기존-예약-작업-기능을-다시-쓰고-다섯-항목으로-된-보고를-지금-화면에-보인다.md)).
 **사용자가 직접 시킨 할 일만 바로 챙기는 `OPEN` 으로 만들고, 그 밖에는 `PROPOSED` 만 만든다**([ADR-20261120 / agent-service-writes](../../../../backend/docs/adr/ADR-20261120-agent-service-writes.md)). 바로 만드는 것은 모델이 `requested` 를 주었고, 사람이 보낸 메시지의 실행(그 대화가 바깥 글을 읽지 않음)이거나 예약 작업의 실행일 때다. 스스로 판단한 할 일, 먼저 살펴보기와 맡긴 실행, 바깥 글을 읽은 대화의 할 일은 관리자의 쓰기 도구 허용 설정과 관계없이 제안이다.
-챙기는 할 일을 읽는 `follow_up_list` 와 끝내는 `follow_up_done` 도 같은 서버에 있다. 끝내기는 바로 만드는 조건과 같은 실행에서만 상태를 바꾼다. 바깥 글을 읽은 대화에서 사람이 끝내 달라고 하면 `follow_up_done` 은 할 일을 바꾸지 않고 답 아래에 확인 카드를 만들고, 사람이 카드에서 누른 요청만 할 일을 끝낸다([확인 카드 흐름](../follow-up-confirm-card/flow.md)).
+챙기는 할 일을 읽는 `follow_up_list` 와 끝내는 `follow_up_done` 도 같은 서버에 있다. 끝내기는 바로 만드는 조건과 같은 실행에서만 상태를 바꾼다. 비서는 사용자가 끝냈다고 말한 때와 할 일의 "지금 하기" 로 시작한 일을 마친 때 부른다. 바깥 글을 읽은 대화에서 사람이 끝내 달라고 하면 `follow_up_done` 은 할 일을 바꾸지 않고 답 아래에 확인 카드를 만들고, 사람이 카드에서 누른 요청만 할 일을 끝낸다([확인 카드 흐름](../follow-up-confirm-card/flow.md)).
 판정 자리는 [`docs/features/platform/mcp/flow.md`](../../platform/mcp/flow.md) 의 "Control Plane MCP" 가, 실행 출처의 판정과 대상 찾기는 [서비스 개념 설계](../../agent/service-concepts/design.md) 의 "PR3 할 일과 기억 도구" 가, 도구 정의와 결과 글은 `McpToolCatalog`, `McpFollowUpTools`, `McpToolService.proposeFollowUp` 이, `due_at` 형식은 `FollowUpDueAt` 이 갖는다.
 
 - **주인과 대화는 호출의 origin 실행에서 정한다.** `McpCallerResolver` 가 찾은 origin 실행의 `user_id` 가 주인이고 `conversation_id` 가 대화다. 인자로 받지 않는다. 대화가 없는 실행에서 부르면 거절한다
+- **예약 작업에 저장한 시작 글은 서버가 붙인다.** 도는 예약 발화의 루트 실행이 처음 만든 할 일에만 붙고, 이 도구에는 그 글의 인자가 없다([카드 내역 설계](../../connectors/card-statement/design.md)의 "할 일에서 시작하기")
 - **fos-ctx 가 이 도구를 서명 필수로 안다.** `hermes/plugins/fos-ctx/hooks.py` 의 `REQUIRED_TOOLS` 에 넣는다
 - **실행 사건에 할 일 도구(제안, 목록, 끝내기)의 인자와 결과 원문을 남기지 않는다.** `HermesRunEventStream` 이 시작 사건과 끝 사건의 `detail` 을 비운다. 끝내기 도구가 성공하면 서버가 정한 완료 또는 확인 상태만 끝 사건에 남긴다. 제목과 결과 원문은 관리자가 읽을 수 없다
 - 값이 틀린 인자에는 `isError` 와 무엇이 틀렸는지 한 줄로 답한다. 모델이 고쳐 다시 부를 수 있게 하려는 것이다
@@ -148,10 +149,11 @@ Control Plane MCP 서버가 `follow_up_propose` 를 둔다. 먼저 살펴보기 
 - 직접 더할 때 고른 대화는 요청자의 지우지 않은 대화여야 한다. 아니면 404 다
 - 고칠 때 본문에 없는 칸은 그대로 둔다. 기한만 `null` 로 보내 지울 수 있다
 - 바꾼 제목의 `title_key` 가 같은 사용자의 다른 열린 할 일과 같으면 409 다
+- **시작 글이 있는 챙기는 할 일은 `POST /api/v1/follow-ups/{id}/start` 로 시작한다.** 저장한 글을 기본 대화의 대기 줄에 새 사용자 메시지로 넣는다. 앞서 시작한 일이 끝나지 않았으면 `ALREADY_STARTED` 로 답하고 새로 넣지 않는다. 시작 글이 없거나 `OPEN` 이 아니면 409 다
 - 기본 대화는 `GET /api/v1/chat/conversations/{id}/follow-ups` 로 그 사용자의 열린 할 일과 제안을 읽는다. 기본 대화의 답이 낸 줄에는 그 답의 루트 실행 번호를 붙인다. 기본 대화가 아닌 대화를 물으면 빈 목록이다. 경로는 `ConversationFollowUpController` 가, 화면의 자리는 [기본 대화 하나 설계](../../chat/single-chat-ui/design.md) 의 「할 일과 알림의 새 자리(PR1)」 가 갖는다
 
 **제목을 로그, 실행 사건, 알림 줄에 남기지 않는다.** 제목은 모델이 쓴 글일 수 있어 화면은 평문으로 그린다(ADR-009).
-할 일을 대화의 `instructions` 에 싣지 않고([`docs/features/memory/memory/README.md`](../../memory/memory/README.md)), 할 일에서 Hermes 실행이나 플러그인 호출을 시작하지 않는다.
+할 일을 대화의 `instructions` 에 싣지 않고([`docs/features/memory/memory/README.md`](../../memory/memory/README.md)), 할 일이 스스로 Hermes 실행이나 플러그인 호출을 시작하지 않는다. 사람이 "지금 하기" 를 눌러 보낸 메시지만 실행을 연다.
 
 ## 알림
 

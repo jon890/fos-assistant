@@ -223,6 +223,22 @@ class ConnectorToolPoliciesTest {
 
 
     @Test
+    @DisplayName("비밀 인자는 승인 방식과 상관없이 정책에 담고, 읽을 수 없는 선언이 있는 manifest 는 받지 않는다")
+    void keepsSecretArgumentsAndRejectsUnreadableOnes() {
+        assertThat(ConnectorToolPolicies.policy(secret(List.of("approvalNumber")))).hasValueSatisfying(
+            policy -> assertThat(policy.secretArguments()).containsExactly("approvalNumber"));
+        assertThat(ConnectorToolPolicies.policy(secret(null))).isEmpty();
+        assertThat(ConnectorToolPolicies.valid(manifest(2, VERIFY, OPTIONS, secret(null)))).isFalse();
+    }
+
+
+    private static ConnectorTool secret(List<String> names) {
+        return new ConnectorTool("submit_rows", "WRITE", "none", null, null, List.of(), null, Map.of(), null, false, null, false, false,
+            false, false, names);
+    }
+
+
+    @Test
     @DisplayName("식별자 인자는 required 도구에서만 정책에 담고 none 이나 always 도구의 선언은 버린다")
     void keepsIdentifiersOnlyForRequiredTools() {
         List<String> ids = List.of("filter_id");

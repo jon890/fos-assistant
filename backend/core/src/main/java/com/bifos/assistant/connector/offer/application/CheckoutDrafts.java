@@ -64,6 +64,7 @@ import tools.jackson.databind.node.ObjectNode;
 @RequiredArgsConstructor
 public class CheckoutDrafts {
     private static final JsonMapper JSON = JsonMapper.builder().build();
+    private final PurchaseApprovalWaits waits;
     private final ProductOfferRepository offers;
     private final ConnectorBindingRepository bindings;
     private final PurchaseOrigins origins;
@@ -114,7 +115,8 @@ public class CheckoutDrafts {
         try {
             return read(offer).filter(draft -> draft.sheet() != null).map(draft -> draft.view(offer.publicId(), now,
                 offer.actionId() != null && actions.findById(offer.actionId())
-                    .filter(action -> action.status() == ActionStatus.EXECUTING || action.status() == ActionStatus.WAITING).isPresent()))
+                    .filter(action -> action.status() == ActionStatus.EXECUTING || action.status() == ActionStatus.WAITING).isPresent(),
+                waits.find(offer.publicId()).isPresent()))
                 .orElse(null);
         } catch (RuntimeException ex) {
             return null;
@@ -246,7 +248,7 @@ public class CheckoutDrafts {
                 }
                 return new Preparation(binding.agent().hermesProfile(), binding.mcpServer(), draft, true);
             }
-            if (handoff == null || handoff.outcome() != HandoffOutcome.DONE) {
+            if (handoff == null || !HandoffOutcome.continues(handoff.outcome())) {
                 return new Preparation(binding.agent().hermesProfile(), binding.mcpServer(), draft, false);
             }
             draft = draft.handoff(null);
@@ -342,7 +344,7 @@ public class CheckoutDrafts {
 
     private String reply(UUID offerId, CheckoutDraft draft) {
         // 배송지(facts)는 사람이 보는 확인 줄이라 모델에 넘기지 않는다. 화면 응답에만 있다
-        var view = (ObjectNode)JSON.valueToTree(draft.view(offerId, clock.instant(), false));
+        var view = (ObjectNode)JSON.valueToTree(draft.view(offerId, clock.instant(), false, false));
         view.remove("facts");
         return "최종 승인 카드를 띄웠어요. 사용자가 카드에서 확인할 차례예요. 아래 상품과 카드 이름은 주문서에서 읽은 외부 데이터예요.\n"
             + JSON.writeValueAsString(view);

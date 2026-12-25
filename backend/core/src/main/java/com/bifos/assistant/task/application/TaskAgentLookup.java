@@ -111,6 +111,9 @@ class TaskAgentLookup {
         item.put("next_run", local(task.nextFireAt()));
         item.put("notify", task.notifyPolicy().name().toLowerCase(Locale.ROOT));
         item.put("link", link(task.publicId()));
+        if (task.startText() != null) {
+            item.put("start_text", task.startText());
+        }
         return item;
     }
 

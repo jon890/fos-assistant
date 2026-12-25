@@ -81,7 +81,7 @@ export function pickStage(field: Pick<ReportField, "stage">): boolean {
 }
 
 /**
- * 줄 안에 그릴 고르기 카드를 만든 차례로 낸다. 가장 새 카드는 접히거나 취소되지 않았으면 그리고, 앞 카드는 구매 승인을 기다리는 것만 그린다. 서버는 새
+ * 줄 안에 그릴 고르기 카드를 만든 차례로 낸다. 가장 새 카드는 접히거나 취소되지 않았으면 그리고, 앞 카드는 구매 승인을 기다리거나 승인한 뒤 다른 결제가 끝나기를 기다리는 것만 그린다. 서버는 새
  * 카드가 생기면 열린 앞 카드만 접으므로 승인을 기다리는 앞 카드가 남을 수 있고, 그 카드도 화면에서 사라지지 않게 한다. 수명이 지난 앞 카드는 새 카드가
  * 대신한 것이라 그리지 않는다(purchase-flow design 「PR6 카드 한 장(서버)」, 「PR7 카드 한 장(웹)」). 단계 보기와 기다림 카드 자리가 같은 기준을 쓴다
  */
@@ -92,6 +92,7 @@ export function lineOffers<
   return offers.filter((offer) =>
     offer === latest
       ? offer.status !== "FOLDED" && offer.status !== "CANCELLED"
-      : offer.purchaseApproval?.status === "READY",
+      : offer.purchaseApproval?.status === "READY" ||
+        offer.purchaseApproval?.status === "WAITING",
   );
 }
