@@ -92,15 +92,26 @@ class PaymentOrderJudgeTest {
 
 
     @Test
-    @DisplayName("수량과 옵션이 보이지 않은 줄은 빈 값으로 보내고, 지시문은 빈 값을 다르다는 뜻으로 읽지 않게 한다")
-    void hiddenQuantityAndOptionsStayEmpty() {
+    @DisplayName("보이지 않은 수량과 옵션은 null 로, 옵션이 없다고 읽은 줄은 빈 목록으로 구분해 보낸다")
+    void hiddenOptionsDifferFromNoOptions() {
         var hidden = new Line("삼다수 2L 12개", 11_900L, null, SINCE.plusSeconds(60), null, Source.ORDERS, "주문접수");
+        var none = new Line("삼다수 2L 12개", 11_900L, 1, SINCE.plusSeconds(60), null, Source.ORDERS, "주문접수", "one", List.of(), null);
 
-        String input = PaymentOrderJudge.input(EXPECTED, new PaymentOrderReport(true, List.of(hidden)), ZONE).orElseThrow();
+        String hiddenInput = PaymentOrderJudge.input(EXPECTED, new PaymentOrderReport(true, List.of(hidden)), ZONE).orElseThrow();
+        String noneInput = PaymentOrderJudge.input(EXPECTED, new PaymentOrderReport(true, List.of(none)), ZONE).orElseThrow();
 
-        String history = input.substring(input.indexOf("<external-data>"));
-        assertThat(history).contains("\"quantity\":null", "\"options\":[]");
-        assertThat(PaymentOrderJudge.INSTRUCTIONS).contains("`quantity` 가 null 이거나 `options` 가 비었으면");
+        assertThat(hiddenInput.substring(hiddenInput.indexOf("<external-data>"))).contains("\"quantity\":null", "\"options\":null");
+        assertThat(noneInput.substring(noneInput.indexOf("<external-data>"))).contains("\"options\":[]");
+    }
+
+
+    @Test
+    @DisplayName("지시문은 보이는 칸만 견주고, 주문서 넘기기에는 금액을 요구하지 않으며, 같은 상품의 주문이 있으면 없음을 고르지 않게 한다")
+    void instructionsKeepPrinciples() {
+        assertThat(PaymentOrderJudge.INSTRUCTIONS).contains("수량이나 옵션이 보이지 않는다는 까닭만으로 `UNSURE` 로 바꾸지 않는다",
+            "`ORDER_SHEET` 는 승인한 금액이 없으므로 금액이 다르거나 비어 있어도 같은 주문이다",
+            "`since` 뒤에 같은 상품의 주문이 있는데 수량, 옵션, 금액이 달라 같은 주문으로 고를 수 없으면 `NONE` 이 아니라 `UNSURE` 다",
+            "`NONE`: 읽은 줄 가운데 `since` 뒤에 주문된 이번 상품의 줄이 하나도 없다고 확신한다");
     }
 
 

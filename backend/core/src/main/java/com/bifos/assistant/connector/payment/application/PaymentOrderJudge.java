@@ -9,7 +9,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.IntStream;
@@ -56,8 +55,8 @@ public class PaymentOrderJudge {
         - `reason`: 고른 까닭 한 문장(100자 안). 시각의 앞뒤와, 금액과 시각이 맞는 시도의 `site` 가 몇 곳인지 적는다. 주소, 카드 번호, 전화번호는 적지 않는다.
         - `verdict`
           - `FOUND`: `since` 뒤에 주문된 줄 가운데 이번 결제와 같은 주문이고, 주문이 들어갔다고 보이는 주문이 한 건 있다.
-          - `PAYMENT_FOUND`: LAST_CHOICE에서 `ordersRead` 가 false 라 주문 상세를 확인하지 못했지만 이번 상품, 구성, 금액, 결제 시각과 일치하는 결제완료 줄을 PAYMENTS에서 한 건 확인했다. 주문 성립 확인과는 구분한다.
-          - `NONE`: 읽은 줄 가운데 이번 결제일 수 있는 줄이 하나도 없다고 확신한다.
+          - `PAYMENT_FOUND`: LAST_CHOICE에서 `ordersRead` 가 false 라 주문 상세를 확인하지 못했지만 이번 상품, 보이는 구성, 금액, 결제 시각과 일치하는 결제완료 줄을 PAYMENTS에서 한 건 확인했다. 주문 성립 확인과는 구분한다.
+          - `NONE`: 읽은 줄 가운데 `since` 뒤에 주문된 이번 상품의 줄이 하나도 없다고 확신한다.
           - `UNSURE`: 그 밖의 모든 경우. 조금이라도 의심되면 `UNSURE` 다. 아래에서 같은 주문이라고 정한 경우는 의심으로 보지 않는다.
         - `matchedLine`: `FOUND` 또는 `PAYMENT_FOUND` 일 때 이번 결제의 주문이라고 고른 줄의 `line`. 같은 주문이 `ORDERS` 와 `PAYMENTS` 에 모두 보이면 `ORDERS` 줄을 고른다. `FOUND` 와 `PAYMENT_FOUND` 가 아니면 null.
         - `matchedOrder`: `FOUND` 또는 `PAYMENT_FOUND` 일 때 그 줄과 같은 주문인 `orders` 의 `order`. `FOUND` 와 `PAYMENT_FOUND` 가 아니면 null.
@@ -65,10 +64,10 @@ public class PaymentOrderJudge {
 
         같은 주문인지 보는 법
         - 표기가 달라도 같은 상품, 같은 옵션, 같은 수량이면 같은 주문이다. 띄어쓰기, 대소문자, 단위 표기("2L x12" 와 "2L 12개"), 앞뒤의 광고 글("[특가]", "무료배송"), 판매처나 브랜드 이름의 있고 없음은 차이가 아니다.
-        - 금액은 할인, 쿠폰, 포인트, 배송비로 달라질 수 있다. 금액만 다르다고 다른 주문으로 보지 않는다. 승인한 금액보다 커도 같은 주문이면 같은 주문으로 고른다. 금액이 맞는지는 따로 확인한다. 수량이 보이지 않는 줄은 바로 아래 기준을 따른다. 금액이 크게 다르고 상품도 불분명하면 `UNSURE` 다.
-        - 줄의 `quantity` 가 null 이거나 `options` 가 비었으면 화면에서 보이지 않은 것이지 다르다는 뜻이 아니다. 수량이 보이지 않아도 상품이 같고, 금액이 기대값의 금액 가운데 하나와 같고, `since` 뒤의 주문이고, 그런 주문이 한 건뿐이면 같은 주문이다. 수량이 없다는 까닭으로 `UNSURE` 로 바꾸지 않는다. 수량이 보이지 않는데 금액도 다르거나 보이지 않으면 `UNSURE` 다.
-        - 기대값의 `options` 나 상품 이름에 고른 옵션(색, 크기, 맛, 회차, 좌석)이 있는데 줄의 상품 이름과 `options` 어디에도 보이지 않으면 `UNSURE` 다. 옵션이 달라도 금액은 같을 수 있다. 기대값에 옵션이 없으면 줄에 옵션이 보이지 않아도 된다.
-        - 보이는 수량이나 옵션이 기대값과 다르면 금액이 같아도 같은 주문이 아니다.
+        - 금액은 할인, 쿠폰, 포인트, 배송비로 달라질 수 있다. 금액만 다르다고 다른 주문으로 보지 않는다. 승인한 금액보다 커도 같은 주문이면 같은 주문으로 고른다. 금액이 맞는지는 따로 확인한다. 금액이 크게 다르고 상품도 불분명하면 `UNSURE` 다.
+        - 보이는 것만 견준다. `quantity` 나 `options` 가 null 이면 화면에서 보이지 않은 것이고, 빈 `options` 는 옵션이 없다고 읽은 것이다. 수량이나 옵션이 보이지 않는다는 까닭만으로 `UNSURE` 로 바꾸지 않는다.
+        - 상품이 같고, 보이는 수량과 옵션이 맞고, `since` 뒤의 주문이고, 그런 주문이 한 건뿐이면 같은 주문이다. `AUTH` 와 `LAST_CHOICE` 에서 수량이 보이지 않으면 금액도 기대값의 금액 가운데 하나와 같아야 하고, 아니면 `UNSURE` 다. `ORDER_SHEET` 는 승인한 금액이 없으므로 금액이 다르거나 비어 있어도 같은 주문이다.
+        - 모르면 다시 결제하지 않는다. `NONE` 은 두 번 결제로 이어질 수 있다. `since` 뒤에 같은 상품의 주문이 있는데 수량, 옵션, 금액이 달라 같은 주문으로 고를 수 없으면 `NONE` 이 아니라 `UNSURE` 다. 화면을 잘못 읽었을 수 있다.
         - 상품이 분명히 다른 줄(다른 물건, 다른 공연)은 이번 결제가 아니다.
 
         시각을 보는 법
@@ -196,7 +195,7 @@ public class PaymentOrderJudge {
         out.put("line", number);
         out.put("source", line.source() == null ? null : line.source().name());
         out.put("product", line.product());
-        out.put("options", line.options() == null ? List.of() : line.options());
+        out.put("options", line.options());
         out.put("quantity", line.quantity());
         out.put("amountKrw", line.amountKrw());
         if (line.amountKind() != null) {
