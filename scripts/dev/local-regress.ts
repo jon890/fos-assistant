@@ -777,18 +777,15 @@ export async function attachConnectors(
       const response = await send("POST", `/connections/${id}`, {
         values: FAKE_CONNECTION_VALUES[id],
       });
-      const { autoSpecialist } = (await response.json()) as {
-        autoSpecialist?: {
-          status: string;
-          agentCode: string | null;
-          reason: string | null;
-        } | null;
+      const { bindings, attachment } = (await response.json()) as {
+        bindings: { agentCode: string }[];
+        attachment?: { reason: string | null } | null;
       };
-      if (!autoSpecialist?.agentCode)
+      if (bindings.length === 0)
         throw new RegressError(
-          `${id}: 에이전트에 붙지 않았다(${autoSpecialist?.reason ?? "까닭 없음"})`,
+          `${id}: 에이전트에 붙지 않았다(${attachment?.reason ?? "까닭 없음"})`,
         );
-      agentOf.set(id, autoSpecialist.agentCode);
+      agentOf.set(id, bindings[0].agentCode);
     }
     for (let waited = 0; ; waited += POLL_MS) {
       const ready = new Set<string>();

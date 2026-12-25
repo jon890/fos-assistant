@@ -1503,7 +1503,8 @@ const fakeConnections = (
       agents.add(agentCode);
       bound.set(id, agentCode);
       return Response.json({
-        autoSpecialist: { status: "ATTACHED", agentCode, reason: null },
+        bindings: [{ agentCode }],
+        attachment: { status: "ATTACHED", reason: null },
       });
     }
     if (kind === "agents") agents.delete(id);
@@ -1567,9 +1568,9 @@ test("가짜 플러그인이 어느 에이전트에도 붙지 않으면 까닭�
         if (method === "GET") return Response.json([{ code: "primary" }]);
         calls.push(`${method} ${route}`);
         return Response.json({
-          autoSpecialist: {
+          bindings: [],
+          attachment: {
             status: "FAILED",
-            agentCode: null,
             reason: "CONNECTOR_PROFILE_NOT_READY",
           },
         });
