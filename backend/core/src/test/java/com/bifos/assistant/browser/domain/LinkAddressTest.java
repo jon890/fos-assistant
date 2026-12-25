@@ -320,6 +320,11 @@ class LinkAddressTest {
         "https://shop.example.com/claim/list",
         "https://shop.example.com/%EC%A3%BC%EB%AC%B8/list",
         "https://shop.example.com/main.do?menu=%EC%A3%BC%EB%AC%B8",
+        "https://shop.example.com/view.do?order=20261224001001",
+        "https://shop.example.com/view.do?order=A1234567",
+        "https://shop.example.com/view.do?orderNo=77",
+        "https://shop.example.com/view.do?orderBy=latest&menu=orders",
+        "https://shop.example.com/order/list?sort=latest",
         "https://shop.example.com/%ZZ"})
     @DisplayName("주문, 구매, 취소 내역과 뜻을 풀 수 없는 주소는 개인 화면으로 본다")
     void recognizesPersonalPage(String address) {
@@ -333,5 +338,20 @@ class LinkAddressTest {
         assertThat(LinkAddress.shareable("https://shop.example.com/item/1005006123456789.html?spm=a2g0o.home", false))
             .contains("https://shop.example.com/item/1005006123456789.html");
         assertThat(LinkAddress.shareable("https://news.example.com/article/001/0012345678?sid=104", false)).contains("https://news.example.com/article/001/0012345678");
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "https://shop.example.com/category/45?order=price_asc",
+        "https://shop.example.com/category/45?order=-price",
+        "https://shop.example.com/category/45?order=2",
+        "https://shop.example.com/search?q=cup&orderBy=latest",
+        "https://shop.example.com/search?q=cup&order_by=price%20desc",
+        "https://shop.example.com/category/45?sortOrder=low-price",
+        "https://shop.example.com/category/45?ordering=newest"})
+    @DisplayName("order 라는 이름으로 정렬한 공개 목록은 개인 화면으로 보지 않아 상품 링크를 그대로 준다")
+    void keepsSortedListPublic(String address) {
+        assertThat(LinkAddress.personalPage(address)).isFalse();
     }
 }

@@ -36,6 +36,8 @@ public final class LinkAddress {
     private static final Pattern NEWS_NAME = Pattern.compile("(?:article|news)" + NUMBER_SUFFIX + "|idxno");
     /** 화면을 좁히거나 차례를 정하지만 상품이나 글 하나를 가리키지는 않는 질의 이름이다. */
     private static final Pattern GROUP_NAME = Pattern.compile("(?:option|brand|category|cate|cat|dispcat|board|bbs)" + NUMBER_SUFFIX + "|sort");
+    /** 이름이 주문과 같은 낱말인 정렬 값이다. {@code order=주문번호} 도 있어 값이 정렬에 쓰는 낱말이나 짧은 번호일 때만 정렬로 본다. */
+    private static final Pattern ORDERING = Pattern.compile("(?i)(?:sort[_-]?)?order(?:[_-]?(?:by|type|dir|direction)|ing)?=(?:[+-]?[a-z]+(?:[_.,:+ -][a-z]+)*|\\d{1,2})");
     private static final Pattern SEARCH_NAME = Pattern.compile("q|query|kwd|keyword|search|searchword|searchkeyword|searchquery");
     private static final Pattern PAGE_NAME = Pattern.compile("p|pg|page|pageno|pagenum|pagenumber|pageindex");
     /** 지워도 같은 화면을 여는 질의 이름이다. 광고 추적과 세션 번호다. */
@@ -110,7 +112,8 @@ public final class LinkAddress {
         }
         try {
             return Stream.of(address.substring(slash).split("[/?#;&]")).filter(part -> !search(part))
-                .flatMap(part -> Stream.of(decode(part).split("[/?#;&=]"))).anyMatch(LinkPath::privateSegment);
+                .map(LinkAddress::decode).map(part -> ORDERING.matcher(part).matches() ? part.substring(part.indexOf('=') + 1) : part)
+                .flatMap(part -> Stream.of(part.split("[/?#;&=]"))).anyMatch(LinkPath::privateSegment);
         } catch (IllegalArgumentException ex) {
             return true;
         }
