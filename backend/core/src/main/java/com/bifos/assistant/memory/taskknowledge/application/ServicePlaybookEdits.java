@@ -105,16 +105,15 @@ public class ServicePlaybookEdits {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "브라우저 공통 요령은 지울 수 없습니다.");
         }
         // 편집과 같은 순서로 잠근다. main 을 먼저 잠가 같은 사이트의 저장과 겹치지 않게 한다.
-        entries.lockPublicFile(fileKey(site, PlaybookFormat.MAIN)).orElseThrow(ServicePlaybookEdits::notFound);
+        Memory main = entries.lockPublicFile(fileKey(site, PlaybookFormat.MAIN)).orElseThrow(ServicePlaybookEdits::notFound);
         Map<String, Memory> files = new LinkedHashMap<>();
         PlaybookFormat.FILES.forEach(path -> entries.lockPublicFile(fileKey(site, path)).ifPresent(file -> files.put(path, file)));
         var actual = files.entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, entry -> entry.getValue().revision()));
         if (!actual.equals(expectedRevisions)) {
             throw new ApiException(ErrorCode.MEMORY_REVISION_CONFLICT, "확인한 뒤 파일이 바뀌었습니다. 현재 파일을 다시 확인해 주세요.");
         }
-        Map<String, String> contents = new LinkedHashMap<>();
-        files.forEach((path, file) -> contents.put(path, file.content()));
-        if (validateSite(site, contents).loginValuesNever()) {
+        // 지금 형식 규칙에 맞지 않는 옛 원문도 지울 수 있게 표시만 읽는다.
+        if (PlaybookFormat.marksLoginValuesNever(main.content())) {
             // 지우면 이 표시도 사라져 다음 로그인부터 값이 저장될 수 있다.
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "로그인 값을 저장하지 않기로 정한 사이트라 지울 수 없습니다. 지우면 그 보호도 사라집니다.");
         }

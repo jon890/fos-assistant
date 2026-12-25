@@ -580,6 +580,33 @@ class TaskKnowledgeAdminApiTest {
     }
 
 
+    @Test
+    @DisplayName("지금 형식 규칙에 맞지 않는 옛 원문도 지울 수 있고, 그때도 로그인 값을 저장하지 않는다는 표시가 있으면 막는다")
+    void deletesSiteThatNoLongerMatchesFormat() throws Exception {
+        String url = "/api/v1/admin/task-knowledge/playbooks/example-org";
+        var files = exampleFiles();
+        Map<String, Integer> revisionsRead = new LinkedHashMap<>();
+        files.keySet().forEach(path -> revisionsRead.put(path, 1));
+        String owned = "document_key like 'example-org--file--%'";
+        String change = "update memory set content = ? where scope = 'SERVICE' and document_key = ?";
+        String main = PlaybookFormat.documentKey("example-org", PlaybookFormat.MAIN);
+        try {
+            assertThat(call(admin, "POST", url, Map.of("files", files)).statusCode()).isEqualTo(204);
+            jdbc.update(change, "절 제목이 없는 옛 원문", PlaybookFormat.documentKey("example-org", "references/blocks.md"));
+            jdbc.update(change, files.get(PlaybookFormat.MAIN).replace("domains:", "login_values: never\ndomains:"), main);
+            var refused = body(call(admin, "POST", url + "/delete", Map.of("expectedRevisions", revisionsRead)), 400);
+            assertThat(refused.path("message").asString()).contains("로그인 값을 저장하지 않기로");
+
+            jdbc.update(change, files.get(PlaybookFormat.MAIN), main);
+            assertThat(call(admin, "POST", url + "/delete", Map.of("expectedRevisions", revisionsRead)).statusCode()).isEqualTo(204);
+            assertThat(jdbc.queryForObject("select count(*) from memory where " + owned, Integer.class)).isZero();
+        } finally {
+            jdbc.update("delete from memory_revision where " + owned);
+            jdbc.update("delete from memory where scope = 'SERVICE' and " + owned);
+        }
+    }
+
+
     private static Map<String, String> exampleFiles() {
         return Map.of("PLAYBOOK.md", "---\nsite: example-org\ntitle: 이용 내역\ndomains: [example.org]\n---\n## 이용 내역 {#history}\n내역 메뉴를 연다.\n",
             "references/access.md", "## 접근 {#access}\n첫 화면을 연다.\n",
