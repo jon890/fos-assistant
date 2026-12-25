@@ -3,6 +3,7 @@ package com.bifos.assistant.browser.simpleauth.presentation;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthValues;
 import com.bifos.assistant.browser.simpleauth.application.SavedIdentities;
 import com.bifos.assistant.browser.simpleauth.application.dto.MyIdentityView;
+import com.bifos.assistant.browser.simpleauth.presentation.dto.MyIdentitySwitchRequest;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -32,11 +33,6 @@ public class MyIdentityController {
     private final CurrentUserProvider currentUser;
 
 
-    /** 스위치를 바꾸는 본문이다. */
-    record SwitchRequest(Boolean enabled) {
-    }
-
-
     @GetMapping
     public MyIdentityView read() {
         return identities.view(currentUser.require().id());
@@ -60,7 +56,7 @@ public class MyIdentityController {
 
 
     @PutMapping("/enabled")
-    public MyIdentityView change(@RequestBody SwitchRequest request) {
+    public MyIdentityView change(@RequestBody MyIdentitySwitchRequest request) {
         Long userId = currentUser.require().id();
         if (request.enabled() == null) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "enabled is required");
