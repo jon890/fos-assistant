@@ -1,6 +1,7 @@
 package com.bifos.assistant.proactive.check.application.dto;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.TextStyle;
@@ -29,5 +30,11 @@ public record CheckNow(Instant instant, ZoneId zone, String zoneName) {
         ZonedDateTime local = at.atZone(zone);
         return local.toLocalDateTime().withNano(0) + " (" + zoneName + ", "
             + local.getDayOfWeek().getDisplayName(TextStyle.FULL, Locale.KOREAN) + ")";
+    }
+
+
+    /** 날짜만 적는 줄의 값이다. 그 시각이 든 서비스 시간대의 날이다. */
+    public LocalDate dateOf(Instant at) {
+        return LocalDate.ofInstant(at, zone);
     }
 }

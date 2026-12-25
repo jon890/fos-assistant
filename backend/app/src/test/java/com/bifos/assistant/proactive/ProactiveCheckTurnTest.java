@@ -564,7 +564,7 @@ class ProactiveCheckTurnTest {
 
         String input = stub().received().getLast().input();
         assertThat(input)
-            .contains("- 지난 살펴보기: " + first.finishedAt())
+            .contains("- 지난 살펴보기: " + ProactiveTestSupport.serviceTime(first.finishedAt()))
             .contains("- 그 뒤 사용자가 기본 대화에 보낸 메시지: 1개")
             .contains("- Memory 문맥이 지난 살펴보기와 같은지: 같음")
             .contains("- " + TOPIC_KEY + " · Kafka 정확히 한 번 처리 · " + SOURCE_URL + " · 알린 날 ")

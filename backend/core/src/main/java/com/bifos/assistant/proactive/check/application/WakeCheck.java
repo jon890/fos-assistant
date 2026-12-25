@@ -42,7 +42,7 @@ class WakeCheck implements CheckKind {
 
     @Override
     public String input(ProactiveCheck check, CheckNow now) {
-        return new ProactiveCheckInput(owner, agentId, check, null, deps).buildInput(now.instant());
+        return new ProactiveCheckInput(owner, agentId, check, null, deps).buildInput(now);
     }
 
 
