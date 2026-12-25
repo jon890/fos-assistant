@@ -581,6 +581,19 @@ class BrowserTurnsTest {
         turns.await(USER, "turn:3", null, Duration.ZERO);
 
         assertThat(turns.<Long>read(USER, -1L, line -> line.signals)).isZero();
+
+        List<Function<String, BrowserTurnAnswer>> askers = List.of(key -> turns.request(USER, key, null, true),
+            key -> turns.await(USER, key, null, Duration.ZERO));
+        for (Function<String, BrowserTurnAnswer> asker : askers) {
+            setUp();
+            granted.clear();
+            waitBehindHuman("subtask:1");
+
+            assertThat(asker.apply("subtask:1")).isEqualTo(BrowserTurnAnswer.GRANTED);
+
+            assertThat(granted).as("줄에 섰던 일이 스스로 다시 확인해 차례를 받았다").containsExactly(new BrowserTurnGranted(USER, "subtask:1"));
+            assertThat(turns.<Long>read(USER, -1L, line -> line.signals)).isZero();
+        }
     }
 
 
