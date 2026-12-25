@@ -30,6 +30,9 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class BrowserHumanCharge {
 
+    /** 사람이 없다는 답이 겹친 읽기 때문에 버려질 때 읽는 횟수의 상한이다 */
+    private static final int MAX_READS = 3;
+
     private final UserBrowserRepository browsers;
     private final BrowserHumanCards cards;
     private final BrowserApprovedRuns approvedRuns;
@@ -59,8 +62,7 @@ public class BrowserHumanCharge {
             return known;
         }
         try {
-            load(userId);
-            return lastKnown(userId);
+            return Optional.of(load(userId));
         } catch (RuntimeException ex) {
             log.debug("browser human charge read failed userId={} kind={}", userId, ex.getClass().getSimpleName());
             return Optional.empty();
@@ -97,14 +99,27 @@ public class BrowserHumanCharge {
 
 
     /**
-     * DB 를 읽어 답하고 마지막 판정을 바꾼다. 읽는 사이 다른 읽기가 사람 차지를 적었으면 사람이 없다는 이 답은 그 전 상태일 수 있어 마지막 판정으로 두지 않는다.
-     * 그사이 정말 돌려줬으면 다음 읽기가 바로잡는다.
+     * DB 를 읽어 답하고 마지막 판정을 바꾼다. 읽는 사이 다른 읽기가 사람 차지를 적었으면 사람이 없다는 답은 가져오기 전의 상태인지 돌려준 뒤의 상태인지 알 수
+     * 없다. 버리고 다시 읽는다. 다시 읽어도 되풀이되면 사람 차지로 남기고 다음 읽기가 바로잡는다.
      */
     private HumanCharge load(Long userId) {
+        for (int read = 1; read < MAX_READS; read++) {
+            Optional<HumanCharge> judged = readOnce(userId);
+            if (judged.isPresent()) {
+                return judged.orElseThrow();
+            }
+        }
+        return readOnce(userId).orElseGet(() -> last.get(userId).charge());
+    }
+
+
+    /** 한 번 읽어 마지막 판정으로 둔다. 읽는 사이 사람 차지가 적혀 사람이 없다는 답을 버렸으면 비어 있다. */
+    private Optional<HumanCharge> readOnce(Long userId) {
         long seen = humanCount(last.get(userId));
         UserBrowser browser = browsers.findByUserId(userId).orElse(null);
         HumanCharge now = browser == null || browser.status() != UserBrowserStatus.RUNNING ? HumanCharge.NOBODY : chargeOf(userId, browser);
         AtomicBoolean started = new AtomicBoolean();
+        AtomicBoolean stale = new AtomicBoolean();
         last.compute(userId, (id, before) -> {
             long count = humanCount(before);
             if (now.human()) {
@@ -112,6 +127,7 @@ public class BrowserHumanCharge {
                 return new Judged(now, count + 1);
             }
             if (count != seen) {
+                stale.set(true);
                 return before;
             }
             humanInputs.remove(id);
@@ -121,7 +137,7 @@ public class BrowserHumanCharge {
             // 사람 차지가 시작됐다. 넘기기 카드가 열린 때도 열린 중계를 닫아 사람이 넘겨받은 화면에 비서 입력이 끼지 않게 한다
             holds.closeRelays(browser.id());
         }
-        return now;
+        return stale.get() ? Optional.empty() : Optional.of(now);
     }
 
 

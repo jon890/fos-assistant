@@ -85,6 +85,26 @@ class BrowserHumanChargeTest {
     }
 
 
+    @Test
+    @DisplayName("돌려주기 전에 시작한 읽기가 돌려준 뒤의 읽기 도중에 끝나 사람 차지를 적어도, 다시 읽어 돌려준 것을 바로 알고 차례를 준다")
+    void staleTakeoverDoesNotHideGiveBack() {
+        store(browser(true));
+        charge.refresh(USER);
+        when(browsers.findByUserId(USER)).thenAnswer(call -> {
+            // 돌려준 뒤의 읽기가 도는 사이, 돌려주기 전의 줄을 읽고 멈췄던 탭 확인이 끝난다
+            store(browser(true));
+            charge.refresh(USER);
+            store(browser(false));
+            return Optional.of(browser(false));
+        });
+
+        charge.refresh(USER);
+
+        assertThat(charge.lastKnown(USER)).map(HumanCharge::human).contains(false);
+        assertThat(turns.request(USER, "turn:1", null, false).granted()).isTrue();
+    }
+
+
     private void store(UserBrowser browser) {
         // 이미 답을 정한 자리를 다시 정할 때 앞의 답이 돌지 않게 doReturn 을 쓴다
         doReturn(Optional.of(browser)).when(browsers).findByUserId(USER);
