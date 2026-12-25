@@ -7,6 +7,7 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
+import com.bifos.assistant.hermes.domain.ConnectorTransport;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.hermes.domain.ConnectorRemote;
 import com.bifos.assistant.hermes.application.dto.ConnectorRequestValues;
@@ -79,7 +80,7 @@ class HttpHermesConnectorValuesTest {
 
         List<ConnectorManifest> catalog = client.readCatalog();
 
-        assertThat(catalog).extracting(ConnectorManifest::transport).containsExactly("stdio", "http", null, null);
+        assertThat(catalog).extracting(ConnectorManifest::transport).containsExactly(ConnectorTransport.LOCAL, ConnectorTransport.REMOTE, null, null);
         assertThat(catalog).extracting(ConnectorManifest::remote).containsExactly(false, true, false, false);
         assertThat(catalog).extracting(ConnectorManifest::transportKnown).containsExactly(true, true, false, false);
     }

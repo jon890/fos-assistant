@@ -1,5 +1,6 @@
 package com.bifos.assistant.hermes.infra;
 
+import com.bifos.assistant.hermes.application.dto.HermesRunEventType;
 import com.bifos.assistant.hermes.config.HermesProperties;
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -7,7 +8,6 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.util.Locale;
 import java.util.Optional;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -95,7 +95,7 @@ public class HermesRunReplay {
             JsonNode root = objectMapper.readTree(raw);
             JsonNode type = root.has("event") ? root.get("event") : root.path("type");
             return type.isTextual()
-                ? HermesRunTerminal.ofTerminalEvent(type.asText().toLowerCase(Locale.ROOT), root)
+                ? HermesRunEventType.fromWord(type.asText()).flatMap(event -> HermesRunTerminal.ofTerminalEvent(event, root))
                 : Optional.empty();
         } catch (JacksonException ex) {
             return Optional.empty();

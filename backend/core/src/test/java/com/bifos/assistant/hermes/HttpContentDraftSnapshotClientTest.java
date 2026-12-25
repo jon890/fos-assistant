@@ -1,5 +1,6 @@
 package com.bifos.assistant.hermes;
 
+import com.bifos.assistant.hermes.domain.ConnectorSnapshotCapabilities;
 import com.bifos.assistant.hermes.application.port.ContentDraftJobNotFound;
 import com.bifos.assistant.hermes.infra.HttpContentDraftSnapshotClient;
 import com.bifos.assistant.hermes.infra.HttpHermesConnectorClient;
@@ -134,7 +135,8 @@ class HttpContentDraftSnapshotClientTest {
             });
             var catalog = new HttpHermesConnectorClient(TestHermesProperties.of(null, "http://127.0.0.1:" + server.getAddress().getPort(), "synthetic-token", null),
                 new SandboxAttachmentDirectory(System.getProperty("java.io.tmpdir")));
-            assertThat(catalog.readCatalog().getFirst().snapshot().capabilities()).containsEntry("compile", true).containsEntry("start", true).containsEntry("status", true);
+            assertThat(catalog.readCatalog().getFirst().snapshot().capabilities())
+                .isEqualTo(new ConnectorSnapshotCapabilities(true, true, true));
             assertThat(compile()).isEqualTo(golden.path("snapshot"));
             assertThat(generated.path("payloadHex").stringValue()).isEqualTo(golden.path("payloadUtf8Hex").stringValue());
         } finally {

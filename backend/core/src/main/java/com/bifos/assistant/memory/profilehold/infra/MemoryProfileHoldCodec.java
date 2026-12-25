@@ -2,10 +2,10 @@ package com.bifos.assistant.memory.profilehold.infra;
 
 import com.bifos.assistant.memory.profilehold.domain.MemoryProfileHold;
 import com.bifos.assistant.memory.profilehold.domain.MemoryProfileHold.Segment;
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import tools.jackson.core.JacksonException;
@@ -24,33 +24,35 @@ public final class MemoryProfileHoldCodec {
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
 
+    /** 저장하는 글의 모양이다. 나누지 못한 가림은 조각과 제목 칸이 없다. */
+    private sealed interface StoredHold {
+    }
+
+    @JsonPropertyOrder({"version", "revision", "unsplit", "resolved"})
+    private record Unsplit(int version, int revision, boolean unsplit, @JsonInclude(JsonInclude.Include.NON_EMPTY) List<String> resolved)
+        implements
+            StoredHold {
+    }
+
+    @JsonPropertyOrder({"version", "revision", "segments", "title", "summary", "resolved"})
+    private record Split(int version, int revision, List<StoredSegment> segments, String title,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String summary, @JsonInclude(JsonInclude.Include.NON_EMPTY) List<String> resolved)
+        implements
+            StoredHold {
+    }
+
+    @JsonPropertyOrder({"field", "text"})
+    private record StoredSegment(String field, String text) {
+    }
+
+
     public static String encode(MemoryProfileHold hold) {
-        Map<String, Object> root = new LinkedHashMap<>();
-        root.put("version", VERSION);
-        root.put("revision", hold.revision());
-        if (hold.unsplit()) {
-            root.put("unsplit", true);
-            if (!hold.resolved().isEmpty()) {
-                root.put("resolved", hold.resolved());
-            }
-            return JSON.writeValueAsString(root);
-        }
-        List<Map<String, Object>> segments = new ArrayList<>();
-        for (Segment segment : hold.segments()) {
-            Map<String, Object> row = new LinkedHashMap<>();
-            row.put("field", segment.field());
-            row.put("text", segment.text());
-            segments.add(row);
-        }
-        root.put("segments", segments);
-        root.put("title", hold.title());
-        if (hold.summary() != null) {
-            root.put("summary", hold.summary());
-        }
-        if (!hold.resolved().isEmpty()) {
-            root.put("resolved", hold.resolved());
-        }
-        return JSON.writeValueAsString(root);
+        StoredHold stored = hold.unsplit()
+            ? new Unsplit(VERSION, hold.revision(), true, hold.resolved())
+            : new Split(VERSION, hold.revision(),
+                hold.segments().stream().map(segment -> new StoredSegment(segment.field(), segment.text())).toList(),
+                hold.title(), hold.summary(), hold.resolved());
+        return JSON.writeValueAsString(stored);
     }
 
 
