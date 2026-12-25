@@ -402,6 +402,9 @@ public final class ArchitectureRules {
     /** rule-70: 까닭과 예외는 docs/code-rules/rule-70.md를 본다. */
     public static final ArchRule APPLICATION_ROOT_HOLDS_ONLY_BEANS = PackageLayoutRules.applicationRootHoldsOnlyBeans(PackageLayoutRules.PRODUCTION_ROOT);
 
+    /** rule-70: 까닭과 예외는 docs/code-rules/rule-70.md를 본다. */
+    public static final ArchRule MCP_ROOT_LAYERS_TAKE_NO_NEW_TYPES = PackageLayoutRules.mcpRootLayersTakeNoNewTypes(PackageLayoutRules.PRODUCTION_ROOT);
+
     /** rule-71: 까닭과 예외는 docs/code-rules/rule-71.md를 본다. */
     public static final ArchRule APPLICATION_SUBPACKAGES_ARE_DTO_AND_PORT = PackageLayoutRules.applicationSubpackagesAreDtoAndPort(PackageLayoutRules.PRODUCTION_ROOT);
 
