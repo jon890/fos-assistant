@@ -222,7 +222,6 @@ function safeSummary(value: unknown) {
     available: bool(item.available),
     bindings: safeBindings(item.bindings),
     standardPlugin: item.standardPlugin === true,
-    singleBinding: item.singleBinding === true,
     ownerBrowser: item.ownerBrowser === true,
     oauth: safeOAuth(item.oauth),
     ...safeStartFields(item),

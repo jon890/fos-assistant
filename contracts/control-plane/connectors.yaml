@@ -1101,7 +1101,7 @@ components:
     ConnectorView:
       type: object
       required: [id, title, description, icon, link, fields, tools, myStatus, available, bindings, readmeUrl, linkKind, standardPlugin,
-        singleBinding, ownerBrowser, oauth, version, changes, changelogUrl, startUseCase, needsShell, tier]
+        ownerBrowser, oauth, version, changes, changelogUrl, startUseCase, needsShell, tier]
       properties:
         id:
           type: string
@@ -1139,8 +1139,6 @@ components:
         linkKind:
           $ref: '#/components/schemas/ConnectorLinkKind'
         standardPlugin:
-          type: boolean
-        singleBinding:
           type: boolean
         ownerBrowser:
           type: boolean

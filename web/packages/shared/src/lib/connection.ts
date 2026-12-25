@@ -93,8 +93,6 @@ export type ConnectorSummary = {
   bindings: BoundAgent[];
   /** `assistant.json` 이 없는 표준 플러그인인가. 그 도구는 부탁하면 바로 실행한다. */
   standardPlugin: boolean;
-  /** 연결 하나를 에이전트 하나에만 붙이는가. */
-  singleBinding: boolean;
   /** 사용자 브라우저를 쓰는 플러그인인가. 대화의 「에이전트 화면 보기」 단추가 쓴다. */
   ownerBrowser: boolean;
   /** 단추 연결(OAuth)을 선언한 플러그인만 있다. 선언하지 않은 플러그인은 null 이다. */

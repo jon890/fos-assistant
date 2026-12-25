@@ -127,7 +127,6 @@ public final class ConnectionDtos {
             value.appearance().readmeUrl(),
             ConnectorLinkKind.fromValue(value.appearance().linkKind()),
             value.standardPlugin(),
-            value.singleBinding(),
             value.ownerBrowser(),
             oauthSummary(value.oauth()),
             value.appearance().release().version(),

@@ -293,7 +293,7 @@ REQ5, REQ6 의 책임이다. 테이블과 컬럼을 늘리지 않는다. 지금 
 | `agent.application.AgentLifecycleService` | `create(user, introduction, visibility)` 를 더한다. 이름만 받던 만들기와 같은 잠금과 상한이고, 행을 저장하기 전에 소개를 함께 적어 소개 저장이 따로 실패하지 않는다 |
 | `connector.connection.application.SpecialistAgentCreator` (새 빈) | 아래 「순서와 거두기」. 만들기, 성격 틀, 붙이기, 떼기를 부르고 실패하면 역순으로 거둔다. 자기 트랜잭션은 없다. 부르는 단계가 각자 잠그고 커밋한다 |
 | `connector.connection.presentation.SpecialistAgentController` | `POST /api/v1/connections/{connectorId}/specialist` |
-| `ConnectorSummary`, `ConnectionDtos.ConnectorView` | `singleBinding` 칸. 화면이 떼기 칸을 잠그는 데 쓴다 |
+| `ConnectorSummary`, `ConnectionDtos.ConnectorView` | `singleBinding` 칸. 화면이 떼기 칸을 잠그는 데 썼다. 그 화면을 지워 2026-12-25 에 응답(`ConnectorView`)에서 뺐고, 서버 안의 `ConnectorSummary` 에만 남는다 |
 | 화면의 만들기 부품 | 2026-12-24 에 지웠다([ADR-20261224 / primary-uses-connections](../../../adr/ADR-20261224-primary-uses-connections.md)). 아래 「화면」 의 만들기도 없다 |
 
 ### API

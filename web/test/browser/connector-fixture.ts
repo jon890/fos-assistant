@@ -11,7 +11,6 @@ export const CONNECTOR_DEFAULTS = {
   linkKind: "service",
   tier: "experimental",
   standardPlugin: false,
-  singleBinding: false,
   ownerBrowser: false,
   oauth: null,
   startUseCase: null,
