@@ -78,8 +78,9 @@ function send(method: string, params: Json = {}, sessionId?: string) {
 }
 
 /** 막기를 켜지 못했다. 여기서 끝나면 멈춰 세운 창이 풀려 요청이 나가므로, 알리고 중계가 끌 때까지 붙어 있는다. */
-const giveUp = (error: Error) =>
+const giveUp = (error: Error): void => {
   emit({ event: "failed", reason: error.message });
+};
 
 /** 명령은 보낸 순서대로 처리된다. 서비스 워커는 풀어 준 뒤에야 답하므로 답을 기다리기 전에 풀어 준다. */
 async function enable(sessionId: string, type: string): Promise<void> {

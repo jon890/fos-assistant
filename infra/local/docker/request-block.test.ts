@@ -275,8 +275,6 @@ async function press(cdp: number, address: string, script: string) {
   )
     await pause(50);
   const seen = await evaluate(script);
-  // 마지막의 화면 이동까지 끝나기를 기다린다
-  await pause(1_000);
   socket.close();
   return seen;
 }
@@ -309,6 +307,13 @@ test(
       끼운화면: "막힘",
       새창: "막힘",
     });
+    // 새 창에 가린 화면의 타이머는 늦게 돌아, 마지막의 폼 전송이 막히거나 새어 나갈 때까지 기다린다
+    const formDone = async () =>
+      reached(shop.hits).length > 0 ||
+      (await ask("GET", "/request-block")).body.blocked.some(
+        ({ path }) => path === "/order/form",
+      );
+    while (!(await formDone())) await pause(50);
     assert.deepEqual(reached(shop.hits), []);
     assert.ok(shop.hits.includes("POST /stock?option=1"));
     assert.ok(shop.hits.includes("POST /moved"));
