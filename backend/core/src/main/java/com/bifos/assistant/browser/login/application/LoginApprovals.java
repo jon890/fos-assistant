@@ -163,8 +163,7 @@ public class LoginApprovals {
             Optional<Judged> filled = fill.card(entry, judged.form(), judged.step(), true);
             if (filled.isPresent()) {
                 // 저장값으로 새로 넣었다. 카드에 앞서 넣은 값은 이번 로그인에 쓰지 않아 저장 후보에서 지운다. 남기면 로그인이 끝날 때 방금 쓴 저장값을 덮는다
-                entry.wipe();
-                entry.valuesAt = null;
+                entry.forgetValues();
                 judged = filled.get();
             }
         }
@@ -186,13 +185,17 @@ public class LoginApprovals {
         }
         entry.progress = fresh;
         entry.forgetApproval();
+        Optional<LoginCardState> refilled = cards.refillRejected(logins, judging, entry);
+        if (refilled.isPresent()) {
+            log.info("card approval restarted site={} step={}", entry.site, entry.step);
+            return refilled.get();
+        }
         judged = driver.judge(entry.browserKey, entry.tab, fresh);
         if (judged.form() != null && (judged.step() == LoginStep.CREDENTIALS || judged.step() == LoginStep.USERNAME)) {
             Optional<Judged> filled = fill.card(entry, judged.form(), judged.step());
             if (filled.isPresent()) {
                 // 저장값으로 새로 넣었다. 카드에 앞서 넣은 값은 이번 로그인에 쓰지 않아 저장 후보에서 지운다. 넣은 저장 아이디는 가리기용으로 남는다
-                entry.wipe();
-                entry.valuesAt = null;
+                entry.forgetValues();
                 judged = filled.get();
             }
         }
@@ -207,12 +210,11 @@ public class LoginApprovals {
      */
     private LoginCardState restartProvider(LoginEntry entry) {
         entry.forgetApproval();
-        entry.wipe();
-        entry.valuesAt = null;
+        entry.forgetValues();
         Optional<Judged> again = steps.again(entry);
         log.info("card provider login restarted site={} pressed={}", entry.site, again.isPresent());
         if (again.isPresent()) {
-            return logins.applied(entry, again.get());
+            return logins.appliedProvider(entry, again.get());
         }
         Judged judged = driver.judge(entry.browserKey, entry.working(), entry.progress);
         entry.step = judged.step();

@@ -436,6 +436,9 @@ public class BrowserLogins {
                 entry.submitting = true;
                 entry.refusedReason = null;
                 entry.recordHumanActivity(clock.instant());
+                if (LoginCardMarks.CREDENTIALS.equals(pressedKind(values))) {
+                    entry.receivedAt = clock.instant();
+                }
                 // 한 번 쓰는 값은 이 요청 안에서 시작한 판단의 요약에서만 가리고, 요청이 끝나면 놓는다(설계 DECISION51)
                 entry.oneTime = ONE_TIME.stream().map(values::get).flatMap(Optional::stream).toList();
                 Optional<String> shown = entry.tab == null && !entry.finished && !entry.reenter ? cards.takeUnjudged(key, browserKey) : Optional.empty();
@@ -742,6 +745,13 @@ public class BrowserLogins {
             return state;
         }
         return judgedEnd(entry, judging.card(entry, entry.judgedTab().tab(), judged.form(), state, true));
+    }
+
+
+    /** 간편 로그인 단추를 누른 뒤의 판정이다. 멈춘 계정 화면이 앞서 받아 로그인하지 못한 값의 사이트면 그 값을 다시 넣는다. */
+    LoginCardState appliedProvider(LoginEntry entry, Judged judged) {
+        LoginCardState state = applied(entry, judged);
+        return entry.finished || entry.provider == null ? state : cards.refillRejected(this, judging, entry).orElse(state);
     }
 
 
@@ -1053,7 +1063,7 @@ public class BrowserLogins {
                     // 원격 화면으로 로그인을 마쳤지만 저장할 값이 없거나 다시 넣지 않아 저장 없이 끝냈다. 끝이니 저장과 상관없이 작업 주소로 돌아간다(flow.md 「로그인 고리」 의 경로 표)
                     cards.reloadStuck(entry.browserKey, entry.site, entry.tab, true);
                 } else if (done && entry.trusted) {
-                    // 로그인됐는지 확인하지 못했지만 사람이 이어서 하기를 골랐다. 저장하지 않고 작업 주소로 돌아가 비서가 그 화면을 본다
+                    // 로그인됐는지 확인하지 못했지만 사람이 이어서 하기를 골랐다. 로그인된 값으로는 저장하지 않고 작업 주소로 돌아가 비서가 그 화면을 본다
                     cards.reloadStuck(entry.browserKey, entry.site, entry.tab, true);
                 }
             }
@@ -1064,7 +1074,7 @@ public class BrowserLogins {
     }
 
 
-    /** 진행 기록의 보존 시각부터 {@link #LIFETIME} 이 지난 기록을 닫고 받은 지 그만큼 지난 값을 지운다(설계 DECISION25). */
+    /** 진행 기록의 보존 시각부터 {@link #LIFETIME} 이 지난 기록을 닫고 받은 지 그만큼 지난 값을 지운다(설계 DECISION25). 로그인하지 못한 값은 지우기 전에 저장한다. */
     @Scheduled(fixedDelayString = "${assistant.browser.sweep-interval}", initialDelayString = "${assistant.browser.sweep-interval}")
     public void expire() {
         Instant cutoff = clock.instant().minus(LIFETIME);
@@ -1076,12 +1086,14 @@ public class BrowserLogins {
                         // 카드를 읽기만 했거나 로그인 탭을 열지 못한 기록은 닫힌 표시 없이 뺀다. 뒤늦게 넣어도 새 기록으로 받는다. 탭을 열지 못한
                         // 기록은 받아 둔 값을 쥐고 있을 수 있고, 빼고 나면 다시 점검하지 않으므로 여기서 지운다
                         entries.remove(key, entry);
+                        cards.saveClosed(entry);
                         entry.wipe();
                     } else if (entry.retainedAt.isBefore(cutoff)) {
                         end(key, false);
                     } else if (entry.valuesOutlived(cutoff)) {
+                        // 카드를 다시 만져 기록은 남았다. 로그인하지 못한 값은 그때까지의 답으로 저장한 뒤 지운다
+                        cards.saveClosed(entry);
                         entry.wipe();
-                        entry.valuesAt = null;
                     }
                 } finally {
                     entry.lock.unlock();
@@ -1162,6 +1174,7 @@ public class BrowserLogins {
         SaveOutcome outcome = SaveOutcome.UNAVAILABLE;
         try {
             outcome = cards.save(entry);
+            cards.saveClosed(entry);
         } finally {
             entry.notice = outcome.notice().orElse(null);
             entry.wipe();

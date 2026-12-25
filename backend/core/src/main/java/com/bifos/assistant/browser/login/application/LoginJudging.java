@@ -1181,6 +1181,9 @@ public class LoginJudging {
         if (judgment.captcha() != null && !fields.isEmpty() && onWorkingTab(entry, entry.shownTab)) {
             fields.add("captcha");
         }
+        if (entry.progress.submitted().isPresent() && (wrong || cameBack(entry, fields))) {
+            entry.rejectUnfinished();
+        }
         LoginCardState state = step(entry, formState, wrong ? LoginStep.WRONG : LoginStep.CREDENTIALS, fields, wrong ? "wrong" : null, null);
         if (!wrong && entry.retryMessage != null) {
             // 사이트 거부 카드에서 다시 해 볼 값이 없어 칸을 다시 보인다. 거부 문구를 칸 위에 그대로 둔다(스펙 DECISION117)

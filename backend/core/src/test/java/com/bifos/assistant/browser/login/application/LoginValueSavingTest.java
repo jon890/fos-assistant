@@ -39,6 +39,7 @@ import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.HashMap;
@@ -350,6 +351,57 @@ class LoginValueSavingTest {
             logins.end(key, finished);
         }
         verifyNotSaved();
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {"allowed", "never", "none"})
+    @DisplayName("카드를 다시 만져 기록이 남은 채 값의 수명이 다하면 지우기 전에 그때까지의 답으로 한 번 저장하고, 저장하지 말라는 답이 있었거나 답이 없으면 저장하지 않는다")
+    void savesOnceWhenValuesExpire(String answer) {
+        UUID key = submitted("none".equals(answer) ? BOT.replace(", \"value_saving\": \"allowed\"", "") : BOT, Relogin.skipped(SITE));
+        LoginEntry entry = logins.entry(BROWSER, key).orElseThrow();
+        if ("never".equals(answer)) {
+            entry.noteValueSaving(HOST, LoginJudgment.notLogin().withValueSaving(ValueSaving.NEVER));
+        }
+        entry.valuesAt = NOW.minus(Duration.ofMinutes(11));
+
+        logins.expire();
+
+        assertThat(logins.entry(BROWSER, key)).as("카드를 다시 만져 기록은 남는다").contains(entry);
+        assertThat(entry.keepsUnverified()).isFalse();
+        assertThat(entry.valuesAt).isNull();
+        logins.expire();
+        logins.end(key, false);
+        verify(saved, times("allowed".equals(answer) ? 1 : 0)).save(eq(OWNER), eq(SITE), eq(HOST), any(), eq(SavedLoginStatus.UNVERIFIED));
+    }
+
+
+    @Test
+    @DisplayName("값을 받은 뒤 그 사이트의 저장값이 바뀌었으면 늦게 닫힌 카드가 로그인하지 못한 값으로 덮지 않는다")
+    void lateCloseKeepsNewerValues() {
+        UUID key = submitted(BOT, Relogin.skipped(SITE));
+        when(saved.changedSince(OWNER, SITE, NOW)).thenReturn(true);
+
+        logins.end(key, false);
+
+        verifyNotSaved();
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("거부된 값을 쥔 채 로그인이 끝나면, 그 값으로 끝났을 때는 확인된 값만 저장하고 다른 방법으로 끝났을 때는 확인 안 됨으로 저장한다")
+    void rejectedValuesWhenLoginEnds(boolean sameValues) {
+        LoginEntry entry = entry(ValueSaving.ALLOWED);
+        cards.keepRejected(entry);
+        if (!sameValues) {
+            entry.forgetValues();
+        }
+
+        logins.finish(entry);
+
+        verify(saved, times(1)).save(anyLong(), anyString(), anyString(), any(), any());
+        verify(saved).save(eq(OWNER), eq(SITE), eq(HOST), any(), eq(sameValues ? SavedLoginStatus.READY : SavedLoginStatus.UNVERIFIED));
     }
 
 

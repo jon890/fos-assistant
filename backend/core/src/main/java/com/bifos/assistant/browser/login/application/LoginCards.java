@@ -226,7 +226,7 @@ public class LoginCards {
         if (judgment.login() && judgment.stage() == JudgeStage.HUMAN) {
             // 받은 값을 연 화면이 접근 제한이나 봇 확인이다. 쥔 값은 원격 화면으로 마치거나 카드가 닫힐 때 확인 안 됨으로 저장한다(스펙
             // DECISION121). 카드는 판단의 안내 한 줄과 큰 원격 화면 단추를 보인다
-            entry.markUnverified();
+            entry.keepHeld(clock.instant());
             entry.shown = judged.get();
             entry.shownTab = tab;
             entry.step = LoginStep.HUMAN;
@@ -248,7 +248,7 @@ public class LoginCards {
             }
             if (status == JudgeStatus.NOT_LOGIN) {
                 // 로그인하지 않은 홈처럼 로그인됐는지 확인되지 않은 화면이다. 받은 값을 쥔 채 카드는 닫지 않는다. 끝나지 않고 닫히면 확인 안 됨으로 저장한다
-                entry.markUnverified();
+                entry.keepHeld(clock.instant());
             }
             return logins.viewTab(entry, browserKey);
         }
@@ -277,7 +277,7 @@ public class LoginCards {
             return logins.refuse(entry, browserKey);
         }
         if (!judgment.login() || judgment.stage() == JudgeStage.HUMAN) {
-            entry.markUnverified();
+            entry.keepHeld(clock.instant());
             return card;
         }
         return fillFirst(logins, judging, entry, browserKey, judgment).orElse(card);
@@ -285,8 +285,8 @@ public class LoginCards {
 
 
     /**
-     * 사이트 거부 카드의 "다시 해 보기" 로 다시 연 로그인 화면에, 사이트가 받지 않은 값을 진행 기록에서 다시 넣는다. 넘어가는 중이면 화면이 정해진 뒤 이어서 넣는다.
-     * 받은 값을 다 쥐고 있지 않으면 아무것도 하지 않고 빈 값이다. 진행 기록의 잠금을 쥔 쪽이 부른다.
+     * 다시 연 로그인 화면에, 그 사이트에서 받아 로그인하지 못한 값을 진행 기록에서 다시 넣는다. 간편 로그인의 계정 화면이면 그 계정 사이트에서 받은 값이다. 넘어가는
+     * 중이면 화면이 정해진 뒤 이어서 넣는다. 그 사이트에서 받은 값이 없으면 아무것도 하지 않고 빈 값이다. 진행 기록의 잠금을 쥔 쪽이 부른다.
      */
     Optional<LoginCardState> refillRejected(BrowserLogins logins, LoginJudging judging, LoginEntry entry) {
         if (!entry.reholdRejected()) {
@@ -302,6 +302,10 @@ public class LoginCards {
         entry.shownTab = tab;
         entry.firstWaiting = LoginJudgment.statusOf(judgment, true) == JudgeStatus.MOVING;
         Optional<LoginCardState> filled = entry.firstWaiting ? Optional.empty() : fillFirst(logins, judging, entry, entry.browserKey, judgment);
+        if (filled.isEmpty() && !entry.firstWaiting) {
+            // 넣을 칸이 없다. 저장할 값은 따로 쥐고 있으므로 넣으려던 사본만 지운다
+            entry.dropHeld();
+        }
         return Optional.of(filled.orElseGet(() -> logins.viewTab(entry, entry.browserKey)));
     }
 
@@ -392,50 +396,48 @@ public class LoginCards {
      * 「PR11 다시 해 보기」). 저장하지 않을 값(저장하지 않는 사이트, 꺼진 스위치, key 를 쓸 수 없음, 새 비밀번호 화면)은 들고 있지 않고 지운다.
      */
     void keepRejected(LoginEntry entry) {
-        if (entry.password == null || entry.keepsUnverified()) {
+        if (entry.password == null) {
             return;
         }
         String site = valuesSite(entry);
         boolean keep = !entry.newPassword && entry.username != null && entry.username.length > 0 && saving.savable(entry, site);
         log.info("card login rejected values site={} kept={}", entry.site, keep);
         if (keep) {
-            entry.markUnverified();
+            entry.keepUnfinished(site, valuesHost(entry), entry.username, entry.password, clock.instant());
             return;
         }
+        entry.dropUnfinished(site);
         if (entry.provider != null && entry.provider.isAccount(entry.valuesSite)) {
             // 거부된 값과 같은 계정 사이트에서 앞서 받은 값도 남기지 않는다
             entry.provider.row(entry.valuesSite).wipe();
         }
         entry.wipeCurrent();
-        if (entry.provider == null || !entry.provider.holdsValues()) {
+        if (!entry.keepsUnverified() && (entry.provider == null || !entry.provider.holdsValues())) {
             entry.valuesAt = null;
         }
     }
 
 
     /**
-     * 로그인이 끝나지 않은 채 카드가 닫힌다. 로그인하지 못한 값을 쥐고 있으면 확인 안 됨으로 저장한다. 로그인 도중에는 저장하지 않으므로, 뒤늦게 저장하지 말라는 답이 나온
-     * 값이 저장소에 남지 않는다. 저장이 실패해도 던지지 않는다. 메시지에 값은 없다. 쥔 값은 부르는 쪽이 지운다.
+     * 로그인하지 못한 값을 쥔 채 로그인이 끝나거나, 카드가 닫히거나, 값의 수명이 다했다. 그때까지의 답으로 확인 안 됨으로 한 번 저장한다. 로그인 도중에는 저장하지 않으므로,
+     * 뒤늦게 저장하지 말라는 답이 나온 값이 저장소에 남지 않는다. 값을 받은 뒤 그 사이트의 저장값이 바뀌었으면 덮지 않는다. 저장이 실패해도 던지지 않는다. 메시지에 값은 없다.
      */
     void saveClosed(LoginEntry entry) {
-        if (!entry.keepsUnverified() || entry.newPassword) {
-            return;
-        }
-        boolean current = entry.password != null;
-        String site = current ? valuesSite(entry) : entry.site;
-        Optional<LoginValues> values = current ? entry.heldValues(List.of("username", "password")) : entry.heldCopy(site, "username", "password");
-        if (values.isEmpty()) {
-            return;
-        }
-        try {
-            SaveOutcome outcome = saving.save(entry, site, current ? valuesHost(entry) : entry.tab.loginHost(),
-                new LoginCredentials(values.get().get("username").orElseThrow(), values.get().get("password").orElseThrow()), SavedLoginStatus.UNVERIFIED);
-            log.info("card login closed values saved unverified site={} outcome={}", entry.site, outcome);
-        } catch (RuntimeException ex) {
-            log.warn("card login unverified save failed site={} cause={}", entry.site, FailureCause.trace(ex));
-        } finally {
-            values.get().wipe();
-        }
+        entry.unfinished().forEach((site, kept) -> {
+            try {
+                if (savedLogins.changedSince(entry.userId, site, kept.at())) {
+                    log.info("card login closed values not saved site={} reason=changed", site);
+                    return;
+                }
+                SaveOutcome outcome = saving.save(entry, site, kept.host(),
+                    new LoginCredentials(kept.values().username().clone(), kept.values().password().clone()), SavedLoginStatus.UNVERIFIED);
+                log.info("card login closed values saved unverified site={} outcome={}", site, outcome);
+            } catch (RuntimeException ex) {
+                log.warn("card login unverified save failed site={} cause={}", site, FailureCause.trace(ex));
+            } finally {
+                entry.dropUnfinished(site);
+            }
+        });
     }
 
 

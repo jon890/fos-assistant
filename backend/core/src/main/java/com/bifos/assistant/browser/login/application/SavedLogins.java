@@ -145,7 +145,7 @@ public class SavedLogins implements BrowserStartupCookies {
 
     /**
      * {@code since} 뒤에 그 사이트의 저장한 값이 새로 저장, 교체, 삭제됐는가. 값을 풀지 않고 저장 시각과 사이트 기록의 날마다 마지막 시각만 본다.
-     * 평가가 저장한 로그인의 변화를 판정할 때 쓴다. 쓰기만 하고 바뀌지 않은 사용 기록은 세지 않는다.
+     * 평가가 저장한 로그인의 변화를 판정할 때와, 늦게 닫힌 카드가 그사이 바뀐 값을 덮지 않게 할 때 쓴다. 쓰기만 하고 바뀌지 않은 사용 기록은 세지 않는다.
      */
     public boolean changedSince(Long userId, String site, Instant since) {
         return repository.findByUserIdAndSite(userId, LoginSites.key(site))

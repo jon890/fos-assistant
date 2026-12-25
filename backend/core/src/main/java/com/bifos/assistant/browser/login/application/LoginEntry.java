@@ -203,6 +203,8 @@ final class LoginEntry {
     volatile Instant humanActivityAt;
     /** 카드나 원격 화면에서 값을 처음 받은 때다. 받은 값은 이때부터 10분 뒤 지운다. 받은 값이 없으면 null 이다. */
     volatile Instant valuesAt;
+    /** 카드나 원격 화면에서 아이디나 비밀번호를 마지막으로 받은 때다. 서버가 쥔 값을 다시 넣은 때는 아니다. */
+    volatile Instant receivedAt;
     /** 이 로그인 흐름에서 승인 화면을 본 적이 있다. 시간이 지나 로그인 화면으로 돌아온 것을 알아보는 데 쓴다. */
     boolean approvalSeen;
     /** 사람이 마지막으로 다시 요청한 때다. 10초 안에 다시 오면 아무것도 하지 않는다. */
@@ -275,10 +277,23 @@ final class LoginEntry {
     /** 사이트 거부나 글 없이 돌아온 카드의 사이트 문구다. 넣은 값으로 가린 글이고 없으면 null 이다. */
     String message;
     /**
-     * 받은 값으로 로그인하지 못했다(사이트 거부, 접근 제한, 봇 확인, 로그인하지 않은 홈). 로그인이 끝나지 않은 채 카드가 닫히면 그 값을 확인 안 됨으로 저장한다.
-     * 저장은 그때 한 번만 한다({@link LoginCards#saveClosed}). 새로 넣은 값이나 화면에서 받은 값이면 거짓이 된다.
+     * 받은 값으로 로그인하지 못했다(사이트 거부, 접근 제한, 봇 확인, 로그인하지 않은 홈). 로그인이 끝나거나 카드가 닫히거나 값의 수명이 다하면 확인 안 됨으로 한 번
+     * 저장한다({@link LoginCards#saveClosed}). 열쇠는 값을 받은 사이트라, 간편 로그인의 계정 값도 그 계정 사이트의 줄로만 간다. 다시 넣는 값과 따로 쥐므로 같은
+     * 값을 다시 넣거나 새 값을 넣어도 남는다.
      */
-    private boolean unverified;
+    private final Map<String, Unfinished> unfinished = new ConcurrentHashMap<>();
+
+
+    /** @param at 사람이 그 값을 낸 때. 그 뒤에 바뀐 저장값은 덮지 않는다 */
+    record Unfinished(String host, LoginCredentials values, Instant at) {
+
+        @Override
+        public String toString() {
+            return "Unfinished[값 숨김]";
+        }
+    }
+
+
     /**
      * 로그인 탭에 뜬 브라우저 확인 창(alert)의 글이다. 받은 누르기 차례({@link #dialogPresses})가 지금과 같고 그 탭의 문서가 바뀌지 않은 동안 화면 요약마다
      * 맨 앞에 창 글로 들어간다(설계 「오류 창의 글을 모은다」 2). CDP 사건 스레드가 쓴다.
@@ -463,7 +478,6 @@ final class LoginEntry {
     /** 저장 후보를 새로 받았다. 카드로 냈거나 원격 화면에서 감지한 값이다. */
     void valuesRenewed() {
         valuesDoubted = false;
-        unverified = false;
     }
 
 
@@ -594,15 +608,52 @@ final class LoginEntry {
     }
 
 
-    /** 받은 값으로 로그인하지 못했다. 카드가 닫힐 때 확인 안 됨으로 저장할 값으로 둔다. */
-    void markUnverified() {
-        unverified = true;
+    /** 그 사이트에서 받아 낸 값으로 로그인하지 못했다. 사본을 나중에 저장할 값으로 쥔다. 같은 사이트에서 앞서 쥔 값은 지운다. */
+    void keepUnfinished(String site, String host, byte[] name, byte[] secret, Instant now) {
+        dropUnfinished(site);
+        unfinished.put(LoginSites.key(site), new Unfinished(host, new LoginCredentials(name.clone(), secret.clone()), receivedAt != null ? receivedAt : now));
     }
 
 
-    /** 카드가 닫힐 때 확인 안 됨으로 저장할 값을 쥐고 있는가. */
+    /** 판단 전 카드로 받아 쥔 값을 넣을 수 없는 화면을 만났다. 아이디와 비밀번호가 다 있으면 나중에 저장할 값으로 쥔다. 이미 쥔 값을 다시 넣던 중이면 그대로 둔다. */
+    void keepHeld(Instant now) {
+        if (!keepsUnverified() && holdsCredentials(site)) {
+            keepUnfinished(site, tab.loginHost(), heldUsername, heldPassword, now);
+        }
+    }
+
+
+    /** 끝나거나 닫힐 때 확인 안 됨으로 저장할 값을 쥐고 있는가. */
     boolean keepsUnverified() {
-        return unverified && (password != null || heldPassword != null);
+        return !unfinished.isEmpty();
+    }
+
+
+    /** 나중에 저장할 값을 사이트마다 돌려준다. */
+    Map<String, Unfinished> unfinished() {
+        return Map.copyOf(unfinished);
+    }
+
+
+    /** 그 사이트에서 나중에 저장할 값을 쥐고 있는가. */
+    boolean keepsUnfinished(String site) {
+        return unfinished.containsKey(LoginSites.key(site));
+    }
+
+
+    /** 그 사이트에서 나중에 저장할 값이 없어졌다. 그 사이트에 값을 저장했거나 저장하지 않을 값이다. */
+    void dropUnfinished(String site) {
+        Optional.ofNullable(unfinished.remove(LoginSites.key(site))).ifPresent(kept -> kept.values().wipe());
+    }
+
+
+    /** 사이트가 틀린 값이라고 했거나 낸 칸으로 돌아왔다. 마지막에 낸 값이 나중에 저장할 값과 같으면 저장하지 않는다. */
+    void rejectUnfinished() {
+        String site = valuesSite != null ? valuesSite : workingSite();
+        Unfinished kept = unfinished.get(LoginSites.key(site));
+        if (kept != null && Arrays.equals(kept.values().password(), password) && Arrays.equals(kept.values().username(), username)) {
+            dropUnfinished(site);
+        }
     }
 
 
@@ -612,20 +663,17 @@ final class LoginEntry {
     }
 
 
-    /** 사이트가 받지 않은 저장 후보를 다시 넣으려고 쥔 값으로 돌린다. 아이디와 비밀번호를 다 쥐고 있지 않으면 그대로 두고 거짓이다. */
+    /** 로그인하지 못한 값을 지금 값을 넣는 화면에 다시 넣으려고 쥔 값으로 둔다. 그 화면의 사이트에서 받은 값이 없으면 그대로 두고 거짓이다. */
     boolean reholdRejected() {
-        if (provider != null || !unverified || username == null || username.length == 0 || password == null) {
+        String site = workingSite();
+        Unfinished kept = unfinished.get(LoginSites.key(site));
+        if (kept == null || provider != null && (provider.account == null || provider.backOnSite())) {
             return false;
         }
-        dropHeld();
-        heldUsername = username;
-        heldPassword = password;
-        heldSite = valuesSite != null ? valuesSite : workingSite();
-        username = null;
-        password = null;
-        passwordFromHeld = false;
-        valuesSite = null;
-        valuesHost = null;
+        wipeCurrent();
+        heldUsername = kept.values().username().clone();
+        heldPassword = kept.values().password().clone();
+        heldSite = site;
         return true;
     }
 
@@ -923,9 +971,10 @@ final class LoginEntry {
     }
 
 
-    /** 판단 입력과 카드 글에서 가릴 쥔 값이다. 사이트에 넣거나 저장하는 데 쓰지 않는다. */
+    /** 판단 입력과 카드 글에서 가릴 쥔 값이다. 로그인하지 못해 따로 쥔 값도 가린다. 사이트에 넣거나 저장하는 데 쓰지 않는다. */
     List<byte[]> heldToMask() {
-        return Stream.of(heldUsername, heldPassword).filter(Objects::nonNull).toList();
+        return Stream.concat(Stream.of(heldUsername, heldPassword).filter(Objects::nonNull),
+            unfinished.values().stream().flatMap(kept -> Stream.of(kept.values().username(), kept.values().password()))).toList();
     }
 
 
@@ -1053,6 +1102,7 @@ final class LoginEntry {
                 && (site == null || site.equals(workingSite()))
                 && (host == null || host.equals(working().loginHost()))) {
                 valuesAt = valuesAt == null ? now : valuesAt;
+                receivedAt = now;
                 keptByScreen = values.keep().orElse(null);
                 if (!Boolean.TRUE.equals(keptByScreen)) {
                     // 사람이 유지를 끄고 냈거나 켜짐을 모르는 제출이다. 앞서 카드 제출에서 켠 기록도 이 제출로 무효다(login-keep 설계 「원격 화면」)
@@ -1181,7 +1231,6 @@ final class LoginEntry {
         savedFilled = false;
         requestedAt = -1;
         requestedLabel = null;
-        unverified = false;
         forgetApproval();
         // 서버가 복귀를 알아챈 것이지 사람이 원격 화면에서 돌아온 것이 아니다. 쥔 표시를 그대로 둔다(login-keep 스펙 REQ4)
         boolean held = screenHeld;
@@ -1244,11 +1293,20 @@ final class LoginEntry {
     }
 
 
+    /** 쥔 값을 모두 지운다. 저장할 값이 있으면 부르는 쪽이 먼저 {@link LoginCards#saveClosed} 를 부른다. */
     void wipe() {
+        unfinished.keySet().forEach(this::dropUnfinished);
+        forgetValues();
+    }
+
+
+    /** 다음 로그인에 쓰지 않을 저장 후보를 지운다. 로그인하지 못해 나중에 저장할 값과 그 수명은 남긴다. */
+    void forgetValues() {
         if (provider != null) {
             provider.wipeValues();
         }
         wipeCurrent();
+        valuesAt = unfinished.isEmpty() ? null : valuesAt;
     }
 
 
