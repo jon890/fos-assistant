@@ -106,7 +106,7 @@ export function EvalResponseTimeSection({
                 ))}
               </NativeSelect>
             </label>
-            {/* 자리를 늘 잡아 두어 글이 생겨도 선택 상자와 표가 밀리지 않는다(rule-69). */}
+            {/* 자리를 늘 잡아 두어 글이 생겨도 선택 상자와 표가 밀리지 않는다(rule-61). */}
             <span
               className="min-w-[6em] text-sm text-muted-foreground"
               role="status"

@@ -658,7 +658,7 @@ REQ8, REQ9 의 책임이다. 테이블과 컬럼을 늘리지 않는다. 대화�
 | `web/src/components/chat-panel.tsx`, `screen-key.ts`, `use-shortcuts.ts`, `app-shell.tsx`, `sidebar.tsx`, `conversation-nav.tsx`, `conversation-session-view.tsx` | 새 대화 화면을 가리키던 `/` 를 `/new` 로 바꾼다. `ChatPanel` 은 주소가 `/new` 로 바뀌면 대화별 상태를 새로 만든다 |
 | `web/src/components/chat/system-message.tsx`, `web/src/lib/room.ts` | 요약 줄 |
 
-대화방의 두 빈은 새 하위 기능 `chat.room`(`starter` 와 `turn` 사이)에 둔다. `chat.turn.application` 이 직하 클래스 상한(25개, rule-75)에 닿았고, 요약이 `modelchoice` 를 써서 `conversation` 에 둘 수 없기 때문이다. 하위 기능 표는 [ADR-20261015 / package-layout](../../../../backend/docs/adr/ADR-20261015-package-layout.md) 이 갖는다. `chat` 은 `agent`, `usage` 보다 위라 두 빈을 그대로 부른다. 기본 profile 은 `agent` 의 port `ReservedProfileNames` 로 읽는다.
+대화방의 두 빈은 새 하위 기능 `chat.room`(`starter` 와 `turn` 사이)에 둔다. `chat.turn.application` 이 직하 클래스 상한(25개, rule-70)에 닿았고, 요약이 `modelchoice` 를 써서 `conversation` 에 둘 수 없기 때문이다. 하위 기능 표는 [ADR-20261015 / package-layout](../../../../backend/docs/adr/ADR-20261015-package-layout.md) 이 갖는다. `chat` 은 `agent`, `usage` 보다 위라 두 빈을 그대로 부른다. 기본 profile 은 `agent` 의 port `ReservedProfileNames` 로 읽는다.
 
 ### 화면
 

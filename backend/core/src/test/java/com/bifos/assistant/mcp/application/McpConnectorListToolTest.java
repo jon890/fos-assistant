@@ -54,7 +54,7 @@ class McpConnectorListToolTest {
     @Test
     @DisplayName("정의는 인자를 받지 않고 목록에 없는 사이트도 공식 주소로 연결을 시도하라고 안내한다")
     void definitionTakesNoArgumentsAndSaysNotToClaimConnection() {
-        Map<String, Object> definition = tool.definition();
+        Map<String, Object> definition = tool.declaration().definition();
 
         assertThat(definition).containsEntry("name", "connector_list");
         assertThat((String)definition.get("description")).contains("link", "연결했다고 말하지 않는다", "service_connect", "공식 웹 주소",

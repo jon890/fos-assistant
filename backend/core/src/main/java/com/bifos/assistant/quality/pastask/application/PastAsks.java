@@ -27,7 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 평가 전용 사용자의 대화에 지난 부탁을 합성 글로 넣는다(docs/features/admin/scenario-checks/flow.md 의 "비서 제안 발화").
  *
  * <p>비서 제안은 지난 날의 부탁을 보고 고르는데, 평가는 하루 안에 끝나 며칠에 걸친 부탁을 실제로 보낼 수 없다. 그래서 사람이 보낸 메시지와 그 답 실행을 지난 시각으로 넣는다. 모델은
- * 부르지 않는다. 대화는 부르는 쪽이 만들고 지운다. 실행 줄은 지우지 않으므로(rule-49) 토큰이 빈 채 남는다.
+ * 부르지 않는다. 대화는 부르는 쪽이 만들고 지운다. 실행 줄은 지우지 않으므로(rule-47) 토큰이 빈 채 남는다.
  */
 @Component
 @RequiredArgsConstructor

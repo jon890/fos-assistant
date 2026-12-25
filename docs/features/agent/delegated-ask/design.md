@@ -227,12 +227,12 @@ Hermes 가 바빴거나 제출 전에 멈춘 시도는 손자가 답을 보지 �
 
 ### 답하기
 
-`POST /api/v1/chat/conversations/{conversationId}/works/{workId}/asks/{askId}/answer` 를 `connector.handoff` 의 presentation 에 둔다. 일 그만두기 API 와 같은 자리이고, `orchestration.application` 이 클래스 상한(rule-75)에 닿아 있어 PR1 에서 옮겼다. 잠금 안의 저장은 `orchestration` 의 `DelegatedAsks.answer` 가 한다. `askId` 는 물은 실행 번호다.
+`POST /api/v1/chat/conversations/{conversationId}/works/{workId}/asks/{askId}/answer` 를 `connector.handoff` 의 presentation 에 둔다. 일 그만두기 API 와 같은 자리이고, `orchestration.application` 이 클래스 상한(rule-70)에 닿아 있어 PR1 에서 옮겼다. 잠금 안의 저장은 `orchestration` 의 `DelegatedAsks.answer` 가 한다. `askId` 는 물은 실행 번호다.
 
 | 항목 | 값 |
 | --- | --- |
 | 본문 | `answers`: 질문마다 고른 선택지 이름이나 직접 입력한 글의 배열. 화면의 `initialChoices` 와 같은 모양이다 |
-| 검사 | 요청자의 그 대화의 일이고 그 일의 하위 작업 실행의 질문이다(아니면 지금처럼 `CONVERSATION_NOT_FOUND`, rule-49). 모든 질문에 답이 있다. 여러 개 고르기가 아닌 질문은 하나다. 직접 입력 길이는 묻는 문장 상한과 같다 |
+| 검사 | 요청자의 그 대화의 일이고 그 일의 하위 작업 실행의 질문이다(아니면 지금처럼 `CONVERSATION_NOT_FOUND`, rule-47). 모든 질문에 답이 있다. 여러 개 고르기가 아닌 질문은 하나다. 직접 입력 길이는 묻는 문장 상한과 같다 |
 | 저장 | 사용자 잠금 안에서 하위 작업이 끝 상태가 아닌지 보고 `ask_answered_at is null` 조건부 update 로 답을 적고 알림을 읽음으로 바꾼다. 그만두기도 같은 사용자 잠금에서 줄을 바꾸므로 그만둔 뒤 답이 적히지 않는다 |
 | 답 | 성공은 그 질문의 상태(`askId`, `state`, `answers`)다. 화면은 지금 카드 조회로 카드를 다시 읽는다. 이미 답했으면 409 와 "이미 답했어요", 끝난 일이면 409 와 닫힘 문구 |
 | 뒤 | 커밋 뒤 `requestResume`. 대화에 메시지를 남기지 않는다 |
