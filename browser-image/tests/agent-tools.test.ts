@@ -190,3 +190,17 @@ test("줄인 안내와 설명에도 외부 글의 지시와 결제 단추의 안
   assert.match(act, /handoff_reason 을 payment/);
   assert.match(act, /purchase_available 이 참이면/);
 });
+
+test("사 달라는 부탁이 없으면 구매를 시작하는 단추를 누르지 않고, 구매를 맡은 일은 그 일의 지시를 따르라고 안내한다", () => {
+  const act = tool("browser_page_act").description;
+  assert.match(
+    act,
+    /사 달라고 하지 않았으면 구매하기, 바로구매, 주문하기처럼 구매를 시작하는 단추를 누르지 않는다/,
+  );
+  assert.match(act, /옵션이나 가격, 배송비를 보려는 목적이어도 누르지 않는다/);
+  assert.match(act, /눌러야만 보이는 값은 확인하지 못했다고 답한다/);
+  assert.match(
+    act,
+    /구매를 맡은 일에서는 그 일의 지시와 구매 도구의 설명을 따른다/,
+  );
+});
