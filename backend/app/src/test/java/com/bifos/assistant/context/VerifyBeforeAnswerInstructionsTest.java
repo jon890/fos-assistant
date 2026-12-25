@@ -63,6 +63,14 @@ class VerifyBeforeAnswerInstructionsTest {
 
 
     @Test
+    @DisplayName("다른 에이전트가 맡긴 일을 보고할 때는 표의 항목을 빼지 않고 못 찾은 조건을 적어, 맡긴 쪽이 이어서 찾을 수 있게 한다")
+    void reportsUnknownsToTheDelegatingAgent() {
+        assertThat(instructions(InstructionScope.CONVERSATION))
+            .contains("다른 에이전트가 맡긴 일의 결과를 보고할 때는 예외다. 표의 항목을 빼지 않고, 못 찾은 조건과 찾아본 곳을 모두 적는다");
+    }
+
+
+    @Test
     @DisplayName("모든 실행은 확인하지 않은 값을 지어내지 않고, 결제하거나 더할 금액과 배송비, 배송지를 모르면 미확인으로 알린다")
     void keepsMoneyUnknownsInEveryScope() {
         for (InstructionScope scope : InstructionScope.values()) {
