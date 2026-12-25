@@ -61,7 +61,7 @@ flowchart TD
 
 ## 예약 작업 도구
 
-`task_list`, `task_create`, `task_update`, `task_set_state`, `task_delete` 가 요청자의 일반 예약 작업을 다룬다. 만든 작업은 그 대화의 에이전트로 돌고 결과는 그 대화에 쌓인다. 지우기도 승인 카드 없이 바로 하고, 무엇을 지울지 분명하지 않을 때만 모델이 대화로 묻는다. 인자와 기본값은 [설계](design.md) 의 "PR2 예약 작업 도구" 가 갖는다.
+`task_list`, `task_read`, `task_create`, `task_update`, `task_set_state`, `task_delete` 가 요청자의 일반 예약 작업을 다룬다. 만든 작업은 그 대화의 에이전트로 돌고 결과는 그 대화에 쌓인다. 지우기도 승인 카드 없이 바로 하고, 무엇을 지울지 분명하지 않을 때만 모델이 대화로 묻는다. 인자와 기본값은 [설계](design.md) 의 "PR2 예약 작업 도구" 가 갖는다.
 
 ## 할 일과 기억 도구
 
