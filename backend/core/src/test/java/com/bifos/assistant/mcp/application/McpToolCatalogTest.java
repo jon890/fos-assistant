@@ -262,14 +262,14 @@ class McpToolCatalogTest {
 
 
     @Test
-    @DisplayName("고른 뒤의 조건 조회는 결제 승인 전이어도 주문서를 열어 읽고, 고르기 전과 열면 주문이 확정되는 사이트에서는 열지 않으며, 쓸 포인트는 preferred 안에만 적는다고 안내한다")
+    @DisplayName("고른 뒤의 조건 조회는 결제 승인 전이어도 주문서를 열어 읽고, 고르기 전과 열면 주문이 확정되는 사이트에서는 열지 않는다고 안내한다")
     void previewOpensOrderSheetWithoutOrdering() {
         LiveProperties<DelegationProperties> settings = mock(LiveProperties.class);
         when(settings.current()).thenReturn(settings(20));
         var tools = catalog(settings).tools();
         assertThat(description(tools, PurchaseCandidates.OFFER)).contains("사람이 고를 때까지 주문서를 열거나 구매하지 않는다", "결제 승인 전이어도 purchase_preview_report 의 설명대로 주문서를 열어 읽는다");
         assertThat(description(tools, PurchaseCandidates.REPORT)).contains("주문서로 가는 단추를 눌러 주문서를 열고 읽는다", "연 주문서에서 결제하기나 주문 확정은 누르지 않는다",
-            "주문서를 미리 열면 주문이 확정될 수 있는 사이트는 상품 화면과 결제수단 관리 화면에서 읽는다", "포인트를 실제로 쓰거나 주문하지 않는다", "preferred 안의 pointsKrw 에만 적는다");
+            "주문서를 미리 열면 주문이 확정될 수 있는 사이트는 상품 화면과 결제수단 관리 화면에서 읽는다", "포인트를 실제로 쓰거나 주문하지 않는다");
     }
 
 

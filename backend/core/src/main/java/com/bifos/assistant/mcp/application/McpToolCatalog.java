@@ -290,8 +290,8 @@ public class McpToolCatalog {
         + "기억이 서로 다르면 사용자가 더 최근에 직접 정한 것이 분명할 때만 그것을 따른다. "
         + "카드에 관한 말이나 기억이 있는데 분명하지 않거나, 기억한 카드가 하나도 없거나, 같은 이름의 카드를 구별할 수 없으면 card 를 비우고 leaveCardEmpty=true 로 보낸다. 사이트가 미리 골라 둔 카드를 대신 넣지 않는다. "
         + "카드에 관한 말과 기억이 모두 없으면 card 와 leaveCardEmpty 를 모두 비운다. "
-        + "쓸 수 있는 포인트는 balanceKrw, usableKrw, orderTotalKrw 가운데 가장 작은 값이다. 쓸 포인트는 보고의 맨 바깥이 아니라 preferred 안의 pointsKrw 에만 적는다. 포인트를 쓴다고만 했으면 그 값을 모두 넣고, 쓸 금액이나 남길 금액을 정했으면 그에 맞추되 그 값을 넘기지 않는다. "
-        + "포인트 선호가 없거나 잔액을 읽지 못했으면 preferred.pointsKrw 는 0 이다. reason 은 고른 까닭 한 줄이다. 카드나 포인트를 대화로 다시 묻지 않는다. preferred 는 구매 승인이 아니다. 찾은 선호를 카드 번호와 함께 새로 기억하지 않는다.";
+        + "쓸 수 있는 포인트는 balanceKrw, usableKrw, orderTotalKrw 가운데 가장 작은 값이다. 포인트를 쓴다고만 했으면 그 값을 모두 pointsKrw 에 넣고, 쓸 금액이나 남길 금액을 정했으면 그에 맞추되 그 값을 넘기지 않는다. "
+        + "포인트 선호가 없거나 잔액을 읽지 못했으면 0 이다. reason 은 고른 까닭 한 줄이다. 카드나 포인트를 대화로 다시 묻지 않는다. preferred 는 구매 승인이 아니다. 찾은 선호를 카드 번호와 함께 새로 기억하지 않는다.";
 
 
     private static List<Map<String, Object>> purchaseTools() {
