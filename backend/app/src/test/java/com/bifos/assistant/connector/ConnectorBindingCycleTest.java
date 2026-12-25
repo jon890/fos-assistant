@@ -25,6 +25,7 @@ import com.bifos.assistant.connector.connection.application.ConnectorBindingAler
 import com.bifos.assistant.connector.connection.application.ConnectorBindingApplier;
 import com.bifos.assistant.connector.connection.application.ConnectorBindingService;
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
+import com.bifos.assistant.connector.connection.application.dto.BoundAgentSummary;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
 import com.bifos.assistant.connector.connection.domain.type.CyclePhase;
@@ -59,6 +60,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -120,6 +122,9 @@ class ConnectorBindingCycleTest {
 
     @Autowired
     AppUserRepository users;
+
+    @Autowired
+    TransactionTemplate transactions;
 
     @Autowired
     JdbcTemplate jdbc;
@@ -207,6 +212,45 @@ class ConnectorBindingCycleTest {
         assertThat(ready.applyFailedAt()).isNull();
         assertThat(ready.waitingSince()).isNull();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM notification", Long.class)).as("자동으로 끝난 대기").isZero();
+    }
+
+
+    @Test
+    @DisplayName("다시 켠 뒤 gateway 가 붙은 것을 보면 상한을 기다리지 않고 READY 가 되고, 보지 못하면 상한까지 PENDING 이다")
+    void connectionSeenSkipsTheRestOfTheWait() {
+        bindNeedingCycle();
+        doReturn(1).when(limiter).used(anyLong());
+        applier.runScheduled();
+        assertThat(onlyBinding().cyclePhase()).as("도는 답이 있으면 끊지 않는다").isEqualTo(CyclePhase.IDLE_WAIT);
+        assertThat(minutesLeft()).isEqualTo(7);
+
+        doReturn(0).when(limiter).used(anyLong());
+        applier.runScheduled();
+        assertThat(minutesLeft()).isEqualTo(6);
+        assertThat(advance(clock.instant())).as("끈 동안에는 당기지 않는다").isZero();
+        clock.advance(APPLY_DELAY.plus(PAST));
+        applier.runScheduled();
+        assertThat(minutesLeft()).isEqualTo(3);
+
+        stubInstall(UNCHANGED);
+        clock.advance(Duration.ofSeconds(60));
+        applier.runScheduled();
+        assertThat(onlyBinding().status()).as("읽지 못하면 상한까지").isEqualTo(BindingStatus.PENDING);
+
+        assertThat(advance(clock.instant())).isEqualTo(1);
+        applier.runScheduled();
+        assertThat(onlyBinding().status()).isEqualTo(BindingStatus.READY);
+        assertThat(onlyBinding().readyBy(clock.instant(), APPLY_DELAY)).isNull();
+    }
+
+
+    private Integer minutesLeft() {
+        return transactions.execute(status -> BoundAgentSummary.from(onlyBinding(), clock.instant(), APPLY_DELAY).readyInMinutes());
+    }
+
+
+    private int advance(Instant openedAt) {
+        return transactions.execute(status -> bindings.advanceApplyDue(onlyBinding().id(), clock.instant(), openedAt.plus(APPLY_DELAY)));
     }
 
 

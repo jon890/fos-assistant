@@ -202,6 +202,22 @@ class ConnectorListingsTest {
     }
 
 
+    @Test
+    @DisplayName("독립 기능이 자기 에이전트에서 준비하는 중이면 비서와 그 에이전트 모두 기다리는 중과 남은 분을 받는다")
+    void preparingShellPluginTellsRemainingMinutes() {
+        BoundAgentSummary other = new BoundAgentSummary("other", "예시 담당", BindingStatus.PENDING, false, false, false, List.of(), false, 3);
+        BoundAgentSummary own = new BoundAgentSummary(CODE, CODE, BindingStatus.PENDING, false, false, false, List.of(), false, 2);
+        primary();
+        when(connections.catalog(OWNER)).thenReturn(List.of(shell("preparing", List.of(other)), summary("own", ConnectionStatus.READY, true, List.of(own))));
+
+        List<Map<String, Object>> items = listings.list(OWNER, AGENT_ID);
+
+        assertThat(items.get(0)).containsEntry("connected", true).containsEntry("thisAgent", "pending").containsEntry("readyInMinutes", 3);
+        assertThat((String)items.get(0).get("reason")).contains("예시 담당");
+        assertThat(items.get(1)).containsEntry("thisAgent", "pending").containsEntry("readyInMinutes", 2).doesNotContainKey("reason");
+    }
+
+
     private void primary() {
         agent(AgentVisibility.PRIVATE, OWNER.id());
         Optional<Agent> own = agents.findById(AGENT_ID);
