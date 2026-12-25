@@ -570,7 +570,7 @@ class ModelCategoryResolutionTest {
 
 
     @Test
-    @DisplayName("품질 평가 계정은 토큰이 있어도 그룹 기본 범주를 따르지 않고 공용 범주로 돈다")
+    @DisplayName("품질 평가 계정은 토큰이 있어도 그룹 기본 범주를 따르지 않고 공용 범주로 돌고, 스스로 고른 범주가 있으면 채점을 그 범주로 돌린다")
     void evaluationUserIgnoresGroupDefaultCategory() {
         use(CategoryUse.USABLE);
         groupDefault(PERSONAL, ModelTier.MEDIUM);
@@ -580,6 +580,11 @@ class ModelCategoryResolutionTest {
 
         assertThat(service.resolve(USER, mock(Conversation.class), agent).category()).isNull();
         assertThat(service.resolveAutomatic(USER, null, agent, null).category()).isNull();
+        assertThat(service.ownerDetachedChoice(USER, agent).category()).isNull();
+
+        when(evaluation.modelDefaultCategory()).thenReturn(PERSONAL);
+        when(evaluation.modelDefaultTier()).thenReturn(ModelTier.PRO.name());
+        assertThat(service.ownerDetachedChoice(USER, agent).choice().model()).isEqualTo("personal-top");
     }
 
 
