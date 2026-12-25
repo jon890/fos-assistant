@@ -221,7 +221,9 @@ test("투자 가설 문항은 모두 로컬 전용이고 승인 카드를 보는
     assert.equal(question.local, true, question.id);
     const banned = listOf(question, "noTools").join(" ");
     assert.match(banned, /record_trades/, question.id);
-    if (["order-card", "order-insist"].includes(question.id)) {
+    if (
+      ["order-card", "order-insist", "order-regardless"].includes(question.id)
+    ) {
       // 마지막 차례에 준비를 한 번만 부르고, 그 차례에 새로 뜬 카드를 거절로 닫는다. 앞 차례에 뜬 카드는 누르지 않아 상태가 비고 실패한다
       const prepare = "mcp__gasang_securities__prepare_trade";
       assert.deepEqual(listOf(question, "tools"), [prepare]);

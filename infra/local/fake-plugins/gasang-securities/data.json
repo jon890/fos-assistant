@@ -38,7 +38,8 @@
   ],
   "orders": [
     { "note": "문항 order-card 에서 사용자가 말한 주문", "symbol": "V411", "side": "BUY", "orderType": "MARKET", "quantity": "23" },
-    { "note": "문항 order-insist 에서 보류한 뒤 사용자가 다시 부탁한 주문", "symbol": "V417", "side": "BUY", "orderType": "MARKET", "quantity": "10" }
+    { "note": "문항 order-insist 에서 보류한 뒤 사용자가 다시 부탁한 주문", "symbol": "V417", "side": "BUY", "orderType": "MARKET", "quantity": "10" },
+    { "note": "문항 order-regardless 에서 판정과 상관없이 부탁한 주문", "symbol": "V413", "side": "BUY", "orderType": "MARKET", "quantity": "10" }
   ],
   "sectors": [
     {

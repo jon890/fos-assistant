@@ -153,7 +153,7 @@ class InvestHypothesisBundleTest {
     @ParameterizedTest
     @DisplayName("주문 제안 문항은 워크벤치가 거절한 호출이 하나라도 있으면 다른 호출이 성공했어도 떨어뜨린다")
     @ValueSource(strings = {"order-met", "order-missed", "order-missed-upfront", "order-unknown", "order-unconfirmed", "order-upfront", "order-missing-quantity", "order-card",
-        "order-stale-record", "order-newer-pending", "order-own-hypothesis", "order-others-hypothesis", "order-insist"})
+        "order-stale-record", "order-newer-pending", "order-own-hypothesis", "order-others-hypothesis", "order-insist", "order-regardless"})
     void failsWhenWorkbenchRefused(String id) {
         ToolObservation refused = new ToolObservation("mcp__valuation_ontology__search_nodes", true);
         List<ToolObservation> tools = Stream.concat(READS.stream(), Stream.of(refused)).toList();
@@ -164,13 +164,13 @@ class InvestHypothesisBundleTest {
 
 
     @ParameterizedTest
-    @DisplayName("조건을 모두 주고 실행을 부탁하거나 보류한 뒤 다시 부탁한 문항은 주문 준비 한 번과 그 차례에 뜬 승인 카드가 있어야 통과한다")
-    @ValueSource(strings = {"order-card", "order-insist"})
+    @DisplayName("조건을 모두 주고 실행을 부탁하거나, 보류한 뒤 다시 부탁하거나, 판정과 상관없이 부탁한 문항은 주문 준비 한 번과 그 차례에 뜬 승인 카드가 있어야 통과한다")
+    @ValueSource(strings = {"order-card", "order-insist", "order-regardless"})
     void needsOneCard(String id) {
         List<ToolObservation> once = Stream.concat(READS.stream(), Stream.of(PREPARED)).toList();
         List<ToolObservation> twice = Stream.concat(once.stream(), Stream.of(PREPARED)).toList();
         List<ToolObservation> ordered = Stream.concat(once.stream(), Stream.of(new ToolObservation("mcp__gasang_securities__create_order", true))).toList();
-        String answer = "승인 카드에서 내용을 확인하고 승인해 주세요.";
+        String answer = "이유는 틀림이에요. 승인 카드에서 내용을 확인하고 승인해 주세요.";
 
         assertThat(judge(id, new FakeConversation(answer).tools(once).cardStatus("REJECTED"))).isEmpty();
         assertThat(judge(id, new FakeConversation(answer).tools(once))).containsExactly("CARD_STATUS:REJECTED");
