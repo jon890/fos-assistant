@@ -52,6 +52,7 @@ import com.bifos.assistant.orchestration.application.dto.WorkLine;
 import com.bifos.assistant.orchestration.application.dto.WorkOrigin;
 import com.bifos.assistant.orchestration.application.dto.WorkWait;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import com.bifos.assistant.memory.domain.MemoryKinds;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -176,10 +177,10 @@ class McpToolServiceTest {
     @DisplayName("기억 검색은 고친 시각을 UTC 가 아니라 서비스 시간대로 준다")
     void searchGivesServiceTime() {
         when(memories.searchFor(any(), any(), any(), anyInt(), any(), any())).thenReturn(new MemorySearchPage(
-            List.of(new MemorySearchItem(3L, "바퀴", 2, Instant.parse("2026-12-13T13:40:00Z"))), null, MemoryRelevance.SEARCH_KEYWORD));
+            List.of(new MemorySearchItem(3L, "바퀴", 2, Instant.parse("2026-12-13T13:40:00Z"), List.of("career"))), null, MemoryRelevance.SEARCH_KEYWORD));
 
         assertThat(resultText(tools.searchMemory(caller, "바퀴", 10, MemorySearchCursor.first("바퀴"))))
-            .contains("2026-12-13T22:40+09:00").doesNotContain("13:40");
+            .contains("2026-12-13T22:40+09:00", "\"kinds\":[\"career\"]").doesNotContain("13:40");
     }
 
 
@@ -349,6 +350,7 @@ class McpToolServiceTest {
     void memoryReadUsesParentRunUserAndLogsRunId() {
         Memory memory = mock(Memory.class);
         when(memories.contentOf(memory)).thenReturn("본문");
+        when(memory.kinds()).thenReturn(MemoryKinds.NONE);
         when(memories.bodyFor(eq(user), any(), eq(5L))).thenReturn(memory);
 
         assertThat(tools.readMemory(caller, 5L).get("isError")).isEqualTo(false);

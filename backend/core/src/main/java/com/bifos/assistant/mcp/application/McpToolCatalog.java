@@ -126,9 +126,8 @@ public class McpToolCatalog {
                 keptHere(List.of(McpPaymentTools.handoffDefinition(AgentExecution.LAST_CHOICE_INTAKE), McpPaymentTools.reportDefinition(AgentExecution.LAST_CHOICE_INTAKE))),
                 List.of(McpFollowUpTools.proposeDeclaration()))),
             new KeptBlock(190, List.of(approvalResume.declaration())),
-            new KeptBlock(280, joined(
-                List.of(memoryRemember.declaration(), McpToolService.memorySearchDeclaration()),
-                taskTools.declarations(), followUpTools.declarations())),
+            new KeptBlock(280, List.of(memoryRemember.declaration(), McpToolService.memorySearchDeclaration())),
+            new KeptBlock(310, joined(taskTools.declarations(), followUpTools.declarations())),
             new KeptBlock(420, joined(
                 List.of(memoryForget.declaration(), userProfileTools.readDeclaration(), userProfileTools.updateDeclaration()),
                 keptHere(List.of(serviceConnect.definition(), browserTurnWait.definition(), browserLoginNeeded.definition())),

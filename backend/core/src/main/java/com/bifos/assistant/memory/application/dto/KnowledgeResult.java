@@ -1,5 +1,7 @@
 package com.bifos.assistant.memory.application.dto;
 
+import com.bifos.assistant.memory.domain.MemoryKinds;
+import com.bifos.assistant.memory.domain.entity.Memory;
 import java.util.List;
 
 /**
@@ -9,8 +11,9 @@ import java.util.List;
  * @param replaced 합쳐 지우기 대기로 둔 옛 문서 번호
  * @param notReplaced 요청한 번호 가운데 대신하지 못한 것
  * @param assignedKey 서버가 요청과 다른 key 를 준 새 문서의 key. 대신할 옛 문서의 key 를 다른 영역의 문서도 쓰고 있을 때만 채운다. 아니면 null 이다
+ * @param kinds 저장한 뒤 그 문서의 종류. 저장하지 않은 결과면 비어 있다
  */
-public record KnowledgeResult(Outcome outcome, Long memoryId, List<Long> replaced, List<Long> notReplaced, String assignedKey) {
+public record KnowledgeResult(Outcome outcome, Long memoryId, List<Long> replaced, List<Long> notReplaced, String assignedKey, MemoryKinds kinds) {
 
     public KnowledgeResult {
         replaced = replaced == null ? List.of() : List.copyOf(replaced);
@@ -19,7 +22,13 @@ public record KnowledgeResult(Outcome outcome, Long memoryId, List<Long> replace
 
 
     public KnowledgeResult(Outcome outcome, Long memoryId, List<Long> replaced, List<Long> notReplaced) {
-        this(outcome, memoryId, replaced, notReplaced, null);
+        this(outcome, memoryId, replaced, notReplaced, null, MemoryKinds.NONE);
+    }
+
+
+    /** 그 문서를 저장했거나 이미 저장돼 있던 결과다. 지금 종류를 함께 알린다. */
+    public static KnowledgeResult saved(Outcome outcome, Memory memory) {
+        return new KnowledgeResult(outcome, memory.id(), List.of(), List.of(), null, memory.kinds());
     }
 
 
@@ -40,6 +49,8 @@ public record KnowledgeResult(Outcome outcome, Long memoryId, List<Long> replace
         UPDATED,
         /** 가림이 있는 문서를 고치고 가린 칸 구절을 다시 붙였다(docs/features/memory/user-profile/design.md 의 「가린 글로 읽기(PR2)」). */
         UPDATED_HELD,
+        /** 본문과 요약이 그대로라 종류만 바꿨다. */
+        KINDS_UPDATED,
         /** 문서를 바로 보관했다. */
         ARCHIVED,
         /** 같은 내용이 이미 있다. */

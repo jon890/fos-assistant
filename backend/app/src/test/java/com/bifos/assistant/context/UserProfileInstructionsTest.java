@@ -39,7 +39,7 @@ class UserProfileInstructionsTest {
         assertThat(section).contains("# 이 사람의 프로필")
             .contains("- 부를 이름: 지수")
             .contains("- 말투: 없음. 존댓말로 쓴다")
-            .contains("- 사는 곳: 서울 마포구, 시간대 America/New_York (참고만 한다. 예약 작업 시각은 한국 시간이다)")
+            .contains("- 사는 곳: 서울 마포구, 시간대 America/New_York (참고만. 예약 작업 시각은 한국 시간)")
             .contains("- 직업과 회사: 없음")
             .contains("- 생일과 기념일: 생일, 결혼기념일 (날짜는 user_profile_read 로 읽는다)")
             .doesNotContain("5월").doesNotContain("20일").doesNotContain("3월");
@@ -73,7 +73,7 @@ class UserProfileInstructionsTest {
         UserProfile profile = UserProfile.empty().with(UserProfileField.WORK, Slot.confirmed(new Work("개발자", "한빛가상물류")));
 
         assertThat(sectionOf(profile, UserProfileProgress.empty(), InstructionScope.CONVERSATION))
-            .contains("프로필 변경 성공 후에만 이전 회사를 memory_remember", "최초 등록과 같은 회사는 제외",
+            .contains("프로필 변경 성공 후에만 이전 회사를 memory_remember", "kinds=[career]", "최초 등록과 같은 회사는 제외",
                 "퇴사일·업무는 추측하지 않는다", "경력 저장 실패는 따로 알린다", "「커리어: 현재 경력」", "앞으로 지수님이라고 부를게요");
         assertThat(sectionOf(profile, UserProfileProgress.empty(), InstructionScope.SCHEDULED)).doesNotContain("이직 시");
         assertThat(sectionOf(profile, UserProfileProgress.empty(), InstructionScope.PROACTIVE)).doesNotContain("이직 시");

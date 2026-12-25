@@ -80,11 +80,12 @@ class McpSaveRefusalTest {
 
 
     @ParameterizedTest
-    @ValueSource(strings = {"memory_remember", "knowledge_write"})
+    @ValueSource(strings = {"memory_remember", "knowledge_write", "memory_set_kinds"})
     @DisplayName("저장하다 서버 오류가 나면 saved 는 unknown, status 는 unconfirmed 이고 기존 칸은 그대로다")
     void serverFailureIsUnconfirmed(String tool) {
-        when(remember.remember(any(), any(), any(), any(), any(), any(), any())).thenThrow(new IllegalStateException("private"));
-        when(knowledge.write(any(), any(), any(), any(), any(), any(), any(), any())).thenThrow(new IllegalStateException("private"));
+        when(remember.remember(any(), any(), any(), any(), any(), any(), any(), any())).thenThrow(new IllegalStateException("private"));
+        when(knowledge.write(any(), any(), any(), any(), any(), any(), any(), any(), any())).thenThrow(new IllegalStateException("private"));
+        // memory_set_kinds 는 등록부의 도구라 서비스를 비워 둔 채로 불러 실패한다
 
         JsonNode body = json.readTree(text(call(tool)));
 
@@ -97,7 +98,7 @@ class McpSaveRefusalTest {
 
 
     @ParameterizedTest
-    @ValueSource(strings = {"memory_remember", "knowledge_write"})
+    @ValueSource(strings = {"memory_remember", "knowledge_write", "memory_set_kinds"})
     @DisplayName("요청자 확인 실패, 읽기만 하는 실행, 살펴보기와 하루 정리의 거절은 저장하기 전에 끝나 saved=false 다")
     void refusalsBeforeSaving(String tool) {
         when(delegatedAsks.memoryReadOnly(any(), any())).thenReturn(true);
@@ -120,7 +121,12 @@ class McpSaveRefusalTest {
 
 
     private JsonNode call(String name) {
-        ObjectNode arguments = json.createObjectNode().put("title", "제목").put("content", "본문");
+        ObjectNode arguments = json.createObjectNode();
+        if ("memory_set_kinds".equals(name)) {
+            arguments.put("memory_id", 3).putArray("kinds");
+        } else {
+            arguments.put("title", "제목").put("content", "본문");
+        }
         if ("knowledge_write".equals(name)) {
             arguments.put("document_key", "note");
         }

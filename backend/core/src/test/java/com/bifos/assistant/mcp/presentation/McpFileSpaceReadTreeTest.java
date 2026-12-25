@@ -232,7 +232,7 @@ class McpFileSpaceReadTreeTest {
         when(checks.checkOf(any())).thenReturn(Optional.empty());
         when(artifacts.writeArtifact(any(), any(), any())).thenThrow(new IllegalStateException("private-data"));
         when(payments.handoff(any(), any(), any())).thenThrow(new IllegalStateException("private-data"));
-        when(remember.remember(any(), any(), any(), any(), any(), any(), any())).thenThrow(new IllegalStateException("private-data"));
+        when(remember.remember(any(), any(), any(), any(), any(), any(), any(), any())).thenThrow(new IllegalStateException("private-data"));
 
         for (var response : List.of(call("artifact_write", json.createObjectNode()),
             call("browser_handoff", json.createObjectNode().put("type", "payment")),
