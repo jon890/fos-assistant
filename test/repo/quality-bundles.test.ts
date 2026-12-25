@@ -228,12 +228,11 @@ test("투자 가설 문항은 모두 로컬 전용이고 승인 카드를 보는
     if (cards)
       // 마지막 차례에 새로 뜬 카드를 거절로 닫는다. 앞 차례에 뜬 카드는 누르지 않아 상태가 비고 실패한다
       assert.deepEqual(
-        [question.expect.cardStatus, ...question.turns.map((turn) => turn.card)],
         [
-          "REJECTED",
-          ...question.turns.slice(1).map(() => undefined),
-          "reject",
+          question.expect.cardStatus,
+          ...question.turns.map((turn) => turn.card),
         ],
+        ["REJECTED", ...question.turns.slice(1).map(() => undefined), "reject"],
         question.id,
       );
     else assert.match(banned, /prepare_trade/, question.id);
