@@ -42,7 +42,7 @@ public class BrowserHumanCharge {
     private final Map<Long, Judged> last = new ConcurrentHashMap<>();
     /** 사람 차지 동안 원격 화면에 마지막으로 입력한 시각이다. 로그인 카드의 10분을 이 시각부터도 센다. */
     private final Map<Long, Instant> humanInputs = new ConcurrentHashMap<>();
-    /** 돌려주기 전에 원격 화면에 마지막으로 입력한 시각이다. 사람 차지는 만들지 않고 열어 둔 로그인 카드의 기한만 센다. */
+    /** 사람 차지가 끝나기 전에 원격 화면에 마지막으로 입력한 시각이다. 사람 차지는 만들지 않고 열어 둔 로그인 카드의 기한만 센다. */
     private final Map<Long, Instant> givenBackInputs = new ConcurrentHashMap<>();
 
 
@@ -152,7 +152,11 @@ public class BrowserHumanCharge {
                 stale.set(true);
                 return before;
             }
-            humanInputs.remove(id);
+            // 사람 차지가 끝났다. 화면이 다른 일로 넘어가 로그인 카드를 세지 않으면 돌려주기의 첫 재판정이 여기로 온다. 버리지 않고 카드의 기한에 남긴다
+            Instant input = humanInputs.remove(id);
+            if (input != null) {
+                givenBackInputs.put(id, input);
+            }
             return new Judged(now, count);
         });
         if (started.get()) {

@@ -475,6 +475,31 @@ class BrowserGiveBackFlowTest {
     }
 
 
+    @Test
+    @DisplayName("다른 대화의 일이 쓰던 화면을 가져가 만지고 돌려줘도, 띄운 지 10분이 지난 로그인 카드는 마지막 입력에서 10분까지 열려 있다")
+    void openLoginCardSurvivesGiveBackOfOtherWork() {
+        clock.set(now);
+        UUID login = openLogin(conversation);
+        Conversation elsewhere = conversations.save(Conversation.startedForRoom(owner.id(), TITLE, agent.id(), now.minus(Duration.ofHours(1))));
+        AgentExecution working = McpCallSigner.running(executions, agents, owner.id(), elsewhere.id(), PROFILE, "fos-" + UUID.randomUUID());
+        assertThat(turnRequests.request(working).granted()).isTrue();
+        // 화면이 로그인 카드를 띄운 일에서 다른 대화의 일로 넘어가, 그 카드는 이 화면의 사람 차지로 세지 않는다
+        jdbc.update("UPDATE user_browser SET screen_passed_at = ? WHERE id = ?", Timestamp.from(now.minus(Duration.ofMinutes(5))), browserId);
+
+        handovers.takeOver(owner.id(), elsewhere.publicId().toString());
+        owners.humanInput(owner.id());
+        clock.advance(Duration.ofMinutes(1));
+        handovers.giveBack(owner.id(), null);
+
+        assertThat(owners.refreshed(owner.id())).isNotEqualTo(BrowserOwner.HUMAN);
+        expiry.scheduledSweep();
+        assertThat(outcomeOf(login)).as("방금 만졌으면 닫지 않는다").isNull();
+        clock.advance(Duration.ofMinutes(10));
+        expiry.scheduledSweep();
+        assertThat(outcomeOf(login)).as("마지막 입력에서 10분이 지나면 만료된다").isNotNull();
+    }
+
+
     /** 띄운 지 10분이 지났고 비서가 보던 화면이 남은 로그인 카드다. 값 칸을 보이지 않아 화면으로 마침을 확인해야 하고, 확인하지 못해 열린 채 남는다. */
     private UUID openLogin(Conversation where) {
         AgentExecution run = executions.save(AgentExecution.builder()
