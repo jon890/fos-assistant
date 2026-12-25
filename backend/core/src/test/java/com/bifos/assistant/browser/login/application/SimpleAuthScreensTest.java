@@ -161,6 +161,7 @@ class SimpleAuthScreensTest {
             Map<String, Object> row = new LinkedHashMap<>(Map.of("n", element.n(), "tag", element.tag(), "type", element.type(),
                 "label", element.label(), "form", element.form(), "name", element.name(), "signature", signature(element),
                 "identity", String.format("00000000-0000-4000-8000-%012d", element.n())));
+            row.put("disabled", element.disabled());
             if (element.tag().equals("select")) {
                 row.put("options", element.label().contains("앞자리") ? List.of("010", "011") : List.of(CARRIER, "다른통신"));
             }
