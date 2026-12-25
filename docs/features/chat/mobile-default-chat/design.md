@@ -23,7 +23,7 @@
 
 | 모듈 | 이번에 갖는 것 |
 | --- | --- |
-| `connector.handoff` | 넘기기가 열리고 닫히는 규칙 전부. 단추 닫기 API, 이어 갈 수 있는지 확인, 플러그인 성공으로 닫기, 새 넘기기가 앞선 것을 닫기(PR1). 닫은 까닭과 맡긴 일 카드 조회 API(`DelegatedTaskCards`, PR2). 카드는 판정 줄을 읽어야 하고 `connector` 가 이미 `chat` 을 쓰므로 `chat` 에 두면 순환이 생긴다(rule-2) |
+| `connector.handoff` | 넘기기가 열리고 닫히는 규칙 전부. 단추 닫기 API, 이어 갈 수 있는지 확인, 플러그인 성공으로 닫기, 새 넘기기가 앞선 것을 닫기(PR1). 닫은 까닭과 맡긴 일 카드 조회 API(`DelegatedTaskCards`, PR2). 카드는 판정 줄을 읽어야 하고 `connector` 가 이미 `chat` 을 쓰므로 `chat` 에 두면 순환이 생긴다 |
 | `orchestration` | 도구 기록을 받는 `RunTraceIntake` 가 서명을 확인한 호출의 네 값과 성공 여부를 Spring 사건으로 낸다. 판정 줄을 모른다(PR1). 맡긴 실행의 중간 안내를 실행 사건 대신 `ExecutionProgress` 로 넘긴다(`ChildRunEvents`, PR3) |
 | `usage.execution` | 맡긴 실행 줄에 마지막 중간 안내 한 줄을 암호화해 덮어 적고 읽는다(`ExecutionProgress`, PR3) |
 | `browser` | 그 사용자의 브라우저에 남긴 탭이 아직 있는지 답하고, 그 탭을 닫는다(`BrowserLeftTabs`, CDP `/json/close`, PR1) |
@@ -31,7 +31,7 @@
 | `web` | 카드 단추가 닫기 API 를 부르고 답에 따라 글을 보낸다. "그만할래요" 단추를 `handoff.ts` 에 더한다. 그만두는 글은 보내지 않는다(아래 "단추 닫기 API"). "돌려주기" 는 카드를 감추지 않고 글만 보낸다(PR1). 맡긴 일 카드와 "맡긴 일 N건"(PR2), 갱신 문구(PR3) |
 | `hermes` | 바뀌지 않는다. fos-ctx 의 도구 기록과 넘기기 알림을 그대로 쓴다 |
 
-의존 방향은 지금 그대로다. `connector` 는 이미 `orchestration` 을 쓰므로(`SessionOwnerResolver`) 사건 값은 `orchestration.application.dto` 에 두고 `connector.handoff` 가 듣는다. `orchestration` 이 `connector` 를 부르면 순환이 생긴다(rule-2).
+의존 방향은 지금 그대로다. `connector` 는 이미 `orchestration` 을 쓰므로(`SessionOwnerResolver`) 사건 값은 `orchestration.application.dto` 에 두고 `connector.handoff` 가 듣는다. `orchestration` 이 `connector` 를 부르면 순환이 생긴다.
 
 ## 인터페이스와 데이터
 
@@ -87,7 +87,7 @@ stateDiagram-v2
 | `UNAVAILABLE` | `DONE` 이고 이 요청이 처음 닫았지만 탭이 없거나 연결이 끊겼다. 로그인 카드는 서버가 로그인 마침을 확인했으면 탭이 없어도 이어 가고, 비서 turn 의 카드를 띄운 뒤 사람이 메시지를 보냈으면 `ALREADY_CLOSED` 다 | 보내지 않는다. 서버가 대화에 "화면이 닫혀 이어 갈 수 없어요. 다시 맡겨 주세요." 알림 줄을 남겼다 |
 | `ALREADY_CLOSED` | 다른 창, 두 번 누름, 플러그인 성공이 먼저 닫았다. 탭이 닫힌 비서 turn 의 로그인 카드를 사람이 대화로 넘어간 뒤 닫았을 때도 이 값이다 | 보내지 않는다 |
 
-대화가 요청자의 것이 아니거나, 넘기기가 그 대화의 것이 아니면 지금 다른 대화 경로와 같은 `CONVERSATION_NOT_FOUND` 다(rule-49).
+대화가 요청자의 것이 아니거나, 넘기기가 그 대화의 것이 아니면 지금 다른 대화 경로와 같은 `CONVERSATION_NOT_FOUND` 다(rule-47).
 
 **단추의 글은 그 카드의 일만 가리킨다(2026-12-04 고침).** 기본 대화에는 넘기기와 맡긴 일이 함께 있을 수 있다. "이 일은 그만할게요" 를 비서에게 보냈더니 비서가 마지막에 진행 중이던 다른 일(커리어 담당에게 맡긴 일)을 멈췄다. 그래서 그만두기는 사용자 이름으로 글을 보내지 않고 서버가 사이트 이름을 앞에 둔 안내로 비서의 마무리 turn 을 연다(2026-12-05 고침, 아래 "그만둔 뒤의 마무리 답"). 넘기기를 낸 실행은 이미 끝났으므로 멈출 실행이 없다. `CONTINUE` 의 이어 가는 글은 웹 `handoffDoneText` 가 단계 글 앞에 `[<사이트>]` 를, 끝에 "다른 일은 그대로 두세요." 를 붙인다. 로그인과 연결 카드에서 서버가 이어 가는 글(`HandoffLoginContinuation`)도 같은 모양이다.
 사이트 이름은 `HandoffSiteNames` 가 정해 `CONTINUE` 답의 `siteName` 으로 준다. 플러그인의 넘기기는 카탈로그의 플러그인 이름이다. Control Plane 이 낸 넘기기(사이트 연결, 에이전트의 브라우저 로그인, 화면 조작)는 플러그인 번호가 모두 같으므로 사이트 연결의 사이트를, 없으면 남긴 탭의 지금 주소에서 읽은 사이트를 쓴다. 그만둔 뒤의 마무리 안내와 알림 줄도 같은 이름이다.

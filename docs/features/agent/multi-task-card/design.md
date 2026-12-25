@@ -162,7 +162,7 @@ stateDiagram-v2
 
 - 사람의 turn 과 결과 답 자동 turn 의 루트 실행, `/` 스킬 맡기기는 처음부터 일을 만든다. 예약 작업 turn, 예약 작업의 스킬, 아침 브리핑이 맡긴 실행은 질문을 올릴 때 부모 없는 일이 된다(DECISION14). 손자는 부모의 `subtask_id` 를 물려받아 같은 줄로 보인다(스펙 DECISION18)
 - 검사는 지금 순서(대화, 에이전트)에 더해 `key` 가 겹치지 않는지, `after` 가 같은 요청의 `key` 나 같은 일의 그만둠이 아닌 하위 작업만 가리키는지, 순환이 없는지, 그만둠이 아닌 줄이 8개를 넘지 않는지 본다. 하나라도 어기면 아무것도 저장하지 않고 고칠 방법을 담은 글로 거절한다. 8개를 넘으면 "하위 작업을 더 크게 묶어 다시 나눈다" 이다
-- `work_id`, `replaces`, `subtask_id` 와 `after` 의 하위 작업 번호는 요청자의 같은 대화의 일만 받는다. 다른 사용자나 다른 대화의 번호는 없는 번호와 같은 답이다(rule-49). 줄 결과 API 와 그만두기 API 도 같다
+- `work_id`, `replaces`, `subtask_id` 와 `after` 의 하위 작업 번호는 요청자의 같은 대화의 일만 받는다. 다른 사용자나 다른 대화의 번호는 없는 번호와 같은 답이다(rule-47). 줄 결과 API 와 그만두기 API 도 같다
 - 하위 작업의 실행이나 그 아래 실행이 `agent_delegate_steps` 를 부르면 거절하고 "하위 작업 안에서는 `agent_delegate` 로 맡긴다" 고 안내한다. 하위 작업 안의 `agent_delegate` 는 손자 위임이다
 - 뒤에 더한 줄의 `origin_execution_id` 와 `question_message_id` 는 그 일의 첫 줄 값을 그대로 쓴다. 카드 자리와 실행의 부모가 바뀌지 않는다
 - `work_id` 에 더하기는 `work_finished_at` 이 빈 일만 받는다. 마무리한 일은 새 일로 맡기라고 거절한다(스펙 DECISION21). `replaces` 의 다시 하기와 더하기는 한 사용자 잠금, 한 트랜잭션이라 그 사이 일이 마무리되는 경합이 없다. 다시 줄 선 줄은 옛 넘기기와 승인을 정리하고 옛 실행이 멈출 때까지 시작하지 않는다. 같은 고침 요청이 다시 오면 고친 줄의 `edit_keys`(고친 요청의 키 목록)로 알아보고 다시 줄 세우지 않는다
@@ -341,7 +341,7 @@ stateDiagram-v2
 
 줄을 그만두는 트랜잭션은 승인과 이어 가기와 같은 순서(사용자 행, 승인 줄)로 잠근 뒤 승인한 실행이 있는지 보고 `PENDING` 을 거절한다. 그래서 확인과 그만두기 사이에 결제가 시작하지 않는다. 사람 화면에서 멈춘 `WAITING` 승인은 그 뒤 따로 끝내고, 그 틈에는 이어 가기가 그만둔 하위 작업의 줄을 시작하지 않는다. 실행 취소로 먼저 그만둠이 된 줄(맡긴 답의 중지, `agent_stop`)도 실행이 끝난 뒤 같은 정리를 한다.
 
-답은 지금 카드 그만두기와 같은 셋이다. 이미 모두 끝났으면 "이미 끝났어요", 그만둘 줄에 승인한 실행(`EXECUTING`)이 돌면 아무것도 바꾸지 않고 "승인한 작업을 마무리하는 중이에요" 다. 요청자의 대화와 일이 아니면 지금처럼 `CONVERSATION_NOT_FOUND` 다(rule-49).
+답은 지금 카드 그만두기와 같은 셋이다. 이미 모두 끝났으면 "이미 끝났어요", 그만둘 줄에 승인한 실행(`EXECUTING`)이 돌면 아무것도 바꾸지 않고 "승인한 작업을 마무리하는 중이에요" 다. 요청자의 대화와 일이 아니면 지금처럼 `CONVERSATION_NOT_FOUND` 다(rule-47).
 
 **그만두는 입구는 셋이고 모두 `orchestration` 의 같은 그만두기를 거친다.** 카드 API, `agent_stop` 의 `subtask_id`, 맡긴 답의 중지다. `agent_delegate_steps` 의 `replaces` 로 다시 하는 줄도 같은 정리(`SubtaskWaits`)로 남은 넘기기와 승인을 끝낸다. 그래서 어느 입구로 그만둬도 남은 승인(`PENDING` 과 `WAITING`)이 끝나, 그만둔 일의 외부 동작이 나중에 승인이나 `approval_resume` 으로 실행되지 않는다. 사용자가 맡긴 답을 그 답이 도는 동안 멈추면(지금 위임 실행도 함께 멈춘다) 그 답이 만든 일을 카드 머리 그만두기처럼 그만둔다.
 
@@ -383,7 +383,7 @@ stateDiagram-v2
 
 **가림은 두 겹이다**(스펙 DECISION44). 첫째는 모델이 `sensitive` 를 표시하는 것이다. 둘째로 서버가 저장하기 전에 `before`, `after` 를 `ToolDetailRedactor` 의 비밀값 규칙과 개인 식별 값 형식(이메일, 전화번호, 카드 번호, 계좌번호, 주민등록번호)으로 본다. 금액과 날짜가 걸리지 않게 카드 번호와 계좌번호는 자리 수와 묶음 모양으로 좁힌다. 붙여 쓴 계좌번호는 바코드, 주문 번호와 구분할 수 없어 형식으로 잡지 않고 칸 이름으로 막는다. 형식으로 알 수 없는 주소와 이름은 모델 표시에만 맡긴다(스펙 DECISION57). 하나라도 걸리거나 `sensitive` 가 참이거나 칸 이름에 "계좌", "카드" 가 들었으면 그 칸의 전과 후를 버리고 `sensitive` 를 참으로 저장한다. `summary`, `basis`, `wait_label`, 단추 글도 같은 형식에 걸리면 그 부분을 `[가림]` 으로 바꾼다. 이 형식 목록은 사이트별 분기가 아니라 안전 경계라 코드에 둔다.
 
-**작업 과정과 조작 수**(스펙 DECISION38). 조작 수는 그 하위 작업의 모든 실행(손자 포함, `subtask_id`)의 도구 완료 줄 수이고 카드 응답이 준다(PR2-1). 카드 응답마다 대화의 모든 줄 번호로 한 번만 센다. Control Plane 브라우저 도구(`McpBrowserTabTools` 의 열기, 읽기, 누르기, 조작)에 선택 인자 `purpose`(무엇을 위한 조작인지 한 줄)를 더하고 줄의 작업 과정에 보인다(PR2-1b). Hermes 의 `tool.started` 사건은 도구 인자 가운데 주요 인자 하나만 미리보기로 보내므로 사건 스트림은 `purpose` 를 받지 못한다. 그래서 MCP 도구가 받은 값을 사이트 이름 기록(`BrowserToolSites`)과 같은 길로 그 도구의 끝 사건 줄에 적는다. 적는 값은 `ToolDetailRedactor` 와 위 개인 식별 값 형식으로 가린 뒤 평문 80자에서 자르고, 새 칸 `execution_event.purpose_text` 에 사용자 데이터 key 로 암호화한다(옆 칸 `purpose_key_id`, AAD 는 `execution_event:<id>:purpose:user:<user_id>`, KEK 가 없는 설치는 평문). `progress_line` 과 같은 방식이다. 인자 원문은 지금처럼 남지 않는다. 플러그인 도구는 인자를 우리가 정하지 않으므로 지금 문구를 쓴다. 펼치면 `GET .../works/{workId}/subtasks/{subtaskId}/steps` 가 그 줄들을 차례대로 준다. 요청자의 대화와 일이 아니면 없는 번호와 같은 답이다(rule-49).
+**작업 과정과 조작 수**(스펙 DECISION38). 조작 수는 그 하위 작업의 모든 실행(손자 포함, `subtask_id`)의 도구 완료 줄 수이고 카드 응답이 준다(PR2-1). 카드 응답마다 대화의 모든 줄 번호로 한 번만 센다. Control Plane 브라우저 도구(`McpBrowserTabTools` 의 열기, 읽기, 누르기, 조작)에 선택 인자 `purpose`(무엇을 위한 조작인지 한 줄)를 더하고 줄의 작업 과정에 보인다(PR2-1b). Hermes 의 `tool.started` 사건은 도구 인자 가운데 주요 인자 하나만 미리보기로 보내므로 사건 스트림은 `purpose` 를 받지 못한다. 그래서 MCP 도구가 받은 값을 사이트 이름 기록(`BrowserToolSites`)과 같은 길로 그 도구의 끝 사건 줄에 적는다. 적는 값은 `ToolDetailRedactor` 와 위 개인 식별 값 형식으로 가린 뒤 평문 80자에서 자르고, 새 칸 `execution_event.purpose_text` 에 사용자 데이터 key 로 암호화한다(옆 칸 `purpose_key_id`, AAD 는 `execution_event:<id>:purpose:user:<user_id>`, KEK 가 없는 설치는 평문). `progress_line` 과 같은 방식이다. 인자 원문은 지금처럼 남지 않는다. 플러그인 도구는 인자를 우리가 정하지 않으므로 지금 문구를 쓴다. 펼치면 `GET .../works/{workId}/subtasks/{subtaskId}/steps` 가 그 줄들을 차례대로 준다. 요청자의 대화와 일이 아니면 없는 번호와 같은 답이다(rule-47).
 
 **줄 읽기 API**(PR2-1b). 둘 다 `connector` 의 `WorkSubtaskReads` 가 요청자의 그 대화의 그 일의 줄인지 확인한 뒤 답하고, 아니면 `CONVERSATION_NOT_FOUND` 다.
 
@@ -522,7 +522,7 @@ stateDiagram-v2
 | [대화 안 로그인](../../browser/in-chat-login/README.md) | 하위 작업의 로그인 끝과 다시 로그인은 글이나 대기 메시지 없이 이어 간다 | PR1 |
 | [에이전트 팀 스펙](../agent-team/spec.md) REQ4, DECISION33 와 [README](../agent-team/README.md) 의 결과 도착 줄 | 위임 결과에는 결과 도착 줄과 "결과가 도착했어요" 알림 줄이 없다. 일이 아닌 예약 작업과 먼저 살펴보기의 위임도 같다(DECISION16) | PR1 |
 | [비서 중심 대화 스펙](../../chat/assistant-hub/spec.md) REQ2, REQ10, DECISION26 | 결과는 일마다 결과 답 하나, `/` 스킬 맡기기도 하위 작업이 하나인 일이고 바쁠 때 줄을 선다. 예약 작업과 먼저 살펴보기의 위임 결과도 알림 줄 없이 전한다(DECISION16) | PR1 |
-| [실행 기록과 한도](../execution/flow.md) "한도끼리의 관계" 와 [ADR-069](../../../adr/ADR-069-사용자별-동시-실행-한도는-열린-turn-과-도는-실행을-합쳐-사용자-잠금-하나-안에서-센다.md) 의 기본값 | 사용자 한도 5, 하위 작업 4자리, 하위 작업은 거절 대신 줄을 선다, 손자의 판정, 루트당 한도에서 하위 작업을 뺀다. ADR-069 는 값만 개정 줄로 적는다(rule-53) | PR1 |
+| [실행 기록과 한도](../execution/flow.md) "한도끼리의 관계" 와 [ADR-069](../../../adr/ADR-069-사용자별-동시-실행-한도는-열린-turn-과-도는-실행을-합쳐-사용자-잠금-하나-안에서-센다.md) 의 기본값 | 사용자 한도 5, 하위 작업 4자리, 하위 작업은 거절 대신 줄을 선다, 손자의 판정, 루트당 한도에서 하위 작업을 뺀다. ADR-069 는 값만 개정 줄로 적는다(rule-52) | PR1 |
 | [에이전트 스킬](../agent-skill/flow.md) "다른 에이전트에게 맡기기" | 도구 표와 일 하나에 결과 답 하나 | PR1 |
 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) | 새 테이블과 두 칸 | PR1 |
 | [채팅 README](../../chat/chat/flow.md) 의 "맡긴 일 카드" | 큰 작업 카드와 줄, 결과 보기, 보고가 있는 끝난 카드는 접지 않음 | PR2-2, PR2-3 |

@@ -414,7 +414,7 @@ test("규칙 문서는 루트의 INDEX와 양의 정수 번호 파일만 허용�
   for (const file of [
     "docs/code-rules/INDEX.md",
     "docs/code-rules/rule-1.md",
-    "docs/code-rules/rule-120.md",
+    "docs/code-rules/rule-79.md",
   ]) {
     assert.equal(problemOf(file), undefined, file);
   }

@@ -12,7 +12,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
-/** rule-85: Flyway 적용 뒤 실제 식별자를 INFORMATION_SCHEMA에서 읽는다. */
+/** rule-50: Flyway 적용 뒤 실제 식별자를 INFORMATION_SCHEMA에서 읽는다. */
 @Tag("mysql")
 class SchemaIdentifiersMysqlTest {
     @Test

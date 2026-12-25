@@ -1,4 +1,4 @@
-// 코드 규칙: rule-55, rule-56, rule-59, rule-60. 저장소 root 의 oxlint.config.ts 와 web/scripts/lint-plugin.mjs 가 위반을 실제로 잡는지 본다.
+// 코드 규칙: rule-55, rule-56, rule-59. 저장소 root 의 oxlint.config.ts 와 web/scripts/lint-plugin.mjs 가 위반을 실제로 잡는지 본다.
 // oxlint 의 JS 플러그인은 아직 alpha 라, 버전을 올려 직접 만든 규칙이 조용히 꺼져도 이 테스트가 알린다.
 // 저장소 파일을 건드리지 않으려고 임시 폴더에 설정과 플러그인, 위반 표본을 같은 경로로 두고 oxlint 를 돌린다.
 // 관리자 패키지 import 경계의 경우마다의 동작은 workspace-imports.test.ts 가 본다.

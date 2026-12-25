@@ -1,4 +1,4 @@
-// 코드 규칙: rule-42, rule-55, rule-56, rule-59, rule-60. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
+// 코드 규칙: rule-42, rule-55, rule-56, rule-59. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
 // 저장소의 JavaScript 와 TypeScript lint 규칙이다. 까닭과 예외는 docs/code-rules가 갖고 실행 조건과 구현 설명은 이 파일이 갖는다.
 // oxlint 는 web/ 에 설치하고 저장소 root 에서 돈다(`pnpm --dir web lint`). root 에서 돌아야 이 파일과
 // 기존 위반 기준 파일 oxlint-suppressions.json 을 읽는다. 기준 파일은 docs/code-rules/rule-45.md 를 따른다.
@@ -252,7 +252,7 @@ export default {
     },
 
     {
-      // rule-60: 브라우저 테스트와 화면 촬영의 고정 대기를 검사한다.
+      // rule-59: 브라우저 테스트와 화면 촬영의 고정 대기를 검사한다.
       files: ["web/test/browser/**/*.ts", "web/test/screenshots/**/*.ts"],
       rules: {
         "fos/no-restricted-syntax": [

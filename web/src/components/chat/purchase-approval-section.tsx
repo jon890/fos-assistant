@@ -43,7 +43,7 @@ const FACT_NAMES: Record<string, string> = {
  * 계약」). 주문서에서 읽은 상품, 옵션, 수량, 금액과 읽기 전용 확인 줄(`facts`), 고를 묶음(`choices`)을 보이고 고른 조합의 카드 청구액을
  * 결제 단추에 쓴다. 묶음은 종류(`points`, `payment_method`)로만 그리고 사이트 이름을 모른다.
  * 금액은 서버가 계산한 선택지 값만 쓴다. 고른 값은 대화 수준(`useProductOffers`)이 카드와 개정마다 갖는다. 카드가 답 아래와 대화 맨 아래
- * 사이를 옮겨 다시 그려져도 고른 값이 남고, 개정이 바뀌면 서버 기본값으로 돌아간다([rule-69]).
+ * 사이를 옮겨 다시 그려져도 고른 값이 남고, 개정이 바뀌면 서버 기본값으로 돌아간다([rule-61]).
  */
 export function PurchaseApprovalSection({
   approval,
@@ -281,7 +281,7 @@ function OrderSummary({ approval }: { approval: PurchaseApproval }) {
   );
 }
 
-/** 읽기 전용 확인 줄 하나다. 모델이 아니라 주문서에서 읽은 글이지만 평문으로만 그린다(rule-57). */
+/** 읽기 전용 확인 줄 하나다. 모델이 아니라 주문서에서 읽은 글이지만 평문으로만 그린다(rule-55). */
 function FactRow({ fact }: { fact: PurchaseFact }) {
   const name = Object.hasOwn(FACT_NAMES, fact.kind)
     ? FACT_NAMES[fact.kind]

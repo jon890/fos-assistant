@@ -38,7 +38,7 @@ AllowedPerson 로그인 bulk는 lastLoginAt만 갱신하며 관리자 설정의 
 
 결정과 근거는 [ADR-20261015 / package-layout](adr/ADR-20261015-package-layout.md) 이 갖는다.
 
-기능 패키지는 `<기능>[.<하위 기능>].<역할>` 로 나눈다. `application` 직하 클래스 수가 [rule-75](../../docs/code-rules/rule-75.md)의 상한에 닿으면 하위 기능으로 나눈다.
+기능 패키지는 `<기능>[.<하위 기능>].<역할>` 로 나눈다. `application` 직하 클래스 수가 [rule-70](../../docs/code-rules/rule-70.md)의 상한에 닿으면 하위 기능으로 나눈다.
 하위 기능의 순서와 책임은 `SubFeatureOrder.ORDER` 와 ADR 의 「하위 기능」 표가 갖는다. 나눈 기능은 루트에 역할 패키지를 두지 않는다.
 
 | 역할 | 패키지 | 두는 것 |
@@ -75,7 +75,7 @@ AllowedPerson 로그인 bulk는 lastLoginAt만 갱신하며 관리자 설정의 
 | `CONFIGURATION_PROPERTIES_IN_CONFIG` | `@ConfigurationProperties` 가 `config` 밖에 있다 | 없음 |
 | `CONFIG_HOLDS_ONLY_CONFIGURATION` | `config` 에 설정과 `@Configuration` 이 아닌 타입이 있다 | 없음 |
 | `CONFIGURATION_PREFIXES_ARE_UNIQUE` | 설정 prefix 하나를 두 타입이 선언한다 | 없음 |
-| `APPLICATION_PACKAGE_SIZE` | `application` 직하가 [rule-75](../../docs/code-rules/rule-75.md)의 상한을 넘는다 | 얼림 |
+| `APPLICATION_PACKAGE_SIZE` | `application` 직하가 [rule-70](../../docs/code-rules/rule-70.md)의 상한을 넘는다 | 얼림 |
 | `SUB_FEATURES_FOLLOW_ORDER` | 하위 기능이 위 하위 기능을 쓰거나 순서에 없다 | 얼림 |
 | `SPLIT_FEATURES_HAVE_NO_ROOT_ROLES` | 나눈 기능의 루트에 역할 패키지가 있다 | 얼림 |
 | `SIMPLE_CLASS_NAMES_ARE_UNIQUE` | 운영 클래스의 단순 이름이 겹친다 | 없음 |
@@ -85,8 +85,8 @@ AllowedPerson 로그인 bulk는 lastLoginAt만 갱신하며 관리자 설정의 
 | `ADMIN_PATHS_ONLY_IN_ADMIN` | 관리자 경로를 `admin` 의 `presentation` 밖에서 선언한다 | 없음 |
 | `REQUIRE_ADMIN_ONLY_IN_ADMIN` | `admin` 밖에서 `requireAdmin` 을 부른다 | 얼림 |
 
-판정 조건과 실패 메시지는 `PackageLayoutRules` 가 갖는다. 메시지는 어디에 두라고 알린다. 까닭과 예외는 [rule-70](../../docs/code-rules/rule-70.md) 부터 [rule-83](../../docs/code-rules/rule-83.md) 에 있다.
-하위 기능의 경계, 한 서비스의 일이 관리자 전용인지, `dto` 의 타입이 서비스의 입출력인지는 규칙이 판정하지 못하고 리뷰가 본다([rule-84](../../docs/code-rules/rule-84.md)).
+판정 조건과 실패 메시지는 `PackageLayoutRules` 가 갖는다. 메시지는 어디에 두라고 알린다. 까닭과 예외는 [rule-5](../../docs/code-rules/rule-5.md), [rule-24](../../docs/code-rules/rule-24.md), [rule-45](../../docs/code-rules/rule-45.md), [rule-70](../../docs/code-rules/rule-70.md), [rule-76](../../docs/code-rules/rule-76.md), [rule-79](../../docs/code-rules/rule-79.md) 에 있다.
+하위 기능의 경계, 한 서비스의 일이 관리자 전용인지, `dto` 의 타입이 서비스의 입출력인지는 규칙이 판정하지 못하고 리뷰가 본다([rule-79](../../docs/code-rules/rule-79.md)).
 
 ## 패키지와 책임
 
@@ -151,7 +151,7 @@ AllowedPerson 로그인 bulk는 lastLoginAt만 갱신하며 관리자 설정의 
 `AgentLifecycleService`, `AgentPurger`, `FirstAgentCreator`는 이 설정을 타입으로 주입받는다.
 기본값과 검증, Duration 단위, 도구 정책과 루트 설정 스캔은 유지한다.
 
-설정을 두는 곳과 prefix 의 중복은 [rule-74](../../docs/code-rules/rule-74.md) 가 본다.
+설정을 두는 곳과 prefix 의 중복은 [rule-24](../../docs/code-rules/rule-24.md) 가 본다.
 
 ### 에이전트 관리자 등록
 
@@ -167,7 +167,7 @@ AllowedPerson 로그인 bulk는 lastLoginAt만 갱신하며 관리자 설정의 
 기본 모델을 맡는 `AgentService`는 기존 `agent.application`에 남는다. 영속 타입은 admin에 두지 않고,
 domain과 infra는 admin을 import하지 않는다.
 각 mapped 메서드는 `CurrentUserProvider.requireAdmin`을 호출하며 HTTP 권한 거절 회귀도 함께 검사한다.
-관리자 경로를 두는 곳과 확인 호출은 [rule-82](../../docs/code-rules/rule-82.md) 가 본다.
+관리자 경로를 두는 곳과 확인 호출은 [rule-79](../../docs/code-rules/rule-79.md) 가 본다.
 
 ### 에이전트 지연 정리
 
@@ -485,7 +485,7 @@ Gradle 도구 창에서 `spotlessApply`를 실행하거나 터미널에서 같�
 
 ### 파일 길이
 
-파일 줄 수 상한은 두지 않는다([rule-44](../../docs/code-rules/rule-44.md)).
+파일 줄 수 상한은 두지 않는다.
 상한에 맞추려고 파일을 떼면 같은 상태를 여러 파일이 나눠 쓰는 얕은 모듈이 생긴다.
 파일은 줄 수가 아니라 책임과 모듈 경계로 나눈다.
 Checkstyle 의 `FileLength` 와 lint 의 `max-lines` 도 쓰지 않는다.

@@ -139,7 +139,7 @@ function docComponents(
 }
 
 /**
- * 개발 문서 본문이다. react-markdown 의 기본값(HTML 을 그리지 않음, 기본 주소 검사)을 바꾸지 않는다(rule-57).
+ * 개발 문서 본문이다. react-markdown 의 기본값(HTML 을 그리지 않음, 기본 주소 검사)을 바꾸지 않는다(rule-55).
  * 링크는 목록 안이면 화면 안, 밖이면 같은 커밋의 GitHub 로 보낸다. 그림은 그리지 않고 링크로 바꾼다.
  * 채팅의 Markdown 은 모든 링크를 새 탭으로 보내고 흐르는 답의 효과가 있어 따로 둔다(design.md 의 DECISION3).
  */

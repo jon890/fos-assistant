@@ -71,7 +71,7 @@ ConnectorActionService.approve(상한 변경 줄을 나눈 뒤) / ContentDraftSa
 
 - 승인 진입점은 `ConnectorActionController.approve` 하나이고, 일반 승인(`ConnectorActionService.approve`)으로 간다. 원고 저장은 승인 없이 도구 호출에서 시작한다(`ContentDraftSaveStart`). 일반 승인은 다시 상한 변경, 금융, 구매, 일반 쓰기로 갈린다.
 - 상한 변경 줄은 빼야 한다. 그 줄의 `connectorId` 는 금융 보호를 선언한 플러그인이라 쇼핑이면 manifest 가 `owner_browser_env` 도 선언하지만, 승인은 DB 의 상한만 바꾸고 브라우저를 쓰지 않는다. 그래서 `ConnectorActionService.approve` 에서 상한 변경 줄을 나눈 뒤, 금융, 구매와 일반 쓰기로 나누기 전에 부르고, `ContentDraftSaveStart.start` 의 처음에서도 부른다.
-- 부품은 `connector` 의 `action` 하위 기능(`action/application`)에 둔다. 하위 기능 순서(rule-76, `SubFeatureOrder`)에서 `approval` 과 `contentdraft` 보다 아래라 어느 쪽에서도 쓸 수 있고, 줄 저장소와 manifest 읽기가 같은 하위 기능에 있다. `approval/application` 은 파일 수 상한(rule-75)에 가깝다.
+- 부품은 `connector` 의 `action` 하위 기능(`action/application`)에 둔다. 하위 기능 순서(rule-76, `SubFeatureOrder`)에서 `approval` 과 `contentdraft` 보다 아래라 어느 쪽에서도 쓸 수 있고, 줄 저장소와 manifest 읽기가 같은 하위 기능에 있다. `approval/application` 은 파일 수 상한(rule-70)에 가깝다.
 - 새 오류 코드 `CONNECTOR_BROWSER_UNAVAILABLE` 은 409 다. 줄이 기다림 그대로라 다시 누를 수 있다는 뜻이다. 오류 본문의 글은 웹이 쓰지 않는다.
 - 웹은 `web/src/lib/connector-action-error.ts` 의 문구 표에 그 코드와 「브라우저를 켤 수 없어요. 잠시 뒤 다시 승인해 주세요.」 를 더한다. 승인 카드는 이미 실패한 `message` 를 보이고 줄을 다시 읽는다.
 - 줄을 잠그기 전에 켜므로 승인 트랜잭션이 최대 `start-timeout`(30초) 동안 DB 연결과 사용자 행 잠금을 쥐지 않는다.

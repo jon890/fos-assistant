@@ -1221,7 +1221,7 @@ test("보고가 있는 카드도 끝남으로 바뀌면 머리 한 줄로 접히
     "2건 가운데 2건 끝남",
   );
   await expect(inline.getByRole("button", { name: "결과 보기" })).toBeVisible();
-  // 접혀도 카드 위에 줄이 늘거나 줄지 않는다(rule-69).
+  // 접혀도 카드 위에 줄이 늘거나 줄지 않는다(rule-61).
   expect(await cardPlace()).toBe(place);
   await page.screenshot({
     path: testInfo.outputPath("work-card-auto-collapsed.png"),

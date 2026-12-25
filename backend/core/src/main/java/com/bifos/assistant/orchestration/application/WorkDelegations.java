@@ -52,7 +52,7 @@ import org.springframework.stereotype.Service;
  * (docs/features/agent/multi-task-card/design.md 의 「맡기는 도구」, spec.md 의 DECISION32).
  *
  * <p>무엇을 몇 개로 나누고 무엇이 앞인지는 비서가 정한다. 여기서는 그 목록이 저장할 수 있는 모양인지만 본다. 하나라도 어기면 아무것도 저장하지 않고
- * 고칠 방법을 담은 글로 거절한다. 다른 사용자나 다른 대화의 번호는 없는 번호와 같은 거절이다(rule-49). 한도로 거절하지 않고 저장한 뒤 차례를
+ * 고칠 방법을 담은 글로 거절한다. 다른 사용자나 다른 대화의 번호는 없는 번호와 같은 거절이다(rule-47). 한도로 거절하지 않고 저장한 뒤 차례를
  * 기다린다(스펙 DECISION23).
  */
 @Service

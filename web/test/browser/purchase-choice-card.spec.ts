@@ -1251,7 +1251,7 @@ test("후보가 하나여도 조건을 읽은 뒤 옵션 다시 고르기로 같
 test("열어 둔 카드의 기한이 화면에서 지나면 카드를 다시 읽어 서버가 주는 다시 찾기를 보인다", async ({
   page,
 }) => {
-  // 화면 시계를 고정하고, 대역 목록을 바꾼 뒤에만 기한을 넘긴다(rule-60). 실제 시각에 기대지 않는다.
+  // 화면 시계를 고정하고, 대역 목록을 바꾼 뒤에만 기한을 넘긴다(rule-59). 실제 시각에 기대지 않는다.
   const start = new Date("2026-12-16T03:00:00Z");
   await page.clock.install({ time: start });
   const soon = new Date(start.getTime() + 60_000).toISOString();

@@ -227,7 +227,7 @@ public class TaskSuggestResults {
 
     /**
      * 비서 제안 실행의 입력이다. 오늘 날짜와 요일, 직접 읽을 서비스, 이미 맡긴 일의 갈래, 최근 끝난 일, 지난 제안, 지난 부탁, 범주를 넣는다. 읽지 못한 구역은 「읽지 못함」 이다. 사용자 글과 모델이 쓴 값이 든 구역은 {@code <external-data>} 로
-     * 감싼다(rule-57). 기억 문맥은 지시문의 Memory 구역이 준다. 예약 카드의 재료가 있으면 반복 예약 작업과 쉬는 예약 제안도 넣는다.
+     * 감싼다(rule-55). 기억 문맥은 지시문의 Memory 구역이 준다. 예약 카드의 재료가 있으면 반복 예약 작업과 쉬는 예약 제안도 넣는다.
      */
     static String input(SuggestContext context, Instant now, ZoneId zone, String zoneName) {
         var today = now.atZone(zone).toLocalDate();
