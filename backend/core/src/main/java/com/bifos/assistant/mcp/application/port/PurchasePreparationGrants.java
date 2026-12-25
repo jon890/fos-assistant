@@ -37,6 +37,29 @@ public interface PurchasePreparationGrants {
     boolean usesChoice(AgentExecution caller);
 
 
+    /** 마지막 선택 방식의 일이 서버 기록으로 어디까지 왔는지다. 좌석을 잡았는지처럼 화면에서 아는 사실은 담지 않고 비서가 판단한다. 조작 권한을 주지 않는다. */
+    enum ChoiceProgress {
+        /** 구매 범위를 맡지 않은 실행이다 */
+        NOT_PURCHASE,
+        /** 조회만 맡았다 */
+        LOOKUP,
+        /** 주문서까지만 맡았다 */
+        PREPARE,
+        /** 구매를 맡았고 사람이 고를 카드가 없다 */
+        NO_CHOICE,
+        /** 카드가 사람의 선택이나 확인, 다시 찾기를 기다린다 */
+        WAITING,
+        /** 사람이 고르고 구매를 승인했다 */
+        APPROVED,
+        /** 이 일에서 결제를 이미 보냈다 */
+        SUBMITTED
+    }
+
+
+    /** 마지막 선택 방식이 아니면 비어 있다. */
+    Optional<ChoiceProgress> progress(AgentExecution caller);
+
+
     Optional<Bound> bind(AgentExecution caller, String tab, Instant since, String document, boolean initial);
 
 

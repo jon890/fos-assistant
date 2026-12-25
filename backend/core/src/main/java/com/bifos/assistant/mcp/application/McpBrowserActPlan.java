@@ -86,6 +86,8 @@ public class McpBrowserActPlan {
 
     /** 결제를 넘긴 동안 화면 조작을 거절한 상태 값이다. */
     static final String PAYMENT_HANDOFF_OPEN = "payment_handoff_open";
+    /** 마지막 선택 방식의 실행이 결제 화면을 누르려 해 거절한 상태다. */
+    static final String PAYMENT_SCREEN = "payment_screen";
     /** 결제 뒤 정리에서 팝업 단추가 아닌 요소를 거절한 상태 값이다. */
     static final String PAYMENT_POPUP_REFUSED = "payment_popup_refused";
     private final McpBrowserTabDefinitions resources;
@@ -183,7 +185,12 @@ public class McpBrowserActPlan {
     }
 
 
-    public static Map<String, Object> paymentRequired() {
+    /** @param choiceNext 마지막 선택 방식이면 지금 단계에서 할 일. 비어 있으면 이전 방식이라 주문서를 사람에게 넘긴다 */
+    public static Map<String, Object> paymentRequired(Optional<String> choiceNext) {
+        if (choiceNext.isPresent()) {
+            return McpToolService.jsonFailure(Map.of("status", PAYMENT_SCREEN, "message", "결제 화면이라 누르지 않았다."),
+                ToolFailureText.alternative(PAYMENT_SCREEN, choiceNext.get()));
+        }
         return McpToolService.jsonFailure(Map.of("status", "payment_handoff_required", "message", "결제 화면은 직접 조작하지 않는다."),
             ToolFailureText.alternative("payment_handoff_required", "browser_handoff 에 type 을 payment, tab 을 current 로 주어 사용자에게 넘긴다."));
     }

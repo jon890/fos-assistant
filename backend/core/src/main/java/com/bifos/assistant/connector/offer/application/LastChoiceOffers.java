@@ -15,6 +15,7 @@ import com.bifos.assistant.connector.offer.infra.ProductOfferRepository;
 import com.bifos.assistant.mcp.purchase.application.PurchaseReachNotices;
 import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
 import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants.Bound;
+import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants.ChoiceProgress;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.ConfigurationMismatch;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.Order;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
@@ -431,6 +432,35 @@ public class LastChoiceOffers implements PurchaseCandidates {
         if (!allowed) {
             throw CheckoutDrafts.unavailable();
         }
+    }
+
+
+    /** 안내에 쓸 단계만 읽는다. 결제할 수 있는지는 {@link #bind} 와 {@link #submitting} 이 잠금 안에서 다시 본다. */
+    Optional<ChoiceProgress> progress(AgentExecution caller) {
+        if (!usesChoice(caller)) {
+            return Optional.empty();
+        }
+        var scope = caller.subtaskId() == null ? null : tasks.findById(caller.subtaskId()).map(DelegatedSubtask::purchaseScope).orElse(null);
+        if (scope == null || scope == PurchaseScope.LOOKUP) {
+            return Optional.of(scope == null ? ChoiceProgress.NOT_PURCHASE : ChoiceProgress.LOOKUP);
+        }
+        var rows = offers.findOfSubtask(caller.subtaskId());
+        var last = rows.isEmpty() ? null : rows.getLast();
+        if (last != null && last.lastChoice() && last.status() == OfferStatus.OPEN) {
+            return Optional.of(ChoiceProgress.WAITING);
+        }
+        if (scope == PurchaseScope.PREPARE) {
+            return Optional.of(ChoiceProgress.PREPARE);
+        }
+        if (last != null && last.lastChoice() && last.status() == OfferStatus.CHOSEN) {
+            var choice = cards.read(last);
+            if (last.actionId() == null || choice.reopening()) {
+                boolean approved = "BUY".equals(choice.intent()) && clock.instant().isBefore(choice.expiresAt())
+                    && (choice.change() == null || !choice.change().pending() && !choice.change().declined());
+                return Optional.of(approved ? ChoiceProgress.APPROVED : ChoiceProgress.WAITING);
+            }
+        }
+        return Optional.of(rows.stream().anyMatch(row -> row.actionId() != null) ? ChoiceProgress.SUBMITTED : ChoiceProgress.NO_CHOICE);
     }
 
 

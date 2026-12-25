@@ -262,6 +262,15 @@ class McpToolCatalogTest {
 
 
     @Test
+    @DisplayName("후보 보고 도구는 예매에서 좌석을 잡기 전에 부르라고 안내한다")
+    void offerComesBeforeHoldingSeats() {
+        LiveProperties<DelegationProperties> settings = mock(LiveProperties.class);
+        when(settings.current()).thenReturn(settings(20));
+        assertThat(description(catalog(settings).tools(), PurchaseCandidates.OFFER)).contains("예매는 좌석이나 자리를 잡기 전에 부른다");
+    }
+
+
+    @Test
     @DisplayName("조건 보고 도구는 적립, 조합별 합계, 기본값과 동의 기록을 받고, 동의 기록만 보내는 호출에 조건 칸을 요구하지 않는다")
     @SuppressWarnings("unchecked")
     void previewReportTakesRewardsAndDefaults() {

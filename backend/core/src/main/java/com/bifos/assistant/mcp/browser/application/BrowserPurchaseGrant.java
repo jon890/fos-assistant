@@ -45,6 +45,7 @@ import java.util.function.Function;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.Order;
 import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants.Bound;
+import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants.ChoiceProgress;
 import com.bifos.assistant.browser.domain.OwnedSite;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
@@ -102,6 +103,44 @@ public class BrowserPurchaseGrant {
 
     public boolean usesChoice(McpCaller caller) {
         return preparation.usesChoice(caller.originExecution());
+    }
+
+
+    /**
+     * 마지막 선택 방식의 실행이 결제 화면에서 할 일이다. 화면을 읽거나 누를 때, 넘기기를 거절할 때 모두 이 글을 써 서로 다른 말을 하지 않게 한다. 서버는 기록만 알리고
+     * 좌석을 잡았는지는 비서가 판단한다. 이전 방식이면 비어 있다.
+     */
+    public Optional<String> paymentScreenNext(McpCaller caller) {
+        if (checkingOrders(caller).isPresent()) {
+            return Optional.of(checkingNext());
+        }
+        return preparation.progress(caller.originExecution()).map(progress -> switch (progress) {
+            case NOT_PURCHASE -> "구매로 맡은 일이 아니다. 조회만 부탁받았으면 읽은 내용으로 답한다. "
+                + "사용자가 구매나 예매를 부탁했으면 browser_page_act 에 결제 단추 하나만 마지막 click 단계로 두고 handoff_required 를 true, handoff_reason 을 payment 로 보내, 누르지 않고 사용자에게 넘긴다.";
+            case LOOKUP -> "조회만 맡은 일이다. 결제 단추를 누르거나 화면을 넘기지 않고 읽은 내용으로 답한다.";
+            case PREPARE -> "주문서까지만 맡은 일이다. 결제 단추를 누르거나 화면을 넘기지 않고 주문서 상태를 알리고 끝낸다.";
+            case NO_CHOICE -> "구매를 맡았지만 사람이 아직 고르고 승인하지 않았다. 좌석이나 자리를 아직 잡지 않았으면 purchase_candidates 로 후보 카드를 띄워 선택부터 받는다. "
+                + "이미 잡았으면 browser_handoff 에 type 을 payment, tab 을 current, stage 를 ORDER_SHEET 로 주어 화면을 넘기고 사용자가 직접 결제하게 한다. "
+                + "어느 경우에도 결제 단추는 누르지 않는다.";
+            case WAITING -> "후보 카드가 사람을 기다리고 있어 결제 단추를 누르거나 화면을 넘기지 않는다. 조건을 읽으라는 지시를 받았으면 읽은 조건을 purchase_preview_report 로 보고한다. "
+                + "그 밖에는 카드에서 고르거나 확인해 달라고 알리고 사람의 선택을 기다린다.";
+            // 승인에 묶인 화면은 구매용으로 다시 읽어 purchase_available 이 켜진다. 여기 온 화면은 묶이지 않았다
+            case APPROVED -> "사람이 고르고 승인받은 구매지만 이 화면은 아직 그 승인으로 누를 수 있는 화면이 아니다. 화면을 넘기지 않는다. "
+                + "고른 주문의 주문서로 가서 browser_page_read 로 다시 읽는다. purchase_available 이 참이면 그 선택과 비교하고, "
+                + "browser_page_act 에 purchase 를 true 로 주고 클릭 하나와 방금 읽은 submission 을 넣어 한 번만 제출한다. 참이 아니면 누르지 않는다.";
+            case SUBMITTED -> checkingNext();
+        });
+    }
+
+
+    private String checkingNext() {
+        return resources.text(BrowserToolText.PURCHASE_CHECKING_NOTICE) + " " + resources.text(BrowserToolText.PURCHASE_CHECKING_NEXT) + ".";
+    }
+
+
+    /** 구매를 맡았지만 사람이 고를 카드도, 보낸 결제도 없어 주문서를 사람에게 넘겨 직접 결제하게 할 수 있는가. */
+    public boolean payableByHuman(McpCaller caller) {
+        return preparation.progress(caller.originExecution()).filter(progress -> progress == ChoiceProgress.NO_CHOICE).isPresent();
     }
 
 
