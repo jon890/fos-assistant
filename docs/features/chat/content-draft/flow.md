@@ -601,8 +601,8 @@ args, time과 nonce는 서명하지 않으며 현재 tool_call_id 중복 검사�
 
 예외 message와 cause를 결과로 보내거나 파싱하지 않으며 본문·revision을 로그 message에 넣지 않는다.
 catalog 등록 순서는 record_media_observation 뒤, memory_remember 앞에 write, read다.
-McpController는 두 위임 항목과 최소 공용 인자 오류 helper로 500줄 상한을 지킨다.
-인자 record와 파싱은 기존 McpDtos에 둔다.
+McpController는 원고 도구의 이름을 모르고 등록부(`McpToolRegistry`)로 부른다.
+인자 record는 도구마다 `mcp.tool.contentdraft.application.dto`에 두고, 본문은 ContentDraftInputReader가 검사한다.
 정의와 처리는 mcp.tool.contentdraft.application.McpContentDraftTools가 맡고 범용 McpToolService에 원고 저장 책임을 추가하지 않는다.
 fos-ctx REQUIRED_TOOLS, README의 계약·필수 목록, __init__.py 설명과 서명 실패 차단 시험을 함께 반영한다.
 catalog 생성자·순서, caller 불변 목록과 MCP 기능 문서의 전체 목록도 갱신한다.
