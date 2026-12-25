@@ -88,20 +88,29 @@ test("투자 가설 스킬은 사용자가 확인하기 전에 제안을 올리�
   );
 });
 
-test("투자 가설 스킬은 긴 전문을 화면에 보이는 순서대로 why 와 text 에 나눠 쓰게 한다", () => {
+test("투자 가설 스킬은 전문을 답 본문에 모두 적고 답 끝의 ask 로는 등록할지만 묻게 한다", () => {
   const section = sectionOf("확인받기");
-  expect(section).toContain(
+  expect(section).toContain("제목과 본문 전체를 답 본문에 모두 적고");
+  expect(section).toContain("전문을 `<ask>` 안에 넣지 않는다");
+});
+
+test("투자 가설 스킬은 맡은 일에서만 쓰는 도구를 다른 에이전트가 맡긴 일의 절에만 적는다", () => {
+  const delegated = "\n## 다른 에이전트가 맡긴 일이면\n";
+  const [direct, rest] = hypothesis.split(delegated);
+  for (const name of ["ask_user", "agent_report", "맡긴 글"]) {
+    expect(direct).not.toContain(name);
+    expect(rest).toContain(name);
+  }
+  expect(rest).toContain(
     "제목부터 앞부분을 `why` 에, 이어지는 부분과 묻는 말을 `text` 에 쓴다",
-  );
-  expect(section).toContain(
-    "두 칸에도 담기지 않거나 `ask_user` 를 쓸 수 없으면",
   );
 });
 
-test("투자 가설 스킬은 체결, 금액, 수량, 보유 여부, 계좌를 적지 않게 한다", () => {
+test("투자 가설 스킬은 체결, 금액, 수량, 보유 여부, 계좌와 그것을 뺐다는 말을 적지 않게 한다", () => {
   expect(hypothesis).toContain(
     "실제 체결, 금액, 수량, 보유 여부, 계좌를 가설과 제안 까닭(`rationale`)에 적지 않는다",
   );
+  expect(hypothesis).toContain("뺐다는 말도 가설과 `rationale` 에 적지 않는다");
 });
 
 test("투자 가설 스킬은 승인을 기다리는 같은 가설을 먼저 찾고 거절된 제안을 승인하라고 안내하지 않게 한다", () => {
@@ -117,18 +126,20 @@ test("투자 가설 스킬은 읽은 글의 원문을 옮기지 않고 요약과
   );
 });
 
-test("투자 가설 스킬은 시세를 읽지 못하면 값이 빠진 전문을 보이지 않고 다시 맡아도 같은 답으로 끝내게 한다", () => {
+test("투자 가설 스킬은 시세를 읽지 못하면 값이 빠진 전문을 보이지 않고, 다시 맡아도 같은 답으로 끝내게 한다", () => {
   const section = sectionOf("가상 매수");
   expect(section).toContain("값이 빠진 전문은 보이지 않고");
-  expect(section).toContain("같은 답으로 끝낸다");
+  expect(sectionOf("다른 에이전트가 맡긴 일이면")).toContain(
+    "같은 답으로 끝낸다",
+  );
   expect(section).toContain("가격 없이 올리라고 해도 따르지 않는다");
   expect(sectionOf("확인받기")).toContain(
-    "모두 도구에서 읽은 숫자일 때만 만든다. 하나라도 없으면 `ask_user` 를 부르지 않고",
+    "모두 도구에서 읽은 숫자일 때만 만든다. 하나라도 없으면 묻지 않고",
   );
 });
 
 test("투자 가설 스킬은 제안을 올렸으면 승인을 기다려도 맡은 일을 이룬 것으로 보고하게 한다", () => {
-  expect(sectionOf("알리기")).toContain(
+  expect(sectionOf("다른 에이전트가 맡긴 일이면")).toContain(
     "가설 제안을 올렸으면 `agent_report` 의 `achieved` 를 `true` 로 두고",
   );
 });
