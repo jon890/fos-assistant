@@ -371,7 +371,8 @@ public class McpController {
                 "실행하지 않았다고 알리고 다음 대화에서 사용자가 직접 부탁하면 처리하겠다고 안내한다.")));
         }
         if (MEMORY_WRITE_TOOLS.contains(toolName)
-            && delegatedAsks.memoryReadOnly(caller.executionId(), caller.originExecution().treeRootId())) {
+            && delegatedAsks.memoryReadOnly(caller.executionId(), caller.originExecution().treeRootId())
+            && !linkedRecordInResultAnswer(toolName, caller, arguments)) {
             return response(id, tools.memoryWriteInPromotedWork());
         }
         if (McpBrowserTabCalls.NAMES.contains(toolName) && !McpBrowserTabCalls.TURN_WAIT.equals(toolName)
@@ -398,6 +399,17 @@ public class McpController {
         return response(id, McpToolService.jsonFailure(Map.of("reason", reason, "remaining_attempts", 0,
             "message", "도구 요청을 처리하지 못했다. 실행 결과가 확인되지 않아 같은 요청을 반복하지 않는다."),
             ToolFailureText.askUser(reason)));
+    }
+
+
+    /**
+     * 사람이 시작한 일의 결과를 전하는 답이 예매와 딸린 기록의 묶음을 쓰는가. 기억을 읽기만 하는 그 답에서 이것만 연다. 보관과 다른 문서는 열지 않는다
+     * (docs/features/proactive/linked-change/design.md 의 「결과 답에서 묶음 쓰기」).
+     */
+    private boolean linkedRecordInResultAnswer(String toolName, McpCaller caller, JsonNode arguments) {
+        return McpKnowledgeTools.WRITE.equals(toolName) && !caller.fromUnattendedWork()
+            && delegatedAsks.deliversWorkResult(caller.executionId(), caller.originExecution().treeRootId())
+            && knowledgeCalls.writesLinkedRecordOnly(caller, arguments);
     }
 
 

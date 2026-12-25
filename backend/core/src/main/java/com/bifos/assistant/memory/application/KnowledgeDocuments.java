@@ -76,6 +76,16 @@ public class KnowledgeDocuments {
     private final Clock clock;
 
 
+    /** 그 번호가 요청자의 예매와 딸린 기록의 묶음인가. 없는 번호와 남의 묶음은 거짓이다. 고칠 수 있는 상태인지는 {@link #write} 가 본다. */
+    @Transactional(readOnly = true)
+    public boolean ownsLinkedRecord(CurrentUser user, Long id) {
+        return memories.findById(id)
+            .filter(memory -> memory.scope() == MemoryScope.USER && Objects.equals(memory.ownerUserId(), user.id()))
+            .filter(memory -> MemoryTopics.linkedRecord(memory.documentKey()))
+            .isPresent();
+    }
+
+
     /** 새 문서를 만들거나 {@code memoryId} 의 문서를 고친다. 합칠 옛 문서는 지식 collection 에서 고른다. 요청이 고른 collection 도 지식이어야 한다. */
     @Transactional
     public KnowledgeResult write(CurrentUser user, KnowledgeWriteRequest request) {
