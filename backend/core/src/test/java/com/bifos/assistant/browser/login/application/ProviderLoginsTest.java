@@ -45,6 +45,7 @@ import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.ReloginOrder;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
 import com.bifos.assistant.browser.login.infra.BrowserLoginSiteDisplayRepository;
 import com.bifos.assistant.browser.login.infra.BrowserSavedLoginRepository;
 import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
@@ -75,6 +76,8 @@ import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.JsonNode;
@@ -1451,6 +1454,43 @@ class ProviderLoginsTest {
         card();
 
         assertThat(providerClicks.get() - before).isEqualTo(1);
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("계정 사이트가 거부한 값은 「다시 해 보기」 가 옛 저장값 대신 새 계정 창에 다시 넣고, 끝나면 확인된 값으로, 답을 받기 전에 닫히면 확인 안 됨으로 계정 사이트 줄에 한 번 저장한다")
+    void retryRefillsRejectedAccountValues(boolean finishes) {
+        when(saved.savesFor(eq(OWNER), anyString())).thenReturn(true);
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        onFormSubmit = () -> {
+            pages.put(POPUP, page(ACCOUNT_REJECTED, List.of("username", "password"), List.of()));
+            replaceTarget(POPUP, ACCOUNT_REJECTED);
+        };
+        assertThat(CardFollows.unfold(logins, OWNER, KEY,
+            logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET), 41L)).step()).isEqualTo(LoginStep.REJECTED);
+        when(saved.available()).thenReturn(true);
+        when(saved.target(OWNER, "momo-id.net")).thenReturn(Optional.of(new SavedLoginTarget("accounts.momo-id.net", 0, null)));
+        onProviderPress = () -> openPopup("POP2", page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        onFormSubmit = finishes ? () -> {
+            closePopup("POP2");
+            loginTabReturns();
+        } : () -> {
+            pages.put("POP2", page(ACCOUNT_CODE, List.of("code"), List.of()));
+            replaceTarget("POP2", ACCOUNT_CODE);
+        };
+
+        LoginCardState card = CardFollows.unfold(logins, OWNER, KEY, approvals.retry(browser(OWNER), KEY, "STUCK"));
+
+        assertThat(typed).contains("POP2:" + USER, "POP2:" + SECRET);
+        verify(saved, never()).open(anyLong(), anyString(), any());
+        assertThat(card.step() == LoginStep.DONE).isEqualTo(finishes);
+        logins.end(KEY, false);
+        assertThat(savedPasswords).containsOnly(Map.entry("momo-id.net", SECRET));
+        verify(saved).save(eq(OWNER), eq("momo-id.net"), eq("accounts.momo-id.net"), any(),
+            eq(finishes ? SavedLoginStatus.READY : SavedLoginStatus.UNVERIFIED));
+        assertThat(savedSites).hasSize(1);
     }
 
 

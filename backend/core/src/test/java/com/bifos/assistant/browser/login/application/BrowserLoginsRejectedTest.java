@@ -52,6 +52,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * 카드 값이 사이트 거부(REJECTED)를 만나거나 넣은 칸이 글 없이 다시 보일 때의 카드와 저장, 그 카드의 "다시 해 보기" 를 본다
@@ -460,6 +462,66 @@ class BrowserLoginsRejectedTest {
         assertThat(card.step()).isEqualTo(LoginStep.REJECTED);
         assertThat(savedStatuses).isEmpty();
         logins.end(key, false);
+        assertThat(savedStatuses).containsExactly(SavedLoginStatus.UNVERIFIED);
+    }
+
+
+    /** 거부된 값을 다시 넣은 뒤 화면을 {@code answer} 로 판단해 펼친 카드다. */
+    private LoginCardState retried(UUID key, String answer) {
+        submitted(key, screen(5, SITE_TEXT, false), REJECTED);
+        when(elements.digest(browser(OWNER), "LOGIN1")).thenReturn(Optional.of(screen(9, null, false)), Optional.of(screen(21, null, false)));
+        judge.answer.set(CREDENTIALS);
+        doAnswer(call -> {
+            judge.answer.set(answer);
+            return null;
+        }).when(filledAgain).run();
+        return CardFollows.unfold(logins, OWNER, key, approvals.retry(browser(OWNER), key, STUCK));
+    }
+
+
+    @Test
+    @DisplayName("다시 해 보기로 같은 값을 다시 넣은 뒤 사이트의 답을 받기 전에 카드가 닫혀도 그 값을 확인 안 됨으로 저장한다")
+    void retriedValuesStayToBeSaved() {
+        UUID key = UUID.randomUUID();
+        LoginCardState card = retried(key, "{\"login\": true, \"stage\": \"code\", \"code\": 1}");
+
+        assertThat(judgedFills).containsExactly(Set.of("username=" + USER, "password=" + SECRET));
+        assertThat(card.step()).isEqualTo(LoginStep.CODE);
+        logins.end(key, false);
+
+        assertThat(savedStatuses).containsExactly(SavedLoginStatus.UNVERIFIED);
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{\"login\": true, \"stage\": \"wrong\", \"username\": 1, \"passwordField\": 2}", CREDENTIALS})
+    @DisplayName("다시 넣은 값이 틀렸다고 나오거나 글 없이 낸 칸으로 돌아오면 그 값을 저장하지 않는다")
+    void wrongRetryIsNotSaved(String answer) {
+        UUID key = UUID.randomUUID();
+        LoginCardState card = retried(key, answer);
+
+        assertThat(card.fields()).containsExactly("username", "password");
+        assertThat(card.saved()).isNull();
+        logins.end(key, false);
+
+        assertThat(savedStatuses).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("거부된 뒤 새로 낸 다른 값이 틀려도 앞서 거부된 값은 카드가 닫힐 때 저장한다")
+    void otherWrongValuesKeepRejectedOnes() {
+        UUID key = UUID.randomUUID();
+        submitted(key, screen(5, SITE_TEXT, false), REJECTED);
+        judge.answer.set("{\"login\": true, \"stage\": \"wrong\", \"username\": 1, \"passwordField\": 2}");
+        when(elements.digest(browser(OWNER), "LOGIN1")).thenReturn(Optional.of(screen(31, null, false)));
+        logins.entry(browser(OWNER), key).orElseThrow().shown = null;
+        LoginCardState card = CardFollows.unfold(logins, OWNER, key,
+            logins.submit(browser(OWNER), key, STUCK, values("username", USER, "password", "other-secret"), ORIGIN));
+
+        assertThat(card.step()).isEqualTo(LoginStep.WRONG);
+        logins.end(key, false);
+
         assertThat(savedStatuses).containsExactly(SavedLoginStatus.UNVERIFIED);
     }
 

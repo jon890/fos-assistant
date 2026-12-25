@@ -75,7 +75,11 @@ public class LoginValueSaving {
             return SaveOutcome.WITHHELD;
         }
         SaveOutcome outcome = savedLogins.save(entry.userId, site, loginHost, credentials, status);
-        entry.valuesStored |= outcome == SaveOutcome.SAVED || outcome == SaveOutcome.REPLACED;
+        if (outcome == SaveOutcome.SAVED || outcome == SaveOutcome.REPLACED) {
+            entry.valuesStored = true;
+            // 이 로그인이 방금 저장한 줄을 앞서 로그인하지 못한 값으로 덮지 않는다
+            entry.dropUnfinished(site);
+        }
         return outcome;
     }
 
