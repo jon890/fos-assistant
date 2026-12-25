@@ -103,24 +103,33 @@ public class KnowledgeDocuments {
         if (request.memoryId() == null && (collection == null || !MemoryTopics.topicCollection(collection) || !access.allows(collection))) {
             return KnowledgeResult.of(Outcome.COLLECTION_NOT_ALLOWED);
         }
-        // 사람이 시작하지 않은 일은 습관 문서를 새로 쓰지도 못한다. 있는 문서를 고치는 길은 MemorySaveTargets 가 막는다
+        // 사람이 시작하지 않은 일은 습관 문서와 묶음을 새로 쓰지도 못한다. 있는 문서를 고치는 길은 MemorySaveTargets 가 막는다
         if (request.memoryId() == null && !access.allowsKey(request.documentKey())) {
             return KnowledgeResult.of(Outcome.COLLECTION_NOT_ALLOWED);
         }
         if (organize == null) {
             limit.lockWrites(user);
-            return encrypted(() -> request.memoryId() == null ? create(user, access, collection, request, List.of()) : revise(user, access, request, List.of()));
+            return encrypted(() -> request.memoryId() == null ? create(user, access, collection, request, List.of())
+                : revise(user, access, request, List.of(), false));
         }
         if (request.memoryId() == null && !organize.collections().contains(collection)) {
             return KnowledgeResult.of(Outcome.COLLECTION_NOT_ALLOWED);
         }
+        // 하루 정리는 묶음을 읽고 보관만 한다. 고치거나 합치면 기록을 다시 찾을 값이 사라질 수 있다. 있는 묶음을 고치는 길은 revise 가 막는다
+        if (request.memoryId() == null && MemoryTopics.linkedRecord(request.documentKey())) {
+            return KnowledgeResult.of(Outcome.LINKED_RECORD);
+        }
         OrganizeScope.Gate gate = limit.organizeGate(user, organize, request.memoryId(), request.replaces(), false);
         if (gate.refused()) {
-            return KnowledgeResult.of(gate.refusal() == OrganizeScope.Refusal.NO_SOURCE ? Outcome.NO_SOURCE : Outcome.DAILY_LIMIT);
+            return KnowledgeResult.of(switch (gate.refusal()) {
+                case NO_SOURCE -> Outcome.NO_SOURCE;
+                case LINKED_RECORD -> Outcome.LINKED_RECORD;
+                case DAILY_LIMIT -> Outcome.DAILY_LIMIT;
+            });
         }
         return encrypted(() -> request.memoryId() == null
             ? create(user, access, collection, request, gate.proposals())
-            : revise(user, access, request, gate.proposals()));
+            : revise(user, access, request, gate.proposals(), true));
     }
 
 
@@ -322,8 +331,11 @@ public class KnowledgeDocuments {
 
     /**
      * 고칠 문서는 요청자가 쓰는 중인 개인 문서이고 그 실행이 받는 collection 에 있다. 사람이 화면에서 쓴 문서와 가져온 문서도 든다. 그룹 문서와 작업 지식은 들지 않는다.
+     *
+     * @param organizing 하루 정리의 고치기다. 묶음은 고치지 않는다
      */
-    private KnowledgeResult revise(CurrentUser user, MemoryAccess access, KnowledgeWriteRequest request, List<Long> proposals) {
+    private KnowledgeResult revise(
+        CurrentUser user, MemoryAccess access, KnowledgeWriteRequest request, List<Long> proposals, boolean organizing) {
         Optional<Memory> found = memories.findByIdForUpdate(request.memoryId());
         if (found.isEmpty()) {
             return KnowledgeResult.of(Outcome.TARGET_NOT_FOUND);
@@ -332,6 +344,9 @@ public class KnowledgeDocuments {
         MemorySaveFit fit = MemorySaveTargets.fit(user, access, target, MemoryEntryType.DOCUMENT);
         if (fit != MemorySaveFit.WRITABLE) {
             return refused(fit, target, request, Outcome.TARGET_NOT_FOUND);
+        }
+        if (organizing && MemoryTopics.linkedRecord(target.documentKey())) {
+            return KnowledgeResult.of(Outcome.LINKED_RECORD);
         }
         // 요약을 주지 않았으면 지금 요약을 둔다. 빈 글이면 지운다
         String summary = request.summary() == null ? target.summary() : request.summary();

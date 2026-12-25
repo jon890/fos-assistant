@@ -459,6 +459,49 @@ class McpMemoryOrganizeWriteTest {
     }
 
 
+    @Test
+    @DisplayName("하루 정리는 묶음을 새로 쓰거나 고치거나 합치지 못한다. 남은 제안을 함께 주어도, 깨진 연결이 있어도 같고 제안도 그대로 남으며, 읽고 보관만 할 수 있다고 알린다")
+    void neverWritesLinkedRecords() throws Exception {
+        String body = "영화 15시, [[missing-ledger]] 에 19,000원";
+        Memory linked = memoryService.createDocument(currentDad(), "core", "linked-record-movie", "딸린 기록: 영화", body);
+        Memory other = memoryService.createDocument(currentDad(), "core", "linked-record-movie-2", "딸린 기록: 영화", "영화 19시");
+        Long proposal = proposal("영화 제안", "영화 17시", false);
+
+        ObjectNode revise = json.createObjectNode().put("memory_id", linked.id()).put("title", "딸린 기록: 영화").put("content", "영화 17시");
+        ObjectNode create = json.createObjectNode().put("document_key", "linked-record-new").put("title", "딸린 기록: 새").put("content", "영화 17시")
+            .put("collection", "core");
+        ObjectNode merge = create.deepCopy().put("document_key", "movies");
+        List<JsonNode> refused = List.of(
+            call("knowledge_write", revise),
+            call("knowledge_write", revise.deepCopy().set("replaces", ids(proposal))),
+            call("knowledge_write", create.deepCopy().set("replaces", ids(proposal))),
+            call("knowledge_write", merge.set("replaces", ids(linked.id(), other.id()))),
+            call("memory_remember", remember("영화 모음", "영화 둘").set("replaces", ids(linked.id(), other.id()))));
+
+        assertThat(refused).allSatisfy(result -> assertThat(text(result)).contains("읽고 보관만 할 수 있다", "다시 하지 않는다"));
+        assertThat(mine()).extracting(Memory::id).containsExactlyInAnyOrder(linked.id(), other.id(), proposal);
+        assertThat(memories.findById(linked.id()).orElseThrow().content()).isEqualTo(body);
+        assertThat(status(linked.id())).isEqualTo(MemoryStatus.ACCEPTED);
+        assertThat(status(proposal)).isEqualTo(MemoryStatus.PROPOSED);
+    }
+
+
+    @Test
+    @DisplayName("하루 정리는 묶음을 읽고 보관한다. 사용자가 되살린 그대로인 묶음은 다시 보관하지 않는다")
+    void readsAndArchivesLinkedRecord() throws Exception {
+        Memory linked = memoryService.createDocument(currentDad(), "core", "linked-record-movie", "딸린 기록: 영화", "상태: 끝남");
+        ObjectNode target = json.createObjectNode().put("memory_id", linked.id());
+
+        assertThat(text(call("memory_read", json.createObjectNode().put("id", linked.id())))).contains("상태: 끝남");
+        assertThat(call("knowledge_archive", target).path("isError").asBoolean()).isFalse();
+        assertThat(memories.findById(linked.id()).orElseThrow().retrieval()).isEqualTo(MemoryRetrieval.ARCHIVE);
+
+        archiving.restore(currentDad(), linked.id());
+        call("knowledge_archive", target);
+        assertThat(memories.findById(linked.id()).orElseThrow().retrieval()).isNotEqualTo(MemoryRetrieval.ARCHIVE);
+    }
+
+
     private ObjectNode remember(String title, String content) {
         return json.createObjectNode().put("title", title).put("content", content).put("collection", "core");
     }

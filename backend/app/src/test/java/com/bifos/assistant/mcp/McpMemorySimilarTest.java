@@ -8,6 +8,7 @@ import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.memory.domain.entity.Memory;
+import com.bifos.assistant.memory.domain.type.MemoryStatus;
 import com.bifos.assistant.memory.infra.MemoryRepository;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
@@ -230,6 +231,59 @@ class McpMemorySimilarTest {
         jdbc.update("DELETE FROM memory WHERE owner_user_id = ? AND document_key = 'accountbook'", dad.id());
         newTurn();
         assertThat(text(call("memory_remember", remember("가계부 분류 취향", "구매 뒤 가계부 등록은 생활비로 분류한다")))).startsWith("saved=true status=created");
+    }
+
+
+    @Test
+    @DisplayName("묶음은 묶음하고만 비교한다. 비슷한 일반 문서와 습관 문서로는 돌려보내지 않고, 비슷한 묶음은 번호와 제목을 알린 뒤 다시 부르면 만든다")
+    void linkedRecordComparesOnlyWithLinkedRecords() throws Exception {
+        created(call("knowledge_write", write("movie-taste", "영화 별빛 항해 예매", "영화 별빛 항해 예매를 좋아한다")));
+        created(call("knowledge_write", write("next-step-movie", "영화 별빛 항해 예매 습관", "영화 별빛 항해 예매 뒤 장부에 적는다")));
+        newTurn();
+        Long first = created(call("knowledge_write", write("linked-record-movie-1", "딸린 기록: 영화 별빛 항해(12월 26일 예매)", "영화 별빛 항해 예매 15시")));
+        newTurn();
+
+        ObjectNode another = write("linked-record-movie-2", "딸린 기록: 영화 별빛 항해(12월 28일 예매)", "영화 별빛 항해 예매 19시");
+        assertThat(text(call("knowledge_write", another))).startsWith("saved=false status=similar_found\n").contains("번호 " + first + " ", "12월 26일 예매");
+        assertThat(text(call("knowledge_write", another))).startsWith("saved=true status=created");
+        assertThat(own()).hasSize(4);
+    }
+
+
+    @Test
+    @DisplayName("비슷한 것이 묶음뿐이면 일반 지식 문서와 기억, 습관 문서는 돌려보내지 않고 만든다")
+    void otherWritesIgnoreLinkedRecords() throws Exception {
+        created(call("knowledge_write", write("linked-record-movie-1", "딸린 기록: 영화 별빛 항해 예매", "영화 별빛 항해 예매 15시")));
+        for (ObjectNode other : List.of(write("movie-taste", "영화 별빛 항해 예매", "영화 별빛 항해 예매를 좋아한다"),
+            write("next-step-movie", "영화 별빛 항해 예매 습관", "영화 별빛 항해 예매 뒤 장부에 적는다"))) {
+            newTurn();
+            assertThat(text(call("knowledge_write", other))).startsWith("saved=true status=created");
+        }
+        jdbc.update("DELETE FROM memory WHERE owner_user_id = ? AND document_key = 'movie-taste'", dad.id());
+        newTurn();
+        assertThat(text(call("memory_remember", remember("영화 별빛 항해 취향", "영화 별빛 항해 예매를 좋아한다")))).startsWith("saved=true status=created");
+    }
+
+
+    @Test
+    @DisplayName("사람이 시작한 실행이 replaces 로 묶음을 주면 새 문서는 만들고 묶음은 대신하지 못한 번호로 알린다")
+    void linkedRecordIsNeverReplaced() throws Exception {
+        Long linked = created(call("knowledge_write", write("linked-record-movie-1", "딸린 기록: 영화 별빛 항해 예매", "영화 별빛 항해 예매 15시")));
+        ObjectNode document = write("linked-record-movies", "딸린 기록: 영화 모음", "영화 예매 모음");
+        document.putArray("replaces").add(linked);
+        ObjectNode memory = remember("영화 예매 모음", "영화 예매 모음");
+        memory.putArray("replaces").add(linked);
+        ObjectNode sameKey = write("linked-record-movie-1", "딸린 기록: 새 영화", "새 영화 예매");
+        sameKey.putArray("replaces").add(linked);
+
+        assertThat(text(call("knowledge_write", document))).startsWith("saved=true status=created").contains(" not_replaced=" + linked + "\n");
+        assertThat(text(call("memory_remember", memory))).startsWith("saved=true status=created").contains(" not_replaced=" + linked + "\n");
+        assertThat(call("knowledge_write", sameKey).path("isError").asBoolean()).as("key 도 넘겨주지 않는다").isTrue();
+
+        Memory kept = memories.findById(linked).orElseThrow();
+        assertThat(kept.status()).isEqualTo(MemoryStatus.ACCEPTED);
+        assertThat(kept.documentKey()).isEqualTo("linked-record-movie-1");
+        assertThat(kept.content()).isEqualTo("영화 별빛 항해 예매 15시");
     }
 
 

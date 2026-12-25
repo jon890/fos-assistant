@@ -95,8 +95,11 @@ public class MemoryCaptureService {
         } else {
             OrganizeScope.Gate gate = limit.organizeGate(user, organize, request.memoryId(), request.replaces(), false);
             if (gate.refused()) {
-                return MemoryRememberResult.of(gate.refusal() == OrganizeScope.Refusal.NO_SOURCE
-                    ? MemoryRememberOutcome.NO_SOURCE : MemoryRememberOutcome.DAILY_LIMIT);
+                return MemoryRememberResult.of(switch (gate.refusal()) {
+                    case NO_SOURCE -> MemoryRememberOutcome.NO_SOURCE;
+                    case LINKED_RECORD -> MemoryRememberOutcome.LINKED_RECORD;
+                    case DAILY_LIMIT -> MemoryRememberOutcome.DAILY_LIMIT;
+                });
             }
             proposals = gate.proposals();
         }
