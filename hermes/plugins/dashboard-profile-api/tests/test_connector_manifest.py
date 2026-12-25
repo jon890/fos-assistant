@@ -1181,6 +1181,36 @@ class ConnectorToolPolicyTest(ConnectorGateCase):
                 self.assertEqual(self.catalog(), [])
                 (self.connector_root / "connector.json").write_bytes(original)
 
+    def test_secret_arguments_reach_the_catalog_only_where_declared(self):
+        """`secret_arguments` 는 위험도와 상관없이 받아 선언한 순서로 싣고, 선언하지 않은 도구는 칸을 내지 않는다."""
+        self.declare(lambda tools: tools.update(
+            write_note={"risk": "WRITE", "outbound": False, "secret_arguments": ["approvalNumber", "transactionNumber"]},
+            read_note={"risk": "READ", "secret_arguments": ["approvalNumber"]}))
+        tools = self.catalog()[0]["tools"]
+        self.assertEqual(tools["write_note"]["secret_arguments"], ["approvalNumber", "transactionNumber"])
+        self.assertEqual(tools["read_note"]["secret_arguments"], ["approvalNumber"])
+        self.assertNotIn("secret_arguments", tools["env_view"])
+
+    def test_invalid_secret_arguments_leave_the_connector_out(self):
+        """틀린 `secret_arguments` 는 고쳐 읽지 않고 그 플러그인을 카탈로그에서 뺀다."""
+        cases = (
+            ("not a list", "approvalNumber"),
+            ("null", None),
+            ("empty list", []),
+            ("not a string item", [1]),
+            ("empty name", [""]),
+            ("path", ["transactions[].approvalNumber"]),
+            ("32 chars", ["a" * 32]),
+            ("duplicate", ["approvalNumber", "approvalNumber"]),
+            ("also an identifier", ["note_id"]),
+        )
+        for label, names in cases:
+            with self.subTest(label):
+                self.declare(lambda tools: tools.update(write_note={
+                    "risk": "WRITE", "outbound": False, "approval": "required", "identifiers": ["note_id"],
+                    "secret_arguments": names}))
+                self.assertEqual(self.catalog(), [])
+
     def test_explicit_deny_default_policy_is_accepted(self):
         """`default_tool_policy` 는 `deny` 와 `ask` 만 받는다. `deny` 는 카탈로그에 싣지 않는다."""
         self.declare(default_tool_policy="deny")
