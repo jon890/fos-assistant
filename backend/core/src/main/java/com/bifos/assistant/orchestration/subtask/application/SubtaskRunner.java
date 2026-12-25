@@ -2,6 +2,7 @@ package com.bifos.assistant.orchestration.subtask.application;
 
 import com.bifos.assistant.orchestration.delegation.application.AgentDelegationService;
 import com.bifos.assistant.orchestration.delegation.application.ChildExecutionRunner;
+import com.bifos.assistant.orchestration.delegation.application.DelegationRunner;
 import com.bifos.assistant.orchestration.delegation.application.DelegationRuns;
 import com.bifos.assistant.orchestration.delegation.application.dto.RunInput;
 import com.bifos.assistant.usage.tree.application.dto.RunOrigin;
@@ -72,6 +73,7 @@ public class SubtaskRunner {
     private final DelegatedSubtaskRepository subtasks;
     private final Subtasks store;
     private final AgentDelegationService delegations;
+    private final DelegationRunner runner;
     private final ChildExecutionRunner children;
     private final AgentService agents;
     private final ConversationRepository conversations;
@@ -165,12 +167,12 @@ public class SubtaskRunner {
                 subtask.startedFromUnattendedWork(origins::fromUnattendedWork), subtask.viewOnly(origins::viewOnly), subtask.evaluation());
             handedOff = true;
             if (unparented) {
-                delegations.runs().runUnparented(
+                runner.runUnparented(
                     user, conversation.get(), agent, input, keyOf(subtask), null, false, session, onRowCreated, onSession, handoff,
                     subtask.promoted(), subtask.promoted() && grandchild.isPresent() ? subtask.id() : null,
                     known);
             } else {
-                delegations.runs().run(
+                runner.run(
                     user, conversation.get(), origin, agent, input, keyOf(subtask), false, session, onRowCreated, onSession, handoff,
                     known);
             }

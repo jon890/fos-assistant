@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.orchestration.delegation.application.AgentDelegationService;
 import com.bifos.assistant.orchestration.delegation.application.ChildExecutionRunner;
+import com.bifos.assistant.orchestration.delegation.application.DelegationRunner;
 import com.bifos.assistant.orchestration.delegation.application.DelegationRuns;
 import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
@@ -61,7 +62,7 @@ class SubtaskStartFailureTest {
         AttachmentService attachments = mock(AttachmentService.class);
         WorkViews views = mock(WorkViews.class);
         SubtaskTexts texts = mock(SubtaskTexts.class);
-        SubtaskRunner runner = new SubtaskRunner(rows, store, delegations, children, agents, conversations, mock(ChatMessageRepository.class), mock(), users, executions,
+        SubtaskRunner runner = new SubtaskRunner(rows, store, delegations, mock(DelegationRunner.class), children, agents, conversations, mock(ChatMessageRepository.class), mock(), users, executions,
             mock(SubtaskExecutionRepository.class), mock(ExecutionOutputs.class), mock(ExecutionQuestions.class), texts,
             plans, sentTexts, attachments, views, mock(SubtaskWaits.class), mock(BrowserTurns.class), mock(DelegatedAsks.class), null, mock(UnattendedOrigins.class));
         DelegatedSubtask row = mock(DelegatedSubtask.class);
