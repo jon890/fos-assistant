@@ -38,6 +38,8 @@ public class LoginReopens implements LoginCardReopenable {
     private static final String PRESSED = "로그인 카드가 시간이 지나 닫혔고, 사용자가 방금 그 카드에서 \"다시 열기\" 를 눌렀다. 로그인을 마친 것은 아니다. ";
 
     private static final String NOT_AGAIN = "이미 끝낸 단계는 되풀이하지 않는다. 그사이 대화에서 이 부탁을 이미 끝냈으면 다시 하지 않고 끝났다고 알린다. ";
+    /** 연결한 뒤 할 일이 남은 연결 카드에만 준다. 도구가 카드 없이 끝나도 남은 일을 하게 한다. */
+    private static final String THEN_WORK = "연결한 뒤 멈춘 일을 이어서 한다. 도구가 이미 로그인됐거나 연결됐다고 답해도 거기서 끝내지 않고 남은 일을 한다. ";
     private static final String CONFIRM_AGAIN = "구매와 결제는 앞의 승인을 쓰지 않고 상품과 금액을 다시 확인받는다.";
 
     /** 비서와 하위 작업의 이어 가는 실행에 함께 주는 글이다. 사용자가 넣은 값과 카드의 화면 글은 담지 않는다. */
@@ -61,16 +63,17 @@ public class LoginReopens implements LoginCardReopenable {
 
     /**
      * 그 카드를 다시 연 실행이 받는 글이다. 서비스 연결 카드는 같은 서비스의 연결 도구를 다시 부르게 한다. 연결 확인은 연결 카드를 마칠 때만 돌아, 로그인 카드로
-     * 바꾸면 로그인해도 연결되지 않는다.
+     * 바꾸면 로그인해도 연결되지 않는다. 봉인한 인자를 풀지 못해 대상을 모르면 로그인 카드의 글을 준다.
      *
      * @param waiting 다른 실행이 띄운 카드를 함께 기다리던 줄인가. 자기 일이 남아 있어 연결한 뒤 이어 가게 한다
      */
     public static String instruction(ConnectorAction card, boolean waiting) {
-        return ServiceConnectArgs.of(card).map(args -> {
+        return ServiceConnectArgs.of(card).filter(args -> args.forPlugin() || !args.site().isBlank()).map(args -> {
+            boolean then = args.then() || waiting;
             String target = args.forPlugin() ? "connector_id=" + args.connector() : "url=" + args.site() + " 의 로그인 주소";
-            return PRESSED + "이 카드는 서비스 연결 카드였다. " + NOT_AGAIN + "service_connect 를 " + target + ", then=" + (args.then() || waiting)
+            return PRESSED + "이 카드는 서비스 연결 카드였다. " + NOT_AGAIN + "service_connect 를 " + target + ", then=" + then
                 + " 로 다시 불러 연결부터 마친다. browser_login_needed 로 바꿔 부르면 로그인해도 연결되지 않는다. "
-                + "앞에서 읽은 화면과 요소 번호는 오래됐으니 쓰지 않는다. 연결을 확인하기 전에는 연결됐다고 말하지 않는다. " + CONFIRM_AGAIN;
+                + "앞에서 읽은 화면과 요소 번호는 오래됐으니 쓰지 않는다. 연결을 확인하기 전에는 연결됐다고 말하지 않는다. " + (then ? THEN_WORK : "") + CONFIRM_AGAIN;
         }).orElse(INSTRUCTION);
     }
 
