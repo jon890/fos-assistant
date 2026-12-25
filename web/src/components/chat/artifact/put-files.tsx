@@ -55,6 +55,7 @@ export function PutFiles({ files }: { files: MessageArtifact[] }) {
                   key={target.connectorId}
                   target={target}
                   fileId={file.vaultItemId!}
+                  fileName={putFileName(file)}
                 />
               ))}
             </>

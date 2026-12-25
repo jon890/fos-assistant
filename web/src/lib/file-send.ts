@@ -12,6 +12,8 @@ const FILE_SEND_ERROR_MESSAGES: Record<string, string> = {
     "확인한 지 오래됐거나 연결한 계정이 바뀌어 보내지 않았어요. 닫고 다시 눌러 주세요.",
   CONNECTOR_FORBIDDEN:
     "연결한 계정으로 보낼 수 없어 보내지 않았어요. 연결을 확인하고 다시 눌러 주세요.",
+  CONNECTOR_CREDENTIAL_REJECTED:
+    "연결이 끊겼어요. 외부 서비스 연결에서 다시 연결해 주세요.",
   CONNECTOR_NOT_FOUND: "연결이 끊겨 보낼 수 없어요. 연결을 확인해 주세요.",
 };
 

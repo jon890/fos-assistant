@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -92,13 +92,17 @@ async function send(ticket: string): Promise<Step> {
 export function FileSendButton({
   target,
   fileId,
+  fileName,
 }: {
   target: FileSendTarget;
   fileId: number;
+  fileName: string;
 }) {
   const [step, setStep] = useState<Step | null>(null);
+  const button = useRef<HTMLButtonElement>(null);
 
   async function open() {
+    if (step) return;
     setStep({ kind: "loading" });
     try {
       const response = await previewFileSend(target.connectorId, fileId);
@@ -119,10 +123,13 @@ export function FileSendButton({
   return (
     <>
       <button
+        ref={button}
         type="button"
-        disabled={step?.kind === "loading"}
+        aria-label={`${target.label}: ${fileName}`}
+        // disabled 로 막으면 키보드 위치를 잃어 창을 닫은 뒤 돌아올 자리가 없다
+        aria-disabled={step?.kind === "loading"}
         onClick={() => void open()}
-        className="touch-area shrink-0 text-xs underline-offset-4 hover:underline disabled:opacity-50"
+        className="touch-area shrink-0 text-xs underline-offset-4 hover:underline aria-disabled:opacity-50"
       >
         {target.label}
       </button>
@@ -130,6 +137,7 @@ export function FileSendButton({
         <FileSendDialog
           step={step}
           onClose={() => setStep(null)}
+          onClosed={() => button.current?.focus()}
           onSend={(preview) => {
             setStep({ kind: "confirm", preview, sending: true });
             void send(preview.ticket).then(setStep);
@@ -143,10 +151,12 @@ export function FileSendButton({
 function FileSendDialog({
   step,
   onClose,
+  onClosed,
   onSend,
 }: {
   step: Exclude<Step, { kind: "loading" }>;
   onClose(): void;
+  onClosed(): void;
   onSend(preview: FileSendPreview): void;
 }) {
   const sending = step.kind === "confirm" && step.sending;
@@ -157,7 +167,13 @@ function FileSendDialog({
         if (!open && !sending) onClose();
       }}
     >
-      <AlertDialogContent data-testid="file-send-dialog">
+      <AlertDialogContent
+        data-testid="file-send-dialog"
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          onClosed();
+        }}
+      >
         <AlertDialogHeader>
           <AlertDialogTitle>
             {step.kind === "confirm" ? "이 주소로 보낼까요?" : step.title}

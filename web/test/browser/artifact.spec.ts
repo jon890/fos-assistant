@@ -61,12 +61,15 @@ async function sendToSelf(page: Page, row: Locator) {
     return route.fulfill(answer);
   });
   const dialog = page.getByTestId("file-send-dialog");
-  const open = () =>
-    row.getByRole("button", { name: "내 Gmail 로 보내기" }).click();
+  const button = row.getByRole("button", {
+    name: "내 Gmail 로 보내기: 11월 가계부",
+  });
+  const open = () => button.click();
   const send = () => dialog.getByRole("button", { name: "보내기" }).click();
   const close = async () => {
     await dialog.getByRole("button", { name: "닫기" }).click();
     await expect(dialog).toHaveCount(0);
+    await expect(button).toBeFocused();
   };
 
   await open();
@@ -96,6 +99,10 @@ async function sendToSelf(page: Page, row: Locator) {
     [
       { status: 410, json: { code: "FILE_SEND_EXPIRED" } },
       "보내지 않았어요. 닫고 다시 눌러 주세요",
+    ],
+    [
+      { status: 400, json: { code: "CONNECTOR_CREDENTIAL_REJECTED" } },
+      "외부 서비스 연결에서 다시 연결해 주세요",
     ],
   ] as const) {
     answer = response;
