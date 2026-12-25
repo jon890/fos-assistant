@@ -210,7 +210,7 @@ class SentPartsTest {
     @DisplayName("사용자의 말에는 비서가 쓴 제안의 글만 빠지고 사용자가 정해 둔 시작 글은 남으며, 경계가 어긋나면 비어 있다")
     void dropsAssistantTextFromUserWords() {
         Instant at = Instant.parse("2026-12-03T01:02:03Z");
-        java.util.UUID id = java.util.UUID.randomUUID();
+        UUID id = UUID.randomUUID();
         SentParts mixed = SentParts.decode(new SentParts(List.of(new SentParts.Part(1L, 4, at), new SentParts.Part(2L, 4, at, null, ResumeRef.proposal(id)),
             new SentParts.Part(3L, 4, at, null, ResumeRef.followUp(id)))).encode());
 
