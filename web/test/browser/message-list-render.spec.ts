@@ -7,7 +7,7 @@ import { asPage } from "./message-pages.ts";
  *
  * <p>React 개발 도구가 쓰는 전역 hook 으로 커밋마다 메시지 줄(`data-message-id`)을 다시 그렸는지 센다. 빌드한 서버에서도
  * 커밋 알림은 오므로 화면 코드를 바꾸지 않고 잰다. `CHAT_RENDER_MEASURE=1` 이면 CPU 를 4배 느리게 하고 스크롤과 답 받기의
- * 처리 시간을 출력한다. 수치는 비교용이라 단언하지 않는다(rule-60).
+ * 처리 시간을 출력한다. 수치는 비교용이라 단언하지 않는다(rule-59).
  */
 
 const MEASURE = process.env.CHAT_RENDER_MEASURE === "1";

@@ -187,7 +187,7 @@ class TaskAgentLookup {
             item.put("watch", true);
             item.put("created", local(task.createdAt()));
             item.put("last_checked", seen == null ? null : local(seen.at()));
-            // 바깥 화면에서 온 글이라 감싼다(rule-57)
+            // 바깥 화면에서 온 글이라 감싼다(rule-55)
             item.put("last_state", seen == null || seen.state() == null ? null : ExternalData.wrap(seen.state()));
             item.put("site_blocked", seen != null && seen.blocked());
         }

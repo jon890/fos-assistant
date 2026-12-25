@@ -33,7 +33,7 @@ import { WorkStepsView } from "./work-steps-view";
 
 /**
  * 일 카드 결과 보기의 부품이다(multi-task-card spec REQ11, DECISION37). 맡은 에이전트가 남긴 보고로만 그리고, 보고의 글은 모델이 쓴 것이라
- * 평문 텍스트로만 그린다(rule-57). 일 종류 아이콘은 보고의 종류 코드로만 고르고 사이트 이름으로 고르지 않는다(DECISION39).
+ * 평문 텍스트로만 그린다(rule-55). 일 종류 아이콘은 보고의 종류 코드로만 고르고 사이트 이름으로 고르지 않는다(DECISION39).
  */
 
 const KIND_ICONS: Record<WorkKind, LucideIcon> = {

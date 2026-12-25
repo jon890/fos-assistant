@@ -6,7 +6,7 @@ import type { SavedLoginGuide as Guide } from "@/lib/saved-logins";
 /**
  * 저장한 로그인 줄을 펼쳤을 때 맨 위에 보이는 설명이다(connection-guide design 「화면」).
  * 「할 수 있는 일」, 「알아 둘 점」, 「안전하게 지키는 방법」 의 차례로 두고, 알아 둘 점이 없으면 그 절을 그리지 않는다.
- * 작업 지식 이름이 있는 글만 관리자가 쓴 Markdown 으로 그리고(rule-57), 공통 글과 알아 둘 점, 안전 줄은 글자 그대로 둔다.
+ * 작업 지식 이름이 있는 글만 관리자가 쓴 Markdown 으로 그리고(rule-55), 공통 글과 알아 둘 점, 안전 줄은 글자 그대로 둔다.
  */
 export function SavedLoginGuide({ guide }: { guide: Guide }) {
   return (
