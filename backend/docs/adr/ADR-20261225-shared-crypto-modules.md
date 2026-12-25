@@ -30,7 +30,7 @@
 
 | 기능 | 부르는 패키지 | 조건 1 |
 | --- | --- | --- |
-| `user` | `shared` | 채웠다 |
+| `user` | `shared` | 채웠다. `people` 없이 `user` 만 모듈로 뗐고, `shared` 에만 의존한다 |
 | `people` | `agent`, `hermes`, `chat`, `memory`, `mcp` 를 비롯한 기능 열둘과 `shared` | 채우지 못했다. 그대로는 `user` 와 한 모듈에 둘 수 없다 |
 | `browser` | `shared`, `crypto`, `user`, `runtime`, `worklog` | `user`, `runtime`, `worklog` 가 먼저다 |
 | `mcp` | `browser` 를 비롯한 기능 열하나와 `shared` | 채우지 못했다. `mcp` 가 `browser` 를 부르므로 `browser` 가 먼저다 |
