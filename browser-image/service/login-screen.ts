@@ -14,6 +14,7 @@ import { screenParts } from "./screen-parts.ts";
 // 사이트는 흔히 원래 체크 상자를 숨기고 그 label 을 그린다. 숨은 체크 상자라도 보이는 label 이 있으면 요소로 넣고, 맨 위 요소 확인과 좌표는 그 label 로 한다.
 // 보이는지, 요소 번호(e<N>)를 세는 차례, 이름표와 이웃 글은 비서의 읽기와 같은 함수(screen-parts.ts)를 parts 로 받아 쓴다.
 export const loginScreen = (command, parts) => {
+  const { dom } = parts;
   const visible = (el) => parts.visible(el) && !el.disabled;
   const clean = (text) => (text || "").replace(/\s+/g, " ").trim();
   return page(command || { op: "digest" });
@@ -49,8 +50,8 @@ export const loginScreen = (command, parts) => {
           .map(({ el }) => el);
     if (!anchors.length) return [];
     let common = anchors[0];
-    while (common && !anchors.every((el) => common.contains(el)))
-      common = common.parentElement;
+    while (common && !anchors.every((el) => dom.contains(common, el)))
+      common = dom.parent(common);
     const boundary =
       "dialog, [role=dialog], [role=alertdialog], [aria-modal=true], [popover]";
     let scope = common;
@@ -58,17 +59,17 @@ export const loginScreen = (command, parts) => {
     for (
       let node = common;
       node && node !== document.body;
-      node = node.parentElement
+      node = dom.parent(node)
     ) {
       const style = getComputedStyle(node);
-      if (node.matches(boundary) || style.position === "fixed") {
+      if (dom.matches(node, boundary) || style.position === "fixed") {
         scope = node;
         break;
       }
       // 쪽 전체를 감싼 양식 안에도 별도 팝업이 뜬다. 명시적인 창이 없으면 형제 칸까지 담는 레이어를 우선한다.
       if (!layer && (style.position === "absolute" || style.zIndex !== "auto"))
         layer = node;
-      if (node.tagName === "FORM") {
+      if (dom.tag(node) === "FORM") {
         scope = layer || node;
         break;
       }
@@ -77,14 +78,16 @@ export const loginScreen = (command, parts) => {
     return visibleAll
       .filter(([, el]) => {
         if (!el.matches("input, textarea, select")) return false;
-        if (scope?.tagName === "FORM" && el.form === scope) return true;
-        if (!scope?.contains(el)) return false;
+        if (!scope) return false;
+        if (dom.tag(scope) === "FORM" && el.form === scope) return true;
+        if (!dom.contains(scope, el)) return false;
         // 단추가 양식 밖에 있어도 인증 창 안의 양식은 검사한다. 창 밖의 별도 양식에 연결된 칸은 제외한다.
         return (
           !el.form ||
-          scope.contains(el.form) ||
+          dom.contains(scope, el.form) ||
           anchors.some(
-            (target) => target.form === el.form || el.form.contains(target),
+            (target) =>
+              target.form === el.form || dom.contains(el.form, target),
           )
         );
       })
@@ -141,7 +144,7 @@ export const loginScreen = (command, parts) => {
       const box = el.closest(
         "dialog[open], [role=dialog], [role=alertdialog], [aria-modal=true]",
       );
-      if (box) parts.push(box.innerText || "");
+      if (box) parts.push(dom.text(box) || "");
     }
     const consent = clean(parts.join(" ")).slice(0, 4000);
     if (checked)
@@ -487,7 +490,7 @@ export const loginScreen = (command, parts) => {
       for (
         let node = el;
         node && node !== document.body;
-        node = node.parentElement
+        node = dom.parent(node)
       ) {
         const position = getComputedStyle(node).position;
         if (position === "fixed" || position === "sticky") return true;
@@ -550,7 +553,7 @@ export const loginScreen = (command, parts) => {
           "TEMPLATE",
           "TEXTAREA",
           "OPTION",
-        ].includes(el.tagName) ||
+        ].includes(dom.tag(el)) ||
         el.isContentEditable
       )
         return "";
@@ -560,7 +563,7 @@ export const loginScreen = (command, parts) => {
         )
       )
         return "";
-      if (!visible(el) || el.closest("[aria-hidden=true]")) return "";
+      if (!visible(el) || dom.closest(el, "[aria-hidden=true]")) return "";
       return clean(
         Array.from(el.childNodes)
           .filter((node) => node.nodeType === Node.TEXT_NODE)
@@ -579,12 +582,12 @@ export const loginScreen = (command, parts) => {
     for (const box of document.body
       ? document.body.querySelectorAll(DIALOGS)
       : []) {
-      for (const el of [box, ...box.querySelectorAll("*")]) {
+      for (const el of [box, ...dom.all(box, "*")]) {
         if (texts.length >= 30) break;
         if (taken.has(el)) continue;
         taken.add(el);
         const text = textOf(el);
-        const holder = el.closest(ELEMENTS);
+        const holder = dom.closest(el, ELEMENTS);
         if (text)
           texts.push({
             n: texts.length,
@@ -599,7 +602,7 @@ export const loginScreen = (command, parts) => {
       if (texts.length >= limit) break;
       if (taken.has(el)) continue;
       const text = textOf(el);
-      const holder = el.closest(ELEMENTS);
+      const holder = dom.closest(el, ELEMENTS);
       if (text)
         texts.push({
           n: texts.length,
