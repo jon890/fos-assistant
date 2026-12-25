@@ -2,6 +2,7 @@ package com.bifos.assistant.connector;
 
 import static com.bifos.assistant.connector.action.domain.ToolPolicyDecision.CheckBoundary.NOT_CHECK;
 import static com.bifos.assistant.connector.action.domain.ToolPolicyDecision.CheckBoundary.READ_ONLY;
+import static com.bifos.assistant.connector.action.domain.ToolPolicyDecision.CheckBoundary.READ_RISK_ONLY;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.connector.connection.domain.ToolPolicy;
@@ -214,6 +215,27 @@ class ToolPolicyDecisionTest {
                 .isEqualTo(new ToolPolicyDecision(
                     ActionDecision.DENIED, ActionDenyReason.READ_ONLY_RUN, ToolRisk.READ, approval));
         }
+    }
+
+
+    @Test
+    @DisplayName("하루 정리 트리는 READ 이고 승인 방식이 none 인 도구만 허용하고, 승인 없는 WRITE 와 승인이 필요한 READ, 선언 없는 도구는 READ_ONLY_RUN 이다")
+    void organizeAllowsOnlyReadWithoutApproval() {
+        assertThat(ToolPolicyDecision.decide(ConnectionStatus.READY, true, 2, READ, false, 2, READ_RISK_ONLY).decision())
+            .isEqualTo(ActionDecision.ALLOWED);
+        for (ToolRisk risk : List.of(ToolRisk.READ, ToolRisk.WRITE)) {
+            for (ToolApproval approval : ToolApproval.values()) {
+                if (risk == ToolRisk.READ && approval == ToolApproval.NONE) {
+                    continue;
+                }
+                assertThat(ToolPolicyDecision.decide(
+                    ConnectionStatus.READY, true, 2, Optional.of(new ToolPolicy(risk, approval, null, true)), true, 2, READ_RISK_ONLY).denyReason())
+                        .as("위험도 %s, 승인 방식 %s", risk, approval)
+                        .isEqualTo(ActionDenyReason.READ_ONLY_RUN);
+            }
+        }
+        assertThat(ToolPolicyDecision.decide(ConnectionStatus.READY, true, 1, Optional.empty(), true, 2, READ_RISK_ONLY).denyReason())
+            .isEqualTo(ActionDenyReason.READ_ONLY_RUN);
     }
 
 
