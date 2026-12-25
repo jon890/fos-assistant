@@ -903,7 +903,8 @@ test("글을 쓸 수 없는 예약 작업 대화의 카드도 화면을 열어 �
     },
   );
   await routeHandoffs(page, conversationId, () => [NEWER]);
-  const refusal = "비서가 꺼져 있어요.";
+  const refusal =
+    "이 일을 맡은 비서가 꺼져 있어요. 비서를 켠 뒤 다시 눌러 주세요.";
   const closes: unknown[] = [];
   await page.route(
     "**/api/chat/conversations/*/handoffs/*/close",

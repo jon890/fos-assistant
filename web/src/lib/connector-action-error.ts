@@ -15,6 +15,10 @@ export const CONNECTOR_ACTION_ERROR_MESSAGES: Record<string, string> = {
     "브라우저를 켤 수 없어요. 잠시 뒤 다시 승인해 주세요.",
   CONNECTOR_BROWSER_HELD: "직접 쓰고 계신 화면을 마친 뒤 승인해 주세요.",
   CONVERSATION_BUSY: "답변이 끝나면 다시 눌러 주세요.",
+  // 글을 쓸 수 없는 대화의 넘기기 카드를 마쳤지만 이어 갈 답을 열지 못했다. 카드는 그대로 남는다(single-chat-ui design DECISION9).
+  USER_BUSY: "진행 중인 작업이 끝난 뒤 다시 눌러 주세요.",
+  AGENT_DISABLED:
+    "이 일을 맡은 비서가 꺼져 있어요. 비서를 켠 뒤 다시 눌러 주세요.",
   BROWSER_LOGIN_BUSY:
     "로그인 완료를 기다리고 있어요. 잠시 뒤 다시 눌러 주세요.",
   // 「로그인을 마쳤어요」 를 눌렀지만 카드가 보던 화면이 아직 로그인 전이다. 카드는 그대로 남는다(in-chat-login design 「마침 단추의 화면 확인」).

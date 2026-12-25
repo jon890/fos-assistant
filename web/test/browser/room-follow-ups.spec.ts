@@ -350,7 +350,7 @@ test("살펴보기의 글자 확인 카드도 기본 대화에서 화면을 열�
   const { release } = await routeElsewhere(page, roomId, CHECK_RUN, waiting);
   release();
   const closes: unknown[] = [];
-  const refusal = "다른 일을 하는 중이에요. 잠시 뒤 다시 눌러 주세요.";
+  const refusal = "진행 중인 작업이 끝난 뒤 다시 눌러 주세요.";
   await page.route(
     `**/api/chat/conversations/${CHECK_RUN}/handoffs/*/close`,
     async (route: Route) => {
