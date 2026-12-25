@@ -10,8 +10,6 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.mcp.application.McpApprovalResumeTool;
 import com.bifos.assistant.mcp.application.McpCallerResolver;
-import com.bifos.assistant.mcp.tool.contentdraft.application.McpContentDraftSnapshots;
-import com.bifos.assistant.mcp.tool.contentdraft.application.McpContentDraftTools;
 import com.bifos.assistant.mcp.application.McpFollowUpTools;
 import com.bifos.assistant.mcp.application.McpMemoryForgetTool;
 import com.bifos.assistant.mcp.application.McpMemoryRemember;
@@ -72,7 +70,7 @@ class McpWorkTreeCheckTreeTest {
         TestToolCatalogs.answerRules(tools);
         controller = new McpController(tools, mock(DelegatedAsks.class), mock(McpTaskKnowledgeWrites.class),
             mock(McpArtifactCalls.class), callers,
-            mock(McpContentDraftTools.class), mock(McpContentDraftSnapshots.class), mock(McpApprovalResumeTool.class),
+            mock(McpApprovalResumeTool.class),
             mock(McpTaskCalls.class), mock(McpFollowUpTools.class), mock(McpMemoryForgetTool.class), mock(McpUserProfileTools.class),
             mock(McpMemoryRemember.class), mock(McpKnowledgeCalls.class), mock(McpBrowserTabCalls.class),
             mock(McpWorkCalls.class), mock(McpAskCalls.class), mock(McpPaymentCalls.class), TestToolCatalogs.registry(pastConversations, workTree), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);

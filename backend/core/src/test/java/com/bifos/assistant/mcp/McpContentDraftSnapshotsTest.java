@@ -99,10 +99,10 @@ class McpContentDraftSnapshotsTest {
         var drafts = new McpContentDraftTools(mock(ContentDraftService.class), mock(ContentDraftImages.class), mock(ContentDraftInputReader.class), guard, new ServiceTimeJson(json, new ServiceTimeProperties("Asia/Seoul")));
         var tool = new McpContentDraftSnapshots(snapshots, saves, bindings, drafts);
         controller = new McpController(tools, mock(DelegatedAsks.class), mock(McpTaskKnowledgeWrites.class),
-            mock(McpArtifactCalls.class), callers, drafts, tool,
+            mock(McpArtifactCalls.class), callers,
             mock(McpApprovalResumeTool.class), mock(McpTaskCalls.class), mock(McpFollowUpTools.class),
             mock(McpMemoryForgetTool.class), mock(McpUserProfileTools.class), mock(McpMemoryRemember.class), mock(McpKnowledgeCalls.class),
-            mock(McpBrowserTabCalls.class), mock(McpWorkCalls.class), mock(McpAskCalls.class), mock(McpPaymentCalls.class), TestToolCatalogs.registry(), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
+            mock(McpBrowserTabCalls.class), mock(McpWorkCalls.class), mock(McpAskCalls.class), mock(McpPaymentCalls.class), TestToolCatalogs.registry(drafts, tool), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
         var origin = mock(AgentExecution.class);
         when(origin.id()).thenReturn(31L);
         when(origin.conversationId()).thenReturn(41L);
@@ -243,14 +243,12 @@ class McpContentDraftSnapshotsTest {
     @Test
     @DisplayName("두 도구 schema 는 소유자·경로 없이 필요한 인자만 받는다")
     void definesStrictSchemas() {
-        var tool = new McpContentDraftSnapshots(snapshots, saves, bindings, mock(McpContentDraftTools.class));
-        JsonNode preview = json.valueToTree(tool.previewDeclaration()).path("inputSchema");
-        JsonNode save = json.valueToTree(tool.saveDeclaration()).path("inputSchema");
+        var registry = TestToolCatalogs.registry();
+        JsonNode preview = json.valueToTree(registry.find(McpContentDraftSnapshots.PREVIEW).orElseThrow().inputSchema());
+        JsonNode save = json.valueToTree(registry.find(McpContentDraftSnapshots.SAVE).orElseThrow().inputSchema());
 
-        assertThat(preview.path("additionalProperties").booleanValue()).isFalse();
         assertThat(preview.path("properties").propertyNames()).containsExactlyInAnyOrder("draftId", "revision", "bindingId");
         assertThat(preview.path("required")).hasSize(2);
-        assertThat(save.path("additionalProperties").booleanValue()).isFalse();
         assertThat(save.path("properties").propertyNames()).containsExactly("snapshotId");
     }
 

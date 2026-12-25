@@ -18,8 +18,6 @@ import com.bifos.assistant.agent.domain.AgentToolPolicy;
 import com.bifos.assistant.mcp.domain.MemorySaveStatus;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
-import com.bifos.assistant.mcp.tool.contentdraft.application.McpContentDraftSnapshots;
-import com.bifos.assistant.mcp.tool.contentdraft.application.McpContentDraftTools;
 import com.bifos.assistant.mcp.application.McpApprovalResumeTool;
 import com.bifos.assistant.mcp.application.McpFollowUpTools;
 import com.bifos.assistant.mcp.application.McpKnowledgeTools;
@@ -93,8 +91,6 @@ public class McpController {
     private final McpTaskKnowledgeWrites taskKnowledgeWrites;
     private final McpArtifactCalls artifactCalls;
     private final McpCallerResolver callers;
-    private final McpContentDraftTools contentDrafts;
-    private final McpContentDraftSnapshots contentSnapshots;
     private final McpApprovalResumeTool approvalResume;
     private final McpTaskCalls taskCalls;
     private final McpFollowUpTools followUpTools;
@@ -138,16 +134,6 @@ public class McpController {
             Map.entry(McpWorkTools.STOP, (caller, id, args) -> workCalls.stop(caller, id, args)),
             Map.entry(McpFollowUpTools.PROPOSE, this::proposeFollowUp),
             Map.entry(McpMemoryRemember.NAME, this::remember),
-            Map.entry(McpContentDraftTools.WRITE, (caller, id, args) -> validated(id, args,
-                McpDtos.ContentDraftWriteArguments::from, value -> this.contentDrafts.write(caller, value.requestId(), value.draftId(), value.expectedRevision(), value.draft()))),
-            Map.entry(McpContentDraftTools.READ, (caller, id, args) -> validated(id, args,
-                McpDtos.ContentDraftReadArguments::from, value -> this.contentDrafts.read(caller, value.draftId(), value.revision()))),
-            Map.entry(McpContentDraftTools.IMAGE, (caller, id, args) -> validated(id, args,
-                McpDtos.ContentDraftImageArguments::from, value -> this.contentDrafts.image(caller, value.title()))),
-            Map.entry(McpContentDraftSnapshots.PREVIEW, (caller, id, args) -> validated(id, args, McpDtos.ContentDraftPreviewArguments::from,
-                value -> this.contentSnapshots.preview(caller, value.draftId(), value.revision(), value.bindingId()))),
-            Map.entry(McpContentDraftSnapshots.SAVE, (caller, id, args) -> validated(id, args,
-                McpDtos.ContentDraftSaveArguments::from, value -> this.contentSnapshots.save(caller, value.snapshotId()))),
             Map.entry(McpApprovalResumeTool.NAME, (caller, id, args) -> validated(id, args,
                 McpDtos.ApprovalResumeArguments::from, value -> value.pointsMode() != null || value.cardId() != null
                     ? this.approvalResume.suggestPurchase(caller, value.offer(), value.pointsMode(), value.cardId())

@@ -2,8 +2,6 @@ package com.bifos.assistant.mcp.presentation;
 
 import com.bifos.assistant.mcp.application.McpApprovalResumeTool;
 import com.bifos.assistant.mcp.application.McpToolService;
-import com.bifos.assistant.chat.contentdraft.application.ContentDraftInputReader;
-import com.bifos.assistant.mcp.tool.contentdraft.application.McpContentDraftTools;
 import com.bifos.assistant.memory.application.dto.MemorySearchCursor;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -20,69 +18,6 @@ import tools.jackson.databind.JsonNode;
 /** MCP 도구가 받는 JSON 인자 모양과 하위 에이전트 session 등록의 응답 모양을 한곳에 둔다. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class McpDtos {
-    public record ContentDraftWriteArguments(UUID requestId, UUID draftId, Long expectedRevision, JsonNode draft) {
-        static ContentDraftWriteArguments from(JsonNode node) {
-            ContentDraftInputReader.fields(node, Set.of("draft"), Set.of("requestId", "draftId", "expectedRevision"));
-            boolean modifying = node.has("draftId");
-            if (modifying != node.has("expectedRevision") || modifying == node.has("requestId")) {
-                throw ContentDraftInputReader.invalid();
-            }
-            Long revision = modifying ? ContentDraftInputReader.revision(node.get("expectedRevision")) : null;
-            if (revision != null && revision == ContentDraftInputReader.MAX_REVISION) {
-                throw ContentDraftInputReader.invalid();
-            }
-            return new ContentDraftWriteArguments(modifying ? null : draftUuid(node.get("requestId")),
-                modifying ? draftUuid(node.get("draftId")) : null, revision, node.get("draft"));
-        }
-
-
-        @Override
-        public String toString() {
-            return "ContentDraftWriteArguments[body omitted]";
-        }
-    }
-
-    public record ContentDraftReadArguments(UUID draftId, Long revision) {
-        static ContentDraftReadArguments from(JsonNode node) {
-            ContentDraftInputReader.fields(node, Set.of("draftId"), Set.of("revision"));
-            return new ContentDraftReadArguments(draftUuid(node.get("draftId")),
-                node.has("revision") ? ContentDraftInputReader.revision(node.get("revision")) : null);
-        }
-    }
-
-    /** 원고 ID·revision 과 선택 바인딩 번호만 받는다. 소유자·profile·경로는 받지 않는다. */
-    public record ContentDraftPreviewArguments(UUID draftId, long revision, Long bindingId) {
-        static ContentDraftPreviewArguments from(JsonNode node) {
-            ContentDraftInputReader.fields(node, Set.of("draftId", "revision"), Set.of("bindingId"));
-            JsonNode binding = node.get("bindingId");
-            if (binding != null && (!binding.isIntegralNumber() || !binding.canConvertToLong() || binding.longValue() < 1)) {
-                throw ContentDraftInputReader.invalid();
-            }
-            return new ContentDraftPreviewArguments(draftUuid(node.get("draftId")),
-                ContentDraftInputReader.revision(node.get("revision")), binding == null ? null : binding.longValue());
-        }
-    }
-
-    /** 그림 제목 하나만 받는다. 대화와 사용자는 서명한 호출 맥락이 정한다(ADR-20261120 / generated-image-draft). */
-    public record ContentDraftImageArguments(String title) {
-        static ContentDraftImageArguments from(JsonNode node) {
-            ContentDraftInputReader.fields(node, Set.of("title"), Set.of());
-            JsonNode title = node.get("title");
-            if (!title.isString() || title.asString().isBlank()
-                || title.asString().codePointCount(0, title.asString().length()) > McpContentDraftTools.IMAGE_TITLE_MAX) {
-                throw ContentDraftInputReader.invalid();
-            }
-            return new ContentDraftImageArguments(title.asString().strip());
-        }
-    }
-
-    public record ContentDraftSaveArguments(UUID snapshotId) {
-        static ContentDraftSaveArguments from(JsonNode node) {
-            ContentDraftInputReader.fields(node, Set.of("snapshotId"), Set.of());
-            return new ContentDraftSaveArguments(draftUuid(node.get("snapshotId")));
-        }
-    }
-
     /** 맡길 에이전트와 지시를 받는다. profile 과 사용자는 서명한 호출에서 정한다. */
     record AgentDelegateArguments(String agentCode, String task, boolean withUserMessage, boolean waitForResult, String title) {
         static AgentDelegateArguments from(JsonNode arguments) {
@@ -160,15 +95,6 @@ public final class McpDtos {
             return new ApiException(ErrorCode.VALIDATION_FAILED, "invalid approval resume arguments");
         }
     }
-
-
-    private static UUID draftUuid(JsonNode node) {
-        if (node == null || !node.isString()) {
-            throw ContentDraftInputReader.invalid();
-        }
-        return ContentDraftInputReader.uuid(node.stringValue());
-    }
-
 
     public record MemoryReadArguments(Long id) {
     }
