@@ -235,6 +235,7 @@ class ChatRunEvents {
         Consumer<RunEvent> receive = raw -> {
             // 브라우저 도구의 끝 사건에 서버가 본 사이트 이름만 둔다(agent-browser 「PR4 도구 줄의 사이트 이름」)
             RunEvent event = browserSites.withSite(pending.execution().id(), raw);
+            steers.observed(handle, event);
             synchronized (pending) {
                 if (!handle.cancelled().get() || !turns.isStopConfirmed(handle)) {
                     if (event.kind().terminal()) {
@@ -273,6 +274,7 @@ class ChatRunEvents {
                 synchronized (pending) {
                     executions.finishEventObservation(pending.execution(), terminalSeen.get());
                 }
+                steers.observationEnded(handle);
                 turns.detachStream(handle);
                 streamDone.complete(null);
             }

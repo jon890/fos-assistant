@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * 위임 결과 말고 다른 출처의 결과를 내는 대역이다. 검사가 넣은 결과만 낸다. 사용자는 구분하지 않는다.
@@ -26,6 +27,9 @@ public class TestAutoTurnResultSource implements AutoTurnResultSource {
 
     /** 다른 turn 이 먼저 전했다고 적은 것처럼 전달 표시가 세지 않는 열쇠들이다. */
     private final Set<String> deliveredElsewhere = ConcurrentHashMap.newKeySet();
+
+    /** 전했다고 적으려고 부른 횟수다. */
+    private final AtomicInteger markCalls = new AtomicInteger();
 
 
     /** 그 대화에 전할 결과를 하나 넣는다. */
@@ -52,6 +56,13 @@ public class TestAutoTurnResultSource implements AutoTurnResultSource {
         pending.clear();
         offered.clear();
         deliveredElsewhere.clear();
+        markCalls.set(0);
+    }
+
+
+    /** 이 출처의 결과를 전하려고 연 turn 의 수다. 전하지 못하고 되돌린 것도 센다. */
+    public int markCalls() {
+        return markCalls.get();
     }
 
 
@@ -69,6 +80,7 @@ public class TestAutoTurnResultSource implements AutoTurnResultSource {
 
     @Override
     public int markDelivered(List<String> keys, Instant now) {
+        markCalls.incrementAndGet();
         int marked = 0;
         for (List<AutoTurnResult> results : pending.values()) {
             int before = results.size();

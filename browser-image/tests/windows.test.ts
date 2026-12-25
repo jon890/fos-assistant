@@ -17,6 +17,7 @@ import {
 import type { Operation } from "../service/protocol.ts";
 import { ScreenFailure } from "../service/sites.ts";
 import { BrowserWindows, WindowOrder } from "../service/windows.ts";
+import { idleOpenings } from "./idle-openings.ts";
 
 test("원격 화면의 탭 목록은 브라우저에 붙지 못한 동안 재연결을 기다리지 않고 시간 초과를 돌려준다", async (t) => {
   const directory = mkdtempSync(join(tmpdir(), "fos-disconnected-"));
@@ -69,6 +70,7 @@ test("맞추기는 보호 창과 현재 창을 두고 일 끝 정리는 첫 창�
   }));
   const state = {
     order: { order: pages.map((p) => p.id) },
+    openings: idleOpenings,
     exclusive: (_signal: AbortSignal, work: () => unknown) => work(),
     snapshot: async () => ({ currentTabId: "current", tabs: pages }),
     cdp: {
@@ -116,6 +118,7 @@ test("recover는 죽은 창 번호만 정리하고, 맨 앞 창을 닫을 때만
   const state = {
     order: { order: ["first", "current"] },
     connection: { isCrashed: async (id: string) => id === "first" },
+    openings: idleOpenings,
     exclusive: (_signal: AbortSignal, work: () => unknown) => work(),
     snapshot: async () => ({ currentTabId: null, tabs: [] }),
     cdp: {
@@ -151,6 +154,7 @@ function fakeWindows(current: string | null = "parent", errorText = "") {
     order,
     crashed: new Set<string>(),
     connection: { known: () => true, isCrashed: async () => false },
+    openings: idleOpenings,
     exclusive: (_signal: AbortSignal, work: () => unknown) => work(),
     snapshot: async () => ({
       currentTabId: current,
@@ -395,6 +399,7 @@ function settling(...urls: (string | null)[]) {
         throw new ScreenFailure("tab_crashed");
       },
     },
+    openings: idleOpenings,
     exclusive: (_signal: AbortSignal, work: () => unknown) => work(),
     snapshot: async () => ({
       currentTabId: "tab",
@@ -487,6 +492,7 @@ test("로그인 창의 자손은 다섯 단계까지 보호하고 예전 중계 
     order.parents.set(String(depth), String(depth + 1));
   const state = {
     order,
+    openings: idleOpenings,
     exclusive: (_signal: AbortSignal, work: () => unknown) => work(),
     snapshot: async () => ({
       currentTabId: "0",

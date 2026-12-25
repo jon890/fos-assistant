@@ -29,11 +29,11 @@ const DEFAULT_RATIO = 16 / 9;
 
 /**
  * 실행마다 마지막으로 받은 그림의 비율이다. 대기 줄이 답 줄로 바뀌어 카드가 새로 만들어져도 그림 자리가 16:9 로 돌아갔다가
- * 다시 늘어나며 대화를 밀지 않게 한다(rule-69).
+ * 다시 늘어나며 대화를 밀지 않게 한다(rule-61).
  */
 const frameRatios = new Map<number, number>();
 
-/** 카드가 자리를 옮겨 다시 만들어져도 열린 원격 화면이 같은 그리기에 다시 보이게 마지막 카드 상태를 둔다(rule-69). */
+/** 카드가 자리를 옮겨 다시 만들어져도 열린 원격 화면이 같은 그리기에 다시 보이게 마지막 카드 상태를 둔다(rule-61). */
 const cardTabs = new Map<number, BrowserCardTab>();
 
 /**
@@ -66,7 +66,7 @@ export function BrowserCard({
   lastTool: string | null;
   /**
    * 카드 자리에 원격 화면을 열었는가. 답이 흐르기 시작해 대기 줄이 답 줄로 바뀌면 카드가 새로 만들어지므로, 열림은 부르는 쪽이 실행 번호로
-   * 들고 있다(rule-69)
+   * 들고 있다(rule-61)
    */
   screenOpen: boolean;
   onScreenChange(open: boolean): void;
