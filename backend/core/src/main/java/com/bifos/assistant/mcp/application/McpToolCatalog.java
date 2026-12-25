@@ -112,8 +112,8 @@ public class McpToolCatalog {
 
     /** 아직 등록부로 옮기지 않은 도구다. 등록부의 도구가 사이에 들어가는 곳에서 묶음을 나눈다. */
     private List<KeptBlock> declarations(DelegationProperties delegation) {
-        return List.of(new KeptBlock(10, joined(
-            List.of(McpToolService.memoryReadDeclaration(), McpToolService.artifactWriteDeclaration(), McpToolService.agentListDeclaration()),
+        return List.of(new KeptBlock(20, joined(
+            List.of(McpToolService.artifactWriteDeclaration(), McpToolService.agentListDeclaration()),
             McpWorkTools.declarations(delegation),
             keptHere(AgentExecution.LAST_CHOICE_INTAKE ? purchaseTools() : List.of()))),
             new KeptBlock(110, joined(
@@ -121,7 +121,6 @@ public class McpToolCatalog {
                 keptHere(List.of(McpPaymentTools.handoffDefinition(AgentExecution.LAST_CHOICE_INTAKE), McpPaymentTools.reportDefinition(AgentExecution.LAST_CHOICE_INTAKE))),
                 List.of(McpFollowUpTools.proposeDeclaration()))),
             new KeptBlock(190, List.of(approvalResume.declaration())),
-            new KeptBlock(290, List.of(McpToolService.memorySearchDeclaration())),
             new KeptBlock(310, joined(taskTools.declarations(), followUpTools.declarations())),
             new KeptBlock(450, joined(
                 keptHere(List.of(serviceConnect.definition(), browserTurnWait.definition(), browserLoginNeeded.definition())),
