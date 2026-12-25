@@ -69,9 +69,12 @@ class ExecutionRecorderStartTest {
     private final SubtaskExecutionRepository subtasks = mock(SubtaskExecutionRepository.class);
     private final SubtaskSlots slots = mock(SubtaskSlots.class);
     private final Agent agent = mock(Agent.class);
+    private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
     private final ExecutionRecorder recorder = new ExecutionRecorder(
-        Clock.fixed(NOW, ZoneOffset.UTC), executions, limiter, contextSources, mock(ExecutionCompletionRecorder.class),
-        mock(ExecutionObservationRepository.class), subtasks, slots, new TransactionTemplate(mock(PlatformTransactionManager.class)));
+        clock, executions,
+        new ExecutionStarter(
+            clock, executions, limiter, contextSources, subtasks, slots, new TransactionTemplate(mock(PlatformTransactionManager.class))),
+        mock(ExecutionCompletionRecorder.class), mock(ExecutionObservationRepository.class));
 
 
     @BeforeEach

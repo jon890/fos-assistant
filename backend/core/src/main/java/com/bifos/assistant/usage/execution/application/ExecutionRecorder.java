@@ -8,16 +8,12 @@ import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.usage.execution.application.dto.ExecutionAdmission;
-import com.bifos.assistant.usage.execution.application.port.SubtaskSlots;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.DelegationKey;
 import com.bifos.assistant.usage.execution.domain.ExecutionConversation;
-import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
-import com.bifos.assistant.usage.execution.domain.type.ReasoningEffortSource;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionObservationRepository;
-import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Collection;
@@ -26,7 +22,6 @@ import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 에이전트 turn 하나를 한 줄로 남긴다. 그래야 사용량을 사용자, 모델, provider 로 되짚을 수 있다.
@@ -41,13 +36,9 @@ public class ExecutionRecorder {
     private final Clock clock;
 
     private final AgentExecutionRepository executions;
-    private final UserExecutionLimiter limiter;
-    private final ExecutionContextSourceWriter contextSources;
+    private final ExecutionStarter starter;
     private final ExecutionCompletionRecorder completion;
     private final ExecutionObservationRepository observations;
-    private final SubtaskExecutionRepository subtaskExecutions;
-    private final SubtaskSlots subtaskSlots;
-    private final TransactionTemplate transactions;
 
 
     /**
@@ -160,18 +151,6 @@ public class ExecutionRecorder {
 
 
     /**
-     * 보낸 effort 의 출처다. 보낸 값이 있으면 {@code REQUESTED} 다.
-     *
-     * <p>에이전트 기본 effort 는 없어졌으므로 새 실행에 {@code AGENT_DEFAULT} 를 적지 않는다. 옛 기록의 값은 그대로 둔다.
-     */
-    private static ReasoningEffortSource effortSource(ModelChoice requested) {
-        return requested == null || requested.reasoningEffort() == null
-            ? ReasoningEffortSource.UNKNOWN
-            : ReasoningEffortSource.REQUESTED;
-    }
-
-
-    /**
      * 요청을 받은 시각과 대화가 고른 단계를 실행 줄에 복사한다.
      *
      * <p>부모가 있으면 흐름 단계나 위임 자식으로, 대화만 있으면 대화 turn 의 루트로, 둘 다 없으면 백그라운드 실행으로
@@ -190,7 +169,7 @@ public class ExecutionRecorder {
         DelegationKey delegationKey,
         ModelTier modelTier,
         Instant requestReceivedAt) {
-        return record(
+        return starter.record(
             user,
             conversation,
             agent,
@@ -203,119 +182,9 @@ public class ExecutionRecorder {
             delegationKey,
             modelTier,
             requestReceivedAt,
-            effortSource(requested),
+            ExecutionStarter.effortSource(requested),
             null,
             null);
-    }
-
-
-    /**
-     * 부모가 있으면 자식, 대화만 있으면 대화 turn 의 루트, 둘 다 없으면 백그라운드 실행이다. 부모 없이 위임 키가 있는 실행(스킬 맡기기, 비서 중심
-     * 대화 스펙 REQ10)은 turn 자리를 쥐지 않으므로 자식처럼 사용자 한도로 센다(ADR-069). 부모가 하위 작업에 딸렸으면 하위 작업 안의
-     * 위임이다(docs/features/agent/multi-task-card/design.md 의 「차례 정하기」).
-     */
-    private ExecutionAdmission admissionOf(
-        ExecutionConversation conversation, Long parentExecutionId, Long rootExecutionId, DelegationKey delegationKey,
-        Long parentSubtaskId) {
-        if (parentExecutionId == null && conversation != null && delegationKey != null) {
-            return ExecutionAdmission.CHILD;
-        }
-        if (parentSubtaskId != null) {
-            return ExecutionAdmission.SUBTASK_DESCENDANT;
-        }
-        if (parentExecutionId != null) {
-            Long rootId = rootExecutionId == null ? parentExecutionId : rootExecutionId;
-            Long rootConversationId = executions
-                .findById(rootId)
-                .map(AgentExecution::conversationId)
-                .orElse(null);
-            if (limiter.isBackgroundConversation(rootConversationId)) {
-                return ExecutionAdmission.BACKGROUND_CHILD;
-            }
-            return ExecutionAdmission.CHILD;
-        }
-        return conversation != null ? ExecutionAdmission.TURN_ROOT : ExecutionAdmission.BACKGROUND;
-    }
-
-
-    private AgentExecution record(
-        CurrentUser user,
-        ExecutionConversation conversation,
-        Agent agent,
-        Long parentExecutionId,
-        Long rootExecutionId,
-        ExecutionContextSnapshot context,
-        ModelChoice requested,
-        Long retryOfExecutionId,
-        String hermesSessionId,
-        DelegationKey delegationKey,
-        ModelTier modelTier,
-        Instant requestReceivedAt,
-        ReasoningEffortSource effortSource,
-        Long parentSubtaskId,
-        ExecutionAdmission given) {
-        if (parentExecutionId != null) {
-            return limiter.underUserLock(user.id(), () -> recordAdmitted(
-                user, conversation, agent, parentExecutionId, rootExecutionId, context, requested, retryOfExecutionId,
-                hermesSessionId, delegationKey, modelTier, requestReceivedAt, effortSource,
-                subtaskExecutions.findSubtaskId(parentExecutionId), given));
-        }
-        return recordAdmitted(user, conversation, agent, null, rootExecutionId, context, requested, retryOfExecutionId,
-            hermesSessionId, delegationKey, modelTier, requestReceivedAt, effortSource, parentSubtaskId, given);
-    }
-
-
-    private AgentExecution recordAdmitted(
-        CurrentUser user, ExecutionConversation conversation, Agent agent, Long parentExecutionId, Long rootExecutionId,
-        ExecutionContextSnapshot context, ModelChoice requested, Long retryOfExecutionId, String hermesSessionId,
-        DelegationKey delegationKey, ModelTier modelTier, Instant requestReceivedAt, ReasoningEffortSource effortSource,
-        Long subtaskId, ExecutionAdmission given) {
-        ExecutionAdmission admission = given != null ? given : admissionOf(
-            conversation, parentExecutionId, rootExecutionId, delegationKey, subtaskId);
-        AgentExecution execution = limiter.admit(
-            user.id(),
-            admission,
-            () -> subtaskSlots.full(user.id(), subtaskId),
-            () -> inSubtask(subtaskId, executions.save(base(user, conversation, agent)
-                .hermesSessionId(hermesSessionId)
-                .delegationKey(delegationKey == null ? null : delegationKey.value())
-                .parentExecutionId(parentExecutionId)
-                .rootExecutionId(rootExecutionId)
-                .retryOfExecutionId(retryOfExecutionId)
-                .provider(requested == null ? null : requested.provider())
-                .model(requested == null ? null : requested.model())
-                .reasoningEffort(requested == null ? null : requested.reasoningEffort())
-                .reasoningEffortSource(effortSource)
-                .modelTier(modelTier == null ? null : modelTier.name())
-                .requestReceivedAt(requestReceivedAt)
-                .contextChars(context.contextChars())
-                .contextOmittedItems(context.contextOmittedItems())
-                .runtimeFingerprint(context.runtimeFingerprint())
-                .instructionsHash(context.instructionsHash())
-                .fromUnattendedWork(context.fromUnattendedWork())
-                .viewOnly(context.viewOnly())
-                .quotaScope(quotaScopeOf(context, parentExecutionId))
-                .status(ExecutionStatus.RUNNING)
-                .build())));
-        contextSources.write(execution.id(), context.sources());
-        return execution;
-    }
-
-
-    /** 부모가 평가면 맡긴 실행과 판단 실행도 평가다. 그 밖에는 이 실행이 쓰는 계정이다. */
-    private QuotaScope quotaScopeOf(ExecutionContextSnapshot context, Long parentExecutionId) {
-        QuotaScope parent = parentExecutionId == null ? null
-            : executions.findById(parentExecutionId).map(AgentExecution::quotaScope).orElse(null);
-        return QuotaScope.following(parent, context.quotaScope());
-    }
-
-
-    /** 하위 작업 안에서 맡긴 실행이면 부모의 하위 작업을 같은 잠금 안에서 적는다. 그래야 다음 판정이 이 줄을 4자리에 센다. */
-    private AgentExecution inSubtask(Long subtaskId, AgentExecution saved) {
-        if (subtaskId != null) {
-            transactions.executeWithoutResult(status -> subtaskExecutions.assign(saved.id(), subtaskId));
-        }
-        return saved;
     }
 
 
@@ -355,8 +224,8 @@ public class ExecutionRecorder {
     public AgentExecution startDetached(
         CurrentUser user, Agent agent, ModelChoice requested, ModelTier modelTier, String hermesSessionId, ExecutionAdmission admission,
         QuotaScope quotaScope) {
-        return record(user, null, agent, null, null, detachedContext(quotaScope), requested, null, hermesSessionId, null, modelTier, null,
-            effortSource(requested), null, admission);
+        return starter.record(user, null, agent, null, null, detachedContext(quotaScope), requested, null, hermesSessionId, null, modelTier, null,
+            ExecutionStarter.effortSource(requested), null, admission);
     }
 
 
@@ -370,10 +239,7 @@ public class ExecutionRecorder {
     public AgentExecution startJudgment(
         CurrentUser user, Agent agent, ModelChoice requested, ModelTier tier, String session, ExecutionAdmission admission, AgentExecution origin,
         QuotaScope quotaScope) {
-        return limiter.underUserLock(user.id(), () -> recordAdmitted(
-            user, null, agent, origin.id(), origin.treeRootId(),
-            ExecutionContextSnapshot.ofChars(0L).withOrigin(origin.startedFromUnattendedWork(executions::findById)).withQuotaScope(quotaScope), requested, null, session,
-            null, tier, null, effortSource(requested), null, admission));
+        return starter.startJudgment(user, agent, requested, tier, session, admission, origin, quotaScope);
     }
 
 
@@ -381,8 +247,8 @@ public class ExecutionRecorder {
     public AgentExecution resumeUnparentedGrandchild(
         CurrentUser user, ExecutionConversation conversation, Agent agent, ExecutionContextSnapshot context, ModelChoice requested,
         String session, DelegationKey key, ModelTier tier, Instant receivedAt, Long subtaskId) {
-        return record(user, conversation, agent, null, null, context, requested, null, session, key, tier, receivedAt,
-            effortSource(requested), subtaskId, ExecutionAdmission.SUBTASK_DESCENDANT);
+        return starter.record(user, conversation, agent, null, null, context, requested, null, session, key, tier, receivedAt,
+            ExecutionStarter.effortSource(requested), subtaskId, ExecutionAdmission.SUBTASK_DESCENDANT);
     }
 
 
@@ -582,17 +448,4 @@ public class ExecutionRecorder {
     public AgentExecution cancel(AgentExecution execution) {
         return completion.cancel(execution);
     }
-
-
-    private AgentExecution.Builder base(CurrentUser user, ExecutionConversation conversation, Agent agent) {
-        return AgentExecution.builder()
-            .userId(user.id())
-            .conversationId(conversation == null ? null : conversation.id())
-            .agentId(agent.id())
-            .profileName(agent.runtimeTarget().unit())
-            .runtime(agent.runtimeTarget().kind())
-            .costMode(agent.costMode())
-            .startedAt(clock.instant());
-    }
-
 }
