@@ -143,7 +143,7 @@ public class McpCaptureJudge {
         if (conversation == null) {
             return originOf(caller, origin, null, false);
         }
-        Instant since = turnQuestions.externalReadSince(conversation).orElse(null);
+        Instant since = turnQuestions.externalReadSince(conversation, origin.hermesSessionId()).orElse(null);
         return originOf(caller, origin, since, externalReadOutsidePaste(conversation, since, INTERNAL_TOOLS));
     }
 
@@ -158,7 +158,7 @@ public class McpCaptureJudge {
         if (conversation == null) {
             return originOf(caller, origin, null, false);
         }
-        Instant since = turnQuestions.externalReadSince(conversation).orElse(null);
+        Instant since = turnQuestions.externalReadSince(conversation, origin.hermesSessionId()).orElse(null);
         return originOf(caller, origin, since, externalReadOutsidePaste(conversation, since, TOOLS_AROUND_SITE_WRITE)
             || missedEvents(conversation, since)
             || !knowledgeTrail.readOnlyInternal(conversation, since));
