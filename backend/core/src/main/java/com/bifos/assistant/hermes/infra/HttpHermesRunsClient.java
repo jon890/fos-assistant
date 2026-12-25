@@ -7,6 +7,7 @@ import com.bifos.assistant.runtime.application.dto.RunImage;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.hermes.application.dto.HermesRunLookup;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
+import com.bifos.assistant.hermes.application.dto.HermesRunStatus;
 import com.bifos.assistant.runtime.application.dto.SessionRuntime;
 import com.bifos.assistant.runtime.application.dto.SteerOutcome;
 import com.bifos.assistant.runtime.application.dto.SubagentSessionLookup;
@@ -20,7 +21,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -42,9 +42,6 @@ import tools.jackson.databind.JsonNode;
 @Component
 @Slf4j
 public class HttpHermesRunsClient implements HermesRunsClient {
-    /** session 대기열 조회가 답하는 종료 상태다. 끊긴 실행도 조회에서는 {@code cancelled} 다. */
-    private static final Set<String> TERMINAL = Set.of("completed", "failed", "cancelled");
-
     private final RestClient restClient;
     /** steer 전용이다. 읽기 제한 시간이 짧아 끼우기를 기다리는 동안 turn 의 끝이 오래 밀리지 않는다. */
     private final RestClient steerClient;
@@ -198,7 +195,7 @@ public class HttpHermesRunsClient implements HermesRunsClient {
             return HermesRunLookup.notFound();
         }
         String status = text(run, "status");
-        if (status != null && TERMINAL.contains(status.toLowerCase())) {
+        if (HermesRunStatus.finished(status)) {
             return HermesRunLookup.finished(toResult(apiBaseUrl, profileName, runId, status, run));
         }
         return HermesRunLookup.running();
@@ -207,7 +204,7 @@ public class HttpHermesRunsClient implements HermesRunsClient {
 
     @Override
     public void releaseIfLost(String apiBaseUrl, String profileName, String runId) {
-        sessionRuns.releaseIfLost(apiBaseUrl, keyStore.resolve(profileName), profileName, runId, TERMINAL);
+        sessionRuns.releaseIfLost(apiBaseUrl, keyStore.resolve(profileName), profileName, runId);
     }
 
 
@@ -384,7 +381,7 @@ public class HttpHermesRunsClient implements HermesRunsClient {
                 throw new ApiException(ErrorCode.REMOTE_RUN_LOST, "Hermes lost the run across a restart");
             }
             String status = text(run, "status");
-            if (status != null && TERMINAL.contains(status.toLowerCase())) {
+            if (HermesRunStatus.finished(status)) {
                 return toResult(command.apiBaseUrl(), command.profileName(), runId, status, run);
             }
             if (System.nanoTime() > deadline) {
