@@ -338,6 +338,11 @@ final class LoginEntry {
      * 다음 누르기나 넣기, 원격 화면 열기, 다시 누른 「다 했어요」 에 비운다.
      */
     volatile boolean notDone;
+    /**
+     * 사이트 거부 카드의 "다시 해 보기" 가 로그인 화면을 다시 열지 못했다. 탭에는 이전 양식이 남아 있어 다시 판단하지 않고, 카드 읽기마다 {@code no_response}
+     * 안내와 "다시 해 보기" 를 보인다. 다음 누르기나 넣기, 원격 화면 열기에 비운다.
+     */
+    volatile boolean unanswered;
     /** 마지막으로 넣거나 누른 뒤에 사람이 원격 화면을 열었다. 그 뒤 보이는 화면은 카드로 낸 값의 결과인지 알 수 없다. 다음 누르기에 비운다. */
     boolean screenUsed;
     /** 저장 후보를 낸 뒤 사이트가 그 값을 받아들였는지 모르는 채 사람이 원격 화면을 열었다. 새 값을 내거나 화면에서 값을 받으면 거짓이 된다. */
@@ -443,6 +448,7 @@ final class LoginEntry {
         unfilled = false;
         unpressed = null;
         notDone = false;
+        unanswered = false;
         screenUsed = false;
         lastFilled = Set.of();
         retryMessage = null;
@@ -453,6 +459,7 @@ final class LoginEntry {
     /** 사람이 원격 화면을 열었다. 앞서 의심한 값은 화면에서 단계가 넘어가도 그대로 의심한다. */
     void screenOpened() {
         screenUsed = true;
+        unanswered = false;
         if (provider != null) {
             provider.screenUsed = true;
         }

@@ -5,6 +5,7 @@ import type { LooseCard } from "@/lib/card-list";
 export type LoginSlot = {
   handoffId: string;
   executionId?: number | null;
+  /** 카드가 놓일 자리다. 카드 자체는 `DockedCard` 가 그린다 */
   card: ReactNode;
 };
 

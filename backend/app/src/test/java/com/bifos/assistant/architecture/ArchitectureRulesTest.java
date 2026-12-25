@@ -535,6 +535,20 @@ class ArchitectureRulesTest {
 
 
     @Test
+    @DisplayName("mcp 바로 아래의 application, domain, infra, presentation 에 새 타입이 생기지 않는다")
+    void mcpRootLayersTakeNoNewTypes() {
+        FreezingArchRule.freeze(ArchitectureRules.MCP_ROOT_LAYERS_TAKE_NO_NEW_TYPES).check(mainClasses);
+    }
+
+
+    @Test
+    @DisplayName("도구 bean 의 메서드가 Map 을 받거나 돌려주지 않는다")
+    void mcpToolBeansPassNoMaps() {
+        ArchitectureRules.MCP_TOOL_BEANS_PASS_NO_MAPS.check(mainClasses);
+    }
+
+
+    @Test
     @DisplayName("mcp 가 Hermes 를 부르는 타입을 쓰지 않는다")
     void mcpDoesNotCallHermes() {
         FreezingArchRule.freeze(ArchitectureRules.MCP_DOES_NOT_CALL_HERMES).check(mainClasses);

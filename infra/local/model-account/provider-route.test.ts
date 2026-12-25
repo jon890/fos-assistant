@@ -14,11 +14,8 @@ import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
 
 import "../shared/test-slot.ts";
-import {
-  CONFIG_WRITE,
-  LOCAL_MODEL_TIERS,
-  withRootModel,
-} from "../local-stack.ts";
+import { withRootModel } from "../stack/hermes-bundle.ts";
+import { CONFIG_WRITE, LOCAL_MODEL_TIERS } from "../stack/model-route.ts";
 import {
   LOCAL_PROVIDERS,
   PROFILE_TEMPLATE,
@@ -1163,7 +1160,7 @@ test("다른 슬롯이 쉬게 함을 저장하는 동안에는 기다렸다가 �
   const lock = `${paths.rest}.lock`;
   mkdirSync(lock, { recursive: true });
   writeFileSync(join(lock, "pid"), String(process.pid));
-  const stack = join(import.meta.dirname, "../local-stack.ts");
+  const stack = join(import.meta.dirname, "../stack/model-route.ts");
   const child = spawn(process.execPath, [
     "--input-type=module",
     "-e",

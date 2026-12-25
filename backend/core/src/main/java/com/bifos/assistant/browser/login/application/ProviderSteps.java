@@ -27,6 +27,7 @@ import com.bifos.assistant.browser.login.domain.type.AutoPressResult;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.browser.login.domain.type.JudgeStatus;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import com.bifos.assistant.browser.login.domain.type.TabReopen;
 import com.bifos.assistant.shared.error.FailureCause;
 import java.time.Duration;
 import java.time.Instant;
@@ -457,7 +458,12 @@ public class ProviderSteps {
     Optional<Judged> again(LoginEntry entry) {
         ProviderStage stage = entry.provider;
         close(entry, Set.of("username", "password", "code"));
-        if (!stage.popups.isEmpty() || !driver.reopen(entry.browserKey, entry.tab)) {
+        if (!stage.popups.isEmpty()) {
+            return Optional.empty();
+        }
+        TabReopen reopened = driver.reopen(entry.browserKey, entry.tab);
+        stage.unanswered = reopened == TabReopen.NO_RESPONSE;
+        if (reopened != TabReopen.OPENED) {
             return Optional.empty();
         }
         if (stage.account != null) {
@@ -736,7 +742,7 @@ public class ProviderSteps {
         entry.keepSubmitted();
         entry.following = false;
         entry.progress = driver.progress(entry.browserKey, host, Optional.empty(), 0, Set.of());
-        stage.fresh = driver.reopen(entry.browserKey, stage.account);
+        stage.fresh = driver.reopen(entry.browserKey, stage.account) == TabReopen.OPENED;
         if (stage.fresh) {
             // 새로 열지 못했으면 적어 둔 채로 두어 카드가 값을 받지 않는다
             stage.found = null;

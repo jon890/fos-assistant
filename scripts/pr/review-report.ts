@@ -1,4 +1,14 @@
 // 모델이 낸 JSON 을 검사하고 GitHub 리뷰 한 건으로 바꾼다. 네트워크를 쓰지 않는다.
+import {
+  closed,
+  flowchart,
+  folded,
+  inline,
+  labeled,
+  plain,
+  steps,
+  table,
+} from "./review-markdown.ts";
 import { nearestSpot, type DiffFile, type Spot } from "./review-range.ts";
 
 export const SEVERITIES = ["P0", "P1", "P2", "P3"] as const;
@@ -7,17 +17,26 @@ export type Finding = {
   severity: Severity;
   path: string;
   line: number | null;
+  title: string;
   rules: string[];
   problem: string;
+  steps: string[];
+  crosses: boolean;
   fix: string;
 };
+export type Change = { area: string; behavior: string };
 export type PreviousStatus = "fixed" | "answered" | "open";
 export type Result = {
   complete: boolean;
   summary: string;
+  changes: Change[];
   findings: Finding[];
   previous: { id: number; status: PreviousStatus; note: string }[];
+  // 끝까지 보지 못한 부분의 이름. 한 번만 불렀으면 비어 있다.
+  unfinished: string[];
 };
+// 큰 PR 을 나눈 한 부분. name 은 한 번만 부르면 비어 있다. threads 는 이 부분이 확인할 앞 지적이다.
+export type Part = { number: number; name: string; threads: number[] };
 // 앞 리뷰가 단 줄 댓글 하나. id 는 스레드 첫 댓글의 번호다.
 export type Thread = {
   id: number;
@@ -44,12 +63,17 @@ export const BADGES: Record<Severity, string> = {
   P3: "🟡 **P3**",
 };
 const STATUS: Record<PreviousStatus, string> = {
-  fixed: "반영됨",
-  answered: "답글의 근거를 확인함",
-  open: "남아 있음",
+  fixed: "✅ 반영됨",
+  answered: "💬 답글의 근거를 확인함",
+  open: "⏳ 남아 있음",
 };
+const CHANGES_SHOWN = 5;
+const PREVIOUS_SHOWN = 3;
+// docs/code-review.md 가 정한 리뷰 하나의 P3 상한이다.
+const ADVICE_SHOWN = 3;
 
 // claude_args 는 작은따옴표로 감싸 넘기므로 설명에 작은따옴표를 쓰지 않는다.
+// 보기 좋게만 하는 칸(changes, title, steps, crosses)은 required 에 넣지 않는다. 빠져도 지적은 게시한다.
 export const RESULT_SCHEMA = {
   type: "object",
   additionalProperties: false,
@@ -65,6 +89,20 @@ export const RESULT_SCHEMA = {
       description:
         "변경 전체의 평가 한두 문장. complete 가 false 면 못 본 범위",
     },
+    changes: {
+      type: "array",
+      description:
+        "이 변경으로 달라진 동작. 중요한 것부터 다섯 개까지. 없으면 빈 배열",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["area", "behavior"],
+        properties: {
+          area: { type: "string", description: "바뀐 영역. 한두 낱말" },
+          behavior: { type: "string", description: "바뀐 동작 한 문장" },
+        },
+      },
+    },
     findings: {
       type: "array",
       items: {
@@ -79,11 +117,26 @@ export const RESULT_SCHEMA = {
             description:
               "diff.txt 에 적힌 새 파일의 줄 번호. 정할 수 없으면 null",
           },
+          title: {
+            type: "string",
+            description: "무엇이 깨지는지 알 수 있는 짧은 제목. 40자 안팎",
+          },
           rules: {
             type: "array",
             items: { type: "string", pattern: "^rule-[0-9]+$" },
           },
           problem: { type: "string", description: "문제와 실패하는 상황" },
+          steps: {
+            type: "array",
+            items: { type: "string" },
+            description:
+              "깨지는 순서. 시작하는 상황부터 잘못된 결과까지 2개에서 5개, 단계마다 짧은 한 문장. P3 은 빈 배열",
+          },
+          crosses: {
+            type: "boolean",
+            description:
+              "깨지는 순서가 화면, 서버, 저장소처럼 여러 구성 요소를 거치면 true. 한 구성 요소 안에서 끝나면 false",
+          },
           fix: { type: "string", description: "고칠 방향" },
         },
       },
@@ -130,101 +183,160 @@ export function parseResult(text: string, threads: Thread[]): Result {
   if (!valid) throw new Error("모델 출력이 정한 모양과 다르다");
   const answered = new Set(value.previous.map(({ id }) => id));
   if (threads.some(({ id }) => !answered.has(id))) value.complete = false;
-  return value;
+  return {
+    ...value,
+    changes: list(value.changes)
+      .filter((change) => filled(change?.area) && filled(change.behavior))
+      .slice(0, CHANGES_SHOWN),
+    unfinished: [],
+    findings: value.findings.map((finding) => ({
+      ...finding,
+      title: filled(finding.title) ? finding.title : "",
+      steps: list(finding.steps).filter(filled),
+      crosses: finding.crosses === true,
+    })),
+  };
+}
+
+/**
+ * 부분마다 낸 출력을 하나로 합친다. 모든 부분이 끝까지 봤을 때만 전체를 끝까지 본 것이다.
+ * 출력이 없거나 틀린 부분이 있으면 그 이름을 모아 실패한다. 나머지만 게시하면 다시 돌릴 때 같은 지적이 두 번 달린다.
+ */
+export function mergeResults(
+  parts: Part[],
+  outputs: Map<number, string>,
+  threads: Thread[],
+): Result {
+  if (parts.length === 0) throw new Error("리뷰한 부분이 없다");
+  const failed: string[] = [];
+  const results = parts.flatMap((part) => {
+    const mine = threads.filter(({ id }) => part.threads.includes(id));
+    try {
+      const result = parseResult(outputs.get(part.number) ?? "", mine);
+      // 다른 부분이 맡은 앞 지적의 상태는 받지 않는다.
+      const previous = result.previous.filter(({ id }) =>
+        part.threads.includes(id),
+      );
+      return [{ part, result: { ...result, previous } }];
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      failed.push(part.name ? `${part.name}: ${reason}` : reason);
+      return [];
+    }
+  });
+  if (failed.length > 0) throw new Error(failed.join(" / "));
+
+  const assigned = new Set(parts.flatMap((part) => part.threads));
+  const missed = threads.some(({ id }) => !assigned.has(id));
+  const many = results.length > 1;
+  return {
+    complete: !missed && results.every(({ result }) => result.complete),
+    summary: many
+      ? results
+          .map(({ part, result }) =>
+            labeled(`**${part.name}**:`, closed(result.summary.trim())),
+          )
+          .join("\n\n")
+      : results[0].result.summary,
+    // 나눴으면 뒤 부분의 변경도 보이게 부분마다 앞의 둘만 쓴다.
+    changes: results.flatMap(({ result }) =>
+      many ? result.changes.slice(0, 2) : result.changes,
+    ),
+    findings: many
+      ? limitAdvice(results.map(({ result }) => result.findings))
+      : results[0].result.findings,
+    previous: results.flatMap(({ result }) => result.previous),
+    unfinished: [
+      ...results
+        .filter(({ part, result }) => part.name && !result.complete)
+        .map(({ part }) => part.name),
+      ...(missed ? ["리뷰를 시작한 뒤 생긴 앞 지적"] : []),
+    ],
+  };
+}
+
+/** P3 은 부분을 돌아가며 하나씩 골라 상한까지만 남긴다. 막는 지적은 모두 남긴다. */
+function limitAdvice(parts: Finding[][]): Finding[] {
+  const kept = parts
+    .flatMap((findings) =>
+      findings
+        .filter(({ severity }) => severity === "P3")
+        .map((finding, turn) => ({ finding, turn })),
+    )
+    .toSorted((a, b) => a.turn - b.turn)
+    .slice(0, ADVICE_SHOWN)
+    .map(({ finding }) => finding);
+  return [...parts.flat().filter(({ severity }) => severity !== "P3"), ...kept];
+}
+
+function list<T>(value: T[]): T[] {
+  return Array.isArray(value) ? value : [];
+}
+
+function filled(value: unknown): value is string {
+  return typeof value === "string" && value.trim() !== "";
 }
 
 export type ReviewComment = Spot & { body: string };
-
-/** 막는 지적은 줄 댓글로, P3 은 본문에 둔다. 줄 댓글은 해결할 때까지 머지를 막기 때문이다. */
-export function buildReview(input: {
+type Input = {
   result: Result;
   threads: Thread[];
   last: Mark | null;
   files: DiffFile[];
+  repo: string;
   head: string;
   scope: string;
   model: string;
   requested: string;
-}): { body: string; comments: ReviewComment[] } {
-  const { result, threads, files, last } = input;
-  const byId = new Map(threads.map((thread) => [thread.id, thread]));
+};
+type Previous = Result["previous"][number] & { thread: Thread };
+
+/** 막는 지적은 줄 댓글로, P3 은 본문에 둔다. 줄 댓글은 해결할 때까지 머지를 막기 때문이다. */
+export function buildReview(input: Input): {
+  body: string;
+  comments: ReviewComment[];
+} {
+  const { result, last } = input;
+  const byId = new Map(input.threads.map((thread) => [thread.id, thread]));
   const previous = result.previous.flatMap((entry) => {
     const thread = byId.get(entry.id);
     return thread ? [{ ...entry, thread }] : [];
   });
-  const comments: ReviewComment[] = [];
-  const attach = (
-    path: string,
-    line: number | null,
-    render: (moved: boolean) => string,
-  ) => {
-    const spot = nearestSpot(files, path, line);
-    if (!spot) throw new Error("막는 지적을 달 줄이 PR 에 없다");
-    comments.push({
-      ...spot,
-      body: render(spot.path !== path || spot.line !== line),
-    });
-  };
-
-  const blocking = result.findings.filter(({ severity }) => severity !== "P3");
-  const advice = result.findings.filter(({ severity }) => severity === "P3");
-  for (const finding of blocking) {
-    attach(finding.path, finding.line, (moved) =>
-      [
-        BADGES[finding.severity],
-        ...(moved ? [`**위치**: \`${location(finding)}\``] : []),
-        `**문제**: ${described(finding)}`,
-        `**수정**: ${plain(finding.fix)}`,
-      ].join("\n\n"),
-    );
-  }
-  // 해결로 닫혔지만 코드에 남은 결함은 새 댓글로 다시 연다. 열린 스레드는 이미 머지를 막고 있다.
-  for (const { status, note, thread } of previous) {
-    if (status !== "open" || !thread.resolved) continue;
-    // 등급은 색이 아니라 글자로 읽는다. 표시의 색이 바뀌기 전에 달린 지적도 지금 표시로 다시 연다.
-    const first = thread.body.split("\n")[0];
-    const severity = SEVERITIES.find((grade) => first.includes(`**${grade}**`));
-    const badge = severity ? BADGES[severity] : first;
-    attach(
-      thread.path,
-      thread.line,
-      () =>
-        `${badge}\n\n**문제**: 해결로 닫힌 [앞 지적](${thread.url})이 코드에 남아 있다. ${plain(note)}`,
-    );
-  }
-
-  const counts = SEVERITIES.map(
-    (severity) =>
-      `${severity} ${result.findings.filter((finding) => finding.severity === severity).length}건`,
-  ).join(", ");
+  const findings = result.findings.toSorted(
+    (a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity),
+  );
+  const advice = findings.filter(({ severity }) => severity === "P3");
+  const now = findings.map(({ severity }) => severity);
+  // 우리 봇의 줄 댓글은 막는 지적뿐이다. 등급을 읽지 못해도 막는 것으로 센다.
+  const left = previous
+    .filter(({ status }) => status === "open")
+    .map(({ thread }) => firstLine(thread).severity ?? "P2");
   // 새 댓글로 다시 연 지적은 그 댓글이 이어받는다. 원래 스레드까지 남기면 실행마다 같은 댓글이 늘어난다.
   const settled = previous
     .filter(({ status, thread }) => status !== "open" || thread.resolved)
     .map(({ id }) => id);
+  const unfinished =
+    result.unfinished.length > 0
+      ? `(${inline(result.unfinished.join(", "))})`
+      : "";
   const sections = [
-    `**Claude 리뷰**: ${counts}`,
+    `## ${verdict([...now, ...left], result.complete)}`,
+    tally(now, left),
     plain(result.summary),
     ...(result.complete
       ? []
       : [
-          "⚠️ 볼 범위를 끝까지 보지 못했다. 체크를 실패로 두고 다음 실행이 다시 본다.",
+          `⚠️ 볼 범위를 끝까지 보지 못했다${unfinished}. 체크를 실패로 두고 다음 실행이 다시 본다.`,
         ]),
-    ...(previous.length > 0
+    ...changesSection(result.changes),
+    ...findingsSection(findings, input),
+    ...previousSection(previous),
+    ...(advice.length > 0
       ? [
-          [
-            "앞 지적",
-            "",
-            ...previous.map(
-              ({ status, note, thread }) =>
-                `- [${thread.path}](${thread.url}): ${STATUS[status]}. ${plain(note)}`,
-            ),
-          ].join("\n"),
+          "### 개선 제안",
+          ...advice.map((finding) => adviceNote(finding, input)),
         ]
       : []),
-    ...advice.map(
-      (finding) =>
-        `${BADGES.P3} \`${location(finding)}\`\n\n${described(finding)}\n\n**수정**: ${plain(finding.fix)}`,
-    ),
     `<sub>범위: ${input.scope}. 모델: ${plain(input.model)}</sub>`,
     // 끝까지 못 본 리뷰는 본 커밋을 앞으로 옮기지 않아 다음 실행이 같은 범위를 다시 본다.
     // 확인한 앞 지적은 그대로 남긴다. 버리면 다시 연 지적을 실행마다 또 연다.
@@ -234,28 +346,197 @@ export function buildReview(input: {
       settled: [...(last?.settled ?? []), ...settled],
     }),
   ];
-  return { body: sections.join("\n\n"), comments };
+  return {
+    body: sections.join("\n\n"),
+    comments: lineComments(findings, previous, input.files),
+  };
+}
+
+function lineComments(
+  findings: Finding[],
+  previous: Previous[],
+  files: DiffFile[],
+): ReviewComment[] {
+  const attach = (
+    path: string,
+    line: number | null,
+    render: (moved: boolean) => string,
+  ): ReviewComment => {
+    const spot = nearestSpot(files, path, line);
+    if (!spot) throw new Error("막는 지적을 달 줄이 PR 에 없다");
+    return {
+      ...spot,
+      body: render(spot.path !== path || spot.line !== line),
+    };
+  };
+  return [
+    ...findings
+      .filter(({ severity }) => severity !== "P3")
+      .map((finding) =>
+        attach(finding.path, finding.line, (moved) =>
+          [
+            `${BADGES[finding.severity]} ${inline(finding.title)}`.trim(),
+            ...(moved ? [`**위치**: \`${location(finding)}\``] : []),
+            labeled("**문제**:", described(finding)),
+            ...broken(finding),
+            labeled("**수정**:", plain(finding.fix)),
+          ].join("\n\n"),
+        ),
+      ),
+    // 해결로 닫혔지만 코드에 남은 결함은 새 댓글로 다시 연다. 열린 스레드는 이미 머지를 막고 있다.
+    ...previous
+      .filter(({ status, thread }) => status === "open" && thread.resolved)
+      .map(({ note, thread }) => {
+        const { severity, title, text } = firstLine(thread);
+        const badge = severity ? `${BADGES[severity]} ${title}`.trim() : text;
+        return attach(
+          thread.path,
+          thread.line,
+          () =>
+            `${badge}\n\n${labeled(`**문제**: 해결로 닫힌 [앞 지적](${thread.url})이 코드에 남아 있다.`, plain(note))}`,
+        );
+      }),
+  ];
+}
+
+/** 우리가 단 댓글의 첫 줄. 등급은 색이 아니라 맨 앞의 글자로 읽는다. 표시의 색이 바뀌기 전에 달린 지적도 지금 표시로 다시 연다. */
+function firstLine({ body }: Thread): {
+  severity: Severity | null;
+  title: string;
+  text: string;
+} {
+  const text = body.split("\n")[0].trim();
+  const match = /\*\*(P[0-3])\*\*(.*)$/.exec(text);
+  return {
+    severity: match ? (match[1] as Severity) : null,
+    title: match ? match[2].trim() : "",
+    text,
+  };
+}
+
+/** 머지 판단은 모델에게 묻지 않고 건수로 정한다. 덜 본 리뷰라도 이미 찾은 P0, P1 은 고쳐야 한다. */
+function verdict(severities: Severity[], complete: boolean): string {
+  if (severities.some((severity) => severity === "P0" || severity === "P1"))
+    return "🔴 머지 전에 고쳐야 합니다";
+  if (!complete) return "⚪ 아직 판단하지 못했습니다";
+  if (severities.includes("P2")) return "🟠 고친 뒤 머지합니다";
+  return "🟢 머지해도 됩니다";
+}
+
+function tally(now: Severity[], left: Severity[]): string {
+  const row = (name: string, severities: Severity[]) => [
+    name,
+    ...SEVERITIES.map((grade) => {
+      const count = severities.filter((severity) => severity === grade).length;
+      return count > 0 ? `**${count}**` : "0";
+    }),
+  ];
+  return table(
+    ["구분", ...SEVERITIES.map((grade) => BADGES[grade].replaceAll("*", ""))],
+    [
+      row("이번 지적", now),
+      ...(left.length > 0 ? [row("남은 앞 지적", left)] : []),
+    ],
+  );
+}
+
+function changesSection(changes: Change[]): string[] {
+  if (changes.length === 0) return [];
+  const rows = changes.map(({ area, behavior }) => [
+    inline(area),
+    inline(behavior),
+  ]);
+  return ["### 바뀐 것", table(["영역", "바뀐 동작"], rows)];
+}
+
+function findingsSection(findings: Finding[], input: Input): string[] {
+  if (findings.length === 0) return [];
+  const rows = findings.map((finding) => [
+    BADGES[finding.severity],
+    titleOf(finding),
+    locationLink(finding, input),
+  ]);
+  return ["### 지적", table(["등급", "제목", "위치"], rows)];
+}
+
+/** 많으면 확인이 끝난 것만 접는다. 남아 있는 것은 할 일이라 늘 펼친다. */
+function previousSection(previous: Previous[]): string[] {
+  if (previous.length === 0) return [];
+  const draw = (entries: Previous[]) =>
+    table(
+      ["상태", "지적", "확인한 근거"],
+      entries.map(({ status, note, thread }) => [
+        STATUS[status],
+        `[${firstLine(thread).title || inline(thread.path)}](${thread.url})`,
+        inline(note),
+      ]),
+    );
+  const open = previous.filter(({ status }) => status === "open");
+  const done = previous.filter(({ status }) => status !== "open");
+  if (previous.length <= PREVIOUS_SHOWN)
+    return ["### 앞 지적", draw([...open, ...done])];
+  return [
+    "### 앞 지적",
+    ...(open.length > 0 ? [draw(open)] : []),
+    ...(done.length > 0
+      ? [folded(`확인이 끝난 앞 지적 ${done.length}건`, draw(done))]
+      : []),
+  ];
+}
+
+function adviceNote(finding: Finding, input: Input): string {
+  return folded(
+    `🟡 <b>P3</b> ${titleOf(finding)}`,
+    [
+      locationLink(finding, input),
+      described(finding),
+      labeled("**수정**:", plain(finding.fix)),
+    ].join("\n\n"),
+  );
+}
+
+/** 단계가 하나면 순서가 아니므로 그리지 않는다. */
+function broken(finding: Finding): string[] {
+  if (finding.steps.length < 2) return [];
+  return [
+    `**깨지는 순서**:\n\n${steps(finding.steps)}`,
+    ...(finding.crosses ? [flowchart(finding.steps)] : []),
+  ];
+}
+
+/** 제목이 빠진 지적은 문제의 앞부분으로 대신한다. */
+function titleOf({ title, problem }: Finding): string {
+  if (title) return inline(title);
+  const letters = Array.from(problem.trim());
+  return inline(
+    letters.length > 60 ? `${letters.slice(0, 60).join("")}…` : problem,
+  );
 }
 
 function location({ path, line }: Finding): string {
   return (line === null ? path : `${path}:${line}`).replaceAll("`", "");
 }
 
-function described({ rules, problem }: Finding): string {
-  const tags = rules.map((rule) => `[${rule}]`).join("");
-  return tags ? `${tags} ${plain(problem)}` : plain(problem);
+/** 지운 파일은 그 커밋에 없어 링크하지 않는다. */
+function locationLink(finding: Finding, { files, repo, head }: Input): string {
+  const { path, line } = finding;
+  const text = inline(`\`${location(finding)}\``);
+  const spot = nearestSpot(files, path, line);
+  if (spot?.path === path && spot.side === "LEFT") return text;
+  const target = path
+    .split("/")
+    .map((part) => encodeURIComponent(part))
+    .join("/")
+    // Next.js 의 (그룹) 폴더가 Markdown 링크를 일찍 닫지 않게 한다.
+    .replaceAll("(", "%28")
+    .replaceAll(")", "%29");
+  const anchor = line === null ? "" : `#L${line}`;
+  return `[${text}](https://github.com/${repo}/blob/${head}/${target}${anchor})`;
 }
 
-/** 모델이 쓴 글이 사람을 부르거나 숨은 기록을 흉내 내지 못하게 한다. 백틱 안은 GitHub 가 부르지 않아 그대로 둔다. */
-export function plain(text: string): string {
-  return text
-    .trim()
-    .split(/(```[\s\S]*?```|`[^`\n]*`)/)
-    .map((part, index) =>
-      index % 2 === 1 ? part : part.replace(/@(?=[A-Za-z0-9])/g, "@\u200b"),
-    )
-    .join("")
-    .replaceAll("<!--", "&lt;!--");
+function described({ rules, problem }: Finding): string {
+  const tags = rules.map((rule) => `[${rule}]`).join("");
+  return tags ? labeled(tags, plain(problem)) : plain(problem);
 }
 
 function mark(value: Mark): string {

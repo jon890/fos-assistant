@@ -6,6 +6,7 @@ import com.bifos.assistant.feedback.domain.type.FeedbackSubjectType;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
 
 /**
  * 기록할 사건 하나다. 부르는 쪽이 아는 연결만 채운다. 실행 번호를 주면 기록기가 그 실행의 대화와 트리 루트를 채운다.
@@ -42,24 +43,14 @@ public record FeedbackEntry(
 
 
     public static FeedbackEntry of(
-        Long userId,
-        FeedbackSubjectType subjectType,
-        Object subjectId,
-        FeedbackEventType eventType,
-        FeedbackActor actor,
-        Instant occurredAt) {
-        return new FeedbackEntry(
-            userId,
-            subjectType,
-            subjectType.key(subjectId),
-            eventType,
-            actor,
-            null,
-            null,
-            null,
-            null,
-            List.of(),
-            occurredAt);
+        Long userId, FeedbackSubjectType subjectType, Long subjectId, FeedbackEventType eventType, FeedbackActor actor, Instant occurredAt) {
+        return ofKey(userId, subjectType, subjectType.key(subjectId), eventType, actor, occurredAt);
+    }
+
+
+    public static FeedbackEntry of(
+        Long userId, FeedbackSubjectType subjectType, UUID subjectId, FeedbackEventType eventType, FeedbackActor actor, Instant occurredAt) {
+        return ofKey(userId, subjectType, subjectType.key(subjectId), eventType, actor, occurredAt);
     }
 
 

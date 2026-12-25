@@ -1,11 +1,19 @@
 // 로컬 실제 검증 스택의 브라우저 전용 Docker 중계다. Control Plane 이 사용자 브라우저 컨테이너를 만들고 끄는 데만 쓴다.
-// `infra/local/local-stack.ts` 가 node 컨테이너 안에서 이 파일 하나로 띄운다. 의존성은 없다.
+// compose.yml 이 이 폴더의 파일을 node 컨테이너에 붙여 띄운다. 패키지 의존성은 없다.
 // 컨테이너 경로만 넘기고, 만들기는 로컬 브라우저 이미지와 스택의 망, 프로필 루트 아래 붙이기만 받는다.
 // 슬롯 여럿이 Docker socket 하나를 함께 쓰므로, 목록과 개별 조작은 이 스택의 망에 붙은 컨테이너로 좁힌다.
-import { createServer, request, type ServerResponse } from "node:http";
+import {
+  createServer,
+  request,
+  type Server,
+  type ServerResponse,
+} from "node:http";
+import { RequestBlock, type BlockRequest } from "./request-block.ts";
 import { startSandboxProxy } from "./sandbox-proxy.ts";
 
 const SOCKET = "/var/run/docker.sock";
+/** 시나리오가 정한 요청 막기를 켜고 끄는 경로다. 회귀 실행기가 이 컨테이너 안에서 부른다. */
+const BLOCK_ROUTE = "/request-block";
 const PORT = Number(process.env.PROXY_PORT ?? "2375");
 const POLICY = {
   imagePrefix: process.env.PROXY_IMAGE_PREFIX ?? "",
@@ -107,23 +115,34 @@ export function containerId(url: string): string | null {
     : null;
 }
 
-/** Docker socket 에 요청을 그대로 보낸다. */
+/** Docker socket 에 요청을 그대로 보낸다. `accepted` 는 Docker 가 받아들인 요청의 답을 돌려주기 전에 기다릴 일이다. */
 function forward(
+  socketPath: string,
   method: string,
   url: string,
   body: Buffer,
   contentType: string,
   outgoing: ServerResponse,
+  accepted: () => Promise<void> = async () => {},
 ): void {
   const sent = request(
     {
-      socketPath: SOCKET,
+      socketPath,
       method,
       path: url,
       headers: { "content-type": contentType, "content-length": body.length },
     },
-    (answer) => {
-      outgoing.writeHead(answer.statusCode ?? 502, answer.headers);
+    async (answer) => {
+      const status = answer.statusCode ?? 502;
+      try {
+        if (status < 400) await accepted();
+      } catch (error) {
+        console.error((error as Error).message);
+        answer.resume();
+        outgoing.writeHead(500).end();
+        return;
+      }
+      outgoing.writeHead(status, answer.headers);
       answer.pipe(outgoing);
     },
   );
@@ -132,10 +151,14 @@ function forward(
 }
 
 /** 그 컨테이너가 이 스택의 망에 붙어 있으면 참이다. 없는 컨테이너는 Docker 가 404 로 답하게 참으로 둔다. */
-function onNetwork(id: string, network: string): Promise<boolean> {
+function onNetwork(
+  socketPath: string,
+  id: string,
+  network: string,
+): Promise<boolean> {
   return new Promise((done) => {
     const asked = request(
-      { socketPath: SOCKET, method: "GET", path: `/containers/${id}/json` },
+      { socketPath, method: "GET", path: `/containers/${id}/json` },
       (answer) => {
         const chunks: Buffer[] = [];
         answer.on("data", (chunk: Buffer) => chunks.push(chunk));
@@ -155,6 +178,97 @@ function onNetwork(id: string, network: string): Promise<boolean> {
   });
 }
 
+/**
+ * 요청 막기를 켜고(PUT) 읽고(GET) 끈다(DELETE). 이 컨테이너 안에서 온 요청만 받는다.
+ * 같은 망의 브라우저가 연 화면이 막기를 끄지 못하게 한다.
+ */
+async function answerBlock(
+  block: RequestBlock,
+  method: string,
+  body: Buffer,
+  outgoing: ServerResponse,
+): Promise<void> {
+  const reply = (status: number, value: unknown) =>
+    outgoing
+      .writeHead(status, { "content-type": "application/json" })
+      .end(JSON.stringify(value));
+  try {
+    if (method === "PUT")
+      await block.on(JSON.parse(body.toString("utf-8")) as BlockRequest);
+    if (method === "DELETE") return void reply(200, await block.off());
+    reply(200, block.report());
+  } catch (error) {
+    reply(500, { message: (error as Error).message });
+  }
+}
+
+export function createProxy(
+  socketPath: string,
+  policy: CreatePolicy,
+  backendAddress: string,
+  block: RequestBlock,
+): Server {
+  return createServer((incoming, outgoing) => {
+    const method = incoming.method ?? "GET";
+    const url = incoming.url ?? "/";
+    const blocking =
+      url === BLOCK_ROUTE &&
+      incoming.socket.remoteAddress === "127.0.0.1" &&
+      ["PUT", "GET", "DELETE"].includes(method);
+    if (!blocking && !allowed(method, url)) {
+      outgoing.writeHead(403).end();
+      return;
+    }
+    const chunks: Buffer[] = [];
+    incoming.on("data", (chunk: Buffer) => chunks.push(chunk));
+    incoming.on("end", async () => {
+      let body = Buffer.concat(chunks);
+      if (blocking) return void answerBlock(block, method, body, outgoing);
+      const contentType =
+        incoming.headers["content-type"] ?? "application/json";
+      if (url.startsWith("/containers/create")) {
+        if (!allowedCreate(body.toString("utf-8"), policy)) {
+          outgoing.writeHead(403).end();
+          return;
+        }
+        body = Buffer.from(
+          withBackendAddress(body.toString("utf-8"), backendAddress),
+        );
+        forward(socketPath, method, url, body, contentType, outgoing);
+        return;
+      }
+      if (url.startsWith("/containers/json")) {
+        forward(
+          socketPath,
+          method,
+          scopedListUrl(url, policy.network),
+          body,
+          contentType,
+          outgoing,
+        );
+        return;
+      }
+      const id = containerId(url);
+      if (id !== null && !(await onNetwork(socketPath, id, policy.network))) {
+        outgoing.writeHead(403).end();
+        return;
+      }
+      const starting = id !== null && /\/start(\?|$)/.test(url);
+      // 받는 경로 가운데 읽기와 켜기를 뺀 나머지는 멈추기와 지우기다
+      if (id !== null && method !== "GET" && !starting) block.stopping(id);
+      forward(
+        socketPath,
+        method,
+        url,
+        body,
+        contentType,
+        outgoing,
+        starting ? () => block.started(id) : undefined,
+      );
+    });
+  });
+}
+
 if (import.meta.main) {
   const { SANDBOX_IMAGE, SANDBOX_NETWORK, SANDBOX_ROOT } = process.env;
   if (SANDBOX_IMAGE && SANDBOX_NETWORK && SANDBOX_ROOT)
@@ -163,46 +277,10 @@ if (import.meta.main) {
       network: SANDBOX_NETWORK,
       root: SANDBOX_ROOT,
     });
-  createServer((incoming, outgoing) => {
-    const method = incoming.method ?? "GET";
-    const url = incoming.url ?? "/";
-    if (!allowed(method, url)) {
-      outgoing.writeHead(403).end();
-      return;
-    }
-    const chunks: Buffer[] = [];
-    incoming.on("data", (chunk: Buffer) => chunks.push(chunk));
-    incoming.on("end", async () => {
-      let body = Buffer.concat(chunks);
-      const contentType =
-        incoming.headers["content-type"] ?? "application/json";
-      if (url.startsWith("/containers/create")) {
-        if (!allowedCreate(body.toString("utf-8"), POLICY)) {
-          outgoing.writeHead(403).end();
-          return;
-        }
-        body = Buffer.from(
-          withBackendAddress(body.toString("utf-8"), BACKEND_ADDRESS),
-        );
-        forward(method, url, body, contentType, outgoing);
-        return;
-      }
-      if (url.startsWith("/containers/json")) {
-        forward(
-          method,
-          scopedListUrl(url, POLICY.network),
-          body,
-          contentType,
-          outgoing,
-        );
-        return;
-      }
-      const id = containerId(url);
-      if (id !== null && !(await onNetwork(id, POLICY.network))) {
-        outgoing.writeHead(403).end();
-        return;
-      }
-      forward(method, url, body, contentType, outgoing);
-    });
-  }).listen(PORT, "0.0.0.0");
+  createProxy(
+    SOCKET,
+    POLICY,
+    BACKEND_ADDRESS,
+    new RequestBlock(SOCKET, POLICY.network, "/tmp/request-block.json"),
+  ).listen(PORT, "0.0.0.0");
 }
