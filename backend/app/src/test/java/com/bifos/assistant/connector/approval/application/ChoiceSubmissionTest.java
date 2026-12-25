@@ -40,6 +40,7 @@ import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.followup.application.FollowUpService;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.connector.offer.application.LastChoiceOffers;
 import com.bifos.assistant.connector.offer.application.ProductOffers;
 import com.bifos.assistant.connector.offer.domain.LastChoice;
@@ -159,6 +160,8 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     PaymentHandoffGuard heldPayments;
     @Autowired
     ControlPlaneApprovals screenApprovals;
+    @Autowired
+    ConnectorHandoffRepository handoffRows;
     @Autowired
     PlatformTransactionManager transactionManager;
     @Autowired
@@ -726,6 +729,18 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
     private boolean pay() {
         return click(order("컵", 0, 18900, false), false);
+    }
+
+
+    @Test
+    @DisplayName("서버가 다시 뜬 뒤의 점검이 지킬 탭에 사람에게 넘긴 주문서가 들고, 결제가 아닌 단추 앞에서 넘긴 탭과 닫힌 주문서는 들지 않는다")
+    void keepsHandedSheetTab() {
+        assertThat(screenApprovals.handOffBrowser(user, caller.id(), "post-tab")).isTrue();
+        handStep("sheet-tab");
+        assertThat(handoffRows.findOpenPaymentTabs(user.id())).containsExactly("sheet-tab");
+
+        jdbc.update("update connector_action set handoff_closed_at = CURRENT_TIMESTAMP where handoff_tab = 'sheet-tab' and user_id = ?", user.id());
+        assertThat(handoffRows.findOpenPaymentTabs(user.id())).isEmpty();
     }
 
 
