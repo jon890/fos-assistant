@@ -2,12 +2,14 @@ package com.bifos.assistant.proactive.check.application;
 
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.turn.application.port.CheckReportErasure;
+import com.bifos.assistant.chat.turn.application.port.CheckReportReads;
 import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.crypto.domain.TextCipher;
 import com.bifos.assistant.proactive.check.domain.CheckReport;
 import com.bifos.assistant.proactive.check.domain.CheckReportJsonConverter;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
+import java.time.Instant;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -18,7 +20,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.core.JacksonException;
 
 /**
- * 살펴보기 보고를 봉인해 적고, 풀어 읽고, 사용자가 대화를 지울 때 지운다.
+ * 살펴보기 보고를 봉인해 적고, 풀어 읽고, 사용자가 대화를 읽으면 연 것으로 적고, 대화를 지울 때 지운다.
  *
  * <p>보고의 알린 사실에는 메일에서 읽은 글이 들 수 있어 사용자 데이터 key 로 봉인한다(ADR-20261008 / data-encryption). KEK 가 없는 설치는
  * 평문이다. 보고 본문은 로그에 남기지 않는다.
@@ -26,7 +28,7 @@ import tools.jackson.core.JacksonException;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class CheckReports implements CheckReportErasure {
+public class CheckReports implements CheckReportErasure, CheckReportReads {
 
     private final ProactiveCheckRepository checks;
     private final ConversationRepository conversations;
@@ -79,6 +81,24 @@ public class CheckReports implements CheckReportErasure {
             log.warn("살펴보기 보고를 읽지 못했다 checkId={} error={}", check.id(), ex.getClass().getSimpleName());
             return Optional.empty();
         }
+    }
+
+
+    /** 점검 대화를 읽은 사용자의 그 대화 보고를 연 것으로 적는다. 다른 사용자와 다른 대화의 보고는 건드리지 않는다. */
+    @Override
+    @Transactional
+    public void markRead(Long userId, Long conversationId, Instant now) {
+        checks.findByUserIdAndConversationIdAndReportTextIsNotNullAndReportOpenedAtIsNull(userId, conversationId)
+            .forEach(check -> check.openReport(now));
+    }
+
+
+    @Override
+    @Transactional
+    public void markAllRead(Long userId, Instant now) {
+        checks.findByUserIdAndReportTextIsNotNullAndReportOpenedAtIsNullOrderByStartedAtDesc(userId).stream()
+            .filter(check -> check.finishedAt() != null && check.finishedAt().isBefore(now))
+            .forEach(check -> check.openReport(now));
     }
 
 
