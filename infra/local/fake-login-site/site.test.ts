@@ -1,0 +1,59 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { ACCOUNT, RECEIPT, codeOf, control, fresh, respond } from "./site.ts";
+
+const START = 1_000_000;
+const get = (path: string, session?: string) => ({ method: "GET", path, body: "", session });
+const post = (path: string, body = "") => ({ method: "POST", path, body });
+const set = (state: ReturnType<typeof fresh>, query: string) =>
+  control(state, new URLSearchParams(query), START);
+
+test("방법이 셋인 화면은 아이디 칸과 코드, QR 을 한 번에 보인다", () => {
+  const html = respond(fresh(START), get("/login"), START).body ?? "";
+  assert.match(html, /name="pw"/);
+  assert.ok(html.includes(codeOf(1)));
+  assert.match(html, /로그인 QR 코드/);
+});
+
+test("탭 화면은 일회용 번호 탭을 눌러야 코드가 나온다", () => {
+  const state = fresh(START);
+  set(state, "kind=tabs");
+  assert.ok(!respond(state, get("/login"), START).body?.includes(codeOf(1)));
+  assert.ok(respond(state, get("/login?tab=code"), START).body?.includes(codeOf(1)));
+});
+
+test("하나뿐인 화면과 간편 로그인 화면에는 코드와 QR 이 없다", () => {
+  for (const kind of ["single", "providers"]) {
+    const state = fresh(START);
+    set(state, `kind=${kind}`);
+    const html = respond(state, get("/login"), START).body ?? "";
+    assert.ok(!html.includes(codeOf(1)) && !html.includes("QR"), kind);
+  }
+});
+
+test("시간이 지나면 코드를 감추고, 새 번호를 받으면 다른 코드를 보인다", () => {
+  const state = fresh(START);
+  set(state, "life=20");
+  const late = START + 21_000;
+  assert.match(respond(state, get("/login"), late).body ?? "", /유효 시간이 지났습니다/);
+  respond(state, post("/renew"), late);
+  const html = respond(state, get("/login"), late).body ?? "";
+  assert.ok(html.includes(codeOf(2)) && codeOf(2) !== codeOf(1));
+});
+
+test("앱에서 승인하기 전에는 들어갈 수 없고, 승인하면 누르지 않아도 내역 화면으로 넘어간다", () => {
+  const state = fresh(START);
+  assert.equal(respond(state, get("/enter"), START).location, "/login");
+  set(state, "approve=1");
+  assert.equal(respond(state, get("/approved"), START).body, "yes");
+  const entered = respond(state, get("/enter"), START);
+  assert.ok(respond(state, get("/my", entered.session), START).body?.includes(RECEIPT));
+});
+
+test("틀린 비밀번호는 까닭을 보이고, 맞는 값은 내역 화면으로 간다", () => {
+  const state = fresh(START);
+  assert.match(respond(state, post("/login", "id=a&pw=b"), START).body ?? "", /올바르지 않습니다/);
+  const right = `id=${ACCOUNT.id}&pw=${ACCOUNT.password}`;
+  assert.equal(respond(state, post("/login", right), START).location, "/my");
+});
