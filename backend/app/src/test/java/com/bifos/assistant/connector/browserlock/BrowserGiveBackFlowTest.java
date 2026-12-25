@@ -804,7 +804,8 @@ class BrowserGiveBackFlowTest {
     @AfterEach
     void cleanup() {
         jdbc.update("DELETE FROM notification WHERE user_id IN (SELECT id FROM app_user WHERE email = 'give-back@example.com')");
-        jdbc.update("DELETE FROM connector_action WHERE tool_name = 'browser_taken'");
+        // 결제와 로그인 카드도 지운다. 남기면 같은 탭 이름으로 카드를 찾는 다른 테스트가 집어 간다
+        jdbc.update("DELETE FROM connector_action WHERE user_id IN (SELECT id FROM app_user WHERE email = 'give-back@example.com')");
         jdbc.update("DELETE FROM user_browser WHERE user_id IN (SELECT id FROM app_user WHERE email = 'give-back@example.com')");
         McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
         jdbc.update("DELETE FROM chat_message WHERE conversation_id IN (SELECT id FROM conversation WHERE title = ?)", TITLE);
