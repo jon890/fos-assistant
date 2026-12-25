@@ -169,7 +169,7 @@ REQ3, REQ4 의 책임이다. 테이블은 늘리지 않고 `result_delivery` 에
 ### 지금 구조
 
 - 위임 자식은 실행 줄만 남기고 대화 이력에는 아무것도 남기지 않는다([에이전트와 스킬](../agent-skill/flow.md) 의 "다른 에이전트에게 맡기기"). 이력 API 는 답 줄마다 작업 과정 요약(`activity`)의 자식 수만 센다.
-- 대화 스트림의 `subagent` 사건은 Hermes 안의 하위 에이전트 사건이다. FOS 위임 자식의 시작과 끝은 화면에 사건으로 가지 않는다. 위임은 turn 의 SSE 와 다른 스레드(`DelegationRuns`)에서 돌고, 끝나면 Spring 사건 `DelegationFinished` 만 낸다.
+- 대화 스트림의 `subagent` 사건은 Hermes 안의 하위 에이전트 사건이다. FOS 위임 자식의 시작과 끝은 화면에 사건으로 가지 않는다. 위임은 turn 의 SSE 와 다른 스레드(`DelegationRunner`)에서 돌고, 끝나면 Spring 사건 `DelegationFinished` 만 낸다.
 - 결과 알림 줄은 「쇼핑 담당 에이전트의 결과가 도착했어요」 글만 가진 `SYSTEM` 줄이다(`ChatDeliveryInput.delegationNotice`). 위임 결과가 여럿이면 「○○ 외 N개」 한 줄이다. 전달 묶음은 마지막 시도의 마지막 알림 줄(`last_attempt_notice_message_id`)만 기억한다. 첫 시도는 위임 알림 줄 다음에 승인 결과마다 알림 줄을 더 남기므로, 위임 알림 줄을 묶음에서 찾을 칸이 없다.
 - 승인 카드는 `GET /api/v1/chat/conversations/{id}/connector-actions` 로 그린다. 승인 줄에 요청한 실행의 에이전트(`agent_id`)가 있다. 대화 허락 목록은 이미 대화의 에이전트와 다른 에이전트의 이름을 싣는다(`ConnectorConversationGrantView.agentName`).
 
@@ -180,7 +180,7 @@ REQ3, REQ4 의 책임이다. 테이블은 늘리지 않고 `result_delivery` 에
 | `agent.application.dto.AgentLabel` | 이름표 한 벌(`code`, `name`, `icon`, `color`). 지운 에이전트와 없는 에이전트는 네 칸이 모두 null 이다. 대화 줄(`ConversationView`)과 같은 규칙이다 |
 | `chat.turn.application.DelegationLines` | 맡긴 줄과 결과 도착 줄의 읽기. 답 줄의 실행 번호로 직접 위임 자식을 한 번에, 대화의 묶음으로 결과 알림 줄의 자식을 한 번에, 실행 번호 하나로 사건용 줄 하나를 읽는다 |
 | `chat.nextturn.application.dto.DelegationStarted` (새 사건) | 위임 실행 줄이 생겼다. `DelegationFinished` 와 짝이다. 내는 쪽은 받는 쪽을 모른다 |
-| `orchestration.delegation.application.DelegationRuns` | 실행 줄이 생긴 직후 `DelegationStarted` 를 낸다. 알리다 난 예외는 경고 로그만 남긴다 |
+| `orchestration.delegation.application.DelegationRunner` | 실행 줄이 생긴 직후 `DelegationStarted` 를 낸다. 알리다 난 예외는 경고 로그만 남긴다 |
 | `chat.nextturn.application.DelegationLineNotifier` (새 빈) | `DelegationStarted` 와 `DelegationFinished` 를 받아 그 위임이 turn 의 직접 위임이면 `ChatEvent.delegation` 을 `ConversationEventHub` 로 낸다 |
 | `chat.turn.application.dto.ChatEvent` | `delegation` 칸과 생성 함수 `delegation(conversationId, line)` |
 | `chat.delivery` 의 `ResultDelivery`, `ResultDeliveryRecorder` | 새 칸 `delegation_notice_message_id`. 첫 시도가 위임 알림 줄을 저장하면 그 번호를 함께 적고, 다시 전달은 바꾸지 않는다. 알림 줄 번호마다 그 줄이 전한 위임 실행 번호를 돌려준다 |

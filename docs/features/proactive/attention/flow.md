@@ -146,7 +146,7 @@ Control Plane MCP 서버가 `follow_up_propose` 를 둔다. 먼저 살펴보기 
 - 사람이 시작한 일의 결과와 예약 작업의 결과는 한 묶음으로 전하지 않는다. 섞이면 그 실행이 예약 작업의 실행으로 적혀 위의 제한이 모두 빠진다. 사람이 시작한 일의 결과를 먼저 전하고 나머지는 다음 자동 turn 이 전한다
 - 끝낼 수 있는 할 일이 있을 때만 결과 입력 끝에 `[결과가 온 할 일]` 구역으로 key 와 보낸 글을 준다. 합친 글의 경계가 본문과 맞지 않으면 key 만 준다. 다시 전달에도 같다
 
-판정 자리는 [`docs/features/platform/mcp/flow.md`](../../platform/mcp/flow.md) 의 "Control Plane MCP" 가, 실행 출처의 판정과 대상 찾기는 [서비스 개념 설계](../../agent/service-concepts/design.md) 의 "PR3 할 일과 기억 도구" 가, 도구 정의와 결과 글은 `McpToolCatalog`, `McpFollowUpTools`, `McpToolService.proposeFollowUp` 이, `due_at` 형식은 `FollowUpDueAt` 이 갖는다.
+판정 자리는 [`docs/features/platform/mcp/flow.md`](../../platform/mcp/flow.md) 의 "Control Plane MCP" 가, 실행 출처의 판정과 대상 찾기는 [서비스 개념 설계](../../agent/service-concepts/design.md) 의 "PR3 할 일과 기억 도구" 가, 도구 정의와 결과 글은 `McpToolCatalog`, `McpFollowUpTools`, `McpFollowUpTools.propose` 이, `due_at` 형식은 `FollowUpDueAt` 이 갖는다.
 
 - **주인과 대화는 호출의 origin 실행에서 정한다.** `McpCallerResolver` 가 찾은 origin 실행의 `user_id` 가 주인이고 `conversation_id` 가 대화다. 인자로 받지 않는다. 대화가 없는 실행에서 부르면 거절한다
 - **스스로 낸 제안에는 `reason`, `source`, `offer`, `start_text` 가 모두 있어야 한다.** 서버는 있고 없음과 길이, 보이지 않는 문자만 보고 낱말로 분류하지 않는다(`ProposalText`). 빠지면 어느 칸인지 알려 모델이 고쳐 다시 부르게 한다. 살펴보기의 결과 블록도 같은 칸을 쓴다

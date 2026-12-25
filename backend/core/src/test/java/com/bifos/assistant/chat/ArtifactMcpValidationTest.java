@@ -1,6 +1,5 @@
 package com.bifos.assistant.chat;
 
-import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
@@ -40,7 +39,7 @@ class ArtifactMcpValidationTest {
         ArtifactWriteRequest request = new ArtifactWriteRequest(
             UUID.randomUUID(), "a.png", null, "https://private.example/secret.png?token=secret", null, null);
         McpToolService service = new McpToolService(
-            artifacts, null, null, null, null, null, null, null, null, null, null, null, new ServiceTimeProperties("Asia/Seoul"), null);
+            artifacts, null, null, null, null, null, null, null, null, null, null, null);
         Logger logger = (Logger)LoggerFactory.getLogger(McpToolService.class);
         ListAppender<ILoggingEvent> appender = new ListAppender<>();
         appender.start();
