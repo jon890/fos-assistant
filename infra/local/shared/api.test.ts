@@ -5,7 +5,7 @@ import test, { type TestContext } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import "./test-slot.ts";
-import { LocalApiError, call } from "./api.ts";
+import { LocalApiError, call, requestEvaluationUser } from "./api.ts";
 
 /** `delayMs` 뒤에 200 으로 답하는 임시 서버를 띄우고 주소를 돌려준다. */
 async function slowServer(t: TestContext, delayMs: number): Promise<string> {
@@ -68,4 +68,17 @@ test("시간 초과가 아닌 연결 오류는 바꾸지 않고 그대로 낸다
     assert.equal(error, failure);
     return true;
   });
+});
+
+test("평가 사용자 준비 요청은 응답을 180초까지 기다린다", async () => {
+  const seen: unknown[] = [];
+  await requestEvaluationUser("token", async (...args) => {
+    seen.push(args[1], args[2], args[4]);
+    return new Response(null, { status: 200 });
+  });
+  assert.deepEqual(seen, [
+    "POST",
+    "/admin/quality/evaluation-user",
+    { timeoutMs: 180_000 },
+  ]);
 });

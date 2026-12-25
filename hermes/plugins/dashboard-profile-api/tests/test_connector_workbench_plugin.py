@@ -2,8 +2,7 @@
 
 `fixtures/valuation-ontology/` 는 그 저장소 `plugin/` 의 모양을 옮긴 사본이다. 근거는 ADR-20261026 remote-mcp-plugin 이다.
 Claude Code manifest 에는 `skills` 칸이 없고, Codex manifest 는 스킬 경로를 늘어놓고, `.mcp.json` 에는 헤더가 없다.
-토큰을 보낼 헤더와 도구 정책은 `assistant.json` 만 선언한다. `assistant.json` 과 manifest 는 워크벤치 저장소 main `23cc57b` 의 파일 그대로다. 그쪽이 바뀌면 이 사본도 고친다.
-다만 `submit_proposals` 설명의 `UPDATE_NODE` 부분은 워크벤치에 부탁한 글을 먼저 넣은 것이고, 예시의 종목은 지어낸 것으로 바꿨다. 그쪽에 반영되면 파일을 다시 옮긴다.
+토큰을 보낼 헤더와 도구 정책은 `assistant.json` 만 선언한다. `assistant.json` 과 manifest 는 워크벤치 저장소 main `1b71bf0` 의 파일에서 서비스 주소만 예시 주소로 바꾼 것이다. 이 저장소는 공개라 운영 주소를 옮기지 않는다. 그쪽이 바뀌면 이 사본도 고친다.
 """
 
 import json

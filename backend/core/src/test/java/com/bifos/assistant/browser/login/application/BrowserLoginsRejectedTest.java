@@ -5,11 +5,13 @@ import com.bifos.assistant.browser.domain.BrowserLoginLink;
 import com.bifos.assistant.browser.login.application.port.LoginKeepRecords;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -50,6 +52,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * 카드 값이 사이트 거부(REJECTED)를 만나거나 넣은 칸이 글 없이 다시 보일 때의 카드와 저장, 그 카드의 "다시 해 보기" 를 본다
@@ -82,6 +86,9 @@ class BrowserLoginsRejectedTest {
     private final List<String> filled = new ArrayList<>();
     /** 판단이 고른 칸으로 넣은 값이다(판단을 보인 화면에 넣을 때). 부를 때마다 "칸=값" 묶음 하나다. */
     private final List<Set<String>> judgedFills = new ArrayList<>();
+    /** 판단이 고른 칸에 넣을 때마다 부른다. 넣은 뒤의 화면을 바꿀 때 쓴다. */
+    private final Runnable filledAgain = mock(Runnable.class);
+    private Clock clock;
     private Instant now = Instant.parse("2026-12-12T00:00:00Z");
     private BrowserLogins logins;
     private LoginApprovals approvals;
@@ -132,7 +139,7 @@ class BrowserLoginsRejectedTest {
 
     @BeforeEach
     void setUp() {
-        Clock clock = mock(Clock.class);
+        clock = mock(Clock.class);
         when(clock.instant()).thenAnswer(call -> now);
         when(clock.getZone()).thenReturn(ZoneOffset.UTC);
         LoginCards cards = BrowserLoginsTest.cards(driver, saved, clock);
@@ -144,6 +151,7 @@ class BrowserLoginsRejectedTest {
                     return super.fill(entry, values);
                 }
                 judgedFills.add(kinds(values));
+                filledAgain.run();
                 return Optional.of(new Judged(LoginStep.CREDENTIALS, form(LOGIN, 20 + judgedFills.size(), "password"), submitted(), true));
             }
         };
@@ -160,6 +168,7 @@ class BrowserLoginsRejectedTest {
             .thenAnswer(call -> new Judged(LoginStep.CREDENTIALS, form(LOGIN, 9, "username", "password"), call.getArgument(2)));
         when(driver.judge(eq(browser(OWNER)), eq(tab), eq(LoginForm.Progress.FRESH)))
             .thenReturn(new Judged(LoginStep.CREDENTIALS, form(LOGIN, 9, "username", "password"), LoginForm.Progress.FRESH));
+        when(saved.savesFor(eq(OWNER), anyString())).thenReturn(true);
         when(saved.save(eq(OWNER), anyString(), anyString(), any(), any())).thenAnswer(call -> {
             ((LoginCredentials)call.getArgument(3)).wipe();
             savedStatuses.add(call.getArgument(4));
@@ -185,8 +194,8 @@ class BrowserLoginsRejectedTest {
 
 
     @Test
-    @DisplayName("카드 값을 넣고 제출한 뒤 사이트가 거부하면 REJECTED 와 사이트 문구, 큰 화면 단추이고 그 값을 확인 안 됨으로 한 번 저장해 saved 가 unverified 다")
-    void rejectedSavesCardValuesUnverified() {
+    @DisplayName("카드 값을 넣고 제출한 뒤 사이트가 거부하면 REJECTED 와 사이트 문구, 큰 화면 단추이고, 그 값은 카드가 닫힐 때 확인 안 됨으로 한 번만 저장한다")
+    void rejectedSavesCardValuesUnverifiedOnClose() {
         UUID key = UUID.randomUUID();
 
         LoginCardState card = submitted(key, screen(5, SITE_TEXT, false), REJECTED);
@@ -198,14 +207,17 @@ class BrowserLoginsRejectedTest {
         assertThat(card.screen()).isEqualTo(LoginCardState.PRIMARY);
         assertThat(card.toString()).doesNotContain(SECRET).doesNotContain(USER);
         assertThat(again.step()).isEqualTo(LoginStep.REJECTED);
-        assertThat(savedStatuses).as("같은 값은 카드를 다시 읽어도 한 번만 저장한다").containsExactly(SavedLoginStatus.UNVERIFIED);
+        assertThat(savedStatuses).as("로그인 도중에는 저장하지 않는다").isEmpty();
+        logins.end(key, false);
+        logins.end(key, false);
+        assertThat(savedStatuses).containsExactly(SavedLoginStatus.UNVERIFIED);
     }
 
 
     @Test
-    @DisplayName("거부를 만난 값을 저장하지 않으면(막는 사이트, 꺼진 스위치) saved 없이 REJECTED 이고 진행 기록이 든 아이디와 비밀번호를 지운다")
+    @DisplayName("거부를 만난 값을 저장하지 않을 사이트(꺼진 스위치)면 saved 없이 REJECTED 이고 진행 기록이 든 아이디와 비밀번호를 지운다")
     void rejectedWithoutSaveWipesValues() {
-        saveOutcome.set(SaveOutcome.BLOCKED);
+        when(saved.savesFor(eq(OWNER), anyString())).thenReturn(false);
         UUID key = UUID.randomUUID();
 
         LoginCardState card = submitted(key, screen(5, SITE_TEXT, false), REJECTED);
@@ -213,8 +225,7 @@ class BrowserLoginsRejectedTest {
         LoginEntry entry = logins.entry(browser(OWNER), key).orElseThrow();
         assertThat(card.step()).isEqualTo(LoginStep.REJECTED);
         assertThat(card.saved()).isNull();
-        assertThat(entry.username).isNull();
-        assertThat(entry.password).isNull();
+        assertThat(entry.current).isNull();
     }
 
 
@@ -247,7 +258,7 @@ class BrowserLoginsRejectedTest {
         entry.lock.lock();
         LoginCardState card;
         try {
-            card = logins.fillAndApply(entry, browser(OWNER), values("captcha", "AB12"));
+            card = logins.fillAndApply(entry, browser(OWNER), values("captcha", "AB12"), now);
         } finally {
             entry.lock.unlock();
         }
@@ -263,8 +274,7 @@ class BrowserLoginsRejectedTest {
     @DisplayName("저장한 값으로 넣은 진행은 쥔 값이 없어 그림 답과 함께 넣을 비밀번호를 저장소에서 꺼내 시도로 세며, 꺼낸 값을 저장 후보로 쥐지 않는다")
     void savedProgressRefillsFromStoreAndCountsAttempt() {
         LoginEntry entry = passwordOnlyAfterSubmit(UUID.randomUUID());
-        entry.username = null;
-        entry.password = null;
+        entry.dropCurrent();
         entry.savedFilled = true;
         when(saved.available()).thenReturn(true);
         when(saved.target(eq(OWNER), anyString())).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com", 0, null)));
@@ -273,7 +283,7 @@ class BrowserLoginsRejectedTest {
 
         entry.lock.lock();
         try {
-            logins.fillAndApply(entry, browser(OWNER), values("captcha", "AB12"));
+            logins.fillAndApply(entry, browser(OWNER), values("captcha", "AB12"), now);
         } finally {
             entry.lock.unlock();
         }
@@ -281,8 +291,7 @@ class BrowserLoginsRejectedTest {
         assertThat(judgedFills).containsExactly(Set.of("password=" + SECRET));
         verify(saved, times(1)).open(OWNER, entry.site, Set.of("password"));
         verify(saved, times(1)).markAttempt(eq(OWNER), anyString());
-        assertThat(entry.username).as("저장소에서 꺼낸 값은 끝날 때 다시 저장할 후보가 아니다").isNull();
-        assertThat(entry.password).isNull();
+        assertThat(entry.current).as("저장소에서 꺼낸 값은 끝날 때 다시 저장할 후보가 아니다").isNull();
     }
 
 
@@ -290,8 +299,7 @@ class BrowserLoginsRejectedTest {
     @DisplayName("저장한 값으로 넣은 진행이라도 그 줄의 최근 1시간 시도가 상한(3번)이면 다시 꺼내지 않고, 답을 낸 진행이라 판단이 고른 칸을 사람에게 묻는다")
     void savedRefillStopsAtAttemptLimit() {
         LoginEntry entry = passwordOnlyAfterSubmit(UUID.randomUUID());
-        entry.username = null;
-        entry.password = null;
+        entry.dropCurrent();
         entry.savedFilled = true;
         when(saved.available()).thenReturn(true);
         when(saved.target(eq(OWNER), anyString())).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com", BrowserRelogin.MAX_ATTEMPTS, null)));
@@ -299,7 +307,7 @@ class BrowserLoginsRejectedTest {
         entry.lock.lock();
         LoginCardState card;
         try {
-            card = logins.fillAndApply(entry, browser(OWNER), values("captcha", "AB12"));
+            card = logins.fillAndApply(entry, browser(OWNER), values("captcha", "AB12"), now);
         } finally {
             entry.lock.unlock();
         }
@@ -323,7 +331,7 @@ class BrowserLoginsRejectedTest {
     private LoginCardState answer(LoginEntry entry, String captcha) {
         entry.lock.lock();
         try {
-            return logins.fillAndApply(entry, browser(OWNER), values("captcha", captcha));
+            return logins.fillAndApply(entry, browser(OWNER), values("captcha", captcha), now);
         } finally {
             entry.lock.unlock();
         }
@@ -362,8 +370,7 @@ class BrowserLoginsRejectedTest {
         UUID key = UUID.randomUUID();
         submitted(key, captchaScreen(5), "{\"login\": true, \"stage\": \"captcha\", \"captcha\": {\"image\": 3, \"field\": 4}}");
         LoginEntry entry = logins.entry(browser(OWNER), key).orElseThrow();
-        entry.username = null;
-        entry.password = null;
+        entry.dropCurrent();
         judge.answer.set("{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"passwordField\": 2, \"captcha\": {\"image\": 3, \"field\": 4}}");
 
         LoginCardState again = answer(entry, "AB12");
@@ -380,8 +387,7 @@ class BrowserLoginsRejectedTest {
         UUID key = UUID.randomUUID();
         submitted(key, captchaScreen(5), "{\"login\": true, \"stage\": \"captcha\", \"captcha\": {\"image\": 3, \"field\": 4}}");
         LoginEntry entry = logins.entry(browser(OWNER), key).orElseThrow();
-        entry.username = null;
-        entry.password = null;
+        entry.dropCurrent();
         entry.savedFilled = true;
         when(saved.available()).thenReturn(true);
         when(saved.target(eq(OWNER), anyString())).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com", BrowserRelogin.MAX_ATTEMPTS, null)));
@@ -404,7 +410,7 @@ class BrowserLoginsRejectedTest {
 
         entry.lock.lock();
         try {
-            logins.fillAndApply(entry, browser(OWNER), values("captcha", "AB12"));
+            logins.fillAndApply(entry, browser(OWNER), values("captcha", "AB12"), now);
         } finally {
             entry.lock.unlock();
         }
@@ -432,10 +438,95 @@ class BrowserLoginsRejectedTest {
 
 
     @Test
-    @DisplayName("사이트 거부 카드의 다시 해 보기는 로그인 탭을 처음 주소로 다시 열고 그 사이트 줄의 저장값을 사람의 다시 시도로 넣으며 시도에 세지 않고 접힌다")
+    @DisplayName("사이트 거부 카드의 다시 해 보기는 로그인 탭을 처음 주소로 다시 열고 진행 기록이 쥔 값을 저장소를 거치지 않고 다시 넣으며, 카드가 닫힐 때 그 값을 한 번 저장한다")
+    void rejectedRetryFillsHeldValues() {
+        UUID key = UUID.randomUUID();
+        submitted(key, screen(5, SITE_TEXT, false), REJECTED);
+        when(elements.digest(browser(OWNER), "LOGIN1")).thenReturn(Optional.of(screen(9, null, false)), Optional.of(screen(21, SITE_TEXT, false)));
+        judge.answer.set(CREDENTIALS);
+        doAnswer(call -> {
+            judge.answer.set(REJECTED);
+            return null;
+        }).when(filledAgain).run();
+
+        LoginCardState card = CardFollows.unfold(logins, OWNER, key, approvals.retry(browser(OWNER), key, STUCK));
+
+        verify(driver).reopen(browser(OWNER), tab);
+        verify(fill, never()).card(any(), any(), any(), anyBoolean());
+        assertThat(judgedFills).containsExactly(Set.of("username=" + USER, "password=" + SECRET));
+        assertThat(card.step()).isEqualTo(LoginStep.REJECTED);
+        assertThat(savedStatuses).isEmpty();
+        logins.end(key, false);
+        assertThat(savedStatuses).containsExactly(SavedLoginStatus.UNVERIFIED);
+    }
+
+
+    /** 거부된 값을 다시 넣은 뒤 화면을 {@code answer} 로 판단해 펼친 카드다. */
+    private LoginCardState retried(UUID key, String answer) {
+        submitted(key, screen(5, SITE_TEXT, false), REJECTED);
+        when(elements.digest(browser(OWNER), "LOGIN1")).thenReturn(Optional.of(screen(9, null, false)), Optional.of(screen(21, null, false)));
+        judge.answer.set(CREDENTIALS);
+        doAnswer(call -> {
+            judge.answer.set(answer);
+            return null;
+        }).when(filledAgain).run();
+        return CardFollows.unfold(logins, OWNER, key, approvals.retry(browser(OWNER), key, STUCK));
+    }
+
+
+    @Test
+    @DisplayName("다시 해 보기로 같은 값을 다시 넣은 뒤 사이트의 답을 받기 전에 카드가 닫혀도 그 값을 확인 안 됨으로 저장한다")
+    void retriedValuesStayToBeSaved() {
+        UUID key = UUID.randomUUID();
+        LoginCardState card = retried(key, "{\"login\": true, \"stage\": \"code\", \"code\": 1}");
+
+        assertThat(judgedFills).containsExactly(Set.of("username=" + USER, "password=" + SECRET));
+        assertThat(card.step()).isEqualTo(LoginStep.CODE);
+        logins.end(key, false);
+
+        assertThat(savedStatuses).containsExactly(SavedLoginStatus.UNVERIFIED);
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{\"login\": true, \"stage\": \"wrong\", \"username\": 1, \"passwordField\": 2}", CREDENTIALS})
+    @DisplayName("다시 넣은 값이 틀렸다고 나오거나 글 없이 낸 칸으로 돌아오면 그 값을 저장하지 않는다")
+    void wrongRetryIsNotSaved(String answer) {
+        UUID key = UUID.randomUUID();
+        LoginCardState card = retried(key, answer);
+
+        assertThat(card.fields()).containsExactly("username", "password");
+        assertThat(card.saved()).isNull();
+        logins.end(key, false);
+
+        assertThat(savedStatuses).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("거부된 뒤 새로 낸 다른 값이 틀려도 앞서 거부된 값은 카드가 닫힐 때 저장한다")
+    void otherWrongValuesKeepRejectedOnes() {
+        UUID key = UUID.randomUUID();
+        submitted(key, screen(5, SITE_TEXT, false), REJECTED);
+        judge.answer.set("{\"login\": true, \"stage\": \"wrong\", \"username\": 1, \"passwordField\": 2}");
+        when(elements.digest(browser(OWNER), "LOGIN1")).thenReturn(Optional.of(screen(31, null, false)));
+        logins.entry(browser(OWNER), key).orElseThrow().shown = null;
+        LoginCardState card = CardFollows.unfold(logins, OWNER, key,
+            logins.submit(browser(OWNER), key, STUCK, values("username", USER, "password", "other-secret"), ORIGIN));
+
+        assertThat(card.step()).isEqualTo(LoginStep.WRONG);
+        logins.end(key, false);
+
+        assertThat(savedStatuses).containsExactly(SavedLoginStatus.UNVERIFIED);
+    }
+
+
+    @Test
+    @DisplayName("쥔 값을 시간이 지나 지운 사이트 거부 카드의 다시 해 보기는 그 사이트 줄의 저장값을 사람의 다시 시도로 넣으며 시도에 세지 않고 접힌다")
     void rejectedRetryFillsSavedValues() {
         UUID key = UUID.randomUUID();
         submitted(key, screen(5, SITE_TEXT, false), REJECTED);
+        logins.entry(browser(OWNER), key).orElseThrow().wipe();
         when(fill.card(any(), any(), eq(LoginStep.CREDENTIALS), eq(true)))
             .thenReturn(Optional.of(new Judged(LoginStep.CREDENTIALS, form(LOGIN, 10, "username", "password"), submitted(), true)));
 
@@ -446,8 +537,7 @@ class BrowserLoginsRejectedTest {
         verify(driver).reopen(browser(OWNER), tab);
         verify(fill).card(any(), any(), eq(LoginStep.CREDENTIALS), eq(true));
         LoginEntry entry = logins.entry(browser(OWNER), key).orElseThrow();
-        assertThat(entry.username).as("저장값으로 넣었으니 거부된 카드 값이 끝날 때 저장값을 덮지 않게 지운다").isNull();
-        assertThat(entry.password).isNull();
+        assertThat(entry.current).as("저장값으로 넣었으니 거부된 카드 값이 끝날 때 저장값을 덮지 않게 지운다").isNull();
     }
 
 
@@ -471,10 +561,11 @@ class BrowserLoginsRejectedTest {
 
 
     @Test
-    @DisplayName("사이트 거부 카드에서 넣을 저장값이 없으면 아이디와 비밀번호 칸을 보이고 거부 문구를 칸 위에 그대로 둔다")
+    @DisplayName("사이트 거부 카드에서 쥔 값도 저장값도 없으면 아이디와 비밀번호 칸을 보이고 거부 문구를 칸 위에 그대로 둔다")
     void rejectedRetryWithoutValuesKeepsMessage() {
         UUID key = UUID.randomUUID();
         submitted(key, screen(5, SITE_TEXT, false), REJECTED);
+        logins.entry(browser(OWNER), key).orElseThrow().wipe();
         when(fill.card(any(), any(), any(), eq(true))).thenReturn(Optional.empty());
         when(elements.digest(browser(OWNER), "LOGIN1")).thenReturn(Optional.of(screen(9, null, false)));
         judge.answer.set(CREDENTIALS);
@@ -530,6 +621,110 @@ class BrowserLoginsRejectedTest {
             assertThat(card.toString()).doesNotContain(SECRET);
             assertThat(String.join("\n", logs.messages(Level.DEBUG))).doesNotContain(SECRET).doesNotContain(USER);
         }
+    }
+
+
+    @Test
+    @DisplayName("승인 대기에서 다시 요청하면 저장값이나 앞서 거부된 값이 아니라 사람이 마지막에 낸 값을 다시 넣고, 받은 때는 바꾸지 않는다")
+    void approvalRetryRefillsLastSubmittedValues() {
+        UUID key = UUID.randomUUID();
+        submitted(key, screen(5, SITE_TEXT, false), REJECTED);
+        LoginEntry entry = logins.entry(browser(OWNER), key).orElseThrow();
+        Instant received = now.plusSeconds(5);
+        entry.submitted(JudgeDoubles.sent(entry.site, tab.loginHost(), USER, "last-secret", received));
+        entry.step = LoginStep.HUMAN;
+        entry.approvalSeen = true;
+        now = now.plusSeconds(60);
+        when(elements.digest(browser(OWNER), "LOGIN1")).thenReturn(Optional.of(screen(31, null, false)));
+        judge.answer.set(CREDENTIALS);
+
+        approvals.retry(browser(OWNER), key, STUCK);
+
+        assertThat(judgedFills).containsExactly(Set.of("username=" + USER, "password=last-secret"));
+        assertThat(entry.current.at()).isEqualTo(received);
+        verify(fill, never()).card(any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("승인 대기에서 다시 요청했는데 이미 로그인된 화면이 열리면, 다시 넣지 못한 마지막 값은 그 값으로 끝났는지 알 수 없어 확인 안 됨으로 저장한다")
+    void approvalRetryOnLoggedInScreenKeepsValuesUnverified() {
+        StoredLogins stored = StoredLogins.behind(saved, clock);
+        UUID key = UUID.randomUUID();
+        submitted(key, screen(5, SITE_TEXT, false), REJECTED);
+        LoginEntry entry = logins.entry(browser(OWNER), key).orElseThrow();
+        entry.submitted(JudgeDoubles.sent(entry.site, tab.loginHost(), USER, "last-secret", now.plusSeconds(5)));
+        entry.step = LoginStep.HUMAN;
+        entry.approvalSeen = true;
+        now = now.plusSeconds(60);
+        when(elements.digest(browser(OWNER), "LOGIN1")).thenReturn(Optional.of(screen(31, null, false)));
+        judge.answer.set("{\"login\": true, \"stage\": \"done\"}");
+
+        LoginCardState card = CardFollows.unfold(logins, OWNER, key, approvals.retry(browser(OWNER), key, STUCK));
+
+        assertThat(judgedFills).isEmpty();
+        assertThat(card.step()).isEqualTo(LoginStep.DONE);
+        assertThat(stored.password(entry.site)).isEqualTo("last-secret");
+        assertThat(stored.row(entry.site).status()).isEqualTo(SavedLoginStatus.UNVERIFIED);
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("거부된 뒤 다른 카드가 새 값을 저장했으면, 다른 값을 다시 내 틀려도 옛 값이 새 값을 덮지 않고, 같은 값을 다시 내 거부됐으면 나중에 낸 그 값을 저장한다")
+    void lateSaveUsesTimeOfEachValue(boolean same) {
+        StoredLogins stored = StoredLogins.behind(saved, clock);
+        UUID key = UUID.randomUUID();
+        submitted(key, screen(5, SITE_TEXT, false), REJECTED);
+        Instant stolen = now.plusSeconds(2);
+        now = stolen;
+        LoginEntry entry = logins.entry(browser(OWNER), key).orElseThrow();
+        stored.savedElsewhere(OWNER, entry.site, tab.loginHost(), "newer-user", "newer-secret");
+        now = now.plusSeconds(3);
+        when(elements.digest(browser(OWNER), "LOGIN1")).thenReturn(Optional.of(screen(31, null, false)));
+        judge.answer.set(same ? REJECTED : "{\"login\": true, \"stage\": \"wrong\", \"username\": 1, \"passwordField\": 2}");
+
+        LoginCardState card = CardFollows.unfold(logins, OWNER, key,
+            logins.submit(browser(OWNER), key, STUCK, values("username", USER, "password", same ? SECRET : "other-secret"), ORIGIN));
+
+        assertThat(card.step()).isEqualTo(same ? LoginStep.REJECTED : LoginStep.WRONG);
+        now = now.plusSeconds(1);
+        logins.end(key, false);
+        assertThat(stored.password(entry.site)).isEqualTo(same ? SECRET : "newer-secret");
+        assertThat(stored.row(entry.site).status()).isEqualTo(same ? SavedLoginStatus.UNVERIFIED : SavedLoginStatus.READY);
+        assertThat(stored.row(entry.site).savedAt()).isEqualTo(same ? now : stolen);
+        assertThat(stored.method(entry.site)).isEqualTo(LoginMethod.Kind.SITE);
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {"opened", "wrong"})
+    @DisplayName("거부된 뒤 원격 화면을 열기만 하고 로그인 칸으로 돌아오거나 화면에서 낸 다른 값이 틀려도, 앞서 거부된 값은 카드가 닫힐 때 저장한다")
+    void screenKeepsRejectedValues(String screen) {
+        UUID key = UUID.randomUUID();
+        submitted(key, screen(5, SITE_TEXT, false), REJECTED);
+        logins.screen(browser(OWNER), key, STUCK, ORIGIN);
+        LoginEntry entry = logins.entry(browser(OWNER), key).orElseThrow();
+        when(elements.digest(browser(OWNER), "LOGIN1")).thenReturn(Optional.of(screen(31, null, false)));
+        boolean wrong = "wrong".equals(screen);
+        judge.answer.set(wrong ? "{\"login\": true, \"stage\": \"wrong\", \"username\": 1, \"passwordField\": 2}" : CREDENTIALS);
+        if (wrong) {
+            entry.watch = () -> {
+            };
+            entry.capture(values("username", USER, "password", "other-secret"), now, entry.site, tab.loginHost());
+            logins.done(browser(OWNER), key);
+            assertThat(entry.captured.get()).as("화면에서 낸 틀린 값은 버린다").isNull();
+        } else {
+            // 첫 읽기가 바뀐 화면의 판단을 부르고 다음 읽기가 그 결과를 보인다
+            logins.view(browser(OWNER), key, STUCK, ORIGIN);
+            now = now.plusSeconds(1);
+            assertThat(logins.view(browser(OWNER), key, STUCK, ORIGIN).fields()).containsExactly("username", "password");
+        }
+
+        assertThat(entry.unfinished()).singleElement()
+            .satisfies(kept -> assertThat(new String(kept.password(), StandardCharsets.UTF_8)).isEqualTo(SECRET));
+        logins.end(key, false);
+        assertThat(savedStatuses).containsExactly(SavedLoginStatus.UNVERIFIED);
     }
 
 

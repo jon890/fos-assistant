@@ -354,7 +354,7 @@ class McpDelegateWaitTest {
             "run-" + UUID.randomUUID(),
             command.sessionId(),
             "completed",
-            "맡은 일의 답: " + command.input(),
+            "맡은 일의 답: " + command.input().lines().findFirst().orElse(""),
             "example-model",
             "example-provider",
             new TokenUsage(3L, 0L, 2L, 5L));

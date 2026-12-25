@@ -34,7 +34,6 @@ import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
-import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -90,7 +89,7 @@ class BrowserLoginsLoopTest {
         when(clock.instant()).thenReturn(Instant.parse("2026-12-14T00:00:00Z"));
         when(clock.getZone()).thenReturn(ZoneOffset.UTC);
         LoginCards cards = BrowserLoginsTest.cards(driver, saved, clock);
-        LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> {
+        LoginJudging judging = new LoginJudging(elements, JudgeDoubles.judge(run -> {
             runs.incrementAndGet();
             if (slowJudge.get()) {
                 LockSupport.parkNanos(Duration.ofMillis(200).toNanos());
@@ -130,7 +129,7 @@ class BrowserLoginsLoopTest {
     private LoginEntry adopted(UUID key) {
         LoginEntry entry = submittedEntry();
         logins.adopt(key, browser(OWNER), new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "example.com", LoginStep.HUMAN,
-            entry.progress, entry.tab, List.of()));
+            entry.progress, entry.tab));
         LoginEntry registered = logins.entry(browser(OWNER), key).orElseThrow();
         registered.judgeOrigin = 11L;
         registered.submits = 1;
@@ -324,7 +323,7 @@ class BrowserLoginsLoopTest {
     void humanMessageWithHeldValueIsDropped() {
         answer.set("{\"login\": true, \"stage\": \"human\", \"method\": \"퍼즐\", \"message\": \"kimuser 계정의 퍼즐을 풀어 주세요\"}");
         LoginEntry entry = submittedEntry();
-        entry.username = "kimuser".getBytes(StandardCharsets.UTF_8);
+        entry.current = JudgeDoubles.sent(entry.site, entry.tab.loginHost(), "kimuser", null, Instant.EPOCH);
 
         LoginCardState state = logins.applied(entry, moved(entry, LoginStep.UNKNOWN));
 
