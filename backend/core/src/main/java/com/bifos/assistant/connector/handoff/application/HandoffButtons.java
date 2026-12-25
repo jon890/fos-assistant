@@ -296,9 +296,9 @@ public class HandoffButtons {
             return HandoffCloseView.of(loginContinuation.resume(request));
         }
         // 이어 가는 글이 새 turn 을 열 때까지 그 일의 브라우저 차례 자리를 붙잡는다(browser-lock 설계의 「카드를 닫기 전의 표시」)
-        // 그 turn 이 시작할 때 자리를 물려받으며 푼다(CardTurnSeatHandOver)
+        // 그 turn 은 같은 대화의 답으로 자리를 받는다. 놓아 줄 쪽이 없으므로 앞 답이 브라우저를 다시 받으면 풀리게 한다
         // 돌려주기는 닫기 전에 이미 표시했고 글도 스스로 넣으므로 거기서 붙잡는다. 여기서도 붙잡으면 놓을 쪽이 없는 표가 남는다
-        Optional<BrowserTurnHold> held = HandoffOutcome.continues(closed) && !giveBack ? loginTurns.hold(user.id(), action.originExecutionId()) : Optional.empty();
+        Optional<BrowserTurnHold> held = HandoffOutcome.continues(closed) && !giveBack ? loginTurns.holdUntilUsed(user.id(), action.originExecutionId()) : Optional.empty();
         if (!closeHeld(user, action, closed, held)) {
             return HandoffCloseView.of(HandoffCloseResult.ALREADY_CLOSED);
         }
@@ -431,7 +431,7 @@ public class HandoffButtons {
     private HandoffCloseResult closeOfSubtask(CurrentUser user, ConnectorAction action, HandoffOutcome closed, Long subtaskId) {
         if (closed != HandoffOutcome.STOPPED) {
             // 다시 실행한 하위 작업이 같은 열쇠로 청할 때까지 그 자리를 붙잡는다(browser-lock 설계의 「카드를 닫기 전의 표시」)
-            Optional<BrowserTurnHold> held = loginTurns.holdSubtask(user.id(), action.originExecutionId());
+            Optional<BrowserTurnHold> held = loginTurns.holdUntilUsed(user.id(), action.originExecutionId());
             return closeHeld(user, action, closed, held) ? HandoffCloseResult.RESUMED : HandoffCloseResult.ALREADY_CLOSED;
         }
         boolean login = action.handoff().need().signIn();

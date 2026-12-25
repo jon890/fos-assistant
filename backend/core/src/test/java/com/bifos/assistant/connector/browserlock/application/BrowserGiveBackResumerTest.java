@@ -238,7 +238,7 @@ class BrowserGiveBackResumerTest {
         when(executions.findById(31L)).thenReturn(Optional.of(origin));
         when(charge.read(USER.id())).thenReturn(HumanCharge.NOBODY);
         when(turns.resumeNote(anyLong(), any())).thenReturn(Optional.empty());
-        when(turns.hold(USER.id(), "turn:30")).thenReturn(Optional.of(HOLD));
+        when(turns.holdUntilUsed(USER.id(), "turn:30")).thenReturn(Optional.of(HOLD));
         AppUser owner = mock(AppUser.class);
         when(owner.id()).thenReturn(USER.id());
         when(owner.email()).thenReturn(USER.email());

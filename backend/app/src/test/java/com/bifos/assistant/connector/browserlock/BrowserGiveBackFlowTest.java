@@ -764,8 +764,8 @@ class BrowserGiveBackFlowTest {
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"띠", "카드"})
-    @DisplayName("답이 도는 중에 확인 카드를 마치고 그 답이 브라우저를 더 쓴 뒤 끝나면, 마침 글로 열린 답이 자리를 물려받고 그 답까지 끝나면 다른 대화의 일이 바로 받는다")
-    void queuedCardAnswerInheritsAndReleasesTurn(String from) throws Exception {
+    @DisplayName("답이 도는 중에 확인 카드를 마치고 그 답이 브라우저를 더 쓴 뒤 끝나면, 기다리던 다른 대화의 일이 바로 받고 마침 글로 열린 답은 그 뒤에 받는다")
+    void queuedCardAnswerWaitsBehindOthers(String from) throws Exception {
         TurnHandle handle = chatTurns.open(owner.id(), conversation.id());
         AgentExecution asking = McpCallSigner.running(executions, agents, owner.id(), conversation.id(), PROFILE, "fos-" + UUID.randomUUID());
         assertThat(turnRequests.request(asking).granted()).isTrue();
@@ -784,18 +784,54 @@ class BrowserGiveBackFlowTest {
         assertThat(sent()).filteredOn(text -> text.contains(HandoffNeed.CAPTCHA.done())).hasSize(1);
         background.awaitIdle(Duration.ofSeconds(20));
 
-        // 가짜 런타임은 답을 끝내지 않고 예외를 내므로 마침 글로 열린 답의 실행은 도는 채로 남는다
+        AgentExecution resumed = resumedAfter(other);
+        browserTurns.refresh(owner.id());
+        assertThat(turnRequests.request(other).granted()).as("먼저 기다리던 일이 3분을 기다리지 않고 받는다").isTrue();
+        assertThat(turnRequests.request(resumed).granted()).as("마침 글로 열린 답은 그 뒤에 선다").isFalse();
+        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", other.id());
+        browserTurns.refresh(owner.id());
+        assertThat(turnRequests.request(resumed).granted()).as("기다리던 일이 끝났다").isTrue();
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"띠", "카드"})
+    @DisplayName("서비스 연결 카드와 보안 확인 카드가 함께 열린 답에서 보안 확인만 마치면, 이어 가는 답이 기다리던 다른 대화의 일보다 먼저 자리를 받는다")
+    void cardAnswerTakesSeatWhileConnectionCardIsOpen(String from) throws Exception {
+        TurnHandle handle = chatTurns.open(owner.id(), conversation.id());
+        AgentExecution asking = McpCallSigner.running(executions, agents, owner.id(), conversation.id(), PROFILE, "fos-" + UUID.randomUUID());
+        assertThat(turnRequests.request(asking).granted()).isTrue();
+        UUID connection = card("CONNECTION", clock.instant().plusSeconds(1), asking, conversation);
+        UUID captcha = card("CAPTCHA", clock.instant().plusSeconds(1), asking, conversation);
+        // 카드가 뜨면 주인이 바뀐 사건으로 줄을 다시 본다
+        browserTurns.refresh(owner.id());
+        AgentExecution other = waitingElsewhere();
+        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", asking.id());
+
+        assertThat(finish(from, captcha)).isEqualTo(HandoffCloseResult.CONTINUE);
+        if ("카드".equals(from)) {
+            pendingMessages.enqueueCard(user(), conversation.id(), HandoffNeed.CAPTCHA.done(), asking.id(), false);
+        }
+        chatTurns.close(handle);
+        assertThat(sent()).filteredOn(text -> text.contains(HandoffNeed.CAPTCHA.done())).hasSize(1);
+        background.awaitIdle(Duration.ofSeconds(20));
+
+        AgentExecution resumed = resumedAfter(other);
+        assertThat(outcomeOf(connection)).as("연결 카드는 열려 있다").isNull();
+        browserTurns.refresh(owner.id());
+        assertThat(turnRequests.request(other).granted()).as("다른 대화의 일").isFalse();
+        assertThat(turnRequests.request(resumed).granted()).as("보안 확인으로 이어 가는 답").isTrue();
+    }
+
+
+    /** 마침 글로 열린 답이다. 가짜 런타임은 답을 끝내지 않고 예외를 내므로 그 실행은 도는 채로 남는다. */
+    private AgentExecution resumedAfter(AgentExecution other) {
         AgentExecution resumed = executions.findAll().stream()
             .filter(run -> conversation.id().equals(run.conversationId()) && run.id() > other.id())
             .findFirst()
             .orElseThrow();
         assertThat(resumed.status()).isEqualTo(ExecutionStatus.RUNNING);
-        browserTurns.refresh(owner.id());
-        assertThat(turnRequests.request(other).granted()).as("마침 글로 열린 답이 도는 동안").isFalse();
-        assertThat(turnRequests.request(resumed).granted()).as("마침 글로 열린 답이 먼저 받는다").isTrue();
-        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", resumed.id());
-        browserTurns.refresh(owner.id());
-        assertThat(turnRequests.request(other).granted()).as("마침 글로 열린 답이 끝났다").isTrue();
+        return resumed;
     }
 
 

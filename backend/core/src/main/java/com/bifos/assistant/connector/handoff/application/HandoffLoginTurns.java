@@ -199,8 +199,8 @@ public class HandoffLoginTurns {
     }
 
 
-    /** {@link #hold} 와 같되 그 하위 작업이 같은 열쇠로 브라우저를 다시 받으면 저절로 풀린다. 카드를 닫지 못했을 때만 {@link #release} 로 놓는다. */
-    Optional<BrowserTurnHold> holdSubtask(Long userId, Long originExecutionId) {
+    /** {@link #hold} 와 같되 그 일이 브라우저를 다시 받으면 저절로 풀린다. 이어 갈 실행을 보내지 못했을 때만 {@link #release} 로 놓는다. */
+    Optional<BrowserTurnHold> holdUntilUsed(Long userId, Long originExecutionId) {
         return hold(userId, originExecutionId, turns::holdUntilUsed);
     }
 

@@ -96,8 +96,8 @@ final class BrowserTurnLine {
 
 
     /**
-     * 붙잡힌 일이 아직 돌면 붙잡은 시각을 지금으로 옮긴다. 이어 갈 실행은 그 일이 끝나야 열리므로 {@code resume-hold} 를 끝난 뒤부터 센다. 같은
-     * 열쇠로 이어 가는 일({@link BrowserTurnHold#untilUsed})은 도는 것이 곧 이어 간 것이라 옮기지 않는다. 붙잡은 때부터 그 시간 안에 브라우저를 받지 않으면 놓는다.
+     * 붙잡힌 일이 아직 돌면 붙잡은 시각을 지금으로 옮긴다. 이어 갈 실행은 그 일이 끝나야 열리므로 {@code resume-hold} 를 끝난 뒤부터 센다. 놓아
+     * 줄 쪽이 없는 표({@link BrowserTurnHold#untilUsed})만 있으면 옮기지 않는다. 붙잡은 때부터 그 시간 안에 브라우저를 받지 않으면 놓는다.
      */
     void keepHeldWhileActive(Map<String, HolderState> states, Instant now) {
         resuming.replaceAll((key, mark) -> mark.holds().stream().anyMatch(hold -> !hold.untilUsed()) && states.get(key) == HolderState.ACTIVE ? new ResumeMark(now, mark.holds()) : mark);
@@ -121,13 +121,6 @@ final class BrowserTurnLine {
      */
     void releaseResume(BrowserTurnHold hold) {
         resuming.computeIfPresent(hold.key(), (unused, mark) -> mark.holds().contains(hold) ? mark.without(hold::equals) : mark);
-    }
-
-
-    /** 그 열쇠를 붙잡은 표의 수다. */
-    int holdCount(String key) {
-        ResumeMark mark = resuming.get(key);
-        return mark == null ? 0 : mark.holds().size();
     }
 
 
@@ -437,12 +430,6 @@ final class BrowserTurnLine {
             reserved.forEach((key, reason) -> order.put(Objects.equals(key, from) ? to : key, reason));
             reserved.clear();
             reserved.putAll(order);
-        }
-        if (holds(to)) {
-            // 한 답이 카드 여러 장의 자리를 함께 물려받을 수 있다. 쥔 쪽이면 다른 칸의 자리는 필요 없다
-            waiting.remove(to);
-            reserved.remove(to);
-            reservedSince.remove(to);
         }
         parking.remove(from);
         blocked.remove(from);

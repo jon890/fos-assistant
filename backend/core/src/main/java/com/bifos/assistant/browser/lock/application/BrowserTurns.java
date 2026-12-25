@@ -333,31 +333,6 @@ public class BrowserTurns {
 
 
     /**
-     * 카드 글로 열린 답이 카드를 띄운 답의 자리를 물려받는다. 같은 답의 다른 카드가 이어 갈 몫이 남았으면 넘기지 않고, 새 답은 자기 차례를 따로 청한다.
-     *
-     * @param texts 새 답이 가져온 그 답의 카드 글 수. 글마다 표가 하나라, 표가 더 많으면 다른 쪽이 붙잡은 것이다
-     * @param otherOpen 그 답의 다른 카드가 열려 있는가. 열린 카드의 자리는 카드의 상태가 지키므로 카드 글 몫의 표만 푼다
-     */
-    public void handOverCardTurn(Long userId, String from, String to, int texts, boolean otherOpen) {
-        boolean shared = read(userId, true, line -> {
-            if (line.holdCount(from) > texts) {
-                return true;
-            }
-            if (otherOpen) {
-                line.resuming.remove(from);
-                return true;
-            }
-            // 확인과 넘기기 사이에 다른 카드가 새로 붙잡지 못하게 같은 잠금 안에서 넘긴다
-            handOver(userId, from, to);
-            return false;
-        });
-        if (shared) {
-            refresh(userId);
-        }
-    }
-
-
-    /**
      * 카드를 닫기 전에 그 일의 자리를 "돌려주는 중" 으로 표시하고 붙잡은 표를 준다. 표시한 자리는 카드가 닫혀도 {@link #refresh} 가 빼지 않는다. 이어 가는 turn 이
      * {@link #handOver} 나 같은 대화로 받으면 풀리고, 여러 길이 함께 붙잡았으면 모두 {@link #release} 로 놓아야 풀린다. 처리가 죽어도 {@code resume-hold} 가 지나면
      * 풀린다. 그 일이 아직 도는 동안은 이 시간을 세지 않고, 그 일이 브라우저를 다시 받아도 표는 남는다(설계의 「카드를 닫기 전의 표시」).
@@ -370,8 +345,8 @@ public class BrowserTurns {
 
 
     /**
-     * {@link #hold} 와 같이 붙잡되, 그 열쇠가 브라우저를 다시 받으면 저절로 풀린다. 하위 작업은 같은 열쇠로 이어 가 {@link #handOver} 를 거치지 않고 표를 놓아 줄 쪽도
-     * 없다. 남겨 두면 일이 끝난 뒤에도 다음 일이 {@code resume-hold} 만큼 기다린다.
+     * {@link #hold} 와 같이 붙잡되, 그 열쇠가 브라우저를 다시 받으면 저절로 풀린다. 하위 작업과 카드 글로 이어 가는 답처럼 {@link #handOver} 를 거치지 않고 표를 놓아 줄 쪽도
+     * 없을 때 쓴다. 남겨 두면 일이 끝난 뒤에도 다음 일이 {@code resume-hold} 만큼 기다린다.
      */
     public Optional<BrowserTurnHold> holdUntilUsed(Long userId, String key) {
         return hold(userId, key, true);

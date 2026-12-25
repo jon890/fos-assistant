@@ -2,7 +2,6 @@ package com.bifos.assistant.chat.turn.application;
 
 import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
 import com.bifos.assistant.chat.turn.application.dto.CardTurnInput;
-import com.bifos.assistant.chat.turn.application.port.CardTurnSeats;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import java.util.Set;
@@ -64,7 +63,6 @@ import java.util.List;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 /** 대화가 고른 경로에서 turn 을 실행한다. */
@@ -110,7 +108,6 @@ public class ChatTurnRunner {
     private final TurnResponseTimes responseTimes;
     private final UnattendedOrigins origins;
     private final SentOrigins sentOrigins;
-    private final ObjectProvider<CardTurnSeats> cardTurnSeats;
 
 
     /** 대화가 비어 있을 때만 메시지를 저장하고, 같은 차례 잠금을 실행에 넘긴다. */
@@ -302,7 +299,6 @@ public class ChatTurnRunner {
 
             // [이어 하기] 로 보낸 글의 turn 이면 Hermes 로 보내기 전에 루트 실행을 알린다. 웹 서비스 읽기 turn 의 브라우저 범위가 이 번호로 정해진다
             replyInput.resumeStarted(user, conversation.id(), resumesOf(intent), pending.execution().id());
-            cardTurnStarted(user, conversation.id(), intent, pending.execution().id());
             steers.awaitEarlyJudgments(handle);
             if (turns.isStopConfirmed(handle)
                 || turns.shouldStopBeforeSubmit(pending.execution().id())) {
@@ -528,21 +524,6 @@ public class ChatTurnRunner {
             return retry.question().sentParts().replies(retry.question().content());
         }
         return List.of();
-    }
-
-
-    /** 카드 글로 열린 답이면 Hermes 로 보내기 전에 카드를 띄운 실행의 브라우저 자리를 물려받게 한다. 실패해도 답은 그대로 한다. */
-    private void cardTurnStarted(CurrentUser user, Long conversationId, TurnIntent intent, Long rootExecutionId) {
-        SentParts parts = sentPartsOf(intent);
-        List<Long> origins = parts == null ? List.of() : parts.cardOrigins();
-        if (origins.isEmpty()) {
-            return;
-        }
-        try {
-            cardTurnSeats.ifAvailable(seats -> seats.started(user.id(), conversationId, origins, rootExecutionId));
-        } catch (RuntimeException ex) {
-            log.warn("카드 글로 열린 답에 브라우저 자리를 넘기지 못했다 conversationId={} kind={}", conversationId, ex.getClass().getSimpleName());
-        }
     }
 
 
