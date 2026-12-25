@@ -706,7 +706,7 @@ public class LoginJudging {
                 judgment == null ? "" : judgment.login() ? judgment.stage() : "not_login", LoginScreenDigest.pathOnly(result.digest().url()),
                 LoginJudge.logSafe(card.siteMessage()));
         }
-        return LoginWayCards.withBack(entry, card);
+        return LoginWayChoices.withBack(entry, card);
     }
 
 
@@ -746,7 +746,7 @@ public class LoginJudging {
             return shown.withProvider(entry.provider.opened(entry.site, result.digest().host()));
         }
         if (status != JudgeStatus.MOVING && status != JudgeStatus.DONE) {
-            Optional<LoginCardState> way = LoginWayCards.card(entry, tab, result, formState, elements, cards, clock.instant());
+            Optional<LoginCardState> way = LoginWayChoices.card(entry, tab, result, formState, elements, cards, clock.instant());
             if (way.isPresent()) {
                 return way.get();
             }

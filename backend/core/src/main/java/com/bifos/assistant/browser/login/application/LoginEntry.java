@@ -1020,7 +1020,7 @@ final class LoginEntry {
         }
         LoginApproval approval = new LoginApproval(guide(result), remaining(result, now), judgment.expired(), shown);
         // 값을 낸 뒤의 승인 화면이 앱에서 고르거나 넣을 번호를 보이면 카드에도 보인다
-        return judgment.expired() ? approval : LoginWayCards.code(this, result).map(approval::withCode).orElse(approval);
+        return judgment.expired() ? approval : LoginWayChoices.code(this, result).map(approval::withCode).orElse(approval);
     }
 
 

@@ -124,13 +124,13 @@ class LoginWayChoicesTest {
         entry.ways.choose(WayKind.CODE);
         when(elements.attempt(any(), any(), any(), any())).thenReturn(PressOutcome.PRESSED);
 
-        choices.choose(entry, "T0", LoginWayCards.REFRESH);
-        choices.choose(entry, "T0", LoginWayCards.REFRESH);
+        choices.choose(entry, "T0", LoginWayChoices.REFRESH);
+        choices.choose(entry, "T0", LoginWayChoices.REFRESH);
         verify(elements, times(1)).attempt(any(), any(), any(), argThat(element -> element.n() == 5));
 
         clock.advance(Duration.ofSeconds(4));
         shown(CODE_SHOWN);
-        choices.choose(entry, "T0", LoginWayCards.REFRESH);
+        choices.choose(entry, "T0", LoginWayChoices.REFRESH);
         verify(elements, times(2)).attempt(any(), any(), any(), argThat(element -> element.n() == 5));
     }
 
@@ -141,7 +141,7 @@ class LoginWayChoicesTest {
         shown(CODE_SHOWN);
         entry.ways.choose(WayKind.CODE);
 
-        choices.choose(entry, "T0", LoginWayCards.BACK);
+        choices.choose(entry, "T0", LoginWayChoices.BACK);
 
         assertThat(entry.ways.chosen).isNull();
         assertThat(entry.ways.asked).isTrue();
@@ -157,7 +157,7 @@ class LoginWayChoicesTest {
         when(driver.reopen(any(), any())).thenReturn(true);
         when(driver.progress(any(), any(), any(), anyDouble(), any())).thenReturn(LoginForm.Progress.FRESH);
 
-        choices.choose(entry, "T0", LoginWayCards.BACK);
+        choices.choose(entry, "T0", LoginWayChoices.BACK);
 
         verify(driver).reopen(browser(7L), entry.tab);
         assertThat(entry.progress.submitted()).isEmpty();
@@ -185,7 +185,7 @@ class LoginWayChoicesTest {
         when(judging.nowOn(entry, "T1")).thenReturn(Optional.of(entrance), Optional.of(code));
         when(judging.autoPress(entry, entry.tab, entrance)).thenReturn(AutoPressResult.PRESSED);
 
-        choices.choose(entry, "T0", LoginWayCards.REFRESH);
+        choices.choose(entry, "T0", LoginWayChoices.REFRESH);
 
         verify(judging, times(1)).autoPress(any(), any(), any());
     }

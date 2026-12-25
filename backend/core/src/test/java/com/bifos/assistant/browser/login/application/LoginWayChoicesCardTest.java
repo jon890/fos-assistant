@@ -30,7 +30,7 @@ import org.junit.jupiter.api.Test;
 
 /** 판단이 고른 로그인 방법으로 만드는 카드를 본다(docs/features/browser/in-chat-login/flow.md 의 "로그인 방법 고르기"). */
 @DisplayName("로그인 방법 고르기 카드")
-class LoginWayCardsTest {
+class LoginWayChoicesCardTest {
 
     private static final String WAYS = "\"ways\": [{\"kind\": \"code\", \"n\": null, \"text\": 0}, {\"kind\": \"qr\", \"n\": 4, \"text\": 3}, "
         + "{\"kind\": \"id\", \"n\": null, \"text\": 4}], \"whyEasy\": \"비밀번호 없이 숫자만 넣으면 돼요\"";
@@ -104,8 +104,8 @@ class LoginWayCardsTest {
         assertThat(shown.approval().code()).isEqualTo("482 913");
         assertThat(shown.approval().guide()).containsExactly("앱의 전체 메뉴에서 PC 로그인을 누르세요");
         assertThat(shown.approval().remaining()).isEqualTo(180);
-        assertThat(shown.approval().refresh()).isEqualTo(LoginWayCards.REFRESH);
-        assertThat(shown.ways().back()).isEqualTo(LoginWayCards.BACK);
+        assertThat(shown.approval().refresh()).isEqualTo(LoginWayChoices.REFRESH);
+        assertThat(shown.ways().back()).isEqualTo(LoginWayChoices.BACK);
         assertThat(shown.approval().toString()).as("기록에 코드가 나가지 않는다").doesNotContain("482");
     }
 
@@ -132,7 +132,7 @@ class LoginWayCardsTest {
 
         assertThat(shown.step()).isEqualTo(LoginStep.CREDENTIALS);
         assertThat(shown.fields()).containsExactly("username", "password");
-        assertThat(shown.ways().back()).isEqualTo(LoginWayCards.BACK);
+        assertThat(shown.ways().back()).isEqualTo(LoginWayChoices.BACK);
     }
 
 
@@ -192,7 +192,7 @@ class LoginWayCardsTest {
 
         assertThat(shown.approval().expired()).isTrue();
         assertThat(shown.approval().code()).isNull();
-        assertThat(shown.approval().refresh()).isEqualTo(LoginWayCards.REFRESH);
+        assertThat(shown.approval().refresh()).isEqualTo(LoginWayChoices.REFRESH);
     }
 
 
