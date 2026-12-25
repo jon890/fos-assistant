@@ -129,6 +129,9 @@ public class TaskAgentRequests implements TaskRequests {
             if (watch && changes.startText() != null) {
                 return startTextOnWatch();
             }
+            if (watch && changes.notifyPolicy() != null && notifyOf(changes.notifyPolicy()) != task.notifyPolicy()) {
+                return TaskToolResult.failed("notify_on_watch", "지켜보는 일의 알림 설정은 바꿀 수 없다. 조건이 맞으면 늘 알린다. 아무것도 바꾸지 않았다.");
+            }
             List<Long> stored = task.requestMessageIds();
             if (!stored.containsAll(changes.dropRequestIds())) {
                 return TaskToolResult.failed("request_ids", "drop_request_ids 에 이 작업에 저장하지 않은 번호가 있어 고치지 않았다.");

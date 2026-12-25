@@ -297,6 +297,22 @@ class WatchTaskTest extends ProactiveTestSupport {
 
 
     @Test
+    @DisplayName("지켜보기의 알림 설정을 바꾸려 하면 함께 준 칸도 고치지 않고 까닭을 알리며, 지금과 같은 값이면 나머지를 고친다")
+    void notifyChangeIsRefusedOnWatch() {
+        Task task = watch(TITLE, HOURLY);
+
+        TaskToolResult refused = edit(TITLE, new TaskToolInput("새 이름", null, null, null, "never", null));
+
+        assertThat(refused.error()).isTrue();
+        assertThat(refused.body()).containsEntry("status", "notify_on_watch");
+        assertThat(tasks.findById(task.id()).orElseThrow().title()).isEqualTo(TITLE);
+
+        assertThat(edit(TITLE, new TaskToolInput("새 이름", null, null, null, "always", null)).body()).containsEntry("status", "updated");
+        assertThat(tasks.findById(task.id()).orElseThrow().title()).isEqualTo("새 이름");
+    }
+
+
+    @Test
     @DisplayName("막혔던 지켜보기를 사용자가 다시 켠 뒤 확인 없이 직접 멈추면 사이트가 막아 멈춘 일로 보지 않고, 다른 지켜보기의 입력에도 넣지 않는다")
     void pausedAfterResumeIsNotBlocked() throws Exception {
         Task task = watch(TITLE, HOURLY);

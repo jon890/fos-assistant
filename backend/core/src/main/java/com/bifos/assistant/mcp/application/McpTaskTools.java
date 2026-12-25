@@ -153,7 +153,7 @@ public class McpTaskTools {
                     + "고치면 작업은 사용자의 기본 비서로 돈다. 모델 단계와 시간대는 고치지 못하므로 /tasks/<id> 화면에서 바꾸라고 안내한다. "
                     + "watch 가 true 인 작업의 instruction 을 바꿀 때는 바꿔 달라는 사용자의 새 글을 request_quotes 에 그대로 옮긴다. 저장한 부탁은 남고 새 글이 뒤에 더해지므로 옛 글은 다시 옮기지 않는다. "
                     + "task_list 의 request 를 보고 더는 맞지 않는 글만 그 id 를 drop_request_ids 로 뺀다. 새 글을 함께 주면 저장한 글을 모두 뺄 수 있지만, 고친 뒤 부탁이 하나도 남지 않으면 거절한다. 이름이나 시각만 바꿀 때는 둘 다 주지 않는다. "
-                    + VIEW_ONLY + TASK_INSTRUCTION + START_TEXT + "start_text 에 빈 글을 주면 저장한 시작 글을 지운다. " + FAILURE_RULE,
+                    + VIEW_ONLY + TASK_INSTRUCTION + START_TEXT + "start_text 에 빈 글을 주면 저장한 시작 글을 지운다. watch 가 true 인 지켜보기에는 notify 를 주지 않는다. " + FAILURE_RULE,
                 Map.of(
                     "task", Map.of("type", "string", "description", TASK_ARG),
                     "title", Map.of("type", "string", "minLength", 1, "maxLength", TITLE_MAX),
@@ -208,6 +208,7 @@ public class McpTaskTools {
             case "invalid", "invalid_schedule" -> ToolFailureText.alternative(status, "인자를 도구 설명의 형식에 맞게 고쳐 다시 부른다");
             case "start_text_not_allowed" -> ToolFailureText.alternative(status, "start_text 없이 다시 부른다. 시작 글은 사용자가 대화에서 정하게 안내한다");
             case "start_text_on_watch" -> ToolFailureText.alternative(status, "start_text 없이 다시 부른다. 하려는 일은 지켜보기의 부탁에 담고, 사용자가 알림에서 이어서 하기를 눌러 시작한다고 안내한다");
+            case "notify_on_watch" -> ToolFailureText.alternative(status, "고칠 다른 칸이 있으면 notify 없이 다시 부른다. 알림만 끌 수는 없다고 알리고, 확인까지 멈출지 사용자에게 묻는다");
             case "start_text_hidden_characters" -> ToolFailureText.alternative(status, "사용자가 부탁한 내용만 보이는 글자로 start_text 를 새로 적어 다시 부른다");
             case "not_found" -> ToolFailureText.alternative(status, "task_list 로 이름을 확인해 다시 부르고, 없으면 사용자에게 되묻는다");
             case "daily_limit" -> ToolFailureText.alternative(status, "간격을 넓혀 다시 부르고, 넓혀도 볼 수 없으면 무엇을 멈출지 사용자에게 묻는다");
