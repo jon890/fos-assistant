@@ -14,6 +14,7 @@ config:
 flowchart TD
   ask[사용자: 상품 찾아 줘]:::web
   choose{모델: 보여 줄 후보를 고른다}:::llm
+  find[web_search: 가게 이름과 상품명으로 상세 주소를 찾는다]:::plugin
   read[fos-ctx: product_page_read 가 상품 페이지를 읽어 https 사진 주소를 준다]:::plugin
   pick{모델: 상품마다 대표 사진 주소를 고른다}:::llm
   save[Control Plane: 답을 그대로 저장]:::cp
@@ -28,6 +29,8 @@ flowchart TD
 
   ask --> choose
   choose -->|사진 주소가 있음| pick
+  choose -->|"상세 주소를 모르는 후보만 한 번에 나란히, 한 번씩"| find
+  find -->|"찾은 후보, 못 찾으면 링크와 사진 없이"| read
   choose -->|"사진 주소가 없는 후보만 한 번에 나란히, 한 번씩"| read
   read -->|"사진 후보, 실패하면 사진 없이"| pick
   pick -->|"item image=https 주소, 못 찾으면 칸을 뺀다"| save
