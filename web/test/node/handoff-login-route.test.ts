@@ -50,6 +50,7 @@ async function route(
   answer: Response,
   forwarded: Forwarded[],
   file = "route.ts",
+  result: Record<string, unknown> = { ok: true, status: 200, data: STATE },
 ) {
   const webRequire = createRequire(
     new URL("../../package.json", import.meta.url),
@@ -105,7 +106,7 @@ async function route(
                 ? (init?.method ?? "GET")
                 : JSON.stringify(init.body),
           });
-          return { ok: true, status: 200, data: STATE };
+          return result;
         },
       ),
     },
@@ -361,4 +362,54 @@ test("간편 로그인 라우트는 고른 선택지의 번호만 다시 만들�
       body: JSON.stringify({ id: "0123456789abcdef" }),
     },
   ]);
+});
+
+test("다시 열기 라우트는 본문 없이 넘기고 204 로 답하며, 다른 출처와 틀린 번호는 넘기지 않는다", async () => {
+  const forwarded: Forwarded[] = [];
+  const { POST } = await route(
+    Response.json({}),
+    forwarded,
+    "reopen/route.ts",
+    { ok: true, status: 204, data: null },
+  );
+
+  const opened = await POST(post(`{"password":"${SECRET}"}`), context);
+  const cross = await POST(
+    post("", { origin: "https://evil.example" }),
+    context,
+  );
+  const wrong = await POST(post(""), {
+    params: Promise.resolve({
+      conversationId: CONVERSATION,
+      handoffId: "../x",
+    }),
+  });
+
+  assert.equal(opened.status, 204);
+  assert.equal(cross.status, 403);
+  assert.equal(wrong.status, 400);
+  assert.deepEqual(forwarded, [
+    {
+      path: `/api/v1/chat/conversations/${CONVERSATION}/handoffs/${HANDOFF}/login/reopen`,
+      body: "POST",
+    },
+  ]);
+});
+
+test("다시 열기 라우트는 다시 열 수 없다는 거절과 없는 카드의 코드를 그대로 돌려준다", async () => {
+  for (const [code, status] of [
+    ["BROWSER_LOGIN_NOT_REOPENABLE", 409],
+    ["CONVERSATION_NOT_FOUND", 404],
+  ] as const) {
+    const { POST } = await route(Response.json({}), [], "reopen/route.ts", {
+      ok: false,
+      status,
+      code,
+      message: "raw",
+    });
+    const response = await POST(post(""), context);
+
+    assert.equal(response.status, status);
+    assert.equal((await response.json()).code, code);
+  }
 });
