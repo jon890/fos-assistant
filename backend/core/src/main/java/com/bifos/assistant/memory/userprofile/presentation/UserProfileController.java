@@ -31,7 +31,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 「내 프로필」 과 온보딩 API 다. 모두 요청자 자신의 줄만 다룬다. 다른 사용자의 프로필을 여는 경로는 없다(스펙 REQ6). 계약은
- * {@code contracts/control-plane/platform.yaml} 이, 규칙은 {@code docs/features/memory/user-profile/design.md} 의 「화면 API(PR1, 기억 목록 칸은 PR2)」 가 갖는다.
+ * {@code contracts/control-plane/platform/user-profile.yaml} 이, 규칙은 {@code docs/features/memory/user-profile/design.md} 의 「화면 API(PR1, 기억 목록 칸은 PR2)」 가 갖는다.
  */
 @RestController
 @RequestMapping("/api/v1/me")

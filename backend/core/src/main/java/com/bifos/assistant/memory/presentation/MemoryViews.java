@@ -35,7 +35,7 @@ import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
 /**
- * 기억 화면에 보내는 응답을 채운다. 응답의 모양은 계약({@code contracts/control-plane/memory.yaml})에서 만든 record 가 갖고, 여기는 칸에 무엇을 넣는지만 갖는다.
+ * 기억 화면에 보내는 응답을 채운다. 응답의 모양은 계약({@code contracts/control-plane/memory/memory.yaml})에서 만든 record 가 갖고, 여기는 칸에 무엇을 넣는지만 갖는다.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class MemoryViews {
