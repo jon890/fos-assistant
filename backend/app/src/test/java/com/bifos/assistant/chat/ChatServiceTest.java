@@ -547,6 +547,24 @@ class ChatServiceTest {
         AgentExecution unasked = continueFrom(dad, asked);
         assertThat(unasked.questionMessageId()).isNull();
         assertThat(executionQuestions.continuedFrom(unasked.id())).contains(asked.executionId());
+        assertThat(executionQuestions.stopped(unasked.id())).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("카드를 그만둔 뒤의 마무리 답은 질문을 잇지 않고, 그만둔 실행으로 앞 실행을 남긴다")
+    void stopReplyIsMarkedAsStopped() {
+        CurrentUser dad = member("dad@example.com", "dad");
+        stub().willReturn(HermesRunResult.of("run-1", "sess-1", "completed", "네", "dad", null, TokenUsage.empty()));
+        ChatTurn asked = chat.send(dad, null, "주문해 줘", "dad");
+
+        assertThat(chat.runStopReply(dad, asked.conversationId(), null, "이 일을 그만뒀어요", asked.executionId(), event -> {
+        })).isTrue();
+
+        AgentExecution closing = executions.findAll().stream().max(Comparator.comparing(AgentExecution::id)).orElseThrow();
+        assertThat(closing.questionMessageId()).isNull();
+        assertThat(executionQuestions.stopped(closing.id())).isTrue();
+        assertThat(executionQuestions.continuedFrom(closing.id())).contains(asked.executionId());
     }
 
 

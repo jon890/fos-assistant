@@ -220,7 +220,7 @@ public class TaskAgentRequests implements TaskRequests {
 
     /**
      * 이름과 시각이 같은 지켜보기가 이미 있다. 비서가 지은 이름에 볼 곳이 빠지면 다른 곳을 보는 일일 수 있어, 그 일이 보는 것을 함께 주고 같은 부탁인지는 모델이
-     * 정하게 한다. 지시문에는 화면에서 읽은 글이 섞일 수 있어 감싼다(rule-57).
+     * 정하게 한다. 지시문에는 화면에서 읽은 글이 섞일 수 있어 감싼다(rule-55).
      */
     private TaskToolResult existingWatch(CurrentUser user, UUID taskId) {
         Map<String, Object> body = new LinkedHashMap<>(done("exists", user, taskId).body());

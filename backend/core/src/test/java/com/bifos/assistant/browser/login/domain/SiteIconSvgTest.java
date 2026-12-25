@@ -3,6 +3,8 @@ package com.bifos.assistant.browser.login.domain;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.github.weisj.jsvg.parser.LoaderContext;
+import com.github.weisj.jsvg.parser.SVGLoader;
 import com.sun.net.httpserver.HttpServer;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
@@ -461,6 +463,122 @@ class SiteIconSvgTest {
     }
 
 
+    static Stream<Arguments> limits() {
+        String coordinates = "<path d='M0 0H%sV2500H0z'/>";
+        String numbers = "<path d='M0 0C" + "1 9 9 1 9 9 ".repeat(4_999) + "'/>";
+        String document = svg(RED);
+        return Stream.of(
+            Arguments.of("뿌리까지 센 요소 500개", svg(RED.repeat(499)), svg(RED.repeat(500))),
+            Arguments.of("뿌리까지 센 깊이 20", nested(18), nested(19)),
+            Arguments.of("use 겹침 2", chained(2), chained(3)),
+            Arguments.of("use 로 늘린 도형 500개", reused(20, 25), reused(21, 24)),
+            Arguments.of("viewBox 의 한 변 4096", sized("viewBox='0 0 4096 4096'"), sized("viewBox='0 0 4097 4096'")),
+            Arguments.of("문서에 적힌 한 변 4096", sized("width='4096' height='4096'"), sized("width='4096' height='4097'")),
+            Arguments.of("네 배로 그리는 좌표 10000", svg(coordinates.formatted("2500")), svg(coordinates.formatted("2501"))),
+            Arguments.of("path 명령 10000개", svg("<path d='M0 0h9v9H0" + "h1h-1".repeat(4_998) + "'/>"),
+                svg("<path d='M0 0h9v9H0" + "h1h-1".repeat(4_998) + "z'/>")),
+            Arguments.of("문서 전체의 숫자 30000개", svg(numbers), svg(numbers + "<g opacity='1'/>")),
+            Arguments.of("입력 128 KiB", document + " ".repeat(SiteIconPng.MAX_INPUT_BYTES - document.length()),
+                document + " ".repeat(SiteIconPng.MAX_INPUT_BYTES - document.length() + 1)));
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("limits")
+    @Timeout(value = 20, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    @DisplayName("상한에 꼭 맞춘 SVG 는 라이브러리까지 거쳐 그리고, 상한을 조금이라도 넘으면 버린다")
+    void keepsLimitsAtTheEdge(String name, String within, String beyond) throws IOException {
+        converted(within);
+
+        assertThat(convert(beyond)).isEmpty();
+    }
+
+
+    @Test
+    @Timeout(value = 60, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    @DisplayName("좁은 자리에서 수없이 겹치는 긴 곡선도 도형 하나면 멈추지 않고 그린다")
+    void drawsTangledCurve() throws IOException {
+        converted(svg(tangled(7_400)));
+    }
+
+
+    @Test
+    @Timeout(value = 60, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    @DisplayName("긴 곡선을 use 로 되풀이하면 다 그리지 않고 시간 상한에서 버린다")
+    void stopsRepeatedCurvesAtDeadline() throws Exception {
+        String document = svg("<defs>" + tangled(2_000) + "</defs>" + "<use href='#p'/>".repeat(490));
+        byte[] body = document.getBytes(StandardCharsets.UTF_8);
+        var reads = new AtomicInteger();
+        SiteIconSvg.checked(body, new SiteIconSvg.Deadline(reads::getAndIncrement, Long.MAX_VALUE));
+        int whileChecking = 1 + reads.get();
+        reads.set(0);
+
+        // 그리기 시작한 뒤로는 시계를 읽을 때마다 0.1초가 지난다. 컴퓨터의 빠르기와 상관없이 열 번째에 1초가 된다.
+        assertThat(SiteIconPng.convert(body, () -> Duration.ofMillis(100L * Math.max(0, reads.incrementAndGet() - whileChecking)).toNanos())).isEmpty();
+        assertThat(reads).hasValue(whileChecking + 10);
+    }
+
+
+    static Stream<Arguments> prefixes() {
+        return Stream.of(
+            Arguments.of("BOM", "\ufeff", true),
+            Arguments.of("BOM 뒤의 줄바꿈", "\ufeff\r\n", true),
+            Arguments.of("XML 이 정한 빈칸", " \t\r\n", true),
+            Arguments.of("BOM 둘", "\ufeff\ufeff", false),
+            Arguments.of("줄바꿈 뒤의 BOM", "\n\ufeff", false),
+            Arguments.of("전각 공백", "\u3000", false),
+            Arguments.of("BOM 뒤의 전각 공백", "\ufeff\u3000", false),
+            Arguments.of("XML 이 받지 않는 빈칸", "\u000b", false));
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("prefixes")
+    @DisplayName("문서 앞의 BOM 과 공백은 라이브러리가 원문을 읽을 때와 똑같이 받거나 버린다")
+    void readsPrefixLikeLibrary(String name, String prefix, boolean accepted) {
+        String document = prefix + svg(RED);
+        var library = new SVGLoader().load(new ByteArrayInputStream(document.getBytes(StandardCharsets.UTF_8)), null, LoaderContext.createDefault());
+
+        assertThat(library != null).isEqualTo(accepted);
+        assertThat(convert(document).isPresent()).isEqualTo(accepted);
+    }
+
+
+    static Stream<String> trailingSpaces() {
+        return Stream.of("fill:red\u3000", "fill:red\u3000;stroke:none", "fill:red\u2003", "fill:url(#g)\u3000", "opacity:0\u3000", "display:none\u3000",
+            "stroke:red;stroke-width:4\u3000", "stroke-dasharray:none\u3000");
+    }
+
+
+    @ParameterizedTest(name = "{index}")
+    @MethodSource("trailingSpaces")
+    @DisplayName("style 선언의 값 끝에 전각 공백이 있으면 라이브러리가 다른 값으로 읽으므로 넘기지 않고 버린다")
+    void rejectsTrailingWideSpace(String style) {
+        rejectsBeforeLibrary(svg(RED + "<rect width='9' height='9' style='" + style + "'/>"));
+    }
+
+
+    @Test
+    @DisplayName("전각 공백이나 BOM 을 어디에 끼워도 버리거나 끼우지 않은 것과 똑같이 그린다")
+    void neverDrawsSpacesDifferently() {
+        String content = "<linearGradient id='g'><stop offset='0' stop-color='blue'/></linearGradient>"
+            + "<path d='M1 1h9v9H1z' transform='translate(1 0) scale(1,.5)' fill='red' stroke='none' style='fill:url(#g);stroke:lime;stroke-width:2;opacity:.5;'/>"
+            + "<polygon points='9 9 15 9 15 15' class='a b' aria-label='로그인'/><use href='#g' style='display:none'/>";
+        byte[] expected = convert(svg(content)).orElseThrow();
+        for (String space : List.of("\u3000", "\u2003", "\u00a0", "\ufeff")) {
+            int drawn = 0;
+            for (int at = 0; at <= content.length(); at++) {
+                Optional<byte[]> png = convert(svg(content.substring(0, at) + space + content.substring(at)));
+                if (png.isPresent()) {
+                    drawn++;
+                    assertThat(png.get()).as("%s 앞의 U+%04x", content.substring(at), (int)space.charAt(0)).isEqualTo(expected);
+                }
+            }
+            assertThat(drawn).isPositive();
+        }
+    }
+
+
     @Test
     @DisplayName("문서를 다 확인한 뒤 시간이 지나면 그리지 않고 버린다")
     void stopsAtDeadlineWhileDrawing() throws Exception {
@@ -515,6 +633,42 @@ class SiteIconSvgTest {
 
     private static String svg(String content) {
         return "<svg xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink' viewBox='0 0 16 16'>" + content + "</svg>";
+    }
+
+
+    private static String nested(int groups) {
+        return svg("<g>".repeat(groups) + RED + "</g>".repeat(groups));
+    }
+
+
+    /** {@code use} 가 다른 {@code use} 를 거쳐 도형에 닿는 문서다. */
+    private static String chained(int depth) {
+        var groups = new StringBuilder("<g id='u0'>" + RED + "</g>");
+        for (int i = 1; i < depth; i++) {
+            groups.append("<g id='u").append(i).append("'><use href='#u").append(i - 1).append("'/></g>");
+        }
+        return svg("<defs>" + groups + "</defs><use href='#u" + (depth - 1) + "'/>");
+    }
+
+
+    private static String reused(int shapes, int times) {
+        return svg("<defs><g id='a'>" + RED.repeat(shapes) + "</g></defs>" + "<use href='#a'/>".repeat(times));
+    }
+
+
+    private static String sized(String size) {
+        return "<svg xmlns='http://www.w3.org/2000/svg' " + size + "><rect width='4096' height='4096' fill='red'/></svg>";
+    }
+
+
+    /** 16칸 안에서 스스로 겹치는 곡선이다. 획의 이음새까지 둥글게 그려 재 본 도형 가운데 가장 오래 걸렸다. */
+    private static String tangled(int curves) {
+        var random = new Random(1);
+        var path = new StringBuilder("M0 0");
+        for (int i = 0; i < curves; i++) {
+            path.append('Q').append(random.nextInt(16)).append(' ').append(random.nextInt(16)).append(' ').append(random.nextInt(16)).append(' ').append(random.nextInt(16));
+        }
+        return "<path id='p' d='" + path + "' fill='red' stroke='blue' stroke-linejoin='round' stroke-linecap='round'/>";
     }
 
 

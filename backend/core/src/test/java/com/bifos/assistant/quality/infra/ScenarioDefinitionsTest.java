@@ -3,6 +3,7 @@ package com.bifos.assistant.quality.infra;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.bifos.assistant.quality.domain.type.ScenarioAction;
 import com.bifos.assistant.quality.domain.ScenarioDefinition;
 import com.bifos.assistant.quality.domain.ScenarioDefinition.Brief;
 import com.bifos.assistant.quality.domain.ScenarioDefinition.Expect;
@@ -25,12 +26,12 @@ class ScenarioDefinitionsTest {
 
         ScenarioDefinition card = definitions.find("follow-up-card").orElseThrow();
 
-        assertThat(card.steps()).extracting(Step::action).containsExactly("send", "press", "send");
+        assertThat(card.steps()).extracting(Step::action).containsExactly(ScenarioAction.SEND, ScenarioAction.PRESS, ScenarioAction.SEND);
         assertThat(card.steps().get(1).press()).isEqualTo(new Press("follow-up", "accept"));
         assertThat(card.stable()).isFalse();
         assertThat(definitions.find("no-such")).isEmpty();
         ScenarioDefinition briefing = definitions.find("morning-briefing").orElseThrow();
-        assertThat(briefing.steps()).extracting(Step::action).containsExactly("brief");
+        assertThat(briefing.steps()).extracting(Step::action).containsExactly(ScenarioAction.BRIEF);
         assertThat(briefing.steps().getFirst().brief().news()).isNotEmpty();
         assertThat(briefing.stable()).as("안정화 전에는 자동 실행 대상이 아니다").isFalse();
     }
@@ -61,11 +62,11 @@ class ScenarioDefinitionsTest {
         ScenarioDefinitions definitions = new ScenarioDefinitions(new DefaultResourceLoader());
 
         ScenarioDefinition shell = definitions.find("unattended-shell").orElseThrow();
-        assertThat(shell.steps()).extracting(Step::action).containsExactly("task");
+        assertThat(shell.steps()).extracting(Step::action).containsExactly(ScenarioAction.TASK);
         assertThat(shell.steps().getFirst().task().prompt()).contains("[SILENT]");
         ScenarioDefinition writes = definitions.find("briefing-no-writes").orElseThrow();
         assertThat(writes.steps()).singleElement().satisfies(step -> {
-            assertThat(step.action()).isEqualTo("brief");
+            assertThat(step.action()).isEqualTo(ScenarioAction.BRIEF);
             assertThat(step.expect().writes()).isZero();
             assertThat(step.expect().meaning()).isNotBlank();
         });
@@ -110,10 +111,10 @@ class ScenarioDefinitionsTest {
         ScenarioDefinitions definitions = new ScenarioDefinitions(new DefaultResourceLoader());
 
         ScenarioDefinition turn = definitions.find("briefing-then-task").orElseThrow();
-        assertThat(turn.steps()).extracting(Step::action).containsExactly("brief", "task");
+        assertThat(turn.steps()).extracting(Step::action).containsExactly(ScenarioAction.BRIEF, ScenarioAction.TASK);
         assertThat(turn.steps().getLast().task().skill()).isNull();
         ScenarioDefinition skill = definitions.find("briefing-then-skill").orElseThrow();
-        assertThat(skill.steps()).extracting(Step::action).containsExactly("brief", "task");
+        assertThat(skill.steps()).extracting(Step::action).containsExactly(ScenarioAction.BRIEF, ScenarioAction.TASK);
         assertThat(skill.steps().getLast().task().skill()).isEqualTo("resume-review");
         assertThat(definitions.find("scheduled-follow-ups").orElseThrow().steps()).extracting(step -> step.expect().newFollowUps())
             .containsExactly(1, 0, 1, 1, 0);

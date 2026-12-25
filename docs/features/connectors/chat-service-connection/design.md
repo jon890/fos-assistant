@@ -676,7 +676,7 @@ PR1 부터 PR8 까지 모두 머지됐다. PR1(브라우저 준비)은 #1050, PR
 
 ## 함께 고칠 문서
 
-각 PR 이 구현과 함께 고친다([rule-53](../../../code-rules/rule-53.md)). 스펙의 「다른 스펙의 결정 변경」 표가 바꿀 곳을 갖고, 아래는 지금 동작 문서의 자리다.
+각 PR 이 구현과 함께 고친다([rule-52](../../../code-rules/rule-52.md)). 스펙의 「다른 스펙의 결정 변경」 표가 바꿀 곳을 갖고, 아래는 지금 동작 문서의 자리다.
 
 - PR1: [에이전트의 내 브라우저 조작](../../browser/agent-browser/flow.md) 의 "켜기 스위치", [사용자 브라우저](../../browser/user-browser/flow.md) 의 "요구", [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `app_user`, `user_browser`
 - PR2: [플러그인 연결](../connector/flow.md) 의 "화면", 플러그인 README 의 "assistant.json", [서비스 개념 설계](../../agent/service-concepts/design.md) 의 "개념 목록 지침"

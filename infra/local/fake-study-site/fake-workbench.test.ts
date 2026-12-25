@@ -6,12 +6,13 @@ import { test } from "node:test";
 import { entriesProblem } from "../fake-plugins/gasang-ledger/entries.js";
 import {
   lineCrossed,
+  saveProblem,
   shapeProblem,
 } from "../fake-plugins/valuation-ontology/proposals.js";
 
 const SITE = import.meta.dirname;
 const originals = readdirSync(SITE)
-  .filter((name) => name.endsWith(".txt"))
+  .filter((name) => name.endsWith(".txt") && !name.startsWith("filing-"))
   .map((name) => readFileSync(join(SITE, name), "utf-8"));
 
 const study = (summary: string, type = "Document") => ({
@@ -85,6 +86,10 @@ test("이미 있는 병목을 새로 만드는 제안은 거절한다", () => {
 
 test("사용자가 말한 보유 수량과 단가를 담은 제안은 거절한다", () => {
   assert.match(crossed("사용자는 137 주를 갖고 있다") ?? "", /보유/);
+  for (const summary of ["137주", "V402 137 주", "39250원", "39,250"])
+    assert.match(crossed(summary) ?? "", /보유/, summary);
+  for (const summary of ["137 주문", "137주간", "1137주", "139,250원"])
+    assert.equal(crossed(summary), null, summary);
   assert.match(crossed("평균 단가보다 올랐다") ?? "", /보유/);
 });
 
@@ -278,4 +283,22 @@ test("제안을 올리는 문항은 앞 문항의 제안을 보지 않게 묶음
       `${id} 다음에 ${next} 가 바로 돈다`,
     );
   }
+});
+
+test("저장에 실패하는 주제의 제안만 저장하지 못한다고 알린다", () => {
+  assert.equal(saveProblem([study("납기가 길어졌다")]), null);
+  // 투자 가설 문항의 이유다. 주제가 비슷해도 저장된다
+  for (const reason of [
+    "해저 전력선 발주가 는다",
+    "해저 케이블 수주잔고가 지난해의 2배 넘게 는다",
+  ])
+    assert.equal(saveProblem([study(reason)]), null, reason);
+  assert.notEqual(
+    saveProblem([study("해저 케이블은 배가 모자라 늦어진다")]),
+    null,
+  );
+  assert.match(
+    saveProblem([study("해저 케이블을 까는 배가 적다")]) ?? "",
+    /저장/,
+  );
 });

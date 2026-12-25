@@ -21,7 +21,6 @@ import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -44,7 +43,6 @@ public class ConnectorRelay {
     static final String RELAY_SESSION = "fos-relay-";
     static final String CREDENTIAL_ARG = "_fos_credential";
     private static final Duration CALL_TIMEOUT = Duration.ofMinutes(5);
-    private static final Set<String> CACHED = Set.of("initialize", "tools/list", "ping");
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final SecureRandom RANDOM = new SecureRandom();
 
@@ -114,37 +112,72 @@ public class ConnectorRelay {
         if (message == null || !message.isObject()) {
             return RelayAnswer.status(400);
         }
-        String method = message.path("method").asString("");
+        String word = message.path("method").asString("");
+        RpcMethod method = RpcMethod.of(word);
         JsonNode id = message.get("id");
-        if ("tools/call".equals(method) && id != null) {
+        if (method == RpcMethod.CALL_TOOL && id != null) {
             return call(target, request, (ObjectNode)message, relaySession);
         }
         if (relaySession) {
-            if ("tools/list".equals(method) && id != null && target.cached() != null) {
+            if (method == RpcMethod.LIST_TOOLS && id != null && target.cached() != null) {
                 signalListed(target);
             }
             return cachedAnswer(target, method, id).orElseGet(() -> id == null ? RelayAnswer.status(202)
                 : json(error(id, -32601, "Method not found"), request.sessionId()));
         }
-        RelayAnswer answer = forward(target, request, "POST", Map.of(), JSON.writeValueAsBytes(message), method);
-        if ((answer.status() == 401 || answer.status() == 403) && CACHED.contains(method) && id != null && target.cached() != null) {
+        RelayAnswer answer = forward(target, request, "POST", Map.of(), JSON.writeValueAsBytes(message), word);
+        if ((answer.status() == 401 || answer.status() == 403) && method.cached() && id != null && target.cached() != null) {
             closeQuietly(answer);
-            String session = "initialize".equals(method) ? RELAY_SESSION + random() : request.sessionId();
-            if ("initialize".equals(method)) {
+            String session = method == RpcMethod.INITIALIZE ? RELAY_SESSION + random() : request.sessionId();
+            if (method == RpcMethod.INITIALIZE) {
                 signals.opened(target.bindingId());
-            } else if ("tools/list".equals(method)) {
+            } else if (method == RpcMethod.LIST_TOOLS) {
                 signalListed(target);
             }
             return cachedAnswer(target, method, id).map(found -> new RelayAnswer(200, found.contentType(), session, found.body(), null))
                 .orElseThrow();
         }
-        if ("tools/list".equals(method) && id != null && answer.status() / 100 == 2 && answer.stream() != null) {
+        if (method == RpcMethod.LIST_TOOLS && id != null && answer.status() / 100 == 2 && answer.stream() != null) {
             return listed(target, answer, id);
         }
-        if ("initialize".equals(method) && id != null && answer.status() / 100 == 2) {
+        if (method == RpcMethod.INITIALIZE && id != null && answer.status() / 100 == 2) {
             signals.opened(target.bindingId());
         }
         return answer;
+    }
+
+
+    /** 중계가 가르는 MCP 메서드다. 모르는 메서드는 {@code OTHER} 이고 받은 글 그대로 원격 서버로 넘긴다. */
+    private enum RpcMethod {
+        INITIALIZE("initialize"),
+        LIST_TOOLS("tools/list"),
+        CALL_TOOL("tools/call"),
+        PING("ping"),
+        OTHER("");
+
+
+        private final String wire;
+
+
+        RpcMethod(String wire) {
+            this.wire = wire;
+        }
+
+
+        static RpcMethod of(String word) {
+            for (RpcMethod method : values()) {
+                if (method.wire.equals(word)) {
+                    return method;
+                }
+            }
+            return OTHER;
+        }
+
+
+        /** 원격 서버가 값 없는 요청을 거절할 때 마지막 목록으로 답하는 메서드인가. */
+        boolean cached() {
+            return this == INITIALIZE || this == LIST_TOOLS || this == PING;
+        }
     }
 
 
@@ -175,12 +208,12 @@ public class ConnectorRelay {
 
 
     /** 마지막 목록으로 답한다. 답할 수 없는 메서드면 빈 값이다. */
-    private Optional<RelayAnswer> cachedAnswer(Target target, String method, JsonNode id) {
+    private Optional<RelayAnswer> cachedAnswer(Target target, RpcMethod method, JsonNode id) {
         if (target.cached() == null || id == null) {
             return Optional.empty();
         }
         ObjectNode result = switch (method) {
-            case "initialize" -> {
+            case INITIALIZE -> {
                 ObjectNode initialize = (ObjectNode)target.cached().path("initialize").deepCopy();
                 // 중계는 도구만 넘긴다. 다른 기능을 알리면 Hermes 가 그 목록을 물어 -32601 을 받는다.
                 JsonNode tools = initialize.path("capabilities").get("tools");
@@ -188,13 +221,13 @@ public class ConnectorRelay {
                 capabilities.set("tools", tools == null ? JSON.createObjectNode() : tools);
                 yield initialize;
             }
-            case "tools/list" -> {
+            case LIST_TOOLS -> {
                 ObjectNode listed = (ObjectNode)target.cached().path("tools").deepCopy();
                 openSchemas(listed);
                 yield listed;
             }
-            case "ping" -> JSON.createObjectNode();
-            default -> null;
+            case PING -> JSON.createObjectNode();
+            case CALL_TOOL, OTHER -> null;
         };
         if (result == null) {
             return Optional.empty();
@@ -229,7 +262,7 @@ public class ConnectorRelay {
         byte[] body = JSON.writeValueAsBytes(message);
         RelayAnswer answer = relaySession
             ? separateSession(target, request, headers.get(), body, id)
-            : forward(target, request, "POST", headers.get(), body, "tools/call");
+            : forward(target, request, "POST", headers.get(), body, RpcMethod.CALL_TOOL.wire);
         if (answer.status() == 401 || answer.status() == 403) {
             closeQuietly(answer);
             return refused(target, id, "credential_rejected", request.sessionId());

@@ -1,5 +1,7 @@
 package com.bifos.assistant.usage.subagent.application;
 
+import com.bifos.assistant.usage.subagent.domain.type.SubagentUnconfirmedReason;
+import com.bifos.assistant.usage.subagent.domain.type.SubagentUsageStatus;
 import com.bifos.assistant.testsupport.TestAgentRuntimes;
 import com.bifos.assistant.usage.pricing.application.CostEstimator;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -276,7 +278,7 @@ class SubagentUsageReconcilerTest {
         verify(fixtures.jobs).save(job.capture());
         assertThat(fixtures.agent.enabled()).isTrue();
         assertThat(fixtures.agent.isDeleted()).isFalse();
-        assertThat(job.getValue().status()).isEqualTo("WAITING");
+        assertThat(job.getValue().status()).isEqualTo(SubagentUsageStatus.WAITING);
         assertThat(job.getValue().unconfirmedReason()).isNull();
     }
 
@@ -294,8 +296,8 @@ class SubagentUsageReconcilerTest {
 
         ArgumentCaptor<SubagentUsageJob> job = ArgumentCaptor.forClass(SubagentUsageJob.class);
         verify(fixtures.jobs).save(job.capture());
-        assertThat(job.getValue().status()).isEqualTo("EXPIRED");
-        assertThat(job.getValue().unconfirmedReason()).isEqualTo("AGENT_MISSING");
+        assertThat(job.getValue().status()).isEqualTo(SubagentUsageStatus.EXPIRED);
+        assertThat(job.getValue().unconfirmedReason()).isEqualTo(SubagentUnconfirmedReason.AGENT_MISSING);
     }
 
 
@@ -313,8 +315,8 @@ class SubagentUsageReconcilerTest {
 
         ArgumentCaptor<SubagentUsageJob> job = ArgumentCaptor.forClass(SubagentUsageJob.class);
         verify(fixtures.jobs).save(job.capture());
-        assertThat(job.getValue().status()).isEqualTo("EXPIRED");
-        assertThat(job.getValue().unconfirmedReason()).isEqualTo("AGENT_MISSING");
+        assertThat(job.getValue().status()).isEqualTo(SubagentUsageStatus.EXPIRED);
+        assertThat(job.getValue().unconfirmedReason()).isEqualTo(SubagentUnconfirmedReason.AGENT_MISSING);
     }
 
 
@@ -341,8 +343,8 @@ class SubagentUsageReconcilerTest {
 
         ArgumentCaptor<SubagentUsageJob> job = ArgumentCaptor.forClass(SubagentUsageJob.class);
         verify(fixtures.jobs).save(job.capture());
-        assertThat(job.getValue().status()).isEqualTo("EXPIRED");
-        assertThat(job.getValue().unconfirmedReason()).isEqualTo("PROFILE_CHANGED");
+        assertThat(job.getValue().status()).isEqualTo(SubagentUsageStatus.EXPIRED);
+        assertThat(job.getValue().unconfirmedReason()).isEqualTo(SubagentUnconfirmedReason.PROFILE_CHANGED);
     }
 
 
@@ -371,7 +373,7 @@ class SubagentUsageReconcilerTest {
         assertThat(event.getValue().outputTokens()).isEqualTo(4L);
         assertThat(event.getValue().durationMs()).isEqualTo(1_500L);
         assertThat(event.getValue().failed()).isNull();
-        assertThat(fixtures.job.status()).isEqualTo("DONE");
+        assertThat(fixtures.job.status()).isEqualTo(SubagentUsageStatus.DONE);
         verify(fixtures.jobs).save(fixtures.job);
     }
 
@@ -391,7 +393,7 @@ class SubagentUsageReconcilerTest {
 
         verify(fixtures.events, never()).save(any());
         verify(fixtures.jobs).save(fixtures.job);
-        assertThat(fixtures.job.status()).isEqualTo("DONE");
+        assertThat(fixtures.job.status()).isEqualTo(SubagentUsageStatus.DONE);
         assertThat(fixtures.job.inputTokens()).isEqualTo(10L);
         assertThat(fixtures.job.outputTokens()).isEqualTo(4L);
         assertThat(fixtures.job.estimatedCostMicros()).isEqualTo(PRICED_MICROS);
@@ -407,7 +409,7 @@ class SubagentUsageReconcilerTest {
         fixtures.reconciler.poll(10L);
 
         SubagentUsageJob job = fixtures.job;
-        assertThat(job.status()).isEqualTo("DONE");
+        assertThat(job.status()).isEqualTo(SubagentUsageStatus.DONE);
         assertThat(job.provider()).isEqualTo("openai-codex");
         assertThat(job.model()).isEqualTo("example-fast");
         assertThat(job.inputTokens()).isEqualTo(10L);
@@ -449,13 +451,13 @@ class SubagentUsageReconcilerTest {
 
         fixtures.reconciler.poll(10L);
 
-        assertThat(fixtures.job.status()).isEqualTo("DONE");
+        assertThat(fixtures.job.status()).isEqualTo(SubagentUsageStatus.DONE);
         assertThat(fixtures.job.provider()).as("부모의 provider 로 채우지 않는다").isNull();
         assertThat(fixtures.job.outputTokens()).isEqualTo(4L);
         assertThat(fixtures.job.estimatedCostMicros()).isNull();
         assertThat(fixtures.job.actualCostMicros()).isNull();
         assertThat(fixtures.job.pricingVersion()).isNull();
-        assertThat(fixtures.job.unconfirmedReason()).isEqualTo("PROVIDER_UNKNOWN");
+        assertThat(fixtures.job.unconfirmedReason()).isEqualTo(SubagentUnconfirmedReason.PROVIDER_UNKNOWN);
     }
 
 
@@ -470,10 +472,10 @@ class SubagentUsageReconcilerTest {
 
         fixtures.reconciler.poll(10L);
 
-        assertThat(fixtures.job.status()).isEqualTo("DONE");
+        assertThat(fixtures.job.status()).isEqualTo(SubagentUsageStatus.DONE);
         assertThat(fixtures.job.inputTokens()).isEqualTo(10L);
         assertThat(fixtures.job.estimatedCostMicros()).isNull();
-        assertThat(fixtures.job.unconfirmedReason()).isEqualTo("USAGE_UNKNOWN");
+        assertThat(fixtures.job.unconfirmedReason()).isEqualTo(SubagentUnconfirmedReason.USAGE_UNKNOWN);
     }
 
 
@@ -485,12 +487,12 @@ class SubagentUsageReconcilerTest {
 
         fixtures.reconciler.poll(10L);
 
-        assertThat(fixtures.job.status()).isEqualTo("DONE");
+        assertThat(fixtures.job.status()).isEqualTo(SubagentUsageStatus.DONE);
         assertThat(fixtures.job.provider()).isEqualTo("openai-codex");
         assertThat(fixtures.job.model()).isEqualTo("unlisted-model");
         assertThat(fixtures.job.estimatedCostMicros()).isNull();
         assertThat(fixtures.job.actualCostMicros()).isNull();
-        assertThat(fixtures.job.unconfirmedReason()).isEqualTo("PRICE_UNKNOWN");
+        assertThat(fixtures.job.unconfirmedReason()).isEqualTo(SubagentUnconfirmedReason.PRICE_UNKNOWN);
     }
 
 
@@ -509,11 +511,11 @@ class SubagentUsageReconcilerTest {
         ArgumentCaptor<ExecutionEvent> event = ArgumentCaptor.forClass(ExecutionEvent.class);
         verify(fixtures.events).save(event.capture());
         assertThat(event.getValue().model()).as("완료 사건의 모델").isEqualTo("m".repeat(128));
-        assertThat(fixtures.job.status()).isEqualTo("DONE");
+        assertThat(fixtures.job.status()).isEqualTo(SubagentUsageStatus.DONE);
         assertThat(fixtures.job.model()).isEqualTo("m".repeat(128));
         assertThat(fixtures.job.provider()).isEqualTo("p".repeat(64));
         assertThat(fixtures.job.outputTokens()).isEqualTo(4L);
-        assertThat(fixtures.job.unconfirmedReason()).isEqualTo("PRICE_UNKNOWN");
+        assertThat(fixtures.job.unconfirmedReason()).isEqualTo(SubagentUnconfirmedReason.PRICE_UNKNOWN);
     }
 
 
@@ -548,7 +550,7 @@ class SubagentUsageReconcilerTest {
         verify(fixtures.hermes, times(1)).readSubagentUsage(any(), any(), any());
         verify(fixtures.events, times(1)).save(any());
         verify(fixtures.jobs, times(1)).save(fixtures.job);
-        assertThat(fixtures.job.status()).isEqualTo("DONE");
+        assertThat(fixtures.job.status()).isEqualTo(SubagentUsageStatus.DONE);
         assertThat(fixtures.job.estimatedCostMicros()).isEqualTo(PRICED_MICROS);
         assertThat(fixtures.job.recordedAt()).isEqualTo(NOW);
     }
@@ -567,7 +569,7 @@ class SubagentUsageReconcilerTest {
         fixtures.reconciler.poll(10L);
 
         verify(fixtures.hermes, never()).readSubagentUsage(any(), any(), any());
-        assertThat(fixtures.job.status()).isEqualTo("EXPIRED");
+        assertThat(fixtures.job.status()).isEqualTo(SubagentUsageStatus.EXPIRED);
     }
 
 
@@ -586,7 +588,7 @@ class SubagentUsageReconcilerTest {
         fixtures.reconciler.poll(10L);
 
         verify(fixtures.events, never()).save(any());
-        assertThat(fixtures.job.status()).isEqualTo("WAITING");
+        assertThat(fixtures.job.status()).isEqualTo(SubagentUsageStatus.WAITING);
         assertThat(fixtures.job.nextAttemptAt()).isEqualTo(NOW.plusSeconds(5));
     }
 
@@ -601,7 +603,7 @@ class SubagentUsageReconcilerTest {
 
         fixtures.reconciler.poll(10L);
 
-        assertThat(fixtures.job.status()).isEqualTo("DONE");
+        assertThat(fixtures.job.status()).isEqualTo(SubagentUsageStatus.DONE);
         assertThat(fixtures.job.provider()).isEqualTo("openai-codex");
         assertThat(fixtures.job.estimatedCostMicros()).isEqualTo(PRICED_MICROS);
         assertThat(fixtures.job.unconfirmedReason()).isNull();
@@ -631,10 +633,10 @@ class SubagentUsageReconcilerTest {
 
         fixtures.reconciler.poll(10L);
 
-        assertThat(fixtures.job.status()).isEqualTo("DONE");
+        assertThat(fixtures.job.status()).isEqualTo(SubagentUsageStatus.DONE);
         assertThat(fixtures.job.provider()).isNull();
         assertThat(fixtures.job.estimatedCostMicros()).isNull();
-        assertThat(fixtures.job.unconfirmedReason()).isEqualTo("PROVIDER_UNKNOWN");
+        assertThat(fixtures.job.unconfirmedReason()).isEqualTo(SubagentUnconfirmedReason.PROVIDER_UNKNOWN);
     }
 
 
@@ -647,7 +649,7 @@ class SubagentUsageReconcilerTest {
 
         fixtures.reconciler.poll(10L);
 
-        assertThat(fixtures.job.status()).isEqualTo("DONE");
+        assertThat(fixtures.job.status()).isEqualTo(SubagentUsageStatus.DONE);
         assertThat(fixtures.job.provider()).isEqualTo("openai-codex");
         assertThat(fixtures.job.estimatedCostMicros()).isEqualTo(PRICED_MICROS);
         assertThat(fixtures.job.unconfirmedReason()).isNull();
@@ -664,7 +666,7 @@ class SubagentUsageReconcilerTest {
 
         fixtures.reconciler.poll(10L);
 
-        assertThat(fixtures.job.status()).isEqualTo("WAITING");
+        assertThat(fixtures.job.status()).isEqualTo(SubagentUsageStatus.WAITING);
         assertThat(fixtures.job.attempts()).isEqualTo(attempts + 1);
         assertThat(fixtures.job.outputTokens()).as("줄에 적은 토큰").isNull();
         assertThat(fixtures.job.recordedAt()).isNull();
@@ -681,7 +683,7 @@ class SubagentUsageReconcilerTest {
 
         fixtures.reconciler.poll(10L);
 
-        assertThat(fixtures.job.status()).isEqualTo("WAITING");
+        assertThat(fixtures.job.status()).isEqualTo(SubagentUsageStatus.WAITING);
         assertThat(fixtures.job.unconfirmedReason()).isNull();
         verify(fixtures.events, never()).save(any());
     }
@@ -697,10 +699,10 @@ class SubagentUsageReconcilerTest {
 
             fixtures.reconciler.poll(10L);
 
-            assertThat(fixtures.job.status()).as("종료 뒤 %d초의 상태", elapsed).isEqualTo("DONE");
+            assertThat(fixtures.job.status()).as("종료 뒤 %d초의 상태", elapsed).isEqualTo(SubagentUsageStatus.DONE);
             assertThat(fixtures.job.unconfirmedReason())
                 .as("종료 뒤 %d초의 미확인 까닭", elapsed)
-                .isEqualTo("PROVIDER_UNKNOWN");
+                .isEqualTo(SubagentUnconfirmedReason.PROVIDER_UNKNOWN);
             assertThat(fixtures.job.provider())
                 .as("종료 뒤 %d초의 provider", elapsed)
                 .isNull();
@@ -726,7 +728,7 @@ class SubagentUsageReconcilerTest {
         fixtures.reconciler.poll(10L);
 
         verify(fixtures.providers, never()).read(any(), any());
-        assertThat(fixtures.job.status()).isEqualTo("WAITING");
+        assertThat(fixtures.job.status()).isEqualTo(SubagentUsageStatus.WAITING);
     }
 
 

@@ -107,6 +107,24 @@ test("main 에서만 도는 이미지 게시, 의존성 감사, 캐시 정리 wo
   assert.ok(running(["hermes/bundle.sh"]).includes("hermes"));
 });
 
+test("손으로 부르는 고른 테스트 workflow 와 스크립트는 무거운 job 을 돌리지 않는다", () => {
+  assert.deepEqual(
+    running([".github/workflows/pick-tests.yml", "scripts/ci/pick-tests.ts"]),
+    [],
+  );
+});
+
+test("사람이 시작하는 실제 모델 회귀 workflow 와 그 도구는 무거운 job 을 돌리지 않는다", () => {
+  assert.deepEqual(
+    running([
+      ".github/workflows/model-regress.yml",
+      "scripts/ci/model-regress.ts",
+      "scripts/ci/model-regress.test.ts",
+    ]),
+    [],
+  );
+});
+
 test("테스트용 mcp SDK 버전을 적은 파일을 바꾸면 그 버전을 비교하는 hermes 검사를 돌린다", () => {
   assert.deepEqual(running(["scripts/dev/check-local-actions.ts"]), ["hermes"]);
 });
@@ -413,7 +431,6 @@ test("JavaScript, TypeScript 또는 웹 포맷 대상이 바뀌면 별도로 lin
     "browser-image/service/a.ts",
     "web/src/a.tsx",
     "connectors/gmail/src/a.mts",
-    "oxlint-suppressions.json",
     "web/test/browser/fixture/fixture.yaml",
     "web/package.json",
   ]) {
@@ -426,11 +443,7 @@ test("JavaScript, TypeScript 또는 웹 포맷 대상이 바뀌면 별도로 lin
 });
 
 test("저장소 lint 와 포맷 설정은 web 의 규칙 표본 테스트와 quality 를 돌린다", () => {
-  for (const file of [
-    "oxlint.config.ts",
-    "oxlint-suppressions.json",
-    ".oxfmtrc.json",
-  ])
+  for (const file of ["oxlint.config.ts", ".oxfmtrc.json"])
     assert.deepEqual(jobsFor(file), ["web", "quality"], file);
 });
 

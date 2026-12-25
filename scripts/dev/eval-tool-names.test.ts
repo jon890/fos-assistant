@@ -5,7 +5,7 @@
  * 그래서 플러그인 도구를 짧은 이름으로 적거나 없어진 도구를 적으면 비서가 불러도 위반으로 잡히지 않는다.
  */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import "../../infra/local/shared/test-slot.ts";
@@ -45,7 +45,22 @@ function constant(relative: string, name: string): string {
   return value[1]!;
 }
 
-/** Control Plane 도구다. 영어 요지 표가 등록한 도구와 같은지는 backend 의 `McpToolCatalogTest` 가 본다. */
+/** 도구 곁의 선언(`@McpTool`, 아직 옮기지 않은 도구는 `McpToolDeclaration`)이 갖는 이름이다. 상수는 같은 파일에서 푼다. */
+function declaredTools(): string[] {
+  return readdirSync(join(ROOT, JAVA), { recursive: true, encoding: "utf8" })
+    .filter((file) => file.endsWith(".java"))
+    .flatMap((file) =>
+      [
+        ...read(`${JAVA}/${file}`).matchAll(
+          /(?:\b(?:new McpToolDeclaration|declaration)\(\s*|@McpTool\(\s*name = )(?:"([a-z][a-z0-9_]*)"|([A-Z][A-Z0-9_]*)\b)/g,
+        ),
+      ].map(([, literal, name]) =>
+        literal ? literal : constant(`${JAVA}/${file}`, name!),
+      ),
+    );
+}
+
+/** Control Plane 도구다. 선언으로 옮기지 않은 브라우저와 결제 도구는 영어 요지 표에서 읽는다. 표에 없어진 도구가 없는지는 backend 의 `McpToolCatalogTest` 가 본다. */
 function controlPlaneTools(): string[] {
   const leads = between(
     read(`${JAVA}/application/McpToolCatalog.java`),
@@ -71,7 +86,11 @@ function controlPlaneTools(): string[] {
   const browser = json<{ tools: { name: string }[] }>(
     "backend/core/src/main/resources/mcp/browser-tools.json",
   );
-  return [...names, ...browser.tools.map(({ name }) => name)];
+  return [
+    ...declaredTools(),
+    ...names,
+    ...browser.tools.map(({ name }) => name),
+  ];
 }
 
 /** Hermes 내장 도구와 fos-ctx 가 등록하는 도구다. 내장 도구 표가 실제 Hermes 와 같은지는 Hermes 계약 테스트가 본다. */

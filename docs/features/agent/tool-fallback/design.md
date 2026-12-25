@@ -26,7 +26,7 @@
 | 모듈 | 책임 |
 | --- | --- |
 | `context` | 지침 글과 그것을 모든 실행의 `instructions` 에 넣는 일. 서비스 개념 목록을 넣는 자리와 같다 |
-| `shared.util` | 실패 글 끝 줄의 꼴(`ToolFailureText`). 다른 기능에 의존하지 않는다(rule-4). `mcp` 와 `connector`, `orchestration` 이 모두 쓰므로 층 순서상 아래인 `shared` 에 둔다(rule-3). PR1 이 [`backend/docs/code-architecture.md`](../../../../backend/docs/code-architecture.md) 의 `shared/util` 설명에 이 값을 더한다 |
+| `shared.util` | 실패 글 끝 줄의 꼴(`ToolFailureText`). 다른 기능에 의존하지 않는다. `mcp` 와 `connector`, `orchestration` 이 모두 쓰므로 층 순서상 아래인 `shared` 에 둔다(rule-3). PR1 이 [`backend/docs/code-architecture.md`](../../../../backend/docs/code-architecture.md) 의 `shared/util` 설명에 이 값을 더한다 |
 | `mcp` | Control Plane MCP 도구의 실패 결과. 도구 결과는 `McpToolService.result`, 인자 오류는 `mcp.presentation` 의 `McpRpc` 가 만든다 |
 | `connector.approval`, `mcp.presentation`, `orchestration` | 플러그인 도구 호출을 막는 판정 글(`ConnectorPolicyService`, `ConnectorApprovalReply`, `ConnectorFinancialIntake`, `ConnectorFinancialProducer`, `ToolGuardController`, `EventToolGuard`). fos-ctx 가 그 글을 그대로 모델에게 돌려주므로 REQ3 의 대상이다 |
 | `hermes/plugins/fos-ctx` | fos-ctx 가 직접 쓰는 실패 글과 Control Plane 판정 글의 전달. 글의 끝 줄은 `next_step.py` 가 만든다 |

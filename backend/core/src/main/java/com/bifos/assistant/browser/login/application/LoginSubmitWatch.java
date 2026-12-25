@@ -7,6 +7,7 @@ import com.bifos.assistant.browser.domain.BrowserLoginLink;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
+import com.bifos.assistant.browser.login.application.dto.LoginWatchEvent;
 import com.bifos.assistant.shared.error.FailureCause;
 import java.util.Arrays;
 import java.util.Optional;
@@ -82,19 +83,19 @@ public class LoginSubmitWatch {
             // 서버가 유지 선택을 누르는 중에 뜬 창은 사이트 거부 글이 아니다(login-keep 설계 「유지 누르기의 확인 창」)
             return;
         }
-        String type = event.path("type").asString("");
-        if ("dialog_closed".equals(type)) {
+        LoginWatchEvent type = LoginWatchEvent.of(event);
+        if (type == LoginWatchEvent.DIALOG_CLOSED) {
             entry.dialogOpen = false;
             onOpen.accept(false);
             return;
         }
-        if ("choice".equals(type)) {
+        if (type == LoginWatchEvent.CHOICE) {
             entry.dialogOpen = true;
             onOpen.accept(true);
             log.info("login tab dialog left open kind=choice");
             return;
         }
-        if (!"alert".equals(type)) {
+        if (type != LoginWatchEvent.ALERT) {
             return;
         }
         String message = event.path("message").asString("").strip();
@@ -116,13 +117,13 @@ public class LoginSubmitWatch {
         if (!loginHost.equals(event.path("host").asString(""))) {
             return;
         }
-        String type = event.path("type").asString("");
+        LoginWatchEvent type = LoginWatchEvent.of(event);
         String field = event.path("field").asString("");
-        if ("unread".equals(type)) {
+        if (type == LoginWatchEvent.UNREAD) {
             onSubmit.accept(LoginValues.unread(field.isEmpty() ? null : field));
             return;
         }
-        if (!"submitted".equals(type) || !event.path("values").isObject()) {
+        if (type != LoginWatchEvent.SUBMITTED || !event.path("values").isObject()) {
             return;
         }
         Boolean keep = event.path("keep").isBoolean() ? event.path("keep").asBoolean() : null;

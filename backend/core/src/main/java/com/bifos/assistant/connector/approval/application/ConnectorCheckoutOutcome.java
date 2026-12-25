@@ -52,6 +52,28 @@ final class ConnectorCheckoutOutcome {
     private static final long AMOUNT_BOUND = 1_000_000_000L;
 
 
+    /** 플러그인이 알린 결과 상태다. 모르는 상태는 {@code OTHER} 이고 결과를 모르는 것으로 본다. 상수 이름이 플러그인이 보내는 글이다. */
+    private enum SheetStatus {
+        NAVIGATE,
+        NOT_SHEET,
+        SHEET_MISMATCH,
+        ORDER_SHEET_READY,
+        HUMAN_ACTION_REQUIRED,
+        OTHER;
+
+
+        static SheetStatus of(JsonNode body) {
+            String word = body == null ? "" : body.path("status").asString("");
+            for (SheetStatus value : values()) {
+                if (value != OTHER && value.name().equals(word)) {
+                    return value;
+                }
+            }
+            return OTHER;
+        }
+    }
+
+
     /**
      * 채우기의 결과로 줄을 끝낸다.
      *
@@ -89,15 +111,15 @@ final class ConnectorCheckoutOutcome {
             bodies.fail(action, HUMAN_ACTION, new ConnectorErrorDetail(handoff.get("code").stringValue(), Map.of(), null).toStored(), now);
             return handOff(action, need.get(), handoff.get("tab").stringValue(), now);
         }
-        String status = body == null ? "" : body.path("status").asString("");
-        if (("NAVIGATE".equals(status) || "NOT_SHEET".equals(status)) && tabResult(body)) {
+        SheetStatus status = SheetStatus.of(body);
+        if ((status == SheetStatus.NAVIGATE || status == SheetStatus.NOT_SHEET) && tabResult(body)) {
             // claim 뒤 탭을 비서에게 넘겼거나 아직 주문서가 아니다. 승인을 끝내지 않고 비서를 기다린다(purchase-flow 설계 「PR1 구매 탭 허락」).
             row.releaseClaimedTicket();
             bodies.awaitAgent(action, body.get("tab").stringValue(),
-                agentGuide(executionArgsJson, body.get("tab").stringValue(), "NOT_SHEET".equals(status)), WAITING_LIFE, now);
+                agentGuide(executionArgsJson, body.get("tab").stringValue(), status == SheetStatus.NOT_SHEET), WAITING_LIFE, now);
             return Optional.empty();
         }
-        if ("SHEET_MISMATCH".equals(status) && tabResult(body)) {
+        if (status == SheetStatus.SHEET_MISMATCH && tabResult(body)) {
             // 주문서의 상품, 옵션, 수량이 승인과 다르다. 결제로 넘기지 않는다(purchase-flow 설계 DECISION2).
             bodies.fail(action, SHEET_MISMATCH, new ConnectorErrorDetail("PURCHASE_SHEET_MISMATCH", Map.of(), null).toStored(), now);
             return Optional.empty();
@@ -154,7 +176,7 @@ final class ConnectorCheckoutOutcome {
         return body != null && body.isObject()
             && (body.propertyNames().equals(Set.of("status", "finalAmountKrw", "tab"))
                 || body.propertyNames().equals(Set.of("status", "finalAmountKrw", "tab", "checked")))
-            && "ORDER_SHEET_READY".equals(body.get("status").asString(""))
+            && SheetStatus.of(body) == SheetStatus.ORDER_SHEET_READY
             && body.get("finalAmountKrw").isIntegralNumber() && body.get("finalAmountKrw").canConvertToLong()
             && body.get("finalAmountKrw").longValue() >= 0 && body.get("finalAmountKrw").longValue() < AMOUNT_BOUND
             && body.get("tab").isString() && body.get("tab").stringValue().matches(TAB);
@@ -163,7 +185,7 @@ final class ConnectorCheckoutOutcome {
 
     /** PR2 의 사람이 해야 함 결과다. 결제와 탭 확인은 플러그인이 낼 수 없다({@link HandoffNeed#fromWire}). */
     private static Optional<HandoffNeed> humanAction(JsonNode body) {
-        if (body == null || !body.isObject() || !"HUMAN_ACTION_REQUIRED".equals(body.path("status").asString(""))) {
+        if (body == null || !body.isObject() || SheetStatus.of(body) != SheetStatus.HUMAN_ACTION_REQUIRED) {
             return Optional.empty();
         }
         JsonNode handoff = body.get("handoff");

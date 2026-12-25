@@ -14,7 +14,7 @@ import java.util.Map;
  * @param updatedAt 마지막으로 바꾼 시각
  */
 public record ServerSecretRecord(
-    String name, boolean set, String prefix, Map<String, Object> meta, Long updatedBy, Instant updatedAt) {
+    String name, boolean set, String prefix, Map<String, String> meta, Long updatedBy, Instant updatedAt) {
 
     public ServerSecretRecord {
         meta = meta == null ? Map.of() : Map.copyOf(meta);

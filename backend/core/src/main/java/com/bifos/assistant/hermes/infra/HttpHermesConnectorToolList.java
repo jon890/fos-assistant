@@ -38,7 +38,7 @@ final class HttpHermesConnectorToolList {
 
 
     static ConnectorToolListing post(
-        RestClient client, String baseUrl, String token, String connectorId, Map<String, Object> request) {
+        RestClient client, String baseUrl, String token, String connectorId, ConnectorCallBody request) {
         final JsonNode body;
         try {
             body = client.post()
