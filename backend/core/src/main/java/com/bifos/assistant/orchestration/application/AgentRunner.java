@@ -132,7 +132,7 @@ public class AgentRunner {
      * {@code tier} 가 있으면 대화의 모델 선택 대신 그 단계로 돈다. 대화의 선택은 바꾸지 않는다. 예약 작업이 「/에이전트 · 스킬」 로 맡긴
      * 실행이 작업의 모델 단계를 쓰게 한다(single-chat-ui 설계 DECISION27).
      *
-     * @param known 부르는 쪽이 아는 출처. 부모가 있으면 부모의 값과 함께 보고 하나라도 참이면 참이다
+     * @param known 부르는 쪽이 아는 출처. 뜻은 {@link RunOrigin} 이 갖는다
      */
     public AgentRun run(
         CurrentUser user,
@@ -162,8 +162,9 @@ public class AgentRunner {
         boolean promotedTree = parentExecutionId != null && delegatedAsks.memoryReadOnly(parentExecutionId, rootExecutionId);
         InstructionScope scope = scopeOf(rootExecutionId, proactiveTree || memoryReadOnly || promotedTree);
         context = contextAssembler.withResponseInstructions(context, user, scope);
-        // 바깥 서비스를 보기만 하는 실행이 맡긴 일도 보기만 한다. 사용자가 단추로 연 살펴보기는 그 실행 줄의 값이 거짓이라 받지 않는다
-        boolean viewOnly = unattended || known.viewOnly() || origins.viewOnly(parentExecutionId);
+        // 바깥 서비스를 보기만 하는 실행이 맡긴 일도 보기만 한다. 사용자가 단추로 연 살펴보기는 그 실행 줄의 값이 거짓이라 받지 않는다.
+        // 사람이 카드에서 고른 하위 작업은 부르는 쪽이 값을 정해 부모를 보지 않는다
+        boolean viewOnly = unattended || known.viewOnly() || !known.viewOnlySettled() && origins.viewOnly(parentExecutionId);
         context = context.withInstructions(UnattendedInstructions.appendTo(context.instructions(), viewOnly));
         ExecutionContextSnapshot snapshot = new ExecutionContextSnapshot(
             context.chars(),

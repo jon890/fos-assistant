@@ -35,6 +35,7 @@ import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.tree.application.dto.RunOrigin;
 import com.bifos.assistant.usage.execution.domain.DelegationKey;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import java.util.List;
@@ -110,7 +111,7 @@ class PromotedDelegatedAskTest extends SubtaskTestSupport {
     @DisplayName("예약 작업과 브리핑의 손자가 물으면 별도 일이 되고, 답하면 손자와 부모가 압축 뒤 세션에서 차례로 이어 간다")
     void grandchildResumesOutsideOldTree(String source) {
         AgentExecution origin = originTurn();
-        jdbc.update("UPDATE agent_execution SET unattended = TRUE WHERE id = ?", origin.id());
+        jdbc.update("UPDATE agent_execution SET unattended = TRUE, from_unattended_work = TRUE, view_only = TRUE WHERE id = ?", origin.id());
         Agent helper = agents.save(Agent.of("ask-helper", "도우미", "ask-helper", "http://agent-runtime.test/p/helper",
             CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, dad.id()));
         boolean briefing = source.equals("아침 브리핑");
@@ -149,6 +150,10 @@ class PromotedDelegatedAskTest extends SubtaskTestSupport {
         assertThat(resumed.parentExecutionId()).isNull();
         assertThat(result.parentExecutionId()).isNull();
         assertThat(owners.unattendedTree(resumed)).isFalse();
+        assertThat(executions.findById(grandchild.id()).orElseThrow().viewOnly()).as("답하기 전에는 보기만 한다").isTrue();
+        assertThat(resumed.viewOnly()).as("사람이 답한 뒤 이어 간 손자는 고른 일을 그대로 한다").isFalse();
+        assertThat(result.viewOnly()).as("그 결과를 받아 이어 간 부모도 같다").isFalse();
+        assertThat(resumed.startedFromUnattendedWork(executions::findById)).as("시작한 쪽의 표시는 남아 기억을 쓰지 않는다").isTrue();
         assertThat(checkGuard.checkOf(resumed)).isEmpty();
         assertThat(checkGuard.checkOf(result)).isEmpty();
         assertThat(asks.memoryReadOnly(resumed.id(), resumed.treeRootId())).isTrue();
@@ -211,6 +216,27 @@ class PromotedDelegatedAskTest extends SubtaskTestSupport {
         } finally {
             turns.close(handle);
         }
+    }
+
+
+    @Test
+    @DisplayName("예약 작업에서 올라온 질문에 보기만 하는 실행이 대신 답하면 이어 가는 실행도 보기만 한다")
+    void answerByViewOnlyRunKeepsViewOnly() {
+        AgentExecution origin = originTurn();
+        jdbc.update("UPDATE agent_execution SET unattended = TRUE, from_unattended_work = TRUE, view_only = TRUE WHERE id = ?", origin.id());
+        stub().beforeAwait(() -> await(finishDelegations));
+        AgentExecution asking = delegate(origin, worker, "카드가 어느 것인지 확인한다");
+        assertThat(asks.ask(dad.id(), asking.id(), cardQuestion())).isEqualTo(AskOutcome.OPENED);
+        DelegatedSubtask work = subtasks.findAll().getFirst();
+        finishDelegations.countDown();
+        eventually(() -> row(work.id(), 0).status() == SubtaskStatus.PAUSED, "답을 기다린다");
+
+        asks.answer(dad.id(), asks.find(work.id(), asking.id()).orElseThrow(), cardQuestion().answered(List.of(List.of("국민카드"))),
+            new RunOrigin(true, true, false));
+        scheduler.requestResume(dad.id(), work.id());
+
+        eventually(() -> row(work.id(), 0).status() == SubtaskStatus.SUCCEEDED, "답을 받아 일이 끝난다");
+        assertThat(executions.findById(row(work.id(), 0).resultExecutionId()).orElseThrow().viewOnly()).isTrue();
     }
 
 

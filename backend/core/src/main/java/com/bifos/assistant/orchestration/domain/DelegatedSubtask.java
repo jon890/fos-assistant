@@ -153,7 +153,7 @@ public class DelegatedSubtask extends CreatedAtEntity {
 
     /**
      * 바깥 서비스를 보기만 하는 실행이 이 줄을 더하거나 다시 하게 했거나, 이 줄의 질문에 대신 답했다. {@link #unattendedEdit} 는 사용자가 단추로 연 살펴보기에서 이어 간 답도 참이라 나눠
-     * 적는다. 한 번 참이면 되돌리지 않는다. {@code DelegatedSubtaskRepository.markViewOnlyEdit} 만 바꾼다.
+     * 적는다. {@code DelegatedSubtaskRepository.markViewOnlyEdit} 가 적고, 사람이 그 계획을 카드에서 시작할 때만 {@code clearViewOnlyEdit} 가 되돌린다.
      */
     @ColumnDefault("false")
     @Column(name = "view_only_edit", nullable = false, updatable = false)
@@ -330,7 +330,7 @@ public class DelegatedSubtask extends CreatedAtEntity {
 
 
     /**
-     * 이 줄의 실행이 바깥 서비스를 보기만 하는가. 처음 맡긴 실행이나 이 줄을 고친 실행이 보기만 하면 참이다.
+     * 이 줄을 바깥 서비스를 보기만 하는 실행이 맡기거나 고쳤는가. 그 뒤 사람이 카드에서 골랐는지는 보지 않는다. 다음 실행의 값은 {@code SubtaskViewOnly} 가 정한다.
      *
      * @param byExecution 실행 번호로 그 실행이 보기만 하는지를 내는 함수. 번호를 모르면 null 을 넘긴다
      */

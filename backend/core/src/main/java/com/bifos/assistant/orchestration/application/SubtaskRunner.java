@@ -2,6 +2,7 @@ package com.bifos.assistant.orchestration.application;
 
 import com.bifos.assistant.usage.tree.application.dto.RunOrigin;
 import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
+import com.bifos.assistant.orchestration.plan.application.SubtaskViewOnly;
 import com.bifos.assistant.orchestration.domain.Handoff;
 import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
@@ -82,6 +83,7 @@ public class SubtaskRunner {
     private final DelegatedAsks asks;
     private final LiveProperties<DelegationProperties> properties;
     private final UnattendedOrigins origins;
+    private final SubtaskViewOnly viewOnly;
 
 
     /**
@@ -148,7 +150,7 @@ public class SubtaskRunner {
                 }
                 : next -> store.replaceRuntimeSession(subtaskId, subtask.runtimeSessionId(), next);
             RunOrigin known = new RunOrigin(
-                subtask.startedFromUnattendedWork(origins::fromUnattendedWork), subtask.viewOnly(origins::viewOnly), subtask.evaluation());
+                subtask.startedFromUnattendedWork(origins::fromUnattendedWork), viewOnly.of(subtask), subtask.evaluation(), true);
             handedOff = true;
             if (unparented) {
                 delegations.runs().runUnparented(
