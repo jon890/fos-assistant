@@ -481,6 +481,8 @@ function adminBinding(
     waitingSince: SHOWN_SINCE,
     // 기본 줄은 대기가 24시간을 넘어 다시 확인할 수 있는 줄이다.
     recheckable: true,
+    installStalled: false,
+    preparing: true,
     ...overrides,
   };
 }
@@ -516,6 +518,7 @@ test("관리자는 바인딩마다 한 줄을 보고 다시 확인에 목록에�
                 restartRequired: false,
                 restartRequiredSince: null,
                 recheckable: false,
+                preparing: false,
               }
             : {},
         ),
@@ -561,7 +564,7 @@ test("관리자는 바인딩마다 한 줄을 보고 다시 확인에 목록에�
   ).toBe(true);
 });
 
-test("관리자 목록은 진행 중인 줄과 선언하지 않은 도구가 있는 줄에는 단추를 두지 않고, 실패한 줄에만 다시 확인을 보인다", async ({
+test("관리자 목록은 서버가 이어 가는 줄만 자동 반영 중으로 보이고, 실패하거나 멈춘 줄에는 까닭과 다시 확인을 보인다 @both", async ({
   page,
 }) => {
   const settled = { restartRequired: false, restartRequiredSince: null };
@@ -570,7 +573,22 @@ test("관리자 목록은 진행 중인 줄과 선언하지 않은 도구가 있
       json: [
         adminBinding("agent-live", { ...settled, recheckable: false }),
         adminBinding("agent-restart", { recheckable: false }),
-        adminBinding("agent-failed", { ...settled, applyFailed: true }),
+        adminBinding("agent-failed", {
+          ...settled,
+          applyFailed: true,
+          preparing: false,
+        }),
+        adminBinding("agent-stopped", {
+          ...settled,
+          waitingSince: null,
+          preparing: false,
+        }),
+        adminBinding("agent-stalled", {
+          ...settled,
+          waitingSince: null,
+          installStalled: true,
+          preparing: false,
+        }),
         adminBinding("agent-tools", {
           ...settled,
           userId: 78,
@@ -579,13 +597,14 @@ test("관리자 목록은 진행 중인 줄과 선언하지 않은 도구가 있
           undeclaredTools: 1,
           waitingSince: null,
           recheckable: false,
+          preparing: false,
         }),
       ],
     }),
   );
   await page.goto("/admin/connections");
   const rows = page.getByTestId("connector-admin-panel").getByRole("listitem");
-  await expect(rows).toHaveCount(4);
+  await expect(rows).toHaveCount(6);
   for (const code of ["agent-live", "agent-restart"]) {
     const row = rows.filter({ hasText: `에이전트 ${code}` });
     await expect(row).toContainText("자동 반영 중");
@@ -595,12 +614,30 @@ test("관리자 목록은 진행 중인 줄과 선언하지 않은 도구가 있
   await expect(failed).toContainText("반영 실패");
   await expect(failed).toContainText("자동 반영이 실패했어요.");
   await expect(failed.getByRole("button", { name: "다시 확인" })).toBeVisible();
+  for (const [code, label] of [
+    ["agent-stopped", "확인하지 못함"],
+    ["agent-stalled", "붙이지 못함"],
+  ] as const) {
+    const row = rows.filter({ hasText: `에이전트 ${code}` });
+    await expect(row).toContainText(label);
+    await expect(row).toContainText(
+      "자동 반영이 멈췄어요. 「다시 확인」 을 눌러 주세요.",
+    );
+    await expect(row).not.toContainText("자동 반영 중");
+    await expect(row).not.toContainText("하루 넘게");
+    await expect(row.getByRole("button", { name: "다시 확인" })).toBeVisible();
+  }
   const tools = rows.filter({ hasText: "도구 확인 사용자" });
   await expect(tools).toContainText("붙음");
   await expect(tools.getByTestId("admin-undeclared")).toContainText(
     "선언하지 않은 도구 1개",
   );
   await expect(tools.getByRole("button", { name: "다시 확인" })).toHaveCount(0);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
 });
 
 test("관리자의 다시 확인이 거절되면 까닭마다 정해 둔 문구를 보이고 목록을 다시 읽는다", async ({

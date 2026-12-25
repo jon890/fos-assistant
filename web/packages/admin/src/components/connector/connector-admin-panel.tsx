@@ -12,6 +12,7 @@ import {
   CardTitle,
 } from "@fos/shared/components/ui/card.tsx";
 import {
+  bindingStateLabel,
   confirmAdminConnection,
   readAdminConnections,
   type AdminConnection,
@@ -23,16 +24,20 @@ const key = (connection: AdminConnection) =>
   `${connection.agentCode}/${connection.connectorId}`;
 
 /**
- * 반영 실패, 자동 반영 중, 그 밖(선언하지 않은 도구만 남은 바인딩)으로 나눠 상태 글을 낸다.
- * 반영은 재시작 대기를 포함해 모두 Control Plane 이 스스로 한다. 자동 반영이 실패했거나 대기가 24시간을 넘은 줄만
- * 관리자가 「다시 확인」 으로 다시 맞춘다(`recheckable`).
+ * 서버가 스스로 이어 가는 줄(재시작 대기 포함)만 「자동 반영 중」 이고, 나머지는 사용자 화면과 같은 말을 쓴다. 멈춘 줄은
+ * 「확인하지 못함」 이나 「붙이지 못함」, 실패한 줄은 「반영 실패」 다.
  * 바인딩의 `READY` 는 에이전트에 붙었다는 뜻이라 연결 상태의 「연결됨」 이 아니라 「붙음」 이다.
  */
 function statusText(connection: AdminConnection): string {
-  if (connection.applyFailed) return "반영 실패";
-  if (connection.restartRequired || connection.status === "PENDING")
-    return "자동 반영 중";
-  return "붙음";
+  return connection.preparing ? "자동 반영 중" : bindingStateLabel(connection);
+}
+
+/** 「다시 확인」 을 누를 까닭이다. 단추가 보이는 줄(`recheckable`)에만 쓴다. */
+function recheckReason(connection: AdminConnection): string {
+  if (connection.applyFailed) return "자동 반영이 실패했어요.";
+  return connection.preparing
+    ? "하루 넘게 자동 반영이 끝나지 않았어요."
+    : "자동 반영이 멈췄어요. 「다시 확인」 을 눌러 주세요.";
 }
 
 export function ConnectorAdminPanel({
@@ -124,7 +129,7 @@ export function ConnectorAdminPanel({
                   ) : null}
                 </div>
                 {connection.recheckable ? (
-                  <div className="flex flex-col items-end gap-1">
+                  <div className="ml-auto flex flex-col items-end gap-1">
                     <Button
                       disabled={pending !== null}
                       variant="outline"
@@ -135,9 +140,7 @@ export function ConnectorAdminPanel({
                       다시 확인
                     </Button>
                     <span className="text-xs text-muted-foreground">
-                      {connection.applyFailed
-                        ? "자동 반영이 실패했어요."
-                        : "하루 넘게 자동 반영이 끝나지 않았어요."}
+                      {recheckReason(connection)}
                     </span>
                   </div>
                 ) : null}
