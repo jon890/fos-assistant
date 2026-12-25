@@ -15,6 +15,8 @@ import com.bifos.assistant.chat.turn.application.dto.SteerSettlement;
 import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
 import com.bifos.assistant.chat.turn.application.port.TurnSteerLedger;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
+import com.bifos.assistant.runtime.application.dto.RunEvent;
+import com.bifos.assistant.runtime.application.dto.RunEventKind;
 import com.bifos.assistant.runtime.application.dto.RunOutcome;
 import com.bifos.assistant.runtime.application.dto.RunResult;
 import com.bifos.assistant.runtime.application.dto.SteerOutcome;
@@ -424,6 +426,35 @@ class TurnSteersTest {
         verify(runtime).steer(TARGET, "run-1", "카드 사실");
         assertThat(ledger.events).containsExactly("settle root=300 COMPLETED pending=null");
         assertThat(undelivered).hasValue(0);
+    }
+
+
+    @Test
+    @DisplayName("글이 흐르는 중이거나 run 이 끝났으면 카드 사실을 보내지 않고 turn 끝에 알리며, 도구를 시작하면 다시 보낸다")
+    void cardFactIsHeldWhileAnswerFlows() {
+        TurnHandle handle = runningTurn();
+        AtomicInteger undelivered = new AtomicInteger();
+        steers.observed(handle, event(RunEventKind.MESSAGE_DELTA, "주문서를 "));
+        steers.tellCardFact(CONVERSATION, ROOT, "글 중 사실", undelivered::incrementAndGet);
+        steers.observed(handle, event(RunEventKind.TOOL_STARTED, null));
+        steers.observed(handle, event(RunEventKind.TOOL_COMPLETED, null));
+        steers.tellCardFact(CONVERSATION, ROOT, "도구 뒤 사실", undelivered::incrementAndGet);
+        steers.observed(handle, event(RunEventKind.RUN_COMPLETED, null));
+        steers.tellCardFact(CONVERSATION, ROOT, "끝난 뒤 사실", undelivered::incrementAndGet);
+        assertThat(undelivered).as("답이 도는 동안에는 부르지 않는다").hasValue(0);
+
+        steers.runEnded(handle, succeeded("답", null));
+        steers.turnEnded(handle, CONVERSATION);
+
+        verify(runtime).steer(TARGET, "run-1", "도구 뒤 사실");
+        verify(runtime, never()).steer(TARGET, "run-1", "글 중 사실");
+        verify(runtime, never()).steer(TARGET, "run-1", "끝난 뒤 사실");
+        assertThat(undelivered).hasValue(2);
+    }
+
+
+    private static RunEvent event(RunEventKind kind, String text) {
+        return new RunEvent(kind, text, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
     }
 
 

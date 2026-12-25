@@ -9,6 +9,8 @@ import com.bifos.assistant.chat.turn.application.dto.JudgmentTarget;
 import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
 import com.bifos.assistant.chat.turn.application.port.TurnSteerLedger;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
+import com.bifos.assistant.runtime.application.dto.RunEvent;
+import com.bifos.assistant.runtime.application.dto.RunEventKind;
 import com.bifos.assistant.runtime.application.dto.RunOutcome;
 import com.bifos.assistant.runtime.application.dto.RunResult;
 import com.bifos.assistant.runtime.application.dto.SteerOutcome;
@@ -60,6 +62,7 @@ public class TurnSteers {
     /** turn 이 실행 줄을 만들었다. 이 실행 번호로 끼운 글을 묶고 turn 끝에 정리한다. */
     public void turnStarted(TurnHandle handle, Long executionId) {
         handle.steerRuns.clear();
+        handle.answerFlowing = false;
         handle.steerRoot = executionId;
         handle.rootReady.complete(executionId);
     }
@@ -79,6 +82,20 @@ public class TurnSteers {
             judgments = CompletableFuture.allOf(handle.earlyJudgments.toArray(CompletableFuture[]::new));
         }
         CompletableFuture.anyOf(handle.stopRequested, judgments).join();
+    }
+
+
+    /**
+     * 도는 run 의 사건을 보고 지금 마지막 글이 나가는 중일 수 있는지 적는다. 글이 흐르면 참이고 도구를 시작하면 다시 거짓이다. 사건을 읽는 스레드를 막지 않게
+     * {@code steerLock} 을 잡지 않는다.
+     */
+    public void observed(TurnHandle handle, RunEvent event) {
+        if (event.kind() == RunEventKind.TOOL_STARTED) {
+            handle.answerFlowing = false;
+        } else if (event.kind().terminal()
+            || (event.kind() == RunEventKind.MESSAGE_DELTA && event.text() != null && !event.text().isEmpty())) {
+            handle.answerFlowing = true;
+        }
     }
 
 
@@ -132,7 +149,10 @@ public class TurnSteers {
     /**
      * 사용자가 카드에서 한 일을 그 카드를 띄운 도는 답에 알린다(mid-turn-message 설계 「카드에서 그만둔 일 알리기」). 말풍선과 대기 줄은 만들지 않는다.
      *
-     * <p>{@code undelivered} 는 모델이 이 글을 받지 못한 것이 확실할 때만 한 번 부른다. 런타임이 거절했거나, 넣지 못하고 돌려줬거나, 받을 실행이 이미 끝난
+     * <p>글이 흐르는 중이면 보내지 않고 거절과 같이 다룬다. 그때 넣은 글은 Hermes 가 받았다고 답하고도 원래 답을 지우거나 다음 run 에 넣는다
+     * (hermes/docs/contract/runs-api.md 「넣지 못한 글의 실측」).
+     *
+     * <p>{@code undelivered} 는 모델이 이 글을 받지 못한 것이 확실할 때만 한 번 부른다. 보내지 않았거나, 런타임이 거절했거나 돌려줬거나, 받을 실행이 이미 끝난
      * 때다. 받았는지 모르면 부르지 않는다. 부르면 같은 일에 답이 두 번 나올 수 있다. 사용자가 멈춘 turn 도 부르지 않는다.
      *
      * @param rootExecutionId 그 카드를 띄운 답의 루트 실행. 다른 답이 돌면 그 답에는 보내지 않는다
@@ -156,7 +176,7 @@ public class TurnSteers {
 
 
     private SteerOutcome sendCardFact(TurnHandle handle, String text) {
-        if (!steerable(handle)) {
+        if (!steerable(handle) || handle.answerFlowing) {
             return SteerOutcome.REJECTED;
         }
         TurnRunRef run = handle.getRootRun();

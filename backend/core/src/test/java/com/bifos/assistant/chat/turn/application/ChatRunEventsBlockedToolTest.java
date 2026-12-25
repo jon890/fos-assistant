@@ -13,12 +13,14 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
+import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
 import com.bifos.assistant.chat.turn.application.dto.PendingTurn;
 import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
 import com.bifos.assistant.chat.turn.application.dto.SequenceCounter;
 import com.bifos.assistant.deploy.application.DeployIntakeTestSupport;
 import com.bifos.assistant.hermes.config.HermesProperties;
+import com.bifos.assistant.runtime.application.port.AgentRuntime;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.runtime.application.dto.RunCommand;
@@ -41,6 +43,8 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.ArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -55,6 +59,8 @@ class ChatRunEventsBlockedToolTest {
     private final LostRunRelease release = mock(LostRunRelease.class);
     private final ExecutionRecorder executions = mock(ExecutionRecorder.class);
     private final TurnCancellation turns = mock(TurnCancellation.class);
+    private final BackgroundTasks background = mock(BackgroundTasks.class);
+    private final TurnSteers steers = mock(TurnSteers.class);
     @SuppressWarnings("unchecked")
     private final ChatRunEvents events = new ChatRunEvents(
         mock(AgentConnectorBindings.class),
@@ -71,10 +77,10 @@ class ChatRunEventsBlockedToolTest {
         mock(ExecutionEventRepository.class),
         turns,
         mock(UserExecutionLimiter.class),
-        mock(BackgroundTasks.class),
+        background,
         DeployIntakeTestSupport.receiving(),
         mock(TurnResponseTimes.class),
-        mock(TurnSteers.class));
+        steers);
 
 
     @Test
@@ -186,6 +192,32 @@ class ChatRunEventsBlockedToolTest {
     private static RunEvent delta(String text) {
         return new RunEvent(RunEventKind.MESSAGE_DELTA, text, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
             null, null, null);
+    }
+
+
+    @Test
+    @DisplayName("스트림으로 받은 사건을 끼우기에도 넘겨 글이 흐르는 중인지 알게 한다")
+    void relaysEventsToSteers() {
+        PendingTurn pending = new PendingTurn(null, null, mock(Agent.class), mock(RunCommand.class), mock(AgentExecution.class), new SequenceCounter(),
+            new StringBuilder(), null, null);
+        TurnHandle handle = mock(TurnHandle.class);
+        when(handle.cancelled()).thenReturn(new AtomicBoolean());
+        AgentRuntime runtime = mock(AgentRuntime.class);
+        when(runtimes.of(any())).thenReturn(runtime);
+        RunEvent received = delta("답");
+        doAnswer(call -> {
+            ((Runnable)call.getArgument(1)).run();
+            return null;
+        }).when(background).start(any(), any());
+        doAnswer(call -> {
+            call.<Consumer<RunEvent>>getArgument(2).accept(received);
+            return null;
+        }).when(runtime).openEvents(any(), any(), any(), any(), any());
+
+        events.relay(pending, "run-1", handle, sent -> {
+        });
+
+        verify(steers).observed(handle, received);
     }
 
 

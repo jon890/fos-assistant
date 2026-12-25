@@ -72,6 +72,10 @@ public final class TurnHandle {
     @Getter(AccessLevel.NONE)
     final List<CardFact> cardFacts = new ArrayList<>();
 
+    /** 모델이 도구를 부르지 않고 글을 쓰는 중이거나 run 이 끝났다. 마지막 글일 수 있다({@link TurnSteers#observed}). */
+    @Getter(AccessLevel.NONE)
+    volatile boolean answerFlowing;
+
     /** 대기 글 turn 이 대화 자리를 잡은 시각이다. 응답 시간의 앞 turn 대기가 여기서 끝난다. 다른 turn 은 비어 있다. */
     volatile Instant openedAt;
 

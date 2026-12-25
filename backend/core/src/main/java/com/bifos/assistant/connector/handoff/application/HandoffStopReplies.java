@@ -12,6 +12,8 @@ import com.bifos.assistant.chat.turn.application.TurnSteers;
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
+import com.bifos.assistant.connector.approval.domain.PaymentBundleHandoffs;
 import com.bifos.assistant.deploy.application.DeployIntake;
 import com.bifos.assistant.deploy.application.dto.Admission;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -69,6 +71,7 @@ class HandoffStopReplies implements HeldContinuations {
     private final ExecutionAgentQuery executions;
     private final SubtaskExecutionRepository subtaskExecutions;
     private final HandoffSiteNames siteNames;
+    private final ConnectorActionRepository actions;
     /** 도는 답에 전하지 못해 그 답이 닫힌 뒤 열 마무리 답이다. 대화마다 미룬 순서대로 둔다. */
     private final Map<Long, Deque<StopReply>> deferred = new ConcurrentHashMap<>();
 
@@ -115,15 +118,23 @@ class HandoffStopReplies implements HeldContinuations {
         if (root == null || !steers.answering(conversationId, root)) {
             return Optional.empty();
         }
-        String site = siteNames.reference(action);
-        StopReply reply = new StopReply(user, conversationId, origin, replyText(site, HandoffNeed.PAYMENT), null);
-        return Optional.of(() -> steers.tellCardFact(conversationId, root, sheetStoppedFact(site), () -> openWhenIdle(reply)));
+        // 사이트 이름은 등록 도메인이나 플러그인 이름이다. 화면에서 읽은 상품과 가게 이름은 넣지 않는다
+        String stopped = stoppedText(siteNames.reference(action), HandoffNeed.PAYMENT) + sheetOrder(user, action, root);
+        StopReply reply = new StopReply(user, conversationId, origin, stopped + " " + REPLY_GUIDE, null);
+        return Optional.of(() -> steers.tellCardFact(conversationId, root, stopped + " " + SHEET_CLOSED, () -> openWhenIdle(reply)));
     }
 
 
-    /** 도는 답에 알리는 한 줄이다. 사이트 이름은 등록 도메인이나 플러그인 이름이고, 화면에서 읽은 상품과 가게 이름은 넣지 않는다. */
-    static String sheetStoppedFact(String site) {
-        return "[" + site + "] " + HandoffNeed.PAYMENT.stoppedReply() + " " + SHEET_CLOSED;
+    /** 한 답이 주문서를 둘 이상 띄웠으면 몇 번째 것인지 적는다. 같은 주문서를 다시 넘긴 카드는 처음 띄운 순서를 쓴다. 하나뿐이면 빈 글이다. */
+    private String sheetOrder(CurrentUser user, ConnectorAction action, Long root) {
+        List<ConnectorAction> sheets = actions.findPaymentRoots(user.id(), action.conversationId()).stream()
+            .filter(PaymentBundleHandoffs::closedByBundle).filter(row -> row.originExecutionId() != null).toList();
+        Map<Long, Long> roots = executions.treeRootIdsOf(sheets.stream().map(ConnectorAction::originExecutionId).distinct().toList());
+        List<Long> ofAnswer = sheets.stream()
+            .filter(row -> root.equals(roots.get(row.originExecutionId())) && subtaskExecutions.findSubtaskId(row.originExecutionId()) == null)
+            .map(ConnectorAction::id).sorted().toList();
+        int index = ofAnswer.indexOf(action.paymentRootId());
+        return ofAnswer.size() < 2 || index < 0 ? "" : " 한 답에서 띄운 주문서 " + ofAnswer.size() + "개 중 " + (index + 1) + "번째예요.";
     }
 
 
@@ -214,7 +225,12 @@ class HandoffStopReplies implements HeldContinuations {
      * 「다 했어요」 글과 같은 모양이다.
      */
     static String replyText(String site, HandoffNeed need) {
-        return "[" + site + "] " + need.stoppedReply() + " " + REPLY_GUIDE;
+        return stoppedText(site, need) + " " + REPLY_GUIDE;
+    }
+
+
+    private static String stoppedText(String site, HandoffNeed need) {
+        return "[" + site + "] " + need.stoppedReply();
     }
 
 

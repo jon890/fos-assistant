@@ -26,6 +26,8 @@ import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
+import com.bifos.assistant.runtime.application.dto.RunEvent;
+import com.bifos.assistant.runtime.application.dto.RunEventKind;
 import com.bifos.assistant.runtime.application.dto.RunOutcome;
 import com.bifos.assistant.runtime.application.dto.RunResult;
 import com.bifos.assistant.runtime.application.dto.SteerOutcome;
@@ -118,23 +120,43 @@ class OrderSheetStopMidTurnTest extends ProductOfferTestBase {
 
 
     @Test
-    @DisplayName("도는 실행이 사실을 받지 못하고 돌려주면 답이 닫힌 뒤 마무리 답을 한 번만 낸다")
-    void repliesOnceWhenFactReturns() throws Exception {
+    @DisplayName("글이 흐르는 중이면 도는 실행에 보내지 않고 답이 닫힌 뒤 마무리 답을 한 번만 낸다")
+    void repliesOnceWhileAnswerFlows() throws Exception {
         startAnswer(conversationId(), origin());
         ConnectorAction sheet = openSheet("TAB7");
+        steers.observed(running, new RunEvent(RunEventKind.MESSAGE_DELTA, "주문서를 ", null, null, null, null, null, null, null, null, null, null, null,
+            null, null, null, null, null));
         stop(sheet);
+        assertThat(stub().steered()).isEmpty();
         assertThat(stub().received()).as("답이 도는 동안에는 열지 않는다").isEmpty();
 
-        endAnswer(stub().steered().getFirst().text());
+        endAnswer(null);
 
         assertStopReplyOnce();
+        assertThat(contents(MessageRole.ASSISTANT)).as("쓰던 답도 남는다").contains("주문서를 띄웠어요.");
         assertThat(paymentHandoffs.open(user.id(), origin(), "TAB7", PaymentHandoffs.Stage.ORDER_SHEET, null).opened()).isFalse();
         assertThat(phaseOf(sheet)).isEqualTo(PaymentPhase.STOPPED);
     }
 
 
     @Test
-    @DisplayName("답의 마지막 글이 나가는 중이라 도는 실행이 거절하면 답이 닫힌 뒤 마무리 답을 한 번만 낸다")
+    @DisplayName("한 답이 주문서를 둘 띄웠으면 몇 번째 것을 그만뒀는지 전하고 다른 주문서는 그대로 둔다")
+    void tellsWhichSheetStopped() throws Exception {
+        startAnswer(conversationId(), origin());
+        ConnectorAction first = openSheet("TAB7");
+        ConnectorAction second = openSheet("TAB8", "김치");
+
+        stop(second);
+
+        assertThat(stub().steered()).singleElement()
+            .satisfies(sent -> assertThat(sent.text()).contains(STOP_FACT, "주문서 2개 중 2번째").doesNotContain("김치", "가게", "\n"));
+        assertThat(phaseOf(first)).isNotEqualTo(PaymentPhase.STOPPED);
+        endAnswer(null);
+    }
+
+
+    @Test
+    @DisplayName("도는 실행이 거절하면 답이 닫힌 뒤 마무리 답을 한 번만 낸다")
     void repliesOnceWhenRejected() throws Exception {
         stub().willSteer(SteerOutcome.REJECTED);
         startAnswer(conversationId(), origin());
@@ -310,8 +332,13 @@ class OrderSheetStopMidTurnTest extends ProductOfferTestBase {
 
 
     private ConnectorAction openSheet(String tab) {
+        return openSheet(tab, "두유");
+    }
+
+
+    private ConnectorAction openSheet(String tab, String item) {
         var opened = paymentHandoffs.open(user.id(), origin(), tab, PaymentHandoffs.Stage.ORDER_SHEET,
-            new PaymentHandoffs.Order("가게", "두유", List.of("빨강"), 2, 18900L));
+            new PaymentHandoffs.Order("가게", item, List.of("빨강"), 2, 18900L));
         assertThat(opened.opened()).isTrue();
         return actions.findAll().stream().filter(row -> row.handoff() != null && tab.equals(row.handoff().tab())).findFirst().orElseThrow();
     }
