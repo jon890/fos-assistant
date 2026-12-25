@@ -84,8 +84,8 @@ public record SentParts(List<Part> parts, StoppedQuestionRef stoppedQuestion, bo
      * @param card 카드 단추가 만든 이어 가기 글이면 참, 아니면 null 이다. 화면이 이 조각을 그리지 않는다. 실행 입력과 저장한 본문은 다른 글과 같다
      * @param button 제안의 「시작하기」 나 승인 카드의 「다시 시도」 처럼 단추가 대신 넣은 글이면 참, 아니면 null 이다. 화면은 다른 글처럼 그린다. 사용자가 직접 쓴 글로 세지
      * 않는 데만 쓴다
-     * @param originExecutionId 카드 글이면 그 카드를, 승인 카드의 「다시 시도」 면 그 승인을 띄운 실행이다. 모르거나 다른 글이면 null 이다. 화면이 보낸 값일 수 있어 읽는 쪽이 주인과 대화를
-     * 확인한다. 화면에는 보내지 않는다
+     * @param originExecutionId 카드 글이면 그 카드를, 승인 카드의 「다시 시도」 면 그 승인을 띄운 실행이다. 모르거나 다른 글이면 null 이다. 화면이 보낸 값일 수 있어 읽는 쪽이 확인한다.
+     * 카드 글은 주인과 대화를 본다. 「다시 시도」 는 다른 대화의 실행일 수 있어 주인만 본다. 화면에는 보내지 않는다
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Part(long pendingId, int length, Instant sentAt, Long replyMessageId, ResumeRef resume, SteerState line, Boolean card,
