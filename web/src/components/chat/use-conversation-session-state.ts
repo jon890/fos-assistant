@@ -120,8 +120,8 @@ export function useConversationSessionState({
     // 실패로 멈춘 작업 과정도 함께 치운다. 새 turn 이 도는 중이면 그 turn 의 것이라 둔다.
     if (!sending) setActivity(null);
   });
-  /** 연 대화의 이력을 처음 읽었다. 그 뒤에 처음 붙은 대화 단위 SSE 는 사이의 사건을 놓쳤을 수 있다 */
-  const historyRead = useRef(false);
+  /** 연 대화의 이력을 처음 읽은 때다. 그 뒤에 한참 지나 처음 붙은 대화 단위 SSE 는 사이의 사건을 놓쳤을 수 있다 */
+  const historyReadAt = useRef<number | null>(null);
   const selectionVersion = useRef(0);
   /**
    * 이 부품이 없어졌다. 그 뒤에 온 사건이 `ChatPanel` 의 대화 식별자를 바꾸지 않게 한다.
@@ -243,7 +243,7 @@ export function useConversationSessionState({
     freshStart,
     messagesLoading,
     setMessagesLoading,
-    historyRead,
+    historyReadAt,
     selectionVersion,
     disposed,
     pending,

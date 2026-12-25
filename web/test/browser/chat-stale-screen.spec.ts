@@ -12,6 +12,8 @@ import { asPage } from "./message-pages.ts";
 const EVENTS_RECONNECT_MS = 5_000;
 /** 이만큼 조용한 스트림을 끊긴 것으로 본다. 화면의 값과 같아야 한다. */
 const STREAM_SILENT_MS = 60_000;
+/** 이력을 읽고 이보다 늦게 처음 붙은 SSE 는 그사이를 맞춘다. 화면의 값과 같아야 한다. */
+const FIRST_EVENTS_GAP_MS = 3_000;
 /** 보는 창이 도는 turn 을 다시 묻는 주기다. 화면의 값과 같아야 한다. */
 const OBSERVE_INTERVAL_MS = 3_000;
 
@@ -288,7 +290,7 @@ test("거절돼 닫힌 대화 단위 SSE 는 탭이 다시 보일 때 다시 열
   await expectLateAnswer(page);
 });
 
-test("이력을 읽은 뒤에야 대화 단위 SSE 가 처음 붙으면 그사이 저장된 답을 보인다", async ({
+test("이력을 읽고 한참 뒤에야 대화 단위 SSE 가 처음 붙으면 그사이 저장된 답을 보인다", async ({
   page,
 }) => {
   const server = await openableConversation(page);
@@ -311,6 +313,7 @@ test("이력을 읽은 뒤에야 대화 단위 SSE 가 처음 붙으면 그사�
   await open(page, server.conversationId);
 
   server.answered = true;
+  await page.clock.fastForward(FIRST_EVENTS_GAP_MS + 1_000);
   release.resolve();
   await expectLateAnswer(page);
   expect(requests, "다시 연결한 뒤에야 보였다").toBe(1);

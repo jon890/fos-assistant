@@ -38,7 +38,7 @@ type Context = Pick<
   | "setError"
   | "reportComposerTurnError"
   | "setMessagesLoading"
-  | "historyRead"
+  | "historyReadAt"
   | "observing"
   | "currentExecutionId"
   | "setActivity"
@@ -63,7 +63,7 @@ export function useConversationObservation({
   setError,
   reportComposerTurnError,
   setMessagesLoading,
-  historyRead: historyReadRef,
+  historyReadAt: historyReadAtRef,
   observing,
   currentExecutionId,
   setActivity,
@@ -122,7 +122,7 @@ export function useConversationObservation({
             page,
             null,
           );
-          historyReadRef.current = true;
+          historyReadAtRef.current = Date.now();
         }
       } catch (reason) {
         if (selectionVersion.current === version) {

@@ -18,6 +18,7 @@ import { parseLiveImages } from "./artifact/live-images";
 import { ConversationSessionProps } from "./conversation-session-types";
 import {
   EVENTS_RECONNECT_MS,
+  FIRST_EVENTS_GAP_MS,
   STREAM_SILENT_MS,
 } from "./conversation-session-helpers";
 import type { ServerTurnFollower } from "./follow-server-turn";
@@ -41,7 +42,7 @@ type Context = Pick<
   | "setTurns"
   | "setActivity"
   | "heldDelegationActivity"
-  | "historyRead"
+  | "historyReadAt"
 > &
   Pick<ConversationSessionProps, "conversationId"> &
   Pick<
@@ -66,7 +67,7 @@ export function useConversationEffects({
   setTurns,
   setActivity,
   heldDelegationActivity,
-  historyRead,
+  historyReadAt,
   conversationId,
   runConversationTask,
   resumeAfterReconnect,
@@ -100,7 +101,7 @@ export function useConversationEffects({
    * 대화가 열려 있는 동안 대화 단위 SSE 를 받는다. 위임 결과로 열린 자동 turn 이 여기로 온다.
    *
    * <p>서버가 끊거나 연결이 깨지거나 주석 줄까지 멎으면 다시 연다. 대화를 옮기거나 화면이 사라지면 연결을 끊는다.
-   * 4xx 면 잠시 뒤 되풀이해 열지 않는다. 다시 연 연결과, 이력을 읽은 뒤에야 처음 붙은 연결에서는 `resumeAfterReconnect` 로
+   * 4xx 면 잠시 뒤 되풀이해 열지 않는다. 다시 연 연결과, 이력을 읽고 한참 뒤에야 처음 붙은 연결에서는 `resumeAfterReconnect` 로
    * 그사이의 일을 맞춘다.
    *
    * <p>탭이 다시 보이면 끊겨 있거나 조용한 연결은 곧바로 다시 열고, 살아 있으면 이력과 도는 실행을 한 번 묻는다. 뒤에 있는 동안
@@ -141,7 +142,10 @@ export function useConversationEffects({
             setDelegatedTools(new Map());
             setApprovalRefresh((count) => count + 1);
           }
-          if (reconnected || historyRead.current)
+          const late =
+            historyReadAt.current !== null &&
+            Date.now() - historyReadAt.current > FIRST_EVENTS_GAP_MS;
+          if (reconnected || late)
             await runConversationTask(() => resumeAfterReconnect(id));
           const receive = (event: ChatEvent) => {
             if (live !== connection) return;
