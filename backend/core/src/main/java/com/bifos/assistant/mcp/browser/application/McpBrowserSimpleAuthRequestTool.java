@@ -3,7 +3,6 @@ package com.bifos.assistant.mcp.browser.application;
 import com.bifos.assistant.shared.util.RunRetryBudget;
 import com.bifos.assistant.mcp.browser.application.dto.SimpleAuthCall;
 import com.bifos.assistant.mcp.browser.application.dto.SimpleAuthEntryChecked;
-import com.bifos.assistant.mcp.browser.application.dto.SimpleAuthRefusal;
 
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.BrowserTabControl;
@@ -68,7 +67,6 @@ public class McpBrowserSimpleAuthRequestTool {
     private final SavedLoginProperties properties;
     private final SimpleAuthEntryCheck entryCheck;
     private final SimpleAuthEntryOpener entryOpener;
-    private final SimpleAuthPaymentCheck paymentCheck;
     private final BrowserToolSites details;
     private final ServiceTimeProperties serviceTime;
 
@@ -165,7 +163,7 @@ public class McpBrowserSimpleAuthRequestTool {
         try {
             return tabs.current(caller.browserKey())
                 .map(page -> entryOnly(call.request()) ? openEntry(caller, page.id(), call)
-                    : paymentCheck.refusal(caller, page.id()).map(why -> refused(caller, why)).orElseGet(() -> answer(caller, requests.request(caller.user(), caller.originExecution().id(), page.id(), call.request(), call.message(), call.previousSettled()))))
+                    : answer(caller, requests.request(caller.user(), caller.originExecution().id(), page.id(), call.request(), call.message(), call.previousSettled())))
                 .orElseGet(() -> failure("browser_stopped", "브라우저가 꺼져 있어 간편인증 카드를 띄우지 않았다."));
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD) {
@@ -180,16 +178,6 @@ public class McpBrowserSimpleAuthRequestTool {
             log.warn("browser simple auth request failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
             return unavailable(caller);
         }
-    }
-
-
-    /** 결제 화면이거나 결제 화면이 아닌지 확인하지 못해 본인 정보를 넣지 않는다. */
-    private Map<String, Object> refused(McpCaller caller, SimpleAuthRefusal why) {
-        return switch (why) {
-            case PAYMENT -> McpToolService.jsonFailure(Map.of("status", "payment_screen", "message", "결제 화면이라 저장한 본인 정보를 넣지 않고 간편인증 카드도 띄우지 않았다."),
-                ToolFailureText.alternative("payment_screen", "browser_handoff 에 type payment 로 지금 화면을 넘겨 사용자가 직접 하게 한다"));
-            case UNREADABLE -> unavailable(caller);
-        };
     }
 
 

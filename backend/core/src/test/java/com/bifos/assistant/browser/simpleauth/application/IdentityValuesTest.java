@@ -127,11 +127,13 @@ class IdentityValuesTest {
 
 
     @Test
-    @DisplayName("저장한 통신사가 없을 때 알뜰폰을 구분하지 않는 화면에서 고른 통신사는 저장하지 않고, 구분하는 화면에서 고르거나 알뜰폰을 골랐으면 저장한다")
-    void doesNotKeepAmbiguousFirstCarrier() {
+    @DisplayName("알뜰폰을 구분하지 않는 화면에서 고른 통신사는 이미 저장한 통신사가 있든 없든 저장하지 않고, 구분하는 화면에서 고르거나 알뜰폰을 골랐으면 저장한다")
+    void doesNotKeepAmbiguousCarrier() {
         SimpleAuthValues chosen = values("carrier", "SKT");
 
         assertThat(IdentityValues.merged(values(), chosen, EnumSet.of(IdentityCarrier.SKT, IdentityCarrier.KT), Set.of()).fields()).isEmpty();
+        assertThat(texts(IdentityValues.merged(values("carrier", "KT"), chosen, EnumSet.of(IdentityCarrier.SKT, IdentityCarrier.KT), Set.of())))
+            .as("카드가 이번에만 쓴다고 알린 값은 저장한 통신사를 바꾸지 않는다").containsEntry("carrier", "KT");
         assertThat(texts(IdentityValues.merged(values(), chosen, EnumSet.of(IdentityCarrier.SKT, IdentityCarrier.SKT_MVNO), Set.of()))).containsEntry("carrier", "SKT");
         assertThat(texts(IdentityValues.merged(values(), values("carrier", "SKT_MVNO"), EnumSet.of(IdentityCarrier.SKT_MVNO), Set.of()))).containsEntry("carrier", "SKT_MVNO");
     }
