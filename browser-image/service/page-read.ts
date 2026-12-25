@@ -1,6 +1,7 @@
 import { limits } from "./read-values.ts";
 import { loginScreen } from "./login-screen.ts";
 import { readableAddress, submittableAddress } from "./page-address.ts";
+import { pageAround } from "./page-around.ts";
 import { pageCover } from "./page-cover.ts";
 import { pageElement } from "./page-element.ts";
 import { pageHeading } from "./page-heading.ts";
@@ -17,7 +18,7 @@ import { screenParts } from "./screen-parts.ts";
 const readPage = (command, functions) => {
   const { limits, readableAddress, submittableAddress } = functions;
   const parts = functions.screenParts();
-  const { dom, visible, selector, above, holds, topAt, blockOf } = parts;
+  const { dom, visible, selector, above, holds, topAt } = parts;
   // 화면을 읽을 때부터 비밀번호 칸을 기억해 둔다. 사진 검사(photo-check.ts)가 쓴다
   if (!command?.op || command.op === "read") parts.watchPasswords();
   const purchaseAssigned = command?.purchaseAssigned === true;
@@ -29,7 +30,7 @@ const readPage = (command, functions) => {
   // 서버가 받는 번호의 끝이다
   const MAX_REF = limits.MAX_REF;
   const text = functions.pageText();
-  const { MAX_LABEL, cut, clip, maskPrivate, once } = text;
+  const { MAX_LABEL, cut, clip, maskPrivate } = text;
   // 고르기 칸 하나와 한 화면에서 돌려줄 선택지 이름 수의 상한이다
   const MAX_OPTIONS = limits.MAX_OPTIONS;
   const MAX_ALL_OPTIONS = limits.MAX_ALL_OPTIONS;
@@ -117,6 +118,8 @@ const readPage = (command, functions) => {
   const MAX_COVERING = 20;
   // 같은 문서의 격리 공간에 직전 읽기의 단추 이름만 둔다. 선택자 엔진은 별도 공간이라 명령에서 받는다.
   const reading = !command || command.op === "read";
+  const around = functions.pageAround({ command, parts, text, traits });
+  const { sides, beside, aroundOf } = around;
   const ordinary = !purchaseAssigned && !paymentScreen && !authentication;
   // 비서가 찾는 이름이다. 뒤의 읽기와 조작에서도 같은 요소가 목록에 남게 문서마다 기억한다. 글자 그대로 비교만 한다
   const find = clip(command?.find ?? globalThis.fosFind);
@@ -135,12 +138,6 @@ const readPage = (command, functions) => {
   // 서비스가 이름이 같은 요소를 여럿 보고 보낸 조작은 그 이름을 상한 뒤에서도 찾아야 수가 맞는다
   if (ordinary && (command?.clickKey || command?.seen?.same > 1))
     remembered.add(command.label);
-  const sides = ["previousElementSibling", "nextElementSibling"];
-  const beside = (node, side) => {
-    let sibling = dom.get(node, side);
-    while (sibling && !visible(sibling)) sibling = dom.get(sibling, side);
-    return sibling;
-  };
   // 첫 읽기 전에 목록이 길어질 수 있다. 이름표가 있는 읽기 전용 칸과 나란히 보이는 단추도 대조한다.
   const fields = new Map();
   if (ordinary && reading) {
@@ -182,66 +179,6 @@ const readPage = (command, functions) => {
     );
   const repeated = (row) =>
     (alike.get(shapeOf(row.kind, row.label)) ?? 0) > MAX_ALIKE;
-  const aroundOf = (el) => {
-    // 바로 앞뒤의 글과 부모의 직접 텍스트만 쓴다. 상품 목록이나 페이지 본문의 갱신은 대상과 묶지 않는다.
-    const neighbor = (node) => {
-      const type = node && dom.type(node);
-      if (type === Node.TEXT_NODE) return clip(node.textContent);
-      return type === Node.ELEMENT_NODE && visible(node)
-        ? clip(dom.text(node))
-        : "";
-    };
-    const holder = dom.parent(el);
-    const parentText = Array.from(holder ? dom.get(holder, "childNodes") : [])
-      .filter((node) => node.nodeType === Node.TEXT_NODE)
-      .map((node) => node.textContent)
-      .join(" ");
-    const nearby = [
-      clip(parentText),
-      neighbor(dom.get(el, "previousSibling")),
-      neighbor(dom.get(el, "nextSibling")),
-    ];
-    // 펼침 단추 옆의 입력칸은 값 대신 이름표만 본다.
-    if (!nearby.some(Boolean)) {
-      for (const side of sides) {
-        const field = beside(el, side);
-        if (!field || !dom.matches(field, "input,select,textarea")) continue;
-        const fieldKind = kindOf(field);
-        if (fieldKind === "button") continue;
-        const name = labelOf(field, fieldKind);
-        if (name && !reasonOf(field, fieldKind, name))
-          nearby.push(["field", side, name]);
-      }
-    }
-    if (!nearby.some(Boolean))
-      nearby.push(neighbor(holder && dom.previous(holder)));
-    if (!nearby.some(Boolean)) return null;
-    // 본문과 화면 하단에 같은 이름·주변 글의 단추가 반복될 수 있다. 동작을 담은 영역의 구조로 구별한다.
-    const ancestors = [];
-    for (
-      let parent = dom.parent(el);
-      parent && ancestors.length < 5;
-      parent = dom.parent(parent)
-    ) {
-      ancestors.push([
-        dom.tag(parent).toLowerCase(),
-        clip(dom.id(parent)),
-        clip(roleOf(parent)),
-        clip(
-          Array.from(dom.get(parent, "classList"))
-            .filter(
-              (name) =>
-                !/(^|[-_])(active|inactive|visible|hidden|open|closed|selected|disabled|focused|expanded|collapsed|hover|loading)([-_]|$)/i.test(
-                  name,
-                ),
-            )
-            .sort()
-            .join(" "),
-        ),
-      ]);
-    }
-    return { nearby, ancestors };
-  };
   for (const el of parts.listed()) {
     if (
       seen >= MAX_REF ||
@@ -539,40 +476,7 @@ const readPage = (command, functions) => {
     if (row.kind === "button" && incomplete.has(row.label))
       delete row.click_key;
   }
-  if (reading) {
-    // 번호가 밀려도 조작이 같은 요소인지 알 수 있게 읽을 때마다 요소를 기억한다. 화면 틀이 요소를 다른 항목에 다시 쓰기도 해 둘레 글도 함께 본다
-    const MAX_AROUND = 200;
-    const lengthOf = once((node) => dom.content(node).length);
-    const textOf = once((node) => clip(dom.text(node)));
-    const aroundText = (el) => {
-      let around = "";
-      for (
-        let node = dom.parent(el), depth = 0;
-        node && depth < 5 && lengthOf(node) <= MAX_AROUND;
-        node = dom.parent(node), depth++
-      )
-        around += "\n" + textOf(node);
-      return around;
-    };
-    const before = globalThis.fosSeen;
-    globalThis.fosSeen = new WeakMap();
-    elements.forEach((row, index) => {
-      const el = nodes[index];
-      const same = JSON.stringify([row.kind, row.label, aroundText(el)]);
-      const last = before?.get(el);
-      if (command?.acting && last?.same === same && last.ref !== row.ref)
-        row.was = last.ref;
-      globalThis.fosSeen.set(el, { ref: row.ref, same });
-    });
-    // 지금 눌리지 않는 요소도 목록에 남기고 까닭을 준다. 눌리는지는 사실만 알리고, 무엇을 먼저 열지는 모델이 고른다
-    elements.forEach((row, index) => {
-      const blocked = blockOf(nodes[index]);
-      row.pressable = !blocked;
-      // 끼워진 화면이면 바깥 문서에서 그 자리가 덮였는지 frames.ts 가 다시 본다
-      if (command?.inner) row.at = parts.shownPoint(nodes[index]);
-      if (blocked) row.blocked_by = blocked;
-    });
-  }
+  if (reading) around.remember(elements, nodes);
   if (command && command.op !== "read") {
     let index = elements.findIndex((row) => row.ref === command.ref);
     const sameName = (row) =>
@@ -1018,6 +922,7 @@ const pageFunctions = {
   pageHeading,
   pagePayment,
   pagePress,
+  pageAround,
   loginScreen,
   photoSafe,
 };
