@@ -45,6 +45,7 @@ import java.util.function.Function;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.Order;
 import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants.Bound;
+import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants.ChoiceProgress;
 import com.bifos.assistant.browser.domain.OwnedSite;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
@@ -105,6 +106,95 @@ public class BrowserPurchaseGrant {
 
     public boolean usesChoice(McpCaller caller) {
         return preparation.usesChoice(caller.originExecution());
+    }
+
+
+    /**
+     * 마지막 선택 방식의 실행이 결제 화면에서 할 일이다. 화면을 읽거나 누를 때, 넘기기를 거절할 때 모두 이 글을 써 서로 다른 말을 하지 않게 한다. 서버는 기록만 알리고
+     * 좌석을 잡았는지는 비서가 판단한다. 이전 방식이면 비어 있다.
+     */
+    public Optional<String> paymentScreenNext(McpCaller caller) {
+        if (checkingOrders(caller).isPresent()) {
+            return Optional.of(checkingNext());
+        }
+        var ended = handedSheetEnded(caller);
+        if (ended.isPresent()) {
+            return ended.map(reason -> "주문서를 이미 사람에게 넘겼다. " + reason + " 화면이 아직 결제 화면이어도 결제 단추를 누르거나 화면을 다시 넘기지 않는다. "
+                + "맡은 지시대로 결과를 확인하고, 확인하지 못했으면 사용자에게 주문 내역을 확인해 달라고 알린다.");
+        }
+        return preparation.progress(caller.originExecution()).map(progress -> switch (progress) {
+            case NOT_PURCHASE -> submissions.confirmedSheets(caller.originExecution())
+                .map(names -> "이 일에서 이미 확인한 결제가 있다: " + names + ". 앞에 확인한 결제와 같은 주문이면 넘기지 않는다. ").orElse("") + closedPayments(caller) + "구매로 맡은 일이 아니다. 조회만 부탁받았으면 읽은 내용으로 답한다. "
+                + "사용자가 구매나 예매를 부탁했으면 browser_page_act 에 결제 단추 하나만 마지막 click 단계로 두고 handoff_required 를 true, handoff_reason 을 payment 로 보내, 누르지 않고 사용자에게 넘긴다.";
+            case LOOKUP -> "조회만 맡은 일이다. 결제 단추를 누르거나 화면을 넘기지 않고 읽은 내용으로 답한다.";
+            case PREPARE_NO_CHOICE -> "주문서까지만 맡은 일이고 사람이 아직 고르지 않았다. 결제 단추를 누르거나 화면을 넘기지 않는다. "
+                + "좌석이나 자리, 상품을 아직 잡지 않았으면 purchase_candidates 로 후보 카드를 띄워 선택부터 받는다. 이미 주문서까지 왔으면 주문서 상태를 알리고 끝낸다.";
+            case PREPARE -> "주문서까지만 맡은 일이고 사람이 골랐다. 결제 단추를 누르거나 화면을 넘기지 않는다. "
+                + "좌석 고르기처럼 아직 주문서가 아니면 고른 대로 주문서까지 이어 간다. 주문서면 주문서 상태를 알리고 끝낸다.";
+            case NO_CHOICE -> closedPayments(caller) + "구매를 맡았지만 사람이 아직 고르고 승인하지 않았다. 좌석이나 자리를 아직 잡지 않았으면 purchase_candidates 로 후보 카드를 띄워 선택부터 받는다. "
+                + "이미 잡았으면 browser_handoff 에 type 을 payment, tab 을 current, stage 를 ORDER_SHEET 로 주어 화면을 넘기고 사용자가 직접 결제하게 한다. "
+                + "어느 경우에도 결제 단추는 누르지 않는다.";
+            case WAITING -> "후보 카드가 사람을 기다리고 있어 결제 단추를 누르거나 화면을 넘기지 않는다. 조건을 읽으라는 지시를 받았으면 읽은 조건을 purchase_preview_report 로 보고한다. "
+                + "그 밖에는 카드에서 고르거나 확인해 달라고 알리고 사람의 선택을 기다린다.";
+            // 승인에 묶인 화면은 구매용으로 다시 읽어 purchase_available 이 켜진다. 여기 온 화면은 묶이지 않았다
+            case APPROVED -> "사람이 고르고 승인받은 구매지만 이 화면은 아직 그 승인으로 누를 수 있는 화면이 아니다. 화면을 넘기지 않는다. "
+                + "고른 주문의 주문서로 가서 browser_page_read 로 다시 읽는다. purchase_available 이 참이면 그 선택과 비교하고, "
+                + "browser_page_act 에 purchase 를 true 로 주고 클릭 하나와 방금 읽은 submission 을 넣어 한 번만 제출한다. 참이 아니면 누르지 않는다.";
+            case CANCELLED -> "사용자가 후보 카드를 취소했다. 새 카드를 띄우거나 결제 단추를 누르거나 화면을 넘기지 않는다. 취소해서 멈췄다고 알리고 끝낸다.";
+            case CLOSED -> "고를 카드가 이미 끝나 이 일에서는 새 카드를 띄울 수 없다. 결제 단추를 누르거나 화면을 넘기지 않는다. "
+                + "고르지 않은 채 카드가 끝났다고 알리고, 계속 사려면 다시 부탁해 달라고 한 뒤 끝낸다.";
+            case RESELECT -> submissions.reapproving(caller.originExecution())
+                ? "보낸 결제의 주문이 내역에 없어 다시 고르는 중이다. 결제 단추를 누르거나 화면을 넘기지 않는다. "
+                    + "지금 가격과 조건을 조회해 purchase_candidates 로 새 후보 카드를 띄우고 사람의 선택을 기다린다. 이전 선택으로 결제하지 않는다."
+                : submittedNext(caller);
+            case SUBMITTED -> submittedNext(caller);
+        });
+    }
+
+
+    private String submittedNext(McpCaller caller) {
+        return closedSubmission(caller).orElseGet(this::checkingNext);
+    }
+
+
+    /** 사람이 닫은 결제가 있으면 넘기기가 거절될 조건과 다른 상품을 넘기는 방법을 앞에 붙인다. */
+    private String closedPayments(McpCaller caller) {
+        return submissions.closedPayments(caller.originExecution()).map(notice -> notice + " ").orElse("");
+    }
+
+
+    /** 보낸 결제의 결과를 기다리지 않고 사용자가 닫은 결제만 있으면, 확인하는 중이라고 하지 않고 다른 상품을 넘기는 방법을 준다. 결과를 모르는 주문서가 있으면 넘기기가 거절되므로 뺀다. */
+    private Optional<String> closedSubmission(McpCaller caller) {
+        if (submissions.handedSheetEnded(caller.originExecution()).isPresent()) {
+            return Optional.empty();
+        }
+        return submissions.closedPayments(caller.originExecution()).map(notice -> notice + " 같은 주문이면 결제 단추를 누르거나 화면을 넘기지 않고 닫은 사실을 알리고 끝낸다. "
+            + "사용자가 함께 부탁한 다른 상품이면 browser_page_act 에 결제 단추 하나만 마지막 click 단계로 두고 handoff_required 를 true, handoff_reason 을 payment, order.differentOrder 를 true 로 보내, "
+            + "누르지 않고 사용자에게 넘긴다.");
+    }
+
+
+    /** 고른 카드가 없거나 구매 범위 없이 맡은 일에서 넘긴 주문서의 결제를 확인했거나 그 결과를 아직 모르거나 할 일로 내렸으면 까닭이다. */
+    private Optional<String> handedSheetEnded(McpCaller caller) {
+        return preparation.progress(caller.originExecution())
+            .filter(progress -> progress == ChoiceProgress.NO_CHOICE || progress == ChoiceProgress.NOT_PURCHASE)
+            .flatMap(progress -> submissions.handedSheetEnded(caller.originExecution()));
+    }
+
+
+    private boolean noChoice(McpCaller caller) {
+        return preparation.progress(caller.originExecution()).filter(progress -> progress == ChoiceProgress.NO_CHOICE).isPresent();
+    }
+
+
+    private String checkingNext() {
+        return resources.text(BrowserToolText.PURCHASE_CHECKING_NOTICE) + " " + resources.text(BrowserToolText.PURCHASE_CHECKING_NEXT) + ".";
+    }
+
+
+    /** 구매를 맡았지만 사람이 고를 카드도, 보낸 결제도, 확인했거나 결과를 모르는 주문서도 없어 주문서를 사람에게 넘겨 직접 결제하게 할 수 있는가. */
+    public boolean payableByHuman(McpCaller caller) {
+        return noChoice(caller) && handedSheetEnded(caller).isEmpty();
     }
 
 

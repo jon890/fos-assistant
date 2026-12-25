@@ -118,6 +118,9 @@ public class PaymentFlows implements PaymentFlowHooks {
     static final String PAYMENT_CONFIRMED_RESULT = "이번 결제의 결제완료 내역을 확인했다. 결제는 완료됐고 주문 상세만 확인하지 못했다. 다시 결제하거나 구매하지 않는다.";
     static final String REPORT_PAYMENT_CONFIRMED = PAYMENT_CONFIRMED_RESULT
         + " agent_report에는 achieved=true, 결제완료 칸은 applied, 주문 상세 칸은 not_yet으로 보고한다.";
+    /** 남은 결제를 두고 끝내도 실패로 세지 않게 한다. 실패한 일을 다시 맡기는 횟수에 걸리면 셋째 결제를 이어 가지 못한다. */
+    static final String REMAINING_PAYMENTS = " 이 결제 말고 다른 결제가 남았으면 지금 넘기지 말고, agent_report 의 summary 와 마지막 답변에 모두 앞 결제의 결과와 남은 결제를 적고 끝낸다. "
+        + "앞 결제를 확인했으면 achieved 는 true 로 둔다. 남은 결제는 새 하위 작업에서 이어 간다.";
     static final String REPORT_UNKNOWN = "결제가 됐는지 확인하지 못했다. 결제 단추를 다시 누르지 말고 사용자에게 주문 내역 확인을 안내한다.";
     static final String REPORT_OVER_APPROVED = "같은 주문으로 보이는 줄이 있지만 취소나 대기처럼 주문이 성립한 상태가 아니거나, 그 금액이 사람이 승인한 금액을 넘거나 확인되지 않아 완료로 닫지 않았다. "
         + "사용자에게 주문 상태와 실제 결제 금액을 확인해 달라고 알린다.";
@@ -201,10 +204,37 @@ public class PaymentFlows implements PaymentFlowHooks {
     boolean answeredReopening(AgentExecution origin, boolean differentOrder) {
         return roots(origin.userId(), origin.conversationId()).stream()
             .filter(root -> root.flow().kind() == PaymentKind.ORDER_SHEET && root.flow().retried())
-            .filter(root -> !(differentOrder && origin.subtaskId() != null && closedByUser(root.flow().phase())))
+            .filter(root -> !(differentOrder && origin.subtaskId() != null && root.flow().phase().closedByUser()))
             .filter(root -> Objects.equals(root.flow().scope().subtaskId(), origin.subtaskId())
                 && (origin.subtaskId() != null || samePurchaseQuestion(root.first(), origin)))
             .anyMatch(root -> todoClosedWhileReopening(root.flow()) || reopeningAnsweredAt(root).filter(at -> refusesLateSheet(root.flow().phase(), at, origin)).isPresent());
+    }
+
+
+    /**
+     * 마지막 선택 방식의 하위 작업이 고른 카드 없이 넘긴 주문서의 결제를 확인했거나 그 결과를 아직 모르거나 할 일로 내렸으면 까닭을 준다. 화면이 아직 결제
+     * 화면이어도 결제됐을 수 있어 다시 넘기지 않는다. 까닭과 시각의 기준은 할 일로 내린 것을 빼면 하위 작업을 자동으로 다시 하지 않는 판정과 같다. 이전 방식은 한 일에서 주문서를 여럿 넘길 수 있어 보지 않는다.
+     * 사람이 끝냄이나 그만둠으로 닫은 결제는 {@link #closedPayments} 가 보고, 다른 상품이면 이어서 넘긴다.
+     *
+     * <p>구매 범위 없이 맡은 일은 요금 두 건처럼 결제가 여럿일 수 있다. 확인을 마친 결제는 그 전에 시작한 실행만 막고, 막힌 실행에는 남은 결제를 이어 갈 방법을 함께 준다.
+     */
+    Optional<String> handedSheetEnded(AgentExecution origin) {
+        if (origin.subtaskId() == null || !choices.usesChoice(origin)) {
+            return Optional.empty();
+        }
+        return subtasks.findById(origin.subtaskId()).flatMap(task -> task.purchaseScope() != null
+            ? continuations.sheetReasons(task.id(), task.queuedAt(), null)
+            : continuations.sheetReasons(task.id(), task.queuedAt(), origin.startedAt()).map(reason -> reason + REMAINING_PAYMENTS));
+    }
+
+
+    /** 구매 범위 없이 맡은 하위 작업에서 이 실행이 시작하기 전에 확인을 마친 주문서 결제다. 다른 결제는 넘길 수 있지만 같은 주문이면 넘기지 않게 알린다. */
+    Optional<String> confirmedSheets(AgentExecution origin) {
+        if (origin.subtaskId() == null || !choices.usesChoice(origin)) {
+            return Optional.empty();
+        }
+        return subtasks.findById(origin.subtaskId()).filter(task -> task.purchaseScope() == null)
+            .flatMap(task -> continuations.confirmedSheets(task.id(), origin.startedAt()));
     }
 
 
@@ -214,14 +244,9 @@ public class PaymentFlows implements PaymentFlowHooks {
      */
     List<PaymentFlow> closedPayments(AgentExecution origin) {
         return roots(origin.userId(), origin.conversationId()).stream()
-            .filter(root -> root.flow().stoppedAt() != null && closedByUser(root.flow().phase()))
+            .filter(root -> root.flow().stoppedAt() != null && root.flow().phase().closedByUser())
             .filter(root -> sameDelegatedPurchase(root, origin)).map(PaymentRoot::flow)
             .sorted(Comparator.comparing(PaymentFlow::stoppedAt).reversed()).toList();
-    }
-
-
-    private static boolean closedByUser(PaymentPhase phase) {
-        return phase == PaymentPhase.TODO_DONE || phase == PaymentPhase.STOPPED;
     }
 
 
@@ -250,8 +275,7 @@ public class PaymentFlows implements PaymentFlowHooks {
             return false;
         }
         // 할 일 끝냄은 사람의 말로만 닫은 것이라 결과 모름과 같이 다룬다
-        boolean confirmed = phase == PaymentPhase.DONE || phase == PaymentPhase.PAYMENT_CONFIRMED;
-        return !confirmed || !origin.startedAt().isAfter(answeredAt);
+        return !phase.confirmed() || !origin.startedAt().isAfter(answeredAt);
     }
 
 
@@ -1479,7 +1503,7 @@ public class PaymentFlows implements PaymentFlowHooks {
             openHandoffs(rootId).forEach(row -> handoffs.close(row, false, done ? HandoffOutcome.DONE : HandoffOutcome.UNAVAILABLE));
         }
         ConnectorAction first = actions.findById(rootId).orElseThrow();
-        PaymentFlow closed = flow.withPhase(phase);
+        PaymentFlow closed = done ? flow.confirmed(phase, now) : flow.withPhase(phase);
         if (done && flow.followUpId() != null) {
             // 결제가 끝났으니 남은 결제 할 일도 끝냄으로 닫는다. 결과 모름은 사람이 확인하도록 할 일을 남긴다(설계 「할 일이 남은 묶음의 끝」)
             followUps.closeDone(flow.followUpId(), now);

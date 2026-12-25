@@ -319,6 +319,11 @@ public class SubtaskRunner {
     }
 
 
+    /** 예매에서 선택을 받는 때다. 자리를 먼저 잡으면 사람이 고르기 전에 결제 화면에 닿아 비서가 이어 갈 수 없다. */
+    static final String BOOKING_ORDER = "예매라면 좌석이나 자리를 잡기 전에 purchase_candidates 의 후보 카드로 사람의 마지막 선택을 받고, 고른 뒤에 그 자리를 잡는다. "
+        + "선택을 받기 전에 이미 잡았으면 결제 단추를 누르지 않고 browser_handoff 의 payment, ORDER_SHEET 로 화면을 넘겨 사용자가 직접 결제하게 한다.\n\n";
+
+
     /** 같은 사용자의 비공개 구매 담당에게 이번 구매 요청의 원문을 직접 전한다. */
     String purchaseQuestion(DelegatedSubtask subtask, Agent agent) {
         if (subtask.purchaseQuestionId() == null || !agent.acceptsAttachmentsFrom(subtask.userId())) {
@@ -336,7 +341,8 @@ public class SubtaskRunner {
                 + (subtask.purchaseScope() == PurchaseScope.LOOKUP ? "주문서를 열지 않고 비교 결과만 알린다. "
                     : "purchase_candidates 로 후보 카드를 띄우고 사람이 고르기 전에는 주문서를 열지 않는다. 상품 화면에서 읽지 못한 배송비와 결제 조건은 비워 두고 후보를 올린다. ")
                 + "공개 검색만으로 사용자별 적용 혜택이나 필수 옵션을 읽지 못했으면 사이트가 허용하는 로그인 화면의 상세에서 확인한다. "
-                + "사용자별 혜택에 표시된 금액과 명시된 추가 조건을 대조해 실제 적용을 확인한 값과 조건부 값을 구별한다.\n\n")
+                + "사용자별 혜택에 표시된 금액과 명시된 추가 조건을 대조해 실제 적용을 확인한 값과 조건부 값을 구별한다.\n\n"
+                + (subtask.purchaseScope() == PurchaseScope.BUY ? BOOKING_ORDER : ""))
             .orElse("");
     }
 

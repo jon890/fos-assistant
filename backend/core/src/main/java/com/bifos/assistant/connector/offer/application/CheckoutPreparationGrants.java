@@ -48,6 +48,12 @@ class CheckoutPreparationGrants implements PurchasePreparationGrants {
 
 
     @Override
+    public Optional<ChoiceProgress> progress(AgentExecution caller) {
+        return choices.progress(caller);
+    }
+
+
+    @Override
     public Optional<Bound> bind(AgentExecution caller, String tab, Instant since, String document, boolean initial) {
         return choices.bind(caller, tab, since, document, initial);
     }

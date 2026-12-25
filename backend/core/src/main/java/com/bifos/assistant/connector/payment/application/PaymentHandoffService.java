@@ -59,6 +59,7 @@ public class PaymentHandoffService implements PaymentHandoffs {
     private static final int CLOSED_NOTE_LIMIT = 2;
     private static final int CLOSED_NOTE_NAME = 40;
     static final String ANSWERED_REOPENING = "주문서를 다시 여는 동안 사용자가 이 결제를 마치거나 그만뒀다. 결제가 됐을 수 있으니 주문서를 다시 넘기지 말고 이 구매를 멈춘다. 주문 내역은 확인하라는 지시가 있을 때만 읽는다.";
+    static final String SHEET_ENDED = " 주문서를 다시 넘기지 않고, 맡은 지시대로 결과를 확인하거나 확인한 만큼 알린다.";
     private static final String TOOL = ControlPlaneActions.BROWSER_PAGE_ACT;
 
     private final AgentExecutionRepository executions;
@@ -163,11 +164,20 @@ public class PaymentHandoffService implements PaymentHandoffs {
         if (flows.stoppedPurchase(origin)) {
             return Optional.of(STOPPED_PURCHASE);
         }
+        // 확인했거나 결과를 모르는 결제가 있으면 다른 주문이라고 밝혀도 넘기지 못하므로, 밝히라고 안내하지 않는다
+        Optional<String> ended = flows.handedSheetEnded(origin).map(reason -> reason + SHEET_ENDED);
         List<PaymentFlow> closed = differentOrder ? List.of() : flows.closedPayments(origin);
-        if (!closed.isEmpty()) {
-            return Optional.of(CLOSED_PAYMENT.formatted(closed.stream().map(PaymentHandoffService::closedText).collect(Collectors.joining(", "))));
+        if (!closed.isEmpty() && ended.isEmpty()) {
+            return closedNotice(closed);
         }
-        return flows.answeredReopening(origin, differentOrder) ? Optional.of(ANSWERED_REOPENING) : Optional.empty();
+        return flows.answeredReopening(origin, differentOrder) ? Optional.of(ANSWERED_REOPENING) : ended;
+    }
+
+
+    /** 화면을 읽을 때의 안내와 넘기기 거절이 같은 글을 쓴다. 닫은 결제가 없으면 비어 있다. */
+    static Optional<String> closedNotice(List<PaymentFlow> closed) {
+        return closed.isEmpty() ? Optional.empty()
+            : Optional.of(CLOSED_PAYMENT.formatted(closed.stream().map(PaymentHandoffService::closedText).collect(Collectors.joining(", "))));
     }
 
 
