@@ -18,6 +18,9 @@ import org.springframework.data.repository.query.Param;
  *
  * <p>상태를 바꾸는 쿼리는 모두 지금 상태를 조건으로 건다(rule-68). 바꾼 줄 수가 0 이면 다른 쪽이 먼저 바꿨다. 시각 칸은 auditing 을 거치지
  * 않으므로 부르는 쪽이 준 시각을 적는다(rule-1).
+ *
+ * <p>여기에는 줄의 기본 조회와 시도 하나의 전이를 둔다. 계획은 {@link SubtaskPlanQueries}, 로그인 기다림과 만료는 {@link SubtaskLoginWaitQueries},
+ * 일의 마무리와 결과 전달은 {@link WorkFinishQueries} 가 갖는다.
  */
 public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubtask, Long>, SubtaskPlanQueries, SubtaskLoginWaitQueries, WorkFinishQueries {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
