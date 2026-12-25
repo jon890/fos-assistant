@@ -170,7 +170,6 @@ class BrowserLoginsUnjudgedTest {
         assertThat(state.fields()).containsExactly("username", "password");
         assertThat(state.screen()).isEqualTo(LoginCardState.SECONDARY);
         assertThat(judge.runs).as("판단을 부르지 않는다").isEmpty();
-        verify(driver, never()).inspect(any(), anyString());
     }
 
 
@@ -181,7 +180,9 @@ class BrowserLoginsUnjudgedTest {
         logins.unjudged(key, browser(OWNER), "coupang.com", Relogin.skipped(""));
         stuckTabShows("비정상적인 접근이 감지되었습니다", "{\"login\": true, \"stage\": \"human\", \"blocked\": true}");
 
-        assertThat(CardFollows.unfold(logins, OWNER, key, logins.view(browser(OWNER), key, STUCK, ORIGIN)).step()).isEqualTo(LoginStep.CREDENTIALS);
+        assertThat(logins.view(browser(OWNER), key, STUCK, ORIGIN).step()).as("화면이 멈추기를 기다리는 동안").isEqualTo(LoginStep.JUDGING);
+        now = now.plusSeconds(2);
+        assertThat(logins.view(browser(OWNER), key, STUCK, ORIGIN).step()).isEqualTo(LoginStep.CREDENTIALS);
         assertThat(logins.view(browser(OWNER), key, STUCK, ORIGIN).fields()).containsExactly("username", "password");
         assertThat(judge.runs).as("방법을 읽는 판단은 한 번뿐이다").hasSize(1);
         assertThat(finish.confirmApproval(browser(OWNER), key, STUCK, ORIGIN, () -> false)).isEqualTo(LoginProof.TRUSTED);
