@@ -49,7 +49,7 @@ test("읽지 못한 글은 알림 목록을 여는 일반 글로 띄운다", asy
   ]) {
     const payload = worker.parsePushPayload(text);
     assert.equal(payload.title, "새 알림이 있어요", text);
-    assert.equal(payload.url, "/", text);
+    assert.equal(payload.url, "/notifications", text);
   }
 });
 
@@ -65,7 +65,7 @@ test("같은 사이트 경로가 아닌 여는 주소는 알림 목록으로 바
   ]) {
     assert.equal(
       worker.parsePushPayload(JSON.stringify({ title: "t", url })).url,
-      "/",
+      "/notifications",
       String(url),
     );
   }

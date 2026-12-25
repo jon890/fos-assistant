@@ -8,8 +8,10 @@ import {
 import {
   ANALYSIS_POLICY_PATH,
   legacyCases as cases,
+  candidateIdsOf,
   materializeBody,
   PREFIX,
+  withoutRemovedPolicyFields,
   type LegacyRequest,
 } from "./legacy-fixture.ts";
 import { PositionStore } from "./store.ts";
@@ -25,6 +27,23 @@ const HTTP_ONLY = new Set([
   "err-07-unknown-path",
 ]);
 
+/**
+ * 기록 뒤에 결정이 바뀐 case 다. 정책이 없으면 이제 기본값으로 수집하고, 정책에는 두 자리의 합을 볼 칸이 없다.
+ * `store.test.ts` 가 지금 동작을 본다.
+ */
+const SUPERSEDED = new Set([
+  "err-09-schema-violation",
+  "err-10-policy-not-configured",
+]);
+
+/** 회사 등급이 높은 공고가 먼저 뽑혔던 case 다. 이제는 모델이 고른 순서라, 기록과 같은 순서로 고른다. */
+const CHOSEN_ORDER: Record<string, string[]> = {
+  "err-20-tier-resolution-prefers-manual": [
+    "wanted:candidate-2",
+    "wanted:candidate-1",
+  ],
+};
+
 function expectedBody(path: string, body: unknown): unknown {
   if (
     path !== ANALYSIS_POLICY_PATH ||
@@ -32,11 +51,7 @@ function expectedBody(path: string, body: unknown): unknown {
     body === null
   )
     return body;
-  const { candidateContextVersion: _removed, ...rest } = body as Record<
-    string,
-    unknown
-  >;
-  return rest;
+  return withoutRemovedPolicyFields(body as Record<string, unknown>);
 }
 
 /** 기록 뒤에 응답에 더해진 칸이다. 기록에는 없으므로 대조에서 뺀다. */
@@ -128,6 +143,7 @@ async function withCurrentPositionIds(
 async function dispatch(
   store: PositionStore,
   request: LegacyRequest,
+  order: { ids: string[]; fixed: boolean },
 ): Promise<unknown> {
   const key = request.headers.idempotencyKey ?? "";
   const body = materializeBody(request.path, request.body);
@@ -144,9 +160,16 @@ async function dispatch(
       key,
     );
   }
-  if (route === "POST /collection-runs") return store.saveCollection(body, key);
+  if (route === "POST /collection-runs") {
+    if (!order.fixed) order.ids = candidateIdsOf(body);
+    return store.saveCollection(body, key);
+  }
   if ((match = route.match(/^POST \/collection-runs\/(.+)\/analysis-runs$/))) {
-    return store.createPositionAnalysisRun(decodeURIComponent(match[1]!), key);
+    return store.createPositionAnalysisRun(
+      decodeURIComponent(match[1]!),
+      key,
+      order.ids,
+    );
   }
   if ((match = route.match(/^POST \/company-tier-runs\/(.+)\/results$/))) {
     return store.saveCompanyTierResults(match[1]!, body, key);
@@ -172,9 +195,11 @@ async function dispatch(
 async function send(
   store: PositionStore,
   request: LegacyRequest,
+  /** 앞선 수집 요청에서 고른 순서다. 분석 실행을 여는 요청이 이어 쓴다. */
+  order: { ids: string[]; fixed: boolean },
 ): Promise<Reply> {
   try {
-    const body = await dispatch(store, request);
+    const body = await dispatch(store, request, order);
     const created =
       request.method === "POST" && !request.path.endsWith("/results");
     return {
@@ -190,31 +215,34 @@ async function send(
 afterEach(cleanupCareerWorkspaces);
 
 describe("전환 전 HTTP 계약 기록을 저장 모듈에 다시 돌린다", () => {
-  test("HTTP 계층만 보는 case 목록이 기록에 실제로 있다", () => {
+  test("돌리지 않는 case 목록이 기록에 실제로 있다", () => {
     const ids = new Set(cases.map((entry) => entry.id));
-    expect([...HTTP_ONLY].filter((id) => !ids.has(id))).toEqual([]);
+    expect([...HTTP_ONLY, ...SUPERSEDED].filter((id) => !ids.has(id))).toEqual(
+      [],
+    );
   });
 
   for (const entry of cases.filter(
-    (candidate) => !HTTP_ONLY.has(candidate.id),
+    (candidate) =>
+      !HTTP_ONLY.has(candidate.id) && !SUPERSEDED.has(candidate.id),
   )) {
     test(entry.id, async () => {
-      const { db } = createCareerWorkspace({
-        "position-preferences": "예시 선호 문장",
-      });
+      const { db } = createCareerWorkspace();
       const store = new PositionStore(db);
+      const chosen = CHOSEN_ORDER[entry.id];
+      const order = { ids: chosen ?? [], fixed: chosen !== undefined };
       for (const given of entry.given) {
         if (given.kind === "sql") {
           runGivenSql(db, given.statement);
           continue;
         }
-        const reply = await send(store, given.request);
+        const reply = await send(store, given.request, order);
         expect(reply.status, `선행 요청 ${given.label}`).toBe(
           given.responseStatus,
         );
       }
 
-      const reply = await send(store, entry.request);
+      const reply = await send(store, entry.request, order);
       expect(reply.status).toBe(entry.response.status);
       if (reply.status >= 400) {
         const expected = entry.response.body as { error: { code: string } };

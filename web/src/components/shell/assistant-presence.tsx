@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { cn } from "cn";
 import { AssistantFace } from "./assistant-face";
+import { NotificationBell } from "@/components/notification/notification-bell";
 import type { FaceLook } from "@/lib/jelly-mood";
 
 /** 떠 있는 알약이다. 비치는지는 테마 팩이 정한다(`globals.css` 의 `.glass`) */
@@ -21,7 +22,8 @@ export const PRESENCE_INSET = "[--presence-inset:6.6875rem]";
  *
  * <p>묶음은 레이아웃 흐름 밖에서 대화 위에 떠 대화 영역을 밀어내지 않는다. 묶음 자리 가운데 얼굴, 이름, 한 줄이 아닌 빈 곳은
  * 누르기를 아래 대화로 통과시킨다. 한 줄은 그릴 것이 있을 때만 알약이 보인다. 스크롤해도 접지 않고 늘 펼친다.
- * 얼굴과 이름을 누르면 할 일 화면(`onOpen`)을 연다. 얼굴은 읽기 프로그램에 숨기고 이름과 한 줄은 보이는 글이다.
+ * 얼굴과 이름을 누르면 할 일 화면(`onOpen`)을, 이름 옆 종 단추를 누르면 알림 화면을 연다. 얼굴은 읽기 프로그램에 숨기고 이름과
+ * 한 줄은 보이는 글이다.
  * 한 줄이 바뀔 때 따로 알리지 않는다(DECISION15).
  */
 export function AssistantPresence({
@@ -79,21 +81,25 @@ export function AssistantPresence({
         aria-hidden="true"
         className="presence-halo absolute -top-[18px] left-1/2 -z-10 size-28 -translate-x-1/2"
       />
-      {onOpen ? (
-        <button
-          type="button"
-          data-testid="presence-open"
-          aria-label={`${title ?? "비서"}, 할 일 보기`}
-          onClick={onOpen}
-          className="pointer-events-auto flex max-w-full min-w-0 flex-col items-center rounded-2xl focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-        >
-          {body}
-        </button>
-      ) : (
-        <div className="pointer-events-auto flex max-w-full min-w-0 flex-col items-center">
-          {body}
-        </div>
-      )}
+      {/* 종 단추는 이름 알약 오른쪽 바깥에 띄워 얼굴과 이름의 가운데가 밀리지 않는다 */}
+      <div className="relative flex max-w-full min-w-0 flex-col items-center">
+        {onOpen ? (
+          <button
+            type="button"
+            data-testid="presence-open"
+            aria-label={`${title ?? "비서"}, 할 일 보기`}
+            onClick={onOpen}
+            className="pointer-events-auto flex max-w-full min-w-0 flex-col items-center rounded-2xl focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+          >
+            {body}
+          </button>
+        ) : (
+          <div className="pointer-events-auto flex max-w-full min-w-0 flex-col items-center">
+            {body}
+          </div>
+        )}
+        <NotificationBell className="pointer-events-auto absolute bottom-0 left-full" />
+      </div>
       <div
         ref={lineRef}
         className={cn(

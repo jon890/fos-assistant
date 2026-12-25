@@ -23,6 +23,7 @@ function view(overrides: Partial<NotificationView>): NotificationView {
     targetType: "CONVERSATION",
     targetId: CONVERSATION_ID,
     createdAt: "2026-11-20T03:00:00Z",
+    createdInQuietHours: false,
     readAt: "2026-11-20T03:01:00Z",
     ...overrides,
   };
@@ -38,17 +39,17 @@ test("승인 요청 푸시를 누르면 읽음을 한 번 부르고 기본 대�
   assert.equal(target, "/?todo=open");
 });
 
-test("공개 식별자 모양이 아니면 읽음을 부르지 않고 기본 대화로 간다", async () => {
+test("공개 식별자 모양이 아니면 읽음을 부르지 않고 알림 화면으로 간다", async () => {
   let called = false;
   const target = await openNotification("12", async () => {
     called = true;
     return { ok: false, status: 404 };
   });
   assert.equal(called, false);
-  assert.equal(target, "/");
+  assert.equal(target, "/notifications");
 });
 
-test("갈 곳이 없거나 읽음이 실패하면 기본 대화로 가고 예약 작업은 그 작업으로 간다", () => {
+test("갈 곳이 없거나 읽음이 실패하면 알림 화면으로 가고 예약 작업은 그 작업으로 간다", () => {
   const cases: [MarkReadResult, string][] = [
     [
       {
@@ -59,10 +60,10 @@ test("갈 곳이 없거나 읽음이 실패하면 기본 대화로 가고 예약
           targetId: null,
         }),
       },
-      "/",
+      "/notifications",
     ],
-    [{ ok: false, status: 404 }, "/"],
-    [{ ok: false, status: 502 }, "/"],
+    [{ ok: false, status: 404 }, "/notifications"],
+    [{ ok: false, status: 502 }, "/notifications"],
     [
       {
         ok: true,
