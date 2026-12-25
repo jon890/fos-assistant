@@ -89,7 +89,7 @@ public class BrowserTurns {
                 received = line.holder;
                 line.holder.used = true;
                 line.blocked.remove(key);
-                line.resuming.remove(key);
+                line.clearOnGrant(key);
             } else if (parks && (answer.reason() == BrowserTurnReason.OTHER || answer.reason() == BrowserTurnReason.HELD || answer.reason() == BrowserTurnReason.HUMAN)) {
                 line.blocked.add(key);
             }
@@ -335,14 +335,28 @@ public class BrowserTurns {
     /**
      * 카드를 닫기 전에 그 일의 자리를 "돌려주는 중" 으로 표시하고 붙잡은 표를 준다. 표시한 자리는 카드가 닫혀도 {@link #refresh} 가 빼지 않는다. 이어 가는 turn 이
      * {@link #handOver} 나 같은 대화로 받으면 풀리고, 여러 길이 함께 붙잡았으면 모두 {@link #release} 로 놓아야 풀린다. 처리가 죽어도 {@code resume-hold} 가 지나면
-     * 풀린다(설계의 「카드를 닫기 전의 표시」).
+     * 풀린다. 그 일이 아직 도는 동안은 이 시간을 세지 않고, 그 일이 브라우저를 다시 받아도 표는 남는다(설계의 「카드를 닫기 전의 표시」).
      *
      * @return 붙잡은 표. 그 열쇠가 줄에 없으면 비었다
      */
     public Optional<BrowserTurnHold> hold(Long userId, String key) {
+        return hold(userId, key, false);
+    }
+
+
+    /**
+     * {@link #hold} 와 같이 붙잡되, 그 열쇠가 브라우저를 다시 받으면 저절로 풀린다. 하위 작업과 카드 글로 이어 가는 답처럼 {@link #handOver} 를 거치지 않고 표를 놓아 줄 쪽도
+     * 없을 때 쓴다. 남겨 두면 일이 끝난 뒤에도 다음 일이 {@code resume-hold} 만큼 기다린다.
+     */
+    public Optional<BrowserTurnHold> holdUntilUsed(Long userId, String key) {
+        return hold(userId, key, true);
+    }
+
+
+    private Optional<BrowserTurnHold> hold(Long userId, String key, boolean untilUsed) {
         BrowserTurnLine line = line(userId);
         synchronized (line) {
-            return line.passing || !line.inLine(key) ? Optional.empty() : Optional.of(line.holdForResume(key, clock.instant()));
+            return line.passing || !line.inLine(key) ? Optional.empty() : Optional.of(line.holdForResume(key, untilUsed, clock.instant()));
         }
     }
 
@@ -480,7 +494,7 @@ public class BrowserTurns {
                 granted = line.promote(clock.instant());
                 answer = line.peek(key, conversationId, clock.instant());
                 if (answer.granted()) {
-                    line.resuming.remove(key);
+                    line.clearOnGrant(key);
                 }
             }
             answer = countHeld(line, key, answer);

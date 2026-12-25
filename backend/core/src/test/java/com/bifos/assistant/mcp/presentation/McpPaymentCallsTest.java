@@ -1,6 +1,7 @@
 package com.bifos.assistant.mcp.presentation;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
@@ -11,26 +12,111 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.chat.conversation.domain.RunSession;
+import com.bifos.assistant.connector.payment.domain.ChoicePayment;
+import com.bifos.assistant.connector.payment.domain.PaymentFlow;
+import com.bifos.assistant.connector.payment.domain.PaymentOrderMatch;
+import com.bifos.assistant.connector.payment.domain.PaymentOrderReport;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Map;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import tools.jackson.databind.json.JsonMapper;
 
 class McpPaymentCallsTest {
+    private static final ServiceTimeProperties SEOUL = new ServiceTimeProperties("Asia/Seoul");
+
+
+    @ParameterizedTest
+    @CsvSource({"2026-12-26 04:23,2026-12-25T19:23:00Z", "2026-12-26T04:23,2026-12-25T19:23:00Z", "2026-12-26 04:23:11,2026-12-25T19:23:11Z",
+        "2026-12-26T04:23:11Z,2026-12-26T04:23:11Z", "2026-12-26T04:23:11+09:00,2026-12-25T19:23:11Z", "2026-12-26 04:23-05:00,2026-12-26T09:23:00Z"})
+    @DisplayName("주문 시각에 시간대가 없으면 서비스 시간대로 읽고, 있으면 그 시간대를 그대로 쓴다")
+    void readsOrderTimeWithoutZone(String seen, Instant expected) {
+        var tools = mock(McpPaymentTools.class);
+        var json = JsonMapper.builder().build();
+        var request = json.createObjectNode().put("readable", true);
+        request.putArray("orders").addObject().put("source", "ORDERS").put("orderedAt", seen);
+
+        new McpPaymentCalls(tools, SEOUL).report(null, json.valueToTree(1), request);
+
+        verify(tools).report(isNull(), isNull(), eq(true), argThat(lines -> expected.equals(lines.getFirst().orderedAt()) && lines.getFirst().orderedOn() == null));
+    }
+
+
+    @ParameterizedTest
+    @CsvSource({"orderedAt,2026-12-26,orderedAt 에 날짜만 있고 시각이 없다", "orderedAt,어제 오후,orderedAt 을 날짜와 시각으로 읽을 수 없다",
+        "orderedAt,2026-02-30 04:23,orderedAt 을 날짜와 시각으로 읽을 수 없다", "orderedOn,12월 26일,orderedOn 을 날짜로 읽을 수 없다"})
+    @DisplayName("읽을 수 없는 주문 시각이나 날짜는 몇째 줄의 어느 칸이 왜 틀렸는지 말하고, 날짜만 있는 시각을 자정으로 지어내지 않는다")
+    void tellsWhichOrderTimeIsMalformed(String field, String seen, String told) {
+        var tools = mock(McpPaymentTools.class);
+        var json = JsonMapper.builder().build();
+        var request = json.createObjectNode().put("readable", true);
+        var orders = request.putArray("orders");
+        orders.addObject().put("source", "ORDERS").put("orderedOn", "2026-12-26");
+        orders.addObject().put("source", "ORDERS").put(field, seen);
+
+        assertThat(new McpPaymentCalls(tools, SEOUL).report(null, json.valueToTree(1), request).toString())
+            .contains("order_time_malformed", "2번째 줄", told, "날짜만 보이면 orderedAt 을 빼고 orderedOn 에", "한국 시각이 아닌 것을 알면", "모르면 orderedAt 과 orderedOn 을 모두 뺀다").doesNotContain("어제 오후", "12월 26일");
+        verifyNoInteractions(tools);
+    }
+
+
+    @Test
+    @DisplayName("UTC 로 보이는 내역에 시간대를 붙이면 이번 결제로 읽고, 시각과 날짜를 모두 빼면 판정 모델이 없다고 해도 없음으로 받지 않는다")
+    void readsForeignOrderAsThisPayment() {
+        Instant sent = Instant.parse("2026-12-26T04:23:00Z");
+        PaymentFlow flow = PaymentFlow.submitting(new PaymentFlow.Scope(null, 7L), new ChoicePayment.Attempt(UUID.randomUUID(), UUID.randomUUID(), 1, sent,
+            "컵", "가게", List.of(), 1, 0, "카드", "집", 18900, 18900));
+
+        PaymentOrderReport zoned = reported("2026-12-26 04:23Z");
+        assertThat(zoned.orders().getFirst().orderedAt()).isEqualTo(sent);
+        assertThat(PaymentOrderMatch.accepted(flow, List.of(), zoned, PaymentOrderMatch.Result.PAYMENT_FOUND, 1, 1, sent.plusSeconds(120)))
+            .isEqualTo(PaymentOrderMatch.Result.PAYMENT_FOUND);
+        for (PaymentOrderReport report : List.of(zoned, reported(null))) {
+            assertThat(PaymentOrderMatch.accepted(flow, List.of(), new PaymentOrderReport(true, report.orders(), true, true), PaymentOrderMatch.Result.NONE,
+                null, null, sent.plusSeconds(120))).isEqualTo(PaymentOrderMatch.Result.AMBIGUOUS);
+        }
+    }
+
+
+    /** 결제 내역만 읽은 보고를 도구 인자에서 판정이 받는 모양으로 바꾼다. */
+    private static PaymentOrderReport reported(String seen) {
+        var tools = mock(McpPaymentTools.class);
+        var json = JsonMapper.builder().build();
+        var request = json.createObjectNode().put("readable", true);
+        var line = request.putArray("orders").addObject().put("source", "PAYMENTS").put("amountKrw", 18900).put("status", "CONFIRMED").put("amountKind", "CHARGE");
+        if (seen != null) {
+            line.put("orderedAt", seen);
+        }
+        var lines = new ArrayList<PaymentHandoffs.Line>();
+        when(tools.report(isNull(), isNull(), eq(true), any())).thenAnswer(call -> {
+            lines.addAll(call.getArgument(3));
+            return Map.of();
+        });
+        new McpPaymentCalls(tools, SEOUL).report(null, json.valueToTree(1), request);
+        var read = lines.getFirst();
+        return new PaymentOrderReport(false, List.of(new PaymentOrderReport.Line("컵", read.amountKrw(), 1, read.orderedAt(), read.orderedOn(),
+            PaymentOrderReport.Source.PAYMENTS, read.status(), null, null, read.amountKind())), false, true);
+    }
+
+
     @Test
     @DisplayName("두 내역 중 한쪽의 읽기 표시가 빠지거나 전체 표시와 모순되면 보고를 넘기지 않는다")
     void validatesReadSources() {
         var tools = mock(McpPaymentTools.class);
-        var calls = new McpPaymentCalls(tools);
+        var calls = new McpPaymentCalls(tools, SEOUL);
         var json = JsonMapper.builder().build();
         var request = json.createObjectNode().put("lookupId", UUID.randomUUID().toString()).put("readable", true).put("ordersReadable", true);
         request.putArray("orders");
@@ -44,7 +130,7 @@ class McpPaymentCallsTest {
     @DisplayName("옵션 칸을 뺀 줄과 null 인 줄은 보이지 않은 옵션으로 같게 받고, 빈 배열은 옵션 없음으로 구분한다")
     void hiddenOptionsAreNull() {
         var tools = mock(McpPaymentTools.class);
-        var calls = new McpPaymentCalls(tools);
+        var calls = new McpPaymentCalls(tools, SEOUL);
         var json = JsonMapper.builder().build();
         var request = json.createObjectNode().put("readable", true);
         var orders = request.putArray("orders");
@@ -79,7 +165,7 @@ class McpPaymentCallsTest {
     @DisplayName("조회 번호 없이 두 내역의 읽기 표시를 보내면 여전히 받지 않고, 무엇을 빼거나 넣을지 답한다. 표시를 뺀 호출은 번호 없는 보고로 넘긴다")
     void tellsHowToFixReportWithoutLookup() {
         var tools = mock(McpPaymentTools.class);
-        var calls = new McpPaymentCalls(tools);
+        var calls = new McpPaymentCalls(tools, SEOUL);
         var json = JsonMapper.builder().build();
         var id = json.valueToTree(1);
         var request = json.createObjectNode().put("readable", true).put("ordersReadable", true).put("paymentsReadable", true);
@@ -101,7 +187,7 @@ class McpPaymentCallsTest {
     @DisplayName("주문 내역만 확인하라는 지시에 두 읽기 표시를 넣으면 둘을 빼라고 답하고, 뺀 호출은 찾은 주문을 읽은 것으로 넘긴다")
     void keepsFoundOrderWhenOnlyOrdersWereAsked() {
         var tools = mock(McpPaymentTools.class);
-        var calls = new McpPaymentCalls(tools);
+        var calls = new McpPaymentCalls(tools, SEOUL);
         var json = JsonMapper.builder().build();
         var id = json.valueToTree(1);
         UUID lookup = UUID.randomUUID();
@@ -121,7 +207,7 @@ class McpPaymentCallsTest {
     @DisplayName("격리 평가의 실행은 넘기기 도구를 받지 않아 주문서도 실제 실행처럼 화면 조작 도구로만 넘긴다")
     void refusesHandoffInSyntheticRun() {
         var tools = mock(McpPaymentTools.class);
-        var calls = new McpPaymentCalls(tools);
+        var calls = new McpPaymentCalls(tools, SEOUL);
         var run = mock(AgentExecution.class);
         String root = RunSession.syntheticSession(RunSession.newQualitySessionId(UUID.randomUUID()));
         when(run.hermesSessionId()).thenReturn(root);
@@ -142,7 +228,7 @@ class McpPaymentCallsTest {
     @DisplayName("결제가 아닌 type 은 결제 칸 없이 tab 과 비서 글만 받아 화면 넘기기로 보내고, 결제 칸을 섞거나 모르는 type 이면 인자 오류다. 옛 이름은 새 이름을 쓰라고 거절한다")
     void screenTypesAndOldName() {
         var tools = mock(McpPaymentTools.class);
-        var calls = new McpPaymentCalls(tools);
+        var calls = new McpPaymentCalls(tools, SEOUL);
         var run = mock(AgentExecution.class);
         when(run.hermesSessionId()).thenReturn("hermes-session");
         var caller = new McpCaller(mock(CurrentUser.class), run, new McpCallContext("root", "session", "one"));

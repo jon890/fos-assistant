@@ -1,4 +1,4 @@
-// 요소 둘레의 글로 같은 요소인지 대조할 재료를 만들고, 읽은 요소를 다음 읽기까지 기억한다.
+// 요소 둘레의 글로 같은 요소인지 대조할 재료를 만들고, 읽은 요소의 번호를 다음 읽기까지 기억한다.
 // 글자로 바뀌어 화면의 격리된 실행 공간에서 돈다. 바깥 모듈의 이름을 쓰지 않고 page-read.ts 가 넘긴 값만 쓴다.
 export const pageAround = ({ command, parts, text, traits }) => {
   const { dom, visible, blockOf } = parts;
@@ -71,8 +71,8 @@ export const pageAround = ({ command, parts, text, traits }) => {
     }
     return { nearby, ancestors };
   };
-  /** 읽은 요소를 기억하고, 요소마다 지금 눌리는지 채운다. */
-  const remember = (elements, nodes) => {
+  /** 읽은 요소의 번호를 다음 읽기까지 기억하고, 앞 읽기와 번호가 달라진 요소에 앞 번호를 적는다. */
+  const trackRefs = (elements, nodes) => {
     // 번호가 밀려도 조작이 같은 요소인지 알 수 있게 읽을 때마다 요소를 기억한다. 화면 틀이 요소를 다른 항목에 다시 쓰기도 해 둘레 글도 함께 본다
     const MAX_AROUND = 200;
     // 화면만큼 큰 부모는 글을 그려 재지 않는다
@@ -86,20 +86,29 @@ export const pageAround = ({ command, parts, text, traits }) => {
         textOf(node).length <= MAX_AROUND,
     );
     /**
-     * 요소를 담은 항목의 글이다. 짧은 부모에 단추의 글뿐이면 바로 위 긴 부모의 글 전체를 본다. 견줄 글이 없거나 너무 길면
-     * null 이다. 짧은 부모에 항목마다 같은 글만 있고 이름이 더 바깥에 있으면 다른 항목인지 알지 못한다.
+     * 요소를 담은 항목의 글이다. 짧은 부모들의 글을 보고, 긴 부모에서 멈추면 그 안의 바로 앞뒤 글도 본다. 짧은 부모에 단추의 글뿐이면
+     * 긴 부모의 글 전체를 본다. MAX_RAW 를 넘는 글은 항목이 아니라 목록이나 화면으로 보고 뺀다. 견줄 글이 없으면 null 이다.
+     * 단추와 묶인 글이 항목마다 같고 이름이 바로 앞뒤에도 없으면 다른 항목인지 알지 못한다. 긴 부모의 글 전체를 늘 보면 옆의 추천 글만
+     * 바뀌어도 누르지 못한다.
      */
     const aroundText = (el) => {
       const own = textOf(el);
       const around = [];
+      let top = el;
       let node = dom.parent(el);
       for (let depth = 0; node && depth < 5 && small(node); depth++) {
         around.push(textOf(node));
+        top = node;
         node = dom.parent(node);
       }
       const told = () => around.some((value) => value && value !== own);
-      if (!told() && node && dom.content(node).length <= MAX_RAW)
-        around.push(textOf(node));
+      const add = (other) => {
+        if (other && dom.content(other).length <= MAX_RAW)
+          around.push(textOf(other));
+      };
+      if (node && !small(node))
+        if (told()) for (const side of sides) add(beside(top, side));
+        else add(node);
       return told() ? around.join("\n") : null;
     };
     /** 긴 글을 요소마다 들고 있지 않게 지문만 남긴다. */
@@ -133,6 +142,9 @@ export const pageAround = ({ command, parts, text, traits }) => {
         row.was = last.ref;
       globalThis.fosSeen.set(el, { ref: row.ref, same });
     });
+  };
+  /** 요소마다 지금 눌리는지와 눌리지 않는 까닭을 채운다. */
+  const fillPressable = (elements, nodes) => {
     // 지금 눌리지 않는 요소도 목록에 남기고 까닭을 준다. 눌리는지는 사실만 알리고, 무엇을 먼저 열지는 모델이 고른다
     elements.forEach((row, index) => {
       const blocked = blockOf(nodes[index]);
@@ -143,5 +155,5 @@ export const pageAround = ({ command, parts, text, traits }) => {
     });
   };
 
-  return { sides, beside, aroundOf, remember };
+  return { sides, beside, aroundOf, trackRefs, fillPressable };
 };

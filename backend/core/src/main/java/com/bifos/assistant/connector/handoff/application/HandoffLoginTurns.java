@@ -17,7 +17,7 @@ import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.handoff.application.port.ContinuedRoots;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
-import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
+import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.time.Clock;
@@ -25,6 +25,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.BiFunction;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -194,6 +195,17 @@ public class HandoffLoginTurns {
      * @return 붙잡은 표. 붙잡지 않았으면 비었다
      */
     public Optional<BrowserTurnHold> hold(Long userId, Long originExecutionId) {
+        return hold(userId, originExecutionId, turns::hold);
+    }
+
+
+    /** {@link #hold} 와 같되 그 일이 브라우저를 다시 받으면 저절로 풀린다. 이어 갈 실행을 보내지 못했을 때만 {@link #release} 로 놓는다. */
+    Optional<BrowserTurnHold> holdUntilUsed(Long userId, Long originExecutionId) {
+        return hold(userId, originExecutionId, turns::holdUntilUsed);
+    }
+
+
+    private Optional<BrowserTurnHold> hold(Long userId, Long originExecutionId, BiFunction<Long, String, Optional<BrowserTurnHold>> holding) {
         try {
             if (originExecutionId == null) {
                 return Optional.empty();
@@ -201,7 +213,7 @@ public class HandoffLoginTurns {
             return executions.findById(originExecutionId)
                 .filter(execution -> userId.equals(execution.userId()))
                 .map(BrowserTurnKeys::of)
-                .flatMap(key -> turns.hold(userId, key));
+                .flatMap(key -> holding.apply(userId, key));
         } catch (RuntimeException ex) {
             log.warn("이어 가기 전에 브라우저 차례 자리를 붙잡지 못했다 kind={}", ex.getClass().getSimpleName());
             return Optional.empty();

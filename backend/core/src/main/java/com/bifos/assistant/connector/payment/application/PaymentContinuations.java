@@ -15,7 +15,7 @@ import com.bifos.assistant.connector.payment.domain.PaymentKind;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderReport;
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
 import com.bifos.assistant.connector.payment.infra.PaymentFlowCodec;
-import com.bifos.assistant.orchestration.application.SubtaskScheduler;
+import com.bifos.assistant.orchestration.subtask.application.SubtaskScheduler;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -23,7 +23,9 @@ import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -157,7 +159,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     private void resume(Long rootId) {
         ConnectorAction first = actions.findById(rootId).orElse(null);
         PaymentFlow flow = first == null ? null : codec.open(first).orElse(null);
-        String text = flow == null ? null : instruction(flow);
+        String text = flow == null ? null : instruction(flow, serviceTime.zone());
         if (text == null) {
             return;
         }
@@ -168,11 +170,21 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
             }
             users.findById(first.userId()).ifPresent(user -> conversations.continueQuietly(
                 new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role()), flow.scope().conversationId(),
-                first.originExecutionId(), text));
+                handedBy(first), text));
         } catch (RuntimeException ex) {
             // 이어 가지 못하면 묶음은 기다리는 상태로 남고 시간 제한이 결과 모름으로 닫는다
             log.warn("결제 묶음을 이어 가지 못했다 rootId={} kind={}", rootId, ex.getClass().getSimpleName());
         }
+    }
+
+
+    /**
+     * 이어 가는 답이 브라우저 차례 자리를 물려받을 실행이다. 다시 연 주문서나 추가 인증은 묶음을 연 실행이 아니라 이어 간 실행이 넘기므로 마지막으로 넘긴 실행을 고른다. 넘긴
+     * 줄이 없으면 묶음을 연 실행이다.
+     */
+    private Long handedBy(ConnectorAction first) {
+        return actions.findByPaymentRootIdOrderByIdAsc(first.id()).stream().filter(row -> row.handoff() != null)
+            .map(ConnectorAction::originExecutionId).filter(Objects::nonNull).reduce((before, last) -> last).orElse(first.originExecutionId());
     }
 
 
@@ -201,7 +213,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
                 continue;
             } else if (input == null || delivered) {
                 // 아직 시키지 않은 묶음이 있으면 그것부터 시킨다. 보고 없이 끝난 일은 다시 시키지 않고 시간 제한이 닫는다
-                String text = instruction(flow);
+                String text = instruction(flow, serviceTime.zone());
                 if (text != null && (input == null || !delivered(subtaskId, first))) {
                     input = text;
                     delivered = delivered(subtaskId, first);
@@ -437,8 +449,8 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     }
 
 
-    /** 묶음 상태에 맞는 이어 갈 글이다. 비서가 할 일이 없는 상태면 null 이다. */
-    static String instruction(PaymentFlow flow) {
+    /** 묶음 상태에 맞는 이어 갈 글이다. 비서가 할 일이 없는 상태면 null 이다. 모델이 글의 시각을 사용자에게 그대로 옮길 수 있어 서비스 시간대로 적는다. */
+    static String instruction(PaymentFlow flow, ZoneId zone) {
         if (flow.kind() == PaymentKind.LAST_CHOICE) {
             if (flow.phase() == PaymentPhase.REOPENING) {
                 // 재시도 조건과 인상 확인은 상품 카드의 재개 입력에서 읽는다.
@@ -449,7 +461,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
             }
         }
         return switch (flow.phase()) {
-            case LOOKUP -> flow.lookup() == null ? null : lookupText(flow);
+            case LOOKUP -> flow.lookup() == null ? null : lookupText(flow, zone);
             case WRAPPING -> "[결제 정리] 사용자가 결제를 마쳤다. 넘겼던 결제 화면에 팝업이 있으면 닫기나 거절 쪽 단추로 닫고 주문 완료 화면까지 간다. "
                 + "가입, 구독, 약관 동의, 금액이 늘어나는 단추는 누르지 않는다. 판단하기 어려우면 사람에게 넘긴다.";
             case REOPENING -> "[결제 다시 열기] 결제 화면이 만료됐고 주문 내역에 그 주문이 없다. 주문서를 다시 열고 배송지, 쿠폰, 결제 수단을 처음과 같게 맞춘 뒤 "
@@ -463,9 +475,9 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     }
 
 
-    private static String lookupText(PaymentFlow flow) {
+    private static String lookupText(PaymentFlow flow, ZoneId zone) {
         if (flow.kind() == PaymentKind.LAST_CHOICE) {
-            return "[주문 확인] " + flow.orderSince() + "부터 결제와 주문 두 내역을 확인한다. 새 주문이나 결제는 하지 않는다. "
+            return "[주문 확인] " + flow.orderSince().atZone(zone).toOffsetDateTime().truncatedTo(ChronoUnit.SECONDS) + "부터 결제와 주문 두 내역을 확인한다. 새 주문이나 결제는 하지 않는다. "
                 + "payment_orders_report에 lookupId=" + flow.lookup().lookupId() + ", ordersReadable, paymentsReadable과 둘 다 읽었는지 readable을 적는다. "
                 + "각 줄에 source, orderKey(주문 구별 표식), product, options(옵션이 없는 상품이면 빈 배열, 보이지 않으면 뺀다), quantity, orderedAt, status(주문 성립 또는 결제 내역의 결제완료가 확인된 줄만 CONFIRMED, 취소·대기·불확실하면 보이는 상태), "
                 + "amountKrw와 amountKind(주문 합계 ORDER_TOTAL, 청구액 CHARGE)를 보이는 대로 적는다. 읽지 못한 내역은 빈 내역으로 보고하지 않는다. 한쪽 내역의 조회가 막혀도 이미 읽은 줄을 빠뜨리지 말고 payment_orders_report를 반드시 부른다. "
@@ -474,6 +486,6 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
         String where = flow.kind() == PaymentKind.AUTH ? "결제 내역과 주문 내역" : "주문 내역";
         return "[결제 확인] 결제 결과를 확인해야 한다. 사람이 화면을 마쳤거나 넘기기가 만료된 뒤에만 browser_page_open 으로 그 사이트의 " + where + "을 읽는다. "
             + "읽은 주문 후보를 payment_orders_report 로 lookupId=" + flow.lookup().lookupId() + " 와 함께 보고한다. "
-            + "보이는 상품, options(옵션이 없는 상품이면 빈 배열, 보이지 않으면 뺀다), 금액, 수량, 주문 시각이나 날짜만 적고, 읽지 못한 내역이 있으면 readable 을 false 로 둔다. 결제 단추와 주문 단추는 누르지 않는다.";
+            + "보이는 상품, options(옵션이 없는 상품이면 빈 배열, 보이지 않으면 뺀다), 금액, 수량, 주문 시각(시각이 보이면 orderedAt, 날짜만 보이면 orderedOn)만 적고, 읽지 못한 내역이 있으면 readable 을 false 로 둔다. 결제 단추와 주문 단추는 누르지 않는다.";
     }
 }

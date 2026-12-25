@@ -4,7 +4,7 @@ import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.connector.payment.infra.PaymentFlowCodec;
 import com.bifos.assistant.browser.login.application.LoginScreens;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
-import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
+import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.testsupport.McpInvalidParams;
@@ -12,13 +12,14 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import java.nio.ByteBuffer;
 import java.util.Optional;
 import org.slf4j.LoggerFactory;
 import com.bifos.assistant.mcp.domain.BrowserScreenTools;
-import com.bifos.assistant.orchestration.application.Subtasks;
-import com.bifos.assistant.orchestration.application.dto.NewSubtask;
-import com.bifos.assistant.orchestration.domain.WorkPlan;
-import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.subtask.application.Subtasks;
+import com.bifos.assistant.orchestration.subtask.application.dto.NewSubtask;
+import com.bifos.assistant.orchestration.subtask.domain.WorkPlan;
+import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
 import java.util.stream.Collectors;
@@ -84,9 +85,9 @@ import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.mcp.application.McpBrowserTabTools;
 import com.bifos.assistant.mcp.domain.BrowserToolText;
 import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
-import com.bifos.assistant.orchestration.application.SessionOwnerResolver;
-import com.bifos.assistant.orchestration.application.WorkResultSource;
-import com.bifos.assistant.orchestration.application.port.SubtaskWaits;
+import com.bifos.assistant.orchestration.trace.application.SessionOwnerResolver;
+import com.bifos.assistant.orchestration.work.application.WorkResultSource;
+import com.bifos.assistant.orchestration.subtask.application.port.SubtaskWaits;
 import com.bifos.assistant.user.domain.AllowedPerson;
 import com.bifos.assistant.user.infra.AllowedPersonRepository;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
@@ -1820,7 +1821,7 @@ class McpBrowserTabToolsTest {
         for (boolean different : List.of(false, true)) {
             assertThat(paymentHandoffs.open(dad.id(), caller.id(), "TAB2", PaymentHandoffs.Stage.ORDER_SHEET,
                 new PaymentHandoffs.Order("가게", "컵", List.of(), 1, 18900L, different)).message())
-                .as("다른 주문이라고 밝힘=" + different).contains("결제 결과가 확인되지 않았다", "주문서를 다시 넘기지 않고").doesNotContain("differentOrder");
+                    .as("다른 주문이라고 밝힘=" + different).contains("결제 결과가 확인되지 않았다", "주문서를 다시 넘기지 않고").doesNotContain("differentOrder");
         }
     }
 
@@ -1838,6 +1839,95 @@ class McpBrowserTabToolsTest {
             default -> flow.withPhase(phase);
         });
         return caller;
+    }
+
+
+    @ParameterizedTest(name = "고른 카드 있음={0}, 단계={1}")
+    @CsvSource({"false,DONE", "false,PAYMENT_CONFIRMED", "false,UNKNOWN", "false,LOOKUP", "true,DONE", "true,UNKNOWN"})
+    @DisplayName("주문서까지만 맡은 일이 넘긴 주문서가 완료나 결과 모름으로 끝났거나 확인하는 중이면, 화면을 다시 읽어도 넘기라고 하지 않고 넘기기도 거절한다")
+    void stopsHandingPreparedSheetAgain(boolean chosen, PaymentPhase phase) throws Exception {
+        answeredPreparation(chosen, phase);
+
+        assertThat(readMessage()).contains("이미 사람에게 넘겼다", "다시 넘기지 않는다").doesNotContain("handoff_required", "넘겨 달라고 했으면");
+        assertThat(text(call("browser_page_act", withOrder(stopAtPayment(), true)))).doesNotContain("handed_off");
+        assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();
+        assertThat(service.acts).isEmpty();
+    }
+
+
+    @ParameterizedTest(name = "고른 카드 있음={0}, 단계={1}")
+    @CsvSource({"false,TODO_DONE", "false,STOPPED", "true,TODO_DONE", "true,STOPPED"})
+    @DisplayName("주문서까지만 맡은 일에서 사용자가 닫은 결제가 있으면 화면을 읽을 때 넘기기가 거절될 조건을 먼저 알리고, 그대로 하면 다른 상품은 넘어간다")
+    void tellsClosedPaymentWhilePreparing(boolean chosen, PaymentPhase phase) throws Exception {
+        answeredPreparation(chosen, phase);
+
+        assertThat(readMessage()).contains("사용자가 닫았거나 내역에서 확인된 결제가 있다", "order.differentOrder 를 true 로", "주문서까지만 맡은 일");
+        assertThat(text(call("browser_page_act", withOrder(stopAtPayment(), false)))).doesNotContain("handed_off");
+        assertThat(text(call("browser_page_act", withOrder(stopAtPayment(), true)))).contains("handed_off");
+        assertThat(service.acts).isEmpty();
+    }
+
+
+    /** 주문서까지만 맡은 일이 사용자의 부탁으로 넘긴 주문서에 사람이 응답했다. */
+    private void answeredPreparation(boolean chosen, PaymentPhase phase) throws Exception {
+        startPurchasePlan();
+        var caller = takeChoicePurchase("PREPARE");
+        if (chosen) {
+            offerCup(caller);
+            jdbc.update("UPDATE product_offer SET status = 'CHOSEN' WHERE conversation_id = ?", conversation.id());
+        }
+        openPaymentScreen();
+        call("browser_page_read", json.createObjectNode());
+        assertThat(text(call("browser_page_act", stopAtPayment()))).contains("handed_off");
+        answer(actions.findPaymentRootsOfSubtask(caller.subtaskId()).getFirst(), phase);
+        // 사람이 응답하면 멈춘 하위 작업이 새 실행으로 깨어난다
+        runAgain(caller.subtaskId(), now -> assertThat(tasks.requeue(caller.subtaskId(), tasks.findById(caller.subtaskId()).orElseThrow().updatedAt(), now)).isOne());
+    }
+
+
+    @ParameterizedTest(name = "남은 상태={0}, 화면을 돌려받음={1}")
+    @CsvSource({"WAITING,false", "WAITING,true", "APPROVED,false", "APPROVED,true", "CANCELLED,false", "CANCELLED,true", "LOOKUP,false", "LOOKUP,true"})
+    @DisplayName("카드가 사람을 기다리거나, 승인했거나, 취소했거나, 조회만 맡은 채 주문서를 사람에게 넘겼으면, 돌려받기 전에도 뒤에도 남은 승인이나 카드로 비서가 제출하지 못한다")
+    void neverSubmitsLeftCardAfterHandingSheet(String state, boolean returned) throws Exception {
+        startPurchasePlan();
+        var caller = owners.resolve(PROFILE, root, root);
+        if ("APPROVED".equals(state)) {
+            choosePurchaseInCurrentTask(caller);
+        } else {
+            takeChoicePurchase("LOOKUP".equals(state) ? "LOOKUP" : "BUY");
+            if (!"LOOKUP".equals(state)) {
+                offerCup(caller);
+            }
+        }
+        if ("CANCELLED".equals(state)) {
+            jdbc.update("UPDATE product_offer SET status = 'CANCELLED' WHERE conversation_id = ?", conversation.id());
+        }
+        assertThat(openSheet(caller).opened()).isTrue();
+        if (returned) {
+            answer(actions.findPaymentRootsOfSubtask(caller.subtaskId()).getFirst(), PaymentPhase.WRAPPING);
+        }
+
+        // 승인만 남았다면 눌릴 화면이다. 결제 화면 표시가 없고 단추를 비서에게 맡길 수 있다
+        cdp.pageRead = page("https://mail.example.com/inbox", """
+            {"ref":"e1","kind":"button","label":"결제하기","delegatable":true,"effect":"locked"}""");
+        call("browser_page_read", json.createObjectNode());
+        var left = jdbc.query("SELECT public_id FROM product_offer WHERE conversation_id = ?", (row, index) -> {
+            var bytes = ByteBuffer.wrap(row.getBytes(1));
+            return new UUID(bytes.getLong(), bytes.getLong());
+        }, conversation.id());
+        for (long revision = 1; revision <= 5; revision++) {
+            var order = submission(left.isEmpty() ? UUID.randomUUID() : left.getFirst());
+            ((ObjectNode)order.path("submission")).put("revision", revision);
+            JsonNode refused = call("browser_page_act", order);
+            if (returned) {
+                assertThat(isError(refused)).isTrue();
+            } else {
+                assertThat(text(refused)).as("사람이 화면을 쓰는 동안은 기다리라고 답한다").contains("payment_handoff_open");
+            }
+        }
+        call("browser_page_act", act("e1", "click", null).put("purchase", true));
+        assertThat(service.acts).isEmpty();
+        assertThat(actions.findPaymentRootsOfSubtask(caller.subtaskId())).as("넘긴 주문서의 묶음만 있다").hasSize(1);
     }
 
 

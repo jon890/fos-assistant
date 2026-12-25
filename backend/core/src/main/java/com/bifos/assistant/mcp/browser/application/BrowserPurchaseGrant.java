@@ -1,7 +1,7 @@
 package com.bifos.assistant.mcp.browser.application;
 
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Cover;
-import com.bifos.assistant.orchestration.application.DelegationOutput;
+import com.bifos.assistant.orchestration.delegation.application.DelegationOutput;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import tools.jackson.databind.json.JsonMapper;
@@ -128,9 +128,9 @@ public class BrowserPurchaseGrant {
                 .map(names -> "이 일에서 이미 확인한 결제가 있다: " + names + ". 앞에 확인한 결제와 같은 주문이면 넘기지 않는다. ").orElse("") + closedPayments(caller) + "구매로 맡은 일이 아니다. 조회만 부탁받았으면 읽은 내용으로 답한다. "
                 + "사용자가 구매나 예매를 부탁했으면 " + handPayment();
             case LOOKUP -> "조회만 맡은 일이다. 결제 단추를 누르거나 화면을 넘기지 않고 읽은 내용으로 답한다.";
-            case PREPARE_NO_CHOICE -> "주문서까지만 맡은 일이고 사람이 아직 고르지 않았다. 결제 단추를 누르지 않고, 사용자가 넘겨 달라고 하지 않았으면 화면을 넘기지 않는다. "
+            case PREPARE_NO_CHOICE -> closedPayments(caller) + "주문서까지만 맡은 일이고 사람이 아직 고르지 않았다. 결제 단추를 누르지 않고, 사용자가 넘겨 달라고 하지 않았으면 화면을 넘기지 않는다. "
                 + "좌석이나 자리, 상품을 아직 잡지 않았으면 purchase_candidates 로 후보 카드를 띄워 선택부터 받는다. 이미 주문서까지 왔으면 주문서 상태를 알리고 끝낸다. " + handWhenAsked();
-            case PREPARE -> "주문서까지만 맡은 일이고 사람이 골랐다. 결제 단추를 누르지 않고, 사용자가 넘겨 달라고 하지 않았으면 화면을 넘기지 않는다. "
+            case PREPARE -> closedPayments(caller) + "주문서까지만 맡은 일이고 사람이 골랐다. 결제 단추를 누르지 않고, 사용자가 넘겨 달라고 하지 않았으면 화면을 넘기지 않는다. "
                 + "좌석 고르기처럼 아직 주문서가 아니면 고른 대로 주문서까지 이어 간다. 주문서면 주문서 상태를 알리고 끝낸다. " + handWhenAsked();
             case NO_CHOICE -> closedPayments(caller) + "구매를 맡았지만 사람이 아직 고르고 승인하지 않았다. 좌석이나 자리를 아직 잡지 않았으면 purchase_candidates 로 후보 카드를 띄워 선택부터 받는다. "
                 + "이미 잡았으면 화면을 넘겨 사용자가 직접 결제하게 한다. " + handPayment();
@@ -179,11 +179,11 @@ public class BrowserPurchaseGrant {
     }
 
 
-    /** 고른 카드가 없거나 승인했거나 구매 범위 없이 맡은 일에서 넘긴 주문서의 결제를 확인했거나 그 결과를 아직 모르거나 할 일로 내렸으면 까닭이다. */
+    /** 고른 카드가 없거나 승인했거나 주문서까지만 맡았거나 구매 범위 없이 맡은 일에서 넘긴 주문서의 결제를 확인했거나 그 결과를 아직 모르거나 할 일로 내렸으면 까닭이다. */
     private Optional<String> handedSheetEnded(McpCaller caller) {
         return preparation.progress(caller.originExecution())
             .filter(progress -> progress == ChoiceProgress.NO_CHOICE || progress == ChoiceProgress.NOT_PURCHASE
-                || progress == ChoiceProgress.APPROVED)
+                || progress == ChoiceProgress.APPROVED || progress == ChoiceProgress.PREPARE || progress == ChoiceProgress.PREPARE_NO_CHOICE)
             .flatMap(progress -> submissions.handedSheetEnded(caller.originExecution()));
     }
 
@@ -829,7 +829,7 @@ public class BrowserPurchaseGrant {
         body.put("message", switch (result.status()) {
             case NOT_LOGGED -> resources.text(BrowserToolText.PURCHASE_NOT_LOGGED_MESSAGE);
             case DONE, HANDED_OFF -> resources.text(BrowserToolText.PURCHASE_DONE_MESSAGE);
-            case PAGE_WAITING -> resources.text(BrowserToolText.PAGE_WAITING_MESSAGE);
+            case PAGE_WAITING -> resources.text(BrowserToolText.PAGE_WAITING_ACT_MESSAGE);
             default -> resources.text(BrowserToolText.PURCHASE_FAILED_MESSAGE);
         });
         return Optional.of(new PurchaseActOutcome(refused, McpBrowserActPlan.withDialogs(resources, body, result.toldDialogs())));

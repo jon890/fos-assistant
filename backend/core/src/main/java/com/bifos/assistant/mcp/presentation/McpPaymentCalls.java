@@ -4,6 +4,7 @@ import static com.bifos.assistant.mcp.presentation.McpRpc.INVALID_ARGUMENTS;
 import static com.bifos.assistant.mcp.presentation.McpRpc.invalidParams;
 import static com.bifos.assistant.mcp.presentation.McpRpc.response;
 
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
@@ -12,6 +13,9 @@ import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
@@ -19,6 +23,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -45,7 +50,12 @@ public class McpPaymentCalls {
         "두 내역의 읽기 표시가 빠졌거나 readable 과 어긋난다. 보고를 받지 않았다.",
         "지시가 ordersReadable 과 paymentsReadable 을 적어 달라고 하지 않았으면(주문 내역만 확인하라는 지시) 둘을 빼고 lookupId, readable, orders 로 다시 부른다. readable 은 지시한 내역을 읽었으면 true 다. "
             + "적어 달라고 했으면 실제로 읽은 대로 둘 다 넣고, readable 은 둘 다 읽었을 때만 true 로 둔다.");
+    private static final String TIME_NEXT = "화면에 보이는 시각을 2026-12-26T04:23 모양으로 orderedAt 에 넣는다. 한국 시각이 아닌 것을 알면 그 시간대를 뒤에 붙인다. 어느 나라 시각인지 모르면 orderedAt 과 orderedOn 을 모두 뺀다. "
+        + "날짜만 보이면 orderedAt 을 빼고 orderedOn 에 2026-12-26 모양으로 넣는다. 보이지 않는 시각을 지어내지 않고 나머지 칸은 그대로 다시 보고한다.";
+    /** 날짜와 시각 사이의 빈칸이다. 화면은 대개 T 대신 빈칸으로 적는다. */
+    private static final Pattern DATE_GAP = Pattern.compile("^(\\d{4}-\\d{2}-\\d{2})\\s+(?=\\d)");
     private final McpPaymentTools tools;
+    private final ServiceTimeProperties serviceTime;
 
 
     Map<String, Object> handoff(McpCaller caller, JsonNode id, JsonNode arguments) {
@@ -115,6 +125,10 @@ public class McpPaymentCalls {
         }
         List<PaymentHandoffs.Line> lines = new ArrayList<>();
         for (JsonNode item : orders) {
+            Optional<ToolFailureText> malformed = malformedTime(item, lines.size() + 1);
+            if (malformed.isPresent()) {
+                return invalidParams(id, malformed.get(), "order_time_malformed");
+            }
             Optional<PaymentHandoffs.Line> line = lineOf(item);
             if (line.isEmpty()) {
                 return invalidParams(id, INVALID_ARGUMENTS);
@@ -167,39 +181,73 @@ public class McpPaymentCalls {
     }
 
 
-    private static Optional<PaymentHandoffs.Line> lineOf(JsonNode item) {
+    /** 읽을 수 없는 주문 시각이나 날짜면 몇째 줄의 어느 칸이 왜 틀렸는지다. 값은 외부 화면의 글이라 되돌려 적지 않는다. 글이 아니거나 너무 길면 {@link #lineOf} 가 거절한다. */
+    private Optional<ToolFailureText> malformedTime(JsonNode item, int number) {
+        if (!item.isObject() || !shortText(item, "orderedAt") || !shortText(item, "orderedOn")) {
+            return Optional.empty();
+        }
+        String at = textOrNull(item, "orderedAt");
+        String on = textOrNull(item, "orderedOn");
+        String reason = null;
+        if (at != null && instantOf(at).isEmpty()) {
+            reason = dateOf(at).isPresent() ? "orderedAt 에 날짜만 있고 시각이 없다" : "orderedAt 을 날짜와 시각으로 읽을 수 없다";
+        } else if (on != null && dateOf(on).isEmpty()) {
+            reason = "orderedOn 을 날짜로 읽을 수 없다";
+        }
+        return Optional.ofNullable(reason).map(text -> ToolFailureText.alternative("orders 의 " + number + "번째 줄에서 " + text + ". 보고를 받지 않았다.", TIME_NEXT));
+    }
+
+
+    /** 시간대가 있으면 그대로 쓰고, 없으면 서비스 시간대의 시각으로 읽는다. 날짜만 있으면 시각을 지어내지 않고 비운다. */
+    private Optional<Instant> instantOf(String text) {
+        String value = DATE_GAP.matcher(text.strip()).replaceFirst("$1T");
+        try {
+            var read = DateTimeFormatter.ISO_DATE_TIME.parseBest(value, ZonedDateTime::from, LocalDateTime::from);
+            return Optional.of(read instanceof ZonedDateTime zoned ? zoned.toInstant() : LocalDateTime.from(read).atZone(serviceTime.zone()).toInstant());
+        } catch (DateTimeParseException ex) {
+            return Optional.empty();
+        }
+    }
+
+
+    private static Optional<LocalDate> dateOf(String text) {
+        try {
+            return Optional.of(LocalDate.parse(text.strip()));
+        } catch (DateTimeParseException ex) {
+            return Optional.empty();
+        }
+    }
+
+
+    private Optional<PaymentHandoffs.Line> lineOf(JsonNode item) {
         if (!item.isObject() || !LINE_FIELDS.containsAll(item.propertyNames()) || !McpRpc.text(item, "source")
             || !SOURCES.contains(item.get("source").asString()) || !shortText(item, "product") || !shortText(item, "status")
             || !count(item, "quantity", 1) || !count(item, "amountKrw", 0) || !shortText(item, "orderedAt") || !shortText(item, "orderedOn")) {
             return Optional.empty();
         }
-        try {
-            if (!shortText(item, "orderKey") || item.has("amountKind") && !Set.of("ORDER_TOTAL", "CHARGE").contains(item.path("amountKind").asString(""))) {
-                return Optional.empty();
-            }
-            List<String> options = null;
-            // null 은 칸을 뺀 것과 같이 보이지 않은 옵션이다. 빈 배열은 옵션이 없다는 뜻이라 구분한다
-            if (item.hasNonNull("options")) {
-                var raw = item.path("options");
-                if (!raw.isArray() || raw.size() > McpPaymentTools.OPTIONS_MAX) {
-                    return Optional.empty();
-                }
-                options = new ArrayList<>();
-                for (var option : raw) {
-                    if (!option.isString() || option.stringValue().isBlank() || option.stringValue().length() > McpPaymentTools.TEXT_MAX) {
-                        return Optional.empty();
-                    }
-                    options.add(option.stringValue());
-                }
-            }
-            String at = textOrNull(item, "orderedAt");
-            String on = textOrNull(item, "orderedOn");
-            return Optional.of(new PaymentHandoffs.Line(textOrNull(item, "product"), longOrNull(item, "amountKrw"), intOrNull(item, "quantity"),
-                at == null ? null : Instant.parse(at), on == null ? null : LocalDate.parse(on), item.get("source").asString(),
-                textOrNull(item, "status"), textOrNull(item, "orderKey"), options, textOrNull(item, "amountKind")));
-        } catch (DateTimeParseException ex) {
+        if (!shortText(item, "orderKey") || item.has("amountKind") && !Set.of("ORDER_TOTAL", "CHARGE").contains(item.path("amountKind").asString(""))) {
             return Optional.empty();
         }
+        List<String> options = null;
+        // null 은 칸을 뺀 것과 같이 보이지 않은 옵션이다. 빈 배열은 옵션이 없다는 뜻이라 구분한다
+        if (item.hasNonNull("options")) {
+            var raw = item.path("options");
+            if (!raw.isArray() || raw.size() > McpPaymentTools.OPTIONS_MAX) {
+                return Optional.empty();
+            }
+            options = new ArrayList<>();
+            for (var option : raw) {
+                if (!option.isString() || option.stringValue().isBlank() || option.stringValue().length() > McpPaymentTools.TEXT_MAX) {
+                    return Optional.empty();
+                }
+                options.add(option.stringValue());
+            }
+        }
+        String at = textOrNull(item, "orderedAt");
+        String on = textOrNull(item, "orderedOn");
+        return Optional.of(new PaymentHandoffs.Line(textOrNull(item, "product"), longOrNull(item, "amountKrw"), intOrNull(item, "quantity"),
+            at == null ? null : instantOf(at).orElseThrow(), on == null ? null : dateOf(on).orElseThrow(), item.get("source").asString(),
+            textOrNull(item, "status"), textOrNull(item, "orderKey"), options, textOrNull(item, "amountKind")));
     }
 
 

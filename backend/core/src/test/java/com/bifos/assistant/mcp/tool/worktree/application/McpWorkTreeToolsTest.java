@@ -33,7 +33,7 @@ import com.bifos.assistant.shared.contract.common.MessageFileType;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.LogCapture;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
-import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -108,11 +108,11 @@ class McpWorkTreeToolsTest {
             {"key": "task:2", "column": "waiting", "kind": "TASK", "title": "예약", "line": "- 한 줄", "changed_on": "2026-12-03",
              "steps": [{"kind": "SUBTASK", "title": "찾기", "state": "FAILED", "agent": "쇼핑 도우미", "refusal": "DENIED", "retry": false,
                         "asked": true, "answered": false}], "links": []}""");
-        assertShape(WorkTreeDetail.builder().entry(finished("두유")).agent("쇼핑 도우미").result("담았다").dueAt(Instant.parse("2026-12-05T00:00:00Z"))
+        assertShape(WorkTreeDetail.builder().entry(finished("두유")).agent("쇼핑 도우미").result("담았다").dueAt(OffsetDateTime.parse("2026-12-05T09:00+09:00"))
             .steps(List.of(closedStep)).members(List.of(new WorkTreeDetail.Member(null, FinishedStateView.DROPPED)))
             .links(List.of(new WorkTreeDetail.Link("answer:9", "결과 답", null), new WorkTreeDetail.Link("file:3", "표", MessageFileType.FILE))).build(), """
             {"key": "task:1", "column": "finished", "kind": "TASK", "title": "두유", "state": "DONE", "day": "2026-12-02", "agent": "쇼핑 도우미",
-             "result": "담았다", "due_at": "2026-12-05T00:00:00Z", "steps": [{"kind": "APPROVAL", "title": "보내기", "state": "DONE"}],
+             "result": "담았다", "due_at": "2026-12-05T09:00:00+09:00", "steps": [{"kind": "APPROVAL", "title": "보내기", "state": "DONE"}],
              "members": [{"state": "DROPPED"}], "links": [{"link": "answer:9", "title": "결과 답"}, {"link": "file:3", "title": "표", "type": "FILE"}]}""");
     }
 

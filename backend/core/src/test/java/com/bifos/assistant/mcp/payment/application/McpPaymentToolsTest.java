@@ -60,6 +60,16 @@ class McpPaymentToolsTest {
 
 
     @Test
+    @DisplayName("내역 보고의 시각 칸은 화면에 시각이 보이면 반드시 넣고 한국 시각이 아니면 시간대를 붙이며, 어느 나라 시각인지 모르면 두 칸을 모두 빼고, 날짜 칸은 시각이 없을 때만 넣으라고 설명한다")
+    void reportDescribesTimeFields() {
+        for (boolean choice : List.of(false, true)) {
+            String schema = McpPaymentTools.reportDefinition(choice).toString();
+            assertThat(schema).contains("시각이 보이면 반드시 넣는다", "한국 시각이 아닌 것을 알면", "어느 나라 시각인지 모르면 짐작하지 말고 orderedAt 과 orderedOn 을 모두 뺀다", "날짜만 보이고 시각이 없을 때만");
+        }
+    }
+
+
+    @Test
     @DisplayName("결제 단추 앞의 화면을 결제 유형으로 넘기려 하면 카드를 만들지 않고 브라우저가 준 까닭을 거절로 돌려준다")
     void refusesOrderSheetHandoff() {
         McpCaller caller = caller(false, null);

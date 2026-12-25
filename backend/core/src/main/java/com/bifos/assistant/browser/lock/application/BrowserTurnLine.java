@@ -17,6 +17,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
 
 /**
  * {@link BrowserTurns} 가 사용자마다 두는 브라우저 차례 줄이다. 모든 칸과 메서드는 이 객체를 잠그고 쓴다. 차례를 주는 순서는 맡아 둔 자리, 기다리는 비서
@@ -78,9 +80,33 @@ final class BrowserTurnLine {
     }
 
 
+    /**
+     * 그 열쇠가 차례를 받아 "돌려주는 중" 표시와 받을 때까지만 붙잡은 표({@link BrowserTurnHold#untilUsed})를 푼다. 이어 갈 실행을 보내는 쪽이 놓을 표가 남아 있으면 그
+     * 표를 놓거나 자리를 넘길 때까지 둔다.
+     */
+    void clearOnGrant(String key) {
+        resuming.computeIfPresent(key, (unused, mark) -> mark.without(BrowserTurnHold::untilUsed));
+    }
+
+
+    /** 돌려주기가 이어 가지 않은 열쇠의 표가 없는 표시만 푼다. 같은 카드를 함께 닫은 다른 쪽이 붙잡은 표는 종류와 상관없이 남긴다. */
+    void clearGivingBack(String key) {
+        resuming.computeIfPresent(key, (unused, mark) -> mark.holds().isEmpty() ? null : mark);
+    }
+
+
+    /**
+     * 붙잡힌 일이 아직 돌면 붙잡은 시각을 지금으로 옮긴다. 이어 갈 실행은 그 일이 끝나야 열리므로 {@code resume-hold} 를 끝난 뒤부터 센다. 놓아
+     * 줄 쪽이 없는 표({@link BrowserTurnHold#untilUsed})만 있으면 옮기지 않는다. 붙잡은 때부터 그 시간 안에 브라우저를 받지 않으면 놓는다.
+     */
+    void keepHeldWhileActive(Map<String, HolderState> states, Instant now) {
+        resuming.replaceAll((key, mark) -> mark.holds().stream().anyMatch(hold -> !hold.untilUsed()) && states.get(key) == HolderState.ACTIVE ? new ResumeMark(now, mark.holds()) : mark);
+    }
+
+
     /** 이어 갈 실행을 보내는 쪽이 그 열쇠를 붙잡는다. 두 길이 함께 붙잡을 수 있어 붙잡을 때마다 다른 표를 준다. */
-    BrowserTurnHold holdForResume(String key, Instant now) {
-        BrowserTurnHold hold = new BrowserTurnHold(key, ++lastHold);
+    BrowserTurnHold holdForResume(String key, boolean untilUsed, Instant now) {
+        BrowserTurnHold hold = new BrowserTurnHold(key, ++lastHold, untilUsed);
         ResumeMark mark = resuming.get(key);
         Set<BrowserTurnHold> holds = mark == null ? new HashSet<>() : new HashSet<>(mark.holds());
         holds.add(hold);
@@ -90,18 +116,11 @@ final class BrowserTurnLine {
 
 
     /**
-     * 붙잡은 쪽이 자기 표만 지운다. 다른 쪽이 붙잡고 있으면 표시는 남는다. 붙잡은 뒤 표시가 통째로 사라졌으면(그 열쇠가 차례를 받음, 시간이 지남) 그 뒤 다른 쪽이
+     * 붙잡은 쪽이 자기 표만 지운다. 다른 쪽이 붙잡고 있으면 표시는 남는다. 붙잡은 뒤 표시가 통째로 사라졌으면(자리를 넘김, 시간이 지남) 그 뒤 다른 쪽이
      * 새로 붙잡았어도 건드리지 않는다.
      */
     void releaseResume(BrowserTurnHold hold) {
-        resuming.computeIfPresent(hold.key(), (unused, mark) -> {
-            if (!mark.holds().contains(hold)) {
-                return mark;
-            }
-            Set<BrowserTurnHold> rest = new HashSet<>(mark.holds());
-            rest.remove(hold);
-            return rest.isEmpty() ? null : new ResumeMark(mark.at(), Set.copyOf(rest));
-        });
+        resuming.computeIfPresent(hold.key(), (unused, mark) -> mark.holds().contains(hold) ? mark.without(hold::equals) : mark);
     }
 
 
@@ -510,10 +529,16 @@ final class BrowserTurnLine {
     /**
      * "돌려주는 중" 표시다.
      *
-     * @param at 표시한 시각. {@code resume-hold} 가 지나면 푼다
+     * @param at 표시한 시각. {@code resume-hold} 가 지나면 푼다. 붙잡힌 일이 도는 동안은 줄을 다시 볼 때마다 지금으로 옮긴다
      * @param holds 이어 갈 실행을 보내며 붙잡은 표. 비었으면 돌려주기가 카드를 닫기 전에 표시만 한 것이다
      */
     record ResumeMark(Instant at, Set<BrowserTurnHold> holds) {
+
+        /** 고른 표를 뺀 표시다. 남은 표가 없으면 {@code null} 이다. */
+        ResumeMark without(Predicate<BrowserTurnHold> gone) {
+            Set<BrowserTurnHold> rest = holds.stream().filter(gone.negate()).collect(Collectors.toUnmodifiableSet());
+            return rest.isEmpty() ? null : new ResumeMark(at, rest);
+        }
     }
 
     /** 이 줄에서 브라우저 차례를 쥔 쪽이다. */

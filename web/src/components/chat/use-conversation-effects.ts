@@ -16,7 +16,12 @@ import {
 } from "./activity/activity-delegation";
 import { parseLiveImages } from "./artifact/live-images";
 import { ConversationSessionProps } from "./conversation-session-types";
-import { EVENTS_RECONNECT_MS } from "./conversation-session-helpers";
+import {
+  EVENTS_RECONNECT_MS,
+  FIRST_EVENTS_GAP_MS,
+  STREAM_SILENT_MS,
+} from "./conversation-session-helpers";
+import type { ServerTurnFollower } from "./follow-server-turn";
 import type { ConversationSessionState } from "./use-conversation-session-state";
 import type { ConversationEvents } from "./use-conversation-events";
 import type { ConversationControls } from "./use-conversation-controls";
@@ -37,12 +42,14 @@ type Context = Pick<
   | "setTurns"
   | "setActivity"
   | "heldDelegationActivity"
+  | "historyReadAt"
 > &
   Pick<ConversationSessionProps, "conversationId"> &
   Pick<
     ConversationEvents,
     "runConversationTask" | "resumeAfterReconnect" | "applyConversationEvent"
   > &
+  Pick<ServerTurnFollower, "followServerTurn"> &
   Pick<ConversationControls, "stop">;
 
 export function useConversationEffects({
@@ -60,10 +67,12 @@ export function useConversationEffects({
   setTurns,
   setActivity,
   heldDelegationActivity,
+  historyReadAt,
   conversationId,
   runConversationTask,
   resumeAfterReconnect,
   applyConversationEvent,
+  followServerTurn,
   stop,
 }: Context) {
   const liveImageRequest = useRef(0);
@@ -91,21 +100,40 @@ export function useConversationEffects({
   /**
    * 대화가 열려 있는 동안 대화 단위 SSE 를 받는다. 위임 결과로 열린 자동 turn 이 여기로 온다.
    *
-   * <p>서버가 끊거나 연결이 깨지면 잠시 뒤 다시 연다. 대화를 옮기거나 화면이 사라지면 연결을 끊는다. 4xx 는
-   * 다시 열어도 같으므로 다시 열지 않는다. 다시 연 연결에서는 `resumeAfterReconnect` 로 끊긴 사이의 일을 맞춘다.
+   * <p>서버가 끊거나 연결이 깨지거나 주석 줄까지 멎으면 다시 연다. 대화를 옮기거나 화면이 사라지면 연결을 끊는다.
+   * 4xx 면 잠시 뒤 되풀이해 열지 않는다. 다시 연 연결과, 이력을 읽고 한참 뒤에야 처음 붙은 연결에서는 `resumeAfterReconnect` 로
+   * 그사이의 일을 맞춘다.
+   *
+   * <p>탭이 다시 보이면 끊겨 있거나 조용한 연결은 곧바로 다시 열고, 살아 있으면 이력과 도는 실행을 한 번 묻는다. 뒤에 있는 동안
+   * 브라우저가 탭을 멈추면 끊긴 것을 아는 일도 늦어지기 때문이다.
    */
   useEffect(() => {
     if (conversationId === null) return;
     const id = conversationId;
-    const controller = new AbortController();
+    /** 지금 여는 중이거나 열린 연결이다. 끊겼으면 null 이다. 앞 연결의 늦은 사건과 끝은 이 값과 달라 버려진다 */
+    let live: AbortController | null = null;
+    /** 그 연결에서 마지막으로 무엇이든 받은 때다 */
+    let heardAt = 0;
     let timer: number | undefined;
     let attempts = 0;
     const connect = async () => {
+      window.clearTimeout(timer);
+      const connection = new AbortController();
+      live = connection;
+      heardAt = Date.now();
+      // 응답 머리도 오지 않는 연결을 끝없이 기다리지 않는다.
+      const opening = window.setTimeout(
+        () => connection.abort(),
+        STREAM_SILENT_MS,
+      );
       let reconnect = true;
       const reconnected = attempts > 0;
       attempts += 1;
       try {
-        const response = await openConversationEvents(id, controller.signal);
+        const response = await openConversationEvents(id, connection.signal);
+        window.clearTimeout(opening);
+        if (live !== connection) return;
+        heardAt = Date.now();
         if (response.ok) {
           // 연결 전과 다시 붙는 동안 사건을 놓친 그림과 대기 줄을 맞추고, 끝 사건을 놓쳤을 수 있는 맡긴 실행의 도는 도구는 비운다.
           void reloadLiveImages(id);
@@ -113,9 +141,14 @@ export function useConversationEffects({
           if (reconnected) {
             setDelegatedTools(new Map());
             setApprovalRefresh((count) => count + 1);
-            await runConversationTask(() => resumeAfterReconnect(id));
           }
-          await readEventStream<ChatEvent>(response, (event) => {
+          const late =
+            historyReadAt.current !== null &&
+            Date.now() - historyReadAt.current > FIRST_EVENTS_GAP_MS;
+          if (reconnected || late)
+            await runConversationTask(() => resumeAfterReconnect(id));
+          const receive = (event: ChatEvent) => {
+            if (live !== connection) return;
             // 대기 줄 사건은 보류하지 않는다. 이 창이 보낸 turn 이 도는 동안 보류하면 다른 창이 쌓은 대기
             // 메시지가 그 turn 이 끝날 때까지 보이지 않는다. 대기 줄은 turn 의 그림과 겹치지 않는다.
             if (event.type === "pending") {
@@ -184,6 +217,12 @@ export function useConversationEffects({
               return;
             }
             return runConversationTask(() => applyConversationEvent(id, event));
+          };
+          await readEventStream<ChatEvent>(response, receive, {
+            silentMs: STREAM_SILENT_MS,
+            onChunk: () => {
+              heardAt = Date.now();
+            },
           });
         } else {
           reconnect = response.status >= 500;
@@ -191,13 +230,30 @@ export function useConversationEffects({
       } catch {
         // 연결이 깨졌다. 끊은 것이 이 화면이 아니면 아래에서 다시 연다.
       }
-      if (reconnect && !controller.signal.aborted) {
+      window.clearTimeout(opening);
+      if (live !== connection) return;
+      // 사건을 처리하다 예외가 나면 연결은 살아 있다. 끊지 않고 다시 열면 앞 연결이 남는다.
+      connection.abort();
+      live = null;
+      if (reconnect) {
         timer = window.setTimeout(() => void connect(), EVENTS_RECONNECT_MS);
       }
     };
+    const onVisibilityChange = () => {
+      if (document.hidden) return;
+      if (live !== null && Date.now() - heardAt < STREAM_SILENT_MS) {
+        void followServerTurn(id);
+        return;
+      }
+      live?.abort();
+      void connect();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
     void connect();
     return () => {
-      controller.abort();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      live?.abort();
+      live = null;
       window.clearTimeout(timer);
     };
   }, [conversationId]);
