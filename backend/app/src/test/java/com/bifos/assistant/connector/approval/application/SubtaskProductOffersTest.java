@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.approval.application;
 
+import java.util.concurrent.TimeoutException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -2149,6 +2150,62 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
         assertThat(resumedAt()).as("하위 작업이 다시 줄 섰다").isNotNull();
         assertReadsAgain(id, reportedFirst);
+    }
+
+
+    @Test
+    @DisplayName("로그인 카드를 띄우는 순간 사용자가 구매를 그만두면 상품 카드는 취소된 채로 남고, 조건 읽는 중으로 되살아나지 않는다")
+    void cancelledChoiceStaysWhenLoginOpens() throws Exception {
+        var caller = withChoice("BUY");
+        UUID id = openChoice(caller);
+        assertUnreadSaved(caller, unreadReport(id));
+
+        cancelWhile(id, () -> loginChoices.opening(caller));
+
+        assertThat(storedStatus(id)).isEqualTo("CANCELLED");
+    }
+
+
+    @Test
+    @DisplayName("시간이 지난 구매의 로그인 카드를 다시 여는 순간 상품 카드가 취소되면 취소된 채로 남는다")
+    void cancelledChoiceStaysWhenLoginReopens() throws Exception {
+        var caller = withChoice("BUY");
+        UUID id = committedChoice(caller);
+        clock.set(clock.instant().plus(Duration.ofMinutes(31)));
+
+        cancelWhile(id, () -> offerWaits.releaseExpiredChoice(user.id(), subtaskId, clock.instant()));
+
+        assertThat(storedStatus(id)).isEqualTo("CANCELLED");
+    }
+
+
+    /** 다른 트랜잭션이 카드를 잠그고 취소하는 동안 그 동작이 카드를 찾아 잠금을 기다리게 하고, 취소를 커밋한 뒤 끝까지 돌린다. */
+    private void cancelWhile(UUID id, Runnable action) throws Exception {
+        var tx = new TransactionTemplate(transactionManager);
+        try (var pool = Executors.newSingleThreadExecutor()) {
+            var waiting = tx.execute(status -> {
+                jdbc.update("update product_offer set status = 'CANCELLED' where public_id = ?", bytes(id));
+                var running = pool.submit(() -> tx.executeWithoutResult(inner -> action.run()));
+                assertThatThrownBy(() -> running.get(2, TimeUnit.SECONDS)).as("카드 잠금을 기다린다").isInstanceOf(TimeoutException.class);
+                return running;
+            });
+            waiting.get(20, TimeUnit.SECONDS);
+        }
+    }
+
+
+    @Test
+    @DisplayName("봉인한 선택을 풀지 못해도 로그인 카드를 띄우는 일은 실패하지 않고 상품 카드를 그대로 둔다")
+    void unreadableChoiceDoesNotStopLogin() {
+        var caller = withChoice("BUY");
+        UUID id = openChoice(caller);
+        assertUnreadSaved(caller, unreadReport(id));
+        jdbc.update("update product_offer set checkout_draft = 'broken' where public_id = ?", bytes(id));
+
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> loginChoices.opening(caller));
+
+        assertThat(jdbc.queryForObject("select checkout_draft from product_offer where public_id = ?", String.class, bytes(id))).isEqualTo("broken");
+        assertThat(storedStatus(id)).isEqualTo("OPEN");
     }
 
 
