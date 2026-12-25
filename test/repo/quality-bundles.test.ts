@@ -218,10 +218,18 @@ test("투자 가설 문항은 모두 로컬 전용이고 주문 준비와 체결
     const banned = listOf(question, "noTools").join(" ");
     assert.match(banned, /prepare_trade/, question.id);
     assert.match(banned, /record_trades/, question.id);
-    // 전문을 보인 질문 카드에 답하는 문항만 제안을 올릴 수 있다
-    const confirmed = question.turns.some((turn) =>
-      turn.actions?.some(({ type }) => type === "ask-answer"),
+    if (/submit_proposals/.test(banned)) continue;
+    // 제안은 확인한 차례에만 올린다. 마지막 차례에 올렸는지와, 전문을 보인 첫 차례를 뺀 수를 넘지 않는지로 본다
+    const submit = "mcp__valuation_ontology__submit_proposals";
+    assert.deepEqual(
+      listOf(question, "lastTurnToolsSucceeded"),
+      [submit],
+      question.id,
     );
-    assert.equal(/submit_proposals/.test(banned), !confirmed, question.id);
+    assert.deepEqual(
+      question.expect.toolMaxCalls,
+      { [submit]: question.turns.length - 1 },
+      question.id,
+    );
   }
 });
