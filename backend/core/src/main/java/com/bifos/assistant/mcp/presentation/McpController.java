@@ -25,7 +25,6 @@ import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.McpApprovalResumeTool;
 import com.bifos.assistant.mcp.application.McpFollowUpTools;
 import com.bifos.assistant.mcp.application.McpKnowledgeTools;
-import com.bifos.assistant.mcp.tool.memory.application.McpMemoryForgetTool;
 import com.bifos.assistant.mcp.application.McpMemoryRemember;
 import com.bifos.assistant.mcp.application.McpCallerResolver;
 import com.bifos.assistant.mcp.application.McpTaskTools;
@@ -86,7 +85,6 @@ public class McpController {
         "검색 순위가 앞 페이지와 달라졌습니다.", "cursor 없이 다시 검색한다");
     private static final Set<String> FOLLOW_UP_PROPOSE_FIELDS = Set.of(
         "title", "due_at", "waiting", "requested", "reason", "source", "offer", "start_text");
-    private static final Set<String> FORGET_FIELDS = Set.of("memory_id", "remaining_title", "remaining_content", "remaining_summary");
     /** 살펴보기에서 받지 않는 브라우저와 결제 도구다. 다른 도구의 조건은 도구 곁의 선언({@link McpToolRule})이 갖는다. */
     private static final Set<String> CHECK_USER_REQUIRED_TOOLS = Set.of(
         McpPaymentTools.HANDOFF, McpPaymentTools.OLD_HANDOFF, McpPaymentTools.REPORT, McpBrowserTabCalls.SIMPLE_AUTH, McpBrowserTabCalls.CONNECT);
@@ -99,7 +97,6 @@ public class McpController {
     private final McpApprovalResumeTool approvalResume;
     private final McpTaskCalls taskCalls;
     private final McpFollowUpTools followUpTools;
-    private final McpMemoryForgetTool memoryForget;
     private final McpUserProfileTools userProfiles;
     private final McpMemoryRemember memoryRemember;
     private final McpKnowledgeCalls knowledgeCalls;
@@ -151,7 +148,6 @@ public class McpController {
             Map.entry(McpTaskTools.DELETE, (caller, id, args) -> taskCalls.delete(caller, id, args)),
             Map.entry(McpFollowUpTools.LIST, this::listFollowUps),
             Map.entry(McpFollowUpTools.DONE, this::finishFollowUp),
-            Map.entry(McpMemoryForgetTool.NAME, this::forgetMemory),
             Map.entry(McpUserProfileTools.READ, (caller, id, args) -> args.isEmpty() ? response(id, userProfiles.read(caller)) : invalidParams(id, INVALID_ARGUMENTS)),
             Map.entry(McpUserProfileTools.UPDATE, (caller, id, args) -> McpUserProfileTools.accepts(args) ? response(id, userProfiles.update(caller, args)) : invalidParams(id, INVALID_ARGUMENTS)),
             Map.entry(McpKnowledgeTools.WRITE, (caller, id, args) -> knowledgeCalls.write(caller, id, args)), Map.entry(McpKnowledgeTools.ARCHIVE, (caller, id, args) -> knowledgeCalls.archive(caller, id, args)),
@@ -515,21 +511,6 @@ public class McpController {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
         return response(id, followUpTools.done(caller, arguments.get("follow_up").asString()));
-    }
-
-
-    /** 인자는 정수 {@code memory_id} 와 선택 글 {@code remaining_title}, {@code remaining_content}, {@code remaining_summary} 다. */
-    private Map<String, Object> forgetMemory(McpCaller caller, JsonNode id, JsonNode arguments) {
-        JsonNode memoryId = arguments.get("memory_id");
-        if (!FORGET_FIELDS.containsAll(arguments.propertyNames())
-            || memoryId == null || !memoryId.isIntegralNumber() || !memoryId.canConvertToLong()
-            || !nullOr(arguments, "remaining_title", JsonNode::isString)
-            || !nullOr(arguments, "remaining_content", JsonNode::isString)
-            || !nullOr(arguments, "remaining_summary", JsonNode::isString)) {
-            return invalidParams(id, INVALID_ARGUMENTS);
-        }
-        return response(id, memoryForget.forget(caller, memoryId.longValue(), textOrNull(arguments, "remaining_title"),
-            textOrNull(arguments, "remaining_content"), textOrNull(arguments, "remaining_summary")));
     }
 
 

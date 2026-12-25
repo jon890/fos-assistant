@@ -157,7 +157,7 @@ public class McpKnowledgeTools {
                 documentKey, strippedTitle, strippedContent, memoryId, origin.id(), origin.conversationId(), source.externalRead(),
                 source.marks(), strippedSummary, replaces, collection, kinds), judge.organizeScopeOf(caller));
         } catch (MemoryHeldEditRefused refused) {
-            return saveResult(MemorySaveStatus.HELD, McpMemoryRemember.heldRefusal(refused));
+            return saveResult(MemorySaveStatus.HELD, failure(McpMemoryRemember.heldFailure(refused)));
         } catch (DataIntegrityViolationException ex) {
             // 같은 key 를 두 호출이 함께 넣으면 유일 색인이 막고 트랜잭션은 되돌려졌다. 같은 key 의 문서가 있다고 답한다
             return saveResult(MemorySaveStatus.KEY_EXISTS, failure(ToolFailureText.alternative(

@@ -1,6 +1,5 @@
 package com.bifos.assistant.mcp.application;
 
-import com.bifos.assistant.mcp.tool.memory.application.McpMemoryForgetTool;
 import com.bifos.assistant.mcp.registry.application.McpToolRegistry;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolDefinition;
 import java.util.Comparator;
@@ -62,7 +61,6 @@ public class McpToolCatalog {
     private final McpApprovalResumeTool approvalResume;
     private final McpTaskTools taskTools;
     private final McpFollowUpTools followUpTools;
-    private final McpMemoryForgetTool memoryForget;
     private final McpKnowledgeTools knowledgeTools;
     private final McpServiceConnectTool serviceConnect;
     private final McpBrowserTurnWaitTool browserTurnWait;
@@ -129,8 +127,8 @@ public class McpToolCatalog {
             new KeptBlock(190, List.of(approvalResume.declaration())),
             new KeptBlock(280, List.of(memoryRemember.declaration(), McpToolService.memorySearchDeclaration())),
             new KeptBlock(310, joined(taskTools.declarations(), followUpTools.declarations())),
-            new KeptBlock(420, joined(
-                List.of(memoryForget.declaration(), userProfileTools.readDeclaration(), userProfileTools.updateDeclaration()),
+            new KeptBlock(430, joined(
+                List.of(userProfileTools.readDeclaration(), userProfileTools.updateDeclaration()),
                 keptHere(List.of(serviceConnect.definition(), browserTurnWait.definition(), browserLoginNeeded.definition())),
                 keptHere(browserDefinitions.all()),
                 keptHere(browserSimpleAuth.definitions()),

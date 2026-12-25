@@ -210,7 +210,7 @@ public class McpMemoryRemember {
                     kinds),
                 judge.organizeScopeOf(caller));
         } catch (MemoryHeldEditRefused refused) {
-            return saveResult(MemorySaveStatus.HELD, heldRefusal(refused));
+            return saveResult(MemorySaveStatus.HELD, failure(heldFailure(refused)));
         }
         log.info("memory remember userId={} executionId={} outcome={}", caller.user().id(), origin.id(), remembered.outcome());
         return saveResult(statusOf(remembered.outcome()), remembered.memoryId(), remembered.kinds().keys(), remembered.notReplaced(),
@@ -288,12 +288,12 @@ public class McpMemoryRemember {
      * 비서가 가림이 있는 기억을 고치지 못한 결과 글이다. 기억과 지식 문서의 고침, 기억 지우기의 일부 지우기가 함께 쓴다
      * (docs/features/memory/user-profile/design.md 의 「가린 글로 읽기(PR2)」).
      */
-    public static Map<String, Object> heldRefusal(MemoryHeldEditRefused refused) {
+    public static ToolFailureText heldFailure(MemoryHeldEditRefused refused) {
         return switch (refused.reason()) {
-            case STALE -> failure(ToolFailureText.askUser("이 기억은 다시 나누는 중이라 잠시 뒤 고칠 수 있다. 고치지 않았다."));
-            case UNSPLIT -> failure(ToolFailureText.askUser("이 기억은 프로필 칸과 섞여 있어 고칠 수 없다. 사용자에게 기억 화면에서 이 기억을 고쳐 달라고 알린다."));
-            case TOO_LONG -> failure(ToolFailureText.alternative(
-                "프로필로 옮기는 중인 칸 구절을 다시 붙이면 본문이 상한을 넘어 고치지 않았다.", "본문을 " + refused.contentMax() + "자 안으로 줄여 다시 부른다"));
+            case STALE -> ToolFailureText.askUser("이 기억은 다시 나누는 중이라 잠시 뒤 고칠 수 있다. 고치지 않았다.");
+            case UNSPLIT -> ToolFailureText.askUser("이 기억은 프로필 칸과 섞여 있어 고칠 수 없다. 사용자에게 기억 화면에서 이 기억을 고쳐 달라고 알린다.");
+            case TOO_LONG -> ToolFailureText.alternative(
+                "프로필로 옮기는 중인 칸 구절을 다시 붙이면 본문이 상한을 넘어 고치지 않았다.", "본문을 " + refused.contentMax() + "자 안으로 줄여 다시 부른다");
         };
     }
 
