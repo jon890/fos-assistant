@@ -284,7 +284,7 @@ class ConnectorConnectionControllerTest {
 
 
     @Test
-    @DisplayName("등록과 확인 뒤 비서에 붙였으면 연결을 다시 읽어 붙인 결과와 함께 주고, 다른 연결 응답에는 그 칸이 비어 있다")
+    @DisplayName("등록과 확인 뒤 비서에 붙였거나 붙이지 못했으면 연결을 다시 읽어 남은 바인딩을 결과와 함께 주고, 다른 연결 응답에는 그 칸이 비어 있다")
     void registerAndCheckCarryAttachment() throws Exception {
         when(service.register(any(), any(), any())).thenReturn(snapshot(ConnectionStatus.READY));
         when(service.check(MEMBER, DEMO)).thenReturn(snapshot(ConnectionStatus.READY));
@@ -304,7 +304,7 @@ class ConnectorConnectionControllerTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.attachment.status").value("FAILED"))
             .andExpect(jsonPath("$.attachment.reason").value("AGENT_LIMIT_REACHED"))
-            .andExpect(jsonPath("$.bindings[0].agentCode").value(AGENT));
+            .andExpect(jsonPath("$.bindings[0].agentCode").value("a-made"));
         mvc.perform(get("/api/v1/connections/" + DEMO))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.attachment").isEmpty());
@@ -529,16 +529,18 @@ class ConnectorConnectionControllerTest {
 
 
     @Test
-    @DisplayName("관리자 목록은 바인딩마다 재시작 대기 시각과 실패 여부를 주고, 다시 확인은 실패했거나 대기가 24시간 넘은 PENDING 줄만이며, 다른 사용자의 비밀 앞부분과 칸 값을 내보내지 않는다")
+    @DisplayName("관리자 목록은 바인딩마다 재시작 대기 시각과 실패 여부, 서버가 준비하는 중인지와 첫 설치가 멈췄는지를 주고, 다시 확인은 실패했거나 멈췄거나 대기가 24시간 넘은 PENDING 줄만이며, 다른 사용자의 비밀 앞부분과 칸 값을 내보내지 않는다")
     void adminListHidesOtherUsersPrefixesAndValues() throws Exception {
         Instant recent = SHOWN.plus(Duration.ofHours(2));
         when(service.listForAdmin(ADMIN))
             .thenReturn(List.of(
-                new AdminConnectionSnapshot(DEMO, 7L, "사용자", AGENT, BindingStatus.PENDING, true, SHOWN, 3, false, SHOWN, false),
-                new AdminConnectionSnapshot(DEMO, 7L, "사용자", "a-recent", BindingStatus.PENDING, true, recent, 0, false, recent, false),
-                new AdminConnectionSnapshot(DEMO, 7L, "사용자", "a-failed", BindingStatus.PENDING, false, null, 0, true, recent, false),
-                new AdminConnectionSnapshot(DEMO, 7L, "사용자", "a-installing", BindingStatus.PENDING, false, null, 0, true, SHOWN, true),
-                new AdminConnectionSnapshot(DEMO, 7L, "사용자", "a-ready", BindingStatus.READY, false, null, 1, false, null, false)));
+                new AdminConnectionSnapshot(DEMO, 7L, "사용자", AGENT, BindingStatus.PENDING, true, SHOWN, 3, false, SHOWN, false, false, true),
+                new AdminConnectionSnapshot(DEMO, 7L, "사용자", "a-recent", BindingStatus.PENDING, true, recent, 0, false, recent, false, false, true),
+                new AdminConnectionSnapshot(DEMO, 7L, "사용자", "a-failed", BindingStatus.PENDING, false, null, 0, true, recent, false, false, false),
+                new AdminConnectionSnapshot(DEMO, 7L, "사용자", "a-installing", BindingStatus.PENDING, false, null, 0, true, SHOWN, true, false, false),
+                new AdminConnectionSnapshot(DEMO, 7L, "사용자", "a-ready", BindingStatus.READY, false, null, 1, false, null, false, false, false),
+                new AdminConnectionSnapshot(DEMO, 7L, "사용자", "a-stalled", BindingStatus.PENDING, false, null, 0, false, null, false, true, false),
+                new AdminConnectionSnapshot(DEMO, 7L, "사용자", "a-retrying", BindingStatus.PENDING, false, null, 0, false, null, false, false, true)));
 
         mvc.perform(get("/api/v1/admin/connections"))
             .andExpect(matchesContract("admin"))
@@ -559,6 +561,13 @@ class ConnectorConnectionControllerTest {
             .andExpect(jsonPath("$[2].recheckable").value(true))
             .andExpect(jsonPath("$[3].recheckable").value(false))
             .andExpect(jsonPath("$[4].recheckable").value(false))
+            .andExpect(jsonPath("$[0].preparing").value(true))
+            .andExpect(jsonPath("$[0].installStalled").value(false))
+            .andExpect(jsonPath("$[5].preparing").value(false))
+            .andExpect(jsonPath("$[5].installStalled").value(true))
+            .andExpect(jsonPath("$[5].recheckable").value(true))
+            .andExpect(jsonPath("$[6].preparing").value(true))
+            .andExpect(jsonPath("$[6].recheckable").value(false))
             .andExpect(jsonPath("$[0].secretPrefixes").doesNotExist())
             .andExpect(jsonPath("$[0].values").doesNotExist());
     }
