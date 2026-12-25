@@ -62,20 +62,6 @@ public final class ToolDetailRedactor {
     /** 실패한 인자의 문자열 안 JSON 을 다시 읽을 때 쓴다. 뒤에 남는 글이 있으면 JSON 이 아닌 글로 본다. */
     private static final ObjectReader STRICT_READER = MAPPER.readerFor(JsonNode.class)
         .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
-    /** 대시보드 plugin 의 {@code SECRET_ARGUMENT_NAMES} 와 같다. 한쪽을 바꾸면 다른 쪽도 바꾼다. */
-    private static final Set<String> SECRET_KEYS = Set.of(
-        "token",
-        "secret",
-        "password",
-        "passwd",
-        "apikey",
-        "authorization",
-        "cookie",
-        "credential",
-        "credentials",
-        "privatekey",
-        "accesskey",
-        "clientsecret");
 
     private static final Pattern UUID = Pattern.compile("(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
     private static final Pattern JWT = Pattern.compile("(?<![A-Za-z0-9_-])([A-Za-z0-9_-]+)\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+(?![A-Za-z0-9_-])");
@@ -101,21 +87,6 @@ public final class ToolDetailRedactor {
     private static final Pattern IDENTIFIER_VALUE = Pattern.compile("[A-Za-z0-9_-]{1,256}");
 
     private static final Pattern AUTH_HEADER = Pattern.compile("(?im)\\b(authorization|cookie)\\s*[:=]\\s*[^\\r\\n]+");
-
-    /**
-     * 실패한 인자에서 칸 이름에 들어 있으면 값을 통째로 가리는 조각이다. {@link #SECRET_KEYS} 보다 넓다. 실패한 인자는 원인을 보려고 남기는 것이라
-     * 덜 가려 비밀이 남는 것보다 더 가려 단서를 잃는 편을 고른다. 대시보드 plugin 의 {@code SECRET_ARGUMENT_NAMES} 에 든 이름은 이 조각이나
-     * {@link #SECRET_KEYS} 에 모두 걸린다.
-     */
-    private static final List<String> FAILED_SECRET_FRAGMENTS = List.of(
-        "pass", "pwd", "secret", "token", "cookie", "apikey", "credential", "account", "acct", "계좌", "card", "카드", "비밀번호",
-        "암호", "패스워드");
-
-    /** 실패한 인자에서 칸 이름의 낱말 하나가 이 모양이면 값을 가린다. {@code pin}, {@code otp} 는 짧아 다른 낱말 안에 든 것은 보지 않는다. */
-    private static final Pattern FAILED_SECRET_WORD = Pattern.compile("(?:pin|otp|totp|hotp|pw)(?:code|number|num|no)?");
-
-    /** 칸 이름을 낱말로 나눈다. 밑줄, 하이픈, 숫자 아닌 기호와 camelCase 경계에서 나눈다. */
-    private static final Pattern KEY_WORD_BOUNDARY = Pattern.compile("[^\\p{L}\\p{N}]+|(?<=\\p{Ll})(?=\\p{Lu})");
 
     /**
      * 글 속 계좌 낱말이나 은행 이름 뒤의 숫자열이다. 붙여 쓴 계좌번호는 모양만으로 알 수 없어 앞 낱말로 찾는다. JSON 으로 다시 쓴 글에 걸므로 사이의
@@ -187,10 +158,6 @@ public final class ToolDetailRedactor {
     /** 주소의 사용자 정보 {@code 방식://사용자:값@} 의 값이다. 방식을 가리지 않는다. */
     private static final Pattern URL_USER_INFO = Pattern.compile(
         "(?i)((?<![a-z0-9+.-])[a-z][a-z0-9+.-]{0,31}://[^\\s/@:\"'\\\\]+:)[^\\s/@\"'\\\\]+(?=@)");
-
-    /** 주소 질의에서 칸 이름 규칙 밖으로 더 가릴 낱말이다. 서명, 인가 코드, 세션 값이 붙는다. */
-    private static final Set<String> QUERY_SECRET_WORDS = Set.of(
-        "sig", "signature", "code", "sid", "session", "sessionid", "auth", "key", "ticket");
 
     /**
      * 실패한 인자의 글에서 이름 붙은 값을 찾는다. {@link #ASSIGNMENT} 와 달리 값이 여는 중괄호나 대괄호면 그 한 글자에서 멈춰 안쪽 키를 따로 찾고,
@@ -304,7 +271,7 @@ public final class ToolDetailRedactor {
      *
      * <p>원인을 실행 기록만으로 보려고 남긴다(docs/features/agent/run-trace/design.md 「실패한 호출의 인자」). 플러그인 도구와 플러그인 호출 뒤의
      * 도구도 통째로 가리지 않고 같은 규칙을 건다. 비밀 이름의 칸, 토큰 모양, UUID 식별자를 가리고, 개인 식별 값 형식({@link PersonalDataPatterns})도
-     * 가린다. 칸 이름은 다른 경로보다 넓게 본다({@link #FAILED_SECRET_FRAGMENTS}). 계좌와 카드 칸도 통째로 가린다. 글 속 계좌 낱말과 은행 이름 뒤 숫자열,
+     * 가린다. 칸 이름은 다른 경로보다 넓게 본다({@link SecretKeyNames#isFailedSecretKey}). 계좌와 카드 칸도 통째로 가린다. 글 속 계좌 낱말과 은행 이름 뒤 숫자열,
      * 주소 질의의 비밀 이름 값, 주소의 사용자 정보, {@code curl -u}, {@code sshpass -p}, {@code mysql -p} 의 값도 가린다. 문자열 안 JSON 은 다시
      * 읽어 같은 규칙으로 가린다. 실행 기록에 내용을 남기지 않는 도구({@link WithheldToolContent})는 인자에 로그인 값, 간편인증 본인 정보, 기억할 사실이 실려 원문 대신
      * 까닭만 남긴다. 자르기 전에 가린다. 번호표는 이 글 하나 안에서만 매긴다.
@@ -346,24 +313,6 @@ public final class ToolDetailRedactor {
     }
 
 
-    /** 실패한 인자의 칸 이름이 값을 가릴 이름인가. 기본 규칙에 더해 넓은 조각과 짧은 낱말을 본다. */
-    static boolean isFailedSecretKey(String key) {
-        if (isSecretKey(key)) {
-            return true;
-        }
-        String normalized = key.replaceAll("[_-]", "").toLowerCase(Locale.ROOT);
-        if (FAILED_SECRET_FRAGMENTS.stream().anyMatch(normalized::contains)) {
-            return true;
-        }
-        for (String word : KEY_WORD_BOUNDARY.split(key)) {
-            if (FAILED_SECRET_WORD.matcher(word.toLowerCase(Locale.ROOT)).matches()) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-
     /** 실패한 인자의 JSON 글을 가린다. JSON 으로 읽히지 않으면 통째로 가린다. */
     private static String redactFailedContent(String argsJson) {
         Map<String, String> identifiers = new LinkedHashMap<>();
@@ -386,11 +335,11 @@ public final class ToolDetailRedactor {
             boolean secretPair = node.properties().stream()
                 .anyMatch(entry -> PAIR_NAME_KEYS.contains(entry.getKey().toLowerCase(Locale.ROOT))
                     && entry.getValue().isString()
-                    && isFailedSecretKey(entry.getValue().asString()));
+                    && SecretKeyNames.isFailedSecretKey(entry.getValue().asString()));
             ObjectNode result = MAPPER.createObjectNode();
             node.properties().forEach(entry -> {
                 String key = entry.getKey();
-                boolean hide = isFailedSecretKey(key) || secretPair && PAIR_VALUE_KEYS.contains(key.toLowerCase(Locale.ROOT));
+                boolean hide = SecretKeyNames.isFailedSecretKey(key) || secretPair && PAIR_VALUE_KEYS.contains(key.toLowerCase(Locale.ROOT));
                 JsonNode value = hide
                     ? MAPPER.getNodeFactory().stringNode(HIDDEN)
                     : redactFailedJson(entry.getValue(), identifiers, depth);
@@ -400,7 +349,7 @@ public final class ToolDetailRedactor {
         }
         if (node.isArray()) {
             ArrayNode result = MAPPER.createArrayNode();
-            if (node.size() == 2 && node.get(0).isString() && isFailedSecretKey(node.get(0).asString())) {
+            if (node.size() == 2 && node.get(0).isString() && SecretKeyNames.isFailedSecretKey(node.get(0).asString())) {
                 // [["Authorization", "값"]] 처럼 이름과 값을 배열 두 칸에 담은 쌍이다.
                 result.add(redactFailedJson(node.get(0), identifiers, depth));
                 result.add(HIDDEN);
@@ -443,14 +392,14 @@ public final class ToolDetailRedactor {
         Matcher matcher = FAILED_ASSIGNMENT.matcher(headersMasked);
         while (matcher.find()) {
             String value = matcher.group(2);
-            if (isFailedSecretKey(assignmentKey(matcher.group(1))) && ("{".equals(value) || "[".equals(value))) {
+            if (SecretKeyNames.isFailedSecretKey(assignmentKey(matcher.group(1))) && ("{".equals(value) || "[".equals(value))) {
                 return HIDDEN;
             }
         }
         matcher.reset();
         return matcher.replaceAll(match -> {
             String prefix = match.group(1);
-            if (isFailedSecretKey(assignmentKey(prefix))) {
+            if (SecretKeyNames.isFailedSecretKey(assignmentKey(prefix))) {
                 return Matcher.quoteReplacement(prefix + HIDDEN);
             }
             return Matcher.quoteReplacement(prefix + redactQuotedValue(match.group(2), identifiers, depth));
@@ -489,20 +438,6 @@ public final class ToolDetailRedactor {
     }
 
 
-    /** 주소 질의의 이름이 값을 가릴 이름인가. 칸 이름 규칙에 더해 서명, 코드, 세션 낱말을 본다. */
-    private static boolean isQuerySecretName(String name) {
-        if (isFailedSecretKey(name)) {
-            return true;
-        }
-        for (String word : KEY_WORD_BOUNDARY.split(name)) {
-            if (QUERY_SECRET_WORDS.contains(word.toLowerCase(Locale.ROOT))) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-
     /**
      * JSON 으로 다시 쓴 실패 인자 글에서 글 속 계좌번호, 주소 질의의 비밀 값, 셸 명령의 비밀번호를 가린다. 따옴표 밖으로
      * 넘지 않는다.
@@ -510,7 +445,7 @@ public final class ToolDetailRedactor {
     private static String maskCommandSecrets(String text) {
         String masked = ACCOUNT_AFTER_WORD.matcher(text).replaceAll(match -> Matcher.quoteReplacement(match.group(1) + HIDDEN));
         masked = QUERY_PARAMETER.matcher(masked).replaceAll(match -> Matcher.quoteReplacement(
-            isQuerySecretName(match.group(2)) && !match.group(3).isEmpty()
+            SecretKeyNames.isQuerySecretName(match.group(2)) && !match.group(3).isEmpty()
                 ? match.group(1) + match.group(2) + "=" + HIDDEN
                 : match.group()));
         for (Pattern option : List.of(CURL_USER, CURL_COOKIE, DOCKER_LOGIN_PASSWORD, SSHPASS_PASSWORD, MYSQL_PASSWORD)) {
@@ -650,9 +585,9 @@ public final class ToolDetailRedactor {
             node.properties().forEach(entry -> {
                 String key = entry.getKey();
                 JsonNode value = entry.getValue();
-                JsonNode redacted = declared.contains(key) && !isSecretKey(key) && identifierValue(value)
+                JsonNode redacted = declared.contains(key) && !SecretKeyNames.isSecretKey(key) && identifierValue(value)
                     ? redactIdentifier(value)
-                    : isSecretKey(key)
+                    : SecretKeyNames.isSecretKey(key)
                         ? MAPPER.getNodeFactory().stringNode(HIDDEN)
                         : redactJson(value, KEEP_IDENTIFIERS);
                 result.set(redactText(key, KEEP_IDENTIFIERS), redacted);
@@ -718,7 +653,7 @@ public final class ToolDetailRedactor {
 
 
     private static String redactContent(String detail, Map<String, String> identifiers) {
-        return redactContent(detail, identifiers, ToolDetailRedactor::isSecretKey);
+        return redactContent(detail, identifiers, SecretKeyNames::isSecretKey);
     }
 
 
@@ -737,7 +672,7 @@ public final class ToolDetailRedactor {
 
 
     private static JsonNode redactJson(JsonNode node, Map<String, String> identifiers) {
-        return redactJson(node, identifiers, ToolDetailRedactor::isSecretKey);
+        return redactJson(node, identifiers, SecretKeyNames::isSecretKey);
     }
 
 
@@ -764,18 +699,8 @@ public final class ToolDetailRedactor {
     }
 
 
-    private static boolean isSecretKey(String key) {
-        String normalized = key.replaceAll("[_-]", "").toLowerCase(Locale.ROOT);
-        return SECRET_KEYS.contains(normalized)
-            || normalized.endsWith("token")
-            || normalized.endsWith("secret")
-            || normalized.endsWith("password")
-            || normalized.endsWith("privatekey");
-    }
-
-
     private static String redactAssignments(String text) {
-        return redactAssignments(text, ToolDetailRedactor::isSecretKey);
+        return redactAssignments(text, SecretKeyNames::isSecretKey);
     }
 
 
