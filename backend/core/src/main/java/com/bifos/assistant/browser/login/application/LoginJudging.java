@@ -471,7 +471,7 @@ public class LoginJudging {
     private Optional<LoginJudgment> judge(LoginEntry entry, LoginJudgeAsk ask, LoginScreenDigest digest) {
         Instant asked = clock.instant();
         Optional<LoginJudgment> judged = judge.judge(ask, digest);
-        judged.ifPresent(judgment -> entry.judgedPassword(judgment, asked));
+        judged.ifPresent(judgment -> entry.judgedPassword(judgment, digest, asked));
         if (judged.filter(judgment -> judgment.login() && judgment.blocked()).isPresent()) {
             cards.siteBlocked(entry);
         }
@@ -510,6 +510,24 @@ public class LoginJudging {
                     provider.n(), label), LoginSites.name(provider.site()), label, provider.site()), provider.site())));
         }
         return found;
+    }
+
+
+    /**
+     * 사람이 원격 화면을 연 탭을 뒤에서 한 번 판단한다. 화면을 연 동안에는 카드를 읽지 않아 다른 판단이 돌지 않으므로, 사람이 거기서 낸 비밀번호가 로그인 비밀번호인지 이
+     * 답으로 안다. 화면 요약만 읽고 판단은 기다리지 않는다. 진행 기록의 잠금을 쥔 쪽이 부른다.
+     */
+    void judgeOpened(LoginEntry entry) {
+        String tab = entry.working().tab();
+        if (!judgeable(entry) || entry.judges.running()) {
+            return;
+        }
+        elements.digest(entry.browserKey, tab).map(entry::withDialog).filter(entry::needsJudging).ifPresent(digest -> {
+            String print = printOf(entry, digest);
+            if (entry.judges.begin(print, clock.instant(), false) == JudgeSlot.Start.STARTED) {
+                startJudging(entry, tab, digest, print);
+            }
+        });
     }
 
 
@@ -699,7 +717,7 @@ public class LoginJudging {
             return onScreen(entry, failed(entry, formState));
         }
         // 전에 판단해 둔 답을 다시 쓰는 화면도 지금 보이는 화면이다. 그 뒤에 받은 값은 다른 화면의 것일 수 있어 지우지 않는다
-        entry.judgedPassword(judgment, Instant.MAX);
+        entry.judgedPassword(judgment, result.digest(), Instant.MAX);
         JudgeStatus status = LoginJudgment.statusOf(judgment, mayEnd(entry));
         if (status != JudgeStatus.MOVING) {
             entry.movingSince = null;

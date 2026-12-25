@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { EventEmitter, on, once } from "node:events";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
@@ -803,7 +803,7 @@ test(
 );
 
 /** 합성 HTTPS 화면을 실제 Chromium 으로 열고 사람 제출 감지를 건다. `html` 은 주소의 경로마다 보일 화면이다. */
-async function watchSubmits(t, html: (path: string) => string) {
+async function watchSubmits(t, html: (path: string, query: string) => string) {
   const signal = AbortSignal.any([t.signal, AbortSignal.timeout(15000)]);
   const probe = createServer().listen(0, "127.0.0.1");
   await once(probe, "listening", { signal });
@@ -825,7 +825,10 @@ async function watchSubmits(t, html: (path: string) => string) {
   await page.route("**/*", (route) =>
     route.fulfill({
       contentType: "text/html; charset=utf-8",
-      body: html(new URL(route.request().url()).pathname),
+      body: html(
+        new URL(route.request().url()).pathname,
+        new URL(route.request().url()).search,
+      ),
     }),
   );
   await page.goto("https://id.example.test/login");
@@ -980,6 +983,45 @@ test(
     assert.notEqual(label, login);
     // 알아볼 정보가 하나도 없는 칸은 같은 칸이라고 알리지 않는다
     assert.equal(await on("/blank", "synthetic-blank"), undefined);
+  },
+);
+
+test(
+  "원격 화면 로그인은 비밀번호를 낸 화면을, 화면 요약의 주소와 칸 이름으로 만든 것과 같은 해시로 알린다",
+  { skip: !executablePath, timeout: 20000 },
+  async (t) => {
+    const { page, submit } = await watchSubmits(t, (path, query) =>
+      path === "/blank"
+        ? `<form onsubmit="return false"><input type="password"><button>확인</button></form>`
+        : `<form onsubmit="return false"><input name="username"><label for="pw">${query.includes("account") ? "계좌 비밀번호" : "비밀번호"}</label><input type="password" name="${"p".repeat(50)}" id="pw" autocomplete="current-password"><button>확인</button></form>`,
+    );
+    const screen = async (path: string) => {
+      await page.goto("https://id.example.test" + path);
+      const { url, elements } = (await page.evaluate(
+        loginScreenExpression(),
+      )) as { url: string; elements: Record<string, string>[] };
+      const field = elements.find((each) => each.type === "password")!;
+      const event = await submit(secret, "확인");
+      // Control Plane 의 LoginScreenDigest.passwordScreen 과 같은 글이다
+      assert.equal(
+        event.screen,
+        createHash("sha256")
+          .update(
+            [url, field.label, field.name, field.id, field.autocomplete].join(
+              "\n",
+            ),
+          )
+          .digest("hex"),
+      );
+      return event.screen;
+    };
+    const login = await screen("/login?next=1");
+    assert.equal(await screen("/login?next=2"), login);
+    assert.notEqual(await screen("/other"), login);
+    // 주소와 칸 이름이 같아도 이름표가 다르면 다른 화면이다
+    assert.notEqual(await screen("/login?step=account"), login);
+    await page.goto("https://id.example.test/blank");
+    assert.ok(!("screen" in (await submit("synthetic-blank", "확인"))));
   },
 );
 

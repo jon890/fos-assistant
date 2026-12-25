@@ -825,8 +825,9 @@ public class LoginCards {
             // 간편 로그인은 계정 단계가 끝나고 원래 사이트로 돌아와 그 화면의 판단이 끝을 봐야 끝이다. 받은 값과 팝업을 그대로 두고 다시 누르게 한다
             throw BrowserLogins.busy();
         }
+        entry.settleCaptured();
         entry.dropDoubted();
-        ReceivedLogin got = entry.captured.getAndSet(null);
+        ReceivedLogin got = entry.takeCaptured();
         // 새 비밀번호 화면(비밀번호 바꾸기, 가입)으로 끝났으면 카드 입력처럼 저장하지 않고 다시 묻지도 않는다
         LoginForm form = judged.form();
         entry.newPassword |= form != null && form.newPassword();

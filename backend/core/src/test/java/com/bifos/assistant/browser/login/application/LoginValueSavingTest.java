@@ -226,12 +226,13 @@ class LoginValueSavingTest {
 
 
     @Test
-    @DisplayName("사이트에 내지 않고 쥐기만 한 카드 값이 있어도, 원격 화면에서 아이디와 함께 낸 비밀번호를 첫 값으로 받아 저장한다")
+    @DisplayName("사이트에 내지 않고 쥐기만 한 카드 값이 있어도, 원격 화면의 로그인 화면에서 아이디와 함께 낸 비밀번호를 첫 값으로 받아 저장한다")
     void screenValuesWinOverHeldValues() {
         UUID key = submitted(BOT);
         logins.screen(BROWSER, key, STUCK, ORIGIN);
-        logins.entry(BROWSER, key).orElseThrow().capture(new LoginValues(new HashMap<>(Map.of("username", bytes("test-user"), "password",
-            bytes("new-secret")))).fromPasswordField("login-field"), NOW.plusSeconds(5), SITE, HOST);
+        LoginEntry entry = logins.entry(BROWSER, key).orElseThrow();
+        entry.capture(JudgeDoubles.onLoginPage(entry, new LoginValues(new HashMap<>(Map.of("username", bytes("test-user"), "password",
+            bytes("new-secret")))).fromPasswordField("login-field"), NOW), NOW.plusSeconds(5), SITE, HOST);
         judge.answer.set("{\"login\": false, \"done\": true}");
         when(saved.save(anyLong(), anyString(), anyString(), any(), any())).thenReturn(SaveOutcome.SAVED);
 
@@ -538,7 +539,7 @@ class LoginValueSavingTest {
         entry.provider.accountSite = "example-sso.com";
         entry.provider.account = new LoginTab("ACCOUNT2", "login.example-sso.com", () -> {
         }, null);
-        entry.capture(new LoginValues(Map.of("username", bytes("c"), "password", bytes("second-secret"))), NOW.plusSeconds(9), "example-sso.com",
+        entry.capture(JudgeDoubles.onLoginPage(entry, new LoginValues(Map.of("username", bytes("c"), "password", bytes("second-secret"))), NOW), NOW.plusSeconds(9), "example-sso.com",
             "login.example-sso.com");
 
         entry.keepForRetry();
@@ -795,7 +796,7 @@ class LoginValueSavingTest {
         entry.provider.accountSite = other;
         entry.provider.account = new LoginTab("ACCOUNT2", otherHost, () -> {
         }, null);
-        entry.capture(new LoginValues(Map.of("username", bytes("c"), "password", bytes("d"))), NOW.plusSeconds(9), other, otherHost);
+        entry.capture(JudgeDoubles.onLoginPage(entry, new LoginValues(Map.of("username", bytes("c"), "password", bytes("d"))), NOW), NOW.plusSeconds(9), other, otherHost);
 
         entry.providerReturned(tab, LoginForm.Progress.FRESH);
         cards.save(entry);
@@ -963,7 +964,7 @@ class LoginValueSavingTest {
     void startedOverLeavesNoFinishedValues() {
         LoginEntry entry = entry();
         entry.wipeCurrent();
-        entry.capture(new LoginValues(Map.of("username", bytes("test-user"), "password", bytes("screen-secret"))), NOW, SITE, HOST);
+        entry.capture(JudgeDoubles.onLoginPage(entry, new LoginValues(Map.of("username", bytes("test-user"), "password", bytes("screen-secret"))), NOW), NOW, SITE, HOST);
         assertThat(entry.captured.get()).isNotNull();
         entry.savedValuesSite = SITE;
 
@@ -981,7 +982,7 @@ class LoginValueSavingTest {
     void masksCapturedValues() {
         LoginEntry entry = entry();
         entry.wipeCurrent();
-        entry.capture(new LoginValues(Map.of("username", bytes("test-user"), "password", bytes("screen-secret"))), NOW, SITE, HOST);
+        entry.capture(JudgeDoubles.onLoginPage(entry, new LoginValues(Map.of("username", bytes("test-user"), "password", bytes("screen-secret"))), NOW), NOW, SITE, HOST);
 
         assertThat(LoginJudging.held(entry)).contains("test-user", "screen-secret");
     }
