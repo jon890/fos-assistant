@@ -33,6 +33,7 @@ import {
   type LoginField,
 } from "@/lib/handoff-login";
 import { stageActions, stageGuide, stageKind } from "@/lib/handoff-stage";
+import { loginFace } from "@/lib/login-face";
 import {
   NEUTRAL_MARK,
   serviceMark,
@@ -45,6 +46,7 @@ import {
   LoginBand,
   LoginCollapsed,
   LoginLine,
+  PENDING_DOMAIN,
   focusScreenOpen,
 } from "./login-card-parts";
 import { LoginForm, type FormText } from "./login-form";
@@ -150,13 +152,18 @@ export function LoginCard({
       onErrorClear?.();
   }, [state?.step, approval, unconfirmed, error, onErrorClear]);
 
-  const siteName = state?.siteName ?? "";
+  // 간편 로그인의 계정 화면이면 제공자의 표시다. 이름, 도메인, 그림, 색이 모두 값을 받는 사이트 하나를 가리킨다
+  const face = loginFace(state);
+  const siteName = face.name;
   // 사이트를 아직 모르면(저장한 값으로 다시 로그인하는 중 등) 플러그인 이름으로 부르고 기본 색을 쓴다.
   // 상태를 읽기 전에는 중립 색으로 두어 테마 색에서 서비스 색으로 번쩍 바뀌지 않게 한다
   const name = siteName || handoff.connectorTitle;
-  const mark = state
-    ? serviceMark(state.markSite ?? state.site, name)
-    : NEUTRAL_MARK;
+  const mark = state ? serviceMark(face.markSite, name) : NEUTRAL_MARK;
+  const shownSite = {
+    mark,
+    favicon: face.favicon,
+    domain: state ? face.domain : PENDING_DOMAIN,
+  };
   const shown = error ?? login.failure;
   const step = state?.step;
   const stopCard = () => onDone(handoff, stop);
@@ -174,7 +181,7 @@ export function LoginCard({
     return (
       <ChatCardFrame {...frame} label={`${name} 로그인`} className={BARE}>
         <LoginDone
-          mark={mark}
+          shownSite={shownSite}
           title={doneTitle(siteName, Boolean(shown))}
           sub={state ? doneSavingText(state) : null}
           error={shown}
@@ -194,6 +201,7 @@ export function LoginCard({
       login={login}
       handoffId={handoff.handoffId}
       mark={mark}
+      face={face}
       style={markStyle}
       title={bandText(state, name, siteName, handoff.connectorTitle).title}
       notice={sheetNotice(state, login.reenter)}
@@ -204,7 +212,7 @@ export function LoginCard({
     return (
       <ChatCardFrame {...frame} label={`${name} 로그인`} className={BARE}>
         <LoginLine
-          mark={mark}
+          {...shownSite}
           tone="busy"
           testId="login-card-working"
           title={login.workingLine}
@@ -219,7 +227,7 @@ export function LoginCard({
       <ChatCardFrame {...frame} label={`${name} 로그인`} className={BARE}>
         {shown ? <Notice variant="error">{shown}</Notice> : null}
         <LoginLine
-          mark={mark}
+          {...shownSite}
           tone="busy"
           title="다시 로그인하는 중이에요"
           sub={loginCardText(state)}
@@ -239,7 +247,7 @@ export function LoginCard({
         {shown ? <Notice variant="error">{shown}</Notice> : null}
         <LoadFailure message={login.loadFailure} onReload={login.reload} />
         <LoginCollapsed
-          mark={mark}
+          {...shownSite}
           title={siteName ? `${siteName} 로그인하기` : "로그인하기"}
           sub={`${handoff.connectorTitle}에서 로그인이 필요해요`}
           stopLabel={stop.label}
@@ -256,7 +264,7 @@ export function LoginCard({
       {...frame}
       label={head.title}
       className="mt-3 space-y-0 overflow-hidden rounded-2xl p-0 shadow-card"
-      head={<LoginBand mark={mark} title={head.title} sub={head.sub} />}
+      head={<LoginBand {...shownSite} title={head.title} sub={head.sub} />}
     >
       <div className="space-y-3 p-4">
         {!screenOpen && shown ? <Notice variant="error">{shown}</Notice> : null}
@@ -437,7 +445,7 @@ function formText(state: LoginCardState | null, reenter: boolean): FormText {
   // 저장하지 않은 값의 「다시 해 보기」 는 칸을 다시 보이고 사이트 거부 문구를 칸 위에 그대로 둔다(스펙 DECISION117)
   if (state.siteMessage && state.fields.length > 0 && state.step !== "CAPTCHA")
     return {
-      text: rejectedText(state.siteName, state.siteMessage),
+      text: rejectedText(state, state.siteMessage),
       tone: "error",
     };
   const hint = hintText(state);
@@ -531,7 +539,7 @@ export function LoginScreen({
 
 /** 끝난 카드의 한 줄이다. 끝난 뒤 저절로 닫기가 실패했을 때만 다시 누를 단추를 둔다. */
 function LoginDone({
-  mark,
+  shownSite,
   title,
   sub,
   error,
@@ -540,7 +548,12 @@ function LoginDone({
   onDone,
   onStop,
 }: {
-  mark: ServiceMark;
+  /** 카드 머리와 같은 사이트 표시다 */
+  shownSite: {
+    mark: ServiceMark;
+    favicon: string | null;
+    domain: string | null;
+  };
   title: string;
   sub: string | null;
   error: string | null | undefined;
@@ -552,7 +565,7 @@ function LoginDone({
   return (
     <>
       <LoginLine
-        mark={mark}
+        {...shownSite}
         tone={error ? "unfinished" : "done"}
         title={title}
         sub={error ? null : sub}

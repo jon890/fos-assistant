@@ -568,7 +568,7 @@ test("서버가 막은 플러그인 도구를 이유별로 많은 것부터 보�
     await expect(reasons).toHaveCount(2);
     await expect(
       reasons.nth(0).getByRole("heading", {
-        name: "비서가 스스로 살펴보는 중이라 바꾸는 도구를 막았어요",
+        name: "살펴보기나 예약 작업처럼 읽기만 하는 실행이라 막았어요",
       }),
     ).toBeVisible();
     await expect(reasons.nth(0)).toContainText("1,234번");

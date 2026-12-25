@@ -474,9 +474,10 @@ export class ServiceSupervisor {
   }
 
   private async loop(): Promise<void> {
-    while (!this.stopped) {
+    for (let restarted = false; !this.stopped; restarted = true) {
       const child = this.host.spawnService(
-        this.command,
+        // 다시 뜬 서비스는 앞 서비스가 받은 값을 모른다(service/typed-codes.ts)
+        restarted ? [...this.command, "--restarted"] : this.command,
         { env: serviceEnv(this.host.env), dialogs: this.dialogs },
         this.key,
       );

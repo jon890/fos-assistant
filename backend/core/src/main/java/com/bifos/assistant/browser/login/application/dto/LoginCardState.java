@@ -83,8 +83,8 @@ public record LoginCardState(
 
 
     /**
-     * 확인한 공개 이름과 그림을 붙인다. {@code siteName} 은 지금 웹이 그리는 이름표나 등록 도메인을 유지하고, 공개 이름은 {@code publicSiteName} 으로만
-     * 내보낸다. 그 이름이 지금 이름과 같으면 칸을 생략한다.
+     * 확인한 공개 이름과 그림을 붙인다. {@code siteName} 은 이름표나 등록 도메인을 유지하고, 공개 이름은 {@code publicSiteName} 으로만 내보낸다. 웹은
+     * {@code publicSiteName} 이 있으면 그 이름으로 부른다. 그 이름이 {@code siteName} 과 같으면 칸을 생략한다.
      */
     public LoginCardState withDisplay(String name, String icon, Provider shownProvider) {
         return new LoginCardState(site, siteName, step, fields, notice, tab, approval, providers, shownProvider, method, screen, codeRequests, question,
@@ -92,7 +92,7 @@ public record LoginCardState(
     }
 
 
-    /** 확인한 공개 이름이다. 지금 웹이 그리는 이름과 같거나 없으면 null 이라 응답에서 빠진다. */
+    /** 확인한 공개 이름이다. 이름표나 등록 도메인({@code siteName})과 같거나 없으면 null 이라 응답에서 빠진다. */
     public static String publishedName(String shown, String label) {
         if (shown == null || shown.isBlank() || shown.equals(label)) {
             return null;

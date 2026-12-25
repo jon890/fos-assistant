@@ -18,6 +18,7 @@ import {
   object,
   quantity,
   revision,
+  soft,
   str,
   text,
   uuid,
@@ -88,6 +89,7 @@ export function safeLastChoice(value: unknown): LastChoice {
       : {}),
     ...(item.committed === true ? { committed: true } : {}),
     ...(consents.length ? { consents } : {}),
+    ...soft("closedNote", item.closedNote, line(300)),
   };
 }
 

@@ -4,9 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import ch.qos.logback.classic.Level;
 import com.bifos.assistant.hermes.application.dto.ProfileModelDefaults;
-import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.hermes.infra.ProfileModelDefaultsClient;
 import com.bifos.assistant.testsupport.LogCapture;
+import com.bifos.assistant.testsupport.TestHermesProperties;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -41,8 +41,7 @@ class ProfileModelDefaultsClientTest {
             exchange.close();
         });
         server.start();
-        client = new ProfileModelDefaultsClient(new HermesProperties(
-            "keys", "http://127.0.0.1:" + server.getAddress().getPort(), TOKEN, null, null, null, null, null, null));
+        client = new ProfileModelDefaultsClient(TestHermesProperties.of("keys", "http://127.0.0.1:" + server.getAddress().getPort(), TOKEN, null));
     }
 
 

@@ -25,6 +25,7 @@ import com.bifos.assistant.memory.config.MemoryRelevanceProperties;
 import com.bifos.assistant.memory.userprofile.application.UserProfileService;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.testsupport.ApplicationSettings;
 import com.bifos.assistant.usage.execution.application.ExecutionContextSourceWriter;
 import com.bifos.assistant.usage.execution.application.ExecutionMemoryRefs;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -41,7 +42,7 @@ class McpProfileFieldSimilarityTest {
 
     private static final CurrentUser USER = new CurrentUser(7L, "profile-field@example.test", "사용자", 1L, UserRole.MEMBER);
 
-    private final MemoryTopicSimilarity similarity = new MemoryTopicSimilarity(null, MemoryRelevance.keywordOnly(MemoryRelevanceProperties.defaults()), null);
+    private final MemoryTopicSimilarity similarity = new MemoryTopicSimilarity(null, MemoryRelevance.keywordOnly(ApplicationSettings.of(MemoryRelevanceProperties.class)), null);
     private final ExecutionMemoryRefs refs = mock(ExecutionMemoryRefs.class);
     private final ExecutionContextSourceWriter sources = mock(ExecutionContextSourceWriter.class);
     private final UserProfileService profiles = mock(UserProfileService.class);

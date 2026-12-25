@@ -8,6 +8,7 @@ import static com.bifos.assistant.mcp.presentation.McpRpc.invalidParams;
 import static com.bifos.assistant.mcp.presentation.McpRpc.response;
 
 import com.bifos.assistant.browser.application.dto.PageStep;
+import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.mcp.application.McpBrowserTabTools;
 import com.bifos.assistant.mcp.domain.BrowserScreenTools;
@@ -173,10 +174,17 @@ public class McpBrowserTabCalls {
 
 
     Map<String, Object> read(McpCaller caller, JsonNode id, JsonNode arguments) {
-        return withoutPurpose(caller, arguments).filter(args -> args.isEmpty() || args.size() == 1 && findable(args.get("find")))
+        return withoutPurpose(caller, arguments).filter(args -> args.isEmpty() || args.size() == 1 && (findable(args.get("find")) || continuable(args.get("text_from"))))
             .map(args -> response(id, isolated(caller) ? synthetic.invoke(caller, List.of(), false)
-                : args.isEmpty() ? tools.read(caller) : tools.find(caller, args.get("find").asString().strip())))
+                : args.isEmpty() ? tools.read(caller)
+                    : args.has("find") ? tools.find(caller, args.get("find").asString().strip()) : tools.readOn(caller, args.get("text_from").asString())))
             .orElseGet(() -> invalidParams(id, INVALID_ARGUMENTS));
+    }
+
+
+    /** 앞 읽기가 준 다음 위치다. 서비스가 만든 모양이 아니면 받지 않는다. */
+    private static boolean continuable(JsonNode place) {
+        return place != null && place.isString() && ScreenRead.TextRest.isPlace(place.asString());
     }
 
 

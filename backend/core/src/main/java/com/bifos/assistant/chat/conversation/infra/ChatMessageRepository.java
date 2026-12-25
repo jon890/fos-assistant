@@ -189,6 +189,15 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long>,
     List<ChatMessage> findByConversationIdAndRoleOrderByIdDesc(Long conversationId, MessageRole role, Pageable pageable);
 
 
+    /** 대화에서 대기 줄을 거쳐 보낸 글이다. 바깥 글 판정이 제안의 시작 글을 찾는다. */
+    List<ChatMessage> findByConversationIdAndRoleAndSentPartsIsNotNull(Long conversationId, MessageRole role);
+
+
+    /** 대화에서 그 시각부터 대기 줄을 거쳐 보낸 글이다. 바깥 글 판정이 제안의 시작 글을 찾는다. */
+    List<ChatMessage> findByConversationIdAndRoleAndSentPartsIsNotNullAndCreatedAtGreaterThanEqual(
+        Long conversationId, MessageRole role, Instant since);
+
+
     /** 그 대화에서 사용자가 답장으로 집은 메시지 번호들이다. 기억 판정이 옮긴 줄을 집었는지 본다. */
     @Query("select m.replyMessageId from ChatMessage m where m.conversationId = :conversationId and m.replyMessageId is not null")
     List<Long> findReplyMessageIdsOf(@Param("conversationId") Long conversationId);

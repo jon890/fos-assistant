@@ -1,6 +1,9 @@
 package com.bifos.assistant.chat.photo.config;
 
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import java.time.Duration;
+import org.hibernate.validator.constraints.time.DurationMin;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
@@ -18,32 +21,18 @@ import org.springframework.validation.annotation.Validated;
 @Validated
 @ConfigurationProperties(prefix = "assistant.chat.answer-photo")
 public record AnswerPhotoProperties(
-    Duration showFor,
-    Duration keepFor,
-    Duration failureFor,
-    Integer maxPhotoBytes,
-    Long maxKeptBytes) {
+    @NotNull @DurationMin(nanos = 1) Duration showFor,
+    @NotNull @DurationMin(nanos = 1) Duration keepFor,
+    @NotNull @DurationMin(nanos = 1) Duration failureFor,
+    @Positive int maxPhotoBytes,
+    @Positive long maxKeptBytes) {
 
 
     private static final String PREFIX = "assistant.chat.answer-photo.";
 
     public AnswerPhotoProperties {
-        showFor = positive(showFor, Duration.ofDays(7), "show-for");
-        keepFor = positive(keepFor, Duration.ofHours(24), "keep-for");
-        failureFor = positive(failureFor, Duration.ofMinutes(10), "failure-for");
-        maxPhotoBytes = maxPhotoBytes == null ? 5 * 1024 * 1024 : maxPhotoBytes;
-        maxKeptBytes = maxKeptBytes == null ? 64L * 1024 * 1024 : maxKeptBytes;
-        if (maxPhotoBytes < 1 || maxKeptBytes < maxPhotoBytes) {
-            throw new IllegalStateException(PREFIX + "max-kept-bytes must be at least max-photo-bytes, and both positive");
+        if (maxKeptBytes < maxPhotoBytes) {
+            throw new IllegalStateException(PREFIX + "max-kept-bytes must be at least max-photo-bytes");
         }
-    }
-
-
-    private static Duration positive(Duration value, Duration defaultValue, String name) {
-        Duration result = value == null ? defaultValue : value;
-        if (result.isZero() || result.isNegative()) {
-            throw new IllegalStateException(PREFIX + name + " must be positive");
-        }
-        return result;
     }
 }

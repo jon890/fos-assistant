@@ -305,7 +305,8 @@ test("사이트가 거부하거나 제출이 겹친 로그인 카드는 까닭�
       },
     ]);
     await expect(card.getByTestId("login-card-text")).toHaveText(
-      "coupang.com 사이트가 로그인을 받지 않았어요.",
+      // 계정 화면이 값을 받지 않은 것이라 원래 사이트가 아니라 값이 간 제공자를 부른다(스펙 DECISION125)
+      "카카오 (kakao.com) 사이트가 로그인을 받지 않았어요.",
     );
     for (const name of [
       "화면에서 직접 로그인할게요",

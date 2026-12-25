@@ -9,9 +9,9 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 
 import com.bifos.assistant.hermes.application.port.DashboardCallFailed;
 import com.bifos.assistant.hermes.application.port.DashboardCallFailed.Reason;
-import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.hermes.infra.HttpHermesConnectorClient;
 import com.bifos.assistant.hermes.infra.SandboxAttachmentDirectory;
+import com.bifos.assistant.testsupport.TestHermesProperties;
 import java.net.ConnectException;
 import java.net.SocketTimeoutException;
 import java.nio.file.Path;
@@ -46,7 +46,7 @@ class HttpHermesConnectorClientFailureTest {
         var builder = RestClient.builder();
         server = MockRestServiceServer.bindTo(builder).build();
         client = new HttpHermesConnectorClient(
-            new HermesProperties("unused", BASE, "test-dashboard-token", BASE, null, null, null, null),
+            TestHermesProperties.of("unused", BASE, "test-dashboard-token", BASE),
             new SandboxAttachmentDirectory(attachmentRoot.toString()));
         ReflectionTestUtils.setField(client, "client", builder.build());
     }

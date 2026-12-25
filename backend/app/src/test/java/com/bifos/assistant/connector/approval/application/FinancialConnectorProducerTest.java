@@ -17,7 +17,7 @@ import com.bifos.assistant.hermes.domain.ConnectorCallError;
 import com.bifos.assistant.hermes.domain.ConnectorErrorDetail;
 import com.bifos.assistant.hermes.domain.ConnectorRecovery;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.ConnectorState;
-import com.bifos.assistant.people.domain.AllowedPerson;
+import com.bifos.assistant.user.domain.AllowedPerson;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.testsupport.OverridableLiveProperties;
 import java.time.Duration;

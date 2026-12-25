@@ -4532,10 +4532,10 @@ components:
           description: 카드 색과 글자 아이콘을 찾을 이름표의 등록 도메인이다. 이름표가 없으면 site와 같다. 입력과 저장에 쓰지 않는다
         siteName:
           type: string
-          description: 지금 웹이 그리는 이름이다. 이름표가 있으면 그 이름이고, 없으면 등록 도메인이다.
+          description: 이름표가 있으면 그 이름이고, 없으면 등록 도메인이다. 웹은 publicSiteName 이 없을 때 이 이름으로 부른다.
         publicSiteName:
           type: string
-          description: 공개로 확인한 사이트 이름이다. 확인하지 못했거나 지금 웹이 그리는 이름표나 등록 도메인과 글이 같으면 필드를 생략한다. 다른 사이트의 이름표와 글이 같은 이름은 저장하지 않아 여기 나오지 않고, 비슷하기만 한 이름은 그대로 둔다. 지금 웹은 그리지 않는다.
+          description: 공개로 확인한 사이트 이름이다. 있으면 웹이 카드에서 이 이름으로 부르고 이름 아래에 site 를 함께 보인다. 확인하지 못했거나 siteName 이나 등록 도메인과 글이 같으면 필드를 생략한다. 다른 사이트의 이름표와 글이 같은 이름은 저장하지 않아 여기 나오지 않고, 비슷하기만 한 이름은 그대로 둔다.
         faviconDataUri:
           type: string
           description: 공개로 확인해 다시 만든 작은 정지 PNG의 data URI다. 확인한 그림이 없으면 필드를 생략한다.
@@ -4722,10 +4722,10 @@ components:
           type: string
         siteName:
           type: string
-          description: 지금 웹이 그리는 제공자 이름이다. 이름표가 있으면 그 이름이고, 없으면 등록 도메인이다.
+          description: 이름표가 있으면 그 이름이고, 없으면 등록 도메인이다. 웹은 publicSiteName 이 없을 때 이 이름으로 부른다.
         publicSiteName:
           type: string
-          description: 공개로 확인한 제공자 이름이다. 확인하지 못했거나 지금 웹이 그리는 이름표나 등록 도메인과 글이 같으면 필드를 생략한다. 다른 사이트의 이름표와 글이 같은 이름은 저장하지 않아 여기 나오지 않고, 비슷하기만 한 이름은 그대로 둔다. 지금 웹은 그리지 않는다.
+          description: 공개로 확인한 제공자 이름이다. 있으면 웹이 제공자 계정 단계의 카드에서 이 이름으로 부르고 이름 아래에 site 를 함께 보인다. 확인하지 못했거나 siteName 이나 등록 도메인과 글이 같으면 필드를 생략한다. 다른 사이트의 이름표와 글이 같은 이름은 저장하지 않아 여기 나오지 않고, 비슷하기만 한 이름은 그대로 둔다.
         faviconDataUri:
           type: string
           description: 공개로 확인해 다시 만든 작은 정지 PNG의 data URI다. 확인한 그림이 없으면 필드를 생략한다.

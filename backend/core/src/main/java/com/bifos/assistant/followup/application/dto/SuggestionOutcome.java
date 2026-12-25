@@ -10,6 +10,6 @@ public enum SuggestionOutcome {
     DECLINED_BEFORE,
     /** 한 실행이 제안할 수 있는 상한에 닿았다. */
     TOO_MANY_IN_RUN,
-    /** 제목이나 본문이 계약에 맞지 않거나, 실행 줄이 없거나 대화에 묶이지 않았거나, 본문을 암호화하지 못했다. */
+    /** 제목이나 카드 글이 계약에 맞지 않거나, 실행 줄이 없거나 대화에 묶이지 않았다. */
     INVALID
 }

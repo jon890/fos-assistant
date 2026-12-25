@@ -489,7 +489,7 @@ function useApprovalRequests(
 }
 
 /** 사이트를 모를 때 접힌 줄의 글에 쓰는 빈 자리다. */
-const EMPTY_SITE = { siteName: "", provider: null };
+const EMPTY_SITE = { site: "", siteName: "", provider: null };
 
 /**
  * 카드 단추를 누를 때 접힌 줄의 종류다. 서버의 `LoginApprovals.pressedKind` 와 같다. 그림 글자의 「다른 그림」 은 같은 칸을 다시 보이므로

@@ -15,6 +15,7 @@ import {
   type LoginProvider,
 } from "@/lib/handoff-login";
 import { wayName } from "@/lib/handoff-login-ways";
+import { loginFace } from "@/lib/login-face";
 import { ApprovalPanel, clock } from "./approval-panel";
 import {
   BRAND_BUTTON,
@@ -163,7 +164,7 @@ export function LoginForm({
           loading={sending}
           loadingText={reenter ? "저장하는 중이에요" : "로그인하는 중이에요"}
         >
-          {submitLabel(state?.siteName ?? "", reenter, oneTimeOnly, provider)}
+          {submitLabel(loginFace(state).name, reenter, oneTimeOnly, provider)}
         </Button>
       ) : null}
       <MainButtons

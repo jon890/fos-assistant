@@ -1,8 +1,8 @@
 package com.bifos.assistant.hermes.config;
 
+import jakarta.validation.constraints.NotNull;
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.boot.context.properties.bind.ConstructorBinding;
 import org.springframework.validation.annotation.Validated;
 
 /**
@@ -20,10 +20,10 @@ import org.springframework.validation.annotation.Validated;
  * @param connectTimeout Hermes 호출 한 번의 TCP 연결 한도
  * @param readTimeout Hermes 호출 한 번의 응답 한도. 제출과 조회가 모두 곧바로 돌아오므로 {@code
  *     runTimeout} 보다 훨씬 짧다
- * @param backgroundRunTimeout 맡긴 자식 실행과 예약 작업이 연 turn 처럼 사람이 그 자리에서 기다리지 않는 실행의 한도. 비우면 20분이다.
+ * @param backgroundRunTimeout 맡긴 자식 실행과 예약 작업이 연 turn 처럼 사람이 그 자리에서 기다리지 않는 실행의 한도.
  * {@code runTimeout} 보다 짧게 주면 {@code runTimeout} 으로 올린다. 어느 실행이 어느 한도를 쓰는지는
  * {@code docs/features/agent/execution/flow.md} 의 「실행 한도」 가 갖는다
- * @param profileCreateTimeout profile 만들기 한 번의 응답 한도. 비우면 60초다. 만들기는 설정 틀과 plugin 을 쓰고 gateway 가 다시 읽기까지
+ * @param profileCreateTimeout profile 만들기 한 번의 응답 한도. 만들기는 설정 틀과 plugin 을 쓰고 gateway 가 다시 읽기까지
  * 기다려 다른 호출보다 오래 걸린다. {@code readTimeout} 보다 짧게 주면 {@code readTimeout} 으로 올린다
  */
 @Validated
@@ -33,82 +33,21 @@ public record HermesProperties(
     String dashboardBaseUrl,
     String dashboardToken,
     String sharedListenerBaseUrl,
-    Duration pollInterval,
-    Duration runTimeout,
-    Duration connectTimeout,
-    Duration readTimeout,
-    Duration backgroundRunTimeout,
-    Duration profileCreateTimeout) {
+    @NotNull Duration pollInterval,
+    @NotNull Duration runTimeout,
+    @NotNull Duration connectTimeout,
+    @NotNull Duration readTimeout,
+    @NotNull Duration backgroundRunTimeout,
+    @NotNull Duration profileCreateTimeout) {
 
-
-    /**
-     * 사람이 기다리지 않는 실행의 기본 한도다. 2026-11-24 운영에서 커리어 담당의 공고 추천(공고 모으기 78초와 모델 왕복 약 21번)이 5분을
-     * 넘겨 끊겼다. 그 일이 두세 번 들어가는 여유를 두되, 끝나지 않는 실행이 사용자 자리를 오래 쥐지 않게 한다.
-     */
-    private static final Duration DEFAULT_BACKGROUND_RUN_TIMEOUT = Duration.ofMinutes(20);
-
-    /** 2026-12-23 로컬 실측에서 보통 4~23초, 맥이 바쁠 때 28~40초였다. 가장 느린 값의 1.5배를 둔다. */
-    private static final Duration DEFAULT_PROFILE_CREATE_TIMEOUT = Duration.ofSeconds(60);
-
-    @ConstructorBinding
     public HermesProperties {
-        pollInterval = pollInterval == null ? Duration.ofMillis(700) : pollInterval;
-        runTimeout = runTimeout == null ? Duration.ofMinutes(5) : runTimeout;
-        connectTimeout = connectTimeout == null ? Duration.ofSeconds(5) : connectTimeout;
-        readTimeout = readTimeout == null ? Duration.ofSeconds(30) : readTimeout;
-        backgroundRunTimeout = backgroundRunTimeout == null ? DEFAULT_BACKGROUND_RUN_TIMEOUT : backgroundRunTimeout;
         // 긴 한도가 사람이 기다리는 실행의 한도보다 짧으면 맡긴 일이 대화보다 먼저 끊긴다
-        backgroundRunTimeout = backgroundRunTimeout.compareTo(runTimeout) < 0 ? runTimeout : backgroundRunTimeout;
-        profileCreateTimeout = profileCreateTimeout == null ? DEFAULT_PROFILE_CREATE_TIMEOUT : profileCreateTimeout;
-        profileCreateTimeout = profileCreateTimeout.compareTo(readTimeout) < 0 ? readTimeout : profileCreateTimeout;
-    }
-
-
-    /** profile 만들기 한도를 기본값으로 두는 생성자다. 테스트가 쓴다. */
-    public HermesProperties(
-        String profileKeyDir,
-        String dashboardBaseUrl,
-        String dashboardToken,
-        String sharedListenerBaseUrl,
-        Duration pollInterval,
-        Duration runTimeout,
-        Duration connectTimeout,
-        Duration readTimeout,
-        Duration backgroundRunTimeout) {
-        this(
-            profileKeyDir,
-            dashboardBaseUrl,
-            dashboardToken,
-            sharedListenerBaseUrl,
-            pollInterval,
-            runTimeout,
-            connectTimeout,
-            readTimeout,
-            backgroundRunTimeout,
-            null);
-    }
-
-
-    /** 긴 한도를 기본값으로 두는 생성자다. 테스트가 쓴다. */
-    public HermesProperties(
-        String profileKeyDir,
-        String dashboardBaseUrl,
-        String dashboardToken,
-        String sharedListenerBaseUrl,
-        Duration pollInterval,
-        Duration runTimeout,
-        Duration connectTimeout,
-        Duration readTimeout) {
-        this(
-            profileKeyDir,
-            dashboardBaseUrl,
-            dashboardToken,
-            sharedListenerBaseUrl,
-            pollInterval,
-            runTimeout,
-            connectTimeout,
-            readTimeout,
-            null);
+        if (runTimeout != null && backgroundRunTimeout != null && backgroundRunTimeout.compareTo(runTimeout) < 0) {
+            backgroundRunTimeout = runTimeout;
+        }
+        if (readTimeout != null && profileCreateTimeout != null && profileCreateTimeout.compareTo(readTimeout) < 0) {
+            profileCreateTimeout = readTimeout;
+        }
     }
 
 

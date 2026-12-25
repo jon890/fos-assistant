@@ -256,6 +256,9 @@ components:
           description: 이 구매에서 비서가 대신 한 판매처 소식 받기 동의다. 후보를 다시 고르거나 카드가 닫혀도 남는다. 이미 소식을 받던 판매처는 넣지 않는다. 없으면 생략한다
           items:
             $ref: '#/components/schemas/ChoiceConsentView'
+        closedNote:
+          type: string
+          description: 같은 일에서 사용자가 앞서 닫은 결제를 알리는 글이다. 같은 주문을 두 번 결제하지 않게 후보와 함께 보인다. 없으면 생략한다
     OfferRecommendation:
       type: object
       description: 비서가 비교해 추천한 후보와 옵션 및 이유다. 구매 선택이나 승인을 뜻하지 않는다.
@@ -669,6 +672,7 @@ components:
       - closedAt
       - paymentResumable
       - startText
+      - proposal
       properties:
         id:
           type: string
@@ -707,7 +711,33 @@ components:
         startText:
           type: string
           nullable: true
-          description: 이 할 일을 "지금 하기" 로 시작하면 사용자 메시지로 보낼 글이다. 예약 작업에 사용자가 저장해 둔 글이고 300자까지다. 챙기는(OPEN) 할 일에 저장한 글이 있을 때만 차고, 글을 풀지 못하면 null 이다. null 이 아닐 때만 글을 그대로 보이고 "지금 하기" 단추를 둔다. 결제 할 일은 늘 null 이라 paymentResumable 과 함께 참이 되지 않는다
+          description: 누르면 사용자 메시지로 보낼 글이고 300자까지다. 챙기는(OPEN) 할 일이면 "지금 하기", 제안(PROPOSED)이면 "지금 바로 진행하기" 로 보낸다. 예약 작업에 사용자가 저장해 둔 글이거나 비서가 제안에 쓴 글이다. 저장한 글이 없거나 풀지 못하면 null 이다. null 이 아닐 때만 글을 그대로 보이고 단추를 둔다. 결제 할 일은 늘 null 이라 paymentResumable 과 함께 참이 되지 않는다
+        proposal:
+          description: 비서가 스스로 낸 제안의 카드 글이다. null 이 아니면 startText 도 있다. 사용자가 적어 달라고 했지만 바로 적지 못한 할 일의 제안이면 null 이고, 그때는 받아들이기와 거절을 보인다
+          oneOf:
+          - $ref: '#/components/schemas/FollowUpProposalView'
+          - type: string
+            nullable: true
+            enum:
+            - null
+    FollowUpProposalView:
+      x-log-fields: [source]
+      type: object
+      description: 비서가 스스로 낸 제안의 카드 글이다. 모델이 쓴 글이라 평문으로 그린다
+      required:
+      - reason
+      - source
+      - offer
+      properties:
+        reason:
+          type: string
+          description: 왜 지금 제안하는지 한두 문장. 300자까지다
+        source:
+          type: string
+          description: 어디서 봤는지. "에서 봤어요" 앞에 붙는 짧은 이름이고 40자까지다
+        offer:
+          type: string
+          description: 누르면 비서가 할 일 한 문장. 200자까지다
     FollowUpStartView:
       type: object
       description: 할 일의 "지금 하기" 를 누른 결과다

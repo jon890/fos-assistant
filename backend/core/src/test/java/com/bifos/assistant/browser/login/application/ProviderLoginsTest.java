@@ -2209,6 +2209,33 @@ class ProviderLoginsTest {
     }
 
 
+    @Test
+    @DisplayName("응답이 없던 간편 로그인 카드를 다시 눌렀는데 그사이 열린 팝업을 닫지 못하면, 앞 요청의 응답 없음 안내를 되풀이하지 않고 팝업을 계속 지킨다")
+    void unansweredHintDoesNotRepeatWhenPopupStaysOpen() {
+        onProviderPress = () -> {
+            pages.put(LOGIN_TAB, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+            replaceTarget(LOGIN_TAB, ACCOUNT_LOGIN);
+        };
+        choose(LABEL);
+        onFormSubmit = () -> {
+            pages.put(LOGIN_TAB, page(ACCOUNT_REJECTED, List.of("username", "password"), List.of()));
+            replaceTarget(LOGIN_TAB, ACCOUNT_REJECTED);
+        };
+        CardFollows.unfold(logins, OWNER, KEY,
+            logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET), 41L));
+        reopenFails = true;
+        assertThat(approvals.retry(browser(OWNER), KEY, "STUCK").hint()).isEqualTo(LoginCardMarks.NO_RESPONSE);
+
+        openPopup(POPUP, page(ACCOUNT_REJECTED, List.of("username", "password"), List.of()));
+        cdp.unclosable.add(POPUP);
+        logins.entry(browser(OWNER), KEY).orElseThrow().retriedAt = null;
+        LoginCardState card = approvals.retry(browser(OWNER), KEY, "STUCK");
+
+        assertThat(card.hint()).isNotEqualTo(LoginCardMarks.NO_RESPONSE);
+        assertThat(loginHold.guarded(OWNER)).contains(POPUP);
+    }
+
+
     /** 계정 팝업의 다음 제출부터 인증번호 화면이 되고, 요청을 누르면 화면이 같은 모양의 새 문서로 다시 열린다. 그 뒤로 눌린 횟수를 센다. */
     private long requestsAfterNextSubmit(LoginValues next) {
         onFormSubmit = () -> {

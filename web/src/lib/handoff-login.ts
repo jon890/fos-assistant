@@ -9,6 +9,7 @@ import {
   type LoginCodeRequest,
 } from "./handoff-login-steps.ts";
 import { isWayId, safeWays, type LoginWays } from "./handoff-login-ways.ts";
+import { loginFace, loginTarget, type LoginFaceState } from "./login-face.ts";
 
 /**
  * 로그인 카드의 칸 API(`/api/chat/conversations/:id/handoffs/:handoffId/login`)가 돌려주는 상태다.
@@ -78,6 +79,8 @@ export type LoginApproval = {
 export type LoginProvider = {
   site: string;
   siteName: string;
+  /** 공개로 확인한 제공자 이름이다. 이름표나 도메인과 같으면 없다. 카드의 이름은 `loginFace` 가 고른다 */
+  publicSiteName?: string;
   name: string;
   faviconDataUri?: string;
   /** `site` 가 고른 단추의 서비스인지 서버가 확인하지 못했으면 `true` 다. 카드가 실제 도메인을 보인다. */
@@ -88,7 +91,10 @@ export type LoginCardState = {
   site: string;
   /** 카드 색을 고르는 이름표의 주소다. 옛 서버에는 없다. */
   markSite?: string;
+  /** 이름표이고, 이름표가 없으면 등록 도메인이다. */
   siteName: string;
+  /** 공개로 확인한 사이트 이름이다. 이름표나 도메인과 같으면 없다. 카드의 이름은 `loginFace` 가 고른다. */
+  publicSiteName?: string;
   faviconDataUri?: string;
   step: LoginStep;
   fields: LoginField[];
@@ -198,19 +204,19 @@ const HINTS = [
  * 이름(`providerName`)을 따로 받는다.
  */
 export function workingText(
-  state: Pick<LoginCardState, "siteName" | "provider">,
+  state: LoginFaceState,
   working: LoginWorking,
   providerName?: string | null,
 ): string {
   switch (working) {
     case "credentials":
-      return `${state.siteName || "사이트"} 로그인 정보를 확인했어요. 로그인해 볼게요.`;
+      return `${loginFace(state).name || "사이트"} 로그인 정보를 확인했어요. 로그인해 볼게요.`;
     case "code":
       return "인증번호를 확인했어요. 로그인해 볼게요.";
     case "answer":
       return "입력한 내용을 확인했어요. 로그인해 볼게요.";
     case "provider":
-      return `${state.provider?.siteName ?? providerName ?? "간편"} 로그인을 확인했어요. 로그인해 볼게요.`;
+      return `${state.provider ? loginFace(state).name : (providerName ?? "간편")} 로그인을 확인했어요. 로그인해 볼게요.`;
     case "consent":
       return "동의를 확인했어요. 계속해 볼게요.";
     case "account":
@@ -238,12 +244,12 @@ export function pressedWorking(fields: readonly LoginField[]): LoginWorking {
   return fields.includes("code") ? "code" : "answer";
 }
 
-/** 사이트 거부 문장이다(스펙 DECISION120). 문구가 있으면 콜론 뒤에 그대로 붙인다. */
+/** 사이트 거부 문장이다(스펙 DECISION120). 사이트는 `이름 (주소)` 로 부르고(스펙 REQ41), 문구가 있으면 콜론 뒤에 그대로 붙인다. */
 export function rejectedText(
-  siteName: string,
+  state: LoginFaceState,
   siteMessage: string | null,
 ): string {
-  const refused = `${siteName || "사이트"} 사이트가 로그인을 받지 않았어요`;
+  const refused = `${loginFace(state).address || "사이트"} 사이트가 로그인을 받지 않았어요`;
   return siteMessage ? `${refused}: ${siteMessage}` : `${refused}.`;
 }
 
@@ -369,10 +375,8 @@ function safeActions(value: unknown): LoginApprovalAction[] | undefined {
 function safeProvider(value: unknown): LoginProvider | null | undefined {
   if (value === undefined || value === null) return null;
   if (typeof value !== "object") return undefined;
-  const { site, siteName, name, faviconDataUri, confirmSite } = value as Record<
-    string,
-    unknown
-  >;
+  const { site, siteName, publicSiteName, name, faviconDataUri, confirmSite } =
+    value as Record<string, unknown>;
   if (
     !isText(site, 253) ||
     !isText(siteName, 253) ||
@@ -383,9 +387,15 @@ function safeProvider(value: unknown): LoginProvider | null | undefined {
     site,
     siteName,
     name,
+    ...safePublicName(publicSiteName),
     ...safeFavicon(faviconDataUri),
     ...(confirmSite === true ? { confirmSite } : {}),
   };
+}
+
+/** 공개 이름은 화면 표시라 모양이 다르면 카드를 버리지 않고 그 이름만 뺀다. 글의 규칙은 `loginFace` 가 본다. */
+function safePublicName(value: unknown) {
+  return isText(value, 253) ? { publicSiteName: value } : {};
 }
 
 /** Control Plane의 PNG 24 KiB 상한을 base64 주소 길이로 검사한다. */
@@ -464,6 +474,7 @@ export function safeLoginCardState(value: unknown): LoginCardState | null {
     site: row.site,
     siteName: row.siteName,
     ...(typeof row.markSite === "string" ? { markSite: row.markSite } : {}),
+    ...safePublicName(row.publicSiteName),
     ...safeFavicon(row.faviconDataUri),
     step: row.step as LoginStep,
     fields: fields as LoginField[],
@@ -650,11 +661,10 @@ export function loginCardText(state: LoginCardState): string | null {
     return "로그인 화면을 찾지 못했어요. 화면에서 직접 로그인하거나, 이미 마쳤으면 「로그인을 마쳤어요」를 눌러 주세요.";
   if (state.step === "WORKING") return workingLineText(state);
   if (state.step === "REJECTED" && state.hint === "no_response")
-    return `${state.siteName || "사이트"} 사이트가 응답하지 않아요. 잠시 뒤 다시 해 보기를 눌러 주세요.`;
+    return `${loginFace(state).address || "사이트"} 사이트가 응답하지 않아요. 잠시 뒤 다시 해 보기를 눌러 주세요.`;
   if (state.step === "REJECTED" && state.hint === "no_response_blocked")
-    return `${state.siteName || "사이트"} 사이트가 응답하지 않아요. 화면에서 직접 확인해 주세요.`;
-  if (state.step === "REJECTED")
-    return rejectedText(state.siteName, state.siteMessage);
+    return `${loginFace(state).address || "사이트"} 사이트가 응답하지 않아요. 화면에서 직접 확인해 주세요.`;
+  if (state.step === "REJECTED") return rejectedText(state, state.siteMessage);
   return null;
 }
 
@@ -664,7 +674,7 @@ export type LoginCallResult =
 
 /** 카드가 값을 받는다고 보이는 사이트다. 간편 로그인의 계정 화면이면 계정 사이트다. */
 export function shownLoginSite(state: LoginCardState): string {
-  return state.provider?.site ?? state.site;
+  return loginTarget(state).site;
 }
 
 /**
