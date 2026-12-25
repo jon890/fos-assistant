@@ -10,6 +10,7 @@ import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.domain.BrowserLoginLink;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
+import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.ProviderFill;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
@@ -55,6 +56,7 @@ public class ProviderSteps {
     private final SavedLoginFill fill;
     private final BrowserLoginLink service;
     private final LoginJudging judging;
+    private final BrowserOwnership owners;
     /** 기다리는 시간이다. 테스트가 줄인다. */
     private volatile Timing timing = Timing.DEFAULT;
 
@@ -226,6 +228,7 @@ public class ProviderSteps {
      * 판단으로 정한다.
      */
     Judged settle(LoginEntry entry, Judged given) {
+        noteTaken(entry);
         if (entry.provider == null) {
             return given;
         }
@@ -234,6 +237,22 @@ public class ProviderSteps {
             place(entry, running.browser().id());
         });
         return notEnded(given);
+    }
+
+
+    /**
+     * 사람이 카드의 "화면 열기" 가 아니라 "직접 할게요" 로 브라우저를 가져갔는지 본다. 가져갔으면 간편 로그인은 원격 화면을 쓴 것과 같이 적어, 브라우저를 돌려준 뒤에도 사람이
+     * 진행한 화면을 새로 열지 않는다. 글 없이 돌아온 채 결과를 모르던 값은, 사람이 다른 값으로 마쳐도 확인된 값으로 저장하지 않게 틀린 값으로 확정한다.
+     */
+    private void noteTaken(LoginEntry entry) {
+        boolean opensLater = entry.provider != null && !entry.provider.screenUsed;
+        if (!opensLater && !entry.awaitsAnswer() || !owners.taken(entry.userId)) {
+            return;
+        }
+        if (entry.provider != null) {
+            entry.provider.screenUsed = true;
+        }
+        entry.refuseReturned();
     }
 
 
@@ -663,11 +682,13 @@ public class ProviderSteps {
 
     /**
      * 제공자 화면을 처음 본 탭을 계정 로그인 탭으로 두고 쿠키 지킴을 잡는다. {@code wanted} 이면 캐시와 서비스 워커 없이 새로 연다. 단추를 누른 뒤
-     * 사람이 원격 화면을 썼으면 사람이 진행한 로그인을 잃지 않게 새로 열지 않는다. 새로 열지 못하면 거짓이다. 앞 계정
+     * 사람이 원격 화면을 썼거나 브라우저를 가져갔으면 사람이 진행한 로그인을 잃지 않게 새로 열지 않는다. 새로 열지 못하면 거짓이다. 앞 계정
      * 사이트에서 받은 값은 그 사이트의 자리에 남고 새 사이트로 옮기지 않는다({@link ProviderStage#row}).
      */
     private boolean account(LoginEntry entry, LoginTab found, Long browserId, boolean wanted) {
         ProviderStage stage = entry.provider;
+        // 판단하는 동안 사람이 가져갔을 수 있어 새로 열기 직전에 다시 본다
+        noteTaken(entry);
         boolean reopen = wanted && !stage.screenUsed;
         // 같은 탭이 제공자로 옮겨 갔으면 로그인 탭의 처음 주소는 원래 사이트다. 지금 탭에 열린 주소로 계정 사이트를 정한다
         String url = urlOf(entry, found);
