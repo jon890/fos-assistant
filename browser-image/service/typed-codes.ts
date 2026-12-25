@@ -20,6 +20,7 @@ export class TypedCodes {
   private readonly key = randomBytes(32);
   private readonly prints = new Map<string, number>();
   private last = "";
+  private unsureUntil = -1;
   private pause?: NodeJS.Timeout;
   private readonly now: () => number;
   constructor(now: () => number = Date.now) {
@@ -57,7 +58,13 @@ export class TypedCodes {
   erase() {
     this.last = this.last.slice(0, -1);
   }
+  /** 다시 뜬 서비스다. 앞 서비스가 받은 값을 모르므로 그 기억이 끝날 때까지 어떤 코드도 사이트가 띄운 것으로 보지 않는다. */
+  forgotten() {
+    this.unsureUntil = this.now() + KEEP_MS;
+  }
+  /** 사용자가 넣은 값이거나, 넣은 값인지 알 수 없는가. */
   has(value: string) {
+    if (this.now() <= this.unsureUntil) return true;
     const at = this.prints.get(this.print(plain(value)));
     return at !== undefined && this.now() - at <= KEEP_MS;
   }

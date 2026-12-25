@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { inspect } from "node:util";
 import { TypedCodes } from "../service/typed-codes.ts";
+import { desk, RULES } from "./dialog-desk.ts";
 
 test("넣은 번호는 띄어쓰기와 줄표, 대소문자가 달라도 알아보고 한 시간이 지나면 잊는다", () => {
   let now = 0;
@@ -15,6 +16,18 @@ test("넣은 번호는 띄어쓰기와 줄표, 대소문자가 달라도 알아�
   codes.note("a7k2qx");
   assert.ok(codes.has("A7K2QX"));
   now = 60 * 60_000;
+  assert.ok(codes.has("482913"));
+  now += 1;
+  assert.ok(!codes.has("482913"));
+});
+
+test("다시 뜬 서비스는 앞에서 넣은 값을 몰라 한 시간 동안 모든 코드를 넣은 값으로 본다", () => {
+  let now = 5_000;
+  const codes = new TypedCodes(() => now);
+  assert.ok(!codes.has("482913"));
+  codes.forgotten();
+  assert.ok(codes.has("482913"));
+  now += 60 * 60_000;
   assert.ok(codes.has("482913"));
   now += 1;
   assert.ok(!codes.has("482913"));
@@ -53,3 +66,28 @@ test("붙여넣은 긴 문자 메시지에서는 번호 덩어리만 기억한�
   for (const part of ["15901", "3159", "482913A7"])
     assert.ok(!codes.has(part), part);
 });
+
+test(
+  "실제 Chromium 에서 브라우저 서비스만 다시 뜨면 잠긴 칸의 코드를 주지도 찍지도 않는다",
+  { skip: !process.env.TEST_CHROMIUM, timeout: 60_000 },
+  async (t) => {
+    const { live, go, read, timed } = await desk(t);
+    live.pages.set(
+      "/code",
+      '<label>인증번호 <input readonly value="604817"></label>',
+    );
+    const seen = async () => {
+      await go("code");
+      const { answer } = await read();
+      assert.ok(answer.ok, JSON.stringify(answer));
+      const photo = await timed("screen.screenshot", RULES);
+      return [
+        JSON.stringify(answer).includes("604817"),
+        photo.answer.code ?? "찍힘",
+      ];
+    };
+    assert.deepEqual(await seen(), [true, "찍힘"]);
+    await live.restart();
+    assert.deepEqual(await seen(), [false, "secret_visible"]);
+  },
+);
