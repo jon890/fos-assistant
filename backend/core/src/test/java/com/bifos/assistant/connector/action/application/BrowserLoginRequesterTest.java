@@ -555,7 +555,7 @@ class BrowserLoginRequesterTest {
 
         ConnectorAction row = saved.get();
         verify(siteChanges).replaceSameSite(OWNER, open, row);
-        verify(logins).unjudged(eq(row.publicId()), eq(browser(OWNER.id(), "subtask:5")), eq("naver.com"), any());
+        verify(logins).unjudged(eq(row.publicId()), eq(browser(OWNER.id(), "subtask:5")), eq("naver.com"));
         verify(logins).loginRequested(row.publicId(), browser(OWNER.id(), "subtask:5"));
     }
 
@@ -718,7 +718,7 @@ class BrowserLoginRequesterTest {
         assertThat(row.toolName()).isEqualTo(ControlPlaneActions.BROWSER_LOGIN);
         assertThat(row.handoff().need()).isEqualTo(HandoffNeed.LOGIN);
         assertThat(row.handoff().tab()).isEqualTo("TAB1");
-        verify(logins).unjudged(eq(row.publicId()), eq(browser(OWNER.id())), eq("coupang.com"), any());
+        verify(logins).unjudged(eq(row.publicId()), eq(browser(OWNER.id())), eq("coupang.com"));
         verify(bodies).guideHandoff(row, "로그인해 주세요");
         verify(relogin, never()).attempt(any(), anyString(), any());
         verify(relogin, never()).attemptAtLoginUrl(any(), anyString(), any());
@@ -750,7 +750,7 @@ class BrowserLoginRequesterTest {
 
         requester.requestLoginAt(OWNER, ORIGIN, "TAB1", "coupang.com", null, false);
 
-        verify(logins).unjudged(eq(saved.get().publicId()), eq(browser(OWNER.id())), eq("coupang.com"), any());
+        verify(logins).unjudged(eq(saved.get().publicId()), eq(browser(OWNER.id())), eq("coupang.com"));
         verify(logins).siteBlocked(saved.get().publicId(), OWNER.id());
     }
 
@@ -904,7 +904,7 @@ class BrowserLoginRequesterTest {
         assertThat(requester.requestLoginAt(OWNER, ORIGIN, "TAB1", "coupang.com", null, false).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
 
         assertThat(saved.get().handoff().tab()).isEqualTo("TAB1");
-        verify(logins, never()).unjudged(any(), any(), anyString(), any());
+        verify(logins, never()).unjudged(any(), any(), anyString());
     }
 
 
@@ -920,7 +920,7 @@ class BrowserLoginRequesterTest {
 
         ConnectorAction row = saved.get();
         verify(logins).adopt(row.publicId(), browser(OWNER.id()), tried);
-        verify(logins, never()).unjudged(any(), any(), anyString(), any());
+        verify(logins, never()).unjudged(any(), any(), anyString());
     }
 
 
@@ -936,8 +936,7 @@ class BrowserLoginRequesterTest {
 
         ConnectorAction row = saved.get();
         assertThat(row.handoff().tab()).isEqualTo("TAB1");
-        // 카드를 띄우기 전의 판단이 받은 저장 답을 카드가 이어받는다
-        verify(logins).unjudged(row.publicId(), browser(OWNER.id()), "coupang.com", skipped);
+        verify(logins).unjudged(row.publicId(), browser(OWNER.id()), "coupang.com");
         verify(logins, never()).adopt(any(), any(), any());
         verify(alerts, never()).blocked(anyLong(), any());
         verify(conversations, never()).post(anyLong(), anyString());

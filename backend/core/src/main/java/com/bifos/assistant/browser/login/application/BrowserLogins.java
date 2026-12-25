@@ -16,7 +16,6 @@ import com.bifos.assistant.browser.login.application.port.LoginKeepRecords;
 import com.bifos.assistant.browser.login.domain.JudgeSlot;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginSites;
-import com.bifos.assistant.browser.login.domain.LoginValueAnswers;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.browser.login.domain.type.JudgeStatus;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
@@ -82,23 +81,9 @@ public class BrowserLogins {
     private final LoginTabCleanup cleanup = new LoginTabCleanup();
 
 
-    /** 비서가 로그인 주소로 알렸고 저장한 로그인이 없어 판단 없이 적은 넘기기다. {@link LoginCards#markUnjudged} 를 본다. {@code before} 는 카드를 띄우기 전의 다시 로그인이다. */
-    public void unjudged(UUID key, BrowserKey browserKey, String site, Relogin before) {
+    /** 비서가 로그인 주소로 알렸고 저장한 로그인이 없어 판단 없이 적은 넘기기다. {@link LoginCards#markUnjudged} 를 본다. */
+    public void unjudged(UUID key, BrowserKey browserKey, String site) {
         cards.markUnjudged(key, browserKey, site);
-        inherit(key, browserKey, before);
-    }
-
-
-    /** 카드를 띄우기 전의 다시 로그인이 받은 저장 답을 그 카드가 이어받는다. 그 카드의 진행 기록은 같은 답을 쓴다. */
-    private LoginValueAnswers inherit(UUID key, BrowserKey browserKey, Relogin before) {
-        LoginValueAnswers answers = cards.answers(key);
-        answers.inherit(before.saving());
-        entry(browserKey, key).ifPresent(entry -> entry.saving.inherit(before.saving()));
-        if (closed.containsKey(key)) {
-            // 적는 사이 카드가 닫혔으면 닫기가 보지 못한 답을 여기서 뺀다
-            cards.forget(key);
-        }
-        return answers;
     }
 
 
@@ -121,9 +106,6 @@ public class BrowserLogins {
         entry.screenInput = () -> steps.screenInput(entry.userId);
         entry.card = key;
         entry.loginRequested = Objects.equals(requestedKeys.get(key), browserKey.userId());
-        if (!closed.containsKey(key)) {
-            entry.saving = cards.answers(key);
-        }
         return entry;
     }
 
@@ -323,9 +305,8 @@ public class BrowserLogins {
 
 
     /** 응답으로 나가는 카드에 이 로그인의 값을 저장하는지를 붙인다. */
-    public LoginCardState withSaving(Long userId, UUID key, LoginCardState card) {
-        LoginEntry entry = entries.get(key);
-        return cards.withSaving(userId, key, entry != null && Objects.equals(entry.userId, userId) ? entry : null, card);
+    public LoginCardState withSaving(Long userId, LoginCardState card) {
+        return cards.withSaving(userId, card);
     }
 
 
@@ -971,7 +952,6 @@ public class BrowserLogins {
             // 카드가 서기 전에 저장한 로그인을 해 보다 막혔다. 넘길 탭이 없어도 카드에 남긴다
             cards.siteBlocked(key, browserKey.userId(), result.site());
         }
-        LoginValueAnswers answers = inherit(key, browserKey, result);
         if (result.tab() == null) {
             return;
         }
@@ -982,7 +962,6 @@ public class BrowserLogins {
         }
         entry.tab = result.tab();
         entry.site = result.site();
-        entry.saving = answers;
         entry.progress = result.progress();
         entry.step = result.step();
         entry.notice = result.step() == LoginStep.WRONG ? "wrong" : null;
@@ -1051,7 +1030,7 @@ public class BrowserLogins {
     public void end(UUID key, boolean done) {
         // 닫힌 표시를 기록을 빼기 전에 둔다. 그 뒤에 잠금을 잡은 요청은 이 표시를 보고 물러난다
         closed.put(key, clock.instant());
-        cards.forget(key);
+        cards.dropUnjudged(key);
         requestedKeys.remove(key);
         LoginEntry entry = entries.remove(key);
         if (entry == null) {
@@ -1193,7 +1172,6 @@ public class BrowserLogins {
             cards.rememberMethod(entry);
         } finally {
             entry.notice = outcome.notice().orElse(null);
-            cards.rememberSaving(entry);
             entry.step = LoginStep.DONE;
             entry.finished = true;
             entry.wipe();

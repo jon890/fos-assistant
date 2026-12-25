@@ -1,7 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
 import com.bifos.assistant.browser.login.application.dto.ReceivedLogin;
-import com.bifos.assistant.browser.login.application.dto.ValueSavingState;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.login.application.dto.LoginCardMarks;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
@@ -14,7 +13,6 @@ import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.LoginSites;
-import com.bifos.assistant.browser.login.domain.LoginValueAnswers;
 import com.bifos.assistant.browser.login.domain.type.ButtonUse;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
@@ -181,8 +179,6 @@ final class LoginEntry {
     boolean screenWithoutFields;
     /** 원격 화면을 저장 없이 마쳤다. 카드 닫기가 승인 완료 저장을 하지 않는다. */
     boolean unsaved;
-    /** 로그인이 끝난 순간의 저장 상태다. 값은 없다. 끝난 카드마다 실어, 응답이 나가기 전에 카드가 닫혀도 안내가 달라지지 않게 한다. 끝나지 않았으면 null 이다. */
-    ValueSavingState endedSaving;
     /**
      * 판단이 로그인됐는지 확인하지 못했는데 사람이 그대로 이어서 하기를 골랐다. 카드 닫기가 다시 판단하거나 받은 값을 저장하지 않고 작업 주소로만 돌아간다.
      */
@@ -357,19 +353,8 @@ final class LoginEntry {
     String retryMessage;
     /** 누르기 동안 로그인 탭의 브라우저 확인 창을 받는 연결을 멈춘다. 받지 않으면 null 이다. */
     Runnable dialogWatch;
-    /** 사이트마다 로그인 값을 저장해도 되는지의 답이다. 값이 아니라 {@link #wipe()} 가 지우지 않는다. */
-    volatile LoginValueAnswers saving = new LoginValueAnswers();
-    /** 받은 값을 저장하지 않은 사이트다. 까닭은 {@link #saving} 의 답에서 나온다. */
-    final Set<String> withheldSites = ConcurrentHashMap.newKeySet();
     /** 끝난 로그인에서 원래 사이트의 아이디와 비밀번호를 확인된 값으로 저장했는가. 참이면 그 줄에 간편 로그인 방식을 기록하지 않는다. */
     boolean ownLoginStored;
-    /** 이 로그인에서 받은 값을 저장했는가. */
-    volatile boolean valuesStored;
-    /** 저장값을 처음 넣기 직전에 시도를 세는 일이다. {@link #countAttempt} 가 한 번만 한다. */
-    Runnable attemptCounter = () -> {
-    };
-    /** 마지막 저장값 넣기가 저장하지 않는 사이트라 멈췄는가. 멈췄으면 시도나 실패로 세지 않는다. */
-    boolean fillWithheld;
     /**
      * 이 로그인 흐름에서 로그인 상태 유지를 켠 채 제출한 사이트(등록 도메인)다. 켠 차례를 지킨다. 값이 아니라 {@link #wipe()} 가 지우지 않고, 로그인이 끝날 때
      * 실행 사건과 답 끝 안내에 쓴다(login-keep 설계 「켠 사실의 기록」).
@@ -572,33 +557,6 @@ final class LoginEntry {
     }
 
 
-    /**
-     * 그 화면의 판단이 로그인 값을 저장해도 된다고 했는지 적는다. 답은 화면을 연 사이트의 것이고, 제공자 화면이 아닌데 {@code NEVER} 면 로그인 주소의
-     * 도메인이 달라도 이 로그인의 원래 사이트에도 적는다. {@code ALLOWED} 는 다른 사이트로 넓히지 않는다. 답이 없으면 앞 답을 바꾸지 않는다.
-     */
-    void noteValueSaving(String host, LoginJudgment judgment) {
-        String screen = LoginSites.site(host).orElse(host);
-        if (judgment.valueSaving() == LoginJudgment.ValueSaving.ALLOWED) {
-            saving.allow(screen);
-        } else if (judgment.valueSaving() == LoginJudgment.ValueSaving.NEVER) {
-            saving.never(screen);
-            ProviderStage stage = provider;
-            if (site != null && judgment.flow().service() != LoginJudgment.Service.PROVIDER && (stage == null || !stage.isAccount(screen))) {
-                saving.never(site);
-            }
-        }
-    }
-
-
-    /** 이 시도를 센다. 여러 번 불러도 한 번만 센다. */
-    void countAttempt() {
-        Runnable count = attemptCounter;
-        attemptCounter = () -> {
-        };
-        count.run();
-    }
-
-
     /** 받은 값으로 로그인하지 못했다. 사본을 나중에 저장할 값으로 쥔다. 같은 사이트에서 앞서 쥔 값은 지우고, 이미 쥔 묶음이면 그대로 둔다. */
     void keepUnfinished(ReceivedLogin login) {
         if (!keepsSame(login)) {
@@ -736,7 +694,7 @@ final class LoginEntry {
     }
 
 
-    /** 카드에 보일 저장 표시다. 저장하지 않기로 했으면 {@link LoginCardState#withValueSaving} 이 뺀다. */
+    /** 카드에 보일 저장 표시다. 저장하지 않는 사이트면 {@link LoginCardState#withSavesLogin} 이 뺀다. */
     String savedMark() {
         return keepsUnverified() ? LoginCardMarks.UNVERIFIED : null;
     }

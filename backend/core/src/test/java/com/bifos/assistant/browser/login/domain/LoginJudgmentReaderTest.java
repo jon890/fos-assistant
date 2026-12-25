@@ -46,18 +46,6 @@ class LoginJudgmentReaderTest {
 
 
     @Test
-    @DisplayName("저장해도 되는지의 답은 로그인 화면과 아닌 화면에서 모두 읽고, 없거나 모르는 값이면 판단을 버리지 않고 비운다")
-    void readsValueSaving() {
-        assertThat(read("{\"login\": true, \"stage\": \"done\", \"value_saving\": \"never\"}").orElseThrow().valueSaving()).isEqualTo(LoginJudgment.ValueSaving.NEVER);
-        assertThat(read("{\"login\": false, \"done\": true, \"value_saving\": \"allowed\"}").orElseThrow().valueSaving())
-            .isEqualTo(LoginJudgment.ValueSaving.ALLOWED);
-        for (String wrong : List.of("", ", \"value_saving\": null", ", \"value_saving\": true", ", \"value_saving\": \"ALLOWED\"", ", \"value_saving\": \"yes\"")) {
-            assertThat(read("{\"login\": false, \"done\": true" + wrong + "}").orElseThrow().valueSaving()).as(wrong).isNull();
-        }
-    }
-
-
-    @Test
     @DisplayName("답 칸이 비밀번호 칸이거나, 그림 번호가 그림 요소가 아니거나, 질문 번호가 글이 아니면 판단 실패다")
     void rejectsWrongQuestionAndCaptchaKinds() {
         assertThat(read("{\"login\": true, \"stage\": \"question\", \"question\": 2, \"answer\": 2}")).isEmpty();
