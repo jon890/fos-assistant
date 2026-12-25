@@ -1045,7 +1045,7 @@ class BrowserLoginRequesterTest {
         assertThat(requester.requestLoginAt(OWNER, ORIGIN, "TAB1", "example.com", null, false)).isEqualTo(LoginCardResult.of(BrowserLoginRequests.NOT_OPENED));
 
         assertThat(saved.get()).isNull();
-        verify(logins, never()).unjudged(any(), any(), anyString(), any());
+        verify(logins, never()).unjudged(any(), any(), anyString());
     }
 
 
