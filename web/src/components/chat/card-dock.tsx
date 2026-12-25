@@ -66,8 +66,14 @@ export class CardDock {
     const berth = this.berth(id);
     berth.slots.push(slot);
     this.move(berth, slot);
-    if (this.followed?.id === id)
-      berth.host.dispatchEvent(new Event(CARD_MOVED_EVENT, { bubbles: true }));
+    // 첫 자리에 놓일 때는 카드가 아직 그려지지 않았고, 그려지면서 카드의 이동 신호가 화면을 옮긴다
+    if (this.followed?.id === id && berth.host.hasChildNodes())
+      // 이번 그리기의 스크롤 맞춤이 끝난 바로 뒤에 알린다. 먼저 알리면 목록이 따라가기를 멈춘 것으로 보고 「새 메시지」 단추를 켠다
+      queueMicrotask(() =>
+        berth.host.dispatchEvent(
+          new Event(CARD_MOVED_EVENT, { bubbles: true }),
+        ),
+      );
     this.notify();
     return () => {
       berth.slots = berth.slots.filter((item) => item !== slot);

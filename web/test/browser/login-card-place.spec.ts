@@ -494,3 +494,44 @@ test("화면에 다 들어오는 짧은 대화에서 알림으로 간 로그인 
   await expect.poll(() => gapOf(page)).toBeLessThanOrEqual(1);
   await expect(newMessage).toHaveCount(0);
 });
+
+test("긴 대화의 앞 답이 띄운 로그인 카드로 알림에서 들어오면 메시지가 넘기기보다 늦게 와도 새 메시지 단추가 뜨지 않는다 @both", async ({
+  page,
+}) => {
+  const { url, base, replies } = await longConversation(page, 5, { origin: 1 });
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(`${base}/messages/page*`, async (route) => {
+    await held;
+    await route.fallback();
+  });
+  await page.goto(`${url}?handoff=${url.split("/").at(-1)}`);
+  // 진입 값은 넘기기를 읽어 처리한 뒤 지워진다
+  await expect(page).not.toHaveURL(/handoff=/);
+  await expect(page.locator("[data-message-id]")).toHaveCount(0);
+  release();
+
+  const card = page
+    .locator(`[data-message-id="${replies[1].id}"]`)
+    .locator(loginOf(page, ID));
+  await expect(card).toBeInViewport();
+  expect(await gapOf(page)).toBeGreaterThan(100);
+  await expect(page.getByRole("button", { name: "새 메시지" })).toHaveCount(0);
+});
+
+test("맨 아래에 있던 로그인 카드가 늦게 온 맡긴 일 목록 때문에 앞 답으로 옮겨지면 화면이 따라가고 새 메시지 단추는 뜨지 않는다 @both", async ({
+  page,
+}) => {
+  const conversation = await longConversation(page, 5);
+  const { scene, replies, last } = conversation;
+  // 카드의 상태가 오기 전이라 카드가 짧고 맨 아래를 따라가는 중이다
+  await page.route("**/handoffs/*/login", () => {});
+  scene.tasks = [task(900_001, replies[0].executionId)];
+  const { card, release } = await enterBeforeTasks(page, conversation, last.id);
+  await expect.poll(() => gapOf(page)).toBeLessThanOrEqual(100);
+  release();
+  await expect(page.getByTestId("task-card").locator(card)).toHaveCount(1);
+  await expect(card).toBeInViewport({ ratio: 0.9 });
+  expect(await gapOf(page)).toBeGreaterThan(100);
+  await expect(page.getByRole("button", { name: "새 메시지" })).toHaveCount(0);
+});
