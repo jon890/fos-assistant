@@ -495,6 +495,8 @@ export const texts: Readonly<Record<string, string>> = {
   "act.result.next": "browser_page_read 로 작업 결과와 현재 화면을 확인한다",
   "act.handed_off.message":
     "넘기기 카드를 띄웠다. 마지막 단추는 사용자가 직접 누른다.",
+  "act.refused_after_steps.next":
+    "앞 단계 {done}개는 이미 했으니 다시 하지 않는다. 다시 넘길 때는 화면을 다시 읽고 steps 에 마지막 단추만 넣는다",
   "act.no_card.message":
     "마지막 단추는 누르지 않았고 넘기기 카드도 띄우지 못했다. 이 실행에는 카드를 보일 대화가 없다.",
   "act.no_card.next":

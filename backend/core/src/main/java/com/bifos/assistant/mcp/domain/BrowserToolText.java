@@ -96,6 +96,7 @@ public enum BrowserToolText {
     ACT_RESULT_MESSAGE("act.result.message"),
     ACT_RESULT_NEXT("act.result.next"),
     ACT_HANDED_OFF_MESSAGE("act.handed_off.message"),
+    ACT_REFUSED_AFTER_STEPS_NEXT("act.refused_after_steps.next", "done"),
     ACT_NO_CARD_MESSAGE("act.no_card.message"),
     ACT_NO_CARD_NEXT("act.no_card.next"),
     ACT_HANDED_OFF_ALERTS_MESSAGE("act.handed_off.alerts.message"),

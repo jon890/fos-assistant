@@ -575,6 +575,13 @@ public class McpBrowserActPlan {
     Map<String, Object> execute(BrowserPageActs acts, BrowserTabRequests requests, McpCaller caller, BrowserActRequest request,
         PageActLog actLog, PageActScreen view, UnaryOperator<Cover> shown) {
         boolean stop = request.stopLabel() != null;
+        if (stop) {
+            // 거절할 넘기기면 앞 단계도 하지 않는다. 수량처럼 거듭하면 달라지는 단계를 비서가 다시 부르며 두 번 하지 않게 한다
+            Optional<String> refusal = handOffRefusal(caller, request.tabId(), request.stopPayment(), request.sheet());
+            if (refusal.isPresent()) {
+                return paymentRefused(refusal.get(), 0, Map.of());
+            }
+        }
         PageActResult result = acts.act(caller.browserKey(), view, request.screen(),
             request.steps().stream().map(BrowserActRequest.Step::step).toList(), stop, actLog);
         String status = result.status().name().toLowerCase(Locale.ROOT);
@@ -664,18 +671,27 @@ public class McpBrowserActPlan {
     Map<String, Object> unexpectedOrder(McpCaller caller, String tabId, PurchaseActOutcome outcome, boolean authentication) {
         var opened = payments.getObject().open(caller.user().id(), caller.executionId(), tabId, authentication ? PaymentHandoffs.Stage.VERIFY : PaymentHandoffs.Stage.ORDER_SHEET, null);
         if (!opened.opened()) {
-            return paymentRefused(opened.message(), outcome.body());
+            return paymentRefused(opened.message(), outcome.body().get("done"), outcome.body());
         }
         return handedOff(outcome.body().get("done"), opened.message(), outcome.body());
     }
 
 
-    /** 사람이 이미 마쳤거나 그만둔 구매라 결제 화면을 넘기지 않은 결과다. */
-    private static Map<String, Object> paymentRefused(String message, Map<String, Object> met) {
+    /**
+     * 사람이 이미 마쳤거나 그만둔 구매라 결제 화면을 넘기지 않은 결과다.
+     *
+     * @param done 거절하기 전에 끝낸 단계 수. 있으면 그 단계를 다시 하지 않게 안내한다
+     */
+    private Map<String, Object> paymentRefused(String message, Object done, Map<String, Object> met) {
         String next = message.contains("사용자가 결제를 그만뒀다") ? message + " 구매를 끝내고 같은 주문서를 다시 넘기지 않는다." : message;
+        int finished = done instanceof Number count ? count.intValue() : 0;
+        if (finished > 0) {
+            next += " " + resources.text(BrowserToolText.ACT_REFUSED_AFTER_STEPS_NEXT, finished);
+        }
         Map<String, Object> refused = new LinkedHashMap<>(dialogFields(met));
         refused.put("status", "payment_handoff_refused");
         refused.put("message", message);
+        refused.put("done", finished);
         return McpToolService.jsonFailure(refused, ToolFailureText.alternative("payment_handoff_refused", next));
     }
 
@@ -702,14 +718,10 @@ public class McpBrowserActPlan {
      */
     Map<String, Object> handOff(BrowserTabRequests requests, McpCaller caller, String tabId, Object done, boolean payment,
         PaymentHandoffs.Order sheet, Map<String, Object> met) {
-        if (payments != null) {
-            // 거절할 구매면 카드를 띄우지 않는다. 띄웠다 닫으면 사용자에게 누를 수 없는 카드의 알림이 간다
-            Long execution = caller.originExecution().id();
-            Optional<String> refusal = payment ? payments.getObject().refusal(caller.user().id(), execution, tabId, sheet)
-                : payments.getObject().undeclaredRefusal(caller.user().id(), execution, tabId);
-            if (refusal.isPresent()) {
-                return paymentRefused(refusal.get(), met);
-            }
+        // 거절할 구매면 카드를 띄우지 않는다. 띄웠다 닫으면 사용자에게 누를 수 없는 카드의 알림이 간다
+        Optional<String> refusal = handOffRefusal(caller, tabId, payment, sheet);
+        if (refusal.isPresent()) {
+            return paymentRefused(refusal.get(), done, met);
         }
         boolean requested = requests.handOff(caller.user(), caller.originExecution().id(), tabId);
         String message = resources.text(BrowserToolText.ACT_HANDED_OFF_MESSAGE);
@@ -717,13 +729,24 @@ public class McpBrowserActPlan {
             // 그 사이에 사람이 마쳤거나 그만뒀으면 카드를 닫고 까닭을 준다
             PaymentHandoffs.HumanStep handed = payments.getObject().humanStep(caller.user().id(), caller.originExecution().id(), tabId, sheet);
             if (handed.refusal() != null) {
-                return paymentRefused(handed.refusal(), met);
+                return paymentRefused(handed.refusal(), done, met);
             }
             if (handed.differences() != null) {
                 message += " " + handed.differences();
             }
         }
         return requested ? handedOff(done, message, met) : noCard(done, met);
+    }
+
+
+    /** 카드를 띄우지 않고 거절할 넘기기의 까닭이다. */
+    private Optional<String> handOffRefusal(McpCaller caller, String tabId, boolean payment, PaymentHandoffs.Order sheet) {
+        if (payments == null) {
+            return Optional.empty();
+        }
+        Long execution = caller.originExecution().id();
+        return payment ? payments.getObject().refusal(caller.user().id(), execution, tabId, sheet)
+            : payments.getObject().undeclaredRefusal(caller.user().id(), execution, tabId);
     }
 
 

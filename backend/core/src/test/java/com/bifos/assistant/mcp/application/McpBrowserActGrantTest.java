@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.application.dto.BrowserActRequest;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
@@ -416,7 +417,7 @@ class McpBrowserActGrantTest {
             new PurchaseActOutcome(false, Map.of("status", "handed_off", "done", 1)));
 
         assertThat(result.get("isError")).isEqualTo(true);
-        assertThat(result.toString()).contains("payment_handoff_refused", "주문서를 다시 넘기지 않는다.").doesNotContain("handed_off\"");
+        assertThat(result.toString()).contains("payment_handoff_refused", "주문서를 다시 넘기지 않는다.", "앞 단계 1개는 이미 했으니 다시 하지 않는다").doesNotContain("handed_off\"");
     }
 
 
@@ -436,6 +437,29 @@ class McpBrowserActGrantTest {
 
         assertThat(result.get("isError")).isEqualTo(true);
         assertThat(result.toString()).contains("handoff_card_unavailable", "띄우지 못했다", "넘겼다거나 카드를 누르라고 말하지 않는다").doesNotContain("handed_off");
+    }
+
+
+    @ParameterizedTest(name = "결제={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("앞 단계가 있는 넘기기도 거절할 구매면 앞 단계를 하지 않고 거절한다")
+    void refusesBeforeRunningEarlierSteps(boolean payment) {
+        PaymentHandoffs payments = mock(PaymentHandoffs.class);
+        @SuppressWarnings("unchecked")
+        ObjectProvider<PaymentHandoffs> provider = mock(ObjectProvider.class);
+        BrowserPageActs acts = mock(BrowserPageActs.class);
+        when(provider.getObject()).thenReturn(payments);
+        when(caller.originExecution().id()).thenReturn(31L);
+        when(payments.refusal(7L, 31L, "T1", null)).thenReturn(Optional.of("앞서 넘긴 결제가 있다."));
+        when(payments.undeclaredRefusal(7L, 31L, "T1")).thenReturn(Optional.of("앞서 넘긴 결제가 있다."));
+        var request = new BrowserActRequest("T1", "screen", "상품", "shop.example.com",
+            List.of(new BrowserActRequest.Step(PageStep.click("e1"), "수량 늘리기")), "간편결제", payment, null);
+
+        var result = new McpBrowserActPlan(RESOURCES, provider, null, null).execute(acts, requests, caller, request, null, null, null);
+
+        assertThat(result.toString()).contains("payment_handoff_refused", "앞서 넘긴 결제가 있다.").doesNotContain("이미 했으니");
+        verifyNoInteractions(acts);
+        verify(requests, never()).handOff(user, 31L, "T1");
     }
 
 
