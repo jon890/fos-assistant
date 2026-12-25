@@ -56,4 +56,12 @@ public interface PurchaseSubmissions {
 
     /** 결제 창에서 요청 단추를 누른 뒤 새로 뜬 창이다. 사람이 그 창에서 이어 갈 차례로 같은 묶음에 넘긴다. 넘겼으면 참이다. */
     boolean handOpenedWindow(AgentExecution caller, String tab);
+
+
+    /**
+     * 요청 단추를 누른 뒤 이 결제의 것인지 확인하지 못한 다른 창이 떴다. 그 창이 아니라 결제 창을 같은 묶음에 넘긴다. 넘겼으면 참이다.
+     *
+     * @param otherSites 그 다른 창의 등록 도메인. 모르면 빈 글이다
+     */
+    boolean handBesideWindow(AgentExecution caller, String tab, String otherSites);
 }

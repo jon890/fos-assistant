@@ -506,6 +506,7 @@ class PaymentStepGuidanceTest {
             when(tabs.answerDialog(any(), any(), any(), any(), any(), anyBoolean())).thenReturn(DialogAnswer.ANSWERED);
             when(submissions.handAppApproval(any(), any())).thenReturn(true);
             when(submissions.handOpenedWindow(any(), any())).thenReturn(true);
+            when(submissions.handBesideWindow(any(), any(), any())).thenReturn(true);
             when(identities.request(any(), any(), any(), any(), any(), any(), any())).thenReturn(PaymentIdentityOutcome.REQUESTED);
 
             var ownedSites = mock(BrowserOwnedSites.class);

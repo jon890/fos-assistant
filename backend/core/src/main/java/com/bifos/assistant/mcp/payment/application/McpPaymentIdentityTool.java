@@ -175,7 +175,7 @@ public class McpPaymentIdentityTool {
             return windowOpened(caller, opened, "본인 정보를 넣고 요청 단추를 누르자", agreed);
         }
         String beside = beside(opened) + agreed;
-        return purchase.handPaymentWindow(caller, tab, true)
+        return hand(caller, tab, opened, true)
             ? told("approval_requested", "결제 앱으로 결제를 요청했다. 휴대폰의 결제 앱에서 승인한 뒤 카드의 단추를 눌러 달라고 알리고 멈춘다. 완료로 알리거나 다시 요청하지 않는다." + beside)
             : told("checking_orders", "결제 앱으로 결제를 요청했다. 다시 요청하지 않는다. 휴대폰에서 승인해 달라고 알리고 주문 내역으로 결과를 확인한다." + beside);
     }
@@ -194,21 +194,24 @@ public class McpPaymentIdentityTool {
     /** 새 창이 떴지만 결제와 이어진 창인지 모를 때 덧붙인다. 광고일 수 있어 카드는 결제 창을 가리킨다. */
     private static String beside(OpenedPaymentWindow opened) {
         return opened.unsure() ? " 다른 창" + (opened.site().isEmpty() ? "" : "(" + opened.site() + ")")
-            + "도 새로 떴지만 이 결제와 이어진 창인지 확인하지 못했다. 이 말도 함께 알리고, 그 창에 값을 넣으라고 안내하지 않는다." : "";
+            + "도 새로 떴지만 이 결제의 창인지 확인하지 못했다. 광고일 수 있으니 그 창에서 결제하거나 값을 넣으라고 안내하지 않는다. "
+            + "다른 창이 떴고 확인하지 못했다는 것과 휴대폰의 결제 앱에 승인 요청이 갔을 수 있다는 것을 함께 알린다." : "";
     }
 
 
     /** 요청 단추를 눌렀을 수 있다. 넘길 화면이 남아 있지 않으면 다시 요청하지 않고 주문 내역으로 확인하게 한다. */
     private Map<String, Object> unsure(McpCaller caller, String tab, Map<String, CdpTarget> before, String agreed) {
+        var opened = OpenedPaymentWindow.NONE;
         try {
+            opened = windows.find(caller, tab, before);
+            // 기다리는 동안 결제 창이 닫히거나 사람이 브라우저를 가져갈 수 있어 기다린 뒤에 본다
             boolean shown = tab.equals(browser.choicePaymentWindow(caller).tabId());
-            var opened = windows.find(caller, tab, before);
             if (opened.tab() != null) {
                 return windowOpened(caller, opened, "결제 앱으로 요청됐는지 확인하지 못했는데", agreed);
             }
             // 확인하지 못한 새 창이 결제 창을 가렸어도 결제 창은 그대로 있다
             if (shown || opened.unsure() && opened.paymentOpen()) {
-                return handed(caller, tab, "결제 앱으로 요청됐는지 확인하지 못했다. 다시 요청하지 않는다." + beside(opened));
+                return handed(caller, tab, opened, "결제 앱으로 요청됐는지 확인하지 못했다. 다시 요청하지 않는다." + beside(opened));
             }
         } catch (ApiException ex) {
             // 사람이 브라우저를 가져가 화면을 볼 수 없다
@@ -216,12 +219,23 @@ public class McpPaymentIdentityTool {
         }
         purchase.leavePaymentWindow(caller);
         return told("checking_orders", "결제 앱으로 요청됐는지 확인하지 못했고 결제 창도 더 볼 수 없다. 다시 요청하거나 결제 단추를 누르지 않는다. 휴대폰의 결제 앱에 승인 요청이 왔는지 봐 달라고 "
-            + "알리고 주문 내역으로 결과를 확인한다.");
+            + "알리고 주문 내역으로 결과를 확인한다." + beside(opened));
+    }
+
+
+    /** 결제 창을 넘긴다. 확인하지 못한 다른 창이 떴으면 카드에도 그 창의 등록 도메인을 적는다. */
+    private boolean hand(McpCaller caller, String tab, OpenedPaymentWindow opened, boolean requested) {
+        return opened.unsure() ? purchase.handBesideWindow(caller, tab, opened.site()) : purchase.handPaymentWindow(caller, tab, requested);
     }
 
 
     private Map<String, Object> handed(McpCaller caller, String tab, String why) {
-        return purchase.handPaymentWindow(caller, tab, false)
+        return handed(caller, tab, OpenedPaymentWindow.NONE, why);
+    }
+
+
+    private Map<String, Object> handed(McpCaller caller, String tab, OpenedPaymentWindow opened, String why) {
+        return hand(caller, tab, opened, false)
             ? told("handed_off", why + " 결제 창을 사람에게 넘겼다. 대화의 카드에서 화면을 열어 마쳐 달라고 알리고 멈춘다. 그 화면을 다시 읽거나 누르지 않는다.")
             : refused(why + " 결제 창을 넘기지 못했다. 사용자에게 알리고 주문 내역으로 결과를 확인한다.");
     }

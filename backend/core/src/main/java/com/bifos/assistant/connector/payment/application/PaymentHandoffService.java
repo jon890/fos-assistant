@@ -50,6 +50,8 @@ public class PaymentHandoffService implements PaymentHandoffs {
     static final String APP_GUIDE = "휴대폰의 결제 앱에서 승인해 주세요.";
     /** 요청 단추를 누른 뒤 새 창이 떴을 때의 안내 글이다. 카드의 한 줄은 {@link #APP_GUIDE} 와 같은 까닭으로 {@link #VERIFY_NOTE} 를 쓴다. */
     static final String WINDOW_GUIDE = "새로 뜬 창에서 이어서 진행해 주세요.";
+    /** 웹이 카드 안내로 받는 글자 수의 상한이다(web 의 handoff.ts). */
+    private static final int MAX_GUIDE = 80;
     static final String HANDED = "결제 화면을 사람에게 넘겼다. 결제 단추와 본인 확인은 사람이 한다. 사람이 마칠 때까지 그 화면을 누르지 않는다.";
     static final String NO_CONVERSATION = "대화 밖의 실행이라 결제 화면을 넘기지 못했다. 사용자에게 직접 결제해 달라고 안내한다.";
     static final String STOPPED_PURCHASE = "사용자가 결제를 그만뒀다. 같은 주문서를 다시 넘기지 말고 이 구매 일을 끝낸다.";
@@ -157,5 +159,17 @@ public class PaymentHandoffService implements PaymentHandoffs {
                 PaymentOrderReport.Source.valueOf(line.source()), line.status(), line.orderKey(), line.options(), line.amountKind()))
             .toList();
         return flows.report(userId, origin.conversationId(), originExecutionId, lookupId, new PaymentOrderReport(readable, lines, ordersReadable, paymentsReadable));
+    }
+
+
+    /** 이 결제의 것인지 모르는 다른 창이 함께 떴을 때의 안내 글이다. 도메인을 잘라 보이면 다른 사이트로 읽히므로, 길면 도메인을 통째로 뺀다. */
+    static String besideGuide(String otherSites) {
+        String named = besideText(otherSites.isEmpty() ? "" : "(" + otherSites + ")");
+        return named.length() <= MAX_GUIDE ? named : besideText("");
+    }
+
+
+    private static String besideText(String sites) {
+        return "앱에 승인 요청이 갔을 수 있어요. 새로 뜬 다른 창" + sites + "은 이 결제의 창인지 확인하지 못했어요.";
     }
 }

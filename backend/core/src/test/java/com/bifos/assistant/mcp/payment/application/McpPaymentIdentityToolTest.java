@@ -84,6 +84,7 @@ class McpPaymentIdentityToolTest {
         }).when(purchase).releasePaymentWindow(caller);
         when(purchase.handPaymentWindow(eq(caller), anyString(), anyBoolean())).thenReturn(true);
         when(purchase.handOpenedWindow(eq(caller), anyString())).thenReturn(true);
+        when(purchase.handBesideWindow(eq(caller), anyString(), anyString())).thenReturn(true);
         when(windows.find(any(), any(), any())).thenReturn(OpenedPaymentWindow.NONE);
     }
 
@@ -236,14 +237,32 @@ class McpPaymentIdentityToolTest {
         when(windows.find(eq(caller), eq("PAY"), any())).thenReturn(new OpenedPaymentWindow(null, "example.net", true, true));
         when(identities.request(any(), any(), any(), any(), any(), any(), any())).thenReturn(PaymentIdentityOutcome.REQUESTED, PaymentIdentityOutcome.UNSURE);
 
-        assertThat(call(FILL)).contains("approval_requested", "앱에서 승인", "다른 창(example.net)", "확인하지 못했다");
-        verify(purchase).handPaymentWindow(caller, "PAY", true);
+        assertThat(call(FILL)).contains("approval_requested", "앱에서 승인", "다른 창(example.net)", "확인하지 못했다", "승인 요청이 갔을 수 있다");
+        verify(purchase).handBesideWindow(caller, "PAY", "example.net");
 
         purchase.releasePaymentWindow(caller);
         when(browser.choicePaymentWindow(caller)).thenReturn(new PaymentTabResult("PAY", null, "2"), new PaymentTabResult(null, "결제 창이 아니다"));
         assertThat(call(FILL)).as("광고가 결제 창을 가렸다").contains("handed_off", "다른 창(example.net)");
-        verify(purchase).handPaymentWindow(caller, "PAY", false);
+        verify(purchase, times(2)).handBesideWindow(caller, "PAY", "example.net");
         verify(purchase, never()).handOpenedWindow(any(), any());
+    }
+
+
+    @Test
+    @DisplayName("요청됐는지 모른 채 새 창을 기다리는 동안 결제 창이 닫히면, 닫힌 창을 넘기지 않고 주문 내역으로 확인하게 한다")
+    void checksPaymentWindowAfterWaiting() {
+        var open = new AtomicBoolean(true);
+        when(browser.choicePaymentWindow(caller)).thenAnswer(call -> open.get() ? new PaymentTabResult("PAY", null, "2") : new PaymentTabResult(null, "결제 창이 아니다"));
+        when(identities.request(any(), any(), any(), any(), any(), any(), any())).thenReturn(PaymentIdentityOutcome.UNSURE);
+        when(windows.find(eq(caller), eq("PAY"), any())).thenAnswer(call -> {
+            open.set(false);
+            return new OpenedPaymentWindow(null, "example.net", true, false);
+        });
+
+        assertThat(call(FILL)).contains("checking_orders", "다시 요청하거나 결제 단추를 누르지 않는다", "다른 창(example.net)");
+        verify(purchase, never()).handPaymentWindow(any(), any(), anyBoolean());
+        verify(purchase, never()).handBesideWindow(any(), any(), any());
+        verify(purchase).leavePaymentWindow(caller);
     }
 
 

@@ -2,8 +2,11 @@ package com.bifos.assistant.mcp.payment.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.atLeast;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -14,8 +17,6 @@ import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.payment.application.dto.OpenedPaymentWindow;
-import com.bifos.assistant.shared.error.ApiException;
-import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
@@ -89,16 +90,30 @@ class PaymentOpenedWindowsTest {
 
 
     @Test
-    @DisplayName("다른 회사의 창은 결제나 본인 인증 화면으로 읽힐 때만 고르고, 광고면 고르지 않고 확인하지 못한 창이 있다고 한다")
-    void readsWindowOfOtherSite() {
-        assertThat(after(List.of(SHEET, PAY, AD))).isEqualTo(new OpenedPaymentWindow(null, "example.net", true, true));
-
-        shows("AD", false, true);
-        assertThat(after(List.of(SHEET, PAY, AD))).isEqualTo(new OpenedPaymentWindow("AD", "example.net", false, true));
+    @DisplayName("29,900원 결제 단추가 있는 광고나 본인 인증을 묻는 다른 회사의 광고가 떠도 고르지 않고, 그 도메인의 확인하지 못한 창이 있다고 한다")
+    void neverPicksWindowOfOtherSite() {
         shows("AD", true, false);
-        assertThat(after(List.of(SHEET, PAY, AD)).tab()).isEqualTo("AD");
-        shows("PAY", true, true);
-        assertThat(after(List.of(SHEET, PAY, AD))).as("읽은 화면이 그 창이 아니다").isEqualTo(new OpenedPaymentWindow(null, "example.net", true, true));
+        assertThat(after(List.of(SHEET, PAY, AD))).as("결제 단추가 있는 광고").isEqualTo(new OpenedPaymentWindow(null, "example.net", true, true));
+        shows("AD", false, true);
+        assertThat(after(List.of(SHEET, PAY, AD))).as("본인 인증을 묻는 광고").isEqualTo(new OpenedPaymentWindow(null, "example.net", true, true));
+        var other = new CdpTarget("AD2", "", "https://promo.example.com/", "PAY");
+        assertThat(after(List.of(SHEET, PAY, AD, other))).as("광고 둘").isEqualTo(new OpenedPaymentWindow(null, "example.net, example.com", true, true));
+    }
+
+
+    @Test
+    @DisplayName("새 창이 뜨지 않으면 정한 시간까지 되풀이해 보다가 포기하고, 기다리다 중단되면 바로 그만두고 중단을 알린다")
+    void givesUpAfterDeadlineOrInterrupt() {
+        when(tabs.windows(any())).thenReturn(Optional.of(List.of(SHEET, PAY)));
+        var before = windows.before(caller).orElseThrow();
+        assertThat(windows.find(caller, "PAY", before, Duration.ofMillis(300))).isEqualTo(new OpenedPaymentWindow(null, "", false, true));
+        verify(tabs, atLeast(3)).windows(any());
+
+        clearInvocations(tabs);
+        Thread.currentThread().interrupt();
+        assertThat(windows.find(caller, "PAY", before, Duration.ofMinutes(5))).isEqualTo(new OpenedPaymentWindow(null, "", false, true));
+        assertThat(Thread.interrupted()).as("중단을 삼키지 않는다").isTrue();
+        verify(tabs, times(1)).windows(any());
     }
 
 
@@ -107,7 +122,7 @@ class PaymentOpenedWindowsTest {
     void picksOnlyOneRelatedWindow() {
         assertThat(after(List.of(SHEET, PAY, AD, AUTH)).tab()).isEqualTo("AUTH");
         var other = new CdpTarget("AUTH2", "", "https://auth.example.org/other", "PAY");
-        assertThat(after(List.of(SHEET, PAY, AUTH, other))).isEqualTo(new OpenedPaymentWindow(null, "", true, true));
+        assertThat(after(List.of(SHEET, PAY, AUTH, other))).isEqualTo(new OpenedPaymentWindow(null, "example.org", true, true));
     }
 
 
@@ -132,13 +147,10 @@ class PaymentOpenedWindowsTest {
 
 
     @Test
-    @DisplayName("요청 앞의 창을 읽지 못했으면 새 창을 정하지 않고, 사람이 브라우저를 가져가 읽지 못한 창은 결제 창으로 보지 않는다")
+    @DisplayName("요청 앞의 창을 읽지 못했으면 새 창을 정하지 않는다")
     void doesNotGuessWithoutReading() {
         when(tabs.windows(any())).thenReturn(Optional.empty());
         assertThat(windows.before(caller)).isEmpty();
         assertThat(windows.find(caller, "PAY", null)).isEqualTo(OpenedPaymentWindow.NONE);
-
-        when(tabs.readLeavingAlerts(any(), any(), any())).thenThrow(new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "human"));
-        assertThat(after(List.of(SHEET, PAY, AD))).isEqualTo(new OpenedPaymentWindow(null, "example.net", true, true));
     }
 }

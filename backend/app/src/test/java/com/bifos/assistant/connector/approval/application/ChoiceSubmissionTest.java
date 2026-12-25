@@ -574,6 +574,33 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("이 결제의 것인지 모르는 다른 창이 떴으면 카드는 결제 창을 가리키고, 그 창의 도메인과 확인하지 못했다는 것, 앱에 요청이 갔을 수 있다는 것을 알린다")
+    void besideWindowCardPointsToPaymentWindow() {
+        choose(0);
+        click(order("컵", 0, 18900, true), false);
+
+        assertThat(submissions.handBesideWindow(caller, "PAY", "example.net")).isTrue();
+
+        assertThat(handoff().handoff().tab()).isEqualTo("PAY");
+        assertThat(handoffCards.open(user, conversationId())).singleElement()
+            .satisfies(card -> assertThat(card.guide()).isEqualTo("앱에 승인 요청이 갔을 수 있어요. 새로 뜬 다른 창(example.net)은 이 결제의 창인지 확인하지 못했어요."));
+    }
+
+
+    @Test
+    @DisplayName("다른 창의 도메인이 길어 카드 안내에 다 들어가지 않으면 잘라 보이지 않고 도메인을 뺀다")
+    void besideWindowGuideNeverCutsDomain() {
+        choose(0);
+        click(order("컵", 0, 18900, true), false);
+
+        assertThat(submissions.handBesideWindow(caller, "PAY", "a".repeat(60) + ".example")).isTrue();
+
+        assertThat(handoffCards.open(user, conversationId())).singleElement()
+            .satisfies(card -> assertThat(card.guide()).isEqualTo("앱에 승인 요청이 갔을 수 있어요. 새로 뜬 다른 창은 이 결제의 창인지 확인하지 못했어요."));
+    }
+
+
+    @Test
     @DisplayName("새 승인 카드를 기다리거나 다시 보내거나 다시 여는 동안과 결과가 나온 뒤에는 예전 시도 창의 인증을 결제 인증으로 보지 않고 넘기기도 거절해 묶음 상태를 바꾸지 않는다")
     void verificationOnlyWhileCheckingSentPayment() {
         var gate = new BrowserPurchaseGrant(null, grants, mock(BrowserTabControl.class), mock(BrowserPageActs.class), new McpBrowserTabDefinitions(), null,

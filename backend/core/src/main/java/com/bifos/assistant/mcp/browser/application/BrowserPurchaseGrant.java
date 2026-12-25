@@ -529,6 +529,13 @@ public class BrowserPurchaseGrant {
     }
 
 
+    /** 요청한 뒤 이 결제의 것인지 모르는 다른 창이 떴다. 결제 창을 넘기고 카드에 그 창의 등록 도메인을 적는다. */
+    public boolean handBesideWindow(McpCaller caller, String tab, String otherSites) {
+        leavePaymentWindow(caller);
+        return submissions.handBesideWindow(caller.originExecution(), tab, otherSites);
+    }
+
+
     public boolean usesChoice(McpCaller caller) {
         return preparation.usesChoice(caller.originExecution());
     }
