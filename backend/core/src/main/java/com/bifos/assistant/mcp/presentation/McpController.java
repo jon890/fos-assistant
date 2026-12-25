@@ -30,7 +30,6 @@ import com.bifos.assistant.mcp.application.McpReportTool;
 import com.bifos.assistant.mcp.application.McpAskTool;
 import com.bifos.assistant.mcp.application.McpWorkTools;
 import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
-import com.bifos.assistant.mcp.plan.application.McpPlanTools;
 import com.bifos.assistant.mcp.application.dto.McpPrincipal;
 import com.bifos.assistant.mcp.toollist.application.McpToolListSessions;
 import com.bifos.assistant.mcp.application.McpToolService;
@@ -185,7 +184,6 @@ public class McpController {
             Map.entry(McpPaymentTools.HANDOFF, (caller, id, args) -> paymentCalls.handoff(caller, id, args)),
             Map.entry(McpPaymentTools.OLD_HANDOFF, (caller, id, args) -> paymentCalls.oldHandoff(id)),
             Map.entry(McpPaymentTools.REPORT, (caller, id, args) -> paymentCalls.report(caller, id, args)),
-            Map.entry(McpPlanTools.START, (caller, id, args) -> workCalls.startPlan(caller, id, args)),
             Map.entry(AGENT_STOP, (caller, id, args) -> workCalls.stop(caller, id, args)),
             Map.entry(FOLLOW_UP_PROPOSE, this::proposeFollowUp),
             Map.entry(MEMORY_REMEMBER, this::remember),
@@ -374,7 +372,13 @@ public class McpController {
         }
         if (MEMORY_WRITE_TOOLS.contains(toolName)
             && delegatedAsks.memoryReadOnly(caller.executionId(), caller.originExecution().treeRootId())) {
-            return refused(id, toolName, tools.memoryWriteInPromotedWork());
+            if (!answersPersonStartedWork(caller)) {
+                return refused(id, toolName, tools.memoryWriteInPromotedWork());
+            }
+            // 그 답에서는 예매와 딸린 기록의 묶음을 새로 쓰고 고치는 것만 연다. 보관과 다른 문서는 열지 않는다
+            if (!McpKnowledgeTools.WRITE.equals(toolName) || !knowledgeCalls.writesLinkedRecordOnly(caller, arguments)) {
+                return refused(id, toolName, tools.onlyLinkedRecordInResultAnswer());
+            }
         }
         if (McpBrowserTabCalls.NAMES.contains(toolName) && !McpBrowserTabCalls.TURN_WAIT.equals(toolName)
             && !McpBrowserTabCalls.LOGIN_NEEDED.equals(toolName)) {
@@ -418,6 +422,13 @@ public class McpController {
         fields.put("message", fields.get("message") + " memory_search 로 그 글을 찾아 확인하기 전에는 저장했다고도 못 했다고도 하지 않는다.");
         fields.putAll(MemorySaveStatus.UNCONFIRMED.fields());
         return response(id, McpToolService.jsonFailure(fields, ToolFailureText.askUser(reason)));
+    }
+
+
+    /** 사람이 시작한 일의 결과를 전하는 답인가(docs/features/proactive/linked-change/design.md 의 「결과 답에서 묶음 쓰기」). */
+    private boolean answersPersonStartedWork(McpCaller caller) {
+        return !caller.fromUnattendedWork()
+            && delegatedAsks.deliversWorkResult(caller.executionId(), caller.originExecution().treeRootId());
     }
 
 
