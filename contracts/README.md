@@ -95,7 +95,7 @@ Redocly 의 strict 규칙을 쓰고 경고도 실패로 본다. 서버 주소를
 | 에이전트 | 실행 트리 |
 | 관리자 | 도구 묶음 목록 |
 
-- 생성 작업은 영역 파일마다 하나(`generateContract<영역>`)이고 `compileJava` 가 그 작업에 기댄다. 결과는 `backend/core/build/generated/openapi/<영역>` 에 생기고 커밋하지 않는다.
+- 생성 작업은 영역 파일마다 하나(`generateContract<영역>`)이고 `compileJava` 가 그 작업에 기댄다. 결과는 `backend/shared/build/generated/openapi/<영역>` 에 생기고 커밋하지 않는다.
 - 패키지는 `com.bifos.assistant.shared.contract.<영역 파일 이름>` 이다. 컨트롤러는 이 record 를 돌려주고, 칸을 채우는 코드만 직접 쓴다. `GeneratedResponseTypesTest` 가 옮긴 영역의 컨트롤러가 생성 타입만 돌려주는지 본다.
 - 이름이 `Request` 로 끝나는 스키마는 만들지 않는다. 요청 record 는 Bean Validation 을 달아 직접 쓴다. 요청 칸의 값이 계약 enum 이면 생성 enum 을 그 칸의 타입으로 쓴다.
 - 시각(`format: date-time`)은 `Instant`, 날짜는 `LocalDate`, `uuid` 는 `UUID` 가 된다. 필수 칸의 `null`은 응답에 남긴다. 생략할 수 있고 `null`을 허용하지 않는 칸은 값이 없으면 생략한다. 공통 오류 응답의 `reason`이 그 예다.

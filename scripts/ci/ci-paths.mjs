@@ -91,21 +91,21 @@ export const RULES = [
     ["backend", "browser", "e2e", "hermes", "quality"],
   ],
   [
-    /^backend\/core\/src\/testFixtures\/java\/com\/bifos\/assistant\/testsupport\//,
+    /^backend\/(?:shared|core)\/src\/testFixtures\/java\/com\/bifos\/assistant\/testsupport\//,
     ["backend", "browser", "e2e", "hermes", "quality"],
   ],
   [
-    /^backend\/core\/src\/testFixtures\/resources\//,
+    /^backend\/(?:shared|core)\/src\/testFixtures\/resources\//,
     ["backend", "browser", "e2e", "hermes", "quality"],
   ],
   // 그 밖의 backend 테스트 소스만 바꾸면 브라우저 shard 는 건너뛴다.
   [/^backend\/src\/test\//, ["backend", "e2e", "hermes", "quality"]],
   [
-    /^backend\/(?:core|admin|app)\/src\/test\//,
+    /^backend\/(?:shared|crypto|core|admin|app)\/src\/test\//,
     ["backend", "e2e", "hermes", "quality"],
   ],
   [
-    /^backend\/core\/src\/testFixtures\//,
+    /^backend\/(?:shared|core)\/src\/testFixtures\//,
     ["backend", "e2e", "hermes", "quality"],
   ],
   // 웹 테스트는 주인 모듈 안에 있다. 단위 테스트는 web 검사만, 화면 테스트는 브라우저 검사만 입력으로 본다.
