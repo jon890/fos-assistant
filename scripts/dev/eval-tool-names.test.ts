@@ -208,7 +208,7 @@ test("플러그인 도구의 짧은 이름과 없어진 도구는 모르는 이�
   for (const tool of [
     "order_limit_read",
     "mcp__tossinvest__order_limit_read",
-    "mcp__gasang_securities__create_order",
+    "mcp__gasang_securities__get_holdings",
     "browser_tabs",
     "web",
   ])
