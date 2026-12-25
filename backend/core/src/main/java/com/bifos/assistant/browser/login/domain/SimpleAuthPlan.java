@@ -3,6 +3,7 @@ package com.bifos.assistant.browser.login.domain;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
@@ -26,6 +27,7 @@ public record SimpleAuthPlan(String host, List<Target> apps, List<Field> fields,
     /** 도구 인자와 브라우저 요청에서 휴대폰 앞자리를 고르는 칸의 종류다. */
     public static final String PHONE_PREFIX = "phone_prefix";
     public static final String PHONE = "phone";
+    private static final Pattern PHONE_DIGITS = Pattern.compile("\\d{11}");
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
@@ -68,6 +70,13 @@ public record SimpleAuthPlan(String host, List<Target> apps, List<Field> fields,
     /** 화면이 묻는 칸의 종류다. */
     public Set<String> kinds() {
         return fields.stream().map(Field::kind).collect(Collectors.toUnmodifiableSet());
+    }
+
+
+    /** 숫자만 남긴 그 번호를 이 화면에 넣을 수 있는가. 앞자리를 따로 고르는 화면이면 11자리이고 앞 세 자리가 선택지에 있어야 한다. */
+    public boolean takesPhone(CharSequence digits) {
+        return phonePrefix == null || (PHONE_DIGITS.matcher(digits).matches()
+            && phonePrefix.options().stream().anyMatch(option -> option.contentEquals(digits.subSequence(0, 3))));
     }
 
 

@@ -31,7 +31,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -63,7 +62,6 @@ public class SimpleAuthScreens {
     /** 비서에게 알리는 빠진 칸의 수와 이름표 글자 수 상한이다. */
     private static final int MAX_MISSING = 3;
     private static final int MAX_MISSING_LABEL = 40;
-    private static final Pattern PHONE_DIGITS = Pattern.compile("\\d{11}");
 
     private final BrowserLoginDriver driver;
     private final SimpleAuthOpeners openers;
@@ -347,7 +345,7 @@ public class SimpleAuthScreens {
             prefix.put("options", plan.phonePrefix().options());
             fields.add(prefix);
             sent.computeIfPresent(SimpleAuthPlan.PHONE, (kind, chars) -> digits(chars));
-            if (!splits(sent.get(SimpleAuthPlan.PHONE), plan.phonePrefix().options())) {
+            if (!sent.containsKey(SimpleAuthPlan.PHONE) || !plan.takesPhone(CharBuffer.wrap(sent.get(SimpleAuthPlan.PHONE)))) {
                 sent.values().forEach(chars -> Arrays.fill(chars, '\0'));
                 log.info("simple auth request stopped stage=phone");
                 return Optional.empty();
@@ -388,13 +386,6 @@ public class SimpleAuthScreens {
         Arrays.fill(kept, '\0');
         Arrays.fill(chars, '\0');
         return result;
-    }
-
-
-    /** 앞 세 자리를 화면에서 고르고 나머지 여덟 자리를 넣을 수 있는 번호인가. */
-    private static boolean splits(char[] phone, List<String> options) {
-        return phone != null && PHONE_DIGITS.matcher(CharBuffer.wrap(phone)).matches()
-            && options.stream().anyMatch(option -> option.contentEquals(CharBuffer.wrap(phone, 0, 3)));
     }
 
 
