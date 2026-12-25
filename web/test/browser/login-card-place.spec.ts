@@ -538,8 +538,9 @@ test("새로 뜬 로그인 카드가 천천히 펼쳐지는 맡긴 일 카드로
 test("다른 탭을 보는 동안 새로 뜬 로그인 카드가 옮겨져도 돌아오면 펼쳐진 카드가 화면에 보인다 @both", async ({
   page,
 }) => {
+  await page.clock.install();
   const { card, move } = await freshCard(page);
-  // 뒤에 있는 탭처럼 그리기 콜백을 붙잡아 둔다. `back` 을 부르면 돌아온 것처럼 다시 흐른다
+  // 뒤에 있는 탭처럼 그리기 콜백만 붙잡아 둔다. `back` 을 부르면 돌아온 것처럼 다시 흐른다
   const back = await page.evaluateHandle(() => {
     const original = window.requestAnimationFrame.bind(window);
     const held: FrameRequestCallback[] = [];
@@ -550,8 +551,8 @@ test("다른 탭을 보는 동안 새로 뜬 로그인 카드가 옮겨져도 �
     };
   });
   await move();
-  // 카드를 맞추는 시간(600ms)보다 오래 다른 탭에 있는다
-  await page.waitForTimeout(1000);
+  // 카드를 맞추는 시간(600ms)이 그리기 없이 지나간다
+  await page.clock.runFor(1000);
   await back.evaluate((resume) => resume());
   await still(page, 700);
   await expect(card).toBeInViewport({ ratio: 0.9 });
