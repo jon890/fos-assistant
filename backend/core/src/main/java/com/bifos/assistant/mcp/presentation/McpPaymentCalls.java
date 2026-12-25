@@ -8,7 +8,6 @@ import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
-import com.bifos.assistant.mcp.application.port.SyntheticBrowser;
 import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
 import java.time.Instant;
@@ -35,8 +34,18 @@ public class McpPaymentCalls {
     private static final Set<String> LINE_FIELDS = Set.of("product", "amountKrw", "quantity", "orderedAt", "orderedOn", "source", "status", "orderKey", "options", "amountKind");
     private static final Set<String> STAGES = Set.of("ORDER_SHEET", "VERIFY");
     private static final Set<String> SOURCES = Set.of("PAYMENTS", "ORDERS");
+    /** 조회 번호 없이 두 내역의 읽기 표시를 보냈다. 번호를 지어내지 않게 뺄 칸을 먼저 말한다. */
+    private static final ToolFailureText LOOKUP_REQUIRED = ToolFailureText.alternative(
+        "ordersReadable 과 paymentsReadable 은 lookupId 와 함께만 받는다. 보고를 받지 않았다.",
+        "내역을 확인하라는 지시에 lookupId 가 있으면 그 번호를 넣고, 없으면 ordersReadable 과 paymentsReadable 을 빼고 readable 과 orders 로 다시 부른다. 읽어야 할 내역 가운데 하나라도 읽지 못했으면 readable 은 false 다. 번호를 지어내지 않는다.");
+    private static final ToolFailureText LOOKUP_MALFORMED = ToolFailureText.alternative(
+        "lookupId 가 서버가 준 번호의 모양이 아니다. 보고를 받지 않았다.",
+        "지시에 적힌 lookupId 를 그대로 넣는다. 받은 번호가 없으면 lookupId, ordersReadable, paymentsReadable 을 모두 빼고 다시 부른다.");
+    private static final ToolFailureText READABLE_MISMATCH = ToolFailureText.alternative(
+        "두 내역의 읽기 표시가 빠졌거나 readable 과 어긋난다. 보고를 받지 않았다.",
+        "지시가 ordersReadable 과 paymentsReadable 을 적어 달라고 하지 않았으면(주문 내역만 확인하라는 지시) 둘을 빼고 lookupId, readable, orders 로 다시 부른다. readable 은 지시한 내역을 읽었으면 true 다. "
+            + "적어 달라고 했으면 실제로 읽은 대로 둘 다 넣고, readable 은 둘 다 읽었을 때만 true 로 둔다.");
     private final McpPaymentTools tools;
-    private final SyntheticBrowser synthetic;
 
 
     Map<String, Object> handoff(McpCaller caller, JsonNode id, JsonNode arguments) {
@@ -52,20 +61,16 @@ public class McpPaymentCalls {
             || !STAGES.contains(arguments.get("stage").asString())) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
-        Optional<Optional<PaymentHandoffs.Order>> order = orderOf(arguments.get("order"));
-        if (order.isEmpty()) {
+        if (orderOf(arguments.get("order")).isEmpty()) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
         String tab = arguments.get("tab").asString();
         var stage = PaymentHandoffs.Stage.valueOf(arguments.get("stage").asString());
         if (RunSession.synthetic(caller.originExecution().hermesSessionId())) {
-            // 격리 문항의 인증 넘기기는 제출 응답에서 시작한다. 주문서 전용 문항만 이 호출을 받는다.
-            if (!"current".equals(tab) || stage != PaymentHandoffs.Stage.ORDER_SHEET) {
-                return invalidParams(id, INVALID_ARGUMENTS);
-            }
-            return response(id, synthetic.invoke(caller, List.of(), true));
+            // 격리 문항의 인증 넘기기는 제출 응답에서 시작하고, 주문서는 화면 조작 도구로 넘긴다
+            return invalidParams(id, INVALID_ARGUMENTS);
         }
-        return response(id, tools.handoff(caller, tab, stage, order.get().orElse(null)));
+        return response(id, tools.handoff(caller, tab, stage));
     }
 
 
@@ -87,8 +92,8 @@ public class McpPaymentCalls {
     /** 옛 결제 넘기기 이름으로 부른 호출이다. 도구를 하나로 합쳤으니 새 이름을 쓰라고 거절한다. */
     Map<String, Object> oldHandoff(JsonNode id) {
         return response(id, McpToolService.jsonFailure(Map.of("status", "renamed", "message",
-            "payment_handoff 는 browser_handoff 로 바뀌었다. browser_handoff 에 type 을 payment 로, stage 와 order 를 그대로 주어 다시 부른다."),
-            ToolFailureText.alternative("renamed", "browser_handoff 에 type payment 로 다시 부른다")));
+            "payment_handoff 는 browser_handoff 로 바뀌었다. 결제를 보낸 뒤의 본인 확인 화면은 browser_handoff 에 type 을 payment, stage 를 VERIFY 로 주어 넘긴다. 결제 단추 앞의 화면은 browser_page_act 의 handoff_required 로 넘긴다."),
+            ToolFailureText.alternative("renamed", "browser_page_read 로 화면을 읽고 결과의 안내대로 넘긴다")));
     }
 
 
@@ -105,7 +110,7 @@ public class McpPaymentCalls {
             try {
                 lookupId = Optional.of(UUID.fromString(raw.isString() ? raw.stringValue() : ""));
             } catch (IllegalArgumentException ex) {
-                return invalidParams(id, INVALID_ARGUMENTS);
+                return invalidParams(id, LOOKUP_MALFORMED, "lookup_malformed");
             }
         }
         List<PaymentHandoffs.Line> lines = new ArrayList<>();
@@ -119,9 +124,12 @@ public class McpPaymentCalls {
         if (arguments.has("ordersReadable") || arguments.has("paymentsReadable")) {
             var readOrders = arguments.path("ordersReadable");
             var readPayments = arguments.path("paymentsReadable");
-            if (lookupId.isEmpty() || !readOrders.isBoolean() || !readPayments.isBoolean()
+            if (lookupId.isEmpty()) {
+                return invalidParams(id, LOOKUP_REQUIRED, "lookup_required");
+            }
+            if (!readOrders.isBoolean() || !readPayments.isBoolean()
                 || readable.booleanValue() != (readOrders.booleanValue() && readPayments.booleanValue())) {
-                return invalidParams(id, INVALID_ARGUMENTS);
+                return invalidParams(id, READABLE_MISMATCH, "readable_mismatch");
             }
             return response(id, tools.report(caller, lookupId.get(), readable.booleanValue(), lines, readOrders.booleanValue(), readPayments.booleanValue()));
         }
@@ -140,11 +148,13 @@ public class McpPaymentCalls {
             return Optional.empty();
         }
         JsonNode options = node.get("options");
-        List<String> values = new ArrayList<>();
+        // 빠졌거나 null 이면 보이지 않은 옵션이다. 빈 배열(옵션 없음)로 바꾸지 않는다
+        List<String> values = null;
         if (options != null && !options.isNull()) {
             if (!options.isArray() || options.size() > McpPaymentTools.OPTIONS_MAX) {
                 return Optional.empty();
             }
+            values = new ArrayList<>();
             for (JsonNode option : options) {
                 if (!option.isString() || option.stringValue().length() > McpPaymentTools.TEXT_MAX) {
                     return Optional.empty();
@@ -168,7 +178,8 @@ public class McpPaymentCalls {
                 return Optional.empty();
             }
             List<String> options = null;
-            if (item.has("options")) {
+            // null 은 칸을 뺀 것과 같이 보이지 않은 옵션이다. 빈 배열은 옵션이 없다는 뜻이라 구분한다
+            if (item.hasNonNull("options")) {
                 var raw = item.path("options");
                 if (!raw.isArray() || raw.size() > McpPaymentTools.OPTIONS_MAX) {
                     return Optional.empty();

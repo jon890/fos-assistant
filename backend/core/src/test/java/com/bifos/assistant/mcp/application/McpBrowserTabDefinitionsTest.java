@@ -45,8 +45,9 @@ class McpBrowserTabDefinitionsTest {
 
         assertThat(resources.text(BrowserToolText.NOTICE_PAGE))
             .contains("새 구매 요청은", "agent_delegate_steps", "구매 계획 카드", "서버가 바로 주문 준비를 시작한다",
-                "purchase_available", "purchase_not_granted", "기존 구매 방식의 주문서에서는", "마지막 선택 방식으로 구매를 승인받은 주문은",
-                "주문서 준비만 맡겼으면 제출하지 않는다");
+                "purchase_available", "purchase_not_granted", "마지막 선택 방식으로 구매를 승인받은 주문은",
+                "주문서 준비만 맡겼으면 제출하지 않는다")
+            .as("받지 않는 주문서 넘기기를 권하지 않는다").doesNotContain("기존 구매 방식", "type 을 payment");
     }
 
 
@@ -78,6 +79,18 @@ class McpBrowserTabDefinitionsTest {
 
         assertThat(resources.text(BrowserToolText.PLUGIN_SITE_CONNECTED_NEXT, "플러그인 $1 \\{title}"))
             .startsWith("플러그인 $1 \\{title} ");
+    }
+
+
+    @Test
+    @DisplayName("화면 조작의 주문서 옵션은 null 을 받고, 보이지 않은 옵션과 옵션 없음을 나눠 적게 한다")
+    void sheetOptionsAcceptNull() throws Exception {
+        var options = resource().findValues("order").stream().map(order -> order.path("properties").path("options")).filter(JsonNode::isObject).toList();
+
+        assertThat(options).singleElement().satisfies(option -> {
+            assertThat(option.path("type").toString()).isEqualTo("[\"array\",\"null\"]");
+            assertThat(option.path("description").stringValue()).contains("보이지 않으면", "null", "빈 배열");
+        });
     }
 
 

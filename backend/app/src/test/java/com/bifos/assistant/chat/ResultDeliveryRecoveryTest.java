@@ -25,6 +25,7 @@ import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.delivery.application.dto.DeliveryAttemptRef;
+import com.bifos.assistant.chat.delivery.domain.DeliveryItem;
 import com.bifos.assistant.chat.delivery.domain.ResultDelivery;
 import com.bifos.assistant.chat.delivery.domain.type.DeliveryAttemptStatus;
 import com.bifos.assistant.chat.delivery.domain.type.DeliveryStatus;
@@ -392,9 +393,8 @@ class ResultDeliveryRecoveryTest {
 
     /** {@link #leftover(Conversation, Instant, Long)} 와 같고 위임 결과 하나를 항목으로 둔다. */
     private ResultDelivery leftover(Conversation owner, Instant startedAt, Long executionId, String delegationKey) {
-        String itemsJson = "{\"version\":1,\"items\":[{\"source\":\"" + ResultDeliveryRecorder.DELEGATION_SOURCE
-            + "\",\"resultKey\":\"" + delegationKey + "\"}]}";
-        ResultDelivery delivery = deliveries.save(ResultDelivery.opened(owner.id(), itemsJson, null, startedAt));
+        List<DeliveryItem> items = List.of(new DeliveryItem(ResultDeliveryRecorder.DELEGATION_SOURCE, delegationKey));
+        ResultDelivery delivery = deliveries.save(ResultDelivery.opened(owner.id(), items, null, startedAt));
         if (executionId != null) {
             recorder.attachExecution(new DeliveryAttemptRef(delivery.id(), 1), executionId);
         }

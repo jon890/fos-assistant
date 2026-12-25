@@ -29,7 +29,6 @@ import com.bifos.assistant.mcp.application.port.PurchaseTabGrants.Grant;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
 import com.bifos.assistant.mcp.browser.application.dto.ObservedClick;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseGrantDecision;
-import com.bifos.assistant.mcp.browser.application.dto.PaymentHandoffAccess;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.Arrays;
@@ -86,26 +85,18 @@ public class BrowserPurchaseGrant {
 
 
     /**
-     * 그 인증 화면이 결제 인증인가. 인증 칸은 결제와 무관한 본인 확인에도 뜨므로 접수 방식이 아니라 그 실행의 구매 상태로 본다. 예전 흐름은 맡긴 탭이나 그 탭이 직접 연 탭이면, 마지막 선택
-     * 흐름은 그 실행의 범위에서 보낸 결제 제출이 결과를 확인하는 중이면(결제 대행 창이 다시 연 창에 늦게 뜬 인증 포함) 결제 인증이다.
+     * 그 인증 화면이 결제 인증인가. 인증 칸은 결제와 무관한 본인 확인에도 뜨므로 그 실행의 구매 상태로 본다. 그 실행의 범위에서 보낸 결제 제출이 결과를 확인하는 중이면(결제 대행
+     * 창이 다시 연 창에 늦게 뜬 인증 포함) 결제 인증이다. 보내기 전 맡긴 탭의 인증(결제 전 성인 인증 등)은 일반 넘기기다.
      */
     public boolean paymentAuthentication(McpCaller caller, ScreenRead screen) {
         var read = screen.read();
-        if (usesChoice(caller)) {
-            // 마지막 선택 흐름은 결제를 보낸 뒤 결과를 확인하는 동안의 인증만 결제 인증이다. 보내기 전 맡긴 탭의 인증(결제 전 성인 인증 등)은 일반 넘기기다
-            return (read.authenticationRequired() || read.showsCode()) && attended(caller) && submissions.awaitingResult(caller.originExecution());
-        }
-        // 본인 확인을 마치고 잠긴 인증번호 칸은 주문서에도 남으므로 코드가 보이는 것만으로는 결제 인증으로 보지 않는다
-        if (!read.authenticationRequired()) {
-            return false;
-        }
-        return available(caller, screen) || paymentHandoffAccess(caller, screen) == PaymentHandoffAccess.ALLOWED;
+        return (read.authenticationRequired() || read.showsCode()) && usesChoice(caller) && attended(caller) && submissions.awaitingResult(caller.originExecution());
     }
 
 
     /** 마지막 선택으로 맡긴 구매에서 보낸 결제 제출 뒤의 결제 인증 화면을 그 결제 묶음의 인증 넘기기로 넘긴다. 넘겼으면 참이다. */
     public boolean handChoiceVerification(McpCaller caller, ScreenRead screen) {
-        return usesChoice(caller) && paymentAuthentication(caller, screen) && submissions.handVerification(caller.originExecution(), screen.tabId());
+        return paymentAuthentication(caller, screen) && submissions.handVerification(caller.originExecution(), screen.tabId());
     }
 
 
@@ -135,15 +126,14 @@ public class BrowserPurchaseGrant {
         return preparation.progress(caller.originExecution()).map(progress -> switch (progress) {
             case NOT_PURCHASE -> submissions.confirmedSheets(caller.originExecution())
                 .map(names -> "이 일에서 이미 확인한 결제가 있다: " + names + ". 앞에 확인한 결제와 같은 주문이면 넘기지 않는다. ").orElse("") + closedPayments(caller) + "구매로 맡은 일이 아니다. 조회만 부탁받았으면 읽은 내용으로 답한다. "
-                + "사용자가 구매나 예매를 부탁했으면 browser_page_act 에 결제 단추 하나만 마지막 click 단계로 두고 handoff_required 를 true, handoff_reason 을 payment 로 보내, 누르지 않고 사용자에게 넘긴다.";
+                + "사용자가 구매나 예매를 부탁했으면 " + handPayment();
             case LOOKUP -> "조회만 맡은 일이다. 결제 단추를 누르거나 화면을 넘기지 않고 읽은 내용으로 답한다.";
-            case PREPARE_NO_CHOICE -> "주문서까지만 맡은 일이고 사람이 아직 고르지 않았다. 결제 단추를 누르거나 화면을 넘기지 않는다. "
-                + "좌석이나 자리, 상품을 아직 잡지 않았으면 purchase_candidates 로 후보 카드를 띄워 선택부터 받는다. 이미 주문서까지 왔으면 주문서 상태를 알리고 끝낸다.";
-            case PREPARE -> "주문서까지만 맡은 일이고 사람이 골랐다. 결제 단추를 누르거나 화면을 넘기지 않는다. "
-                + "좌석 고르기처럼 아직 주문서가 아니면 고른 대로 주문서까지 이어 간다. 주문서면 주문서 상태를 알리고 끝낸다.";
+            case PREPARE_NO_CHOICE -> "주문서까지만 맡은 일이고 사람이 아직 고르지 않았다. 결제 단추를 누르지 않고, 사용자가 넘겨 달라고 하지 않았으면 화면을 넘기지 않는다. "
+                + "좌석이나 자리, 상품을 아직 잡지 않았으면 purchase_candidates 로 후보 카드를 띄워 선택부터 받는다. 이미 주문서까지 왔으면 주문서 상태를 알리고 끝낸다. " + handWhenAsked();
+            case PREPARE -> "주문서까지만 맡은 일이고 사람이 골랐다. 결제 단추를 누르지 않고, 사용자가 넘겨 달라고 하지 않았으면 화면을 넘기지 않는다. "
+                + "좌석 고르기처럼 아직 주문서가 아니면 고른 대로 주문서까지 이어 간다. 주문서면 주문서 상태를 알리고 끝낸다. " + handWhenAsked();
             case NO_CHOICE -> closedPayments(caller) + "구매를 맡았지만 사람이 아직 고르고 승인하지 않았다. 좌석이나 자리를 아직 잡지 않았으면 purchase_candidates 로 후보 카드를 띄워 선택부터 받는다. "
-                + "이미 잡았으면 browser_handoff 에 type 을 payment, tab 을 current, stage 를 ORDER_SHEET 로 주어 화면을 넘기고 사용자가 직접 결제하게 한다. "
-                + "어느 경우에도 결제 단추는 누르지 않는다.";
+                + "이미 잡았으면 화면을 넘겨 사용자가 직접 결제하게 한다. " + handPayment();
             case WAITING -> "후보 카드가 사람을 기다리고 있어 결제 단추를 누르거나 화면을 넘기지 않는다. 조건을 읽으라는 지시를 받았으면 읽은 조건을 purchase_preview_report 로 보고한다. "
                 + "그 밖에는 카드에서 고르거나 확인해 달라고 알리고 사람의 선택을 기다린다.";
             // 승인에 묶인 화면은 구매용으로 다시 읽어 purchase_available 이 켜진다. 여기 온 화면은 묶이지 않았다
@@ -179,8 +169,7 @@ public class BrowserPurchaseGrant {
             return Optional.empty();
         }
         return submissions.closedPayments(caller.originExecution()).map(notice -> notice + " 같은 주문이면 결제 단추를 누르거나 화면을 넘기지 않고 닫은 사실을 알리고 끝낸다. "
-            + "사용자가 함께 부탁한 다른 상품이면 browser_page_act 에 결제 단추 하나만 마지막 click 단계로 두고 handoff_required 를 true, handoff_reason 을 payment, order.differentOrder 를 true 로 보내, "
-            + "누르지 않고 사용자에게 넘긴다.");
+            + "사용자가 함께 부탁한 다른 상품이면 order.differentOrder 를 true 로 두고 넘긴다. " + handPayment());
     }
 
 
@@ -199,19 +188,19 @@ public class BrowserPurchaseGrant {
     }
 
 
-    private boolean noChoice(McpCaller caller) {
-        return preparation.progress(caller.originExecution()).filter(progress -> progress == ChoiceProgress.NO_CHOICE).isPresent();
+    /** 결제 화면을 사용자에게 넘기는 방법이다. 결제 단추를 누르지 않고 그 앞에서 멈춰 카드를 띄운다. */
+    private String handPayment() {
+        return resources.text(BrowserToolText.PAYMENT_SCREEN_HAND) + ".";
+    }
+
+
+    private String handWhenAsked() {
+        return "사용자가 이 결제 화면을 넘겨 달라고 했으면 " + handPayment();
     }
 
 
     private String checkingNext() {
         return resources.text(BrowserToolText.PURCHASE_CHECKING_NOTICE) + " " + resources.text(BrowserToolText.PURCHASE_CHECKING_NEXT) + ".";
-    }
-
-
-    /** 구매를 맡았지만 사람이 고를 카드도, 보낸 결제도, 확인했거나 결과를 모르는 주문서도 없거나, 넘긴 주문서를 다시 여는 중이라 주문서를 사람에게 넘겨 직접 결제하게 할 수 있는가. */
-    public boolean payableByHuman(McpCaller caller) {
-        return (noChoice(caller) || reopeningSheet(caller).isPresent()) && handedSheetEnded(caller).isEmpty();
     }
 
 
@@ -367,24 +356,6 @@ public class BrowserPurchaseGrant {
 
     public boolean available(McpCaller caller, ScreenRead screen) {
         return usesChoice(caller) ? bound(caller, screen, false).isPresent() : assignment(caller, screen).bound() != null;
-    }
-
-
-    /** 결제 화면은 맡긴 탭이 직접 연 자식 탭에서도 넘긴다. 권한 없는 다른 탭은 화면 변경과 구분한다. */
-    public PaymentHandoffAccess paymentHandoffAccess(McpCaller caller, ScreenRead screen) {
-        AssignmentCheck check = assignment(caller, screen);
-        if (check.bound() != null) {
-            return PaymentHandoffAccess.ALLOWED;
-        }
-        if (check.missing() && !grantedElsewhere(caller, screen.tabId())) {
-            return PaymentHandoffAccess.PURCHASE_NOT_GRANTED;
-        }
-        Assignment current;
-        synchronized (this) {
-            current = assigned.get(caller.executionId());
-        }
-        return current != null && tabs.directlyOpenedBy(caller.browserKey(), screen.tabId(), current.tab())
-            ? PaymentHandoffAccess.ALLOWED : PaymentHandoffAccess.SCREEN_CHANGED;
     }
 
 

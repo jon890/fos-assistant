@@ -51,12 +51,12 @@ public class BrowserTurnSeats {
     /**
      * 돌려주기가 시작됐다. 맡아 둔 자리를 모두 "돌려주는 중" 으로 표시한다. 사용자 잠금 안에서 사람 차지를 비우기 전에 부른다.
      *
-     * @return 표시한 열쇠. 이어 가지 않은 열쇠는 돌려주기 처리가 끝난 뒤 {@link BrowserTurns#holdForHandOver} 로 표시를 푼다
+     * @return 표시한 열쇠. 이어 가지 않은 열쇠는 돌려주기 처리가 끝난 뒤 {@link #notResumed} 로 표시를 푼다
      */
     public Set<String> givingBack(Long userId) {
         return turns.change(userId, line -> {
             Instant now = turns.now();
-            line.reserved.keySet().forEach(key -> line.resuming.put(key, now));
+            line.reserved.keySet().forEach(key -> line.markGivingBack(key, now));
             return Set.copyOf(line.reserved.keySet());
         });
     }
@@ -76,7 +76,19 @@ public class BrowserTurnSeats {
             if (!line.inLine(key)) {
                 line.reserved.put(key, BrowserSeatCause.HANDED);
             }
-            line.resuming.put(key, turns.now());
+            line.markGivingBack(key, turns.now());
+            return null;
+        });
+    }
+
+
+    /**
+     * 돌려주기가 그 일을 이어 가지 않았다. 돌려주기가 한 표시만 풀어 다음 {@link BrowserTurns#refresh} 가 그 일의 상태로 정하게 한다. 카드의 단추나 결제의 내역
+     * 읽기처럼 다른 길이 이어 갈 실행을 보내며 붙잡은({@link BrowserTurns#hold}) 표시는 남긴다.
+     */
+    public void notResumed(Long userId, String key) {
+        turns.read(userId, null, line -> {
+            line.resuming.computeIfPresent(key, (unused, mark) -> mark.holds().isEmpty() ? null : mark);
             return null;
         });
     }

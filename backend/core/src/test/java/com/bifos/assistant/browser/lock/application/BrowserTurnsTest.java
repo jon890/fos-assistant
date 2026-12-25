@@ -17,6 +17,7 @@ import com.bifos.assistant.browser.application.dto.BrowserTurnReason;
 import com.bifos.assistant.browser.application.port.BrowserTurnHolders;
 import com.bifos.assistant.browser.application.port.BrowserTurnHolders.HolderState;
 import com.bifos.assistant.browser.config.BrowserTurnProperties;
+import com.bifos.assistant.browser.lock.application.dto.BrowserTurnHold;
 import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.testsupport.TestClock;
@@ -346,7 +347,7 @@ class BrowserTurnsTest {
     void heldTurnSurvivesRefreshUntilHandOver() {
         turns.request(USER, "turn:1", null, false);
         turns.request(USER, "subtask:2", null, true);
-        turns.holdForHandOver(USER, "turn:1", true);
+        turns.hold(USER, "turn:1");
         states.put("turn:1", HolderState.GONE);
         turns.refresh(USER);
 
@@ -366,11 +367,11 @@ class BrowserTurnsTest {
     void releasedHoldIsSettledOnRefresh() {
         turns.request(USER, "turn:1", null, false);
         turns.request(USER, "subtask:2", null, true);
-        turns.holdForHandOver(USER, "turn:1", true);
-        turns.holdForHandOver(USER, "turn:7", true);
+        BrowserTurnHold hold = turns.hold(USER, "turn:1").orElseThrow();
+        assertThat(turns.hold(USER, "turn:7")).as("줄에 없는 열쇠는 표를 주지 않는다").isEmpty();
         states.put("turn:1", HolderState.GONE);
 
-        turns.holdForHandOver(USER, "turn:1", false);
+        turns.release(USER, hold);
         turns.refresh(USER);
 
         assertThat(turns.known(USER, "turn:1")).isFalse();
@@ -947,7 +948,7 @@ class BrowserTurnsTest {
         human.set(Optional.of(taken()));
         seats.takenOver(USER);
         seats.givingBack(USER);
-        turns.holdForHandOver(USER, "turn:1", false);
+        seats.notResumed(USER, "turn:1");
         states.put("turn:1", HolderState.GONE);
         states.put("turn:2", HolderState.PARKED);
 
@@ -960,6 +961,105 @@ class BrowserTurnsTest {
 
 
     @Test
+    @DisplayName("돌려준 뒤 받을 답을 기다리며 쥔 자리도 글을 넣지 못했다고 하면, 끝난 일은 기다리던 일에 넘기고 아직 도는 일은 그대로 쥔다")
+    void unsentSeatReturnsToItsState() {
+        for (HolderState state : List.of(HolderState.GONE, HolderState.ACTIVE)) {
+            Long user = USER + state.ordinal() + 100;
+            turns.request(user, "turn:1", 3L, false);
+            human.set(Optional.of(taken()));
+            seats.takenOver(user);
+            seats.givingBack(user);
+            human.set(Optional.of(HumanCharge.NOBODY));
+            states.put("turn:1", state);
+            turns.refresh(user);
+            assertThat(turns.holder(user)).as("돌려주면 받을 답을 기다리며 쥔다").contains("turn:1");
+            turns.request(user, "turn:2", 4L, false);
+
+            seats.notResumed(user, "turn:1");
+            turns.refresh(user);
+
+            assertThat(turns.holder(user)).as("상태 %s", state).contains(state == HolderState.GONE ? "turn:2" : "turn:1");
+        }
+    }
+
+
+    @Test
+    @DisplayName("카드가 만료나 그만두기로 닫혀 표시 없이 받을 답을 기다리며 쥔 자리는, 줄을 다시 볼 때 끝난 일이면 창을 정리하고 바로 다음 일에 준다")
+    void unmarkedSeatOfEndedWorkLeavesAtOnce() {
+        for (HolderState state : List.of(HolderState.GONE, HolderState.IDLE, HolderState.PARKED)) {
+            Long user = USER + state.ordinal() + 200;
+            turns.request(user, "turn:1", 3L, false);
+            human.set(Optional.of(card()));
+            states.put("turn:1", HolderState.HANDED);
+            turns.refresh(user);
+            states.put("turn:1", state);
+            human.set(Optional.of(HumanCharge.NOBODY));
+            assertThat(turns.request(user, "turn:2", 4L, false).granted()).as("훑기보다 먼저 청하면 맡아 둔 자리가 쥔 쪽이 된다").isFalse();
+            assertThat(turns.holder(user)).contains("turn:1");
+
+            turns.refresh(user);
+
+            assertThat(turns.holder(user)).as("상태 %s", state).contains("turn:2");
+        }
+    }
+
+
+    @Test
+    @DisplayName("다른 길이 이어 갈 실행을 보내며 붙잡은 자리는 돌려주기가 이어 가지 않았다고 해도 그대로 쥐고, 붙잡은 쪽이 모두 놓아야 풀린다")
+    void sentSeatSurvivesOthersRelease() {
+        turns.request(USER, "turn:1", 3L, false);
+        human.set(Optional.of(taken()));
+        seats.takenOver(USER);
+        BrowserTurnHold first = turns.hold(USER, "turn:1").orElseThrow();
+        seats.givingBack(USER);
+        BrowserTurnHold second = turns.hold(USER, "turn:1").orElseThrow();
+        states.put("turn:1", HolderState.GONE);
+        human.set(Optional.of(HumanCharge.NOBODY));
+        turns.refresh(USER);
+        turns.request(USER, "turn:2", 4L, false);
+
+        seats.notResumed(USER, "turn:1");
+        turns.release(USER, first);
+        turns.release(USER, first);
+        turns.refresh(USER);
+        assertThat(turns.holder(USER)).as("한쪽은 이어 가기를 보냈다").contains("turn:1");
+
+        turns.release(USER, second);
+        turns.refresh(USER);
+        assertThat(turns.holder(USER)).contains("turn:2");
+    }
+
+
+    @Test
+    @DisplayName("붙잡은 표시가 사라진 뒤(그 일이 브라우저를 다시 씀, 3분 지남) 늦게 놓아도 그사이 다른 쪽이 새로 붙잡은 자리는 풀리지 않는다")
+    void lateReleaseKeepsNewHold() {
+        for (boolean usedAgain : List.of(true, false)) {
+            Long user = USER + (usedAgain ? 300 : 301);
+            states.put("turn:1", HolderState.ACTIVE);
+            turns.request(user, "turn:1", 3L, false);
+            turns.request(user, "turn:2", 4L, false);
+            BrowserTurnHold old = turns.hold(user, "turn:1").orElseThrow();
+            if (usedAgain) {
+                turns.request(user, "turn:1", 3L, false);
+            } else {
+                clock.advance(Duration.ofMinutes(3));
+                turns.refresh(user);
+            }
+            BrowserTurnHold fresh = turns.hold(user, "turn:1").orElseThrow();
+            states.put("turn:1", HolderState.GONE);
+
+            turns.release(user, old);
+            turns.refresh(user);
+            assertThat(turns.holder(user)).as("다시 씀 %s", usedAgain).contains("turn:1");
+
+            turns.release(user, fresh);
+            turns.refresh(user);
+            assertThat(turns.holder(user)).contains("turn:2");
+        }
+    }
+
+
+    @Test
     @DisplayName("카드를 닫고 이어 가는 turn 이 생기기 전에 사람 차지가 끝나도 이어 가는 turn 이 handOver 로 자리를 받는다")
     void handOverTakesReservedSeat() {
         turns.request(USER, "turn:1", 3L, false);
@@ -968,7 +1068,7 @@ class BrowserTurnsTest {
         turns.refresh(USER);
         turns.request(USER, "subtask:2", 8L, true);
 
-        turns.holdForHandOver(USER, "turn:1", true);
+        turns.hold(USER, "turn:1");
         human.set(Optional.of(HumanCharge.NOBODY));
         states.put("turn:1", HolderState.GONE);
         turns.refresh(USER);

@@ -219,7 +219,7 @@ public class McpBrowserTabCalls {
         JsonNode reason = arguments.get(HANDOFF_REASON);
         JsonNode purchase = arguments.get("purchase");
         JsonNode submission = arguments.get("submission");
-        // 결제로 넘길 때만 받는 주문서 요약이다. browser_handoff 의 order 와 같은 모양이다
+        // 결제로 넘길 때만 받는 주문서 요약이다.
         JsonNode sheet = arguments.get("order");
         Optional<Optional<PaymentHandoffs.Order>> order = McpPaymentCalls.orderOf(sheet);
         Optional<List<PageStep>> steps = steps(arguments.get("steps"));
