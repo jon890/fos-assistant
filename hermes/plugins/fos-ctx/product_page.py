@@ -18,6 +18,9 @@ from .product_page_photos import MAX_URL_CHARS, as_https, photos, valid_https_ur
 from .tool_guard import guard_url
 
 TOOL = "product_page_read"
+# 그림의 참고 사진과 결과 카드의 사진이 이 도구를 함께 쓴다. 결과 카드는 공용 지시문이 다른 판매처를 찾지 말라고 해서 나눠 적는다.
+READ_FAILED_NEXT = ("그림에 참고할 사진이면 검색 결과의 다른 판매처나 사진 주소를 쓰고, "
+                    "결과 카드의 사진이면 더 찾지 않고 image 없이 답한다")
 # 이 도구만 담는 자기 toolset 이다. Hermes 기본 이름(`web`)으로 등록하면 그 이름이 plugin toolset 이 되어,
 # `known_plugin_toolsets` 에 없는 profile 에서 웹 검색까지 기본으로 켜진다. Control Plane 은 `web` 을 켠 profile 에만 이것을 켠다.
 TOOLSET = "fos-product-page"
@@ -282,7 +285,7 @@ async def handle(args, **_):
             record["error_type"] = code
         logger.info("product_page_read %s", json.dumps(record))
     logger.warning("fos-ctx: 상품 페이지를 읽지 못했다: %s (%s)", code, detail)
-    return _failure("상품 페이지에서 사진을 읽지 못했다(%s)" % detail, "검색 결과의 다른 판매처나 사진 주소를 쓴다", code)
+    return _failure("상품 페이지에서 사진을 읽지 못했다(%s)" % detail, READ_FAILED_NEXT, code)
 
 
 def _read_metadata(attempts):

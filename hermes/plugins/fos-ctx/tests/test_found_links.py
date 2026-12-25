@@ -290,7 +290,8 @@ class ReportTest(FoundLinksFixture):
         failure = product_page.ReadFailure("origin_status", "상품 페이지가 정상으로 답하지 않았다(상태 403)")
         with patch.object(product_page, "read_html", new_callable=AsyncMock, side_effect=failure):
             result = asyncio.run(product_page.handle(args))
-        self.assertIn("다른 판매처나 사진 주소", result)
+        self.assertIn("그림에 참고할 사진이면 검색 결과의 다른 판매처나 사진 주소를 쓰고", result)
+        self.assertIn("결과 카드의 사진이면 더 찾지 않고 image 없이 답한다", result)
         # fos-ctx 가 쓴 실패 글은 감싸지 않는다. 감싸면 뒤에 도는 post_tool_call 이 JSON 으로 읽지 못한다.
         self.assertIsNone(self.result("product_page_read", result, args=args))
         self.assertEqual(self.requests, [])
@@ -311,7 +312,9 @@ class ReportTest(FoundLinksFixture):
             crashed = json.loads(asyncio.run(product_page.handle(args)))
         self.assertEqual(crashed["error_type"], "product_page_exception:ModuleNotFoundError")
         self.assertNotIn("plugins.web", crashed["error"], "예외 글은 싣지 않고 종류만 쓴다")
-        self.assertTrue(crashed["error"].endswith("다음 방법: 검색 결과의 다른 판매처나 사진 주소를 쓴다"))
+        self.assertTrue(crashed["error"].endswith(
+            "다음 방법: 그림에 참고할 사진이면 검색 결과의 다른 판매처나 사진 주소를 쓰고, "
+            "결과 카드의 사진이면 더 찾지 않고 image 없이 답한다"))
         long_name = type("A" * 60, (Exception,), {})
         with patch.object(product_page, "read_html", new_callable=AsyncMock, side_effect=long_name()):
             cut = json.loads(asyncio.run(product_page.handle(args)))
