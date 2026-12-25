@@ -1,8 +1,10 @@
 openapi: 3.0.3
 info:
   title: Control Plane API
-  version: 51.1.0
+  version: 51.3.0
   description: |
+    51.3.0 은 모델 단계 목록에 오늘 공용 사용량의 남은 비율과 상태, 다시 채워지는 시각(`sharedQuota`)을 더한다. 금액은 담지 않는다.
+    51.2.0 은 로그인 카드 응답에 이 로그인의 값을 저장하는지(저장함, 저장하지 않음, 아직 모름)와 저장하지 않은 까닭, 전에 저장한 값을 넣지 않았는지를 담은 선택 칸 `valueSaving` 을 더한다. 같은 응답의 `saved` 는 거부를 만난 값을 이미 저장했다는 뜻에서 카드가 닫힐 때 확인 안 됨으로 저장한다는 뜻으로 바뀐다.
     51.1.0 은 관리자 연결 목록의 줄에 첫 설치가 실패해 멈췄는지(`installStalled`)와 서버가 스스로 이어 가며 준비하는 중인지(`preparing`)를 더한다. 연결 응답과 에이전트의 연결 목록, 관리자 목록에서 기본 비서의 첫 설치가 실패했지만 서버가 다시 할 예정인 바인딩은 `preparing` 이 참이고 `installStalled` 와 `applyFailed` 가 거짓이다. 세 번 실패해 멈추면 뒤집힌다.
     51.0.0 은 계획은 로그인을 먼저 확인하지 않고 바로 시작한다. `WorkPlanState` 에서 `STARTING` 이 없어지고, 계획 시작 API 는 대화가 바쁘거나 배포 중이라는 이유로 거절하지 않는다. 로그인은 시작한 하위 작업의 카드에서 받는다.
     50.2.0 은 보내기와 대기 메시지 요청에 카드 단추가 만든 이어 가기 글(`card`)이 온 카드의 실행 번호를 담는 선택 칸 `originExecutionId` 를 더한다. 이어 간 답을 새 부탁이 아니라 그 카드의 일로 보는 데만 쓴다.
@@ -269,6 +271,8 @@ paths:
     $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1handoffs~1{handoffId}~1login~1done'
   /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/method:
     $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1handoffs~1{handoffId}~1login~1method'
+  /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/reopen:
+    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1handoffs~1{handoffId}~1login~1reopen'
   /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/retry:
     $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1handoffs~1{handoffId}~1login~1retry'
   /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/screen:

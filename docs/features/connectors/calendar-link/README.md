@@ -2,14 +2,15 @@
 
 상태: 일부 구현
 
-covers: `connectors/google-calendar/`
+covers: `connectors/google-calendar/`, `backend/core/src/main/java/com/bifos/assistant/context/application/CalendarInstructions.java`
 
 비서가 타임트리와 구글 캘린더의 일정을 함께 읽고, 부탁받은 일정을 등록하고 고치고 지우는 기능이다.
-**지금은 구글 캘린더의 일정을 읽고 등록하고 고치고 옮기고 지우고 되살리는 것까지 된다(PR1, PR2).** 두 캘린더를 함께 보고 고르는 비서 지침(PR3)과 타임트리 화면 요령은 아직 없다.
+**지금은 구글 캘린더의 일정을 읽고 등록하고 고치고 옮기고 지우고 되살리는 것(PR1, PR2)과, 비서가 쓰는 캘린더를 함께 보고 넣을 곳을 고르는 지침(PR3)까지 있다.** 타임트리 화면 요령(작업 지식)은 아직 없다. 고르는 지침은 대역 캘린더와 실제 모델로 확인했고, 타임트리에서는 아직 확인하지 않았다.
 
 처음 볼 곳은 이렇다.
 
 - 코드: [`connectors/google-calendar/`](../../../../connectors/google-calendar). 선언은 `connectors/google-calendar/assistant.json`, 전용 테스트는 [`tests/`](../../../../connectors/google-calendar/tests)
+- 고르는 지침: `CalendarInstructions`. 공통 지침의 "일정" 절이고 [관리자 화면](../../admin/shared-instructions/README.md)에서 그룹마다 고칠 수 있다
 - 사용자 안내: [구글 캘린더 플러그인 README](../../../../connectors/google-calendar/README.md)
 - 요구와 사용자 결정: [스펙](spec.md). 지금 흐름과 바꿀 흐름의 그림, 도구의 인자와 결과, 오류 코드, PR 나눔: [설계](design.md)
 - 연결 단추와 토큰은 [연결 단추](../connector-oauth/README.md), 사이트 로그인은 [대화로 하는 서비스 연결](../chat-service-connection/README.md), 화면 조작 요령은 [작업 지식](../../memory/task-knowledge/README.md)이 갖는다

@@ -19,7 +19,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.admin.model.application.GroupModelSettingService;
-import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
 import com.bifos.assistant.chat.conversation.application.SourceReadSummaries;
 import com.bifos.assistant.chat.turn.presentation.ChatController;
 import com.bifos.assistant.shared.error.GlobalExceptionHandler;
@@ -35,10 +34,9 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 class ModelTierRequestValidationTest {
 
     private final ChatService chat = mock(ChatService.class);
-    private final ModelTierService tiers = mock(ModelTierService.class);
     private final GroupModelSettingService groupSettings = mock(GroupModelSettingService.class);
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new ChatController(
-        chat, null, null, null, null, tiers, List.of(), mock(ConversationEntry.class), new MessageHistoryViews(chat, null, mock(SourceReadSummaries.class), new AutoTurnNoticeStatuses(List.of()), mock(GeneratedImageService.class), mock(ArtifactPutFiles.class), mock(NotificationService.class), mock(ResultDeliveryRecorder.class), mock(MessagePages.class))),
+        chat, null, null, null, null, List.of(), mock(ConversationEntry.class), new MessageHistoryViews(chat, null, mock(SourceReadSummaries.class), new AutoTurnNoticeStatuses(List.of()), mock(GeneratedImageService.class), mock(ArtifactPutFiles.class), mock(NotificationService.class), mock(ResultDeliveryRecorder.class), mock(MessagePages.class))),
         new GroupModelTierController(null, groupSettings))
         .setControllerAdvice(new GlobalExceptionHandler())
         .alwaysExpect(ChatResponseContract.matches())
@@ -55,7 +53,7 @@ class ModelTierRequestValidationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
         }
-        verifyNoInteractions(chat, tiers, groupSettings);
+        verifyNoInteractions(chat, groupSettings);
     }
 
 
@@ -67,7 +65,7 @@ class ModelTierRequestValidationTest {
             .content("{\"tier\":\"INSTANT\"}"))
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
-        verifyNoInteractions(chat, tiers, groupSettings);
+        verifyNoInteractions(chat, groupSettings);
     }
 
 
@@ -86,7 +84,7 @@ class ModelTierRequestValidationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
         }
-        verifyNoInteractions(chat, tiers, groupSettings);
+        verifyNoInteractions(chat, groupSettings);
     }
 
 
@@ -104,7 +102,7 @@ class ModelTierRequestValidationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
         }
-        verifyNoInteractions(chat, tiers, groupSettings);
+        verifyNoInteractions(chat, groupSettings);
     }
 
 
@@ -121,6 +119,6 @@ class ModelTierRequestValidationTest {
             .andExpect(status().is4xxClientError());
         mvc.perform(get("/api/v1/chat/model-options").param("agentCode", "dad"))
             .andExpect(status().is4xxClientError());
-        verifyNoInteractions(chat, tiers, groupSettings);
+        verifyNoInteractions(chat, groupSettings);
     }
 }
