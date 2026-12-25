@@ -88,6 +88,7 @@ public class ProactiveCheckService {
     private final CheckResultParser parser;
     private final CheckAnswerRenderer renderer;
     private final CheckReportFactory reportFactory;
+    private final CheckReports reports;
     private final ApplicationEventPublisher events;
     private final CheckFeedback feedback;
     private final FollowUpSuggestions suggestions;
@@ -367,7 +368,7 @@ public class ProactiveCheckService {
 
     /** 그 사용자와 에이전트의 단추와 매일 깨우기 보고 가운데 열지 않은 것이 있는가. 사건 실행과 아침 브리핑의 보고는 보지 않는다. */
     private boolean hasUnreadReport(Long userId, Long agentId) {
-        return checks.existsByUserIdAndAgentIdAndReportIsNotNullAndReportOpenedAtIsNullAndTriggerIn(
+        return checks.existsByUserIdAndAgentIdAndReportTextIsNotNullAndReportOpenedAtIsNullAndTriggerIn(
             userId, agentId, CheckTrigger.WAKE_TRIGGERS);
     }
 
@@ -512,7 +513,7 @@ public class ProactiveCheckService {
 
     private ProactiveCheckRun.Deps deps() {
         return new ProactiveCheckRun.Deps(properties, checks, followUps, suggestions, reactions, wakeMemory, messages, rooms, executions,
-            contextAssembler, assistantName, parser, renderer, reportFactory, chat, clock, backgroundTasks, serviceTime, transactions, organizing,
+            contextAssembler, assistantName, parser, renderer, reportFactory, reports, chat, clock, backgroundTasks, serviceTime, transactions, organizing,
             taskSuggests, profileSeeds, webOutcomes, webServices);
     }
 }

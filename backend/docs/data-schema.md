@@ -105,7 +105,7 @@ snapshot 은 `(owner_user_id,conversation_id,id)` 색인을 갖는다.
 | `task` | `title`, `instruction` | 함. 옆 칸은 각각 `title_key_id`, `instruction_key_id`. 점검 작업의 지시문은 없어 옆 칸도 비어 있다. 이 결정 앞의 줄과 KEK 가 없는 설치의 줄은 평문이다. 앞의 것은 옛 줄 배치가 암호화한다 |
 | `task` | `start_text` | 함. 옆 칸 `start_text_key_id`. 시작 글이 없으면 두 칸이 모두 비어 있다. KEK 가 없는 설치의 줄은 평문이고, 옛 줄 배치가 제목, 지시문과 함께 암호화한다 |
 | `task` | `briefing_items` | 함. 옆 칸 `briefing_items_key_id`. AAD 는 `task:<id>:briefing_items:user:<owner_user_id>` 다. `BRIEFING` 줄만 쓰고, KEK 가 없는 설치의 줄은 평문이다. 사용자가 쓴 서비스 지침이 있어 운영 조회 계정에서 뺀다([브리핑 맞춤 지침 설계](../../docs/features/proactive/briefing-personalization/design.md) "저장") |
-| `proactive_check` | `report_json` | 아직 |
+| `proactive_check` | `report_json` | 함. 옆 칸 `report_key_id`. AAD 는 `proactive_check:<id>:report:user:<user_id>` 다. KEK 가 없는 설치의 줄은 평문이다. 봉인하지 못하면 저장하지 않는다. 메일에서 읽은 사실이 들 수 있어 운영 조회 계정에서 뺀다 |
 | `proactive_check` | `result_text` | 함. 옆 칸 `result_key_id`. AAD 는 `proactive_check:<id>:result:user:<user_id>` 다. KEK 가 없는 설치의 줄은 평문이다. 운영 조회 계정의 칸 권한에서 빼는 일은 운영 저장소가 한다 |
 | `memory`, `memory_revision` | `title`, `content` | 함. 옆 칸 `data_key_id`([ADR-20261103 / memory-encryption](adr/ADR-20261103-memory-encryption.md)). KEK 가 없는 설치의 줄과 암호화 전에 만들고 고치지 않은 줄은 평문이다 |
 | `memory` | `profile_hold` | 함. 기억의 `data_key_id` 로 봉인하고 AAD 는 `memory:<id>:profile_hold:<범위>:<주인>` 이다. 평문 기억과 KEK 가 없는 설치의 줄은 평문이다. 봉인하지 못하면 저장하지 않는다. 호칭, 생일, 직업 같은 칸 구절이 있어 운영 조회 계정에서 뺀다([사용자 프로필 설계](../../docs/features/memory/user-profile/design.md) "저장", "가린 글로 읽기") |
@@ -306,14 +306,12 @@ Hermes는 대역을 쓰며 실제 파일 원본과 외부 서비스는 이 검�
 실행은 `backend/`에서 `./gradlew test --tests '*PurgeClassificationTest'`,
 저장소 root에서 `node scripts/checks/check-mysql-migration.ts --tests '*PurgeCoverageMysqlTest'`다.
 
-사용자 물리 삭제는 사용자 정리([ADR-20261101 / user-purge](adr/ADR-20261101-user-purge.md))가 맡고, 표마다 기대값은 `tables.tsv`의 user 칸이 갖는다. 현재 알려진 공백은 다음 대화 purge 대상뿐이다.
+사용자 물리 삭제는 사용자 정리([ADR-20261101 / user-purge](adr/ADR-20261101-user-purge.md))가 맡고, 표마다 기대값은 `tables.tsv`의 user 칸이 갖는다. 현재 알려진 공백은 없다.
 접근 해제만으로는 사용자와 개인 데이터를 지우지 않는다.
 
-| 테이블 | 대화 purge 뒤 남는 내용 |
-| --- | --- |
-| `proactive_check` | 점검 보고 |
+`proactive_check` 의 보고(`report_json`, `report_key_id`)는 사용자가 대화를 지우는 트랜잭션에서 `CheckReports` 가 비운다. 상태와 셈은 남긴다.
+살펴보기가 끝나 정리기가 스스로 지우는 점검 자리(`CHECK_RUN`)의 보고는 비우지 않는다. 다음 살펴보기가 그 보고로 이미 알린 소식을 가리기 때문이다. 암호문으로 남고 사용자 정리와 에이전트 정리가 줄째 지운다.
 
-공백의 삭제 동작은 바꾸지 않는다. 해당 행이 그대로 남는지도 비교하므로 해소되면 기대값을 다시 정한다.
 새 공백은 분류에 `GAP`과 근거를 명시해야 한다. 본문 없는 사용량·전달·원고 snapshot 이력은 `KEEP`다.
 
 `connector_action`과 `connector_action_execution`은 대화에 묶인 `SCRUB` 대상이다.
@@ -1368,7 +1366,7 @@ action을 지우면 실행 내용도 지운다.
 - `report_opened_at` 은 요청자가 「보고 열기」 를 누르거나, 점검 대화를 처음 읽거나, 그 대화에 메시지를 보낸 때 채운다
 - 지운 에이전트를 정리할 때 그 에이전트의 줄을 지운다. 비용은 `agent_execution` 에 남는다. 외래 키로 이 줄을 가리키는 표는 없다
 - `trigger` 는 MySQL 의 예약어라 칸 이름을 `trigger_type` 으로 둔다
-- `report_json` 은 다섯 칸 보고에 더해 다음 살펴보기의 입력에 실을 것을 담는다. `announced` 는 「새로 알릴 것」 으로 알린 발견 가운데 주제 키가 있는 것의 `topicKey`, `sourceUrl`, `title`, `facts`(알린 사실 모두. 하나만 적은 옛 보고의 `fact` 는 한 칸으로 읽고, 둘 다 없으면 비어 있다), `factsCut`(결과 블록의 상한을 넘어 사실이 잘렸는지)이고, `acceptedProblemKeys` 는 받아들인 문제 후보의 정규화한 문제 키다. 화면에는 다섯 칸만 보낸다. 두 칸이 없는 옛 보고는 `V20261105040320` 이 옛 발견·문제 후보 표에서 채웠다
+- `report_json` 은 봉인한 글이고 `report_key_id` 가 그 key 번호다. 엔티티 저장이 덮지 않게 `CheckReports` 가 전용 갱신으로만 적고 지운다. 살펴보기가 도는 동안 사용자가 그 대화를 지웠으면 적지 않는다. 다섯 칸 보고에 더해 다음 살펴보기의 입력에 실을 것을 담는다. `announced` 는 「새로 알릴 것」 으로 알린 발견 가운데 주제 키가 있는 것의 `topicKey`, `sourceUrl`, `title`, `facts`(알린 사실 모두. 없으면 비어 있다), `factsCut`(결과 블록의 상한을 넘어 사실이 잘렸는지)이고, `acceptedProblemKeys` 는 받아들인 문제 후보의 정규화한 문제 키다. 화면에는 다섯 칸만 보낸다. 봉인하기 전의 평문 보고는 `V20261225014122` 가 비웠다
 - `new_findings`, `reference_findings`, `tree_input_tokens`, `tree_cached_input_tokens`, `tree_output_tokens` 는 읽는 곳이 없어 지웠다(`V20261105040324`). 비용은 `root_execution_id` 로 실행 줄을 합쳐 얻는다([`docs/features/proactive/proactive/design.md`](../../docs/features/proactive/proactive/design.md))
 - `trigger_type` 은 `MANUAL`, `SCHEDULED`, `EVENT`, `BRIEFING`, `KNOWLEDGE_SEED`, `MEMORY_ORGANIZE`, `PROFILE_SEED`, `TASK_SUGGEST` 다. `BRIEFING` 줄은 기본 대화(`conversation.purpose = ROOM`)를 가리키고 `writes_allowed` 가 참이며 보고(`report_json`)가 비어 있다. `KNOWLEDGE_SEED` 줄은 점검 자리를 가리키고 `writes_allowed` 가 거짓이며 보고가 비어 있다. 옛 자동 실행(`AUTONOMY`)이 연 줄은 `V20261105040321` 이 지웠고 값도 지웠다. `MEMORY_ORGANIZE` 줄은 하루 정리 실행 하나이고 점검 자리를 가리키며 `writes_allowed` 가 거짓이고 보고가 비어 있다. `PROFILE_SEED` 줄은 사용자 프로필 처음 나누기나 다시 나누기 실행 하나이고 점검 자리를 가리키며 `writes_allowed` 가 거짓이고 보고가 비어 있다. "마지막 살펴보기" 조회는 기억 작업 계기(`KNOWLEDGE_SEED`, `MEMORY_ORGANIZE`, `PROFILE_SEED`)와 `TASK_SUGGEST` 를 뺀다. `TASK_SUGGEST` 줄은 맡길 일 탭의 비서 제안 실행 하나이고 점검 자리를 가리키며 `writes_allowed` 가 거짓이고 보고가 비어 있다
 - `result_text` 는 비서 제안 실행(`TASK_SUGGEST`)이 받은 카드 목록이고 사용자 데이터 key 로 봉인한다. 지금 적는 모양은 버전 2 (`{"version":2,"cards":[{"id","title","description","evidence","why","offer","goal","steps","category","basis","readIds","readFrom"}],"skipped":[...]}`)다. `description` 은 세 칸(`evidence`, `why`, `offer`)을 붙인 글이고, `readIds`, `readFrom`, `skipped` 는 비서가 적은 읽은 곳 기록이라 대조하지 않는다. 되풀이한 부탁의 예약을 권하는 카드에만 `asks`(그 부탁의 `chat_message` 번호 배열)가 더 있고, 부탁의 글은 적지 않는다([되풀이한 부탁의 예약 제안 설계](../../docs/features/proactive/repeat-schedule/design.md)). 지난 부탁 하나로 고른 카드의 `basis` 는 `ask:<chat_message 번호>` 이고, 날짜나 공개 정보로 고른 카드는 `public:<짧은 이름>@<날짜>` 다([맞춤 제안 카드 설계](../../docs/features/proactive/custom-suggestion/design.md#근거-종류)). 버전 1(`{"version":1,"cards":[{"id","title","description","goal","steps","category","basis"}]}`)로 적은 줄도 세 칸 없이 읽는다([맡길 일 목록 설계](../../docs/features/agent/task-catalog/design.md) 의 "근거를 보이는 제안"). `result_key_id` 가 봉인한 key 번호다. 다른 계기의 줄은 둘 다 NULL 이다. 살펴보기 한 번에 목록 하나라 본체 컬럼에 둔다. 엔티티 저장이 덮지 않게 결과를 받은 뒤 비어 있을 때만 전용 조건부 `UPDATE` 로 한 번 적고, 결과(`FINDINGS`)를 적는 끝 처리보다 먼저 적는다. 실행 줄의 `output_text` 에 두지 않는 것은 다 쓴 점검 자리의 대화 정리가 그 칸을 비우기 때문이다([ADR-20261208 / task-suggestions](adr/ADR-20261208-task-suggestions.md))

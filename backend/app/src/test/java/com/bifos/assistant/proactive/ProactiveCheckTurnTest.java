@@ -45,6 +45,11 @@ import com.bifos.assistant.followup.domain.FollowUp;
 import com.bifos.assistant.followup.infra.FollowUpRepository;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckService;
+import com.bifos.assistant.chat.turn.application.ChatService;
+import com.bifos.assistant.chat.purge.application.CheckRunSpots;
+import com.bifos.assistant.chat.purge.application.ConversationPurger;
+import com.bifos.assistant.crypto.domain.TextCipher;
+import com.bifos.assistant.proactive.check.application.CheckReports;
 import com.bifos.assistant.proactive.check.domain.CheckReport;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.ReportedFinding;
@@ -137,6 +142,21 @@ class ProactiveCheckTurnTest {
 
     @Autowired
     ProactiveCheckRepository checks;
+
+    @Autowired
+    CheckReports reports;
+
+    @Autowired
+    ChatService chat;
+
+    @Autowired
+    CheckRunSpots spots;
+
+    @Autowired
+    ConversationPurger purger;
+
+    @Autowired
+    TextCipher cipher;
 
     @Autowired
     TestPrimaryAgents primaries;
@@ -258,7 +278,7 @@ class ProactiveCheckTurnTest {
         assertThat(check.outcome()).isEqualTo(CheckOutcome.FINDINGS);
         assertThat(check.rootExecutionId()).isEqualTo(answer.executionId());
         assertThat(check.finishedAt()).isNotNull();
-        assertThat(check.report().announced())
+        assertThat(reports.of(check).orElseThrow().announced())
             .as("다음 살펴보기의 입력에 실을 것")
             .containsExactly(new ReportedFinding(TOPIC_KEY, SOURCE_URL, "Kafka 정확히 한 번 처리", List.of("트랜잭션 프로듀서를 쓴다"), false));
     }
@@ -546,7 +566,7 @@ class ProactiveCheckTurnTest {
         assertThat(answer.role()).isEqualTo(MessageRole.ASSISTANT);
         assertThat(answer.content()).contains("**새로 알릴 것**").contains("Kafka 정확히 한 번 처리");
         ProactiveCheck second = ownChecks().getLast();
-        assertThat(second.report().announced()).as("다시 알린 발견도 알린 것으로 담는다")
+        assertThat(reports.of(second).orElseThrow().announced()).as("다시 알린 발견도 알린 것으로 담는다")
             .extracting(ReportedFinding::topicKey).containsExactly(TOPIC_KEY);
     }
 
@@ -571,6 +591,62 @@ class ProactiveCheckTurnTest {
         assertThat(stub().received().getLast().input())
             .contains(" · 알린 사실: (1) 1 (2) 2 (3) 3 (4) 4 (5) 5 (6) 6 (상한을 넘어 일부가 잘렸다)\n")
             .doesNotContain("일곱째 사실");
+    }
+
+
+    @Test
+    @DisplayName("보고는 사용자 key 로 봉인해 저장하고, 끝난 점검 자리를 서버가 지워 정리해도 남아 다음 살펴보기가 읽는다")
+    void sealsReportAndKeepsItAfterSpotIsPurged() {
+        stub().willAnswer(command -> answer(findingsBlock(TOPIC_KEY, SOURCE_URL, null)));
+        Conversation spot = runCheck();
+        spots.tryClose(spot.id());
+        purger.purgeDue(Instant.now().plusSeconds(1));
+
+        assertThat(conversations.findById(spot.id()).orElseThrow().purgedAt()).as("본문까지 정리한 자리").isNotNull();
+        ProactiveCheck stored = onlyCheck();
+        assertThat(stored.reportKeyId()).isNotNull();
+        assertThat(stored.reportText()).doesNotContain("트랜잭션 프로듀서", SOURCE_URL, TOPIC_KEY);
+        assertThat(cipher.open(stored.reportKeyId(), owner.id(),
+            "proactive_check:" + stored.id() + ":report:user:" + owner.id(), stored.reportText()))
+                .hasValueSatisfying(plain -> assertThat(plain).contains("트랜잭션 프로듀서를 쓴다"));
+
+        runCheck();
+
+        assertThat(stub().received().getLast().input()).contains("알린 사실: (1) 트랜잭션 프로듀서를 쓴다");
+    }
+
+
+    @Test
+    @DisplayName("사용자가 점검 자리를 지우면 그 자리의 보고와 key 참조만 지우고, 먼저 읽어 둔 줄을 저장하거나 뒤늦게 보고를 적어도 되살아나지 않는다")
+    void erasesReportWhenOwnerDeletesConversation() {
+        CheckReport report = new CheckReport(List.of("소식"), List.of(), List.of(), List.of(), List.of());
+        ProactiveCheck erased = finishedCheck();
+        ProactiveCheck kept = finishedCheck();
+        reports.record(erased, report);
+        reports.record(kept, report);
+        ProactiveCheck readBefore = checks.findById(erased.id()).orElseThrow();
+        assertThat(reports.of(readBefore)).contains(report);
+
+        chat.delete(owner, erased.conversationId());
+        readBefore.openReport(Instant.now());
+        checks.save(readBefore);
+        reports.record(erased, report);
+
+        ProactiveCheck after = checks.findById(erased.id()).orElseThrow();
+        assertThat(after.hasReport()).isFalse();
+        assertThat(after.reportKeyId()).isNull();
+        assertThat(after.outcome()).as("상태는 남는다").isEqualTo(CheckOutcome.FINDINGS);
+        assertThat(reports.of(checks.findById(kept.id()).orElseThrow())).as("다른 자리의 보고").contains(report);
+    }
+
+
+    /** 지우지 않은 새 점검 자리에서 끝난 살펴보기 줄이다. 보고는 아직 없다. */
+    private ProactiveCheck finishedCheck() {
+        Conversation spot = conversations.save(
+            Conversation.startedForCheckRun(owner.id(), "먼저 살펴보기 · 커리어", agent.id(), Instant.now()));
+        ProactiveCheck check = ProactiveCheck.started(owner.id(), agent.id(), spot.id(), CheckTrigger.MANUAL, false, Instant.now());
+        check.succeed(CheckOutcome.FINDINGS, 0, 0, Instant.now());
+        return checks.save(check);
     }
 
 
@@ -641,7 +717,9 @@ class ProactiveCheckTurnTest {
     @DisplayName("입력의 최근 보고 절은 알린 발견과 받아들인 문제 키를 digest-max-items 와 상관없이 모두 싣는다")
     void carriesAllRecentReported() {
         stub().willAnswer(command -> answer(block("{\"version\":1,\"outcome\":\"NOTHING_NEW\"}")));
-        Conversation conversation = runCheck();
+        runCheck();
+        Conversation spot = conversations.save(
+            Conversation.startedForCheckRun(owner.id(), "먼저 살펴보기 · 커리어", agent.id(), Instant.now()));
         List<ReportedFinding> announced = new ArrayList<>();
         List<String> problemKeys = new ArrayList<>();
         for (int i = 1; i <= 15; i++) {
@@ -649,14 +727,10 @@ class ProactiveCheckTurnTest {
             problemKeys.add("study:problem-" + i);
         }
         ProactiveCheck reported = ProactiveCheck.started(
-            owner.id(), agent.id(), conversation.id(), CheckTrigger.MANUAL, false, Instant.now().minusSeconds(60));
-        reported.succeed(
-            CheckOutcome.FINDINGS,
-            new CheckReport(List.of(), List.of(), List.of(), List.of(), List.of(), announced, problemKeys),
-            0,
-            0,
-            Instant.now().minusSeconds(30));
+            owner.id(), agent.id(), spot.id(), CheckTrigger.MANUAL, false, Instant.now().minusSeconds(60));
+        reported.succeed(CheckOutcome.FINDINGS, 0, 0, Instant.now().minusSeconds(30));
         checks.save(reported);
+        reports.record(reported, new CheckReport(List.of(), List.of(), List.of(), List.of(), List.of(), announced, problemKeys));
 
         runCheck();
 
@@ -705,14 +779,10 @@ class ProactiveCheckTurnTest {
     private void reportedBy(Long agentId, Long conversationId, CheckTrigger trigger, String topicKey) {
         ProactiveCheck reported = ProactiveCheck.started(
             owner.id(), agentId, conversationId, trigger, false, Instant.now().minusSeconds(60));
-        reported.succeed(
-            CheckOutcome.FINDINGS,
-            new CheckReport(List.of(), List.of(), List.of(), List.of(), List.of(),
-                List.of(new ReportedFinding(topicKey, "https://example.test/" + topicKey, "다른 보고", List.of(), false)), List.of()),
-            0,
-            0,
-            Instant.now().minusSeconds(30));
+        reported.succeed(CheckOutcome.FINDINGS, 0, 0, Instant.now().minusSeconds(30));
         checks.save(reported);
+        reports.record(reported, new CheckReport(List.of(), List.of(), List.of(), List.of(), List.of(),
+            List.of(new ReportedFinding(topicKey, "https://example.test/" + topicKey, "다른 보고", List.of(), false)), List.of()));
     }
 
 
@@ -730,7 +800,7 @@ class ProactiveCheckTurnTest {
             .doesNotContain(PROBLEM_KEY)
             .doesNotContain("목표 없는 관찰");
         ProactiveCheck check = onlyCheck();
-        assertThat(check.report().acceptedProblemKeys()).as("서버는 목표가 빈 후보도 버리지 않는다").containsExactly(PROBLEM_KEY, "study:observation");
+        assertThat(reports.of(check).orElseThrow().acceptedProblemKeys()).as("서버는 목표가 빈 후보도 버리지 않는다").containsExactly(PROBLEM_KEY, "study:observation");
     }
 
 
@@ -746,7 +816,7 @@ class ProactiveCheckTurnTest {
         String wrapped = input.substring(input.indexOf("최근 보고에서 알린 것"));
         assertThat(wrapped).contains("<external-data>").contains("- 받아들인 문제 키 · " + PROBLEM_KEY + " · 알린 날 ");
         ProactiveCheck second = ownChecks().getLast();
-        assertThat(second.report().acceptedProblemKeys()).as("다시 고른 문제 키").containsExactly(PROBLEM_KEY);
+        assertThat(reports.of(second).orElseThrow().acceptedProblemKeys()).as("다시 고른 문제 키").containsExactly(PROBLEM_KEY);
     }
 
 
@@ -764,7 +834,7 @@ class ProactiveCheckTurnTest {
 
         ProactiveCheck second = ownChecks().getLast();
         assertThat(second.status()).isEqualTo(CheckStatus.SUCCEEDED);
-        assertThat(second.report()).isNull();
+        assertThat(second.hasReport()).isFalse();
         assertThat(messages.findByConversationIdOrderByIdAsc(secondSpot.id()))
             .extracting(ChatMessage::role)
             .as("답을 남기지 않는다")
@@ -786,7 +856,7 @@ class ProactiveCheckTurnTest {
 
         Conversation conversation = runCheck();
 
-        assertThat(onlyCheck().report().acceptedProblemKeys()).isEmpty();
+        assertThat(reports.of(onlyCheck()).orElseThrow().acceptedProblemKeys()).isEmpty();
     }
 
 
@@ -897,7 +967,7 @@ class ProactiveCheckTurnTest {
         Conversation conversation = runCheck();
 
         assertThat(onlyCheck().status()).isEqualTo(CheckStatus.FAILED);
-        assertThat(onlyCheck().report()).as("알리지 못한 발견을 다음 판정에서 알린 것으로 보지 않는다").isNull();
+        assertThat(onlyCheck().hasReport()).as("알리지 못한 발견을 다음 판정에서 알린 것으로 보지 않는다").isFalse();
         assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()))
             .extracting(ChatMessage::content)
             .containsExactly("먼저 살펴보기를 시작했어요", "살펴보기를 끝내지 못했어요. 잠시 뒤 다시 눌러 주세요");

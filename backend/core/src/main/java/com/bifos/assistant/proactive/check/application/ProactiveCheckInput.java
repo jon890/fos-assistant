@@ -27,6 +27,7 @@ import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -202,18 +203,18 @@ class ProactiveCheckInput {
      * {@code <external-data>} 로 감싼다. 제목과 사실, 문제 키가 모델이 쓴 글이기 때문이다.
      *
      * <p>이미 알렸는지는 모델이 이 목록만 보고 정하므로 기간 안의 것을 모두 싣는다. 주제 키와 원문 주소가 같은 발견과 같은 문제 키는 마지막에
-     * 알린 한 줄로 합친다. 살펴보기의 발견, 사건 보고의 발견, 문제 키의 상한은 따로 세고, 넘으면 싣지 못한 수를 적는다.
+     * 알린 한 줄로 합친다. 주소가 다르면 같은 소식도 여러 줄로 남고, 어느 줄과 견줄지는 모델이 고르므로 계기를 가리지 않고 최근에 알린 줄부터 적는다. 살펴보기의 발견, 사건 보고의 발견, 문제 키의 상한은 따로 세고, 넘으면 싣지 못한 수를 적는다.
      *
      * <p>메시지 수는 그 보고를 남긴 살펴보기가 끝난 뒤부터 센다. 같은 살펴보기의 발견은 한 번만 센다.
      */
     private String recentReported(Instant now) {
         List<ProactiveCheck> reported = deps.checks()
-            .findByUserIdAndAgentIdAndReportIsNotNullAndStartedAtAfterAndTriggerInOrderByIdDesc(
+            .findByUserIdAndAgentIdAndReportTextIsNotNullAndStartedAtAfterAndTriggerInOrderByIdDesc(
                 owner.id(), agentId, now.minus(deps.properties().current().digestWindow()), CheckTrigger.SPOT_TRIGGERS);
         Map<AnnouncedTopic, Announced> findings = new LinkedHashMap<>();
         Map<String, ProactiveCheck> problems = new LinkedHashMap<>();
         for (ProactiveCheck previous : reported) {
-            CheckReport report = previous.report();
+            CheckReport report = deps.reports().of(previous).orElse(null);
             if (report == null) {
                 continue;
             }
@@ -231,6 +232,7 @@ class ProactiveCheckInput {
         Map<Long, String> countsByCheck = new HashMap<>();
         String lines = Stream.concat(
             Stream.concat(checked.stream().limit(REPORTED_FINDINGS_MAX), events.stream().limit(REPORTED_EVENT_FINDINGS_MAX))
+                .sorted(Comparator.comparing((Announced each) -> each.check().id()).reversed())
                 .map(each -> announcedLine(each, countsByCheck)),
             problems.entrySet().stream().limit(REPORTED_PROBLEMS_MAX)
                 .map(each -> "- 받아들인 문제 키 · " + each.getKey() + " · 알린 날 " + DATE.format(each.getValue().startedAt())))

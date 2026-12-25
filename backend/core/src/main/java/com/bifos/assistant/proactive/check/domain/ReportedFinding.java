@@ -1,7 +1,5 @@
 package com.bifos.assistant.proactive.check.domain;
 
-import com.fasterxml.jackson.annotation.JsonAlias;
-import com.fasterxml.jackson.annotation.JsonFormat;
 import java.util.List;
 
 /**
@@ -9,15 +7,15 @@ import java.util.List;
  * 모델이 보고 정하게 한다.
  *
  * @param title 모델이 쓴 제목이다. 입력에 실을 때 {@code <external-data>} 로 감싼다
- * @param facts 모델이 적은 사실 모두다. 다음에 달라졌는지 견줄 값이라 함께 싣는다. 칸 수와 글자 수는 결과 블록의 상한을 따른다. 사실 하나만
- * {@code fact} 에 적은 옛 보고는 한 칸으로, 사실이 없는 옛 보고는 빈 목록으로 읽는다
+ * @param facts 모델이 적은 사실 모두다. 다음에 달라졌는지 견줄 값이라 함께 싣는다. 칸 수와 글자 수는 결과 블록의 상한을 따른다. 사실이 없으면
+ * 빈 목록이다
  * @param factsCut 결과 블록의 상한을 넘어 {@code facts} 가 모델이 적은 것과 다르면 참이다
  */
 public record ReportedFinding(
     String topicKey,
     String sourceUrl,
     String title,
-    @JsonAlias("fact") @JsonFormat(with = JsonFormat.Feature.ACCEPT_SINGLE_VALUE_AS_ARRAY) List<String> facts,
+    List<String> facts,
     boolean factsCut) {
 
     public ReportedFinding {

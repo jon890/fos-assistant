@@ -12,6 +12,7 @@ import com.bifos.assistant.followup.domain.type.FollowUpStatus;
 import com.bifos.assistant.proactive.check.application.dto.EventBatch;
 import com.bifos.assistant.proactive.check.config.ProactiveCheckProperties;
 import com.bifos.assistant.proactive.check.domain.CheckReport;
+import com.bifos.assistant.proactive.check.domain.CheckReportJsonConverter;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.ReportedFinding;
 import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
@@ -48,10 +49,11 @@ class ProactiveCheckReportHistoryTest {
         ProactiveCheck unreadable = storedReport(2L, "{\"announced\":123}");
         ProactiveCheck legacy = storedReport(1L, LEGACY_REPORT);
         ProactiveCheckRepository checks = mock(ProactiveCheckRepository.class);
-        when(checks.findByUserIdAndAgentIdAndReportIsNotNullAndStartedAtAfterAndTriggerInOrderByIdDesc(
+        when(checks.findByUserIdAndAgentIdAndReportTextIsNotNullAndStartedAtAfterAndTriggerInOrderByIdDesc(
             1L, 2L, NOW.minus(WINDOW), CheckTrigger.SPOT_TRIGGERS)).thenReturn(List.of(unreadable, legacy));
         ProactiveCheckRun.Deps deps = mock(ProactiveCheckRun.Deps.class);
         when(deps.checks()).thenReturn(checks);
+        when(deps.reports()).thenReturn(plainReports());
         when(deps.properties()).thenReturn(LiveProperties.fixed(ProactiveCheckProperties.class,
             new ProactiveCheckProperties(true, Duration.ofMinutes(4), 40, 3, 14, WINDOW, 20)));
         when(deps.suggestions()).thenReturn(mock(FollowUpSuggestions.class));
@@ -148,6 +150,27 @@ class ProactiveCheckReportHistoryTest {
     }
 
 
+    @Test
+    @DisplayName("같은 소식을 다른 주소로 다시 알려 두 줄이 남으면 계기와 상관없이 가장 최근에 알린 줄을 위에 적는다")
+    void putsLatestLineOfSameNewsFirst() {
+        ReportedFinding old = new ReportedFinding("topic:a", "https://example.com/old", "소식", List.of("마감 12월 1일"), false);
+        ReportedFinding latest = new ReportedFinding("topic:a", "https://example.com/new", "소식", List.of("마감 12월 31일"), false);
+
+        String section = reportedSection(List.of(
+            report(2L, CheckTrigger.EVENT, List.of(latest), List.of()), report(1L, List.of(old), List.of())));
+
+        assertThat(section.lines().filter(line -> line.startsWith("- topic:a "))).satisfiesExactly(
+            line -> assertThat(line).contains("https://example.com/new").endsWith("알린 사실: (1) 마감 12월 31일"),
+            line -> assertThat(line).contains("https://example.com/old").endsWith("알린 사실: (1) 마감 12월 1일"));
+    }
+
+
+    /** 봉인하지 않은 보고를 읽는다. */
+    private static CheckReports plainReports() {
+        return new CheckReports(null, null, null, null);
+    }
+
+
     private static ReportedFinding finding(int number, String... facts) {
         return new ReportedFinding("topic:" + number, "https://example.com/" + number, "소식 " + number, List.of(facts), false);
     }
@@ -161,8 +184,9 @@ class ProactiveCheckReportHistoryTest {
     private static ProactiveCheck report(long id, CheckTrigger trigger, List<ReportedFinding> announced, List<String> problemKeys) {
         ProactiveCheck check = ProactiveCheck.started(1L, 2L, 3L, trigger, false, NOW.minusSeconds(60));
         ReflectionTestUtils.setField(check, "id", id);
-        check.succeed(CheckOutcome.FINDINGS,
-            new CheckReport(List.of(), List.of(), List.of(), List.of(), List.of(), announced, problemKeys), 0, 0, NOW);
+        check.succeed(CheckOutcome.FINDINGS, 0, 0, NOW);
+        ReflectionTestUtils.setField(check, "reportText", CheckReportJsonConverter.write(
+            new CheckReport(List.of(), List.of(), List.of(), List.of(), List.of(), announced, problemKeys)));
         return check;
     }
 
@@ -187,9 +211,10 @@ class ProactiveCheckReportHistoryTest {
         when(followUps.openAndProposedOf(1L)).thenReturn(open);
         when(deps.followUps()).thenReturn(followUps);
         ProactiveCheckRepository checks = mock(ProactiveCheckRepository.class);
-        when(checks.findByUserIdAndAgentIdAndReportIsNotNullAndStartedAtAfterAndTriggerInOrderByIdDesc(
+        when(checks.findByUserIdAndAgentIdAndReportTextIsNotNullAndStartedAtAfterAndTriggerInOrderByIdDesc(
             1L, 2L, NOW.minus(WINDOW), CheckTrigger.SPOT_TRIGGERS)).thenReturn(reported);
         when(deps.checks()).thenReturn(checks);
+        when(deps.reports()).thenReturn(plainReports());
         RoomConversations rooms = mock(RoomConversations.class);
         when(rooms.find(1L)).thenReturn(Optional.empty());
         when(deps.rooms()).thenReturn(rooms);
@@ -212,7 +237,7 @@ class ProactiveCheckReportHistoryTest {
     private static ProactiveCheck storedReport(long id, String raw) {
         ProactiveCheck check = ProactiveCheck.started(1L, 2L, 3L, CheckTrigger.EVENT, false, NOW.minusSeconds(60));
         ReflectionTestUtils.setField(check, "id", id);
-        ReflectionTestUtils.setField(check, "report", raw);
+        ReflectionTestUtils.setField(check, "reportText", raw);
         return check;
     }
 }

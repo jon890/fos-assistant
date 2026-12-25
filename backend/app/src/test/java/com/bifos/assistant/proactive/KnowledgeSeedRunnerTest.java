@@ -127,7 +127,7 @@ class KnowledgeSeedRunnerTest extends ProactiveTestSupport {
         assertThat(check.writesAllowed()).as("처음 채우기는 읽기 경계다").isFalse();
         assertThat(check.status()).isEqualTo(CheckStatus.SUCCEEDED);
         assertThat(check.outcome()).isEqualTo(CheckOutcome.NOTHING_NEW);
-        assertThat(check.report()).isNull();
+        assertThat(check.hasReport()).isFalse();
         assertThat(messages.findByConversationIdOrderByIdAsc(check.conversationId())).as("답, 보고, 무소식 줄이 없다").isEmpty();
         List<ChatMessage> room = messages.findByConversationIdOrderByIdAsc(rooms.find(user.id()).orElseThrow().id());
         assertThat(room).singleElement().satisfies(line -> {
