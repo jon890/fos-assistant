@@ -36,11 +36,9 @@ export type ConnectionView = {
   checkedAt: string | null;
   bindings: BoundAgentView[];
   undeclaredTools: number;
-  /** 등록과 확인 응답에만 있다. 연결을 마친 뒤 저절로 붙인 결과다. 독립 기능이 아니면 기본 비서에 붙인다. */
-  autoSpecialist?: {
+  /** 연결 뒤 에이전트에 붙인 결과다. 붙일 일이 없었으면 null 이다. 붙은 에이전트는 `bindings` 가 갖는다. */
+  attachment: {
     status: string;
-    agentCode: string | null;
-    agentName: string | null;
     reason: string | null;
   } | null;
 };

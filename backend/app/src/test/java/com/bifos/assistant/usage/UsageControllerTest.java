@@ -332,6 +332,42 @@ class UsageControllerTest {
 
 
     @Test
+    @DisplayName("금액을 확정하기 전인 실행은 실행 건수에는 들고 가격을 찾지 못한 실행으로는 세지 않으며, 확정되면 그 결과대로 센다")
+    void awaitingExecutionIsCountedButNotAsUnpriced() {
+        detailedExecution();
+        AgentExecution partlyPriced = detailedExecution();
+        AgentExecution willBePriced = execution(null, null);
+        AgentExecution willStayUnpriced = execution(null, null);
+        for (AgentExecution waiting : List.of(partlyPriced, willBePriced, willStayUnpriced)) {
+            jdbc.update("UPDATE agent_execution SET cost_basis = 'AWAITING_CALLS' WHERE id = ?", waiting.id());
+        }
+
+        UsageDtos.MonthlyCostView waiting = controller.thisMonthCost();
+        signInAs(UserRole.MEMBER);
+        long memberTotal = controller.thisMonthCost().totalExecutions();
+        signInAs(UserRole.ADMIN);
+
+        assertThat(waiting.unpricedExecutions()).as("확정 전은 가격을 찾지 못한 것이 아니다").isZero();
+        assertThat(waiting.pricedExecutions()).as("왕복 일부의 금액이 있는 확정 전 실행을 한 번만 센다").isEqualTo(2L);
+        assertThat(waiting.totalExecutions()).as("확정 전에도 실행 건수는 줄지 않는다").isEqualTo(4L);
+        assertThat(memberTotal).isEqualTo(4L);
+        assertThat(waiting.estimatedCostMicros()).isEqualTo(10_000L);
+
+        jdbc.update("UPDATE agent_execution SET cost_basis = 'COMPLETE_CALLS' WHERE id = ?", partlyPriced.id());
+        jdbc.update(
+            "UPDATE agent_execution SET cost_basis = 'COMPLETE_CALLS', estimated_cost_micros = 700 WHERE id = ?",
+            willBePriced.id());
+        jdbc.update("UPDATE agent_execution SET cost_basis = 'TOTAL_USAGE' WHERE id = ?", willStayUnpriced.id());
+        UsageDtos.MonthlyCostView settled = controller.thisMonthCost();
+
+        assertThat(settled.pricedExecutions()).isEqualTo(3L);
+        assertThat(settled.unpricedExecutions()).as("확정했는데도 금액이 없으면 가격을 찾지 못한 것이다").isEqualTo(1L);
+        assertThat(settled.totalExecutions()).isEqualTo(4L);
+        assertThat(settled.estimatedCostMicros()).isEqualTo(10_700L);
+    }
+
+
+    @Test
     @DisplayName("실행이 하나도 없는 달은 MEMBER 역할에게 실행 건수 0 으로 온다")
     void memberMonthlyCostOfEmptyMonthIsZeroExecutions() {
         signInAs(UserRole.MEMBER);

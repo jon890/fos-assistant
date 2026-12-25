@@ -50,7 +50,7 @@ const descriptions: Record<Executor, string> = {
   "study-validate": "아침 공부 리포트 산출물을 검증한다 (--run-dir <dir>)",
   "study-sources": "공부 자료 출처를 조회하거나 바꾼다",
   position:
-    "공고를 모아 판정과 분석을 반영하고 리포트를 만든다 (collect | commit-company-tiers | commit-analyses | finalize | cleanup) --run <dir>. 설정은 configure-policy | configure-companies | exclusions",
+    "공고를 모아 판정과 분석을 반영하고 리포트를 만든다 (collect | prepare | commit-company-tiers | commit-analyses | finalize | cleanup) --run <dir>. 설정은 configure-policy | configure-companies | exclusions",
   resume:
     "이력서 HTML·PDF 변환, 주장 원장과 검증 완료 주장, 제출 묶음을 다룬다 (export | check-html | validate-ledger | assess-reuse | search-claims | promote-claims | build-bundle | validate-bundle)",
   package:

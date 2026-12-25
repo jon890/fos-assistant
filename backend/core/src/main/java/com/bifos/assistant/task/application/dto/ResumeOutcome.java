@@ -11,5 +11,7 @@ public enum ResumeOutcome {
     /** 그만둔 일이다. */
     STOPPED,
     /** 이미 끝난 일이다. */
-    FINISHED
+    FINISHED,
+    /** 지켜보기의 처음 부탁이 담긴 메시지가 지워졌거나 읽을 수 없어 시작하지 않았다. */
+    REQUEST_GONE
 }

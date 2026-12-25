@@ -14,6 +14,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
 import java.time.Instant;
+import java.util.List;
 import lombok.Getter;
 import lombok.experimental.Accessors;
 
@@ -166,6 +167,16 @@ public class ChatMessage {
     }
 
 
+    /** 사용자가 직접 쓴 글이다. 단추나 서버가 대신 넣은 글, 풀지 못한 글, 빈 글은 뺀다. 다른 역할의 메시지는 빈 목록이다. */
+    public List<String> typed() {
+        String text = content();
+        if (role != MessageRole.USER || UNREADABLE_CONTENT.equals(text)) {
+            return List.of();
+        }
+        return (sentParts == null ? List.of(text) : sentParts.typed(text)).stream().filter(part -> !part.isBlank()).toList();
+    }
+
+
     public void attachOpener(MessageContentOpener opener) {
         this.opener = opener;
     }
@@ -275,6 +286,12 @@ public class ChatMessage {
     /** Control Plane 이 적는 메시지다. 보낸 사용자도, 만든 실행도, 대신한 메시지도 없다. */
     public static ChatMessage fromSystem(Long conversationId, String content, Instant now) {
         return new ChatMessage(conversationId, MessageRole.SYSTEM, content, null, null, now);
+    }
+
+
+    /** 기본 대화의 결과 메시지다. 알림이 그 메시지를 찾게 결과를 낸 루트 실행을 적는다. */
+    public static ChatMessage fromResult(Long conversationId, String content, Long rootExecutionId, Instant now) {
+        return new ChatMessage(conversationId, MessageRole.SYSTEM, content, null, rootExecutionId, now);
     }
 
 

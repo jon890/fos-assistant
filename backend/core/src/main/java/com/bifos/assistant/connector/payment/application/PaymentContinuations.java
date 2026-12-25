@@ -14,6 +14,7 @@ import com.bifos.assistant.connector.payment.domain.PaymentPhase;
 import com.bifos.assistant.connector.payment.infra.PaymentFlowCodec;
 import com.bifos.assistant.orchestration.application.SubtaskScheduler;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -40,12 +41,21 @@ import org.springframework.transaction.annotation.Propagation;
 @RequiredArgsConstructor
 public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskInputs {
 
+    /** 끝냄이나 그만둠으로 닫힌 결제를 이어 가는 담당과 결과를 전하는 비서가 함께 받는 글이다. 화면에는 결제 전 주문서가 남아 있을 수 있다. */
+    private static final String ENDED_RULE = " 이 주문은 다시 결제하거나 구매하지 않는다. 화면에 주문서가 남아 있어도 이 결제의 단추를 누르라고 하거나 그 화면을 다시 넘기지 않고, "
+        + "결제했는지 묻지 않는다. 결제 여부는 주문 내역에서 확인해 보라고까지만 말한다. 사용자가 함께 부탁했고 아직 사지 않은 다른 상품이 있으면 그 상품은 이어서 한다.";
+    private static final String TODO_DONE_ENDED = "사용자가 이 결제를 마쳤다고 알리고 닫았다. 결제 내역으로 확인한 것은 아니다.";
+    private static final String STOPPED_ENDED = "사용자가 이 결제를 그만뒀다고 알리고 닫았다.";
+    /** 비서가 결제를 제출한 뒤 닫힌 묶음에 앞세운다. */
+    private static final String SUBMITTED = "비서가 이 결제를 제출한 적이 있고 결제가 됐는지는 확인하지 못했다. ";
+
     private final ConnectorActionRepository actions;
     private final PaymentFlowCodec codec;
     private final LastChoiceOffers choices;
     private final AppUserRepository users;
     private final HandoffLoginContinuation conversations;
     private final SubtaskScheduler subtasks;
+    private final BackgroundTasks tasks;
 
 
     @Override
@@ -67,15 +77,28 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     }
 
 
-    /** 할 일이 닫혀 끝난 묶음의 하위 작업을 깨워 기다림을 다시 읽게 한다. 이어 갈 글은 없다. 하위 작업이 없는 대화 묶음은 할 일이 없다. */
+    /**
+     * 할 일이 닫혀 끝난 묶음의 하위 작업을 깨워 기다림을 다시 읽게 한다. 이어 갈 글은 없다. 하위 작업이 없는 대화 묶음은 할 일이 없다.
+     *
+     * <p>할 일이 닫힌 사건의 커밋 뒤 단계에서도 불린다. 그 자리는 끝난 트랜잭션이 아직 묶여 있어 활성 트랜잭션 밖에서만 도는 사용자 잠금이 거절하므로, 부르는 쪽과
+     * 상관없이 늘 새 스레드에서 한다.
+     */
     void wake(Long rootId) {
-        ConnectorAction first = actions.findById(rootId).orElse(null);
-        PaymentFlow flow = first == null ? null : codec.open(first).orElse(null);
-        if (flow == null || flow.scope().subtaskId() == null) {
-            return;
-        }
         try {
-            subtasks.requestResume(first.userId(), flow.scope().subtaskId());
+            tasks.start("payment-wake-" + rootId, () -> wakeSubtask(rootId));
+        } catch (RuntimeException | Error ex) {
+            log.warn("결제 할 일이 닫힌 하위 작업을 깨우는 스레드를 띄우지 못했다 rootId={} kind={}", rootId, ex.getClass().getSimpleName());
+        }
+    }
+
+
+    private void wakeSubtask(Long rootId) {
+        try {
+            ConnectorAction first = actions.findById(rootId).orElse(null);
+            PaymentFlow flow = first == null ? null : codec.open(first).orElse(null);
+            if (flow != null && flow.scope().subtaskId() != null) {
+                subtasks.requestResume(first.userId(), flow.scope().subtaskId());
+            }
         } catch (RuntimeException ex) {
             log.warn("결제 할 일이 닫힌 하위 작업을 깨우지 못했다 rootId={} kind={}", rootId, ex.getClass().getSimpleName());
         }
@@ -145,6 +168,29 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     }
 
 
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<String> endedPayment(Long subtaskId, Instant since) {
+        List<Reason> reasons = new ArrayList<>();
+        for (ConnectorAction first : actions.findPaymentRootsOfSubtask(subtaskId)) {
+            codec.open(first).flatMap(flow -> Reason.of(flow.stoppedAt(), flow, endedText(flow))).filter(reason -> since == null || !reason.at().isBefore(since)).ifPresent(reasons::add);
+        }
+        return joined(reasons);
+    }
+
+
+    /** 끝냄이나 그만둠으로 닫힌 결제의 사실이다. 이어 가는 글, 결과 글, 자동으로 다시 하지 않는 까닭이 같은 글을 쓴다. 그렇게 닫히지 않았으면 null 이다. */
+    private static String endedText(PaymentFlow flow) {
+        String fact = switch (flow.phase()) {
+            case TODO_DONE -> TODO_DONE_ENDED;
+            case STOPPED -> STOPPED_ENDED;
+            default -> null;
+        };
+        // 주문서 넘기기는 사람이 단추를 누른다. 나머지 종류는 비서가 제출한 뒤에만 묶음이 할 일로 내려간다
+        return fact == null ? null : (flow.kind() == PaymentKind.ORDER_SHEET ? "" : SUBMITTED) + fact + ENDED_RULE;
+    }
+
+
     /** 결제마다의 까닭을 나중 결제부터 한 줄씩 모두 전한다. */
     private Optional<String> paymentReason(Long subtaskId, Instant since, boolean includeChoiceLookup) {
         List<Reason> reasons = new ArrayList<>();
@@ -152,9 +198,14 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
             codec.open(first).flatMap(flow -> switch (flow.kind()) {
                 case ORDER_SHEET -> sheetReason(first, flow);
                 case LAST_CHOICE -> choiceReason(flow, includeChoiceLookup);
-                case AUTH -> Optional.empty();
+                case AUTH -> Reason.of(flow.stoppedAt(), flow, endedText(flow));
             }).filter(reason -> since == null || !reason.at().isBefore(since)).ifPresent(reasons::add);
         }
+        return joined(reasons);
+    }
+
+
+    private static Optional<String> joined(List<Reason> reasons) {
         boolean several = reasons.size() > 1;
         return reasons.stream().sorted(Comparator.comparing(Reason::at).reversed()).map(reason -> reason.line(several))
             .reduce((left, right) -> left + "\n" + right);
@@ -191,8 +242,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
             case LOOKUP -> "사용자가 결제 화면을 닫았고 결제 결과를 아직 확인하지 못했다. 다시 구매하지 않는다.";
             case UNKNOWN -> "사용자가 결제 화면을 닫은 뒤 결제 결과가 확인되지 않았다. 다시 결제하거나 구매하지 않는다.";
             case DONE -> PaymentFlows.REPORT_DONE + " 다시 결제하거나 구매하지 않는다.";
-            case TODO_DONE -> "사용자가 결제를 마쳤다고 했다. 결제 내역으로 확인한 것은 아니다. 다시 구매하지 않는다.";
-            case STOPPED -> "사용자가 결제를 그만뒀다. 다시 구매하지 않는다.";
+            case TODO_DONE, STOPPED -> endedText(flow);
             default -> null;
         };
     }
@@ -212,12 +262,12 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
         if (flow.choice() == null) {
             return Optional.empty();
         }
-        return Reason.of(flow.choice().current().sentAt(), flow, switch (flow.phase()) {
+        Instant at = flow.stoppedAt() == null ? flow.choice().current().sentAt() : flow.stoppedAt();
+        return Reason.of(at, flow, switch (flow.phase()) {
             case PAYMENT_CONFIRMED -> PaymentFlows.PAYMENT_CONFIRMED_RESULT;
             case DONE -> PaymentFlows.REPORT_DONE + " 다시 결제하거나 구매하지 않는다.";
             case UNKNOWN -> "이미 결제 제출을 시도했다. 결제 결과가 확인되지 않았으므로 다시 결제하거나 구매하지 않는다.";
-            case TODO_DONE -> "사용자가 결제를 마쳤다고 했다. 결제 내역으로 확인한 것은 아니다. 다시 구매하지 않는다.";
-            case STOPPED -> "결제를 제출한 적이 있고 그 뒤 사용자가 결제를 그만뒀다. 결제가 됐는지는 확인하지 못했으므로 다시 결제하거나 구매하지 않는다.";
+            case TODO_DONE, STOPPED -> endedText(flow);
             case LOOKUP -> includeLookup ? "결제를 제출했고 결과를 확인하지 못했다. 다시 구매하지 않는다." : null;
             default -> null;
         });

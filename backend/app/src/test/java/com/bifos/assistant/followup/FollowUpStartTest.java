@@ -50,6 +50,7 @@ import com.bifos.assistant.testsupport.MysqlCase;
 import com.bifos.assistant.testsupport.PendingQueueFixtures;
 import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
+import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
@@ -153,6 +154,9 @@ class FollowUpStartTest {
 
     @Autowired
     TestClock clock;
+
+    @Autowired
+    TrackingBackgroundTasks backgroundTasks;
 
     private FinishedWorkFixture fixture;
     private CurrentUser owner;
@@ -827,8 +831,18 @@ class FollowUpStartTest {
     }
 
 
+    /**
+     * 기본 대화의 turn 과 그 뒤처리가 끝날 때까지 기다린다. turn 표시는 다음에 전할 결과를 찾기 전에 꺼진다. 표시만 보고 지나가면 검사가 만든 끝난 일을
+     * 앞 turn 의 뒤처리가 먼저 전한다.
+     */
     private void awaitIdle() {
         awaitUntil("기본 대화의 turn 종료", () -> !turns.markOf(room.id()).running());
+        try {
+            backgroundTasks.awaitIdle(WAIT_LIMIT);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            fail("기다리는 중에 끊겼다");
+        }
     }
 
 

@@ -17,6 +17,7 @@ import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
+import com.bifos.assistant.chat.conversation.domain.type.TextSource;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.turn.application.ChatService;
@@ -188,7 +189,7 @@ class SkillDelegationTest {
     void delegatesWithoutTurnAndDeliversResult() {
         Long conversationId = chat.send(dad, null, "안녕", null).conversationId();
 
-        SkillDelegationStarted started = delegations.delegate(dad, conversationId, "career", TEXT);
+        SkillDelegationStarted started = delegations.delegate(dad, conversationId, "career", TEXT, TextSource.BUTTON);
 
         assertThat(started.conversation().id()).isEqualTo(conversationId);
         AgentExecution delegated = executions.findById(started.executionId()).orElseThrow();
@@ -199,6 +200,7 @@ class SkillDelegationTest {
         ChatMessage question = messages.findByConversationIdOrderByIdAsc(conversationId).getLast();
         assertThat(question.role()).isEqualTo(MessageRole.USER);
         assertThat(question.content()).isEqualTo(TEXT);
+        assertThat(question.typed()).as("단추가 넣은 글은 직접 쓴 글로 세지 않는다").isEmpty();
         awaitTrue(() -> chat.mentionMarks(dad, conversationId, chat.history(dad, conversationId, MessageCursor.ALL).messages()).questions().containsKey(question.id()), "질문 아래 맡김 줄");
         DelegationLine line = chat.mentionMarks(dad, conversationId, chat.history(dad, conversationId, MessageCursor.ALL).messages()).questions().get(question.id());
         assertThat(line.executionId()).isEqualTo(started.executionId());
@@ -230,7 +232,7 @@ class SkillDelegationTest {
         Thread answering = Thread.ofVirtual().start(() -> chat.send(dad, conversationId, "긴 질문", null));
         awaitTrue(() -> turns.markOf(conversationId).running(), "도는 비서 답");
 
-        SkillDelegationStarted started = delegations.delegate(dad, conversationId, "career", TEXT);
+        SkillDelegationStarted started = delegations.delegate(dad, conversationId, "career", TEXT, TextSource.PERSON);
 
         assertThat(executions.findById(started.executionId()).orElseThrow().agentId()).isEqualTo(career.id());
         primaryRelease.countDown();
@@ -242,7 +244,7 @@ class SkillDelegationTest {
     @Test
     @DisplayName("대화 번호 없이 보내면 새 대화를 만들지 않고 기본 대화에 맡긴다")
     void delegatesIntoRoomWhenMissing() {
-        SkillDelegationStarted started = delegations.delegate(dad, null, "career", TEXT);
+        SkillDelegationStarted started = delegations.delegate(dad, null, "career", TEXT, TextSource.PERSON);
 
         assertThat(started.conversation().id()).isEqualTo(chat.openRoom(dad).id());
         assertThat(started.conversation().purpose()).isEqualTo(ConversationPurpose.ROOM);
@@ -263,13 +265,13 @@ class SkillDelegationTest {
         Long pastWithPrimary = conversations.save(Conversation.startedBy(dad.id(), "비서와의 지난 대화", primary.id(), Instant.now())).id();
         long savedMessages = messages.count();
 
-        assertCode(() -> delegations.delegate(dad, others, "career", TEXT), ErrorCode.CONVERSATION_NOT_FOUND);
-        assertCode(() -> delegations.delegate(dad, past, "career", TEXT), ErrorCode.VALIDATION_FAILED);
-        assertCode(() -> delegations.delegate(dad, pastWithPrimary, "career", TEXT), ErrorCode.VALIDATION_FAILED);
-        assertCode(() -> delegations.delegate(dad, mine, "dad", "/비서 · weekly-plan"), ErrorCode.VALIDATION_FAILED);
-        assertCode(() -> delegations.delegate(dad, mine, "off", "/꺼진 담당 · position-recommender"), ErrorCode.AGENT_DISABLED);
-        assertCode(() -> delegations.delegate(dad, mine, "career", "/커리어 · resume-review"), ErrorCode.SKILL_COMMAND_UNKNOWN);
-        assertCode(() -> delegations.delegate(dad, mine, "career", "/position-recommender 공고"), ErrorCode.VALIDATION_FAILED);
+        assertCode(() -> delegations.delegate(dad, others, "career", TEXT, TextSource.PERSON), ErrorCode.CONVERSATION_NOT_FOUND);
+        assertCode(() -> delegations.delegate(dad, past, "career", TEXT, TextSource.PERSON), ErrorCode.VALIDATION_FAILED);
+        assertCode(() -> delegations.delegate(dad, pastWithPrimary, "career", TEXT, TextSource.PERSON), ErrorCode.VALIDATION_FAILED);
+        assertCode(() -> delegations.delegate(dad, mine, "dad", "/비서 · weekly-plan", TextSource.PERSON), ErrorCode.VALIDATION_FAILED);
+        assertCode(() -> delegations.delegate(dad, mine, "off", "/꺼진 담당 · position-recommender", TextSource.PERSON), ErrorCode.AGENT_DISABLED);
+        assertCode(() -> delegations.delegate(dad, mine, "career", "/커리어 · resume-review", TextSource.PERSON), ErrorCode.SKILL_COMMAND_UNKNOWN);
+        assertCode(() -> delegations.delegate(dad, mine, "career", "/position-recommender 공고", TextSource.PERSON), ErrorCode.VALIDATION_FAILED);
 
         assertThat(messages.count()).isEqualTo(savedMessages);
         assertThat(executions.findAll()).isEmpty();

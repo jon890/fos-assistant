@@ -72,7 +72,8 @@ public class CheckReportFactory {
                 finding.finding().topicKey(),
                 finding.sourceUrl(),
                 finding.finding().title(),
-                firstOf(finding.finding().facts())))
+                finding.finding().facts(),
+                finding.finding().factsCut()))
             .toList();
         List<String> acceptedProblemKeys = problems.stream()
             .filter(problem -> problem.status() == ProblemStatus.ACCEPTED)
@@ -81,10 +82,5 @@ public class CheckReportFactory {
             .distinct()
             .toList();
         return new CheckReport(changed, done, evidence, pending, next, announced, acceptedProblemKeys);
-    }
-
-
-    private static String firstOf(List<String> facts) {
-        return facts == null || facts.isEmpty() ? null : facts.getFirst();
     }
 }
