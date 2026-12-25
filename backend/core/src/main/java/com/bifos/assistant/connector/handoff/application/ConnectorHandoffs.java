@@ -131,7 +131,7 @@ public class ConnectorHandoffs {
             throw ConnectorHandoffRequest.reject("통과한 같은 도구의 판정 줄이 아니다");
         }
         if (action.originExecutionId() != null && checkGuard.refusesHandoffRoot(trees.treeRootIdsOf(List.of(action.originExecutionId())).get(action.originExecutionId()))) {
-            // 비서 제안과 하루 정리 트리는 넘기기 줄을 만들지 않는다. 모델은 플러그인 결과를 보고 그 서비스를 건너뛴다(ADR-20261208 / task-suggestions)
+            // 비서 제안, 하루 정리, 지켜보기 트리는 넘기기 줄을 만들지 않는다. 모델은 플러그인 결과를 보고 그 서비스를 건너뛴다(ADR-20261208 / task-suggestions)
             log.info("사람에게 넘기지 않는 살펴보기 트리의 넘기기를 적지 않았다 actionId={}", action.id());
             return Optional.empty();
         }
@@ -263,11 +263,11 @@ public class ConnectorHandoffs {
     }
 
 
-    /** 만료된 인증 화면 대신 새로 띄운 결제 넘기기의 줄 번호다. 결제 묶음은 {@code connector.payment} 가 갖고 여기서는 포트로 읽는다. */
+    /** 만료된 결제 화면 대신 새로 띄운 결제 넘기기의 줄 번호다. 결제 묶음은 {@code connector.payment} 가 갖고 여기서는 포트로 읽는다. */
     private Set<Long> reopenedPayments(List<ConnectorAction> open) {
         List<ConnectorAction> paying = open.stream().filter(action -> action.paymentRootId() != null).toList();
         PaymentFlowHooks hooks = paying.isEmpty() ? null : paymentFlows.getIfAvailable();
-        return hooks == null ? Set.of() : hooks.reopenedAuthentications(paying);
+        return hooks == null ? Set.of() : hooks.reopenedPayments(paying);
     }
 
 

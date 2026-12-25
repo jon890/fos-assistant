@@ -41,7 +41,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.chat.modelchoice.application.ModelExecutionStart;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
+import com.bifos.assistant.chat.modelchoice.application.PersonalRunFailures;
+import com.bifos.assistant.chat.modelchoice.application.port.PersonalCredentialFailures;
 import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
@@ -71,6 +74,7 @@ import com.bifos.assistant.runtime.domain.RunWait;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.testsupport.TestAgentProfileChanges;
 import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -96,6 +100,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
@@ -126,6 +131,10 @@ class ScenarioRunnerTest {
     private final AgentRuntimes runtimes = mock(AgentRuntimes.class);
     private final AgentRuntime runtime = mock(AgentRuntime.class);
     private final ModelTierService modelTiers = mock(ModelTierService.class);
+    private final Agent primary = mock(Agent.class);
+    private final PersonalRunFailures personalFailures = mock(PersonalRunFailures.class);
+    @SuppressWarnings("unchecked")
+    private final ObjectProvider<PersonalCredentialFailures> credentialFailures = mock(ObjectProvider.class);
     private final AgentExecution judgeExecution = mock(AgentExecution.class);
     private final RunResult judged = mock(RunResult.class);
     private final AtomicInteger sent = new AtomicInteger();
@@ -160,7 +169,9 @@ class ScenarioRunnerTest {
     @BeforeEach
     void setUp() {
         runner = new ScenarioRunner(runs, rows, cleaner, conversations, observer, driver, evaluationUsers, users, chat, followUps,
-            new ScenarioMeaningJudge(runs, executions, runtimes, TestModelAskRuns.of(runtimes, mock(UserExecutionLimiter.class), executions), modelTiers), mock(BackgroundTasks.class), rooms, briefings, briefingNews,
+            new ScenarioMeaningJudge(runs, executions, runtimes, TestModelAskRuns.of(runtimes, mock(UserExecutionLimiter.class), executions), modelTiers,
+                new ModelExecutionStart(TestAgentProfileChanges.lockedOn(primary), credentialFailures), personalFailures),
+            mock(BackgroundTasks.class), rooms, briefings, briefingNews,
             new ScenarioUnattended(briefings, toolOutcomes, notifications, chat, actionRoots, workLogs, bindingLookup, driver, observer, followUps,
                 skillDelegations, suggestions, clock),
             pastAsks, clock);
@@ -168,7 +179,8 @@ class ScenarioRunnerTest {
         // 브리핑 단계가 평가 사용자 번호로 발화하고 가상 소식을 둔다
         ReflectionTestUtils.setField(evaluationUser, "id", 7L);
         when(users.findById(7L)).thenReturn(Optional.of(evaluationUser));
-        Agent primary = mock(Agent.class);
+        when(primary.isReadableBy(any())).thenReturn(true);
+        when(primary.enabled()).thenReturn(true);
         when(primary.code()).thenReturn("eval-primary");
         when(evaluationUsers.primaryAgent(any())).thenReturn(Optional.of(primary));
         Conversation conversation = mock(Conversation.class);
@@ -201,7 +213,7 @@ class ScenarioRunnerTest {
         when(finished.status()).thenReturn(QualityRunStatus.FAILED);
         when(cleaner.cleanQuestion(any(), eq(CONVERSATION), any(), any())).thenReturn(true);
         // 뜻 판정은 평가 사용자의 기본 에이전트로 도는 대화 없는 실행이다. 가짜 런타임이 그 답을 준다
-        when(modelTiers.detachedChoice(any(), any())).thenReturn(new ResolvedModelTier(ModelChoice.defaults(), null));
+        when(modelTiers.ownerDetachedChoice(any(), any())).thenReturn(new ResolvedModelTier(ModelChoice.defaults(), null));
         when(executions.startDetached(any(), any(), any(), any(), any(), any(), any())).thenReturn(judgeExecution);
         when(runtimes.of(any())).thenReturn(runtime);
         when(runtime.submit(any())).thenReturn("judge-run");
@@ -773,6 +785,18 @@ class ScenarioRunnerTest {
 
 
     @Test
+    @DisplayName("평가 계정의 개인 구독 모델로 채점하면 그룹이 숨긴 모델이어도 거절하지 않는다")
+    void personalJudgeSkipsHiddenModelCheck() {
+        when(modelTiers.ownerDetachedChoice(any(), any())).thenReturn(new ResolvedModelTier(ModelChoice.defaults(), null, "personal"));
+        doThrow(new IllegalStateException("hidden")).when(modelTiers).requireRunnable(any(), any(), any());
+
+        runner.run(RUN, 7L, scenario());
+
+        assertThat(finalStep("recall").status()).isEqualTo(ScenarioStepStatus.PASSED);
+    }
+
+
+    @Test
     @DisplayName("판정 모델의 답이 JSON 이 아니면 제품 실패가 아니라 실행 오류이고, 판정 실행 줄은 실패로 남는다")
     void invalidJudgeAnswerIsAnError() {
         judgeAnswers("같은 뜻이에요");
@@ -795,6 +819,20 @@ class ScenarioRunnerTest {
 
         assertThat(finalStep("recall").status()).isEqualTo(ScenarioStepStatus.ERROR);
         verify(executions).fail(eq(judgeExecution), any(), eq(judged), any(), eq("FAILED"));
+        verify(personalFailures).handle(any(), any(), any(), eq(judged));
+    }
+
+
+    @Test
+    @DisplayName("채점할 모델을 정하지 못하면 그 오류 코드로 실행 줄을 실패로 남기고 보내지 않는다")
+    void unresolvedJudgeModelLeavesFailedLine() {
+        when(modelTiers.ownerDetachedChoice(any(), any())).thenThrow(new ApiException(ErrorCode.VALIDATION_FAILED, "no model"));
+
+        runner.run(RUN, 7L, scenario());
+
+        assertThat(finalStep("recall").status()).isEqualTo(ScenarioStepStatus.ERROR);
+        verify(runtime, never()).submit(any());
+        verify(executions).fail(eq(judgeExecution), eq("VALIDATION_FAILED"));
     }
 
 

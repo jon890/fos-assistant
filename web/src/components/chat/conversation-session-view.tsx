@@ -124,7 +124,7 @@ export function ConversationSessionView({
     setPanelTarget,
     // 넘기기 카드의 단추가 만든 이어 가기 글이다. 비서에게는 그대로 보내고 말풍선만 그리지 않는다
     submit: (text) =>
-      void submit([], text, undefined, undefined, undefined, true),
+      void submit([], text, undefined, undefined, undefined, "card"),
     turns,
     selectedVersions,
     sending,
@@ -394,7 +394,8 @@ export function ConversationSessionView({
               pending={starters.pending}
               disabled={sending || composerBlocking}
               onPrompt={(text) => {
-                void send([], text);
+                // 추천 질문은 사용자가 쓴 글이 아니라 단추가 넣은 글로 표시한다
+                void send([], text, undefined, undefined, undefined, "button");
               }}
             />
           ) : null}

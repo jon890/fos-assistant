@@ -2,6 +2,7 @@ package com.bifos.assistant.memory.infra;
 
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.MemoryCollectionCount;
+import com.bifos.assistant.memory.domain.StoredMemoryText;
 import com.bifos.assistant.memory.domain.type.MemoryEntryType;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.domain.type.MemoryStatus;
@@ -22,12 +23,16 @@ import org.springframework.data.repository.query.Param;
 @Primary
 public interface MemoryRepository extends JpaRepository<Memory, Long>, JpaSpecificationExecutor<Memory>, MemoryEmbeddingRepository {
 
-    Optional<Memory> findByProposalDedupKey(String proposalDedupKey);
-
-
-    /** 엔티티를 먼저 읽지 않고 중복 후보의 번호만 찾는다. 쓰기 전에 잠가 다시 읽는다. */
-    @Query("select m.id from Memory m where m.proposalDedupKey = :proposalDedupKey")
-    Optional<Long> findIdByProposalDedupKey(@Param("proposalDedupKey") String proposalDedupKey);
+    /**
+     * 그 주인의 작업 지식 밖 개인 기억과 문서에 저장된 글이다. 같은 글을 찾을 때 엔티티로 올리지 않고 풀어 비교하고, 찾은 줄은 잠가 다시 읽는다(rule-68).
+     */
+    @Query("select new com.bifos.assistant.memory.domain.StoredMemoryText("
+        + "m.id, m.scope, m.ownerUserId, m.storedTitle, m.storedContent, m.storedSummary, m.dataKeyId) from Memory m"
+        + " where m.scope = com.bifos.assistant.memory.domain.type.MemoryScope.USER and m.ownerUserId = :ownerUserId and m.status in :statuses"
+        + " and m.entryType in (com.bifos.assistant.memory.domain.type.MemoryEntryType.MEMORY,"
+        + " com.bifos.assistant.memory.domain.type.MemoryEntryType.DOCUMENT)"
+        + MemoryQueries.NOT_TASK_KNOWLEDGE + " order by m.id")
+    List<StoredMemoryText> findPersonalTopicTexts(@Param("ownerUserId") Long ownerUserId, @Param("statuses") Collection<MemoryStatus> statuses);
 
 
     /** 엔티티를 먼저 읽지 않고 그 주인, collection, key 의 개인 문서 번호만 찾는다. 쓰기 전에 잠가 다시 읽는다(rule-68). */
@@ -97,12 +102,6 @@ public interface MemoryRepository extends JpaRepository<Memory, Long>, JpaSpecif
         + " or (m.scope = com.bifos.assistant.memory.domain.type.MemoryScope.GROUP and m.groupId = :groupId))"
         + MemoryQueries.NOT_TASK_KNOWLEDGE + " group by m.collection")
     List<MemoryCollectionCount> countLoadableByCollection(@Param("userId") Long userId, @Param("groupId") Long groupId);
-
-
-    /** 출처별 지우기를 되돌린 줄에 제안 중복 키를 다시 적는다. 엔티티를 거치지 않으므로 영속 문맥을 비운다. */
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query(value = "update memory set proposal_dedup_key = :dedupKey where id = :id and proposal_dedup_key is null", nativeQuery = true)
-    int restoreProposalDedupKey(@Param("id") Long id, @Param("dedupKey") String dedupKey);
 
 
     /** 그 사용자의 개인 줄이 있는 collection 이다. 하루 정리가 정리할 collection 을 고른다. */

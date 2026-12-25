@@ -261,7 +261,8 @@ class AgentConnectionControllerTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.connections[0].bound").value(true))
             .andExpect(jsonPath("$.connections[0].status").value("PENDING"))
-            .andExpect(jsonPath("$.connections[0].installStalled").value(true));
+            .andExpect(jsonPath("$.connections[0].installStalled").value(true))
+            .andExpect(jsonPath("$.connections[0].preparing").value(false));
 
         mvc.perform(delete(path + "/" + DEMO)).andExpect(status().isNoContent());
         mvc.perform(get(path)).andExpect(jsonPath("$.connections[0].installStalled").value(false));

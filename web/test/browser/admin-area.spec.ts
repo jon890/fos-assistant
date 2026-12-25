@@ -431,7 +431,7 @@ test("관리자 요약, 에이전트, 연결, 모델 화면은 관리자 영역�
     await expect(hidden.getByRole("combobox")).toHaveCount(0);
 
     const section = page.getByRole("region", { name: "그룹 모델 설정" });
-    const defaultTier = section.getByLabel("그룹 기본 단계");
+    const defaultTier = section.getByLabel("그룹 기본 모델");
     await expect(defaultTier).toHaveValue("");
     await expect(section.getByRole("alert")).toHaveCount(0);
     try {
@@ -443,7 +443,7 @@ test("관리자 요약, 에이전트, 연결, 모델 화면은 관리자 영역�
       await page.reload();
       await expect(defaultTier).toHaveValue("HIGH");
     } finally {
-      // 다른 검사가 그룹 기본 단계가 없다고 보고 돌므로 원래대로 되돌린다.
+      // 다른 검사가 그룹 기본 모델이 없다고 보고 돌므로 원래대로 되돌린다.
       await page.goto("/admin/models");
       await defaultTier.selectOption("");
       await section.getByRole("button", { name: "저장" }).click();

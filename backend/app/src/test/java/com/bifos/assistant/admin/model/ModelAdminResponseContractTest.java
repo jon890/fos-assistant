@@ -205,11 +205,12 @@ class ModelAdminResponseContractTest {
             List.of(new ModelTierOptions.Tier(ModelTier.INSTANT, "Instant", null, "model-a", "Model A", null)),
             List.of(model), List.of("example"), false, null, List.of("model-b"));
         when(groupSettings.read(ADMIN))
-            .thenReturn(new GroupModelTiers(List.of(emptyTier), null, null, null, true, List.of(personal)));
+            .thenReturn(new GroupModelTiers(List.of(emptyTier), ModelTier.INSTANT, "personal", null, null, true, List.of(personal)));
 
         mvc.perform(get("/api/v1/admin/model-tiers"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.tiers[0].provider").value(nullValue()))
+            .andExpect(jsonPath("$.groupDefaultCategory").value("personal"))
             .andExpect(jsonPath("$.personal[0].models[0].id").value("model-a"))
             .andExpect(jsonPath("$.personal[0].models[0].source").value("LISTED"))
             .andExpect(jsonPath("$.personal[0].tiers[0].modelLabel").value("Model A"))

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.chat.modelchoice.application.ModelSettingStore;
+import com.bifos.assistant.chat.modelchoice.application.dto.CategoryChoice;
 import com.bifos.assistant.chat.modelchoice.application.dto.HiddenModels;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelSetting;
 import com.bifos.assistant.model.domain.type.ModelTier;
@@ -102,6 +103,21 @@ class ModelSettingJsonTest {
         PreviousPersonal previous = JsonMapper.builder().build().readValue(json, Previous.class).personal().get("claude-subscription");
         assertThat(previous.enabled()).isTrue();
         assertThat(previous.tiers().getFirst()).isEqualTo(new PreviousTier("INSTANT", null, "claude-sonnet-9-9", null));
+    }
+
+
+    @Test
+    @DisplayName("그룹 기본 범주는 저장한 그대로 읽히고, 그 칸이 없는 줄은 공용 범주로 읽는다")
+    void keepsGroupDefaultCategory() {
+        ModelSetting setting = ModelSetting.empty().withGroupDefault(new CategoryChoice("claude-subscription", ModelTier.MEDIUM));
+
+        String json = encode(setting);
+
+        assertThat(ModelSettingStore.decode(json)).isEqualTo(setting);
+        String before = json.replace("\"defaultCategory\":\"claude-subscription\",", "");
+        assertThat(before).isNotEqualTo(json);
+        assertThat(ModelSettingStore.decode(before).defaultCategory()).isNull();
+        assertThat(ModelSettingStore.decode(before).defaultTier()).isEqualTo(ModelTier.MEDIUM);
     }
 
 
