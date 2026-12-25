@@ -19,14 +19,19 @@ flowchart TD
   vault[요청자의 내 파일에 암호화해 넣고 임시 파일을 지운다]:::cp
   fail[까닭을 비서에게 답한다. 파일 줄은 없다]:::cp
   card[답 아래 파일 줄에서 내려받는다]:::web
-  mail[내 Gmail 로 보낸다]:::future
+  button[파일 줄에서 보내기를 누른다]:::future
+  confirm{확인 창의 주소와 파일이 맞는가}:::future
+  mail[연결한 본인 주소로 한 번 보낸다]:::cp
+  unknown[보냈는지 확인하지 못했다고 알린다]:::cp
 
   ask --> press --> save --> want
   want -- "{제목}" --> tool --> latest
   latest -- 예 --> vault --> card
   latest -- 아니오 --> fail
   vault -- 용량이 찼거나 저장 실패 --> fail
-  card -.-> mail
+  card -.-> button -.-> confirm
+  confirm -. 보내기 .-> mail
+  mail -- 응답을 확인하지 못함 --> unknown
 
   classDef web fill:#dbeafe,stroke:#1d4ed8
   classDef cp fill:#dcfce7,stroke:#15803d
@@ -42,6 +47,7 @@ flowchart TD
 | 저장할 파일 고르기 | 비서 | 설계의 "비서 도구" |
 | 형식과 크기 확인, 암호화 | Control Plane | 설계의 "저장" |
 | 파일 줄과 내려받기 | 화면 | 설계의 "화면" |
+| 본인에게 보내기 | Control Plane 과 플러그인. 점선의 화면은 아직 없다 | 설계의 "본인에게 보내기" |
 
 ## 실패
 
@@ -49,4 +55,5 @@ flowchart TD
 - 아직 받는 중이면 다시 누르지 않고 도구를 다시 부르게 한다.
 - 받지 않는 형식과 너무 큰 파일은 옮기지 않고 임시 파일을 지운다.
 - 용량이 찼거나 잠깐 저장할 수 없으면 임시 파일을 남긴다. 10분 안에 사용자가 용량을 비우면 다시 저장할 수 있다.
+- 확인 표가 만료했거나 이미 썼거나 연결한 계정이 바뀌었으면 보내지 않고 다시 확인하게 한다.
 - 브라우저가 꺼져 있으면 켜지 않는다. 끌 때 임시 파일도 사라져 받은 파일이 없다고 답한다.

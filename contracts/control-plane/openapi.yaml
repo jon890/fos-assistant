@@ -430,6 +430,12 @@ paths:
     $ref: './connectors.yaml#/paths/~1api~1v1~1connectors'
   /api/v1/connectors/icons:
     $ref: './connectors.yaml#/paths/~1api~1v1~1connectors~1icons'
+  /api/v1/file-sends:
+    $ref: './connectors.yaml#/paths/~1api~1v1~1file-sends'
+  /api/v1/file-sends/previews:
+    $ref: './connectors.yaml#/paths/~1api~1v1~1file-sends~1previews'
+  /api/v1/file-sends/targets:
+    $ref: './connectors.yaml#/paths/~1api~1v1~1file-sends~1targets'
   /api/v1/product-offers/{offerId}/cancel:
     $ref: './connectors.yaml#/paths/~1api~1v1~1product-offers~1{offerId}~1cancel'
   /api/v1/product-offers/{offerId}/choose:

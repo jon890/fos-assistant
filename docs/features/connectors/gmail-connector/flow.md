@@ -107,6 +107,7 @@ MCP 서버 이름은 `gmail` 이다. 인자는 읽기 도구 `search_messages` �
 | `trash_messages` | `WRITE` | 필요 | 닫았다 | 메일 휴지통으로 옮기기 | 고른 메일 최대 25통을 휴지통으로 옮긴다 |
 | `restore_messages` | `WRITE` | 필요 | 닫았다 | 휴지통의 메일 되살리기 | 휴지통의 메일 최대 25통을 꺼낸다 |
 | `send_message` | `WRITE` | 필요 | 닫았다 | 메일 보내기 | 새 메일을 보낸다 |
+| `send_file_to_self` | `WRITE` | 화면에서 확인 | 닫았다 | 내 Gmail 로 파일 보내기 | 비서에게 보이지 않는다. "내 파일" 의 파일을 연결한 계정의 주소로만 보낸다([설계](../../browser/browser-files/design.md#본인에게-보내기)) |
 | `reply_to_message` | `WRITE` | 필요 | 닫았다 | 답장 보내기 | 받은 메일의 스레드에 답장을 보낸다 |
 
 분류의 까닭이다.
@@ -144,6 +145,7 @@ MCP 서버 이름은 `gmail` 이다. 인자는 읽기 도구 `search_messages` �
 | `trash_messages` | `message_ids`(쉼표로 나눈 1~25개), `subjects`(같은 순서로 한 줄에 제목 하나) | `{count, message_ids}` |
 | `restore_messages` | `message_ids`, `subjects`(`trash_messages` 와 같은 모양) | `{count, message_ids}` |
 | `send_message` | `to`, `subject`, `body`, `cc`, `bcc` | `{id, thread_id}` |
+| `send_file_to_self` | `name`, `type`, `content_base64` | `{id, email}` |
 | `reply_to_message` | `message_id`, `to`, `subject`, `body`, `cc` | `{id, thread_id}` |
 
 - **받는 사람(`to`, `cc`, `bcc`)은 쉼표로 나눈 주소만 받는다. 표시 이름을 받지 않는다.** `a@example.com, b@example.net` 모양이다. 카드에 보이는 글과 실제 받는 주소가 다르게 읽힐 길을 없앤다. 주소 하나는 ASCII 영문자, 숫자, `.!#$%&'*+/=?^_{|}~-` 로 된 이름과 `@` 와 점으로 이은 도메인이다. 그 밖의 모양은 Gmail 을 부르지 않고 `GMAIL_INVALID_INPUT` 으로 거절한다. `이름 <주소>`, 따옴표, 괄호 주석, 꺾쇠, `:` 와 `;` 가 든 그룹 문법, ASCII 밖 글자, 인코딩된 낱말(`=?utf-8?b?...?=`)이 모두 여기 든다
