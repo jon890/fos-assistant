@@ -3,6 +3,7 @@ package com.bifos.assistant.mcp.application;
 import com.bifos.assistant.mcp.browser.application.dto.PaymentStep;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
 import com.bifos.assistant.mcp.application.dto.ScreenTarget;
 import com.bifos.assistant.browser.application.BrowserWorkPages;
@@ -42,6 +43,8 @@ import com.bifos.assistant.browser.domain.BrowserStrain;
 import com.bifos.assistant.browser.domain.BrowserStrainedException;
 import com.bifos.assistant.browser.application.UserBrowserRevival;
 import com.bifos.assistant.browser.application.dto.BrowserEndpoint;
+import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
+import com.bifos.assistant.browser.application.dto.BrowserTurnReason;
 import com.bifos.assistant.browser.application.dto.ReachableBrowser;
 import com.bifos.assistant.browser.application.dto.AgentControlStatus;
 import com.bifos.assistant.browser.application.dto.PageOpened;
@@ -917,13 +920,17 @@ class McpBrowserPageReadTest {
         var alert = new PageDialog("alert", "점검 안내");
         var met = new PageDialogs(new PageDialog("confirm", "연장할까요?", "A1", false), List.of(alert));
         screenOn(new ScreenRead("A1", PageRead.failed(PageReadStatus.DIALOG_OPEN), null).with(met));
-        assertThat(tools.onPurchaseDialog(caller, (screen, sites) -> screen.dialogs())).contains(met);
+        assertThat(tools.onPurchaseDialog(caller, stopped -> PageDialogs.NONE, (screen, sites) -> screen.dialogs())).contains(met);
         verify(tabs, never()).readLeavingAlerts(any(), any(), any());
 
         when(tabs.current(browserKey)).thenReturn(Optional.of(new CdpTarget("B1", "", "https://shop.example.com/")));
-        assertThat(tools.onPurchaseDialog(caller, (screen, sites) -> screen.dialogs())).as("탭이 바뀌었다").contains(met.closedOnly());
+        assertThat(tools.onPurchaseDialog(caller, stopped -> PageDialogs.NONE, (screen, sites) -> screen.dialogs())).as("탭이 바뀌었다").contains(met.closedOnly());
         screenOn(new ScreenRead("A1", PageRead.failed(PageReadStatus.DIALOG_OPEN), null));
-        assertThat(tools.onPurchaseDialog(caller, (screen, sites) -> screen.dialogs())).isEmpty();
+        assertThat(tools.onPurchaseDialog(caller, stopped -> PageDialogs.NONE, (screen, sites) -> screen.dialogs())).isEmpty();
+
+        doThrow(new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "held")).when(tabs).read(eq(browserKey), any(), any());
+        assertThat(tools.onPurchaseDialog(caller, Object::toString, (screen, sites) -> "답했다")).as("읽는 사이 사람이 가져가면 창이 없다고 하지 않고 멈춘 답을 준다")
+            .hasValueSatisfying(told -> assertThat(told).contains("human_held", "확인 창에 답하지 않았다"));
     }
 
 
@@ -1120,7 +1127,9 @@ class McpBrowserPageReadTest {
 
 
     private McpBrowserTabTools tools() {
-        BrowserToolAccess access = new BrowserToolAccess(startPolicy, browsers, notices, mock(BrowserTurnRequests.class), TestBrowserScopes.none(), RESOURCES);
+        BrowserTurnRequests turns = mock(BrowserTurnRequests.class);
+        when(turns.interrupted(any())).thenReturn(BrowserTurnAnswer.refused(BrowserTurnReason.TAKEN, 0));
+        BrowserToolAccess access = new BrowserToolAccess(startPolicy, browsers, notices, turns, TestBrowserScopes.none(), RESOURCES);
         TaskKnowledgeTrail trail = mock(TaskKnowledgeTrail.class);
         return new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), sites, runFrames, null, access, purchase, null, trail, ownedSites,
             loginGuard, TestBrowserScopes.none(),

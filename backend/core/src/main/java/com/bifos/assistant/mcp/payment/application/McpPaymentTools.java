@@ -104,7 +104,8 @@ public class McpPaymentTools {
             return verified.opened() ? McpToolService.success(CHOICE_VERIFY_HANDED) : refused(verified.refusal());
         }
         if (browser.usesChoice(caller)) {
-            return refused(browser.afterSubmitNext(browser.screenTarget(caller, tab).refusal()).orElse(CHOICE_ORDER_SHEET));
+            var shown = browser.screenTarget(caller, tab);
+            return shown.stopped() != null ? shown.stopped() : refused(browser.afterSubmitNext(shown.refusal()).orElse(CHOICE_ORDER_SHEET));
         }
         var target = browser.paymentTab(caller, tab);
         if (target.stopped() != null) {

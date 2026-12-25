@@ -123,6 +123,9 @@ public class McpPaymentIdentityTool {
 
     private Map<String, Object> onWindow(McpCaller caller, PaymentIdentityCall call) {
         var window = browser.choicePaymentWindow(caller);
+        if (window.stopped() != null) {
+            return window.stopped();
+        }
         if (!window.opened()) {
             return refused(window.refusal());
         }
@@ -158,8 +161,7 @@ public class McpPaymentIdentityTool {
             case NO_IDENTITY -> handed(caller, tab, "저장한 본인 정보를 쓸 수 없어 아무 값도 넣지 않았다.");
             case TAKEN -> {
                 purchase.releasePaymentWindow(caller);
-                yield McpToolService.jsonFailure(Map.of("status", "human_held", "message", "사용자가 「직접 할게요」 로 브라우저를 가져가 아무 값도 넣지 않았다."),
-                    ToolFailureText.askUser("human_held"));
+                yield browser.humanHeld(caller, "결제 창에 아무 값도 넣지 않았다");
             }
             case INVALID, UNREADABLE -> {
                 purchase.releasePaymentWindow(caller);
@@ -202,10 +204,14 @@ public class McpPaymentIdentityTool {
     /** 요청 단추를 눌렀을 수 있다. 넘길 화면이 남아 있지 않으면 다시 요청하지 않고 주문 내역으로 확인하게 한다. */
     private Map<String, Object> unsure(McpCaller caller, String tab, Map<String, CdpTarget> before, String agreed) {
         var opened = OpenedPaymentWindow.NONE;
+        String held = "";
         try {
             opened = windows.find(caller, tab, before);
             // 기다리는 동안 결제 창이 닫히거나 사람이 브라우저를 가져갈 수 있어 기다린 뒤에 본다
-            boolean shown = tab.equals(browser.choicePaymentWindow(caller).tabId());
+            var now = browser.choicePaymentWindow(caller);
+            boolean shown = tab.equals(now.tabId());
+            // 요청했을 수 있다는 답이 먼저라 멈춘 답을 그대로 주지 않고, 멈추라는 말만 덧붙인다
+            held = now.stopped() == null ? "" : " 지금은 브라우저를 쓸 수 없다. 여기서 짧게 끝내고, 이어 할 때 browser_page_read 로 화면을 먼저 읽는다.";
             if (opened.tab() != null) {
                 return windowOpened(caller, opened, "결제 앱으로 요청됐는지 확인하지 못했는데", agreed);
             }
@@ -219,7 +225,7 @@ public class McpPaymentIdentityTool {
         }
         purchase.leavePaymentWindow(caller);
         return told("checking_orders", "결제 앱으로 요청됐는지 확인하지 못했고 결제 창도 더 볼 수 없다. 다시 요청하거나 결제 단추를 누르지 않는다. 휴대폰의 결제 앱에 승인 요청이 왔는지 봐 달라고 "
-            + "알리고 주문 내역으로 결과를 확인한다." + beside(opened));
+            + "알리고 주문 내역으로 결과를 확인한다." + beside(opened) + held);
     }
 
 

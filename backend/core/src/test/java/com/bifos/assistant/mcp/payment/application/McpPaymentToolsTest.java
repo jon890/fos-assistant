@@ -263,6 +263,7 @@ class McpPaymentToolsTest {
         assertThat(tools.handoff(caller, "current", PaymentHandoffs.Stage.ORDER_SHEET, ORDER)).isSameAs(stopped);
         when(browser.usesChoice(caller)).thenReturn(true);
         assertThat(tools.handoff(caller, "current", PaymentHandoffs.Stage.VERIFY, null)).isSameAs(stopped);
+        assertThat(tools.handoff(caller, "current", PaymentHandoffs.Stage.ORDER_SHEET, ORDER)).as("마지막 선택 방식의 주문서 넘기기").isSameAs(stopped);
 
         verify(requests, never()).handOffScreen(any(), any(), any(), any(), any(), any(), anyBoolean());
         verify(handoffs, never()).open(any(), any(), any(), any(), any());

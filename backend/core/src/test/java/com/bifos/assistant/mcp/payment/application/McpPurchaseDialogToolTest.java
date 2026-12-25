@@ -23,6 +23,7 @@ import com.bifos.assistant.browser.domain.BrowserKeys;
 import com.bifos.assistant.browser.domain.OwnedSite;
 import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.mcp.application.McpBrowserTabTools;
+import com.bifos.assistant.mcp.application.dto.DialogAnswerCall;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -32,6 +33,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.BiFunction;
+import java.util.function.Function;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -68,8 +70,8 @@ class McpPurchaseDialogToolTest {
 
     private void shows(PageDialogs dialogs) {
         var screen = new ScreenRead("PAY", PageRead.failed(PageReadStatus.DIALOG_OPEN), null).with(dialogs);
-        when(browser.onPurchaseDialog(eq(caller), any())).thenAnswer(call -> {
-            BiFunction<ScreenRead, List<OwnedSite>, Object> answer = call.getArgument(1);
+        when(browser.onPurchaseDialog(eq(caller), any(), any())).thenAnswer(call -> {
+            BiFunction<ScreenRead, List<OwnedSite>, Object> answer = call.getArgument(2);
             return Optional.of(answer.apply(screen, List.of()));
         });
     }
@@ -137,7 +139,7 @@ class McpPurchaseDialogToolTest {
         when(purchase.answersDialog(caller, "PAY")).thenReturn(false);
         assertThat(call(EXTEND, true, false)).contains("refused", "browser_handoff");
         neverAnswered();
-        when(browser.onPurchaseDialog(eq(caller), any())).thenReturn(Optional.empty());
+        when(browser.onPurchaseDialog(eq(caller), any(), any())).thenReturn(Optional.empty());
         assertThat(call(EXTEND, true, false)).contains("refused", "답할 확인 창이 없다");
     }
 
@@ -202,5 +204,20 @@ class McpPurchaseDialogToolTest {
         assertThat(call(EXTEND, true, false)).contains("refused", "다시 보내지 않는다");
         assertThat(McpPurchaseDialogTool.callOf(JSON.readTree("{\"message\":\"글\",\"accept\":true}"))).isEmpty();
         assertThat(McpPurchaseDialogTool.callOf(JSON.readTree("{\"message\":\"\",\"accept\":true,\"confirms_payment\":false}"))).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("답하기 전에 사람이 브라우저를 가져갔으면 창이 없다고 하지 않고 멈추라는 답을 그대로 돌려주며, 확인 한 번을 쓰지 않는다")
+    void returnsStoppedAnswerAsIs() {
+        Map<String, Object> stopped = Map.of("isError", true);
+        when(browser.onPurchaseDialog(eq(caller), any(), any())).thenAnswer(call -> {
+            Function<Map<String, Object>, Object> told = call.getArgument(1);
+            return Optional.of(told.apply(stopped));
+        });
+
+        assertThat(tool.call(caller, new DialogAnswerCall(EXTEND, true, true))).isSameAs(stopped);
+        neverAnswered();
+        verify(purchase, never()).claimConfirmation(any());
     }
 }

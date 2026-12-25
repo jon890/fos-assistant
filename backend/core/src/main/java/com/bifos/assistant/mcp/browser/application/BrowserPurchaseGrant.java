@@ -70,6 +70,7 @@ public class BrowserPurchaseGrant {
     /**
      * 한 단계도 하지 못했다는 답과 함께 오면 제출이나 확인 단추를 누르지 않은 것이 확실한 상태다. 조작을 보내기 전에 멈췄거나 브라우저 서비스가 아무것도 하지 않고 거절했을
      * 때만 나온다. {@code TAKEN_OVER}, {@code STOPPED}, {@code COVERED} 는 누른 뒤에도 나올 수 있어 넣지 않는다.
+     * {@code TAKEN_BEFORE} 는 비서가 누르지 않았지만 화면을 가져간 사람이 그 주문을 직접 결제했을 수 있어 보낸 것으로 본다.
      */
     private static final Set<PageActStatus> NOT_PRESSED = EnumSet.of(PageActStatus.BROWSER_STOPPED, PageActStatus.UNKNOWN_TAB,
         PageActStatus.NON_PUBLIC_ADDRESS, PageActStatus.NOT_LOGGED, PageActStatus.PAGE_CHANGED, PageActStatus.SCREEN_CHANGED);

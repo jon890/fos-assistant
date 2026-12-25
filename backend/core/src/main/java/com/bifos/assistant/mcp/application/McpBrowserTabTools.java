@@ -230,21 +230,34 @@ public class McpBrowserTabTools implements BrowserClickReplies {
      * 맡긴 구매의 화면을 막은 확인 창을 방금 다시 읽어 넘겨준다. 만난 창이 없거나 이 실행이 다룰 화면이 아니면 빈 값이다. 답해도 되는 탭인지는 {@code answer} 가 본다.
      * 글을 비서에게 전하는 읽기라 알림창은 닫는다. 닫지 않는 읽기에는 서비스가 창의 글을 주지 않는다. 닫은 알림창만 있으면 남은 창 없이 넘긴다.
      *
+     * @param stopped 차례가 아니거나 사람이 가져가 멈춘 도구 결과를 답으로 옮긴다. 멈춘 일을 이미 적었을 수 있어 버리지 않는다
      * @param answer 창을 본 화면과 지금 플러그인이 맡는 사이트로 답을 정하고 보낸다. 화면 작업 안에서 돈다
      */
-    public <T> Optional<T> onPurchaseDialog(McpCaller caller, BiFunction<ScreenRead, List<OwnedSite>, T> answer) {
+    public <T> Optional<T> onPurchaseDialog(McpCaller caller, Function<Map<String, Object>, T> stopped, BiFunction<ScreenRead, List<OwnedSite>, T> answer) {
         if (!purchase.usesChoice(caller) || !purchase.attended(caller) || refuseWrite(caller).isPresent() || actPlan.paymentHeld(caller).isPresent()) {
             return Optional.empty();
         }
-        return tabs.withScreenAccess(caller.browserKey(), () -> {
-            Optional<List<OwnedSite>> sites = ownedSites.sites(caller);
-            if (access.turn(caller).isPresent() || ready(caller).isPresent() || sites.isEmpty()) {
-                return Optional.empty();
+        try {
+            return tabs.withScreenAccess(caller.browserKey(), () -> {
+                Optional<Map<String, Object>> refused = access.turn(caller).or(() -> ready(caller));
+                if (refused.isPresent()) {
+                    return refused.map(stopped);
+                }
+                Optional<List<OwnedSite>> sites = ownedSites.sites(caller);
+                if (sites.isEmpty()) {
+                    return Optional.empty();
+                }
+                ScreenRead read = tabs.read(caller.browserKey(), caller.browserTabScope(), sites.get());
+                ScreenRead screen = blockedNow(caller, read) ? read : read.with(read.dialogs().closedOnly());
+                return PageDialogs.NONE.equals(screen.dialogs()) ? Optional.empty() : Optional.of(answer.apply(screen, sites.get()));
+            });
+        } catch (ApiException ex) {
+            if (ex.code() != ErrorCode.BROWSER_HUMAN_HELD) {
+                throw ex;
             }
-            ScreenRead read = tabs.read(caller.browserKey(), caller.browserTabScope(), sites.get());
-            ScreenRead screen = blockedNow(caller, read) ? read : read.with(read.dialogs().closedOnly());
-            return PageDialogs.NONE.equals(screen.dialogs()) ? Optional.empty() : Optional.of(answer.apply(screen, sites.get()));
-        });
+            // 사람이 쥐었다는 거절은 읽기와 답하기 모두 창에 답을 보내기 전에만 나온다
+            return Optional.of(stopped.apply(humanHeld(caller, "확인 창에 답하지 않았다")));
+        }
     }
 
 
@@ -293,8 +306,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             return paymentTabRefused("결제 화면을 이미 사람에게 넘겼다. 사람이 마칠 때까지 기다린다.");
         }
         return tabs.withScreenAccess(caller.browserKey(), () -> {
-            if (ready(caller).isPresent()) {
-                return paymentTabRefused("결제 창을 확인하지 못했다. 화면을 다시 읽고 다시 부른다.");
+            Optional<Map<String, Object>> stopped = ready(caller);
+            if (stopped.isPresent()) {
+                return new PaymentTabResult(null, null, stopped.get());
             }
             ScreenRead screen = handoffRead(caller, null);
             Optional<String> unsure = screen == null ? unsureDialog(caller) : Optional.empty();

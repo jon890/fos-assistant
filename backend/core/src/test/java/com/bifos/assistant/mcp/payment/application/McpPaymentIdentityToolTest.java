@@ -298,9 +298,26 @@ class McpPaymentIdentityToolTest {
     void waitsWhenHumanTookBrowserBeforeSending() {
         when(identities.request(any(), any(), any(), any(), any(), any(), any())).thenReturn(PaymentIdentityOutcome.TAKEN, PaymentIdentityOutcome.REQUESTED);
 
-        assertThat(call(FILL)).contains("human_held", "아무 값도 넣지 않았다");
+        Map<String, Object> held = Map.of("status", "human_held");
+        when(browser.humanHeld(caller, "결제 창에 아무 값도 넣지 않았다")).thenReturn(held);
+
+        assertThat(call(FILL)).as("멈춘 일을 적는 공통 답을 쓴다").isEqualTo(held.toString());
         verify(purchase, never()).handPaymentWindow(any(), any(), anyBoolean());
         assertThat(call(FILL)).contains("approval_requested");
+    }
+
+
+    @Test
+    @DisplayName("결제 창을 확인하기 전에 멈췄으면 그 답을 그대로 돌려주고, 요청한 뒤에 멈췄으면 다시 요청하지 말라는 말과 여기서 끝내라는 말을 함께 한다")
+    void passesStoppedAnswer() {
+        var stopped = new PaymentTabResult(null, null, Map.of("status", "taken"));
+        when(browser.choicePaymentWindow(caller)).thenReturn(stopped, new PaymentTabResult("PAY", null, "2"), stopped);
+        assertThat(call(FILL)).isEqualTo(stopped.stopped().toString());
+        verifyNoInteractions(identities);
+        verify(purchase, never()).claimPaymentWindow(any());
+
+        when(identities.request(any(), any(), any(), any(), any(), any(), any())).thenReturn(PaymentIdentityOutcome.UNSURE);
+        assertThat(call(FILL)).contains("checking_orders", "다시 요청하거나 결제 단추를 누르지 않는다", "여기서 짧게 끝내고");
     }
 
 

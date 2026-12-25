@@ -19,6 +19,7 @@ import com.bifos.assistant.mcp.domain.BrowserToolText;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -65,7 +66,7 @@ public class McpPurchaseDialogTool {
             return readOnly.get();
         }
         // 닫은 알림창의 글은 답하지 않은 까닭과 함께 준다
-        return browser.onPurchaseDialog(caller, (screen, sites) -> result(answer(caller, call, screen, sites), screen.dialogs().closedOnly()))
+        return browser.onPurchaseDialog(caller, Function.identity(), (screen, sites) -> result(answer(caller, call, screen, sites), screen.dialogs().closedOnly()))
             .orElseGet(() -> result(refused(NO_DIALOG), PageDialogs.NONE));
     }
 
