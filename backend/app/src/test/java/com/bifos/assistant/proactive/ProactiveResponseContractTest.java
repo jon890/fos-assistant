@@ -108,13 +108,15 @@ class ProactiveResponseContractTest {
         UUID id = UUID.randomUUID();
         when(followUps.list(USER)).thenReturn(List.of(new FollowUpSnapshot(id, null, null, "명세서 확인", null, false, FollowUpStatus.OPEN,
             true, 5L, NOW, NOW, null, null, false, "이번 달 명세서를 정리해 줘", null)));
-        when(starts.start(USER, id)).thenReturn(new FollowUpStart(true, id), new FollowUpStart(false, id));
+        when(starts.start(USER, id, false)).thenReturn(new FollowUpStart(true, id), new FollowUpStart(false, id));
 
         mvc.perform(get("/api/v1/follow-ups")).andExpect(status().isOk())
             .andExpect(jsonPath("$[0].startText").value("이번 달 명세서를 정리해 줘"));
-        mvc.perform(post("/api/v1/follow-ups/{id}/start", id)).andExpect(status().isOk())
+        mvc.perform(post("/api/v1/follow-ups/{id}/start", id)
+            .contentType(MediaType.APPLICATION_JSON).content("{\"proposal\":false}")).andExpect(status().isOk())
             .andExpect(jsonPath("$.outcome").value("STARTED"));
-        mvc.perform(post("/api/v1/follow-ups/{id}/start", id)).andExpect(status().isOk())
+        mvc.perform(post("/api/v1/follow-ups/{id}/start", id)
+            .contentType(MediaType.APPLICATION_JSON).content("{\"proposal\":false}")).andExpect(status().isOk())
             .andExpect(jsonPath("$.outcome").value("ALREADY_STARTED"));
     }
 

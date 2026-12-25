@@ -118,7 +118,7 @@ export function FollowUpCard({ followUp }: { followUp: FollowUpView }) {
 
   /** 시작했거나 이미 시작했으면 그 대화로 간다. 그 대화를 보는 중이면 옮기지 않고 대기 말풍선과 답을 받는다. */
   async function startAndOpen(id: string) {
-    const result = await startFollowUp(id);
+    const result = await startFollowUp(id, proposal !== null);
     if (result.ok && !(await startedInChat(result.data.conversationId)))
       router.push(`/chat/${result.data.conversationId}`);
     return result;

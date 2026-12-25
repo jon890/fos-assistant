@@ -36,6 +36,10 @@ public final class FollowUpDtos {
         }
     }
 
+    /** @param proposal 화면이 제안 카드로 보이던 것을 눌렀으면 참, 챙기는 할 일이면 거짓이다 */
+    public record StartFollowUpRequest(Boolean proposal) {
+    }
+
 
     static FollowUpView from(FollowUpSnapshot snapshot) {
         FollowUpStatusView status = switch (snapshot.status()) {

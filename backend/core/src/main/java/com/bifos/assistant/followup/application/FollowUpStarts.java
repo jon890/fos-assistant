@@ -71,16 +71,17 @@ public class FollowUpStarts {
     /**
      * 시작 글을 보낸다. 앞서 넣은 글이 대기 중이거나 그 글로 시작한 일이 끝나지 않았으면 새로 넣지 않는다.
      *
-     * @throws ApiException 요청자의 할 일이 아니면 {@code FOLLOW_UP_NOT_FOUND}, 챙기는 할 일이나 만료되지 않은 제안이 아니거나 시작 글이 없으면 {@code FOLLOW_UP_STATE_CONFLICT},
+     * @param proposal 화면이 제안 카드로 보이던 것을 눌렀는가. 다른 기기에 남은 제안 카드로 이미 받아들여 끝난 일을 다시 시작하지 않게 한다
+     * @throws ApiException 요청자의 할 일이 아니면 {@code FOLLOW_UP_NOT_FOUND}, 챙기는 할 일이나 만료되지 않은 제안이 아니거나 누른 화면과 상태가 다르거나 시작 글이 없으면 {@code FOLLOW_UP_STATE_CONFLICT},
      * 대기 줄이 가득 찼으면 {@code PENDING_QUEUE_FULL}
      */
-    public FollowUpStart start(CurrentUser user, UUID id) {
+    public FollowUpStart start(CurrentUser user, UUID id, boolean proposal) {
         if (followUps.findByPublicIdAndUserId(id, user.id()).isEmpty()) {
             throw notFound();
         }
         // 기본 대화가 없으면 따로 커밋해 만든다. 할 일 줄을 잠근 채 만들지 않는다
         Conversation room = rooms.findOrCreate(user);
-        Pressed pressed = transactions.execute(status -> press(user, id, room));
+        Pressed pressed = transactions.execute(status -> press(user, id, room, proposal));
         if (pressed.appended() != null) {
             pending.afterResumeAppended(pressed.appended());
         }
@@ -90,16 +91,20 @@ public class FollowUpStarts {
 
 
     /** 할 일 줄을 잠그고 표시를 확인한 뒤 글과 표시를 함께 남긴다. 제안이면 함께 받아들인다. 트랜잭션 안에서 부른다(rule-68). */
-    private Pressed press(CurrentUser user, UUID id, Conversation room) {
+    private Pressed press(CurrentUser user, UUID id, Conversation room, boolean proposal) {
         FollowUp row = followUps.findByPublicIdAndUserIdForUpdate(id, user.id()).orElseThrow(FollowUpStarts::notFound);
         StartDetail detail = details.read(row).orElse(null);
         Instant now = clock.instant();
         if (!row.status().open() || row.expiredAt(now) || detail == null) {
-            throw new ApiException(ErrorCode.FOLLOW_UP_STATE_CONFLICT, "this follow-up cannot be started");
+            throw conflict();
         }
         Optional<UUID> running = running(user, row, detail);
         if (running.isPresent()) {
             return new Pressed(null, running.get());
+        }
+        // 앞에서 같은 제안의 일이 돌고 있으면 그 대화로 보냈다. 여기서는 이미 받아들인 제안으로 새 일을 시작하지 않는다
+        if (proposal != (row.status() == FollowUpStatus.PROPOSED)) {
+            throw conflict();
         }
         long last = messages.findFirstByConversationIdOrderByIdDesc(room.id()).map(ChatMessage::id).orElse(0L);
         PendingAppend appended = pending.appendResume(user, room.id(), detail.startText(),
@@ -182,6 +187,11 @@ public class FollowUpStarts {
         }
         return runs.stream().anyMatch(run -> run.status() == ExecutionStatus.RUNNING)
             || startedWorks.unfinished(user, conversationId, sent.get().id(), runs.stream().map(AgentExecution::treeRootId).toList());
+    }
+
+
+    private static ApiException conflict() {
+        return new ApiException(ErrorCode.FOLLOW_UP_STATE_CONFLICT, "this follow-up cannot be started");
     }
 
 

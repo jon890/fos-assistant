@@ -619,7 +619,7 @@ paths:
       tags:
       - proactive
       operationId: startFollowUp
-      description: 할 일의 "지금 하기" 와 제안의 "지금 바로 진행하기" 다. 제안이면 받아들이기와 시작을 한 번에 한다. 저장한 시작 글을 요청자의 기본 대화의 대기 줄에 넣는다. 도는 답이 없으면 곧바로 새 사용자 메시지가 되고, 있으면 그 답이 끝난 뒤 보낸다. 요청 본문은 없고 글을 정하지 못한다. 두 번 눌러도 한 번만 시작한다. 대기 글을 취소했거나 시작한 실행이 끝났는데 할 일이 열려 있으면 다시 시작한다. 요청자의 할 일이 없으면 404(FOLLOW_UP_NOT_FOUND), 챙기는(OPEN) 할 일이나 만료되지 않은 제안(PROPOSED)이 아니거나 시작 글이 없으면 409(FOLLOW_UP_STATE_CONFLICT), 대기 줄이 가득 찼으면 409(PENDING_QUEUE_FULL)다
+      description: 할 일의 "지금 하기" 와 제안의 "지금 바로 진행하기" 다. 제안이면 받아들이기와 시작을 한 번에 한다. 저장한 시작 글을 요청자의 기본 대화의 대기 줄에 넣는다. 도는 답이 없으면 곧바로 새 사용자 메시지가 되고, 있으면 그 답이 끝난 뒤 보낸다. 요청은 화면이 제안으로 보고 눌렀는지만 알리고 글을 정하지 못한다. 두 번 눌러도 한 번만 시작한다. 대기 글을 취소했거나 시작한 실행이 끝났는데 할 일이 열려 있으면 다시 시작한다. 요청자의 할 일이 없으면 404(FOLLOW_UP_NOT_FOUND), 챙기는(OPEN) 할 일이나 만료되지 않은 제안(PROPOSED)이 아니거나 시작 글이 없거나 누른 화면이 본 것과 상태가 다르면(다른 기기에서 이미 받아들인 제안) 409(FOLLOW_UP_STATE_CONFLICT), 대기 줄이 가득 찼으면 409(PENDING_QUEUE_FULL)다
       parameters:
       - name: id
         in: path
@@ -627,6 +627,12 @@ paths:
         schema:
           type: string
           format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartFollowUpRequest'
+        required: true
       responses:
         '200':
           description: 시작했거나 이미 시작했다
@@ -1668,6 +1674,14 @@ components:
           description: TOOLSETS_NOT_ALLOWED 일 때 끌 toolset 이름이다. 다른 까닭이면 빈 목록이다
           items:
             type: string
+    StartFollowUpRequest:
+      type: object
+      properties:
+        proposal:
+          type: boolean
+          description: 화면이 제안 카드로 보이던 것을 눌렀으면 참, 챙기는 할 일이면 거짓이다. 지금 상태와 다르면 새로 시작하지 않는다
+      required:
+      - proposal
     UpdateFollowUpRequest:
       type: object
       description: 보낸 칸만 고친다. 기한에 null 을 보내면 지우고, 제목과 기다림에 null 을 보내면 기존 값을 유지한다

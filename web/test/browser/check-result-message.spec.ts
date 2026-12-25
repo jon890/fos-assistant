@@ -225,7 +225,10 @@ async function openRoomWithResult(page: Page, testInfo: TestInfo) {
       }),
   );
   await page.route(`**/api/follow-ups/${ids.s1}/start`, (route: Route) => {
-    expect(route.request().postData(), "보낼 글을 요청에 담는다").toBeNull();
+    expect(
+      route.request().postDataJSON(),
+      "글 없이 제안을 눌렀다고만 알린다",
+    ).toEqual({ proposal: true });
     statuses.s1 = "OPEN";
     return route.fulfill({
       json: { outcome: "STARTED", conversationId: roomId },
