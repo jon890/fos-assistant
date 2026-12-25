@@ -18,14 +18,19 @@ import com.bifos.assistant.mcp.domain.BrowserToolText;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.shared.util.ToolFailureText;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BiPredicate;
 import java.util.function.Function;
+import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
+import java.util.stream.IntStream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -44,8 +49,12 @@ public class MoneyPressGate {
     private static final int UNSURE_LIMIT = 2;
     /** 같은 단추를 판단하는 동안 화면이 이만큼 바뀌면 더 판단하지 않고 승인 카드로 안내한다. */
     private static final int CHANGED_LIMIT = 3;
-    /** 저절로 흐르는 시계와 남은 시간이다. 화면이 그대로인지 볼 때 뺀다. */
+    /** 화면 글의 시각이다. 고정된 회차 시각도 이 모양이라, 지난 시간만큼 달라졌을 때만 흐르는 시각으로 본다. */
     private static final Pattern CLOCK = Pattern.compile("\\d{1,2}(?::\\d{2}){1,2}");
+    /** 요소 이름의 흐르는 시각이다. {@code 시:분} 은 단추가 고르는 회차일 수 있어 초까지 있는 것만 본다. */
+    private static final Pattern LABEL_CLOCK = Pattern.compile("\\d{1,2}(?::\\d{2}){2}");
+    /** 흐른 시각과 지난 시간의 차이로 받아들일 초다. */
+    private static final long CLOCK_SLACK_SECONDS = 2;
     private final MoneyActionJudge judge;
     private final BrowserPurchaseGrant purchase;
     private final McpBrowserRetries retries;
@@ -137,11 +146,15 @@ public class MoneyPressGate {
                     : refused("purchase_recheck_unsure", BrowserToolText.MONEY_UNSURE_MESSAGE, BrowserToolText.MONEY_UNSURE_NEXT, verdict.reason()));
         }
         Map<String, Object> failure = new LinkedHashMap<>();
+        long rereadAt = System.nanoTime();
         ScreenRead after = reread.apply(failure);
         if (after == null) {
             return MoneyPressChecked.refused(failure);
         }
-        if (same(before, after, ref, input, ask.money().effect())) {
+        long least = TimeUnit.NANOSECONDS.toSeconds(rereadAt - ask.readAt()) - CLOCK_SLACK_SECONDS;
+        long most = TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - ask.readAt()) + CLOCK_SLACK_SECONDS;
+        BiPredicate<Long, Long> ran = (from, to) -> Math.abs(from - to) >= least && Math.abs(from - to) <= most;
+        if (same(before, after, ref, ran) && sameButClock(CLOCK, input.text(), MoneyActionJudge.input(after.read(), ref, ask.money().effect()).text(), ran)) {
             return MoneyPressChecked.press(after);
         }
         log.info("구매 단추 판단을 버렸다 executionId={} cause=purchase_button page_changed=true", caller.executionId());
@@ -150,42 +163,55 @@ public class MoneyPressGate {
     }
 
 
-    /** 판단한 화면이 그대로인가. 문서와 주소, 누를 요소, 판단에 준 글이 모두 같아야 한다. */
-    private static boolean same(ScreenRead before, ScreenRead after, String ref, MoneyActionInput input, String effect) {
+    /** 문서와 주소, 누를 요소가 그대로인가. */
+    private static boolean same(ScreenRead before, ScreenRead after, String ref, BiPredicate<Long, Long> ran) {
         PageRead was = before.read();
         PageRead now = after.read();
         return after.dialogs().closed().isEmpty() && Objects.equals(before.tabId(), after.tabId()) && was.document().equals(now.document())
             && Objects.equals(before.documentUrl(), after.documentUrl())
-            && withoutClock(was.identity(ref).toString()).equals(withoutClock(now.identity(ref).toString()))
+            && sameButClock(LABEL_CLOCK, was.identity(ref).toString(), now.identity(ref).toString(), ran)
             && target(was, ref).equals(target(now, ref))
-            && was.paymentScreen() == now.paymentScreen() && was.authenticationRequired() == now.authenticationRequired()
-            && withoutClock(input.text()).equals(withoutClock(MoneyActionJudge.input(now, ref, effect).text()));
+            && was.paymentScreen() == now.paymentScreen() && was.authenticationRequired() == now.authenticationRequired();
     }
 
 
-    /** 누를 요소의 목적지와 상태다. 칸의 값과 주변 글처럼 단추가 그대로여도 달라지는 칸은 뺀다. */
+    /** 누를 요소의 목적지와 상태다. 칸의 값과 주변 글처럼 단추가 그대로여도 달라지는 칸은 빼고, 이름은 {@link PageRead#identity} 로 본다. */
     private static Map<String, Object> target(PageRead read, String ref) {
         Map<String, Object> target = new LinkedHashMap<>(read.element(ref).orElseGet(Map::of));
         target.keySet().removeAll(PageRead.FIELD_VALUE_KEYS);
         target.remove(PageRead.CLICK_KEY);
-        target.computeIfPresent("label", (key, label) -> withoutClock(label.toString()));
+        target.remove("label");
         return target;
     }
 
 
-    private static String withoutClock(String text) {
-        return CLOCK.matcher(text).replaceAll("");
+    /** 두 글이 같은가. 같은 자리의 시각은 그사이 흐른 만큼 달라졌어도 같다고 본다. 회차 시각처럼 다르게 바뀐 시각은 다른 글이다. */
+    private static boolean sameButClock(Pattern clock, String was, String now, BiPredicate<Long, Long> ran) {
+        if (!clock.matcher(was).replaceAll(":").equals(clock.matcher(now).replaceAll(":"))) {
+            return false;
+        }
+        List<String> from = clock.matcher(was).results().map(MatchResult::group).toList();
+        List<String> to = clock.matcher(now).results().map(MatchResult::group).toList();
+        return from.size() == to.size() && IntStream.range(0, from.size())
+            .allMatch(i -> from.get(i).equals(to.get(i)) || from.get(i).split(":").length == to.get(i).split(":").length
+                && ran.test(seconds(from.get(i)), seconds(to.get(i))));
+    }
+
+
+    /** 마지막 칸을 초로 읽는다. */
+    private static long seconds(String clock) {
+        return Arrays.stream(clock.split(":")).mapToLong(Long::parseLong).reduce(0, (sum, part) -> sum * 60 + part);
     }
 
 
     /**
-     * 실행 안에서 같은 단추를 가리키는 값이다. 탭, 조각({@code #})을 뺀 주소, 단추의 종류와 시각을 뺀 이름으로 만들고 원문은 남기지 않는다. 상품을 조회 글로 나누는
+     * 실행 안에서 같은 단추를 가리키는 값이다. 탭, 조각({@code #})을 뺀 주소, 단추의 종류와 초까지 있는 시각을 뺀 이름으로 만들고 원문은 남기지 않는다. 상품을 조회 글로 나누는
      * 가게가 있어 물음표 뒤도 넣는다.
      */
     private static String button(ScreenRead screen, String ref) {
         Map<String, Object> element = screen.read().element(ref).orElseGet(Map::of);
         return Sha256.hex(screen.tabId() + "\n" + Objects.toString(screen.documentUrl(), "").split("#", 2)[0] + "\n" + element.get("kind") + "\n"
-            + withoutClock(String.valueOf(element.get("label"))));
+            + LABEL_CLOCK.matcher(String.valueOf(element.get("label"))).replaceAll(""));
     }
 
 

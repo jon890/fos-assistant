@@ -106,6 +106,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BinaryOperator;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
@@ -2188,7 +2189,7 @@ class McpBrowserTabToolsTest {
             cdp.pageRead = PRODUCT_ON_SALE.replace("화면 본문", "화면 본문 마감까지 01:59:58");
             return PRESSABLE;
         });
-        cdp.pageRead = PRODUCT_ON_SALE.replace("화면 본문", "화면 본문 마감까지 02:00:03");
+        cdp.pageRead = PRODUCT_ON_SALE.replace("화면 본문", "화면 본문 마감까지 01:59:59");
         readBeforeAction();
 
         JsonNode pressed = call("browser_page_act", buy());
@@ -2209,7 +2210,7 @@ class McpBrowserTabToolsTest {
             cdp.pageRead = at.apply("01:59:58");
             return PRESSABLE;
         });
-        cdp.pageRead = at.apply("02:00:03");
+        cdp.pageRead = at.apply("01:59:59");
         readBeforeAction();
 
         JsonNode pressed = call("browser_page_act", buy());
@@ -2218,6 +2219,43 @@ class McpBrowserTabToolsTest {
         assertThat(asked).hasSize(1);
         assertThat(service.acts).singleElement().satisfies(sent -> assertThat(sent.steps()).singleElement()
             .satisfies(step -> assertThat(step.target().label()).isEqualTo("01:59:58 안에 구매")));
+    }
+
+
+    @Test
+    @DisplayName("회차 시각만 다른 예매 단추는 하나가 막힌 뒤에도 다른 하나를 새로 판단한다")
+    void judgesAnotherShowtimeAnew() throws Exception {
+        List<LoginJudgeRun> asked = productScreen(run -> run.input().contains("\"label\":\"13:00") ? PRESSABLE : "{\"reason\": \"\", \"verdict\": \"may_charge\"}");
+        cdp.pageRead = page("https://ticket.example.com/show", """
+            {"ref":"e3","kind":"button","label":"10:30 예매","effect":"buy:test"},
+            {"ref":"e4","kind":"button","label":"13:00 예매","effect":"buy:test"}""");
+        readBeforeAction();
+
+        assertThat(text(call("browser_page_act", buy()))).contains("purchase_approval_required");
+        JsonNode pressed = call("browser_page_act", money(act("e4", "click", null), "none", true));
+
+        assertThat(isError(pressed)).as(text(pressed)).isFalse();
+        assertThat(asked).hasSize(2);
+        assertThat(service.acts).singleElement().satisfies(sent -> assertThat(sent.steps()).singleElement()
+            .satisfies(step -> assertThat(step.target().label()).isEqualTo("13:00 예매")));
+    }
+
+
+    @ParameterizedTest(name = "{0}, {2} 에서 {1}, {3} 로")
+    @CsvSource({"10:30 예매, 13:00 예매, 본문, 본문", "10:30 예매, 10:31 예매, 본문, 본문", "예매, 예매, 10:30 회차, 13:00 회차", "예매, 예매, 10:30:00 회차, 10:30:40 회차"})
+    @DisplayName("판단하는 동안 같은 번호의 단추 이름이나 화면 글의 회차가 바뀌면 누르지 않는다")
+    void dropsAnswerWhenShowtimeChanged(String was, String now, String wasText, String nowText) throws Exception {
+        BinaryOperator<String> show = (label, body) -> page("https://ticket.example.com/show",
+            "{\"ref\":\"e3\",\"kind\":\"button\",\"label\":\"" + label + "\",\"effect\":\"buy:test\"}").replace("화면 본문", body);
+        productScreen(run -> {
+            cdp.pageRead = show.apply(now, nowText);
+            return PRESSABLE;
+        });
+        cdp.pageRead = show.apply(was, wasText);
+        readBeforeAction();
+
+        assertThat(text(call("browser_page_act", buy()))).contains("page_changed");
+        assertThat(service.acts).isEmpty();
     }
 
 

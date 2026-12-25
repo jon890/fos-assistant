@@ -574,6 +574,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             return ownedSites.listUnavailable();
         }
         ScreenRead screen = readPage(caller, sites.get(), expectedTab, failure, false, null, delegated, null);
+        long readAt = System.nanoTime();
         if (screen == null) {
             return failure;
         }
@@ -635,7 +636,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 toolSites.recordRule(caller.executionId(), caller.context().toolCallId(), McpBrowserActPlan.identityRule(caller, read));
                 return McpBrowserActPlan.identityRequired();
             }
-            var checked = moneyGate.check(new MoneyPressAsk(caller, screen, MoneyPressGate.pressed(steps, handoff), order != null, money),
+            var checked = moneyGate.check(new MoneyPressAsk(caller, screen, readAt, MoneyPressGate.pressed(steps, handoff), order != null, money),
                 unread -> readPage(caller, sites.get(), null, unread, false, null, delegated, null));
             if (checked.refusal() != null) {
                 // 보낸 결제의 결과를 기다리는 동안은 새 구매나 다시 누르기를 안내하지 않는다
