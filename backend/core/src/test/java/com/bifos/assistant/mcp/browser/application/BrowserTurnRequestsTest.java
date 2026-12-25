@@ -85,6 +85,29 @@ class BrowserTurnRequestsTest {
 
 
     @Test
+    @DisplayName("도구가 도는 도중 가져갔으면 차례를 청하지 않고 멈춘 일을 한 번 적는다")
+    void interruptedRecordsNotice() {
+        AgentExecution caller = execution(null);
+        when(charge.read(USER)).thenReturn(TAKEN);
+
+        assertThat(requests.interrupted(caller).reason()).isEqualTo(BrowserTurnReason.TAKEN);
+        verify(notices, times(1)).record(caller);
+        verify(turns, never()).request(anyLong(), anyString(), any(), anyBoolean());
+    }
+
+
+    @Test
+    @DisplayName("도구가 도는 도중 가져갔다가 답이 나가기 전에 돌려줬으면 멈춘 일을 적지 않고 차례를 다시 받는다")
+    void interruptedThenGivenBackContinues() {
+        when(charge.read(USER)).thenReturn(HumanCharge.NOBODY);
+        when(turns.request(anyLong(), anyString(), any(), anyBoolean())).thenReturn(BrowserTurnAnswer.GRANTED);
+
+        assertThat(requests.interrupted(execution(null)).granted()).isTrue();
+        verify(notices, never()).record(any());
+    }
+
+
+    @Test
     @DisplayName("다른 일이 쓰는 중이면 앞에 선 수를 붙인 기다림 글이고, 사람이 쥐었으면 돌려달라는 글이다")
     void waitingTexts() {
         assertThat(BrowserTurnRequests.waitingText(2, false)).isEqualTo("다른 작업이 브라우저를 쓰는 중이에요 · 앞에 2건");

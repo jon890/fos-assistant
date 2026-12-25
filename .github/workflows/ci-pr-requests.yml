@@ -31,6 +31,8 @@ jobs:
             const label = '검사:전체';
             const titlePrefix = `PR #${pull_number}: `;
 
+            const pause = () => new Promise((resolve) => setTimeout(resolve, 3_000));
+
             async function currentPr() {
               const { data } = await github.request('GET /repos/{owner}/{repo}/pulls/{pull_number}', pull);
               return data;
@@ -50,8 +52,13 @@ jobs:
                 core.notice(`CI 실행 ${runId} 에 취소를 요청했다.`);
               } catch (error) {
                 if (error.status !== 409) throw error;
-                const { data } = await github.request('GET /repos/{owner}/{repo}/actions/runs/{run_id}', target);
-                if (data.status !== 'completed') throw error;
+                // 방금 끝난 실행은 취소를 거절하면서도 조회에는 잠시 진행 중으로 나온다.
+                for (let tries = 0; tries < 10; tries += 1) {
+                  const { data } = await github.request('GET /repos/{owner}/{repo}/actions/runs/{run_id}', target);
+                  if (data.status === 'completed') return;
+                  await pause();
+                }
+                throw error;
               }
             }
 
@@ -64,8 +71,6 @@ jobs:
               }
               return;
             }
-
-            const pause = () => new Promise((resolve) => setTimeout(resolve, 3_000));
 
             async function runById(run_id) {
               const { data } = await github.request('GET /repos/{owner}/{repo}/actions/runs/{run_id}', { ...repo, run_id });

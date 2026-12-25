@@ -110,12 +110,13 @@ public class ConnectorConnectionController {
 
     /**
      * 연결이 준비됐으면 그 서비스를 쓸 에이전트에 붙인다(docs/features/connectors/connector/flow.md 의 「연결 뒤 붙이기」).
-     * 붙였으면 바인딩이 생겼으므로 연결을 다시 읽어 응답에 넣는다. 이미 붙어 있어 건너뛴 때도 다시 읽는다. 같은 연결로 겹친 다른 요청이
+     * 붙였거나 설치 호출이 실패했으면 바인딩이 생겼을 수 있으므로 연결을 다시 읽어 응답에 넣는다. 화면은 실패한 줄을 서버가 다시 할 예정인지
+     * 이 바인딩으로 안다. 이미 붙어 있어 건너뛴 때도 다시 읽는다. 같은 연결로 겹친 다른 요청이
      * 잠금 안에서 먼저 붙였으면 {@code connected} 는 붙기 전 모습이라, 그대로 주면 화면이 아직 쓸 수 없다고 보인다.
      */
     private ConnectionView withAttachment(CurrentUser user, String id, ConnectionSnapshot connected) {
         ConnectionAttachment attachment = attachments.attachReady(user, id);
-        boolean bindingsMayHaveChanged = attachment.status() == ConnectionAttachment.Status.ATTACHED
+        boolean bindingsMayHaveChanged = attachment.status() != ConnectionAttachment.Status.SKIPPED
             || ConnectionAttachment.ALREADY_BOUND.equals(attachment.reason());
         ConnectionSnapshot snapshot = bindingsMayHaveChanged ? connections.read(user, id) : connected;
         if (snapshot.status() == ConnectionStatus.READY) {
