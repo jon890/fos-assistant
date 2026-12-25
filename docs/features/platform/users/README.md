@@ -14,6 +14,6 @@ covers: `backend/core/src/main/java/com/bifos/assistant/user/`, `backend/core/sr
 - 사람을 더하는 순서: `backend/core/src/main/java/com/bifos/assistant/people/application/PersonRegistrar.java`
 - 로그인 경로: `backend/core/src/main/java/com/bifos/assistant/people/presentation/SignInController.java`
 - 첫 로그인의 기본 비서: `backend/core/src/main/java/com/bifos/assistant/people/application/FirstAgentCreator.java`
-- 꺼진 사용자 막기: `backend/core/src/main/java/com/bifos/assistant/shared/auth/ControlPlaneJwtFilter.java`, `web/src/lib/control-plane.ts`
+- 꺼진 사용자 막기: `backend/shared/src/main/java/com/bifos/assistant/shared/auth/ControlPlaneJwtFilter.java`, `web/src/lib/control-plane.ts`
 - 정리: `backend/core/src/main/java/com/bifos/assistant/people/application/UserPurger.java`
 - 결정: [ADR-018](../../../../backend/docs/adr/ADR-018-사용자-추가는-control-plane-이-끝까지-한다.md), [ADR-059](../../../adr/ADR-059-꺼진-사용자는-control-plane-이-요청마다-막고-웹이-세션을-끊는다.md), [ADR-20261101 / user-purge](../../../../backend/docs/adr/ADR-20261101-user-purge.md)

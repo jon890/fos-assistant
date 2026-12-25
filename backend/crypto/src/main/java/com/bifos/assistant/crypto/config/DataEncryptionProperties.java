@@ -1,6 +1,8 @@
 package com.bifos.assistant.crypto.config;
 
 import com.bifos.assistant.crypto.application.dto.BackfillDirection;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
@@ -16,35 +18,28 @@ import org.springframework.validation.annotation.Validated;
  * @param required 참이면 KEK 가 없을 때 기동을 멈춘다
  * @param dekCacheTtl 푼 데이터 key 를 메모리에 두는 시간
  * @param dekCacheMaxEntries 메모리에 두는 데이터 key 의 수. 넘으면 가장 오래 쓰지 않은 것부터 버린다
- * @param backfill 이미 있는 줄을 매분 고치는 배치의 방향. 비우면 {@code SEAL} 이다
- * @param backfillBatch 한 번에 칸마다 고치는 줄 수의 상한. 0 이하면 200 이다
+ * @param backfill 이미 있는 줄을 매분 고치는 배치의 방향
+ * @param backfillBatch 한 번에 칸마다 고치는 줄 수의 상한
  */
 @Validated
 @ConfigurationProperties(prefix = "assistant.data-encryption")
 public record DataEncryptionProperties(
-    String kekFile,
-    String activeKekId,
-    boolean required,
-    Duration dekCacheTtl,
-    int dekCacheMaxEntries,
-    BackfillDirection backfill,
-    int backfillBatch) {
+    @NotNull String kekFile,
+    @NotNull String activeKekId,
+    @NotNull Boolean required,
+    @NotNull Duration dekCacheTtl,
+    @Positive int dekCacheMaxEntries,
+    @NotNull BackfillDirection backfill,
+    @NotNull @Positive Integer backfillBatch) {
 
     public DataEncryptionProperties {
-        kekFile = kekFile == null ? "" : kekFile.strip();
-        activeKekId = activeKekId == null ? "" : activeKekId.strip();
-        dekCacheTtl = dekCacheTtl == null ? Duration.ofMinutes(10) : dekCacheTtl;
-        if (dekCacheMaxEntries <= 0) {
-            dekCacheMaxEntries = 1000;
-        }
-        backfill = backfill == null ? BackfillDirection.SEAL : backfill;
-        if (backfillBatch <= 0) {
-            backfillBatch = 200;
-        }
-        if (kekFile.isEmpty() != activeKekId.isEmpty()) {
+        kekFile = strip(kekFile);
+        activeKekId = strip(activeKekId);
+        // 빠진 칸은 위의 표시가 칸 이름과 함께 알린다. 여기서는 두 칸이 모두 있을 때 칸 사이의 조건만 본다
+        if (kekFile != null && activeKekId != null && kekFile.isEmpty() != activeKekId.isEmpty()) {
             throw new IllegalArgumentException("data encryption: kek-file 과 active-kek-id 는 함께 채우거나 함께 비워야 한다");
         }
-        if (required && kekFile.isEmpty()) {
+        if (Boolean.TRUE.equals(required) && kekFile != null && kekFile.isEmpty()) {
             throw new IllegalArgumentException("data encryption: required 인데 kek-file 이 비어 있다");
         }
     }
@@ -52,5 +47,10 @@ public record DataEncryptionProperties(
 
     public boolean configured() {
         return !kekFile.isEmpty();
+    }
+
+
+    private static String strip(String value) {
+        return value == null ? null : value.strip();
     }
 }

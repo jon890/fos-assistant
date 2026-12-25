@@ -311,7 +311,7 @@ class ArtifactVaultListTest {
 
     private ArtifactVaultFinder finder(long quotaBytes, long maxFileBytes) {
         return new ArtifactVaultFinder(
-            rows, metas, conversations, new ArtifactVaultProperties(quotaBytes, maxFileBytes, null, null, null), null);
+            rows, metas, conversations, new ArtifactVaultProperties(quotaBytes, maxFileBytes, 104_857_600L, 1_000, Duration.ofSeconds(60)), null);
     }
 
 

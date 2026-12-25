@@ -20,6 +20,7 @@ import com.bifos.assistant.crypto.application.DataKeyService;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.testsupport.ApplicationSettings;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.ChatResponseContract;
 import com.bifos.assistant.testsupport.FakeLinkImageWeb;
@@ -370,10 +371,10 @@ class ArtifactVaultBundleTest {
         write(dadConversation, "limit/b.png", new byte[8]);
         write(dadConversation, "limit/c.png", new byte[8]);
 
-        ArtifactVaultService fileLimit = service(new ArtifactVaultProperties(null, 32L, null, null, null));
-        ArtifactVaultService bundleLimit = service(new ArtifactVaultProperties(null, null, 60L, null, null));
-        ArtifactVaultService countLimit = service(new ArtifactVaultProperties(null, null, null, 3, null));
-        ArtifactVaultService quota = service(new ArtifactVaultProperties(60L, null, null, null, null));
+        ArtifactVaultService fileLimit = service(new ArtifactVaultProperties(5_368_709_120L, 32L, 104_857_600L, 1_000, Duration.ofSeconds(60)));
+        ArtifactVaultService bundleLimit = service(new ArtifactVaultProperties(5_368_709_120L, 26_214_400L, 60L, 1_000, Duration.ofSeconds(60)));
+        ArtifactVaultService countLimit = service(new ArtifactVaultProperties(5_368_709_120L, 26_214_400L, 104_857_600L, 3, Duration.ofSeconds(60)));
+        ArtifactVaultService quota = service(new ArtifactVaultProperties(60L, 26_214_400L, 104_857_600L, 1_000, Duration.ofSeconds(60)));
 
         assertRejected(() -> fileLimit.vault(dad.id(), dadConversation.id(), "limit/one.html"),
             ErrorCode.ARTIFACT_VAULT_UNSUPPORTED);
@@ -391,7 +392,7 @@ class ArtifactVaultBundleTest {
     @Test
     @DisplayName("훑은 뒤 보관하는 사이에 원본이 지워지거나 바뀌면 묶음 전체를 되돌린다")
     void rollsBackWhenOriginalChangesWhileKeeping() {
-        ArtifactVaultService removing = service(ArtifactVaultProperties.defaults(), (bundle) -> {
+        ArtifactVaultService removing = service(ApplicationSettings.of(ArtifactVaultProperties.class), (bundle) -> {
             Path folder = Path.of(properties.root()).toAbsolutePath().resolve(String.valueOf(dadConversation.id()));
             uncheckedDelete(folder.resolve("page/img/hero.png"));
         });
@@ -400,7 +401,7 @@ class ArtifactVaultBundleTest {
         assertThat(vaultedRowCount(dad)).isZero();
 
         write(dadConversation, "page/img/hero.png", PNG);
-        ArtifactVaultService changing = service(ArtifactVaultProperties.defaults(),
+        ArtifactVaultService changing = service(ApplicationSettings.of(ArtifactVaultProperties.class),
             (bundle) -> write(dadConversation, "page/img/big.png", new byte[] {9, 9, 9, 9, 9, 9, 9, 9}));
         assertRejected(() -> changing.vault(dad.id(), dadConversation.id(), "page/index.html"),
             ErrorCode.ARTIFACT_VAULT_UNSUPPORTED);
@@ -575,7 +576,7 @@ class ArtifactVaultBundleTest {
     void rejectsWhenTooManyVaultsRun() throws Exception {
         CountDownLatch entered = new CountDownLatch(2);
         CountDownLatch release = new CountDownLatch(1);
-        ArtifactVaultService busy = service(ArtifactVaultProperties.defaults(), (bundle) -> {
+        ArtifactVaultService busy = service(ApplicationSettings.of(ArtifactVaultProperties.class), (bundle) -> {
             entered.countDown();
             await(release);
         });

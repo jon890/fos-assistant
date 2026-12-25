@@ -4,6 +4,7 @@ import com.bifos.assistant.hermes.domain.ConnectorSnapshotCapabilities;
 import com.bifos.assistant.chat.contentdraft.application.ContentDraftImages;
 import com.bifos.assistant.chat.artifact.application.GeneratedImageService;
 import com.bifos.assistant.chat.artifact.infra.ArtifactStore;
+import com.bifos.assistant.testsupport.TestHermesProperties;
 import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicReference;
 import tools.jackson.databind.JsonNode;
@@ -49,7 +50,6 @@ import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.hermes.infra.HttpContentDraftSnapshotClient;
-import com.bifos.assistant.hermes.config.HermesProperties;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
@@ -177,8 +177,7 @@ class ContentDraftSnapshotsTest extends ContentDraftFixture {
         });
         server.start();
         try {
-            var http = new HttpContentDraftSnapshotClient(new HermesProperties(null, "http://127.0.0.1:" + server.getAddress().getPort(),
-                "synthetic-token", null, null, null, null, null));
+            var http = new HttpContentDraftSnapshotClient(TestHermesProperties.of(null, "http://127.0.0.1:" + server.getAddress().getPort(), "synthetic-token", null));
             var real = new ContentDraftSnapshots(access, mutations, snapshotInputs, bindingAccess, snapshotRows, revisionRows, draftRows, http, json, clock, attachments);
             var accepted = real.preview(owner, conversation.id(), draftId, 1, binding.id(), origin.id());
             assertThat(accepted.preview().revision()).isEqualTo(1L);

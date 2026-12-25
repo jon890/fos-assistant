@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.artifact.config;
 
+import jakarta.validation.constraints.NotNull;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
@@ -19,11 +20,7 @@ import org.springframework.validation.annotation.Validated;
  */
 @Validated
 @ConfigurationProperties(prefix = "assistant.artifact")
-public record ArtifactProperties(String root, String agentRoot, Integer retentionDays, Long generatedImageMaxBytes) {
-
-
-    private static final int DEFAULT_RETENTION_DAYS = 30;
-    private static final long DEFAULT_GENERATED_IMAGE_MAX_BYTES = 20L * 1024 * 1024;
+public record ArtifactProperties(String root, String agentRoot, @NotNull Integer retentionDays, @NotNull Long generatedImageMaxBytes) {
 
     public ArtifactProperties {
         // 설정의 자리표시자는 환경 변수가 아예 없을 때만 기동을 멈춘다. 빈 문자열은 여기서 막는다.
@@ -33,7 +30,5 @@ public record ArtifactProperties(String root, String agentRoot, Integer retentio
         if (agentRoot == null || agentRoot.isBlank()) {
             throw new IllegalStateException("assistant.artifact.agent-root is required");
         }
-        retentionDays = retentionDays == null ? DEFAULT_RETENTION_DAYS : retentionDays;
-        generatedImageMaxBytes = generatedImageMaxBytes == null ? DEFAULT_GENERATED_IMAGE_MAX_BYTES : generatedImageMaxBytes;
     }
 }

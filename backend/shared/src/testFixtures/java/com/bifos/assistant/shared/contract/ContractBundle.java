@@ -8,7 +8,7 @@ import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
 /**
- * Gradle 의 {@code :core:bundleContract} 가 부른다. 계약의 {@code $ref} 를 한 번 풀어 JSON 한 파일로 쓴다.
+ * Gradle 의 {@code :shared:bundleContract} 가 부른다. 계약의 {@code $ref} 를 한 번 풀어 JSON 한 파일로 쓴다.
  *
  * <p>swagger-parser 는 다른 파일을 가리키는 {@code $ref} 하나를 풀 때마다 그 YAML 파일을 통째로 다시 파싱해, 풀기만 테스트 JVM
  * 마다 CI 에서 약 15초가 걸렸다(2026-12-14 측정). 이 파일을 테스트가 {@link ContractFiles#load()} 로 읽으면 0.1초 안팎이다.

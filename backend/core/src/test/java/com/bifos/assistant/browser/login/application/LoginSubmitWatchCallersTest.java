@@ -17,7 +17,8 @@ import org.junit.jupiter.api.Test;
 @DisplayName("제출 감지를 거는 곳")
 class LoginSubmitWatchCallersTest {
 
-    private static final List<Path> ROOTS = List.of(Path.of("core/src/main/java"), Path.of("admin/src/main/java"), Path.of("app/src/main/java"));
+    private static final List<Path> ROOTS = List.of(Path.of("shared/src/main/java"), Path.of("crypto/src/main/java"),
+        Path.of("core/src/main/java"), Path.of("admin/src/main/java"), Path.of("app/src/main/java"));
 
 
     @Test

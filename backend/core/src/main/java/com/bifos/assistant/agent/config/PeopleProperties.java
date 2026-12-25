@@ -4,6 +4,7 @@ import com.bifos.assistant.agent.application.AgentDefaultToolsets;
 import com.bifos.assistant.agent.domain.AgentToolPolicy;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
+import jakarta.validation.constraints.NotNull;
 import java.util.LinkedHashSet;
 import java.util.List;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -16,7 +17,7 @@ import org.springframework.validation.annotation.Validated;
  * 않은 근거는 {@code backend/docs/adr/ADR-002-profile은-나누고-ai-계정은-가족이-함께-쓴다.md} 에 있다.
  * profile 은 사람마다 나누고 AI 계정은 가족이 함께 쓴다.
  *
- * <p>기본값을 코드에 둔다. 없다고 기동을 막을 값이 아니다. 다르게 써야 하면 관리자가 에이전트 관리
+ * <p>에이전트 하나만 다르게 써야 하면 관리자가 에이전트 관리
  * 화면에서 그 에이전트만 고친다.
  *
  * <p>설정 이름이 {@code assistant.people} 인 까닭은 처음에 {@code people} 이 갖던 설정이기 때문이다.
@@ -29,20 +30,23 @@ import org.springframework.validation.annotation.Validated;
 @Validated
 @ConfigurationProperties(prefix = "assistant.people")
 public record PeopleProperties(
-    CostMode defaultCostMode, CredentialScope defaultCredentialScope, List<String> defaultToolsets) {
+    @NotNull CostMode defaultCostMode, @NotNull CredentialScope defaultCredentialScope, @NotNull List<String> defaultToolsets) {
 
     public PeopleProperties {
-        defaultCostMode = defaultCostMode == null ? CostMode.SUBSCRIPTION : defaultCostMode;
-        defaultCredentialScope = defaultCredentialScope == null ? CredentialScope.SHARED_HOUSEHOLD : defaultCredentialScope;
-        defaultToolsets = defaultToolsets == null ? List.of() : List.copyOf(defaultToolsets);
-        for (String name : defaultToolsets) {
+        defaultToolsets = defaultToolsets == null ? null : withShell(defaultToolsets);
+    }
+
+
+    /** 켤 수 없는 이름이면 기동을 멈추고, 빠진 셸 계열을 채운다. */
+    private static List<String> withShell(List<String> toolsets) {
+        for (String name : toolsets) {
             if (!AgentToolPolicy.allowedAsDefault(name)) {
                 throw new IllegalArgumentException(
                     "assistant.people.default-toolsets allows only owner-tier and sandbox toolsets: " + name);
             }
         }
-        LinkedHashSet<String> names = new LinkedHashSet<>(defaultToolsets);
+        LinkedHashSet<String> names = new LinkedHashSet<>(toolsets);
         names.addAll(AgentToolPolicy.SHELL_TOOLSETS);
-        defaultToolsets = List.copyOf(names);
+        return List.copyOf(names);
     }
 }

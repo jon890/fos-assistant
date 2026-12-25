@@ -7,5 +7,5 @@
 covers: `docs/features/admin/admin-module-split/spec.md`, `docs/features/admin/admin-module-split/design.md`
 
 요구와 결정은 스펙 [`admin-module-split/spec.md`](spec.md), 구조와 PR 나눔은 설계 [`admin-module-split/design.md`](design.md) 가 갖는다.
-서버는 `core`, `admin`, `app` Gradle 모듈로 나뉘고, 웹 관리자 화면은 `@fos/admin` 패키지에 있다.
+서버의 관리자 코드는 Gradle 모듈 `admin` 에 있고, 웹 관리자 화면은 `@fos/admin` 패키지에 있다.
 관리자 영역의 메뉴와 첫 화면은 [`admin-area`](../admin-area/README.md) 가 갖는다.

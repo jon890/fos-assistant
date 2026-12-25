@@ -5,10 +5,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionClaimCodec;
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionTicket;
-import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.ConnectorExecutionClaimTestSupport;
+import com.bifos.assistant.testsupport.TestHermesProperties;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -70,7 +70,7 @@ class ConnectorExecutionTicketVectorTest extends ConnectorExecutionClaimTestSupp
     @Test
     @DisplayName("정상 고정 ticket도 다른 dashboardToken 설정과 서명 한 바이트 변조에서는 거절한다")
     void rejectsChangedTokenAndTamperedSignature() {
-        var properties = new HermesProperties(null, null, "another-public-test-token", null, null, null, null, null);
+        var properties = TestHermesProperties.of(null, null, "another-public-test-token", null);
         // authenticate는 DB나 HTTP에 접근하지 않으므로 그 의존성을 전달하지 않는다.
         var other = new ConnectorExecutionTicket(null, codec, null, null, null, null, clock, properties);
         assertThatThrownBy(() -> other.authenticate(ticket("signatureBase64Url")))

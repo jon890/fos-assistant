@@ -2,8 +2,6 @@ package com.bifos.assistant.browser.config;
 
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.boot.context.properties.bind.ConstructorBinding;
-import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.validation.annotation.Validated;
 
 /**
@@ -20,17 +18,16 @@ import org.springframework.validation.annotation.Validated;
 @Validated
 @ConfigurationProperties(prefix = "assistant.browser-turn")
 public record BrowserTurnProperties(
-    @DefaultValue("20s") Duration waitMax,
-    @DefaultValue("5m") Duration subtaskStartHold,
-    @DefaultValue("1m") Duration grantHold,
-    @DefaultValue("3m") Duration resumeHold,
-    @DefaultValue("10m") Duration giveUpAfter,
-    @DefaultValue("15s") Duration sweepDelay,
-    @DefaultValue("30m") Duration cardHold,
-    @DefaultValue("5m") Duration heldGiveUpAfter) {
+    Duration waitMax,
+    Duration subtaskStartHold,
+    Duration grantHold,
+    Duration resumeHold,
+    Duration giveUpAfter,
+    Duration sweepDelay,
+    Duration cardHold,
+    Duration heldGiveUpAfter) {
 
     /** 0 이하이면 기동을 멈춘다. 0 이면 차례를 받자마자 놓아 아무도 브라우저를 쓰지 못한다. */
-    @ConstructorBinding
     public BrowserTurnProperties {
         requirePositive("wait-max", waitMax);
         requirePositive("subtask-start-hold", subtaskStartHold);
@@ -40,12 +37,6 @@ public record BrowserTurnProperties(
         requirePositive("sweep-delay", sweepDelay);
         requirePositive("card-hold", cardHold);
         requirePositive("held-give-up-after", heldGiveUpAfter);
-    }
-
-
-    public BrowserTurnProperties(Duration waitMax, Duration subtaskStartHold, Duration grantHold, Duration resumeHold, Duration giveUpAfter,
-        Duration sweepDelay) {
-        this(waitMax, subtaskStartHold, grantHold, resumeHold, giveUpAfter, sweepDelay, Duration.ofMinutes(30), Duration.ofMinutes(5));
     }
 
 
