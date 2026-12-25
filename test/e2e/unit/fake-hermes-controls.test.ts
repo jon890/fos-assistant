@@ -758,7 +758,10 @@ test("글을 정해 붙잡으면 먼저 온 다른 실행은 그대로 끝나고
     });
     assert.equal(held.status, 204);
 
-    assert.equal(await submit("앞 검사가 남긴 질문", "fos-before"), "completed");
+    assert.equal(
+      await submit("앞 검사가 남긴 질문", "fos-before"),
+      "completed",
+    );
     assert.equal(await submit("이번 검사의 질문", "fos-now"), "running");
   } finally {
     await hermes.close();
