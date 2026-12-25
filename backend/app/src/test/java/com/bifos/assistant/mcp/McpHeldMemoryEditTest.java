@@ -151,7 +151,7 @@ class McpHeldMemoryEditTest {
             .put("content", "매운 건 못 먹고 회를 좋아한다").put("summary", "매운 것 못 먹음, 회 좋아함"));
 
         assertThat(isError(result)).as(text(result)).isFalse();
-        assertThat(text(result)).startsWith("기존 기억을 고쳤다.").contains(NOTICE, "user_profile_update");
+        assertThat(text(result)).startsWith("saved=true status=updated memory_id=").contains("기존 기억을 고쳤다.").contains(NOTICE, "user_profile_update");
         Memory revised = memoryRepository.findById(memory.id()).orElseThrow();
         assertThat(revised.content()).isEqualTo("매운 건 못 먹고 회를 좋아한다\n" + NAME_QUOTE);
         assertThat(revised.title()).isEqualTo("호칭과 음식");
@@ -184,7 +184,7 @@ class McpHeldMemoryEditTest {
             .put("content", "다음 달 15일에 이직 면접이 있다"));
 
         assertThat(isError(result)).as(text(result)).isFalse();
-        assertThat(text(result)).startsWith("지식 문서를 고쳤다.").contains(NOTICE);
+        assertThat(text(result)).startsWith("saved=true status=updated memory_id=").contains(NOTICE);
         Memory revised = memoryRepository.findById(document.id()).orElseThrow();
         assertThat(revised.content()).isEqualTo("다음 달 15일에 이직 면접이 있다\n" + WORK_QUOTE);
         assertThat(holds.holdOf(revised).orElseThrow().revision()).isEqualTo(revised.revision());
