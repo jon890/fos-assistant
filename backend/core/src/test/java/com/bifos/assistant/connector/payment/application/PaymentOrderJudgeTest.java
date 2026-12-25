@@ -92,6 +92,33 @@ class PaymentOrderJudgeTest {
 
 
     @Test
+    @DisplayName("수량과 옵션이 보이지 않은 줄은 빈 값으로 보내고, 지시문은 빈 값을 다르다는 뜻으로 읽지 않게 한다")
+    void hiddenQuantityAndOptionsStayEmpty() {
+        var hidden = new Line("삼다수 2L 12개", 11_900L, null, SINCE.plusSeconds(60), null, Source.ORDERS, "주문접수");
+
+        String input = PaymentOrderJudge.input(EXPECTED, new PaymentOrderReport(true, List.of(hidden)), ZONE).orElseThrow();
+
+        String history = input.substring(input.indexOf("<external-data>"));
+        assertThat(history).contains("\"quantity\":null", "\"options\":[]");
+        assertThat(PaymentOrderJudge.INSTRUCTIONS).contains("`quantity` 가 null 이거나 `options` 가 비었으면");
+    }
+
+
+    @Test
+    @DisplayName("수량이 보이지 않은 줄을 있음으로 고르면 금액이 승인값 안일 때만 완료로 받는다")
+    void hiddenQuantityStillChecksAmount() {
+        for (var expected : Map.of(11_900L, Result.FOUND, 25_800L, Result.AMBIGUOUS).entrySet()) {
+            var line = new Line("삼다수 2L 12개", expected.getKey(), null, SINCE.plusSeconds(60), null, Source.ORDERS, "주문접수");
+            var report = new PaymentOrderReport(true, List.of(line));
+
+            var result = PaymentOrderMatch.accepted(AUTH, List.of(APPROVED), report, Result.FOUND, 1, 1, SINCE.plusSeconds(120));
+
+            assertThat(result).as("금액 " + expected.getKey()).isEqualTo(expected.getValue());
+        }
+    }
+
+
+    @Test
     @DisplayName("판정 모델이 다른 주문이라 없음으로 답하면 없음을 받는다")
     void none() {
         assertThat(judge("{\"verdict\":\"NONE\",\"reason\":\"다른 상품만 있다\"}", new AtomicReference<>()).result()).isEqualTo(Result.NONE);
