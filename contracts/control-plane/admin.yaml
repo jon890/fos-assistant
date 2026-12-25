@@ -2412,6 +2412,41 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PlaybookConflict' }
+  /api/v1/admin/task-knowledge/playbooks/{site}/delete:
+    parameters:
+    - $ref: '#/components/parameters/PlaybookSiteKey'
+    post:
+      operationId: adminDeletePlaybook
+      tags: [admin]
+      summary: 읽은 버전을 기준으로 사이트의 공용 파일을 모두 지움
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DeletePlaybookRequest' }
+      responses:
+        '204':
+          description: 마지막 원문을 이력에 남기고 사이트의 모든 파일을 지웠다
+        '400':
+          description: 요청 값이 잘못됐거나 지울 수 없는 항목이다. 브라우저 공통 요령과 로그인 값을 저장하지 않기로 정한 사이트는 지우지 않는다
+          content:
+            application/json:
+              schema: { $ref: common.yaml#/components/schemas/ErrorResponse }
+        '403':
+          description: 관리자만 지울 수 있다
+          content:
+            application/json:
+              schema: { $ref: common.yaml#/components/schemas/ErrorResponse }
+        '404':
+          description: 공용 파일이 없는 사이트다
+          content:
+            application/json:
+              schema: { $ref: common.yaml#/components/schemas/ErrorResponse }
+        '409':
+          description: 확인한 뒤 파일이나 버전이 바뀌어 아무것도 지우지 않았다
+          content:
+            application/json:
+              schema: { $ref: common.yaml#/components/schemas/ErrorResponse }
   /api/v1/admin/task-knowledge/proposals:
     get:
       operationId: adminListTaskKnowledgeProposals
@@ -2659,6 +2694,15 @@ components:
       properties:
         expectedRevision: { type: integer, minimum: 1 }
         restoreRevision: { type: integer, minimum: 1 }
+    DeletePlaybookRequest:
+      type: object
+      required: [expectedRevisions]
+      properties:
+        expectedRevisions:
+          type: object
+          description: 확인한 모든 파일의 경로와 버전. 하나라도 지금과 다르면 지우지 않는다
+          minProperties: 1
+          additionalProperties: { type: integer, minimum: 1 }
     PlaybookConflict:
       type: object
       required: [code, message]

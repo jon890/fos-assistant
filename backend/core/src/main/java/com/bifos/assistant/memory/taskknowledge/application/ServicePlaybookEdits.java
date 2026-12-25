@@ -98,6 +98,32 @@ public class ServicePlaybookEdits {
     }
 
 
+    /** 확인한 파일과 버전이 지금과 모두 같을 때만 사이트를 지운다. 파일 하나만 빠지면 사이트를 읽을 수 없어 한 번에 지우고, 마지막 원문은 이력에 남긴다. */
+    @Transactional
+    public void delete(Long editor, String site, Map<String, Integer> expectedRevisions) {
+        if (PlaybookFormat.common(site)) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "브라우저 공통 요령은 지울 수 없습니다.");
+        }
+        // 편집과 같은 순서로 잠근다. main 을 먼저 잠가 같은 사이트의 저장과 겹치지 않게 한다.
+        entries.lockPublicFile(fileKey(site, PlaybookFormat.MAIN)).orElseThrow(ServicePlaybookEdits::notFound);
+        Map<String, Memory> files = new LinkedHashMap<>();
+        PlaybookFormat.FILES.forEach(path -> entries.lockPublicFile(fileKey(site, path)).ifPresent(file -> files.put(path, file)));
+        var actual = files.entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, entry -> entry.getValue().revision()));
+        if (!actual.equals(expectedRevisions)) {
+            throw new ApiException(ErrorCode.MEMORY_REVISION_CONFLICT, "확인한 뒤 파일이 바뀌었습니다. 현재 파일을 다시 확인해 주세요.");
+        }
+        Map<String, String> contents = new LinkedHashMap<>();
+        files.forEach((path, file) -> contents.put(path, file.content()));
+        if (validateSite(site, contents).loginValuesNever()) {
+            // 지우면 이 표시도 사라져 다음 로그인부터 값이 저장될 수 있다.
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "로그인 값을 저장하지 않기로 정한 사이트라 지울 수 없습니다. 지우면 그 보호도 사라집니다.");
+        }
+        Instant now = clock.instant();
+        revisions.saveAll(files.values().stream().map(file -> MemoryRevision.of(file, MemoryChangeType.DELETED, editor, null, now)).toList());
+        memories.deleteAll(files.values());
+    }
+
+
     private static Playbook validateNewSite(String site, Map<String, String> contents) {
         if (PlaybookFormat.common(site)) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "브라우저 공통 요령은 사이트로 만들 수 없습니다.");
