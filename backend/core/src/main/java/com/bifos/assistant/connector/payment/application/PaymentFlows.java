@@ -192,18 +192,58 @@ public class PaymentFlows implements PaymentFlowHooks {
 
     /**
      * 주문서를 다시 여는 중에 사람이 마쳤거나 그만둔 구매인가. 다시 열라는 지시를 받고 이미 돌던 답이 주문서를 또 넘기면 같은 주문을 두 번 결제할 수 있어 거절한다(스펙 DECISION4).
-     * 내역으로 결제를 확인하기 전이거나 그만뒀으면 같은 구매를 모두 거절하고, 내역으로 확인해 닫힌 뒤에는 그 전에 시작한 실행만 거절한다. 새 메시지로 부탁했거나 사람이 고쳐 다시
-     * 시킨 구매는 막지 않는다.
+     * 내역으로 결제를 확인하기 전이거나 그만뒀으면 같은 구매를 모두 거절한다. 내역으로 확인해 닫힌 결제는 {@link #confirmedPayments} 가 본다. 새 메시지로 부탁했거나 사람이
+     * 고쳐 다시 시킨 구매는 막지 않는다.
      *
      * @param differentOrder 비서가 닫은 결제와 다른 주문이라고 밝혔다. 맡긴 구매에서 끝냄이나 그만둠으로 닫은 결제는 보지 않는다
      */
     boolean answeredReopening(AgentExecution origin, boolean differentOrder) {
+        return reopenedSheets(origin).filter(root -> !confirmed(root.flow().phase()))
+            .filter(root -> !(differentOrder && origin.subtaskId() != null && closedByUser(root.flow().phase())))
+            .anyMatch(root -> todoClosedWhileReopening(root.flow()) || reopeningAnsweredAt(root).filter(at -> !correctedAfter(origin, at)).isPresent());
+    }
+
+
+    /**
+     * 주문서를 다시 여는 중에 사람이 응답했고 내역으로 결제를 확인해 닫은 같은 구매의 결제다. 응답 전부터 돌던 일이 같은 주문서를 또 넘기면 두 번 결제할 수 있다. 응답 뒤에 이어 간
+     * 답의 다음 구매에는 없다. 앞서 돌던 일이 응답 뒤에 새로 맡긴 실행은 그 일로 본다.
+     */
+    List<PaymentFlow> confirmedPayments(AgentExecution origin) {
+        Instant started = workStartedAt(origin);
+        return reopenedSheets(origin).filter(root -> confirmed(root.flow().phase()))
+            .filter(root -> reopeningAnsweredAt(root).filter(at -> !correctedAfter(origin, at) && !started.isAfter(at)).isPresent())
+            .map(PaymentRoot::flow).toList();
+    }
+
+
+    /** 주문서를 다시 열라고 시킨 적이 있는 같은 구매의 주문서 묶음이다. */
+    private Stream<PaymentRoot> reopenedSheets(AgentExecution origin) {
         return roots(origin.userId(), origin.conversationId()).stream()
             .filter(root -> root.flow().kind() == PaymentKind.ORDER_SHEET && root.flow().retried())
-            .filter(root -> !(differentOrder && origin.subtaskId() != null && closedByUser(root.flow().phase())))
             .filter(root -> Objects.equals(root.flow().scope().subtaskId(), origin.subtaskId())
-                && (origin.subtaskId() != null || samePurchaseQuestion(root.first(), origin)))
-            .anyMatch(root -> todoClosedWhileReopening(root.flow()) || reopeningAnsweredAt(root).filter(at -> refusesLateSheet(root.flow().phase(), at, origin)).isPresent());
+                && (origin.subtaskId() != null || samePurchaseQuestion(root.first(), origin)));
+    }
+
+
+    /** 내역으로 결제를 확인해 닫혔는가. 할 일 끝냄은 사람의 말로만 닫은 것이라 결과 모름과 같이 다룬다. */
+    private static boolean confirmed(PaymentPhase phase) {
+        return phase == PaymentPhase.DONE || phase == PaymentPhase.PAYMENT_CONFIRMED;
+    }
+
+
+    /** 그 실행을 맡긴 일이 시작한 때다. 직접 대화면 실행 트리의 루트이고, 하위 작업이면 그 하위 작업 안에서 가장 먼저 맡긴 실행이다. */
+    private Instant workStartedAt(AgentExecution run) {
+        AgentExecution first = run;
+        while (first.parentExecutionId() != null) {
+            AgentExecution child = first;
+            AgentExecution parent = executions.findById(child.parentExecutionId())
+                .filter(found -> found.id() < child.id() && sameConversation(found, child) && Objects.equals(found.subtaskId(), child.subtaskId())).orElse(null);
+            if (parent == null) {
+                break;
+            }
+            first = parent;
+        }
+        return first.startedAt();
     }
 
 
@@ -244,19 +284,9 @@ public class PaymentFlows implements PaymentFlowHooks {
     }
 
 
-    private boolean refusesLateSheet(PaymentPhase phase, Instant answeredAt, AgentExecution origin) {
-        if (origin.subtaskId() != null && correctedAfter(origin, answeredAt)) {
-            return false;
-        }
-        // 할 일 끝냄은 사람의 말로만 닫은 것이라 결과 모름과 같이 다룬다
-        boolean confirmed = phase == PaymentPhase.DONE || phase == PaymentPhase.PAYMENT_CONFIRMED;
-        return !confirmed || !origin.startedAt().isAfter(answeredAt);
-    }
-
-
     /** 응답한 뒤 사람이 하위 작업을 고쳐 다시 줄 세웠고, 그 뒤에 시작한 실행인가. 줄 선 시각 앞의 실행은 옛 지시의 것이다. */
     private boolean correctedAfter(AgentExecution origin, Instant answeredAt) {
-        return subtasks.findById(origin.subtaskId()).map(DelegatedSubtask::queuedAt)
+        return origin.subtaskId() != null && subtasks.findById(origin.subtaskId()).map(DelegatedSubtask::queuedAt)
             .filter(queued -> queued.isAfter(answeredAt) && !origin.startedAt().isBefore(queued)).isPresent();
     }
 
