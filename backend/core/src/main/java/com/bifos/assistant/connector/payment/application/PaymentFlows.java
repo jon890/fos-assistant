@@ -69,6 +69,7 @@ import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -232,6 +233,52 @@ public class PaymentFlows implements PaymentFlowHooks {
             .filter(root -> root.flow().kind() == PaymentKind.ORDER_SHEET)
             .filter(root -> Objects.equals(root.flow().scope().subtaskId(), origin.subtaskId())
                 && (origin.subtaskId() != null || samePurchaseQuestion(root.first(), origin)));
+    }
+
+
+    /**
+     * 같은 부탁을 받은 다른 일이 앞서 넘긴 결제다. 답이 주문서를 직접 넘기면서 같은 구매를 하위 작업에도 맡기거나, 하위 작업 둘이 같은 구매를 맡으면 카드가 둘 떠 두 번 결제할 수
+     * 있다. 보내지 않은 결제만 빼고 열린 카드까지 모두 본다. 같은 주문인지는 비서가 보고 밝힌다. 내역에서 확인된 결제는 그 뒤에 이어 간 답의 다음 구매를 막지 않는다. 자기 주문서를
+     * 다시 열라는 지시를 받은 일은 그 주문서를 넘겨야 하므로 보지 않는다.
+     */
+    List<PaymentFlow> relatedPayments(AgentExecution origin) {
+        List<PaymentRoot> roots = roots(origin.userId(), origin.conversationId());
+        if (roots.stream().anyMatch(root -> root.flow().phase() == PaymentPhase.REOPENING && sameScope(root, origin)
+            && (origin.subtaskId() != null || samePurchaseQuestion(root.first(), origin)))) {
+            return List.of();
+        }
+        List<PaymentRoot> others = roots.stream().filter(root -> !sameScope(root, origin) && root.flow().phase() != PaymentPhase.NOT_SENT).toList();
+        if (others.isEmpty()) {
+            return List.of();
+        }
+        Set<Long> asked = requestIds(origin);
+        Instant started = requester(origin).map(this::workStartedAt).orElseGet(() -> workStartedAt(origin));
+        return others.stream().filter(root -> root.first().originExecutionId() != null)
+            .filter(root -> executions.findById(root.first().originExecutionId()).filter(run -> !Collections.disjoint(requestIds(run), asked)).isPresent())
+            .filter(root -> sheetClosedAt(root).filter(at -> correctedAfter(origin, at) || confirmed(root.flow().phase()) && started.isAfter(at)).isEmpty())
+            .map(PaymentRoot::flow).toList();
+    }
+
+
+    private static boolean sameScope(PaymentRoot root, AgentExecution origin) {
+        return Objects.equals(root.flow().scope().subtaskId(), origin.subtaskId());
+    }
+
+
+    /** 그 실행이 받은 부탁의 질문 번호다. 하위 작업은 맡긴 답의 질문으로 본다. 질문이 없는 부탁은 처음 실행의 번호를 음수로 넣어 질문 번호와 섞이지 않게 한다. */
+    private Set<Long> requestIds(AgentExecution run) {
+        return Stream.concat(Stream.of(run), requester(run).stream()).flatMap(found -> firstRuns(found).stream())
+            .map(found -> found.questionMessageId() != null ? found.questionMessageId() : Long.valueOf(-found.id())).collect(Collectors.toSet());
+    }
+
+
+    /** 하위 작업을 맡긴 대화의 답이다. 하위 작업이 또 맡겼으면 그 위의 답까지 올라간다. 하위 작업이 아니거나 맡긴 실행을 모르면 비어 있다. */
+    private Optional<AgentExecution> requester(AgentExecution run) {
+        if (run.subtaskId() == null) {
+            return Optional.empty();
+        }
+        return subtasks.findById(run.subtaskId()).map(DelegatedSubtask::originExecutionId).flatMap(executions::findById)
+            .filter(found -> found.id() < run.id() && sameConversation(found, run)).map(found -> requester(found).orElse(found));
     }
 
 

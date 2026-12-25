@@ -60,6 +60,10 @@ public class PaymentHandoffService implements PaymentHandoffs {
     /** 자리에는 이 실행이 같은 탭에서 앞서 넘긴 결제들을 넣는다. 결과를 기다리는 중이라 같은 주문서를 또 넘기면 두 번 결제할 수 있다. */
     static final String EARLIER_PAYMENT = "이 화면에서 앞서 넘긴 결제가 있다: %s. 넘기려는 것이 같은 주문이면 다시 넘기지 말고 그 결제의 결과를 기다리거나 주문 내역에서 확인한다. "
         + "사용자가 함께 부탁한 다른 상품의 주문이면 order 에 화면의 상품과 금액을 적고 order.differentOrder 를 true 로 주어 다시 넘긴다.";
+    /** 자리에는 같은 부탁을 받은 다른 일(답이나 하위 작업)이 앞서 넘긴 결제들을 넣는다. 카드가 둘 떠 두 번 결제하는 것을 막는다. */
+    static final String RELATED_PAYMENT = "같은 부탁으로 앞서 넘긴 결제가 있다: %s. 넘기려는 것이 이 가운데 하나와 같은 주문이면 두 번 결제될 수 있으니 카드를 또 띄우지 말고 이 구매를 끝낸다. "
+        + "카드가 열려 있는 결제는 그 카드에서 하면 된다고 말한다. 사용자가 닫은 결제는 그 단추를 누르라고 하거나 결제했는지 묻지 않는다. 내역에서 결제를 확인한 주문은 결제가 끝났다고 말한다. "
+        + "사용자가 함께 부탁한 다른 상품의 주문이면 order 에 화면의 상품과 금액을 적고 order.differentOrder 를 true 로 주어 다시 넘긴다.";
     static final String UNDECLARED_AFTER_PAYMENT = "이 화면에서 앞서 넘긴 결제가 있어 카드를 띄우지 않았다: %s. 다른 상품의 결제 단추면 handoff_reason 을 payment 로 하고 order 에 화면의 상품과 금액, "
         + "order.differentOrder 는 true 를 주어 다시 넘긴다. 결제 단추가 없는 화면이면 browser_handoff 로 넘긴다.";
     /** 닫은 결제가 있는 일에서 다른 주문을 넘긴 카드의 끝 문장이다. */
@@ -187,12 +191,13 @@ public class PaymentHandoffService implements PaymentHandoffs {
             return Optional.of(STOPPED_PURCHASE);
         }
         if (!differentOrder) {
-            // 밝히면 둘 다 건너뛰므로, 비서가 모두와 견주게 닫은 결제와 확인된 결제를 한 번에 적는다
+            // 밝히면 모두 건너뛰므로, 비서가 모두와 견주게 닫은 결제, 확인된 결제, 같은 부탁의 다른 일이 넘긴 결제를 한 번에 적는다
             List<PaymentFlow> closed = flows.closedPayments(origin);
             List<PaymentFlow> confirmed = flows.confirmedPayments(origin);
-            if (!closed.isEmpty() || !confirmed.isEmpty()) {
-                return Optional.of((closed.isEmpty() ? CONFIRMED_PAYMENT : CLOSED_PAYMENT)
-                    .formatted(closedTexts(Stream.of(closed, confirmed, earlier).flatMap(List::stream).distinct())));
+            List<PaymentFlow> related = flows.relatedPayments(origin);
+            if (!closed.isEmpty() || !confirmed.isEmpty() || !related.isEmpty()) {
+                String text = !related.isEmpty() ? RELATED_PAYMENT : closed.isEmpty() ? CONFIRMED_PAYMENT : CLOSED_PAYMENT;
+                return Optional.of(text.formatted(closedTexts(Stream.of(related, closed, confirmed, earlier).flatMap(List::stream).distinct())));
             }
         }
         if (flows.answeredReopening(origin, differentOrder)) {
@@ -214,6 +219,7 @@ public class PaymentHandoffService implements PaymentHandoffs {
             case DONE, PAYMENT_CONFIRMED -> "내역에서 결제를 확인함";
             case DEFERRED -> "사용자가 나중에 하기로 함";
             case UNKNOWN -> "결제 결과를 확인하지 못함";
+            case HANDED -> "사용자에게 넘긴 카드가 열려 있음";
             default -> "결제 결과를 확인하는 중";
         }))
             .flatMap(Optional::stream).collect(Collectors.joining(", "));
@@ -221,11 +227,13 @@ public class PaymentHandoffService implements PaymentHandoffs {
     }
 
 
-    /** 같은 일에서 사용자가 닫았거나 내역에서 확인한 결제와 같은 화면에서 앞서 넘긴 결제를 새 카드에 함께 보인다. 비서가 다른 주문이라고 잘못 밝혀도 사용자가 두 번 결제하는 것을 알아챌 수 있다. 이름은 몇 건만 적으므로 화면에 남아 있기 쉬운 방금 넘긴 결제와 결과를 모르는 결제를 앞에 둔다. */
+    /** 같은 일에서 사용자가 닫았거나 내역에서 확인한 결제, 같은 화면에서 앞서 넘긴 결제, 같은 부탁의 다른 일이 넘긴 결제를 새 카드에 함께 보인다. 비서가 다른 주문이라고 잘못 밝혀도 사용자가 두 번 결제하는 것을 알아챌 수 있다. 이름은 몇 건만 적으므로 화면에 남아 있기 쉬운 방금 넘긴 결제와 결과를 모르는 결제를 앞에 둔다. */
     private void noteClosed(ConnectorAction row, AgentExecution origin, List<PaymentFlow> earlier) {
         List<PaymentFlow> latest = earlier.reversed();
-        List<PaymentFlow> closed = Stream.of(latest.stream().limit(1), latest.stream().filter(flow -> unsettled(flow.phase())), flows.closedPayments(origin).stream(),
-            flows.confirmedPayments(origin).stream(), latest.stream()).flatMap(found -> found).distinct().toList();
+        List<PaymentFlow> related = flows.relatedPayments(origin);
+        List<PaymentFlow> closed = Stream.of(latest.stream().limit(1), latest.stream().filter(flow -> unsettled(flow.phase())),
+            related.stream().filter(flow -> unsettled(flow.phase())), flows.closedPayments(origin).stream(), flows.confirmedPayments(origin).stream(),
+            related.stream(), latest.stream()).flatMap(found -> found).distinct().toList();
         if (closed.isEmpty()) {
             return;
         }
@@ -236,6 +244,7 @@ public class PaymentHandoffService implements PaymentHandoffs {
                 case STOPPED -> "를 그만두셨어요.";
                 case DONE, PAYMENT_CONFIRMED -> "를 내역에서 확인했어요.";
                 case DEFERRED -> "를 나중에 하기로 하셨어요.";
+                case HANDED -> " 카드도 열려 있어요.";
                 default -> " 결과를 아직 확인하지 못했어요.";
             })
             .collect(Collectors.joining(" ")) + others + CLOSED_NOTE_END);
