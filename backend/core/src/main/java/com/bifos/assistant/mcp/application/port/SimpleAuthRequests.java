@@ -35,6 +35,8 @@ public interface SimpleAuthRequests {
     String MISSING_AGREE = "missing_agree";
     /** 사이트가 까닭을 알리며 인증 요청을 받지 않았다. 고쳐 다시 부를 수 있다. */
     String REFUSED = "request_refused";
+    /** 비서가 고르지 않은 동의가 켜져 본인 정보를 넣지 않고 멈췄다. */
+    String AGREE_CHANGED = "agree_changed";
     /** {@code https} 최상위 공개 웹 화면이 아니다. */
     String BLOCKED = "blocked";
     /** 화면을 읽지 못했다. */

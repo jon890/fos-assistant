@@ -138,7 +138,7 @@ class SimpleAuthsTest {
     }
 
 
-    private static SimpleAuthValues values(String... pairs) {
+    static SimpleAuthValues values(String... pairs) {
         Map<String, byte[]> values = new LinkedHashMap<>();
         for (int i = 0; i < pairs.length; i += 2) {
             values.put(pairs[i], pairs[i + 1].getBytes(StandardCharsets.UTF_8));
@@ -856,9 +856,9 @@ class SimpleAuthsTest {
         view();
         view();
 
-        ArgumentCaptor<List<String>> held = ArgumentCaptor.captor();
+        ArgumentCaptor<HeldIdentity> held = ArgumentCaptor.captor();
         verify(judge).judge(any(), any(), eq(false), any(), any(), held.capture());
-        assertThat(held.getValue()).contains("가짜이름", SECRET_BACK).doesNotContain("가짜통신", "a1");
+        assertThat(held.getValue().shown("가짜이름 " + SECRET_BACK + " 가짜통신 a1")).isEqualTo("[입력한 값] [입력한 값] 가짜통신 a1");
     }
 
 
@@ -873,5 +873,39 @@ class SimpleAuthsTest {
 
         verify(events).publishEvent(new SimpleAuthRefused(key));
         verify(identities).record(OWNER, SITE, SavedLoginEvent.FAILED, SavedLoginReason.SITE_REJECTED);
+    }
+
+
+    @Test
+    @DisplayName("응답을 잃어 나갔는지 모르는 요청은 화면이 거절로 보여도 모름으로 두고, 휴대폰을 먼저 확인하라는 기억을 지우지 않는다")
+    void keepsUnsureWhenLostRequestLooksRefused() {
+        judged(SimpleAuthJudged.Outcome.REFUSED, "필수항목 동의 하여야 합니다");
+        submitUnsure();
+
+        view();
+        SimpleAuthCardState state = view();
+
+        assertThat(state.step()).isEqualTo(Step.APPROVAL);
+        assertThat(state.notice()).isEqualTo("unsure");
+        assertThat(auths.refusal(key)).as("비서가 다시 청하지 않는다").isEmpty();
+        assertThat(auths.unconfirmedAt(OWNER, SITE)).isPresent();
+    }
+
+
+    @Test
+    @DisplayName("고르지 않은 동의가 켜져 멈춘 요청은 승인을 기다리지 않고 인증 탭을 닫은 뒤, 그 칸의 이름을 비서에게 준다")
+    void tellsAssistantWhenAgreeChanged() {
+        when(screens.request(eq(browser(OWNER)), any(), eq(plan), anyString(), any())).thenReturn(Optional.of(SimpleAuthRequested.stopped(List.of("[선택] 소식 받기", "전체 동의"))));
+        when(identities.target(OWNER, SITE)).thenReturn(Optional.of(new SavedIdentityTarget(HOST, 0)));
+        when(identities.open(OWNER, 40L, SITE)).thenAnswer(call -> Optional.of(new SavedIdentityOpened(values("app", "가짜톡", "name", "가짜이름", "rrn_back", SECRET_BACK, "carrier", "가짜통신"), 5L)));
+
+        assertThat(auths.auto(browser(OWNER), key, SITE, plan, STUCK, 40L)).isEqualTo(SimpleAuthAuto.AGREE_CHANGED);
+
+        assertThat(auths.agreeChanged(key)).isTrue();
+        assertThat(auths.refusal(key)).contains("[선택] 소식 받기, 전체 동의");
+        assertThat(view().step()).isEqualTo(Step.DONE);
+        assertThat(released.get()).isEqualTo(1);
+        verify(events).publishEvent(new SimpleAuthRefused(key));
+        verify(judge, never()).judge(any(), any(), anyBoolean(), any(), any(), any());
     }
 }

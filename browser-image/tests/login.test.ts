@@ -2388,6 +2388,101 @@ test(
         );
       },
     );
+    const termsForm = (script: string) =>
+      iconForm.replace(
+        "<button>",
+        `<label><input type="checkbox" name="all">전체 동의</label>
+         <label><input type="checkbox" name="use">[필수] 개인정보 수집 이용</label>
+         <label><input type="checkbox" name="third">[필수] 제3자 제공</label>
+         <label><input type="checkbox" name="ads">[선택] 소식 받기</label>
+         <script>{const box=(name)=>document.querySelector("[name="+name+"]");${script}}</script><button>`,
+      );
+    // 켜짐을 이름으로 돌려준다. 마지막은 요청을 보냈는지다
+    const agreed = () =>
+      page
+        .frames()
+        .at(-1)!
+        .evaluate(() => [
+          ...[...document.querySelectorAll<HTMLInputElement>("[type=checkbox]")]
+            .filter((el) => el.checked)
+            .map((el) => el.name),
+          !!window.sent,
+        ]);
+    const pickTerms = async (script: string, names: string[]) => {
+      const request = await authPlan(termsForm(script));
+      const agree = (await read("auth")).frames
+        .at(-1)
+        .screen.elements.filter((e) => names.includes(e.name));
+      assert.equal(agree.length, names.length);
+      return { ...request, agree };
+    };
+    const allBox = `const each=["use","third","ads"].map(box);
+      box("all").onchange=()=>each.forEach((el)=>el.checked=box("all").checked);
+      each.forEach((el)=>el.addEventListener("change",()=>box("all").checked=each.every((one)=>one.checked)));`;
+    await t.test(
+      "필수 동의를 켜면 선택 동의까지 켜는 화면에서, 비서가 고르지 않은 선택 동의를 다시 끄고 요청한다",
+      async () => {
+        const request = await pickTerms(
+          `${allBox}box("use").addEventListener("change",()=>{if(box("use").checked)each.forEach((el)=>el.checked=true);box("all").checked=each.every((one)=>one.checked)});`,
+          ["use", "third"],
+        );
+        const response = await call("auth", request);
+        assert.equal(response.submitted, true, response.code);
+        assert.deepEqual(await agreed(), ["use", "third", true]);
+      },
+    );
+    await t.test(
+      "값을 넣는 사이 늦게 켜진 선택 동의도 요청 단추를 누르기 전에 끈다",
+      async () => {
+        const request = await pickTerms(
+          `document.querySelector("input:not([type=checkbox])").addEventListener("input",()=>box("ads").checked=true);`,
+          ["use", "third"],
+        );
+        const response = await call("auth", request);
+        assert.equal(response.submitted, true, response.code);
+        assert.deepEqual(await agreed(), ["use", "third", true]);
+      },
+    );
+    await t.test(
+      "고르지 않은 동의를 끌 수 없거나, 끄면 고른 동의까지 꺼지거나, 전체 동의가 선택 동의를 켜면 본인 정보를 넣지 않고 그 칸의 이름을 돌려준다",
+      async () => {
+        for (const [script, names, stuck] of [
+          [
+            `box("use").addEventListener("change",()=>{box("ads").checked=true;box("ads").onclick=(e)=>e.preventDefault()});`,
+            ["use", "third"],
+            ["[선택] 소식 받기"],
+          ],
+          [
+            `box("use").addEventListener("change",()=>box("ads").checked=box("use").checked);box("ads").addEventListener("change",()=>box("use").checked=box("ads").checked);`,
+            ["use", "third"],
+            ["[선택] 소식 받기", "[필수] 개인정보 수집 이용"],
+          ],
+          [allBox, ["all", "use", "third"], ["[선택] 소식 받기", "전체 동의"]],
+        ] as const) {
+          const request = await pickTerms(script, [...names]);
+          let response;
+          const lines = await stops(async () => {
+            response = await call("auth", request);
+          });
+          assert.equal(response.submitted, false, response.code);
+          assert.deepEqual(response.agree_changed, stuck);
+          const typed = await page
+            .frames()
+            .at(-1)!
+            .evaluate(() => [
+              !!window.received,
+              document.querySelector<HTMLInputElement>(
+                "input:not([type=checkbox])",
+              )!.value,
+            ]);
+          assert.deepEqual(typed, [false, ""]);
+          assert.equal((await agreed()).at(-1), false);
+          assert.deepEqual(lines, [
+            "간편인증 멈춤 purpose=auth step=check target=agree kind=agree_changed",
+          ]);
+        }
+      },
+    );
     await t.test(
       "앱을 눌러 이름표가 바뀐 뒤 목록이 같은 이름의 새 노드로 다시 그려지면 처음 서명으로 앱을 다시 찾는다",
       async () => {

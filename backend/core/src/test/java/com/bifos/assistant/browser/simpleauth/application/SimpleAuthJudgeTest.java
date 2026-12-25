@@ -26,7 +26,7 @@ class SimpleAuthJudgeTest {
         return new SimpleAuthJudge(run -> {
             inputs.add(run.input());
             return Optional.ofNullable(answer);
-        }).judge(7L, origin, false, "example.com", digest, List.of("가짜이름"));
+        }).judge(7L, origin, false, "example.com", digest, HeldIdentity.of(SimpleAuthsTest.values("name", "가짜이름", "phone", "01012345678")));
     }
 
 
@@ -36,6 +36,17 @@ class SimpleAuthJudgeTest {
         assertThat(judge("{\"outcome\":\"refused\",\"text\":0}", screen, 40L)).isEqualTo(new SimpleAuthJudged(Outcome.REFUSED, "필수항목 동의 하여야 합니다"));
 
         assertThat(inputs.getFirst()).contains("필수항목 동의 하여야 합니다", "[입력한 값]").doesNotContain("가짜이름").containsOnlyOnce("</external-data>");
+    }
+
+
+    @Test
+    @DisplayName("200자를 넘는 알림 창도 번호를 먼저 가린 뒤 잘라, 끊긴 번호 조각을 모델에 보내지 않는다")
+    void masksBeforeCutting() {
+        LoginScreenDigest alert = new LoginScreenDigest(List.of(), List.of()).withDialog("가".repeat(190) + "010 1234 5678 로 보낼 수 없습니다");
+
+        assertThat(judge("{\"outcome\":\"refused\",\"text\":0}", alert, 40L)).isEqualTo(new SimpleAuthJudged(Outcome.REFUSED, ""));
+
+        assertThat(inputs.getFirst()).contains("[입력한 값]").doesNotContain("010", "1234", "보낼 수 없습니다");
     }
 
 

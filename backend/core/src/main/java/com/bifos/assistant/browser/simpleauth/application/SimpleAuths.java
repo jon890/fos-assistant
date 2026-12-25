@@ -46,6 +46,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -108,7 +109,7 @@ public class SimpleAuths {
     private record Target(Long userId, String site) {
     }
 
-    private record Refusal(String reason, Instant at) {
+    private record Refusal(String reason, boolean agreeChanged, Instant at) {
     }
 
     /** 진행 기록 하나다. 잠금을 쥔 쪽만 칸을 바꾼다. */
@@ -246,7 +247,7 @@ public class SimpleAuths {
                 }
                 entry.originExecutionId = originExecutionId;
                 entry.child = executionId != null;
-                return request(entry, stuckTab, values, executionId);
+                return request(key, entry, stuckTab, values, executionId);
             } finally {
                 entry.lock.unlock();
             }
@@ -267,6 +268,10 @@ public class SimpleAuths {
         }
         try {
             if (submit(browserKey, key, site, plan, stuckTab, new SimpleAuthValues(Map.of()), executionId, executionId).step() != Step.APPROVAL) {
+                if (agreeChanged(key)) {
+                    events.publishEvent(new SimpleAuthRefused(key));
+                    return SimpleAuthAuto.AGREE_CHANGED;
+                }
                 return SimpleAuthAuto.NOT_SENT;
             }
             Entry entry = entries.get(key);
@@ -283,7 +288,7 @@ public class SimpleAuths {
     }
 
 
-    private SimpleAuthCardState request(Entry entry, String stuckTab, SimpleAuthValues given, Long executionId) {
+    private SimpleAuthCardState request(UUID key, Entry entry, String stuckTab, SimpleAuthValues given, Long executionId) {
         SimpleAuthPlan plan = entry.plan;
         Set<String> kinds = plan.kinds();
         boolean needsSaved = !given.fields().containsAll(kinds) || given.get(SimpleAuthValues.APP).isEmpty();
@@ -337,6 +342,17 @@ public class SimpleAuths {
                 settled = true;
                 return state(entry);
             }
+            if (!requested.get().agreeChanged().isEmpty()) {
+                // 본인 정보를 넣지 않았거나 비웠고 요청도 하지 않았다. 앞서 보낸 요청이 갔는지 모르는 기억은 그대로 둔다
+                release(entry.browserKey, tab.get(), true);
+                refusals.put(key, new Refusal(names(requested.get().agreeChanged()), true, clock.instant()));
+                entry.notice = REFUSED;
+                entry.step = Step.DONE;
+                entry.wipe();
+                finishSaved(entry, usedSaved, opened, false);
+                settled = true;
+                return state(entry);
+            }
             entry.tab = tab.get();
             entry.requested = requested.get();
             entry.requestedAt = clock.instant();
@@ -381,18 +397,19 @@ public class SimpleAuths {
 
     /**
      * 요청 뒤의 화면을 한 번 판단한다. 사이트가 까닭을 알리며 받지 않았으면 인증 탭을 닫고 끝낸다. {@link #MAX_CONFIRMS} 번 봐도 모르면 단추를 눌렀어도 요청이
-     * 갔는지 모르는 것으로 둔다. 응답을 잃은 요청은 나간 것으로 보여도 모름을 풀지 않는다. 잠금을 쥔 쪽이 부른다.
+     * 갔는지 모르는 것으로 둔다. 응답을 잃은 요청은 나간 것으로 보이거나 받지 않은 것으로 보여도 모름을 풀지 않는다. 잠금을 쥔 쪽이 부른다.
      */
     private void confirm(UUID key, Entry entry) {
         entry.confirms++;
-        List<String> held = SimpleAuthAsks.held(entry.held);
+        HeldIdentity held = HeldIdentity.of(entry.held);
         SimpleAuthJudged judged = screens.after(entry.browserKey, entry.tab, entry.requested, entry.confirms > 1)
             .map(digest -> judge.judge(entry.userId, entry.originExecutionId, entry.child, entry.site, digest, held)).orElse(SimpleAuthJudged.UNKNOWN);
-        if (judged.outcome() == SimpleAuthJudged.Outcome.REFUSED) {
+        // 응답을 잃은 요청은 이미 갔을 수 있다. 거절로 끝내면 비서가 다시 청해 인증이 두 번 간다
+        if (judged.outcome() == SimpleAuthJudged.Outcome.REFUSED && !entry.requested.unsure()) {
             refuse(key, entry, judged.reason());
             return;
         }
-        if (judged.outcome() == SimpleAuthJudged.Outcome.UNKNOWN) {
+        if (judged.outcome() != SimpleAuthJudged.Outcome.SENT) {
             if (entry.confirms < MAX_CONFIRMS) {
                 return;
             }
@@ -413,7 +430,7 @@ public class SimpleAuths {
 
     /** 사이트가 요청을 받지 않았다. 넣은 칸을 비우고 인증 탭을 닫은 뒤, 까닭을 비서가 읽게 남긴다. 휴대폰에 온 것이 없으므로 확인하라고 하지 않는다. */
     private void refuse(UUID key, Entry entry, String reason) {
-        refusals.put(key, new Refusal(reason, clock.instant()));
+        refusals.put(key, new Refusal(reason, false, clock.instant()));
         unconfirmed.remove(new Target(entry.userId, entry.site));
         entry.unclosed = entry.tab;
         entry.requested = null;
@@ -439,6 +456,17 @@ public class SimpleAuths {
     /** 사이트가 요청을 받지 않은 넘기기면 그 까닭이다. 까닭에 본인 정보가 섞여 보일 수 없으면 빈 글이다. 사이트가 쓴 글이다. */
     public Optional<String> refusal(UUID key) {
         return Optional.ofNullable(refusals.get(key)).map(Refusal::reason);
+    }
+
+
+    /** 비서가 고르지 않은 동의가 켜져 요청하지 않은 넘기기인가. 그러면 {@link #refusal} 은 그 칸들의 이름표다. */
+    public boolean agreeChanged(UUID key) {
+        return Optional.ofNullable(refusals.get(key)).filter(Refusal::agreeChanged).isPresent();
+    }
+
+
+    private static String names(List<String> labels) {
+        return labels.stream().map(label -> LoginScreenDigest.shownText(label, List.of(), MAX_TERM)).flatMap(Optional::stream).collect(Collectors.joining(", "));
     }
 
 
