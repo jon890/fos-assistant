@@ -22,6 +22,7 @@ import "../../infra/local/shared/test-slot.ts";
 import {
   addEval,
   attachConnectors,
+  LeftoverError,
   latestCells,
   loadScenarios,
   evaluationMcpState,
@@ -1583,6 +1584,51 @@ test("가짜 플러그인이 어느 에이전트에도 붙지 않으면 까닭�
     "POST /connections/gasang-ledger",
     "DELETE /connections/gasang-ledger",
   ]);
+});
+
+test("연결을 떼다 한 번 실패하면 다시 보내고, 끝내 떼지 못한 것은 이름을 알리며 나머지는 지운다", async () => {
+  const api = fakeConnections(["gasang-ledger"]);
+  let refused = 0;
+  const request = async (token: string, method: string, route: string) => {
+    if (method === "DELETE" && route === "/connections/valuation-ontology")
+      return new Response(null, { status: 502 });
+    if (
+      method === "DELETE" &&
+      route === "/connections/gasang-ledger" &&
+      refused++ === 0
+    )
+      throw new Error("시간 초과");
+    return api.request(token, method, route);
+  };
+  const detach = await attachConnectors(
+    () => "token",
+    ["valuation-ontology", "gasang-ledger"],
+    request,
+    async () => undefined,
+  );
+  assert.deepEqual(await detach(), ["연결 valuation-ontology"]);
+  assert.deepEqual([...api.bound.keys()], ["valuation-ontology"]);
+  assert.deepEqual([...api.agents], ["primary"], "생긴 에이전트도 지운다");
+});
+
+test("붙이다 실패한 뒤 떼지도 못하면 원래 까닭과 남은 것을 함께 알린다", async () => {
+  await assert.rejects(
+    attachConnectors(
+      () => "token",
+      ["gasang-ledger"],
+      async (_token, method) => {
+        if (method === "GET") return Response.json([{ code: "primary" }]);
+        if (method === "DELETE") return new Response(null, { status: 502 });
+        return Response.json({ bindings: [], attachment: null });
+      },
+      async () => undefined,
+    ),
+    (error: Error) =>
+      error instanceof LeftoverError &&
+      /에이전트에 붙지 않았다.*떼지 못했다: 연결 gasang-ledger/.test(
+        error.message,
+      ),
+  );
 });
 
 test("로컬 가짜가 없는 플러그인은 실제 계정에 붙지 않게 부르기 전에 거절한다", async () => {
