@@ -186,16 +186,18 @@ export const pageList = ({
       (kind === "button" || kind === "link") &&
       PURCHASE_HINT.test(label);
     const groupName = candidate ? label : fields.get(el);
+    // 이름이 "인증번호" 라 사람 몫으로 표시하는 칸이어도 사이트가 띄운 코드면 담는다
     const afloat =
       past &&
       !sought &&
-      !reason &&
-      !purchase &&
-      (popupField ||
-        ((kind === "button" || kind === "link") &&
-          floats.length < MAX_FLOATING &&
-          !repeated({ kind, label }) &&
-          floating(el)));
+      (codeField ||
+        (!reason &&
+          !purchase &&
+          (popupField ||
+            ((kind === "button" || kind === "link") &&
+              floats.length < MAX_FLOATING &&
+              !repeated({ kind, label }) &&
+              floating(el)))));
     const retain =
       past && !sought && groupName && !reason && !purchase && !afloat;
     // 되풀이 묶음인지는 끝까지 세어야 안다. 묶음 하나가 자리를 다 쓰지 않게 넉넉히 모은 뒤 고른다

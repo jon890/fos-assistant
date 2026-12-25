@@ -370,9 +370,14 @@ test(
         { length: 40 },
         (_, n) => `<button>주문하기 ${n}</button>`,
       ).join("");
-      for (const before of [fieldsBefore, ordersBefore]) {
+      const named = `<label>인증번호 <input readonly value="1364319"></label>`;
+      for (const [before, shown] of [
+        [fieldsBefore, code],
+        [ordersBefore, code],
+        [ordersBefore, named],
+      ] as const) {
         await page.setContent(
-          `<main>${many}</main>${popup.replace(code, `${before}${code}`)}`,
+          `<main>${many}</main>${popup.replace(code, `${before}${shown}`)}`,
         );
         assert.deepEqual(
           (await read()).elements.flatMap(
