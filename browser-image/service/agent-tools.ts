@@ -571,6 +571,8 @@ export const texts: Readonly<Record<string, string>> = {
     "결제를 이미 보내고 결과를 확인하는 중이라 누르지 않았다. 주문 내역을 확인하기 전에는 다시 누르지 않는다.",
   "purchase.checking.next":
     "결제 단추를 다시 찾지 않고 purchase 없이 주문 내역을 열어 결과를 확인한다",
+  // 구매를 맡긴 뒤 사람에게 넘긴 화면을 아직 돌려받지 않아 조작이 거절됐을 때
+  "purchase.waiting_return.next": "넘긴 화면을 사람이 돌려줄 때까지 기다린다",
   "purchase.checking.notice":
     "결제를 이미 보내고 결과를 확인하는 중이다. 주문 내역을 확인하기 전에는 새 ref 로도 결제나 주문 단추를 다시 누르지 않는다.",
 

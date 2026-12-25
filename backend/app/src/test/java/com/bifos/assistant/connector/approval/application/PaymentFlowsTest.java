@@ -748,6 +748,32 @@ class PaymentFlowsTest extends ProductOfferTestBase {
     }
 
 
+    @ParameterizedTest(name = "놓은 때={0}")
+    @ValueSource(strings = {"만료 판단 중", "다시 준비 중"})
+    @DisplayName("만료를 판단하거나 주문서를 다시 준비하는 사이에 이어 하기가 인증 카드를 놓아도, 내역이 비었다고 앞선 승인으로 결제 단추를 다시 누르지 않는다")
+    void releasedWhileCheckingDoesNotResubmit(String when) throws Exception {
+        var waiting = authenticationHanded();
+        doAnswer(invocation -> {
+            if (when.equals("다시 준비 중")) {
+                assertThat(stoppedWork.release(user, waiting.publicId())).isEqualTo(StopReleaseResult.CLOSED);
+            }
+            return CallResult.success(JSON.readTree(SHEET));
+        }).when(hermes).prepareOffer(anyString(), anyString(), anyString(), anyString());
+        doAnswer(invocation -> {
+            if (when.equals("만료 판단 중")) {
+                assertThat(stoppedWork.release(user, waiting.publicId())).isEqualTo(StopReleaseResult.CLOSED);
+            }
+            return PaymentJudgement.of(PaymentJudgement.Screen.EXPIRED);
+        }).when(paymentScreens).judge(any(), any(), any(), any(), any());
+        flows.view(user.id(), conversationId(), waiting.publicId(), true);
+
+        flows.report(user.id(), conversationId(), null, flowOf(waiting).lookup().lookupId(), report(List.of()));
+
+        verify(hermes, times(1)).executeApproved(anyString(), anyString(), anyString(), any());
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.UNKNOWN);
+    }
+
+
     @Test
     @DisplayName("결제 인증 카드가 열린 대화를 지우면 카드는 닫히고 제출한 결제의 승인 기록과 묶음은 결과 모름으로 남는다")
     void deletingConversationKeepsSubmittedPaymentRecord() throws Exception {

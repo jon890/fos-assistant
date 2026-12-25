@@ -13,6 +13,8 @@ import com.bifos.assistant.connector.payment.domain.PaymentRoot;
 import com.bifos.assistant.connector.payment.domain.ChoicePayment;
 import com.bifos.assistant.connector.offer.application.LastChoiceOffers;
 import com.bifos.assistant.connector.offer.domain.LastChoice;
+import com.bifos.assistant.connector.payment.application.dto.HandedScreen;
+import com.bifos.assistant.connector.payment.application.dto.PriorPayment;
 import com.bifos.assistant.connector.payment.application.dto.PaymentConfirmTarget;
 import com.bifos.assistant.connector.payment.application.dto.PaymentJudgement;
 import com.bifos.assistant.connector.payment.application.dto.PaymentOrderVerdict;
@@ -66,12 +68,14 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -176,6 +180,8 @@ public class PaymentFlows implements PaymentFlowHooks {
     private final SubtaskTexts subtaskTexts;
     private final CardBrowserKeys browserKeys;
     private final ResultDeliveryReads results;
+    /** 새 후보 카드에 앞선 결제를 알리는 기간이다. 오래된 결제까지 알리면 상관없는 구매마다 같은 글이 붙는다. */
+    private static final Duration TELL_WITHIN = Duration.ofDays(1);
     /** 다른 구매의 제출이 끝나기를 기다려 확정 단추를 미룬 묶음이다. 아직 비서에게 정리를 맡기지 않았으므로 turn 이 끝나도 정리가 끝난 것으로 보지 않는다. */
     private final Set<Long> confirmWaiting = ConcurrentHashMap.newKeySet();
 
@@ -286,6 +292,29 @@ public class PaymentFlows implements PaymentFlowHooks {
 
 
     /**
+     * 새 후보 카드에 알릴 앞선 결제다. {@link #closedPayments} 를 앞에 두고, 새 메시지나 고친 지시로 다시 부탁한 구매도 알 수 있게 같은 대화에서 하루 안에 사용자가 그만뒀거나
+     * 마쳤다고 했지만 서버가 확인하지 못한 주문서 결제를 더한다. 알리기만 하고 막지는 않는다.
+     */
+    List<PriorPayment> paymentsToTell(AgentExecution origin) {
+        Instant since = clock.instant().minus(TELL_WITHIN);
+        List<PaymentFlow> closed = closedPayments(origin);
+        var others = roots(origin.userId(), origin.conversationId()).stream()
+            .filter(root -> root.flow().kind() == PaymentKind.ORDER_SHEET && !root.flow().phase().confirmed() && !closed.contains(root.flow()))
+            .flatMap(root -> Optional.ofNullable(answeredAt(root.flow(), handoffRows(root.first().id()).stream().map(ConnectorAction::handoff).toList()))
+                .filter(at -> at.isAfter(since)).map(at -> Map.entry(at, new PriorPayment(root.flow(), leftAt(root.first().id(), at)))).stream())
+            .sorted(Map.Entry.<Instant, PriorPayment>comparingByKey().reversed()).map(Map.Entry::getValue);
+        return Stream.concat(closed.stream().map(PriorPayment::closed), others).toList();
+    }
+
+
+    /** 그때의 응답이 화면을 그만둔 것인가. "결제했어요" 뒤의 본인 확인을 그만두면 묶음은 결과 모름으로 닫힌다. */
+    private boolean leftAt(Long rootId, Instant answeredAt) {
+        return handoffRows(rootId).stream().map(ConnectorAction::handoff)
+            .anyMatch(row -> row.outcome() == HandoffOutcome.STOPPED && answeredAt.equals(row.closedAt()));
+    }
+
+
+    /**
      * 그 하위 작업의 실행과, 그 일의 결과를 받아 전하는 답을 같은 구매로 본다. 답이 새로 맡긴 하위 작업은 함께 부탁한 다른 구매일 수 있어 막지 않는다. 닫은 뒤 사람이 고쳐 다시
      * 시킨 구매는 새 부탁이라 그 뒤에 시작한 실행과 결과 답을 막지 않는다.
      */
@@ -386,6 +415,55 @@ public class PaymentFlows implements PaymentFlowHooks {
 
     private Set<Long> continuedIds(AgentExecution run) {
         return continuedRuns.idsOf(run);
+    }
+
+
+    /** 그 화면을 넘긴 요청과 다른 사용자 질문에서 온 실행인가. 어느 쪽이든 질문을 모르면 거짓이다. */
+    boolean otherRequest(ConnectorAction handed, AgentExecution caller) {
+        Long asked = handed.originExecutionId() == null ? null : executions.findById(handed.originExecutionId()).map(this::questionOf).orElse(null);
+        Long current = questionOf(caller);
+        return asked != null && current != null && !asked.equals(current);
+    }
+
+
+    private Long questionOf(AgentExecution execution) {
+        if (execution.questionMessageId() != null || Objects.equals(execution.treeRootId(), execution.id())) {
+            return execution.questionMessageId();
+        }
+        return executions.findById(execution.treeRootId()).map(AgentExecution::questionMessageId).orElse(null);
+    }
+
+
+    /**
+     * 그 범위에서 사람에게 넘겼거나, 구매가 맡은 탭에서 누구든 넘긴 주문서다. 하위 작업이 쉬는 동안 대화의 비서가 같은 탭을 넘길 수 있어 탭으로도 찾는다. 넘긴 줄을 찾지 못하면 언제
+     * 돌려받았는지 몰라 어느 승인보다도 나중으로 둔다.
+     */
+    List<HandedScreen> sheets(Long userId, PaymentFlow.Scope scope, LastChoice choice) {
+        var scoped = roots(userId, scope.conversationId()).stream().filter(root -> root.flow().scope().equals(scope));
+        var onTabs = actions.findPaymentRootIdsOnTabs(userId, tabsOf(choice)).stream().flatMap(id -> peek(id).stream())
+            .filter(root -> !root.flow().scope().equals(scope));
+        return Stream.concat(scoped, onTabs).filter(root -> root.flow().kind() == PaymentKind.ORDER_SHEET)
+            .map(root -> new HandedScreen(root.flow().orderSince(),
+                handedRow(root.first().id(), root.flow()).map(row -> Optional.ofNullable(row.handoff().closedAt())).orElse(Optional.of(Instant.MAX)).orElse(null),
+                root.flow().phase() == PaymentPhase.STOPPED))
+            .toList();
+    }
+
+
+    /** 구매가 맡은 탭이다. 아직 맡은 탭이 없으면 비어 있다. */
+    static Set<String> tabsOf(LastChoice choice) {
+        return choice.tab() == null ? Set.of() : new HashSet<>(List.of(choice.tab().first(), choice.tab().current()));
+    }
+
+
+    /** 앞선 승인으로 다시 제출하면 안 되는가. 넘긴 주문서를 아직 돌려받지 않았거나 승인한 뒤에 돌려받았으면 사람이 거기서 결제했을 수 있다. */
+    private boolean sheetHanded(PaymentRoot locked) {
+        var flow = locked.flow();
+        var offerId = flow.choice().current().offerId();
+        var choice = choices.choice(locked.first().userId(), offerId).orElse(null);
+        var cardCreatedAt = choices.createdAt(locked.first().userId(), offerId).orElse(null);
+        return choice == null || sheets(locked.first().userId(), flow.scope(), choice).stream()
+            .anyMatch(sheet -> sheet.returnedAt() == null || sheet.mayHavePaid(choice, cardCreatedAt));
     }
 
 
@@ -605,7 +683,7 @@ public class PaymentFlows implements PaymentFlowHooks {
 
 
     /** 직접 결제 뒤의 추가 인증은 주문서 묶음에 속한다. 서버가 저장한 인증 안내로 구분한다. 안내를 풀지 못하면 제출 여부를 단정하지 않는다. */
-    private boolean verification(ConnectorAction row) {
+    boolean verification(ConnectorAction row) {
         String note = bodies.handoffNote(row);
         return PaymentHandoffService.VERIFY_NOTE.equals(note) || row.handoff().note() != null && note == null;
     }
@@ -728,7 +806,7 @@ public class PaymentFlows implements PaymentFlowHooks {
                 return ReportTarget.reply(PaymentContinuations.instruction(requested));
             }
             List<PaymentApproval> opened = choice ? List.of() : approvals.of(rootId);
-            PaymentSites sites = choice ? sites(locked, subtaskId) : PaymentSites.NONE;
+            PaymentSites sites = choice ? sites(userId, locked.flow().choice(), subtaskId, locked.flow().lookup().startedAt()) : PaymentSites.NONE;
             Optional<PaymentOrderMatch.Result> settled = PaymentOrderMatch.settled(locked.flow(), opened, report);
             return new ReportTarget(null, rootId, opened, sites, settled.orElse(null), settled.isPresent() ? null
                 : PaymentOrderMatch.expected(locked.flow(), opened, sites, serviceTime.zone()),
@@ -818,13 +896,15 @@ public class PaymentFlows implements PaymentFlowHooks {
             return REPORT_UNKNOWN;
         }
         Instant deadline = handedAt(first.id(), flow).map(at -> at.plus(properties.resubmitWithin())).orElse(null);
-        boolean retry = lookup.entry() == PaymentEntry.OPEN && lookup.withinResubmit() && deadline != null && now.isBefore(deadline);
         if (lookup.entry() == PaymentEntry.OPEN && answeredAttempt(first.id(), flow)) {
             // 사람이 응답한 뒤 같은 시도의 인증 화면이 또 떴다. 새 화면이 만료됐어도 앞선 응답을 따라 다시 보내지 않고, 30분이 지났어도 새 선택을 저절로 띄우지 않는다
             close(locked, false, now);
             return REPORT_UNKNOWN;
         }
-        choices.recover(first.userId(), flow.choice().current().offerId(), first.id(), now, retry ? deadline : null);
+        boolean retry = lookup.entry() == PaymentEntry.OPEN && lookup.withinResubmit() && deadline != null && now.isBefore(deadline)
+            && !sheetHanded(locked);
+        choices.recover(first.userId(), flow.choice().current().offerId(), first.id(), now, retry ? deadline : null,
+            new LastChoice.OrderCheck(lookup.lookupId(), lookup.startedAt(), true));
         var next = retry ? flow.withPhase(PaymentPhase.REOPENING) : flow.reapproving();
         seal(first, next, now);
         return retry ? "인증이 만료됐고 두 내역에 주문이 없다. 같은 선택으로 주문서를 다시 준비하고 제출 직전에 금액을 대조한다."
@@ -904,13 +984,11 @@ public class PaymentFlows implements PaymentFlowHooks {
      * 마지막 선택의 시도마다 낸 사이트와, 이번 내역 읽기에서 비서가 연 사이트다. 내역 읽기는 로그인이나 브라우저 차례로 멈췄다가 새 실행으로 이어질 수 있어 그 하위
      * 작업의 실행을 모두 본다.
      */
-    private PaymentSites sites(PaymentRoot locked, Long subtaskId) {
-        PaymentFlow flow = locked.flow();
-        List<String> attempts = flow.choice().attempts().stream()
-            .map(attempt -> choices.site(locked.first().userId(), attempt.offerId()).orElse("")).toList();
+    PaymentSites sites(Long userId, ChoicePayment choice, Long subtaskId, Instant since) {
+        List<String> attempts = choice.attempts().stream().map(attempt -> choices.site(userId, attempt.offerId()).orElse("")).toList();
         // 브라우저 도구의 끝 줄에는 서버가 다룬 화면의 호스트를 적는다. 모델이 보고한 값이 아니다
         Set<String> read = events.findByExecutionIdInAndEventTypeAndOccurredAtGreaterThanEqual(subtaskExecutions.findIdsOf(subtaskId),
-            ExecutionEventType.TOOL_COMPLETED, flow.lookup().startedAt()).stream()
+            ExecutionEventType.TOOL_COMPLETED, since).stream()
             .filter(event -> WithheldToolContent.browser(event.toolName()) && !Boolean.TRUE.equals(event.failed()))
             .flatMap(event -> LoginSites.site(event.detail()).stream()).collect(Collectors.toSet());
         return new PaymentSites(attempts, read);

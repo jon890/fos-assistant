@@ -123,6 +123,7 @@ public enum BrowserToolText {
     PURCHASE_REFUSED_NEXT("purchase.refused.next"),
     PURCHASE_CHECKING_MESSAGE("purchase.checking.message"),
     PURCHASE_CHECKING_NEXT("purchase.checking.next"),
+    PURCHASE_WAITING_RETURN_NEXT("purchase.waiting_return.next"),
     PURCHASE_CHECKING_NOTICE("purchase.checking.notice"),
     LOGIN_SCREEN_MESSAGE("login_screen.message"),
     LOGIN_SCREEN_SIMPLE_AUTH_MESSAGE("login_screen.simple_auth.message"),

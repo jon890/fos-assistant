@@ -31,6 +31,8 @@ import com.bifos.assistant.browser.application.dto.PageActStatus;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
+import com.bifos.assistant.browser.application.BrowserTabControl;
+import com.bifos.assistant.browser.domain.CdpTarget;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -71,6 +73,12 @@ public class McpBrowserActPlan {
     /** {@link #withDialogs} 가 결과에 넣는 칸이다. */
     /** 결제를 이미 보내고 주문 내역으로 결과를 확인하는 중이라는 상태다. */
     public static final String CHECKING_ORDERS = "checking_orders";
+    /** 마지막 승인보다 나중에 주문서를 돌려받아 그 승인으로 이어 가지 않았다. */
+    public static final String PURCHASE_HANDED_OVER = "purchase_handed_over";
+    /** 승인한 뒤 넘긴 화면을 아직 돌려받지 않아 누르지 않았다. */
+    public static final String PURCHASE_WAITING_RETURN = "purchase_waiting_return";
+    /** 구매를 맡긴 뒤 넘긴 화면을 돌려받고 주문 내역을 확인하지 않아 누르지 않았다. */
+    public static final String PURCHASE_ORDERS_UNCHECKED = "purchase_orders_unchecked";
     /** 화면을 다시 읽고 이어서 조작하라고 답하는 거절의 상태다. */
     private static final Set<String> REREAD = Set.of("page_changed", "purchase_page_changed", "unknown_element", TAKEN_OVER,
         BrowserToolAccess.HUMAN_HELD, BrowserToolAccess.NOT_YOUR_TURN, BrowserToolAccess.GIVEN_BACK);
@@ -127,6 +135,30 @@ public class McpBrowserActPlan {
     }
 
 
+    /** 정리 중인 결제 화면이 있을 때만 주소를 열기 전의 화면을 읽는다. 없거나 읽지 못하면 빈 값이다. */
+    Optional<CdpTarget> paymentTabBefore(McpCaller caller, BrowserTabControl tabs) {
+        PaymentPopupGrant grant = popupGrant == null ? null : popupGrant.getIfAvailable();
+        if (grant == null || !grant.guarding(caller.originExecution())) {
+            return Optional.empty();
+        }
+        try {
+            return tabs.current(caller.browserKey());
+        } catch (IllegalStateException ex) {
+            return Optional.empty();
+        }
+    }
+
+
+    /** 비서가 그 탭에 주소를 열었다고 결제 뒤 정리에 알린다. {@code before} 는 열기 전의 화면이다. */
+    void paymentTabOpened(McpCaller caller, CdpTarget before, String requested, CdpTarget opened) {
+        PaymentPopupGrant grant = popupGrant == null ? null : popupGrant.getIfAvailable();
+        if (grant != null) {
+            grant.opened(caller.originExecution(), opened.id(), before != null && opened.id().equals(before.id()) ? before.url() : null, requested,
+                opened.url());
+        }
+    }
+
+
     /**
      * 결제 뒤 정리 중인 묶음의 넘긴 탭이면 팝업 거절 단추 하나만 카드 없이 누르고, 아니면 빈 값이다(결제 넘기기 설계 「확정 단추(REQ5)와 팝업(REQ6)」). 로그인 화면
      * 거절 다음, 구매 탭 허락 앞에서 부른다. 넘긴 탭이면 누르거나 거절하고 구매 탭 허락으로 내려가지 않는다.
@@ -138,7 +170,7 @@ public class McpBrowserActPlan {
             return Optional.empty();
         }
         PageRead read = view.seen().read();
-        PaymentPopupGrant.Decision decision = grant.decide(caller.user().id(), caller.originExecution().conversationId(), view.seen().tabId(), read,
+        PaymentPopupGrant.Decision decision = grant.decide(caller.originExecution(), view.seen().tabId(), read,
             handoff || rebound ? List.of() : steps);
         if (decision == PaymentPopupGrant.Decision.NONE) {
             return Optional.empty();
@@ -533,8 +565,8 @@ public class McpBrowserActPlan {
 
 
     /**
-     * @param paymentHandoff 모델이 마지막 단추를 누르는 순간 돈이 나가는 단추로 판단해 넘겼다({@code handoff_reason} 이 {@code payment}). 단추 이름으로는
-     * 정하지 않는다(사용자 결정 2026-12-15)
+     * @param paymentHandoff 모델이 마지막 단추를 누르는 순간 돈이 나가는 단추로 판단해 넘겼거나({@code handoff_reason} 이 {@code payment}), 화면 읽기가 결제
+     * 화면으로 본 곳에서 넘겼다. 단추 이름으로는 정하지 않는다(사용자 결정 2026-12-15)
      */
     static BrowserActRequest request(PageRead read, String tabId, List<PageStep> steps, boolean handoff, boolean paymentHandoff,
         PaymentHandoffs.Order sheet) {
@@ -617,7 +649,8 @@ public class McpBrowserActPlan {
                 case DIALOG_OPEN -> BrowserToolText.DIALOG_OPEN_PURCHASE_NEXT;
                 case "page_waiting" -> BrowserToolText.PAGE_WAITING_NEXT;
                 case COVERED -> BrowserToolText.COVERED_PURCHASE_NEXT;
-                case CHECKING_ORDERS -> BrowserToolText.PURCHASE_CHECKING_NEXT;
+                case CHECKING_ORDERS, PURCHASE_HANDED_OVER, PURCHASE_ORDERS_UNCHECKED -> BrowserToolText.PURCHASE_CHECKING_NEXT;
+                case PURCHASE_WAITING_RETURN -> BrowserToolText.PURCHASE_WAITING_RETURN_NEXT;
                 default -> BrowserToolText.PURCHASE_REFUSED_NEXT;
             })))
             : McpToolService.success(JSON.writeValueAsString(outcome.body()));
