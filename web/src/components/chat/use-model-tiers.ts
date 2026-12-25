@@ -1,10 +1,24 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
 import { getModelTiers, type ModelTiers } from "@/lib/model-tiers";
 
 /** 채워지는 시각이 지났는데 서버가 아직 앞의 값을 주거나 읽기에 실패했을 때 다시 읽는 간격이다 */
 const RESET_RETRY_MS = 60_000;
+
+/**
+ * 답이 끝난 뒤 금액이 확정됐을 때 다시 읽기까지 기다리는 시간이다.
+ *
+ * <p>서버(`WaitingCostCloser`)는 끝난 지 1분(`WAIT`)이 지난 실행을 10초마다 도는 작업에서 확정하므로 늦으면 70초다. 확정하는 동안과
+ * 화면이 끝을 안 때의 차이로 5초를 더한다. 서버의 두 값을 바꾸면 함께 바꾼다.
+ */
+const COST_SETTLED_MS = 75_000;
 
 type Context = {
   agentCode: string;
@@ -16,7 +30,7 @@ type Context = {
 /**
  * 입력창이 고를 단계와 범주, 오늘 공용 사용량을 읽는다. 읽기 전이거나 단계를 읽지 못했으면 `data` 가 null 이다.
  *
- * <p>사용량은 `refreshQuota` 를 부를 때, 답이 끝났을 때, 채워지는 시각이 지났을 때 다시 읽는다. 그때는 사용량만 바꾼다. 단계와
+ * <p>사용량은 `refreshQuota` 를 부를 때, 답이 끝난 직후와 금액이 확정될 때, 채워지는 시각이 지났을 때 다시 읽는다. 그때는 사용량만 바꾼다. 단계와
  * 범주까지 바꾸면 읽는 사이에 저장한 선택을 옛 값으로 덮는다.
  */
 export function useModelTiers({ agentCode, conversationId, running }: Context) {
@@ -52,11 +66,17 @@ export function useModelTiers({ agentCode, conversationId, running }: Context) {
     });
   }, [agentCode, conversationId]);
 
+  const refreshAfterAnswer = useEffectEvent(() => void refreshQuota());
   const wasRunning = useRef(running);
   useEffect(() => {
-    if (wasRunning.current && !running) void refreshQuota();
+    const finished = wasRunning.current && !running;
     wasRunning.current = running;
-  }, [running, refreshQuota]);
+    if (!finished) return;
+    refreshAfterAnswer();
+    // 직후의 값에는 늦게 온 모델 호출의 금액이 빠져 있을 수 있다. 새 답이 시작되거나 대화를 떠나면 정리 함수가 취소한다.
+    const timer = setTimeout(() => refreshAfterAnswer(), COST_SETTLED_MS);
+    return () => clearTimeout(timer);
+  }, [running]);
 
   const quota = data?.sharedQuota ?? null;
   useEffect(() => {

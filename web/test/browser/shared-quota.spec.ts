@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures.ts";
+import { LARGE_TEXT_WAYS } from "./large-text.ts";
 import type {
   Locator,
   Page,
@@ -38,7 +39,20 @@ function quota(
   return { remainingPercent, status, resetsAt };
 }
 
-function category(id: string | null, name: string): Record<string, unknown> {
+/** 관리자가 다섯 칸을 모두 채운 목록이다. 목록이 가장 길 때의 배치를 본다. */
+const ALL_TIERS = [
+  ["INSTANT", "Instant"],
+  ["MEDIUM", "Medium"],
+  ["HIGH", "High"],
+  ["EXTRA_HIGH", "Extra High"],
+  ["PRO", "Pro"],
+].map(([tier, label]) => ({ ...TIERS[0], tier, label }));
+
+function category(
+  id: string | null,
+  name: string,
+  tiers: typeof TIERS,
+): Record<string, unknown> {
   return {
     id,
     name,
@@ -46,7 +60,7 @@ function category(id: string | null, name: string): Record<string, unknown> {
     kind: id === null ? "SHARED" : "PERSONAL",
     available: true,
     defaultTier: "MEDIUM",
-    tiers: TIERS,
+    tiers,
   };
 }
 
@@ -54,26 +68,43 @@ function notice(page: Page): Locator {
   return page.getByTestId("shared-quota-notice");
 }
 
+type Served = {
+  quota: Quota | null;
+  /** 다음 읽기를 실패시킨다 */
+  failing: boolean;
+  /** 지금까지 읽은 횟수 */
+  reads: number;
+};
+
 /** 단계 목록 응답에 사용량을 싣는다. 돌려준 객체의 `quota` 를 바꾸면 다음에 읽을 때 새 값이 나간다. */
 async function serveQuota(
   page: Page,
   first: Quota | null,
   selectedCategory: string | null = null,
-): Promise<{ quota: Quota | null }> {
-  const served = { quota: first };
+  tiers: typeof TIERS = TIERS,
+): Promise<Served> {
+  const served: Served = { quota: first, failing: false, reads: 0 };
   await page.route(
     (url) => url.pathname === "/api/chat/model-tiers",
     async (route) => {
+      served.reads += 1;
+      if (served.failing) {
+        await route.fulfill({ status: 503, json: {} });
+        return;
+      }
       await route.fulfill({
         json: {
           admin: false,
-          tiers: TIERS,
+          tiers,
           groupDefaultTier: "MEDIUM",
           userDefaultTier: null,
           categories:
             selectedCategory === null
-              ? [category(null, "OpenAI")]
-              : [category(null, "OpenAI"), category(selectedCategory, "구독")],
+              ? [category(null, "OpenAI", tiers)]
+              : [
+                  category(null, "OpenAI", tiers),
+                  category(selectedCategory, "구독", tiers),
+                ],
           selectedCategory,
           sharedQuota: served.quota,
         },
@@ -81,6 +112,18 @@ async function serveQuota(
     },
   );
   return served;
+}
+
+/** 메시지를 보내고 답이 끝날 때까지 기다린다. `answers` 는 끝난 뒤 이 대화에 있을 답의 수다. */
+async function ask(page: Page, text: string, answers: number): Promise<void> {
+  await page.getByRole("textbox", { name: "메시지" }).fill(text);
+  await page.getByRole("button", { name: "보내기" }).click();
+  await expect(page.getByTestId("assistant-message")).toHaveCount(answers, {
+    timeout: 30_000,
+  });
+  await expect(
+    page.getByTestId("composer-shell").getByRole("button", { name: "중지" }),
+  ).toHaveCount(0, { timeout: 30_000 });
 }
 
 async function openConversation(page: Page): Promise<void> {
@@ -196,4 +239,126 @@ test("채워지는 시각이 지나면 화면을 그대로 두어도 다 쓴 안
   );
   await page.clock.fastForward(HOUR_MS + 1_000);
   await expect(notice(page)).toHaveCount(0);
+});
+
+test("답이 끝난 직후에는 옛 값이어도 금액이 확정될 때 한 번 더 읽어 안내가 뜨고, 새 답이 시작되면 앞의 예약은 취소된다", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const served = await serveQuota(page, quota(62, "AVAILABLE"));
+  await openConversation(page);
+  const opened = served.reads;
+
+  await ask(page, "한도를 넘기는 질문", 1);
+  await expect
+    .poll(() => served.reads, "답이 끝난 직후의 읽기")
+    .toBe(opened + 1);
+  await expect(notice(page)).toHaveCount(0);
+
+  await page.clock.fastForward(50_000);
+  await ask(page, "이어서 묻는 질문", 2);
+  await expect.poll(() => served.reads, "둘째 답 직후의 읽기").toBe(opened + 2);
+  served.quota = quota(20, "LOW");
+
+  await test.step("첫 답의 확정 때가 지나도 둘째 답이 확정되기 전에는 읽지 않는다", async () => {
+    await page.clock.fastForward(50_000);
+    await expect(notice(page)).toHaveCount(0);
+    expect(served.reads).toBe(opened + 2);
+  });
+
+  await test.step("둘째 답의 금액이 확정될 때 다시 읽어 안내가 뜬다", async () => {
+    await page.clock.fastForward(30_000);
+    await expect(notice(page)).toHaveText(
+      "오늘 공용 사용량이 20% 남았어요. 내일 0시에 다시 채워져요.",
+    );
+    expect(served.reads).toBe(opened + 3);
+  });
+});
+
+test("답이 끝난 뒤 다른 화면으로 떠나면 금액이 확정될 때의 읽기를 하지 않는다", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const served = await serveQuota(page, quota(62, "AVAILABLE"));
+  await openConversation(page);
+  const opened = served.reads;
+  await ask(page, "떠나기 전 질문", 1);
+  await expect.poll(() => served.reads).toBe(opened + 1);
+
+  await page.getByRole("link", { name: "설정", exact: true }).click();
+  await expect(page.getByTestId("composer-shell")).toHaveCount(0);
+  await page.clock.fastForward(90_000);
+  // 취소되지 않은 읽기가 있었다면 이 요청보다 먼저 나간다. 이 요청 하나만 늘었는지 본다.
+  await page.evaluate(() => fetch("/api/chat/model-tiers?agentCode=browser"));
+  expect(served.reads).toBe(opened + 2);
+});
+
+test("0시가 지났는데 서버가 전날 값을 주거나 실패하면 1분 뒤 다시 읽어 안내를 지운다", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const served = await serveQuota(page, quota(0, "EXHAUSTED"));
+  await openConversation(page);
+  await expect(notice(page)).toBeVisible();
+  const opened = served.reads;
+
+  await test.step("0시 직후에는 아직 전날 값이라 안내가 남는다", async () => {
+    await page.clock.fastForward(HOUR_MS + 1_000);
+    await expect.poll(() => served.reads).toBe(opened + 1);
+    await expect(notice(page)).toBeVisible();
+  });
+
+  await test.step("1분 뒤의 읽기가 실패해도 안내가 남는다", async () => {
+    served.failing = true;
+    await page.clock.fastForward(61_000);
+    await expect.poll(() => served.reads).toBe(opened + 2);
+    await expect(notice(page)).toBeVisible();
+  });
+
+  await test.step("다시 1분 뒤 채워진 값을 읽어 안내가 사라진다", async () => {
+    served.failing = false;
+    served.quota = quota(
+      100,
+      "AVAILABLE",
+      new Date(Date.now() + 25 * HOUR_MS).toISOString(),
+    );
+    await page.clock.fastForward(61_000);
+    await expect(notice(page)).toHaveCount(0);
+    expect(served.reads).toBe(opened + 3);
+  });
+});
+
+test("좁은 화면에서 글자를 200% 로 키워도 첫 단계와 남은 사용량에 모두 갈 수 있다 @both", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await serveQuota(page, quota(62, "AVAILABLE"), PERSONAL, ALL_TIERS);
+  await openConversation(page);
+  await page.locator("html").evaluate(LARGE_TEXT_WAYS["글자 200%"]);
+  await page.getByTestId("model-tier-picker").click();
+  const list = page.getByTestId("model-tier-list");
+  await expect(list).toBeVisible();
+
+  const box = await list.evaluate((element) => {
+    const { top, bottom } = element.getBoundingClientRect();
+    return { top, bottom, screen: innerHeight, content: element.scrollHeight };
+  });
+  expect(box.top, `목록의 위 끝 ${JSON.stringify(box)}`).toBeGreaterThanOrEqual(
+    0,
+  );
+  expect(
+    box.bottom,
+    `목록의 아래 끝 ${JSON.stringify(box)}`,
+  ).toBeLessThanOrEqual(box.screen);
+  for (const target of [
+    list.getByTestId("shared-quota"),
+    list.getByTestId("model-tier-name").first(),
+  ]) {
+    await target.scrollIntoViewIfNeeded();
+    await expect(target).toBeInViewport({ ratio: 1 });
+  }
+  await list.getByRole("radio", { name: "Instant", exact: true }).focus();
+  await expect(list.getByTestId("model-tier-name").first()).toBeInViewport({
+    ratio: 1,
+  });
 });
