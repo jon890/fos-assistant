@@ -100,8 +100,10 @@ public class NotificationService {
         NoticeBody body,
         NotificationTarget target,
         UUID sourcePublicId) {
-        Notification saved = notifications.saveAndFlush(
-            Notification.of(userId, kind, title, textFor(userId, body), target).caused(sourcePublicId));
+        Notification notification = Notification.of(userId, kind, title, textFor(userId, body), target)
+            .caused(sourcePublicId)
+            .inQuietHours(quietHours.quiet(userId, clock.instant()));
+        Notification saved = notifications.saveAndFlush(notification);
         announce(saved, false);
         return saved;
     }
@@ -126,8 +128,11 @@ public class NotificationService {
         UUID sourcePublicId) {
         Instant now = clock.instant();
         Instant sendAt = quietHours.endAfter(userId, now);
-        Notification notification = Notification.of(userId, kind, title, textFor(userId, body), target).caused(sourcePublicId);
-        if (sendAt.isAfter(now)) {
+        boolean quiet = sendAt.isAfter(now);
+        Notification notification = Notification.of(userId, kind, title, textFor(userId, body), target)
+            .caused(sourcePublicId)
+            .inQuietHours(quiet);
+        if (quiet) {
             return notifications.saveAndFlush(notification.deferredUntil(sendAt));
         }
         Notification saved = notifications.saveAndFlush(notification);
