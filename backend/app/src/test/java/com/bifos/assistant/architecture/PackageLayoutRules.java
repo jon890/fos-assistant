@@ -1,5 +1,6 @@
 package com.bifos.assistant.architecture;
 
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideOutsideOfPackages;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
@@ -61,6 +62,29 @@ final class PackageLayoutRules {
 
 
     /** rule-70: 빈이 아닌 타입은 application 직하에 두지 않는다. */
+    /** 도구 bean 은 입력과 결과를 타입으로 주고받는다. 안쪽 메서드도 {@code Map} 을 넘기지 않는다. */
+    static ArchRule mcpToolBeansPassNoMaps(String toolBean) {
+        return methods()
+            .that()
+            .areDeclaredInClassesThat()
+            .areAnnotatedWith(toolBean)
+            .should(new ArchCondition<JavaMethod>("Map 을 받거나 돌려주지 않는다") {
+                @Override
+                public void check(JavaMethod item, ConditionEvents events) {
+                    boolean synthetic = item.getModifiers().contains(JavaModifier.SYNTHETIC);
+                    boolean map = item.getRawReturnType().isAssignableTo(Map.class)
+                        || item.getRawParameterTypes().stream().anyMatch(type -> type.isAssignableTo(Map.class));
+                    if (!synthetic && map) {
+                        events.add(SimpleConditionEvent.violated(item, item.getFullName()
+                            + " 이 Map 을 받거나 돌려준다. 입력은 인자 record, 결과는 결과 record 와 상태 enum 으로 만든다."));
+                    }
+                }
+            })
+            .allowEmptyShould(true)
+            .as("도구 bean 의 메서드는 Map 을 받거나 돌려주지 않는다");
+    }
+
+
     /** {@code mcp} 바로 아래의 층 패키지는 비워 가는 자리다. 여기 있던 파일은 기준 파일이 갖고, 새 파일은 거절한다. */
     static ArchRule mcpRootLayersTakeNoNewTypes(String root) {
         return classes()

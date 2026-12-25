@@ -542,6 +542,13 @@ class ArchitectureRulesTest {
 
 
     @Test
+    @DisplayName("도구 bean 의 메서드가 Map 을 받거나 돌려주지 않는다")
+    void mcpToolBeansPassNoMaps() {
+        ArchitectureRules.MCP_TOOL_BEANS_PASS_NO_MAPS.check(mainClasses);
+    }
+
+
+    @Test
     @DisplayName("mcp 가 Hermes 를 부르는 타입을 쓰지 않는다")
     void mcpDoesNotCallHermes() {
         FreezingArchRule.freeze(ArchitectureRules.MCP_DOES_NOT_CALL_HERMES).check(mainClasses);

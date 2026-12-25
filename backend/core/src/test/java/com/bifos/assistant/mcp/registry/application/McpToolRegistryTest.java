@@ -1,0 +1,181 @@
+package com.bifos.assistant.mcp.registry.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.bifos.assistant.mcp.application.TestToolCatalogs;
+import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.domain.McpToolRule;
+import com.bifos.assistant.mcp.registry.application.dto.McpToolDefinition;
+import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
+import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
+import com.bifos.assistant.mcp.registry.domain.McpTool;
+import com.bifos.assistant.mcp.registry.domain.McpToolBean;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.databind.json.JsonMapper;
+
+/** 도구를 등록하는 규칙과, 인자 record 하나로 만드는 스키마와 인자 검사가 어긋나지 않는지 확인한다(ADR-20261225 / mcp-tool-registry). */
+class McpToolRegistryTest {
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final String ORDER = """
+        {"title": " 견본 ", "size": "large", "items": [{"id": 1, "count": 2}, {"id": 2}], "due_day": "2026-12-25"}""";
+
+
+    @Test
+    @DisplayName("새 도구는 도구 클래스와 인자 record, 지시문 파일만으로 목록에 나오고 불린다")
+    void addsToolWithThreeFiles() {
+        McpToolRegistry registry = TestToolCatalogs.registryOf(new SampleOrderTool());
+
+        McpToolDefinition definition = registry.definitions().getFirst();
+        McpToolResult result = registry.call("sample_order", null, JSON.readTree(ORDER));
+
+        assertThat(definition.name()).isEqualTo("sample_order");
+        assertThat(definition.description()).isEqualTo("Take a sample order. 견본 주문을 받는다. 번호는 다시 쓰지 않는다.");
+        assertThat(definition.rules()).containsExactly(McpToolRule.RETRYABLE);
+        assertThat(result.error()).isFalse();
+        assertThat(JSON.readTree(result.text())).isEqualTo(JSON.readTree("""
+            {"title": "견본", "size": "large", "items": 2, "dueDay": "2026-12-25"}"""));
+    }
+
+
+    @Test
+    @DisplayName("스키마에 필수 칸, enum 의 글자, 중첩 record, 길이와 개수 한도가 나온다")
+    void buildsSchemaFromRecord() {
+        McpToolDefinition definition = TestToolCatalogs.registryOf(new SampleOrderTool()).find("sample_order").orElseThrow();
+
+        assertThat(JSON.readTree(JSON.writeValueAsString(definition.inputSchema()))).isEqualTo(JSON.readTree("""
+            {"type": "object", "required": ["title", "size", "items"], "properties": {
+              "title": {"type": "string", "description": "주문 제목", "minLength": 2, "maxLength": 5},
+              "size": {"type": "string", "enum": ["small", "large"]},
+              "items": {"type": "array", "maxItems": 2, "items": {"type": "object", "required": ["id"], "additionalProperties": false,
+                "properties": {"id": {"type": "integer"}, "count": {"type": "integer"}}}},
+              "due_day": {"type": "string"},
+              "gift": {"type": "boolean"}}}"""));
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+        "{\"size\": \"large\", \"items\": [{\"id\": 1}]}",
+        "{\"title\": \"견\", \"size\": \"large\", \"items\": [{\"id\": 1}]}",
+        "{\"title\": \"여섯 글자다\", \"size\": \"large\", \"items\": [{\"id\": 1}]}",
+        "{\"title\": \"견본\", \"size\": \"LARGE\", \"items\": [{\"id\": 1}]}",
+        "{\"title\": \"견본\", \"size\": \"large\", \"items\": [{\"id\": 1}, {\"id\": 2}, {\"id\": 3}]}",
+        "{\"title\": \"견본\", \"size\": \"large\", \"items\": [{\"id\": \"1\"}]}",
+        "{\"title\": \"견본\", \"size\": \"large\", \"items\": [{\"id\": 1, \"memo\": \"x\"}]}",
+        "{\"title\": \"견본\", \"size\": \"large\", \"items\": [{\"id\": 1}], \"memo\": \"x\"}",
+        "{\"title\": \"견본\", \"size\": \"large\", \"items\": [{\"id\": 1}], \"due_day\": \"내일\"}",
+        "{\"title\": \"견본\", \"size\": \"large\", \"items\": []}"})
+    @DisplayName("빠진 필수 칸, 한도 밖의 값, 모르는 값과 칸, 다른 타입, record 가 거절한 조합은 인자 오류다")
+    void rejectsArguments(String arguments) {
+        McpToolRegistry registry = TestToolCatalogs.registryOf(new SampleOrderTool());
+
+        assertThatThrownBy(() -> registry.call("sample_order", null, JSON.readTree(arguments))).isInstanceOf(McpArgumentsRejected.class);
+    }
+
+
+    @Test
+    @DisplayName("필수가 아닌 칸의 null 과 빈 글을 받기로 한 칸의 빈 글은 주지 않은 것으로 본다")
+    void treatsNullAndBlankAsAbsent() {
+        McpToolRegistry registry = TestToolCatalogs.registryOf(new SampleOrderTool());
+
+        McpToolResult result = registry.call("sample_order", null, JSON.readTree("""
+            {"title": "견본", "size": "small", "items": [{"id": 1}], "due_day": " ", "gift": null}"""));
+
+        assertThat(JSON.readTree(result.text()).get("dueDay").isNull()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("이름이 겹치면 시작하지 않는다")
+    void refusesDuplicateName() {
+        assertThatThrownBy(() -> TestToolCatalogs.registryOf(new SampleOrderTool(), new SampleOrderTool()))
+            .isInstanceOf(IllegalStateException.class).hasMessageContaining("도구 이름이 겹친다: sample_order");
+    }
+
+
+    @Test
+    @DisplayName("지시문 파일이 없으면 시작하지 않고 찾은 자리를 알린다")
+    void refusesMissingInstructions() {
+        assertThatThrownBy(() -> TestToolCatalogs.registryOf(new NoInstructions()))
+            .isInstanceOf(IllegalStateException.class).hasMessageContaining("mcp/tools/sample_missing.md");
+    }
+
+
+    @Test
+    @DisplayName("지시문에 채우지 않은 자리가 남으면 시작하지 않고 그 자리를 알린다")
+    void refusesUnfilledPlaceholder() {
+        assertThatThrownBy(() -> TestToolCatalogs.registryOf(new Placeholder()))
+            .isInstanceOf(IllegalStateException.class).hasMessageContaining("{sampleMax}");
+    }
+
+
+    @Test
+    @DisplayName("Map 을 받거나 돌려주는 메서드, 요청자를 받지 않는 메서드, Map 칸이 있는 인자는 시작하지 않는다")
+    void refusesWrongMethodShape() {
+        for (Object tool : List.of(new MapResult(), new MapArguments(), new NoCaller())) {
+            assertThatThrownBy(() -> TestToolCatalogs.registryOf(tool))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("도구 메서드는 public 이고");
+        }
+        assertThatThrownBy(() -> TestToolCatalogs.registryOf(new MapField()))
+            .isInstanceOf(IllegalStateException.class).hasMessageContaining("도구 인자로 쓸 수 없는 타입이다");
+    }
+
+
+    @McpToolBean
+    public static class NoInstructions {
+        @McpTool(name = "sample_missing", order = 1, lead = "Sample.")
+        public McpToolResult call(McpCaller caller) {
+            return null;
+        }
+    }
+
+    @McpToolBean
+    public static class Placeholder {
+        @McpTool(name = "sample_placeholder", order = 1, lead = "Sample.")
+        public McpToolResult call(McpCaller caller) {
+            return null;
+        }
+    }
+
+    @McpToolBean
+    public static class MapResult {
+        @McpTool(name = "sample_order", order = 1, lead = "Sample.")
+        public Map<String, Object> call(McpCaller caller) {
+            return Map.of();
+        }
+    }
+
+    @McpToolBean
+    public static class MapArguments {
+        @McpTool(name = "sample_order", order = 1, lead = "Sample.")
+        public McpToolResult call(McpCaller caller, Map<String, Object> arguments) {
+            return null;
+        }
+    }
+
+    @McpToolBean
+    public static class NoCaller {
+        @McpTool(name = "sample_order", order = 1, lead = "Sample.")
+        public McpToolResult call(SampleOrderArguments arguments) {
+            return null;
+        }
+    }
+
+    @McpToolBean
+    public static class MapField {
+        public record Arguments(Map<String, Object> values) {
+        }
+
+
+        @McpTool(name = "sample_order", order = 1, lead = "Sample.")
+        public McpToolResult call(McpCaller caller, Arguments arguments) {
+            return null;
+        }
+    }
+}
