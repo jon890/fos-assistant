@@ -18,7 +18,7 @@
 | 비밀번호와 인증번호, 카드 번호 칸 | 비서가 넣지 못한다. 화면 키보드도 누르지 못한다 | 같은 파일 |
 | 사용자가 시작한 실행이 보기 전용인가 | 아니다. 예약 작업과 먼저 살펴보기, 그 둘이 맡긴 일의 결과만 무인 실행이다 | `TurnIntent`, `AgentRunner` |
 | 예약 실행에서 로그인 카드를 띄우면 | 로그인 뒤 이어지는 실행도 보기 전용을 물려받는다 | `UnattendedOrigins` |
-| 보기 전용을 서버가 막는가 | 지시문으로만 정한다. 서버가 막는 것은 도구 선언에 `attended_only` 가 있을 때뿐이다 | `UnattendedInstructions`, `ToolPolicyDecision` |
+| 보기 전용을 서버가 막는가 | 플러그인 도구의 쓰기는 서버가 거절한다. 브라우저, 셸, 코드로 하는 쓰기는 지시문으로만 정한다 | `UnattendedInstructions`, `ToolPolicyDecision` |
 | 플러그인의 쓰기 도구에 승인 카드가 뜨는가 | 뜨지 않는다. `approval` 이 `required` 여도 바로 실행하고 작업 기록에 남긴다 | `ToolPolicyDecision`, `ConnectorWorkLogs` |
 | 플러그인 도구의 인자 크기 | 16KB 를 넘으면 거절한다. 읽기 도구도 같다 | `ToolPolicyDecision` |
 | 도구 인자의 승인번호를 가리는가 | 가리지 않는다. 가리는 것은 정해진 비밀 이름의 칸과 토큰, 개인 식별 값의 모양이다. 쓰기의 인자는 작업 기록에, 실패한 호출의 인자는 실행 기록과 WARN 로그에 남는다 | `ConnectorWorkLogs`, `ToolDetailRedactor`, `RunTraceIntake` |
