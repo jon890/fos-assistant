@@ -334,7 +334,7 @@ Hermes는 대역을 쓰며 실제 파일 원본과 외부 서비스는 이 검�
 
 `browser_agent_off_at` 은 사용자가 비서의 브라우저 사용을 끈 시각이다. 비어 있으면 켜져 있다. 브라우저를 지워도 남고 전용 갱신으로만 바뀐다.
 
-실제로 들어온 적이 있는 사용자다. 그룹의 첫 사용자가 `ADMIN` 이 되고 그 뒤로는 `MEMBER` 다. `model_default_tier` 가 비면 그룹 기본값을 따른다. `model_default_category` 는 사용자가 마지막으로 고른 모델 범주이고 비면 공용 범주다. 아니면 provider 선언 id 다. 두 칸은 대화에서 고를 때 `updateModelDefault` 한 문장으로 짝을 맞춰 바꾼다(근거는 [Claude 구독 설계](../../docs/features/admin/claude-subscription/design.md) 의 "대화와 사용자 기본의 범주").
+실제로 들어온 적이 있는 사용자다. 그룹의 첫 사용자가 `ADMIN` 이 되고 그 뒤로는 `MEMBER` 다. `model_default_tier` 가 비면 그룹 기본값을 따른다. `model_default_category` 는 사용자가 마지막으로 고른 모델 범주의 provider 선언 id 다. 이 칸만 비면 공용 범주를 고른 것이고, 두 칸이 모두 비면 고른 적이 없어(모두 빈 공용 범주를 골라도 칸 이름을 남긴다) 그룹 기본 범주와 칸을 따른다. 두 칸은 대화에서 고를 때 `updateModelDefault` 한 문장으로 짝을 맞춰 바꾼다(근거는 [Claude 구독 설계](../../docs/features/admin/claude-subscription/design.md) 의 "대화와 사용자 기본의 범주").
 
 #### 저장 감사 시각
 
@@ -422,7 +422,7 @@ Hermes는 대역을 쓰며 실제 파일 원본과 외부 서비스는 이 검�
 - `sandbox_check_pending` 은 Control Plane 기동 작업이 local 로 켜졌을 수 있는 셸을 한 번 점검해야 하는 에이전트다. `V20261105074434` 가 그때 있던 에이전트에 한 번 참을 넣었고, 새 에이전트는 거짓으로 만든다. 점검을 끝내면 거짓이다. 참인 에이전트만 실행 공간 정책 밖일 때 셸 계열이 꺼진다. 엔티티 저장은 이 컬럼을 쓰지 않고 `AgentRepository` 의 전용 쿼리만 쓴다([ADR-20261120 / no-local-shell](../../docs/adr/ADR-20261120-no-local-shell.md))
 - 에이전트는 모델을 갖지 않는다. 옛 기본 모델 세 컬럼(`default_model_provider`, `default_model`, `default_reasoning_effort`)은 `V20261031171510` 이 지웠고 값은 옮기지 않았다
 
-**에이전트는 모델을 정하지 않는다.** 모델은 그룹 설정(`group_setting` 의 `MODEL`)의 칸이 정하고, 대화가 고르지 않으면 사용자 기본 칸, 그룹 기본 칸, 채운 첫 칸 차례로 돈다. 칸이 모두 비었으면 그 profile 의 실제 기본 모델을 적어 보내고, 그것도 없으면 보내지 않고 거절한다. 막힌 계정을 쉬게 하는 것은 Hermes 가 한다([ADR-20261101 / model-setting](../../docs/adr/ADR-20261101-model-setting.md)).
+**에이전트는 모델을 정하지 않는다.** 모델은 그룹 설정(`group_setting` 의 `MODEL`)의 칸이 정하고, 대화가 고르지 않으면 사용자 기본, 그룹 기본, 채운 첫 칸 차례로 돈다. 칸이 모두 비었으면 그 profile 의 실제 기본 모델을 적어 보내고, 그것도 없으면 보내지 않고 거절한다. 막힌 계정을 쉬게 하는 것은 Hermes 가 한다([ADR-20261101 / model-setting](../../docs/adr/ADR-20261101-model-setting.md)).
 **주인과 공개 범위는 따로다.** 그룹에 공개해도 만든 사람(`owner_user_id`)이 계속 관리하고, `PRIVATE` 에서는 주인이 꼭 있어야 한다. 이 결정 전에 운영에서 등록한 `GROUP` 에이전트는 주인이 비어 있어 `ADMIN` 만 관리한다([ADR-033](adr/ADR-033-사용자가-에이전트를-만들고-공개해도-만든-사람이-관리한다.md)).
 추천 질문은 데이터베이스에 두지 않고 backend 메모리에만 둔다([ADR-036](adr/ADR-036-추천-질문은-사용자의-대화-이력으로-모델이-만들고-메모리에만-둔다.md)).
 
@@ -432,7 +432,7 @@ Hermes는 대역을 쓰며 실제 파일 원본과 외부 서비스는 이 검�
 설정 성격의 그룹 데이터는 새 테이블 대신 여기에 새 키로 둔다. 결정과 컬럼의 뜻은 [ADR-20261101 / model-setting](../../docs/adr/ADR-20261101-model-setting.md) 의 「데이터 모델」 이 갖는다.
 
 `MODEL` 은 그룹의 모델 설정이다. 칸 다섯의 provider, 모델, effort 와 그룹 기본 칸, 숨김 목록을 버전 번호와 함께 담는다. 읽고 쓰는 일은 `ModelSettingStore` 가 한다.
-버전 2 는 범주를 담는다([ADR-20261201 / personal-subscription](../../docs/adr/ADR-20261201-personal-subscription.md)). 공용 범주는 `shared.name`(관리자가 정한 이름, 없으면 null)과 `shared.tiers`(버전 1 의 `tiers` 와 같은 칸 다섯)이고, 개인 구독 범주는 `personal.<선언 id>` 마다 `enabled` 와 칸 다섯, `addedModels`(관리자가 추가한 모델 이름 목록)다. `addedModels` 가 없는 옛 줄은 빈 목록으로 읽는다. 개인 구독 범주의 칸은 provider 를 비우고 모델과 effort 만 둔다. 모델이 있는데 effort 가 null 이면 강도를 보내지 않는 모델이다. 늘 버전 2 로 쓰고, 버전 1 은 공용 범주 하나로 읽기만 한다.
+버전 2 는 범주를 담는다([ADR-20261201 / personal-subscription](../../docs/adr/ADR-20261201-personal-subscription.md)). 공용 범주는 `shared.name`(관리자가 정한 이름, 없으면 null)과 `shared.tiers`(버전 1 의 `tiers` 와 같은 칸 다섯)이고, 개인 구독 범주는 `personal.<선언 id>` 마다 `enabled` 와 칸 다섯, `addedModels`(관리자가 추가한 모델 이름 목록)다. `addedModels` 가 없는 옛 줄은 빈 목록으로 읽는다. `defaultCategory` 는 그룹 기본 범주의 선언 id 이고 `defaultTier` 와 한 쌍이다. 공용 범주면 적지 않고, 이 칸이 없는 옛 줄도 공용 범주로 읽는다. 개인 구독 범주의 칸은 provider 를 비우고 모델과 effort 만 둔다. 모델이 있는데 effort 가 null 이면 강도를 보내지 않는 모델이다. 늘 버전 2 로 쓰고, 버전 1 은 공용 범주 하나로 읽기만 한다.
 
 - 줄이 없는 그룹은 다섯 칸이 모두 비었고 숨김도 없다
 - 칸의 provider 가 비면 요청한 에이전트 profile 의 provider 로, 세 값이 모두 비면 그룹 기본 칸이나 채운 첫 칸으로 돈다. 선택 순서는 [모델 단계와 실행 기록](../../docs/features/admin/model-usage/README.md) 이 정한다
