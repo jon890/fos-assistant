@@ -38,6 +38,19 @@ class ExecutionQuestionsTest {
 
 
     @Test
+    @DisplayName("질문 없이 이어 연 실행은 앞 실행의 번호를 읽고, 이어 가지 않은 실행은 비어 있다")
+    void readsContinuedExecution() {
+        AgentExecution origin = execution();
+        AgentExecution continued = execution();
+
+        questions.continueFrom(continued.id(), origin.id());
+
+        assertThat(questions.continuedFrom(continued.id())).contains(origin.id());
+        assertThat(questions.continuedFrom(origin.id())).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("엔티티를 다시 저장해도 이은 질문 번호를 옛 값으로 덮지 않는다")
     void entitySaveKeepsLinkedQuestion() {
         AgentExecution execution = execution();

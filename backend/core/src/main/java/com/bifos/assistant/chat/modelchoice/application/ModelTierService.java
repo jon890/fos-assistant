@@ -85,7 +85,10 @@ public class ModelTierService {
     }
 
 
-    /** 그 대화에서 고를 수 있는 범주와 지금 도는 범주를 더한다. 대화가 아직 없으면 null 이고 {@link #startingChoice} 의 범주에서 시작한다. */
+    /**
+     * 그 대화에서 고를 수 있는 범주와 지금 도는 범주를 더한다. 대화가 아직 없으면 null 이고 {@link #startingChoice} 의 범주에서 시작한다. 오늘
+     * 공용 사용량은 {@link SharedQuotaReader} 가 채운다.
+     */
     @Transactional(readOnly = true)
     public ModelTierOptions optionsFor(CurrentUser user, Agent agent, Conversation conversation) {
         ModelSetting setting = settings.read(user.groupId());
@@ -108,7 +111,8 @@ public class ModelTierService {
             setting.defaultTier(),
             user.isAdmin(),
             listing.categories(),
-            listing.selected());
+            listing.selected(),
+            null);
     }
 
 

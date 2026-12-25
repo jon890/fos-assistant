@@ -57,7 +57,7 @@ flowchart TD
 | --- | --- | --- |
 | 1 예매나 구매 맡기기 | 화면 | [기본 대화](../features/chat/single-chat-ui/README.md), [대화로 하는 쇼핑 구매와 영화 예매](../features/connectors/purchase-flow/README.md) |
 | 2 끝난 것 확인하기 | 모델, Control Plane | [결제 넘기기](../features/connectors/payment-handoff/README.md), [기본 비서가 맡는 쇼핑 주문](../features/connectors/shopping-order-by-model/README.md) |
-| 3 가계부와 일정에 넣기 | 모델, 플러그인 | [이어서 하던 행동 제안](../features/proactive/next-step-habit/README.md), [두 캘린더를 함께 읽고 쓰기](../features/connectors/calendar-link/README.md)(설계까지) |
+| 3 가계부와 일정에 넣기 | 모델, 플러그인 | [이어서 하던 행동 제안](../features/proactive/next-step-habit/README.md), [두 캘린더를 함께 읽고 쓰기](../features/connectors/calendar-link/README.md)(일부 구현) |
 | 4 묶음으로 이어 두기 | 모델, Control Plane | [딸린 기록 맞추기](../features/proactive/linked-change/spec.md) REQ1, REQ2. 문서는 [개인 지식 그래프](../features/proactive/personal-knowledge/README.md)에 둔다 |
 | 5 취소하거나 바꾸기 | 사람 | [기본 대화](../features/chat/single-chat-ui/README.md). 밖에서 하고 말한 것은 [딸린 기록 맞추기](../features/proactive/linked-change/spec.md) REQ20 |
 | 6 바뀐 것 확인하기 | 모델 | [딸린 기록 맞추기](../features/proactive/linked-change/spec.md) REQ3, REQ13, REQ20 |

@@ -45,6 +45,7 @@ public class ConnectorNameLookup implements AgentConnectorNames {
     private final ConnectorCatalogCache catalog;
     private final ConnectorConnectionRepository connections;
     private final ConnectorBindingProperties properties;
+    private final ConnectorAttachRetries retries;
     private final Clock clock;
 
 
@@ -131,7 +132,7 @@ public class ConnectorNameLookup implements AgentConnectorNames {
 
     /** 서버가 이어 가지 않는 바인딩은 기다려도 준비되지 않으므로 빈 값이다. */
     private Optional<Map.Entry<Long, AgentCapabilities.Preparing>> preparing(ConnectorBinding binding, Instant now) {
-        BoundAgentSummary summary = BoundAgentSummary.from(binding, now, properties.applyDelay(), properties.cycleIdleMax());
+        BoundAgentSummary summary = BoundAgentSummary.from(binding, retries.scheduled(binding, now), now, properties.applyDelay(), properties.cycleIdleMax());
         if (!summary.preparing()) {
             return Optional.empty();
         }

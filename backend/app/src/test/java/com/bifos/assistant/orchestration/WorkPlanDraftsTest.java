@@ -392,7 +392,7 @@ class WorkPlanDraftsTest extends SubtaskTestSupport {
 
 
     private static PlanDraft draft(Long workId, List<PlanStep> steps, List<Question> questions) {
-        return new PlanDraft(steps, questions, List.of(), false, workId, null);
+        return new PlanDraft(steps, questions, List.of(), workId, null);
     }
 
 

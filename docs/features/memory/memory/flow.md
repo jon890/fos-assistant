@@ -409,7 +409,7 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 | `UNATTENDED` | origin 실행이 사람이 보낸 turn 의 루트가 아니다. 맡긴 실행, 대화 밖 실행, 질문이 이어지지 않은 실행(예약 작업 turn, 결과 전달 turn)이 여기 든다 | `agent_execution.parent_execution_id`, `question_message_id` 와 그 사용자의 `USER` 메시지 |
 | `EXTERNAL` | 그 대화의 실행이 안쪽 도구 밖의 `TOOL_STARTED` 나 `SUBAGENT_STARTED` 사건을 남겼거나, 기본 대화의 옮긴 줄(`[옮긴 결과]`)을 답장으로 집은 사용자 메시지가 있다. 또는 그 대화에 origin 밖의 사람의 질문 없는 루트 실행이 있어 그 결과가 Hermes session 이력에 들어왔다. 예약 작업 turn(`task_run.execution_id`)과 아침 브리핑 루트(`proactive_check.trigger_type = BRIEFING` 의 `root_execution_id`)는 세지 않는다 | `execution_event`, `chat_message.reply_message_id`, `agent_execution.question_message_id` |
 
-- `EXTERNAL` 의 두 조건은 같은 시작 시각부터 본다. 기본 대화는 지금 Hermes session 의 첫 실행부터, 그 밖의 대화는 대화 전체다. 날이 바뀌어 새 session 이면 어제의 바깥 글과 결과 전달 turn 이 오늘 사용자가 직접 한 말에 표시를 붙이지 않는다([기본 대화 하나 스펙](../../chat/single-chat-ui/spec.md) REQ12, 사용자 2026-11-30)
+- `EXTERNAL` 의 두 조건은 같은 시작 시각부터 본다. 기본 대화는 지금 Hermes session 의 첫 실행부터, 그 밖의 대화는 대화 전체다. 기본 대화에서 맡은 일의 session 이 그보다 먼저 시작했으면 그 session 을 맡긴 때부터 본다. 날이 바뀌어 새 session 이면 어제의 바깥 글과 결과 전달 turn 이 오늘 사용자가 직접 한 말에 표시를 붙이지 않는다([기본 대화 하나 스펙](../../chat/single-chat-ui/spec.md) REQ12, 사용자 2026-11-30)
 - 안쪽 도구는 바깥 글을 읽지 않는다고 보는 도구이고, 목록과 넣지 않는 도구의 까닭은 `McpCaptureJudge.INTERNAL_TOOLS` 의 Javadoc 이 갖는다. 예약 turn 판정은 `mcp` 의 port `UnaskedRootRuns` 를 `task` 가 구현한다
 - 작업 지식의 overlay 에 붙일 표시와 말로 들은 사실의 제안을 정할 때만 `task_knowledge_read` 를 무엇을 돌려줬는지로 센다(`McpCaptureJudge.siteOriginOf`, [작업 지식 설계](../task-knowledge/design.md#바깥-글을-읽었는지-세는-법)). 기억, 지식 문서, 주제 요령에서는 늘 바깥 글이다
 - 새로 만들기, 고치기, 남은 제안 받아들이기는 이번 호출의 표시를 지금 표시에 더한다. 같은 종류와 대화의 표시는 하나이고, 종류마다 최근 대화 5개까지 둔다. 합친 새 기억은 옛 기억들의 표시를 이어받는다
@@ -490,7 +490,7 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 - 응답 칸 `document`, `documentKey`, `archive` 가 지식 문서의 기록인지와 보관(제안)인지 알린다. 문구는 웹의 `captureHeadline` 이 정한다
 - 제목과 본문은 모델이 쓴 글이라 평문으로만 그린다(ADR-009). 로그에는 사용자, 항목, 실행, 기록 번호와 결과만 남긴다
 
-아침 브리핑과 예약 작업에서 질문 카드로 올라온 일은 답한 뒤에도 기억을 읽기만 한다. 결과를 전하는 비서 답에도 같은 경계를 적용한다. [맡은 에이전트의 질문 카드](../../agent/delegated-ask/design.md#일이-아닌-맡기기를-일로-올리기)
+아침 브리핑과 예약 작업에서 질문 카드로 올라온 일은 답한 뒤에도 기억을 읽기만 한다. 결과를 전하는 비서 답에도 같은 경계를 적용한다. 사람이 시작한 일의 결과 답만 예매나 구매와 딸린 기록의 묶음(`linked-record-`)을 `knowledge_write` 로 새로 쓰고 고칠 수 있다. 보관, 합치기, 다른 문서는 여전히 거절한다([딸린 기록 맞추기 설계](../../proactive/linked-change/design.md)의 "결과 답에서 묶음 쓰기"). 사용자가 카드에서 직접 고른 저장은 서버가 카드에 보인 제목과 내용 그대로 남긴다. 제목이 같은 기억이 있으면 그 기억을 고친다. 출처 표시와 "기억했어요" 줄은 다른 저장과 같다. [맡은 에이전트의 질문 카드](../../agent/delegated-ask/design.md#일이-아닌-맡기기를-일로-올리기)
 
 ### 대화에서 기억 지우기
 

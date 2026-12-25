@@ -16,6 +16,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.connector.connection.application.ConnectorAttachRetries;
 import com.bifos.assistant.connector.connection.application.ConnectorManifests;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
@@ -104,6 +105,9 @@ import tools.jackson.databind.json.JsonMapper;
 class ConnectorConnectionServiceTest {
     @Autowired
     private ConnectorSecretStore secretStore;
+
+    @Autowired
+    private ConnectorAttachRetries retries;
 
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
     private static final Instant NOW = Instant.parse("2026-10-01T00:00:00Z");
@@ -1162,7 +1166,8 @@ class ConnectorConnectionServiceTest {
 
         assertThat(listed)
             .containsExactly(new AdminConnectionSnapshot(
-                DEMO, member.id(), member.displayName(), agent.code(), BindingStatus.PENDING, true, NOW, 0, false, null, false));
+                DEMO, member.id(), member.displayName(), agent.code(), BindingStatus.PENDING, true, NOW, 0, false, null, false,
+                false, true));
         assertCode(() -> service.listForAdmin(member), ErrorCode.FORBIDDEN);
     }
 
@@ -1328,7 +1333,7 @@ class ConnectorConnectionServiceTest {
             approvals,
             new ConnectorVerifier(connector, secretStore, Mockito.mock(ConnectionOAuth.class), Mockito.mock(ConnectorRelayProbe.class)),
             lockingOAuth(),
-            secretStore, Clock.systemUTC());
+            secretStore, Clock.systemUTC(), retries);
     }
 
 

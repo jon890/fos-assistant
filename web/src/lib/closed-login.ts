@@ -1,7 +1,44 @@
 import type { Handoff } from "@/lib/handoff";
+import type { components } from "@/lib/contracts/generated/control-plane";
+import type { ContractFieldsCovered, SameValues } from "@/lib/contract-fields";
 
 export const loginExpiredText =
   "로그인 시간이 지났어요. 대화에서 다시 요청해 주세요.";
+
+/** 시간이 지나 닫힌 로그인 카드의 다시 열기 상태다. 서버의 `LoginReopen` 과 같다. 웹은 이 값으로만 단추와 글을 정한다. */
+export const LOGIN_REOPENS = [
+  "AVAILABLE",
+  "OPENING",
+  "REOPENED",
+  "BLOCKED",
+] as const;
+export type LoginReopen = (typeof LOGIN_REOPENS)[number];
+
+/** 로그인 만료로 끝난 맡긴 일 줄의 로그인 카드다. 서버의 `ExpiredLoginView` 다. */
+export type ExpiredLogin = {
+  handoffId: string;
+  siteName: string | null;
+  reopen: LoginReopen | null;
+};
+
+/** 다시 열기 상태를 읽는다. 없거나 모르는 값이면 null 이고, 지금 글만 보인다. */
+export function safeLoginReopen(value: unknown): LoginReopen | null {
+  return LOGIN_REOPENS.includes(value as LoginReopen)
+    ? (value as LoginReopen)
+    : null;
+}
+
+/** 맡긴 일 줄의 만료된 로그인을 계약대로 읽는다. 모양이 틀리면 null 이다. */
+export function safeExpiredLogin(value: unknown): ExpiredLogin | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const { handoffId, siteName, reopen } = value as Record<string, unknown>;
+  if (typeof handoffId !== "string" || !handoffId) return null;
+  return {
+    handoffId,
+    siteName: typeof siteName === "string" && siteName ? siteName : null,
+    reopen: safeLoginReopen(reopen),
+  };
+}
 
 /** Control Plane 이 낸 넘기기의 플러그인 번호다. 이름이 사이트를 가리키지 않아 결과 줄에 쓰지 않는다. `ControlPlaneActions.CONNECTOR_ID` 와 같다. */
 const CONTROL_PLANE_CONNECTOR = "fos-assistant";
@@ -56,3 +93,11 @@ export function closedLoginLines(
     })
     .reverse();
 }
+
+type S = components["schemas"];
+
+/** 위 화면 타입이 계약의 다시 열기 상태와 만료된 로그인 칸을 모두 받는지 타입 검사가 본다 */
+export const EXPIRED_LOGIN_CONTRACT_FIELDS: [
+  ContractFieldsCovered<S["ExpiredLoginView"], ExpiredLogin>,
+  SameValues<S["LoginReopenView"], LoginReopen>,
+] = [{}, true];

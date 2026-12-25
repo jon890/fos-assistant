@@ -13,8 +13,6 @@ import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
 import com.bifos.assistant.connector.handoff.application.dto.LoginContinuationRequest;
 import com.bifos.assistant.deploy.application.DeployIntake;
 import com.bifos.assistant.deploy.application.dto.Admission;
-import com.bifos.assistant.orchestration.plan.application.WorkPlanStarts;
-import com.bifos.assistant.orchestration.plan.application.dto.LoginStart;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.error.ApiException;
@@ -42,6 +40,7 @@ import org.springframework.stereotype.Service;
 public class HandoffLoginContinuation implements HeldContinuations {
 
     private static final String RESUME_FAILED = "로그인 뒤 작업을 이어 가지 못했어요. 다시 맡겨 주세요.";
+    private static final String REOPEN_FAILED = "로그인을 다시 열지 못했어요. 로그인 카드에서 다시 열어 주세요.";
 
     private final ConversationAccess access;
     private final AgentService agents;
@@ -52,7 +51,6 @@ public class HandoffLoginContinuation implements HeldContinuations {
     private final BackgroundTasks tasks;
     private final DeployIntake intake;
     private final HandoffLoginTurns loginTurns;
-    private final WorkPlanStarts plans;
     /** 대화가 바쁘거나 배포 중이라 미룬 이어 가기다. 같은 대화에서 다른 사이트의 카드가 함께 미뤄질 수 있어 대화마다 미룬 순서대로 둔다. 큐는 맵의 그 칸을 잡고만 고친다. */
     private final Map<Long, Deque<Deferred>> deferred = new ConcurrentHashMap<>();
 
@@ -71,7 +69,7 @@ public class HandoffLoginContinuation implements HeldContinuations {
         ConversationNotices notices,
         BackgroundTasks tasks,
         DeployIntake intake,
-        HandoffLoginTurns loginTurns, WorkPlanStarts plans) {
+        HandoffLoginTurns loginTurns) {
         this.access = access;
         this.agents = agents;
         this.turns = turns;
@@ -81,7 +79,6 @@ public class HandoffLoginContinuation implements HeldContinuations {
         this.tasks = tasks;
         this.intake = intake;
         this.loginTurns = loginTurns;
-        this.plans = plans;
     }
 
 
@@ -100,6 +97,7 @@ public class HandoffLoginContinuation implements HeldContinuations {
         Admission admission = intake.admitFollowUp()
             .orElseThrow(() -> new ApiException(ErrorCode.SERVICE_UPDATING, "the service is updating"));
         boolean started = false;
+        boolean closed = false;
         try {
             TurnHandle handle = turns.open(user.id(), conversationId);
             // 카드를 닫은 뒤 이어 가는 turn 의 루트 실행이 생길 때까지 카드를 띄운 실행의 브라우저 차례 자리를 붙잡는다
@@ -108,6 +106,7 @@ public class HandoffLoginContinuation implements HeldContinuations {
                 if (!continuation.close().getAsBoolean()) {
                     return HandoffCloseResult.ALREADY_CLOSED;
                 }
+                closed = true;
                 tasks.start("login-continuation-" + conversationId, () -> run(continuation, handle, admission, held));
                 started = true;
                 return HandoffCloseResult.RESUMED;
@@ -119,6 +118,9 @@ public class HandoffLoginContinuation implements HeldContinuations {
             }
         } finally {
             if (!started) {
+                if (closed) {
+                    giveBack(continuation);
+                }
                 admission.close();
             }
         }
@@ -143,21 +145,6 @@ public class HandoffLoginContinuation implements HeldContinuations {
     }
 
 
-    /** 계획을 만든 답이 닫히면 그 답에 이어서 로그인 상태를 확인한다. */
-    public void startPlanWhenIdle(CurrentUser user, Long conversationId, LoginStart plan, String text) {
-        Runnable reset = () -> plans.reset(user.id(), plan);
-        try {
-            if (!resumeWhenIdle(new LoginContinuationRequest(user, conversationId, plan.originExecutionId(), text,
-                () -> plans.awaitsLogin(user, conversationId, plan), plan), reset)) {
-                reset.run();
-            }
-        } catch (RuntimeException ex) {
-            reset.run();
-            throw ex;
-        }
-    }
-
-
     boolean continueAfterGiveBack(CurrentUser user, Long conversationId, Long originExecutionId, String text) {
         return resumeWhenIdle(new LoginContinuationRequest(user, conversationId, originExecutionId, text, () -> true), () -> {
         });
@@ -170,7 +157,7 @@ public class HandoffLoginContinuation implements HeldContinuations {
      * @param onClosed 그 사이 카드가 닫히지 않았는데 이어 가지 못하면 부른다. 카드를 띄워 사람이 이어 가게 한다
      * @return 이어 가는 turn 을 열었거나 미뤘으면 참. 카드가 이미 닫혔거나 열 수 없으면 거짓이다
      */
-    boolean resumeWhenIdle(LoginContinuationRequest continuation, Runnable onClosed) {
+    public boolean resumeWhenIdle(LoginContinuationRequest continuation, Runnable onClosed) {
         try {
             if (resume(continuation) == HandoffCloseResult.ALREADY_CLOSED) {
                 return false;
@@ -254,57 +241,48 @@ public class HandoffLoginContinuation implements HeldContinuations {
     }
 
 
+    /** 닫은 넘기기를 되돌린다. 되돌리지 못해도 대화의 자리와 입장권은 놓아야 하므로 로그만 남긴다. */
+    private static void giveBack(LoginContinuationRequest continuation) {
+        if (continuation.notStarted() == null) {
+            return;
+        }
+        try {
+            continuation.notStarted().run();
+        } catch (RuntimeException ex) {
+            log.warn("이어 가지 못한 넘기기를 되돌리지 못했다 conversationId={} kind={}", continuation.conversationId(), ex.getClass().getSimpleName());
+        }
+    }
+
+
     private void run(LoginContinuationRequest continuation, TurnHandle handle, Admission admission, Optional<String> held) {
         Long conversationId = continuation.conversationId();
         Long userId = continuation.user().id();
-        LoginStart plan = null;
-        Long[] execution = new Long[1];
-        ChatEvent[] completion = new ChatEvent[1];
+        boolean[] started = new boolean[1];
         try (admission) {
             // 카드 로그인이 잠금을 놓은 뒤에 비서를 깨운다. 먼저 깨우면 첫 화면 도구가 로그인 진행 중으로 거절된다
             loginTurns.awaitLoginSettled(userId);
-            plan = continuation.initialPlan() != null ? continuation.initialPlan()
-                : loginTurns.planForCard(userId, conversationId, continuation.originExecutionId()).orElse(null);
-            LoginStart resumedPlan = plan;
-            String text = resumedPlan == null || continuation.initialPlan() != null ? continuation.text() : continuation.text() + " 계획 카드(work_id=" + resumedPlan.workId()
-                + ")의 로그인 확인을 마쳤으면 같은 번호로 agent_plan_start 를 부른다.";
-            chat.runContinuation(continuation.user(), conversationId, handle, text, continuation.originExecutionId(),
+            chat.runContinuation(continuation.user(), conversationId, handle, continuation.text(), continuation.originExecutionId(),
                 event -> {
                     // 루트 실행이 생기면 Hermes 로 보내기 전에 카드를 띄운 turn 의 브라우저 차례 자리를 물려받는다
                     if (ChatEvent.STARTED.equals(event.type())) {
-                        if (resumedPlan != null) {
-                            execution[0] = event.executionId();
-                            plans.loginExecution(userId, resumedPlan, execution[0]);
-                        }
+                        started[0] = true;
                         loginTurns.continued(continuation.user().id(), continuation.originExecutionId(), event.executionId());
                     }
-                    if (resumedPlan != null && event.completesTurn()) {
-                        completion[0] = event;
-                    } else {
-                        events.publish(conversationId, event);
-                    }
+                    events.publish(conversationId, event);
                 });
         } catch (RuntimeException ex) {
             log.warn("로그인 뒤 이어 가기에 실패했다 conversationId={} kind={}", conversationId, ex.getClass().getSimpleName());
             ErrorCode code = ex instanceof ApiException api ? api.code() : ErrorCode.INTERNAL_ERROR;
-            ChatEvent error = ChatEvent.error(code.name(), RESUME_FAILED);
-            if (plan == null) {
-                events.publish(conversationId, error);
-            } else {
-                completion[0] = error;
-            }
-            notices.post(conversationId, RESUME_FAILED);
+            String failed = continuation.notStarted() != null && !started[0] ? REOPEN_FAILED : RESUME_FAILED;
+            events.publish(conversationId, ChatEvent.error(code.name(), failed));
+            notices.post(conversationId, failed);
         } finally {
-            // 넘기기 전에 끝났으면 붙잡은 자리를 놓는다. 이미 넘겼으면 놓을 것이 없다
-            try {
-                loginTurns.finishPlan(userId, plan, execution[0]);
-                if (completion[0] != null) {
-                    events.publish(conversationId, completion[0]);
-                }
-            } finally {
-                held.ifPresent(key -> loginTurns.release(userId, key));
-                turns.close(handle);
+            if (!started[0]) {
+                giveBack(continuation);
             }
+            // 넘기기 전에 끝났으면 붙잡은 자리를 놓는다. 이미 넘겼으면 놓을 것이 없다
+            held.ifPresent(key -> loginTurns.release(userId, key));
+            turns.close(handle);
         }
     }
 }

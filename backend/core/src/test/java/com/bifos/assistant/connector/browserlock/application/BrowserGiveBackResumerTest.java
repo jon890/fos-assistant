@@ -76,7 +76,7 @@ class BrowserGiveBackResumerTest {
 
         resumer.send(USER, card, TEXT);
 
-        verify(pending).enqueueCard(USER, 3L, TEXT, true);
+        verify(pending).enqueueCard(USER, 3L, TEXT, 90L, true);
     }
 
 
@@ -85,7 +85,7 @@ class BrowserGiveBackResumerTest {
     void enqueuesOnce() {
         resumer.send(USER, card, TEXT);
 
-        verify(pending, times(1)).enqueueCard(USER, 3L, TEXT, false);
+        verify(pending, times(1)).enqueueCard(USER, 3L, TEXT, 0L, false);
         verify(dispatcher).tryNext(3L);
         verify(buttons, never()).continueAfterGiveBack(any(), any(), anyString());
     }
@@ -94,7 +94,7 @@ class BrowserGiveBackResumerTest {
     @Test
     @DisplayName("대기 메시지를 넣지 못하면 같은 글을 이어 가는 turn 으로 넣는다")
     void enqueueFailureContinuesByTurn() {
-        when(pending.enqueueCard(USER, 3L, TEXT, false)).thenThrow(new IllegalStateException("queue"));
+        when(pending.enqueueCard(USER, 3L, TEXT, 0L, false)).thenThrow(new IllegalStateException("queue"));
 
         resumer.send(USER, card, TEXT);
 
@@ -109,7 +109,7 @@ class BrowserGiveBackResumerTest {
 
         resumer.send(USER, card, TEXT);
 
-        verify(pending, times(1)).enqueueCard(USER, 3L, TEXT, false);
+        verify(pending, times(1)).enqueueCard(USER, 3L, TEXT, 0L, false);
         verify(buttons, never()).continueAfterGiveBack(any(), any(), anyString());
     }
 

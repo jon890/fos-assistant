@@ -6,7 +6,7 @@ import com.bifos.assistant.orchestration.application.dto.PluginCallEnded;
 import com.bifos.assistant.orchestration.application.dto.ToolCallSucceeded;
 import com.bifos.assistant.orchestration.application.dto.ToolTraceRecord;
 import com.bifos.assistant.orchestration.application.port.PluginSecretArguments;
-import com.bifos.assistant.orchestration.domain.StartTextArguments;
+import com.bifos.assistant.orchestration.domain.TaskTextArguments;
 import com.bifos.assistant.orchestration.infra.HermesSessionBindingRepository;
 import com.bifos.assistant.runtime.domain.ToolDetailRedactor;
 import com.bifos.assistant.runtime.domain.ToolDetailScope;
@@ -271,7 +271,7 @@ public class RunTraceIntake {
         String tool = record.toolName();
         boolean bridge = bridgeTool(tool);
         if (record.arguments() == null || record.arguments().isBlank() || !bridge && !pluginTool(tool, scope)) {
-            return ToolDetailRedactor.redactFailedArguments(StartTextArguments.mask(record.arguments(), tool), tool);
+            return ToolDetailRedactor.redactFailedArguments(TaskTextArguments.mask(record.arguments(), tool), tool);
         }
         return (bridge ? Optional.<Set<String>>empty() : secretArguments.of(tool))
             .map(secrets -> ToolDetailRedactor.redactFailedArguments(record.arguments(), tool, secrets))
