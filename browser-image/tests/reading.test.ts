@@ -213,8 +213,20 @@ test(
 
       // 인증번호와 앱에 넣을 코드는 사용자에게 알려 줄 값이라 로그인 화면이어도 준다
       for (const [html, shown] of [
-        [`<label>인증번호<input value="787878"></label>`, "787878"],
-        [`<input autocomplete=one-time-code value="787878">`, "787878"],
+        [`<label>인증번호<input readonly value="787878"></label>`, "787878"],
+        [`<label>인증번호<input disabled value="787878"></label>`, "787878"],
+        [
+          `<input autocomplete=one-time-code readonly value="787878">`,
+          "787878",
+        ],
+        // 고칠 수 있는 칸의 값은 사용자가 넣은 것일 수 있다
+        [`<label>인증번호<input value="787878"></label>`, undefined],
+        [`<input autocomplete=one-time-code value="787878">`, undefined],
+        // 서버가 카드로 받아 넣은 칸은 뒤에 읽기 전용으로 바뀌어도 주지 않는다
+        [
+          `<label>인증번호<input readonly data-fos-filled value="787878"></label>`,
+          undefined,
+        ],
         [
           `<h2>앱카드 로그인</h2><div><p>7자리 인증코드</p><input readonly value="1364319"></div><input type=password>`,
           "1364319",
@@ -295,8 +307,20 @@ test(
         assert.equal(field.shown_code, shown, html);
       }
 
+      // 원격 화면에서 사용자가 직접 넣은 번호는 사이트가 칸을 잠가도 주지 않는다
+      await page.setContent(`<label>인증번호<input></label>`);
+      await read();
+      await page.locator("input").focus();
+      await page.keyboard.insertText("787878");
+      await page.evaluate(() => {
+        document.querySelector("input")!.readOnly = true;
+      });
+      const typed = await read();
+      assert.ok(!JSON.stringify(typed).includes("787878"));
+
       const secrets = [
         ["<input type=password>", "probe-password"],
+        ["<input autocomplete=one-time-code>", "787878"],
         ["<input autocomplete=cc-number>", "4111-1111-1111-1111"],
         ["<input inputmode=tel>", "010-0000-1212"],
         ["<input type=email>", "probe@example.invalid"],
