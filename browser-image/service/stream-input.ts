@@ -4,12 +4,12 @@ import {
   type ScreenInput,
   type ScreenEvent,
 } from "./protocol.ts";
-import type { Command } from "./stream-cdp.ts";
+import type { Command, FrameTree } from "./stream-cdp.ts";
 import { pressCharacter } from "./text-input.ts";
 
 /**
  * 사람이 글자를 넣는 칸에 표시를 남긴다. 사이트가 뒤에 칸을 잠가도 화면 읽기가 그 값을 사이트가 띄운 코드로 알려 주지 않게 한다(screen-parts.ts 의 wasTyped).
- * 읽기가 문서를 지켜보기 전에 넣은 값도 막으려고 넣을 때마다 남긴다. 다른 사이트의 끼워진 화면 안은 닿지 않는다.
+ * 읽기가 문서를 지켜보기 전에 넣은 값도 막으려고 넣을 때마다 남긴다.
  */
 export const MARK_TYPED = `(() => {
   let el = document.activeElement;
@@ -21,8 +21,17 @@ export const MARK_TYPED = `(() => {
     if (!next) break;
     el = next;
   }
-  if (el?.localName === "input") el.setAttribute("data-fos-filled", "");
+  if (el?.localName === "input" && !el.readOnly) el.setAttribute("data-fos-filled", "");
 })()`;
+
+/** 하위 도메인의 끼워진 화면은 최상위 문서에서 닿지 않는다. 화면마다 지금 칸에 표시를 남기고 뒤의 입력도 지켜본다. */
+const WATCH_TYPED = `${MARK_TYPED};
+globalThis.fosTyped ??= (event) => {
+  const el = event.composedPath()[0];
+  if (event.isTrusted && el.localName === "input")
+    el.setAttribute("data-fos-filled", "");
+};
+addEventListener("input", globalThis.fosTyped, true);`;
 
 type Size = { width: number; height: number };
 type Result = Extract<ScreenEvent, { type: "ack" }>["result"];
@@ -75,6 +84,25 @@ export class TabInputs {
       this.gone.promise,
     ]);
     return sent ? "done" : "discarded";
+  }
+  /** 누를 때 미리 걸어 두면 이어서 넣는 첫 글자부터 표시가 남는다. 입력을 늦추지 않으려고 기다리지 않는다. */
+  private async watchFrames() {
+    const visit = async (tree?: FrameTree): Promise<void> => {
+      await Promise.all(
+        (tree?.childFrames ?? []).map(async (child) => {
+          const { executionContextId } = await this.send(
+            "Page.createIsolatedWorld",
+            { frameId: child.frame.id, worldName: "fos-typed" },
+          );
+          await this.send("Runtime.evaluate", {
+            expression: WATCH_TYPED,
+            contextId: executionContextId,
+          });
+          await visit(child);
+        }),
+      );
+    };
+    await visit((await this.send("Page.getFrameTree")).frameTree);
   }
   private metrics({ width, height }: Size) {
     return this.send("Emulation.setDeviceMetricsOverride", {
@@ -146,6 +174,7 @@ export class TabInputs {
             buttons: this.down ? 1 : 0,
             ...(click ? { clickCount: 1 } : {}),
           });
+          if (input.action === "up") void this.watchFrames().catch(() => {});
         }
         break;
       }
@@ -172,6 +201,7 @@ export class TabInputs {
         void send("Runtime.evaluate", { expression: MARK_TYPED }).catch(
           () => {},
         );
+        void this.watchFrames().catch(() => {});
         // 여러 글자가 한 번에 오면 붙여넣기나 입력기의 확정 글로 보고 한 번에 넣는다.
         await (pressCharacter(send, input.text) ??
           send("Input.insertText", { text: input.text }));

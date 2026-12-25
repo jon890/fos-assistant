@@ -53,7 +53,9 @@ test(
       await page.route("**/*", (route) =>
         route.fulfill({
           contentType: "text/html; charset=utf-8",
-          body: "<title>편집</title>",
+          body: route.request().url().startsWith("https://sub.")
+            ? `<label>인증번호<input maxlength=1 oninput="next.focus()"></label><input id=next>`
+            : "<title>편집</title>",
         }),
       );
       await page.goto("https://example.org/form");
@@ -340,6 +342,36 @@ test(
         const first = await read();
         assert.ok(!JSON.stringify(first).includes("787878"), html);
       }
+      // 하위 도메인의 끼워진 화면에서 칸을 누르고 한 글자씩 넣어도 모든 칸에 표시가 남는다
+      await page.setContent(
+        `<iframe src="https://sub.example.org/code"></iframe>`,
+      );
+      const inner = page.frameLocator("iframe").locator("input");
+      const box = (await inner.first().boundingBox())!;
+      const remote = new TabInputs(
+        screen.send.bind(screen) as unknown as Command,
+        {},
+        async () => {},
+        async () => true,
+      );
+      remote.viewport = { width: 1, height: 1 };
+      const point = { x: box.x + 3, y: box.y + 3, type: "mouse" } as const;
+      await remote.run({ ...point, action: "down" });
+      await remote.run({ ...point, action: "up" });
+      await page.waitForTimeout(100);
+      for (const text of ["7", "8"]) await remote.run({ type: "text", text });
+      assert.deepEqual(
+        await inner.evaluateAll((all) =>
+          all.map((el) => [
+            (el as HTMLInputElement).value,
+            el.hasAttribute("data-fos-filled"),
+          ]),
+        ),
+        [
+          ["7", true],
+          ["8", true],
+        ],
+      );
 
       const secrets = [
         ["<input type=password>", "probe-password"],

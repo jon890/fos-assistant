@@ -113,6 +113,12 @@ test(
             `<label>비밀번호 <input value="shown-1"></label>`,
           ],
           "고칠 수 있는 칸의 인증번호": [code],
+          "표의 제목만 OTP 인 칸": [
+            `<table><tr><th>OTP</th><td><input value="123456"></td></tr></table>`,
+          ],
+          "끼워진 화면의 잠긴 인증번호": [
+            `<iframe srcdoc='<div><p>7자리 인증코드</p><input readonly value="1234567"></div>' style="width:400px;height:200px"></iframe>`,
+          ],
           "한 글자씩 나눈 인증번호": [
             `<div>인증번호 입력<br>${`<input maxlength="1" size="1" value="1">`.repeat(6)}</div>`,
           ],
