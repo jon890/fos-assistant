@@ -4,6 +4,7 @@ import com.bifos.assistant.connector.approval.application.PurchaseOrderScreens;
 import com.bifos.assistant.connector.handoff.application.StoppedWorkReads;
 import com.bifos.assistant.browser.application.BrowserPageActs;
 import com.bifos.assistant.browser.application.BrowserTabControl;
+import com.bifos.assistant.browser.login.application.LoginScreens;
 import com.bifos.assistant.connector.payment.application.PaymentContinuations;
 import com.bifos.assistant.connector.payment.application.PaymentJudgeExecutor;
 import com.bifos.assistant.connector.payment.application.PaymentScreens;
@@ -137,6 +138,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
         ExecutionSkillUseRepository.class,
         FeedbackConversations.class,
         HermesProfileProvisioner.class,
+        LoginScreens.class,
         MemoryRepository.class,
         MemoryTexts.class,
         PaymentJudgeExecutor.class,

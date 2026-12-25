@@ -164,6 +164,12 @@ public record ConnectorManifest(
     }
 
 
+    /** 값의 사본을 에이전트 profile 에 두고 붙는 플러그인인가. 연결 값을 갖는 원격 플러그인인데 중계하지 못할 때다. */
+    public boolean copiesValues() {
+        return remote() && holdsValues() && !relayed();
+    }
+
+
     /** 연결 값(칸이나 단추 연결)을 갖는 플러그인인가. 둘 다 없으면 값 표식의 대상이 아니다. */
     public boolean holdsValues() {
         return !fields.isEmpty() || oauth != null;

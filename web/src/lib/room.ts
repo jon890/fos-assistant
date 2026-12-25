@@ -129,7 +129,7 @@ export function roomResultText(content: string): string | null {
   return detail ? `${rows.join("\n")}\n\n${detail}` : rows.join("\n");
 }
 
-/** 승인 뒤 점검 자리에서 이어진 답에 결과 블록이 없을 때의 결과 메시지 종류다. 줄이 비고 자세히 보기가 답 글이다 */
+/** 승인 뒤 점검 자리에서 이어진 답에 결과 블록이 없거나 블록에 요약만 있을 때의 결과 메시지 종류다. 줄이 비고 자세히 보기가 답 글이나 요약이다 */
 export const ROOM_RESULT_CHECK_ANSWER = "CHECK_ANSWER";
 
 /**
