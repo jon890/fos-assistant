@@ -102,7 +102,7 @@ class McpToolServiceTest {
     void alreadyDeliveredFailureComesInLaterTurn() {
         WorkDelegations works = mock(WorkDelegations.class);
         DelegationWaiter waiter = mock(DelegationWaiter.class);
-        McpWorkTools workTools = new McpWorkTools(tools, works, null, waiter, null, null, null, Clock.systemUTC(), null, null, null);
+        McpWorkTools workTools = new McpWorkTools(tools, works, null, waiter, null, null, null, Clock.systemUTC(), null, null, null, null);
         when(parent.profileName()).thenReturn("assistant");
         when(works.kindOf(parent)).thenReturn(WorkOrigin.WORK);
         when(works.createSingle(eq(user), eq(parent), any(), eq("worker"), eq("조회"), eq(null), eq(Map.of())))
@@ -122,7 +122,7 @@ class McpToolServiceTest {
         WorkDelegations works = mock(WorkDelegations.class);
         DelegationWaiter waiter = mock(DelegationWaiter.class);
         WorkViews views = mock(WorkViews.class);
-        McpWorkTools workTools = new McpWorkTools(tools, works, views, waiter, null, null, null, Clock.systemUTC(), null, null, null);
+        McpWorkTools workTools = new McpWorkTools(tools, works, views, waiter, null, null, null, Clock.systemUTC(), null, null, null, null);
         when(parent.profileName()).thenReturn("fos");
         when(works.kindOf(parent)).thenReturn(WorkOrigin.WORK);
         when(works.createSingle(eq(user), eq(parent), any(), eq("worker"), eq("요금 납부"), eq(null), eq(Map.of())))

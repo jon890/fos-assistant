@@ -2,7 +2,7 @@ package com.bifos.assistant.task.application;
 
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
-import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.subtask.application.WorkMembership;
 import com.bifos.assistant.chat.conversation.application.AnswerTexts;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
@@ -89,7 +89,7 @@ public class BriefingStops {
     private final OwnConversations conversations;
     private final AnswerTexts texts;
     private final ProactiveCheckRepository checks;
-    private final DelegatedAsks delegatedAsks;
+    private final WorkMembership membership;
     private final PlatformTransactionManager transactionManager;
     private final ChatMessageRepository messages;
 
@@ -385,7 +385,7 @@ public class BriefingStops {
                 bundle.view().asks().stream().filter(ask -> ask.state() == AskState.CLOSED).forEach(ask -> closedQuestions.put(
                     "question:" + ask.askId(), ask.closedReason() == AskClosedReason.STOPPED ? RevisitState.CARD_STOPPED : RevisitState.FAILED));
                 List<WorkAskView> open = bundle.view().asks().stream()
-                    .filter(ask -> ask.state() == AskState.OPEN && !delegatedAsks.inPromotedWork(ask.askId())).toList();
+                    .filter(ask -> ask.state() == AskState.OPEN && !membership.inPromotedWork(ask.askId())).toList();
                 load(open.stream().map(WorkAskView::askId).toList());
                 for (WorkAskView ask : open) {
                     Long root = root(ask.askId());

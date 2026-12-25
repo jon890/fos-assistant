@@ -1,7 +1,7 @@
 package com.bifos.assistant.orchestration.work.application;
 
 import com.bifos.assistant.orchestration.delegation.application.AgentDelegationService;
-import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.subtask.application.WorkMembership;
 import com.bifos.assistant.orchestration.delegation.application.DelegationRuns;
 import com.bifos.assistant.orchestration.subtask.application.SubtaskScheduler;
 import com.bifos.assistant.orchestration.delegation.application.dto.RunInput;
@@ -77,7 +77,7 @@ public class SkillDelegations {
     private final ExecutionDeliveryWriter executionMarks;
     private final AgentExecutionRepository executions;
     private final ExecutionOutputs outputs;
-    private final DelegatedAsks asks;
+    private final WorkMembership membership;
     private final SubtaskScheduler scheduler;
     private final DelegatedSubtaskRepository subtasks;
     private final LiveProperties<DelegationProperties> properties;
@@ -232,7 +232,7 @@ public class SkillDelegations {
             throw failureOf(handoff);
         }
         AgentExecution ended = executions.findById(handoff.execution().id()).orElseThrow();
-        boolean asked = ended.status() == ExecutionStatus.SUCCEEDED && asks.inWork(ended.id());
+        boolean asked = ended.status() == ExecutionStatus.SUCCEEDED && membership.inWork(ended.id());
         return new SkillDelegationRun(ended.id(), ended.status(), asked ? null : outputs.open(ended), asked);
     }
 
