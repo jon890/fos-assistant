@@ -189,7 +189,7 @@ Hermes 내장 위임(`delegate_task`)의 자식은 부모의 `instructions` 를 
 
 ### 실패와 일관성
 
-- Mermaid 원문이 틀리면 원문 코드와 「그림을 그리지 못했어요」 가 보인다(지금 개발 문서와 같다). `securityLevel: "strict"` 와 react-markdown 의 HTML 불신 기본값(rule-57)은 그대로다
+- Mermaid 원문이 틀리면 원문 코드와 「그림을 그리지 못했어요」 가 보인다(지금 개발 문서와 같다). `securityLevel: "strict"` 와 react-markdown 의 HTML 불신 기본값(rule-55)은 그대로다
 - 흐르는 중에 닫히지 않은 블록을 그리려 하면 매 글자마다 실패한다. 그래서 닫는 줄이 없으면 그리지 않는다. 답이 끝나면 닫는 줄이 없어도 그려 본다(스펙 REQ19)
 - 지침 글이 바뀌어 `instructions_hash` 가 한 번 바뀐다. 같은 날 같은 기억이면 다시 같아진다
 - 줄바꿈 한 번을 살리면 이전 답에서 문단 안에서 줄을 감은 곳도 줄이 바뀐다. 스펙 DECISION21 이 감수했다

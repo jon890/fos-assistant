@@ -184,7 +184,7 @@ export function ActivityBlock(props: Props) {
         !running && "rounded-lg border border-border bg-card",
       )}
     >
-      {/* 캐릭터 줄은 끝난 뒤에도 남겨 단추가 새로 만들어지지 않게 한다(rule-69). 캐릭터만 도는 동안 그린다. */}
+      {/* 캐릭터 줄은 끝난 뒤에도 남겨 단추가 새로 만들어지지 않게 한다(rule-61). 캐릭터만 도는 동안 그린다. */}
       <div className="flex min-w-0 items-center gap-2">
         {running && props.mode === "live" ? props.avatar : null}
         <button
