@@ -14,6 +14,7 @@ import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.connector.handoff.application.DelegatedTaskCards;
+import com.bifos.assistant.mcp.McpCallSigner;
 import com.bifos.assistant.orchestration.application.WorkViews;
 import com.bifos.assistant.orchestration.application.dto.ReportOutcome;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
@@ -466,6 +467,32 @@ class SubtaskPauseResumeTest extends SubtaskTestSupport {
         eventually(() -> row(workId, 1).status() == SubtaskStatus.SUCCEEDED, "뒤 단계까지 끝난다");
         assertThat(row(workId, 0).status()).isEqualTo(SubtaskStatus.SUCCEEDED);
         assertThat(subtaskRuns(running)).as("같은 일을 다시 실행하지 않는다").hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("다시 맡긴 실행이 띄운 연결 카드는 그 실행의 보고로 닫히지 않고, 맡긴 하위 작업이 필요 없다고 보고하면 닫혀 일이 끝까지 간다")
+    void unneededConnectionOfGrandchildIsClosedByItsParent() {
+        AgentExecution origin = originTurn();
+        String mark = held("다시맡긴작업");
+        Long workId = create(origin, step(mark));
+        DelegatedSubtask running = runningRow(workId);
+        AgentExecution grandchild = McpCallSigner.running(executions, dad.id(), origin.conversationId(), worker.hermesProfile(),
+            "fos-" + UUID.randomUUID());
+        jdbc.update("UPDATE agent_execution SET subtask_id = ?, parent_execution_id = ?, status = 'SUCCEEDED', finished_at = ? WHERE id = ?",
+            running.id(), running.currentExecutionId(), Timestamp.from(Instant.now()), grandchild.id());
+        UUID connection = insertAction(grandchild.id(), origin.conversationId(), null, "CONNECTION", null, null);
+
+        assertThat(views.recordReport(dad.id(), grandchild.id(), summaryOnly("연결 없이 찾았어요"), true).kind())
+            .isEqualTo(ReportOutcome.Kind.NOT_SUBTASK);
+        assertThat(outcome(connection)).as("다시 맡긴 실행의 보고는 카드를 닫지 못한다").isNull();
+        assertThat(waits.of(running.id(), null).human()).as("맡긴 하위 작업이 그 카드를 기다린다").isTrue();
+
+        views.recordReport(dad.id(), running.currentExecutionId(), summaryOnly("연결 없이 마쳤어요"), true);
+
+        assertThat(outcome(connection)).isEqualTo("NOT_NEEDED");
+        release(mark);
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "멈추지 않고 끝난다");
     }
 
 

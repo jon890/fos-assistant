@@ -270,6 +270,25 @@ class McpReportToolTest {
 
 
     @Test
+    @DisplayName("하위 작업이 다시 맡긴 실행이 필요 없는 연결 카드를 보고하면 저장하지 않고, 결과 글에 적어 맡긴 쪽에 알리라고 답한다")
+    void grandchildIsToldToWriteUnneededConnectionInItsAnswer() throws Exception {
+        DelegatedSubtask line = runningLine();
+        String session = McpCallSigner.newRoot();
+        AgentExecution grandchild = McpCallSigner.running(executions, user.id(), line.conversationId(), TARGET_PROFILE, session);
+        jdbc.update("UPDATE agent_execution SET subtask_id = ? WHERE id = ?", line.id(), grandchild.id());
+        ObjectNode arguments = json.createObjectNode().put("summary", "다 했어요");
+
+        String plain = refusal(call("agent_report", arguments, targetToken, session, session)).toString();
+        String unneeded = refusal(call("agent_report", arguments.deepCopy().put("connection_not_needed", true), targetToken, session, session)).toString();
+
+        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", grandchild.id());
+        assertThat(unneeded).contains("NOT_ALLOWED", "글 끝에 맡은 일에 필요 없는 연결 카드가 떴다고 한 줄 적는다");
+        assertThat(plain).contains("NOT_ALLOWED").doesNotContain("연결 카드");
+        assertThat(views.report(subtasks.findById(line.id()).orElseThrow())).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("손자, 일이 아닌 대화 turn, 하위 작업에 묶인 내장 하위 에이전트가 부르면 NOT_ALLOWED 이고 저장하지 않는다")
     void otherCallersAreRefused() throws Exception {
         DelegatedSubtask line = runningLine();
