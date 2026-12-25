@@ -44,7 +44,7 @@ public class ConnectorContentDraftBindings implements ContentDraftBindingAccess 
         try {
             var tuple = JSON.createArrayNode().add(declaration.protocol()).add(declaration.compileTool())
                 .add(declaration.startTool()).add(declaration.statusTool()).add(true)
-                .add(declaration.capabilities().get("start")).add(declaration.capabilities().get("status"));
+                .add(declaration.capabilities().start()).add(declaration.capabilities().status());
             tuple.add(JSON.valueToTree(manifest.tools().stream().sorted(Comparator.comparing(tool -> tool.name())).toList()));
             return new ContentDraftBindingStamp(stamp.agentId(), stamp.connectionId(), stamp.bindingId(),
                 stamp.connectionUpdatedAt(), stamp.bindingUpdatedAt(), stamp.profile(), stamp.connectorId(),

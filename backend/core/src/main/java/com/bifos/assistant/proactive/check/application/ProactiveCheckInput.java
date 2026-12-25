@@ -277,7 +277,7 @@ class ProactiveCheckInput {
 
     /**
      * 그 사용자의 끝나지 않은 할 일을 최근 것부터 한 줄씩 적고 {@code <external-data>} 로 감싼다. 제목은 바깥 글을 읽은 실행이 적었을 수
-     * 있다(rule-57). 이미 챙기는 일인지는 모델이 이 목록을 보고 정한다(ADR-093).
+     * 있다(rule-55). 이미 챙기는 일인지는 모델이 이 목록을 보고 정한다(ADR-093).
      */
     private String openFollowUps() {
         List<FollowUpSnapshot> open = deps.followUps().openAndProposedOf(owner.id());

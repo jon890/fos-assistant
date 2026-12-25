@@ -103,7 +103,7 @@ node scripts/checks/check-mysql-migration.ts
 ```
 
 Docker 로 일회용 MySQL 을 운영과 같은 버전으로 `--collation-server=utf8mb4_unicode_ci` 로 띄우고 `@Tag("mysql")` 이 붙은 검사를 모두 돌린다. CI 의 `backend-tests` 의 `mysql` 갈래도 이 스크립트를 돌린다.
-저장소 쿼리 검사는 [rule-51](../../docs/code-rules/rule-51.md)이 갖는다.
+저장소 쿼리 검사는 [rule-50](../../docs/code-rules/rule-50.md)이 갖는다.
 **H2 에서 도는 검사를 MySQL 에서 되풀이하지 않는다.** MySQL 은 행 잠금, 정렬 규칙, 마이그레이션 DDL 처럼 H2 와 다르게 동작하는 것만 본다.
 그런 H2 검사만 `@MysqlCase` 로 표시하고, 근거와 이유 목록은 [ADR-20261007 / test-context-base](adr/ADR-20261007-test-context-base.md) 의 「MySQL 검사」 가 갖는다.
 **줄을 넣거나 고치는 마이그레이션을 쓰면 그 검사를 실제 MySQL 에서도 돌린다.**
@@ -700,7 +700,7 @@ RepositoryQueryMysqlTest는 저장소 SQL을 실행하며 값과 경쟁은 별�
 칸의 뜻은 엔티티와 스키마의 주석이 갖는다. 주석에 없는 것은 아래다.
 
 - 일의 묶음(`work_id` 가 있는 것)은 알림 줄 없이 생기고 항목이 `WORK` 하나다. 자동 turn 을 열 수 없는 일은 실행 없는 `FAILED` 묶음(`last_attempt_error_code` 에 까닭)으로 시작한다([ADR-20261204 / work-result-answer](adr/ADR-20261204-work-result-answer.md)).
-- `items_json` 은 `{"version":1,"items":[{"source":..,"resultKey":..}]}` 이고 넣은 순서다. 다시 전달할 때 이 순서로 입력을 만든다.
+- `items_json` 은 `{"version":1,"items":[{"source":..,"resultKey":..}],"earlierRuns":[..]}` 이고 넣은 순서다. 다시 전달할 때 이 순서로 입력을 만든다. `earlierRuns` 는 다시 전달하기 전 시도들의 실행 번호이고 다시 전달한 묶음에만 있다.
 - 화면은 `last_attempt_notice_message_id` 의 줄 아래에 상태와 버튼을 그린다. 알림 줄을 만들지 않은 시도(일의 결과 답)는 비어 있다.
 - 실행 줄 없이 내려간 시도의 오류 코드는 `INTERRUPTED` 다.
 - 결과 도착 줄은 `delegation_notice_message_id` 와 `items_json` 의 위임 항목으로 맡은 에이전트를 찾는다. 다시 전달은 이 칸을 바꾸지 않는다. 위임 결과가 없는 묶음과 `V20261105074409` 전에 만든 묶음은 비어 있다. 2026-12-04 부터 위임 결과는 알림 줄 없이 전해 새 묶음은 늘 비어 있고 옛 줄만 찬다([큰 작업 카드](../../docs/features/agent/multi-task-card/README.md), [에이전트 팀](../../docs/features/agent/agent-team/flow.md) 의 "대화 안의 협업").
@@ -753,7 +753,7 @@ RepositoryQueryMysqlTest는 저장소 SQL을 실행하며 값과 경쟁은 별�
 **`ask_text`, `ask_key_id`, `asked_at`, `ask_notified_at`, `ask_answered_at` 은 맡은 실행이 사람에게 올린 질문 카드와 그 답이다.** 물은 실행 하나에 질문 하나라 그 실행 줄에 둔다. `ask_text` 는 `{"version":1,"questions":[...],"answers":[[...]],"saves":[...]}` 모양의 JSON 이고 `answers` 는 답한 뒤에만 있다. `saves` 는 고르면 기억에 남길 선택지의 내용, 바꿀 기존 기억의 번호와 판, 고른 뒤의 결과다. `ask_key_id` 가 있으면 암호문이고 AAD 는 `agent_execution:<id>:ask:user:<user_id>` 다.
 `asked_at` 은 질문을 올릴 때, `ask_notified_at` 은 질문 알림을 만들 때, `ask_answered_at` 은 답을 `ask_text` 와 함께 적을 때 각각 비어 있을 때만 조건부 update 로 한 번 적는다. 엔티티는 `ExecutionAsk` 로 `insertable = false, updatable = false` 로만 매핑하고 읽고 쓰는 곳은 `DelegatedAskRepository` 다. 질문의 상태(열림, 답함, 닫힘)는 칸을 따로 두지 않고 `ask_answered_at` 과 하위 작업 상태로 계산한다. 대화 purge 는 `ask_text`, `ask_key_id` 를 NULL 로 비우고 시각 칸은 남긴다([맡은 에이전트의 질문 카드 설계](../../docs/features/agent/delegated-ask/design.md) 의 "질문의 저장").
 
-`browser_wait_at` 은 답을 받은 손자가 브라우저 차례를 기다리며 끝난 시각이다. 하위 작업을 브라우저 대기로 옮기는 트랜잭션에서 `SubtaskExecutionRepository.markBrowserWait` 가 비어 있는 칸에 한 번 적는다. 엔티티는 `ExecutionAsk` 에 읽기 전용으로 매핑한다. 이 칸에 시각이 있으면 이어 간 실행 수와 부모에게 넘길 결과에서 뺀다.
+`browser_wait_at` 은 하위 작업의 실행이나 답을 받은 손자가 브라우저 차례에 막힌 채 끝난 시각이다. 하위 작업의 상태를 옮기는 트랜잭션에서 `SubtaskExecutionRepository.markBrowserWait` 가 비어 있는 칸에 한 번 적는다. 엔티티는 `ExecutionAsk` 에 읽기 전용으로 매핑한다. 이 칸에 시각이 있으면 손자는 이어 간 실행 수와 부모에게 넘길 결과에서 빼고, 하위 작업 자신의 실행은 결제 화면 정리를 마친 실행으로 세지 않는다.
 
 **`unattended` 는 사람이 없는 실행인지다.** 예약 작업 turn, 먼저 살펴보기 turn, 사람이 없는 트리가 맡긴 일의 결과를 전하는 turn 이 참이다. turn 을 열어 줄을 만든 직후 Hermes 에 보내기 전에 적고 바꾸지 않는다. 엔티티에 칸이 없고 `AgentExecutionRepository` 의 쿼리로만 읽고 쓴다. 다른 흐름의 엔티티 저장이 이 값을 덮지 않게 한다. 도구 판정이 `attended_only` 도구를 거절할 때 트리 루트 줄의 이 값을 본다([ADR-20261110 / naver-shopping-connector](../../docs/adr/ADR-20261110-naver-shopping-connector.md)).
 `CheckTrigger.unattended()` 와 이름이 같지만 뜻이 다르다. 그 값은 단추로 연 살펴보기(`MANUAL`)를 거짓으로 두고, 이 칸은 살펴보기 turn 을 모두 참으로 둔다. 이 칸이 생기기 전의 줄은 거짓이다.
@@ -1367,7 +1367,7 @@ action을 지우면 실행 내용도 지운다.
 - `root_execution_id` 는 유일하다. 살펴보기 트리를 나누는 기준이라 실행 줄 하나가 두 살펴보기에 속하지 않게 한다. 실행 줄을 만들기 전에 실패하면 비어 있다
 - `writes_allowed` 는 시작할 때 시작 종류로 정해 옮겨 적는다(`EVENT`, `KNOWLEDGE_SEED`, `MEMORY_ORGANIZE`, `PROFILE_SEED`, `TASK_SUGGEST`, `WATCH` 만 거짓). 에이전트 설정 컬럼 `agent.proactive_check_writes_allowed` 는 코드가 읽지 않는다. 이 이미지가 배포된 것을 확인한 뒤 다음 마이그레이션이 지운다([ADR-20261203](../../docs/adr/ADR-20261203-unattended-tools.md))
 - `delegate_agent_ids` 는 브리핑과 비서 제안(`TASK_SUGGEST`) 시작 때 고른 전문 에이전트의 번호 배열이다. 도중 서비스 설정이 바뀌어도 이 목록으로 맡기기를 판정한다. 맡길 곳이 없으면 빈 배열이고, 이 컬럼을 두기 전의 브리핑과 다른 계기의 살펴보기는 NULL이다
-- `resume_items` 는 아침 브리핑이 답 맨 앞에 짚은 멈춘 일이다(`{"version":1,"items":[{"id":"r1","stops":[...],"lead","conversationId","work","stoppedAt","resumedAt","released":[]}]}`). 답을 남긴 브리핑 줄에만 있고 번호와 열쇠, 시각만 담아 사용자 글이 없다. `resumedAt` 은 [이어 하기] 로 다시 시킨 때이고 대기 글을 취소하거나 넣기 전에 실패하면 비운다. `released` 는 다시 시키려고 닫거나 그만둔 멈춤의 열쇠로, 다시 눌러도 그만둔 일로 세지 않는다. 엔티티 저장이 덮지 않게 줄을 잠근 뒤 전용 `UPDATE` 로만 적는다. 웹 서비스의 로그인 줄 항목은 `web`(웹 서비스 번호)을 더 갖고 `stops` 가 비며, `runExecutionIds` 에 [이어 하기] 로 연 읽기 turn 과 로그인 뒤 이어 가는 turn 의 루트 실행 번호를 적는다. 브라우저 범위 판정이 이 번호로 그 서비스 하나만 읽게 한다. 두 칸이 없는 옛 항목은 멈춘 일 항목으로 읽는다. 다른 줄과 이 컬럼을 두기 전의 브리핑은 NULL이다
+- `resume_items` 는 아침 브리핑이 짚은 멈춘 일과 웹 서비스의 로그인 안내를 기록한다(`{"version":1,"items":[{"id":"r1","stops":[...],"lead","conversationId","work","stoppedAt","resumedAt","released":[]}]}`). 답을 남긴 브리핑 줄에만 있고 번호와 열쇠, 시각만 담아 사용자 글이 없다. `resumedAt` 은 [이어 하기] 로 다시 시킨 때이고 대기 글을 취소하거나 넣기 전에 실패하면 비운다. `released` 는 다시 시키려고 닫거나 그만둔 멈춤의 열쇠로, 다시 눌러도 그만둔 일로 세지 않는다. 엔티티 저장이 덮지 않게 줄을 잠근 뒤 전용 `UPDATE` 로만 적는다. 웹 서비스의 로그인 줄 항목은 `web`(웹 서비스 번호)을 더 갖고 `stops` 가 비며, `runExecutionIds` 에 [이어 하기] 로 연 읽기 turn 과 로그인 뒤 이어 가는 turn 의 루트 실행 번호를 적는다. 브라우저 범위 판정이 이 번호로 그 서비스 하나만 읽게 한다. 두 칸이 없는 옛 항목은 멈춘 일 항목으로 읽는다. 다른 줄과 이 컬럼을 두기 전의 브리핑은 NULL이다
 - `report_opened_at` 은 요청자가 「보고 열기」 를 누르거나, 점검 대화를 처음 읽거나, 그 대화에 메시지를 보낸 때 채운다
 - 지운 에이전트를 정리할 때 그 에이전트의 줄을 지운다. 비용은 `agent_execution` 에 남는다. 외래 키로 이 줄을 가리키는 표는 없다
 - `trigger` 는 MySQL 의 예약어라 칸 이름을 `trigger_type` 으로 둔다

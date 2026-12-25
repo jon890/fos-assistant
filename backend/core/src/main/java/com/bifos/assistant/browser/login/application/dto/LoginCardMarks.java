@@ -28,4 +28,8 @@ public final class LoginCardMarks {
     public static final String NOT_DONE = "not_done";
     /** 카드로 제출했는데 같은 칸으로 돌아왔고 사이트가 까닭을 보이지 않았다는 {@code hint} 값이다. */
     public static final String NOT_ACCEPTED = "not_accepted";
+    /** "다시 해 보기" 로 로그인 화면을 다시 열었는데 사이트가 응답하지 않아 값을 넣지 않았다는 {@code hint} 값이다. */
+    public static final String NO_RESPONSE = "no_response";
+    /** {@link #NO_RESPONSE} 와 같지만 앞서 사이트가 로그인을 막은 카드다. 웹이 다시 해 보기를 권하지 않는다. */
+    public static final String NO_RESPONSE_BLOCKED = "no_response_blocked";
 }

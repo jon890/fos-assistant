@@ -24,7 +24,7 @@
 실행 조건은 저장소 root 의 `oxlint.config.ts`, `.oxfmtrc.json` 과 연결한 검사가 갖고, 도구 버전은 `web/package.json`이 갖는다.
 `pnpm lint` 와 `pnpm format:check` 는 저장소 전체의 JavaScript 와 TypeScript 를 검사한다. 화면 전용 lint 규칙은 `web/test` 밖의 web 코드에만 걸리고, 포맷 검사는 웹 설정·스타일 파일도 본다.
 포맷은 저장소 root 에서 `pnpm --dir web format:write` 로 고친다.
-기준 파일을 고칠 때는 [rule-45](../docs/code-rules/rule-45.md)의 「lint 기준 파일 관리」를 읽는다.
+lint 의 기존 위반 목록은 두지 않는다. 예외를 두는 방법은 [rule-45](../docs/code-rules/rule-45.md)가 갖는다.
 
 ## 검사
 

@@ -1,7 +1,11 @@
 package com.bifos.assistant.quality.taskoutcome.domain;
 
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
+import com.bifos.assistant.connector.offer.domain.type.PurchaseTaskStatus;
+
 /**
- * 구매 일 하나를 판정하는 데 쓰는 사실이다. 승인 줄의 값은 DB 에 저장한 이름 그대로다.
+ * 구매 일 하나를 판정하는 데 쓰는 사실이다.
  *
  * @param status 일의 승인 줄 상태. 승인 줄이 없으면 null
  * @param errorCode 승인 줄의 {@code error_code}. 사람이 거절한 줄은 null 이다
@@ -12,11 +16,11 @@ package com.bifos.assistant.quality.taskoutcome.domain;
  * @param reorderedElsewhere 같은 사용자가 다른 대화에서 같은 상품의 주문서 준비를 다시 불렀는가. 상품 주소를 읽지 못해 정할 수 없으면 null
  */
 public record TaskSignals(
-    String status,
+    PurchaseTaskStatus status,
     String errorCode,
-    String handoffNeed,
+    HandoffNeed handoffNeed,
     boolean handoffNote,
-    String handoffOutcome,
+    HandoffOutcome handoffOutcome,
     boolean retriedHere,
     Boolean reorderedElsewhere) {
 }

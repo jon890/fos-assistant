@@ -1,0 +1,38 @@
+package com.bifos.assistant.mcp.registry.domain;
+
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
+
+/**
+ * 도구 인자 record 의 칸 하나에 다는 이름과 한도다. 모델이 받는 스키마와 인자 검사가 함께 읽는다.
+ *
+ * <p>필수가 아닌 칸은 {@code org.jspecify.annotations.Nullable} 을 붙인다. 그 칸의 {@code null} 은 주지 않은 것으로 본다. 글은 앞뒤 공백을 떼고 길이를 센다.
+ */
+@Target(ElementType.RECORD_COMPONENT)
+@Retention(RetentionPolicy.RUNTIME)
+public @interface ToolField {
+    /** 모델이 읽는 칸 설명이다. 비우면 스키마에 넣지 않는다. */
+    String value() default "";
+
+
+    /** 모델이 보내는 칸 이름이다. 비우면 record 의 칸 이름을 쓴다. */
+    String name() default "";
+
+
+    /** 글의 가장 짧은 길이다. 0 이면 스키마에 넣지 않는다. */
+    int minLength() default 0;
+
+
+    /** 글의 가장 긴 길이다. 0 이면 한도가 없다. */
+    int maxLength() default 0;
+
+
+    /** 목록의 가장 많은 개수다. 0 이면 한도가 없다. */
+    int maxItems() default 0;
+
+
+    /** 빈 글을 주지 않은 것으로 볼까. 아니면 빈 글은 인자 오류다. 필수가 아닌 칸에만 쓴다. */
+    boolean blankAsAbsent() default false;
+}

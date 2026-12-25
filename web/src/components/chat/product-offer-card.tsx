@@ -27,7 +27,7 @@ import {
   type PurchasePick,
 } from "@/lib/purchase-approval";
 
-/** 옵션과 수량의 고른 값이다. 카드가 단계 안과 줄 아래 사이를 옮겨 다시 그려져도 남게 대화 수준이 카드마다 갖는다(rule-69) */
+/** 옵션과 수량의 고른 값이다. 카드가 단계 안과 줄 아래 사이를 옮겨 다시 그려져도 남게 대화 수준이 카드마다 갖는다(rule-61) */
 export type OfferChoiceProps = {
   /** 아직 바꾸지 않았으면 null 이고 카드가 미리 고른 값을 쓴다 */
   value: Choice | null;

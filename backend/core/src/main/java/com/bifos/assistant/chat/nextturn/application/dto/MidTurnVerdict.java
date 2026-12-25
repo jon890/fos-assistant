@@ -1,9 +1,8 @@
 package com.bifos.assistant.chat.nextturn.application.dto;
 
+import com.bifos.assistant.shared.util.ModelAnswerJson;
 import java.util.Set;
-import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 답 중 글 판단 결과를 코드가 확인한 값이다(docs/features/chat/mid-turn-message/design.md 의 「판단 결과」).
@@ -18,9 +17,6 @@ import tools.jackson.databind.json.JsonMapper;
  * @param failure 판단 실패 사유. 실패하지 않았으면 null 이다
  */
 public record MidTurnVerdict(Intent intent, boolean ambiguous, String target, String card, boolean followUp, String failure) {
-
-
-    private static final JsonMapper JSON = JsonMapper.builder().build();
 
     /** 모델이 고르는 세 의도다. */
     public enum Intent {
@@ -54,7 +50,7 @@ public record MidTurnVerdict(Intent intent, boolean ambiguous, String target, St
      * @param listedCards 판단 입력에 보낸 카드 열쇠
      */
     public static MidTurnVerdict parse(String output, Set<String> listedCards) {
-        JsonNode root = readObject(output);
+        JsonNode root = ModelAnswerJson.object(output).orElse(null);
         if (root == null) {
             return failed("INVALID_OUTPUT");
         }
@@ -95,25 +91,6 @@ public record MidTurnVerdict(Intent intent, boolean ambiguous, String target, St
             case NEW -> Action.LATER;
             case STOP -> "work".equals(target) ? Action.STOP_WORK : Action.STOP_ANSWER;
         };
-    }
-
-
-    /** 모델 답에 앞뒤 글이나 코드 울타리가 붙어도 가장 바깥 중괄호 하나만 읽는다. */
-    private static JsonNode readObject(String output) {
-        if (output == null) {
-            return null;
-        }
-        int start = output.indexOf('{');
-        int end = output.lastIndexOf('}');
-        if (start < 0 || end <= start) {
-            return null;
-        }
-        try {
-            JsonNode node = JSON.readTree(output.substring(start, end + 1));
-            return node != null && node.isObject() ? node : null;
-        } catch (JacksonException ex) {
-            return null;
-        }
     }
 
 

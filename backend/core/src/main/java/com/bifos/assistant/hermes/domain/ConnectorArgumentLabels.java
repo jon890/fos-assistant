@@ -24,14 +24,16 @@ public final class ConnectorArgumentLabels {
 
 
     /** 원문 키와 값은 바꾸지 않는다. 반환 map은 소유 사본이다. */
-    public static Map<String, String> read(Map<?, ?> labels) {
+    public static Map<String, String> read(Map<String, String> labels) {
         if (labels == null || labels.size() > 64) {
             return Map.of();
         }
         Set<String> values = new HashSet<>();
-        for (Map.Entry<?, ?> entry : labels.entrySet()) {
-            if (!(entry.getKey() instanceof String key) || !KEY.matcher(key).matches() || RESERVED.contains(key)
-                || !(entry.getValue() instanceof String value) || !validValue(value) || !values.add(value)
+        for (Map.Entry<String, String> entry : labels.entrySet()) {
+            String key = entry.getKey();
+            String value = entry.getValue();
+            if (key == null || !KEY.matcher(key).matches() || RESERVED.contains(key)
+                || value == null || !validValue(value) || !values.add(value)
                 || labels.containsKey(value) && !key.equals(value)) {
                 return Map.of();
             }
@@ -39,14 +41,12 @@ public final class ConnectorArgumentLabels {
         if (JSON.writeValueAsString(labels).getBytes(StandardCharsets.UTF_8).length > 16384) {
             return Map.of();
         }
-        @SuppressWarnings("unchecked")
-        Map<String, String> checked = (Map<String, String>)labels;
-        return Map.copyOf(checked);
+        return Map.copyOf(labels);
     }
 
 
     /** 가린 응답 객체에 그대로 남은 키의 표시 이름만 내보낸다. 원문과 파싱 오류는 기록하지 않는다. */
-    public static Map<String, String> visible(Map<?, ?> labels, String redactedArgs) {
+    public static Map<String, String> visible(Map<String, String> labels, String redactedArgs) {
         Map<String, String> checked = read(labels);
         if (checked.isEmpty() || redactedArgs == null) {
             return Map.of();

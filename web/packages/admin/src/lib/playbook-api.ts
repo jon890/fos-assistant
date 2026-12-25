@@ -103,3 +103,19 @@ export function keepPlaybook(
     },
   );
 }
+
+/** 확인 창이 보인 모든 파일의 버전을 보낸다. 그사이 하나라도 바뀌었으면 서버가 지우지 않는다. */
+export function deletePlaybook(
+  site: string,
+  expectedRevisions: Record<string, number>,
+) {
+  return playbookRequest<null>(
+    `${ROOT}/${encodeURIComponent(site)}/delete`,
+    "작업 지식을 삭제하지 못했어요.",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ expectedRevisions }),
+    },
+  );
+}

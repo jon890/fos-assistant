@@ -169,6 +169,7 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
                     return false;
                 }
                 subtaskExecutions.assign(executionId, subtaskId);
+                asks.carryAnswers(subtaskId, executionId, startedAt, now);
                 return true;
             }));
         } catch (RuntimeException ex) {
@@ -215,13 +216,18 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
                     // 사람 손(넘기기, 승인, 맡은 실행의 질문)을 기다리면 멈추고, 실행이 끝나기 전에 사람이 끝낸 기다림이 있으면 그 결과로 바로 다시 실행한다(설계 「멈춤과 조용한 이어 가기」).
                     // 손자 이어 가기가 끝났거나 답을 받고 아직 이어 가지 않은 손자 질문이 있으면 끝내지 않고 다음 시도(남은 손자나 부모)로 다시 줄 선다
                     // (docs/features/agent/delegated-ask/design.md 의 「손자의 질문」).
+                    String turnKey = BrowserTurnKeys.subtask(subtaskId);
+                    boolean turnBlocked = browserTurns.blocked(userId, turnKey);
+                    if (turnBlocked && !grandchildResume) {
+                        // 화면을 만지지 못한 실행이다. 기다림을 읽기 전에 적어, 시킨 화면 일을 마친 실행으로 세지 않게 한다
+                        subtaskExecutions.markBrowserWait(current.id(), now);
+                    }
                     SubtaskWaitState state = asks.merge(subtask, current.startedAt(), waits.of(subtaskId, current.startedAt()));
                     if (state.blocked()) {
                         subtasks.pause(subtaskId, subtask.updatedAt(), now);
                         return false;
                     }
-                    String turnKey = BrowserTurnKeys.subtask(subtaskId);
-                    if (browserTurns.blocked(userId, turnKey)) {
+                    if (turnBlocked) {
                         // 브라우저 차례에 막힌 뒤 통과한 호출이 없다. 막는 글을 결과로 쓰지 않고 차례를 기다린다. 마무리하는 사이 차례가 왔으면 바로 다시 줄 선다
                         if (subtasks.waitBrowser(subtaskId, subtask.updatedAt(), now) == 1 && grandchildResume) {
                             subtaskExecutions.markBrowserWait(current.id(), now);
@@ -243,6 +249,8 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
                         }
                     } else {
                         subtasks.succeed(subtaskId, current.id(), now);
+                        // 고르기 카드로 이어 가 끝난 일에는 답하지 않은 질문이 남을 수 있다
+                        asks.resolveClosed(userId, subtaskId);
                     }
                 }
                 case FAILED -> {
@@ -433,6 +441,8 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
             if (subtasks.end(subtaskId, SubtaskStatus.RUNNING, to, startedAt, now) == 1) {
                 DelegatedSubtask subtask = subtasks.findById(subtaskId).orElseThrow();
                 onEnded.accept(subtask);
+                // 고르기 카드로 이어 가려던 줄에는 답하지 않은 질문이 남아 있을 수 있다
+                asks.resolveClosed(userId, subtaskId);
                 settleWorkLocked(subtask.workId(), now);
             }
             return null;
@@ -476,6 +486,7 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
         if (subtasks.expireLoginWait(subtaskId, userId, executionId, observedAt, now) == 0) {
             return false;
         }
+        asks.resolveClosed(userId, subtaskId);
         settleWorkLocked(row.workId(), now, true);
         return true;
     }

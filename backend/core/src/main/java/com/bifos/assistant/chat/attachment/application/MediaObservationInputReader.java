@@ -2,6 +2,7 @@ package com.bifos.assistant.chat.attachment.application;
 
 import com.bifos.assistant.chat.attachment.application.dto.MediaObservationInput;
 import com.bifos.assistant.chat.attachment.application.dto.ObservationProvenance;
+import com.bifos.assistant.chat.attachment.domain.type.ObservationClaimKind;
 import com.bifos.assistant.chat.attachment.domain.type.ObservationProvenanceKind;
 import com.bifos.assistant.chat.attachment.domain.type.ObservationStatus;
 import com.bifos.assistant.shared.error.ApiException;
@@ -74,9 +75,7 @@ public class MediaObservationInputReader {
                 throw invalid();
             }
             for (MediaObservationInput.Claim claim : input.claims()) {
-                if (user
-                    ? !"USER".equals(claim.kind())
-                    : !Set.of("VISUAL", "OCR").contains(claim.kind())) {
+                if (claim.kind() == null || user != (claim.kind() == ObservationClaimKind.USER)) {
                     throw invalid();
                 }
             }

@@ -1,6 +1,8 @@
 package com.bifos.assistant.mcp.application;
 
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.application.dto.McpToolDeclaration;
+import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.memory.application.CardMemories;
 import com.bifos.assistant.memory.application.dto.CardMemoryPlace;
 import com.bifos.assistant.memory.domain.MemoryProvenance.Kind;
@@ -67,9 +69,10 @@ public class McpAskTool {
         + "권장 선택지 하나에 recommended 를 true 로 두며(multiple 이면 권장 조합 여럿) reason 에 권장 이유를 쓴다. 선택지가 없으면 직접 입력 칸만 보이고 reason 을 넣지 않는다. "
         + RECOMMENDED_IS_SUGGESTION
         + SAVE
+        + "사람이 고를 카드를 띄웠으면 고르기와 진행 확인은 그 카드가 받는다. 카드에 보인 것을 이 도구로 또 묻지 않고, 카드에 없는 것만 묻는다. "
         + "묻기 전에 관련된 개인 맥락 주제 문서를 읽는다. 기억한 선호가 이번 일에도 맞으면 묻지 않고 따르고 결과 글에 기억한 대로 했다고 적는다. "
         + "이번 일에 맞는지 분명하지 않으면 묻고, 그 선호를 권장으로 고르며 reason 에 기억에서 왔다고 쓴다(예: 지난번에 중요한 일정만 정리하기로 했어요). 비밀번호, 인증번호, 카드 번호 같은 비밀값은 묻지 않는다. 그런 값은 로그인 카드나 넘기기를 쓴다. "
-        + "질문이 올라가는 호출은 한 실행에 한 번이다. 모양 때문에 거절되면 적힌 칸을 고쳐 다시 부른다. 맡긴 실행이 아직 돌면 그 실행이 끝나거나 멈춘 뒤 묻는다.";
+        + "질문이 올라가는 호출은 한 실행에 한 번이다. 새로 물으면 이 session 에서 앞에 올린 답 없는 질문은 모두 닫히므로, 아직 답이 필요하면 questions 에 함께 넣는다. 모양 때문에 거절되면 적힌 칸을 고쳐 다시 부른다. 맡긴 실행이 아직 돌면 그 실행이 끝나거나 멈춘 뒤 묻는다.";
 
     private final DelegatedAsks asks;
     private final CardMemories cardMemories;
@@ -146,7 +149,7 @@ public class McpAskTool {
 
 
     /** 도구 정의다. 길이 상한은 질문 카드({@link AskContent})와 같다. */
-    public static Map<String, Object> definition() {
+    public static McpToolDeclaration declaration() {
         Map<String, Object> save = Map.of(
             "type", "object",
             "additionalProperties", false,
@@ -176,14 +179,15 @@ public class McpAskTool {
                 "options", Map.of("type", "array", "maxItems", AskContent.MAX_OPTIONS, "items", option),
                 "reason", Map.of("type", "string", "maxLength", AskContent.MAX_DESCRIPTION)),
             "required", List.of("text", "why"));
-        return Map.of(
-            "name", NAME,
-            "description", DESCRIPTION,
-            "inputSchema", Map.of(
+        return new McpToolDeclaration(
+            NAME, "Ask the user with a question card while doing delegated work.",
+            DESCRIPTION,
+            Map.of(
                 "type", "object",
                 "additionalProperties", false,
                 "properties", Map.of(
                     "questions", Map.of("type", "array", "minItems", 1, "maxItems", AskContent.MAX_QUESTIONS, "items", question)),
-                "required", List.of("questions")));
+                "required", List.of("questions")),
+            McpToolRule.ASKS_USER);
     }
 }
