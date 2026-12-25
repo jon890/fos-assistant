@@ -15,6 +15,7 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.browser.lock.application.BrowserTurnSeats;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
+import com.bifos.assistant.browser.lock.application.dto.BrowserTurnHold;
 import com.bifos.assistant.browser.lock.application.dto.BrowserGivenBack;
 import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
 import com.bifos.assistant.chat.conversation.application.ConversationEntry;
@@ -47,6 +48,7 @@ import org.junit.jupiter.api.Test;
 
 /** 돌려주기가 닫은 카드의 글을 넣는 길을 본다. 규칙은 {@code docs/features/browser/browser-lock/design.md} 의 「실패와 일관성」 의 돌려주기 부분 실패다. */
 class BrowserGiveBackResumerTest {
+    private static final BrowserTurnHold HOLD = new BrowserTurnHold("turn:30", 1L);
 
     private static final CurrentUser USER = new CurrentUser(7L, "owner@example.com", "주인", 1L, UserRole.MEMBER);
     private static final String TEXT = "브라우저를 돌려줬어요";
@@ -144,7 +146,7 @@ class BrowserGiveBackResumerTest {
         when(buttons.finishFromBand(USER, card)).thenThrow(new IllegalStateException("close"));
 
         assertThatThrownBy(() -> resumer.finish(USER, handoffId)).isInstanceOf(IllegalStateException.class);
-        verify(turns).holdForHandOver(USER.id(), "turn:30", false);
+        verify(seats).notResumed(USER.id(), "turn:30");
         verify(turns).refresh(USER.id());
     }
 
@@ -158,9 +160,33 @@ class BrowserGiveBackResumerTest {
 
         resumer.onGivenBack(new BrowserGivenBack(USER.id(), null, handoffId, Set.of("turn:30")));
 
-        verify(turns).holdForHandOver(USER.id(), "turn:30", false);
+        verify(turns).release(USER.id(), HOLD);
         verify(seats).notResumed(USER.id(), "turn:30");
         verify(turns).refresh(USER.id());
+    }
+
+
+    @Test
+    @DisplayName("다른 쪽이 먼저 카드를 닫아 열린 카드가 없거나 이미 닫혔다는 답을 받으면 이어 가지 않은 자리로 알린다")
+    void closedCardReleasesSeat() {
+        resumerGivesBackNoCard();
+        verify(seats).notResumed(USER.id(), "turn:30");
+
+        UUID handoffId = givenBackCard();
+        when(buttons.closeForGiveBack(any(), any())).thenReturn(HandoffCloseView.of(HandoffCloseResult.ALREADY_CLOSED));
+        resumer.onGivenBack(new BrowserGivenBack(USER.id(), null, handoffId, Set.of("turn:30")));
+        when(buttons.finishFromBand(USER, card)).thenReturn(HandoffCloseView.of(HandoffCloseResult.ALREADY_CLOSED));
+        resumer.finish(USER, handoffId);
+
+        verify(seats, times(3)).notResumed(USER.id(), "turn:30");
+        verify(turns, never()).release(anyLong(), any());
+        verify(turns, times(3)).refresh(USER.id());
+    }
+
+
+    private void resumerGivesBackNoCard() {
+        when(charge.read(USER.id())).thenReturn(HumanCharge.NOBODY);
+        resumer.onGivenBack(new BrowserGivenBack(USER.id(), null, null, Set.of("turn:30")));
     }
 
 
@@ -171,11 +197,12 @@ class BrowserGiveBackResumerTest {
         BrowserGivenBack event = new BrowserGivenBack(USER.id(), null, handoffId, Set.of("turn:30"));
 
         resumer.onGivenBack(event);
+        verify(turns, never()).release(anyLong(), any());
         when(pending.enqueueCard(any(), anyLong(), anyString(), anyLong(), anyBoolean())).thenThrow(new IllegalStateException("queue"));
         when(buttons.continueAfterGiveBack(any(), any(), anyString())).thenReturn(true);
         resumer.onGivenBack(event);
 
-        verify(turns, never()).holdForHandOver(anyLong(), anyString(), anyBoolean());
+        verify(turns).release(USER.id(), HOLD);
         verify(seats, never()).notResumed(anyLong(), anyString());
         verify(turns, times(2)).refresh(USER.id());
     }
@@ -190,7 +217,7 @@ class BrowserGiveBackResumerTest {
         when(buttons.continueAfterGiveBack(any(), any(), anyString())).thenThrow(new ApiException(ErrorCode.CONVERSATION_NOT_FOUND, "deleted"));
 
         assertThatThrownBy(() -> resumer.finish(USER, handoffId)).isInstanceOf(ApiException.class);
-        verify(turns).holdForHandOver(USER.id(), "turn:30", false);
+        verify(turns).release(USER.id(), HOLD);
         verify(seats).notResumed(USER.id(), "turn:30");
     }
 
@@ -211,6 +238,7 @@ class BrowserGiveBackResumerTest {
         when(executions.findById(31L)).thenReturn(Optional.of(origin));
         when(charge.read(USER.id())).thenReturn(HumanCharge.NOBODY);
         when(turns.resumeNote(anyLong(), any())).thenReturn(Optional.empty());
+        when(turns.hold(USER.id(), "turn:30")).thenReturn(Optional.of(HOLD));
         AppUser owner = mock(AppUser.class);
         when(owner.id()).thenReturn(USER.id());
         when(owner.email()).thenReturn(USER.email());

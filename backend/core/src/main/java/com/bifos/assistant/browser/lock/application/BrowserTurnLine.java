@@ -4,6 +4,7 @@ import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
 import com.bifos.assistant.browser.application.dto.BrowserTurnReason;
 import com.bifos.assistant.browser.application.port.BrowserTurnHolders.HolderState;
 import com.bifos.assistant.browser.lock.application.dto.BrowserHeldBy;
+import com.bifos.assistant.browser.lock.application.dto.BrowserTurnHold;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -37,8 +38,8 @@ final class BrowserTurnLine {
     final Set<String> gaveUp = new HashSet<>();
     /** 맡아 둔 자리다. 사람 차지 때문에 브라우저를 놓은 일이고, 맡은 순서다 */
     final LinkedHashMap<String, BrowserSeatCause> reserved = new LinkedHashMap<>();
-    /** 이어 가는 길로 카드를 닫는 중이라 표시한 열쇠와 그 시각이다. 표시한 자리는 카드 상태와 상관없이 지킨다 */
-    final Map<String, Instant> resuming = new HashMap<>();
+    /** 이어 가는 길로 카드를 닫는 중이라 표시한 열쇠다. 표시한 자리는 카드 상태와 상관없이 지킨다 */
+    final Map<String, ResumeMark> resuming = new HashMap<>();
     /** 열쇠마다 청할 때 받은 대화 번호다. 맡아 둔 자리를 같은 대화의 새 turn 이 받는다 */
     final Map<String, Long> conversations = new HashMap<>();
     /** 열쇠마다 마지막으로 청하거나 손댄 차례 번호다 */
@@ -53,6 +54,8 @@ final class BrowserTurnLine {
     long changes;
     /** 기다리는 쪽을 깨운 횟수다. 차례를 확인하고 기다리기 전에 늘었으면 그 신호를 놓치지 않도록 기다리지 않고 다시 확인한다 */
     long signals;
+    /** 마지막으로 준 붙잡음 표의 번호다 */
+    private long lastHold;
 
 
     /** 기다리는 쪽을 깨운다. 아직 기다리기 전인 쪽도 알도록 횟수를 함께 올린다. */
@@ -68,6 +71,40 @@ final class BrowserTurnLine {
     }
 
 
+    /** 돌려주기가 그 열쇠를 "돌려주는 중" 으로 표시한다. 이미 이어 가기가 붙잡았으면 그 표는 그대로 둔다. */
+    void markGivingBack(String key, Instant now) {
+        ResumeMark mark = resuming.get(key);
+        resuming.put(key, new ResumeMark(now, mark == null ? Set.of() : mark.holds()));
+    }
+
+
+    /** 이어 갈 실행을 보내는 쪽이 그 열쇠를 붙잡는다. 두 길이 함께 붙잡을 수 있어 붙잡을 때마다 다른 표를 준다. */
+    BrowserTurnHold holdForResume(String key, Instant now) {
+        BrowserTurnHold hold = new BrowserTurnHold(key, ++lastHold);
+        ResumeMark mark = resuming.get(key);
+        Set<BrowserTurnHold> holds = mark == null ? new HashSet<>() : new HashSet<>(mark.holds());
+        holds.add(hold);
+        resuming.put(key, new ResumeMark(now, Set.copyOf(holds)));
+        return hold;
+    }
+
+
+    /**
+     * 붙잡은 쪽이 자기 표만 지운다. 다른 쪽이 붙잡고 있으면 표시는 남는다. 붙잡은 뒤 표시가 통째로 사라졌으면(그 열쇠가 차례를 받음, 시간이 지남) 그 뒤 다른 쪽이
+     * 새로 붙잡았어도 건드리지 않는다.
+     */
+    void releaseResume(BrowserTurnHold hold) {
+        resuming.computeIfPresent(hold.key(), (unused, mark) -> {
+            if (!mark.holds().contains(hold)) {
+                return mark;
+            }
+            Set<BrowserTurnHold> rest = new HashSet<>(mark.holds());
+            rest.remove(hold);
+            return rest.isEmpty() ? null : new ResumeMark(mark.at(), Set.copyOf(rest));
+        });
+    }
+
+
     /** 청할 때 받은 대화 번호를 적는다. */
     void remember(String key, Long conversationId) {
         if (conversationId != null) {
@@ -79,7 +116,7 @@ final class BrowserTurnLine {
     /** 훑을 때 저장소에 현재 상태를 물을 열쇠를 복사한다. */
     Set<String> keysToRefresh() {
         Set<String> keys = new LinkedHashSet<>();
-        if (holder != null && !holder.seat) {
+        if (holder != null) {
             keys.add(holder.key);
         }
         keys.addAll(waiting);
@@ -468,6 +505,15 @@ final class BrowserTurnLine {
         BrowserSeatCause(BrowserTurnReason answer) {
             this.answer = answer;
         }
+    }
+
+    /**
+     * "돌려주는 중" 표시다.
+     *
+     * @param at 표시한 시각. {@code resume-hold} 가 지나면 푼다
+     * @param holds 이어 갈 실행을 보내며 붙잡은 표. 비었으면 돌려주기가 카드를 닫기 전에 표시만 한 것이다
+     */
+    record ResumeMark(Instant at, Set<BrowserTurnHold> holds) {
     }
 
     /** 이 줄에서 브라우저 차례를 쥔 쪽이다. */

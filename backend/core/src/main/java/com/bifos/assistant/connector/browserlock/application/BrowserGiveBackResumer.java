@@ -3,6 +3,7 @@ package com.bifos.assistant.connector.browserlock.application;
 import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.browser.lock.application.BrowserTurnSeats;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
+import com.bifos.assistant.browser.lock.application.dto.BrowserTurnHold;
 import com.bifos.assistant.browser.lock.application.dto.BrowserGivenBack;
 import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
 import com.bifos.assistant.chat.conversation.application.ConversationEntry;
@@ -74,7 +75,6 @@ public class BrowserGiveBackResumer {
     public void onGivenBack(BrowserGivenBack event) {
         Set<String> resumed = new HashSet<>();
         Set<String> marked = new HashSet<>(event.marked());
-        Set<String> unsent = new HashSet<>();
         try {
             HumanCharge now = charge.read(event.userId());
             Collection<ConnectorAction> cards = cards(event, now).values();
@@ -91,7 +91,6 @@ public class BrowserGiveBackResumer {
             charge.forgetInput(event.userId(), now.activeAt());
             cards.stream().filter(card -> !card.handoff().need().signIn()).forEach(resume);
             sends.forEach(send -> {
-                send.key().ifPresent(unsent::add);
                 try {
                     // 글을 넣은 일만 이어 간 것으로 센다. 넣지 못한 일의 자리를 남기면 다른 대화의 일이 헛되이 기다린다
                     if (send.text().getAsBoolean()) {
@@ -104,9 +103,8 @@ public class BrowserGiveBackResumer {
         } catch (RuntimeException ex) {
             log.warn("browser give back resume failed userId={} kind={}", event.userId(), ex.getClass().getSimpleName());
         } finally {
+            // 글을 넣지 못했거나 카드가 이미 닫혔거나 없던 자리는 이어 갈 답이 없다. 다른 길이 이어 가기를 보내며 붙잡은 표시는 남는다
             marked.stream().filter(key -> !resumed.contains(key))
-                .forEach(key -> turns.holdForHandOver(event.userId(), key, false));
-            unsent.stream().filter(key -> !resumed.contains(key))
                 .forEach(key -> seats.notResumed(event.userId(), key));
             turns.refresh(event.userId());
         }
@@ -159,10 +157,8 @@ public class BrowserGiveBackResumer {
             return done.view();
         } finally {
             if (resumed.isEmpty()) {
-                // 이어 가지 않았으면 표시를 풀어 그 자리를 보통 판정으로 돌려보낸다
-                executions.findById(card.originExecutionId()).map(BrowserTurnKeys::of)
-                    .ifPresent(key -> turns.holdForHandOver(user.id(), key, false));
-                sends.forEach(send -> send.key().ifPresent(key -> seats.notResumed(user.id(), key)));
+                // 이어 가지 않았으면 표시를 풀어 그 자리를 보통 판정으로 돌려보낸다. 다른 길이 이어 가기를 보내며 붙잡은 표시는 남는다
+                keyOf(user, card).ifPresent(key -> seats.notResumed(user.id(), key));
             }
             turns.refresh(user.id());
         }
@@ -226,6 +222,8 @@ public class BrowserGiveBackResumer {
         if (conversation == null || !entry.writable(user, conversation)) {
             return buttons.continueAfterGiveBack(user, card, text);
         }
+        // 이 글로 열릴 답이 자리를 받을 때까지 붙잡는다. 같은 일의 다른 카드가 이어 가지 않았다고 해도 이 표는 남는다
+        Optional<BrowserTurnHold> held = keyOf(user, card).flatMap(key -> turns.hold(user.id(), key));
         try {
             // 카드 단추가 만든 글이라 화면이 말풍선을 그리지 않는다. 카드를 띄운 실행을 함께 남겨 이어 간 답이 어느 부탁의 일인지 알게 한다
             boolean evaluation = card.originExecutionId() != null && executions.findById(card.originExecutionId())
@@ -233,7 +231,12 @@ public class BrowserGiveBackResumer {
             pending.enqueueCard(user, conversation.id(), text, card.originExecutionId(), evaluation);
         } catch (RuntimeException ex) {
             log.warn("browser give back pending message failed actionId={} kind={}", card.publicId(), ex.getClass().getSimpleName());
-            return buttons.continueAfterGiveBack(user, card, text);
+            try {
+                return buttons.continueAfterGiveBack(user, card, text);
+            } finally {
+                // 이어 가는 turn 은 따로 붙잡는다. 대기 메시지 몫을 남기면 그 turn 이 실패해도 자리가 풀리지 않는다
+                held.ifPresent(hold -> turns.release(user.id(), hold));
+            }
         }
         try {
             dispatcher.tryNext(conversation.id());
