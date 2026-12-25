@@ -136,17 +136,9 @@ public class HandoffLoginContinuation implements HeldContinuations {
     }
 
 
-    /**
-     * 사람이 글을 쓸 수 없는 대화(예약 작업, 먼저 살펴보기, 보관함)의 마친 카드를 서버가 이어 간다. 화면은 그 대화에 이어 가는 글을 보낼 수 없다. 카드는 이미
-     * 닫혔다. 그 대화에 도는 turn 이 있으면 닫힐 때 연다.
-     *
-     * @return 서버가 이어 가면 참. 사람이 쓸 수 있는 대화면 거짓이고 화면이 글을 보낸다
-     */
-    boolean continueReadOnly(CurrentUser user, Long conversationId, Long originExecutionId, String text) {
-        if (entry.writable(user, access.requireOwn(user, conversationId))) {
-            return false;
-        }
-        return continueQuietly(user, conversationId, originExecutionId, text);
+    /** 사람이 글을 쓸 수 없는 대화(예약 작업, 먼저 살펴보기, 보관함)인가. 화면이 이어 가는 글을 보낼 수 없으므로 서버가 {@link #resume} 으로 이어 간다. */
+    boolean readOnly(CurrentUser user, Long conversationId) {
+        return !entry.writable(user, access.requireOwn(user, conversationId));
     }
 
 

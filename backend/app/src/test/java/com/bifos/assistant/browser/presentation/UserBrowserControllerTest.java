@@ -9,6 +9,8 @@ import org.springframework.http.MediaType;
 import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import com.bifos.assistant.admin.browser.presentation.UserBrowserAdminController;
 import static org.mockito.Mockito.mock;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -271,6 +273,21 @@ class UserBrowserControllerTest {
         mvc.perform(get("/api/v1/browser/screen").param("handoffId", handoffId.toString())).andExpect(status().isOk());
 
         verify(owners).screenOpened(MEMBER.id());
+    }
+
+
+    @Test
+    @DisplayName("연결이 끊겨 웹이 스스로 다시 이은 화면은 사람이 연 것으로 세지 않아 비서의 차례를 빼앗지 않는다")
+    void reconnectingScreenIsNotHumanActivity() throws Exception {
+        MockMvc mvc = mvc(true);
+        UUID handoffId = UUID.randomUUID();
+        when(cards.find(MEMBER.id(), handoffId)).thenReturn(Optional.of(BrowserKeys.browser(MEMBER.id())));
+        browsers.create(MEMBER.id());
+        browsers.start(MEMBER.id());
+
+        mvc.perform(get("/api/v1/browser/screen").param("handoffId", handoffId.toString()).param("reconnect", "true")).andExpect(status().isOk());
+
+        verify(owners, never()).screenOpened(anyLong());
     }
 
 

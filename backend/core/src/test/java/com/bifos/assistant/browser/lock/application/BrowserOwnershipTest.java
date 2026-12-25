@@ -221,4 +221,24 @@ class BrowserOwnershipTest {
         charge.refresh(USER);
         verify(asked, times(2)).holding(USER, browser.startedAt(), null);
     }
+
+
+    @Test
+    @DisplayName("승인한 구매가 도는 동안 오래된 카드의 화면을 열면 보기만 하고 그 실행을 끊지 않으며, 끝난 뒤 다시 열면 사람이 쓴다")
+    void openingScreenDuringApprovedRunOnlyWatches() {
+        AtomicBoolean approved = new AtomicBoolean(true);
+        BrowserHumanCards old = (userId, since, activeAt) -> activeAt != null;
+        BrowserHumanCharge charge = new BrowserHumanCharge(browsers, old, userId -> approved.get(), stops, clock);
+        BrowserOwnership owners = new BrowserOwnership(new ReloginGate(), charge, mock(BrowserTurns.class), mock());
+
+        owners.screenOpened(USER);
+
+        assertThat(charge.cached(USER).human()).isFalse();
+        assertThat(charge.cached(USER).approved()).isTrue();
+        verify(stops, never()).stopAll(any());
+
+        approved.set(false);
+        owners.screenOpened(USER);
+        assertThat(charge.cached(USER).human()).isTrue();
+    }
 }

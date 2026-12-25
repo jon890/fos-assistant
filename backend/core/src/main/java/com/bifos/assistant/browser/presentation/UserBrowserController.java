@@ -87,15 +87,18 @@ public class UserBrowserController {
      * 원격 화면을 연다. 꺼져 있으면 켜고 지금 탭에 붙어 SSE 를 연다.
      *
      * @param handoffId 화면을 넘긴 카드의 번호. 있으면 그 카드가 가리키는 브라우저를 열고, 남의 카드이거나 닫힌 카드이면 {@code BROWSER_SCREEN_CLOSED} 다
+     * @param reconnect 열어 둔 화면의 연결이 끊겨 웹이 스스로 다시 잇는 요청이다. 사람이 연 것이 아니므로 사람 활동으로 세지 않는다
      */
     @GetMapping(path = "/screen", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public SseEmitter screen(@RequestParam UUID handoffId) {
+    public SseEmitter screen(@RequestParam UUID handoffId, @RequestParam(defaultValue = "false") boolean reconnect) {
         Long userId = currentUser.require().id();
         requireEnabled();
         Long owner = browserOf(userId, handoffId).userId();
         BrowserScreenStream stream = new BrowserScreenStream();
         var endpoint = revival.ensureUsable(owner, BrowserUse.HUMAN_SCREEN).endpoint();
-        owners.screenOpened(owner);
+        if (!reconnect) {
+            owners.screenOpened(owner);
+        }
         browsers.openScreen(owner, handoffId, endpoint, stream);
         return sseShutdown.register(stream.emitter());
     }

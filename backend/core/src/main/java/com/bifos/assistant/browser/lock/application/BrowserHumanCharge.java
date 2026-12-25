@@ -99,6 +99,15 @@ public class BrowserHumanCharge {
     }
 
 
+    /** 사람이 카드에서 원격 화면을 열었다. 승인한 실행이 도는 동안은 시각을 남기지 않는다. 오래된 카드의 화면을 열었다고 그 실행이 끊기면 결과를 모르게 된다(browser-cowork 스펙 REQ6). */
+    void screenOpened(Long userId) {
+        if (!approvedRuns.running(userId)) {
+            humanInput(userId);
+        }
+        refresh(userId);
+    }
+
+
     /**
      * DB 를 읽어 답하고 마지막 판정을 바꾼다. 읽는 사이 다른 읽기가 사람 차지를 적었으면 사람이 없다는 답은 카드가 열리기 전의 상태인지 끝난 뒤의 상태인지 알 수
      * 없다. 버리고 다시 읽는다. 다시 읽어도 되풀이되면 사람 차지로 남기고 다음 읽기가 바로잡는다.

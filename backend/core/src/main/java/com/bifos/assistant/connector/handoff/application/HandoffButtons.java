@@ -224,7 +224,8 @@ public class HandoffButtons {
         if (subtaskId != null && closed != HandoffOutcome.UNAVAILABLE) {
             return HandoffCloseView.of(closeOfSubtask(user, action, closed, subtaskId));
         }
-        if (HandoffOutcome.continues(closed) && (need.afterDone() == AfterDone.SERVER_TURN || screenNote.isPresent())) {
+        if (HandoffOutcome.continues(closed)
+            && (need.afterDone() == AfterDone.SERVER_TURN || screenNote.isPresent() || loginContinuation.readOnly(user, conversationId))) {
             // 대화 종류와 상관없이 서버가 사용자 메시지 없이 같은 답을 이어 간다(multi-task-card 스펙 DECISION26, DECISION35)
             String siteReference = siteNames.reference(action);
             String text = screenNote.map(note -> unconfirmed ? unconfirmedFor(siteReference) + " " + note + " 사용자에게 그 까닭도 알려 주세요."
@@ -258,11 +259,7 @@ public class HandoffButtons {
         if (closed == HandoffOutcome.STOPPED) {
             return HandoffCloseView.of(stopped(user, action, siteNames.shown(action)));
         }
-        String siteReference = siteNames.reference(action);
-        if (loginContinuation.continueReadOnly(user, conversationId, action.originExecutionId(), need.doneFor(siteReference))) {
-            return HandoffCloseView.of(HandoffCloseResult.RESUMED);
-        }
-        return new HandoffCloseView(HandoffCloseResult.CONTINUE, siteReference);
+        return new HandoffCloseView(HandoffCloseResult.CONTINUE, siteNames.reference(action));
     }
 
 

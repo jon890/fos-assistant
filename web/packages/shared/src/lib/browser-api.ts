@@ -77,12 +77,17 @@ export function logOutBrowser(): Promise<Response> {
 const screenQuery = (handoffId: string) =>
   new URLSearchParams({ handoffId }).toString();
 
-/** 카드가 넘긴 화면의 SSE 를 연다. 끝나지 않는 응답이라 `signal` 로 끊는다. */
+/**
+ * 카드가 넘긴 화면의 SSE 를 연다. 끝나지 않는 응답이라 `signal` 로 끊는다.
+ * 끊긴 연결을 스스로 다시 이을 때는 `reconnect` 를 준다. 서버가 사람이 연 것으로 세지 않는다.
+ */
 export function openBrowserScreen(
   handoffId: string,
   signal: AbortSignal,
+  reconnect: boolean,
 ): Promise<Response> {
-  return fetch(`/api/browser/screen?${screenQuery(handoffId)}`, {
+  const query = screenQuery(handoffId) + (reconnect ? "&reconnect=true" : "");
+  return fetch(`/api/browser/screen?${query}`, {
     cache: "no-store",
     signal,
   });

@@ -166,6 +166,13 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: reconnect
+        in: query
+        required: false
+        description: 열어 둔 화면의 연결이 끊겨 웹이 스스로 다시 잇는 요청이면 true 다. 사람이 연 것으로 세지 않는다. 없으면 사람이 연 것이다
+        schema:
+          type: boolean
+          default: false
       responses:
         '200':
           description: OK

@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.browserlock;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.CostMode;
@@ -23,6 +24,8 @@ import com.bifos.assistant.mcp.McpCallSigner;
 import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.PendingQueueFixtures;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -158,6 +161,25 @@ class BrowserHandoffFinishFlowTest {
         }
         assertThat(executions.findAll()).as("이어 가는 turn 이 그 대화에 열린다")
             .anyMatch(run -> readOnly.id().equals(run.conversationId()) && !run.id().equals(stopped.id()));
+    }
+
+
+    @Test
+    @DisplayName("사람이 글을 쓸 수 없는 대화의 비서가 꺼져 이어 가지 못하면 카드를 닫지 않고 거절해, 다시 켠 뒤 같은 카드로 이어 간다")
+    void readOnlyCardStaysWhenContinuationIsRefused() {
+        Conversation readOnly = conversations.save(Conversation.startedBy(owner.id(), TITLE, agent.id(), now.minus(Duration.ofHours(1))));
+        UUID card = card("HUMAN_BROWSER", now.minus(Duration.ofMinutes(4)), origin, readOnly);
+        jdbc.update("UPDATE agent SET enabled = FALSE WHERE id = ?", agent.id());
+        try {
+            assertThatThrownBy(() -> buttons.close(user(), readOnly.id(), card, HandoffCloseOutcome.DONE))
+                .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.AGENT_DISABLED));
+            assertThat(outcomeOf(card)).as("카드가 남아 다시 누를 수 있다").isNull();
+        } finally {
+            jdbc.update("UPDATE agent SET enabled = TRUE WHERE id = ?", agent.id());
+        }
+
+        assertThat(buttons.close(user(), readOnly.id(), card, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.RESUMED);
+        assertThat(outcomeOf(card)).isEqualTo("DONE");
     }
 
 

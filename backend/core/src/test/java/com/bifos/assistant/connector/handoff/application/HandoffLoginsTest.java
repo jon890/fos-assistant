@@ -144,6 +144,17 @@ class HandoffLoginsTest {
 
 
     @Test
+    @DisplayName("10분이 지난 로그인 카드로 화면을 열려 하면 거절하고 사람이 쓰기 시작한 것으로 남기지 않아 도는 승인 실행이 끊기지 않는다")
+    void expiredLoginCardDoesNotOpenScreen() {
+        when(turns.touched(any())).thenReturn(false);
+
+        assertThatThrownBy(() -> api.screen(OWNER, CONVERSATION, HANDOFF)).isInstanceOf(ApiException.class);
+
+        verifyNoInteractions(logins);
+    }
+
+
+    @Test
     @DisplayName("주인의 열린 로그인 넘기기면 승인 카드의 단추와 다시 요청이 그 넘기기의 탭으로 진행 기록을 부른다")
     void reachesApprovals() {
         ConnectorAction action = action(OWNER.id(), CONVERSATION, ActionHandoff.open(HandoffNeed.LOGIN, "TAB1", Instant.now()));

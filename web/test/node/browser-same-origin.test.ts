@@ -119,6 +119,23 @@ test("같은 출처의 입력은 Control Plane 으로 넘긴다", async () => {
   ]);
 });
 
+test("화면을 여는 요청은 웹이 스스로 다시 잇는 것인지를 Control Plane 에 함께 알린다", async () => {
+  const routes = await loadRoutes();
+  for (const query of ["", "&reconnect=true"]) {
+    const response = await routes.screen.GET(
+      new Request(
+        `https://${HOST}/api/browser/screen?handoffId=${CARD}${query}`,
+        { headers: { host: HOST } },
+      ),
+    );
+    assert.equal(response.status, 200);
+  }
+  assert.deepEqual(routes.calls, [
+    `/api/v1/browser/screen?handoffId=${CARD}`,
+    `/api/v1/browser/screen?handoffId=${CARD}&reconnect=true`,
+  ]);
+});
+
 test("다른 출처의 입력은 Control Plane 을 부르지 않고 403 이다", async () => {
   const routes = await loadRoutes();
   for (const origin of ["https://evil.example.test", "null", "not a url"]) {
