@@ -59,7 +59,6 @@ import {
 } from "../../infra/local/local-stack.ts";
 import { readQualityBundles } from "../../infra/local/shared/quality-bundles.ts";
 import {
-  BlockCallError,
   callRequestBlock,
   type ProxyCall,
 } from "../../infra/local/shared/request-block.ts";
@@ -713,8 +712,6 @@ export async function clearLeftBlock(
   try {
     ({ owner } = ask("GET"));
   } catch (error) {
-    // 막기 길이 없는 옛 중계다. 막을 주소를 적은 시나리오는 켜기에서 멈춘다
-    if (error instanceof BlockCallError && error.status === 404) return;
     throw new RegressError(
       `요청 막기가 남았는지 읽지 못했다. 슬롯을 local-stack 의 up 으로 다시 띄운 뒤 돌린다. ${firstLine(error)}`,
     );
