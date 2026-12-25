@@ -931,6 +931,36 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("[다시 고른 구매] 인증이 만료돼 다시 고른 뒤 10분 넘게 지나 내역을 읽지 못해 승인을 거둬도, 앞선 결제 묶음이 바로 닫히지 않아 새 카드로 승인하면 한 번 결제한다")
+    void keepsPaymentOpenForNewCardAfterWithdrawingFreshSelection() {
+        choose(0);
+        click(order("컵", 0, 18900, true), true);
+        clock.advance(Duration.ofMinutes(30));
+        empty(expired());
+        assertThat(candidates.receive(caller, cupListing())).contains("사람이 고를 카드");
+        id = offers.list(user, conversationId()).getLast().offerId();
+        choose(0);
+        clock.advance(Duration.ofMinutes(11));
+        otherScreenReturned();
+        assertThat(pay()).isFalse();
+
+        assertThat(checked(false, List.of())).contains("앞선 승인을 거뒀다");
+        limits.closeOverdue(clock.instant());
+
+        assertThat(flow().phase()).as("새 카드를 열 시간을 준다").isEqualTo(PaymentPhase.REAPPROVING);
+        assertThat(pay()).as("거둔 승인").isFalse();
+        assertThat(clicks).as("처음 보낸 결제 한 번").hasValue(1);
+        clock.advance(Duration.ofMinutes(1));
+        assertThat(candidates.receive(caller, cupListing())).contains("사람이 고를 카드");
+        id = offers.list(user, conversationId()).getLast().offerId();
+        choose(0);
+        assertThat(pay()).isTrue();
+        assertThat(clicks).hasValue(2);
+        assertThat(actions.findPaymentRoots(user.id(), conversationId())).as("같은 결제 묶음").hasSize(1);
+    }
+
+
+    @Test
     @DisplayName("[애매함] 돌려받은 뒤 이번 주문인지 가릴 수 없는 줄이 있으면 없다고 보지 않고 앞선 승인을 거둔다")
     void asksApprovalAgainWhenOrdersAmbiguous() {
         approvedOnTab();
@@ -989,6 +1019,19 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         assertThat(pay()).isFalse();
         assertThat(refusal).contains("기다린다").doesNotContain("lookupId");
         assertThat(clicks).hasValue(0);
+    }
+
+
+    @Test
+    @DisplayName("대화 밖에서 돈 실행이 같은 탭을 넘긴 채 남았으면 돌려줄 카드가 없으므로 기다리지 않고 승인한 구매를 한 번 결제한다")
+    void ignoresHandoffWithoutConversation() {
+        approvedOnTab();
+        screenApprovals.handOffScreen(user, conversationRun().id(), "tab", HandoffNeed.UNEXPECTED_PAGE, "화면을 확인해 주세요", null, true);
+        assertThat(jdbc.update("update connector_action set conversation_id = null where user_id = ? and handoff_tab = 'tab' and handoff_closed_at is null",
+            user.id())).isEqualTo(1);
+
+        assertThat(pay()).as(refusal).isTrue();
+        assertThat(clicks).hasValue(1);
     }
 
 

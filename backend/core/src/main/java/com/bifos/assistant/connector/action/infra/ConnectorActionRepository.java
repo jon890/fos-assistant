@@ -187,11 +187,11 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
 
     /**
      * 그 하위 작업이 넘겼거나 그 탭에서 누구든 넘긴 화면 가운데 결제 묶음이 없는 것이다(로그인, 본인 인증, 모르는 화면, 결제로 표시되지 않은 단추 등). 닫힌 것도 읽는다. 종류로 거르지 않는다. 사람이
-     * 화면을 받았으면 거기서 무엇을 했는지 종류로는 알 수 없다.
+     * 화면을 받았으면 거기서 무엇을 했는지 종류로는 알 수 없다. 대화가 없는 넘기기는 돌려줄 카드가 없어 영영 열려 있으므로 세지 않는다.
      */
     @Query("""
             select a from ConnectorAction a
-            where a.userId = :userId and a.paymentRootId is null and a.handoff.need is not null
+            where a.userId = :userId and a.conversationId is not null and a.paymentRootId is null and a.handoff.need is not null
               and (a.handoff.tab in :tabs
                 or exists (select e.id from AgentExecution e where e.id = a.originExecutionId and e.subtaskId = :subtaskId))
             order by a.id

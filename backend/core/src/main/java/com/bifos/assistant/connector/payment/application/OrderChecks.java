@@ -148,7 +148,7 @@ class OrderChecks {
                     yield ALREADY_ORDERED;
                 }
                 case PAYMENT_FOUND, AMBIGUOUS, UNREADABLE -> {
-                    withdraw(approved);
+                    withdraw(caller, approved);
                     yield verdict.reason() == null || verdict.reason().isBlank() ? UNCLEAR
                         : UNCLEAR + "\n애매한 까닭(내역 판정의 글):\n" + ExternalData.wrap(verdict.reason());
                 }
@@ -191,8 +191,7 @@ class OrderChecks {
         var row = approved.row();
         Long rootId = row.actionId();
         if (rootId == null) {
-            rootId = offers.previousPayment(caller).filter(id -> flows.peek(id).filter(root -> root.flow().phase() == PaymentPhase.REAPPROVING).isPresent())
-                .orElse(null);
+            rootId = reapproving(caller).orElse(null);
             if (rootId == null) {
                 var first = actions.saveAndFlush(ChoiceSubmissions.action(caller, "last-choice-ordered:" + row.publicId() + ":" + approved.choice().revision(),
                     approved.choice().tab() == null ? row.publicId().toString() : approved.choice().tab().current(), now));
@@ -206,13 +205,21 @@ class OrderChecks {
     }
 
 
-    private void withdraw(ApprovedPurchase approved) {
+    /** 앞서 보낸 결제가 만료돼 새 승인을 기다리는 묶음이다. 다시 고른 구매는 제출할 때 이 묶음에 붙는다. */
+    private Optional<Long> reapproving(AgentExecution caller) {
+        return offers.previousPayment(caller).filter(id -> flows.peek(id).filter(root -> root.flow().phase() == PaymentPhase.REAPPROVING).isPresent());
+    }
+
+
+    private void withdraw(AgentExecution caller, ApprovedPurchase approved) {
         var row = approved.row();
+        Instant now = clock.instant();
         if (row.actionId() == null) {
             offers.withdraw(approved);
+            // 다시 고르고 화면을 돌려받는 사이 기다림 시각이 오래됐다. 그대로 두면 새 카드를 열기 전에 시간 제한이 묶음을 닫아, 새로 승인해도 제출하지 못한다
+            reapproving(caller).flatMap(flows::lock).ifPresent(root -> flows.seal(root.first(), root.flow(), now));
             return;
         }
-        Instant now = clock.instant();
         var locked = flows.lock(row.actionId()).orElseThrow();
         offers.recover(row.userId(), row.publicId(), row.actionId(), now, null, null);
         flows.seal(locked.first(), locked.flow().reapproving(), now);
