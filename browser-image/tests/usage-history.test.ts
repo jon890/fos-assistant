@@ -186,7 +186,7 @@ test(
       "읽은 뒤 추천 글이 바뀌어 번호가 밀려도 일반 누르기는 읽은 바로 그 요소를 누르고, 승인한 누르기는 누르지 않는다",
       async () => {
         for (const label of ["1년", "더보기"]) {
-          await open({ bars: true });
+          await open({ bars: true, bottomBar: true });
           const value = await read();
           await shift();
           assert.equal((await press(value, label)).done, 1);
@@ -251,32 +251,42 @@ test(
     await t.test(
       "고정 띠 아래에 있는 요소는 누르기 전에 띠 밖으로 옮긴다",
       async () => {
-        await open({ bars: true, shown: 60 });
-        const onTop = () =>
-          page.evaluate(() => {
+        // 위 띠 아래와 아래 띠 아래에 차례로 둔다
+        for (const top of [100, 650]) {
+          await open({ bars: true, bottomBar: true, shown: 60 });
+          const onTop = () =>
+            page.evaluate(() => {
+              const more = document.getElementById("more")!;
+              const box = more.getBoundingClientRect();
+              return document.elementFromPoint(500, box.top + 20) === more;
+            });
+          await page.evaluate((top) => {
             const more = document.getElementById("more")!;
-            const box = more.getBoundingClientRect();
-            return document.elementFromPoint(500, box.top + 20) === more;
-          });
-        await page.evaluate(() => {
-          const more = document.getElementById("more")!;
-          document.body.style.paddingBottom = "900px";
-          scrollTo(0, more.offsetTop - 100);
-        });
-        assert.equal(await onTop(), false);
-        const value = await read();
-        const { ref, kind, label, state } = rowOf(value, "더보기");
-        const seen = { document: value.document, state, same: 1 };
-        const command = { ref, kind, label, seen, intent: "click", aim: true };
-        await page.locator(elementSelector("fosusage", command)).count();
-        assert.equal(await onTop(), true);
+            document.body.style.paddingBottom = "900px";
+            scrollTo(0, more.offsetTop - top);
+          }, top);
+          assert.equal(await onTop(), false);
+          const value = await read();
+          const { ref, kind, label, state } = rowOf(value, "더보기");
+          const seen = { document: value.document, state, same: 1 };
+          const command = {
+            ref,
+            kind,
+            label,
+            seen,
+            intent: "click",
+            aim: true,
+          };
+          await page.locator(elementSelector("fosusage", command)).count();
+          assert.equal(await onTop(), true);
+        }
       },
     );
 
     await t.test(
       "더보기를 여러 번 누르는 묶음으로 500건을 모두 펼쳐 끝까지 읽고, 더 길면 잘렸다고 알린다",
       async () => {
-        await open({ bars: true, clock: true, ticker: 300 });
+        await open({ bars: true, bottomBar: true, clock: true, ticker: 300 });
         assert.equal((await press(await read(), "더보기", 24)).done, 24);
         const whole = await read();
         assert.equal(whole.text_truncated, false);

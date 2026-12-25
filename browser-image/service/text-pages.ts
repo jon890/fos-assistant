@@ -13,6 +13,8 @@ const MAX_COPIES = 3;
 const KEEP_MS = 10 * 60_000;
 /** 남은 시간이나 추천 글처럼 스스로 바뀐 것으로 보는 줄 수다. 이보다 많이 바뀌면 다른 내용으로 본다. */
 const MAX_CHANGED_LINES = 10;
+/** 바뀐 줄의 글자가 전체에서 차지하는 비율이다. 이보다 크면 줄 수가 적어도 목록의 내용이 바뀐 것으로 본다. */
+const MAX_CHANGED_SHARE = 0.01;
 /** 줄 수가 이보다 많이 달라졌으면 목록이 늘거나 준 것이다. */
 const MAX_LINE_GAP = 2;
 
@@ -23,6 +25,8 @@ export interface TextPage {
   text_next?: string;
   /** 이어 읽으려 했지만 화면이 달라져 처음부터 준 것인가. */
   text_restarted?: true;
+  /** 이어 줬지만 처음 읽은 뒤 바뀐 줄이 있는가. */
+  text_changed?: true;
   url?: string;
   document?: string;
   payment_screen?: boolean;
@@ -43,23 +47,33 @@ export function isTextPlace(value: unknown): value is string {
   return typeof value === "string" && PLACE.test(value);
 }
 
-/** 스스로 바뀌는 몇 줄만 다른 같은 글인가. */
-function sameText(before: string, now: string): boolean {
+/** 처음 읽은 글과 지금 글을 견준다. ticking 은 스스로 바뀌는 몇 줄만 달라 이어 줘도 된다는 뜻이다. */
+function compare(before: string, now: string): "same" | "ticking" | "other" {
+  if (before === now) return "same";
   const counts = new Map<string, number>();
   for (const line of before.split("\n"))
     counts.set(line, (counts.get(line) ?? 0) + 1);
   let added = 0;
+  let addedSize = 0;
   for (const line of now.split("\n")) {
     const left = counts.get(line) ?? 0;
     if (left > 0) counts.set(line, left - 1);
-    else added++;
+    else {
+      added++;
+      addedSize += line.length;
+    }
   }
   let removed = 0;
-  for (const left of counts.values()) removed += left;
-  return (
+  let removedSize = 0;
+  for (const [line, left] of counts) {
+    removed += left;
+    removedSize += left * line.length;
+  }
+  const ticking =
     Math.max(added, removed) <= MAX_CHANGED_LINES &&
-    Math.abs(added - removed) <= MAX_LINE_GAP
-  );
+    Math.abs(added - removed) <= MAX_LINE_GAP &&
+    Math.max(addedSize, removedSize) <= before.length * MAX_CHANGED_SHARE;
+  return ticking ? "ticking" : "other";
 }
 
 /** 한 번에 줄 글의 끝이다. 되도록 줄 끝에서 자르고, 줄이 길면 글자 쌍을 가르지 않는 자리에서 자른다. */
@@ -93,14 +107,15 @@ export class TextPages {
     ]);
     const [, id, at] = (place && PLACE.exec(place)) || [];
     const kept = id && this.copies.find((copy) => copy.id === id);
-    if (
-      kept &&
-      kept.screen === screen &&
-      Number(at) < kept.text.length &&
-      sameText(kept.text, page.text)
-    ) {
-      this.give(page, kept, Number(at));
-      return;
+    if (kept && kept.screen === screen && Number(at) < kept.text.length) {
+      const compared = compare(kept.text, page.text);
+      if (compared !== "other") {
+        if (compared === "ticking") page.text_changed = true;
+        // 맡긴 구매는 읽기 한 번에 버리는 읽기가 하나 더 온다. 쓰는 사본이 그 사본에 밀려나지 않게 맨 뒤로 옮긴다
+        this.copies = [...this.copies.filter((copy) => copy !== kept), kept];
+        this.give(page, kept, Number(at));
+        return;
+      }
     }
     if (place) page.text_restarted = true;
     if (page.text.length <= limits.MAX_TEXT) return;

@@ -263,8 +263,9 @@ public class BrowserTabControl {
     }
 
 
-    public ScreenRead readAssigned(BrowserKey browserKey, BrowserTabScope scope, List<OwnedSite> sites, String tab, Instant since) {
-        return onScreen(browserKey, scope, sites, false, tab, since, true, UnaryOperator.identity());
+    /** @param textFrom 잘린 글을 이어 읽을 위치. 처음부터 읽으면 null 이다 */
+    public ScreenRead readAssigned(BrowserKey browserKey, BrowserTabScope scope, List<OwnedSite> sites, String tab, Instant since, String textFrom) {
+        return onScreen(browserKey, scope, sites, false, tab, since, true, rules -> rules.continuing(textFrom));
     }
 
 

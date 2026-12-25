@@ -56,6 +56,7 @@ import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.Order;
 import java.util.List;
@@ -400,11 +401,20 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         if (!rest.next().isEmpty()) {
             body.put("page_text_next", rest.next());
         }
+        List<String> notices = new ArrayList<>();
         if (rest.restarted()) {
             body.put("page_text_restarted", true);
-            body.put("page_text_notice", resources.text(BrowserToolText.PAGE_TEXT_RESTARTED));
-        } else if (read.textTruncated() && rest.next().isEmpty()) {
-            body.put("page_text_notice", resources.text(BrowserToolText.PAGE_TEXT_UNREAD));
+            notices.add(resources.text(BrowserToolText.PAGE_TEXT_RESTARTED));
+        }
+        if (rest.changed()) {
+            body.put("page_text_changed", true);
+            notices.add(resources.text(BrowserToolText.PAGE_TEXT_CHANGED));
+        }
+        if (read.textTruncated() && rest.next().isEmpty()) {
+            notices.add(resources.text(BrowserToolText.PAGE_TEXT_UNREAD));
+        }
+        if (!notices.isEmpty()) {
+            body.put("page_text_notice", String.join(" ", notices));
         }
         purchase.remember(caller, screen);
         boolean canUsePurchase = root == null && !access.writeBlocked(caller) && actPlan.paymentHeld(caller).isEmpty();
@@ -763,7 +773,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         Optional<List<OwnedSite>> sites = ownedSites.sites(caller);
         return sites.isEmpty() ? null : accept(caller, sites.get(), expectedTab, new LinkedHashMap<>(), false, null, () -> unlessTaken(() -> {
             ScreenRead screen = tabs.readLeavingAlerts(caller.browserKey(), caller.browserTabScope(), sites.get());
-            return expectedTab == null ? assignedRead(caller, screen, sites.get()) : screen;
+            return expectedTab == null ? assignedRead(caller, screen, sites.get(), null) : screen;
         }));
     }
 
@@ -784,9 +794,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     }
 
 
-    private ScreenRead assignedRead(McpCaller caller, ScreenRead screen, List<OwnedSite> sites) {
+    private ScreenRead assignedRead(McpCaller caller, ScreenRead screen, List<OwnedSite> sites, String textFrom) {
         return purchase.usesChoice(caller) && !access.writeBlocked(caller) && actPlan.paymentHeld(caller).isEmpty()
-            ? purchase.assignedRead(caller, screen, sites) : screen;
+            ? purchase.assignedRead(caller, screen, sites, textFrom) : screen;
     }
 
 
@@ -798,7 +808,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 : asked.find() != null ? tabs.find(caller.browserKey(), scope, sites, asked.find())
                     : asked.textFrom() != null ? tabs.readOn(caller.browserKey(), scope, sites, asked.textFrom())
                         : tabs.read(caller.browserKey(), scope, sites);
-            return assigned ? assignedRead(caller, screen, sites) : screen;
+            return assigned ? assignedRead(caller, screen, sites, asked.textFrom()) : screen;
         });
     }
 

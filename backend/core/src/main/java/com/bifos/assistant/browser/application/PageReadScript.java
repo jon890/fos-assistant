@@ -78,7 +78,8 @@ final class PageReadScript {
     /** 서비스가 나눠 준 글의 나머지를 읽는다. 모양이 다른 위치는 버린다. */
     static ScreenRead.TextRest rest(JsonNode value) {
         String next = value.path("text_next").asString("");
-        return new ScreenRead.TextRest(ScreenRead.TextRest.isPlace(next) ? next : "", value.path("text_restarted").asBoolean(false));
+        return new ScreenRead.TextRest(ScreenRead.TextRest.isPlace(next) ? next : "", value.path("text_restarted").asBoolean(false),
+            value.path("text_changed").asBoolean(false));
     }
 
 

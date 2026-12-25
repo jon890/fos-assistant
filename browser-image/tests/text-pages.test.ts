@@ -17,7 +17,7 @@ const lines = (count: number, top = "남은 시간 10:00") =>
     top,
     ...Array.from(
       { length: count },
-      (_, index) => `${index + 1}번 ${"가".repeat(90)}`,
+      (_, index) => `${index + 1}번 승인 ${"가".repeat(90)}`,
     ),
   ].join("\n");
 const page = (text: string, more: Partial<TextPage> = {}): TextPage => ({
@@ -57,6 +57,11 @@ test("읽기 사이에 남은 시간의 글자 수가 바뀌어도 줄이 빠지
     [true, true, false],
   );
   assert.ok(parts.every((part) => !part.text_restarted));
+  assert.deepEqual(
+    parts.map((part) => part.text_changed),
+    [undefined, true, true],
+    "바뀐 줄이 있으면 이어 주더라도 알린다",
+  );
 });
 
 test("줄 바꿈이 없는 긴 글도 글자 쌍을 가르지 않고 이어 준다", () => {
@@ -83,6 +88,10 @@ test("화면이 달라졌거나 위치를 모르면 이어 붙이지 않고 처�
   const cases: [string, TextPage, string?][] = [
     ["목록이 늘었다", page(lines(520))],
     ["조회 조건이 달라졌다", page(lines(500).replaceAll("가", "나"))],
+    [
+      "500건 가운데 10건이 취소됐다",
+      page(lines(500).replace(/^(\d*[05]0번) 승인/gm, "$1 취소")),
+    ],
     ["다른 문서다", page(lines(500), { document: "2" })],
     ["다른 주소다", page(lines(500), { url: "https://usage.example.org/x" })],
     ["결제 화면이 됐다", page(lines(500), { payment_screen: true })],
@@ -106,6 +115,37 @@ test("화면이 달라졌거나 위치를 모르면 이어 붙이지 않고 처�
   const late = page(lines(500));
   pages.split("T1", late, first.text_next);
   assert.equal(late.text_restarted, true, "오래된 사본");
+});
+
+test("한 건만 바뀌면 이어 주고 바뀌었다고 알리며, 그대로면 알리지 않는다", () => {
+  const pages = new TextPages(() => 0);
+  const first = page(lines(500));
+  pages.split("T1", first);
+  const same = page(lines(500));
+  pages.split("T1", same, first.text_next);
+  assert.equal(same.text_changed, undefined);
+  const one = page(lines(500).replace("499번 승인", "499번 취소"));
+  pages.split("T1", one, first.text_next);
+  assert.equal(one.text_changed, true);
+  assert.equal(one.text_restarted, undefined);
+  assert.equal(one.text, same.text);
+});
+
+test("이어 읽을 때마다 버리는 읽기가 끼어도 돌려준 읽기의 글을 끝까지 이어 준다", () => {
+  const pages = new TextPages(() => 0);
+  const parts: TextPage[] = [];
+  let place: string | undefined;
+  do {
+    // 맡긴 구매의 앞 읽기다. 끼워진 화면의 글이 더 있어 돌려준 글과 다르다
+    pages.split("T1", page(lines(1_500) + "\n" + lines(100)), place);
+    const read = page(lines(1_500));
+    pages.split("T1", read, place);
+    assert.equal(read.text_restarted, undefined);
+    parts.push(read);
+    place = read.text_next;
+  } while (place);
+  assert.ok(parts.length > 4);
+  assert.equal(parts.map((part) => part.text).join(""), lines(1_500));
 });
 
 test("읽기 사이에 다른 읽기가 끼어도 앞 위치에서 이어 준다", () => {

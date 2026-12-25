@@ -24,12 +24,14 @@ public record ScreenRead(String tabId, PageRead read, String connectorId, String
      *
      * @param next 다음에 읽을 위치. 이어 줄 글이 없으면 빈 글이다
      * @param restarted 이어 읽으려 했지만 화면이 달라져 처음부터 다시 준 글인가
+     * @param changed 이어 줬지만 처음 읽은 뒤 화면의 일부 줄이 바뀌었는가. 글은 처음 읽은 때의 것이다
      */
-    public record TextRest(String next, boolean restarted) {
-        public static final TextRest NONE = new TextRest("", false);
+    public record TextRest(String next, boolean restarted, boolean changed) {
+
+
+        public static final TextRest NONE = new TextRest("", false, false);
         /** 서비스가 만드는 위치의 모양이다. */
         private static final Pattern PLACE = Pattern.compile("[0-9a-f]{8}-[1-9][0-9]{0,6}");
-
 
         public static boolean isPlace(String text) {
             return PLACE.matcher(text).matches();
