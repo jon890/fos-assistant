@@ -104,9 +104,9 @@ class RoomFollowUpsTest {
         AgentExecution answer = run(room, null);
         AgentExecution delegated = run(room, answer);
         AgentExecution elsewhere = run(archived, null);
-        followUps.propose(owner, room.id(), answer.id(), "우유 사기", null, false);
-        followUps.propose(owner, room.id(), delegated.id(), "택배 찾기", null, false);
-        followUps.propose(owner, archived.id(), elsewhere.id(), "세금 내기", null, false);
+        followUps.propose(owner, room.id(), answer.id(), "우유 사기", null, false, null);
+        followUps.propose(owner, room.id(), delegated.id(), "택배 찾기", null, false, null);
+        followUps.propose(owner, archived.id(), elsewhere.id(), "세금 내기", null, false, null);
         followUps.create(owner, new NewFollowUp("병원 예약", null, false, null));
 
         List<RoomFollowUp> rows = roomFollowUps.list(owner, room.publicId());

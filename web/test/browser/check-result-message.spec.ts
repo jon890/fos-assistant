@@ -120,6 +120,10 @@ function line(base: Record<string, unknown>, id: number, content: string) {
   };
 }
 
+/** 누르면 보낼 글이다. 줄바꿈과 Markdown 기호를 그대로 보이는지 함께 본다 */
+const START_TEXT =
+  "배송 지연 문의에 답장 초안을 써 줘.\n**보내기 전에** 나에게 보여 줘";
+
 function suggestion(id: string, title: string, status: "PROPOSED" | "OPEN") {
   return {
     id,
@@ -132,6 +136,12 @@ function suggestion(id: string, title: string, status: "PROPOSED" | "OPEN") {
     createdAt: "2026-12-04T00:00:00Z",
     acceptedAt: status === "OPEN" ? "2026-12-04T00:01:00Z" : null,
     closedAt: null,
+    startText: START_TEXT,
+    proposal: {
+      reason: "고객이 이틀째 답을 기다려요. [여기](https://evil.example.test)",
+      source: "Gmail",
+      offer: "답장 초안을 써서 보여 드려요.",
+    },
   };
 }
 
@@ -211,13 +221,24 @@ async function openRoomWithResult(page: Page, testInfo: TestInfo) {
             followUp: suggestion(ids.s2, "카드 결제 확인하기", statuses.s2!),
             answerExecutionId: ROOT,
           },
-        ],
+        ].filter((row) => !rejected.has(row.followUp.id)),
       }),
   );
-  await page.route(`**/api/follow-ups/${ids.s1}/accept`, (route: Route) => {
+  await page.route(`**/api/follow-ups/${ids.s1}/start`, (route: Route) => {
+    expect(
+      route.request().postDataJSON(),
+      "글 없이 제안을 눌렀다고만 알린다",
+    ).toEqual({ proposal: true });
     statuses.s1 = "OPEN";
     return route.fulfill({
-      json: suggestion(ids.s1, "배송 지연 문의 답장하기", "OPEN"),
+      json: { outcome: "STARTED", conversationId: roomId },
+    });
+  });
+  const rejected = new Set<string>();
+  await page.route(`**/api/follow-ups/${ids.s2}/reject`, (route: Route) => {
+    rejected.add(ids.s2);
+    return route.fulfill({
+      json: suggestion(ids.s2, "카드 결제 확인하기", "PROPOSED"),
     });
   });
   await page.route("**/api/connectors/icons", (route: Route) =>
@@ -319,7 +340,7 @@ test("살펴보기 결과는 에이전트 이름표를 단 메시지로 출처 �
   ).toBeInViewport();
 });
 
-test("결과 메시지 아래에 그 살펴보기의 제안 카드가 있고, 받아들이면 챙기는 할 일이 되며, 답장하기는 그 결과를 집는다", async ({
+test("결과 메시지 아래에 그 살펴보기의 제안 카드가 까닭과 보낼 글을 그대로 보이고, 바로 진행하면 챙기는 할 일이 되며 필요 없다고 하면 빠지고, 답장하기는 그 결과를 집는다 @both", async ({
   page,
 }, testInfo) => {
   const result = await openRoomWithResult(page, testInfo);
@@ -334,9 +355,27 @@ test("결과 메시지 아래에 그 살펴보기의 제안 카드가 있고, �
   await expect(cards).toHaveCount(2);
   await expect(page.getByTestId("follow-up-card")).toHaveCount(2);
   const first = cards.filter({ hasText: "배송 지연 문의 답장하기" });
-  await expect(first.getByRole("button", { name: "거절" })).toBeVisible();
-  await first.getByRole("button", { name: "받아들이기" }).click();
+  await expect(first).toContainText("이어서 할 일 · Gmail에서 봤어요");
+  await expect(first.getByTestId("follow-up-offer")).toHaveText(
+    "답장 초안을 써서 보여 드려요.",
+  );
+  // 모델이 쓴 글은 평문이라 링크와 굵은 글씨가 되지 않는다
+  await expect(first.getByTestId("follow-up-reason")).toContainText(
+    "[여기](https://evil.example.test)",
+  );
+  const text = first.getByTestId("follow-up-start-text");
+  expect(await text.textContent()).toBe(START_TEXT);
+  await expect(first.locator("a, strong")).toHaveCount(0);
+  await expect(first.getByRole("button")).toHaveText([
+    "지금 바로 진행하기",
+    "필요 없어요",
+  ]);
+  await first.getByRole("button", { name: "지금 바로 진행하기" }).click();
   await expect(first).toContainText("챙기는 할 일");
+
+  const second = cards.filter({ hasText: "카드 결제 확인하기" });
+  await second.getByRole("button", { name: "필요 없어요" }).click();
+  await expect(second).toHaveCount(0);
 
   // REQ4: 답장하기를 누르면 그 결과를 집은 답장 표시가 생기고 JSON 이 아닌 글이다
   await result.getByTestId("result-reply").click();
