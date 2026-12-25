@@ -200,7 +200,7 @@ class TaskControllerTest {
             .path("id")
             .asString();
 
-        JsonNode list = body(mvc.perform(get("/api/v1/tasks")).andReturn().getResponse(), 200);
+        JsonNode list = body(mvc.perform(get("/api/v1/tasks")).andReturn().getResponse(), 200).path("tasks");
         assertThat(list).hasSize(2);
         assertThat(list.get(0).path("id").asString()).as("만든 순서의 역순").isEqualTo(second);
         assertThat(list.get(1).path("id").asString()).isEqualTo(first);
@@ -222,7 +222,7 @@ class TaskControllerTest {
         assertThat(deleted.getStatus()).isEqualTo(204);
         JsonNode gone = body(mvc.perform(get("/api/v1/tasks/{id}", first)).andReturn().getResponse(), 404);
         assertThat(gone.path("code").asString()).isEqualTo("TASK_NOT_FOUND");
-        assertThat(body(mvc.perform(get("/api/v1/tasks")).andReturn().getResponse(), 200))
+        assertThat(body(mvc.perform(get("/api/v1/tasks")).andReturn().getResponse(), 200).path("tasks"))
             .hasSize(1);
     }
 

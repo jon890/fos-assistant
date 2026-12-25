@@ -30,5 +30,7 @@ public enum TaskRunReason {
     /** 아침 브리핑이 맡길 수 있는 연결이 하나도 없어 Hermes 를 부르지 않았다. */
     NO_CONNECTIONS,
     /** 아침 브리핑을 막을 도구 판정 plugin 이 기본 비서의 profile 에 없어 돌리지 않았다. */
-    BLOCKED
+    BLOCKED,
+    /** 지켜보던 사이트가 접근을 막아 작업을 멈췄다. {@code FAILED} 발화에 붙는다. */
+    SITE_BLOCKED
 }

@@ -11,10 +11,14 @@ import com.bifos.assistant.task.domain.TaskRun;
 import com.bifos.assistant.task.domain.type.NotifyPolicy;
 import com.bifos.assistant.task.domain.type.TaskKind;
 import com.bifos.assistant.task.domain.type.TaskRunReason;
+import com.bifos.assistant.task.domain.type.TaskRunStatus;
+import com.bifos.assistant.task.infra.TaskRunRepository;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
 
 /**
@@ -36,8 +40,12 @@ public class TaskNotices {
         TaskRunReason.FAILED, NoticeBody.sentence("실행 중에 문제가 생겼어요", "실행 중에 문제가 생겼어"),
         TaskRunReason.INTERRUPTED, NoticeBody.sentence("서버가 다시 시작돼 실행이 끊겼어요", "서버가 다시 시작돼 실행이 끊겼어"));
 
+    /** 지켜보기에서 알리지 않는 건너뜀이다. 다음 시각에 다시 보므로 이어진 실패를 셀 때도 없는 회차로 본다. */
+    private static final Set<TaskRunReason> UNTOLD_SKIPS = Set.of(TaskRunReason.BUSY, TaskRunReason.MISSED, TaskRunReason.PAUSED);
+
     private final NotificationService notifications;
     private final ConversationPublicIdLookup conversations;
+    private final TaskRunRepository runs;
 
 
     /**
@@ -57,6 +65,10 @@ public class TaskNotices {
      * @param summary 답 끝에서 뗀 알림용 요약 한 줄. 없으면 null 이고 본문이 빈다
      */
     void announce(Task task, TaskRun run, String summary) {
+        if (task.kind() == TaskKind.WATCH) {
+            announceWatchProblem(task, run);
+            return;
+        }
         if (task.kind() != TaskKind.TURN) {
             return;
         }
@@ -101,6 +113,51 @@ public class TaskNotices {
             default -> {
                 // 기다리는 줄, 도는 줄, 사용자가 중지한 줄은 알리지 않는다.
             }
+        }
+    }
+
+
+    /**
+     * 지켜보기의 새 소식이다. 누르면 결과 메시지로 가고, 그 메시지를 남기지 못했으면 작업 화면으로 간다(condition-watch 설계 「알리기」).
+     *
+     * @param notice 비서가 쓴 알림 한 줄
+     * @param written 결과 메시지를 기본 대화에 남겼는가
+     */
+    void watchNews(Task task, TaskRun run, String notice, boolean written) {
+        notifications.notify(task.ownerUserId(), NotificationKind.TASK_SUCCEEDED, "「" + task.title() + "」 소식이 있어요",
+            NoticeBody.model(notice), watchTarget(task, run, written));
+    }
+
+
+    /** 사이트가 막아 지켜보기를 멈췄다. 멈춘 회차에 한 번만 부른다. */
+    void watchHalted(Task task, TaskRun run, boolean written) {
+        notifications.notify(task.ownerUserId(), NotificationKind.TASK_FAILED, "「" + task.title() + "」 지켜보기를 멈췄어요",
+            NoticeBody.sentence("사이트가 접근을 막았어요", "사이트가 접근을 막았어"), watchTarget(task, run, written));
+    }
+
+
+    private static NotificationTarget watchTarget(Task task, TaskRun run, boolean written) {
+        return written && run.executionId() != null ? NotificationTarget.resultMessage(run.executionId()) : taskTarget(task);
+    }
+
+
+    /** 지켜보기의 실패와 건너뜀은 같은 까닭이 이어지는 동안 처음만 알린다. 성공한 회차가 있거나 사용자가 다시 켜면 처음부터 다시 센다(condition-watch 설계 「알리기」). */
+    private void announceWatchProblem(Task task, TaskRun run) {
+        boolean failed = run.status() == TaskRunStatus.FAILED;
+        if (!failed && run.status() != TaskRunStatus.SKIPPED) {
+            // 막 만든 회차와 성공한 회차는 까닭이 비어 있어 아래 표에서 찾을 수 없다
+            return;
+        }
+        NoticeBody line = UNTOLD_SKIPS.contains(run.reason()) ? null : REASON_LINES.get(run.reason());
+        if (line == null) {
+            return;
+        }
+        boolean repeated = runs.findBeforeExcept(task.id(), run.scheduledFor(), UNTOLD_SKIPS, PageRequest.of(0, 1)).stream()
+            .filter(before -> task.resumedAt() == null || before.scheduledFor().isAfter(task.resumedAt()))
+            .anyMatch(before -> before.status() == run.status() && before.reason() == run.reason());
+        if (!repeated) {
+            notifications.notify(task.ownerUserId(), failed ? NotificationKind.TASK_FAILED : NotificationKind.TASK_SKIPPED,
+                "「" + task.title() + (failed ? "」 확인이 실패했어요" : "」 확인을 건너뛰었어요"), line, taskTarget(task));
         }
     }
 

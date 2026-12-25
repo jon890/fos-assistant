@@ -22,7 +22,9 @@ public enum CheckTrigger {
      * 사용자의 기억을 프로필 칸별 조각으로 나누려고 처음 나누기 실행기가 열었다. 낡은 가림을 다시 나눌 때도 같은 계기다. 도구를 하나도 받지 않는다
      * (docs/features/memory/user-profile/design.md 의 「처음 나누기(PR2)」, 설계 DECISION9).
      */
-    PROFILE_SEED;
+    PROFILE_SEED,
+    /** 사용자가 부탁한 조건을 예약 작업이 되풀이해 확인하려고 열었다(docs/features/proactive/condition-watch/design.md). */
+    WATCH;
 
 
     /**
@@ -41,10 +43,10 @@ public enum CheckTrigger {
     public static final Set<CheckTrigger> MEMORY_JOBS = Set.of(KNOWLEDGE_SEED, MEMORY_ORGANIZE, PROFILE_SEED);
 
     /** 사람이 보는 살펴보기가 아니라 다른 기능이 쓰는 실행이다. 상태 조회와 다음 깨우기가 읽는 「마지막 살펴보기」 에서 뺀다. */
-    public static final Set<CheckTrigger> BACKGROUND_JOBS = Set.of(KNOWLEDGE_SEED, MEMORY_ORGANIZE, TASK_SUGGEST, PROFILE_SEED);
+    public static final Set<CheckTrigger> BACKGROUND_JOBS = Set.of(KNOWLEDGE_SEED, MEMORY_ORGANIZE, TASK_SUGGEST, PROFILE_SEED, WATCH);
 
-    /** 도는 살펴보기 판정이 세지 않는 계기다. 아침 브리핑은 기본 대화에서 돌고, 비서 제안끼리는 그날 줄 판정이 하나로 묶는다. */
-    public static final Set<CheckTrigger> UNCOUNTED_RUNNING = Set.of(BRIEFING, TASK_SUGGEST);
+    /** 도는 살펴보기 판정이 세지 않는 계기다. 아침 브리핑은 기본 대화에서 돌고, 비서 제안끼리는 그날 줄 판정이 하나로 묶는다. 지켜보기는 회차마다 예약 작업이 연다. */
+    public static final Set<CheckTrigger> UNCOUNTED_RUNNING = Set.of(BRIEFING, TASK_SUGGEST, WATCH);
 
 
     /** 기억 작업 계기인가. */
@@ -53,9 +55,9 @@ public enum CheckTrigger {
     }
 
 
-    /** 답, 보고, 무소식 줄, 실패 알림 줄을 남기지 않는 실행인가. 기억 작업과 비서 제안이다. */
+    /** 답, 보고, 무소식 줄, 실패 알림 줄을 남기지 않는 실행인가. 기억 작업, 비서 제안, 지켜보기다. 지켜보기가 알릴 것은 예약 작업이 회차를 닫을 때 남긴다. */
     public boolean quiet() {
-        return memoryJob() || this == TASK_SUGGEST;
+        return memoryJob() || this == TASK_SUGGEST || this == WATCH;
     }
 
 
@@ -66,11 +68,11 @@ public enum CheckTrigger {
 
 
     /**
-     * 실행 입력에 "작업 폴더" 단락을 받는 계기인가. 하루 정리, 프로필 처음 나누기, 비서 제안은 작업 폴더 안내를 넣지 않는다
+     * 실행 입력에 "작업 폴더" 단락을 받는 계기인가. 하루 정리, 프로필 처음 나누기, 비서 제안, 지켜보기는 작업 폴더 안내를 넣지 않는다
      * (docs/features/agent/file-space-read/design.md 의 「"작업 폴더" 단락」).
      */
     public boolean readsWorkFolder() {
-        return this != MEMORY_ORGANIZE && this != PROFILE_SEED && this != TASK_SUGGEST;
+        return this != MEMORY_ORGANIZE && this != PROFILE_SEED && this != TASK_SUGGEST && this != WATCH;
     }
 
 

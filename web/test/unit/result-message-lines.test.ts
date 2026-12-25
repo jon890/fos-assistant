@@ -90,3 +90,18 @@ test("CHECK_ANSWER 의 앞부분은 첫 선택 카드나 결과 카드 앞까지
   );
   assert.equal(roomResultExcerpt(result("CHECK", "자세히 보기")), "");
 });
+
+test("지켜보기 결과는 작업 번호가 맞을 때만 단추에 쓸 값을 준다", () => {
+  const read = (watch: unknown) => {
+    const result = roomResultOf(
+      `[결과 메시지] ${JSON.stringify({ v: 1, kind: "WATCH", agent: { name: "비서" }, lines: [], rootExecutionId: 5, detail: "", watch })}`,
+    );
+    assert.ok(result !== null && !("unreadable" in result));
+    return result.watch;
+  };
+  const taskId = "4f0c8f8e-0000-4000-8000-000000000001";
+  assert.deepEqual(read({ taskId, halted: true }), { taskId, halted: true });
+  assert.deepEqual(read({ taskId }), { taskId, halted: false });
+  assert.equal(read({ taskId: "../admin", halted: false }), null);
+  assert.equal(read(undefined), null);
+});

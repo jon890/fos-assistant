@@ -11,6 +11,7 @@ import com.bifos.assistant.task.domain.type.TaskKind;
 import com.bifos.assistant.task.domain.type.TaskState;
 import jakarta.persistence.AttributeOverride;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -23,6 +24,7 @@ import jakarta.persistence.Transient;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -202,6 +204,15 @@ public class Task extends AuditedEntity {
     @Column(name = "snoozed_until")
     private Instant snoozedUntil;
 
+    /** 멈춘 지켜보기를 사용자가 마지막으로 다시 켠 시각이다. 한 번도 다시 켜지 않았으면 비어 있다. */
+    @Column(name = "resumed_at")
+    private Instant resumedAt;
+
+    /** 지켜보기의 처음 부탁과 그 뒤에 바꾼 조건이 담긴 사용자 메시지 번호다. 모르면 빈 목록이다. */
+    @Convert(converter = RequestMessageIdsConverter.class)
+    @Column(name = "request_message_ids", columnDefinition = "TEXT")
+    private List<Long> requestMessageIds = List.of();
+
     /** 플러그인 선언으로 만든 작업이면 그 선언이다. 사람이 만든 작업은 비어 있다. */
     @Embedded
     private ConnectorOrigin connectorOrigin;
@@ -313,7 +324,7 @@ public class Task extends AuditedEntity {
      */
     public String contentHash() {
         return Sha256.hex16(Stream.of(
-            title(), instruction(), type, cronExpr, fireAt, conversationMode, missedPolicy, notifyPolicy, modelTier)
+            title(), instruction(), type, cronExpr, fireAt, conversationMode, missedPolicy, notifyPolicy, modelTier, requestMessageIds)
             .map(value -> value == null ? "-" : value.toString().length() + ":" + value)
             .collect(Collectors.joining()));
     }
@@ -442,6 +453,37 @@ public class Task extends AuditedEntity {
         Task task = check(ownerUserId, agentId, title);
         task.kind = TaskKind.BRIEFING;
         return task;
+    }
+
+
+    /** 조건 지켜보기다. 늘 알리고, 놓친 회차는 몰아서 하지 않는다. 시각은 부르는 쪽이 정한다(condition-watch 설계 「데이터의 자리」). */
+    public static Task watch(Long ownerUserId, Long agentId, String title, String instruction, List<Long> requestMessageIds) {
+        Task task = create(ownerUserId, agentId, title, instruction, ConversationMode.NEW_PER_RUN, NotifyPolicy.ALWAYS);
+        task.kind = TaskKind.WATCH;
+        task.missedPolicy = MissedPolicy.SKIP;
+        task.requestMessageIds = List.copyOf(requestMessageIds);
+        return task;
+    }
+
+
+    /** 지켜보기에 저장한 부탁을 이 목록으로 바꾼다. */
+    public void changeRequest(List<Long> messageIds) {
+        requireWatch();
+        this.requestMessageIds = List.copyOf(messageIds);
+    }
+
+
+    /** 사용자가 멈춘 지켜보기를 다시 켰다고 적는다. 이 시각보다 앞의 막힘과 실패는 더 보지 않는다. */
+    public void markResumed(Instant now) {
+        requireWatch();
+        this.resumedAt = micros(Objects.requireNonNull(now, "now"));
+    }
+
+
+    private void requireWatch() {
+        if (kind != TaskKind.WATCH) {
+            throw new IllegalStateException("only WATCH tasks keep the request and the resumed time");
+        }
     }
 
 

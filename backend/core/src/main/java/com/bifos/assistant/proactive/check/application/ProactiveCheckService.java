@@ -41,6 +41,7 @@ import java.time.Clock;
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext;
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext.Delegate;
 import com.bifos.assistant.proactive.check.application.dto.SuggestContext;
+import com.bifos.assistant.proactive.check.application.dto.WatchContext;
 import java.util.List;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
@@ -101,6 +102,7 @@ public class ProactiveCheckService {
     private final MemoryOrganizing organizing;
     private final TaskSuggestResults taskSuggests;
     private final ProfileSeedTurns profileSeeds;
+    private final WatchResults watchResults;
     private final BriefingWebOutcomes webOutcomes;
     private final BriefingWebServices webServices;
 
@@ -148,7 +150,7 @@ public class ProactiveCheckService {
     private void wake(CurrentUser user, String agentCode, CheckTrigger trigger, boolean evaluation, Consumer<ProactiveCheck> beforeRun) {
         Agent agent = agents.requireStartable(user, agentCode);
         requireReady(readiness.check(agent));
-        open(user, agent, trigger, evaluation, beforeRun, null, List.of(), BriefingContext.EMPTY, SuggestContext.EMPTY);
+        open(user, agent, trigger, evaluation, beforeRun, null, List.of(), BriefingContext.EMPTY, SuggestContext.EMPTY, null);
     }
 
 
@@ -162,7 +164,7 @@ public class ProactiveCheckService {
         CurrentUser user, String agentCode, EventBatch batch, Consumer<ProactiveCheck> beforeRun) {
         Agent agent = agents.requireStartable(user, agentCode);
         requireReady(readiness.checkEvent());
-        open(user, agent, CheckTrigger.EVENT, false, beforeRun, batch, List.of(), BriefingContext.EMPTY, SuggestContext.EMPTY);
+        open(user, agent, CheckTrigger.EVENT, false, beforeRun, batch, List.of(), BriefingContext.EMPTY, SuggestContext.EMPTY, null);
     }
 
 
@@ -180,7 +182,7 @@ public class ProactiveCheckService {
         Consumer<ProactiveCheck> beforeRun) {
         Agent agent = agents.requireStartable(user, primaryCode);
         requireReady(readiness.checkEvent());
-        open(user, agent, CheckTrigger.BRIEFING, evaluation, beforeRun, null, delegates, briefing, SuggestContext.EMPTY);
+        open(user, agent, CheckTrigger.BRIEFING, evaluation, beforeRun, null, delegates, briefing, SuggestContext.EMPTY, null);
     }
 
 
@@ -191,7 +193,7 @@ public class ProactiveCheckService {
     public void startMemoryJob(CurrentUser user, String primaryCode, CheckTrigger trigger, Consumer<ProactiveCheck> beforeRun) {
         Agent agent = agents.requireStartable(user, primaryCode);
         requireReady(readiness.checkEvent());
-        open(user, agent, trigger, false, beforeRun, null, List.of(), BriefingContext.EMPTY, SuggestContext.EMPTY);
+        open(user, agent, trigger, false, beforeRun, null, List.of(), BriefingContext.EMPTY, SuggestContext.EMPTY, null);
     }
 
 
@@ -211,7 +213,7 @@ public class ProactiveCheckService {
             check.recordTargetCollections(collections);
         };
         open(user, agent, CheckTrigger.MEMORY_ORGANIZE, false, recorded.andThen(beforeRun), null, List.of(), BriefingContext.EMPTY,
-            SuggestContext.EMPTY);
+            SuggestContext.EMPTY, null);
     }
 
 
@@ -224,7 +226,21 @@ public class ProactiveCheckService {
         Agent agent = agents.requireStartable(user, primaryCode);
         requireReady(readiness.checkEvent());
         open(user, agent, CheckTrigger.TASK_SUGGEST, evaluation, check -> {
-        }, null, delegates, BriefingContext.EMPTY, context);
+        }, null, delegates, BriefingContext.EMPTY, context, null);
+    }
+
+
+    /**
+     * 지켜보는 일을 새 점검 자리에서 읽기 경계로 한 번 확인한다(docs/features/proactive/condition-watch/design.md 의 「확인 실행」). 답과 실패 알림 줄을 남기지 않고
+     * 결과는 살펴보기 줄의 봉인 칸에 둔다. 자리가 없으면 {@code USER_BUSY} 로 거절한다. {@code beforeRun} 은 살펴보기 줄과 같은 트랜잭션에서 회차 줄을 잇는다.
+     *
+     * @param evaluation 품질 평가가 만든 지켜보기다. 하루 한도에서 뺀다
+     */
+    public void startWatch(
+        CurrentUser user, String primaryCode, WatchContext context, boolean evaluation, Consumer<ProactiveCheck> beforeRun) {
+        Agent agent = agents.requireStartable(user, primaryCode);
+        requireReady(readiness.checkEvent());
+        open(user, agent, CheckTrigger.WATCH, evaluation, beforeRun, null, List.of(), BriefingContext.EMPTY, SuggestContext.EMPTY, context);
     }
 
 
@@ -244,19 +260,25 @@ public class ProactiveCheckService {
         EventBatch event,
         List<Delegate> delegates,
         BriefingContext briefing,
-        SuggestContext suggest) {
+        SuggestContext suggest,
+        WatchContext watch) {
         if (trigger == CheckTrigger.BRIEFING) {
             Conversation room = rooms.findOrCreate(user);
-            launch(user, agent, trigger, evaluation, beforeRun, event, delegates, briefing, suggest, room);
+            launch(user, agent, trigger, evaluation, beforeRun, event, delegates, briefing, suggest, watch, room);
             return;
         }
         // 살펴보기마다 새 점검 자리에서 돈다. 겹친 시작 판정과 살펴보기 줄 저장은 같은 사용자, 에이전트 잠금 안에서 한다. 비서 제안은 그날 줄로 본다
-        BooleanSupplier busy = trigger == CheckTrigger.TASK_SUGGEST ? () -> taskSuggests.taken(user.id(), suggest.dayStart()) : () -> runningCheck(user.id(), agent.id());
+        // 지켜보기는 회차 줄이 겹치지 않게 묶고 동시에 도는 수는 백그라운드 자리가 막는다
+        BooleanSupplier busy = switch (trigger) {
+            case TASK_SUGGEST -> () -> taskSuggests.taken(user.id(), suggest.dayStart());
+            case WATCH -> () -> false;
+            default -> () -> runningCheck(user.id(), agent.id());
+        };
         checkConversations.openSpot(user, agent, busy, spot -> {
             if (trigger == CheckTrigger.SCHEDULED && hasUnreadReport(user.id(), agent.id())) {
                 skipUnread(user, agent, spot, beforeRun);
             } else {
-                launch(user, agent, trigger, evaluation, beforeRun, event, delegates, briefing, suggest, spot);
+                launch(user, agent, trigger, evaluation, beforeRun, event, delegates, briefing, suggest, watch, spot);
             }
             return spot.id();
         });
@@ -301,6 +323,7 @@ public class ProactiveCheckService {
         List<Delegate> delegates,
         BriefingContext briefing,
         SuggestContext suggest,
+        WatchContext watch,
         Conversation conversation) {
         boolean spot = trigger != CheckTrigger.BRIEFING;
         TurnHandle handle;
@@ -320,7 +343,7 @@ public class ProactiveCheckService {
             // 기본 대화의 session 은 사람의 turn 과 함께 쓰므로 살펴보기 수로 바꾸지 않는다. 하루 단위 요약이 바꾼다.
             boolean renew = spot && renewsSession(conversation);
             ProactiveCheckRun run = new ProactiveCheckRun(
-                user, agent.id(), check, evaluation, renew, event, delegates.stream().map(Delegate::code).toList(), briefing, suggest, deps());
+                user, agent.id(), check, evaluation, renew, event, delegates.stream().map(Delegate::code).toList(), briefing, suggest, watch, deps());
             backgroundTasks.start(
                 "proactive-check-" + conversation.id(), () -> runCheck(user, conversation.id(), handle, run));
         } catch (RuntimeException | Error ex) {
@@ -514,6 +537,6 @@ public class ProactiveCheckService {
     private ProactiveCheckRun.Deps deps() {
         return new ProactiveCheckRun.Deps(properties, checks, followUps, suggestions, reactions, wakeMemory, messages, rooms, executions,
             contextAssembler, assistantName, parser, renderer, reportFactory, reports, chat, clock, backgroundTasks, serviceTime, transactions, organizing,
-            taskSuggests, profileSeeds, webOutcomes, webServices);
+            taskSuggests, profileSeeds, watchResults, webOutcomes, webServices);
     }
 }

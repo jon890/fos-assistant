@@ -10,6 +10,7 @@ import java.util.List;
  * <p>저장된 값 그대로다. provider 를 비운 단계는 비운 채 싣는다. 어느 에이전트의 기본 provider 로도 채우지 않는다.
  *
  * @param tiers 공용 범주의 칸 다섯
+ * @param groupDefaultCategory 저장된 그룹 기본 범주. null 이면 공용이다. 그 범주를 꺼도 저장된 값 그대로다
  * @param sharedName 관리자가 정한 공용 범주 이름. 정하지 않았으면 null 이다
  * @param nameSource 이름을 정하지 않았을 때 화면이 이름을 만들 provider. 채운 첫 칸의 provider 이고, 그 칸이 provider 를
  * 비운 옛 정의이거나 모든 칸이 비었으면 null 이다
@@ -19,6 +20,7 @@ import java.util.List;
 public record GroupModelTiers(
     List<ModelTierOptions.Tier> tiers,
     ModelTier groupDefaultTier,
+    String groupDefaultCategory,
     String sharedName,
     String nameSource,
     boolean providersRead,
