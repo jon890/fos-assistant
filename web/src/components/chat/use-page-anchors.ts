@@ -100,6 +100,11 @@ export function usePageAnchors({
   // 위로 올려 읽는 중이면 새 메시지가 없어도 「최근 대화로」 단추를 보인다. 위로 올린 스크롤만 켜서 맨 아래로 부드럽게 내려가는 동안 다시 켜지지 않는다.
   const [awayFromLatest, setAwayFromLatest] = useState(false);
   const lastTop = useRef(0);
+  /** 맨 아래로 옮기고 그 위치를 적는다. 이 스크롤의 사건은 다음 그림 때 오고, 그사이 카드가 길어져도 사람이 올린 것으로 보지 않는다. */
+  const toBottom = (element: HTMLElement) => {
+    element.scrollTop = element.scrollHeight;
+    lastTop.current = element.scrollTop;
+  };
   // 대화가 바뀌면 그리는 중에 「새 메시지」, 「최근 대화로」 표시를 지운다.
   const [seenConversationId, setSeenConversationId] = useState(conversationId);
   if (seenConversationId !== conversationId) {
@@ -146,7 +151,7 @@ export function usePageAnchors({
     const element = scrollRef.current;
     if (!element || loading) return;
     if (shouldFollow.current) {
-      element.scrollTop = element.scrollHeight;
+      toBottom(element);
       setHasNewMessage(false);
     } else {
       setHasNewMessage(true);
@@ -157,7 +162,7 @@ export function usePageAnchors({
     const element = scrollRef.current;
     if (!element) return;
     if (shouldFollow.current) {
-      element.scrollTop = element.scrollHeight;
+      toBottom(element);
     } else if (anchor.current) {
       const line = contentRef.current?.querySelector<HTMLElement>(
         `[data-message-id="${anchor.current.id}"]`,
@@ -176,7 +181,7 @@ export function usePageAnchors({
     if (!element) return;
     // 맨 아래를 따라가는 중에만 맞춘다. 위로 올려 읽는 중이면 화면을 움직이지 않는다.
     const placed = () => {
-      if (shouldFollow.current) element.scrollTop = element.scrollHeight;
+      if (shouldFollow.current) toBottom(element);
     };
     // 화면 밖에 있을 때만 옮긴다. 이미 보이는데 따라가기를 멈추면 스크롤 사건이 없어 다시 켜지지 않고 이어지는 답을 따라가지 않는다.
     // 옮길 때는 이어지는 높이 변화가 되돌리지 않게 맨 아래 따라가기를 멈추고, 옮긴 자리를 읽던 자리로 적는다.
@@ -240,7 +245,7 @@ export function usePageAnchors({
     if (!element || !content || loading || (!sending && !streamedAnswer))
       return;
     const observer = new ResizeObserver(() => {
-      if (shouldFollow.current) element.scrollTop = element.scrollHeight;
+      if (shouldFollow.current) toBottom(element);
     });
     observer.observe(content);
     observer.observe(element);
@@ -295,8 +300,12 @@ export function usePageAnchors({
     setHasNewMessage,
     awayFromLatest,
     onScroll: (element: HTMLDivElement) => {
-      shouldFollow.current = nearBottom(element);
-      if (shouldFollow.current) {
+      const atBottom = nearBottom(element);
+      // 맨 아래에서 멀어졌어도 위로 올라가지 않았으면 내용이 길어진 것이다. 따라가던 것을 멈추지 않는다
+      if (atBottom) shouldFollow.current = true;
+      else if (element.scrollTop < lastTop.current)
+        shouldFollow.current = false;
+      if (atBottom) {
         setHasNewMessage(false);
         setAwayFromLatest(false);
       } else if (movedUpFar(element, lastTop.current)) setAwayFromLatest(true);

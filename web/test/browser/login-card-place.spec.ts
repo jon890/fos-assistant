@@ -538,3 +538,89 @@ test("맨 아래에 있던 로그인 카드가 늦게 온 맡긴 일 목록 때�
   expect(await gapOf(page)).toBeGreaterThan(100);
   await expect(page.getByRole("button", { name: "새 메시지" })).toHaveCount(0);
 });
+
+/** 메시지 목록의 높이와 스크롤이 `ms` 동안 그대로일 때까지 기다린다. */
+function still(page: Page, ms: number) {
+  return page.getByTestId("message-scroll").evaluate(async (list, ms) => {
+    const now = () => `${list.scrollHeight}:${list.scrollTop}`;
+    let seen = now();
+    let since = performance.now();
+    while (performance.now() - since < ms) {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      if (now() === seen) continue;
+      seen = now();
+      since = performance.now();
+    }
+  }, ms);
+}
+
+/**
+ * 마지막 답이 띄운 로그인 카드로 알림에서 들어와, 카드 상태를 붙잡아 둔 채 짧은 카드가 맨 아래에 보일 때까지 기다린다. `release` 를 부르면
+ * 아이디와 비밀번호 칸이 나와 카드가 길어진다.
+ */
+async function enterShortCard(page: Page) {
+  const { url, scene, last } = await longConversation(page, 4);
+  scene.tasks = [task(900_001, last.executionId)];
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/handoffs/*/login", async (route) => {
+    await held;
+    await route.fulfill({ json: STATE });
+  });
+  await page.goto(`${url}?handoff=${url.split("/").at(-1)}`);
+  const card = loginOf(page, ID);
+  await expect(page.getByTestId("task-card").locator(card)).toHaveCount(1);
+  await expect(page).not.toHaveURL(/handoff=/);
+  await expect.poll(() => gapOf(page)).toBeLessThanOrEqual(1);
+  return { card, release, list: page.getByTestId("message-scroll") };
+}
+
+test("알림으로 들어온 뒤 로그인 칸이 늦게 나와 카드가 길어져도 카드 전체가 보인다 @both", async ({
+  page,
+}) => {
+  const { card, release } = await enterShortCard(page);
+  // 카드가 옮겨진 뒤 높이를 따라가는 시간(600ms)이 지나 다른 맞춤이 가리지 않을 때 길어진다
+  await still(page, 900);
+  release();
+  await expect(card.getByLabel("비밀번호")).toHaveCount(1);
+  await expect(card).toBeInViewport({ ratio: 0.99 });
+  await expect(page.getByRole("button", { name: "새 메시지" })).toHaveCount(0);
+});
+
+test("맨 아래로 옮긴 스크롤의 사건이 오기 전에 카드가 길어져도 사람이 올린 것으로 보지 않고 맨 아래를 따라간다 @both", async ({
+  page,
+}) => {
+  const { card } = await enterShortCard(page);
+  await still(page, 900);
+  await card.evaluate(async (element) => {
+    const frame = () =>
+      new Promise((resolve) => requestAnimationFrame(resolve));
+    const grow = (height: number) => {
+      const filler = document.createElement("div");
+      filler.style.height = `${height}px`;
+      element.append(filler);
+    };
+    await frame();
+    // 이 그림에서 목록이 맨 아래로 옮긴다. 그 스크롤의 사건은 다음 그림에 온다
+    grow(40);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    grow(160);
+    await frame();
+    await frame();
+  });
+  await expect(card).toBeInViewport({ ratio: 0.99 });
+  await expect.poll(() => gapOf(page)).toBeLessThanOrEqual(1);
+});
+
+test("위로 올려 읽는 중에는 로그인 칸이 나와 카드가 길어져도 화면을 움직이지 않는다 @both", async ({
+  page,
+}) => {
+  const { card, release, list } = await enterShortCard(page);
+  await list.evaluate((element) => element.scrollBy(0, -300));
+  await expect.poll(() => gapOf(page)).toBeGreaterThan(250);
+  const top = await list.evaluate((element) => element.scrollTop);
+  release();
+  await expect(card.getByLabel("비밀번호")).toHaveCount(1);
+  await still(page, 300);
+  expect(await list.evaluate((element) => element.scrollTop)).toBe(top);
+});

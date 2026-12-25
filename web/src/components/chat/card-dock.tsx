@@ -9,7 +9,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 
-/** 빈 자리에 카드가 그려져 높이가 생겼다는 메시지 목록 사건이다. `usePageAnchors` 가 맨 아래를 따라가는 중이면 다시 맞춘다 */
+/** 빈 자리에 카드가 그려져 높이가 생겼거나, 칸이 나오며 높이가 바뀌었다는 메시지 목록 사건이다. `usePageAnchors` 가 맨 아래를 따라가는 중이면 다시 맞춘다 */
 export const CARD_PLACED_EVENT = "chat-card-placed";
 /** 옮긴 카드의 초점 있는 칸을 보여 달라는 메시지 목록 사건이다. 대상은 그 칸이다. `usePageAnchors` 가 화면 밖일 때만 옮긴다 */
 export const CARD_FOCUS_EVENT = "chat-card-focus";
@@ -220,12 +220,16 @@ export function DockedCard({
     () => dock.placed(id),
     () => false,
   );
-  // 자리는 카드보다 한 번 먼저 그려져 그때 맞춘 스크롤에는 카드의 높이가 없다
+  // 자리는 카드보다 한 번 먼저 그려져 그때 맞춘 스크롤에는 카드의 높이가 없다. 로그인 화면을 읽고 칸이 나올 때도 카드만 길어진다
   useLayoutEffect(() => {
-    if (placed)
-      dock
-        .host(id)
-        .dispatchEvent(new Event(CARD_PLACED_EVENT, { bubbles: true }));
+    if (!placed) return;
+    const host = dock.host(id);
+    const grown = () =>
+      host.dispatchEvent(new Event(CARD_PLACED_EVENT, { bubbles: true }));
+    grown();
+    const observer = new ResizeObserver(grown);
+    observer.observe(host);
+    return () => observer.disconnect();
   }, [dock, id, placed]);
   useEffect(() => {
     if (!placed) return;
