@@ -309,12 +309,6 @@ public class DelegatedAsks implements WaitingAsksSource {
     }
 
 
-    /** 지금 지시로 올린 질문에 답이 있는가. 보기만 하는 실행이 대신 답한 것은 {@code viewOnlyEdit} 로 따로 남는다. */
-    public boolean answered(DelegatedSubtask subtask) {
-        return current(subtask).stream().anyMatch(row -> row.getAnsweredAt() != null);
-    }
-
-
     /** 그 하위 작업의 지금 지시로 올린 질문이다. */
     private List<DelegatedAskRow> current(DelegatedSubtask subtask) {
         return asks.findBySubtask(subtask.id()).stream()

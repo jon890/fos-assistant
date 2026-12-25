@@ -351,16 +351,10 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
     int markUnattendedEdit(@Param("ids") Collection<Long> ids);
 
 
-    /** 바깥 서비스를 보기만 하는 실행이 더하거나 다시 하게 하거나 질문에 대신 답한 줄에 적는다. */
+    /** 바깥 서비스를 보기만 하는 실행이 더하거나 다시 하게 하거나 질문에 대신 답한 줄에 적는다. 되돌리는 길은 없다. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("update DelegatedSubtask s set s.viewOnlyEdit = true where s.id in :ids")
     int markViewOnlyEdit(@Param("ids") Collection<Long> ids);
-
-
-    /** 보기만 하는 실행이 고친 계획도 사람이 카드에서 보고 시작하면 고른 일이다. 시작하는 트랜잭션에서만 부른다. */
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("update DelegatedSubtask s set s.viewOnlyEdit = false where s.workId = :workId")
-    int clearViewOnlyEdit(@Param("workId") Long workId);
 
 
     /**

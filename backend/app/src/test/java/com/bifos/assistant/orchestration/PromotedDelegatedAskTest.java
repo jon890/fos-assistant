@@ -13,6 +13,7 @@ import com.bifos.assistant.chat.delivery.application.ResultDeliveryReads;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
 import com.bifos.assistant.chat.turn.application.port.CheckTurn;
+import com.bifos.assistant.context.domain.UnattendedInstructions;
 import com.bifos.assistant.connector.handoff.application.DelegatedAskAnswers;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
@@ -151,8 +152,8 @@ class PromotedDelegatedAskTest extends SubtaskTestSupport {
         assertThat(result.parentExecutionId()).isNull();
         assertThat(owners.unattendedTree(resumed)).isFalse();
         assertThat(executions.findById(grandchild.id()).orElseThrow().viewOnly()).as("답하기 전에는 보기만 한다").isTrue();
-        assertThat(resumed.viewOnly()).as("사람이 답한 뒤 이어 간 손자는 고른 일을 그대로 한다").isFalse();
-        assertThat(result.viewOnly()).as("그 결과를 받아 이어 간 부모도 같다").isFalse();
+        assertThat(resumed.viewOnly()).as("사람이 답한 뒤 이어 간 손자도 보기만 한다").isTrue();
+        assertThat(result.viewOnly()).as("그 결과를 받아 이어 간 부모도 같다").isTrue();
         assertThat(resumed.startedFromUnattendedWork(executions::findById)).as("시작한 쪽의 표시는 남아 기억을 쓰지 않는다").isTrue();
         assertThat(checkGuard.checkOf(resumed)).isEmpty();
         assertThat(checkGuard.checkOf(result)).isEmpty();
@@ -169,6 +170,7 @@ class PromotedDelegatedAskTest extends SubtaskTestSupport {
         assertThat(delivered.instructions()).doesNotContain("# 기억");
         Long resultAttempt = deliveries.byWork(work.conversationId()).get(work.id()).lastAttemptExecutionId();
         assertThat(asks.memoryReadOnly(resultAttempt, resultAttempt)).as("비서가 결과를 전하는 동안도 기억 쓰기를 막는다").isTrue();
+        assertThat(executions.findById(resultAttempt).orElseThrow().viewOnly()).as("결과를 전하는 답도 보기만 한다").isTrue();
         assertThat(sent).anySatisfy(command -> {
             assertThat(command.sessionId()).isEqualTo("compressed-parent");
             assertThat(command.input()).contains("맡긴 실행(도우미)이 답을 받아 이어 간 결과");
@@ -219,24 +221,42 @@ class PromotedDelegatedAskTest extends SubtaskTestSupport {
     }
 
 
-    @Test
-    @DisplayName("예약 작업에서 올라온 질문에 보기만 하는 실행이 대신 답하면 이어 가는 실행도 보기만 한다")
-    void answerByViewOnlyRunKeepsViewOnly() {
+    @ParameterizedTest(name = "답을 넘긴 쪽: {0}")
+    @ValueSource(strings = {"카드", "대화하던 비서", "보기만 하는 실행"})
+    @DisplayName("쓰기와 무관한 질문에 답한 뒤의 쓰기는 거절되고, 이어 가는 실행은 할 일 카드로 제안하라는 안내를 받는다")
+    void unrelatedAnswerDoesNotOpenWrites(String replier) {
         AgentExecution origin = originTurn();
         jdbc.update("UPDATE agent_execution SET unattended = TRUE, from_unattended_work = TRUE, view_only = TRUE WHERE id = ?", origin.id());
-        stub().beforeAwait(() -> await(finishDelegations));
-        AgentExecution asking = delegate(origin, worker, "카드가 어느 것인지 확인한다");
-        assertThat(asks.ask(dad.id(), asking.id(), cardQuestion())).isEqualTo(AskOutcome.OPENED);
+        CountDownLatch finishResumed = new CountDownLatch(1);
+        stub().beforeAwait(() -> await(finishDelegations.getCount() > 0 ? finishDelegations : finishResumed));
+        stub().willAnswer(command -> result(command.sessionId(), "completed", "정리한 결과"));
+        AgentExecution asking = delegate(origin, worker, "메일을 요약한다");
+        AskContent question = AskContent.of(List.of(new AskContent.Question("요약 길이", "얼마나 길게 쓸까요?", "길이를 정하면 바로 써요", false, List.of(), null)));
+        assertThat(asks.ask(dad.id(), asking.id(), question)).isEqualTo(AskOutcome.OPENED);
         DelegatedSubtask work = subtasks.findAll().getFirst();
         finishDelegations.countDown();
         eventually(() -> row(work.id(), 0).status() == SubtaskStatus.PAUSED, "답을 기다린다");
 
-        asks.answer(dad.id(), asks.find(work.id(), asking.id()).orElseThrow(), cardQuestion().answered(List.of(List.of("국민카드"))),
-            new RunOrigin(true, true, false));
-        scheduler.requestResume(dad.id(), work.id());
+        try {
+            List<List<String>> chosen = List.of(List.of("짧게"));
+            if (replier.equals("카드")) {
+                answers.answer(dad.id(), work.conversationId(), work.id(), asking.id(), chosen);
+            } else {
+                boolean viewOnly = replier.equals("보기만 하는 실행");
+                asks.answer(dad.id(), asks.find(work.id(), asking.id()).orElseThrow(), question.answered(chosen), new RunOrigin(viewOnly, viewOnly, false));
+                scheduler.requestResume(dad.id(), work.id());
+            }
+            eventually(() -> stub().received().stream().anyMatch(command -> command.input().contains("요약 길이: 짧게")), "답을 받아 이어 간다");
 
+            // 실행이 돈 뒤에 붙인다. 판정은 도구를 부를 때 하므로 그 전에 붙인 것과 같고, 실행 준비는 플러그인 설치를 기다리지 않는다
+            bindNotes();
+            assertOnlyViews(row(work.id(), 0).currentExecutionId(), "답을 받은 실행");
+            assertThat(stub().received()).filteredOn(command -> command.input().contains("요약 길이: 짧게"))
+                .allSatisfy(command -> assertThat(command.instructions()).contains(UnattendedInstructions.SECTION));
+        } finally {
+            finishResumed.countDown();
+        }
         eventually(() -> row(work.id(), 0).status() == SubtaskStatus.SUCCEEDED, "답을 받아 일이 끝난다");
-        assertThat(executions.findById(row(work.id(), 0).resultExecutionId()).orElseThrow().viewOnly()).isTrue();
     }
 
 

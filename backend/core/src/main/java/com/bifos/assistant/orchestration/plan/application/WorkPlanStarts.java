@@ -120,9 +120,6 @@ public class WorkPlanStarts {
         }
         Instant requestedAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
         requireAll(rows.requestPlanStart(workId, first.plannedAt(), requestedAt.minus(WorkPlan.TTL), requestedAt), work.size());
-        if (human) {
-            rows.clearViewOnlyEdit(workId);
-        }
         replace(workId, plan.withStart(conditions, null, human));
         if (plan.loginCheck()) {
             return new Started(false, new LoginStart(workId, first.originExecutionId(), requestedAt));

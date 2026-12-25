@@ -196,14 +196,14 @@ class WorkPlanStartTest extends SubtaskTestSupport {
 
 
     @Test
-    @DisplayName("바깥 서비스를 보기만 하는 실행이 만들거나 고친 계획도 사람이 카드에서 시작하면 고른 일을 그대로 하고, 자동으로 시작하면 보기만 한다")
-    void humanStartOpensWritesOfViewOnlyPlan() throws Exception {
+    @DisplayName("보기만 하는 실행이 만든 계획은 사람이 카드에서 시작한 뒤의 쓰기도 거절되고 할 일 카드로 제안한다. 자동으로 시작해도, 실패해 다시 해도 같다")
+    void startingViewOnlyPlanDoesNotOpenWrites() throws Exception {
+        bindNotes();
         AgentExecution origin = originTurn();
         jdbc.update("UPDATE agent_execution SET from_unattended_work = TRUE, view_only = TRUE WHERE id = ?", origin.id());
         String chosen = held("[CHOSEN]");
         String automatic = held("[AUTOMATIC]");
         Long chosenId = draft(origin, null, chosen, false, false);
-        jdbc.update("UPDATE delegated_subtask SET view_only_edit = TRUE WHERE work_id = ?", chosenId);
         String automaticKey = UUID.randomUUID().toString();
         Long automaticId = drafts.save(dad, origin, automaticKey, new PlanDraft(
             List.of(new PlanStep("a", "준비하기", "준비 한 단계", WORKER, automatic, List.of())), List.of(), List.of(), false, null, "자동 계획")).workId();
@@ -212,14 +212,15 @@ class WorkPlanStartTest extends SubtaskTestSupport {
         assertThat(starts.automatic(dad, origin.conversationId(), automaticId, row(automaticId, 0).createKey()).queued()).isTrue();
         eventually(() -> submitted(chosen) && submitted(automatic), "두 계획의 하위 작업이 실행된다");
 
-        assertThat(viewOnlyOf(chosenId)).as("사람이 시작한 계획").isFalse();
-        assertThat(viewOnlyOf(automaticId)).as("사람이 시작하지 않은 계획").isTrue();
-        assertThat(row(chosenId, 0).viewOnlyEdit()).isFalse();
-    }
-
-
-    private Boolean viewOnlyOf(Long workId) {
-        return executions.findById(row(workId, 0).currentExecutionId()).orElseThrow().viewOnly();
+        assertOnlyViews(row(chosenId, 0).currentExecutionId(), "사람이 시작한 계획");
+        assertOnlyViews(row(automaticId, 0).currentExecutionId(), "사람이 시작하지 않은 계획");
+        Long first = row(chosenId, 0).currentExecutionId();
+        failing.add(chosen);
+        release(chosen);
+        eventually(() -> row(chosenId, 0).status().terminal() && !first.equals(row(chosenId, 0).currentExecutionId()), "실패한 하위 작업을 다시 한다");
+        assertThat(executions.findById(row(chosenId, 0).currentExecutionId()).orElseThrow().viewOnly()).as("다시 한 실행").isTrue();
+        assertThat(stub().received()).filteredOn(command -> instructionOf(command.input()).contains(chosen))
+            .allSatisfy(command -> assertThat(command.instructions()).contains("follow_up_propose"));
     }
 
 

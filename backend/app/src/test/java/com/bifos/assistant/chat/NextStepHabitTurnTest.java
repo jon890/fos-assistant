@@ -383,8 +383,8 @@ class NextStepHabitTurnTest {
 
 
     @Test
-    @DisplayName("이어 간 예약 작업이 맡긴 일의 결과를 전하는 답은 보기만 하고, 사용자가 단추로 다시 전하면 기준을 받지 않는다")
-    void delegationResultKeepsViewOnlyUntilUserRetries() {
+    @DisplayName("이어 간 예약 작업이 맡긴 일의 결과를 전하는 답은 보기만 하고, 사용자가 단추로 다시 전해도 같다")
+    void delegationResultKeepsViewOnlyWhenUserRetries() {
         stub().willReturn(result("run", "completed", "로그인해 주세요"));
         AgentExecution continued = executions.findById(continueAfterLogin(scheduledTurn())).orElseThrow();
         stub().reset();
@@ -400,7 +400,8 @@ class NextStepHabitTurnTest {
         deliverTwice(executions.save(child));
 
         assertThat(stub().received()).extracting(command -> command.instructions().contains(UnattendedInstructions.SECTION))
-            .as("첫 전달과 다시 전달").containsExactly(true, false);
+            .as("첫 전달과 다시 전달").containsExactly(true, true);
+        assertThat(latest().viewOnly()).as("다시 전한 실행 줄에 적힌 값").isTrue();
     }
 
 

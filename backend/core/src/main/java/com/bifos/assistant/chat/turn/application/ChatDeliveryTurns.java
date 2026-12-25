@@ -201,9 +201,9 @@ class ChatDeliveryTurns {
                 user,
                 routed,
                 delivery.input(),
-                // 사용자가 단추로 다시 전하면 그 자리에서 보는 실행이라 보기만 하는 기준을 받지 않는다
+                // 다시 전하는 답도 같은 결과를 읽으므로 처음 전한 답과 같이 보기만 한다. 단추는 결과를 다시 보자는 뜻이지 쓰기를 고른 것이 아니다
                 new TurnIntent.DelegationResults(attempt, true, delivery.items(), false, delivery.memoryReadOnly(), delivery.fromUnattendedWork(),
-                    false, delivery.evaluation()),
+                    delivery.viewOnly(), delivery.evaluation()),
                 handle,
                 onEvent);
         } finally {

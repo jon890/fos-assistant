@@ -14,7 +14,6 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
-import com.bifos.assistant.orchestration.plan.application.SubtaskViewOnly;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
@@ -60,8 +59,7 @@ class SubtaskStartFailureTest {
         WorkViews views = mock(WorkViews.class);
         SubtaskRunner runner = new SubtaskRunner(rows, store, delegations, children, agents, conversations, mock(ChatMessageRepository.class), users, executions,
             mock(SubtaskExecutionRepository.class), mock(ExecutionOutputs.class), mock(ExecutionQuestions.class), mock(SubtaskTexts.class),
-            plans, sentTexts, attachments, views, mock(SubtaskWaits.class), mock(BrowserTurns.class), mock(DelegatedAsks.class), null, mock(UnattendedOrigins.class),
-            mock(SubtaskViewOnly.class));
+            plans, sentTexts, attachments, views, mock(SubtaskWaits.class), mock(BrowserTurns.class), mock(DelegatedAsks.class), null, mock(UnattendedOrigins.class));
         DelegatedSubtask row = mock(DelegatedSubtask.class);
         Instant now = Instant.now();
         when(row.id()).thenReturn(1L);

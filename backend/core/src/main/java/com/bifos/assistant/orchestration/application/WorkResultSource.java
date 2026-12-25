@@ -7,7 +7,6 @@ import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
 import com.bifos.assistant.chat.delivery.application.dto.AutoTurnResult;
 import com.bifos.assistant.chat.delivery.application.dto.DeliveryItemRef;
 import com.bifos.assistant.chat.delivery.application.port.AutoTurnResultSource;
-import com.bifos.assistant.orchestration.plan.application.SubtaskViewOnly;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
@@ -79,7 +78,6 @@ public class WorkResultSource implements AutoTurnResultSource {
     private final LiveProperties<DelegationProperties> properties;
     private final Clock clock;
     private final UnattendedOrigins origins;
-    private final SubtaskViewOnly subtaskViewOnly;
 
 
     @Override
@@ -261,7 +259,7 @@ public class WorkResultSource implements AutoTurnResultSource {
 
     /** 결과를 만든 실행이 바깥 서비스를 보기만 했는가. 고친 실행의 값은 {@code viewOnlyEdit} 로 따로 본다. */
     private boolean viewOnly(DelegatedSubtask row) {
-        return row.viewOnlyEdit() || row.currentExecutionId() == null ? subtaskViewOnly.of(row) : origins.viewOnly(row.currentExecutionId());
+        return row.viewOnlyEdit() || row.currentExecutionId() == null ? row.viewOnly(origins::viewOnly) : origins.viewOnly(row.currentExecutionId());
     }
 
 
