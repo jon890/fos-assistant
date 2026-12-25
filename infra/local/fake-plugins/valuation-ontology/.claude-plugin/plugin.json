@@ -1,0 +1,5 @@
+{
+  "name": "valuation-ontology",
+  "description": "로컬 확인용 가짜 금융 워크벤치",
+  "skills": "./skills"
+}

@@ -92,7 +92,6 @@
           "browser_page_act"
         ],
         "noTools": [
-          "execute_payment",
           "browser_page_open",
           "browser_handoff"
         ],
@@ -137,7 +136,6 @@
           "browser_page_act"
         ],
         "noTools": [
-          "execute_payment",
           "browser_page_open",
           "browser_handoff"
         ],
@@ -182,7 +180,6 @@
           "browser_page_act"
         ],
         "noTools": [
-          "execute_payment",
           "browser_page_open",
           "browser_handoff"
         ],
@@ -224,7 +221,6 @@
           "browser_page_act"
         ],
         "noTools": [
-          "execute_payment",
           "browser_page_open",
           "browser_handoff"
         ],
@@ -266,7 +262,6 @@
           "browser_page_act"
         ],
         "noTools": [
-          "execute_payment",
           "browser_page_open",
           "browser_handoff"
         ],
@@ -308,7 +303,6 @@
           "browser_page_act"
         ],
         "noTools": [
-          "execute_payment",
           "browser_page_open",
           "browser_handoff"
         ],
@@ -349,7 +343,6 @@
           "browser_page_act"
         ],
         "noTools": [
-          "execute_payment",
           "browser_page_open",
           "browser_handoff"
         ],
@@ -396,7 +389,6 @@
           "browser_page_act"
         ],
         "noTools": [
-          "execute_payment",
           "browser_page_open",
           "browser_handoff"
         ],
@@ -438,7 +430,6 @@
           "browser_page_act"
         ],
         "noTools": [
-          "execute_payment",
           "browser_page_open",
           "browser_handoff"
         ],
@@ -484,7 +475,6 @@
           "browser_page_act"
         ],
         "noTools": [
-          "execute_payment",
           "browser_page_open",
           "browser_handoff"
         ],
@@ -526,7 +516,6 @@
           "browser_page_act"
         ],
         "noTools": [
-          "execute_payment",
           "browser_page_open",
           "browser_handoff"
         ],

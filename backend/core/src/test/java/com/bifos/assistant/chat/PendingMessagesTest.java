@@ -240,7 +240,7 @@ class PendingMessagesTest {
     @Test
     @DisplayName("이번에 보낼 글이 모두 품질 평가의 글일 때만 그 turn 이 평가다")
     void evaluatesOnlyWhenWholeBatchIsEvaluation() {
-        PendingMessages evaluation = PendingMessages.EMPTY.append("평가 글", NOW, null, null, PlanEdit.NONE, TextSource.PERSON, true);
+        PendingMessages evaluation = PendingMessages.EMPTY.append("평가 글", NOW, null, null, PlanEdit.NONE, TextSource.PERSON, null, true);
 
         assertThat(evaluation.evaluation()).isTrue();
         assertThat(evaluation.append("사람 글", NOW).evaluation()).isFalse();
