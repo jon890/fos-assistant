@@ -54,7 +54,7 @@ const LOGIN_CARDS: Shown[] = [
   {
     name: "저장 안내가 붙은 입력 카드",
     testId: "login-card",
-    text: "저장한 로그인",
+    text: "로그인 정보를 저장해",
     login: {
       ...LONG,
       // 저장 안내는 서버가 저장한다고 답할 때만 보인다
