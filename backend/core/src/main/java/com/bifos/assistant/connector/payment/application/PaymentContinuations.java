@@ -14,8 +14,10 @@ import com.bifos.assistant.connector.payment.domain.PaymentPhase;
 import com.bifos.assistant.connector.payment.infra.PaymentFlowCodec;
 import com.bifos.assistant.orchestration.application.SubtaskScheduler;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
@@ -42,12 +44,15 @@ import org.springframework.transaction.annotation.Propagation;
 @RequiredArgsConstructor
 public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskInputs {
 
+    private static final DateTimeFormatter CONFIRMED_AT = DateTimeFormatter.ofPattern("M월 d일 HH:mm");
+
     private final ConnectorActionRepository actions;
     private final PaymentFlowCodec codec;
     private final LastChoiceOffers choices;
     private final AppUserRepository users;
     private final HandoffLoginContinuation conversations;
     private final SubtaskScheduler subtasks;
+    private final ServiceTimeProperties serviceTime;
 
 
     @Override
@@ -176,7 +181,9 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     /** 그 시각 전에 확인을 마친 주문서 결제를 한 줄로 전한다. */
     Optional<String> confirmedSheets(Long subtaskId, Instant startedAt) {
         List<String> names = sheets(subtaskId).filter(flow -> confirmedBefore(flow, startedAt))
-            .map(flow -> flow.productName().map(name -> "「" + name + "」").orElse("상품 이름을 읽지 못한 결제")).toList();
+            .map(flow -> flow.productName().map(name -> "「" + name + "」")
+                .orElseGet(() -> CONFIRMED_AT.format(flow.confirmedAt().atZone(serviceTime.zone())) + " 에 확인한 결제(이름은 기록에 없다. 앞 결과에서 무엇을 결제했는지 확인한다)"))
+            .toList();
         return names.isEmpty() ? Optional.empty() : Optional.of(String.join(", ", names));
     }
 

@@ -1330,7 +1330,7 @@ class McpBrowserTabToolsTest {
     void handsNextPaymentWithoutPurchaseScope(PaymentPhase phase) throws Exception {
         Long subtask = answeredSheet(phase, null);
         runAgain(subtask, now -> assertThat(tasks.requeue(subtask, tasks.findById(subtask).orElseThrow().updatedAt(), now)).isOne());
-        assertThat(readMessage()).contains("이미 확인한 결제가 있다", "같은 주문이면 넘기지 않는다", "handoff_required");
+        assertThat(readMessage()).contains("이미 확인한 결제가 있다", " 에 확인한 결제", "앞 결과에서 무엇을 결제했는지 확인한다", "같은 주문이면 넘기지 않는다", "handoff_required");
         assertThat(text(call("browser_page_act", stopAtPayment()))).contains("handed_off");
         assertThat(handoffs.open(current(dad), conversation.id())).hasSize(1);
         assertThat(service.acts).isEmpty();
@@ -1368,6 +1368,13 @@ class McpBrowserTabToolsTest {
     void tellsAssistantToDelegateRemainingPayments() throws Exception {
         assertThat(finishedResult(answeredSheet(PaymentPhase.DONE, null)))
             .contains("남은 결제가 적혀 있으면 다 끝났다고 하지 않는다", "agent_delegate 로 남은 결제만", "이미 확인한 결제를 적어");
+    }
+
+
+    @Test
+    @DisplayName("구매로 접수한 예매 한 건의 결과에는 주문서를 넘겼어도 남은 결제를 새로 맡기라는 글을 붙이지 않는다")
+    void leavesBookedPurchaseWithoutPaymentNote() throws Exception {
+        assertThat(finishedResult(answeredSheet(PaymentPhase.DONE))).contains("맡긴 일이 모두 끝났다").doesNotContain("남은 결제");
     }
 
 

@@ -8,7 +8,6 @@ import com.bifos.assistant.chat.delivery.application.dto.AutoTurnResult;
 import com.bifos.assistant.chat.delivery.application.dto.DeliveryItemRef;
 import com.bifos.assistant.chat.delivery.application.port.AutoTurnResultSource;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
-import com.bifos.assistant.orchestration.application.port.SubtaskWaits;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
@@ -66,18 +65,12 @@ public class WorkResultSource implements AutoTurnResultSource {
         + "구매나 결제가 실패했다고 답하지 않는다. 확인한 금액과 결제완료 사실을 먼저 말하고, 주문 상세만 확인하지 못했다면 그 사실과 까닭을 덧붙인다. "
         + "결제 단추를 누른 뒤 결과 조회가 실패하거나 결제완료 내역을 확인한 구매는 다시 결제하거나 다시 구매하도록 맡기지 않는다.";
 
-    /** 주문서를 사람에게 넘긴 하위 작업이 있을 때만 붙인다. 남은 결제를 두고 끝난 일을 다 끝났다고 전하지 않고, 확인한 결제를 다시 하지 않게 한다. */
-    static final String REMAINING_PAYMENT_NOTE = " 결제 화면을 사용자에게 넘긴 일이다. 결과에 남은 결제가 적혀 있으면 다 끝났다고 하지 않는다. "
-        + "사용자에게 묻지 않고 agent_delegate 로 남은 결제만 새 일로 맡기고, 그 지시에 이미 확인한 결제를 적어 다시 결제하지 않게 한다. "
-        + "결과를 확인하지 못한 결제나 사용자가 그만둔 결제는 새로 맡기지 않고 그렇다고 알린다.";
-
     /** 이보다 오래전에 마무리한 일은 깨우지 않는다. 훑기가 옛 일을 매번 다시 보지 않는다. Hermes 내장 위임 결과의 기준과 같다. */
     static final Duration HORIZON = Duration.ofHours(24);
 
     private final DelegatedSubtaskRepository subtasks;
     private final SubtaskTexts texts;
     private final WorkViews views;
-    private final SubtaskWaits waits;
     private final SubtaskExecutionRepository subtaskExecutions;
     private final AgentService agents;
     private final ResultDeliveryRecorder deliveries;
@@ -237,9 +230,7 @@ public class WorkResultSource implements AutoTurnResultSource {
         if (rows.stream().anyMatch(row -> row.purchaseScope() != null)) {
             input.append(PURCHASE_RESULT_NOTE);
         }
-        if (rows.stream().anyMatch(row -> waits.handedPayment(row.id()))) {
-            input.append(REMAINING_PAYMENT_NOTE);
-        }
+        views.remainingPaymentNote(rows).ifPresent(note -> input.append(' ').append(note));
         for (DelegatedSubtask row : rows) {
             Agent agent = owners.get(row.agentId());
             input.append("\n\n## ").append(texts.name(row))

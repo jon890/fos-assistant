@@ -135,7 +135,7 @@ public class McpWorkTools {
             body.put(line.status() == SubtaskStatus.FAILED ? "error" : "output", line.result());
         }
         putWaiting(body, lines);
-        noteOf(waited, lines).ifPresent(note -> body.put("note", note));
+        resultNote(created.workId(), waited, lines).ifPresent(note -> body.put("note", note));
         return McpToolService.success(JSON.writeValueAsString(body));
     }
 
@@ -169,7 +169,7 @@ public class McpWorkTools {
             WorkWait waited = waiter.awaitWork(caller.originExecution(), created.workId());
             Map<String, Object> body = workBody(created.workId(), waited.lines());
             notice.putInto(body);
-            noteOf(waited, waited.lines()).ifPresent(note -> body.put("note", note));
+            resultNote(created.workId(), waited, waited.lines()).ifPresent(note -> body.put("note", note));
             return McpToolService.success(JSON.writeValueAsString(body));
         });
     }
@@ -269,6 +269,16 @@ public class McpWorkTools {
                 return lines;
             }
         }
+    }
+
+
+    /** 기다린 결과의 안내다. 결과를 바로 받았으면 남은 결제를 이어 맡기는 글도 붙인다. */
+    private Optional<String> resultNote(Long workId, WorkWait waited, List<WorkLine> lines) {
+        List<String> notes = new ArrayList<>(noteOf(waited, lines).stream().toList());
+        if (waited != null && waited.delivered()) {
+            views.remainingPaymentNote(workId).ifPresent(notes::add);
+        }
+        return notes.isEmpty() ? Optional.empty() : Optional.of(String.join(" ", notes));
     }
 
 
