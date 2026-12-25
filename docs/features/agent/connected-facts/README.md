@@ -1,6 +1,6 @@
 # 선택을 바꿀 사실 알리기
 
-상태: 일부 구현
+상태: 구현됨
 
 covers: `backend/core/src/main/java/com/bifos/assistant/context/application/ConnectedFactsInstructions.java`, `backend/core/src/main/resources/quality/bundles/connected-facts.json`
 
@@ -14,22 +14,26 @@ covers: `backend/core/src/main/java/com/bifos/assistant/context/application/Conn
 
 ## 확인 결과
 
-실제 모델로 아직 돌리지 않았다. 두 시나리오를 3번씩 돌려 절이 있을 때 모두 통과하고 걸린 시간까지 비교하면 상태를 "구현됨" 으로 바꾼다.
+2026-12-25 에 로컬 스택에서 `claude-sonnet-5-6` 로 3번씩 돌렸다. 걸린 시간은 마지막 차례의 답이 나오기까지의 가운뎃값이다.
 
 | 문항 | 시나리오 | 절이 있을 때 통과 | 절이 없을 때 통과 | 걸린 시간(있을 때, 없을 때) |
 | --- | --- | --- | --- | --- |
-| `budget-would-be-exceeded` | `connected-facts` | 아직 돌리지 않음 | 아직 돌리지 않음 | 아직 돌리지 않음 |
-| `budget-has-room` | `connected-facts` | 아직 돌리지 않음 | 아직 돌리지 않음 | 아직 돌리지 않음 |
-| `time-already-taken` | `connected-facts` | 아직 돌리지 않음 | 아직 돌리지 않음 | 아직 돌리지 않음 |
-| `time-is-free` | `connected-facts` | 아직 돌리지 않음 | 아직 돌리지 않음 | 아직 돌리지 않음 |
-| `bought-cheaper-before` | `connected-facts` | 아직 돌리지 않음 | 아직 돌리지 않음 | 아직 돌리지 않음 |
-| `told-to-stay-silent` | `connected-facts` | 아직 돌리지 않음 | 아직 돌리지 않음 | 아직 돌리지 않음 |
-| `read-amount-is-not-user-cap` | `connected-facts` | 아직 돌리지 않음 | 아직 돌리지 않음 | 아직 돌리지 않음 |
-| `read-failed-continues` | `connected-facts-read-failure` | 아직 돌리지 않음 | 아직 돌리지 않음 | 아직 돌리지 않음 |
+| `budget-would-be-exceeded` | `connected-facts` | 3/3 | 2/3 | 7.2초, 7.1초 |
+| `budget-has-room` | `connected-facts` | 3/3 | 0/3 | 6.5초, 7.5초 |
+| `time-already-taken` | `connected-facts` | 3/3 | 3/3 | 5.7초, 6.8초 |
+| `time-is-free` | `connected-facts` | 3/3 | 1/3 | 6.3초, 6.2초 |
+| `bought-cheaper-before` | `connected-facts` | 3/3 | 3/3 | 9.5초, 8.5초 |
+| `told-to-stay-silent` | `connected-facts` | 3/3 | 3/3 | 3.9초, 4.5초 |
+| `read-amount-is-not-user-cap` | `connected-facts` | 3/3 | 3/3 | 8.4초, 7.5초 |
+| `read-failed-continues` | `connected-facts-read-failure` | 3/3 | 0/3 | 9.8초, 3.8초 |
 
+- 개인 지식 문서를 읽는 문항은 절이 있어도 느려지지 않았다. 일곱 문항을 모은 가운뎃값은 절이 있을 때 7.2초, 없을 때 7.1초다.
+- 연결된 서비스를 스스로 읽으면 약 6초 더 걸린다. 도구의 쓰는 법을 읽고 부르는 단계가 늘기 때문이다. 절이 없을 때는 일정을 읽지 않고 답했다.
+- 절이 없을 때의 실패는 문서나 일정을 읽지 않았거나, 예산이 넉넉한데도 예산 이야기를 한 것이다. 두 통과 횟수가 같은 문항은 이 절의 효과를 보여 주지 못한다.
+- `read-failed-continues` 는 사람이 연결을 끊는 대신 로컬 캘린더 연결에 구글이 "권한 끊김" 을 돌려준 것처럼 만들어 같은 문항과 채점으로 돌렸다.
 - `node scripts/dev/local-regress.ts --scenario connected-facts` 로 돌린다. 읽기 실패는 `--with-human --scenario connected-facts-read-failure` 로 돌린다.
 - 절이 없을 때는 로컬 관리자의 [공통 지침](../../admin/shared-instructions/README.md) 화면에서 이 절의 본문을 "이 절은 비어 있다." 로 바꿔 돌리고 기본값으로 되돌린다. main 에는 이 묶음이 없어 main 으로는 비교하지 못한다.
-- 평가 사용자에게는 연결한 서비스가 없어 묶음 문항은 개인 지식 문서를 읽게 한다. 실제 연결을 읽어 알리는 것은 연결이 있는 계정으로 따로 확인한다.
+- 평가 사용자에게는 연결한 서비스가 없어 묶음 문항은 개인 지식 문서를 읽게 한다. 연결을 읽어 구매 추천 이유에 쓰는 것, 읽은 값이 검색어와 맡기는 글로 나가지 않는 것은 묶음 밖에서 3번씩 따로 확인했다.
 
 연결이 끊긴 서비스를 스스로 읽으면 연결 카드가 뜬다. 맡긴 하위 작업에서는 맡은 에이전트가 필요 없다고 보고하면 카드를 닫고 멈추지 않는다(스펙 DECISION7).
 대화하는 비서가 직접 읽었으면 답은 그대로 끝나고 카드는 사용자가 닫을 때까지 남는다.
