@@ -68,6 +68,12 @@ export const RULES = [
   [/^\.github\/workflows\/publish-images\.yml$/, NONE],
   // main 의 CI 가 끝난 뒤 캐시만 지운다. 모양과 명령은 unit 의 테스트가 검사한다.
   [/^\.github\/workflows\/trim-gradle-cache\.yml$/, NONE],
+  // 손으로 부를 때만 고른 테스트를 돌린다. CI job 이 읽지 않고, 모양과 입력 검사는 unit 의 테스트가 검사한다.
+  [/^\.github\/workflows\/pick-tests\.yml$/, NONE],
+  [/^scripts\/ci\/pick-tests\.ts$/, NONE],
+  // 사람이 시작할 때만 도는 실제 모델 회귀다. 순서와 공개할 칸은 unit 의 테스트가 검사한다.
+  [/^\.github\/workflows\/model-regress\.yml$/, NONE],
+  [/^scripts\/ci\/model-regress\.ts$/, NONE],
   [/^scripts\/ci\/release-bundle\.(?:ts|Dockerfile)$/, NONE],
   [/^scripts\/ci\/wait-ci\.ts$/, NONE],
   // 사용자 브라우저 이미지는 browser-image workflow 가 빌드하고 띄워 본다. 그 단위 테스트는 언제나 도는 unit 이 돌린다.

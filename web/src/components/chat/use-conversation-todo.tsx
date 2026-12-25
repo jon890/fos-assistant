@@ -282,6 +282,7 @@ export function useConversationTodo({
     submit,
     attached: attachedHandoffs,
     shownAnswers,
+    placesReady: !messagesLoading && tasks.answered,
     writable: conversation?.writable !== false,
     onReopened: tasks.reload,
   });
@@ -546,6 +547,8 @@ export function useConversationTodo({
     /** 위 막대 "확인할 일" 이 1건 이상이다 */
     needsAction: needsCount(counts) > 0,
     status: browserCards.status,
+    /** 자리를 옮겨 다니는 로그인과 연결 카드다. 화면이 바뀌지 않는 한 곳에 둔다 */
+    dockedLogins: handoffs.dockedLogins,
   };
 }
 

@@ -21,6 +21,7 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -391,6 +392,13 @@ export function addEval(
         [
           executionFailure(codes),
           ...(judged ? [`판정 ${item.failures.join(", ")}`] : []),
+          // 평가 환경이 끊긴 것처럼 서버가 따로 가른 까닭이 실행 오류 코드에 가려지지 않게 함께 남긴다
+          ...(!judged &&
+          item.reasonCode &&
+          item.reasonCode !== "RUN_FAILED" &&
+          !codes.includes(item.reasonCode)
+            ? [`까닭 ${item.reasonCode}`]
+            : []),
         ].join(", "),
       );
     } else {
@@ -507,6 +515,17 @@ export function render(record: RunRecord, fresh: Cell[]): string {
       lines.push(`- ${skip.scenario}: ${skip.reason}`);
   }
   return lines.join("\n") + "\n";
+}
+
+/**
+ * 끝난 반복까지의 결과를 `progress.json` 에 남긴다. 밖에서 시간 상한으로 끊겨도 앞 반복을 잃지 않는다.
+ * 다 돈 기록(`result.json`)과 이름을 달리해, 끊긴 실행이 다음 실행의 비교 기준이 되지 않게 한다.
+ */
+export function writeProgress(dir: string, record: RunRecord): void {
+  mkdirSync(dir, { recursive: true });
+  const draft = join(dir, "progress.json.tmp");
+  writeFileSync(draft, JSON.stringify(record, null, 2) + "\n");
+  renameSync(draft, join(dir, "progress.json"));
 }
 
 /** 지난 실행 기록을 오래된 것부터 읽는다. */
@@ -1382,6 +1401,7 @@ async function main(argv: string[]): Promise<number> {
     : null;
   const streak = newStreak();
   const rounds = new Map<string, number>();
+  const dir = join(RESULT_ROOT, resultDirName(record.startedAt, SLOT.name));
   const unrun: string[] = [];
   for (const scenario of chosen) {
     const repeat = repeatOverride ?? scenario.repeat;
@@ -1451,6 +1471,7 @@ async function main(argv: string[]): Promise<number> {
         console.error(leftoverText(left));
         streak.stop ??= leftoverText(left);
       }
+      writeProgress(dir, { ...record, cells: [...cells.values()] });
     }
   }
   prompt?.close();
@@ -1479,7 +1500,6 @@ async function main(argv: string[]): Promise<number> {
   record.cells = [...cells.values()];
 
   const fresh = newFailures(record.cells, latestCells(pastRecords()));
-  const dir = join(RESULT_ROOT, resultDirName(record.startedAt, SLOT.name));
   mkdirSync(dir, { recursive: true });
   writeFileSync(
     join(dir, "result.json"),

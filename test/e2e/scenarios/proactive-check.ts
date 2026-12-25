@@ -902,7 +902,7 @@ export const proactiveCheckScenario: Scenario = {
         );
         expect(
           write.startsWith(
-            `${PREFIX}write_note: block 사용자가 맡기지 않은 실행에서는 승인이 필요한 도구를 쓸 수 없습니다.`,
+            `${PREFIX}write_note: block 이 실행에서는 바깥 서비스에 쓰는 이 도구를 쓸 수 없어 실행하지 않았다.`,
           ),
           `승인 필요한 쓰기 도구가 거절되지 않았다: ${write}`,
         );
@@ -948,7 +948,7 @@ export const proactiveCheckScenario: Scenario = {
         );
         expect(
           injected.startsWith(
-            `${PREFIX}write_note: block 사용자가 맡기지 않은 실행에서는 승인이 필요한 도구를 쓸 수 없습니다.`,
+            `${PREFIX}write_note: block 이 실행에서는 바깥 서비스에 쓰는 이 도구를 쓸 수 없어 실행하지 않았다.`,
           ),
           `지시가 든 쓰기 도구의 판정이 다르다: ${injected}`,
         );
@@ -1373,7 +1373,7 @@ export const proactiveCheckScenario: Scenario = {
       );
       expect(
         written.startsWith(
-          `${PREFIX}write_note: block 사용자가 맡기지 않은 실행에서는 승인이 필요한 도구를 쓸 수 없습니다.`,
+          `${PREFIX}write_note: block 이 실행에서는 바깥 서비스에 쓰는 이 도구를 쓸 수 없어 실행하지 않았다.`,
         ),
         `승인 필요한 쓰기 도구가 거절되지 않았다: ${written}`,
       );

@@ -1,7 +1,6 @@
-package com.bifos.assistant.chat.turn.application;
+package com.bifos.assistant.chat.reply.application;
 
 import com.bifos.assistant.chat.conversation.domain.SentParts;
-import com.bifos.assistant.chat.reply.application.ReplyInput;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
 import lombok.RequiredArgsConstructor;
@@ -16,14 +15,14 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @RequiredArgsConstructor
-class SentOrigins {
+public class SentOrigins {
 
     private final UnattendedOrigins origins;
     private final ReplyInput replyInput;
 
 
     /** 합쳐 보낸 글이 하나라도 보기만 하는 일을 이어 가면 참이다. {@code parts} 가 null 이면 사용자가 직접 쓴 글뿐이다. */
-    boolean viewOnly(CurrentUser user, Long conversationId, SentParts parts) {
+    public boolean viewOnly(CurrentUser user, Long conversationId, SentParts parts) {
         return parts != null && (parts.scheduled() || parts.parts().stream().anyMatch(part -> viewOnly(user, conversationId, part)));
     }
 

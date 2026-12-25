@@ -1,6 +1,7 @@
 package com.bifos.assistant.proactive.check.application;
 
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext;
+import com.bifos.assistant.proactive.check.application.port.BriefingDelegateGuides;
 import com.bifos.assistant.shared.util.ExternalData;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -12,7 +13,7 @@ import java.util.Locale;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
-/** 플러그인이 보낸 줄과 안내, 멈춘 일, 웹 서비스를 브리핑 입력의 구역으로 만든다. */
+/** 플러그인이 보낸 줄과 안내, 멈춘 일, 웹 서비스, 사용자 지침을 브리핑 입력의 구역으로 만든다. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class BriefingInput {
 
@@ -62,7 +63,26 @@ final class BriefingInput {
         if (!context.excluded().isEmpty()) {
             input.append("\n\n브리핑에서 보지 않는 서비스: ").append(String.join(", ", context.excluded()));
         }
-        return input.toString();
+        return input.append(userGuides(context)).toString();
+    }
+
+
+    /**
+     * 사용자가 쓴 지침 구역이다. 없으면 빈 글이다. 지시에만 두면 지침을 바꿔도 입력이 같아 모델이 같은 대화에 남은 지난 브리핑의 순서를 되풀이해서 입력의 맨 끝에
+     * 둔다(docs/features/proactive/briefing-personalization/design.md 의 「브리핑 입력과 지시」). 사용자가 시킨 글이라 바깥 글로 감싸지 않는다.
+     */
+    private static String userGuides(BriefingContext context) {
+        if (context.userGuide() == null && context.userGuides().isEmpty()) {
+            return "";
+        }
+        StringBuilder section = new StringBuilder("\n\n").append(BriefingDelegateGuides.HEADING);
+        if (context.userGuide() != null) {
+            section.append("\n\n[브리핑 전체]\n").append(context.userGuide());
+        }
+        for (var guide : context.userGuides()) {
+            section.append("\n\n[").append(guide.title()).append("]\n").append(guide.instruction());
+        }
+        return section.toString();
     }
 
 

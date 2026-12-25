@@ -684,6 +684,8 @@ paths:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1task-knowledge~1playbooks~1{site}~1review'
   /api/v1/admin/task-knowledge/playbooks/{site}/restore:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1task-knowledge~1playbooks~1{site}~1restore'
+  /api/v1/admin/task-knowledge/playbooks/{site}/delete:
+    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1task-knowledge~1playbooks~1{site}~1delete'
   /api/v1/admin/task-knowledge/proposals:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1task-knowledge~1proposals'
   /api/v1/admin/task-knowledge/proposals/{id}/accept:

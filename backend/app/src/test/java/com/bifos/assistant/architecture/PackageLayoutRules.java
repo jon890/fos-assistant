@@ -61,7 +61,6 @@ final class PackageLayoutRules {
     private static final String CURRENT_USER_PROVIDER = ".shared.auth.CurrentUserProvider";
 
 
-    /** rule-70: 빈이 아닌 타입은 application 직하에 두지 않는다. */
     /** 도구 bean 은 입력과 결과를 타입으로 주고받는다. 안쪽 메서드도 {@code Map} 을 넘기지 않는다. */
     static ArchRule mcpToolBeansPassNoMaps(String toolBean) {
         return methods()
@@ -104,6 +103,7 @@ final class PackageLayoutRules {
     }
 
 
+    /** rule-70: 빈이 아닌 타입은 application 직하에 두지 않는다. */
     static ArchRule applicationRootHoldsOnlyBeans(String root) {
         return classes()
             .that()
