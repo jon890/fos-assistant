@@ -180,6 +180,26 @@ class McpBrowserActGrantTest {
 
 
     @Test
+    @DisplayName("사이트의 응답을 기다려 누르지 못했으면 일반 조작과 맡긴 구매 모두 실패가 아닌 page_waiting 으로 답하고, 이번 조작은 하지 않았으며 다시 누르지 말라고 알린다")
+    void waitingActIsNotFailure() {
+        when(purchase.act(eq(caller), any(), eq(steps), eq(false), eq(log), eq(false))).thenReturn(Optional.empty())
+            .thenReturn(Optional.of(new PurchaseActOutcome(true, Map.of("status", "page_waiting", "done", 0, "message",
+                RESOURCES.text(BrowserToolText.PAGE_WAITING_ACT_MESSAGE)))))
+            .thenReturn(Optional.of(new PurchaseActOutcome(true, Map.of("status", "purchase_page_changed", "message", "화면이 바뀌었다"))));
+        BrowserKey browserKey = caller.browserKey();
+        when(acts.act(eq(browserKey), any(PageActScreen.class), any(), eq(steps), eq(false), eq(log)))
+            .thenReturn(new PageActResult(PageActStatus.PAGE_WAITING, 0));
+
+        for (int i = 0; i < 2; i++) {
+            var waiting = tools.act(caller, "T1", steps);
+            assertThat(waiting).containsEntry("isError", false);
+            assertThat(waiting.toString()).contains("page_waiting", "이번 조작은 하지 않았다", "같은 단추를 다시 누르거나", "안 됐다고도 말하지 않는다");
+        }
+        assertThat(tools.act(caller, "T1", steps)).as("기다림이 아닌 거절은 그대로 실패다").containsEntry("isError", true);
+    }
+
+
+    @Test
     @DisplayName("마지막 단추를 사람에게 넘길 때 앞 단계에서 닫은 알림창의 글을 비서에게 전하고 사용자에게 알리라고 한다. 구매 탭에서도 같다")
     void handOffCarriesClosedAlerts() {
         var typed = List.of(PageStep.click("e1"), PageStep.click("e2"));

@@ -45,7 +45,7 @@ public class McpMemoryRemember {
     /** {@code memory_remember} 의 본문 길이 상한이다. */
     public static final int MEMORY_CONTENT_MAX = MemoryHeldRevisions.MEMORY_CONTENT_MAX;
     /** 가림이 있는 기억을 고쳐 칸 구절을 다시 붙였을 때 결과 글 끝에 붙이는 줄이다. */
-    static final String HELD_NOTICE = " 칸 구절은 프로필로 옮기는 중이라 그대로 두었다. 바꾸거나 지우려면 user_profile_update 를 쓴다.";
+    public static final String HELD_NOTICE = " 칸 구절은 프로필로 옮기는 중이라 그대로 두었다. 바꾸거나 지우려면 user_profile_update 를 쓴다.";
 
     /** 저장 도구 둘의 정의 끝에 함께 싣는, 결과를 사용자에게 알리는 규칙이다. */
     static final String SAVE_RULE = "첫 줄이 saved=true 인 결과를 받은 문서만 저장했다고 말하고, 여러 문서면 문서마다 말한다. status=already_saved 면 이미 저장돼 있었다고 말한다. "
@@ -65,7 +65,7 @@ public class McpMemoryRemember {
         "제목이 「딸린 기록:」 으로 시작하는 문서는 하루 정리에서 읽고 보관만 할 수 있다. 아무것도 쓰지 않았다.",
         "이 문서를 고치거나 합치는 호출을 다시 하지 않는다. 끝난 것이면 knowledge_archive 로 보관하고 아니면 그대로 둔다");
 
-    static final int MEMORY_TITLE_MAX = 200;
+    public static final int MEMORY_TITLE_MAX = 200;
     /** {@code replaces} 에 줄 수 있는 번호 수의 상한이다. 인자 모양은 {@code McpController} 가 본다. */
     private static final int REPLACES_MAX = 10;
 
@@ -210,7 +210,7 @@ public class McpMemoryRemember {
                     kinds),
                 judge.organizeScopeOf(caller));
         } catch (MemoryHeldEditRefused refused) {
-            return saveResult(MemorySaveStatus.HELD, heldRefusal(refused));
+            return saveResult(MemorySaveStatus.HELD, failure(heldFailure(refused)));
         }
         log.info("memory remember userId={} executionId={} outcome={}", caller.user().id(), origin.id(), remembered.outcome());
         return saveResult(statusOf(remembered.outcome()), remembered.memoryId(), remembered.kinds().keys(), remembered.notReplaced(),
@@ -288,12 +288,12 @@ public class McpMemoryRemember {
      * 비서가 가림이 있는 기억을 고치지 못한 결과 글이다. 기억과 지식 문서의 고침, 기억 지우기의 일부 지우기가 함께 쓴다
      * (docs/features/memory/user-profile/design.md 의 「가린 글로 읽기(PR2)」).
      */
-    static Map<String, Object> heldRefusal(MemoryHeldEditRefused refused) {
+    public static ToolFailureText heldFailure(MemoryHeldEditRefused refused) {
         return switch (refused.reason()) {
-            case STALE -> failure(ToolFailureText.askUser("이 기억은 다시 나누는 중이라 잠시 뒤 고칠 수 있다. 고치지 않았다."));
-            case UNSPLIT -> failure(ToolFailureText.askUser("이 기억은 프로필 칸과 섞여 있어 고칠 수 없다. 사용자에게 기억 화면에서 이 기억을 고쳐 달라고 알린다."));
-            case TOO_LONG -> failure(ToolFailureText.alternative(
-                "프로필로 옮기는 중인 칸 구절을 다시 붙이면 본문이 상한을 넘어 고치지 않았다.", "본문을 " + refused.contentMax() + "자 안으로 줄여 다시 부른다"));
+            case STALE -> ToolFailureText.askUser("이 기억은 다시 나누는 중이라 잠시 뒤 고칠 수 있다. 고치지 않았다.");
+            case UNSPLIT -> ToolFailureText.askUser("이 기억은 프로필 칸과 섞여 있어 고칠 수 없다. 사용자에게 기억 화면에서 이 기억을 고쳐 달라고 알린다.");
+            case TOO_LONG -> ToolFailureText.alternative(
+                "프로필로 옮기는 중인 칸 구절을 다시 붙이면 본문이 상한을 넘어 고치지 않았다.", "본문을 " + refused.contentMax() + "자 안으로 줄여 다시 부른다");
         };
     }
 
