@@ -8,7 +8,7 @@ import java.util.Map;
  *
  * <p>칸은 밀리초다. 앞 칸들의 합이 전체를 넘으면 뒤 칸부터 깎아 전체 안에 맞추고, 남는 시간은 그 밖({@code other})이다. 전체는 바꾸지 않는다.
  *
- * @param parts 칸마다의 밀리초. 없는 칸은 0 이다
+ * @param parts 칸마다의 밀리초. 새로 잰 값은 모든 칸을 갖고, 저장된 글에 없던 칸은 여기에도 없다
  * @param other 전체에서 칸들을 뺀 나머지
  * @param total 질문을 보낸 때부터 제출까지
  */
@@ -39,11 +39,13 @@ public record PrepBreakdown(Map<PrepPart, Long> parts, long other, long total) {
     }
 
 
-    /** {@code response_prep_json} 에 적는 글이다. 칸 순서는 {@link PrepPart} 순서이고 끝에 그 밖과 전체가 온다. */
+    /** {@code response_prep_json} 에 적는 글이다. 칸 순서는 {@link PrepPart} 순서이고 끝에 그 밖과 전체가 온다. 없는 칸은 적지 않는다. */
     public String json() {
         StringBuilder out = new StringBuilder("{");
         for (PrepPart part : PrepPart.values()) {
-            out.append('"').append(part.key()).append("\":").append(part(part)).append(',');
+            if (parts.containsKey(part)) {
+                out.append('"').append(part.key()).append("\":").append(part(part)).append(',');
+            }
         }
         return out.append("\"other\":").append(other).append(",\"total\":").append(total).append('}').toString();
     }

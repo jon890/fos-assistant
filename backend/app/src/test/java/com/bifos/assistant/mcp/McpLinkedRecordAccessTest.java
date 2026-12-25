@@ -311,7 +311,7 @@ class McpLinkedRecordAccessTest {
         work.joinWork(work.id());
         subtasks.save(work);
         ResultDelivery delivery = deliveries.save(
-            ResultDelivery.openedForWork(conversation.id(), "{\"version\":1,\"items\":[]}", null, work.id(), clock.instant()));
+            ResultDelivery.openedForWork(conversation.id(), List.of(), null, work.id(), clock.instant()));
         jdbc.update("UPDATE result_delivery SET last_attempt_execution_id = ? WHERE id = ?", run.id(), delivery.id());
         return work;
     }

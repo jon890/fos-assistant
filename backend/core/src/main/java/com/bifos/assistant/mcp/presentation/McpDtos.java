@@ -1,12 +1,14 @@
 package com.bifos.assistant.mcp.presentation;
 
 import com.bifos.assistant.followup.domain.ProposalText;
+import com.bifos.assistant.mcp.tool.memory.domain.MemoryKindArguments;
 import com.bifos.assistant.mcp.application.McpApprovalResumeTool;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.chat.attachment.application.MediaObservationInputReader;
 import com.bifos.assistant.chat.contentdraft.application.ContentDraftInputReader;
 import com.bifos.assistant.mcp.application.McpContentDraftTools;
 import com.bifos.assistant.memory.application.dto.MemorySearchCursor;
+import com.bifos.assistant.memory.domain.MemoryKinds;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.ArrayList;
@@ -306,6 +308,7 @@ public final class McpDtos {
      * @param memoryId 고칠 항목 번호. 없거나 {@code null} 이면 null
      * @param collection 둘 collection. 없거나 {@code null} 이면 null
      * @param replaces 새 기억이 대신할 옛 기억 번호. 없거나 {@code null} 이면 빈 목록
+     * @param kinds 붙일 커리어 종류. 없거나 {@code null} 이면 null
      */
     public record MemoryRememberArguments(
         String title,
@@ -313,7 +316,8 @@ public final class McpDtos {
         Long memoryId,
         String collection,
         String summary,
-        List<Long> replaces) {
+        List<Long> replaces,
+        MemoryKinds kinds) {
 
 
         /** {@code replaces} 에 줄 수 있는 번호 수의 상한이다. */
@@ -324,7 +328,8 @@ public final class McpDtos {
          * 스킬과 옛 도구 정의를 기억하는 모델이 인자 오류를 받지 않게 한다.
          */
         static final Set<String> FIELDS = Set.of(
-            "title", "content", "evidence", "memory_id", "collection", "sensitive", "archivable", "propose_only", "summary", "replaces");
+            "title", "content", "evidence", "memory_id", "collection", "sensitive", "archivable", "propose_only", "summary", "replaces",
+            MemoryKindArguments.FIELD);
 
         /** JSON 의 snake_case 이름을 Java record 의 이름으로 바꾼다. {@code null} 값은 없는 것으로 본다. */
         static MemoryRememberArguments from(JsonNode arguments) {
@@ -335,7 +340,8 @@ public final class McpDtos {
                 memoryId == null || memoryId.isNull() ? null : memoryId.longValue(),
                 optionalText(arguments, "collection"),
                 optionalText(arguments, "summary"),
-                replaces(arguments.get("replaces")));
+                replaces(arguments.get("replaces")),
+                MemoryKindArguments.kindsOf(arguments));
         }
 
 

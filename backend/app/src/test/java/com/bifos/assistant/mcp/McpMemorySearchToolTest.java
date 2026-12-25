@@ -162,7 +162,7 @@ class McpMemorySearchToolTest {
             JsonNode data = searchData(response);
             assertThat(data.path("items")).hasSize(1);
             JsonNode item = data.path("items").get(0);
-            assertThat(item.propertyNames()).containsExactlyInAnyOrder("id", "title", "revision", "updatedAt");
+            assertThat(item.propertyNames()).containsExactlyInAnyOrder("id", "title", "revision", "updatedAt", "kinds");
             assertThat(item.path("id").asLong()).isEqualTo(memory.id());
             assertThat(item.path("title").asString()).isEqualTo(TITLE);
             assertThat(data.path("nextCursor").isNull()).isTrue();

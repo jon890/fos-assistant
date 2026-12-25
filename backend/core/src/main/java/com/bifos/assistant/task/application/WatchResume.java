@@ -13,7 +13,7 @@ import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.nextturn.application.PendingMessageService;
 import com.bifos.assistant.chat.turn.application.dto.PendingQueue;
 import com.bifos.assistant.chat.nextturn.application.dto.PendingResumeCancelled;
-import com.bifos.assistant.proactive.check.application.WatchResults;
+import com.bifos.assistant.proactive.check.watch.application.WatchResults;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.ResumeItems;
 import com.bifos.assistant.proactive.check.domain.WatchResult;
