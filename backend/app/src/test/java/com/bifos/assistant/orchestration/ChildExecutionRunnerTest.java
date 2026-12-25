@@ -20,6 +20,7 @@ import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.modelchoice.application.ModelSettingStore;
+import com.bifos.assistant.orchestration.application.dto.RunInput;
 import com.bifos.assistant.user.infra.GroupSettingRepository;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
@@ -473,7 +474,7 @@ class ChildExecutionRunnerTest {
             dad,
             conversation,
             children.startableAgent(dad, "child-dad"),
-            "다음 주 할 일을 찾아라",
+            RunInput.of("다음 주 할 일을 찾아라"),
             DelegationKey.of("child-dad", "session", "session", "call-unparented"),
             null,
             false,
