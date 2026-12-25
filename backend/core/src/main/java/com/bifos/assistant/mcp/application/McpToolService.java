@@ -249,7 +249,15 @@ public class McpToolService {
         MemorySearchPage page = memories.searchFor(
             caller.user(), caller.memoryAccess(memories::accessOf), query, limit, cursor, queryVector);
         Map<String, Object> data = new LinkedHashMap<>();
-        data.put("items", page.items());
+        // 모델이 시각을 그대로 옮길 수 있어 서비스 시간대로 적는다
+        data.put("items", page.items().stream().map(item -> {
+            Map<String, Object> line = new LinkedHashMap<>();
+            line.put("id", item.id());
+            line.put("title", item.title());
+            line.put("revision", item.revision());
+            line.put("updatedAt", item.updatedAt() == null ? null : item.updatedAt().atZone(serviceTime.zone()).toOffsetDateTime().toString());
+            return line;
+        }).toList());
         data.put("nextCursor", page.nextCursor());
         log.info(
             "memory search executionId={} resultCount={} selector={}",
@@ -641,6 +649,17 @@ public class McpToolService {
     /** 실패를 JSON 글로 돌려주는 도구의 결과다. 글 끝에 줄을 붙이면 JSON 이 깨지므로 같은 끝 줄을 {@code next} 칸에 넣는다. */
     public static Map<String, Object> jsonFailure(Map<String, ?> fields, ToolFailureText next) {
         return jsonFailure(fields, next, false);
+    }
+
+
+    /**
+     * 잘못이 아니라 기다리거나 사람이 답하면 풀리는 상태의 결과다. {@link #jsonFailure} 와 같은 칸을 주되 {@code isError} 가 아니다. Hermes 는 같은 서버의 {@code isError}
+     * 결과가 이어지면 그 서버의 도구를 모두 잠시 막으므로, 기다리며 다시 읽는 호출이 다른 도구를 막지 않게 한다(hermes/docs/contract/tool-hooks.md 의 「MCP 서버 일시 정지」).
+     */
+    public static Map<String, Object> waiting(Map<String, ?> fields, ToolFailureText next) {
+        Map<String, Object> body = new LinkedHashMap<>(fields);
+        body.put("next", next.endLine());
+        return success(JSON.writeValueAsString(body));
     }
 
 

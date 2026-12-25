@@ -56,6 +56,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import com.bifos.assistant.memory.application.dto.MemorySearchItem;
+import java.time.Instant;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -145,6 +147,17 @@ class McpToolServiceTest {
         verify(memories, times(2)).searchFor(any(), any(), eq("바퀴 언제 바꿨지"), eq(10), eq(cursor), vectors.capture());
         assertThat(vectors.getAllValues().get(0)).hasValueSatisfying(vector -> assertThat(vector).containsExactly(1f, 0f));
         assertThat(vectors.getAllValues().get(1)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("기억 검색은 고친 시각을 UTC 가 아니라 서비스 시간대로 준다")
+    void searchGivesServiceTime() {
+        when(memories.searchFor(any(), any(), any(), anyInt(), any(), any())).thenReturn(new MemorySearchPage(
+            List.of(new MemorySearchItem(3L, "바퀴", 2, Instant.parse("2026-12-13T13:40:00Z"))), null, MemoryRelevance.SEARCH_KEYWORD));
+
+        assertThat(resultText(tools.searchMemory(caller, "바퀴", 10, MemorySearchCursor.first("바퀴"))))
+            .contains("2026-12-13T22:40+09:00").doesNotContain("13:40");
     }
 
 

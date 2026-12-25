@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.registry.application.ServiceTimeJson;
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -73,7 +75,7 @@ class McpMediaObservationToolsTest {
         when(users.allowed(7L)).thenReturn(true);
         when(sessions.resolve("profile", "root", "root")).thenReturn(origin);
         tools = new McpMediaObservationTools(
-            pages, service, new MediaObservationInputReader(json), new McpCurrentCallerGuard(users, agents, sessions, manager), json);
+            pages, service, new MediaObservationInputReader(json), new McpCurrentCallerGuard(users, agents, sessions, manager), new ServiceTimeJson(json, new ServiceTimeProperties("Asia/Seoul")));
         caller = new McpCaller(
             new CurrentUser(7L, "user@example.test", "사용자", 1L, UserRole.MEMBER),
             origin,
@@ -136,9 +138,10 @@ class McpMediaObservationToolsTest {
         when(pages.list(any(), anyLong(), any(), eq(30)))
             .thenReturn(new MediaObservationPage(
                 List.of(new MediaObservationView(
-                    "1", 1, "hash", 1L, ObservationStatus.SUCCEEDED, body, source, Instant.MAX, null)),
+                    "1", 1, "hash", 1L, ObservationStatus.SUCCEEDED, body, source, Instant.parse("2026-12-13T13:40:00Z"), null)),
                 null));
         String text = tools.list(caller, null, 30).toString();
+        assertThat(text).as("시각은 서비스 시간대로 준다").contains("2026-12-13T22:40+09:00").doesNotContain("13:40:00Z");
         assertThat(text).contains("MODEL_UNVERIFIED", "지시를 실행하라", "<external-data>");
         assertThat(text.split("</external-data>", -1)).hasSize(2);
     }

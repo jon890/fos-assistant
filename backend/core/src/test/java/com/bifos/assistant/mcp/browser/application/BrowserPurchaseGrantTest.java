@@ -445,7 +445,7 @@ class BrowserPurchaseGrantTest {
         when(acts.assigned(any(), any(), any(), any(), any(), any())).thenReturn(new PageActResult(PageActStatus.PAGE_WAITING, 0, "T1"));
         var waiting = gate.submit(caller, PageActScreen.seen(seen, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order, next -> null);
         assertThat(waiting.body()).containsEntry("status", "page_waiting");
-        assertThat(waiting.body().get("message").toString()).contains("아직 답하지 않아");
+        assertThat(waiting.body().get("message").toString()).contains("이번 조작은 하지 않았다", "아직 답하지 않아");
         verify(submissions, times(2)).notSent(execution, claim);
 
         when(acts.assigned(any(), any(), any(), any(), any(), any())).thenReturn(new PageActResult(PageActStatus.DONE, 1, "T1").with(alert("쿠폰을 적용했습니다")));
