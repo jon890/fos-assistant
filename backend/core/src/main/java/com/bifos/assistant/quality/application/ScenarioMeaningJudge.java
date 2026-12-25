@@ -69,8 +69,10 @@ class ScenarioMeaningJudge {
             session = runs.newModelSession(qualityRunId);
             execution = executions.startDetached(evaluation, agent, resolved.choice(), resolved.tier(), session, ExecutionAdmission.BACKGROUND,
                 QuotaScope.EVALUATION);
-            // 실행 줄을 먼저 만들고 그룹이 숨긴 모델인지 본다. 거절해도 그 오류 코드로 실패한 줄이 남는다
-            modelTiers.requireRunnable(evaluation, agent, resolved.choice());
+            // 실행 줄을 먼저 만들고 그룹이 숨긴 모델인지 본다. 거절해도 그 오류 코드로 실패한 줄이 남는다. 개인 구독 범주는 숨김 대상이 아니다
+            if (resolved.category() == null) {
+                modelTiers.requireRunnable(evaluation, agent, resolved.choice());
+            }
             RunCommand command = new RunCommand(agent.runtimeTarget(), prompt(expectedMeaning, answer), null, session,
                 resolved.choice().provider(), resolved.choice().model(), resolved.choice().reasoningEffort());
             executions.markSubmitted(execution);

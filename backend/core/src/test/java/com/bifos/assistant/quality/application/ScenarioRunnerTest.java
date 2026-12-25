@@ -773,6 +773,18 @@ class ScenarioRunnerTest {
 
 
     @Test
+    @DisplayName("평가 계정의 개인 구독 모델로 채점하면 그룹이 숨긴 모델이어도 거절하지 않는다")
+    void personalJudgeSkipsHiddenModelCheck() {
+        when(modelTiers.ownerDetachedChoice(any(), any())).thenReturn(new ResolvedModelTier(ModelChoice.defaults(), null, "personal"));
+        doThrow(new IllegalStateException("hidden")).when(modelTiers).requireRunnable(any(), any(), any());
+
+        runner.run(RUN, 7L, scenario());
+
+        assertThat(finalStep("recall").status()).isEqualTo(ScenarioStepStatus.PASSED);
+    }
+
+
+    @Test
     @DisplayName("판정 모델의 답이 JSON 이 아니면 제품 실패가 아니라 실행 오류이고, 판정 실행 줄은 실패로 남는다")
     void invalidJudgeAnswerIsAnError() {
         judgeAnswers("같은 뜻이에요");
