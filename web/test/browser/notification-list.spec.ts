@@ -98,6 +98,12 @@ async function serve(page: Page, items: Item[]) {
   return state;
 }
 
+/** 낮인 때로 멈춰 두고 연다. 「오늘」 과 조용한 시간인지가 검사를 돌린 때에 따라 달라지지 않게 한다 */
+async function openList(page: Page, now = "2026-12-24T10:30:00+09:00") {
+  await page.clock.setFixedTime(new Date(now));
+  await openScreen(page, "/notifications");
+}
+
 async function narrow(page: Page, testInfo: TestInfo) {
   if (testInfo.project.name === "mobile")
     await page.setViewportSize({ width: 360, height: 780 });
@@ -115,21 +121,24 @@ test("알림 화면은 최근 것부터 보이고 밤마다 밤사이로 묶으�
 }, testInfo) => {
   await narrow(page, testInfo);
   await serve(page, MIXED);
-  await openScreen(page, "/notifications");
+  await openList(page);
 
   const rows = page.getByTestId("notification-item");
   await expect(rows).toHaveCount(6);
   for (const [index, row] of MIXED.entries())
     await expect(rows.nth(index)).toContainText(row.title);
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText([
+    "오늘",
+    "밤사이",
+    "12월 22일 밤사이",
+    "12월 22일",
+  ]);
   const nights = page.getByRole("region", { name: "밤사이" });
   await expect(nights).toHaveCount(2);
   await expect(nights.nth(0).getByTestId("notification-item")).toHaveCount(2);
   await expect(nights.nth(1).getByTestId("notification-item")).toHaveCount(1);
   await expect(rows.filter({ hasText: "읽지 않음" })).toHaveCount(3);
-  // 제목 뒤에 본문이 같은 줄로 이어진다.
-  await expect(rows.nth(0)).toContainText(
-    "승인을 기다리는 요청이 있어요 「메모 쓰기」",
-  );
+  await expect(rows.nth(0)).toContainText("오전 10:10");
 
   await expect(rows.nth(1).getByRole("link")).toHaveCount(0);
   await expect(rows.nth(0).getByRole("link")).toHaveAttribute(
@@ -137,8 +146,21 @@ test("알림 화면은 최근 것부터 보이고 밤마다 밤사이로 묶으�
     `/n/${MIXED[0].id}`,
   );
   expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
-  // 긴 글도 한 줄이다.
-  expect((await rows.nth(1).boundingBox())!.height).toBeLessThanOrEqual(45);
+  // 본문은 제목 아래 한 줄이고, 긴 글은 읽히는 만큼 보인 뒤 말줄임으로 끝난다.
+  const title = (await rows.nth(1).getByText(MIXED[1].title).boundingBox())!;
+  const body = rows.nth(1).getByTestId("notification-body");
+  const bodyBox = (await body.boundingBox())!;
+  expect(bodyBox.y).toBeGreaterThanOrEqual(title.y + title.height);
+  expect(bodyBox.width).toBeGreaterThanOrEqual(150);
+  expect(
+    await body.evaluate((node) => getComputedStyle(node).textOverflow),
+  ).toBe("ellipsis");
+  // 줄 사이의 구분선 1px 만 다를 수 있다.
+  const heights = [
+    (await rows.nth(0).boundingBox())!.height,
+    (await rows.nth(1).boundingBox())!.height,
+  ];
+  expect(Math.abs(heights[0] - heights[1])).toBeLessThanOrEqual(1);
   expect(await touchProblems(page)).toEqual([]);
   await shoot(page, testInfo, "list");
 });
@@ -148,7 +170,7 @@ test("모두 읽음은 읽지 않은 것이 있을 때만 있고, 누르면 서�
 }) => {
   const unread = MIXED.filter((row) => row.readAt === null);
   const state = await serve(page, unread);
-  await openScreen(page, "/notifications");
+  await openList(page);
   const rows = page.getByTestId("notification-item");
   await expect(rows.filter({ hasText: "읽지 않음" })).toHaveCount(3);
 
@@ -172,7 +194,7 @@ test("모두 읽음은 읽지 않은 것이 있을 때만 있고, 누르면 서�
 
 test("모두 읽음이 실패하면 목록을 그대로 두고 알린다", async ({ page }) => {
   await serve(page, MIXED);
-  await openScreen(page, "/notifications");
+  await openList(page);
   await page.route("**/notifications", (route) =>
     route.request().method() === "POST" ? route.abort() : route.fallback(),
   );
@@ -190,8 +212,8 @@ test("알림이 없으면 한 줄만 보이고 모두 읽음이 없다 @both", a
 }, testInfo) => {
   await narrow(page, testInfo);
   await serve(page, []);
-  await openScreen(page, "/notifications");
-  await expect(page.getByText("알림이 없어요.")).toBeVisible();
+  await openList(page);
+  await expect(page.getByText("아직 온 알림이 없어요")).toBeVisible();
   await expect(page.getByRole("button", { name: "모두 읽음" })).toHaveCount(0);
   await shoot(page, testInfo, "empty");
 });
@@ -201,10 +223,10 @@ test("불러오지 못하면 알리고, 다시 읽기를 누르면 목록이 나
 }, testInfo) => {
   const state = await serve(page, MIXED);
   state.fail = true;
-  await openScreen(page, "/notifications");
+  await openList(page);
   const failure = page.locator('[data-slot="load-failure"]');
   await expect(failure).toBeVisible();
-  await expect(page.getByText("알림이 없어요.")).toHaveCount(0);
+  await expect(page.getByText("아직 온 알림이 없어요")).toHaveCount(0);
   await shoot(page, testInfo, "failure");
   state.fail = false;
   await failure.getByRole("button", { name: "다시 읽기" }).click();
@@ -217,7 +239,7 @@ test("더 보기는 다음 쪽을 뒤에 잇고 같은 밤이면 한 묶음에 �
   const state = await serve(page, MIXED.slice(0, 3));
   state.nextCursor = "next";
   state.more = MIXED.slice(3);
-  await openScreen(page, "/notifications");
+  await openList(page);
   await expect(page.getByTestId("notification-item")).toHaveCount(3);
   await page.getByRole("button", { name: "더 보기" }).click();
   await expect(page.getByTestId("notification-item")).toHaveCount(6);
@@ -231,7 +253,7 @@ test("목록을 다시 읽는 동안에는 더 보기를 누를 수 없고, 다 
   const state = await serve(page, MIXED.slice(1, 3));
   state.nextCursor = "next";
   state.more = MIXED.slice(3);
-  await openScreen(page, "/notifications");
+  await openList(page);
   const rows = page.getByTestId("notification-item");
   const more = page.getByRole("button", { name: "더 보기" });
   await expect(rows).toHaveCount(2);
@@ -307,13 +329,47 @@ test("낮에 정한 조용한 시간에 온 묶음은 조용한 시간이라고 
     // 같은 날 새벽이다.
     item(3, "2026-12-23T18:00:00Z", QUIET),
   ]);
-  await openScreen(page, "/notifications");
+  await openList(page);
   const day = page.getByRole("region", { name: "조용한 시간" });
   const night = page.getByRole("region", { name: "밤사이" });
   await expect(day.getByTestId("notification-item")).toHaveCount(2);
   await expect(night.getByTestId("notification-item")).toHaveCount(1);
   await expect(day).not.toContainText("밤사이");
   await shoot(page, testInfo, "quiet-day");
+});
+
+test("조용한 시간에 열면 언제까지 모아 두는지 알리고, 그 시간에 온 것은 오늘에 둔다 @both", async ({
+  page,
+}, testInfo) => {
+  await narrow(page, testInfo);
+  await page.route("**/api/push/settings", (route) =>
+    route.fulfill({
+      json: { quietHours: { enabled: true, start: "22:00", end: "07:00" } },
+    }),
+  );
+  await serve(page, [
+    item(1, "2026-12-24T14:40:00Z", { ...QUIET, ...UNREAD }),
+    item(2, "2026-12-24T09:20:00Z"),
+    item(3, "2026-12-23T18:00:00Z", QUIET),
+  ]);
+  await openList(page, "2026-12-24T23:50:00+09:00");
+  await expect(
+    page.getByText("오전 7시까지 소리 없이 모아 둬요"),
+  ).toBeVisible();
+  const today = page.getByRole("region", { name: "오늘" });
+  await expect(today.getByTestId("notification-item")).toHaveCount(2);
+  await expect(page.getByRole("region", { name: "밤사이" })).toHaveCount(1);
+  await shoot(page, testInfo, "quiet-now");
+});
+
+test("조용한 시간을 읽지 못해도 목록은 보이고 안내만 없다", async ({
+  page,
+}) => {
+  await page.route("**/api/push/settings", (route) => route.abort());
+  await serve(page, MIXED);
+  await openList(page, "2026-12-24T23:50:00+09:00");
+  await expect(page.getByTestId("notification-item")).toHaveCount(6);
+  await expect(page.getByTestId("notification-quiet-now")).toHaveCount(0);
 });
 
 test("100줄을 넘게 편 뒤 새 알림이 와 다시 읽어도 편 줄과 보던 자리가 그대로다", async ({
@@ -339,7 +395,7 @@ test("100줄을 넘게 편 뒤 새 알림이 와 다시 읽어도 편 줄과 보
       },
     });
   });
-  await openScreen(page, "/notifications");
+  await openList(page);
   const shown = page.getByTestId("notification-item");
   for (const count of [30, 60, 90, 120]) {
     await expect(shown).toHaveCount(count);

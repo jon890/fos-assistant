@@ -1,8 +1,7 @@
 "use client";
 
-import Link from "next/link";
+import { Bell, Moon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { cn } from "cn";
 import { groupNotifications } from "@/lib/notification-groups";
 import {
   NOTIFICATIONS_CHANGED_EVENT,
@@ -13,13 +12,11 @@ import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { PageFrame } from "@/components/ui/page-frame";
 import { ListSkeleton, LoadFailure } from "@/components/ui/page-state";
-import { formatFullTime, formatWhen } from "@/lib/format";
-import {
-  notificationHref,
-  type NotificationPage,
-  type NotificationView,
-} from "@/lib/notification";
+import type { NotificationPage, NotificationView } from "@/lib/notification";
 import { fetchNotifications } from "@/lib/notification-api";
+import { NotificationRow } from "./notification-row";
+import { formatClock, quietSince } from "./quiet-hours";
+import { useStoredQuietHours } from "./use-stored-quiet-hours";
 
 const PAGE_SIZE = 30;
 /** 서버가 한 번에 주는 줄 수의 상한이다 */
@@ -71,7 +68,7 @@ async function readFirst(
   return read;
 }
 
-/** 지난 알림을 최근 것부터 보인다. 조용한 시간에 온 것은 「밤사이」 나 「조용한 시간」 으로 묶는다. */
+/** 지난 알림을 최근 것부터 날짜로 묶어 보인다. 조용한 시간에 온 것은 「밤사이」 나 「조용한 시간」 으로 따로 묶는다. */
 export function NotificationList({
   markAllRead,
 }: {
@@ -80,6 +77,9 @@ export function NotificationList({
 }) {
   const { refresh } = useUnreadNotifications();
   const [page, setPage] = useState<NotificationPage | null>(null);
+  /** 목록을 읽은 때다. 「오늘」 과 조용한 시간인지를 이 때로 정한다 */
+  const [now, setNow] = useState(() => new Date());
+  const quiet = useStoredQuietHours();
   const [error, setError] = useState<string | null>(null);
   const [moreError, setMoreError] = useState<string | null>(null);
   /** 처음부터 다시 읽는 중이다. 그동안 「더 보기」 가 새 응답을 버리고 옛 줄에 잇지 않게 막는다 */
@@ -95,6 +95,7 @@ export function NotificationList({
   const show = useCallback((next: NotificationPage) => {
     shown.current = next.items.length;
     setPage(next);
+    setNow(new Date());
     setError(null);
     setMoreError(null);
   }, []);
@@ -154,14 +155,17 @@ export function NotificationList({
     void load();
   }
 
+  const since = quiet && quietSince(quiet, now);
+
   return (
     <PageFrame
       title="알림"
       action={
         page && page.unreadCount > 0 ? (
           <Button
-            variant="outline"
+            variant="ghost"
             size="sm"
+            className="-mr-3 text-signal"
             disabled={marking}
             onClick={() => void markAll()}
           >
@@ -175,6 +179,15 @@ export function NotificationList({
           모두 읽음으로 바꾸지 못했어요. 잠시 뒤 다시 시도해 주세요.
         </Notice>
       ) : null}
+      {quiet && since ? (
+        <p
+          data-testid="notification-quiet-now"
+          className="mb-4 flex items-center gap-2.5 rounded-lg bg-primary-soft px-4 py-3 text-sm font-semibold text-primary-soft-foreground"
+        >
+          <Moon aria-hidden="true" className="size-5 shrink-0" />
+          {formatClock(quiet.end)}까지 소리 없이 모아 둬요
+        </p>
+      ) : null}
       {page === null ? (
         error ? (
           <LoadFailure message={error} onRetry={retry} />
@@ -182,28 +195,29 @@ export function NotificationList({
           <ListSkeleton />
         )
       ) : page.items.length === 0 ? (
-        <p className="py-10 text-center text-sm text-muted-foreground">
-          알림이 없어요.
+        <p className="flex flex-col items-center gap-2.5 py-36 text-sm font-semibold text-muted-foreground">
+          <Bell aria-hidden="true" className="size-9" />
+          아직 온 알림이 없어요
         </p>
       ) : (
         <div className="flex flex-col gap-4">
-          {groupNotifications(page.items).map((group) =>
-            group.name ? (
-              <section
-                key={group.items[0].id}
-                aria-label={group.name}
-                data-testid="notification-quiet"
-                className="rounded-md bg-muted pt-3 pb-1"
-              >
-                <h2 className="px-3 pb-1 text-xs font-semibold text-muted-foreground">
-                  {group.name}
-                </h2>
-                <Rows items={group.items} />
-              </section>
-            ) : (
-              <Rows key={group.items[0].id} items={group.items} />
-            ),
-          )}
+          {groupNotifications(page.items, now, since).map((group) => (
+            <section
+              key={group.items[0].id}
+              aria-label={group.name}
+              data-testid={
+                group.quiet ? "notification-quiet" : "notification-day"
+              }
+            >
+              <h2 className="mb-2 flex items-center gap-1.5 px-1 text-sm font-semibold text-foreground-soft">
+                {group.quiet ? (
+                  <Moon aria-hidden="true" className="size-4" />
+                ) : null}
+                {group.name}
+              </h2>
+              <Rows items={group.items} />
+            </section>
+          ))}
           {moreError ? (
             <LoadFailure message={moreError} onRetry={() => void loadMore()} />
           ) : page.nextCursor ? (
@@ -225,52 +239,16 @@ export function NotificationList({
 
 function Rows({ items }: { items: NotificationView[] }) {
   return (
-    <ul className="flex flex-col">
+    <ul className="overflow-hidden rounded-lg bg-card py-1 shadow-card">
       {items.map((item) => (
-        <li key={item.id} data-testid="notification-item">
-          <Row item={item} />
+        <li
+          key={item.id}
+          data-testid="notification-item"
+          className="relative not-first:before:absolute not-first:before:inset-x-4 not-first:before:top-0 not-first:before:h-px not-first:before:bg-border"
+        >
+          <NotificationRow item={item} />
         </li>
       ))}
     </ul>
-  );
-}
-
-const ROW = "flex min-h-11 items-center gap-3 rounded-md px-3 py-2 text-sm";
-
-/** 알림 한 줄이다. 갈 곳이 있으면 읽음으로 바꾸고 그곳으로 넘기는 `/n/<id>` 를 연다. 없으면 누를 수 없다. */
-function Row({ item }: { item: NotificationView }) {
-  const unread = item.readAt === null;
-  const content = (
-    <>
-      <span
-        aria-hidden="true"
-        className={cn("size-2 shrink-0 rounded-full", unread && "bg-signal")}
-      />
-      <span className="min-w-0 flex-1 truncate">
-        {unread ? <span className="sr-only">읽지 않음, </span> : null}
-        <span className={cn(unread && "font-semibold")}>{item.title}</span>
-        {item.body ? (
-          <span className="text-muted-foreground"> {item.body}</span>
-        ) : null}
-      </span>
-      <time
-        dateTime={item.createdAt}
-        title={formatFullTime(item.createdAt)}
-        className="shrink-0 text-xs text-muted-foreground"
-      >
-        {formatWhen(item.createdAt)}
-      </time>
-    </>
-  );
-  return notificationHref(item) === null ? (
-    <div className={ROW}>{content}</div>
-  ) : (
-    <Link
-      href={`/n/${item.id}`}
-      prefetch={false}
-      className={cn(ROW, "hover:bg-accent")}
-    >
-      {content}
-    </Link>
   );
 }
