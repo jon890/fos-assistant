@@ -2,8 +2,8 @@ package com.bifos.assistant.admin.usage.presentation;
 
 import com.bifos.assistant.usage.responsetime.application.dto.ResponseTimeBundle;
 import com.bifos.assistant.usage.responsetime.application.dto.ResponseTimeKindBundles;
-import com.bifos.assistant.usage.responsetime.domain.Percentiles;
-import com.bifos.assistant.usage.responsetime.domain.RoundTripSummary;
+import com.bifos.assistant.usage.responsetime.application.dto.ResponseTimeMetric;
+import com.bifos.assistant.usage.responsetime.application.dto.ResponseTimeRoundTrips;
 import java.time.LocalDate;
 import java.util.List;
 import lombok.AccessLevel;
@@ -56,8 +56,8 @@ public final class ResponseTimeAdminDtos {
 
     public record ResponseTimeMetricView(Long medianMs, Long p90Ms, int count) {
 
-        static ResponseTimeMetricView from(Percentiles percentiles) {
-            return new ResponseTimeMetricView(percentiles.median(), percentiles.p90(), percentiles.count());
+        static ResponseTimeMetricView from(ResponseTimeMetric metric) {
+            return new ResponseTimeMetricView(metric.median(), metric.p90(), metric.count());
         }
     }
 
@@ -71,7 +71,7 @@ public final class ResponseTimeAdminDtos {
         Integer toolTimeUnknownCalls,
         Integer describeRoundTrips) {
 
-        static ResponseTimeRoundTripView from(RoundTripSummary summary) {
+        static ResponseTimeRoundTripView from(ResponseTimeRoundTrips summary) {
             return new ResponseTimeRoundTripView(summary.perRunMedian(), summary.durationMedianMs(), summary.cacheReadRatio(), summary.missingRuns(),
                 summary.cacheUnknownCalls(), summary.toolTimeMedianMs(), summary.toolTimeUnknownCalls(), summary.describeRoundTrips());
         }

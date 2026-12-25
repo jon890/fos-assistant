@@ -1,7 +1,5 @@
 package com.bifos.assistant.usage.responsetime.application.dto;
 
-import com.bifos.assistant.usage.responsetime.domain.Percentiles;
-import com.bifos.assistant.usage.responsetime.domain.RoundTripSummary;
 import java.time.LocalDate;
 
 /**
@@ -25,11 +23,11 @@ public record ResponseTimeBundle(
     LocalDate lastDate,
     int failed,
     int cancelled,
-    Percentiles firstDisplay,
-    Percentiles firstAnswer,
-    Percentiles completed,
+    ResponseTimeMetric firstDisplay,
+    ResponseTimeMetric firstAnswer,
+    ResponseTimeMetric completed,
     Long prepMedianMs,
     int waitCount,
     Long waitMedianMs,
-    RoundTripSummary roundTrips) {
+    ResponseTimeRoundTrips roundTrips) {
 }
