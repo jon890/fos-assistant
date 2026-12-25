@@ -80,7 +80,7 @@ Next.js `standalone` 출력은 코드가 import 하지 않는 파일을 담지 �
 ### mermaid
 
 - `mermaid` 패키지를 web 의존성에 더하고 mermaid 블록이 있는 문서에서만 동적 import 한다. 다른 화면의 번들은 늘지 않는다.
-- `mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: "default", look: "handDrawn" })`. 블록 머리(`---\nconfig: ...\n---`)의 설정이 이 기본값을 덮지만 `securityLevel` 은 mermaid 가 문서 설정으로 바꾸지 못하게 막는다. `strict` 는 라벨의 HTML 을 정리해 위험한 태그를 빼고(`<br/>` 같은 줄바꿈은 남는다) 클릭 동작을 막는다([rule-57](../../../code-rules/rule-57.md) 의 경계와 같다).
+- `mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: "default", look: "handDrawn" })`. 블록 머리(`---\nconfig: ...\n---`)의 설정이 이 기본값을 덮지만 `securityLevel` 은 mermaid 가 문서 설정으로 바꾸지 못하게 막는다. `strict` 는 라벨의 HTML 을 정리해 위험한 태그를 빼고(`<br/>` 같은 줄바꿈은 남는다) 클릭 동작을 막는다([rule-55](../../../code-rules/rule-55.md) 의 경계와 같다).
 - 손그림은 mermaid 가 지원하는 그림 종류(flowchart, state 등)에만 듣는다. 지금 문서의 그림은 대부분 sequence 라 기본 모양으로 그려진다(스펙 REQ5).
 - 그림은 흰 바탕 상자 안에 그린다. 어두운 테마에서도 같은 바탕이다(스펙 DECISION16).
 - 블록마다 고유 id 로 `render` 를 부른다. 실패하면 mermaid 가 `body` 에 남긴 임시 요소를 지우고 그 블록만 원문 코드 블록과 오류 문구로 바꾼다.

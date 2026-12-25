@@ -233,7 +233,7 @@ test("다시 시도는 서버가 허락한 승인에만 있고 한 번만 보내
     await startNextCondition(page);
     const room = await roomWithAnswer(page);
     await routeRetry(page, "not_executable", false, room);
-    // 「다시 시도」 를 보일지는 작업 트리 응답으로 정하므로 그 응답이 온 뒤에 본다(rule-60).
+    // 「다시 시도」 를 보일지는 작업 트리 응답으로 정하므로 그 응답이 온 뒤에 본다(rule-59).
     const tree = page.waitForResponse(
       (response) => new URL(response.url()).pathname === "/api/work-tree",
     );

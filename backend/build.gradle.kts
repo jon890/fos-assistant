@@ -441,9 +441,9 @@ subprojects {
     }
 
     /**
-     * 코드 규칙은 config/checkstyle 의 설정 파일 셋이 갖는다.
+     * 코드 규칙은 config/checkstyle 의 설정 파일 둘이 갖는다.
      * error 는 태스크를 실패시키고 warning 은 보고서에만 남긴다.
-     * 규칙과 까닭은 checkstyle.xml 의 주석이, 기준 갱신 방법은 backend/docs/code-architecture.md 의 「코드 규칙의 기준 파일」 절이 갖는다.
+     * 규칙과 까닭은 checkstyle.xml 의 주석이, 예외 줄의 모양은 backend/docs/code-architecture.md 의 「코드 규칙의 예외」 절이 갖는다.
      */
     configure<CheckstyleExtension> {
         toolVersion = catalog.versions.checkstyle.get()

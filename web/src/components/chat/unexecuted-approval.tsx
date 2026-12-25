@@ -106,7 +106,7 @@ export function UnexecutedApprovalCard({
       <p data-testid="unexecuted-reason">
         {refusalText(action.errorCode ?? "")}
       </p>
-      {/* 「닫기」 를 앞에 둔다. 「다시 시도」 는 작업 트리 응답 뒤에 생겨 뒤에 붙으므로 「닫기」 자리를 밀지 않는다(rule-69). */}
+      {/* 「닫기」 를 앞에 둔다. 「다시 시도」 는 작업 트리 응답 뒤에 생겨 뒤에 붙으므로 「닫기」 자리를 밀지 않는다(rule-61). */}
       <div className="flex flex-wrap gap-x-2 gap-y-3">
         <Button
           size="sm"
