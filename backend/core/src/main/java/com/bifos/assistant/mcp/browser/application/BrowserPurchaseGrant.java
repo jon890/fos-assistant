@@ -434,6 +434,9 @@ public class BrowserPurchaseGrant {
         Optional<PurchaseSubmissions.Claim> claim;
         try {
             claim = submissions.claim(caller.originExecution(), grant, order);
+        } catch (PurchaseSubmissions.AnotherSubmitting ex) {
+            return new PurchaseActOutcome(true, Map.of("status", "another_purchase_submitting", "message",
+                "사용자의 다른 구매를 제출하는 중이라 결제 단추를 누르지 않았다. 10초쯤 뒤 주문서를 다시 읽고 같은 단추를 다시 누른다."));
         } catch (PurchaseSubmissions.ConfigurationMismatch ex) {
             return new PurchaseActOutcome(true, Map.of("status", "purchase_configuration_changed", "message",
                 "주문서의 실제 수량 또는 확인한 옵션이 선택과 다르다. 선택과 일치하도록 바로잡고 다시 읽는다. 결제 단추는 누르지 않았다."));
