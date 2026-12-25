@@ -7,6 +7,7 @@ import com.bifos.assistant.connector.action.domain.type.ActionDecision;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
+import com.bifos.assistant.connector.financial.domain.type.FinancialOperation;
 import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.crypto.domain.TextCipher;
 import com.bifos.assistant.shared.util.Sha256;
@@ -78,8 +79,8 @@ public final class ConnectorExecutionSnapshot {
 
     /** 저장과 읽기가 함께 쓰는 실제 소비 함수다. 검증 뒤에도 원문을 다시 직렬화하지 않는다. */
     public static ConnectorExecutionSnapshot validate(
-        String modelArgsJson, String executionArgsJson, String summaryJson, String scopeJson, String operation) {
-        require(operation != null && Set.of("CREATE", "MODIFY", "CANCEL").contains(operation));
+        String modelArgsJson, String executionArgsJson, String summaryJson, String scopeJson, String operationName) {
+        FinancialOperation operation = constant(FinancialOperation.class, operationName);
         JsonNode input = object(modelArgsJson, 16 * 1024);
         JsonNode args = object(executionArgsJson, 16 * 1024);
         JsonNode summary = object(summaryJson, 8 * 1024);
@@ -161,7 +162,7 @@ public final class ConnectorExecutionSnapshot {
     /** summary 가 보이는 동작이다. 주문서 준비는 summary 에 동작 칸이 없고 만들기 하나다. */
     public String operation() {
         JsonNode summary = object(summaryJson, 8 * 1024);
-        return ConnectorCheckoutSnapshot.is(summary) ? "CREATE" : text(summary.get("operation"), 1, 6);
+        return ConnectorCheckoutSnapshot.is(summary) ? FinancialOperation.CREATE.name() : text(summary.get("operation"), 1, 6);
     }
 
 
@@ -255,7 +256,7 @@ public final class ConnectorExecutionSnapshot {
         require(digest.of("execution_args_json", args).equals(row.executionArgsSha256())
             && digest.of("scope_json", scope).equals(row.scopeSha256()));
         JsonNode shown = object(summary, 8 * 1024);
-        String operation = ConnectorCheckoutSnapshot.is(shown) ? "CREATE" : text(shown.get("operation"), 1, 6);
+        String operation = ConnectorCheckoutSnapshot.is(shown) ? FinancialOperation.CREATE.name() : text(shown.get("operation"), 1, 6);
         ConnectorExecutionSnapshot snapshot = validate(modelArgs, args, summary, scope, operation);
         require(snapshot.storedRequestKey(digest, action.userId(), action.connectorId(), action.toolName())
             .equals(row.requestKey()));
@@ -320,7 +321,8 @@ public final class ConnectorExecutionSnapshot {
             return JSON.writeValueAsString(List.of(userId, connectorId, PAYMENT, execution.get("checkoutRef").stringValue()));
         }
         if (conditional(summary)) {
-            return ConnectorConditionalSnapshot.requestKey(execution, userId, connectorId, tool, summary.get("operation").stringValue());
+            return ConnectorConditionalSnapshot.requestKey(execution, userId, connectorId, tool,
+                constant(FinancialOperation.class, summary.get("operation").stringValue()));
         }
         return ConnectorOrderSnapshot.requestKey(execution, userId, connectorId, tool);
     }
@@ -420,6 +422,17 @@ public final class ConnectorExecutionSnapshot {
             && StandardCharsets.UTF_8.newEncoder().canEncode(value)
             && value.chars().noneMatch(Character::isISOControl));
         return value;
+    }
+
+
+    /** 원문의 글을 상수로 바꾼다. 모르는 글은 다른 검증 실패와 같은 예외다. */
+    static <E extends Enum<E>> E constant(Class<E> type, String name) {
+        for (E value : type.getEnumConstants()) {
+            if (value.name().equals(name)) {
+                return value;
+            }
+        }
+        throw invalid();
     }
 
 

@@ -10,14 +10,14 @@ import java.util.Set;
 import java.util.function.UnaryOperator;
 
 /**
- * 아침 브리핑이 답 맨 앞에 짚은 멈춘 일이다({@code proactive_check.resume_items}, resume-yesterday 설계 "짚은 일 기록").
+ * 아침 브리핑이 짚은 멈춘 일과 웹 서비스의 로그인 안내다({@code proactive_check.resume_items}, resume-yesterday 설계 "짚은 일 기록").
  *
  * <p>번호와 열쇠, 시각만 담고 사용자 글(이름, 질문)은 담지 않는다. 이름은 암호화한 답 글의 결과 블록에 있다. 답을 남긴 브리핑만 적으므로
  * 실패하거나 멈춘 날의 일은 다음 날 다시 짚힌다. 엔티티 저장이 덮지 않게 {@code ProactiveCheckRepository.recordResumeItems} 로만
  * 적는다.
  *
  * @param version 형식 버전. 지금은 {@link #VERSION} 이다
- * @param items 답의 항목 순서다
+ * @param items 브리핑 입력과 서버가 준 번호 순서다
  */
 public record ResumeItems(int version, List<Item> items) {
 

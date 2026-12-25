@@ -102,20 +102,20 @@ final class AcpRun {
         if (finished()) {
             return;
         }
-        switch (update.path("sessionUpdate").asString("")) {
-            case "agent_message_chunk" -> {
+        switch (AcpUpdateKind.of(update.path("sessionUpdate").asString(""))) {
+            case MESSAGE_CHUNK -> {
                 String text = update.path("content").path("text").asString("");
                 if (!text.isEmpty()) {
                     output.append(text);
                     add(event(RunEventKind.MESSAGE_DELTA, text, null, null, null, null, null));
                 }
             }
-            case "tool_call" -> {
+            case TOOL_CALL -> {
                 startTool(update);
                 completeTool(update, null);
             }
-            case "tool_call_update" -> completeTool(update, null);
-            default -> {
+            case TOOL_CALL_UPDATE -> completeTool(update, null);
+            case OTHER -> {
             }
         }
     }
@@ -148,10 +148,10 @@ final class AcpRun {
         }
         TokenUsage usage = usageOf(response.path("usage"));
         String stopReason = response.path("stopReason").asString("");
-        switch (stopReason) {
-            case "end_turn" -> end(RunOutcome.SUCCEEDED, "completed", RunEventKind.RUN_COMPLETED, null, usage);
-            case "cancelled" -> end(RunOutcome.CANCELLED, "cancelled", RunEventKind.RUN_CANCELLED, null, usage);
-            default -> end(RunOutcome.FAILED, "failed", RunEventKind.RUN_FAILED, "stop reason: " + stopReason, usage);
+        switch (AcpStopReason.of(stopReason)) {
+            case END_TURN -> end(RunOutcome.SUCCEEDED, "completed", RunEventKind.RUN_COMPLETED, null, usage);
+            case CANCELLED -> end(RunOutcome.CANCELLED, "cancelled", RunEventKind.RUN_CANCELLED, null, usage);
+            case OTHER -> end(RunOutcome.FAILED, "failed", RunEventKind.RUN_FAILED, "stop reason: " + stopReason, usage);
         }
     }
 
@@ -241,9 +241,9 @@ final class AcpRun {
     /** 끝난 상태일 때만 도구 끝 사건을 한 번 낸다. {@code denied} 가 있으면 상태와 관계없이 실패로 끝낸다. */
     private void completeTool(JsonNode toolCall, String denied) {
         String id = toolCall.path("toolCallId").asString("");
-        String status = toolCall.path("status").asString("");
-        boolean failed = denied != null || "failed".equals(status);
-        if (!failed && !"completed".equals(status) || !toolNames.containsKey(id) || !completedTools.add(id)) {
+        AcpToolStatus status = AcpToolStatus.of(toolCall.path("status").asString(""));
+        boolean failed = denied != null || status == AcpToolStatus.FAILED;
+        if (!failed && status != AcpToolStatus.COMPLETED || !toolNames.containsKey(id) || !completedTools.add(id)) {
             return;
         }
         long elapsed = (System.nanoTime() - toolStartedAt.getOrDefault(id, System.nanoTime())) / 1_000_000;

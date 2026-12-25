@@ -1,5 +1,7 @@
 package com.bifos.assistant.hermes;
 
+import com.bifos.assistant.hermes.domain.ConnectorSnapshotCapabilities;
+import com.bifos.assistant.hermes.application.dto.ConnectorProbeFailure;
 import com.bifos.assistant.hermes.application.port.ConnectorExecutionUnknown;
 import com.bifos.assistant.hermes.application.port.DashboardCallFailed;
 import com.bifos.assistant.hermes.application.port.ConnectorInstallConflict;
@@ -188,7 +190,7 @@ class HttpHermesConnectorClientTest {
         }
         assertThat(client.readCatalog().getFirst().snapshot()).isNull();
         var current = client.readCatalog().getFirst();
-        assertThat(current.snapshot().capabilities()).containsEntry("compile", true).containsEntry("start", false).containsEntry("status", false);
+        assertThat(current.snapshot().capabilities()).isEqualTo(new ConnectorSnapshotCapabilities(true, false, false));
         var old = new ConnectorManifest(current.id(), current.title(), current.description(), current.fields(), current.verifyTool(),
             current.mcpServer(), current.schema(), current.tools(), current.skills(),
             current.appearance(), current.singleBinding(), current.ownerBrowser(), current.ownerBrowserLoginUrl(),
@@ -1386,9 +1388,9 @@ class HttpHermesConnectorClientTest {
         server.expect(requestTo(url)).andRespond(withSuccess(
             "{\"ok\":false,\"error\":\"synthetic-secret-01\",\"tools\":[]}", MediaType.APPLICATION_JSON));
 
-        assertThat(client.probe(PROFILE, "demo")).isEqualTo(new ProbeResult(false, List.of(), "connection_closed"));
-        assertThat(client.probe(PROFILE, "demo").failure()).isEqualTo(ProbeResult.FAILURE_UNKNOWN);
-        assertThat(client.probe(PROFILE, "demo").failure()).isEqualTo("error");
+        assertThat(client.probe(PROFILE, "demo")).isEqualTo(new ProbeResult(false, List.of(), ConnectorProbeFailure.CONNECTION_CLOSED));
+        assertThat(client.probe(PROFILE, "demo").failure()).isEqualTo(ConnectorProbeFailure.UNKNOWN);
+        assertThat(client.probe(PROFILE, "demo").failure()).isEqualTo(ConnectorProbeFailure.ERROR);
         server.verify();
     }
 

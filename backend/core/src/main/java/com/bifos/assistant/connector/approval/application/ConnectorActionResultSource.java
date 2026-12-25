@@ -4,6 +4,7 @@ import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.chat.delivery.application.port.AutoTurnResultSource;
 import com.bifos.assistant.chat.delivery.application.dto.AutoTurnResult;
+import com.bifos.assistant.chat.delivery.application.dto.ResultOrigin;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionResult;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
@@ -131,6 +132,15 @@ public class ConnectorActionResultSource implements AutoTurnResultSource {
             .flatMap(Optional::stream)
             .toList();
         return autoTurnResults(conversationId, actions.resultsFor(conversationId, userId, actionIds), clock.instant());
+    }
+
+
+    @Override
+    public List<ResultOrigin> originsOf(Long conversationId, Long userId, List<String> keys) {
+        List<UUID> actionIds = keys.stream().map(ConnectorActionResultSource::actionIdOf).flatMap(Optional::stream).toList();
+        return actionIds.isEmpty() ? List.of() : rows.findByConversationIdAndUserIdAndPublicIdIn(conversationId, userId, actionIds).stream()
+            .map(action -> new ResultOrigin(action.originExecutionId(), null, action.status() == ActionStatus.SUCCEEDED))
+            .toList();
     }
 
 

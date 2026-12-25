@@ -288,6 +288,25 @@ class HandoffLoginJudgeRunsTest {
     }
 
 
+    @Test
+    @DisplayName("끝난 판단의 기록을 지우는 동안 로그인을 그만둬도 이미 끝난 run 에 멈추라고 보내지 않는다")
+    void purgesAfterLeavingRunningJudges() {
+        RunResult result = mock(RunResult.class);
+        when(result.succeeded()).thenReturn(true);
+        when(result.output()).thenReturn("{}");
+        when(runtime.awaitCompletion(any(), eq("run-1"), eq(RunWait.LOGIN_JUDGMENT))).thenReturn(result);
+        doAnswer(invocation -> {
+            runs.stopFor(ORIGIN);
+            return null;
+        }).when(purge).purgeNow(judge, agent);
+
+        assertThat(runs.run(request(false))).contains("{}");
+
+        verify(purge).purgeNow(judge, agent);
+        verify(runtime, never()).stop(any(), anyString());
+    }
+
+
     private static LoginJudgeRun request(boolean child) {
         return new LoginJudgeRun(USER, ORIGIN, child, "지시문", "화면 요약");
     }

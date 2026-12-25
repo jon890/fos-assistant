@@ -17,6 +17,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.bifos.assistant.hermes.domain.ConnectorTransport;
 import com.bifos.assistant.connector.connection.domain.ConnectionAuth;
 import com.bifos.assistant.connector.connection.domain.ConnectionFields;
 import com.bifos.assistant.connector.connection.domain.ConnectionSecrets;
@@ -155,7 +156,7 @@ class ConnectorOAuthFlowTest {
             .setControllerAdvice(new GlobalExceptionHandler()).alwaysExpect(ConnectorsResponseContract.matches())
             .alwaysExpect(InternalResponseContract.matches()).build();
         when(hermes.readCatalog()).thenReturn(List.of(
-            manifest(CONNECTOR, true, ConnectorManifest.TRANSPORT_LOCAL), manifest(PLAIN, false, ConnectorManifest.TRANSPORT_LOCAL),
+            manifest(CONNECTOR, true, ConnectorTransport.LOCAL), manifest(PLAIN, false, ConnectorTransport.LOCAL),
             manifest(LEGACY, true, null)));
         when(hermes.call(eq(CONNECTOR), eq("verify"), any(), any())).thenReturn(CallResult.success(JSON.createObjectNode()));
         when(oauth.authorizeUrl(any())).thenReturn(LOGIN);
@@ -638,8 +639,8 @@ class ConnectorOAuthFlowTest {
     /** 같은 GitHub App 으로 단추 연결을 마친 다른 플러그인 연결이다. 그 뒤의 호출 기록은 지운다. */
     private ConnectorConnection siblingConnected() throws Exception {
         when(hermes.readCatalog()).thenReturn(List.of(
-            manifest(CONNECTOR, true, ConnectorManifest.TRANSPORT_LOCAL), manifest(PLAIN, false, ConnectorManifest.TRANSPORT_LOCAL),
-            manifest(LEGACY, true, null), manifest(SIBLING, true, ConnectorManifest.TRANSPORT_LOCAL)));
+            manifest(CONNECTOR, true, ConnectorTransport.LOCAL), manifest(PLAIN, false, ConnectorTransport.LOCAL),
+            manifest(LEGACY, true, null), manifest(SIBLING, true, ConnectorTransport.LOCAL)));
         when(hermes.call(eq(SIBLING), eq("verify"), any(), any())).thenReturn(CallResult.success(JSON.createObjectNode()));
         apps.save(SIBLING, "example-client", CLIENT_SECRET, "demo-app", admin.id());
         mvc.perform(start(SIBLING, REDIRECT, "{\"repo\":\"me/career\"}")).andExpect(status().isOk());
@@ -703,7 +704,7 @@ class ConnectorOAuthFlowTest {
     }
 
 
-    private static ConnectorManifest manifest(String id, boolean button, String transport) {
+    private static ConnectorManifest manifest(String id, boolean button, ConnectorTransport transport) {
         List<ConnectorField> fields = List.of(
             new ConnectorField("repo", "DEMO_REPO", "저장소", "", false, true, null, null),
             new ConnectorField("token", "DEMO_TOKEN", "토큰", "", true, true, null, null));

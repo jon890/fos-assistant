@@ -4,9 +4,19 @@ import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.runtime.application.dto.RunCommand;
 import com.bifos.assistant.runtime.application.dto.RunResult;
 import com.bifos.assistant.runtime.domain.RuntimeTarget;
+import com.bifos.assistant.shared.concurrent.BackgroundTasks;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.usage.execution.application.dto.ModelAnswer;
 import com.bifos.assistant.usage.execution.application.dto.ModelAsk;
+import com.bifos.assistant.usage.execution.application.dto.ModelQuestion;
 import com.bifos.assistant.usage.execution.application.dto.UnfinishedRun;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.ModelAskCancelled;
+import java.time.Duration;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -19,18 +29,97 @@ import org.springframework.stereotype.Service;
  * 대화 turn 이나 위임이 아니라 모델에게 한 번 묻고 끝나는 실행을 보내고 결과를 기다린다. 화면 판단, 요약, 추천 질문, 뜻 판정이 쓴다.
  *
  * <p>보낸 실행의 번호를 실행 줄에 적고, 결과를 받지 못하면 남은 원격 실행을 정리하는 일까지 맡는다. 이런 실행은 대화가 없어 대화 멈추기로
- * 멈추지 않으므로 여기서 정리하지 않으면 Hermes 에 남는다. 실행 줄을 만드는 일과 받은 답을 읽어 줄을 끝내는 일은 부르는 쪽이 한다. 답의 모양과
- * 오류 코드가 부르는 쪽마다 다르기 때문이다. 입력과 답은 로그에 넣지 않는다. 트랜잭션 밖에서 부른다.
+ * 멈추지 않으므로 여기서 정리하지 않으면 Hermes 에 남는다. 실행 줄은 부르는 쪽이 만든다. 입력과 답은 로그에 넣지 않는다. 트랜잭션 밖에서 부른다.
+ *
+ * <p>짧은 판단은 {@link #ask} 를 부른다. 시간 제한, 답 읽기, 실패 구분, 실행 줄 끝내기까지 한 번에 한다. 결과를 받은 뒤의 일이 다른 요약, 추천 질문, 뜻
+ * 판정은 {@link #run(ModelAsk)} 으로 결과만 받고 실행 줄을 스스로 끝낸다.
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class ModelAskRuns {
 
+    /** {@link ModelQuestion#answerLimit()} 안에 답이 오지 않은 실행의 오류 코드다. */
+    public static final String TIMED_OUT = "TIMEOUT";
+
     private final AgentRuntimes runtimes;
     private final UserExecutionLimiter limiter;
     /** 실행 기록은 로그인 판단과 답 중 글 판단을 거쳐 이 빈으로 돌아오는 순환이 있어 부를 때 꺼낸다. */
     private final ObjectProvider<ExecutionRecorder> recorders;
+    private final BackgroundTasks backgroundTasks;
+
+
+    /**
+     * 한 번 묻고 답을 읽어 실행 줄까지 끝낸다. 던지지 않고 실패를 {@link ModelAnswer#failureCode()} 로 돌려준다.
+     *
+     * <p>답 글은 실행 줄에 적지 않고 사용량과 모델만 남긴다. 실행이 성공하면 답을 읽지 못해도 실행 줄은 성공이다. 읽은 값이 쓸 만한지는 {@code reader} 가
+     * 정한다.
+     *
+     * @param prepare 보낼 실행을 만든다. 보내기 직전의 확인도 여기서 한다. 던지면 보내지 않고 실행 줄을 실패로 남긴다
+     * @param onSubmitted run 번호를 받은 직후, 실행 줄에 적기 전에 부른다
+     * @param reader 답 글을 값으로 바꾼다. 답 글은 null 일 수 있다
+     */
+    public <T> ModelAnswer<T> ask(ModelQuestion question, Supplier<RunCommand> prepare, Consumer<String> onSubmitted, Function<String, T> reader) {
+        AgentExecution execution = question.execution();
+        RunResult result = null;
+        String code;
+        try {
+            ModelAsk ask = new ModelAsk(execution, prepare.get(), question.runWait(), question.unfinished());
+            result = run(ask, onSubmitted, waiting -> within(question, waiting));
+            if (!result.succeeded()) {
+                code = question.failedRunCode() == null ? failureCode(result) : question.failedRunCode();
+                recorders.getObject().fail(execution, question.agent(), result, question.choice(), code);
+                return new ModelAnswer<>(null, result, code);
+            }
+            recorders.getObject().complete(execution, question.agent(), result, question.choice());
+            return new ModelAnswer<>(reader.apply(result.output()), result, null);
+        } catch (ModelAskCancelled ex) {
+            code = ex.code();
+        } catch (AnswerTimedOut ex) {
+            code = TIMED_OUT;
+        } catch (RuntimeException ex) {
+            code = ex instanceof ApiException api ? api.code().name() : question.errorCode();
+            log.info("모델에게 한 번 묻는 실행이 실패했다 executionId={} code={} kind={}", execution.id(), code, ex.getClass().getSimpleName());
+        }
+        failQuietly(execution, code);
+        return new ModelAnswer<>(null, result, code);
+    }
+
+
+    /** 결과를 {@link ModelQuestion#answerLimit()} 까지만 기다린다. 넘으면 {@link AnswerTimedOut} 이다. 두지 않았으면 런타임 쪽 한도만 따른다. */
+    private RunResult within(ModelQuestion question, Supplier<RunResult> waiting) {
+        Duration limit = question.answerLimit();
+        if (limit == null) {
+            return waiting.get();
+        }
+        CompletableFuture<RunResult> answer = new CompletableFuture<>();
+        backgroundTasks.start("model-ask-wait-" + question.execution().id(), () -> {
+            try {
+                answer.complete(waiting.get());
+            } catch (RuntimeException ex) {
+                answer.completeExceptionally(ex);
+            }
+        });
+        try {
+            return answer.get(limit.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (TimeoutException ex) {
+            throw new AnswerTimedOut(ex);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("interrupted while waiting for the model answer", ex);
+        } catch (ExecutionException ex) {
+            throw ex.getCause() instanceof RuntimeException runtime ? runtime : new IllegalStateException(ex.getCause());
+        }
+    }
+
+
+    /** 정한 시간 안에 답이 오지 않았다. */
+    private static final class AnswerTimedOut extends RuntimeException {
+
+        private AnswerTimedOut(Throwable cause) {
+            super(cause);
+        }
+    }
 
 
     /** 보내고 끝날 때까지 기다린다. 자세한 약속은 {@link #run(ModelAsk, Consumer, Function)} 과 같다. */
@@ -49,7 +138,7 @@ public class ModelAskRuns {
      * @param onSubmitted run 번호를 받은 직후, 실행 줄에 적기 전에 부른다
      * @param awaiting 결과를 기다리는 일을 받아 부른다. 더 짧은 상한을 두려면 여기서 감싼다. 던지면 결과를 받지 못한 것으로 본다
      */
-    public RunResult run(ModelAsk ask, Consumer<String> onSubmitted, Function<Supplier<RunResult>, RunResult> awaiting) {
+    RunResult run(ModelAsk ask, Consumer<String> onSubmitted, Function<Supplier<RunResult>, RunResult> awaiting) {
         RunCommand command = ask.command();
         String runId = runtimes.of(command.target()).submit(command);
         try {

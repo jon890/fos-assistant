@@ -11,6 +11,7 @@ import com.bifos.assistant.feedback.domain.FeedbackEvent;
 import com.bifos.assistant.feedback.domain.type.FeedbackActor;
 import com.bifos.assistant.feedback.domain.type.FeedbackEventType;
 import com.bifos.assistant.feedback.domain.type.FeedbackSubjectType;
+import com.bifos.assistant.feedback.domain.type.MaintenanceMode;
 import com.bifos.assistant.feedback.infra.FeedbackEventRepository;
 import com.bifos.assistant.mcp.McpCallSigner;
 import com.bifos.assistant.memory.application.MemoryArchiving;
@@ -140,12 +141,9 @@ class MemoryMaintenanceTest {
         assertThat(event.reasonCode()).isEqualTo("ARCHIVE");
         assertThat(event.actor()).isEqualTo(FeedbackActor.SYSTEM);
         assertThat(event.subjectVersion()).isEqualTo("1");
-        assertThat(event.detail().mode()).isEqualTo("APPLY");
+        assertThat(event.detail().mode()).isEqualTo(MaintenanceMode.APPLY);
         assertThat(event.detail().ruleVersion()).isEqualTo(4);
-        assertThat(event.detail().evidence())
-            .containsEntry("idleDays", 90)
-            .containsEntry("unwantedMarks", 1)
-            .doesNotContainKey("archivable");
+        assertThat(event.detail().evidence().toString()).isEqualTo("{\"idleDays\":90,\"unwantedMarks\":1,\"retrieval\":\"SEARCH\"}");
         assertThat(events.findByUserIdAndEventTypeOrderByOccurredAtAscIdAsc(dad.id(), FeedbackEventType.MAINTENANCE_PROPOSED))
             .as("후보 사건은 더 만들지 않는다")
             .isEmpty();
@@ -192,7 +190,7 @@ class MemoryMaintenanceTest {
         List<FeedbackEvent> applied = appliedOf(dad, newer);
         assertThat(applied).hasSize(1);
         assertThat(applied.get(0).reasonCode()).isEqualTo("DEDUP");
-        assertThat(applied.get(0).detail().evidence()).containsEntry("keepMemoryId", older.id().intValue());
+        assertThat(applied.get(0).detail().evidence().toString()).isEqualTo("{\"keepMemoryId\":" + older.id() + ",\"sameCount\":2}");
     }
 
 

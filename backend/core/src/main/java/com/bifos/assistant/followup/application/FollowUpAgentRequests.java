@@ -23,6 +23,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -182,6 +183,18 @@ public class FollowUpAgentRequests {
             // 찾은 뒤 그 사이에 화면에서 끝냈거나 지웠다.
             return new FollowUpFinish(FollowUpFinish.Status.NOT_FOUND, List.of());
         }
+    }
+
+
+    /** 그 할 일들 가운데 {@code ref} 가 가리키는 것이 이미 끝났거나 지워졌는가. 번호나 제목으로 찾는다. 지워진 줄은 번호로만 알 수 있다. */
+    public boolean closedAmong(CurrentUser user, Set<String> publicIds, String ref) {
+        List<FollowUp> rows = followUps.findByUserIdAndPublicIdIn(user.id(), publicIds.stream().map(UUID::fromString).toList());
+        Optional<UUID> id = uuid(ref.strip());
+        if (id.isPresent()) {
+            return publicIds.contains(id.get().toString()) && rows.stream().noneMatch(row -> row.publicId().equals(id.get()) && row.status().open());
+        }
+        String wanted = normalized(ref);
+        return !wanted.isEmpty() && rows.stream().anyMatch(row -> !row.status().open() && normalized(row.title()).contains(wanted));
     }
 
 
