@@ -54,9 +54,15 @@ const LOGIN_CARDS: Shown[] = [
   {
     name: "저장 안내가 붙은 입력 카드",
     testId: "login-card",
-    text: "저장",
+    text: "저장한 로그인",
     login: {
       ...LONG,
+      // 안내 두 가지가 함께 붙는 가장 긴 경우다
+      valueSaving: {
+        state: "not_saved",
+        reason: "financial",
+        storedUnused: true,
+      },
       providers: [
         {
           id: "00112233aabbccdd",
@@ -95,7 +101,7 @@ const LOGIN_CARDS: Shown[] = [
   {
     name: "거부 카드",
     testId: "login-card",
-    text: "저장해 두었어요(확인 안 됨)",
+    text: "저장해 둘게요(확인 안 됨)",
     login: {
       ...LONG,
       step: "REJECTED",
