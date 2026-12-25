@@ -1,6 +1,7 @@
 package com.bifos.assistant.chat.turn.application;
 
 import com.bifos.assistant.chat.turn.domain.TurnRunRef;
+import com.bifos.assistant.chat.turn.application.dto.CardFact;
 import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
 import com.bifos.assistant.runtime.application.dto.RunResult;
 import com.bifos.assistant.usage.execution.domain.TurnSlot;
@@ -67,6 +68,9 @@ public final class TurnHandle {
     /** 이 turn 에서 끝난 run 의 결과다. 끝난 차례대로다. */
     @Getter(AccessLevel.NONE)
     final List<RunResult> steerRuns = new CopyOnWriteArrayList<>();
+    /** 이 turn 이 도는 중 사용자가 카드에서 한 일을 알린 글이다. {@link #steerLock} 안에서만 읽고 쓴다. */
+    @Getter(AccessLevel.NONE)
+    final List<CardFact> cardFacts = new ArrayList<>();
 
     /** 대기 글 turn 이 대화 자리를 잡은 시각이다. 응답 시간의 앞 turn 대기가 여기서 끝난다. 다른 turn 은 비어 있다. */
     volatile Instant openedAt;

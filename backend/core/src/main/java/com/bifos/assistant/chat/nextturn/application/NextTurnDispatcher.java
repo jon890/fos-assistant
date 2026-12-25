@@ -77,7 +77,7 @@ public class NextTurnDispatcher {
     private final TurnSteers steers;
     private final ConversationEntry entry;
     private final DeployIntake intake;
-    private final HeldContinuations held;
+    private final List<HeldContinuations> held;
     /** 판단 서비스가 다음 차례를 열려고 이것을 부르므로 부를 때 꺼낸다. */
     private final ObjectProvider<MidTurnJudgeService> judges;
 
@@ -157,7 +157,7 @@ public class NextTurnDispatcher {
     public void dispatchAfterStartup() {
         Set<Long> conversationIds = new LinkedHashSet<>(pendingMessages.conversationsReadyToSend());
         conversationIds.addAll(wake.conversationsToWake());
-        conversationIds.addAll(held.conversations());
+        held.forEach(source -> conversationIds.addAll(source.conversations()));
         for (Long conversationId : conversationIds) {
             try {
                 tryNext(conversationId);
@@ -191,12 +191,16 @@ public class NextTurnDispatcher {
 
     /** 미뤄 둔 이어 가기를 연다. 실패해도 대기 메시지와 결과는 정한다. */
     private boolean startHeld(Long conversationId) {
-        try {
-            return held.start(conversationId);
-        } catch (RuntimeException ex) {
-            log.warn("미뤄 둔 이어 가기를 열지 못했다 conversationId={}", conversationId, ex);
-            return false;
+        for (HeldContinuations source : held) {
+            try {
+                if (source.start(conversationId)) {
+                    return true;
+                }
+            } catch (RuntimeException ex) {
+                log.warn("미뤄 둔 이어 가기를 열지 못했다 conversationId={}", conversationId, ex);
+            }
         }
+        return false;
     }
 
 
