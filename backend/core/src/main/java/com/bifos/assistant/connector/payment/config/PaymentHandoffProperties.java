@@ -1,9 +1,9 @@
 package com.bifos.assistant.connector.payment.config;
 
+import jakarta.validation.constraints.NotNull;
 import java.time.Duration;
 import java.util.List;
 import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.validation.annotation.Validated;
 
 /**
@@ -16,10 +16,7 @@ import org.springframework.validation.annotation.Validated;
  */
 @Validated
 @ConfigurationProperties(prefix = "assistant.payment-handoff")
-public record PaymentHandoffProperties(@DefaultValue("10m") Duration waitLimit, @DefaultValue("30m") Duration resubmitWithin,
-    @DefaultValue( {
-        "3m", "10m", "25m"}) List<Duration> reminders,
-    @DefaultValue("30m") Duration deferAfter){
+public record PaymentHandoffProperties(Duration waitLimit, Duration resubmitWithin, @NotNull List<Duration> reminders, Duration deferAfter) {
 
     /** 0 이하이면 기동을 멈춘다. 묶음이 바로 결과 모름으로 닫히거나 다시 누르기가 늘 막히는데 기동은 성공해 알아채지 못한다. */
     public PaymentHandoffProperties {
@@ -32,7 +29,11 @@ public record PaymentHandoffProperties(@DefaultValue("10m") Duration waitLimit, 
         if (deferAfter == null || deferAfter.isZero() || deferAfter.isNegative()) {
             throw new IllegalStateException("assistant.payment-handoff.defer-after must be longer than zero: " + deferAfter);
         }
-        reminders = reminders == null ? List.of() : List.copyOf(reminders);
+        reminders = reminders == null ? null : checked(reminders, deferAfter);
+    }
+
+
+    private static List<Duration> checked(List<Duration> reminders, Duration deferAfter) {
         for (int i = 0; i < reminders.size(); i++) {
             Duration at = reminders.get(i);
             // 늘어나는 순서여야 몇 번째 알림까지 보냈는지를 수 하나로 센다. 내리기 뒤의 알림은 보내지 못하니 막는다
@@ -40,5 +41,6 @@ public record PaymentHandoffProperties(@DefaultValue("10m") Duration waitLimit, 
                 throw new IllegalStateException("assistant.payment-handoff.reminders must increase and stay before defer-after: " + reminders);
             }
         }
+        return List.copyOf(reminders);
     }
 }

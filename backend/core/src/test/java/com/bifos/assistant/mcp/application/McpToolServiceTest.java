@@ -39,6 +39,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.testsupport.ApplicationSettings;
 import com.bifos.assistant.usage.execution.application.ExecutionContextSourceWriter;
 import com.bifos.assistant.usage.execution.application.ExecutionDeliveryWriter;
 import com.bifos.assistant.usage.execution.application.ExecutionOutputs;
@@ -52,6 +53,7 @@ import com.bifos.assistant.orchestration.application.dto.WorkOrigin;
 import com.bifos.assistant.orchestration.application.dto.WorkWait;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -72,7 +74,7 @@ class McpToolServiceTest {
     private final MemoryService memories = mock(MemoryService.class);
     private final McpToolService tools = new McpToolService(
         memories,
-        QueryEmbedder.disabled(),
+        new QueryEmbedder(ApplicationSettings.of(MemoryEmbeddingProperties.class), null),
         artifacts,
         mock(AgentDelegationService.class),
         mock(SentTextAttachments.class),
@@ -150,7 +152,7 @@ class McpToolServiceTest {
     @Test
     @DisplayName("기억 검색은 질문 임베딩을 먼저 만들어 넘기고 임베딩이 실패하면 빈 벡터로 키워드 검색을 한다")
     void embedsQuestionBeforeSearchAndFallsBackOnFailure() {
-        MemoryEmbeddingProperties enabled = new MemoryEmbeddingProperties("http://embedding.test", "test-model", null, null, null, null, null, null);
+        MemoryEmbeddingProperties enabled = new MemoryEmbeddingProperties("http://embedding.test", "test-model", Duration.ofMillis(400), Duration.ofSeconds(30), 16, 16, 4_000, Duration.ofSeconds(60));
         when(memories.searchFor(any(), any(), any(), anyInt(), any(), any()))
             .thenReturn(new MemorySearchPage(List.of(), null, MemoryRelevance.SEARCH_HYBRID));
         MemorySearchCursor cursor = MemorySearchCursor.first("바퀴 언제 바꿨지");
@@ -171,7 +173,7 @@ class McpToolServiceTest {
     @Test
     @DisplayName("키워드만으로 매긴 검색의 다음 페이지는 질문을 임베딩하지 않는다")
     void skipsQueryEmbeddingForKeywordContinuation() {
-        MemoryEmbeddingProperties enabled = new MemoryEmbeddingProperties("http://embedding.test", "test-model", null, null, null, null, null, null);
+        MemoryEmbeddingProperties enabled = new MemoryEmbeddingProperties("http://embedding.test", "test-model", Duration.ofMillis(400), Duration.ofSeconds(30), 16, 16, 4_000, Duration.ofSeconds(60));
         when(memories.searchFor(any(), any(), any(), anyInt(), any(), any()))
             .thenReturn(new MemorySearchPage(List.of(), null, MemoryRelevance.SEARCH_KEYWORD));
         List<String> embedded = new ArrayList<>();
@@ -201,7 +203,7 @@ class McpToolServiceTest {
         McpCaller caller = mock(McpCaller.class);
         when(caller.user()).thenReturn(user);
         McpToolService service = new McpToolService(
-            memories, QueryEmbedder.disabled(), artifacts, delegations, mock(SentTextAttachments.class), mock(DelegationWaiter.class), capabilities,
+            memories, new QueryEmbedder(ApplicationSettings.of(MemoryEmbeddingProperties.class), null), artifacts, delegations, mock(SentTextAttachments.class), mock(DelegationWaiter.class), capabilities,
             mock(ExecutionDeliveryWriter.class), mock(ExecutionOutputs.class), mock(ExecutionContextSourceWriter.class),
             mock(AgentRepository.class), mock(AgentConnectorBindings.class), mock(McpFollowUpTools.class),
             mock(McpToolCatalog.class), mock(KnowledgeDocuments.class, invocation -> ""), Clock.systemUTC(), new ServiceTimeProperties("Asia/Seoul"), mock(ExecutionProgress.class));
@@ -230,7 +232,7 @@ class McpToolServiceTest {
         McpCaller caller = mock(McpCaller.class);
         when(caller.user()).thenReturn(user);
         McpToolService service = new McpToolService(
-            memories, QueryEmbedder.disabled(), artifacts, delegations, mock(SentTextAttachments.class), mock(DelegationWaiter.class), capabilities,
+            memories, new QueryEmbedder(ApplicationSettings.of(MemoryEmbeddingProperties.class), null), artifacts, delegations, mock(SentTextAttachments.class), mock(DelegationWaiter.class), capabilities,
             mock(ExecutionDeliveryWriter.class), mock(ExecutionOutputs.class), mock(ExecutionContextSourceWriter.class),
             mock(AgentRepository.class), mock(AgentConnectorBindings.class), mock(McpFollowUpTools.class),
             mock(McpToolCatalog.class), mock(KnowledgeDocuments.class, invocation -> ""), Clock.systemUTC(), new ServiceTimeProperties("Asia/Seoul"), mock(ExecutionProgress.class));

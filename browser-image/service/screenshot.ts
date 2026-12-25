@@ -1,8 +1,10 @@
 import type { CDPSession, Page, Protocol } from "playwright-core";
+import { limits } from "./read-values.ts";
 import { mergeFrames } from "./frames.ts";
 import { pageExpression } from "./page-read.ts";
 import { framesSafe, photoExpression } from "./photo-check.ts";
 import { allowSite, ScreenFailure, type SiteRules } from "./sites.ts";
+import { typedCodes } from "./typed-codes.ts";
 
 const maxEncoded = Math.floor((2 * 1024 * 1024 * 4) / 3);
 type PageValue = Parameters<typeof mergeFrames>[2] & { url: string };
@@ -41,7 +43,7 @@ async function frameClip(session: CDPSession, width: number) {
 
 /**
  * 화면의 글과 요소를 읽거나 사진을 찍는다. photo.engine 은 그 연결에 등록한 선택자 엔진의 이름이다. photo.frame 을 주면 사진을 그 폭과
- * 품질의 작은 그림으로 찍는다. 작은 그림도 사진과 같은 검사(photo-check.ts)를 거친다.
+ * 품질의 작은 그림으로 찍는다. 작은 그림도 사진과 같은 검사(photo-check.ts)를 거친다. maxText 는 읽을 글의 상한이다.
  */
 export async function readScreen(
   page: Page,
@@ -55,6 +57,7 @@ export async function readScreen(
   signal: AbortSignal,
   purchaseAssigned = false,
   find?: string,
+  maxText: number = limits.MAX_TEXT,
 ) {
   allowSite(beforeUrl, rules);
   const { frameTree } = await session.send("Page.getFrameTree");
@@ -81,13 +84,22 @@ export async function readScreen(
           purchaseAssigned,
           fieldValues: true,
           find,
+          maxText,
         }),
   )) as PageValue;
   const documentUrl = value.url;
   if (documentUrl?.startsWith("chrome-error://"))
     throw new ScreenFailure("page_unreachable");
   if (beforeUrl !== documentUrl) throw new ScreenFailure("page_changed");
-  if (!photo) await mergeFrames(session, frameTree, value, rules);
+  if (!photo) {
+    await mergeFrames(session, frameTree, value, rules, maxText);
+    for (const row of value.elements) {
+      if (!row.shown_code || !typedCodes.has(String(row.shown_code))) continue;
+      delete row.shown_code;
+      row.value_withheld = true;
+      row.value_present = true;
+    }
+  }
   const readable = (url: string) => {
     try {
       allowSite(url, rules);
@@ -103,12 +115,13 @@ export async function readScreen(
       return url === "about:blank" || url === "about:srcdoc" || readable(url);
     });
   const checkPhoto = async (
-    top: { safe?: boolean },
+    top: { safe?: boolean; codes?: string[] },
     tree: Protocol.Page.FrameTree,
     engine: string,
   ) => {
     if (
       top.safe !== true ||
+      top.codes?.some((code) => typedCodes.has(code)) ||
       !actualFramesReadable() ||
       !framesReadable(tree, readable) ||
       !(await framesSafe(page, session, engine, tree))

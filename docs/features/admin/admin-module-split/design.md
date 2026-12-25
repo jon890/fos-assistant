@@ -39,7 +39,7 @@
 | --- | --- | --- |
 | `agent` | `Agent` 엔티티, `AgentRepository`, `AppUser`, `AppUserRepository`, `AgentConnectorBindings` 포트 | 아래 "에이전트 등록과 수정의 몫" 을 따른다 |
 | `mcp` | `AgentToken` | `mcp.application.dto` 에 토큰의 보임 값 dto 를 둔다 |
-| `people` | `AllowedPerson` | `people.application.dto` 에 보임 값 dto 를 둔다 |
+| `user` | `AllowedPerson` | `user.application.dto` 에 보임 값 dto 를 둔다 |
 | `toolset` | `AgentToolPolicy` | `agent.application.dto` 의 정책 값 dto 를 쓴다 |
 | `usage` | `CostByDay`, `CostByModel`, `CostByAgent`, `CostByFingerprint` | 집계 값만 담은 record 이면 `usage.application.dto` 로 옮긴다. 도메인 규칙이 섞였으면 dto 를 새로 두고 변환한다 |
 

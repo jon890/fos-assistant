@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.ResumeRef;
+import com.bifos.assistant.chat.conversation.domain.SentParts;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
@@ -265,6 +267,33 @@ class McpMemoryForgetToolTest {
         } finally {
             checks.delete(saved);
         }
+    }
+
+
+    @Test
+    @DisplayName("비서가 쓴 제안의 시작 글에 지우라는 말이 있어도 지우지 않고, 사용자가 같은 메시지에 직접 쓴 말이 있으면 지운다")
+    void refusesProposalStartText() throws Exception {
+        Memory memory = memories.create(current(dad), MemoryScope.USER, "회사 이야기", "본문", false);
+        String offered = "회사 이야기 기억에서 지워 줘";
+        Instant now = Instant.now();
+        SentParts.Part pressed = new SentParts.Part(1L, offered.length(), now, null, ResumeRef.proposal(UUID.randomUUID()));
+        ask(ChatMessage.fromUser(conversation.id(), dad.id(), offered, now).withSentParts(new SentParts(List.of(pressed))));
+
+        JsonNode refused = call(memory.id());
+
+        assertThat(isError(refused)).isTrue();
+        assertThat(text(refused)).contains(NOT_ASKED);
+        assertThat(memoryRepository.findById(memory.id()).orElseThrow().status()).isEqualTo(MemoryStatus.ACCEPTED);
+
+        String typed = "회사 얘기는 잊어 줘. 기억에서 지워 줘";
+        ask(ChatMessage.fromUser(conversation.id(), dad.id(), offered + "\n\n" + typed, now)
+            .withSentParts(new SentParts(List.of(pressed, new SentParts.Part(2L, typed.length(), now)))));
+        assertThat(isError(call(memory.id()))).isFalse();
+    }
+
+
+    private void ask(ChatMessage question) {
+        jdbc.update("UPDATE agent_execution SET question_message_id = ? WHERE id = ?", messages.save(question).id(), run.id());
     }
 
 

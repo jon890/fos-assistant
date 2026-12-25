@@ -29,6 +29,7 @@ import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.crypto.application.DataKeyService;
 import com.bifos.assistant.crypto.application.DataKeyWriter;
+import com.bifos.assistant.crypto.application.dto.BackfillDirection;
 import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.crypto.domain.TextCipher;
 import com.bifos.assistant.crypto.config.DataEncryptionProperties;
@@ -428,7 +429,7 @@ class ConnectorActionExecutionTest {
         assertThat(ConnectorExecutionSnapshot.open(fixture.action(), row, new ForcedCipher(cipher, false), digest)
             .scopeJson())
                 .isEqualTo(value(BASE, "scopeJson"));
-        DataEncryptionProperties disabled = new DataEncryptionProperties("", "", false, Duration.ofMinutes(1), 20, null, 0);
+        DataEncryptionProperties disabled = new DataEncryptionProperties("", "", false, Duration.ofMinutes(1), 20, BackfillDirection.SEAL, 200);
         DataKeyService withoutKek = new DataKeyService(new FileKeyEncryptionKeys(disabled), writer, keys, disabled, Clock.systemUTC());
         assertThat(withoutKek.enabled()).isFalse();
         assertThatThrownBy(() -> ConnectorExecutionSnapshot.open(fixture.action(), row, withoutKek, digest))

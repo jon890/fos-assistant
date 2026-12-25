@@ -328,7 +328,7 @@ class ScheduledScenarioTest extends EventWatchTestSupport {
             var running = jdbc.queryForMap("SELECT id, conversation_id FROM agent_execution WHERE user_id = ? AND profile_name = ? AND status = 'RUNNING'",
                 evaluation.id(), primary.hermesProfile());
             assertThat(followUps.propose(evaluation, ((Number)running.get("conversation_id")).longValue(), ((Number)running.get("id")).longValue(), proposed,
-                null, false)).isEqualTo(FollowUpProposalOutcome.CREATED);
+                null, false, null)).isEqualTo(FollowUpProposalOutcome.CREATED);
         }
         return roomAnswer;
     }

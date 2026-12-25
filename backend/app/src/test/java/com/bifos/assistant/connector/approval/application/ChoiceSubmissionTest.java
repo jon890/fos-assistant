@@ -392,8 +392,8 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
             List.of(Map.of("ref", "e1", "kind", "button", "label", "결제하기", "delegatable", true)), false, "doc");
         var screen = new ScreenRead("tab", read, null, "https://example.org/checkout", "1");
         when(tabs.screenSince(actor.browserKey())).thenReturn(Optional.of(now));
-        when(tabs.readAssigned(any(), any(), any(), any(), any())).thenReturn(screen);
-        gate.remember(actor, gate.assignedRead(actor, screen, List.of()));
+        when(tabs.readAssigned(any(), any(), any(), any(), any(), any())).thenReturn(screen);
+        gate.remember(actor, gate.assignedRead(actor, screen, List.of(), null));
         when(acts.assigned(any(), any(), any(), any(), any(), any())).thenAnswer(call -> {
             if (order != null) {
                 assertThat(flow().phase()).isEqualTo(PaymentPhase.RESUBMITTING);

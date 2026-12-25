@@ -3,6 +3,7 @@ package com.bifos.assistant.context;
 import com.bifos.assistant.context.config.ContextProperties;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.testsupport.ApplicationSettings;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
@@ -12,13 +13,13 @@ import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
 
-/** Memory 신선도 설정의 기본값과 바인딩을 확인한다. */
+/** Memory 신선도 설정의 값과 바인딩을 확인한다. */
 class ContextPropertiesTest {
 
     @Test
-    @DisplayName("Memory 신선도 기준을 비우면 양수인 기본 기간과 빈 collection 기준을 쓴다")
+    @DisplayName("application.yml 의 Memory 신선도 기준은 양수 기간이고 collection 기준은 비어 있다")
     void usesDefaultsWhenMemoryFreshnessSettingsAreMissing() {
-        ContextProperties properties = new ContextProperties(4, Duration.ofHours(6), null, null);
+        ContextProperties properties = ApplicationSettings.of(ContextProperties.class);
 
         assertThat(properties.memoryStaleAfter()).isPositive();
         assertThat(properties.memoryCollectionStaleAfter()).isEmpty();

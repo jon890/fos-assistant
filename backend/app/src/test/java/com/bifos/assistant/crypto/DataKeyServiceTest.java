@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.crypto.application.DataKeyRewrapper;
 import com.bifos.assistant.crypto.application.DataKeyService;
+import com.bifos.assistant.crypto.application.dto.BackfillDirection;
 import com.bifos.assistant.crypto.domain.AesGcm;
 import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.crypto.domain.entity.UserDataKey;
@@ -193,7 +194,7 @@ class DataKeyServiceTest {
     void rewrapsKeysWrappedWithOldKek() {
         Long userId = anyUserId();
         FileKeyEncryptionKeys oldKeks = new FileKeyEncryptionKeys(
-            new DataEncryptionProperties(properties.kekFile(), "test-kek-0", true, properties.dekCacheTtl(), 10, null, 0));
+            new DataEncryptionProperties(properties.kekFile(), "test-kek-0", true, properties.dekCacheTtl(), 10, BackfillDirection.SEAL, 200));
         byte[] dataKey = new byte[32];
         Arrays.fill(dataKey, (byte)3);
         UserDataKey row = keys.saveAndFlush(UserDataKey.wrapped(

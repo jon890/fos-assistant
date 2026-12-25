@@ -10,7 +10,7 @@ import static org.mockito.Mockito.when;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 
-import com.bifos.assistant.people.infra.AllowedPersonRepository;
+import com.bifos.assistant.user.infra.AllowedPersonRepository;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageContents;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;

@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.artifact.config;
 
+import jakarta.validation.constraints.NotNull;
 import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
@@ -10,16 +11,18 @@ import org.springframework.validation.annotation.Validated;
 @Validated
 @ConfigurationProperties(prefix = "assistant.artifact.source")
 public record ArtifactSourceProperties(
-    List<String> allowedHosts, Duration connectTimeout, Duration readTimeout, Duration totalTimeout) {
-
-
-    private static final Duration DEFAULT_CONNECT_TIMEOUT = Duration.ofSeconds(5);
-    private static final Duration DEFAULT_READ_TIMEOUT = Duration.ofSeconds(10);
-    private static final Duration DEFAULT_TOTAL_TIMEOUT = Duration.ofSeconds(30);
+    @NotNull List<String> allowedHosts, Duration connectTimeout, Duration readTimeout, Duration totalTimeout) {
 
     public ArtifactSourceProperties {
-        allowedHosts = allowedHosts == null ? List.of() : List.copyOf(allowedHosts);
-        for (String host : allowedHosts) {
+        allowedHosts = allowedHosts == null ? null : checkedHosts(allowedHosts);
+        requirePositive("connect-timeout", connectTimeout);
+        requirePositive("read-timeout", readTimeout);
+        requirePositive("total-timeout", totalTimeout);
+    }
+
+
+    private static List<String> checkedHosts(List<String> hosts) {
+        for (String host : hosts) {
             if (host == null
                 || host.matches("\\d+\\.\\d+\\.\\d+\\.\\d+")
                 || !host.matches("[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+")
@@ -28,17 +31,13 @@ public record ArtifactSourceProperties(
                     "assistant.artifact.source.allowed-hosts must contain lowercase ASCII DNS names");
             }
         }
-        connectTimeout = positive(connectTimeout, DEFAULT_CONNECT_TIMEOUT, "connect-timeout");
-        readTimeout = positive(readTimeout, DEFAULT_READ_TIMEOUT, "read-timeout");
-        totalTimeout = positive(totalTimeout, DEFAULT_TOTAL_TIMEOUT, "total-timeout");
+        return List.copyOf(hosts);
     }
 
 
-    private static Duration positive(Duration value, Duration defaultValue, String name) {
-        Duration result = value == null ? defaultValue : value;
-        if (result.isZero() || result.isNegative()) {
+    private static void requirePositive(String name, Duration value) {
+        if (value == null || value.isZero() || value.isNegative()) {
             throw new IllegalStateException("assistant.artifact.source." + name + " must be positive");
         }
-        return result;
     }
 }

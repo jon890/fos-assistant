@@ -48,7 +48,7 @@ public class MemoryContextSettings implements MemoryContextBudgets {
 
 
     public MemoryContextSettings(
-        GroupSettingStore settings, @Value("${assistant.context.index-budget-ratio:4}") int indexBudgetRatio) {
+        GroupSettingStore settings, @Value("${assistant.context.index-budget-ratio}") int indexBudgetRatio) {
         this.settings = settings;
         this.indexBudgetRatio = indexBudgetRatio > 0 ? indexBudgetRatio : 4;
     }
