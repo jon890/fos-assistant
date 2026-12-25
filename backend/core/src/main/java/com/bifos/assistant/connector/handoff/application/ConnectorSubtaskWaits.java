@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -54,8 +55,13 @@ import org.springframework.transaction.support.TransactionTemplate;
 @RequiredArgsConstructor
 public class ConnectorSubtaskWaits implements SubtaskWaits {
 
+    /** 로그인됐는지 확인하지 못한 채 사람이 이어서 하기를 고른 뒤 하위 작업에 주는 글이다. */
+    static final String LOGIN_UNCONFIRMED = "로그인됐는지 확인하지 못했어요. 지금 화면을 먼저 확인하고 멈춘 단계부터 이어서 해 주세요. 로그인이 안 돼 있으면 로그인을 다시 요청해 주세요.";
+
     static final String APPROVAL_RESUME = "멈춘 승인한 작업을 이어 간다. approval_resume 도구를 한 번 부른다.";
     static final String UNAVAILABLE = "사용자에게 넘긴 화면이 닫혔거나 연결이 끊겨 그 단계를 마치지 못했다. 그 단계는 다시 하지 말고 지금까지 한 것으로 마무리한다.";
+    /** 함께 기다리던 로그인 카드가 그 카드의 대화를 지워 닫혔을 때의 글이다(docs/features/chat/mobile-default-chat/design.md 의 「대화를 지울 때」). */
+    static final String SHARED_LOGIN_DROPPED = "기다리던 로그인 카드가 닫혔고 로그인은 끝나지 않았다. 로그인이 필요하면 다시 요청하고 멈춘 단계부터 이어 간다.";
     static final String REJECTED = "사용자가 그 동작을 거절했다. 같은 동작을 다시 시도하지 말고 지금까지 한 것으로 마무리한다.";
     static final String EXPIRED = "사용자가 답하지 않아 그 동작의 승인이 만료됐다. 같은 동작을 다시 시도하지 말고 지금까지 한 것으로 마무리한다.";
     static final String EXECUTED = "사용자가 승인한 동작이 끝났다.";
@@ -115,7 +121,7 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
         if (!read.delivered().isEmpty()) {
             results.markDelivered(read.delivered(), clock.instant());
         }
-        return String.join("\n\n", read.state().inputs());
+        return String.join("\n\n", Stream.concat(read.state().inputs().stream(), endedPayment(subtaskId, since).stream()).toList());
     }
 
 
@@ -134,6 +140,14 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
         PaymentSubtaskInputs payments = paymentInputs.getIfAvailable();
         Optional<String> reason = payments == null ? Optional.empty() : payments.failureReason(subtaskId, since);
         return reason.or(() -> actionNoRetryReason(subtaskId, since));
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<String> endedPayment(Long subtaskId, Instant since) {
+        PaymentSubtaskInputs payments = paymentInputs.getIfAvailable();
+        return payments == null ? Optional.empty() : payments.endedPayment(subtaskId, since);
     }
 
 
@@ -326,8 +340,14 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
             // 막힌 주문서 준비의 「다시 하기」 다. 준비를 다시 시작하면 카드가 넘기기를 잊으므로 카드 번호를 찾지 못하면 번호 없이 준다
             return Optional.of(offerWaits.offerOfHandoff(subtaskId, action.id()).map(ConnectorSubtaskWaits::retryInput).orElse(RETRY));
         }
+        if (handoff.outcome() == HandoffOutcome.DONE_UNCONFIRMED) {
+            return Optional.of(LOGIN_UNCONFIRMED);
+        }
         if (handoff.outcome() == HandoffOutcome.DONE) {
             return Optional.of(handoff.need().done());
+        }
+        if (handoff.outcome() == HandoffOutcome.STOPPED && actions.droppedWithOtherConversation(action.id(), subtaskId)) {
+            return Optional.of(SHARED_LOGIN_DROPPED);
         }
         return handoff.outcome() == HandoffOutcome.UNAVAILABLE ? Optional.of(UNAVAILABLE) : Optional.empty();
     }

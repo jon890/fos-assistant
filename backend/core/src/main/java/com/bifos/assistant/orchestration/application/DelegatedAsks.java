@@ -181,6 +181,15 @@ public class DelegatedAsks implements WaitingAsksSource {
 
 
     /**
+     * 일의 결과를 전하는 비서 답의 실행인가. 그 답이 다시 맡긴 하위 실행과 일 자체의 실행은 아니다. 예매와 딸린 기록의 묶음만 쓰게 할 때 본다
+     * ({@code docs/features/proactive/linked-change/design.md} 의 「결과 답에서 묶음 쓰기」).
+     */
+    public boolean deliversWorkResult(Long executionId, Long rootId) {
+        return executionId.equals(rootId) && resultDeliveries.workOfAttempt(rootId).isPresent();
+    }
+
+
+    /**
      * 그 줄들 가운데 끝 상태가 아닌 줄에 답을 기다리는 질문이 있는가. 일 단위 기다림이 질문이 생기면 바로 풀린다(스펙 DECISION16). 사람이 고르기 카드에서 골라
      * 지나온 질문은 열려 있어도 줄을 막지 않으므로 세지 않는다.
      */

@@ -2,7 +2,7 @@
 
 covers: `docs/features/proactive/linked-change/spec.md`
 
-요구와 결정은 [스펙](spec.md) 이 갖는다. 이 문서는 어느 모듈이 무엇을 맡고 어떤 순서로 바꾸는지를 정한다. PR1 만 구현했다.
+요구와 결정은 [스펙](spec.md) 이 갖는다. 이 문서는 어느 모듈이 무엇을 맡고 어떤 순서로 바꾸는지를 정한다. PR1 과 PR2 를 구현했다.
 
 [이어서 하던 행동 제안](../next-step-habit/design.md)의 구조를 다시 쓴다. 새 테이블, 컬럼, API, 도구, 카드 모양은 만들지 않는다.
 판단은 공통 지침의 새 절로 풀고, 코드는 글로 지킬 수 없는 것에만 쓴다. 묶음을 따로 보호하는 것, 사람이 없는 실행에서 빼는 것, 하루 정리에서 플러그인의 쓰기를 막는 것, 결과 답에서 묶음을 쓰게 하는 것이다.
@@ -41,7 +41,7 @@ covers: `docs/features/proactive/linked-change/spec.md`
 | 비슷한 주제 막기는 습관 문서와 다른 글을 서로 비교하지 않는다. 걸린 뒤 같은 답에서 다시 부르면 만든다 | `MemoryTopicSimilarity.similarTo`, `McpSimilarTopics.refuse` | 같은 방식으로 묶음은 묶음끼리만 비교한다 |
 | 정비 규칙은 모델 없이 문서를 보관한다. 90일 동안 문맥에 들어가지도 읽히지도 않고 "관련 없음" 이나 "틀림" 이 눌린 문서와, 제목과 본문이 같은 사본이다 | `MemoryMaintenanceRules.archive`, `dedup` | 몇 달 뒤의 예매가 끝나기 전에 치워질 수 있어 묶음을 뺀다 |
 | 하루 정리는 합치기, 남은 제안 옮기기, 깨진 연결 고치기로만 문서를 쓴다 | `MemoryCaptureLimit.organizeGate` | 이 길을 막아도 보관은 남는다 |
-| 맡긴 일이 질문을 올리면 사람이 맡긴 일이어도 그 결과 답은 기억을 쓰지 못한다 | `DelegatedAsks.memoryReadOnly`, `McpController` | 지출의 분류를 물은 일의 결과 답에서 묶음을 남기지 못한다 |
+| 맡긴 일이 질문을 올리면 사람이 맡긴 일이어도 그 결과 답은 기억을 쓰지 못한다 | `DelegatedAsks.memoryReadOnly`, `McpController` | 지출의 분류를 물은 일의 결과 답에서 묶음을 남기지 못한다. PR2 가 묶음만 열었다 |
 | 기본 비서의 영역 전체를 보는 하루 정리는 기억 도구 밖의 도구도 부른다. 기억 도구만 받는 것은 신원 영역의 정리다 | `ProactiveCheckGuard.restrictedMemory`, `ProactiveCheck.organizesAllAreas`, `ProactiveCheckRun.instructions` | 묶음을 읽는 실행이 바깥 서비스에 쓸 수 있어 따로 막는다 |
 | 예약 작업의 읽기 전용 표시(`view_only`)는 지시문만 고르고 도구를 막지 않는다. 하루 정리도 이미 그 지시를 받는다 | `AgentExecution.viewOnly`, `UnattendedInstructions`, `CheckTrigger.viewOnly` | 이 표시만으로는 서버 경계가 되지 않는다 |
 | 살펴보기 트리의 플러그인 호출은 이미 읽기 경계로 판정한다. 승인 방식이 `none` 이 아닌 도구만 거절하므로, `none` 으로 선언한 쓰기는 통과한다. 하루 정리도 이 트리다 | `ConnectorPolicyService.checkBoundary`, `ToolPolicyDecision.decide` | 이 판정을 하루 정리에서만 좁힌다 |
@@ -155,7 +155,8 @@ flowchart LR
 | --- | --- |
 | `MemoryTopicSimilarity.similarTo` | 묶음은 묶음하고만 비교한다. 습관 문서와 나머지 글은 지금처럼 나눈다 |
 | `MemoryMerges.replaceable` | 묶음은 옛 문서로 대신할 수 없다. 대화, 하루 정리, 기억 도구의 `replaces` 가 모두 여기를 지난다. 대신하지 못한 번호는 지금처럼 결과에 알린다 |
-| `KnowledgeDocuments.write` | 하루 정리는 묶음을 새로 쓰지도 고치지도 못한다. `NO_SOURCE` 로 거절한다. 보관은 된다 |
+| `MemorySaveTargets.sameText` | 제목과 본문이 같은 글을 찾을 때도 묶음은 묶음하고만 비교한다. 글이 같은 일반 문서가 있다고 묶음을 저장한 것으로 답하지 않는다 |
+| `KnowledgeDocuments.write`, `MemoryCaptureService.remember` | 하루 정리는 묶음을 새로 쓰지도 고치지도 못한다. `LINKED_RECORD` 로 거절하고 결과의 첫 줄은 `saved=false status=linked_record` 다. 보관은 된다 |
 | `MemoryLinks.brokenIn`, `fixable` | 묶음을 뺀다. 하루 정리가 연결을 고치며 본문을 다시 쓰지 않는다 |
 | `MemoryMaintenanceJob` | 정비 규칙 둘의 대상에서 묶음을 뺀다. `RULE_VERSION` 을 올린다 |
 | `ProactiveCheckInstructions.MEMORY_ORGANIZE_RULES` | "제목이 「딸린 기록:」 으로 시작하는 문서는 예매나 구매마다 하나다. 서로 합치거나 고치지 않는다. 본문의 상태가 끝남이거나, 관람 시각이나 반품 기한이 지나 더 바뀔 수 없으면 보관하고, 아직 바뀔 수 있거나 확실하지 않으면 남긴다" 를 더한다 |
@@ -215,9 +216,9 @@ flowchart LR
 4. 새 문서면 key 가 묶음의 앞머리이고, 고치는 문서면 그 사용자의 묶음이다. `replaces` 는 비어 있다.
 
 - 보관(`knowledge_archive`)은 열지 않는다. 더 쓸 일이 없는 묶음은 상태를 끝남으로 적어 두면 하루 정리가 보관한다.
-- 하나라도 아니면 지금 거절을 그대로 돌려준다. 다른 기억과 습관 문서는 이 답에서 여전히 쓰지 못한다.
+- 1번이나 2번이 아니면 지금 거절을 그대로 돌려준다. 1번과 2번은 맞고 3번이나 4번이 아니면 묶음만 새로 쓰거나 고칠 수 있다고 알리고 거절한다. 다른 기억과 습관 문서는 이 답에서 여전히 쓰지 못한다.
 - 예약 작업과 아침 브리핑에서 올라온 일은 2번에서 걸린다. 사용자가 정한 경계([맡은 에이전트의 질문 카드](../../agent/delegated-ask/spec.md) DECISION21)는 그 두 곳의 일에 관한 것이라 바뀌지 않는다.
-- 대상 문서의 확인은 `memory.application` 의 조회 하나로 두고, 컨트롤러는 결과만 받는다. 주인이 아니거나 없는 번호는 거짓이다.
+- 대상 문서의 확인은 `memory.application` 의 조회 하나로 두고, 컨트롤러는 결과만 받는다(`KnowledgeDocuments.ownsLinkedRecord`). 주인이 아니거나 없는 번호는 거짓이다.
 - 예외가 여는 답은 "기억" 과 "개인 지식" 절을 받지 않는 범위로 돈다. 그래서 새 절은 묶음을 쓰는 법을 스스로 다 적는다.
 - 멈추라는 말은 이 예외에 넣지 않는다. 사용자의 말을 받은 답이 바로 적게 새 절에 쓴다. 그 답은 사람이 보낸 글의 답이라 지금도 기억을 쓴다.
 
@@ -307,12 +308,12 @@ flowchart LR
 | --- | --- | --- |
 | `knowledge_write`, `memory_remember` | `replaces` 에 묶음을 준다 | 새 문서는 만들고 그 묶음은 대신하지 못한 번호로 알린다. 묶음만 주어도 같다 |
 | `knowledge_write` | 사람이 없는 실행이 묶음의 key 로 새로 쓴다 | `COLLECTION_NOT_ALLOWED` |
-| `knowledge_write`, `memory_remember` | 하루 정리가 묶음을 쓰거나 고치거나 합친다 | `LINKED_RECORD`. 읽고 보관만 할 수 있다고 알린다 |
+| `knowledge_write`, `memory_remember` | 하루 정리가 묶음을 쓰거나 고치거나 합친다 | `LINKED_RECORD`. 첫 줄이 `saved=false status=linked_record` 이고, 읽고 보관만 할 수 있다고 알린다 |
 | `memory_read`, `memory_search`, `knowledge_archive` | 사람이 없는 실행이 묶음을 가리킨다. 하루 정리는 뺀다 | 없는 문서와 같다 |
 | 플러그인의 쓰기 도구 | 하루 정리 트리가 부른다 | `READ_ONLY_RUN` |
 | 플러그인의 로그인 넘기기 | 하루 정리 트리의 호출이 멈춘다 | 남기지 않는다. 카드와 알림이 없다 |
 | `browser_login_needed`, `task_create`, `task_update`, `task_set_state` | 하루 정리 트리가 부른다 | 바깥 서비스를 읽기만 한다고 알리고 거절한다 |
-| `knowledge_write` | 사람이 시작한 일의 결과 답이 묶음을 쓴다 | 지금은 거절, 앞으로 허용. `knowledge_archive` 는 지금처럼 거절 |
+| `knowledge_write` | 질문을 올려 따로 돈 일의 결과 답이 묶음을 쓴다 | 사람이 시작한 일이면 허용한다. `knowledge_archive` 와 `replaces`, 다른 문서는 거절한다 |
 
 관리자의 공통 지침 화면에는 절이 하나 는다. 절 목록은 서버 응답을 그대로 그리므로 웹 코드는 바꾸지 않는다.
 

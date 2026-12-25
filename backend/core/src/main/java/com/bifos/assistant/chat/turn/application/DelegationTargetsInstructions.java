@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -53,6 +54,13 @@ class DelegationTargetsInstructions {
     static final String PURCHASE_SCOPE_FIRST = "신규 구매 요청은 후보 조회나 주문서 준비도 agent_delegate_steps 의 purchase_scope 로 먼저 맡긴다. "
         + "외부 화면이나 주문 내역은 구매 범위를 등록한 뒤에 읽는다. 로그인 확인도 범위를 등록한 뒤에 한다. "
         + "구매 추천을 맡기면 반복 구매의 이전 주문 내역부터 비교하고 다른 포장과 묶음, 할인과 적립 조건을 실제 상세에서 확인하도록 task 에 적는다. 비교한 목록과 추천 근거, 필요한 다음 행동을 말한다. 후보 선택 전이나 주문·결제를 하지 않았다는 정상 대기 상태는 카드에 맡긴다.";
+
+    /** 연결이 떨어진 에이전트가 있을 때만 줄 앞에 붙이는 뜻풀이다. 어느 일이 그 서비스의 일인지와 어떻게 말할지는 모델이 정한다. */
+    static final String DETACHED_MEANING = "「연결이 떨어짐」 은 사용자가 그 에이전트에서 직접 떼어 지금은 그 에이전트도 쓸 수 없는 서비스다. 그 에이전트 화면(/agents/<code>)의 「이 에이전트가 쓰는 연결」 에서 사용자가 다시 붙일 수 있다. "
+        + "시킨 일이 소개나 스킬로 보아 그 에이전트가 그 서비스로 하던 일이면, 다른 방법으로 찾거나 필요한 것을 되묻기 전에 지금 떨어져 있어 맡길 수 없다는 것과 다시 붙일 화면의 링크를 답의 첫머리에 알린다. 그 에이전트에게 맡기지 않는다. 다른 방법으로도 할 수 있으면 그 뒤에 덧붙인다. 상관없는 일이면 꺼내지 않는다.";
+
+    /** 준비하는 중인 연결이 있는 에이전트가 있을 때만 줄 앞에 붙이는 뜻풀이다. 시간은 서버가 정하고 어떻게 말할지는 모델이 정한다. */
+    static final String PREPARING_MEANING = "「준비하는 중」 은 계정은 연결돼 있고 서버가 그 에이전트에 반영하는 중이라 그 에이전트도 아직 쓸 수 없는 서비스다. 다시 로그인할 필요가 없고 저절로 끝난다. 괄호의 분은 늦어도 준비되기까지 남은 시간이고, 없으면 언제 끝날지 모른다.";
 
     /** 상한에 걸려 잘렸을 때 구역 끝에 붙인다. */
     static final String TRUNCATED = "목록에 없는 에이전트는 agent_list 로 본다.";
@@ -114,6 +122,12 @@ class DelegationTargetsInstructions {
         List<Agent> others = all.size() > MAX_TARGETS ? all.subList(0, MAX_TARGETS) : all;
         String header = AgentExecution.LAST_CHOICE_INTAKE ? HEADER.replace(LOGIN_IN_WORK, PURCHASE_SCOPE_FIRST + "\n" + LOGIN_IN_WORK) : HEADER;
         StringBuilder text = new StringBuilder(header).append('\n');
+        if (others.stream().anyMatch(agent -> !capabilities.getOrDefault(agent.id(), AgentCapabilities.NONE).detachedConnectors().isEmpty())) {
+            text.append(DETACHED_MEANING).append('\n');
+        }
+        if (others.stream().anyMatch(agent -> !capabilities.getOrDefault(agent.id(), AgentCapabilities.NONE).preparingConnectors().isEmpty())) {
+            text.append(PREPARING_MEANING).append('\n');
+        }
         for (Agent agent : others) {
             text.append('\n').append(line(agent, capabilities.getOrDefault(agent.id(), AgentCapabilities.NONE)));
         }
@@ -136,6 +150,14 @@ class DelegationTargetsInstructions {
         }
         if (!capabilities.skills().isEmpty()) {
             parts.add("스킬: " + String.join(", ", capabilities.skills()));
+        }
+        if (!capabilities.detachedConnectors().isEmpty()) {
+            parts.add("연결이 떨어짐: " + String.join(", ", capabilities.detachedConnectors()));
+        }
+        if (!capabilities.preparingConnectors().isEmpty()) {
+            parts.add("준비하는 중: " + capabilities.preparingConnectors().stream()
+                .map(preparing -> preparing.readyInMinutes() == null ? preparing.name() : preparing.name() + "(" + preparing.readyInMinutes() + "분)")
+                .collect(Collectors.joining(", ")));
         }
         if (!parts.isEmpty()) {
             line.append(" (").append(String.join(" / ", parts)).append(')');

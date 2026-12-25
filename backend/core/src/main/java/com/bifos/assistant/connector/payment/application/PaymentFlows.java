@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.payment.application;
 
+import com.bifos.assistant.chat.delivery.application.ResultDeliveryReads;
 import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.runtime.domain.WithheldToolContent;
@@ -132,8 +133,8 @@ public class PaymentFlows implements PaymentFlowHooks {
     /** 한 {@code WRAPPING} 에서 카드 없이 누르는 팝업 거절 단추의 상한이다. */
     static final int MAX_WRAP_CLICKS = 3;
     /** 사람이 닫은 넘기기의 까닭이다. {@link #answered} 가 읽는다. */
-    private static final Set<HandoffOutcome> ANSWERED = EnumSet.of(HandoffOutcome.DONE, HandoffOutcome.STOPPED, HandoffOutcome.UNAVAILABLE,
-        HandoffOutcome.MOVED_ON);
+    private static final Set<HandoffOutcome> ANSWERED = EnumSet.of(HandoffOutcome.DONE, HandoffOutcome.DONE_UNCONFIRMED,
+        HandoffOutcome.STOPPED, HandoffOutcome.UNAVAILABLE, HandoffOutcome.MOVED_ON);
 
     private final AppUserRepository users;
     private final LastChoiceOffers choices;
@@ -167,6 +168,7 @@ public class PaymentFlows implements PaymentFlowHooks {
     private final UserExecutionLimiter limiter;
     private final SubtaskTexts subtaskTexts;
     private final CardBrowserKeys browserKeys;
+    private final ResultDeliveryReads results;
     /** 다른 구매의 제출이 끝나기를 기다려 확정 단추를 미룬 묶음이다. 아직 비서에게 정리를 맡기지 않았으므로 turn 이 끝나도 정리가 끝난 것으로 보지 않는다. */
     private final Set<Long> confirmWaiting = ConcurrentHashMap.newKeySet();
 
@@ -187,13 +189,51 @@ public class PaymentFlows implements PaymentFlowHooks {
      * 주문서를 다시 여는 중에 사람이 마쳤거나 그만둔 구매인가. 다시 열라는 지시를 받고 이미 돌던 답이 주문서를 또 넘기면 같은 주문을 두 번 결제할 수 있어 거절한다(스펙 DECISION4).
      * 내역으로 결제를 확인하기 전이거나 그만뒀으면 같은 구매를 모두 거절하고, 내역으로 확인해 닫힌 뒤에는 그 전에 시작한 실행만 거절한다. 새 메시지로 부탁했거나 사람이 고쳐 다시
      * 시킨 구매는 막지 않는다.
+     *
+     * @param differentOrder 비서가 닫은 결제와 다른 주문이라고 밝혔다. 맡긴 구매에서 끝냄이나 그만둠으로 닫은 결제는 보지 않는다
      */
-    boolean answeredReopening(AgentExecution origin) {
+    boolean answeredReopening(AgentExecution origin, boolean differentOrder) {
         return roots(origin.userId(), origin.conversationId()).stream()
             .filter(root -> root.flow().kind() == PaymentKind.ORDER_SHEET && root.flow().retried())
+            .filter(root -> !(differentOrder && origin.subtaskId() != null && closedByUser(root.flow().phase())))
             .filter(root -> Objects.equals(root.flow().scope().subtaskId(), origin.subtaskId())
                 && (origin.subtaskId() != null || samePurchaseQuestion(root.first(), origin)))
             .anyMatch(root -> todoClosedWhileReopening(root.flow()) || reopeningAnsweredAt(root).filter(at -> refusesLateSheet(root.flow().phase(), at, origin)).isPresent());
+    }
+
+
+    /**
+     * 같은 맡긴 구매에서 사람이 끝냄이나 그만둠으로 닫은 결제다. 나중에 닫은 것이 앞이다. 화면에 남은 결제 전 주문서를 다시 넘기면 같은 주문을 두 번 결제할 수 있어 결제 종류와
+     * 상관없이 찾는다. 상품 이름은 비서가 적은 글이라 서버가 비교하지 않는다. 새 메시지로 부탁했거나 사람이 고쳐 다시 시킨 구매에는 없다.
+     */
+    List<PaymentFlow> closedPayments(AgentExecution origin) {
+        return roots(origin.userId(), origin.conversationId()).stream()
+            .filter(root -> root.flow().stoppedAt() != null && closedByUser(root.flow().phase()))
+            .filter(root -> sameDelegatedPurchase(root, origin)).map(PaymentRoot::flow)
+            .sorted(Comparator.comparing(PaymentFlow::stoppedAt).reversed()).toList();
+    }
+
+
+    private static boolean closedByUser(PaymentPhase phase) {
+        return phase == PaymentPhase.TODO_DONE || phase == PaymentPhase.STOPPED;
+    }
+
+
+    /**
+     * 그 하위 작업의 실행과, 그 일의 결과를 받아 전하는 답을 같은 구매로 본다. 답이 새로 맡긴 하위 작업은 함께 부탁한 다른 구매일 수 있어 막지 않는다. 닫은 뒤 사람이 고쳐 다시
+     * 시킨 구매는 새 부탁이라 그 뒤에 시작한 실행과 결과 답을 막지 않는다.
+     */
+    private boolean sameDelegatedPurchase(PaymentRoot root, AgentExecution origin) {
+        Long purchase = root.flow().scope().subtaskId();
+        if (purchase == null) {
+            // 직접 대화는 할 일을 닫아도 이어 가는 답이 없고, 한 질문에 상품이 여럿일 수 있어 여기서 막지 않는다
+            return false;
+        }
+        if (origin.subtaskId() != null) {
+            return purchase.equals(origin.subtaskId()) && !correctedAfter(origin, root.flow().stoppedAt());
+        }
+        return subtasks.findById(purchase).filter(task -> !task.queuedAt().isAfter(root.flow().stoppedAt()) || origin.startedAt().isBefore(task.queuedAt()))
+            .map(DelegatedSubtask::workId).filter(work -> results.workOfAttempt(origin.id()).filter(work::equals).isPresent()).isPresent();
     }
 
 
@@ -1453,10 +1493,20 @@ public class PaymentFlows implements PaymentFlowHooks {
 
     @Override
     @Transactional(readOnly = true)
-    public Set<Long> reopenedAuthentications(Collection<ConnectorAction> handoffs) {
+    public Set<Long> reopenedPayments(Collection<ConnectorAction> handoffs) {
         return handoffs.stream()
-            .filter(row -> row.paymentRootId() != null && peek(row.paymentRootId()).filter(found -> reopenedAuthentication(found.flow(), row)).isPresent())
+            .filter(row -> row.paymentRootId() != null && peek(row.paymentRootId()).filter(found -> reopenedSheet(found.flow(), row) || reopenedAuthentication(found.flow(), row)).isPresent())
             .map(ConnectorAction::id).collect(Collectors.toSet());
+    }
+
+
+    /** 만료되거나 할 일로 내린 화면 대신 다시 연 주문서인가. 사람이 응답한 뒤에 붙는 추가 인증 화면은 다시 연 것이 아니다. */
+    private boolean reopenedSheet(PaymentFlow flow, ConnectorAction row) {
+        if (flow.kind() != PaymentKind.ORDER_SHEET || Objects.equals(row.id(), row.paymentRootId())) {
+            return false;
+        }
+        return handoffRows(row.paymentRootId()).stream().filter(earlier -> earlier.id() < row.id()).reduce((first, second) -> second)
+            .filter(earlier -> earlier.handoff().outcome() != HandoffOutcome.DONE).isPresent();
     }
 
 

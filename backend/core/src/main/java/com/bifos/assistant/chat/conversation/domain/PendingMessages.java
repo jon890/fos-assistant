@@ -2,6 +2,7 @@ package com.bifos.assistant.chat.conversation.domain;
 
 import com.bifos.assistant.chat.conversation.domain.type.PendingJudgment;
 import com.bifos.assistant.chat.conversation.domain.type.SteerState;
+import com.bifos.assistant.chat.conversation.domain.type.TextSource;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -132,7 +133,7 @@ public record PendingMessages(boolean held, List<PendingMessage> items) {
             .filter(item -> !item.carried())
             .map(item -> new SentParts.Part(
                 item.id(), item.content().length(), item.createdAt(), item.replyMessageId(), item.resume(), lineOf(item.judgment()),
-                item.card() ? true : null))
+                item.source().card(), item.source().button()))
             .toList();
         return parts.isEmpty() ? null : new SentParts(parts);
     }
@@ -217,17 +218,16 @@ public record PendingMessages(boolean held, List<PendingMessage> items) {
 
 
     public PendingMessages append(String content, Instant now, Long replyMessageId, ResumeRef resume, PlanEdit planEdit) {
-        return append(content, now, replyMessageId, resume, planEdit, false, false);
+        return append(content, now, replyMessageId, resume, planEdit, TextSource.PERSON, false);
     }
 
 
-    /** {@link #append(String, Instant, Long, ResumeRef, PlanEdit)} 와 같고, 카드 단추가 만든 이어 가기 글인지와 품질 평가의 글인지 함께 둔다. */
+    /** {@link #append(String, Instant, Long, ResumeRef, PlanEdit)} 와 같고, 글을 누가 만들었는지와 품질 평가의 글인지 함께 둔다. */
     public PendingMessages append(String content, Instant now, Long replyMessageId, ResumeRef resume, PlanEdit planEdit,
-        boolean card, boolean evaluation) {
+        TextSource source, boolean evaluation) {
         List<PendingMessage> next = new ArrayList<>(items);
-        PendingMessage added = new PendingMessage(nextId(now), content, now, null, false, replyMessageId, resume, planEdit);
-        PendingMessage marked = card ? added.asCard() : added;
-        next.add(evaluation ? marked.asEvaluation() : marked);
+        PendingMessage added = new PendingMessage(nextId(now), content, now, null, false, replyMessageId, resume, planEdit).withSource(source);
+        next.add(evaluation ? added.asEvaluation() : added);
         return new PendingMessages(held, next);
     }
 

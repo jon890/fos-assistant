@@ -111,7 +111,7 @@ public class ResumeCards implements ResumableStops {
     /** 대기 줄의 탭 이어 하기 글을 취소하면 그 일의 「다시 시킴」 을 풀어 다시 누를 수 있게 한다. 취소 API 가 실패하지 않게 예외는 로그만 남긴다. */
     @EventListener
     public void onCancelled(PendingResumeCancelled event) {
-        if (event.resume().briefing()) {
+        if (event.resume().catalog() == null) {
             return;
         }
         try {

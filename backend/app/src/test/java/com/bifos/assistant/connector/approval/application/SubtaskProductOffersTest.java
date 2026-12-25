@@ -289,6 +289,8 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         withChoice("BUY");
         closeLogin(caller, "example.org", HandoffOutcome.STOPPED);
         assertThat(reached("example.org")).isEmpty();
+        closeLogin(caller, "example.org", HandoffOutcome.DONE_UNCONFIRMED);
+        assertThat(reached("example.org")).as("로그인됐는지 확인하지 못한 채 이어 간 사이트는 로그인 단계로 올리지 않는다").isEmpty();
         closeLogin(caller, "example.org", HandoffOutcome.DONE);
         assertThat(reached("example.org")).isEqualTo("LOGIN");
         closeLogin(caller, "example.edu", HandoffOutcome.RELOGGED);

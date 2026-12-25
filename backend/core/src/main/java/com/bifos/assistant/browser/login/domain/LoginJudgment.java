@@ -105,6 +105,15 @@ public record LoginJudgment(
     }
 
 
+    /**
+     * 원래 사이트 화면을 사람 단계({@code human})로 보았다. 판단은 사람이 풀 화면뿐 아니라 로그인됐는지 알 수 없는 화면도 이 단계로 답하므로, 로그인이 남았다는
+     * 근거로 쓰지 않는다. 휴대폰 승인과 제공자 화면은 남은 일이 분명해 여기에 들지 않는다.
+     */
+    public boolean unclearHuman() {
+        return login() && stage() == JudgeStage.HUMAN && (flow() == null || flow().service() != Service.PROVIDER);
+    }
+
+
     /** 판단이 고른 단추 가운데 카드에 올리거나 누를 수 있는 단추다. 금지 쓰임은 뺀다. */
     public List<Button> pressable() {
         return buttons.stream().filter(button -> button.use() == null || !button.use().forbidden()).toList();
@@ -133,10 +142,11 @@ public record LoginJudgment(
      * @param auto 사용자가 정할 선택이 아닌 뻔한 이어 가기 단추. 판단의 단추 가운데 쓰임이 이어 가기({@code continue})이거나, 인증번호 화면에서
      * 하나뿐인 요청 단추({@code buttons} 에 없거나 쓰임이 null)다. 없으면 null 이다
      * @param autoDropped 판단은 번호를 골랐지만 위 조건이 아니어서 버렸는가. 로그의 까닭을 나누는 데만 쓴다
+     * @param pageError 그 주소의 화면을 보여 주지 못한다는 사이트의 오류 페이지인가. 비서가 로그인을 요청한 물음에만 답한다
      */
-    public record Flow(boolean moving, Service service, boolean done, Integer auto, boolean autoDropped) {
+    public record Flow(boolean moving, Service service, boolean done, Integer auto, boolean autoDropped, boolean pageError) {
         public Flow(boolean moving, Service service, boolean done, Integer auto) {
-            this(moving, service, done, auto, false);
+            this(moving, service, done, auto, false, false);
         }
 
 
