@@ -96,6 +96,32 @@ class McpToolRegistryTest {
 
 
     @Test
+    @DisplayName("받은 그대로 넘기는 칸은 값 목록과 한도를 스키마에 알리되, 빈 글과 목록에 없는 글도 다듬지 않고 도구에 준다")
+    void passesTextAsGiven() {
+        record Arguments(@ToolField(values = {
+            "on", "off"}, minLength = 1, asGiven = true) String state){
+        }
+
+        assertThat(JSON.readTree(JSON.writeValueAsString(ToolArguments.schemaOf(Arguments.class)))).isEqualTo(JSON.readTree("""
+            {"type": "object", "required": ["state"], "properties": {"state": {"type": "string", "minLength": 1, "enum": ["on", "off"]}}}"""));
+        for (String given : List.of("", " on ", "done")) {
+            assertThat(ToolArguments.read(Arguments.class, JSON.createObjectNode().put("state", given))).isEqualTo(new Arguments(given));
+        }
+        assertThatThrownBy(() -> ToolArguments.read(Arguments.class, JSON.createObjectNode().put("state", 1))).isInstanceOf(McpArgumentsRejected.class);
+    }
+
+
+    @Test
+    @DisplayName("값 목록을 받은 그대로 넘기는 표시 없이 쓰면 시작하지 않는다")
+    void refusesValuesWithoutAsGiven() {
+        record Arguments(@ToolField(values = "on") String state) {
+        }
+
+        assertThatThrownBy(() -> ToolArguments.schemaOf(Arguments.class)).isInstanceOf(IllegalStateException.class).hasMessageContaining("asGiven");
+    }
+
+
+    @Test
     @DisplayName("이름이 겹치면 시작하지 않는다")
     void refusesDuplicateName() {
         assertThatThrownBy(() -> TestToolCatalogs.registryOf(new SampleOrderTool(), new SampleOrderTool()))

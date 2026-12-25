@@ -82,6 +82,8 @@ final class ToolArguments {
             require(!field.blankAsAbsent() || nullable(component), component, "blankAsAbsent 는 @Nullable 칸에만 쓴다");
             require(field.maxItems() == 0 || component.getType() == List.class, component, "maxItems 는 목록에만 쓴다");
             require(field.minLength() == 0 && field.maxLength() == 0 || component.getType() == String.class, component, "길이 한도는 글에만 쓴다");
+            require(!field.asGiven() || component.getType() == String.class && !field.blankAsAbsent(), component, "asGiven 은 글에만 쓰고 blankAsAbsent 와 함께 쓰지 않는다");
+            require(field.values().length == 0 || field.asGiven(), component, "values 는 asGiven 과 함께 쓴다");
             require(properties.put(name, schema(component.getGenericType(), field)) == null, component, "칸 이름이 겹친다");
             if (!nullable(component)) {
                 required.add(name);
@@ -96,7 +98,8 @@ final class ToolArguments {
         if (type instanceof ParameterizedType list && list.getRawType() == List.class) {
             schema = ToolSchema.builder().type("array").items(schema(list.getActualTypeArguments()[0], PLAIN)).maxItems(limit(field.maxItems()));
         } else if (type == String.class) {
-            schema = ToolSchema.builder().type("string").minLength(limit(field.minLength())).maxLength(limit(field.maxLength()));
+            schema = ToolSchema.builder().type("string").minLength(limit(field.minLength())).maxLength(limit(field.maxLength()))
+                .values(field.values().length == 0 ? null : List.of(field.values()));
         } else if (type == LocalDate.class) {
             schema = ToolSchema.builder().type("string");
         } else if (type == long.class || type == Long.class || type == int.class || type == Integer.class) {
@@ -137,6 +140,9 @@ final class ToolArguments {
             return read(raw, value);
         }
         accept(value.isString());
+        if (field.asGiven()) {
+            return value.stringValue();
+        }
         String text = value.stringValue().strip();
         int length = text.codePointCount(0, text.length());
         accept(length >= Math.max(1, field.minLength()) && (field.maxLength() == 0 || length <= field.maxLength()));
