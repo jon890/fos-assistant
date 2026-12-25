@@ -361,6 +361,27 @@ class McpAskSaveTest {
     }
 
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("보관한 기억은 제목이 같아도 바꾸지 않는다. 내용이 다르면 새로 저장하고, 내용까지 같으면 저장하지 않았다고 알린다")
+    void leavesTheArchivedMemoryAlone(boolean sameContent) throws Exception {
+        String archived = sameContent ? CONTENT : "서울만 본다";
+        Memory old = remembered(TITLE, archived);
+        memoryService.update(current(), old.id(), archived, MemoryRetrieval.ARCHIVE);
+        DelegatedSubtask work = opened(card(save(TITLE, CONTENT)));
+        assertThat(shownOf(work)).startsWith("고르면 기억에 저장해요(기본).");
+
+        answer(work, SAVE);
+
+        assertThat(memories.findById(old.id()).orElseThrow()).satisfies(memory -> {
+            assertThat(memory.content()).isEqualTo(archived);
+            assertThat(memory.retrieval()).isEqualTo(MemoryRetrieval.ARCHIVE);
+        });
+        assertThat(memories.count()).isEqualTo(sameContent ? 1 : 2);
+        assertThat(resumedInput(work)).contains(sameContent ? "저장하지 않았다고 결과 글에 적는다" : "카드에 보인 그대로 기억에 저장했다");
+    }
+
+
     @Test
     @MysqlCase(MysqlCase.Reason.ROW_LOCK)
     @DisplayName("답을 적는 사이 다른 대화가 같은 제목의 기억을 저장하면, 그 저장이 끝난 뒤의 값을 보고 새로 만들지 않는다")
