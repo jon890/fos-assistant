@@ -1,10 +1,9 @@
-package com.bifos.assistant.browser.login.application;
+package com.bifos.assistant.browser.login.domain;
 
 import com.bifos.assistant.browser.domain.BrowserLoginLink;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import com.bifos.assistant.browser.domain.WebHosts;
-import com.bifos.assistant.browser.login.application.dto.LoginWatchEvent;
-import com.bifos.assistant.browser.login.domain.LoginSites;
+import com.bifos.assistant.browser.login.domain.type.LoginWatchEvent;
 import com.bifos.assistant.shared.error.FailureCause;
 import java.time.Duration;
 import java.util.Map;
@@ -20,7 +19,7 @@ import tools.jackson.databind.JsonNode;
  * 도메인으로 옮겨 갔는지를 본다. 사건은 구독 스레드에서 오고, 읽기는 기다리는 스레드가 한다. 주소와 화면 글은 기록하지 않는다.
  */
 @Slf4j
-final class ProviderWatch implements AutoCloseable {
+public final class ProviderWatch implements AutoCloseable {
 
     /** 이보다 빨리 닫힌 팝업은 계정 세션으로 곧바로 돌아온 계정 단계로 본다. */
     static final Duration QUICK_CLOSE = Duration.ofSeconds(1);
@@ -43,7 +42,7 @@ final class ProviderWatch implements AutoCloseable {
     /**
      * 그 로그인 창의 감지를 연다. 단추를 누르는 쪽은 서비스가 구독을 받았고 연결이 살아 있는지 먼저 본다.
      */
-    static ProviderWatch open(BrowserLoginLink service, Target target, String loginTab, String site, LongSupplier nanos) {
+    public static ProviderWatch open(BrowserLoginLink service, Target target, String loginTab, String site, LongSupplier nanos) {
         ProviderWatch watch = new ProviderWatch(site, nanos);
         try {
             watch.stop = service.watch(target, loginTab, "provider", null, watch::event, () -> watch.lost = true);
@@ -54,7 +53,7 @@ final class ProviderWatch implements AutoCloseable {
     }
 
 
-    boolean ready() {
+    public boolean ready() {
         return stop != null && !lost;
     }
 
@@ -83,19 +82,19 @@ final class ProviderWatch implements AutoCloseable {
 
 
     /** 로그인 창이 연 탭이다. */
-    Set<String> created() {
+    public Set<String> created() {
         created.remove("");
         return Set.copyOf(created.keySet());
     }
 
 
     /** 계정 단계를 거쳤는가. 따라가기가 팝업이 다른 등록 도메인으로 간 것을 보았을 때도 적는다. */
-    boolean accountStep() {
+    public boolean accountStep() {
         return accountStep;
     }
 
 
-    void accountStep(boolean seen) {
+    public void accountStep(boolean seen) {
         accountStep |= seen;
     }
 

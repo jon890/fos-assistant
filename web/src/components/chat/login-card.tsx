@@ -399,7 +399,7 @@ function bandText(
       title: state?.humanTitle
         ? `${name}에 "${state.humanTitle}" 화면이 떴어요`
         : state?.humanMethod
-          ? `${name} 화면에 ${state.humanMethod}${subjectParticle(state.humanMethod)} 떴어요`
+          ? `${name} 로그인에 ${state.humanMethod}${subjectParticle(state.humanMethod)} 필요해요`
           : `${name} 로그인`,
       sub:
         state?.siteMessage?.replace(/\.$/, "") ??
