@@ -52,6 +52,7 @@ import com.bifos.assistant.orchestration.application.dto.WorkLine;
 import com.bifos.assistant.orchestration.application.dto.WorkOrigin;
 import com.bifos.assistant.orchestration.application.dto.WorkWait;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import com.bifos.assistant.memory.domain.MemoryKinds;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -336,6 +337,7 @@ class McpToolServiceTest {
     void memoryReadUsesParentRunUserAndLogsRunId() {
         Memory memory = mock(Memory.class);
         when(memories.contentOf(memory)).thenReturn("본문");
+        when(memory.kinds()).thenReturn(MemoryKinds.NONE);
         when(memories.bodyFor(eq(user), any(), eq(5L))).thenReturn(memory);
 
         assertThat(tools.readMemory(caller, 5L).get("isError")).isEqualTo(false);
