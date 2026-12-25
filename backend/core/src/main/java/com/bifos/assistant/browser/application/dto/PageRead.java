@@ -90,9 +90,16 @@ public record PageRead(
     }
 
 
-    /** 사이트가 앱에 넣으라고 띄운 코드나 인증번호가 화면에 보이는가. */
+    /** 사이트가 앱에 넣으라고 띄운 코드가 화면에 보이는가. 사람이 넣은 인증번호처럼 고칠 수 있는 칸의 값은 세지 않는다. */
     public boolean showsCode() {
-        return elements.stream().anyMatch(row -> row.containsKey(SHOWN_CODE));
+        return elements.stream().anyMatch(row -> row.containsKey(SHOWN_CODE)
+            && (Boolean.TRUE.equals(row.get("readonly")) || Boolean.TRUE.equals(row.get("disabled"))));
+    }
+
+
+    /** 앱에 넣을 코드가 보이는 화면에서 비서가 누를 수 있는 요소들인가. 비밀 칸과 한 묶음이라 잠긴 단추는 사람이 누른다. */
+    public boolean codeClickable(List<String> refs) {
+        return showsCode() && refs.stream().allMatch(ref -> element(ref).filter(row -> !"locked".equals(row.get("effect"))).isPresent());
     }
 
 

@@ -520,8 +520,38 @@ class McpBrowserActGrantTest {
 
         assertThat(tools.click(caller, "T1", "e1").get("isError")).isEqualTo(false);
         var ordered = inOrder(loginGuard, acts);
-        ordered.verify(loginGuard).refusal(caller, "T1", List.of("e3"));
+        ordered.verify(loginGuard).refusal(caller, "T1", List.of("e3"), false);
         ordered.verify(acts).click(eq(browserKey), any(PageActScreen.class), eq("e3"), any(), eq(false));
+    }
+
+
+    @Test
+    @DisplayName("앱에 넣을 코드가 보이는 화면은 본인 인증 화면이어도 사람에게 넘기지 않고, 승인 뒤의 확인 단추를 비서가 누른다")
+    void clicksConfirmOnCodeScreen() {
+        screenOn("T1", new PageRead(PageReadStatus.OK, "card.example.test", "", "", false,
+            List.of(Map.of("ref", "e1", "kind", "input", "label", "", "readonly", true, "shown_code", "1234567"), Map.of("ref", "e5", "kind", "button", "label", "확인")),
+            false, "S1", "", false, true));
+        BrowserKey browserKey = caller.browserKey();
+        when(acts.click(eq(browserKey), any(PageActScreen.class), eq("e5"), any(), eq(false)))
+            .thenReturn(new PageClick(PageClick.Status.CLICKED, "card.example.test"));
+
+        assertThat(tools.click(caller, "T1", "e5").get("isError")).isEqualTo(false);
+        verify(loginGuard).refusal(caller, "T1", List.of("e5"), true);
+    }
+
+
+    @Test
+    @DisplayName("사람이 넣은 인증번호가 보이는 화면과 비밀 칸과 묶여 잠긴 단추는 코드 화면으로 보지 않고 본인 인증 넘기기로 보낸다")
+    void typedCodeAndLockedButtonStayHuman() {
+        Map<String, Object> confirm = Map.of("ref", "e5", "kind", "button", "label", "확인");
+        for (var elements : List.of(List.<Map<String, Object>>of(Map.of("ref", "e1", "kind", "input", "label", "인증번호", "shown_code", "123456"), confirm),
+            List.<Map<String, Object>>of(Map.of("ref", "e1", "kind", "input", "label", "인증코드", "readonly", true, "shown_code", "123456"),
+                Map.of("ref", "e5", "kind", "button", "label", "확인", "effect", "locked")))) {
+            screenOn("T1", new PageRead(PageReadStatus.OK, "card.example.test", "", "", false, elements, false, "S1", "", false, true));
+
+            assertThat(tools.click(caller, "T1", "e5").toString()).contains("identity_handoff_required");
+        }
+        verifyNoInteractions(acts);
     }
 
 

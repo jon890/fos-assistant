@@ -83,7 +83,8 @@ public class BrowserPurchaseGrant {
      * 흐름은 그 실행의 범위에서 보낸 결제 제출이 결과를 확인하는 중이면(결제 대행 창이 다시 연 창에 늦게 뜬 인증 포함) 결제 인증이다.
      */
     public boolean paymentAuthentication(McpCaller caller, ScreenRead screen) {
-        if (!screen.read().authenticationRequired()) {
+        // 앱카드 결제 창의 코드 칸은 이름표가 없어 인증 화면으로 읽히지 않을 수 있다
+        if (!screen.read().authenticationRequired() && !screen.read().showsCode()) {
             return false;
         }
         if (usesChoice(caller)) {
