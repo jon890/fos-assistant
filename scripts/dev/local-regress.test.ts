@@ -22,6 +22,8 @@ import "../../infra/local/shared/test-slot.ts";
 import {
   addEval,
   attachConnectors,
+  BlockLeftError,
+  clearLeftBlock,
   LeftoverError,
   latestCells,
   loadScenarios,
@@ -37,7 +39,9 @@ import {
   heavyPrefix,
   runStack,
   withEvalLock,
+  withRequestBlock,
   type Cell,
+  type RunRecord,
 } from "./local-regress.ts";
 import {
   claimSlotIndex,
@@ -62,6 +66,7 @@ import {
   scopedListUrl,
   withBackendAddress,
 } from "../../infra/local/docker/docker-proxy.ts";
+import type { ProxyCall } from "../../infra/local/shared/request-block.ts";
 import { readQualityBundles } from "../../infra/local/shared/quality-bundles.ts";
 import {
   envText,
@@ -1643,4 +1648,136 @@ test("로컬 가짜가 없는 플러그인은 실제 계정에 붙지 않게 부
     ),
     /로컬 가짜 플러그인만/,
   );
+});
+
+/** 브라우저 중계의 대역이다. 부른 순서를 적고, 정한 막기 결과를 준다. */
+function fakeBlock(owner: number | null, broken: string[] = []) {
+  const calls: string[] = [];
+  const ask: ProxyCall = (method) => {
+    calls.push(method);
+    return { owner, blocked: [{ path: "/cart/add", count: 2 }], broken };
+  };
+  return { calls, ask };
+}
+
+const buying = { name: "buy", blockRequests: ["https://*/cart/add*"] };
+
+test("시나리오가 막을 주소를 적지 않으면 막지 않고, 막히지 않을 패턴을 적으면 돌기 전에 거절한다", () => {
+  const parse = (blockRequests?: unknown) =>
+    parseScenario("buy", JSON.stringify({ useBundle: "x", blockRequests }));
+  assert.deepEqual(parse().blockRequests, []);
+  assert.deepEqual(parse(buying.blockRequests).blockRequests, [
+    "https://*/cart/add*",
+  ]);
+  for (const wrong of [[], "https://*/cart*", ["/cart/add"], [1], [""]])
+    assert.throws(() => parse(wrong), /blockRequests 는/);
+});
+
+test("막을 주소를 적은 회차는 막기를 켠 뒤에 돌고, 막은 횟수와 경로가 결과와 보고서에 남는다", async () => {
+  const { calls, ask } = fakeBlock(1);
+  const record: RunRecord = {
+    startedAt: "2026-12-25T00:00:00.000Z",
+    commit: "0".repeat(40),
+    cells: [],
+    skipped: [],
+  };
+  const work = async () => calls.push("평가");
+  await withRequestBlock(buying, 2, record, work, ask);
+  assert.deepEqual(calls, ["PUT", "평가", "DELETE"]);
+  assert.deepEqual(record.blocks, [
+    {
+      scenario: "buy",
+      round: 2,
+      blocked: [{ path: "/cart/add", count: 2 }],
+      broken: [],
+    },
+  ]);
+  assert.match(
+    render(record, []),
+    /## 막은 요청\n\n- buy 2번째 회차: 2번\n  - \/cart\/add: 2번/,
+  );
+  await withRequestBlock(
+    { name: "read", blockRequests: [] },
+    1,
+    record,
+    work,
+    ask,
+  );
+  assert.equal(calls.length, 4);
+  assert.equal(record.blocks?.length, 1);
+});
+
+test("막기를 켜지 못하면 회차를 시작하지 않고 실패로 끝낸다", async () => {
+  let ran = false;
+  await assert.rejects(
+    withRequestBlock(
+      buying,
+      1,
+      {},
+      async () => {
+        ran = true;
+      },
+      () => {
+        throw new Error("중계가 없다");
+      },
+    ),
+    /요청 막기를 켜지 못해 회차를 시작하지 않았다. 중계가 없다/,
+  );
+  assert.equal(ran, false);
+});
+
+test("막기가 중간에 끊긴 회차는 평가가 끝났어도 실패로 센다", async () => {
+  const record: Pick<RunRecord, "blocks"> = {};
+  await assert.rejects(
+    withRequestBlock(
+      buying,
+      1,
+      record,
+      async () => {},
+      fakeBlock(1, ["끊겼다"]).ask,
+    ),
+    /중간에 끊겨 회차를 실패로 센다: 끊겼다/,
+  );
+  assert.deepEqual(record.blocks?.[0].broken, ["끊겼다"]);
+});
+
+test("평가를 끝까지 보지 못하면 막기를 끄지 않고 남은 시나리오를 멈추게 하며, 그때까지 막은 것을 남긴다", async () => {
+  const { calls, ask } = fakeBlock(1);
+  const record: Pick<RunRecord, "blocks"> = {};
+  await assert.rejects(
+    withRequestBlock(
+      buying,
+      1,
+      record,
+      () => Promise.reject(new Error("응답이 없다")),
+      ask,
+    ),
+    (error: Error) =>
+      error instanceof BlockLeftError && /^응답이 없다/.test(error.message),
+  );
+  assert.deepEqual(calls, ["PUT", "GET"]);
+  assert.equal(record.blocks?.[0].blocked[0].count, 2);
+});
+
+test("앞 실행이 남긴 막기는 그 실행과 평가가 모두 끝났을 때만 끈다", async () => {
+  const dead = 2 ** 30;
+  const none = fakeBlock(null);
+  await clearLeftBlock(async () => true, none.ask);
+  assert.deepEqual(none.calls, ["GET"]);
+
+  const running = fakeBlock(dead);
+  await assert.rejects(
+    clearLeftBlock(async () => true, running.ask),
+    /아직 돌고 있다/,
+  );
+  const owned = fakeBlock(process.pid);
+  await assert.rejects(
+    clearLeftBlock(async () => false, owned.ask),
+    /다른 회귀 실행/,
+  );
+  assert.deepEqual([...running.calls, ...owned.calls], ["GET", "GET"]);
+
+  const left = fakeBlock(dead);
+  await clearLeftBlock(async () => false, left.ask);
+  assert.deepEqual(left.calls, ["GET", "DELETE"]);
 });

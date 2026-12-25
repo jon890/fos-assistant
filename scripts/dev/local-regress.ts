@@ -57,6 +57,11 @@ import {
   writeBundles,
 } from "../../infra/local/local-stack.ts";
 import { readQualityBundles } from "../../infra/local/shared/quality-bundles.ts";
+import {
+  callRequestBlock,
+  type ProxyCall,
+} from "../../infra/local/shared/request-block.ts";
+import type { BlockReport } from "../../infra/local/docker/request-block.ts";
 import type { EvalView, ItemUsage } from "./run-eval.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -86,6 +91,9 @@ class RegressError extends Error {}
 /** 붙인 가짜 플러그인을 다 떼지 못했다. 다음 시나리오가 그 도구를 받으므로 남은 시나리오를 멈춘다. */
 export class LeftoverError extends RegressError {}
 
+/** 요청 막기를 켠 채 두었다. 남은 시나리오까지 막히고, 끄면 아직 도는 일의 요청이 나갈 수 있어 멈춘다. */
+export class BlockLeftError extends RegressError {}
+
 /** 시나리오 파일의 모양이다. `bundle` 은 품질 묶음 형식 그대로이고, `useBundle` 은 운영 묶음 id 다. */
 export type Scenario = {
   name: string;
@@ -103,6 +111,8 @@ export type Scenario = {
   freshProfile: boolean;
   /** 이 시나리오를 도는 동안만 평가 사용자의 전문 에이전트에 붙일 플러그인 id 다. 로컬 스택의 가짜 플러그인만 적는다 */
   connectors: string[];
+  /** 도는 동안 브라우저 밖으로 나가지 않게 막을 주소의 패턴이다. 비어 있으면 막지 않는다 */
+  blockRequests: string[];
   /** 사람 계정으로 돌릴 문항. `human` 시나리오가 로컬 묶음을 적었을 때만 있다 */
   questions: HumanQuestion[];
 };
@@ -161,8 +171,23 @@ export function parseScenario(
     disabled,
     freshProfile: raw.freshProfile === true,
     connectors: Array.isArray(raw.connectors) ? raw.connectors.map(String) : [],
+    blockRequests: blockPatterns(name, raw.blockRequests),
     questions,
   };
+}
+
+/** 막을 주소의 패턴이다. 잘못 적은 값을 넘기면 막지 않은 채 돌게 되므로 거절한다. */
+function blockPatterns(name: string, raw: unknown): string[] {
+  if (raw === undefined) return [];
+  if (
+    !Array.isArray(raw) ||
+    raw.length === 0 ||
+    !raw.every((it) => typeof it === "string" && /^(https?:\/\/|\*)./.test(it))
+  )
+    throw new RegressError(
+      `${name}: blockRequests 는 https:// 나 * 로 시작하는 주소 패턴을 하나 이상 적는다`,
+    );
+  return raw;
 }
 
 /** 묶음 문항에서 사람 계정 실행기가 쓰는 차례 글과 기대를 꺼낸다. 차례 동작과 카드 누르기는 사람이 하므로 받지 않는다. */
@@ -246,7 +271,15 @@ export type RunRecord = {
   skipped: { scenario: string; reason: string }[];
   /** 실행 실패 때문에 남은 반복을 멈췄을 때만 있다 */
   stopped?: { reason: string; unfinished: string[] };
+  /** 요청 막기를 켜고 돈 회차마다 하나다. 막은 것이 없어도 남긴다 */
+  blocks?: BlockedRound[];
 };
+
+/** 한 회차에서 막은 요청의 경로와 횟수다. 주소의 질의 문자열은 남기지 않는다. */
+export type BlockedRound = { scenario: string; round: number } & Pick<
+  BlockReport,
+  "blocked" | "broken"
+>;
 
 /** 연이은 실행 실패를 세고, 남은 반복을 멈춰야 하면 그 까닭을 갖는다. */
 export type FailureStreak = { count: number; stop: string | null };
@@ -449,6 +482,17 @@ export function render(record: RunRecord, fresh: Cell[]): string {
     "",
     `합계: 모델 호출 ${total.calls}, 입력 토큰 ${total.in}, 출력 토큰 ${total.out}`,
   );
+  if (record.blocks) {
+    lines.push("", "## 막은 요청", "");
+    for (const { scenario, round, blocked, broken } of record.blocks) {
+      const total = blocked.reduce((sum, { count }) => sum + count, 0);
+      lines.push(`- ${scenario} ${round}번째 회차: ${total}번`);
+      for (const { path, count } of blocked)
+        lines.push(`  - ${path}: ${count}번`);
+      for (const reason of broken)
+        lines.push(`  - 막기가 끊긴 적이 있다: ${reason}`);
+    }
+  }
   if (record.skipped.length > 0) {
     lines.push("", "## 돌리지 않은 시나리오", "");
     for (const skip of record.skipped)
@@ -540,7 +584,103 @@ export function runStack(args: string[]): void {
   if (status !== 0) throw new RegressError(`local-stack ${args[0]} 실패`);
 }
 
+// ---------- 요청 막기 ----------
+
+const firstLine = (error: unknown) => (error as Error).message.split("\n")[0];
+
+/**
+ * 시나리오가 막을 주소를 적었으면 막기를 켠 채 `work` 를 돌고, 막은 것을 기록에 더한다.
+ * 켜지 못하면 `work` 를 부르지 않고 던진다. `work` 가 실패하면 서버에서 일이 더 돌 수 있어 막기를 켠 채 둔다.
+ */
+export async function withRequestBlock<T>(
+  scenario: Pick<Scenario, "name" | "blockRequests">,
+  round: number,
+  record: Pick<RunRecord, "blocks">,
+  work: () => Promise<T>,
+  ask: ProxyCall = callRequestBlock,
+): Promise<T> {
+  if (scenario.blockRequests.length === 0) return work();
+  try {
+    ask("PUT", { patterns: scenario.blockRequests, owner: process.pid });
+  } catch (error) {
+    throw new RegressError(
+      `요청 막기를 켜지 못해 회차를 시작하지 않았다. ${firstLine(error)}`,
+    );
+  }
+  const note = ({ blocked, broken }: BlockReport) =>
+    (record.blocks ??= []).push({
+      scenario: scenario.name,
+      round,
+      blocked,
+      broken,
+    });
+  let result: T;
+  let report: BlockReport;
+  try {
+    result = await work();
+    report = ask("DELETE");
+  } catch (error) {
+    try {
+      note(ask("GET"));
+    } catch {
+      // 횟수를 읽지 못해도 원래 까닭을 알린다
+    }
+    throw new BlockLeftError(
+      `${firstLine(error)}. 하던 일이 더 돌 수 있어 요청 막기를 켠 채 두고 멈춘다`,
+    );
+  }
+  note(report);
+  if (report.broken.length > 0)
+    throw new RegressError(
+      `요청 막기가 중간에 끊겨 회차를 실패로 센다: ${report.broken.join(", ")}`,
+    );
+  return result;
+}
+
+function isAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
+/** 앞 실행이 켠 채 둔 막기를 끈다. 막아야 할 일이 아직 돌면 끄지 않고 멈춘다. */
+export async function clearLeftBlock(
+  evalRunning: () => Promise<boolean>,
+  ask: ProxyCall = callRequestBlock,
+): Promise<void> {
+  let owner: number | null;
+  try {
+    ({ owner } = ask("GET"));
+  } catch {
+    // 막기를 모르는 옛 중계다. 막을 주소를 적은 시나리오는 켜기에서 멈춘다
+    return;
+  }
+  if (owner === null) return;
+  if (isAlive(owner))
+    throw new RegressError(
+      `이 슬롯에서 다른 회귀 실행(pid ${owner})이 요청을 막으며 돌고 있다. 끝난 뒤 다시 돌린다`,
+    );
+  if (await evalRunning())
+    throw new RegressError(
+      "앞 실행이 시작한 평가가 요청 막기를 켠 채 아직 돌고 있다. 끝난 뒤 다시 돌린다",
+    );
+  ask("DELETE");
+}
+
 // ---------- Control Plane 호출 ----------
+
+async function anyEvalRunning(): Promise<boolean> {
+  const response = await call(adminToken(), "GET", "/admin/quality/evals");
+  if (!response.ok)
+    throw new RegressError(
+      `도는 평가가 있는지 읽지 못했다: HTTP ${response.status}`,
+    );
+  const { items } = (await response.json()) as { items: EvalView[] };
+  return items.some(({ status }) => status === "RUNNING");
+}
 
 async function runEval(
   token: string,
@@ -606,6 +746,7 @@ async function runHuman(
   prompt: ReturnType<typeof createInterface>,
   cells: Map<string, Cell>,
   streak: FailureStreak,
+  record: RunRecord,
 ): Promise<string[]> {
   console.error(
     `[${scenario.name} ${round}/${repeat}] 사람이 할 단계:\n${scenario.humanSteps.map((step) => `  - ${step}`).join("\n")}`,
@@ -614,6 +755,25 @@ async function runHuman(
     "이 확인이 보내는 글은 로그인한 계정의 기본 대화에 남고, 앞 문항의 답이 뒤 문항에도 보인다. 원하지 않으면 Ctrl+C 로 멈춘다.",
   );
   await prompt.question("시작 전에 할 단계를 마쳤으면 Enter 를 누른다: ");
+  return withRequestBlock(scenario, round, record, async () => {
+    const left = await askHuman(token, scenario, round, prompt, cells, streak);
+    if (scenario.blockRequests.length > 0)
+      await prompt.question(
+        "비서가 하던 일이 모두 멈췄으면 Enter 를 누른다. 누르면 브라우저를 끄고 요청 막기를 끈다: ",
+      );
+    return left;
+  });
+}
+
+/** 사람 계정 칸의 문항을 차례로 보내고 판정한다. 멈춰서 돌지 못한 문항을 돌려준다. */
+async function askHuman(
+  token: string,
+  scenario: Scenario,
+  round: number,
+  prompt: ReturnType<typeof createInterface>,
+  cells: Map<string, Cell>,
+  streak: FailureStreak,
+): Promise<string[]> {
   for (const [index, question] of scenario.questions.entries()) {
     if (streak.stop)
       return scenario.questions
@@ -1137,6 +1297,7 @@ async function main(argv: string[]): Promise<number> {
     throw new RegressError(
       `--provider ${values.provider} 를 지금 쓸 수 없다. 지금 쓰는 모델은 ${pinProblem}. 모델 고정 없이 돌리면 쓸 수 있는 provider 로 돈다`,
     );
+  await clearLeftBlock(anyEvalRunning);
   await ensureModelRoute();
   const modelProblem = modelRouteProblem();
   if (modelProblem) throw new RegressError(modelProblem);
@@ -1162,23 +1323,24 @@ async function main(argv: string[]): Promise<number> {
       }
       console.error(`[${scenario.name} ${round}/${repeat}] 도는 중`);
       rounds.set(scenario.name, round);
-      if (scenario.human && prompt) {
-        // 사람 계정 칸은 평가 사용자가 아니라 로그인한 관리자 본인 계정으로 보낸다. 본인 데이터는 지우거나 되돌리지 않는다
-        unrun.push(
-          ...(await runHuman(
-            adminToken(),
-            scenario,
-            round,
-            repeat,
-            prompt,
-            cells,
-            streak,
-          )),
-        );
-        continue;
-      }
       let left: string[] = [];
       try {
+        if (scenario.human && prompt) {
+          // 사람 계정 칸은 평가 사용자가 아니라 로그인한 관리자 본인 계정으로 보낸다. 본인 데이터는 지우거나 되돌리지 않는다
+          unrun.push(
+            ...(await runHuman(
+              adminToken(),
+              scenario,
+              round,
+              repeat,
+              prompt,
+              cells,
+              streak,
+              record,
+            )),
+          );
+          continue;
+        }
         if (scenario.freshProfile) await resetStack();
         const view = await withEvalLock(
           `${scenario.name} ${round}/${repeat}`,
@@ -1193,7 +1355,9 @@ async function main(argv: string[]): Promise<number> {
               scenario.connectors,
             );
             try {
-              return await runEval(adminToken(), scenario.bundleId!, pin);
+              return await withRequestBlock(scenario, round, record, () =>
+                runEval(adminToken(), scenario.bundleId!, pin),
+              );
             } finally {
               // 떼지 못해도 던지지 않는다. 다 돈 평가 결과나 원래 오류를 덮지 않게 한다
               left = await detach();
@@ -1207,7 +1371,8 @@ async function main(argv: string[]): Promise<number> {
         cell.runs += 1;
         cell.failures.push((error as Error).message.split("\n")[0]);
         cells.set(key, cell);
-        if (error instanceof LeftoverError) streak.stop ??= error.message;
+        if (error instanceof LeftoverError || error instanceof BlockLeftError)
+          streak.stop ??= error.message;
       }
       if (left.length > 0) {
         console.error(leftoverText(left));
