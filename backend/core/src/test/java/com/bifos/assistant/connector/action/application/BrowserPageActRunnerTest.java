@@ -105,7 +105,8 @@ class BrowserPageActRunnerTest {
         when(acts.actApproved(any(), any(PageActScreen.class), anyString(), any(), anyBoolean(), any()))
             .thenReturn(new PageActResult(PageActStatus.DONE, 2).with(new PageDialogs(null, List.of(new PageDialog("alert", "신청되었습니다")))))
             .thenReturn(new PageActResult(PageActStatus.HANDED_OFF, 2).with(new PageDialogs(null, List.of(new PageDialog("alert", "가격이 바뀌었습니다")))))
-            .thenReturn(new PageActResult(PageActStatus.SCREEN_CHANGED, 0).with(CONFIRM));
+            .thenReturn(new PageActResult(PageActStatus.SCREEN_CHANGED, 0).with(CONFIRM))
+            .thenReturn(new PageActResult(PageActStatus.PAGE_WAITING, 0).with(CONFIRM));
 
         ControlPlaneActionOutcome done = runner.run(USER, ARGS);
         assertThat(done.succeeded()).isTrue();
@@ -114,10 +115,12 @@ class BrowserPageActRunnerTest {
         assertThat(runner.run(USER, ARGS).message()).as("마지막 단추를 넘길 때도 닫았다고 알린다")
             .contains("마지막 단추는 직접", "알림창은 닫았어요").doesNotContain("가격이 바뀌었습니다");
 
-        ControlPlaneActionOutcome stopped = runner.run(USER, ARGS);
-        assertThat(stopped.succeeded()).isFalse();
-        assertThat(stopped.errorCode()).isEqualTo("dialog_open");
-        assertThat(stopped.message()).contains("하지 않았어요", "직접 답한 뒤 다시 부탁해").doesNotContain("신청할까요");
+        for (int i = 0; i < 2; i++) {
+            ControlPlaneActionOutcome stopped = runner.run(USER, ARGS);
+            assertThat(stopped.succeeded()).isFalse();
+            assertThat(stopped.errorCode()).isEqualTo("dialog_open");
+            assertThat(stopped.message()).contains("하지 않았어요", "직접 답한 뒤 다시 부탁해").doesNotContain("신청할까요");
+        }
     }
 
 
@@ -154,7 +157,7 @@ class BrowserPageActRunnerTest {
 
 
     @Test
-    @DisplayName("화면이 바뀌었으면 실패로 끝내고 넘기지 않는다. 스위치가 꺼졌으면 브라우저를 부르지 않는다")
+    @DisplayName("화면이 바뀌었으면 실패로 끝내고 넘기지 않는다. 앞 요청이 응답을 기다리면 화면이 달라졌다고 하지 않는다. 스위치가 꺼졌으면 브라우저를 부르지 않는다")
     void failsOnChangedScreenAndSwitchOff() {
         when(acts.actApproved(any(), any(PageActScreen.class), anyString(), any(), anyBoolean(), any())).thenReturn(new PageActResult(PageActStatus.SCREEN_CHANGED, 0));
 
@@ -164,6 +167,12 @@ class BrowserPageActRunnerTest {
         assertThat(changed.handoffTab()).isNull();
         assertThat(changed.message()).contains("화면이");
         assertThat(changed.errorCode()).isEqualTo("screen_changed");
+
+        when(acts.actApproved(any(), any(PageActScreen.class), anyString(), any(), anyBoolean(), any())).thenReturn(new PageActResult(PageActStatus.PAGE_WAITING, 0));
+        ControlPlaneActionOutcome waiting = runner.run(USER, ARGS);
+        assertThat(waiting.succeeded()).isFalse();
+        assertThat(waiting.errorCode()).isEqualTo("page_waiting");
+        assertThat(waiting.message()).contains("아직 답하지 않아", "하지 않았어요", "됐는지 화면에서 확인한 뒤").doesNotContain("달라져");
 
         when(control.status(USER)).thenReturn(AgentControlStatus.USER_OFF);
         BrowserPageActs untouched = mock(BrowserPageActs.class);

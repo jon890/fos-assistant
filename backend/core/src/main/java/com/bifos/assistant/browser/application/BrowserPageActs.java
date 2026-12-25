@@ -175,6 +175,7 @@ public class BrowserPageActs {
                     case BROWSER_STOPPED -> PageActStatus.BROWSER_STOPPED;
                     case UNKNOWN_TAB -> PageActStatus.UNKNOWN_TAB;
                     case NON_PUBLIC_ADDRESS -> PageActStatus.NON_PUBLIC_ADDRESS;
+                    case PAGE_WAITING -> PageActStatus.PAGE_WAITING;
                     default -> PageActStatus.SCREEN_CHANGED;
                 }, 0, tabId).with(seen.dialogs());
             }
@@ -402,6 +403,7 @@ public class BrowserPageActs {
                     case "page_changed" -> steps.size() == 1 && steps.getFirst().target().clickMatch() != null
                         ? PageActStatus.PAGE_CHANGED : PageActStatus.SCREEN_CHANGED;
                     case "owned_site", "page_unreachable", "dialog_open" -> PageActStatus.SCREEN_CHANGED;
+                    case "page_waiting" -> PageActStatus.PAGE_WAITING;
                     case "tab_in_use" -> PageActStatus.UNKNOWN_TAB;
                     case "blocked_site" -> PageActStatus.NON_PUBLIC_ADDRESS;
                     default -> throw BrowserScreenReplies.actFailure(refused);
@@ -532,6 +534,7 @@ public class BrowserPageActs {
                     case UNKNOWN_TAB -> PageClick.Status.UNKNOWN_TAB;
                     case NON_PUBLIC_ADDRESS -> PageClick.Status.NON_PUBLIC_ADDRESS;
                     case PAGE_UNREACHABLE -> PageClick.Status.PAGE_UNREACHABLE;
+                    case PAGE_WAITING -> PageClick.Status.PAGE_WAITING;
                     default -> PageClick.Status.PAGE_CHANGED;
                 }, "", seen.dialogs(), false);
             }
