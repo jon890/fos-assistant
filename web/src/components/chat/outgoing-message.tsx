@@ -34,6 +34,7 @@ export function OutgoingMessageView({ message }: { message: OutgoingMessage }) {
                     className="h-full w-full max-w-none flex-col justify-center border-0"
                   />
                 ) : item.previewUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element -- 올리기 전 사진의 object URL 이라 next/image 가 받지 못한다
                   <img
                     data-testid="outgoing-thumbnail"
                     src={item.previewUrl}

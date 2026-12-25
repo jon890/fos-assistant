@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Supplier;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
@@ -27,6 +28,7 @@ import tools.jackson.databind.node.ObjectNode;
 /** 서명된 현재 대화의 모델 선언을 저장한다. 실행 출처와 실제 모델의 검증 여부는 구분한다. */
 @Slf4j
 @Service
+@RequiredArgsConstructor
 public class McpMediaObservationTools {
     private final RunRetryBudget retries = new RunRetryBudget();
     public static final String LIST = "list_media_observations";
@@ -36,20 +38,6 @@ public class McpMediaObservationTools {
     private final MediaObservationInputReader reader;
     private final McpCurrentCallerGuard guard;
     private final ObjectMapper json;
-
-
-    public McpMediaObservationTools(
-        MediaObservationPages pages,
-        MediaObservationService observations,
-        MediaObservationInputReader reader,
-        McpCurrentCallerGuard guard,
-        ObjectMapper json) {
-        this.pages = pages;
-        this.observations = observations;
-        this.reader = reader;
-        this.guard = guard;
-        this.json = json;
-    }
 
 
     public Map<String, Object> list(McpCaller caller, String afterAssetId, int limit) {
