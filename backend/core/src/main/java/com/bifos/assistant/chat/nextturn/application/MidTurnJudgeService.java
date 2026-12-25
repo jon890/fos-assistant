@@ -6,6 +6,7 @@ import com.bifos.assistant.chat.conversation.domain.PendingMessage;
 import com.bifos.assistant.chat.conversation.domain.PendingMessages;
 import com.bifos.assistant.chat.conversation.domain.type.PendingJudgment;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.chat.nextturn.application.dto.MidTurnApplied;
 import com.bifos.assistant.chat.nextturn.application.dto.MidTurnJudged;
 import com.bifos.assistant.chat.nextturn.application.dto.MidTurnVerdict;
 import com.bifos.assistant.chat.turn.application.ConversationEventHub;
@@ -339,7 +340,7 @@ public class MidTurnJudgeService {
      * 실행 기록의 {@code detail} 은 본문 칸이라 운영 조회 계정이 읽지 못해, 판단 시간과 결과는 이 로그로 센다(mid-turn-message README 「운영 확인」).
      */
     private void record(Long conversationId, MidTurnJudged judged, PendingMessage item, MidTurnApplied applied) {
-        String appliedText = applied == null ? null : applied.recordText();
+        String appliedText = recordText(applied);
         log.info("답 중 글을 판단했다 {}", MidTurnJudgeRecord.summary(conversationId, item.id(), judged, appliedText));
         if (judged == null || judged.executionId() == null) {
             return;
@@ -349,6 +350,15 @@ public class MidTurnJudgeService {
         } catch (RuntimeException ex) {
             log.warn("판단 기록을 남기지 못했다 executionId={}", judged.executionId(), ex);
         }
+    }
+
+
+    /** {@link MidTurnJudgeRecord} 가 받는 글자다. 멈추지 못했으면 그 사실을 뒤에 붙인다. */
+    private static String recordText(MidTurnApplied applied) {
+        if (applied == null) {
+            return null;
+        }
+        return applied.stopFailed() ? applied.step().name() + MidTurnJudgeRecord.STOP_FAILED_SUFFIX : applied.step().name();
     }
 
 }
