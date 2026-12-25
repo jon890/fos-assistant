@@ -157,7 +157,7 @@ public class SpecialistAgentCreator {
                 detachFrom(user, connectorId, others, detached);
             }
             AgentConnectionView view = bindingService.bind(user, agent.code(), connectorId);
-            bindingService.recordMadeAgent(user, agent.code(), connectorId);
+            bindingService.recordHomeAgent(user, agent.code(), connectorId);
             if (detach && !manifest.singleBinding()) {
                 // 붙인 뒤에 떼야 붙이기가 실패해도 쓰던 에이전트가 그대로다.
                 detachFrom(user, connectorId, others, detached);
@@ -177,7 +177,7 @@ public class SpecialistAgentCreator {
                 .findByUserIdAndConnectorId(user.id(), connectorId)
                 .filter(found -> found.status() == ConnectionStatus.READY && found.valuesStored())
                 .orElseThrow(() -> new ApiException(ErrorCode.CONNECTOR_NOT_CONNECTED, "connect this connector first"));
-            return bindings.findByConnectionId(connection.id()).stream().map(BoundAgentSummary::from).toList();
+            return bindingService.boundAgents(connection);
         });
     }
 

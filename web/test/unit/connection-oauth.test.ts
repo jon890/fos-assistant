@@ -248,3 +248,11 @@ test("연결 부가 칸 파서는 상한에 걸린 정기 작업 줄을 옮기�
   );
   assert.deepEqual(safeConnectionExtras({}).scheduledTasks, []);
 });
+
+test("값의 사본이 남는지 알 수 없는 연결 응답은 남는 것으로 읽는다", () => {
+  assert.equal(safeConnectionExtras({}).secretCopied, true);
+  assert.equal(
+    safeConnectionExtras({ secretCopied: false }).secretCopied,
+    false,
+  );
+});

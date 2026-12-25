@@ -121,11 +121,11 @@ public class BrowserPurchaseGrant {
         }
         return preparation.progress(caller.originExecution()).map(progress -> switch (progress) {
             case NOT_PURCHASE -> submissions.confirmedSheets(caller.originExecution())
-                .map(names -> "이 일에서 이미 확인한 결제가 있다: " + names + ". 앞에 확인한 결제와 같은 주문이면 넘기지 않는다. ").orElse("") + "구매로 맡은 일이 아니다. 조회만 부탁받았으면 읽은 내용으로 답한다. "
+                .map(names -> "이 일에서 이미 확인한 결제가 있다: " + names + ". 앞에 확인한 결제와 같은 주문이면 넘기지 않는다. ").orElse("") + closedPayments(caller) + "구매로 맡은 일이 아니다. 조회만 부탁받았으면 읽은 내용으로 답한다. "
                 + "사용자가 구매나 예매를 부탁했으면 browser_page_act 에 결제 단추 하나만 마지막 click 단계로 두고 handoff_required 를 true, handoff_reason 을 payment 로 보내, 누르지 않고 사용자에게 넘긴다.";
             case LOOKUP -> "조회만 맡은 일이다. 결제 단추를 누르거나 화면을 넘기지 않고 읽은 내용으로 답한다.";
             case PREPARE -> "주문서까지만 맡은 일이다. 결제 단추를 누르거나 화면을 넘기지 않고 주문서 상태를 알리고 끝낸다.";
-            case NO_CHOICE -> "구매를 맡았지만 사람이 아직 고르고 승인하지 않았다. 좌석이나 자리를 아직 잡지 않았으면 purchase_candidates 로 후보 카드를 띄워 선택부터 받는다. "
+            case NO_CHOICE -> closedPayments(caller) + "구매를 맡았지만 사람이 아직 고르고 승인하지 않았다. 좌석이나 자리를 아직 잡지 않았으면 purchase_candidates 로 후보 카드를 띄워 선택부터 받는다. "
                 + "이미 잡았으면 browser_handoff 에 type 을 payment, tab 을 current, stage 를 ORDER_SHEET 로 주어 화면을 넘기고 사용자가 직접 결제하게 한다. "
                 + "어느 경우에도 결제 단추는 누르지 않는다.";
             case WAITING -> "후보 카드가 사람을 기다리고 있어 결제 단추를 누르거나 화면을 넘기지 않는다. 조건을 읽으라는 지시를 받았으면 읽은 조건을 purchase_preview_report 로 보고한다. "
@@ -142,7 +142,13 @@ public class BrowserPurchaseGrant {
     }
 
 
-    /** 고른 카드가 없거나 구매 범위 없이 맡은 일에서 넘긴 주문서를 사람이 이미 마쳤거나 그만뒀거나, 그 결과를 확인하는 중이면 까닭이다. */
+    /** 사람이 닫은 결제가 있으면 넘기기가 거절될 조건과 다른 상품을 넘기는 방법을 앞에 붙인다. */
+    private String closedPayments(McpCaller caller) {
+        return submissions.closedPayments(caller.originExecution()).map(notice -> notice + " ").orElse("");
+    }
+
+
+    /** 고른 카드가 없거나 구매 범위 없이 맡은 일에서 넘긴 주문서의 결제를 확인했거나 그 결과를 아직 모르면 까닭이다. */
     private Optional<String> handedSheetEnded(McpCaller caller) {
         return preparation.progress(caller.originExecution())
             .filter(progress -> progress == ChoiceProgress.NO_CHOICE || progress == ChoiceProgress.NOT_PURCHASE)
@@ -160,7 +166,7 @@ public class BrowserPurchaseGrant {
     }
 
 
-    /** 구매를 맡았지만 사람이 고를 카드도, 보낸 결제도, 사람이 마친 주문서도 없어 주문서를 사람에게 넘겨 직접 결제하게 할 수 있는가. */
+    /** 구매를 맡았지만 사람이 고를 카드도, 보낸 결제도, 확인했거나 결과를 모르는 주문서도 없어 주문서를 사람에게 넘겨 직접 결제하게 할 수 있는가. */
     public boolean payableByHuman(McpCaller caller) {
         return noChoice(caller) && handedSheetEnded(caller).isEmpty();
     }

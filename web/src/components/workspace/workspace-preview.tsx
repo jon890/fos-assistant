@@ -111,7 +111,7 @@ function PreviewBody({
       {kind === "text" || kind === "table" ? (
         <TextBody key={path} path={path} kind={kind} />
       ) : kind === "image" ? (
-        // 사진 크기를 모르고 Next 의 사진 최적화를 거치지 않는다. 받은 본문을 그대로 띄운다.
+        // eslint-disable-next-line @next/next/no-img-element -- 사진 크기를 모르고 로그인 쿠키로 받는 내부 주소라 받은 본문을 그대로 띄운다
         <img src={fileUrl(path)} alt={name} className="max-w-full" />
       ) : (
         <Notice variant="neutral">

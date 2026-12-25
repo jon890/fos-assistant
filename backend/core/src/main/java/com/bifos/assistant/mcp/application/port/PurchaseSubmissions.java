@@ -42,14 +42,18 @@ public interface PurchaseSubmissions {
 
 
     /**
-     * 고른 카드 없이 사람에게 넘긴 주문서를 사람이 이미 마쳤거나 그만뒀거나, 그 결제의 결과를 확인하는 중이면 다시 구매하지 않을 까닭이다. 다시 넘기면 같은 주문을 두 번
-     * 결제할 수 있다. 주문이 없다고 확인돼 주문서를 다시 여는 중이거나, 사람이 그 뒤에 일을 고쳐 다시 시켰으면 비어 있다.
+     * 고른 카드 없이 사람에게 넘긴 주문서의 결제를 확인했거나 그 결과를 아직 모르면 다시 구매하지 않을 까닭이다. 다시 넘기면 같은 주문을 두 번 결제할 수 있다. 사람이 끝냄이나
+     * 그만둠으로 닫은 결제는 {@link #closedPayments} 가 준다. 주문이 없다고 확인돼 주문서를 다시 여는 중이거나, 사람이 그 뒤에 일을 고쳐 다시 시켰으면 비어 있다.
      */
     Optional<String> handedSheetEnded(AgentExecution caller);
 
 
     /** 구매 범위 없이 맡은 일에서 이 실행이 시작하기 전에 확인을 마친 결제의 이름이다. 없으면 비어 있다. */
     Optional<String> confirmedSheets(AgentExecution caller);
+
+
+    /** 같은 구매에서 사람이 끝냄이나 그만둠으로 닫은 결제와, 다른 상품의 주문을 넘기는 방법이다. 없으면 비어 있다. */
+    Optional<String> closedPayments(AgentExecution caller);
 
 
     void notSent(AgentExecution caller, Claim claim);

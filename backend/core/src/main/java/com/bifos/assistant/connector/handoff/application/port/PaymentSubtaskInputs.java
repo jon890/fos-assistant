@@ -26,6 +26,10 @@ public interface PaymentSubtaskInputs {
     boolean handedSheet(Long subtaskId);
 
 
+    /** {@code since} 뒤에 사람이 끝냄이나 그만둠으로 닫은 주문서 결제의 사실이다. 이어 가는 실행과 결과를 전하는 답이 받는다. */
+    Optional<String> endedPayment(Long subtaskId, Instant since);
+
+
     /**
      * @param roots 그 하위 작업의 진행 중인 묶음 번호. 이 묶음의 넘기기 줄은 사람 손으로 보지 않는다
      * @param busy 서버가 화면을 판단하거나 결제 단추를 누르는 중이다

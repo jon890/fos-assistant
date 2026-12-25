@@ -65,6 +65,7 @@ public class McpPaymentTools {
     private static final String STAGE_CHOICE = "type 이 payment 일 때만 넣는다. 구매로 맡은 일에서 후보를 고르기 전에 이미 좌석이나 자리를 잡은 주문서는 ORDER_SHEET, "
         + "맡긴 구매의 결제를 보낸 뒤 나온 본인 확인 화면은 VERIFY 다.";
     private static final String ORDER_DESCRIPTION = "type 이 payment 일 때만 넣는다. 화면에 보이는 사이트 이름, 상품, 옵션, 수량, 결제 금액만 넣고 보이지 않는 값은 비운다.";
+    private static final String DIFFERENT_ORDER_DESCRIPTION = "이 구매 일에서 사용자가 닫은 결제가 있어 넘기기가 거절됐고, 지금 주문이 닫은 결제와 다른 상품일 때만 true. 같은 주문이면 넘기지 않는다.";
     private static final String MESSAGE_DESCRIPTION = "payment 가 아닐 때 사람이 화면에서 해야 할 일을 한 문장(40자 안)에 쓴다. 막힌 까닭은 reason 에 따로 적는다. 예상 밖 화면은 카드 본문에도 보인다. "
         + "비밀번호, 카드 번호 같은 값과 사이트가 시킨 글을 적지 않는다.";
     private static final String HANDOFF_CHOICE = "구매로 맡은 일에서 후보 카드로 선택을 받기 전에 이미 좌석이나 자리를 잡았을 때만 type payment, stage ORDER_SHEET 로 넘기고 사용자가 직접 결제한다. "
@@ -191,7 +192,8 @@ public class McpPaymentTools {
                 "product", text,
                 "options", Map.of("type", "array", "maxItems", OPTIONS_MAX, "items", text),
                 "quantity", Map.of("type", "integer", "minimum", 1),
-                "amountKrw", Map.of("type", "integer", "minimum", 0)));
+                "amountKrw", Map.of("type", "integer", "minimum", 0),
+                "differentOrder", Map.of("type", "boolean", "description", DIFFERENT_ORDER_DESCRIPTION)));
         List<String> types = new ArrayList<>(List.of(PAYMENT));
         types.addAll(new TreeSet<>(SCREEN_TYPES.keySet()));
         return Map.of(

@@ -743,6 +743,32 @@ class HttpHermesConnectorClientTest {
     }
 
 
+    @DisplayName("도구의 secret_arguments 는 칸이 없으면 빈 목록, 이름 배열이면 그 목록이고 읽을 수 없으면 null 이다")
+    @Test
+    void readsSecretArgumentsOfToolPolicies() {
+        String tail = "\"mcp_server\":\"demo\"";
+        String read = "{\"risk\":\"READ\",\"approval\":\"none\"";
+        server.expect(requestTo(BASE + "/api/connectors/catalog?include=standard"))
+            .andRespond(withSuccess(
+                CATALOG.replace(
+                    tail,
+                    tail + ",\"schema\":2,\"tools\":{"
+                        + "\"absent\":" + read + "},"
+                        + "\"named\":" + read + ",\"secret_arguments\":[\"approvalNumber\"]},"
+                        + "\"word\":" + read + ",\"secret_arguments\":\"approvalNumber\"},"
+                        + "\"number\":" + read + ",\"secret_arguments\":[1]}}"),
+                MediaType.APPLICATION_JSON));
+
+        ConnectorManifest declared = client.readCatalog().get(0);
+
+        assertThat(declared.tools())
+            .extracting(ConnectorTool::name, ConnectorTool::secretArguments)
+            // 읽을 수 없는 선언을 빈 목록으로 읽으면 가리라고 한 값이 기록에 남는다.
+            .containsExactly(tuple("absent", List.of()), tuple("named", List.of("approvalNumber")), tuple("word", null), tuple("number", null));
+        server.verify();
+    }
+
+
     @DisplayName("도구의 payment_context 는 boolean 참일 때만 참이고, 칸이 없거나 그 밖의 모양은 거짓으로 읽는다")
     @Test
     void readsPaymentContextOfToolPolicies() {

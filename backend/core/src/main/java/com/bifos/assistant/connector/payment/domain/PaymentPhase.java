@@ -44,6 +44,12 @@ public enum PaymentPhase {
     }
 
 
+    /** 사람이 할 일을 끝냄으로 닫았거나 결제를 그만둔 상태인가. */
+    public boolean closedByUser() {
+        return this == TODO_DONE || this == STOPPED;
+    }
+
+
     /** 서버가 결제를 확인하고 닫은 상태인가. */
     public boolean confirmed() {
         return this == DONE || this == PAYMENT_CONFIRMED;

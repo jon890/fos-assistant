@@ -1,6 +1,8 @@
 package com.bifos.assistant.mcp;
 
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import com.bifos.assistant.browser.login.application.LoginScreens;
+import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
@@ -9,6 +11,7 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import java.util.Optional;
 import org.slf4j.LoggerFactory;
 import com.bifos.assistant.mcp.domain.BrowserScreenTools;
 import com.bifos.assistant.orchestration.application.Subtasks;
@@ -22,6 +25,9 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import org.springframework.core.io.ClassPathResource;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
@@ -255,6 +261,9 @@ class McpBrowserTabToolsTest {
 
     @Autowired
     SwitchableLoginJudgeRuns judgeRuns;
+
+    @Autowired
+    LoginScreens loginScreens;
 
     @Autowired
     SessionOwnerResolver owners;
@@ -927,6 +936,7 @@ class McpBrowserTabToolsTest {
             {"ref":"e2","kind":"button","label":"원클릭 구매","effect":"blocked"}""");
         readBeforeAction();
         ObjectNode arguments = act("e2", "click", null).put("handoff_required", true).put("handoff_reason", "payment");
+        arguments.putObject("order").put("siteName", "가게").put("product", "컵").put("amountKrw", 5000).put("differentOrder", true);
 
         JsonNode requested = call("browser_page_act", arguments);
 
@@ -938,13 +948,17 @@ class McpBrowserTabToolsTest {
 
 
     @Test
-    @DisplayName("넘기는 까닭은 handoff_required 와 함께만 받고, 정한 값이 아니면 인자 오류다")
+    @DisplayName("넘기는 까닭은 handoff_required 와 함께만 받고, 주문 요약은 결제로 넘길 때만 받으며, 정한 값이 아니면 인자 오류다")
     void handoffReasonNeedsHandoff() throws Exception {
         turnOn(dad);
         cdp.pageRead = page("https://shop.example.com/product", """
             {"ref":"e2","kind":"button","label":"원클릭 구매","effect":"blocked"}""");
         readBeforeAction();
-        for (ObjectNode arguments : List.of(act("e2", "click", null).put("handoff_reason", "payment"),
+        ObjectNode orderWithoutPayment = act("e2", "click", null).put("handoff_required", true);
+        orderWithoutPayment.putObject("order").put("product", "컵");
+        ObjectNode wrongOrder = act("e2", "click", null).put("handoff_required", true).put("handoff_reason", "payment");
+        wrongOrder.putObject("order").put("differentOrder", "true");
+        for (ObjectNode arguments : List.of(orderWithoutPayment, wrongOrder, act("e2", "click", null).put("handoff_reason", "payment"),
             act("e2", "click", null).put("handoff_required", true).put("handoff_reason", "money"),
             act("e2", "click", null).put("handoff_required", true).put("handoff_reason", 1))) {
             assertThat(text(call("browser_page_act", arguments))).as(arguments.toString()).contains("invalid_params");
@@ -986,6 +1000,11 @@ class McpBrowserTabToolsTest {
         assertThat(card.status()).isNull();
         String requested = "SELECT COUNT(*) FROM notification WHERE kind = 'HANDOFF_REQUESTED' AND source_public_id = ?";
         assertThat(jdbc.queryForObject(requested, Integer.class, card.publicId())).isEqualTo(1);
+
+        // 사람이 그 탭에서 로그인을 마쳤다. 마침 단추가 화면을 새로 판단해 끝으로 본다
+        doReturn(Optional.of(new LoginScreenDigest("https://www.linkedin.com/feed", "홈", 1, List.of(new LoginScreenDigest.Text(0, "로그아웃")), List.of(), List.of())))
+            .when(loginScreens).digest(any(), eq("TAB1"));
+        judgeRuns.answer("{\"login\": false, \"done\": true}");
 
         // 연결 없이 Control Plane 이 낸 줄이라 연결이 끊겼다고 막지 않는다. 이 대화는 읽기 전용이라 서버가 이어 간다
         assertThat(buttons.close(current(dad), conversation.id(), card.publicId(), HandoffCloseOutcome.DONE))
@@ -1272,8 +1291,8 @@ class McpBrowserTabToolsTest {
 
 
     @ParameterizedTest
-    @EnumSource(value = PaymentPhase.class, names = {"CHECKING", "WRAPPING", "LOOKUP", "UNKNOWN", "DONE", "PAYMENT_CONFIRMED", "TODO_DONE", "STOPPED"})
-    @DisplayName("고르기 전에 넘긴 주문서가 결과 확인 중이거나 끝난 어느 상태여도 결제 화면을 다시 넘기지 않고 그 까닭을 알린다")
+    @EnumSource(value = PaymentPhase.class, names = {"CHECKING", "WRAPPING", "LOOKUP", "UNKNOWN", "DONE", "PAYMENT_CONFIRMED"})
+    @DisplayName("고르기 전에 넘긴 주문서가 결과 확인 중이거나, 결과를 모르거나, 확인을 마쳤으면 결제 화면을 다시 넘기지 않고 그 까닭을 알린다")
     void refusesSheetOnceAnswered(PaymentPhase phase) throws Exception {
         answeredSheet(phase);
 
@@ -1391,16 +1410,52 @@ class McpBrowserTabToolsTest {
 
 
     @ParameterizedTest
-    @EnumSource(value = PaymentPhase.class, names = {"CHECKING", "LOOKUP", "UNKNOWN", "TODO_DONE", "STOPPED"})
-    @DisplayName("구매 범위 없이 맡은 일이라도 앞 결제의 결과를 확인하지 못했거나 사용자가 그만뒀으면 뒤에 시작한 실행도 결제 화면을 넘기지 않는다")
+    @EnumSource(value = PaymentPhase.class, names = {"CHECKING", "LOOKUP", "UNKNOWN"})
+    @DisplayName("구매 범위 없이 맡은 일이라도 앞 결제의 결과를 확인하지 못했으면, 뒤에 시작한 실행이 다른 상품이라고 밝혀도 결제 화면을 넘기지 않는다")
     void refusesNextPaymentWhileUnconfirmed(PaymentPhase phase) throws Exception {
         Long subtask = answeredSheet(phase, null);
         runAgain(subtask, now -> assertThat(tasks.requeue(subtask, tasks.findById(subtask).orElseThrow().updatedAt(), now)).isOne());
 
         call("browser_page_read", json.createObjectNode());
-        assertThat(text(call("browser_page_act", stopAtPayment()))).contains("다시 넘기지 않").doesNotContain("handed_off");
+        for (var handoff : List.of(stopAtPayment(), withOrder(stopAtPayment(), true))) {
+            assertThat(text(call("browser_page_act", handoff))).contains("다시 넘기지 않").doesNotContain("handed_off", "differentOrder");
+        }
         assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();
         assertThat(service.acts).isEmpty();
+    }
+
+
+    @ParameterizedTest(name = "{0}, 구매로 접수={1}")
+    @CsvSource({"TODO_DONE, true", "STOPPED, true", "TODO_DONE, false", "STOPPED, false"})
+    @DisplayName("사용자가 결제를 끝냄이나 그만둠으로 닫았으면 같은 상품은 넘기지 않고, 다른 상품이라고 밝히면 넘긴다. 화면을 읽을 때도 같은 방법을 알린다")
+    void handsOtherProductAfterClosedPayment(PaymentPhase phase, boolean buy) throws Exception {
+        Long subtask = answeredSheet(phase, buy ? "BUY" : null);
+        // 할 일을 닫으면 멈춘 하위 작업이 새 실행으로 깨어난다
+        runAgain(subtask, now -> assertThat(tasks.requeue(subtask, tasks.findById(subtask).orElseThrow().updatedAt(), now)).isOne());
+        String tool = buy ? "browser_handoff" : "browser_page_act";
+
+        assertThat(readMessage()).contains("사용자가 닫은 결제가 있다", "order.differentOrder 를 true 로").doesNotContain("이미 사람에게 넘겼다", "남은 결제");
+        assertThat(text(call(tool, withOrder(buy ? orderSheet() : stopAtPayment(), false))))
+            .contains("닫은 결제와 같은 주문이면 다시 넘기지 않는다", "order.differentOrder 를 true 로").doesNotContain("남은 결제");
+        assertThat(handoffs.open(current(dad), conversation.id())).as("밝히지 않은 넘기기").isEmpty();
+
+        assertThat(text(call(tool, withOrder(buy ? orderSheet() : stopAtPayment(), true)))).contains(buy ? "사람에게 넘겼다" : "handed_off");
+        assertThat(handoffs.open(current(dad), conversation.id())).as("다른 상품이라고 밝힌 넘기기").hasSize(1);
+        assertThat(service.acts).isEmpty();
+    }
+
+
+    @ParameterizedTest
+    @EnumSource(value = PaymentPhase.class, names = {"TODO_DONE", "STOPPED"})
+    @DisplayName("사용자가 닫은 결제가 있는 일의 결과에는 다른 상품을 이어서 하라는 글만 주고, 남은 결제를 새 일로 맡기라는 글을 함께 주지 않는다")
+    void givesOnlyClosedPaymentNote(PaymentPhase phase) throws Exception {
+        assertThat(finishedResult(answeredSheet(phase, null))).contains("아직 사지 않은 다른 상품이 있으면 그 상품은 이어서 한다").doesNotContain("남은 결제");
+    }
+
+
+    private ObjectNode withOrder(ObjectNode arguments, boolean different) {
+        arguments.putObject("order").put("siteName", "가게").put("product", "컵").put("amountKrw", 5000).put("differentOrder", different);
+        return arguments;
     }
 
 

@@ -139,6 +139,13 @@ public class ChoiceSubmissions implements PurchaseSubmissions {
 
 
     @Override
+    @Transactional(readOnly = true)
+    public Optional<String> closedPayments(AgentExecution caller) {
+        return PaymentHandoffService.closedNotice(flows.closedPayments(caller));
+    }
+
+
+    @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public boolean handVerification(AgentExecution caller, String tab) {
         var scope = new PaymentFlow.Scope(caller.subtaskId(), caller.conversationId());

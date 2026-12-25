@@ -243,7 +243,7 @@ class CheckResultLinesTest {
 
     private static JudgedFinding finding(String topicKey, String title, String sourceUrl) {
         CheckResultBlock.Finding finding = new CheckResultBlock.Finding(
-            null, topicKey, title, sourceUrl, null, null, null, null, List.of(), List.of(), List.of(), null, null);
-        return new JudgedFinding(finding, FindingKind.NEW, null, sourceUrl, null);
+            null, topicKey, title, sourceUrl, null, null, null, List.of(), List.of(), List.of(), null, null);
+        return new JudgedFinding(finding, FindingKind.NEW, null, sourceUrl);
     }
 }
