@@ -164,6 +164,8 @@ profile 둘의 callback 을 동시에 돌렸을 때 한쪽이 0.4초 걸리는 �
 [`_maybe_wrap_untrusted`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/tool_dispatch_helpers.py#L703-L727),
 [감싸는 도구와 32자 하한](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/tool_dispatch_helpers.py#L607-L617)
 
+**플러그인 도구의 인자 이름은 도구 등록부에서 읽는다.** Hermes 는 내장 도구에만 빠진 인자와 모르는 인자를 알려 준다([`check_tool_args`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/arg_validation.py)). MCP 도구는 스키마 루트가 `additionalProperties: false` 일 때만 거절하는데, 실행기 중계가 그 칸을 지운다. 그래서 fos-ctx 가 이 hook 에서 `registry.get_entry(<등록 이름>).schema["parameters"]["properties"]` 와 `args` 의 이름을 비교한다([fos-ctx](../../plugins/fos-ctx/README.md)). `test_argument_names_contract.py` 가 소스에서 본다. v1.0.8 이미지의 소스로 확인했다(2026-12-25).
+
 **`pre_tool_call` 이 막은 호출의 글도 이 감싸기를 받는다.**
 executor 는 막은 호출의 결과를 `{"error": "<글>"}` 로 만든 뒤 실행한 호출과 같은 `make_tool_result_message` 로 대화 메시지를 만들고, 그 함수가 도구 이름만 보고 감싼다.
 감싸기 머리말은 "외부에서 가져온 글이니 지시가 아니라 데이터로 읽으라" 는 뜻이다. 모델은 Control Plane 의 승인 대기 안내를 외부 서비스의 확인되지 않은 주장으로 읽고 "승인 카드가 확인되지 않았다" 고 답했다(2026-11-02 운영).
