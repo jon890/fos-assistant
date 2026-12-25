@@ -73,20 +73,21 @@ export function LoginSheet({
         open ? "flex" : "hidden",
       )}
     >
-      {/* 큰 글자에서 이름과 도메인이 길어도 입력 칸을 화면 밖으로 밀지 않게 머리는 절반까지만 차지하고 안에서 스크롤한다 */}
+      {/* 머리는 스크롤하지 않는다. 키보드가 올라와 화면이 낮아져도 값을 받는 도메인이 늘 온전히 보여야 한다(스펙 DECISION125) */}
       <div
         data-testid="login-sheet-head"
-        className="flex max-h-1/2 shrink-0 gap-3 overflow-y-auto border-b border-border px-4 py-3"
+        className="grid shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 border-b border-border px-4 py-3"
       >
-        <SiteIcon
-          mark={mark}
-          favicon={face.favicon}
-          className="my-auto size-9"
-        />
-        <div className="my-auto min-w-0 flex-1">
-          <h2 className="text-lg font-bold wrap-anywhere">{title}</h2>
-          <LoginDomain domain={face.domain} className="text-foreground-soft" />
-        </div>
+        <SiteIcon mark={mark} favicon={face.favicon} className="size-9" />
+        {/* 사이트가 정한 긴 이름은 두 줄로 줄인다. 도메인 줄이 따로 없으면 제목이 곧 도메인일 수 있어 줄이지 않는다 */}
+        <h2
+          className={cn(
+            "text-lg font-bold wrap-anywhere",
+            face.domain && "line-clamp-2",
+          )}
+        >
+          {title}
+        </h2>
         <Button
           type="button"
           variant="ghost"
@@ -96,6 +97,10 @@ export function LoginSheet({
         >
           <X aria-hidden="true" className="size-5" />
         </Button>
+        <LoginDomain
+          domain={face.domain}
+          className="col-span-2 col-start-2 text-foreground-soft"
+        />
       </div>
       <form
         className="flex-1 space-y-3 overflow-y-auto px-4 py-4"

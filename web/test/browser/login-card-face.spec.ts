@@ -32,6 +32,10 @@ const KAKAO = {
 const narrow = (page: Page) => (page.viewportSize()?.width ?? 1280) < 1024;
 const domainIn = (place: Locator) => place.getByTestId("login-card-domain");
 
+/** 끝까지 보이는지 볼 도메인 줄과, 거기에 카드의 이름까지 더한 것이다. */
+const DOMAIN = '[data-testid="login-card-domain"]';
+const NAMES = `h3, ${DOMAIN}, span.font-bold`;
+
 /** 파비콘이 실제로 그려졌는지 본다. 그림이 깨졌으면 요소가 있어도 너비가 0 이다. */
 async function expectFavicon(place: Locator) {
   const icon = place.getByTestId("site-favicon");
@@ -252,7 +256,7 @@ test("긴 이름과 긴 도메인은 밝은 테마와 어두운 테마, 큰 글�
   const band = card.getByTestId("login-card-band");
   const sheet = page.getByTestId("login-sheet");
 
-  const looks = async (place: Locator, name: string) => {
+  const looks = async (place: Locator, name: string, names = NAMES) => {
     for (const dark of [false, true])
       for (const size of ["100%", "200%"])
         await test.step(`${name}, ${dark ? "어두운" : "밝은"} 테마, 글자 ${size}`, async () => {
@@ -266,7 +270,7 @@ test("긴 이름과 긴 도메인은 밝은 테마와 어두운 테마, 큰 글�
           );
           await expect(domainIn(place)).toHaveText(long.site);
           await expect(place).toContainText(long.publicSiteName);
-          await expectWhole(place);
+          await expectWhole(place, names);
           await expectFavicon(place);
         });
     await page.evaluate(() => {
@@ -281,7 +285,8 @@ test("긴 이름과 긴 도메인은 밝은 테마와 어두운 테마, 큰 글�
   if (narrow(page)) {
     await openSheet(page, card, "아이디");
     const head = sheet.getByTestId("login-sheet-head");
-    await looks(head, "휴대폰 입력창");
+    // 입력창의 이름은 두 줄로 줄이므로 도메인만 끝까지 본다
+    await looks(head, "휴대폰 입력창", DOMAIN);
     await test.step("큰 글자에서도 머리가 입력 칸을 화면 밖으로 밀지 않는다", async () => {
       await page.evaluate(() => {
         document.documentElement.style.fontSize = "200%";
@@ -294,14 +299,11 @@ test("긴 이름과 긴 도메인은 밝은 테마와 어두운 테마, 큰 글�
 });
 
 /**
- * 이름과 도메인의 글줄이 모두 제 자리와 화면 폭 안에 있고 끝줄까지 볼 수 있는지 본다. 머리가 스크롤되는 입력창은 그 줄까지 스크롤한 뒤
- * 본다. 넘쳐 잘린 글자가 있으면 어긋난다.
+ * `selector` 로 고른 이름과 도메인의 글줄이 모두 제 자리와 화면 폭 안에 있고 끝줄까지 볼 수 있는지 본다. 넘쳐 잘린 글자가 있으면 어긋난다.
  */
-async function expectWhole(place: Locator) {
-  const cut = await place.evaluate((root) => {
-    const names = root.querySelectorAll<HTMLElement>(
-      'h2, h3, [data-testid="login-card-domain"], span.font-bold',
-    );
+async function expectWhole(place: Locator, selector: string) {
+  const cut = await place.evaluate((root, selector) => {
+    const names = root.querySelectorAll<HTMLElement>(selector);
     return [...names].flatMap((element) => {
       const lines = () => {
         const range = document.createRange();
@@ -324,6 +326,107 @@ async function expectWhole(place: Locator) {
           ]
         : [];
     });
-  });
+  }, selector);
   expect(cut).toEqual([]);
 }
+
+/** 글줄이 모두 화면과 스크롤되는 조상의 보이는 자리 안에 있는가. 재는 동안 아무것도 스크롤하지 않는다. */
+function linesInView(place: Locator) {
+  return place.evaluate((element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const lines = [...range.getClientRects()];
+    let top = 0;
+    let bottom = window.innerHeight;
+    for (let box = element.parentElement; box; box = box.parentElement) {
+      if (getComputedStyle(box).overflowY === "visible") continue;
+      const rect = box.getBoundingClientRect();
+      top = Math.max(top, rect.top);
+      bottom = Math.min(bottom, rect.bottom);
+    }
+    return (
+      lines.length > 0 &&
+      lines.every(
+        (line) =>
+          line.top >= top - 1 &&
+          line.bottom <= bottom + 1 &&
+          line.left >= -1 &&
+          line.right <= window.innerWidth + 1,
+      )
+    );
+  });
+}
+
+for (const [size, pack, fontSize] of [
+  ["기본 글자", null, ""],
+  ["큰 글자 테마", "large-text", ""],
+  ["글자 200%", null, "200%"],
+] as const)
+  test(`키보드가 올라온 낮은 휴대폰 화면에서도 긴 이름은 두 줄로 줄고 도메인은 스크롤하지 않아도 온전히 보인다 (${size}) @both`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    const shop = {
+      ...SHOP,
+      site: "members.example-shop.com",
+      publicSiteName: "아주긴이름의상점".repeat(8),
+    };
+    const { card } = await cardWithLogin(page, shop, []);
+    const sheet = await openSheet(page, card, "비밀번호");
+    await page.evaluate(
+      ([pack, fontSize]) => {
+        const root = document.documentElement;
+        if (pack) root.dataset.themePack = pack;
+        root.style.fontSize = fontSize ?? "";
+      },
+      [pack, fontSize],
+    );
+    await page.setViewportSize({ width: 360, height: 340 });
+
+    const head = sheet.getByTestId("login-sheet-head");
+    const domain = domainIn(head);
+    await expect(domain).toHaveText(shop.site);
+    await expect.poll(() => linesInView(domain)).toBe(true);
+    const title = head.getByRole("heading");
+    expect(
+      await title.evaluate((element) =>
+        Math.round(
+          element.clientHeight /
+            Number.parseFloat(getComputedStyle(element).lineHeight),
+        ),
+      ),
+    ).toBe(2);
+    await expect(head.getByRole("button", { name: "닫기" })).toBeInViewport({
+      ratio: 1,
+    });
+
+    // 비밀번호를 치는 동안에도 치는 칸과 도메인이 함께 보인다
+    const password = sheet.getByLabel("비밀번호", { exact: true });
+    await password.fill("secret");
+    await password.scrollIntoViewIfNeeded();
+    expect(await linesInView(domain)).toBe(true);
+    // 글자 200% 의 칸은 남은 자리보다 높아 위아래 여백이 조금 가려진다
+    await expect(password).toBeInViewport({ ratio: fontSize ? 0.75 : 0.9 });
+  });
+
+test("도메인이 곧 이름인 사이트는 낮은 휴대폰 화면에서도 입력창 제목을 줄이지 않는다", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  const site = `${"long-login-domain-".repeat(3)}end.example`;
+  const { card } = await cardWithLogin(
+    page,
+    { ...SHOP, site, siteName: site, publicSiteName: undefined },
+    [],
+  );
+  const sheet = await openSheet(page, card, "아이디");
+  await page.setViewportSize({ width: 360, height: 340 });
+  const title = sheet.getByTestId("login-sheet-head").getByRole("heading");
+  await expect(title).toHaveText(`${site} 로그인`);
+  await expect.poll(() => linesInView(title)).toBe(true);
+  expect(
+    await title.evaluate(
+      (element) => element.scrollHeight - element.clientHeight,
+    ),
+  ).toBeLessThanOrEqual(1);
+});
