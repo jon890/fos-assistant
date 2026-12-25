@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -118,7 +119,7 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
         if (!read.delivered().isEmpty()) {
             results.markDelivered(read.delivered(), clock.instant());
         }
-        return String.join("\n\n", read.state().inputs());
+        return String.join("\n\n", Stream.concat(read.state().inputs().stream(), endedPayment(subtaskId, since).stream()).toList());
     }
 
 
@@ -137,6 +138,14 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
         PaymentSubtaskInputs payments = paymentInputs.getIfAvailable();
         Optional<String> reason = payments == null ? Optional.empty() : payments.failureReason(subtaskId, since);
         return reason.or(() -> actionNoRetryReason(subtaskId, since));
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<String> endedPayment(Long subtaskId, Instant since) {
+        PaymentSubtaskInputs payments = paymentInputs.getIfAvailable();
+        return payments == null ? Optional.empty() : payments.endedPayment(subtaskId, since);
     }
 
 
