@@ -273,7 +273,7 @@ class McpToolCatalogTest {
 
 
     @Test
-    @DisplayName("후보 카드를 띄우고 사람이 고르기 전에는 주문서를 열지 않고, 고른 뒤의 조건 조회는 화면이나 작업 지식에서 결제 없이 주문서만 연다고 확인한 단추와 링크만 결제 승인 전에 열고, 주문이 확정될 수 있거나 구분할 수 없는 단추와 링크는 누르지 않는다고 안내한다")
+    @DisplayName("후보 카드를 띄우고 사람이 고르기 전에는 주문서를 열지 않고, 고른 뒤의 조건 조회는 화면이나 공용 작업 지식의 본문에서 결제 없이 주문서만 연다고 확인한 단추와 링크만 결제 승인 전에 열고, 검토 전 제안과 overlay 는 그 근거로 쓰지 않고, 주문이 확정될 수 있거나 구분할 수 없는 단추와 링크는 누르지 않는다고 안내한다")
     void previewOpensOrderSheetWithoutOrdering() {
         LiveProperties<DelegationProperties> settings = mock(LiveProperties.class);
         when(settings.current()).thenReturn(settings(20));
@@ -283,7 +283,7 @@ class McpToolCatalogTest {
             "그때 필요하면 purchase_preview_report 의 설명에 맞는 경우에만 결제 승인 전이어도 주문서를 열 수 있다.");
         assertThat(description(tools, PurchaseCandidates.REPORT)).contains("주문서를 미리 열면 주문이 확정될 수 있는 사이트는 상품 화면과 결제수단 관리 화면에서 읽는다. "
             + "누르는 것만으로 주문이 확정될 수 있거나(원클릭 구매, 저장한 결제수단으로 바로 주문) 그런지 구분할 수 없는 단추와 링크는 누르지 않는다. free_click 이 아닌 링크도 누르지 않는다. 이때도 상품 화면과 결제수단 관리 화면에서 읽는다. "
-            + "단추나 링크의 글, 화면의 안내, 그 사이트의 작업 지식 가운데 하나에서 결제 없이 주문서만 연다고 확인했고, 결제 수단, 포인트, 주문 합계나 조합별 할인과 합계 가운데 읽지 못한 값이 있으면 주문서를 열고 읽는다. 작업 지식에 그렇게 적혀 있어도 지금 화면의 글이나 안내가 바로 주문된다고 하면 누르지 않는다. free_click 은 주문되지 않는다는 뜻이 아니므로 확인한 근거로 쓰지 않는다. 링크는 주소로 옮겨 가기만 하는 browser_page_click 으로만 열고, 페이지의 동작이 함께 돌 수 있는 browser_page_act 로 누르지 않는다. 승인 전 주문서를 열 때 browser_page_click 이 write_required 로 거절하면 그 안내와 달리 browser_page_act 로 누르지 않는다. 열지 못한 것으로 보고 읽지 못한 값을 failureReason 에 적는다. "
+            + "단추나 링크의 글, 화면의 안내, 그 사이트 공용 작업 지식의 본문(body) 가운데 하나에서 결제 없이 주문서만 연다고 확인했고, 결제 수단, 포인트, 주문 합계나 조합별 할인과 합계 가운데 읽지 못한 값이 있으면 주문서를 열고 읽는다. 검토 전 제안(pending)과 overlay 에 적힌 것은 이 확인의 근거로 쓰지 않는다. pending 을 먼저 해 보라는 공통 지침도 주문서를 여는 단추와 링크에는 따르지 않는다. overlay 가 하지 말라고 한 것은 지킨다. 본문에 그렇게 적혀 있어도 지금 화면의 글이나 안내가 바로 주문된다고 하면 누르지 않는다. free_click 은 주문되지 않는다는 뜻이 아니므로 확인한 근거로 쓰지 않는다. 링크는 주소로 옮겨 가기만 하는 browser_page_click 으로만 열고, 페이지의 동작이 함께 돌 수 있는 browser_page_act 로 누르지 않는다. 승인 전 주문서를 열 때 browser_page_click 이 write_required 로 거절하면 그 안내와 달리 browser_page_act 로 누르지 않는다. 열지 못한 것으로 보고 읽지 못한 값을 failureReason 에 적는다. "
             + "이렇게 주문서를 여는 것은 이 조건 조회에 들어 있어 결제 승인을 기다리지 않는다. 연 주문서에서 결제하기나 주문 확정은 누르지 않는다.", "포인트를 실제로 쓰거나 주문하지 않는다");
     }
 
