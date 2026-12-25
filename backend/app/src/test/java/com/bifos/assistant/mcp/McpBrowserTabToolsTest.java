@@ -111,6 +111,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.UnaryOperator;
 import java.util.function.Function;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
@@ -1626,8 +1627,8 @@ class McpBrowserTabToolsTest {
 
 
     @ParameterizedTest
-    @EnumSource(value = PaymentPhase.class, names = {"CHECKING", "WRAPPING", "LOOKUP", "UNKNOWN", "DONE", "PAYMENT_CONFIRMED"})
-    @DisplayName("고르기 전에 넘긴 주문서가 결과 확인 중이거나, 결과를 모르거나, 확인을 마쳤으면 결제 화면을 다시 넘기지 않고 그 까닭을 알린다")
+    @EnumSource(value = PaymentPhase.class, names = {"CHECKING", "WRAPPING", "LOOKUP", "DEFERRED", "UNKNOWN", "DONE", "PAYMENT_CONFIRMED"})
+    @DisplayName("고르기 전에 넘긴 주문서가 결과 확인 중이거나, 할 일로 내려갔거나, 결과를 모르거나, 확인을 마쳤으면 결제 화면을 다시 넘기지 않고 그 까닭을 알린다")
     void refusesSheetOnceAnswered(PaymentPhase phase) throws Exception {
         answeredSheet(phase);
 
@@ -1639,6 +1640,18 @@ class McpBrowserTabToolsTest {
         }
         assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();
         assertThat(service.acts).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("넘긴 주문서가 할 일로 내려갔으면 결제 화면을 다시 읽어도 새 결제 카드 대신 할 일의 \"지금 하기\" 로 이어 가라고 알린다")
+    void pointsToTodoAfterDeferredSheet() throws Exception {
+        Long subtask = answeredSheet(PaymentPhase.DEFERRED);
+
+        assertThat(readMessage()).contains("할 일로 옮겼다", "지금 하기");
+        assertThat(text(call("browser_handoff", orderSheet()))).contains("refused", "할 일로 옮겼다", "지금 하기");
+        assertThat(text(call("browser_page_act", withOrder(stopAtPayment(), true)))).doesNotContain("handed_off");
+        assertThat(actions.findPaymentRootsOfSubtask(subtask)).as("새 결제 묶음을 만들지 않는다").hasSize(1);
     }
 
 
@@ -1858,11 +1871,12 @@ class McpBrowserTabToolsTest {
 
 
     @ParameterizedTest
-    @CsvSource({"CANCELLED,사용자가 후보 카드를 취소했다", "EXPIRED,고를 카드가 이미 끝나", "FOLDED,고를 카드가 이미 끝나"})
-    @DisplayName("후보 카드를 취소했거나 카드가 끝났으면 받지 않을 새 카드를 권하지 않고 결제 화면도 넘기지 않는다")
-    void stopsAfterClosedChoice(String status, String told) throws Exception {
+    @CsvSource({"BUY,CANCELLED,사용자가 후보 카드를 취소했다", "BUY,EXPIRED,고를 카드가 이미 끝나", "BUY,FOLDED,고를 카드가 이미 끝나",
+        "PREPARE,CANCELLED,사용자가 후보 카드를 취소했다", "PREPARE,EXPIRED,고를 카드가 이미 끝나"})
+    @DisplayName("결제까지 맡았든 주문서까지만 맡았든, 후보 카드를 취소했거나 카드가 끝났으면 받지 않을 새 카드를 권하지 않고 결제 화면도 넘기지 않는다")
+    void stopsAfterClosedChoice(String scope, String status, String told) throws Exception {
         startPurchasePlan();
-        offerCup(takeChoicePurchase("BUY"));
+        offerCup(takeChoicePurchase(scope));
         jdbc.update("UPDATE product_offer SET status = ? WHERE conversation_id = ?", status, conversation.id());
         openPaymentScreen();
 
@@ -1896,9 +1910,12 @@ class McpBrowserTabToolsTest {
     /** 넘긴 주문서에 사람이 응답해 결제 묶음이 그 단계로 갔다. */
     private void answer(ConnectorAction row, PaymentPhase phase) {
         Instant now = Instant.now();
-        boolean reopening = phase == PaymentPhase.REOPENING;
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            assertThat(handoffs.close(row, false, reopening ? HandoffOutcome.SUPERSEDED : HandoffOutcome.DONE)).isTrue();
+            assertThat(handoffs.close(row, false, switch (phase) {
+                case REOPENING -> HandoffOutcome.SUPERSEDED;
+                case DEFERRED -> HandoffOutcome.DEFERRED;
+                default -> HandoffOutcome.DONE;
+            })).isTrue();
             var first = actions.findById(row.id()).orElseThrow();
             var flow = paymentCodec.open(first).orElseThrow();
             var lookup = new PaymentFlow.Lookup(UUID.randomUUID(), Set.of(PaymentOrderReport.Source.ORDERS), PaymentEntry.FINISH, now, true);
@@ -1968,14 +1985,94 @@ class McpBrowserTabToolsTest {
     }
 
 
-    @Test
-    @DisplayName("주문서까지만 맡은 일은 결제 화면에서 상태를 알리고 끝내라고 하고 넘기기도 같은 까닭으로 거절한다")
-    void endsPreparationOnPaymentScreen() throws Exception {
+    @ParameterizedTest(name = "좌석 고르기 화면={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("주문서까지만 맡은 일이 후보 카드를 띄우기 전에 좌석 화면이나 결제 화면을 읽으면 끝내라고만 하지 않고 후보 카드로 선택부터 받으라고 한다")
+    void asksChoiceBeforePreparing(boolean seat) throws Exception {
         startPurchasePlan();
-        takeChoicePurchase("PREPARE");
+        var caller = takeChoicePurchase("PREPARE");
+        openLockedScreen(seat);
+
+        assertPaymentScreenStep("주문서까지만 맡은 일", "아직 잡지 않았으면 purchase_candidates", "이미 주문서까지 왔으면 주문서 상태를 알리고 끝낸다");
+        offerCup(caller);
+    }
+
+
+    @ParameterizedTest(name = "좌석 고르기 화면={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("주문서까지만 맡은 일에서 사용자가 고른 뒤에는 좌석 화면이면 주문서까지 이어 가고 주문서면 상태를 알리고 끝내라고 한다")
+    void continuesPreparationAfterChoice(boolean seat) throws Exception {
+        startPurchasePlan();
+        offerCup(takeChoicePurchase("PREPARE"));
+        jdbc.update("UPDATE product_offer SET status = 'CHOSEN' WHERE conversation_id = ?", conversation.id());
+        openLockedScreen(seat);
+
+        assertPaymentScreenStep("주문서까지만 맡은 일", "아직 주문서가 아니면 고른 대로 주문서까지 이어 간다", "주문서면 주문서 상태를 알리고 끝낸다");
+        assertThat(toldOnPaymentScreen()).allSatisfy(message -> assertThat(message).doesNotContain("purchase_candidates"));
+    }
+
+
+    @ParameterizedTest(name = "좌석 고르기 화면={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("보낸 결제의 주문이 두 내역에 없어 다시 고르는 중이면 결과를 확인하라고 하지 않고 새 후보 카드를 띄우라고 하며, 그 카드를 받는다")
+    void asksFreshChoiceWhileReapproving(boolean seat) throws Exception {
+        var caller = reapproving();
+        openLockedScreen(seat);
+
+        assertPaymentScreenStep("다시 고르는 중", "purchase_candidates");
+        assertThat(toldOnPaymentScreen()).allSatisfy(message -> assertThat(message).doesNotContain("확인하는 중"));
+        offerCup(caller);
+        assertPaymentScreenStep("사람의 선택을 기다린다");
+    }
+
+
+    @Test
+    @DisplayName("다시 고르다 시간이 지나 결과 모름으로 닫힌 결제는 새 후보 카드를 권하지 않고 주문 내역으로 결과를 확인하라고 한다")
+    void checksOrdersAfterReapprovalEnded() throws Exception {
+        var caller = reapproving();
+        sealPhase(caller.subtaskId(), flow -> flow.withPhase(PaymentPhase.UNKNOWN));
         openPaymentScreen();
 
-        assertPaymentScreenStep("주문서까지만 맡은 일", "주문서 상태를 알리고 끝낸다");
+        assertThat(readMessage()).contains("확인하는 중").doesNotContain("purchase_candidates", "ORDER_SHEET");
+    }
+
+
+    /** 승인한 구매를 제출한 뒤 인증이 만료되고 두 내역에 주문이 없어 새 선택을 받는 단계를 만든다. */
+    private AgentExecution reapproving() throws Exception {
+        startPurchasePlan();
+        var caller = owners.resolve(PROFILE, root, root);
+        choosePurchaseInCurrentTask(caller);
+        cdp.pageRead = page("https://mail.example.com/inbox", """
+            {"ref":"e1","kind":"button","label":"결제하기","delegatable":true,"effect":"locked"}""");
+        call("browser_page_read", json.createObjectNode());
+        var offer = offers.list(current(dad), conversation.id()).getFirst();
+        var order = submission(offer.offerId());
+        ((ObjectNode)order.path("submission")).put("revision", offer.lastChoice().revision());
+        call("browser_page_act", order);
+        assertThat(service.acts).hasSize(1);
+        service.acts.clear();
+        sealPhase(caller.subtaskId(), PaymentFlow::reapproving);
+        jdbc.update("UPDATE product_offer SET status = 'RETRIED' WHERE conversation_id = ?", conversation.id());
+        return caller;
+    }
+
+
+    private void sealPhase(Long subtask, UnaryOperator<PaymentFlow> next) {
+        Long rootId = actions.findPaymentRootsOfSubtask(subtask).getFirst().id();
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            var first = actions.findById(rootId).orElseThrow();
+            var flow = next.apply(paymentCodec.open(first).orElseThrow());
+            paymentCodec.seal(first, flow, flow.phase().timed() ? Instant.now() : null);
+        });
+    }
+
+
+    /** 결제 화면이거나, 결제 단추와 낼 금액이 함께 보여 잠근 좌석 고르기 화면이다. */
+    private void openLockedScreen(boolean seat) {
+        openPaymentScreen();
+        if (seat) {
+            cdp.pageRead = cdp.pageRead.replace("\"payment_screen\":true,", "\"payment_screen\":true,\"payment_rule\":\"payment_submit:due\",");
+        }
     }
 
 

@@ -43,7 +43,9 @@ public interface PurchasePreparationGrants {
         NOT_PURCHASE,
         /** 조회만 맡았다 */
         LOOKUP,
-        /** 주문서까지만 맡았다 */
+        /** 주문서까지만 맡았고 사람이 고를 카드가 없다 */
+        PREPARE_NO_CHOICE,
+        /** 주문서까지만 맡았고 사람이 골랐다 */
         PREPARE,
         /** 구매를 맡았고 사람이 고를 카드가 없다 */
         NO_CHOICE,
@@ -55,6 +57,8 @@ public interface PurchasePreparationGrants {
         CANCELLED,
         /** 카드가 시간이 지났거나 다른 카드로 바뀌어 끝났다. 새 카드를 받지 않는다 */
         CLOSED,
+        /** 결제를 보냈던 일에서 마지막 카드가 다시 고르기로 끝났다. 결제 묶음도 다시 고르는 중일 때만 새 카드를 띄운다 */
+        RESELECT,
         /** 이 일에서 결제를 이미 보냈다 */
         SUBMITTED
     }

@@ -117,10 +117,22 @@ public class ChoiceSubmissions implements PurchaseSubmissions {
     @Override
     @Transactional(readOnly = true)
     public boolean awaitingResult(AgentExecution caller) {
+        return sentPhase(caller).filter(AFTER_SENT::contains).isPresent();
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean reapproving(AgentExecution caller) {
+        return sentPhase(caller).filter(phase -> phase == PaymentPhase.REAPPROVING).isPresent();
+    }
+
+
+    private Optional<PaymentPhase> sentPhase(AgentExecution caller) {
         var scope = new PaymentFlow.Scope(caller.subtaskId(), caller.conversationId());
         return offers.previousPayment(caller).flatMap(flows::peek)
             .filter(root -> root.first().userId().equals(caller.userId()) && root.flow().scope().equals(scope))
-            .map(root -> AFTER_SENT.contains(root.flow().phase())).orElse(false);
+            .map(root -> root.flow().phase());
     }
 
 

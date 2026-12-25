@@ -449,7 +449,8 @@ public class LastChoiceOffers implements PurchaseCandidates {
         if (last != null && last.lastChoice() && last.status() == OfferStatus.OPEN) {
             return Optional.of(ChoiceProgress.WAITING);
         }
-        if (scope == PurchaseScope.PREPARE) {
+        boolean prepare = scope == PurchaseScope.PREPARE;
+        if (prepare && last != null && last.status() == OfferStatus.CHOSEN) {
             return Optional.of(ChoiceProgress.PREPARE);
         }
         if (last != null && last.lastChoice() && last.status() == OfferStatus.CHOSEN) {
@@ -461,13 +462,14 @@ public class LastChoiceOffers implements PurchaseCandidates {
             }
         }
         if (rows.stream().anyMatch(row -> row.actionId() != null)) {
-            return Optional.of(ChoiceProgress.SUBMITTED);
+            return Optional.of(last.status() == OfferStatus.RETRIED ? ChoiceProgress.RESELECT : ChoiceProgress.SUBMITTED);
         }
+        var none = prepare ? ChoiceProgress.PREPARE_NO_CHOICE : ChoiceProgress.NO_CHOICE;
         // 새 카드는 앞 카드가 없거나 사람이 다시 찾기를 눌렀을 때만 받는다({@link #create})
-        return Optional.of(last == null ? ChoiceProgress.NO_CHOICE : switch (last.status()) {
+        return Optional.of(last == null ? none : switch (last.status()) {
             case CANCELLED -> ChoiceProgress.CANCELLED;
             case EXPIRED, FOLDED -> ChoiceProgress.CLOSED;
-            default -> ChoiceProgress.NO_CHOICE;
+            default -> none;
         });
     }
 

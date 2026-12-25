@@ -42,8 +42,8 @@ public interface PurchaseSubmissions {
 
 
     /**
-     * 고른 카드 없이 사람에게 넘긴 주문서의 결제를 확인했거나 그 결과를 아직 모르면 다시 구매하지 않을 까닭이다. 다시 넘기면 같은 주문을 두 번 결제할 수 있다. 사람이 끝냄이나
-     * 그만둠으로 닫은 결제는 {@link #closedPayments} 가 준다. 주문이 없다고 확인돼 주문서를 다시 여는 중이거나, 사람이 그 뒤에 일을 고쳐 다시 시켰으면 비어 있다.
+     * 고른 카드 없이 사람에게 넘긴 주문서의 결제를 확인했거나 그 결과를 아직 모르거나 할 일로 내렸으면 다시 구매하지 않을 까닭이다. 다시 넘기면 같은
+     * 주문을 두 번 결제할 수 있다. 사람이 끝냄이나 그만둠으로 닫은 결제는 {@link #closedPayments} 가 준다. 주문이 없다고 확인돼 주문서를 다시 여는 중이거나, 사람이 그 뒤에 일을 고쳐 다시 시켰으면 비어 있다.
      */
     Optional<String> handedSheetEnded(AgentExecution caller);
 
@@ -64,6 +64,10 @@ public interface PurchaseSubmissions {
 
     /** 그 실행의 범위에서 보낸 결제 제출이 결과를 기다리는가(주문 내역 확인 중 등). 늦게 뜬 결제 인증 화면을 결제로 볼지 정한다. */
     boolean awaitingResult(AgentExecution caller);
+
+
+    /** 보낸 결제의 주문이 내역에 없다고 확인돼 새 후보 카드로 다시 고르는 중인가. 시간이 지나 결과 모름으로 닫혔으면 아니다. */
+    boolean reapproving(AgentExecution caller);
 
 
     /**
