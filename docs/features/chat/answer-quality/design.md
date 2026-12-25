@@ -69,9 +69,11 @@ API, 사건, 테이블은 바뀌지 않는다.
 
 | 종류 | 넣는 것 | 드는 실행 |
 | --- | --- | --- |
-| 대화 | 기억 지침, 「최신 정보와 출처」 절, 날짜 줄 | 사용자 대화 turn(`Fresh`, `Regenerate`, `Mention`), 사람이 있는 트리의 결과를 전하는 `DelegationResults`, 사람이 있는 트리의 위임받은 자식 |
+| 대화 | 기억 지침, 「최신 정보와 출처」 절 | 사용자 대화 turn(`Fresh`, `Regenerate`, `Mention`), 사람이 있는 트리의 결과를 전하는 `DelegationResults`, 사람이 있는 트리의 위임받은 자식 |
 | 예약 | 기억 지침(지금과 같다) | `Scheduled` turn, `fromUnattended` 가 참인 `DelegationResults`, 예약 트리의 위임받은 자식 |
 | 살펴보기 | 없음(지금과 같다) | `ProactiveCheck` turn, 살펴보기 트리의 자식, `ProactiveCheckInput` 의 지문 다시 계산 |
+
+오늘 날짜 줄은 세 종류 모두 받는다(개정 2026-12-26). Hermes 가 넣는 날짜가 UTC 라 한국 시간 아침에 도는 실행이 전날로 알았다.
 
 `AgentRunner` 는 지금 살펴보기 트리만 구분한다(`proactiveChecks.existsByRootExecutionId`). 예약 트리의 자식은 루트 실행이 사람이 없는 실행인지로 구분한다. 그 판정은 `SessionOwnerResolver.unattendedTree` 가 이미 쓰는 저장소 조회(`countUnattendedIn`)다.
 `ProactiveCheckInput` 은 지난 살펴보기와 지문을 비교하므로 반드시 「살펴보기」 를 넘긴다. 다른 종류를 넘기면 지문이 달라져 「문맥이 바뀜」 신호가 늘 켜진다.

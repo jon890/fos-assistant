@@ -234,7 +234,7 @@ provider와 모델을 고르는 순서는 [Hermes 계약의 "조회 응답의 `m
 | 3 | Memory 문맥. 층과 그 순서는 [`docs/features/memory/memory/flow.md`](../../memory/memory/flow.md) 의 "범위와 조립" 이 갖는다 |
 | 4 | 묻는 형식 안내(`chat/turn/domain/AskFormat`). 사용자가 직접 답하는 대화 실행에만 붙는다 |
 | 5 | 이 turn 에만 붙는 지시(`TurnIntent`). 결과 전달, 예약 작업, 먼저 살펴보기가 저마다 지시를 붙인다 |
-| 6 | 오늘 날짜 줄(`TurnDate`). 대화 실행에만 붙는다 |
+| 6 | 오늘 날짜 줄(`TurnDate`). 모든 실행에 붙는다 |
 
 3 만 Memory 의 글자 상한 안에서 고르는 몫이고, 나머지는 상한과 따로 붙는다.
 묻는 형식은 `web/src/lib/ask.ts` 가 카드로 읽는다. 둘이 같은 형식을 말해야 한다.
@@ -339,7 +339,7 @@ UUID 모양이 아닌 대화 식별자는 `/` 로 넘긴다. 번호로 된 옛 �
 형식 안내는 사용자가 직접 답하는 대화 실행에만 붙는다. 위임한 자식에게는 붙이지 않는다.
 맡긴 일을 하는 에이전트는 이 형식 대신 `ask_user` 도구로 그 일의 카드에 질문 카드를 올리고 실행을 끝낸다. 그 답은 메시지로 나가지 않고 물은 에이전트의 같은 session 으로 바로 가서 일을 이어 간다. 비서가 그 질문을 다시 묻지 않고, 입력창 글이 그 질문의 답이면 그 에이전트에게 넘겨 일을 이어 간다([맡은 에이전트의 질문 카드](../../agent/delegated-ask/README.md)).
 실행 기록의 `context_chars` 와 `instructions_hash` 는 공통 답변 지침과 Memory 문맥을 대상으로 하고, 이 형식 안내는 제외한다.
-대화 실행에는 형식 안내와 turn 종류의 지시 뒤에 오늘 날짜 줄이 붙고, 그 줄도 제외한다([`answer-quality.md`](../answer-quality/flow.md) 의 "지침").
+모든 실행에는 형식 안내와 turn 종류의 지시 뒤에 오늘 날짜 줄이 붙고, 그 줄도 제외한다([`answer-quality.md`](../answer-quality/flow.md) 의 "지침").
 
 ### 질문 카드가 갈리는 지점
 
