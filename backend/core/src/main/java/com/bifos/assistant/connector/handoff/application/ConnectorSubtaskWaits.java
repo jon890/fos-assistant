@@ -45,7 +45,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <p>사람 손을 기다리는 것은 열린 넘기기, {@code PENDING} 승인, 주인이 확인하지 않은 {@code UNKNOWN} 승인, 하위 작업이 띄운 고르기 카드와 구매 승인
  * 카드({@link SubtaskOfferWaits})다. 넘기기가 닫힌 {@code WAITING} 승인은
  * 기준 실행 뒤에 닫혔으면 {@code approval_resume} 으로 이어 갈 글이 되고, 이미 넘긴 것이면(이어 가기가 되지 않았다) 수명이 끝낼 때까지 사람 손으로 본다.
- * 같은 실행 안에서 이어 간 넘기기({@code PLUGIN_SUCCEEDED}, {@code SUPERSEDED}, {@code RELOGGED})는 넘길 글이 아니다.
+ * 같은 실행 안에서 이어 간 넘기기({@code PLUGIN_SUCCEEDED}, {@code SUPERSEDED}, {@code RELOGGED})와 필요 없다고 보고한 연결({@code NOT_NEEDED})은 넘길 글이 아니다.
  *
  * <p>끝난 시각은 줄 종류마다 이 칸이다. 넘기기는 {@code handoff_closed_at}, 실행한 승인은 {@code executed_at}, 확인한 {@code UNKNOWN} 은
  * {@code acknowledged_at}, 거절과 만료는 {@code decided_at}, 이어 갈 수 있게 된 {@code WAITING} 은 비서 단계면 다시 멈출 때마다 바뀌는
@@ -188,6 +188,30 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
             .flatMap(subtaskId -> actions.findApprovalIdsOfSubtask(userId, subtaskId).stream())
             .toList();
         return approvals.refusePendingOfTask(userId, approvalIds, true, clock.instant()) < 0;
+    }
+
+
+    @Override
+    @Transactional
+    public void dropUnneededConnections(Long userId, Long subtaskId) {
+        openConnections(userId, subtaskId).forEach(handoffs::closeUnneededConnection);
+    }
+
+
+    @Override
+    @Transactional
+    public boolean dropUnneededConnectionsOf(Long userId, Long executionId) {
+        List<ConnectorAction> closed = actions.findOpenConnectionsOf(userId, executionId).stream()
+            .filter(handoffs::closeUnneededConnection)
+            .toList();
+        return !closed.isEmpty();
+    }
+
+
+    /** 승인 줄에 적힌 넘기기는 사용자가 허락한 동작을 기다리므로 빼고, 도구 호출이 바로 낸 연결 카드만 준다. */
+    private Stream<ConnectorAction> openConnections(Long userId, Long subtaskId) {
+        return actions.findOwnedBySubtask(userId, subtaskId).stream()
+            .filter(action -> openHandoff(action) && action.status() == null && action.handoff().need() == HandoffNeed.CONNECTION);
     }
 
 
