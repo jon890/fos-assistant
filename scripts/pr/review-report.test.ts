@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { flowchart, inline, labeled, plain, steps } from "./review-markdown.ts";
+import {
+  closed,
+  flowchart,
+  inline,
+  labeled,
+  plain,
+  steps,
+} from "./review-markdown.ts";
 import { parseDiff } from "./review-range.ts";
 import {
   RESULT_SCHEMA,
@@ -543,13 +550,25 @@ test("백틱 네 개 블록 안의 백틱 세 개는 블록을 닫거나 새로 
   assert.equal(plain("````md\n```"), "````md\n```\n````");
 });
 
-test("닫지 않은 물결 블록은 물결로 닫는다", () => {
-  assert.equal(plain("~~~\n```"), "~~~\n```\n~~~");
-  assert.equal(plain("~~~\na\n~~~"), "~~~\na\n~~~");
+test("물결 블록은 내용보다 긴 백틱 블록으로 바꾸고, 닫지 않았으면 닫는다", () => {
+  assert.equal(plain("~~~\n```"), "````\n```\n````");
+  assert.equal(plain("~~~\na\n~~~\n뒤"), "```\na\n```\n뒤");
 });
 
-test("목록 안에서 닫지 않은 코드 블록은 여는 줄만큼 들여 써서 닫는다", () => {
-  assert.equal(plain("- 예\n  ```ts\n  a"), "- 예\n  ```ts\n  a\n  ```");
+test("물결 블록 안의 HTML 은 바꾸지 않는다", () => {
+  assert.equal(plain("~~~\n<div>\n~~~"), "```\n<div>\n```");
+});
+
+test("목록 안의 코드 블록은 줄 머리로 옮겨 쓰고 뒤의 글을 삼키지 않는다", () => {
+  const expected = "```ts\na\n```\n\n뒤의 문단";
+  assert.equal(plain("- ```ts\n  a\n  ```\n\n뒤의 문단"), expected);
+  assert.equal(plain("1. ```ts\n   a\n   ```\n\n뒤의 문단"), expected);
+  assert.equal(plain("- 예\n  ```ts\n  a"), "- 예\n```ts\na\n```");
+});
+
+test("코드 블록을 다시 쓴 글은 또 거쳐도 같다", () => {
+  for (const text of ["- ~~~md\n  ```\n  x", "글 `<b>`\n> ```\n> x", HOSTILE])
+    assert.equal(closed(closed(text)), closed(text));
 });
 
 test("이름표 바로 뒤에 코드 블록이 오면 줄을 바꿔 블록으로 읽히게 한다", () => {

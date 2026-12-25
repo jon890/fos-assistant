@@ -1,47 +1,84 @@
 // 모델이 쓴 글을 GitHub 댓글의 글, 표, 흐름도로 바꾼다. 글이 표나 접는 칸, 숨은 기록을 깨지 못하게 자리마다 이스케이프한다.
 
-/** 여러 줄로 쓰는 글. 코드 밖의 HTML 은 글자로 보이게 한다. 백틱 안은 GitHub 가 사람을 부르지 않아 그대로 둔다. */
+type Block = { code: boolean; text: string };
+
+/** 여러 줄로 쓰는 글. 코드 밖의 HTML 은 글자로 보이게 한다. 코드 안은 GitHub 가 사람을 부르지 않아 그대로 둔다. */
 export function plain(text: string): string {
-  const safe = text
-    .trim()
-    .split(/(```[\s\S]*?```|`[^`\n]*`)/)
-    .map((part, index) =>
-      index % 2 === 1
-        ? // GitHub 가 우리와 다르게 짝지은 백틱 안에서도 접는 태그로 읽히지 않게 한다. 보이는 글자는 같다.
-          part.replace(/<(?=\/?(?:details|summary)\b)/gi, "<\u200b")
-        : unmention(part).replace(/<(?=[a-z/!?])/gi, "&lt;"),
-    )
-    .join("")
-    .replaceAll("<!--", "&lt;!--");
-  return closed(safe);
+  return blocks(text)
+    .map((block) => (block.code ? inert(block.text) : prose(block.text)))
+    .join("\n");
 }
 
-/** 닫지 않은 코드 블록을 닫는다. 그대로 두면 댓글의 나머지가 모두 코드가 된다. */
+/** 코드 블록을 우리가 쓰는 모양으로 바꾼 글. HTML 은 그대로 둔다. */
 export function closed(text: string): string {
-  let open = "";
-  let indent = "";
-  for (const line of text.split("\n")) {
-    if (open) {
-      // 같은 문자로 같거나 더 길게 쓴 줄만 닫는다.
-      const end = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line)?.[1] ?? "";
-      if (end.startsWith(open)) open = "";
-    } else {
-      open = opening(line);
-      indent = /^ */.exec(line)![0];
-    }
-  }
-  // 목록 안의 블록은 여는 줄만큼 들여 써야 닫힌다. 줄 머리에 쓰면 목록이 끝나고 새 블록이 열린다.
-  return open ? `${text}\n${indent}${open}` : text;
+  return blocks(text)
+    .map((block) => block.text)
+    .join("\n");
 }
 
 /** 이름표 뒤에 글을 붙인다. 코드 블록은 줄 머리에서만 열리므로 그때는 줄을 바꾼다. */
 export function labeled(label: string, text: string): string {
-  return `${label}${opening(text.split("\n")[0]) ? "\n\n" : " "}${text}`;
+  return `${label}${/^```+[^`\n]*(?:\n|$)/.test(text) ? "\n\n" : " "}${text}`;
 }
 
-/** 코드 블록을 여는 표시. 백틱 블록은 뒤의 설명에 백틱이 없어야 한다. 있으면 줄 안의 코드다. */
-function opening(line: string): string {
-  return /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/.exec(line)?.[1] ?? "";
+// 목록이나 인용 안에서 여는 것까지 찾는다. 백틱 뒤의 설명에 백틱이 있으면 블록이 아니라 줄 안의 코드다.
+const OPENING =
+  /^((?:[ \t>]|[-*+](?=[ \t])|\d{1,9}[.)](?=[ \t]))*)(`{3,}(?=[^`]*$)|~{3,})(.*)$/;
+
+/**
+ * 글과 코드 블록을 나누고, 코드 블록은 줄 머리에서 열고 꼭 닫는 모양으로 다시 쓴다.
+ * 모델이 쓴 표시를 그대로 두면 GitHub 가 우리와 다르게 짝지을 때 댓글의 나머지가 모두 코드가 된다.
+ */
+function blocks(text: string): Block[] {
+  const found: Block[] = [];
+  const lines = text.trim().split("\n");
+  let words: string[] = [];
+  const flush = () => {
+    if (words.length > 0) found.push({ code: false, text: words.join("\n") });
+    words = [];
+  };
+  for (let at = 0; at < lines.length; at++) {
+    const [, before, fence, info] = OPENING.exec(lines[at]) ?? [];
+    if (!fence) {
+      words.push(lines[at]);
+      continue;
+    }
+    flush();
+    const code: string[] = [];
+    while (++at < lines.length) {
+      const end = /^[ \t>]*(`{3,}|~{3,})[ \t]*$/.exec(lines[at])?.[1] ?? "";
+      if (end.startsWith(fence)) break;
+      // 목록 안에 있던 블록은 여는 자리만큼의 들여쓰기를 뺀다.
+      const spaces = /^ */.exec(lines[at])![0].length;
+      code.push(lines[at].slice(Math.min(spaces, before.length)));
+    }
+    // 내용에 든 백틱보다 길게 써서 내용이 블록을 닫지 못하게 한다.
+    const runs = code.join("\n").match(/`+/g) ?? [];
+    const mark = "`".repeat(Math.max(3, ...runs.map((run) => run.length + 1)));
+    const name = info.replaceAll("`", "").trim();
+    found.push({
+      code: true,
+      text: [`${mark}${name}`, ...code, mark].join("\n"),
+    });
+  }
+  flush();
+  return found;
+}
+
+function prose(text: string): string {
+  return text
+    .split(/(`[^`\n]*`)/)
+    .map((part, index) =>
+      index % 2 === 1
+        ? inert(part)
+        : unmention(part).replace(/<(?=[a-z/!?])/gi, "&lt;"),
+    )
+    .join("");
+}
+
+/** GitHub 가 우리와 다르게 짝지은 코드 안에서도 접는 태그나 숨은 기록으로 읽히지 않게 한다. 보이는 글자는 같다. */
+function inert(code: string): string {
+  return code.replace(/<(?=\/?(?:details|summary)\b|!--)/gi, "<\u200b");
 }
 
 /** 한 줄로 쓰는 글. 표의 칸과 `<summary>`, 링크 글, 목록에 함께 쓴다. 서식 가운데 백틱 코드만 살린다. */
