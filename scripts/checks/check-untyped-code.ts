@@ -1,0 +1,355 @@
+#!/usr/bin/env node
+// 코드 규칙: rule-45. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
+// 백엔드 main 코드에서 타입 없는 Map 과 글자 비교를 파일마다 세어, 기준보다 늘면 실패한다.
+//
+//   node scripts/checks/check-untyped-code.ts check  기준 파일과 견준다. 늘었거나, 줄었는데 기준이 그대로면 1 로 끝난다.
+//   node scripts/checks/check-untyped-code.ts fix    줄어든 만큼 기준을 낮춘다. 올리지 못한다. 늘어난 것이 남으면 1 로 끝난다.
+//
+// 기준 파일은 backend/config/untyped-code/baseline.json 이다. counts 에 없는 파일의 상한은 0 이다.
+// exceptions 에는 외부 JSON 을 우리 타입으로 바꾸는 경계 파일을 까닭과 함께 적는다. 사람이 직접 적고, fix 는 더하지 않는다.
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = fileURLToPath(new URL("../..", import.meta.url));
+export const BASELINE = "backend/config/untyped-code/baseline.json";
+
+/** 세는 것과, 그것을 무엇으로 바꿀지 알리는 글이다. */
+export const KINDS = {
+  mapReturn: {
+    label: "Map<String, Object> 를 돌려주는 메서드",
+    advice:
+      "칸마다 타입이 있는 record 를 만들어 돌려준다. JSON 으로는 응답을 쓰는 경계에서 한 번만 바꾼다",
+  },
+  stringObjectMap: {
+    label: "Map<String, Object>",
+    advice: "담는 칸을 이름과 타입이 있는 record 로 바꾼다",
+  },
+  wildcardMap: {
+    label: "Map<?, ?>",
+    advice:
+      "instanceof 와 형 변환으로 꺼내지 말고 record 로 읽는다. 모양이 여럿이면 sealed interface 로 나눈다",
+  },
+  literalEquals: {
+    label: '"글자".equals(...)',
+    advice:
+      "정해진 값이면 enum 으로 바꾸고, 밖에서 받은 글은 경계에서 한 번만 enum 으로 읽어 enum 끼리 견준다",
+  },
+  literalStatus: {
+    label: '"status" 에 직접 넣은 글자',
+    advice:
+      "상태를 enum 으로 만들고 응답 record 의 status 칸에 그 enum 을 둔다",
+  },
+} as const;
+
+export type Kind = keyof typeof KINDS;
+export type Counts = Partial<Record<Kind, number>>;
+export type Baseline = {
+  exceptions: Record<string, string>;
+  counts: Record<string, Counts>;
+};
+
+const KIND_NAMES = Object.keys(KINDS) as Kind[];
+
+type Token = { text: string; string: boolean };
+
+/** 먼저 시작한 것이 이긴다. 문자열 안의 `//` 를 주석으로, 주석 안의 따옴표를 문자열로 보지 않는다. */
+const TOKEN =
+  /(?<comment>\/\/[^\n]*|\/\*[\s\S]*?\*\/)|(?<string>"""(?:\\[\s\S]|[^\\])*?"""|"(?:\\.|[^"\\\n])*")|'(?:\\.|[^'\\\n])*'|[\p{L}\p{N}_$]+|[^\s]/gu;
+
+/** 주석과 공백을 뺀 낱말 목록이다. 줄을 어디서 나눠도 같은 수를 세게 한다. */
+function tokensOf(source: string): Token[] {
+  const tokens: Token[] = [];
+  for (const match of source.matchAll(TOKEN)) {
+    if (match.groups?.comment !== undefined) continue;
+    tokens.push({
+      text: match[0],
+      string: match.groups?.string !== undefined,
+    });
+  }
+  return tokens;
+}
+
+const STRING_OBJECT_MAP = ["Map", "<", "String", ",", "Object", ">"];
+const WILDCARD_MAP = ["Map", "<", "?", ",", "?", ">"];
+const OPEN = new Set(["(", "[", "{"]);
+const CLOSE = new Set([")", "]", "}"]);
+
+function startsAt(tokens: Token[], at: number, words: string[]): boolean {
+  return words.every((word, i) => tokens[at + i]?.text === word);
+}
+
+const isWord = (token: Token | undefined) =>
+  token !== undefined && !token.string && /^[\p{L}_$]/u.test(token.text);
+
+/**
+ * 이 자리의 타입이 메서드의 반환 타입인지 본다. `Optional<Map<String, Object>>` 처럼 감싼 것도 센다.
+ * 타입 뒤에 이름과 괄호가 오면 메서드 선언이다. `new HashMap<...>()` 과 필드, 매개변수는 이름이 없거나 괄호가 오지 않는다.
+ * record 는 앞에 `record` 가 있을 뿐 타입 뒤에 이름과 괄호가 오지 않아 들지 않는다.
+ */
+function returnsFrom(tokens: Token[], afterType: number): boolean {
+  let at = afterType;
+  let depth = 0;
+  // 감싼 타입의 나머지 인자와 닫는 괄호를 지난다. 지역 변수의 비교식까지 가지 않게 타입에 쓰는 낱말만 지난다.
+  while (
+    tokens[at] !== undefined &&
+    (tokens[at].text === ">" ||
+      tokens[at].text === "[" ||
+      tokens[at].text === "]" ||
+      (tokens[at].text === "," && closesType(tokens, at)))
+  ) {
+    if (tokens[at].text === ",") {
+      at += 1;
+      while (!(depth === 0 && tokens[at].text === ">")) {
+        if (tokens[at].text === "<") depth += 1;
+        if (tokens[at].text === ">") depth -= 1;
+        at += 1;
+      }
+    } else at += 1;
+  }
+  return isWord(tokens[at]) && tokens[at + 1]?.text === "(";
+}
+
+/** 쉼표 뒤가 타입 인자로만 이어져 `>` 로 닫히는지 본다. */
+function closesType(tokens: Token[], comma: number): boolean {
+  let depth = 0;
+  for (let at = comma + 1; at < tokens.length; at += 1) {
+    const { text } = tokens[at];
+    if (text === "<") depth += 1;
+    else if (text === ">") {
+      if (depth === 0) return true;
+      depth -= 1;
+    } else if (!isWord(tokens[at]) && ![",", ".", "?", "[", "]"].includes(text))
+      return false;
+  }
+  return false;
+}
+
+/** 이 문자열이 칸 이름으로 쓰였는지 본다. `put("status", ...)`, `Map.entry("status", ...)` 와 `Map.of` 의 짝수 번째 인자다. */
+function isKey(tokens: Token[], at: number): boolean {
+  let depth = 0;
+  let commas = 0;
+  let open = at - 1;
+  for (; open >= 0; open -= 1) {
+    const { text } = tokens[open];
+    if (CLOSE.has(text)) depth += 1;
+    else if (OPEN.has(text)) {
+      if (depth === 0) break;
+      depth -= 1;
+    } else if (text === "," && depth === 0) commas += 1;
+  }
+  if (tokens[open]?.text !== "(") return false;
+  const name = tokens[open - 1]?.text;
+  if (name === "put" || name === "putIfAbsent" || name === "entry")
+    return commas === 0;
+  return (
+    name === "of" &&
+    startsAt(tokens, open - 3, ["Map", "."]) &&
+    commas % 2 === 0
+  );
+}
+
+/** 쉼표 뒤의 값이 글자인지 본다. `조건 ? "a" : "b"` 처럼 갈라진 값도 글자로 본다. */
+function isLiteralValue(tokens: Token[], first: number): boolean {
+  let depth = 0;
+  for (let at = first; at < tokens.length; at += 1) {
+    const { text, string } = tokens[at];
+    if (OPEN.has(text)) depth += 1;
+    else if (CLOSE.has(text)) {
+      if (depth === 0) return false;
+      depth -= 1;
+    } else if (depth > 0) continue;
+    else if (text === ",") return false;
+    else if (
+      string &&
+      (at === first || ["?", ":"].includes(tokens[at - 1].text)) &&
+      tokens[at + 1]?.text !== "."
+    )
+      return true;
+  }
+  return false;
+}
+
+/** 소스 하나에서 종류마다 센다. 없는 종류는 넣지 않는다. */
+export function countUntyped(source: string): Counts {
+  const tokens = tokensOf(source);
+  const counts: Counts = {};
+  const add = (kind: Kind) => (counts[kind] = (counts[kind] ?? 0) + 1);
+  tokens.forEach((token, at) => {
+    if (startsAt(tokens, at, STRING_OBJECT_MAP)) {
+      add("stringObjectMap");
+      if (returnsFrom(tokens, at + STRING_OBJECT_MAP.length)) add("mapReturn");
+    }
+    if (startsAt(tokens, at, WILDCARD_MAP)) add("wildcardMap");
+    if (!token.string) return;
+    if (startsAt(tokens, at + 1, [".", "equals", "("])) add("literalEquals");
+    if (
+      token.text === '"status"' &&
+      tokens[at + 1]?.text === "," &&
+      isKey(tokens, at) &&
+      isLiteralValue(tokens, at + 2)
+    )
+      add("literalStatus");
+  });
+  return counts;
+}
+
+/** 백엔드 모듈의 main Java 파일을 모두 세어, 하나라도 있는 파일만 저장소 기준 경로로 돌려준다. */
+export function countBackend(root: string): Record<string, Counts> {
+  const found: Record<string, Counts> = {};
+  const modules = readdirSync(join(root, "backend"))
+    .map((name) => `backend/${name}/src/main/java`)
+    .filter((path) => existsSync(join(root, path)));
+  if (modules.length === 0)
+    throw new Error("backend 아래에 src/main/java 를 가진 모듈이 없다");
+  for (const path of modules)
+    for (const name of readdirSync(join(root, path), {
+      recursive: true,
+      encoding: "utf8",
+    })) {
+      if (!name.endsWith(".java")) continue;
+      const file = `${path}/${name}`;
+      const counts = countUntyped(readFileSync(join(root, file), "utf8"));
+      if (Object.keys(counts).length > 0) found[file] = counts;
+    }
+  return found;
+}
+
+/** 기준과 지금 수를 견준다. grown 은 코드를, stale 은 기준 파일을 고쳐야 하는 것이다. */
+export function compare(
+  baseline: Baseline,
+  current: Record<string, Counts>,
+): { grown: string[]; stale: string[] } {
+  const grown: string[] = [];
+  const stale: string[] = [];
+  const files = new Set([
+    ...Object.keys(baseline.counts),
+    ...Object.keys(current),
+  ]);
+  for (const file of [...files].sort()) {
+    if (Object.hasOwn(baseline.exceptions, file)) continue;
+    for (const kind of KIND_NAMES) {
+      const limit = baseline.counts[file]?.[kind] ?? 0;
+      const now = current[file]?.[kind] ?? 0;
+      const { label, advice } = KINDS[kind];
+      if (now > limit)
+        grown.push(`${file}\n    ${label}: ${limit} -> ${now}. ${advice}.`);
+      else if (now < limit)
+        stale.push(`${file}\n    ${label}: ${limit} -> ${now}`);
+    }
+  }
+  for (const [file, reason] of Object.entries(baseline.exceptions)) {
+    if (typeof reason !== "string" || reason.trim() === "")
+      grown.push(
+        `${file}\n    예외의 까닭이 비어 있다. 바꾸는 외부 JSON 을 적는다.`,
+      );
+    if (current[file] === undefined)
+      stale.push(`${file}\n    셀 것이 없는데 예외에 남아 있다`);
+    if (Object.hasOwn(baseline.counts, file))
+      stale.push(`${file}\n    예외인데 counts 에도 있다`);
+  }
+  return { grown, stale };
+}
+
+/**
+ * 기준을 지금 수까지 낮춘다. 늘어난 수와 새 파일은 넣지 않는다.
+ * 파일을 다른 패키지로 옮기면 옛 줄을 새 경로로 옮긴다. 옮긴 파일도 새 파일이라 상한이 0 이 되는 것을 막는다.
+ */
+export function lowered(
+  baseline: Baseline,
+  current: Record<string, Counts>,
+): Baseline {
+  const known = (file: string) =>
+    Object.hasOwn(baseline.counts, file) ||
+    Object.hasOwn(baseline.exceptions, file);
+  const names = Object.keys(current);
+  const gone = [
+    ...Object.keys(baseline.counts),
+    ...Object.keys(baseline.exceptions),
+  ].filter((file) => current[file] === undefined);
+  /** 옛 경로가 사라지고 같은 이름의 새 파일이 하나뿐일 때만 옮긴 것으로 본다. */
+  const placeOf = (file: string): string => {
+    if (current[file] !== undefined) return file;
+    const same = (other: string) => basename(other) === basename(file);
+    const moved = names.filter((name) => same(name) && !known(name));
+    return moved.length === 1 && gone.filter(same).length === 1
+      ? moved[0]
+      : file;
+  };
+  const exceptions: Record<string, string> = {};
+  for (const [file, reason] of Object.entries(baseline.exceptions)) {
+    const place = placeOf(file);
+    if (current[place] !== undefined) exceptions[place] = reason;
+  }
+  const counts: Record<string, Counts> = {};
+  for (const [file, limits] of Object.entries(baseline.counts)) {
+    const place = placeOf(file);
+    if (Object.hasOwn(exceptions, place)) continue;
+    const kept: Counts = {};
+    for (const kind of KIND_NAMES) {
+      const count = Math.min(limits[kind] ?? 0, current[place]?.[kind] ?? 0);
+      if (count > 0) kept[kind] = count;
+    }
+    if (Object.keys(kept).length > 0) counts[place] = kept;
+  }
+  return { exceptions: sorted(exceptions), counts: sorted(counts) };
+}
+
+function sorted<T>(record: Record<string, T>): Record<string, T> {
+  return Object.fromEntries(
+    Object.entries(record).sort(([a], [b]) => (a < b ? -1 : 1)),
+  );
+}
+
+/** 파일마다 한 줄로 쓴다. 여러 PR 이 서로 다른 파일을 줄여도 충돌하지 않고 diff 를 읽기 쉽다. */
+export function render(baseline: Baseline): string {
+  const block = (record: Record<string, unknown>) => {
+    const lines = Object.entries(record).map(
+      ([file, value]) =>
+        `    ${JSON.stringify(file)}: ${JSON.stringify(value)}`,
+    );
+    return lines.length === 0 ? "{}" : `{\n${lines.join(",\n")}\n  }`;
+  };
+  return `{\n  "exceptions": ${block(baseline.exceptions)},\n  "counts": ${block(baseline.counts)}\n}\n`;
+}
+
+export function main(args: string[], root = ROOT): number {
+  const [mode, ...rest] = args;
+  if ((mode !== "check" && mode !== "fix") || rest.length > 0) {
+    console.error(
+      "사용법: node scripts/checks/check-untyped-code.ts <check|fix>",
+    );
+    return 2;
+  }
+  const path = join(root, BASELINE);
+  let baseline = JSON.parse(readFileSync(path, "utf8")) as Baseline;
+  const current = countBackend(root);
+  if (mode === "fix") {
+    const next = lowered(baseline, current);
+    if (render(next) !== render(baseline)) {
+      writeFileSync(path, render(next));
+      console.log(`${BASELINE} 를 지금 수로 낮췄다. 같은 커밋에 넣는다.`);
+    }
+    baseline = next;
+  }
+  const { grown, stale } = compare(baseline, current);
+  if (grown.length > 0) {
+    console.error("타입 없는 Map 이나 글자 비교가 기준보다 늘었다.");
+    for (const line of grown) console.error(`  ${line}`);
+    console.error(
+      `기준의 수를 올리지 않고 위 안내대로 코드를 고친다. 외부 JSON 을 우리 타입으로 바꾸는 경계 파일만 ${BASELINE} 의 exceptions 에 까닭과 함께 적는다.`,
+    );
+  }
+  if (stale.length > 0) {
+    console.error("줄었는데 기준이 그대로다.");
+    for (const line of stale) console.error(`  ${line}`);
+    console.error(
+      "`node scripts/checks/check-untyped-code.ts fix` 로 기준을 낮추고 같은 커밋에 넣는다. 파일을 옮겼을 때도 이 명령이 기준의 경로를 옮긴다.",
+    );
+  }
+  if (grown.length > 0 || stale.length > 0) return 1;
+  console.log("타입 없는 Map 과 글자 비교가 기준과 같다.");
+  return 0;
+}
+
+if (import.meta.main) process.exitCode = main(process.argv.slice(2));

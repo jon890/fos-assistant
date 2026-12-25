@@ -1,0 +1,218 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import test, { type TestContext } from "node:test";
+import { BASELINE, countUntyped } from "./check-untyped-code.ts";
+
+const ROOT = join(import.meta.dirname, "../..");
+const JAVA = "backend/core/src/main/java/com/bifos/assistant";
+const OLD = `${JAVA}/Old.java`;
+
+/** 검사 스크립트와 Java 파일, 기준을 둔 임시 저장소를 만든다. */
+function repository(
+  t: TestContext,
+  sources: Record<string, string>,
+  baseline: object,
+) {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "untyped-code-")));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  cpSync(join(ROOT, "scripts/checks"), join(root, "scripts/checks"), {
+    recursive: true,
+  });
+  cpSync(join(ROOT, "scripts/lib"), join(root, "scripts/lib"), {
+    recursive: true,
+  });
+  const write = (file: string, content: string) => {
+    mkdirSync(dirname(join(root, file)), { recursive: true });
+    writeFileSync(join(root, file), content);
+  };
+  for (const [file, source] of Object.entries(sources)) write(file, source);
+  write(BASELINE, JSON.stringify({ exceptions: {}, counts: {}, ...baseline }));
+  const run = (script: string, args: string[], env = {}) => {
+    const result = spawnSync(
+      process.execPath,
+      [join(root, "scripts/checks", script), ...args],
+      { encoding: "utf8", env: { ...process.env, ...env } },
+    );
+    return { status: result.status, output: result.stdout + result.stderr };
+  };
+  return {
+    root,
+    write,
+    run,
+    check: () => run("check-untyped-code.ts", ["check"]),
+    fix: () => run("check-untyped-code.ts", ["fix"]),
+    baseline: () => JSON.parse(readFileSync(join(root, BASELINE), "utf8")),
+  };
+}
+
+const EQUALS = (count: number) =>
+  `class A { boolean a(String v) { return ${Array(count).fill('"x".equals(v)').join(" || ")}; } }`;
+
+test("Map 을 돌려주는 메서드와 그 밖의 Map 을 나눠 센다", () => {
+  const source = `
+    record View(Map<String, Object> body) {}
+    interface Port { Map<String,Object> read(String id); }
+    class A {
+      private final Map<String, Object> field = new HashMap<>();
+      public static Map<String, Object> made() { return field; }
+      Optional<Map<
+          String, Object>> wrapped() { return null; }
+      Map<Long, Map<String, Object>> nested() { return null; }
+      Map<Map<String, Object>, List<String>> asKey() { return null; }
+      void take(Map<String, Object> body, String other) {}
+    }`;
+  assert.deepEqual(countUntyped(source), { stringObjectMap: 8, mapReturn: 5 });
+});
+
+test("주석과 문자열 안의 글은 세지 않는다", () => {
+  const source = `
+    /** Map<String, Object> 와 "a".equals(b), Map<?, ?> */
+    // body.put("status", "ok")
+    String text = "// Map<String, Object>";
+    String block = """
+        "a".equals(b) Map<?, ?>
+        """;
+    char quote = '"';`;
+  assert.deepEqual(countUntyped(source), {});
+});
+
+test("물음표 Map 과 글자 비교를 센다", () => {
+  const source = `
+    if (value instanceof Map<?, ?> map && "a".equals(kind)
+        || "b"
+            .equals(kind) || kind.equals(OTHER)) {}`;
+  assert.deepEqual(countUntyped(source), { wildcardMap: 1, literalEquals: 2 });
+});
+
+test("status 칸에 글자를 직접 넣은 곳만 센다", () => {
+  const literal = [
+    'body.put("status", "ok");',
+    'Map.of("status", "done", "message", text);',
+    'Map.of("saved", call(a, b), "status", "done");',
+    'body.put("status", late ? "TIMED_OUT" : line.name());',
+    'Map.entry("status", "ok");',
+  ];
+  for (const source of literal)
+    assert.deepEqual(countUntyped(source), { literalStatus: 1 }, source);
+  const typed = [
+    'body.put("status", status.name());',
+    'body.put("status", read(node, "state"));',
+    'Set.of("job", "status", "stamp");',
+    'Map.of("kind", "status", "other", 1);',
+    'firstText(root, "status", "state");',
+  ];
+  for (const source of typed)
+    assert.deepEqual(countUntyped(source), {}, source);
+});
+
+test("기준보다 늘면 실패하고 무엇으로 바꿀지 알린다", (t) => {
+  const repo = repository(
+    t,
+    { [OLD]: EQUALS(2) },
+    { counts: { [OLD]: { literalEquals: 1 } } },
+  );
+  const { status, output } = repo.check();
+  assert.equal(status, 1);
+  assert.ok(output.includes(OLD), output);
+  assert.match(output, /1 -> 2.*enum/);
+});
+
+test("새 파일의 상한은 0 이다", (t) => {
+  const file = `${JAVA}/New.java`;
+  const repo = repository(
+    t,
+    { [file]: "class A { Map<String, Object> fields() { return null; } }" },
+    {},
+  );
+  const { status, output } = repo.check();
+  assert.equal(status, 1);
+  assert.match(output, /돌려주는 메서드: 0 -> 1.*record/);
+});
+
+test("줄었는데 기준이 그대로면 실패하고 fix 가 숫자를 낮춘다", (t) => {
+  const gone = `${JAVA}/Gone.java`;
+  const repo = repository(
+    t,
+    { [OLD]: EQUALS(1) },
+    { counts: { [OLD]: { literalEquals: 3 }, [gone]: { wildcardMap: 1 } } },
+  );
+  const { status, output } = repo.check();
+  assert.equal(status, 1);
+  assert.match(output, /check-untyped-code\.ts fix/);
+  assert.equal(repo.fix().status, 0);
+  assert.deepEqual(repo.baseline().counts, { [OLD]: { literalEquals: 1 } });
+  assert.equal(repo.check().status, 0);
+});
+
+test("fix 는 늘어난 수와 새 파일을 기준에 넣지 않고 실패한다", (t) => {
+  const repo = repository(
+    t,
+    { [OLD]: EQUALS(2), [`${JAVA}/New.java`]: EQUALS(1) },
+    { counts: { [OLD]: { literalEquals: 1, wildcardMap: 1 } } },
+  );
+  assert.equal(repo.fix().status, 1);
+  assert.deepEqual(repo.baseline().counts, { [OLD]: { literalEquals: 1 } });
+});
+
+test("파일을 다른 패키지로 옮기면 fix 가 기준의 경로만 옮긴다", (t) => {
+  const moved = `${JAVA}/task/Old.java`;
+  const repo = repository(
+    t,
+    { [OLD]: EQUALS(2) },
+    { counts: { [OLD]: { literalEquals: 2 } } },
+  );
+  mkdirSync(join(repo.root, dirname(moved)));
+  renameSync(join(repo.root, OLD), join(repo.root, moved));
+  repo.write(moved, EQUALS(3));
+  assert.equal(repo.check().status, 1);
+  assert.equal(repo.fix().status, 1, "옮기며 늘린 것은 그대로 실패한다");
+  assert.deepEqual(repo.baseline().counts, { [moved]: { literalEquals: 2 } });
+  repo.write(moved, EQUALS(2));
+  assert.equal(repo.check().status, 0);
+});
+
+test("예외는 까닭이 있어야 하고 셀 것이 없어지면 남길 수 없다", (t) => {
+  const repo = repository(
+    t,
+    { [OLD]: EQUALS(4) },
+    { exceptions: { [OLD]: "외부 응답 JSON 을 우리 타입으로 바꾼다" } },
+  );
+  assert.equal(repo.check().status, 0);
+  repo.write(
+    BASELINE,
+    JSON.stringify({ exceptions: { [OLD]: " " }, counts: {} }),
+  );
+  assert.match(repo.check().output, /까닭이 비어 있다/);
+  repo.write(OLD, "class A {}");
+  assert.equal(repo.check().status, 1);
+  assert.equal(repo.fix().status, 0);
+  assert.deepEqual(repo.baseline().exceptions, {});
+});
+
+test("quality.ts check 는 백엔드 검사를 건너뛰어도 늘어난 것을 막는다", (t) => {
+  const repo = repository(t, { [OLD]: EQUALS(1) }, {});
+  mkdirSync(join(repo.root, "web/node_modules"), { recursive: true });
+  // lint 와 포맷은 통과한 것으로 둔다.
+  repo.write("bin/pnpm", "#!/bin/bash\nexit 0\n");
+  spawnSync("chmod", ["+x", join(repo.root, "bin/pnpm")]);
+  const env = { PATH: `${join(repo.root, "bin")}:${process.env.PATH}` };
+  const run = () => repo.run("quality.ts", ["check", "--skip-backend"], env);
+  const failed = run();
+  assert.equal(failed.status, 1, failed.output);
+  assert.match(failed.output, /타입 없는 코드 \(check-untyped-code\): 실패/);
+  repo.write(OLD, "class A {}");
+  const passed = run();
+  assert.equal(passed.status, 0, passed.output);
+});

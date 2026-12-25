@@ -245,6 +245,21 @@ test("--fast 는 CI 가 lint 를 돌릴 변경이면 저장소 전체 lint 를 �
   }
 });
 
+test("--fast 는 백엔드의 타입 없는 Map 과 글자 비교 수를 기준과 견준다", () => {
+  const f = fixture();
+  try {
+    assert.ok(
+      f
+        .check("--fast")
+        .commands.includes(
+          `node ${join(f.root, "scripts/checks/check-untyped-code.ts")} check`,
+        ),
+    );
+  } finally {
+    f.close();
+  }
+});
+
 test("--fast 는 합치면서 충돌 없이 겹친 import 를 파일과 줄 번호로 알리고 실패한다", () => {
   const f = fixture();
   try {
