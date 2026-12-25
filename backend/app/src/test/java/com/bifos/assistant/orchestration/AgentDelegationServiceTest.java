@@ -218,7 +218,7 @@ class AgentDelegationServiceTest {
     @DisplayName("답이 상한을 넘으면 잘리고 잘렸다는 한 줄이 붙는다")
     void truncatesAnswerOverLimitAndAppendsTruncationLine() throws Exception {
         stub().willAnswer(
-            command -> completed(command, command.input().equals("길다") ? "가".repeat(21) : "나".repeat(20)));
+            command -> completed(command, command.input().startsWith("길다") ? "가".repeat(21) : "나".repeat(20)));
 
         DelegationResult longer = delegate("길다");
         DelegationResult exact = delegate("딱 맞다");

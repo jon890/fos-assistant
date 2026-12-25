@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.application;
 
+import com.bifos.assistant.orchestration.application.dto.RunInput;
 import com.bifos.assistant.usage.tree.application.dto.RunOrigin;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.agent.application.AgentService;
@@ -96,7 +97,7 @@ public class ChildExecutionRunner {
         Consumer<AgentExecution> onStarted,
         BiConsumer<AgentExecution, String> onSubmitted,
         BooleanSupplier cancelled) {
-        return delegate(user, conversation, parent, agent, task, delegationKey, RunSession.fresh(), onStarted, onSubmitted, cancelled, RunOrigin.INHERITED).result();
+        return delegate(user, conversation, parent, agent, RunInput.of(task), delegationKey, RunSession.fresh(), onStarted, onSubmitted, cancelled, RunOrigin.INHERITED).result();
     }
 
 
@@ -112,7 +113,7 @@ public class ChildExecutionRunner {
         Conversation conversation,
         AgentExecution parent,
         Agent agent,
-        String task,
+        RunInput input,
         DelegationKey delegationKey,
         RunSession session,
         Consumer<AgentExecution> onStarted,
@@ -123,7 +124,7 @@ public class ChildExecutionRunner {
             user,
             conversation,
             agent,
-            task,
+            input,
             parent.id(),
             parent.treeRootId(),
             session,
@@ -153,7 +154,7 @@ public class ChildExecutionRunner {
         CurrentUser user,
         Conversation conversation,
         Agent agent,
-        String task,
+        RunInput input,
         DelegationKey delegationKey,
         ModelTier tier,
         boolean unattended,
@@ -166,7 +167,7 @@ public class ChildExecutionRunner {
         RunOrigin known) {
         // tier 는 예약 작업이 고른 모델 단계다. 없으면 대화의 선택으로 돈다. 예약 작업의 실행은 사용자 기본 범주로 돈다(unattended)
         return runner.run(
-            user, conversation, agent, task, null, null, session, onStarted, onSubmitted, cancelled, ASK_INSTRUCTION, delegationKey, tier,
+            user, conversation, agent, input, null, null, session, onStarted, onSubmitted, cancelled, ASK_INSTRUCTION, delegationKey, tier,
             unattended, memoryReadOnly, resumedGrandchildOf, known);
     }
 }
