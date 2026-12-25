@@ -150,7 +150,7 @@ public class LoginApprovals {
         entry.forgetApproval();
         LoginForm.Progress fresh = driver.progress(entry.browserKey, entry.tab.loginHost(), Optional.empty(), 0, Set.of());
         if (!driver.reopen(entry.browserKey, entry.tab)) {
-            return LoginCards.state(entry, null);
+            return unanswered(entry);
         }
         entry.startedOver();
         entry.progress = fresh;
@@ -172,6 +172,20 @@ public class LoginApprovals {
         }
         log.info("card retry site={} step={}", entry.site, judged.step());
         return apply(entry, judged);
+    }
+
+
+    /**
+     * 로그인 화면을 다시 열지 못했다. 값을 넣지 않고 사이트가 응답하지 않는다는 카드로 두어 사이트가 살아난 뒤 다시 누르게 한다. 닫지 않은 확인 창이 이동을 막은
+     * 것이면 사람이 원격 화면에서 답을 고르게 한다.
+     */
+    private static LoginCardState unanswered(LoginEntry entry) {
+        if (entry.dialogOpen) {
+            return LoginCards.state(entry, null);
+        }
+        entry.unanswered = true;
+        log.info("card retry unanswered site={}", entry.site);
+        return LoginCards.unanswered(entry);
     }
 
 
@@ -213,12 +227,16 @@ public class LoginApprovals {
      * 없으면 누르지 않고 간편 로그인 선택지를 다시 보인다.
      */
     private LoginCardState restartProvider(LoginEntry entry) {
+        boolean rejected = entry.step == LoginStep.REJECTED;
         entry.forgetApproval();
         entry.forgetValues();
         Optional<Judged> again = steps.again(entry);
         log.info("card provider login restarted site={} pressed={}", entry.site, again.isPresent());
         if (again.isPresent()) {
             return logins.appliedProvider(entry, again.get());
+        }
+        if (rejected && entry.provider != null && entry.provider.unopened) {
+            return unanswered(entry);
         }
         Judged judged = driver.judge(entry.browserKey, entry.working(), entry.progress);
         entry.step = judged.step();

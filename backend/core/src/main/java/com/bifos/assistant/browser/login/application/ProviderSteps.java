@@ -456,7 +456,8 @@ public class ProviderSteps {
     Optional<Judged> again(LoginEntry entry) {
         ProviderStage stage = entry.provider;
         close(entry, Set.of("username", "password", "code"));
-        if (!stage.popups.isEmpty() || !driver.reopen(entry.browserKey, entry.tab)) {
+        stage.unopened = stage.popups.isEmpty() && !driver.reopen(entry.browserKey, entry.tab);
+        if (!stage.popups.isEmpty() || stage.unopened) {
             return Optional.empty();
         }
         if (stage.account != null) {

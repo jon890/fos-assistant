@@ -162,6 +162,10 @@ class BrowserLoginDriverTest {
     private final BrowserWorkPages workPages = new BrowserWorkPages();
     /** 브라우저 이미지가 서버보다 늦게 배포된 때다. */
     private boolean historyOnly;
+    /** 전용 창의 다시 열기 요청을 거절하는 code 다. null 이면 거절하지 않는다. */
+    private String reopenRefusal;
+    /** 거절한 다시 열기도 새 문서를 연다. */
+    private boolean refusedReopenMoves;
     /** 다음 복귀 요청은 탭을 옮긴 뒤에 거절한다. */
     private boolean refuseAfterMove;
 
@@ -213,7 +217,12 @@ class BrowserLoginDriverTest {
                     yield refuse();
                 }
                 String url = String.valueOf(request.get("url"));
-                navigate(tab, url);
+                if (reopenRefusal == null || refusedReopenMoves) {
+                    navigate(tab, url);
+                }
+                if (reopenRefusal != null) {
+                    throw new BrowserLoginLink.Refused(reopenRefusal);
+                }
                 yield served(tab);
             }
             case RESUME -> {
@@ -416,6 +425,44 @@ class BrowserLoginDriverTest {
         assertThat(cdp.closed).containsExactly(loginTab.tab());
         assertThat(loginHold.held(OWNER)).isFalse();
         assertThat(turns.request(OWNER, "turn:2", null, false).granted()).as("자리를 잃은 일을 이어 가는 turn 은 빈 줄에서 바로 받는다").isTrue();
+    }
+
+
+    @Test
+    @DisplayName("다시 연 로그인 화면이 응답하지 않아 이전 양식이 남으면 다시 연 것으로 보지 않고, 사이트가 살아난 뒤에는 다시 연다")
+    void unansweredReopenIsNotOpened() {
+        LoginTab loginTab = open();
+        reopenRefusal = "timeout";
+
+        assertThat(driver.reopen(browser(OWNER), loginTab)).isFalse();
+        assertThat(driver.reopen(browser(OWNER), loginTab)).isFalse();
+
+        reopenRefusal = null;
+        assertThat(driver.reopen(browser(OWNER), loginTab)).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("다시 열기 요청이 실패했어도 새 문서가 열렸으면 다시 연 것으로 본다")
+    void failedReopenWithNewDocumentIsOpened() {
+        LoginTab loginTab = open();
+        reopenRefusal = "timeout";
+        refusedReopenMoves = true;
+
+        assertThat(driver.reopen(browser(OWNER), loginTab)).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("주소의 # 뒤로 화면을 바꾸는 사이트는 문서가 그대로여도 다시 연 것으로 보고, 응답이 없으면 다시 연 것으로 보지 않는다")
+    void inPlaceReopenIsOpened() {
+        LoginTab opened = open();
+        LoginTab loginTab = new LoginTab(opened.tab(), opened.loginHost(), opened.release(), LOGIN + "#/login");
+        reopenRefusal = "page_changed";
+        assertThat(driver.reopen(browser(OWNER), loginTab)).isTrue();
+
+        reopenRefusal = "timeout";
+        assertThat(driver.reopen(browser(OWNER), loginTab)).isFalse();
     }
 
 

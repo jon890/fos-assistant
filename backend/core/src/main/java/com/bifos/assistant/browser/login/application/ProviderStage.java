@@ -30,6 +30,8 @@ final class ProviderStage {
     final String site;
     /** 누르기 직전 로그인 화면에 있던 간편 로그인 단추들이다. 끝나면 방식과 함께 목록에서 바꿀 고를 거리로 기록한다. */
     final List<LoginMethod.Option> options;
+    /** 다시 요청에서 로그인 탭을 처음 주소로 다시 열지 못했다. */
+    boolean unopened;
     /** 누르기 직전 로그인 탭 문서의 {@code timeOrigin} 이다. 사이트로 돌아온 새 문서를 알아본다. */
     final double pressOrigin;
     /** 사용자가 카드에 보인 제공자 선택지를 이번 흐름에서 직접 골랐는가. */
