@@ -45,7 +45,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.function.Consumer;
+import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
@@ -557,11 +557,11 @@ public class LastChoiceOffers implements PurchaseCandidates {
     /**
      * 상위 결제 기능이 여는 한 트랜잭션에서 카드와 금액을 검사하고 시도 기록까지 연결한다.
      *
-     * @param handoffs 승인한 카드의 승인 시각과 결제 전 내역 확인 기록을 받아, 승인한 뒤 사람에게 넘긴 화면 때문에 보내면 안 되면 예외를 던진다.
+     * @param handoffs 승인한 카드의 선택과 그 카드를 만든 때를 받아, 승인한 뒤 사람에게 넘긴 화면 때문에 보내면 안 되면 예외를 던진다.
      * 사용자 줄을 잠근 뒤에 부른다
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public Optional<ProductOffer> submitting(AgentExecution caller, Bound bound, Order order, Consumer<LastChoice> handoffs) {
+    public Optional<ProductOffer> submitting(AgentExecution caller, Bound bound, Order order, BiConsumer<LastChoice, Instant> handoffs) {
         require(bound.offerId().equals(order.offerId()) && bound.revision() == order.revision());
         var state = lock(caller.userId(), bound.offerId(), bound.revision(), OfferStatus.CHOSEN);
         require(current(caller, state.task()) && state.row().bindingId() == null && state.task().purchaseScope() == PurchaseScope.BUY);
@@ -569,7 +569,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
         var tab = choice.tab();
         require(tab != null && !tab.moving() && tab.since().equals(bound.since()) && tab.current().equals(bound.tab())
             && bound.document().equals(tab.document()));
-        handoffs.accept(choice);
+        handoffs.accept(choice, state.row().createdAt());
         if (!choice.matchesConfiguration(state.listing(), order.quantity(), order.matchedOptions())) {
             throw new ConfigurationMismatch();
         }
@@ -656,6 +656,13 @@ public class LastChoiceOffers implements PurchaseCandidates {
             row.reopenAfterPaymentChanged(rootId);
         }
         cards.save(row, choice.prepareAgain(now, retry));
+    }
+
+
+    /** 이 카드를 만든 때다. 앞선 결제는 이때까지의 것만 카드에 적혀 있다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<Instant> createdAt(Long userId, UUID id) {
+        return offers.findByPublicIdAndUserIdForUpdate(id, userId).map(ProductOffer::createdAt);
     }
 
 

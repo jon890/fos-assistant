@@ -96,6 +96,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -1172,7 +1173,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         approvedOnTab();
 
         assertThat(pressWithoutSubmission()).isFalse();
-        assertThat(refusal).contains("결제 결과를 아직 확인하지 못했다", "결제 단추는 누르지 않았다");
+        assertThat(refusal).contains("이미 결제했을 수 있어", "내역을 한 번 더 확인");
         assertThat(clicks).hasValue(0);
     }
 
@@ -1298,6 +1299,52 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         assertThat(click(order("컵", 0, 19400, false), false)).as("제출").isFalse();
         assertThat(pressWithoutSubmission()).as("제출 표시 없는 조작").isFalse();
         assertThat(clicks).hasValue(0);
+    }
+
+
+    @Test
+    @DisplayName("후보 카드가 떠 있는 동안 대화의 비서가 넘긴 주문서를 돌려받았으면, 그 결제를 알리지 않은 그 카드에서 마지막 선택을 눌러도 결제하지 않는다")
+    void choiceOnCardOlderThanReturnedSheetDoesNotPay() {
+        clock.advance(Duration.ofMinutes(1));
+        conversationSheetReturned();
+        approvedOnTab();
+
+        assertThat(pay()).as("제출").isFalse();
+        assertThat(pressWithoutSubmission()).as("제출 표시 없는 조작").isFalse();
+        assertThat(clicks).hasValue(0);
+    }
+
+
+    @ParameterizedTest
+    @CsvSource({"TODO_DONE,0", "STOPPED,1"})
+    @DisplayName("대화의 비서가 넘긴 주문서의 할 일을 끝냄으로 닫았으면 마친 결제일 수 있어 오른 금액을 수락해도 결제하지 않고, 그만뒀으면 내역에 주문이 없음을 확인한 뒤 한 번 결제한다")
+    void acceptingPriceAfterClosingConversationSheet(PaymentPhase closed, int paid) {
+        approvedOnTab();
+        assertThat(click(order("컵", 0, 19400, false), false)).as("오른 금액 확인").isFalse();
+        clock.advance(Duration.ofMinutes(1));
+        conversationSheetReturned();
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            var first = actions.findPaymentRoots(user.id(), conversationId()).getFirst();
+            var flow = codec.open(first).orElseThrow();
+            codec.seal(first, closed == PaymentPhase.STOPPED ? flow.stopped(clock.instant()) : flow.todoDone(clock.instant()), null);
+        });
+        clock.advance(Duration.ofMinutes(1));
+        offers.confirmPrice(user, id, onlyCard().lastChoice().revision(), true);
+        clock.advance(Duration.ofMinutes(1));
+        refusal = submissions.checkOrders(caller);
+        assertThat(checked(true, List.of())).contains("이 주문이 없다");
+
+        assertThat(click(order("컵", 0, 19400, false), false)).as(refusal).isEqualTo(paid == 1);
+        assertThat(clicks).hasValue(paid);
+    }
+
+
+    /** 대화의 비서가 구매의 탭을 주문서로 넘겼고, 사람이 마쳤다고 했지만 결제됐는지 읽지 못했다. */
+    private void conversationSheetReturned() {
+        doReturn(PaymentJudgement.of(PaymentJudgement.Screen.UNREADABLE)).when(screens).judge(any(), any(), any(), any(), any());
+        handStep(conversationRun(), "tab");
+        flows.finished(handoff(), true);
+        clock.advance(Duration.ofMinutes(1));
     }
 
 

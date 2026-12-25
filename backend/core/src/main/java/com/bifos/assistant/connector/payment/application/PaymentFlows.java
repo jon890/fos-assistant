@@ -445,7 +445,7 @@ public class PaymentFlows implements PaymentFlowHooks {
         return Stream.concat(scoped, onTabs).filter(root -> root.flow().kind() == PaymentKind.ORDER_SHEET)
             .map(root -> new HandedScreen(root.flow().orderSince(),
                 handedRow(root.first().id(), root.flow()).map(row -> Optional.ofNullable(row.handoff().closedAt())).orElse(Optional.of(Instant.MAX)).orElse(null),
-                root.flow().phase().closedByUser()))
+                root.flow().phase() == PaymentPhase.STOPPED))
             .toList();
     }
 
@@ -459,9 +459,11 @@ public class PaymentFlows implements PaymentFlowHooks {
     /** 앞선 승인으로 다시 제출하면 안 되는가. 넘긴 주문서를 아직 돌려받지 않았거나 승인한 뒤에 돌려받았으면 사람이 거기서 결제했을 수 있다. */
     private boolean sheetHanded(PaymentRoot locked) {
         var flow = locked.flow();
-        var choice = choices.choice(locked.first().userId(), flow.choice().current().offerId()).orElse(null);
+        var offerId = flow.choice().current().offerId();
+        var choice = choices.choice(locked.first().userId(), offerId).orElse(null);
+        var cardCreatedAt = choices.createdAt(locked.first().userId(), offerId).orElse(null);
         return choice == null || sheets(locked.first().userId(), flow.scope(), choice).stream()
-            .anyMatch(sheet -> sheet.returnedAt() == null || sheet.mayHavePaid(choice));
+            .anyMatch(sheet -> sheet.returnedAt() == null || sheet.mayHavePaid(choice, cardCreatedAt));
     }
 
 

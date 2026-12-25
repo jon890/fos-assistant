@@ -8,9 +8,9 @@ import java.time.Instant;
  *
  * @param at 처음 넘긴 때
  * @param returnedAt 마지막으로 돌려받은 때. 아직 돌려받지 않았으면 null 이다
- * @param closedByUser 사용자가 끝냄이나 그만둠으로 닫은 결제의 화면인가
+ * @param stopped 사용자가 그만둔 결제의 화면인가
  */
-public record HandedScreen(Instant at, Instant returnedAt, boolean closedByUser) {
+public record HandedScreen(Instant at, Instant returnedAt, boolean stopped) {
     /** 승인보다 나중에 돌려받았는가. 같은 때면 어느 쪽이 먼저인지 모르고, 승인 시각을 모르면 앞선 승인일 수 있어 나중으로 본다. */
     public boolean returnedSince(Instant approvedAt) {
         return returnedAt != null && (approvedAt == null || !approvedAt.isAfter(returnedAt));
@@ -18,10 +18,12 @@ public record HandedScreen(Instant at, Instant returnedAt, boolean closedByUser)
 
 
     /**
-     * 돌려받은 주문서에서 사람이 이미 결제했을 수 있어 그 선택으로 보내면 안 되는가. 오른 금액의 수락은 금액에 대한 승인일 뿐이라, 사용자가 닫지 않은 결제는 수락과 상관없이 마지막
-     * 선택을 누른 때와 견준다.
+     * 돌려받은 주문서에서 사람이 이미 결제했을 수 있어 그 카드로 보내면 안 되는가. 앞선 결제는 카드를 만들 때 한 번만 알리므로, 카드를 만든 뒤에 돌려받았으면 언제 고르거나 금액을
+     * 수락했든 막는다. 사용자가 그만둔 결제만 마지막 승인과 견준다. 할 일을 끝냄으로 닫은 것은 결제를 마쳤다는 뜻일 수 있다.
+     *
+     * @param cardCreatedAt 그 카드를 만든 때
      */
-    public boolean mayHavePaid(LastChoice choice) {
-        return returnedSince(choice.approvedAt()) || !closedByUser && returnedSince(choice.chosenAt());
+    public boolean mayHavePaid(LastChoice choice, Instant cardCreatedAt) {
+        return returnedSince(choice.approvedAt()) || !stopped && returnedSince(cardCreatedAt);
     }
 }
