@@ -38,7 +38,7 @@ hermes/
 테스트의 자리는 `test/repo/hermes-test-layout.test.ts` 가 본다.
 
 `connectors/` 루트의 `Dockerfile`, `Dockerfile.dockerignore`, `package.ts`, `package.test.ts`는 [플러그인 만들기의 배포 묶음 계약](../../connectors/README.md#배포-묶음)을 따른다. 묶음 안 자리는 옮기기 전 그대로 `hermes/connectors/<id>/` 다. <!-- ref-ignore: 묶음 안 자리이고 저장소 경로가 아니다 -->
-`backend/core/src/main`, `backend/admin/src/main`, `backend/app/src/main`, `web/src`, `web/packages`, `hermes/plugins` 는 어느 서비스도 모른다. `test/repo/connector-neutral.test.ts` 가 본다.
+`backend/shared/src/main`, `backend/crypto/src/main`, `backend/user/src/main`, `backend/core/src/main`, `backend/admin/src/main`, `backend/app/src/main`, `web/src`, `web/packages`, `hermes/plugins` 는 어느 서비스도 모른다. `test/repo/connector-neutral.test.ts` 가 본다.
 
 **plugin 과 Control Plane 은 짝을 맞춰 배포한다.** 운영은 plugin 을 먼저 올리고 바로 Control Plane 을 올린다.
 경로나 요청 모양을 바꾸면 양쪽을 함께 바꾸고 옛 것은 남기지 않는다. 두 배포 사이의 짧은 끊김은 받아들인다([rule-66](../../docs/code-rules/rule-66.md)).

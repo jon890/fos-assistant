@@ -7,14 +7,15 @@ Control Plane 의 패키지마다 맡는 책임과 패키지 사이의 방향 �
 
 ## 디렉터리 배치
 
-Gradle 모듈은 다섯이다. 아래 표의 순서로 쌓이고, 아래 모듈은 위 모듈을 모른다.
+Gradle 모듈은 아래 표의 순서로 쌓이고, 아래 모듈은 위 모듈을 모른다.
 
 | 모듈 | 두는 것 | 의존하는 모듈 |
 | --- | --- | --- |
 | `shared` | 최상위 패키지 `shared` 와 계약에서 만든 응답 record(`shared.contract`), 계약 검사 도구 | 없음 |
 | `crypto` | 최상위 패키지 `crypto` | `shared` |
-| `core` | 나머지 기능 패키지, 설정 파일과 Flyway 파일 | `shared`, `crypto` |
-| `admin` | 관리자 코드 | `shared`, `crypto`, `core` |
+| `user` | 최상위 패키지 `user` | `shared` |
+| `core` | 나머지 기능 패키지, 설정 파일과 Flyway 파일 | `shared`, `crypto`, `user` |
+| `admin` | 관리자 코드 | `shared`, `crypto`, `user`, `core` |
 | `app` | 실행 파일의 조립, 여러 기능을 함께 띄우는 테스트, 구조 검사 | 모두 |
 
 패키지 이름은 모듈과 상관없이 `com.bifos.assistant.<최상위 패키지>` 다.

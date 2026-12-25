@@ -36,7 +36,6 @@ public record JudgedWays(List<Option> options, String why, List<Integer> code, I
     public record Option(WayKind kind, Integer press, Integer text, String site) {
     }
 
-
     /**
      * 앱에서 마친 뒤 사이트 화면에서 눌러야 로그인이 끝나는 단추다.
      *

@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.presentation;
 
+import com.bifos.assistant.mcp.tool.artifact.application.McpArtifactTool;
+import com.bifos.assistant.mcp.tool.artifact.application.dto.ArtifactWriteArguments;
 import com.bifos.assistant.mcp.tool.knowledge.application.LinkedRecordWrites;
 import com.bifos.assistant.mcp.tool.memory.application.McpMemoryKindsTool;
 import com.bifos.assistant.mcp.tool.memory.domain.MemoryKindArguments;
@@ -75,7 +77,6 @@ public class McpController {
 
     private final McpToolService tools;
     private final WorkMembership workMembership;
-    private final McpArtifactCalls artifactCalls;
     private final McpCallerResolver callers;
     private final McpApprovalResumeTool approvalResume;
     private final McpTaskCalls taskCalls;
@@ -97,7 +98,6 @@ public class McpController {
     /** 아직 등록부로 옮기지 않은 도구의 이름과 그 처리다. 새 도구를 여기에 더하지 않는다(ADR-20261225 / mcp-tool-registry). */
     private Map<String, ToolHandler> handlers() {
         Map<String, ToolHandler> common = Map.ofEntries(
-            Map.entry(McpToolService.ARTIFACT_WRITE, (caller, id, args) -> artifactCalls.writeArtifact(caller, id, args)),
             Map.entry(McpToolService.AGENT_LIST, this::listAgents),
             Map.entry(McpWorkTools.STATUS, (caller, id, args) -> workCalls.status(caller, id, args)),
             Map.entry(McpWorkTools.DELEGATE, (caller, id, args) -> workCalls.delegate(caller, id, args)),
@@ -355,7 +355,7 @@ public class McpController {
             return check.conversationId() != null
                 && check.conversationId().equals(caller.originExecution().conversationId());
         }
-        return !McpToolService.ARTIFACT_WRITE.equals(toolName) || McpArtifactCalls.allowedOnCheckConversation(
+        return !McpArtifactTool.NAME.equals(toolName) || ArtifactWriteArguments.allowedOnCheckConversation(
             check.conversationId(), caller.originExecution().conversationId(), arguments,
             id -> checkGuard.isCheckConversation(check, id));
     }
