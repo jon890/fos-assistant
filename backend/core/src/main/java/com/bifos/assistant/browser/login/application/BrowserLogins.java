@@ -557,7 +557,7 @@ public class BrowserLogins {
             entry.lastFilled = filledBefore;
         }
         // 값을 넣는 화면의 줄은 넣기 전에 정한다. 넣은 뒤의 고리가 간편 로그인을 원래 사이트로 돌려놓으면 값을 넣는 탭이 바뀐다
-        String filledSite = entry.workingSite();
+        String filledSite = entry.fillSite();
         String filledHost = entry.working().loginHost();
         Judged filled = loginFill.fill(entry, values).orElseGet(() -> driver.fill(browserKey, entry.working(), entry.progress, values, filledSite));
         entry.shown = null;

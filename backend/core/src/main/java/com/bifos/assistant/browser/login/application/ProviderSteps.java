@@ -252,10 +252,11 @@ public class ProviderSteps {
             return false;
         }
         boolean fields = asksFields(result);
-        if (!unplaced(stage, tab, result)) {
+        if (!unplaced(entry, tab, result)) {
             stage.found = null;
             return false;
         }
+        markStale(entry, result);
         stage.foundFields = fields;
         stage.found = new LoginTab(tab, result.digest().host(), () -> {
         }, result.digest().url());
@@ -279,13 +280,62 @@ public class ProviderSteps {
     }
 
 
+    /** 판단이 로그인에 할 일이 남은 화면이라고 답했는가. 넘어가는 중이거나, 로그인을 마쳤거나, 로그인 화면이 아니면 거짓이다. */
+    private static boolean pending(JudgeSlot.Result result) {
+        return switch (LoginJudgment.statusOf(result.judgment(), true)) {
+            case HUMAN, NEEDS_VALUES, WRONG_VALUES -> true;
+            case MOVING, DONE, NOT_LOGIN -> false;
+        };
+    }
+
+
     /**
-     * 판단이 제공자 화면이라고 답한 탭을 계정 로그인 탭으로 새로 두어야 하는가. 아직 두지 않은 탭이거나, 둔 탭이 다른 등록 도메인으로 옮겨 갔으면 참이다. 탭
-     * 번호만 보면 카드가 앞 도메인을 실제 주소로 보인다. 새로 열지 않고 둔 탭에 값 칸이 나왔을 때도 참이다. 값은 새로 연 화면에만 넣는다.
+     * 카드가 보이거나 서버가 누르거나 값을 넣기 전에, 판단 답을 그대로 쓰면 안 되는 화면인가. 로그인에 할 일이 남은 화면의 주소를 서버가 확인하지 못했고, 판단이
+     * 제공자 화면이라고 답하지 않았거나 확인된 제공자 주소에 있던 탭이 옮겨 온 동의, 계정 고르기, 사람 할 일이면 참이다. 화면의 뜻은 판단의 답을 그대로 받고 서버는
+     * 주소만 본다. 사용자는 원격 화면에서 실제 주소를 보고 이어 간다.
      */
-    private static boolean unplaced(ProviderStage stage, String tab, JudgeSlot.Result result) {
-        if (!provider(result)) {
+    static boolean unverified(LoginEntry entry, JudgeSlot.Result result) {
+        ProviderStage stage = entry.provider;
+        if (stage == null || result.judgment() == null || !pending(result) || !stage.unconfirmed(entry.site, result.digest().host())) {
             return false;
+        }
+        JudgeStage step = result.judgment().stage();
+        return !provider(result) || (stage.strayed && (step == JudgeStage.CONSENT || step == JudgeStage.ACCOUNT || step == JudgeStage.HUMAN));
+    }
+
+
+    /** 판단한 화면의 주소를 진행에 적는다. 카드가 보일 도메인과 값 넣기의 경계가 쓴다. 넘어가는 중인 화면은 적지 않는다. */
+    static void judged(LoginEntry entry, JudgeSlot.Result result) {
+        ProviderStage stage = entry.provider;
+        if (stage == null) {
+            return;
+        }
+        if (result.judgment() == null) {
+            stage.screenHost = result.digest().host();
+        } else if (LoginJudgment.statusOf(result.judgment(), true) != JudgeStatus.MOVING) {
+            stage.screenHost = result.digest().host();
+            stage.disputed = !provider(result) && unverified(entry, result);
+        }
+    }
+
+
+    /** 원래 사이트의 화면으로 보고 한 답이면, 그 탭을 계정 로그인 탭으로 둔 뒤 버리고 새 계정 사이트의 맥락으로 다시 판단하게 적어 둔다. */
+    private static void markStale(LoginEntry entry, JudgeSlot.Result result) {
+        entry.provider.staleJudgment = provider(result) ? null : LoginJudging.printOf(entry, result.digest());
+    }
+
+
+    /**
+     * 그 탭을 계정 로그인 탭으로 새로 두어야 하는가. 판단이 제공자 화면이라고 답했으면, 아직 두지 않은 탭이거나 둔 탭이 다른 등록 도메인으로 옮겨 갔을 때 참이다.
+     * 탭 번호만 보면 카드가 앞 도메인을 실제 주소로 보인다. 새로 열지 않고 둔 탭에 값 칸이 나왔을 때도 참이다. 값은 새로 연 화면에만 넣는다.
+     *
+     * <p>판단이 제공자 화면이라고 답하지 않았어도 할 일이 남은 화면의 주소가 원래 사이트와 지금 계정 사이트의 밖이면 참이다. 원래 사이트로 돌아온 것으로 보면 어느
+     * 도메인인지 모른 채 그 화면의 단추를 누르게 된다. 로그인을 마친 화면은 원래 사이트가 이름표에 없는 다른 도메인을 쓰는 것일 수 있어 판단의 답을 따른다.
+     */
+    private static boolean unplaced(LoginEntry entry, String tab, JudgeSlot.Result result) {
+        ProviderStage stage = entry.provider;
+        if (!provider(result)) {
+            return pending(result) && stage.outside(entry.site, result.digest().host());
         }
         return stage.account == null || !stage.account.tab().equals(tab) || !site(result.digest().url()).equals(stage.accountSite)
             || (!stage.sameSite && !stage.fresh && asksFields(result));
@@ -399,6 +449,7 @@ public class ProviderSteps {
             Optional<JudgeSlot.Result> shown = fill.judgeNow(entry, tab.tab());
             LoginJudgment judgment = shown.map(JudgeSlot.Result::judgment).orElse(null);
             if (shown.isPresent() && judgment == null) {
+                judged(entry, shown.get());
                 return new Judged(LoginStep.UNKNOWN, null, entry.progress);
             }
             // 화면 요약을 아직 읽지 못한 탭(빈 새 창)은 넘어가는 중과 같이 다시 본다
@@ -416,8 +467,10 @@ public class ProviderSteps {
                 continue;
             }
             movingSince = 0;
+            judged(entry, shown.get());
             boolean provider = provider(shown.get());
-            if (unplaced(stage, tab.tab(), shown.get())) {
+            if (unplaced(entry, tab.tab(), shown.get())) {
+                markStale(entry, shown.get());
                 // 제공자 화면을 처음 봤거나 다른 등록 도메인으로 옮겨 간 탭이다. 계정 로그인 탭으로 두고 캐시 없이 새로 연 화면을 다시 판단한다
                 // 같은 탭이 옮겨 갔으면 값을 낸 뒤의 승인이나 인증번호 화면일 수 있어, 값 칸일 때만 새로 연다
                 boolean same = stage.account != null && stage.account.tab().equals(tab.tab());
@@ -432,6 +485,11 @@ public class ProviderSteps {
             }
             if (seen(entry, tab.tab(), shown.get(), driver)) {
                 continue;
+            }
+            if (unverified(entry, shown.get())) {
+                // 주소를 확인하지 못한 화면이다. 값을 넣거나 누르지 않고 카드 읽기가 실제 도메인과 화면 열기를 보이게 한다
+                log.info("provider login screen address unverified site={}", entry.site);
+                return new Judged(judgment.stage() == JudgeStage.HUMAN ? LoginStep.HUMAN : LoginStep.UNKNOWN, null, entry.progress);
             }
             if (awaitsPressed(entry, tab, shown.get(), status, pressedSince)) {
                 continue;
@@ -509,7 +567,7 @@ public class ProviderSteps {
             return false;
         }
         String host = result.digest().host();
-        if (stage.accountSite != null && LoginSites.belongs(host, stage.accountSite) && LoginSites.serviceSite(entry.site, host).isEmpty()) {
+        if (stage.onAccount(host) && LoginSites.serviceSite(entry.site, host).isEmpty()) {
             // 판단은 원래 사이트라고 했지만 주소는 아직 계정 사이트다. 값을 넣는 탭과 줄을 원래 사이트로 옮기지 않는다
             return false;
         }
@@ -588,8 +646,15 @@ public class ProviderSteps {
         if (stage.account != null) {
             stage.account.release().close();
         }
+        stage.moveTo(host, site(url));
         stage.account = new LoginTab(found.tab(), host, hold, url);
-        stage.accountSite = site(url);
+        if (stage.staleJudgment != null) {
+            // 다시 한 판단이 제공자 화면이라고 답하기 전에는 이 화면에 값을 넣지 않는다
+            stage.disputed = true;
+            entry.judges.forget(stage.staleJudgment);
+            entry.shown = null;
+            stage.staleJudgment = null;
+        }
         stage.row(stage.accountSite);
         stage.sameSite = false;
         stage.accountStep = true;

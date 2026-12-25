@@ -538,7 +538,7 @@ public class LoginJudging {
      * 정한다. 제공자 화면이면 사용자가 전에 고른 계정의 요소 번호를 사실로 더한다. 그 계정을 누를지는 판단이 정한다.
      */
     private LoginJudgeAsk ask(LoginEntry entry, LoginScreenDigest digest) {
-        return ask(entry, question(entry)).withRememberedAccount(picks.remembered(entry, digest).orElse(null));
+        return ask(entry, question(entry), digest.host()).withRememberedAccount(picks.remembered(entry, digest).orElse(null));
     }
 
 
@@ -621,8 +621,10 @@ public class LoginJudging {
     /**
      * 판단의 물음과 맥락이다. 진행 기록이 쥔 아이디와 비밀번호, 넣은 저장 아이디, 이번 요청에서 넣은 한 번 쓰는 값은 요약에서 가리도록 넘긴다(스펙 REQ7,
      * REQ34).
+     *
+     * @param host 지금 판단하는 화면의 호스트. 누른 간편 로그인 단추를 알릴지 정한다
      */
-    static LoginJudgeAsk ask(LoginEntry entry, JudgeQuestion question) {
+    static LoginJudgeAsk ask(LoginEntry entry, JudgeQuestion question, String host) {
         List<String> held = held(entry);
         // 계정 탭에 값을 내고 따라가는 동안은 진행 기록을 아직 바꾸지 않았다. 모델에는 냈다고 알린다
         boolean submitted = entry.progress.submitted().isPresent() || entry.following;
@@ -631,7 +633,7 @@ public class LoginJudging {
             held).withProviderReturned(entry.provider != null && entry.provider.returned != null)
                 .withLoginRequested(entry.loginRequested)
                 .withSavedSiteLogin(entry.savedSiteLogin && entry.provider == null && !submitted)
-                .withPressedProvider(entry.provider == null ? null : entry.provider.pressed());
+                .withPressedProvider(entry.provider == null ? null : entry.provider.pressed(entry.site, host));
     }
 
 
@@ -678,8 +680,9 @@ public class LoginJudging {
 
     private LoginCardState judgedState(LoginEntry entry, String tab, JudgeSlot.Result result, LoginCardState formState) {
         LoginJudgment judgment = result.judgment();
+        ProviderSteps.judged(entry, result);
         if (judgment == null) {
-            return failed(entry, formState);
+            return onScreen(entry, failed(entry, formState));
         }
         JudgeStatus status = LoginJudgment.statusOf(judgment, mayEnd(entry));
         if (status != JudgeStatus.MOVING) {
@@ -702,6 +705,13 @@ public class LoginJudging {
         if (status != JudgeStatus.MOVING && status != JudgeStatus.DONE && ProviderSteps.seen(entry, tab, result, driver)) {
             // 간편 로그인이 원래 사이트로 처음 돌아왔다. 돌아온 화면 물음으로 다시 판단한다
             return judgingState(formState);
+        }
+        if (ProviderSteps.unverified(entry, result)) {
+            // 서버가 주소를 확인하지 못한 화면이다. 그 화면의 단추와 칸을 올리지 않고 실제 도메인과 화면 열기만 보인다. 판단이 쓴 확인 부탁은 그대로 보인다
+            LoginCardState shown = judgment.stage() == JudgeStage.HUMAN
+                ? human(entry, tab, result, formState).withChoices(List.of()).withScreen(LoginCardState.PRIMARY) : unknown(entry, formState);
+            entry.actions.clear();
+            return onScreen(entry, shown);
         }
         if (tabOf(entry, tab).map(found -> autoPress(entry, found, result)).orElse(AutoPressResult.NONE) != AutoPressResult.NONE) {
             // 앞서 사람에게 보인 단추 번호가 남지 않게 한다. 바뀐 화면은 오른 누르기 차례로 새로 판단한다
@@ -728,6 +738,12 @@ public class LoginJudging {
                 default -> unknown(entry, formState);
             };
         };
+    }
+
+
+    /** 카드의 계정 사이트를 방금 판단한 화면의 주소로 맞춘다. 판정 식 카드는 판단하기 전에 만들어 앞 화면의 계정 사이트를 들고 있을 수 있다. */
+    private static LoginCardState onScreen(LoginEntry entry, LoginCardState card) {
+        return entry.provider == null ? card : card.withProvider(entry.provider.shown(entry.site));
     }
 
 
@@ -1007,7 +1023,7 @@ public class LoginJudging {
         }
         LoginScreenDigest digest = result.digest();
         Optional<LoginScreenDigest.Element> element = digest.element(auto);
-        String blocked = autoBlock(entry, tab, judgment, digest, element.orElse(null), auto, afterScreen);
+        String blocked = autoBlock(entry, tab, result, element.orElse(null), auto, afterScreen);
         if (blocked != null) {
             skipped(entry, tab, result, "blocked:" + blocked);
             return Optional.empty();
@@ -1023,10 +1039,15 @@ public class LoginJudging {
 
 
     /** 스스로 누를 단추를 막는 조건의 이름이다. 막는 것이 없으면 null 이다. */
-    private String autoBlock(LoginEntry entry, LoginTab tab, LoginJudgment judgment, LoginScreenDigest digest, LoginScreenDigest.Element element,
-        Integer auto, boolean afterScreen) {
+    private String autoBlock(LoginEntry entry, LoginTab tab, JudgeSlot.Result result, LoginScreenDigest.Element element, Integer auto,
+        boolean afterScreen) {
+        LoginJudgment judgment = result.judgment();
+        LoginScreenDigest digest = result.digest();
         if (judgment.consent() != null || judgment.stage() == JudgeStage.CONSENT) {
             return "consent";
+        }
+        if (ProviderSteps.unverified(entry, result)) {
+            return "address";
         }
         if (providerButton(judgment, auto)) {
             // 간편 로그인 단추는 기억한 제공자인지 확인하는 길(ProviderSteps)로만 누른다

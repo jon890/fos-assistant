@@ -4,6 +4,7 @@ import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.browser.login.domain.type.KeepPress;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -139,8 +140,10 @@ class LoginJudgingTest {
     private static LoginJudging judging(LoginScreens elements, String answer) {
         LoginCards cards = mock(LoginCards.class);
         when(cards.offer(any(), anyString(), any(), anyString(), anyList(), anyBoolean())).thenAnswer(call -> call.getArgument(2));
+        BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
+        when(driver.progress(any(), any(), any(), anyInt(), any())).thenReturn(LoginForm.Progress.FRESH);
         return new LoginJudging(elements, new LoginJudge(run -> Optional.of(answer)), cards, JudgeDoubles.NOW, JudgeDoubles.accountPicks(),
-            mock(BrowserLoginDriver.class), Clock.fixed(Instant.parse("2026-12-06T00:00:00Z"), ZoneOffset.UTC));
+            driver, Clock.fixed(Instant.parse("2026-12-06T00:00:00Z"), ZoneOffset.UTC));
     }
 
 
@@ -481,6 +484,28 @@ class LoginJudgingTest {
             .card(returned, "T1", form(), true);
 
         verify(elements).attempt(eq(browser(7L)), any(), any(), argThat(element -> element.n() == 2));
+    }
+
+
+    @Test
+    @DisplayName("확인된 제공자에서 원래 사이트가 함께 쓰는 다른 도메인의 로그인 화면으로 돌아오면, 주소 확인 없이 돌아온 화면으로 보고 그 도메인에 값을 받는다")
+    void returnToOtherServiceDomainAsksNoConfirm() {
+        LoginEntry entry = providerEntry();
+        entry.site = "wanted.jobs";
+        LoginScreenDigest digest = new LoginScreenDigest("https://www.wanted.co.kr/login", "로그인", 5, List.of(),
+            List.of(new LoginScreenDigest.Element(1, "input", "password", "", "비밀번호"), new LoginScreenDigest.Element(2, "button", "", "", "로그인")), List.of());
+        LoginScreens elements = JudgeDoubles.screens();
+        when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(digest));
+        LoginJudging judging = judging(elements,
+            "{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 1, \"submit\": 2, \"service\": \"site\"}");
+
+        judging.card(entry, "T1", form(), true);
+        LoginCardState state = judging.card(entry, "T1", form(), true);
+
+        assertThat(entry.provider.backOnSite()).isTrue();
+        assertThat(entry.fillSite()).isEqualTo("wanted.co.kr");
+        assertThat(state.step()).isEqualTo(LoginStep.CREDENTIALS);
+        assertThat(LoginCards.state(entry, null).provider()).as("원래 사이트의 카드라 제공자와 주소 확인이 없다").isNull();
     }
 
 

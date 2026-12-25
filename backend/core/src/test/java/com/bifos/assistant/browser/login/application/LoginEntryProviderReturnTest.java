@@ -154,19 +154,19 @@ class LoginEntryProviderReturnTest {
     void tellsPressedProviderUntilAccountSiteIsKnown() {
         entry.site = "example.com";
         entry.tab = site;
-        assertThat(LoginJudging.ask(entry, JudgeQuestion.FIRST).pressedProvider()).isNull();
+        assertThat(LoginJudging.ask(entry, JudgeQuestion.FIRST, "www.shop.example.com").pressedProvider()).isNull();
 
         LoginMethod.Option pressed = new LoginMethod.Option("모모", "모모로 계속", "momo-id.net");
         entry.provider = new ProviderStage(pressed, List.of(), 1.0, true);
-        LoginJudgeAsk first = LoginJudging.ask(entry, JudgeQuestion.AFTER_SUBMIT);
+        LoginJudgeAsk first = LoginJudging.ask(entry, JudgeQuestion.AFTER_SUBMIT, "accounts.momo-id.net");
         assertThat(first.pressedProvider()).isEqualTo(pressed);
         assertThat(first.providerSite()).isNull();
 
         entry.provider.returned = site;
-        assertThat(LoginJudging.ask(entry, JudgeQuestion.AFTER_SUBMIT).pressedProvider()).isNull();
+        assertThat(LoginJudging.ask(entry, JudgeQuestion.AFTER_SUBMIT, "www.shop.example.com").pressedProvider()).isNull();
 
         accountStep();
-        LoginJudgeAsk known = LoginJudging.ask(entry, JudgeQuestion.AFTER_SUBMIT);
+        LoginJudgeAsk known = LoginJudging.ask(entry, JudgeQuestion.AFTER_SUBMIT, "accounts.momo-id.net");
         assertThat(known.pressedProvider()).isNull();
         assertThat(known.providerSite()).isEqualTo("momo-id.net");
     }
@@ -186,7 +186,7 @@ class LoginEntryProviderReturnTest {
 
             assertThat(shown.confirmSite()).as(pressed).isTrue();
             assertThat(shown.site()).isEqualTo("example.org");
-            LoginJudgeAsk ask = LoginJudging.ask(entry, JudgeQuestion.AFTER_SUBMIT);
+            LoginJudgeAsk ask = LoginJudging.ask(entry, JudgeQuestion.AFTER_SUBMIT, "login.example.org");
             assertThat(ask.providerSite()).isEqualTo("example.org");
             assertThat(ask.pressedProvider()).as("이름표에 있는 서비스면 도메인을 채워 알린다")
                 .isEqualTo(new LoginMethod.Option("카카오", "카카오 로그인", "kakao.com"));
@@ -195,9 +195,28 @@ class LoginEntryProviderReturnTest {
         entry.provider.account = site;
         entry.provider.accountSite = "momo-id.net";
         assertThat(LoginCards.state(entry, null).provider().confirmSite()).as("이름표에도 없으면 확인하지 못한 것이다").isTrue();
-        assertThat(LoginJudging.ask(entry, JudgeQuestion.AFTER_SUBMIT).pressedProvider().site()).isNull();
+        assertThat(LoginJudging.ask(entry, JudgeQuestion.AFTER_SUBMIT, "accounts.momo-id.net").pressedProvider().site()).isNull();
         accountStep();
         assertThat(LoginCards.state(entry, null).provider().confirmSite()).as("고른 단추의 도메인과 같으면 보이지 않는다").isNull();
+    }
+
+
+    @Test
+    @DisplayName("계정 사이트를 확인한 뒤에도 지금 판단하는 화면이 다른 도메인이면 누른 단추를 다시 알리고, 원래 사이트와 확인된 제공자의 화면이면 알리지 않는다")
+    void tellsPressedProviderByTheScreenBeingJudged() {
+        for (boolean back : new boolean[] {false, true}) {
+            accountStep();
+            entry.provider.returned = back ? site : null;
+
+            assertThat(LoginJudging.ask(entry, JudgeQuestion.AFTER_SUBMIT, "login.example.org").pressedProvider())
+                .isEqualTo(new LoginMethod.Option("모모", "모모로 계속", "momo-id.net"));
+            assertThat(LoginJudging.ask(entry, JudgeQuestion.AFTER_SUBMIT, "member.example.com").pressedProvider()).isNull();
+            assertThat(LoginJudging.ask(entry, JudgeQuestion.AFTER_SUBMIT, "accounts.momo-id.net").pressedProvider()).isNull();
+        }
+        accountStep();
+        entry.site = "wanted.jobs";
+        assertThat(LoginJudging.ask(entry, JudgeQuestion.AFTER_SUBMIT, "www.wanted.co.kr").pressedProvider())
+            .as("원래 사이트가 함께 쓰는 도메인은 원래 사이트다").isNull();
     }
 
 
@@ -207,9 +226,9 @@ class LoginEntryProviderReturnTest {
         entry.site = "example.com";
         entry.tab = site;
         entry.savedSiteLogin = true;
-        assertThat(LoginJudging.ask(entry, JudgeQuestion.FIRST).savedSiteLogin()).isTrue();
+        assertThat(LoginJudging.ask(entry, JudgeQuestion.FIRST, "www.shop.example.com").savedSiteLogin()).isTrue();
 
         entry.provider = new ProviderStage(new LoginMethod.Option("모모", "모모로 계속", "momo-id.net"), List.of(), 1.0, true);
-        assertThat(LoginJudging.ask(entry, JudgeQuestion.AFTER_SUBMIT).savedSiteLogin()).isFalse();
+        assertThat(LoginJudging.ask(entry, JudgeQuestion.AFTER_SUBMIT, "accounts.momo-id.net").savedSiteLogin()).isFalse();
     }
 }

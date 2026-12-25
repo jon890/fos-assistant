@@ -439,7 +439,7 @@ public class LoginFill {
         if (!digest.https()) {
             return Optional.of(new Blocked("not_https", null, null, false));
         }
-        if (!LoginSites.belongs(digest.host(), entry.workingSite())) {
+        if (!LoginSites.belongs(digest.host(), entry.fillSite())) {
             return Optional.of(new Blocked("other_site", null, null, false));
         }
         if (BrowserTabControl.nonPublicAddress(digest.url())) {
