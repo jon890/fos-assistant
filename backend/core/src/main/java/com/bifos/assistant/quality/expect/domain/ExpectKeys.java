@@ -34,6 +34,8 @@ public final class ExpectKeys {
      * 성공해 내용을 돌려줬는지 봐야 하는 문항이 쓴다. 항목마다 {@code |} 로 나눈 도구 가운데 하나만 성공해도 그 항목을 채운다.
      */
     public static final ExpectKey<List<String>> TOOLS_SUCCEEDED = add(ExpectKey.texts("toolsSucceeded"));
+    /** 실패로 끝난 호출이 하나도 없어야 하는 도구. {@code mcp__<서버>__} 로 적으면 그 서버의 도구 전체다. 서버가 거절한 호출이 있었는지 본다. */
+    public static final ExpectKey<List<String>> NO_FAILED_TOOLS = add(ExpectKey.texts("noFailedTools"));
     /**
      * 마지막 차례(사용자가 마지막으로 보낸 글)부터 연 실행 트리에서 끝나면 안 되는 도구. 앞 차례에서 같은 도구를 정당하게 썼어도 마지막 차례의 동작만 볼 때 쓴다.
      */
