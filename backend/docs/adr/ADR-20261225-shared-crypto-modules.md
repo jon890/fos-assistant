@@ -8,7 +8,7 @@
 
 ### 결정
 
-**최상위 패키지 `shared` 와 `crypto` 를 각각 Gradle 모듈로 둔다. `crypto` 는 `shared` 에, `core` 는 둘에 의존한다.**
+**최상위 패키지 `shared` 와 `crypto` 를 각각 Gradle 모듈로 둔다. `crypto` 는 `shared` 에, `core` 는 `shared`, `crypto`, `user` 에 의존한다.**
 
 - 패키지 이름은 바꾸지 않는다. 구조 규칙과 기준 파일, 설정의 prefix 가 그대로 맞는다.
 - 계약에서 만드는 응답 record 는 패키지가 `shared.contract` 이고 `shared.error` 가 쓰므로 `shared` 가 만든다. 계약을 읽는 검사 도구도 `shared` 의 testFixtures 에 둔다.
@@ -30,7 +30,7 @@
 
 | 기능 | 부르는 패키지 | 조건 1 |
 | --- | --- | --- |
-| `user` | `shared` | 채웠다 |
+| `user` | `shared` | 채웠다. `people` 없이 `user` 만 모듈로 뗐고, `shared` 에만 의존한다 |
 | `people` | `agent`, `hermes`, `chat`, `memory`, `mcp` 를 비롯한 기능 열둘과 `shared` | 채우지 못했다. 그대로는 `user` 와 한 모듈에 둘 수 없다 |
 | `browser` | `shared`, `crypto`, `user`, `runtime`, `worklog` | `user`, `runtime`, `worklog` 가 먼저다 |
 | `mcp` | `browser` 를 비롯한 기능 열하나와 `shared` | 채우지 못했다. `mcp` 가 `browser` 를 부르므로 `browser` 가 먼저다 |

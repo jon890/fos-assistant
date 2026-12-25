@@ -31,6 +31,7 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -113,6 +114,42 @@ class BrowserScreenSessionTest {
         screens.open(1L, 2L, card, TARGET, new RecordingScreenSink());
         screens.close(1L);
         assertThat(told).last().isEqualTo("닫힘 2 true");
+    }
+
+
+    @Test
+    @DisplayName("카드의 화면을 여는 알림이 실패하면 탭에 붙지 않고 화면을 닫아 열지 못했다고 답하며, 닫는 알림이 실패하면 화면만 닫는다")
+    void opensNoScreenWhenWatchFails() {
+        currentOwner = BrowserOwner.HUMAN;
+        UUID card = UUID.randomUUID();
+        AtomicBoolean failsOpened = new AtomicBoolean(true);
+        screens.watch(new BrowserScreenWatch() {
+            @Override
+            public void opened(Long userId, UUID opened) {
+                if (failsOpened.get()) {
+                    throw new IllegalStateException("여는 처리 실패");
+                }
+            }
+
+
+            @Override
+            public void closed(Long userId, UUID closed) {
+                throw new IllegalStateException("닫는 처리 실패");
+            }
+        });
+
+        assertThatThrownBy(() -> screens.open(1L, 2L, card, TARGET, sink))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_START_FAILED));
+        assertThat(remote.connected).isNull();
+        assertThat(sink.completed).isTrue();
+        assertThat(screens.isOpen(1L)).isFalse();
+        assertThat(screens.viewing(2L, card)).isFalse();
+
+        failsOpened.set(false);
+        screens.open(1L, 2L, card, TARGET, new RecordingScreenSink());
+        assertThat(screens.viewing(2L, card)).isTrue();
+        screens.close(1L);
+        assertThat(screens.isOpen(1L)).isFalse();
     }
 
 

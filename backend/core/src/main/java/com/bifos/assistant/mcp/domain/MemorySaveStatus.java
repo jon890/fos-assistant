@@ -62,6 +62,12 @@ public enum MemorySaveStatus {
     }
 
 
+    /** 알릴 번호가 없는 결과의 첫 줄이다. */
+    public String line() {
+        return line(null, List.of(), List.of());
+    }
+
+
     /** JSON 으로 된 결과에 넣는 두 칸이다. */
     public Map<String, Object> fields() {
         return Map.of("saved", saved, "status", status);

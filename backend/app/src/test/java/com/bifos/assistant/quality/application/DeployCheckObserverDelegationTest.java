@@ -15,6 +15,7 @@ import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
 import com.bifos.assistant.chat.delivery.application.dto.DeliveryAttemptRef;
 import com.bifos.assistant.chat.delivery.application.dto.DeliveryItemRef;
 import com.bifos.assistant.chat.delivery.domain.type.DeliveryAttemptStatus;
+import com.bifos.assistant.orchestration.subtask.application.SubtaskCreation;
 import com.bifos.assistant.orchestration.subtask.application.Subtasks;
 import com.bifos.assistant.orchestration.subtask.application.dto.NewSubtask;
 import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
@@ -76,6 +77,9 @@ class DeployCheckObserverDelegationTest {
 
     @Autowired
     Subtasks store;
+
+    @Autowired
+    SubtaskCreation creation;
 
     @Autowired
     DelegatedSubtaskRepository subtasks;
@@ -220,7 +224,7 @@ class DeployCheckObserverDelegationTest {
 
     private Long failedBeforeRun() {
         return store.locked(owner.id(), now -> {
-            Long id = store.insertRows(null, 0, owner.id(), conversation.id(), root.id(), null, UUID.randomUUID().toString(),
+            Long id = creation.insertRows(null, 0, owner.id(), conversation.id(), root.id(), null, UUID.randomUUID().toString(),
                 List.of(new NewSubtask("시작 실패", assistant.id(), "확인한다", List.of())), null, now, null).getFirst().id();
             subtasks.start(id, now);
             subtasks.end(id, SubtaskStatus.RUNNING, SubtaskStatus.FAILED, now, now);

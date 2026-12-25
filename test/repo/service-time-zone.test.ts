@@ -20,6 +20,7 @@ test("서비스 시간대를 서버 설정과 화면 공통 모듈에서만 정�
   const files = trackedWorktreeFiles(root, [
     "backend/shared/src/main/java",
     "backend/crypto/src/main/java",
+    "backend/user/src/main/java",
     "backend/core/src/main/java",
     "backend/admin/src/main/java",
     "backend/app/src/main/java",

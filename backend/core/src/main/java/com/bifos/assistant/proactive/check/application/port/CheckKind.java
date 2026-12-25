@@ -12,7 +12,7 @@ import java.util.function.BooleanSupplier;
 /**
  * 살펴보기 한 번에서 종류마다 다른 일이다. 여는 쪽이 살펴보기마다 새로 만들고, 그 종류만 쓰는 재료는 구현이 갖는다.
  *
- * <p>자리 확인, 줄 저장, 실행 시작과 닫기는 {@code ProactiveCheckService} 가, 상한과 줄에 적을 값은 {@code ProactiveCheckRun} 이 모든 종류에 같게 한다.
+ * <p>자리 확인, 줄 저장, 실행 시작은 {@code ProactiveCheckService} 가, 실행과 닫기는 {@code ProactiveCheckRunner} 가, 상한과 줄에 적을 값은 {@code ProactiveCheckRun} 이 모든 종류에 같게 한다.
  */
 public interface CheckKind {
 

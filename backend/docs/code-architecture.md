@@ -7,14 +7,15 @@ Control Plane 의 패키지마다 맡는 책임과 패키지 사이의 방향 �
 
 ## 디렉터리 배치
 
-Gradle 모듈은 다섯이다. 아래 표의 순서로 쌓이고, 아래 모듈은 위 모듈을 모른다.
+Gradle 모듈은 아래 표의 순서로 쌓이고, 아래 모듈은 위 모듈을 모른다.
 
 | 모듈 | 두는 것 | 의존하는 모듈 |
 | --- | --- | --- |
 | `shared` | 최상위 패키지 `shared` 와 계약에서 만든 응답 record(`shared.contract`), 계약 검사 도구 | 없음 |
 | `crypto` | 최상위 패키지 `crypto` | `shared` |
-| `core` | 나머지 기능 패키지, 설정 파일과 Flyway 파일 | `shared`, `crypto` |
-| `admin` | 관리자 코드 | `shared`, `crypto`, `core` |
+| `user` | 최상위 패키지 `user` | `shared` |
+| `core` | 나머지 기능 패키지, 설정 파일과 Flyway 파일 | `shared`, `crypto`, `user` |
+| `admin` | 관리자 코드 | `shared`, `crypto`, `user`, `core` |
 | `app` | 실행 파일의 조립, 여러 기능을 함께 띄우는 테스트, 구조 검사 | 모두 |
 
 패키지 이름은 모듈과 상관없이 `com.bifos.assistant.<최상위 패키지>` 다.
@@ -199,7 +200,7 @@ entity 패키지의 공개 중첩 타입으로도 두지 않는다. 예외는 pr
 | `proactive.check.watch` | 조건 지켜보기 |
 | `proactive.check.memoryjob` | 개인 지식 처음 채우기, 하루 정리, 프로필 나누기 |
 
-`ProactiveCheckService` 는 종류 패키지의 만드는 빈(`BriefingChecks` 등)에서 `CheckKind` 를 받는다. 새 종류는 구현과 만드는 빈을 더한다.
+`ProactiveCheckService` 는 자리를 확인하고 줄을 저장해 시작하고, `ProactiveCheckRunner` 는 turn 을 돌리고 끝을 정리한다. `ProactiveCheckService` 는 종류 패키지의 만드는 빈(`BriefingChecks` 등)에서 `CheckKind` 를 받는다. 새 종류는 구현과 만드는 빈을 더한다.
 
 가치 평가와 행동 정책, 자동 실행 동의, 매일 루프는 지웠다([옛 판단 층의 자료](../../docs/features/proactive/proactive/README.md)).
 

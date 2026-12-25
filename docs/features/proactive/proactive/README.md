@@ -16,9 +16,9 @@ Control Plane 은 권한, 쓰기 차단, 승인 카드, 실행 상한과 기록�
 처음 볼 곳은 이렇다.
 
 - 시작과 계기: `backend/core/src/main/java/com/bifos/assistant/proactive/check/application/ProactiveCheckService.java`
-- 실행과 대화에 남는 것: `backend/core/src/main/java/com/bifos/assistant/proactive/check/application/ProactiveCheckRun.java`
+- 실행과 대화에 남는 것: `backend/core/src/main/java/com/bifos/assistant/proactive/check/application/ProactiveCheckRunner.java`, `backend/core/src/main/java/com/bifos/assistant/proactive/check/application/ProactiveCheckRun.java`
 - 종류마다 다른 입력, 지시, 끝처리: `backend/core/src/main/java/com/bifos/assistant/proactive/check/application/port/CheckKind.java` 와 그 구현(`backend/core/src/main/java/com/bifos/assistant/proactive/check/briefing/application/BriefingCheck.java` 등)
-- 지시와 결과 블록: `backend/core/src/main/java/com/bifos/assistant/proactive/check/application/ProactiveCheckInstructions.java`, `backend/core/src/main/java/com/bifos/assistant/proactive/check/application/CheckResultParser.java`
+- 지시와 결과 블록: `backend/core/src/main/java/com/bifos/assistant/proactive/check/application/ProactiveCheckInstructions.java`, `backend/core/src/main/java/com/bifos/assistant/proactive/check/application/CheckResultParser.java`, `backend/core/src/main/java/com/bifos/assistant/proactive/check/application/CheckResultFields.java`
 - 사건 감지: `backend/core/src/main/java/com/bifos/assistant/task/application/EventWatchPoller.java`
 - 아침 브리핑: `backend/core/src/main/java/com/bifos/assistant/task/application/BriefingTargets.java`, `backend/core/src/main/java/com/bifos/assistant/task/application/BriefingSchedules.java`
 - 에이전트 상세의 절: `web/packages/shared/src/components/agent/agent-proactive-check-section.tsx`

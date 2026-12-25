@@ -331,7 +331,7 @@ Hermes 쪽(fos-ctx, profile 틀)과 Hermes core 는 바꾸지 않는다. 사이�
 
 ### 작업 지식 쓰기(PR3)
 
-브리핑 루트와 맡긴 실행에서 작업 지식 쓰기를 허용한다. 기억과 지식 문서도 실제 기억 권한을 따르고, `delegatedAsks.memoryReadOnly` 판정은 유지한다.
+브리핑 루트와 맡긴 실행에서 작업 지식 쓰기를 허용한다. 기억과 지식 문서도 실제 기억 권한을 따르고, `WorkMembership.memoryReadOnly` 판정은 유지한다.
 공용 playbook 과 overlay 의 구분, 쓰기 상한, 작업 기록은 [작업 지식](../../memory/task-knowledge/README.md) 의 지금 규칙을 따른다.
 
 ### 설정 화면의 웹 서비스 줄(PR4)

@@ -16,6 +16,7 @@ import java.nio.ByteBuffer;
 import java.util.Optional;
 import org.slf4j.LoggerFactory;
 import com.bifos.assistant.mcp.domain.BrowserScreenTools;
+import com.bifos.assistant.orchestration.subtask.application.SubtaskCreation;
 import com.bifos.assistant.orchestration.subtask.application.Subtasks;
 import com.bifos.assistant.orchestration.subtask.application.dto.NewSubtask;
 import com.bifos.assistant.orchestration.subtask.domain.WorkPlan;
@@ -177,6 +178,9 @@ class McpBrowserTabToolsTest {
 
     @Autowired
     Subtasks store;
+
+    @Autowired
+    SubtaskCreation creation;
 
     @Autowired
     DelegatedSubtaskRepository tasks;
@@ -2735,7 +2739,7 @@ class McpBrowserTabToolsTest {
         var question = messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "발목 밴드 주문서까지 준비해 줘", Instant.now()));
         jdbc.update("UPDATE agent_execution SET question_message_id = ?, last_choice = FALSE WHERE id = ?", question.id(), run.id());
         var plan = WorkPlan.of(List.of(), List.of("크림 한 세트"), List.of(new WorkPlan.Step("주문서 준비"))).withPurchasePreparation();
-        var task = store.locked(dad.id(), now -> store.insertRows(null, 0, dad.id(), conversation.id(), run.id(), null,
+        var task = store.locked(dad.id(), now -> creation.insertRows(null, 0, dad.id(), conversation.id(), run.id(), null,
             UUID.randomUUID().toString(), List.of(new NewSubtask("주문서 준비", run.agentId(), "주문서를 열고 넘긴다", List.of())),
             "발목 밴드 구매", now, json.writeValueAsString(plan)).getFirst());
         // 대기와 실행 연결을 직접 진행해 비서 대역이 답을 끝내기 전에 도구를 호출한다.

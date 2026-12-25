@@ -154,7 +154,7 @@ public class McpBrowserSimpleAuthRequestTool {
             return tabs.current(caller.browserKey())
                 .map(page -> entryOnly(call.request()) ? openEntry(caller, page.id(), call)
                     : answer(caller, requests.request(caller.user(), caller.originExecution().id(), page.id(), call.request(), call.message(), call.previousSettled())))
-                .orElseGet(() -> failure("browser_stopped", "브라우저가 꺼져 있어 간편인증 카드를 띄우지 않았다."));
+                .orElseGet(() -> McpBrowserLoginNeededTool.browserStopped("브라우저가 꺼져 있어 간편인증 카드를 띄우지 않았다."));
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD) {
                 return access.humanHeld(caller, NO_CARD);

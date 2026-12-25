@@ -6,6 +6,7 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.attachment.application.SentTextAttachments;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.orchestration.delegation.application.ChildExecutionRunner;
+import com.bifos.assistant.orchestration.subtask.application.SubtaskCreation;
 import com.bifos.assistant.orchestration.subtask.application.Subtasks;
 import com.bifos.assistant.orchestration.subtask.application.dto.NewSubtask;
 import com.bifos.assistant.orchestration.work.application.dto.WorkCreated;
@@ -50,7 +51,9 @@ import org.springframework.stereotype.Service;
 public class WorkPlanDrafts {
 
     private final WorkDelegations works;
+    private final RedelegationLimit redelegations;
     private final Subtasks store;
+    private final SubtaskCreation creation;
     private final DelegatedSubtaskRepository subtasks;
     private final SubtaskTexts texts;
     private final ChildExecutionRunner children;
@@ -116,12 +119,12 @@ public class WorkPlanDrafts {
                     Long workId = existing.get().workId();
                     return WorkCreated.saved(workId, idsBySeq(workId));
                 }
-                Optional<WorkCreated> refusal = works.redelegationRefusal(origin)
+                Optional<WorkCreated> refusal = redelegations.refusalOf(origin)
                     .or(() -> originalProblem(user, origin.conversationId(), origin.id(), news, plan));
                 if (refusal.isPresent()) {
                     return refusal.get();
                 }
-                var rows = store.insertRows(null, 0, user.id(), origin.conversationId(), origin.id(), null, createKey, news, title, now, plans.write(plan));
+                var rows = creation.insertRows(null, 0, user.id(), origin.conversationId(), origin.id(), null, createKey, news, title, now, plans.write(plan));
                 return WorkCreated.saved(rows.getFirst().id(), rows.stream().map(DelegatedSubtask::id).toList());
             });
         } catch (DataIntegrityViolationException ex) {
@@ -207,7 +210,7 @@ public class WorkPlanDrafts {
             extra.add(new NewSubtask(step.name(), step.agentId(), step.task(), after, afterExisting));
         }
         int firstSeq = subtasks.findById(kept.getLast()).map(DelegatedSubtask::seq).orElse(keep - 1) + 1;
-        return store.insertRows(first.workId(), firstSeq, user.id(), first.conversationId(), first.originExecutionId(), first.questionMessageId(),
+        return creation.insertRows(first.workId(), firstSeq, user.id(), first.conversationId(), first.originExecutionId(), first.questionMessageId(),
             createKey, extra, workTitle, now, json).stream().map(DelegatedSubtask::id).toList();
     }
 

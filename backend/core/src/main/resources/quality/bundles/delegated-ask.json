@@ -12,6 +12,9 @@
       "paths": [
         "backend/core/src/main/java/com/bifos/assistant/mcp/plan/application/McpAskReplyTool.java",
         "backend/core/src/main/java/com/bifos/assistant/orchestration/subtask/application/DelegatedAsks.java",
+        "backend/core/src/main/java/com/bifos/assistant/orchestration/subtask/application/DelegatedAskOpening.java",
+        "backend/core/src/main/java/com/bifos/assistant/orchestration/subtask/application/DelegatedAskReplies.java",
+        "backend/core/src/main/java/com/bifos/assistant/orchestration/subtask/application/DelegatedAskResumes.java",
         "backend/core/src/main/java/com/bifos/assistant/chat/turn/application/OpenWorksInput.java",
         "backend/core/src/main/java/com/bifos/assistant/chat/turn/application/WaitingAsksInstructions.java",
         "backend/core/src/main/java/com/bifos/assistant/chat/turn/application/dto/TurnIntent.java"

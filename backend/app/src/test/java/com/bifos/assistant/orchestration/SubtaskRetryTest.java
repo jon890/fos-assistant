@@ -367,7 +367,7 @@ class SubtaskRetryTest extends SubtaskTestSupport {
     void receivesStartFailureInWaitingAnswer() {
         AgentExecution origin = originTurn();
         Long work = store.locked(dad.id(), now -> {
-            Long id = store.insertRows(null, 0, dad.id(), origin.conversationId(), origin.id(), null, UUID.randomUUID().toString(),
+            Long id = creation.insertRows(null, 0, dad.id(), origin.conversationId(), origin.id(), null, UUID.randomUUID().toString(),
                 List.of(step("[시작 실패]")), null, now, null).getFirst().id();
             subtasks.start(id, now);
             subtasks.end(id, SubtaskStatus.RUNNING, FAILED, now, now);

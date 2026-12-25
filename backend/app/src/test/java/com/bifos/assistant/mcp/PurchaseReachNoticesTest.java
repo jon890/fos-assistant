@@ -212,7 +212,7 @@ class PurchaseReachNoticesTest {
             List.of(new WorkLine(1L, 1L, "컵 사기", null, SubtaskStatus.PAUSED, List.of(), null, null, null, false)), true, false, true, false));
         var waits = mock(SubtaskWaits.class);
         when(waits.of(any(), any())).thenThrow(new IllegalStateException("기다리는 일을 읽지 못했다"));
-        var tools = new McpWorkTools(null, works, null, waiter, null, null, null, Clock.systemUTC(), null, waits, notices);
+        var tools = new McpWorkTools(null, works, null, waiter, null, null, null, Clock.systemUTC(), null, null, waits, notices);
         var caller = new McpCaller(new CurrentUser(me.id(), me.email(), me.displayName(), me.groupId(), me.role()), origin,
             new McpCallContext("root", "session", "call"));
         var buy = new WorkStep("shop", "컵 사기", "shop", "컵을 산다", List.of(), List.of(), null, PurchaseScope.BUY, List.of("example.com"));

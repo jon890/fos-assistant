@@ -72,6 +72,7 @@ public class AgentDelegationService {
     private final DelegationRootLocks rootLocks = new DelegationRootLocks();
 
     private final DelegationRuns runs;
+    private final DelegationRunner runner;
 
     /** 브리핑 설정을 가진 {@code task} 가 구현한다. 그 구현의 의존이 이 서비스에 기대도 순환하지 않게 부를 때 꺼낸다. */
     private final ObjectProvider<BriefingDelegateGuides> delegateGuides;
@@ -131,12 +132,6 @@ public class AgentDelegationService {
         Duration waitMax = properties.current().statusWaitMax();
         delegation.awaitResultOrQuestion(wait.compareTo(waitMax) < 0 ? wait : waitMax);
         return executions.findById(executionId);
-    }
-
-
-    /** 위임 실행과 전체 한도다. 스킬 맡기기({@code SkillDelegations})가 같은 한도를 쓴다. */
-    public DelegationRuns runs() {
-        return runs;
     }
 
 
@@ -349,7 +344,7 @@ public class AgentDelegationService {
             try {
                 backgroundTasks.start(
                     "agent-delegate-" + rootId,
-                    () -> runs.run(user, conversation.get(), origin, agent, sent, delegationKey, checkTree, started));
+                    () -> runner.run(user, conversation.get(), origin, agent, sent, delegationKey, checkTree, started));
             } catch (RuntimeException | Error ex) {
                 runs.release();
                 log.warn("위임 실행 스레드를 띄우지 못했다 originExecutionId={}", origin.id(), ex);
@@ -398,7 +393,7 @@ public class AgentDelegationService {
      * 자식까지 센다. 한 번의 살펴보기에서 맡긴 총수의 상한이다.
      */
     private boolean withinCheckLimit(AgentExecution origin, Long rootId) {
-        return runs.checkRunning(origin)
+        return runner.checkRunning(origin)
             && (checkGuard.isBriefingTree(origin) || executions.countByRootExecutionIdAndDelegationKeyIsNotNull(rootId) < checkGuard.maxDelegations());
     }
 
