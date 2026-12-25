@@ -18,6 +18,7 @@ import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -134,22 +135,28 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     @Override
     @Transactional(readOnly = true)
     public Optional<String> noRetryReason(Long subtaskId, Instant since) {
-        return paymentReason(subtaskId, since, false);
+        return paymentReason(subtaskId, since, EnumSet.of(PaymentKind.ORDER_SHEET, PaymentKind.LAST_CHOICE), false);
     }
 
 
     @Override
     @Transactional(readOnly = true)
     public Optional<String> failureReason(Long subtaskId, Instant since) {
-        return paymentReason(subtaskId, since, true);
+        return paymentReason(subtaskId, since, EnumSet.of(PaymentKind.ORDER_SHEET, PaymentKind.LAST_CHOICE), true);
+    }
+
+
+    /** 사람에게 넘긴 주문서 가운데 다시 넘기면 안 되는 것의 까닭이다. */
+    Optional<String> sheetReasons(Long subtaskId, Instant since) {
+        return paymentReason(subtaskId, since, EnumSet.of(PaymentKind.ORDER_SHEET), false);
     }
 
 
     /** 결제마다의 까닭을 나중 결제부터 한 줄씩 모두 전한다. */
-    private Optional<String> paymentReason(Long subtaskId, Instant since, boolean includeChoiceLookup) {
+    private Optional<String> paymentReason(Long subtaskId, Instant since, Set<PaymentKind> kinds, boolean includeChoiceLookup) {
         List<Reason> reasons = new ArrayList<>();
         for (ConnectorAction first : actions.findPaymentRootsOfSubtask(subtaskId)) {
-            codec.open(first).flatMap(flow -> switch (flow.kind()) {
+            codec.open(first).filter(flow -> kinds.contains(flow.kind())).flatMap(flow -> switch (flow.kind()) {
                 case ORDER_SHEET -> sheetReason(first, flow);
                 case LAST_CHOICE -> choiceReason(flow, includeChoiceLookup);
                 case AUTH -> Optional.empty();
@@ -187,10 +194,11 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
 
     private static String answeredReason(PaymentFlow flow) {
         return switch (flow.phase()) {
-            case WRAPPING -> "사용자가 결제를 마쳤다고 했고 결제 결과를 아직 확인하지 못했다. 다시 구매하지 않는다.";
+            case CHECKING, WRAPPING -> "사용자가 결제를 마쳤다고 했고 결제 결과를 아직 확인하지 못했다. 다시 구매하지 않는다.";
             case LOOKUP -> "사용자가 결제 화면을 닫았고 결제 결과를 아직 확인하지 못했다. 다시 구매하지 않는다.";
             case UNKNOWN -> "사용자가 결제 화면을 닫은 뒤 결제 결과가 확인되지 않았다. 다시 결제하거나 구매하지 않는다.";
             case DONE -> PaymentFlows.REPORT_DONE + " 다시 결제하거나 구매하지 않는다.";
+            case PAYMENT_CONFIRMED -> PaymentFlows.PAYMENT_CONFIRMED_RESULT;
             case TODO_DONE -> "사용자가 결제를 마쳤다고 했다. 결제 내역으로 확인한 것은 아니다. 다시 구매하지 않는다.";
             case STOPPED -> "사용자가 결제를 그만뒀다. 다시 구매하지 않는다.";
             default -> null;
@@ -203,6 +211,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
             case LOOKUP -> "결제 화면이 만료돼 주문 내역을 확인하는 중이고 결제 결과를 아직 모른다. 다시 구매하지 않는다.";
             case UNKNOWN -> "결제 화면이 닫힌 뒤 결제 결과가 확인되지 않았다. 다시 결제하거나 구매하지 않는다.";
             case DONE -> PaymentFlows.REPORT_DONE + " 다시 결제하거나 구매하지 않는다.";
+            case PAYMENT_CONFIRMED -> PaymentFlows.PAYMENT_CONFIRMED_RESULT;
             default -> null;
         };
     }

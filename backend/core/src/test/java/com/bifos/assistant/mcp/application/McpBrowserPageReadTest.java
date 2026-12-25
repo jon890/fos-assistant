@@ -562,40 +562,13 @@ class McpBrowserPageReadTest {
 
 
     @Test
-    @DisplayName("마지막 선택 흐름의 잠긴 화면은 카드를 만들기 전, 카드에서 고른 뒤 조건을 읽을 때, 대화를 맡은 실행에서 모두 도구 이름 없이 맡은 지시를 이어 가라고 한다")
-    void readOnDueScreenLeavesNextToolToInstruction() {
-        when(purchase.usesChoice(caller)).thenReturn(true);
+    @DisplayName("마지막 선택 흐름에서 결제 단추와 낼 금액만 보여 잠근 화면은 실패가 아니라고 알리고 결제 화면과 같은 다음 할 일을 준다")
+    void readOnDueScreenGivesPaymentScreenStep() {
         when(purchase.assignedRead(any(), any(), any())).thenAnswer(call -> call.getArgument(1));
-        PageRead due = new PageRead(PageReadStatus.OK, "tickets.example.com", "좌석", "", false, List.of(), false, "S1", "", true, false, "payment_submit:due", "");
-
-        when(execution.subtaskId()).thenReturn(5L);
-        screenOn("A1", due);
-        String beforeCard = message(tools.read(caller));
-        when(purchase.attended(caller)).thenReturn(true);
-        when(purchase.choiceTab(caller)).thenReturn(true);
-        String readingTerms = message(tools.read(caller));
-        when(execution.subtaskId()).thenReturn(null);
-        screenOn("A1", due);
-        when(purchase.choiceTab(caller)).thenReturn(false);
-        String conversation = message(tools.read(caller));
-
-        assertThat(List.of(beforeCard, readingTerms, conversation)).allSatisfy(told -> assertThat(told)
-            .contains("누르지 않는다", "실패가 아니다", "맡은 지시의 다음 구매 단계를 이어 간다", "조회만 맡았으면")
-            .as("도구 이름을 권하지 않는다").doesNotContainPattern("[a-z]+_[a-z]+"));
-        assertThat(List.of(readingTerms, conversation)).containsOnly(beforeCard);
-    }
-
-
-    @Test
-    @DisplayName("결제를 보내고 결과를 기다리는 동안 같은 화면을 다시 읽으면 새 구매를 권하지 않고 주문 내역 확인만 안내한다")
-    void readOnDueScreenWhileCheckingAsksForOrders() {
-        when(purchase.usesChoice(caller)).thenReturn(true);
-        when(purchase.assignedRead(any(), any(), any())).thenAnswer(call -> call.getArgument(1));
-        when(purchase.checkingOrders(caller)).thenReturn(Optional.of(new PurchaseActOutcome(true, Map.of("status", "checking_orders"))));
+        when(purchase.paymentScreenNext(caller)).thenReturn(Optional.of("지금 단계에서 할 일"));
         screenOn("A1", new PageRead(PageReadStatus.OK, "tickets.example.com", "좌석", "", false, List.of(), false, "S1", "", true, false, "payment_submit:due", ""));
 
-        assertThat(message(tools.read(caller))).contains("결제나 주문 단추를 다시 누르지 않는다", "주문 내역을 열어 결과를 확인한다")
-            .doesNotContain("다음 구매 단계", "browser_handoff");
+        assertThat(message(tools.read(caller))).contains("누르지 않는다", "실패가 아니다", "지금 단계에서 할 일").doesNotContain("browser_handoff");
     }
 
 

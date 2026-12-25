@@ -80,7 +80,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
     private final PlatformTransactionManager transactions;
 
 
-    boolean usesChoice(AgentExecution caller) {
+    public boolean usesChoice(AgentExecution caller) {
         return requests.usesChoice(caller);
     }
 
@@ -460,7 +460,15 @@ public class LastChoiceOffers implements PurchaseCandidates {
                 return Optional.of(approved ? ChoiceProgress.APPROVED : ChoiceProgress.WAITING);
             }
         }
-        return Optional.of(rows.stream().anyMatch(row -> row.actionId() != null) ? ChoiceProgress.SUBMITTED : ChoiceProgress.NO_CHOICE);
+        if (rows.stream().anyMatch(row -> row.actionId() != null)) {
+            return Optional.of(ChoiceProgress.SUBMITTED);
+        }
+        // 새 카드는 앞 카드가 없거나 사람이 다시 찾기를 눌렀을 때만 받는다({@link #create})
+        return Optional.of(last == null ? ChoiceProgress.NO_CHOICE : switch (last.status()) {
+            case CANCELLED -> ChoiceProgress.CANCELLED;
+            case EXPIRED, FOLDED -> ChoiceProgress.CLOSED;
+            default -> ChoiceProgress.NO_CHOICE;
+        });
     }
 
 

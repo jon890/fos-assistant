@@ -114,6 +114,11 @@ public class BrowserPurchaseGrant {
         if (checkingOrders(caller).isPresent()) {
             return Optional.of(checkingNext());
         }
+        var ended = handedSheetEnded(caller);
+        if (ended.isPresent()) {
+            return ended.map(reason -> "주문서를 이미 사람에게 넘겼다. " + reason + " 화면이 아직 결제 화면이어도 결제 단추를 누르거나 화면을 다시 넘기지 않는다. "
+                + "맡은 지시대로 결과를 확인하고, 확인하지 못했으면 사용자에게 주문 내역을 확인해 달라고 알린다.");
+        }
         return preparation.progress(caller.originExecution()).map(progress -> switch (progress) {
             case NOT_PURCHASE -> "구매로 맡은 일이 아니다. 조회만 부탁받았으면 읽은 내용으로 답한다. "
                 + "사용자가 구매나 예매를 부탁했으면 browser_page_act 에 결제 단추 하나만 마지막 click 단계로 두고 handoff_required 를 true, handoff_reason 을 payment 로 보내, 누르지 않고 사용자에게 넘긴다.";
@@ -128,8 +133,22 @@ public class BrowserPurchaseGrant {
             case APPROVED -> "사람이 고르고 승인받은 구매지만 이 화면은 아직 그 승인으로 누를 수 있는 화면이 아니다. 화면을 넘기지 않는다. "
                 + "고른 주문의 주문서로 가서 browser_page_read 로 다시 읽는다. purchase_available 이 참이면 그 선택과 비교하고, "
                 + "browser_page_act 에 purchase 를 true 로 주고 클릭 하나와 방금 읽은 submission 을 넣어 한 번만 제출한다. 참이 아니면 누르지 않는다.";
+            case CANCELLED -> "사용자가 후보 카드를 취소했다. 새 카드를 띄우거나 결제 단추를 누르거나 화면을 넘기지 않는다. 취소해서 멈췄다고 알리고 끝낸다.";
+            case CLOSED -> "고를 카드가 이미 끝나 이 일에서는 새 카드를 띄울 수 없다. 결제 단추를 누르거나 화면을 넘기지 않는다. "
+                + "고르지 않은 채 카드가 끝났다고 알리고, 계속 사려면 다시 부탁해 달라고 한 뒤 끝낸다.";
             case SUBMITTED -> checkingNext();
         });
+    }
+
+
+    /** 고른 카드가 없는 일에서 넘긴 주문서를 사람이 이미 마쳤거나 그만뒀거나, 그 결과를 확인하는 중이면 까닭이다. */
+    private Optional<String> handedSheetEnded(McpCaller caller) {
+        return noChoice(caller) ? submissions.handedSheetEnded(caller.originExecution()) : Optional.empty();
+    }
+
+
+    private boolean noChoice(McpCaller caller) {
+        return preparation.progress(caller.originExecution()).filter(progress -> progress == ChoiceProgress.NO_CHOICE).isPresent();
     }
 
 
@@ -138,9 +157,9 @@ public class BrowserPurchaseGrant {
     }
 
 
-    /** 구매를 맡았지만 사람이 고를 카드도, 보낸 결제도 없어 주문서를 사람에게 넘겨 직접 결제하게 할 수 있는가. */
+    /** 구매를 맡았지만 사람이 고를 카드도, 보낸 결제도, 사람이 마친 주문서도 없어 주문서를 사람에게 넘겨 직접 결제하게 할 수 있는가. */
     public boolean payableByHuman(McpCaller caller) {
-        return preparation.progress(caller.originExecution()).filter(progress -> progress == ChoiceProgress.NO_CHOICE).isPresent();
+        return noChoice(caller) && handedSheetEnded(caller).isEmpty();
     }
 
 

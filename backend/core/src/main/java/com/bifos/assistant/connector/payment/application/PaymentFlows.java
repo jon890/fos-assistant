@@ -197,6 +197,18 @@ public class PaymentFlows implements PaymentFlowHooks {
     }
 
 
+    /**
+     * 마지막 선택 방식의 하위 작업이 고른 카드 없이 넘긴 주문서를 사람이 마쳤거나 그만뒀거나 그 결과를 확인하는 중이면 까닭을 준다. 화면이 아직 결제 화면이어도 결제됐을 수 있어 다시
+     * 넘기지 않는다. 까닭과 시각의 기준은 하위 작업을 자동으로 다시 하지 않는 판정과 같다. 이전 방식은 한 일에서 주문서를 여럿 넘길 수 있어 보지 않는다.
+     */
+    Optional<String> handedSheetEnded(AgentExecution origin) {
+        if (origin.subtaskId() == null || !choices.usesChoice(origin)) {
+            return Optional.empty();
+        }
+        return subtasks.findById(origin.subtaskId()).flatMap(task -> continuations.sheetReasons(task.id(), task.queuedAt()));
+    }
+
+
     private boolean refusesLateSheet(PaymentPhase phase, Instant answeredAt, AgentExecution origin) {
         if (origin.subtaskId() != null && correctedAfter(origin, answeredAt)) {
             return false;

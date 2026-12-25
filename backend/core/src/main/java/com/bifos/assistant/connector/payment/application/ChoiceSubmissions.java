@@ -125,6 +125,13 @@ public class ChoiceSubmissions implements PurchaseSubmissions {
 
 
     @Override
+    @Transactional(readOnly = true)
+    public Optional<String> handedSheetEnded(AgentExecution caller) {
+        return flows.handedSheetEnded(caller);
+    }
+
+
+    @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public boolean handVerification(AgentExecution caller, String tab) {
         var scope = new PaymentFlow.Scope(caller.subtaskId(), caller.conversationId());

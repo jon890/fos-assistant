@@ -41,6 +41,13 @@ public interface PurchaseSubmissions {
     Optional<Claim> claim(AgentExecution caller, Bound bound, Order order);
 
 
+    /**
+     * 고른 카드 없이 사람에게 넘긴 주문서를 사람이 이미 마쳤거나 그만뒀거나, 그 결제의 결과를 확인하는 중이면 다시 구매하지 않을 까닭이다. 다시 넘기면 같은 주문을 두 번
+     * 결제할 수 있다. 주문이 없다고 확인돼 주문서를 다시 여는 중이거나, 사람이 그 뒤에 일을 고쳐 다시 시켰으면 비어 있다.
+     */
+    Optional<String> handedSheetEnded(AgentExecution caller);
+
+
     void notSent(AgentExecution caller, Claim claim);
 
 

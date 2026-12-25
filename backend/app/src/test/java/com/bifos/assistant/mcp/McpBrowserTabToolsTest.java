@@ -65,6 +65,11 @@ import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
 import com.bifos.assistant.connector.offer.application.ProductOffers;
 import com.bifos.assistant.connector.offer.domain.LastChoice;
+import com.bifos.assistant.connector.payment.infra.PaymentFlowCodec;
+import com.bifos.assistant.connector.payment.domain.PaymentEntry;
+import com.bifos.assistant.connector.payment.domain.PaymentFlow;
+import com.bifos.assistant.connector.payment.domain.PaymentOrderReport;
+import com.bifos.assistant.connector.payment.domain.PaymentPhase;
 import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.mcp.application.McpBrowserTabTools;
 import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
@@ -93,10 +98,12 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -109,6 +116,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
@@ -235,6 +244,12 @@ class McpBrowserTabToolsTest {
 
     @Autowired
     HandoffButtons buttons;
+
+    @Autowired
+    PaymentFlowCodec paymentCodec;
+
+    @Autowired
+    PlatformTransactionManager transactionManager;
 
     @Autowired
     SwitchableLoginJudgeRuns judgeRuns;
@@ -1229,6 +1244,107 @@ class McpBrowserTabToolsTest {
         assertThat(text(call("browser_page_act", submission(UUID.randomUUID())))).contains("payment_handoff_open");
         assertThat(text(call("browser_handoff", orderSheet()))).contains("refused", "이미 사람에게 넘겼다");
         assertThat(service.acts).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("좌석을 먼저 잡아 넘긴 결제 화면에서 사용자가 결제했다고 누르면, 화면이 아직 결제 화면이어도 다시 읽기와 넘기기, 조작이 같은 결제 카드를 또 띄우지 않는다")
+    void keepsFinishedSheetFromReopening() throws Exception {
+        startPurchasePlan();
+        takeChoicePurchase("BUY");
+        openPaymentScreen();
+        call("browser_page_read", json.createObjectNode());
+        assertThat(text(call("browser_handoff", orderSheet()))).contains("사람에게 넘겼다");
+        var card = handoffs.open(current(dad), conversation.id()).getFirst();
+
+        assertThat(buttons.close(current(dad), conversation.id(), card.handoffId(), HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.CHECKING);
+
+        assertPaymentScreenStep("이미 사람에게 넘겼다", "다시 넘기지 않는다");
+        var stopping = act("e1", "click", null).put("handoff_required", true).put("handoff_reason", "payment");
+        assertThat(text(call("browser_page_act", stopping))).doesNotContain("handed_off");
+        assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();
+        assertThat(service.acts).isEmpty();
+    }
+
+
+    @ParameterizedTest
+    @EnumSource(value = PaymentPhase.class, names = {"CHECKING", "WRAPPING", "LOOKUP", "UNKNOWN", "DONE", "PAYMENT_CONFIRMED", "TODO_DONE", "STOPPED"})
+    @DisplayName("고르기 전에 넘긴 주문서가 결과 확인 중이거나 끝난 어느 상태여도 결제 화면을 다시 넘기지 않고 그 까닭을 알린다")
+    void refusesSheetOnceAnswered(PaymentPhase phase) throws Exception {
+        answeredSheet(phase);
+
+        // 누르기는 상태마다 다른 글을 준다. 결제 뒤 정리(WRAPPING)는 팝업 거절 단추만 받는다
+        assertThat(isError(call("browser_page_click", click("e1")))).isTrue();
+        for (var handoff : List.of(orderSheet(), json.createObjectNode().put("type", "human_check").put("tab", "current"))) {
+            assertThat(json.readTree(text(call("browser_page_read", json.createObjectNode()))).path("message").asString())
+                .contains("이미 사람에게 넘겼다", "다시 넘기지 않는다").doesNotContain("ORDER_SHEET");
+            assertThat(text(call("browser_handoff", handoff))).contains("refused", "이미 사람에게 넘겼다", "다시 넘기지 않는다").doesNotContain("ORDER_SHEET");
+        }
+        assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();
+        assertThat(service.acts).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("넘긴 주문서가 만료되고 내역에 주문이 없어 다시 여는 중이면 결제 화면을 다시 넘긴다")
+    void handsReopenedSheet() throws Exception {
+        answeredSheet(PaymentPhase.REOPENING);
+
+        assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("ORDER_SHEET");
+        assertThat(text(call("browser_handoff", orderSheet()))).contains("사람에게 넘겼다").doesNotContain("refused");
+    }
+
+
+    @Test
+    @DisplayName("결제를 마친 뒤 사용자가 일을 고쳐 다시 시키면 앞 결제가 새 주문서 넘기기를 막지 않는다")
+    void handsSheetAfterCorrection() throws Exception {
+        Long subtask = answeredSheet(PaymentPhase.DONE);
+        jdbc.update("UPDATE delegated_subtask SET queued_at = ? WHERE id = ?", Timestamp.from(Instant.now().plusSeconds(60)), subtask);
+
+        call("browser_page_read", json.createObjectNode());
+        assertThat(text(call("browser_handoff", orderSheet()))).contains("사람에게 넘겼다").doesNotContain("refused");
+    }
+
+
+    @ParameterizedTest
+    @CsvSource({"CANCELLED,사용자가 후보 카드를 취소했다", "EXPIRED,고를 카드가 이미 끝나", "FOLDED,고를 카드가 이미 끝나"})
+    @DisplayName("후보 카드를 취소했거나 카드가 끝났으면 받지 않을 새 카드를 권하지 않고 결제 화면도 넘기지 않는다")
+    void stopsAfterClosedChoice(String status, String told) throws Exception {
+        startPurchasePlan();
+        offerCup(takeChoicePurchase("BUY"));
+        jdbc.update("UPDATE product_offer SET status = ? WHERE conversation_id = ?", status, conversation.id());
+        openPaymentScreen();
+
+        assertPaymentScreenStep(told, "화면을 넘기지 않는다");
+        assertThat(toldOnPaymentScreen()).allSatisfy(message -> assertThat(message).doesNotContain("purchase_candidates"));
+    }
+
+
+    /** 고르기 전에 넘긴 주문서를 사람이 닫고 묶음이 그 상태가 된 때를 만든다. 하위 작업 번호를 준다. */
+    private Long answeredSheet(PaymentPhase phase) throws Exception {
+        startPurchasePlan();
+        var caller = takeChoicePurchase("BUY");
+        openPaymentScreen();
+        call("browser_page_read", json.createObjectNode());
+        assertThat(text(call("browser_handoff", orderSheet()))).contains("사람에게 넘겼다");
+        Instant now = Instant.now();
+        boolean reopening = phase == PaymentPhase.REOPENING;
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            var row = actions.findPaymentRootsOfSubtask(caller.subtaskId()).getFirst();
+            assertThat(handoffs.close(row, false, reopening ? HandoffOutcome.SUPERSEDED : HandoffOutcome.DONE)).isTrue();
+            var first = actions.findById(row.id()).orElseThrow();
+            var flow = paymentCodec.open(first).orElseThrow();
+            var lookup = new PaymentFlow.Lookup(UUID.randomUUID(), Set.of(PaymentOrderReport.Source.ORDERS), PaymentEntry.FINISH, now, true);
+            paymentCodec.seal(first, switch (phase) {
+                case CHECKING -> flow.checking(PaymentEntry.FINISH);
+                case LOOKUP -> flow.lookingUp(lookup);
+                case TODO_DONE -> flow.todoDone(now);
+                case STOPPED -> flow.stopped(now);
+                case REOPENING -> flow.retrying(PaymentPhase.REOPENING);
+                default -> flow.withPhase(phase);
+            }, phase.timed() ? now : null);
+        });
+        return caller.subtaskId();
     }
 
 
