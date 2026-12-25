@@ -735,6 +735,26 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("배송 없는 상품을 고르면 조건을 읽는 지시에 배송이 없다고 알린다")
+    void tellsLookupThatNothingShips() {
+        var caller = withChoice("BUY");
+        var listing = cupListing();
+        ((ObjectNode)listing.path("candidates").get(0)).put("noShipping", true);
+        assertThat(candidates.receive(caller, listing)).contains("사람이 고를 카드");
+        preview(onlyCard().offerId(), 1);
+        assertThat(waits.of(subtaskId, Instant.EPOCH).inputs()).singleElement().asString().contains("\"noShipping\":true");
+    }
+
+
+    @Test
+    @DisplayName("배송이 없다고 알리지 않은 상품을 고르면 조건을 읽는 지시에 배송 없음 칸을 넣지 않는다")
+    void leavesLookupSilentWhenShippingIsPossible() {
+        preview(openChoice(withChoice("BUY")), 1);
+        assertThat(waits.of(subtaskId, Instant.EPOCH).inputs()).singleElement().asString().contains("lookupId").doesNotContain("noShipping");
+    }
+
+
+    @Test
     @DisplayName("후보 보고의 수량이나 추천이 빈 글이면 하나나 추천 없음으로 짐작하지 않고, 틀린 칸의 이름과 받는 값을 답한다")
     void namesBlankQuantityAndRecommendation() {
         var caller = withChoice("BUY");
