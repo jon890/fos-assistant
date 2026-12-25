@@ -58,16 +58,16 @@ public class McpBrowserTurnWaitTool {
                 body.put("status", "granted");
                 body.put("message", "브라우저 차례가 왔다. 막혔던 호출을 다시 한다.");
             }
-            case HANDED, GAVE_UP -> {
+            case HANDED, EARLIER_CARD, GAVE_UP -> {
                 String status = switch (answer.reason()) {
-                    case HANDED -> "handed";
+                    case HANDED, EARLIER_CARD -> "handed";
                     default -> "gave_up";
                 };
                 if (answer.reason() == BrowserTurnReason.GAVE_UP) {
                     toolSites.record(caller.executionId(), caller.context().toolCallId(), "브라우저를 오래 쓸 수 없어 멈췄어요", BrowserToolSites.GAVE_UP);
                 }
                 return McpToolService.jsonFailure(Map.of("status", status, "message", BrowserTurnRequests.text(answer.reason(), false)),
-                    ToolFailureText.alternative(status, "브라우저를 다시 부르지 않고 지금 단계에서 짧게 끝낸다"));
+                    ToolFailureText.alternative(status, BrowserToolAccess.STOP_HERE));
             }
             case HELD -> {
                 toolSites.record(caller.executionId(), caller.context().toolCallId(), "다른 작업이 확인을 기다리고 있어요", BrowserToolSites.HELD, answer.conversationId());

@@ -45,8 +45,14 @@ public class BrowserTurnRequests {
     static final Duration RUN_MARGIN = Duration.ofMinutes(1);
     /** 이 일이 사람에게 넘긴 카드가 열려 있을 때의 글이다. */
     public static final String HANDED = "사용자에게 넘긴 카드가 열려 있다. 브라우저 도구를 다시 부르지 않고 지금 단계에서 짧게 끝낸다. 사용자가 카드를 마치면 이어 간다.";
-    /** 하위 작업이 아닌 실행에는 못 한 일을 알리게 한다. 같은 대화의 앞 답이 띄운 카드 때문에 새 부탁을 못 했을 수 있다. */
+    /** 하위 작업이 아닌 실행이 제가 띄운 카드로 막혔을 때의 글이다. 카드를 마치면 그 답이 이어 간다. */
     public static final String TURN_HANDED = HANDED + " 이번 부탁에서 아직 하지 못한 일이 있으면 무엇을 못 했는지와, 카드를 마치면 이어 한다는 것을 사용자에게 알린다.";
+    /**
+     * 같은 대화의 앞 답이 띄운 카드로 막혔을 때의 글이다. 그 카드를 마치면 앞 답의 일이 이어지고 새 부탁은 이어진다는 보장이 없으므로, 이어 한다고 약속하지 않고 다시 말해
+     * 달라고 하게 한다.
+     */
+    public static final String EARLIER_CARD = "사용자가 이 대화에서 먼저 넘긴 카드로 브라우저를 쓰는 중이다. 브라우저 도구를 다시 부르지 않고 지금 단계에서 짧게 끝낸다. 이번 부탁은 저절로 이어지지 "
+        + "않는다. 무엇을 못 했는지와, 카드를 마친 뒤 이번 부탁을 다시 말해 달라는 것을 사용자에게 알린다.";
 
     private final BrowserTurns turns;
     private final LiveProperties<BrowserTurnProperties> properties;
@@ -89,6 +95,7 @@ public class BrowserTurnRequests {
             case HELD -> "다른 작업이 확인을 기다리며 브라우저 화면을 쓰고 있다. " + (subtask ? SUBTASK_BLOCKED : TURN_BLOCKED);
             case HUMAN -> subtask ? SUBTASK_HUMAN : TURN_HUMAN;
             case HANDED -> subtask ? HANDED : TURN_HANDED;
+            case EARLIER_CARD -> EARLIER_CARD;
             case GAVE_UP -> GAVE_UP;
             case GRANTED, OTHER -> subtask ? SUBTASK_BLOCKED : TURN_BLOCKED;
         };
@@ -102,7 +109,7 @@ public class BrowserTurnRequests {
             return giveUp(caller, key);
         }
         BrowserTurnAnswer answer = turns.await(caller.userId(), key, caller.conversationId(), properties.current().waitMax());
-        return !answer.granted() && answer.reason() != BrowserTurnReason.HANDED && expired(caller, key) ? giveUp(caller, key) : answer;
+        return !answer.granted() && answer.reason() != BrowserTurnReason.HANDED && answer.reason() != BrowserTurnReason.EARLIER_CARD && expired(caller, key) ? giveUp(caller, key) : answer;
     }
 
 

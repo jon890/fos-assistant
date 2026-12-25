@@ -130,18 +130,27 @@ final class BrowserTurnLine {
 
     /**
      * 맡아 둔 자리마다 사람 차지를 만든 카드가 그 일의 것인지 다시 적는다. 남의 카드에 밀린 일을 {@code HANDED} 로 두면 마칠 카드가 없는데도 끝내 이어 가지
-     * 못한다. 같은 대화의 앞 답이 띄운 카드는 자기 카드로 본다. 기다리면 도는 답 때문에 사람이 카드를 마쳐도 그 대화가 이어 가지 못한다. 승인한 실행은 그 승인을 낸 일의 카드도 자기 카드로 본다. 확인을 기다리는 자리({@code PENDING})는 그대로 둔다.
+     * 못한다. 같은 대화의 앞 답이 띄운 카드({@code EARLIER_CARD})면 짧게 끝낸다. 기다리면 도는 답 때문에 사람이 카드를 마쳐도 그 대화가 이어 가지 못한다. 승인한 실행은 그 승인을 낸 일의 카드도 자기 카드로 본다. 확인을 기다리는 자리({@code PENDING})는 그대로 둔다.
      */
     void settleCauses(Set<HumanCard> cards) {
-        reserved.replaceAll((key, cause) -> cause == BrowserSeatCause.PENDING ? cause
-            : cards.stream().anyMatch(card -> ownCard(key, card)) ? BrowserSeatCause.HANDED : BrowserSeatCause.DISPLACED);
+        reserved.replaceAll((key, cause) -> cause == BrowserSeatCause.PENDING ? cause : causeOf(key, cards));
     }
 
 
-    /** 그 카드가 그 일의 것인가. 대화의 답끼리는 같은 대화면 자기 카드로 본다. 하위 작업은 대화 번호가 같아도 따로 이어 가므로 세지 않는다. */
-    private boolean ownCard(String key, HumanCard card) {
-        return card.work().equals(key) || card.work().equals(approvalOrigins.get(key))
-            || !parking.contains(key) && card.answerConversationId() != null && card.answerConversationId().equals(conversations.get(key));
+    private BrowserSeatCause causeOf(String key, Set<HumanCard> cards) {
+        if (cards.stream().anyMatch(card -> card.work().equals(key) || card.work().equals(approvalOrigins.get(key)))) {
+            return BrowserSeatCause.HANDED;
+        }
+        // 하위 작업은 대화 번호가 같아도 따로 이어 가므로 대화의 답끼리만 본다
+        Long conversation = parking.contains(key) ? null : conversations.get(key);
+        return conversation != null && cards.stream().anyMatch(card -> conversation.equals(card.answerConversationId()))
+            ? BrowserSeatCause.EARLIER_CARD : BrowserSeatCause.DISPLACED;
+    }
+
+
+    /** 짧게 끝내게 할 자리(제가 띄운 카드나 같은 대화의 앞 카드)가 있는가. 그동안 다른 일은 붙잡힌 것으로 답한다. */
+    private boolean handedSeat() {
+        return reserved.containsValue(BrowserSeatCause.HANDED) || reserved.containsValue(BrowserSeatCause.EARLIER_CARD);
     }
 
 
@@ -169,7 +178,7 @@ final class BrowserTurnLine {
         }
         waiting.add(key);
         since.putIfAbsent(key, now);
-        return reserved.containsValue(BrowserSeatCause.HANDED) ? held(reserved.firstEntry().getKey()) : BrowserTurnAnswer.refused(BrowserTurnReason.HUMAN, 0);
+        return handedSeat() ? held(reserved.firstEntry().getKey()) : BrowserTurnAnswer.refused(BrowserTurnReason.HUMAN, 0);
     }
 
 
@@ -209,7 +218,7 @@ final class BrowserTurnLine {
         approvals.add(key);
         since.putIfAbsent(key, now);
         if (human) {
-            if (reserved.containsValue(BrowserSeatCause.HANDED)) {
+            if (handedSeat()) {
                 return held(reserved.firstEntry().getKey());
             }
             return BrowserTurnAnswer.refused(BrowserTurnReason.HUMAN, 0);
@@ -363,7 +372,7 @@ final class BrowserTurnLine {
         }
         String owner = reserved.firstEntry().getKey();
         if (human) {
-            return reserved.containsValue(BrowserSeatCause.HANDED)
+            return handedSeat()
                 ? Optional.of(new BrowserHeldBy(conversations.get(owner)))
                 : Optional.empty();
         }
@@ -485,6 +494,8 @@ final class BrowserTurnLine {
     enum BrowserSeatCause {
         /** 이 일이 띄운 카드로 사람이 쓴다 */
         HANDED(BrowserTurnReason.HANDED),
+        /** 같은 대화의 앞 답이 띄운 카드로 사람이 쓴다 */
+        EARLIER_CARD(BrowserTurnReason.EARLIER_CARD),
         /** 다른 일이 띄운 카드로 사람이 쓴다. 이 일은 기다렸다가 차례를 돌려받는다 */
         DISPLACED(BrowserTurnReason.HUMAN),
         /** 이 일이 띄운 확인을 기다린다 */

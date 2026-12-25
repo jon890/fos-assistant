@@ -2099,6 +2099,24 @@ class McpBrowserTabToolsTest {
     }
 
 
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"browser_page_open", "browser_page_click", "browser_page_act"})
+    @DisplayName("제가 띄운 카드로 막힌 답은 카드를 마치면 이어 한다고 알리고, 같은 대화의 앞 답이 띄운 카드로 막힌 답은 약속 없이 다시 말해 달라고 알린다")
+    void ownAndEarlierCardsTellDifferently(String tool) throws Exception {
+        turnOn(dad);
+        AgentExecution earlier = McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, McpCallSigner.newRoot());
+
+        String pushed = text(callWhile(tool, () -> openHandoff(earlier)));
+        String again = text(call("browser_page_read", json.createObjectNode()));
+
+        assertThat(List.of(pushed, again)).allSatisfy(answer -> assertThat(answer).contains("다시 말해 달라").doesNotContain("이어 한다", "이어 간다", "이어 할 때", "browser_turn_wait"));
+
+        closeHandoffs();
+        openHandoff();
+        assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("카드를 마치면 이어 한다").doesNotContain("다시 말해 달라", "browser_turn_wait");
+    }
+
+
     /** 이 답이 띄운 넘기기 카드 하나를 연다. */
     private void openHandoff() {
         openHandoff(run);

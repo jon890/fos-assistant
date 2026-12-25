@@ -86,6 +86,19 @@ class McpBrowserTurnWaitToolTest {
 
 
     @Test
+    @DisplayName("같은 대화의 앞 카드로 막혔으면 기다리지 말고 끝내며 다시 말해 달라고 안내하고, 이어 한다고 약속하지 않는다")
+    void earlierCardAnswer() {
+        McpCaller caller = caller(null);
+        when(turns.await(caller.originExecution())).thenReturn(BrowserTurnAnswer.refused(BrowserTurnReason.EARLIER_CARD, 0));
+
+        Map<String, Object> result = tool.await(caller);
+
+        assertThat(result.get("isError")).isEqualTo(true);
+        assertThat(text(result)).contains("다시 말해 달라", "짧게 끝낸다").doesNotContain("이어 한다", "이어 간다");
+    }
+
+
+    @Test
     @DisplayName("맡긴 하위 작업은 기다리지 않고 멈추라는 실패로 답한다")
     void subtaskDoesNotWait() {
         McpCaller caller = caller(5L);

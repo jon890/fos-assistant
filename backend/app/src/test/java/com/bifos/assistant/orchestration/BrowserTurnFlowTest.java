@@ -176,7 +176,7 @@ class BrowserTurnFlowTest extends SubtaskTestSupport {
 
 
     @Test
-    @DisplayName("같은 대화의 오래된 간편인증 카드에 사람이 값을 내면 브라우저를 쓰던 새 답은 못 한 일을 알리며 끝나고, 카드를 마치면 그 대화가 이어 간다")
+    @DisplayName("같은 대화의 오래된 간편인증 카드에 사람이 값을 내면 브라우저를 쓰던 새 답은 못 한 일을 알리며 끝나고, 카드를 마치면 그 대화의 앞 일이 이어 간다")
     void valueInOldCardOfSameConversationEndsNewAnswer() {
         runningBrowser();
         AgentExecution origin = originTurn();
@@ -198,7 +198,7 @@ class BrowserTurnFlowTest extends SubtaskTestSupport {
         auths.submit(BrowserTurnKeys.browser(origin), card, "example.com", plan, null, new SimpleAuthValues(Map.of()), null);
         charge.refresh(dad.id());
 
-        assertThat(requests.refusal(turn).orElseThrow()).as("기다리면 카드를 마쳐도 이어 갈 수 없다").startsWith(BrowserTurnRequests.HANDED).contains("못 했는지");
+        assertThat(requests.refusal(turn).orElseThrow()).as("기다리면 카드를 마쳐도 이어 갈 수 없다").isEqualTo(BrowserTurnRequests.EARLIER_CARD);
         release(mark);
         answer.join();
         int before = stub().received().size();

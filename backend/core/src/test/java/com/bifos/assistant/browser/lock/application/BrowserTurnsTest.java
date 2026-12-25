@@ -1124,8 +1124,8 @@ class BrowserTurnsTest {
         turns.request(USER, "turn:2", 10L, false);
         openCardOf("turn:1", 10L);
 
-        assertThat(turns.request(USER, "turn:2", 10L, false).reason()).as("기다리면 카드를 마쳐도 대화가 바빠 이어 가지 못한다").isEqualTo(BrowserTurnReason.HANDED);
-        assertThat(turns.await(USER, "turn:2", 10L, Duration.ofMillis(30)).reason()).isEqualTo(BrowserTurnReason.HANDED);
+        assertThat(turns.request(USER, "turn:2", 10L, false).reason()).as("기다리면 카드를 마쳐도 대화가 바빠 이어 가지 못한다").isEqualTo(BrowserTurnReason.EARLIER_CARD);
+        assertThat(turns.await(USER, "turn:2", 10L, Duration.ofMillis(30)).reason()).isEqualTo(BrowserTurnReason.EARLIER_CARD);
 
         states.put("turn:2", HolderState.GONE);
         turns.refresh(USER);
