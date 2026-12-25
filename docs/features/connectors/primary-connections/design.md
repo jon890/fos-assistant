@@ -7,7 +7,7 @@
 | ID | 해결 방법 |
 | --- | --- |
 | REQ1 | 네 길이 모두 `ConnectionAttachments.attachReady` 를 부른다. 값 입력과 다시 확인은 `ConnectorConnectionController`, 단추 연결과 대화 카드는 `ConnectionReadyFollowUps` 다 |
-| REQ2 | `needsShell` 이면 `SpecialistAgentCreator.createIfUnbound` 로 간다. `connector_connection.fields` 의 `homeAgent` 에 만든 에이전트 번호를 적고, 새로 만들기 전에 그 에이전트에 다시 붙인다. 사용자가 직접 떼어 붙은 곳이 없어지면 `detachedAgent` 에 뗀 에이전트 번호를 적고, 그 값이 있는 동안 저절로 만들거나 붙이지 않는다(`DETACHED_BY_OWNER`). 어디에든 붙거나 연결을 끊으면 지운다. 다시 붙이기가 거절돼 붙은 곳이 없으면 되돌린다 |
+| REQ2 | `needsShell` 이면 `SpecialistAgentCreator.createIfUnbound` 로 간다. `connector_connection.fields` 의 `homeAgent` 에 만든 에이전트 번호를 적고, 새로 만들기 전에 그 에이전트에 다시 붙인다. 사용자가 직접 떼어 붙은 곳이 없어지면 `detachedAgent` 에 뗀 에이전트 번호를 적고, 그 값이 있는 동안 저절로 만들거나 붙이지 않는다(`DETACHED_BY_OWNER`). 다시 붙이는 설치가 거절되지 않고 끝나거나 연결을 끊으면 지운다. 거절되면 그대로 남는다 |
 | REQ3 | `ConnectionAttachments.retryMissing` 이 정의 어긋남 점검과 같은 예약으로 돈다. 실패 횟수와 까닭은 JVM 메모리에 두고 연결 읽기 응답의 `attachment` 로 낸다. 지금 붙어 있으면 실패 기록을 지우고, 다시 확인은 확인 결과와 상관없이 먼저 지운다 |
 | REQ4, REQ5 | `AgentConnectionController` 가 기본 비서의 붙이기와 떼기를 `PRIMARY_AGENT_NO_CONNECTIONS` 로 거절한다. 독립 기능 플러그인이나 카탈로그에서 빠진 플러그인의 옛 바인딩만 뗄 수 있다 |
 | REQ6 | 「맡길 수 있는 에이전트」 구역의 규칙이 이미 자기 도구가 있으면 맡기지 말라고 한다. 고칠 것이 없다 |
@@ -40,7 +40,7 @@ Hermes 소스에서 확인한 것은 이렇다.
 - 목록에는 상한이 있다. 4,000토큰과 문맥의 5% 가운데 작은 쪽이고, 넘으면 이름만, 그래도 넘으면 도구가 많은 서버부터 개수만 보인다.
 
 Control Plane, GitHub, Gmail, 토스증권, 구글 캘린더를 함께 붙이면 목록이 약 3,100토큰이고 도구 40개쯤을 더 붙일 수 있다. 글자 수를 4로 나눈 어림값이다. 비서의 입력은 실행마다 약 1,400토큰 늘어난다(어림값).
-모든 플러그인의 도구 설명은 영어 요지 한 문장으로 시작한다. 앞 80자와 검색이 모두 그 문장을 쓴다. `hermes/tests/connectors/test_connectors_contract.py` 가 지킨다.
+커리어를 뺀 모든 플러그인의 도구 설명은 영어 요지 한 문장으로 시작한다. 앞 80자와 검색이 모두 그 문장을 쓴다. `hermes/tests/connectors/test_connectors_contract.py` 가 지킨다.
 
 ## 다른 기능에 주는 영향
 
