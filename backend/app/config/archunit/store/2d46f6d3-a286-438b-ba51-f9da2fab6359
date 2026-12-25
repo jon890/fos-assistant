@@ -49,7 +49,6 @@ com.bifos.assistant.mcp.application.port.BrowserClickReplies 는 mcp 바로 아�
 com.bifos.assistant.mcp.application.port.BrowserLoginRequests 는 mcp 바로 아래의 층 패키지에 있다. 도구는 com.bifos.assistant.mcp.tool.<주제> 로, 요청 처리는 mcp.server 로, 도구의 정의와 등록은 mcp.registry 로 옮긴다.
 com.bifos.assistant.mcp.application.port.BrowserRefusalNotices 는 mcp 바로 아래의 층 패키지에 있다. 도구는 com.bifos.assistant.mcp.tool.<주제> 로, 요청 처리는 mcp.server 로, 도구의 정의와 등록은 mcp.registry 로 옮긴다.
 com.bifos.assistant.mcp.application.port.BrowserTabRequests 는 mcp 바로 아래의 층 패키지에 있다. 도구는 com.bifos.assistant.mcp.tool.<주제> 로, 요청 처리는 mcp.server 로, 도구의 정의와 등록은 mcp.registry 로 옮긴다.
-com.bifos.assistant.mcp.application.port.BrowserTakenNotices 는 mcp 바로 아래의 층 패키지에 있다. 도구는 com.bifos.assistant.mcp.tool.<주제> 로, 요청 처리는 mcp.server 로, 도구의 정의와 등록은 mcp.registry 로 옮긴다.
 com.bifos.assistant.mcp.application.port.ConnectorSiteOwners 는 mcp 바로 아래의 층 패키지에 있다. 도구는 com.bifos.assistant.mcp.tool.<주제> 로, 요청 처리는 mcp.server 로, 도구의 정의와 등록은 mcp.registry 로 옮긴다.
 com.bifos.assistant.mcp.application.port.PurchaseCandidates 는 mcp 바로 아래의 층 패키지에 있다. 도구는 com.bifos.assistant.mcp.tool.<주제> 로, 요청 처리는 mcp.server 로, 도구의 정의와 등록은 mcp.registry 로 옮긴다.
 com.bifos.assistant.mcp.application.port.PurchasePreparationGrants 는 mcp 바로 아래의 층 패키지에 있다. 도구는 com.bifos.assistant.mcp.tool.<주제> 로, 요청 처리는 mcp.server 로, 도구의 정의와 등록은 mcp.registry 로 옮긴다.
