@@ -328,7 +328,7 @@ class KnowledgeSeedRunnerTest extends ProactiveTestSupport {
         return executionId -> {
             for (int i = 1; i <= count; i++) {
                 Memory proposal = memories.save(Memory.proposed(user.id(), "초안 " + i, "초안 본문 " + i,
-                    new MemoryPlacement(MemoryCollection.KNOWLEDGE.key(), MemoryRetrieval.SEARCH), executionId, null, Instant.now())
+                    new MemoryPlacement(MemoryCollection.KNOWLEDGE.key(), MemoryRetrieval.SEARCH), executionId, Instant.now())
                     .asDocument("seed-" + UUID.randomUUID().toString().substring(0, 8)));
                 captures.save(MemoryCapture.of(proposal.id(), user.id(), null, executionId, MemoryCaptureKind.PROPOSED, null, null, false));
             }

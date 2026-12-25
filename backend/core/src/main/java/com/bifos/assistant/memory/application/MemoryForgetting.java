@@ -63,7 +63,6 @@ public class MemoryForgetting {
     private final MemoryCaptureRepository captures;
     private final MemoryRevisionWriter revisionWriter;
     private final MemoryMerges merges;
-    private final MemoryTexts texts;
     private final LaterUserMessages laterMessages;
     private final MemoryHeldRevisions heldRevisions;
     private final TransactionTemplate transactions;
@@ -288,7 +287,7 @@ public class MemoryForgetting {
 
     /**
      * 출처별 한꺼번에 지우기다. 그 표시가 있는 요청자의 주제 문서(보관한 것과 개인 작업 지식 포함)를 지우기 대기로 바꾸고 번호를 낸다. 기록을 남기지 않으므로 대화
-     * 메시지로 확정되지 않고 24시간 뒤 시간 정리가 확정한다. 같은 글을 다시 기억해도 부딪히지 않게 제안 중복 키를 비운다. 계약은
+     * 메시지로 확정되지 않고 24시간 뒤 시간 정리가 확정한다. 계약은
      * {@code docs/features/memory/memory-capture-rules/design.md} 의 「출처별 한꺼번에 지우기(PR2)」 가 갖는다.
      */
     @Transactional
@@ -299,7 +298,6 @@ public class MemoryForgetting {
         List<Long> candidates = memories.findIdsByOwnerAndScope(user.id(), MemoryScope.USER).stream().sorted().toList();
         for (Long id : candidates) {
             memories.findByIdForUpdate(id).filter(row -> provenanceTopic(row, kind)).ifPresent(row -> {
-                row.rekeyProposalDedup(null);
                 toForgotten(user.id(), row, at);
                 forgotten.add(row.id());
                 // 이 줄이 합쳐 대신한 옛 줄도 같은 사실을 담으므로 함께 대기로 둔다. 되돌리기와 확정이 지운 때로 함께 찾는다
@@ -307,7 +305,6 @@ public class MemoryForgetting {
                 merges.supersededChain(row.id()).forEach(older -> memories.findByIdForUpdate(older)
                     .filter(old -> old.status() == MemoryStatus.ACCEPTED)
                     .ifPresent(old -> {
-                        old.rekeyProposalDedup(null);
                         toForgotten(user.id(), old, erasedAt);
                     }));
             });
@@ -325,7 +322,6 @@ public class MemoryForgetting {
     public List<Long> undoByProvenance(CurrentUser user, Collection<Long> ids) {
         Instant now = clock.instant();
         List<Long> restored = new ArrayList<>();
-        List<Long> rekeyed = new ArrayList<>();
         for (Long id : ids.stream().distinct().sorted().toList()) {
             Optional<Memory> found = memories.findByIdForUpdate(id).filter(row -> undoableByProvenance(user, row, now));
             if (found.isEmpty()) {
@@ -336,17 +332,9 @@ public class MemoryForgetting {
             restore(user.id(), row, erasedAt);
             merges.supersededChain(row.id()).forEach(older -> forgottenAt(older, erasedAt).ifPresent(old -> {
                 restore(user.id(), old, erasedAt);
-                rekeyed.add(old.id());
             }));
             restored.add(row.id());
-            rekeyed.add(row.id());
         }
-        // 비웠던 중복 키를 다시 낸다. 에이전트가 남긴 기억만 키를 가졌고, 같은 글의 다른 줄이 그 키를 가졌으면 비운 채 둔다
-        rekeyed.forEach(id -> memories.findById(id)
-            .filter(row -> row.entryType() == MemoryEntryType.MEMORY && row.proposedByExecutionId() != null && row.readable())
-            .map(row -> texts.proposalDedupKey(row.ownerUserId(), row.title(), row.content()))
-            .filter(key -> memories.findIdByProposalDedupKey(key).isEmpty())
-            .ifPresent(key -> memories.restoreProposalDedupKey(id, key)));
         log.info("memory provenance forget undone userId={} count={}", user.id(), restored.size());
         return restored;
     }
