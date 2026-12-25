@@ -332,6 +332,8 @@ interface RunOptions {
   beforeChromium?: () => void;
   /** Chromium 대역이 CDP 포트를 열기까지 확인하는 횟수다. 주지 않으면 바로 연다. */
   cdpOpensAfter?: number;
+  /** 포트가 열리면 제한 시간을 넘긴 뒤 종료 신호를 보낸다. */
+  stopAfterCdpOpens?: boolean;
   /** Chromium 대역이 닫기 요청에 답하는지다. */
   closeAnswered?: boolean;
 }
@@ -396,8 +398,19 @@ async function runMain(t: TestContext, options: RunOptions = {}) {
       return child;
     },
     serviceHealthy: async () => options.healthy?.(services.length - 1) ?? true,
-    listening: (cdpPort) =>
-      cdpPorts.push(cdpPort) > (options.cdpOpensAfter ?? 0),
+    listening: (cdpPort) => {
+      const open = cdpPorts.push(cdpPort) > (options.cdpOpensAfter ?? 0);
+      if (open && options.stopAfterCdpOpens) {
+        // 포트가 열린 뒤에 제한 시간이 지나도 도는지 보려고, 시각을 넘기고 다른 일이 돌 차례를 준 다음 멈춘다
+        slept += CDP_TIMEOUT_MS * 2;
+        void (async () => {
+          for (let turn = 0; turn < 20; turn++)
+            await new Promise((resolve) => setImmediate(resolve));
+          stop();
+        })();
+      }
+      return open;
+    },
     now: () => options.clock?.(services.length) ?? slept,
     // 살아 있음 확인과 CDP 포트 확인의 간격은 다음 차례로 넘기고, 다시 띄우기 간격만 기록한다
     sleep: (ms) => {
@@ -511,13 +524,11 @@ test("CDP 포트가 정한 시간 안에 늦게 열리면 끝내지 않는다", 
   const { code, cdpPorts } = await runMain(t, {
     chromiumExit: null,
     cdpOpensAfter: 10,
-    // 포트가 열린 뒤에 서비스가 한 번 죽고 다시 뜨면 종료 신호를 보낸다
-    healthy: () => false,
-    stopAfterServices: 2,
+    stopAfterCdpOpens: true,
   });
 
   assert.equal(code, 0);
-  assert.ok(cdpPorts.length <= 11);
+  assert.equal(cdpPorts.length, 11);
 });
 
 test(

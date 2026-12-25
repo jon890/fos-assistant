@@ -281,10 +281,10 @@ Control Plane 은 쓰려는 동작의 목록을 상수 하나(`browser.service`)
 
 | 서비스의 실패 code | HTTP | Control Plane 이 옮기는 결과 |
 | --- | --- | --- |
-| `blocked_site` | 403 | 기존 그룹 차단 결과. 문서 한 건은 `blocked`. 빈 화면만 있거나 고를 창이 없는 읽기는 기존 빈 화면의 결과인 `blocked_site` |
+| `blocked_site` | 403 | 기존 그룹 차단 결과. 문서 한 건은 `blocked`. 빈 화면만 있거나 고를 창이 없는 읽기는 기존 빈 화면의 결과인 `blocked_site`. 이동 직후라 탭 목록의 주소가 비어 있으면 짧게 기다려 적힌 주소로 판정하고, 끝내 비어 있으면 빈 화면으로 본다 |
 | `owned_site` | 403 | 서명된 실패의 `connectorId` 를 검증해 기존 플러그인 도구 안내를 만든다. 문서 한 건은 `blocked` |
 | `tab_in_use` | 409 | 기존 `UNKNOWN_TAB` 변환을 거쳐 도구 상태는 `page_changed`, 안내는 "다른 작업이 사용 중일 수 있다" 를 유지한다 |
-| `page_changed` | 409 | 고른 창이 닫혔거나 달라졌거나 접근할 수 없게 됐다. 이동 직후라 탭 목록의 주소가 비어 있으면 짧게 기다려 적힌 주소로 판정하고, 끝내 비어 있을 때도 이 code 다. 기존 `page_changed` 와 다시 읽기 안내 |
+| `page_changed` | 409 | 고른 창이 닫혔거나 달라졌거나 접근할 수 없게 됐다. 기존 `page_changed` 와 다시 읽기 안내 |
 | `page_unreachable` | 502 | 기존 `page_unreachable` |
 | `dialog_open` | 409 | 사이트가 띄운 창이 답을 기다린다. 도구 상태도 `dialog_open` 이고 창의 종류와 글, 사람에게 넘기는 방법을 돌려준다([사이트가 띄운 창](#사이트가-띄운-창)) |
 | `tab_crashed` | 409 | 기존 `tab_crashed` 와 반복 종료 기록. 서명된 실패의 `tabId` 로 `screen.recover` 를 부른다. 서비스는 그 탭이 여전히 죽어 있을 때만 기존 복구 규칙을 적용한다 |

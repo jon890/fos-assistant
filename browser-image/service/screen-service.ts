@@ -288,13 +288,14 @@ export class ScreenService {
         leads: op !== "screen.frame",
       });
     };
-    // 빈 주소로는 사이트를 판정하지 않는다. 목록에 적힌 실제 주소를 받아 판정하고, 끝내 비어 있으면 막힌 사이트가 아니라 아직 읽을 수 없는 화면으로 끝낸다
+    // 목록에 주소가 적히기를 짧게 기다려 실제 주소로 판정한다. 끝내 비어 있으면 빈 채로 돌려주어 빈 화면처럼 blocked_site 로 끝난다.
+    // Control Plane 은 그 code 에서만 빈 화면인지 묻고 주소를 열라고 안내한다. 그사이 탭이 닫히면 화면이 바뀐 것이다
     const settledUrl = async (tab: { id: string; url: string }) => {
       const end = this.clock() + ADDRESS_MS;
       let url: string | undefined = tab.url;
       while (!url) {
-        if (url === undefined || this.clock() >= end)
-          throw new ScreenFailure("page_changed");
+        if (url === undefined) throw new ScreenFailure("page_changed");
+        if (this.clock() >= end) break;
         await pause(ADDRESS_AGAIN_MS);
         signal.throwIfAborted();
         const pages = await windows.cdp.pages(signal);

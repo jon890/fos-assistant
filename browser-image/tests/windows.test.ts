@@ -472,10 +472,10 @@ test("이동 직후 목록의 주소가 비어 있으면 적힐 때까지 기다
   }
 });
 
-test("주소가 끝내 적히지 않거나 그사이 탭이 닫히면 막힌 사이트가 아니라 화면이 바뀐 것으로 끝낸다", async () => {
+test("주소가 끝내 적히지 않으면 빈 화면처럼 blocked_site 로, 기다리는 사이 탭이 닫히면 화면이 바뀐 것으로 끝낸다", async () => {
   for (const op of ["screen.read", "screen.frame"] as const) {
     const empty = settling("");
-    await assert.rejects(empty.run(op), { code: "page_changed" }, op);
+    await assert.rejects(empty.run(op), { code: "blocked_site" }, op);
     assert.ok(empty.asked() <= 7, `${op} 가 상한 안에 끝난다`);
     await assert.rejects(settling("", null).run(op), { code: "page_changed" });
   }
