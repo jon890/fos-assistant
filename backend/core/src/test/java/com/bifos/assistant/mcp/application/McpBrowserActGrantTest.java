@@ -65,7 +65,7 @@ import com.bifos.assistant.mcp.browser.application.BrowserReadNotices;
 import com.bifos.assistant.mcp.browser.application.McpBrowserRetries;
 import com.bifos.assistant.mcp.browser.application.MoneyActionJudge;
 import com.bifos.assistant.mcp.browser.application.MoneyPressGate;
-import com.bifos.assistant.mcp.application.dto.MoneyPress;
+import com.bifos.assistant.mcp.browser.application.dto.MoneyPress;
 import com.bifos.assistant.orchestration.application.RunWorkLogs;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
 import com.bifos.assistant.shared.util.Sha256;

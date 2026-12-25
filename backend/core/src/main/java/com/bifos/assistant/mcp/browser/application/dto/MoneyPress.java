@@ -1,4 +1,4 @@
-package com.bifos.assistant.mcp.application.dto;
+package com.bifos.assistant.mcp.browser.application.dto;
 
 /**
  * 화면을 읽은 비서가 {@code browser_page_act} 와 함께 낸, 누르기의 결과다(docs/features/connectors/money-screen-judgment/spec.md 의 REQ5).

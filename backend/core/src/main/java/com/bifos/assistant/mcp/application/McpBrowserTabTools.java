@@ -50,7 +50,7 @@ import com.bifos.assistant.mcp.browser.application.LoginScreenGuard;
 import com.bifos.assistant.mcp.browser.application.McpBrowserClicks;
 import com.bifos.assistant.mcp.browser.application.MoneyPressGate;
 import com.bifos.assistant.mcp.browser.application.dto.MoneyPressAsk;
-import com.bifos.assistant.mcp.application.dto.MoneyPress;
+import com.bifos.assistant.mcp.browser.application.dto.MoneyPress;
 import com.bifos.assistant.orchestration.application.RunWorkLogs;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.shared.error.ApiException;

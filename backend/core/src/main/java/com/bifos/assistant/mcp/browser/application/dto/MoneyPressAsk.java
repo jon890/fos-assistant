@@ -3,7 +3,6 @@ package com.bifos.assistant.mcp.browser.application.dto;
 import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
-import com.bifos.assistant.mcp.application.dto.MoneyPress;
 import java.util.List;
 
 /**
