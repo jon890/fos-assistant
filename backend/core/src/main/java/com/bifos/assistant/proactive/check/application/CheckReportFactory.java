@@ -15,8 +15,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
- * 모델이 제안한 v2 보고에 Control Plane이 확인한 근거와 승인 항목을 채운다. 다음 살펴보기의 되풀이 판정 재료(알린 발견과 받아들인 문제 키)도
- * 함께 담는다.
+ * 모델이 제안한 v2 보고에 Control Plane이 확인한 근거와 승인 항목을 채운다. 다음 살펴보기의 입력(알린 발견과 받아들인 문제 키)도 함께 담는다.
  */
 @Component
 @RequiredArgsConstructor
@@ -72,7 +71,8 @@ public class CheckReportFactory {
             .map(finding -> new ReportedFinding(
                 finding.finding().topicKey(),
                 finding.sourceUrl(),
-                finding.finding().title()))
+                finding.finding().title(),
+                firstOf(finding.finding().facts())))
             .toList();
         List<String> acceptedProblemKeys = problems.stream()
             .filter(problem -> problem.status() == ProblemStatus.ACCEPTED)
@@ -81,5 +81,10 @@ public class CheckReportFactory {
             .distinct()
             .toList();
         return new CheckReport(changed, done, evidence, pending, next, announced, acceptedProblemKeys);
+    }
+
+
+    private static String firstOf(List<String> facts) {
+        return facts == null || facts.isEmpty() ? null : facts.getFirst();
     }
 }

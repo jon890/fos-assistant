@@ -15,7 +15,7 @@
 | REQ4 | `career-evidence` 스킬이 같은 문서인지를 모델 판단으로 정하고 사용자에게 묻는다. 대신하면 이전 버전을 `evidence/` 안 지난 버전 자리로 옮기고 목록에서 뺀다. 링크 근거는 `application-package-writer` 와 `resume-preparer` 가 시작할 때 다시 받고, 실패하면 마지막으로 받은 날을 알린다 |
 | REQ5 | 시작 단계의 내용과 「청한 일에 필요한 정보」 표(스펙 DECISION28)는 `career-evidence` 스킬에 둔다. 다른 커리어 스킬은 시작할 때 그 표를 보고 빠진 것만 묻게 한다. 역할 선호는 기억 「커리어: 역할 선호」 에, 보고 싶은 회사는 실행기 `position configure-companies` 로 공고 추천의 회사 선호에 쓴다. 기억 쓰기는 지금의 기억 도구와 승인 규칙(ADR-012)을 쓴다(「시작 단계의 답이 추천에 반영되는 길」) |
 | REQ6 | MCP 서버가 연결한 token 으로 `GET /user` 를 불러 `<login>/<login>` 을 프로필 저장소로 쓴다. 운영 값 `CAREER_GITHUB_PROFILE_REPO` 와 `operator_env` 를 지운다. 저장소가 없거나 권한 밖이면 지금의 `CAREER_GITHUB_FORBIDDEN` 으로 끝내고 도구 설명이 안내를 시킨다 |
-| REQ7 | 공고 수집 필터(`live-postings/policy/role.ts`, `keywords.ts`)를 「기술 직무면 통과, 알려진 비기술 직무와 계약직·인턴만 제외」 로 바꾼다. 적합 판단은 `position-recommender` 스킬이 이번 요청의 기준과 「커리어: 역할 선호」 기억을 작업용 역할 선호 문서로 준비한 뒤 한다. 기억 자체는 시작 조건으로 쓰지 않고, 꼭 필요한 조건이 빠졌으면 답 끝 질문 카드로 묻고 다음 사용자 답으로 이어 간다. 명시 조건으로 공개 공고 몇 개를 조사하는 일회성 조회는 `position-recommender` 스킬에서 웹 검색으로 진행하며 개인 맞춤 분석 정책과 실행기를 사용하지 않는다. 판정 기준 문서의 「AI 업무가 없는 백엔드는 제외」 를 지우고, 그 조건은 기존 사용자의 동의를 받아 역할 선호 기억으로 옮긴다(스펙 DECISION30) |
+| REQ7 | 공고 수집 필터(`live-postings/policy/role.ts`, `keywords.ts`)를 「기술 직무면 통과, 알려진 비기술 직무와 계약직·인턴만 제외」 로 바꾼다. 적합 판단은 `position-recommender` 스킬이 이번 요청의 기준과 「커리어: 역할 선호」 기억으로 기준 글 하나를 준비해 실행기에 넘긴 뒤 한다([실행기의 후보자 맥락](../../memory/career-doc-types/design.md#실행기의-후보자-맥락)). 기억 자체는 시작 조건으로 쓰지 않고, 꼭 필요한 조건이 빠졌으면 답 끝 질문 카드로 묻고 다음 사용자 답으로 이어 간다. 명시 조건으로 공개 공고 몇 개를 조사하는 일회성 조회는 `position-recommender` 스킬에서 웹 검색으로 진행하며 개인 맞춤 분석 정책과 실행기를 사용하지 않는다. 판정 기준 문서의 「AI 업무가 없는 백엔드는 제외」 를 지우고, 그 조건은 기존 사용자의 동의를 받아 역할 선호 기억으로 옮긴다(스펙 DECISION30) |
 | REQ8 | 대화 첨부를 문서 네 형식으로 넓힌다. Control Plane 의 `AttachmentStore`, `AttachmentService`, 화면의 첨부 메뉴와 입력창이 바뀐다. 사진 전용 처리(사본, 원본 조회, 이미지 파트)는 사진에만 적용한다(「대화 문서 첨부」) |
 | REQ9 | 대시보드 plugin 이 붙인 플러그인의 설치본을 실행 공간에 읽기 전용으로 붙이고 `CLAUDE_PLUGIN_ROOT` 를 그 자리로 준다(새 ADR [ADR-20261201 / plugin-sandbox-mount](../../../../hermes/docs/adr/ADR-20261201-plugin-sandbox-mount.md)). 커리어 스킬이 요구하는 env 는 `CLAUDE_PLUGIN_ROOT` 하나로 줄인다. 작업 폴더는 사용자별 `/workspace` 아래 기본 자리를 쓴다 |
 | REQ10 | 근거는 사용자별 `/workspace` 아래에 있으므로 지금의 「에이전트 작업 폴더」 화면이 그대로 보이고 지운다. 새 코드는 없다. 지운 파일이 목록에 남으면 스킬이 다음에 목록을 읽을 때 파일과 맞춘다 |
@@ -124,7 +124,7 @@ Control Plane 데이터베이스와 「내 파일」 에는 근거를 두지 않
 
 - 새 manifest 칸을 두지 않는다. `agent_skills.sandbox_env` 에 env 를 요구하는 스킬이 하나라도 있으면 셸이 필요한 플러그인으로 본다. 카탈로그가 이미 `agent_skills[].sandbox_env` 를 내므로(`_catalog_agent_skills`) Control Plane 의 카탈로그 해석(`ConnectorCatalogDecoder`)이 그 값을 읽어 `ConnectorManifest` 에 둔다. 기존 칸 `sandbox_required`(실행 공간 정책이 적용되는 profile 에만 붙이기)와는 뜻이 달라 쓰지 않는다.
 - `SpecialistAgentCreator.create` 의 순서는 「만들기, 성격 틀, 셸 켜기, 붙이기, 떼기」 다. 셸 켜기는 `AgentDefaultToolsets` 와 같은 쓰기(`require_sandbox: true`)로 `terminal`, `file`, `code_execution` 을 켠다. 409 면 켜지 않고 이어 간다. 그 밖의 실패도 셸 없이 이어 간다.
-- 처음 연결의 자동 만들기, "다시 만들기", 만들기 제안의 "만들기" 가 모두 `create` 를 지나므로 같은 규칙이다(스펙 DECISION40). 이미 있는 에이전트의 도구는 건드리지 않는다. `create` 는 셸을 실제로 켰는지 돌려준다.
+- 처음 연결의 자동 만들기와 연결 화면의 「다시 붙이기」 가 모두 `create` 를 지나므로 같은 규칙이다(스펙 DECISION40). 이미 있는 에이전트의 도구는 건드리지 않는다. `create` 는 셸을 실제로 켰는지 돌려준다.
 - 새 응답 칸을 두지 않는다. 화면은 저장된 상태에서 안내를 정한다. 단추 연결로 돌아왔거나 화면을 다시 열어 자동 만들기 결과가 없어도 같은 안내가 보이게 하려는 것이다.
 - 셸 경고는 전문 에이전트의 실제 도구 상태로 정한다. 그 에이전트의 켜진 도구에 `terminal` 이 있으면 셸 확인 창과 같은 경고를 보인다. 셸이 켜져도 env 가 모자라 스킬이 빠질 수 있으므로(`sandbox_env_missing`) 빠진 스킬로 셸 여부를 짐작하지 않는다.
 - 기능 제한은 바인딩의 빠진 스킬(`skippedSkills`)로 안내한다. 셸이 꺼졌으면 「이 에이전트에는 셸이 없어 일부 기능을 쓸 수 없어요」, 셸은 켜졌는데 스킬이 빠졌으면 지금의 `skippedSkillMessages` 문구를 보인다.

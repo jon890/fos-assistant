@@ -55,7 +55,7 @@ public record ConnectionSnapshot(
     }
 
 
-    public static ConnectionSnapshot from(ConnectorConnection connection, List<ConnectorBinding> bindings) {
+    public static ConnectionSnapshot from(ConnectorConnection connection, List<ConnectorBinding> bindings, Instant now) {
         ListedTools listed = connection.listedTools();
         return new ConnectionSnapshot(
             connection.connectorId(),
@@ -64,7 +64,7 @@ public record ConnectionSnapshot(
             connection.fields().values(),
             connection.checkedAt(),
             connection.lastUsedAt(),
-            bindings.stream().map(BoundAgentSummary::from).toList(),
+            bindings.stream().map(binding -> BoundAgentSummary.from(binding, now)).toList(),
             connection.undeclaredTools(),
             listed == null ? null : listed.tools().size(),
             listed == null ? null : listed.readOnlyCount(),

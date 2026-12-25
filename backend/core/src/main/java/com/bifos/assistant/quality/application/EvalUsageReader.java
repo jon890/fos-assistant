@@ -6,6 +6,7 @@ import com.bifos.assistant.quality.domain.EvalResult.ServedModel;
 import com.bifos.assistant.quality.domain.type.EvalItemStatus;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
+import com.bifos.assistant.usage.execution.domain.type.CostBasis;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
@@ -36,6 +37,25 @@ class EvalUsageReader {
 
     /** 문항의 앞 대화와 판정한 대화의 루트와 자손 실행을 센다. */
     ItemUsage read(List<Long> setupConversationIds, Long judgedConversationId) {
+        List<AgentExecution> executions = executions(setupConversationIds, judgedConversationId);
+        List<Long> ids = executions.stream().map(AgentExecution::id).toList();
+        List<ExecutionEvent> found = ids.isEmpty() ? List.of() : events.findByExecutionIdInOrderByExecutionIdAscSequenceAsc(ids);
+        return count(executions, found);
+    }
+
+
+    /** {@link #read} 가 셀 실행의 금액이 모두 확정됐는가. 왕복을 기다리는 동안의 금액은 최종 금액보다 작다. */
+    boolean costSettled(List<Long> setupConversationIds, Long judgedConversationId) {
+        return executions(setupConversationIds, judgedConversationId).stream().noneMatch(EvalUsageReader::awaitingCost);
+    }
+
+
+    private static boolean awaitingCost(AgentExecution execution) {
+        return execution.costBasis() == CostBasis.AWAITING_CALLS;
+    }
+
+
+    private List<AgentExecution> executions(List<Long> setupConversationIds, Long judgedConversationId) {
         List<Long> conversationIds = new ArrayList<>(setupConversationIds);
         conversationIds.add(judgedConversationId);
         List<AgentExecution> executions = new ArrayList<>();
@@ -44,13 +64,11 @@ class EvalUsageReader {
             executions.addAll(roots);
             executions.addAll(observer.descendants(roots.stream().map(AgentExecution::id).toList()));
         }
-        List<Long> ids = executions.stream().map(AgentExecution::id).toList();
-        List<ExecutionEvent> found = ids.isEmpty() ? List.of() : events.findByExecutionIdInOrderByExecutionIdAscSequenceAsc(ids);
-        return count(executions, found);
+        return executions;
     }
 
 
-    /** 실행 줄과 사건으로 합을 낸다. 금액은 실제 청구액이 있는 줄은 그 값, 없으면 환산액이다. */
+    /** 실행 줄과 사건으로 합을 낸다. 금액은 실제 청구액이 있는 줄은 그 값, 없으면 환산액이다. 확정되지 않은 줄이 있으면 합을 모르므로 비운다. */
     static ItemUsage count(List<AgentExecution> executions, List<ExecutionEvent> found) {
         int toolCalls = (int)found.stream().filter(event -> event.eventType() == ExecutionEventType.TOOL_COMPLETED).count();
         long input = 0;
@@ -79,6 +97,10 @@ class EvalUsageReader {
             if (execution.status() == ExecutionStatus.FAILED && execution.errorCode() != null) {
                 errors.add(execution.errorCode());
             }
+        }
+        if (executions.stream().anyMatch(EvalUsageReader::awaitingCost)) {
+            cost = null;
+            currency = null;
         }
         return new ItemUsage(executions.size(), toolCalls, input, output, cost, currency, List.copyOf(served), List.copyOf(errors));
     }

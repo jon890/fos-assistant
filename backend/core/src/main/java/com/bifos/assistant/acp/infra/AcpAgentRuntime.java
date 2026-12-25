@@ -29,6 +29,7 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -44,6 +45,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Slf4j
 @Component
 @ConditionalOnProperty(name = "assistant.runtime.acp.enabled", havingValue = "true")
+@RequiredArgsConstructor
 public class AcpAgentRuntime implements AgentRuntime {
 
     /** 끝난 실행을 조회와 사건 읽기에 답하려고 기억해 두는 수다. */
@@ -57,14 +59,6 @@ public class AcpAgentRuntime implements AgentRuntime {
     private final Map<String, AcpUnit> units = new ConcurrentHashMap<>();
     private final Map<String, AcpRun> runs = new LinkedHashMap<>();
     private final ReentrantLock starting = new ReentrantLock();
-
-
-    public AcpAgentRuntime(AcpProperties properties, AcpLauncher launcher, BackgroundTasks tasks, JsonMapper mapper) {
-        this.properties = properties;
-        this.launcher = launcher;
-        this.tasks = tasks;
-        this.mapper = mapper;
-    }
 
 
     @Override
