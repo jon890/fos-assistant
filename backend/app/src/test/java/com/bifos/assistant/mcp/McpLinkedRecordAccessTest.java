@@ -6,6 +6,8 @@ import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.chat.delivery.domain.ResultDelivery;
+import com.bifos.assistant.chat.delivery.infra.ResultDeliveryRepository;
 import com.bifos.assistant.context.application.ContextAssembler;
 import com.bifos.assistant.context.application.dto.AssembledContext;
 import com.bifos.assistant.context.application.dto.ContextItem;
@@ -16,6 +18,8 @@ import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.domain.type.MemoryStatus;
 import com.bifos.assistant.memory.infra.MemoryRepository;
+import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
@@ -39,6 +43,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -93,6 +99,12 @@ class McpLinkedRecordAccessTest {
     ProactiveCheckRepository checks;
 
     @Autowired
+    DelegatedSubtaskRepository subtasks;
+
+    @Autowired
+    ResultDeliveryRepository deliveries;
+
+    @Autowired
     JdbcTemplate jdbc;
 
     @Autowired
@@ -129,6 +141,9 @@ class McpLinkedRecordAccessTest {
         jdbc.update("DELETE FROM memory_capture WHERE user_id IN (?, ?)", dad.id(), mom.id());
         jdbc.update("DELETE FROM memory_revision WHERE owner_user_id IN (?, ?)", dad.id(), mom.id());
         jdbc.update("DELETE FROM memory WHERE owner_user_id IN (?, ?)", dad.id(), mom.id());
+        jdbc.update("DELETE FROM result_delivery WHERE conversation_id = ?", conversation.id());
+        jdbc.update("UPDATE agent_execution SET subtask_id = NULL WHERE conversation_id = ?", conversation.id());
+        jdbc.update("DELETE FROM delegated_subtask WHERE conversation_id = ?", conversation.id());
         jdbc.update("DELETE FROM chat_message WHERE conversation_id = ?", conversation.id());
         jdbc.update("DELETE FROM conversation WHERE user_id = ?", dad.id());
         clear();
@@ -232,6 +247,84 @@ class McpLinkedRecordAccessTest {
 
         origin(false);
         assertThat(assembler.assemble(currentDad(), run.agentId(), null, false).instructions()).contains(stop.title());
+    }
+
+
+    @Test
+    @DisplayName("사람이 시작한 일의 결과를 전하는 답은 묶음을 새로 쓰고 고치지만, 묶음을 보관하거나 옛 문서를 대신하지 못하고 다른 문서와 기억은 쓰지 못한다")
+    void resultAnswerWritesOnlyLinkedRecords() throws Exception {
+        deliverAskedWork();
+        origin(false);
+        Memory plain = memoryService.createDocument(currentDad(), "knowledge", "ledger", "장부 위치", "장부는 책상 위 파일이다");
+        Memory hers = memoryService.createDocument(currentMom(), "knowledge", "linked-record-movie-mom", "딸린 기록: 엄마 영화", "엄마 장부 21,000원");
+
+        assertThat(isError(write("linked-record-train"))).isFalse();
+        assertThat(isError(rewrite(linked, "영화 별빛 항해 17시 15분"))).isFalse();
+        assertThat(stored(linked).content()).isEqualTo("영화 별빛 항해 17시 15분");
+
+        ObjectNode replacing = json.createObjectNode().put("document_key", "linked-record-movies").put("title", "딸린 기록: 모음").put("content", "영화 모음");
+        replacing.putArray("replaces").add(plain.id());
+        ObjectNode both = json.createObjectNode().put("memory_id", linked.id()).put("document_key", "linked-record-x").put("title", "제목").put("content", "본문");
+        ObjectNode textId = json.createObjectNode().put("memory_id", String.valueOf(linked.id())).put("title", "제목").put("content", "본문");
+        ObjectNode remember = json.createObjectNode().put("title", "딸린 기록: 기억").put("content", "영화 취향");
+        for (JsonNode refused : List.of(archive(linked), call("knowledge_write", replacing), call("knowledge_write", both), call("knowledge_write", textId),
+            write("train"), write("next-step-train"), rewrite(plain, "바꿔 쓴다"), rewrite(hers, "바꿔 쓴다"),
+            call("memory_remember", remember), call("memory_forget", json.createObjectNode().put("memory_id", linked.id())))) {
+            assertReadOnly(refused);
+        }
+
+        assertThat(ownedBy(dad)).extracting(Memory::documentKey).containsExactlyInAnyOrder(LINKED_KEY, "linked-record-train", "ledger");
+        assertThat(stored(linked).retrieval()).isNotEqualTo(MemoryRetrieval.ARCHIVE);
+        assertThat(stored(plain).content()).isEqualTo("장부는 책상 위 파일이다");
+        assertThat(stored(hers).content()).isEqualTo("엄마 장부 21,000원");
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {"사람이 시작하지 않은 일의 결과 답", "질문을 올린 일 자체의 실행", "결과 답이 다시 맡긴 하위 실행"})
+    @DisplayName("사람이 시작한 일의 결과 답이 아니면 묶음도 새로 쓰거나 고치지 못한다")
+    void otherReadOnlyRunsCannotWriteLinkedRecord(String kind) throws Exception {
+        DelegatedSubtask work = deliverAskedWork();
+        if (kind.startsWith("질문을 올린 일")) {
+            nextRun();
+            jdbc.update("UPDATE agent_execution SET subtask_id = ? WHERE id = ?", work.id(), run.id());
+        } else if (kind.startsWith("결과 답이 다시")) {
+            AgentExecution parent = run;
+            nextRun();
+            jdbc.update("UPDATE agent_execution SET parent_execution_id = ?, root_execution_id = ? WHERE id = ?", parent.id(), parent.id(), run.id());
+        }
+        origin(kind.startsWith("사람이 시작하지 않은"));
+
+        assertReadOnly(write("linked-record-train"));
+        assertReadOnly(rewrite(linked, "영화 별빛 항해 17시 15분"));
+        assertThat(ownedBy(dad)).extracting(Memory::documentKey).containsExactly(LINKED_KEY);
+        assertThat(stored(linked).content()).isEqualTo(LINKED_BODY);
+    }
+
+
+    /** 질문을 올려 따로 돈 일의 결과를 지금 실행이 전하게 한다. */
+    private DelegatedSubtask deliverAskedWork() {
+        DelegatedSubtask work = subtasks.save(DelegatedSubtask.promoted(
+            dad.id(), conversation.id(), run.agentId(), run.id(), "지출 넣기", "지출을 넣는다", "asked-session", clock.instant()));
+        work.joinWork(work.id());
+        subtasks.save(work);
+        ResultDelivery delivery = deliveries.save(
+            ResultDelivery.openedForWork(conversation.id(), "{\"version\":1,\"items\":[]}", null, work.id(), clock.instant()));
+        jdbc.update("UPDATE result_delivery SET last_attempt_execution_id = ? WHERE id = ?", run.id(), delivery.id());
+        return work;
+    }
+
+
+    /** 같은 대화에 새 실행을 열어 뒤의 호출이 그 실행에서 나오게 한다. */
+    private void nextRun() {
+        root = McpCallSigner.newRoot();
+        run = McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, root);
+    }
+
+
+    private static void assertReadOnly(JsonNode result) {
+        assertThat(isError(result)).isTrue();
+        assertThat(text(result)).contains("기억을 읽기만 한다");
     }
 
 

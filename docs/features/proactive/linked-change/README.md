@@ -4,7 +4,7 @@
 
 covers: `docs/features/proactive/linked-change/spec.md`, `docs/features/proactive/linked-change/design.md`, `backend/core/src/main/resources/quality/bundles/linked-change.json`, `backend/core/src/main/resources/quality/eval-linked-change.txt`, `test/repo/linked-change-mock.test.ts`
 
-비서를 거친 예매나 구매가 취소되거나 바뀌면, 비서가 딸린 가계부 지출과 일정에서 안 맞는 것을 찾아 카드로 먼저 맞추자고 제안하는 기능이다. 사용자가 밖에서 직접 취소하거나 바꾼 뒤 대화에서 말해도 제안한다. 서버가 묶음 문서를 구분하고 지키며, 비서가 따를 지침과 품질 문항은 있고, 실제 모델과 실제 캘린더로는 아직 확인하지 않았다.
+비서를 거친 예매나 구매가 취소되거나 바뀌면, 비서가 딸린 가계부 지출과 일정에서 안 맞는 것을 찾아 카드로 먼저 맞추자고 제안하는 기능이다. 사용자가 밖에서 직접 취소하거나 바꾼 뒤 대화에서 말해도 제안한다. 서버가 묶음 문서를 구분하고 지키며 결과 답에서 묶음을 쓰게 한다. 비서가 따를 지침과 품질 문항은 있고, 실제 모델과 실제 캘린더로는 아직 확인하지 않았다.
 
 - 요구와 결정은 [스펙](spec.md)이 갖는다.
 - 바꿀 모듈과 묶음의 저장 형식, 검증 문항, PR 나눔은 [설계](design.md)가 갖는다.
