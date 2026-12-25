@@ -15,9 +15,9 @@ import org.springframework.stereotype.Component;
 /**
  * 도구 호출 판정이 쓰는 카탈로그를 잠시 메모리에 둔다(ADR-049).
  *
- * <p>판정은 도구 호출마다 오므로 그때마다 대시보드를 읽지 않는다. 연결 화면은 이 값을 쓰지 않고 요청마다 다시 읽는다.
- * 운영자가 목록을 바꾼 것이 그 화면에는 바로 보여야 하기 때문이다. 에이전트 목록의 플러그인 이름({@code ConnectorNameLookup})과
- * 작업 과정의 도구 이름({@code ConnectorToolNameLookup})만 이 값을 쓴다. 이름은 보관 시간만큼 늦어도 위험이 없다. 상태는 JVM 메모리에 둔다. Control Plane 이 한 대라는
+ * <p>판정은 도구 호출마다 오므로 그때마다 대시보드를 읽지 않는다. 연결 화면의 플러그인 목록은 이 값을 쓰지 않고 요청마다 다시 읽는다.
+ * 운영자가 목록을 바꾼 것이 그 화면에는 바로 보여야 하기 때문이다. 플러그인과 도구의 이름({@code ConnectorNameLookup},
+ * {@code ConnectorToolNameLookup}), 대화의 연결 카드, 값의 사본이 남는지({@link ConnectionSecretCopies})는 이 값을 쓴다. 보관 시간만큼 늦어도 위험이 없다. 상태는 JVM 메모리에 둔다. Control Plane 이 한 대라는
  * 전제다.
  */
 @Slf4j

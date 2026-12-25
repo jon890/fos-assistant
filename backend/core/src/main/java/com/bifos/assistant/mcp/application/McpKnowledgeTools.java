@@ -182,6 +182,7 @@ public class McpKnowledgeTools {
             case SUPERSEDED_COPY -> MemorySaveStatus.SUPERSEDED_COPY;
             case WRONG_TOOL -> MemorySaveStatus.WRONG_TOOL;
             case NOT_ALLOWED, COLLECTION_NOT_ALLOWED -> MemorySaveStatus.NOT_ALLOWED;
+            case LINKED_RECORD -> MemorySaveStatus.LINKED_RECORD;
             case KEY_EXISTS -> MemorySaveStatus.KEY_EXISTS;
             case KEY_FORGOTTEN -> MemorySaveStatus.KEY_FORGOTTEN;
             case TARGET_NOT_FOUND -> MemorySaveStatus.TARGET_NOT_FOUND;
@@ -228,6 +229,7 @@ public class McpKnowledgeTools {
             case ENCRYPTION_UNAVAILABLE -> failure(ENCRYPTION_UNAVAILABLE);
             case NO_SOURCE -> failure(ToolFailureText.alternative(
                 "정리에서는 새 지식 문서를 만들지 않는다.", "같은 주제의 옛 문서나 남은 제안 번호를 replaces 에 주어 합치거나 옮긴다. 깨진 연결이 있는 문서만 그 memory_id 로 바로 고친다"));
+            case LINKED_RECORD -> failure(McpMemoryRemember.LINKED_RECORD_KEPT);
             case DAILY_LIMIT -> failure(DAILY_LIMIT);
             case ARCHIVED, ALREADY_ARCHIVED, RESTORED_KEPT -> throw new IllegalStateException("not a write outcome: " + result.outcome());
         };

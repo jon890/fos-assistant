@@ -154,10 +154,7 @@ public class PendingMessageService {
         CurrentUser user, Long conversationId, String text, boolean steerRequested, Long replyMessageId, ResumeRef resume,
         PlanEdit planEdit) {
         PendingAppend appended = append(user, conversationId, text, steerRequested, replyMessageId, resume, planEdit, false, false);
-        if (resume != null) {
-            return afterResumeQueued(appended.conversation(), appended.queue());
-        }
-        return afterAppend(appended);
+        return resume == null ? afterAppend(appended) : afterResumeAppended(appended);
     }
 
 
@@ -172,6 +169,17 @@ public class PendingMessageService {
      */
     public PendingAppend append(CurrentUser user, Long conversationId, String text, Long replyMessageId, boolean evaluation) {
         return append(user, conversationId, text, false, replyMessageId, null, PlanEdit.NONE, false, evaluation);
+    }
+
+
+    /**
+     * 단추가 보낸 글을 출처와 함께 대기 줄에 더하기만 한다. {@link #append(CurrentUser, Long, String, Long, boolean)} 처럼 부르는 쪽 트랜잭션 안에서 더하고, 커밋한 뒤
+     * {@link #afterResumeAppended} 를 부른다. 할 일의 「지금 하기」 가 시작 표시와 글을 함께 남기거나 함께 되돌린다(card-statement 설계 「두 번 누르기 막기」).
+     *
+     * @throws ApiException 줄이 가득 차면 {@code PENDING_QUEUE_FULL}
+     */
+    public PendingAppend appendResume(CurrentUser user, Long conversationId, String text, ResumeRef resume) {
+        return append(user, conversationId, text, false, null, resume, PlanEdit.NONE, false, false);
     }
 
 
@@ -231,18 +239,19 @@ public class PendingMessageService {
 
 
     /**
-     * [이어 하기] 글을 넣은 뒤의 일이다. 글은 이미 줄에 들어갔으므로 여기서 실패해도 오류로 올리지 않는다. 올리면 부른 쪽이 넣기 전 실패로 보고 다시 누르게 해 같은 글이
+     * {@link #appendResume} 로 넣은 글을 화면에 알리고 다음 turn 을 연다. 더한 트랜잭션이 커밋한 뒤에 부른다. 글은 이미 줄에 들어갔으므로 여기서 실패해도 오류로 올리지 않는다. 올리면 부른 쪽이 넣기 전 실패로 보고 다시 누르게 해 같은 글이
      * 두 번 간다(resume-yesterday 설계 「다시 시키기(PR2)」 6번).
      */
-    private PendingQueue afterResumeQueued(Conversation conversation, PendingMessages changed) {
-        PendingMessage added = changed.items().getLast();
+    public PendingQueue afterResumeAppended(PendingAppend appended) {
+        Conversation conversation = appended.conversation();
+        PendingMessage added = appended.added();
         try {
             hub.publish(conversation.id(), ChatEvent.pending(conversation.publicId()));
             dispatcher.tryNext(conversation.id());
             return queueOf(conversation.id()).withAdded(added);
         } catch (RuntimeException ex) {
             log.warn("이어 하기 글을 넣은 뒤 보내기를 시작하지 못했다 conversationId={} kind={}", conversation.id(), ex.getClass().getSimpleName());
-            return PendingQueue.of(changed).withAdded(added);
+            return PendingQueue.of(appended.queue()).withAdded(added);
         }
     }
 

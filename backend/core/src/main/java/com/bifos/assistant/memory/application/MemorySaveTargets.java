@@ -39,9 +39,15 @@ class MemorySaveTargets {
     /**
      * 새로 만들려는 제목과 본문이 같은 요청자의 받아들인 기억이나 문서다. 이번에 대신할 {@code replaces} 의 줄은 뺀다. 그래서 본문을 그대로 두고 영역만 옮길 수 있다.
      * 여럿이면 쓰는 중, 보관이나 대체, 그 실행이 받지 않는 영역 순으로 하나를 낸다.
+     *
+     * <p>이어서 할 일 습관 문서와 예매의 묶음은 같은 종류하고만 비교한다. 기준은 비슷한 주제 검사와 함께 쓰는 {@link MemoryTopics#comparable} 이 갖는다.
+     *
+     * @param documentKey 새 문서의 key. 기억처럼 key 를 받지 않는 글은 null 이다
      */
-    Optional<Memory> sameText(CurrentUser user, MemoryAccess access, String title, String content, Collection<Long> replaces) {
+    Optional<Memory> sameText(
+        CurrentUser user, MemoryAccess access, String documentKey, String title, String content, Collection<Long> replaces) {
         return lockedWithText(user, title, content, Set.of(MemoryStatus.ACCEPTED)).stream()
+            .filter(memory -> MemoryTopics.comparable(memory.documentKey(), documentKey))
             .filter(memory -> !(replaces.contains(memory.id()) && merges.replaceable(user, access, memory, null)))
             .min(Comparator.comparing((Memory memory) -> preference(fit(user, access, memory))).thenComparing(Memory::id));
     }

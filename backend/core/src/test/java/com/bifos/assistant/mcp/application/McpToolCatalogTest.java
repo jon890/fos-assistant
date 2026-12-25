@@ -117,13 +117,13 @@ class McpToolCatalogTest {
             new McpApprovalResumeTool(mock(ApprovalResumes.class), mock(BrowserToolAccess.class), mock(AnsweredStuckCards.class)),
             new McpFileSpaceTools(null, null, null),
             new McpConnectorListTool(mock(ConnectorListing.class)),
-            new McpTaskTools(mock(TaskRequests.class), new ServiceTimeProperties("Asia/Seoul")),
+            new McpTaskTools(mock(TaskRequests.class), null, new ServiceTimeProperties("Asia/Seoul")),
             new McpFollowUpTools(null, null, null, null, null, null, null, null, new ServiceTimeProperties("Asia/Seoul"), null),
             new McpMemoryForgetTool(null, null, null, null),
             new McpKnowledgeTools(null, null, null, null),
             new McpServiceConnectTool(null, null, null, null, null, null, null, new McpBrowserRetries(), RESOURCES), new McpBrowserTurnWaitTool(null, null, null),
             new McpBrowserLoginNeededTool(null, null, null, null, null, null, null, null, RESOURCES, null),
-            new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null),
+            new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null, new ServiceTimeProperties("Asia/Seoul")),
             new McpTaskKnowledgeRead(null, null, null, null, null, null, null), new McpTaskKnowledgeWrites(null, null, null, null, null, new TaskOverlayRules(new TaskOverlayProperties(5, 30, 120)), null, null, null, null, null, null),
             new McpUserProfileTools(null, null), new McpWorkTreeTools(null), new McpConversationTools(null, null, null), RESOURCES);
 
@@ -262,13 +262,13 @@ class McpToolCatalogTest {
 
 
     @Test
-    @DisplayName("조건 보고 도구는 적립, 기본값과 동의 기록을 받고, 동의 기록만 보내는 호출에 조건 칸을 요구하지 않는다")
+    @DisplayName("조건 보고 도구는 적립, 조합별 합계, 기본값과 동의 기록을 받고, 동의 기록만 보내는 호출에 조건 칸을 요구하지 않는다")
     @SuppressWarnings("unchecked")
     void previewReportTakesRewardsAndDefaults() {
         LiveProperties<DelegationProperties> settings = mock(LiveProperties.class);
         when(settings.current()).thenReturn(settings(20));
         var report = schema(catalog(settings).tools(), PurchaseCandidates.REPORT);
-        assertThat((Map<String, Object>)report.get("properties")).containsKeys("rewards", "preferred", "consent");
+        assertThat((Map<String, Object>)report.get("properties")).containsKeys("rewards", "combinations", "preferred", "consent");
         assertThat(report.get("required")).isEqualTo(List.of("offerId", "revision", "lookupId"));
     }
 
@@ -351,13 +351,13 @@ class McpToolCatalogTest {
             new McpApprovalResumeTool(mock(ApprovalResumes.class), mock(BrowserToolAccess.class), mock(AnsweredStuckCards.class)),
             new McpFileSpaceTools(null, null, null),
             new McpConnectorListTool(mock(ConnectorListing.class)),
-            new McpTaskTools(mock(TaskRequests.class), new ServiceTimeProperties("Asia/Seoul")),
+            new McpTaskTools(mock(TaskRequests.class), null, new ServiceTimeProperties("Asia/Seoul")),
             new McpFollowUpTools(null, null, null, null, null, null, null, null, new ServiceTimeProperties("Asia/Seoul"), null),
             new McpMemoryForgetTool(null, null, null, null),
             new McpKnowledgeTools(null, null, null, null),
             new McpServiceConnectTool(null, null, null, null, null, null, null, new McpBrowserRetries(), RESOURCES), new McpBrowserTurnWaitTool(null, null, null),
             new McpBrowserLoginNeededTool(null, null, null, null, null, null, null, null, RESOURCES, null),
-            new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null),
+            new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null, new ServiceTimeProperties("Asia/Seoul")),
             new McpTaskKnowledgeRead(null, null, null, null, null, null, null), new McpTaskKnowledgeWrites(null, null, null, null, null, new TaskOverlayRules(new TaskOverlayProperties(5, 30, 120)), null, null, null, null, null, null),
             new McpUserProfileTools(null, null), new McpWorkTreeTools(null), new McpConversationTools(null, null, null), RESOURCES);
     }

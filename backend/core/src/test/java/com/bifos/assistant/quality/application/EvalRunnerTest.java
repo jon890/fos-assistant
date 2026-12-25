@@ -59,8 +59,10 @@ import com.bifos.assistant.quality.domain.type.EvalActionType;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.modelchoice.application.EvaluationModelPins;
 import com.bifos.assistant.chat.turn.application.ChatService;
+import com.bifos.assistant.usage.execution.domain.type.CostBasis;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.quality.domain.EvalResult.ItemUsage;
 import com.bifos.assistant.quality.domain.EvalResult.ServedModel;
@@ -621,8 +623,8 @@ class EvalRunnerTest {
     void doesNotWaitWithoutPendingCards() {
         runner.run(RUN, 7L, List.of(bundle(null, null)), null);
 
-        // 두 차례마다의 끝남 기다림 둘과 비우기 전 정착 기다림 하나다. 카드가 없으니 다시 도는 turn 기다림이 더 불리지 않는다.
-        verify(driver, times(3)).waitUntil(any(), any());
+        // 두 차례마다의 끝남 기다림 둘, 금액 확정 기다림 하나, 비우기 전 정착 기다림 하나다. 카드가 없으니 다시 도는 turn 기다림이 더 불리지 않는다.
+        verify(driver, times(4)).waitUntil(any(), any());
     }
 
 
@@ -737,6 +739,45 @@ class EvalRunnerTest {
         verify(chat).chooseTierForTask(CONVERSATION, ModelTier.HIGH);
         // 사람 화면의 단계 고르기는 사용자 기본 단계까지 바꾼다. 평가는 그 길을 쓰지 않는다.
         verify(chat, never()).chooseModelTier(any(), any(), any(), any(), any());
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("규칙만 보는 문항도 금액이 확정될 때까지 기다렸다 적고, 끝내 확정되지 않으면 금액을 비운 채 평가를 계속한다")
+    void waitsForSettledCostBeforeReadingUsage(boolean settles) {
+        ReflectionTestUtils.setField(runner, "usageReader", new EvalUsageReader(observer, mock(ExecutionEventRepository.class)));
+        AgentExecution root = mock(AgentExecution.class);
+        when(root.id()).thenReturn(5L);
+        when(root.status()).thenReturn(ExecutionStatus.SUCCEEDED);
+        when(root.costBasis()).thenReturn(CostBasis.AWAITING_CALLS);
+        when(root.actualCostMicros()).thenReturn(null);
+        when(root.estimatedCostMicros()).thenReturn(1L);
+        when(root.costCurrency()).thenReturn("USD");
+        when(observer.roots(CONVERSATION)).thenReturn(List.of(root));
+        List<Instant> deadlines = new ArrayList<>();
+        when(driver.waitUntil(any(), any())).thenAnswer(call -> {
+            BooleanSupplier settled = call.getArgument(1);
+            if (settled.getAsBoolean()) {
+                // 차례의 끝남처럼 이미 채워진 조건이다
+                return true;
+            }
+            deadlines.add(call.getArgument(0));
+            if (settles) {
+                when(root.costBasis()).thenReturn(CostBasis.COMPLETE_CALLS);
+                when(root.estimatedCostMicros()).thenReturn(9L);
+            }
+            return settled.getAsBoolean();
+        });
+
+        Instant before = Instant.now();
+        runner.run(RUN, 7L, List.of(bundle(null, null)), null);
+
+        ItemResult result = lastItem();
+        assertThat(result.status()).isEqualTo(EvalItemStatus.PASSED);
+        assertThat(result.usage().costMicros()).isEqualTo(settles ? 9L : null);
+        // 1분을 기다린 실행을 10초마다 확정하므로 그보다 길어야 한다
+        assertThat(deadlines).singleElement().satisfies(deadline -> assertThat(deadline).isAfter(before.plusSeconds(70)));
     }
 
 

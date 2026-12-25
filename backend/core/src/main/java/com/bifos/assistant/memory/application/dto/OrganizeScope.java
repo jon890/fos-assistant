@@ -56,6 +56,8 @@ public record OrganizeScope(Set<String> collections, Set<Long> executionIds, Ins
     public enum Refusal {
         /** 합칠 옛 문서나 옮길 제안 없이 새로 만들거나, 깨진 연결이 없는 문서를 고치려 했다. 정리는 새 기억을 만들지 않는다. */
         NO_SOURCE,
+        /** 하루 정리 트리에서 예매와 딸린 기록의 묶음을 새로 쓰거나 고치거나 합치려 했다. 묶음은 읽고 보관만 한다. */
+        LINKED_RECORD,
         /** 그날 그 사용자의 합치기와 보관이 하루 상한에 닿았다. */
         DAILY_LIMIT
     }

@@ -3,7 +3,7 @@ import { Badge } from "@/components/ui/badge";
 import { bindingStateLabel, type BoundAgent } from "@/lib/connection";
 
 /**
- * 이 연결을 붙인 에이전트 목록이다. 붙이기와 떼기는 에이전트 화면에서 한다. 연결을 마치면 전문 에이전트가 저절로 붙는다.
+ * 이 연결을 붙인 에이전트 목록이다. 연결을 마치면 비서나 독립 기능의 에이전트에 저절로 붙고, 다른 에이전트에 붙이고 떼는 일은 에이전트 화면에서 한다.
  */
 export function BoundAgents({ bindings }: { bindings: BoundAgent[] }) {
   return (

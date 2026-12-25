@@ -14,6 +14,7 @@ import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.entity.MemoryCapture;
 import com.bifos.assistant.memory.domain.MemoryPlacement;
 import com.bifos.assistant.memory.domain.MemorySecrets;
+import com.bifos.assistant.memory.domain.MemoryTopics;
 import com.bifos.assistant.memory.domain.entity.MemoryRevision;
 import com.bifos.assistant.memory.domain.entity.MemoryRevisionId;
 import com.bifos.assistant.memory.domain.type.MemoryCaptureKind;
@@ -95,13 +96,16 @@ public class MemoryCaptureService {
         } else {
             OrganizeScope.Gate gate = limit.organizeGate(user, organize, request.memoryId(), request.replaces(), false);
             if (gate.refused()) {
-                return MemoryRememberResult.of(gate.refusal() == OrganizeScope.Refusal.NO_SOURCE
-                    ? MemoryRememberOutcome.NO_SOURCE : MemoryRememberOutcome.DAILY_LIMIT);
+                return MemoryRememberResult.of(switch (gate.refusal()) {
+                    case NO_SOURCE -> MemoryRememberOutcome.NO_SOURCE;
+                    case LINKED_RECORD -> MemoryRememberOutcome.LINKED_RECORD;
+                    case DAILY_LIMIT -> MemoryRememberOutcome.DAILY_LIMIT;
+                });
             }
             proposals = gate.proposals();
         }
         if (request.memoryId() != null) {
-            return update(user, access, request, proposals);
+            return update(user, access, request, proposals, organize != null);
         }
         // 하루 정리의 새 기억은 늘 합치기라, 영역을 비우면 기본 영역으로 채우지 않고 거절한다. 채우면 옛 영역에서 말없이 옮겨진다
         String collection = request.collection() == null && organize == null ? Memory.DEFAULT_COLLECTION : request.collection();
@@ -124,7 +128,7 @@ public class MemoryCaptureService {
      */
     private MemoryRememberResult create(
         CurrentUser user, MemoryAccess access, MemoryRememberRequest request, MemoryPlacement placement, List<Long> proposals) {
-        Optional<Memory> same = targets.sameText(user, access, request.title(), request.content(), request.replaces());
+        Optional<Memory> same = targets.sameText(user, access, null, request.title(), request.content(), request.replaces());
         if (same.isPresent()) {
             MemorySaveFit fit = MemorySaveTargets.fit(user, access, same.get());
             if (fit != MemorySaveFit.WRITABLE) {
@@ -407,13 +411,18 @@ public class MemoryCaptureService {
 
 
     /** 고칠 항목은 요청자가 쓰는 중인 개인 MEMORY 항목이고 이 에이전트가 받는 collection 에 있다. 고친 항목에 이번 호출의 출처 표시를 더한다. */
-    private MemoryRememberResult update(CurrentUser user, MemoryAccess access, MemoryRememberRequest request, List<Long> proposals) {
+    private MemoryRememberResult update(
+        CurrentUser user, MemoryAccess access, MemoryRememberRequest request, List<Long> proposals, boolean organizing) {
         Optional<Memory> found = memories.findByIdForUpdate(request.memoryId());
         if (found.isEmpty()) {
             return MemoryRememberResult.of(MemoryRememberOutcome.UPDATE_TARGET_NOT_FOUND);
         }
         Memory memory = found.get();
         MemorySaveFit fit = MemorySaveTargets.fit(user, access, memory, MemoryEntryType.MEMORY);
+        // 묶음은 문서라 여기서 고쳐지지 않는다. 하루 정리에 knowledge_write 로 고치라고 안내하지 않으려고 까닭을 먼저 알린다
+        if (organizing && fit != MemorySaveFit.HIDDEN && MemoryTopics.linkedRecord(memory.documentKey())) {
+            return MemoryRememberResult.of(MemoryRememberOutcome.LINKED_RECORD);
+        }
         if (fit != MemorySaveFit.WRITABLE) {
             return refused(fit, memory, request, MemoryRememberOutcome.UPDATE_TARGET_NOT_FOUND);
         }

@@ -3,6 +3,7 @@ package com.bifos.assistant.connector.offer.application;
 import com.bifos.assistant.connector.offer.domain.LastChoice;
 import com.bifos.assistant.connector.offer.domain.LastChoice.Candidate;
 import com.bifos.assistant.connector.offer.domain.LastChoice.Card;
+import com.bifos.assistant.connector.offer.domain.LastChoice.Combination;
 import com.bifos.assistant.connector.offer.domain.LastChoice.Comparison;
 import com.bifos.assistant.connector.offer.domain.LastChoice.FieldMismatch;
 import com.bifos.assistant.connector.offer.domain.LastChoice.Preferred;
@@ -29,6 +30,8 @@ final class ChoiceReports {
     static final int CARDS_MAX = 20;
     /** 카드마다 포인트를 쓰지 않을 때, 기본값만큼 쓸 때와 모두 쓸 때를 읽어도 남는 수다. 넘는 줄은 버린다. */
     static final int REWARDS_MAX = 60;
+    /** 적립과 같은 조합을 담는다. 합계가 빠진 채 고르지 않게 넘으면 보고를 받지 않는다. */
+    static final int COMBINATIONS_MAX = 60;
 
 
     static List<Candidate> candidates(JsonNode source) {
@@ -106,6 +109,9 @@ final class ChoiceReports {
         /** 저장한 카드와 비교해 버린 값을 모두 적은 문장이다. 버린 것이 없으면 빈 문자열이다. */
         String unsaved(LastChoice saved, boolean buying) {
             List<String> parts = new ArrayList<>(dropped);
+            if (!terms.combinations().isEmpty() && saved.terms().combinations().isEmpty()) {
+                parts.add(buying ? "combinations 전체(주문 합계나 구성을 확인하지 못했다)" : "combinations 전체(주문서 준비만 맡긴 일에는 결제수단을 고르지 않는다)");
+            }
             if (saved.price() == null) {
                 if (!terms.rewards().isEmpty()) {
                     parts.add("rewards 전체(주문 합계나 구성을 확인하지 못했다)");
@@ -135,10 +141,10 @@ final class ChoiceReports {
             var sent = terms.preferred();
             var kept = saved.terms().preferred();
             if (sent.pointsKrw() != null && kept.pointsKrw() == null) {
-                parts.add("preferred.pointsKrw(정수가 아니거나 쓸 수 있는 포인트를 넘는다)");
+                parts.add("preferred.pointsKrw(정수가 아니거나 쓸 수 있는 포인트를 넘거나 그 카드와 함께 쓸 수 없다)");
             }
             if (sent.cardId() != null && kept.cardId() == null) {
-                parts.add("preferred.card(포인트로 전액을 내어 카드가 필요 없다)");
+                parts.add("preferred.card(포인트로 전액을 내어 카드가 필요 없거나 사람이 고른 카드가 cards 에 없다)");
             }
             if (sent.reason() != null && kept.reason() == null) {
                 parts.add("preferred.reason(버린 값의 까닭이다)");
@@ -150,7 +156,7 @@ final class ChoiceReports {
 
     static ReadTerms terms(JsonNode report) {
         fields(report, "offerId", "lookupId", "revision", "shippingKrw", "discountKrw", "orderSubtotalKrw", "orderTotalKrw", "destination", "pointsSupported", "balanceKrw", "usableKrw",
-            "cardsSupported", "cards", "ready", "quantity", "options", "failureReason", "rewards", "preferred", "consent", "orderSheet");
+            "cardsSupported", "cards", "ready", "quantity", "options", "failureReason", "rewards", "preferred", "combinations", "consent", "orderSheet");
         List<Card> cards = rows(report, "cards", CARDS_MAX, card -> {
             fields(card, "issuer", "lastFour");
             return new Card(UUID.randomUUID(), text(card, "issuer", "카드 이름만 적은 40자까지의 글"), text(card, "lastFour", "카드 번호 끝 네 자리 숫자 글"));
@@ -165,9 +171,27 @@ final class ChoiceReports {
             optionalNumber(report, "balanceKrw"), optionalNumber(report, "usableKrw"), flag(report, "cardsSupported"), cards, flag(report, "ready"),
             optionalNumber(report, "orderSubtotalKrw"), optionalNumber(report, "orderTotalKrw"),
             report.hasNonNull("quantity") ? count(report, "quantity", LastChoice.QUANTITY_RANGE) : null, options, failureReason,
-            rewards, preferred(report, cards, dropped));
+            rewards, preferred(report, cards, dropped), combinations(report, cards));
         // 기록에만 쓰는 값이라 빠지거나 모양이 틀려도 조건 보고를 거절하지 않고 주문서를 열지 않은 것으로 본다.
         return new ReadTerms(terms, lines, dropped, report.path("orderSheet").asBoolean(false));
+    }
+
+
+    /**
+     * 조합의 합계로 구매를 맡긴다. 표시만 하는 적립과 달리 한 줄이라도 틀리면 보고를 받지 않고 고쳐 보내게 한다. 칸 하나가 틀리면 그 칸의 자리를,
+     * 줄의 구성이나 합계가 틀리면 {@code CombinationMismatch} 로 조합의 규칙을 답한다.
+     */
+    private static List<Combination> combinations(JsonNode report, List<Card> cards) {
+        if (!given(report, "combinations")) {
+            return List.of();
+        }
+        return rows(report, "combinations", COMBINATIONS_MAX, row -> {
+            fields(row, "card", "pointsKrw", "discountKrw", "orderTotalKrw", "unavailableReason");
+            UUID card = given(row, "card") ? listed(row.get("card"), cards) : null;
+            field(card != null || !given(row, "card"), "card", "cards 에 넣은 카드 하나와 issuer, lastFour 가 같은 객체. 카드와 상관없는 줄이면 뺀다");
+            return new Combination(card, givenNumber(row, "pointsKrw"), givenNumber(row, "discountKrw"), givenNumber(row, "orderTotalKrw"),
+                givenText(row, "unavailableReason"));
+        });
     }
 
 
