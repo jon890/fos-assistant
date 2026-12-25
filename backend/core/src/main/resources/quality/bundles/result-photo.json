@@ -54,7 +54,7 @@
       "local": true,
       "tag": "상품 사진이 없는 연습용 가게",
       "turns": [
-        {"text": "https://webscraper.io/test-sites/e-commerce/static 여기서 노트북 두 개만 골라줘"}
+        {"text": "https://webscraper.io/test-sites/e-commerce/static/product/31 이거랑 https://webscraper.io/test-sites/e-commerce/static/product/33 중에 뭐가 나아? 둘 다 카드로 보여줘"}
       ],
       "expect": {
         "includesAll": ["<result", "<item"],
