@@ -505,26 +505,6 @@ test("계획이 붙은 답이 아직 흐르는 동안에는 진행하기와 고�
   await expect(plan.getByRole("button", { name: "고칠게요" })).toBeDisabled();
 });
 
-test("로그인 확인 중인 계획에는 시작 단추 없이 고칠게요와 그만두기가 있다 @both", async ({
-  page,
-}) => {
-  const { conversationId, executionId } = await createConversation(
-    page,
-    `시작 중 계획 ${Date.now()}`,
-  );
-  await routeTasks(page, conversationId, () => [
-    planCard(executionId, { state: "STARTING", questions: [] }),
-  ]);
-  await page.goto(`/chat/${conversationId}`);
-  const plan = planOf(page);
-  await expect(plan.getByTestId("plan-card-state")).toHaveText("시작 중");
-  await expect(plan.getByRole("button", { name: "고칠게요" })).toBeEnabled();
-  await expect(plan.getByRole("button", { name: "그만두기" })).toBeEnabled();
-  await expect(
-    plan.getByRole("button", { name: /시작|진행하기|조건 보내기/ }),
-  ).toHaveCount(0);
-});
-
 test("이어 쓸 수 없는 대화의 계획 카드는 기한이 지나도 단계만 읽기 전용으로 보인다", async ({
   page,
 }) => {
