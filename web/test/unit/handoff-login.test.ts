@@ -906,6 +906,15 @@ test("끝난 카드는 실제 저장 결과를 알리고, 까닭이 없으면 �
     done("saved", { state: "saved", reason: null, storedUnused: false }) ?? "",
     /저장했어요/,
   );
+  for (const notice of ["saved", null] as const)
+    assert.equal(
+      done(notice, {
+        state: "saved",
+        reason: "financial",
+        storedUnused: false,
+      }),
+      "금융 사이트의 로그인 정보는 저장하지 않고, 간편 로그인 정보만 저장했어요.",
+    );
   assert.equal(
     done(null, not("financial")),
     "금융 사이트라 저장하지 않았어요.",

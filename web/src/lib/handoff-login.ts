@@ -550,6 +550,12 @@ export function storedUnusedText(state: LoginCardState): string | null {
 
 /** 끝난 로그인의 저장 안내다. 저장했는지 알릴 것이 없으면 `null` 이다. */
 export function doneSavingText(state: LoginCardState): string | null {
+  // 간편 로그인 계정의 값은 저장하고 금융 사이트의 값은 저장하지 않았다
+  if (
+    state.valueSaving?.state === "saved" &&
+    state.valueSaving.reason === "financial"
+  )
+    return "금융 사이트의 로그인 정보는 저장하지 않고, 간편 로그인 정보만 저장했어요.";
   if (state.notice === "saved" || state.notice === "save_unavailable")
     return loginCardText(state);
   if (state.valueSaving?.state !== "not_saved") return null;
