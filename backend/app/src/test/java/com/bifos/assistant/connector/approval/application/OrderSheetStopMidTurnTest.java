@@ -3,6 +3,7 @@ package com.bifos.assistant.connector.approval.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
 
@@ -42,6 +43,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /**
@@ -334,6 +337,39 @@ class OrderSheetStopMidTurnTest extends ProductOfferTestBase {
 
 
     /** 알림 줄 하나와 비서의 마무리 답 하나만 남고, 마무리 답은 그만둔 사실을 받았다. */
+    @ParameterizedTest(name = "둘째 카드={0}")
+    @EnumSource(value = HandoffCloseOutcome.class, names = {"DONE", "STOP"})
+    @DisplayName("첫 결제를 확인하기 전에 도는 답이 둘째 결제를 넘기고 끝나면, 둘째 카드를 닫은 뒤에 첫 결제의 확인을 한 번 연다")
+    void checksFirstPaymentAfterSecondCardCloses(HandoffCloseOutcome outcome) throws Exception {
+        doCallRealMethod().when(continuations).request(any(), any());
+        doReturn(PaymentJudgement.of(PaymentJudgement.Screen.EXPIRED)).when(paymentScreens).judge(any(), any(), any(), any(), any());
+        startAnswer(conversationId(), origin());
+        ConnectorAction first = openSheet("TAB7");
+        assertThat(handoffButtons.close(user, conversationId(), first.publicId(), HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.CHECKING);
+        assertThat(phaseOf(first)).isEqualTo(PaymentPhase.LOOKUP);
+        assertThat(paymentHandoffs.open(user.id(), origin(), "TAB8", PaymentHandoffs.Stage.ORDER_SHEET,
+            new PaymentHandoffs.Order("가게", "컵", List.of(), 1, 5000L, true)).opened()).isTrue();
+        ConnectorAction second = actions.findAll().stream().filter(row -> row.handoff() != null && "TAB8".equals(row.handoff().tab())).findFirst().orElseThrow();
+
+        endAnswer(null);
+        assertThat(checks()).as("둘째 카드가 열려 있어 읽지 못한다").isEmpty();
+
+        handoffButtons.close(user, conversationId(), second.publicId(), outcome);
+        background.awaitIdle(Duration.ofSeconds(10));
+
+        String firstId = flowOf(first).lookup().lookupId().toString();
+        assertThat(checks()).as("첫 결제부터, 한 번만 연다").hasSize(outcome == HandoffCloseOutcome.DONE ? 2 : 1)
+            .first().satisfies(input -> assertThat(input).contains(firstId));
+        assertThat(checks()).filteredOn(input -> input.contains(firstId)).hasSize(1);
+    }
+
+
+    /** 비서에게 시킨 결제 내역 확인의 글이다. */
+    private List<String> checks() {
+        return stub().received().stream().map(command -> command.input()).filter(input -> input.contains("[결제 확인]")).toList();
+    }
+
+
     private void assertStopReplyOnce() {
         assertThat(stub().received()).singleElement().satisfies(command -> assertThat(command.input()).contains(STOP_FACT));
         assertThat(contents(MessageRole.ASSISTANT)).containsOnlyOnce(STOP_REPLY);
