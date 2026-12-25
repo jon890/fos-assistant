@@ -365,6 +365,31 @@ export class ScreenService {
       dialogs.judge();
       return dialogs.left !== undefined || this.dialogs.sending(tabId);
     };
+    // 제출 때문에 끊지 않고 남긴 이동은 계속 지켜보아, 제출의 응답이 온 뒤의 차례가 끊게 한다(openings.clear).
+    // 지켜볼 연결을 열지 못해도 이동은 한다
+    const go = async <T>(
+      tabId: string,
+      session: Parameters<typeof cutStalled>[0],
+      signal: AbortSignal,
+      url: string,
+      open: () => Promise<T>,
+    ): Promise<T> => {
+      const opening = await windows.openings
+        .watch(tabId, URL.canParse(url) ? new URL(url).href : url)
+        .catch(() => undefined);
+      let left = false;
+      try {
+        return await cutStalled(
+          session,
+          signal,
+          () => (left = kept(tabId)),
+          open,
+          () => this.dialogs.stopped(tabId),
+        );
+      } finally {
+        if (!left || !opening?.waiting) opening?.end();
+      }
+    };
     // 목록에 주소가 적히기를 짧게 기다려 실제 주소로 판정한다. 끝내 비어 있으면 빈 채로 돌려주어 빈 화면처럼 blocked_site 로 끝난다.
     // Control Plane 은 그 code 에서만 빈 화면인지 묻고 주소를 열라고 안내한다. 그사이 탭이 닫히면 화면이 바뀐 것이다
     const settledUrl = async (tab: { id: string; url: string }) => {
@@ -645,16 +670,10 @@ export class ScreenService {
             navigateDocument(
               {
                 goto: (...args) =>
-                  cutStalled(
-                    selected.session,
-                    signal,
-                    () => kept(tab.id),
-                    () => {
-                      begin();
-                      return selected.page.goto(...args);
-                    },
-                    () => this.dialogs.stopped(tab.id),
-                  ),
+                  go(tab.id, selected.session, signal, args[0], () => {
+                    begin();
+                    return selected.page.goto(...args);
+                  }),
               },
               body.url,
               Math.max(
@@ -775,13 +794,7 @@ export class ScreenService {
             );
             const goto = driver.goto;
             driver.goto = (url, timeout) =>
-              cutStalled(
-                session,
-                ended,
-                () => kept(id),
-                () => goto(url, timeout),
-                () => this.dialogs.stopped(id),
-              );
+              go(id, session, ended, url, () => goto(url, timeout));
             if (
               act?.steps.some(
                 (step) => step.effect && step.effect !== "approved",

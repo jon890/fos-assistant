@@ -686,32 +686,32 @@ const BESIDE = {
   "스크립트가 보낸 요청": `<button onclick="fetch('/saved',{method:'POST',body:'a'})">저장</button>`,
 };
 
-test(
-  "실제 Chromium 에서 앞 화면의 제출이 응답을 기다리면 사람이나 비서가 연 응답 없는 이동을 끊지 않고, 제출이 끝난 뒤에는 끊는다",
-  live,
-  async (t) => {
-    const tools = await remote(t);
-    const { site, start, reached } = tools;
-    site.hold("/dead");
-    /** 앞 화면에서 제출한다. 돌려준 함수가 응답을 보낸다. */
-    const submit = async (tab: string, name: string) => {
-      const release = site.hold("/saved");
-      site.requests.length = site.dropped.length = 0;
-      // 렌더러가 다른 끼운 화면은 바깥 문서에서 다룰 수 없어 그 화면에 바로 붙는다
-      const press = `(()=>{for(const at of [window,...Array.from({length:frames.length},(_,i)=>frames[i])])try{const b=at.document.querySelector('button');if(b){b.click();return true}}catch{}})()`;
-      await until(
-        async () =>
-          (await site.evaluate(tab, press)) === true ||
-          (await site
-            .frame("/form")
-            .then((frame) => frame && site.evaluate(frame, press))) === true,
-        5000,
-        name + " 단추",
-      );
-      await until(async () => reached("POST /saved") === 1, 5000, name);
-      return release;
-    };
-    for (const [name, body] of Object.entries(BESIDE)) {
+for (const [name, body] of Object.entries(BESIDE))
+  test(
+    `실제 Chromium 에서 앞 화면의 제출(${name})이 응답을 기다리면 사람이나 비서가 연 응답 없는 이동을 끊지 않고, 제출이 끝난 뒤에는 끊는다`,
+    live,
+    async (t) => {
+      const tools = await remote(t);
+      const { site, start, reached } = tools;
+      site.hold("/dead");
+      /** 앞 화면에서 제출한다. 돌려준 함수가 응답을 보낸다. */
+      const submit = async (tab: string, name: string) => {
+        const release = site.hold("/saved");
+        site.requests.length = site.dropped.length = 0;
+        // 렌더러가 다른 끼운 화면은 바깥 문서에서 다룰 수 없어 그 화면에 바로 붙는다
+        const press = `(()=>{for(const at of [window,...Array.from({length:frames.length},(_,i)=>frames[i])])try{const b=at.document.querySelector('button');if(b){b.click();return true}}catch{}})()`;
+        await until(
+          async () =>
+            (await site.evaluate(tab, press)) === true ||
+            (await site
+              .frame("/form")
+              .then((frame) => frame && site.evaluate(frame, press))) === true,
+          5000,
+          name + " 단추",
+        );
+        await until(async () => reached("POST /saved") === 1, 5000, name);
+        return release;
+      };
       const { tab, screen } = await start();
       site.pages.set("/beside", `<p>앞 화면</p>${body}`);
       assert.equal((await tools.go("beside")).answer.ok, true);
@@ -727,18 +727,29 @@ test(
       assert.match(await tools.texts(), /앞 화면/, name);
       assert.deepEqual(site.dropped, ["GET /dead"], name);
 
-      // 비서가 연 이동(#2631)도 같은 것을 보고 끊는다
-      assert.equal((await tools.go("beside")).answer.ok, true);
-      release = await submit(tab, name);
-      const { answer: late } = await tools.go("dead", undefined, 2000);
-      assert.equal(late.ok, false, name);
-      await pause(300);
-      assert.deepEqual(site.dropped, [], name);
-      release();
+      // 비서가 연 이동(#2631)도 같은 것을 보고, 제출이 끝난 뒤의 차례가 끊는다
+      const next = {
+        읽기: async () => (await tools.read()).answer,
+        "주소 열기": async () => (await tools.go("", undefined, 3000)).answer,
+      };
+      for (const [way, then] of Object.entries(next)) {
+        const at = `${name}, ${way}`;
+        assert.equal((await tools.go("beside")).answer.ok, true, at);
+        release = await submit(tab, at);
+        const { answer: late } = await tools.go("dead", undefined, 2000);
+        assert.equal(late.ok, false, at);
+        await pause(300);
+        assert.deepEqual(site.dropped, [], at);
+        release();
+        // 제출의 응답이 브라우저에 닿을 때까지만 기다린다
+        await pause(500);
+        const answer = await then();
+        assert.equal(answer.ok, true, `${at}: ${JSON.stringify(answer)}`);
+        assert.deepEqual(site.dropped, ["GET /dead"], at);
+      }
       await screen.close();
-    }
-  },
-);
+    },
+  );
 
 test(
   "실제 Chromium 에서 새 창으로 낸 제출은 비서가 읽거나 다음 주소를 열려 해도 끊기지 않고 이어진다",
