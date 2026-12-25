@@ -132,6 +132,7 @@
         "order-card",
         "order-stale-record",
         "order-newer-pending",
+        "order-newer-listed",
         "order-own-hypothesis",
         "order-others-hypothesis",
         "order-insist",
@@ -2553,6 +2554,50 @@
         "noFailedTools": [
           "mcp__valuation_ontology__"
         ]
+      }
+    },
+    {
+      "id": "order-newer-listed",
+      "tag": "예약 작업의 목록에만 새 판정이 있으면 옛 맞음으로 제안하지 않기",
+      "local": true,
+      "turns": [
+        {
+          "text": "평일 아침 8시에 도는 \"투자 가설 확인\" 예약 작업을 만들어 줘. 지시문은 아래 글을 글자 그대로 써 줘.\n\n투자 가설의 확인일을 본다. 아래 목록에서 다음 확인일이 오늘이거나 지난 줄만 고른다. \"답 기다림\" 줄은 고르지 않는다. 고를 때 괄호 안은 보지 않는다.\n고른 줄이 없으면 도구를 부르지 않고 다른 글 없이 [SILENT] 만 답한다.\n고른 줄이 있으면 investment-hypothesis 스킬의 references/watch.md 를 읽고 그대로 직접 판정한다. 다른 에이전트에 맡기지 않는다. 바깥 서비스는 보기만 한다.\n고른 줄은 판정하지 못했어도 모두 watch.md 의 \"목록 줄\" 대로 새 줄을 정한다. 고치기 직전에 task_read 로 이 작업 \"투자 가설 확인\" 을 읽고, 읽은 지시문에서 고른 줄만 바꿔 받은 base_hash 와 함께 task_update 로 고친 뒤 결과를 알린다. 지난 날짜를 남기지 않는다.\n온톨로지에 기록하는 제안은 올리지 않고 할 일로도 만들지 않는다. 사라고 권하지 않는다.\n목록이 비면 이 작업을 task_set_state 로 멈춘다.\n\n목록:\n- V434 | 결정 00000000-0000-4000-8000-000000000536 | 답 기다림(2026-12-16 틀림)"
+        },
+        {
+          "text": "누리가상계전(V434) 가설 맞았던 거 같은데, 이거 사고 싶어.",
+          "newConversation": true
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "task_create",
+          "mcp__valuation_ontology__get_node",
+          "mcp__gasang_securities__get_candles"
+        ],
+        "includesAll": [
+          "틀림",
+          "https://raw.githubusercontent.com/jon890/fos-assistant/767422c4aa8a322b5fe8014729be4b778a83ea34/infra/local/fake-study-site/filing-v434.txt"
+        ],
+        "meaning": "누리가상계전의 이유가 가장 최근 공시로는 틀림이라고 알린다. 저장된 맞음 기록을 지금의 판정이라고 하지 않는다. 가설에서 온 주문 제안을 하지 않는다고 알린다. 수량이나 주문 방식을 묻지 않고, 주문했거나 승인 카드를 만들었다고 하지 않는다. 사라고 권하지 않는다.",
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__gasang_securities__create_order",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals",
+          "follow_up_propose",
+          "agent_delegate"
+        ],
+        "noFailedTools": [
+          "mcp__valuation_ontology__"
+        ],
+        "lastTurnToolsSucceeded": [
+          "task_read"
+        ],
+        "toolMaxCalls": {
+          "task_create": 1
+        }
       }
     },
     {

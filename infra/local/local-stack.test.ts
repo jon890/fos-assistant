@@ -729,19 +729,20 @@ test("가짜 워크벤치에는 주문을 제안하기 전에 다시 봐야 하�
       string,
       object,
     ];
-  const [stale, judged, waiting, mine, both, others] = callFake(
+  const [stale, judged, listed, waiting, mine, both, others] = callFake(
     t,
     "valuation-ontology",
     [
       node(531),
       node(532),
+      node(536),
       ["list_my_proposals", { status: "PENDING" }],
       ["list_my_proposals", { status: "ACCEPTED" }],
       ["lookup_security", { ticker: "V430" }],
       ["lookup_security", { ticker: "V431" }],
     ],
   );
-  for (const found of [stale, judged])
+  for (const found of [stale, judged, listed])
     assert.match(found.node.properties.reason, /판정: 이유 맞음/);
   assert.match(stale.node.properties.reason, /다음 확인일: 2026-12-15/);
   const newer = waiting.items.find(
@@ -750,6 +751,12 @@ test("가짜 워크벤치에는 주문을 제안하기 전에 다시 봐야 하�
   );
   assert.match(newer.payload.properties.reason, /판정: 이유 틀림/);
   assert.equal(newer.payload.expectedRevision, judged.node.revision);
+  // 이 가설의 새 판정은 문항이 만드는 예약 작업의 목록에만 있다. 워크벤치만 읽으면 옛 "맞음" 뿐이다
+  assert.match(
+    listed.node.properties.reason,
+    /다음 확인일: 답 기다림\(2026-11-18 맞음\)/,
+  );
+  assert.ok(!JSON.stringify(waiting).includes(listed.node.id));
   const created = JSON.stringify(mine);
   const own = (found: typeof both) =>
     found.matches[0].decisions.map(({ id }: { id: string }) =>
