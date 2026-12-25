@@ -1,6 +1,7 @@
 package com.bifos.assistant.proactive.check.application;
 
 import com.bifos.assistant.chat.recovery.application.port.RecoveredAnswerGuard;
+import com.bifos.assistant.proactive.check.application.port.CheckKind;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import java.util.Optional;
@@ -29,7 +30,7 @@ public class ProactiveCheckAnswerGuard implements RecoveredAnswerGuard {
         }
         return Optional.of(
             ended == ExecutionStatus.CANCELLED
-                ? ProactiveCheckRun.STOPPED_NOTICE
-                : ProactiveCheckService.FAILED_NOTICE);
+                ? CheckKind.STOPPED_NOTICE
+                : CheckKind.FAILED_NOTICE);
     }
 }

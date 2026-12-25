@@ -1,4 +1,4 @@
-package com.bifos.assistant.proactive.check.application;
+package com.bifos.assistant.proactive.check.memoryjob.application;
 
 import com.bifos.assistant.memory.userprofile.application.UserProfileSeeding;
 import com.bifos.assistant.memory.userprofile.application.dto.SeedBatch;

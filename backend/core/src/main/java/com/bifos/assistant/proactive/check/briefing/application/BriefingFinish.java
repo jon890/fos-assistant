@@ -1,4 +1,4 @@
-package com.bifos.assistant.proactive.check.application;
+package com.bifos.assistant.proactive.check.briefing.application;
 
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.notification.application.NotificationService;

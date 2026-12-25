@@ -1,7 +1,8 @@
-package com.bifos.assistant.proactive.check.application;
+package com.bifos.assistant.proactive.check.watch.application;
 
 import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.crypto.domain.TextCipher;
+import com.bifos.assistant.proactive.check.application.dto.CheckNow;
 import com.bifos.assistant.proactive.check.application.dto.SuggestReceipt;
 import com.bifos.assistant.proactive.check.application.dto.WatchContext;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
@@ -11,8 +12,6 @@ import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.shared.util.ExternalData;
-import java.time.Instant;
-import java.time.ZoneId;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -90,13 +89,13 @@ public class WatchResults {
 
 
     /** 확인 한 번의 입력이다. 이름과 지시문은 사용자의 부탁이고, 지난 결과는 바깥 화면에서 온 글이라 감싼다(rule-55). */
-    static String input(WatchContext context, Instant now, ZoneId zone, String zoneName) {
+    static String input(WatchContext context, CheckNow now) {
         StringBuilder input = new StringBuilder(OPENING)
-            .append("\n\n지금 시각: ").append(BriefingInput.now(now.atZone(zone), zoneName))
+            .append("\n\n지금 시각: ").append(now.text())
             .append("\n\n지켜보는 일: ").append(context.title())
             .append("\n\n사용자의 부탁\n").append(context.instruction());
-        past(input, "마지막 확인", context.last(), "처음 확인한다", zone, zoneName);
-        past(input, "마지막으로 알린 것", context.notified(), "아직 알린 적이 없다", zone, zoneName);
+        past(input, "마지막 확인", context.last(), "처음 확인한다", now);
+        past(input, "마지막으로 알린 것", context.notified(), "아직 알린 적이 없다", now);
         input.append("\n\n사이트가 막아 멈춘 다른 지켜보기\n").append(context.blocked().isEmpty() ? "없음"
             : ExternalData.wrap(context.blocked().stream()
                 .map(other -> "- " + other.title() + ": " + (other.state() == null ? UNREADABLE : other.state()))
@@ -105,13 +104,13 @@ public class WatchResults {
     }
 
 
-    private static void past(StringBuilder input, String title, WatchContext.Past past, String none, ZoneId zone, String zoneName) {
+    private static void past(StringBuilder input, String title, WatchContext.Past past, String none, CheckNow now) {
         input.append("\n\n").append(title).append('\n');
         if (past == null) {
             input.append(none);
             return;
         }
-        input.append("시각: ").append(BriefingInput.now(past.at().atZone(zone), zoneName)).append('\n')
+        input.append("시각: ").append(now.textOf(past.at())).append('\n')
             .append(past.text() == null ? UNREADABLE : ExternalData.wrap(past.text()));
     }
 

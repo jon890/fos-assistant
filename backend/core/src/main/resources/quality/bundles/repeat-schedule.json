@@ -27,8 +27,8 @@
       ],
       "repeat": 3,
       "paths": [
-        "backend/core/src/main/java/com/bifos/assistant/proactive/check/application/ProactiveCheckInstructions.java",
-        "backend/core/src/main/java/com/bifos/assistant/proactive/check/application/TaskSuggestResults.java",
+        "backend/core/src/main/java/com/bifos/assistant/proactive/check/suggest/application/TaskSuggestInstructions.java",
+        "backend/core/src/main/java/com/bifos/assistant/proactive/check/suggest/application/TaskSuggestResults.java",
         "backend/core/src/main/java/com/bifos/assistant/taskcatalog/application/RepeatAskFacts.java"
       ]
     }

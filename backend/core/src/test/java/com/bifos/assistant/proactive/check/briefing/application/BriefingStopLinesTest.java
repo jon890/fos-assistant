@@ -1,4 +1,4 @@
-package com.bifos.assistant.proactive.check.application;
+package com.bifos.assistant.proactive.check.briefing.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
