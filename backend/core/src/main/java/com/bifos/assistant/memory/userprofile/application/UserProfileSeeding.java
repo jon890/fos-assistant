@@ -176,7 +176,7 @@ public class UserProfileSeeding {
     public String receive(SeedBatch batch, String output) {
         UserProfileSeedBlock.Read read = UserProfileSeedBlock.read(output);
         if (read.invalid() != null) {
-            return read.invalid();
+            return read.invalid().name();
         }
         Long userId = batch.userId();
         profiles.lock(userId);

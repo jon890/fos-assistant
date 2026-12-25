@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.turn.application;
 
+import com.bifos.assistant.chat.delivery.application.dto.DeliveryItemRef;
 import com.bifos.assistant.chat.turn.application.dto.ActivitySummary;
 import com.bifos.assistant.chat.turn.application.dto.DelegationLine;
 import com.bifos.assistant.chat.turn.application.dto.MentionMarks;
@@ -183,10 +184,12 @@ public class ChatService {
      * 대화 잠금은 부르는 쪽에서 잡고, 잠금 전에 본 목록은 여기서 다시 읽는다.
      * 알림 줄과 전달 표시, 자동 turn 수, 전달 묶음과 첫 시도는 한 트랜잭션에 적는다.
      * Hermes 가 실패하면 시도에 남기고 같은 결과로 다시 깨우지 않는다.
+     *
+     * @param onDeferred 사람이 시작한 일의 결과를 먼저 전하느라 일부러 다음 turn 으로 미룬 결과를 받는다. 미룬 것이 없으면 부르지 않는다
      */
     public Optional<ChatTurn> runDelegationResults(
-        CurrentUser owner, Long conversationId, TurnHandle handle, Consumer<ChatEvent> onEvent) {
-        return chatDeliveryTurns.runDelegationResults(owner, conversationId, handle, onEvent);
+        CurrentUser owner, Long conversationId, TurnHandle handle, Consumer<ChatEvent> onEvent, Consumer<Set<DeliveryItemRef>> onDeferred) {
+        return chatDeliveryTurns.runDelegationResults(owner, conversationId, handle, onEvent, onDeferred);
     }
 
 

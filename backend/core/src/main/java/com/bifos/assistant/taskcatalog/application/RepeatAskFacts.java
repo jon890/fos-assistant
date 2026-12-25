@@ -1,5 +1,6 @@
 package com.bifos.assistant.taskcatalog.application;
 
+import com.bifos.assistant.taskcatalog.application.dto.BasisState;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.feedback.application.dto.ReactionRecord;
@@ -136,7 +137,7 @@ class RepeatAskFacts {
             }
             for (SuggestedCard card : cards) {
                 ReactionRecord control = controls.get(card.id());
-                if (card.repeat() && "HIDDEN".equals(CatalogBasisLedger.state(control)) && control.occurredAt().plus(WINDOW).isAfter(now)) {
+                if (card.repeat() && CatalogBasisLedger.state(control) == BasisState.HIDDEN && control.occurredAt().plus(WINDOW).isAfter(now)) {
                     resting.put(card.id(), new RestingCard(card.title(), control.occurredAt().plus(WINDOW)));
                 }
             }

@@ -2,16 +2,24 @@
 // PR 의 Claude 리뷰를 준비하고 게시한다. .github/workflows/claude-review.yml 이 부른다.
 //
 //   node claude-review.ts prepare <폴더>    볼 범위를 정하고 모델이 읽을 파일을 폴더에 쓴다. PR head 를 받은 저장소에서 돈다
-//   node claude-review.ts model <실행 기록>  실제로 쓴 모델 id 를 남긴다
-//   node claude-review.ts publish           모델이 낸 JSON 을 리뷰 한 건으로 게시한다. 실패하면 체크가 실패한다
+//   node claude-review.ts record <폴더>     부분 하나의 모델 출력과 실제로 쓴 모델 id 를 폴더에 쓴다
+//   node claude-review.ts publish <폴더>    부분마다 낸 JSON 을 합쳐 리뷰 한 건으로 게시한다. 실패하면 체크가 실패한다
 //
+//   node claude-review.ts model <실행 기록>  옛 워크플로가 부른다. 실제로 쓴 모델 id 를 출력으로 남긴다
+//
+// 옛 워크플로는 폴더 바로 아래의 입력을 한 번에 읽히고, publish 를 폴더 없이 불러 결과를 환경 변수로 준다.
+// 새 워크플로(PR 2751)가 main 에 들어가면 그 길(model, singleResult, prompt 출력, 폴더 바로 아래의 입력)을 지운다.
+//
+// 새 워크플로는 diff 가 크면 파일 단위로 나눠 부분마다 모델을 따로 부른다. 작으면 부분이 하나라 한 번만 부른다.
 // 모델은 읽기만 하고 게시는 이 스크립트가 한다. 모델을 부르는 job 에는 쓰기 권한이 없다.
 // 의존 설치 없이 돌아 Node 내장 모듈과 gh, git 만 쓴다.
 import { execFileSync, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import {
   appendFileSync,
+  existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   writeFileSync,
@@ -23,14 +31,18 @@ import {
   readDiff,
   renderDiff,
   reviewRange,
+  splitFiles,
+  type DiffFile,
   type Range,
 } from "./review-range.ts";
 import {
   RESULT_SCHEMA,
   buildReview,
-  parseResult,
+  mergeResults,
   readMark,
   type Mark,
+  type Part,
+  type Result,
   type Thread,
 } from "./review-report.ts";
 
@@ -89,6 +101,74 @@ export function skipReason(mode: Range["mode"], changed: number): string {
 /** 볼 변경이 있거나, 닫혔지만 고쳐졌는지 아직 확인하지 않은 지적이 있으면 모델을 부른다. */
 export function needsModel(files: number, threads: Thread[]): boolean {
   return files > 0 || threads.some(({ resolved }) => resolved);
+}
+
+type PartInput = Part & { diff: string; index: string };
+
+/**
+ * 부분마다 모델이 읽을 입력을 만든다. 앞 지적은 그 파일을 보는 부분이, 어느 부분에도 없는 파일의 지적은 첫 부분이 확인한다.
+ * 나머지 파일도 이름은 알려 준다. 함께 바뀐 파일을 저장소에서 찾아 읽을 수 있게 하려는 것이다.
+ */
+export function partInputs(
+  changes: DiffFile[],
+  threads: Thread[],
+  limit?: number,
+): PartInput[] {
+  const split = splitFiles(changes, limit);
+  const ownerOf = (path: string) =>
+    Math.max(
+      0,
+      split.findIndex((files) => files.some((file) => file.path === path)),
+    );
+  return split.map((files, at) => {
+    const { diff, index } = renderDiff(files);
+    const inPart = new Set(files);
+    const others = changes.filter((file) => !inPart.has(file));
+    const rest = renderDiff(others).index.replace(
+      /: diff\.txt \d+~\d+줄$/gm,
+      ": 다른 부분이 본다",
+    );
+    return {
+      number: at + 1,
+      name:
+        split.length === 1
+          ? ""
+          : `${at + 1}/${split.length} 부분(${files[0].path} 부터 ${files.at(-1)!.path} 까지 ${files.length}개)`,
+      threads: threads
+        .filter(({ path }) => ownerOf(path) === at)
+        .map(({ id }) => id),
+      diff: files.length > 0 ? diff : "",
+      index: [index, rest].filter((text) => text.trim()).join(""),
+    };
+  });
+}
+
+/** 부분 하나의 결과. key 는 준비한 실행의 번호다. 다시 돌렸을 때 앞 준비의 결과를 섞지 않는다. */
+export type Recorded = {
+  key: string;
+  number: number;
+  result: string;
+  used: string;
+};
+
+/** 이번 준비에서 나온 결과만 고른다. */
+export function outputsOf(records: Recorded[], key: string) {
+  const mine = records.filter((record) => key !== "" && record.key === key);
+  return {
+    results: new Map(mine.map(({ number, result }) => [number, result])),
+    used: [...new Set(mine.flatMap(({ used }) => used.split(", ")))]
+      .toSorted()
+      .join(", "),
+  };
+}
+
+/** 옛 워크플로가 한 번 불러 받은 결과. 앞 지적을 모두 맡은 한 부분으로 읽어 같은 검사를 거친다. */
+export function singleResult(
+  text: string | undefined,
+  threads: Thread[],
+): Result {
+  const part = { number: 1, name: "", threads: threads.map(({ id }) => id) };
+  return mergeResults([part], new Map([[1, text ?? ""]]), threads);
 }
 
 /** 우리 봇이 남긴 가장 최근 기록. 누구나 리뷰를 달 수 있어 작성자를 먼저 본다. */
@@ -242,13 +322,28 @@ function prepare(directory: string): void {
   const scope =
     range.mode === "full" ? "PR 전체" : `${again!.slice(0, 7)} 뒤의 변경`;
 
-  mkdirSync(directory, { recursive: true });
-  const write = (name: string, text: string) =>
-    writeFileSync(join(directory, name), text);
-  write("diff.txt", diff);
-  write("files.txt", index);
-  write("previous.json", JSON.stringify(threads, null, 2) + "\n");
-  write("pr.md", `# ${pull.title}\n\n${pull.body ?? ""}\n`);
+  const inputs = partInputs(changes, threads);
+  const writeInput = (
+    folder: string,
+    input: { diff: string; index: string; threads: number[] },
+  ) => {
+    mkdirSync(folder, { recursive: true });
+    const write = (name: string, text: string) =>
+      writeFileSync(join(folder, name), text);
+    const mine = threads.filter(({ id }) => input.threads.includes(id));
+    write("diff.txt", input.diff);
+    write("files.txt", input.index);
+    write("previous.json", JSON.stringify(mine, null, 2) + "\n");
+    write("pr.md", `# ${pull.title}\n\n${pull.body ?? ""}\n`);
+  };
+  for (const part of inputs)
+    writeInput(join(directory, String(part.number)), part);
+  const all = threads.map(({ id }) => id);
+  writeInput(directory, { diff, index, threads: all });
+  const prompt = reviewPrompt().replaceAll(
+    "{{RISK_LABELS}}",
+    labels.filter((label) => label.startsWith("위험:")).join(", ") || "없음",
+  );
 
   const needed = needsModel(count, threads);
   const skipped = needed ? "" : skipReason(range.mode, changes.length);
@@ -259,38 +354,96 @@ function prepare(directory: string): void {
     model,
     scope,
     schema: JSON.stringify(RESULT_SCHEMA),
-    prompt: reviewPrompt()
+    prompt: prompt
       .replaceAll("{{INPUT}}", directory)
-      .replaceAll("{{SCOPE}}", scope)
-      .replaceAll(
-        "{{RISK_LABELS}}",
-        labels.filter((label) => label.startsWith("위험:")).join(", ") ||
-          "없음",
-      ),
+      .replaceAll("{{SCOPE}}", scope),
+    key: randomUUID(),
+    parts: JSON.stringify(
+      inputs.map(({ number, name, threads }) => ({ number, name, threads })),
+    ),
+    // 실행 화면의 job 이름과 모델에 줄 지시문이다. 부분마다 job 하나가 돈다.
+    matrix: JSON.stringify(
+      inputs.map(({ number }) => ({
+        number,
+        label: inputs.length === 1 ? "" : ` ${number}/${inputs.length}`,
+        prompt: prompt
+          .replaceAll("{{INPUT}}", join(directory, String(number)))
+          .replaceAll(
+            "{{SCOPE}}",
+            inputs.length === 1
+              ? scope
+              : `${scope}(파일 단위로 나눈 ${inputs.length}개 가운데 ${number}번째 부분)`,
+          ),
+      })),
+    ),
   });
   summary(
     needed
-      ? `리뷰 범위: ${scope}, 파일 ${count}개, 확인할 앞 지적 ${threads.length}건. 부를 모델: \`${model}\``
+      ? `리뷰 범위: ${scope}, 파일 ${count}개, 확인할 앞 지적 ${threads.length}건. 부를 모델: \`${model}\`, 부르는 횟수: ${inputs.length}`
       : `${skipped}.`,
   );
 }
 
-function recordModel(file: string | undefined): void {
+/** 읽지 못해도 리뷰는 게시한다. */
+function readModels(file: string | undefined): string {
   let model = "읽지 못함";
   try {
     if (file) model = modelsUsed(readFileSync(file, "utf8"));
   } catch (error) {
     console.error(error);
   }
-  output({ used: model });
   summary(`실제로 쓴 모델: \`${model}\``);
+  return model;
 }
 
-function publish(): void {
-  const { repo, number } = target();
+function record(directory: string): void {
   const env = process.env;
+  const number = Number(env.REVIEW_PART);
+  if (!Number.isInteger(number) || number < 1)
+    throw new Error("부분 번호는 양의 정수여야 한다");
+  const recorded: Recorded = {
+    key: env.REVIEW_KEY ?? "",
+    number,
+    result: env.REVIEW_RESULT ?? "",
+    used: readModels(env.EXECUTION_FILE),
+  };
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(
+    join(directory, `result-${number}.json`),
+    JSON.stringify(recorded),
+  );
+}
+
+function readRecords(directory: string): Recorded[] {
+  if (!existsSync(directory)) return [];
+  return readdirSync(directory)
+    .filter((name) => /^result-\d+\.json$/.test(name))
+    .map(
+      (name) =>
+        JSON.parse(readFileSync(join(directory, name), "utf8")) as Recorded,
+    );
+}
+
+/** 부분마다 낸 결과를 합친다. */
+function readParts(directory: string, threads: Thread[]) {
+  const env = process.env;
+  const parts = JSON.parse(env.REVIEW_PARTS || "[]") as Part[];
+  const { results, used } = outputsOf(
+    readRecords(directory),
+    env.REVIEW_KEY ?? "",
+  );
+  const result = mergeResults(parts, results, threads);
   if (env.REVIEW_JOB !== "success")
     throw new Error(`리뷰 작업이 성공하지 못했다(${env.REVIEW_JOB})`);
+  return { result, used };
+}
+
+function publish(directory: string | undefined): void {
+  const { repo, number } = target();
+  const env = process.env;
+  const before = directory ? env.REVIEW_PREPARE : env.REVIEW_JOB;
+  if (before !== "success")
+    throw new Error(`리뷰 작업이 성공하지 못했다(${before})`);
   const pull = JSON.parse(gh(["api", `repos/${repo}/pulls/${number}`])) as Pull;
   const head = env.REVIEW_HEAD ?? "";
   if (pull.head.sha !== head)
@@ -304,16 +457,22 @@ function publish(): void {
     pages(`repos/${repo}/pulls/${number}/reviews?per_page=100`),
   );
   const threads = loadThreads(repo, number, last?.settled ?? []);
-  const result = parseResult(env.REVIEW_RESULT ?? "", threads);
+  const { result, used } = directory
+    ? readParts(directory, threads)
+    : {
+        result: singleResult(env.REVIEW_RESULT, threads),
+        used: env.REVIEW_MODEL ?? "",
+      };
   const ancestor = git(".", ["merge-base", pull.base.sha, head]).trim();
   const review = buildReview({
     result,
     threads,
     last,
     files: readDiff(".", ancestor, head),
+    repo,
     head,
     scope: env.REVIEW_SCOPE ?? "",
-    model: env.REVIEW_MODEL ?? "",
+    model: used,
     requested: env.REVIEW_REQUESTED ?? "",
   });
   const posted = JSON.parse(
@@ -331,7 +490,9 @@ function publish(): void {
   ) as { html_url: string };
   summary(`리뷰를 게시했다: ${posted.html_url}`);
   if (!result.complete)
-    throw new Error("모델이 볼 범위를 끝까지 보지 못했다. 다시 돌린다");
+    throw new Error(
+      `모델이 볼 범위를 끝까지 보지 못했다. 다시 돌린다. ${result.unfinished.join(", ")}`.trim(),
+    );
 }
 
 function target(): { repo: string; number: string } {
@@ -363,11 +524,12 @@ if (
   const [command, argument] = process.argv.slice(2);
   try {
     if (command === "prepare" && argument) prepare(argument);
-    else if (command === "model") recordModel(argument);
-    else if (command === "publish") publish();
+    else if (command === "record" && argument) record(argument);
+    else if (command === "model") output({ used: readModels(argument) });
+    else if (command === "publish") publish(argument);
     else
       throw new Error(
-        "사용법: claude-review.ts prepare <폴더> | model <실행 기록> | publish",
+        "사용법: claude-review.ts prepare <폴더> | record <폴더> | model <실행 기록> | publish [폴더]",
       );
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

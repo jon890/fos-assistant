@@ -1,10 +1,15 @@
 package com.bifos.assistant.connector.financial.domain;
 
+import static com.bifos.assistant.connector.financial.domain.ConnectorExecutionSnapshot.constant;
 import static com.bifos.assistant.connector.financial.domain.ConnectorExecutionSnapshot.equal;
 import static com.bifos.assistant.connector.financial.domain.ConnectorExecutionSnapshot.keys;
 import static com.bifos.assistant.connector.financial.domain.ConnectorExecutionSnapshot.require;
 import static com.bifos.assistant.connector.financial.domain.ConnectorExecutionSnapshot.text;
 
+import com.bifos.assistant.connector.financial.domain.type.ConditionalOrderType;
+import com.bifos.assistant.connector.financial.domain.type.FinancialOperation;
+import com.bifos.assistant.connector.financial.domain.type.OrderPricing;
+import com.bifos.assistant.connector.financial.domain.type.OrderSide;
 import com.bifos.assistant.shared.util.Sha256;
 import java.math.BigDecimal;
 import java.nio.CharBuffer;
@@ -35,11 +40,11 @@ final class ConnectorConditionalSnapshot {
 
 
     /** 정확한 키 집합과 의미 보존을 함께 판정한다. */
-    static void validate(JsonNode input, JsonNode args, JsonNode summary, JsonNode scope, String operation) {
+    static void validate(JsonNode input, JsonNode args, JsonNode summary, JsonNode scope, FinancialOperation operation) {
         ConnectorPreparedDisplay.summaryKeys(summary, SUMMARY);
         keys(scope, Set.of("account_seq"));
         require("CONDITIONAL".equals(text(summary.get("orderKind"), 1, 16)));
-        require(operation.equals(text(summary.get("operation"), 1, 6)));
+        require(operation.name().equals(text(summary.get("operation"), 1, 6)));
         require(text(summary.get("account"), 4, 4).matches("[0-9]{4}"));
         String market = market(args);
         require(market.equals(text(summary.get("market"), 2, 2)));
@@ -47,7 +52,7 @@ final class ConnectorConditionalSnapshot {
         equal(args.get("account_seq"), scope.get("account_seq"));
         Set<String> model = new HashSet<>();
         Set<String> execution = new HashSet<>(Set.of("account_seq", "market", "currency"));
-        if ("CREATE".equals(operation)) {
+        if (operation == FinancialOperation.CREATE) {
             model.add("symbol");
             execution.addAll(Set.of("symbol", "clientOrderId"));
             symbol(input.get("symbol"));
@@ -65,8 +70,8 @@ final class ConnectorConditionalSnapshot {
             equal(summary.get("original"), args.get("expected_conditional_order"));
             equal(summary.get("original").get("conditionalOrderId"), args.get("conditionalOrderId"));
         }
-        if (!"CANCEL".equals(operation)) {
-            boolean create = "CREATE".equals(operation);
+        if (operation != FinancialOperation.CANCEL) {
+            boolean create = operation == FinancialOperation.CREATE;
             model.addAll(WRITE);
             execution.addAll(WRITE);
             // 만들기는 모델이 만료일을 뺄 수 있다. 준비가 넣은 기본값은 정규화 기록의 맨 끝에 있다(spec DECISION32).
@@ -100,8 +105,8 @@ final class ConnectorConditionalSnapshot {
     }
 
 
-    private static void display(JsonNode args, JsonNode summary, String operation) {
-        JsonNode shown = "CANCEL".equals(operation) ? summary.get("original") : args;
+    private static void display(JsonNode args, JsonNode summary, FinancialOperation operation) {
+        JsonNode shown = operation == FinancialOperation.CANCEL ? summary.get("original") : args;
         for (String field : Set.of("type", "quantity", "orderType", "expireDate", "first", "second")) {
             JsonNode value = shown.get(field);
             if (value == null) {
@@ -110,7 +115,7 @@ final class ConnectorConditionalSnapshot {
                 equal(summary.get(field), value);
             }
         }
-        JsonNode symbol = "CREATE".equals(operation) ? args.get("symbol") : summary.get("original").get("symbol");
+        JsonNode symbol = operation == FinancialOperation.CREATE ? args.get("symbol") : summary.get("original").get("symbol");
         equal(summary.get("symbol"), symbol);
     }
 
@@ -125,21 +130,21 @@ final class ConnectorConditionalSnapshot {
 
 
     private static void write(JsonNode node, String market, boolean defaulted) {
-        String type = enumeration(node.get("type"), Set.of("SINGLE", "OCO", "OTO"));
-        String orderType = enumeration(node.get("orderType"), Set.of("LIMIT", "MARKET"));
+        ConditionalOrderType type = constant(ConditionalOrderType.class, text(node.get("type"), 1, 32));
+        OrderPricing pricing = constant(OrderPricing.class, text(node.get("orderType"), 1, 32));
         decimal(node.get("quantity"));
         if (!defaulted) {
             date(node.get("expireDate"));
         }
-        require(node.has("second") != "SINGLE".equals(type));
-        require("SINGLE".equals(type) || "LIMIT".equals(orderType));
+        require(node.has("second") != (type == ConditionalOrderType.SINGLE));
+        require(type == ConditionalOrderType.SINGLE || pricing == OrderPricing.LIMIT);
         for (String name : List.of("first", "second")) {
             if (!node.has(name)) {
                 continue;
             }
             JsonNode leg = node.get(name);
-            keys(leg, "LIMIT".equals(orderType) ? Set.of("orderSide", "triggerPrice", "orderPrice") : Set.of("orderSide", "triggerPrice"));
-            enumeration(leg.get("orderSide"), Set.of("BUY", "SELL"));
+            keys(leg, pricing == OrderPricing.LIMIT ? Set.of("orderSide", "triggerPrice", "orderPrice") : Set.of("orderSide", "triggerPrice"));
+            constant(OrderSide.class, text(leg.get("orderSide"), 1, 32));
             decimal(leg.get("triggerPrice"));
             if (leg.has("orderPrice")) {
                 String price = decimal(leg.get("orderPrice"));
@@ -147,14 +152,19 @@ final class ConnectorConditionalSnapshot {
                 require("KR".equals(market) ? scale <= 0 : scale <= (new BigDecimal(price).compareTo(BigDecimal.ONE) < 0 ? 4 : 2));
             }
         }
-        if (!"SINGLE".equals(type)) {
-            require("SELL".equals(node.get("second").get("orderSide").stringValue()));
-            require(("OCO".equals(type) ? "SELL" : "BUY").equals(node.get("first").get("orderSide").stringValue()));
-            if ("OCO".equals(type)) {
+        if (type != ConditionalOrderType.SINGLE) {
+            require(side(node, "second") == OrderSide.SELL);
+            require(side(node, "first") == (type == ConditionalOrderType.OCO ? OrderSide.SELL : OrderSide.BUY));
+            if (type == ConditionalOrderType.OCO) {
                 require(new BigDecimal(node.get("first").get("triggerPrice").stringValue())
                     .compareTo(new BigDecimal(node.get("second").get("triggerPrice").stringValue())) > 0);
             }
         }
+    }
+
+
+    private static OrderSide side(JsonNode node, String leg) {
+        return constant(OrderSide.class, text(node.get(leg).get("orderSide"), 1, 32));
     }
 
 
@@ -163,9 +173,9 @@ final class ConnectorConditionalSnapshot {
         id(node.get("conditionalOrderId"));
         symbol(node.get("symbol"));
         require(market.equals(text(node.get("market"), 2, 2)));
-        String type = enumeration(node.get("type"), Set.of("SINGLE", "OCO", "OTO"));
+        ConditionalOrderType type = constant(ConditionalOrderType.class, text(node.get("type"), 1, 32));
         enumeration(node.get("status"), STATUS);
-        enumeration(node.get("orderType"), Set.of("LIMIT", "MARKET"));
+        constant(OrderPricing.class, text(node.get("orderType"), 1, 32));
         decimal(node.get("quantity"));
         if (node.has("expireDate")) {
             date(node.get("expireDate"));
@@ -178,7 +188,7 @@ final class ConnectorConditionalSnapshot {
             require(false);
         }
         JsonNode second = node.get("second");
-        require("SINGLE".equals(type) ? second == null || second.isNull() : second != null && second.isObject());
+        require(type == ConditionalOrderType.SINGLE ? second == null || second.isNull() : second != null && second.isObject());
         detailLeg(node.get("first"));
         if (second != null && !second.isNull()) {
             detailLeg(second);
@@ -193,7 +203,7 @@ final class ConnectorConditionalSnapshot {
         Set<String> status = new HashSet<>(STATUS);
         status.addAll(Set.of("HOLDING", "CANCELED"));
         enumeration(leg.get("status"), status);
-        enumeration(leg.get("orderSide"), Set.of("BUY", "SELL"));
+        constant(OrderSide.class, text(leg.get("orderSide"), 1, 32));
         for (String name : Set.of("triggerPrice", "targetProfitRate", "orderPrice")) {
             if (leg.has(name) && !leg.get(name).isNull()) {
                 if ("targetProfitRate".equals(name)) {
@@ -251,18 +261,18 @@ final class ConnectorConditionalSnapshot {
 
 
     /** operation별 고정 경로를 UTF-8 길이 접두 표기로 인코딩한다. */
-    static String requestKey(JsonNode args, Long userId, String connectorId, String tool, String operation) {
+    static String requestKey(JsonNode args, Long userId, String connectorId, String tool, FinancialOperation operation) {
         StringBuilder body = new StringBuilder(lp("fos-conditional-intent-v2"));
         String[] names = {"operation", "userId", "connectorId", "tool"};
-        String[] values = {operation, userId.toString(), connectorId, tool};
+        String[] values = {operation.name(), userId.toString(), connectorId, tool};
         for (int i = 0; i < names.length; i++) {
             body.append(lp(names[i])).append('S').append(lp(values[i]));
         }
         for (String name : List.of("account_seq", "market", "currency")) {
             append(body, name, args);
         }
-        append(body, "CREATE".equals(operation) ? "symbol" : "conditionalOrderId", args);
-        if (!"CANCEL".equals(operation)) {
+        append(body, operation == FinancialOperation.CREATE ? "symbol" : "conditionalOrderId", args);
+        if (operation != FinancialOperation.CANCEL) {
             for (String name : List.of("type", "quantity", "orderType", "expireDate", "first", "first.orderSide", "first.triggerPrice", "first.orderPrice",
                 "second", "second.orderSide", "second.triggerPrice", "second.orderPrice")) {
                 append(body, name, args);
