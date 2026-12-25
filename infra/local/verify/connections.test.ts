@@ -23,6 +23,7 @@ const ready = { ...binding, status: "READY" as const, preparing: false };
 const connector = (id: string, ...bindings: Connector["bindings"]) => ({
   id,
   myStatus: "READY" as const,
+  needsShell: true,
   bindings,
 });
 const person = {
@@ -127,6 +128,12 @@ test("떼어 둔 연결은 60초만 기다리고 실패로 세지 않은 채 따
     "붙지 않음  관리자 a: 에이전트에 붙어 있지 않다",
     "준비됨  관리자 b → main",
   ]);
+});
+
+test("저절로 붙는 연결이 붙어 있지 않으면 붙이기 실패일 수 있다고 알린다", async () => {
+  const it = server([[{ ...connector("a"), needsShell: false }]]);
+  assert.equal(await it.run(), true);
+  assert.match(it.lines[0], /^붙지 않음 {2}관리자 a: .*붙이기가 실패한 것이다/);
 });
 
 test("붙어 있지 않다가 60초 안에 붙으면 이어서 기다린다", async () => {

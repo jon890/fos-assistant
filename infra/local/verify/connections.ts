@@ -27,6 +27,8 @@ type Binding = {
 export type Connector = {
   id: string;
   myStatus: "PENDING" | "READY" | "DISCONNECTED";
+  /** 참이면 사용자가 뗄 수 있는 독립 기능이다. 거짓이면 서버가 기본 비서에 붙여 두며 화면에서 떼지 못한다. */
+  needsShell: boolean;
   bindings: Binding[];
 };
 
@@ -83,7 +85,14 @@ export function connectionStates(
   if (connector.bindings.length === 0)
     return [
       attachFailure === undefined
-        ? { id, name, state: "detached", detail: "에이전트에 붙어 있지 않다" }
+        ? {
+            id,
+            name,
+            state: "detached",
+            detail: connector.needsShell
+              ? "에이전트에 붙어 있지 않다"
+              : "에이전트에 붙어 있지 않다. 저절로 붙는 연결이라, 일부러 떼지 않았으면 붙이기가 실패한 것이다",
+          }
         : {
             id,
             name,
