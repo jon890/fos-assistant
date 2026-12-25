@@ -8,6 +8,7 @@ import com.bifos.assistant.browser.application.port.BrowserTurnHolders.HolderSta
 import com.bifos.assistant.browser.config.BrowserTurnProperties;
 import com.bifos.assistant.browser.lock.application.BrowserTurnLine.BrowserTurnHolder;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
+import com.bifos.assistant.browser.lock.application.dto.BrowserTurnHold;
 import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
@@ -332,18 +333,26 @@ public class BrowserTurns {
 
 
     /**
-     * 카드를 닫기 전에 그 일의 자리를 "돌려주는 중" 으로 표시하거나 푼다. 표시한 자리는 카드가 닫혀도 {@link #refresh} 가 빼지 않는다. 이어 가는 turn 이
-     * {@link #handOver} 나 같은 대화로 받으면 풀리고, 처리가 죽어도 {@code resume-hold} 가 지나면 풀린다(설계의 「카드를 닫기 전의 표시」).
+     * 카드를 닫기 전에 그 일의 자리를 "돌려주는 중" 으로 표시하고 붙잡은 표를 준다. 표시한 자리는 카드가 닫혀도 {@link #refresh} 가 빼지 않는다. 이어 가는 turn 이
+     * {@link #handOver} 나 같은 대화로 받으면 풀리고, 여러 길이 함께 붙잡았으면 모두 {@link #release} 로 놓아야 풀린다. 처리가 죽어도 {@code resume-hold} 가 지나면
+     * 풀린다(설계의 「카드를 닫기 전의 표시」).
+     *
+     * @return 붙잡은 표. 그 열쇠가 줄에 없으면 비었다
      */
-    public void holdForHandOver(Long userId, String key, boolean held) {
+    public Optional<BrowserTurnHold> hold(Long userId, String key) {
         BrowserTurnLine line = line(userId);
         synchronized (line) {
-            if (!held) {
-                line.resuming.remove(key);
-            } else if (!line.passing && line.inLine(key)) {
-                line.resuming.put(key, clock.instant());
-            }
+            return line.passing || !line.inLine(key) ? Optional.empty() : Optional.of(line.holdForResume(key, clock.instant()));
         }
+    }
+
+
+    /** {@link #hold} 로 받은 자기 표만 놓는다. 다른 쪽이 붙잡은 표는 남고, 표시가 이미 풀렸으면 아무것도 하지 않는다. */
+    public void release(Long userId, BrowserTurnHold hold) {
+        read(userId, null, line -> {
+            line.releaseResume(hold);
+            return null;
+        });
     }
 
 

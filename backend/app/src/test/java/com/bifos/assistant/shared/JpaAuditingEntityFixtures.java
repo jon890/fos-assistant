@@ -38,7 +38,7 @@ import com.bifos.assistant.quality.domain.type.QualityRunKind;
 import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.domain.HermesSessionBinding;
-import com.bifos.assistant.people.domain.AllowedPerson;
+import com.bifos.assistant.user.domain.AllowedPerson;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.shared.domain.CreatedAtEntity;
@@ -104,7 +104,7 @@ final class JpaAuditingEntityFixtures {
         add(entityManager, rows, QualityRun.start(user.groupId(), QualityRunKind.DEPLOY_CHECK, QualityRunTrigger.PIPELINE, user.id(), BUSINESS));
         add(entityManager, rows, ChatArtifact.of(conversation.id(), 1L, unique, 1L));
         add(entityManager, rows, ChatAttachment.of(conversation.id(), user.id(), "audit.txt", "text/plain", 1, BUSINESS.plusSeconds(60)));
-        add(entityManager, rows, ResultDelivery.opened(conversation.id(), "{\"version\":1,\"items\":[]}", null, BUSINESS));
+        add(entityManager, rows, ResultDelivery.opened(conversation.id(), List.of(), null, BUSINESS));
         add(entityManager, rows, ConnectorActionExecution.stored(action, connection.id(), binding.id(), BUSINESS, BUSINESS,
             "{}", "{}", "{}", null, "f".repeat(64), "f".repeat(64), unique, "audit"));
         add(entityManager, rows, new ContentDraft(unique, conversation.id(), user.id(), BUSINESS.plusSeconds(60)));

@@ -6,11 +6,11 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 
 import com.bifos.assistant.hermes.application.dto.ConnectorApprovedExecution;
 import com.bifos.assistant.hermes.application.dto.ConnectorCallSucceeded;
-import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.hermes.domain.CallResult;
 import com.bifos.assistant.hermes.infra.HttpHermesConnectorClient;
 import com.bifos.assistant.hermes.infra.SandboxAttachmentDirectory;
 import com.bifos.assistant.shared.util.Sha256;
+import com.bifos.assistant.testsupport.TestHermesProperties;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -175,7 +175,7 @@ class HttpHermesConnectorUseTest {
 
     private HttpHermesConnectorClient client(ApplicationEventPublisher events) {
         var client = new HttpHermesConnectorClient(
-            new HermesProperties("unused", BASE, "test-dashboard-token", BASE, null, null, null, null),
+            TestHermesProperties.of("unused", BASE, "test-dashboard-token", BASE),
             new SandboxAttachmentDirectory(attachmentRoot.toString()), null, events);
         for (String field : List.of("client", "executeClient", "prepareClient", "offerClient")) {
             ReflectionTestUtils.setField(client, field, rest);

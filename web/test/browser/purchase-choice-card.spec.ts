@@ -2038,6 +2038,25 @@ test("비서가 동의한 판매처는 할인 아래와 카드에 상태대로 �
   await expect(lines).toHaveText(texts);
 });
 
+test("같은 일에서 앞서 닫은 결제가 있으면 후보 카드에 그 결제를 알리고, 없으면 알림 줄을 두지 않는다", async ({
+  page,
+}) => {
+  const closedNote =
+    "앞서 「컵」 결제를 그만두셨어요. 같은 주문이 아닌지 확인해 주세요.";
+  const state = await openWith(page, [
+    offer(choice({ stage: "CANDIDATES", closedNote })),
+  ]);
+  const card = page.getByTestId("purchase-choice-card");
+  await expect(card.getByTestId("purchase-choice-closed-note")).toHaveText(
+    closedNote,
+  );
+
+  state.offers = [offer(choice({ stage: "CANDIDATES" }))];
+  await page.reload();
+  await expect(card.getByTestId("purchase-choice-candidates")).toBeVisible();
+  await expect(card.getByTestId("purchase-choice-closed-note")).toHaveCount(0);
+});
+
 test("화면에서 기한이 지났는데 서버가 아직 기한 지남을 주지 않아도 동의한 판매처 줄은 한 번 보인다", async ({
   page,
 }) => {

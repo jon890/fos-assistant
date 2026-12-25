@@ -275,7 +275,7 @@ class ConnectorActionServiceTest {
         UUID actionId = ask(WRITE, ARGS).actionId();
         var before = actions.findByPublicId(actionId).orElseThrow();
         assertThat(before.argsKeyId()).isNotNull();
-        assertThat(before.storedArgsJson()).startsWith("v1.").doesNotContain("안녕");
+        assertThat(before.storedArgsJson().text()).startsWith("v1.").doesNotContain("안녕");
         assertThat(JSON.readTree(service.listForConversation(me, CONVERSATION).getFirst().argsJson())).isEqualTo(JSON.readTree(ARGS));
         assertThat(service.approve(me, actionId, null).status()).isEqualTo(ActionStatus.SUCCEEDED);
         verify(connector).execute(PROFILE, DEMO, "mcp__demo__write_note", ARGS);
@@ -284,7 +284,7 @@ class ConnectorActionServiceTest {
         assertThat(after.storedResultText()).startsWith("v1.").doesNotContain("saved");
         assertThat(after.resultText()).isEqualTo("{\"saved\":true}");
         assertThat(cipher.open(after.argsKeyId(), owner.id() + 1,
-            "connector_action:" + after.id() + ":column:args_json:user:" + (owner.id() + 1), after.storedArgsJson())).isEmpty();
+            "connector_action:" + after.id() + ":column:args_json:user:" + (owner.id() + 1), after.storedArgsJson().text())).isEmpty();
         var admin = new CurrentUser(owner.id() + 1, "admin@example.test", "관리자", 1L, UserRole.ADMIN);
         assertThatThrownBy(() -> service.approve(admin, actionId, null)).isInstanceOf(ApiException.class);
     }
@@ -295,8 +295,8 @@ class ConnectorActionServiceTest {
     void rejectsArgumentsMovedBetweenActions() {
         var first = actions.findByPublicId(ask(WRITE, ARGS).actionId()).orElseThrow();
         var second = actions.findByPublicId(ask(WRITE, "{\"text\":\"둘째 글\"}").actionId()).orElseThrow();
-        jdbc.update("update connector_action set args_json = ? where id = ?", second.storedArgsJson(), first.id());
-        jdbc.update("update connector_action set args_json = ? where id = ?", first.storedArgsJson(), second.id());
+        jdbc.update("update connector_action set args_json = ? where id = ?", second.storedArgsJson().text(), first.id());
+        jdbc.update("update connector_action set args_json = ? where id = ?", first.storedArgsJson().text(), second.id());
         for (var row : List.of(first, second)) {
             assertThat(service.approve(me, row.publicId(), null).status()).isEqualTo(ActionStatus.REJECTED);
             assertThat(actions.findById(row.id()).orElseThrow().errorCode()).isEqualTo(ConnectorAction.NOT_EXECUTABLE);
@@ -326,7 +326,7 @@ class ConnectorActionServiceTest {
         try {
             UUID actionId = ask(WRITE, ARGS).actionId();
             var action = actions.findByPublicId(actionId).orElseThrow();
-            assertThat(action.storedArgsJson()).isEqualTo(ARGS);
+            assertThat(action.storedArgsJson().text()).isEqualTo(ARGS);
             assertThat(action.argsKeyId()).isNull();
             assertThat(actions.findById(action.id()).orElseThrow().argsKeyId()).isNull();
             service.approve(me, actionId, null);

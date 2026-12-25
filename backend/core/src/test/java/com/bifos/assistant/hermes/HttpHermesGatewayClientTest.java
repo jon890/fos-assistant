@@ -7,8 +7,8 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
-import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.hermes.infra.HttpHermesGatewayClient;
+import com.bifos.assistant.testsupport.TestHermesProperties;
 import java.time.Instant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -33,7 +33,7 @@ class HttpHermesGatewayClientTest {
         var builder = RestClient.builder();
         server = MockRestServiceServer.bindTo(builder).build();
         client = new HttpHermesGatewayClient(
-            new HermesProperties("unused", BASE + "/", "test-dashboard-token", BASE, null, null, null, null));
+            TestHermesProperties.of("unused", BASE + "/", "test-dashboard-token", BASE));
         ReflectionTestUtils.setField(client, "client", builder.build());
     }
 

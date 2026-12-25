@@ -25,7 +25,8 @@ class ReconcileWaitTest {
         RUN_TIMEOUT,
         Duration.ofSeconds(5),
         Duration.ofSeconds(30),
-        BACKGROUND_RUN_TIMEOUT);
+        BACKGROUND_RUN_TIMEOUT,
+        Duration.ofSeconds(60));
 
 
     @Test

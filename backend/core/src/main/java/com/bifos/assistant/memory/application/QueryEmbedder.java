@@ -22,12 +22,6 @@ public class QueryEmbedder {
     private final EmbeddingClient client;
 
 
-    /** 임베딩을 쓰지 않는 계산이다. 테스트와 측정이 쓴다. */
-    public static QueryEmbedder disabled() {
-        return new QueryEmbedder(MemoryEmbeddingProperties.disabled(), null);
-    }
-
-
     public Optional<float[]> embed(String question) {
         if (!properties.enabled() || question == null || question.isBlank()) {
             return Optional.empty();

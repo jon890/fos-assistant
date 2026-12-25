@@ -4,7 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.CostMode;
@@ -19,10 +22,22 @@ import com.bifos.assistant.browser.application.dto.BrowserScreenInput.Kind;
 import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
+import com.bifos.assistant.browser.lock.application.BrowserTurnSeats;
+import com.bifos.assistant.browser.lock.application.BrowserTurns;
+import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
+import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwner;
 import com.bifos.assistant.shared.concurrent.VirtualThreadBackgroundTasks;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.testsupport.TestClock;
+import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
+import com.bifos.assistant.chat.turn.application.ChatService;
+import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
+import com.bifos.assistant.connector.payment.application.PaymentContinuations;
+import com.bifos.assistant.connector.payment.application.PaymentFlows;
+import com.bifos.assistant.connector.payment.application.PaymentJudgeExecutor;
+import com.bifos.assistant.connector.payment.application.PaymentScreens;
+import com.bifos.assistant.connector.payment.application.dto.PaymentJudgement;
 import java.net.URI;
 import java.util.Map;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -38,7 +53,9 @@ import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.browserlock.application.BrowserGiveBackResumer;
+import com.bifos.assistant.chat.turn.application.dto.ConversationDeleted;
 import com.bifos.assistant.connector.handoff.application.HandoffButtons;
+import com.bifos.assistant.connector.handoff.application.StoppedWorkRelease;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseView;
@@ -68,6 +85,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
@@ -142,6 +160,39 @@ class BrowserGiveBackFlowTest {
 
     @Autowired
     LoginScreens loginScreens;
+
+    @Autowired
+    StoppedWorkRelease stoppedWork;
+
+    @Autowired
+    BrowserTurnSeats turnSeats;
+
+    @Autowired
+    BrowserTurns browserTurns;
+
+    @Autowired
+    PaymentHandoffs paymentHandoffs;
+
+    @Autowired
+    ConnectorHandoffRepository handoffs;
+
+    @Autowired
+    TrackingBackgroundTasks background;
+
+    @Autowired
+    PaymentFlows payments;
+
+    @Autowired
+    PaymentJudgeExecutor judges;
+
+    @Autowired
+    PaymentScreens paymentScreens;
+
+    @Autowired
+    PaymentContinuations continuations;
+
+    @Autowired
+    ChatService chat;
 
     private AppUser owner;
     private Agent agent;
@@ -443,6 +494,196 @@ class BrowserGiveBackFlowTest {
         assertThat(waiting.granted()).as("다른 대화의 일은 맡아 둔 차례 뒤에서 기다린다").isFalse();
         assertThat(waiting.reason()).isEqualTo(BrowserTurnReason.OTHER);
         assertThat(turnRequests.request(resumed).granted()).as("같은 대화의 이어 가는 답이 맡아 둔 차례를 받는다").isTrue();
+    }
+
+
+    @Test
+    @DisplayName("대화를 지운 직후 카드가 닫히기 전에 돌려주면 이어 갈 답이 없으므로, 다른 대화의 일이 맡아 둔 차례를 기다리지 않고 바로 받는다")
+    void deletedConversationDoesNotHoldTurn() throws Exception {
+        AgentExecution stopped = McpCallSigner.running(executions, agents, owner.id(), conversation.id(), PROFILE, "fos-" + UUID.randomUUID());
+        assertThat(turnRequests.request(stopped).granted()).isTrue();
+        handovers.takeOver(owner.id(), conversation.publicId().toString());
+        assertThat(turnRequests.request(stopped).reason()).isEqualTo(BrowserTurnReason.TAKEN);
+        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", stopped.id());
+        jdbc.update("UPDATE conversation SET deleted_at = ? WHERE id = ?", Timestamp.from(now), conversation.id());
+
+        handovers.giveBack(owner.id(), null);
+        stoppedWork.onConversationDeleted(new ConversationDeleted(conversation.id()));
+        background.awaitIdle(Duration.ofSeconds(20));
+
+        assertThat(sent()).noneMatch(text -> text.contains(GIVEN_BACK));
+        assertOtherConversationTakesTurn();
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"지우기의 뒤처리", "돌려주는 도중 지우기의 뒤처리", "STOPPED", "LOGIN_EXPIRED", "INVALID", "UNAVAILABLE", "DEFERRED"})
+    @DisplayName("돌려주기보다 먼저 다른 까닭으로 카드가 닫혔으면 이어 갈 답이 없으므로, 기다리던 다른 대화의 일이 바로 차례를 받는다")
+    void cardClosedBeforeGiveBackDoesNotHoldTurn(String closed) throws Exception {
+        AgentExecution stopped = McpCallSigner.running(executions, agents, owner.id(), conversation.id(), PROFILE, "fos-" + UUID.randomUUID());
+        assertThat(turnRequests.request(stopped).granted()).isTrue();
+        handovers.takeOver(owner.id(), conversation.publicId().toString());
+        assertThat(turnRequests.request(stopped).reason()).isEqualTo(BrowserTurnReason.TAKEN);
+        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", stopped.id());
+        if (closed.endsWith("지우기의 뒤처리")) {
+            if (closed.startsWith("돌려주는 도중")) {
+                // 돌려주기가 자리를 표시한 뒤 카드를 찾기 전에 뒤처리가 카드를 닫는 순서다
+                turnSeats.givingBack(owner.id());
+            }
+            jdbc.update("UPDATE conversation SET deleted_at = ? WHERE id = ?", Timestamp.from(now), conversation.id());
+            stoppedWork.onConversationDeleted(new ConversationDeleted(conversation.id()));
+            background.awaitIdle(Duration.ofSeconds(20));
+        } else {
+            jdbc.update("UPDATE connector_action SET handoff_closed_at = ?, handoff_outcome = ? WHERE origin_execution_id = ?", Timestamp.from(now), closed, stopped.id());
+        }
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM connector_action WHERE origin_execution_id = ? AND handoff_closed_at IS NULL",
+            Integer.class, stopped.id())).as("돌려주기 전에 닫혔다").isZero();
+
+        handovers.giveBack(owner.id(), null);
+
+        assertOtherConversationTakesTurn();
+    }
+
+
+    @Test
+    @DisplayName("답이 도는 중에 주문서 카드를 그만두면 그 답이 도는 동안은 차례를 지키고, 답이 끝나면 이어 갈 일이 없으므로 다음 구매가 바로 차례를 받는다")
+    void stoppedOrderSheetReleasesTurnWhenAnswerEnds() {
+        AgentExecution buying = McpCallSigner.running(executions, agents, owner.id(), conversation.id(), PROFILE, "fos-" + UUID.randomUUID());
+        assertThat(turnRequests.request(buying).granted()).isTrue();
+        var opened = paymentHandoffs.open(owner.id(), buying.id(), "TAB7", PaymentHandoffs.Stage.ORDER_SHEET,
+            new PaymentHandoffs.Order("가게", "두유", List.of(), 1, 1000L));
+        assertThat(opened.opened()).isTrue();
+        assertThat(turnRequests.request(buying).reason()).isEqualTo(BrowserTurnReason.HANDED);
+        UUID sheet = handoffs.findOpen(conversation.id(), owner.id()).getFirst().publicId();
+
+        assertThat(buttons.close(user(), conversation.id(), sheet, HandoffCloseOutcome.STOP)).isEqualTo(HandoffCloseResult.STOPPED);
+
+        Conversation elsewhere = conversations.save(Conversation.startedForRoom(owner.id(), TITLE, agent.id(), now.minus(Duration.ofHours(1))));
+        AgentExecution next = McpCallSigner.running(executions, agents, owner.id(), elsewhere.id(), PROFILE, "fos-" + UUID.randomUUID());
+        assertThat(turnRequests.request(next).granted()).as("답이 아직 돈다").isFalse();
+        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", buying.id());
+        // 답이 끝나면 대화의 turn 이 닫히며 줄을 다시 본다
+        browserTurns.refresh(owner.id());
+        assertThat(turnRequests.request(next).granted()).as("답이 끝났다").isTrue();
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"띠", "카드", "카드를 열 때 시작한 판단이 도는 중에 카드"})
+    @DisplayName("주문서를 직접 결제하고 다 했어요를 누르면, 화면을 확인하는 동안 기다리던 다른 대화의 일보다 주문 내역 확인이 먼저 차례를 받고 그 뒤에 기다리던 일이 받는다")
+    void paymentCheckTakesTurnBeforeOthers(String from) throws Exception {
+        List<Runnable> judging = queueJudgements();
+        doReturn(PaymentJudgement.of(PaymentJudgement.Screen.UNREADABLE)).when(paymentScreens).judge(any(), any(), any(), any(), any());
+        List<Boolean> checked = new ArrayList<>();
+        List<AgentExecution> checks = new ArrayList<>();
+        doAnswer(call -> {
+            AgentExecution check = McpCallSigner.running(executions, agents, owner.id(), conversation.id(), PROFILE, "fos-" + UUID.randomUUID());
+            checks.add(check);
+            call.<Consumer<ChatEvent>>getArgument(5).accept(ChatEvent.started(null, check.id(), null));
+            checked.add(turnRequests.request(check).granted());
+            return null;
+        }).when(chat).runContinuation(any(), any(), any(), anyString(), any(), any());
+        UUID sheet = finishedAnswerWithSheet();
+        AgentExecution other = waitingElsewhere();
+        if (from.startsWith("카드를 열 때")) {
+            payments.view(owner.id(), conversation.id(), sheet, true);
+            assertThat(judging).hasSize(1);
+        }
+
+        assertThat(finish(from, sheet)).isEqualTo(HandoffCloseResult.CHECKING);
+
+        browserTurns.refresh(owner.id());
+        assertThat(turnRequests.request(other).granted()).as("화면을 확인하는 동안").isFalse();
+        assertThat(judging).hasSize(1);
+        judging.getFirst().run();
+        background.awaitIdle(Duration.ofSeconds(20));
+        assertThat(checked).as("내역 확인이 먼저 받는다").containsExactly(true);
+        assertThat(turnRequests.request(other).granted()).as("내역을 확인하는 동안").isFalse();
+        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", checks.getFirst().id());
+        browserTurns.refresh(owner.id());
+        assertThat(turnRequests.request(other).granted()).as("내역 확인이 끝났다").isTrue();
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"판단 뒤의 처리가 예외로 끝남", "실행기가 판단을 받지 않음"})
+    @DisplayName("결제 화면 확인이 실패해 내역 확인을 보내지 못하면, 기다리던 다른 대화의 일이 바로 차례를 받는다")
+    void failedPaymentCheckReleasesTurn(String failure) {
+        List<Runnable> judging = queueJudgements();
+        doThrow(new IllegalStateException("judge")).when(paymentScreens).judge(any(), any(), any(), any(), any());
+        doThrow(new IllegalStateException("continue")).when(continuations).request(any(), any());
+        if (failure.startsWith("실행기")) {
+            doReturn(false).when(judges).submit(any());
+        }
+        UUID sheet = finishedAnswerWithSheet();
+        AgentExecution other = waitingElsewhere();
+
+        finish("띠", sheet);
+        judging.forEach(judge -> assertThatThrownBy(judge::run).isInstanceOf(IllegalStateException.class));
+
+        assertThat(turnRequests.request(other).granted()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("읽기 전용 대화의 멈춘 답을 돌려줬는데 이어 가는 답이 시작하지 못하면, 기다리던 다른 대화의 일이 바로 차례를 받는다")
+    void failedReadOnlyContinuationReleasesTurn() throws Exception {
+        Conversation readOnly = conversations.save(Conversation.startedBy(owner.id(), TITLE, agent.id(), now.minus(Duration.ofHours(1))));
+        AgentExecution stopped = McpCallSigner.running(executions, agents, owner.id(), readOnly.id(), PROFILE, "fos-" + UUID.randomUUID());
+        assertThat(turnRequests.request(stopped).granted()).isTrue();
+        handovers.takeOver(owner.id(), readOnly.publicId().toString());
+        assertThat(turnRequests.request(stopped).reason()).isEqualTo(BrowserTurnReason.TAKEN);
+        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", stopped.id());
+        doThrow(new IllegalStateException("continue")).when(chat).runContinuation(any(), any(), any(), anyString(), any(), any());
+
+        handovers.giveBack(owner.id(), null);
+        background.awaitIdle(Duration.ofSeconds(20));
+
+        verify(chat).runContinuation(any(), any(), any(), anyString(), any(), any());
+        assertOtherConversationTakesTurn();
+    }
+
+
+    /** 결제 화면 판단을 바로 돌리지 않고 모은다. */
+    private List<Runnable> queueJudgements() {
+        List<Runnable> judging = new ArrayList<>();
+        doAnswer(call -> judging.add(call.getArgument(0))).when(judges).submit(any());
+        return judging;
+    }
+
+
+    /** 주문서를 사람에게 넘기고 끝난 답이다. 그 일의 브라우저 자리는 카드가 닫힐 때까지 맡아 둔다. */
+    private UUID finishedAnswerWithSheet() {
+        AgentExecution buying = McpCallSigner.running(executions, agents, owner.id(), conversation.id(), PROFILE, "fos-" + UUID.randomUUID());
+        assertThat(turnRequests.request(buying).granted()).isTrue();
+        assertThat(paymentHandoffs.open(owner.id(), buying.id(), "TAB7", PaymentHandoffs.Stage.ORDER_SHEET,
+            new PaymentHandoffs.Order("가게", "두유", List.of(), 1, 1000L)).opened()).isTrue();
+        assertThat(turnRequests.request(buying).reason()).isEqualTo(BrowserTurnReason.HANDED);
+        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", buying.id());
+        return handoffs.findOpen(conversation.id(), owner.id()).getFirst().publicId();
+    }
+
+
+    /** 다른 대화에서 브라우저 차례를 기다리는 일이다. */
+    private AgentExecution waitingElsewhere() {
+        Conversation elsewhere = conversations.save(Conversation.startedForRoom(owner.id(), TITLE, agent.id(), now.minus(Duration.ofHours(1))));
+        AgentExecution other = McpCallSigner.running(executions, agents, owner.id(), elsewhere.id(), PROFILE, "fos-" + UUID.randomUUID());
+        assertThat(turnRequests.request(other).granted()).isFalse();
+        return other;
+    }
+
+
+    private HandoffCloseResult finish(String from, UUID sheet) {
+        return "띠".equals(from) ? resumer.finish(user(), sheet).result()
+            : buttons.close(user(), conversation.id(), sheet, HandoffCloseOutcome.DONE);
+    }
+
+
+    private void assertOtherConversationTakesTurn() {
+        Conversation elsewhere = conversations.save(Conversation.startedForRoom(owner.id(), TITLE, agent.id(), now.minus(Duration.ofHours(1))));
+        AgentExecution other = McpCallSigner.running(executions, agents, owner.id(), elsewhere.id(), PROFILE, "fos-" + UUID.randomUUID());
+        BrowserTurnAnswer answer = turnRequests.request(other);
+        assertThat(answer.granted()).as("거절 까닭 %s", answer.reason()).isTrue();
     }
 
 

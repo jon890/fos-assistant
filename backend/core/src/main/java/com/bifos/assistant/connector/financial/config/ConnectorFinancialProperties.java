@@ -1,15 +1,15 @@
 package com.bifos.assistant.connector.financial.config;
 
+import jakarta.validation.constraints.NotNull;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.ConstructorBinding;
-import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.validation.annotation.Validated;
 
 /**
- * 금융 실행의 운영 관문이다. 기본값은 모두 닫힌 쪽이다.
+ * 금융 실행의 운영 관문이다. {@code application.yml} 은 두 값을 비워 닫힌 쪽으로 둔다.
  *
  * <p>값은 기동 때 한 번 읽는다. 바꾸려면 운영 값을 고치고 재기동한다.
  * 허용 목록이 비었거나 key 파일이 없으면 닫혀 있다.
@@ -21,8 +21,8 @@ import org.springframework.validation.annotation.Validated;
 @Validated
 @ConfigurationProperties(prefix = "assistant.connector.financial")
 public record ConnectorFinancialProperties(
-    @DefaultValue List<String> allowedAccounts,
-    @DefaultValue("") String digestKeyFile) {
+    @NotNull List<String> allowedAccounts,
+    @NotNull String digestKeyFile) {
 
     private static final String ACCOUNT = "[0-9]{1,19}";
     private static final String EMAIL = "[^\\s:@]+@[^\\s:@]+";
@@ -34,9 +34,13 @@ public record ConnectorFinancialProperties(
      */
     @ConstructorBinding
     public ConnectorFinancialProperties {
-        allowedAccounts = allowedAccounts == null ? List.of() : List.copyOf(allowedAccounts);
+        allowedAccounts = allowedAccounts == null ? null : checked(allowedAccounts);
+    }
+
+
+    private static List<String> checked(List<String> entries) {
         var accounts = new HashSet<String>();
-        for (String entry : allowedAccounts) {
+        for (String entry : entries) {
             int separator = entry == null ? -1 : entry.indexOf(':');
             if (separator < 0 || !entry.substring(0, separator).matches(ACCOUNT) || !entry.substring(separator + 1).matches(EMAIL)) {
                 throw new IllegalStateException("assistant.connector.financial.allowed-accounts entries must be <account>:<email>");
@@ -45,6 +49,7 @@ public record ConnectorFinancialProperties(
                 throw new IllegalStateException("assistant.connector.financial.allowed-accounts must list each account once");
             }
         }
+        return List.copyOf(entries);
     }
 
 

@@ -22,6 +22,7 @@ import com.bifos.assistant.chat.artifact.infra.ChatArtifactRepository;
 import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.user.application.port.UserPurgeVault;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.time.Clock;
@@ -60,7 +61,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 @Slf4j
 @RequiredArgsConstructor
-public class ArtifactVaultService {
+public class ArtifactVaultService implements UserPurgeVault {
 
     private static final int LOCK_COUNT = 64;
     private static final int VAULT_SLOTS = 2;
@@ -339,6 +340,7 @@ public class ArtifactVaultService {
      *
      * @return 지운 행 수
      */
+    @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public int purgeUser(Long ownerUserId) {
         return rows.deleteAllVaultOf(ownerUserId);

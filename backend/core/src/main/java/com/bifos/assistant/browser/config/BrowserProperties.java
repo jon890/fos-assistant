@@ -3,8 +3,6 @@ package com.bifos.assistant.browser.config;
 import java.time.Duration;
 import java.util.regex.Pattern;
 import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.boot.context.properties.bind.ConstructorBinding;
-import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.validation.annotation.Validated;
 
 /**
@@ -34,7 +32,7 @@ import org.springframework.validation.annotation.Validated;
  * @param gatewayBaseUrl 플러그인 값 조회와 OAuth 주소를 계산하는 기존 설정. {@code http} 나 {@code https} 이고 끝이 {@code /internal/browser-gateway} 다.
  * 비어 있으면 그 주소를 만들지 않는다
  * @param attachedWindowMax 현재 화면과 함께 남겨 둘 딸린 창의 상한
- * @param serviceRestartWait 브라우저 서비스에 닿지 못했을 때 서비스가 다시 뜨기를 기다리는 시간. 비어 있으면 10초다
+ * @param serviceRestartWait 브라우저 서비스에 닿지 못했을 때 서비스가 다시 뜨기를 기다리는 시간
  * @param imageCommit {@code image} 를 빌드한 commit(40자리 소문자 16진수). 운영 배포가 이미지 태그와 함께 넣는다. 비어 있으면 켜진 브라우저의 태그와
  * commit 을 비교하지 않는다(docs/features/browser/browser-service/design.md 의 「버전 맞추기」)
  */
@@ -60,13 +58,12 @@ public record BrowserProperties(
     Duration waitHoldTimeout,
     String gatewayBaseUrl,
     Duration serviceRestartWait,
-    @DefaultValue("4") int attachedWindowMax,
+    int attachedWindowMax,
     String imageCommit) {
 
 
     private static final String PREFIX = "assistant.browser.";
     private static final String GATEWAY_PATH = "/internal/browser-gateway";
-    private static final Duration DEFAULT_SERVICE_RESTART_WAIT = Duration.ofSeconds(10);
     private static final Pattern COMMIT = Pattern.compile("^[0-9a-f]{40}$");
 
     /**
@@ -84,7 +81,6 @@ public record BrowserProperties(
      * <p>{@code gateway-base-url} 은 비어 있어도 기동한다. 값이 있으면 모양을 확인하고, 메시지에 값을 싣지 않는다. 주소는 바인딩
      * 표식을 붙인 모양이 대시보드의 검사를 지나는지도 본다. 지나지 못하면 대시보드가 바인딩 설치를 거절한다.
      */
-    @ConstructorBinding
     public BrowserProperties {
         requireAtLeastOne("attached-window-max", attachedWindowMax);
         requireAtLeastOne("max-running", maxRunning);
@@ -92,9 +88,6 @@ public record BrowserProperties(
         requirePositive("start-timeout", startTimeout);
         requirePositive("screen-timeout", screenTimeout);
         requirePositive("wait-hold-timeout", waitHoldTimeout);
-        if (serviceRestartWait == null) {
-            serviceRestartWait = DEFAULT_SERVICE_RESTART_WAIT;
-        }
         requirePositive("service-restart-wait", serviceRestartWait);
         // 기다릴 때가 기다리지 않을 때보다 먼저 끄면 뜻이 뒤집힌다. 운영이 idle-timeout 만 늘리고 이 값을 두지 않아도 기동이 멈추지
         // 않게, 짧으면 idle-timeout 으로 끌어올린다
@@ -134,24 +127,6 @@ public record BrowserProperties(
                 throw new IllegalStateException(PREFIX + "cpu must be positive: " + cpu);
             }
         }
-    }
-
-
-    public BrowserProperties(boolean enabled, String proxyUrl, String image, String network, Integer cdpPort, String profileRoot,
-        String profileHostRoot, String profileMount, int memoryMb, Double cpu, Integer pidsLimit, Integer shmMb, int maxRunning,
-        Duration idleTimeout, Duration startTimeout, Duration screenTimeout, Duration waitHoldTimeout, String gatewayBaseUrl,
-        Duration serviceRestartWait) {
-        this(enabled, proxyUrl, image, network, cdpPort, profileRoot, profileHostRoot, profileMount, memoryMb, cpu, pidsLimit, shmMb, maxRunning,
-            idleTimeout, startTimeout, screenTimeout, waitHoldTimeout, gatewayBaseUrl, serviceRestartWait, 4, null);
-    }
-
-
-    public BrowserProperties(boolean enabled, String proxyUrl, String image, String network, Integer cdpPort, String profileRoot,
-        String profileHostRoot, String profileMount, int memoryMb, Double cpu, Integer pidsLimit, Integer shmMb, int maxRunning,
-        Duration idleTimeout, Duration startTimeout, Duration screenTimeout, Duration waitHoldTimeout, String gatewayBaseUrl,
-        Duration serviceRestartWait, int attachedWindowMax) {
-        this(enabled, proxyUrl, image, network, cdpPort, profileRoot, profileHostRoot, profileMount, memoryMb, cpu, pidsLimit, shmMb, maxRunning,
-            idleTimeout, startTimeout, screenTimeout, waitHoldTimeout, gatewayBaseUrl, serviceRestartWait, attachedWindowMax, null);
     }
 
 

@@ -36,6 +36,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -237,13 +238,19 @@ public class BrowserTabControl {
      * @throws IllegalStateException 서비스에 닿지 못했다. 렌더러가 죽었으면 원인이 {@code CRASHED} 인 {@link CdpFailure} 다
      */
     public ScreenRead read(BrowserKey browserKey, BrowserTabScope scope, List<OwnedSite> ownedSites) {
-        return onScreen(browserKey, scope, ownedSites, false, null, null, true, null);
+        return onScreen(browserKey, scope, ownedSites, false, null, null, true, UnaryOperator.identity());
     }
 
 
     /** {@link #read} 와 같고, 요소가 많아 목록에서 빠진 것도 이름이 맞으면 담는다. 그 문서의 뒤이은 읽기와 조작에서도 그 요소가 남는다. */
     public ScreenRead find(BrowserKey browserKey, BrowserTabScope scope, List<OwnedSite> ownedSites, String name) {
-        return onScreen(browserKey, scope, ownedSites, false, null, null, true, name);
+        return onScreen(browserKey, scope, ownedSites, false, null, null, true, rules -> rules.finding(name));
+    }
+
+
+    /** {@link #read} 와 같은 판정을 거치고, 글은 앞 읽기가 준 {@link ScreenRead.TextRest#next()} 자리부터 준다. */
+    public ScreenRead readOn(BrowserKey browserKey, BrowserTabScope scope, List<OwnedSite> ownedSites, String textFrom) {
+        return onScreen(browserKey, scope, ownedSites, false, null, null, true, rules -> rules.continuing(textFrom));
     }
 
 
@@ -252,12 +259,13 @@ public class BrowserTabControl {
      * {@link PageReadStatus#DIALOG_OPEN} 이고 사람이 그 글을 보고 닫는다.
      */
     public ScreenRead readLeavingAlerts(BrowserKey browserKey, BrowserTabScope scope, List<OwnedSite> ownedSites) {
-        return onScreen(browserKey, scope, ownedSites, false, null, null, false, null);
+        return onScreen(browserKey, scope, ownedSites, false, null, null, false, UnaryOperator.identity());
     }
 
 
-    public ScreenRead readAssigned(BrowserKey browserKey, BrowserTabScope scope, List<OwnedSite> sites, String tab, Instant since) {
-        return onScreen(browserKey, scope, sites, false, tab, since, true, null);
+    /** @param textFrom 잘린 글을 이어 읽을 위치. 처음부터 읽으면 null 이다 */
+    public ScreenRead readAssigned(BrowserKey browserKey, BrowserTabScope scope, List<OwnedSite> sites, String tab, Instant since, String textFrom) {
+        return onScreen(browserKey, scope, sites, false, tab, since, true, rules -> rules.continuing(textFrom));
     }
 
 
@@ -266,12 +274,12 @@ public class BrowserTabControl {
      * 않는다. 사진은 {@link PageRead#image()} 에 담고 글과 요소는 비운다.
      */
     public ScreenRead screenshot(BrowserKey browserKey, BrowserTabScope scope, List<OwnedSite> ownedSites) {
-        return onScreen(browserKey, scope, ownedSites, true, null, null, true, null);
+        return onScreen(browserKey, scope, ownedSites, true, null, null, true, UnaryOperator.identity());
     }
 
 
     private ScreenRead onScreen(BrowserKey browserKey, BrowserTabScope scope, List<OwnedSite> ownedSites, boolean photo, String assignedTab, Instant since,
-        boolean closesAlerts, String find) {
+        boolean closesAlerts, UnaryOperator<BrowserScreenLink.Rules> asking) {
         requireNotHeld(browserKey);
         Optional<RunningBrowser> running = running(browserKey);
         if (running.isEmpty()) {
@@ -279,7 +287,7 @@ public class BrowserTabControl {
         }
         RunningBrowser browser = running.get();
         Optional<BrowserScreenLink.Rules> rules = rules(browserKey, browser, scope, ownedSites)
-            .map(each -> closesAlerts ? each.closingAlerts() : each).map(each -> find == null ? each : each.finding(find));
+            .map(each -> closesAlerts ? each.closingAlerts() : each).map(asking);
         if (rules.isEmpty()) {
             // 지킬 창을 알 수 없으면 서비스에 보내지 않고 막는다
             return ScreenRead.failed(PageReadStatus.UNKNOWN_TAB);
@@ -327,7 +335,8 @@ public class BrowserTabControl {
         // 뒤따르는 조작이 같은 문서인지 서비스에 알릴 주소와 문서가 열린 시각이다. 읽기 식이 준 값 그대로다
         return read.status() != PageReadStatus.OK ? new ScreenRead(screen.tabId(), read, null)
             : page == null ? new ScreenRead(screen.tabId(), read, null).with(screen.dialogs())
-                : new ScreenRead(screen.tabId(), read, null, page.path("url").asString(""), page.path("document").asString(""), page.get("login_context"), screen.dialogs());
+                : new ScreenRead(screen.tabId(), read, null, page.path("url").asString(""), page.path("document").asString(""), page.get("login_context"), screen.dialogs(),
+                    PageReadScript.rest(page));
     }
 
 
@@ -364,19 +373,6 @@ public class BrowserTabControl {
             .filter(browser -> browser.status() == UserBrowserStatus.RUNNING && browser.containerId() != null)
             .filter(browser -> !startupCookies.pending(browserKey.userId()))
             .flatMap(browser -> runtime.cdpAddress(browser.containerId()).map(cdp -> new RunningBrowser(browser, cdp))));
-    }
-
-
-    /** 요청한 탭이 부모 탭에서 직접 열린 자식인지 확인한다. 연결을 읽지 못하면 허락하지 않는다. */
-    public boolean directlyOpenedBy(BrowserKey browserKey, String tabId, String parentTabId) {
-        return running(browserKey).map(browser -> {
-            try {
-                return targets.windows(browser.target()).stream().anyMatch(tab -> tab.id().equals(tabId) && !tab.openerTabId().isEmpty() && parentTabId.equals(tab.openerTabId()));
-            } catch (RuntimeException ex) {
-                log.debug("browser opener lookup failed kind={}", ex.getClass().getSimpleName());
-                return false;
-            }
-        }).orElse(false);
     }
 
 

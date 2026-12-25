@@ -4,6 +4,7 @@ import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.financial.application.PurchaseOrigins;
+import com.bifos.assistant.connector.offer.application.dto.ApprovedPurchase;
 import com.bifos.assistant.connector.offer.domain.ChoiceConsent;
 import com.bifos.assistant.connector.offer.domain.LastChoice;
 import com.bifos.assistant.connector.offer.domain.LastChoice.Candidate;
@@ -14,8 +15,10 @@ import com.bifos.assistant.connector.offer.domain.type.ConsentState;
 import com.bifos.assistant.connector.offer.domain.type.OfferStatus;
 import com.bifos.assistant.connector.offer.infra.ProductOfferRepository;
 import com.bifos.assistant.mcp.purchase.application.PurchaseReachNotices;
+import com.bifos.assistant.connector.offer.application.port.HandedSheets;
 import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
 import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants.Bound;
+import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants.ChoiceProgress;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.ConfigurationMismatch;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.Order;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
@@ -42,10 +45,12 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
@@ -78,11 +83,13 @@ public class LastChoiceOffers implements PurchaseCandidates {
     private final ConnectorActionRepository actions;
     private final PurchaseReach reach;
     private final PurchaseReachNotices reachNotices;
+    /** 구현이 이 클래스를 쓰므로 늦게 꺼낸다. */
+    private final ObjectProvider<HandedSheets> sheets;
     private final Clock clock;
     private final PlatformTransactionManager transactions;
 
 
-    boolean usesChoice(AgentExecution caller) {
+    public boolean usesChoice(AgentExecution caller) {
         return requests.usesChoice(caller);
     }
 
@@ -91,7 +98,8 @@ public class LastChoiceOffers implements PurchaseCandidates {
     public String receive(AgentExecution caller, JsonNode input) {
         List<String> buying = new ArrayList<>();
         String answer = accept(() -> create(caller, ChoiceReports.candidates(input), ChoiceReports.givenNumber(input, "budgetKrw"),
-            ChoiceReports.quantity(input), ChoiceReports.recommendation(input), ChoiceReports.comparisons(input), buying));
+            ChoiceReports.quantity(input), ChoiceReports.recommendation(input), ChoiceReports.comparisons(input),
+            ChoiceReports.differentOrder(input), buying));
         if (buying.isEmpty()) {
             return answer;
         }
@@ -129,7 +137,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
 
 
     private String create(AgentExecution caller, List<Candidate> candidates, Long budget, int quantity, LastChoice.Recommendation recommendation,
-        List<LastChoice.Comparison> comparisons, List<String> buying) {
+        List<LastChoice.Comparison> comparisons, boolean differentOrder, List<String> buying) {
         require(caller != null && caller.subtaskId() != null);
         users.findByIdForUpdate(caller.userId()).orElseThrow(CheckoutDrafts::unavailable);
         var task = lockTask(caller.userId(), caller.conversationId(), caller.subtaskId());
@@ -143,14 +151,22 @@ public class LastChoiceOffers implements PurchaseCandidates {
                 buying.addAll(buyingSites(validate(previous, task)));
                 return waiting(previous);
             }
-            require(previous.actionId() != null || !previous.originExecutionId().equals(caller.id()));
+            // 결제 전 내역 확인이 승인을 거둔 카드는 같은 실행이 곧바로 새 카드를 연다
+            var check = cards.read(previous).orderCheck();
+            require(previous.actionId() != null || check != null && !check.absent() || !previous.originExecutionId().equals(caller.id()));
+        }
+        // 넘긴 주문서로 이미 결제됐을 수 있다. 새 카드를 받으면 같은 주문을 두 번 결제할 수 있다
+        var refusal = sheets.getObject().refusal(caller, differentOrder);
+        if (refusal.isPresent()) {
+            return refusal.get();
         }
         if (candidates.stream().anyMatch(candidate -> candidate.available() && !candidate.selectableOptions())) {
             return "구매 가능 후보의 옵션 묶음에 고를 수 있는 값이 없다. 옵션의 추가 금액을 실제 상품 화면에서 확인해 extraKrw 에 넣는다. "
                 + "추가 금액이 없음을 확인했으면 0 을 넣고, 확인할 수 없거나 모든 값이 품절인 후보는 available=false 로 다시 보고한다.";
         }
         var listing = new Listing(task.purchaseQuestionId(), task.workId(), task.id(), null, null, null,
-            task.purchaseScope().name(), budget, quantity, candidates, recommendation, comparisons);
+            task.purchaseScope().name(), budget, quantity, candidates, recommendation, comparisons,
+            sheets.getObject().closedNote(caller).orElse(null));
         listing.requireUnitPrices();
         String key = Sha256.hex("purchase-choice:" + task.purchaseQuestionId() + ":" + task.id() + ":" + existing.size());
         ProductOffer created = ProductOffer.forChoice(caller.userId(), caller.conversationId(), caller.id(),
@@ -411,10 +427,13 @@ public class LastChoiceOffers implements PurchaseCandidates {
     /** 그만둔 하위 작업도 잠근다. 이미 한 동의의 결과처럼 끝난 뒤에도 남길 기록에만 쓴다. */
     private DelegatedSubtask ownedTask(Long userId, Long conversationId, Long taskId) {
         require(conversationId != null && taskId != null);
-        conversations.findByIdForMessageWrite(conversationId).filter(c -> userId.equals(c.userId()) && c.deletedAt() == null).orElseThrow(CheckoutDrafts::unavailable);
-        var task = tasks.lockForPurchase(taskId, userId).orElseThrow(CheckoutDrafts::unavailable);
-        require(conversationId.equals(task.conversationId()));
-        return task;
+        return findOwnedTask(userId, conversationId, taskId).orElseThrow(CheckoutDrafts::unavailable);
+    }
+
+
+    private Optional<DelegatedSubtask> findOwnedTask(Long userId, Long conversationId, Long taskId) {
+        return conversations.findByIdForMessageWrite(conversationId).filter(c -> userId.equals(c.userId()) && c.deletedAt() == null)
+            .flatMap(c -> tasks.lockForPurchase(taskId, userId)).filter(task -> conversationId.equals(task.conversationId()));
     }
 
 
@@ -442,6 +461,45 @@ public class LastChoiceOffers implements PurchaseCandidates {
         if (!allowed) {
             throw CheckoutDrafts.unavailable();
         }
+    }
+
+
+    /** 안내에 쓸 단계만 읽는다. 결제할 수 있는지는 {@link #bind} 와 {@link #submitting} 이 잠금 안에서 다시 본다. */
+    Optional<ChoiceProgress> progress(AgentExecution caller) {
+        if (!usesChoice(caller)) {
+            return Optional.empty();
+        }
+        var scope = caller.subtaskId() == null ? null : tasks.findById(caller.subtaskId()).map(DelegatedSubtask::purchaseScope).orElse(null);
+        if (scope == null || scope == PurchaseScope.LOOKUP) {
+            return Optional.of(scope == null ? ChoiceProgress.NOT_PURCHASE : ChoiceProgress.LOOKUP);
+        }
+        var rows = offers.findOfSubtask(caller.subtaskId());
+        var last = rows.isEmpty() ? null : rows.getLast();
+        if (last != null && last.lastChoice() && last.status() == OfferStatus.OPEN) {
+            return Optional.of(ChoiceProgress.WAITING);
+        }
+        boolean prepare = scope == PurchaseScope.PREPARE;
+        if (prepare && last != null && last.status() == OfferStatus.CHOSEN) {
+            return Optional.of(ChoiceProgress.PREPARE);
+        }
+        if (last != null && last.lastChoice() && last.status() == OfferStatus.CHOSEN) {
+            var choice = cards.read(last);
+            if (last.actionId() == null || choice.reopening()) {
+                boolean approved = "BUY".equals(choice.intent()) && clock.instant().isBefore(choice.expiresAt())
+                    && (choice.change() == null || !choice.change().pending() && !choice.change().declined());
+                return Optional.of(approved ? ChoiceProgress.APPROVED : ChoiceProgress.WAITING);
+            }
+        }
+        if (rows.stream().anyMatch(row -> row.actionId() != null)) {
+            return Optional.of(last.status() == OfferStatus.RETRIED ? ChoiceProgress.RESELECT : ChoiceProgress.SUBMITTED);
+        }
+        var none = prepare ? ChoiceProgress.PREPARE_NO_CHOICE : ChoiceProgress.NO_CHOICE;
+        // 새 카드는 앞 카드가 없거나 사람이 다시 찾기를 눌렀을 때만 받는다({@link #create})
+        return Optional.of(last == null ? none : switch (last.status()) {
+            case CANCELLED -> ChoiceProgress.CANCELLED;
+            case EXPIRED, FOLDED -> ChoiceProgress.CLOSED;
+            default -> none;
+        });
     }
 
 
@@ -496,9 +554,14 @@ public class LastChoiceOffers implements PurchaseCandidates {
     }
 
 
-    /** 상위 결제 기능이 여는 한 트랜잭션에서 카드와 금액을 검사하고 시도 기록까지 연결한다. */
+    /**
+     * 상위 결제 기능이 여는 한 트랜잭션에서 카드와 금액을 검사하고 시도 기록까지 연결한다.
+     *
+     * @param handoffs 승인한 카드의 선택과 그 카드를 만든 때를 받아, 승인한 뒤 사람에게 넘긴 화면 때문에 보내면 안 되면 예외를 던진다.
+     * 사용자 줄을 잠근 뒤에 부른다
+     */
     @Transactional(propagation = Propagation.MANDATORY)
-    public Optional<ProductOffer> submitting(AgentExecution caller, Bound bound, Order order) {
+    public Optional<ProductOffer> submitting(AgentExecution caller, Bound bound, Order order, BiConsumer<LastChoice, Instant> handoffs) {
         require(bound.offerId().equals(order.offerId()) && bound.revision() == order.revision());
         var state = lock(caller.userId(), bound.offerId(), bound.revision(), OfferStatus.CHOSEN);
         require(current(caller, state.task()) && state.row().bindingId() == null && state.task().purchaseScope() == PurchaseScope.BUY);
@@ -506,6 +569,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
         var tab = choice.tab();
         require(tab != null && !tab.moving() && tab.since().equals(bound.since()) && tab.current().equals(bound.tab())
             && bound.document().equals(tab.document()));
+        handoffs.accept(choice, state.row().createdAt());
         if (!choice.matchesConfiguration(state.listing(), order.quantity(), order.matchedOptions())) {
             throw new ConfigurationMismatch();
         }
@@ -523,6 +587,65 @@ public class LastChoiceOffers implements PurchaseCandidates {
     }
 
 
+    /**
+     * 이 실행이 맡은 승인을 잠근다. 승인 기한은 보지 않는다. 기한이 지났어도 이미 들어간 주문은 남겨야 한다. 구매를 맡지 않은 하위 작업의 내역 보고도 이리로 오므로, 맡은 승인이
+     * 없으면 예외 대신 빈 값이다. 예외가 나가면 부른 쪽 트랜잭션이 되돌려져 그 보고를 다른 결제 묶음에 줄 수 없다.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<ApprovedPurchase> approved(AgentExecution caller) {
+        if (caller.subtaskId() == null || caller.conversationId() == null) {
+            return Optional.empty();
+        }
+        if (users.findByIdForUpdate(caller.userId()).isEmpty()) {
+            return Optional.empty();
+        }
+        var task = findOwnedTask(caller.userId(), caller.conversationId(), caller.subtaskId()).orElse(null);
+        if (task == null || task.purchaseQuestionId() == null || task.currentExecutionId() == null || !current(caller, task)) {
+            return Optional.empty();
+        }
+        var rows = offers.findOfSubtask(task.id());
+        var row = rows.isEmpty() ? null : offers.findByPublicIdAndUserIdForUpdate(rows.getLast().publicId(), caller.userId()).orElse(null);
+        if (row == null || !row.lastChoice() || row.status() != OfferStatus.CHOSEN) {
+            return Optional.empty();
+        }
+        var choice = cards.read(row);
+        if (!"BUY".equals(choice.intent()) || row.actionId() != null && !choice.reopening()) {
+            return Optional.empty();
+        }
+        var listing = cards.listing(row);
+        var item = choice.selection();
+        var candidate = listing.candidate(item.candidateId());
+        var options = choice.selectedOptions(listing);
+        var price = choice.price();
+        String card = choice.terms().cards().stream().filter(found -> found.id().equals(item.cardId())).findFirst().map(LastChoice.Card::label).orElse(null);
+        return Optional.of(new ApprovedPurchase(row, choice, new Order(row.publicId(), choice.revision(), candidate.title(), candidate.store(), options, options,
+            item.quantity(), item.pointsFor(price.orderTotalKrw()), card, choice.terms().destination(), price.orderTotalKrw(), price.chargeKrw(), null)));
+    }
+
+
+    /** 결제 전 내역 확인을 적는다. {@link #approved} 로 잠근 트랜잭션에서 부른다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void saveCheck(ApprovedPurchase approved, LastChoice.OrderCheck check) {
+        cards.save(approved.row(), approved.choice().withOrderCheck(check));
+    }
+
+
+    /** 앞선 승인을 거둔다. 비서가 새 카드를 열어 다시 승인받는다. {@link #approved} 로 잠근 트랜잭션에서 부른다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void withdraw(ApprovedPurchase approved) {
+        // 닫힌 카드는 봉인할 수 없어 화면에 알리는 저장을 먼저 한다
+        cards.save(approved.row(), approved.choice());
+        approved.row().retry("{}");
+    }
+
+
+    /** 그 카드가 {@code closedAt} 까지 같은 일에서 사용자가 닫은 결제를 알렸는가. 사용자 줄을 잠근 쪽에서 부른다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean toldClosedPayment(Long userId, UUID id, Instant closedAt) {
+        return offers.findByPublicIdAndUserIdForUpdate(id, userId).filter(row -> cards.listing(row).closedNote() != null && !row.createdAt().isBefore(closedAt)).isPresent();
+    }
+
+
     /** 화면이 바뀌어 누르지 않았으면 같은 탭에서 새 개정으로 주문서를 다시 읽는다. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void prepareAgain(Long userId, UUID id, Long rootId, Instant now, boolean retry) {
@@ -536,9 +659,23 @@ public class LastChoiceOffers implements PurchaseCandidates {
     }
 
 
+    /** 이 카드를 만든 때다. 앞선 결제는 이때까지의 것만 카드에 적혀 있다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<Instant> createdAt(Long userId, UUID id) {
+        return offers.findByPublicIdAndUserIdForUpdate(id, userId).map(ProductOffer::createdAt);
+    }
+
+
+    /** 이 카드의 지금 선택이다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<LastChoice> choice(Long userId, UUID id) {
+        return offers.findByPublicIdAndUserIdForUpdate(id, userId).map(cards::read);
+    }
+
+
     /** 사용자와 결제 묶음을 잠근 쪽에서만 다시 연다. 만료된 카드의 선택 자체를 재사용하지 않는다. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void recover(Long userId, UUID id, Long rootId, Instant now, Instant deadline) {
+    public void recover(Long userId, UUID id, Long rootId, Instant now, Instant deadline, LastChoice.OrderCheck check) {
         var row = offers.findByPublicIdAndUserIdForUpdate(id, userId).orElseThrow(CheckoutDrafts::unavailable);
         require(row.lastChoice() && rootId.equals(row.actionId())
             && (row.status() == OfferStatus.CHOSEN || deadline == null && row.status() == OfferStatus.RETRIED));
@@ -547,7 +684,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
                 row.retry("{}");
             }
         } else {
-            cards.save(row, cards.read(row).reopen(now, deadline));
+            cards.save(row, cards.read(row).reopen(now, deadline, check));
         }
     }
 
@@ -633,6 +770,26 @@ public class LastChoiceOffers implements PurchaseCandidates {
         return offers.findOfSubtask(caller.subtaskId()).stream()
             .filter(row -> row.lastChoice() && caller.userId().equals(row.userId()) && row.actionId() != null)
             .map(ProductOffer::actionId).reduce((first, last) -> last);
+    }
+
+
+    /** 사람이 {@code since} 보다 나중에 승인한 구매가 지금 이 탭을 맡고 있는가. 그 전이나 같은 때에 승인한 구매는 아니다. */
+    @Transactional(readOnly = true)
+    public boolean approvedSince(AgentExecution caller, String tab, Instant since) {
+        if (caller.subtaskId() == null || since == null) {
+            return false;
+        }
+        var rows = offers.findOfSubtask(caller.subtaskId());
+        if (rows.isEmpty()) {
+            return false;
+        }
+        var row = rows.getLast();
+        if (!row.lastChoice() || !caller.userId().equals(row.userId()) || row.status() != OfferStatus.CHOSEN) {
+            return false;
+        }
+        var choice = cards.read(row);
+        return "BUY".equals(choice.intent()) && clock.instant().isBefore(choice.expiresAt()) && choice.approvedAt() != null
+            && choice.approvedAt().isAfter(since) && choice.tab() != null && tab.equals(choice.tab().current());
     }
 
 

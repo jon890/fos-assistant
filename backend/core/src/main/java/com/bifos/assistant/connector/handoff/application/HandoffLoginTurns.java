@@ -12,6 +12,7 @@ import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
+import com.bifos.assistant.browser.lock.application.dto.BrowserTurnHold;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.handoff.application.port.ContinuedRoots;
@@ -190,18 +191,17 @@ public class HandoffLoginTurns {
      * 카드를 닫기 전에 그 카드를 띄운 실행의 차례 자리를 붙잡는다. 닫은 뒤 이어 가는 turn 의 루트 실행이 생기기 전에 줄을 다시 보면 카드도 실행도 없어 자리를 잃는다.
      * {@link #continued} 가 넘기면 풀리고, 이어 가기가 넘기기 전에 끝나면 {@link #release} 로 놓는다.
      *
-     * @return 붙잡은 열쇠. 붙잡지 않았으면 비었다
+     * @return 붙잡은 표. 붙잡지 않았으면 비었다
      */
-    public Optional<String> hold(Long userId, Long originExecutionId) {
+    public Optional<BrowserTurnHold> hold(Long userId, Long originExecutionId) {
         try {
             if (originExecutionId == null) {
                 return Optional.empty();
             }
-            Optional<String> key = executions.findById(originExecutionId)
+            return executions.findById(originExecutionId)
                 .filter(execution -> userId.equals(execution.userId()))
-                .map(BrowserTurnKeys::of);
-            key.ifPresent(held -> turns.holdForHandOver(userId, held, true));
-            return key;
+                .map(BrowserTurnKeys::of)
+                .flatMap(key -> turns.hold(userId, key));
         } catch (RuntimeException ex) {
             log.warn("이어 가기 전에 브라우저 차례 자리를 붙잡지 못했다 kind={}", ex.getClass().getSimpleName());
             return Optional.empty();
@@ -209,10 +209,10 @@ public class HandoffLoginTurns {
     }
 
 
-    /** {@link #hold} 로 붙잡은 자리를 놓고 줄을 다시 본다. 이미 넘긴 열쇠면 놓을 것이 없다. */
-    public void release(Long userId, String key) {
+    /** {@link #hold} 로 붙잡은 자기 표를 놓고 줄을 다시 본다. 이미 넘긴 자리면 놓을 것이 없다. */
+    public void release(Long userId, BrowserTurnHold hold) {
         try {
-            turns.holdForHandOver(userId, key, false);
+            turns.release(userId, hold);
             turns.refresh(userId);
         } catch (RuntimeException ex) {
             log.warn("붙잡은 브라우저 차례 자리를 놓지 못했다 kind={}", ex.getClass().getSimpleName());
