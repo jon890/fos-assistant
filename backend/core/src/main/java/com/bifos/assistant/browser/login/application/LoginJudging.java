@@ -43,7 +43,7 @@ import org.springframework.stereotype.Service;
  * 로그인 카드의 상태를 판단 결과로 채운다(docs/features/browser/in-chat-login/design.md 의 「PR8 판단 호출」, 「PR8 단계와 카드」).
  *
  * <p>카드를 읽을 때 지금 화면의 지문에 판단이 없으면 뒤에서 판단을 시작하고 {@code JUDGING} 을 돌려준다. 같은 문서에서 앞서 보인 판단이 있으면 새 판단이 끝날
- * 때까지 그 카드를 그대로 돌려 입력하던 칸이 사라지지 않게 한다(rule-69). 판단 실패와 호출 상한은 {@code UNKNOWN} 과 큰 화면 단추다. 다음 칸은
+ * 때까지 그 카드를 그대로 돌려 입력하던 칸이 사라지지 않게 한다(rule-61). 판단 실패와 호출 상한은 {@code UNKNOWN} 과 큰 화면 단추다. 다음 칸은
  * 판단의 상태({@link JudgeStatus})로만 고른다. 로그인이 끝났는지도 판단만 정하고, 주소나 입력 칸 수로 다시 판정하지 않는다(docs/features/browser/
  * in-chat-login/flow.md 의 「로그인 고리」). 뒤 따라가기({@link #cardNow})는 앞서 시작한 판단의 답을 지금 화면에 적용할지만 정한다. 탭이나 문서가 바뀌었거나
  * 로그인에 쓰는 칸이 새로 생겼으면 답을 버리고 다시 판단한다. 나머지 버리는 조건과 끝이라는 답을 한 번 더 확인하는 조건은 design.md 의 "뒤 따라가기" 표가
@@ -1219,8 +1219,14 @@ public class LoginJudging {
             fields.add("captcha");
         }
         // 원격 화면을 연 뒤면 카드로 낸 값의 결과인지 알 수 없어, 나중에 저장할 값을 버리지 않는다
-        if (!entry.screenUsed && entry.progress.submitted().isPresent() && (wrong || entry.returned(credentialFields(fields)))) {
-            entry.wrong();
+        if (!entry.screenUsed && entry.progress.submitted().isPresent()) {
+            boolean returned = entry.returned(credentialFields(fields));
+            if (wrong || returned && result.digest().timeOrigin() != entry.progress.submittedOrigin()) {
+                entry.wrong();
+            } else if (returned) {
+                // 제출한 문서가 그대로면 응답이 느려 앞 화면을 다시 본 것일 수 있다
+                entry.returnedInPlace();
+            }
         }
         LoginCardState state = step(entry, formState, wrong ? LoginStep.WRONG : LoginStep.CREDENTIALS, fields, wrong ? "wrong" : null, null);
         if (!wrong && entry.retryMessage != null) {
@@ -1427,6 +1433,7 @@ public class LoginJudging {
         if (entry.tab != null) {
             entry.step = step;
             entry.notice = notice;
+            entry.passOnceAccepted();
         }
         if (approval == null) {
             entry.actions.clear();

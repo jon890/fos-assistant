@@ -38,6 +38,8 @@ public record PageClick(Status status, String site, PageDialogs dialogs, boolean
         COVERED,
         /** 그 탭이 접속하지 못한 주소의 Chrome 오류 화면이다({@code PageReadStatus#PAGE_UNREACHABLE}). */
         PAGE_UNREACHABLE,
+        /** 앞 화면이 보낸 이동이 아직 응답을 기다린다({@code PageReadStatus#PAGE_WAITING}). */
+        PAGE_WAITING,
         /** 그 번호의 요소가 지금 화면에 없다. */
         UNKNOWN_ELEMENT,
         /** 사람만 할 요소다. */

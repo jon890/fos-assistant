@@ -422,6 +422,7 @@ class BrowserTabControlTest {
         "tab_in_use, UNKNOWN_TAB",
         "page_changed, PAGE_CHANGED",
         "page_unreachable, PAGE_UNREACHABLE",
+        "page_waiting, PAGE_WAITING",
         "secret_visible, SECRET_VISIBLE",
         "too_large, TOO_LARGE"})
     @DisplayName("서비스의 원인 code 마다 옮기기 전과 같은 읽기 결과로 옮긴다")

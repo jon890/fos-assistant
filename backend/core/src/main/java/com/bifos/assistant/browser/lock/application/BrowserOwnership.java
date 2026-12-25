@@ -6,6 +6,7 @@ import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerView;
 import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
 import com.bifos.assistant.browser.lock.application.port.BrowserOwnerLabels;
 import com.bifos.assistant.browser.login.application.ReloginGate;
+import java.time.Instant;
 import java.util.Optional;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
@@ -130,6 +131,14 @@ public class BrowserOwnership {
             charge.humanInput(userId);
         }
         turns.humanInput(userId);
+    }
+
+
+    /**
+     * 사람이 원격 화면에 마지막으로 입력한 시각이다. 어느 화면으로 넣었든 세고, 브라우저를 돌려주거나 카드가 닫혀도 지우지 않는다. 서버가 켜진 뒤 입력이 없었으면 빈 값이다.
+     */
+    public Optional<Instant> lastHumanInput(Long userId) {
+        return turns.lastHumanInput(userId);
     }
 
 

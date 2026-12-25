@@ -109,7 +109,12 @@ public interface SubtaskExecutionRepository extends Repository<AgentExecution, L
     long countStartedInSessionSince(@Param("subtaskId") Long subtaskId, @Param("sessionId") String sessionId, @Param("since") Instant since);
 
 
-    /** 브라우저 차례를 기다리는 하위 작업 상태와 같은 트랜잭션에서 손자의 이번 시도를 기록한다. */
+    /** 그 실행이 브라우저 차례에 막힌 채 끝났으면 1 이다. */
+    @Query(value = "select count(*) from agent_execution where id = :id and browser_wait_at is not null", nativeQuery = true)
+    long countBrowserWait(@Param("id") Long executionId);
+
+
+    /** 브라우저 차례에 막힌 채 끝난 실행을 하위 작업의 상태를 옮기는 트랜잭션에서 기록한다. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
             update agent_execution set browser_wait_at = :now

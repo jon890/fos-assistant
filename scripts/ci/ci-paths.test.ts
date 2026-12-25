@@ -424,7 +424,6 @@ test("JavaScript, TypeScript 또는 웹 포맷 대상이 바뀌면 별도로 lin
     "browser-image/service/a.ts",
     "web/src/a.tsx",
     "connectors/gmail/src/a.mts",
-    "oxlint-suppressions.json",
     "web/test/browser/fixture/fixture.yaml",
     "web/package.json",
   ]) {
@@ -437,11 +436,7 @@ test("JavaScript, TypeScript 또는 웹 포맷 대상이 바뀌면 별도로 lin
 });
 
 test("저장소 lint 와 포맷 설정은 web 의 규칙 표본 테스트와 quality 를 돌린다", () => {
-  for (const file of [
-    "oxlint.config.ts",
-    "oxlint-suppressions.json",
-    ".oxfmtrc.json",
-  ])
+  for (const file of ["oxlint.config.ts", ".oxfmtrc.json"])
     assert.deepEqual(jobsFor(file), ["web", "quality"], file);
 });
 

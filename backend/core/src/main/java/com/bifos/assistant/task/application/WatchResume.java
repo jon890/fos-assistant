@@ -125,7 +125,7 @@ public class WatchResume {
 
 
     /**
-     * 그 글이 든 turn 입력에 넣을 구역이다. 사용자가 직접 쓴 처음 부탁의 원문과 정해진 지시만 감싸지 않는다. 모델이 쓴 지시문과 화면에서 읽은 글은 바깥 자료로 감싼다(rule-57).
+     * 그 글이 든 turn 입력에 넣을 구역이다. 사용자가 직접 쓴 처음 부탁의 원문과 정해진 지시만 감싸지 않는다. 모델이 쓴 지시문과 화면에서 읽은 글은 바깥 자료로 감싼다(rule-55).
      * 대기 줄에서 기다리는 사이 처음 부탁이 지워졌거나 기록을 찾지 못하면 다시 말해 달라는 지시만 넣는다.
      */
     String section(CurrentUser user, Long conversationId, ResumeRef ref) {

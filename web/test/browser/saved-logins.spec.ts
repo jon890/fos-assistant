@@ -192,7 +192,7 @@ function safetyIds(row: Locator) {
 test("저장한 로그인을 이름과 상태, 끊기로 보이고 줄을 펼치면 설명 세 절과 아이디, 최근 기록이 보이며 비밀번호 칸은 없다 @both", async ({
   page,
 }) => {
-  /** 세 절의 차례나 자리가 바뀌거나, 작업 지식 요약이 글자 그대로 나오거나, 공통 글을 Markdown 으로 풀거나, HTML 을 그리거나, 안전 줄이 빠지면 깨진다(connection-guide spec REQ2, REQ3, REQ8, rule-57). */
+  /** 세 절의 차례나 자리가 바뀌거나, 작업 지식 요약이 글자 그대로 나오거나, 공통 글을 Markdown 으로 풀거나, HTML 을 그리거나, 안전 줄이 빠지면 깨진다(connection-guide spec REQ2, REQ3, REQ8, rule-55). */
   await fakeRoutes(page, {
     available: true,
     items: [

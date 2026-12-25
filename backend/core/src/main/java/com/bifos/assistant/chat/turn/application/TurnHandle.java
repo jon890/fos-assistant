@@ -1,12 +1,15 @@
 package com.bifos.assistant.chat.turn.application;
 
 import com.bifos.assistant.chat.turn.domain.TurnRunRef;
+import com.bifos.assistant.chat.turn.application.dto.CardFact;
 import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
 import com.bifos.assistant.runtime.application.dto.RunResult;
 import com.bifos.assistant.usage.execution.domain.TurnSlot;
 import java.io.Closeable;
 import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.Set;
 import java.util.ArrayList;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -24,6 +27,9 @@ public final class TurnHandle {
     final AtomicBoolean stopConfirmed = new AtomicBoolean();
     final AtomicBoolean finished = new AtomicBoolean();
     final AtomicBoolean stopped = new AtomicBoolean();
+    /** 이 turn 이 닫혔고 중지로 끝났는지다. 대화 잠금을 풀기 직전에 {@link #stopped} 를 한 번 옮겨 적고 그 뒤로 바뀌지 않는다. */
+    @Getter(AccessLevel.NONE)
+    final CompletableFuture<Boolean> closedStopped = new CompletableFuture<>();
     final List<TurnRunRef> runs = new CopyOnWriteArrayList<>();
     volatile Long executionId;
     volatile Closeable stream;
@@ -67,6 +73,13 @@ public final class TurnHandle {
     /** 이 turn 에서 끝난 run 의 결과다. 끝난 차례대로다. */
     @Getter(AccessLevel.NONE)
     final List<RunResult> steerRuns = new CopyOnWriteArrayList<>();
+    /** 이 turn 이 도는 중 사용자가 카드에서 한 일을 알린 글이다. {@link #steerLock} 안에서만 읽고 쓴다. */
+    @Getter(AccessLevel.NONE)
+    final List<CardFact> cardFacts = new ArrayList<>();
+
+    /** 시작 사건은 왔고 끝 사건은 아직 오지 않은 도구 호출의 번호다({@link TurnSteers#observed}). 비었으면 도구가 도는지 모르거나 돌지 않는다. */
+    @Getter(AccessLevel.NONE)
+    final Set<String> runningTools = ConcurrentHashMap.newKeySet();
 
     /** 대기 글 turn 이 대화 자리를 잡은 시각이다. 응답 시간의 앞 turn 대기가 여기서 끝난다. 다른 turn 은 비어 있다. */
     volatile Instant openedAt;

@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.plan.application;
 
+import com.bifos.assistant.mcp.application.dto.McpToolDeclaration;
 import com.bifos.assistant.usage.tree.application.dto.RunOrigin;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
@@ -82,13 +83,13 @@ public class McpAskReplyTool {
 
 
     /** 도구 정의다. 길이 상한은 질문 카드({@link AskContent})와 같다. */
-    public static Map<String, Object> definition() {
+    public static McpToolDeclaration declaration() {
         Map<String, Object> values = Map.of("type", "array", "minItems", 1, "maxItems", AskContent.MAX_OPTIONS,
             "items", Map.of("type", "string", "minLength", 1, "maxLength", AskContent.MAX_TEXT));
-        return Map.of(
-            "name", NAME,
-            "description", DESCRIPTION,
-            "inputSchema", Map.of(
+        return new McpToolDeclaration(
+            NAME, "Pass the user chat answer to a question a delegated agent is waiting on.",
+            DESCRIPTION,
+            Map.of(
                 "type", "object",
                 "additionalProperties", false,
                 "properties", Map.of(

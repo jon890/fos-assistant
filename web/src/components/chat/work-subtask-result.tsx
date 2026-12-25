@@ -60,7 +60,7 @@ export function useSubtaskResult(
   return { expanded, result: result?.view ?? null, toggle };
 }
 
-/** 펼친 줄의 결과 글이다. 맡은 에이전트가 쓴 글이라 신뢰하지 않는 Markdown 으로 그린다(rule-57) */
+/** 펼친 줄의 결과 글이다. 맡은 에이전트가 쓴 글이라 신뢰하지 않는 Markdown 으로 그린다(rule-55) */
 export function SubtaskResultBody({ view }: { view: ResultView }) {
   return (
     <div data-testid="work-subtask-result" className="mt-1 pl-7">
