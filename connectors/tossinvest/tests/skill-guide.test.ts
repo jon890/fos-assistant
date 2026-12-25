@@ -445,6 +445,7 @@ test("투자 가설 스킬은 내 가설로만 제안하고, 내 것을 찾지 �
   expect(section).toContain("다른 사람 것이 함께 있으면 내 것을 쓴다");
   expect(section).toContain("내 것을 찾지 못하면 제안하지 않는다");
   expect(section).toContain("사용자가 올린 제안에서 찾지 못해");
+  expect(section).toContain("다른 사람의 가설로 보인다는 말을 빼지 않는다");
   expect(section).toContain("내 것이 맞는지 묻는다");
   expect(section).toContain("다른 사람이 올렸다고 단정할 수 없다");
   expect(section).toContain("사용자가 내 것이라고 하면 그 가설로 2부터");
