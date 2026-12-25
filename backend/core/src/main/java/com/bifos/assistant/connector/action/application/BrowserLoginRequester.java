@@ -182,6 +182,10 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
             // 넣을 칸도 누를 입구도 없는 화면이다. 카드를 띄우지 않고 비서가 로그인 화면을 연 뒤 다시 알리게 한다
             return LoginCardResult.of(NOT_OPENED);
         }
+        if (unsaved.verdict() == ScreenVerdict.NOT_LOGIN && !blocked) {
+            // 저장한 로그인이 있는 사이트와 같다. 이미 로그인된 화면이라 비서가 화면을 다시 읽어 이어 간다
+            return LoginCardResult.of(NOT_LOGIN);
+        }
         Optional<ConnectorAction> open = openCard(user, origin, tabId, site);
         if (open.isPresent()) {
             var next = replaceSameSite(user, origin, tabId, dedupeKey, cleaned, open.get(), site, null);
