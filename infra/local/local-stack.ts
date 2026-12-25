@@ -740,14 +740,23 @@ export function upTouchesBackend(services: string[]): boolean {
   );
 }
 
-/** 가짜 시세가 토스증권 플러그인의 선언에서 가져다 쓰는 읽기 도구다. 계좌와 주문 도구는 없다. */
+/**
+ * 가짜 시세가 토스증권 플러그인의 선언에서 가져다 쓰는 도구다. 계좌와 주문 실행 도구는 없다.
+ * 주문 준비 도구는 비서가 부르지 않았는지 확인하려고 둔다. 가짜 서버는 늘 실패로 답한다.
+ */
 const FAKE_QUOTE_TOOLS = [
   "get_quotes",
   "get_candles",
   "get_sector_rankings",
   "get_sector",
   "get_sector_stocks",
+  "get_stocks",
+  "get_market_indicator_candles",
+  "get_market_calendar",
+  "prepare_trade",
 ];
+/** 가짜 시세에 원문을 함께 설치하는 토스증권 플러그인의 스킬이다. */
+const FAKE_QUOTE_SKILLS = ["investment-study", "investment-hypothesis"];
 
 /**
  * 가짜 플러그인마다의 선언이다. 도구의 이름과 설명을 실제 선언에서 가져와 모델이 실제 연결에서와 같은 도구를 보게 한다.
@@ -779,7 +788,7 @@ export function fakePluginDeclarations(): Record<
       id: "gasang-securities",
       title: "가상증권 시세",
       description:
-        "종목과 섹터의 시세를 읽습니다. 계좌와 주문은 다루지 않습니다.",
+        "종목과 지수, 섹터의 시세를 읽습니다. 계좌는 다루지 않습니다.",
       link: "https://github.com/jon890/fos-assistant",
       link_kind: "project",
       fields: [
@@ -865,11 +874,12 @@ export function stageFakePlugins(staging: string): string[] {
         join(staging, "valuation-ontology/originals", file),
       );
   // 시세를 쓰는 지침은 사본을 두지 않고 원문을 설치해, 고친 글을 그대로 확인한다
-  cpSync(
-    join(ROOT, "connectors/tossinvest/skills/investment-study"),
-    join(staging, "gasang-securities/skills/investment-study"),
-    { recursive: true },
-  );
+  for (const skill of FAKE_QUOTE_SKILLS)
+    cpSync(
+      join(ROOT, "connectors/tossinvest/skills", skill),
+      join(staging, "gasang-securities/skills", skill),
+      { recursive: true },
+    );
   return Object.keys(declarations);
 }
 

@@ -89,12 +89,14 @@ class ConnectorListingsTest {
     void primaryWaitsUntilRetriesStop() {
         primary();
         ConnectorSummary missing = summary("calendar", ConnectionStatus.READY, true, List.of());
-        ConnectorSummary stalled = summary("mail", ConnectionStatus.READY, true, List.of(stalled(CODE)));
-        when(connections.catalog(OWNER)).thenReturn(List.of(missing, stalled));
+        when(connections.catalog(OWNER)).thenReturn(List.of(missing,
+            summary("mail", ConnectionStatus.READY, true, List.of(retrying(CODE)))));
 
         assertThat(listings.list(OWNER, AGENT_ID)).allSatisfy(item -> assertThat(item)
             .containsEntry("thisAgent", "pending").doesNotContainKey("reason"));
 
+        when(connections.catalog(OWNER)).thenReturn(List.of(missing,
+            summary("mail", ConnectionStatus.READY, true, List.of(stalled(CODE)))));
         when(attachments.stopped(OWNER, "calendar"))
             .thenReturn(Optional.of(ConnectionAttachment.failed(ErrorCode.AGENT_SANDBOX_UNAVAILABLE.name())));
         when(attachments.stopped(OWNER, "mail"))
@@ -107,17 +109,19 @@ class ConnectorListingsTest {
 
 
     @Test
-    @DisplayName("첫 설치가 한 번 실패해 반영 실패 표시가 있어도, 기본 비서에 다시 붙여 볼 횟수가 남았으면 기다리는 중으로 준다")
-    void failedFirstInstallStillWaitsWhileRetriesRemain() {
+    @DisplayName("다시 붙이기를 멈춘 줄에 반영 실패 표시가 함께 있으면, 반영 실패가 아니라 마지막으로 붙이지 못한 까닭을 준다")
+    void stoppedRetryTellsAttachReasonBeforeApplyFailure() {
         primary();
         when(connections.catalog(OWNER)).thenReturn(List.of(summary("calendar", ConnectionStatus.READY, true,
             List.of(new BoundAgentSummary(CODE, CODE, BindingStatus.PENDING, false, true, false, List.of(), true)))));
 
-        assertThat(listings.list(OWNER, AGENT_ID).getFirst()).containsEntry("thisAgent", "pending").doesNotContainKey("reason");
-
         when(attachments.stopped(OWNER, "calendar"))
-            .thenReturn(Optional.of(ConnectionAttachment.failed(ErrorCode.CONNECTOR_OPERATION_FAILED.name())));
-        assertThat(listings.list(OWNER, AGENT_ID).getFirst()).containsEntry("thisAgent", "stopped").containsKey("reason");
+            .thenReturn(Optional.of(ConnectionAttachment.failed(ErrorCode.AGENT_SANDBOX_UNAVAILABLE.name())));
+
+        Map<String, Object> item = listings.list(OWNER, AGENT_ID).getFirst();
+
+        assertThat(item).containsEntry("thisAgent", "stopped");
+        assertThat((String)item.get("reason")).contains("실행 공간");
     }
 
 
@@ -240,6 +244,12 @@ class ConnectorListingsTest {
     private static ConnectorSummary shell(String id, List<BoundAgentSummary> bindings) {
         return new ConnectorSummary(id, id, "설명", ConnectorAppearance.NONE, List.of(), List.of(), ConnectionStatus.READY, true, bindings,
             false, false, false, null, List.of(), null, true);
+    }
+
+
+    /** 첫 설치가 실패했지만 서버가 다시 할 예정인 줄이다. */
+    private static BoundAgentSummary retrying(String code) {
+        return new BoundAgentSummary(code, code, BindingStatus.PENDING, false, false, false, List.of(), false, true, null);
     }
 
 

@@ -73,7 +73,8 @@ export function ConnectorConnectionPanel({
   const [justConnected, setJustConnected] = useState(
     oauthResult?.outcome === "CONNECTED",
   );
-  // 마지막 등록이나 확인 응답의 붙이기 결과다. 단추 연결의 돌아오기는 응답에 없어 연결을 다시 읽은 바인딩으로 정한다.
+  // 마지막 등록이나 확인 응답이 붙였다는 결과다. 단추 연결의 돌아오기는 응답에 없어 연결을 다시 읽은 바인딩으로 정한다.
+  // 붙이지 못한 결과는 쥐지 않는다. 서버가 다시 붙이면 다시 읽은 연결에서 사라져야 한다.
   const [attachment, setAttachment] = useState<ConnectionAttachment | null>(
     null,
   );
@@ -218,7 +219,9 @@ export function ConnectorConnectionPanel({
     if (next.status === "READY" && connection.status !== "READY") {
       setJustConnected(true);
     }
-    setAttachment(next.attachment);
+    setAttachment(
+      next.attachment?.status === "FAILED" ? null : next.attachment,
+    );
     setNoticeClosed(false);
     setLoaded({ kind: "ready", connector, connection: next });
   }
