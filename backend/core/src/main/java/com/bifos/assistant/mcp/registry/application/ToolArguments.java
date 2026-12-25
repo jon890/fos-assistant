@@ -1,5 +1,8 @@
 package com.bifos.assistant.mcp.registry.application;
 
+import com.bifos.assistant.mcp.registry.domain.ToolOneOf;
+import java.util.Collections;
+import java.util.stream.IntStream;
 import com.bifos.assistant.mcp.registry.application.dto.ToolSchema;
 import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
 import com.bifos.assistant.mcp.registry.domain.ToolField;
@@ -68,6 +71,9 @@ final class ToolArguments {
             }
             values[i] = absent ? null : value(component.getGenericType(), field, value);
         }
+        ToolOneOf choice = type.getAnnotation(ToolOneOf.class);
+        accept(choice == null || IntStream.range(0, components.length)
+            .filter(i -> values[i] != null && List.of(choice.value()).contains(nameOf(components[i]))).count() == 1);
         return create(type, components, values);
     }
 
@@ -91,7 +97,12 @@ final class ToolArguments {
                 required.add(name);
             }
         }
-        return ToolSchema.builder().type("object").properties(properties).required(required);
+        ToolOneOf choice = type.getAnnotation(ToolOneOf.class);
+        if (choice != null && !(properties.keySet().containsAll(List.of(choice.value())) && Collections.disjoint(required, List.of(choice.value())))) {
+            throw new IllegalStateException(type.getName() + ": ToolOneOf 에는 이 record 의 @Nullable 칸만 쓴다");
+        }
+        return ToolSchema.builder().type("object").properties(properties).required(required)
+            .oneOf(choice == null ? null : Arrays.stream(choice.value()).map(name -> ToolSchema.builder().required(List.of(name)).build()).toList());
     }
 
 

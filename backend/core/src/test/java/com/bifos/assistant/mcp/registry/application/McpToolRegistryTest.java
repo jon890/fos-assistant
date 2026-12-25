@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.registry.application;
 
+import com.bifos.assistant.mcp.registry.domain.ToolOneOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -127,6 +128,20 @@ class McpToolRegistryTest {
 
 
     @Test
+    @DisplayName("하나만 받는 칸들은 스키마의 oneOf 로 나오고, 둘 다 주거나 하나도 주지 않으면 인자 오류다")
+    void acceptsExactlyOneOf() {
+        assertThat(JSON.readTree(JSON.writeValueAsString(ToolArguments.schemaOf(EitherArguments.class)))).isEqualTo(JSON.readTree("""
+            {"type": "object", "required": [], "properties": {"site": {"type": "string"}, "topic": {"type": "string"}},
+             "oneOf": [{"required": ["site"]}, {"required": ["topic"]}]}"""));
+        assertThat(ToolArguments.read(EitherArguments.class, JSON.readTree("{\"site\": \"가\", \"topic\": null}"))).isEqualTo(new EitherArguments("가", null));
+        for (String rejected : List.of("{}", "{\"site\": \"가\", \"topic\": \"나\"}")) {
+            assertThatThrownBy(() -> ToolArguments.read(EitherArguments.class, JSON.readTree(rejected))).as(rejected).isInstanceOf(McpArgumentsRejected.class);
+        }
+        assertThatThrownBy(() -> ToolArguments.schemaOf(WrongChoice.class)).isInstanceOf(IllegalStateException.class).hasMessageContaining("ToolOneOf");
+    }
+
+
+    @Test
     @DisplayName("값 목록을 받은 그대로 넘기는 표시 없이 쓰면 시작하지 않는다")
     void refusesValuesWithoutAsGiven() {
         record Arguments(@ToolField(values = "on") String state) {
@@ -171,6 +186,15 @@ class McpToolRegistryTest {
             .isInstanceOf(IllegalStateException.class).hasMessageContaining("도구 인자로 쓸 수 없는 타입이다");
     }
 
+
+    @ToolOneOf({"site", "topic"})
+    private record EitherArguments(@Nullable String site, @Nullable String topic) {
+    }
+
+    /** 하나만 받는 칸이 필수다. */
+    @ToolOneOf("site")
+    private record WrongChoice(String site) {
+    }
 
     /** 도구 클래스와 인자 record, 지시문 파일만으로 더한 견본 도구다. 테스트 클래스 밖에 두면 app 테스트의 bean 검색에 잡혀 실제 도구 목록에 섞인다. */
     @McpToolBean

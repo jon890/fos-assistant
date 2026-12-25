@@ -37,6 +37,16 @@ public record McpToolResult(String text, boolean error) {
     }
 
 
+    /**
+     * 바깥 글을 감싸고 그 앞에 안내를 둔다.
+     *
+     * @param lead 감싼 글 앞줄의 안내
+     */
+    public static McpToolResult externalAfter(String lead, Record body) {
+        return new McpToolResult(lead + "\n" + ExternalData.wrap(JSON.writeValueAsString(body)), false);
+    }
+
+
     /** 안내 없이 감싸기만 한다. */
     public static McpToolResult external(Record body) {
         return new McpToolResult(ExternalData.wrap(JSON.writeValueAsString(body)), false);
