@@ -13,7 +13,7 @@ import { useMinuteClock } from "./use-minute-clock";
  *
  * <p>`watch` 가 바뀔 때마다(카드와 메시지가 다시 그려질 때) 카드 머리를 다시 찾아 감시한다. `drawn` 에 없는 카드(앞 기록이나 숨은 답 버전)는
  * 그려지지 않아 화면 밖이다. 그린 카드는 감시가 화면 밖이라고 알린 뒤에만 화면 밖으로 센다. 처음 알림 전에 화면 밖으로 세면 화면 안 카드에도
- * 띠가 한 번 그려졌다 사라져 대화 영역이 밀린다(rule-69).
+ * 띠가 한 번 그려졌다 사라져 대화 영역이 밀린다(rule-61).
  */
 export function WorkStripBar({
   conversationId,
@@ -160,7 +160,7 @@ function useCardHeadsInView(
 
 /**
  * 띠를 보일 조건이 잠시 이어졌는가다. 대화를 처음 열 때는 메시지를 받기 전이거나 맨 아래로 내려가기 전이라 화면 안 카드도 잠깐 화면 밖으로 보인다.
- * 그때 띠를 그렸다 지우면 대화 영역이 밀리므로(rule-69) 조건이 `SETTLE_MS` 동안 이어진 뒤에 보인다. 조건이 풀리면 바로 숨는다.
+ * 그때 띠를 그렸다 지우면 대화 영역이 밀리므로(rule-61) 조건이 `SETTLE_MS` 동안 이어진 뒤에 보인다. 조건이 풀리면 바로 숨는다.
  */
 function useSettled(on: boolean): boolean {
   const [settled, setSettled] = useState(false);

@@ -142,10 +142,9 @@ class MemoryMaintenanceTest {
         assertThat(event.subjectVersion()).isEqualTo("1");
         assertThat(event.detail().mode()).isEqualTo("APPLY");
         assertThat(event.detail().ruleVersion()).isEqualTo(4);
-        assertThat(event.detail().evidence())
-            .containsEntry("idleDays", 90)
-            .containsEntry("unwantedMarks", 1)
-            .doesNotContainKey("archivable");
+        assertThat(event.detail().evidence().path("idleDays").intValue()).isEqualTo(90);
+        assertThat(event.detail().evidence().path("unwantedMarks").intValue()).isEqualTo(1);
+        assertThat(event.detail().evidence().has("archivable")).isFalse();
         assertThat(events.findByUserIdAndEventTypeOrderByOccurredAtAscIdAsc(dad.id(), FeedbackEventType.MAINTENANCE_PROPOSED))
             .as("후보 사건은 더 만들지 않는다")
             .isEmpty();
@@ -192,7 +191,7 @@ class MemoryMaintenanceTest {
         List<FeedbackEvent> applied = appliedOf(dad, newer);
         assertThat(applied).hasSize(1);
         assertThat(applied.get(0).reasonCode()).isEqualTo("DEDUP");
-        assertThat(applied.get(0).detail().evidence()).containsEntry("keepMemoryId", older.id().intValue());
+        assertThat(applied.get(0).detail().evidence().path("keepMemoryId").longValue()).isEqualTo(older.id());
     }
 
 

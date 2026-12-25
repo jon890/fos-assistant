@@ -522,7 +522,7 @@ test("다른 품질 묶음을 읽는 동안과 읽지 못했을 때는 앞 묶�
   await select.selectOption(secondId);
   await asked;
   await expect(section.getByRole("status")).toHaveText("불러오는 중…");
-  // 불러오는 중 표시가 생겨도 절의 높이가 그대로여야 아래 표가 밀리지 않는다(rule-69).
+  // 불러오는 중 표시가 생겨도 절의 높이가 그대로여야 아래 표가 밀리지 않는다(rule-61).
   expect((await section.boundingBox())!.height).toBe(heightBefore);
   await expect(select).toHaveValue(firstId);
   expect(

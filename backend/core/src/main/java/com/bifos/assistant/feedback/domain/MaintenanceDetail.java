@@ -1,7 +1,7 @@
 package com.bifos.assistant.feedback.domain;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import java.util.Map;
+import tools.jackson.databind.JsonNode;
 
 /**
  * 정비 사건의 근거({@code decision_feedback_event.detail})다. 제목과 본문은 담지 않는다.
@@ -15,13 +15,13 @@ import java.util.Map;
  * @param candidateId 옛 확인 사건이 확인한 후보 사건의 번호. 그 밖은 null
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
-public record MaintenanceDetail(Integer ruleVersion, String mode, Map<String, Object> evidence, Long candidateId) {
+public record MaintenanceDetail(Integer ruleVersion, String mode, JsonNode evidence, Long candidateId) {
 
 
     /** 바로 보관 모드의 값이다. 규칙에 걸린 문서를 보관하고 근거를 남긴다. */
     public static final String MODE_APPLY = "APPLY";
 
-    public static MaintenanceDetail applied(int ruleVersion, Map<String, Object> evidence) {
+    public static MaintenanceDetail applied(int ruleVersion, JsonNode evidence) {
         return new MaintenanceDetail(ruleVersion, MODE_APPLY, evidence, null);
     }
 }
