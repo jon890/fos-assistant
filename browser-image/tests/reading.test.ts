@@ -348,8 +348,14 @@ test(
       );
       const inner = page.frameLocator("iframe").locator("input");
       const box = (await inner.first().boundingBox())!;
+      const send = screen.send.bind(screen) as unknown as Command;
+      const watched = Promise.withResolvers<void>();
       const remote = new TabInputs(
-        screen.send.bind(screen) as unknown as Command,
+        async (method, params) => {
+          const reply = await send(method, params);
+          if (params?.contextId) watched.resolve();
+          return reply;
+        },
         {},
         async () => {},
         async () => true,
@@ -358,7 +364,7 @@ test(
       const point = { x: box.x + 3, y: box.y + 3, type: "mouse" } as const;
       await remote.run({ ...point, action: "down" });
       await remote.run({ ...point, action: "up" });
-      await page.waitForTimeout(100);
+      await watched.promise;
       for (const text of ["7", "8"]) await remote.run({ type: "text", text });
       assert.deepEqual(
         await inner.evaluateAll((all) =>
