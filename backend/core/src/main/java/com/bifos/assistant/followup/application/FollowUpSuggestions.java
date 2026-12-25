@@ -153,16 +153,8 @@ public class FollowUpSuggestions {
         if (followUps.findByUserIdAndDedupeKey(draft.userId(), draft.dedupeKey()).isPresent()) {
             return SuggestionOutcome.DUPLICATE;
         }
-        FollowUp sameTitle = followUps
-            .findByUserIdAndTitleKeyAndOpenMarker(draft.userId(), draft.titleKey(), FollowUp.OPEN_MARKER)
-            .orElse(null);
-        if (sameTitle != null) {
-            if (!sameTitle.expiredAt(now)) {
-                return SuggestionOutcome.DUPLICATE;
-            }
-            // 만료된 제안은 화면에서 이미 빠졌다. 같은 제목의 새 제안이 막히지 않게 열린 줄에서 뺀다.
-            sameTitle.releaseExpired(now);
-            followUps.saveAndFlush(sameTitle);
+        if (homes.titleTaken(draft.userId(), draft.titleKey(), now)) {
+            return SuggestionOutcome.DUPLICATE;
         }
         if (homes.declinedBefore(draft.userId(), draft.home(), draft.titleKey(), now.minus(FollowUpService.REJECTED_COOLDOWN))) {
             return SuggestionOutcome.DECLINED_BEFORE;

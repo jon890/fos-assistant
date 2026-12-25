@@ -1,6 +1,7 @@
 package com.bifos.assistant.followup;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
@@ -11,11 +12,13 @@ import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.dto.FollowUpProposalOutcome;
+import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
 import com.bifos.assistant.followup.domain.FollowUp;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
 import com.bifos.assistant.followup.infra.FollowUpRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
@@ -281,6 +284,65 @@ class FollowUpProposalTest {
 
         assertThat(propose(run(), "보통 할 일 1")).isEqualTo(FollowUpProposalOutcome.CREATED);
         assertThat(followUps.list(dad)).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("만료돼 화면에서 빠진 살펴보기 제안과 제목이 같아도 직접 시킨 할 일과 스스로 낸 제안은 새 카드로 보인다")
+    void expiredProposalLeavesTitle() {
+        for (boolean asked : List.of(true, false)) {
+            String title = TITLE + asked;
+            propose(run(), title);
+            jdbc.update("UPDATE follow_up SET expires_at = created_at WHERE user_id = ? AND title = ?", dad.id(), title);
+            assertThat(followUps.list(dad)).extracting(FollowUpSnapshot::title).doesNotContain(title);
+
+            assertThat(asked ? proposeRequested(run(), title) : propose(run(), title)).isEqualTo(FollowUpProposalOutcome.CREATED);
+
+            assertThat(followUps.list(dad)).extracting(FollowUpSnapshot::title).containsOnlyOnce(title);
+        }
+    }
+
+
+    @Test
+    @DisplayName("지운 대화에는 직접 시킨 할 일도 스스로 낸 제안도 남기지 않는다")
+    void refusesDeletedConversation() {
+        AgentExecution run = run();
+        jdbc.update("UPDATE conversation SET deleted_at = ? WHERE id = ?", Timestamp.from(NOW), conversation.id());
+
+        assertThatThrownBy(() -> proposeRequested(run, TITLE)).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> propose(run, TITLE)).isInstanceOf(ApiException.class);
+        assertThat(rowsOf(dad)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("한 실행이 직접 시킨 할 일 여럿을 나란히 내도 한 실행의 상한을 넘지 않는다")
+    void keepsRunCapForConcurrentRequests() throws Exception {
+        AgentExecution run = run();
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(4);
+        try {
+            List<Future<FollowUpProposalOutcome>> results = new ArrayList<>();
+            for (int i = 0; i < 4; i++) {
+                String title = TITLE + " " + i;
+                results.add(pool.submit(() -> {
+                    start.await();
+                    return proposeRequested(run, title);
+                }));
+            }
+            start.countDown();
+            List<FollowUpProposalOutcome> outcomes = new ArrayList<>();
+            for (Future<FollowUpProposalOutcome> result : results) {
+                outcomes.add(result.get());
+            }
+
+            assertThat(outcomes).containsExactlyInAnyOrder(
+                FollowUpProposalOutcome.CREATED, FollowUpProposalOutcome.CREATED,
+                FollowUpProposalOutcome.TOO_MANY_IN_RUN, FollowUpProposalOutcome.TOO_MANY_IN_RUN);
+            assertThat(rowsOf(dad)).hasSize(2);
+        } finally {
+            pool.shutdownNow();
+        }
     }
 
 

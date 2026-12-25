@@ -475,9 +475,9 @@ public class McpToolService {
             case DECLINED_BEFORE -> failure(ToolFailureText.askUser("사용자가 이 할 일을 거절했다. 다시 제안하지 않는다."));
             case TOO_MANY_PROPOSALS -> failure(
                 ToolFailureText.askUser("이 대화에 받아들이기를 기다리는 제안이 많다. 사용자가 정한 뒤에 제안한다."));
-            case TOO_MANY_IN_RUN -> failure(ToolFailureText.askUser(asked
+            case TOO_MANY_IN_RUN -> failure(ToolFailureText.askUser(direct
                 ? "이번 답에서 이미 할 일을 많이 적었다. 더 적지 않았다. 남은 것은 사용자에게 알린다."
-                : "이 대화에 받아들이기를 기다리는 제안이 많다. 사용자가 정한 뒤에 제안한다."));
+                : "이번 답에서 이미 제안을 많이 냈다. 이 할 일은 더 적지 않았다. 남은 것은 사용자에게 알린다."));
         };
     }
 

@@ -295,8 +295,31 @@ class McpFollowUpDirectToolTest {
         JsonNode over = call(PROPOSE, requested(TITLE + " 3"));
 
         assertThat(isError(over)).isTrue();
-        assertThat(text(over)).contains("더 적지 않았다");
+        assertThat(text(over)).contains("이번 답에서 이미 제안을 많이 냈다", "더 적지 않았다");
         assertThat(rows()).hasSize(2).allMatch(row -> row.status() == FollowUpStatus.PROPOSED);
+    }
+
+
+    @Test
+    @DisplayName("예약 작업이 다른 에이전트에 맡긴 실행은 직접 시킨 할 일이라고 해도 거절한 제목을 다시 내지 못하고 대화의 제안 상한을 지킨다")
+    void scheduledDelegateCannotClaimRequest() throws Exception {
+        askedByHuman();
+        toolStarted(run.id(), "web_search");
+        call(PROPOSE, requested(TITLE));
+        followUpService.reject(current(dad), onlyRow().publicId());
+        String childRoot = McpCallSigner.newRoot();
+        AgentExecution child = McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, childRoot);
+        jdbc.update("UPDATE agent_execution SET from_unattended_work = TRUE, parent_execution_id = ? WHERE id = ?", run.id(), child.id());
+
+        JsonNode declined = call(PROPOSE, suggested(TITLE).put("requested", true), childRoot);
+        assertThat(isError(declined)).isTrue();
+        assertThat(text(declined)).contains("이 할 일을 거절했다");
+
+        fillProposals();
+        JsonNode full = call(PROPOSE, suggested(OTHER_TITLE).put("requested", true), childRoot);
+        assertThat(isError(full)).isTrue();
+        assertThat(text(full)).contains("제안이 많다");
+        assertThat(rows()).hasSize(4);
     }
 
 

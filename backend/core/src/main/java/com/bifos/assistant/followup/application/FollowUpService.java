@@ -26,6 +26,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.util.Sha256;
+import com.bifos.assistant.user.infra.AppUserRepository;
 import java.text.Normalizer;
 import java.time.Clock;
 import java.time.Duration;
@@ -88,6 +89,7 @@ public class FollowUpService {
     /** 결제 할 일의 "지금 하기" 를 읽는 포트다. 구현이 없는 검사 문맥에서는 비어 있다. */
     private final ObjectProvider<PaymentTodoStates> paymentStates;
     private final FollowUpStartDetails startDetails;
+    private final AppUserRepository users;
 
 
     // 생성자를 직접 쓴다. 저장만 감싸는 트랜잭션을 여기서 만든다.
@@ -102,7 +104,8 @@ public class FollowUpService {
         Clock clock,
         ApplicationEventPublisher events,
         ObjectProvider<PaymentTodoStates> paymentStates,
-        FollowUpStartDetails startDetails) {
+        FollowUpStartDetails startDetails,
+        AppUserRepository users) {
         this.followUps = followUps;
         this.conversations = conversations;
         this.conversationIds = conversationIds;
@@ -114,6 +117,7 @@ public class FollowUpService {
         this.events = events;
         this.paymentStates = paymentStates;
         this.startDetails = startDetails;
+        this.users = users;
     }
 
 
@@ -185,7 +189,7 @@ public class FollowUpService {
      * 에이전트가 대화 중에 할 일을 제안한다. 새 줄은 {@code PROPOSED} 다. 규칙은 {@code docs/features/proactive/attention/flow.md} 의 「제안 억제」
      * 가 갖는다.
      *
-     * <p>세는 것과 저장하는 것 사이에 잠금을 두지 않는다. 같은 대화에서 나란히 제안하면 상한을 조금 넘을 수 있다. 같은 제목이 동시에
+     * <p>비서가 스스로 낸 제안은 세는 것과 저장하는 것 사이에 잠금을 두지 않는다. 같은 대화에서 나란히 제안하면 상한을 조금 넘을 수 있다. 같은 제목이 동시에
      * 들어오면 유일 제약이 하나만 남기고, 진 쪽은 트랜잭션 밖에서 잡아 다시 읽은 뒤 {@code DUPLICATE} 로 답한다. MySQL 이 동시 삽입을
      * 교착으로 끊은 경우도 같다.
      *
@@ -224,9 +228,12 @@ public class FollowUpService {
         FollowUpProposalOutcome outcome;
         try {
             outcome = transactions.execute(status -> {
-                if (followUps
-                    .findByUserIdAndTitleKeyAndOpenMarker(owner.id(), key, FollowUp.OPEN_MARKER)
-                    .isPresent()) {
+                if (askedByUser) {
+                    // 대화의 상한이 없으므로 사용자 줄을 잠가 한 실행의 상한을 나란한 호출에서도 지킨다.
+                    users.findByIdForUpdate(owner.id());
+                }
+                homes.requireOwn(owner, home);
+                if (homes.titleTaken(owner.id(), key, now)) {
                     return FollowUpProposalOutcome.DUPLICATE;
                 }
                 if (!askedByUser && homes.declinedBefore(owner.id(), home, key, now.minus(REJECTED_COOLDOWN))) {

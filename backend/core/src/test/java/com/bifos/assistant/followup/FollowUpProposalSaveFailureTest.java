@@ -22,6 +22,7 @@ import com.bifos.assistant.followup.infra.FollowUpRepository;
 import com.bifos.assistant.followup.infra.FollowUpStartDetails;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -66,7 +67,8 @@ class FollowUpProposalSaveFailureTest {
             Clock.fixed(NOW, ZoneOffset.UTC),
             mock(ApplicationEventPublisher.class),
             mock(ObjectProvider.class),
-            mock(FollowUpStartDetails.class));
+            mock(FollowUpStartDetails.class),
+            mock(AppUserRepository.class));
     }
 
 
@@ -75,7 +77,7 @@ class FollowUpProposalSaveFailureTest {
     void answersDuplicateWhenLockFailureLeavesSameTitleRow() {
         FollowUp winner = FollowUp.proposed(DAD.id(), 11L, 22L, TITLE, FollowUpService.titleKey(TITLE), null, false, NOW);
         when(repository.findByUserIdAndTitleKeyAndOpenMarker(anyLong(), anyString(), any()))
-            .thenReturn(Optional.empty(), Optional.of(winner));
+            .thenReturn(Optional.of(winner));
         when(repository.saveAndFlush(any())).thenThrow(new CannotAcquireLockException("deadlock"));
 
         FollowUpProposalOutcome outcome = followUps.propose(DAD, 11L, 33L, TITLE, null, false, null);

@@ -55,6 +55,10 @@ public interface FollowUpRepository extends JpaRepository<FollowUp, Long> {
     Instant findFirstCreatedAt(@Param("userId") Long userId);
 
 
+    /** 같은 제목의 열린 줄이 있는가. 줄을 영속성 문맥에 올리지 않아, 뒤이어 잠가 읽으면 최신 값을 받는다. */
+    boolean existsByUserIdAndTitleKeyAndOpenMarker(Long userId, String titleKey, Integer openMarker);
+
+
     /** 같은 제목의 열린 줄이다. {@code openMarker} 에 {@link FollowUp#OPEN_MARKER} 를 넘긴다. */
     Optional<FollowUp> findByUserIdAndTitleKeyAndOpenMarker(Long userId, String titleKey, Integer openMarker);
 
