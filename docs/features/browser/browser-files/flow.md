@@ -19,8 +19,8 @@ flowchart TD
   vault[요청자의 내 파일에 암호화해 넣고 임시 파일을 지운다]:::cp
   fail[까닭을 비서에게 답한다. 파일 줄은 없다]:::cp
   card[답 아래 파일 줄에서 내려받는다]:::web
-  button[파일 줄에서 보내기를 누른다]:::future
-  confirm{확인 창의 주소와 파일이 맞는가}:::future
+  button[파일 줄에서 보내기를 누른다]:::web
+  confirm{확인 창의 주소와 파일이 맞는가}:::web
   mail[연결한 본인 주소로 한 번 보낸다]:::cp
   unknown[보냈는지 확인하지 못했다고 알린다]:::cp
 
@@ -29,8 +29,8 @@ flowchart TD
   latest -- 예 --> vault --> card
   latest -- 아니오 --> fail
   vault -- 용량이 찼거나 저장 실패 --> fail
-  card -.-> button -.-> confirm
-  confirm -. 보내기 .-> mail
+  card --> button --> confirm
+  confirm -- 보내기 --> mail
   mail -- 응답을 확인하지 못함 --> unknown
 
   classDef web fill:#dbeafe,stroke:#1d4ed8
@@ -38,7 +38,6 @@ flowchart TD
   classDef hermes fill:#fef3c7,stroke:#b45309
   classDef rule fill:#e0e7ff,stroke:#4338ca
   classDef llm fill:#ffedd5,stroke:#c2410c
-  classDef future fill:#f3f4f6,stroke:#6b7280,stroke-dasharray: 5 5
 ```
 
 | 단계 | 맡는 곳 | 자세한 절 |
@@ -47,7 +46,7 @@ flowchart TD
 | 저장할 파일 고르기 | 비서 | 설계의 "비서 도구" |
 | 형식과 크기 확인, 암호화 | Control Plane | 설계의 "저장" |
 | 파일 줄과 내려받기 | 화면 | 설계의 "화면" |
-| 본인에게 보내기 | Control Plane 과 플러그인. 점선의 화면은 아직 없다 | 설계의 "본인에게 보내기" |
+| 본인에게 보내기 | 화면, Control Plane 과 플러그인 | 설계의 "본인에게 보내기" |
 
 ## 실패
 

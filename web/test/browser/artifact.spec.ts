@@ -5,7 +5,10 @@ import {
   ARTIFACT_PROBE,
   ARTIFACT_SAME_NAME_PROBE,
 } from "../../../test/e2e/fake-hermes.ts";
-import type { Page } from "../../node_modules/@playwright/test/index.js";
+import type {
+  Locator,
+  Page,
+} from "../../node_modules/@playwright/test/index.js";
 import { asPage } from "./message-pages.ts";
 
 /** 새 대화에서 결과물을 만드는 글을 보내고, 답 아래 결과물 줄이 뜰 때까지 기다린다. */
@@ -35,10 +38,79 @@ async function createConversation(page: Page, text: string): Promise<string> {
   return ((await created.json()) as { conversationId: string }).conversationId;
 }
 
+/** 파일 줄에서 본인에게 보낸다. 확인 창을 거쳐야 보내고, 결과를 모르면 다시 보내라고 하지 않는다. */
+async function sendToSelf(page: Page, row: Locator) {
+  const previews: unknown[] = [];
+  const sends: unknown[] = [];
+  let answer: { status?: number; json: object } = {
+    json: { confirmed: true, address: "me@example.com" },
+  };
+  await page.route("**/api/file-sends/previews", (route) => {
+    previews.push(route.request().postDataJSON());
+    return route.fulfill({
+      json: {
+        ticket: `ticket-${previews.length}`,
+        address: "me@example.com",
+        fileName: "가계부.xlsx",
+        byteSize: 2048,
+      },
+    });
+  });
+  await page.route("**/api/file-sends", (route) => {
+    sends.push(route.request().postDataJSON());
+    return route.fulfill(answer);
+  });
+  const dialog = page.getByTestId("file-send-dialog");
+  const open = () =>
+    row.getByRole("button", { name: "내 Gmail 로 보내기" }).click();
+  const send = () => dialog.getByRole("button", { name: "보내기" }).click();
+  const close = async () => {
+    await dialog.getByRole("button", { name: "닫기" }).click();
+    await expect(dialog).toHaveCount(0);
+  };
+
+  await open();
+  await expect(dialog).toContainText("me@example.com");
+  await expect(dialog).toContainText("가계부.xlsx");
+  await expect(dialog).toContainText("2.0 KB");
+  await dialog.getByRole("button", { name: "취소" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(sends, "취소했는데 보냈다").toEqual([]);
+
+  await open();
+  await send();
+  await expect(dialog).toContainText("me@example.com 로 보냈어요");
+  await close();
+  expect(previews).toEqual([
+    { connectorId: "gmail", fileId: 31 },
+    { connectorId: "gmail", fileId: 31 },
+  ]);
+  expect(sends, "표 말고 다른 값을 넘겼다").toEqual([{ ticket: "ticket-2" }]);
+
+  for (const [response, message] of [
+    [
+      { json: { confirmed: false, address: "me@example.com" } },
+      "보냈는지 확인하지 못했어요",
+    ],
+    [{ status: 502, json: { code: "X" } }, "보낸 편지함을 먼저 확인해 주세요"],
+    [
+      { status: 410, json: { code: "FILE_SEND_EXPIRED" } },
+      "보내지 않았어요. 닫고 다시 눌러 주세요",
+    ],
+  ] as const) {
+    answer = response;
+    await open();
+    await send();
+    await expect(dialog).toContainText(message);
+    await expect(dialog.getByRole("button", { name: "보내기" })).toHaveCount(0);
+    await close();
+  }
+}
+
 test("결과물은 스크립트가 막힌 창에서 열리고 내 파일에 넣은 파일은 받거나 찾아갈 수 있다 @both", async ({
   page,
 }) => {
-  await test.step("비서가 내 파일에 넣은 파일은 답 아래에 제목과 내려받기, 내 파일에서 보기로 보이고 지운 파일은 안내만 보인다", async () => {
+  await test.step("비서가 내 파일에 넣은 파일은 답 아래에 제목과 내려받기, 내 파일에서 보기, 확인을 거치는 보내기로 보이고 지운 파일은 안내만 보인다", async () => {
     const conversationId = await createConversation(
       page,
       `파일 줄 검사 ${Date.now()}`,
@@ -74,6 +146,13 @@ test("결과물은 스크립트가 막힌 창에서 열리고 내 파일에 넣�
         await route.fulfill({ response, json: asPage(messages) });
       },
     );
+    await page.route("**/api/file-sends/targets", (route) =>
+      route.fulfill({
+        json: [
+          { connectorId: "gmail", label: "내 Gmail 로 보내기", maxBytes: 100 },
+        ],
+      }),
+    );
     await page.goto(`/chat/${conversationId}`);
 
     const rows = page
@@ -91,6 +170,8 @@ test("결과물은 스크립트가 막힌 창에서 열리고 내 파일에 넣�
     ).toHaveAttribute("href", "/files?item=31");
     await expect(rows.nth(1)).toHaveText(/내 파일에서 지운 파일이에요/);
     await expect(rows.nth(1).getByRole("link")).toHaveCount(0);
+    await expect(rows.nth(1).getByRole("button")).toHaveCount(0);
+    await sendToSelf(page, rows.nth(0));
     // 넣은 파일은 결과물 패널로 여는 줄로 그리지 않는다.
     await expect(
       page
