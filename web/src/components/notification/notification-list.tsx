@@ -155,7 +155,7 @@ export function NotificationList({
     void load();
   }
 
-  const since = quiet && quietSince(quiet, now);
+  const since = quiet ? quietSince(quiet, now) : null;
 
   return (
     <PageFrame
@@ -194,6 +194,9 @@ export function NotificationList({
         ) : (
           <ListSkeleton />
         )
+      ) : quiet === undefined ? (
+        // 설정이 늦게 와 안내가 끼어들거나 묶음이 바뀌면 누르려던 줄이 밀린다.
+        <ListSkeleton />
       ) : page.items.length === 0 ? (
         <p className="flex flex-col items-center gap-2.5 py-36 text-sm font-semibold text-muted-foreground">
           <Bell aria-hidden="true" className="size-9" />

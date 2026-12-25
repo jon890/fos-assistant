@@ -362,6 +362,33 @@ test("조용한 시간에 열면 언제까지 모아 두는지 알리고, 그 �
   await shoot(page, testInfo, "quiet-now");
 });
 
+test("조용한 시간 설정이 늦게 와도 그때까지 목록을 그리지 않아 줄이 밀리지 않는다", async ({
+  page,
+}) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/push/settings", async (route) => {
+    await held;
+    await route.fulfill({
+      json: { quietHours: { enabled: true, start: "22:00", end: "07:00" } },
+    });
+  });
+  await serve(page, MIXED);
+  const listed = page.waitForResponse("**/api/notifications?*");
+  // `openScreen` 은 뼈대가 없어질 때까지 기다리므로 쓰지 않는다.
+  await page.clock.setFixedTime(new Date("2026-12-24T23:50:00+09:00"));
+  await page.goto("/notifications");
+  await (await listed).finished();
+  // 읽지 않은 수가 와 단추가 보이면 목록 응답은 이미 반영됐다.
+  await expect(page.getByRole("button", { name: "모두 읽음" })).toBeVisible();
+  await expect(page.getByTestId("notification-item")).toHaveCount(0);
+  release();
+  await expect(page.getByTestId("notification-quiet-now")).toBeVisible();
+  await expect(page.getByTestId("notification-item")).toHaveCount(6);
+});
+
 test("조용한 시간을 읽지 못해도 목록은 보이고 안내만 없다", async ({
   page,
 }) => {

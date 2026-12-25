@@ -7,18 +7,24 @@ import {
   type QuietHours,
 } from "@/lib/push";
 
-/** 저장된 조용한 시간이다. 안내에만 쓰므로 읽는 중이거나 읽지 못하면 null 로 둔다. */
-export function useStoredQuietHours(): QuietHours | null {
-  const [quiet, setQuiet] = useState<QuietHours | null>(null);
+async function readStored(): Promise<QuietHours | null> {
+  try {
+    const response = await fetchPushSettings();
+    if (!response.ok) return null;
+    return ((await response.json()) as PushSettingsData).quietHours;
+  } catch {
+    return null;
+  }
+}
+
+/** 저장된 조용한 시간이다. 읽는 중이면 undefined, 읽지 못했으면 null 이다. */
+export function useStoredQuietHours(): QuietHours | null | undefined {
+  const [quiet, setQuiet] = useState<QuietHours | null>();
   useEffect(() => {
     let left = false;
-    fetchPushSettings()
-      .then(async (response) => {
-        if (!response.ok) return;
-        const { quietHours } = (await response.json()) as PushSettingsData;
-        if (!left) setQuiet(quietHours);
-      })
-      .catch(() => {});
+    void readStored().then((stored) => {
+      if (!left) setQuiet(stored);
+    });
     return () => {
       left = true;
     };
