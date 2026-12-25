@@ -64,6 +64,7 @@ public class PaymentHandoffService implements PaymentHandoffs {
     static final String SHEET_REOPENING = "넘긴 주문서가 만료되고 주문 내역에 그 주문이 없어 다시 여는 중이다. 새 후보 카드를 띄우지 않고 앞에 넘긴 것과 같은 주문으로 이어 간다. "
         + "자리가 풀렸으면 같은 회차와 같은 자리를 다시 잡아 주문서까지 가고, browser_handoff 에 type 을 payment, tab 을 current, stage 를 ORDER_SHEET 로 주어 넘긴다. "
         + "같은 자리를 잡을 수 없으면 다른 자리로 바꾸지 않고 그 사실을 알리고 끝낸다. 결제 단추는 누르지 않는다.";
+    static final String CARD_SUBMITTED = "이 구매 일에서 후보 카드로 고른 결제를 이미 보냈다. 다른 주문이라고 밝혀도 주문서를 넘기지 않는다. 맡은 지시대로 결과를 확인하거나 확인한 만큼 알린다.";
     /** 자리에는 닫은 결제들을 넣는다. 넘기기와 달리 구분하는 칸이 도구의 첫 단계에 있다. */
     private static final String CLOSED_CHOICE = "이 구매 일에서 사용자가 닫은 결제가 있다: %s. 닫은 결제와 같은 주문이면 새 후보 카드를 띄우지 않고 닫은 사실을 알리고 끝낸다. "
         + "사용자가 함께 부탁한 다른 상품이면 differentOrder 를 true 로 주어 다시 부른다.";
@@ -170,6 +171,9 @@ public class PaymentHandoffService implements PaymentHandoffs {
         boolean differentOrder = order != null && order.differentOrder();
         if (flows.stoppedPurchase(origin)) {
             return Optional.of(STOPPED_PURCHASE);
+        }
+        if (flows.submittedCard(origin)) {
+            return Optional.of(CARD_SUBMITTED);
         }
         // 확인했거나 결과를 모르는 결제가 있으면 다른 주문이라고 밝혀도 넘기지 못하므로, 밝히라고 안내하지 않는다
         Optional<String> ended = flows.handedSheetEnded(origin).map(reason -> reason + SHEET_ENDED);

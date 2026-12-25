@@ -239,6 +239,18 @@ public class PaymentFlows implements PaymentFlowHooks {
     }
 
 
+    /**
+     * 이 하위 작업에서 후보 카드로 보낸 결제가 있어 주문서를 넘기지 못하는가. {@link #unsettledSheet} 와 짝이라 넘기기와 카드 제출이 같은 기준을 본다. 누르지 않은 것이
+     * 확인됐거나 사용자가 닫은 결제는 보지 않는다. 끝난 결제는 보낸 뒤 사용자가 고쳐 다시 시킨 일이면 막지 않는다.
+     */
+    boolean submittedCard(AgentExecution origin) {
+        return origin.subtaskId() != null && roots(origin.userId(), origin.conversationId()).stream().map(PaymentRoot::flow)
+            .filter(flow -> flow.kind() == PaymentKind.LAST_CHOICE && origin.subtaskId().equals(flow.scope().subtaskId()))
+            .filter(flow -> flow.phase() != PaymentPhase.NOT_SENT && !flow.phase().closedByUser())
+            .anyMatch(flow -> !flow.phase().ended() || !correctedAfter(origin, flow.choice().current().sentAt()));
+    }
+
+
     /** 넘긴 주문서가 만료되고 내역에 주문이 없어 같은 주문을 다시 여는 중인가. */
     boolean reopeningSheet(AgentExecution origin) {
         return sheetPhases(origin).anyMatch(phase -> phase == PaymentPhase.REOPENING);
