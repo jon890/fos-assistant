@@ -22,7 +22,7 @@ function section(page: Page) {
  * 테스트마다 새 사용자와 그 사용자의 기본 비서를 만들고 끝나면 지운다.
  *
  * <p>매일 깨우기 설정과 도는 살펴보기는 사용자와 에이전트마다 하나라, 에이전트를 함께 쓰면 앞 테스트가 정리하지 못하고 끝났을 때
- * 다음 테스트가 그 상태에서 시작한다. 새 에이전트는 깨우기가 꺼져 있고 도는 살펴보기와 이미 알린 발견이 없다.
+ * 다음 테스트가 그 상태에서 시작한다. 새 에이전트는 깨우기가 꺼져 있고 도는 살펴보기와 알린 발견이 없다.
  */
 const test = base.extend<{ agentCode: string; agentProfile: string }>({
   agentCode: async ({ context, page, isolatedMember }, use) => {
@@ -113,7 +113,6 @@ async function nextFinding(hermes: FakeHermesControl): Promise<string> {
           title,
           sourceUrl: "https://example.com/browser/check",
           checkedAt: new Date().toISOString(),
-          freshness: "CURRENT",
           whyItMatters: "검사에서만 쓰는 합성 발견이에요",
           facts: ["검사용 원문에 적힌 합성 사실"],
           next: { type: "QUESTION", text: "이 자료를 이번 주에 읽어 볼까요" },

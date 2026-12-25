@@ -18,6 +18,7 @@ import java.util.Set;
  * @param paymentContext 판정이 허용할 때 그 대화의 결제 넘기기 맥락을 답에 싣는가
  * @param replacesPending 새 승인 줄을 만들 때 같은 사용자의 같은 연결, 같은 도구의 앞선 {@code PENDING} 줄을 닫는가. 승인을 받는
  * 도구만 참일 수 있다
+ * @param secretArguments 기록과 로그에서 값을 가릴 인자의 이름(ADR-20261225 / plugin-secret-arguments). 배열과 객체 안의 같은 이름도 뜻한다
  */
 public record ToolPolicy(
     ToolRisk risk,
@@ -28,17 +29,19 @@ public record ToolPolicy(
     boolean conversationGrantable,
     boolean attendedOnly,
     boolean paymentContext,
-    boolean replacesPending) {
+    boolean replacesPending,
+    Set<String> secretArguments) {
 
     public ToolPolicy {
         identifiers = identifiers == null ? Set.of() : Set.copyOf(identifiers);
+        secretArguments = secretArguments == null ? Set.of() : Set.copyOf(secretArguments);
     }
 
 
     /** 앞선 승인 대기 줄을 닫지 않는 도구다. */
     public ToolPolicy(ToolRisk risk, ToolApproval approval, String title, boolean grantable, Set<String> identifiers,
         boolean conversationGrantable, boolean attendedOnly, boolean paymentContext) {
-        this(risk, approval, title, grantable, identifiers, conversationGrantable, attendedOnly, paymentContext, false);
+        this(risk, approval, title, grantable, identifiers, conversationGrantable, attendedOnly, paymentContext, false, Set.of());
     }
 
 

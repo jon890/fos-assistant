@@ -54,6 +54,16 @@ class ConnectorGuardBindingTest(ConnectorGuardCase):
         self.assertEqual(self.supports[-1][1], "Bearer " + self.ticket_vector["token"])
         self.assertEqual(self.claims + self.trades, [])
 
+    def test_support_timeout_is_three_seconds_without_retry(self):
+        """지원 확인이 3초 안에 답을 받지 못하면 다시 묻지 않고 확인하지 못한 상태로 둔다"""
+        opener = mock.Mock()
+        opener.open.side_effect = TimeoutError()
+        with mock.patch.object(self.guard_module.urllib.request, "build_opener", return_value=opener):
+            self.assertEqual(self.support()["state"], "pending")
+        opener.open.assert_called_once_with(mock.ANY, timeout=3)
+        self.assertEqual(self.support()["state"], "verified")
+        self.assertEqual(self.claims + self.trades, [])
+
     def test_nonce_revision_types_redirect_and_replay_never_verify(self):
         for mode in ("nonce", "revision", "boolean", "redirect"):
             with self.subTest(mode=mode):

@@ -25,6 +25,7 @@ import { HiddenNotice, SuggestionSection } from "./catalog-sections";
 import { catalogActions } from "./catalog-actions";
 import { UseCaseDetail, type DetailTarget } from "./use-case-detail";
 import { CardIcon, CategoryIcon } from "./use-case-look";
+import { useShownReport } from "./use-shown-suggestions";
 import { useTaskCatalog } from "./use-task-catalog";
 
 async function readUseCases(): Promise<UseCases | string> {
@@ -183,6 +184,7 @@ export function RecommendList() {
     sendInChat(startText(card.prompt, card.steps), router.push);
   }
 
+  const reportShown = useShownReport();
   const catalog = useTaskCatalog();
   const actions = catalogActions({
     catalog,
@@ -245,6 +247,7 @@ export function RecommendList() {
             all={selected !== ALL_CATEGORIES}
             preparing={preparing}
             onOpen={openDetail}
+            onShown={reportShown}
           />
           {shown && shown.available.length > 0 ? (
             <section aria-labelledby="use-cases-available">
