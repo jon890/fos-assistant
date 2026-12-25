@@ -157,7 +157,7 @@ class LastChoiceTest {
         assertThat(ready.selectable(LISTING)).isTrue();
         var oldTerms = new Terms(2000L, 100L, "집", true, 20000L, 18900L, true, List.of(CARD), true, 17000L, 18900L, null, null, null);
         var oldReady = new LastChoice(ready.revision(), ready.expiresAt(), ready.optionsOpened(), ready.selection(), null, oldTerms,
-            ready.price(), null, null, null, null, false, null, null, null);
+            ready.price(), null, null, null, null, false, null, null, null, null);
         assertThat(oldReady.selectable(LISTING)).isFalse();
         assertThat(oldReady.preview(LISTING, item(0, null), NOW).lookupId()).isNotNull();
     }
@@ -223,6 +223,28 @@ class LastChoiceTest {
         assertThat(json.treeToValue(saved, LastChoice.class)).isEqualTo(chosen);
         saved.remove("pickedByPerson");
         assertThat(json.treeToValue(saved, LastChoice.class).pickedByPerson()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("구매를 누른 시각은 마지막 선택에서만 정해지고 오른 금액의 수락과 다시 준비, 제출에는 바뀌지 않으며, 그 칸이 없던 카드에서는 비어 있다")
+    void keepsWhenPurchaseWasChosen() {
+        var later = NOW.plusSeconds(60);
+        assertThat(ready().chosenAt()).as("조건 보고까지").isNull();
+        var chosen = ready().choose(LISTING, item(2000, CARD.id()), "BUY", NOW);
+        assertThat(chosen.chosenAt()).isEqualTo(NOW);
+        var accepted = chosen.compare(new Price(19400, 17400), false).confirm(true, later);
+        assertThat(accepted.resumeAt()).isEqualTo(later);
+        assertThat(accepted.chosenAt()).as("오른 금액 수락").isEqualTo(NOW);
+        assertThat(accepted.consumed().chosenAt()).as("제출에 씀").isEqualTo(NOW);
+        assertThat(accepted.prepareAgain(later, false).chosenAt()).as("다시 준비").isEqualTo(NOW);
+        assertThat(accepted.reopen(later, later.plusSeconds(600)).chosenAt()).as("인증 만료").isEqualTo(NOW);
+        assertThat(accepted.withConsents(List.of()).withTab(null).chosenAt()).as("동의와 화면").isEqualTo(NOW);
+
+        var json = JsonMapper.builder().build();
+        var saved = (ObjectNode)json.readTree(json.writeValueAsString(chosen));
+        saved.remove("chosenAt");
+        assertThat(json.treeToValue(saved, LastChoice.class).chosenAt()).isNull();
     }
 
 

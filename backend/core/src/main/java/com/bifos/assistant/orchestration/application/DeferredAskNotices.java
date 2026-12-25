@@ -79,12 +79,6 @@ class DeferredAskNotices {
     }
 
 
-    /** 새 질문이 대신해 읽음으로 바꾼 알림을 다시 읽지 않음으로 바꾼다. 알린 적이 없는 질문은 미룬 알림이 다시 찾는다. */
-    void revive(Long userId, DelegatedAskRow row) {
-        notifications.revive(userId, NotificationKind.DELEGATED_QUESTION, sourceOf(userId, row));
-    }
-
-
     private static UUID sourceOf(Long userId, DelegatedAskRow row) {
         Instant notifiedAt = row.getNotifiedAt();
         return notifiedAt != null && notifiedAt.isAfter(row.getAskedAt())

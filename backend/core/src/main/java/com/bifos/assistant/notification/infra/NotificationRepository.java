@@ -108,20 +108,6 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
 
 
     /**
-     * 그 사용자의 그 종류 읽은 줄 가운데 그 원인이 만든 것을 읽지 않음으로 되돌린다.
-     *
-     * @return 바꾼 줄 수
-     */
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("""
-            update Notification n set n.readAt = null
-             where n.userId = :userId and n.kind = :kind
-               and n.sourcePublicId = :sourcePublicId and n.readAt is not null
-            """)
-    int markUnreadBySource(@Param("userId") Long userId, @Param("kind") NotificationKind kind, @Param("sourcePublicId") UUID sourcePublicId);
-
-
-    /**
      * {@code before} 보다 먼저 만든 줄을 읽었는지와 상관없이 지운다.
      *
      * @return 지운 줄 수

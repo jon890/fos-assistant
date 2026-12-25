@@ -24,6 +24,8 @@ import com.bifos.assistant.shared.contract.common.PurchaseCardChoice;
 import com.bifos.assistant.shared.util.ExternalData;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
@@ -173,6 +175,12 @@ class ChoiceCards {
             return ChoiceStage.READY;
         }
         return choice.selection() == null ? ChoiceStage.CANDIDATES : ChoiceStage.OPTIONS;
+    }
+
+
+    /** 결제까지 맡긴 마지막 선택을 누른 시각이다. 그런 선택이 아니면 비어 있다. 시각을 남기지 않은 카드는 가장 이른 때로 두어 모든 질문이 그 뒤에 올라온 것이 된다. */
+    static Optional<Instant> purchaseChosenAt(ProductOffer row, LastChoice choice) {
+        return purchaseChosen(row, choice) ? Optional.of(Objects.requireNonNullElse(choice.chosenAt(), Instant.EPOCH)) : Optional.empty();
     }
 
 

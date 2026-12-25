@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.offer.application.dto;
 
+import java.time.Instant;
 import java.util.List;
 
 /**
@@ -9,9 +10,9 @@ import java.util.List;
  * @param timedOut 수명이 지난 카드가 있다
  * @param inputs 기준 실행 뒤에 사람이 고른 카드의 다시 실행 입력
  * @param picked 그 입력 가운데 사람이 카드에서 누른 것이 있다. 제출하지 못해 서버가 다시 준비시킨 것은 세지 않는다
- * @param purchaseChosen 그 입력 가운데 결제까지 맡긴 마지막 선택이 있다
+ * @param purchaseChosenAt 그 입력 가운데 결제까지 맡긴 마지막 선택을 누른 시각. 여럿이면 가장 이른 것이고 없으면 null 이다
  */
-public record OfferWaitState(boolean human, boolean timedOut, List<String> inputs, boolean picked, boolean purchaseChosen) {
+public record OfferWaitState(boolean human, boolean timedOut, List<String> inputs, boolean picked, Instant purchaseChosenAt) {
 
     public OfferWaitState {
         inputs = List.copyOf(inputs);

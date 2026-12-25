@@ -49,8 +49,9 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -83,8 +84,11 @@ public class DelegatedAsks implements WaitingAsksSource {
         + "다시 올리면 앞 질문은 닫힌다. 답하지 않은 것을 허락으로 보지 않는다. 구매 승인은 카드의 마지막 선택만 받는다. ";
     /** 사람이 아직 마지막 선택을 마치지 않았을 때 {@link #UNANSWERED_HEADER} 뒤에 둔다. */
     static final String CONFIRM_FIRST = "결제, 보내기, 지우기, 바깥 서비스에 저장하기를 묻던 질문이면 답을 받기 전에는 하지 않는다.";
-    /** 결제까지 맡긴 마지막 선택으로 이어 갈 때 {@link #UNANSWERED_HEADER} 뒤에 둔다. 함께 넘기는 주문 제출 지시와 어긋나지 않게 이 구매의 결제만 뺀다. */
+    /** 결제까지 맡긴 마지막 선택을 누르기 전에 올라온 질문을 알릴 때 {@link #UNANSWERED_HEADER} 뒤에 둔다. 함께 넘기는 주문 제출 지시와 어긋나지 않게 이 구매의 결제만 뺀다. */
     static final String CONFIRM_OTHERS_FIRST = "이 구매의 결제 확인은 카드의 마지막 선택으로 끝났다. 보내기, 지우기, 바깥 서비스에 저장하기와 다른 결제는 답을 받기 전에 하지 않는다.";
+    /** 마지막 선택을 누른 뒤에 올라온 질문을 알릴 때 둔다. 배송지가 다르다는 물음처럼 사람이 선택할 때 몰랐던 것이라 그 선택이나 오른 금액의 수락으로 정해지지 않는다. */
+    static final String ASKED_AFTER_CHOICE = "아래 질문은 사람이 마지막 선택을 누른 뒤에 올라왔다. 마지막 선택과 금액 수락은 이 질문의 답이 아니다. "
+        + "함께 받은 주문 제출 지시가 있어도 답을 받기 전에는 이 구매의 주문도 제출하지 않는다. 결제, 보내기, 지우기, 바깥 서비스에 저장하기도 하지 않는다.";
 
     private final DelegatedAskRepository asks;
     private final DelegatedSubtaskRepository subtasks;
@@ -181,14 +185,18 @@ public class DelegatedAsks implements WaitingAsksSource {
      * 지나온 질문은 열려 있어도 줄을 막지 않으므로 세지 않는다.
      */
     public boolean asking(Collection<DelegatedSubtask> rows) {
-        return rows.stream().filter(row -> !row.status().terminal()).anyMatch(row -> {
-            List<DelegatedAskRow> open = openIn(row);
-            if (open.isEmpty()) {
-                return false;
-            }
-            Instant since = attemptStart(row);
-            return open.stream().anyMatch(ask -> !passed(row, ask, since));
-        });
+        return rows.stream().filter(row -> !row.status().terminal()).anyMatch(row -> !blockingIn(row).isEmpty());
+    }
+
+
+    /** 열린 질문 가운데 줄이 답을 기다리는 것이다. 지나온 질문은 답을 받지만 줄을 막지 않아 뺀다. */
+    private List<DelegatedAskRow> blockingIn(DelegatedSubtask row) {
+        List<DelegatedAskRow> open = openIn(row);
+        if (open.isEmpty()) {
+            return open;
+        }
+        Instant since = attemptStart(row);
+        return open.stream().filter(ask -> !passed(row, ask, since)).toList();
     }
 
 
@@ -223,13 +231,13 @@ public class DelegatedAsks implements WaitingAsksSource {
 
 
     /**
-     * 그 줄에서 답을 기다리는 질문의 이름이다. 맡은 에이전트가 쓴 글이라 감싸지 않은 채다. 끝 상태인 줄은 빈 목록이다.
+     * 그 줄에서 답을 기다리는 질문의 이름이다. 고르기 카드에서 골라 지나온 질문은 뺀다. 맡은 에이전트가 쓴 글이라 감싸지 않은 채다. 끝 상태인 줄은 빈 목록이다.
      */
     List<String> openTitles(DelegatedSubtask row) {
         if (row.status().terminal()) {
             return List.of();
         }
-        return openIn(row).stream()
+        return blockingIn(row).stream()
             .map(this::content)
             .flatMap(Optional::stream)
             .flatMap(content -> content.questions().stream())
@@ -309,7 +317,7 @@ public class DelegatedAsks implements WaitingAsksSource {
         if (!answered.isEmpty()) {
             inputs.add(answered);
         }
-        return new SubtaskWaitState(base.human() || open, base.executing(), inputs, base.timedOut(), base.picked(), base.purchaseChosen());
+        return new SubtaskWaitState(base.human() || open, base.executing(), inputs, base.timedOut(), base.picked(), base.purchaseChosenAt());
     }
 
 
@@ -327,21 +335,34 @@ public class DelegatedAsks implements WaitingAsksSource {
     /**
      * 답하지 않은 채 지나온 질문을 이어 가는 실행에 알리는 글이다. 없으면 빈 글이다. 질문 글은 손자가 쓴 것일 수 있어 감싼다.
      *
-     * @param purchaseChosen 결제까지 맡긴 마지막 선택으로 이어 가는가. 알릴 질문이 있을 때만 읽는다
+     * @param purchaseChosenAt 결제까지 맡긴 마지막 선택으로 이어 가면 그것을 누른 시각, 아니면 null. 알릴 질문이 있을 때만 읽는다
      */
-    String unansweredInput(DelegatedSubtask subtask, Instant since, BooleanSupplier purchaseChosen) {
+    String unansweredInput(DelegatedSubtask subtask, Instant since, Supplier<Instant> purchaseChosenAt) {
         // 이 실행은 이제 시작하므로 기준 실행까지 올린 질문은 모두 지나온 것이다
-        String questions = current(subtask).stream()
+        List<DelegatedAskRow> rows = current(subtask).stream()
             .filter(row -> row.getAnsweredAt() == null && since != null && askedInSucceededRun(subtask, row))
+            .toList();
+        if (questionLines(rows).isEmpty()) {
+            return "";
+        }
+        Instant chosenAt = purchaseChosenAt.get();
+        if (chosenAt == null) {
+            return UNANSWERED_HEADER + CONFIRM_FIRST + "\n" + ExternalData.wrap(questionLines(rows));
+        }
+        String before = questionLines(rows.stream().filter(row -> row.getAskedAt().isBefore(chosenAt)).toList());
+        String after = questionLines(rows.stream().filter(row -> !row.getAskedAt().isBefore(chosenAt)).toList());
+        return UNANSWERED_HEADER + Stream.of(before.isEmpty() ? "" : CONFIRM_OTHERS_FIRST + "\n" + ExternalData.wrap(before),
+            after.isEmpty() ? "" : ASKED_AFTER_CHOICE + "\n" + ExternalData.wrap(after)).filter(part -> !part.isEmpty()).collect(Collectors.joining("\n\n"));
+    }
+
+
+    private String questionLines(List<DelegatedAskRow> rows) {
+        return rows.stream()
             .map(this::content)
             .flatMap(Optional::stream)
             .flatMap(content -> content.questions().stream())
             .map(question -> "- " + question.title() + ": " + question.text())
             .collect(Collectors.joining("\n"));
-        if (questions.isEmpty()) {
-            return "";
-        }
-        return UNANSWERED_HEADER + (purchaseChosen.getAsBoolean() ? CONFIRM_OTHERS_FIRST : CONFIRM_FIRST) + "\n" + ExternalData.wrap(questions);
     }
 
 
@@ -443,22 +464,6 @@ public class DelegatedAsks implements WaitingAsksSource {
         }
         List<DelegatedAskRow> rows = asks.findBySubtask(subtaskId);
         rows.stream().filter(row -> replaced(row, rows)).forEach(row -> deferredNotices.resolve(execution.userId(), row));
-    }
-
-
-    /** 그 실행이 다시 올린 질문이 답 없이 실패해 닫혔으면, 그 질문이 대신했던 앞 질문이 다시 열린다. 그 알림도 읽지 않음으로 되살린다. */
-    @Transactional
-    public void reviveReplaced(Long userId, Long subtaskId, Long failedExecutionId) {
-        DelegatedSubtask subtask = subtasks.findById(subtaskId).orElse(null);
-        List<DelegatedAskRow> rows = asks.findBySubtask(subtaskId);
-        DelegatedAskRow failed = rows.stream().filter(row -> row.getExecutionId().equals(failedExecutionId) && failedQuestion(row)).findFirst().orElse(null);
-        if (subtask == null || failed == null) {
-            return;
-        }
-        rows.stream()
-            .filter(row -> row.getAnsweredAt() == null && !closedQuestion(row, subtask.queuedAt()) && !replaced(row, rows))
-            .filter(row -> Objects.equals(row.getHermesSessionId(), failed.getHermesSessionId()) && row.getAskedAt().isBefore(failed.getAskedAt()))
-            .forEach(row -> deferredNotices.revive(userId, row));
     }
 
 

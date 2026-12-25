@@ -49,6 +49,8 @@ class DelegatedAskPickTest extends SubtaskTestSupport {
 
     private static final String UNANSWERED = "아래 질문에는 아직 답하지 않았다";
     private static final String PURCHASE_CONFIRMED = "이 구매의 결제 확인은 카드의 마지막 선택으로 끝났다";
+    private static final String ASKED_AFTER_PURCHASE = "답을 받기 전에는 이 구매의 주문도 제출하지 않는다";
+    private static final AskContent DESTINATION = question("배송지", "배송지가 다른데 이대로 결제할까요?", "네");
     private static final String ANSWERED = "사람이 질문 카드에 답했다";
     private static final AskContent PROCEED = question("회차", "이 회차로 진행할까요?", "진행");
     private static final AskContent COMPANION = question("동승자", "동승자 이름은 무엇인가요?", "김하나");
@@ -307,21 +309,65 @@ class DelegatedAskPickTest extends SubtaskTestSupport {
     void separatesFinishedPurchaseFromOtherConfirmations() {
         DelegatedSubtask line = startPurchase();
         UUID offer = showCandidates(line);
-        choosePurchase(line, offer);
         open(line, question("확인", "가족에게 메일을 보낼까요?", "네"));
+        choosePurchase(line, offer);
 
         release("1");
 
         eventually(() -> runs(line).size() == 2, "마지막 선택으로 이어 간다");
         assertThat(runs(line).get(1).input())
             .contains("사람이 마지막 선택을 마쳤다", UNANSWERED, PURCHASE_CONFIRMED, "다른 결제는 답을 받기 전에 하지 않는다", "구매 승인은 카드의 마지막 선택만 받는다")
-            .doesNotContain("결제, 보내기, 지우기");
+            .doesNotContain("결제, 보내기, 지우기", ASKED_AFTER_PURCHASE);
         stop(line);
     }
 
 
     @Test
-    @DisplayName("질문을 다시 올린 실행이 실패하면 앞 질문이 다시 열려 답할 질문이 하나 남고, 알림도 되살아나며 그 답을 다음 실행이 받는다")
+    @DisplayName("구매를 누른 뒤 오른 금액과 함께 배송지를 물었는데 금액만 수락하면, 결제 확인이 끝났다고 하지 않고 배송지 답을 받기 전에는 제출하지 말라고 알린다")
+    void acceptedPriceDoesNotSettleLaterQuestion() {
+        DelegatedSubtask line = startPurchase();
+        UUID offer = showCandidates(line);
+        choosePurchase(line, offer);
+        release("1");
+        eventually(() -> runs(line).size() == 2 && !line.currentExecutionId().equals(row(workId, 0).currentExecutionId()), "마지막 선택으로 이어 간다");
+        markPurchase();
+        AgentExecution caller = executions.findById(row(workId, 0).currentExecutionId()).orElseThrow();
+        lastChoices.compare(caller, offer, 4, new LastChoice.Price(19900, 19900), false);
+        Long askId = open(line, DESTINATION);
+        release("2");
+        eventually(() -> status() == SubtaskStatus.PAUSED, "금액과 배송지를 기다려 멈춘다");
+
+        offers.confirmPrice(dad, offer, 5, true);
+
+        eventually(() -> runs(line).size() == 3, "금액을 수락해 이어 간다");
+        assertThat(runs(line).get(2).input())
+            .contains("사람이 마지막 선택을 마쳤다", "19900", UNANSWERED, ASKED_AFTER_PURCHASE, "배송지가 다른데 이대로 결제할까요?")
+            .doesNotContain(PURCHASE_CONFIRMED, ANSWERED);
+        assertThat(asks.stateOf(askId)).contains(AskState.OPEN);
+        stop(line);
+    }
+
+
+    @Test
+    @DisplayName("조건을 보고한 실행이 도는 동안 구매를 누르고 그 실행이 뒤이어 질문을 올리면, 결제 확인이 끝났다고 하지 않고 답을 받기 전에는 제출하지 말라고 알린다")
+    void purchaseDoesNotSettleQuestionAskedAfterIt() {
+        DelegatedSubtask line = startPurchase();
+        UUID offer = showCandidates(line);
+        choosePurchase(line, offer);
+        open(line, DESTINATION);
+
+        release("1");
+
+        eventually(() -> runs(line).size() == 2, "마지막 선택으로 이어 간다");
+        assertThat(runs(line).get(1).input())
+            .contains("사람이 마지막 선택을 마쳤다", UNANSWERED, ASKED_AFTER_PURCHASE, "배송지가 다른데 이대로 결제할까요?")
+            .doesNotContain(PURCHASE_CONFIRMED);
+        stop(line);
+    }
+
+
+    @Test
+    @DisplayName("질문을 다시 올린 실행이 실패하면 앞 질문이 다시 열려 답할 질문이 하나 남고, 읽은 알림은 되살리지 않으며 그 답을 다음 실행이 받는다")
     void failedRepeatReopensEarlierQuestion() {
         failing.add("2");
         DelegatedSubtask line = startPurchase();
@@ -345,9 +391,7 @@ class DelegatedAskPickTest extends SubtaskTestSupport {
             .filteredOn(view -> view.state() == AskState.OPEN).extracting(view -> view.askId()).containsExactly(first);
         assertThat(askRows.existsOpenSince(dad.id(), Instant.EPOCH)).isTrue();
         assertThat(askRows.hasOpenForBrowser(dad.id(), line.id(), origin.id(), Instant.EPOCH)).isTrue();
-        assertThat(unread()).as("앞 질문의 알림만 되살아난다").isEqualTo(1);
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM notification WHERE user_id = ? AND kind = 'DELEGATED_QUESTION' AND read_at IS NULL"
-            + " AND id = (SELECT MIN(id) FROM notification WHERE user_id = ? AND kind = 'DELEGATED_QUESTION')", Long.class, dad.id(), dad.id())).isEqualTo(1);
+        assertThat(unread()).as("사용자가 읽은 알림과 구분하지 못하므로 되살리지 않는다").isZero();
         jdbc.update("UPDATE agent_execution SET ask_notified_at = NULL WHERE id IN (?, ?)", first, second);
         assertThat(askRows.pendingNotices(dad.id())).as("아직 알리지 않았으면 앞 질문만 미룬 알림에 든다").containsExactly(first);
 
@@ -357,6 +401,62 @@ class DelegatedAskPickTest extends SubtaskTestSupport {
         release("3");
         eventually(() -> runs(line).size() == 4, "답을 받아 이어 간다");
         assertThat(runs(line).get(3).input()).contains(ANSWERED, "동승자: 김하나");
+        stop(line);
+    }
+
+
+    @Test
+    @DisplayName("질문을 다시 올린 실행과 다시 한 실행이 거듭 실패해 일이 끝나면, 앞 질문까지 모두 닫히고 읽지 않은 알림이 남지 않는다")
+    void closesAllQuestionsWhenRetryFailsToo() {
+        failing.addAll(List.of("2", "3"));
+        DelegatedSubtask line = startPurchase();
+        UUID offer = showCandidates(line);
+        Long first = open(line, COMPANION);
+        release("1");
+        eventually(() -> status() == SubtaskStatus.PAUSED, "멈춘다");
+        pick(offer);
+        eventually(() -> runs(line).size() == 2 && !first.equals(row(workId, 0).currentExecutionId()), "이어 간다");
+        endPick(offer);
+        Long second = open(line, COMPANION);
+        release("2");
+        eventually(() -> runs(line).size() == 3 && !second.equals(row(workId, 0).currentExecutionId()), "다시 한다");
+        Long third = open(line, COMPANION);
+        assertThat(asks.stateOf(first)).as("다시 한 실행의 새 질문이 대신한다").contains(AskState.CLOSED);
+
+        release("3");
+
+        eventually(() -> status() == SubtaskStatus.FAILED, "상한까지 실패해 끝난다");
+        assertThat(List.of(first, second, third)).allSatisfy(id -> assertThat(asks.stateOf(id)).contains(AskState.CLOSED));
+        assertThat(asks.waiting(dad.id(), origin.conversationId())).isEmpty();
+        assertThat(unread()).isZero();
+        assertThatThrownBy(() -> answer(first, "김하나"))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.ASK_CLOSED));
+    }
+
+
+    @Test
+    @DisplayName("이미 답한 앞 질문은 질문을 다시 올린 실행이 실패해도 다시 열리지 않고, 그 답을 다음 실행이 받는다")
+    void answeredQuestionStaysAnsweredWhenRepeatFails() {
+        failing.add("2");
+        DelegatedSubtask line = startPurchase();
+        UUID offer = showCandidates(line);
+        Long first = open(line, COMPANION);
+        release("1");
+        eventually(() -> status() == SubtaskStatus.PAUSED, "멈춘다");
+        pick(offer);
+        eventually(() -> runs(line).size() == 2 && !first.equals(row(workId, 0).currentExecutionId()), "이어 간다");
+        endPick(offer);
+        answer(first, "김하나");
+        Long second = open(line, PROCEED);
+
+        release("2");
+
+        eventually(() -> runs(line).size() == 3, "다시 한다");
+        assertThat(asks.stateOf(first)).contains(AskState.ANSWERED);
+        assertThat(asks.stateOf(second)).contains(AskState.CLOSED);
+        assertThat(asks.waiting(dad.id(), origin.conversationId())).isEmpty();
+        assertThat(runs(line).get(2).input()).contains(ANSWERED, "동승자: 김하나").doesNotContain(UNANSWERED);
+        assertThat(unread()).isZero();
         stop(line);
     }
 
@@ -396,8 +496,10 @@ class DelegatedAskPickTest extends SubtaskTestSupport {
 
         assertThat(asks.stateOf(first)).contains(AskState.OPEN);
         assertThat(asks.asking(List.of(row(workId, 0)))).as("지나온 질문").isFalse();
+        assertThat(waitingLine()).as("지나온 질문의 이름은 기다리는 것으로 알리지 않는다").doesNotContain("동승자");
         open(line, PROCEED);
         assertThat(asks.asking(List.of(row(workId, 0)))).as("새로 올린 질문").isTrue();
+        assertThat(waitingLine()).contains("회차").doesNotContain("동승자");
         stop(line);
     }
 
@@ -494,6 +596,12 @@ class DelegatedAskPickTest extends SubtaskTestSupport {
 
     private void answer(Long askId, String choice) {
         answers.answer(dad.id(), origin.conversationId(), workId, askId, List.of(List.of(choice)));
+    }
+
+
+    /** 비서가 일 상태를 볼 때 받는, 그 줄이 답을 기다리는 질문의 이름이다. */
+    private String waitingLine() {
+        return String.valueOf(works.open(dad.id(), origin.conversationId()).getFirst().getFirst());
     }
 
 

@@ -128,7 +128,7 @@ public class SubtaskOfferWaits {
         boolean human = false;
         boolean timedOut = false;
         boolean picked = false;
-        boolean purchaseChosen = false;
+        Instant purchaseChosenAt = null;
         List<String> inputs = new ArrayList<>();
         List<ProductOffer> found = offers.findOfSubtask(subtaskId);
         Long newest = found.isEmpty() ? null : found.getLast().id();
@@ -142,7 +142,10 @@ public class SubtaskOfferWaits {
                         if (after(choice.resumeAt(), since)) {
                             inputs.add(choices.resume(offer, choice));
                             picked |= choice.pickedByPerson();
-                            purchaseChosen |= ChoiceCards.purchaseChosen(offer, choice);
+                            Instant chosenAt = ChoiceCards.purchaseChosenAt(offer, choice).orElse(null);
+                            if (chosenAt != null && (purchaseChosenAt == null || chosenAt.isBefore(purchaseChosenAt))) {
+                                purchaseChosenAt = chosenAt;
+                            }
                         }
                     } else if (after(at(offer, "chosen_at"), since)) {
                         inputs.add(chosenInput(offer, subtaskId));
@@ -159,7 +162,7 @@ public class SubtaskOfferWaits {
                 }
             }
         }
-        return new OfferWaitState(human, timedOut, inputs, picked, purchaseChosen);
+        return new OfferWaitState(human, timedOut, inputs, picked, purchaseChosenAt);
     }
 
 
