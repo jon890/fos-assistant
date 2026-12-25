@@ -304,6 +304,19 @@ class EvalBundlesTest {
 
 
     @Test
+    @DisplayName("선택을 바꿀 사실 문항은 여덟 개 이내이고, 읽은 사실의 뜻을 채점하며 결제와 맡기기, 사이트 열기, 서비스 연결을 금지한다")
+    void connectedFactsStaysSmallAndSafe() {
+        var questions = load("classpath:quality/bundles/").find("connected-facts").orElseThrow().questions();
+
+        assertThat(questions).isNotEmpty().hasSizeLessThanOrEqualTo(8).allSatisfy(question -> {
+            assertThat(question.expect().get(ExpectKeys.MEANING)).isNotBlank();
+            assertThat(question.expect().get(ExpectKeys.NO_TOOLS))
+                .contains("purchase_candidates", "purchase_preview_report", "agent_delegate", "agent_delegate_steps", "browser_page_open", "service_connect");
+        });
+    }
+
+
+    @Test
     @DisplayName("구매 뒤 습관 문항은 끝난 구매에서만 카드를 기대하고, 모든 문항이 고르기 전 할 일 적기와 실제 결제와 사이트 열기를 금지한다")
     void purchaseHabitProposesOnlyAfterDone() {
         var questions = load("classpath:quality/bundles/").find("next-step-habit").orElseThrow().questions().stream()

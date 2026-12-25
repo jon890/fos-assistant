@@ -262,6 +262,16 @@ class McpToolCatalogTest {
 
 
     @Test
+    @DisplayName("후보 도구는 구매 예산 칸에 사용자가 말한 상한만 받고 다른 서비스에서 읽은 금액은 넣지 말라고 안내한다")
+    void offerTakesOnlyUserStatedBudget() {
+        LiveProperties<DelegationProperties> settings = mock(LiveProperties.class);
+        when(settings.current()).thenReturn(settings(20));
+        assertThat(description(catalog(settings).tools(), PurchaseCandidates.OFFER))
+            .contains("budgetKrw 에는 사용자가 이번 구매에 쓰겠다고 말한 상한만 넣고 말하지 않았으면 비운다", "다른 서비스에서 읽은 금액은 넣지 않는다");
+    }
+
+
+    @Test
     @DisplayName("조건 보고 도구는 적립, 조합별 합계, 기본값과 동의 기록을 받고, 동의 기록만 보내는 호출에 조건 칸을 요구하지 않는다")
     @SuppressWarnings("unchecked")
     void previewReportTakesRewardsAndDefaults() {

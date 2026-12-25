@@ -65,7 +65,7 @@ class ReportedProblemInstructionsTest {
     void blankLinesStayInsideTheSection() {
         String conversation = instructions(InstructionScope.CONVERSATION);
         int start = conversation.indexOf(HEADER) + HEADER.length() + 2;
-        String body = conversation.substring(start, conversation.indexOf("\n\n# 기억", start));
+        String body = conversation.substring(start, conversation.indexOf("\n\n# 선택을 바꿀 사실 알리기", start));
 
         assertThat(body).contains("\n\n").doesNotContain("\n\n# ");
     }

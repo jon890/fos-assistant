@@ -1,0 +1,60 @@
+package com.bifos.assistant.orchestration;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.bifos.assistant.context.application.ContextAssembler;
+import com.bifos.assistant.context.application.dto.AssembledContext;
+import com.bifos.assistant.context.application.dto.InstructionScope;
+import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
+import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.TestContextAssemblers;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+
+/** 「선택을 바꿀 사실 알리기」 절이 대화하는 비서와 비서가 맡긴 하위 작업에 함께 드는지 본다(스펙 connected-facts 의 REQ1). */
+@BackendIntegrationTest
+class ConnectedFactsInstructionsTest extends SubtaskTestSupport {
+
+    private static final String HEADER = "# 선택을 바꿀 사실 알리기";
+
+    @Autowired
+    ContextAssembler assembler;
+
+
+    @Test
+    @DisplayName("사람이 연 대화의 답과 거기서 맡긴 하위 작업이 같은 절을 한 번씩 받는다")
+    void conversationAndSubtaskReceiveTheSectionOnce() {
+        create(originTurn(), step(held("고르는일")));
+        eventually(() -> submitted("고르는일"), "맡긴 하위 작업이 돈다");
+        release("고르는일");
+
+        assertThat(stub().received()).filteredOn(command -> !command.input().contains(RESULT_ANSWER)).hasSize(2)
+            .extracting(HermesRunCommand::instructions).allSatisfy(text -> assertThat(text).containsOnlyOnce(HEADER));
+    }
+
+
+    @Test
+    @DisplayName("곧 고를 사람이 없는 예약 작업과 먼저 살펴보기에는 이 절이 들지 않는다")
+    void unattendedRunsDoNotReceiveTheSection() {
+        assertThat(instructions(InstructionScope.CONVERSATION)).containsOnlyOnce(HEADER);
+        assertThat(instructions(InstructionScope.SCHEDULED)).doesNotContain(HEADER);
+        assertThat(instructions(InstructionScope.PROACTIVE)).doesNotContain(HEADER);
+    }
+
+
+    @Test
+    @DisplayName("이 절로 부르는 도구는 읽기만 하고, 읽지 못하면 도구 실패 절을 따르지 않고 하던 일을 하며, 사용자가 하지 말라고 하면 따른다")
+    void sectionKeepsReadOnlyBoundary() {
+        assertThat(instructions(InstructionScope.CONVERSATION)).contains(
+            "이 까닭으로 부르는 도구는 읽기만 한다",
+            "이 읽기의 실패에는 「도구가 실패했을 때」 절을 따르지 않는다",
+            "대신 정하거나 후보를 빼지 않는다",
+            "사용자가 그런 말을 하지 말라고 했으면 따른다");
+    }
+
+
+    private String instructions(InstructionScope scope) {
+        return assembler.withResponseInstructions(AssembledContext.empty(), TestContextAssemblers.USER, scope).instructions();
+    }
+}
