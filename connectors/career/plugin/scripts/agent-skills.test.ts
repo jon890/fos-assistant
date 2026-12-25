@@ -361,6 +361,19 @@ test("공고 추천에서 저장을 고르면 역할 선호를 기억에 먼저 
   expect(answer).toContain("역할 선호를 저장하지 못했다");
 });
 
+test("맡은 일과 예약 작업의 공고 추천은 역할 선호를 질문 카드의 save 선택지로 묻고 저장 결과 줄대로만 알린다", () => {
+  const skill = readFileSync(
+    join(agentRoot, "position-recommender", "SKILL.md"),
+    "utf8",
+  );
+  // 예약 작업이 맡긴 일은 기억 쓰기 도구를 쓰지 못해, 저장을 골라도 남지 않았다(2026-12-25).
+  expect(skill).toContain("`ask_user` 의 저장 선택지에 `save` 를 준다");
+  expect(skill).toContain(
+    "`title` 은 「커리어: 역할 선호」, `content` 는 위에서 준비한 전체 본문이다",
+  );
+  expect(skill).toContain("「저장 결과」 줄이 온다. 그 줄대로만");
+});
+
 test("맥락 문서를 남기는 스킬은 기억 도구 결과로 저장됐는지 확인한 뒤 알린다", () => {
   for (const name of ["career-evidence", "career-connector"]) {
     const skill = readFileSync(join(agentRoot, name, "SKILL.md"), "utf8");
