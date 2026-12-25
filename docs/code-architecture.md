@@ -198,7 +198,7 @@ LLM 은 최대한 자율적으로 판단하고, 서버 규칙은 최대한 없�
 **화면 카드는 모델이 읽은 내용을 그대로 보인다.** 고정 문구는 모델 글이 없을 때 보이는 단계 중립 문구 하나만 둔다.
 반례는 2026-12-18 원티드 로그인 카드다. 모델은 "이미 가입한 계정이 있어요" 화면을 맞게 읽었는데, 웹이 단계 값만 보고 고정된 휴대폰 승인 문구를 보여 사용자가 무엇을 해야 하는지 알 수 없었다.
 
-로그인 화면의 판단은 [ADR-20261223 / assistant-login-loop](adr/ADR-20261223-assistant-login-loop.md) 가 이 원칙에 맞춰 다시 정했고 아직 구현하지 않았다. 이 원칙과 어긋나는 지난 결정은 [ADR-081](../backend/docs/adr/ADR-081-살펴보기-결과는-답-끝의-구조화-블록으로-받고-control-plane-이-검사해-그린다.md), [ADR-093](../backend/docs/adr/ADR-093-문제-찾기는-살펴보기-결과의-문제-후보로-받고-control-plane-이-근거와-중복을-결정적으로-검사한다.md), [계획 카드 스펙](features/agent/plan-preview/spec.md) 의 DECISION33 에 개정 줄로 남겼다. 계획 카드는 구현했고 나머지는 아직 하지 않았다.
+로그인 화면의 판단은 [ADR-20261223 / assistant-login-loop](adr/ADR-20261223-assistant-login-loop.md) 가 이 원칙에 맞춰 다시 정했고 아직 구현하지 않았다. 이 원칙과 어긋나는 지난 결정은 [ADR-081](../backend/docs/adr/ADR-081-살펴보기-결과는-답-끝의-구조화-블록으로-받고-control-plane-이-검사해-그린다.md), [ADR-093](../backend/docs/adr/ADR-093-문제-찾기는-살펴보기-결과의-문제-후보로-받고-control-plane-이-근거와-중복을-결정적으로-검사한다.md), [계획 카드 스펙](features/agent/plan-preview/spec.md) 의 DECISION33 에 개정 줄로 남겼다. 셋 다 구현했다.
 
 판단의 수준, 축, 종류 같은 분류를 테이블 컬럼이나 enum으로 고정하지 않는다.
 모델이 좋아지면 판단이 더 세분화될 수 있어, 분류를 고정하면 모델을 바꿀 때마다 스키마와 코드를 함께 고쳐야 한다.
@@ -256,7 +256,7 @@ profile key 와 AI credential 은 아직 운영 서버의 파일과 Hermes 쪽�
 
 요청 record 의 문자열 표현, 외부 오류, 로그와 응답에 비밀 원문을 남기지 않는다.
 `connector_action` 은 도구 호출마다의 판정과 승인 줄을 저장한다. 인자 원문은 승인 줄에만 두고 주인에게만 보인다. 관리자 목록에는 넣지 않는다.
-실패한 도구 호출의 인자만 비밀값, 토큰 모양, 식별자, 개인 식별 값 형식을 가린 값으로 실행 기록(`execution_event.failed_arguments`)과 Control Plane 로그의 실패 한 줄에 남긴다(사용자 결정 2026-12-14). 원문은 어디에도 남기지 않는다. 규칙은 [실행 추적 설계](features/agent/run-trace/design.md) 의 "실패한 호출의 인자" 가 갖는다.
+실패한 도구 호출의 인자만 비밀값, 토큰 모양, 식별자, 개인 식별 값 형식을 가린 값으로 실행 기록(`execution_event.failed_arguments`)과 Control Plane 로그의 실패 한 줄에 남긴다(사용자 결정 2026-12-14). 플러그인이 비밀 인자를 선언한 도구는 이 두 곳과 작업 기록에 값을 모두 가린 인자의 모양만 남긴다. 실패한 플러그인 도구의 선언을 찾지 못하면 인자를 통째로 가린다([ADR-20261225 / plugin-secret-arguments](adr/ADR-20261225-plugin-secret-arguments.md)). 원문은 어디에도 남기지 않는다. 규칙은 [실행 추적 설계](features/agent/run-trace/design.md) 의 "실패한 호출의 인자" 가 갖는다.
 
 **칸 값의 원본은 `connector_connection` 의 암호문 칸이다.** 주인의 데이터 key 로 감싸 둔다([ADR-20261202 / connector-secrets](adr/ADR-20261202-connector-secrets.md), [사용자 비밀값 보관 설계](features/platform/user-secret-store/design.md)).
 중계 대상이 아닌 원격 플러그인(칸이 없거나 카탈로그가 원격 선언을 내지 않음)의 사본만 Hermes 쪽에 남는다. 대시보드 plugin 은 옛 보관 파일과 OAuth 파일을 쓰지도 읽지도 않는다.

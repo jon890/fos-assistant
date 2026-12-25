@@ -124,7 +124,7 @@ class ProactiveCheckRun implements CheckTurn {
      *
      * @param executions 지난 살펴보기의 루트 실행 줄을 읽어 Memory 문맥 지문을 견준다
      * @param chat 상한에 닿은 turn 을 멈춘다
-     * @param followUps 결과 블록의 제안을 저장하고, 문제 후보가 이미 챙기는 할 일과 같은지 본다
+     * @param followUps 결과 블록의 제안을 저장하고, 입력에 실을 열린 할 일을 읽는다
      * @param suggestions 입력에 그 사용자와 에이전트의 살펴보기가 낸 최근 제안을 넣는다
      * @param reactions 최근 제안의 마지막 사용자 반응을 읽어 입력에 싣는다
      * @param rooms "그 뒤 사용자가 기본 대화에 보낸 메시지" 를 셀 기본 대화를 찾는다

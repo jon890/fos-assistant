@@ -18,6 +18,7 @@ import com.bifos.assistant.chat.delivery.application.dto.DeliveryInput;
 import com.bifos.assistant.chat.delivery.application.dto.DeliveryItemRef;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.delivery.domain.ResultAlreadyDeliveredException;
 import com.bifos.assistant.chat.delivery.domain.type.DeliveryAttemptStatus;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
@@ -125,9 +126,15 @@ class ChatDeliveryTurns {
             routed,
             delivery.input(),
             new TurnIntent.DelegationResults(attempt, false, delivery.items(), fromUnattended(results, extras), delivery.memoryReadOnly(),
-                delivery.fromUnattendedWork(), delivery.viewOnly(), delivery.evaluation()),
+                delivery.fromUnattendedWork(), delivery.viewOnly(), delivery.evaluation(), inCheckSpot(routed)),
             handle,
             onEvent));
+    }
+
+
+    /** 먼저 살펴보기의 점검 자리인가. 그 자리의 답은 기본 대화에 새 결과 메시지로 남아 앞 답을 다시 쓰면 안 된다. */
+    private static boolean inCheckSpot(Routed routed) {
+        return routed.conversation().purpose() == ConversationPurpose.CHECK_RUN;
     }
 
 
@@ -203,7 +210,7 @@ class ChatDeliveryTurns {
                 delivery.input(),
                 // 사용자가 단추로 다시 전하면 그 자리에서 보는 실행이라 보기만 하는 기준을 받지 않는다
                 new TurnIntent.DelegationResults(attempt, true, delivery.items(), false, delivery.memoryReadOnly(), delivery.fromUnattendedWork(),
-                    false, delivery.evaluation()),
+                    false, delivery.evaluation(), inCheckSpot(routed)),
                 handle,
                 onEvent);
         } finally {
