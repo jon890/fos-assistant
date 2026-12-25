@@ -122,10 +122,8 @@ test("다시 붙이기를 멈춘 연결을 열면 까닭을 보이고 「다시 
       json: {
         ...(await response.json()),
         bindings: [],
-        autoSpecialist: {
+        attachment: {
           status: "FAILED",
-          agentCode: null,
-          agentName: null,
           reason: "AGENT_SANDBOX_UNAVAILABLE",
         },
       },
@@ -206,6 +204,7 @@ test("붙인 뒤 서버가 반영을 마치면 새로 고치지 않아도 사용
     bindings: connection.bindings.map((binding) => ({
       ...binding,
       status: applied ? "READY" : "PENDING",
+      preparing: !applied,
     })),
   });
   await page.route(`**${CONNECTOR_PATH}`, async (route) => {
@@ -281,6 +280,7 @@ async function shapeShellPlugin(
           status: state.status,
           restartRequired: false,
           applyFailed: false,
+          preparing: state.status === "PENDING",
           skippedSkills: state.skipped,
         })),
       },

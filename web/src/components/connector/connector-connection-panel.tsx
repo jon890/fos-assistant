@@ -35,7 +35,7 @@ import {
   readConnection,
   readOptions,
   registerConnection,
-  type AutoSpecialist,
+  type ConnectionAttachment,
   type ConnectionFailure,
   type ConnectorConnection,
   type ConnectorField,
@@ -73,8 +73,8 @@ export function ConnectorConnectionPanel({
   const [justConnected, setJustConnected] = useState(
     oauthResult?.outcome === "CONNECTED",
   );
-  // 마지막 등록이나 확인 응답의 저절로 붙이기 결과다. 단추 연결의 돌아오기는 응답에 없어 연결을 다시 읽은 바인딩으로 정한다.
-  const [autoSpecialist, setAutoSpecialist] = useState<AutoSpecialist | null>(
+  // 마지막 등록이나 확인 응답의 붙이기 결과다. 단추 연결의 돌아오기는 응답에 없어 연결을 다시 읽은 바인딩으로 정한다.
+  const [attachment, setAttachment] = useState<ConnectionAttachment | null>(
     null,
   );
   const [noticeClosed, setNoticeClosed] = useState(false);
@@ -218,7 +218,7 @@ export function ConnectorConnectionPanel({
     if (next.status === "READY" && connection.status !== "READY") {
       setJustConnected(true);
     }
-    setAutoSpecialist(next.autoSpecialist);
+    setAttachment(next.attachment);
     setNoticeClosed(false);
     setLoaded({ kind: "ready", connector, connection: next });
   }
@@ -266,7 +266,7 @@ export function ConnectorConnectionPanel({
     if (kind === "check") showConnected(result.data);
     else {
       notices.setRevoke(result.data.oauthRevoke);
-      setAutoSpecialist(null);
+      setAttachment(null);
       setJustConnected(false);
       setLoaded({ kind: "ready", connector, connection: result.data });
     }
@@ -304,7 +304,7 @@ export function ConnectorConnectionPanel({
           status={status}
           available={available}
           bindings={connection.bindings}
-          autoSpecialist={autoSpecialist ?? connection.autoSpecialist}
+          attachment={attachment ?? connection.attachment}
           justConnected={justConnected}
           startUseCase={connector?.startUseCase ?? null}
           needsShell={connector?.needsShell === true}
@@ -314,7 +314,7 @@ export function ConnectorConnectionPanel({
           onClose={() => {
             setNoticeClosed(true);
             setJustConnected(false);
-            setAutoSpecialist(null);
+            setAttachment(null);
           }}
         />
       )}
@@ -395,7 +395,7 @@ export function ConnectorConnectionPanel({
           <ConnectionAbilities
             connector={connector}
             connection={connection}
-            autoSpecialist={autoSpecialist ?? connection.autoSpecialist}
+            attachment={attachment ?? connection.attachment}
             reconnectRequired={auth.reconnectRequired}
           />
           <ConnectorChanges connector={connector} title={title} />

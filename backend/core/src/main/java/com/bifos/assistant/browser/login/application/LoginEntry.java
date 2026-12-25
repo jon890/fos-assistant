@@ -109,8 +109,11 @@ final class LoginEntry {
      */
     String valuesSite;
     String valuesHost;
-    /** 원래 사이트가 다시 값을 물으면 제공자 후보는 따로 보관했다가 로그인이 끝나야 저장한다. */
-    Captured providerValues;
+    /**
+     * 아이디나 비밀번호를 마지막으로 넣고 제출한 화면의 줄이다. 저장값, 카드 값, 원격 화면의 제출을 모두 센다. 계정 로그인 탭은 제출 뒤에 다른 도메인으로 옮겨 갈
+     * 수 있으므로, 제출의 결과를 다루는 곳은 지금 화면의 사이트 대신 이 값을 본다. 낸 적이 없으면 null 이다. 값이 아니다.
+     */
+    String credentialsSite;
     /** 원격 화면의 제출 감지를 건 탭과 호스트다. 값을 넣는 탭이 바뀌면 다시 건다. 걸지 않았으면 null 이다. */
     String watchKey;
     /** 원격 화면을 연 뒤에는 판단이 입력 탭을 정하는 즉시 제출 감지를 옮긴다. */
@@ -430,6 +433,9 @@ final class LoginEntry {
     /** 사람이 원격 화면을 열었다. 앞서 의심한 값은 화면에서 단계가 넘어가도 그대로 의심한다. */
     void screenOpened() {
         screenUsed = true;
+        if (provider != null) {
+            provider.screenUsed = true;
+        }
         firstWaiting = false;
         valuesDoubted |= !accepted();
     }
@@ -556,6 +562,15 @@ final class LoginEntry {
             return provider.returnedSite != null ? provider.returnedSite : site;
         }
         return provider != null && provider.account != null ? provider.accountSite : site;
+    }
+
+
+    /**
+     * 그 호스트의 화면에 아이디와 비밀번호를 받거나 넣어도 되는가. 새로 연 계정 로그인 탭이 그 계정 사이트에 있거나, 원래 사이트의 화면일 때만 참이다. 카드가 칸을
+     * 보일지와 카드로 받은 값, 저장값을 넣을지가 모두 이 답을 쓴다.
+     */
+    boolean takesValues(String host) {
+        return (provider == null || !provider.notFresh()) && LoginSites.belongs(host, workingSite());
     }
 
 
@@ -890,6 +905,30 @@ final class LoginEntry {
     }
 
 
+    /**
+     * 카드로 받아 그 사이트에 낸 아이디로 저장 후보를 바꾼다. 비밀번호 없이 다른 아이디만 냈으면 앞 아이디와 함께 받은 비밀번호, 쥔 값, 저장값 확인 표시를 지운다.
+     * 휴대폰 승인처럼 비밀번호를 내지 않고 끝나면 새 아이디가 앞 계정의 비밀번호와 한 쌍으로 저장되기 때문이다.
+     *
+     * @param alone 비밀번호 없이 아이디만 냈는가
+     */
+    void useUsername(byte[] value, String site, boolean alone) {
+        if (alone && !Arrays.equals(username, value)) {
+            if (password != null) {
+                Arrays.fill(password, (byte)0);
+            }
+            password = null;
+            passwordFromHeld = false;
+        }
+        if (alone && heldUsername != null && !Arrays.equals(heldUsername, value)) {
+            dropHeld();
+        }
+        if (alone && site.equals(savedValuesSite) && !Arrays.equals(savedUsername, value)) {
+            savedValuesSite = null;
+        }
+        username = replace(username, value);
+    }
+
+
     /** 앞선 값을 지우고 새 값의 사본을 돌려준다. */
     static byte[] replace(byte[] old, byte[] value) {
         if (old != null) {
@@ -1011,12 +1050,17 @@ final class LoginEntry {
         boolean again = provider.separated;
         provider.separated = true;
         dropDoubted();
-        boolean mine = valuesSite == null || valuesSite.equals(provider.accountSite);
+        // 값을 낸 뒤 계정 로그인 탭이 다른 등록 도메인으로 바뀌었을 수 있다. 지금 계정 사이트가 아니라 값을 받은 사이트의 줄에 둔다
+        boolean mine = valuesSite == null || provider.isAccount(valuesSite);
+        String receivedSite = valuesSite != null ? valuesSite : provider.accountSite;
         Captured capturedValues = captured.get();
         // 돌아온 사이트 화면에 감지를 건 뒤 받은 값은 원래 사이트의 것이라 감지에 남긴다
-        if (capturedValues != null && (capturedValues.site() == null || capturedValues.site().equals(provider.accountSite))
+        if (capturedValues != null && (capturedValues.site() == null || provider.isAccount(capturedValues.site()))
             && captured.compareAndSet(capturedValues, null)) {
-            if (mine) {
+            if (capturedValues.site() != null && !capturedValues.site().equals(receivedSite)) {
+                // 카드로 낸 값과 다른 사이트의 화면에서 받았다. 섞지 않고 받은 사이트의 줄에 따로 둔다
+                receive(capturedValues.site(), capturedValues.host(), capturedValues.values());
+            } else if (mine) {
                 LoginCredentials got = capturedValues.values();
                 if (got.username().length > 0) {
                     username = replace(username, got.username());
@@ -1027,14 +1071,12 @@ final class LoginEntry {
         }
         if (mine) {
             boolean typed = submits > 0 || username != null || password != null;
-            provider.accountTyped = again ? provider.accountTyped || username != null || password != null : typed;
-            if (provider.account != null && (username != null || password != null)) {
-                LoginCredentials previous = provider.accountValues;
-                byte[] name = username != null ? username.clone() : previous == null ? new byte[0] : previous.username().clone();
-                byte[] secret = password != null ? password.clone() : previous == null ? new byte[0] : previous.password().clone();
-                Optional.ofNullable(previous).ifPresent(LoginCredentials::wipe);
-                provider.accountValues = new LoginCredentials(name, secret);
-                provider.accountSaveable = !newPassword && name.length > 0 && secret.length > 0;
+            if (receivedSite != null) {
+                ProviderStage.AccountRow row = provider.row(receivedSite);
+                row.typed = again ? row.typed || username != null || password != null : typed;
+                if (provider.account != null && (username != null || password != null)) {
+                    row.receive(valuesHost != null ? valuesHost : provider.account.loginHost(), username, password, newPassword);
+                }
             }
             for (byte[] value : new byte[][] {username, password}) {
                 if (value != null) {
@@ -1047,8 +1089,8 @@ final class LoginEntry {
             valuesSite = null;
             valuesHost = null;
         }
-        if (savedValuesSite != null && savedValuesSite.equals(provider.accountSite)) {
-            provider.savedAccountValues = true;
+        if (provider.isAccount(savedValuesSite)) {
+            provider.row(savedValuesSite).savedUsed = true;
             savedValuesSite = null;
         } else if (!again) {
             savedValuesSite = null;
@@ -1059,7 +1101,7 @@ final class LoginEntry {
         }
         keptByScreen = null;
         provider.returned = returned;
-        submittedBeforeReturn = submittedInFlow();
+        keepSubmitted();
         progress = fresh;
         newPassword = false;
         if (!again) {
@@ -1080,6 +1122,14 @@ final class LoginEntry {
     }
 
 
+    /** 원격 화면에서 받은 계정 사이트의 값을 받은 사이트의 줄에 둔다. */
+    private void receive(String site, String host, LoginCredentials got) {
+        ProviderStage.AccountRow row = provider.row(site);
+        row.typed = true;
+        row.receive(host, got.username().length > 0 ? got.username() : null, got.password(), newPassword);
+    }
+
+
     /** 값을 내고 그 결과를 따라가는 중인가. 진행 기록이 바뀌기 전에도 판단에 냈다고 알리려고 둔다. */
     boolean following;
 
@@ -1090,18 +1140,45 @@ final class LoginEntry {
     }
 
 
-    /** 이 로그인 흐름에서 한 번이라도 값을 제출했는가. 복귀 전의 제출도 센다. 유지 켜기와 유지 질문 누르기가 본다. */
+    /** 진행 기록을 새로 잡기 전에, 앞 화면에 냈으면 이 흐름에서 냈다는 것을 남긴다. */
+    void keepSubmitted() {
+        submittedBeforeReturn = submittedInFlow();
+    }
+
+
+    /** 이 로그인 흐름에서 한 번이라도 값을 제출했는가. 화면이 돌아오거나 옮겨 가기 전의 제출도 센다. 유지 켜기와 유지 질문 누르기, 한 번 쓰는 값의 경계가 본다. */
     boolean submittedInFlow() {
         return submittedBeforeReturn || progress.submitted().isPresent();
     }
 
 
+    /** 지금 값을 넣는 화면이 아이디나 비밀번호를 마지막으로 낸 사이트의 것인가. */
+    boolean submittedHere() {
+        return workingSite().equals(credentialsSite);
+    }
+
+
+    /** 저장 후보가 계정 사이트의 것이면 그 사이트의 자리로 옮긴다. 같은 사이트의 값이 두 곳에 남아 옛 값이 새 값을 덮지 않게 한다. */
+    void moveToAccountRow(String host) {
+        if (provider == null || !provider.isAccount(valuesSite) || passwordFromHeld || (username == null && password == null)) {
+            return;
+        }
+        ProviderStage.AccountRow row = provider.row(valuesSite);
+        row.typed = true;
+        row.receive(host, username, password, newPassword);
+        for (byte[] value : new byte[][] {username, password}) {
+            if (value != null) {
+                Arrays.fill(value, (byte)0);
+            }
+        }
+        username = null;
+        password = null;
+    }
+
+
     void wipe() {
-        Optional.ofNullable(providerValues).ifPresent(Captured::wipe);
-        providerValues = null;
-        if (provider != null && provider.accountValues != null) {
-            provider.accountValues.wipe();
-            provider.accountValues = null;
+        if (provider != null) {
+            provider.wipeValues();
         }
         wipeCurrent();
     }

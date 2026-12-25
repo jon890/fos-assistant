@@ -14,11 +14,11 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 /** 일반 테스트에서도 새 테이블의 분류 누락을 잡는다. 삭제 결과는 MySQL 검사가 맡는다. */
 class PurgeClassificationTest {
     @Test
-    @DisplayName("대화 purge의 알려진 본문 공백은 proactive_check 하나만 남는다")
-    void limitsConversationGapsToProactiveCheck() throws Exception {
+    @DisplayName("대화를 지운 뒤 본문이 남는 알려진 공백이 없다")
+    void hasNoConversationGaps() throws Exception {
         assertThat(PurgeTable.readAll().stream().filter(table -> table.conversation() == PurgeTable.Outcome.GAP)
             .map(PurgeTable::table))
-                .containsExactly("proactive_check");
+                .isEmpty();
     }
 
 

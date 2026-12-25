@@ -15,6 +15,7 @@ import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.quality.expect.domain.EvalObservation;
 import com.bifos.assistant.quality.expect.domain.ExpectSource;
 import com.bifos.assistant.quality.screenaction.application.dto.EvalActionTrail;
+import com.bifos.assistant.quality.domain.EvalResult.ServedModel;
 import com.bifos.assistant.quality.domain.MidTurnJudgment;
 import com.bifos.assistant.quality.domain.ToolObservation;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -30,6 +31,7 @@ import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -253,6 +255,37 @@ class EvalObservationTest {
 
         assertThat(source.midTurnJudgments()).containsExactly(
             new MidTurnJudgment("stop", null), new MidTurnJudgment("steer", null));
+    }
+
+
+    @Test
+    @DisplayName("판단 표시가 있는 실행은 실제로 돈 모델에서 빠지고, 표시가 없는 하위 작업은 다른 모델로 돌았어도 남는다")
+    void servedModelsLeaveOutOnlyMarkedJudges() {
+        AgentExecution judge = childOn("judge-model");
+        AgentExecution delegated = childOn("other-model");
+        judges.markJudge(judge.id());
+
+        List<AgentExecution> tree = observer.descendants(List.of(root.id()));
+
+        assertThat(tree).extracting(AgentExecution::id).containsExactlyInAnyOrder(judge.id(), delegated.id());
+        assertThat(observer.judgeIds(List.of(root.id(), judge.id(), delegated.id()))).containsExactly(judge.id());
+        assertThat(observer.servedModels(tree)).containsExactly(new ServedModel("other-provider", "other-model", null));
+    }
+
+
+    private AgentExecution childOn(String model) {
+        return executions.save(AgentExecution.builder()
+            .userId(owner.id())
+            .agentId(assistant.id())
+            .parentExecutionId(root.id())
+            .rootExecutionId(root.id())
+            .profileName(assistant.hermesProfile())
+            .costMode(CostMode.API)
+            .provider("other-provider")
+            .model(model)
+            .status(ExecutionStatus.SUCCEEDED)
+            .startedAt(NOW.plusSeconds(2))
+            .build());
     }
 
 

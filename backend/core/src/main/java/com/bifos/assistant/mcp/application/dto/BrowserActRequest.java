@@ -1,6 +1,7 @@
 package com.bifos.assistant.mcp.application.dto;
 
 import com.bifos.assistant.browser.application.dto.PageStep;
+import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
 import java.util.List;
 
 /**
@@ -11,9 +12,11 @@ import java.util.List;
  * @param title 탭 제목. 페이지가 정한 글이다
  * @param site 탭 주소의 호스트
  * @param stopLabel 모든 단계 뒤에 사람에게 넘길 사람만 할 단추의 이름. 없으면 {@code null}
+ * @param sheet 결제로 넘길 때 비서가 화면에서 읽은 주문서 요약. 없으면 {@code null}
  * @param stopPayment 멈출 단추의 사람 몫 까닭이 결제({@code payment})인가. 참이면 넘긴 카드를 결제 묶음으로 만든다
  */
-public record BrowserActRequest(String tabId, String screen, String title, String site, List<Step> steps, String stopLabel, boolean stopPayment) {
+public record BrowserActRequest(String tabId, String screen, String title, String site, List<Step> steps, String stopLabel, boolean stopPayment,
+    PaymentHandoffs.Order sheet) {
 
     public BrowserActRequest {
         steps = List.copyOf(steps);
@@ -21,7 +24,7 @@ public record BrowserActRequest(String tabId, String screen, String title, Strin
 
 
     public BrowserActRequest(String tabId, String screen, String title, String site, List<Step> steps, String stopLabel) {
-        this(tabId, screen, title, site, steps, stopLabel, false);
+        this(tabId, screen, title, site, steps, stopLabel, false, null);
     }
 
 
