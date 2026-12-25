@@ -264,7 +264,7 @@ class McpReportToolTest {
         SubtaskReport report = views.report(subtasks.findById(line.id()).orElseThrow()).orElseThrow();
         assertThat(report.steps()).isTrue();
         assertThat(report.fields()).extracting(SubtaskReport.Field::stage).containsExactly("find", "pick", null);
-        var schema = (Map<?, ?>)McpReportTool.definition().get("inputSchema");
+        var schema = McpReportTool.declaration().inputSchema();
         assertThat(((Map<?, ?>)schema.get("properties")).keySet()).map(Object::toString).contains("steps", "achieved", "site_blocked", "connection_not_needed");
         assertThat(((List<?>)schema.get("required")).stream().map(Object::toString).toList()).containsExactly("summary");
     }

@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.application.dto.McpToolDeclaration;
 import com.bifos.assistant.mcp.application.dto.WorkTreeListQuery;
 import com.bifos.assistant.mcp.application.dto.WorkTreeToolResult;
 import com.bifos.assistant.mcp.application.port.WorkTreeReads;
@@ -106,11 +107,11 @@ class McpWorkTreeToolsTest {
     @Test
     @DisplayName("두 도구 정의는 진행을 물으면 먼저 지시의 구역을 보라는 안내와 agent_status 와의 경계를 담는다")
     void describesBoundaries() {
-        List<Map<String, Object>> definitions = tools.definitions();
+        List<McpToolDeclaration> declarations = tools.declarations();
 
-        assertThat(definitions).extracting(definition -> definition.get("name")).containsExactly(McpWorkTreeTools.LIST, McpWorkTreeTools.READ);
-        assertThat(String.valueOf(definitions.get(0).get("description"))).contains("지금 맡았거나 챙기는 일", "30개");
-        assertThat(String.valueOf(definitions.get(1).get("description"))).contains("agent_status", "4,000자");
+        assertThat(declarations).extracting(McpToolDeclaration::name).containsExactly(McpWorkTreeTools.LIST, McpWorkTreeTools.READ);
+        assertThat(declarations.get(0).description()).contains("지금 맡았거나 챙기는 일", "30개");
+        assertThat(declarations.get(1).description()).contains("agent_status", "4,000자");
         verifyNoInteractions(reads);
     }
 
