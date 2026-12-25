@@ -57,6 +57,8 @@ const LOGIN_CARDS: Shown[] = [
     text: "저장",
     login: {
       ...LONG,
+      // 저장 안내는 서버가 저장한다고 답할 때만 보인다
+      valueSaving: { state: "saved", storedUnused: false },
       providers: [
         {
           id: "00112233aabbccdd",
