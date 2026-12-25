@@ -160,7 +160,7 @@ public class ProviderSteps {
             if (!elements.pressLabel(browserKey, entry.tab, entry.site, chosen.name(), chosen.label())) {
                 return Optional.empty();
             }
-            entry.provider = new ProviderStage(chosen, options, before.get().timeOrigin(), userSelected);
+            entry.choseProvider(new ProviderStage(chosen, options, before.get().timeOrigin(), userSelected));
             log.info("provider login pressed site={}", entry.site);
             return Optional.of(follow(entry, browser, watch, count));
         }
@@ -736,6 +736,10 @@ public class ProviderSteps {
     private Optional<Judged> fillAccount(LoginEntry entry, Long browserId, long deadline, boolean count) {
         LoginTab account = entry.provider.account;
         String filledSite = entry.workingSite();
+        if (entry.refills(filledSite)) {
+            // 그 계정에서 받은 값을 진행 기록이 쥐고 있다. 옛 저장값 대신 부르는 쪽이 그 값을 넣는다(LoginCards.refillRejected)
+            return Optional.empty();
+        }
         Judged form = driver.judge(entry.browserKey, account, entry.progress);
         if (form.form() == null || (form.step() != LoginStep.CREDENTIALS && form.step() != LoginStep.USERNAME)) {
             return Optional.empty();
@@ -744,11 +748,16 @@ public class ProviderSteps {
         if (filled.isEmpty()) {
             return Optional.empty();
         }
+        boolean withheld = entry.fillWithheld;
         Judged last = null;
         try {
             Judged after = track(entry, browserId, deadline, count);
             Judged given = filled.get().judged();
             last = new Judged(after.step(), after.form(), moved(entry, account) ? entry.progress : given.progress(), given.submitted());
+            if (withheld) {
+                // 아이디 뒤에 저장하지 말라는 답이 나와 비밀번호를 넣지 않았다. 저장값의 실패로 적지 않는다
+                return Optional.of(last);
+            }
             // 결과는 값을 넣은 사이트에 적는다. 다른 사이트로 옮겨 간 뒤의 틀림이나 거부는 넣은 값의 결과가 아니다
             boolean elsewhere = last.step() != LoginStep.DONE && !filledSite.equals(entry.workingSite());
             Judged outcome = elsewhere ? new Judged(LoginStep.UNKNOWN, last.form(), last.progress(), last.submitted()) : last;

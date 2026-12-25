@@ -18,6 +18,7 @@ import com.bifos.assistant.user.application.GroupSettingStore;
 import com.bifos.assistant.user.domain.GroupSetting;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -74,7 +75,7 @@ class SharedInstructionsComposeTest {
     void sectionsPerScope() {
         List<String> all = List.of(
             "답변 형식", "정리된 결과", "도구 호출", "도구가 실패했을 때", "승인 카드", "다시 로그인", "연결 카드", "작업 지식", "이 서비스의 기능",
-            "최신 정보와 출처", "확인을 마치고 답하기", "문제를 말하면 고치기", "기억", "개인 지식", "이어서 할 일", "작업 마무리");
+            "최신 정보와 출처", "확인을 마치고 답하기", "문제를 말하면 고치기", "기억", "개인 지식", "일정", "이어서 할 일", "작업 마무리");
 
         assertThat(headings(shared.compose(GROUP, InstructionScope.CONVERSATION, true))).isEqualTo(all);
         assertThat(headings(shared.compose(GROUP, InstructionScope.SCHEDULED, false)))
@@ -93,7 +94,7 @@ class SharedInstructionsComposeTest {
             assertThat(without).doesNotContain("이어서 할 일");
             assertThat(with).contains("이어서 할 일").filteredOn(title -> !"이어서 할 일".equals(title)).isEqualTo(without);
         }
-        assertThat(headings(shared.compose(GROUP, InstructionScope.CONVERSATION, true))).containsSubsequence("개인 지식", "이어서 할 일", "작업 마무리");
+        assertThat(headings(shared.compose(GROUP, InstructionScope.CONVERSATION, true))).containsSubsequence("개인 지식", "일정", "이어서 할 일", "작업 마무리");
         assertThat(headings(shared.compose(GROUP, InstructionScope.PROACTIVE, true))).endsWith("이 서비스의 기능", "이어서 할 일");
     }
 
@@ -195,6 +196,89 @@ class SharedInstructionsComposeTest {
             "작업 지식의 접근 절이 그 사이트에 간편인증으로 로그인한다고 적었을 때", "본인 정보는 대화로 받지 않는다",
             "tool_search 나 tool_describe 로 찾은 도구도 같다", "간편인증 탭이나 인증 앱 단추를 직접 누르지 않는다", "entry").doesNotContain("정부24", "gov.kr");
         assertThat(InstructionSections.of(InstructionSectionKey.RELOGIN).qualityBundles()).contains("chat-service-connection");
+    }
+
+
+    @Test
+    @DisplayName("일정 절은 대화와 예약 작업 실행에 들어가고 먼저 살펴보기에는 들어가지 않는다")
+    void calendarSectionFollowsRemembering() {
+        assertThat(shared.compose(GROUP, InstructionScope.CONVERSATION, false)).contains(CalendarInstructions.SECTION);
+        assertThat(shared.compose(GROUP, InstructionScope.SCHEDULED, false)).contains(CalendarInstructions.SECTION);
+        assertThat(headings(shared.compose(GROUP, InstructionScope.PROACTIVE, false))).doesNotContain("일정");
+    }
+
+
+    @Test
+    @DisplayName("일정 절에는 캘린더 서비스의 이름이 없다")
+    void calendarSectionNamesNoService() {
+        assertThat(CalendarInstructions.SECTION.toLowerCase(Locale.ROOT)).doesNotContain("구글", "google", "타임트리", "timetree", "네이버", "naver");
+    }
+
+
+    @Test
+    @DisplayName("일정 절은 대화하는 비서만 캘린더를 고르고 기억을 남기게 하고, 사람이 없는 실행은 읽기만 하게 한다")
+    void calendarSectionSplitsRoles() {
+        assertThat(CalendarInstructions.SECTION).contains("캘린더를 고르고 기억을 남기는 것은 사용자와 대화하는 비서만 한다",
+            "맡은 에이전트는 받은 캘린더만 읽고 쓰며, 안 받은 조회는 모두 읽고, 다른 캘린더를 쓰는지 묻지 않고", "사람이 없는 실행은 묻지 않고 읽기만 하며",
+            "조회는 캘린더를 좁히지 않고, 쓰기는 내가 고른 곳을 넘긴다. 근거 없으면 조회부터 한다");
+    }
+
+
+    @Test
+    @DisplayName("일정 절은 맡길 때 캘린더 번호, 일정 번호, 버전 값, 제목, 시작을 그대로 넘기게 하고, 도구가 있으면 직접 쓰게 한다")
+    void calendarSectionPassesTargetValues() {
+        assertThat(CalendarInstructions.SECTION).contains("도구가 내게 있으면 직접 쓴다", "같은 서비스 안에서는 옮기기로 맡긴다", "calendar_id, id, etag, title, start 를 그대로 넘긴다");
+    }
+
+
+    @Test
+    @DisplayName("일정 절은 한쪽을 읽지 못하면 일정이 없다고 말하지 않게 한다")
+    void calendarSectionReportsUnread() {
+        assertThat(CalendarInstructions.SECTION).contains("못 읽은 곳과 까닭도 알린다", "일정이 없다거나 겹치지 않는다고 말하지 않는다");
+    }
+
+
+    @Test
+    @DisplayName("일정 절은 둔 곳을 지난 일로 기억하게 하고, 앞으로 그렇게 하라고 했을 때만 규칙으로 적게 한다")
+    void calendarSectionRemembersPlaceAsPastFact() {
+        assertThat(CalendarInstructions.SECTION).contains("지난 일로 적고", "앞으로 그렇게 하라고 했을 때만 규칙으로 적는다",
+            "내가 고른 곳으로 사용자가 말한 곳을 바꾸지 않는다", "제목이 아니라 종류로 묶어", "등록한 날, 일정의 제목, 날짜, 장소는 적지 않고", "쓰는 캘린더와 둔 곳은 작업 지식, 개인 지식에 두지 않는다", "본문을 먼저 읽어 다른 종류의 줄은 그대로 둔다");
+    }
+
+
+    @Test
+    @DisplayName("일정 절은 어느 캘린더든 반복 일정을 새로 만들지 않고 그날 것만 바꾸며, 다른 참석자 때문에 도구가 거절할 때만 링크를 주게 한다")
+    void calendarSectionKeepsRecurringAndGuestBoundaries() {
+        assertThat(CalendarInstructions.SECTION).contains("반복 일정은 새로 만들거나 여러 건으로 나눠 넣지 않고 앱에서 만들게 하며, 있는 것은 그날 것만 바꾼다",
+            "다른 참석자가 있어 도구가 거절하면 링크를 준다");
+    }
+
+
+    @Test
+    @DisplayName("일정 절은 넣을 곳을 묻기 전에 지난 일정을 낱말로만 찾지 않고 읽어 보게 한다")
+    void calendarSectionReadsPastEventsBeforeAsking() {
+        assertThat(CalendarInstructions.SECTION).contains("지난 두 달 일정을 낱말 없이 읽고도 근거가 없을 때만 먼저 묻고");
+    }
+
+
+    @Test
+    @DisplayName("일정 절은 바꾸려는 일정이 이미 지워졌으면 되살리기를 묻거나 권하지 않고 지워졌다고만 알리게 한다")
+    void calendarSectionOnlyReportsDeletedEvent() {
+        assertThat(CalendarInstructions.SECTION).contains("이미 지워졌으면 되살리기를 묻거나 권하지 않고 지워졌다고만 알린다");
+    }
+
+
+    @Test
+    @DisplayName("일정 절은 쓰는 캘린더가 하나면 묻지 않고 그곳에 넣고, 쓰는 캘린더를 모를 때만 그것도 함께 묻게 한다")
+    void calendarSectionSkipsQuestionForSingleCalendar() {
+        assertThat(CalendarInstructions.SECTION).contains("캘린더가 하나뿐이면 그곳", "쓰는 캘린더를 모르면 그것도 함께 묻는다");
+    }
+
+
+    @Test
+    @DisplayName("일정 절은 고쳐 말해 옮긴 것을 이어서 할 일로 남기지 않고, 일정에 넣는 습관에 캘린더 이름을 적지 않게 한다")
+    void calendarSectionKeepsPlaceOutOfHabits() {
+        assertThat(CalendarInstructions.SECTION).contains("고쳐 말해 옮긴 것은 이어서 할 일로 남기지 않고", "캘린더 이름 없이 \"일정에 넣기\" 까지만 적는다");
     }
 
 

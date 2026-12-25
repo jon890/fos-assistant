@@ -345,6 +345,23 @@ class ServiceConnectsTest {
 
 
     @Test
+    @DisplayName("비서가 연결하면 하위 작업이 연 같은 사이트 카드도 새 탭 없이 다시 펼친다")
+    void assistantReusesSubtaskSiteCard() {
+        UUID id = UUID.randomUUID();
+        ConnectorAction open = card(id, new ServiceConnectArgs("timetreeapp.com", true));
+        AgentExecution cardOrigin = mock(AgentExecution.class);
+        when(cardOrigin.subtaskId()).thenReturn(5L);
+        when(open.originExecutionId()).thenReturn(30L);
+        when(executions.findById(30L)).thenReturn(Optional.of(cardOrigin));
+        when(actions.findOpenHandoffsOfTool(7L, ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.SERVICE_CONNECT)).thenReturn(List.of(open));
+        when(actions.findByPublicIdForUpdate(id)).thenReturn(Optional.of(open));
+
+        assertThat(connects.connect(OWNER, 31L, URL, false, true)).containsEntry("handoff_id", id.toString()).containsEntry("reused", true);
+        verify(tabs, never()).navigate(any(), anyString(), anyBoolean());
+    }
+
+
+    @Test
     @DisplayName("다른 하위 작업이 연 같은 플러그인 카드는 다시 펼치지 않고 자기 카드를 새로 적는다")
     void otherSubtaskPluginCardIsNotReused() {
         UUID id = UUID.randomUUID();

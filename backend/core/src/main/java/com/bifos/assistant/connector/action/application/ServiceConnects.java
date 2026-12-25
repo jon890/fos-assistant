@@ -90,7 +90,9 @@ class ServiceConnects implements ServiceConnectRequests {
         ReentrantLock lock = locks[Math.floorMod((user.id() + ":" + site).hashCode(), LOCK_STRIPES)];
         lock.lock();
         try {
-            Optional<ConnectorAction> open = openCard(user, origin, args -> args.site().equals(site) && !args.forPlugin());
+            // 비서는 하위 작업의 카드도 다시 쓴다. 그 하위 작업이 아직 도는 중이면 카드를 바꿀 수 없어 연결이 실패하기 때문이다
+            Optional<ConnectorAction> open = openCard(user, origin, args -> args.site().equals(site) && !args.forPlugin(),
+                card -> origin.subtaskId() == null || sameSubtask(origin, card));
             Optional<Map<String, Object>> reopened = open.flatMap(card -> reopen(card, LOGIN_REQUESTED, then));
             return reopened.orElseGet(() -> open(user, origin, url, site, then, start));
         } finally {
@@ -117,7 +119,7 @@ class ServiceConnects implements ServiceConnectRequests {
         ReentrantLock lock = locks[Math.floorMod((user.id() + ":plugin:" + connectorId).hashCode(), LOCK_STRIPES)];
         lock.lock();
         try {
-            Optional<ConnectorAction> open = openCard(user, origin, args -> connectorId.equals(args.connector()));
+            Optional<ConnectorAction> open = openCard(user, origin, args -> connectorId.equals(args.connector()), card -> sameSubtask(origin, card));
             Optional<Map<String, Object>> reopened = open.flatMap(card -> reopen(card, CONNECTION_REQUESTED, then));
             return named(reopened.orElseGet(() -> requestCard(user, origin, owner.get(), then)), owner.get());
         } finally {
@@ -164,13 +166,14 @@ class ServiceConnects implements ServiceConnectRequests {
 
 
     /**
-     * 그 대화에서 이 실행과 같은 하위 작업이 낸 같은 대상의 열린 연결 카드다. 다른 대화(예약 작업이 남긴 카드 등)의 카드는 지금 대화에 보이지 않으므로 다시 쓰지
+     * 그 대화에서 이 실행이 다시 쓸 수 있는 같은 대상의 열린 연결 카드다. 다른 대화(예약 작업이 남긴 카드 등)의 카드는 지금 대화에 보이지 않으므로 다시 쓰지
      * 않는다. 인자가 암호문이라 줄을 읽어 대상으로 맞춘다.
      */
-    private Optional<ConnectorAction> openCard(CurrentUser user, AgentExecution origin, Predicate<ServiceConnectArgs> sameTarget) {
+    private Optional<ConnectorAction> openCard(CurrentUser user, AgentExecution origin, Predicate<ServiceConnectArgs> sameTarget,
+        Predicate<ConnectorAction> sameOwner) {
         return actions.findOpenHandoffsOfTool(user.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.SERVICE_CONNECT).stream()
             .filter(action -> Objects.equals(action.conversationId(), origin.conversationId()))
-            .filter(action -> sameSubtask(origin, action))
+            .filter(sameOwner)
             .filter(action -> ServiceConnectArgs.of(action).filter(sameTarget).isPresent())
             .findFirst();
     }
@@ -178,7 +181,7 @@ class ServiceConnects implements ServiceConnectRequests {
 
     /**
      * 열린 연결 카드가 이 실행과 같은 하위 작업의 것인가. 이어 가기는 카드를 낸 실행의 하위 작업만 깨우므로, 다른 하위 작업의 카드를 다시 펼치면 그 작업은 연결 대기가
-     * 기록되지 않아 연결을 마쳐도 이어 가지 못한다. 그래서 하위 작업이 다르면 자기 카드를 새로 만든다. 사이트 카드는 새 카드가
+     * 기록되지 않아 연결을 마쳐도 이어 가지 못한다. 그래서 하위 작업이 다르면 자기 카드를 새로 만든다. 하위 작업이 낸 사이트 카드는
      * 앞 카드를 대신하고, 앞 카드를 기다리던 하위 작업도 새 카드를 기다린다({@link BrowserLoginRequester}).
      */
     private boolean sameSubtask(AgentExecution origin, ConnectorAction card) {

@@ -129,6 +129,38 @@ test("스킬이 일정이 바뀌었으면 카드로 묻게 하고, 됐는지 모
   expect(unknown).toContain("`achieved` 를 넣지 않는다");
 });
 
+test("지워진 일정을 바꾸려 하면 그대로 할지 묻지 않고 이미 지워졌다고 알리게 한다", () => {
+  const skill = readFileSync(
+    join(root, "skills/google-calendar/SKILL.md"),
+    "utf8",
+  );
+  const direct = skill
+    .split("**`GOOGLE_CALENDAR_TARGET_CHANGED` 면")[1]
+    ?.split("\n\n")[0];
+  expect(direct).toMatch(
+    /`event\.deleted` 가 참이면 "그대로 할까요\?" 라고 묻지 않고, 이미 지워진 일정이라고 알린다/,
+  );
+  const delegated = skill
+    .split("## 맡은 일이면 먼저 볼 것")[1]
+    ?.split("\n## ")[0];
+  const deleted = delegated?.search(/`deleted` 가 참이면 묻지 않는다/) ?? -1;
+  expect(deleted).toBeGreaterThan(-1);
+  // 지워졌는지를 카드로 묻기보다 먼저 본다.
+  expect(deleted).toBeLessThan(
+    delegated!.indexOf("**다른 것보다 먼저 `ask_user` 를 부른다.**"),
+  );
+  // 되살리기는 지운 일정이 대상이라 이 안내를 받지 않는다.
+  for (const [name, notified] of [
+    ["update_google_calendar_event", true],
+    ["move_google_calendar_event", true],
+    ["delete_google_calendar_event", true],
+    ["restore_google_calendar_event", false],
+  ] as const)
+    expect(
+      manifest.tools[name].description.includes("event.deleted 가 참이면"),
+    ).toBe(notified);
+});
+
 test("스킬이 서버가 내는 거절 까닭마다 할 말을 갖는다", () => {
   const source = readFileSync(join(root, "src/write-tools.ts"), "utf8");
   const skill = readFileSync(

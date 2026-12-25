@@ -55,6 +55,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import com.bifos.assistant.connector.handoff.application.dto.SiteChangeTarget;
 import com.bifos.assistant.connector.workloop.application.WorkLoopLoginWaits;
@@ -807,8 +808,9 @@ class WorkTaskCardsTest {
             connect(assistantRun(), "ASSISTANT", false);
             last = connectAndPause(row);
         } else {
-            connectAndPause(row);
-            last = connect(assistantRun(), "ASSISTANT", false);
+            last = connectAndPause(row);
+            assertThat(serviceConnect(assistantRun(), "ASSISTANT", false)).as("비서는 하위 작업의 카드를 다시 쓴다")
+                .containsEntry("reused", true).containsEntry("handoff_id", last.toString());
         }
 
         backgroundTasks.awaitIdle(Duration.ofSeconds(10));
@@ -821,6 +823,29 @@ class WorkTaskCardsTest {
         loginRequests.loggedIn(user(), "example.org");
         backgroundTasks.awaitIdle(Duration.ofSeconds(10));
         assertThat(subtasks.findById(row.id()).orElseThrow().resumedAt()).as("로그인을 마치면 이어 간다").isEqualTo(clock.instant());
+    }
+
+
+    @Test
+    @DisplayName("하위 작업이 연결 카드를 띄우고 아직 도는 중에 비서가 같은 사이트를 연결하면 실패하지 않고 그 카드를 돌려받는다")
+    void assistantReusesCardOfRunningSubtask() {
+        prepareLoginLoop();
+        var row = work(1, List.of(List.of())).getFirst();
+        var run = execution(answer, row, clock.instant(), null, ExecutionStatus.RUNNING);
+        running(row, run);
+        UUID card = connect(run, "SUBTASK", true);
+
+        var body = serviceConnect(assistantRun(), "ASSISTANT", false);
+
+        assertThat(body).containsEntry("status", ServiceConnectRequests.LOGIN_REQUESTED).containsEntry("reused", true)
+            .containsEntry("handoff_id", card.toString()).as("새 탭을 열지 않는다").doesNotContainKey("tab_id");
+        assertThat(loginCards.findByPublicId(card).orElseThrow().handoff().closedAt()).isNull();
+    }
+
+
+    private Map<String, Object> serviceConnect(AgentExecution run, String tab, boolean then) {
+        return ServiceConnectFixture.loginScreen(beans, tab, "https://example.org/login", "example.org")
+            .connect(user(), run.id(), "https://example.org/login", then, false);
     }
 
 
@@ -842,8 +867,7 @@ class WorkTaskCardsTest {
 
 
     private UUID connect(AgentExecution run, String tab, boolean then) {
-        var body = ServiceConnectFixture.loginScreen(beans, tab, "https://example.org/login", "example.org")
-            .connect(user(), run.id(), "https://example.org/login", then, false);
+        var body = serviceConnect(run, tab, then);
         assertThat(body).containsEntry("status", ServiceConnectRequests.LOGIN_REQUESTED).doesNotContainKey("reused");
         return UUID.fromString(body.get("handoff_id").toString());
     }
