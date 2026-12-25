@@ -182,6 +182,13 @@ class MysqlMigrationTest {
 
 
     @Test
+    @DisplayName("사이트마다 저장한 본인 정보를 지우는 파일이 실제 MySQL 에서도 로그인 줄과 끈 스위치를 남긴다")
+    void dropsOnlySiteIdentities() {
+        IdentityPerPersonCheck.verify(jdbc);
+    }
+
+
+    @Test
     @DisplayName("모든 표와 문자열 칸의 정렬 규칙이 하나다")
     void keepsSingleCollation() {
         assertThat(jdbc.queryForObject("SELECT @@collation_server", String.class))

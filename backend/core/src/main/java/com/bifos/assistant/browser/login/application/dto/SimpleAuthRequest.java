@@ -18,7 +18,15 @@ public record SimpleAuthRequest(List<String> apps, List<Field> fields, String su
     }
 
 
-    /** 본인 정보 칸 하나와 그 종류다. */
-    public record Field(String ref, String kind) {
+    /**
+     * 본인 정보 칸 하나와 그 종류다.
+     *
+     * @param digits 생년월일 칸이 묻는 자릿수(6이나 8). 그 밖의 칸이면 null 이다
+     */
+    public record Field(String ref, String kind, Integer digits) {
+
+        public Field(String ref, String kind) {
+            this(ref, kind, null);
+        }
     }
 }

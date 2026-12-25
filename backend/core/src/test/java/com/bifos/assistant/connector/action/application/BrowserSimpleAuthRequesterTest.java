@@ -295,13 +295,13 @@ class BrowserSimpleAuthRequesterTest {
 
 
     private static SimpleAuthCardState waiting(String notice) {
-        return new SimpleAuthCardState("example.com", "예시", Step.APPROVAL, List.of(), List.of(), "가짜톡", true, notice, null);
+        return new SimpleAuthCardState("example.com", "예시", Step.APPROVAL, List.of(), List.of(), "가짜톡", true, false, notice, null);
     }
 
 
     private String statusAt(Step step, String notice) {
         when(auths.known(7L, handoff)).thenReturn(Optional.of(
-            new SimpleAuthCardState("example.com", "예시", step, List.of(), List.of(), null, false, notice, null)));
+            new SimpleAuthCardState("example.com", "예시", step, List.of(), List.of(), null, false, false, notice, null)));
         return requester.request(USER, 99L, TAB, REQUEST, null, false).status();
     }
 }

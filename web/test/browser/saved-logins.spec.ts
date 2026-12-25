@@ -109,10 +109,7 @@ async function fakeRoutes(page: Page, state: FakeSavedLogins) {
     const site = decodeURIComponent(
       new URL(request.url()).pathname.split("/").pop() ?? "",
     );
-    // 간편인증 줄은 같은 사이트의 로그인 줄과 `kind` 로만 구분된다
-    const kind = new URL(request.url()).searchParams.get("kind") ?? "LOGIN";
-    const same = (entry: Record<string, unknown>) =>
-      entry.site === site && (entry.kind ?? "LOGIN") === kind;
+    const same = (entry: Record<string, unknown>) => entry.site === site;
     const found = state.items.find(same) ?? state.deleted.find(same);
     if (!found)
       return json(
@@ -133,7 +130,6 @@ async function fakeRoutes(page: Page, state: FakeSavedLogins) {
       state.deleted.push({
         site: found.site,
         siteName: found.siteName,
-        kind,
         enabled: found.enabled,
         history: [
           {
@@ -219,29 +215,6 @@ test("저장한 로그인을 이름과 상태, 끊기로 보이고 줄을 펼치
       item("shop.example", "shop.example"),
       item("wanted.jobs", "원티드", { status: "RECHECK" }),
       item("coupang.com", "쿠팡", { guide: COUPANG_GUIDE }),
-      item("gov.kr", "정부24", {
-        kind: "SIMPLE_AUTH",
-        username: "",
-        method: null,
-        identity: { name: "김합성", phoneLast4: "5678", app: "네이버" },
-        guide: {
-          abilities: [
-            {
-              name: null,
-              text: "대화에서 부탁하면 이 사이트의 간편인증 화면에 저장한 본인 정보를 넣고 인증 요청까지 해요",
-            },
-          ],
-          notices: [],
-          safety: [
-            { id: "IDENTITY_SEALED", text: "본인 정보는 암호화해 보관해요" },
-            { id: "IDENTITY_THIS_SITE", text: "이 사이트의 간편인증에만 써요" },
-            {
-              id: "AUTH_APP_BY_PERSON",
-              text: "인증 앱에서 승인하는 일은 직접 해요",
-            },
-          ],
-        },
-      }),
     ],
     deleted: [],
   });
@@ -251,10 +224,10 @@ test("저장한 로그인을 이름과 상태, 끊기로 보이고 줄을 펼치
   const naver = rows.filter({ hasText: "naver.com" });
 
   await test.step("접힌 줄은 이름과 상태, 끊기만 보인다", async () => {
-    await expect(rows).toHaveCount(5);
+    await expect(rows).toHaveCount(4);
     // 서비스 이름 순이다. 한국어 순서라 한글 이름이 먼저다
     await expect(rows.nth(0)).toContainText("네이버");
-    await expect(rows.nth(4)).toContainText("shop.example");
+    await expect(rows.nth(3)).toContainText("shop.example");
     await expect(naver).toContainText("네이버");
     await expect(naver).not.toContainText("naver.com-id");
     await expect(
@@ -338,19 +311,6 @@ test("저장한 로그인을 이름과 상태, 끊기로 보이고 줄을 펼치
     await expect(guide.getByText("알아 둘 점")).toHaveCount(0);
   });
 
-  await test.step("간편인증 줄은 서버가 고른 간편인증 글과 안전 줄만 보인다", async () => {
-    const row = await openRow(page, "정부24 간편인증");
-    const guide = row.getByTestId("saved-login-guide");
-    await expect(guide.getByTestId("saved-login-ability")).toContainText(
-      "간편인증 화면에 저장한 본인 정보를 넣고",
-    );
-    expect(await safetyIds(guide)).toEqual([
-      "IDENTITY_SEALED",
-      "IDENTITY_THIS_SITE",
-      "AUTH_APP_BY_PERSON",
-    ]);
-  });
-
   // 줄을 모두 펼친 뒤에도 비밀번호 칸이 없다
   await expect(section.locator('input[type="password"]')).toHaveCount(0);
 });
@@ -368,25 +328,8 @@ test("스위치와 로그인 방식, 끊기는 누른 줄만 바꾸고 끊은 �
         method: KAKAO,
         enabled: false,
       }),
-      item("gov.kr", "정부24", { kind: "LOGIN", identity: null, method: null }),
-      item("gov.kr", "정부24", {
-        kind: "SIMPLE_AUTH",
-        username: "",
-        method: null,
-        identity: { name: "김합성", phoneLast4: "5678", app: "네이버" },
-        lastUsedAt: "2026-12-02T01:00:00Z",
-      }),
     ],
     deleted: [],
-  });
-  /** 정부24 에 보낸 변경이다. `kind` 없이 보내면 로그인 줄이 바뀐다(chat-service-connection 스펙 REQ17). */
-  const calls: string[] = [];
-  page.on("request", (request) => {
-    const url = new URL(request.url());
-    if (url.pathname === "/api/browser/saved-logins/gov.kr")
-      calls.push(
-        `${request.method()} gov.kr ${url.searchParams.get("kind") ?? "LOGIN"}`,
-      );
   });
   await page.goto("/connections");
   const section = page.getByRole("main");
@@ -496,43 +439,6 @@ test("스위치와 로그인 방식, 끊기는 누른 줄만 바꾸고 끊은 �
     await expect(
       method.getByRole("button", { name: "무신사 로그인 방식 지우기" }),
     ).toBeEnabled();
-  });
-
-  await test.step("간편인증 줄은 이름과 휴대폰 뒤 네 자리, 앱만 보이고 그 줄만 바뀐다", async () => {
-    const rows = section
-      .getByTestId("saved-login")
-      .filter({ hasText: "정부24" });
-    await expect(rows).toHaveCount(2);
-    const auth = rows.filter({ hasText: "정부24 간편인증" });
-    await expect(auth).toHaveCount(1);
-    await auth.locator("[aria-expanded=false]").click();
-    await expect(auth).toContainText("김합성");
-    await expect(auth).toContainText("뒤 네 자리 5678");
-    await expect(auth).toContainText("네이버");
-    await expect(auth.getByText("아이디", { exact: true })).toHaveCount(0);
-    await expect(auth).not.toContainText("주민등록번호");
-
-    await auth
-      .getByRole("switch", { name: "정부24 간편인증 저장과 자동 요청" })
-      .click();
-    await expect.poll(() => calls).toEqual(["PATCH gov.kr SIMPLE_AUTH"]);
-
-    await auth.getByRole("button", { name: "정부24 간편인증 끊기" }).click();
-    const dialog = page.getByRole("alertdialog");
-    await expect(dialog).toContainText("정부24 간편인증 연결을 끊을까요?");
-    await expect(dialog).toContainText("저장한 본인 정보를 지우고");
-    await dialog.getByRole("button", { name: "끊기" }).click();
-    await expect
-      .poll(() => calls)
-      .toEqual(["PATCH gov.kr SIMPLE_AUTH", "DELETE gov.kr SIMPLE_AUTH"]);
-    // 로그인 줄은 그대로이고 간편인증 줄은 지운 기록으로 간다
-    await expect(rows).toHaveCount(1);
-    await expect(rows.first()).not.toContainText("간편인증");
-    await expect(
-      section
-        .getByTestId("deleted-saved-login")
-        .filter({ hasText: "정부24 간편인증" }),
-    ).toHaveCount(1);
   });
 });
 
@@ -833,7 +739,7 @@ test("늦게 온 설명 조회는 마지막 펼침의 글과 스위치 뒤의 �
 
   await test.step("조회가 늦는 동안 스위치를 바꾸면 바뀐 뒤 설명이 남는다", async () => {
     await page.unrouteAll({ behavior: "ignoreErrors" });
-    /** 늦게 온 설명 조회가 스위치 응답(바뀐 설명)을 되돌리면 깨진다(rule-68). 간편인증 줄은 스위치에 따라 설명이 달라진다. */
+    /** 늦게 온 설명 조회가 스위치 응답(바뀐 설명)을 되돌리면 깨진다(rule-68). 스위치에 따라 설명이 달라질 수 있다. */
     const on = {
       abilities: [{ name: null, text: "켜진 줄의 설명" }],
       notices: [],

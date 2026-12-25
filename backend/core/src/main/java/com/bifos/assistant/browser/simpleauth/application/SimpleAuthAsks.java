@@ -5,6 +5,8 @@ import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
 import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthCardState;
 import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthCardState.Step;
+import com.bifos.assistant.browser.simpleauth.domain.type.IdentityCarrier;
+import com.bifos.assistant.browser.simpleauth.domain.type.IdentityKind;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.nio.charset.StandardCharsets;
@@ -59,14 +61,24 @@ final class SimpleAuthAsks {
 
 
     /** 값을 받는 카드다. {@code missing} 이 null 이면 화면이 묻는 칸을 모두, 아니면 그 칸만 보인다. */
-    static SimpleAuthCardState form(String site, SimpleAuthPlan plan, Set<String> missing, boolean apps, boolean saved, String notice) {
+    static SimpleAuthCardState form(String site, SimpleAuthPlan plan, Set<String> missing, boolean apps, boolean saved, boolean saving, String notice) {
         List<SimpleAuthCardState.App> shownApps = new ArrayList<>();
         for (int i = 0; apps && i < plan.apps().size(); i++) {
             shownApps.add(new SimpleAuthCardState.App(APP_ID + i, plan.apps().get(i).label()));
         }
         List<SimpleAuthCardState.Field> fields = plan.fields().stream().filter(field -> missing == null || missing.contains(field.kind()))
-            .map(field -> new SimpleAuthCardState.Field(field.kind(), field.target().label(), SimpleAuthValues.SECRET.equals(field.kind()), field.options()))
+            .map(SimpleAuthAsks::shown)
             .toList();
-        return new SimpleAuthCardState(site, LoginSites.name(site), Step.FORM, shownApps, fields, null, saved, notice, null);
+        return new SimpleAuthCardState(site, LoginSites.name(site), Step.FORM, shownApps, fields, null, saved, saving, notice, null);
+    }
+
+
+    /** 통신사를 저장하는 기준은 {@link IdentityValues#merged} 와 같다. */
+    private static SimpleAuthCardState.Field shown(SimpleAuthPlan.Field field) {
+        boolean secret = SimpleAuthValues.SECRET.equals(field.kind());
+        boolean carrier = IdentityKind.CARRIER.field().equals(field.kind());
+        boolean saving = !secret && (!carrier || IdentityCarrier.complete(IdentityCarrier.offeredBy(field.options())));
+        List<String> once = carrier ? field.options().stream().filter(option -> IdentityCarrier.of(option).isEmpty()).toList() : List.of();
+        return new SimpleAuthCardState.Field(field.kind(), field.target().label(), secret, field.options(), saving, once);
     }
 }

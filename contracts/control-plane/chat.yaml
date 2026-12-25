@@ -6072,7 +6072,7 @@ components:
           description: 화면에서 읽은 앱 이름이다
     SimpleAuthField:
       type: object
-      required: [kind, label, secret, options]
+      required: [kind, label, secret, options, saving, onceOptions]
       properties:
         kind:
           $ref: '#/components/schemas/SimpleAuthFieldKind'
@@ -6087,6 +6087,14 @@ components:
           description: 고를 칸이면 선택지 글이고 글자 칸이면 빈 목록이다. 고른 글을 그대로 보낸다
           items:
             type: string
+        saving:
+          type: boolean
+          description: 이 칸에 넣은 값을 저장하는가. 주민등록번호 뒷자리와, 통신사와 알뜰폰을 모두 고를 수 없는 화면의 통신사는 거짓이다. 카드의 saving 이 거짓이면 뜻이 없다
+        onceOptions:
+          type: array
+          description: 저장하는 칸이라도 고르면 이번에만 쓰는 선택지다. 통신사를 알 수 없는 "알뜰폰" 같은 글이다
+          items:
+            type: string
     SimpleAuthFieldKind:
       type: string
       description: 요청 본문의 칸 이름이다
@@ -6099,7 +6107,7 @@ components:
       - carrier
     SimpleAuthCardState:
       type: object
-      required: [site, siteName, step, apps, fields, saved]
+      required: [site, siteName, step, apps, fields, saved, saving]
       properties:
         site:
           type: string
@@ -6123,6 +6131,9 @@ components:
         saved:
           type: boolean
           description: 저장한 본인 정보로 채울 칸이 있는가. FORM 에서 참이면 빈 객체를 보내 저장값으로 요청할 수 있다
+        saving:
+          type: boolean
+          description: 이 카드에 넣은 값을 간편인증을 마친 뒤 저장하는가. 스위치를 껐거나 저장할 수 없으면 거짓이다. FORM 에서만 뜻이 있다
         notice:
           type: string
           description: saved 는 저장함, save_unavailable 은 저장하지 못함, expired 는 승인을 받지 못함, unsure 는 인증 요청이 갔는지 확인하지 못함이다. unsure 는 APPROVAL 부터 DONE 이나 EXPIRED 까지 남는다. 안내가 없으면 없다

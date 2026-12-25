@@ -1301,7 +1301,6 @@ components:
       required:
       - site
       - siteName
-      - kind
       - username
       - savedAt
       - lastUsedAt
@@ -1309,19 +1308,14 @@ components:
       - enabled
       - history
       - method
-      - identity
       - guide
       properties:
         site:
           type: string
         siteName:
           type: string
-        kind:
-          $ref: '#/components/schemas/SavedLoginKind'
         guide:
           $ref: '#/components/schemas/SavedLoginGuide'
-        identity:
-          $ref: '#/components/schemas/SavedIdentity'
         username:
           type: string
         savedAt:
@@ -1344,7 +1338,7 @@ components:
           $ref: '#/components/schemas/LoginMethod'
     SavedLoginGuide:
       type: object
-      description: 연결 화면이 저장한 로그인 줄을 펼쳤을 때 보일 설명이다. 서버가 줄의 종류와 저장값, 공용 작업 지식으로 고른다
+      description: 연결 화면이 저장한 로그인 줄을 펼쳤을 때 보일 설명이다. 서버가 저장값과 공용 작업 지식으로 고른다
       required:
       - abilities
       - notices
@@ -1394,32 +1388,6 @@ components:
       - PAYMENT
       - COOKIES_IN_PROFILE
       - PROVIDER_PERSON_STEPS
-      - IDENTITY_SEALED
-      - IDENTITY_THIS_SITE
-      - AUTH_APP_BY_PERSON
-    SavedLoginKind:
-      type: string
-      description: LOGIN 은 아이디와 비밀번호나 로그인 방식, SIMPLE_AUTH 는 간편인증 본인 정보다
-      enum:
-      - LOGIN
-      - SIMPLE_AUTH
-    SavedIdentity:
-      type: object
-      nullable: true
-      description: 간편인증 줄의 본인 정보 가운데 보이는 칸이다. 로그인 줄이거나 풀지 못했으면 null 이다. 주민등록번호 뒷자리, 생년월일, 성별 숫자는 어느 응답에도 없다
-      required:
-      - name
-      - phoneLast4
-      - app
-      properties:
-        name:
-          type: string
-        phoneLast4:
-          type: string
-          description: 휴대폰 번호의 뒤 네 자리다
-        app:
-          type: string
-          description: 저장한 인증 앱의 화면 이름이다
     SavedLoginStatus:
       type: string
       description: READY 는 쓸 수 있음, UNVERIFIED 는 그 값으로 로그인한 적이 없어 확인 안 됨(자동 로그인에는 쓴다), RECHECK 는 다시 확인 필요다

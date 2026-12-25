@@ -98,12 +98,6 @@ paths:
         required: true
         schema:
           type: string
-      - name: kind
-        in: query
-        required: false
-        description: 줄의 종류다. 없으면 LOGIN 이다. 같은 사이트에 로그인 줄과 간편인증 줄이 함께 있을 수 있다
-        schema:
-          $ref: common.yaml#/components/schemas/SavedLoginKind
       responses:
         '200':
           description: OK
@@ -128,12 +122,6 @@ paths:
         required: true
         schema:
           type: string
-      - name: kind
-        in: query
-        required: false
-        description: 줄의 종류다. 없으면 LOGIN 이다. 같은 사이트에 로그인 줄과 간편인증 줄이 함께 있을 수 있다
-        schema:
-          $ref: common.yaml#/components/schemas/SavedLoginKind
       requestBody:
         content:
           application/json:
@@ -356,7 +344,6 @@ components:
       required:
       - site
       - siteName
-      - kind
       - enabled
       - history
       properties:
@@ -364,8 +351,6 @@ components:
           type: string
         siteName:
           type: string
-        kind:
-          $ref: common.yaml#/components/schemas/SavedLoginKind
         enabled:
           type: boolean
         history:
