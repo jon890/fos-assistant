@@ -20,6 +20,7 @@ import com.bifos.assistant.orchestration.application.dto.ModelTraceRecord;
 import com.bifos.assistant.orchestration.application.dto.PluginCallEnded;
 import com.bifos.assistant.orchestration.application.dto.ToolCallSucceeded;
 import com.bifos.assistant.orchestration.application.dto.ToolTraceRecord;
+import com.bifos.assistant.orchestration.application.port.PluginSecretArguments;
 import com.bifos.assistant.orchestration.domain.HermesSessionBinding;
 import com.bifos.assistant.orchestration.infra.HermesSessionBindingRepository;
 import com.bifos.assistant.runtime.domain.ToolDetailRedactor;
@@ -33,8 +34,12 @@ import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
 import com.bifos.assistant.usage.execution.domain.ModelCallExtras;
 import com.bifos.assistant.usage.execution.domain.ModelTraceFacts;
 import com.bifos.assistant.usage.execution.infra.RunningExecutionRepository;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -59,7 +64,9 @@ class RunTraceIntakeTest {
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final LoginJudgeExecutions judges = mock(LoginJudgeExecutions.class);
     private final ModelTraceWriter modelTraces = mock(ModelTraceWriter.class);
-    private final RunTraceIntake intake = new RunTraceIntake(bindings, executions, connectorBindings, connectorCalls, writer, events, judges, modelTraces);
+    private final PluginSecretArguments secretArguments = mock(PluginSecretArguments.class);
+    private final RunTraceIntake intake = new RunTraceIntake(bindings, executions, connectorBindings, connectorCalls, writer, events, judges, modelTraces,
+        secretArguments);
     private final AgentExecution execution = mock(AgentExecution.class);
 
 
@@ -110,6 +117,7 @@ class RunTraceIntakeTest {
     @Test
     @DisplayName("실패한 플러그인 도구의 인자는 통째로 가리지 않고 비밀번호 칸, 카드 번호, 식별자만 가린 값으로 넘긴다")
     void redactsArgumentsOfFailedPluginTool() {
+        when(secretArguments.of("mcp__mail__send")).thenReturn(Optional.of(Set.of()));
         String id = "0f8fad5b-d9cb-469f-a165-70867728950e";
         String args = "{\"to\":\"합성받는이\",\"password\":\"합성비밀\",\"card\":\"4111-1111-1111-1111\",\"draftId\":\"" + id + "\"}";
 
@@ -120,6 +128,58 @@ class RunTraceIntakeTest {
             .contains("합성받는이", "\"password\":\"[가림]\"", "\"card\":\"[가림]\"", "[항목 1]")
             .doesNotContain("합성비밀", "4111", id);
         assertThat(trace.errorSummary()).isEqualTo(ToolDetailRedactor.CONNECTOR_ERROR_HIDDEN);
+    }
+
+
+    @Test
+    @DisplayName("플러그인이 비밀 인자를 선언한 도구의 실패는 인자의 모양이 맞든 틀리든 값을 실행 기록과 WARN 로그 어디에도 남기지 않는다")
+    void hidesDeclaredSecretArgumentsInRecordAndLog() {
+        when(secretArguments.of("mcp__mail__submit")).thenReturn(Optional.of(Set.of("approvalNumber")));
+
+        Map<String, String> expectedByArgs = Map.of(
+            "{\"transactions\":[{\"merchant\":\"지어낸 가게\",\"approvalNumber\":\"00112233\"}]}",
+            "{\"transactions\":[{\"merchant\":\"[가림]\",\"approvalNumber\":\"[가림]\"}]}",
+            "{\"transactions[0].approvalNumber\":\"00112233\"}",
+            "{\"transactions[0].approvalNumber\":\"[가림]\"}",
+            "{\"approvalNumbers\":[\"00112233\"]}",
+            "{\"approvalNumbers\":[\"[가림]\"]}",
+            "{\"columns\":[\"approvalNumber\"],\"rows\":[[\"00112233\"]]}",
+            "{\"columns\":[\"[가림]\"],\"rows\":[[\"[가림]\"]]}");
+
+        expectedByArgs.forEach((args, expected) -> {
+            List<String> logs = warnLogs(() -> intake.receive(PROFILE, List.of(failedWith("mcp__mail__submit", args))));
+
+            assertThat(captured().failedArguments()).as(args).isEqualTo(expected);
+            assertThat(logs).as(args).singleElement().asString().contains(expected).doesNotContain("00112233", "지어낸 가게");
+        });
+    }
+
+
+    @Test
+    @DisplayName("선언을 찾지 못한 플러그인 도구, 뗀 플러그인의 도구, 중계 도구의 실패는 인자와 오류 글을 통째로 가린다")
+    void hidesAllArgumentsWithoutDeclaration() {
+        when(secretArguments.of(anyString())).thenReturn(Optional.empty());
+
+        for (String tool : List.of("mcp__mail__submit", "mcp__detached__submit", "tool_call")) {
+            List<String> logs = warnLogs(() -> intake.receive(PROFILE, List.of(new ToolTraceRecord("root-1", "root-1", "call_1", tool, 1_200L,
+                true, "tool_error", "Invalid input: received 00112233", STARTED, null,
+                "{\"merchant\":\"지어낸 가게\",\"approvalNumber\":\"00112233\"}", false))));
+
+            assertThat(captured().failedArguments()).as(tool).isEqualTo(ToolDetailRedactor.UNDECLARED_ARGUMENTS_HIDDEN);
+            assertThat(captured().errorSummary()).as(tool).isEqualTo(ToolDetailRedactor.CONNECTOR_ERROR_HIDDEN);
+            assertThat(logs).as(tool).singleElement().asString()
+                .contains(ToolDetailRedactor.UNDECLARED_ARGUMENTS_HIDDEN).doesNotContain("00112233", "지어낸 가게");
+        }
+    }
+
+
+    @Test
+    @DisplayName("Control Plane 자신의 MCP 도구는 플러그인 선언을 찾지 않고 지금 규칙으로 가린다")
+    void keepsArgumentsOfControlPlaneTool() {
+        intake.receive(PROFILE, List.of(failedWith("mcp__fos_assistant__agent_list", "{\"query\":\"합성검색\"}")));
+
+        assertThat(captured().failedArguments()).isEqualTo("{\"query\":\"합성검색\"}");
+        verify(secretArguments, never()).of(anyString());
     }
 
 
@@ -169,11 +229,11 @@ class RunTraceIntakeTest {
     @ValueSource(strings = {
         "{\"name\":\"mcp__fos_assistant__task_create\",\"arguments\":{\"title\":\"주간 알림\",\"start_text\":\"합성 시작 글\"}}",
         "{\"name\":\"mcp__fos_assistant__task_create\",\"arguments\":\"{\\\"title\\\":\\\"주간 알림\\\",\\\"start_text\\\":\\\"합성 시작 글\\\"}\"}"})
-    @DisplayName("중계 도구로 부른 예약 작업 도구가 실패해도 안쪽 시작 글을 가린다")
+    @DisplayName("중계 도구로 부른 예약 작업 도구가 실패하면 안쪽 인자를 모두 가려 시작 글이 남지 않는다")
     void hidesStartTextBehindBridgeTool(String arguments) {
         intake.receive(PROFILE, List.of(failedWith(ExecutionEvent.BRIDGE_TOOL, arguments)));
 
-        assertThat(captured().failedArguments()).contains("주간 알림").doesNotContain("합성 시작 글");
+        assertThat(captured().failedArguments()).isEqualTo(ToolDetailRedactor.UNDECLARED_ARGUMENTS_HIDDEN);
     }
 
 
@@ -297,18 +357,6 @@ class RunTraceIntakeTest {
     }
 
 
-    private ToolTrace captured() {
-        ArgumentCaptor<ToolTrace> trace = ArgumentCaptor.forClass(ToolTrace.class);
-        verify(writer, atLeastOnce()).receive(eq(7L), eq("call_1"), trace.capture());
-        return trace.getValue();
-    }
-
-
-    private static ToolTraceRecord failed(String tool, String message, String type) {
-        return record(tool, "call_1", true, type, message);
-    }
-
-
     private static List<String> warnLogs(Runnable action) {
         Logger logger = (Logger)LoggerFactory.getLogger(RunTraceIntake.class);
         ListAppender<ILoggingEvent> logs = new ListAppender<>();
@@ -320,6 +368,18 @@ class RunTraceIntakeTest {
             logger.detachAppender(logs);
         }
         return logs.list.stream().map(ILoggingEvent::getFormattedMessage).toList();
+    }
+
+
+    private ToolTrace captured() {
+        ArgumentCaptor<ToolTrace> trace = ArgumentCaptor.forClass(ToolTrace.class);
+        verify(writer, atLeastOnce()).receive(eq(7L), eq("call_1"), trace.capture());
+        return trace.getValue();
+    }
+
+
+    private static ToolTraceRecord failed(String tool, String message, String type) {
+        return record(tool, "call_1", true, type, message);
     }
 
 
