@@ -31,6 +31,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -631,6 +632,58 @@ class BrowserTurnsTest {
         seats.giveUp(USER, "subtask:1");
 
         assertThat(granted).containsExactly(new BrowserTurnGranted(USER, "subtask:1"), new BrowserTurnGranted(USER, "subtask:2"));
+    }
+
+
+    @Test
+    @DisplayName("앞 실행을 정리하는 훑기가 사람 차지를 읽고 멈춘 사이 카드가 닫혀 차례가 넘어가면, 늦게 끝난 훑기가 그 차례를 다시 거두지 않는다")
+    void lateRefreshKeepsTurnGrantedAfterCardCloses() {
+        human.set(Optional.of(card()));
+        when(charge.lastKnown(USER)).thenAnswer(call -> human.get());
+        turns.request(USER, "subtask:1", null, true);
+        AtomicBoolean paused = new AtomicBoolean();
+        when(screens.remoteOpen(USER)).thenAnswer(call -> {
+            // 앞 실행의 훑기가 줄을 잠그기 직전이다. 그사이 카드가 닫히고 그 사건의 훑기가 먼저 끝난다
+            if (paused.compareAndSet(false, true)) {
+                human.set(Optional.of(HumanCharge.NOBODY));
+                turns.refresh(USER);
+            }
+            return false;
+        });
+
+        turns.refresh(USER);
+
+        assertThat(granted).containsExactly(new BrowserTurnGranted(USER, "subtask:1"));
+        assertThat(turns.usable(USER, "subtask:1")).as("이어 가는 스레드가 볼 때까지 받은 차례를 쥔다").isTrue();
+    }
+
+
+    @Test
+    @DisplayName("끝난 일의 창을 정리한 뒤 사람 차지를 읽고 멈춘 사이 카드가 닫히면, 다음 훑기를 기다리지 않고 기다리던 하위 작업에 차례를 준다")
+    void cleanupGrantsWhenCardClosesAfterChargeRead() {
+        turns.request(USER, "turn:9", null, false);
+        turns.request(USER, "subtask:1", null, true);
+        states.put("turn:9", HolderState.GONE);
+        when(charge.lastKnown(USER)).thenAnswer(call -> human.get());
+        AtomicBoolean cleaned = new AtomicBoolean();
+        Mockito.doAnswer(call -> {
+            human.set(Optional.of(card()));
+            cleaned.set(true);
+            return null;
+        }).when(screens).trim(USER, true);
+        when(charge.read(USER)).thenAnswer(call -> {
+            HumanCharge read = human.get().orElseThrow();
+            if (cleaned.compareAndSet(true, false)) {
+                human.set(Optional.of(HumanCharge.NOBODY));
+                turns.refresh(USER);
+            }
+            return read;
+        });
+
+        turns.refresh(USER);
+
+        assertThat(granted).containsExactly(new BrowserTurnGranted(USER, "subtask:1"));
+        assertThat(turns.usable(USER, "subtask:1")).isTrue();
     }
 
 

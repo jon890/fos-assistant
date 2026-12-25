@@ -110,6 +110,48 @@ class BrowserHumanChargeTest {
 
 
     @Test
+    @DisplayName("사람 차지가 끝나기 전에 시작한 읽기가 끝난 뒤의 읽기보다 늦게 끝나도 옛 사람 차지로 덮지 않아, 넘겨받은 차례가 남는다")
+    void lateHumanReadDoesNotHideRelease() {
+        store(browser(true));
+        turns.request(USER, "subtask:1", null, true);
+        UserBrowser before = browser(true);
+        when(browsers.findByUserId(USER)).thenAnswer(call -> {
+            // 앞 실행을 정리하는 훑기가 옛 줄을 읽고 멈춘 사이, 사람 차지가 끝나고 그 뒤의 훑기가 차례를 준다
+            store(browser(false));
+            turns.refresh(USER);
+            return Optional.of(before);
+        });
+
+        turns.refresh(USER);
+
+        assertThat(charge.lastKnown(USER)).map(HumanCharge::human).contains(false);
+        assertThat(turns.usable(USER, "subtask:1")).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("트랜잭션이 묶인 읽기가 사람 차지로 읽었으면 도중에 사람 없음이 적혔어도 다시 읽지 않고 사람 차지를 남긴다")
+    void boundHumanReadStaysHuman() {
+        store(browser(false));
+        UserBrowser cached = browser(true);
+        when(browsers.findByUserId(USER)).thenAnswer(call -> {
+            store(browser(false));
+            charge.refresh(USER);
+            store(cached);
+            return Optional.of(cached);
+        });
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            assertThat(charge.read(USER).human()).isTrue();
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+
+        assertThat(charge.lastKnown(USER)).map(HumanCharge::human).contains(true);
+    }
+
+
+    @Test
     @DisplayName("트랜잭션이 묶인 읽기는 다시 읽어도 같은 옛 줄을 받으므로, 도중에 사람이 가져가면 다시 읽지 않고 사람 차지를 남긴다")
     void boundReadKeepsTakeoverInsteadOfRereading() {
         store(browser(false));
