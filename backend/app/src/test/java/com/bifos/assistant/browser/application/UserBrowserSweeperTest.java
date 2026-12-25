@@ -625,7 +625,7 @@ class UserBrowserSweeperTest {
             Duration.ofMillis(100),
             Duration.ofMinutes(30),
             configured.current().waitHoldTimeout(),
-            null, null);
+            null, Duration.ofSeconds(10), 4, null);
     }
 
 

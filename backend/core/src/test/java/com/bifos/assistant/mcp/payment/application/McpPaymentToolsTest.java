@@ -48,10 +48,12 @@ class McpPaymentToolsTest {
 
 
     @Test
-    @DisplayName("결제 넘기기 설명은 접수 전환 전에는 결제 단추 앞을 안내하고 전환 뒤에는 맡긴 구매의 인증 화면을 안내한다")
+    @DisplayName("결제 넘기기 설명은 접수 전환 전에는 결제 단추 앞을 안내하고 전환 뒤에는 맡긴 구매의 인증 화면과 먼저 잡은 좌석의 주문서만 안내한다")
     void handoffDescriptionFollowsIntake() {
         assertThat(McpPaymentTools.handoffDefinition(false).get("description").toString()).contains("결제 단추 앞").doesNotContain("마지막 선택");
-        assertThat(McpPaymentTools.handoffDefinition(true).get("description").toString()).contains("마지막 선택", "purchase 제출", "VERIFY");
+        assertThat(McpPaymentTools.handoffDefinition(true).get("description").toString()).contains("마지막 선택", "purchase 제출", "VERIFY",
+            "이미 좌석이나 자리를 잡았을 때만 type payment, stage ORDER_SHEET");
+        assertThat(McpPaymentTools.handoffDefinition(true).toString()).as("칸 설명도 언제나 주문서를 넘기라고 하지 않는다").doesNotContain("화면 조작으로 멈추지 말고 ORDER_SHEET");
     }
 
 

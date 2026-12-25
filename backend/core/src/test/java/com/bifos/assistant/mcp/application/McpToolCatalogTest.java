@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.tool.report.application.McpReportTool;
 import com.bifos.assistant.mcp.browser.application.McpBrowserSimpleAuthRequestTool;
 import com.bifos.assistant.mcp.tool.file.application.McpFileSpaceRead;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
@@ -29,6 +30,16 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 class McpToolCatalogTest {
+    @Test
+    @DisplayName("내기만 하는 요금이 여러 건이면 한 단계에 묶지 말고 결제마다 단계를 따로 두라고 안내한다")
+    void splitsBillsIntoOneStepPerPayment() {
+        if (AgentExecution.LAST_CHOICE_INTAKE) {
+            assertThat(description(McpWorkTools.declarations(settings(20)).stream().map(McpToolDeclaration::definition).toList(), "agent_delegate_steps"))
+                .contains("요금이 여러 건이면 한 단계에 묶지 않고 결제마다 단계를 하나씩 두고", "그 요금 하나만 적는다");
+        }
+    }
+
+
     @Test
     @DisplayName("신규 구매는 단일 맡기기와 단계 맡기기 안내 모두 외부 화면 확인 전에 범위를 등록한다")
     void givesPurchaseRegistrationPriorityOverLoginRead() {
@@ -317,6 +328,15 @@ class McpToolCatalogTest {
         when(settings.current()).thenReturn(settings(20));
         assertThat(description(TestToolCatalogs.catalog(settings).tools(), PurchaseCandidates.OFFER))
             .contains("budgetKrw 에는 사용자가 이번 구매에 쓰겠다고 말한 상한만 넣고 말하지 않았으면 비운다", "다른 서비스에서 읽은 금액은 넣지 않는다");
+    }
+
+
+    @Test
+    @DisplayName("후보 보고 도구는 예매에서 좌석을 잡기 전에 부르라고 안내한다")
+    void offerComesBeforeHoldingSeats() {
+        LiveProperties<DelegationProperties> settings = mock(LiveProperties.class);
+        when(settings.current()).thenReturn(settings(20));
+        assertThat(description(TestToolCatalogs.catalog(settings).tools(), PurchaseCandidates.OFFER)).contains("예매는 좌석이나 자리를 잡기 전에 부른다", "두 명 이상이면 함께 앉을 자리를 좌석 옵션 값 하나로 묶는다", "좌석 옵션을 빼지 않는다");
     }
 
 

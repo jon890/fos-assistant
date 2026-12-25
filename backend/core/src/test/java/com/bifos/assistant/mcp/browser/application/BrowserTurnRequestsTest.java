@@ -37,12 +37,14 @@ class BrowserTurnRequestsTest {
     private final LiveProperties<HermesProperties> hermes = hermes();
     private final BrowserTurnRequests requests = new BrowserTurnRequests(turns,
         LiveProperties.fixed(BrowserTurnProperties.class, new BrowserTurnProperties(Duration.ofSeconds(20), Duration.ofMinutes(5),
-            Duration.ofMinutes(1), Duration.ofMinutes(3), Duration.ofMinutes(10), Duration.ofSeconds(15))),
+            Duration.ofMinutes(1), Duration.ofMinutes(3), Duration.ofMinutes(10), Duration.ofSeconds(15), Duration.ofMinutes(30), Duration.ofMinutes(5))),
         seats, hermes, Clock.fixed(NOW, ZoneOffset.UTC));
 
 
     @Test
     @DisplayName("사람이 쥔 동안 하위 작업은 멈추라는 글을, 대화의 답은 기다리라는 글을 받는다")
+
+
     void humanReasonTexts() {
         when(turns.request(anyLong(), anyString(), any(), anyBoolean())).thenReturn(BrowserTurnAnswer.refused(BrowserTurnReason.HUMAN, 0));
 

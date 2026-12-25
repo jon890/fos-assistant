@@ -2,11 +2,11 @@ package com.bifos.assistant.hermes;
 
 import com.bifos.assistant.hermes.domain.ConnectorSnapshotCapabilities;
 import com.bifos.assistant.hermes.application.port.ContentDraftJobNotFound;
-import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.hermes.infra.HttpContentDraftSnapshotClient;
 import com.bifos.assistant.hermes.infra.HttpHermesConnectorClient;
 import com.bifos.assistant.hermes.infra.SandboxAttachmentDirectory;
 import com.bifos.assistant.connector.contentdraft.application.dto.ContentDraftSaveTicketPayload;
+import com.bifos.assistant.testsupport.TestHermesProperties;
 import java.time.Instant;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -99,8 +99,7 @@ class HttpContentDraftSnapshotClientTest {
             }
         });
         server.start();
-        client = new HttpContentDraftSnapshotClient(new HermesProperties(null, "http://127.0.0.1:" + server.getAddress().getPort(),
-            "synthetic-token", null, null, null, null, null));
+        client = new HttpContentDraftSnapshotClient(TestHermesProperties.of(null, "http://127.0.0.1:" + server.getAddress().getPort(), "synthetic-token", null));
     }
 
 
@@ -134,8 +133,7 @@ class HttpContentDraftSnapshotClientTest {
                 exchange.getResponseBody().write(body);
                 exchange.close();
             });
-            var catalog = new HttpHermesConnectorClient(new HermesProperties(null,
-                "http://127.0.0.1:" + server.getAddress().getPort(), "synthetic-token", null, null, null, null, null),
+            var catalog = new HttpHermesConnectorClient(TestHermesProperties.of(null, "http://127.0.0.1:" + server.getAddress().getPort(), "synthetic-token", null),
                 new SandboxAttachmentDirectory(System.getProperty("java.io.tmpdir")));
             assertThat(catalog.readCatalog().getFirst().snapshot().capabilities())
                 .isEqualTo(new ConnectorSnapshotCapabilities(true, true, true));
@@ -403,8 +401,7 @@ class HttpContentDraftSnapshotClientTest {
 
     /** 응답을 끝내 주지 않는 서버를 짧게 기다리는 검사용이다. 운영 한도(5초)를 실제로 기다리지 않는다. */
     private HttpContentDraftSnapshotClient shortLimitClient() {
-        return new HttpContentDraftSnapshotClient(new HermesProperties(null, "http://127.0.0.1:" + server.getAddress().getPort(),
-            "synthetic-token", null, null, null, null, null), SHORT_LIMIT);
+        return new HttpContentDraftSnapshotClient(TestHermesProperties.of(null, "http://127.0.0.1:" + server.getAddress().getPort(), "synthetic-token", null), SHORT_LIMIT);
     }
 
 

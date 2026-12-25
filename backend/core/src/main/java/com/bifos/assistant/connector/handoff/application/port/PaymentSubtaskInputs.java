@@ -22,6 +22,10 @@ public interface PaymentSubtaskInputs {
     Optional<String> failureReason(Long subtaskId, Instant since);
 
 
+    /** 그 하위 작업이 주문서를 사람에게 넘긴 적이 있는가. */
+    boolean handedSheet(Long subtaskId);
+
+
     /** {@code since} 뒤에 사람이 끝냄이나 그만둠으로 닫은 주문서 결제의 사실이다. 이어 가는 실행과 결과를 전하는 답이 받는다. */
     Optional<String> endedPayment(Long subtaskId, Instant since);
 

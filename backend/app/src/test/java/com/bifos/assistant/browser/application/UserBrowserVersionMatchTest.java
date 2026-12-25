@@ -575,7 +575,7 @@ class UserBrowserVersionMatchTest {
             startTimeout,
             Duration.ofMinutes(30),
             Duration.ofMinutes(30),
-            null, null).withImageCommit(expectedCommit);
+            null, Duration.ofSeconds(10), 4, null).withImageCommit(expectedCommit);
         images = new BrowserImageVersions(LiveProperties.fixed(BrowserProperties.class, properties), runtime, link);
         BrowserProfileStore profiles = new NoopBrowserProfileStore() {
             @Override

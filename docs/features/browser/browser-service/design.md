@@ -251,6 +251,18 @@ Control Plane 은 쓰려는 동작의 목록을 상수 하나(`browser.service`)
 
 ### 2단계 읽는 동작
 
+#### 잘린 글 이어 읽기
+
+한 번에 주는 글은 2만 자다. 긴 목록의 뒤쪽을 읽으려고 비서가 정렬이나 조건을 바꾸다가 로그인이 풀리는 일이 있어, 화면을 건드리지 않고 이어 읽게 한다. 코드는 `browser-image/service/text-pages.ts` 다.
+
+- **위치**: 글이 잘리면 `page.text_next` 로 다음 위치를 준다. 비서는 그 값을 그대로 `text_from` 에 넣고, Control Plane 이 `textFrom` 으로 넘긴다. 모양이 다른 값은 양쪽이 거절한다. 되도록 줄 끝에서 자른다.
+- **사본에서 자른다**: 남은 시간이나 추천 글의 길이가 바뀌면 지금 글에서 같은 자리를 잘라도 줄이 빠지거나 겹친다. 그래서 처음 읽은 전체 글의 사본에서 이어 자른다. 사본은 서비스의 메모리에만 최근 세 개를 10분 두고 기록에 남기지 않는다. 끼워진 화면의 글을 합친 뒤의 글이다.
+- **판정은 매번 새로 한다**: 이어 읽을 때도 화면을 새로 읽어 사이트, 결제, 로그인, 인증 판정과 값 가림을 똑같이 거친다. 요소 목록도 지금 화면의 것이다.
+- **이어 주지 않는 때**: 창, 주소, 문서, 결제와 인증 판정이 다르거나, 지금 글과 사본이 10줄 넘게 다르거나, 바뀐 줄의 글자가 전체의 1% 를 넘거나, 줄 수가 2줄 넘게 다르면 처음부터 새로 준다. 이때 `text_restarted` 를 참으로 두고 Control Plane 이 앞의 글과 합치지 말라고 알린다.
+- **바뀐 것을 알린다**: 이어 주더라도 바뀐 줄이 하나라도 있으면 `text_changed` 를 참으로 두고, Control Plane 이 이 글은 처음 읽은 때의 것이라고 알린다.
+- **맡긴 구매**: 읽기 한 번에 확인용 읽기와 돌려주는 읽기가 함께 온다. 둘 다 같은 위치를 받고, 비서에게는 돌려주는 읽기의 글과 다음 위치를 준다.
+- **전체 상한**: 이어 읽을 수 있는 글은 20만 자까지다. 넘으면 마지막 부분도 잘렸다고 표시하고 다음 위치를 주지 않으며, Control Plane 이 다 읽은 것이 아니라고 알린다.
+
 #### 서비스 내부 계약
 
 비서는 화면 하나 설계의 읽기와 사진 도구를 그대로 부른다. 탭 목록은 서비스 내부 동작이며 탭 번호를 비서에게 내보내지 않는다. `BrowserCurrentScreen` 은 서비스가 정한 지금 화면의 번호와 주소를 CDP 로 남아 있는 호출에 넘긴다. 지금 화면을 고르는 규칙은 [화면 하나 설계의 지금 화면](../browser-single-screen/design.md#지금-화면)이 갖는다.
@@ -258,7 +270,7 @@ Control Plane 은 쓰려는 동작의 목록을 상수 하나(`browser.service`)
 | 서비스 동작 | 요청 본문 | 성공 응답의 `result` | 닿지 못하면 다시 보내기 |
 | --- | --- | --- | --- |
 | `screen.tabs` | `{}` | `{ currentTabId, tabs: [{ id, url }] }`. 살아 있는 창이 없으면 `currentTabId: null` | 한 번. `screen` 은 다시 보내지 않는다 |
-| `screen.read` | `{ blockedSites, ownedSites, excludedTabIds, busyRootTabIds }` | `{ tabId, openerTabIds, beforeUrl, documentUrl, afterUrl, page }`. `page` 는 읽기 식의 원값(`PageReadScript.parse` 전) | 한 번 |
+| `screen.read` | `{ blockedSites, ownedSites, excludedTabIds, busyRootTabIds, textFrom? }` | `{ tabId, openerTabIds, beforeUrl, documentUrl, afterUrl, page }`. `page` 는 읽기 식의 원값(`PageReadScript.parse` 전) | 한 번 |
 | `screen.screenshot` | `{ blockedSites, ownedSites, excludedTabIds, busyRootTabIds }` | `{ tabId, openerTabIds, beforeUrl, documentUrl, afterUrl, mimeType, imageBase64 }`. 기존 사진 형식과 크기 상한 적용 | 한 번 |
 | `document.read` | `{ url, blockedSites, ownedSites }` | `{ beforeUrl, afterUrl, status, location?, htmlBase64?, contentType? }`. `status` 는 사이트의 HTTP 상태 코드 | 한 번 |
 | `screen.trim` | `{ maxAttached, guardedTabIds, finishing, onlyOverflow }` | `{}`. 기존 맞추기와 일 끝 정리를 실행 | 다시 보내지 않는다 |
@@ -371,6 +383,7 @@ Chromium 156.0.8078.129에서 자동 연결의 대기 옵션만 끄면 서비스
 - **`tabId`, `documentUrl`, `document`**: Control Plane 이 읽은 창의 번호, 그 문서의 주소, 문서가 열린 시각(`performance.timeOrigin`)이다. 서비스는 지금 화면이 그 창이고 그 문서일 때만 첫 단계를 시작한다.
 - **응답**: `done` 은 실제로 한 단계 수다. `stopped` 는 끝까지 하지 못한 까닭이고 `changed`(대상이 없거나 달라졌다), `cleared`(문단을 나누는 사이 편집기 글이 비었다), `taken`(멈춤을 받았다), `failed`(동작이 시간 안에 끝나지 않았거나 브라우저 오류가 났다) 가운데 하나다. `steps` 는 시작한 단계마다 그 직전에 본 주소, 문서, 대상 줄이다. 넣은 글은 응답에 넣지 않고, 화면 글은 `cover` 의 이름만 넣는다.
   - `cover` 는 다른 요소가 대상을 덮어 누르지 않은 것이 확실할 때만 `stopped: failed` 와 함께 온다. `{ role, name, elements: [{ ref, kind, label }] }` 이고 덮은 요소의 역할(20자)과 이름(80자), 그 위에서 바로 누를 수 있는 단추와 링크(20개)다. 사람 몫과 꺼진 요소는 뺀다. 결제 확정 누르기에는 넣지 않는다. 대상의 자리를 대상을 품은 조상이 받으면 넣지 않는다. 대상이 누르기를 받지 않을 뿐(`pointer-events: none`, `inert`) 닫을 팝업이 없어, 그 영역의 관계없는 단추를 닫기 후보로 주게 되기 때문이다.
+  - 누르지 못하는 사이 화면 앞쪽이 바뀌어 번호가 밀렸어도, 종류와 이름이 같은 요소가 하나뿐이고 지금 덮여 있으면 `cover` 를 준다. 가려진 것을 화면이 바뀐 것으로 알리지 않으려는 것이다. 승인한 누르기도 같다. 묻기만 하고 누르지 않기 때문이다.
   - 가려진 요소를 강제로 누르지 않는다. 덮은 요소를 닫을지와 어느 단추로 닫을지는 비서가 고르고, 그 단추도 다른 단추와 같은 판정을 지나야 누를 수 있다.
 - **아무것도 하지 않고 끝난 거절**은 2단계의 code(`tab_in_use`, `blocked_site`, `owned_site`, `page_changed`, `page_unreachable`, `page_waiting`, `tab_crashed`, `dialog_open`)를 쓴다.
 - **브라우저 수**: 세 동작은 대상 컨테이너(`BrowserScreenLink.Target`)로 부르고, 멈춤 표시와 돌고 있는 조작은 그 컨테이너의 서비스 프로세스만 기억한다. Control Plane 의 새 코드는 사용자 번호로 찾는 새 기억을 만들지 않고 브라우저 번호를 열쇠로 쓴다. 하위 작업마다 브라우저를 따로 쓰는 기능이 뒤에 와도 이 계약을 고치지 않게 하려는 것이다(DECISION24).
@@ -422,7 +435,12 @@ Chromium 156.0.8078.129에서 자동 연결의 대기 옵션만 끄면 서비스
 #### Playwright 로 요소를 다루는 방법
 
 - **요소를 집는 방법**(DECISION19): 서비스가 선택자 엔진 하나를 격리된 실행 공간에서 돌게 등록한다([`selectors.register`](https://playwright.dev/docs/api/class-selectors#selectors-register) 의 `contentScript`). 엔진은 읽기 식과 같은 TypeScript 원본으로 요소를 같은 차례로 세고, 번호의 요소가 종류, 이름, 사람 몫 여부, `free` 조건까지 맞을 때만 그 요소를 돌려준다. Playwright 는 동작 직전에 엔진을 다시 돌리므로 확인과 누르기 사이에 다른 요소로 바뀌지 않고, 페이지 스크립트가 바꿔 끼운 내장 함수가 판정을 지우지 못한다. 엔진은 창에 붙기 전에 등록해야 하므로 Chromium 에 연결한 직후에 등록한다. 연결 전에 등록해 둔 엔진은 `connectOverCDP` 의 기본 컨텍스트로 넘어가지 않고 같은 이름은 두 번 등록하지 못해서(`playwright-core` 1.65.2), 연결마다 새 이름으로 등록한다.
-- **누르기**: `locator.click()` 이다. 지금은 식 안에서 `el.click()` 을 불러 가려지거나 꺼진 요소도 눌렸다. 옮긴 뒤에는 보이고 멈춰 있고 다른 요소에 가려지지 않은 요소만 실제 마우스 사건으로 누른다. 기다림 상한은 지금 CDP 명령의 10초다. 상한 안에 누르지 못하면 `stopped: failed` 다. 브라우저가 죽은 것이 아니므로 되살리기 신호(`UserBrowserRevival.cdpFailed`)에 세지 않는다. 그 신호는 2단계와 같이 Chromium 연결이 끊긴 서명된 실패에만 센다.
+- **누르기**: `locator.click()` 이다. 지금은 식 안에서 `el.click()` 을 불러 가려지거나 꺼진 요소도 눌렸다. 옮긴 뒤에는 보이고 멈춰 있고 다른 요소에 가려지지 않은 요소만 실제 마우스 사건으로 누른다. 기다림 상한은 지금 CDP 명령의 10초다. 상한 안에 누르지 못하면 `stopped: failed` 다. 선택자 엔진은 누르기 직전에 요소의 자리를 보고 아래 목록의 일을 한다. 브라우저가 죽은 것이 아니므로 되살리기 신호(`UserBrowserRevival.cdpFailed`)에 세지 않는다. 그 신호는 2단계와 같이 Chromium 연결이 끊긴 서명된 실패에만 센다.
+  - 고정 띠 같은 것에 가렸거나 화면 밖이면 화면 가운데로 옮긴다. Playwright 는 첫 시도가 실패한 뒤에야 자리를 바꾸는데, 읽기가 느린 화면에서는 그 전에 상한이 된다.
+  - 라디오 단추나 체크 칸이 자기 라벨(`label.control` 이 그 칸)에 덮였으면 라벨을 누른다. 라벨 안에 링크나 다른 조작 요소가 있으면 누르지 않고 `cover` 의 역할을 `label` 로 답한다.
+  - 그 밖의 것이 덮었으면 누르지 않는다.
+- **번호가 밀린 대상**: 일반 쓰기(`effect: write`)의 누르기는 첫 단계 전에 번호가 밀렸으면 마지막으로 읽은 바로 그 요소만 다시 찾는다(`locateSame`). 읽기 식이 격리된 실행 공간에 요소마다 번호와 이름, 둘레 글을 기억하고, 조작 직전의 읽기가 그것이 그대로인 요소에 앞 번호(`was`)를 붙인다. 이름이 하나뿐이라는 것만으로는 찾지 않는다. 한 상품이 품절되면 다른 상품의 단추가 그 이름의 하나뿐인 단추가 되기 때문이다. 누르기를 기다리는 사이 단추가 새 요소로 다시 그려졌으면 단계 직전에 읽은 식별 근거(`click_key`)가 같은 단추 하나일 때만 이어서 누른다. 추천 글의 링크가 생겼다 없어지거나 막이 걷히며 더보기가 다시 그려지는 화면에서 멈추지 않게 하려는 것이다. 이름이 같은 요소가 여럿이면 화면 전체의 요소 줄을 비교하되, 남은 시간처럼 대상에서 떨어진 이름 셋까지는 달라도 받는다. 승인 카드, 맡긴 구매, 결제의 누르기는 엄격한 비교 그대로다.
+- **재현 화면**: `browser-image/tests/usage-history.ts` 가 고정 띠, 매초 바뀌는 남은 시간, 바뀌는 추천 글, 라벨에 덮인 라디오, 더보기, 불러오는 막을 하나씩 켜는 지어낸 화면이다.
 - **글자 넣기**: `locator.selectText()` 로 초점을 옮기고 있던 글을 고른 뒤 `page.keyboard.insertText()` 로 넣는다. 지금의 초점 옮기기와 `Input.insertText` 와 같은 결과다. 읽기 전용 칸과 편집할 수 없는 편집기는 지금처럼 하지 않는다.
 - **고르기와 문단 나눔**: 지금 읽기 식의 명령 분기(`select`, `paragraph`)를 격리된 실행 공간에서 그대로 돌린다. 이름이 같은 선택지가 하나일 때만 고르는 규칙과 키 사건 없이 문단만 나누는 입력은 Playwright 에 같은 동작이 없다.
 - **주소로 가기와 `goto`**: `page.goto()` 를 문서가 바뀐 때(`commit`)까지만 기다린다. 지금 `Page.navigate` 뒤에 본 것(오류가 없고 그 이동이 최상위 문서가 됐다)과 같은 때다.

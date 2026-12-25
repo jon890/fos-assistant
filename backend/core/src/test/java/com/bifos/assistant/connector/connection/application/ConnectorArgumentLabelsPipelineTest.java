@@ -12,9 +12,9 @@ import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.approval.presentation.ConnectorActionDtos;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
-import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.hermes.infra.HttpHermesConnectorClient;
 import com.bifos.assistant.hermes.infra.SandboxAttachmentDirectory;
+import com.bifos.assistant.testsupport.TestHermesProperties;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -41,7 +41,7 @@ class ConnectorArgumentLabelsPipelineTest {
         RestClient.Builder builder = RestClient.builder();
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         HttpHermesConnectorClient client = new HttpHermesConnectorClient(
-            new HermesProperties("unused", base, "test-dashboard-token", base, null, null, null, null),
+            TestHermesProperties.of("unused", base, "test-dashboard-token", base),
             new SandboxAttachmentDirectory(attachments.toString()));
         ReflectionTestUtils.setField(client, "client", builder.build());
         server.expect(requestTo(base + "/api/connectors/catalog?include=standard")).andRespond(withSuccess(
@@ -85,7 +85,7 @@ class ConnectorArgumentLabelsPipelineTest {
         RestClient.Builder builder = RestClient.builder();
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         HttpHermesConnectorClient client = new HttpHermesConnectorClient(
-            new HermesProperties("unused", base, "test-dashboard-token", base, null, null, null, null),
+            TestHermesProperties.of("unused", base, "test-dashboard-token", base),
             new SandboxAttachmentDirectory(attachments.toString()));
         ReflectionTestUtils.setField(client, "client", builder.build());
         server.expect(requestTo(base + "/api/connectors/catalog?include=standard")).andRespond(withSuccess(

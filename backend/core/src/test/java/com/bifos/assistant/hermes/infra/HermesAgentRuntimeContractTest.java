@@ -9,6 +9,7 @@ import com.bifos.assistant.runtime.application.port.AgentRuntime;
 import com.bifos.assistant.runtime.application.port.AgentRuntimeContractTest;
 import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import com.bifos.assistant.runtime.domain.RuntimeTarget;
+import com.bifos.assistant.testsupport.ApplicationSettings;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -49,7 +50,7 @@ class HermesAgentRuntimeContractTest extends AgentRuntimeContractTest {
 
         HermesProfileKeyStore keys = mock(HermesProfileKeyStore.class);
         when(keys.resolve(PROFILE)).thenReturn("contract-key");
-        HermesProperties properties = new HermesProperties(null, null, null, null, null, null, null, null);
+        HermesProperties properties = ApplicationSettings.of(HermesProperties.class);
         runtime = new HermesAgentRuntime(
             new HttpHermesRunsClient(keys, properties, Duration.ofSeconds(1)),
             new HermesRunEventStream(keys, properties, JsonMapper.builder().build()),
