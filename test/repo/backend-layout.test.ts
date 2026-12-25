@@ -11,6 +11,6 @@ test("이전 backend/src 경로에는 추적 파일을 두지 않는다", () => 
   assert.deepEqual(
     files,
     [],
-    `Gradle 이 읽지 않는 파일을 backend 의 shared, crypto, core, admin, app 모듈 중 소유 모듈로 옮긴다.\n${files.join("\n")}`,
+    `Gradle 이 읽지 않는 파일을 backend 의 shared, crypto, user, core, admin, app 모듈 중 소유 모듈로 옮긴다.\n${files.join("\n")}`,
   );
 });
