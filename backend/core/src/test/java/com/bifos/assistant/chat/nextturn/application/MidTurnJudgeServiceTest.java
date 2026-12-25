@@ -81,8 +81,9 @@ class MidTurnJudgeServiceTest {
     private MidTurnJudgeService service() {
         ConversationEventHub hub = mock(ConversationEventHub.class);
         Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
-        return new MidTurnJudgeService(midTurn, store, conversations, users, steers, judgeRuns, mock(MidTurnJudgeInput.class), judgeRecords, steer, ledger,
-            providing(mock(ChatService.class)), providing(works), providing(dispatcher), hub, backgroundTasks, mock(TaskScheduler.class), clock);
+        MidTurnVerdictApplier applier = new MidTurnVerdictApplier(store, steers, steer, ledger, providing(mock(ChatService.class)), providing(works), hub, clock);
+        return new MidTurnJudgeService(midTurn, store, conversations, users, judgeRuns, mock(MidTurnJudgeInput.class), judgeRecords, applier,
+            providing(works), providing(dispatcher), hub, backgroundTasks, mock(TaskScheduler.class), clock);
     }
 
 
