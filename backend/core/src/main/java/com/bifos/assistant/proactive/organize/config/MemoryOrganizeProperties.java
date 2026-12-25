@@ -11,5 +11,10 @@ import org.springframework.validation.annotation.Validated;
  */
 @Validated
 @ConfigurationProperties(prefix = "assistant.memory-organize")
-public record MemoryOrganizeProperties(boolean enabled) {
+public record MemoryOrganizeProperties(Boolean enabled) {
+
+    /** 환경 변수를 빈 값으로 넘기면 null 로 묶인다. 기동을 멈추지 않고 끈 것으로 읽는다. */
+    public MemoryOrganizeProperties {
+        enabled = enabled != null && enabled;
+    }
 }

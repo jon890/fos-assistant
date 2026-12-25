@@ -48,6 +48,16 @@ class ProactiveCheckPropertiesTest {
 
 
     @Test
+    @DisplayName("하루 정리 실행기의 환경 변수가 빈 값이면 꺼진 채 뜬다")
+    void keepsMemoryOrganizeOffWhenEnvironmentValueIsBlank() {
+        runner.withPropertyValues("ASSISTANT_MEMORY_ORGANIZE_ENABLED=").run(context -> {
+            assertThat(context).hasNotFailed();
+            assertThat(context.getBean(MemoryOrganizeProperties.class).enabled()).isFalse();
+        });
+    }
+
+
+    @Test
     @DisplayName("max-duration 이 hermes.run-timeout 과 같거나 길면 기동이 실패한다")
     void failsToStartWhenMaxDurationIsNotShorterThanRunTimeout() {
         for (String maxDuration : new String[] {"2m", "3m"}) {
