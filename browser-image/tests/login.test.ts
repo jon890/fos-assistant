@@ -2444,6 +2444,65 @@ test(
       },
     );
     await t.test(
+      "비서가 켤 동의가 없다고 했거나 앱을 누를 때 켜진 선택 동의도, 앱을 누르기 전과 견주어 다시 끄고 요청한다",
+      async () => {
+        const app = `document.querySelector("#apps a").addEventListener("click",()=>box("ads").checked=true);`;
+        const typed = `document.querySelector("input:not([type=checkbox])").addEventListener("input",()=>box("ads").checked=true);`;
+        for (const [script, names] of [
+          [app, []],
+          [typed, []],
+          [app, ["use", "third"]],
+        ] as const) {
+          const { agree, ...request } = await pickTerms(script, [...names]);
+          // 켤 동의가 없다는 답은 agree 없이 온다
+          const response = await call(
+            "auth",
+            agree.length ? { ...request, agree } : request,
+          );
+          assert.equal(response.submitted, true, response.code);
+          assert.deepEqual(await agreed(), [...names, true]);
+        }
+      },
+    );
+    await t.test(
+      "앱 선택지가 라디오이거나 앱 단추 옆의 라디오가 함께 켜지는 화면에서는 고른 앱을 끄지 않고 요청하며, 처음부터 켜져 있던 칸도 그대로 둔다",
+      async () => {
+        const list =
+          '<ul id="apps"><li><a href="javascript:void 0" class="logoBg" title=""><img alt="카카오톡" width="40" height="40"></a></li></ul>';
+        for (const apps of [
+          '<ul><li><label><input type="radio" name="app">카카오톡</label></li><li><label><input type="radio" name="app">다른 앱</label></li></ul>',
+          `<ul><li><input type="radio" name="app" style="display:none"><button type="button" onclick="this.previousElementSibling.checked=true">카카오톡</button></li>
+             <li><input type="radio" name="app" style="display:none"><button type="button" onclick="this.previousElementSibling.checked=true">다른 앱</button></li></ul>`,
+        ]) {
+          assert.ok(iconForm.includes(list));
+          const request = await authPlan(
+            iconForm
+              .replace(list, apps)
+              .replace(
+                "<button>인증 요청",
+                '<label><input type="checkbox" name="keep" checked>[선택] 처음부터 켜짐</label><button>인증 요청',
+              ),
+          );
+          const response = await call("auth", request);
+          assert.equal(response.submitted, true, response.code ?? apps);
+          assert.deepEqual(
+            await page
+              .frames()
+              .at(-1)!
+              .evaluate(() => [
+                ...[
+                  ...document.querySelectorAll<HTMLInputElement>(
+                    "[type=radio],[type=checkbox]",
+                  ),
+                ].map((el) => el.checked),
+                !!window.sent,
+              ]),
+            [true, false, true, true],
+          );
+        }
+      },
+    );
+    await t.test(
       "고르지 않은 동의를 끌 수 없거나, 끄면 고른 동의까지 꺼지거나, 전체 동의가 선택 동의를 켜면 본인 정보를 넣지 않고 그 칸의 이름을 돌려준다",
       async () => {
         for (const [script, names, stuck] of [

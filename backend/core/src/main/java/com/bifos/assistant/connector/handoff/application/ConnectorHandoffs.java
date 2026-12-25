@@ -80,7 +80,7 @@ public class ConnectorHandoffs {
 
     private static final String SIMPLE_AUTH_REFUSED = "사이트가 간편인증 요청을 받지 않았어요. 휴대폰에 온 요청은 없어요. 지금 화면을 다시 읽고 빠진 필수 동의나 칸을 고쳐 "
         + "browser_simple_auth_request 를 다시 불러 주세요. 고칠 수 없으면 까닭을 사용자에게 알려 주세요.";
-    private static final String SIMPLE_AUTH_AGREE_CHANGED = "고르지 않은 동의가 함께 켜져 본인 정보를 넣지 않고 멈췄어요. 인증은 요청하지 않았어요. 지금 화면을 다시 읽고 필수 동의만 골라 "
+    private static final String SIMPLE_AUTH_AGREE_CHANGED = "고르지 않은 동의가 함께 켜져 본인 정보를 넣지 않고 멈췄어요. 인증은 요청하지 않았어요. 선택 동의가 없는 화면에서 전체 동의가 저절로 켜졌으면 전체 동의도 agree 에 더하고, 아니면 필수 동의만 골라 "
         + "browser_simple_auth_request 를 다시 불러 주세요. 선택 동의를 켜야만 넘어가면 켜지 말고 화면을 사용자에게 넘겨 주세요.";
 
     /**

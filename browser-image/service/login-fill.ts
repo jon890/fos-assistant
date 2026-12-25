@@ -75,24 +75,30 @@ export async function keep(
   return { before: off, after: !!after.checked };
 }
 
-type Toggle = { identity: string; label: string; checked: boolean };
+type Toggle = {
+  identity: string;
+  label: string;
+  checked: boolean;
+  radio: boolean;
+  app: boolean;
+};
 
 async function toggles(page: LoginPage): Promise<Toggle[]> {
   const read = await invoke(
     page.session,
     page.target.context,
     loginScreenSource,
-    { op: "toggles" },
+    { op: "toggles", app: page.request.app?.identity },
   );
   check(read?.ok);
   return read.toggles;
 }
 
 /**
- * 비서가 고르지 않은 동의가 켜졌으면 다시 끈다. 필수 칸이나 "전체 동의" 를 켜면 선택 동의까지 켜는 사이트가 있다.
+ * 비서가 고르지 않은 동의가 켜졌으면 다시 끈다. 앱이나 필수 칸, "전체 동의" 를 누르거나 값을 넣으면 선택 동의까지 켜는 사이트가 있다.
  * 끌 수 없거나 끄면 고른 동의까지 꺼지면 그 칸들의 이름을 돌려준다. 빈 목록이면 고른 동의만 켜져 있다.
  *
- * @param before 동의를 켜기 전의 켜짐. 처음부터 켜져 있던 칸은 사이트의 기본값이라 끄지 않는다
+ * @param before 앱과 동의를 누르기 전의 켜짐. 처음부터 켜져 있던 칸은 사이트의 기본값이라 끄지 않는다
  */
 async function undoUnpicked(
   page: LoginPage,
@@ -100,10 +106,16 @@ async function undoUnpicked(
   before: Toggle[],
 ) {
   const picked = new Set(agree.map((term) => term.identity));
-  const kept = new Set(before.filter((t) => t.checked).map((t) => t.identity));
+  const known = new Set(before.map((t) => t.identity));
+  const kept = before.filter((t) => t.checked);
+  const initial = (t: Toggle) =>
+    known.has(t.identity)
+      ? kept.some((k) => k.identity === t.identity)
+      : // 다시 그려진 칸은 이름표로 찾는다. 새로 나타난 라디오는 내국인처럼 골라 둔 기본값이고 끌 수도 없어 그대로 둔다
+        t.radio || (!!t.label && kept.some((k) => k.label === t.label));
   const wrong = (now: Toggle[]) => [
     ...now.filter(
-      (t) => t.checked && !picked.has(t.identity) && !kept.has(t.identity),
+      (t) => t.checked && !t.app && !picked.has(t.identity) && !initial(t),
     ),
     ...now.filter((t) => !t.checked && picked.has(t.identity)),
   ];
@@ -306,6 +318,8 @@ async function prepareAuth(page: LoginPage, at: Progress) {
     at.target = "app";
     await waitFor(() => Object.assign(app, resolve(app)));
   }
+  // 앱을 누르면 선택 동의까지 켜는 사이트가 있어 누르기 전의 켜짐을 읽어 둔다
+  const before = await toggles(page);
   at.step = "press";
   at.target = "app";
   await select(app);
@@ -339,6 +353,7 @@ async function prepareAuth(page: LoginPage, at: Progress) {
     at.target = "consent";
     await keep(page, r.consent, false, true);
   }
+  return before;
 }
 
 const alertWait = 1200;
@@ -419,7 +434,8 @@ async function fillSteps(
   const auth = r.purpose !== "login";
   let kept;
   await page.session.send("Page.bringToFront");
-  if (r.purpose === "auth") await prepareAuth(page, at);
+  let before: Toggle[] | undefined;
+  if (r.purpose === "auth") before = await prepareAuth(page, at);
   else {
     at.step = "check";
     at.target = "form";
@@ -435,12 +451,14 @@ async function fillSteps(
   }
   // 값을 넣기 전에 켠다. 켜지 못했으면 본인 정보를 넣지 않는다. 이미 켜진 칸은 누르지 않는다
   const agree = r.agree ?? [];
-  const before = agree.length ? await toggles(page) : [];
+  if (!before && agree.length) before = await toggles(page);
+  const picked = r.consent ? [...agree, r.consent] : agree;
   const unpicked = async () => {
-    if (!agree.length) return undefined;
+    // 간편인증은 비서가 켤 동의가 없다고 해도 본다. 사이트가 스스로 켰을 수 있다
+    if (!before) return undefined;
     at.step = "check";
     at.target = "agree";
-    const names = await undoUnpicked(page, agree, before);
+    const names = await undoUnpicked(page, picked, before);
     if (!names.length) return undefined;
     // 이름표는 응답에만 담고 로그에는 넣지 않는다
     console.error(

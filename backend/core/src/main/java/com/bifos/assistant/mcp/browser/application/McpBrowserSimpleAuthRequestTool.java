@@ -60,6 +60,7 @@ public class McpBrowserSimpleAuthRequestTool {
     private static final String ASK_USER = "대화가 있으면 browser_handoff 에 type identity 로 지금 화면을 넘기고, 없으면 간편인증이 필요해 멈췄다고 짧게 알린다.";
 
     private static final String AGREE_RULE = "선택 동의, 마케팅이나 소식 받기, 로그인 유지, 아이디 저장은 적지 않는다. 전체 동의가 선택 동의까지 켜면 전체 동의 대신 필수 항목을 하나씩 적는다. "
+        + "필수 동의만 있는 화면에 전체 동의가 있으면 필수 항목과 전체 동의를 처음부터 함께 적는다. "
         + "결제, 권한 변경, 다른 서비스에 계정을 연결하는 동의가 필요하면 적지 않고 browser_handoff 에 type identity 로 넘긴다. 켤 것이 없으면 빈 목록을 적는다";
     private static final String NO_CARD = "간편인증 카드를 띄우지 않았다";
 
@@ -289,8 +290,8 @@ public class McpBrowserSimpleAuthRequestTool {
                 changed.put("changed_checks", result.reason());
                 details.recordSimpleAuth(caller.executionId(), caller.context().toolCallId(), status);
                 return McpToolService.jsonFailure(changed, ToolFailureText.alternative(status,
-                    "browser_page_read 로 지금 화면을 다시 읽는다. \"전체 동의\" 를 골랐으면 그것을 빼고 필수 동의만 agree 에 적어 다시 부른다. 필수 동의만 있는 화면에서 \"전체 동의\" 가 "
-                        + "저절로 켜진 것이면 그것도 agree 에 적는다. 선택 동의를 켜야만 넘어가는 화면이면 켜지 않고 browser_handoff 에 type identity 로 지금 화면을 넘긴다"));
+                    "선택 동의가 없는 화면에서 \"전체 동의\" 가 저절로 켜진 것이면 앞의 agree 에 전체 동의의 id 를 더해 바로 다시 부른다. 선택 동의가 있는데 \"전체 동의\" 를 골랐으면 "
+                        + "그것을 빼고 필수 동의만 적어 다시 부른다. id 는 missing_agree 의 checks 에서 고르고, 없으면 agree 없이 불러 다시 받는다. 선택 동의를 켜야만 넘어가는 화면이면 켜지 않고 browser_handoff 에 type identity 로 지금 화면을 넘긴다"));
             }
             case SimpleAuthRequests.BLOCKED -> {
                 return failure(status, "https 공개 웹 화면이 아니라 간편인증 카드를 띄우지 않았다. " + ASK_USER);

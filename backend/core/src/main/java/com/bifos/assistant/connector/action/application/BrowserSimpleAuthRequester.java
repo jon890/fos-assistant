@@ -31,6 +31,7 @@ import com.bifos.assistant.orchestration.application.SessionOwnerResolver;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -51,6 +52,8 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
 
     /** 한 실행의 한 탭에서 사이트가 받지 않은 요청을 이만큼까지만 한다. */
     private static final int MAX_REFUSED = 3;
+    /** 고르지 않은 동의가 켜져 요청 전에 멈춘 카드는 이만큼까지만 다시 받는다. 비서가 같은 동의를 거듭 고르는 것을 멈춘다. */
+    private static final int MAX_AGREE_CHANGED = 3;
 
     private final ConnectorActionRepository actions;
     private final AgentExecutionRepository executions;
@@ -167,19 +170,30 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
     }
 
 
-    /** 사이트가 요청을 받지 않은 카드는 비서가 고쳐 다시 청할 수 있게 건너뛴다. {@link #MAX_REFUSED} 번 받지 않았으면 더 요청하지 않는다. */
+    /**
+     * 사이트가 요청을 받지 않은 카드는 비서가 고쳐 다시 청할 수 있게 건너뛴다. {@link #MAX_REFUSED} 번 받지 않았으면 더 요청하지 않는다. 고르지 않은 동의가
+     * 켜져 멈춘 카드는 요청이 나가지 않았으므로 그 수에 넣지 않고 {@link #MAX_AGREE_CHANGED} 번까지 따로 센다.
+     */
     private Slot slot(CurrentUser user, Long originExecutionId, String tabId) {
         String base = dedupeKey(user, originExecutionId, tabId);
         String dedupeKey = base;
-        for (int refused = 1; refused <= MAX_REFUSED; refused++) {
+        int refused = 0;
+        int changed = 0;
+        while (refused < MAX_REFUSED && changed < MAX_AGREE_CHANGED) {
             Optional<ConnectorAction> action = actions.findByDedupeKey(dedupeKey);
             if (action.isEmpty()) {
                 return new Slot(dedupeKey, null);
             }
-            if (auths.refusal(action.get().publicId()).isEmpty()) {
+            UUID card = action.get().publicId();
+            if (auths.refusal(card).isEmpty()) {
                 return new Slot(null, existing(action.get()));
             }
-            dedupeKey = Sha256.hex(base + ":" + refused);
+            if (auths.agreeChanged(card)) {
+                changed++;
+            } else {
+                refused++;
+            }
+            dedupeKey = Sha256.hex(base + ":" + (refused + changed));
         }
         return new Slot(null, CLOSED);
     }
