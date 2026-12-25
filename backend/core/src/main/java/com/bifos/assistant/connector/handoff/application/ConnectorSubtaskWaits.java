@@ -358,7 +358,8 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
             if (!reopened(action, subtaskId)) {
                 return Optional.empty();
             }
-            return Optional.of(offerWaits.choiceReleased(subtaskId, handoff.at()) ? LoginReopens.CHOOSE_AGAIN : LoginReopens.INSTRUCTION);
+            return Optional.of(offerWaits.choiceReleased(subtaskId, handoff.at()) ? LoginReopens.CHOOSE_AGAIN
+                : LoginReopens.instruction(action, action.publicId().equals(actions.waitingLogin(subtaskId))));
         }
         if (handoff.outcome() == HandoffOutcome.STOPPED && actions.droppedWithOtherConversation(action.id(), subtaskId)) {
             return Optional.of(SHARED_LOGIN_DROPPED);

@@ -37,12 +37,15 @@ public class LoginReopens implements LoginCardReopenable {
 
     private static final String PRESSED = "로그인 카드가 시간이 지나 닫혔고, 사용자가 방금 그 카드에서 \"다시 열기\" 를 눌렀다. 로그인을 마친 것은 아니다. ";
 
+    private static final String NOT_AGAIN = "이미 끝낸 단계는 되풀이하지 않는다. 그사이 대화에서 이 부탁을 이미 끝냈으면 다시 하지 않고 끝났다고 알린다. ";
+    private static final String CONFIRM_AGAIN = "구매와 결제는 앞의 승인을 쓰지 않고 상품과 금액을 다시 확인받는다.";
+
     /** 비서와 하위 작업의 이어 가는 실행에 함께 주는 글이다. 사용자가 넣은 값과 카드의 화면 글은 담지 않는다. */
     public static final String INSTRUCTION = PRESSED
         + "멈춘 일을 이어서 한다. 앞에서 읽은 화면과 요소 번호는 오래됐으니 쓰지 않고, 화면을 새로 열어 지금 로그인됐는지부터 본다. "
-        + "이미 끝낸 단계는 되풀이하지 않는다. 그사이 대화에서 이 부탁을 이미 끝냈으면 다시 하지 않고 끝났다고 알린다. "
+        + NOT_AGAIN
         + "로그인이 필요하면 browser_login_needed 를 로그인 주소(url)와 이 일의 계정 화면 주소(account)로 부른다. "
-        + "구매와 결제는 앞의 승인을 쓰지 않고 상품과 금액을 다시 확인받는다.";
+        + CONFIRM_AGAIN;
 
     /** 고르는 시간이 지난 구매의 로그인 카드를 다시 열었을 때의 글이다. 로그인해도 앞 선택으로는 주문할 수 없어 상품부터 다시 고르게 한다. */
     static final String CHOOSE_AGAIN = PRESSED
@@ -54,6 +57,22 @@ public class LoginReopens implements LoginCardReopenable {
     private final DelegatedSubtaskRepository subtasks;
     private final SubtaskExecutionRepository executions;
     private final SavedLogins savedLogins;
+
+
+    /**
+     * 그 카드를 다시 연 실행이 받는 글이다. 서비스 연결 카드는 같은 서비스의 연결 도구를 다시 부르게 한다. 연결 확인은 연결 카드를 마칠 때만 돌아, 로그인 카드로
+     * 바꾸면 로그인해도 연결되지 않는다.
+     *
+     * @param waiting 다른 실행이 띄운 카드를 함께 기다리던 줄인가. 자기 일이 남아 있어 연결한 뒤 이어 가게 한다
+     */
+    public static String instruction(ConnectorAction card, boolean waiting) {
+        return ServiceConnectArgs.of(card).map(args -> {
+            String target = args.forPlugin() ? "connector_id=" + args.connector() : "url=" + args.site() + " 의 로그인 주소";
+            return PRESSED + "이 카드는 서비스 연결 카드였다. " + NOT_AGAIN + "service_connect 를 " + target + ", then=" + (args.then() || waiting)
+                + " 로 다시 불러 연결부터 마친다. browser_login_needed 로 바꿔 부르면 로그인해도 연결되지 않는다. "
+                + "앞에서 읽은 화면과 요소 번호는 오래됐으니 쓰지 않는다. 연결을 확인하기 전에는 연결됐다고 말하지 않는다. " + CONFIRM_AGAIN;
+        }).orElse(INSTRUCTION);
+    }
 
 
     /** 사이트가 막은 카드 하나의 번호와 사이트다. */
@@ -124,7 +143,7 @@ public class LoginReopens implements LoginCardReopenable {
         var blocks = blocked.stream().filter(card -> siteOf(card).isPresent() && !loggedInAfter(card, finished))
             .map(card -> new Block(card.id(), siteOf(card).orElseThrow())).toList();
         return cards.stream()
-            .filter(card -> blocks.stream().anyMatch(block -> block.cardId() > card.id() && siteOf(card).filter(block.site()::equals).isPresent()))
+            .filter(card -> blocks.stream().anyMatch(block -> block.cardId() > card.id() && sameService(card, block.site())))
             .map(ConnectorAction::id).collect(Collectors.toSet());
     }
 
@@ -134,8 +153,14 @@ public class LoginReopens implements LoginCardReopenable {
         Instant since = blocked.handoff().at();
         String site = siteOf(blocked).orElseThrow();
         return finished.stream().filter(card -> card.handoff().closedAt() == null || card.handoff().closedAt().isAfter(since))
-            .anyMatch(card -> siteOf(card).filter(site::equals).isPresent())
-            || savedLogins.usedSince(blocked.userId(), site, since);
+            .anyMatch(card -> sameService(card, site))
+            || LoginSites.serviceDomains(site).stream().anyMatch(domain -> savedLogins.usedSince(blocked.userId(), domain, since));
+    }
+
+
+    /** 카드의 사이트가 그 사이트와 같은 서비스인가. 한 서비스가 등록 도메인을 둘 이상 쓸 수 있어 이름표의 서비스 도메인까지 같은 사이트로 본다. 이 클래스의 사이트 비교는 모두 여기를 거친다. */
+    private static boolean sameService(ConnectorAction card, String site) {
+        return siteOf(card).flatMap(own -> LoginSites.serviceSite(own, site)).isPresent();
     }
 
 
@@ -152,7 +177,7 @@ public class LoginReopens implements LoginCardReopenable {
      * @param loggedIn 로그인을 확인한 사이트. 모르면 null
      */
     public static boolean loggedInTo(ConnectorAction card, String loggedIn) {
-        return siteOf(card).flatMap(site -> LoginSites.serviceSite(site, loggedIn)).isPresent();
+        return sameService(card, loggedIn);
     }
 
 
