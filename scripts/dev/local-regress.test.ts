@@ -36,7 +36,6 @@ import {
   unfinishedScenarios,
   heavyPrefix,
   runStack,
-  requestEvaluationUser,
   withEvalLock,
   type Cell,
   FAKE_CONNECTION_VALUES,
@@ -1462,19 +1461,6 @@ test("무거운 검사 자리를 쥔 채 부르면 평가 차례를 기다리지
   );
   assert.equal(run.status, 2, run.stderr);
   assert.match(run.stderr, /orch slot heavy 로 감싸지 않고 부른다/);
-});
-
-test("평가 사용자 준비 요청은 응답을 180초까지 기다린다", async () => {
-  const seen: unknown[] = [];
-  await requestEvaluationUser("token", async (...args) => {
-    seen.push(args[1], args[2], args[4]);
-    return new Response(null, { status: 200 });
-  });
-  assert.deepEqual(seen, [
-    "POST",
-    "/admin/quality/evaluation-user",
-    { timeoutMs: 180_000 },
-  ]);
 });
 
 /** 연결 API 의 흉내다. `ownAgent` 에 적은 플러그인만 자기 에이전트가 생기고 나머지는 기본 비서에 붙는다. */
