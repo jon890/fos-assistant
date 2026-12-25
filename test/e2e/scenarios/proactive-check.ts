@@ -31,7 +31,7 @@ import {
   type ToolResult,
 } from "../delegation-support.ts";
 import {
-  attachToPrimary,
+  awaitReady,
   ConnectorSetup,
   connectionPath,
   useConnectorPolicy,
@@ -634,8 +634,6 @@ export const proactiveCheckScenario: Scenario = {
     let kidAgent: string | undefined;
     let failed = false;
     try {
-      step("준비: 시험 플러그인을 등록한다");
-      await setup.connect();
       const reached = () =>
         context.hermes
           .connectorToolCalls()
@@ -665,15 +663,10 @@ export const proactiveCheckScenario: Scenario = {
       );
 
       step(
-        "준비: 살펴볼 에이전트에 그 연결을 붙이고 관리자가 반영 완료를 누른다. 붙은 플러그인 서버는 허용 목록과 상관없이 받는다",
+        "준비: 시험 플러그인을 등록하면 살펴볼 기본 비서에 저절로 붙어 READY 가 된다. 붙은 플러그인 서버는 허용 목록과 상관없이 받는다",
       );
-      // 기본 비서에는 화면에서 붙이지 않는다(스펙 assistant-hub REQ9). 배포 전부터 붙은 연결로 둔다.
-      await attachToPrimary(
-        context,
-        context.tokens.dad,
-        AGENT,
-        DEMO_CONNECTOR.id,
-      );
+      await setup.connect();
+      await awaitReady(context, context.tokens.dad, AGENT, DEMO_CONNECTOR.id);
       const prepared = await statusOf(context);
       expect(
         prepared.available && prepared.blockers.length === 0,

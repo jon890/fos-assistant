@@ -236,7 +236,7 @@ JSON 은 버전 번호 `v` 를 갖는다. 화면과 Control Plane 이 모르는 
 
 | 대상 | 경계와 환경 |
 | --- | --- |
-| REQ2, REQ5, REQ6, REQ7, REQ8, REQ9 | Control Plane 통합 테스트(가짜 Hermes). 가짜 Hermes 의 도구 사건과 블록으로 줄의 종류, 글, 아이콘 정보, 링크를 본다. 가짜 Hermes 의 사건 모양은 실제 응답 모양을 따른다(rule-64) |
+| REQ2, REQ5, REQ6, REQ7, REQ8, REQ9 | Control Plane 통합 테스트(가짜 Hermes). 가짜 Hermes 의 도구 사건과 블록으로 줄의 종류, 글, 아이콘 정보, 링크를 본다. 가짜 Hermes 의 사건 모양은 실제 응답 모양을 따른다(rule-63) |
 | 줄 규칙 | `proactive` 단위 테스트. 셋을 넘는 곳, 실패 뒤 성공, 블록 글과 실패 호출의 겹침, 발견 출처 아이콘의 차례 |
 | 머리 글과 읽을 수 있는 글 | `test/repo/room-notice.test.ts` 가 두 쪽의 새 머리를 대조한다. 같은 JSON 표본 하나를 두 쪽이 읽을 수 있는 글로 바꾼 결과도 대조해, 답장 인용(Java)과 화면 답장 상자(TS)가 어긋나지 않게 한다 |
 | 읽을 수 있는 글 | 답장 인용과 답장 상자 앞부분 단위 테스트. JSON 이 인용에 들어가지 않는다 |

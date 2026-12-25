@@ -130,7 +130,7 @@ class ProactiveCheckInstructionsTest {
         SuggestContext none = SuggestContext.EMPTY;
         SuggestContext.Ask ask = new SuggestContext.Ask(1L, Instant.parse("2026-12-14T00:00:00Z"), "할 일 정리해 줘");
         SuggestContext some = new SuggestContext(null, List.of(), List.of(), List.of(), List.of(),
-            new SuggestContext.Repeats(List.of(ask), List.of(), List.of()));
+            new SuggestContext.Repeats(List.of(ask), List.of(), List.of()), List.of());
 
         assertThat(ProactiveCheckInstructions.taskSuggest(none)).isEqualTo(ProactiveCheckInstructions.TASK_SUGGEST_RULES);
         assertThat(ProactiveCheckInstructions.taskSuggest(some)).startsWith(ProactiveCheckInstructions.TASK_SUGGEST_RULES)
