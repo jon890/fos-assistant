@@ -521,6 +521,7 @@ FOS_CTX_IMPORTS = {
     "terminal_backends.terminal_scope": ("get_terminal_scope",),
     "tools.builtin.files.guards": ("_resolved_or_raw",),
     "tools.builtin.files.tool": ("_collect_v4a_header_paths",),
+    "tools.registry": ("registry",),
     "tools.web_tools_extract": ("_validate_extract_urls",),
     "tools.website_policy": ("check_website_access",),
     "utils.url_safety": ("async_is_safe_url",),
