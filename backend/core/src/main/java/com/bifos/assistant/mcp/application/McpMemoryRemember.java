@@ -38,6 +38,11 @@ public class McpMemoryRemember {
     /** 가림이 있는 기억을 고쳐 칸 구절을 다시 붙였을 때 결과 글 끝에 붙이는 줄이다. */
     static final String HELD_NOTICE = " 칸 구절은 프로필로 옮기는 중이라 그대로 두었다. 바꾸거나 지우려면 user_profile_update 를 쓴다.";
 
+    /** 하루 정리가 묶음을 쓰거나 합치려 한 결과 글이다. 기억과 지식 문서 도구가 함께 쓴다. */
+    static final ToolFailureText LINKED_RECORD_KEPT = ToolFailureText.alternative(
+        "제목이 「딸린 기록:」 으로 시작하는 문서는 하루 정리에서 읽고 보관만 할 수 있다. 아무것도 쓰지 않았다.",
+        "이 문서를 고치거나 합치는 호출을 다시 하지 않는다. 끝난 것이면 knowledge_archive 로 보관하고 아니면 그대로 둔다");
+
     static final int MEMORY_TITLE_MAX = 200;
     /** {@code replaces} 에 줄 수 있는 번호 수의 상한이다. 인자 모양은 {@code McpController} 가 본다. */
     private static final int REPLACES_MAX = 10;
@@ -208,6 +213,7 @@ public class McpMemoryRemember {
             case ENCRYPTION_UNAVAILABLE -> failure(ToolFailureText.askUser("지금은 기억을 저장할 수 없다."));
             case NO_SOURCE -> failure(ToolFailureText.alternative(
                 "정리에서는 새 기억을 만들지 않는다.", "같은 주제의 옛 기억이나 남은 제안 번호를 replaces 에 주어 합치거나 옮긴다"));
+            case LINKED_RECORD -> failure(LINKED_RECORD_KEPT);
             case DAILY_LIMIT -> failure(ToolFailureText.askUser("오늘 정리의 상한에 닿았다. 남은 합치기와 보관은 다음 날 이어서 한다."));
         };
     }

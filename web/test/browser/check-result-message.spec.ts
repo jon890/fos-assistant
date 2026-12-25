@@ -345,7 +345,7 @@ test("결과 메시지 아래에 그 살펴보기의 제안 카드가 있고, �
   await expect(chip).not.toContainText('"lines"');
 });
 
-/** 승인 뒤 점검 자리에서 이어진 답에 결과 블록이 없을 때의 결과 메시지다(REQ12). 서버가 쓰는 모양과 같다 */
+/** 승인 뒤 점검 자리에서 이어진 답에 결과 블록이 없거나 블록에 요약만 있을 때의 결과 메시지다(REQ12). 서버가 쓰는 모양과 같다 */
 const checkAnswer = (detail: string) => ({
   v: 1,
   kind: "CHECK_ANSWER",

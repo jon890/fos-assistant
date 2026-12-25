@@ -35,8 +35,10 @@ public record ToolPolicyDecision(
     public enum CheckBoundary {
         /** 읽기 경계 밖의 호출이다. 보통 판정을 그대로 한다. */
         NOT_CHECK,
-        /** 읽기 경계의 살펴보기다(사건 실행, 아침 브리핑, 처음 채우기). 승인 방식이 {@code none} 인 도구만 받는다. */
-        READ_ONLY
+        /** 하루 정리 밖의 살펴보기 트리다. 승인 방식이 {@code none} 인 도구만 받는다. */
+        READ_ONLY,
+        /** 하루 정리 트리다. 위험도가 {@code READ} 이고 승인 방식이 {@code none} 인 도구만 받는다. 승인 없이 되는 쓰기도 막는다. */
+        READ_RISK_ONLY
     }
 
 
@@ -137,6 +139,10 @@ public record ToolPolicyDecision(
         // 살펴보기는 승인 필요한 도구를 막는다. 사용자가 맡긴 예약 작업은 기존처럼 허용한다. manifest 는 READ 도구에도 required 나 always 를
         // 선언할 수 있어 위험도만 보면 승인 줄이 생기거나 상시 허락으로 통과한다. 그래서 승인 방식까지 본다.
         if (boundary == CheckBoundary.READ_ONLY && policy.approval() != ToolApproval.NONE) {
+            return denied(ActionDenyReason.READ_ONLY_RUN, policy);
+        }
+        // 하루 정리는 묶음에 적힌 지출과 일정을 읽으므로, 승인 없이 되는 쓰기도 막는다(linked-change 설계 「하루 정리의 플러그인 쓰기」).
+        if (boundary == CheckBoundary.READ_RISK_ONLY && (policy.risk() != ToolRisk.READ || policy.approval() != ToolApproval.NONE)) {
             return denied(ActionDenyReason.READ_ONLY_RUN, policy);
         }
         if (argsBytes > MAX_ARGS_BYTES) {
