@@ -53,6 +53,9 @@ public class SessionOwnerResolver {
         if (isBlank(profileName) || isBlank(rootSessionId) || isBlank(sessionId)) {
             throw reject(profileName, "profile 이나 session 이 비었다");
         }
+        if (LoginJudgeExecutions.toolless(rootSessionId, sessionId)) {
+            throw reject(profileName, "도구를 쓰지 않는 판단 실행이다");
+        }
         Optional<HermesSessionBinding> binding = bindings.findByProfileNameAndSessionId(profileName, sessionId);
         if (binding.isPresent()) {
             if (!binding.get().rootSessionId().equals(rootSessionId)) {

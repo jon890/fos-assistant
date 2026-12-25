@@ -23,12 +23,20 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 @RequiredArgsConstructor
 public class LoginJudgeExecutions {
+    /** 도구를 모두 거절하는 판단 session 의 앞붙임이다. session 이름은 Control Plane 이 정하고 Hermes 가 서명해 돌려준다. */
+    public static final String TOOLLESS_PREFIX = "money-judge-";
 
     private final LoginJudgeExecutionRepository judges;
     private final AgentExecutionRepository executions;
     private final ExecutionEventRepository events;
     private final TransactionTemplate transactions;
     private final Clock clock;
+
+
+    /** 도구를 모두 거절하는 판단의 session 인가. 실행 줄을 읽지 않아 도는 동안과 끝난 뒤가 같다. */
+    public static boolean toolless(String rootSessionId, String sessionId) {
+        return rootSessionId != null && rootSessionId.startsWith(TOOLLESS_PREFIX) || sessionId != null && sessionId.startsWith(TOOLLESS_PREFIX);
+    }
 
 
     /** 판단 실행으로 적고 커밋한다. Hermes 에 보내기 전에 불러 기록 정리와 도구 판정에서 읽게 한다. */
