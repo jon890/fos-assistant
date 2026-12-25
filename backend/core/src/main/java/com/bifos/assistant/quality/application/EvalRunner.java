@@ -384,6 +384,7 @@ class EvalRunner {
         Set<UUID> seen = new HashSet<>();
         Set<Long> seenPlans = new HashSet<>();
         List<Long> answers = new ArrayList<>();
+        int askedBefore = 0;
         for (int index = 0; index < question.turns().size(); index++) {
             EvalTurn turn = question.turns().get(index);
             boolean afterSetup = index > 0 && question.turns().get(index - 1).afterAnswer();
@@ -397,6 +398,17 @@ class EvalRunner {
                 opened.open();
             }
             Long conversationId = opened.current();
+            if (turn.answerRest()) {
+                if (askedBefore < 2) {
+                    continue;
+                }
+                if (!cards.waiting(evaluation, conversationId)) {
+                    attempt.questionFailure = (index + 1) + "번째 차례: 남은 답을 받기 전에 질문 " + askedBefore + "개의 카드가 닫혔어요";
+                    return attempt;
+                }
+            }
+            boolean restNext = index + 1 < question.turns().size() && question.turns().get(index + 1).answerRest();
+            askedBefore = restNext ? cards.openQuestionCount(evaluation, conversationId) : 0;
             attempt.nextAnswers = index + 1 < question.turns().size() && question.turns().get(index + 1).answerIfAsked();
             boolean allowQuestion = turn.delegatedAsk() != null || turn.answersPerson();
             // 실행하지 못한 승인을 준비하는 차례와 다시 시도한 차례는 승인 카드가 열린 채 끝난다
@@ -421,7 +433,7 @@ class EvalRunner {
                     return attempt;
                 }
             } else {
-                attempt.lastTurnFrom = observer.roots(conversationId).size();
+                attempt.lastTurnFrom = turn.answerRest() ? attempt.lastTurnFrom : observer.roots(conversationId).size();
                 List<Long> attachmentIds = turn.attachment() == null ? List.of() : List.of(driver.upload(evaluation, conversationId, turn.attachment()));
                 Long replyTo = turn.replyTo() == null ? null : answers.get(turn.replyTo());
                 if (turn.replyTo() != null && replyTo == null) {
