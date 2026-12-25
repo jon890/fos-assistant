@@ -21,6 +21,7 @@ import com.bifos.assistant.shared.concurrent.VirtualThreadBackgroundTasks;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.FakeAcpAgent;
+import com.bifos.assistant.testsupport.ApplicationSettings;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.time.Duration;
@@ -371,7 +372,8 @@ class AcpAgentRuntimeTest {
     void reportsUnknownModelWhenNotConfigured() {
         runtime.shutdown();
         runtime = new AcpAgentRuntime(
-            new AcpProperties(true, Duration.ofSeconds(60), Duration.ofMinutes(5), Duration.ofMinutes(20), Map.of(RuntimeKind.ACP, new AcpProperties.Launch(List.of("fake"), "/work", " ", null, false))),
+            ApplicationSettings.of(AcpProperties.class, "assistant.runtime.acp.enabled=true",
+                "assistant.runtime.acp.runtimes.acp.command=fake", "assistant.runtime.acp.runtimes.acp.cwd=/work"),
             agent, new VirtualThreadBackgroundTasks(), JsonMapper.builder().build());
 
         assertThat(run(command(DAD, "질문", null, null)).runtime()).isEqualTo(new SessionRuntime("unknown", "unknown"));
