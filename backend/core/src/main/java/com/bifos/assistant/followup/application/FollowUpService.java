@@ -258,6 +258,8 @@ public class FollowUpService {
             // 먼저 저장된 줄이 있을 때만 같은 할 일로 답한다. 없으면 다른 까닭의 저장 실패라 그대로 던진다.
             boolean saved = Boolean.TRUE.equals(transactions.execute(status -> followUps
                 .findByUserIdAndTitleKeyAndOpenMarker(owner.id(), key, FollowUp.OPEN_MARKER)
+                // 되돌린 트랜잭션이 뺐던 만료된 제안이 되살아난다. 화면에 없는 줄이라 같은 할 일로 답하지 않는다.
+                .filter(row -> !row.expiredAt(now))
                 .isPresent()));
             if (!saved) {
                 throw ex;

@@ -177,11 +177,12 @@ public class FollowUpSuggestions {
     }
 
 
-    /** 같은 실행의 같은 항목이거나 같은 제목의 열린 줄이 이미 있는가. */
+    /** 같은 실행의 같은 항목이거나 같은 제목의 열린 줄이 이미 있는가. 만료돼 화면에서 빠진 줄은 뺀다. */
     private boolean duplicateOf(Draft draft) {
         return followUps.findByUserIdAndDedupeKey(draft.userId(), draft.dedupeKey()).isPresent()
             || followUps
                 .findByUserIdAndTitleKeyAndOpenMarker(draft.userId(), draft.titleKey(), FollowUp.OPEN_MARKER)
+                .filter(row -> !row.expiredAt(clock.instant()))
                 .isPresent();
     }
 

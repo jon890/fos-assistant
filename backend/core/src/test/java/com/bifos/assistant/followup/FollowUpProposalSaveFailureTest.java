@@ -87,6 +87,19 @@ class FollowUpProposalSaveFailureTest {
 
 
     @Test
+    @DisplayName("저장이 교착으로 끊긴 뒤 다시 읽은 같은 제목의 줄이 만료된 제안이면 이미 있다고 답하지 않고 저장 실패를 던진다")
+    void rethrowsWhenOnlyExpiredSameTitleRowRemains() {
+        FollowUp expired = FollowUp.suggested(
+            DAD.id(), 11L, 22L, TITLE, FollowUpService.titleKey(TITLE), "dedupe", NOW.minusSeconds(1), NOW.minusSeconds(60));
+        CannotAcquireLockException failure = new CannotAcquireLockException("deadlock");
+        when(repository.findByUserIdAndTitleKeyAndOpenMarker(anyLong(), anyString(), any())).thenReturn(Optional.of(expired));
+        when(repository.saveAndFlush(any())).thenThrow(failure);
+
+        assertThatThrownBy(() -> followUps.propose(DAD, 11L, 33L, TITLE, null, false, null)).isSameAs(failure);
+    }
+
+
+    @Test
     @DisplayName("유일 제약에 걸렸는데 다시 읽어도 같은 제목의 줄이 없으면 저장 실패를 그대로 던진다")
     void rethrowsWhenNoSameTitleRowAfterIntegrityViolation() {
         DataIntegrityViolationException failure = new DataIntegrityViolationException("public_id");
