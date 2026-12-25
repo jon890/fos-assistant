@@ -13,7 +13,7 @@ public record AgentConnectionsView(List<AgentConnectionView> connections, String
     /** 그룹에 공개된 에이전트다. 연결은 비공개 에이전트에만 붙인다. */
     public static final String AGENT_NOT_PRIVATE = "AGENT_NOT_PRIVATE";
 
-    /** 요청자의 기본 비서다. 연결은 전문 에이전트에만 붙이고 이미 붙은 연결은 떼기만 한다(docs/features/chat/assistant-hub/spec.md 의 REQ9). */
+    /** 요청자의 기본 비서다. 연결은 서버가 저절로 붙이고 화면에서 붙이거나 떼지 않는다(docs/features/connectors/primary-connections/spec.md 의 REQ4). */
     public static final String PRIMARY_AGENT = "PRIMARY_AGENT";
 
 

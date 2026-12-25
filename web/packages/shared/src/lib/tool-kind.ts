@@ -175,7 +175,7 @@ const KINDS: Record<
   },
   connections: {
     name: "외부 서비스 연결",
-    tools: ["connector_list", "connector_attach"],
+    tools: ["connector_list"],
   },
   "tool-search": {
     name: "도구 찾기",

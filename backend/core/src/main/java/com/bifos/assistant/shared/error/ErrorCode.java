@@ -63,7 +63,7 @@ public enum ErrorCode {
     AGENT_BUSY(HttpStatus.CONFLICT),
     /** 기본 비서는 지울 수 없다(docs/features/agent/agent-team/spec.md 의 DECISION24). */
     PRIMARY_AGENT_PROTECTED(HttpStatus.CONFLICT),
-    /** 기본 비서에는 연결을 붙이지 않는다. 연결은 전문 에이전트가 맡는다(docs/features/chat/assistant-hub/spec.md 의 REQ9). */
+    /** 기본 비서의 연결은 서버가 붙이고, 화면에서 붙이거나 떼지 않는다(docs/features/connectors/connector/flow.md 의 「연결 뒤 붙이기」). */
     PRIMARY_AGENT_NO_CONNECTIONS(HttpStatus.CONFLICT),
     /** 셸이나 파일, 다른 사람의 대화에 닿는 toolset은 그룹 에이전트에 둘 수 없다. */
     AGENT_TOOLS_REQUIRE_PRIVATE(HttpStatus.CONFLICT),
