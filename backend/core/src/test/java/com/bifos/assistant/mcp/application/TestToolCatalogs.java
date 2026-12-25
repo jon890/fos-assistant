@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.tool.file.application.McpFileSpacePut;
 import com.bifos.assistant.mcp.registry.application.McpToolRegistry;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import com.bifos.assistant.mcp.tool.connector.application.McpConnectorListTool;
@@ -45,7 +46,7 @@ public final class TestToolCatalogs {
             new McpContentDraftTools(null, null, null, null, null),
             new McpContentDraftSnapshots(null, null, null, null),
             new McpApprovalResumeTool(mock(ApprovalResumes.class), mock(BrowserToolAccess.class), mock(AnsweredStuckCards.class)),
-            new McpFileSpaceTools(null, null, null),
+            new McpFileSpacePut(null, null, null),
             new McpTaskTools(mock(TaskRequests.class), null, new ServiceTimeProperties("Asia/Seoul")),
             new McpFollowUpTools(null, null, null, null, null, null, null, null, new ServiceTimeProperties("Asia/Seoul"), null, null),
             new McpMemoryForgetTool(null, null, null, null),

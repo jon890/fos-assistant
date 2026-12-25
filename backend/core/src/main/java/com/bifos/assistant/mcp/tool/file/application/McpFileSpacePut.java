@@ -1,9 +1,10 @@
-package com.bifos.assistant.mcp.application;
+package com.bifos.assistant.mcp.tool.file.application;
 
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.artifact.application.ArtifactPutFiles;
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactKept;
+import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.dto.McpToolDeclaration;
 import com.bifos.assistant.mcp.tool.file.application.port.SandboxFiles;
@@ -31,7 +32,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 @Slf4j
 @RequiredArgsConstructor
-public class McpFileSpaceTools {
+public class McpFileSpacePut {
 
     public static final String PUT = "file_space_put";
     private static final String WORKSPACE_PREFIX = "/workspace/";
@@ -107,7 +108,7 @@ public class McpFileSpaceTools {
         Agent agent = Optional.ofNullable(origin.agentId())
             .flatMap(agents::findById)
             .filter(found -> !found.isDeleted() && found.isReadableBy(userId))
-            .orElseThrow(McpFileSpaceTools::notFound);
+            .orElseThrow(McpFileSpacePut::notFound);
         SandboxFile file = sandboxFiles.read(agent.sandboxOwner(), relative, putFiles.maxFileBytes());
         return switch (file.status()) {
             case FOUND -> putFiles.putFromWorkspace(userId, conversationId, relative, file.bytes(), title, description, WAIT);

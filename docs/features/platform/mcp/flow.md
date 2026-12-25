@@ -365,7 +365,7 @@ profile 의 도구 구성이나 대화 길이가 달라지면 손익분기도 �
 ### 파일 공간에 넣는 도구
 
 `file_space_put` 은 에이전트가 만든 파일을 요청자의 "내 파일"(보관함)에 넣는다. 결정은 [ADR-20261119 / file-space-put](../../../adr/ADR-20261119-file-space-put.md), 기능은 [`workspace.md`](../../agent/workspace/flow.md) 의 "보관한 결과물" 이 갖는다.
-인자 검사는 `McpFileSpaceCalls`, 경로 판정과 결과 문구는 `McpFileSpaceTools` 가 갖는다.
+인자 검사는 `McpFileSpaceCalls`, 경로 판정과 결과 문구는 `McpFileSpacePut` 가 갖는다.
 
 - 인자는 `path`(필수), `title`, `description` 뿐이다. 대화와 사용자는 인자로 받지 않고 서명한 `_fos_ctx` 의 origin 실행에서 정한다
 - `path` 가 그 대화의 결과물 폴더 경로로 시작하거나 상대 경로면 결과물 폴더의 파일이다. `/workspace/` 로 시작하면 origin 실행의 에이전트가 쓰는 실행 공간(`Agent.sandboxOwner()`)의 파일이다. 그 밖의 절대 경로는 찾지 못한 것으로 답한다. `/workspace/` 가 아닌 경로에서 찾지 못하면 실패 글에 실행 공간에서 만든 파일은 `/workspace/` 경로로 다시 부르라는 안내를 덧붙인다. 실행 공간의 파일 도구가 결과물 폴더 경로에 쓴 파일은 Control Plane 에 보이지 않기 때문이다

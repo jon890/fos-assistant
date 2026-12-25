@@ -6,7 +6,7 @@ import static com.bifos.assistant.mcp.presentation.McpRpc.response;
 import static com.bifos.assistant.mcp.presentation.McpRpc.text;
 
 import com.bifos.assistant.chat.artifact.application.dto.VaultListKind;
-import com.bifos.assistant.mcp.application.McpFileSpaceTools;
+import com.bifos.assistant.mcp.tool.file.application.McpFileSpacePut;
 import com.bifos.assistant.mcp.tool.file.application.dto.FileSpaceSearchQuery;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.tool.file.application.McpFileSpaceRead;
@@ -36,7 +36,7 @@ import tools.jackson.databind.JsonNode;
 public class McpFileSpaceCalls {
     private static final Set<String> FIELDS = Set.of("path", "title", "description");
     /** 넣기와 찾기 도구의 이름이다. {@link McpController} 가 import 없이 쓴다. */
-    static final String PUT = McpFileSpaceTools.PUT;
+    static final String PUT = McpFileSpacePut.PUT;
     static final String SEARCH = McpFileSpaceSearch.NAME;
     static final String READ = McpFileSpaceRead.NAME;
     private static final Set<String> READ_FIELDS = Set.of("link", "offset");
@@ -44,7 +44,7 @@ public class McpFileSpaceCalls {
     private static final Set<String> SEARCH_FIELDS = Set.of("query", "kind", "from", "to");
     private static final int QUERY_MAX = 100;
 
-    private final McpFileSpaceTools fileSpace;
+    private final McpFileSpacePut fileSpace;
     private final McpFileSpaceSearch fileSpaceSearch;
     private final McpFileSpaceRead fileSpaceRead;
 

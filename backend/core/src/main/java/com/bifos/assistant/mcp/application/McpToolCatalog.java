@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.tool.file.application.McpFileSpacePut;
 import com.bifos.assistant.mcp.registry.application.McpToolRegistry;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolDefinition;
 import java.util.Comparator;
@@ -65,7 +66,7 @@ public class McpToolCatalog {
     private final McpContentDraftTools contentDrafts;
     private final McpContentDraftSnapshots contentSnapshots;
     private final McpApprovalResumeTool approvalResume;
-    private final McpFileSpaceTools fileSpace;
+    private final McpFileSpacePut fileSpace;
     private final McpTaskTools taskTools;
     private final McpFollowUpTools followUpTools;
     private final McpMemoryForgetTool memoryForget;
