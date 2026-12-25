@@ -45,6 +45,14 @@ class TurnIntentScopeTest {
 
 
     @Test
+    @DisplayName("이미 정한 값은 알려 주면 다시 하겠다고 쓰지도, 선택 카드로 묻지도 않고 맡은 에이전트의 글에 있는 그런 말도 빼게 한다")
+    void settledChoiceRuleForbidsAskingAgain() {
+        assertThat(TurnIntent.SETTLED_CHOICE_RULE)
+            .contains("알려 주면 다시 하겠다고 쓰지 않고", "선택 카드로도 묻지 않는다", "그런 말이 있으면 뺀다");
+    }
+
+
+    @Test
     @DisplayName("이미 정한 값을 다시 묻지 말라는 글은 다음 행동 제안과 값이 없어 하지 못한 일의 질문을 막지 않는다")
     void settledChoiceRuleKeepsOtherQuestions() {
         assertThat(TurnIntent.SETTLED_CHOICE_RULE)
