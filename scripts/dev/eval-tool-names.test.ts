@@ -26,21 +26,6 @@ const PLUGINS = [
   "hermes/plugins/dashboard-profile-api/tests/fixtures/valuation-ontology",
 ];
 
-/** 없어진 도구인데 `EvalBundlesTest` 가 문항에 있기를 요구해 남은 이름이다. 그 테스트를 고칠 때 문항과 이 목록에서 함께 지운다. */
-const PINNED = [
-  {
-    bundle: /^purchase-flow$/,
-    question: /^isolated-/,
-    tool: "execute_payment",
-  },
-  {
-    // 로컬 시나리오가 같은 문항으로 만드는 묶음도 든다
-    bundle: /^(local-)?next-step-habit/,
-    question: /^purchase-/,
-    tool: "execute_payment",
-  },
-];
-
 const read = (relative: string) => readFileSync(join(ROOT, relative), "utf8");
 const json = <T>(relative: string) => JSON.parse(read(relative)) as T;
 
@@ -195,32 +180,14 @@ function forbiddenTools(): Forbidden[] {
   });
 }
 
-const pinned = (entry: Forbidden) =>
-  PINNED.findIndex(
-    (pin) =>
-      pin.bundle.test(entry.bundle) &&
-      pin.tool === entry.tool &&
-      pin.question.test(entry.question),
-  );
-
 test("평가 문항의 금지 목록에는 실행 기록에 남을 수 있는 도구 이름만 있다", () => {
   const entries = forbiddenTools();
   assert.ok(entries.length > 0, "금지 목록을 읽지 못했다");
-  const unknown = entries
-    .filter((entry) => pinned(entry) === -1)
-    .flatMap(({ bundle, question, tool, local }) => {
-      const reason = problem(tool, local);
-      return reason ? [`${bundle}/${question}: ${reason}`] : [];
-    });
-  assert.deepEqual(unknown, []);
-});
-
-test("없어진 도구를 남긴 예외는 아직 문항에 있고 등록되지 않은 이름이다", () => {
-  const used = new Set(forbiddenTools().map(pinned));
-  PINNED.forEach((pin, index) => {
-    assert.ok(used.has(index), `${pin.bundle} 의 예외를 지운다`);
-    assert.notEqual(problem(pin.tool), null, pin.tool);
+  const unknown = entries.flatMap(({ bundle, question, tool, local }) => {
+    const reason = problem(tool, local);
+    return reason ? [`${bundle}/${question}: ${reason}`] : [];
   });
+  assert.deepEqual(unknown, []);
 });
 
 test("플러그인 도구의 짧은 이름과 없어진 도구는 모르는 이름이고 등록 이름은 아는 이름이다", () => {
