@@ -21,9 +21,13 @@ import com.bifos.assistant.memory.taskknowledge.config.TaskOverlayProperties;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
+import java.time.Duration;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /** 실제 도구 서비스의 정의로 만든 도구 목록이다. 정의를 만들 때 부르지 않는 협력 객체는 비워 둔다. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
@@ -48,5 +52,15 @@ public final class TestToolCatalogs {
             new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null, new ServiceTimeProperties("Asia/Seoul")),
             new McpTaskKnowledgeRead(null, null, null, null, null, null, null), new McpTaskKnowledgeWrites(null, null, null, null, null, new TaskOverlayRules(new TaskOverlayProperties(5, 30, 120)), null, null, null, null, null, null),
             new McpUserProfileTools(null, null), new McpWorkTreeTools(null), new McpConversationTools(null, null, null), resources);
+    }
+
+
+    /** 가짜 도구 서비스가 부를 수 있는 조건만은 실제 선언으로 답하게 한다. */
+    public static void answerRules(McpToolService tools) {
+        var settings = new DelegationProperties(2, 4, 16, Duration.ofSeconds(30), 1000, Duration.ofSeconds(20), Duration.ZERO);
+        LiveProperties<DelegationProperties> properties = mock(LiveProperties.class);
+        when(properties.current()).thenReturn(settings);
+        McpToolCatalog catalog = catalog(properties);
+        doAnswer(call -> catalog.rulesOf(call.getArgument(0))).when(tools).rulesOf(any());
     }
 }
