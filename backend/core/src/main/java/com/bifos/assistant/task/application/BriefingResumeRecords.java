@@ -72,6 +72,7 @@ public class BriefingResumeRecords implements ResumeRecords {
     private final ServiceTimeProperties serviceTime;
     private final Clock clock;
     private final BriefingWebReads webReads;
+    private final WatchResume watches;
 
 
     @Override
@@ -86,6 +87,10 @@ public class BriefingResumeRecords implements ResumeRecords {
                 continue;
             }
             try {
+                if (ref.watch()) {
+                    web.append(watches.section(user, conversationId, ref));
+                    continue;
+                }
                 Optional<ResumeItems.Item> webItem = ref.briefing() ? briefingItem(user, conversationId, ref).filter(item -> item.web() != null)
                     : Optional.empty();
                 if (webItem.isPresent()) {
@@ -95,6 +100,10 @@ public class BriefingResumeRecords implements ResumeRecords {
                 record(user, conversationId, ref).ifPresent(text -> body.append(body.isEmpty() ? "" : "\n\n").append(text));
             } catch (RuntimeException ex) {
                 log.warn("멈춘 일 기록을 만들지 못했다 messageId={} kind={}", ref.messageId(), ex.getClass().getSimpleName());
+                if (ref.watch()) {
+                    // 부탁 없이 「이어서 해 줘」 만 받은 모델이 할 일을 짐작하지 않게 한다
+                    web.append(WatchResume.ASK_AGAIN_SECTION);
+                }
             }
         }
         if (!followUps.isEmpty()) {
@@ -105,6 +114,12 @@ public class BriefingResumeRecords implements ResumeRecords {
         }
         String text = body.length() > LIMIT ? body.substring(0, LIMIT) + "\n(뒤를 잘랐다)" : body.toString();
         return HEADER + "\n" + ExternalData.wrap(text) + "\n" + INSTRUCTION + "\n\n" + web;
+    }
+
+
+    @Override
+    public List<String> requestOf(Long userId, Long conversationId, ResumeRef ref) {
+        return ref.watch() ? watches.requestOf(userId, conversationId, ref) : List.of();
     }
 
 

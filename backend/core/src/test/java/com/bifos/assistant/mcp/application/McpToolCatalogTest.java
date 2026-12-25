@@ -165,7 +165,7 @@ class McpToolCatalogTest {
         assertThat(description(catalog.tools(), "agent_delegate")).contains("끝날 때까지 기다리지 않는다.");
         assertThat(description(catalog.tools(), "agent_delegate"))
             .contains("최대 120초까지 결과를 기다려 output 으로 함께 돌려주므로")
-            .contains("status 가 끝나지 않은 상태면 note 를 따른다.");
+            .contains("note 가 있으면 따른다.");
     }
 
 

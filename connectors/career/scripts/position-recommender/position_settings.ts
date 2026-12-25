@@ -6,7 +6,7 @@ import { createPositionStore, type PositionStore } from "./position-store.ts";
 
 /**
  * 사람이 정하는 공고 추천 설정을 작업 폴더 저장소에 넣는 명령이다.
- * 새 저장소에는 분석 정책, 회사 선호, 제외 규칙이 없고 기본값을 넣지 않는다.
+ * 새 저장소에는 분석 정책, 회사 선호, 제외 규칙이 없다. 정책이 없으면 실행이 기본값을 쓰되 저장하지 않는다.
  */
 export const POSITION_SETTINGS_COMMANDS = [
   "configure-policy",

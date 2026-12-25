@@ -129,6 +129,7 @@ export async function getGroupModelTiers(): Promise<
         ok: true,
         data: {
           ...result.data,
+          groupDefaultCategory: result.data.groupDefaultCategory ?? null,
           sharedName: result.data.sharedName ?? null,
           nameSource: result.data.nameSource ?? null,
           providersRead: result.data.providersRead ?? false,
@@ -141,15 +142,21 @@ export async function getGroupModelTiers(): Promise<
       };
 }
 
+/** 그룹 기본은 범주와 단계를 한 쌍으로 보낸다. 범주가 null 이면 공용 범주다. */
 export async function saveGroupTiers(
   tiers: readonly ModelTier[],
-  defaultTier: ModelTierCode | null,
+  groupDefault: { category: string | null; tier: ModelTierCode | null },
   changes?: GroupCategoryChanges,
 ): Promise<RequestResult<null>> {
   return request("/api/chat/model-tiers/group", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ tiers, defaultTier, ...changes }),
+    body: JSON.stringify({
+      tiers,
+      defaultTier: groupDefault.tier,
+      defaultCategory: groupDefault.category,
+      ...changes,
+    }),
   });
 }
 

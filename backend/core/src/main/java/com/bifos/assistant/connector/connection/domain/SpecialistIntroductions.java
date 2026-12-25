@@ -5,8 +5,7 @@ import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
 /**
- * 연결 하나만 맡는 새 전문 에이전트의 이름과 소개 기본값이다. 연결할 때 저절로 붙이기, 승인 카드의 만들기, 웹의 만들기 화면
- * ({@code specialistDraft})이 같은 값을 쓴다.
+ * 연결 하나만 맡는 새 전문 에이전트의 이름과 소개다. 독립 기능 플러그인을 연결한 뒤 그 기능의 에이전트를 만들 때 쓴다.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class SpecialistIntroductions {

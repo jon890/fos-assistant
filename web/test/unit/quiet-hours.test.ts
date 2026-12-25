@@ -5,6 +5,7 @@ import {
   formatClock,
   hasSameEnds,
   quietHoursSummary,
+  quietSince,
 } from "../../src/components/notification/quiet-hours.ts";
 
 // 조용한 시간의 안내 문장과 입력 확인을 본다(docs/features/proactive/attention/spec.md 의 REQ11).
@@ -78,4 +79,29 @@ test("브리핑 안내는 저장된 끝 시각을 보이고 껐거나 읽지 못
     null,
   );
   assert.equal(briefingQuietNote(null), null);
+});
+
+test("조용한 시간이 시작된 때는 자정을 넘긴 뒤에는 전날이고, 끝 시각부터는 없다", () => {
+  const cases: [string, string | null][] = [
+    ["2026-12-24T21:59", null],
+    ["2026-12-24T22:00", "2026-12-24T22:00"],
+    ["2026-12-25T06:59", "2026-12-24T22:00"],
+    ["2026-12-25T07:00", null],
+  ];
+  for (const [now, since] of cases)
+    assert.equal(
+      quietSince(
+        on("22:00", "07:00"),
+        new Date(`${now}:00+09:00`),
+      )?.toISOString() ?? null,
+      since && new Date(`${since}:00+09:00`).toISOString(),
+      now,
+    );
+  assert.equal(
+    quietSince(
+      { ...on("22:00", "07:00"), enabled: false },
+      new Date("2026-12-24T23:00:00+09:00"),
+    ),
+    null,
+  );
 });

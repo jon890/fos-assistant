@@ -375,7 +375,7 @@ class EventWatchPollerTest extends EventWatchTestSupport {
         listing("m1");
         stub().willAnswer(command -> answer(eventFinding("m1")));
         ProactiveCheck event = wakeOnce();
-        assertThat(event.report()).as("알린 항목이 있어 보고를 남긴다").isNotNull();
+        assertThat(event.hasReport()).as("알린 항목이 있어 보고를 남긴다").isTrue();
 
         Long scheduled = wake(user, agent, nothingNewOutput());
 

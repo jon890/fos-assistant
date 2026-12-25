@@ -1,8 +1,12 @@
 openapi: 3.0.3
 info:
   title: Control Plane API
-  version: 47.4.0
+  version: 48.0.0
   description: |
+    48.0.0 은 로그인 카드의 "로그인을 마쳤어요" 뒤 화면을 새로 판단해도 로그인됐는지 알 수 없을 때의 오류 코드 `BROWSER_LOGIN_UNCONFIRMED`(409)를 더하고, 그 카드를 사람이 그대로 이어 가게 하는 닫기 값 `DONE_UNCONFIRMED` 를 더한다.
+    47.7.0 은 화면에 보인 비서 제안 카드의 번호를 적는 `POST /api/v1/task-catalog/suggestions/shown` 을 더한다. 제안을 그날 목록에서만 빼고 빼 달라고 했다고 적는 `POST /api/v1/task-catalog/suggestions/{id}/exclude` 를 더한다.
+    47.6.0 은 연결 카드 응답에 예시 제목(`examples`), 실행 방식(`actionSummary`), 값의 사본이 에이전트 설정에 남는지(`secretCopied`)를, 연결 응답에 `secretCopied` 를 더한다.
+    47.5.0 은 할 일의 "지금 하기" `POST /api/v1/follow-ups/{id}/start` 와 할 일 응답의 `startText` 칸을 더하고, 그 단추로 보낸 글의 출처 `ResumeRef` 에 할 일 id 를 담는 선택 칸 `followUp` 을 더한다.
     47.4.0 은 구매 승인 카드의 상태 `PurchaseApprovalStatus` 에 `WAITING` 을 더한다. 승인을 눌렀지만 같은 사용자의 다른 구매가 제출 중이라 기다리는 카드이고, 그만두기(`STOP`)만 받는다.
     47.3.0 은 간편인증 카드 상태의 `notice` 에 `unsure` 를 더한다. 인증 요청의 응답을 잃어 요청이 갔는지 모른다는 뜻이고, 승인 기다림부터 끝까지 남는다.
     47.2.0 은 마지막 선택 카드의 결제 조건에 선택 칸 `combinations` 를 더한다. 카드와 포인트 조합마다 읽은 할인과 주문 합계, 함께 쓸 수 없는 까닭을 알리고, 줄이 없는 조합은 합계를 읽지 않은 것이라 고를 수 없다. 구매를 맡기기 전의 `orderTotalKrw` 는 카드 할인과 포인트를 쓰지 않은 합계이고 `chargeKrw` 는 그 조합의 합계를 읽었을 때만 온다. 미리 고르려던 포인트를 함께 쓸 수 없어 비웠으면 결제 조건의 선택 칸 `refusedPointsKrw` 가 그 금액을 알린다. 사람이 맡긴 카드에는 선택 칸 `committed` 가 와서, 카드가 닫히거나 시간이 지나도 두 금액이 확정한 값임을 알린다.
@@ -387,8 +391,6 @@ paths:
     $ref: './agent.yaml#/paths/~1api~1v1~1workspace~1files~1{path}'
   /api/v1/connections/oauth/complete:
     $ref: './connectors.yaml#/paths/~1api~1v1~1connections~1oauth~1complete'
-  /api/v1/connections/{connectorId}/specialist:
-    $ref: './connectors.yaml#/paths/~1api~1v1~1connections~1{connectorId}~1specialist'
   /api/v1/connections/{id}:
     $ref: './connectors.yaml#/paths/~1api~1v1~1connections~1{id}'
   /api/v1/connections/{id}/check:
@@ -531,6 +533,8 @@ paths:
     $ref: './proactive.yaml#/paths/~1api~1v1~1tasks~1{taskId}~1pause'
   /api/v1/tasks/{taskId}/resume:
     $ref: './proactive.yaml#/paths/~1api~1v1~1tasks~1{taskId}~1resume'
+  /api/v1/tasks/watch-results/{messageId}/resume:
+    $ref: './proactive.yaml#/paths/~1api~1v1~1tasks~1watch-results~1{messageId}~1resume'
   /api/v1/tasks/{taskId}/runs:
     $ref: './proactive.yaml#/paths/~1api~1v1~1tasks~1{taskId}~1runs'
   /api/v1/admin/agent-tokens:

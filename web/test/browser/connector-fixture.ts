@@ -11,7 +11,6 @@ export const CONNECTOR_DEFAULTS = {
   linkKind: "service",
   tier: "experimental",
   standardPlugin: false,
-  singleBinding: false,
   ownerBrowser: false,
   oauth: null,
   startUseCase: null,
@@ -24,7 +23,7 @@ export const CONNECTION_DEFAULTS = {
   readOnlyTools: null,
   auth: { method: "manual", provider: null, reconnectRequired: false },
   oauthRevoke: null,
-  autoSpecialist: null,
+  attachment: null,
   scheduledTasks: [],
   secretCopied: false,
 } satisfies Partial<ConnectorConnection>;

@@ -564,3 +564,30 @@ test("공고·공부 실행기는 Backend 값 없이 작업 폴더의 SQLite 를
   expect(doctor.exitCode).toBe(1);
   expect(doctor.stdout).toContain("context/learning-interests.md");
 });
+
+test("position collect 는 기준 파일을 잘못 넘기면 수집하지 않고 끝난다", async () => {
+  const home = temporaryDirectory();
+  const root = join(home, "workspace");
+  const environment = { CAREER_WORKSPACE_ROOT: root };
+  const both = await runBundle(
+    home,
+    ["position", "collect", "--preferences", "a.md", "--run-basis", "b.md"],
+    environment,
+  );
+  expect(both.exitCode).toBe(2);
+  expect(both.stderr).toContain("하나만 지정할 수 있습니다");
+
+  mkdirSync(root, { recursive: true });
+  const original = join(home, "original.md");
+  writeFileSync(original, "사용자 원본");
+  const outside = await runBundle(
+    home,
+    ["position", "collect", "--preferences", original],
+    environment,
+  );
+  expect(outside.exitCode).toBe(1);
+  expect(outside.stderr).toStartWith(
+    "수집 전 확인 실패: --preferences 파일은 ",
+  );
+  expect(readFileSync(original, "utf8")).toBe("사용자 원본");
+});

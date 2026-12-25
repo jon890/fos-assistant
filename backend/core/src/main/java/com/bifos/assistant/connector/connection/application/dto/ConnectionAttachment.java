@@ -8,7 +8,7 @@ package com.bifos.assistant.connector.connection.application.dto;
  * @param agentName 붙인 에이전트의 이름. {@code ATTACHED} 가 아니면 null
  * @param reason 건너뛰거나 실패한 까닭. 건너뛰면 이 record 의 상수, 실패하면 오류 코드 이름이다. {@code ATTACHED} 면 null
  */
-public record AutoSpecialistResult(Status status, String agentCode, String agentName, String reason) {
+public record ConnectionAttachment(Status status, String agentCode, String agentName, String reason) {
 
 
     /** 건너뛴 까닭이다. 연결이 준비되지 않았다. */
@@ -25,17 +25,17 @@ public record AutoSpecialistResult(Status status, String agentCode, String agent
     }
 
 
-    public static AutoSpecialistResult attached(String agentCode, String agentName) {
-        return new AutoSpecialistResult(Status.ATTACHED, agentCode, agentName, null);
+    public static ConnectionAttachment attached(String agentCode, String agentName) {
+        return new ConnectionAttachment(Status.ATTACHED, agentCode, agentName, null);
     }
 
 
-    public static AutoSpecialistResult skipped(String reason) {
-        return new AutoSpecialistResult(Status.SKIPPED, null, null, reason);
+    public static ConnectionAttachment skipped(String reason) {
+        return new ConnectionAttachment(Status.SKIPPED, null, null, reason);
     }
 
 
-    public static AutoSpecialistResult failed(String reason) {
-        return new AutoSpecialistResult(Status.FAILED, null, null, reason);
+    public static ConnectionAttachment failed(String reason) {
+        return new ConnectionAttachment(Status.FAILED, null, null, reason);
     }
 }

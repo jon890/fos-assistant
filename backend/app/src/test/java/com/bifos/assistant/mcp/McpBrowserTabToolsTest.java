@@ -522,8 +522,8 @@ class McpBrowserTabToolsTest {
 
 
     @ParameterizedTest
-    @CsvSource({"TASK_SUGGEST, 먼저 살펴보기에서는 쓸 수 없는 도구", "MEMORY_ORGANIZE, 하루 정리는 바깥 서비스를 읽기만 한다"})
-    @DisplayName("비서 제안과 전체 하루 정리 실행은 브라우저 화면을 열고 읽을 수 있고, 로그인 카드를 부탁하는 browser_login_needed 는 거절한다")
+    @CsvSource({"TASK_SUGGEST, 먼저 살펴보기에서는 쓸 수 없는 도구", "WATCH, 먼저 살펴보기에서는 쓸 수 없는 도구", "MEMORY_ORGANIZE, 하루 정리는 바깥 서비스를 읽기만 한다"})
+    @DisplayName("비서 제안, 지켜보기, 전체 하루 정리 실행은 브라우저 화면을 열고 읽을 수 있고, 로그인 카드를 부탁하는 browser_login_needed 는 거절한다")
     void quietRunReadsBrowserButRefusesLoginCard(CheckTrigger trigger, String refusal) throws Exception {
         browsers.create(dad.id());
         control.setUser(current(dad), true);
@@ -951,6 +951,7 @@ class McpBrowserTabToolsTest {
             {"ref":"e2","kind":"button","label":"원클릭 구매","effect":"blocked"}""");
         readBeforeAction();
         ObjectNode arguments = act("e2", "click", null).put("handoff_required", true).put("handoff_reason", "payment");
+        arguments.putObject("order").put("siteName", "가게").put("product", "컵").put("amountKrw", 5000).put("differentOrder", true);
 
         JsonNode requested = call("browser_page_act", arguments);
 
@@ -962,13 +963,17 @@ class McpBrowserTabToolsTest {
 
 
     @Test
-    @DisplayName("넘기는 까닭은 handoff_required 와 함께만 받고, 정한 값이 아니면 인자 오류다")
+    @DisplayName("넘기는 까닭은 handoff_required 와 함께만 받고, 주문 요약은 결제로 넘길 때만 받으며, 정한 값이 아니면 인자 오류다")
     void handoffReasonNeedsHandoff() throws Exception {
         turnOn(dad);
         cdp.pageRead = page("https://shop.example.com/product", """
             {"ref":"e2","kind":"button","label":"원클릭 구매","effect":"blocked"}""");
         readBeforeAction();
-        for (ObjectNode arguments : List.of(act("e2", "click", null).put("handoff_reason", "payment"),
+        ObjectNode orderWithoutPayment = act("e2", "click", null).put("handoff_required", true);
+        orderWithoutPayment.putObject("order").put("product", "컵");
+        ObjectNode wrongOrder = act("e2", "click", null).put("handoff_required", true).put("handoff_reason", "payment");
+        wrongOrder.putObject("order").put("differentOrder", "true");
+        for (ObjectNode arguments : List.of(orderWithoutPayment, wrongOrder, act("e2", "click", null).put("handoff_reason", "payment"),
             act("e2", "click", null).put("handoff_required", true).put("handoff_reason", "money"),
             act("e2", "click", null).put("handoff_required", true).put("handoff_reason", 1))) {
             assertThat(text(call("browser_page_act", arguments))).as(arguments.toString()).contains("invalid_params");
