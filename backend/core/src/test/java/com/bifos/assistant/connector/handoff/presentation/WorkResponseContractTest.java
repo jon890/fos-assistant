@@ -32,6 +32,7 @@ import com.bifos.assistant.chat.artifact.presentation.ArtifactVaultController;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.connection.domain.type.ConnectionActionSummary;
 import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
 import com.bifos.assistant.connector.handoff.application.DelegatedAskAnswers;
 import com.bifos.assistant.connector.handoff.application.DelegatedTaskCards;
@@ -184,8 +185,9 @@ class WorkResponseContractTest {
         when(connections.view(USER, 10L, HANDOFF)).thenReturn(
             new ConnectionCardView("shop", "쇼핑몰", "DISCONNECTED", false, true, new ConnectionCardView.OAuth("google", true, List.of("token")),
                 List.of(new ConnectionCardView.Field("key", "키", "", true, true, null, false, null, null),
-                    new ConnectionCardView.Field("id", "아이디", "설명", false, false, "^\\d+$", true, "https://example.com", "권한"))),
-            new ConnectionCardView("gone", "gone", "DISCONNECTED", false, false, null, List.of()));
+                    new ConnectionCardView.Field("id", "아이디", "설명", false, false, "^\\d+$", true, "https://example.com", "권한")),
+                List.of("메모 남기기"), ConnectionActionSummary.DIRECT, true),
+            new ConnectionCardView("gone", "gone", "DISCONNECTED", false, false, null, List.of(), List.of(), null, false));
         when(connections.start(USER, 10L, HANDOFF)).thenReturn(new ConnectionStartView("CONNECTED"));
 
         mvc.perform(get("/api/v1/chat/conversations/{id}/handoffs", CONVERSATION)).andExpect(status().isOk());

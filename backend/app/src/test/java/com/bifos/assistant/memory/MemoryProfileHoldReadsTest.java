@@ -329,6 +329,17 @@ class MemoryProfileHoldReadsTest {
 
 
     @Test
+    @DisplayName("묶음은 깨진 연결이 있어도 하루 정리의 깨진 연결 재료에 없고 출처 없는 고치기도 받지 않는다")
+    void linkedRecordIsNotBrokenLinkSource() {
+        CurrentUser member = new CurrentUser(user.id(), user.email(), user.displayName(), 1L, user.role());
+        Memory linked = inTransaction(() -> memories.createDocument(member, "core", "linked-record-movie", "딸린 기록: 영화", "[[missing-ledger]] 에 적었다"));
+
+        assertThat(links.brokenIn(user.id(), Set.of("core"))).isEmpty();
+        assertThat(links.fixable(user.id(), Set.of("core"), linked.id())).isFalse();
+    }
+
+
+    @Test
     @DisplayName("가림이 하나도 없는 사용자(프로필이 꺼진 사용자)의 기억은 원문 그대로 실행에 간다")
     void unheldUserGetsOriginal() {
         CurrentUser off = newUser();

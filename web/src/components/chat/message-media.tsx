@@ -121,6 +121,7 @@ function Photo({
         aria-label={`${attachment.originalName} 크게 보기`}
         className="block rounded-md"
       >
+        {/* eslint-disable-next-line @next/next/no-img-element -- 올린 사진은 로그인 쿠키로 받는 내부 주소라 next/image 최적화를 거치지 않는다 */}
         <img
           data-testid="message-attachment"
           src={url}

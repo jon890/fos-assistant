@@ -1,11 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  type ConnectorTool,
   connectorIconSrc,
   connectorLinkHref,
   connectorAppearanceLinkHref,
-  toolRiskCounts,
 } from "../../packages/shared/src/lib/connection.ts";
 import { formatChangeDate } from "../../packages/shared/src/lib/connection-release.ts";
 
@@ -62,36 +60,6 @@ test("https 가 아니거나 깨진 링크는 null 이다", () => {
       `받으면 안 되는 값: ${String(bad)}`,
     );
   }
-});
-
-function tool(name: string, risk: ConnectorTool["risk"]): ConnectorTool {
-  return {
-    name,
-    title: null,
-    risk,
-    approval: "REQUIRED",
-    grant: true,
-    summary: null,
-    guarded: false,
-  };
-}
-
-test("도구 요약은 위험도 순서를 지키고 0개인 위험도를 뺀다", () => {
-  const counts = toolRiskCounts([
-    tool("a", "DESTRUCTIVE"),
-    tool("b", "WRITE"),
-    tool("c", "READ"),
-    tool("d", "WRITE"),
-  ]);
-  assert.deepEqual(counts, [
-    { risk: "READ", label: "조회", count: 1 },
-    { risk: "WRITE", label: "쓰기", count: 2 },
-    { risk: "DESTRUCTIVE", label: "되돌리기 어려운 쓰기", count: 1 },
-  ]);
-});
-
-test("도구가 없으면 요약도 비어 있다", () => {
-  assert.deepEqual(toolRiskCounts([]), []);
 });
 
 test("표시 링크는 HTTPS ASCII 모양과 500자 상한을 두 주소에 적용한다", () => {

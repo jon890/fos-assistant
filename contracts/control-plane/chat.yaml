@@ -3034,6 +3034,28 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: POST /api/v1/task-catalog/suggestions/prepare
+  /api/v1/task-catalog/suggestions/shown:
+    post:
+      tags:
+      - chat
+      operationId: taskCatalogShownSuggestions
+      description: 화면에 보인 카드의 번호를 적는다. 요청자의 그날 카드가 아닌 번호는 조용히 버리고, 같은 카드를 같은 날 다시 보내도 한 번만 남는다
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskCatalogShownSuggestionsRequest'
+        required: true
+      responses:
+        '204':
+          description: No Content
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/task-catalog/suggestions/shown
   /api/v1/task-catalog/suggestions/{id}/start:
     post:
       tags:
@@ -3092,6 +3114,30 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: POST /api/v1/task-catalog/suggestions/{id}/hide
+  /api/v1/task-catalog/suggestions/{id}/exclude:
+    post:
+      tags:
+      - chat
+      operationId: taskCatalogExcludeSuggestion
+      description: 그 제안을 그날 목록에서 빼고 사용자가 빼 달라고 했다고 적는다. 숨기기와 달리 다음 날 제안에서 같은 근거를 막지 않는다. 그날 카드에 없는 번호면 아무것도 하지 않고 204 다
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: '[0-9a-f]{32}'
+        description: 제안 번호(근거 열쇠의 해시)다
+      responses:
+        '204':
+          description: No Content
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/task-catalog/suggestions/{id}/exclude
   /api/v1/task-catalog/suggestions/{id}/restore:
     post:
       tags:
@@ -3143,7 +3189,7 @@ components:
           - READY
         cards:
           type: array
-          description: READY 일 때만 있다. 하루 5장 이하에서 지금 숨기거나 시작한 제안을 뺀 것이다
+          description: READY 일 때만 있다. 하루 5장 이하에서 지금 숨기거나 시작한 제안과 그날 빼 달라고 한 제안을 뺀 것이다
           items:
             $ref: '#/components/schemas/TaskCatalogSuggestionCard'
     TaskCatalogSuggestionCard:
@@ -3195,6 +3241,19 @@ components:
           type: array
           items:
             type: string
+    TaskCatalogShownSuggestionsRequest:
+      type: object
+      required:
+      - ids
+      properties:
+        ids:
+          type: array
+          minItems: 1
+          maxItems: 20
+          description: 화면에 보인 카드의 번호다. 제목, 근거, 위치, 머문 시간은 받지 않는다
+          items:
+            type: string
+            pattern: '[0-9a-f]{32}'
     TaskCatalogHideSuggestionRequest:
       type: object
       properties:
@@ -4548,11 +4607,12 @@ components:
       properties:
         outcome:
           type: string
-          description: RETRY 는 하위 작업의 막힌 주문서 준비 넘기기만 받는다. 그 밖의 넘기기는 VALIDATION_FAILED 로 거절한다
+          description: RETRY 는 하위 작업의 막힌 주문서 준비 넘기기만 받는다. DONE_UNCONFIRMED 는 로그인됐는지 확인하지 못한 로그인 카드를 사람이 그대로 이어 가게 하는 값이고 로그인 넘기기만 받는다. 그 밖의 넘기기는 VALIDATION_FAILED 로 거절한다
           enum:
           - DONE
           - STOP
           - RETRY
+          - DONE_UNCONFIRMED
     HandoffViewRequest:
       type: object
       required: [state]
@@ -5267,7 +5327,7 @@ components:
     ResumeRef:
       type: object
       nullable: true
-      description: '[이어 하기] 로 보낸 글이 어디서 왔는지다. 아침 브리핑 답의 항목이면 messageId 와 itemId 가, 맡길 일 탭의 하다 만 일이면 catalog 가 찬다. 빈 칸은 보내지 않는다. [이어 하기] 로 보낸 글이 아니면 null 이다'
+      description: '[이어 하기] 로 보낸 글이 어디서 왔는지다. 아침 브리핑 답의 항목이면 messageId 와 itemId 가, 맡길 일 탭의 하다 만 일이면 catalog 가, 할 일의 "지금 하기" 로 보낸 글이면 followUp 이 찬다. 빈 칸은 보내지 않는다. 그런 단추로 보낸 글이 아니면 null 이다'
       properties:
         messageId:
           type: integer
@@ -5276,6 +5336,9 @@ components:
           type: string
         catalog:
           $ref: '#/components/schemas/ResumeCatalog'
+        followUp:
+          type: string
+          description: 할 일의 "지금 하기" 로 보낸 글이면 그 할 일의 id 다
     ResumeCatalog:
       type: object
       required: [lead, stops]
@@ -5549,7 +5612,7 @@ components:
           description: 공개로 확인한 사이트 이름이다. 확인하지 못했거나 siteName과 글이 같으면 필드를 생략한다. 다른 사이트의 이름표와 글이 같은 이름은 저장하지 않아 여기 나오지 않고, 비슷하기만 한 이름은 그대로 둔다. 지금 웹은 그리지 않는다
     ConnectionCardView:
       type: object
-      required: [connectorId, connectorTitle, status, saved, available, oauth, fields]
+      required: [connectorId, connectorTitle, status, saved, available, oauth, fields, examples, actionSummary, secretCopied]
       properties:
         connectorId:
           type: string
@@ -5567,6 +5630,23 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Field'
+        examples:
+          type: array
+          description: 맡길 수 있는 일의 예시 제목이다. 플러그인이 선언한 순서로 셋까지이고, 선언하지 않았으면 빈 목록이다
+          maxItems: 3
+          items:
+            type: string
+        actionSummary:
+          $ref: '#/components/schemas/ConnectionActionSummary'
+        secretCopied:
+          type: boolean
+          description: 넣은 값의 사본이 에이전트 설정에도 남는가. 참이면 암호화해 저장한다는 안내를 보이지 않는다
+    ConnectionActionSummary:
+      type: string
+      nullable: true
+      description: 도구를 실행하는 방식이다. READ_ONLY 는 보기만, DIRECT 는 쓰기를 부탁하면 바로, APPROVED_ONLY 는 돈이 나가는 일을 승인받아, MIXED 는 둘 다,
+        UNDECLARED 는 도구 선언이 없어 부탁하면 바로 하는 것이다. 카탈로그에 없는 플러그인이면 null 이다
+      enum: [READ_ONLY, DIRECT, APPROVED_ONLY, MIXED, UNDECLARED, null]
     Field:
       type: object
       required: [key, label, description, secret, required, pattern, options, guideUrl, guideText]

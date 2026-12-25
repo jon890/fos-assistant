@@ -30,6 +30,7 @@ export function offerLive(
     offer.status === "OPEN" ||
     offer.status === "EXPIRED" ||
     approval === "READY" ||
+    approval === "WAITING" ||
     approval === "EXPIRED"
   );
 }

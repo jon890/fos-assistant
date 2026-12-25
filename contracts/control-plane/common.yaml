@@ -65,7 +65,7 @@ components:
       - enabled
     AgentConnectionResponse:
       type: object
-      required: [connectorId, title, connectionStatus, bound, status, restartRequired, applyFailed, removed, toolCount, skills, skippedSkills]
+      required: [connectorId, title, connectionStatus, bound, status, restartRequired, applyFailed, removed, toolCount, skills, skippedSkills, installStalled]
       properties:
         connectorId:
           type: string
@@ -99,6 +99,9 @@ components:
           description: 마지막 설치에서 빠진 에이전트용 스킬이다. 바인딩이 없으면 빈 목록이다
           items:
             $ref: '#/components/schemas/SkippedSkillResponse'
+        installStalled:
+          type: boolean
+          description: 첫 설치 호출이 실패해 멈춰 있는가. 참이면 몇 분 안에 쓸 수 있다고 안내하지 않는다. 바인딩이 없으면 거짓이다
     SkippedSkillResponse:
       type: object
       required: [name, reasons]
@@ -641,7 +644,8 @@ components:
           type: string
     PurchaseApprovalStatus:
       type: string
-      enum: [READY, EXECUTING, FINISHED, EXPIRED]
+      description: WAITING 은 승인을 눌렀지만 같은 사용자의 다른 구매가 제출 중이라 기다리는 상태다. 이때는 STOP 만 받고, 같은 승인을 다시 보내면 지금 카드를 준다
+      enum: [READY, WAITING, EXECUTING, FINISHED, EXPIRED]
     FollowUpView:
       x-log-fields: [id, status]
       type: object
@@ -657,6 +661,7 @@ components:
       - acceptedAt
       - closedAt
       - paymentResumable
+      - startText
       properties:
         id:
           type: string
@@ -692,6 +697,29 @@ components:
         paymentResumable:
           type: boolean
           description: 결제 넘기기를 나중에 하기로 내린 결제 할 일이고, 그 결제를 "지금 하기" 로 이어 갈 수 있으면 참이다. 참일 때만 할 일 줄에 "지금 하기" 단추를 둔다
+        startText:
+          type: string
+          nullable: true
+          description: 이 할 일을 "지금 하기" 로 시작하면 사용자 메시지로 보낼 글이다. 예약 작업에 사용자가 저장해 둔 글이고 300자까지다. 챙기는(OPEN) 할 일에 저장한 글이 있을 때만 차고, 글을 풀지 못하면 null 이다. null 이 아닐 때만 글을 그대로 보이고 "지금 하기" 단추를 둔다. 결제 할 일은 늘 null 이라 paymentResumable 과 함께 참이 되지 않는다
+    FollowUpStartView:
+      type: object
+      description: 할 일의 "지금 하기" 를 누른 결과다
+      required:
+      - outcome
+      - conversationId
+      properties:
+        outcome:
+          $ref: '#/components/schemas/FollowUpStartOutcome'
+        conversationId:
+          type: string
+          format: uuid
+          description: 시작 글을 넣은 기본 대화다. 이미 시작했으면 앞서 넣은 대화다
+    FollowUpStartOutcome:
+      type: string
+      description: STARTED 는 시작 글을 기본 대화에 넣었다. ALREADY_STARTED 는 앞서 넣은 글이 대기 중이거나 그 글로 시작한 실행이 끝나지 않아 새로 넣지 않았다
+      enum:
+      - STARTED
+      - ALREADY_STARTED
     FollowUpConfirmView:
       x-log-fields: [followUpId, answerExecutionId, state]
       type: object
@@ -1702,6 +1730,7 @@ components:
       - BROWSER_HUMAN_HELD
       - BROWSER_LOGIN_BUSY
       - BROWSER_LOGIN_NOT_DONE
+      - BROWSER_LOGIN_UNCONFIRMED
       - BROWSER_APPROVAL_RUNNING
       - BROWSER_AGENT_CONTROL_OFF
       - SAVED_LOGIN_NOT_FOUND
