@@ -18,7 +18,7 @@ import type {
 interface CollectedParts {
   plain?: PartResource;
   html?: PartResource;
-  attachments: { filename: string; mime_type: string; size: number }[];
+  attachments: PartResource[];
 }
 
 export function headers(
@@ -186,17 +186,31 @@ function collect(part: PartResource | null | undefined, found: CollectedParts) {
     typeof part.mimeType === "string" ? part.mimeType.toLowerCase() : "";
   if (typeof part.filename === "string" && part.filename) {
     if (found.attachments.length < ATTACHMENTS_MAX)
-      found.attachments.push({
-        filename: truncateCodePoints(part.filename, FILENAME_MAX_CHARS),
-        mime_type: truncateCodePoints(mime, HEADER_MAX_CHARS),
-        size: typeof part.body?.size === "number" ? part.body.size : 0,
-      });
+      found.attachments.push(part);
     return;
   }
   if (mime.startsWith("multipart/"))
     for (const child of part.parts ?? []) collect(child, found);
   else if (mime === "text/plain" && !found.plain) found.plain = part;
   else if (mime === "text/html" && !found.html) found.html = part;
+}
+/** 결과에 보이는 첨부 한 줄이다. `index` 는 1부터 세고 `read_attachment` 가 같은 번호로 그 첨부를 찾는다. */
+export function attachmentSummary(part: PartResource, index: number) {
+  return {
+    index: index + 1,
+    filename: truncateCodePoints(String(part.filename), FILENAME_MAX_CHARS),
+    mime_type: truncateCodePoints(
+      typeof part.mimeType === "string" ? part.mimeType.toLowerCase() : "",
+      HEADER_MAX_CHARS,
+    ),
+    size: typeof part.body?.size === "number" ? part.body.size : 0,
+  };
+}
+/** 메일의 첨부 조각이다. 차례는 `get_message` 의 `attachments` 와 같다. */
+export function attachmentParts(resource: MessageResource) {
+  const found: CollectedParts = { attachments: [] };
+  collect(resource?.payload, found);
+  return found.attachments;
 }
 export function labels(resource: MessageResource) {
   return Array.isArray(resource?.labelIds)
@@ -236,7 +250,7 @@ export async function message(
     labels: labels(resource),
     body: truncateCodePoints(body, limit),
     body_truncated: codePoints(body) > limit,
-    attachments: found.attachments,
+    attachments: found.attachments.map(attachmentSummary),
   };
 }
 export function summary(resource: MessageResource) {

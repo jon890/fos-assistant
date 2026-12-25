@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.registry.application;
 
+import com.bifos.assistant.mcp.registry.domain.ToolOneOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -96,6 +97,61 @@ class McpToolRegistryTest {
 
 
     @Test
+    @DisplayName("받은 그대로 넘기는 칸은 값 목록과 한도를 스키마에 알리되, 빈 글과 목록에 없는 글도 다듬지 않고 도구에 준다")
+    void passesTextAsGiven() {
+        record Arguments(@ToolField(values = {
+            "on", "off"}, minLength = 1, asGiven = true) String state){
+        }
+
+        assertThat(JSON.readTree(JSON.writeValueAsString(ToolArguments.schemaOf(Arguments.class)))).isEqualTo(JSON.readTree("""
+            {"type": "object", "required": ["state"], "properties": {"state": {"type": "string", "minLength": 1, "enum": ["on", "off"]}}}"""));
+        for (String given : List.of("", " on ", "done")) {
+            assertThat(ToolArguments.read(Arguments.class, JSON.createObjectNode().put("state", given))).isEqualTo(new Arguments(given));
+        }
+        assertThatThrownBy(() -> ToolArguments.read(Arguments.class, JSON.createObjectNode().put("state", 1))).isInstanceOf(McpArgumentsRejected.class);
+    }
+
+
+    @Test
+    @DisplayName("정수의 최솟값은 스키마에 나오고 그보다 작으면 인자 오류이며, 대소문자를 가리지 않는 enum 은 큰 글자도 받는다")
+    void limitsMinimumAndIgnoresCase() {
+        record Arguments(@ToolField(min = 0) int offset, @ToolField(ignoreCase = true) SampleOrderArguments.Size size) {
+        }
+
+        assertThat(JSON.readTree(JSON.writeValueAsString(ToolArguments.schemaOf(Arguments.class))).at("/properties/offset"))
+            .isEqualTo(JSON.readTree("{\"type\": \"integer\", \"minimum\": 0}"));
+        assertThat(ToolArguments.read(Arguments.class, JSON.readTree("{\"offset\": 0, \"size\": \"LARGE\"}")))
+            .isEqualTo(new Arguments(0, SampleOrderArguments.Size.LARGE));
+        assertThatThrownBy(() -> ToolArguments.read(Arguments.class, JSON.readTree("{\"offset\": -1, \"size\": \"large\"}")))
+            .isInstanceOf(McpArgumentsRejected.class);
+    }
+
+
+    @Test
+    @DisplayName("하나만 받는 칸들은 스키마의 oneOf 로 나오고, 둘 다 주거나 하나도 주지 않으면 인자 오류다")
+    void acceptsExactlyOneOf() {
+        assertThat(JSON.readTree(JSON.writeValueAsString(ToolArguments.schemaOf(EitherArguments.class)))).isEqualTo(JSON.readTree("""
+            {"type": "object", "required": [], "properties": {"site": {"type": "string"}, "topic": {"type": "string"}},
+             "oneOf": [{"required": ["site"]}, {"required": ["topic"]}]}"""));
+        assertThat(ToolArguments.read(EitherArguments.class, JSON.readTree("{\"site\": \"가\", \"topic\": null}"))).isEqualTo(new EitherArguments("가", null));
+        for (String rejected : List.of("{}", "{\"site\": \"가\", \"topic\": \"나\"}")) {
+            assertThatThrownBy(() -> ToolArguments.read(EitherArguments.class, JSON.readTree(rejected))).as(rejected).isInstanceOf(McpArgumentsRejected.class);
+        }
+        assertThatThrownBy(() -> ToolArguments.schemaOf(WrongChoice.class)).isInstanceOf(IllegalStateException.class).hasMessageContaining("ToolOneOf");
+    }
+
+
+    @Test
+    @DisplayName("값 목록을 받은 그대로 넘기는 표시 없이 쓰면 시작하지 않는다")
+    void refusesValuesWithoutAsGiven() {
+        record Arguments(@ToolField(values = "on") String state) {
+        }
+
+        assertThatThrownBy(() -> ToolArguments.schemaOf(Arguments.class)).isInstanceOf(IllegalStateException.class).hasMessageContaining("asGiven");
+    }
+
+
+    @Test
     @DisplayName("이름이 겹치면 시작하지 않는다")
     void refusesDuplicateName() {
         assertThatThrownBy(() -> TestToolCatalogs.registryOf(new SampleOrderTool(), new SampleOrderTool()))
@@ -130,6 +186,15 @@ class McpToolRegistryTest {
             .isInstanceOf(IllegalStateException.class).hasMessageContaining("도구 인자로 쓸 수 없는 타입이다");
     }
 
+
+    @ToolOneOf({"site", "topic"})
+    private record EitherArguments(@Nullable String site, @Nullable String topic) {
+    }
+
+    /** 하나만 받는 칸이 필수다. */
+    @ToolOneOf("site")
+    private record WrongChoice(String site) {
+    }
 
     /** 도구 클래스와 인자 record, 지시문 파일만으로 더한 견본 도구다. 테스트 클래스 밖에 두면 app 테스트의 bean 검색에 잡혀 실제 도구 목록에 섞인다. */
     @McpToolBean
