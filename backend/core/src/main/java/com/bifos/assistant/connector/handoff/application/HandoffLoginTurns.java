@@ -25,6 +25,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.BiFunction;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -194,6 +195,17 @@ public class HandoffLoginTurns {
      * @return 붙잡은 표. 붙잡지 않았으면 비었다
      */
     public Optional<BrowserTurnHold> hold(Long userId, Long originExecutionId) {
+        return hold(userId, originExecutionId, turns::hold);
+    }
+
+
+    /** {@link #hold} 와 같되 그 하위 작업이 같은 열쇠로 브라우저를 다시 받으면 저절로 풀린다. 카드를 닫지 못했을 때만 {@link #release} 로 놓는다. */
+    Optional<BrowserTurnHold> holdSubtask(Long userId, Long originExecutionId) {
+        return hold(userId, originExecutionId, turns::holdUntilUsed);
+    }
+
+
+    private Optional<BrowserTurnHold> hold(Long userId, Long originExecutionId, BiFunction<Long, String, Optional<BrowserTurnHold>> holding) {
         try {
             if (originExecutionId == null) {
                 return Optional.empty();
@@ -201,7 +213,7 @@ public class HandoffLoginTurns {
             return executions.findById(originExecutionId)
                 .filter(execution -> userId.equals(execution.userId()))
                 .map(BrowserTurnKeys::of)
-                .flatMap(key -> turns.hold(userId, key));
+                .flatMap(key -> holding.apply(userId, key));
         } catch (RuntimeException ex) {
             log.warn("이어 가기 전에 브라우저 차례 자리를 붙잡지 못했다 kind={}", ex.getClass().getSimpleName());
             return Optional.empty();

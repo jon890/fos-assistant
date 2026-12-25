@@ -48,7 +48,7 @@ import org.junit.jupiter.api.Test;
 
 /** 돌려주기가 닫은 카드의 글을 넣는 길을 본다. 규칙은 {@code docs/features/browser/browser-lock/design.md} 의 「실패와 일관성」 의 돌려주기 부분 실패다. */
 class BrowserGiveBackResumerTest {
-    private static final BrowserTurnHold HOLD = new BrowserTurnHold("turn:30", 1L);
+    private static final BrowserTurnHold HOLD = new BrowserTurnHold("turn:30", 1L, false);
 
     private static final CurrentUser USER = new CurrentUser(7L, "owner@example.com", "주인", 1L, UserRole.MEMBER);
     private static final String TEXT = "브라우저를 돌려줬어요";

@@ -39,6 +39,8 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -1082,11 +1084,18 @@ class BrowserTurnsTest {
     }
 
 
-    @Test
-    @DisplayName("붙잡힌 답이 3분 넘게 돌아도 자리를 지키고, 끝난 뒤 3분 안에 이어 가지 않으면 기다리던 일에 넘긴다")
-    void holdCountsFromEndOfRunningTurn() {
+    @ParameterizedTest(name = "사람 차지를 거침 {0}")
+    @ValueSource(booleans = {false, true})
+    @DisplayName("붙잡힌 답이 브라우저를 쓰지 않고 3분 넘게 돌아도 자리를 지키고, 끝난 뒤 3분 안에 이어 가지 않으면 기다리던 일에 넘긴다")
+    void holdCountsFromEndOfRunningTurn(boolean afterHuman) {
         turns.request(USER, "turn:1", 3L, false);
+        if (afterHuman) {
+            human.set(Optional.of(card()));
+            turns.refresh(USER);
+        }
         turns.hold(USER, "turn:1");
+        human.set(Optional.of(HumanCharge.NOBODY));
+        turns.refresh(USER);
         turns.request(USER, "turn:2", 4L, false);
         for (int minute = 0; minute < 5; minute++) {
             clock.advance(Duration.ofMinutes(1));

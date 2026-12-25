@@ -340,9 +340,23 @@ public class BrowserTurns {
      * @return 붙잡은 표. 그 열쇠가 줄에 없으면 비었다
      */
     public Optional<BrowserTurnHold> hold(Long userId, String key) {
+        return hold(userId, key, false);
+    }
+
+
+    /**
+     * {@link #hold} 와 같이 붙잡되, 그 열쇠가 브라우저를 다시 받으면 저절로 풀린다. 하위 작업은 같은 열쇠로 이어 가 {@link #handOver} 를 거치지 않고 표를 놓아 줄 쪽도
+     * 없다. 남겨 두면 일이 끝난 뒤에도 다음 일이 {@code resume-hold} 만큼 기다린다.
+     */
+    public Optional<BrowserTurnHold> holdUntilUsed(Long userId, String key) {
+        return hold(userId, key, true);
+    }
+
+
+    private Optional<BrowserTurnHold> hold(Long userId, String key, boolean untilUsed) {
         BrowserTurnLine line = line(userId);
         synchronized (line) {
-            return line.passing || !line.inLine(key) ? Optional.empty() : Optional.of(line.holdForResume(key, clock.instant()));
+            return line.passing || !line.inLine(key) ? Optional.empty() : Optional.of(line.holdForResume(key, untilUsed, clock.instant()));
         }
     }
 

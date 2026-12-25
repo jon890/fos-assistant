@@ -57,7 +57,7 @@ class HandoffLoginContinuationTest {
     private static final Long AGENT_ID = 4L;
     /** 카드를 띄운 turn 의 루트 실행이다. 이어 간 답이 그 답을 잇는다. */
     private static final Long ORIGIN_ID = 5L;
-    private static final BrowserTurnHold HOLD = new BrowserTurnHold("turn:5", 1L);
+    private static final BrowserTurnHold HOLD = new BrowserTurnHold("turn:5", 1L, false);
 
     private final ConversationAccess access = mock(ConversationAccess.class);
     private final AgentService agents = mock(AgentService.class);

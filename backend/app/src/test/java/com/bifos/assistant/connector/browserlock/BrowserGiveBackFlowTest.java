@@ -31,7 +31,10 @@ import com.bifos.assistant.shared.concurrent.VirtualThreadBackgroundTasks;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
+import com.bifos.assistant.chat.nextturn.application.PendingMessageService;
 import com.bifos.assistant.chat.turn.application.ChatService;
+import com.bifos.assistant.chat.turn.application.TurnCancellation;
+import com.bifos.assistant.chat.turn.application.TurnHandle;
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
 import com.bifos.assistant.connector.payment.application.PaymentContinuations;
 import com.bifos.assistant.connector.payment.application.PaymentFlows;
@@ -64,6 +67,8 @@ import com.bifos.assistant.mcp.McpCallSigner;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.browser.login.application.LoginScreens;
 import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
+import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -193,6 +198,15 @@ class BrowserGiveBackFlowTest {
 
     @Autowired
     ChatService chat;
+
+    @Autowired
+    TurnCancellation chatTurns;
+
+    @Autowired
+    PendingMessageService pendingMessages;
+
+    @Autowired
+    DelegatedSubtaskRepository subtasks;
 
     private AppUser owner;
     private Agent agent;
@@ -685,6 +699,69 @@ class BrowserGiveBackFlowTest {
     }
 
 
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"띠", "카드"})
+    @DisplayName("하위 작업이 띄운 카드에서 다 했어요를 누르고 그 하위 작업이 브라우저를 받아 일을 끝내면, 기다리던 다른 대화의 일이 바로 차례를 받는다")
+    void finishedSubtaskReleasesTurn(String from) {
+        AgentExecution run = McpCallSigner.running(executions, agents, owner.id(), conversation.id(), PROFILE, "fos-" + UUID.randomUUID());
+        DelegatedSubtask subtask = subtasks.saveAndFlush(DelegatedSubtask.waiting(null, 0, "give-back-" + UUID.randomUUID(), owner.id(), conversation.id(),
+            origin.id(), null, agent.id(), "이름", "지시", List.of(), "fos-" + UUID.randomUUID(), null, now));
+        jdbc.update("UPDATE delegated_subtask SET work_id = id, status = 'RUNNING', current_execution_id = ? WHERE id = ?", run.id(), subtask.id());
+        jdbc.update("UPDATE agent_execution SET subtask_id = ? WHERE id = ?", subtask.id(), run.id());
+        run = executions.findById(run.id()).orElseThrow();
+        assertThat(turnRequests.request(run).granted()).isTrue();
+        UUID card = card("CAPTCHA", now, run, conversation);
+        AgentExecution other = waitingElsewhere();
+
+        assertThat(finish(from, card)).isEqualTo(HandoffCloseResult.RESUMED);
+        browserTurns.refresh(owner.id());
+        assertThat(turnRequests.request(other).granted()).as("하위 작업이 아직 이어 받지 않았다").isFalse();
+        assertThat(turnRequests.request(run).granted()).as("하위 작업이 이어 받는다").isTrue();
+        jdbc.update("UPDATE delegated_subtask SET status = 'SUCCEEDED' WHERE id = ?", subtask.id());
+        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", run.id());
+        browserTurns.refresh(owner.id());
+
+        assertThat(turnRequests.request(other).granted()).as("하위 작업이 끝났다").isTrue();
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"띠", "카드"})
+    @DisplayName("답이 도는 중에 확인 카드를 마치고 그 답이 브라우저를 더 쓴 뒤 끝나면, 마침 글로 열린 답이 자리를 물려받고 그 답까지 끝나면 다른 대화의 일이 바로 받는다")
+    void queuedCardAnswerInheritsAndReleasesTurn(String from) throws Exception {
+        TurnHandle handle = chatTurns.open(owner.id(), conversation.id());
+        AgentExecution asking = McpCallSigner.running(executions, agents, owner.id(), conversation.id(), PROFILE, "fos-" + UUID.randomUUID());
+        assertThat(turnRequests.request(asking).granted()).isTrue();
+        // 차례를 받은 뒤에 띄운 카드다. 앞 시각이면 다른 일이 화면을 쓴 것으로 보아 서버가 바로 이어 가는 길로 간다
+        UUID card = card("CAPTCHA", clock.instant().plusSeconds(1), asking, conversation);
+        AgentExecution other = waitingElsewhere();
+
+        assertThat(finish(from, card)).isEqualTo(HandoffCloseResult.CONTINUE);
+        if ("카드".equals(from)) {
+            // 웹이 CONTINUE 를 받고 대화가 바빠 대기 줄에 넣는 글이다
+            pendingMessages.enqueueCard(user(), conversation.id(), HandoffNeed.CAPTCHA.done(), asking.id(), false);
+        }
+        assertThat(turnRequests.request(asking).granted()).as("돌던 답이 브라우저를 더 쓴다").isTrue();
+        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", asking.id());
+        chatTurns.close(handle);
+        assertThat(sent()).filteredOn(text -> text.contains(HandoffNeed.CAPTCHA.done())).hasSize(1);
+        background.awaitIdle(Duration.ofSeconds(20));
+
+        // 가짜 런타임은 답을 끝내지 않고 예외를 내므로 마침 글로 열린 답의 실행은 도는 채로 남는다
+        AgentExecution resumed = executions.findAll().stream()
+            .filter(run -> conversation.id().equals(run.conversationId()) && run.id() > other.id())
+            .findFirst()
+            .orElseThrow();
+        assertThat(resumed.status()).isEqualTo(ExecutionStatus.RUNNING);
+        browserTurns.refresh(owner.id());
+        assertThat(turnRequests.request(other).granted()).as("마침 글로 열린 답이 도는 동안").isFalse();
+        assertThat(turnRequests.request(resumed).granted()).as("마침 글로 열린 답이 먼저 받는다").isTrue();
+        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", resumed.id());
+        browserTurns.refresh(owner.id());
+        assertThat(turnRequests.request(other).granted()).as("마침 글로 열린 답이 끝났다").isTrue();
+    }
+
+
     /** 결제 화면 판단을 바로 돌리지 않고 모은다. */
     private List<Runnable> queueJudgements() {
         List<Runnable> judging = new ArrayList<>();
@@ -807,6 +884,7 @@ class BrowserGiveBackFlowTest {
         // 결제와 로그인 카드도 지운다. 남기면 같은 탭 이름으로 카드를 찾는 다른 테스트가 집어 간다
         jdbc.update("DELETE FROM connector_action WHERE user_id IN (SELECT id FROM app_user WHERE email = 'give-back@example.com')");
         jdbc.update("DELETE FROM user_browser WHERE user_id IN (SELECT id FROM app_user WHERE email = 'give-back@example.com')");
+        jdbc.update("DELETE FROM delegated_subtask WHERE user_id IN (SELECT id FROM app_user WHERE email = 'give-back@example.com')");
         McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
         jdbc.update("DELETE FROM chat_message WHERE conversation_id IN (SELECT id FROM conversation WHERE title = ?)", TITLE);
         jdbc.update("DELETE FROM conversation WHERE title = ?", TITLE);
