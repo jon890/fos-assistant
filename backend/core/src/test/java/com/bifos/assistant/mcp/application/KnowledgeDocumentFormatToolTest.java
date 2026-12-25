@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.tool.knowledge.application.McpKnowledgeTools;
 import com.bifos.assistant.memory.taskknowledge.application.TaskOverlayRules;
 import com.bifos.assistant.memory.taskknowledge.config.TaskOverlayProperties;
 import static org.assertj.core.api.Assertions.assertThat;

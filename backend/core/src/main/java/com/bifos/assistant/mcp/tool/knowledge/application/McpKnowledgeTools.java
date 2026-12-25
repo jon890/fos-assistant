@@ -1,5 +1,9 @@
-package com.bifos.assistant.mcp.application;
+package com.bifos.assistant.mcp.tool.knowledge.application;
 
+import com.bifos.assistant.mcp.application.McpToolService;
+import com.bifos.assistant.mcp.application.McpMemoryRemember;
+import com.bifos.assistant.mcp.application.McpSimilarTopics;
+import com.bifos.assistant.mcp.application.McpCaptureJudge;
 import static com.bifos.assistant.mcp.application.McpToolService.failure;
 import static com.bifos.assistant.mcp.application.McpToolService.saveResult;
 import static com.bifos.assistant.mcp.application.McpToolService.success;
@@ -188,7 +192,7 @@ public class McpKnowledgeTools {
     /**
      * 쓰기 결과마다의 저장 여부와 상태다. 결과를 더하고 짝을 빠뜨리면 컴파일되지 않는다. 보관만 내는 결과는 쓰기에서 나올 수 없다.
      */
-    static MemorySaveStatus statusOf(Outcome outcome) {
+    public static MemorySaveStatus statusOf(Outcome outcome) {
         return switch (outcome) {
             case CREATED -> MemorySaveStatus.CREATED;
             case UPDATED, UPDATED_HELD -> MemorySaveStatus.UPDATED;

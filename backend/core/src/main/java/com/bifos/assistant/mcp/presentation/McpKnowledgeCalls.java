@@ -5,7 +5,7 @@ import static com.bifos.assistant.mcp.presentation.McpRpc.invalidParams;
 import static com.bifos.assistant.mcp.presentation.McpRpc.response;
 
 import com.bifos.assistant.mcp.tool.memory.domain.MemoryKindArguments;
-import com.bifos.assistant.mcp.application.McpKnowledgeTools;
+import com.bifos.assistant.mcp.tool.knowledge.application.McpKnowledgeTools;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import java.util.Map;
 import java.util.Set;
