@@ -33,9 +33,6 @@ PLACEHOLDER_BASE_URL = "https://service.example"
 TOOL_NAME_WORDS_RE = re.compile(r"[a-z][a-z0-9]*(_[a-z0-9]+)+")
 # 설명은 영어 요지 한 문장으로 시작한다. 첫 `.` 까지가 ASCII 이고 세 글자 이상의 낱말이 셋 이상이다.
 ENGLISH_LEAD_RE = re.compile(r"([A-Za-z0-9 ,'()/-]+)\.(\s|$)")
-# 영어 요지 검사를 받지 않는 플러그인이다. **늘리지 않는다.** 설명을 고치는 PR 에서 목록에서 뺀다.
-# 토스증권은 설명을 바꾸면 manifest SHA 가 바뀌어 열린 금융 승인이 무효가 되고, Gmail 은 설명이 모델 지시문이라 따로 동작을 확인해야 한다.
-ENGLISH_LEAD_EXEMPT = frozenset({"gmail", "tossinvest"})
 # 대표 설명은 할 수 있는 일과 승인 범위를 쓴다. 사이트 로그인 안내는 대화 안 로그인 카드가 맡으므로 로그인 절차나
 # 로그인한 브라우저를 전제로 하는 낱말을 쓰지 않는다(docs/features/connectors/connector-tiers/design.md 의 DECISION6).
 DESCRIPTION_BANNED_WORDS = ("로그인", "내 브라우저")
@@ -134,14 +131,12 @@ def closed_risk_problems(declared: dict) -> list[str]:
     return problems
 
 
-def tool_search_problems(name: str, tools: dict) -> list[str]:
+def tool_search_problems(tools: dict) -> list[str]:
     """도구 검색이 영어 낱말로 도구를 찾게 하는 선언의 위반이다."""
     problems = []
     for tool, spec in tools.items():
         if not TOOL_NAME_WORDS_RE.fullmatch(tool):
             problems.append("도구 이름이 영어 낱말 둘 이상의 snake_case 가 아니다: %s" % tool)
-        if name in ENGLISH_LEAD_EXEMPT:
-            continue
         lead = ENGLISH_LEAD_RE.match(str(spec.get("description", "")))
         words = [w.lower() for w in re.findall(r"[A-Za-z]{3,}", lead.group(1))] if lead else []
         if len(words) < 3 or not set(words) & set(tool.split("_")):
@@ -244,7 +239,7 @@ def check_connector(root: pathlib.Path, repo: pathlib.Path, load_connector) -> l
 
     tools = declared.get("tools", {})
     problems.extend(closed_risk_problems(declared))
-    problems.extend(tool_search_problems(name, tools))
+    problems.extend(tool_search_problems(tools))
     for tool, spec in tools.items():
         if spec.get("risk") != "READ" and not str(spec.get("title", "")).strip():
             problems.append("READ 가 아닌 도구에 title 이 없다: %s" % tool)
@@ -515,7 +510,7 @@ class ContractCatchesViolationsTest(base.ConnectorGateCase):
                 self.assert_reported(problems, "tier 는")
 
     def test_tool_without_english_lead_is_reported(self):
-        """새 플러그인의 설명이 영어 요지로 시작하지 않거나 도구 이름의 낱말이 없으면 위반이다."""
+        """설명이 영어 요지로 시작하지 않거나 도구 이름의 낱말이 없으면 위반이다."""
         github = CONNECTORS / "github"
         for description in ("이슈를 읽습니다.", "Read records quickly online. 이슈를 읽습니다.", "Get. 읽습니다."):
             with self.subTest(description=description):
