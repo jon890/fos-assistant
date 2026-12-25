@@ -2,12 +2,13 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { setTimeout as pause } from "node:timers/promises";
 import { desk } from "./dialog-desk.ts";
 import { SHOP } from "./live-browser.ts";
 
 test(
   "실제 Chromium 에서 비서의 누르기가 연 새 창",
-  { skip: !process.env.TEST_CHROMIUM, timeout: 60_000 },
+  { skip: !process.env.TEST_CHROMIUM, timeout: 120_000 },
   async (t) => {
     const { live, read, act, go, trim, fresh, loaded } = await desk(t);
     const viewer = "window.open('/viewer','_blank','width=800,height=600')";
@@ -54,6 +55,55 @@ test(
       const { opened } = await press("window.open('/go')");
       assert.deepEqual(opened, []);
     });
+
+    await t.test(
+      "응답이 늦은 주소가 결제 주소로 넘어가면 기다렸다가 닫는다",
+      async () => {
+        live.redirects.set("/late", { status: 302, location: "/checkout" });
+        live.delays.set("/late", 4000);
+        const { opened } = await press("window.open('/late')");
+        assert.deepEqual(opened, []);
+      },
+    );
+
+    await t.test(
+      "첫 누르기가 새 창을 열면 남은 누르기를 하지 않고 멈춘다",
+      async () => {
+        live.pages.set(
+          "/start",
+          `<button onclick="${viewer}">열기</button><button onclick="document.title='눌림'">다음</button>`,
+        );
+        const tab = await fresh();
+        await go("start");
+        const { answer } = await act((await read()).answer, ["열기", "다음"]);
+        assert.equal(answer.result?.done, 1);
+        assert.equal(answer.result?.stopped, "changed");
+        assert.equal(await live.evaluate(tab, "document.title"), "");
+        assert.equal((await live.tabs()).length, 2);
+      },
+    );
+
+    await t.test(
+      "다른 요소에 덮여 누르지 못한 동안 열린 창은 남기지 않는다",
+      async () => {
+        live.pages.set(
+          "/start",
+          `<button>열기</button><div style="position:fixed;inset:0;background:#fff">광고</div>`,
+        );
+        const tab = await fresh();
+        await go("start");
+        const seen = (await read()).answer;
+        const pressing = act(seen, ["열기"]);
+        await pause(700);
+        await live.evaluate(tab, viewer + ";0");
+        const { answer } = await pressing;
+        assert.equal(answer.result?.done, 0);
+        assert.deepEqual(
+          (await live.tabs()).map(({ id }) => id),
+          [tab],
+        );
+      },
+    );
 
     await t.test("주소 없이 연 빈 창은 남기지 않는다", async () => {
       const { opened } = await press("window.open('')");
