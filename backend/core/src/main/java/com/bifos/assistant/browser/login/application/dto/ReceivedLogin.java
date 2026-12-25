@@ -12,7 +12,7 @@ import java.util.Set;
 
 /**
  * 사람이 한 사이트에서 낸 아이디와 비밀번호 한 벌이다. 받은 사이트와 때, 사이트의 답을 값과 함께 묶어 쥐기, 다시 넣기, 저장이 모두 이 묶음만 주고받는다
- * (docs/features/connectors/card-statement/design.md 의 「지키는 규칙」). 묶음은 바꾸지 않고 새로 만든다. 값 바이트는 묶음마다 따로 갖고, 다 쓴 쪽이
+ * (docs/features/browser/in-chat-login/design.md 의 「PR11 저장하는 때」). 묶음은 바꾸지 않고 새로 만든다. 값 바이트는 묶음마다 따로 갖고, 다 쓴 쪽이
  * {@link #wipe()} 로 지운다.
  *
  * @param site 값을 받은 화면의 등록 도메인이고 저장할 줄이다
