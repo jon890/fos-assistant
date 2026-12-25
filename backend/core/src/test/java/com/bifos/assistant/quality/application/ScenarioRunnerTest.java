@@ -861,7 +861,8 @@ class ScenarioRunnerTest {
         verify(runtime).submit(judgeInput.capture());
         String input = judgeInput.getValue().input();
         assertThat(input).containsSubsequence("{\"conditions\": [{\"condition\": ", "\"reason\": ", "\"met\": true 또는 false}]}");
-        assertThat(input).contains("A 이거나 B", "~하지 않는다", "하나의 조건으로 묶어", "기대한 뜻에 없는 조건을 더하지 않는다").doesNotContain("match");
+        assertThat(input).contains("A 이거나 B", "~하지 않는다", "하나의 조건으로 묶어", "기대한 뜻에 없는 조건을 더하지 않는다",
+            "허용하는 설명은 조건으로 세우지 않고", "\"~하지 않는다\" 조건으로 바꿔 적고").doesNotContain("match");
     }
 
 
