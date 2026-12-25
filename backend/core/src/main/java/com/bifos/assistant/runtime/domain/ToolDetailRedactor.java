@@ -4,7 +4,6 @@ import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import tools.jackson.core.JacksonException;
@@ -56,12 +55,8 @@ public final class ToolDetailRedactor {
     private static final ObjectReader STRICT_READER = MAPPER.readerFor(JsonNode.class)
         .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
 
-    private static final Pattern ASSIGNMENT = Pattern.compile("(?i)([\"']?[A-Za-z][A-Za-z0-9_-]*[\"']?\\s*[:=]\\s*)"
-        + "(\"[^\"\\\\]*+(?:\\\\.[^\"\\\\]*+)*+\"|'[^'\\\\]*+(?:\\\\.[^'\\\\]*+)*+'|[^\\s,;}&]+)");
     /** 식별자로 선언한 칸에서 길이 규칙을 면제받는 값의 모양이다(ADR-089). */
     private static final Pattern IDENTIFIER_VALUE = Pattern.compile("[A-Za-z0-9_-]{1,256}");
-
-    private static final Pattern AUTH_HEADER = Pattern.compile("(?im)\\b(authorization|cookie)\\s*[:=]\\s*[^\\r\\n]+");
 
     /**
      * 실패한 인자의 글에서 이름 붙은 값을 찾는다. {@link #ASSIGNMENT} 와 달리 값이 여는 중괄호나 대괄호면 그 한 글자에서 멈춰 안쪽 키를 따로 찾고,
@@ -131,7 +126,7 @@ public final class ToolDetailRedactor {
         if (detail.length() > INPUT_LIMIT) {
             return "[긴 도구 내용 가림]";
         }
-        return truncate(redactContent(detail, identifiers), DETAIL_LIMIT);
+        return truncate(SecretContentRedactor.redactContent(detail, identifiers), DETAIL_LIMIT);
     }
 
 
@@ -162,7 +157,7 @@ public final class ToolDetailRedactor {
         if (message.length() > INPUT_LIMIT) {
             return "[긴 도구 내용 가림]";
         }
-        return truncate(redactContent(message.strip(), new LinkedHashMap<>()), ERROR_LIMIT);
+        return truncate(SecretContentRedactor.redactContent(message.strip(), new LinkedHashMap<>()), ERROR_LIMIT);
     }
 
 
@@ -291,7 +286,7 @@ public final class ToolDetailRedactor {
 
     /** 실패한 인자의 글에서 비밀 이름이 붙은 값을 가리고, 비밀이 아닌 이름의 따옴표 값은 안을 다시 본다. */
     private static String redactFailedAssignments(String text, Map<String, String> identifiers, int depth) {
-        String headersMasked = AUTH_HEADER.matcher(text).replaceAll(match -> match.group(1) + ": " + HIDDEN);
+        String headersMasked = SecretContentRedactor.AUTH_HEADER.matcher(text).replaceAll(match -> match.group(1) + ": " + HIDDEN);
         Matcher matcher = FAILED_ASSIGNMENT.matcher(headersMasked);
         while (matcher.find()) {
             String value = matcher.group(2);
@@ -426,16 +421,16 @@ public final class ToolDetailRedactor {
     /** 승인 카드의 인자를 가린다. 식별자 선언은 맨 위 객체의 칸에만 쓴다. */
     private static String redactArgumentsContent(String argsJson, Set<String> declared) {
         if (declared.isEmpty()) {
-            return redactContent(argsJson, SecretTokenShapes.KEEP_IDENTIFIERS);
+            return SecretContentRedactor.redactContent(argsJson, SecretTokenShapes.KEEP_IDENTIFIERS);
         }
         String stripped = argsJson.stripLeading();
         if (!stripped.startsWith("{")) {
-            return redactContent(argsJson, SecretTokenShapes.KEEP_IDENTIFIERS);
+            return SecretContentRedactor.redactContent(argsJson, SecretTokenShapes.KEEP_IDENTIFIERS);
         }
         try {
             JsonNode node = MAPPER.readTree(argsJson);
             if (!node.isObject()) {
-                return redactContent(argsJson, SecretTokenShapes.KEEP_IDENTIFIERS);
+                return SecretContentRedactor.redactContent(argsJson, SecretTokenShapes.KEEP_IDENTIFIERS);
             }
             ObjectNode result = MAPPER.createObjectNode();
             node.properties().forEach(entry -> {
@@ -445,7 +440,7 @@ public final class ToolDetailRedactor {
                     ? redactIdentifier(value)
                     : SecretKeyNames.isSecretKey(key)
                         ? MAPPER.getNodeFactory().stringNode(HIDDEN)
-                        : redactJson(value, SecretTokenShapes.KEEP_IDENTIFIERS);
+                        : SecretContentRedactor.redactJson(value, SecretTokenShapes.KEEP_IDENTIFIERS);
                 result.set(SecretTokenShapes.redactText(key, SecretTokenShapes.KEEP_IDENTIFIERS), redacted);
             });
             return MAPPER.writeValueAsString(result);
@@ -491,7 +486,7 @@ public final class ToolDetailRedactor {
      * UUID 는 바꾸지 않는다.
      */
     public static String redactPlain(String text) {
-        return text == null ? null : redactAssignments(SecretTokenShapes.redactText(text, SecretTokenShapes.KEEP_IDENTIFIERS));
+        return text == null ? null : SecretContentRedactor.redactAssignments(SecretTokenShapes.redactText(text, SecretTokenShapes.KEEP_IDENTIFIERS));
     }
 
 
@@ -504,80 +499,7 @@ public final class ToolDetailRedactor {
             return false;
         }
         String spaced = text.replaceAll("[?&#]", " ");
-        return !redactAssignments(spaced).equals(spaced);
-    }
-
-
-    private static String redactContent(String detail, Map<String, String> identifiers) {
-        return redactContent(detail, identifiers, SecretKeyNames::isSecretKey);
-    }
-
-
-    private static String redactContent(String detail, Map<String, String> identifiers, Predicate<String> secretKey) {
-        String stripped = detail.stripLeading();
-        if (stripped.startsWith("{") || stripped.startsWith("[")) {
-            try {
-                return MAPPER.writeValueAsString(redactJson(MAPPER.readTree(detail), identifiers, secretKey));
-            } catch (JacksonException ex) {
-                // 손상된 JSON은 값 전체를 가린다. 파싱 예외와 원문은 저장하거나 기록하지 않는다.
-                return HIDDEN;
-            }
-        }
-        return redactAssignments(SecretTokenShapes.redactText(detail, identifiers), secretKey);
-    }
-
-
-    private static JsonNode redactJson(JsonNode node, Map<String, String> identifiers) {
-        return redactJson(node, identifiers, SecretKeyNames::isSecretKey);
-    }
-
-
-    private static JsonNode redactJson(JsonNode node, Map<String, String> identifiers, Predicate<String> secretKey) {
-        if (node.isObject()) {
-            ObjectNode result = MAPPER.createObjectNode();
-            node.properties().forEach(entry -> {
-                JsonNode value = secretKey.test(entry.getKey())
-                    ? MAPPER.getNodeFactory().stringNode(HIDDEN)
-                    : redactJson(entry.getValue(), identifiers, secretKey);
-                result.set(SecretTokenShapes.redactText(entry.getKey(), identifiers), value);
-            });
-            return result;
-        }
-        if (node.isArray()) {
-            ArrayNode result = MAPPER.createArrayNode();
-            node.forEach(value -> result.add(redactJson(value, identifiers, secretKey)));
-            return result;
-        }
-        if (node.isString()) {
-            return MAPPER.getNodeFactory().stringNode(redactAssignments(SecretTokenShapes.redactText(node.asText(), identifiers), secretKey));
-        }
-        return node;
-    }
-
-
-    private static String redactAssignments(String text) {
-        return redactAssignments(text, SecretKeyNames::isSecretKey);
-    }
-
-
-    private static String redactAssignments(String text, Predicate<String> secretKey) {
-        text = AUTH_HEADER.matcher(text).replaceAll(match -> match.group(1) + ": " + HIDDEN);
-        Matcher matcher = ASSIGNMENT.matcher(text);
-        while (matcher.find()) {
-            String key = matcher.group(1).replaceAll("[\"'\\s:=]", "");
-            String value = matcher.group(2);
-            boolean structuredValue = value.startsWith("{") || value.startsWith("[");
-            boolean alreadyHidden = HIDDEN.equals(value);
-            if (secretKey.test(key) && structuredValue && !alreadyHidden) {
-                return HIDDEN;
-            }
-        }
-        matcher.reset();
-        return matcher.replaceAll(match -> {
-            String prefix = match.group(1);
-            String key = prefix.replaceAll("[\"'\\s:=]", "");
-            return Matcher.quoteReplacement(secretKey.test(key) ? prefix + HIDDEN : match.group());
-        });
+        return !SecretContentRedactor.redactAssignments(spaced).equals(spaced);
     }
 
 }
