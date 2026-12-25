@@ -26,9 +26,12 @@ function isExecutable(bytes: Uint8Array) {
   ].some((magic) => startsWith(bytes, magic));
 }
 
+/** 메일 프로그램이 내용을 보지 않고 적는 표시다. UTF-8 이 아닌 국내 파일에 붙으면 틀린 값이다. */
+const UNRELIABLE_CHARSET = /^(?:utf-?8|(?:us-)?ascii|iso-?8859-1|latin-?1)$/i;
+
 /**
  * 글 파일을 읽는다. UTF-8 로 맞게 읽히면 그 값을 쓰고, 아니면 메일이나 HTML 이 적은 글자 집합을,
- * 그것도 없으면 국내 은행과 엑셀이 흔히 쓰는 EUC-KR(CP949) 로 읽는다.
+ * 그것도 없거나 믿을 수 없으면 국내 은행과 엑셀이 흔히 쓰는 EUC-KR(CP949) 로 읽는다.
  */
 function decodeText(bytes: Uint8Array, charset: string, html: boolean) {
   if (startsWith(bytes, [0xff, 0xfe]))
@@ -45,7 +48,7 @@ function decodeText(bytes: Uint8Array, charset: string, html: boolean) {
     ? /<meta[^>]{0,200}charset\s*=\s*["']?([\w-]+)/i.exec(head)?.[1]
     : undefined;
   for (const label of [charset, meta]) {
-    if (!label || /^utf-?8$/i.test(label)) continue;
+    if (!label || UNRELIABLE_CHARSET.test(label)) continue;
     try {
       return new TextDecoder(label).decode(bytes);
     } catch {
@@ -54,6 +57,13 @@ function decodeText(bytes: Uint8Array, charset: string, html: boolean) {
   }
   return new TextDecoder("euc-kr").decode(bytes);
 }
+
+/**
+ * 글꼴이 글자를 알려 주지 않아 제어 문자, 사용자 정의 영역 글자, 대체 문자로 나온 글이 있으면 참이다.
+ * `cleanText` 가 제어 문자를 지우면 금액 같은 글이 표시 없이 빠지므로 지우기 전에 본다.
+ */
+export const hasUnmappedText = (value: string) =>
+  /[^\P{Cc}\t\n\r]|\p{Co}|\ufffd/u.test(value);
 
 /** 줄바꿈과 탭이 아닌 제어 문자를 뺀다. JSON 결과를 부풀리기만 하고 뜻이 없다. */
 export const cleanText = (value: string) =>

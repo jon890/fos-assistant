@@ -4,7 +4,12 @@ import {
   ATTACHMENT_PAGES_SCAN_MAX,
   ATTACHMENT_TEXT_MAX_CHARS,
 } from "./constants.ts";
-import { cleanText, cutAt, Unreadable } from "./attachment-extract.ts";
+import {
+  cleanText,
+  cutAt,
+  hasUnmappedText,
+  Unreadable,
+} from "./attachment-extract.ts";
 import type { ExtractRequest, ExtractResult } from "./attachment-process.ts";
 // Adobe 의 한글 CMap 이다. pdfjs-dist 6.5.438 의 cmaps/ 에서 한글 것만 base64 로 옮겼고 라이선스는 korean-cmaps.LICENSE 다.
 // 글꼴을 넣지 않은 국내 PDF 는 이 표가 있어야 글자로 읽힌다.
@@ -47,13 +52,10 @@ async function pageText(document: PdfDocument, number: number) {
   const page = await document.getPage(number);
   const { items } = await page.getTextContent();
   page.cleanup();
-  return cleanText(
-    items
-      .map((item) =>
-        "str" in item ? item.str + (item.hasEOL ? "\n" : "") : "",
-      )
-      .join(""),
-  ).trim();
+  const raw = items
+    .map((item) => ("str" in item ? item.str + (item.hasEOL ? "\n" : "") : ""))
+    .join("");
+  return { text: cleanText(raw).trim(), unmapped: hasUnmappedText(raw) };
 }
 
 /** `startPage` 의 `startChar` 부터 글자 수나 쪽 수 상한까지 읽는다. 쪽마다 앞에 쪽 번호를 붙인다. */
@@ -69,6 +71,7 @@ export async function extractPdf(
   let room = ATTACHMENT_TEXT_MAX_CHARS;
   let startChar = request.startChar;
   let next: { startPage: number; startChar: number } | null = null;
+  let incomplete = false;
   let number = request.startPage;
   for (; number <= total; number += 1) {
     if (
@@ -79,7 +82,8 @@ export async function extractPdf(
       next = { startPage: number, startChar: 0 };
       break;
     }
-    const text = await pageText(document, number);
+    const { text, unmapped } = await pageText(document, number);
+    incomplete ||= unmapped;
     if (startChar > 0 && startChar >= text.length)
       return { reason: "out_of_range" };
     if (!text) {
@@ -102,6 +106,6 @@ export async function extractPdf(
     text: sections.join("\n\n"),
     next,
     pages: { total, first: request.startPage, last: number - 1, blank },
-    incomplete: missingFont(),
+    incomplete: incomplete || missingFont(),
   };
 }

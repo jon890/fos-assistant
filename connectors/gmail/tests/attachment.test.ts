@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { deflateSync } from "node:zlib";
 import { zipSync } from "fflate";
-import { extractAttachment } from "../src/attachment-process.ts";
+import { extractAttachment, limitCpu } from "../src/attachment-process.ts";
 import {
   ATTACHMENT_MAX_BYTES,
   ATTACHMENT_PAGES_MAX,
@@ -62,9 +62,12 @@ const downloads = () =>
     .filter((request) => request.path.includes("/attachments/"))
     .map((request) => request.path);
 
-async function read(args: Record<string, unknown> = {}) {
+async function read(
+  args: Record<string, unknown> = {},
+  createServer = createGmailServer,
+) {
   let answer: Record<string, unknown> = {};
-  const server = createGmailServer({
+  const server = createServer({
     tokenUrl: `${fake.url}/token`,
     apiBase: `${fake.url}/gmail`,
     env: credentials,
@@ -190,6 +193,25 @@ test("묶지 않은 CMap 이 필요한 PDF 는 빠진 글이 있을 수 있다�
     pages_without_text: [1],
     text_incomplete: true,
   });
+});
+
+test("글꼴이 글자를 알려 주지 않아 금액이 빠진 PDF 는 빠진 글이 있다고 알린다", async () => {
+  // ToUnicode 가 없고 글꼴 안의 번호로만 적은 글이다. 앞은 제어 문자로, 뒤는 사용자 정의 영역으로 나온다.
+  const font = [
+    ...LATIN_FONT,
+    "<</Type/Font/Subtype/CIDFontType2/BaseFont/ABCDEF+Sub/CIDSystemInfo<</Registry(Adobe)/Ordering(Identity)/Supplement 0>>/FontDescriptor 5 0 R/DW 500>>",
+    "<</Type/FontDescriptor/FontName/ABCDEF+Sub/Flags 4/FontBBox[0 0 1000 1000]/ItalicAngle 0/Ascent 800/Descent -200/CapHeight 700/StemV 80>>",
+    "<</Type/Font/Subtype/Type0/BaseFont/ABCDEF+Sub/Encoding/Identity-H/DescendantFonts[4 0 R]>>",
+  ];
+  for (const codes of ["<001100120013>", "<e011e012e013>"]) {
+    const body = await readFile(
+      "bill.pdf",
+      "application/pdf",
+      pdf([`(Total ) Tj /F2 12 Tf ${codes}`], { font }),
+    );
+    expect(body.text).toStartWith("[1쪽]\nTotal");
+    expect(body.text_incomplete).toBe(true);
+  }
 });
 
 test("긴 PDF 는 쪽 상한에서 멈추고 알려 준 쪽부터 끝까지 이어 읽는다", async () => {
@@ -358,6 +380,24 @@ test("CSV 는 UTF-8 과 EUC-KR 을 가려 읽는다", async () => {
   ).toBe("금액,1");
 });
 
+test("메일이 us-ascii 나 iso-8859-1 로 잘못 적은 EUC-KR 파일도 한글로 읽는다", async () => {
+  const bytes = new Uint8Array([0xb1, 0xdd, 0xbe, 0xd7, 0x2c, 0x31]);
+  for (const charset of ["us-ascii", "ISO-8859-1", "utf-8"])
+    expect(
+      (await readFile("a.csv", `text/csv; charset=${charset}`, bytes)).text,
+    ).toBe("금액,1");
+  // 다른 글자 집합은 적힌 대로 읽는다. Shift_JIS 로 적은 "あ" 다.
+  expect(
+    (
+      await readFile(
+        "a.txt",
+        "text/plain; charset=shift_jis",
+        new Uint8Array([0x82, 0xa0]),
+      )
+    ).text,
+  ).toBe("あ");
+});
+
 test("HTML 첨부는 script 를 실행하지 않고 보이는 글만 읽는다", async () => {
   const body = await readFile(
     "bill.html",
@@ -401,6 +441,75 @@ test("DOCX 는 문단과 표를 읽고 지운 글은 뺀다", async () => {
     format: "docx",
     text: "견적 & 청구\n합계\t500\n",
   });
+});
+
+const docx = (body: string) =>
+  readFile(
+    "a.docx",
+    "application/octet-stream",
+    zipSync({
+      "word/document.xml": utf8(
+        `<w:document><w:body>${body}</w:body></w:document>`,
+      ),
+    }),
+  );
+
+test("DOCX 글상자의 글은 새 방식과 옛 방식 가운데 하나만 읽는다", async () => {
+  const box = (text: string) =>
+    `<w:txbxContent><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:txbxContent>`;
+  const both = (choice: string, fallback: string) =>
+    `<w:r><mc:AlternateContent><mc:Choice Requires="wps"><w:drawing>${choice}</w:drawing></mc:Choice><mc:Fallback><w:pict>${fallback}</w:pict></mc:Fallback></mc:AlternateContent></w:r>`;
+  const body = await docx(
+    `<w:p><w:r><w:t>앞</w:t></w:r>${both(box("합계 500"), box("합계 500"))}${both("", box("옛 글상자"))}</w:p>`,
+  );
+  expect(body.text).toBe("앞\n합계 500\n\n옛 글상자\n\n");
+});
+
+test("DOCX 표의 빈칸은 자리를 지키고 옮기기 전의 글은 뺀다", async () => {
+  const cell = (text: string) =>
+    `<w:tc><w:p>${text && `<w:r><w:t>${text}</w:t></w:r>`}</w:p></w:tc>`;
+  const body = await docx(
+    `<w:p><w:moveFrom><w:r><w:t>옮긴 글</w:t></w:r></w:moveFrom></w:p><w:tbl><w:tr>${cell("항목")}${cell("금액")}</w:tr><w:tr>${cell("")}${cell("500")}</w:tr></w:tbl>`,
+  );
+  expect(body.text).toBe("\n항목\t금액\n\t500\n");
+});
+
+test("칸이 많은 DOCX 표도 시간 상한 안에 읽는다", async () => {
+  const row = `<w:tr>${"<w:tc><w:p><w:r><w:t>1</w:t></w:r></w:p></w:tc>".repeat(10)}</w:tr>`;
+  const body = await docx(`<w:tbl>${row.repeat(10_000)}</w:tbl>`);
+  expect(body).toMatchObject({ readable: true, truncated: true });
+}, 30_000);
+
+const xlsx = (sharedStrings: string, workbook: string, sheet: string) =>
+  readFile(
+    "a.xlsx",
+    "application/octet-stream",
+    zipSync({
+      "xl/workbook.xml": utf8(workbook),
+      "xl/_rels/workbook.xml.rels": utf8(
+        '<Relationships><Relationship Id="rId1" Target="/xl/worksheets/sheet1.xml"/></Relationships>',
+      ),
+      "xl/sharedStrings.xml": utf8(sharedStrings),
+      "xl/worksheets/sheet1.xml": utf8(sheet),
+    }),
+  );
+
+test("XLSX 의 빈 공유 문자열도 번호를 차지한다", async () => {
+  const body = await xlsx(
+    "<sst><si><t>할인</t></si><si/><si><t/></si><si><t>합계</t></si></sst>",
+    '<workbook><sheets><sheet name="a" sheetId="1" r:id="rId1"/></sheets></workbook>',
+    '<worksheet><sheetData><row><c t="s"><v>0</v></c><c t="s"><v>1</v></c><c t="s"><v>3</v></c></row></sheetData></worksheet>',
+  );
+  expect(body.text).toBe("[시트: a]\n할인\t\t합계");
+});
+
+test("요소 이름에 접두어가 붙은 XLSX 도 읽는다", async () => {
+  const body = await xlsx(
+    "<x:sst><x:si><x:t>합계</x:t></x:si></x:sst>",
+    '<x:workbook><x:sheets><x:sheet name="a" sheetId="1" r:id="rId1"/></x:sheets></x:workbook>',
+    '<x:worksheet><x:sheetData><x:row r="1"><x:c r="A1" t="s"><x:v>0</x:v></x:c><x:c r="B1"><x:v>500</x:v></x:c><x:c r="C1" t="inlineStr"><x:is><x:t>원 &amp; 전</x:t></x:is></x:c></x:row></x:sheetData></x:worksheet>',
+  );
+  expect(body.text).toBe("[시트: a]\n합계\t500\t원 & 전");
 });
 
 test("XLSX 는 시트마다 빈칸 자리를 지키고 날짜 서식을 날짜로 읽는다", async () => {
@@ -457,6 +566,30 @@ test("푸는 프로세스가 시간 상한을 넘으면 끝내고 다음 첨부�
   expect(await extractAttachment(request, limits)).toEqual({
     text: "내용",
     next: null,
+  });
+});
+
+test("부모가 지켜보지 않아도 CPU 상한을 넘으면 커널이 끝낸다", async () => {
+  const child = Bun.spawn(
+    limitCpu(1, [process.execPath, "-e", "while (true) {}"]),
+    { env: {}, stdout: "ignore", stderr: "ignore" },
+  );
+  await child.exited;
+  expect(child.signalCode).not.toBeNull();
+}, 20_000);
+
+test("배포하는 묶음 파일로도 첨부를 읽는다", async () => {
+  // 묶음에서는 푸는 프로세스의 entry 가 server.ts 가 아니라 묶음 파일 자신이다.
+  const bundle = new URL("../dist/gmail-mcp.js", import.meta.url).pathname;
+  const { createGmailServer: bundled } = await import(bundle);
+  mail({
+    filename: "bill.pdf",
+    mimeType: "application/pdf",
+    bytes: pdf(["<c3bbb1b8bcad>"], { font: KOREAN_FONT }),
+  });
+  expect(await read({}, bundled)).toMatchObject({
+    readable: true,
+    text: "[1쪽]\n청구서",
   });
 });
 

@@ -172,13 +172,13 @@ MCP 서버 이름은 `gmail` 이다. 인자는 읽기 도구 `search_messages` �
 | 형식 | 읽는 것 |
 | --- | --- |
 | PDF | 쪽마다 `[n쪽]` 을 앞에 둔 글자. 글꼴을 넣지 않은 한글 PDF 는 묶음에 든 한글 CMap(`src/korean-cmaps.json`)으로 읽는다 |
-| 텍스트, CSV, JSON, XML | UTF-8 로 맞게 읽히지 않으면 메일이 적은 글자 집합, 그다음 EUC-KR |
+| 텍스트, CSV, JSON, XML | UTF-8 로 맞게 읽히지 않으면 메일이 적은 글자 집합, 그다음 EUC-KR. 메일이 `us-ascii` 나 `iso-8859-1` 이라고 적은 것은 틀린 값이 흔해 믿지 않는다 |
 | HTML | 태그를 뗀 글. script 를 실행하지 않는다 |
 | ICS | 접힌 줄을 이은 원문 |
-| DOCX | 문단과 표. 머리글, 바닥글, 각주, 메모는 읽지 않는다 |
+| DOCX | 문단과 표, 글상자. 머리글, 바닥글, 각주, 메모는 읽지 않는다 |
 | XLSX | 시트마다 이름과 칸의 값. 수식은 저장된 결과를 쓰고 날짜 서식의 수는 날짜로 바꾼다. 차트와 메모는 읽지 않는다 |
 
-읽으면 `readable: true` 와 `format`, `text`, `truncated`, `next_start_page`, `next_start_char` 를 낸다. PDF 는 `pages_total`, `first_page`, `last_page`, `pages_without_text` 를 더하고, 글자로 바꾸지 못한 글꼴이 있으면 `text_incomplete: true` 를 더한다.
+읽으면 `readable: true` 와 `format`, `text`, `truncated`, `next_start_page`, `next_start_char` 를 낸다. PDF 는 `pages_total`, `first_page`, `last_page`, `pages_without_text` 를 더하고, 글꼴이 글자를 알려 주지 않아 빠지거나 깨진 글이 있으면 `text_incomplete: true` 를 더한다.
 읽지 못하면 오류가 아니라 `readable: false` 와 `reason`, 사람에게 할 말 `message` 를 낸다. 다시 불러도 결과가 같고, 오류가 이어지면 Hermes 가 서버의 다른 도구까지 잠시 막기 때문이다.
 
 | `reason` | 언제 | 내용을 받는가 |
@@ -194,7 +194,7 @@ MCP 서버 이름은 `gmail` 이다. 인자는 읽기 도구 `search_messages` �
 
 한 번에 20,000자, PDF 는 글자가 있는 20쪽까지 낸다. 글자 없는 쪽은 200쪽까지 넘겨 본다. 한 쪽이 상한을 넘으면 그 쪽의 다음 글자부터 이어 읽는다.
 
-**내용은 자격 증명이 없는 빈 환경의 자식 프로세스에서 푼다.** 같은 실행 파일을 `--extract-attachment` 로 띄워 IPC 로만 주고받고 디스크에 쓰지 않는다. 20초나 실제 메모리 512MB 를 넘기면 부모가 끝내고 `too_complex` 로 답한다. 압축을 풀면 커지는 PDF 나 끝나지 않는 파일이 MCP 서버를 멈추지 못한다. 메모리는 `/proc` 으로 재므로 Linux 에서만 지킨다. DOCX 와 XLSX 는 필요한 XML 만 풀고, 적힌 크기의 합이 40MB 를 넘으면 풀지 않는다. 자식은 한 번에 하나만 돈다.
+**내용은 자격 증명이 없는 빈 환경의 자식 프로세스에서 푼다.** 같은 실행 파일을 `--extract-attachment` 로 띄워 IPC 로만 주고받고 디스크에 쓰지 않는다. 20초나 실제 메모리 512MB 를 넘기면 부모가 끝내고 `too_complex` 로 답한다. 압축을 풀면 커지는 PDF 나 끝나지 않는 파일이 MCP 서버를 멈추지 못한다. 부모가 먼저 죽어도 커널의 CPU 시간 상한(80초)이 자식을 끝낸다. 메모리는 `/proc` 으로 재므로 Linux 에서만 지킨다. DOCX 와 XLSX 는 필요한 XML 만 풀고, 적힌 크기의 합이 40MB 를 넘으면 풀지 않는다. 자식은 한 번에 하나만 돈다.
 
 ### 오류
 
