@@ -48,6 +48,7 @@ import com.bifos.assistant.mcp.application.McpMediaObservationTools;
 import com.bifos.assistant.mcp.application.dto.McpPrincipal;
 import com.bifos.assistant.mcp.toollist.application.McpToolListSessions;
 import com.bifos.assistant.mcp.application.McpToolService;
+import com.bifos.assistant.mcp.application.TestToolCatalogs;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeRead;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
 import com.bifos.assistant.mcp.conversation.application.McpConversationTools;
@@ -99,6 +100,7 @@ class McpContentDraftSnapshotsTest {
 
     @BeforeEach
     void setUp() {
+        TestToolCatalogs.answerRules(tools);
         var drafts = new McpContentDraftTools(mock(ContentDraftService.class), mock(ContentDraftImages.class), mock(ContentDraftInputReader.class), guard, json);
         var tool = new McpContentDraftSnapshots(snapshots, saves, bindings, drafts);
         controller = new McpController(tools, mock(DelegatedAsks.class), mock(McpTaskKnowledgeRead.class), mock(McpTaskKnowledgeWrites.class),
@@ -247,8 +249,8 @@ class McpContentDraftSnapshotsTest {
     @DisplayName("두 도구 schema 는 소유자·경로 없이 필요한 인자만 받는다")
     void definesStrictSchemas() {
         var tool = new McpContentDraftSnapshots(snapshots, saves, bindings, mock(McpContentDraftTools.class));
-        JsonNode preview = json.valueToTree(tool.previewDefinition()).path("inputSchema");
-        JsonNode save = json.valueToTree(tool.saveDefinition()).path("inputSchema");
+        JsonNode preview = json.valueToTree(tool.previewDeclaration()).path("inputSchema");
+        JsonNode save = json.valueToTree(tool.saveDeclaration()).path("inputSchema");
 
         assertThat(preview.path("additionalProperties").booleanValue()).isFalse();
         assertThat(preview.path("properties").propertyNames()).containsExactlyInAnyOrder("draftId", "revision", "bindingId");
