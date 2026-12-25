@@ -84,11 +84,11 @@ public class BrowserTurnSeats {
 
     /**
      * 돌려주기가 그 일을 이어 가지 않았다. 돌려주기가 한 표시만 풀어 다음 {@link BrowserTurns#refresh} 가 그 일의 상태로 정하게 한다. 카드의 단추나 결제의 내역
-     * 읽기처럼 다른 길이 이어 갈 실행을 보내며 붙잡은({@link BrowserTurns#holdForHandOver}) 표시는 남긴다.
+     * 읽기처럼 다른 길이 이어 갈 실행을 보내며 붙잡은({@link BrowserTurns#hold}) 표시는 남긴다.
      */
     public void notResumed(Long userId, String key) {
         turns.read(userId, null, line -> {
-            line.resuming.computeIfPresent(key, (unused, mark) -> mark.holds() > 0 ? mark : null);
+            line.resuming.computeIfPresent(key, (unused, mark) -> mark.holds().isEmpty() ? null : mark);
             return null;
         });
     }
