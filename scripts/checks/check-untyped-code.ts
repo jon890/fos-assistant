@@ -4,14 +4,13 @@
 //
 //   node scripts/checks/check-untyped-code.ts check  기준 파일과 견준다. 늘었으면 1 로 끝난다. 줄어든 것은 알리기만 한다.
 //   node scripts/checks/check-untyped-code.ts fix    줄어든 만큼 기준을 낮춘다. 전체 합을 올리지 못한다. 늘어난 것이 있으면 기준을 쓰지 않고 1 로 끝난다.
-//   node scripts/checks/check-untyped-code.ts rebuild  지금 코드의 수로 기준 전체를 새로 쓴다. 늘어난 수도 받아들인다.
+//   node scripts/checks/check-untyped-code.ts rebuild  지금 코드의 수로 기준 전체를 새로 쓴다. 늘어난 수도 받아들이고, 늘어난 파일과 앞뒤 수를 보인다.
 //     이 검사를 처음 넣을 때와 여러 PR 을 한 묶음으로 합칠 때만 쓴다.
 //
 // 기준은 정리가 끝난 뒤 fix 로 한 번에 낮춘다. 정리 PR 마다 낮추면 기준 파일의 가까운 줄에서 서로 충돌한다.
 // 기준 파일은 backend/config/untyped-code/baseline.json 이다. counts 에 없는 파일의 상한은 0 이다.
 // 이름을 그대로 두고 다른 패키지나 Gradle 모듈로 옮긴 파일은 앞 경로의 수와 예외를 이어받는다. 기준을 고치지 않아도 된다.
-// 파일을 나누거나 이름까지 바꿔 옮기면, 기준에 없는 새 파일들이 다른 파일에서 줄어든 수를 이어받는다. 전체 합이 늘지 않으면 통과한다.
-// 기준에 있던 파일은 이어받지 못한다. 새 파일이 아니라 있던 파일이 늘면 실패한다.
+// 파일을 나누거나 합치거나 이름까지 바꿔 옮기면, 늘어난 파일이 다른 파일에서 줄어든 수를 이어받는다. 종류마다 전체 합이 늘지 않으면 통과한다.
 // exceptions 에는 외부 JSON 을 우리 타입으로 바꾸는 경계 파일을 까닭과 함께 적는다. 사람이 직접 적고, 명령은 더하지 않는다.
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
@@ -50,6 +49,7 @@ export const KINDS = {
 
 export type Kind = keyof typeof KINDS;
 export type Counts = Partial<Record<Kind, number>>;
+type Lines = Partial<Record<Kind, number[]>>;
 export type Baseline = {
   exceptions: Record<string, string>;
   counts: Record<string, Counts>;
@@ -57,7 +57,7 @@ export type Baseline = {
 
 const KIND_NAMES = Object.keys(KINDS) as Kind[];
 
-type Token = { text: string; string: boolean };
+type Token = { text: string; string: boolean; line: number };
 
 /** 먼저 시작한 것이 이긴다. 문자열 안의 `//` 를 주석으로, 주석 안의 따옴표를 문자열로 보지 않는다. */
 const TOKEN =
@@ -66,11 +66,16 @@ const TOKEN =
 /** 주석과 공백을 뺀 낱말 목록이다. 줄을 어디서 나눠도 같은 수를 세게 한다. */
 function tokensOf(source: string): Token[] {
   const tokens: Token[] = [];
+  let line = 1;
+  let read = 0;
   for (const match of source.matchAll(TOKEN)) {
+    line += source.slice(read, match.index).split("\n").length - 1;
+    read = match.index;
     if (match.groups?.comment !== undefined) continue;
     tokens.push({
       text: match[0],
       string: match.groups?.string !== undefined,
+      line,
     });
   }
   return tokens;
@@ -197,12 +202,12 @@ function isLiteralValue(tokens: Token[], first: number): boolean {
   return false;
 }
 
-/** 소스 하나에서 종류마다 센다. 없는 종류는 넣지 않는다. */
-export function countUntyped(source: string): Counts {
+/** 소스 하나에서 종류마다 있는 줄 번호를 찾는다. 한 줄에 여럿이면 여러 번 넣고, 없는 종류는 넣지 않는다. */
+export function linesOf(source: string): Lines {
   const tokens = tokensOf(source);
-  const counts: Counts = {};
-  const add = (kind: Kind) => (counts[kind] = (counts[kind] ?? 0) + 1);
+  const lines: Lines = {};
   tokens.forEach((token, at) => {
+    const add = (kind: Kind) => (lines[kind] ??= []).push(token.line);
     if (startsAt(tokens, at, STRING_OBJECT_MAP)) {
       add("stringObjectMap");
       if (
@@ -222,7 +227,17 @@ export function countUntyped(source: string): Counts {
     )
       add("literalStatus");
   });
-  return counts;
+  return lines;
+}
+
+/** 소스 하나에서 종류마다 센다. 없는 종류는 넣지 않는다. */
+export function countUntyped(source: string): Counts {
+  return Object.fromEntries(
+    Object.entries(linesOf(source)).map(([kind, lines]) => [
+      kind,
+      lines.length,
+    ]),
+  );
 }
 
 /** 백엔드 모듈의 main Java 파일을 모두 세어, 저장소 기준 경로로 돌려준다. 셀 것이 없는 파일도 빈 값으로 넣어, 옮긴 파일과 다 고친 파일을 나눈다. */
@@ -281,57 +296,82 @@ function relocated(
   };
 }
 
+/** 기준보다 늘어난 파일과 종류다. */
+type Growth = { file: string; kind: Kind; limit: number; now: number };
+
+/** 예외가 아닌 파일마다 기준보다 늘어난 것을 종류, 파일 순서로 모은다. baseline 의 경로는 이미 옮긴 것이어야 한다. */
+function growthOf(
+  baseline: Baseline,
+  current: Record<string, Counts>,
+): Growth[] {
+  return KIND_NAMES.flatMap((kind) =>
+    Object.keys(current)
+      .filter((file) => !Object.hasOwn(baseline.exceptions, file))
+      .sort()
+      .map((file) => ({
+        file,
+        kind,
+        limit: baseline.counts[file]?.[kind] ?? 0,
+        now: current[file][kind] ?? 0,
+      }))
+      .filter(({ limit, now }) => now > limit),
+  );
+}
+
 /**
  * 기준과 지금 수를 견준다. grown 은 실패할 것이고, loose 는 fix 로 낮출 수 있는 파일이다.
- * inherited 는 기준에 없는 파일 가운데 다른 파일이 줄어든 만큼을 이어받아 통과한 것이다.
- * 이어받는 것은 종류마다 따로 보고, 새 파일들의 수가 기준 전체에서 줄어든 수를 넘으면 모두 실패로 둔다.
+ * inherited 는 늘었지만 다른 파일이 줄어든 만큼을 이어받아 통과한 파일이다.
+ * 이어받는 것은 종류마다 따로 본다. 늘어난 수의 합이 줄어든 수의 합을 넘으면 그 종류로 늘어난 파일은 모두 실패다.
  */
 export function compare(
   original: Baseline,
   current: Record<string, Counts>,
-): { grown: string[]; loose: string[]; inherited: string[] } {
+): {
+  grown: (Growth & { freed: number; added: number })[];
+  unexplained: string[];
+  loose: string[];
+  inherited: string[];
+} {
   const baseline = relocated(original, current);
-  const grown: string[] = [];
   const loose = new Set<string>();
-  const inherited = new Set<string>();
-  const files = [
-    ...new Set([...Object.keys(baseline.counts), ...Object.keys(current)]),
-  ]
-    .filter((file) => !Object.hasOwn(baseline.exceptions, file))
-    .sort();
-  for (const kind of KIND_NAMES) {
-    const { label, advice } = KINDS[kind];
-    const fresh: { file: string; now: number }[] = [];
-    let freed = 0;
-    for (const file of files) {
-      const limit = baseline.counts[file]?.[kind] ?? 0;
-      const now = current[file]?.[kind] ?? 0;
-      if (now < limit) {
-        loose.add(file);
-        freed += limit - now;
-      } else if (now > limit) {
-        if (Object.hasOwn(baseline.counts, file))
-          grown.push(`${file}\n    ${label}: ${limit} -> ${now}. ${advice}.`);
-        else fresh.push({ file, now });
-      }
+  const freed: Counts = {};
+  for (const [file, limits] of Object.entries(baseline.counts)) {
+    if (Object.hasOwn(baseline.exceptions, file)) continue;
+    for (const kind of KIND_NAMES) {
+      const less = (limits[kind] ?? 0) - (current[file]?.[kind] ?? 0);
+      if (less <= 0) continue;
+      loose.add(file);
+      freed[kind] = (freed[kind] ?? 0) + less;
     }
-    const needed = fresh.reduce((sum, { now }) => sum + now, 0);
-    for (const { file, now } of fresh)
-      if (needed <= freed) inherited.add(file);
-      else
-        grown.push(
-          `${file}\n    ${label}: 0 -> ${now}. ${advice}.${freed > 0 ? ` 다른 파일에서 줄어든 수는 ${freed}, 새 파일들의 수는 ${needed} 이라 이어받지 못한다.` : ""}`,
-        );
   }
+  const growth = growthOf(baseline, current);
+  const added: Counts = {};
+  for (const { kind, limit, now } of growth)
+    added[kind] = (added[kind] ?? 0) + now - limit;
+  const totals = growth.map((item) => ({
+    ...item,
+    freed: freed[item.kind] ?? 0,
+    added: added[item.kind] ?? 0,
+  }));
+  const unexplained: string[] = [];
   for (const [file, reason] of Object.entries(baseline.exceptions)) {
     const unused = Object.keys(current[file] ?? {}).length === 0;
     if (unused || Object.hasOwn(baseline.counts, file)) loose.add(file);
     if (!unused && (typeof reason !== "string" || reason.trim() === ""))
-      grown.push(
-        `${file}\n    예외의 까닭이 비어 있다. 바꾸는 외부 JSON 을 적는다.`,
-      );
+      unexplained.push(file);
   }
-  return { grown, loose: [...loose], inherited: [...inherited] };
+  return {
+    grown: totals.filter((item) => item.added > item.freed),
+    unexplained,
+    loose: [...loose],
+    inherited: [
+      ...new Set(
+        totals
+          .filter((item) => item.added <= item.freed)
+          .map(({ file }) => file),
+      ),
+    ],
+  };
 }
 
 /** 지금 코드의 수로 기준을 새로 만든다. 예외는 그대로 두고, 셀 것이 없어진 예외만 뺀다. */
@@ -383,26 +423,49 @@ export function main(args: string[], root = ROOT): number {
   const path = join(root, BASELINE);
   let baseline = JSON.parse(readFileSync(path, "utf8")) as Baseline;
   const current = countBackend(root);
+  const before = compare(baseline, current);
   // 늘어난 것이 있으면 fix 는 기준을 쓰지 않는다. 늘지 않았을 때 지금 수로 쓰면 전체 합은 낮아지거나 그대로다.
   if (
     mode === "rebuild" ||
-    (mode === "fix" && compare(baseline, current).grown.length === 0)
+    (mode === "fix" && before.grown.length + before.unexplained.length === 0)
   ) {
     const next = rebuilt(baseline, current);
     if (render(next) !== render(baseline)) {
+      if (mode === "rebuild") {
+        const growth = growthOf(relocated(baseline, current), current);
+        console.log(`rebuild 가 받아들인 늘어난 수: ${growth.length}건`);
+        for (const { file, kind, limit, now } of growth)
+          console.log(
+            `  ${file}\n    ${KINDS[kind].label}: ${limit} -> ${now}`,
+          );
+      }
       writeFileSync(path, render(next));
       console.log(`${BASELINE} 를 지금 수로 썼다.`);
     }
     baseline = next;
   }
-  const { grown, loose, inherited } = compare(baseline, current);
+  const { grown, unexplained, loose, inherited } = compare(baseline, current);
   if (grown.length > 0) {
     console.error("타입 없는 Map 이나 글자 비교가 기준보다 늘었다.");
-    for (const line of grown) console.error(`  ${line}`);
+    for (const { file, kind, limit, now, freed, added } of grown) {
+      const { label, advice } = KINDS[kind];
+      const lines = linesOf(readFileSync(join(root, file), "utf8"))[kind] ?? [];
+      console.error(
+        `  ${file}\n    ${label}: ${limit} -> ${now}. ${advice}.\n    지금 있는 줄: ${[...new Set(lines)].join(", ")}`,
+      );
+      if (freed > 0)
+        console.error(
+          `    이 종류는 전체에서 ${added} 늘고 ${freed} 줄어 이어받지 못한다.`,
+        );
+    }
     console.error(
       `기준의 수를 올리지 않고 위 안내대로 코드를 고친다. 외부 JSON 을 우리 타입으로 바꾸는 경계 파일만 ${BASELINE} 의 exceptions 에 까닭과 함께 적는다.`,
     );
   }
+  for (const file of unexplained)
+    console.error(
+      `${file}\n  예외의 까닭이 비어 있다. 바꾸는 외부 JSON 을 적는다.`,
+    );
   // check-local.ts 가 통과한 단계에서도 `알림:` 으로 시작하는 줄은 보인다.
   if (loose.length > 0)
     console.log(
@@ -410,9 +473,9 @@ export function main(args: string[], root = ROOT): number {
     );
   if (inherited.length > 0)
     console.log(
-      `알림: 기준에 없는 파일 ${inherited.length}개가 다른 파일에서 줄어든 수를 이어받았다: ${inherited.map((file) => basename(file)).join(", ")}`,
+      `알림: 늘어난 파일 ${inherited.length}개가 다른 파일에서 줄어든 수를 이어받았다: ${inherited.map((file) => basename(file)).join(", ")}`,
     );
-  if (grown.length > 0) return 1;
+  if (grown.length + unexplained.length > 0) return 1;
   console.log("타입 없는 Map 과 글자 비교가 기준보다 늘지 않았다.");
   return 0;
 }
