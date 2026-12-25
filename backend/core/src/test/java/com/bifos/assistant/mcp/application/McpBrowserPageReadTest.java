@@ -2,7 +2,6 @@ package com.bifos.assistant.mcp.application;
 
 import com.bifos.assistant.browser.domain.BrowserKey;
 import static org.mockito.Mockito.doReturn;
-import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
 import com.bifos.assistant.mcp.application.dto.ScreenTarget;
 import com.bifos.assistant.browser.application.BrowserWorkPages;
