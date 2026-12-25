@@ -72,9 +72,9 @@ class ToolFailureInstructionsTest {
 
     @ParameterizedTest
     @EnumSource(InstructionScope.class)
-    @DisplayName("플러그인 연결이 끊기면 읽는 일은 브라우저로 먼저 해 보고 답과 함께 다시 연결하라고 알리며, 쓰는 일은 바로 알린다")
+    @DisplayName("플러그인 연결이 끊기면 읽는 일은 브라우저로 먼저 해 보고 답과 함께 다시 연결하라고 알리고, 쓰는 일은 브라우저로 대신하지 않는다")
     void readsInBrowserWhenPluginIsDisconnected(InstructionScope scope) {
-        assertThat(instructions(scope)).contains("플러그인 연결이 끊겼으면 읽는 일은 브라우저로 먼저 해 보고, 답과 함께 다시 연결하라고 알린다. 쓰는 일이거나 브라우저도 거절하면 바로 알린다.");
+        assertThat(instructions(scope)).contains("플러그인 연결이 끊겼으면 읽는 일은 브라우저로 먼저 해 보고, 답과 함께 다시 연결하라고 알린다. 쓰는 일이면 브라우저로 대신하지 않고 다시 연결하라고 알린다.");
     }
 
 

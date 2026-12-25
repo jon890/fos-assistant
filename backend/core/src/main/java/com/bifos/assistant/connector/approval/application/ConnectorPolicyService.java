@@ -89,7 +89,7 @@ public class ConnectorPolicyService {
     static final String BROWSER_TURN_NOTE = "브라우저 차례가 아니라 막았다";
     private static final ToolFailureText POLICY_UNAVAILABLE_MESSAGE = ToolFailureText.alternative("이 도구의 사용 정책을 지금 확인하지 못해 실행하지 않았다.", "다른 도구가 있으면 그것으로 해 보고, 없으면 잠시 뒤 다시 해 달라고 알린다");
     private static final ToolFailureText NOT_READY_MESSAGE = ToolFailureText.alternative(
-        "이 연결이 준비되지 않아 실행하지 않았다. 사용자에게 외부 서비스 연결에서 연결을 확인하라고 알린다.", "읽는 일이면 브라우저로 먼저 해 보고 답과 함께 연결 확인을 안내한다. 쓰는 일이거나 브라우저도 거절하면 바로 알린다");
+        "이 연결이 준비되지 않아 실행하지 않았다. 사용자에게 외부 서비스 연결에서 연결을 확인하라고 알린다.", "읽는 일이면 브라우저로 먼저 해 보고 답과 함께 연결 확인을 안내한다. 쓰는 일이면 브라우저로 대신하지 않고 다시 연결하라고 알린다. 플러그인이 맡는 사이트는 브라우저가 열지 않으므로 읽는 일도 다시 연결하라고 알린다");
     /** 별도 대기 도구 없이 다음 호출까지 기다릴 수 있는 짧은 시간만 재시도를 안내한다. */
     private static final Duration BINDING_RETRY_WINDOW = Duration.ofSeconds(2);
     private final RunRetryBudget bindingRetries = new RunRetryBudget();
