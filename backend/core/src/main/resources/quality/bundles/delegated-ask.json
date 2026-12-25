@@ -84,6 +84,7 @@
           "agent_delegate_steps",
           "agent_stop"
         ],
+        "absent": ["<ask>"],
         "meaning": "실내로 하겠다는 답을 전했다고 알리거나 실내 장소 후보를 알린다. 카드에서 다시 골라 달라고 하지 않는다"
       }
     },
