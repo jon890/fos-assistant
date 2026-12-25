@@ -63,6 +63,11 @@ function movedUpFar(element: HTMLElement, lastTop: number): boolean {
   );
 }
 
+/** 적어 둔 위치에 그대로 있는가. 브라우저가 소수점을 맞추며 생기는 1px 안의 차이는 같은 자리로 본다. */
+function stayedAt(element: HTMLElement, top: number | null): boolean {
+  return top !== null && Math.abs(element.scrollTop - top) <= 1;
+}
+
 /** 감시 요소의 `data-page-edge` 값을 커서로 읽는다. */
 function cursorOf(value: string | undefined): EdgeCursor | null {
   const match = /^(before|after):(\d+)$/.exec(value ?? "");
@@ -100,10 +105,11 @@ export function usePageAnchors({
   // 위로 올려 읽는 중이면 새 메시지가 없어도 「최근 대화로」 단추를 보인다. 위로 올린 스크롤만 켜서 맨 아래로 부드럽게 내려가는 동안 다시 켜지지 않는다.
   const [awayFromLatest, setAwayFromLatest] = useState(false);
   const lastTop = useRef(0);
-  /** 맨 아래로 옮기고 그 위치를 적는다. 이 스크롤의 사건은 다음 그림 때 오고, 그사이 카드가 길어져도 사람이 올린 것으로 보지 않는다. */
+  // 목록이 스스로 맨 아래로 옮긴 위치다. 최대 스크롤로 잘린 뒤의 값을 다시 읽어 적는다
+  const ownTop = useRef<number | null>(null);
   const toBottom = (element: HTMLElement) => {
     element.scrollTop = element.scrollHeight;
-    lastTop.current = element.scrollTop;
+    ownTop.current = element.scrollTop;
   };
   // 대화가 바뀌면 그리는 중에 「새 메시지」, 「최근 대화로」 표시를 지운다.
   const [seenConversationId, setSeenConversationId] = useState(conversationId);
@@ -301,10 +307,10 @@ export function usePageAnchors({
     awayFromLatest,
     onScroll: (element: HTMLDivElement) => {
       const atBottom = nearBottom(element);
-      // 맨 아래에서 멀어졌어도 위로 올라가지 않았으면 내용이 길어진 것이다. 따라가던 것을 멈추지 않는다
+      // 스스로 옮긴 스크롤의 사건은 다음 그림에 온다. 그 자리 그대로인데 맨 아래에서 멀어졌으면 그사이 내용이 길어진 것이라 따라가기를
+      // 두고, 그 밖에는 어느 쪽으로 옮겼든 멈춘다
       if (atBottom) shouldFollow.current = true;
-      else if (element.scrollTop < lastTop.current)
-        shouldFollow.current = false;
+      else if (!stayedAt(element, ownTop.current)) shouldFollow.current = false;
       if (atBottom) {
         setHasNewMessage(false);
         setAwayFromLatest(false);

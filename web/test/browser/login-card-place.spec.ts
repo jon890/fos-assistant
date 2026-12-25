@@ -624,3 +624,91 @@ test("위로 올려 읽는 중에는 로그인 칸이 나와 카드가 길어져
   await still(page, 300);
   expect(await list.evaluate((element) => element.scrollTop)).toBe(top);
 });
+
+/** 맨 위로 올려 「최근 대화로」 단추를 띄운다. 맨 아래로 옮긴 스크롤의 사건이 처리되기 전에 올리면 단추가 켜지지 않아 멈춘 뒤 올린다. */
+async function goUp(page: Page) {
+  await still(page, 100);
+  await page
+    .getByTestId("message-scroll")
+    .evaluate((element) => element.scrollTo({ top: 0 }));
+  const latest = page.getByRole("button", { name: "최근 대화로" });
+  await expect(latest).toBeVisible();
+  await still(page, 100);
+  return latest;
+}
+
+/** 「최근 대화로」 를 눌러 부드럽게 내려가는 중간에 멈춘다. 멈춘 자리를 돌려준다. */
+async function stopHalfway(page: Page) {
+  const latest = await goUp(page);
+  return latest.evaluate(async (button) => {
+    const element = document.querySelector('[data-testid="message-scroll"]')!;
+    const end = element.scrollHeight - element.clientHeight;
+    (button as HTMLElement).click();
+    while (element.scrollTop < end / 3)
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    element.scrollTo({ top: element.scrollTop, behavior: "instant" });
+    return element.scrollTop;
+  });
+}
+
+test("「최근 대화로」 로 내려가다 중간에 멈추면 카드가 길어지고 새 답이 와도 화면이 그대로고 새 메시지 단추가 뜬다 @both", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const { card, release, list } = await enterShortCard(page);
+  const top = await stopHalfway(page);
+  await still(page, 300);
+  expect(await gapOf(page)).toBeGreaterThan(300);
+  const topNow = () => list.evaluate((element) => element.scrollTop);
+  expect(Math.abs((await topNow()) - top)).toBeLessThanOrEqual(1);
+  const stopped = await topNow();
+
+  release();
+  await expect(card.getByLabel("비밀번호")).toHaveCount(1);
+  await still(page, 300);
+  expect(await topNow()).toBe(stopped);
+
+  const question = `중간에서 읽는 중 ${page.url()}`;
+  await script(question, "중간에서 읽는 동안 온 답");
+  await send(page, question);
+  await expect(page.getByText("중간에서 읽는 동안 온 답")).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "새 메시지" })).toBeVisible();
+  expect(await topNow()).toBe(stopped);
+});
+
+test("「최근 대화로」 로 끝까지 내려가면 그 뒤 카드가 길어져도 계속 맨 아래를 따라간다 @both", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const { card, release } = await enterShortCard(page);
+  await (await goUp(page)).click();
+  await expect.poll(() => gapOf(page)).toBeLessThanOrEqual(1);
+  await still(page, 300);
+
+  release();
+  await expect(card.getByLabel("비밀번호")).toHaveCount(1);
+  await expect(card).toBeInViewport({ ratio: 0.99 });
+  await expect.poll(() => gapOf(page)).toBeLessThanOrEqual(1);
+});
+
+test("맨 아래에서 펼친 긴 내용을 조금 내려 읽는 중이면 카드가 길어져도 화면을 움직이지 않는다 @both", async ({
+  page,
+}) => {
+  const { card, release, list } = await enterShortCard(page);
+  await still(page, 900);
+  // 마지막 답 아래가 길게 펼쳐진 것처럼 높이만 늘린다. 카드의 높이는 그대로라 목록이 따라가지 않는다
+  await list.evaluate((element) => {
+    const filler = document.createElement("div");
+    filler.style.height = "900px";
+    element.firstElementChild!.append(filler);
+  });
+  await list.evaluate((element) => element.scrollBy(0, 200));
+  await still(page, 300);
+  expect(await gapOf(page)).toBeGreaterThan(300);
+  const top = await list.evaluate((element) => element.scrollTop);
+
+  release();
+  await expect(card.getByLabel("비밀번호")).toHaveCount(1);
+  await still(page, 300);
+  expect(await list.evaluate((element) => element.scrollTop)).toBe(top);
+});
