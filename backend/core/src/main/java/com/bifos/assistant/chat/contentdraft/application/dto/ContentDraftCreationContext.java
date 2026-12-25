@@ -1,6 +1,7 @@
 package com.bifos.assistant.chat.contentdraft.application.dto;
 
 import com.bifos.assistant.chat.contentdraft.domain.entity.ContentDraftCreationRequest;
+import com.bifos.assistant.chat.contentdraft.domain.type.ContentDraftBlockType;
 import com.bifos.assistant.shared.util.Sha256;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -51,17 +52,18 @@ public record ContentDraftCreationContext(Long ownerUserId, Long conversationId,
     public static byte[] requestHash(ContentDraftInput input) {
         var tuples = new ArrayList<Object>();
         for (var block : input.blocks()) {
-            switch (block.path("type").stringValue()) {
-                case "paragraph" -> tuples.add(List.of("paragraph", block.path("text").stringValue()));
-                case "image" -> {
+            var type = ContentDraftBlockType.of(block.path("type").stringValue())
+                .orElseThrow(() -> new IllegalArgumentException("validated draft required"));
+            switch (type) {
+                case PARAGRAPH -> tuples.add(List.of(type.key(), block.path("text").stringValue()));
+                case IMAGE -> {
                     var ref = block.get("observationRef");
-                    tuples.add(Arrays.asList("image", block.path("assetId").stringValue(),
+                    tuples.add(Arrays.asList(type.key(), block.path("assetId").stringValue(),
                         block.has("caption") ? block.get("caption").stringValue() : null,
                         ref == null ? null : List.of(ref.path("id").stringValue(), ref.path("revision").longValue())));
                 }
-                case "sticker" -> tuples.add(List.of("sticker", block.path("code").stringValue()));
-                case "map" -> tuples.add(List.of("map", block.path("name").stringValue(), block.path("address").stringValue()));
-                default -> throw new IllegalArgumentException("validated draft required");
+                case STICKER -> tuples.add(List.of(type.key(), block.path("code").stringValue()));
+                case MAP -> tuples.add(List.of(type.key(), block.path("name").stringValue(), block.path("address").stringValue()));
             }
         }
         return hash(List.of(1, PURPOSE, input.title(), input.category(), input.tags(), tuples));

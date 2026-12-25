@@ -63,7 +63,7 @@ public final class InMemoryServerSecrets implements ServerSecrets {
 
 
     @Override
-    public void write(String name, String value, Map<String, Object> meta, Long by) {
+    public void write(String name, String value, Map<String, String> meta, Long by) {
         values.put(name, value);
         if (by != null) {
             updatedBy.put(name, by);

@@ -174,7 +174,8 @@ public class LastChoiceOffers implements PurchaseCandidates {
 
 
     private static String waiting(ProductOffer row) {
-        return "사람이 고를 카드 " + row.publicId() + "를 표시했다. 비교한 후보의 구성과 금액 및 혜택, 추천과 근거, 카드에서 고를 다음 행동을 짧게 알리고 사람의 선택을 기다린다.";
+        return "사람이 고를 카드 " + row.publicId() + "를 표시했다. 비교한 후보의 구성과 금액 및 혜택, 추천과 근거, 카드에서 고를 다음 행동을 짧게 알리고 사람의 선택을 기다린다."
+            + ProductOfferIntakeService.CARD_TAKES_CHOICE;
     }
 
 
@@ -228,7 +229,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
             }
             return (terms.ready() ? "조건을 카드에 표시했다. 사람의 마지막 선택을 기다린다."
                 : "확인하지 못한 조건을 카드에 표시했다. 사람이 다시 읽기 또는 취소를 고를 때까지 기다린다.")
-                + read.unsaved(saved, "BUY".equals(state.listing().scope()));
+                + ProductOfferIntakeService.CARD_TAKES_CHOICE + read.unsaved(saved, "BUY".equals(state.listing().scope()));
         });
     }
 

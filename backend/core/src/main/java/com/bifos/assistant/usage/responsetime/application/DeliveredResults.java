@@ -1,5 +1,7 @@
 package com.bifos.assistant.usage.responsetime.application;
 
+import com.bifos.assistant.usage.responsetime.application.dto.DeliveredSource;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.responsetime.domain.ResultState;
 import com.bifos.assistant.usage.responsetime.infra.DeliveryRow;
 import com.bifos.assistant.usage.responsetime.infra.ResponseTimeQueries;
@@ -33,10 +35,6 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 class DeliveredResults {
 
-    static final String DELEGATION = "DELEGATION";
-    static final String NATIVE = "NATIVE_DELEGATION";
-    static final String WORK = "WORK";
-    private static final String SUCCEEDED = "SUCCEEDED";
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final ResponseTimeQueries queries;
@@ -89,9 +87,9 @@ class DeliveredResults {
         }
         Map<String, DeliveryRow> deliveries = conversationId == null ? Map.of() : deliveriesByItem(queries.findDeliveries(conversationId));
         List<ResultState> states = new ArrayList<>();
-        delegated.forEach(row -> states.add(state(row, deliveries.get(key(DELEGATION, row.getResultId())), answeredAt)));
-        natives.forEach(row -> states.add(state(row, deliveries.get(key(NATIVE, row.getResultId())), answeredAt)));
-        works.forEach(row -> states.add(state(row, deliveries.get(key(WORK, row.getResultId())), answeredAt)));
+        delegated.forEach(row -> states.add(state(row, deliveries.get(DeliveredSource.DELEGATION.key(row.getResultId())), answeredAt)));
+        natives.forEach(row -> states.add(state(row, deliveries.get(DeliveredSource.NATIVE_DELEGATION.key(row.getResultId())), answeredAt)));
+        works.forEach(row -> states.add(state(row, deliveries.get(DeliveredSource.WORK.key(row.getResultId())), answeredAt)));
         return states;
     }
 
@@ -106,7 +104,7 @@ class DeliveredResults {
             delivered = earlier(delivered, row.getMarkedAt());
         }
         boolean attempted = delivery != null;
-        if (attempted && SUCCEEDED.equals(delivery.getLastAttemptStatus()) && delivery.getLastAttemptFinishedAt() != null) {
+        if (attempted && ExecutionStatus.SUCCEEDED.name().equals(delivery.getLastAttemptStatus()) && delivery.getLastAttemptFinishedAt() != null) {
             delivered = earlier(delivered, delivery.getLastAttemptFinishedAt());
         }
         if (delivered != null) {
@@ -157,10 +155,5 @@ class DeliveredResults {
 
     private static String text(JsonNode node) {
         return node == null || node.isNull() ? null : node.asString();
-    }
-
-
-    private static String key(String source, Long resultId) {
-        return source + ":" + resultId;
     }
 }

@@ -8,6 +8,8 @@ import com.bifos.assistant.admin.quality.application.BrowserGuideReport;
 import com.bifos.assistant.admin.quality.application.dto.BrowserGuideReportView;
 import com.bifos.assistant.admin.quality.application.TaskOutcomeReport;
 import com.bifos.assistant.admin.quality.application.dto.TaskOutcomeReportView;
+import com.bifos.assistant.admin.quality.application.ToolDenialReport;
+import com.bifos.assistant.admin.quality.application.dto.ToolDenialReportView;
 import com.bifos.assistant.admin.quality.presentation.QualityAdminDtos.CheckModelView;
 import com.bifos.assistant.admin.quality.presentation.QualityAdminDtos.ChooseCheckModelRequest;
 import com.bifos.assistant.admin.quality.presentation.QualityAdminDtos.EvaluationUserView;
@@ -73,6 +75,7 @@ public class QualityAdminController {
     private final DeployCheckService checks;
     private final EvalService evals;
     private final TaskOutcomeReport taskOutcomes;
+    private final ToolDenialReport toolDenials;
     private final BrowserGuideReport browserGuides;
     private final CurrentUserProvider currentUser;
     private final EvalResponseTimes evalResponseTimes;
@@ -274,6 +277,14 @@ public class QualityAdminController {
     public BrowserGuideReportView browserGuide(@RequestParam(defaultValue = "8") int weeks) {
         currentUser.requireAdmin();
         return browserGuides.report(Math.clamp(weeks, 1, 26));
+    }
+
+
+    /** 서버가 거절한 플러그인 도구 호출을 까닭과 도구로 센 값이다. 모든 그룹을 합친다. {@code days} 는 1 에서 90 사이로 맞춘다. */
+    @GetMapping("/tool-denials")
+    public ToolDenialReportView toolDenials(@RequestParam(defaultValue = "30") int days) {
+        currentUser.requireAdmin();
+        return toolDenials.report(Math.clamp(days, 1, 90));
     }
 
 

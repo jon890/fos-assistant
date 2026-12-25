@@ -194,8 +194,9 @@ final class HttpHermesConnectorGuard {
             }
             JsonNode answer = MAPPER.readTree(raw);
             JsonNode result = answer.get("result");
-            reason = answer.path("ok").isBoolean() && !answer.path("ok").booleanValue() ? "not_ok" : "shape";
-            if ("not_ok".equals(reason)) {
+            boolean refused = answer.path("ok").isBoolean() && !answer.path("ok").booleanValue();
+            reason = refused ? "not_ok" : "shape";
+            if (refused) {
                 // 옛 plugin 은 두 칸을 싣지 않는다. 모양이 다른 값은 로그를 흐리지 않게 버린다.
                 stage = fixed(answer.get("stage"), PREPARE_STAGE);
                 code = fixed(answer.get("code"), PREPARE_CODE);
