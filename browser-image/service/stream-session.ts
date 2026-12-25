@@ -139,7 +139,8 @@ export class ScreenSession {
     const { asking, ...info } = screen;
     if (this.tab?.id === info.tabId) {
       this.tab.asking = asking;
-      void this.tab.inputs.watch();
+      // 창이 뜬 탭에는 창의 답만 보낸다. 창이 닫히면 다음 조회에서 건다
+      if (!asking) void this.tab.inputs.watch();
       this.emit({ type: "screen", generation: this.generation, ...info });
       return;
     }
@@ -225,7 +226,7 @@ export class ScreenSession {
       asking,
       start: restore ? start : undefined,
     };
-    void inputs.watch();
+    if (!asking) void inputs.watch();
     this.emit({ type: "attached", generation, ...info });
     if (!restore) start();
   }
