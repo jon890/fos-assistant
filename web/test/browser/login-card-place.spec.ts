@@ -1,0 +1,316 @@
+import type { Locator, Page } from "@playwright/test";
+import { expect, test } from "./fixtures.ts";
+import { routeHandoffEvents } from "./helpers.ts";
+import { HANDOFF, ID, STATE } from "./login-card-fixture.ts";
+import { taskCardFixture } from "./task-card-fixture.ts";
+
+/*
+ * 로그인 카드가 놓이거나 옮겨질 때의 스크롤과 초점이다. 근거는 docs/features/browser/in-chat-login/design.md 의 「자리를 옮겨도 남는 카드」
+ * 다. 대화와 답은 실제로 만들고 넘기기, 카드 상태, 맡긴 일 목록만 대역한다.
+ */
+
+const OTHER = "0190f5b4-0000-7000-8000-0000000000ab";
+const SECRET = "fos-test-secret-Wb1";
+
+type Row = { id: number; role: string; executionId: number | null };
+type Task = ReturnType<typeof taskCardFixture>;
+
+/** 답이 `answers` 개인 긴 대화를 만들고 넘기기와 맡긴 일 목록을 대역한다. `scene` 을 바꾸고 `reread` 를 부르면 다시 읽는다. */
+async function longConversation(page: Page, answers: number, ids = [ID]) {
+  let conversationId: string | undefined;
+  for (let index = 0; index < answers; index++) {
+    const sent = await page.request.post("/api/chat", {
+      data: {
+        conversationId,
+        text: Array.from({ length: 8 }, (_, line) => `${index}-${line}`).join(
+          "\n\n",
+        ),
+        agentCode: "browser",
+      },
+    });
+    expect(sent.ok()).toBeTruthy();
+    ({ conversationId } = (await sent.json()) as { conversationId: string });
+  }
+  const { messages } = (await (
+    await page.request.get(
+      `/api/chat/conversations/${conversationId}/messages/page`,
+    )
+  ).json()) as { messages: Row[] };
+  const replies = messages.filter(
+    (row) => row.role === "ASSISTANT" && row.executionId !== null,
+  ) as { id: number; executionId: number }[];
+  const last = replies.at(-1)!;
+  const scene: { tasks: Task[] } = { tasks: [] };
+  const posts: { id: string; body: unknown }[] = [];
+  const base = `**/api/chat/conversations/${conversationId}`;
+  const events = await routeHandoffEvents(page, conversationId!);
+  await page.route(`${base}/handoffs`, (route) =>
+    route.fulfill({
+      json: ids.map((handoffId) => ({
+        ...HANDOFF,
+        handoffId,
+        originExecutionId: last.executionId,
+      })),
+    }),
+  );
+  await page.route(`${base}/tasks`, (route) =>
+    route.fulfill({ json: { recheckAt: null, cards: scene.tasks } }),
+  );
+  await page.route("**/handoffs/*/login", (route) => {
+    if (route.request().method() === "POST")
+      posts.push({
+        id: route.request().url().split("/").at(-2)!,
+        body: route.request().postDataJSON(),
+      });
+    return route.fulfill({ json: STATE });
+  });
+  return {
+    url: `/chat/${conversationId}`,
+    base,
+    replies,
+    last,
+    scene,
+    posts,
+    reread: events.bump,
+  };
+}
+
+function task(taskId: number, answer: number, extra: Partial<Task> = {}) {
+  return taskCardFixture({
+    taskId,
+    answerExecutionId: answer,
+    state: "NEEDS_ACTION",
+    startedAt: "2026-12-24T01:00:00Z",
+    handoffIds: [ID],
+    ...extra,
+  });
+}
+
+function loginOf(page: Page, id: string) {
+  return page.locator(`[data-handoff-card="${id}"]`);
+}
+
+/** 접힌 카드를 펼친다. */
+async function expand(card: Locator) {
+  await card.getByRole("button", { name: "로그인하기" }).click();
+  await expect(card).toHaveAttribute("data-expanded", "true");
+}
+
+/** 메시지 목록의 맨 아래까지 남은 거리다. */
+function gapOf(page: Page) {
+  return page
+    .getByTestId("message-scroll")
+    .evaluate((list) =>
+      Math.round(list.scrollHeight - list.scrollTop - list.clientHeight),
+    );
+}
+
+test("로그인 카드가 이미 기다리는 긴 대화를 열면 다른 목록보다 넘기기를 늦게 읽어도 카드가 끝까지 보인다 @both", async ({
+  page,
+}) => {
+  const { url, base, scene, replies } = await longConversation(page, 3);
+  scene.tasks = [
+    task(900_001, replies[0].executionId, { state: "RUNNING", handoffIds: [] }),
+  ];
+  // 카드가 놓인 뒤 다른 목록이 와서 맨 아래를 다시 맞추면 결함이 가려진다. 넘기기를 맨 뒤에 준다
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(`${base}/handoffs`, async (route) => {
+    await held;
+    await route.fallback();
+  });
+  await page.goto(url);
+  await expect(page.getByTestId("task-card")).toHaveCount(1);
+  // 맨 아래를 따라가는 중으로 보는 거리(100px) 안이다
+  await expect.poll(() => gapOf(page)).toBeLessThanOrEqual(100);
+  release();
+
+  const card = loginOf(page, ID);
+  await expect(card).toContainText("네이버 로그인하기");
+  await expect.poll(() => gapOf(page)).toBeLessThanOrEqual(1);
+  await expect(card).toBeInViewport({ ratio: 1 });
+});
+
+test("넣던 칸에 초점이 있는 로그인 카드가 화면 밖의 맡긴 일 카드로 옮겨지면 그 칸을 보인다", async ({
+  page,
+}) => {
+  const { url, scene, replies, reread } = await longConversation(page, 4);
+  await page.goto(url);
+  const card = loginOf(page, ID);
+  await expand(card);
+  const password = card.getByLabel("비밀번호");
+  await password.fill(SECRET);
+
+  scene.tasks = [task(900_001, replies[0].executionId)];
+  await reread();
+  await expect(page.getByTestId("task-card").locator(card)).toHaveCount(1);
+  await expect(password).toBeInViewport({ ratio: 1 });
+  await expect(password).toBeFocused();
+  await expect(password).toHaveValue(SECRET);
+});
+
+test("펼쳐지며 나타나는 맡긴 일 카드로 옮겨져도 치던 칸의 초점과 커서가 돌아온다", async ({
+  page,
+}) => {
+  const { url, scene, replies, last, reread } = await longConversation(page, 2);
+  const first = replies[0].executionId;
+  scene.tasks = [task(900_001, first, { state: "RUNNING", handoffIds: [] })];
+  await page.goto(url);
+  await expect(page.getByTestId("task-card")).toHaveCount(1);
+  const card = loginOf(page, ID);
+  await expand(card);
+  const password = card.getByLabel("비밀번호");
+  await password.fill(SECRET);
+  await password.evaluate((input: HTMLInputElement) =>
+    input.setSelectionRange(3, 5),
+  );
+
+  scene.tasks = [
+    task(900_001, first, {
+      movedAt: "2026-12-24T02:00:00Z",
+      movedAfterMessageId: last.id,
+    }),
+  ];
+  await reread();
+  await expect(page.locator("[data-moved-card]").locator(card)).toHaveCount(1);
+  await expect(password).toBeFocused();
+  expect(
+    await password.evaluate((input: HTMLInputElement) => [
+      input.selectionStart,
+      input.selectionEnd,
+    ]),
+  ).toEqual([3, 5]);
+  await expect(password).toBeInViewport({ ratio: 1 });
+});
+
+test("위로 올려 읽는 중이고 카드에 초점이 없으면 로그인 카드가 옮겨져도 화면을 움직이지 않는다 @both", async ({
+  page,
+}) => {
+  const { url, scene, last, reread } = await longConversation(page, 4);
+  await page.goto(url);
+  const card = loginOf(page, ID);
+  await expect(card).toBeVisible();
+  const list = page.getByTestId("message-scroll");
+  // 늦게 온 목록이 맨 아래로 되돌릴 수 있어, 목록이 따라가기를 멈출 때까지 다시 올린다. 목록은 앞 위치보다 올라간 것을 보므로
+  // 맨 아래의 스크롤 사건을 받게 두 프레임을 기다린 뒤 올린다
+  await expect(async () => {
+    await list.evaluate(async (element) => {
+      element.scrollTo({ top: element.scrollHeight });
+      for (let frame = 0; frame < 2; frame++)
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      element.scrollTo({ top: 60 });
+    });
+    await expect(page.getByRole("button", { name: "최근 대화로" })).toBeVisible(
+      { timeout: 500 },
+    );
+    expect(await list.evaluate((element) => element.scrollTop)).toBe(60);
+  }).toPass();
+
+  scene.tasks = [task(900_001, last.executionId)];
+  await reread();
+  await expect(page.getByTestId("task-card").locator(card)).toHaveCount(1);
+  // 초점을 되돌리고 자리를 맞추는 시간(600ms)이 지날 때까지 그대로인지 본다
+  const tops = await list.evaluate(async (element) => {
+    const seen = new Set<number>();
+    const until = performance.now() + 900;
+    while (performance.now() < until) {
+      seen.add(element.scrollTop);
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    }
+    return [...seen];
+  });
+  expect(tops).toEqual([60]);
+});
+
+test("같은 로그인을 가진 맡긴 일 카드가 하나씩 사라져도 치던 비밀번호 칸의 초점이 아이디 칸으로 가지 않는다", async ({
+  page,
+}) => {
+  const { url, scene, last, reread } = await longConversation(page, 1);
+  const root = last.executionId;
+  const [first, second, third] = [900_001, 900_002, 900_003].map((id) =>
+    task(id, root),
+  );
+  scene.tasks = [first];
+  await page.goto(url);
+  const card = loginOf(page, ID);
+  const holder = (taskId: number) =>
+    page.locator(`[data-task-key$="${taskId}"]`).locator(card);
+  await expect(holder(900_001)).toHaveCount(1);
+  await expand(card);
+
+  // 새 자리가 생겨 카드가 옮겨 간 뒤, 아이디 칸에 초점이 있을 때 카드가 없는 옛 자리가 사라진다
+  scene.tasks = [first, second];
+  await reread();
+  await expect(holder(900_002)).toHaveCount(1);
+  await card.getByLabel("아이디").focus();
+  scene.tasks = [second];
+  await reread();
+  await expect(page.getByTestId("task-card")).toHaveCount(1);
+
+  const password = card.getByLabel("비밀번호");
+  await password.fill(SECRET);
+  scene.tasks = [second, third];
+  await reread();
+  await expect(holder(900_003)).toHaveCount(1);
+  await expect(password).toBeFocused();
+  await page.keyboard.press("End");
+  await page.keyboard.type("9");
+  await expect(password).toHaveValue(`${SECRET}9`);
+  await expect(card.getByLabel("아이디")).toHaveValue("");
+});
+
+test("로그인 카드 둘에 값을 넣고 함께 옮겨도 값이 섞이지 않고 누른 카드의 값만 그 넘기기로 보낸다 @both", async ({
+  page,
+}) => {
+  const { url, scene, last, posts, reread } = await longConversation(page, 1, [
+    ID,
+    OTHER,
+  ]);
+  await page.goto(url);
+  const narrow = (page.viewportSize()?.width ?? 1280) < 1024;
+  const values = {
+    [ID]: { username: "first-user", password: "first-secret-Wb1" },
+    [OTHER]: { username: "second-user", password: "second-secret-Wb1" },
+  };
+  for (const [id, value] of Object.entries(values)) {
+    const card = loginOf(page, id);
+    await expand(card);
+    if (narrow) await card.getByLabel("아이디").click();
+    const fields = narrow ? page.locator(`[data-login-sheet="${id}"]`) : card;
+    await fields.getByLabel("아이디").fill(value.username);
+    await fields.getByLabel("비밀번호").fill(value.password);
+    if (narrow) {
+      await fields.getByRole("button", { name: "닫기" }).click();
+      await expect(fields).toBeHidden();
+    }
+  }
+  const kept = async () => {
+    for (const [id, value] of Object.entries(values)) {
+      const card = loginOf(page, id);
+      await expect(card.getByLabel("아이디")).toHaveValue(value.username);
+      await expect(card.getByLabel("비밀번호")).toHaveValue(value.password);
+    }
+  };
+  await kept();
+
+  // 놓이는 차례도 바꾼다
+  scene.tasks = [
+    task(900_001, last.executionId, { handoffIds: [OTHER] }),
+    task(900_002, last.executionId, { handoffIds: [ID] }),
+  ];
+  await reread();
+  await expect(
+    page.getByTestId("task-card").getByTestId("login-card"),
+  ).toHaveCount(2);
+  await kept();
+
+  await loginOf(page, OTHER)
+    .getByRole("button", { name: "네이버로 로그인" })
+    .click();
+  await expect
+    .poll(() => posts)
+    .toEqual([{ id: OTHER, body: { ...values[OTHER], site: "naver.com" } }]);
+  await expect(loginOf(page, ID).getByLabel("비밀번호")).toHaveValue(
+    values[ID].password,
+  );
+});

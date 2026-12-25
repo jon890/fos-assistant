@@ -755,7 +755,7 @@ test("화면을 읽는 동안 도는 표시를 보이고 1초 뒤 다시 읽어 
   await expect(card.getByTestId("login-card-judging")).toHaveCount(0);
 });
 
-test("제출 중에 응답이 끝나 카드 자리가 바뀌어도 새 카드가 승인 기다림을 보인다 @both", async ({
+test("제출 중에 응답이 끝나 카드 자리가 바뀌어도 카드가 승인 기다림을 보인다 @both", async ({
   page,
 }) => {
   const created = await page.request.post("/api/chat", {
@@ -771,17 +771,12 @@ test("제출 중에 응답이 끝나 카드 자리가 바뀌어도 새 카드가
   );
   let release = () => {};
   const held = new Promise<void>((resolve) => (release = resolve));
-  let reads = 0;
-  let moved = false;
   await page.route(`**/handoffs/${ID}/login`, async (route) => {
     if (route.request().method() === "POST") {
       await held;
       return route.fulfill({ json: SETTLED });
     }
-    if (!moved) return route.fulfill({ json: STATE });
-    // 제출이 잠금을 쥔 동안 새 카드의 처음 읽기는 겹침을 받는다
-    reads += 1;
-    return reads <= 2 ? route.fulfill(BUSY) : route.fulfill({ json: STATE });
+    return route.fulfill({ json: STATE });
   });
   await page.goto(`/chat/${conversationId}?handoff=${conversationId}`);
   const card = page.getByTestId("login-card");
@@ -796,11 +791,13 @@ test("제출 중에 응답이 끝나 카드 자리가 바뀌어도 새 카드가
     false,
   );
 
-  // 응답이 끝나 카드의 자리가 바뀌어 새로 그려진다
-  moved = true;
+  // 응답이 끝나 카드가 대화 맨 아래로 옮겨 간다
   origin = null;
   await events.bump();
-  await expect.poll(() => reads).toBeGreaterThan(0);
+  await expect(
+    page.getByTestId("assistant-message").getByTestId("login-card"),
+  ).toHaveCount(0);
+  await expect(card).toHaveCount(1);
   release();
 
   const next = page.getByTestId("login-card");
@@ -818,11 +815,13 @@ test("새 카드의 처음 읽기가 제출 응답보다 늦게 와도 제출 �
   });
   const { conversationId, executionId } = await created.json();
   const events = await routeHandoffEvents(page, conversationId);
-  let origin: number | null = executionId;
+  let listed = true;
   await page.route(
     `**/api/chat/conversations/${conversationId}/handoffs`,
     (route) =>
-      route.fulfill({ json: [{ ...HANDOFF, originExecutionId: origin }] }),
+      route.fulfill({
+        json: listed ? [{ ...HANDOFF, originExecutionId: executionId }] : [],
+      }),
   );
   let release = () => {};
   const held = new Promise<void>((resolve) => (release = resolve));
@@ -856,9 +855,12 @@ test("새 카드의 처음 읽기가 제출 응답보다 늦게 와도 제출 �
     false,
   );
 
-  // 응답이 끝나 카드의 자리가 바뀌어 새로 그려진다
+  // 목록에서 빠졌다 돌아와 카드가 새로 그려진다
   moved = true;
-  origin = null;
+  listed = false;
+  await events.bump();
+  await expect(card).toHaveCount(0);
+  listed = true;
   await events.bump();
   await expect.poll(() => reads).toBeGreaterThan(0);
   release();

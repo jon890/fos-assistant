@@ -409,6 +409,8 @@ export function ConversationSessionView({
           onClose={() => setPanelTarget(null)}
         />
       ) : null}
+      {/* 카드는 여기서 그려 답 아래나 맡긴 일 카드의 자리에 보인다. 조건 없이 두어 자리가 바뀌어도 넣던 값이 남는다 */}
+      {todo.dockedLogins}
     </section>
   );
 }
