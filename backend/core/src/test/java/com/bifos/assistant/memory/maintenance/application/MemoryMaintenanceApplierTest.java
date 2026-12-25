@@ -20,6 +20,8 @@ import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.infra.MemoryRepository;
 import com.bifos.assistant.memory.maintenance.application.MemoryMaintenanceRules.Proposal;
+import com.bifos.assistant.memory.maintenance.domain.MaintenanceEvidence.Idle;
+import com.bifos.assistant.memory.maintenance.domain.type.MaintenanceAction;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -49,7 +51,7 @@ class MemoryMaintenanceApplierTest {
         Memory locked = memory(2);
         when(memories.findByIdForUpdate(7L)).thenReturn(Optional.of(locked));
 
-        boolean applied = applier.apply(new Proposal(seen, MemoryMaintenanceRules.ARCHIVE, Map.of()), NOW);
+        boolean applied = applier.apply(new Proposal(seen, MaintenanceAction.ARCHIVE, new Idle(90, 1, MemoryRetrieval.SEARCH)), NOW);
 
         assertThat(applied).isFalse();
         verify(archiving, never()).archiveByRule(any(), anyString());
@@ -65,7 +67,7 @@ class MemoryMaintenanceApplierTest {
         when(memories.findByIdForUpdate(7L)).thenReturn(Optional.of(locked));
         when(archiving.archiveByRule(locked, "maintenance:archive")).thenReturn(true);
 
-        boolean applied = applier.apply(new Proposal(seen, MemoryMaintenanceRules.ARCHIVE, Map.of()), NOW);
+        boolean applied = applier.apply(new Proposal(seen, MaintenanceAction.ARCHIVE, new Idle(90, 1, MemoryRetrieval.SEARCH)), NOW);
 
         assertThat(applied).isTrue();
         verify(events).applied(any(), any(), anyString(), eq(1), any(), any());
