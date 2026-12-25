@@ -47,7 +47,7 @@ class EventCheck implements CheckKind {
 
     @Override
     public String input(ProactiveCheck check, CheckNow now) {
-        return new ProactiveCheckInput(owner, agentId, check, batch, deps).buildInput(now.instant());
+        return new ProactiveCheckInput(owner, agentId, check, batch, deps).buildInput(now);
     }
 
 
