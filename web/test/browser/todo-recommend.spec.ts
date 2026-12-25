@@ -1,9 +1,11 @@
-import type { Page, Route } from "@playwright/test";
+import type { Locator, Page, Route } from "@playwright/test";
 import { expect, setSession, test } from "./fixtures.ts";
 import { advanceClockUntil, isolatedUser } from "./helpers.ts";
 
 /** 제안을 고르는 동안 화면이 상태를 다시 읽는 주기다. 화면의 `SUGGESTION_POLL_MS` 와 같다. */
 const SUGGESTION_POLL_MS = 5_000;
+/** 카드가 보인 것으로 세기까지 머무는 시간이다. 화면의 `SEEN_SETTLE_MS` 와 같다. */
+const SEEN_SETTLE_MS = 300;
 
 /**
  * 할 일 화면의 두 탭과 「추천」 탭의 비서의 제안(docs/features/agent/task-catalog/spec.md REQ13, REQ14, REQ15, REQ30, REQ31, REQ32), 대기
@@ -57,6 +59,10 @@ const FIVE = [
 
 type Calls = {
   hide: unknown[];
+  /** 「이런 건 빼 줘」 요청의 경로다 */
+  exclude: string[];
+  /** 본 기록 요청마다의 본문이다 */
+  shown: unknown[];
   restore: string[];
   start: string[];
   resume: unknown[];
@@ -83,10 +89,14 @@ async function stub(
     prepareGate = Promise.resolve() as Promise<unknown>,
     startStatus = 200,
     restoreStatus = 204,
+    excludeStatus = 204,
+    shownStatus = 204,
   } = {},
 ): Promise<Calls> {
   const calls: Calls = {
     hide: [],
+    exclude: [],
+    shown: [],
     restore: [],
     start: [],
     resume: [],
@@ -112,6 +122,17 @@ async function stub(
     return route.fulfill({ json: poll });
   });
   const noContent = (route: Route) => route.fulfill({ status: 204 });
+  const answer = (route: Route, status: number) =>
+    status === 204
+      ? noContent(route)
+      : route.fulfill({
+          status,
+          json: { code: "INTERNAL_ERROR", message: "" },
+        });
+  await page.route("**/api/task-catalog/suggestions/shown", (route) => {
+    calls.shown.push(route.request().postDataJSON());
+    return answer(route, shownStatus);
+  });
   await page.route("**/api/task-catalog/suggestions/*/hide", async (route) => {
     calls.hide.push({
       url: new URL(route.request().url()).pathname,
@@ -121,15 +142,14 @@ async function stub(
     calls.order.push("hide");
     return noContent(route);
   });
+  await page.route("**/api/task-catalog/suggestions/*/exclude", (route) => {
+    calls.exclude.push(new URL(route.request().url()).pathname);
+    return answer(route, excludeStatus);
+  });
   await page.route("**/api/task-catalog/suggestions/*/restore", (route) => {
     calls.restore.push(new URL(route.request().url()).pathname);
     calls.order.push("restore");
-    return restoreStatus === 204
-      ? noContent(route)
-      : route.fulfill({
-          status: restoreStatus,
-          json: { code: "INTERNAL_ERROR", message: "" },
-        });
+    return answer(route, restoreStatus);
   });
   await page.route("**/api/task-catalog/suggestions/*/start", (route) => {
     calls.start.push(new URL(route.request().url()).pathname);
@@ -665,4 +685,188 @@ test("숨긴 제안은 되돌리기로 제자리에 돌아오고, 늦은 숨기�
         .getByRole("button", { name: "되돌리기" }),
     ).toBeVisible();
   });
+});
+
+test("보인 제안의 번호만 모아 한 번 적고, 더 보기 뒤의 카드는 펴고 화면에 들어온 뒤에, 다른 탭과 가려진 화면의 카드는 보인 뒤에 적는다 @both", async ({
+  page,
+}) => {
+  const idsOf = (calls: Calls) =>
+    calls.shown.flatMap((body) => (body as { ids: string[] }).ids);
+  const ids = FIVE.map((card) => card.id);
+  const setVisibility = (state: "hidden" | "visible") =>
+    page.evaluate((value) => {
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        get: () => value,
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, state);
+  await page.clock.install();
+  await routeBoard(page);
+  const calls = await stub(page, { prepare: { state: "READY", cards: FIVE } });
+  await page.goto(RECOMMEND);
+  const cards = page.getByTestId("task-suggestion");
+  await expect(cards).toHaveCount(3);
+
+  await test.step("처음 보인 3장을 한 요청에 번호만 담아 보낸다", async () => {
+    await advanceClockUntil(
+      page,
+      SEEN_SETTLE_MS,
+      async () => calls.shown.length > 0,
+      "본 기록",
+    );
+    expect(calls.shown).toEqual([{ ids: ids.slice(0, 3) }]);
+  });
+
+  await test.step("가려진 화면에서 편 카드는 화면이 다시 보인 뒤에 적는다", async () => {
+    await setVisibility("hidden");
+    await page.getByRole("button", { name: "더 보기 2" }).click();
+    await expect(cards).toHaveCount(5);
+    await cards.last().scrollIntoViewIfNeeded();
+    await expect(cards.last()).toBeInViewport();
+    await page.clock.runFor(SEEN_SETTLE_MS * 4);
+    expect(idsOf(calls)).toEqual(ids.slice(0, 3));
+    await setVisibility("visible");
+    await advanceClockUntil(
+      page,
+      SEEN_SETTLE_MS,
+      async () => idsOf(calls).length >= 5,
+      "편 카드의 본 기록",
+    );
+    expect(idsOf(calls)).toEqual(ids);
+  });
+
+  await test.step("추천을 열었다가 진행 상황으로 옮긴 뒤 온 카드는 추천으로 돌아온 뒤에 적는다", async () => {
+    let release = () => {};
+    const late = await stub(page, {
+      prepareGate: new Promise<void>((resolve) => (release = resolve)),
+    });
+    await page.goto(RECOMMEND);
+    await expect.poll(() => late.prepare).toBe(1);
+    await tab(page, "진행 상황").click();
+    await expect(page.getByTestId("work-board")).toBeVisible();
+    release();
+    // 카드가 목록에 들어왔지만 다른 탭이라 보이지 않는다.
+    await expect(cards).toHaveCount(2);
+    await expect(cards.first()).toBeHidden();
+    await page.clock.runFor(SEEN_SETTLE_MS * 4);
+    expect(late.shown).toEqual([]);
+    await tab(page, "추천").click();
+    await advanceClockUntil(
+      page,
+      SEEN_SETTLE_MS,
+      async () => late.shown.length > 0,
+      "추천으로 돌아온 뒤의 본 기록",
+    );
+    expect(late.shown).toEqual([{ ids: ids.slice(0, 2) }]);
+  });
+
+  await test.step("진행 상황 탭으로 연 화면은 추천을 열 때까지 적지 않고, 적지 못해도 알리지 않는다", async () => {
+    const failed = await stub(page, { shownStatus: 500 });
+    await page.goto("/todo");
+    await expect(page.getByTestId("work-board")).toBeVisible();
+    await page.clock.runFor(SEEN_SETTLE_MS * 4);
+    expect(failed.shown).toEqual([]);
+    await tab(page, "추천").click();
+    await expect(cards).toHaveCount(2);
+    await advanceClockUntil(
+      page,
+      SEEN_SETTLE_MS,
+      async () => failed.shown.length > 0,
+      "탭을 연 뒤의 본 기록",
+    );
+    await expect(cards).toHaveCount(2);
+    await expect(page.getByTestId("task-catalog-notice")).toHaveCount(0);
+  });
+});
+
+/** 기본 대화로 넘어가는 요청을 풀 때까지 붙잡는다. 미리 읽기도 붙잡아야 대화의 뼈대로 먼저 넘어가지 않으므로 화면을 열기 전에 부른다 */
+async function holdChat(page: Page): Promise<() => void> {
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  await page.route(
+    (url) => url.pathname === "/" && url.searchParams.has("_rsc"),
+    async (route) => {
+      await gate;
+      await route.continue();
+    },
+  );
+  return release;
+}
+
+/** 상세 창의 세 단추가 모두 꺼진 채 추천 탭에 남아 있다 */
+async function expectPressedOnce(detail: Locator) {
+  for (const name of ["숨기기", "시작하기", "이런 건 빼 줘"])
+    await expect(detail.getByRole("button", { name })).toBeDisabled();
+  await expect(detail.page()).toHaveURL(/\/todo\?tab=recommend$/);
+}
+
+test("이런 건 빼 줘는 카드를 빼고 제목이 든 말을 기본 대화에 보내며 넘어가기 전에 다시 눌리지 않고, 빼지 못하면 보내지 않고 창에 알린다 @both", async ({
+  page,
+}, testInfo) => {
+  await routeBoard(page);
+  const failed = await stub(page, { excludeStatus: 500 });
+  const release = await holdChat(page);
+  await page.goto(RECOMMEND);
+  const cards = page.getByTestId("task-suggestion");
+  await cards.first().getByRole("button").click();
+  const detail = page.getByRole("dialog");
+  const exclude = detail.getByRole("button", { name: "이런 건 빼 줘" });
+
+  await test.step("빼지 못하면 추천 탭에 남아 다시 누를 수 있다", async () => {
+    await exclude.click();
+    await expect(detail.getByTestId("task-catalog-notice")).toHaveText(
+      "제안을 빼지 못했어요. 다시 눌러 주세요",
+    );
+    expect(failed.exclude).toHaveLength(1);
+    await expect(page).toHaveURL(/\/todo\?tab=recommend$/);
+    await expect(exclude).toBeInViewport({ ratio: 1 });
+    await expect(exclude).toBeEnabled();
+    const overflow = await detail.evaluate(
+      (element) => element.scrollWidth - element.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+    await page.screenshot({
+      path: testInfo.outputPath(
+        `suggestion-exclude-${page.viewportSize()!.width}.png`,
+      ),
+      animations: "disabled",
+    });
+  });
+
+  await test.step("빼면 화면이 넘어가기 전에 목록에서 빠지고 단추가 꺼진 채이며, 기본 대화에 그 말이 한 번 간다", async () => {
+    // 준비 응답은 그 카드를 여전히 준다. 카드가 빠지는 것은 화면이 뺐기 때문이다.
+    const calls = await stub(page);
+    await exclude.click();
+    await expect(cards).toHaveText([/프린터 잉크/]);
+    await expectPressedOnce(detail);
+    release();
+    const bubble = page.getByTestId("user-message");
+    await expect(bubble).toHaveCount(1);
+    await expect(bubble).toContainText(
+      "「연말정산 서류 모아 드릴게요」 같은 제안은 빼 줘",
+    );
+    expect(calls.exclude).toEqual([
+      `/api/task-catalog/suggestions/${SUGGESTIONS[0].id}/exclude`,
+    ]);
+    expect(calls.hide).toEqual([]);
+    expect(calls.start).toEqual([]);
+  });
+});
+
+test("시작하기는 시작한 뒤 기본 대화로 넘어가기 전에 단추를 다시 켜지 않는다 @both", async ({
+  page,
+}) => {
+  await routeBoard(page);
+  const calls = await stub(page);
+  const release = await holdChat(page);
+  await page.goto(RECOMMEND);
+  await page.getByTestId("task-suggestion").first().getByRole("button").click();
+  const detail = page.getByRole("dialog");
+  await detail.getByRole("button", { name: "시작하기" }).click();
+  await expect(page.getByTestId("task-suggestion")).toHaveText([/프린터 잉크/]);
+  await expectPressedOnce(detail);
+  release();
+  await expect(page.getByTestId("user-message")).toHaveCount(1);
+  expect(calls.start).toHaveLength(1);
 });

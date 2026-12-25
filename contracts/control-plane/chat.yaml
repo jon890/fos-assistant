@@ -3034,6 +3034,28 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: POST /api/v1/task-catalog/suggestions/prepare
+  /api/v1/task-catalog/suggestions/shown:
+    post:
+      tags:
+      - chat
+      operationId: taskCatalogShownSuggestions
+      description: 화면에 보인 카드의 번호를 적는다. 요청자의 그날 카드가 아닌 번호는 조용히 버리고, 같은 카드를 같은 날 다시 보내도 한 번만 남는다
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskCatalogShownSuggestionsRequest'
+        required: true
+      responses:
+        '204':
+          description: No Content
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/task-catalog/suggestions/shown
   /api/v1/task-catalog/suggestions/{id}/start:
     post:
       tags:
@@ -3092,6 +3114,30 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: POST /api/v1/task-catalog/suggestions/{id}/hide
+  /api/v1/task-catalog/suggestions/{id}/exclude:
+    post:
+      tags:
+      - chat
+      operationId: taskCatalogExcludeSuggestion
+      description: 그 제안을 그날 목록에서 빼고 사용자가 빼 달라고 했다고 적는다. 숨기기와 달리 다음 날 제안에서 같은 근거를 막지 않는다. 그날 카드에 없는 번호면 아무것도 하지 않고 204 다
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: '[0-9a-f]{32}'
+        description: 제안 번호(근거 열쇠의 해시)다
+      responses:
+        '204':
+          description: No Content
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/task-catalog/suggestions/{id}/exclude
   /api/v1/task-catalog/suggestions/{id}/restore:
     post:
       tags:
@@ -3143,7 +3189,7 @@ components:
           - READY
         cards:
           type: array
-          description: READY 일 때만 있다. 하루 5장 이하에서 지금 숨기거나 시작한 제안을 뺀 것이다
+          description: READY 일 때만 있다. 하루 5장 이하에서 지금 숨기거나 시작한 제안과 그날 빼 달라고 한 제안을 뺀 것이다
           items:
             $ref: '#/components/schemas/TaskCatalogSuggestionCard'
     TaskCatalogSuggestionCard:
@@ -3195,6 +3241,19 @@ components:
           type: array
           items:
             type: string
+    TaskCatalogShownSuggestionsRequest:
+      type: object
+      required:
+      - ids
+      properties:
+        ids:
+          type: array
+          minItems: 1
+          maxItems: 20
+          description: 화면에 보인 카드의 번호다. 제목, 근거, 위치, 머문 시간은 받지 않는다
+          items:
+            type: string
+            pattern: '[0-9a-f]{32}'
     TaskCatalogHideSuggestionRequest:
       type: object
       properties:

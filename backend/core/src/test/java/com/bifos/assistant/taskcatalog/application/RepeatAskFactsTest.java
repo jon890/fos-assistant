@@ -13,6 +13,7 @@ import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.proactive.check.application.TaskSuggestResults;
 import com.bifos.assistant.proactive.check.application.dto.SuggestContext.Ask;
+import com.bifos.assistant.proactive.check.application.dto.SuggestContext.Facts;
 import com.bifos.assistant.proactive.check.application.dto.SuggestContext.RepeatTask;
 import com.bifos.assistant.proactive.check.application.dto.SuggestContext.Repeats;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
@@ -63,21 +64,22 @@ class RepeatAskFactsTest {
     void limitsAsks() {
         asks("할 일\n 정리해 줘", "가".repeat(80), "🙂".repeat(81));
 
-        Repeats repeats = facts.of(user, NOW, Map.of());
+        Facts<Ask> asks = facts.asks(user, NOW);
 
         verify(messages).findAsksSince(7L, NOW.minus(Duration.ofDays(30)), PageRequest.of(0, 200));
-        assertThat(repeats.asks()).extracting(Ask::text).containsExactly("할 일 정리해 줘", "가".repeat(80), "🙂".repeat(80));
+        assertThat(asks.items()).extracting(Ask::text).containsExactly("할 일 정리해 줘", "가".repeat(80), "🙂".repeat(80));
     }
 
 
     @Test
-    @DisplayName("풀 수 없는 메시지와 글이 없는 메시지는 그 부탁만 빼고, 남은 부탁이 3개보다 적으면 재료가 없다")
+    @DisplayName("풀 수 없는 메시지와 글이 없는 메시지는 그 부탁만 빼고, 남은 부탁이 3개보다 적으면 예약 카드의 재료만 없다")
     void skipsUnreadableAsks() {
         asks("하나", ChatMessage.UNREADABLE_CONTENT, " ", "둘", "셋");
-        assertThat(facts.of(user, NOW, Map.of()).asks()).extracting(Ask::text).containsExactly("하나", "둘", "셋");
+        assertThat(facts.asks(user, NOW).items()).extracting(Ask::text).containsExactly("하나", "둘", "셋");
 
         asks("하나", ChatMessage.UNREADABLE_CONTENT, "둘");
-        assertThat(facts.of(user, NOW, Map.of())).isEqualTo(Repeats.NONE);
+        assertThat(facts.asks(user, NOW).items()).as("예약 카드를 고르지 않아도 부탁은 남는다").extracting(Ask::text).containsExactly("하나", "둘");
+        assertThat(of()).isEqualTo(Repeats.NONE);
     }
 
 
@@ -88,15 +90,15 @@ class RepeatAskFactsTest {
         TaskDetail once = task("한 번 알림", TriggerType.ONCE, TaskState.ACTIVE);
 
         when(tasks.list(user)).thenReturn(List.of(paused));
-        assertThat(facts.of(user, NOW, Map.of()).tasks()).containsExactly(new RepeatTask("날씨 알림", "0 7 * * *", true));
+        assertThat(of().tasks()).containsExactly(new RepeatTask("날씨 알림", "0 7 * * *", true));
         when(tasks.list(user)).thenReturn(List.of(once));
-        assertThat(facts.of(user, NOW, Map.of())).satisfies(repeats -> {
+        assertThat(of()).satisfies(repeats -> {
             assertThat(repeats.present()).isTrue();
             assertThat(repeats.tasks()).isEmpty();
         });
 
         when(tasks.list(user)).thenReturn(List.of(paused, once));
-        assertThat(facts.of(user, NOW, Map.of())).isEqualTo(Repeats.NONE);
+        assertThat(of()).isEqualTo(Repeats.NONE);
     }
 
 
@@ -108,11 +110,11 @@ class RepeatAskFactsTest {
         when(tasks.list(user)).thenReturn(List.of(weather));
         when(tasks.activeBriefing(user)).thenReturn(Optional.of(briefing));
 
-        assertThat(facts.of(user, NOW, Map.of()).tasks())
+        assertThat(of().tasks())
             .containsExactly(new RepeatTask("날씨 알림", "0 7 * * *", false), new RepeatTask("아침 브리핑", "0 7 * * *", false));
 
         when(tasks.activeBriefing(user)).thenThrow(new IllegalStateException("briefing"));
-        assertThat(facts.of(user, NOW, Map.of())).isEqualTo(Repeats.NONE);
+        assertThat(of()).isEqualTo(Repeats.NONE);
     }
 
 
@@ -120,21 +122,27 @@ class RepeatAskFactsTest {
     @DisplayName("지난 부탁, 예약 작업, 쉬는 제안 가운데 하나라도 읽지 못하면 재료를 모두 뺀다. 풀지 못한 작업 제목과 카드도 읽지 못한 것이다")
     void dropsAllWhenOneFails() {
         when(tasks.list(user)).thenThrow(new IllegalStateException("tasks"));
-        assertThat(facts.of(user, NOW, Map.of())).as("예약 작업").isEqualTo(Repeats.NONE);
+        assertThat(of()).as("예약 작업").isEqualTo(Repeats.NONE);
 
         TaskDetail unreadable = task(Task.UNREADABLE_CONTENT, TriggerType.CRON, TaskState.ACTIVE);
         doReturn(List.of(unreadable)).when(tasks).list(user);
-        assertThat(facts.of(user, NOW, Map.of())).as("풀지 못한 작업 제목").isEqualTo(Repeats.NONE);
+        assertThat(of()).as("풀지 못한 작업 제목").isEqualTo(Repeats.NONE);
 
         doReturn(List.of()).when(tasks).list(user);
         ProactiveCheck check = mock(ProactiveCheck.class);
         when(check.outcome()).thenReturn(CheckOutcome.FINDINGS);
         when(results.since(anyLong(), any())).thenReturn(List.of(check));
         when(results.cardsOf(check)).thenReturn(List.of());
-        assertThat(facts.of(user, NOW, Map.of())).as("풀지 못한 카드").isEqualTo(Repeats.NONE);
+        assertThat(of()).as("풀지 못한 카드").isEqualTo(Repeats.NONE);
 
         when(messages.findAsksSince(anyLong(), any(), any())).thenThrow(new IllegalStateException("messages"));
-        assertThat(facts.of(user, NOW, Map.of())).as("지난 부탁").isEqualTo(Repeats.NONE);
+        assertThat(facts.asks(user, NOW)).as("지난 부탁은 없음이 아니라 읽지 못함이다").isEqualTo(Facts.unread());
+        assertThat(of()).as("지난 부탁").isEqualTo(Repeats.NONE);
+    }
+
+
+    private Repeats of() {
+        return facts.of(user, NOW, facts.asks(user, NOW), Map.of());
     }
 
 
