@@ -59,7 +59,7 @@ export function capture(
 
 /**
  * 무거운 단계의 앞에 붙일 대기열 명령이다. `orch` 가 없는 머신과 CI 에서는 비어 있어 대기열 없이 바로 돈다.
- * local-regress.ts 의 같은 이름 함수는 스택 기동용이라 오래 걸리는 줄(`--long`)에 선다. 이 검사는 기본인 짧은 줄에 선다.
+ * regress/stack.ts 의 같은 이름 함수는 스택 기동용이라 오래 걸리는 줄(`--long`)에 선다. 이 검사는 기본인 짧은 줄에 선다.
  */
 export function heavyPrefix(): string[] {
   const queue = ["slot", "heavy"];

@@ -109,7 +109,7 @@ const C1_CHARACTER_REPLACEMENTS: Readonly<Record<number, string>> = {
 };
 
 /** Python html.unescape와 같은 HTML5 named/numeric 문자 참조 처리다. */
-function decodeHtmlEntities(value: string) {
+export function decodeHtmlEntities(value: string) {
   return value.replace(
     HTML_CHARACTER_REFERENCE,
     (source, reference: string) => {
