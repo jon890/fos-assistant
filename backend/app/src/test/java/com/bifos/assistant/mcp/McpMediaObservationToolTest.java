@@ -35,6 +35,8 @@ import com.bifos.assistant.mcp.application.McpMediaObservationTools;
 import com.bifos.assistant.mcp.presentation.McpBrowserTabCalls;
 import com.bifos.assistant.mcp.presentation.McpController;
 import com.bifos.assistant.mcp.presentation.McpDtos.MediaObservationRecordArguments;
+import com.bifos.assistant.mcp.registry.application.McpToolRegistry;
+import com.bifos.assistant.mcp.registry.application.dto.McpToolDefinition;
 import com.bifos.assistant.people.domain.AllowedPerson;
 import com.bifos.assistant.people.infra.AllowedPersonRepository;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
@@ -93,6 +95,9 @@ class McpMediaObservationToolTest {
 
     @Autowired
     AgentTokenService tokens;
+
+    @Autowired
+    McpToolRegistry registry;
 
     @Autowired
     AppUserRepository users;
@@ -237,7 +242,11 @@ class McpMediaObservationToolTest {
                 "memory_remember");
         var handlers = (Map<?, ?>)ReflectionTestUtils.getField(controller, "handlers");
         var screenHandlers = (Map<?, ?>)ReflectionTestUtils.getField(browserTabs, "screenHandlers");
-        var registeredNames = Stream.concat(handlers.keySet().stream(), screenHandlers.keySet().stream()).map(Object::toString)
+        // 등록부의 도구는 정의와 호출이 한 곳에서 나온다. 아직 옮기지 않은 도구만 컨트롤러와 화면 도구의 호출 표에서 이름을 읽는다.
+        // 겹친 이름을 지우지 않고 모아, 한 도구가 두 곳에 있으면 실패한다.
+        var registeredNames = Stream.of(registry.definitions().stream().map(McpToolDefinition::name),
+            handlers.keySet().stream().map(Object::toString), screenHandlers.keySet().stream().map(Object::toString))
+            .flatMap(names -> names)
             .filter(name -> !McpPaymentTools.OLD_HANDOFF.equals(name)).toList();
         // 옛 이름 payment_handoff 는 새 이름을 쓰라는 거절만 돌려주는 숨은 별칭이라 도구 목록에 없다.
         // 계획 보이기와 간편인증 카드가 기본으로 켜져 있어 계획 시작 도구와 간편인증 카드 도구까지 모든 도구가 목록에 있다.
