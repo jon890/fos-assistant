@@ -45,6 +45,7 @@ import com.bifos.assistant.browser.login.domain.type.JudgeStatus;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
+import com.bifos.assistant.browser.login.domain.type.TabReopen;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -434,11 +435,11 @@ class BrowserLoginDriverTest {
         LoginTab loginTab = open();
         reopenRefusal = "timeout";
 
-        assertThat(driver.reopen(browser(OWNER), loginTab)).isFalse();
-        assertThat(driver.reopen(browser(OWNER), loginTab)).isFalse();
+        assertThat(driver.reopen(browser(OWNER), loginTab)).isEqualTo(TabReopen.NO_RESPONSE);
+        assertThat(driver.reopen(browser(OWNER), loginTab)).isEqualTo(TabReopen.NO_RESPONSE);
 
         reopenRefusal = null;
-        assertThat(driver.reopen(browser(OWNER), loginTab)).isTrue();
+        assertThat(driver.reopen(browser(OWNER), loginTab)).isEqualTo(TabReopen.OPENED);
     }
 
 
@@ -449,20 +450,32 @@ class BrowserLoginDriverTest {
         reopenRefusal = "timeout";
         refusedReopenMoves = true;
 
-        assertThat(driver.reopen(browser(OWNER), loginTab)).isTrue();
+        assertThat(driver.reopen(browser(OWNER), loginTab)).isEqualTo(TabReopen.OPENED);
     }
 
 
     @Test
-    @DisplayName("주소의 # 뒤로 화면을 바꾸는 사이트는 문서가 그대로여도 다시 연 것으로 보고, 응답이 없으면 다시 연 것으로 보지 않는다")
-    void inPlaceReopenIsOpened() {
+    @DisplayName("주소에 # 이 있어도 이동이 실패하고 문서가 그대로면 다시 연 것으로 보지 않는다")
+    void failedInPlaceReopenIsNotOpened() {
         LoginTab opened = open();
         LoginTab loginTab = new LoginTab(opened.tab(), opened.loginHost(), opened.release(), LOGIN + "#/login");
         reopenRefusal = "page_changed";
-        assertThat(driver.reopen(browser(OWNER), loginTab)).isTrue();
 
+        assertThat(driver.reopen(browser(OWNER), loginTab)).isEqualTo(TabReopen.NO_RESPONSE);
+    }
+
+
+    @Test
+    @DisplayName("로그인 탭이 사라졌거나 브라우저가 꺼져 다시 열지 못한 것은 사이트가 응답하지 않는 것과 나눈다")
+    void reopenWithoutTabOrBrowserFails() {
+        LoginTab loginTab = open();
         reopenRefusal = "timeout";
-        assertThat(driver.reopen(browser(OWNER), loginTab)).isFalse();
+        cdp.pages.removeIf(page -> page.id().equals(loginTab.tab()));
+        pages.remove(loginTab.tab());
+        assertThat(driver.reopen(browser(OWNER), loginTab)).isEqualTo(TabReopen.FAILED);
+
+        // 켜진 브라우저가 없는 사용자다
+        assertThat(driver.reopen(browser(OWNER + 1), loginTab)).isEqualTo(TabReopen.FAILED);
     }
 
 

@@ -8,6 +8,7 @@ import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.PressOutcome;
+import com.bifos.assistant.browser.login.domain.type.TabReopen;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Clock;
@@ -120,7 +121,8 @@ public class LoginApprovals {
             // 승인 화면을 본 기록만 다시 요청한다. 로그인을 마치고 같은 주소에 머무는 화면은 처음부터 다시 하지 않는다
             if (entry.finished || entry.tab == null || entry.step != LoginStep.HUMAN || !entry.approvalSeen
                 || (entry.retriedAt != null && entry.retriedAt.plus(RETRY_GAP).isAfter(now))) {
-                return LoginCards.state(entry, null);
+                // 사이트가 응답하지 않은 카드를 바로 다시 눌렀다. 안내를 거부 문구로 바꾸지 않는다
+                return !entry.finished && entry.unanswered ? LoginCards.unanswered(entry) : LoginCards.state(entry, null);
             }
             entry.retriedAt = now;
             entry.refusedReason = null;
@@ -149,8 +151,12 @@ public class LoginApprovals {
         logins.pressing(entry);
         entry.forgetApproval();
         LoginForm.Progress fresh = driver.progress(entry.browserKey, entry.tab.loginHost(), Optional.empty(), 0, Set.of());
-        if (!driver.reopen(entry.browserKey, entry.tab)) {
+        TabReopen reopened = driver.reopen(entry.browserKey, entry.tab);
+        if (reopened == TabReopen.NO_RESPONSE) {
             return unanswered(entry);
+        }
+        if (reopened == TabReopen.FAILED) {
+            return LoginCards.state(entry, null);
         }
         entry.startedOver();
         entry.progress = fresh;
@@ -197,7 +203,8 @@ public class LoginApprovals {
         }
         LoginForm.Progress fresh = driver.progress(entry.browserKey, entry.tab.loginHost(), Optional.empty(), 0, Set.of());
         Judged judged = driver.judge(entry.browserKey, entry.tab, fresh);
-        if ((judged.form() == null || judged.form().cardFields(judged.step()).isEmpty()) && !driver.reopen(entry.browserKey, entry.tab)) {
+        if ((judged.form() == null || judged.form().cardFields(judged.step()).isEmpty())
+            && driver.reopen(entry.browserKey, entry.tab) != TabReopen.OPENED) {
             return LoginCards.state(entry, null);
         }
         entry.startedOver();
@@ -235,7 +242,13 @@ public class LoginApprovals {
         if (again.isPresent()) {
             return logins.appliedProvider(entry, again.get());
         }
-        if (rejected && entry.provider != null && entry.provider.unopened) {
+        if (rejected && entry.provider != null && entry.provider.unanswered) {
+            // 계정 팝업은 이미 닫았다. 카드와 원격 화면이 닫힌 팝업이 아니라 로그인 탭을 보게 한다
+            if (entry.provider.account != null) {
+                entry.provider.account.release().close();
+            }
+            entry.provider = entry.provider.atLoginTab();
+            entry.refreshWatch.run();
             return unanswered(entry);
         }
         Judged judged = driver.judge(entry.browserKey, entry.working(), entry.progress);

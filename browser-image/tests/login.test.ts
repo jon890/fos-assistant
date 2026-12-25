@@ -1349,6 +1349,18 @@ test(
       },
     );
     await t.test(
+      "로그인 주소가 조각 주소면 로그인 탭을 다시 열 때 새 문서를 읽는다",
+      async () => {
+        html.set("/", form);
+        const url = "https://id.example.test/#/login";
+        await page.goto(url);
+        const before = await page.evaluate(() => performance.timeOrigin);
+        const result = await call("reopen", { ...base, tabId, url });
+        assert.equal(result.documents?.[0].url, url);
+        assert.notEqual(result.documents[0].timeOrigin, before);
+      },
+    );
+    await t.test(
       "작업 화면이 기록을 바꿔치기하며 로그인 화면으로 옮겨도 로그인 뒤 작업 주소로 돌아간다",
       async () => {
         const work = "https://www.example.test/history";
@@ -2783,5 +2795,26 @@ test(
       assert.equal(watching, 0, op);
       assert.equal(page.url(), at("/start"), op);
     }
+    // 앞 화면이 제출의 결과인 조각 주소다. 응답이 없으면 앞 문서를 둔 채 끝나고, 살아나면 제출을 다시 보내지 않고 새 문서를 연다
+    dedicated = true;
+    await page.goto(at("/submits"));
+    await page.waitForURL(at("/saved"));
+    const origin = () => page.evaluate(() => performance.timeOrigin);
+    const before = await origin();
+    requests.length = 0;
+    dead.add("/saved");
+    for (let i = 0; i < 2; i++) {
+      await assert.rejects(run("login.reopen", at("/saved#/login"), 1000), {
+        message: "timeout",
+      });
+      assert.equal(await answers(), true);
+      assert.equal(await origin(), before, "앞 문서가 그대로다");
+    }
+    dead.delete("/saved");
+    await run("login.reopen", at("/saved#/login"));
+    assert.equal(page.url(), at("/saved#/login"));
+    assert.notEqual(await origin(), before);
+    assert.ok(requests.length > 0);
+    assert.ok(requests.every((request) => request === "GET /saved"));
   },
 );

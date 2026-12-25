@@ -699,7 +699,8 @@ public class LoginCards {
     /** 사이트가 응답하지 않아 로그인 화면을 다시 열지 못한 카드다. 거부 단계로 두어 "다시 해 보기" 를 남긴다. */
     static LoginCardState unanswered(LoginEntry entry) {
         entry.step = LoginStep.REJECTED;
-        return state(entry, null).withSite(null, entry.savedMark()).withHint(LoginCardMarks.NO_RESPONSE);
+        return state(entry, null).withSite(null, entry.savedMark())
+            .withHint(entry.siteBlocked.get() ? LoginCardMarks.NO_RESPONSE_BLOCKED : LoginCardMarks.NO_RESPONSE);
     }
 
 
