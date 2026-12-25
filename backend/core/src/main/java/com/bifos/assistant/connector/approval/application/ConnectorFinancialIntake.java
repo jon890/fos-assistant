@@ -9,6 +9,7 @@ import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository
 import com.bifos.assistant.connector.financial.domain.ConnectorExecutionSnapshot;
 import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
+import java.time.Duration;
 import java.util.concurrent.atomic.AtomicReference;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -107,10 +108,11 @@ public class ConnectorFinancialIntake {
      *
      * @param recorded 같은 키로 이미 남은 줄. {@link #owns} 가 참인 줄만 온다
      * @param confirmedTool 등록 이름과 맞는 것을 확인한 원래 도구 이름. 확인하지 못했으면 null
+     * @param waited 정책 요청을 받은 뒤 여기까지 걸린 시간. 금융 준비의 기한에서 뺀다
      */
     Optional<ConnectorPolicyAnswer> intercept(Optional<ConnectorAction> recorded, Optional<ConnectorManifest> manifest,
         String confirmedTool, ConnectorBinding binding, AgentExecution origin, String profileName, String rootSessionId,
-        String sessionId, String toolCallId, String argsJson) {
+        String sessionId, String toolCallId, String argsJson, Duration waited) {
         if (recorded.isEmpty()) {
             // 상품 고르기 카드 도구는 카드를 만드는 쪽이 맡는다. 카드는 승인 줄이 아니라 같은 키의 금융 줄과 겹치지 않는다.
             var offer = offers.intercept(manifest, confirmedTool, binding, origin,
@@ -123,7 +125,7 @@ public class ConnectorFinancialIntake {
         if (recorded.isEmpty() && manifest.filter(value -> prepares(value, confirmedTool)).isEmpty()) {
             return Optional.empty();
         }
-        return Optional.of(prepare(manifest, confirmedTool, binding, origin, profileName, rootSessionId, sessionId, toolCallId, argsJson));
+        return Optional.of(prepare(manifest, confirmedTool, binding, origin, profileName, rootSessionId, sessionId, toolCallId, argsJson, waited));
     }
 
 
@@ -147,7 +149,7 @@ public class ConnectorFinancialIntake {
      * 2026-12-04 개정).
      */
     private ConnectorPolicyAnswer prepare(Optional<ConnectorManifest> manifest, String confirmedTool, ConnectorBinding binding,
-        AgentExecution origin, String profileName, String rootSessionId, String sessionId, String toolCallId, String argsJson) {
+        AgentExecution origin, String profileName, String rootSessionId, String sessionId, String toolCallId, String argsJson, Duration waited) {
         if (manifest.isEmpty()) {
             return ConnectorPolicyService.blockedWithoutRecord("같은 키의 금융 줄이 있는데 커넥터 선언을 읽지 못했다");
         }
@@ -176,7 +178,7 @@ public class ConnectorFinancialIntake {
                 return new ConnectorPolicyAnswer(false, FINANCIAL_UNAVAILABLE_MESSAGE.text(), null);
             }
             return producer.request(profileName, rootSessionId, sessionId, toolCallId,
-                HermesToolName.of(binding.mcpServer(), tool), tool, JSON.writeValueAsString(input.get("args")));
+                HermesToolName.of(binding.mcpServer(), tool), tool, JSON.writeValueAsString(input.get("args")), waited);
         } catch (RuntimeException ex) {
             // 예외 메시지에는 원격 응답과 인자가 섞일 수 있어 단계 코드와 종류만 남긴다.
             log.warn("금융 준비를 거절했다 stage={} kind={}", stageOf(ex), ex.getClass().getSimpleName());
@@ -276,7 +278,8 @@ public class ConnectorFinancialIntake {
             ObjectNode args = JSON.createObjectNode().put("url", choice.get("url").stringValue()).put("quantity", choice.get("quantity").intValue());
             args.set("options", choice.get("options"));
             answer = producer.request(Sha256.hex("v1-product-offer\n" + offer.publicId()), () -> caller, binding.profile(),
-                HermesToolName.of(binding.mcpServer(), tool), tool, JSON.writeValueAsString(args), offer, user, started::set);
+                HermesToolName.of(binding.mcpServer(), tool), tool, JSON.writeValueAsString(args), offer, user, started::set,
+                Duration.ZERO);
             if (started.get() != null) {
                 taskKnowledgeTrail.visitConnector(caller.id(), binding.connectorId());
             }
