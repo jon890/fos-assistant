@@ -10,7 +10,7 @@ import {
   type Cell,
   type FailureStreak,
 } from "./cells.ts";
-import { RegressError } from "./error.ts";
+import { firstLine, RegressError } from "./error.ts";
 import type { RunRecord } from "./record.ts";
 import { withRequestBlock } from "./request-block.ts";
 import type { Scenario } from "./scenario.ts";
@@ -142,7 +142,7 @@ async function askHuman(
         trackFailure(streak, [error.code], true);
         cell.errored = (cell.errored ?? 0) + 1;
         cell.failures.push(executionFailure([error.code]));
-      } else cell.failures.push((error as Error).message.split("\n")[0]);
+      } else cell.failures.push(firstLine(error));
     }
     cell.elapsedMs += Date.now() - started;
     cells.set(key, cell);

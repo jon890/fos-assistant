@@ -44,7 +44,7 @@ function nightlyPath(): string {
 }
 
 /** 예약 실행이 새 실패를 남기는 자리다. 코디네이터가 보는 원래 checkout 의 `.orch/` 아래다. */
-export function alertDir(): string {
+function alertDir(): string {
   return join(mainCheckout(), ".orch/local-regress");
 }
 
@@ -104,6 +104,16 @@ export function schedule(action: string | undefined): void {
     spawnSync("rm", ["-f", file]);
     console.log("예약을 지웠다");
   } else throw new RegressError("schedule install 이나 schedule remove 다");
+}
+
+/** 밤 실행에서 새 실패나 실행 실패가 나왔으면 보고서를 알림 자리에 남긴다. */
+export function alertNewFailures(startedAt: string, report: string): void {
+  const alerts = alertDir();
+  mkdirSync(alerts, { recursive: true });
+  writeFileSync(
+    join(alerts, `new-failures-${startedAt.slice(0, 10)}.md`),
+    report,
+  );
 }
 
 /** 밤 실행이 돌지 못했으면 그 까닭을 알림 자리에 남긴다. 아무 기록 없이 멈추면 코디네이터가 모른다. */

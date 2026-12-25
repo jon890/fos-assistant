@@ -1,6 +1,6 @@
 // 평가 API 로 묶음 하나를 돌리고 끝날 때까지 기다린다.
 import { adminToken, call } from "../../../infra/local/shared/api.ts";
-import type { EvalView } from "../run-eval.ts";
+import type { EvalView, PinnedModel } from "../run-eval.ts";
 import { RegressError } from "./error.ts";
 
 const POLL_MS = 5_000;
@@ -17,10 +17,13 @@ export async function anyEvalRunning(): Promise<boolean> {
   return items.some(({ status }) => status === "RUNNING");
 }
 
+/** 평가의 모델을 고정하는 값이다. 비어 있으면 평가 사용자에게 걸리는 모델로 돈다. */
+export type ModelPin = { model?: PinnedModel; tier?: string };
+
 export async function runEval(
   token: string,
   bundleId: string,
-  pin: Record<string, unknown>,
+  pin: ModelPin,
 ): Promise<EvalView> {
   const started = await call(token, "POST", "/admin/quality/evals", {
     bundles: [bundleId],

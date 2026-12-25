@@ -5,6 +5,9 @@ import { RegressError } from "./error.ts";
 /** 켜지거나 꺼지는 중인 브라우저가 끝나기를 기다리는 상한이다. 끄기 하나는 30초까지 걸린다. */
 const STOP_WAIT_MS = 90_000;
 
+/** 아직 꺼지지 않은 브라우저의 상태다. 서버는 다른 상태도 준다. */
+const LIVE = new Set(["STARTING", "RUNNING", "STOPPING"]);
+
 /** 이 슬롯에서 켜진 브라우저를 모두 관리자 끄기로 끈다. 켜지거나 꺼지는 중이면 끝날 때까지 기다린다. */
 export async function stopRunningBrowsers(
   request: typeof call = call,
@@ -19,9 +22,7 @@ export async function stopRunningBrowsers(
         `켜진 브라우저를 읽지 못했다: HTTP ${response.status}`,
       );
     const rows = (await response.json()) as { id: number; status: string }[];
-    const left = rows.filter(({ status }) =>
-      ["STARTING", "RUNNING", "STOPPING"].includes(status),
-    );
+    const left = rows.filter(({ status }) => LIVE.has(status));
     if (left.length === 0) return;
     if (Date.now() > deadline)
       throw new RegressError("켜진 브라우저를 Control Plane 으로 끄지 못했다");

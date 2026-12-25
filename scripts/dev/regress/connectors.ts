@@ -3,7 +3,7 @@ import {
   call,
   EVALUATION_USER_TIMEOUT_MS,
 } from "../../../infra/local/shared/api.ts";
-import { RegressError } from "./error.ts";
+import { firstLine, RegressError } from "./error.ts";
 
 /** 붙인 연결을 떼는 요청을 거듭 보내는 횟수다. Hermes 가 바쁘면 한 번에 떼지 못한다. */
 const DETACH_TRIES = 3;
@@ -136,9 +136,7 @@ export async function attachConnectors(
   } catch (error) {
     const left = await detach();
     if (left.length > 0)
-      throw new LeftoverError(
-        `${(error as Error).message.split("\n")[0]}. ${leftoverText(left)}`,
-      );
+      throw new LeftoverError(`${firstLine(error)}. ${leftoverText(left)}`);
     throw error;
   }
 }

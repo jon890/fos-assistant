@@ -38,12 +38,20 @@ import {
   LeftoverError,
   leftoverText,
 } from "./regress/connectors.ts";
-import { RegressError } from "./regress/error.ts";
+import { firstLine, RegressError } from "./regress/error.ts";
 import { withEvalLock } from "./regress/eval-lock.ts";
 import { ensureEvaluationUser } from "./regress/evaluation-user.ts";
-import { anyEvalRunning, runEval } from "./regress/evaluation.ts";
+import {
+  anyEvalRunning,
+  runEval,
+  type ModelPin,
+} from "./regress/evaluation.ts";
 import { runHuman } from "./regress/human.ts";
-import { alertDir, alertRunFailure, schedule } from "./regress/nightly.ts";
+import {
+  alertNewFailures,
+  alertRunFailure,
+  schedule,
+} from "./regress/nightly.ts";
 import {
   latestCells,
   newFailures,
@@ -61,10 +69,9 @@ import {
 } from "./regress/request-block.ts";
 import {
   changedFiles,
+  chooseScenarios,
   loadScenarios,
-  touches,
   unfinishedScenarios,
-  type Scenario,
 } from "./regress/scenario.ts";
 import { bundlesLoaded, resetStack, runStack } from "./regress/stack.ts";
 
@@ -109,10 +116,10 @@ async function main(argv: string[]): Promise<number> {
     throw new RegressError("--repeat 는 1 이상의 정수다");
   if ((values.provider === undefined) !== (values.model === undefined))
     throw new RegressError("--provider 와 --model 은 함께 준다");
-  const pin = values.model
+  const pin: ModelPin = values.model
     ? {
         model: {
-          provider: values.provider,
+          provider: values.provider!,
           model: values.model,
           reasoningEffort: null,
         },
@@ -136,31 +143,13 @@ async function main(argv: string[]): Promise<number> {
     cells: [],
     skipped: [],
   };
-  const changed = values.changed
-    ? changedFiles(values.base ?? "origin/main")
-    : null;
-  const chosen: Scenario[] = [];
-  for (const scenario of loadScenarios()) {
-    if (values.scenario && !values.scenario.includes(scenario.name)) continue;
-    if (changed && !touches(scenario, changed)) continue;
-    if (scenario.disabled)
-      record.skipped.push({
-        scenario: scenario.name,
-        reason: scenario.disabled,
-      });
-    else if (scenario.human && !values["with-human"])
-      record.skipped.push({
-        scenario: scenario.name,
-        reason: "사람 계정 칸이라 --with-human 일 때만 돈다",
-      });
-    else if (scenario.freshProfile && !values["reset-db"])
-      record.skipped.push({
-        scenario: scenario.name,
-        reason:
-          "반복마다 로컬 DB 와 profile 을 비우므로 --reset-db 일 때만 돈다",
-      });
-    else chosen.push(scenario);
-  }
+  const { chosen, skipped } = chooseScenarios(loadScenarios(), {
+    names: values.scenario ?? null,
+    changed: values.changed ? changedFiles(values.base ?? "origin/main") : null,
+    withHuman: values["with-human"] ?? false,
+    resetDb: values["reset-db"] ?? false,
+  });
+  record.skipped = skipped;
 
   // 사람 계정 칸은 관리자 본인 대화로 보내 평가 API 의 모델 고정이 닿지 않는다. 다른 모델의 결과를 고정한 모델의 결과로 남기지 않게 거절한다
   const pinnedHuman = chosen.filter((scenario) => scenario.human);
@@ -262,7 +251,7 @@ async function main(argv: string[]): Promise<number> {
         const key = `${scenario.name}/(실행)`;
         const cell = cells.get(key) ?? emptyCell(scenario.name, "(실행)");
         cell.runs += 1;
-        cell.failures.push((error as Error).message.split("\n")[0]);
+        cell.failures.push(firstLine(error));
         cells.set(key, cell);
         if (error instanceof LeftoverError || error instanceof BlockLeftError)
           streak.stop ??= error.message;
@@ -315,14 +304,8 @@ async function main(argv: string[]): Promise<number> {
       `실행이 실패한 칸이 ${errored}개다. 답이 틀린 것으로 세지 않았다`,
     );
   if (record.stopped) console.error(record.stopped.reason);
-  if (values.nightly && (fresh.length > 0 || errored > 0 || record.stopped)) {
-    const alerts = alertDir();
-    mkdirSync(alerts, { recursive: true });
-    writeFileSync(
-      join(alerts, `new-failures-${record.startedAt.slice(0, 10)}.md`),
-      text,
-    );
-  }
+  if (values.nightly && (fresh.length > 0 || errored > 0 || record.stopped))
+    alertNewFailures(record.startedAt, text);
   return !record.stopped &&
     record.cells.every((cell) => cell.passed === cell.runs)
     ? 0

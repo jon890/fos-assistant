@@ -1,4 +1,4 @@
-// 시나리오 파일을 읽고, 이번 변경에 걸린 것인지 본다. 파일의 형식은 infra/local/README.md 가 갖는다.
+// 시나리오 파일을 읽고, 이번 실행에서 돌 것과 건너뛸 것을 고른다. 파일의 형식은 infra/local/README.md 가 갖는다.
 import { spawnSync } from "node:child_process";
 
 import { SOURCE_ROOT as ROOT } from "../../../infra/local/shared/config.ts";
@@ -43,7 +43,9 @@ export function parseScenario(
   sources: string[] = [],
 ): Scenario {
   const raw = JSON.parse(text) as Record<string, unknown>;
-  const bundle = raw.bundle as { id?: unknown } | undefined;
+  const bundle = raw.bundle as
+    | { id?: unknown; questions?: unknown }
+    | undefined;
   const bundleId =
     typeof bundle?.id === "string"
       ? bundle.id
@@ -163,6 +165,36 @@ export function changedFiles(base: string): string[] {
       ...run(["ls-files", "--others", "--exclude-standard"]),
     ]),
   ];
+}
+
+/** 명령의 옵션이 정한 고르는 조건이다. `names` 와 `changed` 는 없으면 거르지 않는다. */
+export type Choice = {
+  names: string[] | null;
+  changed: string[] | null;
+  withHuman: boolean;
+  resetDb: boolean;
+};
+
+/** 조건에 맞는 시나리오를 돌 것과 건너뛸 것으로 나눈다. 조건에 맞지 않는 것은 어느 쪽에도 없다. */
+export function chooseScenarios(
+  scenarios: Scenario[],
+  { names, changed, withHuman, resetDb }: Choice,
+): { chosen: Scenario[]; skipped: { scenario: string; reason: string }[] } {
+  const chosen: Scenario[] = [];
+  const skipped: { scenario: string; reason: string }[] = [];
+  for (const scenario of scenarios) {
+    if (names && !names.includes(scenario.name)) continue;
+    if (changed && !touches(scenario, changed)) continue;
+    const skip = (reason: string) =>
+      skipped.push({ scenario: scenario.name, reason });
+    if (scenario.disabled) skip(scenario.disabled);
+    else if (scenario.human && !withHuman)
+      skip("사람 계정 칸이라 --with-human 일 때만 돈다");
+    else if (scenario.freshProfile && !resetDb)
+      skip("반복마다 로컬 DB 와 profile 을 비우므로 --reset-db 일 때만 돈다");
+    else chosen.push(scenario);
+  }
+  return { chosen, skipped };
 }
 
 /** 반복을 다 시작하지 못한 시나리오와 시작한 횟수다. */
