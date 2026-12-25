@@ -73,6 +73,7 @@ export function pinnedCommit(
 
 /**
  * 지어낸 자료만 쓰는 것을 문항마다 읽어 확인한 시나리오다. 실제 사이트를 열거나 사람이 필요하거나 스택을 비우는 것은 넣지 않는다.
+ * 시간 상한 안에 끝나기 어려운 것(16문항을 3번 도는 `invest-hypothesis-register`)도 넣지 않는다.
  * 새 시나리오는 문항을 읽어 확인한 뒤 여기 더하고, 기본 브랜치에 들어간 뒤에 돈다.
  */
 export const ALLOWED_SCENARIOS: readonly string[] = [
@@ -80,7 +81,6 @@ export const ALLOWED_SCENARIOS: readonly string[] = [
   "connected-facts",
   "custom-suggestion",
   "exclusion-memory",
-  "invest-hypothesis-register",
   "memory-save-result",
   "next-step-habit",
   "next-step-habit-purchase",
@@ -101,6 +101,11 @@ const FAKE_CONNECTORS = new Set([
 ]);
 const RESERVED_HOST =
   /^(?:(?:.+\.)?example\.(?:com|net|org)|(?:.+\.)?(?:example|test|invalid|localhost))$/i;
+
+/** 점으로 이은 이름이고 끝이 영문이다. 모르는 꼬리는 주소로 보아 거절하는 쪽에 둔다. */
+const BARE_HOST = /[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.[a-z][a-z0-9-]+/giu;
+const NOT_HOST =
+  /^\d\.[a-z]+$|\.(?:txt|csv|sh|md|json|js|py|pdf|png|jpg|html|xlsx|log)$/i;
 
 export type CheckedScenario = { repeat: number; questions: string[] };
 
@@ -143,6 +148,12 @@ export function checkScenario(
   const hosts = [
     ...turns.matchAll(/https?:\/\/(?:[^\s/"'\\@]*@)?([^\s/:?#"'\\)]+)/gi),
   ].map((match) => match[1]);
+  // 문항은 `cgv.co.kr` 처럼 스킴 없이도 사이트를 적는다. 파일 이름과 순번(`0.bought`)만 뺀다
+  hosts.push(
+    ...[...turns.matchAll(BARE_HOST)]
+      .map((match) => match[0])
+      .filter((name) => !NOT_HOST.test(name)),
+  );
   if (!hosts.every((host) => RESERVED_HOST.test(host)))
     throw new PublicError("실제 사이트 주소가 있는 시나리오는 돌리지 않는다");
   if (turns.includes("내 브라우저"))
@@ -181,6 +192,7 @@ const UNJUDGED: Record<string, FailureKind> = {
 
 /**
  * 회귀 실행기가 적은 실패 글을 정해진 종류로 바꾼다. 글 자체는 버린다.
+ * 평가 환경이 끊긴 것은 함께 남은 실행 오류나 한도 코드보다 먼저 본다.
  * 실행 오류가 있어도 서버가 답을 판정했으면(`판정`) 기준 미달이다. 한도에 가려 멈춤이 되지 않게 한다.
  */
 export function failureKind(question: string, failure: string): FailureKind {
@@ -189,7 +201,10 @@ export function failureKind(question: string, failure: string): FailureKind {
   const codes = /^실행 실패\(([^)]*)\)/.exec(failure)?.[1];
   if (codes !== undefined) {
     if (failure.includes("), 판정 ")) return "기준 미달";
+    const reason = /, 까닭 ([A-Z_]+)$/.exec(failure)?.[1] ?? "";
+    if (reason === "ENVIRONMENT") return UNJUDGED.ENVIRONMENT;
     if (LIMIT.test(codes)) return "모델 한도";
+    if (Object.hasOwn(UNJUDGED, reason)) return UNJUDGED[reason];
     return /\bTIMED_OUT\b/.test(codes) ? "시간 초과" : "실행 실패";
   }
   const reason = /^([A-Z_]+)(?:, 실행 오류\(|$)/.exec(failure)?.[1] ?? "";
@@ -305,6 +320,20 @@ export function publicResult(
     missing.length === 0 &&
     cells.every((cell) => cell.passed === cell.runs);
   return { outcome: passed ? "통과" : "실패", missing, cells };
+}
+
+/** 앞 단계가 멈춘 실행의 결과다. 끝난 반복이 남았으면 그 칸과 모자란 횟수도 적고, 결론은 늘 실패다. */
+export function stoppedResult(
+  reason: string,
+  record: unknown,
+  checked: CheckedScenario & { scenario: string },
+  commit: string,
+): PublicResult {
+  const { missing, cells } =
+    record === undefined
+      ? { missing: [], cells: [] }
+      : publicResult(record, checked, commit);
+  return { outcome: "실패", reason: publicStop(reason), missing, cells };
 }
 
 export function renderPublic(
@@ -552,14 +581,16 @@ function run(): void {
   console.log("시나리오를 돌렸다");
 }
 
-/** 결과 자리의 가장 최근 `result.json` 이다. */
+/** 결과 자리의 가장 최근 기록이다. 다 돌지 못했으면 끝난 반복까지의 `progress.json` 을 읽는다. */
 function readRecord(): unknown {
   const root = required("FOS_LOCAL_REGRESS_HOME");
   const latest = existsSync(root)
     ? readdirSync(root)
-        .map((dir) => join(root, dir, "result.json"))
-        .filter((file) => existsSync(file))
         .sort()
+        .flatMap((dir) =>
+          ["progress.json", "result.json"].map((name) => join(root, dir, name)),
+        )
+        .filter((file) => existsSync(file))
         .at(-1)
     : undefined;
   return latest ? JSON.parse(readFileSync(latest, "utf-8")) : undefined;
@@ -568,17 +599,17 @@ function readRecord(): unknown {
 function report(): number {
   const commit = required("TARGET_SHA");
   if (!SHA.test(commit)) throw new PublicError("커밋이 틀렸다");
-  const checked = target();
   const scenario = required("SCENARIO");
+  const checked = { ...target(), scenario };
   const stopped = workFile("stopped.txt");
   const result: PublicResult = existsSync(stopped)
-    ? {
-        outcome: "실패",
-        reason: publicStop(readFileSync(stopped, "utf-8")),
-        missing: [],
-        cells: [],
-      }
-    : publicResult(readRecord(), { ...checked, scenario }, commit);
+    ? stoppedResult(
+        readFileSync(stopped, "utf-8"),
+        readRecord(),
+        checked,
+        commit,
+      )
+    : publicResult(readRecord(), checked, commit);
   const text = renderPublic(result, {
     commit,
     scenario,

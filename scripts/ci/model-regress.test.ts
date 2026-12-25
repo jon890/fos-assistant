@@ -1,11 +1,19 @@
 import "../../infra/local/shared/test-slot.ts";
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 
 import { readQualityBundles } from "../../infra/local/shared/quality-bundles.ts";
-import { addEval, newStreak, type Cell } from "../dev/local-regress.ts";
+import {
+  addEval,
+  newStreak,
+  writeProgress,
+  type Cell,
+} from "../dev/local-regress.ts";
 import {
   ALLOWED_SCENARIOS,
   FAILURE_KINDS,
@@ -93,6 +101,7 @@ test("PR 이 허용한 시나리오를 사람이나 실제 사이트가 필요�
     repeat: 3,
     questions: ["q"],
   });
+  assert.ok(check({}, "eval-shop-done.sh 와 penguin-log.txt 를 읽어"));
   for (const options of [
     { human: true },
     { disabled: "까닭" },
@@ -105,6 +114,9 @@ test("PR 이 허용한 시나리오를 사람이나 실제 사이트가 필요�
     "https://www.naver.com 을 열어",
     "https://example.com.evil.kr/ 을 열어",
     "https://example.com@evil.kr/ 을 열어",
+    "www.naver.com 을 열어",
+    "CGV(cgv.co.kr)에서 상영 시간을 찾아 줘",
+    "줄을 바꿔\nnaver.com",
     "내 브라우저로 열어",
   ])
     assert.throws(() => check({}, text), /돌리지 않는다/, text);
@@ -205,7 +217,6 @@ test("실패 글마다 정해진 종류 하나로 바꾼다", () => {
     ["q", "TIMED_OUT", "시간 초과"],
     ["q", "JUDGE_FAILED", "판정 실행 실패"],
     ["q", "ENVIRONMENT", "환경 문제"],
-    ["q", "ENVIRONMENT, 실행 오류(TOOL_FAILED)", "환경 문제"],
     ["q", "NOT_RUN", "못 돌림"],
     ["q", "CARD_FAILED", "실행 실패"],
     ["q", "NO_ANSWER", "기준 미달"],
@@ -244,6 +255,70 @@ test("평가 환경이 끊겨 실패한 문항과 보내지 못한 문항은 기
   ]);
   assert.equal(view(raw).outcome, "실패");
   assert.match(text(raw), /\| 1\/3 \| 환경 문제 1번, 못 돌림 1번 \|/);
+});
+
+test("환경이 끊긴 문항에 실행 오류나 한도 코드가 함께 있어도 환경 문제로 적고 멈춤으로 바꾸지 않는다", () => {
+  for (const code of ["FAILED", "PROVIDER_BLOCKED"]) {
+    const raw = record([
+      {
+        status: "FAILED",
+        reasonCode: "ENVIRONMENT",
+        usage: usage([code]),
+      },
+    ]);
+    assert.deepEqual(view(raw).cells[0].failures, { "환경 문제": 1 }, code);
+    assert.equal(view(raw).outcome, "실패", code);
+  }
+});
+
+test("판정 모델이 답하지 못한 까닭은 실행 오류 코드와 함께 있어도 남고, 한도 코드면 한도로 적는다", () => {
+  const kinds = (code: string) =>
+    view(
+      record([
+        {
+          status: "FAILED",
+          reasonCode: "JUDGE_FAILED",
+          usage: usage([code]),
+        },
+      ]),
+    ).cells[0].failures;
+  assert.deepEqual(kinds("FAILED"), { "판정 실행 실패": 1 });
+  assert.deepEqual(kinds("PROVIDER_BLOCKED"), { "모델 한도": 1 });
+});
+
+test("시간 상한에 끊겨도 끝난 반복의 칸과 모자란 횟수를 적고 실패로 끝낸다", () => {
+  const work = mkdtempSync(join(tmpdir(), "fos-model-regress-"));
+  const summary = join(work, "summary.md");
+  const passed = { status: "PASSED" };
+  writeProgress(
+    join(work, "regress/2026"),
+    record([passed, passed]) as unknown as Parameters<typeof writeProgress>[1],
+  );
+  writeFileSync(
+    join(work, "stopped.txt"),
+    "run 단계가 시간 상한 90분을 넘었다",
+  );
+  const { status } = spawnSync(
+    process.execPath,
+    ["scripts/ci/model-regress.ts", "report"],
+    {
+      env: {
+        ...process.env,
+        TARGET_SHA: SHA,
+        SCENARIO: "chat-today-date",
+        MODEL_REGRESS_TARGET: process.cwd(),
+        MODEL_REGRESS_WORK: work,
+        FOS_LOCAL_REGRESS_HOME: join(work, "regress"),
+        GITHUB_STEP_SUMMARY: summary,
+      },
+    },
+  );
+  const out = readFileSync(summary, "utf8");
+  assert.equal(status, 1);
+  assert.match(out, /회귀: 실패\n/);
+  assert.match(out, /까닭: run 단계가 시간 상한 90분을 넘었다/);
+  assert.match(out, /못 돌린 문항: chat-today-date\/today-date: 2\/3/);
+  assert.match(out, /\| chat-today-date\/today-date \| 2\/2 \|/);
 });
 
 test("건너뛴 문항이 있으면 통과가 아니고 못 돌린 문항을 적는다", () => {
