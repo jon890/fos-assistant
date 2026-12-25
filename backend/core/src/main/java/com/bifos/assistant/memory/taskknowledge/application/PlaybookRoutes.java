@@ -128,7 +128,6 @@ public class PlaybookRoutes {
 
 
     private static PlaybookSite withSections(PlaybookSite source, List<Playbook.Section> sections) {
-        Playbook book = source.playbook();
-        return new PlaybookSite(new Playbook(book.site(), book.title(), book.domains(), book.connector(), sections), source.files());
+        return new PlaybookSite(source.playbook().withSections(sections), source.files());
     }
 }

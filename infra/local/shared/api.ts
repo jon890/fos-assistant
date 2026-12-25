@@ -20,7 +20,7 @@ export class LocalApiError extends Error {}
 const EVALUATION_EMAIL = "evaluation@quality.invalid";
 
 /** 로컬 스택이 만든 JWT 비밀값으로 그 사용자의 토큰을 만든다. web 이 Control Plane 에 보내는 것과 같은 모양이다. */
-function userToken(email: string): string {
+export function userToken(email: string): string {
   const secretFile = join(DATA_ROOT, "secrets/jwt-secret");
   if (!existsSync(secretFile))
     throw new LocalApiError(
@@ -34,8 +34,8 @@ function userToken(email: string): string {
   return `${body}.${createHmac("sha256", secret).update(body).digest("base64url")}`;
 }
 
-/** 첫 관리자의 토큰이다. */
-export function adminToken(): string {
+/** 사용자 파일에 적은 첫 관리자의 메일 주소다. */
+export function firstAdminEmail(): string {
   const email = existsSync(USER_ENV_FILE)
     ? parseEnvFile(readFileSync(USER_ENV_FILE, "utf-8")).get(
         "ASSISTANT_FIRST_ADMIN_EMAIL",
@@ -45,8 +45,11 @@ export function adminToken(): string {
     throw new LocalApiError(
       `${USER_ENV_FILE} 의 ASSISTANT_FIRST_ADMIN_EMAIL 이 없다. local-stack up 을 먼저 돌린다`,
     );
-  return userToken(email);
+  return email;
 }
+
+/** 첫 관리자의 토큰이다. */
+export const adminToken = (): string => userToken(firstAdminEmail());
 
 /** 평가 전용 사용자의 토큰이다. */
 export const evaluationToken = (): string => userToken(EVALUATION_EMAIL);
@@ -85,6 +88,25 @@ export async function call(
       `${method} /api/v1${route} 요청이 ${timeoutMs / 1000}초 안에 끝나지 않았다`,
     );
   });
+}
+
+/** 평가 사용자를 처음 만들 때 쓰는 Hermes profile 이름이다. */
+export const EVALUATION_PROFILE = "local-evaluation";
+/** 평가 사용자 준비는 요청 하나에서 Hermes profile 을 여러 개 만들고 연결 붙이기와 떼기도 설치를 기다려, 맥이 바쁘면 기본 제한 30초를 넘긴다. */
+export const EVALUATION_USER_TIMEOUT_MS = 180_000;
+
+/** 평가 전용 사용자를 준비한다. 이미 있으면 빠진 기억과 연결만 다시 채운다. */
+export function requestEvaluationUser(
+  token: string,
+  request = call,
+): Promise<Response> {
+  return request(
+    token,
+    "POST",
+    "/admin/quality/evaluation-user",
+    { hermesProfile: EVALUATION_PROFILE },
+    { timeoutMs: EVALUATION_USER_TIMEOUT_MS },
+  );
 }
 
 /**

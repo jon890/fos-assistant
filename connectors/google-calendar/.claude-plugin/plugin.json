@@ -1,6 +1,6 @@
 {
   "name": "google-calendar",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "구글 캘린더의 일정을 찾아 읽고 등록하고 고치고 지우는 플러그인 plugin",
   "skills": "./skills"
 }
