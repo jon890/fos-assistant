@@ -475,13 +475,53 @@ class McpMemoryOrganizeWriteTest {
             call("knowledge_write", revise),
             call("knowledge_write", revise.deepCopy().set("replaces", ids(proposal))),
             call("knowledge_write", create.deepCopy().set("replaces", ids(proposal))),
+            call("memory_remember", remember("딸린 기록: 영화", "영화 17시").put("memory_id", linked.id()).set("replaces", ids(proposal))),
             call("knowledge_write", merge.set("replaces", ids(linked.id(), other.id()))),
             call("memory_remember", remember("영화 모음", "영화 둘").set("replaces", ids(linked.id(), other.id()))));
 
-        assertThat(refused).allSatisfy(result -> assertThat(text(result)).contains("읽고 보관만 할 수 있다", "다시 하지 않는다"));
+        assertThat(refused).allSatisfy(result -> assertThat(text(result))
+            .startsWith("saved=false status=linked_record\n").contains("읽고 보관만 할 수 있다", "다시 하지 않는다"));
         assertThat(mine()).extracting(Memory::id).containsExactlyInAnyOrder(linked.id(), other.id(), proposal);
         assertThat(memories.findById(linked.id()).orElseThrow().content()).isEqualTo(body);
         assertThat(status(linked.id())).isEqualTo(MemoryStatus.ACCEPTED);
+        assertThat(status(proposal)).isEqualTo(MemoryStatus.PROPOSED);
+    }
+
+
+    @Test
+    @DisplayName("하루 정리가 묶음과 똑같은 글을 일반 문서로 합치면 묶음을 저장된 것으로 답하지 않고 새 문서를 만들며, 묶음은 그대로 둔다")
+    void sameTextAsLinkedRecordIsNotTheLinkedRecord() throws Exception {
+        for (String tool : List.of("knowledge_write", "memory_remember")) {
+            Memory linked = memoryService.createDocument(currentDad(), "core", "linked-record-" + tool.replace('_', '-'), "영화 " + tool, "영화 15시 " + tool);
+            Memory old = memoryService.createDocument(currentDad(), "core", "old-" + tool.replace('_', '-'), "옛 영화 " + tool, "영화 메모 " + tool);
+            ObjectNode merge = remember(linked.title(), linked.content());
+            if ("knowledge_write".equals(tool)) {
+                merge.put("document_key", "movies");
+            }
+
+            String result = text(call(tool, merge.set("replaces", ids(old.id()))));
+
+            assertThat(result).as(tool).startsWith("saved=true status=created").doesNotContain("memory_id=" + linked.id());
+            assertThat(status(old.id())).as(tool).isEqualTo(MemoryStatus.FORGOTTEN);
+            Memory kept = memories.findById(linked.id()).orElseThrow();
+            assertThat(kept.status()).isEqualTo(MemoryStatus.ACCEPTED);
+            assertThat(kept.revision()).isEqualTo(linked.revision());
+        }
+    }
+
+
+    @Test
+    @DisplayName("보관한 묶음을 하루 정리가 번호로 고치려 해도 되살리라고 안내하지 않고 읽고 보관만 할 수 있다고 거절한다")
+    void archivedLinkedRecordIsRefusedTheSameWay() throws Exception {
+        Memory linked = memoryService.createDocument(currentDad(), "core", "linked-record-movie", "딸린 기록: 영화", "상태: 끝남");
+        call("knowledge_archive", json.createObjectNode().put("memory_id", linked.id()));
+        Long proposal = proposal("영화 제안", "영화 17시", false);
+        ObjectNode revise = json.createObjectNode().put("memory_id", linked.id()).put("title", "딸린 기록: 영화").put("content", "영화 17시");
+
+        for (ObjectNode arguments : List.of(revise.deepCopy(), revise.deepCopy().<ObjectNode>set("replaces", ids(proposal)))) {
+            assertThat(text(call("knowledge_write", arguments))).startsWith("saved=false status=linked_record\n").doesNotContain("되살릴 수 있다");
+        }
+        assertThat(memories.findById(linked.id()).orElseThrow().content()).isEqualTo("상태: 끝남");
         assertThat(status(proposal)).isEqualTo(MemoryStatus.PROPOSED);
     }
 

@@ -214,7 +214,8 @@ public class McpMemoryRemember {
             case ARCHIVED_COPY -> MemorySaveStatus.ARCHIVED_COPY;
             case SUPERSEDED_BEFORE -> MemorySaveStatus.SUPERSEDED_COPY;
             case WRONG_TOOL -> MemorySaveStatus.WRONG_TOOL;
-            case NOT_ALLOWED, COLLECTION_NOT_ALLOWED, LINKED_RECORD -> MemorySaveStatus.NOT_ALLOWED;
+            case NOT_ALLOWED, COLLECTION_NOT_ALLOWED -> MemorySaveStatus.NOT_ALLOWED;
+            case LINKED_RECORD -> MemorySaveStatus.LINKED_RECORD;
             case UPDATE_TARGET_NOT_FOUND -> MemorySaveStatus.TARGET_NOT_FOUND;
             case SECRET_REFUSED -> MemorySaveStatus.SECRET_REFUSED;
             case NO_SOURCE -> MemorySaveStatus.NO_SOURCE;

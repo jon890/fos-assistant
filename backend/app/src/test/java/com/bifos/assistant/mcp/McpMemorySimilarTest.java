@@ -287,6 +287,26 @@ class McpMemorySimilarTest {
     }
 
 
+    @Test
+    @DisplayName("제목과 본문이 똑같아도 묶음과 일반 문서는 서로 이미 저장된 글로 보지 않고, 묶음끼리는 already_saved 다")
+    void sameTextDoesNotMixLinkedRecordsWithOthers() throws Exception {
+        Long plain = created(call("knowledge_write", write("movie", "영화 별빛 항해 예매", "15시, 19,000원")));
+        newTurn();
+        Long linked = created(call("knowledge_write", write("linked-record-movie", "영화 별빛 항해 예매", "15시, 19,000원")));
+        assertThat(linked).isNotEqualTo(plain);
+
+        for (String key : List.of("linked-record-movie", "linked-record-movie-2")) {
+            newTurn();
+            assertThat(text(call("knowledge_write", write(key, "영화 별빛 항해 예매", "15시, 19,000원"))))
+                .startsWith("saved=true status=already_saved memory_id=" + linked + "\n");
+        }
+        newTurn();
+        assertThat(text(call("memory_remember", remember("영화 별빛 항해 예매", "15시, 19,000원"))))
+            .startsWith("saved=true status=already_saved memory_id=" + plain + "\n");
+        assertThat(own()).extracting(Memory::id).containsExactlyInAnyOrder(plain, linked);
+    }
+
+
     private ObjectNode write(String key, String title, String content) {
         return json.createObjectNode().put("document_key", key).put("title", title).put("content", content);
     }

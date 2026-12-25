@@ -30,6 +30,8 @@ public enum MemorySaveStatus {
     KEY_EXISTS(false, "key_exists"),
     KEY_FORGOTTEN(false, "key_forgotten"),
     NO_SOURCE(false, "no_source"),
+    /** 하루 정리가 예매와 딸린 기록의 묶음을 쓰거나 고치거나 합치려 했다. 묶음은 읽고 보관만 한다. */
+    LINKED_RECORD(false, "linked_record"),
     HELD(false, "held"),
     LIMIT(false, "limit"),
     UNAVAILABLE(false, "unavailable"),

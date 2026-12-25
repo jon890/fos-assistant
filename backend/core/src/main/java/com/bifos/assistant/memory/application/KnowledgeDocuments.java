@@ -226,7 +226,7 @@ public class KnowledgeDocuments {
      */
     private KnowledgeResult create(CurrentUser user, MemoryAccess access, String collection, KnowledgeWriteRequest request, List<Long> proposals) {
         // key 가 겹치는지보다 먼저 본다. 같은 글을 다시 저장한 것이면 key 를 바꿔 다시 부르게 하지 않는다
-        Optional<Memory> same = targets.sameText(user, access, request.title(), request.content(), request.replaces());
+        Optional<Memory> same = targets.sameText(user, access, request.documentKey(), request.title(), request.content(), request.replaces());
         if (same.isPresent()) {
             MemorySaveFit fit = MemorySaveTargets.fit(user, access, same.get());
             if (fit != MemorySaveFit.WRITABLE) {
@@ -342,11 +342,12 @@ public class KnowledgeDocuments {
         }
         Memory target = found.get();
         MemorySaveFit fit = MemorySaveTargets.fit(user, access, target, MemoryEntryType.DOCUMENT);
+        // 보관한 묶음도 되살리라고 안내하지 않고 같은 까닭으로 거절한다. 볼 수 없는 묶음은 있다는 사실을 알리지 않는다
+        if (organizing && fit != MemorySaveFit.HIDDEN && MemoryTopics.linkedRecord(target.documentKey())) {
+            return KnowledgeResult.of(Outcome.LINKED_RECORD);
+        }
         if (fit != MemorySaveFit.WRITABLE) {
             return refused(fit, target, request, Outcome.TARGET_NOT_FOUND);
-        }
-        if (organizing && MemoryTopics.linkedRecord(target.documentKey())) {
-            return KnowledgeResult.of(Outcome.LINKED_RECORD);
         }
         // 요약을 주지 않았으면 지금 요약을 둔다. 빈 글이면 지운다
         String summary = request.summary() == null ? target.summary() : request.summary();
