@@ -6,7 +6,7 @@ import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.nextturn.config.DelegationWakeProperties;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
-import com.bifos.assistant.orchestration.application.SessionOwnerResolver;
+import com.bifos.assistant.orchestration.trace.application.SessionOwnerResolver;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.util.Objects;

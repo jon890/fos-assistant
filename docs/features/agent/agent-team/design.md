@@ -180,7 +180,7 @@ REQ3, REQ4 의 책임이다. 테이블은 늘리지 않고 `result_delivery` 에
 | `agent.application.dto.AgentLabel` | 이름표 한 벌(`code`, `name`, `icon`, `color`). 지운 에이전트와 없는 에이전트는 네 칸이 모두 null 이다. 대화 줄(`ConversationView`)과 같은 규칙이다 |
 | `chat.turn.application.DelegationLines` | 맡긴 줄과 결과 도착 줄의 읽기. 답 줄의 실행 번호로 직접 위임 자식을 한 번에, 대화의 묶음으로 결과 알림 줄의 자식을 한 번에, 실행 번호 하나로 사건용 줄 하나를 읽는다 |
 | `chat.nextturn.application.dto.DelegationStarted` (새 사건) | 위임 실행 줄이 생겼다. `DelegationFinished` 와 짝이다. 내는 쪽은 받는 쪽을 모른다 |
-| `orchestration.application.DelegationRuns` | 실행 줄이 생긴 직후 `DelegationStarted` 를 낸다. 알리다 난 예외는 경고 로그만 남긴다 |
+| `orchestration.delegation.application.DelegationRuns` | 실행 줄이 생긴 직후 `DelegationStarted` 를 낸다. 알리다 난 예외는 경고 로그만 남긴다 |
 | `chat.nextturn.application.DelegationLineNotifier` (새 빈) | `DelegationStarted` 와 `DelegationFinished` 를 받아 그 위임이 turn 의 직접 위임이면 `ChatEvent.delegation` 을 `ConversationEventHub` 로 낸다 |
 | `chat.turn.application.dto.ChatEvent` | `delegation` 칸과 생성 함수 `delegation(conversationId, line)` |
 | `chat.delivery` 의 `ResultDelivery`, `ResultDeliveryRecorder` | 새 칸 `delegation_notice_message_id`. 첫 시도가 위임 알림 줄을 저장하면 그 번호를 함께 적고, 다시 전달은 바꾸지 않는다. 알림 줄 번호마다 그 줄이 전한 위임 실행 번호를 돌려준다 |

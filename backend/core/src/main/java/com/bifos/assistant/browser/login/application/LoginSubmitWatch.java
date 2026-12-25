@@ -7,7 +7,7 @@ import com.bifos.assistant.browser.domain.BrowserLoginLink;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
-import com.bifos.assistant.browser.login.application.dto.LoginWatchEvent;
+import com.bifos.assistant.browser.login.domain.type.LoginWatchEvent;
 import com.bifos.assistant.shared.error.FailureCause;
 import java.util.Arrays;
 import java.util.Optional;

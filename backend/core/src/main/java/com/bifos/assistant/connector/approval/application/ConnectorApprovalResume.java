@@ -37,7 +37,7 @@ import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import com.bifos.assistant.connector.approval.application.port.OfferApprovals;
-import com.bifos.assistant.orchestration.application.SessionOwnerResolver;
+import com.bifos.assistant.orchestration.trace.application.SessionOwnerResolver;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import java.time.Clock;

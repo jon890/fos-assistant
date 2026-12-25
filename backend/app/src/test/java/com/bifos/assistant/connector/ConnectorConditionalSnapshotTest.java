@@ -384,7 +384,7 @@ class ConnectorConditionalSnapshotTest {
     void rejectsStoredCipherContextTampering() {
         Fixture fixture = fixture();
         ConnectorActionExecution row = contents.saveAndFlush(capture(fixture.action(), fixture.binding(), BASE));
-        String sealed = row.executionArgsJson();
+        String sealed = row.executionArgsJson().text();
         for (String aad : new String[] {
             "connector_action_execution:" + fixture.action().id() + ":column:summary_json:user:" + fixture.action().userId(),
             "connector_action_execution:" + UUID.randomUUID() + ":column:execution_args_json:user:" + fixture.action().userId(),

@@ -16,6 +16,7 @@ import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.dto.NewFollowUp;
 import com.bifos.assistant.followup.domain.FollowUp;
+import com.bifos.assistant.followup.domain.ProposalText;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
 import com.bifos.assistant.followup.infra.FollowUpRepository;
 import com.bifos.assistant.mcp.application.AgentTokenService;
@@ -242,6 +243,83 @@ class McpFollowUpDirectToolTest {
 
         assertThat(text(result)).contains("\"status\":\"confirm\"");
         assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.OPEN);
+    }
+
+
+    @Test
+    @DisplayName("바깥 글을 읽은 대화에 누르지 않은 제안이 셋이면 스스로 낸 제안은 거절하고, 직접 시킨 할 일은 제안 카드로 만든다")
+    void requestedFollowUpPassesConversationCap() throws Exception {
+        askedByHuman();
+        toolStarted(run.id(), "web_search");
+        fillProposals();
+
+        JsonNode inferred = call(PROPOSE, suggested(OTHER_TITLE));
+        assertThat(isError(inferred)).isTrue();
+        assertThat(text(inferred)).contains("제안이 많다");
+        assertThat(rows()).hasSize(3);
+
+        JsonNode asked = call(PROPOSE, requested(TITLE));
+
+        assertThat(isError(asked)).as(text(asked)).isFalse();
+        assertThat(rows()).hasSize(4).allMatch(row -> row.status() == FollowUpStatus.PROPOSED);
+        assertThat(rows().getLast().title()).isEqualTo(TITLE);
+    }
+
+
+    @Test
+    @DisplayName("바깥 글을 읽은 대화에서 거절한 제목은 스스로 다시 내면 거절하고, 직접 다시 시키면 제안 카드로 만든다")
+    void requestedFollowUpPassesRejectedCooldown() throws Exception {
+        askedByHuman();
+        toolStarted(run.id(), "web_search");
+        call(PROPOSE, requested(TITLE));
+        followUpService.reject(current(dad), onlyRow().publicId());
+
+        JsonNode again = call(PROPOSE, suggested(TITLE));
+        assertThat(isError(again)).isTrue();
+        assertThat(text(again)).contains("이 할 일을 거절했다");
+        assertThat(rows()).hasSize(1);
+
+        assertThat(isError(call(PROPOSE, requested(TITLE)))).isFalse();
+        assertThat(rows()).extracting(FollowUp::status).containsExactly(FollowUpStatus.REJECTED, FollowUpStatus.PROPOSED);
+    }
+
+
+    @Test
+    @DisplayName("바깥 글을 읽은 대화에서 한 실행이 직접 시킨 할 일이라며 셋을 내면 셋째는 적지 않았다는 실패 결과다")
+    void requestedProposalsKeepRunCap() throws Exception {
+        askedByHuman();
+        toolStarted(run.id(), "web_search");
+        assertThat(isError(call(PROPOSE, requested(TITLE + " 1")))).isFalse();
+        assertThat(isError(call(PROPOSE, requested(TITLE + " 2")))).isFalse();
+
+        JsonNode over = call(PROPOSE, requested(TITLE + " 3"));
+
+        assertThat(isError(over)).isTrue();
+        assertThat(text(over)).contains("이번 답에서 이미 제안을 많이 냈다", "더 적지 않았다");
+        assertThat(rows()).hasSize(2).allMatch(row -> row.status() == FollowUpStatus.PROPOSED);
+    }
+
+
+    @Test
+    @DisplayName("예약 작업이 다른 에이전트에 맡긴 실행은 직접 시킨 할 일이라고 해도 거절한 제목을 다시 내지 못하고 대화의 제안 상한을 지킨다")
+    void scheduledDelegateCannotClaimRequest() throws Exception {
+        askedByHuman();
+        toolStarted(run.id(), "web_search");
+        call(PROPOSE, requested(TITLE));
+        followUpService.reject(current(dad), onlyRow().publicId());
+        String childRoot = McpCallSigner.newRoot();
+        AgentExecution child = McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, childRoot);
+        jdbc.update("UPDATE agent_execution SET from_unattended_work = TRUE, parent_execution_id = ? WHERE id = ?", run.id(), child.id());
+
+        JsonNode declined = call(PROPOSE, suggested(TITLE).put("requested", true), childRoot);
+        assertThat(isError(declined)).isTrue();
+        assertThat(text(declined)).contains("이 할 일을 거절했다");
+
+        fillProposals();
+        JsonNode full = call(PROPOSE, suggested(OTHER_TITLE).put("requested", true), childRoot);
+        assertThat(isError(full)).isTrue();
+        assertThat(text(full)).contains("제안이 많다");
+        assertThat(rows()).hasSize(4);
     }
 
 
@@ -816,6 +894,17 @@ class McpFollowUpDirectToolTest {
         askedInRoom(today);
 
         assertRoomJudgedExternal(today);
+    }
+
+
+    /** 이 대화의 다른 실행들이 스스로 낸 제안 셋을 답을 기다리는 채로 둔다. */
+    private void fillProposals() {
+        for (int i = 1; i <= 3; i++) {
+            AgentExecution other = McpCallSigner.running(
+                executions, agents, dad.id(), conversation.id(), PROFILE, McpCallSigner.newRoot());
+            followUpService.propose(current(dad), conversation.id(), other.id(), "기다리는 제안 " + i, null, false,
+                new ProposalText("반납일이 금요일이에요.", "Gmail", "목요일 저녁에 다시 알려 드려요.", "목요일 저녁에 책 반납을 알려 줘"));
+        }
     }
 
 

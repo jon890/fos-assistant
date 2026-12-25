@@ -24,7 +24,7 @@ class ToolFailureCoverageTest {
         "com.bifos.assistant.connector.approval.application.ConnectorFinancialIntake",
         "com.bifos.assistant.connector.approval.application.ConnectorFinancialProducer",
         "com.bifos.assistant.mcp.presentation.ToolGuardController",
-        "com.bifos.assistant.orchestration.application.EventToolGuard",
+        "com.bifos.assistant.orchestration.trace.application.EventToolGuard",
         "com.bifos.assistant.mcp.application.McpToolService",
         "com.bifos.assistant.mcp.tool.connector.application.McpConnectorListTool",
         "com.bifos.assistant.mcp.tool.conversation.application.McpConversationTools",

@@ -2,7 +2,7 @@ package com.bifos.assistant.connector.handoff.application;
 
 import com.bifos.assistant.connector.handoff.application.dto.SubtaskLineState;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardState;
-import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
 import java.util.Collection;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;

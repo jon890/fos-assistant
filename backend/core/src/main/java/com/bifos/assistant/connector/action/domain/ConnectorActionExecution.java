@@ -2,6 +2,7 @@ package com.bifos.assistant.connector.action.domain;
 
 import com.bifos.assistant.shared.domain.CreatedAtEntity;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
@@ -70,14 +71,17 @@ public class ConnectorActionExecution extends CreatedAtEntity implements Persist
     @Column(name = "binding_updated_at", nullable = false, updatable = false)
     private Instant bindingUpdatedAt;
 
+    @Convert(converter = StoredActionBodyConverter.class)
     @Column(name = "execution_args_json", updatable = false, columnDefinition = "MEDIUMTEXT")
-    private String executionArgsJson;
+    private StoredActionBody executionArgsJson;
 
+    @Convert(converter = StoredActionBodyConverter.class)
     @Column(name = "summary_json", updatable = false, columnDefinition = "MEDIUMTEXT")
-    private String summaryJson;
+    private StoredActionBody summaryJson;
 
+    @Convert(converter = StoredActionBodyConverter.class)
     @Column(name = "scope_json", updatable = false, columnDefinition = "MEDIUMTEXT")
-    private String scopeJson;
+    private StoredActionBody scopeJson;
 
     @Column(name = "content_key_id", updatable = false)
     private Long contentKeyId;
@@ -148,9 +152,9 @@ public class ConnectorActionExecution extends CreatedAtEntity implements Persist
         row.bindingId = Objects.requireNonNull(bindingId);
         row.connectionUpdatedAt = Objects.requireNonNull(connectionUpdatedAt);
         row.bindingUpdatedAt = Objects.requireNonNull(bindingUpdatedAt);
-        row.executionArgsJson = Objects.requireNonNull(executionArgsJson);
-        row.summaryJson = Objects.requireNonNull(summaryJson);
-        row.scopeJson = Objects.requireNonNull(scopeJson);
+        row.executionArgsJson = new StoredActionBody(executionArgsJson);
+        row.summaryJson = new StoredActionBody(summaryJson);
+        row.scopeJson = new StoredActionBody(scopeJson);
         row.contentKeyId = contentKeyId;
         row.executionArgsSha256 = Objects.requireNonNull(executionArgsSha256);
         row.scopeSha256 = Objects.requireNonNull(scopeSha256);

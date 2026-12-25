@@ -2,6 +2,7 @@ package com.bifos.assistant.connector.financial.domain;
 
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ConnectorActionExecution;
+import com.bifos.assistant.connector.action.domain.StoredActionBody;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.action.domain.type.ActionDecision;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
@@ -363,6 +364,12 @@ public final class ConnectorExecutionSnapshot {
             equal(scope.get(arg), JSON.valueToTree(publicFields.get(field)));
         }
         keys(scope, args);
+    }
+
+
+    private static String openColumn(
+        ConnectorAction action, Long keyId, String column, StoredActionBody stored, TextCipher cipher) {
+        return openColumn(action, keyId, column, stored == null ? null : stored.text(), cipher);
     }
 
 

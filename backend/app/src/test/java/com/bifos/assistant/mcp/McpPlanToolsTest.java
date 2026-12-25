@@ -1,17 +1,17 @@
 package com.bifos.assistant.mcp;
 
 import com.bifos.assistant.testsupport.McpInvalidParams;
-import com.bifos.assistant.orchestration.plan.application.WorkPlans;
+import com.bifos.assistant.orchestration.work.application.WorkPlans;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
-import com.bifos.assistant.orchestration.domain.type.PurchaseScope;
+import com.bifos.assistant.orchestration.subtask.domain.type.PurchaseScope;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
-import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
-import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.OverrideProperties;

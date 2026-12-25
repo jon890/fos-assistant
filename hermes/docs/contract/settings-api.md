@@ -158,7 +158,7 @@ managed scope 의 [apply_managed_overlay](https://github.com/NousResearch/hermes
 | key 를 읽는 곳 | profile 마다 실행 범위가 따로라 Hermes 프로세스의 환경 변수는 보이지 않는다. 그 profile 의 `.env` 나, 모든 profile 에 덮어 적용되는 관리용(managed scope) `.env` 에 있어야 한다 | [get_secret](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/secret_scope.py#L245), `build_profile_secret_scope` |
 | key 가 있는 호출이 실패했을 때 | `web.keyless_rescue`(기본 켜짐)이면 그 호출 하나만 key 없는 무료 서비스로 다시 해 본다. 다음 호출은 다시 key 가 있는 서비스로 간다. 본문 읽기는 담긴 주소가 모두 실패했을 때만 다시 해 보고, 그 페이지가 스스로 낸 HTTP 4xx, 5xx 가 섞여 있으면 하지 않는다. 실패한 검색 응답은 캐시하지 않는다 | [_fetch_with_rescue](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/web_tools_extract.py#L155), [_memoized_search](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/web_tools.py#L363) |
 | 본문 읽기 제한 시간 | `web.extract_timeout` 초(기본 120, 0 이하면 제한 없음)가 지나면 그 호출에 담긴 주소 모두를 시간 초과 실패로 돌려준다. 한 호출 안의 주소는 같은 제한 시간을 나눠 쓴다. 제한은 첫 서비스에만 걸린다. key 가 있는 서비스가 시간 초과되면 무료 등급으로 다시 해 보는 쪽에는 제한이 없다. key 가 없으면 첫 서비스가 무료 등급이고 다시 해 보지 않아 호출 전체가 제한 안에 든다 | [_extract_timeout_seconds](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/web_tools_extract.py#L136) |
-| 날짜 | 시스템 프롬프트에 대화를 시작한 날짜가 든다. 문맥을 마지막으로 다시 만든 날이 그와 다르면 그 날짜도 든다. turn 마다 갱신되지 않는다. 그래서 Control Plane 이 대화 turn 마다 날짜 줄을 따로 넣는다 | [system_prompt.py](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/system_prompt.py#L564) |
+| 날짜 | 시스템 프롬프트에 대화를 시작한 날짜가 든다. 문맥을 마지막으로 다시 만든 날이 그와 다르면 그 날짜도 든다. turn 마다 갱신되지 않는다. 그래서 Control Plane 이 실행마다 한국 날짜 줄을 따로 넣는다 | [system_prompt.py](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/system_prompt.py#L564) |
 
 #### 웹 도구의 결과
 

@@ -1,6 +1,6 @@
 package com.bifos.assistant.orchestration;
 
-import static com.bifos.assistant.orchestration.domain.type.SubtaskStatus.SUCCEEDED;
+import static com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus.SUCCEEDED;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
@@ -8,8 +8,8 @@ import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.delivery.domain.type.DeliveryStatus;
 import com.bifos.assistant.chat.delivery.infra.ResultDeliveryRepository;
 import com.bifos.assistant.chat.turn.application.dto.ChatTurn;
-import com.bifos.assistant.orchestration.application.DelegationWaiter;
-import com.bifos.assistant.orchestration.application.dto.WorkWait;
+import com.bifos.assistant.orchestration.work.application.DelegationWaiter;
+import com.bifos.assistant.orchestration.work.application.dto.WorkWait;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.usage.execution.application.ModelTraceWriter;

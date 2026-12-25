@@ -317,9 +317,9 @@ McpController에 한정한 HttpMessageNotReadableException 처리로 응답하�
 REST, MCP와 chat.attachment.application의 페이지, 본문 검사는 구현되었다. 연결의 배치는 [사진 첨부 계약](#관찰-api와-mcp-연결)을 따른다.
 chat.attachment.application의 기존 저장 서비스를 유지하고 MediaObservationPages와 MediaObservationInputReader를 새 소비자로 둔다.
 공개 페이지 타입은 chat.attachment.application.dto.MediaObservationPage에 둔다.
-관찰 REST 요청, 응답은 `chat.attachment.presentation.MediaObservationDtos`, MCP 인자는 `mcp.presentation.McpDtos`에 모은다.
+관찰 REST 요청, 응답은 `chat.attachment.presentation.MediaObservationDtos`, MCP 인자는 도구 곁의 `mcp.tool.mediaobservation.application.dto`에 둔다.
 일반 대화 DTO는 `ChatDtos`에 두고, 관찰 DTO는 파일 길이 상한 안에서 기존 필드 설명을 보존하도록 관심사별로 나눈다.
-mcp.application.McpMediaObservationTools가 origin의 대화로 chat을 호출한다. chat은 MCP를 알지 않는다.
+mcp.tool.mediaobservation.application.McpMediaObservationTools가 origin의 대화로 chat을 호출한다. chat은 MCP를 알지 않는다.
 McpToolCatalog는 기존 도구와 관찰 도구의 순서를 유지하고 끝에 memory_search 정의를 더하며 호출 시점의 설정을 읽는다.
 McpToolService는 catalog를 호출하고 실행 handler를 유지한다. McpController는 검색과 관찰 도구를 같은 요청자 판정 뒤에 처리한다.
 HermesRunEventStream이 새 도구의 start/complete/fail detail과 text를 수집 전에 null로 만든다.

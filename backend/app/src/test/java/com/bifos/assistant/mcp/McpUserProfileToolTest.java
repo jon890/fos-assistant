@@ -1,6 +1,8 @@
 package com.bifos.assistant.mcp;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -9,7 +11,10 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.chat.turn.application.TurnQuestions;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
-import com.bifos.assistant.mcp.userprofile.application.McpUserProfileTools;
+import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
+import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
+import com.bifos.assistant.mcp.tool.userprofile.application.McpUserProfileTools;
+import com.bifos.assistant.mcp.tool.userprofile.application.dto.UserProfileUpdateArguments;
 import com.bifos.assistant.memory.userprofile.application.UserProfileService;
 import com.bifos.assistant.memory.userprofile.application.dto.UserProfileSnapshot;
 import com.bifos.assistant.memory.userprofile.domain.UserProfile;
@@ -37,7 +42,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** 대화에서 프로필을 읽고 바꾸는 두 도구의 경계를 실제 저장으로 확인한다(docs/features/memory/user-profile/design.md 의 「대화로 바꾸기: 두 도구(PR1)」). */
@@ -77,9 +81,9 @@ class McpUserProfileToolTest {
         activate();
         McpCaller caller = humanTurn("앞으로 지수라고 불러");
 
-        Map<String, Object> result = tools.update(caller, args("{\"name\":\"지수\"}"));
+        McpToolResult result = tools.update(caller, args("{\"name\":\"지수\"}"));
 
-        assertThat(result.get("isError")).isEqualTo(false);
+        assertThat(result.error()).isEqualTo(false);
         assertThat(text(result)).contains("반영했다");
         assertThat(profiles.read(user.id()).profile().value(UserProfileField.NAME, String.class)).contains("지수");
     }
@@ -94,7 +98,7 @@ class McpUserProfileToolTest {
         McpCaller scheduled = new McpCaller(user, execution(null, 77L), mock(McpCallContext.class));
         when(questions.saidByUser(EXECUTION, user.id())).thenReturn(Optional.empty());
 
-        assertThat(tools.update(child, args("{\"name\":\"지수\"}")).get("isError")).isEqualTo(true);
+        assertThat(tools.update(child, args("{\"name\":\"지수\"}")).error()).isEqualTo(true);
         assertThat(text(tools.update(scheduled, args("{\"name\":\"지수\"}")))).contains("사람이 직접 말한 대화에서만");
         assertThat(profiles.read(user.id()).profile().slot(UserProfileField.NAME)).isEmpty();
     }
@@ -121,7 +125,7 @@ class McpUserProfileToolTest {
 
         assertThat(text(tools.update(caller, args("{\"name\":\"사장님\"}")))).contains("직접 말한 값이 아니다");
         McpCaller dated = humanTurn("내 생일은 3월이야");
-        assertThat(tools.update(dated, args("{\"birthday\":{\"month\":3,\"day\":2}}")).get("isError")).isEqualTo(true);
+        assertThat(tools.update(dated, args("{\"birthday\":{\"month\":3,\"day\":2}}")).error()).isEqualTo(true);
         assertThat(profiles.read(user.id()).profile().slot(UserProfileField.NAME)).isEmpty();
         assertThat(profiles.read(user.id()).profile().slot(UserProfileField.DATES)).isEmpty();
     }
@@ -132,11 +136,11 @@ class McpUserProfileToolTest {
     void birthdayAndInvalidDate() {
         activate();
 
-        assertThat(tools.update(humanTurn("참고로 내 생일은 3월 2일이야"), args("{\"birthday\":{\"month\":3,\"day\":2}}")).get("isError"))
+        assertThat(tools.update(humanTurn("참고로 내 생일은 3월 2일이야"), args("{\"birthday\":{\"month\":3,\"day\":2}}")).error())
             .isEqualTo(false);
-        Map<String, Object> invalid = tools.update(humanTurn("내 생일은 2월 30일이야"), args("{\"birthday\":{\"month\":2,\"day\":30}}"));
+        McpToolResult invalid = tools.update(humanTurn("내 생일은 2월 30일이야"), args("{\"birthday\":{\"month\":2,\"day\":30}}"));
 
-        assertThat(invalid.get("isError")).isEqualTo(true);
+        assertThat(invalid.error()).isEqualTo(true);
         assertThat(text(invalid)).contains("DATE_INVALID").contains("바꿨다고 말하지 않고");
         Dates dates = profiles.read(user.id()).profile().value(UserProfileField.DATES, Dates.class).orElseThrow();
         assertThat(dates.birthday().month()).isEqualTo(3);
@@ -150,7 +154,7 @@ class McpUserProfileToolTest {
         activate();
         tools.update(humanTurn("우리 결혼기념일은 5월 20일이야"), args("{\"anniversaries_set\":[{\"name\":\"결혼기념일\",\"month\":5,\"day\":20}]}"));
 
-        assertThat(tools.update(humanTurn("내 생일은 3월 2일"), args("{\"birthday\":{\"month\":3,\"day\":2}}")).get("isError")).isEqualTo(false);
+        assertThat(tools.update(humanTurn("내 생일은 3월 2일"), args("{\"birthday\":{\"month\":3,\"day\":2}}")).error()).isEqualTo(false);
         assertThat(text(tools.read(humanTurn("우리 결혼기념일이 언제지?")))).contains("결혼기념일 5월 20일").contains("생일: 3월 2일");
     }
 
@@ -160,7 +164,7 @@ class McpUserProfileToolTest {
     void marksAsked() {
         activate();
 
-        assertThat(tools.update(humanTurn("생일 선물 골라 줘"), args("{\"asked\":\"dates\"}")).get("isError")).isEqualTo(false);
+        assertThat(tools.update(humanTurn("생일 선물 골라 줘"), args("{\"asked\":\"dates\"}")).error()).isEqualTo(false);
 
         assertThat(profiles.read(user.id()).progress().asked()).containsExactly("dates");
     }
@@ -173,7 +177,33 @@ class McpUserProfileToolTest {
 
         assertThat(text(tools.update(caller, args("{\"name\":\"지수\"}")))).contains("아직 이 사람의 프로필을 쓸 수 없다");
         assertThat(text(tools.read(caller))).contains("아직 이 사람의 프로필을 쓸 수 없다");
-        assertThat(McpUserProfileTools.accepts(args("{\"nickname\":\"x\"}"))).as("칸 밖의 인자는 받지 않는다").isFalse();
+    }
+
+
+    @Test
+    @DisplayName("칸 밖의 인자, 다른 타입, 모르는 asked 는 인자 오류이고, null 을 준 칸과 안쪽의 모르는 칸은 받는다")
+    void rejectsMalformedArguments() {
+        for (String bad : List.of("{\"nickname\":\"x\"}", "{\"name\":3}", "{\"tone\":\"POLITE\"}", "{\"birthday\":[]}",
+            "{\"anniversaries_set\":{}}", "{\"anniversaries_remove\":null}", "{\"asked\":\"nickname\"}", "{\"asked\":null}")) {
+            assertThatThrownBy(() -> args(bad)).as(bad).isInstanceOf(McpArgumentsRejected.class);
+        }
+        for (String good : List.of("{}", "{\"name\":null,\"tone\":null,\"work\":null}", "{\"tone\":{\"mood\":\"x\"}}")) {
+            assertThatCode(() -> args(good)).as(good).doesNotThrowAnyException();
+        }
+    }
+
+
+    @Test
+    @DisplayName("null 을 준 칸만 비우고 주지 않은 칸은 그대로 둔다")
+    void nullClearsOnlyGivenField() {
+        activate();
+        tools.update(humanTurn("앞으로 지수라고 불러. 직업은 요리사야"), args("{\"name\":\"지수\",\"work\":{\"job\":\"요리사\"}}"));
+
+        assertThat(tools.update(humanTurn("이름은 지워 줘"), args("{\"name\":null}")).error()).isFalse();
+
+        UserProfile profile = profiles.read(user.id()).profile();
+        assertThat(profile.value(UserProfileField.NAME, String.class)).isEmpty();
+        assertThat(profile.value(UserProfileField.WORK, UserProfile.Work.class)).hasValueSatisfying(work -> assertThat(work.job()).isEqualTo("요리사"));
     }
 
 
@@ -191,7 +221,7 @@ class McpUserProfileToolTest {
         });
         McpUserProfileTools tool = new McpUserProfileTools(mocked, questions);
 
-        Map<String, Object> result = tool.update(humanTurn("앞으로 짧게 답해"), args("{\"tone\":{\"length\":\"SHORT\"}}"));
+        McpToolResult result = tool.update(humanTurn("앞으로 짧게 답해"), args("{\"tone\":{\"length\":\"SHORT\"}}"));
 
         assertThat(text(result)).contains("말투: 반말, 짧게");
     }
@@ -219,14 +249,13 @@ class McpUserProfileToolTest {
     }
 
 
-    private static JsonNode args(String json) {
-        return JSON.readTree(json);
+    private static UserProfileUpdateArguments args(String json) {
+        return new UserProfileUpdateArguments(JSON.readTree(json));
     }
 
 
-    @SuppressWarnings("unchecked")
-    private static String text(Map<String, Object> result) {
-        return String.valueOf(((List<Map<String, Object>>)result.get("content")).getFirst().get("text"));
+    private static String text(McpToolResult result) {
+        return result.text();
     }
 
 

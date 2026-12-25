@@ -3,7 +3,7 @@ package com.bifos.assistant.mcp.application;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.mcp.application.dto.McpToolDeclaration;
-import com.bifos.assistant.orchestration.config.DelegationProperties;
+import com.bifos.assistant.orchestration.delegation.config.DelegationProperties;
 import java.time.Duration;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

@@ -137,6 +137,13 @@ test("memory_remember 는 기억해 두는 말로 보인다", () => {
   );
 });
 
+test("memory_set_kinds 는 기억의 종류를 바꾸는 말로 보이고 내용을 보이지 않는다", () => {
+  const name = "mcp__fos_assistant__memory_set_kinds";
+  assert.equal(toolLabel(name, true), "기억의 종류를 바꾸고 있어요");
+  assert.equal(toolLabel(name, false), "기억의 종류를 바꿨어요");
+  assert.equal(isReadableDetail(name), false);
+});
+
 test("memory_link 는 기억을 잇는 말로 보이고 내용을 보이지 않는다", () => {
   assert.equal(
     toolLabel("mcp__fos_assistant__memory_link", true),

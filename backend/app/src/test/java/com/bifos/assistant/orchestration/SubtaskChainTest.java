@@ -1,9 +1,9 @@
 package com.bifos.assistant.orchestration;
 
-import static com.bifos.assistant.orchestration.domain.type.SubtaskStatus.FAILED;
-import static com.bifos.assistant.orchestration.domain.type.SubtaskStatus.SKIPPED;
-import static com.bifos.assistant.orchestration.domain.type.SubtaskStatus.SUCCEEDED;
-import static com.bifos.assistant.orchestration.domain.type.SubtaskStatus.WAITING;
+import static com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus.FAILED;
+import static com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus.SKIPPED;
+import static com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus.SUCCEEDED;
+import static com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus.WAITING;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.Agent;

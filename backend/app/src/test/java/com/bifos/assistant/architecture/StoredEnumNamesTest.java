@@ -6,7 +6,7 @@ import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
-import com.bifos.assistant.orchestration.domain.type.NativeResultStatus;
+import com.bifos.assistant.orchestration.trace.domain.type.NativeResultStatus;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
 import com.bifos.assistant.feedback.domain.type.FeedbackActor;

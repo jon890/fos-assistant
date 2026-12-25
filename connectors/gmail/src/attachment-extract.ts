@@ -30,10 +30,24 @@ const UTF8_CHARSET = /^utf-?8$/i;
 /** 메일 프로그램이 내용을 보지 않고 적기도 하는 표시다. 국내 EUC-KR 파일에도 붙는다. */
 const WESTERN_CHARSET = /^(?:(?:us-)?ascii|iso-?8859-1|latin-?1)$/i;
 
+/** 깨진 글자 하나마다 서로 다른 한글이 이보다 많아야 한글 글로 본다. */
+const HANGUL_PER_BROKEN = 5;
+
+/**
+ * EUC-KR 로 읽은 글이 한글 글인가. 서유럽 글을 EUC-KR 로 읽으면 몇 가지 한글만 우연히 나오고 깨진 글자가 많다.
+ * 가운뎃점을 이어 쓴 점선은 같은 한글이 되풀이되므로 글자 수가 아니라 서로 다른 한글의 수로 본다.
+ */
+function isKorean(decoded: string) {
+  const hangul = new Set(decoded.match(/\p{Script=Hangul}/gu)).size;
+  const broken = decoded.split("\ufffd").length - 1;
+  return hangul > broken * HANGUL_PER_BROKEN;
+}
+
 /**
  * 글 파일을 읽는다. UTF-8 로 맞게 읽히면 그 값을 쓰고, 아니면 메일이나 HTML 이 적은 글자 집합을,
  * 그것도 없으면 국내 은행과 엑셀이 흔히 쓰는 EUC-KR(CP949) 로 읽는다.
- * 서유럽 글자 집합이라고 적었으면 EUC-KR 로 맞게 읽히지 않을 때만 적힌 대로 읽는다.
+ * 서유럽 글자 집합이라고 적었으면 EUC-KR 로 읽은 글이 한글 글이 아닐 때 적힌 대로 읽는다.
+ * 읽지 못한 바이트는 대체 문자(U+FFFD)로 남긴다.
  */
 function decodeText(bytes: Uint8Array, charset: string, html: boolean) {
   if (startsWith(bytes, [0xff, 0xfe]))
@@ -61,12 +75,11 @@ function decodeText(bytes: Uint8Array, charset: string, html: boolean) {
       // 모르는 글자 집합이다.
     }
   }
-  try {
-    return new TextDecoder("euc-kr", { fatal: western }).decode(bytes);
-  } catch {
-    // TextDecoder 는 us-ascii 와 iso-8859-1 을 모두 windows-1252 로 읽는다.
-    return new TextDecoder("windows-1252").decode(bytes);
-  }
+  const korean = new TextDecoder("euc-kr").decode(bytes);
+  // TextDecoder 는 us-ascii 와 iso-8859-1 을 모두 windows-1252 로 읽는다.
+  return western && !isKorean(korean)
+    ? new TextDecoder("windows-1252").decode(bytes)
+    : korean;
 }
 
 /**
@@ -75,6 +88,13 @@ function decodeText(bytes: Uint8Array, charset: string, html: boolean) {
  */
 export const hasUnmappedText = (value: string) =>
   /[^\P{Cc}\t\n\r]|\p{Co}|\ufffd/u.test(value);
+
+/**
+ * 줄머리에 홀로 선 둥근 글머리표(Symbol 의 U+F0B7, Wingdings 의 U+F09F)를 `•` 로 바꾼다. 사용자 정의 영역 글자로 나와, 두면 읽지 못한 글로 보인다.
+ * 체크 표시와 빈 네모처럼 뜻이 있거나 글꼴마다 뜻이 다른 글자(U+F06C 는 λ 이거나 ●)는 바꾸지 않고, 읽지 못한 글로 알린다.
+ */
+export const readableBullets = (value: string) =>
+  value.replace(/^([^\S\n]*)[\uf09f\uf0b7](?!\p{Co})/gmu, "$1•");
 
 /** 줄바꿈과 탭이 아닌 제어 문자를 뺀다. JSON 결과를 부풀리기만 하고 뜻이 없다. */
 export const cleanText = (value: string) =>
@@ -95,9 +115,11 @@ function sliceText(value: string, request: ExtractRequest): ExtractResult {
   if (request.startPage !== 1 || request.startChar >= value.length)
     return { reason: "out_of_range" };
   const end = cutAt(value, request.startChar + ATTACHMENT_TEXT_MAX_CHARS);
+  const text = value.slice(request.startChar, end);
   return {
-    text: value.slice(request.startChar, end),
+    text,
     next: end < value.length ? { startPage: 1, startChar: end } : null,
+    ...(text.includes("\ufffd") && { incomplete: true }),
   };
 }
 

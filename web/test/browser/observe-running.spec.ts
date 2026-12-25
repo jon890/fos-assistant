@@ -904,6 +904,12 @@ test("스트림이 끊긴 뒤 상태 조회가 끝내 닿지 않으면 상한까
 }) => {
   await page.clock.install();
   await makeChatStreamCuttable(page);
+  // 가상 시계를 2분 넘게 당기면 실제 주석 줄이 따라오지 못해 대화 단위 SSE 를 조용한 연결로 보고 다시 연다. 다시 붙은 뒤의 물음은
+  // 여기서 세지 않으므로 그 연결은 열리지 않게 붙잡아 둔다.
+  await page.route(
+    "**/api/chat/conversations/*/events",
+    () => new Promise<void>(() => {}),
+  );
   const conversationId = await startHeldTurn(
     page,
     hermes,
@@ -935,6 +941,7 @@ test("스트림이 끊긴 뒤 상태 조회가 끝내 닿지 않으면 상한까
   } finally {
     await page.unroute(runningPath);
     await releaseAndSettle(page, hermes);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
   }
 });
 

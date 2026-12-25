@@ -58,6 +58,16 @@ class McpPaymentToolsTest {
 
 
     @Test
+    @DisplayName("내역 보고의 시각 칸은 화면에 시각이 보이면 시간대까지 넣고, 날짜 칸은 시각이 없을 때만 넣으라고 설명한다")
+    void reportDescribesTimeFields() {
+        for (boolean choice : List.of(false, true)) {
+            String schema = McpPaymentTools.reportDefinition(choice).toString();
+            assertThat(schema).contains("시각이 보이면 반드시 넣는다", "같은 오프셋을 쓴다", "날짜만 보이고 시각이 없을 때만");
+        }
+    }
+
+
+    @Test
     @DisplayName("도구가 주문서 표시를 읽지 못해도 사람에게 결제 화면을 넘긴다")
     void handsOffWhenScreenMarkersAreMissing() {
         McpCaller caller = caller(false, null);

@@ -1,7 +1,6 @@
 package com.bifos.assistant.runtime.domain;
 
 import java.util.Map;
-import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import lombok.AccessLevel;
@@ -27,58 +26,43 @@ final class SecretContentRedactor {
 
 
     static String redactContent(String detail, Map<String, String> identifiers) {
-        return redactContent(detail, identifiers, SecretKeyNames::isSecretKey);
-    }
-
-
-    private static String redactContent(String detail, Map<String, String> identifiers, Predicate<String> secretKey) {
         String stripped = detail.stripLeading();
         if (stripped.startsWith("{") || stripped.startsWith("[")) {
             try {
-                return MAPPER.writeValueAsString(redactJson(MAPPER.readTree(detail), identifiers, secretKey));
+                return MAPPER.writeValueAsString(redactJson(MAPPER.readTree(detail), identifiers));
             } catch (JacksonException ex) {
                 // 손상된 JSON은 값 전체를 가린다. 파싱 예외와 원문은 저장하거나 기록하지 않는다.
                 return ToolDetailRedactor.HIDDEN;
             }
         }
-        return redactAssignments(SecretTokenShapes.redactText(detail, identifiers), secretKey);
+        return redactAssignments(SecretTokenShapes.redactText(detail, identifiers));
     }
 
 
     static JsonNode redactJson(JsonNode node, Map<String, String> identifiers) {
-        return redactJson(node, identifiers, SecretKeyNames::isSecretKey);
-    }
-
-
-    private static JsonNode redactJson(JsonNode node, Map<String, String> identifiers, Predicate<String> secretKey) {
         if (node.isObject()) {
             ObjectNode result = MAPPER.createObjectNode();
             node.properties().forEach(entry -> {
-                JsonNode value = secretKey.test(entry.getKey())
+                JsonNode value = SecretKeyNames.isSecretKey(entry.getKey())
                     ? MAPPER.getNodeFactory().stringNode(ToolDetailRedactor.HIDDEN)
-                    : redactJson(entry.getValue(), identifiers, secretKey);
+                    : redactJson(entry.getValue(), identifiers);
                 result.set(SecretTokenShapes.redactText(entry.getKey(), identifiers), value);
             });
             return result;
         }
         if (node.isArray()) {
             ArrayNode result = MAPPER.createArrayNode();
-            node.forEach(value -> result.add(redactJson(value, identifiers, secretKey)));
+            node.forEach(value -> result.add(redactJson(value, identifiers)));
             return result;
         }
         if (node.isString()) {
-            return MAPPER.getNodeFactory().stringNode(redactAssignments(SecretTokenShapes.redactText(node.asText(), identifiers), secretKey));
+            return MAPPER.getNodeFactory().stringNode(redactAssignments(SecretTokenShapes.redactText(node.asText(), identifiers)));
         }
         return node;
     }
 
 
     static String redactAssignments(String text) {
-        return redactAssignments(text, SecretKeyNames::isSecretKey);
-    }
-
-
-    private static String redactAssignments(String text, Predicate<String> secretKey) {
         text = AUTH_HEADER.matcher(text).replaceAll(match -> match.group(1) + ": " + ToolDetailRedactor.HIDDEN);
         Matcher matcher = ASSIGNMENT.matcher(text);
         while (matcher.find()) {
@@ -86,7 +70,7 @@ final class SecretContentRedactor {
             String value = matcher.group(2);
             boolean structuredValue = value.startsWith("{") || value.startsWith("[");
             boolean alreadyHidden = ToolDetailRedactor.HIDDEN.equals(value);
-            if (secretKey.test(key) && structuredValue && !alreadyHidden) {
+            if (SecretKeyNames.isSecretKey(key) && structuredValue && !alreadyHidden) {
                 return ToolDetailRedactor.HIDDEN;
             }
         }
@@ -94,7 +78,7 @@ final class SecretContentRedactor {
         return matcher.replaceAll(match -> {
             String prefix = match.group(1);
             String key = prefix.replaceAll("[\"'\\s:=]", "");
-            return Matcher.quoteReplacement(secretKey.test(key) ? prefix + ToolDetailRedactor.HIDDEN : match.group());
+            return Matcher.quoteReplacement(SecretKeyNames.isSecretKey(key) ? prefix + ToolDetailRedactor.HIDDEN : match.group());
         });
     }
 }

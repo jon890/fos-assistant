@@ -33,7 +33,7 @@
 | `web` | 카드 단추가 닫기 API 를 부르고 답에 따라 글을 보낸다. "그만할래요" 단추를 `handoff.ts` 에 더한다. 그만두는 글은 보내지 않는다(아래 "단추 닫기 API"). "돌려주기" 는 카드를 감추지 않고 글만 보낸다(PR1). 맡긴 일 카드와 "맡긴 일 N건"(PR2), 갱신 문구(PR3) |
 | `hermes` | 바뀌지 않는다. fos-ctx 의 도구 기록과 넘기기 알림을 그대로 쓴다 |
 
-의존 방향은 지금 그대로다. `connector` 는 이미 `orchestration` 을 쓰므로(`SessionOwnerResolver`) 사건 값은 `orchestration.application.dto` 에 두고 `connector.handoff` 가 듣는다. `orchestration` 이 `connector` 를 부르면 순환이 생긴다.
+의존 방향은 지금 그대로다. `connector` 는 이미 `orchestration` 을 쓰므로(`SessionOwnerResolver`) 사건 값은 `orchestration.trace.application.dto` 에 두고 `connector.handoff` 가 듣는다. `orchestration` 이 `connector` 를 부르면 순환이 생긴다.
 
 ## 인터페이스와 데이터
 

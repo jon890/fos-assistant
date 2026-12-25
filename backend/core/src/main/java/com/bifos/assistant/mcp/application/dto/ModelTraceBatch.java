@@ -1,6 +1,6 @@
 package com.bifos.assistant.mcp.application.dto;
 
-import com.bifos.assistant.orchestration.application.dto.ModelTraceRecord;
+import com.bifos.assistant.orchestration.trace.application.dto.ModelTraceRecord;
 import com.bifos.assistant.usage.execution.domain.ModelCallExtras;
 import com.bifos.assistant.usage.execution.domain.ModelTraceFacts;
 import java.security.MessageDigest;

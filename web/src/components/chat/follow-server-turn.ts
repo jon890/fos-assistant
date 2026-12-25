@@ -8,7 +8,13 @@ import {
   recheckUntilKnown,
   waitFor,
 } from "./interrupted-recheck";
-import { applyMessagePage, readMessagePage } from "./use-message-pages";
+import {
+  applyMessagePage,
+  PageError,
+  readMessagePage,
+} from "./use-message-pages";
+import type { MessagePage } from "@/lib/message-pages";
+import type { Turn } from "./message-types";
 import type { ConversationSessionState } from "./use-conversation-session-state";
 import type { ConversationHistory } from "./use-conversation-history";
 
@@ -26,6 +32,7 @@ type Context = Pick<
   | "setPages"
   | "tailLow"
   | "setTailStart"
+  | "settleHistoryRead"
 > &
   Pick<ConversationHistory, "beginObserving">;
 
@@ -50,6 +57,7 @@ export function followServerTurnOf({
   setPages,
   tailLow,
   setTailStart,
+  settleHistoryRead,
   beginObserving,
 }: Context) {
   /** 대화를 옮겼거나 다른 길이 이미 답을 그린다. 이 물음이 할 일이 없다. */
@@ -62,8 +70,8 @@ export function followServerTurnOf({
   const drawing = (id: string) => settled(id) || sending();
 
   /**
-   * 물은 결과를 반영한다. `running` 이 null 이면 묻지 못한 것이라 이력만 읽는다. 보낸 요청이 도는 중이라 반영하지 못했으면
-   * false 다. 그 요청이 거절되면 도는 답을 그릴 길이 없으므로 부른 쪽이 다시 묻는다.
+   * 물은 결과를 반영한다. `running` 이 null 이면 묻지 못한 것이라 이력만 읽는다. 보낸 요청이 도는 중이거나 끝난 답이 든 이력을
+   * 읽지 못해 반영하지 못했으면 false 다. 그대로 두면 그 답을 그릴 길이 없으므로 부른 쪽이 다시 묻는다.
    */
   async function applyAsked(
     id: string,
@@ -80,17 +88,38 @@ export function followServerTurnOf({
     // 이력을 먼저 읽어 다시 시도 글을 그린 뒤 도는 답을 본다. 보는 동안 온 그 turn 의 SSE 사건은 보는 중 걸러 낸다.
     // 읽는 사이에 SSE 로 답이 시작됐거나 사람이 새 글을 보냈으면 이력을 덮지 않는다. 덮으면 그 임시 답과 임시 질문이 지워진다.
     // 이력을 읽지 못하면 반영만 건너뛰고, 이미 확인한 도는 실행은 그대로 본다. 보지 않으면 그 답이 끝날 때까지 진행 표시와 중지가 없다.
-    const page = await readMessagePage(id, null).catch(() => null);
+    let page: MessagePage<Turn> | null = null;
+    // 서버가 4xx 로 답했으면 다시 읽어도 같다. 닿지 못했거나 5xx 면 다시 읽는다.
+    let readable = true;
+    try {
+      page = await readMessagePage(id, null);
+    } catch (reason) {
+      readable = !(
+        reason instanceof PageError &&
+        reason.status !== undefined &&
+        reason.status < 500
+      );
+    }
     if (selectionVersion.current !== version) return true;
     if (drawing(id)) return settled(id);
     if (page !== null)
       applyMessagePage(
-        { setTurns, turnsRef, setPages, tailLow, setTailStart },
+        {
+          setTurns,
+          turnsRef,
+          setPages,
+          tailLow,
+          setTailStart,
+          settleHistoryRead,
+        },
         page,
         null,
       );
-    if (running?.running) beginObserving(id, version, running);
-    return true;
+    if (running?.running) {
+      beginObserving(id, version, running);
+      return true;
+    }
+    return page !== null || !readable;
   }
 
   /**
@@ -108,13 +137,14 @@ export function followServerTurnOf({
       settled(id);
     // 방금 묻지 못했으므로 한 번 쉬고 묻는다.
     await waitFor(INTERRUPTED_RECHECK_INTERVAL_MS);
-    const running = await recheckUntilKnown(async () => {
-      if (over()) return "over";
-      return sending() ? null : askRunningTurn(id);
+    await recheckUntilKnown(async () => {
+      if (over()) return true;
+      if (sending()) return null;
+      const running = await askRunningTurn(id);
+      if (over()) return true;
+      if (running === null) return null;
+      return (await applyAsked(id, version, running)) || null;
     });
-    if (running === null || running === "over" || over()) return;
-    if (!(await applyAsked(id, version, running)) && !over())
-      void followWhenReachable(id);
   }
 
   async function followServerTurn(id: string) {

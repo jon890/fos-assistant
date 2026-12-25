@@ -4,7 +4,7 @@ import com.bifos.assistant.chat.artifact.application.GeneratedImageService;
 import com.bifos.assistant.chat.artifact.application.dto.GeneratedImageSaved;
 import com.bifos.assistant.mcp.tool.image.application.dto.GeneratedImageRequest;
 import com.bifos.assistant.mcp.application.dto.McpPrincipal;
-import com.bifos.assistant.orchestration.application.SessionOwnerResolver;
+import com.bifos.assistant.orchestration.trace.application.SessionOwnerResolver;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;

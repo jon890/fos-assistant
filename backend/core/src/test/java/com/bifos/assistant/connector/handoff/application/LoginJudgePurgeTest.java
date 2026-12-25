@@ -14,8 +14,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.application.AgentService;
-import com.bifos.assistant.orchestration.domain.HermesSessionBinding;
-import com.bifos.assistant.orchestration.infra.HermesSessionBindingRepository;
+import com.bifos.assistant.orchestration.trace.domain.HermesSessionBinding;
+import com.bifos.assistant.orchestration.trace.infra.HermesSessionBindingRepository;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.hermes.infra.HermesSessionFilesClient;

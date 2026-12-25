@@ -15,7 +15,7 @@ import com.bifos.assistant.connector.handoff.application.dto.StopActionState;
 import com.bifos.assistant.finishedwork.application.FinishedWorkService;
 import com.bifos.assistant.finishedwork.application.dto.FinishedRange;
 import com.bifos.assistant.followup.application.FollowUpService;
-import com.bifos.assistant.proactive.check.application.TaskSuggestResults;
+import com.bifos.assistant.proactive.check.suggest.application.TaskSuggestResults;
 import com.bifos.assistant.proactive.check.application.dto.SuggestContext.Entrusted;
 import com.bifos.assistant.proactive.check.application.dto.SuggestContext.Facts;
 import com.bifos.assistant.shared.auth.CurrentUser;

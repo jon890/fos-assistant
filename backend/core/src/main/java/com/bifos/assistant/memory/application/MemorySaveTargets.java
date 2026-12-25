@@ -1,6 +1,7 @@
 package com.bifos.assistant.memory.application;
 
 import com.bifos.assistant.memory.application.dto.MemoryAccess;
+import com.bifos.assistant.memory.domain.MemoryKinds;
 import com.bifos.assistant.memory.domain.MemoryTopics;
 import com.bifos.assistant.memory.domain.StoredMemoryText;
 import com.bifos.assistant.memory.domain.entity.Memory;
@@ -79,6 +80,17 @@ class MemorySaveTargets {
     static MemorySaveFit fit(CurrentUser user, MemoryAccess access, Memory memory, MemoryEntryType handled) {
         MemorySaveFit fit = fit(user, access, memory);
         return fit == MemorySaveFit.WRITABLE && memory.entryType() != handled ? MemorySaveFit.OTHER_TOOL : fit;
+    }
+
+
+    /** 잠가 읽은 줄의 종류를 그 목록으로 바꾼다. 판 번호, 고친 때, 이전 판, 출처 표시는 바꾸지 않는다. 바뀐 것이 있으면 참이다. */
+    boolean replaceKinds(Memory locked, MemoryKinds next) {
+        if (locked.kinds().equals(next)) {
+            return false;
+        }
+        memories.updateKinds(locked.id(), next);
+        locked.kinds(next);
+        return true;
     }
 
 

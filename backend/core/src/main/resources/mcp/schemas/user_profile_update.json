@@ -1,0 +1,146 @@
+{
+  "properties": {
+    "anniversaries_remove": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "anniversaries_set": {
+      "items": {
+        "properties": {
+          "day": {
+            "type": "integer"
+          },
+          "month": {
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 15,
+            "minLength": 1,
+            "type": "string"
+          },
+          "year": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "month",
+          "day"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "asked": {
+      "enum": [
+        "name",
+        "tone",
+        "place",
+        "dates",
+        "work"
+      ],
+      "type": "string"
+    },
+    "birthday": {
+      "properties": {
+        "day": {
+          "maximum": 31,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "month": {
+          "maximum": 12,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "name": {
+      "maxLength": 20,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "place": {
+      "properties": {
+        "region": {
+          "maxLength": 30,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "timezone": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "tone": {
+      "properties": {
+        "formality": {
+          "enum": [
+            "POLITE",
+            "CASUAL",
+            null
+          ],
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "length": {
+          "enum": [
+            "SHORT",
+            "DETAILED",
+            null
+          ],
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "work": {
+      "properties": {
+        "company": {
+          "maxLength": 40,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "job": {
+          "maxLength": 40,
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    }
+  },
+  "type": "object"
+}

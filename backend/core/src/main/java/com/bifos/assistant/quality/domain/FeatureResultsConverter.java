@@ -9,7 +9,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 배포 뒤 확인의 기능별 결과 배열을 {@code quality_run.result_json} 의 글로 바꾸고 읽는다. 칸의 모양이 종류마다 달라 JPA 변환기 대신
- * {@link QualityRun} 이 종류를 확인한 뒤 부른다. 읽지 못한 값은 저장 오류로 전한다.
+ * {@link QualityRun} 이 종류를 확인한 뒤 {@link QualityResult} 로 부른다. 읽지 못한 값은 저장 오류로 전한다.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class FeatureResultsConverter {

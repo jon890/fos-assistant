@@ -10,11 +10,7 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.mcp.application.McpApprovalResumeTool;
 import com.bifos.assistant.mcp.application.McpCallerResolver;
-import com.bifos.assistant.mcp.application.McpContentDraftSnapshots;
-import com.bifos.assistant.mcp.application.McpContentDraftTools;
 import com.bifos.assistant.mcp.application.McpFollowUpTools;
-import com.bifos.assistant.mcp.application.McpMediaObservationTools;
-import com.bifos.assistant.mcp.application.McpMemoryForgetTool;
 import com.bifos.assistant.mcp.application.McpMemoryRemember;
 import com.bifos.assistant.mcp.toollist.application.McpToolListSessions;
 import com.bifos.assistant.mcp.application.McpToolService;
@@ -31,10 +27,9 @@ import com.bifos.assistant.mcp.presentation.McpPaymentCalls;
 import com.bifos.assistant.mcp.presentation.McpTaskCalls;
 import com.bifos.assistant.mcp.presentation.McpWorkCalls;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
-import com.bifos.assistant.mcp.userprofile.application.McpUserProfileTools;
 import com.bifos.assistant.mcp.tool.conversation.application.McpConversationTools;
 import com.bifos.assistant.mcp.tool.worktree.application.McpWorkTreeTools;
-import com.bifos.assistant.orchestration.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
@@ -72,9 +67,9 @@ class McpWorkTreeCheckTreeTest {
     void setUp() {
         TestToolCatalogs.answerRules(tools);
         controller = new McpController(tools, mock(DelegatedAsks.class), mock(McpTaskKnowledgeWrites.class),
-            mock(McpArtifactCalls.class), callers, mock(McpMediaObservationTools.class),
-            mock(McpContentDraftTools.class), mock(McpContentDraftSnapshots.class), mock(McpApprovalResumeTool.class),
-            mock(McpTaskCalls.class), mock(McpFollowUpTools.class), mock(McpMemoryForgetTool.class), mock(McpUserProfileTools.class),
+            mock(McpArtifactCalls.class), callers,
+            mock(McpApprovalResumeTool.class),
+            mock(McpTaskCalls.class), mock(McpFollowUpTools.class),
             mock(McpMemoryRemember.class), mock(McpKnowledgeCalls.class), mock(McpBrowserTabCalls.class),
             mock(McpWorkCalls.class), mock(McpAskCalls.class), mock(McpPaymentCalls.class), TestToolCatalogs.registry(pastConversations, workTree), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
         AgentExecution origin = mock(AgentExecution.class);

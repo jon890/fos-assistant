@@ -1,7 +1,7 @@
 package com.bifos.assistant.proactive;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.assertThatCode;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.AgentMemoryCollection;
@@ -197,13 +197,13 @@ class WakeMemoryContractTest extends ProactiveTestSupport {
             .contains("실린본문")
             .doesNotContain("넘친본문");
         MemoryAccess access = memories.accessOf(agent.id()).startedBy(true);
-        assertThatThrownBy(() -> memories.bodyFor(user, access, omitted.id()))
-            .as("빠진 항목도 항상 싣는 항목이라 memory_read 로 읽히지 않는다")
-            .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.code()).isEqualTo(ErrorCode.MEMORY_NOT_FOUND));
+        assertThatCode(() -> memories.bodyFor(user, access, omitted.id()))
+            .as("종류로 찾은 역할 선호를 읽을 수 있게, 빠진 개인 항목은 memory_read 로 읽힌다")
+            .doesNotThrowAnyException();
         assertThat(onlyInput())
             .contains("[" + placed.id() + "] 실린표식 매일 아침 운동 · 바뀜 2026-11-01 · 본문은 문맥에 있음")
             .contains("[" + omitted.id() + "] 넘친표식 긴 여행 기록 · 바뀜 2026-11-01 · 본문은 싣지 못함")
-            .contains("「본문은 싣지 못함」 이 붙은 항목은 자리가 모자라 본문이 문맥에 없고 memory_read 로도 읽히지 않으므로 읽지 않는다.");
+            .contains("「본문은 싣지 못함」 이 붙은 항목은 자리가 모자라 본문이 문맥에 없다. memory_read 로 읽지 않는다.");
     }
 
 

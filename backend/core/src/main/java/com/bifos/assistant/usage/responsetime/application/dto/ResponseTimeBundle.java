@@ -23,11 +23,11 @@ public record ResponseTimeBundle(
     LocalDate lastDate,
     int failed,
     int cancelled,
-    Percentiles firstDisplay,
-    Percentiles firstAnswer,
-    Percentiles completed,
+    ResponseTimeMetric firstDisplay,
+    ResponseTimeMetric firstAnswer,
+    ResponseTimeMetric completed,
     Long prepMedianMs,
     int waitCount,
     Long waitMedianMs,
-    RoundTripSummary roundTrips) {
+    ResponseTimeRoundTrips roundTrips) {
 }

@@ -11,7 +11,7 @@ import com.bifos.assistant.chat.artifact.config.ArtifactSourceProperties;
 import com.bifos.assistant.chat.attachment.config.AttachmentProperties;
 import com.bifos.assistant.context.config.ContextProperties;
 import com.bifos.assistant.hermes.config.HermesProperties;
-import com.bifos.assistant.orchestration.config.DelegationProperties;
+import com.bifos.assistant.orchestration.delegation.config.DelegationProperties;
 import com.bifos.assistant.shared.auth.AuthProperties;
 import com.bifos.assistant.skill.library.config.SkillProperties;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;

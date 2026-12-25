@@ -18,8 +18,8 @@ import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.domain.type.MemoryStatus;
 import com.bifos.assistant.memory.infra.MemoryRepository;
-import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
-import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
@@ -311,7 +311,7 @@ class McpLinkedRecordAccessTest {
         work.joinWork(work.id());
         subtasks.save(work);
         ResultDelivery delivery = deliveries.save(
-            ResultDelivery.openedForWork(conversation.id(), "{\"version\":1,\"items\":[]}", null, work.id(), clock.instant()));
+            ResultDelivery.openedForWork(conversation.id(), List.of(), null, work.id(), clock.instant()));
         jdbc.update("UPDATE result_delivery SET last_attempt_execution_id = ? WHERE id = ?", run.id(), delivery.id());
         return work;
     }

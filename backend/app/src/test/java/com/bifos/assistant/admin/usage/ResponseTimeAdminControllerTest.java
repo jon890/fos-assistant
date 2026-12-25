@@ -27,8 +27,8 @@ import com.bifos.assistant.usage.responsetime.application.ResponseTimeBundles;
 import com.bifos.assistant.usage.responsetime.application.dto.ExecutionResponseTime;
 import com.bifos.assistant.usage.responsetime.application.dto.ResponseTimeBundle;
 import com.bifos.assistant.usage.responsetime.application.dto.ResponseTimeKindBundles;
-import com.bifos.assistant.usage.responsetime.application.dto.Percentiles;
-import com.bifos.assistant.usage.responsetime.application.dto.RoundTripSummary;
+import com.bifos.assistant.usage.responsetime.application.dto.ResponseTimeMetric;
+import com.bifos.assistant.usage.responsetime.application.dto.ResponseTimeRoundTrips;
 import com.bifos.assistant.usage.responsetime.domain.SentInstructions;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -164,8 +164,8 @@ class ResponseTimeAdminControllerTest {
 
     private static ResponseTimeKindBundles kind() {
         ResponseTimeBundle bundle = new ResponseTimeBundle(3, 5, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 2), 1, 0,
-            new Percentiles(1500L, 4000L, 5), new Percentiles(3000L, 9000L, 4), new Percentiles(8000L, 20000L, 3), 300L, 1, 18000L,
-            new RoundTripSummary(3L, 4000L, 0, 0, 5, 0, 1200L, 0, 2));
+            new ResponseTimeMetric(1500L, 4000L, 5), new ResponseTimeMetric(3000L, 9000L, 4), new ResponseTimeMetric(8000L, 20000L, 3), 300L, 1, 18000L,
+            new ResponseTimeRoundTrips(3L, 4000L, null, 5, 0, 1200L, 0, 2));
         return new ResponseTimeKindBundles("TOOL", 1, List.of(bundle), 2);
     }
 }

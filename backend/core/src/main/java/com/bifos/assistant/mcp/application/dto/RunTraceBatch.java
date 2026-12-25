@@ -1,6 +1,6 @@
 package com.bifos.assistant.mcp.application.dto;
 
-import com.bifos.assistant.orchestration.application.dto.ToolTraceRecord;
+import com.bifos.assistant.orchestration.trace.application.dto.ToolTraceRecord;
 import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.ArrayList;

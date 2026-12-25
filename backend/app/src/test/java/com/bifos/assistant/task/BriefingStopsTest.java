@@ -9,12 +9,13 @@ import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.chat.delivery.domain.DeliveryItem;
 import com.bifos.assistant.chat.delivery.domain.ResultDelivery;
 import com.bifos.assistant.chat.delivery.infra.ResultDeliveryRepository;
-import com.bifos.assistant.orchestration.application.DelegatedAsks;
-import com.bifos.assistant.orchestration.domain.AskContent;
-import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
-import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.subtask.domain.AskContent;
+import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.ResumeItems;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
@@ -240,7 +241,7 @@ class BriefingStopsTest {
         AgentExecution turn = turn(room, null);
         ChatMessage ask = assistant(room, turn, STORE);
         ResultDelivery delivery = deliveries.save(ResultDelivery.opened(room.id(),
-            "{\"version\":1,\"items\":[{\"source\":\"DELEGATION\",\"resultKey\":\"" + delegated.id() + "\"}]}", null, turn.startedAt()));
+            List.of(new DeliveryItem("DELEGATION", String.valueOf(delegated.id()))), null, turn.startedAt()));
         jdbc.update("UPDATE result_delivery SET last_attempt_execution_id = ? WHERE id = ?", turn.id(), delivery.id());
 
         List<Stop> stops = collect();

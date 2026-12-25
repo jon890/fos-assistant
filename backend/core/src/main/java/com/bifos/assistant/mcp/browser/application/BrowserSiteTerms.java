@@ -4,7 +4,7 @@ import com.bifos.assistant.chat.conversation.application.AnswerTexts;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.memory.taskknowledge.application.ServicePlaybooks;
 import com.bifos.assistant.memory.taskknowledge.application.dto.SiteTerms;
-import com.bifos.assistant.orchestration.application.SessionOwnerResolver;
+import com.bifos.assistant.orchestration.trace.application.SessionOwnerResolver;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.tree.application.PurchaseRequests;
 import java.io.IOException;

@@ -1,18 +1,18 @@
 package com.bifos.assistant.mcp.presentation;
 
-import com.bifos.assistant.orchestration.domain.type.PurchaseScope;
+import com.bifos.assistant.orchestration.subtask.domain.type.PurchaseScope;
 import static com.bifos.assistant.mcp.presentation.McpRpc.INVALID_ARGUMENTS;
 import static com.bifos.assistant.mcp.presentation.McpRpc.invalidParams;
 import static com.bifos.assistant.mcp.presentation.McpRpc.response;
 
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.plan.application.McpPlanTools;
-import com.bifos.assistant.orchestration.application.WorkDelegations;
-import com.bifos.assistant.orchestration.application.dto.WorkStep;
-import com.bifos.assistant.orchestration.config.DelegationProperties;
-import com.bifos.assistant.orchestration.domain.WorkPlan;
-import com.bifos.assistant.orchestration.plan.application.dto.PlanDraft;
-import com.bifos.assistant.orchestration.plan.application.dto.PlanStep;
+import com.bifos.assistant.orchestration.work.application.WorkDelegations;
+import com.bifos.assistant.orchestration.subtask.application.dto.WorkStep;
+import com.bifos.assistant.orchestration.delegation.config.DelegationProperties;
+import com.bifos.assistant.orchestration.subtask.domain.WorkPlan;
+import com.bifos.assistant.orchestration.work.application.dto.PlanDraft;
+import com.bifos.assistant.orchestration.work.application.dto.PlanStep;
 import com.bifos.assistant.shared.config.LiveProperties;
 import java.util.ArrayList;
 import java.util.List;

@@ -6,7 +6,7 @@
 - Date: 2026-12-08
 - **decision-type**: `architecture`
 - **areas**: `data`, `security`
-- **현재 규칙의 원본**: [맡길 일 목록 스펙](../../../docs/features/agent/task-catalog/spec.md)(DECISION9, DECISION14, DECISION16, DECISION23, DECISION26), 구조는 같은 폴더 [`design.md`](../../../docs/features/agent/task-catalog/design.md) 의 "제안의 하루와 상태(PR3)", "제안 실행(PR3)", "제안 결과 받기(PR3)", "숨기기와 시작 기록(PR3)", 칸은 [`data-schema.md`](../data-schema.md) 의 `proactive_check` 와 `decision_feedback_event`, 코드는 `proactive.check.application.TaskSuggestResults` 와 `taskcatalog.application.SuggestionCards`
+- **현재 규칙의 원본**: [맡길 일 목록 스펙](../../../docs/features/agent/task-catalog/spec.md)(DECISION9, DECISION14, DECISION16, DECISION23, DECISION26), 구조는 같은 폴더 [`design.md`](../../../docs/features/agent/task-catalog/design.md) 의 "제안의 하루와 상태(PR3)", "제안 실행(PR3)", "제안 결과 받기(PR3)", "숨기기와 시작 기록(PR3)", 칸은 [`data-schema.md`](../data-schema.md) 의 `proactive_check` 와 `decision_feedback_event`, 코드는 `proactive.check.suggest.application.TaskSuggestResults` 와 `taskcatalog.application.SuggestionCards`
 
 ### 결정
 

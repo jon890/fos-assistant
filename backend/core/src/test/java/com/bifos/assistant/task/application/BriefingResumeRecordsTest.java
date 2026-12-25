@@ -96,9 +96,7 @@ class BriefingResumeRecordsTest {
         CurrentUser user = mock(CurrentUser.class);
         when(user.id()).thenReturn(3L);
         when(origins.writable(3L, 7L)).thenReturn(true);
-        BriefingResumeRecords records = new BriefingResumeRecords(mock(BriefingResumeJudge.class), mock(BriefingStops.class),
-            mock(ProactiveCheckRepository.class), mock(ChatMessageRepository.class), mock(StoppedWorkReads.class), mock(ServiceTimeProperties.class),
-            Clock.systemUTC(), mock(BriefingWebReads.class), mock(WatchResume.class), origins);
+        BriefingResumeRecords records = records(mock(ChatMessageRepository.class), mock(WatchResume.class), origins);
 
         assertThat(records.viewOnly(user, 1L, ResumeRef.followUp(UUID.randomUUID()))).as("할 일 지금 하기").isFalse();
         assertThat(records.viewOnly(user, 1L, ResumeRef.watch(5L))).as("지켜보기 이어서 하기").isFalse();
@@ -120,8 +118,13 @@ class BriefingResumeRecordsTest {
 
 
     private static BriefingResumeRecords records(ChatMessageRepository messages, WatchResume watches) {
+        return records(messages, watches, mock(UnattendedOrigins.class));
+    }
+
+
+    private static BriefingResumeRecords records(ChatMessageRepository messages, WatchResume watches, UnattendedOrigins origins) {
         return new BriefingResumeRecords(mock(BriefingResumeJudge.class), mock(BriefingStops.class),
             mock(ProactiveCheckRepository.class), messages, mock(StoppedWorkReads.class), mock(ServiceTimeProperties.class),
-            Clock.systemUTC(), mock(BriefingWebReads.class), watches, mock(UnattendedOrigins.class));
+            Clock.systemUTC(), mock(BriefingWebReads.class), watches, origins);
     }
 }

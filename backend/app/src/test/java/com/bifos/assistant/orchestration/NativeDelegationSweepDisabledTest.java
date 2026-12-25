@@ -6,7 +6,7 @@ import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.orchestration.NativeDelegationSweepTest.Fixture;
-import com.bifos.assistant.orchestration.application.NativeDelegationSweep;
+import com.bifos.assistant.orchestration.trace.application.NativeDelegationSweep;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.NativeResultFixtures;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;

@@ -1,7 +1,7 @@
 package com.bifos.assistant.connector.handoff.application;
 
 import com.bifos.assistant.connector.handoff.application.dto.SubtaskResultView;
-import com.bifos.assistant.orchestration.application.WorkViews;
+import com.bifos.assistant.orchestration.subtask.application.WorkViews;
 import com.bifos.assistant.runtime.domain.PersonalDataPatterns;
 import com.bifos.assistant.runtime.domain.ToolDetailRedactor;
 import com.bifos.assistant.shared.auth.CurrentUser;

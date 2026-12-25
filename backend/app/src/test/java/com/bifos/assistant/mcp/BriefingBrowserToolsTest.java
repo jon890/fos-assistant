@@ -2,7 +2,7 @@ package com.bifos.assistant.mcp;
 
 import com.bifos.assistant.browser.application.UserBrowserRevival;
 import com.bifos.assistant.browser.domain.BrowserUse;
-import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
+import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
 import com.bifos.assistant.browser.application.BrowserSeats;
 import com.bifos.assistant.browser.domain.BrowserKeys;
 import com.bifos.assistant.browser.domain.BrowserKey;

@@ -4,7 +4,7 @@
 - Date: 2026-12-25
 - **decision-type**: `architecture`
 - **areas**: `memory`, `security`
-- **현재 규칙의 원본**: [커리어 문서의 종류 설계](../features/memory/career-doc-types/design.md) 의 "종류 목록", "저장", "종류로 찾기". 아직 구현하지 않았다
+- **현재 규칙의 원본**: [커리어 문서의 종류 설계](../features/memory/career-doc-types/design.md) 의 "종류 목록", "저장", "종류로 찾기"
 
 ### 결정
 

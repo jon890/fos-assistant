@@ -8,7 +8,6 @@ import com.bifos.assistant.crypto.domain.entity.ServerSecret;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.nio.charset.StandardCharsets;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -21,9 +20,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 서버 비밀값을 KEK 로 바로 감싸 {@code server_secret} 에 둔다(ADR-20261120 / server-secret).
@@ -42,7 +38,6 @@ import tools.jackson.databind.json.JsonMapper;
 public class DatabaseServerSecrets implements ServerSecrets {
 
     private static final String AAD_PREFIX = "server_secret:";
-    private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final ServerSecretRepository rows;
     private final KeyEncryptionKeys keks;
@@ -101,7 +96,7 @@ public class DatabaseServerSecrets implements ServerSecrets {
         }
         String sealed = keks.wrap(value.getBytes(StandardCharsets.UTF_8), aad(name));
         ServerSecret row = rows.findById(name).orElseGet(() -> ServerSecret.named(name));
-        row.seal(keks.activeKeyId(), sealed, SecretPrefix.of(value), metaJson(meta), updatedBy);
+        row.seal(keks.activeKeyId(), sealed, SecretPrefix.of(value), meta, updatedBy);
         rows.save(row);
         afterCommit(name, Optional.of(value));
         log.info("server secret written name={} by={}", name, updatedBy);
@@ -212,37 +207,7 @@ public class DatabaseServerSecrets implements ServerSecrets {
     }
 
 
-    private static String metaJson(Map<String, String> meta) {
-        return meta == null || meta.isEmpty() ? null : JSON.writeValueAsString(meta);
-    }
-
-
-    /** 부가 값은 모두 글자로 쓴다. 저장된 JSON 에 글자가 아닌 값이 있으면 없는 것으로 보고, JSON 객체가 아니면 경고만 남긴다. */
-    private static Map<String, String> meta(ServerSecret row) {
-        if (row.metaJson() == null) {
-            return Map.of();
-        }
-        JsonNode stored;
-        try {
-            stored = JSON.readTree(row.metaJson());
-        } catch (JacksonException ex) {
-            stored = null;
-        }
-        if (stored == null || !stored.isObject()) {
-            log.warn("server secret meta is not JSON name={}", row.name());
-            return Map.of();
-        }
-        Map<String, String> meta = new HashMap<>();
-        for (Map.Entry<String, JsonNode> field : stored.properties()) {
-            if (field.getValue().isString()) {
-                meta.put(field.getKey(), field.getValue().stringValue());
-            }
-        }
-        return meta;
-    }
-
-
     private static ServerSecretRecord record(ServerSecret row) {
-        return new ServerSecretRecord(row.name(), row.set(), row.prefix(), meta(row), row.updatedBy(), row.updatedAt());
+        return new ServerSecretRecord(row.name(), row.set(), row.prefix(), row.meta(), row.updatedBy(), row.updatedAt());
     }
 }

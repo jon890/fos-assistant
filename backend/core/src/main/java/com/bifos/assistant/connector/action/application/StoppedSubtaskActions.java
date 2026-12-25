@@ -1,8 +1,8 @@
 package com.bifos.assistant.connector.action.application;
 
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
-import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
-import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;

@@ -5,7 +5,7 @@ import com.bifos.assistant.connector.connection.domain.BoundUse;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.hermes.application.dto.ConnectorCallSucceeded;
-import com.bifos.assistant.orchestration.application.dto.ToolCallSucceeded;
+import com.bifos.assistant.orchestration.trace.application.dto.ToolCallSucceeded;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;

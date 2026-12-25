@@ -1,6 +1,6 @@
 package com.bifos.assistant.taskcatalog.application;
 
-import com.bifos.assistant.proactive.check.application.TaskSuggestResults;
+import com.bifos.assistant.proactive.check.suggest.application.TaskSuggestResults;
 import com.bifos.assistant.proactive.check.domain.type.CheckStatus;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;

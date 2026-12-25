@@ -22,10 +22,10 @@ import com.bifos.assistant.followup.application.dto.NewFollowUp;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
 import com.bifos.assistant.followup.infra.FollowUpRepository;
 import com.bifos.assistant.mcp.application.AgentTokenService;
-import com.bifos.assistant.orchestration.application.WorkResultSource;
-import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
-import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
-import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.work.application.WorkResultSource;
+import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
@@ -237,6 +237,22 @@ class McpDeliveredStartDoneTest {
         assertThat(jdbc.queryForObject(
             "SELECT COUNT(*) FROM decision_feedback_event WHERE user_id = ? AND subject_type = 'FOLLOW_UP_CONFIRM' AND event_type = 'SURFACED'",
             Integer.class, dad.id())).isEqualTo(1);
+    }
+
+
+    @Test
+    @DisplayName("비서가 낸 제안의 「지금 바로 진행하기」 로 시작한 일의 결과가 자동으로 오면 바로 끝내지 않고 확인 카드를 만든다")
+    void confirmsWhenStartedFromProposal() throws Exception {
+        Instant now = Instant.now();
+        String text = "공과금을 확인해 줘";
+        ChatMessage start = messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), text, now)
+            .withSentParts(new SentParts(List.of(new SentParts.Part(1L, text.length(), now, null, ResumeRef.proposal(bill))))));
+        String root = delivering(delegated(asked(start), ExecutionStatus.SUCCEEDED));
+
+        assertThat(text(done(root, OTHER))).contains("not_directed");
+        assertThat(text(done(root, "follow-up:" + bill))).contains("\"status\":\"confirm\"");
+
+        assertStatuses(FollowUpStatus.OPEN, FollowUpStatus.OPEN, FollowUpStatus.OPEN);
     }
 
 

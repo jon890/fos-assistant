@@ -74,7 +74,7 @@ class DatabaseServerSecretsTest {
     @DisplayName("저장된 부가 값에서 글자만 읽고, 글자가 아닌 값과 읽을 수 없는 JSON 은 없는 것으로 본다")
     void readsOnlyTextMeta() {
         secrets.write("probe_meta", VALUE, Map.of("clientId", "client"), 1L);
-        assertThat(rows.findById("probe_meta").orElseThrow().metaJson()).isEqualTo("{\"clientId\":\"client\"}");
+        assertThat(jdbc.queryForObject("SELECT meta_json FROM server_secret WHERE name = 'probe_meta'", String.class)).isEqualTo("{\"clientId\":\"client\"}");
 
         for (Map.Entry<String, Map<String, String>> stored : Map.of(
             "{\"clientId\":\"client\",\"version\":3,\"empty\":null}", Map.of("clientId", "client"),

@@ -1,11 +1,10 @@
 package com.bifos.assistant.memory.domain;
 
-import jakarta.persistence.AttributeConverter;
+import com.bifos.assistant.shared.domain.JsonColumnConverter;
 import jakarta.persistence.Converter;
 import java.util.ArrayList;
 import java.util.List;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * {@code memory_capture.replaced_memory_ids} 의 JSON 배열 텍스트와 번호 목록을 왕복시킨다.
@@ -14,20 +13,23 @@ import tools.jackson.databind.json.JsonMapper;
  * 실패한다.
  */
 @Converter
-public class ReplacedMemoryIdsConverter implements AttributeConverter<List<Long>, String> {
-
-    private static final JsonMapper JSON = JsonMapper.builder().build();
-
+public class ReplacedMemoryIdsConverter extends JsonColumnConverter<List<Long>> {
 
     @Override
-    public String convertToDatabaseColumn(List<Long> ids) {
-        return ids == null || ids.isEmpty() ? null : JSON.writeValueAsString(ids);
+    protected String write(List<Long> ids) {
+        return ids.isEmpty() ? null : super.write(ids);
     }
 
 
     @Override
-    public List<Long> convertToEntityAttribute(String column) {
-        if (column == null || column.isBlank()) {
+    protected List<Long> absent() {
+        return List.of();
+    }
+
+
+    @Override
+    protected List<Long> read(String column) {
+        if (column.isBlank()) {
             return List.of();
         }
         JsonNode root = JSON.readTree(column);

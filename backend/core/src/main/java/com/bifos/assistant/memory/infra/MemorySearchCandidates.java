@@ -44,7 +44,18 @@ public class MemorySearchCandidates {
                 memory.updatedAt(),
                 memory.scope(),
                 memory.stored().ownerId(),
-                memory.heldView()))
+                memory.heldView(),
+                memory.kinds()))
             .toList();
+    }
+
+
+    /**
+     * 그 사용자의 쓰는 중인 개인 기억과 문서를 번호 내림차순으로 낸다. 종류로 찾기가 쓴다.
+     *
+     * @param collections 에이전트가 받는 collection. null 이면 거르지 않는다
+     */
+    public List<Memory> personalNewestFirst(Long userId, Set<String> collections) {
+        return memories.findAll(MemoryQueries.activePersonalTopics(userId, collections), Sort.by("id").descending());
     }
 }

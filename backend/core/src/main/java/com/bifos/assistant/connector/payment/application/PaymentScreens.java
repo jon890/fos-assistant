@@ -15,6 +15,7 @@ import com.bifos.assistant.browser.login.application.dto.LoginJudgeRun;
 import com.bifos.assistant.browser.login.application.port.LoginJudgeRuns;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.connector.payment.domain.PaymentApproval;
+import com.bifos.assistant.shared.util.ModelAnswerJson;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -201,7 +202,7 @@ public class PaymentScreens {
             return Optional.empty();
         }
         try {
-            return runs.run(new LoginJudgeRun(userId, originExecutionId, false, instructions, input.get())).flatMap(PaymentScreens::object);
+            return runs.run(new LoginJudgeRun(userId, originExecutionId, false, instructions, input.get())).flatMap(ModelAnswerJson::object);
         } catch (RuntimeException ex) {
             return Optional.empty();
         }
@@ -216,21 +217,6 @@ public class PaymentScreens {
         }
         String ref = target.stringValue();
         return read.element(ref).isPresent() ? Optional.of(ref) : Optional.empty();
-    }
-
-
-    static Optional<JsonNode> object(String answer) {
-        int start = answer.indexOf('{');
-        int end = answer.lastIndexOf('}');
-        if (start < 0 || end <= start) {
-            return Optional.empty();
-        }
-        try {
-            JsonNode node = JSON.readTree(answer.substring(start, end + 1));
-            return node.isObject() ? Optional.of(node) : Optional.empty();
-        } catch (RuntimeException ex) {
-            return Optional.empty();
-        }
     }
 
 
@@ -282,15 +268,8 @@ public class PaymentScreens {
 
 
     static PaymentJudgement parse(String answer) {
-        int start = answer.indexOf('{');
-        int end = answer.lastIndexOf('}');
-        if (start < 0 || end <= start) {
-            return PaymentJudgement.of(Screen.UNREADABLE);
-        }
-        JsonNode node;
-        try {
-            node = JSON.readTree(answer.substring(start, end + 1));
-        } catch (RuntimeException ex) {
+        JsonNode node = ModelAnswerJson.object(answer).orElse(null);
+        if (node == null) {
             return PaymentJudgement.of(Screen.UNREADABLE);
         }
         Screen screen;

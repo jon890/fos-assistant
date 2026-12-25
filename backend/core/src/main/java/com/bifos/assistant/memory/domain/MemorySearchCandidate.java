@@ -12,7 +12,7 @@ import java.time.Instant;
  * @param held 가린 글의 복사본이다. 저장된 임베딩이 원문으로 만든 것이라 의미 점수를 매기지 않는다
  */
 public record MemorySearchCandidate(
-    Long id, String title, String plainContent, int revision, Instant updatedAt, MemoryScope scope, Long ownerId, boolean held) {
+    Long id, String title, String plainContent, int revision, Instant updatedAt, MemoryScope scope, Long ownerId, boolean held, MemoryKinds kinds) {
 
     /** 제목과 본문을 로그에 남기지 않는다. */
     @Override

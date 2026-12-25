@@ -18,7 +18,7 @@ import com.bifos.assistant.connector.handoff.application.dto.TaskCardProgress;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardView;
 import com.bifos.assistant.connector.handoff.application.dto.WorkAskView;
 import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
-import com.bifos.assistant.orchestration.application.dto.AskState;
+import com.bifos.assistant.orchestration.subtask.application.dto.AskState;
 import com.bifos.assistant.shared.contract.agent.WorkTreeColumnView;
 import com.bifos.assistant.shared.contract.agent.WorkTreeItem;
 import com.bifos.assistant.shared.contract.agent.WorkTreeKindView;

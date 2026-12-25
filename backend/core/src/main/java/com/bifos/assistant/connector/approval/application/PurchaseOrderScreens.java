@@ -7,6 +7,7 @@ import com.bifos.assistant.browser.login.application.port.LoginJudgeRuns;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.connector.approval.application.port.PurchaseOrderTitles;
 import com.bifos.assistant.connector.financial.domain.PurchasePaymentEvidence;
+import com.bifos.assistant.shared.util.ModelAnswerJson;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -105,15 +106,8 @@ public class PurchaseOrderScreens {
      * 금액도 완료다. 금액이 보이지 않으면 상한을 확인할 수 없어 완료가 아니다.
      */
     static boolean matches(String answer, PurchasePaymentEvidence approved) {
-        int start = answer.indexOf('{');
-        int end = answer.lastIndexOf('}');
-        if (start < 0 || end <= start) {
-            return false;
-        }
-        JsonNode node;
-        try {
-            node = JSON.readTree(answer.substring(start, end + 1));
-        } catch (RuntimeException ex) {
+        JsonNode node = ModelAnswerJson.object(answer).orElse(null);
+        if (node == null) {
             return false;
         }
         JsonNode paid = node.path("paidKrw");

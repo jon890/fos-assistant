@@ -4,7 +4,7 @@ import com.bifos.assistant.browser.lock.application.dto.BrowserOwner;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.connector.action.application.CardBrowserKeys;
-import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
+import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.CardLoginFinish;
 import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
@@ -13,7 +13,7 @@ import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.workloop.application.dto.SiteChangePlan;
-import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -32,8 +32,8 @@ import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
 import com.bifos.assistant.connector.handoff.application.LoginReopens;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.connector.handoff.application.dto.SiteChangeTarget;
-import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
-import com.bifos.assistant.orchestration.infra.SubtaskTexts;
+import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.subtask.infra.SubtaskTexts;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.mcp.application.port.BrowserLoginRequests;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -43,9 +43,9 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.time.Clock;
-import com.bifos.assistant.orchestration.application.Subtasks;
-import com.bifos.assistant.orchestration.application.DelegatedAsks;
-import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.subtask.application.Subtasks;
+import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
 import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
 import com.bifos.assistant.browser.login.application.ReloginGate;
 import com.bifos.assistant.mcp.application.dto.LoginCardResult;
@@ -304,6 +304,10 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
             : connections.getObject().resumeConnect(user, origin, tabId, plan.connect(), plan.guide(), plan.siteBlocked());
         if (result.is(BrowserLoginRequests.CLOSED) || result.is(BrowserLoginRequests.NO_CONVERSATION)) {
             throw new ApiException(ErrorCode.PLAN_CHANGED, "login request changed");
+        }
+        if (result.is(BrowserLoginRequests.NOT_OPENED)) {
+            // 로그인 화면까지 들어가지 못해 카드가 없다. 실패로 알려야 사용자에게 로그인을 다시 요청하라는 안내가 보인다
+            throw new ApiException(ErrorCode.PLAN_CHANGED, "login screen not opened");
         }
     }
 

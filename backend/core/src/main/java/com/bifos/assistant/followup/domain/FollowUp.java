@@ -26,8 +26,9 @@ import org.hibernate.type.SqlTypes;
  * 사용자 한 사람의 할 일 한 줄이다(ADR-073).
  *
  * <p>칸의 뜻은 {@code backend/docs/data-schema.md} 의 「follow_up」 이 갖고, 상태 전이는 {@code docs/features/proactive/attention/flow.md} 의
- * 「상태」 가 갖는다. 대화와 실행은 지워져도 이 줄을 남기므로 번호로만 둔다. 먼저 살펴보기의 제안({@link #suggested})은 예외다. 그 줄과
- * 본문({@code detailJson})은 대화를 지울 때 함께 지운다. 제안 줄은 중복 열쇠({@code dedupeKey})가 있는 줄이다(ADR-20261101 / proactive-suggestion).
+ * 「상태」 가 갖는다. 대화와 실행은 지워져도 이 줄을 남기므로 번호로만 둔다. 비서가 스스로 낸 제안은 예외다. 대화를 지울 때
+ * 받아들이지 않았거나 거절한 제안은 줄과 본문({@code detailJson})을 함께 지우고, 받아들인 제안은 줄을 남기고 본문만 비운다. 먼저 살펴보기의
+ * 제안({@link #suggested})은 중복 열쇠({@code dedupeKey})로, 대화 중 낸 제안은 본문의 {@code proposal} 로 알아본다(ADR-20261101 / proactive-suggestion).
  *
  * <p>유일 제약을 엔티티에도 선언한다. 테스트는 엔티티로 스키마를 만들므로, 선언하지 않으면 같은 제목이 동시에 열릴 때의 처리가
  * 테스트에서 돌지 않는다.

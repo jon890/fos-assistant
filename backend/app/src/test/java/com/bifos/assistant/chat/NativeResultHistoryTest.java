@@ -30,7 +30,7 @@ import com.bifos.assistant.chat.delivery.application.AutoTurnNoticeStatuses;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.presentation.ChatController;
 import com.bifos.assistant.chat.turn.presentation.ChatEventStreams;
-import com.bifos.assistant.orchestration.application.NativeDelegationResultSource;
+import com.bifos.assistant.orchestration.trace.application.NativeDelegationResultSource;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.domain.type.UserRole;

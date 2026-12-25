@@ -3,8 +3,8 @@ package com.bifos.assistant.orchestration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.bifos.assistant.orchestration.config.DelegationProperties;
-import com.bifos.assistant.orchestration.config.SubtaskReportProperties;
+import com.bifos.assistant.orchestration.delegation.config.DelegationProperties;
+import com.bifos.assistant.orchestration.subtask.config.SubtaskReportProperties;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.time.Duration;

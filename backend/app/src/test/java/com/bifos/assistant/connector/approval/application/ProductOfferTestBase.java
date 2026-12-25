@@ -32,7 +32,7 @@ import com.bifos.assistant.hermes.domain.CallResult;
 import com.bifos.assistant.hermes.application.dto.ConnectorApprovedExecution;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.hermes.domain.ConnectorTool;
-import com.bifos.assistant.orchestration.application.SessionOwnerResolver;
+import com.bifos.assistant.orchestration.trace.application.SessionOwnerResolver;
 import com.bifos.assistant.shared.contract.common.OfferView;
 import com.bifos.assistant.shared.contract.common.PurchaseApprovalView;
 import com.bifos.assistant.shared.contract.common.PurchasePointsMode;

@@ -54,16 +54,28 @@ export async function readMessagePage(
 
 type Context = Pick<
   ConversationSessionState,
-  "setTurns" | "turnsRef" | "setPages" | "tailLow" | "setTailStart"
+  | "setTurns"
+  | "turnsRef"
+  | "setPages"
+  | "tailLow"
+  | "setTailStart"
+  | "settleHistoryRead"
 >;
 
 /**
  * 받은 줄과 받은 범위에 페이지를 함께 합친다. 합친 뒤의 전체 줄을 돌려준다.
  *
- * <p>상태 갱신은 함수형으로 하고, 돌려주는 줄은 마지막으로 그린 줄에 합친 값이다. 호출자는 끝부분만 본다.
+ * <p>최근 30개를 읽었으면 떠 있는 오류 글을 지울지도 본다. 상태 갱신은 함수형으로 하고, 돌려주는 줄은 마지막으로 그린 줄에 합친 값이다. 호출자는 끝부분만 본다.
  */
 export function applyMessagePage(
-  { setTurns, turnsRef, setPages, tailLow, setTailStart }: Context,
+  {
+    setTurns,
+    turnsRef,
+    setPages,
+    tailLow,
+    setTailStart,
+    settleHistoryRead,
+  }: Context,
   page: MessagePage<Turn>,
   cursor: PageCursor,
 ): Turn[] {
@@ -78,7 +90,9 @@ export function applyMessagePage(
   const topSavedId = saved.length > 0 ? Math.max(...saved) : null;
   setTurns((previous) => mergeTurns(previous, page, latest));
   setPages((previous) => mergeRanges(previous, page, cursor, topSavedId));
-  return mergeTurns(turnsRef.current, page, latest);
+  const merged = mergeTurns(turnsRef.current, page, latest);
+  if (latest) settleHistoryRead(merged);
+  return merged;
 }
 
 export type EdgeStatus = "loading" | "failed";

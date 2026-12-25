@@ -1,7 +1,7 @@
 package com.bifos.assistant.connector.handoff.application.dto;
 
 import com.bifos.assistant.agent.application.dto.AgentLabel;
-import com.bifos.assistant.orchestration.plan.application.dto.WorkPlanView;
+import com.bifos.assistant.orchestration.work.application.dto.WorkPlanView;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;

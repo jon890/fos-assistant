@@ -1,11 +1,16 @@
 package com.bifos.assistant.memory.application;
 
 import com.bifos.assistant.memory.application.dto.MemoryAccess;
+import com.bifos.assistant.memory.application.dto.MemoryKindsCursor;
+import com.bifos.assistant.memory.application.dto.MemoryKindsPage;
+import com.bifos.assistant.memory.application.dto.MemoryKindsItem;
 import com.bifos.assistant.memory.application.dto.MemorySearchCursor;
 import com.bifos.assistant.memory.application.dto.MemorySearchItem;
 import com.bifos.assistant.memory.application.dto.MemorySearchPage;
 import com.bifos.assistant.memory.application.dto.RelevanceCandidate;
 import com.bifos.assistant.memory.application.dto.RelevanceResult;
+import com.bifos.assistant.memory.domain.MemoryKinds;
+import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.MemorySearchCandidate;
 import com.bifos.assistant.memory.infra.MemorySearchCandidates;
 import com.bifos.assistant.memory.profilehold.application.MemoryExecutionReads;
@@ -64,7 +69,7 @@ class MemoryRelevanceSearch {
         int end = Math.min(start + limit, ranked);
         List<MemorySearchItem> items = result.ranked().subList(start, end).stream()
             .map(score -> byId.get(score.memoryId()))
-            .map(each -> new MemorySearchItem(each.id(), each.title(), each.revision(), each.updatedAt()))
+            .map(each -> new MemorySearchItem(each.id(), each.title(), each.revision(), each.updatedAt(), each.kinds().keys()))
             .toList();
         boolean hybrid = MemoryRelevance.SEARCH_HYBRID.equals(result.selector());
         if (cursor.offset() > 0 && cursor.hybrid() != hybrid) {
@@ -73,5 +78,25 @@ class MemoryRelevanceSearch {
         }
         String next = end < ranked ? new MemorySearchCursor(cursor.queryFingerprint(), end, hybrid).encode() : null;
         return new MemorySearchPage(items, next, result.selector());
+    }
+
+
+    /**
+     * 관련도와 상관없이 종류로만 고른다({@code docs/features/memory/career-doc-types/design.md} 의 「종류로 찾기」). 늘 넣는 기억도 내고 보관한 것은 뺀다.
+     */
+    MemoryKindsPage findByKinds(CurrentUser user, MemoryAccess access, MemoryKinds kinds, int limit, MemoryKindsCursor cursor) {
+        if (access.isEmpty()) {
+            return new MemoryKindsPage(List.of(), null);
+        }
+        // 종류를 먼저 걸러 상관없는 문서를 풀지 않는다
+        List<Memory> matched = candidates.personalNewestFirst(user.id(), access.unrestricted() ? null : access.collections()).stream()
+            .filter(memory -> memory.kinds().overlaps(kinds) && (cursor.afterId() == null || memory.id() < cursor.afterId()))
+            .filter(memory -> access.allows(memory) && memory.readable())
+            .toList();
+        List<Memory> visible = executionReads.forExecution(matched, access.personalOnly());
+        List<MemoryKindsItem> items = visible.stream().limit(limit)
+            .map(memory -> new MemoryKindsItem(memory.id(), memory.title(), memory.kinds().keys(), memory.updatedAt()))
+            .toList();
+        return new MemoryKindsPage(items, visible.size() > limit ? cursor.after(items.getLast().id()).encode() : null);
     }
 }

@@ -13,6 +13,8 @@ const SHORTEST = 4;
 const LONGEST = 10;
 /** 한 번에 온 글이 이보다 길면 번호를 이어 친 것이 아니라 문자 메시지처럼 붙여넣은 글이다. 글 속의 번호 덩어리만 기억한다. */
 const TYPED_AT_ONCE = 40;
+/** 띄어 쓴 묶음의 일부만 이어 볼 때의 가장 짧은 길이다. 더 짧은 조각은 날짜나 시각에서도 나와 사이트가 띄운 코드를 가린다. */
+const SHORTEST_PART = 6;
 
 const plain = (value: string) => value.replace(/[\s-]/g, "").toUpperCase();
 
@@ -37,12 +39,11 @@ export class TypedCodes {
     const codes: string[] = [];
     if (text.length > TYPED_AT_ONCE) {
       this.last = "";
+      for (const [word] of text.matchAll(/[0-9A-Za-z]+/g))
+        if (/\d/.test(word)) codes.push(plain(word));
       // "482 913" 처럼 띄어 쓴 번호는 붙인 값으로도 기억한다
-      for (const words of [/[0-9A-Za-z]+/g, /\d+(?:[\s-]\d+)+/g])
-        for (const [word] of text.matchAll(words)) {
-          const code = plain(word);
-          if (/\d/.test(code)) codes.push(code);
-        }
+      for (const [run] of text.matchAll(/\d+(?:[\s-]\d+)+/g))
+        codes.push(...neighbors(run));
     } else
       for (const char of plain(text)) {
         this.last = /[0-9A-Z]/.test(char)
@@ -79,6 +80,21 @@ export class TypedCodes {
   private print(code: string) {
     return createHmac("sha256", this.key).update(code).digest("base64");
   }
+}
+
+/** "482 913 10" 처럼 번호와 다른 숫자가 이어진 글에서, 번호일 수 있는 이웃한 묶음의 값들이다. */
+function neighbors(run: string) {
+  const groups = run.split(/[\s-]/);
+  const codes = [groups.join("")];
+  for (let from = 0; from < groups.length; from++) {
+    let code = groups[from]!;
+    for (let next = from + 1; next < groups.length; next++) {
+      code += groups[next];
+      if (code.length > LONGEST) break;
+      if (code.length >= SHORTEST_PART) codes.push(code);
+    }
+  }
+  return codes;
 }
 
 /** 이 서비스가 여는 브라우저 하나의 기억이다. 새 창에 넣은 번호를 앞 탭이 보이기도 해 탭으로 나누지 않는다. */

@@ -1,6 +1,7 @@
 package com.bifos.assistant.usage.responsetime.domain;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
@@ -56,8 +57,10 @@ public class ResponseTimeRecord {
     @Column(name = "response_kind", length = 16, insertable = false, updatable = false)
     private String kind;
 
+    /** 제출까지의 준비 시간 칸이다. 적지 않았거나 읽지 못하면 null 이다. */
+    @Convert(converter = PrepBreakdownConverter.class)
     @Column(name = "response_prep_json", length = 512, insertable = false, updatable = false)
-    private String prepJson;
+    private PrepBreakdown prep;
 
     @Column(name = "response_seq_all", insertable = false, updatable = false)
     private Integer seqAll;
@@ -65,9 +68,11 @@ public class ResponseTimeRecord {
     @Column(name = "response_seq_tier", insertable = false, updatable = false)
     private Integer seqTier;
 
+    @Convert(converter = RoundTripSummaryConverter.class)
     @Column(name = "response_time_all_model_calls_json", length = 512, insertable = false, updatable = false)
-    private String allModelCallsJson;
+    private RoundTripSummary allModelCalls;
 
+    @Convert(converter = RoundTripSummaryConverter.class)
     @Column(name = "response_time_tier_model_calls_json", length = 512, insertable = false, updatable = false)
-    private String tierModelCallsJson;
+    private RoundTripSummary tierModelCalls;
 }

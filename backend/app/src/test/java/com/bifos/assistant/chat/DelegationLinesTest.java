@@ -20,6 +20,7 @@ import com.bifos.assistant.chat.delivery.application.dto.DeliveryItemRef;
 import com.bifos.assistant.chat.delivery.domain.type.DeliveryAttemptStatus;
 import com.bifos.assistant.chat.turn.application.DelegationLines;
 import com.bifos.assistant.usage.execution.application.ExecutionDeliveryWriter;
+import com.bifos.assistant.chat.delivery.domain.DeliveryItem;
 import com.bifos.assistant.chat.delivery.domain.ResultDelivery;
 import com.bifos.assistant.chat.delivery.infra.ResultDeliveryRepository;
 import com.bifos.assistant.chat.nextturn.application.dto.DelegationFinished;
@@ -346,8 +347,8 @@ class DelegationLinesTest {
         ChatMessage notice = messages.save(ChatMessage.fromSystem(conversation.id(), "쇼핑 담당 외 1개 에이전트의 결과가 도착했어요", Instant.now()));
         deliveries.save(ResultDelivery.opened(
             conversation.id(),
-            "{\"version\":1,\"items\":[{\"source\":\"DELEGATION\",\"resultKey\":\"" + done.id()
-                + "\"},{\"source\":\"DELEGATION\",\"resultKey\":\"" + failed.id() + "\"}]}",
+            List.of(new DeliveryItem("DELEGATION", String.valueOf(done.id())),
+                new DeliveryItem("DELEGATION", String.valueOf(failed.id()))),
             notice.id(),
             notice.id(),
             Instant.now()));
@@ -378,7 +379,7 @@ class DelegationLinesTest {
         ChatMessage notice = messages.save(ChatMessage.fromSystem(conversation.id(), "알림", Instant.now()));
         deliveries.save(ResultDelivery.opened(
             conversation.id(),
-            "{\"version\":1,\"items\":[{\"source\":\"DELEGATION\",\"resultKey\":\"" + foreign.id() + "\"}]}",
+            List.of(new DeliveryItem("DELEGATION", String.valueOf(foreign.id()))),
             notice.id(),
             notice.id(),
             Instant.now()));

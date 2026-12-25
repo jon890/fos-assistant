@@ -4,6 +4,7 @@ import static com.bifos.assistant.mcp.presentation.McpRpc.INVALID_ARGUMENTS;
 import static com.bifos.assistant.mcp.presentation.McpRpc.invalidParams;
 import static com.bifos.assistant.mcp.presentation.McpRpc.response;
 
+import com.bifos.assistant.mcp.tool.memory.domain.MemoryKindArguments;
 import com.bifos.assistant.mcp.application.McpKnowledgeTools;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import java.util.Map;
@@ -19,7 +20,8 @@ import tools.jackson.databind.JsonNode;
 @Component
 @RequiredArgsConstructor
 public class McpKnowledgeCalls {
-    private static final Set<String> WRITE_FIELDS = Set.of("document_key", "title", "content", "summary", "memory_id", "propose_only", "replaces", "collection");
+    private static final Set<String> WRITE_FIELDS = Set.of("document_key", "title", "content", "summary", "memory_id", "propose_only", "replaces", "collection",
+        MemoryKindArguments.FIELD);
     private static final Set<String> ARCHIVE_FIELDS = Set.of("memory_id", "propose_only");
     private final McpKnowledgeTools tools;
 
@@ -37,6 +39,7 @@ public class McpKnowledgeCalls {
             || !summary(arguments)
             || !optionalText(arguments, "collection")
             || !flag(arguments)
+            || !MemoryKindArguments.valid(arguments, 1)
             || !McpDtos.MemoryRememberArguments.validReplaces(arguments, caller.organizing())) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
@@ -49,7 +52,8 @@ public class McpKnowledgeCalls {
             summary == null ? null : summary.stringValue(),
             memoryId == null ? null : memoryId.longValue(),
             McpDtos.MemoryRememberArguments.replaces(arguments.get("replaces")),
-            arguments.has("collection") ? arguments.get("collection").stringValue() : null));
+            arguments.has("collection") ? arguments.get("collection").stringValue() : null,
+            MemoryKindArguments.kindsOf(arguments)));
     }
 
 

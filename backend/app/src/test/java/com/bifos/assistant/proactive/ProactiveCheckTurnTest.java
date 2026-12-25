@@ -11,8 +11,10 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.followup.domain.ProposalText;
+import com.bifos.assistant.context.application.TurnDate;
 import com.bifos.assistant.context.domain.UnattendedInstructions;
 import com.bifos.assistant.chat.room.application.RoomConversations;
+import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
@@ -173,6 +175,9 @@ class ProactiveCheckTurnTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    TestClock clock;
 
     @Autowired
     TrackingBackgroundTasks backgroundTasks;
@@ -484,15 +489,17 @@ class ProactiveCheckTurnTest {
 
 
     @Test
-    @DisplayName("살펴보기 turn 은 최신 정보와 출처 절과 날짜 줄, 작업 보드 구역을 받지 않는다")
-    void excludesSearchInstructionsAndDateFromCheckTurn() {
+    @DisplayName("아침 8시의 살펴보기 turn 은 지시가 한국 날짜로 끝나고, 최신 정보와 출처 절과 작업 보드 구역은 받지 않는다")
+    void endsCheckTurnWithKoreanDateWithoutSearchInstructions() {
         stub().willAnswer(command -> answer(block("{\"version\":1,\"outcome\":\"NOTHING_NEW\"}")));
 
+        clock.set(Instant.parse("2026-11-17T23:00:00Z"));
         runCheck();
 
         assertThat(stub().received().getLast().instructions())
             .contains("GFM")
-            .doesNotContain("# 최신 정보와 출처", "오늘은 ", "memory_remember", "# 지금 맡았거나 챙기는 일");
+            .doesNotContain("# 최신 정보와 출처", "memory_remember", "# 지금 맡았거나 챙기는 일")
+            .endsWith("\n\n오늘은 2026년 11월 18일 수요일이다(한국 시간). " + TurnDate.NO_SEARCH);
     }
 
 

@@ -1,7 +1,7 @@
 package com.bifos.assistant.connector.handoff.presentation;
 
-import com.bifos.assistant.orchestration.application.dto.AskState;
-import com.bifos.assistant.orchestration.application.dto.DelegatedAskView;
+import com.bifos.assistant.orchestration.subtask.application.dto.AskState;
+import com.bifos.assistant.orchestration.subtask.application.dto.DelegatedAskView;
 import java.util.List;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;

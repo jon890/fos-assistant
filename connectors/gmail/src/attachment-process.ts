@@ -26,7 +26,7 @@ export type ExtractResult =
       next: { startPage: number; startChar: number } | null;
       /** PDF 에만 있다. */
       pages?: { total: number; first: number; last: number; blank: number[] };
-      /** 글꼴을 글자로 바꾸지 못해 빠진 글이 있을 수 있다. */
+      /** 글꼴이나 바이트를 글자로 바꾸지 못해 빠지거나 깨진 글이 있을 수 있다. */
       incomplete?: boolean;
     };
 

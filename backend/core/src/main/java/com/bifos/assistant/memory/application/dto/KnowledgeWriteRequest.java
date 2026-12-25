@@ -1,5 +1,6 @@
 package com.bifos.assistant.memory.application.dto;
 
+import com.bifos.assistant.memory.domain.MemoryKinds;
 import com.bifos.assistant.memory.domain.MemoryProvenance.Mark;
 import java.util.List;
 
@@ -15,6 +16,7 @@ import java.util.List;
  * @param summary 매 실행의 요약 구역에 들 한 줄 요약. null 이면 새 문서는 빈 글, 고치기는 지금 요약을 둔다
  * @param replaces 새 문서가 합쳐 대신할 옛 주제 문서 번호. 합치기가 아니면 빈 목록이다
  * @param collection 새 문서를 둘 collection. null 이면 {@code knowledge} 다. 고치기는 그 문서의 collection 을 그대로 둔다
+ * @param kinds 붙일 종류. 주지 않았으면 null 이고 지금 종류를 둔다
  */
 public record KnowledgeWriteRequest(
     String documentKey,
@@ -27,11 +29,20 @@ public record KnowledgeWriteRequest(
     List<Mark> provenance,
     String summary,
     List<Long> replaces,
-    String collection) {
+    String collection,
+    MemoryKinds kinds) {
 
     public KnowledgeWriteRequest {
         provenance = provenance == null ? List.of() : List.copyOf(provenance);
         replaces = replaces == null ? List.of() : List.copyOf(replaces);
+    }
+
+
+    /** 종류를 주지 않는 요청이다. */
+    public KnowledgeWriteRequest(
+        String documentKey, String title, String content, Long memoryId, Long executionId, Long conversationId, boolean externalRead,
+        List<Mark> provenance, String summary, List<Long> replaces, String collection) {
+        this(documentKey, title, content, memoryId, executionId, conversationId, externalRead, provenance, summary, replaces, collection, null);
     }
 
 

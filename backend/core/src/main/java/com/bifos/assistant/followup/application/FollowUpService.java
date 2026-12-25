@@ -26,6 +26,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.util.Sha256;
+import com.bifos.assistant.user.infra.AppUserRepository;
 import java.text.Normalizer;
 import java.time.Clock;
 import java.time.Duration;
@@ -68,7 +69,7 @@ public class FollowUpService {
     /** 같은 대화에서 거절한 제목을 다시 받지 않는 기간이다. */
     static final Duration REJECTED_COOLDOWN = Duration.ofDays(30);
 
-    /** 한 대화에 받아들이기를 기다리는 제안의 상한이다. */
+    /** 비서가 스스로 낸 제안을 받을 때 보는, 한 대화에 받아들이기를 기다리는 제안의 상한이다. 살펴보기 제안은 따로 센다. */
     static final int MAX_OPEN_PROPOSALS_PER_CONVERSATION = 3;
 
     /** 한 실행이 제안할 수 있는 줄의 상한이다. */
@@ -88,6 +89,7 @@ public class FollowUpService {
     /** 결제 할 일의 "지금 하기" 를 읽는 포트다. 구현이 없는 검사 문맥에서는 비어 있다. */
     private final ObjectProvider<PaymentTodoStates> paymentStates;
     private final FollowUpStartDetails startDetails;
+    private final AppUserRepository users;
 
 
     // 생성자를 직접 쓴다. 저장만 감싸는 트랜잭션을 여기서 만든다.
@@ -102,7 +104,8 @@ public class FollowUpService {
         Clock clock,
         ApplicationEventPublisher events,
         ObjectProvider<PaymentTodoStates> paymentStates,
-        FollowUpStartDetails startDetails) {
+        FollowUpStartDetails startDetails,
+        AppUserRepository users) {
         this.followUps = followUps;
         this.conversations = conversations;
         this.conversationIds = conversationIds;
@@ -114,6 +117,7 @@ public class FollowUpService {
         this.events = events;
         this.paymentStates = paymentStates;
         this.startDetails = startDetails;
+        this.users = users;
     }
 
 
@@ -185,7 +189,7 @@ public class FollowUpService {
      * 에이전트가 대화 중에 할 일을 제안한다. 새 줄은 {@code PROPOSED} 다. 규칙은 {@code docs/features/proactive/attention/flow.md} 의 「제안 억제」
      * 가 갖는다.
      *
-     * <p>세는 것과 저장하는 것 사이에 잠금을 두지 않는다. 같은 대화에서 나란히 제안하면 상한을 조금 넘을 수 있다. 같은 제목이 동시에
+     * <p>비서가 스스로 낸 제안은 세는 것과 저장하는 것 사이에 잠금을 두지 않는다. 같은 대화에서 나란히 제안하면 상한을 조금 넘을 수 있다. 같은 제목이 동시에
      * 들어오면 유일 제약이 하나만 남기고, 진 쪽은 트랜잭션 밖에서 잡아 다시 읽은 뒤 {@code DUPLICATE} 로 답한다. MySQL 이 동시 삽입을
      * 교착으로 끊은 경우도 같다.
      *
@@ -193,28 +197,49 @@ public class FollowUpService {
      * @param conversationId origin 실행의 대화 번호
      * @param executionId 제안한 origin 실행의 번호
      * @param dueAt 기한. 없으면 null
-     * @param text 비서가 스스로 낸 제안의 카드 글과 시작 글. 부르는 쪽이 {@link ProposalText#problem} 을 확인했다. 사용자가 적어 달라고 했지만 바로 적지 못한 할
-     * 일이면 null 이고, 그 카드는 받아들이기와 거절을 그대로 쓴다
+     * @param text 비서가 스스로 낸 제안의 카드 글과 시작 글. 부르는 쪽이 {@link ProposalText#problem} 을 확인했다
      */
     public FollowUpProposalOutcome propose(
         CurrentUser owner, Long conversationId, Long executionId, String title, Instant dueAt, boolean waiting, ProposalText text) {
+        return propose(owner, conversationId, executionId, title, dueAt, waiting, text, false);
+    }
+
+
+    /**
+     * 사용자가 직접 시켰지만 바로 챙기는 상태로 만들 수 없는 할 일을 제안 카드로 남긴다. 대화의 제안 상한과 거절한 제목의 쉬는 기간을 보지 않는다. 한 실행의 상한은
+     * {@link #propose} 와 같이 지켜, 바깥 글에 속은 모델이 시켰다고 해도 카드 몇 장에서 끝난다. 살펴보기 실행에는 시킨 사람이 없으므로 {@link #propose} 와 같다.
+     * 카드 글과 시작 글이 없어 그 카드는 받아들이기와 거절을 그대로 쓴다.
+     */
+    public FollowUpProposalOutcome proposeRequested(
+        CurrentUser owner, Long conversationId, Long executionId, String title, Instant dueAt, boolean waiting) {
+        return propose(owner, conversationId, executionId, title, dueAt, waiting, null, true);
+    }
+
+
+    private FollowUpProposalOutcome propose(
+        CurrentUser owner, Long conversationId, Long executionId, String title, Instant dueAt, boolean waiting, ProposalText text,
+        boolean requested) {
         String stripped = requireTitle(title);
         String key = titleKey(stripped);
         Instant now = clock.instant();
         ProposalHome home = homes.of(owner.id(), conversationId, executionId)
             .orElseThrow(() -> new ApiException(ErrorCode.AGENT_NOT_FOUND, "this user has no primary assistant"));
+        boolean askedByUser = requested && !home.fromCheck();
         FollowUpProposalOutcome outcome;
         try {
             outcome = transactions.execute(status -> {
-                if (followUps
-                    .findByUserIdAndTitleKeyAndOpenMarker(owner.id(), key, FollowUp.OPEN_MARKER)
-                    .isPresent()) {
+                if (askedByUser) {
+                    // 대화의 상한이 없으므로 사용자 줄을 잠가 한 실행의 상한을 나란한 호출에서도 지킨다.
+                    users.findByIdForUpdate(owner.id());
+                }
+                homes.requireOwn(owner, home);
+                if (homes.titleTaken(owner.id(), key, now)) {
                     return FollowUpProposalOutcome.DUPLICATE;
                 }
-                if (homes.declinedBefore(owner.id(), home, key, now.minus(REJECTED_COOLDOWN))) {
+                if (!askedByUser && homes.declinedBefore(owner.id(), home, key, now.minus(REJECTED_COOLDOWN))) {
                     return FollowUpProposalOutcome.DECLINED_BEFORE;
                 }
-                if (homes.openCount(owner, home, now) >= MAX_OPEN_PROPOSALS_PER_CONVERSATION) {
+                if (!askedByUser && homes.openCount(owner, home, now) >= MAX_OPEN_PROPOSALS_PER_CONVERSATION) {
                     return FollowUpProposalOutcome.TOO_MANY_PROPOSALS;
                 }
                 if (followUps.countByProposedByExecutionId(executionId) >= MAX_PROPOSALS_PER_EXECUTION) {
@@ -233,6 +258,8 @@ public class FollowUpService {
             // 먼저 저장된 줄이 있을 때만 같은 할 일로 답한다. 없으면 다른 까닭의 저장 실패라 그대로 던진다.
             boolean saved = Boolean.TRUE.equals(transactions.execute(status -> followUps
                 .findByUserIdAndTitleKeyAndOpenMarker(owner.id(), key, FollowUp.OPEN_MARKER)
+                // 되돌린 트랜잭션이 뺐던 만료된 제안이 되살아난다. 화면에 없는 줄이라 같은 할 일로 답하지 않는다.
+                .filter(row -> !row.expiredAt(now))
                 .isPresent()));
             if (!saved) {
                 throw ex;

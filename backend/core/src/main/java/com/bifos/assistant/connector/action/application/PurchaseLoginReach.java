@@ -1,8 +1,8 @@
 package com.bifos.assistant.connector.action.application;
 
 import com.bifos.assistant.connector.action.application.dto.SiteLoggedIn;
-import com.bifos.assistant.orchestration.domain.type.PurchaseScope;
-import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.subtask.domain.type.PurchaseScope;
+import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
 import com.bifos.assistant.user.application.PurchaseReach;
 import com.bifos.assistant.user.domain.type.PurchaseStage;

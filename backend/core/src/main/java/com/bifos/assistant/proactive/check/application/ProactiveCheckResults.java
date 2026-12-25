@@ -1,13 +1,8 @@
 package com.bifos.assistant.proactive.check.application;
 
-import com.bifos.assistant.proactive.check.domain.BriefingWebLines;
-import static com.bifos.assistant.proactive.check.application.ProactiveCheckRun.EMPTY_ANSWER_NOTICE;
-import static com.bifos.assistant.proactive.check.application.ProactiveCheckRun.INVALID_RESULT_NOTICE;
-import static com.bifos.assistant.proactive.check.application.ProactiveCheckRun.NOTHING_NEW_NOTICE;
-
-import com.bifos.assistant.chat.reply.domain.NoticeSummary;
 import com.bifos.assistant.chat.turn.application.dto.CheckAnswer;
 import com.bifos.assistant.followup.application.dto.SuggestedItem;
+import com.bifos.assistant.proactive.check.application.dto.CheckKindAnswer;
 import com.bifos.assistant.proactive.check.application.dto.CheckResultBlock;
 import com.bifos.assistant.proactive.check.application.dto.CheckResultMaterial;
 import com.bifos.assistant.proactive.check.application.dto.CheckResultRead;
@@ -20,14 +15,11 @@ import com.bifos.assistant.proactive.check.domain.type.CheckInvalidReason;
 import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
 import com.bifos.assistant.proactive.check.domain.type.FindingKind;
 import com.bifos.assistant.proactive.check.domain.type.FindingReason;
-import com.bifos.assistant.shared.auth.CurrentUser;
-import com.bifos.assistant.proactive.check.application.dto.BriefingContext;
-import com.bifos.assistant.proactive.check.application.port.BriefingWebOutcomes;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 import java.util.Map;
 import java.util.Set;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -35,42 +27,24 @@ import lombok.extern.slf4j.Slf4j;
  * 저장하지 않는다. 다음 살펴보기의 입력에 실을 것은 보고({@link CheckReport})에 함께 담긴다.
  */
 @Slf4j
+@RequiredArgsConstructor
 class ProactiveCheckResults {
-    /** 아침 브리핑이 고를 것이 없을 때 답하는 표시다. 예약 작업의 「보고할 것 없음」 과 같은 글이다. */
-    static final String SILENT = "[SILENT]";
 
-    private final CurrentUser owner;
-    private final ProactiveCheck check;
+    static final String NOTHING_NEW_NOTICE = "살펴봤지만 새로 알릴 것이 없어요";
+    static final String INVALID_RESULT_NOTICE = "살펴봤지만 결과 형식이 맞지 않아 정리하지 못했어요. 다시 눌러 주세요";
+    /** 답이 비어 결과 블록을 읽지 못했을 때의 알림 줄이다. 형식 탓으로 안내하지 않는다. */
+    static final String EMPTY_ANSWER_NOTICE = "살펴봤지만 답을 받지 못했어요. 다시 눌러 주세요";
+
+    /** 사건 실행이 살펴본 새 항목이다. 다른 계기는 null 이다. */
     private final EventBatch event;
     private final ProactiveCheckRun.Deps deps;
 
-    private volatile CheckOutcome outcome;
-    /** 결과 블록을 읽지 못한 까닭. {@link #outcome} 이 {@code INVALID_RESULT} 일 때만 있다. */
-    private volatile CheckInvalidReason invalidReason;
-
-    /** 검사해 만든 보고다. 보고를 남기지 않는 살펴보기면 비어 있다. */
-    private volatile CheckReport pendingReport;
     /** 결과 블록의 제안 항목. 답 메시지를 저장한 뒤 {@link #saveSuggestions} 가 할 일 줄로 저장한다. */
     private volatile List<SuggestedItem> pendingSuggestions = List.of();
     /** 제안 항목을 낸 turn 의 실행 번호다. */
     private volatile Long suggestionExecutionId;
     /** 사건 실행이 알릴 항목 수다. 다른 계기와 침묵한 실행은 0 이다. */
     private volatile int notifyCount;
-    /** 결과 메시지의 재료다. 블록을 읽었으면 무소식이어도 든다. 블록을 읽지 못했거나 처음 채우기, 브리핑이면 null 이다. */
-    private volatile CheckResultMaterial material;
-    /** 아침 브리핑의 답 끝에서 뗀 알림용 요약 한 줄이다. 다른 계기이거나 모델이 쓰지 않았으면 null 이다. */
-    private volatile String noticeSummary;
-    /** 브리핑 답에 둔 웹 서비스 로그인 줄이다. */
-    private volatile List<BriefingWebLines.Login> webLogins = List.of();
-
-
-    /** @param event 사건 실행이 살펴본 새 항목. 다른 계기는 null */
-    ProactiveCheckResults(CurrentUser owner, ProactiveCheck check, EventBatch event, ProactiveCheckRun.Deps deps) {
-        this.owner = owner;
-        this.check = check;
-        this.event = event;
-        this.deps = deps;
-    }
 
 
     /**
@@ -96,24 +70,23 @@ class ProactiveCheckResults {
      *
      * <p>블록을 읽지 못하면 까닭과 답의 길이만 로그에 남긴다. 답은 개인 맥락을 담을 수 있어 본문을 남기지 않는다.
      */
-    CheckAnswer answer(Long executionId, String output) {
+    CheckKindAnswer answer(ProactiveCheck check, Long executionId, String output) {
         CheckResultRead read = deps.parser().read(output);
         if (read.block() == null) {
-            outcome = CheckOutcome.INVALID_RESULT;
-            invalidReason = read.invalidReason();
+            CheckInvalidReason invalidReason = read.invalidReason();
             log.warn(
                 "살펴보기 결과 블록을 읽지 못했다 checkId={} executionId={} reason={} answerLength={}",
                 check.id(),
                 executionId,
                 invalidReason,
                 output == null ? 0 : output.length());
-            return new CheckAnswer(
+            CheckAnswer notice = new CheckAnswer(
                 invalidReason == CheckInvalidReason.EMPTY_ANSWER ? EMPTY_ANSWER_NOTICE : INVALID_RESULT_NOTICE,
                 true,
                 false);
+            return new CheckKindAnswer(notice, CheckOutcome.INVALID_RESULT, invalidReason, null, null, event);
         }
         CheckResultBlock block = read.block();
-        outcome = block.outcome();
         suggestionExecutionId = executionId;
         pendingSuggestions = block.suggestions().stream()
             .map(each -> new SuggestedItem(each.id(), each.title(), each.text()))
@@ -122,11 +95,11 @@ class ProactiveCheckResults {
             && block.findings().isEmpty()
             && block.questions().isEmpty()
             && block.sourceFailures().isEmpty()) {
-            material = new CheckResultMaterial(List.of(), List.of(), List.of(), deps.renderer().render(block, List.of()));
-            if (check.trigger().silentWhenEmpty()) {
-                return new CheckAnswer("", false, true);
-            }
-            return new CheckAnswer(NOTHING_NEW_NOTICE, true, false);
+            CheckResultMaterial material = new CheckResultMaterial(List.of(), List.of(), List.of(), deps.renderer().render(block, List.of()));
+            CheckAnswer answer = check.trigger().silentWhenEmpty()
+                ? new CheckAnswer("", false, true)
+                : new CheckAnswer(NOTHING_NEW_NOTICE, true, false);
+            return answered(answer, block, null, material);
         }
         List<JudgedFinding> judged = judge(block);
         List<JudgedFinding> fresh = judged.stream().filter(each -> each.kind() == FindingKind.NEW).toList();
@@ -144,93 +117,19 @@ class ProactiveCheckResults {
             if (!reasons.isEmpty()) {
                 log.info("예약 살펴보기의 발견이 모두 참고로 내려가 침묵했다 checkId={} reasons={}", check.id(), reasons);
             }
-            material = new CheckResultMaterial(List.of(), List.of(), List.of(), deps.renderer().render(block, judged));
-            return new CheckAnswer("", false, true);
+            CheckResultMaterial material = new CheckResultMaterial(List.of(), List.of(), List.of(), deps.renderer().render(block, judged));
+            return answered(new CheckAnswer("", false, true), block, null, material);
         }
         notifyCount = event == null ? 0 : notifiable(judged, event);
-        pendingReport = deps.reportFactory().create(block, judged, problems, executionId);
-        String rendered = deps.renderer().render(block, judged, pendingReport);
-        material = new CheckResultMaterial(fresh, block.questions(), block.sourceFailures(), rendered);
-        return new CheckAnswer(rendered, false, false);
+        CheckReport report = deps.reportFactory().create(block, judged, problems, executionId);
+        String rendered = deps.renderer().render(block, judged, report);
+        CheckResultMaterial material = new CheckResultMaterial(fresh, block.questions(), block.sourceFailures(), rendered);
+        return answered(new CheckAnswer(rendered, false, false), block, report, material);
     }
 
 
-    /** 대화와 보고를 남기지 않는 답이다. 처음 채우기가 쓴다. 결과는 무소식으로 적는다. */
-    CheckAnswer silentAnswer() {
-        return quietAnswer(CheckOutcome.NOTHING_NEW, null);
-    }
-
-
-    /** 답과 보고를 남기지 않고 결과만 정한다. 비서 제안이 받은 결과를 적는다. */
-    CheckAnswer quietAnswer(CheckOutcome result, CheckInvalidReason reason) {
-        outcome = result;
-        invalidReason = reason;
-        return new CheckAnswer("", false, true);
-    }
-
-
-    /**
-     * 아침 브리핑의 답이다. 결과 항목의 모델 순서를 유지하고, 빠진 멈춘 일과 웹 서비스 안내를 목록 끝에 보완한다.
-     * 보완할 줄도 플러그인 줄도 없는 빈 답과 {@link #SILENT} 는 대화와 알림을 남기지 않는다.
-     */
-    CheckAnswer briefingAnswer(String modelAnswer, BriefingContext context) {
-        return briefingAnswer(modelAnswer, context, Map.of());
-    }
-
-
-    /**
-     * @param webOutcomes 웹 서비스마다의 결과. 웹 서비스가 있으면 로그인 줄과 읽지 못한 줄을 답에 둔다(briefing-personalization 설계 「답 고치기」). 그 줄이 있으면
-     * 빈 답이어도 대화에 남긴다
-     */
-    CheckAnswer briefingAnswer(String modelAnswer, BriefingContext context, Map<String, BriefingWebOutcomes.Outcome> webOutcomes) {
-        // 답 끝의 알림용 요약 줄은 대화에 남기지 않고 브리핑 푸시 본문으로만 쓴다(알림 스펙 DECISION25)
-        NoticeSummary notice = NoticeSummary.split(modelAnswer);
-        noticeSummary = notice.summary();
-        String output = notice.text();
-        String fallback = context.lines().stream()
-            .flatMap(plugin -> plugin.lines().stream().filter(line -> !line.reference())
-                .map(line -> plugin.title() + ": " + line.text()))
-            .collect(Collectors.joining("\n"));
-        List<BriefingWebLines.Service> services = webServices(context, webOutcomes);
-        BriefingAnswerLines.Applied applied = BriefingAnswerLines.apply(output, context.stops(), services, fallback);
-        if (!applied.done().isEmpty()) {
-            log.info("브리핑이 끝난 멈춘 일을 뺐다 checkId={} ids={}", check.id(), applied.done().stream().sorted().toList());
-        }
-        webLogins = applied.logins();
-        String reply = applied.answer();
-        String answer = reply.strip();
-        if (answer.isEmpty() || SILENT.equals(answer)) {
-            if (fallback.isEmpty()) {
-                outcome = CheckOutcome.NOTHING_NEW;
-                return new CheckAnswer("", false, true);
-            }
-            outcome = CheckOutcome.FINDINGS;
-            return new CheckAnswer(fallback, false, false);
-        }
-        outcome = CheckOutcome.FINDINGS;
-        return new CheckAnswer(reply, false, false);
-    }
-
-
-    /** 웹 서비스마다의 결과를 답 고치기의 재료로 바꾼다. 스위치가 꺼져 읽지 않은 서비스는 그 까닭 글의 읽지 못한 줄이다. */
-    private static List<BriefingWebLines.Service> webServices(BriefingContext context, Map<String, BriefingWebOutcomes.Outcome> outcomes) {
-        List<BriefingWebLines.Service> services = new ArrayList<>();
-        for (BriefingContext.Web web : context.web()) {
-            BriefingWebOutcomes.Outcome end = outcomes.getOrDefault(web.id(), BriefingWebOutcomes.Outcome.NOT_READ);
-            services.add(new BriefingWebLines.Service(web.id(), web.name(), switch (end) {
-                case READ -> BriefingWebLines.End.READ;
-                case LOGIN_REQUIRED -> BriefingWebLines.End.LOGIN;
-                case NOT_READ -> BriefingWebLines.End.FAILED;
-            }, null));
-        }
-        context.webOff().forEach(web -> services.add(new BriefingWebLines.Service(web.id(), web.name(), BriefingWebLines.End.FAILED, context.webOffNote())));
-        return services;
-    }
-
-
-    /** 답에 둔 웹 서비스 로그인 줄이다. 브리핑 줄의 짚은 일 기록에 함께 적는다. */
-    List<BriefingWebLines.Login> webLogins() {
-        return webLogins;
+    private CheckKindAnswer answered(CheckAnswer answer, CheckResultBlock block, CheckReport report, CheckResultMaterial material) {
+        return new CheckKindAnswer(answer, block.outcome(), null, report, material, event);
     }
 
 
@@ -248,7 +147,7 @@ class ProactiveCheckResults {
      * 결과 블록의 제안 항목을 할 일 줄로 저장한다. turn 이 답 메시지를 저장하고 돌아왔을 때만 부른다. 저장 실패가 살펴보기의 끝을 막지 않게
      * 로그만 남긴다.
      */
-    void saveSuggestions() {
+    void saveSuggestions(ProactiveCheck check) {
         List<SuggestedItem> items = pendingSuggestions;
         if (items.isEmpty()) {
             return;
@@ -265,32 +164,7 @@ class ProactiveCheckResults {
     }
 
 
-    CheckOutcome outcome() {
-        return outcome;
-    }
-
-
-    CheckInvalidReason invalidReason() {
-        return invalidReason;
-    }
-
-
-    String noticeSummary() {
-        return noticeSummary;
-    }
-
-
-    CheckReport pendingReport() {
-        return pendingReport;
-    }
-
-
     int notifyCount() {
         return notifyCount;
-    }
-
-
-    CheckResultMaterial material() {
-        return material;
     }
 }

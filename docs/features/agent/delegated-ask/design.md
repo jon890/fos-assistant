@@ -263,7 +263,7 @@ Hermes 가 바빴거나 제출 전에 멈춘 시도는 손자가 답을 보지 �
 
 ### 답하기
 
-`POST /api/v1/chat/conversations/{conversationId}/works/{workId}/asks/{askId}/answer` 를 `connector.handoff` 의 presentation 에 둔다. 일 그만두기 API 와 같은 자리이고, `orchestration.application` 이 클래스 상한(rule-70)에 닿아 있어 PR1 에서 옮겼다. 잠금 안의 저장은 `orchestration` 의 `DelegatedAsks.answer` 가 한다. `askId` 는 물은 실행 번호다.
+`POST /api/v1/chat/conversations/{conversationId}/works/{workId}/asks/{askId}/answer` 를 `connector.handoff` 의 presentation 에 둔다. 일 그만두기 API 와 같은 자리이고, 하위 기능으로 나누기 전의 `orchestration` 이 클래스 상한(rule-70)에 닿아 있어 PR1 에서 옮겼다. 잠금 안의 저장은 `orchestration` 의 `DelegatedAsks.answer` 가 한다. `askId` 는 물은 실행 번호다.
 
 | 항목 | 값 |
 | --- | --- |

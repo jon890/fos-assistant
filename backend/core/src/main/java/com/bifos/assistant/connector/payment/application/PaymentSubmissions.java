@@ -30,7 +30,7 @@ import com.bifos.assistant.connector.offer.application.CheckoutRepreparation;
 import com.bifos.assistant.connector.payment.application.port.PaymentSubmission;
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
 import com.bifos.assistant.crypto.domain.TextCipher;
-import com.bifos.assistant.orchestration.application.RunWorkLogs;
+import com.bifos.assistant.orchestration.trace.application.RunWorkLogs;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.worklog.application.dto.WorkLogContext;
 import java.time.Duration;

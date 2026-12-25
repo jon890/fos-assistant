@@ -14,7 +14,10 @@ import {
   TurnStreamState,
   TurnStreamCallbacks,
 } from "./conversation-session-types";
-import { belongsToObservedTurn } from "./conversation-session-helpers";
+import {
+  belongsToObservedTurn,
+  STREAM_SILENT_MS,
+} from "./conversation-session-helpers";
 import type { ConversationSessionState } from "./use-conversation-session-state";
 import type { ConversationHistory } from "./use-conversation-history";
 import { askRunningTurn, type ServerTurnFollower } from "./follow-server-turn";
@@ -45,11 +48,12 @@ type Context = Pick<
   | "setApprovalRefresh"
   | "setTurns"
   | "observedTurnFilter"
-  | "setTurnError"
+  | "reportTurnError"
+  | "clearTurnFailure"
   | "setExpandedOnDone"
   | "setStopRequested"
   | "hasPendingItems"
-  | "setError"
+  | "reportComposerTurnError"
 > &
   Pick<
     ConversationHistory,
@@ -76,11 +80,12 @@ export function useConversationEvents({
   setApprovalRefresh,
   setTurns,
   observedTurnFilter,
-  setTurnError,
+  reportTurnError,
+  clearTurnFailure,
   setExpandedOnDone,
   setStopRequested,
   hasPendingItems,
-  setError,
+  reportComposerTurnError,
   settleFinishedActivity,
   refreshMessages,
   beginObserving,
@@ -94,10 +99,15 @@ export function useConversationEvents({
     state: TurnStreamState,
     callbacks: TurnStreamCallbacks,
   ) {
-    await readEventStream<ChatEvent>(response, async (event) => {
-      if (selectionVersion.current !== version) return;
-      await applyTurnEvent(event, state, callbacks);
-    });
+    // 끝났다는 신호 없이 조용해진 연결은 끊긴 것으로 넘긴다. 그대로 기다리면 입력창과 보류한 사건이 풀리지 않는다.
+    await readEventStream<ChatEvent>(
+      response,
+      async (event) => {
+        if (selectionVersion.current !== version) return;
+        await applyTurnEvent(event, state, callbacks);
+      },
+      { silentMs: STREAM_SILENT_MS },
+    );
   }
 
   /** turn 사건 하나를 실행 상태와 작업 과정에 반영한다. 보낸 turn 과 대화 단위 SSE 의 자동 turn 이 함께 쓴다. */
@@ -167,6 +177,15 @@ export function useConversationEvents({
     }
   }
 
+  /** 끝난 답이 든 이력을 읽는다. 읽지 못하면 뒤에서 다시 묻는다. 넘기면 새로 고칠 때까지 그 답이 보이지 않는다. */
+  async function readFinishedTurn(id: string, version: number) {
+    try {
+      await refreshMessages(id, version);
+    } catch {
+      if (selectionVersion.current === version) void followWhenReachable(id);
+    }
+  }
+
   /**
    * 대화 단위 SSE 로 온 일을 처리한다. 보낸 turn 이 돌거나 보류한 일을 처리하는 중이면 순서대로 보류한다.
    */
@@ -215,10 +234,7 @@ export function useConversationEvents({
     setActivity(null);
     currentExecutionId.current = null;
     setExecutionId(null);
-    await Promise.all([
-      refresh(),
-      refreshMessages(id, version).catch(() => {}),
-    ]);
+    await Promise.all([refresh(), readFinishedTurn(id, version)]);
     if (selectionVersion.current !== version) return;
     setSending(false);
     if (running === null) void followWhenReachable(id);
@@ -313,7 +329,7 @@ export function useConversationEvents({
         ),
       };
       setSending(true);
-      setTurnError(null);
+      clearTurnFailure();
       setActivity({
         ...emptyActivity(Date.now()),
         continuesMessageId: event.continuesMessageId,
@@ -327,12 +343,12 @@ export function useConversationEvents({
     if (current === null) {
       // 이 창이 연결되기 전에 시작한 turn 이다. 끝나면 저장된 답을 읽어 보인다.
       if (event.type === "done" || event.type === "stopped") {
-        await refreshMessages(id, selectionVersion.current).catch(() => {});
+        await readFinishedTurn(id, selectionVersion.current);
       } else if (event.type === "error") {
         if (hasPendingItems.current) {
           // 대기 메시지를 보내려다 사용자 메시지를 저장하기 전에 실패했다. turn 이 열리지 않아 답 자리가 없으므로
           // 입력창 위에 까닭을 알린다. 대기 줄은 멈춘 채 남고 이어 오는 `pending` 사건이 그것을 보인다.
-          setError(
+          reportComposerTurnError(
             describeError(
               event.code ?? "INTERNAL_ERROR",
               event.message ?? "요청을 처리하지 못했어요.",
@@ -353,9 +369,14 @@ export function useConversationEvents({
       // 이력을 다 읽은 뒤에 입력창을 푼다. 먼저 풀면 그사이 보낸 질문의 임시 줄을 다시 읽은 이력이 덮는다.
       await Promise.all([
         refresh(),
-        refreshMessages(id, selectionVersion.current).catch(() => {}),
+        readFinishedTurn(id, selectionVersion.current),
       ]);
-      if (conversationIdRef.current === id) setSending(false);
+      // 다시 붙는 사이 쌓인 앞 turn 의 사건을 그리는 동안 다음 turn 을 보기 시작했으면, 보는 쪽이 끝날 때 푼다.
+      if (
+        conversationIdRef.current === id &&
+        observedTurnFilter.current === null
+      )
+        setSending(false);
     };
     await applyTurnEvent(event, current.state, {
       onDelta: answer.onDelta,
@@ -369,11 +390,12 @@ export function useConversationEvents({
         setTurns((previous) =>
           previous.filter((turn) => turn.id !== pendingId),
         );
-        setTurnError(
+        reportTurnError(
           describeError(
             failed.code ?? "INTERNAL_ERROR",
             failed.message ?? "요청을 처리하지 못했어요.",
           ),
+          { executionId: currentExecutionId.current },
         );
         await finish();
       },
@@ -381,6 +403,7 @@ export function useConversationEvents({
   }
   return {
     consumeTurnStream,
+    readFinishedTurn,
     applyTurnEvent,
     runConversationTask,
     resumeAfterReconnect,

@@ -2,7 +2,7 @@ package com.bifos.assistant.connector.browserlock;
 
 import com.bifos.assistant.browser.application.dto.BrowserSeatVacated;
 import com.bifos.assistant.browser.application.dto.ScreenCard;
-import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
+import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;

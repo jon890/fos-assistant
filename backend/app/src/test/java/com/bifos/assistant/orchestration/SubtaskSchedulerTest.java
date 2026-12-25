@@ -1,16 +1,16 @@
 package com.bifos.assistant.orchestration;
 
-import static com.bifos.assistant.orchestration.domain.type.SubtaskStatus.FAILED;
-import static com.bifos.assistant.orchestration.domain.type.SubtaskStatus.RUNNING;
-import static com.bifos.assistant.orchestration.domain.type.SubtaskStatus.SKIPPED;
-import static com.bifos.assistant.orchestration.domain.type.SubtaskStatus.STOPPED;
-import static com.bifos.assistant.orchestration.domain.type.SubtaskStatus.SUCCEEDED;
-import static com.bifos.assistant.orchestration.domain.type.SubtaskStatus.WAITING;
+import static com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus.FAILED;
+import static com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus.RUNNING;
+import static com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus.SKIPPED;
+import static com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus.STOPPED;
+import static com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus.SUCCEEDED;
+import static com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus.WAITING;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.chat.turn.application.dto.ChatTurn;
-import com.bifos.assistant.orchestration.application.AgentDelegationService;
-import com.bifos.assistant.orchestration.application.dto.DelegationResult;
+import com.bifos.assistant.orchestration.delegation.application.AgentDelegationService;
+import com.bifos.assistant.orchestration.delegation.application.dto.DelegationResult;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;

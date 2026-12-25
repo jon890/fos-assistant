@@ -14,6 +14,7 @@ import com.bifos.assistant.runtime.application.dto.RunResult;
 import com.bifos.assistant.runtime.domain.RunWait;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.util.ModelAnswerJson;
 import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
 import com.bifos.assistant.usage.execution.application.ModelAskRuns;
 import com.bifos.assistant.usage.execution.application.dto.ExecutionAdmission;
@@ -29,9 +30,7 @@ import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
-import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 
 /** 시나리오 단계나 평가 묶음 문항의 답이 기대한 뜻인지 도구 없는 모델 호출 한 번으로 판정한다(docs/features/admin/scenario-checks/flow.md 의 "실행 한 번의 흐름"). */
 @Slf4j
@@ -44,7 +43,6 @@ class ScenarioMeaningJudge {
     /** 관측에 남기는 근거를 모두 합친 길이 상한이다. 평가 사용자의 합성 답이라도 결과 JSON 이 답 본문만큼 커지지 않게 한다. */
     static final int REASON_LIMIT = 200;
     private static final String INVALID_OUTPUT = "SCENARIO_JUDGE_INVALID";
-    private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final EvalRuns runs;
     private final ExecutionRecorder executions;
@@ -147,31 +145,19 @@ class ScenarioMeaningJudge {
 
     /** 답에서 첫 JSON 객체를 읽어 조건별 판정을 합친다. 모든 조건이 맞아야 일치다. 조건이 없거나 {@code met} 이 불리언이 아니면 형식이 틀린 것이라 null 이다. */
     private static ScenarioJudgement parse(String output) {
-        if (output == null) {
+        JsonNode conditions = ModelAnswerJson.object(output).map(answer -> answer.path("conditions")).orElse(null);
+        if (conditions == null || !conditions.isArray() || conditions.isEmpty()) {
             return null;
         }
-        int start = output.indexOf('{');
-        int end = output.lastIndexOf('}');
-        if (start < 0 || end < start) {
-            return null;
-        }
-        try {
-            JsonNode conditions = JSON.readTree(output.substring(start, end + 1)).path("conditions");
-            if (!conditions.isArray() || conditions.isEmpty()) {
+        List<String> unmet = new ArrayList<>();
+        List<String> met = new ArrayList<>();
+        for (JsonNode condition : conditions) {
+            if (!condition.path("met").isBoolean()) {
                 return null;
             }
-            List<String> unmet = new ArrayList<>();
-            List<String> met = new ArrayList<>();
-            for (JsonNode condition : conditions) {
-                if (!condition.path("met").isBoolean()) {
-                    return null;
-                }
-                (condition.path("met").asBoolean() ? met : unmet).add(reason(condition.path("reason")));
-            }
-            return new ScenarioJudgement(unmet.isEmpty(), joined(unmet, met));
-        } catch (JacksonException ex) {
-            return null;
+            (condition.path("met").asBoolean() ? met : unmet).add(reason(condition.path("reason")));
         }
+        return new ScenarioJudgement(unmet.isEmpty(), joined(unmet, met));
     }
 
 

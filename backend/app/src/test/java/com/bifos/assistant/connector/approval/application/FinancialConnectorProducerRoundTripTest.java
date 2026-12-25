@@ -194,7 +194,7 @@ class FinancialConnectorProducerRoundTripTest extends FinancialConnectorTestBase
         assertThat(result.status()).as("목적지 관측=%s, ticket 전달=%s, 오류=%s", counters(), sent != null, action(requested).errorCode()).isEqualTo(ActionStatus.SUCCEEDED);
         assertThat(action(requested).resultText()).contains("new-official-id");
         assertThat(action(requested).argsKeyId()).isNotNull();
-        assertThat(action(requested).storedArgsJson()).startsWith("v1.").doesNotContain("symbol");
+        assertThat(action(requested).storedArgsJson().text()).startsWith("v1.").doesNotContain("symbol");
         assertThat(action(requested).resultKeyId()).isNotNull();
         assertThat(action(requested).storedResultText()).startsWith("v1.").doesNotContain("new-official-id");
         var row = contents.findById(action(requested).id()).orElseThrow();

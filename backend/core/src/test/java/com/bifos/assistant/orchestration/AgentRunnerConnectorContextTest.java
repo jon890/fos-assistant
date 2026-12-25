@@ -1,6 +1,6 @@
 package com.bifos.assistant.orchestration;
 
-import com.bifos.assistant.orchestration.application.dto.RunInput;
+import com.bifos.assistant.orchestration.delegation.application.dto.RunInput;
 import com.bifos.assistant.usage.tree.application.dto.RunOrigin;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
@@ -8,7 +8,7 @@ import com.bifos.assistant.context.domain.UnattendedInstructions;
 import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
 import com.bifos.assistant.context.application.UserProfileInstructions;
 import java.util.Optional;
-import com.bifos.assistant.orchestration.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
 import com.bifos.assistant.testsupport.TestAgentProfileChanges;
 import com.bifos.assistant.testsupport.TestContextAssemblers;
 import com.bifos.assistant.chat.modelchoice.application.ModelExecutionStart;
@@ -50,10 +50,10 @@ import com.bifos.assistant.runtime.domain.RunWait;
 import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.model.domain.type.ModelTier;
-import com.bifos.assistant.orchestration.application.dto.AgentRun;
-import com.bifos.assistant.orchestration.application.AgentRunner;
-import com.bifos.assistant.orchestration.application.DelegationOutput;
-import com.bifos.assistant.orchestration.config.DelegationProperties;
+import com.bifos.assistant.orchestration.delegation.application.dto.AgentRun;
+import com.bifos.assistant.orchestration.delegation.application.AgentRunner;
+import com.bifos.assistant.orchestration.delegation.application.DelegationOutput;
+import com.bifos.assistant.orchestration.delegation.config.DelegationProperties;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.LiveProperties;
@@ -62,7 +62,7 @@ import com.bifos.assistant.usage.execution.application.dto.ExecutionContextSnaps
 import com.bifos.assistant.usage.execution.application.ExecutionEventRecorder;
 import com.bifos.assistant.usage.execution.application.LiveRunEvents;
 import com.bifos.assistant.usage.execution.application.ExecutionProgress;
-import com.bifos.assistant.orchestration.application.ChildRunEvents;
+import com.bifos.assistant.orchestration.delegation.application.ChildRunEvents;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -106,7 +106,8 @@ class AgentRunnerConnectorContextTest {
     private final ProactiveCheckRepository proactiveChecks = mock(ProactiveCheckRepository.class);
     private final AgentExecutionRepository executionRepository = mock(AgentExecutionRepository.class);
     private static final String DATE_LINE = "오늘은 2026년 10월 1일 목요일이다(한국 시간). " + TurnDate.NO_SEARCH;
-    private static final Instant REQUEST_RECEIVED_AT = Instant.parse("2026-10-01T00:00:00Z");
+    /** 한국 시간 아침 8시다. UTC 로는 전날이라 날짜 줄이 한국 날짜를 쓰는지 드러난다. */
+    private static final Instant REQUEST_RECEIVED_AT = Instant.parse("2026-09-30T23:00:00Z");
     private final CurrentUser user = new CurrentUser(1L, "runner@example.com", "가", 1L, UserRole.MEMBER);
     private final UnattendedOrigins origins = mock(UnattendedOrigins.class);
     private final AgentExecution started = mock(AgentExecution.class);
@@ -236,7 +237,7 @@ class AgentRunnerConnectorContextTest {
 
 
     @Test
-    @DisplayName("살펴보기 트리의 자식은 질문 없이 Memory 를 읽고 기억을 남기는 지침과 이어서 할 일 절은 받지 않는다")
+    @DisplayName("아침 8시에 살펴보기가 맡긴 자식은 질문 없이 Memory 를 읽고 지시가 한국 날짜로 끝나며, 기억을 남기는 지침과 이어서 할 일 절은 받지 않는다")
     void excludesRememberInstructionsFromProactiveChild() {
         when(proactiveChecks.findByRootExecutionId(10L)).thenReturn(Optional.of(check(CheckTrigger.SCHEDULED)));
         when(origins.viewOnly(10L)).thenReturn(true);
@@ -259,7 +260,8 @@ class AgentRunnerConnectorContextTest {
 
         assertThat(submitted().instructions())
             .contains("GFM", MEMORY, UnattendedInstructions.SECTION)
-            .doesNotContain("memory_remember", "# 이어서 할 일\n", "# 최신 정보와 출처", "오늘은 ");
+            .doesNotContain("memory_remember", "# 이어서 할 일\n", "# 최신 정보와 출처")
+            .endsWith("\n\n" + DATE_LINE);
         verify(contextAssembler).assemble(eq(user), any(), isNull(), anyBoolean());
         verify(contextAssembler).withResponseInstructions(any(), any(), eq(InstructionScope.PROACTIVE));
     }
@@ -329,7 +331,7 @@ class AgentRunnerConnectorContextTest {
 
 
     @Test
-    @DisplayName("예약 작업 트리의 자식은 기억 지침만 받고 이어서 할 일 절과 최신 정보와 출처 절과 날짜 줄은 받지 않는다")
+    @DisplayName("아침 8시에 예약 작업이 맡긴 자식은 기억 지침을 받고 지시가 한국 날짜로 끝나며, 이어서 할 일 절과 최신 정보와 출처 절은 받지 않는다")
     void excludesSearchInstructionsFromScheduledChild() {
         when(executionRepository.countUnattendedIn(List.of(10L))).thenReturn(1L);
         when(origins.viewOnly(10L)).thenReturn(true);
@@ -352,7 +354,8 @@ class AgentRunnerConnectorContextTest {
 
         assertThat(submitted().instructions())
             .contains("GFM", "memory_remember", UnattendedInstructions.SECTION)
-            .doesNotContain("# 이어서 할 일\n", "# 최신 정보와 출처", "오늘은 ");
+            .doesNotContain("# 이어서 할 일\n", "# 최신 정보와 출처")
+            .endsWith("\n\n" + DATE_LINE);
         verify(contextAssembler).withResponseInstructions(any(), any(), eq(InstructionScope.SCHEDULED));
     }
 

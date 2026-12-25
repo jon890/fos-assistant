@@ -1,9 +1,9 @@
 package com.bifos.assistant.connector.handoff.application.dto;
 
 import com.bifos.assistant.agent.application.dto.AgentLabel;
-import com.bifos.assistant.orchestration.application.dto.AskClosedReason;
-import com.bifos.assistant.orchestration.application.dto.AskState;
-import com.bifos.assistant.orchestration.domain.AskContent;
+import com.bifos.assistant.orchestration.subtask.application.dto.AskClosedReason;
+import com.bifos.assistant.orchestration.subtask.application.dto.AskState;
+import com.bifos.assistant.orchestration.subtask.domain.AskContent;
 import java.time.Instant;
 import java.util.List;
 

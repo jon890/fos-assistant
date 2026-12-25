@@ -7,6 +7,7 @@ import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
 import com.bifos.assistant.quality.domain.type.ScenarioStepStatus;
 import com.bifos.assistant.shared.domain.CreatedAtEntity;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -92,9 +93,10 @@ public class QualityRun extends CreatedAtEntity {
 
     /** 종류마다 모양이 다르다. 배포 뒤 확인은 기능 결과 배열({@link FeatureResultsConverter}), 평가는 {@link EvalResult} 다. */
     @Getter(AccessLevel.NONE)
+    @Convert(converter = QualityResultConverter.class)
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "result_json", columnDefinition = "JSON")
-    private String resultJson;
+    private QualityResult result = QualityResult.NONE;
 
     @Column(name = "requested_by_user_id", updatable = false)
     private Long requestedByUserId;
@@ -122,7 +124,7 @@ public class QualityRun extends CreatedAtEntity {
         run.status = QualityRunStatus.RUNNING;
         run.startedAt = now.truncatedTo(ChronoUnit.MICROS);
         run.requestedByUserId = requestedByUserId;
-        run.resultJson = kind == QualityRunKind.DEPLOY_CHECK ? FeatureResultsConverter.write(List.of()) : null;
+        run.result = kind == QualityRunKind.DEPLOY_CHECK ? QualityResult.of(List.<FeatureResult>of()) : QualityResult.NONE;
         return run;
     }
 
@@ -137,7 +139,7 @@ public class QualityRun extends CreatedAtEntity {
         QualityRun run = start(groupId, QualityRunKind.EVAL, trigger, requestedByUserId, now);
         run.modelCallsComplete = false;
         run.itemCount = Math.max(0, itemCount);
-        run.resultJson = EvalResult.write(Objects.requireNonNull(initial, "initial"));
+        run.result = QualityResult.of(Objects.requireNonNull(initial, "initial"));
         return run;
     }
 
@@ -148,7 +150,7 @@ public class QualityRun extends CreatedAtEntity {
         QualityRun run = start(groupId, QualityRunKind.SCENARIO, trigger, requestedByUserId, now);
         run.modelCallsComplete = false;
         run.itemCount = initial.steps().size();
-        run.resultJson = ScenarioResult.write(initial);
+        run.result = QualityResult.of(initial);
         run.limitUntil(deadline);
         return run;
     }
@@ -176,7 +178,7 @@ public class QualityRun extends CreatedAtEntity {
     /** 시나리오 결과다. 시나리오 줄이 아니면 예외다. */
     public ScenarioResult scenarioResult() {
         requireKind(QualityRunKind.SCENARIO);
-        return ScenarioResult.read(resultJson);
+        return result.scenario();
     }
 
 
@@ -190,7 +192,7 @@ public class QualityRun extends CreatedAtEntity {
     /** 끝난 시나리오의 결과를 고친다. 비우기 끝남, 격리, 보관 기간 뒤 링크 비우기만 쓴다. */
     public void replaceScenario(ScenarioResult result) {
         requireKind(QualityRunKind.SCENARIO);
-        resultJson = ScenarioResult.write(Objects.requireNonNull(result, "result"));
+        this.result = QualityResult.of(Objects.requireNonNull(result, "result"));
     }
 
 
@@ -240,7 +242,7 @@ public class QualityRun extends CreatedAtEntity {
         requireRunning();
         List<FeatureResult> next = new ArrayList<>(results());
         next.add(Objects.requireNonNull(result, "result"));
-        resultJson = FeatureResultsConverter.write(next);
+        this.result = QualityResult.of(next);
         itemCount = next.size();
         modelCallCount += Math.max(0, modelCalls);
     }
@@ -256,14 +258,14 @@ public class QualityRun extends CreatedAtEntity {
     /** 끝난 평가의 결과를 고친다. 비우기 끝남 표시와 보관 기간 뒤 링크 비우기만 쓴다. 판정과 숫자는 부르는 쪽이 바꾸지 않는다. */
     public void replaceEval(EvalResult result) {
         requireKind(QualityRunKind.EVAL);
-        resultJson = EvalResult.write(Objects.requireNonNull(result, "result"));
+        this.result = QualityResult.of(Objects.requireNonNull(result, "result"));
     }
 
 
     /** 평가 결과다. 평가 줄이 아니면 예외다. */
     public EvalResult evalResult() {
         requireKind(QualityRunKind.EVAL);
-        return EvalResult.read(resultJson);
+        return result.eval();
     }
 
 
@@ -281,7 +283,7 @@ public class QualityRun extends CreatedAtEntity {
 
     /** 30일이 지난 실패 기능의 대화와 실행 링크를 비운다. 결과와 숫자는 남는다. */
     public void dropLinks() {
-        resultJson = FeatureResultsConverter.write(results().stream().map(FeatureResult::withoutLinks).toList());
+        this.result = QualityResult.of(results().stream().map(FeatureResult::withoutLinks).toList());
     }
 
 
@@ -291,7 +293,7 @@ public class QualityRun extends CreatedAtEntity {
      * @param removed 지웠거나 이미 없는 대화의 공개 식별자
      */
     public void dropLinks(Set<UUID> removed) {
-        resultJson = FeatureResultsConverter.write(results().stream()
+        this.result = QualityResult.of(results().stream()
             .map(result -> result.conversationPublicId() == null || removed.contains(result.conversationPublicId())
                 ? result.withoutLinks()
                 : result)
@@ -302,7 +304,7 @@ public class QualityRun extends CreatedAtEntity {
     /** 배포 뒤 확인의 기능 결과다. 배포 뒤 확인 줄이 아니면 예외다. */
     public List<FeatureResult> results() {
         requireKind(QualityRunKind.DEPLOY_CHECK);
-        return FeatureResultsConverter.read(resultJson);
+        return result.features();
     }
 
 

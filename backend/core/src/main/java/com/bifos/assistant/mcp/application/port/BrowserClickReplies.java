@@ -29,6 +29,10 @@ public interface BrowserClickReplies {
     Map<String, Object> readFailure(PageReadStatus read, PageDialogs dialogs);
 
 
+    /** 앞 화면이 보낸 요청에 사이트가 아직 답하지 않아 누르지 않은 결과다. */
+    Map<String, Object> clickWaiting(PageDialogs dialogs);
+
+
     /** 확인 창이 떠 있어 하지 못했거나 누르다 멈춘 결과다. */
     Map<String, Object> dialogOpen(PageDialogs dialogs, boolean acted);
 

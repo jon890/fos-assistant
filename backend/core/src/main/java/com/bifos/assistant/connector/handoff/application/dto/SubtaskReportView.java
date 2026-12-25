@@ -1,6 +1,6 @@
 package com.bifos.assistant.connector.handoff.application.dto;
 
-import com.bifos.assistant.orchestration.domain.SubtaskReport;
+import com.bifos.assistant.orchestration.subtask.domain.SubtaskReport;
 import java.util.List;
 
 /**

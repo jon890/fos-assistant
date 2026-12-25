@@ -106,7 +106,7 @@ flowchart TD
 | `chat.conversation` | 부탁의 원문(`chat_message`) | `ChatMessageRepository` 에 사용자와 시각으로 사람의 질문 메시지를 읽는 쿼리 하나 |
 | `task` | 예약 작업과 그 상한 | `TaskService` 에 켜진 아침 브리핑을 읽는 조회 하나. 목록과 상한은 지금 것을 읽는다 |
 | `taskcatalog` | 제안 실행의 재료 모으기, 숨김과 시작 | 새 `RepeatAskFacts` 가 세 구역의 사실을 모으고 `SuggestionCards.context` 가 부른다 |
-| `proactive.check` | 제안 실행의 입력과 지시, 결과 검사와 봉인 저장 | `SuggestContext` 에 세 목록, `ProactiveCheckInstructions` 에 예약 카드 지시, `SuggestionBlock` 과 `TaskSuggestResults` 에 `asks` 검사와 저장 |
+| `proactive.check`, `proactive.check.suggest` | 제안 실행의 입력과 지시, 결과 검사와 봉인 저장 | `SuggestContext` 에 세 목록, `TaskSuggestInstructions` 에 예약 카드 지시, `SuggestionBlock` 과 `TaskSuggestResults` 에 `asks` 검사와 저장 |
 | `feedback` | 숨김과 시작 사건의 줄 | 없다 |
 | `mcp`, web, Hermes plugin | 예약 도구, 카드 화면, 도구 경계 | 없다 |
 

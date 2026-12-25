@@ -24,7 +24,7 @@
         "backend/core/src/main/java/com/bifos/assistant/chat/turn/application/dto/TurnIntent.java",
         "backend/core/src/main/java/com/bifos/assistant/context/application/SharedInstructions.java",
         "backend/core/src/main/java/com/bifos/assistant/connector/payment/application/PaymentContinuations.java",
-        "backend/core/src/main/java/com/bifos/assistant/orchestration/application/ChildExecutionRunner.java"
+        "backend/core/src/main/java/com/bifos/assistant/orchestration/delegation/application/ChildExecutionRunner.java"
       ]
     }
   },

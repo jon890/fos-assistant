@@ -303,4 +303,25 @@ class McpNextStepHabitAccessTest {
         jdbc.update("DELETE FROM execution_event WHERE execution_id IN (SELECT id FROM agent_execution WHERE profile_name = ?)", PROFILE);
         McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
     }
+
+
+    @Test
+    @DisplayName("사람이 시작하지 않은 실행은 종류가 붙은 습관 문서를 종류로 찾지 못하고 종류도 바꾸지 못하며, 답이 0건과 같다")
+    void unattendedRunCannotFindHabitByKind() throws Exception {
+        origin(false);
+        ObjectNode find = json.createObjectNode();
+        find.putArray("kinds").add("career");
+        String empty = text(call("memory_search", find.deepCopy()));
+        ObjectNode set = json.createObjectNode().put("memory_id", habit.id());
+        set.putArray("kinds").add("career");
+        call("memory_set_kinds", set.deepCopy());
+        assertThat(text(call("memory_search", find.deepCopy()))).contains("\"id\":" + habit.id());
+
+        origin(true);
+        set.putArray("kinds").add("resume");
+
+        assertThat(text(call("memory_search", find.deepCopy()))).isEqualTo(empty);
+        assertThat(text(call("memory_set_kinds", set))).startsWith("saved=false status=target_not_found\n");
+        assertThat(stored().kinds().keys()).containsExactly("career");
+    }
 }

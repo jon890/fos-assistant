@@ -17,6 +17,8 @@ import lombok.experimental.Accessors;
 public enum MemorySaveStatus {
     CREATED(true, "created"),
     UPDATED(true, "updated"),
+    /** 종류만 바뀌었거나 이미 그 종류다. 내용을 저장했다는 뜻이 아니다. */
+    KINDS_UPDATED(true, "kinds_updated"),
     ALREADY_SAVED(true, "already_saved"),
     SIMILAR_FOUND(false, "similar_found"),
     PROFILE_FIELD(false, "profile_field"),
@@ -26,6 +28,8 @@ public enum MemorySaveStatus {
     WRONG_TOOL(false, "wrong_tool"),
     TARGET_NOT_FOUND(false, "target_not_found"),
     NOT_ALLOWED(false, "not_allowed"),
+    /** 종류를 붙일 수 없는 그룹 기억이다. */
+    KIND_NOT_ALLOWED(false, "kind_not_allowed"),
     INVALID_ARGUMENTS(false, "invalid_arguments"),
     KEY_EXISTS(false, "key_exists"),
     KEY_FORGOTTEN(false, "key_forgotten"),
@@ -45,13 +49,15 @@ public enum MemorySaveStatus {
 
 
     /**
-     * 글로 된 결과의 첫 줄이다. 고정 낱말과 번호만 적는다. 사용자의 글이 {@code saved=true} 를 흉내 내지 못한다.
+     * 글로 된 결과의 첫 줄이다. 고정 낱말, 번호, 종류 key 만 적는다. 사용자의 글이 {@code saved=true} 를 흉내 내지 못한다.
      *
      * @param memoryId 저장했거나 이미 있거나 고칠 줄의 번호. 알릴 번호가 없으면 null 이다
+     * @param kinds 저장한 뒤 그 줄의 종류 key. 없으면 빈 목록이다
      * @param notReplaced 합치기에서 대신하지 못한 번호. 없으면 빈 목록이다
      */
-    public String line(Long memoryId, List<Long> notReplaced) {
+    public String line(Long memoryId, List<String> kinds, List<Long> notReplaced) {
         return "saved=" + saved + " status=" + status + (memoryId == null ? "" : " memory_id=" + memoryId)
+            + (kinds.isEmpty() ? "" : " kinds=" + String.join(",", kinds))
             + (notReplaced.isEmpty() ? "" : " not_replaced=" + notReplaced.stream().map(String::valueOf).collect(Collectors.joining(",")));
     }
 

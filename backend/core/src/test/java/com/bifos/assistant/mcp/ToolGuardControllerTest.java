@@ -9,7 +9,7 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.mcp.application.dto.McpPrincipal;
 import com.bifos.assistant.mcp.presentation.McpDtos.ToolGuardResponse;
 import com.bifos.assistant.mcp.presentation.ToolGuardController;
-import com.bifos.assistant.orchestration.application.EventToolGuard;
+import com.bifos.assistant.orchestration.trace.application.EventToolGuard;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.nio.charset.StandardCharsets;

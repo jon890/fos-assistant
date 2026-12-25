@@ -15,11 +15,11 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.chat.nextturn.application.port.DelegationOutputClip;
 import com.bifos.assistant.chat.nextturn.config.DelegationWakeProperties;
-import com.bifos.assistant.orchestration.application.SubagentStopRecorder;
-import com.bifos.assistant.orchestration.application.dto.SubagentStopResult;
-import com.bifos.assistant.orchestration.domain.HermesSessionBinding;
-import com.bifos.assistant.orchestration.infra.HermesSessionBindingRepository;
-import com.bifos.assistant.orchestration.infra.SubagentResultTexts;
+import com.bifos.assistant.orchestration.trace.application.SubagentStopRecorder;
+import com.bifos.assistant.orchestration.trace.application.dto.SubagentStopResult;
+import com.bifos.assistant.orchestration.trace.domain.HermesSessionBinding;
+import com.bifos.assistant.orchestration.trace.infra.HermesSessionBindingRepository;
+import com.bifos.assistant.orchestration.trace.infra.SubagentResultTexts;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.agent.domain.type.CostMode;

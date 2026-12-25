@@ -6,9 +6,12 @@ import com.bifos.assistant.feedback.application.DecisionFeedbackRecorder;
 import com.bifos.assistant.feedback.domain.type.FeedbackActor;
 import com.bifos.assistant.feedback.domain.type.FeedbackEventType;
 import com.bifos.assistant.memory.application.dto.MemoryAccess;
+import com.bifos.assistant.memory.application.dto.MemoryKindsCursor;
+import com.bifos.assistant.memory.application.dto.MemoryKindsPage;
 import com.bifos.assistant.memory.application.dto.MemorySearchCursor;
 import com.bifos.assistant.memory.application.dto.MemorySearchPage;
 import com.bifos.assistant.memory.domain.MemoryCollection;
+import com.bifos.assistant.memory.domain.MemoryKinds;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.MemoryPlacement;
 import com.bifos.assistant.memory.domain.MemoryTopics;
@@ -183,15 +186,23 @@ public class MemoryService {
     }
 
 
+    /** 준 종류가 하나라도 붙은 요청자의 개인 기억과 문서를 번호 내림차순으로 낸다. 글로 찾기와 같은 트랜잭션 조건으로 돈다. */
+    @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW, timeout = 2)
+    public MemoryKindsPage findByKinds(CurrentUser user, MemoryAccess access, MemoryKinds kinds, int limit, MemoryKindsCursor cursor) {
+        return relevanceSearch.findByKinds(user, access, kinds, limit, cursor);
+    }
+
+
     /**
      * 제목만 실렸던 ACCEPTED 항목의 본문을 낸다.
      *
-     * <p>볼 수 없는 항목, 승인 전인 항목, 색인에 실리지 않는 항목, 이 실행이 받지 않는 collection 의 항목은 모두 없는 항목과
+     * <p>볼 수 없는 항목, 승인 전인 항목, 보관한 항목, 이 실행이 받지 않는 collection 의 항목은 모두 없는 항목과
      * 같은 MEMORY_NOT_FOUND 다. 다르게 답하면 그 항목이 있다는 사실이 새어 나간다.
      */
     public Memory bodyFor(CurrentUser user, MemoryAccess access, Long id) {
         Memory memory = requireReadable(user, id);
-        if (!readableByTool(memory, access)) {
+        // 늘 넣는 개인 기억도 종류로 찾아지므로 본문을 읽을 수 있어야 한다. 그룹 기억은 지금처럼 색인에 실리는 것만 읽는다
+        if (!readableByTool(memory, access) && !(memory.scope() == MemoryScope.USER && reachable(memory, access))) {
             throw notFound();
         }
         // 가린 기억은 가린 글의 복사본으로 낸다. 실행에서 통째로 빠지는 기억은 없는 항목과 같다
@@ -200,8 +211,14 @@ public class MemoryService {
 
 
     public boolean readableByTool(Memory memory, MemoryAccess access) {
+        return memory.retrieval() == MemoryRetrieval.SEARCH && reachable(memory, access);
+    }
+
+
+    /** 그 실행에 싣거나 찾게 할 수 있는 쓰는 중인 항목인가. 늘 넣는 기억도 든다. 누가 볼 수 있는 범위인지는 부르는 쪽이 따로 본다. */
+    static boolean reachable(Memory memory, MemoryAccess access) {
         return MemoryQueries.notTaskKnowledge(memory) && memory.status() == MemoryStatus.ACCEPTED
-            && memory.retrieval() == MemoryRetrieval.SEARCH
+            && memory.retrieval() != MemoryRetrieval.ARCHIVE
             && memory.entryType() != MemoryEntryType.SOURCE
             && access.allows(memory)
             && !(access.personalOnly() && memory.scope() == MemoryScope.GROUP)

@@ -1,0 +1,141 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "blocks": {
+      "items": {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "text": {
+                "maxLength": 20000,
+                "minLength": 0,
+                "type": "string"
+              },
+              "type": {
+                "const": "paragraph"
+              }
+            },
+            "required": [
+              "type",
+              "text"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "assetId": {
+                "pattern": "^[1-9][0-9]{0,18}$",
+                "type": "string"
+              },
+              "caption": {
+                "maxLength": 300,
+                "minLength": 0,
+                "type": "string"
+              },
+              "observationRef": {
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "pattern": "^[1-9][0-9]{0,18}$",
+                    "type": "string"
+                  },
+                  "revision": {
+                    "maximum": 9007199254740991,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "id",
+                  "revision"
+                ],
+                "type": "object"
+              },
+              "type": {
+                "const": "image"
+              }
+            },
+            "required": [
+              "type",
+              "assetId"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "code": {
+                "maxLength": 64,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9_-]+$",
+                "type": "string"
+              },
+              "type": {
+                "const": "sticker"
+              }
+            },
+            "required": [
+              "type",
+              "code"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "address": {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              "name": {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              "type": {
+                "const": "map"
+              }
+            },
+            "required": [
+              "type",
+              "name",
+              "address"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "maxItems": 500,
+      "type": "array"
+    },
+    "category": {
+      "maxLength": 50,
+      "minLength": 1,
+      "type": "string"
+    },
+    "tags": {
+      "items": {
+        "maxLength": 30,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 30,
+      "type": "array"
+    },
+    "title": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+    }
+  },
+  "required": [
+    "title",
+    "category",
+    "tags",
+    "blocks"
+  ],
+  "type": "object"
+}

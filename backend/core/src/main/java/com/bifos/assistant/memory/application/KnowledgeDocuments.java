@@ -8,6 +8,7 @@ import com.bifos.assistant.memory.application.dto.KnowledgeWriteRequest;
 import com.bifos.assistant.memory.application.dto.MemoryAccess;
 import com.bifos.assistant.memory.application.dto.OrganizeScope;
 import com.bifos.assistant.memory.domain.MemoryCollection;
+import com.bifos.assistant.memory.domain.MemoryKinds;
 import com.bifos.assistant.memory.domain.MemoryPlacement;
 import com.bifos.assistant.memory.domain.MemorySecrets;
 import com.bifos.assistant.memory.domain.entity.Memory;
@@ -243,7 +244,9 @@ public class KnowledgeDocuments {
                 return refused(fit, same.get(), request, Outcome.NOT_ALLOWED);
             }
             merges.eraseProposals(proposals, MemoryCaptureService.ORGANIZE_PROPOSAL);
-            return new KnowledgeResult(Outcome.ALREADY_KNOWN, same.get().id(), List.of(), request.replaces().stream().distinct().toList());
+            addKinds(same.get(), request.kinds());
+            return new KnowledgeResult(Outcome.ALREADY_KNOWN, same.get().id(), List.of(), request.replaces().stream().distinct().toList(), null,
+                same.get().kinds());
         }
         String key = request.documentKey();
         boolean inherits = merges.holdsKey(user, access, request.replaces(), key);
@@ -296,7 +299,8 @@ public class KnowledgeDocuments {
         List<Long> keyHolders = inherits ? merges.releaseKey(user, access, request.replaces(), key) : List.of();
         Memory created = Memory.remembered(user.id(), request.title(), request.content(), new MemoryPlacement(collection, MemoryRetrieval.SEARCH),
             request.executionId(), clock.instant()).asDocument(key)
-            .fillSummary(request.summary() == null ? "" : request.summary());
+            .fillSummary(request.summary() == null ? "" : request.summary())
+            .kinds(request.kinds() == null ? MemoryKinds.NONE : request.kinds());
         created.provenance(created.provenance().with(request.provenance()));
         Memory saved = texts.insert(created);
         // 합친 옛 문서는 지우기 대기가 되고 새 문서가 그 출처 표시를 이어받는다(스펙 DECISION27, DECISION35). 하루 정리가 옮긴 제안은 대기 없이 지운다
@@ -310,7 +314,7 @@ public class KnowledgeDocuments {
         log.info("knowledge captured userId={} memoryId={} executionId={} kind={} replaced={}", user.id(), saved.id(), request.executionId(),
             MemoryCaptureKind.CREATED, replaced);
         List<Long> notReplaced = request.replaces().stream().distinct().filter(id -> !replaced.contains(id)).toList();
-        return new KnowledgeResult(Outcome.CREATED, saved.id(), replaced, notReplaced, key.equals(request.documentKey()) ? null : key);
+        return new KnowledgeResult(Outcome.CREATED, saved.id(), replaced, notReplaced, key.equals(request.documentKey()) ? null : key, saved.kinds());
     }
 
 
@@ -321,7 +325,16 @@ public class KnowledgeDocuments {
         captures.save(MemoryCapture.of(accepted.id(), user.id(), request.conversationId(), request.executionId(), MemoryCaptureKind.CREATED,
             accepted.revision(), MemoryStatus.PROPOSED, request.externalRead()));
         // 새 문서를 만들지 않았으므로 이번 호출의 replaces 는 모두 대신하지 못한 것으로 알린다. 옛 문서는 key 와 함께 그대로 남는다
-        return new KnowledgeResult(Outcome.CREATED, accepted.id(), List.of(), request.replaces().stream().distinct().toList());
+        addKinds(accepted, request.kinds());
+        return new KnowledgeResult(Outcome.CREATED, accepted.id(), List.of(), request.replaces().stream().distinct().toList(), null, accepted.kinds());
+    }
+
+
+    /** 새로 쓰려던 글이 이미 있을 때 준 종류를 그 줄에 더한다. 이때는 빼지 않는다. */
+    private void addKinds(Memory locked, MemoryKinds given) {
+        if (given != null) {
+            targets.replaceKinds(locked, locked.kinds().with(given));
+        }
     }
 
 
@@ -366,7 +379,9 @@ public class KnowledgeDocuments {
             return KnowledgeResult.of(Outcome.SECRET_REFUSED);
         }
         if (request.content().equals(target.content()) && summary.equals(target.summary())) {
-            return new KnowledgeResult(Outcome.ALREADY_KNOWN, target.id());
+            // 준 종류만 다르면 새 버전 없이 종류만 바꾼다
+            boolean changed = request.kinds() != null && targets.replaceKinds(target, request.kinds());
+            return KnowledgeResult.saved(changed ? Outcome.KINDS_UPDATED : Outcome.ALREADY_KNOWN, target);
         }
         // 문서의 제목은 그대로 두고 본문과 요약만 고친다. 문서 API 의 고치기와 같다(ADR-057). 가림이 있으면 칸 구절을 다시 붙인다
         int base = target.revision();
@@ -377,7 +392,10 @@ public class KnowledgeDocuments {
         merges.eraseProposals(proposals, MemoryCaptureService.ORGANIZE_PROPOSAL);
         captures.save(MemoryCapture.of(target.id(), user.id(), request.conversationId(), request.executionId(), MemoryCaptureKind.UPDATED, base,
             proposals.isEmpty() ? null : MemoryStatus.PROPOSED, request.externalRead()).replacing(proposals));
-        return new KnowledgeResult(held ? Outcome.UPDATED_HELD : Outcome.UPDATED, target.id());
+        if (request.kinds() != null) {
+            targets.replaceKinds(target, request.kinds());
+        }
+        return KnowledgeResult.saved(held ? Outcome.UPDATED_HELD : Outcome.UPDATED, target);
     }
 
 
