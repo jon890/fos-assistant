@@ -83,7 +83,8 @@ public class BrowserPurchaseGrant {
      * 흐름은 그 실행의 범위에서 보낸 결제 제출이 결과를 확인하는 중이면(결제 대행 창이 다시 연 창에 늦게 뜬 인증 포함) 결제 인증이다.
      */
     public boolean paymentAuthentication(McpCaller caller, ScreenRead screen) {
-        if (!screen.read().authenticationRequired()) {
+        // 앱카드 결제 창의 코드 칸은 이름표가 없어 인증 화면으로 읽히지 않을 수 있다
+        if (!screen.read().authenticationRequired() && !screen.read().showsCode()) {
             return false;
         }
         if (usesChoice(caller)) {
@@ -114,13 +115,14 @@ public class BrowserPurchaseGrant {
     }
 
 
-    public ScreenRead assignedRead(McpCaller caller, ScreenRead screen, List<OwnedSite> sites) {
+    /** @param textFrom 비서가 이어 읽을 위치. 버리는 앞 읽기가 아니라 돌려주는 이 읽기의 글을 잇는다. 처음부터 읽으면 null 이다 */
+    public ScreenRead assignedRead(McpCaller caller, ScreenRead screen, List<OwnedSite> sites, String textFrom) {
         var bound = bound(caller, screen, true);
         if (bound.isEmpty()) {
             return screen;
         }
         var grant = bound.get();
-        var next = tabs.readAssigned(caller.browserKey(), caller.browserTabScope(), sites, grant.tab(), grant.since());
+        var next = tabs.readAssigned(caller.browserKey(), caller.browserTabScope(), sites, grant.tab(), grant.since(), textFrom);
         if (!grant.tab().equals(next.tabId()) || !grant.document().equals(next.read().document())) {
             return ScreenRead.failed(PageReadStatus.PAGE_CHANGED).with(screen.dialogs().and(next.dialogs()));
         }

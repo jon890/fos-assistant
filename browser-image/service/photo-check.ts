@@ -34,7 +34,6 @@ export const photoSafe = (screenParts) => {
   // 나눠 넣는 번호의 이름이다. 둘째 칸부터는 칸에 이름표가 없는 때가 많아 가까운 글을 본다
   const SPLIT =
     /(?:주민|외국인)\s*(?:등록)?\s*번호|카드\s*번호|card\s*number|resident/i;
-  const CODE = /인증\s*번호|인증\s*코드|verification\s*code/i;
   const near = (el) => {
     for (
       let box = dom.parent(el), depth = 0;
@@ -43,14 +42,8 @@ export const photoSafe = (screenParts) => {
     ) {
       const fields = Array.from(dom.all(box, "input")).filter(typed);
       const text = dom.text(box) || "";
-      // 인증번호는 한 글자씩 나눈 칸이 여럿이다
-      const digits = fields.every((field) => field.maxLength === 1);
-      if (fields.length > (digits ? 8 : 4) || text.length > 200) return false;
-      if (
-        SPLIT.test(text) ||
-        ((digits || fields.length === 1) && CODE.test(text))
-      )
-        return true;
+      if (fields.length > 4 || text.length > 200) return false;
+      if (SPLIT.test(text)) return true;
     }
     return false;
   };
@@ -77,10 +70,15 @@ export const photoSafe = (screenParts) => {
       )
     )
       return false;
+    // 앱에 옮겨 적을 코드는 사용자에게 알려 줄 값이라 찍는다
+    if (parts.shownCode(el)) return false;
     const name = parts.fieldName(el);
     return (
       parts.wasPassword(el) ||
       parts.secretField(el, name) ||
+      parts
+        .headings(el)
+        .some((each) => parts.secretName(each) && !parts.codeName(each)) ||
       RESIDENT.test(name) ||
       numbered(value) ||
       (/^\d{1,8}$/.test(value) && near(el))
