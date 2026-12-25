@@ -2225,6 +2225,44 @@ class BrowserLoginsTest {
 
 
     @Test
+    @DisplayName("원격 화면에서 아이디와 비밀번호, 다른 칸의 PIN 을 차례로 낸 뒤 보안 키패드 칸을 지나도 저장할 값을 다시 묻는다")
+    void keypadAfterUnknownPasswordStillAsksAgain() {
+        UUID key = UUID.randomUUID();
+        when(saved.available()).thenReturn(true);
+        screenWatch(key);
+        typedBothOnScreen(key, USER, SECRET, "login-field");
+        typedOnScreen(key, "482913", "pin-field");
+
+        logins.entry(browser(OWNER), key).orElseThrow().capture(LoginValues.unread(), now, "naver.com", "nid.naver.com");
+
+        assertThat(logins.done(browser(OWNER), key).notice()).isEqualTo("reenter");
+        assertThat(savedValues).isEmpty();
+    }
+
+
+    @ParameterizedTest
+    @CsvSource({"false, false", "false, true", "true, false", "true, true"})
+    @DisplayName("카드로 아이디를 내고 2차 비밀번호 화면으로 판단한 뒤나 판단하는 동안 원격 화면에서 같은 아이디와 비밀번호를 함께 내면, 이어서 PIN 을 내도 저장할 값을 다시 묻는다")
+    void sameUsernameOnSecondPasswordScreenAsksAgain(boolean whileJudging, boolean pinNext) {
+        UUID key = screenAfterUsername(whileJudging ? PASSWORD_ONLY : SECOND_PASSWORD.formatted("human"));
+        savedValues.clear();
+        Instant asked = now;
+        now = now.plusSeconds(1);
+
+        typedBothOnScreen(key, USER, SECRET, "login-field");
+        if (whileJudging) {
+            logins.entry(browser(OWNER), key).orElseThrow().judgedPassword(secondPassword(), asked);
+        }
+        if (pinNext) {
+            typedOnScreen(key, "482913", "pin-field");
+        }
+
+        assertThat(readUntilDone(key).notice()).isEqualTo("reenter");
+        assertThat(savedValues).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("보안 키패드 칸을 지난 뒤 값을 읽은 비밀번호는 로그인 비밀번호인지 몰라 저장하지 않고 다시 묻는다")
     void typedAfterKeypadAsksAgain() {
         UUID key = screenAfterUsername(PASSWORD_ONLY);

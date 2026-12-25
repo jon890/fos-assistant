@@ -1099,8 +1099,10 @@ final class LoginEntry {
             onSecondPassword = true;
             if (got != null && got.at().isAfter(asked) && passwordBefore(got.site(), null).isEmpty()) {
                 boolean named = got.username() != null;
+                // 이미 낸 아이디와 함께 냈으면 생년월일이 아니라 로그인 값이다. 어느 비밀번호인지 확실하지 않아 끝에서 묻는다
+                mixed = sameUsername(got.site(), got.username());
                 dropCaptured(got);
-                onlySecondPassword = !named || usedUsername(got.site());
+                onlySecondPassword = !mixed && (!named || usedUsername(got.site()));
             }
         } else if (judgment.login() && (judgment.password() != null || judgment.username() != null)) {
             onSecondPassword = false;
@@ -1304,7 +1306,7 @@ final class LoginEntry {
                 return;
             }
             if (password.isEmpty()) {
-                if (passwordBefore(site, captured.get()).isEmpty()) {
+                if (!mixed && passwordBefore(site, captured.get()).isEmpty()) {
                     // 키패드로만 넣는 사이트는 저장해도 자동으로 넣지 못한다. 뒤에 읽은 값이 없으면 저장할 값을 다시 묻지 않는다
                     passwordUnread = true;
                     onlySecondPassword = true;
@@ -1367,6 +1369,7 @@ final class LoginEntry {
                 earlier = null;
                 mixed = !sameField;
             }
+            mixed = mixed || earlier == null && sameUsername(site, name);
             onlySecondPassword = earlier == null && !mixed && (name == null || usedUsername(site));
             return false;
         }
@@ -1392,6 +1395,12 @@ final class LoginEntry {
     /** 이 로그인에서 카드나 저장한 값으로 아이디를 이미 냈는가. 그 뒤에 함께 온 글자는 아이디가 아니라 생년월일이나 계좌번호로 본다. */
     private boolean usedUsername(String site) {
         return savedUsername != null || cardUsername(site);
+    }
+
+
+    /** 함께 온 글자가 이 로그인에서 카드나 저장한 값으로 낸 아이디와 같은가. */
+    private boolean sameUsername(String site, byte[] name) {
+        return name != null && (Arrays.equals(name, savedUsername) || cardUsername(site) && Arrays.equals(name, current.username()));
     }
 
 
