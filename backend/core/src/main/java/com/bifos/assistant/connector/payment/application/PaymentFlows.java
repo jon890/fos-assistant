@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.payment.application;
 
+import com.bifos.assistant.chat.conversation.application.ContinuedRuns;
 import com.bifos.assistant.chat.delivery.application.ResultDeliveryReads;
 import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.browser.domain.BrowserKey;
@@ -18,7 +19,6 @@ import com.bifos.assistant.connector.payment.application.dto.PaymentJudgement;
 import com.bifos.assistant.connector.payment.application.dto.PaymentOrderVerdict;
 import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
-import com.bifos.assistant.chat.turn.application.ContinuedRuns;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.connector.payment.domain.PaymentApproval;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
