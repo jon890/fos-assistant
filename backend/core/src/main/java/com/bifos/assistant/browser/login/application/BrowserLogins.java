@@ -102,6 +102,12 @@ public class BrowserLogins {
     }
 
 
+    /** 카드를 내기 전에 그 화면을 판단한 모델이 사이트가 로그인을 막았다고 보았다. 카드에 남긴다. */
+    public void siteBlocked(UUID key, Long userId) {
+        cards.siteBlocked(key, userId, null);
+    }
+
+
     /** 비서가 로그인을 요청해 적은 넘기기다. 그 카드의 진행 기록도 같은 맥락으로 판단한다. */
     public void loginRequested(UUID key, BrowserKey browserKey) {
         requestedKeys.put(key, browserKey.userId());
@@ -112,6 +118,7 @@ public class BrowserLogins {
 
     private LoginEntry newEntry(UUID key, BrowserKey browserKey) {
         LoginEntry entry = new LoginEntry(browserKey, clock.instant());
+        entry.card = key;
         entry.loginRequested = Objects.equals(requestedKeys.get(key), browserKey.userId());
         if (!closed.containsKey(key)) {
             entry.saving = cards.answers(key);
@@ -959,11 +966,19 @@ public class BrowserLogins {
 
     /** 다시 로그인이 남긴 로그인 탭을 카드가 이어받는다(설계 「PR3 꺼내기 전 확인」). 받은 값이 없어 저장하지 않고, 기록이 있거나 닫혔으면 탭을 닫는다. */
     public void adopt(UUID key, BrowserKey browserKey, Relogin result) {
+        if (result.siteBlocked()) {
+            // 카드가 서기 전에 저장한 로그인을 해 보다 막혔다. 넘길 탭이 없어도 카드에 남긴다
+            cards.siteBlocked(key, browserKey.userId(), result.site());
+        }
         LoginValueAnswers answers = inherit(key, browserKey, result);
         if (result.tab() == null) {
             return;
         }
         LoginEntry entry = taken(browserKey, result.tab());
+        entry.card = key;
+        if (result.siteBlocked()) {
+            entry.siteBlocked.set(true);
+        }
         entry.tab = result.tab();
         entry.site = result.site();
         entry.saving = answers;
