@@ -1820,7 +1820,7 @@ class McpBrowserTabToolsTest {
         for (boolean different : List.of(false, true)) {
             assertThat(paymentHandoffs.open(dad.id(), caller.id(), "TAB2", PaymentHandoffs.Stage.ORDER_SHEET,
                 new PaymentHandoffs.Order("가게", "컵", List.of(), 1, 18900L, different)).message())
-                .as("다른 주문이라고 밝힘=" + different).contains("결제 결과가 확인되지 않았다", "주문서를 다시 넘기지 않고").doesNotContain("differentOrder");
+                    .as("다른 주문이라고 밝힘=" + different).contains("결제 결과가 확인되지 않았다", "주문서를 다시 넘기지 않고").doesNotContain("differentOrder");
         }
     }
 
@@ -1838,6 +1838,49 @@ class McpBrowserTabToolsTest {
             default -> flow.withPhase(phase);
         });
         return caller;
+    }
+
+
+    @ParameterizedTest(name = "고른 카드 있음={0}, 단계={1}")
+    @CsvSource({"false,DONE", "false,PAYMENT_CONFIRMED", "false,UNKNOWN", "false,LOOKUP", "true,DONE", "true,UNKNOWN"})
+    @DisplayName("주문서까지만 맡은 일이 넘긴 주문서가 완료나 결과 모름으로 끝났거나 확인하는 중이면, 화면을 다시 읽어도 넘기라고 하지 않고 넘기기도 거절한다")
+    void stopsHandingPreparedSheetAgain(boolean chosen, PaymentPhase phase) throws Exception {
+        answeredPreparation(chosen, phase);
+
+        assertThat(readMessage()).contains("이미 사람에게 넘겼다", "다시 넘기지 않는다").doesNotContain("handoff_required", "넘겨 달라고 했으면");
+        assertThat(text(call("browser_page_act", withOrder(stopAtPayment(), true)))).doesNotContain("handed_off");
+        assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();
+        assertThat(service.acts).isEmpty();
+    }
+
+
+    @ParameterizedTest(name = "고른 카드 있음={0}, 단계={1}")
+    @CsvSource({"false,TODO_DONE", "false,STOPPED", "true,TODO_DONE", "true,STOPPED"})
+    @DisplayName("주문서까지만 맡은 일에서 사용자가 닫은 결제가 있으면 화면을 읽을 때 넘기기가 거절될 조건을 먼저 알리고, 그대로 하면 다른 상품은 넘어간다")
+    void tellsClosedPaymentWhilePreparing(boolean chosen, PaymentPhase phase) throws Exception {
+        answeredPreparation(chosen, phase);
+
+        assertThat(readMessage()).contains("사용자가 닫았거나 내역에서 확인된 결제가 있다", "order.differentOrder 를 true 로", "주문서까지만 맡은 일");
+        assertThat(text(call("browser_page_act", withOrder(stopAtPayment(), false)))).doesNotContain("handed_off");
+        assertThat(text(call("browser_page_act", withOrder(stopAtPayment(), true)))).contains("handed_off");
+        assertThat(service.acts).isEmpty();
+    }
+
+
+    /** 주문서까지만 맡은 일이 사용자의 부탁으로 넘긴 주문서에 사람이 응답했다. */
+    private void answeredPreparation(boolean chosen, PaymentPhase phase) throws Exception {
+        startPurchasePlan();
+        var caller = takeChoicePurchase("PREPARE");
+        if (chosen) {
+            offerCup(caller);
+            jdbc.update("UPDATE product_offer SET status = 'CHOSEN' WHERE conversation_id = ?", conversation.id());
+        }
+        openPaymentScreen();
+        call("browser_page_read", json.createObjectNode());
+        assertThat(text(call("browser_page_act", stopAtPayment()))).contains("handed_off");
+        answer(actions.findPaymentRootsOfSubtask(caller.subtaskId()).getFirst(), phase);
+        // 사람이 응답하면 멈춘 하위 작업이 새 실행으로 깨어난다
+        runAgain(caller.subtaskId(), now -> assertThat(tasks.requeue(caller.subtaskId(), tasks.findById(caller.subtaskId()).orElseThrow().updatedAt(), now)).isOne());
     }
 
 
