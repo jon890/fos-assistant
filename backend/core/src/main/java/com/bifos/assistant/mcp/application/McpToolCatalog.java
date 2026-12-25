@@ -45,7 +45,7 @@ public class McpToolCatalog {
         Map.entry("memory_read", "Read the full body of a saved memory item by its id."),
         Map.entry("memory_search", "Search saved memories and documents by text, or list career documents by kind."),
         Map.entry("memory_remember", "Remember a lasting fact or preference about the user as a memory."),
-        Map.entry(McpMemoryKindsTool.NAME, "Set the career document kinds of a saved memory without changing its text."),
+        Map.entry("memory_set_kinds", "Set the career document kinds of a saved memory without changing its text."),
         Map.entry("memory_forget", "Forget (delete) a memory the user explicitly asked to remove."),
         Map.entry("knowledge_write", "Write, update, or merge a personal document of the user in a chosen memory area."),
         Map.entry("knowledge_archive", "Archive a knowledge document or memory so it can be restored later."),
