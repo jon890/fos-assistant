@@ -10,6 +10,8 @@ import {
 import { MINIMUM_BUN_VERSION } from "./constants.ts";
 import { createToolRegistration } from "./tool-registration.ts";
 import { registerReadTools } from "./read-tools.ts";
+import { registerAttachmentTool } from "./attachment-tool.ts";
+import { isExtractProcess, runExtractProcess } from "./attachment-process.ts";
 import { registerDraftTool, registerSendTools } from "./mail-tools.ts";
 import { registerModifyLabelsTool, registerLabelTools } from "./label-tools.ts";
 import { registerFilterTools } from "./filter-tools.ts";
@@ -24,6 +26,7 @@ export function createGmailServer(options: GmailOptions = {}) {
   const server = new McpServer({ name: "fos-gmail", version: "1.0.0" });
   const register = createToolRegistration(server);
   registerReadTools(register, gmail);
+  registerAttachmentTool(register, gmail);
   registerDraftTool(register, gmail);
   registerModifyLabelsTool(register, gmail);
   registerSendTools(register, gmail);
@@ -60,7 +63,9 @@ export async function runGmailServer(options: GmailOptions = {}) {
 }
 
 if (import.meta.main) {
-  if (!isSupportedBunVersion(Bun.version)) {
+  if (isExtractProcess(process.argv)) {
+    runExtractProcess();
+  } else if (!isSupportedBunVersion(Bun.version)) {
     process.stderr.write(
       `GMAIL_MCP_UNSUPPORTED_BUN_VERSION: expected Bun ${MINIMUM_BUN_VERSION.join(".")} or later, got ${Bun.version}\n`,
     );

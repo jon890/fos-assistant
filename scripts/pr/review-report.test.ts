@@ -552,6 +552,12 @@ test("길이가 다르거나 짝이 맞지 않는 백틱이 있는 줄은 코드
   assert.equal(plain("``<b>``"), "``<b>``");
 });
 
+test("줄 안의 코드에 든 물결은 그대로 두고 코드 밖의 물결만 글자로 바꾼다", () => {
+  assert.equal(plain("`~~~` 로 연다"), "`~~~` 로 연다");
+  const waves = "&#126;".repeat(3);
+  assert.equal(plain("`~~~` 와 ~~~"), `\`~~~\` 와 ${waves}`);
+});
+
 test("인용이나 깊은 들여쓰기 안의 코드 블록 표시는 글자로 바꾸고 뒤의 글을 삼키지 않는다", () => {
   const ticks = "&#96;".repeat(3);
   assert.equal(

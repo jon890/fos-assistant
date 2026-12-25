@@ -4,6 +4,7 @@ import { mergeFrames } from "./frames.ts";
 import { pageExpression } from "./page-read.ts";
 import { framesSafe, photoExpression } from "./photo-check.ts";
 import { allowSite, ScreenFailure, type SiteRules } from "./sites.ts";
+import { typedCodes } from "./typed-codes.ts";
 
 const maxEncoded = Math.floor((2 * 1024 * 1024 * 4) / 3);
 type PageValue = Parameters<typeof mergeFrames>[2] & { url: string };
@@ -90,7 +91,15 @@ export async function readScreen(
   if (documentUrl?.startsWith("chrome-error://"))
     throw new ScreenFailure("page_unreachable");
   if (beforeUrl !== documentUrl) throw new ScreenFailure("page_changed");
-  if (!photo) await mergeFrames(session, frameTree, value, rules, maxText);
+  if (!photo) {
+    await mergeFrames(session, frameTree, value, rules, maxText);
+    for (const row of value.elements) {
+      if (!row.shown_code || !typedCodes.has(String(row.shown_code))) continue;
+      delete row.shown_code;
+      row.value_withheld = true;
+      row.value_present = true;
+    }
+  }
   const readable = (url: string) => {
     try {
       allowSite(url, rules);
@@ -106,12 +115,13 @@ export async function readScreen(
       return url === "about:blank" || url === "about:srcdoc" || readable(url);
     });
   const checkPhoto = async (
-    top: { safe?: boolean },
+    top: { safe?: boolean; codes?: string[] },
     tree: Protocol.Page.FrameTree,
     engine: string,
   ) => {
     if (
       top.safe !== true ||
+      top.codes?.some((code) => typedCodes.has(code)) ||
       !actualFramesReadable() ||
       !framesReadable(tree, readable) ||
       !(await framesSafe(page, session, engine, tree))

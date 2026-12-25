@@ -84,12 +84,7 @@ export const loginForm = (command) => {
       document.documentElement &&
       document.documentElement.setAttribute(MARK, "");
     mark();
-    listen("input", (event) => {
-      mark();
-      const el = event.composedPath()[0];
-      if (event.isTrusted && el instanceof HTMLInputElement)
-        el.setAttribute("data-fos-filled", "");
-    });
+    listen("input", mark);
     const send = () => {
       const { inputs, kinds, state } = scan();
       const count = (kind) => kinds.filter((each) => each === kind).length;
@@ -207,8 +202,6 @@ export const loginForm = (command) => {
     const el = find(command.n, command.kind);
     if (!el) return { ...state, ok: false };
     document.documentElement.setAttribute(MARK, "");
-    // 화면 읽기가 넣은 값을 사이트가 띄운 코드로 알려 주지 않게 한다(screen-parts.ts 의 wasTyped)
-    el.setAttribute("data-fos-filled", "");
     el.scrollIntoView({ block: "center" });
     el.focus();
     // 이미 있던 글은 고른 채로 두어 넣는 글자가 바꾸게 한다
