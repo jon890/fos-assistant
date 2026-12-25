@@ -208,10 +208,10 @@ public class BrowserGiveBackResumer {
             return;
         }
         try {
-            // 카드 단추가 만든 글이라 화면이 말풍선을 그리지 않는다
+            // 카드 단추가 만든 글이라 화면이 말풍선을 그리지 않는다. 카드를 띄운 실행을 함께 남겨 이어 간 답이 어느 부탁의 일인지 알게 한다
             boolean evaluation = card.originExecutionId() != null && executions.findById(card.originExecutionId())
                 .map(AgentExecution::quotaScope).orElse(null) == QuotaScope.EVALUATION;
-            pending.enqueueCard(user, conversation.id(), text, evaluation);
+            pending.enqueueCard(user, conversation.id(), text, card.originExecutionId(), evaluation);
         } catch (RuntimeException ex) {
             log.warn("browser give back pending message failed actionId={} kind={}", card.publicId(), ex.getClass().getSimpleName());
             buttons.continueAfterGiveBack(user, card, text);

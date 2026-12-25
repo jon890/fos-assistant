@@ -2,12 +2,14 @@ package com.bifos.assistant.chat.conversation.domain;
 
 import com.bifos.assistant.chat.conversation.domain.type.SteerState;
 import com.bifos.assistant.chat.conversation.domain.type.TextSource;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -74,13 +76,14 @@ public record SentParts(List<Part> parts, StoppedQuestionRef stoppedQuestion, bo
      * @param card 카드 단추가 만든 이어 가기 글이면 참, 아니면 null 이다. 화면이 이 조각을 그리지 않는다. 실행 입력과 저장한 본문은 다른 글과 같다
      * @param button 제안의 「시작하기」 나 승인 카드의 「다시 시도」 처럼 단추가 대신 넣은 글이면 참, 아니면 null 이다. 화면은 다른 글처럼 그린다. 사용자가 직접 쓴 글로 세지
      * 않는 데만 쓴다
+     * @param originExecutionId 카드 글이면 그 카드를 띄운 실행이다. 모르거나 카드 글이 아니면 null 이다. 화면에는 보내지 않는다
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Part(long pendingId, int length, Instant sentAt, Long replyMessageId, ResumeRef resume, SteerState line, Boolean card,
-        Boolean button) {
+        Boolean button, @JsonIgnore Long originExecutionId) {
 
         public Part(long pendingId, int length, Instant sentAt, Long replyMessageId, ResumeRef resume, SteerState line) {
-            this(pendingId, length, sentAt, replyMessageId, resume, line, null, null);
+            this(pendingId, length, sentAt, replyMessageId, resume, line, null, null, null);
         }
 
 
@@ -106,16 +109,26 @@ public record SentParts(List<Part> parts, StoppedQuestionRef stoppedQuestion, bo
     }
 
 
-    /** 모든 글이 카드 단추가 만든 이어 가기 글인가. 사용자가 쓴 글이 하나라도 함께 있으면 아니다. */
-    boolean cardOnly() {
-        return parts.stream().allMatch(part -> Boolean.TRUE.equals(part.card()));
+    /** 카드 글이 잇는 실행들이다. 카드를 모르는 글이나 사용자가 쓴 글이 하나라도 함께 있으면 새 부탁이라 비어 있다. */
+    public Set<Long> continuedExecutionIds() {
+        return parts.stream().allMatch(part -> Boolean.TRUE.equals(part.card()) && part.originExecutionId() != null)
+            ? parts.stream().map(Part::originExecutionId).collect(Collectors.toUnmodifiableSet()) : Set.of();
     }
 
 
-    /** 대기 줄을 거치지 않고 바로 보낸 글의 경계다. 대기 번호가 없어 0 이다. 사용자가 쓴 글이면 표시할 것이 없어 null 이다. */
     public static SentParts of(TextSource source, String content, Instant sentAt) {
+        return of(source, null, content, sentAt);
+    }
+
+
+    /**
+     * 대기 줄을 거치지 않고 바로 보낸 글의 경계다. 대기 번호가 없어 0 이다. 사용자가 쓴 글이면 표시할 것이 없어 null 이다.
+     *
+     * @param originExecutionId 카드 글이면 그 카드를 띄운 실행. 모르면 null 이다
+     */
+    public static SentParts of(TextSource source, Long originExecutionId, String content, Instant sentAt) {
         return source == TextSource.PERSON ? null
-            : new SentParts(List.of(new Part(0L, content.length(), sentAt, null, null, null, source.card(), source.button())));
+            : new SentParts(List.of(new Part(0L, content.length(), sentAt, null, null, null, source.card(), source.button(), originExecutionId)));
     }
 
 
@@ -226,7 +239,7 @@ public record SentParts(List<Part> parts, StoppedQuestionRef stoppedQuestion, bo
     public String encode() {
         List<StoredPart> stored = parts.stream()
             .map(part -> new StoredPart(part.pendingId(), part.length(), part.sentAt().toString(), part.replyMessageId(), part.resume(),
-                part.line() == null ? null : part.line().name(), part.card(), part.button()))
+                part.line() == null ? null : part.line().name(), part.card(), part.button(), part.originExecutionId()))
             .toList();
         return JSON.writeValueAsString(new Stored(VERSION, stored, stoppedQuestion, byServer ? true : null));
     }
@@ -245,7 +258,7 @@ public record SentParts(List<Part> parts, StoppedQuestionRef stoppedQuestion, bo
             }
             return new SentParts(stored.parts().stream()
                 .map(part -> new Part(part.pendingId(), part.length(), Instant.parse(part.sentAt()), part.replyMessageId(),
-                    ResumeRef.readable(part.resume()), lineOf(part.line()), part.card(), part.button()))
+                    ResumeRef.readable(part.resume()), lineOf(part.line()), part.card(), part.button(), part.originExecutionId()))
                 .toList(), StoppedQuestionRef.readable(stored.stoppedQuestion()), Boolean.TRUE.equals(stored.byServer()));
         } catch (JacksonException | DateTimeParseException ex) {
             return null;
@@ -273,7 +286,7 @@ public record SentParts(List<Part> parts, StoppedQuestionRef stoppedQuestion, bo
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private record StoredPart(Long pendingId, Integer length, String sentAt, Long replyMessageId, ResumeRef resume, String line, Boolean card,
-        Boolean button) {
+        Boolean button, Long originExecutionId) {
 
         boolean incomplete() {
             return pendingId == null || length == null || length < 0 || sentAt == null;

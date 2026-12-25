@@ -15,6 +15,7 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import lombok.Getter;
 import lombok.experimental.Accessors;
 
@@ -177,9 +178,9 @@ public class ChatMessage {
     }
 
 
-    /** 카드 단추가 만든 이어 가기 글만 있는 메시지인가. 새 부탁이 아니라 앞 질문의 일을 잇는다. */
-    public boolean cardContinuation() {
-        return sentParts != null && sentParts.cardOnly();
+    /** 카드 단추가 만든 이어 가기 글만 있는 메시지면 그 카드들을 띄운 실행이다. 사용자가 쓴 글이 함께 있으면 새 부탁이라 비어 있다. */
+    public Set<Long> continuedExecutionIds() {
+        return sentParts == null ? Set.of() : sentParts.continuedExecutionIds();
     }
 
 
