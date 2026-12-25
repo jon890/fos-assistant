@@ -1,5 +1,6 @@
 package com.bifos.assistant.usage.subagent.domain;
 
+import com.bifos.assistant.usage.subagent.domain.type.SubagentUsageStatus;
 import java.time.Instant;
 
 /**
@@ -11,7 +12,7 @@ import java.time.Instant;
  * @param agentId 부모 실행의 에이전트 번호
  * @param parentStartedAt 부모 실행의 시작 시각. 날짜 축이 이 값으로 날짜를 뽑는다
  * @param runtimeFingerprint 부모 실행의 문맥 지문. 없으면 null
- * @param status 원장 줄의 상태. {@code WAITING}, {@code DONE}, {@code EXPIRED} 중 하나
+ * @param status 원장 줄의 상태
  * @param provider 자식이 돈 provider. 읽지 못했으면 null
  * @param inputTokens cache 를 뺀 일반 입력 토큰
  */
@@ -19,7 +20,7 @@ public record SubagentLedgerRow(
     Long agentId,
     Instant parentStartedAt,
     String runtimeFingerprint,
-    String status,
+    SubagentUsageStatus status,
     String provider,
     String model,
     Long inputTokens,
@@ -31,7 +32,7 @@ public record SubagentLedgerRow(
 
     /** 종료를 확인해 사용량을 적은 줄인가. */
     public boolean recorded() {
-        return "DONE".equals(status);
+        return status == SubagentUsageStatus.DONE;
     }
 
 

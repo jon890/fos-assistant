@@ -87,7 +87,7 @@ public class DatabaseServerSecrets implements ServerSecrets {
 
 
     @Override
-    public void write(String name, String value, Map<String, Object> meta, Long updatedBy) {
+    public void write(String name, String value, Map<String, String> meta, Long updatedBy) {
         if (value == null || value.isEmpty()) {
             throw new IllegalArgumentException("server secret value is empty");
         }

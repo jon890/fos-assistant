@@ -43,7 +43,7 @@ public class ServerSecret extends AuditedEntity implements Persistable<String> {
     /** 비밀이 아닌 부가 값이다. 없으면 비어 있다. */
     @Convert(converter = ServerSecretMetaConverter.class)
     @Column(name = "meta_json", columnDefinition = "TEXT")
-    private Map<String, Object> meta = Map.of();
+    private Map<String, String> meta = Map.of();
 
     @Column(name = "updated_by")
     private Long updatedBy;
@@ -66,7 +66,7 @@ public class ServerSecret extends AuditedEntity implements Persistable<String> {
 
 
     /** 값을 감싼 채로 둔다 */
-    public void seal(String kekId, String sealedValue, String prefix, Map<String, Object> meta, Long updatedBy) {
+    public void seal(String kekId, String sealedValue, String prefix, Map<String, String> meta, Long updatedBy) {
         this.kekId = kekId;
         this.sealedValue = sealedValue;
         this.prefix = prefix;

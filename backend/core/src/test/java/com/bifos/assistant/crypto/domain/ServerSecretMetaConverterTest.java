@@ -18,7 +18,7 @@ class ServerSecretMetaConverterTest {
         for (String stored : List.of(
             "{\"publicKey\":\"demo-key\",\"subject\":\"mailto:demo@example.com\"}",
             "{\"clientId\":\"demo\",\"appSlug\":\"demo-app\"}",
-            "{\"clientId\":\"demo\",\"later\":{\"count\":3,\"on\":true,\"none\":null}}")) {
+            "{\"clientId\":\"demo\",\"later\":\"모르는 칸\"}")) {
             assertThat(converter.convertToDatabaseColumn(converter.convertToEntityAttribute(stored))).isEqualTo(stored);
         }
     }
@@ -33,6 +33,14 @@ class ServerSecretMetaConverterTest {
         for (String broken : List.of("", "{", "[]", "\"text\"")) {
             assertThat(converter.convertToEntityAttribute(broken)).as(broken).isEmpty();
         }
+    }
+
+
+    @Test
+    @DisplayName("글자가 아닌 값은 없는 것으로 읽는다")
+    void readsOnlyText() {
+        assertThat(converter.convertToEntityAttribute("{\"clientId\":\"demo\",\"count\":3,\"none\":null,\"later\":{\"on\":true}}"))
+            .isEqualTo(Map.of("clientId", "demo"));
     }
 
 

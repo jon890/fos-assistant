@@ -20,6 +20,7 @@ import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.infra.MemoryRepository;
 import com.bifos.assistant.memory.maintenance.application.MemoryMaintenanceRules.Proposal;
+import com.bifos.assistant.memory.maintenance.domain.MaintenanceEvidence.Duplicate;
 import com.bifos.assistant.memory.maintenance.domain.MaintenanceEvidence.Idle;
 import com.bifos.assistant.memory.maintenance.domain.type.MaintenanceAction;
 import java.time.Duration;
@@ -70,7 +71,26 @@ class MemoryMaintenanceApplierTest {
         boolean applied = applier.apply(new Proposal(seen, MaintenanceAction.ARCHIVE, new Idle(90, 1, MemoryRetrieval.SEARCH)), NOW);
 
         assertThat(applied).isTrue();
-        verify(events).applied(any(), any(), anyString(), eq(1), any(), any());
+        ArgumentCaptor<MaintenanceDetail> detail = ArgumentCaptor.forClass(MaintenanceDetail.class);
+        verify(events).applied(any(), any(), anyString(), eq(1), detail.capture(), any());
+        assertThat(new MaintenanceDetailConverter().convertToDatabaseColumn(detail.getValue())).as("저장하는 근거의 칸과 순서").isEqualTo(
+            "{\"ruleVersion\":4,\"mode\":\"APPLY\",\"evidence\":{\"idleDays\":90,\"unwantedMarks\":1,\"retrieval\":\"SEARCH\"}}");
+    }
+
+
+    @Test
+    @DisplayName("같은 글의 근거는 남긴 문서 번호와 같은 글의 수를 이 순서로 저장한다")
+    void savesSameTextEvidence() {
+        Memory seen = memory(1);
+        when(memories.findByIdForUpdate(7L)).thenReturn(Optional.of(memory(1)));
+        when(archiving.archiveByRule(any(), anyString())).thenReturn(true);
+
+        applier.apply(new Proposal(seen, MaintenanceAction.DEDUP, new Duplicate(3L, 2)), NOW);
+
+        ArgumentCaptor<MaintenanceDetail> detail = ArgumentCaptor.forClass(MaintenanceDetail.class);
+        verify(events).applied(any(), any(), anyString(), eq(1), detail.capture(), any());
+        assertThat(new MaintenanceDetailConverter().convertToDatabaseColumn(detail.getValue()))
+            .isEqualTo("{\"ruleVersion\":4,\"mode\":\"APPLY\",\"evidence\":{\"keepMemoryId\":3,\"sameCount\":2}}");
     }
 
 
