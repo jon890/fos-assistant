@@ -262,13 +262,13 @@ class McpToolCatalogTest {
 
 
     @Test
-    @DisplayName("조건 보고 도구는 적립, 기본값과 동의 기록을 받고, 동의 기록만 보내는 호출에 조건 칸을 요구하지 않는다")
+    @DisplayName("조건 보고 도구는 적립, 조합별 합계, 기본값과 동의 기록을 받고, 동의 기록만 보내는 호출에 조건 칸을 요구하지 않는다")
     @SuppressWarnings("unchecked")
     void previewReportTakesRewardsAndDefaults() {
         LiveProperties<DelegationProperties> settings = mock(LiveProperties.class);
         when(settings.current()).thenReturn(settings(20));
         var report = schema(catalog(settings).tools(), PurchaseCandidates.REPORT);
-        assertThat((Map<String, Object>)report.get("properties")).containsKeys("rewards", "preferred", "consent");
+        assertThat((Map<String, Object>)report.get("properties")).containsKeys("rewards", "combinations", "preferred", "consent");
         assertThat(report.get("required")).isEqualTo(List.of("offerId", "revision", "lookupId"));
     }
 
