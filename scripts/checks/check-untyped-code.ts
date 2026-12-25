@@ -110,6 +110,20 @@ function returnsFrom(tokens: Token[], afterType: number): boolean {
   return isWord(tokens[at]) && tokens[at + 1]?.text === "(";
 }
 
+/** `List.<Map<String, Object>>of()` 처럼 부르는 메서드에 타입 인자로 준 것인지 본다. 선언이 아니다. */
+function isCallArgument(tokens: Token[], type: number): boolean {
+  let depth = 0;
+  for (let at = type - 1; at > 0; at -= 1) {
+    const { text } = tokens[at];
+    if (text === ">") depth += 1;
+    else if (text === "<" && depth > 0) depth -= 1;
+    else if (text === "<" && tokens[at - 1].text === ".") return true;
+    else if (text !== "<" && !isWord(tokens[at]) && ![",", "."].includes(text))
+      return false;
+  }
+  return false;
+}
+
 /** 쉼표 뒤가 타입 인자로만 이어져 `>` 로 닫히는지 본다. */
 function closesType(tokens: Token[], comma: number): boolean {
   let depth = 0;
@@ -178,7 +192,11 @@ export function countUntyped(source: string): Counts {
   tokens.forEach((token, at) => {
     if (startsAt(tokens, at, STRING_OBJECT_MAP)) {
       add("stringObjectMap");
-      if (returnsFrom(tokens, at + STRING_OBJECT_MAP.length)) add("mapReturn");
+      if (
+        returnsFrom(tokens, at + STRING_OBJECT_MAP.length) &&
+        !isCallArgument(tokens, at)
+      )
+        add("mapReturn");
     }
     if (startsAt(tokens, at, WILDCARD_MAP)) add("wildcardMap");
     if (!token.string) return;

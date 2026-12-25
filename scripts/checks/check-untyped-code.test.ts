@@ -76,6 +76,14 @@ test("Map 을 돌려주는 메서드와 그 밖의 Map 을 나눠 센다", () =>
   assert.deepEqual(countUntyped(source), { stringObjectMap: 8, mapReturn: 5 });
 });
 
+test("타입 인자를 적어 부르는 것은 돌려주는 메서드로 세지 않는다", () => {
+  const source = `
+    var a = List.<Map<String, Object>>of();
+    var b = Map.<String, Map<String, Object>>of();
+    public <T> Map<String, Object> made(T value) { return null; }`;
+  assert.deepEqual(countUntyped(source), { stringObjectMap: 3, mapReturn: 1 });
+});
+
 test("주석과 문자열 안의 글은 세지 않는다", () => {
   const source = `
     /** Map<String, Object> 와 "a".equals(b), Map<?, ?> */

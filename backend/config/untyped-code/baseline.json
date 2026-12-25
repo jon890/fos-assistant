@@ -156,7 +156,7 @@
     "backend/core/src/main/java/com/bifos/assistant/mcp/application/McpReportTool.java": {"mapReturn":3,"stringObjectMap":6},
     "backend/core/src/main/java/com/bifos/assistant/mcp/application/McpSimilarTopics.java": {"mapReturn":2,"stringObjectMap":3},
     "backend/core/src/main/java/com/bifos/assistant/mcp/application/McpTaskTools.java": {"mapReturn":9,"stringObjectMap":12,"literalEquals":1,"literalStatus":1},
-    "backend/core/src/main/java/com/bifos/assistant/mcp/application/McpToolCatalog.java": {"mapReturn":8,"stringObjectMap":11,"wildcardMap":3},
+    "backend/core/src/main/java/com/bifos/assistant/mcp/application/McpToolCatalog.java": {"mapReturn":5,"stringObjectMap":11,"wildcardMap":3},
     "backend/core/src/main/java/com/bifos/assistant/mcp/application/McpToolService.java": {"mapReturn":31,"stringObjectMap":43,"wildcardMap":1,"literalEquals":1},
     "backend/core/src/main/java/com/bifos/assistant/mcp/application/McpWorkTools.java": {"mapReturn":15,"stringObjectMap":31,"literalStatus":1},
     "backend/core/src/main/java/com/bifos/assistant/mcp/application/dto/PaymentTabResult.java": {"stringObjectMap":1},
