@@ -3021,7 +3021,8 @@ class McpBrowserTabToolsTest {
         List<LoginJudgeRun> asked = productScreen(run -> PRESSABLE);
 
         assertThat(text(call("browser_page_act", money(act("e3", "click", null), "payment", true)))).contains("purchase_approval_required");
-        assertThat(text(call("browser_page_act", money(act("e3", "click", null), "payment", false)))).contains("payment_handoff_required", "handoff_required");
+        assertThat(text(call("browser_page_act", money(act("e3", "click", null), "payment", false)))).contains("payment_handoff_required", "handoff_required",
+            "order 에 화면의 주문 요약").doesNotContain("browser_handoff");
 
         assertThat(asked).isEmpty();
         assertThat(service.acts).isEmpty();

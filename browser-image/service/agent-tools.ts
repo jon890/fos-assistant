@@ -582,7 +582,10 @@ export const texts: Readonly<Record<string, string>> = {
   "money.person.message":
     "누르면 돈이 나가는 단추라 누르지 않았다. 사용자가 직접 누른다.",
   "money.person.next":
-    "browser_page_act 에 그 단추 누르기 하나만 담고 handoff_required 를 true, handoff_reason 을 payment 로 보내 사용자에게 넘긴다. money 는 보내지 않는다",
+    "browser_page_act 에 purchase 와 money 없이 그 단추 누르기 하나만 담고 " +
+    PAYMENT_HANDOFF_FIELDS +
+    "order 에는 " +
+    ORDER_SUMMARY.replace(/\.$/, ""),
   "money.submission.message":
     "승인한 구매의 결제 단추는 제출 내용을 함께 보내야 누른다. 누르지 않았다.",
   "money.submission.next":
