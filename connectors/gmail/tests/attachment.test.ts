@@ -398,6 +398,19 @@ test("메일이 us-ascii 나 iso-8859-1 로 잘못 적은 EUC-KR 파일도 한�
   ).toBe("あ");
 });
 
+test("iso-8859-1 로 맞게 적은 서유럽 글은 통화 기호까지 그대로 읽는다", async () => {
+  const text = "Total £100.00 für Größe";
+  expect(
+    (
+      await readFile(
+        "a.txt",
+        "text/plain; charset=iso-8859-1",
+        new Uint8Array(Buffer.from(text, "latin1")),
+      )
+    ).text,
+  ).toBe(text);
+});
+
 test("HTML 첨부는 script 를 실행하지 않고 보이는 글만 읽는다", async () => {
   const body = await readFile(
     "bill.html",

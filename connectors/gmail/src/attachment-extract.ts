@@ -26,12 +26,14 @@ function isExecutable(bytes: Uint8Array) {
   ].some((magic) => startsWith(bytes, magic));
 }
 
-/** 메일 프로그램이 내용을 보지 않고 적는 표시다. UTF-8 이 아닌 국내 파일에 붙으면 틀린 값이다. */
-const UNRELIABLE_CHARSET = /^(?:utf-?8|(?:us-)?ascii|iso-?8859-1|latin-?1)$/i;
+const UTF8_CHARSET = /^utf-?8$/i;
+/** 메일 프로그램이 내용을 보지 않고 적기도 하는 표시다. 국내 EUC-KR 파일에도 붙는다. */
+const WESTERN_CHARSET = /^(?:(?:us-)?ascii|iso-?8859-1|latin-?1)$/i;
 
 /**
  * 글 파일을 읽는다. UTF-8 로 맞게 읽히면 그 값을 쓰고, 아니면 메일이나 HTML 이 적은 글자 집합을,
- * 그것도 없거나 믿을 수 없으면 국내 은행과 엑셀이 흔히 쓰는 EUC-KR(CP949) 로 읽는다.
+ * 그것도 없으면 국내 은행과 엑셀이 흔히 쓰는 EUC-KR(CP949) 로 읽는다.
+ * 서유럽 글자 집합이라고 적었으면 EUC-KR 로 맞게 읽히지 않을 때만 적힌 대로 읽는다.
  */
 function decodeText(bytes: Uint8Array, charset: string, html: boolean) {
   if (startsWith(bytes, [0xff, 0xfe]))
@@ -47,15 +49,24 @@ function decodeText(bytes: Uint8Array, charset: string, html: boolean) {
   const meta = html
     ? /<meta[^>]{0,200}charset\s*=\s*["']?([\w-]+)/i.exec(head)?.[1]
     : undefined;
-  for (const label of [charset, meta]) {
-    if (!label || UNRELIABLE_CHARSET.test(label)) continue;
+  const labels = [charset, meta].filter(
+    (label) => label && !UTF8_CHARSET.test(label),
+  );
+  const western = labels.some((label) => WESTERN_CHARSET.test(label!));
+  for (const label of labels) {
+    if (WESTERN_CHARSET.test(label!)) continue;
     try {
       return new TextDecoder(label).decode(bytes);
     } catch {
       // 모르는 글자 집합이다.
     }
   }
-  return new TextDecoder("euc-kr").decode(bytes);
+  try {
+    return new TextDecoder("euc-kr", { fatal: western }).decode(bytes);
+  } catch {
+    // TextDecoder 는 us-ascii 와 iso-8859-1 을 모두 windows-1252 로 읽는다.
+    return new TextDecoder("windows-1252").decode(bytes);
+  }
 }
 
 /**
