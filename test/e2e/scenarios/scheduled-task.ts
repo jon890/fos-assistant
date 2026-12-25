@@ -1,6 +1,6 @@
 import { serviceLocalDateTime } from "../../../web/packages/shared/src/lib/service-time.ts";
 /**
- * 예약 작업이 정한 시각에 발화해 작업 주인의 대화를 열고, 쓰기 도구를 승인 카드 없이 실행하는지 본다.
+ * 예약 작업이 정한 시각에 발화해 작업 주인의 대화를 열고, 읽기 도구만 실행하고 쓰기 도구는 승인 카드 없이 거절하는지 본다.
  * 연결을 비공개 에이전트에 붙인 뒤 예약 작업으로 도구를 부른다. 끝에서 작업과 에이전트를 지우고 연결을 해제한다.
  */
 import {
@@ -84,13 +84,14 @@ export const scheduledTaskScenario: Scenario = {
       const agent = await setup.attachedAgent("예약 시험 비서");
 
       step(
-        "연결을 붙인 그 에이전트로 쓰기 도구를 부르는 한 번 도는 작업을 3초 뒤로 만든다",
+        "연결을 붙인 그 에이전트로 읽기와 쓰기 도구를 부르는 한 번 도는 작업을 3초 뒤로 만든다",
       );
       // 작업은 기본 비서로 돈다(스펙 assistant-hub REQ7). 연결을 붙인 에이전트를 잠시 dad 의 기본 비서로 둔다.
       await usePrimaryTemporarily(context, context.tokens.dad, agent.code);
-      const hermesTool = `${PREFIX}write_note`;
+      const readTool = `${PREFIX}list_scopes`;
+      const writeTool = `${PREFIX}write_note`;
       const argsJson = JSON.stringify({ text: "예약으로 남길 글" });
-      const instruction = `${CONNECTOR_TOOL_PROBE}\n${hermesTool} ${argsJson}`;
+      const instruction = `${CONNECTOR_TOOL_PROBE}\n${readTool} {}\n${writeTool} ${argsJson}`;
       const created = expectStatus(
         await call(context, "/tasks", {
           method: "POST",
@@ -137,16 +138,21 @@ export const scheduledTaskScenario: Scenario = {
         `발화 줄에 대화가 없다: ${JSON.stringify(finished)}`,
       );
 
-      step("예약 실행은 쓰기 도구를 한 번 부르고 승인 카드를 남기지 않는다");
+      step("예약 실행은 읽기 도구만 실행하고, 쓰기 도구는 승인 카드 없이 거절한다");
       const calls = context.hermes
         .connectorToolCalls()
         .filter((entry) => entry.profile === agent.profile);
       expect(
         JSON.stringify(calls) ===
           JSON.stringify([
-            { profile: agent.profile, hermesTool, argsJson, via: "hook" },
+            {
+              profile: agent.profile,
+              hermesTool: readTool,
+              argsJson: "{}",
+              via: "hook",
+            },
           ]),
-        `예약 쓰기 호출이 한 번 실행되지 않았다: ${JSON.stringify(calls)}`,
+        `예약 실행이 읽기 도구 한 번만 실행하지 않았다: ${JSON.stringify(calls)}`,
       );
       const actions = expectStatus(
         await call(
