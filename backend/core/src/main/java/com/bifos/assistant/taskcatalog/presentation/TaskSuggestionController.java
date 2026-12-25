@@ -3,6 +3,7 @@ package com.bifos.assistant.taskcatalog.presentation;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.taskcatalog.application.SuggestionCards;
 import com.bifos.assistant.taskcatalog.presentation.TaskSuggestionDtos.HideSuggestionRequest;
+import com.bifos.assistant.taskcatalog.presentation.TaskSuggestionDtos.ShownSuggestionsRequest;
 import com.bifos.assistant.taskcatalog.presentation.TaskSuggestionDtos.SuggestionStartView;
 import com.bifos.assistant.taskcatalog.presentation.TaskSuggestionDtos.SuggestionsResponse;
 import jakarta.validation.Valid;
@@ -43,6 +44,14 @@ public class TaskSuggestionController {
     }
 
 
+    /** 화면에 보인 카드의 번호를 적는다. 요청자의 그날 카드가 아닌 번호는 조용히 버린다. */
+    @PostMapping("/shown")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void shown(@Valid @RequestBody ShownSuggestionsRequest request) {
+        cards.seen(currentUser.require(), request.ids().stream().map(TaskSuggestionDtos::requireId).toList());
+    }
+
+
     /** 그 제안을 시작했다고 적고 목표 글과 단계를 돌려준다. 화면이 시작 글로 만들어 기본 대화에 보낸다. */
     @PostMapping("/{id}/start")
     public SuggestionStartView start(@PathVariable String id) {
@@ -55,6 +64,14 @@ public class TaskSuggestionController {
     public void hide(@PathVariable String id,
         @Valid @RequestBody(required = false) HideSuggestionRequest request) {
         cards.hide(currentUser.require(), TaskSuggestionDtos.requireId(id), request == null ? null : request.requestKey());
+    }
+
+
+    /** 그 제안을 그날 목록에서 빼고 빼 달라고 했다고 적는다. 다음 제안에서 같은 근거를 막지 않는다. */
+    @PostMapping("/{id}/exclude")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void exclude(@PathVariable String id) {
+        cards.exclude(currentUser.require(), TaskSuggestionDtos.requireId(id));
     }
 
 

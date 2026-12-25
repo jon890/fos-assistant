@@ -108,7 +108,7 @@ class DelegationTargetsInstructionsTest {
         when(agents.readableBy(DAD)).thenReturn(List.of(assistant, shopping, train));
         when(capabilities.read(List.of(shopping, train))).thenReturn(Map.of(
             shopping.id(), new AgentCapabilities(List.of("네이버 쇼핑"), List.of()),
-            train.id(), new AgentCapabilities(List.of(), List.of(), true)));
+            train.id(), new AgentCapabilities(List.of(), List.of(), true, List.of())));
 
         String section = instructions.section(DAD, assistant.id());
 
@@ -123,7 +123,7 @@ class DelegationTargetsInstructionsTest {
         Agent train = agent(12L, "a0000000003", "기차 담당", null);
         when(agents.readableBy(DAD)).thenReturn(List.of(assistant, train));
         when(capabilities.read(List.of(train)))
-            .thenReturn(Map.of(train.id(), new AgentCapabilities(List.of(), List.of(), true)));
+            .thenReturn(Map.of(train.id(), new AgentCapabilities(List.of(), List.of(), true, List.of())));
         AssembledContext context = new AssembledContext("공통 지침", 5);
 
         assertThat(instructions.appendTo(context, DAD, assistant.id())).isSameAs(context);
@@ -160,6 +160,22 @@ class DelegationTargetsInstructionsTest {
         AssembledContext context = new AssembledContext("공통 지침", 5);
 
         assertThat(instructions.appendTo(context, DAD, 10L)).isSameAs(context);
+    }
+
+
+    @Test
+    @DisplayName("연결이 떨어진 에이전트의 줄에 그 서비스를 적고, 그런 에이전트가 있을 때만 뜻풀이를 넣는다")
+    void tellsDetachedConnectors() {
+        Agent shopping = agent(11L, "a0000000002", "쇼핑 담당", null);
+        when(agents.readableBy(DAD)).thenReturn(List.of(shopping));
+        when(capabilities.read(anyList()))
+            .thenReturn(Map.of(shopping.id(), new AgentCapabilities(List.of(), List.of("장보기"), false, List.of("예시 쇼핑"))))
+            .thenReturn(Map.of(shopping.id(), new AgentCapabilities(List.of("예시 쇼핑"), List.of())));
+
+        assertThat(instructions.section(DAD, 10L))
+            .contains(DelegationTargetsInstructions.DETACHED_MEANING)
+            .endsWith("- [a0000000002] 쇼핑 담당 (스킬: 장보기 / 연결이 떨어짐: 예시 쇼핑)");
+        assertThat(instructions.section(DAD, 10L)).doesNotContain("연결이 떨어짐");
     }
 
 
