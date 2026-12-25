@@ -20,7 +20,7 @@ import org.springframework.data.repository.query.Param;
  * <p>상태를 바꾸는 쿼리는 모두 지금 상태를 조건으로 건다(rule-68). 바꾼 줄 수가 0 이면 다른 쪽이 먼저 바꿨다. 시각 칸은 auditing 을 거치지
  * 않으므로 부르는 쪽이 준 시각을 적는다(rule-1).
  */
-public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubtask, Long> {
+public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubtask, Long>, SubtaskPlanQueries {
     @Query("""
         select s from DelegatedSubtask s where s.userId = :userId and s.status = PAUSED
         and s.loginWaitHandoffId = :handoffId and s.loginWaitExecutionId = :executionId
@@ -276,65 +276,6 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
             where s.id = :id and s.status in ('WAITING', 'RUNNING', 'PAUSED', 'BROWSER_WAIT')
             """)
     int stopOpen(@Param("id") Long id, @Param("continueDependents") boolean continueDependents, @Param("now") Instant now);
-
-
-    /** 현재 버전의 계획을 한 번만 대기 상태로 바꾼다. */
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("""
-            update DelegatedSubtask s set s.status = 'WAITING', s.startRequestedAt = :now, s.queuedAt = :now, s.updatedAt = :now
-            where s.workId = :workId and s.status = 'PLANNED' and s.plannedAt = :plannedAt and s.plannedAt > :cutoff
-            """)
-    int startPlan(@Param("workId") Long workId, @Param("plannedAt") Instant plannedAt,
-        @Param("cutoff") Instant cutoff, @Param("now") Instant now);
-
-
-    /** 고친 계획의 시각을 그 일의 모든 줄에 새로 적는다. 시작한 계획은 바꾸지 않는다(설계 「계획 고치기」). */
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("""
-            update DelegatedSubtask s set s.plannedAt = :now, s.updatedAt = :now
-            where s.workId = :workId and s.status = 'PLANNED'
-            """)
-    int replan(@Param("workId") Long workId, @Param("now") Instant now);
-
-
-    /** 시작하지 않은 계획을 접는다. 실행이 없어 일의 마무리를 거치지 않고 마무리 시각을 함께 적는다(설계 「접기」). */
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("""
-            update DelegatedSubtask s set s.status = 'UNSTARTED', s.updatedAt = :now, s.endedAt = :now, s.workFinishedAt = :now
-            where s.workId = :workId and s.status = 'PLANNED'
-            """)
-    int foldPlan(@Param("workId") Long workId, @Param("now") Instant now);
-
-
-    /**
-     * 기한이 지난 그 사용자의 계획을 접는다. 마지막으로 만들거나 고친 때가 {@code cutoff} 이전이다. 그 사이 시작한 줄은
-     * {@code PLANNED} 가 아니라 바뀌지 않는다(설계 「기한」).
-     */
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("""
-            update DelegatedSubtask s set s.status = 'UNSTARTED', s.updatedAt = :now, s.endedAt = :now, s.workFinishedAt = :now
-            where s.userId = :userId and s.status = 'PLANNED' and s.plannedAt <= :cutoff
-            """)
-    int expirePlans(@Param("userId") Long userId, @Param("cutoff") Instant cutoff, @Param("now") Instant now);
-
-
-    /**
-     * 그 대화에 {@code since} 부터 만들거나 고친, 아직 접히지 않은 계획이 있는가. 기한은 {@link #expirePlans} 와 같은 {@code cutoff} 로 본다. 기본 대화의
-     * 날을 미리 넘길지 정할 때 쓴다.
-     */
-    @Query("""
-            select count(s) > 0 from DelegatedSubtask s
-            where s.userId = :userId and s.conversationId = :conversationId and s.status = 'PLANNED'
-              and s.plannedAt >= :since and s.plannedAt > :cutoff
-            """)
-    boolean existsOpenPlan(@Param("userId") Long userId, @Param("conversationId") Long conversationId, @Param("since") Instant since,
-        @Param("cutoff") Instant cutoff);
-
-
-    /** 고친 계획에서 남는 단계를 지운다. 실행이 없는 계획 줄만 지운다(설계 DECISION11). */
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("delete from DelegatedSubtask s where s.id in :ids and s.status = 'PLANNED'")
-    int deletePlanned(@Param("ids") Collection<Long> ids);
 
 
     /** 다음에 보낼 Hermes session 을 바꾼다. 지금 값이 {@code previous} 일 때만 바꾼다. 상관 session 은 바꾸지 않는다. */
