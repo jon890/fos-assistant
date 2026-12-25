@@ -923,7 +923,7 @@ class LoginValueSavingTest {
         doAnswer(call -> {
             logins.end(key, true);
             return null;
-        }).when(turns).confirmed(key, OWNER);
+        }).when(turns).confirmed(action);
         HandoffLoginDisplays displays = displays();
         HandoffLogins api = new HandoffLogins(actions, logins, gate, mock(HandoffRelogins.class), mock(LoginApprovals.class), mock(ProviderLogins.class), turns,
             mock(SimpleAuths.class), mock(LoginCardFollow.class), mock(HandoffButtons.class), mock(HandoffOpenings.class), mock(ConversationNotices.class),
@@ -932,7 +932,7 @@ class LoginValueSavingTest {
         LoginCardState done = api.submit(new CurrentUser(OWNER, "owner@example.com", "주인", 1L, UserRole.MEMBER), 30L, key, values());
 
         assertThat(done.step()).isEqualTo(LoginStep.DONE);
-        verify(turns).confirmed(key, OWNER);
+        verify(turns).confirmed(action);
         assertThat(displays.decorate(OWNER, key, done).valueSaving()).isEqualTo(financial
             ? new ValueSavingState(ValueSavingState.NOT_SAVED, ValueSavingState.Reason.FINANCIAL, false) : new ValueSavingState(ValueSavingState.SAVED, null, false));
     }
