@@ -113,7 +113,8 @@ public final class ConnectionDtos {
             value.skippedSkills().stream()
                 .map(skipped -> new SkippedSkillResponse(skipped.name(), skipped.reasons()))
                 .toList(),
-            value.installStalled());
+            value.installStalled(),
+            value.preparing());
     }
 
 
@@ -271,7 +272,8 @@ public final class ConnectionDtos {
             value.skippedSkills().stream()
                 .map(skipped -> new SkippedSkillResponse(skipped.name(), skipped.reasons()))
                 .toList(),
-            value.installStalled());
+            value.installStalled(),
+            value.preparing());
     }
 
 

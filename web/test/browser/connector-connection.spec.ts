@@ -795,6 +795,7 @@ test("붙인 에이전트는 이름과 붙이는 중으로 보이고 상세로 �
       agentName: "숙제 도우미",
       status: "PENDING",
       restartRequired: true,
+      preparing: true,
       applyFailed: false,
       removed: false,
       skippedSkills: [],

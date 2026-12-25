@@ -543,7 +543,8 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
             manifest == null ? 0 : manifest.tools().size(),
             manifest == null ? List.of() : manifest.skills(),
             binding == null ? List.of() : binding.skippedSkills(),
-            binding != null && binding.installStalled(now()));
+            binding != null && binding.installStalled(now()),
+            binding != null && binding.preparing(now()));
     }
 
 

@@ -183,6 +183,7 @@ function safeBindings(value: unknown) {
       removed: item.removed === true,
       skippedSkills: safeSkippedSkills(item.skippedSkills),
       installStalled: item.installStalled === true,
+      preparing: item.preparing === true,
     };
   });
 }
@@ -379,13 +380,18 @@ function safeAgentConnection(value: unknown): Agent.AgentConnectionView {
     skills: list(item.skills).map(text),
     skippedSkills: safeSkippedSkills(item.skippedSkills),
     installStalled: item.installStalled === true,
+    preparing: item.preparing === true,
   };
 }
 
 /**
  * 관리자 다시 확인의 응답이다(계약 `AdminAgentConnectionResponse`). 빠진 스킬은 사용자 쪽 붙이기에만 있어 이 응답에는 칸이 없다.
- * 화면이 같은 모양을 쓰므로 빈 목록으로 채운다.
+ * 화면이 같은 모양을 쓰므로 빈 목록으로 채운다. 준비하는 중인지도 이 응답에는 없어, 아직 쓸 수 없는 줄을 멈췄다고 단정하지 않게 참으로 채운다.
  */
 function safeAdminAgentConnection(value: unknown): Agent.AgentConnectionView {
-  return safeAgentConnection({ ...record(value), skippedSkills: [] });
+  return safeAgentConnection({
+    ...record(value),
+    skippedSkills: [],
+    preparing: true,
+  });
 }

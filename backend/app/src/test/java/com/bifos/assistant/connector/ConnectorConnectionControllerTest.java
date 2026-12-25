@@ -87,7 +87,7 @@ class ConnectorConnectionControllerTest {
     private static final String LINK = "https://notes.example.test/";
     private static final List<BoundAgentSummary> BINDINGS = List.of(new BoundAgentSummary(
         AGENT, "비서", BindingStatus.PENDING, true, true, true,
-        List.of(new SkippedSkill("memo-skill", List.of("sandbox_env_missing"))), true));
+        List.of(new SkippedSkill("memo-skill", List.of("sandbox_env_missing"))), true, true, 3));
 
     private final ConnectorConnectionService service = mock(ConnectorConnectionService.class);
     private final ConnectorBindingService bindingService = mock(ConnectorBindingService.class);
@@ -198,6 +198,7 @@ class ConnectorConnectionControllerTest {
             .andExpect(jsonPath("$[0].bindings[0].skippedSkills[0].name").value("memo-skill"))
             .andExpect(jsonPath("$[0].bindings[0].skippedSkills[0].reasons[0]").value("sandbox_env_missing"))
             .andExpect(jsonPath("$[0].bindings[0].installStalled").value(true))
+            .andExpect(jsonPath("$[0].bindings[0].preparing").value(true))
             .andExpect(jsonPath("$[0].startUseCase.id").value("start"))
             .andExpect(jsonPath("$[0].startUseCase.title").value("시작하기"))
             .andExpect(jsonPath("$[0].startUseCase.prompt").value("메모를 시작해 줘"))
@@ -570,7 +571,7 @@ class ConnectorConnectionControllerTest {
     void adminConfirmUsesAgentPathAndHidesPrefixesAndValues() throws Exception {
         when(bindingService.confirmApplied(ADMIN, AGENT, DEMO, SHOWN))
             .thenReturn(new AgentConnectionView(
-                DEMO, "검사용 메모", ConnectionStatus.READY, true, BindingStatus.READY, false, false, false, 3, List.of(), List.of(), false));
+                DEMO, "검사용 메모", ConnectionStatus.READY, true, BindingStatus.READY, false, false, false, 3, List.of(), List.of(), false, false));
 
         mvc.perform(post("/api/v1/admin/agents/" + AGENT + "/connections/" + DEMO + "/confirm")
             .contentType(MediaType.APPLICATION_JSON)
