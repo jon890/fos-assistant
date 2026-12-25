@@ -120,6 +120,23 @@ class LoginReopensTest {
     }
 
 
+    @Test
+    @DisplayName("연결한 뒤 할 일이 있거나 함께 기다리던 줄이면 연결한 뒤 멈춘 일을 이어서 하라고 하고, 연결만 부탁한 카드에는 그 말이 없다")
+    void connectCardContinuesWork() {
+        ServiceConnectArgs only = new ServiceConnectArgs("example.org", false);
+        assertThat(LoginReopens.instruction(connectCard(new ServiceConnectArgs("example.org", true)), false)).contains("연결한 뒤 멈춘 일을 이어서 한다");
+        assertThat(LoginReopens.instruction(connectCard(only), true)).contains("연결한 뒤 멈춘 일을 이어서 한다");
+        assertThat(LoginReopens.instruction(connectCard(only), false)).doesNotContain("멈춘 일을 이어서");
+    }
+
+
+    @Test
+    @DisplayName("봉인한 인자를 풀지 못해 연결할 대상을 모르면 빈 대상 대신 로그인 카드의 글을 준다")
+    void unknownConnectTargetFallsBack() {
+        assertThat(LoginReopens.instruction(connectCard(new ServiceConnectArgs("", true)), false)).isEqualTo(LoginReopens.INSTRUCTION);
+    }
+
+
     /** 플러그인이나 구매 준비가 낸 카드다. 사이트가 인자에 없고 줄의 칸에만 있다. */
     private static ConnectorAction plugin(ConnectorAction card, String site) {
         when(card.connectorId()).thenReturn("sample-shopping");

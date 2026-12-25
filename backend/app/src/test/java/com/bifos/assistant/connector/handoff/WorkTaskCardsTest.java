@@ -70,6 +70,8 @@ import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import com.bifos.assistant.browser.login.application.ReloginGate;
 import com.bifos.assistant.browser.login.application.port.LoginCardBlocks;
 import com.bifos.assistant.mcp.application.port.BrowserLoginRequests;
+import com.bifos.assistant.mcp.application.port.ServiceConnectRequests;
+import com.bifos.assistant.connector.action.application.ServiceConnectFixture;
 import com.bifos.assistant.testsupport.ThreadSqlCounter;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
@@ -78,6 +80,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -777,6 +782,70 @@ class WorkTaskCardsTest {
         reopenRows(card);
 
         assertThat(waits.resumeInput(row.id(), NOW)).contains("service_connect 를 url=example.org 의 로그인 주소, then=true");
+    }
+
+
+    @Autowired
+    BeanFactory beans;
+
+
+    @ParameterizedTest(name = "비서가 먼저 요청: {0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("비서의 연결 카드를 함께 기다리다 만료된 하위 작업은 다시 연 뒤 비서와 어느 순서로 연결을 요청해도 로그인을 마칠 때까지 멈춰 있다")
+    void sharedConnectCardKeepsSubtaskWaiting(boolean assistantFirst) throws InterruptedException {
+        prepareLoginLoop();
+        var row = work(1, List.of(List.of())).getFirst();
+        loginCard(row);
+        UUID shared = connect(assistantRun(), "SHARED", false);
+        assertThat(subtasks.findById(row.id()).orElseThrow().loginWaitHandoffId()).as("하위 작업은 비서의 연결 카드를 기다린다").isEqualTo(shared);
+        expireLogins();
+        reopenRows(shared);
+        assertThat(waits.resumeInput(row.id(), NOW)).contains("service_connect 를 url=example.org 의 로그인 주소, then=true");
+
+        UUID last;
+        if (assistantFirst) {
+            connect(assistantRun(), "ASSISTANT", false);
+            last = connectAndPause(row);
+        } else {
+            connectAndPause(row);
+            last = connect(assistantRun(), "ASSISTANT", false);
+        }
+
+        backgroundTasks.awaitIdle(Duration.ofSeconds(10));
+        assertThat(waits.of(row.id(), clock.instant()).human()).as("로그인 전에는 사람을 기다린다").isTrue();
+        assertThat(loginCards.findOfSubtask(row.id())).filteredOn(card -> card.handoff().closedAt() == null).singleElement()
+            .satisfies(card -> assertThat(card.publicId()).isEqualTo(last));
+        assertThat(subtasks.findById(row.id()).orElseThrow().status().name()).isEqualTo("PAUSED");
+
+        clock.advance(Duration.ofSeconds(5));
+        loginRequests.loggedIn(user(), "example.org");
+        backgroundTasks.awaitIdle(Duration.ofSeconds(10));
+        assertThat(subtasks.findById(row.id()).orElseThrow().resumedAt()).as("로그인을 마치면 이어 간다").isEqualTo(clock.instant());
+    }
+
+
+    private AgentExecution assistantRun() {
+        return execution(null, null, clock.instant(), clock.instant(), ExecutionStatus.SUCCEEDED);
+    }
+
+
+    /** 하위 작업의 새 실행이 연결을 요청하고 그 카드를 기다리며 멈춘다. */
+    private UUID connectAndPause(DelegatedSubtask row) {
+        var run = execution(answer, row, clock.instant(), clock.instant(), ExecutionStatus.SUCCEEDED);
+        running(row, run);
+        // 새 실행을 줄에 연결하면 앞 카드의 기다림을 지운다(attachExecution)
+        jdbc.update("UPDATE delegated_subtask SET login_wait_handoff_id = NULL, login_wait_execution_id = NULL WHERE id = ?", row.id());
+        UUID card = connect(run, "SUBTASK", true);
+        jdbc.update("UPDATE delegated_subtask SET status = 'PAUSED' WHERE id = ?", row.id());
+        return card;
+    }
+
+
+    private UUID connect(AgentExecution run, String tab, boolean then) {
+        var body = ServiceConnectFixture.loginScreen(beans, tab, "https://example.org/login", "example.org")
+            .connect(user(), run.id(), "https://example.org/login", then, false);
+        assertThat(body).containsEntry("status", ServiceConnectRequests.LOGIN_REQUESTED).doesNotContainKey("reused");
+        return UUID.fromString(body.get("handoff_id").toString());
     }
 
 
