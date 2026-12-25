@@ -93,7 +93,7 @@ class ProactiveCheckReportHistoryTest {
 
         assertThat(section.lines().filter(line -> line.startsWith("- topic:"))).hasSize(25);
         assertThat(section.lines().filter(line -> line.startsWith("- topic:1 "))).singleElement()
-            .satisfies(line -> assertThat(line).endsWith("알린 사실: 마감 12월 31일"));
+            .satisfies(line -> assertThat(line).endsWith("알린 사실: (1) 마감 12월 31일"));
         assertThat(section.lines().filter(line -> line.startsWith("- 받아들인 문제 키"))).hasSize(2);
         assertThat(section).endsWith("</external-data>");
     }
@@ -106,7 +106,7 @@ class ProactiveCheckReportHistoryTest {
         int problems = ProactiveCheckInput.REPORTED_PROBLEMS_MAX + 2;
 
         String section = reportedSection(List.of(report(1L,
-            IntStream.rangeClosed(1, findings).mapToObj(i -> finding(i, null)).toList(),
+            IntStream.rangeClosed(1, findings).mapToObj(i -> finding(i)).toList(),
             IntStream.rangeClosed(1, problems).mapToObj(i -> "problem:" + i).toList())));
 
         assertThat(section.lines().filter(line -> line.startsWith("- topic:"))).hasSize(ProactiveCheckInput.REPORTED_FINDINGS_MAX);
@@ -119,7 +119,7 @@ class ProactiveCheckReportHistoryTest {
     @DisplayName("더 최근의 사건 보고가 많아도 살펴보기가 알린 발견은 밀려나지 않고, 사건의 넘친 수를 따로 적는다")
     void eventFindingsDoNotPushOutCheckFindings() {
         List<ReportedFinding> events = IntStream.rangeClosed(1, ProactiveCheckInput.REPORTED_FINDINGS_MAX + 5)
-            .mapToObj(i -> new ReportedFinding("mail:" + i, "https://mail.example.com/" + i, "메일 " + i, null)).toList();
+            .mapToObj(i -> new ReportedFinding("mail:" + i, "https://mail.example.com/" + i, "메일 " + i, List.of(), false)).toList();
 
         String section = reportedSection(List.of(
             report(2L, CheckTrigger.EVENT, events, List.of()),
@@ -131,8 +131,25 @@ class ProactiveCheckReportHistoryTest {
     }
 
 
-    private static ReportedFinding finding(int number, String fact) {
-        return new ReportedFinding("topic:" + number, "https://example.com/" + number, "소식 " + number, fact);
+    @Test
+    @DisplayName("알린 사실이 여럿이면 모두 번호를 붙여 싣고, 잘린 기록에만 잘렸다고 적으며, 사실이 없으면 사실 칸을 두지 않는다")
+    void carriesEveryAnnouncedFact() {
+        ReportedFinding cut = new ReportedFinding("topic:2", "https://example.com/2", "소식 2", List.of("마감 12월 31일"), true);
+
+        String section = reportedSection(List.of(
+            report(1L, List.of(finding(1, "마감 12월 31일", "만 19세 이상", "참가비 1만 원"), cut, finding(3)), List.of())));
+
+        assertThat(section.lines().filter(line -> line.startsWith("- topic:1 "))).singleElement().asString()
+            .endsWith(" · 알린 사실: (1) 마감 12월 31일 (2) 만 19세 이상 (3) 참가비 1만 원");
+        assertThat(section.lines().filter(line -> line.startsWith("- topic:2 "))).singleElement().asString()
+            .endsWith(" · 알린 사실: (1) 마감 12월 31일" + ProactiveCheckInput.FACTS_CUT);
+        assertThat(section.lines().filter(line -> line.startsWith("- topic:3 "))).singleElement().asString()
+            .doesNotContain("알린 사실");
+    }
+
+
+    private static ReportedFinding finding(int number, String... facts) {
+        return new ReportedFinding("topic:" + number, "https://example.com/" + number, "소식 " + number, List.of(facts), false);
     }
 
 

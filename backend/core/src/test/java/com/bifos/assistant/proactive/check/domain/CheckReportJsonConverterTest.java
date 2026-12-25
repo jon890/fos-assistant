@@ -25,8 +25,33 @@ class CheckReportJsonConverterTest {
         assertThat(report.shellCalls()).isZero();
         assertThat(report.executionId()).isNull();
         assertThat(report.changed()).containsExactly("새 소식");
-        assertThat(report.announced()).containsExactly(new ReportedFinding("topic:a", "https://example.com/a", "새 소식", null));
+        assertThat(report.announced()).containsExactly(new ReportedFinding("topic:a", "https://example.com/a", "새 소식", List.of(), false));
         assertThat(report.acceptedProblemKeys()).containsExactly("problem:a");
+    }
+
+
+    @Test
+    @DisplayName("사실 하나만 적은 옛 보고는 그 사실 한 칸으로, 비워 둔 옛 보고는 빈 목록으로 읽는다")
+    void readsLegacySingleFact() {
+        CheckReport report = CheckReportJsonConverter.read("""
+            {"changed":[],"done":[],"evidence":[],"needsApproval":[],"next":[],
+             "announced":[{"topicKey":"topic:a","title":"새 소식","fact":"마감 12월 31일"},{"topicKey":"topic:b","title":"다른 소식","fact":null}]}
+            """);
+
+        assertThat(report.announced()).containsExactly(
+            new ReportedFinding("topic:a", null, "새 소식", List.of("마감 12월 31일"), false),
+            new ReportedFinding("topic:b", null, "다른 소식", List.of(), false));
+    }
+
+
+    @Test
+    @DisplayName("알린 사실 모두와 잘렸다는 표시를 저장하고 그대로 다시 읽는다")
+    void preservesAllFacts() {
+        CheckReport report = new CheckReport(List.of(), List.of(), List.of(), List.of(), List.of(),
+            List.of(new ReportedFinding("topic:a", "https://example.com/a", "새 소식", List.of("마감 12월 31일", "만 19세 이상"), true)),
+            List.of());
+
+        assertThat(CheckReportJsonConverter.read(CheckReportJsonConverter.write(report))).isEqualTo(report);
     }
 
 

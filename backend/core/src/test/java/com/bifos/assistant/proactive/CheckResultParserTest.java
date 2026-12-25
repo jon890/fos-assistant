@@ -8,6 +8,7 @@ import com.bifos.assistant.proactive.check.application.dto.CheckResultBlock.Find
 import com.bifos.assistant.proactive.check.application.dto.CheckResultRead;
 import com.bifos.assistant.proactive.check.domain.type.CheckInvalidReason;
 import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
+import java.util.Collections;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -83,6 +84,7 @@ class CheckResultParserTest {
         assertThat(finding.publishedAt()).isEqualTo("2026-09-30");
         assertThat(finding.whyItMatters()).isEqualTo("결제 이벤트를 다룬다");
         assertThat(finding.facts()).containsExactly("트랜잭션 API 를 설명한다");
+        assertThat(finding.factsCut()).isFalse();
         assertThat(finding.inferences()).containsExactly("멱등 프로듀서와 함께 읽어야 한다");
         assertThat(finding.unknowns()).containsExactly("브로커 버전 조건");
         assertThat(finding.next().type()).isEqualTo("ACTION");
@@ -283,6 +285,24 @@ class CheckResultParserTest {
 
 
     @Test
+    @DisplayName("사실이 여섯 칸과 300자를 꼭 채우면 잘리지 않은 것이고, 칸 수나 글자 수 하나만 넘어도 잘렸다고 표시한다")
+    void marksFactsCutWhenEitherLimitIsExceeded() {
+        String full = "\"" + "가".repeat(300) + "\"";
+        String sixFull = String.join(",", Collections.nCopies(6, full));
+
+        assertThat(findingWithFacts(sixFull).factsCut()).isFalse();
+        assertThat(findingWithFacts(sixFull + ",\"일곱째\"").factsCut()).isTrue();
+        assertThat(findingWithFacts("\"" + "가".repeat(301) + "\"").factsCut()).isTrue();
+    }
+
+
+    private Finding findingWithFacts(String facts) {
+        return parser.read(block("{\"version\":1,\"outcome\":\"FINDINGS\",\"findings\":[{\"facts\":[" + facts + "]}]}"))
+            .block().findings().getFirst();
+    }
+
+
+    @Test
     @DisplayName("상한을 넘는 글은 자르고 넘는 배열 원소는 버린다")
     void clipsLongTextAndDropsExtraElements() {
         String json = """
@@ -316,6 +336,7 @@ class CheckResultParserTest {
         assertThat(clipped.whyItMatters()).hasSize(600);
         assertThat(clipped.facts()).hasSize(6);
         assertThat(clipped.facts().get(0)).hasSize(300);
+        assertThat(clipped.factsCut()).as("사실을 잘랐다는 표시").isTrue();
         assertThat(clipped.inferences()).hasSize(6);
         assertThat(clipped.unknowns()).hasSize(6);
         assertThat(clipped.next().text()).hasSize(300);

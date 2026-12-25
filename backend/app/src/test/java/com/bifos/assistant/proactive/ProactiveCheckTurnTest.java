@@ -260,7 +260,7 @@ class ProactiveCheckTurnTest {
         assertThat(check.finishedAt()).isNotNull();
         assertThat(check.report().announced())
             .as("다음 살펴보기의 입력에 실을 것")
-            .containsExactly(new ReportedFinding(TOPIC_KEY, SOURCE_URL, "Kafka 정확히 한 번 처리", "트랜잭션 프로듀서를 쓴다"));
+            .containsExactly(new ReportedFinding(TOPIC_KEY, SOURCE_URL, "Kafka 정확히 한 번 처리", List.of("트랜잭션 프로듀서를 쓴다"), false));
     }
 
 
@@ -541,13 +541,36 @@ class ProactiveCheckTurnTest {
             .contains("- 그 뒤 사용자가 기본 대화에 보낸 메시지: 1개")
             .contains("- Memory 문맥이 지난 살펴보기와 같은지: 같음")
             .contains("- " + TOPIC_KEY + " · Kafka 정확히 한 번 처리 · " + SOURCE_URL + " · 알린 날 ")
-            .contains("그 뒤 사용자 메시지 1개 · 알린 사실: 트랜잭션 프로듀서를 쓴다");
+            .contains("그 뒤 사용자 메시지 1개 · 알린 사실: (1) 트랜잭션 프로듀서를 쓴다");
         ChatMessage answer = messages.findByConversationIdOrderByIdAsc(conversation.id()).getLast();
         assertThat(answer.role()).isEqualTo(MessageRole.ASSISTANT);
         assertThat(answer.content()).contains("**새로 알릴 것**").contains("Kafka 정확히 한 번 처리");
         ProactiveCheck second = ownChecks().getLast();
         assertThat(second.report().announced()).as("다시 알린 발견도 알린 것으로 담는다")
             .extracting(ReportedFinding::topicKey).containsExactly(TOPIC_KEY);
+    }
+
+
+    @Test
+    @DisplayName("사실이 여럿인 소식을 알리면 다음 살펴보기 입력에 그 사실이 모두 실리고, 상한을 넘겨 적은 소식에는 잘렸다고 적는다")
+    void secondCheckCarriesEveryAnnouncedFact() {
+        String oneFact = "\"트랜잭션 프로듀서를 쓴다\"";
+        String block = findingsBlock(TOPIC_KEY, SOURCE_URL, null);
+        stub().willAnswer(command -> answer(block.replace(oneFact, "\"마감 12월 31일\",\"만 19세 이상\",\"참가비 1만 원\"")));
+        runCheck();
+        stub().willAnswer(command -> answer(block.replace(oneFact, "\"1\",\"2\",\"3\",\"4\",\"5\",\"6\",\"일곱째 사실\"")));
+
+        runCheck();
+
+        assertThat(stub().received().getLast().input())
+            .contains(" · 알린 사실: (1) 마감 12월 31일 (2) 만 19세 이상 (3) 참가비 1만 원\n")
+            .doesNotContain("잘렸다");
+
+        runCheck();
+
+        assertThat(stub().received().getLast().input())
+            .contains(" · 알린 사실: (1) 1 (2) 2 (3) 3 (4) 4 (5) 5 (6) 6 (상한을 넘어 일부가 잘렸다)\n")
+            .doesNotContain("일곱째 사실");
     }
 
 
@@ -622,7 +645,7 @@ class ProactiveCheckTurnTest {
         List<ReportedFinding> announced = new ArrayList<>();
         List<String> problemKeys = new ArrayList<>();
         for (int i = 1; i <= 15; i++) {
-            announced.add(new ReportedFinding("study:topic-" + i, "https://example.test/" + i, "알린 소식 " + i, null));
+            announced.add(new ReportedFinding("study:topic-" + i, "https://example.test/" + i, "알린 소식 " + i, List.of(), false));
             problemKeys.add("study:problem-" + i);
         }
         ProactiveCheck reported = ProactiveCheck.started(
@@ -685,7 +708,7 @@ class ProactiveCheckTurnTest {
         reported.succeed(
             CheckOutcome.FINDINGS,
             new CheckReport(List.of(), List.of(), List.of(), List.of(), List.of(),
-                List.of(new ReportedFinding(topicKey, "https://example.test/" + topicKey, "다른 보고", null)), List.of()),
+                List.of(new ReportedFinding(topicKey, "https://example.test/" + topicKey, "다른 보고", List.of(), false)), List.of()),
             0,
             0,
             Instant.now().minusSeconds(30));

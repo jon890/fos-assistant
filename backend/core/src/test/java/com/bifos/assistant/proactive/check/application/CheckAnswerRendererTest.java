@@ -31,6 +31,7 @@ class CheckAnswerRendererTest {
             null,
             "결제 이벤트를 다룬다",
             List.of("트랜잭션 API 를 설명한다"),
+            false,
             List.of(),
             List.of(),
             new Next("ACTION", "예제를 돌려 본다"),
@@ -91,6 +92,7 @@ class CheckAnswerRendererTest {
             "2026-09-30",
             "결제 이벤트를 다룬다",
             List.of("트랜잭션 API 를 설명한다", "멱등 프로듀서가 필요하다"),
+            false,
             List.of("브로커 설정이 중요할 것이다"),
             List.of("브로커 버전 조건"),
             new Next("ACTION", "예제를 돌려 본다"),
@@ -205,6 +207,7 @@ class CheckAnswerRendererTest {
             null,
             "# 제목처럼\n- 목록처럼 <b>굵게</b> `코드` *강조* _밑줄_ a|b",
             List.of("[사실](https://evil.example/fact)"),
+            false,
             List.of(),
             List.of(),
             new Next("ACTION", "![이미지](https://evil.example/n.png)"),
@@ -243,6 +246,7 @@ class CheckAnswerRendererTest {
             null,
             "이유",
             List.of("https://evil.example/x 에서 확인, www.evil.example 도 있다"),
+            false,
             List.of(),
             List.of(),
             new Next("ACTION", "다음"),
@@ -349,6 +353,7 @@ class CheckAnswerRendererTest {
             null,
             "이유",
             List.of("사실"),
+            false,
             List.of(),
             List.of(),
             new Next("QUESTION", "논의"),
@@ -378,7 +383,7 @@ class CheckAnswerRendererTest {
     void rendersFindingWithMissingParts() {
         for (Next next : new Next[] {null, new Next("ACTION", null)}) {
             Finding sparse = new Finding(
-                "study", "study:topic", "Kafka 정리", "https://example.com/kafka", null, null, null, List.of(), List.of(), List.of(), next, null);
+                "study", "study:topic", "Kafka 정리", "https://example.com/kafka", null, null, null, List.of(), false, List.of(), List.of(), next, null);
 
             assertThat(render(block(null, List.of(sparse), List.of(), List.of(), List.of()))).isEqualTo("""
                     **새로 알릴 것**
