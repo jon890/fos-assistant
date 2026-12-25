@@ -7,6 +7,8 @@ import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import java.util.LinkedHashMap;
+import java.util.Optional;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
@@ -33,11 +35,14 @@ final class ProviderStage {
     volatile LoginTab account;
     /** 계정 로그인 탭의 사이트(등록 도메인)다. */
     String accountSite;
-    /** 계정 단계에서 원래 사이트로 돌아왔을 때 저장할 값이다. */
-    LoginCredentials accountValues;
-    boolean accountTyped;
-    boolean accountSaveable;
-    boolean savedAccountValues;
+    /**
+     * 계정 사이트마다 받은 값과 그 표시다. 열쇠가 저장할 줄이라, 계정 로그인 탭이 다른 등록 도메인으로 바뀌어도 앞에서 받은 값이 새 도메인의 줄로 가지 않는다.
+     */
+    private final Map<String, AccountRow> accounts = new LinkedHashMap<>();
+    /** 지금 계정 로그인 탭의 화면을 캐시와 서비스 워커 없이 새로 열었는가. 값 칸은 새로 연 화면에만 보인다. */
+    boolean fresh;
+    /** {@link #found} 의 화면이 값 칸을 보이는가. 그러면 계정 로그인 탭으로 둘 때 새로 연다. */
+    boolean foundFields;
     /** 원래 사이트로 돌아오며 제공자 값을 한 번 분리했는가. 두 번째 복귀는 앞 표시를 덮지 않는다. */
     boolean separated;
     /** 제공자 계정에서 마지막으로 제출한 진행 횟수다. 이후 원래 사이트에서 새 입력을 받았는지 구분한다. */
@@ -72,6 +77,84 @@ final class ProviderStage {
      * 고르기」). 끝까지 가지 못한 고르기는 기억하지 않는다.
      */
     List<String> chosenAccount = List.of();
+
+
+    /** 계정 사이트 하나에서 받은 값이다. 받은 사이트와 호스트를 함께 들고, 같은 사이트의 값끼리만 합친다. */
+    static final class AccountRow {
+        /** 값을 받은 화면의 등록 도메인이고 저장할 줄이다. */
+        final String site;
+        String host;
+        LoginCredentials values;
+        /** 이 계정 사이트에 아이디나 비밀번호를 넣었다. */
+        boolean typed;
+        boolean saveable;
+        /** 이 계정 사이트 줄의 저장값을 넣었다. */
+        boolean savedUsed;
+
+
+        private AccountRow(String site) {
+            this.site = site;
+        }
+
+
+        /** 이 사이트의 화면에서 받은 값의 사본을 둔다. 받지 않은 칸은 같은 사이트에서 앞서 받은 값을 잇는다. */
+        void receive(String receivedHost, byte[] username, byte[] password, boolean newPassword) {
+            LoginCredentials previous = values;
+            byte[] name = username != null ? username.clone() : previous == null ? new byte[0] : previous.username().clone();
+            byte[] secret = password != null ? password.clone() : previous == null ? new byte[0] : previous.password().clone();
+            wipe();
+            host = receivedHost;
+            values = new LoginCredentials(name, secret);
+            saveable = !newPassword && name.length > 0 && secret.length > 0;
+        }
+
+
+        /** 저장할 수 있는 값이 있는가. 받은 화면의 호스트가 저장할 줄의 사이트 밖이면 저장하지 않는다. */
+        boolean storable() {
+            return values != null && saveable && LoginSites.belongs(host, site);
+        }
+
+
+        private void wipe() {
+            Optional.ofNullable(values).ifPresent(LoginCredentials::wipe);
+            values = null;
+        }
+    }
+
+
+    /** 그 계정 사이트에서 받은 값을 두는 자리다. 없으면 만든다. */
+    AccountRow row(String accountRowSite) {
+        return accounts.computeIfAbsent(accountRowSite, AccountRow::new);
+    }
+
+
+    /** 이 흐름에서 계정 로그인 탭이 거친 계정 사이트들의 자리다. */
+    Collection<AccountRow> rows() {
+        return List.copyOf(accounts.values());
+    }
+
+
+    /** 이 흐름에서 계정 로그인 탭이 거친 계정 사이트인가. 지금 계정 사이트를 포함한다. */
+    boolean isAccount(String candidate) {
+        return candidate != null && (candidate.equals(accountSite) || accounts.containsKey(candidate));
+    }
+
+
+    /** 계정 사이트에서 받아 둔 값이 있는가. */
+    boolean holdsValues() {
+        return accounts.values().stream().anyMatch(row -> row.values != null);
+    }
+
+
+    /** 이 흐름에서 계정 사이트에 아이디나 비밀번호를 넣었는가. */
+    boolean typed() {
+        return accounts.values().stream().anyMatch(row -> row.typed);
+    }
+
+
+    void wipeValues() {
+        accounts.values().forEach(AccountRow::wipe);
+    }
 
 
     ProviderStage(LoginMethod.Option chosen, List<LoginMethod.Option> options, double pressOrigin, boolean userSelected) {

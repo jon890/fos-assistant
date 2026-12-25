@@ -359,7 +359,7 @@ public class LoginCards {
             return;
         }
         entry.wipeCurrent();
-        if (entry.providerValues == null && (entry.provider == null || entry.provider.accountValues == null)) {
+        if (entry.providerValues == null && (entry.provider == null || !entry.provider.holdsValues())) {
             entry.valuesAt = null;
         }
     }
@@ -392,16 +392,18 @@ public class LoginCards {
         try {
             SaveOutcome outcome = SaveOutcome.SKIPPED;
             if (entry.provider != null) {
-                if (entry.provider.accountValues != null && entry.provider.accountSaveable) {
-                    outcome = savedLogins.save(entry.userId, entry.provider.accountSite, entry.provider.account.loginHost(), entry.provider.accountValues,
-                        SavedLoginStatus.READY);
-                } else if (entry.provider.savedAccountValues) {
-                    savedLogins.recordValuesUsed(entry.userId, entry.provider.accountSite);
+                // 받은 값은 받은 사이트의 줄에만 저장한다. 계정 로그인 탭이 거친 사이트마다 자리가 따로 있다
+                for (ProviderStage.AccountRow row : entry.provider.rows()) {
+                    if (row.storable()) {
+                        outcome = savedLogins.save(entry.userId, row.site, row.host, row.values, SavedLoginStatus.READY);
+                    } else if (row.savedUsed) {
+                        savedLogins.recordValuesUsed(entry.userId, row.site);
+                    }
                 }
             }
             if (entry.provider != null && entry.provider.viaAccount()) {
                 // 간편 로그인으로 끝났다. 사이트 줄에 방식을 기록한다(설계 「PR7 로그인 방식 저장」)
-                boolean typed = entry.provider.returned != null ? entry.provider.accountTyped : entry.submits > 0 || entry.username != null;
+                boolean typed = entry.provider.returned != null ? entry.provider.typed() : entry.submits > 0 || entry.username != null;
                 savedLogins.rememberProvider(entry.userId, entry.site, entry.tab.loginHost(), entry.provider.method(typed));
             }
             LoginEntry.Captured earlier = entry.providerValues;
@@ -446,7 +448,7 @@ public class LoginCards {
     /** 다른 줄의 아이디와 비밀번호를 섞지 않는다. 완전한 제공자 값은 로그인 성공까지 따로 둔다. */
     void holdFor(LoginEntry entry, String site, String host) {
         if (entry.valuesElsewhere(site)) {
-            if (entry.provider != null && entry.valuesSite.equals(entry.provider.accountSite) && !entry.newPassword
+            if (entry.provider != null && entry.provider.isAccount(entry.valuesSite) && !entry.newPassword
                 && !entry.passwordFromHeld && entry.username != null && entry.username.length > 0 && entry.password != null) {
                 Optional.ofNullable(entry.providerValues).ifPresent(LoginEntry.Captured::wipe);
                 entry.providerValues = new LoginEntry.Captured(entry.valuesSite, valuesHost(entry),
@@ -477,7 +479,7 @@ public class LoginCards {
             }
             entry.usePassword(got.values().password());
             entry.valuesRenewed();
-            if (entry.provider != null && entry.provider.returned != null && !site.equals(entry.provider.accountSite)) {
+            if (entry.provider != null && entry.provider.returned != null && !entry.provider.isAccount(site)) {
                 entry.submits = Math.max(entry.submits, entry.provider.accountSubmits + 1);
             }
         } finally {

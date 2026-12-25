@@ -670,7 +670,7 @@ class ProviderLoginsTest {
 
 
     @Test
-    @DisplayName("단추를 누른 직후의 판단이 실패해도 다시 판단이 제공자 화면이라고 답하면 그 탭을 새로 열어 계정 로그인 탭으로 두고 제공자를 카드에 보인다")
+    @DisplayName("단추를 누른 직후의 판단이 실패해도 다시 판단이 휴대폰 승인 화면이라고 답하면, 진행 중인 승인이 끊기지 않게 새로 열지 않고 그 탭을 계정 로그인 탭으로 둔다")
     void rejudgedProviderScreenBecomesAccountTab() {
         LoginCardState state = rejudged(page("https://accounts.momo-id.net/approve", List.of(), List.of()));
 
@@ -678,7 +678,107 @@ class ProviderLoginsTest {
         assertThat(state.provider()).isEqualTo(new LoginCardState.Provider("momo-id.net", "momo-id.net", "momo-id.net"));
         assertThat(state.tab()).isEqualTo(POPUP);
         assertThat(loginHold.held(OWNER, "momo-id.net")).isTrue();
+        assertThat(service.requests(Action.REOPEN)).extracting(request -> request.get("tabId")).doesNotContain(POPUP);
+    }
+
+
+    @Test
+    @DisplayName("사람이 원격 화면에서 다 했어요 를 누른 뒤의 화면이 휴대폰 승인이나 인증번호면, 다음 카드 읽기가 그 화면을 새로 열어 끊지 않는다")
+    void screenLeftByPersonIsNotReopenedDuringApprovalOrCode() {
+        failedJudges.set(100);
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        logins.screen(browser(OWNER), KEY, "STUCK");
+        failedJudges.set(0);
+        pages.put(POPUP, page("https://accounts.momo-id.net/approve", List.of(), List.of()));
+        replaceTarget(POPUP, "https://accounts.momo-id.net/approve");
+        int reopened = service.requests(Action.REOPEN).size();
+        logins.done(browser(OWNER), KEY);
+
+        card();
+        LoginCardState approval = card();
+        assertThat(approval.provider().site()).isEqualTo("momo-id.net");
+        assertThat(service.requests(Action.REOPEN)).as("승인 화면을 새로 열지 않는다").hasSize(reopened);
+
+        pages.put(POPUP, page(ACCOUNT_CODE, List.of("code"), List.of()));
+        replaceTarget(POPUP, ACCOUNT_CODE);
+        card();
+        assertThat(card().step()).isEqualTo(LoginStep.CODE);
+        assertThat(service.requests(Action.REOPEN)).as("인증번호 화면을 새로 열지 않는다").hasSize(reopened);
+    }
+
+
+    @Test
+    @DisplayName("새로 열지 않고 둔 승인 화면이 값 칸으로 바뀌면, 값을 받기 전에 그 화면을 새로 연다")
+    void fieldsAfterApprovalAreReopenedBeforeValues() {
+        rejudged(page("https://accounts.momo-id.net/approve", List.of(), List.of()));
+        pages.put(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        replaceTarget(POPUP, ACCOUNT_LOGIN);
+
+        assertThat(card().fields()).as("새로 열기 전에는 칸을 보이지 않는다").isEmpty();
+        LoginCardState state = card();
+
+        assertThat(state.fields()).containsExactly("username", "password");
         assertThat(service.requests(Action.REOPEN)).extracting(request -> request.get("tabId")).contains(POPUP);
+    }
+
+
+    @Test
+    @DisplayName("확인된 제공자 주소에 있던 탭이 같은 탭 그대로 다른 도메인으로 옮겨 가면, 카드가 옮겨 간 도메인을 보이고 주소 확인을 다시 띄운다")
+    void sameTabLeavingConfirmedAddressAsksToConfirm() {
+        LoginCardState before = rejudged(page("https://accounts.momo-id.net/approve", List.of(), List.of()));
+        assertThat(before.provider().confirmSite()).isNull();
+
+        pages.put(POPUP, page(WRONG_CHECK, List.of(), List.of()));
+        replaceTarget(POPUP, WRONG_CHECK);
+        card();
+        LoginCardState state = card();
+
+        assertThat(state.tab()).isEqualTo(POPUP);
+        assertThat(state.provider().site()).isEqualTo("wrong-id.org");
+        assertThat(state.provider().confirmSite()).isTrue();
+        assertThat(loginHold.held(OWNER, "wrong-id.org")).isTrue();
+        assertThat(loginHold.held(OWNER, "momo-id.net")).as("앞 도메인의 쿠키 지킴은 놓는다").isFalse();
+    }
+
+
+    @Test
+    @DisplayName("중간 도메인을 거친 탭이 같은 탭 그대로 고른 서비스의 주소로 가면, 카드가 그 주소를 보이고 주소 확인을 지운다")
+    void sameTabReachingRightAddressForgetsConfirm() {
+        LoginCardState before = rejudged(page(WRONG_CHECK, List.of(), List.of()));
+        assertThat(before.provider().confirmSite()).isTrue();
+
+        pages.put(POPUP, page("https://accounts.momo-id.net/approve", List.of(), List.of()));
+        replaceTarget(POPUP, "https://accounts.momo-id.net/approve");
+        card();
+        LoginCardState state = card();
+
+        assertThat(state.provider().site()).isEqualTo("momo-id.net");
+        assertThat(state.provider().confirmSite()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("값을 낸 제공자 팝업이 같은 탭 그대로 다른 도메인의 값 칸으로 옮겨 가면, 받은 값을 받은 사이트 줄에만 저장한다")
+    void valuesStayWithTheirSiteWhenSameTabMovesAfterSubmit() {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        onFormSubmit = () -> {
+            pages.put(POPUP, page(WRONG_LOGIN, List.of("username", "password"), List.of()));
+            replaceTarget(POPUP, WRONG_LOGIN);
+        };
+        LoginCardState moved = CardFollows.unfold(logins, OWNER, KEY,
+            logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET), 41L));
+        assertThat(moved.provider().site()).isEqualTo("wrong-id.org");
+        assertThat(moved.provider().confirmSite()).isTrue();
+
+        closePopup(POPUP);
+        loginTabReturns();
+        card();
+
+        assertThat(savedSites).allMatch("momo-id.net@accounts.momo-id.net"::equals);
+        verify(saved, never()).save(anyLong(), eq("wrong-id.org"), anyString(), any(), any());
+        verify(saved, never()).save(anyLong(), eq("example.com"), anyString(), any(), any());
     }
 
 
@@ -721,12 +821,18 @@ class ProviderLoginsTest {
     void rejudgedFieldsOnWrongAddressNeverUseSavedValues() {
         rows.put("example.com", new ReloginOrder.Row(true, true, LoginMethod.site(), 0));
         rows.put("momo-id.net", new ReloginOrder.Row(true, true, LoginMethod.site(), 0));
+        // 저장값을 실제로 꺼낼 수 있게 둔다. 다시 판단하는 길이 저장값을 넣으면 아래가 실패한다
+        when(saved.available()).thenReturn(true);
+        when(saved.target(eq(OWNER), anyString())).thenAnswer(call -> Optional.of(new SavedLoginTarget("login." + call.getArgument(1), 0, null)));
+        when(saved.open(eq(OWNER), anyString(), anySet())).thenAnswer(call -> Optional.of(new LoginCredentials(USER.getBytes(StandardCharsets.UTF_8),
+            SECRET.getBytes(StandardCharsets.UTF_8))));
 
         LoginCardState state = rejudged(page(WRONG_LOGIN, List.of("username", "password"), List.of()));
 
         assertThat(state.provider().site()).isEqualTo("wrong-id.org");
         assertThat(state.provider().confirmSite()).isTrue();
         assertThat(typed).as("저장값을 넣지 않았다").isEmpty();
+        verify(saved, never()).open(anyLong(), anyString(), anySet());
     }
 
 
@@ -1271,6 +1377,27 @@ class ProviderLoginsTest {
         };
         logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET), 41L);
         assertThat(typed).as("닫힌 팝업이 아니라 떠 있는 팝업에 넣는다").containsExactly("POP2:" + USER, "POP2:" + SECRET);
+    }
+
+
+    @Test
+    @DisplayName("돌아온 제공자 팝업이 닫히고 다른 도메인의 팝업이 남아도, 앞 제공자의 값은 앞 제공자 줄에만 저장하고 새 도메인 줄에는 저장하지 않는다")
+    void valuesOfFirstProviderNeverMoveToOtherPopupSite() {
+        popupReturnedToSite();
+        openPopup("POP2", page(WRONG_LOGIN, List.of("username", "password"), List.of()));
+        closePopup(POPUP);
+        card();
+        LoginCardState state = card();
+        assertThat(state.tab()).isEqualTo("POP2");
+        assertThat(state.provider().site()).isEqualTo("wrong-id.org");
+
+        closePopup("POP2");
+        loginTabReturns();
+        card();
+
+        assertThat(card().step()).isEqualTo(LoginStep.DONE);
+        assertThat(savedSites).containsExactly("momo-id.net@accounts.momo-id.net");
+        assertThat(savedUsernames).containsExactly("momo-id.net:" + USER);
     }
 
 

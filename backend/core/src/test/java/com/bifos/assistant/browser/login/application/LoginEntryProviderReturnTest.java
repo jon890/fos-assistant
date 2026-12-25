@@ -51,12 +51,12 @@ class LoginEntryProviderReturnTest {
     void providerValuesAreMaskedAndWiped() {
         accountStep();
         returned();
-        LoginCredentials kept = entry.provider.accountValues;
+        LoginCredentials kept = entry.provider.row("momo-id.net").values;
 
         assertThat(LoginJudging.held(entry)).contains("provider-user", "provider-secret");
 
         entry.wipe();
-        assertThat(entry.provider.accountValues).isNull();
+        assertThat(entry.provider.row("momo-id.net").values).isNull();
         assertThat(kept.username()).containsOnly(0);
         assertThat(kept.password()).containsOnly(0);
     }
@@ -77,7 +77,7 @@ class LoginEntryProviderReturnTest {
 
         assertThat(new String(entry.username, StandardCharsets.UTF_8)).isEqualTo("site-user");
         assertThat(new String(entry.password, StandardCharsets.UTF_8)).isEqualTo("site-secret");
-        assertThat(new String(entry.provider.accountValues.password(), StandardCharsets.UTF_8)).isEqualTo("provider-secret");
+        assertThat(new String(entry.provider.row("momo-id.net").values.password(), StandardCharsets.UTF_8)).isEqualTo("provider-secret");
         assertThat(entry.submits).isGreaterThan(entry.provider.accountSubmits);
     }
 

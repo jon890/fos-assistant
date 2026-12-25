@@ -601,18 +601,13 @@ public class BrowserLogins {
             // 인증번호나 답만 넣은 제출은 세지 않는다. 세면 틀린 인증번호 뒤에 서버가 요청 단추를 다시 눌러 앞 번호가 무효가 된다
             if (credentials) {
                 entry.submits++;
-                if (entry.provider != null && entry.provider.returned != null && submittedSite.equals(entry.provider.accountSite)) {
-                    entry.provider.accountTyped = true;
+                if (entry.provider != null && entry.provider.returned != null && entry.provider.isAccount(submittedSite)) {
+                    // 넣은 뒤의 고리가 계정 사이트를 바꿨을 수 있다. 값을 넣은 사이트의 줄에만 둔다
+                    ProviderStage.AccountRow row = entry.provider.row(submittedSite);
+                    row.typed = true;
                     entry.provider.accountSubmits = entry.submits;
                     if (entry.provider.account != null && (entry.username != null || entry.password != null)) {
-                        LoginCredentials previous = entry.provider.accountValues;
-                        byte[] username = entry.username != null ? entry.username.clone()
-                            : previous == null ? new byte[0] : previous.username().clone();
-                        byte[] password = entry.password != null ? entry.password.clone()
-                            : previous == null ? new byte[0] : previous.password().clone();
-                        Optional.ofNullable(previous).ifPresent(LoginCredentials::wipe);
-                        entry.provider.accountValues = new LoginCredentials(username, password);
-                        entry.provider.accountSaveable = !entry.newPassword && username.length > 0 && password.length > 0;
+                        row.receive(filledHost, entry.username, entry.password, entry.newPassword);
                         if (entry.username != null) {
                             Arrays.fill(entry.username, (byte)0);
                         }
