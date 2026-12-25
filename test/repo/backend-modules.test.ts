@@ -48,6 +48,10 @@ const LISTS: [string, (module: string) => string[]][] = [
     (m) => [`"${m}/src/main/java"`],
   ],
   [
+    "backend/app/src/test/java/com/bifos/assistant/architecture/SettingDefaultRulesTest.java",
+    (m) => [`"${m}/src/main/java"`],
+  ],
+  [
     "test/repo/service-time-zone.test.ts",
     (m) =>
       ["java", "resources"]
