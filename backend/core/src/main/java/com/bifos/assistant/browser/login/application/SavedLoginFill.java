@@ -265,6 +265,8 @@ public class SavedLoginFill {
             if (fields.contains("password")) {
                 // 이 흐름이 그 사이트 줄의 비밀번호를 넣고 제출했다. 카드가 이어받아 추가 인증 뒤 끝나도 그 줄의 값이 확인된 것이다
                 entry.savedValuesSite = site;
+                // 여기까지 본 화면은 넣기 전의 것이다. 그 뒤 원격 화면에서 낸 값을 로그인 화면에서 낸 것으로 보지 않는다
+                entry.forgetSecondPassword();
             }
             if (entry.provider != null && judged.step() == LoginStep.LEFT) {
                 // 간편 로그인의 계정 탭이 계정 호스트를 떠났다. 계정 단계의 끝은 ProviderSteps 가 본다

@@ -48,7 +48,9 @@ import com.bifos.assistant.browser.login.application.dto.Relogin;
 import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
 import com.bifos.assistant.browser.login.application.port.LoginKeepRecords;
 import com.bifos.assistant.browser.login.application.port.LoginCardBlocks;
+import com.bifos.assistant.browser.login.domain.JudgeSlot;
 import com.bifos.assistant.browser.login.domain.LoginForm;
+import com.bifos.assistant.browser.login.domain.LoginJudgmentReader;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
@@ -818,6 +820,26 @@ class LoginValueSavingTest {
 
 
     @Test
+    @DisplayName("로그인 탭 없이 보던 멈춘 탭이 승인 뒤 로그인됐다고 나오면, 받은 값이 없으므로 저장하거나 저장했다고 하지 않고 끝낸다")
+    void stuckTabEndsWithoutSaving() {
+        LoginEntry entry = logins.lockedLoginEntry(BROWSER, UUID.randomUUID());
+        entry.lock.unlock();
+        LoginScreenDigest digest = new LoginScreenDigest(LOGIN, "로그인", 1, List.of(), List.of(), List.of());
+        entry.shown = new JudgeSlot.Result(LoginJudgmentReader.read("{\"login\": false, \"done\": true}", digest).orElseThrow(), digest, NOW);
+        LoginCardState waiting = new LoginCardState(SITE, "예시", LoginStep.HUMAN, List.of(), null, STUCK);
+        assertThat(cards.watched(entry, waiting)).as("승인 화면을 보지 않았으면 끝이 아니다").isEqualTo(waiting);
+        entry.approvalSeen = true;
+
+        LoginCardState done = cards.watched(entry, waiting);
+
+        assertThat(done.step()).isEqualTo(LoginStep.DONE);
+        assertThat(done.notice()).isNull();
+        assertThat(entry.finished).isTrue();
+        verifyNotSaved();
+    }
+
+
+    @Test
     @DisplayName("사용자가 저장 스위치를 끈 사이트는 거부된 값을 쥐지 않고, 카드도 저장한다거나 닫힐 때 저장한다고 하지 않는다")
     void switchedOffSiteIsNotSaved() {
         when(saved.savesFor(OWNER, SITE)).thenReturn(false);
@@ -934,7 +956,7 @@ class LoginValueSavingTest {
     @DisplayName("로그인을 처음부터 다시 시작하면 카드로 냈거나 원격 화면에서 받은 앞선 값도, 앞서 넣은 저장값도 이번 로그인을 끝낸 값이 아니다")
     void startedOverLeavesNoFinishedValues() {
         LoginEntry entry = entry();
-        entry.capture(new LoginValues(Map.of("username", bytes("screen-user"), "password", bytes("screen-secret"))), NOW, SITE, HOST);
+        entry.capture(new LoginValues(Map.of("username", bytes("test-user"), "password", bytes("screen-secret"))), NOW, SITE, HOST);
         assertThat(entry.captured.get()).isNotNull();
         entry.savedValuesSite = SITE;
 
@@ -951,9 +973,9 @@ class LoginValueSavingTest {
     @DisplayName("원격 화면에서 받아 아직 거두지 않은 값도 카드 글과 판단 입력에서 가린다")
     void masksCapturedValues() {
         LoginEntry entry = entry();
-        entry.capture(new LoginValues(Map.of("username", bytes("screen-user"), "password", bytes("screen-secret"))), NOW, SITE, HOST);
+        entry.capture(new LoginValues(Map.of("username", bytes("test-user"), "password", bytes("screen-secret"))), NOW, SITE, HOST);
 
-        assertThat(LoginJudging.held(entry)).contains("screen-user", "screen-secret");
+        assertThat(LoginJudging.held(entry)).contains("test-user", "screen-secret");
     }
 
 

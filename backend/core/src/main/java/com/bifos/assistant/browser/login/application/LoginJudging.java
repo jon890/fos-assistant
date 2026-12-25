@@ -470,7 +470,7 @@ public class LoginJudging {
     private Optional<LoginJudgment> judge(LoginEntry entry, LoginJudgeAsk ask, LoginScreenDigest digest) {
         Instant asked = clock.instant();
         Optional<LoginJudgment> judged = judge.judge(ask, digest);
-        judged.ifPresent(judgment -> entry.judgedPassword(judgment, asked));
+        judged.ifPresent(judgment -> entry.judgedPassword(judgment, digest.timeOrigin(), asked));
         if (judged.filter(judgment -> judgment.login() && judgment.blocked()).isPresent()) {
             cards.siteBlocked(entry);
         }
@@ -698,7 +698,7 @@ public class LoginJudging {
             return onScreen(entry, failed(entry, formState));
         }
         // 전에 판단해 둔 답을 다시 쓰는 화면도 지금 보이는 화면이다. 그 뒤에 받은 값은 다른 화면의 것일 수 있어 지우지 않는다
-        entry.judgedPassword(judgment, Instant.MAX);
+        entry.judgedPassword(judgment, result.digest().timeOrigin(), Instant.MAX);
         JudgeStatus status = LoginJudgment.statusOf(judgment, mayEnd(entry));
         if (status != JudgeStatus.MOVING) {
             entry.movingSince = null;
@@ -774,7 +774,8 @@ public class LoginJudging {
             approval = entry.approval(tab, result, clock.instant());
         }
         // 로그인 비밀번호를 낸 뒤 다른 비밀번호를 묻는 화면이면 사이트가 낸 값을 받아들였다
-        entry.secondPasswordSeen |= judgment.flow() != null && judgment.flow().secondPassword() && entry.hasPassword();
+        entry.secondPasswordSeen |= judgment.flow() != null && judgment.flow().secondPassword()
+            && (entry.hasPassword() || entry.savedValuesSite != null);
         String message = siteMessage(entry, result, judgment.message());
         // 제목은 판단이 고른 화면 글을 넣은 값으로 가려 그대로 보인다. 서버와 웹은 단계 문구를 짓지 않는다(flow.md 「로그인 고리」)
         String title = result.masked().text(judgment.title()).map(LoginScreenDigest.Text::text)

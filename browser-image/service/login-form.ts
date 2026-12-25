@@ -96,10 +96,9 @@ export const loginForm = (command) => {
         document.querySelectorAll('input[type="password" i]'),
       ).filter((el) => el.readOnly && visible(el));
       if (count("password") === 0 && unread.length > 0) {
-        const field = unread.length === 1 ? fieldOf(unread[0]) : "";
         if (typeof window[binding] === "function")
           window[binding](
-            `${location.href}\n${JSON.stringify({ unread: true, field })}`,
+            `${location.href}\n${JSON.stringify({ unread: true, document: performance.timeOrigin })}`,
           );
         return;
       }
@@ -126,6 +125,7 @@ export const loginForm = (command) => {
         username: user >= 0 ? inputs[user].value : "",
         password,
         field: fieldOf(passwordInput),
+        document: performance.timeOrigin,
       });
       if (password && typeof window[binding] === "function")
         window[binding](`${location.href}\n${keepLine}${values}`);
