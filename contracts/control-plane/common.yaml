@@ -714,6 +714,7 @@ components:
             enum:
             - null
     FollowUpProposalView:
+      x-log-fields: [source]
       type: object
       description: 비서가 스스로 낸 제안의 카드 글이다. 모델이 쓴 글이라 평문으로 그린다
       required:
