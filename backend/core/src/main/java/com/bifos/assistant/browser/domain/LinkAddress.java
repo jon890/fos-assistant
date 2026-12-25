@@ -37,11 +37,13 @@ public final class LinkAddress {
     /** 화면을 좁히거나 차례를 정하지만 상품이나 글 하나를 가리키지는 않는 질의 이름이다. */
     private static final Pattern GROUP_NAME = Pattern.compile("(?:option|brand|category|cate|cat|dispcat|board|bbs)" + NUMBER_SUFFIX + "|sort");
     private static final String WORDS = "(?:[+-]?[a-z]++(?:[_.,:+ -][a-z]++)*+|\\d{1,2})";
+    /** 정렬이나 조건이 아니라 목록이나 상세 화면을 가리키는 값이다. */
+    private static final String SCREEN_VALUE = "list|detail|view";
     /** 이름이 주문과 같은 낱말인 정렬 값이다. {@code order=주문번호} 도 있어 값이 정렬에 쓰는 낱말이나 짧은 번호일 때만 정렬로 보고, 주문 화면의 이름({@code order=list})은 뺀다. */
-    private static final Pattern ORDERING = Pattern.compile("(?i)(?:sort[_-]?)?order(?:[_-]?(?:by|type|dir|direction)|ing)?=(?!(?:list|detail|view)$)" + WORDS);
+    private static final Pattern ORDERING = Pattern.compile("(?i)(?:sort[_-]?)?order(?:[_-]?(?:by|type|dir|direction)|ing)?=(?!(?:" + SCREEN_VALUE + ")$)" + WORDS);
     /** 받는 방법으로 목록을 좁히는 값({@code deliveryType=dawn})이다. 배송 번호와 배송 조회 화면의 이름은 여기 들지 않는다. */
     private static final Pattern DELIVERY_FILTER = Pattern.compile("(?i)delivery(?:[_-]?(?:type|fee|method|option|day))?="
-        + "(?!(?:list|detail|view|status|complete)$)" + WORDS);
+        + "(?!(?:" + SCREEN_VALUE + "|status|complete)$)" + WORDS);
     /** 이름만으로 차례를 뜻하는 정렬이다. 값이 {@code order_count}(주문 많은 순)여도 화면의 종류가 아니다. 주문일순은 주문 내역의 차례라 뺀다. */
     private static final Pattern SORTING = Pattern.compile("(?i)sort(?:[_-]?(?:by|type|key|field|option|method))?=(?![+-]?order[_-]?(?:date|history))" + WORDS);
     /** 들어온 길을 적은 값이다. {@code channel=user} 의 사용자는 계정 화면이 아니다. */
@@ -135,8 +137,12 @@ public final class LinkAddress {
         if (SORTING.matcher(part).matches() || AUDIENCE.matcher(part).matches()) {
             return "";
         }
-        String text = ORDERING.matcher(part).matches() || DELIVERY_FILTER.matcher(part).matches() ? part.substring(part.indexOf('=') + 1) : part;
-        return part.contains("=") ? DELIVERY_TERM.matcher(text).replaceAll("") : text;
+        int equal = part.indexOf('=');
+        if (equal < 0) {
+            return part;
+        }
+        boolean condition = ORDERING.matcher(part).matches() || DELIVERY_FILTER.matcher(part).matches();
+        return DELIVERY_TERM.matcher(condition ? part.substring(equal + 1) : part).replaceAll("");
     }
 
 
