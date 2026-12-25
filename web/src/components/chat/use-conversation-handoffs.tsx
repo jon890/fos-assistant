@@ -275,10 +275,9 @@ export function useConversationHandoffs({
       if (conversationId === null) return;
       const id = handoff.handoffId;
       const inChat = inChatHandoff(handoff.need);
-      const shows = inChat || action.outcome === "RETRY";
       if (inChat && closing.current.has(id)) return;
       if (inChat) closing.current.add(id);
-      if (shows) setLoginError(null);
+      setLoginError(null);
       const hide = () =>
         setHidden((previous) => ({
           conversationId,
@@ -293,12 +292,11 @@ export function useConversationHandoffs({
         closing.current.delete(id);
         if (!result.ok) {
           cancelResume(handoff);
-          if (shows)
-            setLoginError({
-              id,
-              message: handoffCloseError(action, result),
-              code: result.code,
-            });
+          setLoginError({
+            id,
+            message: handoffCloseError(action, result),
+            code: result.code,
+          });
           if (!inChat)
             setHidden((previous) => {
               const ids = idsFor(previous, conversationId);
@@ -320,7 +318,7 @@ export function useConversationHandoffs({
               [id, handoff],
             ]),
           }));
-        // 보관함 대화(`writable` 거짓)에는 이어 가는 글을 보낼 수 없다. 로그인은 서버가 원래 대화에서 이어 간다.
+        // 보관함 대화(`writable` 거짓)에는 이어 가는 글을 보낼 수 없다. 서버가 그 대화에서 이어 간다.
         const sends = writable && handoffCloseSends(result.data.result);
         if (!sends && result.data.result !== "RESUMED") cancelResume(handoff);
         if (sends)
@@ -380,20 +378,13 @@ export function useConversationHandoffs({
   // 넘기기 카드는 승인 카드처럼 대화 흐름에 그린다(chat-flow-only spec REQ1). 위 막대 한 줄과 알림 진입이 찾는 표시를 단다.
   const otherCard = (handoff: Handoff) => (
     <div key={handoff.handoffId} data-flow-todo="true">
-      {writable ? (
-        <HandoffCard
-          handoff={handoff}
-          screen={screenFor(handoff)}
-          onOpen={() => open(handoff)}
-          onDone={(action) => done(handoff, action)}
-        />
-      ) : (
-        // 보관함 대화에는 이어 가는 글을 보낼 수 없어 「그만할래요」 만 둔다(single-chat-ui design DECISION9).
-        <HandoffCard
-          handoff={handoff}
-          onStop={() => done(handoff, { label: "그만할래요", outcome: "STOP" })}
-        />
-      )}
+      <HandoffCard
+        handoff={handoff}
+        screen={screenFor(handoff)}
+        error={loginError?.id === handoff.handoffId ? loginError.message : null}
+        onOpen={() => open(handoff)}
+        onDone={(action) => done(handoff, action)}
+      />
     </div>
   );
   // 카드가 접히는 동안에는 결과 줄을 함께 보이지 않는다. 다 접히면 마치지 못한 로그인만 그 자리에 한 줄이 남는다
@@ -463,7 +454,7 @@ export function useConversationHandoffs({
     resumes: resumes.resumes,
     open,
     done,
-    /** 그 넘기기의 「다시 하기」 가 거절된 까닭이다. 없으면 null 이다 */
+    /** 그 넘기기의 단추가 거절된 까닭이다. 없으면 null 이다 */
     retryErrorOf: (id: string) =>
       loginError?.id === id ? loginError.message : null,
     /** 그 답 아래에 그릴, 맡긴 일 카드에 묶이지 않은 로그인과 연결 밖의 넘기기 카드다 */

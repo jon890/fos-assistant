@@ -37,6 +37,12 @@ const CLOSED: Record<string, string> = {
   stopped: "브라우저가 꺼졌어요.",
   timeout: "오래 쓰지 않아 화면을 닫았어요.",
 };
+/**
+ * 붙어 있던 화면이 지금 사라진 카드의 번호다. 카드가 대화 안에서 자리를 옮기면 화면이 같은 그리기에서 사라졌다 다시 생긴다. 그때 다시 여는 것은
+ * 사람이 연 것이 아니므로 서버에 `reconnect` 로 알린다. 그리기가 끝나면 비운다. 사람이 접었다 다시 펼치면 새로 연 것이다.
+ */
+const moving = new Set<string>();
+
 const LOST = "화면 연결이 끊겼어요. 다시 열어 주세요.";
 
 /**
@@ -155,9 +161,9 @@ export function useScreenStream({
         close(CLOSED[message.data.reason] ?? LOST);
       }
     };
+    let connected = moving.delete(handoffId);
     const run = async () => {
       let retries = 0;
-      let connected = false;
       while (!controller.signal.aborted) {
         try {
           const response = await openBrowserScreen(
@@ -194,6 +200,11 @@ export function useScreenStream({
     void run();
     return () => {
       open.current = false;
+      // 스스로 닫힌 화면은 이미 끊겨 있다. 「다시 열기」 는 사람이 연 것이다
+      if (connected && !controller.signal.aborted) {
+        moving.add(handoffId);
+        window.setTimeout(() => moving.delete(handoffId), 0);
+      }
       controller.abort();
     };
   }, [attempt, close, handoffId, resize, send]);

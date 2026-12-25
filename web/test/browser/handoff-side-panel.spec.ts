@@ -205,7 +205,7 @@ test("답이 끝나 원격 화면 카드가 자리를 옮겨도 펼친 상태와
   hermes,
 }) => {
   await test.step("「전체 화면」 으로 펼친 뒤 답이 끝나 카드가 자리를 옮겨도 펼친 채다", async () => {
-    await fakeScreen(page);
+    const fake = await fakeScreen(page);
     await routeLiveHandoff(page);
     await hermes.holdNextRun();
     await page.goto("/");
@@ -223,6 +223,15 @@ test("답이 끝나 원격 화면 카드가 자리를 옮겨도 펼친 상태와
     await expect(page.getByTestId("pending-assistant")).toHaveCount(0);
     await expect(toggle).toHaveAttribute("aria-pressed", "true");
     expect((await screen.boundingBox())!.x).toBe(0);
+    // 자리를 옮기며 다시 연 연결은 사람이 연 것으로 세지 않게 표시한다
+    await expect
+      .poll(async () => (await fake.opens()).length)
+      .toBeGreaterThan(1);
+    const [first, ...moved] = (await fake.opens()).map((url) =>
+      new URL(url).searchParams.get("reconnect"),
+    );
+    expect(first).toBeNull();
+    expect(new Set(moved)).toEqual(new Set(["true"]));
   });
 
   await test.step("화면 옆에서 글을 쓰는 중에 카드가 자리를 옮겨도 초점은 입력창에 남는다", async () => {

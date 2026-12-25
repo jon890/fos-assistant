@@ -888,6 +888,63 @@ test("알림에서 들어오면 가장 최근 넘기기 카드에 화면을 펼�
   }
 });
 
+test("글을 쓸 수 없는 예약 작업 대화의 카드도 화면을 열어 마칠 수 있고, 거절되면 카드가 남아 까닭을 보이며, 이어 가는 글은 웹이 보내지 않는다 @both", async ({
+  page,
+}, testInfo) => {
+  await narrowToPhone(page, testInfo.project.name);
+  const fake = await fakeScreen(page);
+  const conversationId = await createConversation(page);
+  await page.route(
+    `**/api/chat/conversations/${conversationId}`,
+    async (route: Route) => {
+      const response = await route.fetch();
+      const info = (await response.json()) as Record<string, unknown>;
+      await route.fulfill({ response, json: { ...info, writable: false } });
+    },
+  );
+  await routeHandoffs(page, conversationId, () => [NEWER]);
+  const refusal = "비서가 꺼져 있어요.";
+  const closes: unknown[] = [];
+  await page.route(
+    "**/api/chat/conversations/*/handoffs/*/close",
+    (route: Route) => {
+      closes.push(route.request().postDataJSON());
+      return closes.length === 1
+        ? route.fulfill({
+            status: 409,
+            json: { code: "AGENT_DISABLED", message: refusal },
+          })
+        : route.fulfill({ json: { result: "RESUMED" } });
+    },
+  );
+  const sent: string[] = [];
+  page.on("request", (request) => {
+    if (
+      request.method() === "POST" &&
+      /\/api\/chat(\/conversations\/[^/]+\/(pending|messages))?$/.test(
+        new URL(request.url()).pathname,
+      )
+    )
+      sent.push(request.url());
+  });
+  await page.goto(`/chat/${conversationId}`);
+
+  const card = page.getByTestId("handoff-card");
+  const screen = page.getByTestId("handoff-screen");
+  await card.getByRole("button", { name: "화면 열기" }).click();
+  await expect(screen).toBeVisible();
+  await expect.poll(fake.opens).toHaveLength(1);
+
+  await screen.getByRole("button", { name: "다 했어요" }).click();
+  await expect(screen).toHaveCount(0);
+  await expect(card.getByRole("alert")).toHaveText(refusal);
+
+  await card.getByRole("button", { name: "다 했어요" }).click();
+  await expect(card).toHaveCount(0);
+  expect(closes).toEqual([{ outcome: "DONE" }, { outcome: "DONE" }]);
+  expect(sent).toEqual([]);
+});
+
 test("넘겨받은 화면은 사람 차례가 아니면 볼 수만 있다고 알리고 누름을 원격에 보내지 않으며, 사람 차례가 되면 보낸다. 얇은 줄 아래의 사이트 주소는 지금 화면을 따라 바뀐다 @both", async ({
   page,
 }) => {
@@ -912,7 +969,7 @@ test("넘겨받은 화면은 사람 차례가 아니면 볼 수만 있다고 알
   const viewOnly = panel.getByTestId("screen-bar-view-only");
   const image = panel.getByRole("img", { name: "내 브라우저 화면" });
   await expect(viewOnly).toHaveText(
-    "비서가 이 화면을 쓰는 중이에요. 잠시 뒤 입력할 수 있어요.",
+    "비서가 이 화면을 쓰는 중이에요. 끝난 뒤 화면을 닫았다 다시 열면 입력할 수 있어요.",
   );
   await expect(site).toHaveText("example.com");
   await image.click();

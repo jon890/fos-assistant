@@ -338,6 +338,52 @@ test("살펴보기 알림으로 들어오면 기본 대화의 그 카드로 간�
   });
 });
 
+test("살펴보기의 글자 확인 카드도 기본 대화에서 화면을 열어 마칠 수 있고, 거절되면 카드가 남아 까닭을 보인다 @both", async ({
+  page,
+}, testInfo) => {
+  const roomId = await openRoom(page, testInfo);
+  const fake = await fakeScreen(page);
+  const waiting = {
+    actions: [],
+    handoffs: [{ ...OTHER_HANDOFF, need: "CAPTCHA" }] as unknown[],
+  };
+  const { release } = await routeElsewhere(page, roomId, CHECK_RUN, waiting);
+  release();
+  const closes: unknown[] = [];
+  const refusal = "다른 일을 하는 중이에요. 잠시 뒤 다시 눌러 주세요.";
+  await page.route(
+    `**/api/chat/conversations/${CHECK_RUN}/handoffs/*/close`,
+    async (route: Route) => {
+      closes.push(route.request().postDataJSON());
+      if (closes.length === 1)
+        return route.fulfill({
+          status: 409,
+          json: { code: "USER_BUSY", message: refusal },
+        });
+      waiting.handoffs = [];
+      return route.fulfill({ json: { result: "RESUMED" } });
+    },
+  );
+  await page.reload();
+
+  const card = page.getByTestId("todo-elsewhere").getByTestId("handoff-card");
+  const screen = page.getByTestId("handoff-screen");
+  await card.getByRole("button", { name: "화면 열기" }).click();
+  await expect(screen).toBeVisible();
+  await expect.poll(fake.opens).toHaveLength(1);
+  expect(new URL((await fake.opens())[0]!).searchParams.get("handoffId")).toBe(
+    OTHER_HANDOFF.handoffId,
+  );
+
+  await screen.getByRole("button", { name: "다 했어요" }).click();
+  await expect(screen).toHaveCount(0);
+  await expect(card.getByRole("alert")).toHaveText(refusal);
+
+  await card.getByRole("button", { name: "다 했어요" }).click();
+  await expect(card).toHaveCount(0);
+  expect(closes).toEqual([{ outcome: "DONE" }, { outcome: "DONE" }]);
+});
+
 test("살펴보기의 승인과 넘기기, 로그인은 기본 대화에서 원래 점검으로 보낸다", async ({
   page,
 }, testInfo) => {
@@ -387,13 +433,6 @@ test("살펴보기의 승인과 넘기기, 로그인은 기본 대화에서 원�
     await expect(section.getByTestId("approval-card")).toBeVisible();
     const handoffCard = section.getByTestId("handoff-card");
     await expect(handoffCard).toBeVisible();
-    await expect(
-      handoffCard.getByRole("button", { name: "다 했어요" }),
-    ).toHaveCount(0);
-    await expect(
-      handoffCard.getByRole("button", { name: "화면 열기" }),
-    ).toHaveCount(0);
-
     await expect(page.getByTestId("todo-panel")).toHaveCount(0);
 
     await handoffCard.getByRole("button", { name: "그만할래요" }).click();

@@ -30,15 +30,14 @@ import { ChatCardFrame } from "./chat-card-frame";
  * <p>`retryable` 이면 하위 작업 줄 안의 막힌 주문서 준비 넘기기라 「다시 하기」 를 더한다. 누르면 `onDone` 이 `RETRY` 로 닫는다. 준비 시간이
  * 지나 거절되면 그 자리에 「다시 찾기」(`onSearchAgain`)를 두고, 막힌 준비 넘기기가 아니라고 거절되면 단추를 숨긴다.
  *
- * <p>`onStop` 을 주면 보관함 대화의 카드라 「그만할래요」 만 둔다. 보관함 대화에는 이어 가는 글을 보낼 수 없기 때문이다
- * (single-chat-ui design DECISION9).
+ * <p>글을 쓸 수 없는 보관함과 살펴보기 대화의 카드도 같은 단추를 쓴다. 「다 했어요」 뒤의 일은 서버가 그 대화에서 이어 간다
+ * (single-chat-ui design DECISION9). 단추가 거절되면 카드가 남고 까닭(`error`)을 보인다.
  */
 export function HandoffCard({
   handoff,
   screen = null,
   onOpen,
   onDone,
-  onStop,
   retryable = false,
   onSearchAgain,
   error = null,
@@ -54,7 +53,6 @@ export function HandoffCard({
   screen?: ReactNode;
   onOpen?: () => void;
   onDone?: (action: HandoffAction) => void;
-  onStop?: () => void;
 }) {
   // 승인 카드 없는 결제의 인증 단계와 금액을 모르는 주문서도 무엇이 떴는지를 제목으로 쓴다
   const title = needsVerification(handoff)
@@ -62,24 +60,6 @@ export function HandoffCard({
     : uncertainPaymentStage(handoff)
       ? "결제 전 화면이에요"
       : HANDOFF_TEXT[handoff.need].title;
-  if (onStop)
-    return (
-      <ChatCardFrame
-        label="화면 넘기기"
-        testId="handoff-card"
-        title={handoffTitle(handoff, title)}
-        status={handoffSiteName(handoff) ?? "브라우저 화면"}
-        actions={
-          <Button size="sm" variant="outline" onClick={onStop}>
-            그만할래요
-          </Button>
-        }
-      >
-        <p className="text-muted-foreground">
-          {handoffLead(handoff)} 이어서 하려면 비서에게 다시 맡겨 주세요.
-        </p>
-      </ChatCardFrame>
-    );
   return (
     <>
       <ChatCardFrame
