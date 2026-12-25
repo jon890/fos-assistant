@@ -11,34 +11,13 @@ import { typedCodes } from "./typed-codes.ts";
 const WORLD = "fos-typed";
 const BINDING = "fosTypedValue";
 
-/**
- * 사람이 글자를 넣는 칸에 표시를 남긴다. 사이트가 뒤에 칸을 잠가도 화면 읽기가 그 값을 사이트가 띄운 코드로 알려 주지 않게 한다(screen-parts.ts 의 wasTyped).
- * 읽기가 문서를 지켜보기 전에 넣은 값도 막으려고 넣을 때마다 남긴다. 넣자마자 잠그는 칸도 있어 잠겼는지는 보지 않는다.
- */
-export const MARK_TYPED = `(() => {
-  let el = document.activeElement;
-  for (;;) {
-    let next = el?.shadowRoot?.activeElement;
-    try {
-      next ||= el?.contentDocument?.activeElement;
-    } catch {}
-    if (!next) break;
-    el = next;
-  }
-  if (el?.localName === "input") el.setAttribute("data-fos-filled", "");
-})()`;
-
-/** 화면마다 뒤의 입력을 지켜본다. 누르기만 한 칸에는 표시를 남기지 않아 사이트가 띄운 코드를 눌러 봐도 비서가 읽는다. 칸이 다시 그려져도 알도록 넣은 값은 서비스가 지문으로 기억한다(typed-codes.ts). */
+/** 화면마다 칸에 든 값이 바뀔 때마다 서비스에 알린다. 서비스는 지문만 기억해, 사이트가 같은 값을 다시 보여도 사이트가 띄운 코드로 읽지 않는다(typed-codes.ts). */
 const WATCH_TYPED = `globalThis.fosTyped ??= (event) => {
   const el = event.composedPath()[0];
-  if (!event.isTrusted || el.localName !== "input") return;
-  el.setAttribute("data-fos-filled", "");
-  if (el.type !== "password") globalThis.${BINDING}?.(el.value.slice(0, 40));
+  if (event.isTrusted && el.localName === "input" && el.type !== "password")
+    globalThis.${BINDING}?.(el.value.slice(0, 40));
 };
 addEventListener("input", globalThis.fosTyped, true);`;
-/** 하위 도메인의 끼워진 화면은 최상위 문서에서 닿지 않아, 감시를 걸기 전에 넣은 글자는 그 화면 안에서 표시한다. */
-const WATCH_TYPING = `${WATCH_TYPED}
-if (document.hasFocus()) ${MARK_TYPED};`;
 
 type Size = { width: number; height: number };
 type Result = Extract<ScreenEvent, { type: "ack" }>["result"];
@@ -57,7 +36,7 @@ export class TabInputs {
   private claimed?: boolean;
   private closed = false;
   private watching = false;
-  private rewatch?: string;
+  private rewatch = false;
   private resize?: { discard: () => void };
   private send: Command;
   private sizes: { last?: Size };
@@ -95,18 +74,16 @@ export class TabInputs {
     return sent ? "done" : "discarded";
   }
   /**
-   * 화면이 연결될 때와 누를 때 미리 걸어 두면 이어서 넣는 첫 글자부터 표시가 남는다. 입력은 이것을 기다리지 않는다.
+   * 화면이 연결될 때와 누를 때 미리 걸어 두면 이어서 넣는 첫 글자부터 안다. 입력은 이것을 기다리지 않는다. 걸기 전에 친 글자는 typedCodes.type 이 기억한다.
    * 화면이 멈춘 동안 명령이 쌓여 글자를 밀어내지 않도록 한 번에 하나만 보내고, 도는 중에 온 부탁은 한 번으로 합친다.
    */
-  async watch(typing = false) {
-    if (typing || !this.rewatch)
-      this.rewatch = typing ? WATCH_TYPING : WATCH_TYPED;
+  async watch() {
+    this.rewatch = true;
     if (this.watching) return;
     this.watching = true;
     try {
       while (this.rewatch && !this.closed) {
-        const expression = this.rewatch;
-        this.rewatch = undefined;
+        this.rewatch = false;
         const { frameTree } = await this.send("Page.getFrameTree");
         const frames = frameTree ? [frameTree] : [];
         for (const { frame, childFrames } of frames) {
@@ -124,7 +101,7 @@ export class TabInputs {
                 executionContextId,
               });
               await this.send("Runtime.evaluate", {
-                expression,
+                expression: WATCH_TYPED,
                 contextId: executionContextId,
               });
             })
@@ -237,10 +214,7 @@ export class TabInputs {
         break;
       }
       case "text":
-        void send("Runtime.evaluate", { expression: MARK_TYPED }).catch(
-          () => {},
-        );
-        void this.watch(true);
+        void this.watch();
         typedCodes.type(input.text);
         // 여러 글자가 한 번에 오면 붙여넣기나 입력기의 확정 글로 보고 한 번에 넣는다.
         await (pressCharacter(send, input.text) ??

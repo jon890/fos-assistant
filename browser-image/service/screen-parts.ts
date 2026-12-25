@@ -159,21 +159,14 @@ export const screenParts = () => {
 
   // 비밀번호 칸이던 칸을 이 문서가 열려 있는 동안 기억한다. "비밀번호 보기" 를 켜면 종류가 text 로 바뀌어 이름만으로는 모를 수 있다.
   // 실행 공간마다 따로 남고 페이지 스크립트는 보지 못한다
-  const passwords = () => {
-    if (globalThis.__fosPasswords) return globalThis.__fosPasswords;
-    const typed = new WeakSet();
-    return (globalThis.__fosPasswords = {
+  const passwords = () =>
+    (globalThis.__fosPasswords ||= {
       fields: new WeakSet(),
-      typed,
-      // 사이트가 스크립트로 채운 값은 isTrusted 가 거짓이라 세지 않는다
-      noteTyped: (event) =>
-        event.isTrusted && typed.add(event.composedPath()[0]),
       roots: new WeakSet(),
     });
-  };
   /** 지금 있는 비밀번호 칸을 기억하고, 뒤에 생기거나 종류가 바뀌는 칸도 지켜본다. */
   const watchPasswords = () => {
-    const { fields, noteTyped, roots } = passwords();
+    const { fields, roots } = passwords();
     const note = (root) => {
       // 문서와 shadow root 는 요소가 아니라 원형이 다르다
       for (const el of dom.type(root) === Node.ELEMENT_NODE
@@ -185,8 +178,6 @@ export const screenParts = () => {
     };
     const watch = (root) => {
       note(root);
-      // 사람이 글자를 넣은 칸도 기억한다. 사이트가 문서를 다시 쓰면(document.open) 연결이 끊기므로 볼 때마다 건다. 같은 함수라 겹쳐 걸리지 않는다
-      root.addEventListener("input", noteTyped, true);
       if (roots.has(root)) return;
       roots.add(root);
       new MutationObserver((records) => {
@@ -220,9 +211,6 @@ export const screenParts = () => {
   };
   /** 지켜보는 동안 비밀번호 칸이었던 적이 있는가. */
   const wasPassword = (el) => passwords().fields.has(el);
-  /** 사용자가 카드나 원격 화면에서 값을 넣은 칸인가. 서버가 넣은 칸에는 login-screen.ts 와 login-form.ts 가, 원격 화면에서 넣은 칸에는 stream-input.ts 가 표시를 남긴다. */
-  const wasTyped = (el) =>
-    el.hasAttribute("data-fos-filled") || passwords().typed.has(el);
   /** 칸을 품은 표의 행 제목, 목록 제목, 묶음 제목이다. 칸에 이름표가 없어도 무엇을 넣는 칸인지 말한다. */
   const headings = (el) => {
     const found = [];
@@ -246,14 +234,13 @@ export const screenParts = () => {
     );
   /**
    * 사이트가 고칠 수 없는 칸에 띄운 코드나 인증번호다. 앱에 옮겨 적을 값이라 사용자에게 알려 주려고 읽는다(사용자 결정 2026-12-26).
-   * 사용자가 카드나 원격 화면에서 넣은 값, 비밀번호와 카드 번호, 본인 정보 칸은 빈 글자를 준다. 칸에 이름이 없으면 가까운 글을 본다.
+   * 비밀번호와 카드 번호, 본인 정보 칸은 빈 글자를 준다. 칸에 이름이 없으면 가까운 글을 본다. 사용자가 넣은 값인지는 서비스가 견준다(typed-codes.ts).
    */
   const shownCode = (el) => {
     if (
       dom.tag(el) !== "INPUT" ||
       !["text", "tel", "number"].includes(el.type) ||
       !(el.readOnly || el.disabled) ||
-      wasTyped(el) ||
       identityFilled() ||
       !visible(el) ||
       wasPassword(el) ||

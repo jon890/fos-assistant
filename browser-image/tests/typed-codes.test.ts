@@ -2,16 +2,19 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
+import { inspect } from "node:util";
 import { TypedCodes } from "../service/typed-codes.ts";
 
-test("넣은 번호는 띄어쓰기와 줄표가 달라도 알아보고 10분이 지나면 잊는다", () => {
+test("넣은 번호는 띄어쓰기와 줄표, 대소문자가 달라도 알아보고 한 시간이 지나면 잊는다", () => {
   let now = 0;
   const codes = new TypedCodes(() => now);
   codes.note("482-913");
   assert.ok(codes.has("482913"));
   assert.ok(codes.has("482 913"));
   assert.ok(!codes.has("482914"));
-  now = 10 * 60_000;
+  codes.note("a7k2qx");
+  assert.ok(codes.has("A7K2QX"));
+  now = 60 * 60_000;
   assert.ok(codes.has("482913"));
   now += 1;
   assert.ok(!codes.has("482913"));
@@ -28,8 +31,21 @@ test("여러 칸에 나눠 친 번호는 알아보고, 한글이 끼거나 네 �
   assert.ok(!codes.has("123"));
 });
 
-test("지문을 들여다봐도 넣은 번호가 보이지 않는다", () => {
+test("넣은 값은 지문으로만 남고, 이어 친 글자의 끝도 30초를 쉬면 지운다", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   const codes = new TypedCodes();
   codes.note("482913");
-  assert.ok(!JSON.stringify([...Object.values(codes)]).includes("482913"));
+  codes.type("hunter2pw9");
+  const held = () => inspect(codes, { depth: null }).toUpperCase();
+  assert.ok(!held().includes("482913"));
+  assert.ok(held().includes("HUNTER2PW9"));
+  t.mock.timers.tick(30_000);
+  assert.ok(!held().includes("HUNTER2PW9"));
+  assert.ok(codes.has("hunter2pw9"));
+});
+
+test("붙여넣은 긴 글은 번호로 기억하지 않아 화면을 멈추지 않는다", () => {
+  const codes = new TypedCodes();
+  codes.type("a1b2".repeat(10_000));
+  assert.ok(!codes.has("a1b2a1b2"));
 });

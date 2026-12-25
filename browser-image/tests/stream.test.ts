@@ -14,6 +14,7 @@ import {
 } from "../service/protocol.ts";
 import { request, StreamCodec, validInput } from "../service/stream-codec.ts";
 import { TabInputs } from "../service/stream-input.ts";
+import { typedCodes } from "../service/typed-codes.ts";
 import { ScreenOutput } from "../service/stream.ts";
 import { createService } from "../service/server.ts";
 import { BlockedTab } from "../service/blocked-tab.ts";
@@ -384,27 +385,32 @@ test("새 팝업의 부모를 가까운 순서로 보내고 다른 세대 입력
       webSocketDebuggerUrl: "ws://127.0.0.1:123/devtools/browser/test",
     }),
   );
-  t.mock.method(ScreenCdp, "connect", async (url: string) => ({
-    send: async (method: string) => {
-      methods.push(method);
-      if (method === "Input.insertText") return slow.promise;
-      return {
-        targetInfos: [
-          {
-            type: "page",
-            title: "",
-            url: "about:blank",
-            targetId: "A",
-            openerId: "B",
-          },
-          { type: "page", targetId: "B", openerId: "C" },
-        ],
-      };
-    },
-    close() {
-      stopped.push(new URL(url).pathname);
-    },
-  }));
+  const connected: { event?: InstanceType<typeof ScreenCdp>["event"] }[] = [];
+  t.mock.method(ScreenCdp, "connect", async (url: string) => {
+    const cdp = {
+      send: async (method: string) => {
+        methods.push(method);
+        if (method === "Input.insertText") return slow.promise;
+        return {
+          targetInfos: [
+            {
+              type: "page",
+              title: "",
+              url: "about:blank",
+              targetId: "A",
+              openerId: "B",
+            },
+            { type: "page", targetId: "B", openerId: "C" },
+          ],
+        };
+      },
+      close() {
+        stopped.push(new URL(url).pathname);
+      },
+    };
+    connected.push(cdp);
+    return cdp as unknown as InstanceType<typeof ScreenCdp>;
+  });
   const windows = {
     order: new WindowOrder(),
     cdp: { pages: async () => [{ id: "A", url: "about:blank" }] },
@@ -430,6 +436,12 @@ test("새 팝업의 부모를 가까운 순서로 보내고 다른 세대 입력
   const attached = events.find((e) => e.type === "attached");
   assert.ok(attached?.popup);
   assert.deepEqual(attached.openerTabIds, ["B", "C"]);
+  // 지켜보는 화면이 알린 넣은 값을 기억한다
+  connected.at(-1)!.event!("Runtime.bindingCalled", {
+    name: "fosTypedValue",
+    payload: "604817",
+  });
+  assert.ok(typedCodes.has("604817"));
   const input = {
     type: "input",
     generation: 1,
