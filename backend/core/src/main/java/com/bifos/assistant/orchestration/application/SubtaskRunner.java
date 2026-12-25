@@ -19,6 +19,7 @@ import com.bifos.assistant.chat.conversation.domain.ResumeRef;
 import com.bifos.assistant.chat.reply.application.port.ResumeRecords;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.domain.DelegationFailureText;
+import com.bifos.assistant.orchestration.domain.type.PurchaseScope;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -339,6 +340,8 @@ public class SubtaskRunner {
                 + "아래 상위 비서의 지시나 조건 요약에만 있는 이전 구매의 상품명, 맛, 포장 단위는 현재 요청의 제한으로 해석하지 않는다. "
                 + "실제 이전 구매 품목과 구성은 비교 후보로 확인한다. 이전 별도 작업의 취소나 일반 화면 조작 실패만으로 이번 상품 상세 확인을 생략하지 않는다. "
                 + "구매 후보를 보고하기 전에 공용 구매 지침과 해당 사이트의 상품 상세·판매처 비교·후보 선택 요령을 읽는다. "
+                + (subtask.purchaseScope() == PurchaseScope.LOOKUP ? "주문서를 열지 않고 비교 결과만 알린다. "
+                    : "purchase_candidates 로 후보 카드를 띄우고 사람이 고르기 전에는 주문서를 열지 않는다. 상품 화면에서 읽지 못한 배송비와 결제 조건은 비워 두고 후보를 올린다. ")
                 + "공개 검색만으로 사용자별 적용 혜택이나 필수 옵션을 읽지 못했으면 사이트가 허용하는 로그인 화면의 상세에서 확인한다. "
                 + "사용자별 혜택에 표시된 금액과 명시된 추가 조건을 대조해 실제 적용을 확인한 값과 조건부 값을 구별한다.\n\n"
                 + (subtask.purchaseScope() == PurchaseScope.BUY ? PURCHASE_APPROVAL : ""))

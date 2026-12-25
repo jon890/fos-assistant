@@ -73,7 +73,31 @@ class SubtaskPurchaseQuestionTest {
         if (scope == PurchaseScope.BUY) {
             assertThat(input).contains("purchase_candidates", "후보가 하나뿐이어도", "ask_user 의 답이나 대화의 말은 결제 승인이 아니다");
         } else {
-            assertThat(input).doesNotContain("purchase_candidates");
+            assertThat(input).doesNotContain("결제 승인이 아니다");
+        }
+    }
+
+
+    @ParameterizedTest
+    @EnumSource(PurchaseScope.class)
+    @DisplayName("주문서 준비나 구매를 맡으면 후보를 고르기 전에 주문서를 열지 말라고 하고, 조회만 맡으면 후보 카드 없이 비교 결과만 알리라고 한다")
+    void tellsWhenToOpenOrderSheet(PurchaseScope scope) {
+        DelegatedSubtask row = mock(DelegatedSubtask.class);
+        Agent agent = mock(Agent.class);
+        when(row.purchaseQuestionId()).thenReturn(7L);
+        when(row.userId()).thenReturn(5L);
+        when(row.conversationId()).thenReturn(2L);
+        when(row.purchaseScope()).thenReturn(scope);
+        when(agent.acceptsAttachmentsFrom(5L)).thenReturn(true);
+        when(messages.findById(7L)).thenReturn(Optional.of(ChatMessage.fromUser(2L, 5L, "탄산수를 찾아 줘", Instant.now())));
+
+        String input = runner.purchaseQuestion(row, agent);
+
+        if (scope == PurchaseScope.LOOKUP) {
+            assertThat(input).contains("주문서를 열지 않고 비교 결과만 알린다.").doesNotContain("purchase_candidates");
+        } else {
+            assertThat(input).contains("purchase_candidates 로 후보 카드를 띄우고 사람이 고르기 전에는 주문서를 열지 않는다. 상품 화면에서 읽지 못한 배송비와 결제 조건은 비워 두고 후보를 올린다.")
+                .doesNotContain("비교 결과만 알린다");
         }
     }
 
