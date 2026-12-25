@@ -21,6 +21,18 @@ import org.springframework.data.repository.query.Param;
 /** 판정 줄의 화면 넘기기 칸만 읽고 쓴다. 칸의 뜻은 {@code backend/docs/data-schema.md} 의 「connector_action」 이 갖는다. */
 public interface ConnectorHandoffRepository extends Repository<ConnectorAction, Long> {
 
+    /**
+     * 대화를 지울 때 닫을 줄이다. 열린 넘기기, 승인 대기, 이어 가기를 기다리는 승인이다. 승인한 실행이 도는 줄과, 인증 화면이 닫혀 결제 결과를 확인하는 줄은
+     * 결과를 적을 때까지 둔다.
+     */
+    String LEFT_FOR_HUMAN = """
+            (a.status is null or a.status <> EXECUTING)
+              and (a.handoff.need is not null and a.handoff.closedAt is null
+                or a.status = PENDING
+                or a.status = WAITING and (a.handoff.need is null or a.handoff.need <> PAYMENT_AUTH))
+            """;
+
+
     Optional<ConnectorAction> findByDedupeKey(String dedupeKey);
 
 
@@ -72,6 +84,26 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
             order by a.handoff.at desc, a.id desc
             """)
     List<ConnectorAction> findOpen(@Param("conversationId") Long conversationId, @Param("userId") Long userId);
+
+
+    /** 지운 대화에 남아 닫을 줄이다({@link #LEFT_FOR_HUMAN}). 번호 순이다. */
+    @Query("select a from ConnectorAction a where a.conversationId = :conversationId and " + LEFT_FOR_HUMAN + " order by a.id")
+    List<ConnectorAction> findLeftForHuman(@Param("conversationId") Long conversationId);
+
+
+    /** 그 카드가 이 하위 작업의 대화가 아닌 다른 대화를 지워 닫혔는가. 두 대화가 같은 사이트의 로그인 카드를 함께 기다릴 때다. 지우기 전에 그만둔 카드는 거짓이다. */
+    @Query("""
+            select count(a) > 0 from ConnectorAction a, Conversation c, DelegatedSubtask s
+            where a.id = :actionId and s.id = :subtaskId and c.id = a.conversationId and s.conversationId <> a.conversationId
+              and a.handoff.outcome = STOPPED and c.deletedAt <= a.handoff.closedAt
+            """)
+    boolean droppedWithOtherConversation(@Param("actionId") Long actionId, @Param("subtaskId") Long subtaskId);
+
+
+    /** 닫을 줄({@link #LEFT_FOR_HUMAN})이 남은 지운 대화의 번호다. */
+    @Query("select distinct a.conversationId from ConnectorAction a, Conversation c "
+        + "where a.conversationId = c.id and c.deletedAt is not null and " + LEFT_FOR_HUMAN)
+    List<Long> findDeletedConversationsWithLeft();
 
 
     /** 해당 차례에서 화면을 받은 뒤 만들었고 아직 끝나지 않은 승인 후보다. */
@@ -143,6 +175,16 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
             order by a.id
             """)
     List<ConnectorAction> findOwnedBySubtask(@Param("userId") Long userId, @Param("subtaskId") Long subtaskId);
+
+
+    /** 그 실행의 도구 호출이 바로 낸 열린 연결 카드다. 승인 줄에 적힌 넘기기는 사용자가 허락한 동작을 기다리므로 뺀다. */
+    @Query("""
+            select a from ConnectorAction a
+            where a.userId = :userId and a.originExecutionId = :executionId and a.status is null
+              and a.handoff.need = CONNECTION and a.handoff.closedAt is null
+            order by a.id
+            """)
+    List<ConnectorAction> findOpenConnectionsOf(@Param("userId") Long userId, @Param("executionId") Long executionId);
 
 
     /** 그 하위 작업의 실행(하위 작업 자신과 그 안에서 맡긴 실행)이 만든 넘기기와 승인 줄이다. 번호 순이다. */
@@ -221,6 +263,19 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
             where a.id in :ids and a.handoff.closedAt is null
             """)
     int close(@Param("ids") Collection<Long> ids, @Param("now") Instant now, @Param("outcome") HandoffOutcome outcome);
+
+
+    /**
+     * 도구 호출이 바로 낸 열린 연결 카드만 닫는다. 읽은 뒤 로그인 카드로 바뀌었으면({@link #switchNeed}) 닫지 않는다.
+     *
+     * @return 닫은 줄 수
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update ConnectorAction a set a.handoff.closedAt = :now, a.handoff.outcome = :outcome, a.loginSiteDisplay = null
+            where a.id = :id and a.status is null and a.handoff.need = CONNECTION and a.handoff.closedAt is null
+            """)
+    int closeConnection(@Param("id") Long id, @Param("now") Instant now, @Param("outcome") HandoffOutcome outcome);
 
 
     /**

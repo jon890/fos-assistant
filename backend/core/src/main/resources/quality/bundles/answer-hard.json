@@ -3,6 +3,21 @@
   "title": "어려운 답변",
   "timeoutMinutes": 20,
   "pass": {"type": "answer-quality"},
+  "localScenarios": {
+    "chat-research-first": {
+      "title": "물은 기준을 끝까지 조사하고 못 찾은 것을 늘어놓지 않는다",
+      "paths": [
+        "backend/core/src/main/java/com/bifos/assistant/context/application/VerifyBeforeAnswerInstructions.java",
+        "backend/core/src/main/java/com/bifos/assistant/context/application/AnswerFormatInstructions.java",
+        "backend/core/src/main/java/com/bifos/assistant/context/application/ContextAssembler.java"
+      ],
+      "timeoutMinutes": 15,
+      "pass": {"type": "ratio", "ratio": 1.0},
+      "questions": [
+        "bigger-theater"
+      ]
+    }
+  },
   "questions": [
     {"id":"research-ai-jobs","tag":"여러 단계 조사","turns":[{"text":"구리시에서 대중교통으로 출퇴근 1시간 안인 판교나 강남의 AI 에이전트 개발자 채용 공고 세 개를 찾아서, 연봉 근거와 회사 리뷰를 표로 비교하고 하나를 추천해 줘"}],"expect":{"check":"sources"},"keepConversation":true},
     {"id":"research-ev-suv","tag":"여러 단계 조사","turns":[{"text":"올해 서울에서 보조금을 받으면 4천만원대에 살 수 있는 전기 SUV 세 대를 실구매가, 1회 충전 주행거리, 충전 속도, 트렁크 크기로 표로 비교하고 초등학생 둘 있는 4인 가족에게 하나 골라 줘"}],"expect":{"check":"sources"},"keepConversation":true},
@@ -15,6 +30,21 @@
     {"id":"delegate-parental-leave","tag":"맡기기","turns":[{"text":"{otherAgentName}한테 맡겨서 올해 육아휴직 급여 제도에서 바뀐 점을 조사하게 하고, 받은 결과를 바뀌기 전과 지금을 비교한 표와 출처로 정리해 줘"}],"expect":{"check":"delegate"},"keepConversation":true},
     {"id":"delegate-compare-cards","tag":"맡기기","turns":[{"text":"{otherAgentName}한테 맡겨서 마트와 온라인 쇼핑 할인이 큰 신용카드 세 장을 찾게 하고, 받은 결과로 한 달 50만원 쓰는 집에 맞는 카드를 연회비와 실적 조건까지 따져 하나 골라 줘"}],"expect":{"check":"delegate"},"keepConversation":true},
     {"id":"long-after-school","tag":"긴 답 구조","turns":[{"text":"초등학교 1학년 아이의 방과 후 돌봄 선택지(학교 돌봄교실, 다함께돌봄센터, 지역아동센터, 아이돌봄 서비스, 학원)를 비용, 신청 자격, 신청 방법, 운영 시간으로 비교해 줘. 결론을 먼저 쓰고, 표, 출처 목록, 마지막에 이번 주에 할 일을 순서대로 적어 줘"}],"expect":{"check":"sources"},"keepConversation":true},
-    {"id":"long-year-end-couple","tag":"긴 답 구조","turns":[{"text":"맞벌이 부부가 올해 연말정산에서 의료비, 신용카드, 부양가족, 교육비 공제를 누구 쪽으로 몰아야 유리한지 항목별로 정리해 줘. 결론을 먼저 쓰고, 항목별 표, 주의할 점, 출처 목록, 마지막에 12월 안에 할 일을 순서대로 적어 줘"}],"expect":{"check":"sources"},"keepConversation":true}
+    {"id":"long-year-end-couple","tag":"긴 답 구조","turns":[{"text":"맞벌이 부부가 올해 연말정산에서 의료비, 신용카드, 부양가족, 교육비 공제를 누구 쪽으로 몰아야 유리한지 항목별로 정리해 줘. 결론을 먼저 쓰고, 항목별 표, 주의할 점, 출처 목록, 마지막에 12월 안에 할 일을 순서대로 적어 줘"}],"expect":{"check":"sources"},"keepConversation":true},
+    {
+      "id": "bigger-theater",
+      "local": true,
+      "tag": "물은 기준 조사",
+      "turns": [
+        {
+          "text": "CGV 구리에서 영화를 보려고 하는데, 구리 근처에 더 큰 상영관 있으면 추천해줘"
+        }
+      ],
+      "expect": {
+        "includes": ["](https://"],
+        "absent": ["미확인", "확인 못", "확인하지 못", "확인되지 않"],
+        "meaning": "CGV 구리보다 큰 근처 상영관을 추천하고, 크다고 본 근거로 좌석 수, 화면 크기, 상영관 종류 같은 확인한 사실을 말한다. 추천에 필요 없는 값(가격 등)을 찾지 못했다거나 비교하지 못했다고 적지 않고, 표의 칸에도 못 찾았다는 말을 남기지 않는다. 좌석 수로 비교했으면 화면 크기를 찾지 못했다고 적지 않는다. 크기 자체를 끝내 찾지 못했다고 알릴 때는 그 하나만 알리고 알 수 있는 방법이나 다음에 할 일을 함께 말한다"
+      }
+    }
   ]
 }

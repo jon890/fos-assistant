@@ -17,8 +17,6 @@ public record WorkPlanView(Long workId, Plan plan, String conditions) {
     public enum State {
         /** 조건 입력이나 다시 시도할 차례다 */
         PLANNED,
-        /** 비서가 로그인을 먼저 보는 중이다 */
-        STARTING,
         /** 하위 작업을 실행 대기열에 넣었다 */
         STARTED,
         /** 기한이 지났는데 훑기가 아직 접지 않았다. 화면은 접힌 모양으로 그린다 */

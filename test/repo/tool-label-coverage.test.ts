@@ -322,6 +322,7 @@ const UNREGISTERED_LABELS = new Set([
   "browser_tab_close",
   "memory_link",
   "task_list",
+  "task_read",
   "task_create",
   "task_update",
   "task_set_state",

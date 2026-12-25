@@ -44,7 +44,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <p>사람 손을 기다리는 것은 열린 넘기기, {@code PENDING} 승인, 주인이 확인하지 않은 {@code UNKNOWN} 승인, 하위 작업이 띄운 고르기 카드와 구매 승인
  * 카드({@link SubtaskOfferWaits})다. 넘기기가 닫힌 {@code WAITING} 승인은
  * 기준 실행 뒤에 닫혔으면 {@code approval_resume} 으로 이어 갈 글이 되고, 이미 넘긴 것이면(이어 가기가 되지 않았다) 수명이 끝낼 때까지 사람 손으로 본다.
- * 같은 실행 안에서 이어 간 넘기기({@code PLUGIN_SUCCEEDED}, {@code SUPERSEDED}, {@code RELOGGED})는 넘길 글이 아니다.
+ * 같은 실행 안에서 이어 간 넘기기({@code PLUGIN_SUCCEEDED}, {@code SUPERSEDED}, {@code RELOGGED})와 필요 없다고 보고한 연결({@code NOT_NEEDED})은 넘길 글이 아니다.
  *
  * <p>끝난 시각은 줄 종류마다 이 칸이다. 넘기기는 {@code handoff_closed_at}, 실행한 승인은 {@code executed_at}, 확인한 {@code UNKNOWN} 은
  * {@code acknowledged_at}, 거절과 만료는 {@code decided_at}, 이어 갈 수 있게 된 {@code WAITING} 은 비서 단계면 다시 멈출 때마다 바뀌는
@@ -60,6 +60,8 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
 
     static final String APPROVAL_RESUME = "멈춘 승인한 작업을 이어 간다. approval_resume 도구를 한 번 부른다.";
     static final String UNAVAILABLE = "사용자에게 넘긴 화면이 닫혔거나 연결이 끊겨 그 단계를 마치지 못했다. 그 단계는 다시 하지 말고 지금까지 한 것으로 마무리한다.";
+    /** 함께 기다리던 로그인 카드가 그 카드의 대화를 지워 닫혔을 때의 글이다(docs/features/chat/mobile-default-chat/design.md 의 「대화를 지울 때」). */
+    static final String SHARED_LOGIN_DROPPED = "기다리던 로그인 카드가 닫혔고 로그인은 끝나지 않았다. 로그인이 필요하면 다시 요청하고 멈춘 단계부터 이어 간다.";
     static final String REJECTED = "사용자가 그 동작을 거절했다. 같은 동작을 다시 시도하지 말고 지금까지 한 것으로 마무리한다.";
     static final String EXPIRED = "사용자가 답하지 않아 그 동작의 승인이 만료됐다. 같은 동작을 다시 시도하지 말고 지금까지 한 것으로 마무리한다.";
     static final String EXECUTED = "사용자가 승인한 동작이 끝났다.";
@@ -181,6 +183,30 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
             .flatMap(subtaskId -> actions.findApprovalIdsOfSubtask(userId, subtaskId).stream())
             .toList();
         return approvals.refusePendingOfTask(userId, approvalIds, true, clock.instant()) < 0;
+    }
+
+
+    @Override
+    @Transactional
+    public void dropUnneededConnections(Long userId, Long subtaskId) {
+        openConnections(userId, subtaskId).forEach(handoffs::closeUnneededConnection);
+    }
+
+
+    @Override
+    @Transactional
+    public boolean dropUnneededConnectionsOf(Long userId, Long executionId) {
+        List<ConnectorAction> closed = actions.findOpenConnectionsOf(userId, executionId).stream()
+            .filter(handoffs::closeUnneededConnection)
+            .toList();
+        return !closed.isEmpty();
+    }
+
+
+    /** 승인 줄에 적힌 넘기기는 사용자가 허락한 동작을 기다리므로 빼고, 도구 호출이 바로 낸 연결 카드만 준다. */
+    private Stream<ConnectorAction> openConnections(Long userId, Long subtaskId) {
+        return actions.findOwnedBySubtask(userId, subtaskId).stream()
+            .filter(action -> openHandoff(action) && action.status() == null && action.handoff().need() == HandoffNeed.CONNECTION);
     }
 
 
@@ -342,6 +368,9 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
         }
         if (handoff.outcome() == HandoffOutcome.DONE) {
             return Optional.of(handoff.need().done());
+        }
+        if (handoff.outcome() == HandoffOutcome.STOPPED && actions.droppedWithOtherConversation(action.id(), subtaskId)) {
+            return Optional.of(SHARED_LOGIN_DROPPED);
         }
         return handoff.outcome() == HandoffOutcome.UNAVAILABLE ? Optional.of(UNAVAILABLE) : Optional.empty();
     }

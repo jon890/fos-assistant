@@ -97,7 +97,7 @@ export function ApprovalPanel({
               type="button"
               variant="outline"
               // 화면 글은 자르지 않고 줄을 바꿔 다 보인다
-              className={`${LARGE_OUTLINE} h-auto min-h-12 justify-center py-2.5 text-center whitespace-normal`}
+              className={`${LARGE_OUTLINE} justify-center py-2.5 text-center`}
               disabled={busy}
               onClick={() => onAction(action.id)}
             >

@@ -46,6 +46,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -498,6 +499,19 @@ class McpBrowserLoginNeededToolTest {
         verify(pageTools, times(3)).open(caller, LOGIN_URL);
         verify(pageTools, never()).openAccount(caller, "javascript:alert(1)");
         verify(pages, never()).screen(any(), anyLong(), anyLong(), anyString(), anyBoolean());
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {"human_held", "not_your_turn", "given_back"})
+    @DisplayName("계정 화면을 여는 도중 사람이 가져가 멈춘 답은 버리지 않고 그대로 돌려주며 로그인 주소를 열지 않는다")
+    void takenWhileOpeningAccountStops(String status) {
+        var stopped = McpToolService.jsonFailure(Map.of("status", status), ToolFailureText.alternative(status, "멈춘다"));
+        when(pageTools.openAccount(caller, ORDERS)).thenReturn(stopped);
+
+        assertThat(tool.notify(caller, null, LOGIN_URL, ORDERS)).isSameAs(stopped);
+        verify(pageTools, never()).open(caller, LOGIN_URL);
+        verifyNoInteractions(pages);
     }
 
 
