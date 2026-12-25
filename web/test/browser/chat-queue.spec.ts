@@ -159,78 +159,62 @@ test("대기 말풍선의 보내기를 취소하면 글이 입력창으로 돌�
   );
 });
 
-test("중지하면 대기 말풍선이 멈춰 뒀어요로 바뀌고, 멈춘 동안 보낸 글이 뒤에 붙어 함께 간다", async ({
+test("중지하면 대기하던 글이 다음 차례로 한 번만 가고 새로 고쳐도 같다", async ({
   page,
   hermes,
 }) => {
-  await beginHeldTurn(page, hermes, "대기 멈춤 첫 질문");
-  await queueByButton(page, "중지 뒤에 보낼 글", 1);
+  await beginHeldTurn(page, hermes, "중지 뒤 보내기 첫 질문");
+  await queueByButton(page, "중지 뒤에 갈 글", 1);
+  await queueByButton(page, "함께 갈 글", 2);
   await expect(page.getByTestId("assistant-message")).toContainText(
     "화면에서만",
-    {
+    { timeout: 30_000 },
+  );
+  await stopButton(page).click();
+
+  const expectSentOnce = async () => {
+    await expect(page.getByTestId("user-message").locator("p")).toHaveText(
+      ["중지 뒤 보내기 첫 질문", "중지 뒤에 갈 글", "함께 갈 글"],
+      { timeout: 30_000 },
+    );
+    await expect(page.getByTestId("assistant-message")).toHaveCount(2, {
       timeout: 30_000,
-    },
+    });
+    await expect(stopButton(page)).toHaveCount(0, { timeout: 30_000 });
+    await expect(page.getByTestId("stopped-mark")).toHaveCount(1);
+    // 보낸 글은 대기 말풍선으로 남지 않고 「멈춰 뒀어요」 와 「보내기」 도 없다.
+    await expect(page.getByTestId("queued-bubble")).toHaveCount(0);
+    await expect(page.getByTestId("queued-status")).toHaveCount(0);
+    await expect(page.getByTestId("pending-release")).toHaveCount(0);
+    await expect(
+      page.locator("li", { has: page.getByTestId("read-marker") }),
+    ).toContainText("함께 갈 글");
+  };
+  await expectSentOnce();
+  await page.reload();
+  await expectSentOnce();
+});
+
+test("대기하던 글이 없으면 중지한 뒤 새 차례가 열리지 않는다", async ({
+  page,
+  hermes,
+}) => {
+  await beginHeldTurn(page, hermes, "대기 없이 중지할 질문");
+  await expect(page.getByTestId("assistant-message")).toContainText(
+    "화면에서만",
+    { timeout: 30_000 },
   );
   await stopButton(page).click();
   await expect(page.getByTestId("stopped-mark")).toBeVisible({
     timeout: 30_000,
   });
-
-  const release = page.getByTestId("pending-release");
-  await expect(release).toBeVisible();
-  await expect(release).toHaveAccessibleName("멈춘 메시지 보내기");
-  await expect(page.getByTestId("queued-status")).toContainText("멈춰 뒀어요");
-  // 멈춘 말풍선은 대화 맨 아래에 남고 저마다 "보내기 취소" 가 있다. 사용자 메시지도 도는 turn 도 새로 생기지 않는다.
-  await expect(lastListItem(page)).toContainText("중지 뒤에 보낼 글");
-  await expect(page.getByRole("button", { name: "보내기 취소" })).toHaveCount(
-    1,
-  );
-  await expect(page.getByTestId("user-message")).toHaveCount(1);
   await expect(stopButton(page)).toHaveCount(0);
 
-  // 멈춘 동안 입력창에서 보낸 글은 뒤에 붙고 멈춘 글과 함께 다음 차례로 간다.
-  await messageBox(page).fill("이어 붙인 글");
-  await sendButton(page).click();
-  const questions = page.getByTestId("user-message").locator("p");
-  await expect(questions).toHaveText(
-    ["대기 멈춤 첫 질문", "중지 뒤에 보낼 글", "이어 붙인 글"],
-    { timeout: 30_000 },
-  );
-  await expect(page.getByTestId("assistant-message")).toHaveCount(2, {
-    timeout: 30_000,
-  });
-  await expect(stopButton(page)).toHaveCount(0, { timeout: 30_000 });
-  await expect(page.getByTestId("queued-bubble")).toHaveCount(0);
-  await expect(
-    page.locator("li", { has: page.getByTestId("read-marker") }),
-  ).toContainText("이어 붙인 글");
-});
-
-test("멈춘 대기 말풍선은 보내기로 다음 차례에 간다", async ({
-  page,
-  hermes,
-}) => {
-  await beginHeldTurn(page, hermes, "보내기 단추 첫 질문");
-  await queueByButton(page, "보내기로 보낼 글", 1);
-  await expect(page.getByTestId("assistant-message")).toContainText(
-    "화면에서만",
-    {
-      timeout: 30_000,
-    },
-  );
-  await stopButton(page).click();
-  await expect(page.getByTestId("pending-release")).toBeVisible({
-    timeout: 30_000,
-  });
-  await page.getByTestId("pending-release").click();
-  await expect(page.getByTestId("user-message").locator("p")).toHaveText(
-    ["보내기 단추 첫 질문", "보내기로 보낼 글"],
-    { timeout: 30_000 },
-  );
-  await expect(page.getByTestId("assistant-message")).toHaveCount(2, {
-    timeout: 30_000,
-  });
-  await expect(page.getByTestId("queued-bubble")).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByTestId("stopped-mark")).toBeVisible();
+  await expect(stopButton(page)).toHaveCount(0);
+  await expect(page.getByTestId("user-message")).toHaveCount(1);
+  await expect(page.getByTestId("assistant-message")).toHaveCount(1);
 });
 
 test("Enter 로도 대기시킨다", async ({ page, hermes }) => {

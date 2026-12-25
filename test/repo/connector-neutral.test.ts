@@ -24,6 +24,7 @@ const ROOT = join(import.meta.dirname, "../..");
  * 주문 상한 제거 평가의 서비스 이름은 대화에서 해당 기능을 가리키는 문항 데이터다.
  * 로컬 시나리오 설정과 로컬 전용 문항은 실제 사이트를 돌려 보는 입력 데이터다.
  * 제거한 플러그인 번호도 이전 승인과 설치 요청을 차단하는 데이터로만 유지한다.
+ * 한국어 "구글 캘린더" 는 금지하지 않는다. 플러그인이 없을 때부터 서비스 이름의 예로 도구 설명과 평가 문항에 쓰였고, 어느 플러그인인지 가르지 않는다.
  * 기준 스냅샷의 공용 playbook 은 옛 시드가 넣은 원문을 그대로 옮긴 데이터다(backend/docs/adr/ADR-20261216-migration-baseline.md).
  */
 const EXCLUDED = new Set([
@@ -49,6 +50,9 @@ const FORBIDDEN = [
   "github_issue",
   "github_pull_request",
   "gmail",
+  "google calendar",
+  "google-calendar",
+  "google_calendar",
   "googleapis",
   "naver",
   "네이버",

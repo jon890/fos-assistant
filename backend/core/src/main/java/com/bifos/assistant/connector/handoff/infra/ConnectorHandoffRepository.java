@@ -176,12 +176,13 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
     List<ConnectorAction> findByUserIdAndPublicIdIn(Long userId, Collection<UUID> publicIds);
 
 
-    /** 그 단계의 닫히지 않은 넘기기가 있는 사용자다. */
+    /** 그 단계의 닫히지 않은 넘기기다. 만든 순서대로다. */
     @Query("""
-            select distinct a.userId from ConnectorAction a
-            where a.handoff.need = :need and a.handoff.closedAt is null
+            select a from ConnectorAction a
+            where a.handoff.need in :needs and a.handoff.closedAt is null
+            order by a.id
             """)
-    List<Long> findUsersWithOpen(@Param("need") HandoffNeed need);
+    List<ConnectorAction> findOpenOfNeeds(@Param("needs") Collection<HandoffNeed> needs);
 
 
     /** 열린 결제 카드에 연결된 탭이다. 기동 점검이 사람이 쓰는 창을 닫지 않도록 한다. */
@@ -341,9 +342,9 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
 
     @Query("""
         select a from ConnectorAction a where a.id > :afterId and a.handoff.need = LOGIN
-        and a.handoff.closedAt is null and (:enabled = true or a.loginDispatch = 'CONFIRMED') order by a.id
+        and a.handoff.closedAt is null order by a.id
         """)
-    List<ConnectorAction> findOpenLoginsAfter(@Param("afterId") Long afterId, @Param("enabled") boolean enabled, Pageable pageable);
+    List<ConnectorAction> findOpenLoginsAfter(@Param("afterId") Long afterId, Pageable pageable);
 
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)

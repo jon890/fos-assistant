@@ -20,16 +20,16 @@ import tools.jackson.databind.json.JsonMapper;
  * @param site 탭 주소의 호스트. 전체 주소는 담지 않는다
  * @param elements 요소마다 {@code ref}, {@code kind}, {@code label} 과, 사람만 할 요소면 {@code human_only}, {@code reason}
  * @param document 문서 지문. 주소와 그 문서가 열린 시각의 SHA-256 이다. 모델에 주지 않는다. 승인 지문은 {@link #screen(List)} 다
- * @param shotUnsafe 사진을 찍으면 안 되는 화면인가. 비밀번호 칸이 아닌 비밀 칸에 값이 있거나 비밀 칸을 검사하지 못한 화면이 끼워져 있다. 값은 담지 않는다
  * @param paymentScreen 결제 제출 단추나 결제 수단과 인증 영역이 보여 사용자에게 넘겨야 하는 화면인가
  * @param authenticationRequired 본인이 승인하거나 추가 인증해야 하는 화면인가
  * @param paymentRule 결제 화면으로 본 규칙의 정해 둔 코드. 결제 화면이 아니거나 읽기 식이 알리지 않았으면 비어 있다. 모델에 주지 않는다
+ * @param authenticationRule 본인 인증 화면으로 본 규칙의 정해 둔 코드. 인증 화면이 아니거나 읽기 식이 알리지 않았으면 비어 있다. 모델에 주지 않는다
  * @param image 화면 사진(JPEG)의 base64. 사진을 찍은 결과에만 있고 그때 글과 요소는 비어 있다
  */
 public record PageRead(
     PageReadStatus status, String site, String title, String text, boolean textTruncated, List<Map<String, Object>> elements,
-    boolean elementsTruncated, String document, boolean shotUnsafe, String image, boolean paymentScreen, boolean authenticationRequired,
-    String paymentRule) {
+    boolean elementsTruncated, String document, String image, boolean paymentScreen, boolean authenticationRequired,
+    String paymentRule, String authenticationRule) {
 
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -49,8 +49,10 @@ public record PageRead(
         "value_present");
     /** 펼치기 요소의 읽은 때 aria-expanded 값이다. 모델에게는 주지 않는다. */
     public static final String EXPANDED = "expanded";
-    /** 읽은 때 팝업 같은 넓은 요소가 덮고 있던 단추의 칸이다. 모델에게만 알리고 같은 요소인지 대조하는 데는 쓰지 않는다. */
-    public static final String COVERED = "covered";
+    /** 읽은 때 눌리는 자리였는가. 눌리지 않을 때만 거짓으로 있다. 모델에게만 알리고 같은 요소인지 대조하는 데는 쓰지 않는다. */
+    public static final String PRESSABLE = "pressable";
+    /** 눌리지 않은 까닭({@code covered}, {@code folded}, {@code disabled})이다. {@link #PRESSABLE} 과 함께만 있다. */
+    public static final String BLOCKED_BY = "blocked_by";
 
     public PageRead {
         elements = List.copyOf(elements);
@@ -59,25 +61,25 @@ public record PageRead(
 
     public PageRead(PageReadStatus status, String site, String title, String text, boolean textTruncated, List<Map<String, Object>> elements,
         boolean elementsTruncated, String document) {
-        this(status, site, title, text, textTruncated, elements, elementsTruncated, document, true, "");
+        this(status, site, title, text, textTruncated, elements, elementsTruncated, document, "");
     }
 
 
     public PageRead(PageReadStatus status, String site, String title, String text, boolean textTruncated, List<Map<String, Object>> elements,
-        boolean elementsTruncated, String document, boolean shotUnsafe, String image) {
-        this(status, site, title, text, textTruncated, elements, elementsTruncated, document, shotUnsafe, image, false);
+        boolean elementsTruncated, String document, String image) {
+        this(status, site, title, text, textTruncated, elements, elementsTruncated, document, image, false);
     }
 
 
     public PageRead(PageReadStatus status, String site, String title, String text, boolean textTruncated, List<Map<String, Object>> elements,
-        boolean elementsTruncated, String document, boolean shotUnsafe, String image, boolean paymentScreen, boolean authenticationRequired) {
-        this(status, site, title, text, textTruncated, elements, elementsTruncated, document, shotUnsafe, image, paymentScreen, authenticationRequired, "");
+        boolean elementsTruncated, String document, String image, boolean paymentScreen, boolean authenticationRequired) {
+        this(status, site, title, text, textTruncated, elements, elementsTruncated, document, image, paymentScreen, authenticationRequired, "", "");
     }
 
 
     public PageRead(PageReadStatus status, String site, String title, String text, boolean textTruncated, List<Map<String, Object>> elements,
-        boolean elementsTruncated, String document, boolean shotUnsafe, String image, boolean paymentScreen) {
-        this(status, site, title, text, textTruncated, elements, elementsTruncated, document, shotUnsafe, image, paymentScreen, false);
+        boolean elementsTruncated, String document, String image, boolean paymentScreen) {
+        this(status, site, title, text, textTruncated, elements, elementsTruncated, document, image, paymentScreen, false);
     }
 
 
@@ -249,7 +251,15 @@ public record PageRead(
             || !state(found.get(0)).equals(state(target.get()))) {
             return Optional.empty();
         }
-        return Optional.of(String.valueOf(found.get(0).get("ref")));
+        String moved = String.valueOf(found.get(0).get("ref"));
+        // 앞 단계 뒤에 다른 화면에만 남은 같은 이름의 요소는 그 대상이 아니다
+        return frameOf(moved).equals(frameOf(ref)) ? Optional.of(moved) : Optional.empty();
+    }
+
+
+    /** 요소 번호에서 끼워진 화면의 번호 부분이다. 최상위 요소면 빈 글이다. */
+    private static String frameOf(String ref) {
+        return ref.substring(0, Math.max(0, ref.indexOf('e')));
     }
 
 
@@ -286,6 +296,6 @@ public record PageRead(
 
     /** 그 사이트에서 찍은 화면 사진이다. */
     public static PageRead image(String site, String image) {
-        return new PageRead(PageReadStatus.OK, site, "", "", false, List.of(), false, "", false, image);
+        return new PageRead(PageReadStatus.OK, site, "", "", false, List.of(), false, "", image);
     }
 }

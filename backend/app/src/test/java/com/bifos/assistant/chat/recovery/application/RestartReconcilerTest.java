@@ -52,6 +52,7 @@ import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
+import com.bifos.assistant.usage.execution.domain.type.EventObservation;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
@@ -251,6 +252,25 @@ class RestartReconcilerTest {
 
         awaitStatus(row, ExecutionStatus.SUCCEEDED);
         assertThat(stub.lookupProfile(row.hermesRunId())).isEqualTo(storedProfile);
+    }
+
+
+    @Test
+    @DisplayName("사건을 받던 중 서버가 내려간 실행은 다시 붙어 도는 동안에도 사건을 다 받지 못한 것으로 남는다")
+    void marksInterruptedObservationWhenClaimed() {
+        AgentExecution started = chatTurn(conversation, chief);
+        started.beginEventObservation();
+        AgentExecution row = executions.save(started);
+
+        reconciler.claim();
+        AgentExecution claimed = executions.findById(row.id()).orElseThrow();
+        stub.willLookup(row.hermesRunId(), finished(row, "completed", "끝난 답"));
+        reconciler.reconcile(LONG_WAIT);
+        awaitStatus(row, ExecutionStatus.SUCCEEDED);
+        awaitIdle(conversation.id());
+
+        assertThat(claimed.status()).isEqualTo(ExecutionStatus.RUNNING);
+        assertThat(claimed.eventObservation()).isEqualTo(EventObservation.INCOMPLETE);
     }
 
 
@@ -614,8 +634,8 @@ class RestartReconcilerTest {
 
 
     @Test
-    @DisplayName("다시 붙은 대화 turn 을 사용자가 멈추면 중지를 보내고 CANCELLED 로 적은 뒤 대기 줄을 멈춘다")
-    void userStopOnReattachedTurnCancelsAndHoldsPendingQueue() {
+    @DisplayName("다시 붙은 대화 turn 을 사용자가 멈추면 중지를 보내고 CANCELLED 로 적은 뒤 대기하던 글을 한 번만 보낸다")
+    void userStopOnReattachedTurnCancelsAndSendsPendingQueue() {
         AgentExecution row = chatTurn(conversation, chief);
         stub.willLookup(row.hermesRunId(), HermesRunLookup.running());
         PendingQueueFixtures.queue(pendingMessages, conversation.id(), "기다리는 글", false, Instant.now());
@@ -629,17 +649,17 @@ class RestartReconcilerTest {
         stub.willLookup(row.hermesRunId(), finished(row, "cancelled", "일부 답"));
 
         awaitStatus(row, ExecutionStatus.CANCELLED);
+        awaitUntil(() -> !stub.received().isEmpty(), "기다리던 글이 가지 않았다");
         awaitIdle(conversation.id());
-        assertThat(PendingQueueFixtures.rows(pendingMessages, conversation.id()))
-            .extracting(PendingQueueFixtures.Row::content, PendingQueueFixtures.Row::held)
-            .containsExactly(tuple("기다리는 글", true));
-        assertThat(stub.received()).as("멈춘 대기 줄은 보내지 않는다").isEmpty();
+        assertThat(stub.received()).hasSize(1);
+        assertThat(stub.received().getFirst().input()).endsWith("기다리는 글");
+        assertThat(PendingQueueFixtures.rows(pendingMessages, conversation.id())).isEmpty();
     }
 
 
     @Test
-    @DisplayName("중지를 요청만 하고 확정하기 전에 취소 결과가 적혀도 대기 줄을 멈춘다")
-    void holdsPendingQueueWhenCancelledResultArrivesBeforeStopIsConfirmed() {
+    @DisplayName("중지를 요청만 하고 확정하기 전에 취소 결과가 적혀도 대기하던 글을 한 번만 보낸다")
+    void sendsPendingQueueWhenCancelledResultArrivesBeforeStopIsConfirmed() {
         AgentExecution row = chatTurn(conversation, chief);
         stub.willLookup(row.hermesRunId(), HermesRunLookup.running());
         PendingQueueFixtures.queue(pendingMessages, conversation.id(), "기다리는 글", false, Instant.now());
@@ -655,11 +675,11 @@ class RestartReconcilerTest {
         stub.willLookup(row.hermesRunId(), finished(row, "cancelled", "일부 답"));
 
         awaitStatus(row, ExecutionStatus.CANCELLED);
+        awaitUntil(() -> !stub.received().isEmpty(), "기다리던 글이 가지 않았다");
         awaitIdle(conversation.id());
-        assertThat(PendingQueueFixtures.rows(pendingMessages, conversation.id()))
-            .extracting(PendingQueueFixtures.Row::content, PendingQueueFixtures.Row::held)
-            .containsExactly(tuple("기다리는 글", true));
-        assertThat(stub.received()).as("멈춘 대기 줄은 보내지 않는다").isEmpty();
+        assertThat(stub.received()).hasSize(1);
+        assertThat(stub.received().getFirst().input()).endsWith("기다리는 글");
+        assertThat(PendingQueueFixtures.rows(pendingMessages, conversation.id())).isEmpty();
     }
 
 

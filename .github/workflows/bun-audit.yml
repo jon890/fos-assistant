@@ -1,0 +1,42 @@
+name: bun audit
+
+# Dependabot 은 bun 의 보안 업데이트를 지원하지 않아, bun.lock 을 쓰는 플러그인 패키지의 취약점은 알려 주는 곳이 없다.
+# bun.lock 이 있는 패키지마다 bun audit 을 돌려 high 이상이 있으면 실패로 표시한다. bun audit 은 node_modules 없이 bun.lock 만 읽는다.
+# PR 에서 돌지 않으므로 CI 와 나눠 PR 의 검사 목록에 나오지 않게 한다. 시각은 CI 의 정기 실행과 같다.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 1,7,13,19 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  bun-audit:
+    name: bun-audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: .tool-versions
+      # 한 패키지가 실패해도 나머지를 모두 돌려 한 번에 보이게 한다. 조회 실패도 bun audit 이 1 로 끝나 실패로 센다.
+      - name: 패키지별 bun audit (high 이상이면 실패)
+        shell: bash
+        run: |
+          failed=()
+          while IFS= read -r lock; do
+            dir=$(dirname "$lock")
+            echo "::group::$dir"
+            if ! (cd "$dir" && bun audit --audit-level=high); then
+              failed+=("$dir")
+            fi
+            echo "::endgroup::"
+          done < <(git ls-files '*bun.lock')
+          for dir in "${failed[@]}"; do
+            echo "::error::$dir 에 high 이상 취약점이 있거나 감사 조회에 실패했다"
+          done
+          [ "${#failed[@]}" -eq 0 ]

@@ -151,7 +151,8 @@ public class BrowserServiceClient implements BrowserRemoteScreen {
             return ServiceReply.UNREACHABLE;
         }
         if (operation.sealedBody() && response.status() != 200) {
-            return new ServiceReply.Failed("login_failed", JSON.createObjectNode());
+            // 마감을 넘긴 답(504)은 이미 눌렀을 수 있어 누르기 전의 거절과 나눈다. 그 밖의 원인은 알리지 않는다
+            return new ServiceReply.Failed(response.status() == 504 ? "timeout" : "login_failed", JSON.createObjectNode());
         }
         return read(response.body(), operation.sealedBody() ? new LoginCipher(key, request.method(), request.uri().getPath(), caller,
             request.headers().get(ServiceSignature.TIME), request.headers().get(ServiceSignature.DEADLINE), nonce) : null);

@@ -1,4 +1,4 @@
-# 코드 규칙: rule-64. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
+# 코드 규칙: rule-63. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
 """실행기 중계가 값 표식을 받는 길이 기대는 Hermes 의 동작이 그대로인지 본다(fos-assistant docs/features/platform/user-secret-store/design.md).
 
 - `pre_tool_call` 의 `modify` 가 MCP 도구 인자에 병합되고, `tool_call` 중계도 실제 도구로 hook 을 다시 부른다

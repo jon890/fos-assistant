@@ -135,24 +135,34 @@ for (const count of [1, 10, 11, 25, 30]) {
           assert.equal(asset.frame, 0);
         }
       }
-      assert.equal(
-        inspectMediaFixture(join(dir, "ambiguous.png"), "PNG").recoveredId,
-        null,
-      );
-      // JPEG의 중간 RGB도 PASS가 되지 않는지 손실 없는 중간색 입력으로 임계 분기를 검사한다.
-      assert.equal(
-        inspectMediaFixture(join(dir, "ambiguous.png"), "JPEG").recoveredId,
-        null,
-      );
-      assert.equal(
-        inspectMediaFixture(join(dir, "corrupt.jpeg"), "JPEG").errorCode,
-        "DECODE_FAILED",
-      );
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   });
 }
+
+// 장수와 상관없이 같은 두 파일을 쓰므로 한 장짜리 묶음에서 한 번만 본다.
+test("중간색 표식과 깨진 JPEG 에서는 ID를 회수하지 않는다", () => {
+  const dir = mkdtempSync(join(tmpdir(), "media-fixture-"));
+  try {
+    createMediaFixture(dir, 1);
+    assert.equal(
+      inspectMediaFixture(join(dir, "ambiguous.png"), "PNG").recoveredId,
+      null,
+    );
+    // JPEG의 중간 RGB도 PASS가 되지 않는지 손실 없는 중간색 입력으로 임계 분기를 검사한다.
+    assert.equal(
+      inspectMediaFixture(join(dir, "ambiguous.png"), "JPEG").recoveredId,
+      null,
+    );
+    assert.equal(
+      inspectMediaFixture(join(dir, "corrupt.jpeg"), "JPEG").errorCode,
+      "DECODE_FAILED",
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 test("metadata 실패와 WebP 미측정을 실제 이미지에서 분리한다", () => {
   const [webp, corrupt, unsupported, oversized] = mediaMetadataCases();

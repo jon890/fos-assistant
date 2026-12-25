@@ -8,7 +8,7 @@ fos-assistant is a self-hosted AI assistant for families and small groups. Each 
 
 - **Chat** with your default assistant and follow its tool calls and work handed off to other agents. [Chat](docs/features/chat/chat/README.md)
 - **To-dos** shows what the assistant has brought to your attention and what needs your input. [Notifications and to-dos](docs/features/proactive/attention/README.md)
-- **Connections** lets you link external service accounts and choose which agents can use each connection. [Plugin connections](docs/features/connectors/connector/README.md)
+- **Connections** lets you link external service accounts and choose which agents can use each connection. Available plugins include Gmail, Google Calendar, GitHub, and Toss Securities. [Plugin connections](docs/features/connectors/connector/README.md)
 - **Settings** lets you manage agents and memories and read past conversations in the archive. [Feature documentation](docs/features/README.md)
 
 ## Working in the browser

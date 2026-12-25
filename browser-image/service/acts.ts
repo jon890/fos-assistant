@@ -4,7 +4,13 @@
 // 첫 단계 전에는 모든 대상을 대조한다. 일반 단일 클릭은 같은 문서의 대상 번호가 밀려도 찾는다.
 // 계약과 판정 순서는 docs/features/browser/browser-service/design.md 의 "3단계 바꾸는 동작" 이 갖는다.
 
-import type { CDPSession, Page } from "playwright-core";
+import type { CDPSession, Locator, Page } from "playwright-core";
+import {
+  evaluateIn,
+  frameRef,
+  mergeFrames,
+  type InnerFrame,
+} from "./frames.ts";
 import {
   elementSelector,
   pageExpression,
@@ -501,8 +507,13 @@ export async function runAct(
         return stop("changed", "effect");
       }
     }
+    const place = frameRef(row.ref)?.number;
+    // 이름이 같은 요소는 대상이 든 화면 안에서만 센다. 엔진도 그 화면만 본다
     const same = raw.filter(
-      (each) => each?.kind === self?.kind && each?.label === self?.label,
+      (each) =>
+        each?.kind === self?.kind &&
+        each?.label === self?.label &&
+        frameRef(String(each?.ref))?.number === place,
     ).length;
     try {
       outcome = await perform(
@@ -615,11 +626,16 @@ export function playwrightDriver(
   purchaseAssigned = false,
   remaining: () => number = () => STEP_TIMEOUT_MS,
   signal?: AbortSignal,
+  // 끼워진 화면을 합칠 때 따를 사이트 규칙이다. 읽기가 합치지 않은 탭(구매를 맡긴 탭)이면 null 을 줘 조작도 합치지 않는다
+  merging: SiteRules | null = null,
 ): ActDriver {
+  // 마지막으로 읽은 끼워진 화면이다. 번호의 화면 부분으로 그 요소가 든 화면을 찾는다
+  let frames: InnerFrame[] = [];
   // 비서가 읽을 때 찾은 이름이다. 선택자 엔진은 읽기와 다른 공간에서 돌아 읽기가 돌려준 값을 넘긴다
   let find = "";
   // 앞 단계가 페이지를 옮기면 격리된 공간이 사라지므로 부를 때마다 새로 만든다
-  async function evaluate(expression: string) {
+  async function evaluate(expression: string, inner?: InnerFrame) {
+    if (inner) return evaluateIn(session, inner.id, expression);
     const { frameTree } = await session.send("Page.getFrameTree");
     const { executionContextId } = await session.send(
       "Page.createIsolatedWorld",
@@ -634,22 +650,61 @@ export function playwrightDriver(
       throw new ScreenFailure("page_changed");
     return answer.result.value;
   }
+  // 끼워진 화면의 요소면 그 화면 안의 번호와 문서, 같은 이름의 수로 바꾼 명령이다. 그 화면이 새로 열렸으면 앞 번호를 찾지 못한다
+  function placed<C extends ElementCommand>(
+    command: C,
+  ): { command: C; inner?: InnerFrame } | null {
+    const ref = frameRef(command.ref);
+    if (!ref) return { command };
+    const inner = frames.find((frame) => frame.number === ref.number);
+    if (!inner) return null;
+    const same = inner.rows.filter(
+      (row) => row.kind === command.kind && row.label === command.label,
+    ).length;
+    // 응답에서 checked 를 뺀 라디오는 그 화면에서 읽은 값으로 대조한다
+    const read = inner.rows.find((row) => row.ref === ref.ref);
+    const state =
+      read?.radio && typeof read.checked === "boolean"
+        ? read.checked
+        : command.seen?.state;
+    const seen = { ...command.seen, document: inner.document, same, state };
+    return { command: { ...command, ref: ref.ref, seen }, inner };
+  }
+  // 주소가 같은 화면이 여럿이어도 선택자 엔진이 문서가 열린 시각까지 맞는 화면에서만 요소를 돌려준다
+  async function rootOf(inner: InnerFrame | undefined, selector: string) {
+    if (!inner) return page;
+    for (const frame of page.frames())
+      if (
+        frame.url() === inner.url &&
+        (await frame
+          .locator(selector)
+          .count()
+          .catch(() => 0)) === 1
+      )
+        return frame;
+    return null;
+  }
   // 상한 안에 다루지 못했을 때 요소가 사라진 것인지 가려졌거나 멈춘 것인지 나눈다
   async function settle(
     command: ElementCommand,
     intent: "click" | "focus",
-    work: (selector: string) => Promise<void>,
+    work: (target: Locator) => Promise<void>,
   ): Promise<Outcome> {
-    const element = { ...command, purchaseAssigned, intent, find };
+    const place = placed(command);
+    if (!place) return "changed";
+    const { inner } = place;
+    const element = { ...place.command, purchaseAssigned, intent, find };
     const selector = elementSelector(engine, element);
+    const root = await rootOf(inner, selector);
+    if (!root) return "changed";
     const started = Date.now();
     try {
-      await work(selector);
+      await work(root.locator(selector));
       return "ok";
     } catch (error) {
       const ms = Date.now() - started;
       const outcome =
-        (await page
+        (await root
           .locator(selector)
           .count()
           .catch(() => 1)) === 0
@@ -664,17 +719,19 @@ export function playwrightDriver(
       // 선택자 엔진이 요소를 돌려주지 않았다면 어느 대조에서 걸렸는지, 가려졌다면 무엇이 덮었는지 한 번 더 묻는다. 남은 마감이 있을 때만 묻는다
       const found =
         remaining() > STEP_MARGIN_MS && !signal?.aborted
-          ? await evaluate(pageExpression({ ...element, op })).catch(() => ({
-              why: "unread",
-            }))
+          ? await evaluate(pageExpression({ ...element, op }), inner).catch(
+              () => ({ why: "unread" }),
+            )
           : { ok: true };
       const why = found.ok ? "" : String(found.why);
       console.error(
         `브라우저 요소 조작 실패 intent=${intent} cause=${cause}${why ? ` why=${why}` : ""} ms=${ms}`,
       );
-      return outcome === "failed" && found.cover
-        ? { covering: found.cover }
-        : outcome;
+      if (outcome !== "failed" || !found.cover) return outcome;
+      if (inner)
+        for (const row of found.cover.elements)
+          row.ref = `f${inner.number}${row.ref}`;
+      return { covering: found.cover };
     }
   }
   return {
@@ -684,20 +741,33 @@ export function playwrightDriver(
           purchaseAssigned ? { op: "read", purchaseAssigned } : null,
         ),
       );
+      if (!merging) {
+        delete value.mergeable;
+        frames = [];
+        find = typeof value.find === "string" ? value.find : "";
+        return value;
+      }
+      const { frameTree } = await session.send("Page.getFrameTree");
+      frames = await mergeFrames(session, frameTree, value, merging);
       find = typeof value.find === "string" ? value.find : "";
       return value;
     },
     click: (command, timeout) =>
-      settle(command, "click", (selector) =>
-        page.locator(selector).click({ timeout, signal }),
-      ),
+      settle(command, "click", (target) => target.click({ timeout, signal })),
     focus: (command, timeout) =>
-      settle(command, "focus", (selector) =>
-        page.locator(selector).selectText({ timeout, signal }),
+      settle(command, "focus", (target) =>
+        target.selectText({ timeout, signal }),
       ),
     insert: (text) => page.keyboard.insertText(text),
-    command: (command) =>
-      evaluate(pageExpression({ ...command, purchaseAssigned, find })),
+    command: async (command) => {
+      const place = placed(command);
+      return place
+        ? evaluate(
+            pageExpression({ ...place.command, purchaseAssigned, find }),
+            place.inner,
+          )
+        : { ok: false };
+    },
     goto: async (url, timeout) =>
       void (await page.goto(url, { waitUntil: "commit", timeout, signal })),
   };

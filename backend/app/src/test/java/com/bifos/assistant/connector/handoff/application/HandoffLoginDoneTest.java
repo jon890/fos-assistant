@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import static com.bifos.assistant.testsupport.TestCardBrowserKeys.cardKeys;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -12,11 +14,9 @@ import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.bifos.assistant.browser.login.application.BrowserLoginDriver;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.LoginApprovals;
 import com.bifos.assistant.browser.login.application.LoginCardFollow;
-import com.bifos.assistant.browser.login.application.LoginWaits;
 import com.bifos.assistant.browser.login.application.ProviderLogins;
 import com.bifos.assistant.browser.login.application.ReloginGate;
 import com.bifos.assistant.browser.login.application.dto.LoginCardMarks;
@@ -38,7 +38,6 @@ import com.bifos.assistant.testsupport.LogCapture;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import ch.qos.logback.classic.Level;
-import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -80,9 +79,8 @@ class HandoffLoginDoneTest {
     private final HandoffLoginDisplays displays = mock(HandoffLoginDisplays.class);
     private final TransactionTemplate transactions = mock(TransactionTemplate.class);
     private final HandoffLogins api = new HandoffLogins(actions, logins, gate, mock(HandoffRelogins.class), mock(LoginApprovals.class),
-        mock(ProviderLogins.class), turns, mock(SimpleAuths.class), new LoginWaits(mock(BrowserLoginDriver.class), Clock.systemUTC()),
-        mock(LoginCardFollow.class), mock(HandoffButtons.class), openings, mock(ConversationNotices.class), mock(AppUserRepository.class),
-        transactions, new TrackingBackgroundTasks(), displays);
+        mock(ProviderLogins.class), turns, mock(SimpleAuths.class), mock(LoginCardFollow.class), mock(HandoffButtons.class), openings, mock(ConversationNotices.class), mock(AppUserRepository.class),
+        transactions, new TrackingBackgroundTasks(), cardKeys(), displays);
     private final ExecutorService pool = Executors.newSingleThreadExecutor();
     private final CountDownLatch judging = new CountDownLatch(1);
     private final CountDownLatch release = new CountDownLatch(1);
@@ -103,8 +101,8 @@ class HandoffLoginDoneTest {
             call.<Consumer<TransactionStatus>>getArgument(0).accept(null);
             return null;
         }).when(transactions).executeWithoutResult(any());
-        when(logins.finishing(OWNER.id(), HANDOFF)).thenReturn(FINISHING);
-        when(logins.done(OWNER.id(), HANDOFF)).thenAnswer(call -> {
+        when(logins.finishing(browser(OWNER.id()), HANDOFF)).thenReturn(FINISHING);
+        when(logins.done(browser(OWNER.id()), HANDOFF)).thenAnswer(call -> {
             finishes.incrementAndGet();
             judging.countDown();
             assertThat(release.await(10, TimeUnit.SECONDS)).isTrue();
@@ -164,7 +162,7 @@ class HandoffLoginDoneTest {
     @Test
     @DisplayName("마침이 실패하면 같은 오류를 돌려주고 자리를 비워 다시 누를 수 있다")
     void failedFinishCanBePressedAgain() {
-        doThrow(new ApiException(ErrorCode.INTERNAL_ERROR, "unreadable")).doReturn(DONE).when(logins).done(OWNER.id(), HANDOFF);
+        doThrow(new ApiException(ErrorCode.INTERNAL_ERROR, "unreadable")).doReturn(DONE).when(logins).done(browser(OWNER.id()), HANDOFF);
 
         assertThatThrownBy(() -> api.done(OWNER, CONVERSATION, HANDOFF, Duration.ofSeconds(5)))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.INTERNAL_ERROR));
@@ -177,12 +175,12 @@ class HandoffLoginDoneTest {
         doAnswer(call -> {
             assertThat(release.await(10, TimeUnit.SECONDS)).isTrue();
             return late.get();
-        }).when(logins).done(OWNER.id(), HANDOFF);
+        }).when(logins).done(browser(OWNER.id()), HANDOFF);
         AtomicReference<LoginCardState> seenAtMark = new AtomicReference<>();
         doAnswer(call -> {
             seenAtMark.set(api.view(OWNER, CONVERSATION, HANDOFF));
             return null;
-        }).when(logins).markNotDone(OWNER.id(), HANDOFF);
+        }).when(logins).markNotDone(browser(OWNER.id()), HANDOFF);
         assertThat(api.done(OWNER, CONVERSATION, HANDOFF, Duration.ofMillis(50))).isEqualTo(FINISHING);
         release.countDown();
         return seenAtMark;
@@ -210,7 +208,7 @@ class HandoffLoginDoneTest {
             });
 
             verify(openings, timeout(5000)).renotify(any(), any());
-            verify(logins).markNotDone(OWNER.id(), HANDOFF);
+            verify(logins).markNotDone(browser(OWNER.id()), HANDOFF);
             assertThat(String.join("\n", logs.messages(Level.WARN))).contains("INTERNAL_ERROR").doesNotContain("화면 글 비밀");
         }
     }

@@ -167,10 +167,10 @@ class BrowserGiveBackFlowTest {
         remote.autoAck = false;
         try (var screens = new BrowserScreens(remote, new VirtualThreadBackgroundTasks(), new BrowserUsage(),
             new BrowserAgentTabs(), owners, properties)) {
-            screens.open(browserId, owner.id(), new Target("test", URI.create("http://browser.test")), null, new RecordingScreenSink());
+            screens.open(browserId, owner.id(), null, new Target("test", URI.create("http://browser.test")), new RecordingScreenSink());
             assertThat(owners.owner(owner.id())).isEqualTo(BrowserOwner.HUMAN);
             var click = new BrowserScreenInput(Kind.MOUSE, "up", 1, 1, 0, null, null, null, 0, 0);
-            screens.input(owner.id(), click);
+            screens.input(owner.id(), null, click);
             remote.emit(Map.of("type", "dialog", "generation", 1, "open", true, "kind", "alert", "message", "확인"));
             if ("10분 만료".equals(end)) {
                 clock.advance(Duration.ofMinutes(10));
@@ -179,8 +179,8 @@ class BrowserGiveBackFlowTest {
                 assertThat(outcomeOf(login)).isNotNull();
             }
             assertThat(owners.refreshed(owner.id())).isNotEqualTo(BrowserOwner.HUMAN);
-            screens.input(owner.id(), click);
-            screens.input(owner.id(), new BrowserScreenInput(Kind.DIALOG, "accept", 0, 0, 0, null, null, null, 0, 0));
+            screens.input(owner.id(), null, click);
+            screens.input(owner.id(), null, new BrowserScreenInput(Kind.DIALOG, "accept", 0, 0, 0, null, null, null, 0, 0));
             assertThat(remote.inputs("mouse")).hasSize(1);
             assertThat(remote.inputs("dialog")).hasSize(1);
             remote.ack(2, "done");
