@@ -315,12 +315,26 @@ public class PaymentFlows implements PaymentFlowHooks {
 
     /**
      * 그 실행이 하던 일을 처음 부탁받은 실행이다. 카드 글이나 질문 없는 이어 가기로 연 실행은 저장해 둔 앞 실행을 끝까지 따라간다. 서로 다른 일의 카드 글이 합쳐졌으면 여럿이고,
-     * 이어 가지 않은 실행이면 자기 자신이다. 실행 번호는 화면이 보낸 값일 수 있어 같은 사용자의 같은 대화에서 먼저 돈 실행만 따라간다.
+     * 이어 가지 않은 실행이면 자기 트리의 루트다. 카드 단추는 루트 번호를, 돌려주기는 카드를 띄운 자식 번호를 저장하므로 실행마다 루트로 맞춘다. 실행 번호는 화면이 보낸 값일 수 있어 같은
+     * 사용자의 같은 대화에서 먼저 돈 실행만 따라간다.
      */
     private List<AgentExecution> firstRuns(AgentExecution run) {
-        List<AgentExecution> before = continuedIds(run).stream().filter(id -> id < run.id()).map(executions::findById).flatMap(Optional::stream)
-            .filter(found -> found.userId().equals(run.userId()) && Objects.equals(found.conversationId(), run.conversationId())).toList();
-        return before.isEmpty() ? List.of(run) : before.stream().flatMap(found -> firstRuns(found).stream()).toList();
+        AgentExecution root = treeRoot(run);
+        List<AgentExecution> before = continuedIds(root).stream().filter(id -> id < root.id()).map(executions::findById).flatMap(Optional::stream)
+            .filter(found -> sameConversation(found, root)).toList();
+        return before.isEmpty() ? List.of(root) : before.stream().flatMap(found -> firstRuns(found).stream()).toList();
+    }
+
+
+    /** 직접 대화의 답이 다른 에이전트에게 맡긴 실행이면 그 답의 실행이다. 하위 작업은 그 번호로 구매를 가리므로 자기 자신으로 둔다. */
+    private AgentExecution treeRoot(AgentExecution run) {
+        return run.subtaskId() != null || run.treeRootId().equals(run.id()) ? run
+            : executions.findById(run.treeRootId()).filter(root -> sameConversation(root, run)).orElse(run);
+    }
+
+
+    private static boolean sameConversation(AgentExecution one, AgentExecution other) {
+        return one.userId().equals(other.userId()) && Objects.equals(one.conversationId(), other.conversationId());
     }
 
 
