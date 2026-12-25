@@ -419,7 +419,9 @@ function SavingNote({ state }: { state: LoginCardState }) {
         <>
           <p>{saving}</p>
           <p className="text-xs text-muted-foreground">
-            암호화해 보관하고, 비서도 비밀번호는 볼 수 없어요.
+            {state.valueSaving?.state === "not_saved"
+              ? "비서도 비밀번호는 볼 수 없어요."
+              : "암호화해 보관하고, 비서도 비밀번호는 볼 수 없어요."}
           </p>
         </>
       ) : null}

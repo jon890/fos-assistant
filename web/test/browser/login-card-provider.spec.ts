@@ -769,7 +769,7 @@ test("값을 넣지 않은 새 사이트에 기억한 간편 로그인이 있으
   expect(methods).toEqual([{ id: MOMO }]);
 });
 
-test("로그인 카드는 서버가 답한 대로만 저장을 안내하고, 금융 사이트면 저장한 값을 넣지 않았다는 안내와 「저장한 로그인」 링크를 보인다 @both", async ({
+test("로그인 카드는 서버가 답한 대로만 저장을 안내하고, 금융 사이트면 저장하지 않는다는 안내와 저장한 값을 넣지 않았다는 안내, 「저장한 로그인」 링크를 보인다 @both", async ({
   page,
 }) => {
   await page.clock.install();
@@ -797,7 +797,10 @@ test("로그인 카드는 서버가 답한 대로만 저장을 안내하고, 금
   await expect(card).not.toContainText(always);
 
   await show({ ...STATE, ...saving("not_saved", false, "financial") });
-  await expect(note).toHaveCount(0);
+  await expect(note).toContainText(
+    "금융 사이트라 저장하지 않고 이번 로그인에만 써요.",
+  );
+  await expect(note).not.toContainText("보관");
   await expect(card.getByLabel("비밀번호", { exact: true })).toBeVisible();
 
   // 칸 이름이 없는 응답이면 저장한다고 말하지 않는다

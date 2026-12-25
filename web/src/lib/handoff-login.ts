@@ -528,13 +528,15 @@ export function hintText(state: LoginCardState): string | null {
 
 /**
  * 비밀번호 칸 아래에 둘 저장 안내다. 저장하는 로그인일 때만 저장한다고 말하고, 화면을 판단하기 전이면 금융 사이트가 아닐 때만 저장한다고
- * 한다. 저장하지 않으면 안내가 없다.
+ * 한다. 금융 사이트면 저장하지 않는다고 말한다. 그 밖에 저장하지 않으면(사용자가 끈 스위치) 안내가 없다.
  */
 export function savingText(state: LoginCardState): string | null {
   if (state.valueSaving?.state === "saved")
     return "로그인 정보를 저장해 다음부터 자동으로 로그인해요.";
-  return state.valueSaving?.state === "unknown"
-    ? "금융 사이트가 아니면 다음에 다시 쓰게 저장해요."
+  if (state.valueSaving?.state === "unknown")
+    return "금융 사이트가 아니면 다음에 다시 쓰게 저장해요.";
+  return state.valueSaving?.reason === "financial"
+    ? "금융 사이트라 저장하지 않고 이번 로그인에만 써요."
     : null;
 }
 

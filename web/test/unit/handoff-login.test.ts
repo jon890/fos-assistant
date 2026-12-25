@@ -869,7 +869,15 @@ test("저장한다는 안내는 저장하는 로그인에만 보이고, 판단 �
     savingText(card("unknown")),
     "금융 사이트가 아니면 다음에 다시 쓰게 저장해요.",
   );
-  assert.equal(savingText(card("not_saved", "financial")), null);
+  assert.equal(
+    savingText(card("not_saved", "financial")),
+    "금융 사이트라 저장하지 않고 이번 로그인에만 써요.",
+  );
+  assert.equal(
+    savingText(card("not_saved")),
+    null,
+    "사용자가 저장을 껐으면 안내하지 않는다",
+  );
   assert.equal(savingText(STATE), null);
 
   assert.equal(
