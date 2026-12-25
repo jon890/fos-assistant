@@ -141,7 +141,12 @@ test("카드는 서비스 색 머리 띠와 큰 칸으로 그리고, 접힌 카�
   page,
 }) => {
   const naver = "rgb(3, 199, 90)";
-  const { card } = await cardWithLogin(page, STATE, [], false);
+  const { card } = await cardWithLogin(
+    page,
+    { ...STATE, valueSaving: { state: "saved", storedUnused: false } },
+    [],
+    false,
+  );
   // 접힌 카드는 카드 전체가 서비스 색 단추이고 아이콘은 글자로 그린 단순 표시다(스펙 REQ33)
   const open = card.getByTestId("login-card-open");
   await expect(open).toHaveCSS("background-color", naver);
