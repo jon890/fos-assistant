@@ -325,6 +325,7 @@ class LinkAddressTest {
         "https://shop.example.com/view.do?orderNo=77",
         "https://shop.example.com/view.do?orderBy=latest&menu=orders",
         "https://shop.example.com/order/list?sort=latest",
+        "https://shop.example.com/main.do?order=list",
         "https://shop.example.com/%ZZ"})
     @DisplayName("주문, 구매, 취소 내역과 뜻을 풀 수 없는 주소는 개인 화면으로 본다")
     void recognizesPersonalPage(String address) {
@@ -353,5 +354,12 @@ class LinkAddressTest {
     @DisplayName("order 라는 이름으로 정렬한 공개 목록은 개인 화면으로 보지 않아 상품 링크를 그대로 준다")
     void keepsSortedListPublic(String address) {
         assertThat(LinkAddress.personalPage(address)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("사이트가 정렬 값을 아주 길게 이어 붙여도 오류 없이 판정한다")
+    void readsVeryLongSortValue() {
+        assertThat(LinkAddress.personalPage("https://shop.example.com/category/45?order=a" + "_a".repeat(200_000))).isFalse();
     }
 }
