@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.chat.artifact.application.dto.VaultFileText;
 import com.bifos.assistant.chat.artifact.application.dto.VaultFileText.Status;
-import com.bifos.assistant.mcp.filespace.domain.ToolResultSize;
+import com.bifos.assistant.mcp.domain.ToolResultSize;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -73,7 +73,7 @@ class McpFileSpaceReadPageTest {
 
         String first = McpFileSpaceRead.page(at(file, 0), 7, 0);
 
-        assertThat(ToolResultSize.hermesLength(first)).isLessThanOrEqualTo(McpFileSpaceRead.RESULT_MAX);
+        assertThat(ToolResultSize.hermesLength(first)).isLessThanOrEqualTo(ToolResultSize.MAX);
         assertThat(first.indexOf("</external-data>")).isEqualTo(first.lastIndexOf("</external-data>"));
         assertThat(joined(readAll(file))).isEqualTo(text);
     }
@@ -108,7 +108,7 @@ class McpFileSpaceReadPageTest {
         int offset = 0;
         while (true) {
             String result = McpFileSpaceRead.page(at(file, offset), 12, offset);
-            assertThat(ToolResultSize.hermesLength(result)).isLessThanOrEqualTo(McpFileSpaceRead.RESULT_MAX);
+            assertThat(ToolResultSize.hermesLength(result)).isLessThanOrEqualTo(ToolResultSize.MAX);
             Page page = parse(result);
             assertThat(page.meta().path("offset").asInt()).isEqualTo(offset);
             pages.add(page);

@@ -321,7 +321,8 @@ public class SuggestionCards {
                 pastComplete &= !cards.isEmpty();
                 cards.stream()
                     .map(card -> new SuggestContext.PastCard(card.title(), card.basis(),
-                        CatalogBasisLedger.pastState(controls.get(card.id()), seen.contains(card.id())), card.repeat()))
+                        CatalogBasisLedger.pastState(controls.get(card.id()), seen.contains(card.id())),
+                        CatalogBasisLedger.excludedAt(controls.get(card.id())), card.repeat()))
                     .filter(card -> !card.repeat() || CatalogBasisLedger.EXCLUDED.equals(card.state()))
                     .forEach(past::add);
             }
