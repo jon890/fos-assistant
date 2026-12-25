@@ -27,8 +27,7 @@ public interface MediaObservationRepository extends JpaRepository<MediaObservati
 
 
     /** 숫자 ID와 최신 주인만 읽는다. 본문은 정리 후보에 싣지 않는다. */
-    @Query("""
-            select distinct new com.bifos.assistant.chat.attachment.infra.ObservationCleanupRow(o.conversationId, o.attachmentId, c.userId)
+    @Query("select distinct new com.bifos.assistant.chat.attachment.infra.ObservationCleanupRow(o.conversationId, o.attachmentId, c.userId) " + """
               from MediaObservation o join ChatAttachment a on a.id = o.attachmentId
               join Conversation c on c.id = o.conversationId
              where o.expiresAt <= :now or a.expiresAt <= :now or c.deletedAt is not null

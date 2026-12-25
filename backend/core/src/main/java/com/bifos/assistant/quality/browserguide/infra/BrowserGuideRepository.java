@@ -25,8 +25,7 @@ public interface BrowserGuideRepository extends Repository<AgentExecution, Long>
 
 
     /** 그 실행들이 공통 요령 본문을 읽은 줄이다. */
-    @Query("""
-            select new com.bifos.assistant.quality.browserguide.infra.GuideReadRow(s.id.executionId, s.toolCallId, s.createdAt)
+    @Query("select new com.bifos.assistant.quality.browserguide.infra.GuideReadRow(s.id.executionId, s.toolCallId, s.createdAt) " + """
               from ExecutionContextSource s
              where s.id.executionId in :ids and s.source = 'TASK_KNOWLEDGE_READ' and s.sourceRef like :prefix
             """)
@@ -36,8 +35,7 @@ public interface BrowserGuideRepository extends Repository<AgentExecution, Long>
     /**
      * 그 대화들에서 공통 요령 본문을 처음 읽은 루트 turn 의 시작 시각이다. 맡긴 하위 작업과 사람 없는 실행은 turn 이 아니라 뺀다.
      */
-    @Query("""
-            select new com.bifos.assistant.quality.browserguide.infra.FirstTurnReadRow(e.conversationId, min(e.startedAt))
+    @Query("select new com.bifos.assistant.quality.browserguide.infra.FirstTurnReadRow(e.conversationId, min(e.startedAt)) " + """
               from AgentExecution e
              where e.conversationId in :conversationIds and e.rootExecutionId is null and e.subtaskId is null and e.unattended = false
                and exists (select s.id.position from ExecutionContextSource s where s.id.executionId = e.id
