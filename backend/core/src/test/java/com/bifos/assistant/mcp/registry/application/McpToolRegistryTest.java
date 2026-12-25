@@ -3,6 +3,10 @@ package com.bifos.assistant.mcp.registry.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.LocalDate;
+import com.bifos.assistant.mcp.registry.domain.ToolField;
+import com.fasterxml.jackson.annotation.JsonValue;
+import org.jspecify.annotations.Nullable;
 import com.bifos.assistant.mcp.application.TestToolCatalogs;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.domain.McpToolRule;
@@ -126,6 +130,58 @@ class McpToolRegistryTest {
             .isInstanceOf(IllegalStateException.class).hasMessageContaining("도구 인자로 쓸 수 없는 타입이다");
     }
 
+
+    /** 도구 클래스와 인자 record, 지시문 파일만으로 더한 견본 도구다. 테스트 클래스 밖에 두면 app 테스트의 bean 검색에 잡혀 실제 도구 목록에 섞인다. */
+    @McpToolBean
+    public static class SampleOrderTool {
+
+        @McpTool(name = "sample_order", order = 20, lead = "Take a sample order.", rules = McpToolRule.RETRYABLE)
+        public McpToolResult order(McpCaller caller, SampleOrderArguments arguments) {
+            return McpToolResult.json(new Taken(arguments.title(), arguments.size(), arguments.items().size(), arguments.dueDay()));
+        }
+
+
+        record Taken(String title, SampleOrderArguments.Size size, int items, LocalDate dueDay) {
+        }
+    }
+
+    /** 등록부 테스트의 견본 도구가 받는 인자다. 지원하는 칸의 모양을 하나씩 갖는다. */
+    record SampleOrderArguments(
+        @ToolField(value = "주문 제목", minLength = 2, maxLength = 5) String title,
+        Size size,
+        @ToolField(maxItems = 2) List<Item> items,
+        @ToolField(name = "due_day", blankAsAbsent = true) @Nullable LocalDate dueDay,
+        @Nullable Boolean gift) {
+
+        SampleOrderArguments {
+            if (items.isEmpty()) {
+                throw new McpArgumentsRejected();
+            }
+        }
+
+
+        enum Size {
+            SMALL("small"),
+            LARGE("large");
+
+
+            private final String wire;
+
+
+            Size(String wire) {
+                this.wire = wire;
+            }
+
+
+            @JsonValue
+            String wire() {
+                return wire;
+            }
+        }
+
+        record Item(long id, @Nullable Integer count) {
+        }
+    }
 
     @McpToolBean
     public static class NoInstructions {
