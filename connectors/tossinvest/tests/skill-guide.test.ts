@@ -387,12 +387,28 @@ test("투자 가설 스킬은 오래된 맞음 기록을 쓰지 않고, 기록�
   expect(section).toContain("새로 읽는다");
 });
 
-test("투자 가설 스킬은 내 가설로만 제안하고, 다른 사람의 가설만 있으면 내 가설로 올릴지 묻게 한다", () => {
+test("투자 가설 스킬은 내 가설로만 제안하고, 내 것을 찾지 못하면 단정하지 않고 내 것인지 묻게 한다", () => {
   const section = orderSection("제안할 수 있는지 보기");
   expect(section).toContain("다른 사람 것이 함께 있으면 내 것을 쓴다");
-  expect(section).toContain("다른 사람의 가설만 있으면 제안하지 않는다");
+  expect(section).toContain("내 것을 찾지 못하면 제안하지 않는다");
+  expect(section).toContain("내 것이 맞는지 묻는다");
+  expect(section).toContain("다른 사람이 올렸다고 단정할 수 없다");
+  expect(section).toContain("사용자가 내 것이라고 하면 그 가설로 2부터");
   expect(section).toContain("사용자의 판단이라고 쓰지 않는다");
   expect(section).toContain("내 가설로 올려 확인할지 묻고");
+});
+
+test("투자 가설 스킬은 보류를 처음 알리는 차례에는 수량을 들었어도 주문을 준비하지 않고, 판정과 상관없이 사 달라고 한 부탁만 바로 진행하게 한다", () => {
+  const section = orderSection("보류한 뒤 다시 부탁하면");
+  const first =
+    "보류를 처음 알리는 차례에는 수량과 주문 방식을 이미 말했어도 `prepare_trade` 를 부르지 않는다";
+  expect(section).toContain(first);
+  expect(section).toContain("맞을 때만 사 달라는 말이라");
+  expect(section.indexOf(first)).toBeLessThan(
+    section.indexOf("보통 주문으로 진행한다"),
+  );
+  expect(section).toContain("처음부터 판정과 상관없이 사 달라고 분명히");
+  expect(section).toContain("판정을 한 문장으로 알리고");
 });
 
 test("투자 가설 스킬은 보류한 뒤 조건을 말해 다시 부탁하면 보통 주문으로 진행하고, 빠진 조건은 묻게 한다", () => {
