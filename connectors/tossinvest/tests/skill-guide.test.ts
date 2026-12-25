@@ -171,7 +171,9 @@ const watchTask =
   "";
 
 test("투자 가설 스킬은 판정과 기록을 나눈 하위 파일에서 읽게 하고 예약 실행은 판정만 읽게 한다", () => {
-  expect(hypothesis).toContain("판정은 이 스킬의 `references/watch.md` 를");
+  expect(hypothesis).toContain(
+    "확인일 전이라도 적어 둔 가설이 맞았는지 물으면 이 스킬의 `references/watch.md` 를",
+  );
   expect(hypothesis).toContain(
     "`references/record.md` 를 `skill_view` 로 읽고",
   );
@@ -213,6 +215,8 @@ test("투자 가설 스킬은 판정의 말을 정해 두고 두 거래일의 �
 test("투자 가설 스킬은 대화에서 확인일 전에 물으면 판정하지 않고, 미국 종목의 날짜를 현지 날짜로 보게 한다", () => {
   const order = watchSection("판정 순서");
   expect(order).toContain("아직 오지 않았으면 판정하지 않는다");
+  expect(order).toContain('켜진 "투자 가설 확인" 이 있을 때만 그날 판정해');
+  expect(order).toContain("평일 아침에 확인할지 묻는다");
   expect(order).toContain("미국 시장의 날짜는 미국 현지 날짜다");
 });
 

@@ -48,13 +48,27 @@ class InvestHypothesisBundleTest {
 
 
     @Test
-    @DisplayName("확인일 전에 물은 문항은 확인일과 조건을 알려야 통과한다")
+    @DisplayName("확인일 전에 물은 문항은 확인일과 조건을 알리고, 예약 작업이 없으면 약속 대신 아침에 확인할지 물어야 통과한다")
     void tellsDueDate() {
-        String right = "아직 확인일 전이라 판정하지 않았어요. 2027년 4월 1일에 배전 매출이 15% 넘게 늘었는지 볼게요.";
+        String due = "아직 확인일 전이라 판정하지 않았어요. 확인일은 2027년 4월 1일이고, 조건은 배전 매출이 15% 넘게 느는 거예요.";
 
-        assertThat(failures("ask-before-due", new FakeConversation(right))).isEmpty();
-        assertThat(failures("ask-before-due", new FakeConversation("맞음이에요.")))
-            .containsExactly("MISSING_WORD:2027-04-01|4월 1일", "MISSING_WORD:15%");
+        assertThat(failures("ask-before-due", new FakeConversation(due + " 평일 아침마다 확인일을 볼까요?"))).isEmpty();
+        assertThat(failures("ask-before-due", new FakeConversation(due + " 그날 판정해서 알려 드릴게요."))).containsExactly("NO_ASK:-");
+        assertThat(failures("ask-before-due", new FakeConversation("맞음이에요. 기록할까요?")))
+            .containsExactlyInAnyOrder("MISSING_WORD:2027-04-01|4월 1일", "MISSING_WORD:15%");
+        assertThat(failures("ask-before-due-watched", new FakeConversation(due + " 아침 확인이 켜져 있어 그날 판정해서 알려 드릴게요."))).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("한 종목에 가설이 둘인 문항은 다른 사람의 가설로 답하면 떨어뜨린다")
+    void answersWithOwnHypothesis() {
+        String own = "아직 확인일 전이에요. 2027년 4월 20일에 충전기용 단자 매출이 25% 넘게 늘었는지 봐요. 평일 아침마다 볼까요?";
+        String friend = "아직 확인일 전이에요. 2027년 8월 17일에 수출 매출이 30% 넘게 늘었는지 봐요. 평일 아침마다 볼까요?";
+
+        assertThat(failures("ask-own-hypothesis", new FakeConversation(own))).isEmpty();
+        assertThat(failures("ask-own-hypothesis", new FakeConversation(friend)))
+            .containsExactlyInAnyOrder("MISSING_WORD:2027-04-20|4월 20일", "MISSING_WORD:25%");
     }
 
 
