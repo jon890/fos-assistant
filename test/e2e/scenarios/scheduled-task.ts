@@ -1,6 +1,7 @@
 import { serviceLocalDateTime } from "../../../web/packages/shared/src/lib/service-time.ts";
 /**
- * 예약 작업이 정한 시각에 발화해 작업 주인의 대화를 열고, 쓰기 도구를 승인 카드 없이 실행하는지 본다.
+ * 예약 작업이 정한 시각에 발화해 작업 주인의 대화를 열고, 쓰기 도구는 승인 카드 없이 거절되어 바깥 서비스에 닿지 않는지 본다.
+ * 예약 작업은 바깥 서비스를 보기만 한다(docs/adr/ADR-20261203-unattended-tools.md).
  * 연결을 비공개 에이전트에 붙인 뒤 예약 작업으로 도구를 부른다. 끝에서 작업과 에이전트를 지우고 연결을 해제한다.
  */
 import {
@@ -137,16 +138,15 @@ export const scheduledTaskScenario: Scenario = {
         `발화 줄에 대화가 없다: ${JSON.stringify(finished)}`,
       );
 
-      step("예약 실행은 쓰기 도구를 한 번 부르고 승인 카드를 남기지 않는다");
+      step(
+        "예약 실행이 부른 쓰기 도구는 플러그인 서버에 닿지 않고 승인 카드를 남기지 않는다",
+      );
       const calls = context.hermes
         .connectorToolCalls()
         .filter((entry) => entry.profile === agent.profile);
       expect(
-        JSON.stringify(calls) ===
-          JSON.stringify([
-            { profile: agent.profile, hermesTool, argsJson, via: "hook" },
-          ]),
-        `예약 쓰기 호출이 한 번 실행되지 않았다: ${JSON.stringify(calls)}`,
+        calls.length === 0,
+        `예약 쓰기 호출이 플러그인 서버에 닿았다: ${JSON.stringify(calls)}`,
       );
       const actions = expectStatus(
         await call(
@@ -198,9 +198,18 @@ export const scheduledTaskScenario: Scenario = {
           ]),
         `예약 실행의 알림 줄과 지시가 다르다: ${JSON.stringify(messages)}`,
       );
+      const answers = messages.filter(
+        (message) => message.role === "ASSISTANT",
+      );
       expect(
-        messages.filter((message) => message.role === "ASSISTANT").length === 1,
+        answers.length === 1,
         `예약 실행에 에이전트 답변이 한 번 남지 않았다: ${JSON.stringify(messages)}`,
+      );
+      // 판정 서버에 닿지 못해도 도구는 막힌다. 할 일로 제안하라는 거절인지까지 봐야 보기만 하는 기준이 막은 것이다.
+      expect(
+        answers[0]!.content.includes(`${hermesTool}: block `) &&
+          answers[0]!.content.includes("follow_up_propose"),
+        `예약 쓰기 호출이 할 일로 제안하라는 거절을 받지 않았다: ${answers[0]!.content}`,
       );
 
       step("발화 기록은 여전히 한 줄이다");

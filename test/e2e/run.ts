@@ -201,7 +201,7 @@ export const SCENARIOS: readonly Scenario[] = [
   notificationsScenario,
   // 승인 요청을 하나 더 만드므로 알림 수를 세는 시나리오 뒤에 둔다.
   deliveryRetryScenario,
-  // 예약 실행은 일반 쓰기 도구를 승인 카드 없이 호출하고 완료 알림을 남긴다.
+  // 예약 실행이 부른 쓰기 도구는 승인 카드 없이 거절되고, 실행은 완료 알림을 남긴다.
   scheduledTaskScenario,
   // 시험 플러그인을 다시 등록해 쓰고 해제로 끝나므로 플러그인 시나리오들 뒤에 둔다. 도구 호출 상한을 바꿔 Control Plane 을 다시 띄웠다가
   // 기본값으로 되돌려 다시 띄운다.
