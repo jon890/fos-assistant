@@ -62,9 +62,11 @@ public class LoginValueSaving {
     }
 
 
-    /** 검사를 지난 값만 저장한다. 저장하지 않으면 넘겨받은 바이트를 지우고 까닭을 값 없이 로그에 남긴다. */
-    SaveOutcome save(LoginEntry entry, String site, String loginHost, LoginCredentials credentials, SavedLoginStatus status) {
-        return save(entry, site, credentials, () -> savedLogins.save(entry.userId, site, loginHost, credentials, status));
+    /** 로그인을 끝낸 값을 확인된 값으로 저장한다. 검사를 지난 값만 저장한다. 저장하지 않으면 넘겨받은 바이트를 지우고 까닭을 값 없이 로그에 남긴다. */
+    SaveOutcome save(LoginEntry entry, ReceivedLogin login) {
+        LoginCredentials credentials = login.credentials();
+        return save(entry, login.site(), credentials,
+            () -> savedLogins.save(entry.userId, login.site(), login.host(), credentials, SavedLoginStatus.READY));
     }
 
 
@@ -90,7 +92,7 @@ public class LoginValueSaving {
             return SaveOutcome.WITHHELD;
         }
         SaveOutcome outcome = store.get();
-        if (outcome == SaveOutcome.SAVED || outcome == SaveOutcome.REPLACED) {
+        if (outcome.stored()) {
             entry.valuesStored = true;
             // 이 로그인이 방금 저장한 줄을 앞서 로그인하지 못한 값으로 덮지 않는다
             entry.dropUnfinished(site);
@@ -129,11 +131,12 @@ public class LoginValueSaving {
             && savedLogins.target(userId, site).filter(SavedLoginTarget::hasValues).isPresent();
         String financial = verdict == ValueSaving.NEVER ? ValueSavingState.Reason.FINANCIAL : null;
         if (entry != null && (entry.finished || entry.unsaved || card.step() == LoginStep.DONE && !card.asksAgain())) {
-            if (entry.valuesStored) {
-                return new ValueSavingState(ValueSavingState.SAVED, null, unused);
-            }
             // 받은 값을 저장하지 않은 사이트가 여럿이면 금융 사이트를 먼저 알린다
             String withheld = entry.withheldSites.stream().map(each -> reason(answers, each)).reduce((one, other) -> ValueSavingState.Reason.FINANCIAL.equals(one) ? one : other).orElse(null);
+            if (entry.valuesStored) {
+                // 한 사이트의 값은 저장하고 다른 금융 사이트의 값은 저장하지 않았으면 둘 다 알린다
+                return new ValueSavingState(ValueSavingState.SAVED, ValueSavingState.Reason.FINANCIAL.equals(withheld) ? withheld : null, unused);
+            }
             return new ValueSavingState(ValueSavingState.NOT_SAVED, financial != null ? financial : withheld, unused);
         }
         if (verdict == ValueSaving.NEVER || !savedLogins.savesFor(userId, site)) {

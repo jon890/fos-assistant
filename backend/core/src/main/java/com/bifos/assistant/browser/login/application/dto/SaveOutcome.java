@@ -32,6 +32,12 @@ public enum SaveOutcome {
     }
 
 
+    /** 값을 저장소에 적었는가. */
+    public boolean stored() {
+        return this == SAVED || this == REPLACED;
+    }
+
+
     /** 카드에 알릴 코드다. 알리지 않는 결과는 빈 값이다. */
     public Optional<String> notice() {
         return Optional.ofNullable(notice);

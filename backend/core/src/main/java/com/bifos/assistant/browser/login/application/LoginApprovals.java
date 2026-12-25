@@ -150,6 +150,7 @@ public class LoginApprovals {
         if (!driver.reopen(entry.browserKey, entry.tab)) {
             return LoginCards.state(entry, null);
         }
+        entry.startedOver();
         entry.progress = fresh;
         entry.retryMessage = message;
         // 사람이 낸 값은 아직 저장하지 않고 진행 기록이 쥐고 있다. 그 값을 다시 넣고, 시간이 지나 지웠으면 저장값을 넣는다
@@ -183,6 +184,7 @@ public class LoginApprovals {
         if ((judged.form() == null || judged.form().cardFields(judged.step()).isEmpty()) && !driver.reopen(entry.browserKey, entry.tab)) {
             return LoginCards.state(entry, null);
         }
+        entry.startedOver();
         entry.progress = fresh;
         entry.forgetApproval();
         Optional<LoginCardState> refilled = cards.refillRejected(logins, judging, entry);
