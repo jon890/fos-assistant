@@ -20,7 +20,6 @@ import com.bifos.assistant.mcp.application.dto.McpPrincipal;
 import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
 import com.bifos.assistant.mcp.toollist.application.McpToolListSessions;
-import com.bifos.assistant.mcp.tool.userprofile.application.McpUserProfileTools;
 import com.bifos.assistant.orchestration.application.DelegatedAsks;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -63,7 +62,7 @@ class McpEventStreamLineTest {
         return new McpController(mock(McpToolService.class), mock(DelegatedAsks.class), mock(McpTaskKnowledgeWrites.class),
             mock(McpArtifactCalls.class), callers(),
             mock(McpApprovalResumeTool.class),
-            mock(McpTaskCalls.class), mock(McpFollowUpTools.class), mock(McpUserProfileTools.class),
+            mock(McpTaskCalls.class), mock(McpFollowUpTools.class),
             mock(McpMemoryRemember.class), mock(McpKnowledgeCalls.class), mock(McpBrowserTabCalls.class),
             mock(McpWorkCalls.class), mock(McpAskCalls.class), mock(McpPaymentCalls.class), TestToolCatalogs.registry(fileSpace), mock(ProactiveCheckGuard.class), mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), sessions, json);
     }

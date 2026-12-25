@@ -59,7 +59,7 @@ public final class TestToolCatalogs {
             new McpBrowserLoginNeededTool(null, null, null, null, null, null, null, null, resources, null),
             new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null, new ServiceTimeProperties("Asia/Seoul")),
             new McpTaskKnowledgeWrites(null, null, null, null, null, new TaskOverlayRules(new TaskOverlayProperties(5, 30, 120)), null, null, null, null, null, null),
-            new McpUserProfileTools(null, null), registry(), resources);
+            registry(), resources);
     }
 
 
@@ -70,7 +70,7 @@ public final class TestToolCatalogs {
      */
     public static McpToolRegistry registry(Object... stubs) {
         List<Object> tools = new ArrayList<>(List.of(new McpConnectorListTool(mock(ConnectorListing.class)), new McpMemoryKindsTool(null, null),
-            new McpMemoryForgetTool(null, null, null, null),
+            new McpMemoryForgetTool(null, null, null, null), new McpUserProfileTools(null, null),
             new McpReportTool(null),
             new McpConversationTools(null, null, null), new McpWorkTreeTools(null), new McpFileSpacePut(null, null, null),
             new McpFileSpaceSearch(null, null, null), new McpFileSpaceRead(null, null), new McpTaskKnowledgeRead(null, null, null, null, null, null, null),

@@ -26,7 +26,6 @@ import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.dto.McpPrincipal;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
-import com.bifos.assistant.mcp.tool.userprofile.application.McpUserProfileTools;
 import com.bifos.assistant.orchestration.application.DelegatedAsks;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
@@ -75,7 +74,7 @@ class McpFileSpaceReadTreeTest {
         controller = new McpController(tools, mock(DelegatedAsks.class), mock(McpTaskKnowledgeWrites.class),
             artifacts, callers,
             mock(McpApprovalResumeTool.class),
-            mock(McpTaskCalls.class), mock(McpFollowUpTools.class), mock(McpUserProfileTools.class),
+            mock(McpTaskCalls.class), mock(McpFollowUpTools.class),
             remember, mock(McpKnowledgeCalls.class), mock(McpBrowserTabCalls.class),
             mock(McpWorkCalls.class), mock(McpAskCalls.class), payments, TestToolCatalogs.registry(fileSpace, fileSpacePut), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
         when(origin.id()).thenReturn(31L);

@@ -4,7 +4,6 @@ import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.mcp.registry.application.ServiceTimeJson;
 import com.bifos.assistant.testsupport.McpInvalidParams;
 import com.bifos.assistant.mcp.presentation.McpPaymentCalls;
-import com.bifos.assistant.mcp.tool.userprofile.application.McpUserProfileTools;
 import com.bifos.assistant.orchestration.application.DelegatedAsks;
 import com.bifos.assistant.chat.contentdraft.application.ContentDraftImages;
 import com.bifos.assistant.mcp.application.McpApprovalResumeTool;
@@ -100,7 +99,7 @@ class McpContentDraftSnapshotsTest {
         controller = new McpController(tools, mock(DelegatedAsks.class), mock(McpTaskKnowledgeWrites.class),
             mock(McpArtifactCalls.class), callers,
             mock(McpApprovalResumeTool.class), mock(McpTaskCalls.class), mock(McpFollowUpTools.class),
-            mock(McpUserProfileTools.class), mock(McpMemoryRemember.class), mock(McpKnowledgeCalls.class),
+            mock(McpMemoryRemember.class), mock(McpKnowledgeCalls.class),
             mock(McpBrowserTabCalls.class), mock(McpWorkCalls.class), mock(McpAskCalls.class), mock(McpPaymentCalls.class), TestToolCatalogs.registry(drafts, tool), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
         var origin = mock(AgentExecution.class);
         when(origin.id()).thenReturn(31L);
