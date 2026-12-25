@@ -33,6 +33,7 @@ const TOP_LEVEL = new Set([
 const JAVA_PACKAGE_ROOTS = [
   "backend/shared/src/main/java/com/bifos/assistant",
   "backend/crypto/src/main/java/com/bifos/assistant",
+  "backend/user/src/main/java/com/bifos/assistant",
   "backend/core/src/main/java/com/bifos/assistant",
   "backend/admin/src/main/java/com/bifos/assistant",
   "backend/app/src/main/java/com/bifos/assistant",
@@ -428,7 +429,9 @@ function codeIndex(): CodeIndex {
         ...stringRoutes(text),
       ]);
     }
-    if (/^backend\/(?:shared|crypto|core|admin|app)\/src\/main\//.test(file)) {
+    if (
+      /^backend\/(?:shared|crypto|user|core|admin|app)\/src\/main\//.test(file)
+    ) {
       backend.push(text);
       if (isJava) {
         routes.push(...springRoutes(text));
