@@ -8,6 +8,7 @@ import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.connector.connection.application.dto.AgentConnectionView;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorBindingAttempt;
 import com.bifos.assistant.connector.connection.application.dto.BoundAgentSummary;
+import com.bifos.assistant.connector.connection.application.port.ConnectorRelayConnections;
 import com.bifos.assistant.connector.connection.config.ConnectorBindingProperties;
 import com.bifos.assistant.connector.connection.application.dto.AgentConnectionsView;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorOperationFailure;
@@ -80,6 +81,7 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
     private final HomeAgents homeAgents;
     private final Clock clock;
     private final ConnectorBindingProperties properties;
+    private final ConnectorRelayConnections relayConnections;
 
 
     /**
@@ -111,7 +113,8 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
         ConnectorGatewayRestarts restarts,
         HomeAgents homeAgents,
         Clock clock,
-        ConnectorBindingProperties properties) {
+        ConnectorBindingProperties properties,
+        ConnectorRelayConnections relayConnections) {
         this.bindings = bindings;
         this.connections = connections;
         this.agents = agents;
@@ -125,6 +128,7 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
         this.homeAgents = homeAgents;
         this.clock = clock;
         this.properties = properties;
+        this.relayConnections = relayConnections;
     }
 
 
@@ -429,6 +433,7 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
         String connectorId = binding.connection().connectorId();
         connector.unbindConnector(profile, connectorId, agent.sandboxOwner());
         bindings.delete(binding);
+        relayConnections.forget(binding.id());
     }
 
 

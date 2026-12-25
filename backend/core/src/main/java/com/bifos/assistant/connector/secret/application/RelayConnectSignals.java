@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.secret.application;
 
+import com.bifos.assistant.connector.connection.application.port.ConnectorRelayConnections;
 import com.bifos.assistant.connector.connection.config.ConnectorBindingProperties;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import java.time.Clock;
@@ -23,7 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class RelayConnectSignals {
+public class RelayConnectSignals implements ConnectorRelayConnections {
     private final ConnectorBindingRepository bindings;
     private final ConnectorBindingProperties properties;
     private final Clock clock;
@@ -35,6 +36,12 @@ public class RelayConnectSignals {
     /** 그 바인딩의 {@code initialize} 에 성공으로 답했다. */
     void opened(long bindingId) {
         opened.put(bindingId, clock.instant());
+    }
+
+
+    @Override
+    public void forget(Long bindingId) {
+        opened.remove(bindingId);
     }
 
 
