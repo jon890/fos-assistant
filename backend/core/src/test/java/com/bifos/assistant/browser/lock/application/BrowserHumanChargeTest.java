@@ -17,9 +17,12 @@ import com.bifos.assistant.testsupport.TestClock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -150,6 +153,24 @@ class BrowserHumanChargeTest {
         charge.forgetInput(USER, clock.instant());
         assertThat(charge.lastKnown(USER)).map(HumanCharge::human).contains(false);
         assertThat(charge.givenBackInputAt(USER)).isEqualTo(clock.instant());
+    }
+
+
+    @ParameterizedTest(name = "가져오기={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("화면에 입력한 가져오기가 끝나면 그 시각을 로그인 카드의 기한에 남기고, 넘기기 카드의 사람 차지가 끝난 것이면 남기지 않는다")
+    void keepsInputOnlyWhenTakeoverEnds(boolean taken) {
+        AtomicBoolean card = new AtomicBoolean(!taken);
+        charge = new BrowserHumanCharge(browsers, (userId, since, activeAt) -> card.get(), userId -> false, mock(BrowserHumanHold.class), clock);
+        store(browser(taken));
+        assertThat(charge.read(USER).human()).isTrue();
+        charge.humanInput(USER);
+
+        card.set(false);
+        store(browser(false));
+
+        assertThat(charge.read(USER).human()).isFalse();
+        assertThat(charge.givenBackInputAt(USER)).isEqualTo(taken ? clock.instant() : null);
     }
 
 
