@@ -797,7 +797,7 @@ public class BrowserLogins {
             if (first) {
                 keepBeforeScreen(entry);
             }
-            judging.judgeOpened(entry);
+            judging.judgeOpened(entry, first);
             // 제출 감지는 값을 넣는 탭에 걸고, 화면은 간편 로그인이 원래 사이트로 돌아왔으면 그 사이트 탭을 보인다
             return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.UNKNOWN, List.of(), null, entry.judgedTab().tab());
         } finally {

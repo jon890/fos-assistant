@@ -2109,19 +2109,13 @@ class BrowserLoginsTest {
     }
 
 
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    @DisplayName("원격 화면을 열 때 다른 판단이 돌고 있거나 확인 창이 떠 있으면 화면 요약도 읽지 않고, 그것이 끝난 뒤 다시 열면 한 번 판단한다")
-    void openedPageIsNotJudgedWhileJudging(boolean dialog) {
+    @Test
+    @DisplayName("원격 화면을 열 때 다른 판단이 돌고 있으면 화면 요약도 읽지 않고, 그 판단이 끝난 뒤 다시 열면 한 번 판단한다")
+    void openedPageIsNotJudgedWhileJudging() {
         UUID key = UUID.randomUUID();
         screenWatch(key);
         LoginEntry entry = logins.entry(browser(OWNER), key).orElseThrow();
-        if (dialog) {
-            entry.dialogOpen = true;
-        } else {
-            entry.judges.begin("running", now, false);
-        }
-        clearInvocations(elements);
+        entry.judges.begin("running", now, false);
         when(elements.digest(browser(OWNER), "LOGIN1")).thenReturn(Optional.of(LOGIN_PAGE));
         clearInvocations(elements);
 
@@ -2129,10 +2123,28 @@ class BrowserLoginsTest {
         verify(elements, never()).digest(any(), anyString());
         assertThat(judge.runs).isEmpty();
 
-        entry.dialogOpen = false;
-        if (!dialog) {
-            entry.judges.end("running", new JudgeSlot.Result(null, LOGIN_PAGE, now));
-        }
+        entry.judges.end("running", new JudgeSlot.Result(null, LOGIN_PAGE, now));
+        logins.screen(browser(OWNER), key, STUCK, ORIGIN);
+        assertThat(judge.runs).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("확인 창이 떠 있을 때 원격 화면을 처음 열면 화면 요약을 읽지 않고, 사람이 창을 닫은 것이 서버에 오지 않아도 다시 열면 한 번 판단한다")
+    void openedPageIsJudgedAfterDialogClosedOnScreen() {
+        UUID key = UUID.randomUUID();
+        logins.view(browser(OWNER), key, STUCK, ORIGIN);
+        LoginEntry entry = logins.entry(browser(OWNER), key).orElseThrow();
+        LoginSubmitWatch.dialog(JsonMapper.builder().build().valueToTree(Map.of("type", "choice", "message", "정말 나갈까요?")), entry, open -> {
+        });
+        when(elements.digest(browser(OWNER), "LOGIN1")).thenReturn(Optional.of(LOGIN_PAGE));
+        clearInvocations(elements);
+
+        screenWatch(key);
+        verify(elements, never()).digest(any(), anyString());
+        assertThat(judge.runs).isEmpty();
+
+        // 화면을 열면서 확인 창 받기를 멈췄다. 사람이 창을 닫아도 dialog_closed 가 오지 않는다
         logins.screen(browser(OWNER), key, STUCK, ORIGIN);
         assertThat(judge.runs).hasSize(1);
     }
