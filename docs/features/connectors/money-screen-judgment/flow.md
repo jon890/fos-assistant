@@ -25,7 +25,7 @@ flowchart TD
   self{사람이 직접 결제하거나 송금한다}:::human
   entrusted{마지막 선택으로 맡긴 주문의 결제인가}:::rule
   press[비서가 고른 단추를 누른다]:::hermes
-  raise{인증 없이 바로 결제되고 금액이 올랐다고 비서가 알렸는가}:::llm
+  raise{주문 합계나 청구액이 승인보다 올랐는가}:::rule
   ask{사람이 오른 금액을 확인한다}:::human
   pay[비서가 결제 단추를 누른다]:::hermes
   stop[결제하지 않는다]:::web
@@ -38,8 +38,8 @@ flowchart TD
   names -- 예 --> blocked
   names -- 아니오 --> press
   blocked --> give --> self
-  raise -- "{주문 합계, 청구액, 사람이 확정하는지 false}" --> ask
-  raise -- "인증이 있거나 모름, 금액이 같거나 내림" --> pay
+  raise -- "{주문 합계, 청구액}, 1원이라도 오름" --> ask
+  raise -- "같거나 내림" --> pay
   ask -- 확인 --> pay
   ask -- 거절 --> stop
 
@@ -57,7 +57,7 @@ flowchart TD
 | 숫자 단추와 인증 안내 찾기 | 브라우저 서비스 | `browser-image/service/page-keypad.ts` 의 `keypad`, `browser-image/service/page-secret.ts` 의 `authenticationSignal`. 달력과 한 줄짜리 상품 그림 목록은 뺀다. 결과는 `authentication_required` 다 |
 | 결제와 송금 화면 찾기 | 브라우저 서비스 | `browser-image/service/page-payment.ts` 의 `submitLike`, `paymentRule`, `browser-image/service/page-heading.ts` 의 `confirmsTransfer`. 결과는 `payment_screen` 이다. 맡긴 구매의 탭에서는 결제 이름 규칙은 빼고 송금 이름 규칙은 그대로 본다 |
 | 조작 거절과 넘기기 | Control Plane | `McpBrowserTabTools.actPage`, `McpBrowserClicks.click` |
-| 금액 대조 | Control Plane | `LastChoice.compare`. 주문 합계와 청구액만 보고 포인트는 보지 않는다. 비서가 `humanConfirms=false` 를 보냈을 때만 사람에게 묻는다 |
+| 금액 대조 | Control Plane | `LastChoice.compare`. 주문 합계와 청구액만 보고 포인트는 보지 않는다. 하나라도 오르면 사람에게 묻는다 |
 
 ## 바꿀 흐름
 

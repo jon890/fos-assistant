@@ -56,6 +56,8 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 public class SubtaskOfferWaits {
 
+    /** 오른 금액을 거절한 구매를 이어 가는 비서에게 넘기는 글이다. */
+    static final String PRICE_DECLINED = "사용자가 오른 금액으로 결제하지 않기로 했다. 결제하지 않고 이 구매를 마친다. 같은 금액으로 살지 다시 묻지 않는다.";
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final ProductOfferRepository offers;
     private final ChoiceCards choices;
@@ -151,6 +153,13 @@ public class SubtaskOfferWaits {
                         }
                     } else if (after(at(offer, "chosen_at"), since)) {
                         inputs.add(chosenInput(offer, subtaskId));
+                        picked = true;
+                    }
+                }
+                case DECLINED -> {
+                    // 거절을 전한 실행은 거절보다 늦게 시작하므로 그 실행이 끝난 뒤에는 이어 갈 까닭이 되지 않는다
+                    if (after(choices.read(offer).resumeAt(), since)) {
+                        inputs.add(PRICE_DECLINED);
                         picked = true;
                     }
                 }
@@ -345,7 +354,8 @@ public class SubtaskOfferWaits {
                 return switch (ChoiceCards.stage(offer, choices.read(offer), now)) {
                     case READING, CHOSEN -> Wait.CHOSEN;
                     case EXPIRED -> Wait.TIMED_OUT;
-                    case CLOSED, DECLINED -> Wait.NONE;
+                    case DECLINED -> Wait.DECLINED;
+                    case CLOSED -> Wait.NONE;
                     default -> Wait.HUMAN;
                 };
             } catch (RuntimeException ex) {
@@ -472,6 +482,8 @@ public class SubtaskOfferWaits {
         HUMAN,
         TIMED_OUT,
         CHOSEN,
+        /** 오른 금액을 거절했다. 기준 실행 뒤에 거절했으면 끝난 기다림이다 */
+        DECLINED,
         /** 다시 찾기를 눌렀다. 기준 실행 뒤에 눌렀으면 끝난 기다림이다 */
         RETRIED,
         NONE

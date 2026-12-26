@@ -9,7 +9,9 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import com.bifos.assistant.crypto.domain.KeyOwner;
 import java.time.Instant;
+import lombok.AccessLevel;
 import lombok.Getter;
+import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
 
 /**
@@ -23,6 +25,7 @@ import lombok.experimental.Accessors;
 @Table(name = "user_data_key")
 @Accessors(fluent = true)
 @Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class UserDataKey extends CreatedAtEntity {
 
     @Id
@@ -45,9 +48,6 @@ public class UserDataKey extends CreatedAtEntity {
     /** 마지막으로 다른 KEK 로 다시 감싼 시각. 만든 뒤 한 번도 바꾸지 않았으면 비어 있다 */
     @Column(name = "rewrapped_at")
     private Instant rewrappedAt;
-
-
-    protected UserDataKey() {}
 
 
     private UserDataKey(KeyOwner owner, String kekId, String wrappedKey) {

@@ -107,6 +107,18 @@ public interface AppUserRepository extends JpaRepository<AppUser, Long> {
     int turnOffScheduledWrite(@Param("userId") Long userId);
 
 
+    /** 테마 팩 이름을 쓰고 고친 줄 수를 돌려준다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update AppUser u set u.themePack = :themePack where u.id = :userId")
+    int updateThemePack(@Param("userId") Long userId, @Param("themePack") String themePack);
+
+
+    /** 고른 적이 없을 때만 테마 팩 이름을 쓰고 고친 줄 수를 돌려준다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update AppUser u set u.themePack = :themePack where u.id = :userId and u.themePack is null")
+    int updateThemePackIfUnset(@Param("userId") Long userId, @Param("themePack") String themePack);
+
+
     /** 그룹의 평가 전용 사용자다. 그룹마다 많아야 하나다. */
     Optional<AppUser> findFirstByGroupIdAndEvaluationTrueOrderByIdAsc(Long groupId);
 }
