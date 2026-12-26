@@ -3,7 +3,7 @@
 // 실행 파일을 여럿 만드는 플러그인은 자기 scripts/build.ts 가 distBuilds 를 내보내고, MCP entry 는 거기서도 이 파일의 buildBundle 로 만든다
 // (package.ts 의 distBuilds).
 //
-// 사용법: 플러그인 root 에서 bun run ../core/build/plugin-build.ts (package.json 의 build 가 부른다)
+// 사용법: 플러그인 root 에서 bun run ../core/bundle/plugin-build.ts (package.json 의 build 가 부른다)
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 

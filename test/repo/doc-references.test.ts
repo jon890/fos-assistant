@@ -23,7 +23,7 @@ const PATH_FIXTURE_FILES = new Set([
   "scripts/ci/ci-paths.test.ts",
   "scripts/pr/pr-size.test.ts",
   "scripts/checks/plugin-versions.test.ts",
-  "connectors/core/build/package.test.ts",
+  "connectors/core/bundle/package.test.ts",
 ]);
 
 const CODE_EXTENSIONS = [

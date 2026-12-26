@@ -1,5 +1,5 @@
 import { resolve } from "node:path";
-import { buildBundle } from "../../core/build/plugin-build.ts";
+import { buildBundle } from "../../core/bundle/plugin-build.ts";
 
 const root = resolve(import.meta.dir, "..");
 
@@ -42,7 +42,7 @@ export async function buildLocalBundle(outdir: string) {
 }
 
 /**
- * 커넥터 묶음(`connectors/core/build/package.ts`)이 `dist/` 에 만들 파일과 그 빌드 함수다.
+ * 커넥터 묶음(`connectors/core/bundle/package.ts`)이 `dist/` 에 만들 파일과 그 빌드 함수다.
  * 묶음은 파일마다 두 번 빌드해 바이트를 비교하고 설치본에 함께 넣는다.
  */
 export const distBuilds = {

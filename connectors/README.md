@@ -44,11 +44,11 @@ connectors/<id>/
 
 `assistant.json` 의 `id` 와 `plugin.json` 의 `name` 이 같고, 그 값은 디렉터리 이름이거나 디렉터리 이름 앞에 `fos-` 를 붙인 것이다. MCP 서버 이름과 `dist/<id>-mcp.js`, `tests/<id>.test.ts` 의 `<id>` 는 디렉터리 이름을 쓴다.
 
-빌드와 묶음 검사는 플러그인마다 복사하지 않고 `connectors/core/build/` 의 공용 스크립트를 쓴다. `package.json` 의 scripts 를 아래처럼 둔다. 실행 파일을 여럿 만드는 플러그인만 공용 빌더를 부르고 `distBuilds` 를 내보내는 빌드 스크립트를 둔다. 예는 [`career/scripts/build.ts`](career/scripts/build.ts) 다. `.mcp.json` 이 entry 앞에 `--no-env-file` 을 두면 `check:bundle` 에도 같은 인자를 붙인다. 플러그인 안에 빌드나 묶음 검사 스크립트의 복사본을 다시 두면 `test/repo/connector-shared-build.test.ts` 가 막는다.
+빌드와 묶음 검사는 플러그인마다 복사하지 않고 `connectors/core/bundle/` 의 공용 스크립트를 쓴다. `package.json` 의 scripts 를 아래처럼 둔다. 실행 파일을 여럿 만드는 플러그인만 공용 빌더를 부르고 `distBuilds` 를 내보내는 빌드 스크립트를 둔다. 예는 [`career/scripts/build.ts`](career/scripts/build.ts) 다. `.mcp.json` 이 entry 앞에 `--no-env-file` 을 두면 `check:bundle` 에도 같은 인자를 붙인다. 플러그인 안에 빌드나 묶음 검사 스크립트의 복사본을 다시 두면 `test/repo/connector-shared-build.test.ts` 가 막는다.
 
 ```json
-"build": "bun run ../core/build/plugin-build.ts",
-"check:bundle": "bun run build && bun run ../core/build/plugin-check-bundle.ts"
+"build": "bun run ../core/bundle/plugin-build.ts",
+"check:bundle": "bun run build && bun run ../core/bundle/plugin-check-bundle.ts"
 ```
 
 MCP 서버의 시작 코드와 오류 처리도 복사하지 않고 `connectors/core/runtime/` 의 아래 공통 파일을 상대 경로로 import 한다. 빌드가 플러그인마다의 묶음 파일에 넣으므로 설치본은 지금처럼 따로 돈다.
@@ -170,7 +170,7 @@ Gmail의 WRITE 도구가 이 항목을 선언한다.
 
 - TypeScript 로 쓰고 `@modelcontextprotocol/sdk` 와 `zod` 를 포함해 의존성을 한 JavaScript 파일로 묶는다. 생성 entry는 Git에 커밋하지 않는다. 실행할 때 패키지를 내려받지 않는다
 - `.mcp.json` 의 `command` 는 `bun`, 인자는 `${CLAUDE_PLUGIN_ROOT}/dist/<id>-mcp.js` 하나다. 실제 실행 파일은 운영 목록이 정한다. Python MCP 서버는 허용하지 않는다
-- 빌드는 저장소 root [`.tool-versions`](../.tool-versions) 의 Bun 과 lockfile 로 고정한다. 런타임은 플러그인마다 둔 실행 하한 `MINIMUM_BUN_VERSION` 이상을 허용한다. 공용 [`plugin-build.ts`](core/build/plugin-build.ts) 는 `target: "bun"` 을 쓰고 [`plugin-check-bundle.ts`](core/build/plugin-check-bundle.ts) 는 임시 디렉터리 두 곳에 빌드해 정확한 단일 출력 목록과 entry 선언, 전체 바이트 재현성을 검사하고 로컬 빌드 entry와 비교한 뒤 임시 파일을 지운다
+- 빌드는 저장소 root [`.tool-versions`](../.tool-versions) 의 Bun 과 lockfile 로 고정한다. 런타임은 플러그인마다 둔 실행 하한 `MINIMUM_BUN_VERSION` 이상을 허용한다. 공용 [`plugin-build.ts`](core/bundle/plugin-build.ts) 는 `target: "bun"` 을 쓰고 [`plugin-check-bundle.ts`](core/bundle/plugin-check-bundle.ts) 는 임시 디렉터리 두 곳에 빌드해 정확한 단일 출력 목록과 entry 선언, 전체 바이트 재현성을 검사하고 로컬 빌드 entry와 비교한 뒤 임시 파일을 지운다
 - 변경된 TypeScript 는 `node scripts/checks/quality.ts check` 와 `fix` 가 web 에 설치한 oxfmt 로 검사하고 고친다. 토스증권의 생성 구간은 [생성기](tossinvest/scripts/generate-contract.ts)의 `--check` 로 재현성을 검사한다. 원문 fixture 와 minify 한 묶음 파일은 소스 포맷 대상이 아니다
 - 사용자 컴퓨터에서 한 번 돌리는 자격 증명 발급 스크립트는 Python 표준 라이브러리를 써도 된다. 서버 실행 의존성에는 포함하지 않는다
 - 외부 호출에는 제한 시간을 둔다. 대시보드가 확인 도구를 기다리는 시간은 10초, 승인한 호출을 기다리는 시간은 60초다
@@ -249,7 +249,7 @@ Claude Code 에서는 보이지 않고 assistant 에이전트에만 설치할 �
 
 ## 배포 묶음
 
-`Dockerfile`과 `core/build/package.ts`는 소스 checkout과 같은 SHA의 플러그인 설치 묶음을 만든다.
+`Dockerfile`과 `core/bundle/package.ts`는 소스 checkout과 같은 SHA의 플러그인 설치 묶음을 만든다.
 묶음에는 이 디렉터리 바로 아래 플러그인이 모두 들어간다. 함께 쓰는 코드 `core/` 와 결정 문서 `docs/` 는 플러그인으로 읽지 않는다.
 운영 저장소는 이 빌드 정의를 재사용하고, Hermes runtime에는 검증한 파일만 설치한다.
 플러그인마다 하나인 생성 entry는 Git 추적에서 제외하고 루트 `.gitignore`에 정확한 경로를 적는다. 설치 경로와 manifest 계약은 유지한다. 토스증권의 생성 API 계약 소스와 공식 fixture는 빌드 산출물이 아니므로 계속 추적한다.
@@ -298,8 +298,8 @@ manifest의 모든 객체 키는 사전순으로 정렬하고 UTF-8 JSON과 마�
 | `files` | 플러그인 기준 상대 경로를 키로, 파일 바이트의 sha256 소문자 hex를 값으로 갖는 객체 |
 | `modes` | `files`와 같은 키를 갖고, 권한 문자열 `0644` 또는 `0755`를 값으로 갖는 객체 |
 
-`bun run connectors/core/build/package.ts build <출력 디렉터리> <SHA>`로 생산한다. 출력 디렉터리는 아직 없어야 한다.
-`bun run connectors/core/build/package.ts verify <묶음 디렉터리> <SHA>`는 git checkout에서 실행한다.
+`bun run connectors/core/bundle/package.ts build <출력 디렉터리> <SHA>`로 생산한다. 출력 디렉터리는 아직 없어야 한다.
+`bun run connectors/core/bundle/package.ts verify <묶음 디렉터리> <SHA>`는 git checkout에서 실행한다.
 검증기는 checkout HEAD와 SHA, index와 해당 SHA, 플러그인별 git inventory와 mode를 대조한다.
 묶음 전체의 파일과 디렉터리 목록, 해시, 권한, entry, 소스 바이트가 모두 맞아야 통과한다.
 entry를 추적하는 동안에는 entry 바이트도 해당 SHA의 git blob과 같아야 한다.

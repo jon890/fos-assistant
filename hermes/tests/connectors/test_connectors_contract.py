@@ -246,7 +246,7 @@ def check_connector(root: pathlib.Path, repo: pathlib.Path, load_connector) -> l
     except (OSError, ValueError) as error:
         return problems + ["manifest 파일을 읽지 못한다: %s" % error]
 
-    # 묶음 빌더(connectors/core/build/package.ts)와 같은 규칙이다. id 는 디렉터리 이름이거나 앞에 fos- 를 붙인 이름이다.
+    # 묶음 빌더(connectors/core/bundle/package.ts)와 같은 규칙이다. id 는 디렉터리 이름이거나 앞에 fos- 를 붙인 이름이다.
     if not (connector_id(root) == declared.get("id") == plugin.get("name")):
         problems.append("이름 불일치: 디렉터리 %r, id %r, plugin name %r" % (name, declared.get("id"), plugin.get("name")))
     if declared.get("schema") != 2:

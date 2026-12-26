@@ -5,7 +5,7 @@
 //   node scripts/checks/plugin-changes.ts apply [--date YYYY-MM-DD]
 //
 // 플러그인 PR 은 버전과 CHANGELOG.md 를 고치지 않고 조각 plugin-changes/<폴더>/<이름>.<major|minor|patch>.md 만 더한다.
-// 조각 자리는 connectors/ 밖이다. connectors/ 바로 아래 폴더는 docs/ 와 core/ 를 빼고 묶음 빌더(connectors/core/build/package.ts)가 모두 플러그인으로 읽는다.
+// 조각 자리는 connectors/ 밖이다. connectors/ 바로 아래 폴더는 docs/ 와 core/ 를 빼고 묶음 빌더(connectors/core/bundle/package.ts)가 모두 플러그인으로 읽는다.
 // apply 는 main 에 들어온 순서대로 조각마다 버전을 한 칸 올리고 CHANGELOG.md 맨 위에 항목을 쓴 뒤 조각을 지운다.
 // 버전 봇 workflow(version-plugin.yml)가 부른다. CI 의 quality job 이 의존을 설치하지 않고도 돌리므로 Node 내장 모듈만 쓴다.
 import { execFileSync } from "node:child_process";
@@ -50,7 +50,7 @@ const MAX_LINE_LENGTH = 300;
 const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
 // 플러그인 root 에 바로 둔 문서와 .gitignore 다. 사람이 읽는 글이라 비서가 쓰는 동작을 바꾸지 않는다.
 const ROOT_EXCLUDED = /^(?:[^/]+\.md|\.gitignore)$/;
-// 플러그인 root 의 docs/ 는 묶음 빌더(connectors/core/build/package.ts 의 DOCS_DIR)가 설치본에 넣지 않는다.
+// 플러그인 root 의 docs/ 는 묶음 빌더(connectors/core/bundle/package.ts 의 DOCS_DIR)가 설치본에 넣지 않는다.
 const ROOT_EXCLUDED_DIR = "docs/";
 // 플러그인 root 의 runner/ 는 실행기 소스다. 소스는 설치본에 없지만 이것으로 만든 dist 파일이 들어가므로 설치되는 파일로 센다.
 // 그 안의 문서는 dist 파일을 바꾸지 않는다.

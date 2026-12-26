@@ -16,7 +16,7 @@
 
 - **플러그인**: 모두 `connectors/<폴더>/` 바로 아래에 같은 구조로 둔다. `assistant.json` 의 `id` 는 폴더 이름이고, 커리어만 앞에 `fos-` 를 붙인 `fos-career` 다.
 - **노트북 실행기**: 커리어처럼 다른 실행 파일을 함께 갖는 플러그인은 그 소스를 플러그인 안의 `runner/` 에 두고, 묶음에는 만든 실행 파일만 넣는다.
-- **함께 쓰는 코드**: `connectors/core/` 한 곳에 둔다. 실행 파일에 묶이면 `runtime/`, 빌드와 묶음 검사에만 쓰면 `build/` 다.
+- **함께 쓰는 코드**: `connectors/core/` 한 곳에 둔다. 실행 파일에 묶이면 `runtime/`, 빌드와 묶음 검사에만 쓰면 `bundle/` 다.
 - **플러그인으로 세지 않는 폴더**: `core/` 와 `docs/` 다.
 - **묶음 안 자리**: `hermes/connectors/<id>/` 를 유지한다. 바꾸려면 묶음 형식의 버전을 올리고 운영과 함께 옮긴다.
 - **실행 파일**: 검사와 패키징 때 소스와 lockfile 로 만든다. 도는 중에는 의존성을 설치하지 않는다.
@@ -40,5 +40,5 @@
   함께 쓰는 코드를 `core/` 로 모으고 커리어를 다른 플러그인과 같은 구조로 편 것은 2026-12-27 이다
 - **status**: `accepted`
 - **정한 사람**: 자리와 `core/` 는 사용자가 정했다. 실행 파일을 정한 사람은 원문에 없음
-- **관련 코드**: [`connectors/core/build/package.ts`](../../core/build/package.ts), [`connector-location.test.ts`](../../../test/repo/connector-location.test.ts)
+- **관련 코드**: [`connectors/core/bundle/package.ts`](../../core/bundle/package.ts), [`connector-location.test.ts`](../../../test/repo/connector-location.test.ts)
 - **묶음 계약**: [배포 묶음](../../README.md#배포-묶음)

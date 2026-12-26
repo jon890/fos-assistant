@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 같은 checkout에서 생성 entry를 비우고 Docker 빌드와 runner 재빌드의 모든 파일을 비교한다.
-// 묶음 안 자리는 저장소 경로와 달리 hermes/connectors/<id>/ 다(connectors/core/build/package.ts 의 BUNDLE_DIR).
+// 묶음 안 자리는 저장소 경로와 달리 hermes/connectors/<id>/ 다(connectors/core/bundle/package.ts 의 BUNDLE_DIR).
 // 생성 파일은 플러그인의 scripts/build.ts 가 내보낸 distBuilds 이고, 그 파일이 없으면 dist/<폴더 이름>-mcp.js 하나다.
 //
 // 사용법: bun scripts/ci/check-connector-package.ts (CI 의 hermes-python job 이 부르고, 그 job 은 Node 를 준비하지 않는다)
@@ -114,7 +114,7 @@ async function main(): Promise<number> {
     container = "";
     must("bun", [
       "run",
-      "connectors/core/build/package.ts",
+      "connectors/core/bundle/package.ts",
       "verify",
       join(work, "bundle"),
       sha,
@@ -135,14 +135,14 @@ async function main(): Promise<number> {
     });
     must("bun", [
       "run",
-      "connectors/core/build/package.ts",
+      "connectors/core/bundle/package.ts",
       "build",
       join(work, "runner"),
       sha,
     ]);
     must("bun", [
       "run",
-      "connectors/core/build/package.ts",
+      "connectors/core/bundle/package.ts",
       "verify",
       join(work, "runner"),
       sha,

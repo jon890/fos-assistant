@@ -118,7 +118,7 @@ CI 의 `quality` job 에서 PR 일 때 체크아웃한 merge 커밋의 첫째 �
 
 제외 목록은 `tests/` 아래, `*.test.ts`, 플러그인 root 의 `.md` 와 `.gitignore` 다. 스킬의 `.md` 는 설치본에서 동작을 바꾸므로 들어간다(스펙 DECISION14).
 목록에 없는 파일은 올림을 요구하는 쪽이 기본이다. 빌드 스크립트와 `tsconfig.json` 처럼 묶음 결과를 바꿀 수 있는 파일을 빠뜨리지 않기 위해서다. 커리어의 `runner/` 를 폴더째 넣는 것은 번들에 들지 않는 파일까지 덮는 넓은 선택이다. 묶음의 Docker context(`Dockerfile.dockerignore`)도 `connectors/career` 전체다. 대가는 가끔 필요 없는 올림이고, 빠뜨려 화면 버전이 코드와 어긋나는 것보다 낫다.
-여러 플러그인이 함께 쓰는 `connectors/core/build/package.ts`, `Dockerfile` 같은 묶음 도구는 플러그인 폴더 밖이라 대상이 아니다.
+여러 플러그인이 함께 쓰는 `connectors/core/bundle/package.ts`, `Dockerfile` 같은 묶음 도구는 플러그인 폴더 밖이라 대상이 아니다.
 
 | 경우 | 결과 |
 | --- | --- |

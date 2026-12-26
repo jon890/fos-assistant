@@ -13,7 +13,7 @@ COPY connectors/google-calendar/package.json connectors/google-calendar/bun.lock
 COPY connectors/tossinvest/package.json connectors/tossinvest/bun.lock connectors/tossinvest/
 RUN set -e; for lock in connectors/*/bun.lock; do bun install --cwd "$(dirname "$lock")" --frozen-lockfile --network-concurrency=1; done
 COPY connectors connectors
-RUN bun run connectors/core/build/package.ts build /bundle "$SOURCE_COMMIT"
+RUN bun run connectors/core/bundle/package.ts build /bundle "$SOURCE_COMMIT"
 
 FROM scratch AS bundle
 COPY --from=build /bundle /bundle
