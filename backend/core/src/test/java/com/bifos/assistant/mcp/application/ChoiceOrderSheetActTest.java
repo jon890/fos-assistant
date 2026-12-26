@@ -214,10 +214,10 @@ class ChoiceOrderSheetActTest {
 
 
     @Test
-    @DisplayName("약관과 결제 단추를 묶어 사람에게 넘기려 하면 제출하는 방법을 알리지 않고, 약관을 먼저 켠 뒤 결제 단추 하나만 넘기게 한다")
+    @DisplayName("약관과 결제 단추를 묶어 사람에게 넘기려 하면 하나도 하지 않고, 사용자가 직접 결제하겠다고 한 때와 결제까지 맡긴 때의 할 일을 나눠 알린다")
     void handsPaymentButtonAlone() {
         assertThat(tools.act(caller, List.of(PageStep.click("e1"), PageStep.click("e3")), true).toString())
-            .contains("handoff_alone_required", "handoff_required=true").doesNotContain("purchase=true", "submission", "page_changed");
+            .contains("handoff_alone_required", "사용자가 직접 결제하겠다고 했거나 분명하지 않으면 제출하지 않고", "결제까지 맡긴 구매이면 handoff_required 를 빼고").doesNotContain("page_changed");
         verify(acts, never()).assigned(any(), any(), any(), any(), any(), any());
         verify(acts, never()).act(any(), any(), any(), any(), anyBoolean(), any());
     }
