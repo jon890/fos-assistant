@@ -24,7 +24,7 @@ MySQL 에 둔다. 운영과 CI 의 MySQL 버전은 `scripts/checks/check-mysql-m
 
 사이트마다 한 번 보인 안내도 같은 까닭으로 `app_user.site_notices` 의 JSON 컬럼에 둔다. 사용자 하나에 사이트 몇십 개뿐이고 사용자와 수명이 같으며 SQL 로 안을 찾지 않는다([로그인 상태 오래 유지하기 설계](../../docs/features/browser/login-keep/design.md) 의 "사이트마다 한 번의 기록").
 
-맡은 구매가 사이트마다 이른 단계도 같은 까닭으로 `app_user.purchase_reach` 의 JSON 컬럼에 둔다([구매 단계 기록 설계](../../docs/features/connectors/purchase-site-reach/design.md) DECISION1).
+맡은 구매가 사이트마다 이른 단계도 같은 까닭으로 `app_user.purchase_reach` 의 JSON 컬럼에 둔다([구매 단계 기록 설계](../../docs/features/connectors/purchase-site-reach/design.md) DECISION1). 글을 DB 로 옮긴 절은 이 줄을 쓰지 않는다. 아래 `memory` 의 `instructions` collection 이 갖고 이력은 `memory_revision` 에 모두 남는다.
 
 공통 지침의 절별 최근 20 버전 이력도 절과 1:N 이지만 `group_setting` 의 절별 줄(`INSTRUCTION.<열쇠>`) JSON 에 둔다. 버전 수가 20개로 묶여 줄이 끝없이 늘지 않고, 테이블을 늘리지 않는다는 결정(2026-11-01)을 따랐다([공통 지침 설계](../../docs/features/admin/shared-instructions/design.md) DECISION1).
 
@@ -497,7 +497,7 @@ snapshot 은 `(owner_user_id,conversation_id,id)` 색인을 갖는다.
 - 옛 `memory_collection` 테이블은 지웠다. `V20261102074313` 이 기본 목록과 다른 그룹만 이 줄로 옮겼고, 배포를 확인한 뒤 `V20261102074319` 가 직전 이미지가 옛 테이블에만 쓴 그룹을 다시 옮긴 다음 `V20261102074323` 이 테이블을 지웠다([ADR-20261202 / table-drop-steps](adr/ADR-20261202-table-drop-steps.md)). 이미 이 줄이 있는 그룹은 옮긴 값인지 새 코드가 쓴 값인지 구별할 수 없어 덮어쓰지 않으므로, 되돌린 동안 직전 이미지가 그 그룹의 목록을 바꿨다면 그 값은 버려진다
 - `updated_at` 은 옮겨 온 줄에서 비어 있다
 
-`INSTRUCTION.<열쇠>` 는 그룹이 고친 공통 지침 절이다. 열쇠는 `InstructionSectionKey` 의 이름이고 절마다 줄 하나다. 읽고 쓰는 일은 `SharedInstructions`(실행 조립)와 `SharedInstructionEditor`(관리자 API)가 한다. 모양과 쓰기 규칙은 [공통 지침 설계](../../docs/features/admin/shared-instructions/design.md) 의 "저장" 이 갖는다.
+`INSTRUCTION.<열쇠>` 는 그룹이 고친 공통 지침 절이다. 열쇠는 `InstructionSectionKey` 의 이름이고 절마다 줄 하나다. 읽고 쓰는 일은 `SharedInstructions`(실행 조립)와 `SharedInstructionEditor`(관리자 API)가 한다. 모양과 쓰기 규칙은 [공통 지침 설계](../../docs/features/admin/shared-instructions/design.md) 의 "저장" 이 갖는다. "선택을 바꿀 사실 알리기"(`CONNECTED_FACTS`) 절은 `memory` 로 옮겨 이 줄이 없다.
 
 - `{"version":1,"revision":7,"body":"지금 글","baseDefault":"마지막 저장 때의 기본값","versions":[{"revision":7,"body":"...","savedBy":12,"savedAt":"...","restoredFrom":null,"reason":null}]}` 이다. `body` 가 null 이면 기본값을 따르고 그때 `baseDefault` 도 null 이다. `versions` 는 새것부터 최대 20개다
 - 줄이 없는 절은 코드의 기본값을 쓴다. 처음 저장할 때 줄이 생기고, 기본값으로 되돌려도 이력이 남아야 해서 줄을 지우지 않는다
@@ -924,6 +924,7 @@ Control Plane 이 다시 떠도 등록 줄은 그대로라, 이미 등록한 하
 `task_knowledge_read` 는 호출마다 `TASK_KNOWLEDGE_ORIGIN` 줄도 하나 남긴다. `source_ref` 는 돌려준 글에 바깥 글이 섞였을 수 있으면 `external`, 아니면 `internal` 이다. 실행 번호와 `tool_call_id` 로 도구 시작 사건과 짝지어, 말로 들은 사실의 제안과 overlay 의 출처 표시를 정할 때 읽는다([작업 지식 설계](../../docs/features/memory/task-knowledge/design.md#바깥-글을-읽었는지-세는-법)).
 화면이나 플러그인 도구가 다룬 사이트는 `TASK_SITE_VISIT` 줄의 `source_ref` 에 사이트 key 만 적는다. 같은 실행의 같은 사이트는 한 줄이다.
 결제가 확인되지 않은 사이트를 미리 알리면 `PURCHASE_REACH_NOTICE` 줄의 `source_ref` 에 등록 도메인만 적는다. 중지되거나 실패한 실행이 남긴 줄은 세지 않고, 그 밖에 같은 대화에 이 줄이 있으면 다시 알리지 않는다([설계](../../docs/features/connectors/purchase-site-reach/design.md) "안내할 사실").
+공통 지침을 받은 실행은 `INSTRUCTION_SET` 줄의 `source_ref` 에 그 글을 만든 지시문의 판을 `instructions@r<판 번호>` 로 남긴다. 판 번호는 `memory` 의 `instruction/_edition` 문서의 `revision` 이고, 지난 판의 글은 `memory_revision` 에서 찾는다.
 
 조립한 항목은 실행 줄을 만들 때 한 번에 적고, `memory_read` 가 본문을 내 준 항목은 실행 중에 `MEMORY_READ` 줄로 덧붙인다([`docs/features/memory/memory/flow.md`](../../docs/features/memory/memory/flow.md) 의 "본문을 읽으면 남는 기록").
 새 기억이나 새 지식 문서를 만들려던 쓰기가 비슷한 주제로 돌려보내지면 그 문서들을 origin 실행의 `MEMORY_SIMILAR` 줄(`TITLE_ONLY`, `memory:<번호>`)로 덧붙인다. 같은 실행에 같은 문서는 한 줄이고, 같은 답에서 이미 보인 문서인지 이 줄로 확인한다.
@@ -945,9 +946,13 @@ Control Plane 이 다시 떠도 등록 줄은 그대로라, 이미 등록한 하
 사용자와 그룹에 대해 에이전트가 알아야 할 것 하나가 한 줄이다.
 지금 있는 화면과 제안이 만드는 줄은 모두 `core` collection 의 `MEMORY` 다. 문서 API 가 만드는 줄은 `USER` 범위의 `DOCUMENT` 이고 `ACCEPTED` 다. 개인 작업 지식도 같은 범위, 종류와 상태에서 `task-knowledge` collection 으로 구분한다. 문서 키가 `<사이트 key>--<절 key>` 면 그 공용 절에 덧대는 overlay 이고 본문은 서버가 정한 모양의 줄이다. `topic-` 으로 시작하면 사이트 없는 주제 요령이다.
 
-- `scope` 가 `USER` 면 `owner_user_id` 가, `GROUP` 이면 `group_id` 가 주인이다. `SERVICE` 는 서비스 공용 작업 지식 파일과 제안이며 주인 칸이 비어 있다. `scope` 에는 기본값이 없다
+- `scope` 가 `USER` 면 `owner_user_id` 가, `GROUP` 이면 `group_id` 가 주인이다. `SERVICE` 는 서비스 공용 작업 지식 파일과 제안, 비서 지시문이며 주인 칸이 비어 있다. `scope` 에는 기본값이 없다
 - 공용 파일은 `task-knowledge` collection 에 있고 Markdown 원문과 이력을 평문으로 저장한다. `service_document_key` 생성 열의 유일 색인이 `SERVICE` 문서의 경로 중복을 막는다. 읽기와 편집은 [작업 지식 설계](../../docs/features/memory/task-knowledge/design.md) 가 설명한다
 - 같은 collection 의 공용 제안에는 `task_proposal` JSON 과 `proposal_dedup_key` 가 있고 문서 키, 제안한 사용자와 실행 번호는 비어 있다. 대상과 제안자 HMAC 목록 및 버린 까닭을 JSON 에 두고, 바탕이 된 공용 절 본문의 SHA-256(`baseSection`. 절이 없었으면 비운다)과 그 줄에 온 글이 모두 사용자가 말로 알려 준 것인지(`heard`), 화면에서 확인하지 않은 내용이 하나라도 섞였거나 그런 제안을 이어받았는지(`includesHeard`), 그 제안대로 하다 막힌 사람의 HMAC 목록(`failedProposers`)도 함께 둔다. 막힘 제안의 본문은 막힌 화면과 까닭 한 문장이고, 그 HMAC 을 `blockReason` 에 둔다. 제안을 닫을 때 원문을 비운다. 제안 이력은 만들지 않는다.
+- `SERVICE` 범위의 `instructions` collection 은 비서 지시문이다. 기억이 아니라서 기억 화면, 검색, 임베딩, 정리, 도구의 읽기에 나오지 않는다. 개인 정보와 비밀값이 없어 평문으로 둔다
+  - 지시문 하나가 `document_key` 가 `instruction/<열쇠>@<모양 번호>` 인 `DOCUMENT` 한 줄이다. `content` 는 `---` 로 감싼 머리와 본문이다
+  - `instruction/_edition` 줄은 지금 쓰는 모든 지시문과 그 `revision` 의 목록이다. 이 줄의 `revision` 이 판 번호이고, 지시문을 쓰는 트랜잭션이 이 줄을 먼저 잠그고 함께 고친다
+  - 두 줄의 이력은 `memory_revision` 에 남는다. `reason` 은 `EDIT`(사람이 고침), `RESTORE:<버전>`(되돌림), `CHANGE:<열쇠>/<모양 번호>.md`(배포의 변경 파일)다
 - `title` 과 `content` 는 `data_key_id` 가 있으면 그 주인 데이터 key 의 암호문이다([ADR-20261103 / memory-encryption](adr/ADR-20261103-memory-encryption.md)). 비어 있으면 평문이다. 평문 줄은 그대로 읽고 다음에 고칠 때 암호화한다. KEK 가 없는 설치는 평문으로 쓴다
 - `title` 은 암호문이 들어가도록 `VARCHAR(1200)` 이다. 입력 제한 200자는 요청 검사가 지킨다
 - `summary` 는 매 실행의 요약 구역에 들어가는 요약 한 줄이고 `title`, `content` 와 같은 key 의 암호문이다(AAD 칸 이름 `summary`). `NULL` 은 이 칸 전에 만들고 고치지 않은 줄이라 요약이 없는 것으로 읽고, 빈 글은 요약이 없는 줄이다. 그 뒤로 쓰는 모든 경로는 빈 글이라도 적는다. 요약은 `USER` 범위의 `MEMORY` 만 가진다([기억 요약과 상세 두 층](../../docs/features/memory/memory/spec.md))
