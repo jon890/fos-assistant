@@ -173,7 +173,7 @@ export function ChatPanel({
         failedConversationId === conversationId && (
           <div
             role="alert"
-            className="flex shrink-0 items-center justify-between gap-2 px-2 text-sm"
+            className="flex shrink-0 items-center justify-between gap-2 px-2 pt-(--menu-top) text-sm"
           >
             대화 정보를 읽지 못했어요.
             <Button

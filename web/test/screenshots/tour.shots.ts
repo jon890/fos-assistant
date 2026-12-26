@@ -259,9 +259,8 @@ test("기본 비서와의 대화", async ({ page }) => {
   await expect(
     page.getByRole("button", { name: PLAN_QUESTION, exact: true }),
   ).toBeVisible({ timeout: 20_000 });
-  const picker = page.getByTestId("model-tier-picker");
-  await expect(picker).toBeEnabled();
-  await picker.click();
+  await page.getByRole("button", { name: "더하기" }).click();
+  await page.getByTestId("model-tier-picker").click();
   const list = page.getByTestId("model-tier-list");
   await expect(
     list.getByRole("radio", { name: "Pro", exact: true }),
