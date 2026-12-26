@@ -6,7 +6,6 @@ import {
   ConnectionLoading,
   ConnectionSummary,
 } from "@/components/connector/connection-summary";
-import { BrowserLoginKept } from "@/components/connector/browser-login-kept";
 import { ConnectionEntryFold } from "@/components/connector/connection-entry-fold";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -82,8 +81,6 @@ export function ConnectorConnectionPanel({
   const [noticeClosed, setNoticeClosed] = useState(false);
   // 저장에 성공할 때마다 입력 칸 접기를 새로 그려, 펼쳐 둔 「값 바꾸기」 도 다시 접는다.
   const [saveRound, setSaveRound] = useState(0);
-  // 이 화면에서 막 해제했다. 다시 연결하면 지운다.
-  const [justDisconnected, setJustDisconnected] = useState(false);
   const busy = pending !== null;
 
   const validId = CONNECTOR_ID_PATTERN.test(id);
@@ -219,7 +216,6 @@ export function ConnectorConnectionPanel({
 
   /** 새 연결 상태를 그린다. 저절로 붙인 결과를 맨 위 안내로 다시 연다. */
   function showConnected(next: ConnectorConnection) {
-    setJustDisconnected(false);
     if (next.status === "READY" && connection.status !== "READY") {
       setJustConnected(true);
     }
@@ -275,7 +271,6 @@ export function ConnectorConnectionPanel({
       notices.setRevoke(result.data.oauthRevoke);
       setAttachment(null);
       setJustConnected(false);
-      setJustDisconnected(true);
       setLoaded({ kind: "ready", connector, connection: result.data });
     }
   }
@@ -347,9 +342,6 @@ export function ConnectorConnectionPanel({
             busy={busy || !canStart}
             onRetry={() => void connectWithOAuth()}
           />
-          {justDisconnected && connector?.ownerBrowser ? (
-            <BrowserLoginKept />
-          ) : null}
           {!available ? (
             <Notice variant="info" role="status">
               지금은 쓸 수 없어요. 연결을 해제할 수만 있어요.

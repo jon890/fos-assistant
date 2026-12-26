@@ -823,41 +823,6 @@ test("해제가 거절되거나 중간에 멈추면 정해 둔 문구를 보이�
     });
 });
 
-test("해제하면 브라우저로 로그인하는 플러그인에서만 비서 브라우저의 로그인이 남는다고 알린다", async ({
-  page,
-}) => {
-  let ownerBrowser = true;
-  await page.route("**/api/connectors", (route) =>
-    route.fulfill({ json: [{ ...demoConnector, ownerBrowser }] }),
-  );
-  await page.route(`**/api/connections/${DEMO_ID}`, (route) =>
-    route.fulfill({
-      json: route.request().method() === "DELETE" ? disconnected : ready,
-    }),
-  );
-  const kept = page.getByTestId("browser-login-kept");
-  const release = page.getByRole("button", { name: "연결 해제" });
-  await test.step("브라우저로 로그인하는 플러그인", async () => {
-    await page.goto(`/connections/${DEMO_ID}`);
-    await expect(release).toBeVisible();
-    await expect(kept).toHaveCount(0);
-    await release.click();
-    await expect(kept).toContainText("비서 브라우저의 로그인은 그대로 남아요.");
-    await expect(
-      kept.getByRole("link", { name: "브라우저 로그인 관리" }),
-    ).toHaveAttribute("href", "/connections#browser");
-  });
-  await test.step("그 밖의 플러그인", async () => {
-    ownerBrowser = false;
-    await page.reload();
-    await release.click();
-    await expect(page.getByTestId("connection-status")).toHaveText(
-      "연결 안 됨",
-    );
-    await expect(kept).toHaveCount(0);
-  });
-});
-
 test("붙인 에이전트는 이름과 붙이는 중으로 보이고 상세로 이어지며 목록 카드에는 수가 없다", async ({
   page,
 }) => {
