@@ -324,7 +324,7 @@ class McpToolCatalogTest {
     void offerLeavesUnknownPriceEmpty() {
         LiveProperties<DelegationProperties> settings = mock(LiveProperties.class);
         when(settings.current()).thenReturn(settings(20));
-        assertThat(description(TestToolCatalogs.catalog(settings).tools(), PurchaseCandidates.OFFER)).contains("자리를 잡지 않고 금액을 볼 수 있으면 읽어 넣고", "누르면 자리가 잡힐 것 같으면", "0 을 넣지 않고 priceKrw 를 비운다", "slotGroup", "slotLabel");
+        assertThat(description(TestToolCatalogs.catalog(settings).tools(), PurchaseCandidates.OFFER)).contains("자리를 잡지 않고 금액을 볼 수 있으면 읽어 넣고", "누르면 바로 자리가 잡히는 화면이면 누르지 않고", "0 을 넣지 않고 priceKrw 를 비운다", "slotGroup", "slotLabel");
     }
 
 
