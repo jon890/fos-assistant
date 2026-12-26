@@ -236,8 +236,8 @@ function senderCounts(moved: string[], senders: Map<string, string>) {
 
 /**
  * 검색식에 맞는 메일을 휴지통으로 옮긴다. 메일을 옮기기 전에 셀 것과 읽을 것을 모두 끝내, 읽기가 실패하면 아무것도 옮기지 않는다.
- * 수만 세었거나, 센 수가 달라졌거나, 상한을 넘은 것은 오류가 아니라 `moved: false` 인 결과다.
- * Hermes 는 한 플러그인의 오류가 이어지면 그 플러그인을 잠시 막으므로, 다시 세거나 나누면 되는 일을 오류로 내지 않는다.
+ * 수만 세라는 호출(`expected_count` 가 `0`)은 `moved: false` 인 결과다. Hermes 는 한 플러그인의 오류가 이어지면 그 플러그인을 잠시 막으므로 세기를 오류로 내지 않는다.
+ * 옮기라는 호출이 센 수가 달라졌거나 상한을 넘어 옮기지 않으면 `GMAIL_NOT_MOVED` 오류다.
  */
 async function trashByQuery(
   gmail: Gmail,
