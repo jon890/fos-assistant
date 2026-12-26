@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.tool.connector.application;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
@@ -29,7 +30,7 @@ public class McpConnectorListTool {
     private final ConnectorListing listing;
 
 
-    @McpTool(name = "connector_list", order = 270, lead = "List plugins and their connection status when the user wants to connect one.",
+    @McpTool(name = McpToolName.CONNECTOR_LIST, order = 270, lead = "List plugins and their connection status when the user wants to connect one.",
         rules = McpToolRule.RETRYABLE)
     public McpToolResult list(McpCaller caller) {
         try {
@@ -37,7 +38,7 @@ public class McpConnectorListTool {
         } catch (RuntimeException ex) {
             log.warn("connector list failed executionId={} reason={}", caller.executionId(), ex.getClass().getSimpleName());
             if (RetryFailure.temporary(ex)) {
-                return RetryFailure.unavailable(retries, caller, "connector_list", NOT_READ,
+                return RetryFailure.unavailable(retries, caller, McpToolName.CONNECTOR_LIST.wire(), NOT_READ,
                     "목록을 한 번만 다시 읽고 또 실패하면 /connections 화면을 안내한다");
             }
             return McpToolResult.failed(FAILED);

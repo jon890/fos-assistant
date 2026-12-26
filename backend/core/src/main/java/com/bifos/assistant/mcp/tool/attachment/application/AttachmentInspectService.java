@@ -27,7 +27,6 @@ import tools.jackson.databind.JsonNode;
 @Service
 @RequiredArgsConstructor
 public class AttachmentInspectService {
-    public static final String TOOL = "attachment_inspect";
     private final McpCallerResolver callers;
     private final AttachmentService attachments;
     private final AgentExecutionRepository executions;

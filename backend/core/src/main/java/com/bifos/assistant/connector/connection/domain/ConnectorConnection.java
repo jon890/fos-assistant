@@ -127,8 +127,10 @@ public class ConnectorConnection extends CreatedAtEntity {
      * 칸 있는 원격 플러그인 연결의 마지막 확인에서 원격 서버가 낸 {@code initialize} 와 {@code tools/list} 결과 JSON 이다. 값 없는 목록 요청이
      * 거절되면 Control Plane 중계가 이것으로 답한다(docs/features/platform/user-secret-store/design.md 의 「PR3 원격 중계」). 비밀이 아니다.
      * 비어 있으면 연결 확인이나 다시 등록이 목록을 적을 때까지 중계로 설치하지 않는다.
+     *
+     * <p>읽기만 한다. 쓰기는 {@code RelayToolStore} 의 전용 update 가 한다. 오래된 엔티티 저장이 중계가 쓴 새 목록을 덮지 않게 하려는 것이다.
      */
-    @Column(name = "relay_tools", columnDefinition = "TEXT")
+    @Column(name = "relay_tools", columnDefinition = "TEXT", insertable = false, updatable = false)
     private String relayTools;
 
     @Column(name = "updated_at", nullable = false)
@@ -231,7 +233,7 @@ public class ConnectorConnection extends CreatedAtEntity {
     }
 
 
-    /** 원격 서버의 마지막 목록을 적는다. 등록과 연결 확인이 원격 서버에 값과 함께 붙어 받은 것이다. */
+    /** {@code RelayToolStore} 로 마지막 목록을 쓴 뒤 같은 트랜잭션의 이 엔티티도 그 상태를 보게 한다. */
     public void recordRelayTools(String relayTools) {
         this.relayTools = relayTools;
     }
@@ -415,8 +417,8 @@ public class ConnectorConnection extends CreatedAtEntity {
         this.vaultStored = false;
         this.undeclaredTools = 0;
         this.listedTools = null;
+        // DB 의 두 값은 암호문을 비우는 clearSecrets 가 함께 비운다.
         this.relayTools = null;
-        // DB 의 값은 암호문을 비우는 clearSecrets 가 함께 비운다.
         this.lastUsedAt = null;
         this.checkedAt = now;
         this.updatedAt = now;
