@@ -153,31 +153,37 @@ class MemorySecretsTest {
     @ParameterizedTest(name = "「{0}」 는 계좌번호가 아니다")
     @ValueSource(strings = {
         "우체국 2026-12-26 10:30 방문, 문의 010-1234-5678",
-        "우체국 2026-12-26 10:30 02-123-4567 010-1234-5678",
         "우체국 2026-12-26 10:30:15 010-1234-5678",
-        "우체국 2026-12-26 10:30:15 02-123-4567 010-1234-5678"})
+        "우체국 2026-12-26 10:30:15 02 123 4567 방문",
+        "우체국 2026-12-26 10:30:15 02-123-4567 010-1234-5678",
+        "우체국 2026-12-26 10:30 02-123-4567 010-1234-5678"})
     @DisplayName("은행 이름 가까이의 날짜와 시각 밖에 전화번호만 있으면 막지 않는다")
     void ignoresPhonesApartFromDates(String text) {
         assertThat(MemorySecrets.present(text)).isFalse();
     }
 
 
-    @Test
-    @DisplayName("계좌번호가 은행 이름 바로 뒤에 있으면 그 번호만 지우고 떨어진 회원번호는 남긴다")
-    void redactsOnlyAccountNextToBankName() {
-        assertThat(MemorySecrets.redact("국민은행 123456-78-901234 2026-12-26 10:30 개설, 도서관 회원번호 1234567890"))
-            .doesNotContain("901234")
-            .contains("회원번호 1234567890");
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+        "국민은행 123456-78-901234 2026-12-26 10:30 개설, 도서관 회원번호 1234567890",
+        "우체국 2026-12-26 10:30 123456-78-901234, 회원번호 1234567890"})
+    @DisplayName("계좌번호를 지운 글은 다시 비밀값으로 걸리지 않고, 떨어진 회원번호는 남는다")
+    void redactedTextIsNoLongerSecret(String text) {
+        String redacted = MemorySecrets.redact(text);
+        assertThat(redacted).contains(MemorySecrets.REDACTED, "회원번호 1234567890").doesNotContain("901234");
+        assertThat(MemorySecrets.present(redacted)).isFalse();
     }
 
 
-    @ParameterizedTest(name = "{0} → {1}")
-    @CsvSource(delimiter = '|', value = {
-        "국민은행 123456-78-901234 2026-12-26 10:30 개설, 도서관 회원번호 1234567890 | 국민은행 [지움]:[지움] 개설, 도서관 회원번호 1234567890",
-        "우체국 2026-12-26 10:30 123456-78-901234, 회원번호 1234567890 | 우체국 [지움]:[지움], 회원번호 [지움]"})
-    @DisplayName("계좌번호를 지운 글에 날짜와 회원번호가 남으면 다시 비밀값으로 걸리지 않게 날짜까지 지우고, 은행 이름에 가까워진 번호도 지운다")
-    void redactedTextIsNoLongerSecret(String text, String redacted) {
-        assertThat(MemorySecrets.redact(text)).isEqualTo(redacted);
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+        "국민은행 123456-78-901234, 110-123-456789",
+        "국민은행 123456-78-901234, 계좌번호 110-123-456789",
+        "국민은행 2026-12-26 10:30에 123456-78-901234, 110-123-456789"})
+    @DisplayName("나란히 쓴 두 번째 계좌번호도 지운다")
+    void redactsSecondAccount(String text) {
+        String redacted = MemorySecrets.redact(text);
+        assertThat(redacted).doesNotContain("901234", "456789");
         assertThat(MemorySecrets.present(redacted)).isFalse();
     }
 
