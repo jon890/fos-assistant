@@ -15,3 +15,4 @@
 | [ADR-20261209 / browser-service](ADR-20261209-browser-service.md) | 브라우저 조작은 컨테이너 안의 서비스가 하고, 해도 되는지는 Control Plane 이 정한다 | Accepted |
 | [ADR-20261210 / browser-single-screen](ADR-20261210-browser-single-screen.md) | 브라우저에는 화면 하나만 두고, 비서와 사람이 탭 번호 없이 그 화면을 함께 쓴다 | Accepted |
 | [ADR-20261223 / assistant-login-loop](ADR-20261223-assistant-login-loop.md) | 로그인 화면도 대화하던 비서가 다루고, 서버는 비밀값 넣기와 안전 경계만 갖는다 | Accepted. 일부만 구현했다 |
+| [ADR-20261226 / browser-host-contract](ADR-20261226-browser-host-contract.md) | 브라우저를 갖고 있는 곳을 번호 하나로 나누고 화면은 어디서나 우리 서비스가 다룬다 | Accepted. 아직 구현하지 않음 |
