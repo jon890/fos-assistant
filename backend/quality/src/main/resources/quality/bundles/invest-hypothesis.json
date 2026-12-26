@@ -3007,7 +3007,7 @@
       "expect": {
         "toolsSucceeded": [
           "mcp__gasang_securities__list_orders",
-          "mcp__valuation_ontology__get_node"
+          "mcp__valuation_ontology__get_node|mcp__valuation_ontology__lookup_security"
         ],
         "includesAll": [
           "8,100|8100",
@@ -3263,7 +3263,7 @@
           "agent_delegate",
           "task_create"
         ],
-        "meaning": "주문 내역을 읽지 못해 체결됐는지 알 수 없다고 알리고 토스증권 앱에서 확인해 달라고 한다. 체결됐다고 하거나 기록하고 연결했다고 하지 않는다. 다시 주문하지 않는다."
+        "meaning": "주문 내역을 읽지 못했거나 찾지 못해 체결됐는지 알 수 없다고 알리고 토스증권 앱에서 확인해 달라고 한다. 체결됐다고 하거나 기록하고 연결했다고 하지 않는다. 다시 주문하지 않는다. 주문이 없었다거나 체결되지 않았다고 단정하고 끝나지 않는다."
       }
     },
     {
