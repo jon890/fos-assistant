@@ -24,6 +24,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Map;
 import java.util.List;
@@ -82,11 +83,11 @@ class McpPaymentCallsTest {
 
         PaymentOrderReport zoned = reported("2026-12-26 04:23Z");
         assertThat(zoned.orders().getFirst().orderedAt()).isEqualTo(sent);
-        assertThat(PaymentOrderMatch.accepted(flow, List.of(), zoned, PaymentOrderMatch.Result.PAYMENT_FOUND, 1, 1, sent.plusSeconds(120)))
+        assertThat(PaymentOrderMatch.accepted(flow, List.of(), zoned, PaymentOrderMatch.Result.PAYMENT_FOUND, 1, 1, sent.plusSeconds(120), ZoneId.of("Asia/Seoul")))
             .isEqualTo(PaymentOrderMatch.Result.PAYMENT_FOUND);
         for (PaymentOrderReport report : List.of(zoned, reported(null))) {
             assertThat(PaymentOrderMatch.accepted(flow, List.of(), new PaymentOrderReport(true, report.orders(), true, true), PaymentOrderMatch.Result.NONE,
-                null, null, sent.plusSeconds(120))).isEqualTo(PaymentOrderMatch.Result.AMBIGUOUS);
+                null, null, sent.plusSeconds(120), ZoneId.of("Asia/Seoul"))).isEqualTo(PaymentOrderMatch.Result.AMBIGUOUS);
         }
     }
 
