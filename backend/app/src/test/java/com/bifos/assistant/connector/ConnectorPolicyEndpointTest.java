@@ -109,6 +109,7 @@ class ConnectorPolicyEndpointTest {
     private static final String PROPOSE_NEXT = "\n다음 방법: 이 도구를 다시 부르지 않고, 하려던 일을 follow_up_propose 로 할 일에 남겨 사용자에게 카드로 제안한다. "
         + "그 도구를 쓸 수 없거나 맡은 일이면 하려던 일을 결과에 적어 제안한다. 나머지 일은 이어 간다";
     private static final String TRASH = "mcp__demo__trash_note";
+    private static final String TRASH_ARGS = "{\"titles\":\"지난 메모\",\"ids\":\"note-1\"}";
     private static final String PROPOSE_WRITE_MESSAGE = "이 실행에서는 바깥 서비스에 쓰는 이 도구를 쓸 수 없어 실행하지 않았다." + PROPOSE_NEXT;
     private static final String UNKNOWN_TOOL_MESSAGE = "플러그인이 이 도구를 읽기라고 알리지 않아 읽기인지 알 수 없어 막았다." + PROPOSE_NEXT;
     private static final String ATTENDED_WRITE_MESSAGE = "사람이 연 대화에서만 쓸 수 있는 도구라 실행하지 않았다." + PROPOSE_NEXT;
@@ -880,7 +881,7 @@ class ConnectorPolicyEndpointTest {
         task.instructedBy(InstructionSource.SCREEN, true, NOW.minusSeconds(60));
         tasks.save(task);
         try {
-            assertBlocked(askIn(started, TRASH, "trash_note", ARGS), PROPOSE_WRITE_MESSAGE);
+            assertBlocked(askIn(started, TRASH, "trash_note", TRASH_ARGS), PROPOSE_WRITE_MESSAGE);
             TaskRun taskRun = TaskRun.queued(task.id(), owner.id(), NOW, NOW);
             taskRun.start(NOW);
             taskRun.directWrites(List.of(TRASH, "mcp__demo__write_note"));
@@ -888,26 +889,26 @@ class ConnectorPolicyEndpointTest {
             jdbc.update("UPDATE task_run SET execution_id = (SELECT id FROM agent_execution WHERE hermes_session_id = ?) WHERE id = ?", started,
                 taskRun.id());
 
-            assertAllowed(askIn(started, TRASH, "trash_note", ARGS));
+            assertAllowed(askIn(started, TRASH, "trash_note", TRASH_ARGS));
             assertBlocked(askIn(started, "mcp__demo__write_note", "write_note", ARGS), PROPOSE_WRITE_MESSAGE);
             assertBlocked(askIn(started, "mcp__demo__append_note", "append_note", ARGS), PROPOSE_WRITE_MESSAGE);
-            assertBlocked(askIn(delegated, TRASH, "trash_note", ARGS), PROPOSE_WRITE_MESSAGE);
+            assertBlocked(askIn(delegated, TRASH, "trash_note", TRASH_ARGS), PROPOSE_WRITE_MESSAGE);
             String nested = "child-" + UUID.randomUUID();
             sessionBindings.saveAndFlush(HermesSessionBinding.of(PROFILE, nested,
                 executions.findById(jdbc.queryForObject("SELECT id FROM agent_execution WHERE hermes_session_id = ?", Long.class, started)).orElseThrow(),
                 started, started));
-            assertBlocked(send(token, McpCallSigner.policyBody(token, TRASH, "trash_note", started, nested, newCall(), ARGS).toString()),
+            assertBlocked(send(token, McpCallSigner.policyBody(token, TRASH, "trash_note", started, nested, newCall(), TRASH_ARGS).toString()),
                 PROPOSE_WRITE_MESSAGE);
 
             // 발화가 시작한 뒤에 다시 정한 지시는 이 발화의 근거가 아니다
             Task edited = tasks.findById(task.id()).orElseThrow();
             edited.instructedBy(InstructionSource.SCREEN, true, NOW.plusSeconds(1));
             tasks.saveAndFlush(edited);
-            assertBlocked(askIn(started, TRASH, "trash_note", ARGS), PROPOSE_WRITE_MESSAGE);
+            assertBlocked(askIn(started, TRASH, "trash_note", TRASH_ARGS), PROPOSE_WRITE_MESSAGE);
             jdbc.update("UPDATE task SET user_instructed_at = NULL WHERE id = ?", task.id());
-            assertBlocked(askIn(started, TRASH, "trash_note", ARGS), PROPOSE_WRITE_MESSAGE);
+            assertBlocked(askIn(started, TRASH, "trash_note", TRASH_ARGS), PROPOSE_WRITE_MESSAGE);
             jdbc.update("UPDATE task SET user_instructed_at = created_at, state = 'PAUSED' WHERE id = ?", task.id());
-            assertBlocked(askIn(started, TRASH, "trash_note", ARGS), PROPOSE_WRITE_MESSAGE);
+            assertBlocked(askIn(started, TRASH, "trash_note", TRASH_ARGS), PROPOSE_WRITE_MESSAGE);
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM connector_action WHERE status IS NOT NULL", Integer.class)).as("승인 줄").isZero();
         } finally {
             sessionBindings.deleteAll();
