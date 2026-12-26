@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures.ts";
+import { openStart } from "./helpers.ts";
 import type { Page } from "../../node_modules/@playwright/test/index.js";
 
 /**
@@ -25,7 +26,7 @@ test.describe("터치 기기", () => {
     page,
   }, testInfo) => {
     test.skip(testInfo.project.name !== "mobile", "휴대폰 폭에서만 본다");
-    await page.goto("/");
+    await openStart(page);
     expect(
       await page.evaluate(() => matchMedia("(pointer: coarse)").matches),
     ).toBe(true);
@@ -47,7 +48,7 @@ test.describe("터치 기기", () => {
 test("마우스로 쓰는 화면에서는 Enter 가 보내고 Shift+Enter 가 줄을 바꾼다 @both", async ({
   page,
 }) => {
-  await page.goto("/");
+  await openStart(page);
   expect(
     await page.evaluate(() => matchMedia("(pointer: coarse)").matches),
   ).toBe(false);
@@ -67,7 +68,7 @@ test("마우스로 쓰는 화면에서는 Enter 가 보내고 Shift+Enter 가 �
 test("화면을 기기 끝까지 쓰고, 안전 영역이 없는 화면에서는 body 여백이 없다 @both", async ({
   page,
 }) => {
-  await page.goto("/");
+  await openStart(page);
   await expect(page.locator('meta[name="viewport"]')).toHaveAttribute(
     "content",
     /viewport-fit=cover/,

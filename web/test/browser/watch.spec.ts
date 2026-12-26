@@ -208,7 +208,7 @@ test("예약 작업 화면이 하루 합계와 지켜보는 일을 위에 보이
   ).toBeLessThanOrEqual(0);
 });
 
-test("지켜보는 일의 상세에서 지시문은 읽기 전용이고 종류가 정한 알림, 놓친 실행, 모델 단계 칸이 없다 @both", async ({
+test("지켜보는 일의 상세에서 지시문은 읽기 전용이고 종류가 정한 알림, 놓친 실행, 모델 단계 칸이 없다", async ({
   page,
 }) => {
   await routeTasks(page);

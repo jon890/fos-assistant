@@ -1,20 +1,20 @@
 package com.bifos.assistant.connector.action.domain;
 
-import com.bifos.assistant.shared.domain.JsonColumnConverter;
+import jakarta.persistence.AttributeConverter;
 import jakarta.persistence.Converter;
 
-/** {@link StoredActionBody} 를 글자 하나 바꾸지 않고 왕복시킨다. 암호문을 풀거나 JSON 으로 읽지 않는다. */
+/** {@link StoredActionBody} 를 글자 하나 바꾸지 않고 왕복시킨다. 이 칸은 암호문이 들고 해시로 대조하는 글이라 JSON 매핑을 쓰지 않는다. */
 @Converter
-public class StoredActionBodyConverter extends JsonColumnConverter<StoredActionBody> {
+public class StoredActionBodyConverter implements AttributeConverter<StoredActionBody, String> {
 
     @Override
-    protected String write(StoredActionBody value) {
-        return value.text();
+    public String convertToDatabaseColumn(StoredActionBody value) {
+        return value == null ? null : value.text();
     }
 
 
     @Override
-    protected StoredActionBody read(String column) {
-        return new StoredActionBody(column);
+    public StoredActionBody convertToEntityAttribute(String column) {
+        return StoredActionBody.of(column);
     }
 }

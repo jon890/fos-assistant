@@ -552,6 +552,39 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: POST /api/v1/follow-ups/{id}/accept
+  /api/v1/follow-ups/{id}/chat-starts/{answerExecutionId}/undo:
+    post:
+      tags:
+      - proactive
+      operationId: undoFollowUpChatStart
+      description: 답이 대화에서 시작한 것으로 잘못 내린 제안을 다시 띄운다. 할 일은 PROPOSED 로 돌아가고 거절로 적지 않는다. 이미 시작한 일은 멈추지 않는다. 요청자의 할 일이나 그 답의 줄이 없으면 404(FOLLOW_UP_NOT_FOUND), 챙기거나 끝낸 할 일이 아니거나 이미 되돌렸거나 같은 제목의 다른 할 일이 열려 있으면 409(FOLLOW_UP_STATE_CONFLICT)다
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: answerExecutionId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/FollowUpView
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/follow-ups/{id}/chat-starts/{answerExecutionId}/undo
   /api/v1/follow-ups/{id}/confirms/{answerExecutionId}/keep:
     post:
       tags:

@@ -1,6 +1,7 @@
 import { contrast, parseRgb, readDrawnPair } from "./color.ts";
 import { CONVERSATION_URL, expect, setSession, test } from "./fixtures.ts";
 import {
+  openStart,
   addButton,
   clearPrimary,
   expectModel,
@@ -223,7 +224,7 @@ test("모델 목록은 채운 칸만 모델과 effort 로 보이고 좁은 폭�
       (response) =>
         new URL(response.url()).pathname === "/api/chat/model-tiers",
     );
-    await page.goto("/");
+    await openStart(page);
     await read;
 
     await expect(composer(page)).toBeVisible();
@@ -236,7 +237,7 @@ test("모델 목록은 채운 칸만 모델과 effort 로 보이고 좁은 폭�
     if (testInfo.project.name !== "desktop") return;
     await page.unrouteAll({ behavior: "ignoreErrors" });
     await serveTiers(page, FILLED_TIERS);
-    await page.goto("/");
+    await openStart(page);
 
     await expectModel(page, "Medium");
     await openModelList(page);
@@ -279,7 +280,7 @@ test("모델 목록은 채운 칸만 모델과 effort 로 보이고 좁은 폭�
     await page.unrouteAll({ behavior: "ignoreErrors" });
     // 고른 줄은 늘 칠해져 있어 보조 글자 대신 foreground-soft 로 쓴다(docs/features/chat/warm-companion/design.md DECISION13).
     await serveTiers(page, FILLED_TIERS);
-    await page.goto("/");
+    await openStart(page);
     await openModelList(page);
     await expect(stop(page, "Medium")).toBeChecked();
     const picked = row(page, "MEDIUM");
@@ -321,7 +322,7 @@ test("모델 목록은 채운 칸만 모델과 effort 로 보이고 좁은 폭�
         reasoningEffort: null,
       },
     ]);
-    await page.goto("/");
+    await openStart(page);
 
     await openModelList(page);
     await expect(row(page, "HIGH").getByTestId("model-tier-model")).toHaveText(
@@ -336,7 +337,7 @@ test("모델 목록은 채운 칸만 모델과 effort 로 보이고 좁은 폭�
     if (testInfo.project.name !== "desktop") return;
     await page.unrouteAll({ behavior: "ignoreErrors" });
     await serveTiers(page, namesOnly(FILLED_TIERS));
-    await page.goto("/");
+    await openStart(page);
 
     await openModelList(page);
     await expect(stop(page, "High")).toBeVisible();
@@ -363,7 +364,7 @@ test("모델 목록은 채운 칸만 모델과 effort 로 보이고 좁은 폭�
         reasoningEffort: "max",
       },
     ]);
-    await page.goto("/");
+    await openStart(page);
 
     await openModelList(page);
     const names = list(page).getByTestId("model-tier-name");
@@ -464,7 +465,7 @@ test("고른 칸을 저장하는 동안 보내기를 막고 실패하면 되돌�
     await page.unrouteAll({ behavior: "ignoreErrors" });
     await serveTiers(page, FILLED_TIERS);
     await fakeTierSaves(page);
-    await page.goto("/");
+    await openStart(page);
 
     await openModelList(page);
     // 목록은 더하기 단추 바로 위에 열린다. 줄인 움직임 설정도 100ms 동안 자리로 옮겨 가므로 자리를 잡을 때까지 본다.
@@ -598,7 +599,7 @@ test("새 대화에서 모델 단계를 먼저 고른 뒤 사진을 올려 보�
     await uploadReleased;
     await route.fulfill({ response });
   });
-  await page.goto("/");
+  await openStart(page);
   await waitForStartComposer(page);
 
   await openModelList(page);
@@ -662,7 +663,7 @@ test("새 대화에서 칸을 먼저 고른 뒤 사진 업로드가 실패하면
       json: { code: "INTERNAL_ERROR", message: "사진을 올리지 못했어요." },
     });
   });
-  await page.goto("/");
+  await openStart(page);
   await openModelList(page);
   await chooseAndWait(page, "Instant");
   await page.keyboard.press("Escape");

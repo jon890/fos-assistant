@@ -3,7 +3,6 @@ package com.bifos.assistant.task.domain;
 import com.bifos.assistant.task.domain.type.TaskRunReason;
 import com.bifos.assistant.task.domain.type.TaskRunStatus;
 import jakarta.persistence.Column;
-import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -87,10 +86,11 @@ public class TaskRun {
     @Column(name = "proactive_check_id")
     private Long proactiveCheckId;
 
-    /** 이 발화의 지시가 시킨 쓰기 도구의 등록 이름이다. 시킨 것이 없거나 읽지 못했으면 빈 목록이고 발화는 읽기만 한다. */
-    @Convert(converter = DirectedWritesConverter.class)
+    /** 이 발화의 지시가 시킨 쓰기 도구의 등록 이름이다. 시킨 것이 없거나 읽지 못했으면 null 이고 발화는 읽기만 한다. */
+    @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "directed_writes", columnDefinition = "TEXT")
-    private List<String> directedWrites = List.of();
+    @Getter(AccessLevel.NONE)
+    private List<String> directedWrites;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -134,7 +134,13 @@ public class TaskRun {
         if (status != TaskRunStatus.RUNNING) {
             throw new IllegalStateException("only a running task run can hold directed writes");
         }
-        directedWrites = List.copyOf(tools);
+        directedWrites = tools.isEmpty() ? null : List.copyOf(tools);
+    }
+
+
+    /** 이 발화의 지시가 시킨 쓰기 도구의 등록 이름이다. 없으면 빈 목록이다. */
+    public List<String> directedWrites() {
+        return directedWrites == null ? List.of() : directedWrites;
     }
 
 
