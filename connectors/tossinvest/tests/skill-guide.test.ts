@@ -581,6 +581,9 @@ test("투자 가설 스킬은 비교를 보이는 차례와 아침 확인에서 
   expect(afterBuySection("끝나지 않았으면")).toContain(
     "이미 끝난 주문의 번호를 모두 적는다",
   );
+  expect(afterBuySection("끝나지 않았으면")).toContain(
+    "묻지 않은 채 번호만 적지 않는다",
+  );
   const linking = afterBuySection("4. 답을 들은 뒤");
   expect(linking).toContain(
     "수량, 금액, 가격, 샀다거나 팔았다는 말을 적지 않는다",
