@@ -23,6 +23,7 @@ import com.bifos.assistant.connector.site.application.dto.ConnectorReadiness;
 import com.bifos.assistant.connector.site.application.ConnectedPlugins;
 import com.bifos.assistant.connector.handoff.application.dto.ConnectionAwaitingReady;
 import com.bifos.assistant.connector.action.domain.LoginCardDispatch;
+import com.bifos.assistant.connector.handoff.domain.ConnectedTexts;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.application.CardLoginFinish;
@@ -317,6 +318,30 @@ class HandoffButtonsConnectTest {
 
         verify(handoffs).close(any(ConnectorAction.class), eq(false), eq(HandoffOutcome.DONE));
         verify(events, never()).publishEvent(any());
+    }
+
+
+    @ParameterizedTest(name = "마침 {0}, 플러그인 {1}")
+    @CsvSource({"DONE,USABLE,true", "DONE,GONE,false", "DONE_UNCONFIRMED,USABLE,false"})
+    @DisplayName("이어 가기가 실패했을 때 남길 글은 연결을 확인했을 때만 연결은 끝났다고 알리고, 로그인을 확인하지 못했거나 연결이 끊겼으면 그렇게 알리지 않는다")
+    void failedNoticeClaimsOnlyConfirmedConnection(HandoffCloseOutcome pressed, ConnectorReadiness readiness, boolean connected) {
+        UUID id = card(ServiceConnectArgs.plugin("gmail"), HandoffNeed.LOGIN, "TAB1");
+        when(plugins.readinessOf(any(), any(), any())).thenReturn(readiness);
+        when(subtaskExecutions.findSubtaskId(any())).thenReturn(null);
+        when(handoffs.titleOf("gmail")).thenReturn("Gmail");
+        if (pressed == HandoffCloseOutcome.DONE) {
+            ConnectionSnapshot registered = snapshot(ConnectionStatus.READY);
+            when(connectionService.register(OWNER, "gmail", Map.of())).thenReturn(registered);
+        } else {
+            when(connectionService.register(OWNER, "gmail", Map.of())).thenThrow(new ApiException(ErrorCode.CONNECTOR_LOGIN_REQUIRED, "login"));
+        }
+        when(continuation.resume(any())).thenReturn(HandoffCloseResult.RESUMED);
+
+        buttons.close(OWNER, 40L, id, pressed);
+
+        ArgumentCaptor<LoginContinuationRequest> request = ArgumentCaptor.forClass(LoginContinuationRequest.class);
+        verify(continuation).resume(request.capture());
+        assertThat(request.getValue().failedNotice()).isEqualTo(connected ? ConnectedTexts.notContinued("Gmail") : null);
     }
 
 

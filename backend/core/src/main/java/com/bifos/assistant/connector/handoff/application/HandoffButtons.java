@@ -250,11 +250,13 @@ public class HandoffButtons {
         }
         HandoffOutcome closed = outcome == HandoffCloseOutcome.STOP ? HandoffOutcome.STOPPED
             : blocked.isPresent() ? HandoffOutcome.UNAVAILABLE : unconfirmed ? HandoffOutcome.DONE_UNCONFIRMED : HandoffOutcome.DONE;
+        boolean usable = false;
         if (closed == HandoffOutcome.DONE && connectsPlugin(action)) {
             ConnectorReadiness ready = plugins.readinessOf(action.userId(), ServiceConnectArgs.connectorOf(action), action.agentId());
             if (ready != ConnectorReadiness.USABLE && ready != ConnectorReadiness.GONE) {
                 return HandoffCloseView.of(awaitReady(action, subtaskId, ready));
             }
+            usable = ready == ConnectorReadiness.USABLE;
         }
         if (subtaskId != null && closed != HandoffOutcome.UNAVAILABLE) {
             return HandoffCloseView.of(closeOfSubtask(user, action, closed, subtaskId));
@@ -277,7 +279,8 @@ public class HandoffButtons {
                 }
                 return didClose;
             });
-            if (connectsPlugin(action)) {
+            if (usable) {
+                // 연결을 확인했을 때만 연결은 끝났다고 알린다. 로그인을 확인하지 못했거나 연결이 끊겼으면 로그인 뒤 이어 가기의 글을 그대로 쓴다
                 request = request.withFailedNotice(ConnectedTexts.notContinued(handoffs.titleOf(ServiceConnectArgs.connectorOf(action))));
             }
             if (quiet) {
