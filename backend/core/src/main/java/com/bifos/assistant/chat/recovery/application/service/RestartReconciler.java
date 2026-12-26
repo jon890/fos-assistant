@@ -1,4 +1,4 @@
-package com.bifos.assistant.chat.recovery.application;
+package com.bifos.assistant.chat.recovery.application.service;
 
 import com.bifos.assistant.chat.recovery.config.RestartReconcileProperties;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;

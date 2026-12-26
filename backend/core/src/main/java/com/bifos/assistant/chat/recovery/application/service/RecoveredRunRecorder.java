@@ -1,4 +1,4 @@
-package com.bifos.assistant.chat.recovery.application;
+package com.bifos.assistant.chat.recovery.application.service;
 
 import com.bifos.assistant.runtime.application.dto.RunOutcome;
 import com.bifos.assistant.chat.turn.application.TurnSteers;
