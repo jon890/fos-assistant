@@ -190,6 +190,24 @@ class LastChoiceTest {
     }
 
 
+    @Test
+    @DisplayName("금액이 내렸다가 승인한 금액으로 돌아오면 묻지 않고, 승인한 금액을 1원이라도 넘으면 앞 금액과 상관없이 승인한 금액과 견주어 묻는다")
+    void loweredPriceKeepsApprovedBaseline() {
+        var chosen = ready().choose(LISTING, item(2000, CARD.id()), "BUY", NOW);
+        var lower = chosen.compare(new Price(18400, 16400));
+        assertThat(lower.price()).as("승인한 금액").isEqualTo(new Price(18900, 16900));
+        assertThat(lower.current()).as("카드에 보일 금액").isEqualTo(new Price(18400, 16400));
+        assertThat(lower.compare(new Price(18400, 16400))).isSameAs(lower);
+        var back = lower.compare(new Price(18900, 16900));
+        assertThat(back.change()).isEqualTo(new LastChoice.Change(new Price(18400, 16400), new Price(18900, 16900), false, false));
+        for (var before : List.of(lower, back)) {
+            var raised = before.compare(new Price(18901, 16901));
+            assertThat(raised.change()).isEqualTo(new LastChoice.Change(new Price(18900, 16900), new Price(18901, 16901), true, false));
+            assertThat(raised.current()).isEqualTo(new Price(18900, 16900));
+        }
+    }
+
+
     @ParameterizedTest(name = "주문 합계 {0}원, 청구액 {1}원")
     @CsvSource({"18901, 16900", "18900, 16901", "18901, 16901", "18800, 16901"})
     @DisplayName("승인한 주문 합계 18,900원과 청구액 16,900원 가운데 하나라도 1원 오르면 확인을 기다리고 승인한 금액을 바꾸지 않는다")

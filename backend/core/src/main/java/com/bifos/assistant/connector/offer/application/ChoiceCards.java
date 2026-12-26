@@ -93,7 +93,7 @@ class ChoiceCards {
         var terms = choice.terms();
         // 이전 코드가 확인하지 못한 금액을 계산해 저장한 미승인 카드도 금액을 숨긴다.
         var price = choice.intent() == null && terms != null
-            && (!terms.completeTotal() || !choice.matchesConfiguration(listing, terms.quantity(), terms.options())) ? null : choice.price();
+            && (!terms.completeTotal() || !choice.matchesConfiguration(listing, terms.quantity(), terms.options())) ? null : choice.current();
         var change = choice.change();
         boolean open = row.openAt(now);
         boolean confirm = stage == ChoiceStage.PRICE;

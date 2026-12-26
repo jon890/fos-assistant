@@ -587,6 +587,32 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
+    @Test
+    @DisplayName("내린 금액으로 제출한 뒤 인증이 만료돼 다시 누를 때, 승인한 금액으로 돌아온 것은 묻지 않고 제출한다")
+    void retryAtApprovedPriceAfterDecrease() {
+        choose(0);
+        assertThat(click(order("컵", 0, 18400, true), true)).isTrue();
+        empty(expired());
+        assertThat(click(order("컵", 0, 18900, true), true)).isTrue();
+        assertThat(flow().choice().attempts()).extracting(a -> a.orderTotalKrw()).containsExactly(18400L, 18900L);
+        assertThat(clicks).hasValue(2);
+    }
+
+
+    @Test
+    @DisplayName("내린 금액으로 제출한 뒤 인증이 만료돼 다시 누를 때, 승인한 금액을 1원이라도 넘으면 묻고 제출하지 않는다")
+    void retryAboveApprovedPriceAfterDecreaseWaits() {
+        choose(0);
+        assertThat(click(order("컵", 0, 18400, true), true)).isTrue();
+        assertThat(onlyCard().lastChoice().chargeKrw()).as("카드에 보이는 금액").isEqualTo(18400);
+        empty(expired());
+        assertThat(click(order("컵", 0, 18901, true), true)).isFalse();
+        assertThat(onlyCard().lastChoice().stage()).isEqualTo(ChoiceStage.PRICE);
+        assertThat(onlyCard().lastChoice().change().previousTotalKrw()).isEqualTo(18900);
+        assertThat(clicks).hasValue(1);
+    }
+
+
     /** 확인 카드가 뜨면 실행이 끝나, 답을 받은 새 실행은 화면을 맡은 때를 새로 받는다. */
     private void nextScreenTurn() {
         clock.advance(Duration.ofMinutes(1));

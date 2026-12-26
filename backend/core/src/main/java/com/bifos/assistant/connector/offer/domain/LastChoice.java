@@ -782,14 +782,20 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
     }
 
 
-    /** 주문 합계나 청구액이 1원이라도 오르면 늘 사람의 확인을 기다린다. 수락한 값만 다음 비교의 기준으로 삼는다. 가격을 보고하는 쪽은 사람의 입력 API와 분리한다. */
+    /** 카드에 보일 지금 금액이다. {@link #price} 는 사람이 승인하거나 수락한 금액이라 내린 금액으로 바뀌지 않는다. */
+    public Price current() {
+        return change == null || change.pending() || change.declined() ? price : change.after();
+    }
+
+
+    /** 주문 합계나 청구액이 승인한 금액보다 1원이라도 오르면 늘 사람의 확인을 기다린다. 내린 금액은 알리기만 하고 기준으로 삼지 않는다. 가격을 보고하는 쪽은 사람의 입력 API와 분리한다. */
     public LastChoice compare(Price observed) {
         require("BUY".equals(intent) && (change == null || !change.pending() && !change.declined()));
-        if (price.equals(observed)) {
+        if (current().equals(observed)) {
             return this;
         }
         boolean pending = observed.orderTotalKrw() > price.orderTotalKrw() || observed.chargeKrw() > price.chargeKrw();
-        return new LastChoice(revision + 1, expiresAt, optionsOpened, selection, null, terms, pending ? price : observed, intent, new Change(price, observed, pending, false), null, tab, reopening, consents, null, false, chosenAt);
+        return new LastChoice(revision + 1, expiresAt, optionsOpened, selection, null, terms, price, intent, new Change(pending ? price : current(), observed, pending, false), null, tab, reopening, consents, null, false, chosenAt);
     }
 
 
