@@ -154,6 +154,12 @@ async function main(): Promise<number> {
     join(base, "core/build/package.test.ts"),
   ]);
   must("bun", ["test", join(base, "core/build/package.test.ts")]);
+  // 기본 플러그인(core/connector)의 테스트다. 예의 테스트는 example.test.ts 가 플러그인 자리에 펼쳐 돌리므로 폴더째 부르지 않는다.
+  must("bun", [
+    "test",
+    join(base, "core/connector/service-call.test.ts"),
+    join(base, "core/connector/example.test.ts"),
+  ]);
   return 0;
 }
 

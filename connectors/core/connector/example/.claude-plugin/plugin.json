@@ -1,0 +1,6 @@
+{
+  "name": "example",
+  "version": "0.1.0",
+  "description": "예시 서비스의 메모를 찾아 읽는 플러그인",
+  "skills": "./skills"
+}

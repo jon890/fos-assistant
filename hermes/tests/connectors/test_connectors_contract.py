@@ -10,6 +10,7 @@ import json
 import pathlib
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -400,6 +401,21 @@ class ConnectorsContractTest(base.ConnectorGateCase):
         for root in connector_dirs():
             with self.subTest(connector=root.name):
                 self.assertEqual(check_connector(root, REPO, self.plugin._load_connector), [])
+
+    def test_smallest_example_keeps_the_contract(self):
+        """새 플러그인의 본보기인 `core/connector/example/` 을 플러그인 자리에 놓고 빌드하면 공통 검사를 그대로 통과한다."""
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        repo = pathlib.Path(tmp.name)
+        root = repo / "connectors/example"
+        shutil.copytree(CONNECTORS / "core/connector/example", root)
+        (repo / "connectors/core").symlink_to(CONNECTORS / "core")
+        # 예는 의존성을 따로 설치하지 않는다. 같은 패키지를 쓰는 GitHub 플러그인의 것을 빌린다.
+        (root / "node_modules").symlink_to(CONNECTORS / "github/node_modules")
+        (repo / ".github").mkdir()
+        (repo / ".github/CODEOWNERS").write_text("/connectors/example/ @owner\n", encoding="utf-8")
+        subprocess.run(["bun", "run", "build"], cwd=root, check=True, capture_output=True, timeout=SERVER_TIMEOUT_SECONDS)
+        self.assertEqual(check_connector(root, repo, self.plugin._load_connector), [])
 
     def test_descriptions_do_not_assume_login(self):
         """커리어처럼 `connector_dirs` 밖의 저장소 플러그인도 대표 설명에 로그인 문구를 쓰지 않는다."""
