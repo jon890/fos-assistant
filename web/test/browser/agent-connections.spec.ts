@@ -44,9 +44,9 @@ async function loginAs(
   expect((await page.request.get("/api/me")).ok()).toBeTruthy();
 }
 
-async function createAgent(page: Page, visibility?: "GROUP"): Promise<string> {
+async function createAgent(page: Page): Promise<string> {
   const response = await page.request.post("/api/agents", {
-    data: { name: NAME, visibility },
+    data: { name: NAME },
   });
   expect(response.status()).toBe(201);
   return ((await response.json()) as { code: string }).code;

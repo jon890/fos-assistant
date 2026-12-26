@@ -253,6 +253,9 @@ test("할 일 화면은 모르는 탭 값도 진행 상황과 대기 수로 열�
     ),
   );
   expect([...order].sort((a, b) => a - b)).toEqual(order);
+  await expect(
+    page.getByRole("heading", { name: /^지금 맡길 수 있어요/ }),
+  ).toBeVisible();
   await page.screenshot({
     path: testInfo.outputPath(
       `todo-recommend-${page.viewportSize()!.width}.png`,

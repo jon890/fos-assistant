@@ -59,13 +59,9 @@ function finishedSection(page: Page): Locator {
   return page.getByTestId("todo-finished");
 }
 
-async function addFollowUp(
-  page: Page,
-  title: string,
-  dueAt: string | null = null,
-): Promise<string> {
+async function addFollowUp(page: Page, title: string): Promise<string> {
   const created = await page.request.post("/api/follow-ups", {
-    data: { title, dueAt, waiting: false },
+    data: { title, dueAt: null, waiting: false },
   });
   expect(created.ok(), await created.text()).toBeTruthy();
   return ((await created.json()) as { id: string }).id;
