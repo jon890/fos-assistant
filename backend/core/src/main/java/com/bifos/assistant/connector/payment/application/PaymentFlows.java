@@ -127,7 +127,7 @@ public class PaymentFlows implements PaymentFlowHooks {
     static final String REOPEN_FAILED_BESIDES = "주문서를 다시 열지 못했어요. 다른 주문이라고 하신 것 말고는 주문 내역에 이 주문이 없었어요.";
     static final String CHECK_ORDERS_FIRST = "결제 화면이 만료됐어요. 주문 내역을 먼저 확인해 주세요.";
     static final String EXPIRED_AGAIN = "결제 화면이 다시 만료됐어요.";
-    static final String REPORT_IGNORED = "이 보고를 기다리는 결제 확인이 없어 받지 않았다. 다시 보고하지 않는다.";
+    static final String REPORT_IGNORED = "이 보고를 기다리는 결제 확인이 없어 받지 않았다. 다시 보고하지 않는다. 앞서 받은 확인 결과를 바꾸지 않는다.";
     static final String REPORT_DONE = "결제 완료로 닫았다. 사용자에게 결제가 끝났다고 알린다.";
     static final String PAYMENT_CONFIRMED_NOTICE = "결제 완료 내역을 확인했어요. 주문 상세는 확인하지 못했어요.";
     static final String PAYMENT_CONFIRMED_RESULT = "이번 결제의 결제완료 내역을 확인했다. 결제는 완료됐고 주문 상세만 확인하지 못했다. 다시 결제하거나 구매하지 않는다.";
@@ -145,7 +145,7 @@ public class PaymentFlows implements PaymentFlowHooks {
     static final String REPORT_MAYBE_PAID = "결제를 보내기 하루 전부터의 내역에 금액이 같거나 금액을 읽지 못한 줄이 있어 이번 결제가 없다고 볼 수 없다. 결제되지 않았다고 전하지 않는다.";
     static final String REPORT_RESUBMITTING = "주문 내역에 그 주문이 없어 서버가 같은 승인으로 결제 단추를 한 번 다시 누른다. 결제 단추를 직접 누르지 않고 결과를 기다린다.";
     static final String REPORT_CHECK_ORDERS = "주문 내역을 확실히 읽지 못했다. 주문서를 다시 열지 말고 사용자에게 주문 내역을 먼저 확인해 달라고 안내한다. "
-        + "결제가 안 됐으면 카드에서 \"사지 않을래요\"(그 단추가 없으면 \"그만할래요\")를 누른 뒤 구매를 새로 요청하면 된다고 함께 알린다. 넘긴 화면은 그대로 둔다.";
+        + "결제가 안 됐으면 카드에서 \"%s\" 단추를 누른 뒤 구매를 새로 요청하면 된다고 함께 알린다. 넘긴 화면은 그대로 둔다.";
     static final String REPORT_ASKED = "주문 내역에 이번 결제일 수 있는 주문이 있어 서버가 대화에서 사용자에게 그 주문이 방금 결제한 것인지 물었다. 답이 올 때까지 주문서를 다시 열지 않고 "
         + "넘긴 화면은 그대로 둔다. 같은 질문을 되풀이하지 않고, 답을 기다린다는 말로 짧게 끝낸다.";
     /** 추가 인증과 마지막 선택은 비서가 누른 결제다. 다른 주문이라는 답을 받아도 앞선 승인으로 다시 누르지 않고 사람이 새로 승인한다. */
@@ -1053,7 +1053,7 @@ public class PaymentFlows implements PaymentFlowHooks {
                 .findFirst();
             PaymentRoot locked = found.flatMap(root -> lock(root.first().id())).filter(root -> waitsFor(root, expected, lookupId)).orElse(null);
             if (locked == null) {
-                return ReportTarget.reply(REPORT_IGNORED);
+                return ReportTarget.reply(ignored(userId, conversationId, lookupId));
             }
             Instant now = clock.instant();
             Long rootId = locked.first().id();
@@ -1090,7 +1090,7 @@ public class PaymentFlows implements PaymentFlowHooks {
             PaymentRoot locked = lock(target.rootId()).filter(root -> waitsFor(root, expected, lookupId)).orElse(null);
             boolean choice = locked != null && locked.flow().kind() == PaymentKind.LAST_CHOICE;
             if (locked == null || choice && !currentExecution(subtaskId, executionId)) {
-                return REPORT_IGNORED;
+                return ignored(userId, conversationId, lookupId);
             }
             Instant now = clock.instant();
             PaymentOrderMatch.Result result = PaymentOrderMatch.accepted(locked.flow(), target.approvals(), target.report(), verdict.result(),
@@ -1135,6 +1135,22 @@ public class PaymentFlows implements PaymentFlowHooks {
             after[0].run();
         }
         return reply;
+    }
+
+
+    /**
+     * 받지 않은 보고의 답이다. 내역 읽기 번호가 이미 닫힌 결제의 것이면 그 결제의 정해진 결과도 적는다. 번호가 없거나 맞는 결제가 없으면 어느 결제의 보고인지 알 수
+     * 없어 결과를 적지 않는다.
+     */
+    private String ignored(Long userId, Long conversationId, UUID lookupId) {
+        return REPORT_IGNORED + roots(userId, conversationId).stream().map(PaymentRoot::flow)
+            .filter(flow -> lookupId != null && flow.lookup() != null && lookupId.equals(flow.lookup().lookupId())).findFirst()
+            .map(flow -> switch (flow.phase()) {
+                case DONE -> " 이 결제는 이미 완료로 확인됐다.";
+                case PAYMENT_CONFIRMED -> " 이 결제는 이미 완료로 확인됐고 주문 상세만 확인하지 못했다.";
+                case UNKNOWN -> " 이 결제는 결과를 확인하지 못한 채 닫혔다. " + PaymentContinuations.UNKNOWN_RULE;
+                default -> "";
+            }).orElse("");
     }
 
 
@@ -1346,7 +1362,7 @@ public class PaymentFlows implements PaymentFlowHooks {
             // 짚을 줄이 없으면 주문 내역부터 확인하게 한다
             seal(locked.first(), flow.handed(null), now);
             postNotice(locked.first(), CHECK_ORDERS_FIRST);
-            return REPORT_CHECK_ORDERS;
+            return REPORT_CHECK_ORDERS.formatted(stopButton(rootId));
         }
         if (flow.retried() && handoffRows(rootId).size() > 1) {
             // 다시 연 화면도 만료됐다. 더 열지 않고 결제 할 일로 내린다(스펙 REQ3, DECISION16)
@@ -2153,6 +2169,17 @@ public class PaymentFlows implements PaymentFlowHooks {
 
 
     /** 묶음에 든 열린 넘기기 줄이다. */
+    /** 지금 열린 카드에서 그만두는 단추의 이름이다. 웹의 {@code handoffActions}(web/src/lib/handoff.ts)와 같은 이름을 쓴다. */
+    private String stopButton(Long rootId) {
+        List<ConnectorAction> open = openHandoffs(rootId);
+        return switch (open.isEmpty() ? HandoffNeed.PAYMENT : open.getLast().handoff().need()) {
+            case PAYMENT -> "사지 않을래요";
+            case PAYMENT_AUTH -> "인증하지 않을래요";
+            default -> "그만할래요";
+        };
+    }
+
+
     List<ConnectorAction> openHandoffs(Long rootId) {
         return actions.findByPaymentRootIdOrderByIdAsc(rootId).stream()
             .filter(row -> PaymentBundleHandoffs.closedByBundle(row) && row.handoff().closedAt() == null)
