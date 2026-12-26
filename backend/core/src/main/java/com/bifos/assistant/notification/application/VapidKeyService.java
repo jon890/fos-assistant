@@ -7,7 +7,7 @@ import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.notification.domain.NotificationTarget;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.notification.domain.type.NotificationTargetType;
-import com.bifos.assistant.notification.infra.PushDeviceRepository;
+import com.bifos.assistant.notification.infra.repository.PushDeviceRepository;
 import com.bifos.assistant.notification.infra.PushDevicesCodec;
 import com.bifos.assistant.notification.infra.GeneratedVapidKeys;
 import com.bifos.assistant.notification.infra.VapidKeys;

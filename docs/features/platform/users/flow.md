@@ -77,7 +77,7 @@ profile 을 사람마다 나누는 근거는 [ADR-002](../../../../backend/docs/
 ## 관리자 영역
 
 **관리자도 일반 화면에서는 `MEMBER` 역할 사용자와 같은 것을 본다.** 관리자 전용 표시와 관리 동작은 `/admin` 아래에만 있다.
-근거는 [ADR-063](../../../adr/ADR-063-관리자-전용-표시와-동작은-관리자-영역에만-두고-일반-경로의-응답은-서버가-역할에-따라-줄인다.md) 이 갖는다.
+근거는 [관리자 영역의 정한 규칙](README.md#정한-규칙) 이 갖는다.
 틀과 입구, 돌아가는 길은 [`web/docs/code-architecture.md`](../../../../web/docs/code-architecture.md) 의 "관리자 입구" 와 "관리자 영역의 틀" 절이 갖는다.
 
 메뉴는 요약, 품질, 비용, 비서, 사용자와 자원 다섯 줄이다. 품질과 비서, 사용자와 자원은 화면 위의 탭으로 나뉘고, 줄을 누르면 첫 탭이 열린다. 아래 표는 그 순서다.
@@ -85,10 +85,10 @@ profile 을 사람마다 나누는 근거는 [ADR-002](../../../../backend/docs/
 
 | 메뉴 | 경로 | 담는 것 | 일반 화면에서 옮겨 온 것 |
 | --- | --- | --- | --- |
-| 요약 | `/admin` | 그룹 전체의 최근 7일 실패(남의 실행은 이름과 오류 코드만, 내 실행만 상세로 이어짐)와 이번 달 실행 수, 예상 추가 사용 요금, [개발 문서](../../admin/dev-overview/README.md)(`/dev-docs`)로 가는 링크 | 설정의 「개발 문서」 |
-| 품질의 막힌 곳 | `/admin/quality` | 고른 기간에 계속 막히는 문항과 까닭, 모델, 시간과 비용([평가 화면](../../admin/admin-eval-service/README.md)) | 없음 |
-| 품질의 실행 기록 | `/admin/quality/runs`, `/admin/quality/conversations/{publicId}`, `/admin/quality/executions/{id}` | 평가와 시나리오의 기록, 지금 돌리기, 평가 사용자 준비, 남긴 대화와 실행 트리([품질](../../admin/agent-quality/README.md)) | 없음 |
-| 품질의 문항 | `/admin/quality/questions` | 묶음마다 문항과 마지막 결과 | 없음 |
+| 요약 | `/admin` | 그룹 전체의 최근 7일 실패(남의 실행은 이름과 오류 코드만, 내 실행만 상세로 이어짐)와 이번 달 실행 수, 예상 추가 사용 요금 | 없음 |
+| 품질의 막힌 곳 | `/admin/quality` | 고른 기간에 계속 막히는 문항과 까닭, 모델, 시간과 비용, 도는 중인 평가([평가 화면](../../admin/admin-eval-service/README.md)) | 없음 |
+| 품질의 실행 기록 | `/admin/quality/runs`, `/admin/quality/runs/{publicId}`, `/admin/quality/conversations/{publicId}`, `/admin/quality/executions/{id}` | 평가와 시나리오의 기록, 평가 하나의 문항마다 멈춘 차례와 지난번과의 차이, 지금 돌리기, 평가 사용자 준비, 남긴 대화와 실행 트리([품질](../../admin/agent-quality/README.md)) | 없음 |
+| 품질의 문항 | `/admin/quality/questions`, `/admin/quality/questions/{bundle}/{question}` | 묶음마다 문항과 마지막 결과, 문항 하나의 글과 기대와 최근 결과 | 없음 |
 | 품질의 배포 뒤 확인 | `/admin/quality/deploy-checks`, `/admin/quality/deploy-checks/executions/{id}` | 배포 뒤 확인의 기록과 다시 확인, 확인에 쓰는 모델 | 없음 |
 | 품질의 운영 지표 | `/admin/quality/operations` | 맡긴 일이 한 번에 끝난 비율, 공통 요령을 먼저 읽은 비율, 서버가 막은 플러그인 도구 | 없음 |
 | 비용 | `/admin/usage`, `/admin/executions/{id}` | 금액과 모델과 토큰, "사용량 내역", "설정별 사용량" 탭, 실행 상세의 내부 값. 요청한 관리자 자신의 실행만 센다 | 사용량은 관리자 영역에만 둔다. `/executions/{id}` 는 내부 값을 가린 작업 과정만 유지한다 |
@@ -194,7 +194,7 @@ profile 을 사람마다 나누는 근거는 [ADR-002](../../../../backend/docs/
 `hermes` 는 부르는 방법만 알고 순서를 모른다.
 검사: `ArchitectureRules.TOP_LEVEL_PACKAGES_FOLLOW_LAYER_ORDER`
 
-`clone_from` 을 쓰지 않는다. 까닭은 [ADR-018](../../../../backend/docs/adr/ADR-018-사용자-추가는-control-plane-이-끝까지-한다.md) 의 "`clone_from` 을 쓰지 않는다" 가 갖는다.
+`clone_from` 을 쓰지 않는다. 까닭은 [ADR-018](../../../../backend/docs/adr/ADR-018-사용자-추가는-control-plane-이-끝까지-한다.md) 가 갖는다.
 profile 을 만드는 경로가 에이전트 만들기와 같아 MCP 등록과 서명 plugin 도 함께 붙는다.
 
 ### 첫 에이전트의 과금 설정
@@ -209,8 +209,8 @@ profile 을 만드는 경로가 에이전트 만들기와 같아 MCP 등록과 �
 첫 로그인에 만든 에이전트에 `assistant.people.default-toolsets` 의 도구를 켠다.
 이 에이전트가 그 사용자의 기본 비서이고, 이름 "비서" 와 고정 소개(`AgentIntroduction.PRIMARY_DESCRIPTION`)로 만든다. 사용자 표시 이름을 쓰면 답 이름표에 사람 이름이 뜨기 때문이다([에이전트 팀](../../agent/agent-team/spec.md) 의 DECISION5).
 주인 등급이거나 실행 공간에서만 도는 도구가 아니면 기동하지 않는다.
-결정과 감당할 것은 [ADR-20261008 / default-toolsets](../../../adr/ADR-20261008-default-toolsets.md) 가 갖는다.
-기본 도구 가운데 `image_gen` 은 켜지 못했을 때 Control Plane 이 기억해 두고 스스로 다시 켠다([ADR-20261119 / image-gen-defaults](../../../adr/ADR-20261119-image-gen-defaults.md)).
+결정과 감당할 것은 [에이전트 도구 기본 열기의 정한 규칙](../../agent/open-agent-tools/README.md#정한-규칙)이 갖는다.
+기본 도구 가운데 `image_gen` 은 켜지 못했을 때 Control Plane 이 기억해 두고 스스로 다시 켠다([그림 만들기의 정한 규칙](../../chat/generated-image/README.md#정한-규칙)).
 
 `FirstAgentCreator` 가 첫 로그인의 트랜잭션이 커밋된 뒤 백그라운드 작업으로 `AgentDefaultToolsets` 를 부른다. 첫 요청은 Hermes 호출을 기다리지 않는다.
 실행 공간 주인 키 `u<사용자 번호>` 가 이때 처음 생기므로 profile 을 만들 때 켜지 않는다. 로그인이 되돌려지면 부르지 않는다.
@@ -223,7 +223,7 @@ profile 을 만드는 경로가 에이전트 만들기와 같아 MCP 등록과 �
 | 운영 설정이 비어 있다 | 서버가 셸, 파일, 코드 실행을 목록에 채운 뒤 켜 본다 |
 | 기본 도구가 이미 다 켜져 있다 | 쓰지 않는다 |
 | 실행 공간 정책이 profile 에 적용되지 않는다(`default` profile 이거나, 목록에 없고 `isolate_unlisted` 가 꺼져 있다) | plugin 이 409 `sandbox_unavailable` 로 거절하면 셸, 파일, 사진 도구를 빼고 다시 쓴다. 경고 로그를 남긴다. `image_gen` 은 기다리는 목록에 남아 관리자에게 알림이 가고, 운영이 정책에 등록하거나 `isolate_unlisted` 를 켜면 Control Plane 이 5분 안에 스스로 켠다. 나머지 셸, 파일 도구는 관리자가 에이전트 도구 화면에서 켠다 |
-| 정책이 적용되지 않는데 셸 계열이 이미 켜져 있다 | 쓰지 않는다. plugin 이 정책 밖 셸 저장을 거절한다. 경고 로그를 남긴다. 그 셸은 Control Plane 의 기동 작업이 끈다([ADR-20261120 / no-local-shell](../../../adr/ADR-20261120-no-local-shell.md)) |
+| 정책이 적용되지 않는데 셸 계열이 이미 켜져 있다 | 쓰지 않는다. plugin 이 정책 밖 셸 저장을 거절한다. 경고 로그를 남긴다. 그 셸은 Control Plane 의 기동 작업이 끈다([ADR-086](../../../adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md)) |
 | Hermes 가 답하지 않거나 다른 오류로 거절한다 | 경고 로그만 남긴다. 로그인은 그대로 끝난다 |
 | 옛 plugin 이 `require_sandbox` 를 몰라 400 으로 거절한다 | 같다. 아무 도구도 켜지 않는다. plugin 을 먼저 배포한다 |
 

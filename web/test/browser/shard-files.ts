@@ -61,7 +61,6 @@ const seconds = new Map([
   ["briefing-web-services.spec.ts", 8],
   ["answer-versions.spec.ts", 8],
   ["skill-command.spec.ts", 8],
-  ["dev-docs.spec.ts", 7],
   ["message-list-follow.spec.ts", 7],
 ]);
 
@@ -70,6 +69,7 @@ const seconds = new Map([
  * 넣는 기준은 README 의 「서버 없는 spec」 이 갖는다.
  */
 export const PURE_SPECS = [
+  "avatar-packs.spec.ts",
   "page-read-script.spec.ts",
   "payment-keypad.spec.ts",
   "login-form-script.spec.ts",

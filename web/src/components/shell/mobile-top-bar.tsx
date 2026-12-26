@@ -2,7 +2,7 @@
 
 import { AssistantPresence, PresenceVeil } from "./assistant-presence";
 import type { PresenceFloat, ShellPresence } from "./chat-chrome";
-import type { FaceLook } from "@/lib/jelly-mood";
+import type { FaceLook } from "@/lib/avatar-look";
 
 type Props = {
   /** 보일 글자다. 화면이 정한 제목이 없으면 앱 이름이다 */
