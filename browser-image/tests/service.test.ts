@@ -419,6 +419,7 @@ test("누르기 전의 로그인 화면 확인은 화면을 움직인 일로 적
   now = Date.now() - 20;
   for (const op of [
     "login.read",
+    "login.site-display",
     "login.picture",
     "login.tabs",
     "login.marked",

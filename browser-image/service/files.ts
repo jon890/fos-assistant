@@ -259,7 +259,7 @@ export class ReceivedFiles {
     const own = files.filter(
       (file) => this.ownerAt(file.started) === conversation,
     );
-    // 누구의 것인지 모르는 받는 중 파일도 센다. 빼면 받은 파일이 없다고 답해 비서가 다시 누른다
+    // 누구의 것인지 모르는 받는 중 파일도 센다. 빼면 주인을 확인할 수 없다는 까닭 대신 받은 파일이 없다는 틀린 까닭을 알린다
     const unknown = started.filter((time) => this.ownerAt(time) === null);
     return {
       files: own,
