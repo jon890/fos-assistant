@@ -3,7 +3,6 @@
 - **Date**: 2026-12-04
 - **status**: `accepted`
 - **decision-type**: `architecture`
-- 이전 기록: [ADR-130](archive/ADR-130-면접-연습의-후보자-맥락은-memory-공급자-경계로-읽는다.md)
 
 ### 결정
 

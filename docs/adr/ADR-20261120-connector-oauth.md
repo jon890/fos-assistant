@@ -5,7 +5,7 @@
 - **decision-type**: `architecture`
 - **areas**: `security`
 - **현재 규칙의 원본**: [플러그인 계정 연결 단추 설계](../features/connectors/connector-oauth/design.md), [`hermes/connectors/README.md`](../../connectors/README.md) 의 「assistant.json」 과 「비밀값과 권한」
-- 당시 [ADR-043](../../backend/docs/adr/archive/ADR-043-커넥터는-plugin-의-connector-json-으로-선언하고-control-plane-은-범용-흐름만-갖는다.md) 에서 플러그인 선언에 뒀던 서비스 정보 중 OAuth 제공자 주소를 대시보드 plugin 의 제공자 표로 옮겼다. 지금은 [ADR-20261204 / connector-generic-connection](../../backend/docs/adr/ADR-20261204-connector-generic-connection.md) 이 공통 연결 흐름을 정하고, OAuth 제공자 주소와 호출은 이 ADR 에 따라 대시보드 plugin 이 맡는다.
+- 플러그인 선언에 뒀던 서비스 정보 중 OAuth 제공자 주소를 대시보드 plugin 의 제공자 표로 옮겼다. 지금은 [ADR-20261204 / connector-generic-connection](../../backend/docs/adr/ADR-20261204-connector-generic-connection.md) 이 공통 연결 흐름을 정하고, OAuth 제공자 주소와 호출은 이 ADR 에 따라 대시보드 plugin 이 맡는다.
 - **대체된 부분**: "refresh token 은 Hermes 쪽 파일 밖으로 나가지 않는다" 와 표의 refresh token 자리(OAuth 파일)를 [ADR-20261202 / connector-secrets](ADR-20261202-connector-secrets.md) 가 대체한다. refresh token 의 원본은 Control Plane 데이터베이스의 암호문 칸이고, 대시보드 plugin 은 교환, 갱신, 취소 요청마다 그 값을 받아 제공자를 부를 뿐 저장하지 않는다. 토큰 통로는 그 연결에 최근 값을 내줬을 때만 access token 을 주고, 실행 밖 호출은 요청마다 짧게 사는 별도 표식을 쓴다. 제공자 표와 제공자 호출을 대시보드 plugin 이 갖는다는 것은 그대로다.
 
 ### 결정
@@ -28,7 +28,7 @@
 칸 값은 플러그인 프로세스가 뜰 때 env 로 한 번 들어가고, 값을 바꾸면 바인딩이 재시작 대기가 된다([connector.md](../features/connectors/connector/flow.md) 의 옛 "보관 파일"). 만료 토큰을 이 길로 주면 몇 시간마다 끊기거나 재시작해야 한다.
 갱신에는 OAuth 앱의 client secret 이 필요하다. 운영 비밀을 플러그인 프로세스에 넣는 길은 [ADR-046](../../backend/docs/adr/ADR-046-운영-비밀은-operator-env-와-다른-칸으로-선언하고-자식-mcp-프로세스에만-넣는다.md) 이 막아 두었다.
 토큰 주소로 client secret 이 간다. 그 주소를 플러그인 선언이 정하면 선언을 쓴 쪽이 비밀이 갈 곳을 정한다. Google 앱은 여러 플러그인이 나눠 쓰기로 했다(사용자 2026-11-20).
-플러그인 프로세스에서 Control Plane에 연결하는 방식은 이전 브라우저 중계에서도 썼다([ADR-20261008 / browser-gateway-token](../../backend/docs/adr/archive/ADR-20261008-browser-gateway-token.md)). 대시보드 plugin 에는 플러그인 프로세스가 부르는 길이 없다.
+대시보드 plugin 에는 플러그인 프로세스가 부르는 길이 없다.
 
 ### 대안 기각
 
@@ -44,5 +44,5 @@
 ### 결과
 
 - 얻는 것: 단추로 연결한 플러그인이 재시작 없이 만료 토큰을 쓴다. client secret 과 refresh token 이 플러그인 프로세스와 Control Plane DB 에 없다. 새 제공자는 이 저장소 PR 로 표에 더한다.
-- 감당할 것: 저장소 밖 플러그인은 토큰 통로를 부르는 코드를 더해야 단추를 쓴다. 이 저장소가 모르는 서비스는 단추를 쓸 수 없고 붙여 넣기만 된다. access token 이 Control Plane 메모리를 지나므로 Control Plane 로그와 오류에 토큰이 남지 않는지 검사해야 한다. 토큰 통로는 커넥터 코드 자체를 막는 경계가 아니다. 그 경계는 이 저장소가 검토한 커넥터 코드다(browser-gateway-token 과 같음). 제공자 표 파일은 범용 plugin 에 서비스 이름을 두지 않는 규칙([rule-65](../code-rules/rule-65.md))의 예외로 서비스 중립 검사에서 뺀다.
+- 감당할 것: 저장소 밖 플러그인은 토큰 통로를 부르는 코드를 더해야 단추를 쓴다. 이 저장소가 모르는 서비스는 단추를 쓸 수 없고 붙여 넣기만 된다. access token 이 Control Plane 메모리를 지나므로 Control Plane 로그와 오류에 토큰이 남지 않는지 검사해야 한다. 토큰 통로는 커넥터 코드 자체를 막는 경계가 아니다. 그 경계는 이 저장소가 검토한 커넥터 코드다. 제공자 표 파일은 범용 plugin 에 서비스 이름을 두지 않는 규칙([rule-65](../code-rules/rule-65.md))의 예외로 서비스 중립 검사에서 뺀다.
 - **확인 방법**: 대시보드 plugin 의 manifest 검사 테스트, Control Plane 토큰 통로 테스트(갱신이 서버 정의를 바꾸지 않음), 로그와 DB 에 토큰 원문이 없는지 보는 검사.

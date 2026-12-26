@@ -308,7 +308,7 @@ PR6 과 PR7 은 한국형 비서 고도화(사용자 2026-12-02)에서 더했다
 | --- | --- | --- |
 | [ADR-20261111 / connector-handoff](../../../adr/ADR-20261111-connector-handoff.md) 결정 표의 카드 행과 [사람이 도와야 하는 지점 스펙](../user-browser/spec.md) 의 REQ1 | PR1 에서 로그인 넘기기는 옆 패널 대신 대화 흐름의 로그인 카드(우리 칸)로 연다. PR4 에서 나머지 넘기기도 대화 안 카드와 그 자리의 화면으로 옮긴다 | 사용자 2026-11-30(DECISION2, DECISION35, DECISION36) |
 | [ADR-20261111 / connector-handoff](../../../adr/ADR-20261111-connector-handoff.md) 결정 표의 알리는 곳 행 | PR3 에서 로그인 넘기기 알림의 응답이 「다시 로그인했다」 를 돌려줄 수 있고, fos-ctx 가 그때 결과를 바꿔 같은 실행 안에서 잇는다 | 사용자 2026-11-30(DECISION32) |
-| [ADR-20261112 / handoff-drawer](../../../../web/docs/adr/archive/ADR-20261112-handoff-drawer.md), [ADR-20261113 / todo-tab](../../../../web/docs/adr/archive/ADR-20261113-todo-tab.md) | PR4 에서 넘기기는 옆 패널의 "내 브라우저" 탭과 "맡긴 일" 탭 대신 대화 흐름의 카드와 그 자리의 화면에 보인다 | 사용자 2026-11-30(DECISION36) |
+| 넘기기의 자리(지금은 [ADR-20261210 / handoff-stage](../../../../web/docs/adr/ADR-20261210-handoff-stage.md), [ADR-20261204 / no-side-panel](../../../../web/docs/adr/ADR-20261204-no-side-panel.md)) | PR4 에서 넘기기는 옆 패널의 "내 브라우저" 탭과 "맡긴 일" 탭 대신 대화 흐름의 카드와 그 자리의 화면에 보인다 | 사용자 2026-11-30(DECISION36) |
 | [사용자 브라우저](../user-browser/flow.md) 의 "로그인 유지" | Chrome 의 비밀번호 저장을 끈다 | 작성자(DECISION10) |
 | [에이전트 브라우저 설계](../agent-browser/design.md) 의 "PR2 막는 사이트" 와 "PR2 페이지 읽기" | 로그인 저장과 자동 입력에는 로그인 전용 목록과 그룹 목록을 쓴다. 계정 로그인 호스트는 로그인 전용 목록에서 뺀다. 비서가 페이지를 읽고 로그인이 필요하다고 판단해 알리면 로그인 넘기기를 낸다(PR9, REQ25). PR9 전까지는 읽은 화면이 비밀번호 칸이 있는 로그인 화면이면 낸다 | 사용자 2026-12-04(DECISION3, DECISION29, DECISION30, DECISION74) |
 | [함께 보기 스펙](../browser-cowork/spec.md) 의 REQ8 | 승인한 주문서 채우기가 로그인에서 멈추면 저장한 값으로 다시 로그인하고 같은 승인으로 잇는다. 사람 기다림은 다시 로그인을 못 할 때만이다 | 사용자 2026-11-30(DECISION44) |
@@ -325,7 +325,7 @@ PR6 과 PR7 은 한국형 비서 고도화(사용자 2026-12-02)에서 더했다
 | DECISION1, DECISION4, DECISION6, DECISION29, DECISION34, DECISION37 | architecture | 사용자 비밀번호를 데이터베이스에 암호문으로 두고 Control Plane 만 사이트 칸에 넣으며 꺼낼 때마다 기록하는 결정을 PR2 에서 루트 `docs/adr/` 에 새로 쓴다(backend, 웹, Hermes 에 걸친다) | 이 스펙의 REQ6, REQ7, REQ15, `docs/code-architecture.md` 의 「비밀값을 두는 곳」 |
 | DECISION2, DECISION35, DECISION41 | architecture | PR1 에서 [ADR-20261111 / connector-handoff](../../../adr/ADR-20261111-connector-handoff.md) 결정 표의 카드 행에 대체된 부분을 적는다 | 이 스펙의 REQ1, REQ2 |
 | DECISION32 | architecture | PR3 에서 [ADR-20261111 / connector-handoff](../../../adr/ADR-20261111-connector-handoff.md) 결정 표의 알리는 곳 행에 대체된 부분을 적는다 | 이 스펙의 REQ4, [기술 설계](design.md) 의 "PR3 같은 실행 안에서 이어 가기" |
-| DECISION36 | architecture | PR4 에서 [ADR-20261112 / handoff-drawer](../../../../web/docs/adr/archive/ADR-20261112-handoff-drawer.md) 와 [ADR-20261113 / todo-tab](../../../../web/docs/adr/archive/ADR-20261113-todo-tab.md) 에 대체된 부분을 적는다 | 이 스펙의 REQ16 |
+| DECISION36 | architecture | 지금 결정은 [ADR-20261210 / handoff-stage](../../../../web/docs/adr/ADR-20261210-handoff-stage.md) 와 [ADR-20261204 / no-side-panel](../../../../web/docs/adr/ADR-20261204-no-side-panel.md) 이다 | 이 스펙의 REQ16 |
 | DECISION45, DECISION46 | architecture | PR5 에서 [ADR-20261111 / connector-handoff](../../../adr/ADR-20261111-connector-handoff.md) 결정 표의 결과 모양 행에 `connection` 을 더한 날과 까닭을 적는다 | 이 스펙의 REQ17, [기술 설계](design.md) 의 「PR5 연결 칸을 대화에서 받기」 |
 | DECISION47 | 필요 없음 | PR 순서라 이 스펙의 범위 표가 갖는다 | 이 스펙의 「범위」 |
 | DECISION53, DECISION62, DECISION74, DECISION75, DECISION77 | architecture | 로그인 판단을 화면 글 규칙에서 모델 판단으로 옮기고 Control Plane 에는 경계만 남기는 결정이다. [ADR-20261201 / saved-login](../../../adr/ADR-20261201-saved-login.md) 에 개정 줄을 달지 새 ADR 을 쓸지는 PR8 의 기술 설계가 정한다 | 이 스펙의 REQ2, REQ18, REQ20, REQ22, REQ28 |
