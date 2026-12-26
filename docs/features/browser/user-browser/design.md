@@ -321,4 +321,4 @@ Control Plane 과 웹 → fos-ctx 1.8.0 → 플러그인. 순서를 어겨도 �
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 승인 카드를 입력창 위에서 옆 패널 "할 일" 탭으로 옮긴다 | architecture | 옆 패널은 [ADR-20261204 / no-side-panel](../../../../web/docs/adr/ADR-20261204-no-side-panel.md) 이 없앴다. `connector-policy.md` 의 40% 규칙을 대체한다 | 이 절, `docs/features/connectors/connector-policy/flow.md` 의 "화면" |
+| 승인 카드를 입력창 위에서 옆 패널 "할 일" 탭으로 옮긴다 | architecture | 옆 패널은 [할 일 화면 규칙](../../chat/todo-screen/README.md#정한-규칙) 이 없앴다. `connector-policy.md` 의 40% 규칙을 대체한다 | 이 절, `docs/features/connectors/connector-policy/flow.md` 의 "화면" |

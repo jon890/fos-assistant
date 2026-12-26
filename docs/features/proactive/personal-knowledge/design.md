@@ -1,7 +1,7 @@
 # 사용자 개인 지식 그래프 기술 설계
 
 스펙은 [`spec.md`](spec.md)(확인 2026-12-03)다. 구현한 범위는 [기능 README](README.md) 의 "진행 상태" 가 갖는다.
-지식 문서를 모델이 쓰는 길과 모든 에이전트가 받는 결정은 [ADR-20261203 / personal-knowledge](../../../adr/ADR-20261203-personal-knowledge.md) 가, 무인 살펴보기의 하루 상한과 조용한 시간, 대화 중 미루기는 [ADR-20261203 / unattended-check-pacing](../../../../backend/docs/adr/ADR-20261203-unattended-check-pacing.md) 가 갖는다.
+지식 문서를 모델이 쓰는 길과 모든 에이전트가 받는 결정은 [ADR-20261203 / personal-knowledge](../../../adr/ADR-20261203-personal-knowledge.md) 가, 무인 살펴보기의 하루 상한과 조용한 시간, 대화 중 미루기는 [무인 살펴보기 횟수 규칙](README.md#정한-규칙) 이 갖는다.
 
 ## 요구사항 연결
 
@@ -156,7 +156,7 @@
 
 - `proactive_check.announced_at` 을 둔다. 매일 깨우기와 사건 감지 실행이 알림(`EVENT_CHECK_REPORTED` 등)이나 기본 대화의 알림 줄을 남긴 커밋 뒤에 조건부 갱신으로 채운다. 단추와 브리핑, 처음 채우기는 채우지 않는다.
 - 셈은 그 사용자의 `SCHEDULED`, `EVENT` 줄 가운데 `announced_at` 이 서비스 시간대의 오늘인 줄의 수다. 상한 3 은 `ProactiveCheckProperties` 의 설정 값이다(스펙 DECISION8 "운영에서 보고 바꾸는 값"). 색인 `(user_id, announced_at)` 을 더한다.
-- 매일 깨우기는 발화 전에 3 이면 Hermes 를 부르지 않고 살펴보기 줄을 새 건너뛴 까닭 `NOTICE_LIMIT` 로 적는다. 그날 다시 시도하지 않는다. 사건 감지의 `DAILY_LIMIT`, 예약 작업 실행의 건너뛴 까닭 `DAILY_LIMIT`(사용자 하루 발화 상한, ADR-079)과 이름을 나눈다. 세는 것이 알린 실행이라 발화 수 상한과 다르기 때문이다.
+- 매일 깨우기는 발화 전에 3 이면 Hermes 를 부르지 않고 살펴보기 줄을 새 건너뛴 까닭 `NOTICE_LIMIT` 로 적는다. 그날 다시 시도하지 않는다. 사건 감지의 `DAILY_LIMIT`, 예약 작업 실행의 건너뛴 까닭 `DAILY_LIMIT`(사용자 하루 발화 상한)과 이름을 나눈다. 세는 것이 알린 실행이라 발화 수 상한과 다르기 때문이다.
 - 사건 감지는 지금 하루 상한 판정(`EventWatchPoller` 의 바인딩 하루 12번과 사용자 하루 발화 상한)에 이 셈을 조건 하나로 더한다. 닿으면 조회하지 않고 바인딩 상태를 지금 값 `EventWatchResult.DAILY_LIMIT` 로 적고 **확인 지점을 옮기지 않는다.** 그날 온 새 메일은 다음 날 첫 확인에서 함께 한 번 살펴본다(스펙 DECISION13, 사용자 2026-12-03). 세 상한 모두 지점을 두는 같은 방식이라 새 값을 두지 않는다. 그래서 에이전트 상세의 "오늘 상한 도달"(`EventWatchService.dailyLimitReached` 가 마지막 결과로 읽는다)이 그대로 보인다.
 - 두 무인 실행이 같은 때 2번에서 시작하면 넷째 알림이 생길 수 있다. 알리기 직전에 사용자별 잠금 안에서 다시 세어 3 이면 알림과 알림 줄을 남기지 않는다. 그 실행의 제안은 저장되고 할 일 목록에 보인다. 서버 한 대 전제는 지금과 같다.
 
@@ -213,7 +213,7 @@
 | --- | --- | --- |
 | 문서는 사람만 쓴다(ADR-057), 에이전트 스스로 쓰는 길(ADR-012) | ADR-057, ADR-012 의 개정 줄과 목록 상태 칸 | 이 설계 PR |
 | collection 은 관리자가 붙인다 | [ADR-20261008 / agent-memory-grants-admin](../../../adr/ADR-20261008-agent-memory-grants-admin.md), [ADR-053](../../../../backend/docs/adr/ADR-053-에이전트는-허용된-collection-의-memory-만-받는다.md) 의 개정 줄 | 이 설계 PR |
-| 사건 감지의 밤사이 묶음 알림, 매일 깨우기의 조용한 시간, 브리핑 입력 | [ADR-20261105 / event-watch](../../../adr/ADR-20261105-event-watch.md), [ADR-085](../../../adr/ADR-085-매일-깨우기는-기존-예약-작업-기능을-다시-쓰고-다섯-항목으로-된-보고를-지금-화면에-보인다.md), [ADR-20261130 / morning-briefing](../../../adr/ADR-20261130-morning-briefing.md) 의 개정 줄 | 이 설계 PR |
+| 사건 감지의 밤사이 묶음 알림, 매일 깨우기의 조용한 시간, 브리핑 입력 | [ADR-20261105 / event-watch](../../../adr/ADR-20261105-event-watch.md), [매일 깨우기 규칙](../proactive/README.md#매일-깨우기-규칙), [아침 브리핑 규칙](../proactive/README.md#아침-브리핑-규칙) 의 개정 줄 | 이 설계 PR |
 | 기억 문서의 동작("에이전트가 기억을 남기는 길", "관리자가 에이전트의 collection 을 바꿀 때", "기억의 대체") | [기억 README](../../memory/memory/README.md) | PR1 |
 | `knowledge_seed`, 새 컬럼 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) | 각 PR |
 | 사건 감지, 매일 깨우기, 브리핑의 입력과 알림 | [먼저 살펴보기 README](../proactive/flow.md) 의 "사건 감지", "매일 깨우기", "아침 브리핑", "Control Plane 지시" | PR2 |
@@ -223,7 +223,7 @@
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
 | 모델이 지식 문서를 쓰는 길, 대체로 받는 고치기, 모든 에이전트가 받기 | domain-policy | [ADR-20261203 / personal-knowledge](../../../adr/ADR-20261203-personal-knowledge.md) | 이 설계, 구현 뒤 기억 README |
-| 무인 살펴보기의 하루 3번, 조용한 시간의 브리핑 보류, 대화 중 미루기 | domain-policy | [ADR-20261203 / unattended-check-pacing](../../../../backend/docs/adr/ADR-20261203-unattended-check-pacing.md) | 이 설계, 구현 뒤 먼저 살펴보기 README |
+| 무인 살펴보기의 하루 3번, 조용한 시간의 브리핑 보류, 대화 중 미루기 | domain-policy | [무인 살펴보기 횟수 규칙](README.md#정한-규칙) | 이 설계, 구현 뒤 먼저 살펴보기 README |
 
 | ID | 결정 | 답 | 누가 | 근거 |
 | --- | --- | --- | --- | --- |

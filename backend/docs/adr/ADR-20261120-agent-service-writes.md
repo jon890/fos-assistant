@@ -3,7 +3,7 @@
 - **status**: `accepted`
 - Date: 2026-11-20
 - 스펙은 [서비스 개념 스펙](../../../docs/features/agent/service-concepts/spec.md)(DECISION4, DECISION5, DECISION6, DECISION10, DECISION31, DECISION32), 구조는 같은 폴더 [`design.md`](../../../docs/features/agent/service-concepts/design.md) 의 「PR2 예약 작업 도구」 가 갖는다.
-- [ADR-082](../../../docs/adr/ADR-082-먼저-살펴보기의-쓰기-도구는-관리자가-에이전트마다-켜고-커넥터-쓰기는-승인-카드로-보낸다.md) 의 「살펴보기의 쓰기는 관리자가 켠다」 를 Control Plane 의 서비스 쓰기 도구에도 쓴다. [ADR-073](../../../docs/adr/ADR-073-할-일은-에이전트가-제안하고-사람이-받아들인-것만-챙긴다.md) 결정 1 「에이전트는 제안만 한다」 를 좁혔다. 사용자가 직접 시킨 할 일은 바로 `OPEN` 으로 만든다(PR3).
+- 처음에는 관리자가 켜는 살펴보기 쓰기 설정을 Control Plane 의 서비스 쓰기 도구에도 썼다. 그 설정은 없앴다([ADR-20261203 / unattended-tools](../../../docs/adr/ADR-20261203-unattended-tools.md)). 비서가 스스로 떠올린 할 일을 제안으로만 만드는 것은 [할 일 규칙](../../../docs/features/proactive/attention/README.md#정한-규칙) 이 갖는다. 사용자가 직접 시킨 할 일은 바로 `OPEN` 으로 만든다(PR3).
 
 ### 결정
 

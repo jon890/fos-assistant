@@ -22,7 +22,7 @@ token 파일을 실행 공간에 읽기 전용으로 붙인 profile 의 셸은 �
 
 ### Hermes 예약 작업
 
-**기존 Hermes 예약 작업은 Control Plane 예약 작업으로 이관을 마쳤다**([ADR-20261008 / cron-to-task](../../../docs/adr/ADR-20261008-cron-to-task.md)).
+**기존 Hermes 예약 작업은 Control Plane 예약 작업으로 이관을 마쳤다**([ADR-076](../../../backend/docs/adr/ADR-076-예약-작업은-control-plane-이-갖고-발화한-실행은-대화-turn-경로로-돈다.md)).
 Hermes 자체의 예약 작업은 gateway 하나가 켜진 profile 모두의 cron 저장소를 차례로 돌린다([`_cron_tick_profile_homes`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/gateway/run.py#L1518)). 실행기를 고르는 `cron.provider` 는 기본 profile 의 설정에서 읽는다.
 `cronjob` 도구 차단은 유지한다.
 
