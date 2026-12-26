@@ -206,6 +206,21 @@ class EventWatchPollerTest extends EventWatchTestSupport {
 
 
     @Test
+    @DisplayName("이미 본 항목만 읽고 조회가 끊기면 지점을 옮겨, 같은 자리를 맴돌지 않는다")
+    void truncatedWithoutNewItemsMovesCheckpoint() throws InterruptedException {
+        when(feed.listEvents(anyString(), anyString(), any(), any())).thenReturn(ConnectorEventListing.success(List.of(), true));
+        clock.set(BASE.plus(Duration.ofMinutes(15)));
+
+        poller.checkAll();
+        awaitIdle();
+
+        assertThat(state().checkpoint()).isEqualTo(clock.instant());
+        assertThat(state().lastResult()).isEqualTo(EventWatchResult.NO_NEW);
+        assertThat(stub().received()).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("점검 대화에 도는 turn 이 있으면 지점을 옮기지 않고 다음 확인에서 깨운다 (REQ12)")
     void busyConversationKeepsCheckpoint() throws InterruptedException {
         CountDownLatch release = new CountDownLatch(1);

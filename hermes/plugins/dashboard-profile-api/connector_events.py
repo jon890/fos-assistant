@@ -34,6 +34,9 @@ EVENT_KNOWN_MAX = 1000
 # 한 번의 조회 전체의 시간 제한이다. 도구 호출 한 번의 제한은 `call` 과 같다.
 EVENT_TIMEOUT_SECONDS = 30
 
+# 다음 쪽을 더 기다리지 않고 그때까지 모은 항목으로 답하는 시간(초)이다. 위 제한보다 짧아야 모은 것을 잃지 않는다.
+EVENT_READ_SECONDS = 22
+
 # 돌려줄 식별자의 모양이다. 모양이 다른 항목은 버린다.
 EVENT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 EVENT_LABELS_MAX = 50
@@ -123,10 +126,12 @@ async def _list_events(manifest: dict, env: dict, since: int, known: set) -> dic
     """한 번 붙어 조회 도구를 쪽마다 부르고 항목을 고른다. 도구가 `tools/list` 에서 읽기 전용이 아니면 부르지 않는다.
 
     이미 본 항목은 답에서 뺀다. 그런 항목만 든 쪽은 쪽 상한에 세지 않아, 밀린 항목이 많아도 다음 조회가 더 오래된 쪽에 닿는다.
+    둘째 쪽부터 `EVENT_READ_SECONDS` 를 넘기면 그때까지 모은 항목을 `truncated` 로 돌려준다.
     """
     watch = manifest["event_watch"]
     args = {key: value.replace("{since}", str(since)) if isinstance(value, str) else value
             for key, value in watch["args"].items()}
+    deadline = asyncio.get_running_loop().time() + EVENT_READ_SECONDS
     items, seen, truncated, counted = [], set(), False, 0
     async with _open_connector_session(manifest, env, connector_run.CONNECTOR_CALL_TIMEOUT_SECONDS) as session:
         listed = await session.list_tools()
@@ -134,7 +139,15 @@ async def _list_events(manifest: dict, env: dict, since: int, known: set) -> dic
         if annotations is None or annotations.read_only_hint is not True:
             return {"ok": False, "error": "unavailable"}
         for page in range(EVENT_PAGES_TOTAL):
-            result = await session.call_tool(watch["tool"], args)
+            if page == 0:
+                result = await session.call_tool(watch["tool"], args)
+            else:
+                try:
+                    async with asyncio.timeout_at(deadline):
+                        result = await session.call_tool(watch["tool"], args)
+                except TimeoutError:
+                    truncated = True
+                    break
             payload = _tool_payload(result)
             if payload is _UNREADABLE or not isinstance(payload, dict):
                 return {"ok": False, "error": "unavailable"}

@@ -7,6 +7,7 @@ import json
 import sys
 import types
 import unittest
+from unittest import mock
 
 import test_connector_call as call_base
 import test_connector_manifest as base
@@ -16,8 +17,10 @@ PROFILE = "alice"
 SINCE = 1700000000
 
 # 조회 도구다. 검색식의 `after:` 값을 첫 항목 식별자에 넣어 `{since}` 가 바뀐 것을 보인다.
-# 토큰이 `demo_many_` 면 늘 다음 쪽을 내고, `demo_bad_` 면 인증 오류를 낸다.
+# 토큰이 `demo_many_` 나 `demo_slow_` 면 늘 다음 쪽을 내고(뒤엣것은 셋째 쪽부터 답하지 않는다), `demo_bad_` 면 인증 오류를 낸다.
 LIST_MAIL = '''
+
+import asyncio
 
 def mail_result(body):
     return CallToolResult(content=[TextContent(type="text", text=json.dumps(body, ensure_ascii=False))])
@@ -30,7 +33,9 @@ async def list_mail(query: str = "", max_results: int = 25, page_token: str = ""
     if token.startswith("demo_bad_"):
         return failure("DEMO_UNAUTHORIZED")
     since = query.rsplit("after:", 1)[-1]
-    if token.startswith("demo_many_"):
+    if token.startswith("demo_slow_") and len(page_token) >= 2:
+        await asyncio.sleep(60)
+    if token.startswith(("demo_many_", "demo_slow_")):
         return mail_result({"messages": [{"id": "m" + page_token, "subject": "비밀 제목"}],
                             "next_page_token": page_token + "x"})
     if page_token == "":
@@ -162,6 +167,17 @@ class ConnectorEventsTest(base.ConnectorGateCase):
         known = ["m" + "x" * count for count in range(100)]
         body = {"profile": PROFILE, "since": SINCE, "known": known, "values": {"token": self.token}}
         self.assertEqual(self.events(body), (200, {"ok": True, "items": [], "truncated": True}))
+
+    def test_slow_pages_return_what_was_read_as_truncated(self):
+        """뒤쪽이 늦으면 전체 시간 제한 전에 멈추고 그때까지 모은 항목을 `truncated` 로 돌려준다. 다음 조회가 이어서 진행한다."""
+        self.install(token="demo_slow_0123456789")
+        events = sys.modules[self.plugin.__name__ + ".connector_events"]
+        with mock.patch.object(events, "EVENT_READ_SECONDS", 5):
+            status, body = self.events()
+        self.assertEqual(status, 200, body)
+        self.assertTrue(body["ok"], body)
+        self.assertTrue(body["truncated"])
+        self.assertEqual([item["id"] for item in body["items"]], ["m", "mx"])
 
     def test_tool_error_becomes_the_declared_word(self):
         """조회 도구의 오류 코드는 `errors` 표의 공통 어휘로만 돌려준다."""
