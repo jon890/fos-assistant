@@ -18,8 +18,8 @@ import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
 import com.bifos.assistant.connector.offer.application.dto.OfferWaitState;
 import com.bifos.assistant.connector.handoff.application.dto.SubtaskWaitRead;
 import com.bifos.assistant.connector.offer.application.dto.PreparationHandoff;
-import com.bifos.assistant.orchestration.application.dto.SubtaskWaitState;
-import com.bifos.assistant.orchestration.application.port.SubtaskWaits;
+import com.bifos.assistant.orchestration.subtask.application.dto.SubtaskWaitState;
+import com.bifos.assistant.orchestration.subtask.application.port.SubtaskWaits;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -145,6 +145,14 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
         PaymentSubtaskInputs payments = paymentInputs.getIfAvailable();
         Optional<String> reason = payments == null ? Optional.empty() : payments.failureReason(subtaskId, since);
         return reason.or(() -> actionNoRetryReason(subtaskId, since));
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean handedPayment(Long subtaskId) {
+        PaymentSubtaskInputs payments = paymentInputs.getIfAvailable();
+        return payments != null && payments.handedSheet(subtaskId);
     }
 
 
@@ -349,7 +357,8 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
         // 하위 작업이 띄운 상품 고르기 카드와 구매 승인 카드도 기다림이다(docs/features/connectors/purchase-flow/design.md 의 「PR6 카드 한 장(서버)」)
         OfferWaitState offers = offerWaits.of(subtaskId, since);
         inputs.addAll(offers.inputs());
-        return new SubtaskWaitRead(new SubtaskWaitState(human || offers.human(), executing, inputs, offers.timedOut()), delivered, openCards, approvalsToShow);
+        var state = new SubtaskWaitState(human || offers.human(), executing, inputs, offers.timedOut(), offers.picked(), offers.purchaseChosenAt());
+        return new SubtaskWaitRead(state, delivered, openCards, approvalsToShow);
     }
 
 

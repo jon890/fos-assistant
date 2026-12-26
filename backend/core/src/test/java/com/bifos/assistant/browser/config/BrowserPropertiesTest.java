@@ -3,17 +3,15 @@ package com.bifos.assistant.browser.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.bifos.assistant.testsupport.ApplicationSettings;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.context.properties.bind.Binder;
-import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
 
 /** 플러그인 값 조회와 OAuth 통로가 함께 쓰는 주소 설정의 확인을 본다. 규칙은 {@code docs/features/browser/user-browser/flow.md} 의 「설정(사용자 브라우저)」 이다. */
 class BrowserPropertiesTest {
@@ -26,19 +24,19 @@ class BrowserPropertiesTest {
     void raisesWaitHoldToIdle() {
         BrowserProperties properties = new BrowserProperties(
             false, null, null, null, null, null, null, null, 1024, null, null, null, 2,
-            Duration.ofMinutes(40), Duration.ofSeconds(30), Duration.ofMinutes(30), Duration.ofMinutes(30), null, null);
+            Duration.ofMinutes(40), Duration.ofSeconds(30), Duration.ofMinutes(30), Duration.ofMinutes(30), null, Duration.ofSeconds(10), 4, null);
 
         assertThat(properties.waitHoldTimeout()).isEqualTo(Duration.ofMinutes(40));
     }
 
 
     @Test
-    @DisplayName("서비스가 다시 뜨기를 기다리는 시간은 비우면 양수인 기본값이고, 0 이하면 기동을 멈춘다")
+    @DisplayName("서비스가 다시 뜨기를 기다리는 시간은 application.yml 의 값이 양수이고, 0 이하면 기동을 멈춘다")
     void serviceRestartWaitHasPositiveDefault() {
-        assertThat(properties(null).serviceRestartWait()).isPositive();
+        assertThat(ApplicationSettings.of(BrowserProperties.class).serviceRestartWait()).isPositive();
         assertThatThrownBy(() -> new BrowserProperties(
             false, null, null, null, null, null, null, null, 1024, null, null, null, 2,
-            Duration.ofMinutes(10), Duration.ofSeconds(30), Duration.ofMinutes(30), Duration.ofMinutes(30), null, Duration.ZERO))
+            Duration.ofMinutes(10), Duration.ofSeconds(30), Duration.ofMinutes(30), Duration.ofMinutes(30), null, Duration.ZERO, 4, null))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("service-restart-wait");
     }
@@ -90,17 +88,8 @@ class BrowserPropertiesTest {
     @Test
     @DisplayName("기존 환경에 옛 중계 서명 비밀 설정이 남아 있어도 값을 확인하지 않고 기동하며 주소는 그대로 읽는다")
     void ignoresLeftoverGatewaySecret() {
-        MapConfigurationPropertySource source = new MapConfigurationPropertySource(Map.of(
-            "assistant.browser.memory-mb", "1024",
-            "assistant.browser.max-running", "2",
-            "assistant.browser.idle-timeout", "10m",
-            "assistant.browser.start-timeout", "30s",
-            "assistant.browser.screen-timeout", "30m",
-            "assistant.browser.wait-hold-timeout", "30m",
-            "assistant.browser.gateway-base-url", BASE,
-            "assistant.browser.gateway-secret", "too-short"));
-
-        BrowserProperties bound = new Binder(source).bind("assistant.browser", BrowserProperties.class).get();
+        BrowserProperties bound = ApplicationSettings.of(BrowserProperties.class,
+            "assistant.browser.gateway-base-url=" + BASE, "assistant.browser.gateway-secret=too-short");
 
         assertThat(bound.gatewayBaseUrl()).isEqualTo(BASE);
     }
@@ -125,7 +114,7 @@ class BrowserPropertiesTest {
             Duration.ofSeconds(30),
             Duration.ofMinutes(30),
             Duration.ofMinutes(30),
-            gatewayBaseUrl, null);
+            gatewayBaseUrl, Duration.ofSeconds(10), 4, null);
     }
 
 

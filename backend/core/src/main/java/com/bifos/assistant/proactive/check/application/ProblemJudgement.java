@@ -12,7 +12,7 @@ import lombok.NoArgsConstructor;
 
 /**
  * 문제 후보의 칸 모양만 본다(ADR-093 의 「판단 원칙 개정」). 근거와 목표가 맞는지, 이미 낸 문제인지, 이미 챙기는 일인지는 모델이 입력을 보고
- * 정하며 여기서 다시 판정하지 않는다. 길이 상한은 {@link CheckResultParser} 가 지킨다. 우선순위와 권한은 정하지 않는다.
+ * 정하며 여기서 다시 판정하지 않는다. 길이 상한은 {@link CheckResultFields} 가 지킨다. 우선순위와 권한은 정하지 않는다.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class ProblemJudgement {

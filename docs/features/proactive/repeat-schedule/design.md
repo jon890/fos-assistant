@@ -106,7 +106,7 @@ flowchart TD
 | `chat.conversation` | 부탁의 원문(`chat_message`) | `ChatMessageRepository` 에 사용자와 시각으로 사람의 질문 메시지를 읽는 쿼리 하나 |
 | `task` | 예약 작업과 그 상한 | `TaskService` 에 켜진 아침 브리핑을 읽는 조회 하나. 목록과 상한은 지금 것을 읽는다 |
 | `taskcatalog` | 제안 실행의 재료 모으기, 숨김과 시작 | 새 `RepeatAskFacts` 가 세 구역의 사실을 모으고 `SuggestionCards.context` 가 부른다 |
-| `proactive.check` | 제안 실행의 입력과 지시, 결과 검사와 봉인 저장 | `SuggestContext` 에 세 목록, `ProactiveCheckInstructions` 에 예약 카드 지시, `SuggestionBlock` 과 `TaskSuggestResults` 에 `asks` 검사와 저장 |
+| `proactive.check`, `proactive.check.suggest` | 제안 실행의 입력과 지시, 결과 검사와 봉인 저장 | `SuggestContext` 에 세 목록, `TaskSuggestInstructions` 에 예약 카드 지시, `SuggestionBlock` 과 `TaskSuggestReceiver` 에 `asks` 검사, `TaskSuggestResults` 에 저장 |
 | `feedback` | 숨김과 시작 사건의 줄 | 없다 |
 | `mcp`, web, Hermes plugin | 예약 도구, 카드 화면, 도구 경계 | 없다 |
 
@@ -116,7 +116,7 @@ flowchart TD
 
 ## 입력
 
-`TaskSuggestResults.input` 이 지금 구역 뒤에 세 구역을 더한다. "지난 부탁" 은 늘 넣고, 나머지 두 구역은 예약 카드를 고르는 날에만 넣는다. 세 구역 모두 사용자 글이 들어 `<external-data>` 로 감싼다. 부탁에 바깥 글을 붙여 넣었을 수 있기 때문이다.
+`TaskSuggestInput.of` 가 지금 구역 뒤에 세 구역을 더한다. "지난 부탁" 은 늘 넣고, 나머지 두 구역은 예약 카드를 고르는 날에만 넣는다. 세 구역 모두 사용자 글이 들어 `<external-data>` 로 감싼다. 부탁에 바깥 글을 붙여 넣었을 수 있기 때문이다.
 
 | 구역 | 한 줄 | 범위 |
 | --- | --- | --- |
@@ -138,7 +138,11 @@ flowchart TD
 
 ## 지시
 
-예약 카드 지시는 예약 카드의 재료("반복 예약 작업", "쉬는 예약 제안")를 넣을 때만 `TASK_SUGGEST_RULES` 뒤에 붙인다. 브리핑의 `WEB_RULES` 를 붙이는 방식과 같다. 담을 내용은 아래와 같다.
+예약 카드 지시는 예약 카드의 재료("반복 예약 작업", "쉬는 예약 제안")를 넣을 때만 `TASK_SUGGEST_RULES` 뒤에 붙인다. 브리핑의 `WEB_RULES` 를 붙이는 방식과 같다.
+
+재료가 없는 날에도 `TASK_SUGGEST_RULES` 에는 한 줄이 남는다. 매일이나 매주처럼 되풀이하는 예약과 알림은 "반복 예약 작업" 구역이 있을 때 예약 카드로만 권하고, 그 구역이 없으면 일반 제안으로도 권하지 않는다는 줄이다. 이 줄이 없으면 두 번만 부탁한 일도 "매일 아침 서울 날씨 알려 드릴게요" 같은 일반 제안으로 나온다. 셋 이상일 때만 낸다는 조건이 예약 카드 지시와 함께 빠지기 때문이다.
+
+예약 카드 지시에 담을 내용은 아래와 같다.
 
 - 되풀이한 부탁은 이미 답했거나 "최근 끝난 일" 에 있어도 예약 카드로 낼 수 있다.
 - 「지난 부탁」 에서 말이 달라도 하려는 일이 같은 부탁이 3개 이상이고 다음에도 같은 때 필요하다고 볼 때만 예약 카드를 하나 낸다. 있으면 목록의 맨 앞에 둔다.

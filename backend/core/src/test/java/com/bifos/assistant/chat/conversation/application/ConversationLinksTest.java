@@ -5,6 +5,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.ResumeRef;
+import com.bifos.assistant.chat.conversation.domain.SentParts;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -13,6 +15,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -85,6 +88,17 @@ class ConversationLinksTest {
         assertThat(find("shop.example.com/y")).isEmpty();
         assertThat(find("https://t.example.com/r?u=https://shop.example.com/x")).isPresent();
         assertThat(find("shop.example.com/a%20b")).isPresent();
+    }
+
+
+    @Test
+    @DisplayName("비서가 쓴 제안의 시작 글에 든 주소는 사용자가 보낸 주소가 아니다")
+    void ignoresLinksWrittenByAssistant() {
+        String offered = "https://shop.example.com/goods/9 살펴봐 줘";
+        messages.add(ChatMessage.fromUser(CONVERSATION, USER.id(), offered, Instant.now()).withSentParts(
+            new SentParts(List.of(new SentParts.Part(1L, offered.length(), Instant.now(), null, ResumeRef.proposal(UUID.randomUUID()))))));
+
+        assertThat(find("https://shop.example.com/goods/9")).isEmpty();
     }
 
 

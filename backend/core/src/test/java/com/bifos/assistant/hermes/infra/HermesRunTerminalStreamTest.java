@@ -5,8 +5,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.hermes.application.dto.HermesRunEvent;
+import com.bifos.assistant.hermes.application.dto.HermesRunEventType;
 import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.runtime.domain.ToolDetailScope;
+import com.bifos.assistant.testsupport.ApplicationSettings;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -66,7 +68,7 @@ class HermesRunTerminalStreamTest {
         assertThat(events).extracting(HermesRunEvent::type).containsExactly("tool.started", "tool.completed", "run.completed");
         assertThat(events.get(1).durationMs()).isNull();
         HermesRunTerminal terminal = terminals.take("test-profile", "run-one").orElseThrow();
-        assertThat(terminal.event()).isEqualTo("run.completed");
+        assertThat(terminal.event()).isEqualTo(HermesRunEventType.RUN_COMPLETED);
         assertThat(terminal.pendingSteer()).isEqualTo("넣지 못한 글");
         assertThat(terminal.pendingSteerPresent()).isTrue();
         assertThat(terminal.servedModel()).isEqualTo("served-model");
@@ -106,7 +108,7 @@ class HermesRunTerminalStreamTest {
     private HermesRunEventStream stream(HermesRunTerminals terminals) {
         HermesProfileKeyStore keys = mock(HermesProfileKeyStore.class);
         when(keys.resolve("test-profile")).thenReturn("test-key");
-        HermesProperties properties = new HermesProperties(null, null, null, null, null, null, null, null);
+        HermesProperties properties = ApplicationSettings.of(HermesProperties.class);
         return new HermesRunEventStream(keys, properties, JsonMapper.builder().build(), Clock.systemUTC(), terminals);
     }
 
@@ -116,7 +118,7 @@ class HermesRunTerminalStreamTest {
         when(keys.resolve("test-profile")).thenReturn("test-key");
         return new HermesRunReplay(
             keys,
-            new HermesProperties(null, null, null, null, null, null, null, null),
+            ApplicationSettings.of(HermesProperties.class),
             JsonMapper.builder().build(),
             Duration.ofSeconds(5));
     }

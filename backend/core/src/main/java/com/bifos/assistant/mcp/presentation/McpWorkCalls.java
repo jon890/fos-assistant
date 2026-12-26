@@ -1,13 +1,13 @@
 package com.bifos.assistant.mcp.presentation;
 
-import com.bifos.assistant.orchestration.domain.type.PurchaseScope;
+import com.bifos.assistant.orchestration.subtask.domain.type.PurchaseScope;
 import static com.bifos.assistant.mcp.presentation.McpRpc.INVALID_ARGUMENTS;
 import static com.bifos.assistant.mcp.presentation.McpRpc.invalidParams;
 import static com.bifos.assistant.mcp.presentation.McpRpc.response;
 
 import com.bifos.assistant.mcp.application.McpWorkTools;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
-import com.bifos.assistant.orchestration.application.dto.WorkStep;
+import com.bifos.assistant.orchestration.subtask.application.dto.WorkStep;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;

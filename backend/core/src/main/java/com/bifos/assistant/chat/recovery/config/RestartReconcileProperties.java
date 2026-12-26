@@ -1,8 +1,8 @@
 package com.bifos.assistant.chat.recovery.config;
 
+import jakarta.validation.constraints.NotNull;
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.validation.annotation.Validated;
 
 /**
@@ -15,7 +15,7 @@ import org.springframework.validation.annotation.Validated;
 @Validated
 @ConfigurationProperties(prefix = "assistant.restart-reconcile")
 public record RestartReconcileProperties(
-    @DefaultValue("true") boolean enabled, Duration maxWait) {
+    @NotNull Boolean enabled, Duration maxWait) {
 
     /** 0 이하이면 기동을 멈춘다. 기동은 성공하는데 남은 실행이 모두 곧바로 실패로 적혀 알아채지 못한다. */
     public RestartReconcileProperties {

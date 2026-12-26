@@ -15,6 +15,8 @@ import com.bifos.assistant.browser.login.application.dto.LoginJudgeRun;
 import com.bifos.assistant.browser.login.application.port.LoginJudgeRuns;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.connector.payment.domain.PaymentApproval;
+import com.bifos.assistant.shared.util.ModelAnswerJson;
+import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -200,7 +202,7 @@ public class PaymentScreens {
             return Optional.empty();
         }
         try {
-            return runs.run(new LoginJudgeRun(userId, originExecutionId, false, instructions, input.get())).flatMap(PaymentScreens::object);
+            return runs.run(new LoginJudgeRun(userId, originExecutionId, false, instructions, input.get())).flatMap(ModelAnswerJson::object);
         } catch (RuntimeException ex) {
             return Optional.empty();
         }
@@ -215,21 +217,6 @@ public class PaymentScreens {
         }
         String ref = target.stringValue();
         return read.element(ref).isPresent() ? Optional.of(ref) : Optional.empty();
-    }
-
-
-    static Optional<JsonNode> object(String answer) {
-        int start = answer.indexOf('{');
-        int end = answer.lastIndexOf('}');
-        if (start < 0 || end <= start) {
-            return Optional.empty();
-        }
-        try {
-            JsonNode node = JSON.readTree(answer.substring(start, end + 1));
-            return node.isObject() ? Optional.of(node) : Optional.empty();
-        } catch (RuntimeException ex) {
-            return Optional.empty();
-        }
     }
 
 
@@ -263,26 +250,26 @@ public class PaymentScreens {
 
 
     private static String pageInput(Map<String, Object> order, PageRead read, String text, List<Map<String, Object>> elements) {
-        Map<String, Object> page = new LinkedHashMap<>();
-        page.put("site", read.site());
-        page.put("title", read.title());
-        page.put("text", text);
-        page.put("elements", elements);
+        ElementPage page = new ElementPage(read.site(), read.title(), text, elements);
         String wrapped = JSON.writeValueAsString(page).replace("</", "<\\/");
         return JSON.writeValueAsString(Map.of("order", order)) + "\n<external-data>\n" + wrapped + "\n</external-data>";
     }
 
 
+    /** 넘긴 결제 화면의 글이다. */
+    @JsonPropertyOrder({"url", "title", "texts"})
+    private record TextPage(String url, String title, List<String> texts) {
+    }
+
+    /** 단추를 고를 화면의 글과 요소다. 요소는 화면 읽기({@code PageRead})가 준 모양에서 칸만 골랐다. */
+    @JsonPropertyOrder({"site", "title", "text", "elements"})
+    private record ElementPage(String site, String title, String text, List<Map<String, Object>> elements) {
+    }
+
+
     static PaymentJudgement parse(String answer) {
-        int start = answer.indexOf('{');
-        int end = answer.lastIndexOf('}');
-        if (start < 0 || end <= start) {
-            return PaymentJudgement.of(Screen.UNREADABLE);
-        }
-        JsonNode node;
-        try {
-            node = JSON.readTree(answer.substring(start, end + 1));
-        } catch (RuntimeException ex) {
+        JsonNode node = ModelAnswerJson.object(answer).orElse(null);
+        if (node == null) {
             return PaymentJudgement.of(Screen.UNREADABLE);
         }
         Screen screen;
@@ -321,10 +308,7 @@ public class PaymentScreens {
 
 
     static String input(Map<String, Object> order, LoginScreenDigest screen) {
-        Map<String, Object> page = new LinkedHashMap<>();
-        page.put("url", screen.url());
-        page.put("title", screen.title());
-        page.put("texts", screen.texts().stream().map(LoginScreenDigest.Text::text).toList());
+        TextPage page = new TextPage(screen.url(), screen.title(), screen.texts().stream().map(LoginScreenDigest.Text::text).toList());
         // 화면 글이 감싸기를 닫지 못하게 닫는 표시의 / 를 JSON 의 \/ 로 바꾼다
         String wrapped = JSON.writeValueAsString(page).replace("</", "<\\/");
         return JSON.writeValueAsString(Map.of("order", order)) + "\n<external-data>\n" + wrapped + "\n</external-data>";

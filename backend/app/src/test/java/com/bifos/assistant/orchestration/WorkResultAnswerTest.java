@@ -1,10 +1,16 @@
 package com.bifos.assistant.orchestration;
 
-import static com.bifos.assistant.orchestration.domain.type.SubtaskStatus.STOPPED;
+import static com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus.STOPPED;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.chat.nextturn.application.DelegationWakeService;
+import com.bifos.assistant.chat.turn.application.TurnHandle;
+import com.bifos.assistant.chat.turn.application.TurnCancellation;
+import com.bifos.assistant.chat.delivery.application.port.AutoTurnResultSource;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.ResumeRef;
+import com.bifos.assistant.chat.conversation.domain.SentParts;
 import com.bifos.assistant.chat.delivery.application.ResultDeliveryReads;
 import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
 import com.bifos.assistant.chat.delivery.domain.ResultDelivery;
@@ -13,8 +19,10 @@ import com.bifos.assistant.chat.delivery.infra.ResultDeliveryRepository;
 import com.bifos.assistant.connector.handoff.application.HandoffButtons;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
-import com.bifos.assistant.orchestration.application.DelegationOutput;
-import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import com.bifos.assistant.followup.application.FollowUpService;
+import com.bifos.assistant.followup.application.dto.NewFollowUp;
+import com.bifos.assistant.orchestration.delegation.application.DelegationOutput;
+import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -38,10 +46,22 @@ class WorkResultAnswerTest extends SubtaskTestSupport {
     ResultDeliveryRepository deliveries;
 
     @Autowired
+    FollowUpService followUps;
+
+    @Autowired
     ResultDeliveryReads deliveryReads;
 
     @Autowired
     ResultDeliveryRecorder recorder;
+
+    @Autowired
+    List<AutoTurnResultSource> sources;
+
+    @Autowired
+    TurnCancellation turns;
+
+    @Autowired
+    DelegationWakeService wake;
 
     @Autowired
     HandoffButtons buttons;
@@ -112,6 +132,29 @@ class WorkResultAnswerTest extends SubtaskTestSupport {
         ResultDelivery delivery = deliveryOf(work);
         assertThat(delivery.itemsJson()).contains("\"source\":\"WORK\"").contains("\"resultKey\":\"" + work + "\"");
         assertThat(delivery.lastAttemptNoticeMessageId()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("할 일의 「지금 하기」 로 시작한 일의 결과 답은 끝낼 할 일의 key 와 보낸 글을 받고, 그 일이 실패하면 받지 않는다")
+    void tellsStartedFollowUpOnSuccess() {
+        AgentExecution origin = originTurn();
+        UUID followUp = followUps.create(dad, new NewFollowUp("공과금 확인 6120", null, false, null)).publicId();
+        ChatMessage question = messages.findByConversationIdOrderByIdAsc(origin.conversationId()).getFirst();
+        SentParts parts = new SentParts(List.of(
+            new SentParts.Part(1L, question.content().length(), Instant.now(), null, ResumeRef.followUp(followUp))));
+        jdbc.update("UPDATE chat_message SET sent_parts = ? WHERE id = ?", parts.encode(), question.id());
+        failing.add(held("[안 되는 일]"));
+        Long failed = create(origin, step("[안 되는 일]"));
+        release("[안 되는 일]");
+        eventually(() -> answers().size() == 1 && delivered(failed), "실패한 일의 결과 답이 열린다");
+        assertThat(answers().getFirst().input()).doesNotContain("[결과가 온 할 일]", followUp.toString());
+
+        Long work = create(origin, step("[되는 일]"));
+
+        eventually(() -> answers().size() == 2 && delivered(work), "성공한 일의 결과 답이 열린다");
+        assertThat(answers().getLast().input())
+            .contains("[결과가 온 할 일]\nfollow-up:" + followUp + " 보낸 글: \"" + question.content() + "\"");
     }
 
 
@@ -191,6 +234,38 @@ class WorkResultAnswerTest extends SubtaskTestSupport {
         eventually(() -> answers().size() == 2 && delivered(first) && delivered(second), "결과 답 둘이 열린다");
         assertThat(answers()).allSatisfy(answer -> assertThat(
             answer.input().contains("[첫째 일] 결과") ^ answer.input().contains("[둘째 일] 결과")).isTrue());
+    }
+
+
+    @Test
+    @DisplayName("일의 결과가 둘 있을 때 첫 결과 답이 실패하면 유예가 걸려 나머지는 전하지 않은 채 남는다")
+    void keepsOtherWorkWhenFirstAnswerFails() {
+        failing.add(RESULT_ANSWER);
+        AgentExecution origin = originTurn();
+        Long conversationId = origin.conversationId();
+        create(origin, step(held("[첫째 일]")));
+        create(origin, step(held("[둘째 일]")));
+        AutoTurnResultSource works = sources.stream().filter(AutoTurnResultSource::separate).findFirst().orElseThrow();
+        // 두 결과가 모두 쌓인 뒤 첫 결과 답이 열리게 대화를 잡아 둔다
+        TurnHandle busy = turns.open(dad.id(), conversationId);
+        try {
+            release("[첫째 일]");
+            release("[둘째 일]");
+            eventually(() -> works.undeliveredKeys(conversationId).size() == 2, "두 일의 결과가 쌓인다");
+        } finally {
+            turns.close(busy);
+        }
+
+        eventually(() -> deliveries.findByConversationId(conversationId).stream().anyMatch(row -> row.status() == DeliveryStatus.FAILED)
+            && !turns.markOf(conversationId).running(), "첫 결과 답이 실패로 닫힌다");
+        wake.tryWake(conversationId);
+
+        assertThat(turns.markOf(conversationId).running()).as("유예 동안 다시 열지 않는다").isFalse();
+        assertThat(answers()).hasSize(1);
+        assertThat(deliveries.findByConversationId(conversationId)).hasSize(1);
+        assertThat(works.undeliveredKeys(conversationId)).as("나머지 일의 결과").hasSize(1);
+        // 남긴 결과가 다음 검사의 정리를 막지 않게 닫는다
+        works.abandon(conversationId, "TEST_DONE");
     }
 
 

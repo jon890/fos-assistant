@@ -28,7 +28,8 @@
         "backend/core/src/main/java/com/bifos/assistant/connector/connection/application/ConnectionAttachments.java",
         "backend/core/src/main/java/com/bifos/assistant/connector/connection/application/ConnectorListings.java",
         "backend/core/src/main/java/com/bifos/assistant/context/application/ServiceConceptsInstructions.java",
-        "backend/core/src/main/java/com/bifos/assistant/mcp/application/McpConnectorListTool.java"
+        "backend/core/src/main/java/com/bifos/assistant/mcp/tool/connector/application/McpConnectorListTool.java",
+        "backend/core/src/main/resources/mcp/tools/connector_list.md"
       ],
       "pass": {"type": "ratio", "ratio": 1.0},
       "questions": ["connection-pending-says-minutes"]

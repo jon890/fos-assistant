@@ -85,7 +85,7 @@ class LoginJudgeTest {
         judge(null).judge(ask, SCREEN);
 
         assertThat(runs.getFirst().input()).contains("\"loginRequested\":true", "\"savedSiteLogin\":true");
-        assertThat(runs.getFirst().instructions()).contains("`human` 으로 두지 않고 아래 `savedSiteLogin` 지침을 먼저 따른다");
+        assertThat(runs.getFirst().instructions()).contains("분명하면 아래 `savedSiteLogin` 지침을 먼저 따른다");
     }
 
 
@@ -114,7 +114,7 @@ class LoginJudgeTest {
     void leavesOutRulesOfAbsentContext() {
         judge(null).judgeScreen(first(null), SCREEN);
 
-        assertThat(runs.getFirst().instructions()).doesNotContain("`loginRequested`", "`pageError`", "로그인 진입 단추를 열어 달라고", "`savedSiteLogin`",
+        assertThat(runs.getFirst().instructions()).doesNotContain("`loginRequested`", "`pageError`", "로그인 화면으로 들어가는 단추나 링크를 고른다", "`savedSiteLogin`",
             "`rememberedProvider`", "`rememberedAccount` 가 있으면", "`providerReturned`", "`blockedBefore", "`pressedProvider`", "{{")
             .contains("로그인으로 가는 링크나 단추만 있으면", "봇 확인", "`after_submit` 물음에서 로그인 칸");
     }
@@ -124,7 +124,7 @@ class LoginJudgeTest {
     @DisplayName("맥락 칸이 있으면 그 칸의 규칙만 지시문에 넣고 구간 표시는 보내지 않는다")
     void addsRulesOfGivenContext() {
         Map<LoginJudgeAsk, String> rules = Map.of(
-            first(null).withLoginRequested(), "로그인 진입 단추를 열어 달라고",
+            first(null).withLoginRequested(), "로그인 화면으로 들어가는 단추나 링크를 고른다",
             first(null).withSavedSiteLogin(true), "`savedSiteLogin` 이 true",
             first("간편 로그인"), "`rememberedProvider` 가 있으면",
             first(null).withPressedProvider(new LoginMethod.Option("모모", "모모로 계속")), "`pressedProvider` 는 방금",
@@ -381,5 +381,52 @@ class LoginJudgeTest {
 
         assertThat(judge("{\"login\": false}").judge(ask(11L, List.of()), big)).isEmpty();
         assertThat(runs).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("비서가 로그인을 요청한 화면에 로그인 입구만 있으면 사람에게 넘기지 말고 그 입구나 가린 안내 창의 닫기 단추를 고르라고 알린다")
+    void loginRequestPicksEntranceInsteadOfPerson() {
+        assertThat(LoginJudge.instructions(first(null).withLoginRequested()))
+            .contains("화면을 가린 창이 있으면 그 창을 닫는 단추", "로그인 화면을 열어 달라고 `human` 으로 답하지 않는다", "`login` 과 `done` 을 모두 false 로")
+            .doesNotContain("화면 확인을 부탁한다");
+    }
+
+
+    @Test
+    @DisplayName("맥락이 없는 물음의 글은 다른 서비스와 앞 단계를 null 로 보내고 해당하지 않는 칸은 넣지 않는다")
+    void keepsExactBareInput() {
+        var ask = new LoginJudgeAsk(7L, 11L, false, JudgeQuestion.FIRST, "example.com", null, null, false, null, List.of());
+        var screen = new LoginScreenDigest("https://example.com/", "첫 화면", 1, List.of(new LoginScreenDigest.Text(0, "안녕")), List.of(), List.of());
+
+        assertThat(LoginJudge.input(ask, screen)).isEqualTo(
+            "{\"question\":\"first\",\"site\":\"example.com\",\"providerSite\":null,\"previousStep\":null,\"submitted\":false}\n<external-data>\n"
+                + "{\"url\":\"https://example.com/\",\"title\":\"첫 화면\",\"texts\":[{\"n\":0,\"text\":\"안녕\",\"within\":-1}],\"elements\":[],\"frames\":[]}"
+                + "\n</external-data>");
+    }
+
+
+    @Test
+    @DisplayName("맥락을 모두 더한 물음의 글은 칸의 순서까지 정해져 있다")
+    void keepsExactFullInput() {
+        var ask = new LoginJudgeAsk(7L, 11L, false, JudgeQuestion.AFTER_SUBMIT, "example.com", "id.example.net", LoginStep.CREDENTIALS, true, "모모로 계속",
+            List.of()).withPressedProvider(new LoginMethod.Option("모모로", "모모로 계속", null)).withProviderReturned(true).withLoginRequested()
+                .withBlocked(Map.of("reason", "hidden")).withSavedSiteLogin(true).withRememberedAccount(3);
+
+        assertThat(LoginJudge.input(ask, SCREEN).lines().findFirst()).contains("{\"question\":\"after_submit\",\"site\":\"example.com\","
+            + "\"providerSite\":\"id.example.net\",\"pressedProvider\":{\"label\":\"모모로 계속\",\"site\":null},\"siteDomains\":[\"example.com\"],"
+            + "\"providerReturned\":true,\"loginRequested\":true,\"previousStep\":\"credentials\",\"submitted\":true,\"blockedBefore\":{\"reason\":\"hidden\"},"
+            + "\"savedSiteLogin\":true,\"rememberedProvider\":\"모모로 계속\",\"rememberedAccount\":3}");
+    }
+
+
+    @Test
+    @DisplayName("끼워진 화면은 번호와 호스트만 보낸다")
+    void keepsInnerFrames() {
+        var screen = new LoginScreenDigest("https://example.com/", "", 1, List.of(), List.of(), List.of(),
+            List.of(new LoginScreenDigest.Inner(1, "F1", "https://login.example.com/form?x=1", 2)));
+
+        assertThat(LoginJudge.input(ask(11L, List.of()), screen)).contains("\"frames\":[],\"innerFrames\":[{")
+            .contains("\"frame\":1", "\"host\":\"login.example.com\"").doesNotContain("frameId", "F1");
     }
 }

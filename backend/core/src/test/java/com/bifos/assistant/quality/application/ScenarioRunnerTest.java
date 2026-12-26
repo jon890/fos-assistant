@@ -8,8 +8,8 @@ import com.bifos.assistant.quality.domain.ScenarioDefinition.PastAsk;
 import com.bifos.assistant.proactive.check.domain.type.CheckStatus;
 import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
 import com.bifos.assistant.proactive.check.application.dto.SuggestedCard;
-import com.bifos.assistant.orchestration.application.dto.SkillDelegationTarget;
-import com.bifos.assistant.orchestration.application.SkillDelegations;
+import com.bifos.assistant.orchestration.work.application.dto.SkillDelegationTarget;
+import com.bifos.assistant.orchestration.work.application.SkillDelegations;
 import com.bifos.assistant.chat.conversation.application.dto.MessageSlice;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.room.application.RoomConversations;
@@ -615,7 +615,7 @@ class ScenarioRunnerTest {
 
     private static FollowUpSnapshot followUp(UUID id, String title) {
         Instant now = Instant.EPOCH;
-        return new FollowUpSnapshot(id, ROOM, null, title, null, false, FollowUpStatus.PROPOSED, true, 5L, now, now, null, null, false, null);
+        return new FollowUpSnapshot(id, ROOM, null, title, null, false, FollowUpStatus.PROPOSED, true, 5L, now, now, null, null, false, null, null);
     }
 
 
@@ -1134,6 +1134,6 @@ class ScenarioRunnerTest {
 
     private static FollowUpSnapshot card(FollowUpStatus status) {
         Instant now = Instant.now();
-        return new FollowUpSnapshot(CARD, CONVERSATION, null, "보험 서류", null, false, status, true, 5L, now, now, null, null, false, null);
+        return new FollowUpSnapshot(CARD, CONVERSATION, null, "보험 서류", null, false, status, true, 5L, now, now, null, null, false, null, null);
     }
 }

@@ -3,6 +3,7 @@ package com.bifos.assistant.connector.workloop.application;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.connector.workloop.application.dto.SiteChangeAnswer;
+import com.bifos.assistant.connector.workloop.application.dto.SiteChangeState;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
@@ -23,7 +24,7 @@ import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
 import com.bifos.assistant.connector.workloop.infra.SiteChangeRepository;
 import com.bifos.assistant.connector.workloop.application.dto.SiteChangeView;
-import com.bifos.assistant.orchestration.application.Subtasks;
+import com.bifos.assistant.orchestration.subtask.application.Subtasks;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.usage.execution.application.ExecutionAgentQuery;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -49,16 +50,16 @@ class SiteChangesTest {
     @Test
     @DisplayName("사이트 변경은 하루가 되는 순간부터 선택할 수 없다")
     void expiresAtDeadline() {
-        assertThat(SiteChanges.state(null, DEADLINE, DEADLINE.minusNanos(1))).isEqualTo("OPEN");
-        assertThat(SiteChanges.state(null, DEADLINE, DEADLINE)).isEqualTo("EXPIRED");
+        assertThat(SiteChanges.state(null, DEADLINE, DEADLINE.minusNanos(1))).isEqualTo(SiteChangeState.OPEN);
+        assertThat(SiteChanges.state(null, DEADLINE, DEADLINE)).isEqualTo(SiteChangeState.EXPIRED);
     }
 
 
     @Test
     @DisplayName("선택한 카드와 새 확인으로 대체한 카드는 기한이 지난 뒤에도 접수 결과를 유지한다")
     void decisionOutlivesDeadline() {
-        assertThat(SiteChanges.state(new SiteChangeAnswer("KEEP", null), DEADLINE, DEADLINE)).isEqualTo("ANSWERED");
-        assertThat(SiteChanges.state(new SiteChangeAnswer(null, UUID.randomUUID()), DEADLINE, DEADLINE)).isEqualTo("SUPERSEDED");
+        assertThat(SiteChanges.state(new SiteChangeAnswer("KEEP", null), DEADLINE, DEADLINE)).isEqualTo(SiteChangeState.ANSWERED);
+        assertThat(SiteChanges.state(new SiteChangeAnswer(null, UUID.randomUUID()), DEADLINE, DEADLINE)).isEqualTo(SiteChangeState.SUPERSEDED);
     }
 
 

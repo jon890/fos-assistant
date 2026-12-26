@@ -1,8 +1,8 @@
 package com.bifos.assistant.quality.taskoutcome.config;
 
+import jakarta.validation.constraints.NotNull;
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.validation.annotation.Validated;
 
 /**
@@ -19,11 +19,11 @@ import org.springframework.validation.annotation.Validated;
 @Validated
 @ConfigurationProperties(prefix = "assistant.quality.task-outcome")
 public record TaskOutcomeProperties(
-    @DefaultValue("0 23 * * * *") String cron,
-    @DefaultValue("14d") Duration lookback,
-    @DefaultValue("24h") Duration settle,
-    @DefaultValue("30m") Duration retryWindow,
-    @DefaultValue("24h") Duration reorderWindow) {
+    @NotNull String cron,
+    Duration lookback,
+    Duration settle,
+    Duration retryWindow,
+    Duration reorderWindow) {
 
     /** 기간이 0 이하면 기동을 멈춘다. 판정이 바로 끝나거나 아무 일도 찾지 못하는데 기동은 성공해 알아채지 못한다. */
     public TaskOutcomeProperties {
@@ -38,7 +38,7 @@ public record TaskOutcomeProperties(
 
 
     private static void requirePositive(String name, Duration value) {
-        if (value.isZero() || value.isNegative()) {
+        if (value == null || value.isZero() || value.isNegative()) {
             throw new IllegalStateException("assistant.quality.task-outcome." + name + " must be positive: " + value);
         }
     }

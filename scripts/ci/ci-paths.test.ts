@@ -107,6 +107,24 @@ test("main 에서만 도는 이미지 게시, 의존성 감사, 캐시 정리 wo
   assert.ok(running(["hermes/bundle.sh"]).includes("hermes"));
 });
 
+test("손으로 부르는 고른 테스트 workflow 와 스크립트는 무거운 job 을 돌리지 않는다", () => {
+  assert.deepEqual(
+    running([".github/workflows/pick-tests.yml", "scripts/ci/pick-tests.ts"]),
+    [],
+  );
+});
+
+test("사람이 시작하는 실제 모델 회귀 workflow 와 그 도구는 무거운 job 을 돌리지 않는다", () => {
+  assert.deepEqual(
+    running([
+      ".github/workflows/model-regress.yml",
+      "scripts/ci/model-regress.ts",
+      "scripts/ci/model-regress.test.ts",
+    ]),
+    [],
+  );
+});
+
 test("테스트용 mcp SDK 버전을 적은 파일을 바꾸면 그 버전을 비교하는 hermes 검사를 돌린다", () => {
   assert.deepEqual(running(["scripts/dev/check-local-actions.ts"]), ["hermes"]);
 });
@@ -287,6 +305,7 @@ test("브라우저 서버가 쓰는 테스트 지원 API 와 리소스는 브라
     "backend/src/test/resources/pricing/models-dev-sample.json",
     "backend/core/src/testFixtures/java/com/bifos/assistant/testsupport/NowTestSupportController.java",
     "backend/core/src/testFixtures/resources/pricing/models-dev-sample.json",
+    "backend/shared/src/testFixtures/java/com/bifos/assistant/testsupport/CapturedLogs.java",
   ])
     assert.deepEqual(
       running([file]),
@@ -297,10 +316,14 @@ test("브라우저 서버가 쓰는 테스트 지원 API 와 리소스는 브라
 
 test("모듈로 나눈 backend 테스트는 브라우저 잡을 타지 않고 그 밖 fixtures 도 같다", () => {
   for (const file of [
+    "backend/shared/src/test/java/A.java",
+    "backend/crypto/src/test/java/A.java",
+    "backend/user/src/test/java/A.java",
     "backend/core/src/test/java/A.java",
     "backend/admin/src/test/java/A.java",
     "backend/app/src/test/java/A.java",
     "backend/core/src/testFixtures/java/com/bifos/assistant/chat/Helper.java",
+    "backend/shared/src/testFixtures/java/com/bifos/assistant/shared/contract/ContractFiles.java",
   ])
     assert.deepEqual(
       running([file]),

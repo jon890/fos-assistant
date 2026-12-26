@@ -2,6 +2,8 @@ package com.bifos.assistant.memory.domain.entity;
 
 import com.bifos.assistant.shared.domain.CreatedAtEntity;
 import com.bifos.assistant.memory.domain.MemoryCollection;
+import com.bifos.assistant.memory.domain.MemoryKinds;
+import com.bifos.assistant.memory.domain.MemoryKindsConverter;
 import com.bifos.assistant.memory.domain.MemoryTopics;
 import com.bifos.assistant.memory.domain.MemoryPlacement;
 import com.bifos.assistant.memory.domain.MemoryProvenance;
@@ -183,6 +185,14 @@ public class Memory extends CreatedAtEntity implements Cloneable {
     @Column(name = "provenance", columnDefinition = "JSON")
     private MemoryProvenance provenance = MemoryProvenance.NONE;
 
+    /**
+     * 커리어 문서의 종류다. 넣을 때 함께 적고 그 뒤에는 저장소의 전용 쿼리만 바꾼다. 먼저 읽어 둔 엔티티가 뒤에 저장되며 옛 종류로 덮지 않게 한다(rule-68).
+     */
+    @Convert(converter = MemoryKindsConverter.class)
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "kinds", columnDefinition = "JSON", updatable = false)
+    private MemoryKinds kinds = MemoryKinds.NONE;
+
 
     private Memory(
         MemoryScope scope,
@@ -283,6 +293,13 @@ public class Memory extends CreatedAtEntity implements Cloneable {
     public Memory asDocument(String key) {
         this.entryType = MemoryEntryType.DOCUMENT;
         this.documentKey = key;
+        return this;
+    }
+
+
+    /** 넣기 전의 새 문서가 같은 key 로 지운 문서의 버전을 이어 가게 한다. 지우기 전에 읽은 버전이 새 문서와 맞지 않게 하려는 것이다. */
+    public Memory continuingFrom(int lastRevision) {
+        this.revision = lastRevision + 1;
         return this;
     }
 
@@ -423,6 +440,13 @@ public class Memory extends CreatedAtEntity implements Cloneable {
         } catch (CloneNotSupportedException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+
+    /** 넣기 전의 종류를 정하거나, 저장소의 전용 쿼리로 바꾼 종류를 이미 읽은 줄에 맞춘다. 이 값만 바꿔서는 저장되지 않는다. */
+    public Memory kinds(MemoryKinds value) {
+        this.kinds = value;
+        return this;
     }
 
 

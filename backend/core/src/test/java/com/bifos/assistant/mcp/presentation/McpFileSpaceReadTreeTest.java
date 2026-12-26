@@ -1,5 +1,11 @@
 package com.bifos.assistant.mcp.presentation;
 
+import com.bifos.assistant.mcp.tool.artifact.application.McpArtifactTool;
+import com.bifos.assistant.mcp.tool.memory.application.McpMemoryReadTool;
+import com.bifos.assistant.mcp.tool.knowledge.application.LinkedRecordWrites;
+import com.bifos.assistant.mcp.tool.file.application.McpFileSpacePut;
+import com.bifos.assistant.mcp.tool.file.application.McpFileSpaceRead;
+import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import ch.qos.logback.classic.Level;
 import com.bifos.assistant.testsupport.LogCapture;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -14,25 +20,13 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.mcp.application.McpApprovalResumeTool;
 import com.bifos.assistant.mcp.application.McpCallerResolver;
-import com.bifos.assistant.mcp.application.McpConnectorListTool;
-import com.bifos.assistant.mcp.application.McpContentDraftSnapshots;
-import com.bifos.assistant.mcp.application.McpContentDraftTools;
-import com.bifos.assistant.mcp.application.McpFollowUpTools;
-import com.bifos.assistant.mcp.application.McpMediaObservationTools;
-import com.bifos.assistant.mcp.application.McpMemoryForgetTool;
-import com.bifos.assistant.mcp.application.McpMemoryRemember;
 import com.bifos.assistant.mcp.toollist.application.McpToolListSessions;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.TestToolCatalogs;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.dto.McpPrincipal;
-import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeRead;
-import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
-import com.bifos.assistant.mcp.userprofile.application.McpUserProfileTools;
-import com.bifos.assistant.mcp.conversation.application.McpConversationTools;
-import com.bifos.assistant.mcp.worktree.application.McpWorkTreeTools;
-import com.bifos.assistant.orchestration.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.subtask.application.WorkMembership;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
@@ -64,30 +58,31 @@ class McpFileSpaceReadTreeTest {
     private final McpCallerResolver callers = mock(McpCallerResolver.class);
     private final McpToolService tools = mock(McpToolService.class);
     private final ProactiveCheckGuard checks = mock(ProactiveCheckGuard.class);
-    private final McpFileSpaceCalls fileSpace = mock(McpFileSpaceCalls.class);
+    private final McpFileSpaceRead fileSpace = mock(McpFileSpaceRead.class);
+    private final McpFileSpacePut fileSpacePut = mock(McpFileSpacePut.class);
     private final ProactiveCheck check = mock(ProactiveCheck.class);
     private final AgentExecution origin = mock(AgentExecution.class);
-    private final McpArtifactCalls artifacts = mock(McpArtifactCalls.class);
+    private final McpArtifactTool artifacts = mock(McpArtifactTool.class);
     private final McpPaymentCalls payments = mock(McpPaymentCalls.class);
-    private final McpMemoryRemember remember = mock(McpMemoryRemember.class);
+    private final McpMemoryReadTool memoryRead = mock(McpMemoryReadTool.class);
     private McpController controller;
 
 
     @BeforeEach
     void setUp() {
         TestToolCatalogs.answerRules(tools);
-        controller = new McpController(tools, mock(DelegatedAsks.class), mock(McpTaskKnowledgeRead.class), mock(McpTaskKnowledgeWrites.class),
-            artifacts, fileSpace, callers, mock(McpMediaObservationTools.class),
-            mock(McpContentDraftTools.class), mock(McpContentDraftSnapshots.class), mock(McpApprovalResumeTool.class),
-            mock(McpConnectorListTool.class), mock(McpTaskCalls.class), mock(McpFollowUpTools.class), mock(McpMemoryForgetTool.class), mock(McpUserProfileTools.class),
-            remember, mock(McpKnowledgeCalls.class), mock(McpBrowserTabCalls.class),
-            mock(McpWorkCalls.class), mock(McpReportCalls.class), mock(McpAskCalls.class), payments, mock(McpWorkTreeTools.class), mock(McpConversationTools.class), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
+        controller = new McpController(tools, mock(WorkMembership.class),
+            callers,
+            mock(McpApprovalResumeTool.class),
+            mock(McpTaskCalls.class),
+            mock(LinkedRecordWrites.class), mock(McpBrowserTabCalls.class),
+            mock(McpWorkCalls.class), mock(McpAskCalls.class), payments, TestToolCatalogs.registry(fileSpace, fileSpacePut, memoryRead, artifacts), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
         when(origin.id()).thenReturn(31L);
         when(callers.resolve(any(), any(), any())).thenReturn(new McpCaller(OWNER, origin, new McpCallContext("root", "root", "call_1")));
         when(checks.checkOf(any())).thenReturn(Optional.of(check));
         when(tools.notAllowedInCheck()).thenReturn(result("살펴보기 막힘"));
         when(tools.notAllowedInOrganize()).thenReturn(result("정리 막힘"));
-        when(fileSpace.read(any(), any(), any())).thenReturn(Map.of("jsonrpc", "2.0", "id", 1, "result", result("읽음")));
+        when(fileSpace.read(any(), any())).thenReturn(new McpToolResult("읽음", false));
     }
 
 
@@ -107,7 +102,7 @@ class McpFileSpaceReadTreeTest {
         when(check.trigger()).thenReturn(CheckTrigger.TASK_SUGGEST);
 
         assertThat(text(call())).isEqualTo("읽음");
-        verify(fileSpace).read(any(), any(), any());
+        verify(fileSpace).read(any(), any());
     }
 
 
@@ -120,7 +115,7 @@ class McpFileSpaceReadTreeTest {
         when(check.trigger()).thenReturn(CheckTrigger.PROFILE_SEED);
         when(check.organizesMemory()).thenReturn(false);
         assertThat(text(call())).isEqualTo("정리 막힘");
-        verify(fileSpace, never()).read(any(), any(), any());
+        verify(fileSpace, never()).read(any(), any());
     }
 
 
@@ -132,7 +127,7 @@ class McpFileSpaceReadTreeTest {
         when(check.organizesAllAreas()).thenReturn(true);
 
         assertThat(text(call())).isEqualTo("읽음");
-        verify(fileSpace).read(any(), any(), any());
+        verify(fileSpace).read(any(), any());
     }
 
 
@@ -144,16 +139,35 @@ class McpFileSpaceReadTreeTest {
         when(check.organizesAllAreas()).thenReturn(true);
         when(check.organizeCollections()).thenReturn(Set.of("core", "knowledge"));
         when(origin.treeRootId()).thenReturn(31L);
-        when(tools.readMemory(any(), any())).thenReturn(result("기억"));
+        when(memoryRead.read(any(), any())).thenReturn(new McpToolResult("기억", false));
 
         call("memory_read", json.createObjectNode().put("id", 1));
         when(origin.treeRootId()).thenReturn(30L);
         call("memory_read", json.createObjectNode().put("id", 1));
 
         ArgumentCaptor<McpCaller> captured = ArgumentCaptor.forClass(McpCaller.class);
-        verify(tools, times(2)).readMemory(captured.capture(), any());
+        verify(memoryRead, times(2)).read(captured.capture(), any());
         assertThat(captured.getAllValues().getFirst().organizeCollections()).containsExactlyInAnyOrder("core", "knowledge");
         assertThat(captured.getAllValues().getLast().organizing()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("살펴보기의 file_space_put 은 그 점검 대화의 실행만 받고, 대화가 없거나 다른 대화면 거절한다")
+    void putsOnlyFromCheckConversation() {
+        when(check.trigger()).thenReturn(CheckTrigger.MANUAL);
+        when(fileSpacePut.put(any(), any())).thenReturn(new McpToolResult("넣음", false));
+        ObjectNode arguments = json.createObjectNode().put("path", "/workspace/a.csv");
+        when(check.conversationId()).thenReturn(null);
+        when(origin.conversationId()).thenReturn(null);
+
+        assertThat(text(call(McpFileSpacePut.PUT, arguments.deepCopy()))).isEqualTo("살펴보기 막힘");
+        when(check.conversationId()).thenReturn(5L);
+        when(origin.conversationId()).thenReturn(6L);
+        assertThat(text(call(McpFileSpacePut.PUT, arguments.deepCopy()))).isEqualTo("살펴보기 막힘");
+        verify(fileSpacePut, never()).put(any(), any());
+        when(origin.conversationId()).thenReturn(5L);
+        assertThat(text(call(McpFileSpacePut.PUT, arguments.deepCopy()))).isEqualTo("넣음");
     }
 
 
@@ -169,7 +183,7 @@ class McpFileSpaceReadTreeTest {
 
     private JsonNode call() {
         ObjectNode arguments = json.createObjectNode().put("link", "/files?item=1");
-        return call(McpFileSpaceCalls.READ, arguments);
+        return call(McpFileSpaceRead.NAME, arguments);
     }
 
 
@@ -186,7 +200,7 @@ class McpFileSpaceReadTreeTest {
     void retriesReadOnce() {
         when(check.trigger()).thenReturn(CheckTrigger.MANUAL);
         var cause = new IllegalArgumentException("inner-secret", new IllegalStateException("root-secret"));
-        when(fileSpace.read(any(), any(), any())).thenThrow(new RuntimeException("private-data", cause));
+        when(fileSpace.read(any(), any())).thenThrow(new RuntimeException("private-data", cause));
 
         try (var logs = LogCapture.of(McpCallLog.class)) {
             assertThat(text(call())).contains("server_error", "remaining_attempts", "retry_after_seconds").doesNotContain("private-data");
@@ -202,7 +216,7 @@ class McpFileSpaceReadTreeTest {
     @DisplayName("권한 오류에는 같은 요청의 재시도와 예외 원문을 주지 않는다")
     void doesNotRetryDeniedRead() {
         when(check.trigger()).thenReturn(CheckTrigger.MANUAL);
-        when(fileSpace.read(any(), any(), any())).thenThrow(new ApiException(ErrorCode.MCP_CALL_CONTEXT_INVALID, "private-data"));
+        when(fileSpace.read(any(), any())).thenThrow(new ApiException(ErrorCode.MCP_CALL_CONTEXT_INVALID, "private-data"));
 
         when(tools.invalidContext()).thenCallRealMethod();
         assertThat(text(call())).contains("호출 맥락을 확인할 수 없습니다").doesNotContain("private-data", "다음 방법");
@@ -214,11 +228,11 @@ class McpFileSpaceReadTreeTest {
     @DisplayName("기억 쓰기와 결제 화면 넘기기, 결과물 저장 중 예외가 나면 재시도 횟수는 0이다")
     void neverRepeatsUncertainWrites() {
         when(checks.checkOf(any())).thenReturn(Optional.empty());
-        when(artifacts.writeArtifact(any(), any(), any())).thenThrow(new IllegalStateException("private-data"));
+        when(artifacts.write(any(), any())).thenThrow(new IllegalStateException("private-data"));
         when(payments.handoff(any(), any(), any())).thenThrow(new IllegalStateException("private-data"));
-        when(remember.remember(any(), any(), any(), any(), any(), any(), any())).thenThrow(new IllegalStateException("private-data"));
 
-        for (var response : List.of(call("artifact_write", json.createObjectNode()),
+        // memory_remember 는 등록부의 도구라 서비스를 비워 둔 채로 불러 실패한다
+        for (var response : List.of(call("artifact_write", json.createObjectNode().put("path", "a.html").put("content", "x")),
             call("browser_handoff", json.createObjectNode().put("type", "payment")),
             call("memory_remember", json.createObjectNode().put("title", "제목").put("content", "내용")))) {
             assertThat(text(response)).contains("server_error", "\"remaining_attempts\":0", "message").doesNotContain("private-data", "다음 방법");

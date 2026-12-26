@@ -32,6 +32,7 @@ import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.PressOutcome;
+import com.bifos.assistant.browser.login.domain.type.TabReopen;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.LogCapture;
@@ -279,6 +280,7 @@ class LoginApprovalsTest {
     /** 원격 화면에서 휴대폰 승인을 기다리는 카드를 본 뒤 로그인을 마쳐, 저장할 값을 다시 받는 카드가 뜬 기록을 만든다. 앞 카드의 단추 번호를 돌려준다. */
     private String reentering(UUID key) {
         when(saved.available()).thenReturn(true);
+        when(saved.savesFor(any(), any())).thenReturn(true);
         when(driver.judge(eq(browser(OWNER)), eq(tab), any()))
             .thenReturn(new Judged(LoginStep.HUMAN, form("https://nid.naver.com/approve", 5), LoginForm.Progress.FRESH));
         logins.screen(browser(OWNER), key, STUCK, ORIGIN);
@@ -590,7 +592,7 @@ class LoginApprovalsTest {
         when(driver.judge(eq(browser(OWNER)), eq(tab), any()))
             .thenReturn(new Judged(LoginStep.HUMAN, form("https://nid.naver.com/approve", 5), LoginForm.Progress.FRESH))
             .thenReturn(new Judged(LoginStep.CREDENTIALS, login, LoginForm.Progress.FRESH));
-        when(driver.reopen(browser(OWNER), tab)).thenReturn(true);
+        when(driver.reopen(browser(OWNER), tab)).thenReturn(TabReopen.OPENED);
         when(fill.card(any(), eq(login), eq(LoginStep.CREDENTIALS))).thenReturn(Optional.empty());
         screenShows(loginDigest(10), CREDENTIALS);
         logins.entry(browser(OWNER), key).orElseThrow().refusedReason = LoginCardState.RefusedReason.SITE_CHANGED;
@@ -612,7 +614,7 @@ class LoginApprovalsTest {
     void retryKeepsStateWhenReopenFails() {
         UUID key = UUID.randomUUID();
         settled(key, approvalDigest(5, OTHER), approvalAnswer(OTHER));
-        when(driver.reopen(browser(OWNER), tab)).thenReturn(false);
+        when(driver.reopen(browser(OWNER), tab)).thenReturn(TabReopen.FAILED);
 
         LoginCardState state = approvals.retry(browser(OWNER), key, STUCK);
 

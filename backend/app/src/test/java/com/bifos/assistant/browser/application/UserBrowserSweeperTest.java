@@ -23,8 +23,8 @@ import com.bifos.assistant.mcp.McpCallSigner;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
-import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
-import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.shared.auth.UserAccessPolicy;
 import com.bifos.assistant.shared.auth.UserAccessRevoked;
 import com.bifos.assistant.shared.config.LiveProperties;
@@ -617,7 +617,7 @@ class UserBrowserSweeperTest {
             Duration.ofMillis(100),
             Duration.ofMinutes(30),
             configured.current().waitHoldTimeout(),
-            null, null);
+            null, Duration.ofSeconds(10), 4, null);
     }
 
 

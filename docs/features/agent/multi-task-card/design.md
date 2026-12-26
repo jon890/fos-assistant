@@ -169,7 +169,7 @@ stateDiagram-v2
 - 루트당 위임 한도, 서버 전체 위임 한도, 사용자 실행 한도로 거절하지 않는다. 저장한 뒤 차례를 기다린다(스펙 DECISION23)
 - 도구 설명은 스펙 DECISION4, DECISION6 의 기준(결과가 하나로 모이는 일이 일 하나, 따로 보면 되는 일은 도구를 따로 부른다)과 `after` 쓰는 법을 담는다. 맡길 에이전트가 하나여도 따로 할 부분들의 결과를 합치는 일은 `agent_delegate_steps` 로 나누고, `agent_delegate` 는 나눌 부분이 없는 일 하나에 쓴다. 대화 지시문의 "맡길 수 있는 에이전트" 구역도 같은 기준을 담아, 사용자가 에이전트 이름을 말하며 맡기라고 한 일도 이 기준으로 도구를 고른다(2026-12-07 품질 묶음에서 이름을 말한 합치는 일이 `agent_delegate` 하나로 맡겨져 고쳤다)
 
-**`/` 스킬 맡기기**(`SkillDelegations`)는 지금 자리가 없으면 `USER_BUSY` 로 거절하지만, 바꾼 뒤에는 하위 작업 하나인 일을 저장하고 줄을 선다. 질문 메시지를 `question_message_id` 와 `create_key` 에 적고, 실행은 지금처럼 부모 없는 실행(`DelegationRuns.runUnparented`)으로 시작한다. 첫 실행이 생기면 지금처럼 그 실행을 질문에 연결한다. 응답의 실행 번호는 시작한 뒤에만 있다.
+**`/` 스킬 맡기기**(`SkillDelegations`)는 지금 자리가 없으면 `USER_BUSY` 로 거절하지만, 바꾼 뒤에는 하위 작업 하나인 일을 저장하고 줄을 선다. 질문 메시지를 `question_message_id` 와 `create_key` 에 적고, 실행은 지금처럼 부모 없는 실행(`DelegationRunner.runUnparented`)으로 시작한다. 첫 실행이 생기면 지금처럼 그 실행을 질문에 연결한다. 응답의 실행 번호는 시작한 뒤에만 있다.
 
 **맡긴 답 안의 기다림**([ADR-20261121 / delegate-wait](../../../../backend/docs/adr/ADR-20261121-delegate-wait.md))은 일 단위로 바뀐다. `DelegationWaiter` 가 그 일의 모든 하위 작업이 끝 상태가 되거나, 어느 하나가 `PAUSED` 나 `BROWSER_WAIT` 가 되거나, 남은 예산을 다 쓸 때까지 기다린다. 맡은 에이전트 가운데 맡긴 답과 같은 profile 이 있으면 지금처럼 기다리지 않는다(`sameProfile`, 같은 profile 의 MCP 호출이 하나씩 나가기 때문이다). 모두 끝났으면 도구 응답이 하위 작업마다의 결과를 주고 일을 마무리하며 결과를 전했다고 적는다. 그러면 자동 turn 이 열리지 않는다(스펙 DECISION25). 사람 손이나 브라우저 차례를 기다리면 도구 응답의 `waiting_for` 가 무엇을 기다리는지(카드 제목과 맡은 에이전트가 카드에 쓴 글, `SubtaskWaits.waitingOn`) 주고, 비서는 사용자가 무엇을 하면 이어지는지 알린다.
 
@@ -229,7 +229,7 @@ stateDiagram-v2
 | 실행한 승인(`SUCCEEDED`, `FAILED`, `UNKNOWN`) | `executed_at`. 확인한 `UNKNOWN` 은 `acknowledged_at` |
 | 거절, 만료 | `decided_at` |
 | 이어 갈 수 있게 된 `WAITING` 승인 | 비서 단계면 다시 멈출 때마다 바뀌는 `executed_at`, 그 밖은 `handoff_closed_at` |
-| 답한 질문 | `ask_answered_at`. 질문은 `connector` 의 기다림이 아니라 `orchestration` 의 `DelegatedAsks` 가 합친다 |
+| 답한 질문 | `ask_answered_at`. 질문은 `connector` 의 기다림이 아니라 `orchestration` 의 `DelegatedAskResumes` 가 합친다 |
 
 이어 간 실행이 `approval_resume` 으로 `WAITING` 승인을 풀지 못하고 끝나면(사람이 브라우저를 쥐고 있는 등) 그 승인은 기준 실행 전의 것이라 다시 넘기지 않고, 하위 작업은 사람 손을 기다리는 것으로 보아 `PAUSED` 로 둔다. 같은 글로 실행을 되풀이하지 않는다. 수명이 승인을 끝내거나 사람이 다시 닫으면 이어 간다. 승인 줄에 붙은 넘기기(결제 등)를 사람이 마치면 승인 결과와 함께 그 넘기기의 끝 글도 넘긴다. 수명이 끝나 실패한 승인은 넘기기가 열린 채 남아도 사람을 기다리는 것으로 보지 않고 실패 결과로 이어 간다.
 

@@ -10,6 +10,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -39,6 +40,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -77,7 +79,7 @@ class LoginJudgingTest {
                 throw new IllegalStateException("refused");
             }
         };
-        LoginJudging judging = new LoginJudging(elements, JudgeDoubles.judge(run -> Optional.empty()), mock(LoginCards.class), refused, JudgeDoubles.accountPicks(),
+        LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> Optional.empty()), mock(LoginCards.class), refused, JudgeDoubles.accountPicks(),
             mock(BrowserLoginDriver.class), Clock.fixed(Instant.parse("2026-12-06T00:00:00Z"), ZoneOffset.UTC));
         LoginEntry entry = new LoginEntry(browser(7L), Instant.parse("2026-12-06T00:00:00Z"));
         entry.judgeOrigin = 11L;
@@ -99,7 +101,7 @@ class LoginJudgingTest {
         // 선택지 붙이기는 이 검사의 대상이 아니라 받은 카드를 그대로 돌려준다
         when(cards.offer(any(), anyString(), any(), anyString(), anyList(), anyBoolean())).thenAnswer(call -> call.getArgument(2));
         int[] calls = {0};
-        LoginJudging judging = new LoginJudging(elements, JudgeDoubles.judge(run -> {
+        LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> {
             calls[0]++;
             return Optional.of("{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 1}");
         }), cards, JudgeDoubles.NOW, JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class), Clock.fixed(Instant.parse("2026-12-06T00:00:00Z"), ZoneOffset.UTC));
@@ -141,7 +143,7 @@ class LoginJudgingTest {
         when(cards.offer(any(), anyString(), any(), anyString(), anyList(), anyBoolean())).thenAnswer(call -> call.getArgument(2));
         BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
         when(driver.progress(any(), any(), any(), anyDouble(), any())).thenReturn(LoginForm.Progress.FRESH);
-        return new LoginJudging(elements, JudgeDoubles.judge(run -> Optional.of(answer)), cards, JudgeDoubles.NOW, JudgeDoubles.accountPicks(),
+        return new LoginJudging(elements, new LoginJudge(run -> Optional.of(answer)), cards, JudgeDoubles.NOW, JudgeDoubles.accountPicks(),
             driver, Clock.fixed(Instant.parse("2026-12-06T00:00:00Z"), ZoneOffset.UTC));
     }
 
@@ -159,7 +161,7 @@ class LoginJudgingTest {
         LoginCards cards = mock(LoginCards.class);
         when(cards.offer(any(), anyString(), any(), anyString(), anyList(), anyBoolean())).thenAnswer(call -> call.getArgument(2));
         when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(keepScreen()));
-        return new LoginJudging(elements, JudgeDoubles.judge(run -> Optional.of(answer)), cards, JudgeDoubles.NOW, JudgeDoubles.accountPicks(),
+        return new LoginJudging(elements, new LoginJudge(run -> Optional.of(answer)), cards, JudgeDoubles.NOW, JudgeDoubles.accountPicks(),
             driver, Clock.fixed(Instant.parse("2026-12-06T00:00:00Z"), ZoneOffset.UTC));
     }
 
@@ -455,7 +457,7 @@ class LoginJudgingTest {
         SavedLogins saved = mock(SavedLogins.class);
         when(saved.method(7L, "shop-example.com"))
             .thenReturn(Optional.of(LoginMethod.provider("IdP 로 계속", "IdP", "idp-example.com", List.of()).withAccount(remembered)));
-        return new LoginJudging(elements, JudgeDoubles.judge(run -> {
+        return new LoginJudging(elements, new LoginJudge(run -> {
             inputs.add(run.input());
             return Optional.of(answer);
         }), mock(LoginCards.class), JudgeDoubles.NOW, new AccountPicks(JudgeDoubles.userMacs(), saved, elements), mock(BrowserLoginDriver.class),
@@ -695,7 +697,7 @@ class LoginJudgingTest {
         LoginScreens elements = JudgeDoubles.screens();
         when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(SCREEN));
         LoginCards cards = mock(LoginCards.class);
-        LoginJudging judging = new LoginJudging(elements, JudgeDoubles.judge(run -> Optional.of("{\"login\": true, \"stage\": \"done\"}")), cards,
+        LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> Optional.of("{\"login\": true, \"stage\": \"done\"}")), cards,
             JudgeDoubles.NOW, JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class), Clock.fixed(Instant.parse("2026-12-06T00:00:00Z"), ZoneOffset.UTC));
 
         LoginEntry done = entry(true);
@@ -716,7 +718,7 @@ class LoginJudgingTest {
         when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(screen));
         List<String> inputs = new ArrayList<>();
         LoginCards cards = mock(LoginCards.class);
-        LoginJudging judging = new LoginJudging(elements, JudgeDoubles.judge(run -> {
+        LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> {
             inputs.add(run.input());
             return Optional.of("{\"login\": true, \"stage\": \"approval\"}");
         }), cards, JudgeDoubles.NOW, JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class), Clock.fixed(Instant.parse("2026-12-06T00:00:00Z"), ZoneOffset.UTC));
@@ -750,7 +752,7 @@ class LoginJudgingTest {
                 return Thread.ofVirtual().unstarted(task);
             }
         };
-        LoginJudging judging = new LoginJudging(elements, JudgeDoubles.judge(run -> Optional.of("{\"login\": true, \"stage\": \"rejected\", \"error\": 0}")),
+        LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> Optional.of("{\"login\": true, \"stage\": \"rejected\", \"error\": 0}")),
             mock(LoginCards.class), deferred, JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class), Clock.fixed(Instant.parse("2026-12-06T00:00:00Z"), ZoneOffset.UTC));
         LoginEntry entry = entry(true);
         entry.oneTime = List.of("482913".getBytes(StandardCharsets.UTF_8));
@@ -776,7 +778,7 @@ class LoginJudgingTest {
         LoginScreens elements = JudgeDoubles.screens();
         when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(screen));
         List<String> inputs = new ArrayList<>();
-        LoginJudging judging = new LoginJudging(elements, JudgeDoubles.judge(run -> {
+        LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> {
             inputs.add(run.input());
             return Optional.of("{\"login\": true, \"stage\": \"question\", \"question\": 0, \"answer\": 1}");
         }), mock(LoginCards.class), JudgeDoubles.NOW, JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class), Clock.fixed(Instant.parse("2026-12-06T00:00:00Z"), ZoneOffset.UTC));
@@ -869,7 +871,7 @@ class LoginJudgingTest {
         when(elements.capture(eq(browser(7L)), eq("T1"), eq(5.0), argThat(element -> element.n() == 1))).thenReturn(Optional.of("data:image/png;base64,AAAA"));
         List<String> inputs = new ArrayList<>();
         LoginCards cards = mock(LoginCards.class);
-        LoginJudging judging = new LoginJudging(elements, JudgeDoubles.judge(run -> {
+        LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> {
             inputs.add(run.input());
             return Optional.of("{\"login\": true, \"stage\": \"captcha\", \"captcha\": {\"image\": 1, \"field\": 2, \"refresh\": 3}}");
         }), cards, JudgeDoubles.NOW, JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class), Clock.fixed(Instant.parse("2026-12-06T00:00:00Z"), ZoneOffset.UTC));
@@ -1104,7 +1106,7 @@ class LoginJudgingTest {
         when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(SCREEN));
         List<String> answers = new ArrayList<>(List.of("{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 9}",
             "{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 1}"));
-        LoginJudging judging = new LoginJudging(elements, JudgeDoubles.judge(run -> Optional.of(answers.removeFirst())), mock(LoginCards.class), JudgeDoubles.NOW,
+        LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> Optional.of(answers.removeFirst())), mock(LoginCards.class), JudgeDoubles.NOW,
             JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class), Clock.fixed(Instant.parse("2026-12-06T00:00:00Z"), ZoneOffset.UTC));
         LoginEntry entry = entry(true);
 
@@ -1115,7 +1117,7 @@ class LoginJudgingTest {
         assertThat(again.fields()).containsExactly("password");
 
         int[] calls = {0};
-        LoginJudging broken = new LoginJudging(elements, JudgeDoubles.judge(run -> {
+        LoginJudging broken = new LoginJudging(elements, new LoginJudge(run -> {
             calls[0]++;
             return Optional.empty();
         }), mock(LoginCards.class), JudgeDoubles.NOW, JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class),
@@ -1159,7 +1161,7 @@ class LoginJudgingTest {
 
 
     private static LoginJudging judgingNow(LoginJudgeRuns runs) {
-        return new LoginJudging(JudgeDoubles.screens(), JudgeDoubles.judge(runs), mock(LoginCards.class), JudgeDoubles.NOW, JudgeDoubles.accountPicks(),
+        return new LoginJudging(JudgeDoubles.screens(), new LoginJudge(runs), mock(LoginCards.class), JudgeDoubles.NOW, JudgeDoubles.accountPicks(),
             mock(BrowserLoginDriver.class), Clock.fixed(Instant.parse("2026-12-06T00:00:00Z"), ZoneOffset.UTC));
     }
 
@@ -1183,7 +1185,7 @@ class LoginJudgingTest {
                 return Thread.ofVirtual().unstarted(task);
             }
         };
-        LoginJudging judging = new LoginJudging(elements, JudgeDoubles.judge(run -> Optional.empty()), mock(LoginCards.class), later,
+        LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> Optional.empty()), mock(LoginCards.class), later,
             JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class), Clock.systemUTC());
         LoginEntry entry = entry(true);
         LoginScreenDigest passed = new LoginScreenDigest("https://login.example.com/choose", "계정 선택", SCREEN.timeOrigin(), List.of(),
@@ -1212,7 +1214,7 @@ class LoginJudgingTest {
         String[] answer = {"{\"login\": false, \"moving\": true}"};
         TestClock clock = new TestClock();
         clock.set(Instant.parse("2026-12-06T00:00:00Z"));
-        LoginJudging judging = new LoginJudging(elements, JudgeDoubles.judge(run -> {
+        LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> {
             calls[0]++;
             return Optional.of(answer[0]);
         }), mock(LoginCards.class), JudgeDoubles.NOW, JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class), clock);
@@ -1254,7 +1256,7 @@ class LoginJudgingTest {
     @DisplayName("막힌 까닭으로 다시 판단하는 것도 진행 기록의 판단 상한에 세어, 상한에 닿았으면 판단을 부르지 않고 빈 값이다")
     void againCountsTowardLimit() {
         int[] calls = {0};
-        LoginJudging judging = new LoginJudging(JudgeDoubles.screens(), JudgeDoubles.judge(run -> {
+        LoginJudging judging = new LoginJudging(JudgeDoubles.screens(), new LoginJudge(run -> {
             calls[0]++;
             return Optional.of("{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 1}");
         }), mock(LoginCards.class), JudgeDoubles.NOW, JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class),
@@ -1275,7 +1277,7 @@ class LoginJudgingTest {
     @DisplayName("다시 판단은 뒤에서 도는 다른 판단과 겹쳐 돌지 않고, 그 판단이 끝난 뒤에 부른다")
     void againWaitsForRunningJudgment() throws Exception {
         List<String> order = Collections.synchronizedList(new ArrayList<>());
-        LoginJudging judging = new LoginJudging(JudgeDoubles.screens(), JudgeDoubles.judge(run -> {
+        LoginJudging judging = new LoginJudging(JudgeDoubles.screens(), new LoginJudge(run -> {
             order.add("again");
             return Optional.of("{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 1}");
         }), mock(LoginCards.class), JudgeDoubles.NOW, JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class),
@@ -1305,7 +1307,7 @@ class LoginJudgingTest {
     @DisplayName("다시 판단의 화면 요약은 진행 기록이 아직 쥐지 않은 이번 누르기의 아이디도 가려, 사이트가 넣은 아이디를 칸 밖 글로 다시 보여도 모델로 보내지 않는다")
     void againMasksTypedValues() {
         List<String> inputs = new ArrayList<>();
-        LoginJudging judging = new LoginJudging(JudgeDoubles.screens(), JudgeDoubles.judge(run -> {
+        LoginJudging judging = new LoginJudging(JudgeDoubles.screens(), new LoginJudge(run -> {
             inputs.add(run.input());
             return Optional.of("{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 1}");
         }), mock(LoginCards.class), JudgeDoubles.NOW, JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class),
@@ -1359,7 +1361,7 @@ class LoginJudgingTest {
                     return Thread.ofVirtual().unstarted(task);
                 }
             };
-            judging = new LoginJudging(elements, JudgeDoubles.judge(run -> {
+            judging = new LoginJudging(elements, new LoginJudge(run -> {
                 calls++;
                 // 판단은 그때 화면의 요청 단추 번호를 고른다
                 Matcher button = Pattern.compile("\"n\":(\\d+),\"tag\":\"button\"").matcher(run.input());
@@ -1633,5 +1635,63 @@ class LoginJudgingTest {
 
         assertThat(screen.read(180, 2)).containsOnly(LoginStep.CODE);
         assertThat(screen.calls).isGreaterThan(JudgeSlot.MAX_FAILURES);
+    }
+
+
+    @Test
+    @DisplayName("로그인 입구 링크는 같은 등록 도메인의 다른 호스트로 가도 누르고, 다른 등록 도메인이거나 동의 낱말이 있으면 누르지 않는다")
+    void pressesEntranceWithinSite() {
+        String entrance = "{\"login\": true, \"stage\": \"credentials\", \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"auto\": 2}";
+        Map<LoginScreenDigest.Element, Integer> presses = Map.of(
+            new LoginScreenDigest.Element(2, "a", "", "", "로그인", "", "", "", -1, "member.example.com", false, 0), 1,
+            new LoginScreenDigest.Element(2, "a", "", "", "로그인", "", "", "", -1, "login.other.net", false, 0), 0,
+            new LoginScreenDigest.Element(2, "button", "", "", "약관에 동의하고 로그인", "", "", "", -1, "", false, 0), 0);
+        presses.forEach((element, times) -> {
+            LoginScreens elements = JudgeDoubles.screens();
+            when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(new LoginScreenDigest("https://login.example.com/", "첫 화면", 5, List.of(),
+                List.of(element), List.of())));
+            doReturn(PressOutcome.PRESSED).when(elements).attempt(any(), any(), any(), any());
+
+            LoginEntry entry = entry(false);
+            entry.site = "example.com";
+            judging(elements, entrance).card(entry, "T1", form(), true);
+
+            verify(elements, times(times)).attempt(any(), any(), any(), any());
+        });
+    }
+
+
+    @Test
+    @DisplayName("로그인 입구를 가린 창의 '광고 닫기' 는 누르고, '혜택 소식 받기' 와 '쿠폰 받기' 처럼 받겠다는 단추는 판단이 골라도 누르지 않는다")
+    void pressesOnlyClosingNotice() {
+        assertThat(entrancePresses("https://login.example.com/", "광고 닫기")).isEqualTo(1);
+        assertThat(entrancePresses("https://login.example.com/", "혜택 소식 받기")).isZero();
+        assertThat(entrancePresses("https://login.example.com/", "쿠폰 받기")).isZero();
+    }
+
+
+    @Test
+    @DisplayName("카드가 읽은 화면이 카드의 사이트와 다른 등록 도메인이면, 판단이 로그인 입구를 골라도 누르지 않는다")
+    void doesNotPressEntranceOutsideSite() {
+        assertThat(entrancePresses("https://login.example.com/", "로그인")).isEqualTo(1);
+        assertThat(entrancePresses("https://login.other.net/", "로그인")).isZero();
+    }
+
+
+    /** 그 주소의 화면에 입구 단추 하나만 있고 판단이 그 단추를 골랐을 때 카드 읽기가 누른 횟수다. */
+    private static long entrancePresses(String url, String label) {
+        LoginScreens elements = JudgeDoubles.screens();
+        when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(new LoginScreenDigest(url, "첫 화면", 5, List.of(),
+            List.of(new LoginScreenDigest.Element(2, "button", "", "", label)), List.of())));
+        AtomicInteger presses = new AtomicInteger();
+        doAnswer(call -> {
+            presses.incrementAndGet();
+            return PressOutcome.PRESSED;
+        }).when(elements).attempt(any(), any(), any(), any());
+        LoginEntry entry = entry(false);
+        entry.site = "example.com";
+        judging(elements, "{\"login\": true, \"stage\": \"credentials\", \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"auto\": 2}")
+            .card(entry, "T1", form(), true);
+        return presses.get();
     }
 }

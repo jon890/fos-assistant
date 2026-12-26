@@ -1,6 +1,6 @@
 package com.bifos.assistant.connector.offer.application;
 
-import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
+import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.BrowserRelogin;
@@ -49,7 +49,7 @@ class PrepareRelogins {
 
 
     /**
-     * 막은 꺼내기면 주인에게 알리고, 방금 적은 로그인 카드가 저장한 로그인의 결과를 이어받게 한다. 카드는 남은 로그인 탭(인증번호 단계 등)과 함께 값을 저장해도 되는지의 답과
+     * 막은 꺼내기면 주인에게 알리고, 방금 적은 로그인 카드가 저장한 로그인의 결과를 이어받게 한다. 카드는 남은 로그인 탭(인증번호 단계 등)과 함께
      * 사이트가 로그인을 막았다는 표시를 받으므로, 남은 탭이 없어도 넘긴다. 카드가 없으면 남은 탭을 닫는다. 던지지 않는다.
      *
      * @param card 방금 적은 열린 로그인 카드

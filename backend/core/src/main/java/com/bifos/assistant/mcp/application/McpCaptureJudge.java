@@ -45,19 +45,23 @@ public class McpCaptureJudge {
     /**
      * 바깥 글을 읽지 않는다고 보는 도구다. 대화가 이 밖의 도구를 시작했으면 그 대화에서 남긴 기억에 {@code EXTERNAL} 표시가 붙는다(ADR-20261204 / memory-auto-save).
      *
+     * <p>맡은 에이전트가 늘 부르는 {@code agent_report} 는 저장 여부와 서버가 정한 거절 글만 돌려줘 넣는다. {@code skills_list} 는 시스템 지시문의 스킬 색인에 이미 있는
+     * 스킬의 이름과 설명만 돌려주고, 색인이 줄인 설명의 뒷부분도 {@code fos-ctx} 가 {@code skill_manage} 를 막아 모델이 바깥 글을 적을 수 없어 넣는다.
+     *
      * <p>{@code agent_status} 와 {@code agent_stop} 은 맡긴 실행의 답을 돌려주므로 넣지 않는다. 그 답에 바깥 글이 실릴 수 있다.
-     * {@code skill_view} 도 넣지 않는다. 같은 toolset 의 {@code skill_manage} 가 다른 대화에서 읽은 글을 스킬에 써 둘 수 있다.
+     * {@code skill_view} 도 넣지 않는다. 사람이 올리거나 플러그인이 넣은 스킬의 본문과 참고 파일에 바깥 글이 있을 수 있다.
      * 할 일 제목을 돌려주는 {@code follow_up_list} 와 {@code follow_up_done} 도 넣지 않는다. 예약 작업의 실행이 바깥 글을 읽고 적은
      * 제목일 수 있다. {@code memory_search} 는 {@code memory_read} 와 같은 요청자의 기억만 돌려준다. 빠뜨리면 기억을 찾기만 한 대화도
      * 바깥 글을 읽은 대화가 되어 표시가 붙는다. {@code tool_search} 와 {@code tool_describe} 는 도구 정의만 읽는다. 실행을 중계하는 {@code tool_call} 은 넣지 않는다.
      * 작업의 지시문을 돌려주는 {@code task_read} 도 넣지 않는다. 바깥 글을 읽은 실행이 그 글을 지시문에 옮겨 두었을 수 있다.
      */
-    static final Set<String> INTERNAL_TOOLS = Set.of(
+    public static final Set<String> INTERNAL_TOOLS = Set.of(
         "mcp__fos_assistant__memory_read",
         "mcp__fos_assistant__memory_search",
         "mcp__fos_assistant__user_profile_read",
         "mcp__fos_assistant__user_profile_update",
         "mcp__fos_assistant__memory_remember",
+        "mcp__fos_assistant__memory_set_kinds",
         "mcp__fos_assistant__follow_up_propose",
         "mcp__fos_assistant__memory_forget",
         "mcp__fos_assistant__knowledge_write",
@@ -72,9 +76,11 @@ public class McpCaptureJudge {
         "mcp__fos_assistant__task_set_state",
         "mcp__fos_assistant__task_delete",
         "mcp__fos_assistant__agent_delegate",
+        "mcp__fos_assistant__agent_report",
         "mcp__fos_assistant__artifact_write",
         "mcp__fos_assistant__file_space_put",
         "todo",
+        "skills_list",
         "tool_search",
         "tool_describe");
 
@@ -155,7 +161,7 @@ public class McpCaptureJudge {
         }
         Instant since = turnQuestions.externalReadSince(conversation, origin.hermesSessionId()).orElse(null);
         return originOf(caller, origin, since, externalReadOutsidePaste(conversation, since, TOOLS_AROUND_SITE_WRITE)
-            || executionEvents.existsMissedEventsInConversation(conversation, since == null ? Instant.EPOCH : since)
+            || missedEvents(conversation, since)
             || !knowledgeTrail.readOnlyInternal(conversation, since));
     }
 
@@ -211,19 +217,19 @@ public class McpCaptureJudge {
 
     /**
      * 그 대화가 바깥 글을 읽었는가. 기록({@code memory_capture.external_read})에도 남긴다. 기본 대화의 옮긴 줄을 답장으로 집은 대화도
-     * 바깥 글을 읽은 대화다. 그 줄의 원문을 만든 도구 사건은 다른 대화에 있다(single-chat-ui 설계 DECISION3).
+     * 바깥 글을 읽은 대화다. 그 줄의 원문을 만든 도구 사건은 다른 대화에 있다(single-chat-ui 설계 DECISION3). 비서가 쓴 제안의 시작 글을 누른 대화도 같다.
      *
      * <p>기본 대화는 지금 Hermes session 의 첫 실행부터 본다. 아침 브리핑이 메일을 읽은 날은 그날 내내 표시가 붙고, 다음 날 새 session 에서는
      * 붙지 않는다(single-chat-ui 스펙 REQ12, 사용자 2026-11-30). 그 밖의 대화는 대화 전체를 본다.
      */
-    boolean externalRead(Long conversationId) {
+    public boolean externalRead(Long conversationId) {
         return externalReadOutsidePaste(conversationId, turnQuestions.externalReadSince(conversationId).orElse(null), INTERNAL_TOOLS);
     }
 
 
     /** 붙여넣은 글을 읽은 것은 바깥 글로 세지 않는다. */
     private boolean externalReadOutsidePaste(Long conversationId, Instant since, Set<String> internalTools) {
-        if (turnQuestions.repliedToTransfer(conversationId, since)) {
+        if (turnQuestions.outsideTextArrived(conversationId, since)) {
             return true;
         }
         if (!outsideToolStarted(conversationId, since, internalTools)) {
@@ -256,8 +262,14 @@ public class McpCaptureJudge {
      *
      * @param since 이 시각부터 본다. null 이면 대화 전체다
      */
-    boolean externalRead(Long conversationId, Instant since, Set<String> internalTools) {
-        return outsideToolStarted(conversationId, since, internalTools) || turnQuestions.repliedToTransfer(conversationId, since);
+    public boolean externalRead(Long conversationId, Instant since, Set<String> internalTools) {
+        return outsideToolStarted(conversationId, since, internalTools) || turnQuestions.outsideTextArrived(conversationId, since);
+    }
+
+
+    /** 그 대화에서 {@code since} 뒤에 시작한 실행 가운데 사건을 다 받지 못한 것이 있는가. null 이면 대화 전체다. */
+    public boolean missedEvents(Long conversationId, Instant since) {
+        return executionEvents.existsMissedEventsInConversation(conversationId, since == null ? Instant.EPOCH : since);
     }
 
 

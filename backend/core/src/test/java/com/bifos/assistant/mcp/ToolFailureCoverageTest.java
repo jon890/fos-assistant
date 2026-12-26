@@ -24,9 +24,11 @@ class ToolFailureCoverageTest {
         "com.bifos.assistant.connector.approval.application.ConnectorFinancialIntake",
         "com.bifos.assistant.connector.approval.application.ConnectorFinancialProducer",
         "com.bifos.assistant.mcp.presentation.ToolGuardController",
-        "com.bifos.assistant.orchestration.application.EventToolGuard",
+        "com.bifos.assistant.orchestration.trace.application.EventToolGuard",
         "com.bifos.assistant.mcp.application.McpToolService",
-        "com.bifos.assistant.mcp.application.McpConnectorListTool",
+        "com.bifos.assistant.mcp.tool.connector.application.McpConnectorListTool",
+        "com.bifos.assistant.mcp.tool.conversation.application.McpConversationTools",
+        "com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected",
         "com.bifos.assistant.mcp.presentation.McpRpc");
     /** 실패 글을 끝 줄이 붙은 {@code String} 으로 두는 클래스와 그 상수다. 이름 규칙 대신 상수를 하나씩 본다. */
     private static final Map<String, List<String>> STRING_FAILURES = Map.of(

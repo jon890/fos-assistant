@@ -1,0 +1,26 @@
+package com.bifos.assistant.mcp.tool.followup.application.dto;
+
+import com.fasterxml.jackson.annotation.JsonValue;
+import java.util.Locale;
+
+/** 끝내기 도구가 모델과 실행 기록에 남기는 상태다. */
+public enum FollowUpReplyStatus {
+    DONE,
+    /** 확인 카드를 띄웠다. */
+    CONFIRM,
+    /** 누르지 않은 확인 카드가 이미 있다. */
+    CONFIRM_EXISTS,
+    ALREADY_CLOSED,
+    NOT_DIRECTED,
+    AMBIGUOUS,
+    NOT_ACCEPTED,
+    NOT_FOUND,
+    TOO_MANY,
+    UNAVAILABLE;
+
+
+    @JsonValue
+    public String wire() {
+        return name().toLowerCase(Locale.ROOT);
+    }
+}

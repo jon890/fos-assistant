@@ -6,7 +6,8 @@ import { useReportOpenFollowUps } from "@/components/shell/todo-dot";
 import { FollowUpCard } from "./follow-up-card";
 import { useCardRead } from "./use-card-read";
 
-const REREAD_ON = ["attention"] as const;
+/** 다른 기기에서 받아들인 제안이 남아 보이지 않게, 화면이 다시 앞으로 올 때도 읽는다 */
+const REREAD_ON = ["attention", "visible"] as const;
 
 /** 기한이 이른 것부터, 기한이 없는 것은 뒤에 둔다. 같으면 서버 순서(만든 순)다. */
 function dueOrder(a: RoomFollowUp, b: RoomFollowUp): number {
@@ -23,7 +24,7 @@ function dueOrder(a: RoomFollowUp, b: RoomFollowUp): number {
  * <p>답 아래에는 그 답이 낸 줄을 그린다. 그 답이 지금 보이지 않는(다시 생성으로 숨은 버전, 아직 받지 않은 앞 기록, 답이 없는 turn) 제안은 대화
  * 맨 아래에 그린다(chat-flow-only spec REQ4). 챙기는 할 일은 앞 기록에 쌓인 것이라 메인 내비게이션의 「할 일」 화면이 갖고, 그 답이 보이면 답 아래에도
  * 상태가 보인다. 읽을 때마다 열린 할 일 수를 「할 일」 곳의 점에 알린다. 할 일 제안은 turn 도중 저장되고 사건이 없으므로 `refreshKey`(답이 끝난
- * 것이 올린다)와 할 일을 바꾼 사건(`ATTENTION_CHANGED_EVENT`)에 다시 읽는다. 기본 대화가 아니면 읽지 않고 아무것도 그리지 않는다.
+ * 것이 올린다)와 할 일을 바꾼 사건(`ATTENTION_CHANGED_EVENT`), 화면이 앞으로 돌아올 때 다시 읽는다. 기본 대화가 아니면 읽지 않고 아무것도 그리지 않는다.
  */
 export function useRoomFollowUps({
   conversationId,

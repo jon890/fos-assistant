@@ -6,6 +6,7 @@ import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest.Element;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest.Text;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -166,4 +167,22 @@ class LoginScreenDigestTest {
         assertThat(LoginScreenDigest.siteMessage(emoji, List.of())).contains("나".repeat(99));
         assertThat(LoginScreenDigest.siteMessage("FOS-TEST-USER 계정을 찾을 수 없습니다", List.of("fos-test-user"))).isEmpty();
     }
+
+
+    @Test
+    @DisplayName("비밀번호 화면의 해시는 이름표만 달라도 다르고, 이름표와 이름이 모두 빈 칸이나 끼워진 화면의 칸이면 없다")
+    void passwordScreenNeedsNamedTopField() {
+        assertThat(passwordScreen("비밀번호", "pw")).isPresent().isNotEqualTo(passwordScreen("계좌 비밀번호", "pw"));
+        assertThat(passwordScreen("비밀번호", "")).isPresent();
+        assertThat(passwordScreen("", "")).isEmpty();
+        LoginScreenDigest.Element inner = new LoginScreenDigest.Element(1, "input", "password", "", "비밀번호").in(1);
+        assertThat(new LoginScreenDigest(List.of(), List.of(inner)).passwordScreens()).isEmpty();
+    }
+
+
+    private static Optional<String> passwordScreen(String label, String name) {
+        return new LoginScreenDigest("https://login.example.com/login", "로그인", 1, List.of(),
+            List.of(new LoginScreenDigest.Element(1, "input", "password", "", label, "", name, "", -1, "", false)), List.of()).passwordScreen(1);
+    }
+
 }

@@ -165,7 +165,9 @@ test("지금 하기가 실패하면 까닭을 보이고 다시 누를 수 있으
     });
     expect(created.ok(), await created.text()).toBeTruthy();
     const { id } = (await created.json()) as { id: string };
-    const refused = await page.request.post(`/api/follow-ups/${id}/start`);
+    const refused = await page.request.post(`/api/follow-ups/${id}/start`, {
+      data: { proposal: false },
+    });
     expect(refused.status()).toBe(409);
     expect(((await refused.json()) as { code: string }).code).toBe(
       "FOLLOW_UP_STATE_CONFLICT",
@@ -220,7 +222,10 @@ test("답이 도는 중에 지금 하기를 누르면 대기 말풍선 하나로
   await page.route(
     `**/api/follow-ups/${START_ID}/start`,
     async (route: Route) => {
-      expect(route.request().postData(), "보낼 글을 요청에 담는다").toBeNull();
+      expect(
+        route.request().postDataJSON(),
+        "글 없이 챙기는 할 일을 눌렀다고만 알린다",
+      ).toEqual({ proposal: false });
       const url = `/api/chat/conversations/${roomId}/pending`;
       const { items } = (await (await page.request.get(url)).json()) as {
         items: { text: string }[];

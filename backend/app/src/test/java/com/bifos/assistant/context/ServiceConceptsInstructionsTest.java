@@ -44,6 +44,16 @@ class ServiceConceptsInstructionsTest {
 
     @ParameterizedTest
     @EnumSource(InstructionScope.class)
+    @DisplayName("연결해 달라는 한마디면 작업 지식에서 하려는 일을 찾아 로그인 뒤 그 일까지 이어서 하라고 알린다")
+    void connectRequestContinuesToTheWorkFoundInKnowledge(InstructionScope scope) {
+        String instructions = assembler.withResponseInstructions(AssembledContext.empty(), TestContextAssemblers.USER, scope).instructions();
+
+        assertThat(instructions).containsSubsequence("외부 서비스 연결", "한마디뿐이면", "task_knowledge_read", "then 을 true 로");
+    }
+
+
+    @ParameterizedTest
+    @EnumSource(InstructionScope.class)
     @DisplayName("개념 목록은 사람마다 다른 기억 글보다 앞에 있다")
     void conceptListComesBeforeMemoryText(InstructionScope scope) {
         String memory = "# 지금 묻는 사람에 대해 아는 것\n- 기억 본문";
@@ -91,7 +101,7 @@ class ServiceConceptsInstructionsTest {
         String connectionLine = blockStartingWith(instructions, "- 외부 서비스 연결");
 
         assertThat(connectionLine)
-            .contains("목록에 없으면 공식 웹 주소를 찾고", "공식 사이트를 확인했으면 그 주소로 service_connect", "browser_page_read",
+            .contains("목록에 없으면 공식 웹 주소를 찾고", "주소를 모르면 먼저 task_knowledge_read 의 site 에", "code 가 있으면 답의 첫 줄에", "공식 사이트를 확인했으면 그 주소로 service_connect", "browser_page_read",
                 "로그인 카드", "연결했다고 말하지 않는다", "그 매장의 공식 웹 주소를 먼저 묻고 답을 기다린다", "/connections")
             .doesNotContain("없다고 알리고");
     }

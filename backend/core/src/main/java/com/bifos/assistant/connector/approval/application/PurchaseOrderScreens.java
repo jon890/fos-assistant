@@ -7,9 +7,10 @@ import com.bifos.assistant.browser.login.application.port.LoginJudgeRuns;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.connector.approval.application.port.PurchaseOrderTitles;
 import com.bifos.assistant.connector.financial.domain.PurchasePaymentEvidence;
+import com.bifos.assistant.shared.util.ModelAnswerJson;
+import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import java.nio.charset.StandardCharsets;
-import java.util.LinkedHashMap;
-import java.util.Map;
+import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -70,22 +71,24 @@ public class PurchaseOrderScreens {
             log.info("주문 화면 판단 건너뜀: reason=screen");
             return false;
         }
-        Map<String, Object> order = approved(titles.title(browserKey.userId(), productOfferId).orElse(null), approved);
-        Optional<String> input = fit(order, screen.get());
+        Optional<String> input = fit(titles.title(browserKey.userId(), productOfferId).orElse(null), approved, screen.get());
         if (input.isEmpty()) {
             log.warn("주문 화면 판단 실패: ms=0, failure=too_large");
             return false;
         }
         long started = System.nanoTime();
+        boolean completed = false;
         String verdict;
         try {
-            verdict = runs.run(new LoginJudgeRun(browserKey.userId(), originExecutionId, false, INSTRUCTIONS, input.get()))
-                .map(answer -> matches(answer, approved) ? "completed" : "not_completed").orElse("run_failed");
+            Optional<Boolean> matched = runs.run(new LoginJudgeRun(browserKey.userId(), originExecutionId, false, INSTRUCTIONS, input.get()))
+                .map(answer -> matches(answer, approved));
+            completed = matched.orElse(false);
+            verdict = matched.map(same -> same ? "completed" : "not_completed").orElse("run_failed");
         } catch (RuntimeException ex) {
             verdict = ex.getClass().getSimpleName();
         }
         log.info("주문 화면 판단: verdict={}, ms={}", verdict, (System.nanoTime() - started) / 1_000_000);
-        return "completed".equals(verdict);
+        return completed;
     }
 
 
@@ -103,15 +106,8 @@ public class PurchaseOrderScreens {
      * 금액도 완료다. 금액이 보이지 않으면 상한을 확인할 수 없어 완료가 아니다.
      */
     static boolean matches(String answer, PurchasePaymentEvidence approved) {
-        int start = answer.indexOf('{');
-        int end = answer.lastIndexOf('}');
-        if (start < 0 || end <= start) {
-            return false;
-        }
-        JsonNode node;
-        try {
-            node = JSON.readTree(answer.substring(start, end + 1));
-        } catch (RuntimeException ex) {
+        JsonNode node = ModelAnswerJson.object(answer).orElse(null);
+        if (node == null) {
             return false;
         }
         JsonNode paid = node.path("paidKrw");
@@ -122,19 +118,24 @@ public class PurchaseOrderScreens {
     }
 
 
-    private static Map<String, Object> approved(String title, PurchasePaymentEvidence approved) {
-        Map<String, Object> order = new LinkedHashMap<>();
-        order.put("product", title);
-        order.put("options", approved.options());
-        order.put("quantity", approved.quantity());
-        order.put("chargeKrw", approved.chargeKrw());
-        order.put("orderTotalKrw", approved.orderTotalKrw());
-        return order;
+    /** 모델에 보일 승인한 주문이다. 상품 이름을 모르면 null 로 보낸다. 칸 이름은 지시문이 부르는 이름이다. */
+    @JsonPropertyOrder({"product", "options", "quantity", "chargeKrw", "orderTotalKrw"})
+    private record ApprovedOrder(String product, List<String> options, int quantity, long chargeKrw, long orderTotalKrw) {
+    }
+
+    /** {@code <external-data>} 앞에 둘 글이다. */
+    private record ApprovedInput(ApprovedOrder approved) {
+    }
+
+    /** 모델에 보일 완료 화면이다. */
+    @JsonPropertyOrder({"url", "title", "texts"})
+    private record OrderPage(String url, String title, List<String> texts) {
     }
 
 
     /** 입력이 상한 안에 들 때까지 글 덩어리를 뒤에서부터 덜어 낸다. 다 덜어도 넘으면 빈 값이다. */
-    static Optional<String> fit(Map<String, Object> order, LoginScreenDigest screen) {
+    static Optional<String> fit(String title, PurchasePaymentEvidence approved, LoginScreenDigest screen) {
+        ApprovedOrder order = new ApprovedOrder(title, approved.options(), approved.quantity(), approved.chargeKrw(), approved.orderTotalKrw());
         int count = screen.texts().size();
         String input = input(order, screen);
         while (count > 0 && size(input) > MAX_INPUT) {
@@ -145,14 +146,11 @@ public class PurchaseOrderScreens {
     }
 
 
-    static String input(Map<String, Object> order, LoginScreenDigest screen) {
-        Map<String, Object> page = new LinkedHashMap<>();
-        page.put("url", screen.url());
-        page.put("title", screen.title());
-        page.put("texts", screen.texts().stream().map(LoginScreenDigest.Text::text).toList());
+    private static String input(ApprovedOrder order, LoginScreenDigest screen) {
+        OrderPage page = new OrderPage(screen.url(), screen.title(), screen.texts().stream().map(LoginScreenDigest.Text::text).toList());
         // 화면 글이 감싸기를 닫지 못하게 닫는 표시의 / 를 JSON 의 \/ 로 바꾼다
         String wrapped = JSON.writeValueAsString(page).replace("</", "<\\/");
-        return JSON.writeValueAsString(Map.of("approved", order)) + "\n" + OPEN + "\n" + wrapped + "\n" + CLOSE;
+        return JSON.writeValueAsString(new ApprovedInput(order)) + "\n" + OPEN + "\n" + wrapped + "\n" + CLOSE;
     }
 
 

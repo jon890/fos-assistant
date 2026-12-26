@@ -26,13 +26,14 @@ import com.bifos.assistant.hermes.infra.HttpHermesConnectorClient;
 import com.bifos.assistant.hermes.infra.SandboxAttachmentDirectory;
 import com.bifos.assistant.mcp.domain.AgentToken;
 import com.bifos.assistant.mcp.infra.AgentTokenRepository;
-import com.bifos.assistant.people.domain.AllowedPerson;
-import com.bifos.assistant.people.infra.AllowedPersonRepository;
+import com.bifos.assistant.user.domain.AllowedPerson;
+import com.bifos.assistant.user.infra.AllowedPersonRepository;
 import com.bifos.assistant.shared.auth.AuthProperties;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.InternalResponseContract;
+import com.bifos.assistant.testsupport.TestHermesProperties;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import com.sun.net.httpserver.HttpServer;
@@ -143,8 +144,7 @@ class ConnectorGuardSupportTest {
         });
         remote.start();
         String base = "http://127.0.0.1:" + remote.getAddress().getPort();
-        var actual = new HttpHermesConnectorClient(new HermesProperties("unused", base, "catalog-test-secret", base,
-            null, null, Duration.ofSeconds(1), Duration.ofSeconds(1)),
+        var actual = new HttpHermesConnectorClient(TestHermesProperties.of("unused", base, "catalog-test-secret", base, Duration.ofMillis(700), Duration.ofMinutes(5), Duration.ofSeconds(1), Duration.ofSeconds(1)),
             new SandboxAttachmentDirectory(System.getProperty("java.io.tmpdir")));
         // 공용 mock은 테스트 안에서 직접 만든 실제 HTTP 클라이언트에 위임한다.
         when(hermes.readCatalog()).thenAnswer(invocation -> {

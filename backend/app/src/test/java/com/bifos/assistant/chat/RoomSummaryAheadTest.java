@@ -26,10 +26,10 @@ import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
-import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
-import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
-import com.bifos.assistant.people.domain.AllowedPerson;
-import com.bifos.assistant.people.infra.AllowedPersonRepository;
+import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.user.domain.AllowedPerson;
+import com.bifos.assistant.user.infra.AllowedPersonRepository;
 import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -377,6 +377,7 @@ class RoomSummaryAheadTest {
         TurnHandle handle = turns.open(dad.id(), roomId);
         try {
             assertThat(chat.runDelegationResults(dad, roomId, handle, event -> {
+            }, deferred -> {
             })).isPresent();
         } finally {
             turns.close(handle);
@@ -686,6 +687,7 @@ class RoomSummaryAheadTest {
         TurnHandle handle = turns.open(dad.id(), roomId);
         try {
             chat.runDelegationResults(dad, roomId, handle, event -> {
+            }, deferred -> {
             });
         } catch (ApiException expected) {
             // 결과를 전하는 답이 실패한 상태를 만든다

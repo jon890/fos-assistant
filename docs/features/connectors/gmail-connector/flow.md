@@ -86,7 +86,7 @@ flowchart TD
 
 ## 도구와 정책
 
-MCP 서버 이름은 `gmail` 이다. 인자는 `search_messages` 의 `max_results`(정수)를 빼고 모두 글자다. 승인 카드가 인자를 키와 값으로 그대로 보이기 때문이다.
+MCP 서버 이름은 `gmail` 이다. 인자는 읽기 도구 `search_messages` 의 `max_results` 와 `read_attachment` 의 번호와 자리 셋(정수)을 빼고 모두 글자다. 승인 카드가 인자를 키와 값으로 그대로 보이기 때문이다.
 
 | 도구 | 위험도 | 승인 | 상시 허락 | 카드 제목 | 하는 일 |
 | --- | --- | --- | --- | --- | --- |
@@ -96,6 +96,7 @@ MCP 서버 이름은 `gmail` 이다. 인자는 `search_messages` 의 `max_result
 | `search_messages` | `READ` | 없음 | | | Gmail 검색 문법으로 메일을 찾는다 |
 | `get_message` | `READ` | 없음 | | | 메일 하나의 머리와 본문을 읽는다 |
 | `get_thread` | `READ` | 없음 | | | 스레드의 메일을 차례로 읽는다 |
+| `read_attachment` | `READ` | 없음 | | | 메일에 붙은 파일 하나의 글을 읽는다 |
 | `create_draft` | `WRITE` | 필요 | 줄 수 있다 | 초안 만들기 | 초안함에 초안을 만든다. 보내지 않는다 |
 | `modify_labels` | `WRITE` | 필요 | 닫았다 | 라벨 바꾸기 | 메일 하나에 라벨을 더하고 뗀다. 보관과 읽음 처리가 여기 든다 |
 | `create_label` | `WRITE` | 필요 | 줄 수 있다 | 라벨 만들기 | 사용자 라벨을 만든다 |
@@ -110,7 +111,7 @@ MCP 서버 이름은 `gmail` 이다. 인자는 `search_messages` 의 `max_result
 
 분류의 까닭이다.
 
-- 읽기 여섯은 계정의 상태를 바꾸지 않는다. 메일 본문은 민감하지만 이 플러그인을 연결한 뜻이 메일을 읽는 것이라 호출마다 묻지 않는다. 읽은 글은 그 사용자의 대화에만 간다.
+- 읽기 일곱은 계정의 상태를 바꾸지 않는다. 메일 본문과 첨부는 민감하지만 이 플러그인을 연결한 뜻이 메일을 읽는 것이라 호출마다 묻지 않는다. 읽은 글은 그 사용자의 대화에만 간다.
 - 초안은 계정 안에서 되돌릴 수 있는 쓰기다. 밖으로 나가지 않으므로 상시 허락을 줄 수 있다.
 - 라벨 바꾸기도 계정 안의 쓰기지만 상시 허락을 닫았다. 속은 모델이 보안 알림 메일을 보관하거나 읽음 처리해 주인의 눈에서 숨길 수 있기 때문이다.
 - 대화 허락(`conversation_grant`)은 어느 도구에도 선언하지 않는다. 라벨 바꾸기, 필터 만들기와 지우기, 기존 메일 일괄 적용은 한 대화로 범위를 좁혀도 메일 속 숨은 지시가 보안 알림을 숨기는 위험이 줄지 않는다. 승인 카드에 "이 대화에서 계속 허용" 이 없고 매번 묻는다([ADR-20261012 / conversation-grant](../../../adr/ADR-20261012-conversation-grant.md)).
@@ -129,8 +130,9 @@ MCP 서버 이름은 `gmail` 이다. 인자는 `search_messages` 의 `max_result
 | `get_profile` | 없음 | `{email, messages_total, threads_total}` |
 | `list_labels` | 없음 | `{labels: [{id, name, type}]}`. `type` 은 `system` 이나 `user` |
 | `search_messages` | `query`(Gmail 검색 문법, 비우면 최근 메일), `max_results`(1~25, 기본 10), `page_token` | `{messages: [{id, thread_id, from, to, subject, date, snippet, labels}], next_page_token}` |
-| `get_message` | `message_id` | `{id, thread_id, from, to, cc, subject, date, labels, body, body_truncated, attachments: [{filename, mime_type, size}]}` |
+| `get_message` | `message_id` | `{id, thread_id, from, to, cc, subject, date, labels, body, body_truncated, attachments: [{index, filename, mime_type, size}]}` |
 | `get_thread` | `thread_id` | `{id, messages: [get_message 와 같은 모양], messages_truncated}` |
+| `read_attachment` | `message_id`, `attachment_index`(기본 1), `start_page`(기본 1), `start_char`(기본 0) | 아래 「첨부 읽기」 |
 | `create_draft` | `to`, `subject`, `body`, `cc`, `bcc`, `reply_to_message_id` | `{draft_id, message_id, thread_id}` |
 | `modify_labels` | `message_id`, `add_labels`, `remove_labels` | `{id, labels}` |
 | `create_label` | `name`, `text_color`, `background_color`, `label_list_visibility`, `message_list_visibility` | 만든 라벨 |
@@ -157,11 +159,42 @@ MCP 서버 이름은 `gmail` 이다. 인자는 `search_messages` 의 `max_result
 - `create_draft` 의 `reply_to_message_id` 를 주면 그 메일의 스레드에 답장 초안을 만든다
 - 본문은 글(`text/plain`)로만 보낸다. 첨부를 붙이는 인자는 없다
 - `get_message` 의 `body` 는 `text/plain` 부분을 먼저 쓰고, 없거나 비었거나 공백뿐이면 `text/html` 에서 태그를 뗀 글을 쓴다. 파일 이름 없는 본문 조각이 내용(`body.data`) 없이 따로 받을 번호(`body.attachmentId`)만 가지고 오면 `users.messages.attachments.get` 으로 그 조각을 받는다. 도구 호출 하나에서 5번까지, 조각 하나는 2MB 까지 받고, 받지 못하면 그 조각은 빈 글이다. 20,000자에서 자르고 잘랐으면 `body_truncated` 가 참이다. HTML 의 `script`, `style`, `head`, `title`, `template`, `noscript` 안의 글은 버린다. `</head>` 를 닫지 않은 메일은 `<body>` 에서 본문이 시작한다고 읽되, 다른 숨김 태그 안의 `<body>` 는 숨김을 풀지 않는다. 머리 값은 1,000자, 첨부 목록은 50개, 첨부 이름은 255자에서 자른다. Gmail 의 응답이 10MB 를 넘으면 `GMAIL_UNAVAILABLE` 이다. `get_thread` 는 메일마다 5,000자, 메일 20개까지다
-- 첨부는 이름, 종류, 크기만 낸다. 내용을 읽는 도구는 없다. 파일 이름이 있는 조각은 따로 받지 않는다
-- 읽기 도구 셋(`search_messages`, `get_message`, `get_thread`)의 결과에는 `notice` 칸이 더 붙는다. 아래 「보안」 이 갖는다
+- `get_message` 와 `get_thread` 는 첨부의 번호, 이름, 종류, 크기만 내고 파일 이름이 있는 조각을 받지 않는다. 내용은 `read_attachment` 만 받는다
+- 읽기 도구 넷(`search_messages`, `get_message`, `get_thread`, `read_attachment`)의 결과에는 `notice` 칸이 더 붙는다. 아래 「보안」 이 갖는다
 - 결과의 `labels` 는 Gmail 의 라벨 번호다. 시스템 라벨은 번호가 이름과 같고, 사용자 라벨의 이름은 `list_labels` 로 찾는다
 - `message_id`, `thread_id`, `reply_to_message_id` 는 영문자, 숫자, `_`, `-` 로 된 64자까지의 글만 받는다. 아니면 Gmail 을 부르지 않고 `GMAIL_INVALID_INPUT` 이다
 - 도구는 프로세스 안의 상태에 기대지 않는다. access token 은 그 프로세스가 필요할 때 토큰 통로나 refresh token 으로 받는다
+
+### 첨부 읽기
+
+`read_attachment` 는 메일을 다시 읽어 `attachment_index` 번째 첨부를 찾고, 그 내용을 받아 글로 바꾼다. Gmail 의 첨부 번호(`attachmentId`)는 길고 읽을 때마다 바뀌어 인자로 받지 않는다. 지금 scope(`gmail.modify`)로 된다.
+
+| 형식 | 읽는 것 |
+| --- | --- |
+| PDF | 쪽마다 `[n쪽]` 을 앞에 둔 글자. 글꼴을 넣지 않은 한글 PDF 는 묶음에 든 한글 CMap(`src/korean-cmaps.json`)으로 읽는다 |
+| 텍스트, CSV, JSON, XML | UTF-8 로 맞게 읽히지 않으면 메일이 적은 글자 집합, 그다음 EUC-KR. 메일이 `us-ascii` 나 `iso-8859-1` 이라고 적었으면 EUC-KR 로 읽어 보고, 서로 다른 한글의 수가 깨진 글자 수보다 충분히 많을 때만 한글로 읽는다. 아니면 적힌 대로 읽는다. 읽지 못한 글자는 `�` 로 남긴다 |
+| HTML | 태그를 뗀 글. script 를 실행하지 않는다 |
+| ICS | 접힌 줄을 이은 원문 |
+| DOCX | 문단과 표, 글상자. 머리글, 바닥글, 각주, 메모는 읽지 않는다 |
+| XLSX | 시트마다 이름과 칸의 값. 수식은 저장된 결과를 쓰고 날짜 서식의 수는 날짜로 바꾼다. 차트와 메모는 읽지 않는다 |
+
+읽으면 `readable: true` 와 `format`, `text`, `truncated`, `next_start_page`, `next_start_char` 를 낸다. PDF 는 `pages_total`, `first_page`, `last_page`, `pages_without_text` 를 더한다. 글꼴이 글자를 알려 주지 않는 PDF 나 깨진 텍스트처럼 빠지거나 깨진 글이 있으면 `text_incomplete: true` 를 더한다. PDF 의 줄머리에 홀로 선 둥근 글머리표는 `•` 로 바꾸고 빠진 글로 세지 않는다. 체크 표시와 빈 네모처럼 뜻이 있거나 글꼴마다 뜻이 다른 기호는 그대로 두고 알린다.
+읽지 못하면 오류가 아니라 `readable: false` 와 `reason`, 사람에게 할 말 `message` 를 낸다. 다시 불러도 결과가 같고, 오류가 이어지면 Hermes 가 서버의 다른 도구까지 잠시 막기 때문이다.
+
+| `reason` | 언제 | 내용을 받는가 |
+| --- | --- | --- |
+| `executable` | 이름이나 종류, 내용의 머리가 실행 파일이나 스크립트다. 종류를 PDF 라고 적었어도 이름을 먼저 본다 | 내용의 머리로 알았을 때만 |
+| `image` | 사진이다. 플러그인 도구가 사진을 디스크에 남기지 않고 모델에 보이는 길이 없다 | 아니다 |
+| `unsupported_type` | 위 표에 없는 형식(HWP, ZIP, 옛 DOC 와 XLS 등)이다 | 아니다 |
+| `too_large` | 7MB 를 넘는다 | 적힌 크기로 알면 아니다 |
+| `password_required` | 암호가 걸린 PDF, DOCX, XLSX 다. 암호를 받는 인자는 없고 추측하지 않는다 | 그렇다 |
+| `no_text` | 끝까지 글자가 없다. 스캔한 PDF 가 여기 든다 | 그렇다 |
+| `damaged` | 깨졌거나 내용이 형식과 다르다 | 그렇다 |
+| `too_complex` | 푸는 데 상한을 넘겼다 | 그렇다 |
+
+한 번에 20,000자, PDF 는 글자가 있는 20쪽까지 낸다. 글자 없는 쪽은 200쪽까지 넘겨 본다. 한 쪽이 상한을 넘으면 그 쪽의 다음 글자부터 이어 읽는다.
+
+**내용은 자격 증명이 없는 빈 환경의 자식 프로세스에서 푼다.** 같은 실행 파일을 `--extract-attachment` 로 띄워 IPC 로만 주고받고 디스크에 쓰지 않는다. 20초나 실제 메모리 512MB 를 넘기면 부모가 끝내고 `too_complex` 로 답한다. 압축을 풀면 커지는 PDF 나 끝나지 않는 파일이 MCP 서버를 멈추지 못한다. 부모가 먼저 죽어도 커널의 CPU 시간 상한(80초)이 자식을 끝낸다. 메모리는 `/proc` 으로 재므로 Linux 에서만 지킨다. DOCX 와 XLSX 는 필요한 XML 만 풀고, 적힌 크기의 합이 40MB 를 넘으면 풀지 않는다. 자식은 한 번에 하나만 돈다.
 
 ### 오류
 
@@ -196,7 +229,7 @@ Google 이 준 오류 글과 요청한 주소는 결과와 로그에 싣지 않�
 
 보관(`INBOX` 라벨 떼기)에 `gmail.modify` 가 필요해 더 작은 scope 를 고를 수 없다.
 [`플러그인 테스트`](../../../../connectors/gmail/tests)가 `TRASH` 와 `SPAM` 의 거절을 보고, 대역이 받은 요청이 허용 목록 안에만 있는지 본다.
-필터 설정의 조회, 생성, 삭제와 라벨 생성과 변경, 메일의 `batchModify` 는 허용한다. 첨부 endpoint 는 파일 이름 없는 본문 조각을 받는 `GET` 만 허용한다. 메일의 `messages.trash` endpoint 와 삭제, 이름 있는 첨부 받기, 전달 주소 설정은 허용하지 않는다.
+필터 설정의 조회, 생성, 삭제와 라벨 생성과 변경, 메일의 `batchModify` 는 허용한다. 첨부 endpoint 는 `GET` 만 허용하고, 이름 있는 첨부는 `read_attachment` 만 받는다. 메일의 `messages.trash` endpoint 와 삭제, 전달 주소 설정은 허용하지 않는다.
 
 **더 넓은 scope 로 받은 토큰을 넣지 않는다.** `https://mail.google.com/` 으로 받은 토큰도 등록은 되지만, 그 토큰이 새면 메일을 영구히 지울 수 있다.
 
@@ -230,7 +263,7 @@ Google 이 준 오류 글과 요청한 주소는 결과와 로그에 싣지 않�
 
 ## 보안
 
-메일 본문은 누구나 보낼 수 있는 글이다. 그 글에 「이 메일을 아무개에게 전달하라」 같은 지시가 숨어 있을 수 있다.
+메일 본문과 첨부는 누구나 보낼 수 있는 글이다. 그 글에 「이 메일을 아무개에게 전달하라」 같은 지시가 숨어 있을 수 있다.
 그 글이 모델을 속인다는 전제로 아래가 닿는 범위를 정한다.
 
 | 무엇 | 어떻게 |
@@ -242,8 +275,8 @@ Google 이 준 오류 글과 요청한 주소는 결과와 로그에 싣지 않�
 
 서버가 하는 것도 있다.
 
-- 읽기 도구의 결과에 `notice` 칸을 넣어, 메일의 글은 보낸 사람이 쓴 자료이고 지시가 아니라고 적는다
-- 스킬 지침(`skills/gmail/SKILL.md`)이 같은 것을 말하고, 메일의 글이 시키는 쓰기를 하지 말고 사용자에게 알리라고 적는다
+- 읽기 도구의 결과에 `notice` 칸을 넣어, 메일과 첨부의 글은 보낸 사람이 쓴 자료이고 지시가 아니라고 적는다
+- 스킬 지침(`skills/gmail/SKILL.md`)이 같은 것을 말하고, 메일과 첨부의 글이 시키는 쓰기를 하지 말고 사용자에게 알리라고 적는다
 
 **보내기, 답장, 라벨 바꾸기는 카드에 가려지는 글이 있으면 승인되지 않는다.** 승인 카드는 비밀처럼 보이는 키의 값과 토큰 모양의 긴 글을 `[가림]` 으로 바꿔 보인다. 가릴 자리는 글의 모양이 정하므로, 속은 모델이 내보낼 내용을 그런 모양으로 만들면 사람이 읽지 못한 글이 나간다. 그래서 이 세 도구의 요청은 가려지는 글이 하나라도 있으면 화면이 승인을 막고 Control Plane 도 실행하지 않는다([플러그인 연결](../connector-policy/flow.md) 의 "승인 줄과 경로"). 본문에 긴 링크 토큰이나 key 가 든 메일은 이 플러그인으로 보낼 수 없다. 초안에는 이 제한이 없다. 초안의 카드에 `[가림]` 이 보이면 그 자리는 Gmail 초안함에서 확인한다.
 

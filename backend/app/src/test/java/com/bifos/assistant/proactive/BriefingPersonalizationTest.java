@@ -27,8 +27,8 @@ import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.hermes.domain.ConnectorTool;
 import com.bifos.assistant.hermes.domain.ConnectorUnknownErrors;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
-import com.bifos.assistant.orchestration.application.AgentDelegationService;
-import com.bifos.assistant.orchestration.application.dto.DelegationResult;
+import com.bifos.assistant.orchestration.delegation.application.AgentDelegationService;
+import com.bifos.assistant.orchestration.delegation.application.dto.DelegationResult;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -181,7 +181,7 @@ class BriefingPersonalizationTest extends EventWatchTestSupport {
 
 
     @Test
-    @DisplayName("지침을 저장한 사용자의 브리핑 지시 맨 끝에 사용자 지침 구역과 두 글이 있고, 입력의 지금 시각에 요일이 있다")
+    @DisplayName("지침을 저장한 사용자의 브리핑 입력 맨 끝에 사용자 지침 구역과 두 글이 있고, 입력의 지금 시각에 요일이 있다")
     void briefingCarriesUserGuides() throws InterruptedException {
         lineTool("{\"lines\":[\"새 메모 2건\"]}");
         briefings.updateInstruction(user, "월요일엔 이번 주 일정 먼저. 반말로 짧게");
@@ -192,20 +192,19 @@ class BriefingPersonalizationTest extends EventWatchTestSupport {
 
         HermesRunCommand sent = briefingCommand();
         assertThat(sent.input()).contains("지금 시각: 2026-11-03T07:00 (Asia/Seoul, 화요일)", "새 메모 2건");
+        assertThat(sent.input()).endsWith("사용자 지침(사용자가 이 브리핑에 바라는 것을 직접 쓴 글이다)\n\n[브리핑 전체]\n월요일엔 이번 주 일정 먼저. 반말로 짧게"
+            + "\n\n[메모]\n개인 메모는 빼 줘");
         String instructions = sent.instructions();
-        int section = instructions.indexOf("사용자 지침(사용자가 이 브리핑에 바라는 것을 직접 쓴 글이다)");
-        assertThat(section).as("기본 지시 뒤").isGreaterThan(instructions.indexOf("[SILENT]"));
-        assertThat(instructions.substring(section)).contains(
+        assertThat(instructions).doesNotContain("[브리핑 전체]", "개인 메모는 빼 줘").contains(
             "무엇을 넣고 뺄지, 순서, 길이, 말투만 바꾸고 위 규칙을 넘지 않는다",
             "기억에 있는 브리핑 선호와 사용자 지침이 다르면 사용자 지침을 따른다",
-            "[브리핑 전체]\n월요일엔 이번 주 일정 먼저. 반말로 짧게",
-            "[메모]\n개인 메모는 빼 줘");
+            "이번 입력 끝의 「사용자 지침」 구역만 따른다");
         assertThat(instructions).contains("사용자 지침(브리핑 전체나 그 서비스)이 빼라고 한 것은 뺀다");
     }
 
 
     @Test
-    @DisplayName("지침이 빈 사용자의 브리핑은 지시에 사용자 지침 구역이 없고 입력은 요일만 더해진다")
+    @DisplayName("지침이 빈 사용자의 브리핑은 사용자 지침 구역이 없고 입력은 요일만 더해진다")
     void emptyGuidesLeaveBriefingAsIs() throws InterruptedException {
         lineTool("{\"lines\":[\"새 메모 2건\"]}");
         stub().willAnswer(command -> answer(BRIEFING));
@@ -214,12 +213,13 @@ class BriefingPersonalizationTest extends EventWatchTestSupport {
 
         HermesRunCommand sent = briefingCommand();
         assertThat(sent.input()).contains("지금 시각: 2026-11-03T07:00 (Asia/Seoul, 화요일)");
-        assertThat(sent.instructions()).doesNotContain("사용자 지침").contains("빠뜨리지 말고 답에 넣되 말은 다듬어도 된다");
+        assertThat(sent.input()).doesNotContain("사용자 지침");
+        assertThat(sent.instructions()).contains("빠뜨리지 말고 답에 넣되 말은 다듬어도 된다");
     }
 
 
     @Test
-    @DisplayName("끈 서비스의 지침은 남아 있지만 지시에 들어가지 않고, 다시 켜면 다시 들어간다")
+    @DisplayName("끈 서비스의 지침은 남아 있지만 입력에 들어가지 않고, 다시 켜면 다시 들어간다")
     void disabledServiceGuideStaysButLeavesInput() throws Exception {
         lineTool("{\"lines\":[]}");
         addSecondService();
@@ -229,7 +229,7 @@ class BriefingPersonalizationTest extends EventWatchTestSupport {
 
         fire(SEVEN);
 
-        assertThat(briefingCommand().instructions()).doesNotContain("업무 메모만 말해 줘", "[메모]");
+        assertThat(briefingCommand().input()).doesNotContain("업무 메모만 말해 줘", "[메모]");
         assertThat(briefings.withConnectors(user.id(), briefings.get(user)).connectors())
             .filteredOn(row -> row.connectorId().equals(CONNECTOR)).singleElement()
             .satisfies(row -> assertThat(row.instruction()).as("끈 동안 지침 글은 남는다").isEqualTo("업무 메모만 말해 줘"));
@@ -237,7 +237,7 @@ class BriefingPersonalizationTest extends EventWatchTestSupport {
 
         fire(SEVEN.plusSeconds(86_400));
 
-        assertThat(briefingCommand().instructions()).contains("[메모]\n업무 메모만 말해 줘");
+        assertThat(briefingCommand().input()).contains("[메모]\n업무 메모만 말해 줘");
     }
 
 
@@ -263,7 +263,7 @@ class BriefingPersonalizationTest extends EventWatchTestSupport {
         TaskRun finished = fire(SEVEN);
 
         assertThat(finished.status()).isEqualTo(TaskRunStatus.SUCCEEDED);
-        assertThat(briefingCommand().instructions()).contains("[브리핑 전체]\n반말로 짧게").doesNotContain("[메모]", "업무 메모만");
+        assertThat(briefingCommand().input()).contains("[브리핑 전체]\n반말로 짧게").doesNotContain("[메모]", "업무 메모만");
     }
 
 
@@ -291,7 +291,7 @@ class BriefingPersonalizationTest extends EventWatchTestSupport {
 
 
     @Test
-    @DisplayName("브리핑 선언이 없는 서비스에 적은 지침도 기본 비서의 브리핑 지시에 들어간다")
+    @DisplayName("브리핑 선언이 없는 서비스에 적은 지침도 기본 비서의 브리핑 입력에 들어간다")
     void guideOfServiceWithoutBriefingDeclarationReachesInstructions() throws InterruptedException {
         jdbc.update("DELETE FROM agent_connector_binding WHERE agent_id = ?", agent.id());
         bind(primary);
@@ -301,7 +301,7 @@ class BriefingPersonalizationTest extends EventWatchTestSupport {
         TaskRun finished = fire(SEVEN);
 
         assertThat(finished.status()).isEqualTo(TaskRunStatus.SUCCEEDED);
-        assertThat(briefingCommand().instructions()).contains("[메모]\n이 서비스는 빼 줘");
+        assertThat(briefingCommand().input()).contains("[메모]\n이 서비스는 빼 줘");
     }
 
 

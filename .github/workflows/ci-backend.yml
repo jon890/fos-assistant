@@ -18,7 +18,7 @@ jobs:
   # 그래서 runner 를 늘린다. app 은 묶음 넷(그 가운데 admin 은 core 와 한 job), MySQL 검사는 hash 로 둘로 나눈다(-PtestShard, backend/build.gradle.kts 의 testShardPackages).
   # 갈래마다 준비와 컴파일에 약 2분이 들어 job 을 늘릴수록 runner 사용 합과 동시 job 한도의 대기가 는다(2026-12-14).
   # 판정 이름은 backend 하나다. 측정은 ADR-20261202 의 백엔드 단위 검사 시간 절이 갖는다.
-  # core 와 admin 검사를 함께 돌리고, 각 작업은 같은 검사의 준비 단계와 실행 명령을 쓴다.
+  # shared, crypto, user, core 와 admin 검사를 함께 돌리고, 각 작업은 같은 검사의 준비 단계와 실행 명령을 쓴다.
   backend-unit-core:
     name: backend-unit-core admin
     runs-on: ubuntu-latest
@@ -26,7 +26,7 @@ jobs:
     env:
       BACKEND_SUITE: unit
       BACKEND_MODULE: core
-      BACKEND_TASKS: ":core:test :app:test :admin:test -PtestShard=admin"
+      BACKEND_TASKS: ":shared:test :crypto:test :user:test :core:test :app:test :admin:test -PtestShard=admin"
     steps: &backend-steps
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -92,6 +92,9 @@ jobs:
         with:
           name: backend-report-${{ env.BACKEND_MODULE }}-attempt-${{ github.run_attempt }}
           path: |
+            backend/shared/build/test-results
+            backend/crypto/build/test-results
+            backend/user/build/test-results
             backend/core/build/test-results
             backend/admin/build/test-results
             backend/app/build/test-results

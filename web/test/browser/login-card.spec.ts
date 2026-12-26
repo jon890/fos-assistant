@@ -141,11 +141,8 @@ test("카드는 서비스 색 머리 띠와 큰 칸으로 그리고, 접힌 카�
   page,
 }) => {
   const naver = "rgb(3, 199, 90)";
-  // 쇼핑 사이트라 서버가 저장한다고 답한 카드다
-  const saved = {
-    ...STATE,
-    valueSaving: { state: "saved", storedUnused: false },
-  };
+  // 서버가 저장한다고 답한 카드다
+  const saved = { ...STATE, savesLogin: true };
   const { card } = await cardWithLogin(page, saved, [], false);
   // 접힌 카드는 카드 전체가 서비스 색 단추이고 아이콘은 글자로 그린 단순 표시다(스펙 REQ33)
   const open = card.getByTestId("login-card-open");
@@ -425,9 +422,9 @@ test("휴대폰 승인을 기다리면 제목이 무엇이 떴는지 말하고, 
   await expect(settled.card).toContainText(
     "화면에서 남은 로그인 단계를 마쳐 주세요",
   );
-  // 제목은 판단이 쓴 방식으로 무엇이 떴는지 말한다
+  // 제목은 판단이 쓴 방식으로 무엇이 필요한지 말한다. 방식이 어떤 말이어도 읽히는 문장이다
   await expect(settled.card).toContainText(
-    "네이버 화면에 휴대폰 앱 승인이 떴어요",
+    "네이버 로그인에 휴대폰 앱 승인이 필요해요",
   );
   // 접히는 시간이 짧아 누른 뒤 따라 읽으면 놓칠 수 있다. 누르기 전에 화면이 접힘을 시작한 순간부터 빠질 때까지 높이를 프레임마다 적어 둔다
   await page.evaluate(() => {
@@ -760,7 +757,7 @@ test("화면을 읽는 동안 도는 표시를 보이고 1초 뒤 다시 읽어 
   await expect(card.getByTestId("login-card-judging")).toHaveCount(0);
 });
 
-test("제출 중에 응답이 끝나 카드 자리가 바뀌어도 새 카드가 승인 기다림을 보인다 @both", async ({
+test("제출 중에 응답이 끝나 카드 자리가 바뀌어도 카드가 승인 기다림을 보인다 @both", async ({
   page,
 }) => {
   const created = await page.request.post("/api/chat", {
@@ -776,17 +773,12 @@ test("제출 중에 응답이 끝나 카드 자리가 바뀌어도 새 카드가
   );
   let release = () => {};
   const held = new Promise<void>((resolve) => (release = resolve));
-  let reads = 0;
-  let moved = false;
   await page.route(`**/handoffs/${ID}/login`, async (route) => {
     if (route.request().method() === "POST") {
       await held;
       return route.fulfill({ json: SETTLED });
     }
-    if (!moved) return route.fulfill({ json: STATE });
-    // 제출이 잠금을 쥔 동안 새 카드의 처음 읽기는 겹침을 받는다
-    reads += 1;
-    return reads <= 2 ? route.fulfill(BUSY) : route.fulfill({ json: STATE });
+    return route.fulfill({ json: STATE });
   });
   await page.goto(`/chat/${conversationId}?handoff=${conversationId}`);
   const card = page.getByTestId("login-card");
@@ -801,11 +793,13 @@ test("제출 중에 응답이 끝나 카드 자리가 바뀌어도 새 카드가
     false,
   );
 
-  // 응답이 끝나 카드의 자리가 바뀌어 새로 그려진다
-  moved = true;
+  // 응답이 끝나 카드가 대화 맨 아래로 옮겨 간다
   origin = null;
   await events.bump();
-  await expect.poll(() => reads).toBeGreaterThan(0);
+  await expect(
+    page.getByTestId("assistant-message").getByTestId("login-card"),
+  ).toHaveCount(0);
+  await expect(card).toHaveCount(1);
   release();
 
   const next = page.getByTestId("login-card");
@@ -823,11 +817,13 @@ test("새 카드의 처음 읽기가 제출 응답보다 늦게 와도 제출 �
   });
   const { conversationId, executionId } = await created.json();
   const events = await routeHandoffEvents(page, conversationId);
-  let origin: number | null = executionId;
+  let listed = true;
   await page.route(
     `**/api/chat/conversations/${conversationId}/handoffs`,
     (route) =>
-      route.fulfill({ json: [{ ...HANDOFF, originExecutionId: origin }] }),
+      route.fulfill({
+        json: listed ? [{ ...HANDOFF, originExecutionId: executionId }] : [],
+      }),
   );
   let release = () => {};
   const held = new Promise<void>((resolve) => (release = resolve));
@@ -861,9 +857,12 @@ test("새 카드의 처음 읽기가 제출 응답보다 늦게 와도 제출 �
     false,
   );
 
-  // 응답이 끝나 카드의 자리가 바뀌어 새로 그려진다
+  // 목록에서 빠졌다 돌아와 카드가 새로 그려진다
   moved = true;
-  origin = null;
+  listed = false;
+  await events.bump();
+  await expect(card).toHaveCount(0);
+  listed = true;
   await events.bump();
   await expect.poll(() => reads).toBeGreaterThan(0);
   release();

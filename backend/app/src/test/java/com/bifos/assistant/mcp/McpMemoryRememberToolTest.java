@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp;
 
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import com.bifos.assistant.testsupport.McpInvalidParams;
 import java.util.Objects;
 import com.bifos.assistant.task.infra.TaskRunRepository;
@@ -275,6 +277,19 @@ class McpMemoryRememberToolTest {
     }
 
 
+    @ParameterizedTest
+    @ValueSource(strings = {"\"title\": null", "\"content\": 3", "\"summary\": 3", "\"evidence\": 3", "\"sensitive\": \"true\"", "\"memory_id\": \"1\"",
+        "\"kinds\": []", "\"kinds\": [\"career\", \"career\"]", "\"replaces\": []", "\"replaces\": [1, 1]", "\"memory_id\": 1, \"replaces\": [2]", "\"unknown\": 1"})
+    @DisplayName("모양이 틀린 칸이나 모르는 칸이 하나라도 있으면 인자 오류이고 아무것도 저장하지 않는다")
+    void rejectsMalformedArguments(String fields) throws Exception {
+        ObjectNode arguments = remember("과일", "아빠는 배를 좋아한다", null);
+        arguments.setAll((ObjectNode)json.readTree("{" + fields + "}"));
+
+        assertThat(McpInvalidParams.is(body(send(signed(arguments))))).isTrue();
+        assertThat(memoriesOfDad()).isEmpty();
+    }
+
+
     @Test
     @DisplayName("근거가 없거나 질문에 없어도 다듬은 본문은 바로 저장한다")
     void remembersRefinedContentRegardlessOfEvidence() throws Exception {
@@ -542,6 +557,8 @@ class McpMemoryRememberToolTest {
     void marksAfterOutsideTool() throws Exception {
         askedInThisTurn();
         toolStarted("mcp__fos_assistant__memory_read");
+        toolStarted("skills_list");
+        toolStarted("mcp__fos_assistant__agent_report");
 
         assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", "다른 사람은 홍길동이야"))))
             .startsWith("saved=true status=created memory_id=").contains(REMEMBERED);

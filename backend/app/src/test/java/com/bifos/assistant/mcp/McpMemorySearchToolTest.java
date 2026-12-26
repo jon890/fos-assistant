@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.mcp.tool.memory.application.McpMemoryReadTool;
 import com.bifos.assistant.testsupport.McpInvalidParams;
 import com.bifos.assistant.memory.application.dto.MemoryContextBudget;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -25,7 +26,7 @@ import com.bifos.assistant.memory.application.dto.MemorySearchCursor;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.infra.MemoryRepository;
-import com.bifos.assistant.orchestration.application.SubagentSessionRegistrar;
+import com.bifos.assistant.orchestration.trace.application.SubagentSessionRegistrar;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
@@ -39,6 +40,7 @@ import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import com.bifos.assistant.testsupport.TestContextAssemblers;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -133,7 +135,7 @@ class McpMemorySearchToolTest {
     void discoversActuallyOmittedItemAndRecordsOnlySuccessfulRead() throws Exception {
         Memory memory = memories.create(user, MemoryScope.USER, TITLE, BODY, false);
         ContextAssembler small = TestContextAssemblers.of(
-            memories, new ContextProperties(4, null, null, Map.of()), new MemoryContextBudget(0, 32), Clock.systemUTC());
+            memories, new ContextProperties(4, Duration.ofHours(6), Duration.ofDays(180), Map.of()), new MemoryContextBudget(0, 32), Clock.systemUTC());
         AssembledContext assembled = small.assemble(user, run.agentId());
         assertThat(assembled.omittedMemoryIds()).containsExactly(memory.id());
         assertThat(assembled.bundle().items())
@@ -152,7 +154,7 @@ class McpMemorySearchToolTest {
                     item.freshness().name()))
                 .toList());
 
-        Logger logger = (Logger)LoggerFactory.getLogger(McpToolService.class);
+        Logger logger = (Logger)LoggerFactory.getLogger(McpMemoryReadTool.class);
         ListAppender<ILoggingEvent> logs = new ListAppender<>();
         logs.start();
         logger.addAppender(logs);
@@ -161,7 +163,7 @@ class McpMemorySearchToolTest {
             JsonNode data = searchData(response);
             assertThat(data.path("items")).hasSize(1);
             JsonNode item = data.path("items").get(0);
-            assertThat(item.propertyNames()).containsExactlyInAnyOrder("id", "title", "revision", "updatedAt");
+            assertThat(item.propertyNames()).containsExactlyInAnyOrder("id", "title", "revision", "updatedAt", "kinds");
             assertThat(item.path("id").asLong()).isEqualTo(memory.id());
             assertThat(item.path("title").asString()).isEqualTo(TITLE);
             assertThat(data.path("nextCursor").isNull()).isTrue();

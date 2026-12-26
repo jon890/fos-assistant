@@ -25,7 +25,8 @@ class SourceCodeRulesTest {
     @DisplayName("운영 소스의 필드 주입과 엔티티 Lombok 위반은 각각 0개다")
     void productionHasNoViolations() throws Exception {
         var sources = new ArrayList<Path>();
-        for (String root : List.of("core/src/main/java", "admin/src/main/java", "app/src/main/java")) {
+        for (String root : List.of("shared/src/main/java", "crypto/src/main/java", "user/src/main/java", "core/src/main/java", "admin/src/main/java",
+            "app/src/main/java")) {
             try (var files = Files.walk(Path.of(root))) {
                 files.filter(file -> file.toString().endsWith(".java")).forEach(sources::add);
             }

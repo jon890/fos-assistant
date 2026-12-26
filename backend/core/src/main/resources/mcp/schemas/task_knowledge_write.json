@@ -1,0 +1,296 @@
+{
+  "type": "object",
+  "properties": {
+    "site": {
+      "maxLength": 512,
+      "minLength": 1,
+      "type": "string"
+    },
+    "section": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+    },
+    "overlay": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "about": {
+            "maxLength": 30,
+            "minLength": 1,
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "USUAL_OPTION",
+              "DO_NOT"
+            ],
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "ADD",
+              "REPLACE"
+            ],
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 120,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "mode",
+          "about",
+          "text"
+        ],
+        "type": "object"
+      },
+      "maxItems": 5,
+      "type": "array"
+    },
+    "expected_revision": {
+      "minimum": 1,
+      "type": "integer"
+    },
+    "proposal": {
+      "maxLength": 2000,
+      "minLength": 1,
+      "type": "string"
+    },
+    "includes_unverified": {
+      "type": "boolean"
+    },
+    "topic": {
+      "maxLength": 512,
+      "minLength": 1,
+      "type": "string"
+    },
+    "title": {
+      "maxLength": 200,
+      "minLength": 1,
+      "type": "string"
+    },
+    "content": {
+      "maxLength": 2000,
+      "minLength": 1,
+      "type": "string"
+    },
+    "item_id": {
+      "minimum": 1,
+      "type": "integer"
+    }
+  },
+  "oneOf": [
+    {
+      "not": {
+        "anyOf": [
+          {
+            "required": [
+              "topic"
+            ]
+          },
+          {
+            "required": [
+              "title"
+            ]
+          },
+          {
+            "required": [
+              "content"
+            ]
+          },
+          {
+            "required": [
+              "item_id"
+            ]
+          },
+          {
+            "required": [
+              "proposal"
+            ]
+          },
+          {
+            "required": [
+              "includes_unverified"
+            ]
+          }
+        ]
+      },
+      "required": [
+        "site",
+        "section",
+        "overlay"
+      ]
+    },
+    {
+      "not": {
+        "anyOf": [
+          {
+            "required": [
+              "topic"
+            ]
+          },
+          {
+            "required": [
+              "title"
+            ]
+          },
+          {
+            "required": [
+              "content"
+            ]
+          },
+          {
+            "required": [
+              "item_id"
+            ]
+          }
+        ]
+      },
+      "required": [
+        "site",
+        "section",
+        "overlay",
+        "proposal",
+        "includes_unverified"
+      ]
+    },
+    {
+      "not": {
+        "anyOf": [
+          {
+            "required": [
+              "topic"
+            ]
+          },
+          {
+            "required": [
+              "title"
+            ]
+          },
+          {
+            "required": [
+              "content"
+            ]
+          },
+          {
+            "required": [
+              "item_id"
+            ]
+          },
+          {
+            "required": [
+              "overlay"
+            ]
+          },
+          {
+            "required": [
+              "expected_revision"
+            ]
+          }
+        ]
+      },
+      "required": [
+        "site",
+        "section",
+        "proposal",
+        "includes_unverified"
+      ]
+    },
+    {
+      "not": {
+        "anyOf": [
+          {
+            "required": [
+              "site"
+            ]
+          },
+          {
+            "required": [
+              "section"
+            ]
+          },
+          {
+            "required": [
+              "overlay"
+            ]
+          },
+          {
+            "required": [
+              "proposal"
+            ]
+          },
+          {
+            "required": [
+              "includes_unverified"
+            ]
+          },
+          {
+            "required": [
+              "item_id"
+            ]
+          },
+          {
+            "required": [
+              "expected_revision"
+            ]
+          }
+        ]
+      },
+      "required": [
+        "topic",
+        "title",
+        "content"
+      ]
+    },
+    {
+      "not": {
+        "anyOf": [
+          {
+            "required": [
+              "site"
+            ]
+          },
+          {
+            "required": [
+              "topic"
+            ]
+          },
+          {
+            "required": [
+              "section"
+            ]
+          },
+          {
+            "required": [
+              "title"
+            ]
+          },
+          {
+            "required": [
+              "overlay"
+            ]
+          },
+          {
+            "required": [
+              "proposal"
+            ]
+          },
+          {
+            "required": [
+              "includes_unverified"
+            ]
+          }
+        ]
+      },
+      "required": [
+        "item_id",
+        "expected_revision",
+        "content"
+      ]
+    }
+  ]
+}

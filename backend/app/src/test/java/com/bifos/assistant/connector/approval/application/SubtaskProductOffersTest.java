@@ -56,12 +56,12 @@ import com.bifos.assistant.hermes.application.dto.ConnectorApprovedExecution;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.hermes.domain.ConnectorTool;
 import static org.mockito.Mockito.when;
-import com.bifos.assistant.orchestration.domain.SubtaskReport;
-import com.bifos.assistant.orchestration.application.dto.ReportOutcome;
-import com.bifos.assistant.orchestration.application.WorkViews;
-import com.bifos.assistant.orchestration.application.SessionOwnerResolver;
-import com.bifos.assistant.orchestration.application.SubtaskScheduler;
-import com.bifos.assistant.orchestration.application.port.SubtaskWaits;
+import com.bifos.assistant.orchestration.subtask.domain.SubtaskReport;
+import com.bifos.assistant.orchestration.subtask.application.dto.ReportOutcome;
+import com.bifos.assistant.orchestration.subtask.application.WorkViews;
+import com.bifos.assistant.orchestration.trace.application.SessionOwnerResolver;
+import com.bifos.assistant.orchestration.subtask.application.SubtaskScheduler;
+import com.bifos.assistant.orchestration.subtask.application.port.SubtaskWaits;
 import com.bifos.assistant.shared.contract.common.OfferView;
 import com.bifos.assistant.shared.contract.common.PurchaseApprovalStatus;
 import com.bifos.assistant.shared.contract.common.PurchaseChoiceGroup;
@@ -206,7 +206,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         var latest = preview(id, 2);
         assertThat(candidates.report(caller, first)).contains("조회만");
         assertThat(onlyCard().lastChoice().loading()).isTrue();
-        assertThat(candidates.report(caller, latest)).contains("조건을 카드에");
+        assertThat(candidates.report(caller, latest)).contains("조건을 카드에", "ask_user 로 또 묻지 않는다");
         assertThat(candidates.report(caller, latest)).contains("조회만");
         var card = onlyCard().lastChoice().conditions().cards().getFirst();
         assertThat(card.label()).isEqualTo("가족카드 •••• 1234");
@@ -735,6 +735,15 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
             assertThat(saved.excludedReason()).isNull();
             assertThat(saved.expectedTotalKrw()).isNull();
         });
+    }
+
+
+    @Test
+    @DisplayName("상품을 고르면 조건을 읽는 지시에 도구 설명을 먼저 읽고 바로 주문될 수 있는 단추와 링크는 누르지 말라고 적는다")
+    void warnsLookupAboutInstantOrderButtons() {
+        preview(openChoice(withChoice("BUY")), 1);
+        assertThat(waits.of(subtaskId, Instant.EPOCH).inputs()).singleElement().asString()
+            .contains("주문서를 열기 전에 purchase_preview_report 설명을 읽고, 바로 주문될 수 있거나 그런지 구분할 수 없는 단추와 링크는 누르지 않는다.");
     }
 
 

@@ -102,7 +102,7 @@ Control Plane은 시나리오와 묶음 평가가 여는 대화, 별도 의미 �
 제품 화면을 여는 시나리오는 평가 사용자의 일반 웹 세션으로 제품 화면을 연다. 실행 하나에 묶인 전용 세션, 전용 토큰 분기, 30분 수명 상한, 허용 API 목록은 만들지 않는다. 평가 사용자가 일반 토큰과 웹 세션으로 모든 사용자 API 를 사람처럼 쓰게 되어 좁은 세션이 지키던 것이 없어졌기 때문이다([평가 사용자를 실제 사용자처럼 쓰기 설계](../evaluation-user-access/design.md) 의 "시나리오 확인의 실행 한정 평가 세션"). [Auth.js 로그인](../../../../web/src/auth.ts)의 구글 로그인은 평가 사용자를 계속 거절하고, 평가 실행에 관리자 쿠키를 전달하지 않는다. PR2의 외부 테스트 상점은 별도 가상 계정과 브라우저 컨텍스트를 쓴다.
 
 - 품질 실행기가 웹 세션을 얻는 방법은 PR4 설계 때 정한다. Control Plane 은 웹 세션 key 를 갖지 않으므로 일회용 교환권처럼 웹이 세션을 만드는 길이 남을 수 있다. 그 세션도 일반 웹 세션이고 실행 한정 권한을 두지 않는다.
-- 그 세션으로 부른 요청은 [AllowedUserResolver](../../../../backend/core/src/main/java/com/bifos/assistant/user/application/AllowedUserResolver.java)의 일반 토큰 경로를 사람처럼 지난다. 다른 사용자의 자료와 관리자 API 는 사람과 같이 거절된다. [SignInPolicy](../../../../backend/core/src/main/java/com/bifos/assistant/people/application/SignInPolicy.java)의 구글 로그인 허용과 첫 로그인 처리는 평가 사용자를 계속 거절한다.
+- 그 세션으로 부른 요청은 [AllowedUserResolver](../../../../backend/user/src/main/java/com/bifos/assistant/user/application/AllowedUserResolver.java)의 일반 토큰 경로를 사람처럼 지난다. 다른 사용자의 자료와 관리자 API 는 사람과 같이 거절된다. [SignInPolicy](../../../../backend/user/src/main/java/com/bifos/assistant/user/application/SignInPolicy.java)의 구글 로그인 허용과 첫 로그인 처리는 평가 사용자를 계속 거절한다.
 
 화면 확인은 [기존 모바일 브라우저 검사](../../../../web/test/browser/shell.spec.ts)의 `visualViewport` 재현 방법을 제품 화면에 적용한다. 입력창에 초점을 주고 줄어든 영역에서 탭 바와 입력창의 상대 위치를 본 뒤, 영역과 초점을 되돌려 위치가 복원됐는지 본다. 플러그인 상세의 [버전 표시](../../../../web/packages/shared/src/components/connector/connector-identity.tsx)에 대해 가상 카탈로그 값과 비교한다. 결과에 브라우저와 시뮬레이션 범위를 남긴다.
 

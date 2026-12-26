@@ -4,7 +4,7 @@
 
 사용자가 로그인한 「내 브라우저」 에서 에이전트가 탭을 정리하고 화면을 읽으며, 승인받은 화면에서 양식과 글 초안을 채우는 기능이다. 요구와 결정은 [스펙](spec.md), 모듈 경계와 단계별 설계는 [설계](design.md), 결정의 근거는 [ADR-20261128 / agent-browser](../../../adr/ADR-20261128-agent-browser.md) 가 갖는다. 플러그인이 화면 탐색을 이 도구에 넘기고 안전 경계만 맡는 방향은 [ADR-20261129 / plugin-safety-boundary](../../../adr/ADR-20261129-plugin-safety-boundary.md) 가 갖는다.
 
-covers: `docs/features/browser/agent-browser/spec.md`, `backend/core/src/main/java/com/bifos/assistant/mcp/application/McpBrowserTabTools.java`, `backend/core/src/main/java/com/bifos/assistant/mcp/presentation/McpBrowserTabCalls.java`, `backend/core/src/main/java/com/bifos/assistant/mcp/application/port/BrowserTabRequests.java`, `backend/core/src/main/java/com/bifos/assistant/connector/action/application/BrowserTabRequester.java`, `backend/core/src/main/java/com/bifos/assistant/connector/action/application/BrowserTabRunners.java`, `backend/core/src/main/java/com/bifos/assistant/connector/action/application/BrowserPageActRunner.java`, `backend/core/src/main/java/com/bifos/assistant/browser/application/BrowserPageActs.java`, `backend/core/src/main/java/com/bifos/assistant/mcp/application/McpBrowserActPlan.java`, `backend/core/src/main/java/com/bifos/assistant/runtime/application/BrowserToolSites.java`, `browser-image/service/page-read.ts`
+covers: `docs/features/browser/agent-browser/spec.md`, `backend/core/src/main/java/com/bifos/assistant/mcp/application/McpBrowserTabTools.java`, `backend/core/src/main/java/com/bifos/assistant/mcp/presentation/McpBrowserTabCalls.java`, `backend/core/src/main/java/com/bifos/assistant/mcp/application/port/BrowserTabRequests.java`, `backend/core/src/main/java/com/bifos/assistant/connector/action/application/BrowserTabRequester.java`, `backend/core/src/main/java/com/bifos/assistant/connector/action/application/BrowserTabRunners.java`, `backend/core/src/main/java/com/bifos/assistant/connector/action/application/BrowserPageActRunner.java`, `backend/core/src/main/java/com/bifos/assistant/browser/application/BrowserPageActs.java`, `backend/core/src/main/java/com/bifos/assistant/mcp/application/McpBrowserActPlan.java`, `backend/core/src/main/java/com/bifos/assistant/runtime/application/BrowserToolSites.java`, `browser-image/service/page-*.ts`
 
 탭 목록, 화면 읽기와 사진, 누르기와 조작, 탭 열기와 닫기를 도구로 주고, 스위치와 브라우저 차례, 공개 웹 주소, 사람 몫 단추를 Control Plane 이 지킨다.
 스위치와 도구, 사람 몫 자동 멈춤의 실제 흐름은 [흐름 문서](flow.md) 가 그림과 함께 갖는다. 구현 순서는 스펙의 DECISION12 가 정한다.
@@ -12,7 +12,7 @@ covers: `docs/features/browser/agent-browser/spec.md`, `backend/core/src/main/ja
 처음 볼 곳은 이렇다.
 
 - 도구 정의와 결과 글: `backend/core/src/main/java/com/bifos/assistant/mcp/application/McpBrowserTabTools.java`, 도구 이름 목록은 `backend/core/src/main/java/com/bifos/assistant/mcp/presentation/McpBrowserTabCalls.java`
-- 화면 조작과 쓰기 판정: `backend/core/src/main/java/com/bifos/assistant/browser/application/BrowserPageActs.java`, 읽기 식은 `browser-image/service/page-read.ts`
+- 화면 조작과 쓰기 판정: `backend/core/src/main/java/com/bifos/assistant/browser/application/BrowserPageActs.java`, 읽기 식은 `browser-image/service/page-read.ts`. 이 파일이 역할마다 나눈 같은 폴더의 `page-*.ts` 를 정해 둔 차례로 부르고 결과를 묶는다
 - 공개 웹 주소 검사: `backend/core/src/main/java/com/bifos/assistant/browser/application/BrowserWebAddress.java`
 - 여러 기능을 거치는 여정은 [맡긴 일이 끝나기까지](../../../flows/delegated-work.md) 가 한 장으로 보인다.
 

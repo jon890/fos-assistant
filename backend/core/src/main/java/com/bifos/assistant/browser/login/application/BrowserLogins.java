@@ -16,7 +16,6 @@ import com.bifos.assistant.browser.login.application.port.LoginKeepRecords;
 import com.bifos.assistant.browser.login.domain.JudgeSlot;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginSites;
-import com.bifos.assistant.browser.login.domain.LoginValueAnswers;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.browser.login.domain.type.JudgeStatus;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
@@ -82,23 +81,9 @@ public class BrowserLogins {
     private final LoginTabCleanup cleanup = new LoginTabCleanup();
 
 
-    /** 비서가 로그인 주소로 알렸고 저장한 로그인이 없어 판단 없이 적은 넘기기다. {@link LoginCards#markUnjudged} 를 본다. {@code before} 는 카드를 띄우기 전의 다시 로그인이다. */
-    public void unjudged(UUID key, BrowserKey browserKey, String site, Relogin before) {
+    /** 비서가 로그인 주소로 알렸고 저장한 로그인이 없어 판단 없이 적은 넘기기다. {@link LoginCards#markUnjudged} 를 본다. */
+    public void unjudged(UUID key, BrowserKey browserKey, String site) {
         cards.markUnjudged(key, browserKey, site);
-        inherit(key, browserKey, before);
-    }
-
-
-    /** 카드를 띄우기 전의 다시 로그인이 받은 저장 답을 그 카드가 이어받는다. 그 카드의 진행 기록은 같은 답을 쓴다. */
-    private LoginValueAnswers inherit(UUID key, BrowserKey browserKey, Relogin before) {
-        LoginValueAnswers answers = cards.answers(key);
-        answers.inherit(before.saving());
-        entry(browserKey, key).ifPresent(entry -> entry.saving.inherit(before.saving()));
-        if (closed.containsKey(key)) {
-            // 적는 사이 카드가 닫혔으면 닫기가 보지 못한 답을 여기서 뺀다
-            cards.forget(key);
-        }
-        return answers;
     }
 
 
@@ -121,9 +106,6 @@ public class BrowserLogins {
         entry.screenInput = () -> steps.screenInput(entry.userId);
         entry.card = key;
         entry.loginRequested = Objects.equals(requestedKeys.get(key), browserKey.userId());
-        if (!closed.containsKey(key)) {
-            entry.saving = cards.answers(key);
-        }
         return entry;
     }
 
@@ -220,6 +202,9 @@ public class BrowserLogins {
             // 닫지 않은 확인 창이 떠 있으면 탭의 스크립트가 멈춰 화면을 읽지 못한다. 사람이 원격 화면에서 답을 고른다
             entry.step = LoginStep.UNKNOWN;
             return LoginCards.state(entry, null).withScreen(LoginCardState.PRIMARY);
+        }
+        if (entry.unanswered) {
+            return LoginCards.unanswered(entry);
         }
         Judged judged = steps.settle(entry, driver.judge(browserKey, entry.judgedTab(), entry.progress));
         // 승인을 기다리는 사이 새 비밀번호 화면을 거쳤으면 끝나도 저장하지 않는다
@@ -323,9 +308,8 @@ public class BrowserLogins {
 
 
     /** 응답으로 나가는 카드에 이 로그인의 값을 저장하는지를 붙인다. */
-    public LoginCardState withSaving(Long userId, UUID key, LoginCardState card) {
-        LoginEntry entry = entries.get(key);
-        return cards.withSaving(userId, key, entry != null && Objects.equals(entry.userId, userId) ? entry : null, card);
+    public LoginCardState withSaving(Long userId, LoginCardState card) {
+        return cards.withSaving(userId, card);
     }
 
 
@@ -397,12 +381,15 @@ public class BrowserLogins {
 
     /**
      * 카드 읽기가 본 끝이다. 원격 화면을 열었고 저장할 값이 남지 않았으면 「다 했어요」 와 같은 규칙({@link LoginCards#screenDone})으로 값을 다시 묻거나 저장 없이
-     * 끝낸다. 저장한 값으로 이어 온 로그인은 이미 값이 있어 묻지 않는다.
+     * 끝낸다. 사이트가 받아들인 저장값으로 이어 온 로그인은 이미 값이 있어 묻지 않는다.
      */
     private LoginCardState readEnd(LoginEntry entry, LoginCardState state) {
-        if (state.step() == LoginStep.DONE && !entry.finished && entry.watch != null && entry.savedValuesSite == null && entry.captured.get() == null) {
+        if (state.step() == LoginStep.DONE && !entry.finished && entry.watch != null) {
+            entry.settleCaptured();
+        }
+        if (state.step() == LoginStep.DONE && !entry.finished && entry.watch != null && entry.captured.get() == null) {
             entry.dropDoubted();
-            if (!entry.hasPassword()) {
+            if (!entry.hasPassword() && entry.savedValuesSite == null) {
                 return cards.screenDone(entry, new Judged(LoginStep.DONE, null, entry.progress, false), this::finish);
             }
         }
@@ -617,6 +604,10 @@ public class BrowserLogins {
             entry.refuse(moved.get());
             entry.dropHeld();
         }
+        if (credentials && filled.submitted()) {
+            // 넣은 뒤의 고리가 다음 화면을 판단하므로 그 전에 지운다. 뒤에 지우면 방금 본 2차 비밀번호 화면을 잊는다
+            entry.forgetSecondPassword();
+        }
         Judged judged = steps.afterFill(entry, filled);
         String answerKind = values.get("captcha").isPresent() ? "captcha" : values.get("answer").isPresent() ? "answer" : null;
         String submittedKind = answerKind != null ? answerKind : credentials ? "credentials" : values.get("code").isPresent() ? "code" : null;
@@ -630,7 +621,7 @@ public class BrowserLogins {
         if (judged.submitted()) {
             if (credentials) {
                 // 앞서 원격 화면에서 받은 값은 이번에 넣은 값보다 오래됐다. 뒤에 끝을 볼 때 이번 값을 덮지 않게 먼저 거둔다
-                Optional.ofNullable(entry.captured.getAndSet(null)).ifPresent(got -> {
+                entry.takeTrusted().ifPresent(got -> {
                     if (hold) {
                         cards.holdCaptured(entry, got);
                     } else {
@@ -641,7 +632,7 @@ public class BrowserLogins {
             }
             // 실제로 칸에 넣고 제출한 값만 둔다. 앞서 낸 값이 다른 줄(간편 로그인의 계정 사이트)의 것이면 끝까지 따로 두고, 이번 값은 넣은 화면의 줄에 둔다
             if (hold && credentials) {
-                entry.submitted(received(filledSite, filledHost, values, at));
+                entry.submitted(received(filledSite, filledHost, values, at).inPasswordField(filled.passwordField()));
             }
             // 인증번호나 답만 넣은 제출은 세지 않는다. 세면 틀린 인증번호 뒤에 서버가 요청 단추를 다시 눌러 앞 번호가 무효가 된다
             if (credentials) {
@@ -690,13 +681,13 @@ public class BrowserLogins {
      * 누르기 요청이 끝난 카드다. 이 요청에서 값을 넣거나 눌러 누르기 차례가 올랐고 로그인이 끝나지 않았으면 기록에 누른 종류를 적고 {@code WORKING} 으로
      * 접는다(설계 「PR11 접힌 줄과 서버 단계」). 부르는 쪽이 뒤 따라가기를 시작한다. 값을 넣지 못하고 끝났거나 접지 않는 누르기({@code kind} 가 null)면 받은
      * 상태 그대로이고 확인 창 받기를 멈춘다. 누르기 차례가 올랐어도 받은 값을 사이트에 넣지 못했거나({@link LoginEntry#unfilled}) 다른
-     * 사이트라 넣지 않았으면({@link LoginEntry#refusedReason}) 접지 않는다. 누르는 요청은 모두 시작할 때 까닭을 비우므로, 남아 있으면 이 요청의 것이다. 진행 기록의 잠금을 쥔 쪽이 부른다.
+     * 사이트라 넣지 않았거나({@link LoginEntry#refusedReason}) 사이트가 응답하지 않아 화면을 다시 열지 못했으면({@link LoginEntry#unanswered}) 접지 않는다. 누르는 요청은 모두 시작할 때 까닭을 비우므로, 남아 있으면 이 요청의 것이다. 진행 기록의 잠금을 쥔 쪽이 부른다.
      */
     LoginCardState collapse(LoginEntry entry, int before, String kind, LoginCardState state) {
         // 첫 제출의 화면이 아직 넘어가는 중이면 누르기 차례가 오르지 않았어도 접어, 사람이 대화를 떠나도 뒤 따라가기가 받은 값을 넣게 한다
         boolean pressed = entry.presses != before || entry.firstWaiting;
         if (kind == null || entry.finished || entry.ended || !pressed || entry.unfilled || entry.refusedReason != null
-            || state.step() == LoginStep.DONE) {
+            || entry.unanswered || state.step() == LoginStep.DONE) {
             entry.stopDialogs();
             return state;
         }
@@ -806,6 +797,7 @@ public class BrowserLogins {
             if (first) {
                 keepBeforeScreen(entry);
             }
+            judging.judgeOpened(entry, first);
             // 제출 감지는 값을 넣는 탭에 걸고, 화면은 간편 로그인이 원래 사이트로 돌아왔으면 그 사이트 탭을 보인다
             return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.UNKNOWN, List.of(), null, entry.judgedTab().tab());
         } finally {
@@ -832,7 +824,7 @@ public class BrowserLogins {
         }
         if (entry.watch != null) {
             entry.watch.run();
-            Optional.ofNullable(entry.captured.getAndSet(null)).ifPresent(got -> cards.holdCaptured(entry, got));
+            Optional.ofNullable(entry.takeCaptured()).ifPresent(got -> cards.holdCaptured(entry, got));
             log.info("login submit watch moved site={} row={}", entry.site, entry.workingSite());
         }
         String site = entry.workingSite();
@@ -917,7 +909,7 @@ public class BrowserLogins {
             }
             // 끝이 아니다. 받은 값은 끝 판단 뒤에만 저장한다. 틀린 값이면 버리고, 남은 인증을 마친 뒤 다시 누를 수 있게 그 밖에는 둔다
             if (status.get() == JudgeStatus.WRONG_VALUES) {
-                Optional.ofNullable(entry.captured.getAndSet(null)).ifPresent(LoginEntry.Captured::wipe);
+                Optional.ofNullable(entry.captured.getAndSet(null)).ifPresent(ReceivedLogin::wipe);
             }
             entry.step = judged.step();
             // 사람이 화면을 돌려줬다. 이어 가는 단계에서는 판단이 고른 이어 가기 단추를 다시 누른다
@@ -971,7 +963,6 @@ public class BrowserLogins {
             // 카드가 서기 전에 저장한 로그인을 해 보다 막혔다. 넘길 탭이 없어도 카드에 남긴다
             cards.siteBlocked(key, browserKey.userId(), result.site());
         }
-        LoginValueAnswers answers = inherit(key, browserKey, result);
         if (result.tab() == null) {
             return;
         }
@@ -982,7 +973,6 @@ public class BrowserLogins {
         }
         entry.tab = result.tab();
         entry.site = result.site();
-        entry.saving = answers;
         entry.progress = result.progress();
         entry.step = result.step();
         entry.notice = result.step() == LoginStep.WRONG ? "wrong" : null;
@@ -1051,7 +1041,7 @@ public class BrowserLogins {
     public void end(UUID key, boolean done) {
         // 닫힌 표시를 기록을 빼기 전에 둔다. 그 뒤에 잠금을 잡은 요청은 이 표시를 보고 물러난다
         closed.put(key, clock.instant());
-        cards.forget(key);
+        cards.dropUnjudged(key);
         requestedKeys.remove(key);
         LoginEntry entry = entries.remove(key);
         if (entry == null) {
@@ -1145,7 +1135,8 @@ public class BrowserLogins {
     /** 끝을 본 로그인을 저장하고 로그인 탭을 닫은 뒤 기억한 작업 주소로 돌아간다. 진행 기록의 잠금을 쥔 쪽이 부른다. */
     private void finishWithWork(LoginEntry entry) {
         // 원격 화면에서 냈지만 아직 거두지 않은 값이 있으면 저장 후보로 옮긴다. 카드 읽기가 끝을 봐도 카드로 낸 앞선 값이 아니라 마지막에 낸 값을 저장한다
-        Optional.ofNullable(entry.captured.getAndSet(null)).ifPresent(got -> cards.holdCaptured(entry, got));
+        entry.settleCaptured();
+        Optional.ofNullable(entry.takeCaptured()).ifPresent(got -> cards.holdCaptured(entry, got));
         entry.dropDoubted();
         finish(entry, true);
     }
@@ -1193,7 +1184,6 @@ public class BrowserLogins {
             cards.rememberMethod(entry);
         } finally {
             entry.notice = outcome.notice().orElse(null);
-            cards.rememberSaving(entry);
             entry.step = LoginStep.DONE;
             entry.finished = true;
             entry.wipe();

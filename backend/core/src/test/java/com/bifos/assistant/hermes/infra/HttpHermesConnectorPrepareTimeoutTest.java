@@ -2,8 +2,8 @@ package com.bifos.assistant.hermes.infra;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.hermes.domain.ConnectorCallError;
+import com.bifos.assistant.testsupport.TestHermesProperties;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -46,7 +46,7 @@ class HttpHermesConnectorPrepareTimeoutTest {
         server.start();
         try {
             String url = "http://" + InetAddress.getLoopbackAddress().getHostAddress() + ":" + server.getAddress().getPort();
-            var properties = new HermesProperties("unused", url, "test-dashboard-token", url, null, null, Duration.ofSeconds(2), Duration.ofSeconds(2));
+            var properties = TestHermesProperties.of("unused", url, "test-dashboard-token", url, Duration.ofMillis(700), Duration.ofMinutes(5), Duration.ofSeconds(2), Duration.ofSeconds(2));
             var client = HttpHermesConnectorGuard.prepareClient(RestClient.create(), properties, Duration.ofMillis(300));
             var result = HttpHermesConnectorGuard.prepare(client, url, "test-dashboard-token", "demo",
                 HttpHermesConnectorGuard.body("test-profile", "tool", "{}"));

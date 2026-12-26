@@ -37,12 +37,13 @@ import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
 import com.bifos.assistant.memory.infra.MemoryRepository;
-import com.bifos.assistant.orchestration.application.SubtaskScheduler;
-import com.bifos.assistant.orchestration.application.Subtasks;
-import com.bifos.assistant.orchestration.application.dto.NewSubtask;
-import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
-import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
-import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.subtask.application.SubtaskScheduler;
+import com.bifos.assistant.orchestration.subtask.application.SubtaskCreation;
+import com.bifos.assistant.orchestration.subtask.application.Subtasks;
+import com.bifos.assistant.orchestration.subtask.application.dto.NewSubtask;
+import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -97,6 +98,9 @@ abstract class SubtaskTestSupport {
 
     @Autowired
     Subtasks store;
+
+    @Autowired
+    SubtaskCreation creation;
 
     @Autowired
     DelegatedSubtaskRepository subtasks;
@@ -247,7 +251,7 @@ abstract class SubtaskTestSupport {
     void answerByMarks() {
         stub().willAnswer(command -> {
             if (command.input().contains(RESULT_ANSWER)) {
-                return result(command.sessionId(), "completed", "결과 답");
+                return result(command.sessionId(), failing.contains(RESULT_ANSWER) ? "failed" : "completed", "결과 답");
             }
             // 앞 결과 단락에는 앞 줄의 표지가 다시 나온다. 그 표지에 걸리지 않게 지시 부분만 본다.
             String instruction = instructionOf(command.input());

@@ -1,5 +1,9 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.mcp.registry.application.McpToolRegistry;
+import com.bifos.assistant.mcp.tool.taskknowledge.application.McpTaskKnowledgeWrites;
+import com.bifos.assistant.memory.taskknowledge.application.TaskOverlayRules;
+import com.bifos.assistant.memory.taskknowledge.config.TaskOverlayProperties;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -39,10 +43,10 @@ import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
-import com.bifos.assistant.people.domain.AllowedPerson;
+import com.bifos.assistant.user.domain.AllowedPerson;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
-import com.bifos.assistant.people.infra.AllowedPersonRepository;
+import com.bifos.assistant.user.infra.AllowedPersonRepository;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
@@ -52,7 +56,10 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -133,6 +140,12 @@ class McpTaskOverlayTest {
     @Autowired
     JdbcTemplate jdbc;
 
+    @Autowired
+    McpToolRegistry registry;
+
+    @Autowired
+    TaskOverlayRules overlayRules;
+
     private final HttpClient client = HttpClient.newHttpClient();
     private final JsonMapper json = JsonMapper.builder().build();
     private AppUser owner;
@@ -176,6 +189,17 @@ class McpTaskOverlayTest {
         allowedPeople.delete(ownerEntry);
         allowedPeople.delete(otherEntry);
         clear();
+    }
+
+
+    @Test
+    @DisplayName("쓰기 도구의 스키마 파일이 알리는 overlay 한도는 저장이 보는 설정 값과 같다. 다르면 schemas/task_knowledge_write.json 을 설정에 맞춘다")
+    void schemaStatesConfiguredOverlayLimits() {
+        JsonNode overlay = json.valueToTree(registry.find(McpTaskKnowledgeWrites.WRITE).orElseThrow().inputSchema()).path("properties").path("overlay");
+        JsonNode line = overlay.path("items").path("properties");
+
+        assertThat(new TaskOverlayProperties(overlay.path("maxItems").asInt(), line.path("about").path("maxLength").asInt(), line.path("text").path("maxLength").asInt()))
+            .isEqualTo(overlayRules.limits());
     }
 
 
@@ -848,6 +872,33 @@ class McpTaskOverlayTest {
             assertThat(open()).hasSize(2);
         } finally {
             jdbc.update("UPDATE memory SET content = ? WHERE id = ?", main.content(), main.id());
+        }
+    }
+
+
+    @Test
+    @DisplayName("관리자가 지운 사이트는 다음 실행의 목록과 절 읽기에서 모두 사라진다")
+    void hidesDeletedSiteFromNextRun() throws Exception {
+        Map<String, Integer> revisions = new LinkedHashMap<>();
+        List<Long> ids = new ArrayList<>();
+        PlaybookFormat.FILES.forEach(path -> {
+            var file = edits.read(SITE, path).file();
+            revisions.put(path, file.revision());
+            ids.add(file.id());
+        });
+        // 풀 수 없는 이름을 주면 사이트 목록이 온다
+        ObjectNode siteList = json.createObjectNode().put("site", "모르는 가게");
+        assertThat(read(siteList)).contains("\"" + SITE + "\"");
+        assertThat(read(site(SECTION))).contains("결제일을 확인한다");
+        try {
+            edits.delete(owner.id(), SITE, revisions);
+            nextRun();
+
+            assertThat(read(siteList)).contains("\"oliveyoung\"").doesNotContain("\"" + SITE + "\"");
+            assertThat(read(site(SECTION))).doesNotContain("결제일을 확인한다");
+        } finally {
+            ids.forEach(id -> jdbc.update("DELETE FROM memory_revision WHERE memory_id = ? AND change_type = 'DELETED'", id));
+            TestPlaybookData.seed(jdbc);
         }
     }
 

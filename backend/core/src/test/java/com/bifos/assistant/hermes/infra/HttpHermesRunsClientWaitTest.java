@@ -62,7 +62,8 @@ class HttpHermesRunsClientWaitTest {
             Duration.ofMillis(100),
             Duration.ofSeconds(2),
             Duration.ofSeconds(2),
-            Duration.ofSeconds(5));
+            Duration.ofSeconds(5),
+            Duration.ofSeconds(60));
         HermesRunReplay replay = new HermesRunReplay(keys, properties, JsonMapper.builder().build(), Duration.ofSeconds(2));
         client = new HttpHermesRunsClient(keys, properties, Duration.ofSeconds(1), new HermesRunTerminals(), replay);
     }

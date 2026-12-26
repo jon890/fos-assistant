@@ -12,7 +12,7 @@ covers: `docs/features/memory/task-knowledge/spec.md`
 
 처음 볼 곳은 이렇다.
 
-- 읽기와 쓰기 도구: `backend/core/src/main/java/com/bifos/assistant/mcp/taskknowledge/application/McpTaskKnowledgeRead.java`, `backend/core/src/main/java/com/bifos/assistant/mcp/taskknowledge/application/McpTaskKnowledgeWrites.java`
+- 읽기와 쓰기 도구: `backend/core/src/main/java/com/bifos/assistant/mcp/tool/taskknowledge/application/McpTaskKnowledgeRead.java`, `backend/core/src/main/java/com/bifos/assistant/mcp/tool/taskknowledge/application/McpTaskKnowledgeWrites.java`
 - 공용 playbook 과 제안: `backend/core/src/main/java/com/bifos/assistant/memory/taskknowledge/application/ServicePlaybooks.java`, `backend/core/src/main/java/com/bifos/assistant/memory/taskknowledge/application/TaskProposalReviews.java`
 - overlay 와 검토 전 제안을 공용 절에 붙이기: `backend/core/src/main/java/com/bifos/assistant/memory/taskknowledge/application/PersonalLayers.java`
 - 기억 화면의 작업 지식: `web/src/components/memory/task-knowledge-list.tsx`
@@ -21,13 +21,13 @@ covers: `docs/features/memory/task-knowledge/spec.md`
 
 ## 공용 playbook 추가와 수정
 
-**비서 설정 → 작업 지식**에서 기존 파일을 열어 원문을 고치거나 이전 버전으로 되돌린다. 새 사이트는 공용 제안의 **새 사이트**에서 본문과 참고 파일을 함께 저장한다. 제안이 없으면 관리자가 아래 `--create` 명령으로 직접 등록한다. 새 시드 마이그레이션을 만들지 않는다.
+**비서 설정 → 작업 지식**에서 기존 파일을 열어 원문을 고치거나 이전 버전으로 되돌린다. 새 사이트는 공용 제안의 **새 사이트**에서 본문과 참고 파일을 함께 저장한다. 제안이 없으면 관리자가 아래 `--create` 명령으로 직접 등록한다. 새 시드 마이그레이션을 만들지 않는다. 더 쓰지 않는 사이트는 같은 화면에서 지운다. 지우는 단위와 막는 경우는 [공용 파일 편집](flow.md#공용-파일-편집)에 있다.
 
 실측한 요령을 반영할 때는 다음 순서를 따른다.
 
 1. worker 는 개인 정보와 계정 값을 뺀 Markdown 원문을 저장소 밖 세션 임시 폴더에 남긴다. 기존 파일은 수정할 절을 포함한 **파일 전체**를 준비한다. 새 사이트는 [사이트 파일 구조](design.md#사이트-파일-구조pr2-pr3-pr4b)에 맞춘다.
 2. 코디네이터는 `--show`로 기존 사이트의 현재 원문과 버전을, `--proposals`로 열린 제안을 확인한다. 조회 결과는 비공개로 다룬다.
-3. 수정, 새 사이트 직접 등록, 새 사이트 제안 수락 중 해당 명령을 실행해 전송할 요청의 해시를 구한다. 보드 승인 카드에 대상, 원문 전체의 미리보기와 해시를 올린다. 기존 파일은 현재 버전과 원문에서 달라지는 부분을, 제안은 번호와 버전을 함께 보인다. 제안의 카드에는 `--proposals` 가 낸 표시도 적는다. 화면에서 확인하지 않은 내용이 들어 있을 수 있는지(`includesHeard`), 제안 뒤 대상 절이 바뀌었는지(`sectionChanged`), 전에 버린 제안인지(`rejectedBefore`)다.
+3. 수정, 새 사이트 직접 등록, 새 사이트 제안 수락, 삭제 중 해당 명령을 실행해 전송할 요청의 해시를 구한다. 보드 승인 카드에 대상, 원문 전체의 미리보기와 해시를 올린다. 기존 파일은 현재 버전과 원문에서 달라지는 부분을, 제안은 번호와 버전을 함께 보인다. 제안의 카드에는 `--proposals` 가 낸 표시도 적는다. 화면에서 확인하지 않은 내용이 들어 있을 수 있는지(`includesHeard`), 제안 뒤 대상 절이 바뀌었는지(`sectionChanged`), 전에 버린 제안인지(`rejectedBefore`)다. 삭제의 카드에는 지울 사이트와 까닭, 파일마다의 버전을 올린다.
 4. 사용자가 승인하면 같은 명령에 `--apply <승인한 해시>`를 붙인다. 주소와 관리자 인증 값은 환경 변수로만 받는다. 설정은 `fos-home-infra`가 관리한다. 충돌하면 최신 원문과 다시 대조하고 새로 승인받는다.
 5. DB 반영을 확인한 뒤 아래 `--export`로 모든 공용 원문을 `playbook/`에 내보낸다. 원문 차이를 검토하고 사본을 PR로 올린다. 관리자 화면에서 직접 고치거나 되돌린 경우에도 이 순서로 사본을 갱신한다.
 
@@ -53,7 +53,16 @@ node scripts/dev/save-playbook.ts --check
 node scripts/dev/save-playbook.ts --create --site <사이트 key> --dir <임시 폴더>
 node scripts/dev/save-playbook.ts --site <사이트 key> --path <파일 상대 경로> --file <임시 원문> --revision <파일 버전>
 node scripts/dev/save-playbook.ts --proposal <새 사이트 제안 번호> --dir <임시 폴더> --revision <제안 버전>
+node scripts/dev/save-playbook.ts --delete --site <사이트 key> --file <--show 출력을 저장한 임시 파일>
 ```
+
+지운 사이트는 화면에서 되살릴 수 없으므로 다음 순서로 지우고 되살린다.
+
+1. 지우기 전에 `--export` 로 현재 원문을 `playbook/` 에 내보내고 사본을 PR 로 올린다. 이 사본이 되살릴 원문이다.
+2. 사이트를 지운 뒤 `--export` 를 다시 돌려 그 사이트의 사본도 지운다. 앞의 사본은 Git 이력에 남는다.
+3. 되살릴 때는 Git 이력에서 `playbook/<사이트 key>/` 의 파일 다섯 개를 지우기 전 커밋에서 꺼내 임시 폴더에 같은 구조로 둔다.
+4. `--create --site <사이트 key> --dir <임시 폴더>` 로 해시를 구해 승인받고, `--apply <승인한 해시>` 를 붙여 다시 등록한다. 등록은 지금 형식 규칙을 검사하므로 옛 원문이 걸리면 고쳐서 다시 승인받는다.
+5. `--export` 로 사본을 다시 맞춘다. 버전 번호는 지운 버전 다음부터 이어지고, 화면의 앞 이력은 이어지지 않는다.
 
 절 key 가 `-choice` 로 끝나면 [마지막 선택](../../connectors/purchase-flow/design.md#구현-크기와-배포-순서) 방식으로 접수한 질문의 실행 트리(그 질문의 비서 실행과 맡긴 하위 작업 모두)에만 준다. 같은 이름에서 `-choice` 를 뗀 절이 있으면 그 절을 대신한다(예: `browser-checkout-choice` 가 `browser-checkout` 을 대신한다). 이전 방식으로 받은 실행에는 `-choice` 절을 주지 않는다. 그래서 신규 접수 전환 전에도 새 안내를 미리 저장해 둘 수 있다. 공통 요령(`browser`)에도 같은 규칙을 쓴다. 판정은 `PlaybookRoutes.forIntake` 가 한다. overlay 는 `-choice` 를 뗀 절 key 로 남아 어느 쪽을 받아도 같은 줄이 붙는다. 화면 요령을 고친 뒤 절 key 를 바꾸면 그 절에 붙은 overlay 가 붙을 곳을 잃으므로, 이름을 바꾸기 전에 확인한다.
 

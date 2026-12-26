@@ -1,8 +1,15 @@
 openapi: 3.0.3
 info:
   title: Control Plane API
-  version: 51.5.1
+  version: 52.0.0
   description: |
+    52.0.0 은 로그인 카드 응답에서 저장 상태와 저장하지 않은 까닭, 전에 저장한 값을 넣지 않았는지를 담던 `valueSaving` 을 없애고, 이 로그인의 아이디와 비밀번호를 저장하는지만 담은 선택 칸 `savesLogin` 을 더한다. 금융 사이트의 로그인도 다른 사이트처럼 저장한다.
+    51.10.0 은 후보 카드(`LastChoiceView`)에 `closedNote` 를 더한다. 같은 일에서 사용자가 앞서 닫은 결제가 있을 때만 오며, 웹은 후보와 함께 그대로 보인다.
+    51.9.0 은 할 일 응답(`FollowUpView`)에 비서가 스스로 낸 제안의 까닭, 출처, 비서가 할 일을 담는 `proposal` 을 더한다. `startText` 를 제안(PROPOSED)에도 주고, `POST /api/v1/follow-ups/{id}/start` 가 제안이면 받아들이기와 시작을 함께 한다. 이 요청은 화면이 제안으로 보고 눌렀는지를 `proposal` 로 받고, 이미 받아들인 제안이면 409 로 답한다.
+    51.8.1 은 로그인 카드와 간편 로그인 제공자의 `siteName`, `publicSiteName` 설명을 웹이 그리는 동작에 맞춘다. 웹은 공개 이름이 있으면 그 이름으로 부르고 이름 아래에 등록 도메인을 함께 보인다. 칸과 값은 그대로다.
+    51.8.0 은 관리자가 확인한 파일 버전으로 한 사이트의 공용 작업 지식을 모두 지우는 `POST /api/v1/admin/task-knowledge/playbooks/{site}/delete` 를 더한다.
+    51.7.0 은 로그인 카드 상태의 `hint` 에 `no_response` 를 더한다. "다시 해 보기" 로 로그인 화면을 다시 열었는데 사이트가 응답하지 않아 값을 넣지 않은 카드이고, 단계는 `REJECTED` 로 남아 다시 해 볼 수 있다. 앞서 사이트가 로그인을 막은 카드면 `no_response_blocked` 이고, 웹은 다시 해 보기를 권하지 않는다.
+    51.6.0 은 `GET /api/v1/admin/quality/tool-denials` 를 더한다. 서버가 플러그인 도구 호출을 거절한 횟수를 기간 안에서 이유, 플러그인, 도구 이름으로 세어 많은 것부터 낸다.
     51.5.1 은 카드 글의 `originExecutionId` 설명에, 값이 없거나 확인되지 않으면 이어 간 답이 바깥 서비스를 보기만 한다는 규칙을 더한다
     51.5.0 은 구매 후보에 배송이 없는 상품인지 알리는 선택 칸 `noShipping` 을 더한다. 참이면 화면이 후보와 마지막 확인에서 배송비를 보이지 않는다. 배송비 0원과 모르는 배송비는 지금처럼 `shippingKrw` 로 구분한다.
     51.4.0 은 시간이 지난 로그인 카드를 다시 여는 경로(POST /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/reopen)와 오류 코드 `BROWSER_LOGIN_NOT_REOPENABLE` 을 더하고, 넘기기 응답에 `reopen` 을, 맡긴 일 카드의 하위 작업 줄에 `expiredLogin` 을 선택 칸으로 더한다. 상품 카드 상태 `RETRIED` 의 설명에, 서버가 다시 고르게 하려고 끝낸 카드도 이 상태라는 것을 더한다.
@@ -648,6 +655,8 @@ paths:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1browser-guide'
   /api/v1/admin/quality/task-outcomes:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1task-outcomes'
+  /api/v1/admin/quality/tool-denials:
+    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1tool-denials'
   /api/v1/admin/secrets:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1secrets'
   /api/v1/admin/secrets/connector-oauth/apps:
@@ -682,6 +691,8 @@ paths:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1task-knowledge~1playbooks~1{site}~1review'
   /api/v1/admin/task-knowledge/playbooks/{site}/restore:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1task-knowledge~1playbooks~1{site}~1restore'
+  /api/v1/admin/task-knowledge/playbooks/{site}/delete:
+    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1task-knowledge~1playbooks~1{site}~1delete'
   /api/v1/admin/task-knowledge/proposals:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1task-knowledge~1proposals'
   /api/v1/admin/task-knowledge/proposals/{id}/accept:
