@@ -254,6 +254,15 @@ public class EvalRunStore {
     }
 
 
+    /** 온 곳과 종류가 같은 실행 가운데 먼저 시작한 것을 가까운 것부터 읽는다. 올린 결과는 받은 순서와 돈 순서가 다를 수 있어 시작한 때로 찾는다. */
+    public List<QualityRun> findStartedEarlier(QualityRun run, int limit) {
+        return find("where group_id = :groupId and kind = :kind and source = :source and (started_at < :at or (started_at = :at and id < :id))"
+            + " order by started_at desc, id desc limit :limit",
+            Map.of("groupId", run.groupId(), "kind", run.kind().name(), "source", run.source().name(), "at", utc(run.startedAt()), "id", run.id(),
+                "limit", limit));
+    }
+
+
     /** 진행 중인 모든 종류의 줄 수다. 배포가 끊길 일을 셀 때 쓴다. */
     public int countRunning() {
         return database.query(jdbc -> jdbc.sql("select count(*) from eval_run where status = 'RUNNING'").query(Integer.class).single());

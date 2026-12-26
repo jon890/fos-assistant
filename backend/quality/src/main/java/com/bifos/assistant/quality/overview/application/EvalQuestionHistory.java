@@ -113,18 +113,16 @@ public class EvalQuestionHistory {
 
     private Map<QuestionKey, EvalPreviousResult> previous(QualityRun run, Planned planned, Set<QuestionKey> wanted) {
         Map<QuestionKey, EvalPreviousResult> found = new HashMap<>();
-        Long before = run.id();
+        QualityRun before = run;
         while (found.size() < wanted.size()) {
-            List<QualityRun> page = rows.findRecentBefore(run.groupId(), QualityRunKind.EVAL, before,
-                PAGE_SIZE);
-            // 올린 결과는 받은 순서로 번호가 붙어 시작한 때도 함께 본다
-            page.stream().filter(earlier -> earlier.source() == run.source() && !earlier.startedAt().isAfter(run.startedAt())).flatMap(EndedItem::of)
+            List<QualityRun> page = rows.findStartedEarlier(before, PAGE_SIZE);
+            page.stream().flatMap(EndedItem::of)
                 .filter(item -> item.sent() && item.planned().equals(planned) && wanted.contains(item.key()))
                 .forEach(item -> found.putIfAbsent(item.key(), previous(item)));
             if (page.size() < PAGE_SIZE) {
                 break;
             }
-            before = page.getLast().id();
+            before = page.getLast();
         }
         return found;
     }

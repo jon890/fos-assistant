@@ -148,6 +148,16 @@ class EvalImportApiTest {
     }
 
 
+    @Test
+    @DisplayName("인증값 없이 다른 형식의 본문을 보내도 형식보다 인증을 먼저 보아 401 이다")
+    void authenticatesBeforeContentType() throws Exception {
+        HttpResponse<String> refused = client.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + IMPORTS))
+            .header("Content-Type", "text/plain").POST(HttpRequest.BodyPublishers.ofString("x")).build(), HttpResponse.BodyHandlers.ofString());
+
+        assertThat(refused.statusCode()).isEqualTo(401);
+    }
+
+
     private String body(UUID key, String status) {
         return """
             {"externalKey": "%s", "startedAt": "%s", "finishedAt": "%s", "commitSha": null, "tier": null, "plannedModel": null,

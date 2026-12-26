@@ -40,6 +40,12 @@ final class EvalImportSamples {
     }
 
 
+    /** 그때 시작해 1분 돈 실행이다. */
+    static ObjectNode at(Instant startedAt) {
+        return body(UUID.randomUUID()).put("startedAt", startedAt.toString()).put("finishedAt", startedAt.plusSeconds(60).toString());
+    }
+
+
     static byte[] bytes(ObjectNode body) {
         return JSON.writeValueAsBytes(body);
     }

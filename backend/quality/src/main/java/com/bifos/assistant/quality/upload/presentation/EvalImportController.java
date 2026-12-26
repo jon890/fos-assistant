@@ -10,7 +10,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -28,7 +27,8 @@ public class EvalImportController {
     private final EvalImportService imports;
 
 
-    @PostMapping(value = "/internal/eval-imports", consumes = MediaType.APPLICATION_JSON_VALUE)
+    /** 본문의 형식을 여기서 고르지 않는다. 고르면 인증보다 먼저 거절된다. */
+    @PostMapping("/internal/eval-imports")
     public ResponseEntity<EvalImportResponse> receive(HttpServletRequest request) throws IOException {
         Long groupId = tokens.authenticate(request.getHeader("Authorization"));
         ImportedEval imported = imports.receive(groupId, reader.read(body(request)));

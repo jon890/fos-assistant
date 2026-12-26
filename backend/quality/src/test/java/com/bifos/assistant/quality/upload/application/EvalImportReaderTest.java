@@ -12,6 +12,7 @@ import com.bifos.assistant.quality.domain.type.EvalCause;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
@@ -29,6 +30,10 @@ class EvalImportReaderTest {
     private static final String SENTENCE = "답에 예약한 병원 이름이 없다";
     private static final String PATH = "/home/someone/work/project";
     private static final String SECRET = "Bearer abcdefghijklmnopqrstuvwxyz";
+
+    /** 식별자의 모양과 겹치는 key 와 메일까지 넣는다. 모두 지어낸 값이다. */
+    private static final List<String> REJECTED = List.of(SENTENCE, PATH, SECRET, "sk-made-up-key-for-this-test", "ghp_madeUpKeyForThisTest0123",
+        "AKIA" + "MADEUPKEY0123456", "someone@example.com");
 
 
     @Test
@@ -95,9 +100,9 @@ class EvalImportReaderTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("textFields")
-    @DisplayName("글이 들어갈 수 있는 칸은 문장이나 폴더 경로, 비밀값 모양이면 통째로 거절하고 거절하는 글에 그 값을 넣지 않는다")
+    @DisplayName("글이 들어갈 수 있는 칸은 문장이나 폴더 경로, 알려진 접두사의 key, 메일이면 통째로 거절하고 거절하는 글에 그 값을 넣지 않는다")
     void rejectsFreeText(String name, TextField field) {
-        for (String text : new String[] {SENTENCE, PATH, SECRET}) {
+        for (String text : REJECTED) {
             assertThatThrownBy(() -> READER.read(changed(body -> field.put(body, text)))).as(name + " " + text)
                 .isInstanceOfSatisfying(ApiException.class, ex -> {
                     assertThat(ex.code()).isEqualTo(ErrorCode.VALIDATION_FAILED);
@@ -113,6 +118,9 @@ class EvalImportReaderTest {
             broken("번호가 없다", body -> body.remove("externalKey")),
             broken("끝난 때가 시작한 때보다 이르다", body -> body.put("finishedAt", "2026-12-18T00:00:00Z")),
             broken("끝난 때가 앞날이다", body -> body.put("finishedAt", "2026-12-21T00:00:00Z")),
+            broken("시작한 때가 아주 멀다", body -> body.put("startedAt", "-999999999-01-01T00:00:00Z")),
+            broken("문항이 시작한 때가 아주 멀다", body -> item(body, 0).put("startedAt", "+999999999-01-01T00:00:00Z")),
+            broken("모델 이름의 빗금 뒤가 key 다", body -> served(body).put("model", "vendor/sk-made-up-key-for-this-test")),
             broken("문항이 없다", body -> body.putArray("items")),
             broken("회차가 1 부터 이어지지 않는다", body -> item(body, 1).put("attempt", 3)),
             broken("같은 회차가 두 번 있다", body -> item(body, 1).put("attempt", 1)),
@@ -140,6 +148,15 @@ class EvalImportReaderTest {
     @DisplayName("읽지 못하는 본문은 400 이다")
     void rejectsUnreadable(String body) {
         assertCode(body.getBytes(StandardCharsets.UTF_8), ErrorCode.VALIDATION_FAILED);
+    }
+
+
+    @Test
+    @DisplayName("key 의 접두사가 낱말 가운데 있거나 이름이 긴 문항은 거절하지 않는다")
+    void acceptsOrdinaryNames() {
+        String longName = "task-suggest-shared-category-without-personal-failure-notice";
+
+        assertThat(READER.read(changed(body -> item(body, 1).put("question", longName).put("attempt", 1))).result().items().getLast().question()).isEqualTo(longName);
     }
 
 

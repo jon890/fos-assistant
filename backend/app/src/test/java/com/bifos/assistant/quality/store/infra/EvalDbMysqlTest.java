@@ -1,19 +1,28 @@
 package com.bifos.assistant.quality.store.infra;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.quality.domain.EvalResult;
 import com.bifos.assistant.quality.domain.EvalResult.ItemResult;
 import com.bifos.assistant.quality.domain.QualityRun;
 import com.bifos.assistant.quality.domain.type.EvalItemStatus;
+import com.bifos.assistant.quality.domain.type.QualityRunKind;
 import com.bifos.assistant.quality.domain.type.QualityRunStatus;
 import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
 import com.bifos.assistant.quality.store.config.EvalDbProperties;
 import com.bifos.assistant.quality.store.infra.repository.EvalRunRows;
 import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
+import com.bifos.assistant.quality.upload.application.EvalImportReader;
+import com.bifos.assistant.quality.upload.application.EvalImportService;
+import com.bifos.assistant.quality.upload.application.dto.EvalImport;
+import com.bifos.assistant.quality.upload.application.dto.ImportedEval;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.MysqlIntegrationTest;
 import com.bifos.assistant.testsupport.MysqlTestDatabase;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
@@ -44,6 +53,12 @@ class EvalDbMysqlTest {
 
     @Autowired
     JdbcTemplate assistant;
+
+    @Autowired
+    EvalImportReader reader;
+
+    @Autowired
+    EvalImportService imports;
 
 
     @Test
@@ -81,6 +96,36 @@ class EvalDbMysqlTest {
         } finally {
             restricted.destroy();
         }
+    }
+
+
+    @Test
+    @DisplayName("올린 결과를 다시 보내면 앞 줄을 주고, 같은 번호로 내용이 다르면 거절한다")
+    void receivesLocalResultOnce() {
+        UUID key = UUID.randomUUID();
+        try {
+            ImportedEval first = imports.receive(1L, imported(key, 1000));
+
+            assertThat(first.created()).isTrue();
+            assertThat(imports.receive(1L, imported(key, 1000))).isEqualTo(new ImportedEval(first.publicId(), false));
+            assertThatThrownBy(() -> imports.receive(1L, imported(key, 1001)))
+                .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.QUALITY_EVAL_IMPORT_CONFLICT));
+            assertThat(runs.findRecent(1L, QualityRunKind.EVAL, 10)).extracting(QualityRun::publicId).containsExactly(first.publicId());
+        } finally {
+            EvalRunRows.clear(runs);
+        }
+    }
+
+
+    /** MySQL 이 담지 못하는 나노초와 비용, 차례가 든 결과다. */
+    private EvalImport imported(UUID key, long elapsedMs) {
+        return reader.read("""
+            {"externalKey": "%s", "startedAt": "2026-12-11T06:00:00.123456789Z", "finishedAt": "2026-12-11T06:01:00.987654321Z", "tier": "MEDIUM",
+             "items": [{"bundle": "b", "question": "q", "attempt": 1, "status": "PASSED", "startedAt": "2026-12-11T06:00:01.123456789Z", "elapsedMs": %d,
+               "usage": {"executions": 1, "toolCalls": 0, "inputTokens": 10, "outputTokens": 1, "costMicros": 5, "currency": "USD",
+                 "served": [{"provider": "p", "model": "m"}], "errorCodes": []},
+               "turns": [{"index": 1, "startedAt": "2026-12-11T06:00:01.123456789Z", "elapsedMs": 900, "state": "DONE", "step": "JUDGE"}]}]}
+            """.formatted(key, elapsedMs).getBytes(StandardCharsets.UTF_8));
     }
 
 

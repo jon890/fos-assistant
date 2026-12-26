@@ -14,6 +14,8 @@ import com.bifos.assistant.quality.overview.domain.EndedItem.QuestionKey;
 import com.bifos.assistant.quality.upload.application.dto.EvalImport;
 import com.bifos.assistant.quality.upload.application.dto.EvalImportRequest;
 import com.bifos.assistant.quality.upload.application.dto.EvalImportRequest.Item;
+import com.bifos.assistant.runtime.domain.PersonalDataPatterns;
+import com.bifos.assistant.runtime.domain.ToolDetailRedactor;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Clock;
@@ -25,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
@@ -33,7 +36,7 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * 올라온 본문을 읽고 확인해 저장할 결과로 바꾼다.
  *
- * <p>글이 들어갈 수 있는 칸은 모두 식별자나 코드의 모양만 받는다. 문장이나 폴더 경로가 든 결과는 통째로 거절한다. 로컬은 실제 사이트와 계정으로도 돌아 문장에
+ * <p>글이 들어갈 수 있는 칸은 모두 식별자나 코드의 모양만 받는다. 문장이나 폴더 경로, 알려진 접두사의 key, 메일 주소가 든 결과는 통째로 거절한다. 로컬은 실제 사이트와 계정으로도 돌아 문장에
  * 개인 사실이 섞일 수 있다. 모르는 칸은 읽지 않으므로 저장되지 않는다. 거절하는 글에는 칸의 이름만 적고 받은 값을 넣지 않는다.
  */
 @Component
@@ -46,6 +49,9 @@ public class EvalImportReader {
 
     /** 개발자 컴퓨터의 시계가 이만큼 앞서는 것까지 받는다. */
     private static final Duration CLOCK_SKEW = Duration.ofMinutes(5);
+
+    /** 이보다 앞선 시각은 잘못 적힌 것이다. 평가가 생기기 전이고, 아주 먼 시각은 DB 가 담지 못한다. */
+    private static final Instant EARLIEST = Instant.parse("2026-01-01T00:00:00Z");
 
     /** 이름이 남지 않은 규칙 미달이다. 규칙 이름의 모양이 아니라 화면에는 이름 없는 규칙으로 보인다. */
     static final String UNNAMED_RULE = "이름 없는 규칙";
@@ -71,9 +77,10 @@ public class EvalImportReader {
     public EvalImport read(byte[] body) {
         EvalImportRequest request = parse(body);
         require(request.externalKey() != null, "externalKey");
-        require(request.startedAt() != null && request.finishedAt() != null && !request.finishedAt().isBefore(request.startedAt())
-            && !request.finishedAt().isAfter(clock.instant().plus(CLOCK_SKEW)), "startedAt and finishedAt");
-        optional(COMMIT, request.commitSha(), "commitSha");
+        require(possible(request.startedAt()) && possible(request.finishedAt()) && !request.finishedAt().isBefore(request.startedAt()),
+            "startedAt and finishedAt");
+        // 해시에는 우연히 전화번호 모양이 들 수 있어 모양만 본다
+        require(request.commitSha() == null || COMMIT.matcher(request.commitSha()).matches(), "commitSha");
         planned(request);
         require(request.items() != null && !request.items().isEmpty(), "items");
         if (request.items().size() > MAX_ITEMS) {
@@ -113,7 +120,7 @@ public class EvalImportReader {
     }
 
 
-    private static ItemResult item(Item item, Map<QuestionKey, Integer> attempts) {
+    private ItemResult item(Item item, Map<QuestionKey, Integer> attempts) {
         require(item != null, "items");
         required(ID, item.bundle(), "bundle");
         required(ID, item.question(), "question");
@@ -123,13 +130,14 @@ public class EvalImportReader {
         optional(CODE, item.reasonCode(), "reasonCode");
         optional(RULE, item.rule(), "rule");
         require(item.elapsedMs() != null && item.elapsedMs() >= 0, "elapsedMs");
+        require(item.startedAt() == null || possible(item.startedAt()), "items.startedAt");
         usage(item.usage());
         List<ModelUsage> usageByModel = item.usageByModel() == null ? List.of() : item.usageByModel();
         require(usageByModel.size() <= MAX_PARTS, "usageByModel");
         usageByModel.forEach(EvalImportReader::modelUsage);
         List<TurnTrace> turns = item.turns() == null ? List.of() : item.turns();
         require(turns.size() <= MAX_PARTS, "turns");
-        turns.forEach(EvalImportReader::turn);
+        turns.forEach(this::turn);
         return new ItemResult(item.bundle(), item.question(), item.status(), item.reasonCode(), failures(item), item.elapsedMs(), item.startedAt(),
             null, null, null, false, null, null, null, item.usage(), null, null, turns, usageByModel);
     }
@@ -169,8 +177,8 @@ public class EvalImportReader {
     }
 
 
-    private static void turn(TurnTrace turn) {
-        require(turn != null && turn.index() >= 1 && turn.startedAt() != null && turn.step() != null && turn.state() != null
+    private void turn(TurnTrace turn) {
+        require(turn != null && turn.index() >= 1 && possible(turn.startedAt()) && turn.step() != null && turn.state() != null
             && turn.state() != EvalTurnState.RUNNING && (turn.elapsedMs() == null || turn.elapsedMs() >= 0), "turns");
     }
 
@@ -191,13 +199,26 @@ public class EvalImportReader {
     }
 
 
+    private boolean possible(Instant at) {
+        return at != null && !at.isBefore(EARLIEST) && !at.isAfter(clock.instant().plus(CLOCK_SKEW));
+    }
+
+
     private static void required(Pattern shape, String value, String field) {
-        require(value != null && shape.matcher(value).matches(), field);
+        require(value != null && shape.matcher(value).matches() && !sensitive(value), field);
+    }
+
+
+    /** 식별자의 모양이어도 key 나 메일 주소일 수 있다. 모델 이름은 빗금 뒤도 따로 본다. */
+    private static boolean sensitive(String value) {
+        return PersonalDataPatterns.found(value) || Stream.of(value.split("/")).anyMatch(ToolDetailRedactor::startsWithKnownKey);
     }
 
 
     private static void optional(Pattern shape, String value, String field) {
-        require(value == null || shape.matcher(value).matches(), field);
+        if (value != null) {
+            required(shape, value, field);
+        }
     }
 
 

@@ -1,24 +1,35 @@
 package com.bifos.assistant.quality.upload.application;
 
+import static com.bifos.assistant.quality.upload.application.EvalImportSamples.NOW;
 import static com.bifos.assistant.quality.upload.application.EvalImportSamples.READER;
+import static com.bifos.assistant.quality.upload.application.EvalImportSamples.at;
 import static com.bifos.assistant.quality.upload.application.EvalImportSamples.body;
 import static com.bifos.assistant.quality.upload.application.EvalImportSamples.bytes;
 import static com.bifos.assistant.quality.upload.application.EvalImportSamples.item;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 
+import com.bifos.assistant.quality.application.EvalBundles;
 import com.bifos.assistant.quality.domain.QualityRun;
+import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
 import com.bifos.assistant.quality.domain.type.EvalRunSource;
 import com.bifos.assistant.quality.domain.type.QualityRunKind;
 import com.bifos.assistant.quality.domain.type.QualityRunStatus;
+import com.bifos.assistant.quality.overview.application.EvalQuestionHistory;
+import com.bifos.assistant.quality.overview.application.dto.EvalPreviousResult;
 import com.bifos.assistant.quality.store.infra.EvalDatabase;
 import com.bifos.assistant.quality.store.infra.EvalTestDatabase;
 import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
 import com.bifos.assistant.quality.upload.application.dto.EvalImport;
 import com.bifos.assistant.quality.upload.application.dto.ImportedEval;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -93,6 +104,32 @@ class EvalImportServiceTest {
         assertThat(store.findStartedBefore(QualityRunKind.EVAL, QualityRunStatus.FAILED, EvalImportSamples.NOW)).isEmpty();
         assertThat(store.findRecentOperations(GROUP, QualityRunKind.EVAL, 10)).isEmpty();
         assertThat(store.firstStartedAt()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("지난번 결과는 올린 순서가 아니라 시작한 순서로 찾고, 운영 결과와는 견주지 않는다")
+    void comparesInStartedOrder() {
+        Instant first = NOW.minusSeconds(3600);
+        QualityRun operations = QualityRun.startEval(GROUP, QualityRunTrigger.ADMIN, 2, read(body(key)).result(), first.plusSeconds(900));
+        operations.finish(QualityRunStatus.FAILED, first.plusSeconds(960));
+        store.save(operations);
+        UUID b = service.receive(GROUP, read(at(first.plusSeconds(600)))).publicId();
+        UUID a = service.receive(GROUP, read(at(first))).publicId();
+        UUID c = service.receive(GROUP, read(at(first.plusSeconds(1200)))).publicId();
+
+        assertThat(previous(a)).isNull();
+        assertThat(previous(b)).isEqualTo(a);
+        assertThat(previous(c)).isEqualTo(b);
+        assertThat(previous(operations.publicId())).isNull();
+    }
+
+
+    private UUID previous(UUID publicId) {
+        EvalQuestionHistory history = new EvalQuestionHistory(store, mock(EvalBundles.class), Clock.fixed(NOW, ZoneOffset.UTC));
+        EvalPreviousResult found = history.comparison(new CurrentUser(2L, "admin@example.com", "관리자", GROUP, UserRole.ADMIN), publicId)
+            .items().getFirst().previous();
+        return found == null ? null : found.runPublicId();
     }
 
 

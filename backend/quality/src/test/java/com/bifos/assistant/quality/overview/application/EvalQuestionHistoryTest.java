@@ -16,8 +16,6 @@ import static com.bifos.assistant.quality.overview.application.EvalSamples.serve
 import static com.bifos.assistant.quality.overview.application.EvalSamples.skipped;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -187,23 +185,6 @@ class EvalQuestionHistoryTest {
 
 
     @Test
-    @DisplayName("운영 결과와 로컬 결과는 서로 앞 결과로 고르지 않는다")
-    void comparesSameSourceOnly() {
-        QualityRun run = run(9, 1, passed("q", null));
-        QualityRun operations = run(7, 3, passed("q", cost(2L, "USD")));
-        earlier(run, local(run(8, 2, passed("q", cost(1L, "USD")))), operations);
-
-        assertThat(history.comparison(ADMIN, run.publicId()).items()).singleElement()
-            .satisfies(item -> assertThat(item.previous().runPublicId()).isEqualTo(operations.publicId()));
-
-        QualityRun uploaded = local(run(9, 1, passed("q", null)));
-        earlier(uploaded, operations);
-        assertThat(history.comparison(ADMIN, uploaded.publicId()).items()).singleElement()
-            .satisfies(item -> assertThat(item.previous()).isNull());
-    }
-
-
-    @Test
     @DisplayName("문항 목록의 마지막 결과는 운영 것만 보고, 문항 하나의 결과에는 로컬 것도 온 곳과 함께 보인다")
     void marksLocalResults() {
         bundle();
@@ -229,8 +210,7 @@ class EvalQuestionHistoryTest {
     /** 이 평가보다 앞선 평가다. 최근 것부터다. */
     private void earlier(QualityRun run, QualityRun... found) {
         when(rows.findByPublicId(run.publicId())).thenReturn(Optional.of(run));
-        when(rows.findRecentBefore(eq(ADMIN.groupId()), eq(QualityRunKind.EVAL), eq(run.id()), anyInt()))
-            .thenReturn(List.of(found));
+        when(rows.findStartedEarlier(run, EvalQuestionHistory.PAGE_SIZE)).thenReturn(List.of(found));
     }
 
 
