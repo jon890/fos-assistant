@@ -229,6 +229,12 @@ public class LoginPages {
                     boolean signedIn = !read.login() && read.flow().done() && !read.flow().moving();
                     seen = new Seen(verdict, siteBlocked, loginRequested && read.entrance(), signedIn);
                     judged.put(key, new Remembered(seen, clock.instant()));
+                    if (loginRequested && !read.login() && !read.flow().moving()) {
+                        // 같은 화면을 로그인 화면으로 본 앞 판단이 남아 있으면 비서의 조작이 계속 막힌다. 새 판단으로 바꾼다
+                        judged.computeIfPresent(key(browserKey.userId(), tab, false, digest),
+                            (same, before) -> before.seen().verdict() == ScreenVerdict.LOGIN
+                                ? new Remembered(Seen.of(ScreenVerdict.NOT_LOGIN), clock.instant()) : before);
+                    }
                     // 카드가 그려지기 전에 그 판단이 본 문서의 공개 표시를 읽기 시작한다. 입력 칸 수로는 제외하지 않는다
                     if (seen.verdict() != ScreenVerdict.PAGE_ERROR && digest.https() && readable(read)) {
                         driver.noteJudgedScreen(browserKey, tab, site, digest.host(), read);
