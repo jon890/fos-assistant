@@ -1,5 +1,6 @@
 package com.bifos.assistant.proactive.check.application.dto;
 
+import com.bifos.assistant.proactive.check.domain.CheckNews;
 import java.time.Instant;
 import java.util.List;
 import java.util.stream.Stream;
@@ -13,9 +14,11 @@ import java.util.stream.Stream;
  * @param web 기본 비서가 내 브라우저로 직접 읽을 켜진 웹 서비스다. 더한 순서다(briefing-personalization 설계 「브리핑 입력과 지시」)
  * @param webOff 발화 때 브라우저 스위치가 꺼져 읽을 것으로 주지 않은 켜진 웹 서비스다. 답 고치기가 까닭 줄을 붙인다
  * @param webOffNote {@code webOff} 의 까닭 글이다. {@code webOff} 가 비면 null
+ * @param held 알리지 않고 이 브리핑에 넘긴 살펴보기 결과다. 끝난 순서이고 비면 입력에 구역을 두지 않는다(personal-knowledge 설계 「조용한 시간」)
  */
 public record BriefingContext(List<PluginLines> lines, List<Guide> guides, List<String> excluded, List<Stop> stops,
-    String userGuide, List<UserGuide> userGuides, List<Web> web, List<Web> webOff, String webOffNote) {
+    String userGuide, List<UserGuide> userGuides, List<Web> web, List<Web> webOff, String webOffNote,
+    List<Held> held) {
 
 
     public static final BriefingContext EMPTY = new BriefingContext(List.of(), List.of(), List.of(), List.of());
@@ -28,6 +31,7 @@ public record BriefingContext(List<PluginLines> lines, List<Guide> guides, List<
         userGuides = List.copyOf(userGuides);
         web = List.copyOf(web);
         webOff = List.copyOf(webOff);
+        held = List.copyOf(held);
     }
 
 
@@ -43,23 +47,28 @@ public record BriefingContext(List<PluginLines> lines, List<Guide> guides, List<
 
     public BriefingContext(List<PluginLines> lines, List<Guide> guides, List<String> excluded, List<Stop> stops, String userGuide,
         List<UserGuide> userGuides) {
-        this(lines, guides, excluded, stops, userGuide, userGuides, List.of(), List.of(), null);
+        this(lines, guides, excluded, stops, userGuide, userGuides, List.of(), List.of(), null, List.of());
     }
 
 
     public BriefingContext withStops(List<Stop> stops) {
-        return new BriefingContext(lines, guides, excluded, stops, userGuide, userGuides, web, webOff, webOffNote);
+        return new BriefingContext(lines, guides, excluded, stops, userGuide, userGuides, web, webOff, webOffNote, held);
     }
 
 
     public BriefingContext withUserGuides(String userGuide, List<UserGuide> userGuides) {
-        return new BriefingContext(lines, guides, excluded, stops, userGuide, userGuides, web, webOff, webOffNote);
+        return new BriefingContext(lines, guides, excluded, stops, userGuide, userGuides, web, webOff, webOffNote, held);
     }
 
 
     /** 읽을 웹 서비스와, 스위치가 꺼져 읽지 않는 웹 서비스와 그 까닭 글을 넣는다. */
     public BriefingContext withWeb(List<Web> web, List<Web> webOff, String webOffNote) {
-        return new BriefingContext(lines, guides, excluded, stops, userGuide, userGuides, web, webOff, webOffNote);
+        return new BriefingContext(lines, guides, excluded, stops, userGuide, userGuides, web, webOff, webOffNote, held);
+    }
+
+
+    public BriefingContext withHeld(List<Held> held) {
+        return new BriefingContext(lines, guides, excluded, stops, userGuide, userGuides, web, webOff, webOffNote, held);
     }
 
 
@@ -77,6 +86,15 @@ public record BriefingContext(List<PluginLines> lines, List<Guide> guides, List<
      * @param read 사용자가 쓴 「무엇을 읽을지」
      */
     public record Web(String id, String name, String url, String site, String read) {
+    }
+
+    /**
+     * 알리지 않고 넘긴 살펴보기 하나다.
+     *
+     * @param checkId 살펴보기 줄의 번호. 받았다고 적을 때 쓴다
+     * @param agent 살펴본 에이전트의 이름. 지웠으면 null
+     */
+    public record Held(Long checkId, String agent, Instant finishedAt, CheckNews news) {
     }
 
     public record PluginLines(String title, List<String> agents, List<Line> lines) {
