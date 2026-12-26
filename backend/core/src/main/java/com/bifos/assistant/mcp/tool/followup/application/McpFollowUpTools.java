@@ -58,9 +58,9 @@ public class McpFollowUpTools {
     static final String CHECK_FINISHED = "카드를 띄운 할 일이 끝났는지 물으면 work_tree_list 를 column finished, query 에 그 title 로 불러 "
         + "완료 열에서 보고, 결과의 state 로 끝남과 그만둠을 구분해 답한다.";
     static final String CONFIRM = "끝내지 않았다. 이 대화는 바깥 글을 읽어 할 일을 바로 끝내지 못하고, 답 아래에 이 할 일의 확인 카드를 띄웠다. "
-        + "끝냈다고 말하지 않고, 답 아래 카드에서 「끝냄」 을 눌러 달라고 안내한다. " + CHECK_FINISHED;
+        + "끝냈다고 말하지 않고, 답 아래 카드에서 「다 했어요」 를 눌러 달라고 안내한다. " + CHECK_FINISHED;
     static final String CONFIRM_EXISTS = "끝내지 않았고 새 카드도 만들지 않았다. 이 대화에 이 할 일의 누르지 않은 확인 카드가 이미 있다. "
-        + "끝냈다고 말하지 않고, 앞의 카드에서 「끝냄」 을 눌러 달라고 안내한다. " + CHECK_FINISHED;
+        + "끝냈다고 말하지 않고, 앞의 카드에서 「다 했어요」 를 눌러 달라고 안내한다. " + CHECK_FINISHED;
     private static final String FOLLOW_UP_OPENED = "할 일로 적었다. 바로 챙긴다. 답에 /todo 링크를 붙인다.";
     /** 이 도구의 결과를 보고 바로 답을 끝내느라 습관을 남기지 않는 일이 있어, 절을 받은 실행에만 붙인다. 남기라는 지시가 아니라 절에 맞는지 보라는 말이다. */
     private static final String NEXT_STEP_HABIT_CHECK = " 답을 쓰기 전에, 이 할 일이 앞 답에서 끝낸 일에 이어 시킨 것인지 공통 지침의 이어서 할 일 절에 비춰 본다. "

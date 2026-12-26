@@ -213,14 +213,47 @@ export type QualityEvalPage = components["schemas"]["EvalPage"];
 /** 남겨 둔 평가 대화의 메시지 하나다. */
 export type EvalMessage = components["schemas"]["EvalMessageView"];
 
+export const EVAL_ITEM_STATUS_LABELS: Record<EvalItem["status"], string> = {
+  RUNNING: "도는 중",
+  PASSED: "통과",
+  FAILED: "실패",
+  TIMED_OUT: "시간 초과",
+  SKIPPED: "건너뜀",
+};
+
 /** 평가 문항의 까닭이다. 배포 뒤 확인과 같은 코드는 {@link REASON_LABELS} 를 쓴다. */
-export const EVAL_REASON_LABELS: Record<string, string> = {
+const EVAL_REASON_LABELS: Record<string, string> = {
   TIMED_OUT: "문항 상한 시간을 넘겼어요",
   RULES: "규칙에 미달했어요",
   CARD_FAILED: "승인 카드를 처리하지 못했어요",
+  ACTION_FAILED: "화면 단추를 누르지 못했어요",
   NO_ANSWER: "답이 없었어요",
   NOT_RUN: "평가가 멈춰 돌지 못했어요",
 };
+
+/** 평가 문항의 까닭 코드 하나의 글이다. 모르는 코드는 그대로 보인다. */
+export function evalReasonLabel(code: string): string {
+  return EVAL_REASON_LABELS[code] ?? REASON_LABELS[code] ?? code;
+}
+
+/** 고른 기간의 평가를 모아 센 값이다. 시간, 토큰, 비용에는 채점 모델이 쓴 것이 빠져 있다. */
+export type EvalOverview = components["schemas"]["EvalOverview"];
+
+/** 묶음의 문항 하나와 90일 안의 마지막 결과다. */
+export type EvalQuestionRow = components["schemas"]["EvalQuestionRow"];
+
+export function fetchEvalOverview(days: number): Promise<Response> {
+  return fetch(`/api/admin/quality/evals/overview?days=${days}`, {
+    cache: "no-store",
+  });
+}
+
+export function fetchEvalQuestions(bundleId: string): Promise<Response> {
+  return fetch(
+    `/api/admin/quality/eval-bundles/${encodeURIComponent(bundleId)}/questions`,
+    { cache: "no-store" },
+  );
+}
 
 export function fetchEvalBundles(): Promise<Response> {
   return fetch("/api/admin/quality/eval-bundles", { cache: "no-store" });

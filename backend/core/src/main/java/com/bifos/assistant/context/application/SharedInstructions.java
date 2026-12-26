@@ -1,7 +1,10 @@
 package com.bifos.assistant.context.application;
 
+import com.bifos.assistant.context.application.dto.ComposedInstructions;
 import com.bifos.assistant.context.application.dto.InstructionScope;
 import com.bifos.assistant.context.application.dto.InstructionSectionKey;
+import com.bifos.assistant.instruction.application.InstructionSets;
+import com.bifos.assistant.instruction.domain.InstructionSet;
 import com.bifos.assistant.memory.taskknowledge.application.ServicePlaybooks;
 import com.bifos.assistant.user.application.GroupSettingStore;
 import com.bifos.assistant.user.domain.GroupSetting;
@@ -16,6 +19,8 @@ import org.springframework.stereotype.Service;
 
 /**
  * 모든 실행에 넣는 공통 지침을 그룹마다 정한다({@code docs/features/admin/shared-instructions/design.md}).
+ *
+ * <p>DB 로 옮긴 절은 지금 판의 한 벌({@link InstructionSets})에서 읽는다. 온전한 한 벌이 없으면 예외가 나가 실행을 시작하지 않는다. 아래는 아직 옮기지 않은 절의 규칙이다.
  *
  * <p>절마다 그룹이 고친 글이 있으면 그 글을, 없으면 코드의 기본값을 쓴다. 고친 절은 {@code group_setting} 의 {@code INSTRUCTION.<열쇠>} 줄이다.
  * 실행을 조립할 때마다 DB 에서 읽고 캐시를 두지 않는다(설계 DECISION3). 줄이 없는 그룹의 글은 기본값 상수를 이어 붙인 글과 글자까지 같다.
@@ -41,6 +46,7 @@ public class SharedInstructions {
 
     private final GroupSettingStore settings;
     private final ServicePlaybooks playbooks;
+    private final InstructionSets instructionSets;
 
 
     /**
@@ -54,9 +60,10 @@ public class SharedInstructions {
      * @param groupId 요청자의 그룹. null 이면 줄을 읽지 않고 모든 절이 기본값이다
      * @param personStartedAnswer 사람이 시작한 일의 대화 답이나 결과 답인가
      */
-    public String compose(Long groupId, InstructionScope scope, boolean personStartedAnswer) {
+    public ComposedInstructions compose(Long groupId, InstructionScope scope, boolean personStartedAnswer) {
         Map<String, String> rows = groupId == null ? Map.of() : settings.readByPrefix(groupId, GroupSetting.INSTRUCTION_PREFIX);
-        return compose(groupId, rows, scope, personStartedAnswer);
+        InstructionSet set = instructionSets.current();
+        return new ComposedInstructions(compose(groupId, rows, scope, personStartedAnswer, set), set.sourceRef());
     }
 
 
@@ -66,15 +73,17 @@ public class SharedInstructions {
      * @param rows 설정 종류에서 줄 값으로의 표. 고친 절의 줄만 있다
      */
     String compose(Long groupId, Map<String, String> rows, InstructionScope scope) {
-        return compose(groupId, rows, scope, InstructionSections.of(InstructionSectionKey.NEXT_STEP_HABIT).appliesTo(scope));
+        return compose(groupId, rows, scope, InstructionSections.of(InstructionSectionKey.NEXT_STEP_HABIT).appliesTo(scope), instructionSets.current());
     }
 
 
-    private String compose(Long groupId, Map<String, String> rows, InstructionScope scope, boolean personStartedAnswer) {
+    private String compose(Long groupId, Map<String, String> rows, InstructionScope scope, boolean personStartedAnswer, InstructionSet set) {
         List<String> parts = new ArrayList<>();
         for (InstructionSections.Section section : InstructionSections.all()) {
             if (PERSON_STARTED.contains(section.key()) ? personStartedAnswer : section.appliesTo(scope)) {
-                String body = currentBody(groupId, section, rows.get(section.key().settingKey()));
+                String body = section.stored()
+                    ? set.body(section.declaration())
+                    : currentBody(groupId, section, rows.get(section.key().settingKey()));
                 if (section.key() == InstructionSectionKey.TASK_KNOWLEDGE) {
                     body += "\n" + BROWSER_GUIDE + "\n공용 playbook: " + playbooks.all().stream()
                         .filter(playbook -> !playbook.common())
