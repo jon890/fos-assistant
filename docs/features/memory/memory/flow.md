@@ -295,16 +295,6 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 그룹의 collection 목록은 `group_setting` 의 `MEMORY_COLLECTIONS` 줄이 갖고, 줄이 없는 그룹은 코드의 기본 목록을 쓴다. 이 목록을 바꾸는 화면은 아직 없다([data-schema](../../../../backend/docs/data-schema.md) 「group_setting」).
 목록 끝에는 개인 지식 collection `knowledge` 가 늘 한 번 붙는다([ADR-20261203 / personal-knowledge](../../../adr/ADR-20261203-personal-knowledge.md)). `knowledge` 에는 사람도 그룹 범위 항목과 일반 기억 항목을 만들지 못한다(`VALIDATION_FAILED`).
 
-| 갈리는 지점 | 응답 |
-| --- | --- |
-| `ADMIN` 이 아니다 | `FORBIDDEN` |
-| 없거나 지운 에이전트다 | `AGENT_NOT_FOUND` |
-| 그룹 목록에도 지금 받는 줄에도 없는 collection, 같은 collection 이 둘, 상한을 넘는 목록 | `VALIDATION_FAILED` |
-| 바뀐 것이 없다 | 아무것도 쓰지 않고 지금 값을 낸다 |
-| 두 관리자가 동시에 저장한다 | 에이전트 행 잠금을 기다려 하나씩 돈다. 나중 저장이 이기고 기록은 둘 다 남는다. 잠금 읽기가 트랜잭션의 첫 읽기라 나중 저장은 앞 저장이 커밋한 줄을 보고 비교한다 |
-
-바꾼 값은 다음 실행의 조립과 `memory_read` 판정부터 쓰인다. 저장하는 쪽이 따로 비울 캐시가 없다.
-
 ### Memory 본문을 읽는 길
 
 색인에 제목으로 들어간 항목의 본문이 필요해지면 에이전트가 `memory_read` 로 읽는다. 위 그림처럼 요청이 Hermes 에서 Control Plane 으로 거꾸로 온다.
