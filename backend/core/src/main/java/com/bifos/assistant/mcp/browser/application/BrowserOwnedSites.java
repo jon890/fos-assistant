@@ -46,7 +46,7 @@ public class BrowserOwnedSites {
             log.warn("browser owned site lookup failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
             return Optional.of(unavailable());
         }
-        return owner.map(found -> found.connected() ? connected(found) : needsConnection(caller, found));
+        return owner.map(found -> answer(caller, found));
     }
 
 
@@ -80,7 +80,7 @@ public class BrowserOwnedSites {
             log.warn("browser owned site lookup failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
             return unavailable();
         }
-        return owner.map(found -> found.connected() ? connected(found) : needsConnection(caller, found)).orElseGet(this::unavailable);
+        return owner.map(found -> answer(caller, found)).orElseGet(this::unavailable);
     }
 
 
@@ -115,6 +115,22 @@ public class BrowserOwnedSites {
                 return true;
             }
         };
+    }
+
+
+    private Map<String, Object> answer(McpCaller caller, SiteOwner owner) {
+        if (owner.isOwnService()) {
+            return ownService(resources);
+        }
+        return owner.connected() ? connected(owner) : needsConnection(caller, owner);
+    }
+
+
+    /** 이 서비스의 화면을 거절하는 글이다. 연결할 플러그인이 아니므로 카드를 띄우지 않는다. */
+    static Map<String, Object> ownService(McpBrowserTabDefinitions resources) {
+        return McpToolService.jsonFailure(
+            Map.of("status", ServiceConnectRequests.OWN_SERVICE, "message", resources.text(BrowserToolText.OWN_SERVICE_MESSAGE)),
+            ToolFailureText.alternative(ServiceConnectRequests.OWN_SERVICE, resources.text(BrowserToolText.OWN_SERVICE_NEXT)));
     }
 
 
