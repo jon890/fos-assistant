@@ -22,8 +22,6 @@ final class SecretContentRedactor {
     private static final Pattern ASSIGNMENT = Pattern.compile("(?i)([\"']?[A-Za-z][A-Za-z0-9_-]*[\"']?\\s*[:=]\\s*)"
         + "(\"[^\"\\\\]*+(?:\\\\.[^\"\\\\]*+)*+\"|'[^'\\\\]*+(?:\\\\.[^'\\\\]*+)*+'|[^\\s,;}&]+)");
 
-    private static final Pattern LINE_BREAK = Pattern.compile("\\R");
-
     static final Pattern AUTH_HEADER = Pattern.compile("(?im)\\b(authorization|cookie)\\s*[:=]\\s*[^\\r\\n]+");
 
 
@@ -64,7 +62,7 @@ final class SecretContentRedactor {
     }
 
 
-    /** 비밀 이름 뒤에서 여는 대괄호나 중괄호로 시작하는 값을 그 값이 닫히는 줄의 끝까지 가린다. 닫히지 않으면 그 줄만 가린다. */
+    /** 비밀 이름 뒤에서 여는 대괄호나 중괄호로 시작하는 값을 그 값이 닫히는 줄의 끝까지 가린다. 닫히지 않으면 그 줄만 가린다. 줄바꿈은 {@code \n} 이어야 한다. */
     static String hideStructuredValues(String text) {
         text = AUTH_HEADER.matcher(text).replaceAll(match -> match.group(1) + ": " + ToolDetailRedactor.HIDDEN);
         StringBuilder result = new StringBuilder();
@@ -102,8 +100,8 @@ final class SecretContentRedactor {
 
 
     private static int lineEnd(String text, int from) {
-        Matcher line = LINE_BREAK.matcher(text);
-        return line.find(from) ? line.start() : text.length();
+        int end = text.indexOf('\n', from);
+        return end < 0 ? text.length() : end;
     }
 
 

@@ -78,6 +78,17 @@ class ListedArgumentsTest {
     }
 
 
+    @ParameterizedTest
+    @ValueSource(strings = {"\\u2028", "\\u2029", "\\u0085", "\\r\\n"})
+    @DisplayName("줄바꿈이 특수 문자여도 괄호로 시작하는 비밀값의 줄만 가린다")
+    void hidesOnlyOneLineDespiteSpecialLineBreaks(String line) {
+        String kept = ToolDetailRedactor.redactArguments(
+            MAIL.split("{\"subjects\":\"소식" + line + "token: [만료]" + line + "할인\"}"), MAIL.ids(), Set.of());
+
+        assertThat(ListedArguments.names(kept, "subjects")).containsExactly("소식", "token: [가림]", "할인");
+    }
+
+
     @Test
     @DisplayName("번호에 붙은 특수 공백과 보이지 않는 문자는 떼고 읽고, 번호가 아닌 글자가 섞이면 읽지 못한 것이다")
     void readsIdsDespiteSpecialSpaces() {
