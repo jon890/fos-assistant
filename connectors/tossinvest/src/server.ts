@@ -2,7 +2,10 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { Tossinvest, type TossinvestOptions } from "./client.ts";
 import { logStartFailure } from "./errors.ts";
-import { serveWithoutProxy, startServer } from "../../mcp-runtime.ts";
+import {
+  serveWithoutProxy,
+  startServer,
+} from "../../core/runtime/mcp-runtime.ts";
 import { MINIMUM_BUN_VERSION } from "./constants.ts";
 import { createToolRegistration } from "./tool-registration.ts";
 import { registerReadTools } from "./read-tools.ts";

@@ -266,7 +266,7 @@ test("모듈 코드는 그 모듈과 그것을 띄우는 job 을 돌린다", () 
     "hermes",
     "quality",
   ]);
-  assert.deepEqual(running(["connectors/package.ts"]), [
+  assert.deepEqual(running(["connectors/core/bundle/package.ts"]), [
     "backend",
     "e2e",
     "hermes",

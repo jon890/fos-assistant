@@ -274,10 +274,12 @@ test("플러그인 root 의 docs/ 는 추적해도 묶지 않고 verify 도 통�
   expect(manifest.connectors).toEqual(earlier.connectors);
 });
 
-test("플러그인들과 나란한 docs/ 는 플러그인으로 읽지 않는다", async () => {
+test("플러그인들과 나란한 docs/ 와 core/ 는 플러그인으로 읽지 않는다", async () => {
   const f = await fixture();
   await mkdir(join(f.root, "docs/adr"), { recursive: true });
   await writeFile(join(f.root, "docs/adr/INDEX.md"), "# 목록\n");
+  await mkdir(join(f.root, "core/runtime"), { recursive: true });
+  await writeFile(join(f.root, "core/runtime/retry.ts"), "export {};\n");
   await buildPackage(f.root, f.output, f.commit);
   await verifyPackage(f.root, f.output, f.commit);
   const manifest = JSON.parse(

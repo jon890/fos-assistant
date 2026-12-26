@@ -42,7 +42,7 @@ function reader(files: Record<string, string>): Read {
 }
 
 test("조각 자리는 묶음 빌더와 배포 이미지가 읽는 connectors/ 밖이다", () => {
-  // connectors/package.ts 는 connectors/ 바로 아래 폴더를 모두 플러그인으로 읽어 assistant.json 이 없으면 빌드가 실패한다.
+  // connectors/core/bundle/package.ts 는 connectors/ 바로 아래 폴더를 docs/ 와 core/ 를 빼고 모두 플러그인으로 읽어 assistant.json 이 없으면 빌드가 실패한다.
   assert.equal(CHANGES_DIR.startsWith("connectors/"), false);
   const ignore = readFileSync(
     join(import.meta.dirname, "../../connectors/Dockerfile.dockerignore"),

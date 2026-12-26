@@ -16,6 +16,8 @@
 
 - **범용 플러그인**: `connectors/<id>/` 에 둔다. 폴더 이름이 `assistant.json` 의 `id` 다.
 - **서비스 전용 모듈**: 커리어처럼 다른 실행 파일을 함께 갖는 모듈은 `connectors/career/` 에 두고 설치 단위는 그 안의 `plugin/` 이다.
+- **함께 쓰는 코드**: `connectors/core/` 한 곳에 둔다. 실행 파일에 묶이면 `runtime/`, 빌드와 묶음 검사에만 쓰면 `bundle/` 다.
+- **플러그인으로 세지 않는 폴더**: `core/` 와 `docs/` 다.
 - **묶음 안 자리**: `hermes/connectors/<id>/` 를 유지한다. 바꾸려면 묶음 형식의 버전을 올리고 운영과 함께 옮긴다.
 - **실행 파일**: 검사와 패키징 때 소스와 lockfile 로 만든다. 도는 중에는 의존성을 설치하지 않는다.
 - **묶음 검사**: 묶음의 실행 파일과 같은 소스로 만든 파일을 바이트로 비교한다.
@@ -34,8 +36,8 @@
 
 ## 기록
 
-- **날짜**: 2026-12-01. 실행 파일을 Git 에서 뺀 것은 2026-10-11, 플러그인마다 결정 문서를 둔 것은 2026-12-03 이다
+- **날짜**: 2026-12-01. 실행 파일을 Git 에서 뺀 것은 2026-10-11, 플러그인마다 결정 문서를 둔 것은 2026-12-03, 함께 쓰는 코드를 `core/` 로 모은 것은 2026-12-27 이다
 - **status**: `accepted`
-- **정한 사람**: 자리는 사용자가 정했다. 실행 파일을 정한 사람은 원문에 없음
-- **관련 코드**: [`connectors/package.ts`](../../package.ts), [`connector-location.test.ts`](../../../test/repo/connector-location.test.ts)
+- **정한 사람**: 자리와 `core/` 는 사용자가 정했다. 실행 파일을 정한 사람은 원문에 없음
+- **관련 코드**: [`connectors/core/bundle/package.ts`](../../core/bundle/package.ts), [`connector-location.test.ts`](../../../test/repo/connector-location.test.ts)
 - **묶음 계약**: [배포 묶음](../../README.md#배포-묶음)
