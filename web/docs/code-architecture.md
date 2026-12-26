@@ -81,13 +81,11 @@ Next.js가 두 패키지의 소스를 앱과 함께 컴파일하고 하나의 �
 | `/connections/accountbook` | 옛 주소. `/connections/{id}` 로 넘긴다 |
 | `/files` | 파일 공간. "내 파일" 목록을 먼저 보이고 "에이전트 작업 폴더" 는 링크로 들어간다. 옛 실행 공간 주소(`?path=`, `?file=`)는 `/files/workspace` 의 같은 자리로 넘긴다. 설정의 "내 데이터" 묶음에서 간다. [`docs/features/agent/workspace/flow.md`](../../docs/features/agent/workspace/flow.md) 의 "파일 공간" |
 | `/files/workspace` | 에이전트 작업 폴더. 내 에이전트들이 함께 쓰는 실행 공간의 목록, 미리보기, 내려받기, 지우기. `?path=` 는 연 디렉터리이고 `?file=` 은 미리 보는 파일이다 |
-| `/dev-docs` | 개발 문서. `ADMIN` 만 열고 관리자 틀에서 보인다. 배포 커밋의 로드맵(`docs/prd.md` 의 「로드맵」)과 문서 목록. `/admin` 의 「개발 문서」 링크로 간다([`docs/features/admin/dev-overview/README.md`](../../docs/features/admin/dev-overview/README.md)) |
-| `/dev-docs/{저장소 경로}` | 개발 문서 하나. `ADMIN` 만 연다. 목록에 든 문서만 열고 나머지는 404 다 |
 | `/tasks` | 내 예약 작업 목록과 "새 작업"([`docs/features/proactive/schedule/flow.md`](../../docs/features/proactive/schedule/flow.md) 의 "화면(예약 작업)") |
 | `/tasks/new` | 예약 작업 만들기 |
 | `/tasks/{id}` | 예약 작업 하나. 고치기, 멈추기와 다시 켜기, 지우기, 최근 실행 |
 | `/notifications` | 지난 알림. 기본 대화의 이름 옆 종 단추와 갈 곳 없는 푸시가 연다([`docs/features/chat/notifications/README.md`](../../docs/features/chat/notifications/README.md)) |
-| `/admin` | 관리자 영역의 첫 화면(요약). 그룹 전체의 최근 7일 실패와 이번 달 사용량 카드 둘, 그 아래 「개발 문서」 링크. 카드마다 따로 읽는다([`docs/features/admin/admin-area/README.md`](../../docs/features/admin/admin-area/README.md)). 평가 전용 사용자는 두 카드의 합계에서 빠지고 사용량 카드에 「평가」 한 줄로 따로 보인다 |
+| `/admin` | 관리자 영역의 첫 화면(요약). 그룹 전체의 최근 7일 실패와 이번 달 사용량 카드 둘. 카드마다 따로 읽는다([`docs/features/admin/admin-area/README.md`](../../docs/features/admin/admin-area/README.md)). 평가 전용 사용자는 두 카드의 합계에서 빠지고 사용량 카드에 「평가」 한 줄로 따로 보인다 |
 | `/admin/quality` | 품질. 첫 칸은 배포 뒤 확인 기록이다. 시각, 계기, 결과, 걸린 시간을 한 줄로, 펼치면 기능별 결과와 까닭을 보인다. 실패 기능은 남겨 둔 평가 대화의 실행 트리(`/admin/quality/executions/{id}`)로 잇는다. "확인 시작", "다시 확인". 둘째 칸은 평가 기록이다. 시각, 고른 묶음, 모델 단계, 결과, 걸린 시간을 한 줄로, 펼치면 묶음 결과와 문항 결과를 보이고, 남긴 대화(`/admin/quality/conversations/{publicId}`, 읽기 전용)와 실행 트리로 잇는다. "지금 돌리기" 는 묶음과 모델 단계를 고르는 작은 창이고, 도는 평가가 있으면 막힌다. 셋째 칸은 시나리오다. 목록에서 시나리오 하나를 골라 "시나리오 시작" 으로 돌리고, 실행을 최근 순으로 보인다. 펼치면 단계마다 상태와 까닭, 기대와 관측 요약을 보이고 남긴 대화로 잇는다. 제품 실패("실패")와 서버 재시작으로 끊긴 실행("끊김"), 판정이나 실행기 오류("실행 오류")를 나눠 보인다([`docs/features/admin/scenario-checks/README.md`](../../docs/features/admin/scenario-checks/README.md)). 평가 사용자가 없거나 덜 준비됐으면 "평가 사용자 준비" 칸을 보인다([`docs/features/admin/agent-quality/design.md`](../../docs/features/admin/agent-quality/design.md)) |
 | `/admin/people` | 사용자 관리. 사람마다 오늘 쓴 금액과 하루 한도, 한도 변경([`docs/features/admin/usage-daily-quota/README.md`](../../docs/features/admin/usage-daily-quota/README.md)) |
 | `/admin/agents` | 그룹의 모든 에이전트와 운영 profile 등록 |
@@ -103,7 +101,7 @@ Next.js가 두 패키지의 소스를 앱과 함께 컴파일하고 하나의 �
 | `/admin/secrets` | 서버 비밀값. 웹 푸시 VAPID 키의 입력됨 여부, 공개 키, 마지막으로 바꾼 사람과 시각, 새로 만들기와 지우기. 값이 있을 때 바꾸거나 지우면 기기 해제 확인 창을 거친다. KEK 가 없으면 단추를 끄고 안내한다. 단추 연결의 OAuth 앱 줄과 서명 비밀 줄도 둔다. 원문은 그리지 않는다([`docs/features/platform/secret-store/README.md`](../../docs/features/platform/secret-store/README.md), [`docs/features/connectors/connector-oauth/design.md`](../../docs/features/connectors/connector-oauth/design.md)) |
 | `/admin/workspaces` | 실행 공간마다 주인, 용량, 항목 수와 일부만 셌는지. 주인은 사용자 이름이거나 「에이전트 · <이름>」 이고 이름이 없으면 「알 수 없음」 이다. 일부만 센 공간에 「일부만 셈」 배지. 루트가 없으면 「파일 공간을 쓸 수 없어요」, 공간이 없으면 「아직 실행 공간이 없어요」, 실패는 「불러오지 못했어요」 와 다시 읽기. 관리자 영역이지만 오류 코드와 파일 이름은 그리지 않는다 |
 
-`/admin` 아래와 `/dev-docs` 는 `ADMIN` 만 연다.
+`/admin` 아래는 `ADMIN` 만 연다.
 
 ## 화면 틀
 
@@ -217,7 +215,7 @@ Next.js가 두 패키지의 소스를 앱과 함께 컴파일하고 하나의 �
 
 ### 관리자 영역의 틀
 
-`/admin` 과 `/dev-docs` 아래의 화면은 메뉴를 그리지 않고 자기 틀을 쓴다. 대화 목록도 읽지 않는다.
+`/admin` 아래의 화면은 메뉴를 그리지 않고 자기 틀을 쓴다. 대화 목록도 읽지 않는다.
 
 ```
 넓은 화면
@@ -247,7 +245,7 @@ Next.js가 두 패키지의 소스를 앱과 함께 컴파일하고 하나의 �
 
 **「사용 화면으로 돌아가기」 는 기본 대화(`/`)로 간다.**
 
-`MEMBER` 역할 사용자가 `/admin` 이나 `/dev-docs` 아래의 주소를 열면 `/` 로 넘긴다. 역할을 읽지 못했으면 넘기지 않고 읽지 못했다는 안내를 보인다.
+`MEMBER` 역할 사용자가 `/admin` 아래의 주소를 열면 `/` 로 넘긴다. 역할을 읽지 못했으면 넘기지 않고 읽지 못했다는 안내를 보인다.
 화면 목록과 일반 화면에서 옮겨 온 것은 [`docs/features/platform/users/flow.md`](../../docs/features/platform/users/flow.md) 의 "관리자 영역" 절이 갖는다.
 
 **입력창은 대화가 바뀔 때만 새로 만든다.**
