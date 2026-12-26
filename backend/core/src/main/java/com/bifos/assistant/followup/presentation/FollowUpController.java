@@ -129,7 +129,7 @@ public class FollowUpController {
     }
 
 
-    /** 확인 카드에서 「끝내지 않기」 를 누른다. 할 일은 바꾸지 않는다. */
+    /** 확인 카드에서 「아직이에요」 를 누른다. 할 일은 바꾸지 않는다. */
     @PostMapping("/{id}/confirms/{answerExecutionId}/keep")
     public FollowUpConfirmView keep(@PathVariable UUID id, @PathVariable long answerExecutionId) {
         return FollowUpDtos.from(confirmCards.keep(currentUser.require(), id, answerExecutionId));
