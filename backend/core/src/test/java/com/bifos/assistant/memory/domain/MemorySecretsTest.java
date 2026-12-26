@@ -179,12 +179,33 @@ class MemorySecretsTest {
     @ValueSource(strings = {
         "국민은행 123456-78-901234, 110-123-456789",
         "국민은행 123456-78-901234, 계좌번호 110-123-456789",
+        "국민은행 123456-78-901234, 이체번호 110-123-456789",
+        "우체국 2026-12-26 10:30:15 010-1234-5678 - 2026-12-28 09:00:10 123456-78-901234",
         "국민은행 2026-12-26 10:30에 123456-78-901234, 110-123-456789"})
     @DisplayName("나란히 쓴 두 번째 계좌번호도 지운다")
     void redactsSecondAccount(String text) {
         String redacted = MemorySecrets.redact(text);
         assertThat(redacted).doesNotContain("901234", "456789");
         assertThat(MemorySecrets.present(redacted)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("제목의 은행과 날짜, 본문의 계좌번호를 이어야 걸리면 줄을 통째로 지우라고 빈 목록을 낸다")
+    void givesUpWhenUnknownNumberIsInAnotherField() {
+        assertThat(MemorySecrets.redactFields("카카오뱅크 2026. 09. 04 10:30 - 2026-12-28 자동이체 등록", "2026-08-21 10:30 - 2026-12-28, 41439779664264 메모", null))
+            .isEmpty();
+        assertThat(MemorySecrets.redactFields("비밀번호", "abcd1234!", "우체국 2026-12-26 10:30")).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("다른 칸에 전화번호나 회원번호만 있으면 의심한 날짜만 지우고 나머지 칸을 남긴다")
+    void keepsNamedNumberInAnotherField() {
+        assertThat(MemorySecrets.redactFields("우체국 2026-12-26 10:30 방문", "회원번호 1234567890, 문의 010-1234-5678", null))
+            .containsExactly("우체국 [지움] 방문", "회원번호 1234567890, 문의 010-1234-5678", null);
+        assertThat(MemorySecrets.redactFields("우체국 2026-12-26", "등기번호 1234567890 메모", null))
+            .containsExactly("우체국 [지움]", "등기번호 1234567890 메모", null);
     }
 
 
