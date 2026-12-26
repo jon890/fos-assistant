@@ -597,15 +597,17 @@ public class BrowserPageActs {
                 return new PageClick(PageClick.Status.HUMAN_ONLY, site);
             }
             boolean free = Boolean.TRUE.equals(element.get().get("free_click"));
-            if (!free && !any) {
+            boolean pressable = any && PageRead.pressed(element.get());
+            if (!free && !pressable) {
                 return new PageClick(PageClick.Status.WRITE_REQUIRED, site);
             }
+            ActStep press = new ActStep(BrowserScreenLink.CLICK, read.clickTarget(target.get()), null, null, null, false, false);
             ActStep step;
             if (!free) {
                 if (element.get().get(PageRead.DESTINATION) instanceof String href && owned.test(href)) {
                     return new PageClick(PageClick.Status.OWNED_SITE, WebHosts.host(href));
                 }
-                step = new ActStep(BrowserScreenLink.CLICK, read.clickTarget(target.get()), null, null, null, false, false);
+                step = press;
             } else if ("link".equals(target.get().kind())) {
                 // 링크는 누르지 않는다. 목적지도 읽기와 같은 판정(공개 웹 주소)을 다시 지난다
                 if (!(element.get().get(PageRead.HREF) instanceof String href) || BrowserTabControl.nonPublicAddress(href)) {
@@ -623,6 +625,10 @@ public class BrowserPageActs {
                 return new PageClick(PageClick.Status.UNKNOWN_TAB, site);
             }
             step = checked(seen, step, Authority.TOOL, checkoutGuard());
+            if (step == null && free && pressable) {
+                // 보기만 하는 누르기로 좁혀 받지 못한 단추와 링크도 비서가 골랐으면 그대로 누른다
+                step = checked(seen, press, Authority.TOOL, checkoutGuard());
+            }
             if (step == null) {
                 return new PageClick(PageClick.Status.WRITE_REQUIRED, site);
             }

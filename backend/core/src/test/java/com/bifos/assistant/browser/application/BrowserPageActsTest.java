@@ -810,17 +810,30 @@ class BrowserPageActsTest {
             [{"ref":"e1","kind":"button","label":"다음 달","effect":"blocked"},
             {"ref":"e2","kind":"button","label":"저장한 글 보기","effect":"blocked"},
             {"ref":"e3","kind":"button","label":"비밀번호","effect":"blocked","human_only":true,"reason":"secret"},
-            {"ref":"e4","kind":"link","label":"맡는 사이트","href":"https://other.example.org/menu","effect":"blocked"}]""");
+            {"ref":"e4","kind":"link","label":"맡는 사이트","href":"https://other.example.org/menu","effect":"blocked"},
+            {"ref":"e5","kind":"link","label":"목록","href":"https://mail.example.org/list","effect":"blocked","free_click":true},
+            {"ref":"e6","kind":"button","label":"펼치기","effect":"blocked","free_click":true},
+            {"ref":"e7","kind":"button","label":"꺼진 단추","effect":"blocked","disabled":true},
+            {"ref":"e8","kind":"input","label":"완료","effect":"blocked","toggle":true,"checked":false},
+            {"ref":"e9","kind":"button","label":"잠긴 단추","effect":"locked","free_click":true}]""");
         Predicate<String> owned = url -> url.contains("other.example.org");
 
         assertThat(acts.click(browser(OWNER), unread(), "e1", owned, false).status()).as("보통 실행은 browser_page_act 로 한다").isEqualTo(PageClick.Status.WRITE_REQUIRED);
         assertThat(acts.click(browser(OWNER), unread(), "e3", owned, true).status()).isEqualTo(PageClick.Status.HUMAN_ONLY);
         assertThat(acts.click(browser(OWNER), unread(), "e4", owned, true).status()).isEqualTo(PageClick.Status.OWNED_SITE);
+        for (String ref : List.of("e7", "e8", "e9")) {
+            assertThat(acts.click(browser(OWNER), unread(), ref, owned, true).status()).as("누를 수 있다고 알리지 않은 요소 " + ref).isEqualTo(PageClick.Status.WRITE_REQUIRED);
+        }
+        for (String ref : List.of("e5", "e6")) {
+            assertThat(acts.click(browser(OWNER), unread(), ref, owned, false).status()).as("보통 실행의 " + ref).isEqualTo(PageClick.Status.WRITE_REQUIRED);
+        }
         assertThat(service.count("screen.act")).isZero();
 
         assertThat(acts.click(browser(OWNER), unread(), "e1", owned, true).status()).isEqualTo(PageClick.Status.CLICKED);
         assertThat(acts.click(browser(OWNER), unread(), "e2", owned, true).status()).isEqualTo(PageClick.Status.CLICKED);
-        assertThat(service.acts).hasSize(2).allSatisfy(act -> assertThat(act.steps()).singleElement().satisfies(step -> {
+        assertThat(acts.click(browser(OWNER), unread(), "e5", owned, true).status()).as("누르면 스크립트가 도는 링크").isEqualTo(PageClick.Status.CLICKED);
+        assertThat(acts.click(browser(OWNER), unread(), "e6", owned, true).status()).as("양식 안의 펼치기").isEqualTo(PageClick.Status.CLICKED);
+        assertThat(service.acts).hasSize(4).allSatisfy(act -> assertThat(act.steps()).singleElement().satisfies(step -> {
             assertThat(step.action()).isEqualTo("click");
             assertThat(step.effect()).isEqualTo("write");
         }));

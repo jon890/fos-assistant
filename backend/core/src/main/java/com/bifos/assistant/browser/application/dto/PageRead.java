@@ -156,7 +156,7 @@ public record PageRead(
 
 
     /** 비서가 {@code browser_page_act} 없이 단추와 링크를 모두 누르는 범위에서 누를 수 있는 요소인가. */
-    private static boolean pressed(Map<String, Object> element) {
+    public static boolean pressed(Map<String, Object> element) {
         return ("button".equals(element.get("kind")) || "link".equals(element.get("kind"))) && !Boolean.TRUE.equals(element.get("human_only"))
             && !Boolean.TRUE.equals(element.get("disabled"));
     }
