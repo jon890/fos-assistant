@@ -15,6 +15,7 @@ import { fileURLToPath } from "node:url";
 import { REQUIRED, SHARDS, judge } from "./ci-required.ts";
 import { WEB_CHECK, checksFor } from "./quality-checks.ts";
 import {
+  ALREADY_PASSED_OUTPUT,
   FULL_LABEL,
   GRADLE_QUALITY_OUTPUT,
   JOBS,
@@ -536,6 +537,7 @@ test("changes 명령은 PR 밖에서 전체를 고르고, PR 은 merge 부모 �
       [PURE_OUTPUT]: "false",
       [JS_QUALITY_OUTPUT]: "true",
       [LIGHT_OUTPUT]: "false",
+      [ALREADY_PASSED_OUTPUT]: "false",
     });
     for (const event of ["schedule", "workflow_dispatch"]) {
       assert.equal(run(event).status, 0, event);
@@ -546,6 +548,7 @@ test("changes 명령은 PR 밖에서 전체를 고르고, PR 은 merge 부모 �
           ),
         ),
         [LIGHT_OUTPUT]: "false",
+        [ALREADY_PASSED_OUTPUT]: "false",
       });
     }
     // PR checkout 이 merge 커밋이 아니면 판정을 성공시키지 않는다.
@@ -591,6 +594,7 @@ test("changes 명령은 PR 밖에서 전체를 고르고, PR 은 merge 부모 �
       [PURE_OUTPUT]: "true",
       [JS_QUALITY_OUTPUT]: "false",
       [LIGHT_OUTPUT]: "false",
+      [ALREADY_PASSED_OUTPUT]: "false",
     });
     assert.match(readFileSync(summary, "utf8"), /backend\/A.java/);
     // 전체 검사 라벨이 붙으면 경로 판정대로 브라우저와 E2E 도 돈다.
@@ -607,6 +611,7 @@ test("changes 명령은 PR 밖에서 전체를 고르고, PR 은 merge 부모 �
       [PURE_OUTPUT]: "true",
       [JS_QUALITY_OUTPUT]: "false",
       [LIGHT_OUTPUT]: "false",
+      [ALREADY_PASSED_OUTPUT]: "false",
     });
     // Draft 여도 전체 검사 라벨이 있으면 같은 판정을 쓴다.
     const labeled = selected();
@@ -625,7 +630,7 @@ test("changes 명령은 PR 밖에서 전체를 고르고, PR 은 merge 부모 �
     // main push 는 Draft 값이 남아 있어도 바뀌지 않는다.
     assert.equal(run("push", "false", "true").status, 0);
     assert.equal(selected()[LIGHT_OUTPUT], "false");
-    // 컨트롤러를 지우거나 이름을 바꿔도 라벨이 없으면 느린 검사를 돌리지 않는다. 6시간마다 도는 정기 실행이 잡는다.
+    // 컨트롤러를 지우거나 이름을 바꿔도 라벨이 없으면 느린 검사를 돌리지 않는다. 매시간 도는 정기 실행이 잡는다.
     const dirName = "backend/src/main/java/a/presentation";
     const controller = `${dirName}/FooController.java`;
     git("checkout", "-b", "ctrl-base", "main");
@@ -699,6 +704,107 @@ test("changes 명령은 PR 밖에서 전체를 고르고, PR 은 merge 부모 �
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("정기 실행은 이미 전체 검사를 통과한 커밋이면 아무 검사도 고르지 않고, 다른 실행은 표시가 있어도 그대로 돈다", () => {
+  const dir = mkdtempSync(join(tmpdir(), "ci-already-passed-"));
+  const script = fileURLToPath(new URL("./ci-paths.mjs", import.meta.url));
+  const outputs = (event: string, passed: string) => {
+    const output = join(dir, `${event}-${passed}`);
+    execFileSync(process.execPath, [script, "changes"], {
+      cwd: dir,
+      stdio: "ignore",
+      env: {
+        ...process.env,
+        GITHUB_EVENT_NAME: event,
+        GITHUB_OUTPUT: output,
+        GITHUB_STEP_SUMMARY: "",
+        ALREADY_PASSED: passed,
+      },
+    });
+    return Object.fromEntries(
+      readFileSync(output, "utf8")
+        .trim()
+        .split("\n")
+        .map((line) => line.split("=")),
+    );
+  };
+  try {
+    const { [ALREADY_PASSED_OUTPUT]: already, ...skipped } = outputs(
+      "schedule",
+      "true",
+    );
+    assert.equal(already, "true");
+    assert.deepEqual([...new Set(Object.values(skipped))], ["false"]);
+    // 조회하지 못했거나 표시가 없으면 돌린다. 실패한 커밋에는 표시가 없다.
+    for (const passed of ["", "false"]) {
+      const full = outputs("schedule", passed);
+      assert.equal(full[ALREADY_PASSED_OUTPUT], "false", passed);
+      for (const job of JOBS) assert.equal(full[job], "true", job);
+    }
+    for (const event of ["workflow_dispatch", "push"])
+      assert.deepEqual(outputs(event, "true"), outputs(event, ""), event);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("전체 검사를 통과한 main 커밋에만 표시를 남기고, 정기 실행은 같은 표시를 찾아 quality 와 required 까지 건너뛴다", () => {
+  const jobs = workflowJobs();
+  const steps = (id: string) =>
+    jobs
+      .get(id)!
+      .split(/^ {4}steps:\n/m)[1]
+      .split(/^ {6}- /m);
+  const lookup = steps("changes").find((step) =>
+    /^ {8}id: passed$/m.test(step),
+  )!;
+  const required = steps("required");
+  const save = required.at(-1)!;
+  assert.match(lookup, /if: github\.event_name == 'schedule'\n/);
+  assert.match(lookup, /uses: actions\/cache\/restore@/);
+  assert.match(lookup, /lookup-only: true/);
+  assert.match(lookup, /continue-on-error: true/);
+  assert.ok(
+    jobs
+      .get("changes")!
+      .includes("ALREADY_PASSED: ${{ steps.passed.outputs.cache-hit }}"),
+  );
+  // GitHub 은 key 와 path 가 모두 같아야 같은 캐시로 본다.
+  assert.match(save, /uses: actions\/cache\/save@/);
+  for (const field of ["path", "key"]) {
+    const value = (step: string) =>
+      new RegExp(`^ {10}${field}: (.+)$`, "m").exec(step)?.[1];
+    assert.ok(value(save), field);
+    assert.equal(value(lookup), value(save), field);
+  }
+  assert.match(save, /key: \S+-\$\{\{ github\.sha \}\}/);
+  // 판정 뒤의 단계이고 always() 나 failure() 가 없어, 판정이 실패하면 표시를 남기지 않는다.
+  const judged = required.findIndex((step) => step.includes("ci-required.ts"));
+  assert.equal(judged, required.length - 3);
+  for (const step of required.slice(judged + 1))
+    assert.match(step, /^ {8}if: github\.ref == 'refs\/heads\/main'$/m);
+  const runs = (id: string, event_name: string, passed?: string) =>
+    new Function(
+      "always",
+      "cancelled",
+      "github",
+      "needs",
+      `return ${/^ {4}if: \$\{\{ (.+) \}\}$/m
+        .exec(jobs.get(id)!)![1]
+        .replace("outputs.already-passed", "outputs.passed")};`,
+    )(
+      () => true,
+      () => false,
+      { event_name },
+      { changes: { outputs: { passed } } },
+    );
+  for (const id of ["quality", "required"]) {
+    assert.equal(runs(id, "schedule", "true"), false, id);
+    assert.equal(runs(id, "schedule", "false"), true, id);
+    // 경로 판정이 실패해 값이 없으면 건너뛰지 않는다.
+    assert.equal(runs(id, "pull_request"), true, id);
   }
 });
 
@@ -1157,8 +1263,9 @@ test("required 는 PR 의 모든 검사 job 을 기다려 판정하고, 무거�
     ].toSorted(),
   );
   // 검사나 변경 판정이 실패하거나 CI 자체가 취소돼도 실행하고, main push 면 건너뛴다.
-  assert.ok(
-    body.includes("    if: ${{ always() && github.event_name != 'push' }}\n"),
+  assert.match(
+    body,
+    /^ {4}if: \$\{\{ always\(\) && github\.event_name != 'push' && /m,
   );
   assert.match(body, /run: node scripts\/ci\/ci-required\.ts\n/);
   assert.match(body, /NEEDS: \$\{\{ toJSON\(needs\) \}\}/);
@@ -1233,7 +1340,11 @@ test("필수 검사 이름 hermes 는 나눈 두 job 이 모두 있어야 하고
 test("quality 는 판정 job 이 실패해도 생략되지 않고, 무거운 단계만 판정 값으로 건너뛴다", () => {
   const body =
     workflowJobs().get("quality") ?? assert.fail("quality job 이 없다");
-  assert.ok(body.includes("    needs: changes\n    if: ${{ !cancelled() }}\n"));
+  // 이미 통과한 커밋의 정기 실행에서만 건너뛴다. 판정 job 이 실패하면 그 값이 비어 돈다.
+  assert.match(
+    body,
+    /^ {4}needs: changes\n(?: {4}#.*\n)*? {4}if: \$\{\{ !cancelled\(\) && needs\.changes\.outputs\.already-passed != 'true' \}\}$/m,
+  );
   assert.match(body, /test "\$CHANGES_RESULT" = success/);
   assert.match(
     body,
@@ -1557,7 +1668,7 @@ test("Draft 실행은 필수 체크 required 를 만들지 않고, 판정 값이
   // 취소된 실행에서도 돌아야 이름 식이 풀리지 않은 체크가 남지 않고 required 가 실패로 끝난다.
   assert.match(
     body,
-    /^ {4}if: \$\{\{ always\(\) && github\.event_name != 'push' \}\}$/m,
+    /^ {4}if: \$\{\{ always\(\) && github\.event_name != 'push' && needs\.changes\.outputs\.already-passed != 'true' \}\}$/m,
   );
 });
 
@@ -1696,14 +1807,8 @@ test("main push 는 가벼운 검사만 돌고 전체 검사는 정기 실행과
     "schedule:",
   ])
     assert.match(triggers, new RegExp(`^  ${trigger}`, "m"), trigger);
-  // 정기 실행은 6시간마다 하루 4번 돈다. 느린 검사가 PR 과 main push 에서 빠져, 머지된 회귀는 이 실행이 반나절 안에 잡는다.
-  const cron =
-    /cron: '(\d+) ([\d,]+) \* \* \*'/.exec(triggers) ??
-    assert.fail("정기 실행 cron 이 없다");
-  const hours = cron[2].split(",").map(Number);
-  assert.equal(hours.length, 4);
-  for (const [index, hour] of hours.entries())
-    assert.equal(hour, hours[0] + index * 6);
+  // 정기 실행은 매시간 돈다. 느린 검사가 PR 과 main push 에서 빠져, 머지된 회귀는 이 실행이 잡는다.
+  assert.match(triggers, /cron: '\d+ \* \* \* \*'/);
   // push 에서 생략된 browser 로 실패 이슈를 열지 않는다. 정기 실행과 수동 실행의 main 실패만 이슈로 모은다.
   const failures = workflowJobs("ci-browser.yml").get("browser-failures") ?? "";
   assert.doesNotMatch(failures, /github\.event_name == 'push'/);
