@@ -5,7 +5,10 @@ import { logStartFailure } from "./errors.ts";
 import { Github, type GithubOptions } from "./github-client.ts";
 import { registerPullTools } from "./pull-tools.ts";
 import { registerReadTools } from "./read-tools.ts";
-import { serveWithoutProxy, startServer } from "../../mcp-runtime.ts";
+import {
+  serveWithoutProxy,
+  startServer,
+} from "../../core/runtime/mcp-runtime.ts";
 import { createToolRegistration } from "./tool-registration.ts";
 import { registerWriteTools } from "./write-tools.ts";
 
