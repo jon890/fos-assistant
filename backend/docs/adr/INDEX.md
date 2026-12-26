@@ -57,7 +57,7 @@ Control Plane(`backend/`)의 코드가 지키는 결정이다.
 | [ADR-20261201 / pricing-sync](ADR-20261201-pricing-sync.md) | 모델 가격표는 Control Plane 이 하루 한 번 받아 파일로 바꿔 둔다 | Control Plane 의 예약 작업이 `https://models.dev/api.json` 을 받아 가격표 파일을 바꾼다. | Accepted |
 | [ADR-20261202 / package-layer-direction](ADR-20261202-package-layer-direction.md) | 최상위 패키지는 정해진 한 방향으로만 서로를 쓴다 | backend 의 최상위 패키지에 아래에서 위로 순서를 정하고, 아래 패키지는 위 패키지를 쓰지 않는다. | Accepted |
 | [ADR-20261203 / deploy-intake](ADR-20261203-deploy-intake.md) | 배포 중 새 실행을 막는 상태는 DB 에 두고, 실행을 시작하는 자리에서 막는다 | 배포가 시작되면 새 Hermes 실행을 잠깐 받지 않고, 그 상태를 DB 의 한 줄로 남긴다. | Accepted |
-| [ADR-20261203 / quality-run-slot](ADR-20261203-quality-run-slot.md) | 시나리오 확인과 묶음 평가는 설치 전체에서 한 번에 하나만 돌고, 그 자리를 데이터베이스에 적는다 | 실행 자리 하나를 `quality_run` 의 유일 제약으로 지킨다. | Accepted |
+| [ADR-20261203 / quality-run-slot](ADR-20261203-quality-run-slot.md) | 시나리오 확인과 묶음 평가는 설치 전체에서 한 번에 하나만 돌고, 그 자리를 데이터베이스에 적는다 | 실행 자리 하나를 평가 DB 의 `eval_run` 의 유일 제약으로 지킨다. | Accepted |
 | [ADR-20261204 / finished-work](ADR-20261204-finished-work.md) | 완료한 일은 따로 저장하지 않고, 이미 있는 네 기록을 읽을 때마다 모은다 | 닫은 할 일, 맡긴 일 카드, 끝난 승인, 비서의 쓰기 기록을 요청마다 읽어 한 목록으로 만든다. | Accepted |
 | [ADR-20261204 / media-observation-body-encryption](ADR-20261204-media-observation-body-encryption.md) | 사진 관찰 본문은 암호화에 성공했을 때만 저장한다 | 사진 관찰 본문은 사용자별 데이터 key 로 암호화하고, 암호화하지 못하면 저장 전체를 되돌린다. | Accepted |
 | [ADR-20261204 / media-observation-revision](ADR-20261204-media-observation-revision.md) | 사진 관찰은 고칠 때마다 새 버전 한 줄로 쌓는다 | 관찰을 저장할 때마다 이전 줄을 덮지 않고 새 버전을 한 줄 더한다. | Accepted |

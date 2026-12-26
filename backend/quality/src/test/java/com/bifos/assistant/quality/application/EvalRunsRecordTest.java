@@ -15,7 +15,7 @@ import com.bifos.assistant.quality.domain.type.EvalItemStatus;
 import com.bifos.assistant.quality.domain.type.EvalTurnState;
 import com.bifos.assistant.quality.domain.type.EvalTurnStep;
 import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
-import com.bifos.assistant.quality.infra.QualityRunRepository;
+import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.Instant;
@@ -31,6 +31,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** 평가 줄에 문항 결과와 차례를 적는 것을 본다. */
 @ExtendWith(OutputCaptureExtension.class)
@@ -40,12 +41,13 @@ class EvalRunsRecordTest {
     private static final Instant NOW = Instant.parse("2026-12-11T06:00:00Z");
     private static final String WARNING = "어긴 규칙의 이름 없이 규칙 미달을 적는다";
 
-    private final QualityRunRepository repository = mock(QualityRunRepository.class);
+    private final EvalRunStore repository = mock(EvalRunStore.class);
     private final QualityRunSlot slot = mock(QualityRunSlot.class);
     private final EvalResponseTimes responseTimes = mock(EvalResponseTimes.class);
     private final EvalRuns runs = new EvalRuns(repository, mock(AppUserRepository.class), slot, Clock.fixed(NOW, ZoneOffset.UTC),
-        mock(QualityModelCalls.class), mock(ConversationWriter.class), responseTimes);
-    private final QualityRun run = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, null, 1, EvalResult.started(null, List.of("b")), NOW);
+        mock(QualityModelCalls.class), mock(ConversationWriter.class), responseTimes,
+        mock(TransactionTemplate.class));
+    private final QualityRun run = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, 1, EvalResult.started(null, List.of("b")), NOW);
 
 
     @BeforeEach

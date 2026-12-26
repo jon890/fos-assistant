@@ -15,7 +15,7 @@ import static com.bifos.assistant.quality.overview.application.EvalSamples.serve
 import static com.bifos.assistant.quality.overview.application.EvalSamples.skipped;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -33,7 +33,7 @@ import com.bifos.assistant.quality.domain.type.EvalTurnState;
 import com.bifos.assistant.quality.domain.type.QualityRunKind;
 import com.bifos.assistant.quality.expect.domain.EvalExpect;
 import com.bifos.assistant.quality.expect.domain.ExpectKeys;
-import com.bifos.assistant.quality.infra.QualityRunRepository;
+import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
 import com.bifos.assistant.quality.overview.application.dto.EvalComparison;
 import com.bifos.assistant.quality.overview.application.dto.EvalComparisonItem;
 import com.bifos.assistant.quality.overview.application.dto.EvalExpectEntry;
@@ -58,7 +58,7 @@ import org.junit.jupiter.api.Test;
 
 class EvalQuestionHistoryTest {
 
-    private final QualityRunRepository rows = mock(QualityRunRepository.class);
+    private final EvalRunStore rows = mock(EvalRunStore.class);
     private final EvalBundles bundles = mock(EvalBundles.class);
     private final EvalQuestionHistory history = new EvalQuestionHistory(rows, bundles, Clock.fixed(NOW, ZoneOffset.UTC));
 
@@ -197,14 +197,14 @@ class EvalQuestionHistoryTest {
     /** 이 평가보다 앞선 평가다. 최근 것부터다. */
     private void earlier(QualityRun run, QualityRun... found) {
         when(rows.findByPublicId(run.publicId())).thenReturn(Optional.of(run));
-        when(rows.findByGroupIdAndKindAndIdLessThanOrderByIdDesc(eq(ADMIN.groupId()), eq(QualityRunKind.EVAL), eq(run.id()), any()))
+        when(rows.findRecentBefore(eq(ADMIN.groupId()), eq(QualityRunKind.EVAL), eq(run.id()), anyInt()))
             .thenReturn(List.of(found));
     }
 
 
     /** 기간 안의 평가다. 오래된 것부터다. */
     private void within(int days, QualityRun... found) {
-        when(rows.findByGroupIdAndKindAndStartedAtGreaterThanEqualOrderByStartedAtAscIdAsc(ADMIN.groupId(), QualityRunKind.EVAL,
+        when(rows.findStartedSince(ADMIN.groupId(), QualityRunKind.EVAL,
             NOW.minus(Duration.ofDays(days)))).thenReturn(List.of(found));
     }
 }

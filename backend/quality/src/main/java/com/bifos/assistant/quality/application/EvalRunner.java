@@ -44,7 +44,7 @@ import com.bifos.assistant.quality.domain.type.EvalActionType;
 import com.bifos.assistant.quality.domain.type.EvalCleanupOutcome;
 import com.bifos.assistant.quality.domain.type.EvalItemStatus;
 import com.bifos.assistant.quality.domain.type.EvalTurnStep;
-import com.bifos.assistant.quality.infra.QualityRunRepository;
+import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.config.LiveProperties;
@@ -104,7 +104,7 @@ class EvalRunner {
     static final Duration COST_WAIT = WaitingCostCloser.WAIT.plusMinutes(1);
 
     private final EvalRuns runs;
-    private final QualityRunRepository rows;
+    private final EvalRunStore rows;
     private final EvalCleaner cleaner;
     private final DeployCheckCleaner conversations;
     private final DeployCheckObserver observer;
