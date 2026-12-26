@@ -5,8 +5,8 @@
 - **decision-type**: `architecture`
 - **areas**: `security, connector, browser`
 - **현재 규칙의 원본**: [구매 흐름](../features/connectors/purchase-flow/spec.md), [기본 비서의 공통 안전 경계](../features/connectors/shopping-order-by-model/spec.md#공통-안전-경계), [결제 넘기기](../features/connectors/payment-handoff/spec.md#구매와-예매에서-마지막-선택을-받은-경우)
-- [ADR-20261213 / api-plugins-browser-playbooks](ADR-20261213-api-plugins-browser-playbooks.md)의 로그인과 주문서 즉시 넘기기, 비서의 제출 금지도 이 결정이 대체한다. 사이트 요령과 공통 보호의 구분은 유지한다.
-- **부분 대체**. [ADR-20261128 / agent-browser](../../browser-image/docs/adr/ADR-20261128-agent-browser.md)의 돈이 오가는 화면에서 조작 카드를 받는 규칙은 사람이 구매를 맡긴 탭에는 적용하지 않는다. 그 밖의 화면과 증권 주문 규칙은 유지한다. [ADR-20261129 / plugin-safety-boundary](ADR-20261129-plugin-safety-boundary.md)의 구매 승인 카드와 결제 직전 멈춤, 승인 금액 비교도 이 탭에서는 마지막 선택과 금액 안내로 대체한다.
+- [ADR-20261213 / api-plugins-browser-playbooks](../../connectors/docs/adr/ADR-20261213-api-plugins-browser-playbooks.md)의 로그인과 주문서 즉시 넘기기, 비서의 제출 금지도 이 결정이 대체한다. 사이트 요령과 공통 보호의 구분은 유지한다.
+- **부분 대체**. [ADR-20261128 / agent-browser](ADR-20261128-agent-browser.md)의 돈이 오가는 화면에서 조작 카드를 받는 규칙은 사람이 구매를 맡긴 탭에는 적용하지 않는다. 그 밖의 화면과 증권 주문 규칙은 유지한다. [ADR-20261213 / api-plugins-browser-playbooks](../../connectors/docs/adr/ADR-20261213-api-plugins-browser-playbooks.md)의 구매 승인 카드와 결제 직전 멈춤, 승인 금액 비교도 이 탭에서는 마지막 선택과 금액 안내로 대체한다.
 - 개정 2026-12-24(사용자 결정, 아직 구현하지 않았다): 금액이 1원이라도 오르거나 포인트가 승인과 다르면 인증이 있는지와 상관없이 늘 다시 묻는다. 필수 약관은 비서가 동의한다. 쿠폰을 받는 판매처 소식 받기를 뺀 선택 동의는 하지 않는다. 인증 화면은 화면 구조가 아니라 비서가 판단한다. 아래의 금액 변동과 인증 화면 문장보다 [새 스펙](../features/connectors/money-screen-judgment/spec.md)이 먼저다.
 
 ### 맥락

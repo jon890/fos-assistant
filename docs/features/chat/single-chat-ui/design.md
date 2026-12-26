@@ -538,7 +538,7 @@ PR1a, PR1a2 를 차례로 먼저 머지한다. PR1b1 은 서버만 바꾸어 따
 | --- | --- | --- | --- |
 | 사람이 없을 때 생긴 결과와 확인할 일의 자리 | domain-policy | [기본 대화 규칙](README.md#정한-규칙) | `docs/features/proactive/schedule/README.md`, `docs/features/proactive/proactive/README.md`, 이 설계의 「사람이 없을 때 생긴 결과의 자리」 |
 | 아침 브리핑의 기본값과 실행 경계 | domain-policy | [아침 브리핑 규칙](../../proactive/proactive/README.md#아침-브리핑-규칙). 먼저 알리기와 매일 깨우기의 기본값에 예외를 둔다 | `docs/features/proactive/proactive/flow.md`, 이 설계의 "아침 브리핑" |
-| 연결할 때 전문 에이전트를 저절로 만들기 | 화면 기본값 | 필요 없음. 지금 만들기 길(`SpecialistAgentCreator`)을 다른 때 부를 뿐이고 붙이기와 떼기 규칙([ADR-20261204 / connector-binding](../../../adr/ADR-20261204-connector-binding.md))은 그대로다 | `docs/features/connectors/connector/flow.md` |
+| 연결할 때 전문 에이전트를 저절로 만들기 | 화면 기본값 | 필요 없음. 지금 만들기 길(`SpecialistAgentCreator`)을 다른 때 부를 뿐이고 붙이기와 떼기 규칙([ADR-20261204 / connector-binding](../../../../connectors/docs/adr/ADR-20261204-connector-binding.md))은 그대로다 | `docs/features/connectors/connector/flow.md` |
 
 | ID | 결정 | 답 | 누가 | 근거 |
 | --- | --- | --- | --- | --- |

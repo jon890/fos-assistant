@@ -11,7 +11,7 @@
 
 ### 대체된 부분
 
-연결을 붙인 에이전트의 도구 목록은 이 결정의 등급 표를 그대로 따르고, 커넥터 서버 이름은 바인딩 설치가 더한다([ADR-20261204 / connector-binding](../../../docs/adr/ADR-20261204-connector-binding.md)).
+연결을 붙인 에이전트의 도구 목록은 이 결정의 등급 표를 그대로 따르고, 커넥터 서버 이름은 바인딩 설치가 더한다([ADR-20261204 / connector-binding](../../../connectors/docs/adr/ADR-20261204-connector-binding.md)).
 
 ### 맥락
 

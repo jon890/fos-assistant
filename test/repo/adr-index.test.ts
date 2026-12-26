@@ -14,6 +14,7 @@ const ADR_DIRECTORIES = [
   "web/docs/adr",
   "hermes/docs/adr",
   "browser-image/docs/adr",
+  "connectors/docs/adr",
   "connectors/career/docs/adr",
   "connectors/gmail/docs/adr",
   "connectors/google-calendar/docs/adr",

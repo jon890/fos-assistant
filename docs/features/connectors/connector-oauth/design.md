@@ -1,6 +1,6 @@
 # 플러그인 계정 연결 단추(OAuth) 기술 설계
 
-스펙: [`spec.md`](spec.md). 장기 결정은 [ADR-20261120 / connector-oauth](../../../adr/ADR-20261120-connector-oauth.md) 가 갖는다.
+스펙: [`spec.md`](spec.md). 장기 결정은 [ADR-20261120 / connector-oauth](../../../../connectors/docs/adr/ADR-20261120-connector-oauth.md) 가 갖는다.
 서버 비밀값 저장소(`server_secret`, `ServerSecrets`)는 서버 비밀값 기능의 PR1a 가 만든다. 이 설계는 그 인터페이스를 이름으로만 쓴다.
 
 **사용자 비밀값 보관 PR2 개정(2026-12-03).** refresh token 의 자리와 토큰 통로는 [사용자 비밀값 보관 설계](../../platform/user-secret-store/design.md) 의 "PR2 단추 연결" 이 대체했다. 지금 동작은 이렇다.
@@ -43,7 +43,7 @@
 
 **제공자 표는 대시보드 plugin 이 갖고 Control Plane 은 제공자 이름을 불투명한 값으로만 다룬다.**
 Control Plane 이 아는 것은 이름과 그 이름의 앱 줄 이름 규칙(GitHub 은 플러그인마다, Google 은 하나)뿐이다. 서비스 주소와 응답 모양은 모른다.
-플러그인 연결의 공통 경계는 [ADR-20261204 / connector-generic-connection](../../../../backend/docs/adr/ADR-20261204-connector-generic-connection.md), OAuth 제공자와 인증 주소를 대시보드에서 관리하는 근거는 [ADR-20261120 / connector-oauth](../../../adr/ADR-20261120-connector-oauth.md)에 있다.
+플러그인 연결의 공통 경계는 [ADR-20261204 / connector-generic-connection](../../../../connectors/docs/adr/ADR-20261204-connector-generic-connection.md), OAuth 제공자와 인증 주소를 대시보드에서 관리하는 근거는 [ADR-20261120 / connector-oauth](../../../../connectors/docs/adr/ADR-20261120-connector-oauth.md)에 있다.
 
 **토큰은 Control Plane DB 와 서버 정의에 들어가지 않는다.** refresh token 과 통로 주소는 OAuth 파일에만 있고, refresh token 은 Control Plane 을 지나지 않는다. access token 은 Control Plane 메모리와 토큰 통로 응답에만 있다. client secret 은 서버 비밀값에서 꺼내 교환·갱신·취소 요청마다 대시보드에 보내고 대시보드는 저장하지 않는다.
 
@@ -295,7 +295,7 @@ Control Plane 의 예약 작업이 10분마다 `READY` 인 OAuth 연결을 훑�
 | [`docs/features/connectors/connector/flow.md`](../connector/flow.md) | 등록 표에 단추 흐름, 해제에 취소 |
 | [`docs/code-architecture.md`](../../../code-architecture.md) | 「플러그인 비밀값을 두는 곳」 에 OAuth 파일과 access token 의 자리 |
 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) | `connector_connection.fields` 의 `auth`, 알림의 `ADMIN_SECRETS`(목록 화면이라 공개 번호 없이 가리킨다. `NotificationTargetType.list()` 와 웹의 알림 이동이 함께 바뀐다) |
-| [ADR-20261120 / connector-oauth](../../../adr/ADR-20261120-connector-oauth.md) | OAuth 제공자 계약 |
+| [ADR-20261120 / connector-oauth](../../../../connectors/docs/adr/ADR-20261120-connector-oauth.md) | OAuth 제공자 계약 |
 
 ## 결정
 
@@ -320,5 +320,5 @@ Control Plane 의 예약 작업이 10분마다 `READY` 인 OAuth 연결을 훑�
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| DECISION1 - DECISION5, 스펙 DECISION4·DECISION10 | architecture(areas: security) | [ADR-20261120 / connector-oauth](../../../adr/ADR-20261120-connector-oauth.md) | 이 설계, `connectors/README.md`, 대시보드 plugin README |
+| DECISION1 - DECISION5, 스펙 DECISION4·DECISION10 | architecture(areas: security) | [ADR-20261120 / connector-oauth](../../../../connectors/docs/adr/ADR-20261120-connector-oauth.md) | 이 설계, `connectors/README.md`, 대시보드 plugin README |
 | DECISION6 - DECISION14 | architecture | 필요 없음. 이 설계 안의 선택이고 되돌릴 때 외부 계약이 바뀌지 않는다 | 이 설계 |

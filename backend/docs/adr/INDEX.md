@@ -17,16 +17,14 @@ Control Plane(`backend/`) 한 층의 코드가 지키는 결정이다.
 | [ADR-018](ADR-018-사용자-추가는-control-plane-이-끝까지-한다.md) | 사람을 더하는 일은 Control Plane 이 Hermes 를 HTTP 로 불러 끝까지 한다 | Accepted |
 | [ADR-019](ADR-019-페르소나는-hermes-가-갖고-control-plane-은-화면만-준다.md) | 에이전트의 성격은 Hermes 의 SOUL.md 에만 두고 데이터베이스에 사본을 두지 않는다 | Accepted |
 | [ADR-028](ADR-028-결과물은-사용자의-대화-폴더에-mcp-도구로-쓴다.md) | 에이전트는 결과물을 MCP 도구로 맡기고 Control Plane 이 대화 폴더에 대신 쓴다 | Accepted |
-| [ADR-029](ADR-029-에이전트-도구는-control-plane-이-등급으로-판정하고-hermes-설정-api-로-쓴다.md) | 에이전트 도구는 Control Plane 이 등급으로 판정하고 Hermes 설정 API 로 쓴다 | Accepted. Control Plane 이 도구를 켤 권한을 판정한다. 연결용 에이전트의 도구 목록과 그 예외 부분은 [ADR-20261204 / connector-binding](../../../docs/adr/ADR-20261204-connector-binding.md) 이 대체한다 |
+| [ADR-029](ADR-029-에이전트-도구는-control-plane-이-등급으로-판정하고-hermes-설정-api-로-쓴다.md) | 에이전트 도구는 Control Plane 이 등급으로 판정하고 Hermes 설정 API 로 쓴다 | Accepted. Control Plane 이 도구를 켤 권한을 판정한다. 연결용 에이전트의 도구 목록과 그 예외 부분은 [ADR-20261204 / connector-binding](../../../connectors/docs/adr/ADR-20261204-connector-binding.md) 이 대체한다 |
 | [ADR-031](ADR-031-mcp-호출의-부모-실행은-profile-플러그인이-서명한-루트-session-으로-찾는다.md) | 어느 실행이 MCP 도구를 불렀는지는 profile plugin 이 서명한 값으로 찾는다 | Accepted |
 | [ADR-032](ADR-032-mcp-토큰은-profile-을-증명하고-실제-사용자는-부모-실행에서-정한다.md) | MCP 토큰은 어느 profile 인지만 증명하고 사용자는 도구를 부른 실행에서 정한다 | Accepted |
 | [ADR-034](ADR-034-올린-스킬은-control-plane-이-버전-디렉터리에-쓰고-hermes-는-읽기만-한다.md) | 올린 스킬은 Control Plane 이 버전 디렉터리에 쓰고 Hermes 는 읽기만 한다 | Accepted. 스크립트를 받지 않는다는 부분은 [ADR-20261009 / skill-package](../../../docs/adr/ADR-20261009-skill-package.md) 가 대체한다 |
 | [ADR-035](ADR-035-대화창의-스킬-커맨드는-control-plane-이-해석해-hermes-에-넘긴다.md) | 대화창의 스킬 커맨드는 Control Plane 이 해석해 Hermes 에 넘긴다 | Accepted |
 | [ADR-037](ADR-037-hermes-하위-에이전트-session-의-주인은-만들-때-등록한-줄로-정한다.md) | Hermes 하위 에이전트가 누구의 것인지는 만들 때 등록해 정한다 | Accepted |
 | [ADR-040](ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md) | 맡긴 일의 결과는 정한 시간까지 기다려 같은 답에 주고 늦으면 다음 turn 을 열어 전한다 | Accepted |
-| [ADR-046](ADR-046-운영-비밀은-operator-env-와-다른-칸으로-선언하고-자식-mcp-프로세스에만-넣는다.md) | 운영 비밀은 operator_env 와 다른 칸으로 선언하고 자식 MCP 프로세스에만 넣는다 | Accepted. 플러그인 선언에 칸을 더한다. 지금은 그 칸을 거절한다 |
 | [ADR-047](ADR-047-도구-내용은-비밀값과-UUID를-가린-뒤-중계하고-저장한다.md) | 도구가 주고받은 내용은 비밀값과 식별자를 가린 뒤에만 저장하고 보낸다 | Accepted |
-| [ADR-049](ADR-049-커넥터-도구-호출은-profile-plugin-의-hook-이-control-plane-에-물어-판정한다.md) | 커넥터 도구 호출은 profile plugin 의 hook 이 Control Plane 에 물어 판정한다 | Accepted. 플러그인 선언에 도구 정책을 더한다. 연결용 profile 의 코드 실행 경로 부분은 [ADR-20261204 / connector-binding](../../../docs/adr/ADR-20261204-connector-binding.md) 가 대체한다 |
 | [ADR-050](ADR-050-커넥터-쓰기는-control-plane-이-승인-줄을-저장하고-승인한-인자로-한-번만-실행한다.md) | 커넥터 쓰기는 Control Plane 이 승인 줄을 저장하고 승인한 인자로 한 번만 실행한다 | Accepted. ADR-040 의 깨우기를 승인 결과로 넓힌다. 승인한 실행이 실패했을 때 저장하고 전하는 결과는 ADR-092 가 정한다 |
 | [ADR-052](ADR-052-memory-는-collection-종류-꺼내는-방식-민감도-버전-출처를-가진다.md) | Memory 는 collection, 종류, 꺼내는 방식, 민감도, 버전, 출처를 가진다 | Accepted. ADR-015 의 `always_inject` 를 `retrieval` 로 넓힌다. 민감 본문은 평문이라는 부분은 [ADR-20261103 / memory-encryption](ADR-20261103-memory-encryption.md) 이 대체했고, 민감도 자체는 [ADR-20261103 / memory-sensitivity-removal](../../../docs/adr/ADR-20261103-memory-sensitivity-removal.md) 이 없앤다 |
 | [ADR-053](ADR-053-에이전트는-허용된-collection-의-memory-만-받는다.md) | 에이전트는 허용된 collection 의 Memory 만 받는다 | Accepted. ADR-012 가 기각한 에이전트별 구분을 뒤집는다. 민감 항목의 허용 조건은 [ADR-20261103 / memory-sensitivity-removal](../../../docs/adr/ADR-20261103-memory-sensitivity-removal.md) 이 없앤다. `knowledge` collection 을 모든 에이전트가 받는 부분은 [ADR-20261203 / personal-knowledge](../../../docs/adr/ADR-20261203-personal-knowledge.md) 가 개정한다. `task-knowledge` collection 의 예외는 [ADR-20261204 / task-knowledge](../../../docs/adr/ADR-20261204-task-knowledge.md) 가 둔다. 하루 기억 정리 실행이 주인의 모든 개인 기억 영역을 collection 마다 보는 예외는 [ADR-20261204 / memory-job-runs](../../../docs/adr/ADR-20261204-memory-job-runs.md) 가 둔다(아직 구현하지 않았다). |
@@ -59,8 +57,6 @@ Control Plane(`backend/`) 한 층의 코드가 지키는 결정이다.
 | [ADR-20261202 / package-layer-direction](ADR-20261202-package-layer-direction.md) | 최상위 패키지는 정해진 한 방향으로만 서로를 쓴다 | Accepted |
 | [ADR-20261203 / deploy-intake](ADR-20261203-deploy-intake.md) | 배포 중 새 실행을 막는 상태는 DB 에 두고, 실행을 시작하는 자리에서 막는다 | Accepted |
 | [ADR-20261203 / quality-run-slot](ADR-20261203-quality-run-slot.md) | 시나리오 확인과 묶음 평가는 설치 전체에서 한 번에 하나만 돌고, 그 자리를 데이터베이스에 적는다 | Accepted |
-| [ADR-20261204 / connector-generic-connection](ADR-20261204-connector-generic-connection.md) | Control Plane 은 플러그인 연결을 공통 흐름으로 처리한다 | Accepted |
-| [ADR-20261204 / connector-setup-probes](ADR-20261204-connector-setup-probes.md) | 연결 확인과 입력 선택지에는 승인 없는 읽기 도구만 쓴다 | Accepted |
 | [ADR-20261204 / finished-work](ADR-20261204-finished-work.md) | 완료한 일은 따로 저장하지 않고, 이미 있는 네 기록을 읽을 때마다 모은다 | Accepted |
 | [ADR-20261204 / media-observation-body-encryption](ADR-20261204-media-observation-body-encryption.md) | 사진 관찰 본문은 암호화에 성공했을 때만 저장한다 | Accepted |
 | [ADR-20261204 / media-observation-revision](ADR-20261204-media-observation-revision.md) | 사진 관찰은 고칠 때마다 새 버전 한 줄로 쌓는다 | Accepted |

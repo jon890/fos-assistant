@@ -4,7 +4,7 @@
 - **개정(2026-12-21)**: Docker 실행 공간의 `approvals.mode` 를 `off` 로 저장해 셸 위험 명령과 승인 경로 쓰기의 Hermes 승인 대기를 없앤다. 아래 개정 절이 승인 모드 결정과 `mode: off` 기각 내용을 대체한다.
 - **대체된 부분(2026-11-20)**: 「local 로 되돌릴 때 그 키를 지운다」 경로는 없어졌다. 도구 저장이 local 을 쓰지 않는다. 정책에서 빠진 docker profile 은 셸 계열이 꺼진 뒤에도 이 값이 남지만 `execute_code` 가 꺼져 쓰이지 않는다([ADR-20261120 / no-local-shell](../../../docs/adr/ADR-20261120-no-local-shell.md))
 - Date: 2026-10-08
-- [ADR-086](../../../docs/adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md) 의 실행 공간 설정에 승인 설정 한 칸을 더한다. [ADR-20261008 / connector-output-files](ADR-20261008-connector-output-files.md) 가 기대는 `execute_code` 를 API 경로에서 쓸 수 있게 한다.
+- [ADR-086](../../../docs/adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md) 의 실행 공간 설정에 승인 설정 한 칸을 더한다. [ADR-20261008 / connector-output-files](../../../connectors/docs/adr/ADR-20261008-connector-output-files.md) 가 기대는 `execute_code` 를 API 경로에서 쓸 수 있게 한다.
 
 ### 결정
 
