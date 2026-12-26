@@ -39,9 +39,12 @@ DESCRIPTION_BANNED_WORDS = ("로그인", "내 브라우저")
 
 
 def connector_dirs(connectors: pathlib.Path = CONNECTORS) -> list[pathlib.Path]:
-    """바로 아래 플러그인 디렉터리다. 안에 `plugin/assistant.json` 을 둔 서비스 전용 모듈(커리어)은 이 계약 밖이다."""
+    """바로 아래 플러그인 디렉터리다. 안에 `plugin/assistant.json` 을 둔 서비스 전용 모듈(커리어)과 공통 결정 문서(`docs/`)는 이 계약 밖이다.
+
+    `docs/` 는 여러 플러그인에 걸친 결정을 두는 저장소 문서라 뺀다.
+    """
     return sorted(p for p in connectors.iterdir()
-                  if p.is_dir() and not p.name.startswith(".")
+                  if p.is_dir() and not p.name.startswith(".") and p.name != "docs"
                   and ((p / "assistant.json").exists() or not (p / "plugin/assistant.json").is_file()))
 
 
@@ -732,7 +735,7 @@ class ContractCatchesViolationsTest(base.ConnectorGateCase):
 
     def test_secret_argument_in_the_server_schema_passes(self):
         def mutate(value):
-            for tool in ("search_messages", "create_filter", "apply_labels_to_query"):
+            for tool in ("search_messages", "create_filter", "apply_labels_to_query", "trash_messages_by_query"):
                 value["tools"][tool]["secret_arguments"] = ["query"]
         self.assertEqual(self.broken_copy(self.edit_declaration(mutate)), [])
 

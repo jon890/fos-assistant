@@ -9,14 +9,6 @@ export const TOUCH_EXCEPTIONS: { selector: string; reason: string }[] = [
       "비서 이름 아래의 한 줄이다. 넓히면 바로 위의 이름 단추와 아래 대화를 덮는다",
   },
   {
-    selector: 'nav[aria-label="문서 목록"] :is(a, summary)',
-    reason: "개발 문서 목록이다. 넓은 화면은 한눈에 훑도록 줄을 붙여 둔다",
-  },
-  {
-    selector: "article :is(p, li, td, th) a",
-    reason: "개발 문서 본문의 링크다. 글 안의 링크라 줄 간격을 따른다",
-  },
-  {
     selector: '[aria-label="이 사진으로 답장"]',
     reason:
       "마우스를 올릴 때만 보이고 휴대폰은 길게 누르기 메뉴를 쓴다. 넓히면 사진을 여는 단추를 덮는다",

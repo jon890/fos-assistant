@@ -63,7 +63,7 @@ public final class MemoryQueries {
      * {@code superseded_by_memory_id} 가 채워졌다는 뜻이다(ADR-20261202 / table-drop-steps). {@code collections} 가
      * null 이면 collection 을 거르지 않는다. 사용자가 자기 목록을 볼 때 쓴다.
      *
-     * @param collections 에이전트가 받는 collection. null 이면 거르지 않는다
+     * @param collections 실행이 받는 collection. null 이면 거르지 않는다
      */
     public static Specification<Memory> injectable(
         Long userId,

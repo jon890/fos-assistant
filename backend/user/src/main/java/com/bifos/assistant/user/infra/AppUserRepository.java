@@ -103,6 +103,12 @@ public interface AppUserRepository extends JpaRepository<AppUser, Long> {
     int updateThemePackIfUnset(@Param("userId") Long userId, @Param("themePack") String themePack);
 
 
+    /** 비서 아바타 팩 이름을 쓰고 고친 줄 수를 돌려준다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update AppUser u set u.avatarPack = :avatarPack where u.id = :userId")
+    int updateAvatarPack(@Param("userId") Long userId, @Param("avatarPack") String avatarPack);
+
+
     /** 그룹의 평가 전용 사용자다. 그룹마다 많아야 하나다. */
     Optional<AppUser> findFirstByGroupIdAndEvaluationTrueOrderByIdAsc(Long groupId);
 }
