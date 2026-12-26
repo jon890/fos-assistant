@@ -591,6 +591,48 @@ test("LinkedIn 반영을 이어 받으면 승인받은 표를 다시 묻지 않�
   expect(ask).toContain("결과 글에 표 전체와 질문");
 });
 
+test("LinkedIn 표를 결과 글로 넘길 때 서버 상한보다 작게 묶고, 사용자에게 전부 보인 절만 저장한다", () => {
+  // 서버는 맡긴 결과를 step-input-max-chars 에서 자른다. 스킬의 상한은 그 절반보다 작아야 한다.
+  const settings = readFileSync(
+    join(
+      import.meta.dir,
+      "../../../../backend/core/src/main/resources/application.yml",
+    ),
+    "utf8",
+  );
+  const server = Number(settings.match(/step-input-max-chars: (\d+)/)?.[1]);
+  const ask = linkedinPart("맡겨져 돌 때 묻기");
+  const limit = Number(
+    ask.match(/합쳐 ([\d,]+)자까지만/)?.[1]?.replaceAll(",", ""),
+  );
+  expect(limit).toBeGreaterThan(0);
+  expect(limit).toBeLessThan(server / 2);
+  expect(ask).toContain("나머지 절은 「아직 안 보임」 으로 적는다");
+  expect(ask).toContain("「모두 저장」 은 이름이 적힌 절에만 쓴다");
+  expect(ask).toContain("묶음마다 한 번 확인받는다");
+  expect(ask).toContain("앞 묶음의 승인을 다음 묶음에 쓰지 않는다");
+  expect(linkedinPart("절마다 넣기")).toContain(
+    "상태가 「대기」 인 절만 넣는다",
+  );
+  // 사용자에게 바로 답하는 대화는 나누지 않고 한 번만 묻는다.
+  expect(linkedinPart("한 번 확인받기")).not.toContain("묶음");
+});
+
+test("LinkedIn 저장이 넘기기 카드로 간 절은 이어 받을 때 비교만 하고 다시 저장하지 않는다", () => {
+  const handoff = linkedinPart("절마다 넣기")
+    .split("\n")
+    .find((line) => line.includes("`handed_off`"));
+  expect(handoff).toContain("그 절을 「넘김」 으로 바꿔 적고");
+  const resume = linkedinPart("이어서 맡겨질 때")
+    .split("\n")
+    .find((line) => line.includes("「넘김」 인 절은"));
+  expect(resume).toContain("비교만 한다");
+  expect(resume).toContain("값이 그대로거나 다르면 「실패」 로 적고 멈춘다");
+  expect(resume).toContain(
+    "「저장」 을 다시 누르거나 넘기기 카드를 다시 띄우지 않는다",
+  );
+});
+
 // 정식 분석이 아니라고 밝히고 웹 검색으로 이어 가는 스킬이다(코디네이터 대리 2026-12-26, 사용자 확인 전).
 const webFallbackSkills: Record<string, string> = {
   "position-recommender": "정식 분석이 아니라고 밝히고",
