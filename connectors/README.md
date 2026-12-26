@@ -51,6 +51,18 @@ connectors/<id>/
 "check:bundle": "bun run build && bun run ../plugin-check-bundle.ts"
 ```
 
+MCP 서버의 시작 코드와 오류 처리도 복사하지 않고 아래 공통 파일을 상대 경로로 import 한다. 빌드가 플러그인마다의 묶음 파일에 넣으므로 설치본은 지금처럼 따로 돈다.
+
+| 공통 파일 | 맡는 것 | 플러그인이 넘기는 것 |
+| --- | --- | --- |
+| [`mcp-runtime.ts`](mcp-runtime.ts) | Bun 실행 하한 확인, 프록시 없이 다시 시작, 시작 실패의 종료 코드 | 오류 코드의 접두어, `MINIMUM_BUN_VERSION`, 서버를 여는 함수 |
+| [`mcp-errors.ts`](mcp-errors.ts) | 도구 결과와 오류의 모양, 진단 줄, 연결 칸 넘기기 결과 | 오류 코드의 접두어, 예외 클래스, 오류에 붙일 칸, 연결 넘기기의 코드와 문장 |
+| [`retry.ts`](retry.ts) | GET 의 일시 실패를 한 번 더 읽기 | 요청과 제한 시간 |
+
+- 서비스마다 다른 것은 인자로 넘긴다. 공통 파일에 서비스 이름으로 나뉘는 조건을 넣지 않는다
+- `connectors/` 바로 아래에는 `node_modules` 가 없다. 공통 파일은 npm 패키지를 import 하지 않고, SDK 와 zod 의 타입을 쓰는 도구 등록(`tool-registration.ts`)은 플러그인이 갖는다
+- 공통 파일을 고치면 그것을 쓰는 플러그인이 모두 바뀐다. `node scripts/checks/check-connectors.ts` 로 모두 검사한다
+
 `connectors/career/` 는 범용 플러그인이 아니라 서비스 전용 모듈이다. 설치 단위는 그 안의 `plugin/` 이고, 노트북 실행기 소스(`scripts/`)와 설정, 공개 자료를 함께 둔다. 까닭은 [플러그인 연결](../docs/features/connectors/connector/flow.md) 의 "커리어 플러그인 이전 설계" 가 갖는다. 아래 "공통 검사" 와 바로 아래 플러그인을 도는 검사는 이 모듈을 뺀다.
 
 ## 갖출 것
