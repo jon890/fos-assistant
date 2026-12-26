@@ -236,6 +236,11 @@ export function checks(
   const docLength = cmd("node", [
     join(ROOT, "scripts/checks/check-doc-length.mjs"),
   ]);
+  // 기준 파일과 견주므로 바뀐 경로와 상관없이 저장소 전체를 센다. 1초 안팎에 끝난다.
+  const untypedCode = cmd("node", [
+    join(ROOT, "scripts/checks/check-untyped-code.ts"),
+    "check",
+  ]);
   const javaImports: Action = (out) =>
     checkJavaImports(ROOT, changedSinceBase(ROOT), out);
   const webInstall = cmd("pnpm", [
@@ -332,6 +337,7 @@ export function checks(
     const prSizePassed = plan ? step("pr-size", checkPrSize, true) : true;
     step("doc-length", docLength);
     step("java-imports", javaImports);
+    step("untyped-code", untypedCode);
     step(
       "migration-versions",
       plan ? migrationVersions("--check-comments") : migrationVersions(),

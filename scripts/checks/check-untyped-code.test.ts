@@ -1,0 +1,384 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import test, { type TestContext } from "node:test";
+import { BASELINE, countUntyped } from "./check-untyped-code.ts";
+
+const ROOT = join(import.meta.dirname, "../..");
+const JAVA = "backend/core/src/main/java/com/bifos/assistant";
+const OLD = `${JAVA}/Old.java`;
+
+/** 검사 스크립트와 Java 파일, 기준을 둔 임시 저장소를 만든다. */
+function repository(
+  t: TestContext,
+  sources: Record<string, string>,
+  baseline: object,
+) {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "untyped-code-")));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  cpSync(join(ROOT, "scripts/checks"), join(root, "scripts/checks"), {
+    recursive: true,
+  });
+  cpSync(join(ROOT, "scripts/lib"), join(root, "scripts/lib"), {
+    recursive: true,
+  });
+  const write = (file: string, content: string) => {
+    mkdirSync(dirname(join(root, file)), { recursive: true });
+    writeFileSync(join(root, file), content);
+  };
+  for (const [file, source] of Object.entries(sources)) write(file, source);
+  write(BASELINE, JSON.stringify({ exceptions: {}, counts: {}, ...baseline }));
+  const run = (script: string, args: string[], env = {}) => {
+    const result = spawnSync(
+      process.execPath,
+      [join(root, "scripts/checks", script), ...args],
+      { encoding: "utf8", env: { ...process.env, ...env } },
+    );
+    return { status: result.status, output: result.stdout + result.stderr };
+  };
+  return {
+    root,
+    write,
+    run,
+    check: () => run("check-untyped-code.ts", ["check"]),
+    fix: () => run("check-untyped-code.ts", ["fix"]),
+    baseline: () => JSON.parse(readFileSync(join(root, BASELINE), "utf8")),
+  };
+}
+
+const EQUALS = (count: number) =>
+  `class A { boolean a(String v) { return ${Array(count).fill('"x".equals(v)').join(" || ")}; } }`;
+
+test("Map 을 돌려주는 메서드와 그 밖의 Map 을 나눠 센다", () => {
+  const source = `
+    record View(Map<String, Object> body) {}
+    interface Port { Map<String,Object> read(String id); }
+    class A {
+      private final Map<String, Object> field = new HashMap<>();
+      public static Map<String, Object> made() { return field; }
+      Optional<Map<
+          String, Object>> wrapped() { return null; }
+      Map<Long, Map<String, Object>> nested() { return null; }
+      Map<Map<String, Object>, List<String>> asKey() { return null; }
+      void take(Map<String, Object> body, String other) {}
+    }`;
+  assert.deepEqual(countUntyped(source), { stringObjectMap: 8, mapReturn: 5 });
+});
+
+test("타입 인자를 적어 부르는 것은 돌려주는 메서드로 세지 않는다", () => {
+  const source = `
+    var a = List.<Map<String, Object>>of();
+    var b = Map.<String, Map<String, Object>>of();
+    public <T> Map<String, Object> made(T value) { return null; }`;
+  assert.deepEqual(countUntyped(source), { stringObjectMap: 3, mapReturn: 1 });
+});
+
+test("주석과 문자열 안의 글은 세지 않는다", () => {
+  const source = `
+    /** Map<String, Object> 와 "a".equals(b), Map<?, ?> */
+    // body.put("status", "ok")
+    String text = "// Map<String, Object>";
+    String block = """
+        "a".equals(b) Map<?, ?>
+        """;
+    char quote = '"';`;
+  assert.deepEqual(countUntyped(source), {});
+});
+
+test("물음표 Map 과 글자 비교를 센다", () => {
+  const source = `
+    if (value instanceof Map<?, ?> map && "a".equals(kind)
+        || "b"
+            .equals(kind) || kind.equals(OTHER)) {}`;
+  assert.deepEqual(countUntyped(source), { wildcardMap: 1, literalEquals: 2 });
+});
+
+test("status 칸에 글자를 직접 넣은 곳만 센다", () => {
+  const literal = [
+    'body.put("status", "ok");',
+    'Map.of("status", "done", "message", text);',
+    'Map.of("saved", call(a, b), "status", "done");',
+    'body.put("status", late ? "TIMED_OUT" : line.name());',
+    'Map.entry("status", "ok");',
+    'Map.<String, Object>of("status", "ok");',
+    'Map.<String, List<Object>>of("saved", 1, "status", "ok");',
+  ];
+  for (const source of literal)
+    assert.deepEqual(countUntyped(source), { literalStatus: 1 }, source);
+  const typed = [
+    'body.put("status", status.name());',
+    'body.put("status", read(node, "state"));',
+    'Set.of("job", "status", "stamp");',
+    'Map.of("kind", "status", "other", 1);',
+    'firstText(root, "status", "state");',
+  ];
+  for (const source of typed)
+    assert.deepEqual(countUntyped(source), {}, source);
+});
+
+test("기준보다 늘면 실패하고 무엇으로 바꿀지 알린다", (t) => {
+  const repo = repository(
+    t,
+    { [OLD]: EQUALS(2) },
+    { counts: { [OLD]: { literalEquals: 1 } } },
+  );
+  const { status, output } = repo.check();
+  assert.equal(status, 1);
+  assert.ok(output.includes(OLD), output);
+  assert.match(output, /1 -> 2.*enum/);
+});
+
+test("새 파일의 상한은 0 이다", (t) => {
+  const file = `${JAVA}/New.java`;
+  const repo = repository(
+    t,
+    { [file]: "class A { Map<String, Object> fields() { return null; } }" },
+    {},
+  );
+  const { status, output } = repo.check();
+  assert.equal(status, 1);
+  assert.match(output, /돌려주는 메서드: 0 -> 1.*record/);
+});
+
+test("줄어든 것은 알리기만 하고 fix 가 숫자를 낮춘다", (t) => {
+  const gone = `${JAVA}/Gone.java`;
+  const repo = repository(
+    t,
+    { [OLD]: EQUALS(1) },
+    { counts: { [OLD]: { literalEquals: 3 }, [gone]: { wildcardMap: 1 } } },
+  );
+  const { status, output } = repo.check();
+  assert.equal(status, 0, output);
+  assert.match(output, /^알림: 기준보다 줄어든 파일이 2개다/m);
+  assert.equal(repo.baseline().counts[OLD].literalEquals, 3);
+  assert.equal(repo.fix().status, 0);
+  assert.deepEqual(repo.baseline().counts, { [OLD]: { literalEquals: 1 } });
+  assert.doesNotMatch(repo.check().output, /알림/);
+});
+
+test("fix 는 늘어난 것이 있으면 기준을 쓰지 않고 실패한다", (t) => {
+  const counts = { [OLD]: { literalEquals: 1, wildcardMap: 1 } };
+  const repo = repository(
+    t,
+    { [OLD]: EQUALS(2), [`${JAVA}/New.java`]: EQUALS(1) },
+    { counts },
+  );
+  const { status, output } = repo.fix();
+  assert.equal(status, 1);
+  assert.match(output, /기준의 수를 올리지 않고/);
+  assert.doesNotMatch(output, /rebuild/, "평소에는 rebuild 를 권하지 않는다");
+  assert.deepEqual(repo.baseline().counts, counts);
+});
+
+test("rebuild 는 늘어난 수와 새 파일까지 지금 수로 새로 쓰고 예외는 남긴다", (t) => {
+  const added = `${JAVA}/New.java`;
+  const edge = `${JAVA}/Edge.java`;
+  const exceptions = { [edge]: "외부 응답 JSON 을 우리 타입으로 바꾼다" };
+  const repo = repository(
+    t,
+    { [OLD]: EQUALS(3), [added]: EQUALS(2), [edge]: EQUALS(5) },
+    { exceptions, counts: { [OLD]: { literalEquals: 1, wildcardMap: 4 } } },
+  );
+  assert.equal(repo.check().status, 1);
+  const { status, output } = repo.run("check-untyped-code.ts", ["rebuild"]);
+  assert.equal(status, 0, output);
+  assert.match(output, /받아들인 늘어난 수: 2건/);
+  assert.match(output, /New\.java\n.*equals\(\.\.\.\): 0 -> 2/);
+  assert.match(output, /Old\.java\n.*equals\(\.\.\.\): 1 -> 3/);
+  assert.doesNotMatch(
+    output,
+    /Edge\.java|<\?, \?>/,
+    "예외와 줄어든 수는 빼고 보인다",
+  );
+  assert.deepEqual(repo.baseline(), {
+    exceptions,
+    counts: { [added]: { literalEquals: 2 }, [OLD]: { literalEquals: 3 } },
+  });
+  assert.equal(repo.check().status, 0);
+});
+
+test("파일을 나누면 새 파일들이 옛 파일에서 줄어든 수를 이어받는다", (t) => {
+  const first = `${JAVA}/task/First.java`;
+  const second = OLD.replace("backend/core/", "backend/task/").replace(
+    "Old",
+    "Second",
+  );
+  const counts = { [OLD]: { literalEquals: 5 } };
+  const repo = repository(
+    t,
+    { [OLD]: EQUALS(1), [first]: EQUALS(2), [second]: EQUALS(2) },
+    { counts },
+  );
+  const passed = repo.check();
+  assert.equal(passed.status, 0, passed.output);
+  assert.match(
+    passed.output,
+    /^알림: 늘어난 파일 2개가 .*First\.java, Second\.java/m,
+  );
+  repo.write(second, EQUALS(3));
+  const over = repo.check();
+  assert.equal(over.status, 1, "나누며 전체 합이 늘면 실패한다");
+  assert.match(over.output, /전체에서 5 늘고 4 줄어/);
+  repo.write(second, EQUALS(2));
+  assert.equal(repo.fix().status, 0);
+  assert.deepEqual(repo.baseline().counts, {
+    [OLD]: { literalEquals: 1 },
+    [first]: { literalEquals: 2 },
+    [second]: { literalEquals: 2 },
+  });
+});
+
+test("이름까지 바꿔 옮긴 파일도 옛 파일의 수를 이어받는다", (t) => {
+  const repo = repository(
+    t,
+    { [`${JAVA}/task/Renamed.java`]: EQUALS(2) },
+    { counts: { [OLD]: { literalEquals: 2 } } },
+  );
+  assert.equal(repo.check().status, 0);
+});
+
+test("코드를 기준에 있던 파일로 모아도 종류마다 전체 합이 같으면 통과한다", (t) => {
+  const other = `${JAVA}/Other.java`;
+  const repo = repository(
+    t,
+    { [OLD]: "class A {}", [other]: EQUALS(3) },
+    { counts: { [OLD]: { literalEquals: 2 }, [other]: { literalEquals: 1 } } },
+  );
+  const passed = repo.check();
+  assert.equal(passed.status, 0, passed.output);
+  assert.match(passed.output, /^알림: 늘어난 파일 1개가 .*Other\.java/m);
+  repo.write(other, EQUALS(4));
+  const over = repo.check();
+  assert.equal(over.status, 1, "모으며 전체 합이 늘면 실패한다");
+  assert.match(over.output, /전체에서 3 늘고 2 줄어/);
+  repo.write(other, EQUALS(3));
+  assert.equal(repo.fix().status, 0);
+  assert.deepEqual(repo.baseline().counts, { [other]: { literalEquals: 3 } });
+});
+
+test("다른 종류에서 줄어든 수는 이어받지 못한다", (t) => {
+  const other = `${JAVA}/Other.java`;
+  const repo = repository(
+    t,
+    { [OLD]: "class A {}", [other]: EQUALS(1) },
+    { counts: { [OLD]: { wildcardMap: 3 } } },
+  );
+  assert.equal(repo.check().status, 1, "Map 이 줄어도 글자 비교는 늘지 못한다");
+});
+
+test("실패 글은 그 종류가 있는 줄 번호를 알린다", (t) => {
+  const repo = repository(
+    t,
+    {
+      [OLD]: `/* 주석
+   두 줄 */
+class A {
+  String text = """
+      "a".equals(b)
+      """;
+  boolean a(String v) {
+    return "x".equals(v)
+        || "y"
+            .equals(v);
+  }
+  Map<?, ?> other;
+}`,
+    },
+    { counts: { [OLD]: { wildcardMap: 1 } } },
+  );
+  const { status, output } = repo.check();
+  assert.equal(status, 1);
+  assert.match(output, /지금 있는 줄: 8, 9$/m);
+  assert.equal(output.match(/지금 있는 줄/g)?.length, 1);
+});
+
+for (const [where, moved] of [
+  ["패키지", `${JAVA}/task/Old.java`],
+  ["Gradle 모듈", OLD.replace("backend/core/", "backend/task/")],
+])
+  test(`이름 그대로 다른 ${where}로 옮긴 파일은 앞 경로의 수를 이어받는다`, (t) => {
+    const repo = repository(
+      t,
+      { [OLD]: EQUALS(2) },
+      { counts: { [OLD]: { literalEquals: 2 } } },
+    );
+    mkdirSync(join(repo.root, dirname(moved)), { recursive: true });
+    renameSync(join(repo.root, OLD), join(repo.root, moved));
+    const passed = repo.check();
+    assert.equal(passed.status, 0, passed.output);
+    assert.deepEqual(repo.baseline().counts, { [OLD]: { literalEquals: 2 } });
+    repo.write(moved, EQUALS(3));
+    const grown = repo.check();
+    assert.equal(grown.status, 1, "옮기며 늘린 것은 실패한다");
+    assert.match(grown.output, /2 -> 3/);
+    repo.write(moved, EQUALS(2));
+    assert.equal(repo.fix().status, 0);
+    assert.deepEqual(repo.baseline().counts, { [moved]: { literalEquals: 2 } });
+  });
+
+test("옛 파일이 남아 있으면 같은 이름의 파일로 기준의 경로를 옮기지 않는다", (t) => {
+  const copy = `${JAVA}/task/Old.java`;
+  const repo = repository(
+    t,
+    { [OLD]: "class A {}", [copy]: EQUALS(1) },
+    { counts: { [OLD]: { wildcardMap: 1 } } },
+  );
+  const { status, output } = repo.check();
+  assert.equal(status, 1);
+  assert.match(output, /0 -> 1/);
+});
+
+test("옮긴 경계 파일은 예외도 이어받는다", (t) => {
+  const repo = repository(
+    t,
+    { [OLD.replace("backend/core/", "backend/task/")]: EQUALS(4) },
+    { exceptions: { [OLD]: "외부 응답 JSON 을 우리 타입으로 바꾼다" } },
+  );
+  assert.equal(repo.check().status, 0);
+});
+
+test("예외는 까닭이 있어야 하고 셀 것이 없어지면 fix 가 뺀다", (t) => {
+  const repo = repository(
+    t,
+    { [OLD]: EQUALS(4) },
+    { exceptions: { [OLD]: "외부 응답 JSON 을 우리 타입으로 바꾼다" } },
+  );
+  assert.equal(repo.check().status, 0);
+  repo.write(
+    BASELINE,
+    JSON.stringify({ exceptions: { [OLD]: " " }, counts: {} }),
+  );
+  const empty = repo.check();
+  assert.equal(empty.status, 1);
+  assert.match(empty.output, /까닭이 비어 있다/);
+  repo.write(OLD, "class A {}");
+  assert.equal(repo.fix().status, 0);
+  assert.deepEqual(repo.baseline().exceptions, {});
+});
+
+test("quality.ts check 는 백엔드 검사를 건너뛰어도 늘어난 것을 막는다", (t) => {
+  const repo = repository(t, { [OLD]: EQUALS(1) }, {});
+  mkdirSync(join(repo.root, "web/node_modules"), { recursive: true });
+  // lint 와 포맷은 통과한 것으로 둔다.
+  repo.write("bin/pnpm", "#!/bin/bash\nexit 0\n");
+  spawnSync("chmod", ["+x", join(repo.root, "bin/pnpm")]);
+  const env = { PATH: `${join(repo.root, "bin")}:${process.env.PATH}` };
+  const run = () => repo.run("quality.ts", ["check", "--skip-backend"], env);
+  const failed = run();
+  assert.equal(failed.status, 1, failed.output);
+  assert.match(failed.output, /타입 없는 코드 \(check-untyped-code\): 실패/);
+  repo.write(OLD, "class A {}");
+  const passed = run();
+  assert.equal(passed.status, 0, passed.output);
+});
