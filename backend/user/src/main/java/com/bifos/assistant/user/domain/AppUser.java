@@ -80,9 +80,9 @@ public class AppUser extends AuditedEntity {
     @Column(name = "purchase_reach", columnDefinition = "TEXT", insertable = false, updatable = false)
     private String purchaseReach;
 
-    // 고른 화면의 테마 팩 이름이다(docs/features/platform/ui-redesign/design.md 「저장 API(2단계)」). 웹 푸시 기기와 같은 까닭으로 넣기와 고치기에서 빼고
-    // getter 를 두지 않는다. 읽기와 쓰기는 ThemePackRepository 의 전용 쿼리로만 한다.
-    @Column(name = "theme_pack", length = 32, insertable = false, updatable = false)
+    /** 비면 고른 적이 없다. */
+    @Column(name = "theme_pack", length = 32, updatable = false)
+    @Getter
     private String themePack;
 
     // 개인 구독 토큰 항목 JSON 이다(Claude 구독 설계 「토큰 보관」). 웹 푸시 기기와 같은 까닭으로 넣기와 고치기에서 빼고 getter 를 두지 않는다.
