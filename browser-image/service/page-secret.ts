@@ -2,8 +2,16 @@
 // 글자로 바뀌어 화면의 격리된 실행 공간에서 돈다. 바깥 모듈의 이름을 쓰지 않고 page-read.ts 가 넘긴 값만 쓴다.
 export const pageSecret = ({ submittableAddress, parts, traits }) => {
   const { dom, visible } = parts;
-  const { keySelector, kindOf, labelOf, formAction, reasonOf, lockReasonOf } =
-    traits;
+  const {
+    keySelector,
+    kindOf,
+    labelOf,
+    formAction,
+    reasonOf,
+    lockReasonOf,
+    toggleOf,
+    submitsForm,
+  } = traits;
 
   // 로그인 양식이 있어도 그 옆의 본문은 그대로 쓴다. form 속성으로 연결된 바깥 단추도 같은 양식으로 본다.
   const protectedGroups = new Set();
@@ -93,7 +101,19 @@ export const pageSecret = ({ submittableAddress, parts, traits }) => {
     return false;
   };
 
-  return { hasSecret, protectedTarget };
+  // 비밀 칸과 한 양식이라는 까닭만으로 잠긴 라디오나 체크 칸인가. 비서가 고를 수 있다(사용자 결정 2026-12-26).
+  // 비밀 칸, 키패드의 단추, 제출 단추, 보낼 곳이 막힌 양식은 여기에 들지 않는다
+  const choosable = (el) => {
+    const form = dom.get(el, "form");
+    return (
+      toggleOf(el, kindOf(el)) &&
+      !submitsForm(el) &&
+      !protectedGroups.has(el) &&
+      !(form && protectedAction(formAction(form)))
+    );
+  };
+
+  return { hasSecret, protectedTarget, choosable };
 };
 
 export const pageAuthentication = ({ parts, traits }) => {

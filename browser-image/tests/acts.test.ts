@@ -2641,7 +2641,7 @@ test(
 );
 
 test(
-  "라디오와 체크 칸은 이름에 유효기간이 들어도 누를 수 있고, 같은 양식에 비밀번호나 유효기간을 적는 칸이 있거나 결제 화면이면 계속 잠근다",
+  "라디오와 체크 칸은 이름에 유효기간이 들거나 같은 양식에 비밀번호 칸이 있어도 고를 수 있고, 비밀 칸과 제출 단추, 결제와 주문서 화면은 계속 잠근다",
   { skip: !process.env.TEST_CHROMIUM },
   async () => {
     const { chromium, selectors } = await import("playwright-core");
@@ -2675,7 +2675,7 @@ test(
       const choices = `<label><input type="radio" name="kind">선택 발급</label>
         <label><input type="radio" name="valid">유효기간 표시</label>
         <label><input type="checkbox" name="home">세대 구성 정보</label>`;
-      for (const [field, locked] of [
+      for (const [field, secret] of [
         ["", false],
         ['<label>비밀번호<input type="password"></label>', true],
         ["<label>카드 유효기간<input></label>", true],
@@ -2693,7 +2693,7 @@ test(
         for (const [idx, row] of rows.entries())
           assert.equal(
             raw.elements[idx].effect === "locked",
-            locked,
+            secret && !/발급|표시|정보/.test(row.label),
             field + " " + row.label,
           );
         for (const row of rows.filter((each) =>
@@ -2706,10 +2706,52 @@ test(
             documentUrl: raw.url,
             document: raw.document,
           });
-          assert.equal(result.done, locked ? 0 : 1, field + " " + row.label);
+          assert.equal(result.done, 1, field + " " + row.label);
         }
-        assert.equal(await page.locator(":checked").count(), locked ? 0 : 3);
+        assert.equal(await page.locator(":checked").count(), 3);
+        const submit = rows.find((each) => each.label === "신청하기")!;
+        const sent = await run(driver, {
+          ...request([
+            { action: "click", target: targetRow(submit), effect: "write" },
+          ]),
+          documentUrl: raw.url,
+          document: raw.document,
+        });
+        if (secret) assert.equal(sent.done, 0, "제출 단추는 사람이 누른다");
       }
+      // 고르는 칸처럼 꾸민 제출 단추는 고르기가 아니라 제출이다. 결제로 보내는 양식의 칸도 열지 않는다
+      const password = '<label>비밀번호<input type="password"></label>';
+      const effects = async (body: string, purchaseAssigned = false) => {
+        await page.setContent("<!doctype html>" + body);
+        const seen = (await page.evaluate(
+          pageExpression({ op: "read", purchaseAssigned }),
+        )) as { elements: Element[] };
+        return seen.elements
+          .filter((el) => el.label !== "비밀번호")
+          .map((el) => el.effect === "locked");
+      };
+      const agree = '<label><input type="checkbox">안내 받기</label>';
+      assert.deepEqual(
+        await effects(
+          `<form>${password}<button role="checkbox" aria-checked="false">바로 신청</button>${agree}</form>`,
+        ),
+        [true, false],
+      );
+      assert.deepEqual(
+        await effects(
+          `<form action="https://apply.example.org/checkout">${password}${agree}</form>`,
+        ),
+        [true],
+      );
+      for (const assigned of [false, true])
+        assert.deepEqual(
+          await effects(
+            `<h1>주문서</h1><form>${password}${agree}<button>결제하기</button></form>`,
+            assigned,
+          ),
+          [true, true],
+          "주문서는 구매를 맡긴 탭에서도 잠근다",
+        );
       // 카드번호가 든 선택지는 결제 제목이 있으면 결제 화면의 신호다
       await page.setContent(
         '<!doctype html><h1>결제 방법</h1><label><input type="checkbox">저장한 카드번호로 결제</label><button>다음</button>',

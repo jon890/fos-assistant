@@ -21,7 +21,7 @@ export const pagePress = ({
     withoutHash,
     submitsForm,
   } = traits;
-  const { protectedTarget } = secret;
+  const { protectedTarget, choosable } = secret;
   const { transferArea, paymentArea } = heading;
   const { orderHeading, paymentScreen } = payment;
 
@@ -83,7 +83,9 @@ export const pagePress = ({
   const reserved =
     /결제|송금|이체|매수|매도|주식|매매|충전|주문\s*(확정|제출)|\bpay(?:ment|now)?\b|place\s*order|\bsell\b|\btrade\b/i;
   const effectOf = (el, row) => {
-    if (locked || protectedTarget(el)) return "locked";
+    // 구매를 맡긴 탭에서는 locked 가 주문서와 결제 화면을 치지 않으므로 고르는 칸을 풀기 전에 다시 본다
+    if (locked || (protectedTarget(el) && (!choosable(el) || orderScreen())))
+      return "locked";
     if (
       row.human_only ||
       row.disabled ||
