@@ -303,7 +303,9 @@ public class McpBrowserSimpleAuthRequestTool {
                 refused.put("site_text", result.reason());
                 details.recordSimpleAuth(caller.executionId(), caller.context().toolCallId(), status);
                 return McpToolService.jsonFailure(refused, ToolFailureText.alternative(status,
-                    "browser_page_read 로 지금 화면을 다시 읽고, 빠진 필수 동의나 칸처럼 고칠 수 있으면 고쳐 이 도구를 다시 부른다. 고칠 수 없으면 까닭을 사용자에게 알린다"));
+                    "먼저 browser_page_read 로 지금 화면을 다시 읽는다. 요청 횟수 제한, 차단, 비정상 접근을 알리는 글이면 다시 부르지 않고 바로 멈춰 사용자에게 알린다. "
+                        + "빠진 필수 동의나 칸처럼 고칠 수 있으면 고쳐 이 도구를 다시 부른다. 사이트가 요청을 보내지 못했다고 분명히 말하고 넣은 값의 문제가 아니면, 사용자에게 묻지 말고 같은 값으로 이 도구를 한 번만 다시 부른다. "
+                        + "다시 부른 것도 받지 않으면 더 되풀이하지 않고 까닭을 사용자에게 알린다. 가입하지 않은 번호처럼 넣은 값의 문제이거나 고칠 수 없으면 까닭을 사용자에게 알린다"));
             }
             case SimpleAuthRequests.AGREE_CHANGED -> {
                 Map<String, Object> changed = new LinkedHashMap<>();

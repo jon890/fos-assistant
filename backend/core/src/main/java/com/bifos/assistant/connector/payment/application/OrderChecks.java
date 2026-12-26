@@ -16,6 +16,7 @@ import com.bifos.assistant.connector.payment.domain.PaymentRoot;
 import com.bifos.assistant.connector.payment.domain.PaymentSites;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.HandedAfterApproval;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.HandoffOpen;
+import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.Order;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.OrdersUnchecked;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.util.ExternalData;
@@ -50,6 +51,16 @@ class OrderChecks {
     static final String ALREADY_ORDERED = "이 주문이 이미 들어가 있어 결제하지 않고 마무리했다. 사용자에게 이미 주문됐다고 알린다. 다시 결제하거나 구매하지 않는다.";
     static final String UNCLEAR = "화면을 넘긴 동안 주문이 들어갔는지 확인하지 못해 앞선 승인을 거뒀다. 결제하지 않는다. 사용자에게 주문 내역을 직접 확인해 달라고 알리고, "
         + "purchase_candidates 로 지금 가격과 조건의 새 카드를 열어 다시 승인받는다.";
+    /** 주문 줄을 읽었는데 이번 주문인지 가릴 수 없을 때의 글이다. 곧바로 새 카드를 열면 이미 들어간 주문을 두 번 살 수 있어 사람에게 먼저 묻게 한다. */
+    static final String MAYBE_ORDERED = "주문 내역에 이번 주문인지 가릴 수 없는 줄이 있어 앞선 승인을 거뒀다. 결제하지 않는다. 비슷한 주문의 상품과 금액, 시각을 보이고 이번 주문이 맞는지 ask_user 로 한 번 묻는다. "
+        + "답을 받기 전에는 purchase_candidates 로 새 카드를 열지 않는다. 맞다고 하면 이미 주문됐다고 알리고 결제 없이 이 구매를 끝낸다. "
+        + "다른 주문이라고 하면 다시 묻지 않고 purchase_candidates 로 지금 가격과 조건의 새 카드를 열어 승인받는다. 답하지 않았거나 모른다고 하면 새 카드를 열지 않고 확인하지 못했다고 알린다. "
+        + "ask_user 의 답은 결제 승인이 아니다.";
+    /** 그 뒤 화면을 다시 읽거나 일을 이어 갈 때의 글이다. 이미 답을 받았을 수 있어 두 번 묻지 않게 한다. */
+    static final String MAYBE_ORDERED_NEXT = "주문 내역에 이번 주문인지 가릴 수 없는 줄이 있어 앞선 승인을 거뒀다. 결제 단추를 누르거나 화면을 넘기지 않는다. "
+        + "아직 묻지 않았으면 비슷한 주문의 상품과 금액, 시각을 보이고 이번 주문이 맞는지 ask_user 로 한 번 묻고, 답을 받기 전에는 purchase_candidates 로 새 카드를 열지 않는다. "
+        + "이미 물었으면 다시 묻지 않는다. 다른 주문이라고 답했을 때만 purchase_candidates 로 지금 가격과 조건의 새 카드를 열어 승인받는다. "
+        + "맞다고 했으면 이미 주문됐다고 알리고, 답하지 않았거나 모른다고 했으면 확인하지 못했다고 알리고 결제 없이 끝낸다. ask_user 의 답은 결제 승인이 아니다.";
     static final String NOTHING_APPROVED = "이어 갈 승인이 없다. 결제하지 않고 지금 카드의 상태를 사용자에게 알린다.";
     /** 앞선 시도를 보낸 뒤 다시 준비하거나 다시 고르기를 기다리는 상태다. */
     private static final Set<PaymentPhase> SENT_BEFORE = EnumSet.of(PaymentPhase.REOPENING, PaymentPhase.REAPPROVING);
@@ -72,8 +83,10 @@ class OrderChecks {
      *
      * <p>누가 넘겼든 주문서를 마지막 승인보다 나중에 돌려받았으면 그 승인으로는 보내지 않는다. 사용자가 그만둔 결제가 아니면 카드를 만든 뒤에 돌려받은 것도 보내지 않는다. 구매를 맡긴 뒤 돌려받은 화면이 있으면 그 뒤에 시작한 확인 기록이 있어야 한다. 오른 금액의
      * 수락은 금액에 대한 승인일 뿐이라 그 앞에 돌려받은 화면도 센다.
+     *
+     * @param order 제출하려는 주문. 내역을 확인한 금액과 다르면 그 금액으로 다시 확인해야 한다. 제출 표시 없는 조작이면 null 이다
      */
-    void require(AgentExecution caller, LastChoice choice, Instant cardCreatedAt) {
+    void require(AgentExecution caller, LastChoice choice, Instant cardCreatedAt, Order order) {
         var sheets = flows.sheets(caller.userId(), ChoiceSubmissions.scope(caller), choice);
         if (sheets.stream().anyMatch(sheet -> sheet.returnedAt() == null)) {
             throw new HandoffOpen();
@@ -85,20 +98,26 @@ class OrderChecks {
         if (handed.stream().anyMatch(screen -> screen.returnedAt() == null)) {
             throw new HandoffOpen();
         }
-        if (!handed.isEmpty() && (choice.orderCheck() == null || !choice.orderCheck().absentSince(lastReturn(handed)))) {
-            throw new OrdersUnchecked();
+        if (!handed.isEmpty() && (choice.orderCheck() == null || !choice.orderCheck().absentSince(lastReturn(handed)) || !choice.checkedAt(price(order)))) {
+            throw new OrdersUnchecked(order);
         }
     }
 
 
-    /** 비서에게 내역을 읽으라고 한다. 돌려받은 뒤 이미 시작한 확인이 있으면 같은 번호를 다시 준다. */
-    String request(AgentExecution caller) {
+    private static LastChoice.Price price(Order order) {
+        return order == null ? null : new LastChoice.Price(order.orderTotalKrw(), order.chargeKrw());
+    }
+
+
+    /** 비서에게 내역을 읽으라고 한다. 돌려받은 뒤 같은 금액으로 이미 시작한 확인이 있으면 같은 번호를 다시 준다. */
+    String request(AgentExecution caller, Order order) {
         return new TransactionTemplate(transactions).execute(status -> offers.approved(caller).map(approved -> {
             var handed = handedSince(caller, approved.choice());
             var check = approved.choice().orderCheck();
             Instant returned = lastReturn(handed);
-            if (check == null || check.absent() || returned != null && !check.startedAt().isAfter(returned)) {
-                check = new OrderCheck(UUID.randomUUID(), clock.instant(), false);
+            var price = approved.choice().orderPrice(price(order));
+            if (check == null || check.absent() || !price.equals(check.price()) || returned != null && !check.startedAt().isAfter(returned)) {
+                check = OrderCheck.of(UUID.randomUUID(), clock.instant(), false, price);
                 offers.saveCheck(approved, check);
             }
             return "[결제 전 주문 확인] 승인한 뒤 화면을 사람에게 넘겼다가 돌려받았다. 사람이 거기서 이미 주문했을 수 있어 결제 단추를 누르지 않았다. "
@@ -139,7 +158,7 @@ class OrderChecks {
             return switch (result) {
                 case NONE -> {
                     // 확인을 시작한 때를 남긴다. 확인하는 사이나 그 뒤에 다시 넘겼으면 다음 제출이 새 확인을 요구한다
-                    offers.saveCheck(approved, new OrderCheck(lookupId, approved.choice().orderCheck().startedAt(), true));
+                    offers.saveCheck(approved, OrderCheck.of(lookupId, approved.choice().orderCheck().startedAt(), true, approved.choice().orderCheck().price()));
                     yield NOT_ORDERED;
                 }
                 case FOUND -> {
@@ -148,14 +167,30 @@ class OrderChecks {
                     yield ALREADY_ORDERED;
                 }
                 case PAYMENT_FOUND, AMBIGUOUS, UNREADABLE -> {
-                    withdraw(caller, approved);
+                    boolean maybeOrdered = result == PaymentOrderMatch.Result.AMBIGUOUS && seesOrders(report);
+                    withdraw(caller, maybeOrdered ? doubtful(approved) : approved);
+                    String next = maybeOrdered ? MAYBE_ORDERED : UNCLEAR;
                     // 서버가 뒤집은 "없다" 의 까닭을 주면 비서가 주문되지 않았다고 전할 수 있다
-                    yield verdict.result() == PaymentOrderMatch.Result.NONE ? UNCLEAR + "\n" + PaymentFlows.REPORT_MAYBE_PAID
-                        : verdict.reason() == null || verdict.reason().isBlank() ? UNCLEAR
-                            : UNCLEAR + "\n애매한 까닭(내역 판정의 글):\n" + ExternalData.wrap(verdict.reason());
+                    yield verdict.result() == PaymentOrderMatch.Result.NONE ? next + "\n" + PaymentFlows.REPORT_MAYBE_PAID
+                        : verdict.reason() == null || verdict.reason().isBlank() ? next
+                            : next + "\n애매한 까닭(내역 판정의 글):\n" + ExternalData.wrap(verdict.reason());
                 }
             };
         }));
+    }
+
+
+    /** 새 카드를 열기 전에 먼저 물어야 한다는 사실을 거두는 카드에 남긴다. 그 뒤에 화면을 다시 읽어도 같은 글을 준다. */
+    private ApprovedPurchase doubtful(ApprovedPurchase approved) {
+        var marked = new ApprovedPurchase(approved.row(), approved.choice().withOrderCheck(approved.choice().orderCheck().doubtful()), approved.order());
+        offers.saveCheck(marked, marked.choice().orderCheck());
+        return marked;
+    }
+
+
+    /** 주문 내역을 읽었고 그 줄이 있는가. 결제 내역의 줄만 있으면 사람에게 보일 주문이 없다. */
+    private static boolean seesOrders(PaymentOrderReport report) {
+        return report.readable() && report.orders().stream().anyMatch(line -> line.source() == PaymentOrderReport.Source.ORDERS);
     }
 
 
@@ -167,13 +202,17 @@ class OrderChecks {
 
     /**
      * 대조에만 쓰고 저장하지 않는다. 처음 넘긴 때부터의 주문을 이번 주문일 수 있다고 본다. 앞서 보낸 결제가 만료돼 다시 준비하거나 다시 고른 구매면 그 결제의 주문이 뒤늦게
-     * 나타났을 수 있어, 앞선 시도와 그 묶음의 하한을 함께 본다.
+     * 나타났을 수 있어, 앞선 시도와 그 묶음의 하한을 함께 본다. 사람은 승인한 금액으로도, 내린 금액으로도 직접 냈을 수 있어 그 금액들을 모두 이번 주문으로 본다.
      */
     private PaymentFlow expected(AgentExecution caller, ApprovedPurchase approved, OrderCheck check) {
-        var attempt = ChoiceSubmissions.attempt(approved.order(), firstHanded(handedSince(caller, approved.choice()), check));
-        return offers.previousPayment(caller).flatMap(flows::peek).map(PaymentRoot::flow)
+        Instant since = firstHanded(handedSince(caller, approved.choice()), check);
+        var attempts = Stream.of(approved.choice().price(), approved.choice().current(), price(approved.order())).distinct()
+            .map(price -> ChoiceSubmissions.attempt(approved.order(), since).at(price.orderTotalKrw(), price.chargeKrw())).toList();
+        var attempt = attempts.getFirst();
+        var first = offers.previousPayment(caller).flatMap(flows::peek).map(PaymentRoot::flow)
             .filter(flow -> flow.kind() == PaymentKind.LAST_CHOICE && SENT_BEFORE.contains(flow.phase()))
             .map(flow -> flow.expecting(attempt)).orElseGet(() -> PaymentFlow.submitting(ChoiceSubmissions.scope(caller), attempt));
+        return attempts.stream().skip(1).reduce(first, PaymentFlow::expecting, (left, right) -> right);
     }
 
 

@@ -19,6 +19,8 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -157,7 +159,7 @@ class LastChoiceTest {
         assertThat(ready.selectable(LISTING)).isTrue();
         var oldTerms = new Terms(2000L, 100L, "집", true, 20000L, 18900L, true, List.of(CARD), true, 17000L, 18900L, null, null, null);
         var oldReady = new LastChoice(ready.revision(), ready.expiresAt(), ready.optionsOpened(), ready.selection(), null, oldTerms,
-            ready.price(), null, null, null, null, false, null, null, null, null, null, null);
+            ready.price(), null, null, null, null, false, null, null, null, null, null, null, null);
         assertThat(oldReady.selectable(LISTING)).isFalse();
         assertThat(oldReady.preview(LISTING, item(0, null), NOW).lookupId()).isNotNull();
     }
@@ -172,19 +174,50 @@ class LastChoiceTest {
 
 
     @Test
-    @DisplayName("인증 없는 인상은 그때 본 금액만 수락하며 추가 인상은 다시 확인한다")
+    @DisplayName("오른 금액은 그때 본 금액만 수락하며 더 오르면 다시 확인하고, 내린 금액은 확인 없이 기록만 한다")
     void increase() {
         var chosen = ready().choose(LISTING, item(2000, CARD.id()), "BUY", NOW);
-        var raised = chosen.compare(new Price(19400, 17400), false);
+        var raised = chosen.compare(new Price(19400, 17400));
         assertThat(raised.change().pending()).isTrue();
         assertThat(raised.confirm(false, NOW).change().declined()).isTrue();
         var accepted = raised.confirm(true, NOW);
         assertThat(accepted.price()).isEqualTo(new Price(19400, 17400));
         assertThatThrownBy(() -> accepted.confirm(true, NOW)).isInstanceOf(IllegalArgumentException.class);
-        assertThat(accepted.compare(new Price(19500, 17500), false).change().pending()).isTrue();
-        assertThat(chosen.compare(new Price(19400, 17400), true).change().pending()).isFalse();
-        var lower = chosen.compare(new Price(18400, 16400), false);
+        assertThat(accepted.compare(new Price(19500, 17500)).change().pending()).isTrue();
+        assertThat(accepted.compare(new Price(19400, 17400))).isSameAs(accepted);
+        var lower = chosen.compare(new Price(18400, 16400));
         assertThat(lower.change()).isEqualTo(new LastChoice.Change(chosen.price(), new Price(18400, 16400), false, false));
+    }
+
+
+    @Test
+    @DisplayName("금액이 내렸다가 승인한 금액으로 돌아오면 묻지 않고, 승인한 금액을 1원이라도 넘으면 앞 금액과 상관없이 승인한 금액과 견주어 묻는다")
+    void loweredPriceKeepsApprovedBaseline() {
+        var chosen = ready().choose(LISTING, item(2000, CARD.id()), "BUY", NOW);
+        var lower = chosen.compare(new Price(18400, 16400));
+        assertThat(lower.price()).as("승인한 금액").isEqualTo(new Price(18900, 16900));
+        assertThat(lower.current()).as("카드에 보일 금액").isEqualTo(new Price(18400, 16400));
+        assertThat(lower.compare(new Price(18400, 16400))).isSameAs(lower);
+        var back = lower.compare(new Price(18900, 16900));
+        assertThat(back.change()).isEqualTo(new LastChoice.Change(new Price(18400, 16400), new Price(18900, 16900), false, false));
+        for (var before : List.of(lower, back)) {
+            var raised = before.compare(new Price(18901, 16901));
+            assertThat(raised.change()).isEqualTo(new LastChoice.Change(new Price(18900, 16900), new Price(18901, 16901), true, false));
+            assertThat(raised.current()).isEqualTo(new Price(18900, 16900));
+        }
+    }
+
+
+    @ParameterizedTest(name = "주문 합계 {0}원, 청구액 {1}원")
+    @CsvSource({"18901, 16900", "18900, 16901", "18901, 16901", "18800, 16901"})
+    @DisplayName("승인한 주문 합계 18,900원과 청구액 16,900원 가운데 하나라도 1원 오르면 확인을 기다리고 승인한 금액을 바꾸지 않는다")
+    void asksWhenEitherAmountRises(long total, long charge) {
+        var chosen = ready().choose(LISTING, item(2000, CARD.id()), "BUY", NOW);
+        assertThat(chosen.price()).isEqualTo(new Price(18900, 16900));
+        var raised = chosen.compare(new Price(total, charge));
+        assertThat(raised.change().pending()).isTrue();
+        assertThat(raised.price()).isEqualTo(chosen.price());
+        assertThatThrownBy(() -> raised.compare(new Price(total, charge))).isInstanceOf(IllegalArgumentException.class);
     }
 
 
@@ -206,7 +239,7 @@ class LastChoiceTest {
 
         assertThat(chosen.prepareAgain(NOW, false).pickedByPerson()).as("화면을 묶기 전에 다시 준비").isFalse();
         assertThat(chosen.reopen(NOW, NOW.plusSeconds(600), null).pickedByPerson()).as("인증이 만료돼 다시 준비").isFalse();
-        var raised = chosen.withTab(tab).compare(new Price(19400, 17400), false);
+        var raised = chosen.withTab(tab).compare(new Price(19400, 17400));
         assertThat(raised.pickedByPerson()).as("서버의 금액 대조").isFalse();
         assertThat(raised.confirm(false, NOW).pickedByPerson()).as("오른 금액 거절").isFalse();
         var accepted = raised.confirm(true, NOW);
@@ -236,7 +269,7 @@ class LastChoiceTest {
         assertThat(ready().chosenAt()).as("조건 보고까지").isNull();
         var chosen = ready().choose(LISTING, item(2000, CARD.id()), "BUY", NOW);
         assertThat(chosen.chosenAt()).isEqualTo(NOW);
-        var accepted = chosen.compare(new Price(19400, 17400), false).confirm(true, later);
+        var accepted = chosen.compare(new Price(19400, 17400)).confirm(true, later);
         assertThat(accepted.resumeAt()).isEqualTo(later);
         assertThat(accepted.chosenAt()).as("오른 금액 수락").isEqualTo(NOW);
         assertThat(accepted.consumed().chosenAt()).as("제출에 씀").isEqualTo(NOW);
@@ -258,7 +291,7 @@ class LastChoiceTest {
         var late = NOW.plusSeconds(29 * 60);
         var chosen = ready().choose(LISTING, item(2000, CARD.id()), "BUY", late);
         assertThat(chosen.expiresAt()).isEqualTo(late.plus(LastChoice.CHECKOUT_WINDOW));
-        var raised = chosen.compare(new Price(19400, 17400), false);
+        var raised = chosen.compare(new Price(19400, 17400));
         var afterOldDeadline = NOW.plusSeconds(31 * 60);
         assertThat(raised.confirm(true, afterOldDeadline).price()).isEqualTo(new Price(19400, 17400));
         assertThatThrownBy(() -> raised.confirm(true, late.plus(LastChoice.CHECKOUT_WINDOW)))
@@ -469,22 +502,17 @@ class LastChoiceTest {
         var ready = gifted(gift(null, new Combination(CARD.id(), 0L, 2000L, 18000L, null), new Combination(OTHER.id(), 0L, 500L, 19500L, null),
             new Combination(OTHER.id(), 3200L, 0L, 20000L, null)));
         var chosen = ready.choose(GIFT, paying(0, CARD.id()), "BUY", NOW);
-        assertThat(chosen.compare(new Price(18000, 18000), false)).isSameAs(chosen);
+        assertThat(chosen.compare(new Price(18000, 18000))).isSameAs(chosen);
 
-        var raised = chosen.compare(new Price(18001, 18001), false);
+        var raised = chosen.compare(new Price(18001, 18001));
         assertThat(raised.change()).isEqualTo(new LastChoice.Change(new Price(18000, 18000), new Price(18001, 18001), true, false));
         assertThat(raised.price()).isEqualTo(new Price(18000, 18000));
         assertThat(raised.confirm(true, NOW).price()).isEqualTo(new Price(18001, 18001));
         assertThat(raised.confirm(false, NOW).change().declined()).isTrue();
 
-        // 사람이 인증 화면에서 금액을 확인하는 결제는 멈추지 않고 바뀐 금액만 남긴다.
-        var shown = chosen.compare(new Price(18001, 18001), true);
-        assertThat(shown.change().pending()).isFalse();
-        assertThat(shown.price()).isEqualTo(new Price(18001, 18001));
-
         // 같은 18,001원이라도 합계가 20,000원인 조합을 맡겼으면 내린 금액이라 확인을 묻지 않는다.
         var other = ready.choose(GIFT, paying(3200, OTHER.id()), "BUY", NOW);
-        assertThat(other.compare(new Price(18001, 14801), false).change().pending()).isFalse();
+        assertThat(other.compare(new Price(18001, 14801)).change().pending()).isFalse();
     }
 
 

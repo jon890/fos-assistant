@@ -532,6 +532,21 @@ class McpBrowserPageReadTest {
 
 
     @Test
+    @DisplayName("브라우저를 잠시 쓸 수 없으면 화면 읽기는 도구 밖으로 던지지 않고 unavailable 로 끝나며 일시 장애로 본다")
+    void reportsUnavailableWhileProxyRestarts() {
+        ApiException restarting = new ApiException(ErrorCode.BROWSER_UNAVAILABLE, "restarting");
+        reset(tabs);
+        when(tabs.withScreenAccess(any(), any())).thenThrow(restarting);
+
+        Map<String, Object> read = tools.read(caller);
+
+        assertThat(read.get("isError")).isEqualTo(true);
+        assertThat(text(read)).contains("unavailable", "닿지 못했다").doesNotContain("login");
+        assertThat(McpToolService.temporaryFailure(restarting)).isTrue();
+    }
+
+
+    @Test
     @DisplayName("읽은 문서가 플러그인이 맡는 사이트의 것이면 읽은 내용을 돌려주지 않는다")
     void dropsContentWhenTabMovedToOwnedSite() {
         screenOn("A1", new PageRead(PageReadStatus.OK, "shop.example.com", "제목", "비밀 내용", false, List.of(), false, "S1"));
