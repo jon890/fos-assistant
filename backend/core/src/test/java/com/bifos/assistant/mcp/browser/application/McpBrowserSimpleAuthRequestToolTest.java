@@ -472,4 +472,21 @@ class McpBrowserSimpleAuthRequestToolTest {
         assertThat(call(json.formatted(", \"agree\": []")).orElseThrow().request().agree()).as("켤 것이 없음").isEmpty();
         assertThat(call(json.formatted(", \"agree\": [\"e5\"]"))).as("요소 번호").isEmpty();
     }
+
+
+    @Test
+    @DisplayName("사이트가 요청을 보내지 못했다고 하면 화면을 새로 읽고 묻지 않고 한 번만 다시 요청하게 한다. 횟수 제한과 차단은 바로 멈추게 하고, 갔는지 모르는 요청에는 다시 요청하라고 하지 않는다")
+    void retriesOnceOnlyWhenSiteDidNotSend() {
+        EntryCall call = new EntryCall();
+        SimpleAuthCall request = call("{\"apps\": [\"e1\"], \"fields\": [{\"ref\": \"e2\", \"kind\": \"phone\"}], \"submit\": \"e4\", \"agree\": []}").orElseThrow();
+        when(call.requests.request(call.user, 99L, "T1", request.request(), null, false)).thenReturn(new SimpleAuthResult(SimpleAuthRequests.REFUSED, "인증 요청을 보내지 못했습니다. 다시 요청해 주세요."));
+
+        assertThat(call.tool.request(call.caller, request).toString()).contains("먼저 browser_page_read", "요청 횟수 제한, 차단, 비정상 접근을 알리는 글이면 다시 부르지 않고 바로 멈춰",
+            "넣은 값의 문제가 아니면, 사용자에게 묻지 말고 같은 값으로 이 도구를 한 번만 다시 부른다", "다시 부른 것도 받지 않으면 더 되풀이하지 않고");
+
+        for (String unsure : List.of(SimpleAuthRequests.UNCONFIRMED, SimpleAuthRequests.UNCONFIRMED_ENDED)) {
+            when(call.requests.request(call.user, 99L, "T1", request.request(), null, false)).thenReturn(new SimpleAuthResult(unsure));
+            assertThat(call.tool.request(call.caller, request).toString()).as(unsure).contains("인증을 다시 요청하지 않는다").doesNotContain("한 번만 다시 부른다");
+        }
+    }
 }
