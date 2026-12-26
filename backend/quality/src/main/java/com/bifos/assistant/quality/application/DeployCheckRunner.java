@@ -247,7 +247,7 @@ class DeployCheckRunner {
             modelCalls = attempt.conversationId == null ? 0 : observer.modelCalls(attempt.conversationId);
         }
         boolean passed = verdict.status() == FeatureStatus.PASSED;
-        // 기본 대화는 지우지 않는다(ADR-20261130 / room-results). 지울 수도 없다
+        // 기본 대화는 지우지 않는다. 지울 수도 없다
         if (passed && attempt.conversationId != null && !attempt.room) {
             cleaner.dropConversation(evaluation, attempt.conversationId);
         }

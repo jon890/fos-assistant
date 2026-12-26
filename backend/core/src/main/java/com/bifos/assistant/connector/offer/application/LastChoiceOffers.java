@@ -4,6 +4,7 @@ import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.financial.application.PurchaseOrigins;
+import com.bifos.assistant.connector.offer.application.dto.ApprovedPurchase;
 import com.bifos.assistant.connector.offer.domain.ChoiceConsent;
 import com.bifos.assistant.connector.offer.domain.LastChoice;
 import com.bifos.assistant.connector.offer.domain.LastChoice.Candidate;
@@ -24,6 +25,7 @@ import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.subtask.domain.type.PurchaseScope;
 import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.contract.common.ChoiceStage;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.util.Sha256;
@@ -44,6 +46,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
@@ -70,6 +73,9 @@ public class LastChoiceOffers implements PurchaseCandidates {
         + "함께 쓸 수 없는 조합은 금액 없이 unavailableReason 만 넣는다. 포인트로 전액을 내는 줄은 card 를 비운다. 같은 조합을 두 번 넣지 않고 pointsKrw 는 쓸 수 있는 포인트를 넘지 않는다. 고른 포인트가 최상위 orderTotalKrw 와 같으면 전액 결제이므로 card 를 비운 줄을 읽어 넣는다. 그보다 작지만 그 카드의 합계 이상이면 그 카드의 줄을 pointsKrw 없이 넣는다. 짐작해 채우지 말고 화면에서 읽어 나머지 칸과 함께 다시 보고한다.";
     private static final String READ_ONLY = "이번에는 조회만 했어요. 구매나 예매를 원하시면 다시 부탁해 주세요.";
     private static final String LOGIN_WAITING = "로그인을 기다리는 중이라 보고를 받지 않았다. 로그인한 뒤 이어서 조건을 읽는다.";
+    /** 사람이 고를 것이 남지 않은 카드다. 카드를 표시했다고 답하면 비서가 없는 카드를 승인하라고 전한다. */
+    private static final String ALREADY_APPROVED = "이 구매에는 사람이 이미 승인한 카드가 있어 새 카드를 만들지 않았다. 새 카드가 떠 있다고 말하지 않는다. "
+        + "그 승인으로 이어 갈 수 있으면 이어 간다. 이어 갈 수 없으면 새 카드가 없고 이 구매를 이어 가려면 새로 부탁해야 한다고 사용자에게 사실대로 알린다.";
     private final PurchaseRequests requests;
     private final PurchaseOrigins origins;
     private final AppUserRepository users;
@@ -154,9 +160,16 @@ public class LastChoiceOffers implements PurchaseCandidates {
             } else if (previous.status() != OfferStatus.RETRIED) {
                 require(previous.status() == OfferStatus.OPEN || previous.status() == OfferStatus.CHOSEN);
                 buying.addAll(buyingSites(validate(previous, task)));
-                return ChoiceCards.priceDeclined(previous, cards.read(previous)) ? SubtaskOfferWaits.PRICE_DECLINED : waiting(previous);
+                var choice = cards.read(previous);
+                if (ChoiceCards.priceDeclined(previous, choice)) {
+                    return SubtaskOfferWaits.PRICE_DECLINED;
+                }
+                // 승인한 카드에서 사람이 더 누를 것은 오른 금액의 확인뿐이다
+                return previous.status() == OfferStatus.CHOSEN && ChoiceCards.stage(previous, choice, clock.instant()) != ChoiceStage.PRICE ? ALREADY_APPROVED : waiting(previous);
             }
-            require(answered != null || previous.actionId() != null || !previous.originExecutionId().equals(caller.id()));
+            // 결제 전 내역 확인이 승인을 거둔 카드는 같은 실행도 새 카드를 열 수 있다. 이번 주문인지 애매했으면 비서가 사람에게 먼저 묻는다
+            var check = cards.read(previous).orderCheck();
+            require(answered != null || previous.actionId() != null || check != null && !check.absent() || !previous.originExecutionId().equals(caller.id()));
         }
         // 넘긴 주문서로 이미 결제됐을 수 있다. 새 카드를 받으면 같은 주문을 두 번 결제할 수 있다
         var refusal = sheets.getObject().refusal(caller, differentOrder);
@@ -448,10 +461,13 @@ public class LastChoiceOffers implements PurchaseCandidates {
     /** 그만둔 하위 작업도 잠근다. 이미 한 동의의 결과처럼 끝난 뒤에도 남길 기록에만 쓴다. */
     private DelegatedSubtask ownedTask(Long userId, Long conversationId, Long taskId) {
         require(conversationId != null && taskId != null);
-        conversations.findByIdForMessageWrite(conversationId).filter(c -> userId.equals(c.userId()) && c.deletedAt() == null).orElseThrow(CheckoutDrafts::unavailable);
-        var task = tasks.lockForPurchase(taskId, userId).orElseThrow(CheckoutDrafts::unavailable);
-        require(conversationId.equals(task.conversationId()));
-        return task;
+        return findOwnedTask(userId, conversationId, taskId).orElseThrow(CheckoutDrafts::unavailable);
+    }
+
+
+    private Optional<DelegatedSubtask> findOwnedTask(Long userId, Long conversationId, Long taskId) {
+        return conversations.findByIdForMessageWrite(conversationId).filter(c -> userId.equals(c.userId()) && c.deletedAt() == null)
+            .flatMap(c -> tasks.lockForPurchase(taskId, userId)).filter(task -> conversationId.equals(task.conversationId()));
     }
 
 
@@ -576,9 +592,14 @@ public class LastChoiceOffers implements PurchaseCandidates {
     }
 
 
-    /** 상위 결제 기능이 여는 한 트랜잭션에서 카드와 금액을 검사하고 시도 기록까지 연결한다. */
+    /**
+     * 상위 결제 기능이 여는 한 트랜잭션에서 카드와 금액을 검사하고 시도 기록까지 연결한다.
+     *
+     * @param handoffs 승인한 카드의 선택과 그 카드를 만든 때를 받아, 승인한 뒤 사람에게 넘긴 화면 때문에 보내면 안 되면 예외를 던진다.
+     * 사용자 줄을 잠근 뒤에 부른다
+     */
     @Transactional(propagation = Propagation.MANDATORY)
-    public Optional<ProductOffer> submitting(AgentExecution caller, Bound bound, Order order) {
+    public Optional<ProductOffer> submitting(AgentExecution caller, Bound bound, Order order, BiConsumer<LastChoice, Instant> handoffs) {
         require(bound.offerId().equals(order.offerId()) && bound.revision() == order.revision());
         var state = lock(caller.userId(), bound.offerId(), bound.revision(), OfferStatus.CHOSEN);
         require(current(caller, state.task()) && state.row().bindingId() == null && state.task().purchaseScope() == PurchaseScope.BUY);
@@ -586,6 +607,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
         var tab = choice.tab();
         require(tab != null && !tab.moving() && tab.since().equals(bound.since()) && tab.current().equals(bound.tab())
             && bound.document().equals(tab.document()));
+        handoffs.accept(choice, state.row().createdAt());
         if (!choice.matchesConfiguration(state.listing(), order.quantity(), order.matchedOptions())) {
             throw new ConfigurationMismatch();
         }
@@ -603,10 +625,75 @@ public class LastChoiceOffers implements PurchaseCandidates {
     }
 
 
-    /** 그 카드가 같은 일에서 사용자가 닫은 결제를 알렸는가. 사용자 줄을 잠근 쪽에서 부른다. */
+    /**
+     * 이 실행이 맡은 승인을 잠근다. 승인 기한은 보지 않는다. 기한이 지났어도 이미 들어간 주문은 남겨야 한다. 구매를 맡지 않은 하위 작업의 내역 보고도 이리로 오므로, 맡은 승인이
+     * 없으면 예외 대신 빈 값이다. 예외가 나가면 부른 쪽 트랜잭션이 되돌려져 그 보고를 다른 결제 묶음에 줄 수 없다.
+     */
     @Transactional(propagation = Propagation.MANDATORY)
-    public boolean toldClosedPayment(Long userId, UUID id) {
-        return offers.findByPublicIdAndUserIdForUpdate(id, userId).filter(row -> cards.listing(row).closedNote() != null).isPresent();
+    public Optional<ApprovedPurchase> approved(AgentExecution caller) {
+        if (caller.subtaskId() == null || caller.conversationId() == null) {
+            return Optional.empty();
+        }
+        if (users.findByIdForUpdate(caller.userId()).isEmpty()) {
+            return Optional.empty();
+        }
+        var task = findOwnedTask(caller.userId(), caller.conversationId(), caller.subtaskId()).orElse(null);
+        if (task == null || task.purchaseQuestionId() == null || task.currentExecutionId() == null || !current(caller, task)) {
+            return Optional.empty();
+        }
+        var rows = offers.findOfSubtask(task.id());
+        var row = rows.isEmpty() ? null : offers.findByPublicIdAndUserIdForUpdate(rows.getLast().publicId(), caller.userId()).orElse(null);
+        if (row == null || !row.lastChoice() || row.status() != OfferStatus.CHOSEN) {
+            return Optional.empty();
+        }
+        var choice = cards.read(row);
+        if (!"BUY".equals(choice.intent()) || row.actionId() != null && !choice.reopening()) {
+            return Optional.empty();
+        }
+        var listing = cards.listing(row);
+        var item = choice.selection();
+        var candidate = listing.candidate(item.candidateId());
+        var options = choice.selectedOptions(listing);
+        // 내린 금액으로 제출하려 했으면 그 금액으로 내역과 대조한다
+        var price = choice.orderPrice(null);
+        String card = choice.terms().cards().stream().filter(found -> found.id().equals(item.cardId())).findFirst().map(LastChoice.Card::label).orElse(null);
+        return Optional.of(new ApprovedPurchase(row, choice, new Order(row.publicId(), choice.revision(), candidate.title(), candidate.store(), options, options,
+            item.quantity(), item.pointsFor(price.orderTotalKrw()), card, choice.terms().destination(), price.orderTotalKrw(), price.chargeKrw(), null)));
+    }
+
+
+    /** 결제 전 내역 확인을 적는다. {@link #approved} 로 잠근 트랜잭션에서 부른다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void saveCheck(ApprovedPurchase approved, LastChoice.OrderCheck check) {
+        cards.save(approved.row(), approved.choice().withOrderCheck(check));
+    }
+
+
+    /** 앞선 승인을 거둔다. 비서가 새 카드를 열어 다시 승인받는다. {@link #approved} 로 잠근 트랜잭션에서 부른다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void withdraw(ApprovedPurchase approved) {
+        // 닫힌 카드는 봉인할 수 없어 화면에 알리는 저장을 먼저 한다
+        cards.save(approved.row(), approved.choice());
+        approved.row().retry("{}");
+    }
+
+
+    /** 읽은 주문이 이번 주문인지 가릴 수 없어 승인을 거둔 뒤 아직 새 카드를 열지 않았는가. */
+    @Transactional(readOnly = true)
+    public boolean maybeOrdered(Long subtaskId) {
+        var rows = subtaskId == null ? List.<ProductOffer>of() : offers.findOfSubtask(subtaskId);
+        if (rows.isEmpty() || !rows.getLast().lastChoice() || rows.getLast().status() != OfferStatus.RETRIED) {
+            return false;
+        }
+        var check = cards.read(rows.getLast()).orderCheck();
+        return check != null && check.maybeOrdered();
+    }
+
+
+    /** 그 카드가 {@code closedAt} 까지 같은 일에서 사용자가 닫은 결제를 알렸는가. 사용자 줄을 잠근 쪽에서 부른다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean toldClosedPayment(Long userId, UUID id, Instant closedAt) {
+        return offers.findByPublicIdAndUserIdForUpdate(id, userId).filter(row -> cards.listing(row).closedNote() != null && !row.createdAt().isBefore(closedAt)).isPresent();
     }
 
 
@@ -623,9 +710,23 @@ public class LastChoiceOffers implements PurchaseCandidates {
     }
 
 
+    /** 이 카드를 만든 때다. 앞선 결제는 이때까지의 것만 카드에 적혀 있다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<Instant> createdAt(Long userId, UUID id) {
+        return offers.findByPublicIdAndUserIdForUpdate(id, userId).map(ProductOffer::createdAt);
+    }
+
+
+    /** 이 카드의 지금 선택이다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<LastChoice> choice(Long userId, UUID id) {
+        return offers.findByPublicIdAndUserIdForUpdate(id, userId).map(cards::read);
+    }
+
+
     /** 사용자와 결제 묶음을 잠근 쪽에서만 다시 연다. 만료된 카드의 선택 자체를 재사용하지 않는다. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void recover(Long userId, UUID id, Long rootId, Instant now, Instant deadline) {
+    public void recover(Long userId, UUID id, Long rootId, Instant now, Instant deadline, LastChoice.OrderCheck check) {
         var row = offers.findByPublicIdAndUserIdForUpdate(id, userId).orElseThrow(CheckoutDrafts::unavailable);
         require(row.lastChoice() && rootId.equals(row.actionId())
             && (row.status() == OfferStatus.CHOSEN || deadline == null && row.status() == OfferStatus.RETRIED));
@@ -634,7 +735,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
                 row.retry("{}");
             }
         } else {
-            cards.save(row, cards.read(row).reopen(now, deadline));
+            cards.save(row, cards.read(row).reopen(now, deadline, check));
         }
     }
 
@@ -720,6 +821,26 @@ public class LastChoiceOffers implements PurchaseCandidates {
         return offers.findOfSubtask(caller.subtaskId()).stream()
             .filter(row -> row.lastChoice() && caller.userId().equals(row.userId()) && row.actionId() != null)
             .map(ProductOffer::actionId).reduce((first, last) -> last);
+    }
+
+
+    /** 사람이 {@code since} 보다 나중에 승인한 구매가 지금 이 탭을 맡고 있는가. 그 전이나 같은 때에 승인한 구매는 아니다. */
+    @Transactional(readOnly = true)
+    public boolean approvedSince(AgentExecution caller, String tab, Instant since) {
+        if (caller.subtaskId() == null || since == null) {
+            return false;
+        }
+        var rows = offers.findOfSubtask(caller.subtaskId());
+        if (rows.isEmpty()) {
+            return false;
+        }
+        var row = rows.getLast();
+        if (!row.lastChoice() || !caller.userId().equals(row.userId()) || row.status() != OfferStatus.CHOSEN) {
+            return false;
+        }
+        var choice = cards.read(row);
+        return "BUY".equals(choice.intent()) && clock.instant().isBefore(choice.expiresAt()) && choice.approvedAt() != null
+            && choice.approvedAt().isAfter(since) && choice.tab() != null && tab.equals(choice.tab().current());
     }
 
 

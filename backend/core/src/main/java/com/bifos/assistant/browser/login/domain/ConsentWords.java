@@ -13,7 +13,7 @@ import lombok.NoArgsConstructor;
 /**
  * 누르는 것이 곧 동의가 되는 글인지 보는 낱말 목록이다(docs/features/browser/login-keep/design.md 의 「켜고 누르는 경계」, 설계 DECISION3).
  *
- * <p>서버가 유지 선택, 유지 질문 단추, 판단이 고른 이어 가기 단추를 누르기 직전에 그 요소의 글에 동의, 약관, 마케팅 같은 낱말이 들었으면 누르지 않는다. 누르기를 막는 쪽으로만
+ * <p>서버가 유지 질문 단추와 판단이 고른 이어 가기 단추를 누르기 직전에 그 요소의 글에 동의, 약관, 마케팅 같은 낱말이 들었으면 누르지 않는다. 누르기를 막는 쪽으로만
  * 쓰므로 낱말이 많아 잘못 걸려도 켜지 않는 손해뿐이다. 목록은 {@code browser/consent-words.txt} 가 갖고 사이트 이름을 두지 않는다.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)

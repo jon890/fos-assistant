@@ -6,23 +6,37 @@ import { join } from "node:path";
 import { ROOT } from "./paths.ts";
 import { sh } from "./process.ts";
 
-/** 저장소 경로의 지금 내용을 나타내는 짧은 값이다. 커밋한 tree 와 커밋하지 않은 변경을 함께 본다. 이미지 태그로 쓴다. */
-export function contentHash(dirs: string[]): string {
+/**
+ * 저장소 경로(폴더나 파일)의 지금 내용을 나타내는 짧은 값이다. 커밋한 내용과 커밋하지 않은 변경을 함께 본다. 이미지 태그로 쓴다.
+ * 폴더 바로 아래의 `docs/` 는 이미지에 들어가지 않는 저장소 문서라 뺀다.
+ */
+export function contentHash(entries: string[], root = ROOT): string {
+  const git = (...args: string[]) => sh("git", args, root);
   const hash = createHash("sha256");
-  for (const dir of dirs) {
-    hash.update(sh("git", ["rev-parse", `HEAD:${dir}`]));
-    hash.update(sh("git", ["diff", "HEAD", "--", dir]));
-    for (const file of sh("git", [
+  for (const entry of entries) {
+    const paths = [entry, `:(exclude)${entry}/docs`];
+    const committed = `HEAD:${entry}`;
+    // `ls-tree` 는 폴더만 받는다. 파일은 blob id 를 쓴다
+    hash.update(
+      git("cat-file", "-t", committed) === "tree"
+        ? git("ls-tree", committed)
+            .split("\n")
+            .filter((line) => !line.endsWith("\tdocs"))
+            .join("\n")
+        : git("rev-parse", committed),
+    );
+    hash.update(git("diff", "HEAD", "--", ...paths));
+    for (const file of git(
       "ls-files",
       "--others",
       "--exclude-standard",
       "--",
-      dir,
-    ])
+      ...paths,
+    )
       .split("\n")
       .filter(Boolean)) {
       hash.update(file);
-      hash.update(readFileSync(join(ROOT, file)));
+      hash.update(readFileSync(join(root, file)));
     }
   }
   return hash.digest("hex").slice(0, 12);

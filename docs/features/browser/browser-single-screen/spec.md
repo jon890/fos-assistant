@@ -1,5 +1,7 @@
 # 브라우저 화면 하나: 브라우저 하나에 화면 하나, 일 하나
 
+고침: 2026-12-25 [일마다 브라우저 스펙](../browser-per-subtask/spec.md) DECISION5 가 "직접 할게요" 와 "돌려주기" 를 없앤다. 사람은 비서가 입력을 부탁한 열린 카드로만 화면을 쓴다. 아래에서 그 단추와 사람 잠금(`human_held_at`)을 다루는 줄은 지난 기록이다.
+
 확인: 2026-12-08
 
 고침: 2026-12-09 사용자 결정에 따라 전용 로그인 창을 유지한다. 로그인 완료 확인은 지금 화면에서 제외한 임시 문서에서 한다. [설계](design.md)의 로그인하는 화면 절을 따른다.
@@ -109,4 +111,4 @@
 
 | 결정 | 종류 | 선택 이유를 남길 ADR | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| DECISION2, DECISION5, DECISION6, DECISION7, DECISION8, DECISION9, DECISION10, DECISION12, DECISION22, DECISION23, DECISION27 | architecture | [ADR-20261210 / browser-single-screen](../../../adr/ADR-20261210-browser-single-screen.md) | 이 스펙 |
+| DECISION2, DECISION5, DECISION6, DECISION7, DECISION8, DECISION9, DECISION10, DECISION12, DECISION22, DECISION23, DECISION27 | architecture | [ADR-20261210 / browser-single-screen](../../../../browser-image/docs/adr/ADR-20261210-browser-single-screen.md) | 이 스펙 |

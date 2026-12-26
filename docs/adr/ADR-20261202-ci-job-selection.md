@@ -29,7 +29,6 @@
 - 개정 2026-12-26(새 커밋의 취소): PR 의 첫 시도는 PR 번호로만 묶어, 새 커밋이 오면 GitHub 이 옛 커밋의 실행을 runner 없이 바로 취소한다. `CI PR 요청` 은 새 커밋에서 돌지 않는다. "취소된 실행이 늦추는 시간", "Draft 와 Ready 의 실행 묶음", "새 커밋" 이 바뀐다([#2837](https://github.com/jon890/fos-assistant/issues/2837)).
 - **현재 규칙의 원본**: 경로 규칙과 판정은 `scripts/ci/ci-paths.mjs`, 검사 이름별 입력과 판정은 `scripts/ci/ci-required.ts`, `quality` 가 돌리는 검사는 `scripts/ci/quality-checks.ts`, job 구성은 `.github/workflows/ci.yml` 과 그것이 부르는 `ci-*.yml` 이 갖고, 머지 직전 판정은 orch 머지 큐가 한다(규칙은 orch 스킬과 로컬 orch 설정). 규칙의 대표 경우는 `scripts/ci/ci-paths.test.ts` 가 확인한다
 - **결정**: PR 의 바뀐 경로로 job 마다 돌릴지를 고른다. 판정 job `required` 하나가 모든 검사 job 을 기다린 뒤, 돌려야 했던 job 은 `success` 만, 건너뛰기로 한 job 은 `skipped` 만 통과로 본다. 규칙은 보수적으로 두어 모르면 전체를 돌린다. 정기 실행(매시간)과 수동 실행은 전체를, main push 는 가벼운 검사만 돌리고 판정 job 은 돌리지 않는다. PR 은 `검사:전체` 라벨이 없으면 브라우저와 E2E 를 건너뛰고, Draft 면 백엔드와 Hermes 검사도 건너뛴다. GitHub merge queue 와 auto-merge 대신 orch 머지 큐의 판정으로 머지한다
-- **옮겨 온 곳**: [ADR-20261012 / ci-path-filter](archive/ADR-20261012-ci-path-filter.md) 의 결정 가운데 오래 남길 것만 옮겼다. 원본의 당시 맥락과 작업 기록, 측정은 원본에 남는다
 
 ### 맥락
 
@@ -76,7 +75,7 @@ PR 과 main push 는 빠른 검사만 돌아 약 10분 안에 끝내는 것을 �
 | 수동 실행 | 모두 돈다 |
 
 - 머지된 PR 이 깨뜨린 화면 회귀가 하루 한 번 정기 실행 전까지 드러나지 않고 뒤에 열린 PR 마다 하나씩 실패한 일이 있었다(#1206, #1190). 그래서 정기 실행을 6시간마다로 늘렸고(2026-12-04), 다시 매시간으로 늘렸다(2026-12-26). 브라우저 shard 수는 `scripts/ci/ci-required.ts` 의 `SHARDS` 와 [브라우저 워크플로](../../.github/workflows/ci-browser.yml)의 job 이 정한다. 2026-12-16에는 전체 검사와 PR이 러너를 덜 다투도록 폭별 갈래를 줄이기로 했다.
-- 2026-12-04 전에는 지운 화면이나 API 경로, 모델 지시문, Hermes toolset 목록을 바꾼 PR 이 라벨 없이 느린 검사를 돌렸다. 이 규칙을 없앴다. 그런 PR 과 화면 흐름을 크게 바꾸는 PR 은 작성자나 코디네이터가 `검사:전체` 라벨을 붙인다. 옛 규칙의 까닭은 [ADR-20261012 / ci-path-filter](archive/ADR-20261012-ci-path-filter.md) 에 남는다.
+- 2026-12-04 전에는 지운 화면이나 API 경로, 모델 지시문, Hermes toolset 목록을 바꾼 PR 이 라벨 없이 느린 검사를 돌렸다. 이 규칙을 없앴다. 그런 PR 과 화면 흐름을 크게 바꾸는 PR 은 작성자나 코디네이터가 `검사:전체` 라벨을 붙인다.
 - 정기 실행의 실패 이슈는 보이는 대로 바로 고친다(사용자 결정 2026-12-04). 절차는 AGENTS.md 의 "로컬 검사와 PR" 이 갖는다.
 - 웹 빌드와 Control Plane 이 필요 없는 브라우저 spec(`page.setContent` 만 쓰는 것)은 Ready PR 에서도 라벨 없이 따로 돈다(2026-12-01). 몇 초면 끝나고, 그 spec 을 고친 PR 에서도 돌지 않던 빈틈을 막는다. 목록은 `web/test/browser/shard-files.ts` 의 `PURE_SPECS` 가 갖는다. 같은 확인이 두 번 돌지 않게 shard 는 이 목록을 빼고, 정기 실행의 실패는 shard 와 같은 이슈로 남긴다(2026-12-25). 실패하면 `required` 가 실패한다.
 
@@ -195,11 +194,12 @@ PR 의 서버 job 은 main 이 가장 최근에 저장한 Gradle 캐시를 읽�
 
 - **GC 간격**: 5초가 메모리를 더 줄이지만(1144MB, 60초는 525MB) 쉬는 데몬이 맥에서 코어 하나의 2.65% 를 계속 썼다. 데몬은 검사가 끝난 뒤에도 남으므로 60초로 둔다(사용자 결정). 60초일 때의 쉬는 CPU 는 재지 않았다. 설정마다 한 번씩 재었다.
 - **Serial GC**: 금융 왕복 테스트가 실패했다. 플러그인은 Control Plane 의 응답을 1초만 기다리는데 테스트 JVM 이 1.1초 동안 답하지 않았다. 살아 있는 객체가 많은 힙을 한 번에 치우는 정지로 본다. 줄어드는 양도 100MB 정도다.
-- **테스트 JVM 의 힙 상한**: 1536m 는 [#1700](https://github.com/jon890/fos-assistant/issues/1700) 때문에 임시로 올린 값이라, 그것을 고치기 전에는 낮추지 않는다.
+- **테스트 JVM 의 힙 상한**: 1536m 로 둔다. 2026-12-26 에 1g 와 1280m 를 재었지만 여유가 작아 낮추지 않았다. 까닭은 `backend/build.gradle.kts` 의 `test` 태스크 주석이 갖는다.
 - **JavaScript 검사**: 저장소 테스트는 동시 수를 4에서 2로 줄이면 1032MB 에서 837MB 로 줄지만 57초가 84초가 된다. 웹 테스트는 449MB, 타입 검사는 816MB, lint 는 619MB 다. `check-local.ts` 는 단계를 차례로 돌려 이 값들이 Gradle 과 겹치지 않으므로 그대로 둔다. Kotlin 은 빌드 스크립트에만 쓰고 Kotlin 플러그인이 없어 따로 줄일 것이 없다.
 
 ### 대안 기각
 
+- **필수 검사 결과를 `GITHUB_TOKEN` 으로 만든 check run 으로 보고하기**: 그런 check run 은 다른 실행의 check suite 에 붙어 필수 검사가 Expected 로 남을 수 있다. fork 와 Dependabot 의 읽기 전용 토큰으로는 만들지도 못한다. 그래서 job 결과로만 낸다.
 - **라벨마다 CI 를 새로 시작하기**: 일반 라벨의 생략 기록이 CI 에 쌓인다. 같은 실행 번호에서 다시 시도하면 앞 시도의 취소가 새 시도의 결과로 바뀐다.
 - **전체 검사를 별도 workflow 의 필수 job 으로 보고하기**: PR 에 보고하는 필수 검사 이름이 겹치거나 브랜치 보호의 이름을 함께 옮겨야 한다. 같은 CI 실행 안의 재시도를 쓰면 필수 검사가 같은 실행에 남는다.
 - **workflow 의 `on.pull_request.paths`**: workflow 가 아예 돌지 않으면 필수 검사가 보고되지 않아 PR 이 머지되지 못한다.

@@ -33,7 +33,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 사람이 없을 때 생긴 결과와 새 알림을 기본 대화에 줄 하나로 남긴다(ADR-20261130 / room-results). 규칙은 single-chat-ui 설계의
+ * 사람이 없을 때 생긴 결과와 새 알림을 기본 대화에 줄 하나로 남긴다. 규칙은 single-chat-ui 설계의
  * 「사람이 없을 때 생긴 결과의 자리」 와 「할 일과 알림의 새 자리」 가 갖는다.
  *
  * <p>두 줄 모두 {@code SYSTEM} 메시지라 Hermes session 에 들어가지 않는다. 원본(보관함 대화의 답, 알림)이 커밋된 뒤 새 트랜잭션에서

@@ -48,7 +48,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <p>첨부는 대화를 통해서만 닿는다. 먼저 대화의 주인인지 보고, 첨부는 언제나 첨부 번호와 대화 번호를
  * 함께 써서 찾는다. 대화 주인만 확인하고 번호로만 찾으면 내 대화 번호에 남의 첨부 번호를 붙여 읽을 수
- * 있다. 근거는 ADR-020 에 있다.
+ * 있다.
  */
 @Service
 @RequiredArgsConstructor

@@ -72,11 +72,15 @@ public class LoginPages {
     private final Map<String, ReadableFields> fieldJudgments = new ConcurrentHashMap<>();
 
 
-    /** 판단 하나의 답이다. 막힘은 화면이 그 뒤 바뀌어도 도구가 카드 요청까지 넘길 수 있게 함께 돌려준다. */
-    private record Seen(ScreenVerdict verdict, boolean siteBlocked, boolean entrance, boolean signedIn) {
+    /**
+     * 판단 하나의 답이다. 막힘은 화면이 그 뒤 바뀌어도 도구가 카드 요청까지 넘길 수 있게 함께 돌려준다.
+     *
+     * @param settledNotLogin 넘어가는 중이 아니고 로그인 화면이 아니라는 답인가. 같은 화면을 막던 판단을 바꿀 수 있다
+     */
+    private record Seen(ScreenVerdict verdict, boolean siteBlocked, boolean entrance, boolean signedIn, boolean settledNotLogin) {
 
         private static Seen of(ScreenVerdict verdict) {
-            return new Seen(verdict, false, false, false);
+            return new Seen(verdict, false, false, false, false);
         }
     }
 
@@ -96,7 +100,7 @@ public class LoginPages {
      * @param originExecutionId 도구를 부른 실행. 판단 실행을 이 실행 아래에 둔다
      * @param rootExecutionId 그 실행의 루트 실행. 판단 상한을 센다. 없으면 {@code originExecutionId} 로 센다
      * @param httpsOnly 참이면 최상위 화면이 {@code https} 가 아닐 때 판단하지 않고 {@link ScreenVerdict#NOT_HTTPS} 다. 알림 도구가 쓴다
-     * @throws ApiException 사람이 「직접 할게요」 로 브라우저를 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
+     * @throws ApiException 사람이 카드로 브라우저를 넘겨받아 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
      */
     public LoginScreenCheck screen(BrowserKey browserKey, Long originExecutionId, Long rootExecutionId, String tab, boolean httpsOnly) {
         return screen(browserKey, originExecutionId, rootExecutionId, tab, httpsOnly, List.of());
@@ -205,6 +209,9 @@ public class LoginPages {
         String key = key(browserKey.userId(), tab, loginRequested, digest);
         Remembered known = judged.get(key);
         if (known != null) {
+            if (loginRequested) {
+                release(browserKey, tab, digest, known.seen());
+            }
             return known.seen();
         }
         CompletableFuture<Seen> mine = new CompletableFuture<>();
@@ -227,8 +234,11 @@ public class LoginPages {
                     ScreenVerdict verdict = pageError ? ScreenVerdict.PAGE_ERROR : read.login() ? ScreenVerdict.LOGIN
                         : loginRequested && read.unopened() ? ScreenVerdict.NOT_OPENED : ScreenVerdict.NOT_LOGIN;
                     boolean signedIn = !read.login() && read.flow().done() && !read.flow().moving();
-                    seen = new Seen(verdict, siteBlocked, loginRequested && read.entrance(), signedIn);
+                    seen = new Seen(verdict, siteBlocked, loginRequested && read.entrance(), signedIn, !read.login() && !read.flow().moving());
                     judged.put(key, new Remembered(seen, clock.instant()));
+                    if (loginRequested) {
+                        release(browserKey, tab, digest, seen);
+                    }
                     // 카드가 그려지기 전에 그 판단이 본 문서의 공개 표시를 읽기 시작한다. 입력 칸 수로는 제외하지 않는다
                     if (seen.verdict() != ScreenVerdict.PAGE_ERROR && digest.https() && readable(read)) {
                         driver.noteJudgedScreen(browserKey, tab, site, digest.host(), read);
@@ -269,6 +279,15 @@ public class LoginPages {
     private boolean remembersBlocked(String key) {
         Remembered known = judged.get(key);
         return known != null && known.seen().siteBlocked() && !known.at().isBefore(clock.instant().minus(JUDGED_FOR));
+    }
+
+
+    /** 로그인 요청의 판단이 로그인 화면이 아니라고 했으면, 같은 화면을 로그인 화면으로 본 판단을 바꾼다. 그대로 두면 비서의 조작이 계속 막힌다. */
+    private void release(BrowserKey browserKey, String tab, LoginScreenDigest digest, Seen requested) {
+        if (requested.settledNotLogin()) {
+            judged.computeIfPresent(key(browserKey.userId(), tab, false, digest), (same, before) -> before.seen().verdict() == ScreenVerdict.LOGIN
+                ? new Remembered(Seen.of(ScreenVerdict.NOT_LOGIN), clock.instant()) : before);
+        }
     }
 
 

@@ -122,7 +122,7 @@ class LastChoiceTest {
         var unread = picked.report(listing, picked.lookupId(), new Terms(0L, 0L, null, false, null, null, true, List.of(CARD), false, 24000L, 24000L, 2, List.of(), "좌석을 읽지 못함"), NOW);
         assertThat(unread.price()).isNull();
         // 저장된 조건이 어떤 값이든 금액을 모르는 후보면 맡기지 못한다
-        var forged = new LastChoice(9, NOW.plusSeconds(1800), false, early, null, full, new Price(24000, 24000), null, null, null, null, false, List.of(), null, false, null);
+        var forged = new LastChoice(9, NOW.plusSeconds(1800), false, early, null, full, new Price(24000, 24000), null, null, null, null, false, List.of(), null, false, null, null, null, null);
         for (var choice : List.of(picked, unread, forged)) {
             assertThat(choice.selectable(listing)).isFalse();
             for (String intent : List.of("BUY", "PREPARE")) {
@@ -231,7 +231,7 @@ class LastChoiceTest {
         assertThat(ready.selectable(LISTING)).isTrue();
         var oldTerms = new Terms(2000L, 100L, "집", true, 20000L, 18900L, true, List.of(CARD), true, 17000L, 18900L, null, null, null);
         var oldReady = new LastChoice(ready.revision(), ready.expiresAt(), ready.optionsOpened(), ready.selection(), null, oldTerms,
-            ready.price(), null, null, null, null, false, null, null, null, null);
+            ready.price(), null, null, null, null, false, null, null, null, null, null, null, null);
         assertThat(oldReady.selectable(LISTING)).isFalse();
         assertThat(oldReady.preview(LISTING, item(0, null), NOW).lookupId()).isNotNull();
     }
@@ -310,7 +310,7 @@ class LastChoiceTest {
         assertThat(chosen.withTab(tab).pickedByPerson()).as("화면을 묶음").isTrue();
 
         assertThat(chosen.prepareAgain(NOW, false).pickedByPerson()).as("화면을 묶기 전에 다시 준비").isFalse();
-        assertThat(chosen.reopen(NOW, NOW.plusSeconds(600)).pickedByPerson()).as("인증이 만료돼 다시 준비").isFalse();
+        assertThat(chosen.reopen(NOW, NOW.plusSeconds(600), null).pickedByPerson()).as("인증이 만료돼 다시 준비").isFalse();
         var raised = chosen.withTab(tab).compare(new Price(19400, 17400));
         assertThat(raised.pickedByPerson()).as("서버의 금액 대조").isFalse();
         assertThat(raised.confirm(false, NOW).pickedByPerson()).as("오른 금액 거절").isFalse();
@@ -318,7 +318,7 @@ class LastChoiceTest {
         assertThat(accepted.pickedByPerson()).as("오른 금액 수락").isTrue();
         assertThat(accepted.consumed().pickedByPerson()).as("제출에 씀").isFalse();
         assertThat(accepted.prepareAgain(NOW, false).pickedByPerson()).as("금액이 바뀐 뒤 보내지 못해 다시 준비").isFalse();
-        assertThat(accepted.reopen(NOW, NOW.plusSeconds(600)).pickedByPerson()).as("금액이 바뀐 뒤 인증이 만료됨").isFalse();
+        assertThat(accepted.reopen(NOW, NOW.plusSeconds(600), null).pickedByPerson()).as("금액이 바뀐 뒤 인증이 만료됨").isFalse();
     }
 
 
@@ -346,7 +346,7 @@ class LastChoiceTest {
         assertThat(accepted.chosenAt()).as("오른 금액 수락").isEqualTo(NOW);
         assertThat(accepted.consumed().chosenAt()).as("제출에 씀").isEqualTo(NOW);
         assertThat(accepted.prepareAgain(later, false).chosenAt()).as("다시 준비").isEqualTo(NOW);
-        assertThat(accepted.reopen(later, later.plusSeconds(600)).chosenAt()).as("인증 만료").isEqualTo(NOW);
+        assertThat(accepted.reopen(later, later.plusSeconds(600), null).chosenAt()).as("인증 만료").isEqualTo(NOW);
         assertThat(accepted.withConsents(List.of()).withTab(null).chosenAt()).as("동의와 화면").isEqualTo(NOW);
 
         var json = JsonMapper.builder().build();

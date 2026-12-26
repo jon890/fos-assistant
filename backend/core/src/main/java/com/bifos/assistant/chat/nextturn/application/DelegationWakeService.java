@@ -308,7 +308,7 @@ public class DelegationWakeService {
 
 
     /**
-     * 기본 대화가 아닌 대화의 자동 turn 답을 기본 대화에 다시 적는다(ADR-20261130 / room-results). 멈췄거나 답이 없으면 적지 않는다. 쓰다
+     * 기본 대화가 아닌 대화의 자동 turn 답을 기본 대화에 다시 적는다. 멈췄거나 답이 없으면 적지 않는다. 쓰다
      * 실패해도 답은 그 대화에 남는다.
      *
      * <p>점검 자리({@code CHECK_RUN})의 답은 {@link CheckSpotAnswers} 가 만든 결과 메시지로 적고, 남길 것이 없다고 하면 적지 않는다

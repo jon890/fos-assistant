@@ -33,7 +33,6 @@ type Setting = {
 const LOGIN = {
   site: "example.com",
   siteName: "가족 캘린더",
-  kind: "LOGIN",
   username: "fam***",
   savedAt: "2026-12-01T00:00:00Z",
   lastUsedAt: null,
@@ -41,10 +40,7 @@ const LOGIN = {
   enabled: true,
   history: [],
   method: null,
-  identity: null,
 };
-
-const SIMPLE_AUTH = { ...LOGIN, site: "example.org", kind: "SIMPLE_AUTH" };
 
 function baseSetting(webServices: WebService[] | null): Setting {
   return {
@@ -144,7 +140,7 @@ test("웹 서비스를 저장한 로그인이나 주소로 더하고 지우며 �
   await test.step("저장한 로그인을 골라 읽을 것을 쓰고 더하면 목록에 켜진 「웹」 줄이 생긴다", async () => {
     const requests = await fakeBriefing(page, {
       web: [],
-      logins: [LOGIN, SIMPLE_AUTH],
+      logins: [LOGIN],
     });
 
     await page.goto("/settings/briefing");
@@ -337,7 +333,7 @@ test("웹 서비스를 저장한 로그인이나 주소로 더하고 지우며 �
   });
 });
 
-test("웹 서비스 줄의 읽을 것과 스위치는 저장한 값대로 남고 늦은 응답과 실패에도 되돌아가지 않는다 @both", async ({
+test("웹 서비스 줄의 읽을 것과 스위치는 저장한 값대로 남고 늦은 응답과 실패에도 되돌아가지 않는다", async ({
   page,
 }) => {
   await test.step("읽을 것을 고쳐 저장하고, 비우면 저장이 막힌다", async () => {

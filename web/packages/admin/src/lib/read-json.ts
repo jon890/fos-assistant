@@ -9,3 +9,23 @@ export async function readJson<T>(
     return null;
   }
 }
+
+export type Found<T> =
+  | { kind: "ready"; value: T }
+  | { kind: "missing" }
+  | { kind: "failed" };
+
+/** 하나를 가리켜 읽은 응답이다. 없는 것(404)과 읽지 못한 것을 나눈다. */
+export async function readFound<T>(
+  response: Promise<Response>,
+): Promise<Found<T>> {
+  try {
+    const resolved = await response;
+    if (resolved.status === 404) return { kind: "missing" };
+    return resolved.ok
+      ? { kind: "ready", value: (await resolved.json()) as T }
+      : { kind: "failed" };
+  } catch {
+    return { kind: "failed" };
+  }
+}

@@ -3,6 +3,7 @@ package com.bifos.assistant.usage;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.type.CostMode;
+import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.usage.execution.application.LoginJudgeExecutions;
@@ -62,5 +63,17 @@ class MidTurnJudgeLimitTest {
 
         assertThat(executions.countRunningOutsideTurns(userId, ExecutionStatus.RUNNING))
             .as("로그인 판단 줄과 판단 표시 없는 대화 없는 줄만 센다").isEqualTo(2);
+    }
+
+
+    @Test
+    @DisplayName("예약 turn 이 기다리는 시킨 쓰기 판단 줄은 자리를 한 번 더 차지하지 않는다")
+    void excludesDirectedWriteJudgeRows() {
+        AgentExecution judge = running(5L, null, RunSession.newDirectedWriteJudgeSession());
+        assertThat(executions.countRunningOutsideTurns(userId, ExecutionStatus.RUNNING)).as("판단 표시 전").isEqualTo(1);
+
+        judges.markJudge(judge.id());
+
+        assertThat(executions.countRunningOutsideTurns(userId, ExecutionStatus.RUNNING)).as("판단 표시 뒤").isZero();
     }
 }

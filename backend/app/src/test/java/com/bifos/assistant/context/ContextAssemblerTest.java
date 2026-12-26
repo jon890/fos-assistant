@@ -59,10 +59,16 @@ class ContextAssemblerTest {
         + "여행, 행사, 구매 계획과 세금 답은 일반론보다 아래 사실(사는 곳, 가족과 아이 나이, 맞벌이 여부, 소득)을 먼저 반영하고, 반영한 사실을 답에 한 줄로 밝힌다. 아래에 없는 사실은 지어내지 않는다.\n"
         + "요약이 없는 줄은 주제만 적었다. 그 상세(지원 현황, 예약 같은 진행 중인 일)가 필요하면 memory_read 로 읽는다.";
     private static final String INDEX_HEADER = "# 더 물어볼 수 있는 것";
-    /** 테스트 에이전트가 받는 영역(core 와 knowledge)의 목록 블록이다. 기억이 없어도 맨 앞에 든다. */
+    /** 테스트 에이전트가 받는 영역(그룹의 모든 영역)의 목록 블록이다. 기억이 없어도 맨 앞에 든다. */
     private static final String AREAS = "# 받는 기억 영역\n\n"
         + "이 실행이 읽고 남길 수 있는 기억 영역이다. 아래 줄의 괄호 안 key 가 그 기억이 있는 영역이다. 새로 남길 때는 주제에 맞는 영역의 key 를 collection 으로 준다.\n"
         + "- core: 기본\n"
+        + "- career: 커리어\n"
+        + "- learning: 학습\n"
+        + "- health: 건강\n"
+        + "- finance: 재무\n"
+        + "- home: 집\n"
+        + "- identity: 신원\n"
         + "- knowledge: 개인 지식";
 
     /** 요약 이관의 본문 길이 상한(200자)을 넘는 본문이다. 개인 기억이면 요약 없이 주제만 요약 구역에 든다. */
@@ -92,7 +98,7 @@ class ContextAssemblerTest {
     @Autowired
     MemoryTexts texts;
 
-    /** core collection 을 받는 보통 에이전트의 번호다. 저장하면 core 가 딸려 온다(ADR-053). */
+    /** 보통 에이전트의 번호다. */
     private Long agentId;
 
 
@@ -445,27 +451,16 @@ class ContextAssemblerTest {
 
 
     @Test
-    @DisplayName("에이전트가 받지 않는 collection 의 항목은 본문도 제목도 싣지 않는다")
-    void leavesOutItemsOfCollectionsTheAgentDoesNotReceive() {
+    @DisplayName("작업 지식 영역의 항목은 전용 도구만 다루므로 본문도 제목도 싣지 않는다")
+    void leavesOutTaskKnowledge() {
         create(ADMIN, MemoryScope.USER, "기본 제목", "기본 내용", true);
-        create(
-            ADMIN,
-            MemoryScope.USER,
-            "커리어 항상",
-            "커리어 내용",
-            "career",
-            MemoryRetrieval.ALWAYS);
-        create(
-            ADMIN,
-            MemoryScope.USER,
-            "커리어 색인",
-            "커리어 본문",
-            "career",
-            MemoryRetrieval.SEARCH);
+        Memory always = create(ADMIN, MemoryScope.USER, "요령 항상", "요령 내용", "career", MemoryRetrieval.ALWAYS);
+        Memory indexed = create(ADMIN, MemoryScope.USER, "요령 색인", "요령 본문", "career", MemoryRetrieval.SEARCH);
+        jdbc.update("UPDATE memory SET collection = 'task-knowledge' WHERE id IN (?, ?)", always.id(), indexed.id());
 
         AssembledContext result = assembler.assemble(ADMIN, agentId);
 
-        assertThat(result.instructions()).contains("기본 내용").doesNotContain("커리어 내용", "커리어 색인", "커리어 본문");
+        assertThat(result.instructions()).contains("기본 내용").doesNotContain("요령 내용", "요령 색인", "요령 본문", "task-knowledge");
         assertThat(result.omittedMemoryIds()).isEmpty();
     }
 
@@ -473,7 +468,7 @@ class ContextAssemblerTest {
     @Test
     @DisplayName("항상 층에 암호문인 줄이 있으면 그 줄만 건너뛰고 평문 항목은 싣는다")
     void skipsSealedRowsInAlwaysLayer() {
-        // 그 에이전트는 core 만 받는다. collection 이 core 가 아니면 걸러지지 않아도 통과해 검사가 뜻을 잃는다
+        // 그룹 목록에 있는 영역이어야 한다. 받지 않는 영역이면 걸러지지 않아도 통과해 검사가 뜻을 잃는다
         jdbc.update("""
                 INSERT INTO memory (scope, owner_user_id, collection, entry_type, title, content, data_key_id,
                     retrieval, always_inject, revision, status, created_at, updated_at)
@@ -870,48 +865,13 @@ class ContextAssemblerTest {
 
 
     @Test
-    @DisplayName("에이전트가 받지 않는 collection 의 짧은 개인 항목은 요약 구역에도 없다")
-    void leavesOutFactsOfCollectionsTheAgentDoesNotReceive() {
-        Memory core = create(ADMIN, MemoryScope.USER, "기본 사실", "기본 본문", false);
-        Memory career = create(
-            ADMIN,
-            MemoryScope.USER,
-            "커리어 사실",
-            "커리어 본문",
-            "career",
-            MemoryRetrieval.SEARCH);
-
-        AssembledContext result = assembler.assemble(ADMIN, agentId);
-
-        assertThat(result.instructions())
-            .contains(FACTS_HEADER, "- [" + core.id() + "] (core) 기본 사실: 기본 본문")
-            .doesNotContain("커리어 사실", "커리어 본문");
-        assertThat(result.bundle().items()).extracting(ContextItem::ref).doesNotContain("memory:" + career.id());
-    }
-
-
-    @Test
-    @DisplayName("건강 영역을 더 받는 에이전트는 영역 목록에 건강이 있고 그 기억 줄에 영역 key 가 붙으며, 받지 않는 에이전트의 조립에는 그 줄과 영역이 없다")
+    @DisplayName("영역 목록에 그룹의 모든 영역이 있고 기억 줄에 그 기억이 있는 영역 key 가 붙는다")
     void listsReceivedAreasAndMarksLinesWithAreaKey() {
         Memory health = create(ADMIN, MemoryScope.USER, "발목 염좌", "반깁스 중", "health", MemoryRetrieval.SEARCH);
-        String code = AGENT_CODE + "-health";
-        Long healthAgent = agents.findByCode(code)
-            .orElseGet(() -> agents.save(Agent.of(
-                code, "건강 조립 검사", code, "http://runtime.test/p/" + code,
-                CostMode.API, CredentialScope.DEDICATED, AgentVisibility.GROUP, null)))
-            .id();
-        jdbc.update("DELETE FROM agent_memory_collection WHERE agent_id = ? AND collection = 'health'", healthAgent);
-        jdbc.update("INSERT INTO agent_memory_collection (agent_id, collection, created_at) VALUES (?, 'health', CURRENT_TIMESTAMP(6))",
-            healthAgent);
 
-        String received = assembler.assemble(ADMIN, healthAgent).instructions();
-        String other = assembler.assemble(ADMIN, agentId).instructions();
+        String received = assembler.assemble(ADMIN, agentId).instructions();
 
-        assertThat(received)
-            .startsWith("# 받는 기억 영역")
-            .containsSubsequence("- core: 기본", "- health: 건강", "- knowledge: 개인 지식")
-            .contains("- [" + health.id() + "] (health) 발목 염좌: 반깁스 중");
-        assertThat(other).isEqualTo(AREAS).doesNotContain("health", "발목 염좌");
+        assertThat(received).startsWith(AREAS).contains("- [" + health.id() + "] (health) 발목 염좌: 반깁스 중");
     }
 
 

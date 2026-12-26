@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * 하루 정리 실행의 쓰기 범위다(ADR-20261204 / memory-job-runs, ADR-20261214 / memory-organize-all-areas). 보통 실행은 이 값 없이 쓴다. 규칙은
+ * 하루 정리 실행의 쓰기 범위다(ADR-20261204 / memory-job-runs). 보통 실행은 이 값 없이 쓴다. 규칙은
  * {@code docs/features/memory/memory-topic-thread/design.md} 의 「하루 정리(PR2)」 가 갖는다.
  *
  * @param collections 그 실행이 읽고 쓰는 collection 집합. 비어 있으면 쓰기를 모두 거절한다

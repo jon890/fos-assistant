@@ -17,6 +17,7 @@ import com.bifos.assistant.memory.taskknowledge.presentation.TaskKnowledgeContro
 import com.bifos.assistant.worktree.presentation.WorkTreeController;
 import com.bifos.assistant.shared.contract.chat.RoomFollowUpView;
 import com.bifos.assistant.shared.contract.common.ActionView;
+import com.bifos.assistant.shared.contract.common.FollowUpChatStartView;
 import com.bifos.assistant.shared.contract.common.FollowUpConfirmView;
 import java.lang.reflect.Method;
 import java.lang.reflect.ParameterizedType;
@@ -87,13 +88,15 @@ class GeneratedResponseTypesTest {
 
 
     @Test
-    @DisplayName("대화별 할 일과 확인 카드 목록은 각각 대화 계약과 공통 계약의 응답을 돌려준다")
+    @DisplayName("대화별 할 일과 확인 카드, 대화에서 시작한 제안 목록은 각각 대화 계약과 공통 계약의 응답을 돌려준다")
     void conversationFollowUpHandlersReturnGeneratedRows() throws NoSuchMethodException {
         var controller = ConversationFollowUpController.class;
         assertThat(bodyType(controller.getMethod("list", UUID.class).getGenericReturnType()))
             .isEqualTo(RoomFollowUpView.class);
         assertThat(bodyType(controller.getMethod("confirms", UUID.class).getGenericReturnType()))
             .isEqualTo(FollowUpConfirmView.class);
+        assertThat(bodyType(controller.getMethod("chatStarts", UUID.class).getGenericReturnType()))
+            .isEqualTo(FollowUpChatStartView.class);
     }
 
 

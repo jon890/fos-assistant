@@ -405,7 +405,7 @@ public final class ArchitectureRules {
         "deploy", Map.of("DeployPause", "deploy_pause"),
         "feedback", Map.of("FeedbackEvent", "decision_feedback_event"),
         "memory", Map.of(
-            "Memory", "memory", "MemoryCapture", "memory_capture", "MemoryRevision", "memory_revision",
+            "Memory", "memory", "MemoryEmbedding", "memory", "MemoryCapture", "memory_capture", "MemoryRevision", "memory_revision",
             "MemoryRevisionId", ""),
         "orchestration.trace", Map.of("HermesSessionBinding", "hermes_session_binding"),
         "proactive.seed", Map.of("KnowledgeSeed", "knowledge_seed"),
@@ -454,6 +454,15 @@ public final class ArchitectureRules {
     /** rule-70: 까닭과 예외는 docs/code-rules/rule-70.md를 본다. */
     public static final ArchRule APPLICATION_PACKAGE_SIZE = PackageLayoutRules.applicationPackageSize(PackageLayoutRules.PRODUCTION_ROOT);
 
+    /** rule-26: 까닭과 예외는 docs/code-rules/rule-26.md를 본다. */
+    public static final ArchRule REPOSITORIES_IN_INFRA_REPOSITORY = PackageLayoutRules.repositoriesInInfraRepository(PackageLayoutRules.PRODUCTION_ROOT);
+
+    /** rule-26: 까닭과 예외는 docs/code-rules/rule-26.md를 본다. */
+    public static final ArchRule PROJECTIONS_IN_INFRA_PROJECTION = PackageLayoutRules.projectionsInInfraProjection(PackageLayoutRules.PRODUCTION_ROOT);
+
+    /** rule-26: 까닭과 예외는 docs/code-rules/rule-26.md를 본다. */
+    public static final ArchRule INFRA_PACKAGE_SIZE = PackageLayoutRules.infraPackageSize(PackageLayoutRules.PRODUCTION_ROOT);
+
     /** rule-76: 까닭과 예외는 docs/code-rules/rule-76.md를 본다. */
     public static final ArchRule SUB_FEATURES_FOLLOW_ORDER = PackageLayoutRules.subFeaturesFollowOrder(PackageLayoutRules.PRODUCTION_ROOT, SubFeatureOrder.ORDER);
 
@@ -501,7 +510,10 @@ public final class ArchitectureRules {
                         String entityPackage = root + "." + feature + ".domain.entity";
                         for (var owner : OWNED_PERSISTENT_TYPES.get(feature).entrySet()) {
                             String key = feature + "." + owner.getKey();
-                            boolean ownsTable = !owner.getValue().isEmpty() && item.tryGetAnnotationOfType(Table.class)
+                            // 한 표를 나눠 매핑한 다른 소유 타입은 그 타입의 차례에 센다
+                            boolean other = !item.getSimpleName().equals(owner.getKey())
+                                && owner.getValue().equals(OWNED_PERSISTENT_TYPES.get(feature).get(item.getSimpleName()));
+                            boolean ownsTable = !owner.getValue().isEmpty() && !other && item.tryGetAnnotationOfType(Table.class)
                                 .map(table -> table.name().equals(owner.getValue())).orElse(false);
                             boolean named = item.getEnclosingClass().isEmpty() && item.getSimpleName().equals(owner.getKey());
                             if (ownsTable) {

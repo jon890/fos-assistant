@@ -80,6 +80,10 @@ public class McpCallerResolver {
         if (topLevel && owners.rootCancelled(origin)) {
             throw reject(toolName, "origin 실행 트리의 루트가 중지됐다");
         }
+        if (RunSession.withoutTools(context.rootSessionId()) || RunSession.withoutTools(context.sessionId())
+            || RunSession.withoutTools(origin.hermesSessionId())) {
+            throw reject(toolName, "도구 없이 답하는 판단 실행이다");
+        }
         AppUser user = findUser(origin.userId()).orElseThrow(() -> reject(toolName, "origin 실행의 사용자가 없다"));
         if (RunSession.synthetic(context.rootSessionId()) || RunSession.synthetic(context.sessionId())
             || RunSession.synthetic(origin.hermesSessionId())) {

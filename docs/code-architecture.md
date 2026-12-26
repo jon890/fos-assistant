@@ -24,7 +24,23 @@
 1. 서비스 하나에만 쓰는 도구, 스킬, 선언은 `connectors/` 의 그 플러그인에 둔다. 공통 장치는 `backend/`, `web/`, `hermes/plugins/` 에 둔다. 가르는 기준은 아래 「Control Plane 과 플러그인이 맡는 것」 이다.
 2. 한 모듈만 쓰는 파일은 그 모듈에 둔다. 모듈 안의 자리는 위 하위 문서가 정한다.
 3. 테스트는 확인하는 대상의 모듈에 두고, 여러 모듈의 파일을 읽으면 `test/repo/` 에 둔다. 아래 「화면을 검증하는 방법」 의 표를 본다.
-4. 문서의 자리는 [ADR-20261102 / feature-loop](adr/ADR-20261102-feature-loop.md) 와 [ADR-20261201 / feature-areas](adr/ADR-20261201-feature-areas.md) 가 정하고 [문서 배치 검사](../test/repo/doc-files.test.ts) 가 지킨다.
+4. 문서는 아래 「문서를 둘 자리」 를 따른다.
+
+### 문서를 둘 자리
+
+허용하는 이름과 자리, 예외와 그 까닭은 [문서 배치 검사](../test/repo/doc-files.test.ts) 가 갖는다. 검사가 말해 주지 않는 것만 아래에 적는다.
+
+| 적을 것 | 둘 곳 |
+| --- | --- |
+| 기능 하나의 요구와 흐름, 정한 규칙 | 루트 `docs/features/` 의 기능 폴더. 기능은 여러 모듈을 가로질러 모듈 아래에 두지 않는다. 양식은 [기능 문서](features/README.md#기능-readme-의-양식) 가 갖는다 |
+| 기능 셋 이상을 거치는 여정 | [`docs/flows/`](flows/INDEX.md) |
+| 디렉터리와 패키지 배치, 모듈 경계, 여러 기능에 걸친 공통 규약 | 이 문서와 모듈의 `code-architecture.md` |
+| 되돌리기 어려운 기술 결정의 까닭 | [ADR](adr/INDEX.md) |
+| 플러그인 하나의 개발 내용 | `docs/features/connectors/<id>-connector/`. 플러그인의 `README.md` 는 연결 화면이 여는 사용자 안내라 개발 내용을 두지 않는다 |
+
+- **코드와 설정이 이미 가진 값을 문서에 옮겨 적지 않는다.** API 경로와 응답 칸, 설정 키, enum 값, 테이블의 칸 목록이 여기 든다. 낡은 문서를 조사했을 때 낡은 대목은 모두 옮겨 적은 값이었다.
+- 새 주제가 생기면 새 파일보다 있는 문서의 절로 더한다.
+- `connectors/` 와 `browser-image/` 의 `docs/` 에는 ADR 만 둔다.
 
 ### Control Plane 과 플러그인이 맡는 것
 
@@ -63,7 +79,10 @@
 
 `test/support/`, `test/fixtures/`, `test/resources/` 는 여러 모듈이 함께 쓰는 부품과 자료다.
 부품의 단위 테스트는 부품 옆(`test/support/*.test.ts`, `test/e2e/unit/`)에 둔다.
-어디에 둘지는 [ADR-20261110 / test-layout](adr/ADR-20261110-test-layout.md) 이 정한다.
+
+테스트는 확인하는 대상의 주인 모듈에 두고, 여러 모듈에 걸친 것만 루트 `test/` 에 둔다.
+문서나 다른 모듈의 파일을 읽는 테스트는 `test/repo/` 에 둔다. 문서만 바꾼 PR 은 CI 가 web 검사를 건너뛰어, 웹 안에 두면 돌지 않는다.
+`web/test/` 는 `web/tsconfig.json` 이 제외해 타입 검사를 받지 않는다.
 
 브라우저 테스트는 `desktop` 폭에서 모두 돌고, 제목 끝에 `@both` 를 단 테스트만 `mobile` 폭에서도 돈다. 폭의 값은 `web/test/browser/playwright.config.ts` 가, 고르는 기준은 `web/test/browser/README.md` 의 "두 폭에서 돌릴 테스트" 가 갖는다.
 
@@ -126,7 +145,7 @@ Hermes 가 Control Plane 을 부르는 반대 방향도 있고 토큰이 서로 
 ## 사용자별 실행 경계
 
 사용자 요청이 Hermes 를 거쳐 실행 공간, 플러그인, 「내 브라우저」 에 닿을 때 구간마다 누가 인증하고 무엇이 막는지를 적는다.
-**profile 을 나눈 것은 Hermes 안의 논리 경계다. OS 권한 경계가 아니다.** 공유 gateway 는 모든 profile 을 한 프로세스, 한 OS 계정으로 돌리고, 플러그인 MCP 서버는 그 프로세스의 자식이다([`concurrency.md`](../hermes/docs/contract/concurrency.md#공유-listener-가-바꾸는-경계) 의 "공유 listener 가 바꾸는 경계" 와 "무엇이 실행 공간 안에서 도는가", [ADR-20261008 / browser-gateway-token](../backend/docs/adr/archive/ADR-20261008-browser-gateway-token.md) 의 "맥락").
+**profile 을 나눈 것은 Hermes 안의 논리 경계다. OS 권한 경계가 아니다.** 공유 gateway 는 모든 profile 을 한 프로세스, 한 OS 계정으로 돌리고, 플러그인 MCP 서버는 그 프로세스의 자식이다([`concurrency.md`](../hermes/docs/contract/concurrency.md#공유-listener-가-바꾸는-경계) 의 "공유 listener 가 바꾸는 경계" 와 "무엇이 실행 공간 안에서 도는가").
 그래서 아래 표는 OS 권한과 서버의 권한 판정을 따로 적는다.
 
 확인 수준은 셋이다.
@@ -142,7 +161,7 @@ Hermes 가 Control Plane 을 부르는 반대 방향도 있고 토큰이 서로 
 | Control Plane → ACP 런타임(기본 꺼짐) | 에이전트 주인. 격리 단위가 주인마다 다르고, Hermes 가 아닌 런타임의 에이전트는 그룹에 공개하지 못한다 | **Control Plane 의 자식 프로세스.** 운영 설정의 명령이 띄우고, Control Plane 의 환경 변수는 물려주지 않는다 | **이 저장소가 막지 않는다.** 세션을 열 때 격리 단위마다 다른 작업 디렉터리를 알려 줄 뿐이고, 실제로 닿는 파일은 운영 설정의 띄우는 명령과 그 OS 격리가 정한다. 켜기 전에 Control Plane 의 비밀값 파일과 다른 격리 단위의 디렉터리에 닿지 않는지 확인하는 것이 배포 조건이다 | 그 격리 단위에 한 런타임 로그인 | **기능을 보류했다.** 설정으로 꺼져 있고 운영 에이전트는 모두 Hermes 다([런타임 추상화 설계](features/platform/runtime-abstraction/design.md) 의 「ACP 구현」 과 「배포 조건」) | 합성 검사: `AgentRuntimeTargetTest`(격리 단위가 주인마다 다름), `AgentLifecycleServiceTest`, `AgentAdminServiceTest`(그룹 공개 거절). 켤 때 운영 확인 필요: 배포 조건 |
 | Hermes → AI 모델 | **의도적으로 공유한다.** `SHARED_HOUSEHOLD` 에이전트는 그룹이 함께 쓰는 AI 계정이다. `DEDICATED` 만 그 profile 의 계정이다 | Hermes gateway | 해당 없음 | 그룹의 AI 계정이나 그 profile 의 계정 | 경계를 두지 않기로 했다([ADR-002](../backend/docs/adr/ADR-002-profile은-나누고-ai-계정은-가족이-함께-쓴다.md)). 사용량은 Control Plane 실행 기록이 사용자별로 센다. 개인 연동 권한과 다른 줄이다 | 소스, 구성 확인([「OAuth credential 은 여기서 빠진다」](../hermes/docs/contract/extension-points.md#oauth-credential-은-여기서-빠진다)) |
 | Hermes → Control Plane MCP | profile 의 `agent_token` 과 루트 session 서명. 사용자는 실행 기록에서 정한다 | Hermes gateway | 해당 없음 | profile 토큰 | `McpCallerResolver` 가 origin 실행의 사용자로만 기억, 결과물, 파일 공간, 위임을 연다([MCP 요청자](features/platform/mcp/flow.md#mcp-요청자)) | 합성 검사: `McpPrincipalTest`, `McpAgentToolsTest`, `McpArtifactWriteToolTest`, `McpFileSpacePutToolTest`, `RunTraceEndpointTest` |
-| 셸과 파일 도구(실행 공간) | 실행 공간 정책이 받는 profile 과 그 주인. 목록에 적은 profile 과, `isolate_unlisted` 를 켜면 목록 밖 named profile 도 공통 설정으로 받는다 | 사용자나 profile 마다 docker 컨테이너. 컨테이너 안은 root 이고 capability 를 줄였다 | 그 주인의 `/workspace`, 그 주인의 첨부(읽기 전용), 그 profile 의 스킬과 media cache, 플러그인 출력(읽기 전용), 운영 정책이 정한 읽기 전용 마운트 | 없음. 컨테이너에 비밀 env 를 넣지 않는다. 예외는 운영 정책이 그 profile 에 붙인 token 파일이고, 그 셸은 그 token 의 권한을 모두 쓴다([「profile 별 적용」](../hermes/docs/contract/sandbox.md#profile-별-적용)) | 대시보드 plugin 의 정책이 마운트를 정하고, 컨테이너 생성 본문을 검사하는 Docker proxy 가 bind 와 권한을 막는다. local 셸은 켜지 않고 `default` profile 은 거절한다([ADR-20261121 / sandbox-default-policy](../hermes/docs/adr/ADR-20261121-sandbox-default-policy.md)) | 합성 검사: `test_sandbox_attachments.py`, `test_sandbox_terminal.py`, `test_sandbox_policy.py`. 측정: [「측정 결과」](../hermes/docs/contract/sandbox.md#측정-결과). 운영 확인 필요: Docker proxy 정책, 전용 망, 같은 LAN 으로 나가는 길의 방화벽 |
+| 셸과 파일 도구(실행 공간) | 실행 공간 정책이 받는 profile 과 그 주인. 목록에 적은 profile 과, `isolate_unlisted` 를 켜면 목록 밖 named profile 도 공통 설정으로 받는다 | 사용자나 profile 마다 docker 컨테이너. 컨테이너 안은 root 이고 capability 를 줄였다 | 그 주인의 `/workspace`, 그 주인의 첨부(읽기 전용), 그 profile 의 스킬과 media cache, 플러그인 출력(읽기 전용), 운영 정책이 정한 읽기 전용 마운트 | 없음. 컨테이너에 비밀 env 를 넣지 않는다. 예외는 운영 정책이 그 profile 에 붙인 token 파일이고, 그 셸은 그 token 의 권한을 모두 쓴다([「profile 별 적용」](../hermes/docs/contract/sandbox.md#profile-별-적용)) | 대시보드 plugin 의 정책이 마운트를 정하고, 컨테이너 생성 본문을 검사하는 Docker proxy 가 bind 와 권한을 막는다. local 셸은 켜지 않고 `default` profile 은 거절한다([ADR-086](adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md)) | 합성 검사: `test_sandbox_attachments.py`, `test_sandbox_terminal.py`, `test_sandbox_policy.py`. 측정: [「측정 결과」](../hermes/docs/contract/sandbox.md#측정-결과). 운영 확인 필요: Docker proxy 정책, 전용 망, 같은 LAN 으로 나가는 길의 방화벽 |
 | 로컬 플러그인 MCP 프로세스 | 연결의 주인. 실행기가 도구 호출의 일회용 값 표식으로 Control Plane 에서 그 연결의 값을 받아 그 프로세스 env 에만 넣는다. | **Hermes 의 자식 프로세스. Hermes 와 모든 사용자의 플러그인이 같은 OS 계정이다.** 실행 공간 밖이다 | **Hermes 컨테이너의 파일 전체** | 연결 주인의 자격증명 | 호출마다 fos-ctx 가 Control Plane 에 묻고, 연결 주인과 실행의 사용자가 다르면 막는다. **OS 권한 경계는 없다**(아래 "경계 없음" 1) | 합성 검사: `ConnectorPolicyEndpointTest`, `ConnectorGuardSupportTest`, `ConnectorActionExecutionTest`, `test_connector_launcher.py`, `test_fos_ctx.py` |
 | 원격 플러그인 | 연결의 주인. 칸 있는 원격 플러그인은 바인딩마다 서명한 Control Plane 중계 주소로 붙고 값 사본이 없다. 중계로 옮기기 전의 옛 연결은 붙인 에이전트 profile 의 `.env` 에 사본이 있다 | Hermes gateway 가 Control Plane 중계에, 중계가 원격 서버에 붙는다. 옛 연결은 gateway 가 직접 붙는다 | 해당 없음 | 연결 주인의 자격증명 | 위와 같은 호출 판정. 중계는 주인의 실행이 받은 값 표식이 있는 도구 호출에만 값을 넣는다. **옛 연결의 사본은 profile `.env` 에 있어 같은 OS 계정의 프로세스가 읽는다**(아래 "경계 없음" 1) | 소스와 구성 확인(["플러그인 비밀값을 두는 곳"](#플러그인-비밀값을-두는-곳)) |
 | 에이전트의 「내 브라우저」 도구(`McpBrowserTabCalls.NAMES`) | Hermes → Control Plane MCP 구간이 정한 사용자. 사용자 스위치와 관리자 전체 스위치가 모두 켜져야 쓴다 | Control Plane 이 그 사용자 브라우저의 CDP 에 직접 닿는다. Hermes 쪽에는 브라우저 주소와 표식을 주지 않는다 | 그 사용자의 브라우저 탭 | 없음 | 도구는 요청자의 `user_browser` 줄만 고른다. 목록과 화면 읽기는 그 브라우저에서만 하고, 닫기, 열기, 화면 조작은 승인 카드로만 하고, 승인한 사람의 브라우저에서 한 번 돈다. **강제 경계는 MCP 토큰과 서명이다**(아래 「경계 없음」 1) | 합성 검사: `BrowserTabControlTest`(합성 사용자 둘), `McpBrowserTabToolsTest`(남의 카드 승인 거절, 스위치), `BrowserPageActsTest`(승인 때 화면에서만 조작) |
@@ -160,7 +179,7 @@ Hermes 가 Control Plane 을 부르는 반대 방향도 있고 토큰이 서로 
    profile `.env` 에는 그 profile 의 `API_SERVER_KEY`, AI provider key, Control Plane MCP 토큰도 있다.
    영향은 플러그인 하나의 코드나 의존이 뚫리면 모든 사용자의 플러그인 자격증명과 「내 브라우저」 로그인에 닿고, 다른 profile 로 실행을 띄우거나 그 profile 의 이름으로 Control Plane MCP 를 부를 수 있다는 것이다.
    그 이름으로 부르는 Control Plane MCP 에는 「내 브라우저」 도구도 든다. 그 profile 에서 도는 실행이 있고 스위치를 켠 사용자의 탭 목록과 화면 내용(글과 사진)에 닿고, 닫기, 열기, 화면 조작은 그 사용자의 승인을 거친다.
-   지금 막는 것은 이 저장소가 검토한 플러그인 코드뿐이다([ADR-20261008 / browser-gateway-token](../backend/docs/adr/archive/ADR-20261008-browser-gateway-token.md) 의 "맥락").
+   지금 막는 것은 이 저장소가 검토한 플러그인 코드뿐이다.
    호출 판정(연결 주인과 실행 사용자 비교)은 모델이 부르는 도구만 막고 프로세스 자체를 막지 않는다.
    설계 중인 개인 Claude 구독([Claude 구독 스펙](features/admin/claude-subscription/spec.md) DECISION8)은 사용자의 구독 토큰을 profile 환경 파일에 두어 이 범위에 든다.
    저장한 사이트 로그인과 간편인증의 설계는 Control Plane 데이터베이스에 두어 이 범위 밖이다. 멈춘 탭에 남을 수 있는 플러그인 스크립트는 [로그인 설계](features/browser/in-chat-login/design.md) DECISION5 가 다룬다.
@@ -172,7 +191,7 @@ Hermes 가 Control Plane 을 부르는 반대 방향도 있고 토큰이 서로 
    **처리: 받아들인다(2026-12-01).** 고치려면 profile 마다 gateway 프로세스와 OS 계정을 나눠야 하고 Hermes core 의 동작이다. 가족 밖 사용자를 받을 때 다시 본다.
 3. **실행 공간 밖에서 Hermes 프로세스 권한으로 도는 도구 경로가 남아 있다.**
    파일 도구의 존재 확인과 `text_to_speech` 의 출력 경로 쓰기다. 상한은 Hermes 의 경로 검사뿐이고 OS 계정 경계는 없다. 목록과 지금 상태는 [「같은 프로세스에 남는 구멍」](../hermes/docs/contract/sandbox.md#같은-프로세스에-남는-구멍) 이 갖는다.
-   **처리(2026-12-01).** `tts` 는 관리자만 켠다(`AgentToolPolicy`, `AgentToolPolicyTest`). 이미 켠 에이전트는 그대로 두고 주인은 끄거나 새로 켜지 못한다. 파일 도구의 존재 확인은 실행 공간이 있어야 켜지고 내용은 읽지 않아 받아들인다. `file` 은 주인 등급이다([ADR-20261203 / open-tool-tiers](adr/ADR-20261203-open-tool-tiers.md)).
+   **처리(2026-12-01).** `tts` 는 관리자만 켠다(`AgentToolPolicy`, `AgentToolPolicyTest`). 이미 켠 에이전트는 그대로 두고 주인은 끄거나 새로 켜지 못한다. 파일 도구의 존재 확인은 실행 공간이 있어야 켜지고 내용은 읽지 않아 받아들인다. `file` 은 주인 등급이다([에이전트 도구 기본 열기의 정한 규칙](features/agent/open-agent-tools/README.md#정한-규칙)).
 
 ## 모델 판단을 구조로 정하는 범위
 
@@ -199,7 +218,7 @@ LLM 은 최대한 자율적으로 판단하고, 서버 규칙은 최대한 없�
 **화면 카드는 모델이 읽은 내용을 그대로 보인다.** 고정 문구는 모델 글이 없을 때 보이는 단계 중립 문구 하나만 둔다.
 반례는 2026-12-18 원티드 로그인 카드다. 모델은 "이미 가입한 계정이 있어요" 화면을 맞게 읽었는데, 웹이 단계 값만 보고 고정된 휴대폰 승인 문구를 보여 사용자가 무엇을 해야 하는지 알 수 없었다.
 
-로그인 화면의 판단은 [ADR-20261223 / assistant-login-loop](adr/ADR-20261223-assistant-login-loop.md) 가 이 원칙에 맞춰 다시 정했고 아직 구현하지 않았다. 이 원칙과 어긋나는 지난 결정은 [ADR-081](../backend/docs/adr/ADR-081-살펴보기-결과는-답-끝의-구조화-블록으로-받고-control-plane-이-검사해-그린다.md), [ADR-093](../backend/docs/adr/ADR-093-문제-찾기는-살펴보기-결과의-문제-후보로-받고-control-plane-이-근거와-중복을-결정적으로-검사한다.md), [계획 카드 스펙](features/agent/plan-preview/spec.md) 의 DECISION33 에 개정 줄로 남겼다. 셋 다 구현했다.
+로그인 화면의 판단은 [ADR-20261223 / assistant-login-loop](../browser-image/docs/adr/ADR-20261223-assistant-login-loop.md) 가 이 원칙에 맞춰 다시 정했고 아직 구현하지 않았다. 살펴보기의 발견([ADR-081](../backend/docs/adr/ADR-081-살펴보기-결과는-답-끝의-구조화-블록으로-받고-control-plane-이-검사해-그린다.md))과 [문제 후보](features/proactive/proactive/README.md#문제-후보-규칙), [계획 카드](features/agent/plan-preview/spec.md)(DECISION33)도 이 원칙에 맞춰 바꿔 구현했다.
 
 판단의 수준, 축, 종류 같은 분류를 테이블 컬럼이나 enum으로 고정하지 않는다.
 모델이 좋아지면 판단이 더 세분화될 수 있어, 분류를 고정하면 모델을 바꿀 때마다 스키마와 코드를 함께 고쳐야 한다.
@@ -216,7 +235,7 @@ Control Plane은 안전 판정에 쓰는 값만 구조로 정하고, 나머지�
 - 코드가 정하는 것은 위 안전 경계와 모델이 판단할 재료를 모으는 일이다. 로그인에는 금융 호스트 목록이 없고, 금융 사이트의 로그인 값도 다른 사이트와 같은 기준으로 저장한다.
 - 서버는 모델이 낸 판단을 자기 규칙(주소 변화, 화면의 입력 칸 값)으로 다시 판정해 덮어쓰지 않는다(사용자 결정 2026-12-14). 모델 판단이 틀릴 수 있으면 다음 화면을 다시 모델에 보여 판단하게 한다. 반례는 로그인에서 "로그인 주소를 벗어나면 끝" 으로 보고 모델 판단을 건너뛰던 규칙과, 모델이 끝이라고 본 뒤 작업 탭을 다시 열어 그 결과로 판단을 뒤집던 확인이다.
 
-플러그인은 공식 API 호출을 연결하는 데 쓴다. 사용자 브라우저의 사이트 화면은 범용 도구와 작업 지식으로 다루고, 구매와 외부 게시의 안전 경계는 공통으로 적용한다. 화면 플러그인에서 옮기는 기준과 순서는 [ADR-20261213 / api-plugins-browser-playbooks](adr/ADR-20261213-api-plugins-browser-playbooks.md)와 [쇼핑 주문 스펙](features/connectors/shopping-order-by-model/spec.md)이 갖는다.
+플러그인은 공식 API 호출을 연결하는 데 쓴다. 사용자 브라우저의 사이트 화면은 범용 도구와 작업 지식으로 다루고, 구매와 외부 게시의 안전 경계는 공통으로 적용한다. 화면 플러그인에서 옮기는 기준과 순서는 [ADR-20261213 / api-plugins-browser-playbooks](../connectors/docs/adr/ADR-20261213-api-plugins-browser-playbooks.md)와 [쇼핑 주문 스펙](features/connectors/shopping-order-by-model/spec.md)이 갖는다.
 
 **첫 실패에서 실행을 끝내지 않는다**(사용자 결정 2026-12-15, 2026-12-16). 서버는 실패 까닭을 구조화해 모델에 돌려준다. 모델은 그 까닭과 최신 상태를 보고 기다리거나 다음 행동을 골라 다시 시도한다. 서버는 횟수나 시간의 상한을 지킨다. 로그인 시도 상한은 3번이다.
 
@@ -236,15 +255,15 @@ Control Plane은 안전 판정에 쓰는 값만 구조로 정하고, 나머지�
 | 사용자의 AI credential | Hermes 쪽. provider API key 는 profile `.env` 에 둔다. OAuth 로그인은 profile 에 자기 `auth.json` 이 없으면 여러 profile 이 Hermes 루트의 것을 함께 쓴다([Hermes 의 OAuth credential](../hermes/docs/contract/extension-points.md#oauth-credential-은-여기서-빠진다)) |
 | profile 의 API server key | 운영 서버의 mode 600 파일. 파일 이름이 profile 이름이다 |
 | Hermes 대시보드를 부를 토큰 | Control Plane 의 환경 변수와 그 plugin 의 환경 변수 |
-| 운영 정기 작업이 재시작 조회를 부를 토큰 | Control Plane 의 환경 변수(`CONNECTOR_OPS_TOKEN`)와 운영 정기 작업 쪽([ADR-20261204 / connector-apply](adr/ADR-20261204-connector-apply.md)) |
+| 운영 정기 작업이 재시작 조회를 부를 토큰 | Control Plane 의 환경 변수(`CONNECTOR_OPS_TOKEN`)와 운영 정기 작업 쪽([ADR-20261204 / connector-apply](../connectors/docs/adr/ADR-20261204-connector-apply.md)) |
 | 웹과 Control Plane 이 나눠 가지는 HMAC 비밀값 | 두 서비스의 환경 변수 |
-| 사용자 본문을 감싸는 KEK | 운영 서버의 파일. 데이터베이스 백업과 다른 자리에 둔다([ADR-20261008 / data-encryption](../backend/docs/adr/ADR-20261008-data-encryption.md)) |
+| 사용자 본문을 감싸는 KEK | 운영 서버의 파일. 데이터베이스 백업과 다른 자리에 둔다([ADR-20261008 / data-encryption](../backend/docs/adr/ADR-20261008-data-encryption.md)). Hermes 에는 주지 않는다. 주면 Hermes 의 플러그인과 셸이 대화와 기억까지 풀 수 있다 |
 | 사용자별·그룹별 데이터 key | `user_data_key` 에 KEK 로 감싼 채로 둔다. 그룹 key 는 그룹 기억을 암호화한다([ADR-20261103 / memory-encryption](../backend/docs/adr/ADR-20261103-memory-encryption.md)). 푼 key 는 Control Plane 메모리에만 있다 |
 | 사용자의 개인 구독 토큰(Claude 구독) | `app_user.provider_credentials` 에 주인의 데이터 key 로 감싼 암호문으로 둔다. KEK 나 데이터 key 를 쓸 수 없으면 저장하지 않는다([Claude 구독 설계](features/admin/claude-subscription/design.md) "토큰 보관") |
 | 웹 푸시 VAPID 키와 연락처 | 서버 비밀값 `server_secret` 의 `vapid`. 비밀 키를 KEK 로 감싼 채로 두고 관리자 화면 「서버 비밀값」 에서 서버가 새로 만든다. 바꾸면 등록 기기를 모두 비운다 |
 | 브라우저 서비스에 보낼 요청의 서명 | 서버 비밀값 `server_secret` 의 `browser_service`. 처음 쓸 때 Control Plane 이 만들어 KEK 로 감싼 채로 둔다. 관리자 화면에서 새로 만들지 않는다. 여기서 컨테이너마다의 열쇠를 계산해 그 컨테이너를 켜기 직전에 사용자 프로필 폴더의 주인만 읽는 파일로 넘기고, 이미지의 시작 스크립트가 읽은 뒤 지운다. 값과 열쇠, 서명은 로그와 응답에 넣지 않는다. KEK 가 없는 설치는 저장하지 않고 프로세스 메모리에만 둔다([브라우저 서비스 설계](features/browser/browser-service/design.md) 의 "열쇠") |
 | 사이트 로그인 아이디와 비밀번호 | `browser_saved_login` 에 주인의 데이터 key 로 감싼 암호문만 둔다. KEK 를 쓸 수 없으면 저장하지 않는다. 비밀번호는 어느 웹 응답에도 없고, 주인의 「저장한 로그인」 목록만 아이디를 보인다([ADR-20261201 / saved-login](adr/ADR-20261201-saved-login.md)) |
-| 간편인증 본인 정보(이름, 생년월일, 주민등록번호 뒷자리, 휴대폰 번호 등) | 같은 표의 `SIMPLE_AUTH` 줄에 주인의 데이터 key 로 감싼 암호문 하나로 둔다. 저장한 사이트의 화면에만 넣고, 목록은 이름과 휴대폰 뒤 네 자리, 앱 이름만 보인다. 주민등록번호 뒷자리는 어느 웹 응답에도 없다([서비스 연결 설계](features/connectors/chat-service-connection/design.md) 의 "PR8 본인 정보 저장"). 사람마다 한 줄로 바꾸고 주민등록번호 뒷자리를 저장하지 않기로 정했으며 아직 구현하지 않았다(같은 설계의 "PR9 본인 정보 한 벌과 인증 요청") |
+| 본인 정보(이름, 생년월일, 휴대폰 번호 등) | 같은 표의 `SIMPLE_AUTH` 줄에 사람마다 한 벌을 주인의 데이터 key 로 감싼 암호문 하나로 둔다. 사람이 연 대화의 본인 확인 화면에만 넣고, 프로필은 이름과 휴대폰 뒤 네 자리, 앱 이름만 보인다. 주민등록번호 뒷자리는 저장하지 않는다([서비스 연결 설계](features/connectors/chat-service-connection/design.md) 의 "PR8 본인 정보 저장") |
 | 플러그인 OAuth 앱 client secret | 서버 비밀값 `server_secret` 의 `oauth_app:` 줄. 관리자가 넣는다. 줄 이름은 [플러그인 OAuth 연결 설계](features/connectors/connector-oauth/design.md) 의 「서버 비밀값 줄」 이 갖는다 |
 | 단추 연결 서명 비밀 | 서버 비밀값 `server_secret` 의 `connector_oauth_signing`. 처음 쓸 때 Control Plane 이 만든다(같은 「서버 비밀값 줄」) |
 
@@ -257,9 +276,9 @@ profile key 와 AI credential 은 아직 운영 서버의 파일과 Hermes 쪽�
 
 요청 record 의 문자열 표현, 외부 오류, 로그와 응답에 비밀 원문을 남기지 않는다.
 `connector_action` 은 도구 호출마다의 판정과 승인 줄을 저장한다. 인자 원문은 승인 줄에만 두고 주인에게만 보인다. 관리자 목록에는 넣지 않는다.
-실패한 도구 호출의 인자만 비밀값, 토큰 모양, 식별자, 개인 식별 값 형식을 가린 값으로 실행 기록(`execution_event.failed_arguments`)과 Control Plane 로그의 실패 한 줄에 남긴다(사용자 결정 2026-12-14). 플러그인이 비밀 인자를 선언한 도구는 이 두 곳과 작업 기록에 값을 모두 가린 인자의 모양만 남긴다. 실패한 플러그인 도구의 선언을 찾지 못하면 인자를 통째로 가린다([ADR-20261225 / plugin-secret-arguments](adr/ADR-20261225-plugin-secret-arguments.md)). 원문은 어디에도 남기지 않는다. 규칙은 [실행 추적 설계](features/agent/run-trace/design.md) 의 "실패한 호출의 인자" 가 갖는다.
+실패한 도구 호출의 인자만 비밀값, 토큰 모양, 식별자, 개인 식별 값 형식을 가린 값으로 실행 기록(`execution_event.failed_arguments`)과 Control Plane 로그의 실패 한 줄에 남긴다(사용자 결정 2026-12-14). 플러그인이 비밀 인자를 선언한 도구는 이 두 곳과 작업 기록에 값을 모두 가린 인자의 모양만 남긴다. 실패한 플러그인 도구의 선언을 찾지 못하면 인자를 통째로 가린다([ADR-20261225 / plugin-secret-arguments](../connectors/docs/adr/ADR-20261225-plugin-secret-arguments.md)). 원문은 어디에도 남기지 않는다. 규칙은 [실행 추적 설계](features/agent/run-trace/design.md) 의 "실패한 호출의 인자" 가 갖는다.
 
-**칸 값의 원본은 `connector_connection` 의 암호문 칸이다.** 주인의 데이터 key 로 감싸 둔다([ADR-20261202 / connector-secrets](adr/ADR-20261202-connector-secrets.md), [사용자 비밀값 보관 설계](features/platform/user-secret-store/design.md)).
+**칸 값의 원본은 `connector_connection` 의 암호문 칸이다.** 주인의 데이터 key 로 감싸 둔다([ADR-20261202 / connector-secrets](../connectors/docs/adr/ADR-20261202-connector-secrets.md), [사용자 비밀값 보관 설계](features/platform/user-secret-store/design.md)).
 중계 대상이 아닌 원격 플러그인(칸이 없거나 카탈로그가 원격 선언을 내지 않음)의 사본만 Hermes 쪽에 남는다. 대시보드 plugin 은 옛 보관 파일과 OAuth 파일을 쓰지도 읽지도 않는다.
 
 | 어디 | 무엇 | 언제 지워지는가 |

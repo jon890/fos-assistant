@@ -34,7 +34,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <p>에이전트 만들기(소개 포함), 성격 틀 쓰기, 기본 도구 켜기, 붙이기를 차례로 부르고, 중간에 실패하면 만든 에이전트를 지운다. 순서와 까닭은
  * docs/features/agent/agent-team/flow.md 의 「전문 에이전트 만들기」 가 갖는다. 셸 계열은 운영 기본 도구에 들어 있고, 정책이 받지 않거나
- * 쓰기가 실패하면 셸 없이 이어 간다(ADR-20261203 / open-tool-tiers).
+ * 쓰기가 실패하면 셸 없이 이어 간다.
  *
  * <p>자기 트랜잭션을 두지 않는다. 부르는 단계가 저마다 잠그고 커밋하고, profile 만들기와 설치는 트랜잭션 밖의 외부 호출이다.
  * 하나로 묶으면 외부 호출 동안 잠금을 쥔다.

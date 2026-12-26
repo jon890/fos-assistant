@@ -3,6 +3,8 @@
 스펙은 [`spec.md`](spec.md)(확인 2026-12-03)다. PR 마다 이 설계를 쓰고, 구현이 설계와 달라지면 그 PR 이 이 문서를 고친다.
 PR1(비서 이름), PR2(비서 캐릭터와 움직임 상태), PR3(전문 에이전트 캐릭터)을 설계했다. PR3 은 PR2 의 그림 부품과 상태 판정을 이어 쓰고, 웹과 Control Plane 카드 응답의 칸 하나(`delegationIds`)를 바꾼다.
 
+개정(2026-12-26, [골라 쓰는 비서 모습 설계](../assistant-avatars/design.md)): 젤리는 아바타 팩 하나가 됐다. 아래의 `AgentJelly` 는 팩의 그림(`web/src/avatars/packs/jelly/`)이고 자리마다 `AvatarFigure` 가 고른 팩을 그린다. `globals.css` 의 젤리 토큰과 젤리 절은 같은 폴더의 `figure.css`, `jelly-tint-*` 는 `avatar-tint-*`, `lib/jelly-mood.ts` 는 `lib/avatar-look.ts` 다. 상태 고르기와 젤리의 모습은 그대로다.
+
 ## 요구사항 연결
 
 | ID | 해결 방법 |

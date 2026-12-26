@@ -61,7 +61,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 지문({@link PageRead#screen(List)})이 승인 때와 같은지, 요소가 사람만 할 요소({@code human_only})인지, 쓰기 단계의 작업 기록을 남겼는지를 보내기 전에
  * 본다. 걸리면 조작 요청을 보내지 않는다. 서비스는 받은 대상이 지금 화면에 그대로일 때만 단계를 한다.
  *
- * <p>하는 동안 그 창을 에이전트가 쥔 창으로 두어 사람에게 보기 전용으로 보인다. 사람이 「직접 할게요」 로 넘겨받으면 그 조작의 번호로 멈춤을 보내 남은 단계를
+ * <p>하는 동안 그 창을 에이전트가 쥔 창으로 두어 사람에게 보기 전용으로 보인다. 사람이 카드로 넘겨받으면 그 조작의 번호로 멈춤을 보내 남은 단계를
  * 하지 않게 한다. 결과에 화면 글과 넣은 글을 넣지 않는다.
  */
 @Slf4j
@@ -77,7 +77,7 @@ public class BrowserPageActs {
     private final BrowserWindowLink targets;
     private final BrowserScreenLink service;
     private final BrowserAgentTabs agentTabs;
-    private final BrowserHumanHold holds;
+    private final BrowserHumanStops stops;
     private final BrowserOwnership owners;
     private final BrowserUsage usage;
     private final UserBrowserService browsers;
@@ -244,7 +244,8 @@ public class BrowserPageActs {
             return result;
         }
         if (owners.human(browserKey.userId())) {
-            return new PageActResult(PageActStatus.TAKEN_OVER, result.done(), tabId).with(result.dialogs());
+            // 넘기기만 하는 호출은 브라우저에 보낸 조작이 없어 됐을 수 있는 일도 없다
+            return new PageActResult(sending.isEmpty() ? PageActStatus.TAKEN_BEFORE : PageActStatus.TAKEN_OVER, result.done(), tabId).with(result.dialogs());
         }
         if (sending.size() < steps.size()) {
             // 사람만 할 요소나 허락 밖의 단계, 한 요청에 담기지 않는 단계 앞까지만 보냈다. 한 것까지 알리고 남은 단계를 멈춘다
@@ -495,7 +496,7 @@ public class BrowserPageActs {
 
 
     /**
-     * 그 창을 에이전트가 쥔 창으로 두고 조작 요청 한 번을 보낸다. 「직접 할게요」 회수 감시에 멈춤을 등록하고, 등록 직후에 잠금을 다시 본다. 사람이 가져갔으면 보내지
+     * 그 창을 에이전트가 쥔 창으로 두고 조작 요청 한 번을 보낸다. 사람 차지 감시에 멈춤을 등록하고, 등록 직후에 잠금을 다시 본다. 사람이 가져갔으면 보내지
      * 않는다. 보낸 뒤 가져가면 감시가 이 조작의 번호로 멈춤을 보낸다. 멈춤은 따로 띄워 가져오기가 그 답을 기다리지 않는다.
      */
     private Sent exchange(BrowserKey browserKey, RunningBrowser browser, ScreenRead seen, BrowserScreenLink.Rules rules, List<ActStep> steps) {
@@ -504,7 +505,7 @@ public class BrowserPageActs {
         String actId = UUID.randomUUID().toString();
         AtomicBoolean taken = new AtomicBoolean();
         try (BrowserUsageHandle held = agentTabs.hold(browserId, seen.tabId());
-            BrowserUsageHandle watched = holds.watch(browserId, () -> {
+            BrowserUsageHandle watched = stops.watch(browserId, () -> {
                 if (taken.compareAndSet(false, true)) {
                     background.start("browser-act-stop", () -> stop(target, actId));
                 }
@@ -706,7 +707,7 @@ public class BrowserPageActs {
         raw.put("option", selecting ? step.option() : "");
         String target = host == null || host.isBlank() ? "내 브라우저" : host;
         String verb = typing ? "글자를 넣었다" : selecting ? "고르기를 했다" : "누르기를 했다";
-        return workLogs.record(new WorkLogEntry(actLog.context(), WorkLogKind.BROWSER, target, target + " 에서 " + verb, actLog.keyPrefix() + ":" + index,
+        return workLogs.record(new WorkLogEntry(actLog.context(), WorkLogKind.BROWSER, target, target + "에서 " + verb, actLog.keyPrefix() + ":" + index,
             ToolDetailRedactor.redactArguments(JSON.writeValueAsString(raw)))).id();
     }
 }
