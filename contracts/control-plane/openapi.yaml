@@ -1,8 +1,9 @@
 openapi: 3.0.3
 info:
   title: Control Plane API
-  version: 53.1.0
+  version: 53.2.0
   description: |
+    53.2.0 은 아침 브리핑과 예약 작업을 정해진 시각을 기다리지 않고 한 번 돌리는 `POST /api/v1/briefing/runs`, `POST /api/v1/tasks/{taskId}/runs` 를 더한다. 시작했는지, 기다리는지, 이미 진행 중인지, 돌리지 않은 까닭이 무엇인지 `RunNowResult` 로 답한다.
     53.1.0 은 예약 작업 응답(`TaskView`)에 비서가 적은 지시를 사용자가 아직 확인하지 않았는지 알리는 `instructionUnconfirmed` 를, 고치기 요청에 그 지시를 보고 확인했다는 선택 칸 `confirmInstruction` 을 더한다. 지시에 화면에 보이지 않는 문자가 있으면 `TASK_INSTRUCTION_HIDDEN_CHARACTERS`(400)로 거절한다.
     53.0.0 은 에이전트마다 읽을 기억 영역을 고르던 `GET`, `PUT /api/v1/admin/agents/{code}/memory-collections` 와 그 요청, 응답 스키마를 지운다. 어느 에이전트든 실행을 요청한 사람의 기억을 모든 영역에서 읽는다.
     52.9.0 은 고른 비서 아바타 팩의 이름을 저장하는 `PUT /api/v1/me/avatar-pack` 을 더하고, 내 정보(`MeView`)에 `avatarPack` 을 더한다. 고른 적이 없으면 null 이다.
