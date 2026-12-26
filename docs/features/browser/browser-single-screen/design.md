@@ -1,5 +1,7 @@
 # 브라우저 화면 하나 기술 설계
 
+고침: 2026-12-25 [일마다 브라우저 스펙](../browser-per-subtask/spec.md) DECISION5 가 "직접 할게요" 와 "돌려주기" 를 없앤다. 사람은 비서가 입력을 부탁한 열린 카드로만 화면을 쓴다. 아래에서 그 단추와 사람 잠금(`human_held_at`)을 다루는 줄은 지난 기록이다.
+
 스펙은 [spec.md](spec.md)(사용자 확인 2026-12-08)다. 이 문서는 PR1(backend 와 비서 도구 안내), PR2(web 과 그 API), 플러그인마다 PR 의 경계와 상세를 갖는다.
 결정의 이유와 기각한 대안은 [ADR-20261210 / browser-single-screen](../../../../browser-image/docs/adr/ADR-20261210-browser-single-screen.md) 이 갖는다.
 이 설계는 [브라우저 잠금 설계](../browser-lock/design.md) 의 주인 판정과 차례 줄 위에서 돈다. 주인 판정, 가져오기와 돌려주기, 승인한 실행의 줄 서기는 그 설계 그대로이고, 이 문서는 탭이 걸린 부분과 붙잡기만 바꾼다.
