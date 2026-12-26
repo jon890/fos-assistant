@@ -1,6 +1,5 @@
 import { expect, test } from "./fixtures.ts";
-import { startNextCondition } from "./next-condition.ts";
-import { settingsButton, waitForStartComposer } from "./helpers.ts";
+import { openStart, settingsButton, waitForStartComposer } from "./helpers.ts";
 import {
   cleanupMemories,
   confirmDelete,
@@ -86,10 +85,11 @@ function leavingSeen(page: Page) {
 test("기억은 생기고 지워질 때만 움직이고 다시 읽지 못해도 남은 줄이 보인다", async ({
   page,
 }, testInfo) => {
+  const refreshTitle = `목록 갱신 ${testInfo.project.name} ${Date.now()}`;
+  await recordLeavingRows(page);
+
   await test.step("새 기억은 등장 움직임을 갖고 지운 기억은 나가는 움직임을 거쳐 사라진다", async () => {
     const title = `움직임 기억 ${testInfo.project.name} ${Date.now()}`;
-    await recordLeavingRows(page);
-    const refreshTitle = `목록 갱신 ${testInfo.project.name} ${Date.now()}`;
     await createMemory(page, {
       scope: "USER",
       title: refreshTitle,
@@ -121,22 +121,12 @@ test("기억은 생기고 지워질 때만 움직이고 다시 읽지 못해도 
       (await leavingSeen(page)).length,
       "사라지기 전에 data-leaving 이 붙은 기억 수",
     ).toBe(1);
-    await cleanupMemories(page, [title, refreshTitle]);
   });
 
   await test.step("기억을 지운 뒤 목록을 다시 읽지 못해도 남은 줄이 투명한 채로 있지 않다", async () => {
-    await startNextCondition(page);
-    const title = `움직임 다시 읽기 실패 ${testInfo.project.name} ${Date.now()}`;
-    await recordLeavingRows(page);
-    await createMemory(page, {
-      scope: "USER",
-      title,
-      content: "다시 읽기가 실패하는 기억",
-    });
-    await page.goto("/memory");
-    const item = memoryRow(page, title);
-    await expect(item).toBeVisible();
-    await openRow(page, title);
+    // 앞 단계가 남긴 기억을 지운다. 화면을 다시 열지 않아 앞에서 사라진 줄 하나가 이미 적혀 있다.
+    const item = memoryRow(page, refreshTitle);
+    await openRow(page, refreshTitle);
 
     try {
       // 지우기 요청은 그대로 보내 성공시키고, 뒤이어 목록을 다시 읽는 요청만 실패시킨다.
@@ -180,11 +170,11 @@ test("기억은 생기고 지워질 때만 움직이고 다시 읽지 못해도 
       ).toBe("1");
       expect(
         (await leavingSeen(page)).length,
-        "다시 읽기 전에 data-leaving 이 붙은 기억 수",
-      ).toBe(1);
+        "다시 읽기 전에 data-leaving 이 붙은 기억 수(앞 단계의 하나를 더한다)",
+      ).toBe(2);
     } finally {
       await page.unroute("**/api/memories");
-      await cleanupMemories(page, [title]);
+      await cleanupMemories(page, [refreshTitle]);
     }
   });
 });
@@ -206,10 +196,17 @@ async function goToAppearance(page: Page) {
 test("대화와 화면 틀은 새로 생긴 것만 움직이고 다시 만들어지지 않는다", async ({
   page,
 }) => {
+  // 한 대화를 이어서 본다. 화면을 여는 시간이 이 검사의 대부분이다.
+  const composer = page.getByRole("textbox", { name: "메시지" });
   await test.step("새로 보낸 줄만 등장 움직임을 갖고 답이 저장된 뒤와 대화를 다시 연 뒤에는 움직이지 않는다", async () => {
     const release = await holdChatStream(page);
     try {
       await page.goto("/");
+      // 첫 메시지를 보내 주소가 바뀐 뒤에도 같은 입력창인지 이 표시로 본다.
+      await expect(composer).toBeVisible();
+      await composer.evaluate((node) =>
+        node.setAttribute("data-probe", "composer"),
+      );
       await send(page, "등장 움직임 검사");
 
       const bubble = page.getByTestId("user-message");
@@ -263,6 +260,11 @@ test("대화와 화면 틀은 새로 생긴 것만 움직이고 다시 만들어
         (await animationOf(page.getByTestId("assistant-body"))).name,
         "저장된 답 본문",
       ).toBe("none");
+      await expect(page).toHaveURL(/\/chat\/[^/]+$/);
+      await expect(
+        composer,
+        "주소가 바뀐 뒤에도 입력창이 같은 DOM 노드다",
+      ).toHaveAttribute("data-probe", "composer");
 
       await page.reload();
       await expect(bubble).toBeVisible();
@@ -280,9 +282,6 @@ test("대화와 화면 틀은 새로 생긴 것만 움직이고 다시 만들어
   });
 
   await test.step("작업 과정 블록은 높이가 transition 으로 바뀌고 접힌 내용은 보이지 않는다", async () => {
-    await startNextCondition(page);
-    await page.goto("/");
-    await send(page, "작업 과정 펼침 검사");
     const block = page
       .locator('[data-testid="activity-block"][data-mode="saved"]')
       .last();
@@ -335,8 +334,6 @@ test("대화와 화면 틀은 새로 생긴 것만 움직이고 다시 만들어
   });
 
   await test.step("화면을 옮기면 본문만 바뀌고 화면 틀은 같은 DOM 노드로 남는다", async () => {
-    await startNextCondition(page);
-    await page.goto("/");
     // 탭 바와 옆 막대는 네 곳을 오가도 그대로 남는다.
     const shell = page.getByRole("navigation", { name: "주요 화면" });
     await expect(shell).toBeVisible();
@@ -352,37 +349,77 @@ test("대화와 화면 틀은 새로 생긴 것만 움직이고 다시 만들어
       "표시를 붙인 화면 틀의 수",
     ).toBe(1);
   });
-
-  await test.step("첫 메시지를 보내 주소가 바뀌어도 대화가 다시 만들어지지 않는다", async () => {
-    await startNextCondition(page);
-    await page.goto("/");
-    const composer = page.getByRole("textbox", { name: "메시지" });
-    await expect(composer).toBeVisible();
-    await composer.evaluate((node) =>
-      node.setAttribute("data-probe", "composer"),
-    );
-
-    await send(page, "주소가 바뀌는 첫 메시지 검사");
-    await expect(page).toHaveURL(/\/chat\/[^/]+$/);
-    await expect(page.getByTestId("assistant-message")).toBeVisible({
-      timeout: 30_000,
-    });
-    await expect(page.getByRole("button", { name: "답 복사" })).toBeVisible({
-      timeout: 30_000,
-    });
-    await expect(
-      composer,
-      "주소가 바뀐 뒤에도 입력창이 같은 DOM 노드다",
-    ).toHaveAttribute("data-probe", "composer");
-  });
 });
 
 test("펼치는 내용은 밀리지 않고, 움직임을 줄이면 말풍선과 입력창, 새 메시지, 화면 이동이 바로 바뀐다 @both", async ({
   page,
 }, testInfo) => {
+  // 한 대화를 이어서 본다. 화면을 열기 전에 시작한 전환과 스크롤을 적을 곳을 둔다.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  // 짧은 전환은 끝난 뒤 읽으면 놓친다. 시작한 전환의 속성을 모두 적어 둔다.
+  await page.addInitScript(() => {
+    const properties = new Set<string>();
+    (
+      window as unknown as { startedTransitions: Set<string> }
+    ).startedTransitions = properties;
+    document.addEventListener("transitionrun", (event) =>
+      properties.add(event.propertyName),
+    );
+  });
+  await page.addInitScript(() => {
+    const behaviors: unknown[] = [];
+    (window as unknown as { scrollBehaviors: unknown[] }).scrollBehaviors =
+      behaviors;
+    const original = Element.prototype.scrollTo;
+    Element.prototype.scrollTo = function (this: Element, ...args: unknown[]) {
+      const options = args[0];
+      if (typeof options === "object" && options !== null)
+        behaviors.push((options as ScrollToOptions).behavior);
+      return (original as (...rest: unknown[]) => void).apply(this, args);
+    } as typeof Element.prototype.scrollTo;
+  });
+
+  await test.step("줄인 움직임에서 첫 메시지를 보내면 입력창 칸의 크기가 바로 바뀌고 말풍선은 흐려짐만 한다", async () => {
+    const release = await holdChatStream(page);
+    try {
+      await openStart(page);
+      // 줄이 많은 답이라 아래 단계가 위로 올려 볼 수 있다.
+      await send(page, "긴 답 스트림 검사");
+      await expect(page.getByTestId("pending-assistant")).toBeVisible();
+      // transitionrun 은 스타일이 바뀐 다음 그림에서 온다. 두 그림을 기다려 크기의 전환이 있었다면 적힌 뒤에 읽는다.
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+          ),
+      );
+      // 전환을 적는 수집기가 동작하는지 단추의 색 전환으로 확인한다.
+      await expect
+        .poll(() => startedTransitions(page))
+        .toContain("background-color");
+      const moved = (await startedTransitions(page)).filter((property) =>
+        /^(flex|margin|padding|width|height|transform|translate|scale|grid|top|left|right|bottom)/.test(
+          property,
+        ),
+      );
+      expect(moved, "이동하거나 크기가 변하는 전환").toEqual([]);
+      // 말풍선은 이동하지 않고 흐려짐만 한다.
+      for (const name of ["user-message", "pending-assistant"])
+        expect(await animationOf(page.getByTestId(name)), name).toEqual({
+          name: "fade-in",
+          duration: "0.1s",
+        });
+    } finally {
+      release();
+    }
+    await expect(page.getByRole("button", { name: "답 복사" })).toBeVisible({
+      timeout: 30_000,
+    });
+  });
+
   await test.step("작업 과정 블록을 펼치는 동안 단추를 화면에 맞춰도 안쪽 내용이 스크롤로 밀리지 않는다", async () => {
-    await page.goto("/");
-    await send(page, "펼치는 중 스크롤 검사");
+    // 앞 단계의 답에 달린 블록이다. 펼치는 transition 은 움직임을 줄이지 않았을 때 있다.
+    await page.emulateMedia({ reducedMotion: "no-preference" });
     const block = page
       .locator('[data-testid="activity-block"][data-mode="saved"]')
       .last();
@@ -420,72 +457,14 @@ test("펼치는 내용은 밀리지 않고, 움직임을 줄이면 말풍선과 
     expect(probe.scrollTop, "안쪽 칸은 스크롤되지 않는다").toBe(0);
   });
 
-  await test.step("줄인 움직임에서 첫 메시지를 보내면 입력창 칸의 크기가 바로 바뀐다", async () => {
-    await startNextCondition(page);
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    // 짧은 전환은 끝난 뒤 읽으면 놓친다. 시작한 전환의 속성을 모두 적어 둔다.
-    await page.addInitScript(() => {
-      const properties = new Set<string>();
-      (
-        window as unknown as { startedTransitions: Set<string> }
-      ).startedTransitions = properties;
-      document.addEventListener("transitionrun", (event) =>
-        properties.add(event.propertyName),
-      );
-    });
-    const release = await holdChatStream(page);
-    try {
-      await page.goto("/");
-      await send(page, "줄인 움직임 입력창 검사");
-      await expect(page.getByTestId("pending-assistant")).toBeVisible();
-      // transitionrun 은 스타일이 바뀐 다음 그림에서 온다. 두 그림을 기다려 크기의 전환이 있었다면 적힌 뒤에 읽는다.
-      await page.evaluate(
-        () =>
-          new Promise<void>((resolve) =>
-            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-          ),
-      );
-      // 전환을 적는 수집기가 동작하는지 단추의 색 전환으로 확인한다.
-      await expect
-        .poll(() => startedTransitions(page))
-        .toContain("background-color");
-      const moved = (await startedTransitions(page)).filter((property) =>
-        /^(flex|margin|padding|width|height|transform|translate|scale|grid|top|left|right|bottom)/.test(
-          property,
-        ),
-      );
-      expect(moved, "이동하거나 크기가 변하는 전환").toEqual([]);
-    } finally {
-      release();
-    }
-    await expect(page.getByRole("button", { name: "답 복사" })).toBeVisible({
-      timeout: 30_000,
-    });
-  });
-
   await test.step("줄인 움직임에서 「새 메시지」 단추는 바로 내려간다", async () => {
-    await startNextCondition(page);
-    await page.addInitScript(() => {
-      const behaviors: unknown[] = [];
-      (window as unknown as { scrollBehaviors: unknown[] }).scrollBehaviors =
-        behaviors;
-      const original = Element.prototype.scrollTo;
-      Element.prototype.scrollTo = function (
-        this: Element,
-        ...args: unknown[]
-      ) {
-        const options = args[0];
-        if (typeof options === "object" && options !== null)
-          behaviors.push((options as ScrollToOptions).behavior);
-        return (original as (...rest: unknown[]) => void).apply(this, args);
-      } as typeof Element.prototype.scrollTo;
-    });
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.goto("/");
+    const scrollBehaviors = () =>
+      page.evaluate(
+        () =>
+          (window as unknown as { scrollBehaviors: unknown[] }).scrollBehaviors,
+      );
     const composer = page.getByRole("textbox", { name: "메시지" });
-    await composer.fill("긴 답 스트림 검사");
-    await page.getByRole("button", { name: "보내기" }).click();
-
     const scroll = page.getByTestId("message-scroll");
     await expect(page.getByTestId("assistant-message")).toHaveCount(1);
     await composer.fill("새 메시지 단추 검사");
@@ -504,13 +483,14 @@ test("펼치는 내용은 밀리지 않고, 움직임을 줄이면 말풍선과 
     await page.getByRole("button", { name: "보내기" }).click();
     const jump = page.getByRole("button", { name: "새 메시지" });
     await expect(jump).toBeVisible();
+    const before = (await scrollBehaviors()).length;
     await jump.click();
     await expect(jump).toHaveCount(0);
-    const behaviors = await page.evaluate(
-      () =>
-        (window as unknown as { scrollBehaviors: unknown[] }).scrollBehaviors,
-    );
-    expect(behaviors, "단추가 부른 scrollTo 의 behavior").toContain("auto");
+    const behaviors = await scrollBehaviors();
+    expect(
+      behaviors.slice(before),
+      "단추가 부른 scrollTo 의 behavior",
+    ).toContain("auto");
     expect(behaviors).not.toContain("smooth");
     await expect
       .poll(() =>
@@ -522,37 +502,8 @@ test("펼치는 내용은 밀리지 않고, 움직임을 줄이면 말풍선과 
       .toBeLessThanOrEqual(1);
   });
 
-  await test.step("줄인 움직임에서 말풍선은 이동하지 않고 흐려짐만 한다", async () => {
-    if (testInfo.project.name !== "desktop") return;
-    await startNextCondition(page);
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    const release = await holdChatStream(page);
-    try {
-      await page.goto("/");
-      await send(page, "줄인 움직임 말풍선 검사");
-      const bubble = page.getByTestId("user-message");
-      await expect(bubble).toBeVisible();
-      expect(await animationOf(bubble)).toEqual({
-        name: "fade-in",
-        duration: "0.1s",
-      });
-      expect(await animationOf(page.getByTestId("pending-assistant"))).toEqual({
-        name: "fade-in",
-        duration: "0.1s",
-      });
-    } finally {
-      release();
-    }
-    await expect(page.getByRole("button", { name: "답 복사" })).toBeVisible({
-      timeout: 30_000,
-    });
-  });
-
   await test.step("줄인 움직임에서 화면을 옮겨도 본문 제목이 보인다", async () => {
     if (testInfo.project.name !== "desktop") return;
-    await startNextCondition(page);
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.goto("/");
     await goToAppearance(page);
     // 본문 제목이 보이는 것은 goToAppearance 가 단언한다.
     const wrapper = page.locator(".animate-screen-in");

@@ -355,7 +355,7 @@ export function createEventRoutes(
         tool: "fake-tool",
         duration: 0.1,
         preview: redactDetail ? TOOL_DETAIL_SAMPLE : "",
-        error: run.input === "병렬 하위 에이전트 검사",
+        error: false,
       });
       event({ event: "tool.started", tool: "fake-reader", preview: "started" });
       event({
@@ -440,44 +440,7 @@ export function createEventRoutes(
         )!.observation!.parentStreamClosedAt = new Date().toISOString();
         return;
       }
-      if (run.input === "병렬 하위 에이전트 검사") {
-        const first = {
-          subagent_id: "sa-first",
-          goal: "첫째 조사",
-          model: "model-first",
-          child_session_id: "child-first",
-          task_index: 0,
-          task_count: 2,
-        };
-        const second = {
-          subagent_id: "sa-second",
-          goal: "둘째 조사",
-          model: "model-second",
-          child_session_id: "child-second",
-          task_index: 1,
-          task_count: 2,
-        };
-        event({ event: "subagent.start", ...first });
-        event({ event: "subagent.start", ...second });
-        event({
-          event: "subagent.complete",
-          ...second,
-          model: "model-second",
-          status: "completed",
-          duration_seconds: 2,
-          input_tokens: 200,
-          output_tokens: 20,
-        });
-        event({
-          event: "subagent.complete",
-          ...first,
-          model: "model-first",
-          status: "completed",
-          duration_seconds: 1,
-          input_tokens: 100,
-          output_tokens: 10,
-        });
-      } else if (run.input === "하위 에이전트 칸 검사") {
+      if (run.input === "하위 에이전트 칸 검사") {
         const subagent = {
           subagent_id: "sa-1",
           goal: "숙소 후보를 조사한다",
