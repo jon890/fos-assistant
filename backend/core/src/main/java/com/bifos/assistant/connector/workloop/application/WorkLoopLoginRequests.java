@@ -66,6 +66,8 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
     /** 연결하려고 바꾼 사이트의 화면에 로그인 칸이 없었을 때 비서에게만 보내는 글이다. 연결 확인은 연결 도구만 하므로 그 도구를 다시 부르게 한다. */
     private static final String CONNECT_AGAIN = "사용자가 연결할 사이트를 %s 로 바꾸기로 골랐다. 열어 둔 탭에 로그인 칸이 보이지 않아 로그인 카드는 띄우지 않았다. "
         + "service_connect 를 url=그 사이트의 로그인 주소, then=%s 로 다시 불러 연결을 마친다. 앞에서 읽은 화면과 요소 번호는 오래됐으니 쓰지 않는다. 연결을 확인하기 전에는 연결됐다고 말하지 않는다.";
+    /** 연결한 뒤 할 일이 남았을 때만 {@link #CONNECT_AGAIN} 에 덧붙인다. */
+    private static final String THEN_WORK = " 도구가 이미 로그인됐거나 연결됐다고 답해도 거기서 끝내지 않고 맡은 일을 이어 간다.";
     /** 로그인 카드 없이 끝난 결과다. 사람이 마칠 카드가 없으므로 서버가 대화를 이어 준다. */
     private static final Set<String> WITHOUT_CARD = Set.of(BrowserLoginRequests.NOT_LOGIN, BrowserLoginRequests.RELOGGED, BrowserLoginRequests.REFRESHED);
 
@@ -321,7 +323,7 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
     private static Optional<String> withoutCard(SiteChangePlan plan, LoginCardResult result) {
         ServiceConnectArgs connect = plan.connect();
         if (connect != null && result.is(ServiceConnectRequests.NOT_LOGIN_PAGE)) {
-            return Optional.of(CONNECT_AGAIN.formatted(plan.site(), connect.then()));
+            return Optional.of(CONNECT_AGAIN.formatted(plan.site(), connect.then()) + (connect.then() ? THEN_WORK : ""));
         }
         // 연결만 부탁했으면 연결됐다는 알림 줄이 이미 남아 더 할 일이 없다
         boolean connected = connect != null && !connect.then() && result.is(BrowserLoginRequests.RELOGGED);

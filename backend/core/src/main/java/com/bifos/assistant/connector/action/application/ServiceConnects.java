@@ -37,6 +37,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.BiFunction;
 import java.util.function.Predicate;
 import java.util.stream.IntStream;
 import lombok.RequiredArgsConstructor;
@@ -76,7 +77,7 @@ class ServiceConnects implements ServiceConnectRequests {
 
 
     @Override
-    public Map<String, Object> connect(CurrentUser user, Long originExecutionId, String url, boolean then, boolean start) {
+    public Map<String, Object> connect(CurrentUser user, Long originExecutionId, String url, boolean then, boolean start, BiFunction<String, String, Optional<String>> shownCode) {
         AgentExecution origin = executions.findById(originExecutionId)
             .orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN, "no origin execution"));
         if (origin.conversationId() == null) {
@@ -94,7 +95,7 @@ class ServiceConnects implements ServiceConnectRequests {
             Optional<ConnectorAction> open = openCard(user, origin, args -> args.site().equals(site) && !args.forPlugin(),
                 card -> origin.subtaskId() == null || sameSubtask(origin, card));
             Optional<Map<String, Object>> reopened = open.flatMap(card -> reopen(card, LOGIN_REQUESTED, then));
-            return reopened.orElseGet(() -> open(user, origin, url, site, then, start));
+            return reopened.orElseGet(() -> open(user, origin, url, site, then, start, shownCode));
         } finally {
             lock.unlock();
         }
@@ -223,7 +224,8 @@ class ServiceConnects implements ServiceConnectRequests {
     }
 
 
-    private Map<String, Object> open(CurrentUser user, AgentExecution origin, String url, String site, boolean then, boolean start) {
+    private Map<String, Object> open(CurrentUser user, AgentExecution origin, String url, String site, boolean then, boolean start,
+        BiFunction<String, String, Optional<String>> shownCode) {
         var opened = tabs.navigate(BrowserTurnKeys.browser(origin), url, start);
         if (opened.isEmpty()) {
             return status(BROWSER_STOPPED);
@@ -245,10 +247,15 @@ class ServiceConnects implements ServiceConnectRequests {
         } else if (!check.https()) {
             body = status(INVALID_URL);
         } else {
+            // 카드를 띄우면 그 탭을 지켜 더 읽지 못하므로 먼저 읽는다
+            Optional<String> code = shownCode.apply(tab, site);
             LoginCardResult requested = requester.requestConnect(user, origin, tab, site, then, check.siteBlocked());
             body = status(requested.status());
             if (requested.cardId() != null) {
                 body.put(requested.is(BrowserLoginRequests.SITE_CHANGE_PENDING) ? "cardId" : "handoff_id", requested.cardId().toString());
+            }
+            if (requested.is(LOGIN_REQUESTED)) {
+                code.ifPresent(shown -> body.put("code", shown));
             }
             body.put("then", then);
         }

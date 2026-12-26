@@ -23,7 +23,6 @@ import {
 } from "@/lib/handoff";
 import {
   hintText,
-  doneSavingText,
   loginCardText,
   refusedText,
   rejectedText,
@@ -180,7 +179,7 @@ export function LoginCard({
         <LoginDone
           shownSite={shownSite}
           title={doneTitle(siteName, Boolean(shown))}
-          sub={state ? doneSavingText(state) : null}
+          sub={state ? doneNotice(state) : null}
           error={shown}
           doneLabel={done.label}
           stopLabel={stop.label}
@@ -584,6 +583,13 @@ function sheetNotice(
 ): string | null {
   const text = formText(state, reenter);
   return text?.tone === "error" ? text.text : null;
+}
+
+/** 끝난 줄 아래 한 줄로 보일 저장 안내다. 저장 결과가 없으면 없다. */
+function doneNotice(state: LoginCardState): string | null {
+  if (state.notice !== "saved" && state.notice !== "save_unavailable")
+    return null;
+  return loginCardText(state);
 }
 
 /** 처음 상태 읽기가 계속 실패했을 때의 오류와 「다시 읽기」 다. 접힌 카드에서도 보인다. */

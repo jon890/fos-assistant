@@ -1123,6 +1123,8 @@ class McpBrowserTabToolsTest {
         startPurchasePlan();
         var caller = owners.resolve(PROFILE, root, root);
         choosePurchaseInCurrentTask(caller);
+        // 남의 카드면 카드를 마친 뒤 그 일이 먼저 차례를 받는다. 결제를 보낸 일이 띄운 카드로 본다
+        AgentExecution submitting = executions.findById(caller.executionId()).orElseThrow();
         cdp.pageRead = page("https://mail.example.com/inbox", """
             {"ref":"e1","kind":"button","label":"결제하기","human_only":true,"reason":"payment","effect":"blocked","delegatable":true}""");
         readBeforeAction();
@@ -1132,7 +1134,7 @@ class McpBrowserTabToolsTest {
             service.onRead = () -> {
                 service.onRead = () -> {
                 };
-                CompletableFuture.runAsync(this::openHandoff).orTimeout(10, TimeUnit.SECONDS).join();
+                CompletableFuture.runAsync(() -> openHandoff(submitting)).orTimeout(10, TimeUnit.SECONDS).join();
             };
             return FakeBrowserScreens.allDone(act);
         };

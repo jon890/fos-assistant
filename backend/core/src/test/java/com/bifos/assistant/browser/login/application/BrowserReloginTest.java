@@ -122,7 +122,7 @@ class BrowserReloginTest {
     /** 멈춘 탭의 판단이 돌려줄 화면이다. null 이면 판단 실패다. */
     private void stuckJudged(JudgeSlot.Result result) {
         when(fill.judgeNow(any(), eq(STUCK))).thenAnswer(call -> {
-            judgedEntries.add(JudgeDoubles.allow(call.getArgument(0), "naver.com"));
+            judgedEntries.add(call.getArgument(0));
             return Optional.ofNullable(result);
         });
     }
@@ -280,84 +280,6 @@ class BrowserReloginTest {
         relogin.attempt(browser(OWNER), STUCK, 11L);
 
         verify(driver, never()).noteJudgedScreen(any(), any(), any(), any(), any());
-    }
-
-
-    @Test
-    @DisplayName("멈춘 화면이 저장하지 않는 사이트면 저장한 값이 있어도 로그인 탭을 열거나 시도로 세지 않고 카드로 간다")
-    void skipsSavedValuesOfUnsavedSite() {
-        JudgeSlot.Result result = screen(true, JudgeStage.CREDENTIALS, 3, 4);
-        when(fill.judgeNow(any(), eq(STUCK))).thenAnswer(call -> {
-            call.<LoginEntry>getArgument(0).saving.never("naver.com");
-            return Optional.of(result);
-        });
-
-        assertThat(relogin.attempt(browser(OWNER), STUCK, 11L).outcome()).isEqualTo(ReloginOutcome.SKIPPED);
-        verify(driver, never()).open(any(), anyString());
-        verify(saved, never()).markAttempt(anyLong(), anyString());
-        verify(fill, never()).fillAll(any(), any());
-    }
-
-
-    @Test
-    @DisplayName("다시 로그인의 결과는 방식을 해 보지 못했거나 도중에 던져도 그때까지 받은 저장 답을 담는다")
-    void resultCarriesAnswers() {
-        when(fill.judgeNow(any(), eq(STUCK))).thenAnswer(call -> {
-            call.<LoginEntry>getArgument(0).saving.never("naver.com");
-            return Optional.of(screen(true, JudgeStage.HUMAN, null, null));
-        });
-        assertThat(relogin.attemptAtLoginUrl(browser(OWNER), STUCK, 11L).saving().answer("naver.com")).isEqualTo(LoginJudgment.ValueSaving.NEVER);
-
-        when(fill.judgeNow(any(), eq(STUCK))).thenAnswer(call -> {
-            call.<LoginEntry>getArgument(0).saving.never("naver.com");
-            throw new IllegalStateException("판단 실패");
-        });
-        Relogin failed = relogin.attemptAtLoginUrl(browser(OWNER), STUCK, 12L);
-        assertThat(failed.outcome()).isEqualTo(ReloginOutcome.SKIPPED);
-        assertThat(failed.saving().answer("naver.com")).isEqualTo(LoginJudgment.ValueSaving.NEVER);
-    }
-
-
-    @Test
-    @DisplayName("저장하지 말라는 답을 받은 화면이 막히기도 했으면 결과가 둘을 함께 담고, 그 뒤에 오류가 나거나 탭을 빼도 잃지 않는다")
-    void resultCarriesAnswersAndBlock() {
-        for (boolean fails : List.of(false, true)) {
-            when(fill.judgeNow(any(), eq(STUCK))).thenAnswer(call -> {
-                LoginEntry entry = call.getArgument(0);
-                entry.saving.never("naver.com");
-                entry.siteBlocked.set(true);
-                if (fails) {
-                    throw new IllegalStateException("판단 실패");
-                }
-                return Optional.of(screen(true, JudgeStage.HUMAN, null, null));
-            });
-
-            Relogin result = relogin.attemptAtLoginUrl(browser(OWNER), STUCK, 11L).withTries(List.of()).withoutTab();
-
-            assertThat(result.siteBlocked()).as("오류 %s", fails).isTrue();
-            assertThat(result.saving().answer("naver.com")).as("오류 %s", fails).isEqualTo(LoginJudgment.ValueSaving.NEVER);
-        }
-    }
-
-
-    @Test
-    @DisplayName("새 로그인 탭에서 저장하지 않는 사이트로 판단돼 값을 넣지 않으면 여러 번 되풀이해도 시도와 실패로 세지 않고 그 탭을 카드에 넘긴다")
-    void withheldFillIsNotAnAttempt() {
-        doAnswer(call -> {
-            call.<LoginEntry>getArgument(0).fillWithheld = true;
-            return new Judged(LoginStep.CREDENTIALS, null, LoginForm.Progress.FRESH);
-        }).when(fill).fillAll(any(), any());
-
-        for (long origin = 1; origin <= 4; origin++) {
-            Relogin result = relogin.attempt(browser(OWNER), STUCK, origin);
-            assertThat(result.outcome()).isEqualTo(ReloginOutcome.SKIPPED);
-            assertThat(result.tab()).isEqualTo(tab);
-            assertThat(result.tries()).isEmpty();
-        }
-
-        verify(saved, never()).markAttempt(anyLong(), anyString());
-        verify(saved, never()).record(anyLong(), anyString(), any(), any());
-        verify(fill, never()).result(anyLong(), anyString(), any());
     }
 
 

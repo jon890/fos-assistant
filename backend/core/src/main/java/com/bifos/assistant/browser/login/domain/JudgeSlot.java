@@ -194,6 +194,17 @@ public final class JudgeSlot {
     }
 
 
+    /** 도는 판단이 없어질 때까지 {@code limit} 안에서 기다린다. */
+    public synchronized void awaitIdle(Duration limit) throws InterruptedException {
+        long deadline = System.nanoTime() + limit.toNanos();
+        long left = limit.toNanos();
+        while (running != null && left > 0) {
+            wait(Math.max(1, left / 1_000_000));
+            left = deadline - System.nanoTime();
+        }
+    }
+
+
     /** 돌고 있는 판단이 있는가. */
     public synchronized boolean running() {
         return running != null;

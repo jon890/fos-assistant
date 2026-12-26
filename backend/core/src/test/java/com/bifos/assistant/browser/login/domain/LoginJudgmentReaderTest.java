@@ -13,6 +13,8 @@ import java.util.Optional;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** 모델의 판단 답을 화면 요약과 맞춰 확인하는 규칙을 본다(in-chat-login 설계 「PR8 판단 호출」 의 결과 확인). */
 class LoginJudgmentReaderTest {
@@ -46,18 +48,6 @@ class LoginJudgmentReaderTest {
 
 
     @Test
-    @DisplayName("저장해도 되는지의 답은 로그인 화면과 아닌 화면에서 모두 읽고, 없거나 모르는 값이면 판단을 버리지 않고 비운다")
-    void readsValueSaving() {
-        assertThat(read("{\"login\": true, \"stage\": \"done\", \"value_saving\": \"never\"}").orElseThrow().valueSaving()).isEqualTo(LoginJudgment.ValueSaving.NEVER);
-        assertThat(read("{\"login\": false, \"done\": true, \"value_saving\": \"allowed\"}").orElseThrow().valueSaving())
-            .isEqualTo(LoginJudgment.ValueSaving.ALLOWED);
-        for (String wrong : List.of("", ", \"value_saving\": null", ", \"value_saving\": true", ", \"value_saving\": \"ALLOWED\"", ", \"value_saving\": \"yes\"")) {
-            assertThat(read("{\"login\": false, \"done\": true" + wrong + "}").orElseThrow().valueSaving()).as(wrong).isNull();
-        }
-    }
-
-
-    @Test
     @DisplayName("답 칸이 비밀번호 칸이거나, 그림 번호가 그림 요소가 아니거나, 질문 번호가 글이 아니면 판단 실패다")
     void rejectsWrongQuestionAndCaptchaKinds() {
         assertThat(read("{\"login\": true, \"stage\": \"question\", \"question\": 2, \"answer\": 2}")).isEmpty();
@@ -65,6 +55,30 @@ class LoginJudgmentReaderTest {
         assertThat(read("{\"login\": true, \"stage\": \"captcha\", \"captcha\": {\"image\": 3, \"field\": 6}}")).isEmpty();
         assertThat(read("{\"login\": true, \"stage\": \"captcha\", \"captcha\": {\"image\": 100000, \"field\": 3}}")).isEmpty();
         assertThat(read("{\"login\": true, \"stage\": \"captcha\", \"captcha\": 100000}")).isEmpty();
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {"credentials", "wrong", "rejected", "human"})
+    @DisplayName("2차 비밀번호를 묻는다는 답이면 단계와 칸을 어떻게 골랐든 비밀번호 칸 없이 사람이 할 화면으로 읽는다")
+    void secondPasswordIsHuman(String stage) {
+        LoginJudgment judged = read("{\"login\": true, \"stage\": \"" + stage + "\", \"passwordField\": 2, \"secondPassword\": true}").orElseThrow();
+
+        assertThat(judged.stage()).isEqualTo(JudgeStage.HUMAN);
+        assertThat(judged.password()).isNull();
+        assertThat(judged.flow().secondPassword()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("2차 비밀번호가 아니라고 했거나 답하지 않았으면 고른 로그인 비밀번호 칸을 그대로 받고, 인증번호 단계는 바꾸지 않는다")
+    void loginPasswordStays() {
+        for (String second : List.of("", ", \"secondPassword\": false", ", \"secondPassword\": \"true\"")) {
+            LoginJudgment judged = read("{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 2" + second + "}").orElseThrow();
+            assertThat(judged.stage()).as(second).isEqualTo(JudgeStage.CREDENTIALS);
+            assertThat(judged.password()).as(second).isEqualTo(2);
+        }
+        assertThat(read("{\"login\": true, \"stage\": \"code\", \"code\": 6, \"secondPassword\": true}").orElseThrow().stage()).isEqualTo(JudgeStage.CODE);
     }
 
 
