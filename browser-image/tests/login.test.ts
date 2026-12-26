@@ -3388,10 +3388,10 @@ test(
       },
     );
     await t.test(
-      "작은 그림만 자르고 동의 문구가 든 유지 선택은 누르지 않는다",
+      "작은 그림만 자르고, 유지 선택은 모델이 고른 체크 칸만 켜며 이름표의 낱말로 막지 않는다",
       async () => {
         const result = await load(
-          '<canvas width="160" height="52"></canvas><label><input type=checkbox>로그인 유지</label><label><input type=checkbox>약관 동의</label>',
+          '<canvas width="160" height="52"></canvas><label><input type=checkbox>로그인 유지(이벤트 기간 30일)</label><label><input type=checkbox>약관 동의</label>',
         );
         const { frameId, screen } = result.frames[0];
         const args = { ...base, tabId, documents: result.documents, frameId };
@@ -3401,13 +3401,7 @@ test(
           photo.picture?.startsWith("data:image/png;base64,"),
           photo.code,
         );
-        const [keep, consent] = screen.elements.filter(
-          (e) => e.type === "checkbox",
-        );
-        assert.equal(
-          (await call("keep", { ...args, target: consent })).code,
-          "page_changed",
-        );
+        const keep = screen.elements.find((e) => e.type === "checkbox");
         assert.equal(
           (await call("keep", { ...args, target: keep })).after,
           true,
