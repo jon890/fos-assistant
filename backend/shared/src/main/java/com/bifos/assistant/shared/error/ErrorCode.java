@@ -212,7 +212,7 @@ public enum ErrorCode {
      * (ADR-20261120 / link-image-source). 풀리지 않는 이름과 막힌 주소를 가르지 않는다. 가르면 서버 쪽 DNS 의 내부 이름을 알아낼 수 있다.
      */
     IMAGE_SOURCE_LINK_BLOCKED(HttpStatus.UNPROCESSABLE_ENTITY),
-    /** 링크가 받는 사진 형식이 아니고 페이지에 대표 사진도 없거나, 대표 사진이 받는 형식이 아니다. */
+    /** 링크가 받는 사진 형식이 아니고 페이지에 사진 후보도 없거나, 후보를 모두 받지 못했다. */
     IMAGE_SOURCE_LINK_NO_IMAGE(HttpStatus.UNPROCESSABLE_ENTITY),
     /** 링크의 사진이 받기 상한을 넘는다. */
     IMAGE_SOURCE_LINK_TOO_LARGE(HttpStatus.UNPROCESSABLE_ENTITY),
