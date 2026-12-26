@@ -21,6 +21,7 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.BrowserPageActs;
 import com.bifos.assistant.browser.application.dto.AgentControlStatus;
+import com.bifos.assistant.browser.application.dto.PageActBlock;
 import com.bifos.assistant.browser.application.dto.PageActResult;
 import com.bifos.assistant.browser.application.dto.PageActStatus;
 import com.bifos.assistant.browser.application.dto.PageStep;
@@ -96,6 +97,22 @@ class BrowserPageActRunnerTest {
         ControlPlaneActionOutcome some = runner.run(USER, ARGS);
         assertThat(some.succeeded()).isTrue();
         assertThat(some.message()).contains("조작 1개를 한 뒤", "남은 1개는 멈췄어요").doesNotContain("오늘의 광고");
+    }
+
+
+    @Test
+    @DisplayName("서버가 허락하지 않아 하지 않은 승인 조작이면 화면이 달라졌다고 하지 않고 직접 해 달라고 알린다")
+    void reportsBlockedAct() {
+        when(acts.actApproved(any(), any(PageActScreen.class), anyString(), any(), anyBoolean(), any())).thenReturn(PageActResult.blocked(null, PageActBlock.PROTECTED_FORM));
+
+        ControlPlaneActionOutcome blocked = runner.run(USER, ARGS);
+
+        assertThat(blocked.succeeded()).isFalse();
+        assertThat(blocked.errorCode()).isEqualTo("act_blocked");
+        assertThat(blocked.message()).contains("비밀 칸", "직접 해 주세요").doesNotContain("달라져");
+
+        when(acts.actApproved(any(), any(PageActScreen.class), anyString(), any(), anyBoolean(), any())).thenReturn(PageActResult.blocked(null, PageActBlock.PAGE_ADDRESS));
+        assertThat(runner.run(USER, ARGS).message()).contains("주소를 읽지 못해").doesNotContain("비밀 칸", "결제");
     }
 
 

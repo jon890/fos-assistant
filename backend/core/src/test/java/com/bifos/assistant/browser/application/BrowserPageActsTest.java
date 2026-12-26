@@ -30,6 +30,7 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.browser.application.dto.BrowserTabProtection;
 import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import com.bifos.assistant.browser.application.dto.PageActLog;
+import com.bifos.assistant.browser.application.dto.PageActBlock;
 import com.bifos.assistant.browser.application.dto.PageActResult;
 import com.bifos.assistant.browser.application.dto.PageActScreen;
 import com.bifos.assistant.browser.application.dto.PageActStatus;
@@ -253,6 +254,29 @@ class BrowserPageActsTest {
         assertThat(steps.get(0).target().state()).isEqualTo(false);
         assertThat(steps.get(1)).isEqualTo(new ActStep("select", new ActTarget("e2", "select", "시작 연도", false, "", null), null, "2025", null, false, false, false, "approved"));
         assertThat(steps.get(2).target().state()).isEqualTo("unknown");
+    }
+
+
+    @Test
+    @DisplayName("화면은 그대로인데 비밀 칸의 양식이거나 구매 요소, 사람만 할 요소라 보내지 않았으면 화면이 바뀌었다고 하지 않고 그 까닭을 돌려준다")
+    void tellsWhyFirstStepIsBlocked() {
+        for (var each : Map.of("locked", PageActBlock.PROTECTED_FORM, "purchase-start:test", PageActBlock.PURCHASE).entrySet()) {
+            String form = """
+                [{"ref":"e1","kind":"input","effect":"%s","label":"선택 발급","input_type":"radio","toggle":true,"radio":true,"checked":false}]""".formatted(each.getKey());
+            show(form);
+
+            assertThat(act(form, List.of(PageStep.click("e1")), false)).as(each.getKey()).isEqualTo(PageActResult.blocked("T1", each.getValue()));
+        }
+        show(ELEMENTS);
+        assertThat(act(ELEMENTS, List.of(PageStep.click("e3")), false).block()).isEqualTo(PageActBlock.HUMAN_ONLY);
+        String odd = "https://booking.example.com/apply?q=a|b";
+        cdp.pages.set(0, new CdpTarget("T1", "신청서", odd));
+        cdp.responses.put("Runtime.evaluate", read(ELEMENTS, odd, DOCUMENT));
+        List<PageStep> steps = List.of(PageStep.click("e2"));
+        String shown = PageReadScript.parse(JSON.readTree(read(ELEMENTS, odd, DOCUMENT)), "booking.example.com").screen(List.of("e2"));
+        assertThat(acts.actApproved(browser(OWNER), unread(), shown, steps, false, LOG)).as("쿼리의 글자 때문에 읽지 못하는 주소")
+            .isEqualTo(PageActResult.blocked("T1", PageActBlock.PAGE_ADDRESS));
+        assertThat(service.count("screen.act")).isZero();
     }
 
 
