@@ -27,7 +27,7 @@ class EvalImportReaderTest {
 
     /** 로컬 결과에 섞일 수 있는 꾸민 글이다. 문장, 폴더 경로, 비밀값 모양이다. */
     private static final String SENTENCE = "답에 예약한 병원 이름이 없다";
-    private static final String PATH = "/Users/someone/work/fos-assistant";
+    private static final String PATH = "/home/someone/work/project";
     private static final String SECRET = "Bearer abcdefghijklmnopqrstuvwxyz";
 
 
@@ -118,6 +118,10 @@ class EvalImportReaderTest {
             broken("같은 회차가 두 번 있다", body -> item(body, 1).put("attempt", 1)),
             broken("도는 중인 문항이다", body -> item(body, 0).put("status", "RUNNING")),
             broken("걸린 시간이 음수다", body -> item(body, 0).put("elapsedMs", -1)),
+            broken("답한 모델의 목록에 빈 값이 있다", body -> usage(body).putArray("served").addNull()),
+            broken("오류 코드의 목록에 빈 값이 있다", body -> usage(body).putArray("errorCodes").addNull()),
+            broken("모델마다의 양에 빈 값이 있다", body -> item(body, 0).putArray("usageByModel").addNull()),
+            broken("차례에 빈 값이 있다", body -> item(body, 0).putArray("turns").addNull()),
             broken("모르는 단계다", body -> body.put("tier", "UNKNOWN")),
             broken("단계와 모델을 함께 정했다", body -> body.putObject("plannedModel").put("provider", "p").put("model", "m")));
     }
