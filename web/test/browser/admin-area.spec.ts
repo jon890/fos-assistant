@@ -17,6 +17,7 @@ import {
   openAccountMenu,
   openAdminMenu,
   openAdminScreen,
+  openModelList,
 } from "./helpers.ts";
 
 /** 설정의 「계정」 묶음에서 「관리자 화면」 을 눌러 관리자 영역으로 들어간다. */
@@ -471,8 +472,7 @@ test("관리자 요약, 에이전트, 연결, 모델 화면은 관리자 영역�
       },
     );
     await page.goto("/");
-    await page.getByTestId("model-tier-picker").click();
-    const slider = page.getByTestId("model-tier-list");
+    const slider = await openModelList(page);
     await expect(slider.getByRole("radio", { name: "High" })).toBeVisible();
     await expect(
       page.getByRole("button", { name: "그룹 모델 설정" }),
