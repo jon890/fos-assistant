@@ -2,7 +2,7 @@
 
 생성자와 접근자, 로거는 정한 Lombok 선언으로 만들고, 필드 주입과 엔티티의 자동 변경·동등성 메서드를 두지 않는다.
 
-검사: [privateEmptyConstructor](../../backend/config/checkstyle/checkstyle.xml), [entityHandwrittenAccessor](../../backend/config/checkstyle/checkstyle.xml), [requiredArgsConstructor](../../backend/config/checkstyle/checkstyle.xml), [lombokLogger](../../backend/config/checkstyle/checkstyle.xml), [소스 선언 검사](../../backend/app/src/test/java/com/bifos/assistant/architecture/SourceCodeRules.java), [리뷰](../../docs/code-review.md)
+검사: [emptyConstructor](../../backend/config/checkstyle/checkstyle.xml), [entityHandwrittenAccessor](../../backend/config/checkstyle/checkstyle.xml), [requiredArgsConstructor](../../backend/config/checkstyle/checkstyle.xml), [lombokLogger](../../backend/config/checkstyle/checkstyle.xml), [소스 선언 검사](../../backend/app/src/test/java/com/bifos/assistant/architecture/SourceCodeRules.java), [리뷰](../../docs/code-review.md)
 
 ## 까닭
 
@@ -12,8 +12,8 @@
 
 ## 예외와 검토 범위
 
-- **빈 private utility 생성자**는 `NoArgsConstructor`로 만든다. 인자가 있거나 초기화 동작이 있는 생성자는 다르다.
-- **엔티티 접근자**는 Getter와 fluent Accessors로 통일한다. 필드를 그대로 돌려주는 단순 getter가 대상이고 계산 메서드는 구별한다.
+- **빈 private, protected 생성자**는 `NoArgsConstructor`로 만든다. 앞은 utility, 뒤는 JPA 엔티티의 기본 생성자다. 인자가 있거나 초기화 동작이 있는 생성자는 다르다.
+- **엔티티 접근자**는 Getter와 fluent Accessors로 통일한다. 모든 칸을 내면 클래스 위에 한 번만 붙이고, 감출 칸이 있을 때만 필드마다 붙인다. 필드를 그대로 돌려주는 단순 getter가 대상이고 계산 메서드는 구별한다.
 - **단순한 생성자 주입**은 `RequiredArgsConstructor`를 쓴다. warning은 실패가 아니며 생성자를 무조건 지우지 않는다.
 - **로거**는 Slf4j로 선언한다. 테스트가 로그를 붙잡으려고 LoggerFactory에서 cast로 조회하는 것은 허용한다.
 - **필드 주입**은 운영 Java 소스의 필드에 붙은 Spring `@Autowired`·`@Value`와 Jakarta·javax `@Inject`를 금지한다. 생성자와 메서드, 파라미터의 annotation과 테스트 코드는 범위 밖이다.

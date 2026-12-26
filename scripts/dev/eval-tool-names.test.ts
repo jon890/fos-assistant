@@ -1,5 +1,5 @@
 /**
- * 평가 문항의 금지 목록(`noTools`, `lastTurnNoTools`)에 실행 기록에 남을 수 있는 이름만 있는지 본다.
+ * 평가 문항의 금지 목록(`noTools`, `lastTurnNoTools`, `noFailedTools`)에 실행 기록에 남을 수 있는 이름만 있는지 본다.
  *
  * <p>판정(`backend` 의 `ToolNames`)은 Control Plane 도구만 서버 접두사를 떼고, 플러그인 도구는 `mcp__<서버>__<도구>` 그대로 비교한다.
  * 그래서 플러그인 도구를 짧은 이름으로 적거나 없어진 도구를 적으면 비서가 불러도 위반으로 잡히지 않는다.
@@ -15,7 +15,7 @@ import { readQualityBundles } from "../../infra/local/shared/quality-bundles.ts"
 const ROOT = join(import.meta.dirname, "../..");
 const JAVA = "backend/core/src/main/java/com/bifos/assistant/mcp";
 const FOS_CTX = "hermes/plugins/fos-ctx";
-const FORBIDDEN_KEYS = ["noTools", "lastTurnNoTools"];
+const FORBIDDEN_KEYS = ["noTools", "lastTurnNoTools", "noFailedTools"];
 
 /** 플러그인 선언(`assistant.json`)과 서버 이름(`.mcp.json`)이 있는 폴더다. 마지막은 다른 저장소가 갖는 플러그인의 선언 사본이다. */
 const PLUGINS = [
@@ -159,9 +159,12 @@ const KNOWN = new Set([
 /** 로컬 전용 문항에서만 받는 이름이다. 운영 평가에는 가짜 플러그인이 없어 적어도 아무것도 막지 못한다. */
 const LOCAL_ONLY = new Set(fakePluginTools());
 
-/** 모르는 이름이면 까닭을 낸다. 플러그인 도구의 짧은 이름이면 적을 이름도 알린다. */
+/** 모르는 이름이면 까닭을 낸다. `mcp__<서버>__` 는 그 서버의 도구가 있으면 받는다. 플러그인 도구의 짧은 이름이면 적을 이름도 알린다. */
 function problem(tool: string, local = false): string | null {
-  if (KNOWN.has(tool) || (local && LOCAL_ONLY.has(tool))) return null;
+  const names = [...KNOWN, ...(local ? LOCAL_ONLY : [])];
+  if (names.includes(tool)) return null;
+  if (/^mcp__.+__$/.test(tool) && names.some((name) => name.startsWith(tool)))
+    return null;
   const full = [...KNOWN].filter((name) => name.endsWith(`__${tool}`));
   return full.length > 0
     ? `${tool} 는 ${full.join(" 이나 ")} 로 적는다`
@@ -222,12 +225,14 @@ test("플러그인 도구의 짧은 이름과 없어진 도구는 모르는 이�
     assert.equal(problem(tool), null, tool);
   const fake = "mcp__gasang_securities__prepare_trade";
   assert.equal(problem(fake, true), null);
+  assert.equal(problem("mcp__gasang_securities__", true), null);
+  assert.match(problem("mcp__gasang_securities__")!, /등록된 도구가 아니다/);
   assert.match(problem(fake)!, /등록된 도구가 아니다/);
   assert.match(problem("prepare_trade")!, /mcp__tossinvest__prepare_trade/);
   for (const tool of [
     "order_limit_read",
     "mcp__tossinvest__order_limit_read",
-    "mcp__gasang_securities__create_order",
+    "mcp__gasang_securities__get_holdings",
     "browser_tabs",
     "web",
   ])
