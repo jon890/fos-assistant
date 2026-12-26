@@ -10,15 +10,19 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
+import com.bifos.assistant.browser.login.application.dto.LoginValues;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.type.JudgeStatus;
 import com.bifos.assistant.browser.login.domain.type.LoginProof;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -182,6 +186,21 @@ class CardLoginFinishTest {
 
         entry.step = LoginStep.CREDENTIALS;
         assertThat(finish.awaitsApproval(browser(OWNER), KEY)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("원격 화면에서 아이디와 비밀번호를 냈거나 보안 키패드로 비밀번호를 낸 뒤의 휴대폰 승인도 승인 대기로 답한다")
+    void tellsRemoteScreenLoginAwaitingApproval() {
+        LoginEntry typed = entry(Screen.LOGIN_TAB, LoginStep.HUMAN);
+        typed.capture(new LoginValues(new HashMap<>(Map.of("username", "test-user".getBytes(StandardCharsets.UTF_8), "password", "test-password".getBytes(StandardCharsets.UTF_8)))), Instant.EPOCH, typed.workingSite(),
+            typed.working().loginHost());
+        assertThat(typed.submits).as("원격 화면의 제출은 카드 제출로 세지 않는다").isZero();
+        assertThat(finish.awaitsApproval(browser(OWNER), KEY)).as("원격 화면에서 낸 값").isTrue();
+
+        LoginEntry keypad = entry(Screen.LOGIN_TAB, LoginStep.HUMAN);
+        keypad.capture(new LoginValues(new HashMap<>()), Instant.EPOCH, keypad.workingSite(), keypad.working().loginHost());
+        assertThat(finish.awaitsApproval(browser(OWNER), KEY)).as("읽지 못한 키패드 비밀번호").isTrue();
     }
 
 

@@ -261,12 +261,12 @@ public class CardLoginFinish {
 
 
     /**
-     * 아이디나 비밀번호를 낸 뒤 휴대폰이나 앱의 승인처럼 사람이 할 일을 기다리는가. 값을 내지 않은 채 앱에 넣을 코드만 보인 화면과, 승인 시간이 지난 화면은 아니다. 그런
+     * 카드나 원격 화면에서 아이디나 비밀번호를 낸 뒤 휴대폰이나 앱의 승인처럼 사람이 할 일을 기다리는가. 값을 내지 않은 채 앱에 넣을 코드만 보인 화면과, 승인 시간이 지난 화면은 아니다. 그런
      * 화면은 새로 열어야 이어 갈 수 있다.
      */
     public boolean awaitsApproval(BrowserKey browserKey, UUID key) {
-        return logins.entry(browserKey, key).filter(entry -> !entry.ended && entry.pendingApproval() && entry.pressedKind == null && entry.submits > 0
-            && !expired(entry)).isPresent();
+        return logins.entry(browserKey, key).filter(entry -> !entry.ended && entry.pendingApproval() && entry.pressedKind == null
+            && entry.valuesSubmitted() && !expired(entry)).isPresent();
     }
 
 

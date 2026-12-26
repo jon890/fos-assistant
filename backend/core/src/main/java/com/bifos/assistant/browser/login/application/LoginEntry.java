@@ -199,6 +199,8 @@ final class LoginEntry {
     private Set<String> capturedScreens = Set.of();
     /** 앞서 낸 비밀번호 없이 보안 키패드라 값을 읽지 못한 비밀번호 칸을 지났다. */
     private boolean passwordUnread;
+    /** 사람이 원격 화면에서 비밀번호를 냈다. 저장할 값으로 받지 않았거나 읽지 못한 값도 센다. 카드 조작이 읽으므로 잠금 없이 읽는다. */
+    private volatile boolean screenSubmitted;
     /** 로그인 비밀번호를 받지 못한 채 2차 비밀번호만 보았다. 끝나도 저장할 값을 다시 묻지 않는다. */
     volatile boolean onlySecondPassword;
     /** 사람이 마지막으로 다시 요청한 때다. 10초 안에 다시 오면 아무것도 하지 않는다. */
@@ -885,6 +887,12 @@ final class LoginEntry {
     }
 
 
+    /** 이 로그인에서 아이디나 비밀번호를 냈는가. 카드와 원격 화면에서 낸 것을 모두 센다. */
+    boolean valuesSubmitted() {
+        return submits > 0 || screenSubmitted;
+    }
+
+
     /**
      * 카드를 닫기 전에 로그인 탭의 판단이 끝을 봐야 하는가. 로그인 탭이 있으면 값 칸을 보이는 단계만 빼고 모두 그렇다. 새 문서로 바뀐 직후에는 판단이 아직 없어
      * 판정 식의 단계({@code LEFT} 등)만 남으므로, 확인할 단계를 하나씩 고르지 않는다. 사람의 말만으로 닫으면 로그인하지 않은 채 일이 이어진다.
@@ -1088,6 +1096,7 @@ final class LoginEntry {
         onSecondPassword = false;
         mixed = false;
         passwordUnread = false;
+        screenSubmitted = false;
         onlySecondPassword = false;
     }
 
@@ -1374,6 +1383,7 @@ final class LoginEntry {
             if (ended || finished || !site.equals(workingSite()) || !host.equals(working().loginHost())) {
                 return;
             }
+            screenSubmitted = true;
             if (password.isEmpty()) {
                 if (!mixed && passwordBefore(site, captured.get()).isEmpty()) {
                     // 키패드로만 넣는 사이트는 저장해도 자동으로 넣지 못한다. 뒤에 읽은 값이 없으면 저장할 값을 다시 묻지 않는다
