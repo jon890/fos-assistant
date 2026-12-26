@@ -25,13 +25,13 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class SharedInstructions {
 
+    /** 범위로 정하지 않고 사람이 시작한 일의 답에만 넣는 절이다. */
+    private static final Set<InstructionSectionKey> PERSON_STARTED = Set.of(InstructionSectionKey.LINKED_RECORDS, InstructionSectionKey.NEXT_STEP_HABIT);
+
     /**
      * 「# 작업 지식」 절에서 그룹이 고친 본문 뒤에 붙이는 줄이다. 관리자가 고치거나 지우지 못한다. 지우면 공통 요령을 먼저 읽은 비율 측정이 뜻을 잃는다
      * ({@code docs/features/browser/browser-playbook/spec.md} 의 DECISION2, DECISION3, DECISION5, DECISION20).
      */
-    /** 범위로 정하지 않고 사람이 시작한 일의 답에만 넣는 절이다. */
-    private static final Set<InstructionSectionKey> PERSON_STARTED = Set.of(InstructionSectionKey.LINKED_RECORDS, InstructionSectionKey.NEXT_STEP_HABIT);
-
     static final String BROWSER_GUIDE = """
         화면 도구(탭 열기, 화면 읽기, 화면 사진, 누르기, 화면 조작)를 이 실행에서 처음 쓰기 전에 task_knowledge_read 의 site 에 browser 를 주어 브라우저 공통 요령을 읽는다. 이 대화의 앞 답에서 이미 읽었으면 다시 읽지 않는다.
         작업 지식이 서로 다르면 화면 위치와 절차는 사이트 playbook, 브라우저 공통 순으로 따른다. 무엇을 고르고 하지 않을지는 사이트 절의 overlay, 브라우저 공통의 overlay, 공용이 적은 기본 선택 순으로 따른다. overlay 에 화면 위치나 절차가 적혀 있어도 공용이 이긴다.

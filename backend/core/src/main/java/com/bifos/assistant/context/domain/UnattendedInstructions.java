@@ -32,8 +32,7 @@ public final class UnattendedInstructions {
      * 것만으로는 할 일로 제안한다(docs/features/proactive/linked-change/design.md 의 「사람이 없는 실행」). 묶음을 읽는 하루 정리가 받는 {@link #SECTION} 에는 넣지
      * 않는다.
      */
-    public static final String NO_LINKED_RECORDS = "예매나 구매가 취소되거나 바뀐 것을 봐도 이번 일이 시키지 않았으면 딸린 지출과 일정을 찾아보지 않는다. 그것을 고치거나 지우자고 말하거나 묻지 않고, 할 일로도 남기거나 제안하지 않는다. "
-        + "제목이 「딸린 기록:」 으로 시작하는 문서는 읽거나 고치지 않고 답에 꺼내지도 않는다.";
+    public static final String NO_LINKED_RECORDS = "예매나 구매가 취소되거나 바뀐 것을 봐도 이번 일이 시키지 않았으면 딸린 지출과 일정을 고치지 않는다. 맞추자고 제안하지도 않고 할 일로 남기지도 않는다.";
 
 
     /**
