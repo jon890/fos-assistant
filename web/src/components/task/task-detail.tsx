@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Markdown } from "@fos/shared/components/chat/markdown.tsx";
 import { describeFailure } from "@/components/error-message";
 import {
   AlertDialog,
@@ -34,6 +33,7 @@ import {
 import { PAGE_HEADS } from "@/lib/page-head";
 import { formatDateTime } from "./task-list";
 import { TaskForm } from "./task-form";
+import { TaskInstruction } from "./task-instruction";
 
 const RUN_LIMIT = 20;
 
@@ -169,13 +169,7 @@ export function TaskDetail({ taskId }: { taskId: string }) {
       ) : null}
       {task ? (
         <>
-          {/* 저장한 지시를 읽는 자리다. 고치는 칸은 아래 폼이 원문 그대로 갖는다. */}
-          <section data-testid="task-instruction-view" className="mb-8">
-            <h2 className="mb-2 text-base font-semibold">지금 지시</h2>
-            <div className="rounded-md border border-border px-4 py-3">
-              <Markdown density="compact">{task.instruction}</Markdown>
-            </div>
-          </section>
+          <TaskInstruction task={task} onConfirmed={setTask} />
           <TaskForm
             task={task}
             onSaved={(saved) => {
