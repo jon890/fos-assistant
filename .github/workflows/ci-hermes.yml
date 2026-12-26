@@ -1,6 +1,6 @@
 name: CI hermes
 
-# ci.yml 이 돌리기로 한 때에만 부른다. 부르지 않으면 PR 의 검사 목록에 부르는 job 한 줄만 남는다(ADR-20261202 의 「검사 목록」).
+# ci.yml 이 돌리기로 한 때에만 부른다. 부르지 않으면 PR 의 검사 목록에 부르는 job 한 줄만 남는다(ADR-20261202 / ci-job-selection 의 「검사 목록」).
 on:
   workflow_call:
 
@@ -10,7 +10,7 @@ permissions:
 jobs:
   # 커넥터 검사와 Python 검사는 준비가 같아 job 하나에서 차례로 돈다. 동시에 차지하는 runner 를 줄인다.
   # 준비를 마쳤으면 앞 검사가 실패해도 나머지 검사를 끝까지 돌리고, 검사마다의 결과를 실행 요약에 낸다.
-  # 합친 까닭과 측정은 ADR-20261202 의 「준비가 같은 짧은 검사를 합친 까닭」 이 갖는다.
+  # 합친 까닭과 측정은 ADR-20261202 / ci-job-selection 의 「준비가 같은 짧은 검사를 합친 까닭」 이 갖는다.
   hermes-python:
     name: hermes-python
     runs-on: ubuntu-latest

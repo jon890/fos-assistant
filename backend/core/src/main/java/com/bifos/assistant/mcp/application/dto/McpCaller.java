@@ -46,7 +46,7 @@ public record McpCaller(CurrentUser user, AgentExecution originExecution, McpCal
     }
 
 
-    /** 하루 정리 트리의 호출로 본다. 그 실행의 collection 집합만 기억 도구로 다룬다(ADR-20261214 / memory-organize-all-areas). */
+    /** 하루 정리 트리의 호출로 본다. 그 실행의 collection 집합만 기억 도구로 다룬다. */
     public McpCaller organizing(Set<String> collections) {
         return new McpCaller(user, originExecution, context, collections, fromUnattendedWork);
     }

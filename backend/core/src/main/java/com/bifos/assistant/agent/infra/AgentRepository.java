@@ -115,7 +115,7 @@ public interface AgentRepository extends JpaRepository<Agent, Long> {
 
 
     /**
-     * 기다리는 기본 도구를 적거나 비운다(ADR-20261119 / image-gen-defaults). 엔티티 저장은 이 칸을 쓰지 않는다.
+     * 기다리는 기본 도구를 적거나 비운다. 엔티티 저장은 이 칸을 쓰지 않는다.
      *
      * @param names 쉼표로 이은 도구 이름. 비우려면 null
      * @return 바꾼 줄 수
@@ -133,7 +133,7 @@ public interface AgentRepository extends JpaRepository<Agent, Long> {
     List<Long> findIdsWithPendingDefaultToolsets(@Param("afterId") long afterId, Pageable pageable);
 
 
-    /** local 셸 점검을 끝낸 에이전트의 표시를 지운다(ADR-20261120 / no-local-shell). */
+    /** local 셸 점검을 끝낸 에이전트의 표시를 지운다. */
     @Modifying
     @Query(value = "update agent set sandbox_check_pending = false where id = :id", nativeQuery = true)
     int clearSandboxCheckPending(@Param("id") Long id);

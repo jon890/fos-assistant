@@ -1,0 +1,228 @@
+/*
+ * 서랍장 달그락의 색과 표정, 소품, 움직임이다(docs/features/chat/assistant-avatars/design.md 의 「팩」). 그림은 figure.tsx 다.
+ * 표정과 소품은 모두 그려 두고 `data-mood` 로 보일 것을 고른다. 되풀이하는 움직임은 `data-motion="loop"` 에서만 돌고, 끝남과 실패는
+ * `once` 에서 한 번 움직이고 기본 모양에서 멈춘다.
+ */
+:root {
+  --dalgurak-own-fill: #b83f34;
+  --dalgurak-own-deep: #852821;
+  --dalgurak-ink: #2a1311;
+  --dalgurak-paper: #ffffff;
+  --dalgurak-pearl-mint: #bff3e6;
+  --dalgurak-pearl-pink: #f7d9f1;
+  --dalgurak-pearl-blue: #cfe3ff;
+  --dalgurak-pearl-gold: #fff0c2;
+  --dalgurak-brass: #f0c25a;
+  --dalgurak-brass-deep: #d9a53e;
+  --dalgurak-pencil: #f3b53b;
+  --dalgurak-ruler: #6fbfae;
+  --dalgurak-steel: #dfe6ee;
+  --dalgurak-stem: #3f9168;
+  --dalgurak-petal: #ff8aa5;
+  --dalgurak-pollen: #f3c34a;
+  --dalgurak-shadow: #0b2a38;
+  --dalgurak-shadow-opacity: 0.16;
+}
+
+.dark {
+  --dalgurak-own-fill: #b83f34;
+  --dalgurak-own-deep: #852821;
+  --dalgurak-ink: #2a1311;
+  --dalgurak-paper: #ffffff;
+  --dalgurak-pearl-mint: #bff3e6;
+  --dalgurak-pearl-pink: #f7d9f1;
+  --dalgurak-pearl-blue: #cfe3ff;
+  --dalgurak-pearl-gold: #fff0c2;
+  --dalgurak-brass: #f0c25a;
+  --dalgurak-brass-deep: #d9a53e;
+  --dalgurak-pencil: #f3b53b;
+  --dalgurak-ruler: #6fbfae;
+  --dalgurak-steel: #dfe6ee;
+  --dalgurak-stem: #3f9168;
+  --dalgurak-petal: #ff8aa5;
+  --dalgurak-pollen: #f3c34a;
+  --dalgurak-shadow: #000000;
+  --dalgurak-shadow-opacity: 0.4;
+}
+
+/* 전문 에이전트는 이름표의 주색에서 색조만 가져온다. 밝기는 팩이 정해 본래 색과 같은 명암으로 보인다. 주색이 없으면 tint 가 비어 본래 색을 쓴다. */
+[data-avatar-pack="dalgurak"] {
+  --dalgurak-tint-fill: oklch(from var(--avatar-main) 0.64 c h);
+  --dalgurak-tint-deep: oklch(from var(--avatar-main) 0.48 c h);
+  --dalgurak-fill: var(--dalgurak-tint-fill, var(--dalgurak-own-fill));
+  --dalgurak-deep: var(--dalgurak-tint-deep, var(--dalgurak-own-deep));
+}
+/* 어둡게의 주색은 옅어 채도를 올린다. */
+.dark [data-avatar-pack="dalgurak"] {
+  --dalgurak-tint-fill: oklch(from var(--avatar-main) 0.64 calc(c * 1.7) h);
+  --dalgurak-tint-deep: oklch(from var(--avatar-main) 0.48 calc(c * 1.7) h);
+}
+
+/* 움직임의 기준점은 그림의 좌표로 적는다. */
+[data-avatar-pack="dalgurak"] * {
+  transform-box: view-box;
+}
+[data-avatar-pack="dalgurak"] .dalgurak-shadow {
+  opacity: var(--dalgurak-shadow-opacity);
+}
+
+/* 상태마다 보일 표정과 소품이다. */
+[data-avatar-pack="dalgurak"] [class*="dalgurak-when-"] {
+  display: none;
+}
+[data-avatar-pack="dalgurak"][data-mood="tool"] .dalgurak-when-tool,
+[data-avatar-pack="dalgurak"][data-mood="browser"] .dalgurak-when-browser,
+[data-avatar-pack="dalgurak"][data-mood="waiting"] .dalgurak-when-waiting,
+[data-avatar-pack="dalgurak"][data-mood="done"] .dalgurak-when-done,
+[data-avatar-pack="dalgurak"][data-mood="failed"] .dalgurak-when-failed {
+  display: inline;
+}
+
+/* 상태마다의 기본 모양이다. 움직임을 꺼도 남는다. */
+[data-avatar-pack="dalgurak"] .dalgurak-body {
+  transform-origin: 60px 112px;
+}
+[data-avatar-pack="dalgurak"] .dalgurak-drawer-left {
+  transform-origin: 41px 51px;
+}
+[data-avatar-pack="dalgurak"] .dalgurak-drawer-right {
+  transform-origin: 79px 51px;
+}
+[data-avatar-pack="dalgurak"] .dalgurak-drawer-big {
+  transform-origin: 28px 70px;
+}
+[data-avatar-pack="dalgurak"] .dalgurak-grip {
+  transform-origin: 60px 82px;
+}
+/* 왼쪽 위는 전문 에이전트의 배지가 가리므로 멈춘 자세는 오른쪽 서랍으로 보인다. */
+[data-avatar-pack="dalgurak"][data-mood="thinking"] .dalgurak-drawer-right {
+  transform: translate(2px, 5px) scale(1.12);
+}
+[data-avatar-pack="dalgurak"][data-mood="thinking"] .dalgurak-pupil {
+  transform: translate(1px, -2.5px);
+}
+[data-avatar-pack="dalgurak"][data-mood="tool"] .dalgurak-drawer-big,
+[data-avatar-pack="dalgurak"][data-mood="browser"] .dalgurak-drawer-big,
+[data-avatar-pack="dalgurak"][data-mood="waiting"] .dalgurak-drawer-big {
+  transform: translateY(9px);
+}
+[data-avatar-pack="dalgurak"][data-mood="done"] .dalgurak-grip {
+  transform: translateY(-2px) scale(1.3, 1.25);
+}
+[data-avatar-pack="dalgurak"][data-mood="failed"] .dalgurak-drawer-big {
+  transform: translate(3px, 8px) rotate(13deg);
+}
+[data-avatar-pack="dalgurak"][data-mood="failed"] .dalgurak-grip {
+  transform: rotate(180deg) translateY(-6px);
+}
+/* 상태가 바뀌면 다음 모양으로 옮겨 간다. */
+[data-avatar-pack="dalgurak"]:not([data-motion="still"]) .dalgurak-body,
+[data-avatar-pack="dalgurak"]:not([data-motion="still"]) .dalgurak-drawer-left,
+[data-avatar-pack="dalgurak"]:not([data-motion="still"]) .dalgurak-drawer-right,
+[data-avatar-pack="dalgurak"]:not([data-motion="still"]) .dalgurak-drawer-big,
+[data-avatar-pack="dalgurak"]:not([data-motion="still"]) .dalgurak-grip {
+  transition: transform 0.45s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+
+/* 움직임이다. */
+[data-avatar-pack="dalgurak"] .dalgurak-eye {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+[data-avatar-pack="dalgurak"][data-motion="loop"] .dalgurak-eye,
+[data-avatar-pack="dalgurak"][data-motion="blink"] .dalgurak-eye {
+  animation: dalgurak-blink 4.6s infinite;
+}
+[data-avatar-pack="dalgurak"][data-motion="loop"][data-mood="thinking"]
+  .dalgurak-drawer-left {
+  animation: dalgurak-drawer-left 1.6s infinite;
+}
+[data-avatar-pack="dalgurak"][data-motion="loop"][data-mood="thinking"]
+  .dalgurak-drawer-right {
+  animation: dalgurak-drawer-right 1.6s infinite;
+}
+[data-avatar-pack="dalgurak"][data-motion="loop"] .dalgurak-rise {
+  animation: dalgurak-rise 1.5s ease-in-out infinite;
+}
+[data-avatar-pack="dalgurak"][data-motion="loop"] .dalgurak-bob {
+  animation: dalgurak-bob 1.8s ease-in-out infinite;
+}
+[data-avatar-pack="dalgurak"][data-motion="loop"][data-mood="done"]
+  .dalgurak-body {
+  animation: dalgurak-hop 1.5s infinite;
+}
+[data-avatar-pack="dalgurak"][data-motion="once"][data-mood="done"]
+  .dalgurak-body {
+  animation: dalgurak-hop 1.5s 1;
+}
+[data-avatar-pack="dalgurak"][data-motion="once"][data-mood="failed"]
+  .dalgurak-drawer-big,
+[data-avatar-pack="dalgurak"][data-motion="once"][data-mood="failed"]
+  .dalgurak-grip {
+  animation: dalgurak-settle 0.45s cubic-bezier(0.3, 1.5, 0.5, 1) 1;
+}
+@keyframes dalgurak-blink {
+  0%,
+  93%,
+  100% {
+    transform: scaleY(1);
+  }
+  96% {
+    transform: scaleY(0.1);
+  }
+}
+@keyframes dalgurak-rise {
+  0%,
+  100% {
+    transform: translateY(5px);
+  }
+  50% {
+    transform: translateY(-2px);
+  }
+}
+@keyframes dalgurak-bob {
+  50% {
+    transform: translateY(-4px);
+  }
+}
+@keyframes dalgurak-hop {
+  0%,
+  60%,
+  100% {
+    transform: none;
+  }
+  12% {
+    transform: scale(1.08, 0.9);
+  }
+  32% {
+    transform: translateY(-9px) scale(0.96, 1.05);
+  }
+  50% {
+    transform: scale(1.05, 0.95);
+  }
+}
+@keyframes dalgurak-settle {
+  from {
+    transform: none;
+  }
+}
+@keyframes dalgurak-drawer-left {
+  0%,
+  50%,
+  100% {
+    transform: none;
+  }
+  25% {
+    transform: translate(-2px, 5px) scale(1.12);
+  }
+}
+@keyframes dalgurak-drawer-right {
+  0%,
+  50%,
+  100% {
+    transform: none;
+  }
+  75% {
+    transform: translate(2px, 5px) scale(1.12);
+  }
+}
