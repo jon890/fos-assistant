@@ -148,4 +148,4 @@
 | [구매 흐름](../purchase-flow/spec.md#금액과-조건-대조) | 금액이 올라도 인증이 있으면 그대로 결제하던 규칙을 REQ8 로 바꾼다. 필수 약관은 REQ9 를 따른다. 승인 전에 결제수단을 바꿔 보는 것은 그 문서의 DECISION74 로 더했다. 주문서를 미리 열면 주문이 확정될 수 있는지는 REQ18 의 다시 보기가 판단한다 |
 | [결제 넘기기](../payment-handoff/spec.md#구매와-예매에서-마지막-선택을-받은-경우) | 첫 제출과 다시 누르기의 금액 변동을 REQ8 로 바꾼다 |
 | [내 브라우저 조작](../../browser/agent-browser/spec.md) | 인증 화면의 자동 멈춤을 REQ7 로 바꾼다. 송금을 사람에게 넘기는 규칙은 그대로다 |
-| [ADR-20261214 / purchase-last-choice](../../../adr/ADR-20261214-purchase-last-choice.md), [ADR-20261203 / money-only-approval](../../../adr/ADR-20261203-money-only-approval.md) | 2026-12-24 개정 줄로 이 스펙을 가리킨다 |
+| [ADR-20261214 / purchase-last-choice](../../../adr/ADR-20261214-purchase-last-choice.md), [돈이 나가는 일만 승인하는 규칙](../connector-policy/README.md#돈이-나가는-일만-승인한다) | 구현할 때 이 스펙의 규칙으로 고친다 |

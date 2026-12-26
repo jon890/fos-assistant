@@ -183,7 +183,7 @@ Gmail 에서 직접 되살린 메일은 알 수 없다. 대화를 지우면 원�
 | DECISION3 | 누른 뒤의 실행 | 모델을 다시 부르지 않고 저장한 인자로 실행한다 | 작성자 | 사용자가 카드에서 본 대상만 옮긴다 |
 | DECISION4 | 되살린 것의 보호 | 지침이 아니라 서버가 거절한다 | 작성자 | 번호 비교라 판단이 필요 없고 모델이 잊을 수 있다 |
 | DECISION5 | 이번만의 상한 | 따로 두지 않는다. 처음 정한 1시간은 없앤다 | 작성자 | 스펙 DECISION10 으로 켜진 채 남는 허용이 없다. 누른 줄을 한 번 실행하면 끝난다 |
-| DECISION6 | ADR | 새로 쓰지 않는다. 판정을 바꾸는 PR 이 [unattended-tools](../../../adr/ADR-20261203-unattended-tools.md) 와 [money-only-approval](../../../adr/ADR-20261203-money-only-approval.md) 을 개정한다 | 작성자 | 제품 정책은 스펙이 갖고, 저장은 있는 기준을 따른다 |
+| DECISION6 | ADR | 새로 쓰지 않는다. 판정을 바꾸는 PR 이 [unattended-tools](../../../adr/ADR-20261203-unattended-tools.md) 와 [돈이 나가는 일만 승인하는 규칙](../../connectors/connector-policy/README.md#돈이-나가는-일만-승인한다) 을 개정한다 | 작성자 | 제품 정책은 스펙이 갖고, 저장은 있는 기준을 따른다 |
 
 ## PR 나눔
 

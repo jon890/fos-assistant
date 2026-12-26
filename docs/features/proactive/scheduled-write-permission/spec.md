@@ -74,7 +74,7 @@
 - [에이전트 도구 기본 열기 스펙](../../agent/open-agent-tools/spec.md): "사람이 없는 실행의 도구 경계" 절과 그 절을 따르는 REQ6, 플러그인 쓰기를 막는 REQ11 과 DECISION24. REQ11 과 DECISION24 는 [PR #2601](https://github.com/jon890/fos-assistant/pull/2601) 이 고친 main 의 글을 기준으로 한다.
 - 같은 스펙의 REQ9: 돈이 나가는 동작만 사람이 승인한다. 예약 작업의 쓰기 카드를 예외로 더한다.
 - [ADR-20261203 / unattended-tools](../../../adr/ADR-20261203-unattended-tools.md): "보기만 하는 기준" 과, 쓰기를 카드로 기다리는 안을 버린 대안.
-- [ADR-20261203 / money-only-approval](../../../adr/ADR-20261203-money-only-approval.md): "허락을 만드는 길을 없앤다". 24시간과 영구 허용이 그 길을 예약 작업에만 다시 만든다.
+- [돈이 나가는 일만 승인하는 규칙](../../connectors/connector-policy/README.md#돈이-나가는-일만-승인한다): "허락을 만드는 길을 없앤다". 24시간과 영구 허용이 그 길을 예약 작업에만 다시 만든다.
 - `UnattendedInstructions`: 모델이 받는 기준의 원본이다. 예약 작업에 줄 글을 따로 둔다.
 
 캘린더까지 열려면 [일정 연동 스펙](../../connectors/calendar-link/spec.md) 의 REQ16 도 바꾼다.

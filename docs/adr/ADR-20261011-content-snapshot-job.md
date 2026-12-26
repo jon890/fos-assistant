@@ -43,4 +43,4 @@
 - **정한 사람**: 기록 없음(승인 없이 시작하는 것은 사용자)
 - **관련 코드**: [`ContentDraftSaveStart`](../../backend/core/src/main/java/com/bifos/assistant/connector/contentdraft/application/ContentDraftSaveStart.java), [`ContentDraftJobExpirer`](../../backend/core/src/main/java/com/bifos/assistant/connector/contentdraft/application/ContentDraftJobExpirer.java)
 - **관련 문서**: [원고 저장 흐름](../features/chat/content-draft/flow.md#저장-시작과-jobid-예약)
-- **관련 결정**: [돈이 나가는 일만 승인받는다](ADR-20261203-money-only-approval.md)
+- **관련 결정**: [돈이 나가는 일만 승인받는다](../features/connectors/connector-policy/README.md#돈이-나가는-일만-승인한다)

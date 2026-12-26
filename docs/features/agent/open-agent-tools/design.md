@@ -254,7 +254,7 @@ PR1 과 PR2, PR3 의 셸 부분은 [터미널 기본 설계](../agent-tools/desi
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
 | 스펙 DECISION3, DECISION5, DECISION7, DECISION8, DECISION14 | domain-policy, areas: security | [에이전트 도구 기본 열기의 정한 규칙](README.md#정한-규칙) | `AgentToolPolicy`, 이 문서의 PR1, PR2 |
-| 스펙 DECISION4, DECISION11, DECISION17, DECISION18, DECISION21, DECISION29 | domain-policy, areas: security | [ADR-20261203 / money-only-approval](../../../adr/ADR-20261203-money-only-approval.md) | `ToolPolicyDecision`, 이 문서의 PR4 |
+| 스펙 DECISION4, DECISION11, DECISION17, DECISION18, DECISION21, DECISION29 | domain-policy, areas: security | [돈이 나가는 일만 승인하는 규칙](../../connectors/connector-policy/README.md#돈이-나가는-일만-승인한다) | `ToolPolicyDecision`, 이 문서의 PR4 |
 | 스펙 DECISION9, DECISION16, DECISION20, DECISION23, DECISION24 | domain-policy, areas: security | [ADR-20261203 / unattended-tools](../../../adr/ADR-20261203-unattended-tools.md) | 이 문서의 PR3 |
 | 스펙 DECISION25, DECISION26, DECISION27, DECISION30, 이 문서 DECISION1 부터 DECISION4 까지와 DECISION7 | architecture, areas: security, data | [ADR-20261203 / work-log](../../../adr/ADR-20261203-work-log.md) | 이 문서의 PR5, `data-schema.md` |
 
