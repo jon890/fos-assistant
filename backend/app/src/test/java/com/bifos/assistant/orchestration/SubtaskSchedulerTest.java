@@ -276,6 +276,6 @@ class SubtaskSchedulerTest extends SubtaskTestSupport {
     private DelegationResult delegate(AgentExecution origin, String task) {
         String session = "fos-" + UUID.randomUUID();
         DelegationKey key = DelegationKey.of(origin.profileName(), session, session, "call_" + UUID.randomUUID());
-        return delegations.delegate(dad, origin, key, WORKER, task);
+        return delegations.delegate(dad, origin, key, WORKER, task, null);
     }
 }

@@ -3,7 +3,7 @@ package com.bifos.assistant.notification.application;
 import com.bifos.assistant.notification.application.dto.QuietHoursChanged;
 import com.bifos.assistant.notification.domain.QuietHours;
 import com.bifos.assistant.notification.infra.PushSettingsCodec;
-import com.bifos.assistant.notification.infra.PushSettingsRepository;
+import com.bifos.assistant.notification.infra.repository.PushSettingsRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.error.ApiException;
