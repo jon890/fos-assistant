@@ -18,6 +18,7 @@
 한 shard 안에서는 `workers: 1`을 유지한다. 서버 상태를 바꾸는 검사를 병렬로 돌리지 않는다.
 
 - 다른 테스트가 만든 대화나 할 일을 다음 테스트의 준비 데이터로 쓰지 않는다.
+  읽기만 하는 준비 데이터는 만드는 시간이 길 때만 파일 안에서 한 번 만들어 함께 쓴다. 그 파일만의 사용자로 만들고, 어느 테스트가 먼저 돌아도 스스로 만들게 한다(`login-card-place.spec.ts` 의 `readOnlyConversation`).
   사용자 데이터는 `isolatedMember` fixture나 `helpers.ts`의 `isolatedUser`로 나눈다.
   실행, 폭, 테스트와 반복 번호가 주소에 반영된다. 준비한 에이전트는 테스트마다 지운다.
 - 공통 fixture는 테스트 전후에 대역의 장애, provider 차단과 보류 설정을 초기화한다.
