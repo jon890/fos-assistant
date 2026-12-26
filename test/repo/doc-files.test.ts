@@ -11,6 +11,7 @@ import {
   readFeatures,
   renderAreaIndex,
   renderRootIndex,
+  settledRuleProblems,
   statusOf,
 } from "../../scripts/docs/feature-docs.ts";
 
@@ -19,7 +20,7 @@ const REPO_ROOT = join(import.meta.dirname, "../../");
 /** 루트 `docs/` 바로 아래에 둘 수 있는 이름이다. 기능의 흐름과 요구는 `docs/features/` 가 갖는다. */
 const ROOT_NAMES = new Set(["prd.md", "code-architecture.md"]);
 
-/** 모듈(`backend/`, `web/`, `hermes/`)의 `docs/` 바로 아래에 둘 수 있는 이름이다. 규칙은 ADR-20261009 / docs-per-module 이 정한다. */
+/** 모듈(`backend/`, `web/`, `hermes/`)의 `docs/` 바로 아래에 둘 수 있는 이름이다. 규칙은 docs/code-architecture.md 의 「문서를 둘 자리」 가 갖는다. */
 const MODULE_NAMES = new Set(["code-architecture.md", "data-schema.md"]);
 
 /** 기능 폴더 하나의 이름이다. 소문자 영문과 숫자, 하이픈이다. */
@@ -28,14 +29,14 @@ const FEATURE_ID = "[a-z0-9]+(?:-[a-z0-9]+)*";
 /**
  * 기능 폴더 `docs/features/<영역>/<id>/` 안에 둘 수 있는 파일이다.
  * 핵심 `README.md`, 흐름 `flow.md`, 스펙 `spec.md`, 기술 설계 `design.md`, 계획 `tasks/<계획>/index.json` 과 `phase-NN.md`, `verification-plan.md`, `remote-verification.md` 다.
- * 규칙은 ADR-20261201 / feature-areas 와 ADR-20261206 / flow-docs 가 정한다.
+ * 파일마다 갖는 것은 docs/features/README.md 가 설명한다.
  */
 // 기능 id `tasks` 는 막는다. 영역 이름과 같은 기능의 옛 계획 폴더(`docs/features/chat/tasks/`)와 구분되지 않는다.
 const FEATURE_FOLDER_FILE = new RegExp(
   `^([a-z0-9]+)/(?!tasks/)(${FEATURE_ID})/(?:README\\.md|flow\\.md|spec\\.md|design\\.md|tasks/${FEATURE_ID}/(?:index\\.json|verification-plan\\.md|remote-verification\\.md|phase-\\d{2}\\.md))$`,
 );
 
-/** 플러그인 하나의 개발 내용을 갖는 기능 폴더다. ADR-20261009 / feature-docs 의 예외이고 같은 이름의 플러그인 디렉터리가 있어야 한다. */
+/** 플러그인 하나의 개발 내용을 갖는 기능 폴더다. 같은 이름의 플러그인 디렉터리가 있어야 한다. */
 const CONNECTOR_ID = /^([a-z0-9]+(?:-[a-z0-9]+)*)-connector$/;
 
 /** `docs/features/` 아래 파일 하나의 문제다. `name` 은 `docs/features/` 뒤의 경로다. */
@@ -85,12 +86,10 @@ const OUTSIDE_DOCS = [
   /^README\.en\.md$/,
   /^(?:.+\/)?(?:AGENTS|CLAUDE)\.md$/,
   /\/skills\/(?:.+\/)?SKILL\.md$/,
-  /^connectors\/[^/]+\/ICON-SOURCE\.md$/,
   // 범용 플러그인의 스킬도 설치할 때 references, templates 를 함께 복사한다(connectors/README.md 의 「스킬」).
   /^connectors\/[^/]+\/skills\/[a-z0-9-]+\/(?:references|templates)\/[^/]+\.md$/,
   // 서비스 전용 플러그인의 에이전트 스킬은 대시보드 plugin 이 SKILL.md 와 references, templates 를 복사해 스킬이 읽는다.
   /^connectors\/[^/]+\/plugin\/agent-skills\/[a-z0-9-]+\/(?:SKILL\.md|(?:references|templates)\/[^/]+\.md)$/,
-  /^connectors\/[^/]+\/plugin\/ICON-SOURCE\.md$/,
   // 플러그인의 바뀐 점이다. 대시보드 plugin 이 읽어 연결 화면에 보인다(docs/features/connectors/plugin-version/spec.md).
   /^connectors\/[^/]+\/CHANGELOG\.md$/,
   /^connectors\/[^/]+\/plugin\/CHANGELOG\.md$/,
@@ -100,6 +99,8 @@ const OUTSIDE_DOCS = [
   /^plugin-changes\/[a-z0-9-]+\/[a-z0-9._-]+\.(?:major|minor|patch)\.md$/,
   // DB에서 내보낸 원문은 Git 이력에 남긴다(ADR-20261214 / playbook-admin-managed).
   /^playbook\/[a-z0-9][a-z0-9-]{0,63}\/(?:PLAYBOOK\.md|references\/[a-z0-9][a-z0-9-]*\.md)$/,
+  // 지시문의 사본과 변경 파일이다. 빈 DB 의 첫 채우기가 읽는다(instructions/README.md).
+  /^instructions\/(?:[a-z0-9]+(?:-[a-z0-9]+)*|changes\/[a-z0-9]+(?:-[a-z0-9]+)*\/[1-9]\d*)\.md$/,
   /^tasks\//,
   // 저장소 로컬 스킬은 SKILL.md 가 단계마다 references 의 파일을 읽게 한다.
   /^\.claude\/skills\/[a-z0-9-]+\/references\/[^/]+\.md$/,
@@ -128,7 +129,7 @@ export function problemOf(file: string): string | undefined {
       return undefined;
     if (!inDocs[1] && rest.startsWith("features/"))
       return featureProblemOf(rest.slice("features/".length));
-    // 여러 기능을 거치는 여정은 목록 INDEX.md 와 흐름 하나에 파일 하나로 둔다(ADR-20261206 / flow-docs).
+    // 여러 기능을 거치는 여정은 목록 INDEX.md 와 흐름 하나에 파일 하나로 둔다(docs/flows/INDEX.md 의 「흐름 문서를 새로 만들 때」).
     if (!inDocs[1] && rest.startsWith("flows/")) {
       return /^flows\/(?:INDEX|(?!index\.md$)[a-z0-9]+(?:-[a-z0-9]+)*)\.md$/.test(
         rest,
@@ -225,7 +226,7 @@ test("모듈 docs 의 정해진 이름과 예외는 통과하고 새 주제 파�
     "web/docs/code-architecture.md",
     "docs/privacy.md",
     "docs/adr/INDEX.md",
-    "backend/docs/adr/archive/ADR-006-x.md",
+    "backend/docs/adr/ADR-006-x.md",
     "hermes/docs/contract/INDEX.md",
     "hermes/docs/contract/runs-api.md",
     "connectors/x/skills/y/references/z.md",
@@ -346,6 +347,42 @@ test("기능 폴더마다 README 가 있고 맨 위에 진행 상태 줄이 있�
         ];
   });
   assert.deepEqual(problems, []);
+});
+
+test("기능 README 의 「정한 규칙」 절은 양식을 지킨다", () => {
+  const problems = readFeatures().flatMap((entry) => {
+    const file = `${FEATURES_DIR}/${entry.area}/${entry.id}/README.md`;
+    return settledRuleProblems(readFileSync(join(REPO_ROOT, file), "utf8")).map(
+      (problem) => `${file}: ${problem}`,
+    );
+  });
+  assert.deepEqual(problems, []);
+});
+
+test("「정한 규칙」 절은 이름표와 날짜가 있는 목록이나 표, 주인 기능 링크를 받고 그 밖은 실패한다", () => {
+  const readme = (body: string) =>
+    `# 기능\n\n상태: 구현됨\n\n## 정한 규칙\n\n${body}\n\n## 배포 뒤 확인\n\n- 다른 절\n`;
+  assert.deepEqual(settledRuleProblems("# 기능\n\n상태: 구현됨\n"), []);
+  for (const allowed of [
+    "- **한도**: 하루 열 번이다. 비용 때문이다. (2026-12-26)",
+    "- **지우기**: 바로 지운다(사용자 결정 2026-12-24).\n- [결제 승인](../x/README.md#정한-규칙)",
+    "- [결제 승인](../x/README.md#정한-규칙)",
+    "| 규칙 | 까닭 | 정한 날 |\n| --- | --- | --- |\n| 바로 지운다 | 다시 만들기 쉽다 | 2026-12-24 |",
+  ])
+    assert.deepEqual(settledRuleProblems(readme(allowed)), [], allowed);
+  for (const refused of [
+    "- 하루 열 번이다. (2026-12-26)",
+    "- **한도**: 하루 열 번이다. 비용 때문이다.",
+    "하루 열 번이다. (2026-12-26)",
+    "| 규칙 | 까닭 | 정한 날 |\n| --- | --- | --- |",
+  ])
+    assert.equal(settledRuleProblems(readme(refused)).length, 1, refused);
+  assert.equal(
+    settledRuleProblems(
+      "# 기능\n\n### 정한 규칙\n\n- **가**: 나 (2026-12-26)\n",
+    ).length,
+    1,
+  );
 });
 
 test("기능 목록과 영역 목록 파일은 기능 README 에서 만든 내용과 같다", () => {

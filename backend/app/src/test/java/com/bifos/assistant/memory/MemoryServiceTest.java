@@ -10,6 +10,7 @@ import com.bifos.assistant.memory.application.dto.MemoryAccess;
 import com.bifos.assistant.memory.application.MemoryVectorCache;
 import com.bifos.assistant.memory.application.dto.RelevanceCandidate;
 import com.bifos.assistant.memory.application.MemoryTexts;
+import com.bifos.assistant.memory.domain.MemoryEmbeddingVector;
 import com.bifos.assistant.memory.domain.MemoryProvenance;
 import com.bifos.assistant.memory.domain.MemoryProvenance.Kind;
 import com.bifos.assistant.memory.domain.MemoryProvenance.Mark;
@@ -24,6 +25,7 @@ import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.domain.type.MemoryStatus;
 import com.bifos.assistant.memory.infra.MemoryRepository;
 import com.bifos.assistant.memory.infra.MemoryRevisionRepository;
+import com.bifos.assistant.memory.profilehold.infra.MemoryProfileHoldRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
@@ -33,6 +35,7 @@ import com.bifos.assistant.testsupport.MysqlCase;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -68,6 +71,9 @@ class MemoryServiceTest {
 
     @Autowired
     MemoryRepository repository;
+
+    @Autowired
+    MemoryProfileHoldRepository holds;
 
     @Autowired
     MemoryRevisionRepository revisionRepository;
@@ -110,6 +116,37 @@ class MemoryServiceTest {
         assertThat(vectorCache.vectorsFor(List.of(candidate))).as("지운 항목의 벡터는 캐시에서도 빠진다").isEmpty();
         MemoryEmbeddingRows.clearAll(jdbc);
         vectorCache.clear();
+    }
+
+
+    @Test
+    @MysqlCase(MysqlCase.Reason.MIGRATION_DDL)
+    @DisplayName("먼저 읽어 둔 기억을 고쳐 저장해도 그 사이 쓴 벡터와 가림이 남는다")
+    void entitySaveKeepsVectorAndHold() {
+        Long id = memories.create(ADMIN, MemoryScope.USER, "항목", "내용", false).id();
+        byte[] fingerprint = new byte[32];
+        fingerprint[31] = 9;
+        transactions.executeWithoutResult(status -> {
+            Memory loaded = repository.findById(id).orElseThrow();
+            CompletableFuture.runAsync(() -> transactions.executeWithoutResult(other -> {
+                assertThat(repository.writeVector(id, "test-model", fingerprint, MemoryEmbeddingVector.encode(new float[] {1f, -2f}))).isEqualTo(1);
+                assertThat(holds.storeHold(id, "가림")).isEqualTo(1);
+            })).join();
+            loaded.assignTopicKey("renamed-key");
+        });
+
+        assertThat(repository.findById(id).orElseThrow().documentKey()).isEqualTo("renamed-key");
+        assertThat(holds.findHold(id)).contains("가림");
+        assertThat(repository.findStamps()).singleElement().satisfies(stamp -> {
+            assertThat(stamp.memoryId()).isEqualTo(id);
+            assertThat(stamp.textFingerprint()).isEqualTo(fingerprint);
+        });
+        assertThat(repository.findVectors(List.of(id))).singleElement().satisfies(row -> {
+            assertThat(row.textFingerprint()).isEqualTo(fingerprint);
+            assertThat(row.vector()).containsExactly(1f, -2f);
+        });
+        assertThat(transactions.<Integer>execute(status -> repository.clearVectors(List.of(id)))).isEqualTo(1);
+        assertThat(repository.findStamps()).isEmpty();
     }
 
 
@@ -353,8 +390,8 @@ class MemoryServiceTest {
 
 
     @Test
-    @DisplayName("에이전트가 받지 않는 collection 의 항목은 주입과 색인에 없고 본문은 없는 항목과 같다")
-    void itemsOutsideTheAgentsCollectionsAreAbsentEverywhere() {
+    @DisplayName("그 실행이 받지 않는 collection 의 항목은 주입과 색인에 없고 본문은 없는 항목과 같다")
+    void itemsOutsideReceivedCollectionsAreAbsentEverywhere() {
         Memory core = memories.create(ADMIN, MemoryScope.USER, "기본", "기본 본문", false);
         Memory career = memories.create(
             ADMIN, MemoryScope.USER, "커리어", "커리어 본문", "career", MemoryRetrieval.SEARCH);

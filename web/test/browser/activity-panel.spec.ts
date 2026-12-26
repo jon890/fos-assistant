@@ -1,6 +1,6 @@
 import { CONVERSATION_ID, conversationIdOf, expect, test } from "./fixtures.ts";
 import { startNextCondition } from "./next-condition.ts";
-import { waitForStartComposer } from "./helpers.ts";
+import { openStart, waitForStartComposer } from "./helpers.ts";
 import type { Page } from "../../node_modules/@playwright/test/index.js";
 import { asPage } from "./message-pages.ts";
 
@@ -10,7 +10,7 @@ const PNG_1X1 = Buffer.from(
 );
 
 async function send(page: Page, text: string) {
-  await page.goto("/");
+  await openStart(page);
   await waitForStartComposer(page);
   await page.getByRole("textbox", { name: "메시지" }).fill(text);
   await page.getByRole("button", { name: "보내기" }).click();
@@ -85,8 +85,8 @@ test("작업 과정 패널은 끝난 답마다 실행 트리를 보이고 읽기
   });
 
   await test.step("패널은 트리의 첫 읽기만 실패하면 저절로 다시 읽고, 계속 실패하면 눌러서 다시 읽는다", async () => {
-    await startNextCondition(page);
-    await send(page, "패널 첫 읽기 실패 검사");
+    // 같은 대화를 새로 열어 앞 조건에서 읽은 트리를 버린다.
+    await page.reload();
     const block = page
       .locator('[data-testid="activity-block"][data-mode="saved"]')
       .last();
@@ -129,11 +129,42 @@ test("작업 과정 패널은 끝난 답마다 실행 트리를 보이고 읽기
     });
   });
 
+  await test.step("패널을 열고 닫아도 입력창에 올린 사진이 남는다", async () => {
+    await page.unroute("**/api/usage/executions/*/tree");
+    await page.reload();
+    await expect(
+      page.locator('[data-testid="activity-block"][data-mode="saved"]'),
+    ).toHaveCount(1);
+    const uploaded = page.waitForResponse(
+      (response) =>
+        response.request().method() === "POST" &&
+        new RegExp(
+          `/api/chat/conversations/${CONVERSATION_ID}/attachments$`,
+        ).test(response.url()),
+    );
+    await page
+      .getByTestId("attachment-input")
+      .setInputFiles([
+        { name: "panel.png", mimeType: "image/png", buffer: PNG_1X1 },
+      ]);
+    const attachmentId = ((await (await uploaded).json()) as { id: number }).id;
+    const conversationId = conversationIdOf(page.url());
+    await expect(page.getByTestId("attachment-uploading")).toHaveCount(0);
+    const panel = await openSavedPanel(page);
+    await expect(panel).toBeVisible();
+    await panel.getByRole("button", { name: "작업 과정 닫기" }).click();
+    await expect(page.getByTestId("attachment-previews")).toBeVisible();
+    const attachment = await page.request.get(
+      `/api/chat/conversations/${conversationId}/attachments/${attachmentId}`,
+    );
+    expect(attachment.ok()).toBeTruthy();
+  });
+
   await test.step("다른 답에서 열면 같은 패널이 그 답의 트리로 바뀐다", async () => {
-    await startNextCondition(page);
     // 패널 옆에서 다른 답을 누를 수 있는 폭에서 검사한다
     if (testInfo.project.name !== "desktop") return;
-    await send(page, "첫 번째 패널 검사");
+    // 앞 조건에서 올린 사진은 새로 열면 남지 않는다. 첫 답만 있는 같은 대화에서 잇는다.
+    await page.reload();
     await expect(
       page.locator('[data-testid="activity-block"][data-mode="saved"]'),
     ).toHaveCount(1);
@@ -164,42 +195,10 @@ test("작업 과정 패널은 끝난 답마다 실행 트리를 보이고 읽기
     await expect(panel.getByTestId("execution-tree")).toBeVisible();
   });
 
-  await test.step("패널을 열고 닫아도 입력창에 올린 사진이 남는다", async () => {
-    await startNextCondition(page);
-    await send(page, "사진 유지 검사");
-    await expect(
-      page.locator('[data-testid="activity-block"][data-mode="saved"]'),
-    ).toHaveCount(1);
-    const uploaded = page.waitForResponse(
-      (response) =>
-        response.request().method() === "POST" &&
-        new RegExp(
-          `/api/chat/conversations/${CONVERSATION_ID}/attachments$`,
-        ).test(response.url()),
-    );
-    await page
-      .getByTestId("attachment-input")
-      .setInputFiles([
-        { name: "panel.png", mimeType: "image/png", buffer: PNG_1X1 },
-      ]);
-    const attachmentId = ((await (await uploaded).json()) as { id: number }).id;
-    const conversationId = conversationIdOf(page.url());
-    await expect(page.getByTestId("attachment-uploading")).toHaveCount(0);
-    const panel = await openSavedPanel(page);
-    await expect(panel).toBeVisible();
-    await panel.getByRole("button", { name: "작업 과정 닫기" }).click();
-    await expect(page.getByTestId("attachment-previews")).toBeVisible();
-    const attachment = await page.request.get(
-      `/api/chat/conversations/${conversationId}/attachments/${attachmentId}`,
-    );
-    expect(attachment.ok()).toBeTruthy();
-  });
-
   await test.step("중간 폭에서는 패널이 대화 위 오른쪽에 겹친다", async () => {
     if (testInfo.project.name !== "desktop") return;
-    await startNextCondition(page);
     await page.setViewportSize({ width: 800, height: 800 });
-    await send(page, "중간 폭 검사");
+    await page.reload();
     const panel = await openSavedPanel(page);
     // Sheet 는 오른쪽에서 밀려 들어온다. 움직임이 끝난 자리를 본다.
     await expect

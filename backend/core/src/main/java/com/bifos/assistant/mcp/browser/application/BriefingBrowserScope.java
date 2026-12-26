@@ -88,7 +88,7 @@ public class BriefingBrowserScope implements BriefingWebOutcomes {
         if (check.isPresent()) {
             CheckTrigger trigger = check.get().trigger();
             if (ProactiveCheckGuard.restrictedMemory(check.get())) {
-                return BrowserScopeAccess.refused(McpToolService.failure(ToolFailureText.askUser("전용 기억을 정리하는 실행에서는 브라우저를 쓸 수 없다.")));
+                return BrowserScopeAccess.refused(McpToolService.failure(ToolFailureText.askUser("프로필을 나누는 실행에서는 브라우저를 쓸 수 없다.")));
             }
             if (trigger != CheckTrigger.BRIEFING || !isRoot) {
                 return BrowserScopeAccess.NONE;

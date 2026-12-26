@@ -50,15 +50,21 @@ export const RULES = [
   [/^connectors\/(?!career\/)[^/]+\/README\.md$/, ["hermes"]],
   [/^\.github\/CODEOWNERS$/, ["hermes"]],
 
+  // 지시문의 사본과 변경 파일은 서버 이미지에 들어가 빈 DB 를 채운다. README 는 빼므로 아래의 README 규칙보다 위에 두되 이름으로 가른다.
+  [
+    /^instructions\/(?!README\.md$).+\.md$/,
+    ["backend", "browser", "e2e", "quality"],
+  ],
+
   // 어느 job 의 입력도 아닌 문서다. 문서를 읽는 테스트는 언제나 도는 저장소 단위 검사에 있다.
   [/^(docs|tasks|\.claude)\//, NONE],
   // 플러그인 바뀐 점 조각은 언제나 도는 플러그인 버전 조각 검사만 읽는다.
   [/^plugin-changes\//, NONE],
   // 공용 playbook 사본은 서버와 빌드가 읽지 않는다. 공개 정보와 문서 자리 검사는 언제나 돈다.
   [/^playbook\//, NONE],
-  [/(^|\/)(README(?:\.[^/.]+)?|AGENTS|CLAUDE|ICON-SOURCE)\.md$/, NONE],
+  [/(^|\/)(README(?:\.[^/.]+)?|AGENTS|CLAUDE)\.md$/, NONE],
   [/^(LICENSE|\.gitignore)$/, NONE],
-  [/^(backend|web|hermes)\/docs\//, NONE],
+  [/^(backend|web|hermes|browser-image|connectors)\/docs\//, NONE],
   // 다른 workflow 와 리뷰 지시문은 CI job 이 읽지 않는다. 이것을 검사하는 테스트는 저장소 단위 검사에 있다.
   [
     /^\.github\/workflows\/(claude-architecture-audit|claude-review)\.yml$/,

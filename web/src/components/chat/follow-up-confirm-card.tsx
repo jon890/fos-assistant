@@ -12,12 +12,14 @@ import {
 } from "@/lib/follow-up-api";
 import type { MemoryApiResult } from "@/lib/memory-api";
 
+const QUESTION = "이 할 일은 다 하셨나요?";
+
 /** 단추가 없는 상태의 글이다(follow-up-confirm-card design 「카드 상태」). */
 const SETTLED: Record<Exclude<FollowUpConfirm["state"], "ASK">, string> = {
-  DONE: "끝남",
-  DROPPED: "그만둠",
-  KEPT: "그대로 둠",
-  MISSING: "찾을 수 없음",
+  DONE: "다 한 일로 옮겼어요",
+  DROPPED: "그만둔 할 일이에요",
+  KEPT: "할 일 목록에 그대로 있어요",
+  MISSING: "지워진 할 일이에요",
 };
 
 /**
@@ -33,11 +35,11 @@ type Action = {
   request: (card: FollowUpConfirm) => Promise<MemoryApiResult<unknown>>;
 };
 
-/** 끝냄은 「할 일」 화면과 같은 끝냄 API 를 부르고(스펙 DECISION10), 끝내지 않기는 그대로 둠 사건만 남긴다. */
+/** 「다 했어요」 는 「할 일」 화면과 같은 끝냄 API 를 부르고(스펙 DECISION10), 「아직이에요」 는 그대로 둠 사건만 남긴다. */
 const ACTIONS: Action[] = [
-  { label: "끝냄", request: (card) => finishFollowUp(card.followUpId) },
+  { label: "다 했어요", request: (card) => finishFollowUp(card.followUpId) },
   {
-    label: "끝내지 않기",
+    label: "아직이에요",
     request: (card) =>
       keepFollowUpConfirm(card.followUpId, card.answerExecutionId),
   },
@@ -67,18 +69,20 @@ export function FollowUpConfirmCard({ card }: { card: FollowUpConfirm }) {
 
   return (
     <section
-      aria-label="할 일 끝내기 확인"
+      aria-label={QUESTION}
       data-testid="follow-up-confirm-card"
       data-confirm-state={card.state}
       className="rounded-lg border border-border bg-card p-3 text-sm"
     >
-      <p className="text-xs text-muted-foreground">
-        할 일을 끝낼까요?
-        {card.dueAt ? ` · 기한 ${formatWhen(card.dueAt)}` : ""}
-      </p>
+      <p className="text-xs text-muted-foreground">{QUESTION}</p>
       {card.title !== null ? (
         <p className="mt-1 font-medium break-words whitespace-pre-wrap">
           {card.title}
+        </p>
+      ) : null}
+      {card.dueAt ? (
+        <p className="mt-1 text-xs text-muted-foreground">
+          기한 {formatWhen(card.dueAt)}
         </p>
       ) : null}
       {card.state === "ASK" ? (

@@ -25,6 +25,7 @@ import com.bifos.assistant.feedback.domain.type.FeedbackActor;
 import com.bifos.assistant.feedback.domain.type.FeedbackEventType;
 import com.bifos.assistant.feedback.domain.type.FeedbackSubjectType;
 import com.bifos.assistant.followup.application.ClosedFollowUps;
+import com.bifos.assistant.followup.application.FollowUpChatStarts;
 import com.bifos.assistant.followup.application.FollowUpConfirmCards;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.FollowUpStarts;
@@ -143,8 +144,8 @@ class FollowUpConfirmCardsTest {
         CurrentUserProvider currentUser = mock(CurrentUserProvider.class);
         when(currentUser.require()).thenAnswer(invocation -> requester.get());
         mvc = MockMvcBuilders.standaloneSetup(
-            new ConversationFollowUpController(roomFollowUps, cards, currentUser),
-            new FollowUpController(followUps, cards, mock(FollowUpStarts.class), currentUser))
+            new ConversationFollowUpController(roomFollowUps, cards, mock(FollowUpChatStarts.class), currentUser),
+            new FollowUpController(followUps, cards, mock(FollowUpStarts.class), mock(FollowUpChatStarts.class), currentUser))
             .setControllerAdvice(new GlobalExceptionHandler())
             .alwaysExpect(ChatResponseContract.matches())
             .build();
@@ -158,8 +159,6 @@ class FollowUpConfirmCardsTest {
             jdbc.update("DELETE FROM follow_up WHERE user_id = ?", userId);
             jdbc.update("DELETE FROM agent_execution WHERE user_id = ?", userId);
             jdbc.update("DELETE FROM conversation WHERE user_id = ?", userId);
-            // 에이전트를 만들면 기억 묶음 연결 줄이 함께 생긴다. MySQL 은 외래 키로 그 줄이 남은 에이전트를 지우지 못한다.
-            jdbc.update("DELETE FROM agent_memory_collection WHERE agent_id IN (SELECT id FROM agent WHERE owner_user_id = ?)", userId);
             jdbc.update("DELETE FROM agent WHERE owner_user_id = ?", userId);
         }
         createdUsers.clear();

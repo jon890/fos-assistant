@@ -62,9 +62,9 @@ class SingleDelegations {
      */
     McpToolResult delegate(McpCaller caller, DelegationKey key, AgentDelegateArguments arguments, String prefix) {
         AgentExecution origin = caller.originExecution();
-        DelegationResult delegated = delegations.delegate(caller.user(), origin, key, arguments.agentCode(), prefix + arguments.task());
+        DelegationResult delegated = delegations.delegate(caller.user(), origin, key, arguments.agentCode(), prefix + arguments.task(), arguments.modelTier());
         if (!delegated.accepted()) {
-            return refusal(delegated.failure());
+            return refusal(delegated);
         }
         progress.recordTitle(delegated.executionId(), caller.user().id(), arguments.title());
         DelegationWait waited = arguments.waitsForResult() ? waiter.await(origin, delegated.executionId()) : DelegationWait.NOT_WAITED;
@@ -179,7 +179,8 @@ class SingleDelegations {
     }
 
 
-    private static McpToolResult refusal(Failure failure) {
+    private static McpToolResult refusal(DelegationResult rejected) {
+        Failure failure = rejected.failure();
         String message = switch (failure) {
             case AGENT_UNAVAILABLE -> "맡길 수 없는 에이전트입니다.";
             case AGENT_DISABLED -> "꺼진 에이전트입니다.";
@@ -188,6 +189,7 @@ class SingleDelegations {
             case BUSY -> "지금은 맡길 수 없습니다. 직접 처리하거나 앞의 작업이 끝난 뒤 다시 맡겨 주세요.";
             case SUBMIT_FAILED -> "실행을 시작하지 못했습니다.";
             case SUBMIT_TIMEOUT -> "제한 시간 안에 실행을 시작하지 못했습니다. 잠깐 바빴을 수 있습니다.";
+            case MODEL_TIER_UNAVAILABLE -> rejected.detail();
             case CHECK_TARGET -> "이번 살펴보기에서는 이 에이전트에 맡길 수 없습니다. 판정 plugin 이 없는 에이전트이거나 사건 실행입니다.";
             case CHECK_LIMIT -> "이번 살펴보기에서는 더 맡길 수 없습니다.";
         };
@@ -198,6 +200,7 @@ class SingleDelegations {
             case BUSY -> "직접 처리하거나 앞의 작업이 끝난 뒤 다시 맡긴다";
             case SUBMIT_FAILED -> McpToolService.SERVER_FAILURE_NEXT;
             case SUBMIT_TIMEOUT -> "같은 일을 한 번만 다시 맡긴다. 또 실패하면 직접 처리하거나 잠시 뒤 다시 해 달라고 알린다";
+            case MODEL_TIER_UNAVAILABLE -> "고쳐서 다시 부른다";
             case CHECK_TARGET -> "맡기지 않고 필요한 도구를 직접 부른다";
         };
         return McpToolResult.failed(new DelegateFailure(failure.name(), message), ToolFailureText.alternative(message, next));

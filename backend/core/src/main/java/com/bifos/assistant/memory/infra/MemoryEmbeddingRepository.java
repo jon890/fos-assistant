@@ -4,8 +4,7 @@ import com.bifos.assistant.memory.domain.MemoryEmbeddingSource;
 import com.bifos.assistant.memory.domain.MemoryEmbeddingStamp;
 import com.bifos.assistant.memory.domain.MemoryEmbeddingVector;
 import com.bifos.assistant.memory.domain.entity.Memory;
-import java.sql.Blob;
-import java.sql.SQLException;
+import com.bifos.assistant.memory.domain.entity.MemoryEmbedding;
 import java.util.Collection;
 import java.util.List;
 import org.springframework.data.jpa.repository.Modifying;
@@ -14,7 +13,7 @@ import org.springframework.data.repository.query.Param;
 
 /**
  * 기억 항목 줄의 벡터 칸({@code embedding_model}, {@code embedding_fingerprint}, {@code embedding_vector})을 읽고 쓴다(ADR-20261202 /
- * table-drop-steps). 엔티티는 이 칸을 매핑하지 않아 native 쿼리로 다룬다. 세 칸은 함께 채우고 함께 비운다.
+ * table-drop-steps). 칸은 {@link MemoryEmbedding} 이 매핑한다. 세 칸은 함께 채우고 함께 비운다.
  *
  * <p>{@link MemoryRepository} 가 이 인터페이스를 이어받아 Spring Data 가 쿼리를 만든다. 같은 엔티티에 저장소를 둘 두면 엔티티로 저장소를 찾는
  * Spring Data 의 조회가 어느 쪽을 낼지 정해지지 않아, 벡터 쿼리만 이 이름으로 나눠 주입받는다.
@@ -25,7 +24,10 @@ import org.springframework.data.repository.query.Param;
 public interface MemoryEmbeddingRepository {
 
     /** 세 칸이 모두 찬 줄만 벡터가 있는 것으로 본다. 직접 고쳐 한 칸만 빈 줄이 읽기를 깨뜨리지 않게 한다. */
-    String HAS_VECTOR = " embedding_model is not null and embedding_fingerprint is not null and embedding_vector is not null";
+    String HAS_VECTOR = " m.model is not null and m.fingerprint is not null and m.vector is not null";
+
+    /** 서비스 공용 글(공용 작업 지식, 비서 지시문)은 사용자의 기억 검색에 나오지 않으므로 임베딩하지 않는다. */
+    String NOT_SERVICE = " and m.scope <> com.bifos.assistant.memory.domain.type.MemoryScope.SERVICE";
 
 
     /** 임베딩 대상 항목을 번호 순으로 읽는다. */
@@ -35,6 +37,7 @@ public interface MemoryEmbeddingRepository {
         + " and m.retrieval = com.bifos.assistant.memory.domain.type.MemoryRetrieval.SEARCH"
         + " and m.entryType <> com.bifos.assistant.memory.domain.type.MemoryEntryType.SOURCE"
         + " and m.supersededByMemoryId is null"
+        + NOT_SERVICE
         + MemoryQueries.NOT_TASK_KNOWLEDGE
         + " order by m.id")
     List<Memory> findEmbeddableMemories();
@@ -54,6 +57,7 @@ public interface MemoryEmbeddingRepository {
         + " and m.retrieval = com.bifos.assistant.memory.domain.type.MemoryRetrieval.SEARCH"
         + " and m.entryType <> com.bifos.assistant.memory.domain.type.MemoryEntryType.SOURCE"
         + " and m.supersededByMemoryId is null"
+        + NOT_SERVICE
         + MemoryQueries.NOT_TASK_KNOWLEDGE
         + " order by m.id")
     List<Memory> findEmbeddableMemoriesByIds(@Param("ids") Collection<Long> ids);
@@ -74,16 +78,16 @@ public interface MemoryEmbeddingRepository {
     }
 
 
-    /** 벡터가 있는 줄의 번호, 모델, 지문이다. 벡터는 읽지 않는다. */
-    @Query(value = "select id, embedding_model, embedding_fingerprint from memory where" + HAS_VECTOR + " and scope <> 'SERVICE' order by id",
-        nativeQuery = true)
-    List<Object[]> findStampTuples();
+    /** 벡터가 있는 줄의 모델과 지문이다. 번호 순이고 벡터는 읽지 않는다. */
+    @Query("select new com.bifos.assistant.memory.domain.MemoryEmbeddingStamp(m.id, m.model, m.fingerprint)"
+        + " from MemoryEmbedding m where" + HAS_VECTOR + NOT_SERVICE + " order by m.id")
+    List<MemoryEmbeddingStamp> findStamps();
 
 
-    /** 그 번호 가운데 벡터가 있는 줄의 번호, 모델, 지문, 벡터다. */
-    @Query(value = "select id, embedding_model, embedding_fingerprint, embedding_vector from memory"
-        + " where id in (:ids) and" + HAS_VECTOR, nativeQuery = true)
-    List<Object[]> findVectorTuples(@Param("ids") Collection<Long> ids);
+    /** 그 번호 가운데 벡터가 있는 줄이다. */
+    @Query("select new com.bifos.assistant.memory.domain.MemoryEmbeddingVector(m.id, m.model, m.fingerprint, m.vector)"
+        + " from MemoryEmbedding m where m.id in :ids and" + HAS_VECTOR)
+    List<MemoryEmbeddingVector> findVectors(@Param("ids") Collection<Long> ids);
 
 
     /**
@@ -92,8 +96,7 @@ public interface MemoryEmbeddingRepository {
      * @return 바꾼 줄 수. 그 사이 항목이 지워졌으면 0
      */
     @Modifying
-    @Query(value = "update memory set embedding_model = :model, embedding_fingerprint = :fingerprint, embedding_vector = :vector"
-        + " where id = :memoryId", nativeQuery = true)
+    @Query("update MemoryEmbedding m set m.model = :model, m.fingerprint = :fingerprint, m.vector = :vector where m.id = :memoryId")
     int writeVector(
         @Param("memoryId") Long memoryId,
         @Param("model") String model,
@@ -103,46 +106,6 @@ public interface MemoryEmbeddingRepository {
 
     /** 그 항목들의 세 벡터 칸을 모두 비운다. 한 칸만 남은 줄도 함께 비운다. 비운 줄 수를 돌려준다. */
     @Modifying
-    @Query(value = "update memory set embedding_model = null, embedding_fingerprint = null, embedding_vector = null"
-        + " where id in (:ids)", nativeQuery = true)
+    @Query("update MemoryEmbedding m set m.model = null, m.fingerprint = null, m.vector = null where m.id in :ids")
     int clearVectors(@Param("ids") Collection<Long> ids);
-
-
-    /** 벡터가 있는 줄의 모델과 지문이다. 번호 순이다. */
-    default List<MemoryEmbeddingStamp> findStamps() {
-        return findStampTuples().stream()
-            .map(row -> new MemoryEmbeddingStamp(((Number)row[0]).longValue(), (String)row[1], bytes(row[2])))
-            .toList();
-    }
-
-
-    /** 그 번호 가운데 벡터가 있는 줄이다. */
-    default List<MemoryEmbeddingVector> findVectors(Collection<Long> memoryIds) {
-        if (memoryIds.isEmpty()) {
-            return List.of();
-        }
-        return findVectorTuples(memoryIds).stream()
-            .map(row -> new MemoryEmbeddingVector(
-                ((Number)row[0]).longValue(),
-                (String)row[1],
-                bytes(row[2]),
-                MemoryEmbeddingVector.decode(bytes(row[3]))))
-            .toList();
-    }
-
-
-    /** native 쿼리의 바이너리 칸은 드라이버에 따라 {@code byte[]} 나 {@link Blob} 으로 온다. */
-    private static byte[] bytes(Object value) {
-        if (value instanceof byte[] raw) {
-            return raw;
-        }
-        if (value instanceof Blob blob) {
-            try {
-                return blob.getBytes(1, (int)blob.length());
-            } catch (SQLException ex) {
-                throw new IllegalStateException("cannot read memory embedding column", ex);
-            }
-        }
-        throw new IllegalStateException("unexpected memory embedding column type: " + (value == null ? "null" : value.getClass().getName()));
-    }
 }

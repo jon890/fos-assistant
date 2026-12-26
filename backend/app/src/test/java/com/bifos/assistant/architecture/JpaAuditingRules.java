@@ -21,6 +21,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import org.springframework.context.annotation.Bean;
@@ -48,9 +49,8 @@ final class JpaAuditingRules {
 
     static final Map<String, Contract> ENTITIES = Map.ofEntries(
         Map.entry("com.bifos.assistant.agent.domain.Agent", new Contract("agent", "C+U")),
-        Map.entry("com.bifos.assistant.agent.domain.AgentMemoryCollection", new Contract("agent_memory_collection", "C")),
         Map.entry("com.bifos.assistant.browser.domain.UserBrowser", new Contract("user_browser", "C")),
-        Map.entry("com.bifos.assistant.chat.artifact.domain.ChatArtifact", new Contract("chat_artifact", "C")),
+        Map.entry("com.bifos.assistant.chat.artifact.domain.entity.ChatArtifact", new Contract("chat_artifact", "C")),
         Map.entry("com.bifos.assistant.chat.attachment.domain.ChatAttachment", new Contract("chat_attachment", "C")),
         Map.entry("com.bifos.assistant.chat.conversation.domain.ChatMessage", new Contract("chat_message", "제외")),
         Map.entry("com.bifos.assistant.chat.conversation.domain.Conversation", new Contract("conversation", "C")),
@@ -73,7 +73,7 @@ final class JpaAuditingRules {
         Map.entry("com.bifos.assistant.memory.domain.entity.MemoryCapture", new Contract("memory_capture", "C")),
         Map.entry("com.bifos.assistant.notification.domain.Notification", new Contract("notification", "C")),
         Map.entry("com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask", new Contract("delegated_subtask", "C")),
-        Map.entry("com.bifos.assistant.orchestration.trace.domain.HermesSessionBinding", new Contract("hermes_session_binding", "C")),
+        Map.entry("com.bifos.assistant.orchestration.trace.domain.entity.HermesSessionBinding", new Contract("hermes_session_binding", "C")),
         Map.entry("com.bifos.assistant.user.domain.AllowedPerson", new Contract("allowed_person", "C+U")),
         Map.entry("com.bifos.assistant.quality.domain.QualityRun", new Contract("quality_run", "C")),
         Map.entry("com.bifos.assistant.task.domain.Task", new Contract("task", "C+U")),
@@ -81,6 +81,9 @@ final class JpaAuditingRules {
         Map.entry("com.bifos.assistant.usage.execution.domain.ExecutionContextSource", new Contract("execution_context_source", "C")),
         Map.entry("com.bifos.assistant.usage.subagent.domain.SubagentUsageJob", new Contract("subagent_usage_job", "제외")),
         Map.entry("com.bifos.assistant.user.domain.AppUser", new Contract("app_user", "C+U")));
+
+    /** 다른 엔티티의 표에서 큰 칸만 나눠 매핑한 엔티티다. 줄을 넣지 않아 생성 시각을 갖지 않는다. */
+    private static final Set<String> COLUMN_SPLITS = Set.of("com.bifos.assistant.memory.domain.entity.MemoryEmbedding");
 
 
     static ArchRule rule() {
@@ -102,7 +105,7 @@ final class JpaAuditingRules {
                 boolean created = name.equals(CREATED);
                 boolean audited = name.equals(AUDITED);
                 for (var entry : ENTITIES.entrySet()) {
-                    if (name.equals(entry.getKey()) || (type.isAnnotatedWith(Table.class)
+                    if (name.equals(entry.getKey()) || (!COLUMN_SPLITS.contains(name) && type.isAnnotatedWith(Table.class)
                         && type.getAnnotationOfType(Table.class).name().equals(entry.getValue().table()))) {
                         counts.merge(entry.getKey(), 1, Integer::sum);
                         checkEntity(type, entry.getKey(), entry.getValue(), events);

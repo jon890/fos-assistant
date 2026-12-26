@@ -14,7 +14,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
- * 실행 공간 주인 키가 바뀐 에이전트의 실행 공간 도구를 새 공간으로 옮긴다(ADR-20261203 / open-tool-tiers).
+ * 실행 공간 주인 키가 바뀐 에이전트의 실행 공간 도구를 새 공간으로 옮긴다.
  */
 @Component
 @Slf4j
@@ -28,7 +28,7 @@ public class AgentSandboxRelocation {
 
     /**
      * 주인이나 공개 범위가 바뀌어 실행 공간 주인 키({@link Agent#sandboxOwner()})가 달라진 에이전트의 실행 공간 도구를 새 공간으로
-     * 다시 저장한다(ADR-20261203 / open-tool-tiers). 키가 그대로면 아무것도 하지 않는다. 그룹 공개 에이전트의 주인 바꾸기가 그렇다.
+     * 다시 저장한다. 키가 그대로면 아무것도 하지 않는다. 그룹 공개 에이전트의 주인 바꾸기가 그렇다.
      *
      * <p>도구를 쓸 때 profile 의 실행 공간이 그때 주인 키의 디렉터리로 정해진다. 키를 맞추지 않으면 새 주인의 에이전트가 옛 주인의 파일을
      * 읽고 쓰거나, 그룹 공개로 바꾼 에이전트를 그룹 사용자가 주인의 공간에서 쓴다. 부르는 쪽이 에이전트 행을 잠근 트랜잭션 안에서 주인이나

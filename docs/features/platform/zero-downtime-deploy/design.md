@@ -25,7 +25,7 @@
 
 | 자리 | 하는 일 |
 | --- | --- |
-| `deploy.domain.DeployPause` | 한 번의 받지 않기. 켠 시각, 끊길 일이 없다고 답한 시각, 닫은 시각과 닫은 까닭(풀림, 접음, 저절로 풀림)을 갖는다 |
+| `deploy.domain.entity.DeployPause` | 한 번의 받지 않기. 켠 시각, 끊길 일이 없다고 답한 시각, 닫은 시각과 닫은 까닭(풀림, 접음, 저절로 풀림)을 갖는다 |
 | `deploy.application.DeployIntake` | 상태를 읽고 바꾸는 유일한 자리. 켜기, 조회와 판정, 풀기, 시계 판정, 입장권(아래 "경합")을 맡는다. 지금 상태를 메모리에 두고 바꿀 때 DB 와 함께 바꾼다 |
 | `deploy.application.port.InterruptibleWork` | 끊길 일을 세는 port. 각 기능의 `application` 이 구현한다. `deploy` 는 구현을 모른다 |
 | `deploy.application.DeployIntakeClock` | 짧은 간격의 일정. 3분 접음과 15분 저절로 풀림을 판정한다 |
@@ -114,7 +114,7 @@ Hermes 제출 네 자리를 부르는 쪽과 갈래는 아래와 같다.
 
 ### 상태와 데이터
 
-새 테이블 `deploy_pause` 에 받지 않기 한 번이 한 줄이다. 열린 줄(닫은 시각이 빈 줄)은 한 번에 하나다. 지난 줄은 배포마다의 기록이라 지우지 않는다. 본체가 없는 감사 기록이라 새 테이블을 둔다. 컬럼과 제약은 [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 "배포 받지 않기 표" 절이 갖는다.
+새 테이블 `deploy_pause` 에 받지 않기 한 번이 한 줄이다. 열린 줄(닫은 시각이 빈 줄)은 한 번에 하나다. 지난 줄은 배포마다의 기록이라 지우지 않는다. 본체가 없는 감사 기록이라 새 테이블을 둔다. 컬럼은 [`DeployPause`](../../../../backend/core/src/main/java/com/bifos/assistant/deploy/domain/entity/DeployPause.java) 가, 칸의 뜻과 제약은 마이그레이션의 칸 주석이 갖는다.
 
 | 상태 | 열린 줄 | 사람 요청 | 자동 실행 | 이어지는 실행 |
 | --- | --- | --- | --- | --- |

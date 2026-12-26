@@ -364,7 +364,7 @@ PR3 이 인자와 함께 아래 글을 고친다. 지금의 분석 지시와 RUL
 | 저장 도구의 결과 글과 돌려보내기, 같은 글을 찾는 방법 | [기억 저장 기준 설계](../memory-capture-rules/design.md), [기억 흐름](../memory/flow.md), [저장 모델](../../../../backend/docs/data-schema.md) | PR1 |
 | 기억을 찾고 읽는 조건, 도구 목록, 합치기가 이어받는 것 | [기억 흐름](../memory/flow.md), [MCP 흐름](../../platform/mcp/flow.md) | PR2 |
 | `memory` 의 새 칸 | [저장 모델](../../../../backend/docs/data-schema.md) | PR2 |
-| 공고 분석의 기준 버전은 역할 선호 본문에서만 나오고 `context/` 에서 읽는다 | [ADR-146](../../../../connectors/career/docs/adr/ADR-146-행이-많은-커리어-데이터는-커리어-에이전트-작업-폴더의-sqlite-가-갖는다.md) 과 [ADR-20261202 / career-context-basis](../../../../connectors/career/docs/adr/ADR-20261202-career-context-basis.md) 의 개정 줄 | PR3 |
+| 공고 분석의 기준 버전은 역할 선호 본문에서만 나오고 `context/` 에서 읽는다 | [ADR-146](../../../../connectors/career/docs/adr/ADR-146-행이-많은-커리어-데이터는-커리어-에이전트-작업-폴더의-sqlite-가-갖는다.md) 과 [ADR-20261202 / career-context-basis](../../../../connectors/career/docs/adr/ADR-20261202-career-context-basis.md) | PR3 |
 | 분석 정책이 없으면 멈추고 묻는다 | `position-recommender/references/failures.md` | PR3 |
 | `setup` 과 기대 칸 | [품질 평가 설계](../../admin/agent-quality/design.md) | PR4 |
 | 공고 추천은 직무가 없으면 묻는다 | [커리어 근거 스펙](../../connectors/career-evidence/spec.md) REQ5, DECISION13, DECISION28 과 그 설계의 "시작 단계의 답이 추천에 반영되는 길" | PR5 |

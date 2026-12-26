@@ -262,7 +262,7 @@ class AgentDelegationServiceTest {
         stub().willAnswer(command -> completed(command, "답"));
         stub().holdSubmits();
         DelegationKey key = DelegationKey.of(CHIEF_PROFILE, root, root, "call_" + UUID.randomUUID());
-        Callable<DelegationResult> call = () -> delegations.delegate(user, origin, key, WORKER, "같은 호출");
+        Callable<DelegationResult> call = () -> delegations.delegate(user, origin, key, WORKER, "같은 호출", null);
 
         List<DelegationResult> results = new ArrayList<>();
         try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
@@ -616,7 +616,7 @@ class AgentDelegationServiceTest {
             otherOrigin,
             DelegationKey.of(CHIEF_PROFILE, otherRoot, otherRoot, "call_" + UUID.randomUUID()),
             WORKER,
-            "다른 루트가 맡긴 일");
+            "다른 루트가 맡긴 일", null);
         String finishedRunId = "run-finished-" + UUID.randomUUID();
         AgentExecution finished = executions.save(AgentExecution.builder()
             .userId(user.id())
@@ -712,7 +712,7 @@ class AgentDelegationServiceTest {
         // 중지 표시를 켠 뒤 Hermes 에 보내는 자리에서, 그만두는 실행이 새로 맡기려 한다.
         stub().onStop(runId -> {
             late.add(delegations.delegate(
-                user, parentRow, DelegationKey.of(CHIEF_PROFILE, root, root, "call_" + UUID.randomUUID()), WORKER, "늦은 일"));
+                user, parentRow, DelegationKey.of(CHIEF_PROFILE, root, root, "call_" + UUID.randomUUID()), WORKER, "늦은 일", null));
             release.countDown();
         });
 
@@ -1062,7 +1062,7 @@ class AgentDelegationServiceTest {
             from,
             DelegationKey.of(CHIEF_PROFILE, session, session, "call_" + UUID.randomUUID()),
             agentCode,
-            task);
+            task, null);
     }
 
 
@@ -1161,7 +1161,7 @@ class AgentDelegationServiceTest {
 
     private DelegationResult delegate(String task) {
         return delegations.delegate(
-            user, origin, DelegationKey.of(CHIEF_PROFILE, root, root, "call_" + UUID.randomUUID()), WORKER, task);
+            user, origin, DelegationKey.of(CHIEF_PROFILE, root, root, "call_" + UUID.randomUUID()), WORKER, task, null);
     }
 
 

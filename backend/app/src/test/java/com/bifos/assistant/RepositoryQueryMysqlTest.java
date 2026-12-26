@@ -14,7 +14,7 @@ import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.infra.MemoryQueries;
 import com.bifos.assistant.memory.infra.MemorySearchCandidates;
 import com.bifos.assistant.memory.infra.MemoryRepository;
-import com.bifos.assistant.orchestration.trace.domain.HermesSessionBinding;
+import com.bifos.assistant.orchestration.trace.domain.entity.HermesSessionBinding;
 import com.bifos.assistant.orchestration.trace.infra.HermesSessionBindingRepository;
 import com.bifos.assistant.quality.application.dto.ModelCallCoverage;
 import com.bifos.assistant.quality.application.dto.ModelCallCoverage.ExpectedTurn;
@@ -85,7 +85,10 @@ class RepositoryQueryMysqlTest {
     private static final Set<String> EXCLUDED = Set.of(
         // 작업 기록 저장소는 바꾸는 길을 막으려고 저장 메서드를 직접 선언한다. 질의가 아니라 엔티티 저장이고, 엔티티와 MySQL 스키마는
         // 이 테스트의 ddl-auto=validate 가 맞춰 본다.
-        "WorkLogRepository.saveAndFlush");
+        "WorkLogRepository.saveAndFlush",
+        // 있는 사용자가 있어야 외래 키를 지난다. UserSiteListsMysqlTest 가 실제 사용자로 돌린다.
+        "SiteNoticeRepository.addIfAbsent",
+        "PurchaseReachRepository.raise");
 
     private static final String BASE_PACKAGE = "com.bifos.assistant";
 

@@ -1,7 +1,7 @@
 package com.bifos.assistant.testsupport;
 
-import com.bifos.assistant.notification.infra.PushResponse;
-import com.bifos.assistant.notification.infra.WebPushClient;
+import com.bifos.assistant.notification.infra.client.PushResponse;
+import com.bifos.assistant.notification.infra.client.WebPushClient;
 import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.ArrayList;

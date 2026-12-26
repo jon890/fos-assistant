@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// Claude Code 의 PostToolUse hook 이다. Bash 로 git commit 을 한 뒤 PR 운영 코드 줄 수와 층 섞임을 재고,
-// 경고 기준에 가깝거나 서버 쪽(backend, hermes, connectors)과 web 을 함께 크게 바꾸면 다른 층의 남은 일을 다음 PR 로 미루라는 안내를 에이전트에게 보인다.
+// Claude Code 의 PostToolUse hook 이다. Bash 로 git commit 을 한 뒤 PR 크기와 층 섞임을 재고,
+// 기준에 가깝거나 서버 쪽(backend, hermes, connectors)과 web 을 함께 크게 바꾸면 남은 일을 다음 PR 로 미루라는 안내를 에이전트에게 보인다.
 // 기준과 세는 규칙은 pr-size.mjs 가 갖는다. 이 스크립트는 그 --json 결과만 읽는다.
+// commit 마다 돌므로 네트워크를 쓰지 않는다. 다른 열린 PR 의 커밋을 뺀 크기는 안내한 명령으로 본다.
 // commit 을 막지 않는다. 무엇이 실패해도 아무것도 내지 않고 0 으로 끝난다.
 // 설정은 저장소 root 의 .claude/settings.json 에 있다.
 import { execFileSync, spawnSync } from "node:child_process";
@@ -24,29 +25,47 @@ export function shouldSkip({ branch }) {
   return !branch || branch === "main";
 }
 
-// size 는 pr-size.mjs --json 의 결과다. 안내할 것이 없으면 null 이다.
-export function advice(size) {
-  const production = size.counts.production;
-  const max = size.max_lines;
-  const mixed = size.warnings.some((warning) => warning.code === "layer_mix");
-  const near = production >= max * WARN_RATIO;
-  if (!near && !mixed) return null;
+const NAMES = {
+  production: ["운영 코드", "줄"],
+  total: ["전체", "줄"],
+  files: ["파일", "개"],
+};
+
+// verdict 는 pr-size.mjs --json 의 결과다. 안내할 것이 없으면 null 이다.
+export function advice(verdict) {
+  const { size, limits, large, layers } = verdict;
+  const mixed = verdict.warnings.some(
+    (warning) => warning.code === "layer_mix",
+  );
+  const near = Object.keys(NAMES).filter(
+    (key) => size[key] >= limits[key] * WARN_RATIO,
+  );
+  if (!near.length && !mixed) return null;
   const lines = [];
-  if (near)
+  if (near.length) {
+    const values = near.map((key) => {
+      const [name, unit] = NAMES[key];
+      return `${name} ${size[key]}${unit}(기준 ${limits[key]}${unit})`;
+    });
     lines.push(
-      `PR 운영 코드 변경이 ${production}줄로 경고 기준 ${max}줄의 ${Math.round(WARN_RATIO * 100)}% 이상이다(scripts/pr/pr-size.mjs 기준).`,
+      large
+        ? `PR 크기가 "큼" 이다: ${values.join(", ")}. 다음 단계로 가기 전에 나눈다. 나눌 경계 후보와 다른 열린 PR 의 커밋을 뺀 크기는 \`node scripts/pr/pr-size.mjs origin/main HEAD\` 가 보인다.`
+        : `PR 크기가 기준의 ${Math.round(WARN_RATIO * 100)}% 이상이다: ${values.join(", ")}.`,
     );
+  }
   if (mixed)
     lines.push(
-      `서버 쪽(backend, hermes, connectors) 운영 코드 ${size.layers.server}줄과 web 운영 코드 ${size.layers.web}줄을 함께 바꿨다. PR 은 backend 기능 PR 다음에 web 연동 PR 로 나눈다(AGENTS.md 「머지는 PR 로 한다」).`,
+      `서버 쪽(backend, hermes, connectors) 운영 코드 ${layers.server}줄과 web 운영 코드 ${layers.web}줄을 함께 바꿨다. PR 은 backend 기능 PR 다음에 web 연동 PR 로 나눈다(AGENTS.md 「머지는 PR 로 한다」).`,
     );
   lines.push(
-    "이 PR 이 한 층만 담는지 확인한다. 다른 층의 남은 phase 는 이 PR 에 넣지 말고 계획서 deferred 와 PR 본문 「남은 범위」 로 미루고 코디네이터에게 status 로 알린다. 확인받은 스펙의 PR 단위 안에서 미루는 것이라 사용자에게 묻지 않는다.",
+    "이 PR 이 한 층의 한 관심사만 담는지 확인한다. 남은 phase 는 이 PR 에 넣지 말고 계획서 deferred 와 PR 본문 「남은 범위」 로 미루고 코디네이터에게 status 로 알린다. 확인받은 스펙의 PR 단위 안에서 미루는 것이라 사용자에게 묻지 않는다.",
   );
-  if (production > max || mixed)
+  if (large)
     lines.push(
-      "막지는 않는다. 같은 층의 일이라 나누지 않으면 PR 본문에 까닭을 적는다.",
+      "막지는 않는다. 나누지 않으면 PR 본문에 `크기 예외: <까닭>` 줄을 적는다.",
     );
+  else if (mixed)
+    lines.push("막지는 않는다. 나누지 않으면 PR 본문에 까닭을 적는다.");
   return lines.join("\n");
 }
 
@@ -74,7 +93,7 @@ function measure(cwd) {
     delete env[key];
   const result = spawnSync(
     process.execPath,
-    [SIZE_SCRIPT, base, "HEAD", "--json"],
+    [SIZE_SCRIPT, base, "HEAD", "--json", "--offline"],
     { cwd, env, encoding: "utf8", timeout: 6000 },
   );
   return JSON.parse(result.stdout);

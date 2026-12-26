@@ -12,12 +12,9 @@ import com.bifos.assistant.context.config.MemorySearchSectionProperties;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.AgentMemoryCollection;
-import com.bifos.assistant.agent.domain.AgentMemoryCollectionId;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
-import com.bifos.assistant.agent.infra.AgentMemoryCollectionRepository;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.domain.entity.Memory;
@@ -62,9 +59,6 @@ class ContextAssemblerQuestionTest {
     AgentRepository agents;
 
     @Autowired
-    AgentMemoryCollectionRepository grants;
-
-    @Autowired
     JdbcTemplate jdbc;
 
     @Autowired
@@ -93,9 +87,6 @@ class ContextAssemblerQuestionTest {
                 AgentVisibility.GROUP,
                 null)))
             .id();
-        if (grants.findById(new AgentMemoryCollectionId(agentId, HEALTH)).isEmpty()) {
-            grants.save(AgentMemoryCollection.of(agentId, HEALTH));
-        }
     }
 
 

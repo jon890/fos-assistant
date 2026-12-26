@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.memory.application.MemoryTexts;
 import com.bifos.assistant.memory.MemoryEmbeddingRows;
-import com.bifos.assistant.agent.infra.AgentMemoryCollectionRepository;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.context.application.dto.AssembledContext;
 import com.bifos.assistant.context.application.ContextAssembler;
@@ -85,9 +84,6 @@ class MemoryEmbeddingEvalTest {
     AgentRepository agents;
 
     @Autowired
-    AgentMemoryCollectionRepository grants;
-
-    @Autowired
     JdbcTemplate jdbc;
 
     @Autowired
@@ -146,7 +142,7 @@ class MemoryEmbeddingEvalTest {
         ContextAssembler keyword = TestContextAssemblers.of(memoryService, properties, clock);
 
         clock.set(BASE);
-        fixture = new MemoryEvalFixture(DATASET, memories, agents, grants, jdbc, clock, texts, transactionManager);
+        fixture = new MemoryEvalFixture(DATASET, memories, agents, jdbc, clock, texts, transactionManager);
         Map<String, Long> agentIds = fixture.createAgents();
         MemoryEvalScoreboard scoreboard = new MemoryEvalScoreboard(DATASET.version());
         for (Case each : DATASET.cases()) {

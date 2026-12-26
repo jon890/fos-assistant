@@ -5,7 +5,7 @@ import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.orchestration.trace.application.dto.ShellArgs;
 import com.bifos.assistant.orchestration.trace.application.dto.ToolGuardAnswer;
-import com.bifos.assistant.orchestration.trace.domain.HermesSessionBinding;
+import com.bifos.assistant.orchestration.trace.domain.entity.HermesSessionBinding;
 import com.bifos.assistant.orchestration.trace.infra.HermesSessionBindingRepository;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.usage.execution.application.LoginJudgeExecutions;
@@ -24,7 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * 실행 맥락에 따라 도구 호출의 안전 경계를 판정한다.
  *
- * <p>사람이 없는 실행은 되묻기를 받지 않는다. 일반 도구는 허용하며 다른 에이전트 전용 기억을 읽는 정리 실행은 외부로 기억을 보내지 못하도록 격리한다.
+ * <p>사람이 없는 실행은 되묻기를 받지 않는다. 일반 도구는 허용하며 프로필 처음 나누기는 외부로 기억을 보내지 못하도록 격리한다.
  *
  * <p>순서는 {@code docs/features/proactive/proactive/design.md} 의 「사건 실행의 도구 판정」 이 갖는다. 자식 등록, 루트 session 에서 도는 실행,
  * 점검 대화, 그 profile 에서 도는 기억 정리와 프로필 처음 나누기를 차례로 본다. 도는 실행으로 풀린 호출은 그 실행의 판정을 따른다.
@@ -42,9 +42,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class EventToolGuard {
 
-    /** 권한 밖 기억을 읽는 정리 실행의 격리 경계다. */
+    /** 프로필 처음 나누기의 격리 경계다. */
     static final ToolFailureText MEMORY_JOB_MESSAGE = ToolFailureText.alternative(
-        "이번 실행은 전용 기억을 다루는 기억 정리라 이 도구를 쓸 수 없다. 다시 부르지 않는다.", "기억 도구(memory_search, memory_read)로 살펴본다");
+        "이번 실행은 프로필을 나누는 실행이라 이 도구를 쓸 수 없다. 다시 부르지 않는다.", "입력으로 받은 글만 보고 답한다");
     /** fos-ctx 가 안전 목록의 바깥 도구를 session 마다 처음 한 번 묻는다. */
     static final Set<String> OUTWARD_SAFE_TOOLS = Set.of("web_search", "web_extract", "vision_analyze");
     /** 안전 목록의 바깥 도구를 물을 때 서명하는 도구 호출 번호의 접두사다. */
@@ -55,6 +55,9 @@ public class EventToolGuard {
     /** 끝난 판단 실행의 도구 호출을 막을 때의 글이다(docs/features/browser/in-chat-login/design.md 의 「PR8 판단 호출」, 설계 DECISION32). */
     static final ToolFailureText JUDGE_MESSAGE = ToolFailureText.alternative(
         "이번 판단 실행은 이미 끝나거나 원래 실행이 중지되어 도구를 쓸 수 없다. 다시 부르지 않는다.", "최종 판단 결과만 JSON 으로 답한다");
+    /** 예약 작업이 시킨 쓰기를 읽는 판단은 도구 없이 지시만 보고 답한다(docs/features/proactive/scheduled-write-permission/design.md 의 「시킨 쓰기 읽기」). */
+    static final ToolFailureText NO_TOOLS_MESSAGE = ToolFailureText.alternative(
+        "이번 판단 실행은 도구를 쓸 수 없다. 다시 부르지 않는다.", "입력만 보고 최종 판단 결과를 JSON 으로 답한다");
     /** 어느 실행인지 풀지 못해 막을 때의 글이다. */
     static final ToolFailureText UNRESOLVED_MESSAGE = ToolFailureText.askUser("이 도구 호출의 실행 맥락을 확인하지 못해 막았다. 다시 부르지 않는다.");
     /** 셸 명령을 작업 기록에 남기지 못해 막을 때의 글이다(스펙 open-agent-tools DECISION30). */
@@ -82,6 +85,9 @@ public class EventToolGuard {
         String profileName, String rootSessionId, String sessionId, String hermesTool, String toolCallId, ShellArgs args) {
         if (RunSession.synthetic(rootSessionId) || RunSession.synthetic(sessionId)) {
             return blocked(profileName, ToolFailureText.askUser("합성 평가에서는 격리된 화면 도구만 쓸 수 있습니다."), "합성 평가 세션");
+        }
+        if (RunSession.withoutTools(rootSessionId) || RunSession.withoutTools(sessionId)) {
+            return blocked(profileName, NO_TOOLS_MESSAGE, "도구 없이 답하는 판단 실행의 session 이다");
         }
         // 도는 판단은 일반 실행과 같은 도구 권한을 갖는다. 끝난 판단은 운영자 session 으로 해석되지 않게 한다.
         boolean judgment = judges.judgeSession(profileName, rootSessionId, sessionId);
@@ -129,7 +135,7 @@ public class EventToolGuard {
 
 
     /**
-     * 바깥에 닿는 안전 목록 도구의 질의다. 권한 밖 기억을 읽는 실행은 격리한다. 실행을 풀지 못했으면 기억 정리가 도는 동안 막는다. 작업 기록에 남기지 않는다.
+     * 바깥에 닿는 안전 목록 도구의 질의다. 프로필 처음 나누기는 격리한다. 실행을 풀지 못했으면 기억 정리가 도는 동안 막는다. 작업 기록에 남기지 않는다.
      */
     private ToolGuardAnswer outward(String profileName, String rootSessionId, String sessionId) {
         Optional<HermesSessionBinding> binding = bindings.findByProfileNameAndSessionId(profileName, sessionId);
@@ -160,7 +166,7 @@ public class EventToolGuard {
 
     private ToolGuardAnswer outwardFrom(String profileName, AgentExecution execution) {
         return checks.restrictedMemoryTree(execution)
-            ? blocked(profileName, MEMORY_JOB_MESSAGE, "바깥 도구를 부른 실행이 전용 기억 정리 트리다")
+            ? blocked(profileName, MEMORY_JOB_MESSAGE, "바깥 도구를 부른 실행이 프로필 처음 나누기 트리다")
             : ToolGuardAnswer.allow();
     }
 
@@ -197,7 +203,7 @@ public class EventToolGuard {
 
     private ToolGuardAnswer judge(String profileName, AgentExecution execution, String hermesTool, String via) {
         if (checks.restrictedMemoryTree(execution)) {
-            return blocked(profileName, MEMORY_JOB_MESSAGE, via + "가 전용 기억을 읽는 정리 트리다");
+            return blocked(profileName, MEMORY_JOB_MESSAGE, via + "가 프로필 처음 나누기 트리다");
         }
         if ("clarify".equals(hermesTool) && owners.unattendedTree(execution)) {
             return blocked(profileName, UNATTENDED_MESSAGE, via + "가 사람이 없는 실행인데 되물으려 했다");

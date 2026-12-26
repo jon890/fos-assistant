@@ -7,7 +7,7 @@ IMAGE_TOOLSET = "image_gen"
 # (`hermes/docs/contract/sandbox.md` 의 「`image_generate` 의 결과와 그림 파일」).
 IMAGE_SERVICE_SECTION = "image_gen"
 IMAGE_SERVICE_KEY = "provider"
-# 넣는 이미지 서비스다. ChatGPT 구독의 gpt-image-2 하나다(fos-assistant ADR-20261119 / image-gen-defaults).
+# 넣는 이미지 서비스다. ChatGPT 구독의 gpt-image-2 하나다.
 IMAGE_SERVICE_PROVIDER = "openai-codex"
 
 

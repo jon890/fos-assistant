@@ -2,7 +2,7 @@
 
 <!-- scripts/docs/area-index.ts 가 만든다. 고치지 말고 기능 README 를 고친 뒤 그 스크립트를 돌린다. -->
 
-상태 칸은 기능 README 맨 위 `상태:` 줄을 옮긴 것이다. 값의 뜻은 [ADR-20261201 / feature-areas](../../adr/ADR-20261201-feature-areas.md) 가 갖는다.
+상태 칸은 기능 README 맨 위 `상태:` 줄을 옮긴 것이다. 값의 뜻은 [기능 README 의 양식](../README.md#기능-readme-의-양식) 이 갖는다.
 
 | 기능 | 상태 | 스펙과 설계 |
 | --- | --- | --- |
@@ -21,7 +21,7 @@
 | [맡기기 전에 계획 카드 보여 주기](plan-preview/README.md) | 구현됨 | [스펙](plan-preview/spec.md), [설계](plan-preview/design.md) |
 | [실행 추적](run-trace/README.md) | 일부 구현 | [스펙](run-trace/spec.md), [설계](run-trace/design.md) |
 | [서비스 개념](service-concepts/README.md) | 구현됨 | [스펙](service-concepts/spec.md), [설계](service-concepts/design.md) |
-| [맡길 일 목록](task-catalog/README.md) | 일부 구현 | [스펙](task-catalog/spec.md), [설계](task-catalog/design.md) |
+| [맡길 일 목록](task-catalog/README.md) | 구현됨 | [스펙](task-catalog/spec.md), [설계](task-catalog/design.md) |
 | [도구 실패 뒤 다른 방법](tool-fallback/README.md) | 일부 구현 | [스펙](tool-fallback/spec.md), [설계](tool-fallback/design.md) |
 | [맡긴 일 하나를 카드 하나로 따라가기](work-in-view/README.md) | 일부 구현 | [스펙](work-in-view/spec.md), [설계](work-in-view/design.md) |
 | [사용자 작업 트리와 작업 보드](work-tree/README.md) | 구현됨 | [스펙](work-tree/spec.md), [설계](work-tree/design.md) |

@@ -5,7 +5,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
 /**
- * 바인딩의 반영 예정 확인(ADR-20261204 / connector-apply)과 정의 어긋남 점검(ADR-20261009 / connector-install-drift)
+ * 바인딩의 반영 예정 확인(ADR-20261204 / connector-apply)과 정의 어긋남 점검
  * 설정이다.
  *
  * @param applyDelay 재시작 없이 반영될 설치를 보낸 뒤 반영 맞추기를 스스로 돌리기까지 기다리는 시간. 공유 gateway 의 MCP

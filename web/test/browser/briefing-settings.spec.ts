@@ -203,7 +203,7 @@ async function fakeQuietHours(page: Page, status: number, enabled = true) {
   );
 }
 
-test("브리핑 알림 시각 안내, 지침의 글자 한도, 서비스 스위치가 저장된 값과 입력 중인 값대로 보인다 @both", async ({
+test("브리핑 알림 시각 안내, 지침의 글자 한도, 서비스 스위치가 저장된 값과 입력 중인 값대로 보인다", async ({
   page,
 }) => {
   await test.step("조용한 시간을 쓰면 브리핑 알림이 오는 시각을 저장된 끝 시각으로 알린다", async () => {

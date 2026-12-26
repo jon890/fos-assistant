@@ -11,7 +11,7 @@ import { routePaths } from "./model-route.ts";
 import { COMPOSE_ENV, LANGFUSE, PATHS } from "./paths.ts";
 import { StackError, log, longRun, sh, tryRun } from "./process.ts";
 import { removeBrowsers, removeSandboxes } from "./side-containers.ts";
-import { OWNER_FILE } from "./slot-owner.ts";
+import { markSlotDown } from "./slot-owner.ts";
 
 /** 슬롯을 내리는 걸음이다. 테스트가 순서를 보려고 주입한다. */
 export type TearDownSteps = {
@@ -82,7 +82,7 @@ function tearDownSlot(downArgs: string[]): void {
 export function down(): void {
   stopWatch(routePaths());
   tearDownSlot(["down"]);
-  rmSync(OWNER_FILE, { force: true });
+  markSlotDown();
   rmSync(sessionStateFile(PATHS.run), { force: true });
   log(
     `슬롯 ${SLOT.name} 을 내렸다. 로컬 데이터(${DATA_ROOT})와 MySQL 볼륨은 남겼다`,
