@@ -752,6 +752,12 @@ paths:
     $ref: './admin/usage.yaml#/paths/~1api~1v1~1usage~1skills'
   /api/v1/me:
     $ref: './platform/user.yaml#/paths/~1api~1v1~1me'
+  /api/v1/me/accounts:
+    $ref: './platform/bank-account.yaml#/paths/~1api~1v1~1me~1accounts'
+  /api/v1/me/accounts/{id}:
+    $ref: './platform/bank-account.yaml#/paths/~1api~1v1~1me~1accounts~1{id}'
+  /api/v1/me/accounts/{id}/number:
+    $ref: './platform/bank-account.yaml#/paths/~1api~1v1~1me~1accounts~1{id}~1number'
   /api/v1/me/identity:
     $ref: './platform/identity.yaml#/paths/~1api~1v1~1me~1identity'
   /api/v1/me/identity/enabled:

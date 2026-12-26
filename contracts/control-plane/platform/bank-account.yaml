@@ -1,0 +1,232 @@
+paths:
+  /api/v1/me/accounts:
+    get:
+      tags:
+      - platform
+      operationId: listMyAccounts
+      description: 요청자가 저장한 계좌의 요약이다. 번호는 뒤 네 자리만 준다
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SavedAccountsView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/me/accounts
+    post:
+      tags:
+      - platform
+      operationId: addMyAccount
+      description: 계좌를 더한다. 값이 어긋나거나 예금주, 은행, 별명에 계좌번호가 있으면 VALIDATION_FAILED, 열 개가 찼으면 SAVED_ACCOUNT_LIMIT, 별명이 겹치면 SAVED_ACCOUNT_NICKNAME_TAKEN, 암호화를 쓸 수 없으면 SAVED_ACCOUNT_UNAVAILABLE, 있던 값을 풀지 못하면 SAVED_ACCOUNT_UNREADABLE, 다른 요청과 거듭 부딪치면 SAVED_ACCOUNT_CONFLICT 다
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SavedAccountCreateRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SavedAccountView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/me/accounts
+    delete:
+      tags:
+      - platform
+      operationId: deleteMyAccounts
+      description: 저장한 계좌를 모두 지운다. 값을 풀지 못하거나 암호화를 쓸 수 없어도 지운다. 저장한 것이 없어도 204 다
+      responses:
+        '204':
+          description: 지웠다
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: DELETE /api/v1/me/accounts
+  /api/v1/me/accounts/{id}:
+    patch:
+      tags:
+      - platform
+      operationId: changeMyAccount
+      description: 본문에 있는 칸만 바꾼다. 하나라도 어긋나거나 고친 계좌의 예금주, 은행, 별명에 계좌번호가 있으면 VALIDATION_FAILED 이고 아무 칸도 바꾸지 않는다. 다른 요청과 거듭 부딪치면 SAVED_ACCOUNT_CONFLICT 다. 없는 계좌와 다른 사용자의 계좌는 똑같이 SAVED_ACCOUNT_NOT_FOUND 다
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SavedAccountPatchRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SavedAccountView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: PATCH /api/v1/me/accounts/{id}
+    delete:
+      tags:
+      - platform
+      operationId: deleteMyAccount
+      description: 계좌 하나를 지운다. 없는 계좌와 다른 사용자의 계좌는 똑같이 SAVED_ACCOUNT_NOT_FOUND 다. 나머지 계좌를 다시 암호화하므로 암호화를 쓸 수 없으면 SAVED_ACCOUNT_UNAVAILABLE 이다
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: 지웠다
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: DELETE /api/v1/me/accounts/{id}
+  /api/v1/me/accounts/{id}/number:
+    post:
+      tags:
+      - platform
+      operationId: revealMyAccountNumber
+      description: 번호 전체를 준다. 풀기 전에 작업 기록 한 줄을 남기고, 남기지 못하면 주지 않는다. 미리 읽기와 캐시에 남지 않도록 POST 다. 없는 계좌와 다른 사용자의 계좌는 똑같이 SAVED_ACCOUNT_NOT_FOUND 다
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          headers:
+            Cache-Control:
+              description: 늘 no-store 다
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SavedAccountNumberView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/me/accounts/{id}/number
+components:
+  schemas:
+    SavedAccountOwner:
+      type: string
+      description: 저장한 계좌의 주인 구분이다. 내 계좌, 가족 계좌, 자주 보내는 곳이다
+      enum:
+      - SELF
+      - FAMILY
+      - OTHER
+    SavedAccountView:
+      type: object
+      description: 저장한 계좌 하나의 요약이다. 번호 전체는 없다
+      required: [id, owner, holder, bank, nickname, last4]
+      properties:
+        id:
+          type: string
+          description: 서버가 만든 임의 글자다. 번호나 순서에서 만들지 않는다
+        owner:
+          $ref: '#/components/schemas/SavedAccountOwner'
+        holder:
+          type: string
+          description: 예금주. 적지 않았으면 빈 글이다
+        bank:
+          type: string
+        nickname:
+          type: string
+        last4:
+          type: string
+          description: 번호의 뒤 네 자리다
+    SavedAccountsView:
+      type: object
+      required: [available, readable, accounts]
+      properties:
+        available:
+          type: boolean
+          description: 저장하고 고칠 수 있는가. 거짓이어도 모두 지우기는 된다
+        readable:
+          type: boolean
+          description: 저장한 값을 풀었는가. 거짓이면 accounts 가 비어 있다. available 이 참이고 이 값이 거짓일 때만 모두 지우고 다시 넣으라고 안내한다. 둘 다 거짓이면 암호화 key 를 잠시 쓸 수 없는 것일 수 있어 지우기를 안내하지 않는다. 저장한 것이 없으면 참이다
+        accounts:
+          type: array
+          items:
+            $ref: '#/components/schemas/SavedAccountView'
+    SavedAccountCreateRequest:
+      type: object
+      description: 예금주, 은행, 별명에는 계좌번호를 적을 수 없다. 글자(한글, 영문)가 아닌 것을 뺐을 때 숫자가 아홉 자리 이상 이어지거나 그 계좌의 번호가 들어 있으면 거절한다
+      required: [owner, bank, nickname, number]
+      properties:
+        owner:
+          $ref: '#/components/schemas/SavedAccountOwner'
+        holder:
+          type: string
+          description: 예금주. 20자까지이고 비울 수 있다
+        bank:
+          type: string
+          description: 은행 이름. 20자까지
+        nickname:
+          type: string
+          description: 별명. 20자까지. 빈칸을 뺀 글이 다른 계좌와 겹치지 않는다
+        number:
+          type: string
+          description: 계좌번호. 숫자와 붙임표, 빈칸만 받고 숫자는 7자리부터 14자리다
+    SavedAccountPatchRequest:
+      type: object
+      description: 바꿀 칸만 담는다. 예금주만 빈 글을 받는다. 예금주, 은행, 별명에는 계좌번호를 적을 수 없다. 글자(한글, 영문)가 아닌 것을 뺐을 때 숫자가 아홉 자리 이상 이어지거나 그 계좌의 번호가 들어 있으면 거절한다
+      properties:
+        owner:
+          $ref: '#/components/schemas/SavedAccountOwner'
+        holder:
+          type: string
+          description: 예금주. 20자까지이고 비울 수 있다
+        bank:
+          type: string
+          description: 은행 이름. 20자까지
+        nickname:
+          type: string
+          description: 별명. 20자까지. 빈칸을 뺀 글이 다른 계좌와 겹치지 않는다
+        number:
+          type: string
+          description: 계좌번호. 숫자와 붙임표, 빈칸만 받고 숫자는 7자리부터 14자리다
+    SavedAccountNumberView:
+      type: object
+      required: [number]
+      properties:
+        number:
+          type: string
+          description: 숫자만 있는 번호 전체다
