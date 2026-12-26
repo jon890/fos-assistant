@@ -4,7 +4,6 @@
 - **status**: `accepted`
 - **decision-type**: `architecture`
 - **areas**: `operations`
-- 이전 기록: [ADR-20261007 / connector-live-reload](archive/ADR-20261007-connector-live-reload.md) 와 그것을 일부 대체한 [ADR-20261120 / connector-auto-apply](archive/ADR-20261120-connector-auto-apply.md). 두 결정을 하나로 합쳤다. [ADR-083](archive/ADR-083-커넥터는-사용자가-한-번-연결하고-자기-에이전트에-여럿-붙여-그-에이전트가-도구를-직접-부른다.md) 의 "붙이면 재시작 뒤 관리자 반영 완료로 `READY`" 는 이 결정이 대체한다.
 - **현재 규칙의 원본**: [연결 반영 자동화 설계](../features/connectors/connector/design.md), [플러그인 연결](../features/connectors/connector/flow.md) 의 "바인딩의 반영 맞추기", [`dashboard-profile-api/README.md`](../../hermes/plugins/dashboard-profile-api/README.md) 의 플러그인 절
 - 바인딩 자체의 계약은 [ADR-20261204 / connector-binding](ADR-20261204-connector-binding.md), `READY` 바인딩의 정의 어긋남 점검은 [ADR-20261009 / connector-install-drift](ADR-20261009-connector-install-drift.md) 가 갖는다.
 
@@ -29,7 +28,7 @@
 
 ### 맥락
 
-[ADR-083](archive/ADR-083-커넥터는-사용자가-한-번-연결하고-자기-에이전트에-여럿-붙여-그-에이전트가-도구를-직접-부른다.md) 의 바인딩은 붙이면 재시작 대기가 되고, 관리자가 공유 gateway 를 재시작한 뒤 반영 완료를 눌러야 `READY` 가 됐다. 재시작은 모든 사용자의 대화를 잠깐 끊는다.
+처음의 바인딩은 붙이면 재시작 대기가 되고, 관리자가 공유 gateway 를 재시작한 뒤 반영 완료를 눌러야 `READY` 가 됐다. 재시작은 모든 사용자의 대화를 잠깐 끊는다.
 
 운영과 같은 Hermes 이미지의 일회성 컨테이너에서 아래를 확인했다(2026-10-07).
 

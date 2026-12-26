@@ -3,7 +3,6 @@
 - **Date**: 2026-12-03
 - **status**: `accepted`
 - **decision-type**: `architecture`
-- 이전 기록: [ADR-066](archive/ADR-066-gmail-커넥터는-직접-만든-mcp-서버와-gmail-modify-scope-하나로-돌고-휴지통은-서버가-막는다.md), [ADR-084](archive/ADR-084-gmail-typescript-filters.md)
 
 ### 결정
 

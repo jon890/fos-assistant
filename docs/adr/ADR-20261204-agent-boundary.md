@@ -4,7 +4,7 @@
 - **status**: `accepted`
 - **decision-type**: `architecture`
 - **부분 대체**: "Control Plane 은 workflow engine 이 되지 않는다" 는 [ADR-20261204 / subtask-scheduling](../../backend/docs/adr/ADR-20261204-subtask-scheduling.md) 이 부분 대체한다. 비서가 정한 하위 작업 목록과 앞뒤는 Control Plane 이 저장해 차례대로 시작한다. 무엇을 나누고 누구에게 맡길지는 그대로 Hermes 가 정한다.
-- 이전 기록: [ADR-017](archive/ADR-017-무엇을-할지는-hermes-가-정하고-control-plane-은-경계만-갖는다.md). 다른 에이전트를 부르는 도구의 계약은 [ADR-20261204 / agent-delegate-tools](ADR-20261204-agent-delegate-tools.md) 가 갖는다.
+- 다른 에이전트를 부르는 도구의 계약은 [ADR-20261204 / agent-delegate-tools](ADR-20261204-agent-delegate-tools.md) 가 갖는다.
 
 ### 결정
 
@@ -23,12 +23,12 @@
 
 ### 맥락
 
-[ADR-016](../../backend/docs/adr/archive/ADR-016-다중-에이전트-조율은-control-plane이-맡는다.md) 은 Task 분해와 에이전트 선택, 병렬 실행을 Control Plane 이 맡기로 했다.
+처음에는 Task 분해와 에이전트 선택, 병렬 실행을 Control Plane 이 맡기로 했다.
 `ResearchAndBuildFlow` 로 자식 실행의 사용자, Memory 재조립, 실행 트리, 실행별 사용량이 동작하는 것은 확인했다.
 그러나 흐름을 Java 로 더해 가면 Task 보드, 의존 그래프, 재시도처럼 Hermes 가 이미 가진 것을 다시 만들게 된다.
 운영의 `agent.flow` 값이 모두 NULL 임을 확인한 뒤 2026-10-15 사용자 결정으로 `ResearchAndBuildFlow` 와 `agent.flow` 컬럼을 지웠다.
 
-사용자가 입력창의 `@` 로 고른 에이전트에게 Control Plane 이 바로 맡기던 예외([ADR-20261112 / mention-delegation](archive/ADR-20261112-mention-delegation.md))는 [비서 중심 대화 스펙](../features/chat/assistant-hub/spec.md) 의 REQ6 이 없앴다. 지금은 예외가 없다.
+사용자가 입력창의 `@` 로 고른 에이전트에게 Control Plane 이 바로 맡기던 예외는 [비서 중심 대화 스펙](../features/chat/assistant-hub/spec.md) 의 REQ6 이 없앴다. 지금은 예외가 없다.
 
 ### 대안 기각
 

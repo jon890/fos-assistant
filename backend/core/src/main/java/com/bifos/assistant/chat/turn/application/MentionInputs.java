@@ -26,7 +26,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
- * 지난 {@code @} 맡김을 Hermes 입력에 넣는 단락을 만든다(ADR-20261112 / mention-delegation).
+ * 지난 {@code @} 맡김을 Hermes 입력에 넣는 단락을 만든다.
  *
  * <p>{@code @} 맡기기는 없앴지만(비서 중심 대화 스펙 REQ6) 그 전에 오간 맡김이 대화에 남아 있다. 대화 에이전트의 turn 은 지난 자기
  * turn 뒤에 오간 맡김을 입력 앞에 넣는다. 대화 에이전트의 Hermes session 에는 맡김이 없기 때문이다. 이번 turn 의 질문을 저장하기

@@ -28,7 +28,7 @@
 ### 맥락
 
 2026-12-02 실측에서 Hermes 실행 계정 하나가 모든 사용자의 profile 환경 파일, 연결 보관 파일, 그 보관 파일을 푸는 key 를 함께 읽었다. 플러그인 하나의 코드나 의존 패키지가 뚫리면 모든 사용자의 플러그인 토큰이 읽힌다([`code-architecture.md`](../code-architecture.md) 의 "경계 없음" 1번).
-[ADR-20261103 / connector-vault-key](../../hermes/docs/adr/archive/ADR-20261103-connector-vault-key.md) 는 디스크와 백업의 평문을 막았지만 key 와 파일을 같은 계정이 읽는다는 것은 그 ADR 의 결과가 이미 적었다.
+보관 파일을 암호화하던 옛 방식은 디스크와 백업의 평문은 막았지만 key 와 파일을 같은 계정이 읽었다.
 대화 본문과 저장한 로그인은 이미 KEK 로 감싼 사용자 데이터 key 를 쓴다([ADR-20261008 / data-encryption](../../backend/docs/adr/ADR-20261008-data-encryption.md), [ADR-20261201 / saved-login](ADR-20261201-saved-login.md)).
 Hermes core 를 고치지 않아야 하고([ADR-001](ADR-001-hermes를-런타임으로-두고-core를-고치지-않는다.md)), 플러그인과 gateway 는 한 OS 계정에서 돈다.
 도구 판정 hook 은 이미 모든 플러그인 도구 호출을 Control Plane 에 묻고, 허용 답으로 인자를 넣는 길(결제 맥락)도 운영에서 돈다.

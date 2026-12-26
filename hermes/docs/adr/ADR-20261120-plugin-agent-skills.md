@@ -5,7 +5,7 @@
 - **decision-type**: `architecture`
 - **areas**: `security`, `operations`
 - **현재 규칙의 원본**: 스펙 [`docs/features/agent/agent-skill/spec.md`](../../../docs/features/agent/agent-skill/spec.md)(DECISION1~DECISION5, DECISION7, DECISION16, DECISION17), 설계 [`docs/features/agent/agent-skill/design.md`](../../../docs/features/agent/agent-skill/design.md), 계약 [`connectors/README.md`](../../../connectors/README.md) 의 "스킬"
-- [ADR-141](../../../connectors/career/docs/adr/archive/ADR-141-일반-에이전트가-읽는-스킬은-plugin-의-agent-skills-에-두고-따로-올린다.md) 의 "일반 에이전트가 읽는 스킬은 따로 올린다" 를 이 결정이 대체한다. 스킬은 붙이기로 설치한다.
+- 일반 에이전트가 읽는 스킬을 따로 올리던 방식을 없앤다. 스킬은 붙이기로 설치한다.
 
 ### 결정
 
@@ -17,7 +17,7 @@
 
 ### 맥락
 
-- fos-career 의 공고 추천과 읽을거리 수집은 플러그인의 실행기 번들을 셸에서 부르고, 실행기는 셸 환경의 Backend 주소와 token 파일로 커리어 Backend 를 직접 부른다(당시 fos-agents 의 커리어 ADR 이 정했다. 옮겨 둔 원문은 [ADR-138](../../../connectors/career/docs/adr/archive/ADR-138-plugin-로컬-실행기는-scripts-원본을-번들해-부르고-작업본-위치는-설정으로-받는다.md)).
+- fos-career 의 공고 추천과 읽을거리 수집은 플러그인의 실행기 번들을 셸에서 부르고, 실행기는 셸 환경의 Backend 주소와 token 파일로 커리어 Backend 를 직접 부른다(지금은 [ADR-20261204 / career-local-runner](../../../connectors/career/docs/adr/ADR-20261204-career-local-runner.md) 를 따른다).
 - 붙이기는 지금도 플러그인 스킬을 profile `skills/` 에 복사하지만, 그 디렉터리는 실행 공간에 붙지 않고 Hermes 는 본문의 `${CLAUDE_PLUGIN_ROOT}` 를 바꾸지 않는다.
 - 운영은 커리어 역할 profile 의 실행 공간에만 플러그인 폴더, 비밀이 아닌 env, token 파일, Backend 망을 준다. 그 셸이 token 을 읽는 위험은 [ADR-086](../../../docs/adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md) 의 「감당할 것」 에서 이미 받아들였다.
 
