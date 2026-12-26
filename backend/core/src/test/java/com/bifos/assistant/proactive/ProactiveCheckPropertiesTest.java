@@ -33,7 +33,7 @@ class ProactiveCheckPropertiesTest {
         runner.run(context -> {
             assertThat(context).hasNotFailed();
             ProactiveCheckProperties properties = context.getBean(ProactiveCheckProperties.class);
-            assertThat(properties).isEqualTo(new ProactiveCheckProperties(true, Duration.ofMinutes(4), 40, 3, 14, Duration.ofDays(30), 20));
+            assertThat(properties).isEqualTo(new ProactiveCheckProperties(true, Duration.ofMinutes(4), 40, 3, 14, Duration.ofDays(30), 20, 3));
             assertThat(context.getBean(MemoryOrganizeProperties.class).enabled()).isFalse();
         });
     }
@@ -84,25 +84,28 @@ class ProactiveCheckPropertiesTest {
     @Test
     @DisplayName("정수 한도가 하한보다 작으면 어느 값인지 알리며 멈춘다")
     void stopsNamingWhichValueWhenIntegerIsBelowMinimum() {
-        assertThatThrownBy(() -> new ProactiveCheckProperties(true, MINUTE, 0, 3, 14, MINUTE, 20))
+        assertThatThrownBy(() -> new ProactiveCheckProperties(true, MINUTE, 0, 3, 14, MINUTE, 20, 3))
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining("max-tool-calls");
-        assertThatThrownBy(() -> new ProactiveCheckProperties(true, MINUTE, 40, -1, 14, MINUTE, 20))
+        assertThatThrownBy(() -> new ProactiveCheckProperties(true, MINUTE, 40, -1, 14, MINUTE, 20, 3))
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining("max-delegations");
-        assertThatThrownBy(() -> new ProactiveCheckProperties(true, MINUTE, 40, 3, 0, MINUTE, 20))
+        assertThatThrownBy(() -> new ProactiveCheckProperties(true, MINUTE, 40, 3, 0, MINUTE, 20, 3))
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining("session-max-checks");
-        assertThatThrownBy(() -> new ProactiveCheckProperties(true, MINUTE, 40, 3, 14, MINUTE, 0))
+        assertThatThrownBy(() -> new ProactiveCheckProperties(true, MINUTE, 40, 3, 14, MINUTE, 0, 3))
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining("digest-max-items");
+        assertThatThrownBy(() -> new ProactiveCheckProperties(true, MINUTE, 40, 3, 14, MINUTE, 20, 0))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("max-notices-per-day");
     }
 
 
     @Test
     @DisplayName("위임 한도는 0 이어도 받는다")
     void acceptsZeroDelegations() {
-        ProactiveCheckProperties properties = new ProactiveCheckProperties(true, MINUTE, 1, 0, 1, MINUTE, 1);
+        ProactiveCheckProperties properties = new ProactiveCheckProperties(true, MINUTE, 1, 0, 1, MINUTE, 1, 3);
 
         assertThat(properties.maxDelegations()).isZero();
     }
@@ -112,11 +115,11 @@ class ProactiveCheckPropertiesTest {
     @DisplayName("시간이 없거나 0 이하이면 멈춘다")
     void stopsWhenDurationIsMissingOrNotPositive() {
         for (Duration invalid : new Duration[] {null, Duration.ZERO, Duration.ofMillis(-1)}) {
-            assertThatThrownBy(() -> new ProactiveCheckProperties(true, invalid, 40, 3, 14, MINUTE, 20))
+            assertThatThrownBy(() -> new ProactiveCheckProperties(true, invalid, 40, 3, 14, MINUTE, 20, 3))
                 .as("max-duration=%s", invalid)
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("max-duration");
-            assertThatThrownBy(() -> new ProactiveCheckProperties(true, MINUTE, 40, 3, 14, invalid, 20))
+            assertThatThrownBy(() -> new ProactiveCheckProperties(true, MINUTE, 40, 3, 14, invalid, 20, 3))
                 .as("digest-window=%s", invalid)
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("digest-window");

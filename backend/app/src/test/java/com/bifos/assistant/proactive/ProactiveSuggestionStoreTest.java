@@ -25,9 +25,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.List;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -66,17 +64,6 @@ class ProactiveSuggestionStoreTest extends ProactiveTestSupport {
 
     @Autowired
     TestPrimaryAgents primaries;
-
-    private final List<Long> owners = new ArrayList<>();
-
-
-    @AfterEach
-    void removeFollowUps() {
-        for (Long userId : owners) {
-            jdbc.update("DELETE FROM follow_up WHERE user_id = ?", userId);
-        }
-        owners.clear();
-    }
 
 
     @Test
@@ -314,7 +301,6 @@ class ProactiveSuggestionStoreTest extends ProactiveTestSupport {
     /** 살펴보기 제안은 기본 대화에 놓이므로 기본 대화를 만들 수 있게 기본 비서를 둔다. */
     private CurrentUser owner() {
         CurrentUser user = newUser();
-        owners.add(user.id());
         primaries.make(user, newAgent(user));
         return user;
     }

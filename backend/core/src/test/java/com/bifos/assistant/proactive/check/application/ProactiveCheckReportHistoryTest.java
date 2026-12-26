@@ -12,6 +12,7 @@ import com.bifos.assistant.followup.domain.type.FollowUpStatus;
 import com.bifos.assistant.proactive.check.application.dto.CheckNow;
 import com.bifos.assistant.proactive.check.application.dto.EventBatch;
 import com.bifos.assistant.proactive.check.config.ProactiveCheckProperties;
+import com.bifos.assistant.proactive.check.domain.CheckNews;
 import com.bifos.assistant.proactive.check.domain.CheckReport;
 import com.bifos.assistant.proactive.check.domain.CheckReportJsonConverter;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
@@ -52,7 +53,7 @@ class ProactiveCheckReportHistoryTest {
         when(deps.checks()).thenReturn(checks);
         when(deps.reports()).thenReturn(plainReports());
         when(deps.properties()).thenReturn(LiveProperties.fixed(ProactiveCheckProperties.class,
-            new ProactiveCheckProperties(true, Duration.ofMinutes(4), 40, 3, 14, WINDOW, 20)));
+            new ProactiveCheckProperties(true, Duration.ofMinutes(4), 40, 3, 14, WINDOW, 20, 3)));
         when(deps.suggestions()).thenReturn(mock(FollowUpSuggestions.class));
         when(deps.followUps()).thenReturn(mock(FollowUpService.class));
         when(deps.rooms()).thenReturn(mock(RoomConversations.class));
@@ -165,7 +166,7 @@ class ProactiveCheckReportHistoryTest {
 
     /** 봉인하지 않은 보고를 읽는다. */
     private static CheckReports plainReports() {
-        return new CheckReports(null, null, null, null);
+        return new CheckReports(null, null, null, null, null);
     }
 
 
@@ -184,7 +185,7 @@ class ProactiveCheckReportHistoryTest {
         ReflectionTestUtils.setField(check, "id", id);
         check.succeed(CheckOutcome.FINDINGS, 0, 0, NOW);
         ReflectionTestUtils.setField(check, "reportText", CheckReportJsonConverter.write(
-            new CheckReport(List.of(), List.of(), List.of(), List.of(), List.of(), announced, problemKeys)));
+            new CheckReport(List.of(), List.of(), List.of(), List.of(), List.of(), announced, problemKeys, CheckNews.EMPTY)));
         return check;
     }
 
@@ -217,7 +218,7 @@ class ProactiveCheckReportHistoryTest {
         when(rooms.find(1L)).thenReturn(Optional.empty());
         when(deps.rooms()).thenReturn(rooms);
         when(deps.properties()).thenReturn(LiveProperties.fixed(ProactiveCheckProperties.class,
-            new ProactiveCheckProperties(true, Duration.ofMinutes(4), 40, 3, 14, WINDOW, 20)));
+            new ProactiveCheckProperties(true, Duration.ofMinutes(4), 40, 3, 14, WINDOW, 20, 3)));
         when(deps.suggestions()).thenReturn(mock(FollowUpSuggestions.class));
         when(deps.wakeMemory()).thenReturn(mock(WakeMemoryRead.class));
         CurrentUser owner = new CurrentUser(1L, "owner@example.test", "가", 1L, UserRole.MEMBER);

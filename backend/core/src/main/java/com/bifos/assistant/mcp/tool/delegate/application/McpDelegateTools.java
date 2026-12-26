@@ -8,7 +8,6 @@ import com.bifos.assistant.mcp.purchase.application.PurchaseReachNotices;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.registry.application.dto.ToolVariant;
 import com.bifos.assistant.mcp.registry.application.port.VariableTools;
-import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
 import com.bifos.assistant.mcp.registry.domain.McpTool;
 import com.bifos.assistant.mcp.registry.domain.McpToolBean;
 import com.bifos.assistant.mcp.tool.delegate.application.dto.AgentDelegateArguments;
@@ -89,7 +88,7 @@ public class McpDelegateTools implements VariableTools {
     public McpToolResult delegateSteps(McpCaller caller, AgentDelegateStepsArguments arguments) {
         if (arguments.plan()) {
             if (!properties.current().planPreview()) {
-                throw new McpArgumentsRejected();
+                throw arguments.planOff();
             }
             return plans.save(caller, PlanRequest.of(arguments), workKey(keyOf(caller)));
         }

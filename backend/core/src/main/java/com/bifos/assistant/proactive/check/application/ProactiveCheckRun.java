@@ -1,5 +1,6 @@
 package com.bifos.assistant.proactive.check.application;
 
+import com.bifos.assistant.instruction.domain.InstructionSet;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.proactive.check.config.ProactiveCheckProperties;
 import com.bifos.assistant.chat.turn.application.ChatService;
@@ -134,6 +135,12 @@ class ProactiveCheckRun implements CheckTurn {
     @Override
     public String instructions() {
         return kind.instructions(check);
+    }
+
+
+    @Override
+    public InstructionSet instructionSet() {
+        return kind.instructionSet();
     }
 
 
