@@ -2,7 +2,7 @@
 
 covers: `docs/features/proactive/scheduled-write-permission/spec.md`
 
-요구와 결정은 [스펙](spec.md), 그림과 실제 모델로 확인할 칸은 [흐름](flow.md) 이 갖는다. 아직 구현하지 않았다.
+요구와 결정은 [스펙](spec.md), 그림과 실제 모델로 확인할 칸은 [흐름](flow.md) 이 갖는다. 선언 칸을 읽는 것까지 구현했다. 나머지는 [PR 나눔](#pr-나눔) 의 순서로 만든다.
 사람이 없는 실행의 쓰기를 막는 PR #2601 의 `9eeebf14` 를 기준으로 읽었다. 그 PR 은 2026-12-25 에 main 에 머지됐다.
 
 **열린 도구**는 플러그인이 예약 작업에 열어도 된다고 선언한 도구다.
@@ -43,6 +43,10 @@ covers: `docs/features/proactive/scheduled-write-permission/spec.md`
 | `ids`, `undone_by` | 대상 번호가 든 인자(배열이나 쉼표로 나눈 글)와 되돌리는 도구. 둘은 함께 적는다. 예: `message_ids`, `restore_messages` |
 
 - `risk` 가 `WRITE` 이고 `outbound` 를 `false` 로 적은 도구만 받는다. `attended_only` 와 함께 적으면 선언 오류다.
+- `secret_arguments` 와도 함께 적지 못한다. 그 도구의 기록은 모든 값을 가려 한 일 목록을 만들 수 없다. `token` 처럼 비밀로 읽히는 인자 이름도 `items` 와 `ids` 에 받지 않는다.
+- `ask` 는 120자까지의 한 줄이고 자리는 `{count}` 하나만 받는다. `items` 와 `ids` 는 다른 인자이고, `undone_by` 는 같은 플러그인이 `WRITE` 로 선언한 다른 도구다.
+- 대시보드 plugin(`connector_policy.py` 의 `_tool_scheduled_write`)은 틀린 선언이 있는 플러그인을 카탈로그에서 뺀다. Control Plane 은 카탈로그를 `ConnectorScheduledWrite` 로 읽어 `ToolPolicy` 에 싣고, 모르는 칸이나 값이 있거나 위 도구 조건에 맞지 않으면 그 도구만 닫힌 것으로 읽는다.
+- 인자 이름이 실제 입력 스키마에 있는지, 되돌리는 도구가 `ids` 를 받는지는 플러그인 계약 검사(`test_connectors_contract.py`)가 본다.
 - `ask` 와 `items` 는 필요하다. 새로 만드는 도구처럼 부를 때 번호가 없으면 뒤의 두 칸을 비운다. 대화에서 되돌릴 방법이 없는 도구에는 선언하지 않는다.
 - 플러그인은 `items` 의 이름이 실제 대상과 같은지 확인하고 다르면 쓰지 않아야 한다.
 - 처음에는 `trash_messages` 하나만 연다. 라벨 바꾸기는 제목 인자가 없어 아직 열지 못한다. 필터 만들기는 효과가 계속 남아 열지 않는다.
@@ -185,7 +189,7 @@ Gmail 에서 직접 되살린 메일은 알 수 없다. 대화를 지우면 원�
 
 | 번호 | 이름 | 맡는 요구사항 | 앞 PR |
 | --- | --- | --- | --- |
-| 1 | 선언 칸 읽기: 대시보드 plugin 과 백엔드 | REQ4 | - |
+| 1 | 선언 칸 읽기: 대시보드 plugin 과 백엔드. 구현함 | REQ4 | - |
 | 2 | 발화 번호, 판정, 허용 저장과 거두기, 예약 작업용 지침 | REQ1, REQ2, REQ3, REQ4 | 1 |
 | 3 | 계약과 API: 묶음 승인, 설정, 한 일 목록과 결과 모름 전달, 되살린 것 거절, 자기 화면 열기 막기 | REQ1, REQ2, REQ3, REQ5, REQ6 | 2 |
 | 4 | 화면: 카드, 목록, 설정, 작업 보드의 묶음 | REQ1, REQ3, REQ5 | 3 |
