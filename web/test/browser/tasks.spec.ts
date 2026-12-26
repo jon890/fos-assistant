@@ -154,6 +154,65 @@ test("단계 목록을 읽지 못하면 모델 단계 선택지가 단계 이름
   ).toHaveText(["기본값", "Instant", "Medium", "High", "Extra High", "Pro"]);
 });
 
+test("예약 작업의 지금 실행은 기록을 남기고, 진행 중과 막힌 까닭을 보이며, 멈추면 누를 수 없다 @both", async ({
+  page,
+}) => {
+  const id = await createTaskByApi(page, "지금 돌릴 작업");
+  const run = page.getByRole("button", { name: "지금 실행" });
+  const status = page.getByRole("main").getByRole("status");
+
+  await test.step("누르면 실제로 한 번 돌고 최근 실행에 한 줄이 남으며 다음 예정 시각은 그대로다", async () => {
+    const before = await nextFireAt(page, id);
+    await page.goto(`/tasks/${id}`);
+    await run.click();
+
+    await expect(status).toHaveText(
+      /^(실행을 시작했어요|다른 대화가 끝나면 바로 시작해요)/,
+    );
+    await expect(page.getByTestId("task-run")).toHaveCount(1);
+    expect(await nextFireAt(page, id)).toBe(before);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
+  });
+
+  await test.step("이미 도는 중이면 진행 중이라고, 상한에 막히면 까닭을 보인다", async () => {
+    const answers = [
+      { outcome: "ALREADY_RUNNING", reason: null },
+      { outcome: "SKIPPED", reason: "DAILY_LIMIT" },
+    ];
+    await page.route(`**/api/tasks/${id}/runs*`, async (route: Route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      await route.fulfill({ status: 202, json: answers.shift() });
+    });
+
+    await run.click();
+    await expect(status).toHaveText(
+      "이미 진행 중이에요. 끝난 뒤 다시 실행할 수 있어요.",
+    );
+    await run.click();
+    await expect(status).toHaveText("하루 실행 횟수를 다 썼어요");
+  });
+
+  await test.step("멈추면 누를 수 없고 다시 켜면 실행할 수 있다고 알린다", async () => {
+    await page.getByRole("button", { name: "멈추기" }).click();
+    await expect(run).toBeDisabled();
+    await expect(
+      page.getByText("작업을 다시 켜면 지금 실행할 수 있어요."),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "다시 켜기" }).click();
+    await expect(run).toBeEnabled();
+  });
+});
+
+async function nextFireAt(page: Page, id: string): Promise<string | null> {
+  const fetched = await page.request.get(`/api/tasks/${id}`);
+  expect(fetched.ok()).toBeTruthy();
+  return ((await fetched.json()) as { nextFireAt: string | null }).nextFireAt;
+}
+
 test("멈추기와 다시 켜기가 배지를 바꾼다", async ({ page }) => {
   const id = await createTaskByApi(page, "아침 요약");
   await page.goto(`/tasks/${id}`);
