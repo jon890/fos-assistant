@@ -6,6 +6,7 @@ import com.bifos.assistant.chat.attachment.domain.ChatAttachment;
 import com.bifos.assistant.chat.conversation.domain.RoomResults;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.ReplyRef;
+import com.bifos.assistant.chat.conversation.domain.SuggestionStartText;
 import com.bifos.assistant.chat.turn.presentation.ChatDtos.ReplyImageView;
 import com.bifos.assistant.chat.turn.presentation.ChatDtos.ReplyView;
 import java.util.ArrayList;
@@ -53,11 +54,11 @@ final class ReplyViews {
         if (original == null) {
             return new ReplyView(reply.messageId(), null, "", false, List.of());
         }
-        // 결과 메시지는 JSON 대신 사람이 읽는 글로 앞부분을 만든다. 화면의 replyTargetOf 와 같다
+        // 결과 메시지는 JSON 대신 사람이 읽는 글로 앞부분을 만들고, 비서의 제안으로 시작한 글은 목표 글부터 쓴다. 화면의 replyTargetOf 와 같다
         String text = switch (original.role()) {
             case ASSISTANT -> MediaPathMask.strip(original.content());
             case SYSTEM -> MediaPathMask.strip(RoomResults.readable(original.content()));
-            default -> original.content();
+            case USER -> SuggestionStartText.withoutHead(original.content());
         };
         List<ReplyImageView> photos = reply.artifactId() != null
             ? List.of()
