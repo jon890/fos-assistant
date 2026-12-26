@@ -413,11 +413,11 @@ class InvestHypothesisBundleTest {
     }
 
 
-    /** 문항이 바라는 도구는 모두 성공한 대화로 판정한다. 답과 지시문의 규칙만 남는다. */
+    /** 문항이 바라는 도구는 모두 성공한 대화로 판정한다. 답과 지시문의 규칙만 남는다. "a|b" 는 둘 중 하나면 되므로 앞의 것을 부른 것으로 본다. */
     private List<String> failures(String id, FakeConversation conversation) {
         EvalExpect expect = expectOf(id);
         List<ToolObservation> tools = Stream.of(ExpectKeys.TOOLS, ExpectKeys.TOOLS_SUCCEEDED, ExpectKeys.LAST_TURN_TOOLS_SUCCEEDED)
-            .flatMap(key -> expect.get(key).stream())
+            .flatMap(key -> expect.get(key).stream()).map(names -> names.split("\\|")[0])
             .map(name -> name.startsWith("mcp__") ? new ToolObservation(name, false) : FakeConversation.ok(name)).toList();
         return ITEMS.judge(expect, conversation.tools(tools)).failures();
     }
