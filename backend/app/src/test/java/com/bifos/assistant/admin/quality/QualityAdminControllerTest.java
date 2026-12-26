@@ -21,8 +21,11 @@ import com.bifos.assistant.quality.domain.EvalResult.ItemResult;
 import com.bifos.assistant.quality.domain.EvalResult.ItemUsage;
 import com.bifos.assistant.quality.domain.EvalResult.PinnedModel;
 import com.bifos.assistant.quality.domain.EvalResult.ServedModel;
+import com.bifos.assistant.quality.domain.EvalResult.TurnTrace;
 import com.bifos.assistant.quality.domain.QualityRun;
 import com.bifos.assistant.quality.domain.type.EvalItemStatus;
+import com.bifos.assistant.quality.domain.type.EvalTurnState;
+import com.bifos.assistant.quality.domain.type.EvalTurnStep;
 import com.bifos.assistant.quality.domain.type.QualityRunStatus;
 import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
 import com.bifos.assistant.quality.infra.QualityRunRepository;
@@ -265,7 +268,7 @@ class QualityAdminControllerTest {
 
 
     @Test
-    @DisplayName("저장된 평가에서 막힌 문항, 앞 기간, 앞 결과, 문항의 결과를 읽는다")
+    @DisplayName("저장된 평가에서 막힌 문항, 앞 기간, 앞 결과, 문항의 결과와 멈춘 차례, 까닭을 읽는다")
     void readsStoredEvals() throws Exception {
         saveEval(1L, 20);
         QualityRun earlier = saveEval(1L, 2);
@@ -274,14 +277,18 @@ class QualityAdminControllerTest {
         JsonNode overview = json.readTree(api("GET", QUALITY + "/evals/overview", token(admin), null).body());
         JsonNode comparison = json.readTree(api("GET", QUALITY + "/evals/" + last.publicId() + "/comparison", token(admin), null).body());
         JsonNode question = json.readTree(api("GET", QUALITY + "/eval-bundles/demo/questions/q", token(admin), null).body());
+        JsonNode item = json.readTree(api("GET", QUALITY + "/evals/" + last.publicId(), token(admin), null).body()).path("items").get(0);
 
         assertThat(overview.path("stuck").get(0).path("streak").asInt()).isEqualTo(2);
-        assertThat(overview.path("stuck").get(0).path("lastStoppedTurn").isNull()).isTrue();
+        assertThat(overview.path("stuck").get(0).path("lastStoppedTurn").asInt()).isEqualTo(1);
         assertThat(overview.path("previous").path("items").asInt()).isEqualTo(1);
         assertThat(overview.path("models").get(0).path("mismatched").asInt()).isEqualTo(2);
         assertThat(comparison.path("items").get(0).path("previous").path("runPublicId").asString()).isEqualTo(earlier.publicId().toString());
         assertThat(question.path("results").size()).isEqualTo(3);
         assertThat(question.path("results").get(0).path("runPublicId").asString()).isEqualTo(last.publicId().toString());
+        assertThat(question.path("results").get(0).path("stoppedTurn").asInt()).isEqualTo(1);
+        assertThat(item.path("cause").asString()).isEqualTo("ENVIRONMENT");
+        assertThat(item.path("turns").get(0).path("state").asString()).isEqualTo("STOPPED");
     }
 
 
@@ -305,7 +312,8 @@ class QualityAdminControllerTest {
         Instant startedAt = Instant.now().minus(Duration.ofDays(daysAgo));
         ItemUsage usage = new ItemUsage(1, 0, 100, 10, 5L, "USD", List.of(new ServedModel("provider-b", "model-b", null)), List.of());
         ItemResult item = new ItemResult("demo", "q", EvalItemStatus.FAILED, "MODEL_MISMATCH", List.of(), 1000, startedAt, null, null, List.of(),
-            false, List.of(), null, "tag", usage);
+            false, List.of(), null, "tag", usage)
+                .withTurns(List.of(new TurnTrace(1, startedAt, 1000L, EvalTurnState.STOPPED, EvalTurnStep.ANSWER)));
         QualityRun run = QualityRun.startEval(groupId, QualityRunTrigger.ADMIN, admin.id(), 1,
             new EvalResult(null, List.of(), List.of(item), true, null, new PinnedModel("provider-a", "model-a", null)), startedAt);
         run.finish(QualityRunStatus.FAILED, Instant.now());

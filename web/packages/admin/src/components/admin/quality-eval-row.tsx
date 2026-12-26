@@ -6,8 +6,8 @@ import { Badge } from "@fos/shared/components/ui/badge.tsx";
 import { formatElapsed, formatWhen } from "@fos/shared/lib/format.ts";
 import { recordedTierLabel } from "@fos/shared/lib/model-tiers.ts";
 import {
-  EVAL_REASON_LABELS,
-  REASON_LABELS,
+  EVAL_ITEM_STATUS_LABELS,
+  evalReasonLabel,
   modelCallLabel,
   type EvalBundleResult,
   type EvalItem,
@@ -38,22 +38,10 @@ const BUNDLE_STATUS: Record<
   EXTERNAL: { label: "밖에서 채점", variant: "info" },
 };
 
-const ITEM_STATUS: Record<EvalItem["status"], string> = {
-  RUNNING: "도는 중",
-  PASSED: "통과",
-  FAILED: "실패",
-  TIMED_OUT: "시간 초과",
-  SKIPPED: "건너뜀",
-};
-
 const TRIGGER: Record<QualityEval["trigger"], string> = {
   ADMIN: "지금 돌리기",
   PIPELINE: "배포",
 };
-
-function reasonLabel(code: string): string {
-  return EVAL_REASON_LABELS[code] ?? REASON_LABELS[code] ?? code;
-}
 
 /** 묶음 하나의 결과 줄이다. 답변 품질 기준에 미달한 까닭 코드를 함께 보인다. */
 function BundleLine({
@@ -96,7 +84,7 @@ function BundleLine({
 function ItemLine({ item }: { item: EvalItem }) {
   const passed = item.status === "PASSED";
   const reason = [
-    item.reasonCode ? reasonLabel(item.reasonCode) : null,
+    item.reasonCode ? evalReasonLabel(item.reasonCode) : null,
     ...item.failures,
   ]
     .filter(Boolean)
@@ -117,7 +105,7 @@ function ItemLine({ item }: { item: EvalItem }) {
                 : "text-destructive"
           }
         >
-          {` · ${ITEM_STATUS[item.status]}`}
+          {` · ${EVAL_ITEM_STATUS_LABELS[item.status]}`}
         </span>
         {item.keep ? (
           <span className="text-muted-foreground"> · 사람 비교</span>

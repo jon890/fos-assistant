@@ -5,6 +5,7 @@
 - **decision-type**: `architecture`
 - **areas**: `data`
 - **개정**: 2026-12-07, [작업 트리 설계](../../../docs/features/agent/work-tree/design.md) 의 "완료 열 넓히기(PR1)". 범위를 오늘을 포함한 7일에 더해 `before` 로 7일씩 거슬러 읽고(`to`, `earlier` 칸), 사람이 그만두거나 만료된 승인과 사람이 확인한 실행하지 못한 승인도 담는다. 확인을 기다리는 승인(확인하지 않은 결과 모름, 넘기기가 열린 줄)은 작업 보드의 대기 열 몫이라 담지 않는다. 저장하지 않는다는 결정은 그대로다
+- **개정**: 2026-12-26, [할 일 화면 스펙](../../../docs/features/chat/todo-screen/spec.md) DECISION25. "비서가 한 일" 줄은 그 쓰기를 한 답의 첫 문장과 부탁한 말도 읽는다. 저장하지 않고 요청마다 주인의 지우지 않은 대화에서만 푼다
 - **현재 규칙의 원본**: [할 일 화면 스펙](../../../docs/features/chat/todo-screen/spec.md)(REQ3, REQ4, DECISION14), 구조는 같은 폴더 [`design.md`](../../../docs/features/chat/todo-screen/design.md) 의 "완료한 일 응답(PR1)" 과 "줄이 되는 것과 되지 않는 것(PR1)", 코드는 `finishedwork.application.FinishedWorkService` 와 `FinishedItems`
 
 ### 결정

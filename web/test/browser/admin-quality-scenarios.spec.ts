@@ -168,7 +168,7 @@ test("시나리오 실행은 실패한 단계와 뜻 판정, 배포로 끊긴 �
 }) => {
   await test.step("시나리오 절은 실행을 최근 순으로 보이고 실패 단계의 까닭과 기대, 관측을 보인다", async () => {
     await fakeScenarios(page, () => [PRODUCT_FAILED, PASSED]);
-    await page.goto("/admin/quality");
+    await page.goto("/admin/quality/runs");
 
     const section = page.getByRole("region", { name: "시나리오" });
     const runs = section.getByTestId("quality-scenario-run");
@@ -223,7 +223,7 @@ test("시나리오 실행은 실패한 단계와 뜻 판정, 배포로 끊긴 �
       ],
     };
     await fakeScenarios(page, () => [judged]);
-    await page.goto("/admin/quality");
+    await page.goto("/admin/quality/runs");
 
     const step = page
       .getByRole("region", { name: "시나리오" })
@@ -265,7 +265,7 @@ test("시나리오 실행은 실패한 단계와 뜻 판정, 배포로 끊긴 �
       ],
     };
     await fakeScenarios(page, () => [unattended]);
-    await page.goto("/admin/quality");
+    await page.goto("/admin/quality/runs");
 
     const steps = page
       .getByRole("region", { name: "시나리오" })
@@ -281,7 +281,7 @@ test("시나리오 실행은 실패한 단계와 뜻 판정, 배포로 끊긴 �
   await test.step("배포로 끊긴 실행은 제품 실패와 다르게 「끊김」 으로 보이고 다시 돌리라고 안내한다", async () => {
     await page.unrouteAll({ behavior: "ignoreErrors" });
     await fakeScenarios(page, () => [INTERRUPTED]);
-    await page.goto("/admin/quality");
+    await page.goto("/admin/quality/runs");
 
     const run = page.getByTestId("quality-scenario-run");
     await expect(
@@ -316,7 +316,7 @@ test("시나리오 시작은 도는 것이 없고 준비가 끝났을 때만 되
         json: { ...PRODUCT_FAILED, status: "RUNNING" },
       });
     });
-    await page.goto("/admin/quality");
+    await page.goto("/admin/quality/runs");
     await expect(page.getByText("아직 시나리오 기록이 없어요")).toBeVisible();
 
     const section = page.getByRole("region", { name: "시나리오" });
@@ -351,7 +351,7 @@ test("시나리오 시작은 도는 것이 없고 준비가 끝났을 때만 되
       ],
     };
     await fakeScenarios(page, () => [running]);
-    await page.goto("/admin/quality");
+    await page.goto("/admin/quality/runs");
 
     const section = page.getByRole("region", { name: "시나리오" });
     await expect(
@@ -376,7 +376,7 @@ test("시나리오 시작은 도는 것이 없고 준비가 끝났을 때만 되
           })
         : route.fallback(),
     );
-    await page.goto("/admin/quality");
+    await page.goto("/admin/quality/runs");
 
     await page
       .getByRole("region", { name: "시나리오" })
@@ -400,7 +400,7 @@ test("시나리오 시작은 도는 것이 없고 준비가 끝났을 때만 되
         },
       }),
     );
-    await page.goto("/admin/quality");
+    await page.goto("/admin/quality/runs");
 
     const section = page.getByRole("region", { name: "시나리오" });
     await expect(

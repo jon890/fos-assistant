@@ -80,7 +80,7 @@ export function OverviewFailuresCard() {
           <p className="text-muted-foreground">
             평가 사용자의 실행은 여기서 빠져요.{" "}
             <Link
-              href="/admin/quality"
+              href="/admin/quality/deploy-checks"
               className="underline underline-offset-4"
             >
               배포 뒤 확인 기록은 품질 화면에서 봐요

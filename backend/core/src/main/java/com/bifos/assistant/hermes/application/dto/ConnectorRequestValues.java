@@ -1,5 +1,6 @@
 package com.bifos.assistant.hermes.application.dto;
 
+import java.time.Instant;
 import java.util.Map;
 
 /**
@@ -8,8 +9,9 @@ import java.util.Map;
  *
  * @param values 칸 key 를 키로 한 값
  * @param oauthTokenUrl 단추 연결이면 토큰 통로 주소, 아니면 null
+ * @param revision 값을 풀기 전에 읽은 연결의 {@code updatedAt}. 본문에는 넣지 않는다. 부른 쪽이 사용을 따로 알리면 null
  */
-public record ConnectorRequestValues(Map<String, String> values, String oauthTokenUrl) {
+public record ConnectorRequestValues(Map<String, String> values, String oauthTokenUrl, Instant revision) {
 
     public ConnectorRequestValues {
         values = Map.copyOf(values);
