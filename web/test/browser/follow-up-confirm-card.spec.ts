@@ -13,7 +13,7 @@ import type {
  */
 
 const ADMIN = { email: TEST_EMAIL, name: "브라우저 테스트" };
-type State = "ASK" | "KEPT" | "DONE" | "DROPPED" | "MISSING";
+type State = "ASK" | "KEPT" | "DONE" | "DROPPED" | "UNDONE" | "MISSING";
 type Card = {
   followUpId: string;
   answerExecutionId: number;
@@ -77,7 +77,7 @@ async function routeCards(
 const flowCards = (page: Page) =>
   page.getByTestId("message-scroll").getByTestId("follow-up-confirm-card");
 
-test("답 아래 확인 카드는 다섯 상태를 그리고, 물음(ASK) 카드에만 「다 했어요」 와 「아직이에요」 단추가 있다", async ({
+test("답 아래 확인 카드는 여섯 상태를 그리고, 물음(ASK) 카드에만 「다 했어요」 와 「아직이에요」 단추가 있다", async ({
   page,
 }, testInfo) => {
   const roomId = await openRoom(page, testInfo);
@@ -95,7 +95,14 @@ test("답 아래 확인 카드는 다섯 상태를 그리고, 물음(ASK) 카드
   await expect(page.getByTestId("message-scroll")).toBeVisible();
   await expect(flowCards(page)).toHaveCount(0);
 
-  const states: State[] = ["ASK", "KEPT", "DONE", "DROPPED", "MISSING"];
+  const states: State[] = [
+    "ASK",
+    "KEPT",
+    "DONE",
+    "DROPPED",
+    "UNDONE",
+    "MISSING",
+  ];
   holder.cards = states.map((state, index) => ({
     followUpId: followUpId(index + 1),
     answerExecutionId: answer,
@@ -106,7 +113,7 @@ test("답 아래 확인 카드는 다섯 상태를 그리고, 물음(ASK) 카드
   await page.reload();
 
   const cards = flowCards(page);
-  await expect(cards).toHaveCount(5);
+  await expect(cards).toHaveCount(6);
   const ask = cards.and(page.locator('[data-confirm-state="ASK"]'));
   await expect(ask).toContainText("이 할 일은 다 하셨나요?");
   // 제목과 기한은 목록 응답의 할 일 값이다(REQ4).
@@ -121,6 +128,7 @@ test("답 아래 확인 카드는 다섯 상태를 그리고, 물음(ASK) 카드
     ["KEPT", "할 일 목록에 그대로 있어요"],
     ["DONE", "다 한 일로 옮겼어요"],
     ["DROPPED", "그만둔 할 일이에요"],
+    ["UNDONE", "되돌린 제안이에요"],
     ["MISSING", "지워진 할 일이에요"],
   ];
   for (const [state, text] of settled) {

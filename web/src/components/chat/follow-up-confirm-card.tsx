@@ -19,6 +19,7 @@ const SETTLED: Record<Exclude<FollowUpConfirm["state"], "ASK">, string> = {
   DONE: "다 한 일로 옮겼어요",
   DROPPED: "그만둔 할 일이에요",
   KEPT: "할 일 목록에 그대로 있어요",
+  UNDONE: "되돌린 제안이에요",
   MISSING: "지워진 할 일이에요",
 };
 
