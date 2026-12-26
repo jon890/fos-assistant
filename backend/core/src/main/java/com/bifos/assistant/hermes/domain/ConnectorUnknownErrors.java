@@ -9,8 +9,7 @@ import java.util.regex.Pattern;
 import tools.jackson.databind.JsonNode;
 
 /**
- * 카탈로그의 {@code unknown_errors} 다. 커넥터가 {@code outcome_unknown} 으로 선언한 코드와 그 재시도 식별자 칸 이름이다
- * (ADR-20261013 unknown-retry-key).
+ * 카탈로그의 {@code unknown_errors} 다. 커넥터가 {@code outcome_unknown} 으로 선언한 코드와 그 재시도 식별자 칸 이름이다.
  *
  * <p>Control Plane 은 실행 경로의 504 본문을 형식만이 아니라 이 선언과도 대조한다. 대시보드 plugin 이 선언하지 않은 코드나 칸을
  * 실어도 에이전트 입력에 가지 않는다.

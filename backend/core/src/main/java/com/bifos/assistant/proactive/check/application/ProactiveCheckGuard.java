@@ -48,7 +48,7 @@ public class ProactiveCheckGuard {
     }
 
 
-    /** 그 실행의 트리 루트가 아침 브리핑 turn 인가(ADR-20261130 / morning-briefing). 브리핑 지침도 맡긴다. */
+    /** 그 실행의 트리 루트가 아침 브리핑 turn 인가. 브리핑 지침도 맡긴다. */
     public boolean isBriefingTree(AgentExecution execution) {
         return checks.existsByRootExecutionIdAndTrigger(execution.treeRootId(), CheckTrigger.BRIEFING);
     }
@@ -162,7 +162,7 @@ public class ProactiveCheckGuard {
     }
 
 
-    /** 그 대화가 그 살펴보기의 점검 대화인가. 쓰기 도구를 허용한 살펴보기의 결과물 쓰기를 그 대화로 묶는다(ADR-082). */
+    /** 그 대화가 그 살펴보기의 점검 대화인가. 쓰기 도구를 허용한 살펴보기의 결과물 쓰기를 그 대화로 묶는다. */
     public boolean isCheckConversation(ProactiveCheck check, UUID conversationPublicId) {
         return conversations
             .findById(check.conversationId())
