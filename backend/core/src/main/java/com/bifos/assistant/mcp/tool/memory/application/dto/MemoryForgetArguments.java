@@ -1,6 +1,6 @@
 package com.bifos.assistant.mcp.tool.memory.application.dto;
 
-import com.bifos.assistant.mcp.application.McpMemoryRemember;
+import com.bifos.assistant.mcp.tool.memory.application.McpMemoryRemember;
 import com.bifos.assistant.mcp.registry.domain.ToolField;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import org.jspecify.annotations.Nullable;

@@ -2,6 +2,7 @@ package com.bifos.assistant.architecture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.crypto.application.DataKeyService;
 import com.bifos.assistant.crypto.config.DataEncryptionProperties;
 import com.bifos.assistant.crypto.domain.ServerSecrets;
@@ -15,7 +16,14 @@ import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.error.GlobalExceptionHandler;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.user.application.PersonAccessService;
+import com.bifos.assistant.user.config.FirstAdminProperties;
+import com.bifos.assistant.user.domain.AllowedPerson;
 import com.bifos.assistant.user.domain.AppUser;
+import com.bifos.assistant.user.domain.GroupSetting;
+import com.bifos.assistant.user.infra.AppUserRepository;
+import com.bifos.assistant.user.infra.PurchaseReachRepository;
+import com.bifos.assistant.user.presentation.MeController;
 import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.metamodel.Type;
 import java.util.List;
@@ -35,33 +43,35 @@ class CommonModulesWiringTest {
 
 
     @Test
-    @DisplayName("shared 와 crypto 와 core 는 서로 다른 모듈의 산출물에서 읽힌다")
+    @DisplayName("shared 와 crypto 와 user 와 core 는 서로 다른 모듈의 산출물에서 읽힌다")
     void loadsFromSeparateModules() {
-        assertThat(List.of(moduleOf(ControlPlaneJwtFilter.class), moduleOf(DataKeyService.class), moduleOf(AppUser.class)))
-            .containsExactly("shared", "crypto", "core");
+        assertThat(List.of(moduleOf(ControlPlaneJwtFilter.class), moduleOf(DataKeyService.class), moduleOf(AppUser.class),
+            moduleOf(Agent.class)))
+                .containsExactly("shared", "crypto", "user", "core");
     }
 
 
     @Test
-    @DisplayName("shared 와 crypto 의 빈과 저장소를 하나씩 등록한다")
+    @DisplayName("shared 와 crypto 와 user 의 빈과 저장소를 하나씩 등록한다")
     void registersBeans() {
         for (Class<?> type : List.of(ControlPlaneJwtFilter.class, GlobalExceptionHandler.class, BackgroundTasks.class, DataKeyService.class,
-            ServerSecrets.class, UserDataKeyRepository.class, ServerSecretRepository.class)) {
+            ServerSecrets.class, UserDataKeyRepository.class, ServerSecretRepository.class, PersonAccessService.class, MeController.class,
+            AppUserRepository.class, PurchaseReachRepository.class)) {
             assertThat(context.getBeanNamesForType(type)).as(type.getSimpleName()).isNotEmpty();
         }
     }
 
 
     @Test
-    @DisplayName("crypto 의 엔티티를 영속 모델에서 찾는다")
+    @DisplayName("crypto 와 user 의 엔티티를 영속 모델에서 찾는다")
     void findsEntities() {
         assertThat(entityManagerFactory.getMetamodel().getEntities()).<Class<?>>extracting(Type::getJavaType)
-            .contains(UserDataKey.class, ServerSecret.class);
+            .contains(UserDataKey.class, ServerSecret.class, AppUser.class, AllowedPerson.class, GroupSetting.class);
     }
 
 
     @Test
-    @DisplayName("shared 와 crypto 의 설정을 설정 파일의 값으로 읽는다")
+    @DisplayName("shared 와 crypto 와 user 의 설정을 설정 파일의 값으로 읽는다")
     void bindsProperties() {
         var environment = context.getEnvironment();
         assertThat(context.getBean(AuthProperties.class).jwtSecret())
@@ -69,6 +79,7 @@ class CommonModulesWiringTest {
         assertThat(context.getBean(DataEncryptionProperties.class).kekFile())
             .isNotBlank().isEqualTo(environment.getProperty("assistant.data-encryption.kek-file"));
         assertThat(context.getBeanNamesForType(ServiceTimeProperties.class)).hasSize(1);
+        assertThat(context.getBeanNamesForType(FirstAdminProperties.class)).hasSize(1);
     }
 
 

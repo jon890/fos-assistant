@@ -293,7 +293,7 @@ class CareerDailyPilotTest {
         HermesRunCommand thirdCommand = stub().received().getLast();
         assertThat(thirdCommand.input())
             .as("건너뛴 2일이 아니라 1일 살펴보기를 기준으로 본 변화 신호")
-            .contains("- 지난 살펴보기: " + first.finishedAt())
+            .contains("- 지난 살펴보기: " + ProactiveTestSupport.serviceTime(first.finishedAt()))
             .contains("- 그 뒤 사용자가 기본 대화에 보낸 메시지: 1개")
             .contains("- Memory 문맥이 지난 살펴보기와 같은지: 같음")
             .contains("- " + POSITION_KEY + " · ")
@@ -310,7 +310,7 @@ class CareerDailyPilotTest {
         ProactiveCheck fourth = wake(4);
         assertThat(fourth.skippedReason()).as("4일은 모델을 부른다").isNull();
         assertThat(stub().received().getLast().input())
-            .contains("- 지난 살펴보기: " + third.finishedAt())
+            .contains("- 지난 살펴보기: " + ProactiveTestSupport.serviceTime(third.finishedAt()))
             .contains("- 그 뒤 사용자가 기본 대화에 보낸 메시지: 0개")
             .contains("- Memory 문맥이 지난 살펴보기와 같은지: 바뀜");
         assertThat(fourth.hasReport()).isFalse();

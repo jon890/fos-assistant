@@ -14,7 +14,7 @@
 
   **추론은 모델이, 칸 모양 검사는 Control Plane 이 한다.** 목표와 이어지는지, 이번 발견이 근거인지, 이미 낸 문제인지, 이미 챙기는 일인지는 모델이 정한다.
   입력에 지금 시각, 최근 보고가 알린 발견과 받아들인 문제 키, 그 사용자의 열린 할 일(`PROPOSED`, `OPEN`)을 싣는다.
-  `ProblemJudgement` 는 칸 모양만 보고 `ACCEPTED` 와 `DROPPED` 를 정한다. 길이 상한은 `CheckResultParser` 가 지킨다.
+  `ProblemJudgement` 는 칸 모양만 보고 `ACCEPTED` 와 `DROPPED` 를 정한다. 길이 상한은 `CheckResultFields` 가 지킨다.
 
   | 까닭 | 걸리는 때 |
   | --- | --- |

@@ -394,6 +394,6 @@ class EventWatchPollerTest extends EventWatchTestSupport {
 
         wake(user, agent, nothingNewOutput());
 
-        assertThat(stub().received().getLast().input()).contains("- 지난 살펴보기: " + dailyEnded);
+        assertThat(stub().received().getLast().input()).contains("- 지난 살펴보기: " + serviceTime(dailyEnded));
     }
 }

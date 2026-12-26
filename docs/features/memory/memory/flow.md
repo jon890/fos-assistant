@@ -352,7 +352,7 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 
 #### 도구 계약(Memory)
 
-도구 정의와 입력 스키마, 값 검사, 결과 글과 `isError` 는 `McpMemoryRemember` 가 갖는다.
+인자와 입력 스키마는 `MemoryRememberArguments`, 설명은 `backend/core/src/main/resources/mcp/tools/memory_remember.md`, 값 검사와 결과 글, `isError` 는 `McpMemoryRemember` 가 갖는다.
 
 - **저장 결과.** `memory_remember` 와 `knowledge_write` 의 글로 된 결과는 첫 줄이 `saved=true status=created memory_id=<번호>` 꼴이고 둘째 줄부터 할 일을 적는다. `memory_set_kinds` 도 같다. 문서에 종류가 있으면 첫 줄에 `kinds=career,resume` 처럼 key 를 적는다
   - 상태의 목록은 `MemorySaveStatus` 가, 상태마다의 뜻은 [커리어 문서의 종류 설계](../career-doc-types/design.md) 의 "저장 결과" 가 갖는다. 결과 enum 마다의 짝은 두 도구의 `statusOf` 가 정한다
@@ -366,11 +366,11 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 - 옛 인자 `evidence`, `sensitive`, `propose_only`, `archivable` 은 도구 정의에 없고, 오면 모양만 보고 버린다. 옛 스킬과 옛 도구 정의를 기억하는 모델이 인자 오류를 받지 않게 한다
 - `memory_id` 는 같은 사실을 고칠 기존 항목 번호이고, 지시문의 요약 구역이나 색인에 있는 번호다. 그 항목의 본문을 바로 고친다
 - `summary` 는 요약 구역에 들 한 줄 요약이고 200자까지다. 새 항목이면 주지 않을 때 요약이 없다. `memory_id` 로 고칠 때 주지 않으면 지금 요약을 두고, 빈 글이면 지운다. 본문과 요약이 모두 같으면 `already_saved` 다. 같은 제목과 본문의 기존 항목은 요약이 달라도 같은 사실로 본다
-- `replaces` 는 새 항목이 대신할 옛 항목 번호 1~10개다. 아래 "합치기" 가 갖는다. `memory_id` 와 함께 주거나(하루 정리 트리는 예외, 아래 "하루 정리") 빈 배열, 중복, 정수가 아닌 값이면 인자 오류다(`McpDtos.MemoryRememberArguments.validReplaces`)
+- `replaces` 는 새 항목이 대신할 옛 항목 번호 1~10개다. 아래 "합치기" 가 갖는다. `memory_id` 와 함께 주거나(하루 정리 트리는 예외, 아래 "하루 정리") 빈 배열, 중복, 정수가 아닌 값이면 인자 오류다
 - `kinds` 는 커리어 문서의 종류 key 1~6개다. `knowledge_write` 도 받는다. 주지 않거나 `null` 이면 지금 종류를 두고, 주면 그 값으로 바꾼다. 빈 배열, 여섯 밖의 key, 겹친 값은 비슷한 주제를 보기 전에 인자 오류로 거절한다. 종류만 고칠 때는 `memory_set_kinds(memory_id, kinds)` 를 쓰고 빈 배열이면 모두 뗀다. 종류 목록과 규칙은 [커리어 문서의 종류 설계](../career-doc-types/design.md) 의 "종류 목록" 과 "저장" 이 갖는다
 - 새 항목의 꺼내는 방식은 `SEARCH` 로 고정한다. `ALWAYS` 는 사람이 `/memory` 에서 켠다. 고치기는 그 항목의 꺼내는 방식을 그대로 둔다
 - 제목, 요약, 본문에 비밀값(신분번호, 계좌와 카드 번호, 비밀번호와 PIN)이 있으면 저장하지 않고 `isError` 없이 `saved=false status=secret_refused` 로 답한다. 모양은 `MemorySecrets` 가 갖고, 전화번호, 주소, 회원번호는 걸리지 않는다
-- 먼저 살펴보기 트리에서는 받지 않는다. 결과 글은 "먼저 살펴보기는 기억을 쓰지 않는다." 다
+- 먼저 살펴보기 트리에서도 권한 안의 기억이면 받는다
 - `collection` 은 남길 영역의 key 다. 모델이 지시문의 받는 기억 영역 가운데 주제에 맞는 것을 고르고, 주지 않으면 기본 영역(`core`)이다. 그 실행이 받지 않는 영역이면 `COLLECTION_NOT_ALLOWED` 로 거절하고 받는 영역 가운데 골라 다시 부르라고 알린다. 서버는 고른 영역을 다른 영역으로 바꾸지 않는다
 - `collection` 이 `knowledge` 면 "지식은 이 도구로 남기지 않는다" 로 거절하고 `knowledge_write` 를 쓰라고 알린다. 개인 지식 collection 만 받는 에이전트는 "이 에이전트는 기억을 남길 수 없다" 다
 - **fos-ctx 가 이 도구를 서명 필수로 안다.**
@@ -382,7 +382,7 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 
 #### 지식 문서
 
-에이전트는 Control Plane MCP 도구 `knowledge_write` 와 `knowledge_archive` 로 사용자의 개인 지식 문서와 영역별 개인 문서를 쓴다([ADR-20261203 / personal-knowledge](../../../adr/ADR-20261203-personal-knowledge.md)). 정의와 결과 글은 `McpKnowledgeTools`, 인자 검사는 `McpKnowledgeCalls`, 저장은 `KnowledgeDocuments` 가 갖는다. 일의 절차와 작업 사실은 `task_knowledge_write` 로 남기고, 기억 화면의 "작업 지식" 에서 확인한다. [작업 지식](../task-knowledge/README.md)
+에이전트는 Control Plane MCP 도구 `knowledge_write` 와 `knowledge_archive` 로 사용자의 개인 지식 문서와 영역별 개인 문서를 쓴다([ADR-20261203 / personal-knowledge](../../../adr/ADR-20261203-personal-knowledge.md)). 정의와 결과 글은 `McpKnowledgeTools`, 인자 검사는 `KnowledgeWriteArguments` 와 `KnowledgeArchiveArguments`, 저장은 `KnowledgeDocuments` 가 갖는다. 일의 절차와 작업 사실은 `task_knowledge_write` 로 남기고, 기억 화면의 "작업 지식" 에서 확인한다. [작업 지식](../task-knowledge/README.md)
 
 - 주인은 origin 실행의 사용자, 범위는 `USER` 다. 인자로 받지 않고 모르는 칸은 인자 오류라 그룹 문서를 쓰는 길이 없다
 - 새 문서의 `collection` 은 모델이 고르고 주지 않으면 `knowledge` 다. 그 실행이 받지 않는 영역이나 작업 지식이면 `COLLECTION_NOT_ALLOWED` 로 거절한다. 상태가 바뀌는 이슈(예: 건강 영역의 발목)는 그 영역에 이슈마다 문서 하나로 둔다([영역 아래 이슈 문서](../memory-topic-thread/README.md))
@@ -399,7 +399,7 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 - 같은 key 의 문서가 보관 상태면 번호 없이 같은 key 가 있다고 답해 다른 `document_key` 로 새로 쓰게 한다. 보관한 문서를 번호로 고치거나 같은 글을 다시 저장하면 아무것도 바꾸지 않고 `archived_copy` 로 답하며, 사용자가 기억 화면에서 되살릴 수 있다고 알린다. 고쳐도 보관 상태로 남아 다음 실행에 보이지 않기 때문이다. `memory_remember` 도 같다
 - 이 기능 전에 남은 지식 문서 제안은 받아들이는 경로가 없다. 하루 정리가 옮기거나 지운다(아래 "하루 정리")
 - 문서 API 와 `/memory` 의 문서 목록은 받아들였고 대체되지 않은 문서만 다룬다
-- 먼저 살펴보기 트리와 처음 채우기 트리는 두 도구를 받지 않는다. 처음 채우기 실행기(`KnowledgeSeedRunner`)는 예약하지 않는다
+- 먼저 살펴보기 트리와 처음 채우기 트리도 두 도구를 받고, 다른 실행과 같은 판정으로 바로 저장한다(2026-12-20 사용자 결정, [ADR-20261204 / memory-auto-save](../../../adr/ADR-20261204-memory-auto-save.md)). 처음 채우기 실행기(`KnowledgeSeedRunner`)는 예약하지 않는다
 - `memory_read` 가 개인 맥락 주제 문서(기억과 개인 문서)를 내 줄 때 본문의 `[[key]]` 를 20개까지 그 실행이 읽을 수 있는 요청자의 개인 맥락 주제 문서로 풀어 "가리키는 문서:" 줄을 덧붙인다(`KnowledgeDocuments.appendixOf`). key 는 이름을 바꿔도 그대로라 연결이 유지된다. 같은 key 가 collection 마다 여럿이면 번호가 작은 것을 고른다. 찾지 못한 key 는 "없음" 이다
 - 인자와 결과는 `memory_remember` 처럼 실행 사건에 남기지 않는다(`WithheldToolContent.remembers`)
 
@@ -501,7 +501,7 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 
 사용자가 그 메시지에서 직접 지우라고 하면("기억에서 지워", "잊어 줘") `memory_forget` 이 승인 카드 없이 지운다. 계약과 근거는 [기억 저장 기준 설계](../memory-capture-rules/design.md) 의 "바로 지우기와 되돌리기" 가 갖는다.
 
-- 받는 조건은 코드가 본다. origin 실행이 사람이 보낸 turn 의 루트이고, 그 질문 원문에 지우라는 말이 있어야 한다(`MemoryForgetIntent`). 맡긴 실행, 예약 작업과 결과 전달 turn, 바깥 글 속 지시로는 지우지 않는다. 먼저 살펴보기는 기억 쓰기 도구를 받지 않는다
+- 받는 조건은 코드가 본다. origin 실행이 사람이 보낸 turn 의 루트이고, 그 질문 원문에 지우라는 말이 있어야 한다(`MemoryForgetIntent`). 맡긴 실행, 예약 작업과 결과 전달 turn, 바깥 글 속 지시로는 지우지 않는다. 먼저 살펴보기는 이 도구를 받지 않는다
 - 대상은 요청자의 쓰는 중 개인 기억과 지식 문서다. 그룹 기억은 `/memory` 의 관리자 안내, 그 실행이 받지 않는 collection 은 내용 없이 `/memory` 안내다
 - `remaining_content` 를 주면 그 본문만 남기고 일부를 지운다. 제목에도 지울 사실이 있으면 `remaining_title` 로 제목도 고친다. 비밀값이 든 남길 값은 받지 않는다
 - 그 기억이 대신한 옛 줄(여러 번 합쳤으면 모든 단계)은 통째로 지울 때와 일부만 지울 때 모두 함께 지우기 대기가 되고, 되돌리기와 확정을 함께 따른다

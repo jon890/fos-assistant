@@ -9,16 +9,19 @@ import com.bifos.assistant.proactive.check.application.dto.JudgedFinding;
 import com.bifos.assistant.proactive.check.domain.CheckReport;
 import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
 import com.bifos.assistant.proactive.check.domain.type.FindingKind;
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /** 검사를 마친 결과를 그린 글의 모양과, 모델이 쓴 글이 Markdown 으로 살아나지 않는 것을 고정한다. */
 class CheckAnswerRendererTest {
 
     private static final String CHECKED_AT = "2026-10-04T10:01:00+09:00";
 
-    private final CheckAnswerRenderer renderer = new CheckAnswerRenderer();
+    private final CheckAnswerRenderer renderer = new CheckAnswerRenderer(new ServiceTimeProperties("Asia/Seoul"));
 
 
     private static Finding finding(String title, String sourceUrl) {
@@ -331,15 +334,22 @@ class CheckAnswerRendererTest {
     }
 
 
-    @Test
-    @DisplayName("확인 시각은 모델이 준 시각대 그대로 적는다")
-    void keepsOffsetOfCheckedAt() {
-        Finding utc = new Finding(
+    @ParameterizedTest
+    @CsvSource({
+        "2026-10-03T23:01:00Z, ' · 확인 2026-10-04 08:01 +09:00'",
+        "2026-10-04T08:01:00+09:00, ' · 확인 2026-10-04 08:01 +09:00'",
+        "2026-10-04T08:01, ' · 확인 2026-10-04 08:01 +09:00'",
+        "+999999999-12-31T23:59:59-18:00, ''",
+        "오늘 아침, ''"
+    })
+    @DisplayName("확인 시각은 서비스 시간대로 적고, 시간대 없이 준 시각은 서비스 시간대로 읽으며, 읽지 못한 시각은 적지 않는다")
+    void writesCheckedAtInServiceZone(String checkedAt, String shown) {
+        Finding finding = new Finding(
             "trend",
             null,
-            "UTC 로 준 시각",
-            "https://example.com/utc",
-            "2026-10-04T01:01:00Z",
+            "확인한 소식",
+            "https://example.com/news",
+            checkedAt,
             null,
             "이유",
             List.of("사실"),
@@ -349,9 +359,9 @@ class CheckAnswerRendererTest {
             new Next("QUESTION", "논의"),
             null);
 
-        String rendered = render(block(null, List.of(utc), List.of(), List.of(), List.of()));
+        String rendered = render(block(null, List.of(finding), List.of(), List.of(), List.of()));
 
-        assertThat(rendered).contains("[example\\.com](https://example.com/utc) · 확인 2026-10-04 01:01 Z");
+        assertThat(rendered).contains("[example\\.com](https://example.com/news)" + shown + "\n");
     }
 
 

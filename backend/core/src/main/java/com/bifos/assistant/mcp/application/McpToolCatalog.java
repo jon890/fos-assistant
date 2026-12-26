@@ -16,7 +16,6 @@ import com.bifos.assistant.mcp.browser.application.McpBrowserSimpleAuthRequestTo
 import com.bifos.assistant.mcp.browser.application.McpBrowserTurnWaitTool;
 import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
 import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
-import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
 import com.bifos.assistant.orchestration.delegation.config.DelegationProperties;
 import com.bifos.assistant.shared.config.LiveProperties;
 import java.util.LinkedHashMap;
@@ -56,16 +55,12 @@ public class McpToolCatalog {
         Map.entry(McpPaymentTools.REPORT, McpPaymentTools.REPORT_LEAD));
 
     private final LiveProperties<DelegationProperties> delegationProperties;
-    private final McpMemoryRemember memoryRemember;
     private final McpApprovalResumeTool approvalResume;
     private final McpTaskTools taskTools;
-    private final McpFollowUpTools followUpTools;
-    private final McpKnowledgeTools knowledgeTools;
     private final McpServiceConnectTool serviceConnect;
     private final McpBrowserTurnWaitTool browserTurnWait;
     private final McpBrowserLoginNeededTool browserLoginNeeded;
     private final McpBrowserSimpleAuthRequestTool browserSimpleAuth;
-    private final McpTaskKnowledgeWrites taskKnowledgeWrites;
     private final McpToolRegistry registry;
     private final McpBrowserTabDefinitions browserDefinitions;
     private volatile Map<String, Set<McpToolRule>> rules;
@@ -114,23 +109,19 @@ public class McpToolCatalog {
 
     /** 아직 등록부로 옮기지 않은 도구다. 등록부의 도구가 사이에 들어가는 곳에서 묶음을 나눈다. */
     private List<KeptBlock> declarations(DelegationProperties delegation) {
-        return List.of(new KeptBlock(10, joined(
-            List.of(McpToolService.memoryReadDeclaration(), McpToolService.artifactWriteDeclaration(), McpToolService.agentListDeclaration()),
+        return List.of(new KeptBlock(30, joined(
+            List.of(McpToolService.agentListDeclaration()),
             McpWorkTools.declarations(delegation),
             keptHere(AgentExecution.LAST_CHOICE_INTAKE ? purchaseTools() : List.of()))),
             new KeptBlock(110, joined(
                 List.of(McpAskTool.declaration(), McpAskReplyTool.declaration()),
-                keptHere(List.of(McpPaymentTools.handoffDefinition(AgentExecution.LAST_CHOICE_INTAKE), McpPaymentTools.reportDefinition(AgentExecution.LAST_CHOICE_INTAKE))),
-                List.of(McpFollowUpTools.proposeDeclaration()))),
+                keptHere(List.of(McpPaymentTools.handoffDefinition(AgentExecution.LAST_CHOICE_INTAKE), McpPaymentTools.reportDefinition(AgentExecution.LAST_CHOICE_INTAKE))))),
             new KeptBlock(190, List.of(approvalResume.declaration())),
-            new KeptBlock(280, List.of(memoryRemember.declaration(), McpToolService.memorySearchDeclaration())),
-            new KeptBlock(310, joined(taskTools.declarations(), followUpTools.declarations())),
+            new KeptBlock(310, taskTools.declarations()),
             new KeptBlock(450, joined(
                 keptHere(List.of(serviceConnect.definition(), browserTurnWait.definition(), browserLoginNeeded.definition())),
                 keptHere(browserDefinitions.all()),
-                keptHere(browserSimpleAuth.definitions()),
-                knowledgeTools.declarations())),
-            new KeptBlock(610, taskKnowledgeWrites.declarations()));
+                keptHere(browserSimpleAuth.definitions()))));
     }
 
 

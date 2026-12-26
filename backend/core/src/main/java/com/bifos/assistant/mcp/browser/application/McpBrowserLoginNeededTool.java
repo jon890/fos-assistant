@@ -82,6 +82,7 @@ public class McpBrowserLoginNeededTool {
     private final BriefingBrowserScope scope;
     private final McpBrowserTabDefinitions resources;
     private final BrowserWorkPages workPages;
+    private final BrowserShownCodes shownCodes;
 
 
     /**
@@ -133,7 +134,7 @@ public class McpBrowserLoginNeededTool {
                     }
                 }
                 return briefing ? unattended(caller, root, page.id()) : notifyListed(caller, page.id(), message);
-            }).orElseGet(() -> failure("browser_stopped", "브라우저가 꺼져 있어 로그인 카드를 띄우지 않았다."));
+            }).orElseGet(() -> browserStopped("브라우저가 꺼져 있어 로그인 카드를 띄우지 않았다."));
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD) {
                 return access.humanHeld(caller, "로그인 카드를 띄우지 않았다");
@@ -196,7 +197,7 @@ public class McpBrowserLoginNeededTool {
         Optional<String> tab = tabs.current(caller.browserKey()).map(page -> page.id());
         tab.ifPresent(id -> working.ifPresentOrElse(work -> workPages.visit(caller.browserKey(), id, work), () -> workPages.forget(caller.browserKey(), id)));
         if (tab.isEmpty()) {
-            return failure("browser_stopped", "브라우저가 꺼져 있어 로그인 카드를 띄우지 않았다.");
+            return browserStopped("브라우저가 꺼져 있어 로그인 카드를 띄우지 않았다.");
         }
         // 막 연 화면이 자리를 잡은 뒤 판단하거나 멈춘 탭으로 적는다
         pages.settle(caller.browserKey(), tab.get());
@@ -204,12 +205,13 @@ public class McpBrowserLoginNeededTool {
         if (briefingRoot != null) {
             return unattended(caller, briefingRoot, tab.get());
         }
+        Optional<String> code = shownCodes.read(caller, tab.get(), site);
         Optional<LoginCardResult> card = requestAt(caller, tab.get(), site, message, false);
         if (card.filter(result -> result.is(BrowserLoginRequests.NOT_LOGIN)).isPresent()) {
             return McpToolService.success(JSON.writeValueAsString(Map.of("status", "not_login", "site", site, "message",
                 "이미 로그인된 화면이라 카드를 띄우지 않았다. browser_page_read 로 화면을 다시 읽고 맡은 일을 이어 간다." + ONCE)));
         }
-        return card.map(result -> answer(result, site, ONCE)).orElseGet(() -> cardRetry(caller));
+        return card.map(result -> requested(result, site, code, ONCE)).orElseGet(() -> cardRetry(caller));
     }
 
 
@@ -289,6 +291,7 @@ public class McpBrowserLoginNeededTool {
             return Optional.empty();
         }
         // 계정 화면이 로그인 화면으로 옮겨 갔다. 로그인 주소를 다시 열지 않고 그 화면에서 저장한 로그인부터 확인한다
+        Optional<String> code = shownCodes.read(caller, tab.get(), site);
         Optional<LoginCardResult> card = requestAt(caller, tab.get(), site, message, screen.siteBlocked());
         if (card.isEmpty()) {
             return Optional.of(cardRetry(caller));
@@ -297,7 +300,7 @@ public class McpBrowserLoginNeededTool {
             return Optional.of(McpToolService.success(JSON.writeValueAsString(Map.of("status", ALREADY_LOGGED_IN, "site", site, "message",
                 "이미 로그인돼 카드를 띄우지 않았다. browser_page_read 로 지금 화면을 읽고 맡은 일을 이어 간다." + ONCE))));
         }
-        return Optional.of(answer(card.get(), site, ONCE));
+        return Optional.of(requested(card.get(), site, code, ONCE));
     }
 
 
@@ -397,7 +400,7 @@ public class McpBrowserLoginNeededTool {
         }
         BrowserTabs found = tabs.list(caller.browserKey(), caller.browserTabScope());
         if (!found.running()) {
-            return failure("browser_stopped", "「내 브라우저」 가 꺼져 있어 볼 화면이 없다. 카드를 띄우지 않았다.");
+            return browserStopped("브라우저가 꺼져 있어 볼 화면이 없다. 카드를 띄우지 않았다.");
         }
         if (found.tabs().stream().noneMatch(tab -> tab.id().equals(tabId))) {
             return McpToolService.jsonFailure(Map.of("status", "page_changed", "message", "화면이 바뀌어 로그인 카드를 띄우지 않았다."),
@@ -411,8 +414,27 @@ public class McpBrowserLoginNeededTool {
         if (notLogin.isPresent()) {
             return notLogin.get();
         }
+        // 카드를 띄우면 그 탭을 지켜 더 읽지 못하므로 먼저 읽는다
+        Optional<String> code = shownCodes.read(caller, tabId, screen.site());
         // 지금 화면에서 부른 답에는 사이트 변경 카드의 번호를 넣지 않는다. 비서가 받는 답의 모양을 지킨다
-        return request(caller, tabId, message, screen).map(card -> answer(LoginCardResult.of(card.status()), screen.site())).orElseGet(() -> cardRetry(caller));
+        return request(caller, tabId, message, screen).map(card -> card.is(BrowserLoginRequests.REQUESTED) && code.isPresent()
+            ? withCode(screen.site(), code.get()) : answer(LoginCardResult.of(card.status()), screen.site())).orElseGet(() -> cardRetry(caller));
+    }
+
+
+    /** 새 카드를 띄웠고 화면에 앱에 넣을 코드가 있었으면 코드를 함께 준다. 그 밖에는 {@link #answer} 와 같다. */
+    private static Map<String, Object> requested(LoginCardResult card, String site, Optional<String> code, String once) {
+        return card.is(BrowserLoginRequests.REQUESTED) && code.isPresent() ? withCode(site, code.get()) : answer(card, site, once);
+    }
+
+
+    private static Map<String, Object> withCode(String site, String code) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("status", LOGIN_REQUIRED);
+        body.put("code", code);
+        body.put("message", "대화에 로그인 카드를 띄웠다. " + BrowserShownCodes.TELL + WAIT);
+        body.put("site", site);
+        return McpToolService.success(JSON.writeValueAsString(body));
     }
 
 
@@ -484,6 +506,16 @@ public class McpBrowserLoginNeededTool {
             body.put("site", site);
         }
         return McpToolService.success(JSON.writeValueAsString(body));
+    }
+
+
+    /**
+     * 쉬는 동안 브라우저가 꺼져 앞서 연 화면이 없다. 켜는 일을 사용자에게 넘기지 않고, 화면을 여는 도구가 브라우저를 켜므로 비서가 처음부터 다시 들어가게 한다.
+     */
+    static Map<String, Object> browserStopped(String message) {
+        return McpToolService.jsonFailure(Map.of("status", "browser_stopped", "message", message),
+            ToolFailureText.alternative("browser_stopped", "사용자에게 브라우저를 켜 달라고 하지 않는다. browser_page_open 으로 그 사이트를 다시 열면 브라우저가 켜진다. "
+                + "앞에서 본 화면과 로그인 카드, 코드는 사라졌으니 쓰지 않는다. 작업 지식의 순서대로 로그인 화면까지 다시 들어간 뒤 이 도구를 다시 부른다. 사이트를 열지 못하면 이 도구를 다시 부르지 않고 사용자에게 알린다."));
     }
 
 

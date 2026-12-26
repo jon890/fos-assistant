@@ -12,7 +12,9 @@
         "backend/core/src/main/java/com/bifos/assistant/context/application/SharedInstructions.java",
         "backend/core/src/main/java/com/bifos/assistant/chat/turn/application/dto/TurnIntent.java",
         "backend/core/src/main/java/com/bifos/assistant/memory/application/KnowledgeDocuments.java",
-        "backend/core/src/main/java/com/bifos/assistant/mcp/application/McpToolService.java"
+        "backend/core/src/main/java/com/bifos/assistant/mcp/application/McpToolService.java",
+        "backend/core/src/main/java/com/bifos/assistant/mcp/tool/followup/application/McpFollowUpTools.java",
+        "backend/core/src/main/java/com/bifos/assistant/mcp/tool/memory/application/McpMemoryReadTool.java"
       ]
     },
     "next-step-habit-purchase": {

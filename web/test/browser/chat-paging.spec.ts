@@ -92,6 +92,20 @@ async function offsetOf(page: Page, id: number): Promise<number> {
   });
 }
 
+/** 화면이 옮겨 간 메시지를 강조하는 시간이다(`use-reply-target.ts`). */
+const HIGHLIGHT_MS = 1_500;
+/** 받지 못했다는 안내를 보이는 시간이다(`use-message-pages.ts`). */
+const NOTICE_MS = 3_000;
+
+/**
+ * 강조가 시간이 지나 꺼지는지 본다. `page.clock` 을 설치한 화면에서만 쓴다. 시계는 실제 시간처럼도 흘러 부를 때 이미 꺼져 있을 수 있으므로,
+ * 켜진 것은 부르는 쪽이 옮겨 간 직후에 확인한다.
+ */
+async function expectHighlightEnds(page: Page, id: number) {
+  await page.clock.fastForward(HIGHLIGHT_MS);
+  await expect(line(page, id)).not.toHaveAttribute("data-highlight", "true");
+}
+
 async function scrollToTop(page: Page) {
   await page.getByTestId("message-scroll").evaluate((element) => {
     element.scrollTop = 0;
@@ -122,9 +136,9 @@ async function scrollUpFromLatest(page: Page) {
 test("앞선 기록은 읽던 자리를 지키며 붙고 받지 못하면 다시 시도하며 사이 구간을 채운다 @both", async ({
   page,
 }, testInfo) => {
+  const conversationId = await createConversation(page);
+  const rows = await longHistory(page, conversationId);
   await test.step("긴 대화는 최근 30개로 열고 위로 올리면 앞선 기록이 읽던 자리를 지키며 붙고 처음까지 받으면 멈춘다", async () => {
-    const conversationId = await createConversation(page);
-    const rows = await longHistory(page, conversationId);
     const requests = await servePages(page, conversationId, rows);
     await page.goto(`/chat/${conversationId}`);
 
@@ -151,8 +165,6 @@ test("앞선 기록은 읽던 자리를 지키며 붙고 받지 못하면 다시
 
   await test.step("앞선 기록을 붙이면 화면에 보던 메시지가 같은 자리에 남는다", async () => {
     await page.unrouteAll({ behavior: "ignoreErrors" });
-    const conversationId = await createConversation(page);
-    const rows = await longHistory(page, conversationId);
     let release: () => void = () => {};
     const held = new Promise<void>((resolve) => (release = resolve));
     await page.route(messagePages(conversationId), async (route: Route) => {
@@ -175,8 +187,6 @@ test("앞선 기록은 읽던 자리를 지키며 붙고 받지 못하면 다시
 
   await test.step("받지 않은 원문을 가리키는 답장 상자를 누르면 주변만 열고 사이 구간을 양쪽에서 채우면 구간이 사라진다", async () => {
     await page.unrouteAll({ behavior: "ignoreErrors" });
-    const conversationId = await createConversation(page);
-    const rows = await longHistory(page, conversationId);
     const requests = await servePages(page, conversationId, rows);
     await page.goto(`/chat/${conversationId}`);
     await expect(line(page, 80)).toBeVisible();
@@ -189,15 +199,20 @@ test("앞선 기록은 읽던 자리를 지키며 붙고 받지 못하면 다시
 
     await page.getByTestId("page-gap").scrollIntoViewIfNeeded();
     await expect(page.getByTestId("page-gap")).toHaveCount(0);
-    for (let id = 1; id <= SIZE; id += 1)
-      await expect(line(page, id)).toHaveCount(1);
+    await expect
+      .poll(() =>
+        page
+          .locator("[data-message-id]")
+          .evaluateAll((elements) =>
+            elements.map((element) => element.getAttribute("data-message-id")),
+          ),
+      )
+      .toEqual(rows.map((row) => String(row.id)));
   });
 
   await test.step("앞선 기록을 받지 못하면 읽던 화면을 두고 다시 시도로 한 번만 붙인다", async () => {
     if (testInfo.project.name !== "desktop") return;
     await page.unrouteAll({ behavior: "ignoreErrors" });
-    const conversationId = await createConversation(page);
-    const rows = await longHistory(page, conversationId);
     let failures = 0;
     await servePages(
       page,
@@ -243,6 +258,7 @@ test("답 안의 대화 링크는 같은 창에서 각각의 메시지로 가며
   page,
   context,
 }) => {
+  await page.clock.install();
   const conversationId = await createConversation(page);
   const requests = await servePages(
     page,
@@ -281,10 +297,7 @@ test("답 안의 대화 링크는 같은 창에서 각각의 메시지로 가며
       await expect(line(page, id)).toHaveAttribute("data-highlight", "true");
       await expect(line(page, id)).toBeInViewport();
       await expect(page).toHaveURL(`/chat/${conversationId}`);
-      await expect(line(page, id)).not.toHaveAttribute(
-        "data-highlight",
-        "true",
-      );
+      await expectHighlightEnds(page, id);
     });
   }
 
@@ -299,6 +312,7 @@ test("답 안의 대화 링크는 같은 창에서 각각의 메시지로 가며
 test("답 안의 대화 링크의 기록이 늦거나 실패해도 뒤에 누른 자리를 지키고 받지 못하면 알린다", async ({
   page,
 }) => {
+  await page.clock.install();
   const conversationId = await createConversation(page);
   const rows = withPlaceLinks(
     await longHistory(page, conversationId),
@@ -329,6 +343,7 @@ test("답 안의 대화 링크의 기록이 늦거나 실패해도 뒤에 누른
     await answerLink(page, "11월 9일").click();
     const notice = page.getByText("원래 메시지를 불러오지 못했어요");
     await expect(notice).toBeVisible();
+    await page.clock.fastForward(NOTICE_MS);
     await expect(notice).toHaveCount(0);
     failing.clear();
   });
@@ -365,7 +380,8 @@ test("답 안의 대화 링크의 기록이 늦거나 실패해도 뒤에 누른
     await expect(line(page, 38)).toHaveAttribute("data-highlight", "true");
     release();
     await expect.poll(() => late).toBe(true);
-    await expect(line(page, 38)).not.toHaveAttribute("data-highlight", "true");
+    await expect(line(page, 4)).toHaveCount(1);
+    await expectHighlightEnds(page, 38);
     await expect(line(page, 38)).toBeInViewport();
     await expect(line(page, 4)).not.toHaveAttribute("data-highlight", "true");
   });
@@ -374,6 +390,7 @@ test("답 안의 대화 링크의 기록이 늦거나 실패해도 뒤에 누른
 test("같은 대화 링크를 빠르게 두 번 누른 뒤 다시 눌러도 그 메시지로 간다", async ({
   page,
 }) => {
+  await page.clock.install();
   const conversationId = await createConversation(page);
   await servePages(
     page,
@@ -387,7 +404,7 @@ test("같은 대화 링크를 빠르게 두 번 누른 뒤 다시 눌러도 그 
   });
   await expect(line(page, 38)).toHaveAttribute("data-highlight", "true");
   await expect(page).toHaveURL(`/chat/${conversationId}`);
-  await expect(line(page, 38)).not.toHaveAttribute("data-highlight", "true");
+  await expectHighlightEnds(page, 38);
   await answerLink(page, "11월 9일").click();
   await expect(line(page, 38)).toHaveAttribute("data-highlight", "true");
 });
@@ -441,6 +458,7 @@ async function holdScrollEvents(page: Page): Promise<() => Promise<void>> {
 test("답장 상자와 대화 링크를 이어 누르면 앞의 기록이 늦게 와도 뒤에 누른 자리에 있다", async ({
   page,
 }) => {
+  await page.clock.install();
   const conversationId = await createConversation(page);
   const rows = withPlaceLinks(
     await longHistory(page, conversationId),
@@ -458,7 +476,7 @@ test("답장 상자와 대화 링크를 이어 누르면 앞의 기록이 늦게
     release();
     await expect.poll(() => served).toContain("2");
     await expect(line(page, 2)).toHaveCount(1);
-    await expect(line(page, 38)).not.toHaveAttribute("data-highlight", "true");
+    await expectHighlightEnds(page, 38);
     await expect(line(page, 38)).toBeInViewport();
     await expect(line(page, 2)).not.toBeInViewport();
   });
@@ -474,7 +492,7 @@ test("답장 상자와 대화 링크를 이어 누르면 앞의 기록이 늦게
     release();
     await expect.poll(() => served).toContain("38");
     await expect(line(page, 38)).toHaveCount(1);
-    await expect(line(page, 2)).not.toHaveAttribute("data-highlight", "true");
+    await expectHighlightEnds(page, 2);
     await expect(line(page, 2)).toBeInViewport();
     await expect(line(page, 38)).not.toBeInViewport();
   });
@@ -537,9 +555,10 @@ test("누른 자리로 간 뒤 스크롤 사건보다 앞의 기록이 먼저 �
 test("알림 줄만 있거나 답이 끝나 끝부분을 다시 읽어도 읽던 자리와 기록이 그대로다 @both", async ({
   page,
 }) => {
+  const conversationId = await createConversation(page);
+  const history = await longHistory(page, conversationId);
   await test.step("질문 없이 알림 줄만 쌓인 끝부분에서 앞선 기록을 붙여도 읽던 알림 줄이 제자리에 있고 새 메시지 단추가 켜지지 않는다", async () => {
-    const conversationId = await createConversation(page);
-    const rows = (await longHistory(page, conversationId)).map((row) =>
+    const rows = history.map((row) =>
       row.id > 40
         ? { ...row, role: "SYSTEM", content: `${row.id}번째 알림`, reply: null }
         : row,
@@ -573,8 +592,7 @@ test("알림 줄만 있거나 답이 끝나 끝부분을 다시 읽어도 읽던
 
   await test.step("앞선 기록을 붙인 뒤 답이 끝나 끝부분을 다시 읽어도 읽어 둔 기록이 남고 겹치지 않는다", async () => {
     await page.unrouteAll({ behavior: "ignoreErrors" });
-    const conversationId = await createConversation(page);
-    const rows = await longHistory(page, conversationId);
+    const rows = history;
     let sent = false;
     page.on("request", (request) => {
       if (
@@ -612,13 +630,10 @@ test("알림 줄만 있거나 답이 끝나 끝부분을 다시 읽어도 읽던
 test("최근 대화로 단추는 올려 읽을 때 보이고 겹친 자리에서도 눌리며 스킬 목록 아래에 있다 @both", async ({
   page,
 }) => {
+  const conversationId = await createConversation(page);
+  const rows = await longHistory(page, conversationId);
   await test.step("위로 한 화면 넘게 올려 읽으면 새 메시지가 없어도 최근 대화로 단추가 보이고 누르면 맨 아래로 간다", async () => {
-    const conversationId = await createConversation(page);
-    await servePages(
-      page,
-      conversationId,
-      await longHistory(page, conversationId),
-    );
+    await servePages(page, conversationId, rows);
     await page.goto(`/chat/${conversationId}`);
     await expect(line(page, 80)).toBeVisible();
     const scroll = page.getByTestId("message-scroll");
@@ -687,12 +702,7 @@ test("최근 대화로 단추는 올려 읽을 때 보이고 겹친 자리에서
 
   await test.step("떠 있는 최근 대화로 단추가 답 아래 단추 줄과 겹친 자리를 눌러도 단추가 받아 맨 아래로 간다", async () => {
     await page.unrouteAll({ behavior: "ignoreErrors" });
-    const conversationId = await createConversation(page);
-    await servePages(
-      page,
-      conversationId,
-      await longHistory(page, conversationId),
-    );
+    await servePages(page, conversationId, rows);
     await page.goto(`/chat/${conversationId}`);
     await expect(line(page, 80)).toBeVisible();
     await scrollUpFromLatest(page);
@@ -734,12 +744,7 @@ test("최근 대화로 단추는 올려 읽을 때 보이고 겹친 자리에서
 
   await test.step("입력창 위의 스킬 목록은 떠 있는 최근 대화로 단추보다 위에 그려진다", async () => {
     await page.unrouteAll({ behavior: "ignoreErrors" });
-    const conversationId = await createConversation(page);
-    await servePages(
-      page,
-      conversationId,
-      await longHistory(page, conversationId),
-    );
+    await servePages(page, conversationId, rows);
     await page.route("**/api/chat/skill-delegations/targets", (route) =>
       route.fulfill({
         json: [

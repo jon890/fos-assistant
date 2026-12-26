@@ -83,8 +83,19 @@ public record PageRead(
 
     /** 사이트가 앱에 넣으라고 띄운 코드가 화면에 보이는가. 사람이 넣은 인증번호처럼 고칠 수 있는 칸의 값은 세지 않는다. */
     public boolean showsCode() {
-        return elements.stream().anyMatch(row -> row.containsKey(SHOWN_CODE)
-            && (Boolean.TRUE.equals(row.get("readonly")) || Boolean.TRUE.equals(row.get("disabled"))));
+        return elements.stream().anyMatch(PageRead::siteCode);
+    }
+
+
+    /** 사이트가 앱에 넣으라고 띄운 코드다. 없거나 서로 다른 코드가 둘 이상이라 어느 것인지 모르면 빈 값이다. */
+    public Optional<String> codeForApp() {
+        List<String> codes = elements.stream().filter(PageRead::siteCode).map(row -> (String)row.get(SHOWN_CODE)).distinct().toList();
+        return codes.size() == 1 ? Optional.of(codes.getFirst()) : Optional.empty();
+    }
+
+
+    private static boolean siteCode(Map<String, Object> row) {
+        return row.containsKey(SHOWN_CODE) && (Boolean.TRUE.equals(row.get("readonly")) || Boolean.TRUE.equals(row.get("disabled")));
     }
 
 

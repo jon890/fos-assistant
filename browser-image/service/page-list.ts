@@ -1,4 +1,4 @@
-// 번호를 매긴 요소를 상한 안에서 고른다. 되풀이 묶음, 떠 있는 단추, 찾는 이름의 자리를 나눈다.
+// 번호를 매긴 요소를 상한 안에서 고른다. 되풀이 묶음, 떠 있는 단추와 입력 칸, 찾는 이름의 자리를 나눈다.
 // 글자로 바뀌어 화면의 격리된 실행 공간에서 돈다. 바깥 모듈의 이름을 쓰지 않고 page-read.ts 가 넘긴 값만 쓴다.
 export const pageList = ({
   command,
@@ -41,7 +41,7 @@ export const pageList = ({
 
   // 기본 목록을 보존하면서 입력칸과 단추 세 쌍까지 다시 보여 준다.
   const MAX_RETAINED = 6;
-  // 요소 수 상한 뒤에서 남길 떠 있는 단추의 수다
+  // 요소 수 상한 뒤에서 남길 떠 있는 단추, 떠 있는 입력 칸, 사이트가 띄운 코드 각각의 수다
   const MAX_FLOATING = 10;
   // 이름의 숫자와 자리 글자만 다른 단추가 이보다 많으면 되풀이 묶음으로 본다. 좌석, 날짜, 회차가 해당한다
   const MAX_ALIKE = 30;
@@ -51,6 +51,9 @@ export const pageList = ({
   const MIN_SPARE = 10;
   const MAX_SPARE_SEEN = 300;
   const floats = [];
+  // 팝업의 입력 칸과 사이트가 띄운 코드다. 칸이 많은 팝업에서도 코드와 단추의 자리를 쓰지 않게 따로 센다
+  const floatFields = [];
+  const codeFields = [];
   const ordinary = !purchaseAssigned && !paymentScreen;
   // 비서가 찾는 이름이다. 뒤의 읽기와 조작에서도 같은 요소가 목록에 남게 문서마다 기억한다. 글자 그대로 비교만 한다
   const find = clip(command?.find ?? globalThis.fosFind);
@@ -100,6 +103,8 @@ export const pageList = ({
   // 상한 뒤에서 되풀이 묶음을 지났는가와, 그 뒤로 모은 수다
   let passed = false;
   let gathered = 0;
+  // 사람 몫을 다 담은 뒤에는 사이트가 띄운 코드만 찾는다
+  let full = false;
   // "12" 와 "7", "H11" 과 "A3" 을 같은 꼴로 센다. 이름의 뜻은 보지 않는다
   const shapeOf = (kind, label) =>
     kind +
@@ -111,25 +116,39 @@ export const pageList = ({
   const repeated = (row) =>
     (alike.get(shapeOf(row.kind, row.label)) ?? 0) > MAX_ALIKE;
   for (const el of parts.listed()) {
-    if (
-      seen >= MAX_REF ||
-      (!remembered.size && !find && payments + others >= MAX_HUMAN_EXTRA)
-    ) {
+    if (seen >= MAX_REF) {
       more = true;
-      if (seen >= MAX_REF)
-        for (const name of groups.keys()) incomplete.add(name);
+      for (const name of groups.keys()) incomplete.add(name);
       break;
+    }
+    if (!remembered.size && !find && payments + others >= MAX_HUMAN_EXTRA) {
+      more = true;
+      full = true;
     }
     seen++;
     const kind = kindOf(el);
     const past = seen > MAX_ELEMENTS;
-    // 상한 뒤에는 단추와 링크, 짝을 찾은 입력칸만 본다.
+    const codeField =
+      past &&
+      kind === "input" &&
+      codeFields.length < MAX_FLOATING &&
+      parts.shownCode(el) !== "";
+    if (full && !codeField) continue;
+    // 상한 뒤에는 단추와 링크, 짝을 찾은 입력칸, 팝업의 입력 칸과 사이트가 띄운 코드만 본다.
     if (past) more = true;
+    const popupField =
+      codeField ||
+      (past &&
+        ["input", "select", "textarea"].includes(kind) &&
+        floatFields.length < MAX_FLOATING &&
+        !fields.has(el) &&
+        floating(el));
     if (
       past &&
       kind !== "button" &&
       kind !== "link" &&
       !fields.has(el) &&
+      !popupField &&
       !find
     )
       continue;
@@ -151,7 +170,8 @@ export const pageList = ({
       !sought &&
       kind !== "button" &&
       kind !== "link" &&
-      !fields.has(el)
+      !fields.has(el) &&
+      !popupField
     )
       continue;
     const purchase =
@@ -160,15 +180,18 @@ export const pageList = ({
       (kind === "button" || kind === "link") &&
       PURCHASE_HINT.test(label);
     const groupName = candidate ? label : fields.get(el);
+    // 이름이 "인증번호" 라 사람 몫으로 표시하는 칸이어도 사이트가 띄운 코드면 담는다
     const afloat =
       past &&
       !sought &&
-      !reason &&
-      !purchase &&
-      (kind === "button" || kind === "link") &&
-      floats.length < MAX_FLOATING &&
-      !repeated({ kind, label }) &&
-      floating(el);
+      (codeField ||
+        (!reason &&
+          !purchase &&
+          (popupField ||
+            ((kind === "button" || kind === "link") &&
+              floats.length < MAX_FLOATING &&
+              !repeated({ kind, label }) &&
+              floating(el)))));
     const retain =
       past && !sought && groupName && !reason && !purchase && !afloat;
     // 되풀이 묶음인지는 끝까지 세어야 안다. 묶음 하나가 자리를 다 쓰지 않게 넉넉히 모은 뒤 고른다
@@ -294,7 +317,10 @@ export const pageList = ({
       continue;
     }
     if (afloat) {
-      floats.push({ row, el });
+      (codeField ? codeFields : popupField ? floatFields : floats).push({
+        row,
+        el,
+      });
       continue;
     }
     if (spare) {
@@ -316,7 +342,11 @@ export const pageList = ({
   const replaceable = ordinaryRows.filter((index) => {
     const { kind, label } = elements[index];
     // 상한 안에 이미 있는 팝업 단추를 상한 뒤의 팝업 단추에 내주지 않는다. 팝업 안의 좌석처럼 되풀이되는 묶음은 자리를 낸다
-    if (floats.length && !repeated(elements[index]) && floating(nodes[index]))
+    if (
+      floats.length + floatFields.length + codeFields.length &&
+      !repeated(elements[index]) &&
+      floating(nodes[index])
+    )
       return false;
     if (matchOf(label) >= 0) return false;
     return (
@@ -352,7 +382,12 @@ export const pageList = ({
       incomplete.add(name);
     if (!incomplete.has(name)) retained.push(...group);
   }
-  retained.push(...floats.slice(0, Math.max(0, free - retained.length)));
+  retained.push(
+    ...[...codeFields, ...floatFields, ...floats].slice(
+      0,
+      Math.max(0, free - retained.length),
+    ),
+  );
   // 묶음도 절반은 남긴다. 되풀이 묶음이 없으면 상한 뒤의 일반 단추에 자리를 내지 않는다
   if (crowd.length || passed) {
     const room = Math.max(
