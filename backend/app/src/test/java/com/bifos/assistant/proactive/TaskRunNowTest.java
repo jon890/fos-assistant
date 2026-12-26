@@ -177,6 +177,20 @@ class TaskRunNowTest extends EventWatchTestSupport {
 
 
     @Test
+    @DisplayName("브리핑이 끝나면 다음 간격을 기다리지 않고 바로 다시 실행할 수 있다")
+    void endedBriefingRunsAgainAtOnce() throws InterruptedException {
+        Task briefing = briefings.ensure(user.id()).orElseThrow();
+        firing.fireBriefingNow(user);
+        awaitIdle();
+        clock.set(clock.instant().plusSeconds(1));
+
+        assertThat(firing.fireBriefingNow(user).outcome()).isEqualTo(RunNowOutcome.STARTED);
+
+        assertThat(runsOf(briefing)).hasSize(2);
+    }
+
+
+    @Test
     @DisplayName("꺼 둔 작업은 실행되지 않는다")
     void pausedTaskDoesNotRun() throws Exception {
         Task task = turnTask();

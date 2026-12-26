@@ -177,6 +177,8 @@ public class TaskFiring {
 
 
     private RunNowResult press(CurrentUser user, Supplier<Optional<Task>> lockTask) {
+        // 끝난 살펴보기의 발화 줄은 다음 간격까지 RUNNING 으로 남는다. 그 줄을 진행 중으로 세지 않게 잠그기 전에 닫는다
+        starter.closeEndedChecks(clock.instant());
         AtomicReference<RunNowResult> refused = new AtomicReference<>();
         Long runId = fireChosen(now -> {
             // 사용자 줄, 작업 줄 순서로 잠근 뒤에 센다. 두 번 누른 요청은 여기서 기다렸다가 앞 요청의 발화 줄을 본다
