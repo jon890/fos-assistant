@@ -21,7 +21,7 @@ import com.bifos.assistant.connector.payment.domain.PaymentFlow;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderReport;
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
 import com.bifos.assistant.connector.payment.domain.PaymentSheet;
-import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
+import com.bifos.assistant.mcp.tool.payment.application.port.PaymentHandoffs;
 import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;

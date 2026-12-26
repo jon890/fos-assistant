@@ -1,4 +1,4 @@
-package com.bifos.assistant.mcp.payment.application.port;
+package com.bifos.assistant.mcp.tool.payment.application.port;
 
 /**
  * 결제를 사람에게 넘긴 동안 그 실행 트리의 화면 조작을 막는 포트다. 구현은 {@code connector.payment} 가 갖는다

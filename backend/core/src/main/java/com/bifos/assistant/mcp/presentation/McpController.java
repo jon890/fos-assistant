@@ -25,7 +25,7 @@ import com.bifos.assistant.mcp.application.McpApprovalResumeTool;
 import com.bifos.assistant.mcp.application.McpCallerResolver;
 import com.bifos.assistant.mcp.application.McpTaskTools;
 import com.bifos.assistant.mcp.application.McpAskTool;
-import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
+import com.bifos.assistant.mcp.tool.payment.application.McpPaymentTools;
 import com.bifos.assistant.mcp.application.dto.McpPrincipal;
 import com.bifos.assistant.mcp.toollist.application.McpToolListSessions;
 import com.bifos.assistant.mcp.application.McpToolService;

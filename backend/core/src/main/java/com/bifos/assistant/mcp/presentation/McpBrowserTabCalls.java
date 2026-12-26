@@ -1,6 +1,6 @@
 package com.bifos.assistant.mcp.presentation;
 
-import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
+import com.bifos.assistant.mcp.tool.payment.application.port.PaymentHandoffs;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.mcp.application.port.SyntheticBrowser;
 import static com.bifos.assistant.mcp.presentation.McpRpc.INVALID_ARGUMENTS;

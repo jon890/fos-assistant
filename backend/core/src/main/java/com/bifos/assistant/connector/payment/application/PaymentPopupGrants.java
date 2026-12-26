@@ -7,7 +7,7 @@ import com.bifos.assistant.connector.offer.application.LastChoiceOffers;
 import com.bifos.assistant.connector.payment.domain.PaymentKind;
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
 import com.bifos.assistant.connector.payment.domain.PaymentRoot;
-import com.bifos.assistant.mcp.payment.application.port.PaymentPopupGrant;
+import com.bifos.assistant.mcp.tool.payment.application.port.PaymentPopupGrant;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.List;
 import java.util.Map;

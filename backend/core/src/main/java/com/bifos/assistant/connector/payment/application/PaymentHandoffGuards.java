@@ -1,7 +1,7 @@
 package com.bifos.assistant.connector.payment.application;
 
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
-import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffGuard;
+import com.bifos.assistant.mcp.tool.payment.application.port.PaymentHandoffGuard;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.util.Objects;

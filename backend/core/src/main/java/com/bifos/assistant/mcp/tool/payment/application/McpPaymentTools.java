@@ -1,4 +1,4 @@
-package com.bifos.assistant.mcp.payment.application;
+package com.bifos.assistant.mcp.tool.payment.application;
 
 import tools.jackson.databind.json.JsonMapper;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
@@ -8,7 +8,7 @@ import java.util.ArrayList;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.McpBrowserTabTools;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
-import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
+import com.bifos.assistant.mcp.tool.payment.application.port.PaymentHandoffs;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;

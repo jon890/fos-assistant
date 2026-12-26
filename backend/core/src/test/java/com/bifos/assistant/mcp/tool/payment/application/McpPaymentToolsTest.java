@@ -1,4 +1,4 @@
-package com.bifos.assistant.mcp.payment.application;
+package com.bifos.assistant.mcp.tool.payment.application;
 
 import com.bifos.assistant.mcp.application.dto.ScreenTarget;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
@@ -16,7 +16,7 @@ import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.PaymentTabResult;
 import com.bifos.assistant.mcp.application.McpBrowserTabTools;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
-import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
+import com.bifos.assistant.mcp.tool.payment.application.port.PaymentHandoffs;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.domain.type.UserRole;

@@ -69,7 +69,7 @@ function controlPlaneTools(): string[] {
   );
   const files: Record<string, string> = {
     PurchaseCandidates: `${JAVA}/application/port/PurchaseCandidates.java`,
-    McpPaymentTools: `${JAVA}/payment/application/McpPaymentTools.java`,
+    McpPaymentTools: `${JAVA}/tool/payment/application/McpPaymentTools.java`,
   };
   const names = [
     ...leads.matchAll(/Map\.entry\((?:"([^"]+)"|(\w+)\.(\w+)),/g),

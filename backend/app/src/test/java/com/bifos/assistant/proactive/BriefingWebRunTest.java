@@ -1,8 +1,8 @@
 package com.bifos.assistant.proactive;
 
 import com.bifos.assistant.context.domain.UnattendedInstructions;
-import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
-import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
+import com.bifos.assistant.mcp.tool.payment.application.port.PaymentHandoffs;
+import com.bifos.assistant.mcp.tool.payment.application.McpPaymentTools;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;

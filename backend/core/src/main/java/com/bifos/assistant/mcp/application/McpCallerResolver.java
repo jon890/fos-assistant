@@ -3,7 +3,7 @@ package com.bifos.assistant.mcp.application;
 import java.util.Set;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.mcp.domain.BrowserScreenTools;
-import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
+import com.bifos.assistant.mcp.tool.payment.application.McpPaymentTools;
 import com.bifos.assistant.mcp.tool.taskknowledge.application.McpTaskKnowledgeRead;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;

@@ -1,4 +1,4 @@
-package com.bifos.assistant.mcp.payment.application.port;
+package com.bifos.assistant.mcp.tool.payment.application.port;
 
 import java.time.Instant;
 import java.time.LocalDate;

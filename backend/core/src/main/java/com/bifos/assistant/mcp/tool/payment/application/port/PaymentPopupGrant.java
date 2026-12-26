@@ -1,4 +1,4 @@
-package com.bifos.assistant.mcp.payment.application.port;
+package com.bifos.assistant.mcp.tool.payment.application.port;
 
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageStep;

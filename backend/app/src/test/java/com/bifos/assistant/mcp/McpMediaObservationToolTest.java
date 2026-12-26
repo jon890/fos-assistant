@@ -1,7 +1,7 @@
 package com.bifos.assistant.mcp;
 
 import com.bifos.assistant.chat.attachment.domain.type.ObservationCoverageMode;
-import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
+import com.bifos.assistant.mcp.tool.payment.application.McpPaymentTools;
 import com.bifos.assistant.testsupport.McpInvalidParams;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.eq;

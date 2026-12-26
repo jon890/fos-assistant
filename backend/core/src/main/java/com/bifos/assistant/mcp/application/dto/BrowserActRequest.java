@@ -1,7 +1,7 @@
 package com.bifos.assistant.mcp.application.dto;
 
 import com.bifos.assistant.browser.application.dto.PageStep;
-import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
+import com.bifos.assistant.mcp.tool.payment.application.port.PaymentHandoffs;
 import java.util.List;
 
 /**
