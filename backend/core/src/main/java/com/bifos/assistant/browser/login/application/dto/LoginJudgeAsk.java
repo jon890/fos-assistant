@@ -136,9 +136,9 @@ public record LoginJudgeAsk(Long userId, Long originExecutionId, boolean child, 
     }
 
 
-    /** 앱에 넣을 코드와 QR 을 묻는가. 카드는 사이트의 로그인 화면에서 값을 내기 전에만 보인다. 간편 로그인을 따라가는 중이거나 값을 낸 뒤면 묻지 않는다. */
+    /** 앱에 넣을 코드와 QR 을 묻는가. 카드는 사이트의 로그인 화면에서 값을 내기 전에만 보인다. 간편 로그인을 따라가는 중이거나 값을 낸 뒤, 비서가 누를 것만 묻는 때면 묻지 않는다. */
     public boolean phoneAsked() {
-        return providerSite == null && pressedProvider == null && !providerReturned && !submitted;
+        return providerSite == null && pressedProvider == null && !providerReturned && !submitted && !pressAsked;
     }
 
 

@@ -62,6 +62,8 @@ public class LoginJudge {
     private static final String WAYS_ASKED = "waysAsked";
     /** 비서가 로그인 화면에서 눌러도 되는 단추를 묻는 구간의 이름이다. */
     private static final String PRESS_ASKED = "pressAsked";
+    /** 결제 화면인지 묻는 구간의 이름이다. 코드를 보이거나 비서의 누르기를 받는 판단에서 함께 묻는다. */
+    private static final String PAYMENT_ASKED = "paymentAsked";
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String OPEN = "<external-data>";
     private static final String CLOSE = "</external-data>";
@@ -181,7 +183,8 @@ public class LoginJudge {
      * 이어 갈 로그인 링크를 고르지 않을 수 있다.
      *
      * <p>로그인 방법({@code ways})과 앱에 넣을 코드, QR 은 카드가 쓰는 화면에서만 묻는다({@link LoginJudgeAsk#waysAsked}). 쓰지 않는 화면에서도 물으면 모델이 다른
-     * 서비스의 로그인 화면에 방법을 적을지 오래 따져 판단이 늦어진다. 사용자가 이미 방법을 골라 그 자리를 열었으면({@code chosenWay}) 목록은 묻지 않고 그 방법의 코드나 QR 만 묻는다.
+     * 서비스의 로그인 화면에 방법을 적을지 오래 따져 판단이 늦어진다. 사용자가 이미 방법을 골라 그 자리를 열었으면({@code chosenWay}) 목록은 묻지 않고 그 방법의 코드나 QR 만 묻는다. 비서의
+     * 조작을 막을지 정하는 판단({@code pressAsked})에서는 누를 탭과 안내 창의 닫기만 묻는다. 카드에 보일 것까지 물으면 판단이 제한 시간을 넘기는 일이 있었다.
      */
     static String instructions(LoginJudgeAsk ask) {
         Set<String> given = new HashSet<>(JSON.valueToTree(Context.of(ask)).propertyNames());
@@ -196,6 +199,9 @@ public class LoginJudge {
         }
         if (ask.pressAsked()) {
             given.add(PRESS_ASKED);
+        }
+        if (ask.phoneAsked() || ask.pressAsked()) {
+            given.add(PAYMENT_ASKED);
         }
         List<String> kept = new ArrayList<>();
         boolean keep = true;

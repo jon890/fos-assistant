@@ -48,6 +48,15 @@ class LoginJudgeTest {
 
 
     @Test
+    @DisplayName("비서의 조작을 막을지 정하는 판단은 누를 탭과 안내 창 닫기만 묻고 카드에 보일 코드와 QR 은 묻지 않으며, 로그인 카드의 판단에는 그 물음이 없다")
+    void pressAskIsNarrow() {
+        assertThat(LoginJudge.instructions(first(null).withPressAsked())).contains("- `paymentScreen`:", "- `ways`:", "- `dismiss`:")
+            .doesNotContain("- `appCode`:", "- `qr`:", "- `confirm`:", "`whyEasy`", "{{");
+        assertThat(LoginJudge.instructions(first(null))).contains("- `paymentScreen`:", "- `appCode`:").doesNotContain("`dismiss`", "비서가 이 화면에서 무엇을 눌러도");
+    }
+
+
+    @Test
     @DisplayName("쥔 값을 가린 요약을 감싸 보내고 확인한 판단을 돌려준다")
     void sendsMaskedWrappedDigest() {
         Optional<LoginJudgment> judged = judge("{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 1, \"submit\": 2}")
