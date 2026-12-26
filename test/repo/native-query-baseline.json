@@ -6,8 +6,6 @@
   "AgentRepository.findIdsWithPendingDefaultToolsets",
   "AgentRepository.findLiveIdsAfter",
   "AgentRepository.writePendingDefaultToolsets",
-  "BrowserLoginSiteDisplayRepository.rememberIcon",
-  "BrowserLoginSiteDisplayRepository.rememberName",
   "ConnectorActionRepository.findPaymentRootsOfSubtask",
   "ConversationRepository.appendFoundLinkHashes",
   "ConversationRepository.clearFoundLinkHashes",
