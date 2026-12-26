@@ -1,0 +1,337 @@
+// 비서의 누르기가 연 새 창을 남기고 닫는 규칙을 실제 Chromium 으로 확인한다.
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { setTimeout as pause } from "node:timers/promises";
+import { OpenedWindows } from "../service/opened-window.ts";
+import type { ScreenCdp } from "../service/stream-cdp.ts";
+import { desk } from "./dialog-desk.ts";
+import { SHOP, until } from "./live-browser.ts";
+
+/** 플러그인이 맡는 것으로 줄 합성 사이트다. */
+const OWNED = "http://plugin.example.net";
+
+/** 보낸 명령을 `세션 명령` 으로 적는 가짜 연결과, 그 연결에 창이 붙는 사건을 만드는 함수다. */
+async function faked(refuse?: string) {
+  const sent: string[] = [];
+  const cdp = {
+    event: (() => {}) as ScreenCdp["event"],
+    lost: () => {},
+    close: () => void sent.push("연결 끊기"),
+    send: async (method: string, _params?: object, session = "") => {
+      sent.push(`${session} ${method}`.trim());
+      if (method === refuse) throw new Error("cdp");
+      return {};
+    },
+  };
+  const press = { ok: true };
+  const opened = await OpenedWindows.watch(
+    cdp as unknown as ScreenCdp,
+    "A",
+    () => press,
+  );
+  const open = async (id: string, openerId: string) => {
+    cdp.event("Target.attachedToTarget", {
+      sessionId: "s" + id,
+      waitingForDebugger: true,
+      targetInfo: { targetId: id, openerId },
+    });
+    await pause(10);
+    cdp.event(
+      "Fetch.requestPaused",
+      {
+        requestId: "r" + id,
+        frameId: id,
+        request: { url: SHOP + "viewer", method: "GET" },
+      },
+      "s" + id,
+    );
+  };
+  const settle = () =>
+    opened.settle({
+      allowed: () => true,
+      stopped: () => false,
+      remaining: () => 5000,
+    });
+  const close = () => opened.close(async (id) => void sent.push("닫기 " + id));
+  return { sent, open, settle, close };
+}
+
+test("누르기가 끝났을 때 창이 둘이면 어느 창의 요청도 보내지 않고 둘 다 닫은 뒤에 연결을 끊는다", async () => {
+  const { sent, open, settle, close } = await faked();
+  await open("B", "A");
+  await open("C", "A");
+  assert.equal(await settle(), false);
+  await close();
+  assert.ok(!sent.some((each) => each.endsWith("Fetch.continueRequest")));
+  assert.deepEqual(sent.slice(-3), ["닫기 B", "닫기 C", "연결 끊기"]);
+});
+
+test("검사를 걸지 못한 새 창은 풀지 않고 닫는다", async () => {
+  const { sent, open } = await faked("Fetch.enable");
+  await open("B", "A");
+  assert.ok(sent.includes("sB Page.close"));
+  assert.ok(!sent.includes("sB Runtime.runIfWaitingForDebugger"));
+});
+
+test("사람이나 다른 탭이 연 창은 붙잡지 않고 바로 푼다", async () => {
+  const { sent, open, close } = await faked();
+  await open("B", "Z");
+  assert.ok(sent.includes("sB Runtime.runIfWaitingForDebugger"));
+  assert.ok(!sent.includes("sB Fetch.enable"));
+  await close();
+  assert.ok(!sent.includes("닫기 B"));
+});
+
+test(
+  "실제 Chromium 에서 비서의 누르기가 연 새 창",
+  { skip: !process.env.TEST_CHROMIUM, timeout: 120_000 },
+  async (t) => {
+    const { live, timed, read, act, go, trim, fresh, loaded } = await desk(t);
+    const viewer = "window.open('/viewer','_blank','width=800,height=600')";
+    live.pages.set("/viewer", "<p>발급한 문서</p><button>인쇄</button>");
+    live.pages.set(
+      "/send",
+      `<h1>이체</h1><label>이체 금액<input value="1000"></label><button onclick="document.title='보냄'">이체하기</button>`,
+    );
+    live.pages.set("/checkout", "<p>주문서</p><button>결제하기</button>");
+
+    /** 단추 하나가 있는 화면을 열고 누른 답과 남은 창의 주소를 준다. */
+    const press = async (script: string, effect = "write") => {
+      live.pages.set("/start", `<button onclick="${script}">열기</button>`);
+      const tab = await fresh();
+      assert.equal((await go("start")).answer.ok, true);
+      const { answer } = await act((await read()).answer, ["열기"], {}, effect);
+      const tabs = (await live.tabs()).filter(({ id }) => id !== tab);
+      return { answer, tab, opened: tabs.map(({ url }) => url) };
+    };
+
+    await t.test(
+      "쓰기 누르기가 연 창은 남고 다음 읽기가 그 창을 읽는다",
+      async () => {
+        const { answer, opened } = await press(viewer);
+        assert.equal(answer.result?.done, 1);
+        assert.deepEqual(opened, [SHOP + "viewer"]);
+        await loaded("발급한 문서");
+      },
+    );
+
+    await t.test(
+      "새 창을 기다리는 동안 둘째 창이 열리면 고르지 않고 모두 닫고 멈췄다고 답한다",
+      async () => {
+        live.pages.set(
+          "/start",
+          `<button onclick="window.open('/later')">열기</button>`,
+        );
+        live.delays.set("/later", 1500);
+        const tab = await fresh();
+        await go("start");
+        const seen = (await read()).answer;
+        live.requests.length = 0;
+        const pressing = act(seen, ["열기"]);
+        await until(async () => live.requests.includes("GET /later"));
+        await live.evaluate(tab, "window.open('/ad');0");
+        const { answer } = await pressing;
+        assert.equal(answer.result?.done, 1);
+        assert.equal(answer.result?.stopped, "changed");
+        assert.ok(!live.requests.includes("GET /ad"));
+        assert.deepEqual(
+          (await live.tabs()).map(({ id }) => id),
+          [tab],
+        );
+      },
+    );
+
+    // 창이 닫혔는지가 아니라 서버에 도착한 요청을 센다
+    for (const [name, start, more] of [
+      [
+        "양식으로 연 창",
+        `<form method="post" action="/hop" target="_blank"><button>열기</button></form>`,
+        {},
+      ],
+      [
+        "열린 문서가 스스로 옮겨 가는 창",
+        `<button onclick="window.open('/wrap')">열기</button>`,
+        {},
+      ],
+      [
+        "플러그인이 맡는 사이트를 여는 창",
+        `<button onclick="window.open('${OWNED}/refused')">열기</button>`,
+        {
+          ownedSites: [
+            { host: new URL(OWNED).hostname, connectorId: "sample" },
+          ],
+        },
+      ],
+    ] as const)
+      await t.test(
+        `새 창에도 누른 탭과 같은 검사를 첫 요청부터 건다: ${name}`,
+        async () => {
+          live.redirects.set("/hop", { status: 307, location: "/checkout" });
+          live.pages.set(
+            "/wrap",
+            `<form method="post" action="/checkout"></form><script>document.forms[0].submit()</script>`,
+          );
+          live.pages.set("/start", start);
+          const tab = await fresh();
+          await go("start");
+          const seen = (await read()).answer;
+          live.requests.length = 0;
+          const { answer } = await act(seen, ["열기"], more);
+          assert.equal(answer.result?.done, 1);
+          await pause(300);
+          assert.deepEqual(
+            live.requests.filter((each) => /checkout|refused/.test(each)),
+            [],
+          );
+          assert.deepEqual(
+            (await live.tabs()).map(({ id }) => id),
+            [tab],
+          );
+        },
+      );
+
+    await t.test(
+      "새 창을 기다리는 동안 사람이 화면을 넘겨받으면 기다리지 않고 닫는다",
+      async () => {
+        live.delays.set("/slow", 6000);
+        live.pages.set(
+          "/start",
+          `<button onclick="window.open('/slow')">열기</button>`,
+        );
+        const tab = await fresh();
+        await go("start");
+        const seen = (await read()).answer;
+        const actId = crypto.randomUUID();
+        const began = performance.now();
+        const pressing = act(seen, ["열기"], { actId });
+        await until(async () => live.requests.includes("GET /slow"));
+        assert.equal((await timed("screen.stop", { actId })).answer.ok, true);
+        const { answer } = await pressing;
+        assert.ok(performance.now() - began < 5000, "응답을 끝까지 기다렸다");
+        assert.equal(answer.result?.done, 1);
+        assert.equal(answer.result?.stopped, "taken");
+        assert.deepEqual(
+          (await live.tabs()).map(({ id }) => id),
+          [tab],
+        );
+      },
+    );
+
+    await t.test("결제 주소로 연 창은 지금처럼 닫는다", async () => {
+      const { answer, opened } = await press("window.open('/checkout')");
+      assert.equal(answer.ok, true);
+      assert.deepEqual(opened, []);
+    });
+
+    await t.test("다른 주소를 거쳐 결제 주소로 간 창도 닫는다", async () => {
+      live.redirects.set("/go", { status: 302, location: "/checkout" });
+      const { opened } = await press("window.open('/go')");
+      assert.deepEqual(opened, []);
+    });
+
+    await t.test(
+      "응답이 늦은 주소가 결제 주소로 넘어가면 기다렸다가 닫는다",
+      async () => {
+        live.redirects.set("/late", { status: 302, location: "/checkout" });
+        live.delays.set("/late", 4000);
+        const { opened } = await press("window.open('/late')");
+        assert.deepEqual(opened, []);
+      },
+    );
+
+    await t.test(
+      "첫 누르기가 새 창을 열면 남은 누르기를 하지 않고 멈춘다",
+      async () => {
+        live.pages.set(
+          "/start",
+          `<button onclick="${viewer}">열기</button><button onclick="document.title='눌림'">다음</button>`,
+        );
+        const tab = await fresh();
+        await go("start");
+        const { answer } = await act((await read()).answer, ["열기", "다음"]);
+        assert.equal(answer.result?.done, 1);
+        assert.equal(answer.result?.stopped, "changed");
+        assert.equal(await live.evaluate(tab, "document.title"), "");
+        assert.equal((await live.tabs()).length, 2);
+      },
+    );
+
+    await t.test(
+      "다른 요소에 덮여 누르지 못한 동안 열린 창은 남기지 않는다",
+      async () => {
+        live.pages.set(
+          "/start",
+          `<button>열기</button><div style="position:fixed;inset:0;background:#fff">광고</div>`,
+        );
+        const tab = await fresh();
+        await go("start");
+        const seen = (await read()).answer;
+        const pressing = act(seen, ["열기"]);
+        await pause(700);
+        await live.evaluate(tab, viewer + ";0");
+        const { answer } = await pressing;
+        assert.equal(answer.result?.done, 0);
+        assert.deepEqual(
+          (await live.tabs()).map(({ id }) => id),
+          [tab],
+        );
+      },
+    );
+
+    await t.test("주소 없이 연 빈 창은 남기지 않는다", async () => {
+      const { opened } = await press("window.open('')");
+      assert.deepEqual(opened, []);
+    });
+
+    await t.test("읽기만 하는 누르기가 연 창은 지금처럼 닫는다", async () => {
+      live.pages.set("/start", `<button onclick="${viewer}">더보기</button>`);
+      await fresh();
+      await go("start");
+      const seen = (await read()).answer;
+      const { effect } = seen.result!.page.elements.find(
+        ({ label }) => label === "더보기",
+      )!;
+      assert.match(String(effect), /^wide:/);
+      const step = (await act(seen, ["더보기"], {}, effect!)).answer;
+      assert.equal(step.ok, true);
+      assert.equal((await live.tabs()).length, 1);
+    });
+
+    await t.test(
+      "허락이 남은 창으로 옮겨 가지 않는다. 답에 창 번호가 없고, 그 창의 이체 확정 단추는 보통 누르기로도 맡긴 구매의 누르기로도 눌리지 않는다",
+      async () => {
+        const { answer, opened } = await press("window.open('/send')");
+        assert.deepEqual(opened, [SHOP + "send"]);
+        assert.ok(!("openedTabId" in answer.result!));
+        await loaded("이체");
+        const seen = (await read()).answer;
+        const row = seen.result!.page.elements.find(
+          ({ label }) => label === "이체하기",
+        )!;
+        assert.equal(row.human_only, true);
+        for (const effect of ["write", "delegated"]) {
+          const { answer: pressed } = await act(seen, ["이체하기"], {}, effect);
+          assert.notEqual(pressed.result?.done, 1, effect);
+        }
+        const child = (await live.tabs()).find(({ url }) =>
+          url.endsWith("/send"),
+        )!;
+        assert.equal(await live.evaluate(child.id, "document.title"), "");
+      },
+    );
+
+    await t.test(
+      "일이 끝나면 마지막으로 보던 창 하나만 남기고 닫는다",
+      async () => {
+        await press(viewer);
+        await loaded("발급한 문서");
+        assert.equal((await trim()).answer.ok, true);
+        assert.deepEqual(
+          (await live.tabs()).map(({ url }) => url),
+          [SHOP + "viewer"],
+        );
+      },
+    );
+  },
+);

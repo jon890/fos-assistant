@@ -54,6 +54,18 @@ function outOfView(field: HTMLElement, scroll: HTMLElement): boolean {
   return at.top < box.top + inset || at.bottom > box.bottom;
 }
 
+/** 목록 안의 글 칸(로그인 카드 등)에 글을 넣는 중인가. 선택 카드의 라디오와 체크 칸은 눌러도 초점만 남으므로 세지 않는다. */
+function typingInside(scroll: HTMLElement): boolean {
+  const focused = document.activeElement;
+  return (
+    focused !== null &&
+    scroll.contains(focused) &&
+    focused.matches(
+      'input:not([type="radio"], [type="checkbox"]), textarea, select',
+    )
+  );
+}
+
 /** 직전 위치(`lastTop`)보다 위로 올렸고 맨 아래에서 화면 높이보다 더 위에 있는가. 그러면 「최근 대화로」 단추를 켠다. */
 function movedUpFar(element: HTMLElement, lastTop: number): boolean {
   return (
@@ -246,6 +258,23 @@ export function usePageAnchors({
     observer.observe(element);
     return () => observer.disconnect();
   }, [loading, sending, streamedAnswer]);
+  // 답이 끝난 뒤에도 입력창 위에 안내가 뜨거나 입력창이 커지면 목록 칸이 줄어 마지막 답의 끝이 가려진다. 줄기 직전에 맨 아래였을 때만 다시 맨 아래에 둔다.
+  // 끝난 답의 작업 과정을 펼치면 스크롤 사건이 없어 `shouldFollow` 가 켜진 채라 직전 위치를 함께 본다. 목록 안의 칸에 넣는 중이면 키보드가 올라와
+  // 줄어도 그 칸을 화면 밖으로 밀지 않게 그대로 둔다.
+  useLayoutEffect(() => {
+    const element = scrollRef.current;
+    if (!element || loading) return;
+    let height = element.clientHeight;
+    const observer = new ResizeObserver(() => {
+      const before = height;
+      height = element.clientHeight;
+      if (height === before || !shouldFollow.current) return;
+      if (nearBottom(element, before) && !typingInside(element))
+        element.scrollTop = element.scrollHeight;
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [scrollRef, loading]);
   // 받지 않은 원문을 연 뒤에도 그 줄을 그린 다음에 옮긴다.
   useLayoutEffect(() => {
     if (jumpTarget === null) return;
