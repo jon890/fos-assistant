@@ -266,6 +266,10 @@ public class McpFollowUpTools {
             case ONE -> {
                 FollowUpSnapshot target = found.matches().getFirst();
                 AgentExecution origin = caller.originExecution();
+                if (requests.startedByAssistant(caller.user(), origin.conversationId(), target.publicId())) {
+                    // 사용자가 비서에게 맡긴 일이다. 비서가 마쳤으니 사용자에게 다 했는지 묻지 않는다
+                    yield finish(caller, target.publicId().toString());
+                }
                 yield switch (confirmCards.show(caller.user(), origin.conversationId(), origin.id(), target.publicId())) {
                     case SHOWN -> confirmed(caller, FollowUpReplyStatus.CONFIRM, CONFIRM, target);
                     case EXISTS -> confirmed(caller, FollowUpReplyStatus.CONFIRM_EXISTS, CONFIRM_EXISTS, target);
