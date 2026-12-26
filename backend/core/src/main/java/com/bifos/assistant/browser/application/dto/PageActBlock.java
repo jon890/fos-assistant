@@ -12,6 +12,8 @@ public enum PageActBlock {
     PROTECTED_FORM,
     /** 플러그인이 맡은 주문서 주소다. */
     CHECKOUT_PAGE,
+    /** 주문서 주소 목록을 지금 읽지 못해 결제 화면인지 확인하지 못했다. 잠시 뒤에는 될 수 있다. */
+    CHECKOUT_UNCHECKED,
     /** 구매로 이어지는 요소다. */
     PURCHASE,
     /** 링크가 가는 주소를 열 수 없다. */

@@ -535,6 +535,10 @@ export const texts: Readonly<Record<string, string>> = {
     "화면이 바뀐 것이 아니라 서버가 이 조작을 허락하지 않아 아무것도 하지 않았다. 같은 조작을 다시 부르지 않는다. reason 은 까닭이다. protected_form 은 비밀번호 같은 비밀 칸과 한 양식이라 잠긴 것, payment_screen 과 checkout_page 는 결제 화면, purchase 는 구매로 이어지는 요소, human_only 는 사람만 할 요소, element_missing 은 화면에 없는 요소, link_address 와 page_address 는 열거나 읽을 수 없는 주소, too_large 는 너무 긴 요청, not_allowed 는 그 밖이다.",
   "act.blocked.next":
     "element_missing 이면 browser_page_read 로 다시 읽고, too_large 면 단계를 나눈다. 그 밖에는 browser_handoff 로 지금 화면을 넘겨 사용자가 직접 하게 하고 어느 칸을 골라야 하는지 알린다",
+  "act.unchecked.message":
+    "이 화면이 결제 화면인지 지금 확인하지 못해 아무것도 하지 않았다. 결제 화면이라는 뜻이 아니라 잠깐의 장애다.",
+  "act.unchecked.next":
+    "잠시 뒤 browser_page_read 로 지금 화면을 다시 읽고 같은 조작을 한 번만 더 한다. 또 확인하지 못하면 되풀이하지 않고 까닭을 사용자에게 알린다",
 
   // 묶음 조작의 결과
   "act.result.message":

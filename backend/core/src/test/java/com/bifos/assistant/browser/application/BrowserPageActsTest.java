@@ -1325,10 +1325,12 @@ class BrowserPageActsTest {
 
 
     @Test
-    @DisplayName("판매처의 주문서 주소를 확인할 수 없으면 승인 카드로도 조작하지 않는다")
+    @DisplayName("판매처의 주문서 주소를 확인할 수 없으면 승인 카드로도 조작하지 않고, 결제 화면이 아니라 지금 확인하지 못했다고 알린다")
     void unavailableCheckoutCatalogStopsCard() {
         when(checkoutPages.blocked()).thenThrow(new IllegalStateException("unavailable"));
-        assertThat(act(ELEMENTS, List.of(PageStep.type("e1", "이름")), false).done()).isZero();
+        PageActResult result = act(ELEMENTS, List.of(PageStep.type("e1", "이름")), false);
+        assertThat(result.done()).isZero();
+        assertThat(result.block()).isEqualTo(PageActBlock.CHECKOUT_UNCHECKED);
         assertThat(service.acts).isEmpty();
     }
 

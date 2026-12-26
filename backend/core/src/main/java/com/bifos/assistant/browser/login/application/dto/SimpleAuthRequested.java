@@ -11,22 +11,25 @@ import java.util.List;
  * @param alert 요청 단추를 누른 뒤 사이트가 띄운 알림 창의 글. 없으면 null 이다. 사이트가 쓴 글이라 판단에만 쓰고 로그에 넣지 않는다
  * @param unsure 응답을 잃어 요청이 갔는지 모르는가. 다시 누르지 않고 화면을 읽어 확인한다
  * @param agreeChanged 비서가 고르지 않은 동의가 켜져 본인 정보를 넣지 않고 멈췄으면 그 칸들의 이름표. 없으면 빈 목록이다. 사이트가 쓴 글이다
+ * @param changedRadios 그 가운데 사이트가 스스로 고른 라디오. 비서가 번호를 적으면 켜진 채 보낸다
  */
-public record SimpleAuthRequested(double origin, String url, String frameId, boolean unsure, String alert, List<String> agreeChanged) {
+public record SimpleAuthRequested(double origin, String url, String frameId, boolean unsure, String alert, List<String> agreeChanged,
+    List<SimpleAuthToggle> changedRadios) {
 
     public SimpleAuthRequested {
         agreeChanged = List.copyOf(agreeChanged);
+        changedRadios = List.copyOf(changedRadios);
     }
 
 
     public SimpleAuthRequested(double origin, String url, String frameId, boolean unsure, String alert) {
-        this(origin, url, frameId, unsure, alert, List.of());
+        this(origin, url, frameId, unsure, alert, List.of(), List.of());
     }
 
 
     /** 고르지 않은 동의가 켜져 요청하지 않았다. */
-    public static SimpleAuthRequested stopped(List<String> agreeChanged) {
-        return new SimpleAuthRequested(0, "", "", false, null, agreeChanged);
+    public static SimpleAuthRequested stopped(List<String> agreeChanged, List<SimpleAuthToggle> changedRadios) {
+        return new SimpleAuthRequested(0, "", "", false, null, agreeChanged, changedRadios);
     }
 
 

@@ -113,6 +113,11 @@ class BrowserPageActRunnerTest {
 
         when(acts.actApproved(any(), any(PageActScreen.class), anyString(), any(), anyBoolean(), any())).thenReturn(PageActResult.blocked(null, PageActBlock.PAGE_ADDRESS));
         assertThat(runner.run(USER, ARGS).message()).contains("주소를 읽지 못해").doesNotContain("비밀 칸", "결제");
+
+        when(acts.actApproved(any(), any(PageActScreen.class), anyString(), any(), anyBoolean(), any())).thenReturn(PageActResult.blocked(null, PageActBlock.CHECKOUT_UNCHECKED));
+        ControlPlaneActionOutcome unchecked = runner.run(USER, ARGS);
+        assertThat(unchecked.errorCode()).as("잠시 뒤 풀릴 수 있다").isEqualTo("unavailable");
+        assertThat(unchecked.message()).contains("잠시 뒤 다시").doesNotContain("이어지는 화면", "직접 해 주세요");
     }
 
 

@@ -3,6 +3,7 @@ import { check, invoke, LoginPage, type ElementInfo } from "./login-page.ts";
 import { loginForm, passwordFieldHash } from "./login-form.ts";
 import { loginScreenSource } from "./login-screen.ts";
 import { LoginBytes, type Picked } from "./login-request.ts";
+import { sha256Hex } from "./protocol.ts";
 import { ScreenFailure } from "./sites.ts";
 import { typeText } from "./text-input.ts";
 
@@ -82,7 +83,26 @@ type Toggle = {
   checked: boolean;
   radio: boolean;
   app: boolean;
+  name: string;
+  question: string;
 };
+
+/**
+ * 라디오의 번호다. 새로 연 문서에서도 같도록 이름과 둘레의 글로 만든다. 같은 것이 둘이거나, 묻는 글 없이 이름표가 같은 라디오가 또 있으면 비서가 고른 것을 하나로 정하지 못해 번호를 주지 않는다.
+ */
+function radioId(radio: Toggle, all: Toggle[]) {
+  // 무엇을 묻는지 모르면 이름표가 같은 다른 묶음의 라디오와 비서가 나누어 볼 수 없다
+  if (
+    !radio.question &&
+    all.some((t) => t !== radio && t.radio && t.label === radio.label)
+  )
+    return undefined;
+  const key = (t: Toggle) => JSON.stringify([t.name, t.label, t.question]);
+  const own = key(radio);
+  return all.filter((t) => t.radio && key(t) === own).length === 1
+    ? "r" + sha256Hex(own).slice(0, 12)
+    : undefined;
+}
 
 async function toggles(page: LoginPage): Promise<Toggle[]> {
   const read = await invoke(
@@ -97,7 +117,8 @@ async function toggles(page: LoginPage): Promise<Toggle[]> {
 
 /**
  * 비서가 고르지 않은 동의가 켜졌으면 다시 끈다. 앱이나 필수 칸, "전체 동의" 를 누르거나 값을 넣으면 선택 동의까지 켜는 사이트가 있다.
- * 끌 수 없거나 끄면 고른 동의까지 꺼지면 그 칸들의 이름을 돌려준다. 빈 목록이면 고른 동의만 켜져 있다.
+ * 끌 수 없거나 끄면 고른 동의까지 꺼지면 그 칸들의 이름을 돌려준다. 빈 값이면 고른 동의만 켜져 있다.
+ * 사이트가 스스로 고른 라디오는 끌 수 없다. 성별처럼 켜진 채 보내도 되는 칸인지는 비서가 정하게 번호를 주고, 그 번호를 적어 다시 부르면 받아들인다.
  *
  * @param before 앱과 동의를 누르기 전의 켜짐. 처음부터 켜져 있던 칸은 사이트의 기본값이라 끄지 않는다
  */
@@ -107,6 +128,7 @@ async function undoUnpicked(
   before: Toggle[],
 ) {
   const picked = new Set(agree.map((term) => term.identity));
+  const accepted = page.request.radios ?? [];
   const known = new Set(before.map((t) => t.identity));
   const kept = before.filter((t) => t.checked);
   const initial = (t: Toggle) =>
@@ -116,14 +138,22 @@ async function undoUnpicked(
         t.radio || (!!t.label && kept.some((k) => k.label === t.label));
   const wrong = (now: Toggle[]) => [
     ...now.filter(
-      (t) => t.checked && !t.app && !picked.has(t.identity) && !initial(t),
+      (t) =>
+        t.checked &&
+        !t.app &&
+        !picked.has(t.identity) &&
+        !initial(t) &&
+        !(t.radio && accepted.includes(radioId(t, now) ?? "")),
     ),
     ...now.filter((t) => !t.checked && picked.has(t.identity)),
   ];
   const first = wrong(await toggles(page));
-  if (!first.length) return [];
+  if (!first.length) return undefined;
   // "전체 동의" 는 대개 맨 앞에 있고 끄면 고른 것까지 꺼진다. 뒤의 칸부터 꺼 그것이 저절로 꺼지게 한다
-  for (const { identity } of first.filter((t) => t.checked).reverse()) {
+  // 라디오는 눌러도 꺼지지 않는다
+  for (const { identity } of first
+    .filter((t) => t.checked && !t.radio)
+    .reverse()) {
     // 앞의 칸을 끄며 함께 꺼졌을 수 있다. 다시 누르면 켜지므로 지금 켜짐을 보고 누른다
     await page.verify();
     const el = page.target.screen.elements.find((e) => e.identity === identity);
@@ -136,10 +166,21 @@ async function undoUnpicked(
       break;
     }
   }
-  const last = wrong(await toggles(page));
-  if (!last.length) return [];
+  const now = await toggles(page);
+  const last = wrong(now);
+  if (!last.length) return undefined;
   const names = [...first, ...last].map((t) => t.label || "이름표 없는 칸");
-  return [...new Set(names)].slice(0, 10);
+  const radios = last
+    .filter((t) => t.radio && t.checked)
+    .map((t) => ({
+      id: radioId(t, now),
+      label: t.question ? `${t.question} → ${t.label}` : t.label,
+    }))
+    .filter((t) => t.id && t.label);
+  return {
+    agree_changed: [...new Set(names)].slice(0, 10),
+    ...(radios.length ? { changed_radios: radios.slice(0, 10) } : {}),
+  };
 }
 
 function checkLogin(page: LoginPage) {
@@ -459,13 +500,13 @@ async function fillSteps(
     if (!before) return undefined;
     at.step = "check";
     at.target = "agree";
-    const names = await undoUnpicked(page, picked, before);
-    if (!names.length) return undefined;
+    const changed = await undoUnpicked(page, picked, before);
+    if (!changed) return undefined;
     // 이름표는 응답에만 담고 로그에는 넣지 않는다
     console.error(
       `간편인증 멈춤 purpose=${r.purpose} step=check target=agree kind=agree_changed`,
     );
-    return { submitted: false, agree_changed: names };
+    return { submitted: false, ...changed };
   };
   for (const term of agree) {
     at.step = "press";

@@ -121,7 +121,7 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
             return new SimpleAuthResult(REQUESTED);
         }
         if (sent == SimpleAuthAuto.AGREE_CHANGED) {
-            return new SimpleAuthResult(AGREE_CHANGED, auths.refusal(written.publicId()).orElse(""));
+            return new SimpleAuthResult(AGREE_CHANGED, auths.refusal(written.publicId()).orElse(""), null, auths.changedRadios(written.publicId()));
         }
         if (sent == SimpleAuthAuto.REFUSED) {
             return new SimpleAuthResult(REFUSED, auths.refusal(written.publicId()).orElse(""));

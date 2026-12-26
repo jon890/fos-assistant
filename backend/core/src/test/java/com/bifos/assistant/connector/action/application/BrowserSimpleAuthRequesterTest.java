@@ -384,11 +384,14 @@ class BrowserSimpleAuthRequesterTest {
     void tellsChangedAgree() {
         when(auths.auto(browser(7L), handoff, "example.com", PLAN, TAB, 99L)).thenReturn(SimpleAuthAuto.AGREE_CHANGED);
         when(auths.refusal(handoff)).thenReturn(Optional.of("[선택] 소식 받기"));
+        List<SimpleAuthToggle> radios = List.of(new SimpleAuthToggle("r0123456789ab", "성별 남 여 → 여"));
+        when(auths.changedRadios(handoff)).thenReturn(radios);
 
         SimpleAuthResult changed = requester.request(USER, 99L, TAB, REQUEST, null, false);
 
         assertThat(changed.status()).isEqualTo(SimpleAuthRequests.AGREE_CHANGED);
         assertThat(changed.reason()).isEqualTo("[선택] 소식 받기");
+        assertThat(changed.toggles()).isEqualTo(radios);
         verify(conversations, never()).post(any(), contains("요청했어요"));
     }
 

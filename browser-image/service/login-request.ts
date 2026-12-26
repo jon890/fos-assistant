@@ -32,6 +32,8 @@ export type LoginRequest = {
   approved?: boolean;
   // 결제 창이나 간편인증 요청에 필요한 필수 약관의 체크 칸이다. 무엇이 필수인지는 비서가 고른다.
   agree?: Picked[];
+  // 사이트가 스스로 골라도 켜진 채 보낼 라디오의 번호다(login-fill.ts 의 radioId). 비서가 앞 답의 changed_radios 에서 고른다.
+  radios?: string[];
   target: Picked;
   dialog?: boolean;
   refs?: string[];
@@ -273,6 +275,17 @@ export function validateLogin(op: Operation, caller: string, r: LoginRequest) {
       targets.add(term.n);
     }
   }
+  if (r.radios !== undefined)
+    requireLogin(
+      auth &&
+        !payment &&
+        Array.isArray(r.radios) &&
+        r.radios.length > 0 &&
+        r.radios.length <= 10 &&
+        r.radios.every(
+          (id) => typeof id === "string" && /^r[a-f0-9]{12}$/.test(id),
+        ),
+    );
   requireLogin(Object.keys(r.values).length === kinds.size);
   for (const kind of kinds) {
     const v = r.values[kind];

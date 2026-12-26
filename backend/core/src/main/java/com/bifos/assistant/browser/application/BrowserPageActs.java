@@ -68,6 +68,8 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 @RequiredArgsConstructor
 public class BrowserPageActs {
+    /** 주문서 주소 목록을 읽지 못했을 때의 판정이다. 모든 주소를 막는다. 막은 까닭을 주문서 주소와 나누려고 같은 객체를 쓴다. */
+    private static final Predicate<String> UNCHECKED = url -> true;
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
@@ -268,7 +270,7 @@ public class BrowserPageActs {
             return PageActBlock.HUMAN_ONLY;
         }
         if (checkout.test(seen.documentUrl())) {
-            return PageActBlock.CHECKOUT_PAGE;
+            return checkout == UNCHECKED ? PageActBlock.CHECKOUT_UNCHECKED : PageActBlock.CHECKOUT_PAGE;
         }
         String effect = row.get("effect") instanceof String value ? value : "";
         if ("locked".equals(effect)) {
@@ -298,7 +300,7 @@ public class BrowserPageActs {
             return checkoutPages.blocked();
         } catch (RuntimeException ex) {
             log.warn("주문서 주소 목록을 읽지 못했다 kind={}", ex.getClass().getSimpleName());
-            return url -> true;
+            return UNCHECKED;
         }
     }
 

@@ -206,7 +206,8 @@ class SimpleAuthScreensTest {
             String value = new String((char[])values.get(picked.get("kind")));
             (picked.containsKey("options") ? chosen : typed).add(value);
         }
-        return agreeChanged.isEmpty() ? Map.of("submitted", true, "timeOrigin", origin, "url", url) : Map.of("submitted", false, "agree_changed", agreeChanged);
+        return agreeChanged.isEmpty() ? Map.of("submitted", true, "timeOrigin", origin, "url", url) : Map.of("submitted", false, "agree_changed", agreeChanged,
+            "changed_radios", List.of(Map.of("id", "r0123456789ab", "label", "성별 남 여 → 여")));
     }
 
 
@@ -821,7 +822,26 @@ class SimpleAuthScreensTest {
 
         agreeChanged = List.of("[선택] 소식 받기");
         assertThat(screens.request(browser(OWNER), tab(), plan, plan.apps().getFirst().label(), values()).orElseThrow())
-            .as("고르지 않은 동의가 켜져 멈춘 답은 갔는지 모르는 요청이 아니다").isEqualTo(SimpleAuthRequested.stopped(agreeChanged));
+            .as("고르지 않은 동의가 켜져 멈춘 답은 갔는지 모르는 요청이 아니다").isEqualTo(SimpleAuthRequested.stopped(agreeChanged,
+                List.of(new SimpleAuthToggle("r0123456789ab", "성별 남 여 → 여"))));
+    }
+
+
+    @Test
+    @DisplayName("비서가 켜진 채 두겠다고 적은 라디오의 번호는 화면에서 찾지 않고 계획과 요청에 그대로 담으며, 적지 않았으면 요청에 넣지 않는다")
+    void passesAcceptedRadios() {
+        elements = simpleAuthPage();
+        SimpleAuthRequest first = request();
+        SimpleAuthPlan plan = screens.judge(browser(OWNER), TAB,
+            new SimpleAuthRequest(first.apps(), first.fields(), first.submit(), first.entry(), List.of(), List.of("r0123456789ab"))).plan();
+        assertThat(SimpleAuthPlan.parse(plan.json())).contains(plan);
+
+        screens.request(browser(OWNER), tab(), plan, plan.apps().getFirst().label(), values());
+        assertThat(service.requests(BrowserLoginLink.Action.AUTH).getFirst()).containsEntry("radios", List.of("r0123456789ab"));
+
+        SimpleAuthPlan none = judged(first, List.of()).plan();
+        screens.request(browser(OWNER), tab(), none, none.apps().getFirst().label(), values());
+        assertThat(service.requests(BrowserLoginLink.Action.AUTH).getLast()).doesNotContainKey("radios");
     }
 
 

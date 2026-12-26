@@ -7,6 +7,7 @@ import com.bifos.assistant.browser.login.application.SimpleAuthScreens;
 import com.bifos.assistant.browser.simpleauth.application.dto.SavedIdentityOpened;
 import com.bifos.assistant.browser.simpleauth.application.dto.SavedIdentityTarget;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequested;
+import com.bifos.assistant.browser.login.application.dto.SimpleAuthToggle;
 import com.bifos.assistant.browser.login.domain.type.SimpleAuthWatch;
 
 import com.bifos.assistant.browser.login.application.BrowserLoginDriver;
@@ -108,7 +109,7 @@ public class SimpleAuths {
     private record Target(Long userId, String site) {
     }
 
-    private record Refusal(String reason, boolean agreeChanged, Instant at) {
+    private record Refusal(String reason, boolean agreeChanged, List<SimpleAuthToggle> radios, Instant at) {
     }
 
     /** 진행 기록 하나다. 잠금을 쥔 쪽만 칸을 바꾼다. */
@@ -148,6 +149,8 @@ public class SimpleAuths {
         /** 요청이 나갔는지 화면으로 확인했거나 더 확인하지 않기로 했는가. */
         private boolean confirmed;
         private int confirms;
+        /** 켠 동의를 대화에 알렸는가. */
+        private boolean agreedTold;
         /** 판단에 보낼 화면 글에서 가릴 값이다. 확인이 끝나면 지운다. */
         private SimpleAuthValues held;
 
@@ -351,7 +354,8 @@ public class SimpleAuths {
             if (!requested.get().agreeChanged().isEmpty()) {
                 // 본인 정보를 넣지 않았거나 비웠고 요청도 하지 않았다. 앞서 보낸 요청이 갔는지 모르는 기억은 그대로 둔다
                 release(entry.browserKey, tab.get(), true);
-                refusals.put(key, new Refusal(names(requested.get().agreeChanged()), true, clock.instant()));
+                refusals.put(key, new Refusal(names(requested.get().agreeChanged(), HeldIdentity.of(merged)), true,
+                    radios(requested.get().changedRadios(), HeldIdentity.of(merged)), clock.instant()));
                 entry.notice = REFUSED;
                 entry.step = Step.DONE;
                 entry.wipe();
@@ -421,24 +425,28 @@ public class SimpleAuths {
             if (entry.confirms < MAX_CONFIRMS) {
                 return;
             }
-            if (!entry.requested.unsure()) {
-                entry.requested = entry.requested.asUnsure();
-                entry.notice = UNSURE;
-                remember(entry);
-            }
+            leaveUnsure(entry);
         }
         entry.confirmed = true;
         entry.forgetHeld();
-        if (!entry.plan.agree().isEmpty()) {
-            publish(new SimpleAuthAgreed(key, entry.plan.agree().stream().map(term -> LoginScreenDigest.shownText(term.label(), List.of(), MAX_TERM))
-                .flatMap(Optional::stream).toList()));
+        tellAgreed(key, entry);
+    }
+
+
+    /** 켠 동의를 대화에 한 번만 알린다. 화면을 확인하지 못하고 끝나도 이미 켠 것이므로, 거절이 아닌 모든 끝에서 부른다. */
+    private void tellAgreed(UUID key, Entry entry) {
+        if (entry.agreedTold || entry.plan.agree().isEmpty()) {
+            return;
         }
+        entry.agreedTold = true;
+        publish(new SimpleAuthAgreed(key, entry.plan.agree().stream().map(term -> LoginScreenDigest.shownText(term.label(), List.of(), MAX_TERM))
+            .flatMap(Optional::stream).toList()));
     }
 
 
     /** 사이트가 요청을 받지 않았다. 넣은 칸을 비우고 인증 탭을 닫은 뒤, 까닭을 비서가 읽게 남긴다. 휴대폰에 온 것이 없으므로 확인하라고 하지 않는다. */
     private void refuse(UUID key, Entry entry, String reason) {
-        refusals.put(key, new Refusal(reason, false, clock.instant()));
+        refusals.put(key, new Refusal(reason, false, List.of(), clock.instant()));
         unconfirmed.remove(new Target(entry.userId, entry.site));
         entry.unclosed = entry.tab;
         entry.requested = null;
@@ -473,8 +481,20 @@ public class SimpleAuths {
     }
 
 
-    private static String names(List<String> labels) {
-        return labels.stream().map(label -> LoginScreenDigest.shownText(label, List.of(), MAX_TERM)).flatMap(Optional::stream).collect(Collectors.joining(", "));
+    /** 사이트가 스스로 골라 멈춘 라디오다. 비서가 켜진 채 보내도 된다고 판단하면 그 번호를 적어 다시 청한다. 이름은 사이트가 쓴 글이다. */
+    public List<SimpleAuthToggle> changedRadios(UUID key) {
+        return Optional.ofNullable(refusals.get(key)).map(Refusal::radios).orElse(List.of());
+    }
+
+
+    /** 본인 정보를 넣은 뒤에 멈췄으면 사이트가 그 값을 글에 되풀이할 수 있어 가린다. */
+    private static List<SimpleAuthToggle> radios(List<SimpleAuthToggle> radios, HeldIdentity held) {
+        return radios.stream().map(radio -> new SimpleAuthToggle(radio.id(), held.shown(radio.label().replaceAll("\\s+", " ").strip()))).toList();
+    }
+
+
+    private static String names(List<String> labels, HeldIdentity held) {
+        return labels.stream().filter(label -> !held.in(label)).map(label -> LoginScreenDigest.shownText(label, List.of(), MAX_TERM)).flatMap(Optional::stream).collect(Collectors.joining(", "));
     }
 
 
@@ -483,6 +503,16 @@ public class SimpleAuths {
             events.publishEvent(event);
         } catch (RuntimeException ex) {
             log.warn("simple auth event failed event={} kind={}", event.getClass().getSimpleName(), ex.getClass().getSimpleName());
+        }
+    }
+
+
+    /** 요청이 갔는지 확인하지 못했다. 사람이 휴대폰을 먼저 보게 하고, 비서가 묻지 않고 다시 보내지 못하게 기억한다. */
+    private void leaveUnsure(Entry entry) {
+        if (!entry.requested.unsure()) {
+            entry.requested = entry.requested.asUnsure();
+            entry.notice = UNSURE;
+            remember(entry);
         }
     }
 
@@ -578,7 +608,7 @@ public class SimpleAuths {
             }
         }
         if (watch == SimpleAuthWatch.DONE) {
-            finish(entry);
+            finish(key, entry);
         } else if (watch == SimpleAuthWatch.GONE || (watch == SimpleAuthWatch.UNREAD && !entry.requested.unsure()) || lapsed(entry, clock.instant())) {
             expire(key, entry);
         }
@@ -590,8 +620,13 @@ public class SimpleAuths {
      * 간편인증을 마쳤다. 카드에서 받은 값이 있으면 저장하고, 인증 탭은 비서가 이어 쓸 작업 창으로 돌린 뒤 잠금을 놓는다. 요청이 갔는지 몰랐으면 화면이 넘어간 것만으로 마쳤다고 보지
      * 않는다. 값을 저장하지 않고 탭을 남겨 이어 가는 비서가 화면을 읽고 판단한다.
      */
-    private void finish(Entry entry) {
+    private void finish(UUID key, Entry entry) {
+        // 만료된 뒤에 처음 읽으면 요청이 나갔는지 다 확인하지 못한 채 온다. 받은 값이 맞는지 몰라 저장하지 않는다
+        if (!entry.confirmed) {
+            leaveUnsure(entry);
+        }
         entry.step = Step.DONE;
+        tellAgreed(key, entry);
         if (entry.requested.unsure()) {
             entry.wipe();
             recordEnd(entry, WorkLogResult.UNKNOWN);
@@ -639,7 +674,7 @@ public class SimpleAuths {
 
     /** 승인을 받지 못한 채 끝낸다. 요청이 갔는지 끝까지 몰랐으면 알린다. 알리기가 실패해도 정리는 이미 끝났으므로 던지지 않는다. */
     private void expire(UUID key, Entry entry) {
-        expire(entry);
+        end(key, entry);
         if (!entry.requested.unsure()) {
             return;
         }
@@ -651,8 +686,11 @@ public class SimpleAuths {
     }
 
 
-    /** 승인을 받지 못했다. 칸을 비우고 인증 탭을 닫는다. */
-    private void expire(Entry entry) {
+    /** 승인을 받지 못했다. 칸을 비우고 인증 탭을 닫는다. 요청 뒤의 화면을 확인하지 못한 채 끝났으면 승인을 받지 못했다고 하지 않고 갔는지 모르는 것으로 둔다. */
+    private void end(UUID key, Entry entry) {
+        if (!entry.confirmed) {
+            leaveUnsure(entry);
+        }
         // 단계보다 먼저 적는다. 닫는 동안 끝난 카드로 읽혀 브라우저 차례를 놓지 않게 한다
         entry.unclosed = entry.tab;
         entry.step = Step.EXPIRED;
@@ -663,6 +701,7 @@ public class SimpleAuths {
             entry.unclosed = null;
         }
         entry.tab = null;
+        tellAgreed(key, entry);
     }
 
 
@@ -755,7 +794,7 @@ public class SimpleAuths {
             }
             if (entry.step == Step.APPROVAL) {
                 // 사람이 카드를 보고 스스로 닫았다. 요청이 갔는지 몰라도 따로 알리지 않는다
-                expire(entry);
+                end(key, entry);
             }
             closeAgain(entry);
         } finally {
