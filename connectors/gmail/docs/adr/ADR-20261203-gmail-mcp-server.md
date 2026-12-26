@@ -30,5 +30,5 @@
 - **날짜**: 2026-12-03
 - **status**: `accepted`
 - **정한 사람**: 기록 없음
-- **관련 코드**: [서버 진입점](../../src/server.ts), [플러그인 선언](../../assistant.json), [공용 빌드 스크립트](../../../core/build/plugin-build.ts)
+- **관련 코드**: [서버 진입점](../../src/server.ts), [플러그인 선언](../../assistant.json), [공용 빌드 스크립트](../../../core/bundle/plugin-build.ts)
 - **관련 결정**: [플러그인 실행 파일의 빌드](../../../docs/adr/ADR-20261201-connectors-root.md)

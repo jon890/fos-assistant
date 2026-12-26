@@ -1,7 +1,7 @@
 // connectors/ 바로 아래 플러그인의 묶음 파일을 검사한다. 플러그인마다 복사해 두지 않고 이 파일 하나를 쓴다.
 // .mcp.json 의 entry 선언을 보고, 임시 디렉터리 두 곳에 빌드해 출력 목록과 바이트 재현성을 본 뒤 로컬 dist 와 비교한다.
 //
-// 사용법: 플러그인 root 에서 bun run ../core/build/plugin-check-bundle.ts [--no-env-file]
+// 사용법: 플러그인 root 에서 bun run ../core/bundle/plugin-check-bundle.ts [--no-env-file]
 //   --no-env-file: .mcp.json 의 bun 인자가 entry 앞에 --no-env-file 을 두어야 한다(네이버 플러그인)
 import { mkdtemp, rm, readFile, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";

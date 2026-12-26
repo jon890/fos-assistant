@@ -134,7 +134,7 @@ async function main(): Promise<number> {
     rmSync(logDir, { recursive: true, force: true });
   }
 
-  // 공용 묶음 생산 코드(core/build)도 커넥터에 고정한 기존 TypeScript 의존성으로 검사한다.
+  // 공용 묶음 생산 코드(core/bundle)도 커넥터에 고정한 기존 TypeScript 의존성으로 검사한다.
   const gmail = join(base, "gmail/node_modules");
   must("bun", [
     join(gmail, "typescript/bin/tsc"),
@@ -150,10 +150,10 @@ async function main(): Promise<number> {
     "--allowImportingTsExtensions",
     "--typeRoots",
     join(gmail, "@types"),
-    join(base, "core/build/package.ts"),
-    join(base, "core/build/package.test.ts"),
+    join(base, "core/bundle/package.ts"),
+    join(base, "core/bundle/package.test.ts"),
   ]);
-  must("bun", ["test", join(base, "core/build/package.test.ts")]);
+  must("bun", ["test", join(base, "core/bundle/package.test.ts")]);
   // 기본 플러그인(core/connector)의 테스트다. 예의 테스트는 example.test.ts 가 플러그인 자리에 펼쳐 돌리므로 폴더째 부르지 않는다.
   must("bun", [
     "test",
