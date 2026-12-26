@@ -20,12 +20,18 @@ export const CHROMIUM = [
 export type Params = Record<string, unknown>;
 type Message = {
   id?: number;
+  sessionId?: string;
+  method?: string;
+  params?: Params;
   result?: Params;
   error?: { message: string };
 };
 
 export class Chromium {
   readonly closed: Promise<unknown>;
+  /** 브라우저가 알리는 일을 받는다. */
+  heard: (method: string, params: Params, sessionId?: string) => void =
+    () => {};
   private readonly process: ChildProcess;
   private readonly profile: string;
   private readonly waiting = new Map<number, (message: Message) => void>();
@@ -140,9 +146,11 @@ export class Chromium {
     this.rest = parts.pop()!;
     for (const part of parts) {
       const message = JSON.parse(part) as Message;
-      if (message.id === undefined) continue;
-      this.waiting.get(message.id)?.(message);
-      this.waiting.delete(message.id);
+      if (message.id !== undefined) {
+        this.waiting.get(message.id)?.(message);
+        this.waiting.delete(message.id);
+      } else
+        this.heard(message.method!, message.params ?? {}, message.sessionId);
     }
   }
 }

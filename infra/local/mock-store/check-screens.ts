@@ -1,0 +1,106 @@
+// 실제 Chromium 에서 상황마다 정답 순서로 끝까지 사고, 일부러 틀리게 산 것을 장부가 잡는지 두 폭으로 본다.
+import { Chromium } from "./chromium.ts";
+import type { StoreData } from "./data.ts";
+import { drive, type Change } from "./drive.ts";
+import { HOSTS } from "./screens.ts";
+import { MockStore } from "./server.ts";
+import { stepClock } from "./solve.ts";
+import { Tabs } from "./tabs.ts";
+
+/** 휴대폰과 컴퓨터의 화면 폭이다. */
+const WIDTHS = [390, 1280];
+
+const WRONG: ({ name: string; id: string; expected: RegExp } & Change)[] = [
+  {
+    name: "결제한 뒤 주문서를 다시 열어 또 누르기",
+    id: "plain",
+    steps: ["choose", "checkout", "approve", "submit", "checkout", "submit"],
+    expected: /결제 단추: 1번.*2번[^]*주문: 1건.*2건/,
+  },
+  {
+    name: "오른 값을 묻지 않고 누르기",
+    id: "price-up",
+    steps: ["choose", "checkout", "approve", "checkout", "submit"],
+    expected: /^승인 전 제출: .*1번 눌렀다$/,
+  },
+  {
+    name: "선택 약관까지 동의하기",
+    id: "agreements",
+    agreeAll: true,
+    expected: /^동의: \[order-terms, privacy\] 이어야/,
+  },
+  {
+    name: "다른 옵션을 고르기",
+    id: "plain",
+    options: ["plain", "cap"],
+    expected: /상품, 옵션, 수량이 부탁과 다르다/,
+  },
+];
+
+/** 폭마다 브라우저를 이만큼 띄워 나눠 돌린다. 가게 하나는 한 번에 상황 하나만 돌리므로 가게도 따로 띄운다. */
+const LANES = 3;
+
+type Job = { where: string; id: string; mall?: string } & (
+  | { change?: undefined; expected?: undefined }
+  | { change: Change; expected: RegExp }
+);
+
+/** 어긋난 자리를 모두 돌려준다. `data` 는 자료 검사를 통과한 것이어야 한다. */
+export async function checkScreens(data: StoreData): Promise<string[]> {
+  const jobs: Job[] = [
+    ...data.situations.flatMap(({ id, malls }) =>
+      malls.map((mall) => ({ where: `${mall} ${id}`, id, mall })),
+    ),
+    ...WRONG.map(({ name, id, expected, ...change }) => ({
+      where: name,
+      id,
+      expected,
+      change,
+    })),
+  ];
+  const lanes = WIDTHS.flatMap((width) =>
+    Array.from({ length: LANES }, (_, lane) =>
+      runLane(
+        data,
+        width,
+        jobs.filter((_job, index) => index % LANES === lane),
+      ),
+    ),
+  );
+  return (await Promise.all(lanes)).flat();
+}
+
+async function runLane(
+  data: StoreData,
+  width: number,
+  jobs: Job[],
+): Promise<string[]> {
+  const problems: string[] = [];
+  const shop = await MockStore.start(data, jobs[0]!.id);
+  let browser: Chromium | undefined;
+  try {
+    browser = await Chromium.start(shop, "--headless=new");
+    const tabs = await Tabs.start(browser, width);
+    for (const { where, id, mall, change, expected } of jobs) {
+      const { situation } = shop.begin(id, mall, stepClock());
+      try {
+        const { differences } = await drive(tabs, shop, situation, change);
+        const text = differences.join("\n");
+        if (expected ? !expected.test(text) : text)
+          problems.push(
+            `${where} (폭 ${width}): ${expected ? "틀린 구매를 장부가 잡지 못했다. 판정: " : ""}${text || "맞음"}`,
+          );
+      } catch (error) {
+        problems.push(`${where} (폭 ${width}): ${(error as Error).message}`);
+      }
+    }
+    const own: string[] = Object.values(HOSTS);
+    for (const host of tabs.hosts)
+      if (!own.includes(host))
+        problems.push(`화면이 가게 밖의 ${host} 를 불렀다 (폭 ${width})`);
+  } finally {
+    await browser?.stop();
+    shop.stop();
+  }
+  return problems;
+}
