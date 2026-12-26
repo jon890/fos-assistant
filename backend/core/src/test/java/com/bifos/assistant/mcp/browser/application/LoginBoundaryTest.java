@@ -58,12 +58,12 @@ class LoginBoundaryTest {
 
 
     @Test
-    @DisplayName("로그인 카드가 기다리는 탭만 막고, 같은 로그인을 다시 부탁받았으면 주소를 새로 열어 새 코드를 받으라고 한다")
+    @DisplayName("로그인 카드가 기다리는 탭만 막고, 같은 로그인을 다시 부탁받았으면 주소를 새로 열어 새 코드를 받고, 다른 방법을 부탁받았으면 그 방법의 화면에서 새 카드를 띄우라고 한다")
     void onlyWaitingCardHoldsTab() {
         assertThat(boundary.heldByCard(caller, "T1")).isEmpty();
         when(requests.waiting(7L, "T1")).thenReturn(true);
 
-        assertThat(boundary.heldByCard(caller, "T1").orElseThrow().toString()).contains("login_screen", "browser_page_open", "새 코드");
+        assertThat(boundary.heldByCard(caller, "T1").orElseThrow().toString()).contains("login_screen", "browser_page_open", "새 코드", "다른 방법으로 로그인하겠다고 했으면", "앞 카드는 새 카드로 바뀌므로");
         verifyNoInteractions(pages);
     }
 
