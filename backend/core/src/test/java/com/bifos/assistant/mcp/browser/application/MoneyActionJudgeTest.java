@@ -34,10 +34,19 @@ class MoneyActionJudgeTest {
     @CsvSource({"none, NONE", "may_charge, MAY_CHARGE", "unsure, UNSURE"})
     @DisplayName("세 가지 답을 그대로 읽고 까닭을 함께 준다")
     void readsAnswer(String verdict, Result expected) {
-        var judged = judge("```json\n{\"reason\": \"주문서로 넘어간다\", \"verdict\": \"" + verdict + "\"}\n```");
+        var judged = judge("```json\n{\"payment_set\": \"no\", \"reason\": \"주문서로 넘어간다\", \"verdict\": \"" + verdict + "\"}\n```");
 
         assertThat(judged.result()).isEqualTo(expected);
         assertThat(judged.reason()).isEqualTo("주문서로 넘어간다");
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{\"verdict\": \"none\"}", "{\"payment_set\": \"yes\", \"verdict\": \"none\"}", "{\"payment_set\": \"unknown\", \"verdict\": \"none\"}",
+        "{\"payment_set\": false, \"verdict\": \"none\"}", "{\"payment_set\": \"NO\", \"verdict\": \"none\"}"})
+    @DisplayName("결제수단이 정해져 있지 않다고 분명히 답하지 않았으면 눌러도 된다고 해도 모름이다")
+    void treatsPaymentSetAsUnsure(String answer) {
+        assertThat(judge(answer).result()).isEqualTo(Result.UNSURE);
     }
 
 
@@ -65,7 +74,7 @@ class MoneyActionJudgeTest {
         List<LoginJudgeRun> asked = new ArrayList<>();
         var judge = new MoneyActionJudge(run -> {
             asked.add(run);
-            return Optional.of("{\"verdict\": \"none\"}");
+            return Optional.of("{\"payment_set\": \"no\", \"verdict\": \"none\"}");
         });
 
         IntStream.range(0, 30).forEach(i -> assertThat(judge.judge(caller(100L + i, 7L), INPUT).result()).isEqualTo(Result.NONE));

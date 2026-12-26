@@ -179,7 +179,7 @@
                   "payment",
                   "transfer"
                 ],
-                "description": "누르면 결제되거나 주문이 확정되면 payment, 돈을 보내면 transfer, 둘 다 아니면 none."
+                "description": "누르면 결제되거나 주문이 확정되면 payment, 돈을 보내면 transfer, 둘 다 아니면 none. 쓸 결제수단이 이미 정해진 화면의 구매 단추는 주문서가 열린다는 근거가 화면에 없으면 payment."
               },
               "purchase_button": {
                 "type": "boolean",
@@ -189,7 +189,7 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 200,
-                "description": "누르면 생길 일 한 문장. 비밀값과 개인 정보는 넣지 않는다."
+                "description": "누르면 생길 일 한 문장. 사용자가 결제하지 말라고 했으면 그 말도 적는다. 비밀값과 개인 정보는 넣지 않는다."
               }
             }
           },

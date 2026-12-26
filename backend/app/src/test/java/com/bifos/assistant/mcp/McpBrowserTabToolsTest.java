@@ -172,7 +172,7 @@ class McpBrowserTabToolsTest {
         {"ref":"e3","kind":"link","label":"구매하기","human_only":true,"reason":"payment"}]}}}""";
     /** 로그인 화면 판단의 답이다. */
     private static final String LOGIN = "{\"login\": true, \"stage\": \"credentials\"}";
-    private static final String PRESSABLE = "{\"reason\": \"주문서로 넘어간다\", \"verdict\": \"none\"}";
+    private static final String PRESSABLE = "{\"payment_set\": \"no\", \"reason\": \"주문서로 넘어간다\", \"verdict\": \"none\"}";
     /** 이름으로는 결제인지 알 수 없는 구매 단추가 있는 상품 화면이다. */
     private static final String PRODUCT_ON_SALE = page("https://shop.example.com/product?secret=1", """
         {"ref":"e1","kind":"select","label":"색상","options":["검정"],"effect":"option:test"},
@@ -3414,7 +3414,7 @@ class McpBrowserTabToolsTest {
             "{\"ref\":\"e3\",\"kind\":\"button\",\"label\":\"09:" + left.getAndDecrement() + " 안에 구매\",\"effect\":\"buy:test\"}");
         List<LoginJudgeRun> asked = productScreen(run -> {
             tick.run();
-            return "{\"reason\": \"\", \"verdict\": \"" + verdict + "\"}";
+            return "{\"payment_set\": \"no\", \"reason\": \"\", \"verdict\": \"" + verdict + "\"}";
         });
         tick.run();
 
