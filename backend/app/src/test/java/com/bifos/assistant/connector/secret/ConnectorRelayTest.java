@@ -61,7 +61,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -688,6 +690,96 @@ class ConnectorRelayTest {
     }
 
 
+    /** 다른 요청이 주인 행을 잠근 채 새 목록을 쓰고 1.2초 뒤에 커밋한다. 잠근 뒤에 돌아온다. */
+    private void heldWhileWriting(String tool) {
+        CountDownLatch locked = new CountDownLatch(1);
+        Thread.ofPlatform().start(() -> new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            users.findByIdForUpdate(owner.id()).orElseThrow();
+            storedBefore(tool);
+            locked.countDown();
+            try {
+                Thread.sleep(1200);
+            } catch (InterruptedException ex) {
+                throw new IllegalStateException(ex);
+            }
+        }));
+        try {
+            assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
+        } catch (InterruptedException ex) {
+            throw new IllegalStateException(ex);
+        }
+    }
+
+
+    private String column() {
+        return jdbc.queryForObject("SELECT relay_tools FROM connector_connection WHERE user_id = ? AND connector_id = ?",
+            String.class, owner.id(), REMOTE);
+    }
+
+
+    @Test
+    @DisplayName("연결 행이 없던 사용자가 처음 등록하면 첫 목록이 DB 칸에 남는다")
+    void firstRegistrationKeepsTheListInTheColumn() {
+        catalog(2, READ_SEARCH);
+        bindings.deleteById(bindingId);
+        jdbc.update("DELETE FROM connector_connection WHERE id = ?", connection.id());
+        pages = OPEN;
+        verifies();
+        service.register(me(), REMOTE, Map.of("api_key", SECRET));
+        assertThat(column()).contains("search").contains("2025-06-18");
+    }
+
+
+    @MysqlCase(MysqlCase.Reason.ROW_LOCK)
+    @Test
+    @DisplayName("중계가 잠금을 기다리는 사이 커밋된 새 목록을 보고 닫힌 도구를 열지 않는다")
+    void relayWaitingForTheOwnerLockSeesTheNewerList() throws Exception {
+        catalog(2, READ_SEARCH);
+        storedBefore(OPEN.getFirst());
+        nextListing(OPEN, () -> heldWhileWriting(LOST.getFirst()));
+        assertThat(post(rpc("tools/list", "{}"), "s-1").statusCode()).isEqualTo(200);
+        closed("잠금 뒤 중계");
+    }
+
+
+    @MysqlCase(MysqlCase.Reason.ROW_LOCK)
+    @Test
+    @DisplayName("연결 확인이 잠금을 기다리는 사이 커밋된 새 목록을 보고 닫힌 도구를 열지 않는다")
+    void checkWaitingForTheOwnerLockSeesTheNewerList() throws Exception {
+        catalog(2, READ_SEARCH);
+        storedBefore(OPEN.getFirst());
+        nextListing(OPEN, () -> heldWhileWriting(LOST.getFirst()));
+        check();
+        closed("잠금 뒤 확인");
+    }
+
+
+    @MysqlCase(MysqlCase.Reason.ROW_LOCK)
+    @Test
+    @DisplayName("다시 등록이 잠금을 기다리는 사이 커밋된 새 목록을 보고 닫힌 도구를 열지 않는다")
+    void registrationWaitingForTheOwnerLockSeesTheNewerList() throws Exception {
+        catalog(2, READ_SEARCH);
+        storedBefore(OPEN.getFirst());
+        nextListing(OPEN, () -> heldWhileWriting(LOST.getFirst()));
+        verifies();
+        service.register(me(), REMOTE, Map.of("api_key", SECRET));
+        closed("잠금 뒤 등록");
+    }
+
+
+    @Test
+    @DisplayName("중계가 목록을 기다리는 사이 해제하면 목록이 되살아나지 않는다")
+    void lateRelayListDoesNotReviveAfterDisconnect() throws Exception {
+        catalog(2, READ_SEARCH);
+        storedBefore(OPEN.getFirst());
+        verifies();
+        when(connector.unbindConnector(any(), any(), any())).thenReturn(new HermesConnectorClient.InstallResult(false, false));
+        nextListing(List.of(tool("search", true), tool("added", true)), () -> service.disconnect(me(), REMOTE));
+        post(rpc("tools/list", "{}"), "s-1");
+        assertThat(column()).isNull();
+    }
+
+
     private static String tool(String name, boolean readOnly) {
         return "{\"name\":\"" + name + "\",\"inputSchema\":{\"type\":\"object\"},\"outputSchema\":{\"type\":\"object\"},"
             + "\"annotations\":{\"readOnlyHint\":" + readOnly + "}}";
@@ -812,11 +904,15 @@ class ConnectorRelayTest {
     }
 
 
+    /** 이 테스트가 만든 줄만 지운다. MySQL 검사는 DB 를 함께 써서, 모두 지우면 다른 검사가 남긴 알림이 가리키는 사용자에서 막힌다. */
     private void deleteRows() {
-        bindings.deleteAll();
-        connections.deleteAll();
         McpCallSigner.clearRuns(jdbc, List.of(PROFILE, OTHER_PROFILE));
-        agents.deleteAll();
-        users.deleteAll();
+        if (owner == null) {
+            return;
+        }
+        bindings.deleteAll(bindings.findByConnectionUserIdIn(List.of(owner.id())));
+        connections.deleteAll(connections.findByUserId(owner.id()));
+        agents.delete(agent);
+        users.delete(owner);
     }
 }
