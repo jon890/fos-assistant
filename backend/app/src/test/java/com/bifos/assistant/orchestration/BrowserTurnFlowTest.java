@@ -31,7 +31,6 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -79,12 +78,6 @@ class BrowserTurnFlowTest extends SubtaskTestSupport {
 
     @Autowired
     SimpleAuths auths;
-
-
-    @AfterEach
-    void deleteNotifications() {
-        jdbc.update("DELETE FROM notification WHERE user_id = ?", dad.id());
-    }
 
 
     @Test

@@ -27,7 +27,6 @@ import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.util.List;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -75,16 +74,6 @@ class NextStepHabitCheckTest extends ProactiveTestSupport {
         when(connector.readToolGuard(anyString())).thenReturn(true);
         user = newUser();
         agent = primaries.make(user, newAgent(user));
-        clean();
-    }
-
-
-    @AfterEach
-    void clean() {
-        jdbc.update("DELETE FROM memory_capture WHERE user_id = ?", user.id());
-        jdbc.update("DELETE FROM decision_feedback_event WHERE user_id = ?", user.id());
-        jdbc.update("DELETE FROM memory_revision WHERE owner_user_id = ?", user.id());
-        jdbc.update("DELETE FROM memory WHERE owner_user_id = ?", user.id());
     }
 
 

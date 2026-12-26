@@ -57,8 +57,8 @@ final class BoundTool {
         if (!shaped) {
             throw new IllegalStateException("도구 메서드는 public 이고 McpCaller 와 인자 record 하나까지 받아 McpToolResult 를 돌려준다: " + method);
         }
-        if (tool.name().isBlank() || tool.lead().isBlank()) {
-            throw new IllegalStateException("도구의 이름이나 영어 요지가 비었다: " + method);
+        if (tool.lead().isBlank()) {
+            throw new IllegalStateException("도구의 영어 요지가 비었다: " + method);
         }
         Class<?> arguments = parameters.length == 2 ? parameters[1] : null;
         ToolVariant fixed = ToolVariant.builder().build();
@@ -77,10 +77,10 @@ final class BoundTool {
 
     private McpToolDefinition build(ToolVariant current) {
         String lead = current.lead() == null ? tool.lead() : current.lead();
-        List<String> files = current.instructions().isEmpty() ? List.of(tool.name()) : current.instructions();
+        List<String> files = current.instructions().isEmpty() ? List.of(tool.name().wire()) : current.instructions();
         String instruction = files.stream().map(file -> instructionOf(file, current.fills())).collect(Collectors.joining(" "));
         return new McpToolDefinition(tool.name(), tool.order(), lead + " " + instruction,
-            current.schema() == null ? ToolArguments.schemaOf(arguments) : ToolArguments.schemaFile(current.schema()), Set.of(tool.rules()));
+            current.schema() == null ? ToolArguments.schemaOf(arguments, tool.name().wire()) : ToolArguments.schemaFile(current.schema()), Set.of(tool.rules()));
     }
 
 
@@ -97,7 +97,7 @@ final class BoundTool {
             }
             throw ex.getCause() instanceof RuntimeException cause ? cause : new UndeclaredThrowableException(ex.getCause());
         } catch (IllegalAccessException ex) {
-            throw new IllegalStateException("도구 메서드를 부르지 못했다: " + tool.name(), ex);
+            throw new IllegalStateException("도구 메서드를 부르지 못했다: " + tool.name().wire(), ex);
         }
     }
 

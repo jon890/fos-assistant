@@ -1,6 +1,6 @@
 """고정 Hermes 소스에 개인 구독 실행의 넘김 규칙이 그대로 있는지 본다(Claude 구독 설계 「보조 호출과 하위 에이전트」).
 
-Hermes 소스 검사는 `HERMES_SOURCE` 를 줄 때만 돈다. `node scripts/checks/check-hermes-contract.ts` 가 이 값을 준다.
+Hermes 소스 검사는 `HERMES_SOURCE` 를 줄 때만 돈다. `node scripts/checks/hermes/check-hermes-contract.ts` 가 이 값을 준다.
 """
 import ast
 import json

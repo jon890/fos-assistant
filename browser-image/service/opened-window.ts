@@ -4,7 +4,8 @@
 // 그래서 브라우저 전체의 자동 붙이기로 새 창을 멈춘 채 받아 검사를 건 뒤에 푼다. 누른 탭의 세션에 건 자동 붙이기는 새 창을 잡지
 // 못한다(2026-12-26 macOS 와 이미지의 Chromium 실측). 창을 멈춘 채로 두면 window.open 을 부른 탭도 함께 멈춰 누르기가 끝나지
 // 않는다. 그래서 창은 바로 풀고 문서 요청을 붙잡아 둔다. 누르기가 성공했고 창이 하나일 때만 요청을 판정해 보낸다.
-// 검사를 걸지 못했거나 남기지 않을 창은 요청을 보내지 않은 채로 닫는다.
+// 검사를 걸지 못했거나 남기지 않을 창은 요청을 보내지 않은 채로 닫는다. 푼 창은 첫 요청을 붙잡은 뒤에 닫는다. 그 전에 닫으면
+// 이미지의 Chromium 은 닫는 사이에 그 요청을 보낸다(2026-12-27 실측).
 
 import type { CDPSession } from "playwright-core";
 import { setTimeout as pause } from "node:timers/promises";
@@ -22,8 +23,10 @@ const ARRIVE_MS = 8000;
 const LOAD_MS = 3000;
 /** 열린 문서가 스스로 옮겨 가는지 지켜보는 시간이다. */
 const QUIET_MS = 500;
-/** 검사를 거는 명령의 답을 기다리는 상한이다. */
+/** 검사를 거는 명령과, 걸지 못한 창을 닫는 명령의 답을 기다리는 상한이다. */
 const GUARD_MS = 2000;
+/** 푼 창이 첫 요청을 보내기를 기다리는 상한이다. 빈 창은 요청 없이 남는다. */
+const FIRST_MS = 2000;
 /** 검사를 끈 뒤 연결을 두는 시간이다. 끄기 직전에 멈춘 요청에 답해야 그 화면이 열린다. */
 const LEAVE_MS = 1000;
 const TICK_MS = 50;
@@ -53,9 +56,14 @@ class Child {
   private allowed: (url: string) => boolean = () => false;
   /** 보내도 되는지 정하기 전에 멈춘 문서 요청이다. 정하면 없앤다. */
   private held?: unknown[] = [];
+  /** 문서 요청이 한 번이라도 멈췄는가. */
+  private seen = false;
   // 양식으로 연 창은 첫 요청이 POST 다. 그 뒤에 문서가 스스로 보내는 양식은 누르기가 보낸 것이 아니라 막는다
   private first = true;
   private readonly written = new Set<string>();
+  private starting?: Promise<void>;
+  /** 창을 푼 때다. 풀지 않았으면 없다. */
+  private ran?: number;
 
   constructor(
     id: string,
@@ -68,7 +76,24 @@ class Child {
   }
 
   /** 검사를 걸고 창을 푼다. 걸지 못하면 풀지 않고 닫는다. */
-  async start(): Promise<void> {
+  start(): Promise<void> {
+    return (this.starting ??= this.guardAndRun());
+  }
+
+  /** 닫아도 요청이 나가지 않을 때까지 기다린다. 첫 요청이 아직 오지 않았으면 와도 보내지 않고 붙잡는다. */
+  async caught(): Promise<void> {
+    await this.starting;
+    if (!this.seen) this.held = [];
+    while (
+      this.ran !== undefined &&
+      !this.gone &&
+      !this.seen &&
+      performance.now() - this.ran < FIRST_MS
+    )
+      await pause(TICK_MS);
+  }
+
+  private async guardAndRun(): Promise<void> {
     const session = {
       on: (method: string, handler: (event: never) => void) =>
         void this.handlers.set(method, handler),
@@ -85,18 +110,23 @@ class Child {
       pause(GUARD_MS, undefined, { ref: false }),
     ]);
     if (!this.guard) {
-      await this.send("Page.close").catch(() => {});
+      // 답이 없다고 계속 기다리면 이 연결이 끊기지 않아 다음 누르기도 시작하지 못한다
+      await Promise.race([
+        this.send("Page.close").catch(() => {}),
+        pause(GUARD_MS, undefined, { ref: false }),
+      ]);
       return;
     }
     // 멈춘 창에서는 렌더러가 답할 명령이 끝나지 않는다. 보낸 차례대로 처리되므로 기다리지 않는다
+    this.ran = performance.now();
     void this.send("Page.enable").catch(() => {});
     void this.send("Runtime.runIfWaitingForDebugger").catch(() => {});
   }
 
   event(method: string, params: Record<string, unknown>): void {
-    if (method === "Fetch.requestPaused" && this.held) {
-      this.held.push(params);
-      return;
+    if (method === "Fetch.requestPaused") {
+      this.seen = true;
+      if (this.held) return void this.held.push(params);
     }
     if (method === "Page.frameNavigated") {
       const frame = params.frame as { parentId?: string; url: string };
@@ -156,7 +186,18 @@ export interface Waiting {
   allowed: (url: string) => boolean;
   /** 사람이 넘겨받았거나, 마감이 왔거나, 닫지 않는 창이 떠서 그만두는가. */
   stopped: () => boolean;
+  /** 사람이 넘겨받았는가. 그 뒤에 열린 창은 사람의 것이라 붙잡지 않는다. */
+  taken: () => boolean;
   /** 남은 시간(ms)이다. */
+  remaining: () => number;
+}
+
+export interface Closing {
+  /** 창 하나를 닫는다. */
+  shut: (tabId: string) => Promise<void>;
+  /** 닫힐 창을 목록에서 숨긴다. 돌려준 함수가 되돌린다. */
+  hide: (tabId: string) => () => void;
+  /** 닫기를 기다려도 되는 시간(ms)이다. */
   remaining: () => number;
 }
 
@@ -168,6 +209,9 @@ export class OpenedWindows {
   private readonly children = new Map<string, Child>();
   private kept?: Child;
   private done = false;
+  private taken = () => false;
+  /** 연결을 끊었는가. */
+  private cut = false;
 
   private constructor(
     cdp: ScreenCdp,
@@ -225,7 +269,7 @@ export class OpenedWindows {
   }) {
     // 켜기 전에 있던 창이다
     if (!waitingForDebugger) return;
-    if (this.done || !openerId || !this.family.has(openerId)) {
+    if (this.done || this.taken() || !openerId || !this.family.has(openerId)) {
       // 사람이나 다른 탭이 연 창은 붙잡지 않는다
       void this.cdp
         .send("Runtime.runIfWaitingForDebugger", {}, sessionId)
@@ -245,6 +289,16 @@ export class OpenedWindows {
     await this.cdp.send("Target.getTargets").catch(() => {});
   }
 
+  private disconnect(): void {
+    this.cdp.close();
+    this.cut = true;
+  }
+
+  /** 닫기를 시작했으면 연결이 끊길 때까지 기다린다. */
+  async ended(signal?: AbortSignal): Promise<void> {
+    while (this.done && !this.cut) await pause(TICK_MS, undefined, { signal });
+  }
+
   /** 누르기가 창을 열었는가. */
   get any(): boolean {
     return this.children.size > 0;
@@ -256,8 +310,14 @@ export class OpenedWindows {
    *
    * @return 창을 남기는가. 아니면 close 가 닫는다
    */
-  async settle({ allowed, stopped, remaining }: Waiting): Promise<boolean> {
+  async settle({
+    allowed,
+    stopped,
+    taken,
+    remaining,
+  }: Waiting): Promise<boolean> {
     await this.sync();
+    this.taken = taken;
     const [child] = this.children.values();
     if (!child?.press?.ok) return false;
     const end = performance.now() + ARRIVE_MS;
@@ -283,18 +343,30 @@ export class OpenedWindows {
 
   /**
    * 남기지 않는 창을 모두 닫고 감시를 끝낸다. 먼저 끊으면 붙잡아 둔 요청이 나가므로 닫은 뒤에 연결을 끊는다.
-   *
-   * @param shut 창 하나를 닫는다
+   * 닫을 창은 부른 때에 정한다. 그 뒤에 열린 창은 건드리지 않는다.
+   * 남은 시간이 모자라면 먼저 끝나고 닫기는 뒤에서 마친다. 성공한 누르기를 마감으로 답하지 않게 하려는 것이다.
    */
-  async close(shut: (tabId: string) => Promise<void>): Promise<void> {
+  async close({ shut, hide, remaining }: Closing): Promise<void> {
     await this.sync();
-    await Promise.all(
-      [...this.children.values()].map((child) =>
-        child === this.kept || child.gone ? null : shut(child.id),
-      ),
-    );
     this.done = true;
-    if (this.kept) setTimeout(() => this.cdp.close(), LEAVE_MS).unref();
-    else this.cdp.close();
+    const closing = Promise.all(
+      [...this.children.values()].map(async (child) => {
+        if (child === this.kept || child.gone) return;
+        const show = hide(child.id);
+        try {
+          await child.caught();
+          if (!child.gone) await shut(child.id);
+        } finally {
+          show();
+        }
+      }),
+    ).finally(() => {
+      if (this.kept) setTimeout(() => this.disconnect(), LEAVE_MS).unref();
+      else this.disconnect();
+    });
+    await Promise.race([
+      closing.catch(() => {}),
+      pause(Math.max(0, remaining()), undefined, { ref: false }),
+    ]);
   }
 }
