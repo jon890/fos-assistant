@@ -64,7 +64,7 @@ class BrowserToolAccessTest {
 
 
     @ParameterizedTest(name = "{0}")
-    @CsvSource({"GRANTED, given_back, 이미 돌려줬다", "TAKEN, human_held, 가져갔다", "HANDED, human_held, 넘긴 카드", "HUMAN, human_held, 쓰는 중",
+    @CsvSource({"GRANTED, given_back, 이미 마쳤다", "HANDED, human_held, 넘긴 카드", "HUMAN, human_held, 쓰는 중",
         "OTHER, not_your_turn, 다른 일이"})
     @DisplayName("도는 도중 사람이 쥐어 끝난 도구는 까닭마다 상태가 다르고, 어느 까닭이든 같은 호출을 다시 하지 않고 화면을 먼저 읽게 한다")
     void interruptedToolReadsScreenFirst(BrowserTurnReason reason, String status, String message) {
@@ -80,7 +80,7 @@ class BrowserToolAccessTest {
 
 
     @Test
-    @DisplayName("사람이 가져갔는지 다시 보지 못해도 도구가 터지지 않고 사람이 쓰는 중이라고 답한다")
+    @DisplayName("사람이 쓰는지 다시 보지 못해도 도구가 터지지 않고 사람이 쓰는 중이라고 답한다")
     void interruptedCheckFailureStillAnswers() {
         McpCaller caller = caller();
         when(turns.interrupted(caller.originExecution())).thenThrow(new IllegalStateException("db"));

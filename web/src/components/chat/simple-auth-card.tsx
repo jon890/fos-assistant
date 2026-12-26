@@ -160,7 +160,6 @@ export function SimpleAuthCard({
           <LoginScreen
             handoffId={handoff.handoffId}
             screenKey={screenKey}
-            conversationId={conversationId}
             line={title}
             guide={stageGuide(handoff.guide, false)}
             kind={stageKind(handoff.need)}

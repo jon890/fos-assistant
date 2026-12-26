@@ -29,6 +29,11 @@ spring:
 # maxParallelForks 로 JVM 이 둘 이상 돌 때 한 JVM 이 쓰거나 지운 파일을 다른 JVM 이 보지 않게 하려는 것이다.
 # Gradle 밖(IDE 등)에서 돌리면 번호가 없어 0 이다.
 assistant:
+  eval-db:
+    # 평가 DB 도 컨텍스트마다 다른 H2 다. 표는 운영과 같은 마이그레이션이 만든다
+    url: jdbc:h2:mem:eval-${random.uuid};MODE=MySQL;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=10000
+    username: sa
+    password: ""
   agents:
     # 검사가 뜰 때마다 지운 에이전트의 정리가 함께 돌지 않게 끈다. 검사는 그 메서드를 직접 부른다
     purge-cron: "-"
