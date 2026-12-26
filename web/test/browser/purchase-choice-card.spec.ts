@@ -820,7 +820,7 @@ test("고른 포인트 금액만 카드와 함께 쓸 수 없으면 입력을 �
   );
 });
 
-test("인증 없이 바로 결제되는데 금액이 오르면 전후 금액을 보이고 확인을 받아 보낸다 @both", async ({
+test("승인한 금액보다 오르면 전후 금액을 보이고 확인을 받아 보낸다 @both", async ({
   page,
 }) => {
   const change = {
@@ -847,6 +847,10 @@ test("인증 없이 바로 결제되는데 금액이 오르면 전후 금액을 
   await expect(card.getByTestId("purchase-choice-summary")).toContainText(
     "주문 합계 18,900원 → 19,400원, 카드 청구 18,900원 → 19,400원",
   );
+  await expect(card).toContainText(
+    "금액이 올랐어요. 이 금액으로 결제할지 골라 주세요.",
+  );
+  await expect(card).not.toContainText("인증 없이 바로 결제되는");
   await expect(card.getByTestId("purchase-choice-price-accept")).toHaveText(
     "19,400원으로 결제",
   );
