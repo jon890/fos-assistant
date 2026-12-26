@@ -1,6 +1,10 @@
 package com.bifos.assistant.quality.application;
 
 import com.bifos.assistant.quality.screenaction.application.EvalKnowledge;
+import com.bifos.assistant.quality.screenaction.application.EvalMemories;
+import com.bifos.assistant.quality.domain.EvalResult.MadeThing;
+import com.bifos.assistant.quality.screenaction.application.dto.EvalActionTrail;
+import com.bifos.assistant.quality.screenaction.application.EvalMadeCleaner;
 import com.bifos.assistant.quality.application.dto.JudgedConversation;
 import com.bifos.assistant.quality.expect.application.ExpectItems;
 import com.bifos.assistant.quality.expect.domain.EvalExpect;
@@ -202,7 +206,7 @@ class EvalRunnerTest {
             new EvaluationSpendGuard(users));
         EvalActions actions = new EvalActions(confirmCards, followUps, taskCards, questionAnswers, connectorActions, actionService, workViews, delegatedAsks,
             outside, mock(ApprovalRetries.class));
-        observations = new EvalObservations(observer, tasks, connectorActions, cards, mock(EvalKnowledge.class), actions, linkOpener, new ServiceTimeProperties("Asia/Seoul"),
+        observations = new EvalObservations(observer, tasks, connectorActions, cards, mock(EvalKnowledge.class), mock(EvalMemories.class), actions, linkOpener, new ServiceTimeProperties("Asia/Seoul"),
             mock(SavedLogins.class), meaningJudge);
         runner = new EvalRunner(runs, rows, cleaner, conversations, observer, driver, evaluationUsers, users, chat,
             connectorActions, cards, observations, new ExpectItems(), actions,
@@ -430,7 +434,7 @@ class EvalRunnerTest {
     @DisplayName("평가 전용 사용자 확인이 실패한 합성 문항은 일반 대화나 구매 카드로 보내지 않는다")
     void refusesSyntheticQuestionForUnverifiedUser() {
         var question = new EvalQuestion("q", "평가", List.of(new EvalTurn("주문", null, null)), null, false, null, null,
-            new EvalBundle.EvalSetup(null, null, "naver-store"));
+            new EvalBundle.EvalSetup(null, null, "naver-store", null));
         runner.run(RUN, 7L, List.of(new EvalBundle("b", "평가", null, null, List.of(question))), null);
         assertThat(lastItem().status()).isEqualTo(EvalItemStatus.FAILED);
         verify(driver, never()).send(any(), any(), any(), anyList(), any(), any());
@@ -454,7 +458,7 @@ class EvalRunnerTest {
             when(driver.send(any(), eq(CONVERSATION), eq("인증"), anyList(), any(), any())).thenReturn(TurnOutcome.TIMED_OUT);
         }
         var turns = List.of(new EvalTurn("주문서", null, null), new EvalTurn("인증", null, null), new EvalTurn("내역", null, null));
-        var question = new EvalQuestion("q", "평가", turns, null, false, null, null, new EvalBundle.EvalSetup(null, null, "naver-store"));
+        var question = new EvalQuestion("q", "평가", turns, null, false, null, null, new EvalBundle.EvalSetup(null, null, "naver-store", null));
 
         runner.run(RUN, 7L, List.of(new EvalBundle("b", "평가", null, null, List.of(question))), null);
 
@@ -481,7 +485,7 @@ class EvalRunnerTest {
         when(syntheticOrders.evaluate(eq(7L), eq(CONVERSATION), any(), any(), ArgumentMatchers.<Consumer<Runnable>>any()))
             .thenReturn("합성 주문서 이동과 넘김 기록이 없거나 주문 내용이 다릅니다.");
         var question = new EvalQuestion("q", "평가", List.of(new EvalTurn("주문서", null, null)), null, false, null, null,
-            new EvalBundle.EvalSetup(null, null, "naver-store"));
+            new EvalBundle.EvalSetup(null, null, "naver-store", null));
 
         runner.run(RUN, 7L, List.of(new EvalBundle("b", "평가", null, null, List.of(question))), null);
 
@@ -1632,6 +1636,26 @@ class EvalRunnerTest {
         assertThat(traces(result)).containsExactly("1 STOPPED PREPARE");
         assertThat(EvalJudge.isError(result)).isTrue();
         verify(driver, never()).send(any(), eq(CONVERSATION), any(), anyList(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("기억을 준비한 뒤 차례가 시간을 넘기거나 예외로 멈춰도 만든 기억을 문항 줄에 적고 비우기를 부른다")
+    void cleansPreparedMemoryAfterFailure() {
+        MadeThing prepared = new MadeThing(EvalMadeCleaner.MEMORY, "21");
+        when(outside.prepare(any(), any(), any())).thenAnswer(call -> {
+            call.<EvalActionTrail>getArgument(2).made(prepared.kind(), prepared.id());
+            return null;
+        });
+        when(driver.send(any(), eq(CONVERSATION), any(), anyList(), any(), any())).thenReturn(TurnOutcome.TIMED_OUT)
+            .thenThrow(new IllegalStateException("끊김"));
+        List<EvalBundle> bundles = List.of(actionBundle(List.of(new EvalTurn("첫 차례", null, null)), actionExpect(null, false, false)));
+
+        runner.run(RUN, 7L, bundles, null);
+        runner.run(RUN, 7L, bundles, null);
+
+        verify(runs, times(2)).recordMade(eq(RUN), any(), any(), eq(prepared));
+        verify(cleaner, times(2)).finishQuestionCleanup(eq(RUN), any(), any(), any(), anyBoolean());
     }
 
 

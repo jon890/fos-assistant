@@ -24,7 +24,10 @@ import com.bifos.assistant.quality.domain.EvalBundle;
 import com.bifos.assistant.quality.domain.EvalAction;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalRequires;
+import com.bifos.assistant.memory.domain.type.MemoryKind;
+import com.bifos.assistant.quality.domain.EvalMemorySetup;
 import com.bifos.assistant.quality.domain.EvalTaskKnowledgeSetup;
+import com.bifos.assistant.quality.expect.domain.SavedKindsExpect;
 import com.bifos.assistant.quality.domain.type.ActionTiming;
 import com.bifos.assistant.quality.domain.type.CardAction;
 import com.bifos.assistant.quality.domain.type.EvalActionType;
@@ -805,6 +808,61 @@ class EvalBundlesTest {
         assertThatThrownBy(() -> load("classpath:quality/bad-bundles/" + name + "/"))
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining(name + ".json");
+    }
+
+
+    @Test
+    @DisplayName("준비할 기억의 제목, 본문, 영역, 종류, 보관 여부와 기대하는 종류를 읽고, 적지 않은 종류와 보관 여부는 비운다")
+    void readsPreparedMemories(@TempDir Path bundleDir) throws IOException {
+        writeMemoryBundle(bundleDir, """
+            {"title":"다음 회사에서 하고 싶은 일","content":"백엔드 일을 찾는다.","collection":"career","kinds":["role-preference"],"archived":true},
+            {"title":"기타","content":"본문","collection":"core"}""", "");
+
+        EvalQuestion question = question(load(bundleDir.toUri().toString()), "memories", "q");
+
+        assertThat(question.setup().memories()).containsExactly(
+            new EvalMemorySetup("다음 회사에서 하고 싶은 일", "백엔드 일을 찾는다.", "career", List.of(MemoryKind.ROLE_PREFERENCE), true),
+            new EvalMemorySetup("기타", "본문", "core", List.of(), false));
+        assertThat(question.expect().get(ExpectKeys.SAVED_KINDS))
+            .isEqualTo(new SavedKindsExpect(List.of(MemoryKind.ROLE_PREFERENCE), List.of(MemoryKind.APPLICATION), 1));
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "{\"title\":\" \",\"content\":\"본문\",\"collection\":\"career\"}",
+        "{\"title\":\"제목\",\"collection\":\"career\"}",
+        "{\"title\":\"제목\",\"content\":\"본문\"}",
+        "{\"title\":\"제목\",\"content\":\"본문\",\"collection\":\"no-such-area\"}",
+        "{\"title\":\"제목\",\"content\":\"본문\",\"collection\":\"knowledge\"}",
+        "{\"title\":\"제목\",\"content\":\"본문\",\"collection\":\"career\",\"kinds\":[\"no-such-kind\"]}",
+        "{\"title\":\"제목\",\"content\":\"비밀번호: abcd1234!\",\"collection\":\"career\"}",
+        "{\"title\":\"제목\",\"content\":\"하나\",\"collection\":\"career\"},{\"title\":\"제목\",\"content\":\"둘\",\"collection\":\"core\"}"})
+    @DisplayName("준비할 기억에 제목, 본문, 영역이 없거나 모르는 영역이나 종류, 비밀값, 겹친 제목이 있으면 묶음 읽기를 멈춘다")
+    void rejectsUnusablePreparedMemory(String memories, @TempDir Path bundleDir) throws IOException {
+        writeMemoryBundle(bundleDir, memories, "");
+
+        assertThatThrownBy(() -> load(bundleDir.toUri().toString())).isInstanceOf(IllegalStateException.class).hasMessageContaining("memories.json");
+    }
+
+
+    @Test
+    @DisplayName("합성 판매처 문항은 문항 준비를 거치지 않으므로 준비할 기억을 함께 적으면 묶음 읽기를 멈춘다")
+    void rejectsPreparedMemoryWithSyntheticStore(@TempDir Path bundleDir) throws IOException {
+        writeMemoryBundle(bundleDir, "{\"title\":\"제목\",\"content\":\"본문\",\"collection\":\"career\"}", ",\"syntheticStore\":\"naver-store\"");
+
+        assertThatThrownBy(() -> load(bundleDir.toUri().toString())).isInstanceOf(IllegalStateException.class).hasMessageContaining("syntheticStore");
+    }
+
+
+    private static void writeMemoryBundle(Path bundleDir, String memories, String moreSetup) throws IOException {
+        Files.writeString(bundleDir.resolve("memories.json"), """
+            {"id": "memories", "title": "기억 준비", "questions": [{
+              "id": "q", "tag": "준비", "turns": [{"text": "공고를 추천해 줘"}],
+              "setup": {"memories": [%s]%s},
+              "expect": {"savedKinds": {"has": ["role-preference"], "absent": ["application"], "item": 1}}
+            }]}
+            """.formatted(memories, moreSetup));
     }
 
 

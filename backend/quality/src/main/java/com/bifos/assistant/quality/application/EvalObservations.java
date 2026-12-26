@@ -2,7 +2,9 @@ package com.bifos.assistant.quality.application;
 
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.quality.screenaction.application.EvalKnowledge;
+import com.bifos.assistant.quality.screenaction.application.EvalMemories;
 import com.bifos.assistant.quality.expect.domain.KnowledgeLeft;
+import com.bifos.assistant.quality.expect.domain.SavedKinds;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.quality.application.dto.JudgedConversation;
 import com.bifos.assistant.quality.domain.MidTurnJudgment;
@@ -52,6 +54,7 @@ class EvalObservations {
     private final ConnectorActionRepository connectorActions;
     private final EvalCards cards;
     private final EvalKnowledge knowledge;
+    private final EvalMemories memories;
     private final EvalActions actions;
     private final EvalLinkOpener linkOpener;
     private final ServiceTimeProperties serviceTime;
@@ -225,6 +228,12 @@ class EvalObservations {
         @Override
         public KnowledgeLeft knowledgeLeft() {
             return knowledge.left(target.user(), target.id());
+        }
+
+
+        @Override
+        public SavedKinds savedKinds() {
+            return memories.kinds(target.user(), target.id(), target.trail());
         }
 
 

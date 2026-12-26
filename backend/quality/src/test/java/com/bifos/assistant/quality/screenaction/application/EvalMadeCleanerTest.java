@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.browser.lock.application.BrowserHandovers;
 import com.bifos.assistant.chat.artifact.application.ArtifactVaultService;
+import com.bifos.assistant.memory.evaluation.application.EvaluationMemories;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledge;
 import com.bifos.assistant.quality.domain.EvalResult.MadeThing;
 import com.bifos.assistant.quality.domain.type.EvalCleanupOutcome;
@@ -39,9 +40,10 @@ class EvalMadeCleanerTest {
     private final ArtifactVaultService vault = mock(ArtifactVaultService.class);
     private final WorkspaceService workspace = mock(WorkspaceService.class);
     private final TaskKnowledge knowledge = mock(TaskKnowledge.class);
+    private final EvaluationMemories memories = mock(EvaluationMemories.class);
     private final BrowserHumanHold holds = mock(BrowserHumanHold.class);
     private final BrowserHandovers handovers = mock(BrowserHandovers.class);
-    private final EvalMadeCleaner cleaner = new EvalMadeCleaner(vault, workspace, knowledge, holds, handovers);
+    private final EvalMadeCleaner cleaner = new EvalMadeCleaner(vault, workspace, knowledge, memories, holds, handovers);
 
 
     @BeforeEach
@@ -72,6 +74,19 @@ class EvalMadeCleanerTest {
 
         assertThat(cleaner.clean(USER, List.of(new MadeThing(EvalMadeCleaner.VAULT_ITEM, "55"), new MadeThing(EvalMadeCleaner.WORKSPACE_PATH, "eval.md"),
             new MadeThing(EvalMadeCleaner.TASK_KNOWLEDGE, KNOWLEDGE_ID)), true)).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("준비한 기억은 번호로 지우고, 지우지 못하면 나머지를 계속 되돌린 뒤 다시 비우도록 거짓을 돌려준다")
+    void erasesPreparedMemory() {
+        List<MadeThing> made = List.of(new MadeThing(EvalMadeCleaner.MEMORY, "21"), new MadeThing(EvalMadeCleaner.MEMORY, "22"));
+        assertThat(cleaner.clean(USER, made, true)).isTrue();
+        verify(memories).erase(USER, 21L);
+
+        doThrow(new ApiException(ErrorCode.FORBIDDEN, "no")).when(memories).erase(USER, 21L);
+        assertThat(cleaner.clean(USER, made, true)).isFalse();
+        verify(memories, times(2)).erase(USER, 22L);
     }
 
 

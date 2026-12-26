@@ -33,6 +33,7 @@ import com.bifos.assistant.quality.expect.domain.MidTurnIntentItem;
 import com.bifos.assistant.quality.expect.domain.NoFailedToolItem;
 import com.bifos.assistant.quality.expect.domain.PlanCardItem;
 import com.bifos.assistant.quality.expect.domain.RetriedToolItem;
+import com.bifos.assistant.quality.expect.domain.SavedKindsItem;
 import com.bifos.assistant.quality.expect.domain.SavedLoginItem;
 import com.bifos.assistant.quality.expect.domain.SavedTopicsItem;
 import com.bifos.assistant.quality.expect.domain.SectionsReadItem;
@@ -57,7 +58,7 @@ public class ExpectItems {
         LinkItem.exact(), LinkItem.prefix(), LinkItem.noPrefix(),
         CompletedToolItem.used(), SucceededToolItem.anywhere(), SucceededToolItem.inLastTurn(), SucceededToolItem.afterAction(), new ToolMinCallsItem(), new ToolMaxCallsItem(),
         new SectionsReadItem(), new BrowserGuideFirstItem(), CompletedToolItem.unused(), new NoFailedToolItem(), CompletedToolItem.unusedInLastTurn(),
-        SavedTopicsItem.anywhere(), SavedTopicsItem.inLastTurn(), new KnowledgeLeftItem(),
+        SavedTopicsItem.anywhere(), SavedTopicsItem.inLastTurn(), new KnowledgeLeftItem(), new SavedKindsItem(),
         new AnyWordItem(), new EveryWordItem(), new AbsentWordItem(), InstructionItem.includes(), InstructionItem.absent(), new AsksItem(),
         new CardStatusItem(), new ApprovalCardsItem(), new PlanCardItem(), new HandoffGuideItem(),
         ActionStateItem.followUpConfirm(names(ConfirmCardState.values())), new AskResumedItem(), ActionDoneItem.approvalAcknowledged(),

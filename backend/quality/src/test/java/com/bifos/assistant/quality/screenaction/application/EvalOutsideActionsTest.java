@@ -85,7 +85,7 @@ class EvalOutsideActionsTest {
     private final ConnectorHandoffRepository handoffs = mock(ConnectorHandoffRepository.class);
     private final EvalOutsideActions actions = new EvalOutsideActions(workspace, importer, vault, knowledge, cleanup, mock(TaskOverlays.class),
         new TaskOverlayRules(new TaskOverlayProperties(5, 30, 120)), reviews, browsers, handovers, owners,
-        resumer, handoffs);
+        resumer, handoffs, mock(EvalMemories.class));
     private final List<MadeThing> made = new ArrayList<>();
     private final EvalActionTrail trail = new EvalActionTrail();
 

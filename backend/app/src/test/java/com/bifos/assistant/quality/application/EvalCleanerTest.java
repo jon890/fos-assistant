@@ -41,6 +41,8 @@ import com.bifos.assistant.memory.infra.MemoryCaptureRepository;
 import com.bifos.assistant.memory.infra.MemoryRepository;
 import com.bifos.assistant.quality.application.dto.OpenedEval;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
+import com.bifos.assistant.quality.domain.EvalBundle.EvalSetup;
+import com.bifos.assistant.quality.domain.EvalMemorySetup;
 import com.bifos.assistant.quality.domain.EvalResult;
 import com.bifos.assistant.quality.domain.EvalResult.ItemResult;
 import com.bifos.assistant.quality.domain.EvalResult.MadeThing;
@@ -371,6 +373,32 @@ class EvalCleanerTest {
         });
         assertThat(ended.evalResult().cleaned()).isTrue();
         assertThat(tasks.findById(own.id()).orElseThrow().archived()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("기억을 준비한 뒤 재기동으로 끊긴 문항은 다시 비우기가 준비한 기억을 지우고 비우기 끝남을 적는다")
+    void recleanErasesPreparedMemoryOfInterruptedQuestion() {
+        AppUser saved = evaluationUserIn(freshGroup());
+        CurrentUser evaluation = EvaluationUserService.asCurrentUser(saved);
+        QualityRun run = QualityRun.startEval(saved.groupId(), QualityRunTrigger.ADMIN, null, 1, EvalResult.started("MEDIUM", List.of("b")), NOW);
+        run.recordEval(run.evalResult().withItem(new ItemResult("b", "q", EvalItemStatus.RUNNING, null, List.of(), 0, NOW.minusSeconds(5),
+            null, null, List.of(), false)));
+        run.occupySlot();
+        Long runId = runs.save(run).id();
+        EvalActionTrail trail = new EvalActionTrail();
+        trail.recordsTo(thing -> evalRuns.recordMade(runId, "b", "q", thing));
+        EvalQuestion question = new EvalQuestion("q", "tag", List.of(), null, false, null, null,
+            new EvalSetup(null, null, null, List.of(new EvalMemorySetup("준비한 기억", "본문", "career", null, false))));
+        assertThat(outsideActions.prepare(evaluation, question, trail)).isNull();
+        Long memory = trail.preparedMemories().getFirst();
+        assertThat(memories.findById(memory)).isPresent();
+
+        evalRuns.interruptRunning();
+        cleaner.recleanFinished();
+
+        assertThat(memories.findById(memory)).isEmpty();
+        assertThat(runs.findById(runId).orElseThrow().evalResult().cleaned()).isTrue();
     }
 
 
