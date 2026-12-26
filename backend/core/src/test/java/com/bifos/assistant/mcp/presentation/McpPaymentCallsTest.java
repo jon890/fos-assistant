@@ -103,6 +103,37 @@ class McpPaymentCallsTest {
     }
 
 
+    @ParameterizedTest(name = "주문 내역 읽음={0}, 결제 내역 읽음={1}, 줄이 있는 내역={2}, 근거를 적은 내역={3}")
+    @CsvSource({",,,,false", ",,,ORDERS,true", ",,ORDERS,,true", "true,true,,ORDERS,false", "true,true,PAYMENTS,ORDERS,true", "true,true,PAYMENTS,,false", "true,false,,,false",
+        "true,false,,ORDERS,true", "false,true,PAYMENTS,,true", "false,false,,,true"})
+    @DisplayName("읽었다고 한 내역에 줄도 근거도 없으면 보고를 넘기지 않고 근거를 채워 다시 보고하라고 답한다. 읽지 못했다고 한 내역의 근거는 묻지 않는다")
+    void asksForMissingGround(Boolean ordersRead, Boolean paymentsRead, String line, String ground, boolean accepted) {
+        var tools = mock(McpPaymentTools.class);
+        var json = JsonMapper.builder().build();
+        var request = json.createObjectNode().put("readable", ordersRead == null || ordersRead && paymentsRead);
+        if (ordersRead != null) {
+            request.put("lookupId", UUID.randomUUID().toString()).put("ordersReadable", ordersRead).put("paymentsReadable", paymentsRead);
+        }
+        var orders = request.putArray("orders");
+        if (line != null) {
+            orders.addObject().put("source", line);
+        }
+        if (ground != null) {
+            request.putArray("emptyHistories").addObject().put("source", ground).put("seenText", "내역이 없습니다").put("viewedRange", "전체 기간");
+        }
+
+        String answer = String.valueOf(new McpPaymentCalls(tools, SEOUL).report(null, json.valueToTree(1), request));
+
+        if (accepted) {
+            assertThat(answer).doesNotContain("empty_ground_required");
+            verify(tools).report(isNull(), any(), any());
+        } else {
+            assertThat(answer).contains("empty_ground_required", "나머지 칸은 그대로 다시 보고한다", "근거를 지어내지 않고");
+            verifyNoInteractions(tools);
+        }
+    }
+
+
     @ParameterizedTest
     @CsvSource({"orderedAt,2026-12-26,orderedAt 에 날짜만 있고 시각이 없다", "orderedAt,어제 오후,orderedAt 을 날짜와 시각으로 읽을 수 없다",
         "orderedAt,2026-02-30 04:23,orderedAt 을 날짜와 시각으로 읽을 수 없다", "orderedOn,12월 26일,orderedOn 을 날짜로 읽을 수 없다"})

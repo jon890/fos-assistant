@@ -25,6 +25,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -52,8 +54,13 @@ public class McpPaymentCalls {
         "두 내역의 읽기 표시가 빠졌거나 readable 과 어긋난다. 보고를 받지 않았다.",
         "지시가 ordersReadable 과 paymentsReadable 을 적어 달라고 하지 않았으면(주문 내역만 확인하라는 지시) 둘을 빼고 lookupId, readable, orders 로 다시 부른다. readable 은 지시한 내역을 읽었으면 true 다. "
             + "적어 달라고 했으면 실제로 읽은 대로 둘 다 넣고, readable 은 둘 다 읽었을 때만 true 로 둔다.");
+    /** 읽었다고 한 내역에 줄도 근거도 없다. 상태를 바꾸기 전에 돌려보내 빠뜨린 근거만 채우게 한다. */
+    private static final ToolFailureText GROUND_REQUIRED = ToolFailureText.alternative(
+        "읽었다고 한 내역에 줄도 없고, 비었다고 본 근거도 없다. 보고를 받지 않았다.",
+        "줄이 없는 내역마다 emptyHistories 에 source, seenText, viewedRange 를 화면에 보인 대로 적고 나머지 칸은 그대로 다시 보고한다. 기억나지 않으면 그 내역을 다시 열어 본다. "
+            + "열어 보지 않았거나 끝까지 불러오지 못했으면 근거를 지어내지 않고 그 내역을 읽지 못한 것으로 보고한다.");
     private static final String TIME_NEXT = "화면에 보이는 시각을 2026-12-26T04:23 모양으로 orderedAt 에 넣는다. 화면에 시간대가 적혀 있으면 뒤에 붙이고 timeZoneShown 을 true 로 둔다. 적혀 있지 않으면 짐작해서 붙이지 않는다. "
-        + "날짜만 보이면 orderedAt 을 빼고 orderedOn 에 2026-12-26 모양으로 넣는다. 보이지 않는 시각을 지어내지 않고 나머지 칸은 그대로 다시 보고한다.";
+        + "날짜만 보이면 orderedAt 을 빼고 orderedOn 에 2026-12-26 모양으로 넣는다. 어느 나라 날짜인지 모르면 orderedOn 도 뺀다. 보이지 않는 시각을 지어내지 않고 나머지 칸은 그대로 다시 보고한다.";
     /** 날짜와 시각 사이의 빈칸이다. 화면은 대개 T 대신 빈칸으로 적는다. */
     private static final Pattern DATE_GAP = Pattern.compile("^(\\d{4}-\\d{2}-\\d{2})\\s+(?=\\d)");
     private final McpPaymentTools tools;
@@ -156,8 +163,23 @@ public class McpPaymentCalls {
             ordersReadable = readOrders.booleanValue();
             paymentsReadable = readPayments.booleanValue();
         }
+        if (ungrounded(readable.booleanValue(), ordersReadable, paymentsReadable, lines, empties.get())) {
+            return invalidParams(id, GROUND_REQUIRED, "empty_ground_required");
+        }
         return response(id, tools.report(caller, lookupId.orElse(null),
             new PaymentHandoffs.Report(readable.booleanValue(), lines, ordersReadable, paymentsReadable, empties.get())));
+    }
+
+
+    /** 읽었다고 한 내역에 줄도 근거도 없는가. 읽기 표시가 없으면 어느 내역을 읽으라고 했는지 여기서 모르므로 보고가 통째로 비었을 때만 본다. */
+    private static boolean ungrounded(boolean readable, Boolean ordersReadable, Boolean paymentsReadable, List<PaymentHandoffs.Line> lines,
+        List<PaymentHandoffs.EmptyHistory> empties) {
+        Set<String> known = Stream.concat(lines.stream().map(PaymentHandoffs.Line::source),
+            empties.stream().filter(empty -> empty.seenText() != null && empty.viewedRange() != null).map(PaymentHandoffs.EmptyHistory::source)).collect(Collectors.toSet());
+        if (ordersReadable == null) {
+            return readable && known.isEmpty();
+        }
+        return ordersReadable && !known.contains("ORDERS") || paymentsReadable && !known.contains("PAYMENTS");
     }
 
 
