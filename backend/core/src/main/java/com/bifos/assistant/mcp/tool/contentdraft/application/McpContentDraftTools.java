@@ -2,7 +2,7 @@ package com.bifos.assistant.mcp.tool.contentdraft.application;
 
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
-import com.bifos.assistant.mcp.registry.domain.McpTool;
+import com.bifos.assistant.mcp.registry.domain.McpToolMethod;
 import com.bifos.assistant.mcp.registry.domain.McpToolBean;
 import com.bifos.assistant.mcp.tool.contentdraft.application.dto.ContentDraftFailure;
 import com.bifos.assistant.mcp.tool.contentdraft.application.dto.ContentDraftImageArguments;
@@ -46,7 +46,7 @@ public class McpContentDraftTools {
     private final ServiceTimeJson json;
 
 
-    @McpTool(name = McpToolName.CONTENT_DRAFT_WRITE, order = 140, lead = "Write or revise the content draft of this conversation.")
+    @McpToolMethod(name = McpToolName.CONTENT_DRAFT_WRITE, order = 140, lead = "Write or revise the content draft of this conversation.")
     public McpToolResult write(McpCaller caller, ContentDraftWriteArguments arguments) {
         UUID draftId = arguments.draftId();
         return guarded(caller, draftId == null ? McpToolName.CONTENT_DRAFT_WRITE : null, () -> {
@@ -65,13 +65,13 @@ public class McpContentDraftTools {
 
 
     /** 그 대화에서 만든 그림을 원고에 넣을 수 있게 사진 첨부 사본으로 꺼낸다(ADR-20261120 / generated-image-draft). */
-    @McpTool(name = McpToolName.CONTENT_DRAFT_IMAGE, order = 160, lead = "Turn an image made in this conversation into a draft photo.")
+    @McpToolMethod(name = McpToolName.CONTENT_DRAFT_IMAGE, order = 160, lead = "Turn an image made in this conversation into a draft photo.")
     public McpToolResult image(McpCaller caller, ContentDraftImageArguments arguments) {
         return guarded(caller, () -> images.attach(caller.user(), caller.originExecution().conversationId(), arguments.title()));
     }
 
 
-    @McpTool(name = McpToolName.CONTENT_DRAFT_READ, order = 150, lead = "Read the content draft of this conversation, optionally at a revision.", rules = McpToolRule.RETRYABLE)
+    @McpToolMethod(name = McpToolName.CONTENT_DRAFT_READ, order = 150, lead = "Read the content draft of this conversation, optionally at a revision.", rules = McpToolRule.RETRYABLE)
     public McpToolResult read(McpCaller caller, ContentDraftReadArguments arguments) {
         return guarded(caller, McpToolName.CONTENT_DRAFT_READ, () -> drafts.read(
             caller.user(), caller.originExecution().conversationId(), arguments.draftId(), arguments.revision()));

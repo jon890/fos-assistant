@@ -14,7 +14,9 @@
         "backend/core/src/main/java/com/bifos/assistant/memory/application/KnowledgeDocuments.java",
         "backend/core/src/main/java/com/bifos/assistant/mcp/application/McpToolService.java",
         "backend/core/src/main/java/com/bifos/assistant/mcp/tool/followup/application/McpFollowUpTools.java",
-        "backend/core/src/main/java/com/bifos/assistant/mcp/tool/memory/application/McpMemoryReadTool.java"
+        "backend/core/src/main/java/com/bifos/assistant/mcp/tool/memory/application/McpMemoryReadTool.java",
+        "instructions/task-knowledge.md",
+        "instructions/changes/task-knowledge/"
       ]
     },
     "next-step-habit-promise": {
@@ -36,7 +38,9 @@
         "backend/core/src/main/java/com/bifos/assistant/chat/turn/application/dto/TurnIntent.java",
         "backend/core/src/main/java/com/bifos/assistant/context/application/SharedInstructions.java",
         "backend/core/src/main/java/com/bifos/assistant/connector/payment/application/PaymentContinuations.java",
-        "backend/core/src/main/java/com/bifos/assistant/orchestration/delegation/application/ChildExecutionRunner.java"
+        "backend/core/src/main/java/com/bifos/assistant/orchestration/delegation/application/ChildExecutionRunner.java",
+        "instructions/tool-failure.md",
+        "instructions/changes/tool-failure/"
       ]
     }
   },

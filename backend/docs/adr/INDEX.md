@@ -67,7 +67,7 @@ Control Plane(`backend/`)의 코드가 지키는 결정이다.
 | [ADR-20261208 / task-suggestions](ADR-20261208-task-suggestions.md) | 비서 제안은 살펴보기 줄에 암호화해 두고, 숨긴 기록에는 근거 글을 남기지 않는다 | 하루 한 번 도는 살펴보기가 제안 카드를 만들고, 서버는 카드를 그 살펴보기 줄에 사용자 데이터 key 로 암호화해 둔다. | Accepted |
 | [ADR-20261216 / migration-baseline](ADR-20261216-migration-baseline.md) | 옛 마이그레이션은 기준 스냅샷 두 파일로 합치고 그 앞 버전은 쓰지 않는다 | 처음부터 쌓인 마이그레이션을 스키마 한 파일과 공용 playbook 한 파일로 합쳤다. | Accepted |
 | [ADR-20261224 / cost-settlement](ADR-20261224-cost-settlement.md) | 실행의 금액은 모델 호출마다 계산하고, 늦게 온 호출 기록이 있으면 다시 정산한다 | 금액은 모델 호출마다 단가를 골라 환산해 더하고, 결과를 실행 줄에 저장한다. | Accepted |
-| [ADR-20261225 / mcp-tool-registry](ADR-20261225-mcp-tool-registry.md) | 비서 도구는 애노테이션을 붙인 메서드 하나로 등록하고 입력과 결과를 타입으로 만든다 | - | Accepted |
+| [ADR-20261225 / mcp-tool-registry](ADR-20261225-mcp-tool-registry.md) | 비서 도구는 클래스 하나로 등록하고 입력과 결과를 타입으로 만든다 | 비서가 부르는 도구는 `McpTool` 을 구현한 클래스로 만들고, 등록부가 생성자로 모두 받는다. | Accepted |
 | [ADR-20261225 / shared-crypto-modules](ADR-20261225-shared-crypto-modules.md) | 공통 코드를 Gradle 모듈로 먼저 떼고, 다음 기능은 의존이 풀린 뒤에 뗀다 | 최상위 패키지 `shared` 와 `crypto` 를 `core` 에서 떼어 `shared` 모듈 하나에 둔다. | Accepted |
 
 <!-- adr-list end -->

@@ -8,12 +8,12 @@ import com.bifos.assistant.chat.purge.application.port.ConversationSuggestionPur
 import com.bifos.assistant.chat.purge.application.port.ConversationSubtaskPurge;
 import com.bifos.assistant.chat.attachment.application.ChatContentMutationCoordinator;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
-import com.bifos.assistant.chat.artifact.infra.ChatArtifactRepository;
-import com.bifos.assistant.chat.contentdraft.infra.ContentDraftRepository;
-import com.bifos.assistant.chat.contentdraft.infra.ContentDraftCreationRequestRepository;
+import com.bifos.assistant.chat.artifact.infra.repository.ChatArtifactRepository;
+import com.bifos.assistant.chat.contentdraft.infra.repository.ContentDraftRepository;
+import com.bifos.assistant.chat.contentdraft.infra.repository.ContentDraftCreationRequestRepository;
 import com.bifos.assistant.chat.contentdraft.domain.entity.ContentDraftCreationRequest;
-import com.bifos.assistant.chat.contentdraft.infra.ContentDraftRevisionRepository;
-import com.bifos.assistant.chat.attachment.infra.ChatAttachmentRepository;
+import com.bifos.assistant.chat.contentdraft.infra.repository.ContentDraftRevisionRepository;
+import com.bifos.assistant.chat.attachment.infra.repository.ChatAttachmentRepository;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.application.FoundLinks;
 import com.bifos.assistant.chat.conversation.application.PendingMessageStore;

@@ -15,7 +15,7 @@ import com.bifos.assistant.chat.artifact.application.ArtifactWriteService;
 import com.bifos.assistant.chat.artifact.domain.ArtifactSourceRejectedException;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
-import com.bifos.assistant.mcp.registry.domain.McpTool;
+import com.bifos.assistant.mcp.registry.domain.McpToolMethod;
 import com.bifos.assistant.mcp.registry.domain.McpToolBean;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -51,7 +51,7 @@ public class McpArtifactTool {
     private final ConversationAccess conversations;
 
 
-    @McpTool(name = McpToolName.ARTIFACT_WRITE, order = 20, lead = "Write an HTML, CSS, or image file as a conversation artifact.")
+    @McpToolMethod(name = McpToolName.ARTIFACT_WRITE, order = 20, lead = "Write an HTML, CSS, or image file as a conversation artifact.")
     public McpToolResult write(McpCaller caller, ArtifactWriteArguments arguments) {
         UUID chosen = arguments.conversationId();
         UUID conversation = chosen == null ? currentConversation(caller) : chosen;

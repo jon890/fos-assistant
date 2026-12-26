@@ -49,6 +49,26 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
     Optional<ConnectorAction> findByPublicId(UUID publicId);
 
 
+    /** 그 실행이 카드 없이 허용받은 쓰기 줄이다. 부른 순이다. 예약 작업이 한 일을 만들 때 쓴다. */
+    @Query("""
+            select a from ConnectorAction a
+            where a.originExecutionId = :executionId and a.userId = :userId and a.passed = true and a.risk <> READ
+            order by a.id
+            """)
+    List<ConnectorAction> findPassedWrites(@Param("userId") Long userId, @Param("executionId") Long executionId);
+
+
+    /** 그 사용자가 그 플러그인의 그 도구로 실행을 보낸 줄이다. 카드 없이 허용한 줄과 승인한 줄이다. 되살린 대상을 찾을 때 쓴다. */
+    @Query("""
+            select a from ConnectorAction a
+            where a.userId = :userId and a.connectorId = :connectorId and a.hermesTool = :hermesTool
+              and (a.passed = true or a.decidedAt is not null)
+            order by a.id
+            """)
+    List<ConnectorAction> findSentCalls(
+        @Param("userId") Long userId, @Param("connectorId") String connectorId, @Param("hermesTool") String hermesTool);
+
+
     /** 그 대화에서 그 도구의 가장 최근 줄이다. 평가가 로그인 카드의 상태를 볼 때 쓴다. */
     Optional<ConnectorAction> findFirstByUserIdAndConversationIdAndConnectorIdAndToolNameOrderByIdDesc(
         Long userId, Long conversationId, String connectorId, String toolName);

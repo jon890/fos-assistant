@@ -4,7 +4,7 @@ import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
-import com.bifos.assistant.mcp.registry.domain.McpTool;
+import com.bifos.assistant.mcp.registry.domain.McpToolMethod;
 import com.bifos.assistant.mcp.registry.domain.McpToolBean;
 import com.bifos.assistant.mcp.tool.memory.application.dto.MemorySetKindsArguments;
 import com.bifos.assistant.memory.application.MemoryCaptureService;
@@ -23,7 +23,7 @@ public class McpMemoryKindsTool {
     private final MemoryService memories;
 
 
-    @McpTool(name = McpToolName.MEMORY_SET_KINDS, order = 300, lead = "Set the career document kinds of a saved memory without changing its text.",
+    @McpToolMethod(name = McpToolName.MEMORY_SET_KINDS, order = 300, lead = "Set the career document kinds of a saved memory without changing its text.",
         rules = {McpToolRule.WRITES_MEMORY, McpToolRule.REPORTS_SAVE})
     public McpToolResult set(McpCaller caller, MemorySetKindsArguments arguments) {
         return McpMemoryRemember.kindsResult(memoryCaptures.setKinds(
