@@ -23,9 +23,12 @@ import {
   fetchTaskRuns,
   pauseTask,
   resumeTask,
+  runTaskNow,
 } from "@/lib/task-api";
 import {
+  runNowText,
   runReasonText,
+  type RunNowResult,
   type TaskRunStatus,
   type TaskRunView,
   type TaskView,
@@ -53,6 +56,8 @@ export function TaskDetail({ taskId }: { taskId: string }) {
   const [runs, setRuns] = useState<TaskRunView[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [toggling, setToggling] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const [ranNow, setRanNow] = useState<RunNowResult | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
@@ -91,6 +96,7 @@ export function TaskDetail({ taskId }: { taskId: string }) {
     if (!task || toggling) return;
     setToggling(true);
     setError(null);
+    setRanNow(null);
     try {
       const response =
         task.state === "ACTIVE"
@@ -105,6 +111,26 @@ export function TaskDetail({ taskId }: { taskId: string }) {
       setError("작업 상태를 바꾸지 못했어요. 잠시 뒤 다시 시도해 주세요.");
     } finally {
       setToggling(false);
+    }
+  }
+
+  async function runNow() {
+    if (!task || starting) return;
+    setStarting(true);
+    setError(null);
+    setRanNow(null);
+    try {
+      const response = await runTaskNow(task.id);
+      if (!response.ok) {
+        setError(await describeFailure(response));
+        return;
+      }
+      setRanNow((await response.json()) as RunNowResult);
+      await loadRuns();
+    } catch {
+      setError("작업을 실행하지 못했어요. 잠시 뒤 다시 시도해 주세요.");
+    } finally {
+      setStarting(false);
     }
   }
 
@@ -139,6 +165,16 @@ export function TaskDetail({ taskId }: { taskId: string }) {
             <Button
               variant="outline"
               size="sm"
+              disabled={task.state !== "ACTIVE"}
+              loading={starting}
+              loadingText="시작하는 중"
+              onClick={() => void runNow()}
+            >
+              지금 실행
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
               loading={toggling}
               loadingText="바꾸는 중"
               onClick={() => void toggle()}
@@ -160,6 +196,20 @@ export function TaskDetail({ taskId }: { taskId: string }) {
         <Notice variant="error" role="alert" className="mb-4">
           {error}
         </Notice>
+      ) : null}
+      {ranNow ? (
+        <Notice
+          variant={ranNow.outcome === "SKIPPED" ? "warning" : "info"}
+          role="status"
+          className="mb-4"
+        >
+          {runNowText(ranNow)}
+        </Notice>
+      ) : null}
+      {task && task.state !== "ACTIVE" ? (
+        <p className="mb-4 text-sm text-muted-foreground">
+          작업을 다시 켜면 지금 실행할 수 있어요.
+        </p>
       ) : null}
       {task?.lastCheck?.blocked ? (
         <Notice variant="warning" className="mb-4">

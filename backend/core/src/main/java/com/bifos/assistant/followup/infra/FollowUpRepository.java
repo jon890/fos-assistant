@@ -66,6 +66,9 @@ public interface FollowUpRepository extends JpaRepository<FollowUp, Long> {
     /**
      * 같은 제목의 열린 줄을 쓰기 잠금으로 읽는다. 받아들이기 전에 부른다. 잠그지 않고 읽은 줄을 저장하면 그 사이 화면에서 커밋한
      * 기한 변경이나 거절을 옛 값으로 덮는다(rule-68).
+     *
+     * <p>{@link #existsByUserIdAndTitleKeyAndOpenMarker} 로 줄이 있는 것을 본 뒤에만 부른다. 없는 제목으로 부르면 MySQL 이 빈 자리를
+     * 잠가 다른 사용자의 저장과 교착한다.
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<FollowUp> findForUpdateByUserIdAndTitleKeyAndOpenMarker(Long userId, String titleKey, Integer openMarker);
