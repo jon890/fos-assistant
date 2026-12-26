@@ -48,12 +48,8 @@ const MAX_LINES = 10;
 const MAX_LINE_LENGTH = 300;
 // connector_release.py 의 _CONTROL_RE 와 같은 범위다. C1 제어 문자와 줄 구분 문자도 든다.
 const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
-const ROOT_EXCLUDED = new Set([
-  "README.md",
-  "CHANGELOG.md",
-  "ICON-SOURCE.md",
-  ".gitignore",
-]);
+// 플러그인 root 에 바로 둔 문서와 .gitignore 다. 사람이 읽는 글이라 비서가 쓰는 동작을 바꾸지 않는다.
+const ROOT_EXCLUDED = /^(?:[^/]+\.md|\.gitignore)$/;
 // 플러그인 root 의 docs/ 는 묶음 빌더(connectors/package.ts 의 DOCS_DIR)가 설치본에 넣지 않는다.
 const ROOT_EXCLUDED_DIR = "docs/";
 
@@ -135,7 +131,7 @@ export function isInstalled(plugin: Plugin, path: string): boolean {
     const relative = path.slice(plugin.root.length + 1);
     return (
       !isTest(relative) &&
-      !ROOT_EXCLUDED.has(relative) &&
+      !ROOT_EXCLUDED.test(relative) &&
       !relative.startsWith(ROOT_EXCLUDED_DIR)
     );
   }
