@@ -222,7 +222,7 @@ class ContractShapeTest {
         Schema<?> action = resolve(operation(base + "/action").getRequestBody().getContent().get("application/json").getSchema());
         assertThat(action.getRequired()).containsExactly("action");
         Schema<?> method = resolve(operation(base + "/method").getRequestBody().getContent().get("application/json").getSchema());
-        assertThat(method.getRequired()).containsExactlyInAnyOrder("name", "label");
+        assertThat(method.getRequired()).containsExactly("id");
     }
 
 
