@@ -32,7 +32,7 @@ import {
   wholeNumber,
 } from "./inputs.ts";
 import { login } from "./issues.ts";
-import type { RegisterTool } from "./tool-registration.ts";
+import type { RegisterTool } from "../../core/connector/define.ts";
 
 const STATES = new Set(["open", "closed", "all"]);
 const SIDES = new Set(["LEFT", "RIGHT"]);
@@ -219,7 +219,7 @@ async function findPostedReview(
     );
 }
 
-export function registerPullTools(register: RegisterTool) {
+export function registerPullTools(register: RegisterTool<GithubCall>) {
   register(
     "list_github_pull_requests",
     {

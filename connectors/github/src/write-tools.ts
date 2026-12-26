@@ -29,7 +29,7 @@ import {
   recentComments,
   resolveLabels,
 } from "./issues.ts";
-import type { RegisterTool } from "./tool-registration.ts";
+import type { RegisterTool } from "../../core/connector/define.ts";
 
 /** 잠시 뒤에 다시 해도 같은 답이 나오는 실패다. 후보 호출이 모두 실패했을 때 이 코드가 하나라도 있으면 그 코드로 끝낸다. */
 const DEFINITE: ReadonlySet<GithubErrorCode> = new Set([
@@ -138,7 +138,7 @@ const issueResult = (issue: GithubData) => ({
   labels: labelNames(issue),
 });
 
-export function registerWriteTools(register: RegisterTool) {
+export function registerWriteTools(register: RegisterTool<GithubCall>) {
   register(
     "create_github_issue",
     {

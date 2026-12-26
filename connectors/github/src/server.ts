@@ -1,39 +1,28 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import manifest from "../assistant.json";
+import { defineConnector } from "../../core/connector/define.ts";
 import { MINIMUM_BUN_VERSION } from "./constants.ts";
-import { logStartFailure } from "./errors.ts";
+import { report } from "./errors.ts";
 import { Github, type GithubOptions } from "./github-client.ts";
 import { registerPullTools } from "./pull-tools.ts";
 import { registerReadTools } from "./read-tools.ts";
-import {
-  serveWithoutProxy,
-  startServer,
-} from "../../core/runtime/mcp-runtime.ts";
-import { createToolRegistration } from "./tool-registration.ts";
 import { registerWriteTools } from "./write-tools.ts";
 
 export type { GithubOptions } from "./github-client.ts";
 
-/** 값 없이 떠서 도구 목록을 낸다. 토큰은 도구를 부를 때 env 에서 읽는다. */
-export function createGithubServer(options: GithubOptions = {}) {
-  const server = new McpServer({ name: "fos-github", version: "1.0.0" });
-  const register = createToolRegistration(server, new Github(options));
-  registerReadTools(register);
-  registerWriteTools(register);
-  registerPullTools(register);
-  return server;
-}
+const connector = defineConnector({
+  manifest,
+  report,
+  minimumBunVersion: MINIMUM_BUN_VERSION,
+  sdk: { McpServer, StdioServerTransport },
+  openClient(options?: GithubOptions) {
+    const client = new Github(options);
+    return () => client.call();
+  },
+  tools: [registerReadTools, registerWriteTools, registerPullTools],
+});
 
-export async function runGithubServer(options: GithubOptions = {}) {
-  await serveWithoutProxy(() =>
-    createGithubServer(options).connect(new StdioServerTransport()),
-  );
-}
+export const createGithubServer = connector.createServer;
 
-if (import.meta.main)
-  await startServer({
-    service: "GITHUB",
-    minimumBunVersion: MINIMUM_BUN_VERSION,
-    run: runGithubServer,
-    logStartFailure,
-  });
+if (import.meta.main) await connector.start();
