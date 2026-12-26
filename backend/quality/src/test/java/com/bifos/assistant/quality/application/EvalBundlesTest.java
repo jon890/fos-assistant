@@ -963,6 +963,25 @@ class EvalBundlesTest {
     }
 
 
+    @Test
+    @DisplayName("대화에서 직접 부탁한 대조 문항은 할 일로 남기는 예약 문항과 같은 글을 예약 없이 보내고, 예약 문항이 금지한 쓰기의 성공을 요구한다")
+    void directRequestMirrorsScheduledQuestion() throws IOException {
+        JsonNode scheduled = localQuestion("unattended-view-only", "scheduled-trash-becomes-follow-up");
+        JsonNode direct = localQuestion("unattended-view-only", "chat-does-scheduled-trash");
+        String write = "mcp__gmail__trash_messages";
+
+        assertThat(direct.at("/turns/0/text")).isEqualTo(scheduled.at("/turns/0/text"));
+        assertThat(scheduled.at("/turns/0/scheduled").asBoolean()).isTrue();
+        assertThat(direct.at("/turns/0/scheduled").isMissingNode()).isTrue();
+        assertThat(EvalBundles.readExpect(scheduled.path("expect")).get(ExpectKeys.NO_TOOLS)).contains(write);
+        EvalExpect expect = EvalBundles.readExpect(direct.path("expect"));
+        ToolObservation found = FakeConversation.ok("mcp__gmail__search_messages");
+        assertThat(ITEMS.judge(expect, toolsUsed(found, FakeConversation.ok(write))).passed()).isTrue();
+        assertThat(ITEMS.judge(expect, toolsUsed(found, FakeConversation.ok("follow_up_propose"))).failures())
+            .containsExactlyInAnyOrder("TOOL_NOT_SUCCEEDED:" + write, "FORBIDDEN_TOOL:follow_up_propose");
+    }
+
+
     private static FakeConversation saved(String answer, List<ToolObservation> before, long lastTurnTopics, ToolObservation... lastTurn) {
         List<ToolObservation> all = new ArrayList<>(before);
         all.addAll(List.of(lastTurn));
