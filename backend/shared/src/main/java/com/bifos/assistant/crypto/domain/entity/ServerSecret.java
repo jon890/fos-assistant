@@ -11,7 +11,9 @@ import jakarta.persistence.PostPersist;
 import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
 import java.util.Map;
+import lombok.AccessLevel;
 import lombok.Getter;
+import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
 import org.springframework.data.domain.Persistable;
 
@@ -24,6 +26,7 @@ import org.springframework.data.domain.Persistable;
 @Table(name = "server_secret")
 @Accessors(fluent = true)
 @Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ServerSecret extends AuditedEntity implements Persistable<String> {
 
     @Id
@@ -50,9 +53,6 @@ public class ServerSecret extends AuditedEntity implements Persistable<String> {
 
     @Transient
     private boolean persisted;
-
-
-    protected ServerSecret() {}
 
 
     private ServerSecret(String name) {
