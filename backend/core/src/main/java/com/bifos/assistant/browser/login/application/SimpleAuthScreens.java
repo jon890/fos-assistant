@@ -215,7 +215,7 @@ public class SimpleAuthScreens {
             }
         }
         SimpleAuthPlan plan = new SimpleAuthPlan(digest.host(), apps, fields, target(screen, submit), opening, prefix,
-            agreed.stream().distinct().map(id -> target(screen, byId.get(id))).toList(), request.radios().stream().distinct().toList());
+            agreed.stream().distinct().map(id -> target(screen, byId.get(id))).toList());
         return new SimpleAuthVerdict(SimpleAuthVerdict.Kind.CARD, plan, site, null);
     }
 
@@ -405,7 +405,7 @@ public class SimpleAuthScreens {
             request.put("agree", agree);
         }
         if (!plan.radios().isEmpty()) {
-            request.put("radios", plan.radios());
+            request.put("radios", plan.radios().stream().map(SimpleAuthPlan.Radio::id).toList());
         }
         request.put("fields", fields);
         request.put("values", sent);
@@ -416,17 +416,18 @@ public class SimpleAuthScreens {
                     answer.path("changed_radios").valueStream().map(radio -> new SimpleAuthToggle(radio.path("id").asString(""), radio.path("label").asString(""))).toList()));
             }
             if (!answer.path("submitted").asBoolean(false) || !answer.path("timeOrigin").isNumber() || !answer.path("url").isString()) {
-                return Optional.of(unsure(screen, anchor.get().frameId()));
+                return Optional.of(unsure(screen, anchor.get().frameId()).withKeptRadios(plan.radios()));
             }
+            Set<String> kept = answer.path("kept_radios").valueStream().map(id -> id.asString("")).collect(Collectors.toSet());
             return Optional.of(new SimpleAuthRequested(answer.path("timeOrigin").asDouble(), LoginScreenDigest.pathOnly(answer.path("url").asString()),
-                anchor.get().frameId(), false, answer.path("alert").asString(null)));
+                anchor.get().frameId(), false, answer.path("alert").asString(null)).withKeptRadios(plan.radios().stream().filter(radio -> kept.contains(radio.id())).toList()));
         } catch (BrowserLoginLink.Refused refused) {
             log.info("simple auth request refused code={}", refused.code());
             // 시간 초과는 누른 뒤일 수 있다. 다시 요청하지 않게 모름으로 둔다
-            return "timeout".equals(refused.code()) ? Optional.of(unsure(screen, anchor.get().frameId())) : Optional.empty();
+            return "timeout".equals(refused.code()) ? Optional.of(unsure(screen, anchor.get().frameId()).withKeptRadios(plan.radios())) : Optional.empty();
         } catch (RuntimeException ex) {
             log.warn("simple auth reply lost cause={}", FailureCause.trace(ex));
-            return Optional.of(unsure(screen, anchor.get().frameId()));
+            return Optional.of(unsure(screen, anchor.get().frameId()).withKeptRadios(plan.radios()));
         } finally {
             sent.values().forEach(chars -> Arrays.fill(chars, '\0'));
         }

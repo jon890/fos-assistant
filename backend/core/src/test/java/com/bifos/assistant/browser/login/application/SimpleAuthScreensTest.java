@@ -71,6 +71,7 @@ class SimpleAuthScreensTest {
     private final List<String> typed = new ArrayList<>();
     private final List<String> chosen = new ArrayList<>();
     private List<LoginScreenDigest.Element> elements = List.of();
+    private List<String> keptRadios = List.of();
     /** 누를 때마다 차례로 바뀔 화면이다. */
     private final List<List<LoginScreenDigest.Element>> afterClicks = new ArrayList<>();
     private List<Integer> authFields;
@@ -205,7 +206,7 @@ class SimpleAuthScreensTest {
             String value = new String((char[])values.get(picked.get("kind")));
             (picked.containsKey("options") ? chosen : typed).add(value);
         }
-        return agreeChanged.isEmpty() ? Map.of("submitted", true, "timeOrigin", origin, "url", url) : Map.of("submitted", false, "agree_changed", agreeChanged,
+        return agreeChanged.isEmpty() ? Map.of("submitted", true, "timeOrigin", origin, "url", url, "kept_radios", keptRadios) : Map.of("submitted", false, "agree_changed", agreeChanged,
             "changed_radios", List.of(Map.of("id", "r0123456789ab", "label", "성별 남 여 → 여")));
     }
 
@@ -827,16 +828,19 @@ class SimpleAuthScreensTest {
 
 
     @Test
-    @DisplayName("비서가 켜진 채 두겠다고 적은 라디오의 번호는 화면에서 찾지 않고 계획과 요청에 그대로 담으며, 적지 않았으면 요청에 넣지 않는다")
+    @DisplayName("켜진 채 보낼 라디오는 번호만 요청에 넣고, 서비스가 정말 켜진 채 보냈다고 한 것만 이름과 함께 돌려주며, 없으면 요청에 넣지 않는다")
     void passesAcceptedRadios() {
         elements = simpleAuthPage();
         SimpleAuthRequest first = request();
-        SimpleAuthPlan plan = screens.judge(browser(OWNER), TAB,
-            new SimpleAuthRequest(first.apps(), first.fields(), first.submit(), first.entry(), List.of(), List.of("r0123456789ab"))).plan();
+        SimpleAuthPlan.Radio gender = new SimpleAuthPlan.Radio("r0123456789ab", "성별 남 여 → 여");
+        SimpleAuthPlan plan = judged(first, List.of()).plan().withRadios(List.of(gender, new SimpleAuthPlan.Radio("r999999999999", "내외국인 → 내국인")));
         assertThat(SimpleAuthPlan.parse(plan.json())).contains(plan);
 
-        screens.request(browser(OWNER), tab(), plan, plan.apps().getFirst().label(), values());
-        assertThat(service.requests(BrowserLoginLink.Action.AUTH).getFirst()).containsEntry("radios", List.of("r0123456789ab"));
+        keptRadios = List.of("r0123456789ab");
+        SimpleAuthRequested sent = screens.request(browser(OWNER), tab(), plan, plan.apps().getFirst().label(), values()).orElseThrow();
+        assertThat(service.requests(BrowserLoginLink.Action.AUTH).getFirst()).containsEntry("radios", List.of("r0123456789ab", "r999999999999"));
+        assertThat(sent.keptRadios()).containsExactly(gender);
+        assertThat(sent.asUnsure().keptRadios()).as("갔는지 모르게 돼도 남는다").containsExactly(gender);
 
         SimpleAuthPlan none = judged(first, List.of()).plan();
         screens.request(browser(OWNER), tab(), none, none.apps().getFirst().label(), values());

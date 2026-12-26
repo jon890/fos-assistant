@@ -913,6 +913,10 @@ class SimpleAuthsTest {
             assertThat(radio.id()).isEqualTo("r0123456789ab");
             assertThat(radio.label()).as("사이트가 되풀이한 이름은 가린다").contains("성별 남 여 → 여").doesNotContain("가짜이름");
         });
+        assertThat(auths.offered(OWNER, SITE, List.of("r0123456789ab", "r999999999999"))).as("알려 준 번호만 이름과 함께 준다").singleElement()
+            .satisfies(radio -> assertThat(radio.label()).contains("성별 남 여 → 여").doesNotContain("가짜이름"));
+        assertThat(auths.offered(8L, SITE, List.of("r0123456789ab"))).as("다른 사용자").isEmpty();
+        assertThat(auths.offered(OWNER, "other.example", List.of("r0123456789ab"))).as("다른 사이트").isEmpty();
         assertThat(view().step()).isEqualTo(Step.DONE);
         assertThat(released.get()).isEqualTo(1);
         verify(events).publishEvent(new SimpleAuthRefused(key));
@@ -943,7 +947,7 @@ class SimpleAuthsTest {
         auths.expire();
         auths.expire();
 
-        verify(events).publishEvent(new SimpleAuthAgreed(key, List.of("[필수] 개인정보 수집")));
+        verify(events).publishEvent(new SimpleAuthAgreed(key, List.of("[필수] 개인정보 수집"), List.of()));
         verify(events).publishEvent(new SimpleAuthUnconfirmed(key));
         assertThat(auths.known(OWNER, key)).get().satisfies(state -> {
             assertThat(state.step()).isEqualTo(Step.EXPIRED);
@@ -961,13 +965,13 @@ class SimpleAuthsTest {
         when(humans.held(OWNER)).thenReturn(true);
         auths.onOwnerChanged(new BrowserOwnerChanged(OWNER));
         auths.end(key, false);
-        verify(events).publishEvent(new SimpleAuthAgreed(key, List.of("[필수] 개인정보 수집")));
+        verify(events).publishEvent(new SimpleAuthAgreed(key, List.of("[필수] 개인정보 수집"), List.of()));
 
         when(humans.held(OWNER)).thenReturn(false);
         UUID closed = UUID.randomUUID();
         auths.submit(browser(OWNER), closed, SITE, agreed(), STUCK, full(), null, 40L);
         auths.end(closed, false);
-        verify(events).publishEvent(new SimpleAuthAgreed(closed, List.of("[필수] 개인정보 수집")));
+        verify(events).publishEvent(new SimpleAuthAgreed(closed, List.of("[필수] 개인정보 수집"), List.of()));
         verify(events, never()).publishEvent(new SimpleAuthUnconfirmed(closed));
     }
 
@@ -980,13 +984,35 @@ class SimpleAuthsTest {
         auths.view(browser(OWNER), key, SITE, agreed);
         now = now.plus(Duration.ofMinutes(6));
         auths.expire();
-        verify(events).publishEvent(new SimpleAuthAgreed(key, List.of("[필수] 개인정보 수집")));
+        verify(events).publishEvent(new SimpleAuthAgreed(key, List.of("[필수] 개인정보 수집"), List.of()));
 
         judged(SimpleAuthJudged.Outcome.REFUSED, "까닭");
         UUID refused = UUID.randomUUID();
         auths.submit(browser(OWNER), refused, SITE, agreed, STUCK, full(), null, 40L);
         auths.view(browser(OWNER), refused, SITE, agreed);
         auths.end(refused, true);
-        verify(events, never()).publishEvent(new SimpleAuthAgreed(refused, List.of("[필수] 개인정보 수집")));
+        verify(events, never()).publishEvent(new SimpleAuthAgreed(refused, List.of("[필수] 개인정보 수집"), List.of()));
+    }
+
+
+    @Test
+    @DisplayName("켤 동의가 없고 켜진 채 보낸 라디오만 있어도 그 칸을 한 번 알리고, 받아들였지만 켜지지 않은 라디오는 알리지 않는다")
+    void tellsKeptRadiosWithoutTerms() {
+        SimpleAuthPlan.Radio gender = new SimpleAuthPlan.Radio("r0123456789ab", "성별 남 여 → 여");
+        SimpleAuthPlan radios = plan.withRadios(List.of(gender, new SimpleAuthPlan.Radio("r999999999999", "내외국인 → 내국인")));
+        when(screens.request(eq(browser(OWNER)), any(), eq(radios), anyString(), any()))
+            .thenReturn(Optional.of(new SimpleAuthRequested(1001, "https://" + HOST + "/simple", "F1", false).withKeptRadios(List.of(gender))));
+        when(screens.watch(eq(browser(OWNER)), any(), eq(radios), any())).thenReturn(SimpleAuthWatch.WAITING);
+        auths.submit(browser(OWNER), key, SITE, radios, STUCK, full(), null, 40L);
+
+        auths.view(browser(OWNER), key, SITE, radios);
+        now = now.plus(Duration.ofMinutes(6));
+        auths.expire();
+        verify(events).publishEvent(new SimpleAuthAgreed(key, List.of(), List.of("성별 남 여 → 여")));
+
+        UUID unchecked = UUID.randomUUID();
+        auths.submit(browser(OWNER), unchecked, SITE, radios, STUCK, full(), null, 40L);
+        auths.end(unchecked, false);
+        verify(events).publishEvent(new SimpleAuthAgreed(unchecked, List.of(), List.of("성별 남 여 → 여")));
     }
 }

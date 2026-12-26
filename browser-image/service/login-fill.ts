@@ -569,6 +569,13 @@ async function fillSteps(
     // 값을 넣는 사이 사이트가 뒤늦게 켠 동의가 있을 수 있어 누르기 직전에 한 번 더 본다. 멈추면 넣은 칸은 아래에서 비운다
     const late = await unpicked();
     if (late) return late;
+    // 비서가 받아들인 라디오 가운데 정말 켜진 채 보내는 것이다. 받는 쪽이 대화에 남긴다
+    const accepted = r.radios ?? [];
+    const now = accepted.length ? await toggles(page) : [];
+    const on = now
+      .filter((t) => t.radio && t.checked)
+      .map((t) => radioId(t, now) ?? "")
+      .filter((id) => accepted.includes(id));
     at.step = "press";
     at.target = "submit";
     await refresh(page, true);
@@ -619,6 +626,7 @@ async function fillSteps(
       timeOrigin: document.timeOrigin,
       ...(auth ? { url: document.url } : {}),
       ...(alert ? { alert } : {}),
+      ...(on.length ? { kept_radios: on } : {}),
       kept,
       ...(passwordField ? { passwordField } : {}),
     };

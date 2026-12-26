@@ -21,10 +21,10 @@ import tools.jackson.databind.json.JsonMapper;
  * @param entry 간편인증 화면을 여는 단추나 탭. 없으면 null 이다
  * @param phonePrefix 휴대폰 번호의 앞 세 자리를 따로 고르는 칸. 없으면 null 이다. 번호 하나를 브라우저가 나눠 넣으므로 카드가 묻거나 저장하는 {@code fields} 에 두지 않는다
  * @param agree 값을 넣기 전에 켤 필수 동의. 무엇이 필수인지는 비서가 골랐다
- * @param radios 사이트가 스스로 골라도 켜진 채 보낼 라디오의 번호. 누르지 않는다
+ * @param radios 사이트가 스스로 골라도 켜진 채 보낼 라디오. 누르지 않는다
  */
 public record SimpleAuthPlan(String host, List<Target> apps, List<Field> fields, Target submit, Target entry, Field phonePrefix, List<Target> agree,
-    List<String> radios) {
+    List<Radio> radios) {
 
 
     /** 도구 인자와 브라우저 요청에서 휴대폰 앞자리를 고르는 칸의 종류다. */
@@ -58,6 +58,22 @@ public record SimpleAuthPlan(String host, List<Target> apps, List<Field> fields,
     /** 켤 동의가 없는 화면이다. */
     public SimpleAuthPlan(String host, List<Target> apps, List<Field> fields, Target submit, Target entry, Field phonePrefix) {
         this(host, apps, fields, submit, entry, phonePrefix, List.of());
+    }
+
+
+    /** 비서가 켜진 채 보내기로 한 라디오를 더한 계획이다. */
+    public SimpleAuthPlan withRadios(List<Radio> accepted) {
+        return new SimpleAuthPlan(host, apps, fields, submit, entry, phonePrefix, agree, accepted);
+    }
+
+
+    /**
+     * 켜진 채 보낼 라디오 하나다.
+     *
+     * @param id 브라우저 서비스가 준 번호
+     * @param label 묻는 글과 고른 값. 본인 정보를 가린 사이트의 글이고, 보낸 뒤 대화에 남긴다
+     */
+    public record Radio(String id, String label) {
     }
 
 

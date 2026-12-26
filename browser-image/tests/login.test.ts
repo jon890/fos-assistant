@@ -2694,7 +2694,19 @@ test(
         const request = await authPlan(body);
         const response = await call("auth", { ...request, radios: [id] });
         assert.equal(response.submitted, true, response.code);
+        assert.deepEqual(response.kept_radios, [id]);
         assert.deepEqual(await radioState(), ["sexf", true]);
+
+        const unused = await authPlan(radioForm(gender, "input", "[value=m]"));
+        const other = await call("auth", {
+          ...unused,
+          radios: [id, "r000000000000"],
+        });
+        assert.equal(other.submitted, false, "적은 것과 다른 값이 골라짐");
+        const still = await authPlan(iconForm);
+        const none = await call("auth", { ...still, radios: [id] });
+        assert.equal(none.submitted, true, none.code);
+        assert.equal(none.kept_radios, undefined, "골라지지 않은 라디오");
       },
     );
     await t.test(
@@ -2745,18 +2757,6 @@ test(
       },
     );
     await t.test(
-      "앱을 눌러 이름표가 바뀐 뒤 목록이 같은 이름의 새 노드로 다시 그려지면 처음 서명으로 앱을 다시 찾는다",
-      async () => {
-        const request = await authPlan(iconForm);
-        const frame = page.frames().at(-1)!;
-        await frame.evaluate(() => {
-          const list = document.querySelector("#apps")!;
-          const before = list.innerHTML;
-          const input = document.querySelector("input")!;
-          list.querySelector("a")!.addEventListener("click", (event) => {
-            (event.currentTarget as Element).setAttribute("title", "선택됨");
-            input.hidden = true;
-    await t.test(
       "감싸는 요소가 없는 양식이라 라디오가 무엇을 묻는지 읽지 못하면, 선택 동의일 수 있어 번호를 주지 않고 멈춘다",
       async () => {
         const bare =
@@ -2774,6 +2774,18 @@ test(
         }
       },
     );
+    await t.test(
+      "앱을 눌러 이름표가 바뀐 뒤 목록이 같은 이름의 새 노드로 다시 그려지면 처음 서명으로 앱을 다시 찾는다",
+      async () => {
+        const request = await authPlan(iconForm);
+        const frame = page.frames().at(-1)!;
+        await frame.evaluate(() => {
+          const list = document.querySelector("#apps")!;
+          const before = list.innerHTML;
+          const input = document.querySelector("input")!;
+          list.querySelector("a")!.addEventListener("click", (event) => {
+            (event.currentTarget as Element).setAttribute("title", "선택됨");
+            input.hidden = true;
             setTimeout(() => {
               list.innerHTML = before;
               input.hidden = false;
