@@ -19,6 +19,6 @@
     - 규격이나 바깥 서비스가 정한 값
     - 다른 코드와 맞물려 혼자 바꾸면 틀리는 값
     - 사용자가 정한 제품 규칙과 안전 한도
-- 실행 중 설정 record와 Hermes timeout은 `current()`로 읽는다. LivePropertiesConfig, 기동 때 설정을 견주는 RunTimeoutCheck, 한 번 읽는 Hermes HTTP 클라이언트 두 타입만 예외이고 정확한 목록은 검사 코드가 갖는다.
+- 실행 중 설정 record와 Hermes timeout은 `current()`로 읽는다. LivePropertiesConfig와 quality 모듈의 QualityLivePropertiesConfig, 기동 때 설정을 견주는 RunTimeoutCheck, 한 번 읽는 Hermes HTTP 클라이언트 두 타입만 예외이고 정확한 목록은 검사 코드가 갖는다.
 
 결정과 근거는 [ADR-20261015 / package-layout](../../backend/docs/adr/ADR-20261015-package-layout.md)가, 책임과 실행 절차는 [code-architecture.md](../../backend/docs/code-architecture.md)가 갖는다.

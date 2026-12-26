@@ -4,7 +4,7 @@
 
 | 폴더 | 넣는 것 | 넣지 않는 것 |
 | --- | --- | --- |
-| `backend/` | Control Plane. Gradle 모듈 `shared`, `crypto`, `user`, `core`, `admin`, `app` 과 그 문서 | 서비스마다의 기능 |
+| `backend/` | Control Plane. Gradle 모듈 `shared`, `user`, `core`, `quality`, `admin`, `app` 과 그 문서 | 서비스마다의 기능 |
 | `web/` | Next.js 화면과 서버 라우트, 공용과 관리자 패키지, 웹 테스트 | 서비스마다의 기능 |
 | `hermes/` | Hermes 에 설치하는 plugin 과 profile 틀, 모델 provider 선언 | 플러그인, Hermes core 의 수정 |
 | `connectors/` | 플러그인과 그 배포 묶음 | 공통 장치 |
