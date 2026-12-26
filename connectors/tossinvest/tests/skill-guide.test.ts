@@ -442,6 +442,9 @@ test("투자 가설 스킬은 맞음이고 조건마다 연 공시가 있을 때
   expect(section).toContain('이유의 판정이 "맞음" 이고');
   expect(section).toContain("직접 연 공시의 링크와 날짜가 있을 때만 제안한다");
   expect(section).toContain('"틀림" 이나 "아직 모름" 이거나');
+  expect(section).toContain(
+    "답의 끝에서도 수량, 금액, 주문 방식을 묻거나 알려 달라고 하지 않는다",
+  );
 });
 
 test("투자 가설 스킬은 오래된 맞음 기록을 쓰지 않고, 기록을 쓸 때는 판정한 날을 보이고 시세를 새로 읽게 한다", () => {
