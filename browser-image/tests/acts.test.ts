@@ -1168,105 +1168,6 @@ test("조작은 Control Plane 이 읽은 창과 지금 화면이 다르거나 �
   assert.deepEqual(calls, []);
 });
 
-const entryBody = (extra: object = {}) => ({
-  actId: "entry-1",
-  tabId: "A",
-  documentUrl: URL_NOW,
-  document: DOCUMENT,
-  site: "example.org",
-  target: target("e1", "button", "간편인증"),
-  ownedSites: [],
-  pluginTabs: [],
-  excludedTabIds: [],
-  busyRootTabIds: { relay: [], login: [] },
-  ...extra,
-});
-const entryScreen = [{ ref: "e1", kind: "button", label: "간편인증" }];
-
-test("여는 항목 누르기는 이동을 끊는 장치와 새 창 감시를 켠 뒤에 누르고, 끈 다음 누른 뒤의 주소를 함께 답한다", async () => {
-  const calls: string[] = [];
-  const service = new ScreenService(fakeWindows(entryScreen, calls));
-  const result = await service.run(
-    "screen.entry",
-    entryBody(),
-    "tool",
-    signal(),
-  );
-  assert.deepEqual(result, {
-    tabId: "A",
-    clicked: true,
-    cut: 0,
-    closed: 0,
-    beforeUrl: URL_NOW,
-    document: DOCUMENT,
-    target: target("e1", "button", "간편인증"),
-    afterUrl: URL_NOW,
-  });
-  assert.deepEqual(calls, [
-    "guard on",
-    "watch",
-    "click",
-    "unwatch",
-    "guard off",
-  ]);
-});
-
-test("여는 항목 누르기는 읽은 창과 지금 화면이 다르거나 쓰는 중인 창이면 아무것도 하지 않고, 멈춤이 먼저 닿았으면 누르지 않는다", async () => {
-  const calls: string[] = [];
-  const service = new ScreenService(fakeWindows(entryScreen, calls));
-  await assert.rejects(
-    service.run("screen.entry", entryBody({ tabId: "B" }), "tool", signal()),
-    { code: "page_changed" },
-  );
-  await assert.rejects(
-    service.run(
-      "screen.entry",
-      entryBody({ excludedTabIds: ["A"] }),
-      "tool",
-      signal(),
-    ),
-    { code: "tab_in_use" },
-  );
-  await assert.rejects(
-    service.run("screen.entry", entryBody({ document: "0" }), "tool", signal()),
-    { code: "page_changed" },
-  );
-  for (const broken of [{ site: undefined }, { actId: undefined }])
-    await assert.rejects(
-      service.run("screen.entry", entryBody(broken), "tool", signal()),
-      { code: "internal" },
-    );
-  await service.run("screen.stop", { actId: "entry-1" }, "tool", signal());
-  const taken = await service.run(
-    "screen.entry",
-    entryBody(),
-    "tool",
-    signal(),
-  );
-  assert.deepEqual([taken.clicked, taken.stopped], [false, "taken"]);
-  assert.deepEqual(calls, []);
-});
-
-test("여는 항목을 누른 뒤 지키는 사이 마감이 오면 장치와 새 창 감시를 끄고 끝낸다", async () => {
-  const calls: string[] = [];
-  const deadline = new AbortController();
-  const service = new ScreenService(
-    fakeWindows(entryScreen, calls, { onClick: () => deadline.abort() }),
-  );
-  await assert.rejects(
-    service.run("screen.entry", entryBody(), "tool", deadline.signal),
-    DeadlineExceeded,
-  );
-  assert.deepEqual(calls.toSorted(), [
-    "click",
-    "drop",
-    "guard off",
-    "guard on",
-    "unwatch",
-    "watch",
-  ]);
-});
-
 test("읽은 뒤 폼 전송 방식이 바뀌거나 모델이 결제 단추를 검색이라고 적어도 누르지 않는다", async () => {
   for (const effect of ["blocked", "search:post", "link:other"]) {
     const screen = fakeScreen([
@@ -2042,9 +1943,11 @@ test(
       );
       assert.equal(
         (await perform([step(0, "type", { text: "바뀜" })])).done,
-        0,
+        1,
       );
-      assert.equal(await page.getByLabel("이름").inputValue(), "홍길동");
+      const { elements } = (await driver.read()) as { elements: Element[] };
+      assert.ok(elements.some((each) => each.effect === "locked"));
+      assert.equal(await page.getByLabel("이름").inputValue(), "바뀜");
     } finally {
       await browser.close();
     }
@@ -2228,7 +2131,7 @@ test(
           await article.perform(
             article.step("로그인", "click", { effect: "approved" }),
           ),
-          0,
+          1,
         );
       }
       const auth = await read();
@@ -2677,7 +2580,7 @@ test(
         <label><input type="checkbox" name="home">세대 구성 정보</label>`;
       for (const [field, locked] of [
         ["", false],
-        ['<label>비밀번호<input type="password"></label>', true],
+        ['<label>비밀번호<input type="password"></label>', false],
         ["<label>카드 유효기간<input></label>", true],
       ] as const) {
         await page.setContent(
@@ -2693,7 +2596,7 @@ test(
         for (const [idx, row] of rows.entries())
           assert.equal(
             raw.elements[idx].effect === "locked",
-            locked,
+            locked || row.label === "비밀번호",
             field + " " + row.label,
           );
         for (const row of rows.filter((each) =>

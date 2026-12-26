@@ -138,6 +138,10 @@ export const screenParts = () => {
     (el.getAttribute("type") || "").toLowerCase() === "password" ||
     SECRET_AUTOCOMPLETE.test(el.getAttribute("autocomplete") || "") ||
     secretName(name);
+  /** 비밀 칸 가운데 로그인의 비밀번호나 인증번호 칸인가. 카드번호, 유효기간, 보안코드 칸은 아니다. */
+  const loginSecret = (el, name) =>
+    !/cc-/i.test(el.getAttribute("autocomplete") || "") &&
+    !/보안\s*코드|카드|유효\s*기간|\bcvc\b|\bcvv\b/i.test(name);
   /** 앱에 넣을 코드나 인증번호 칸의 이름인가. */
   const CODE_LABEL =
     /인증\s*번호|인증\s*코드|숫자\s*코드|\botp\b|verification code/i;
@@ -152,7 +156,7 @@ export const screenParts = () => {
     el.getAttribute("placeholder") ||
     el.getAttribute("name") ||
     "";
-  /** 서버가 저장한 본인 정보를 넣은 결제 창인가(login-screen.ts 의 markIdentity). 사이트가 칸을 바꾸거나 다시 그려도 같은 문서면 참이다. */
+  /** 서버가 본인 정보를 넣은 창인가(login-screen.ts 의 markIdentity). 사이트가 칸을 바꾸거나 다시 그려도 같은 문서면 참이다. */
   const identityFilled = () =>
     document.documentElement.hasAttribute("data-fos-identity") ||
     performance.getEntriesByName("data-fos-identity").length > 0;
@@ -551,6 +555,7 @@ export const screenParts = () => {
     labelText,
     caption,
     secretName,
+    loginSecret,
     secretField,
     fieldName,
     identityFilled,

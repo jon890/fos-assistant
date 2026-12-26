@@ -80,7 +80,7 @@ export const pageCommand = ({
       ? row.reason === "payment" || (paymentScreen && !row.human_only)
       : !row.human_only &&
         (!dom.get(el, "form") || dom.get(el, "type") === "button")) &&
-    !protectedTarget(el, confirm);
+    !protectedTarget(el, confirm, true);
   const moved =
     !!seen &&
     !!row &&

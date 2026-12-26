@@ -7,7 +7,10 @@ import { setTimeout as pause } from "node:timers/promises";
 import type { CDPSession } from "playwright-core";
 import { type ElementCommand, playwrightDriver } from "../service/acts.ts";
 import { BrowserConnection, guardSession } from "../service/connection.ts";
-import { fetchGuard, type NavigationRequest } from "../service/entry.ts";
+import {
+  fetchGuard,
+  type NavigationRequest,
+} from "../service/document-guard.ts";
 import { submittableAddress } from "../service/page-address.ts";
 import { paymentNavigation } from "../service/payment-navigation.ts";
 import { screenRows } from "../service/targets.ts";

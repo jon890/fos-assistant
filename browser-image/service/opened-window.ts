@@ -9,10 +9,10 @@
 import type { CDPSession } from "playwright-core";
 import { setTimeout as pause } from "node:timers/promises";
 import {
-  type EntryGuard,
+  type NavigationGuard,
   fetchGuard,
   type NavigationRequest,
-} from "./entry.ts";
+} from "./document-guard.ts";
 import { submittableAddress } from "./page-address.ts";
 import type { ScreenCdp } from "./stream-cdp.ts";
 
@@ -47,7 +47,7 @@ class Child {
   loaded = false;
   /** 맨 위 문서가 마지막으로 움직인 때다. */
   moved = 0;
-  guard?: EntryGuard;
+  guard?: NavigationGuard;
   private readonly send: (method: string, params?: object) => Promise<unknown>;
   private readonly handlers = new Map<string, (event: never) => void>();
   private allowed: (url: string) => boolean = () => false;

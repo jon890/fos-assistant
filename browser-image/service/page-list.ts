@@ -263,7 +263,7 @@ export const pageList = ({
     if (
       (purchaseAssigned ? !locked : !paymentScreen) &&
       !authentication &&
-      !protectedTarget(el, true) &&
+      !protectedTarget(el, true, true) &&
       !row.disabled &&
       !row.readonly &&
       dom.attr(el, "aria-disabled") !== "true" &&

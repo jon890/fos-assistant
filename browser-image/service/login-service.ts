@@ -1,4 +1,4 @@
-import type { CDPSession, Page } from "playwright-core";
+import type { CDPSession } from "playwright-core";
 import { type Operation, type RequestParts } from "./protocol.ts";
 import { BrowserWindows } from "./windows.ts";
 import { ScreenFailure } from "./sites.ts";
@@ -19,7 +19,6 @@ import {
   keep,
   press,
 } from "./login-fill.ts";
-import { released } from "./login-release.ts";
 import { typedCodes } from "./typed-codes.ts";
 
 // HTTP 응답이 끝나도 CDP 명령은 남을 수 있다. 세션을 떼어 창 변경 대기열도 풀어 준다.
@@ -204,45 +203,6 @@ async function cookies(
   return { cleared: true };
 }
 
-/**
- * 값을 넣은 문서가 이 탭에 더는 없으면 지금 문서의 번호를 돌려준다. 넣은 문서의 번호와 최상위에 남긴 표시를 본다. 뒤로 가기로 연 새 문서는 번호도 표시도 없이
- * 넣은 값을 되살리므로, 끼워진 화면까지 뒤로 가기로 연 문서가 있으면 떠난 것으로 보지 않는다. 새로 고친 문서는 칸이 비어 있어 막지 않는다.
- */
-async function leftFor(session: CDPSession, filled: string[]) {
-  const { frameTree } = await session.send("Page.getFrameTree");
-  const frames: (typeof frameTree)["frame"][] = [];
-  const visit = (tree: typeof frameTree) => {
-    frames.push(tree.frame);
-    for (const child of tree.childFrames ?? []) visit(child);
-  };
-  visit(frameTree);
-  if (frames.some((frame) => filled.includes(frame.loaderId))) return null;
-  for (const frame of frames) {
-    const { executionContextId } = await session.send(
-      "Page.createIsolatedWorld",
-      { frameId: frame.id, worldName: "fos-login" },
-    );
-    const kept = await invoke(session, executionContextId, () => {
-      const [entry] = performance.getEntriesByType("navigation");
-      return (
-        (entry as PerformanceNavigationTiming | undefined)?.type ===
-          "back_forward" ||
-        (window === window.top &&
-          document.documentElement.hasAttribute("data-fos-login"))
-      );
-    });
-    if (kept) return null;
-  }
-  return frameTree.frame.loaderId;
-}
-
-/** 창의 모든 문서에 남은 값이 없으면 지금 문서의 번호를 돌려준다. 값을 넣은 기록이 없는 창에 쓴다. */
-async function emptyFor(page: Page, session: CDPSession) {
-  if (!page.url().startsWith("https://") || !(await released(page, session)))
-    return null;
-  return (await session.send("Page.getFrameTree")).frameTree.frame.loaderId;
-}
-
 export class LoginService {
   readonly windows: BrowserWindows;
   readonly watching = new Map<string, { tab: string; stop: () => void }>();
@@ -361,7 +321,9 @@ export class LoginService {
       const belongs = (id: string) =>
         id === r.tabId || w.order.ancestors(id).includes(r.tabId);
       const popups = tabs.filter((t) => t.id !== r.tabId && belongs(t.id));
-      if (tab || popups.length) check(w.isLogin(r.tabId));
+      // 간편인증을 그만두면 본인 정보를 넣은 작업 창을 닫는다
+      if ((tab || popups.length) && r.purpose !== "auth")
+        check(w.isLogin(r.tabId));
       const stop = await w.closeOpened(r.tabId);
       try {
         for (const watch of this.watching.values())
@@ -385,7 +347,8 @@ export class LoginService {
       return { tabId: opened.id };
     }
     const dedicated = w.isLogin(tab.id);
-    check(dedicated === ["login", "auth"].includes(r.purpose));
+    // 간편인증과 결제의 본인 정보는 비서가 준비한 작업 창에 넣는다
+    check(dedicated === (r.purpose === "login"));
     const active = await w.session(tab.id, signal);
     check(active);
     return withSession(active, signal, async (session) => {
@@ -394,20 +357,11 @@ export class LoginService {
       );
       switch (op) {
         case "login.release": {
-          // 팝업이 남았으면 값이 어디 있는지 알 수 없다. 확인하지 못하면 전용 창으로 둔다
-          check(!tabs.some((t) => w.order.ancestors(t.id).includes(tab.id)));
-          const filled = w.filled(tab.id);
-          // 넣은 기록이 없으면 떠났는지 볼 문서를 모른다. 사람이 직접 넣은 값일 수 있어 모든 문서에 남은 값이 없는지 본다
-          const left = () =>
-            filled.length
-              ? leftFor(session, filled)
-              : emptyFor(active.page, session);
-          const next = await left();
-          check(next);
-          // 뒤로 가기로 값이 든 문서가 되살아나지 않게 기록을 지우고, 그사이 문서가 바뀌었는지 다시 본다
-          await session.send("Page.resetNavigationHistory");
-          check((await left()) === next);
-          signal.throwIfAborted();
+          // 새로 연 화면을 비서의 작업 창으로 돌린다. 값을 넣은 적이 있는 창은 돌리지 않는다
+          check(
+            !w.filled(tab.id) &&
+              !tabs.some((t) => w.order.ancestors(t.id).includes(tab.id)),
+          );
           w.release(tab.id);
           for (const watch of [...this.watching.values()])
             if (watch.tab === tab.id) watch.stop();
@@ -465,9 +419,7 @@ export class LoginService {
         case "login.fill":
         case "login.auth":
           this.watching.get(tab.id + ":human")?.stop();
-          return fill(page, values!, (loaders) =>
-            w.markFilled(tab.id, loaders),
-          );
+          return fill(page, values!, () => w.markFilled(tab.id));
         default:
           invalid();
       }
