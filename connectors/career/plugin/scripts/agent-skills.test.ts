@@ -601,7 +601,8 @@ test("LinkedIn 반영 중 로그인 화면이 나오면 승인을 남긴 채 사
   // 사람이 고친 값은 덮거나 버리지 않는다. 편집 주소의 이름은 다른 계정으로 로그인해도 그대로라 확인이 되지 않는다.
   expect(login).toContain("덮거나 버리지 않고 멈춘다");
   expect(login).toContain("지금 로그인한 계정의 확인으로 쓰지 않는다");
-  expect(login).toContain("편집 화면을 새로 열어 「절마다 넣기」 1번부터 한다");
+  expect(login).toContain("넣던 절이 「대기」 면 편집 화면을 새로 열어 「절마다 넣기」 1번부터 한다");
+  expect(login).toContain("「저장 중」 이면 저장됐을 수 있으므로 채우지 않고");
   // 사이트가 막은 화면은 사람이 풀 일이 아니다. 같은 계정으로 되풀이해 열지 않는다.
   expect(login).toContain("LinkedIn 을 다시 열지 않는다");
 });
