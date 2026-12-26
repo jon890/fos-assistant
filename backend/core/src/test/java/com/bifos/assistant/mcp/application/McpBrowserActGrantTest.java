@@ -654,6 +654,18 @@ class McpBrowserActGrantTest {
     }
 
 
+    @Test
+    @DisplayName("조작하다 브라우저를 잠시 쓸 수 없게 되면 하지 않았다고 하지 않고 어디까지 했는지 화면에서 확인하라고 한다")
+    void unavailableBrowserDuringActAsksToCheckScreen() {
+        when(purchase.act(eq(caller), any(), eq(steps), eq(false), eq(log), eq(false))).thenThrow(new ApiException(ErrorCode.BROWSER_UNAVAILABLE, "restarting"));
+
+        var result = tools.act(caller, "T1", steps);
+
+        assertThat(result.get("isError")).isEqualTo(true);
+        assertThat(result.toString()).contains("act_unavailable", "어디까지 했는지");
+    }
+
+
     /** 앞서 보낸 결제의 결과를 주문 내역으로 확인하는 중으로 둔다. */
     private void awaitingPayment() {
         when(purchase.checkingOrders(caller)).thenReturn(Optional.of(new PurchaseActOutcome(true,

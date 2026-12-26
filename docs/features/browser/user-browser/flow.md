@@ -272,6 +272,9 @@ Chrome 은 정상 종료에서도 잠금을 남기고, 잠금에 앞 컨테이�
 
 Docker proxy 는 chunked 요청을 거절한다. 그래서 Control Plane 은 작은 제어 요청의 본문을 버퍼링해 실제 바이트 수를 `Content-Length` 로 보낸다.
 
+배포로 proxy 가 다시 만들어지는 동안처럼 proxy 에 닿지 못하거나 답을 받지 못하면 `BROWSER_UNAVAILABLE`(503)이다. 화면은 잠시 뒤 다시 시도하라고 알리고, 비서의 도구는 `unavailable` 로 끝나 로그인이 풀렸다고 하지 않는다.
+연결하지 못했으면 요청이 닿지 않은 것이고, 시간이 지났거나 도중에 끊겼으면 이미 처리됐을 수 있다. 코드는 같고 오류 글과 경고 로그(`unreachable`, `did not answer`)가 둘을 나눈다. 만들기와 지우기도 다시 보내지 않는다. 켜기와 끄기는 이 실패도 위 상태 전이대로 `FAILED` 로 두고 `BROWSER_START_FAILED`, `BROWSER_STOP_FAILED` 로 답하며, 처리됐는데 모르는 컨테이너는 다음 켜기와 상태 맞추기가 라벨로 찾아 지운다.
+
 ### API(사용자 브라우저)
 
 모두 웹의 서버 라우트를 거치고 요청자는 토큰의 사용자다.

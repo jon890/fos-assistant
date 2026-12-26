@@ -2,6 +2,7 @@ package com.bifos.assistant.connector.connection.domain;
 
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
+import com.bifos.assistant.hermes.domain.ConnectorScheduledWrite;
 import java.util.Set;
 
 /**
@@ -19,6 +20,7 @@ import java.util.Set;
  * @param replacesPending 새 승인 줄을 만들 때 같은 사용자의 같은 연결, 같은 도구의 앞선 {@code PENDING} 줄을 닫는가. 승인을 받는
  * 도구만 참일 수 있다
  * @param secretArguments 기록과 로그에서 값을 가릴 인자의 이름(ADR-20261225 / plugin-secret-arguments). 배열과 객체 안의 같은 이름도 뜻한다
+ * @param scheduledWrite 사람이 허용하면 예약 작업에 열어도 되는 쓰기의 선언. 없으면 null 이고 닫힌 도구다. 이 값만으로 쓰기가 열리지 않는다
  */
 public record ToolPolicy(
     ToolRisk risk,
@@ -30,7 +32,8 @@ public record ToolPolicy(
     boolean attendedOnly,
     boolean paymentContext,
     boolean replacesPending,
-    Set<String> secretArguments) {
+    Set<String> secretArguments,
+    ConnectorScheduledWrite scheduledWrite) {
 
     public ToolPolicy {
         identifiers = identifiers == null ? Set.of() : Set.copyOf(identifiers);
@@ -41,7 +44,7 @@ public record ToolPolicy(
     /** 앞선 승인 대기 줄을 닫지 않는 도구다. */
     public ToolPolicy(ToolRisk risk, ToolApproval approval, String title, boolean grantable, Set<String> identifiers,
         boolean conversationGrantable, boolean attendedOnly, boolean paymentContext) {
-        this(risk, approval, title, grantable, identifiers, conversationGrantable, attendedOnly, paymentContext, false, Set.of());
+        this(risk, approval, title, grantable, identifiers, conversationGrantable, attendedOnly, paymentContext, false, Set.of(), null);
     }
 
 

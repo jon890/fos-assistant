@@ -2183,6 +2183,29 @@ class McpBrowserTabToolsTest {
     }
 
 
+    @Test
+    @DisplayName("오른 금액을 거절한 구매에서 주문서를 다시 읽으면 기다리라고 하지 않고, 거절됐으니 다시 묻지 말고 끝내라고 알린다")
+    void tellsDeclinedPriceOnOrderSheet() throws Exception {
+        startPurchasePlan();
+        var caller = owners.resolve(PROFILE, root, root);
+        choosePurchaseInCurrentTask(caller);
+        cdp.pageRead = page("https://mail.example.com/inbox", """
+            {"ref":"e1","kind":"button","label":"결제하기","delegatable":true,"effect":"locked"}""");
+        call("browser_page_read", json.createObjectNode());
+        var offer = offers.list(current(dad), conversation.id()).getFirst();
+        var order = submission(offer.offerId());
+        ((ObjectNode)order.path("submission")).put("revision", offer.lastChoice().revision()).put("orderTotalKrw", 18901).put("chargeKrw", 18901);
+        assertThat(text(call("browser_page_act", order))).contains("price_confirmation_required");
+        var raised = offers.list(current(dad), conversation.id()).getFirst();
+        offers.confirmPrice(current(dad), raised.offerId(), raised.lastChoice().revision(), false);
+        openPaymentScreen();
+
+        assertPaymentScreenStep("사용자가 오른 금액으로 결제하지 않기로 했다", "다시 묻지 않고");
+        assertThat(candidates.receive(caller, cup(false))).contains("오른 금액으로 결제하지 않기로 했다").doesNotContain("사람이 고를 카드");
+        assertThat(service.acts).isEmpty();
+    }
+
+
     /** 고르기 전에 넘긴 주문서를 사람이 닫고 묶음이 그 상태가 된 때를 만든다. 하위 작업 번호를 준다. */
     private Long answeredSheet(PaymentPhase phase) throws Exception {
         return answeredSheet(phase, "BUY");

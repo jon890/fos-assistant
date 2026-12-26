@@ -29,7 +29,7 @@ import com.bifos.assistant.skill.library.application.SkillService;
 import com.bifos.assistant.skill.usage.application.SkillUsageQuery;
 import com.bifos.assistant.skill.usage.application.dto.SkillUsageSummary;
 import com.bifos.assistant.skill.usage.application.dto.UserSkillUsage;
-import com.bifos.assistant.skill.usage.domain.ExecutionSkillUse;
+import com.bifos.assistant.skill.usage.domain.entity.ExecutionSkillUse;
 import com.bifos.assistant.skill.library.domain.SkillBundle;
 import com.bifos.assistant.skill.usage.domain.type.SkillUseSource;
 import com.bifos.assistant.skill.usage.infra.ExecutionSkillUseRepository;

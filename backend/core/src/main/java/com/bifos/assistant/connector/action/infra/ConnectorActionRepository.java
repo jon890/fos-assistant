@@ -330,6 +330,10 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
         Long conversationId, Long userId, ActionStatus status);
 
 
+    /** 그 대화에 만든 승인 줄의 수다. 상태는 승인 줄에만 있어, 승인 없이 지나가거나 막힌 호출의 줄은 세지 않는다. */
+    long countByConversationIdAndUserIdAndStatusIsNotNull(Long conversationId, Long userId);
+
+
     /** 그 대화에서 그 상태이고 주인이 아직 확인하지 않은 줄이다. 확인하지 않은 {@code UNKNOWN} 을 늘 카드로 그리려고 읽는다. */
     List<ConnectorAction> findByConversationIdAndUserIdAndStatusAndAcknowledgedAtIsNullOrderByIdAsc(
         Long conversationId, Long userId, ActionStatus status);

@@ -1,0 +1,1 @@
+관리자가 고른 기간의 평가를 모아 읽는 `GET /api/v1/admin/quality/evals/overview`(합계, 까닭, 계속 막히는 문항, 묶음, 모델, 도는 중인 평가), 앞 결과와 비교하는 `/evals/{publicId}/comparison`, 문항 목록과 문항 하나를 읽는 `/eval-bundles/{bundleId}/questions` 와 `/questions/{questionId}` 를 더한다. 멈춘 차례의 칸은 아직 늘 null 이다.

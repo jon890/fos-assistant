@@ -185,12 +185,16 @@ class BrowserLoginDriverTest {
     }
 
 
-    private BrowserLoginDriver driver(BrowserTabControl tabs, BrowserLoginHold hold, BrowserWorkPages work) {
+    private LoginReads reads(BrowserTabControl tabs, BrowserLoginHold hold) {
         BrowserScreenLink screens = mock(BrowserScreenLink.class);
         when(screens.tabs(any())).thenAnswer(call -> new BrowserScreenLink.Done<>(new BrowserScreenLink.Tabs(null,
             cdp.pages.stream().map(page -> new BrowserScreenLink.Tab(page.id(), page.url())).toList())));
-        LoginReads reads = new LoginReads(tabs, new BrowserUsage(), hold, service, screens);
-        return new BrowserLoginDriver(tabs, hold, new BrowserUsage(), agentTabs, work, reads, service, mock(SiteDisplayRefresh.class));
+        return new LoginReads(tabs, new BrowserUsage(), hold, service, screens);
+    }
+
+
+    private BrowserLoginDriver driver(BrowserTabControl tabs, BrowserLoginHold hold, BrowserWorkPages work) {
+        return new BrowserLoginDriver(tabs, hold, new BrowserUsage(), agentTabs, work, reads(tabs, hold), service, mock(SiteDisplayRefresh.class));
     }
 
 
@@ -426,6 +430,23 @@ class BrowserLoginDriverTest {
         assertThat(cdp.closed).containsExactly(loginTab.tab());
         assertThat(loginHold.held(OWNER)).isFalse();
         assertThat(turns.request(OWNER, "turn:2", null, false).granted()).as("자리를 잃은 일을 이어 가는 turn 은 빈 줄에서 바로 받는다").isTrue();
+    }
+
+
+    @Test
+    @DisplayName("브라우저 관리 proxy 에 닿지 못하는 동안 마침 단추를 누르면 로그인을 확인하지 못했다고 하지 않고 브라우저를 잠시 쓸 수 없다고 알린다")
+    void finishDuringProxyRestartReportsUnavailableBrowser() {
+        BrowserTabControl tabs = mock(BrowserTabControl.class);
+        when(tabs.running(browser(OWNER))).thenThrow(new ApiException(ErrorCode.BROWSER_UNAVAILABLE, "restarting"));
+        BrowserLoginDriver unreachable = driver(tabs, loginHold, workPages);
+        TestClock clock = new TestClock();
+        LoginCards cards = BrowserLoginsTest.cards(unreachable, mock(SavedLogins.class));
+        LoginJudging judging = new JudgeDoubles().judging(new LoginScreens(unreachable, reads(tabs, loginHold), service, loginHold), cards, clock);
+        BrowserLogins logins = new BrowserLogins(unreachable, judging, mock(LoginFill.class), mock(LoginSubmitWatch.class), mock(LoginKeepRecords.class),
+            cards, BrowserLoginsTest.passthroughSteps(), clock);
+
+        assertThatThrownBy(() -> new CardLoginFinish(logins, judging).confirmApproval(browser(OWNER), UUID.randomUUID(), "STUCK", 41L, () -> false))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_UNAVAILABLE));
     }
 
 

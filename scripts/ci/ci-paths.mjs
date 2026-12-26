@@ -125,7 +125,7 @@ export const RULES = [
   // 브라우저 검사가 Control Plane 을, E2E 가 Control Plane 과 web/src 를 띄운다.
   [/^backend\//, ["backend", "browser", "e2e", "quality"]],
   [/^web\//, ["web", "browser", "e2e", "quality"]],
-  // 커리어 모듈의 설치 단위(plugin/)와 로컬 실행기 소스(scripts/, config/, public/)는 hermes-connectors 가 검사한다.
+  // 커리어 모듈의 설치 단위(plugin/)와 로컬 실행기 소스(scripts/, config/, public/)는 hermes-python 이 검사한다.
   [/^connectors\/career\//, ["hermes"]],
   // 플러그인 카드 검사가 실제 manifest 와 아이콘을 읽는다.
   [
@@ -176,7 +176,7 @@ export const RULES = [
   ],
   // 로컬 스택 자체는 CI 에서 띄우지 않고, 옆에 둔 테스트만 저장소 단위 검사가 돌린다.
   [/^infra\/local\//, NONE],
-  // 실제 서버 이미지의 파비콘 변환 검사는 backend-login-icon-image job 이 부른다. 아래 넓은 규칙보다 위에 둔다.
+  // 실제 서버 이미지의 파비콘 변환 검사는 backend-mysql 1/2 job 이 부른다. 아래 넓은 규칙보다 위에 둔다.
   [/^scripts\/dev\/check-login-icon-image\.ts$/, ["backend"]],
   // 여기 적힌 테스트용 mcp SDK 버전을 hermes-python 의 테스트가 Hermes 의 고정 버전과 비교한다.
   [/^scripts\/dev\/check-local-actions\.ts$/, ["hermes"]],
