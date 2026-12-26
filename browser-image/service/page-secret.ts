@@ -140,6 +140,8 @@ export const pageSecret = ({ submittableAddress, parts, traits }) => {
   const pressable = `${named},[tabindex]`;
   const toggles =
     "input[type=radio],input[type=checkbox],[role=radio],[role=checkbox],[role=switch]";
+  // 펼친 선택지다. 라디오, 체크 칸과 함께 키로 세지 않는다
+  const choices = "option,[role=listbox] [role=option]";
   const withShadow = (elements) =>
     Array.from(elements).flatMap((el) => {
       const inner = dom.shadow(el);
@@ -174,13 +176,27 @@ export const pageSecret = ({ submittableAddress, parts, traits }) => {
     // 상자 하나가 키 여럿을 감싸기도 한다. 상자의 가운데를 누르면 그 자리의 키가 눌리므로 안의 글이나 그림을 센다.
     // 초점만 받는 상자는 약관처럼 긴 글을 굴려 보는 자리일 수 있어 짧은 글만 센다
     const keysIn = (el) => {
-      const inner = countIn(el, keyLike);
+      const within = (found) =>
+        !!found && found !== el && dom.contains(el, found);
+      // 상자 안의 선택지, 라디오와 체크 칸, 칸마다 하나씩 딸린 이름표는 밖에서 셀 때처럼 뺀다
+      const count = (found) =>
+        countIn(el, (each) => {
+          if (!found(each)) return false;
+          if (within(dom.closest(each, `${toggles},${choices}`))) return false;
+          const label = dom.closest(each, "label");
+          return !(
+            within(label) &&
+            labels(each) &&
+            dom.get(label, "control").labels?.length === 1
+          );
+        });
+      const inner = count(keyLike);
       return Math.max(
         1,
-        countIn(el, dom.matches(el, named) ? textual : keyLike),
+        count(dom.matches(el, named) ? textual : keyLike),
         // 단추와 링크에 든 빈 요소 몇 개는 아이콘이다
         dom.matches(el, "button,a") && inner < MIN_KEYS ? 0 : inner,
-        countIn(el, (each) => dom.matches(each, "img")),
+        count((each) => dom.matches(each, "img")),
       );
     };
     // 칸의 이름표인가. 키패드를 감싼 것은 이름표로 보지 않는다
@@ -198,11 +214,15 @@ export const pageSecret = ({ submittableAddress, parts, traits }) => {
       if (!cell || !dom.matches(cell, "td")) return false;
       if (cell !== el && cell.childElementCount !== 1) return false;
       const table = dom.closest(cell, "table");
-      return Array.from(dom.all(table, "th")).some(
-        (head) =>
-          dom.closest(head, "table") === table &&
-          visible(head) &&
-          !!wordsOf(head),
+      // 스크립트로 그린 화면에는 표 밖의 td 도 있다
+      return (
+        !!table &&
+        Array.from(dom.all(table, "th")).some(
+          (head) =>
+            dom.closest(head, "table") === table &&
+            visible(head) &&
+            !!wordsOf(head),
+        )
       );
     };
     let count = 0;
@@ -210,8 +230,7 @@ export const pageSecret = ({ submittableAddress, parts, traits }) => {
     const digits = new Set();
     for (const el of [...withShadow(dom.all(form, "*")), ...outside]) {
       // 라디오와 체크 칸, 거기에 딸린 이름표, 펼친 선택지는 키가 아니다
-      if (dom.matches(el, `${toggles},option`)) continue;
-      if (dom.closest(el, "[role=listbox] [role=option]")) continue;
+      if (dom.matches(el, toggles) || dom.closest(el, choices)) continue;
       if (dom.matches(el, "label") && labels(el)) continue;
       if (dom.matches(el, "area")) {
         count += 1;
@@ -247,9 +266,10 @@ export const pageSecret = ({ submittableAddress, parts, traits }) => {
         continue;
       }
       const words = wordsOf(el);
+      // 0 부터 9 까지 모두 있는지는 제목 칸이 있는 표 안에서도 본다
+      if (/^[0-9]$/.test(words)) digits.add(words);
       if (words.length > 8 || dom.matches(el, "legend,th") || tableText(el))
         continue;
-      if (/^[0-9]$/.test(words)) digits.add(words);
       if (keySized(el)) plain.push(dom.box(el));
     }
     const near = (a, b) => Math.abs(a - b) <= Math.max(8, a / 4);
