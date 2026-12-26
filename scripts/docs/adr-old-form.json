@@ -58,5 +58,5 @@
   "ADR-20261214-purchase-last-choice.md": "ADR-20261208 / purchase-approval-boundary를 대체한다. 마지막 선택과 금액 안내, 인증 만료 때 한 번만 다시 누르는 조건을 두 경로에 적용한다. ADR-20261128 / agent-browser의 구매 탭 조작 카드, ADR-20261129 / plugin-safety-boundary의 구매 승인과 금액 대조, ADR-20261213 / api-plugins-browser-playbooks의 로그인과 결제 규칙을 부분 대체한다",
   "ADR-20261225-mcp-tool-registry.md": "",
   "ADR-20261225-shared-crypto-modules.md": "`crypto` 를 따로 두는 부분은 바뀌어 `shared` 모듈에 합쳤다",
-  "ADR-20261226-instructions-in-db.md": "아직 구현하지 않음"
+  "ADR-20261226-instructions-in-db.md": "일부 구현(공통 지침 한 절)"
 }

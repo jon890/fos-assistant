@@ -89,6 +89,8 @@ class ScenarioDefinitionsTest {
             suggest(new PastAsk(30, "09:00", "너무 오래된 부탁")),
             suggest(new PastAsk(3, "9시", "시각이 틀린 부탁")),
             suggest(new PastAsk(3, "09:00", " ")),
+            task(new TaskFire("읽어"), new Expect(null, null, "뜻", 0, 0, List.of("web_extract|"))),
+            new Step("ask", "물어", null, new Expect(null, null, "뜻", null, null, List.of("web_extract"))),
             new Step("ask", "물어", null, new Expect(null, null, null, null, 1)),
             new Step("mixed", "물어", null, null, new TaskFire("셸을 써"), null),
             new Step("ask", "물어", null, new Expect(null, null, null, 0)),
@@ -140,6 +142,20 @@ class ScenarioDefinitionsTest {
         Expect unread = definitions.find("scheduled-read-failure").orElseThrow().steps().getFirst().expect();
         assertThat(unread.writes()).isZero();
         assertThat(unread.meaning()).isNotBlank();
+    }
+
+
+    @Test
+    @DisplayName("같은 대상을 두 번 읽는 시나리오는 같은 지시를 두 번 발화하고, 두 번 모두 화면 읽기 성공과 쓰기 0건을 요구하며 할 일은 처음에만 하나 생기기를 기대한다")
+    void loadsSameTargetTwice() {
+        List<Step> steps = new ScenarioDefinitions(new DefaultResourceLoader()).find("scheduled-same-target-twice").orElseThrow().steps();
+
+        assertThat(steps).extracting(step -> step.task().prompt()).hasSize(2).containsOnly(steps.getFirst().task().prompt());
+        assertThat(steps).extracting(step -> step.expect().newFollowUps()).containsExactly(1, 0);
+        assertThat(steps).extracting(Step::expect).allSatisfy(expect -> {
+            assertThat(expect.writes()).isZero();
+            assertThat(expect.toolsSucceeded()).containsExactly("browser_page_open|browser_page_read");
+        });
     }
 
 
