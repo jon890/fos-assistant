@@ -275,7 +275,7 @@ public class LoginPages {
     /** 판단이 비서가 눌러도 된다고 고른 요소의 서명이다. */
     private static Set<String> presses(LoginJudgment read, LoginScreenDigest digest) {
         Map<Integer, String> signatures = digest.signatures();
-        return read.presses().stream().map(signatures::get).filter(Objects::nonNull).collect(Collectors.toUnmodifiableSet());
+        return read.presses().stream().map(signatures::get).filter(Objects::nonNull).map(AimedScreen::steady).collect(Collectors.toUnmodifiableSet());
     }
 
 

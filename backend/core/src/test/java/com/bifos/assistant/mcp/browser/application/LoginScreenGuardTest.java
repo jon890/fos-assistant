@@ -112,13 +112,22 @@ class LoginScreenGuardTest {
 
 
     @Test
-    @DisplayName("앱에 넣을 코드가 보이는 화면의 누르기는 로그인 화면이어도 판단 없이 받아 승인 뒤의 확인을 비서가 누르고, 로그인 카드가 기다리는 탭은 그대로 거절한다")
-    void codeScreenClickAllowed() {
-        assertThat(guard.check(caller, "T1", List.of("e5"), LoginTouch.CODE_PRESS).refusal()).isEmpty();
-        verifyNoInteractions(pages);
+    @DisplayName("앱에 넣을 코드가 보이는 화면에서도 판단이 고른 확인과 새 코드 단추만 받고, 간편 로그인과 로그인 제출은 거절한다. 로그인 화면이 아니면 본인 인증으로 넘기지 않고 받는다")
+    void codeScreenClickIsJudged() {
+        BrowserKey browserKey = caller.browserKey();
+        when(pages.screen(browserKey, 31L, 30L, "T1", false, List.of("e5")))
+            .thenReturn(new LoginScreenCheck(ScreenVerdict.LOGIN, "https://login.example.com/", true, "example.com", false, false, false, true));
+        when(pages.screen(browserKey, 31L, 30L, "T1", false, List.of("e6"))).thenReturn(check(ScreenVerdict.LOGIN));
+        when(pages.screen(browserKey, 31L, 30L, "T1", false, List.of("e7"))).thenReturn(check(ScreenVerdict.NOT_LOGIN));
+        when(pages.screen(browserKey, 31L, 30L, "T1", false, List.of("e8"))).thenReturn(check(ScreenVerdict.FAILED));
+
+        assertThat(guard.check(caller, "T1", List.of("e5"), LoginTouch.CODE_PRESS)).as("확인").isEqualTo(LoginTouchDecision.LOGIN_PRESS);
+        assertThat(text(guard.check(caller, "T1", List.of("e6"), LoginTouch.CODE_PRESS).refused())).as("고르지 않은 단추").contains("login_screen");
+        assertThat(guard.check(caller, "T1", List.of("e7"), LoginTouch.CODE_PRESS)).as("로그인 화면이 아님").isEqualTo(LoginTouchDecision.LOGIN_PRESS);
+        assertThat(text(guard.check(caller, "T1", List.of("e8"), LoginTouch.CODE_PRESS).refused())).as("판단 실패").contains("login_check_failed");
 
         when(requests.waiting(7L, "T1")).thenReturn(true);
-        assertThat(text(guard.check(caller, "T1", List.of("e5"), LoginTouch.CODE_PRESS).refusal().orElseThrow())).contains("login_screen");
+        assertThat(text(guard.check(caller, "T1", List.of("e5"), LoginTouch.CODE_PRESS).refused())).as("카드가 기다리는 탭").contains("login_screen");
     }
 
 

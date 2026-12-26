@@ -525,6 +525,25 @@ class LoginPagesTest {
     }
 
 
+    @Test
+    @DisplayName("새 코드 받기 단추에 적힌 남은 시간이 바뀌어도 앞서 허용한 같은 단추로 보고, 다른 숫자가 다르면 다른 단추로 본다")
+    void pressSurvivesTheCountdown() {
+        judge.answer.set("{\"login\": true, \"stage\": \"approval\", \"paymentScreen\": false, \"codeButtons\": [1]}");
+        when(elements.aimed(eq(browser(USER)), eq("T1"), any())).thenReturn(Optional.of(new AimedScreen(renew("새 코드 받기 (02:59)"), Map.of("e1", 1))));
+        assertThat(aim("e1").wayPress()).isTrue();
+
+        when(elements.aimed(eq(browser(USER)), eq("T1"), any())).thenReturn(Optional.of(new AimedScreen(renew("새 코드 받기 (01:07)"), Map.of("e1", 1))));
+        assertThat(aim("e1").wayPress()).as("남은 시간만 바뀜").isTrue();
+        assertThat(judge.runs).hasSize(1);
+        assertThat(AimedScreen.steady("카드 1")).isNotEqualTo(AimedScreen.steady("카드 2"));
+    }
+
+
+    private static LoginScreenDigest renew(String label) {
+        return new LoginScreenDigest("https://login.example.com/", "로그인", 1, List.of(), List.of(new LoginScreenDigest.Element(1, "button", "", "", label)), List.of());
+    }
+
+
     private LoginScreenCheck aim(String... refs) {
         return pages.screen(browser(USER), ORIGIN, ROOT, "T1", false, List.of(refs));
     }

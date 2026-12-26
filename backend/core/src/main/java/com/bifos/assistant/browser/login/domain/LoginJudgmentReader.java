@@ -218,7 +218,8 @@ public final class LoginJudgmentReader {
 
 
     /**
-     * 비서가 눌러도 되는 요소다(스펙 REQ31 의 2026-12-26 개정). 코드나 QR 을 여는 방법 탭과, 화면을 가린 안내 창의 닫기다. 같은 번호를 제출, 간편 로그인, 동의,
+     * 비서가 눌러도 되는 요소다(스펙 REQ31 의 2026-12-26 개정). 코드나 QR 을 여는 방법 탭, 화면을 가린 안내 창의 닫기, 코드가 보이는
+     * 화면의 승인 뒤 확인과 새 코드 받기다. 같은 번호를 제출, 간편 로그인, 동의,
      * 계정 같은 다른 쓰임으로도 적은 답은 어느 쪽이 맞는지 알 수 없어 뺀다. 동의나 계정 고르기를 함께 묻는 화면, 간편 로그인 제공자의 화면, 로그인을 막은 화면이면
      * 모두 뺀다. 다른 사이트로 가는 링크는 같은 로그인 화면의 탭이 아니라 뺀다.
      */
@@ -229,7 +230,8 @@ public final class LoginJudgmentReader {
         }
         Stream<Integer> tabs = ways.options().stream().filter(way -> way.kind().onPhone()).map(JudgedWays.Option::press).filter(Objects::nonNull);
         Stream<Integer> closes = root.path("dismiss").valueStream().filter(n -> screen.opener(n, "dismiss")).map(JsonNode::asInt);
-        return Stream.concat(tabs, closes).distinct().filter(n -> {
+        Stream<Integer> code = root.path("codeButtons").valueStream().filter(n -> screen.candidate(n, "codeButtons")).map(JsonNode::asInt);
+        return Stream.of(tabs, closes, code).flatMap(Function.identity()).distinct().filter(n -> {
             boolean alone = screen.staysOnSite(n) && clear(root, n) && !provider(root, n) && !usedElsewhere(root, n);
             if (!alone) {
                 screen.dropped.add("presses");

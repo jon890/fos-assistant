@@ -723,7 +723,7 @@ class LoginJudgmentReaderTest {
 
     @ParameterizedTest(name = "[{index}] {0}")
     @MethodSource("pressCases")
-    @DisplayName("비서가 눌러도 되는 것은 코드와 QR 을 여는 탭, 안내 창 닫기뿐이다. 간편 로그인, 제출, 동의, 계정 고르기, 결제 화면, 다른 사이트 링크가 섞이면 누르지 못한다")
+    @DisplayName("비서가 눌러도 되는 것은 코드와 QR 을 여는 탭, 안내 창 닫기, 코드 화면의 확인과 새 코드 받기뿐이다. 간편 로그인, 제출, 동의, 계정 고르기, 결제 화면, 다른 사이트 링크가 섞이면 누르지 못한다")
     void readsPresses(String name, String answer, List<Integer> expected) {
         LoginScreenDigest digest = new LoginScreenDigest("https://login.example.com/", "로그인", 1, List.of(new LoginScreenDigest.Text(1, "안내")),
             List.of(new LoginScreenDigest.Element(1, "button", "submit", "", "일회용 번호"), new LoginScreenDigest.Element(2, "button", "", "", "QR"),
@@ -743,6 +743,8 @@ class LoginJudgmentReaderTest {
         return Stream.of(
             Arguments.of("코드 탭, QR 탭, 닫기", site + "\"ways\": [{\"kind\": \"code\", \"n\": 1}, {\"kind\": \"qr\", \"n\": 2}], \"dismiss\": [3]", List.of(1, 2, 3)),
             Arguments.of("방법이 하나뿐인 화면의 닫기", site + "\"dismiss\": [3]", List.of(3)),
+            Arguments.of("코드가 보이는 화면의 확인과 새 코드 받기", site + "\"codeButtons\": [2, 3]", List.of(2, 3)),
+            Arguments.of("간편 로그인과 제출을 코드 화면의 단추로도 적은 답", site + "\"submit\": 1, \"providers\": [{\"n\": 4, \"site\": \"kakao.com\"}], \"codeButtons\": [1, 4]", List.of()),
             Arguments.of("아이디 탭과 간편 로그인은 받지 않는다", site + "\"providers\": [{\"n\": 4, \"site\": \"kakao.com\"}], \"ways\": [{\"kind\": \"id\", \"n\": 1}, "
                 + "{\"kind\": \"provider\", \"n\": 4}]", List.of()),
             Arguments.of("간편 로그인 단추를 코드 탭으로도 적은 답", site + "\"providers\": [{\"n\": 1, \"site\": \"kakao.com\"}], " + code, List.of()),

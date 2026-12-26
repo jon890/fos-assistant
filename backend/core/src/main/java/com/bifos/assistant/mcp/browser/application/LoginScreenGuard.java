@@ -82,17 +82,14 @@ public class LoginScreenGuard {
 
     /**
      * {@link #refusal(McpCaller, String, List)} 와 같은 순서로 보되, 누르기 가운데 로그인 화면에서도 받는 것이 있다(사용자 결정 2026-12-26, 스펙 REQ31).
-     * 코드가 보이는 화면에서는 승인 뒤의 "확인" 이나 새 코드 단추를 받는다. 그 밖의 로그인 화면에서는 판단이 고른 요소만 받는다. 앱 코드나 QR 을 여는 방법 탭과
-     * 화면을 가린 안내 창의 닫기다. 열린 로그인 카드가 기다리는 탭은 모두 거절한다.
+     * 판단이 고른 요소만 받는다. 앱 코드나 QR 을 여는 방법 탭, 화면을 가린 안내 창의 닫기, 코드가 보이는 화면의 승인 뒤 "확인" 과 새 코드 받기다. 간편 로그인과
+     * 로그인 제출은 코드가 보이는 화면에서도 받지 않는다. 열린 로그인 카드가 기다리는 탭은 모두 거절한다.
      *
      * @throws com.bifos.assistant.shared.error.ApiException 사람이 「직접 할게요」 로 브라우저를 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
      */
     public LoginTouchDecision check(McpCaller caller, String tabId, List<String> refs, LoginTouch touch) {
         if (requests.waiting(caller.user().id(), tabId)) {
             return new LoginTouchDecision(loginRefusal(), false);
-        }
-        if (touch == LoginTouch.CODE_PRESS) {
-            return LoginTouchDecision.LOGIN_PRESS;
         }
         Optional<Boolean> listed = listed(caller, tabId);
         if (listed.isEmpty()) {
@@ -104,8 +101,9 @@ public class LoginScreenGuard {
         }
         LoginScreenCheck seen = pages.screen(caller.browserKey(), caller.originExecution().id(), caller.originExecution().treeRootId(), tabId, false, refs);
         return switch (seen.verdict()) {
-            case NOT_LOGIN, BLOCKED -> LoginTouchDecision.PASSED;
-            case LOGIN -> touch == LoginTouch.PRESS && seen.wayPress() ? LoginTouchDecision.LOGIN_PRESS : new LoginTouchDecision(loginRefusal(), false);
+            // 코드가 보이는 화면이면 로그인 화면이 아니라고 보아도 본인 인증 넘기기로 보내지 않는다
+            case NOT_LOGIN, BLOCKED -> touch == LoginTouch.CODE_PRESS ? LoginTouchDecision.LOGIN_PRESS : LoginTouchDecision.PASSED;
+            case LOGIN -> touch != LoginTouch.CHANGE && seen.wayPress() ? LoginTouchDecision.LOGIN_PRESS : new LoginTouchDecision(loginRefusal(), false);
             case LIMIT -> new LoginTouchDecision(refuse(resources, CHECK_LIMIT, resources.text(BrowserToolText.LOGIN_CHECK_LIMIT_MESSAGE)), false);
             // 오류 페이지와 열지 않은 로그인 화면은 비서가 로그인을 요청한 물음에만 답하는 값이라 여기로 오지 않는다
             case UNREADABLE, FAILED, NOT_HTTPS, PAGE_ERROR, NOT_OPENED ->

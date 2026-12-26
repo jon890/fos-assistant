@@ -39,7 +39,7 @@ import java.util.function.UnaryOperator;
  * @param title 사람이 할 일이 남은 화면(승인, 사람 할 일)의 이름인 글 덩어리. 카드 제목이 "무엇이 떴는지" 를 화면 글 그대로 보인다. 없으면 null 이다
  * @param flow 고리의 경로를 고르는 답(넘어가는 중, 어느 서비스의 화면, 끝, 스스로 누를 단추). docs/features/browser/in-chat-login/flow.md 의 「로그인 고리」
  * @param ways 고를 로그인 방법과 앱에 옮길 코드, QR. 없으면 {@link JudgedWays#NONE} 이다
- * @param presses 비서가 눌러도 되는 요소. 코드나 QR 을 여는 방법 탭과 로그인 화면을 가린 안내 창의 닫기뿐이고, 답에서 다른 쓰임이 없는 것만 남긴다
+ * @param presses 비서가 눌러도 되는 요소. 코드나 QR 을 여는 방법 탭, 로그인 화면을 가린 안내 창의 닫기, 코드가 보이는 화면의 확인과 새 코드 받기뿐이고, 답에서 다른 쓰임이 없는 것만 남긴다
  */
 public record LoginJudgment(
     boolean login, JudgeStage stage, Integer username, Integer password, Integer submit, List<Provider> providers, Integer code,
