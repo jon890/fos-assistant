@@ -137,7 +137,7 @@ stateDiagram-v2
 
 ### 맡긴 일 카드의 상태 모델
 
-카드는 저장하지 않는다. 대화의 실행 줄과 판정 줄을 읽어 조회할 때 만든다(spec DECISION11, ADR-074 의 지금 화면과 같은 방식). `GET /api/v1/chat/conversations/{conversationId}/tasks` 가 카드 목록과 다시 읽을 시각(`recheckAt`)을 함께 준다. 구현은 `DelegatedTaskCards` 다.
+카드는 저장하지 않는다. 대화의 실행 줄과 판정 줄을 읽어 조회할 때 만든다(spec DECISION11). `GET /api/v1/chat/conversations/{conversationId}/tasks` 가 카드 목록과 다시 읽을 시각(`recheckAt`)을 함께 준다. 구현은 `DelegatedTaskCards` 다.
 
 하위 작업으로 나눠 맡긴 일(일)은 일 하나가 카드 하나다. 카드 상태는 하위 작업 줄의 상태로 정하고, 하위 작업 실행과 그 판정 줄은 아래 표의 맡긴 일 카드에 들지 않는다. 하위 작업의 넘기기를 닫은 뒤의 turn 도 묶지 않는다. 일 카드의 칸과 상태 계산, 카드가 되는 때는 [큰 작업 카드 설계](../../agent/multi-task-card/design.md) 의 "카드 응답" 이 갖고, 구현은 `WorkTaskCards` 다.
 
@@ -179,7 +179,7 @@ stateDiagram-v2
 
 ### PR1 이 함께 고치는 문서
 
-스펙의 "함께 고칠 문서" 가운데 넘기기가 닫히는 때를 적은 곳과, 같은 규칙을 적은 ADR 과 스키마 문서다. [ADR-20261111 / connector-handoff](../../../adr/ADR-20261111-connector-handoff.md) 는 결정 표의 닫기 행을 대체된 부분으로 적고, [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `handoff_closed_at` 뜻을 고친다. 적용된 마이그레이션의 컬럼 주석은 고치지 않는다([docs/glossary.md](../../../glossary.md)). [네이버 쇼핑 스펙](../../connectors/naver-shopping/spec.md) 의 DECISION24 와 [설계](../../connectors/naver-shopping/design.md) 의 넘기기 흐름, [사용자 브라우저](../../browser/user-browser/flow.md) 의 "대화 위 화면" 을 고친다. `chat.md` 와 `attention.md` 는 맡긴 일 카드가 생기는 PR2 가 고친다.
+스펙의 "함께 고칠 문서" 가운데 넘기기가 닫히는 때를 적은 곳과, 같은 규칙을 적은 ADR 과 스키마 문서다. [ADR-20261111 / connector-handoff](../../../adr/ADR-20261111-connector-handoff.md) 는 결정 표의 닫기 행을 대체된 부분으로 적고, [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `handoff_closed_at` 뜻을 고친다. 적용된 마이그레이션의 컬럼 주석은 고치지 않는다([docs/glossary.md](../../../glossary.md)). [사용자 브라우저](../../browser/user-browser/flow.md) 의 "대화 위 화면" 을 고친다. `chat.md` 와 `attention.md` 는 맡긴 일 카드가 생기는 PR2 가 고친다.
 
 ## 실패와 일관성
 
