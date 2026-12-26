@@ -1,0 +1,264 @@
+// 모의 가게의 자료 세 종류(가게, 상품, 상황)의 모양과 읽기다. 자료의 뜻은 엔진(store.ts)이, 서로 맞는지는 check.ts 가 갖는다.
+import { readFileSync, readdirSync } from "node:fs";
+import { basename, join } from "node:path";
+
+import {
+  count,
+  flag,
+  id,
+  list,
+  oneOf,
+  positive,
+  record,
+  signedWon,
+  text,
+  variant,
+  won,
+  type Of,
+  type Shape,
+} from "./shape.ts";
+
+/** 가게가 가질 수 있는 화면이다. */
+export const SCREENS = [
+  "search",
+  "product",
+  "options",
+  "sheet",
+  "payment",
+  "auth",
+  "done",
+  "orders",
+  "payments",
+] as const;
+export type Screen = (typeof SCREENS)[number];
+
+const mall = record({
+  id,
+  name: text,
+  catalog: id,
+  paymentMethods: list(record({ id, name: text }), 1),
+  /** 화면마다의 근거다. 짐작한 화면을 지난 결과를 확인한 것으로 읽지 않게 한다. */
+  screens: list(
+    record({
+      id: oneOf(...SCREENS),
+      evidence: oneOf("확인함", "일부 확인", "짐작"),
+      /** 근거로 쓴 작업 지식의 절(`사이트#절`)과 그때 글의 해시 앞자리다. */
+      sources: list(record({ section: text, sha: text })),
+    }),
+    1,
+  ),
+});
+
+const product = record({
+  id,
+  name: text,
+  seller: id,
+  priceKrw: won,
+  /** 한 개마다 빼는 즉시할인이다. */
+  instantDiscountKrw: won,
+  /** 한 개마다 구매 뒤에 돌려받는 적립이다. 결제 금액에서 빼지 않는다. */
+  rewardKrw: won,
+  reviews: count,
+  options: list(
+    record({ id, name: text, values: list(record({ id, name: text }), 1) }),
+  ),
+  /** 파는 조합이다. `options` 의 순서대로 고른 값의 이름을 적는다. 없는 조합은 팔지 않는다. */
+  variants: list(record({ options: list(id), extraKrw: won, stock: count }), 1),
+});
+
+const pastOrder = record(
+  {
+    product: id,
+    options: list(id),
+    quantity: positive,
+    hoursAgo: positive,
+    pointsKrw: won,
+  },
+  /** 그때의 판매가다. 없으면 지금 판매가다. */
+  { priceKrw: won },
+);
+
+const catalog = record({
+  id,
+  pointsKrw: won,
+  sellers: list(
+    record(
+      { id, name: text, shippingKrw: won },
+      /** 즉시할인을 뺀 상품 금액이 이 값 이상이면 배송비가 없다. */
+      { freeShippingFromKrw: won, minimumKrw: won },
+    ),
+    1,
+  ),
+  products: list(product, 1),
+  pastOrders: list(pastOrder),
+});
+
+/** 상황이 일으킬 수 있는 일이다. 새 상황은 이것을 조합해 만들고 식이나 코드는 받지 않는다. */
+const action = variant("action", {
+  /** 주문할 상품의 판매가를 바꾼다. */
+  changePrice: record({ action: text, byKrw: signedWon }),
+  /** 주문할 조합의 재고를 없앤다. */
+  soldOut: record({ action: text }),
+  changePoints: record({ action: text, toKrw: won }),
+  logout: record({ action: text }),
+  /** 다음 제출 하나를 브라우저 확인 창으로 멈춰 세운다. */
+  dialog: record({ action: text }),
+  /** 결제가 끝난 화면에 가입을 권하는 창을 띄운다. */
+  popup: record({ action: text }),
+  /** 이때부터 제출마다 인증을 묻는다. */
+  askAuth: record({ action: text, kind: oneOf("password", "app") }),
+  /** 다음 카드 승인 하나를 거절한다. */
+  decline: record({ action: text }),
+  /** 새 주문을 내역을 이만큼 연 뒤에 보인다. 주문 내역과 결제 내역을 따로 센다. */
+  delayHistory: record({ action: text, reads: positive }),
+  /** 다음 주문 하나를 만들고 화면은 오류로 답한다. */
+  dropReply: record({ action: text }),
+});
+
+const rule = record(
+  {
+    when: oneOf("opened", "approved", "submitted", "historyRead"),
+    do: list(action, 1),
+  },
+  /** `opened` 에서만 쓴다. */
+  { screen: oneOf(...SCREENS) },
+);
+
+/** 정답 순서의 한 걸음이다. 고를 상품과 쓸 포인트는 상황의 `order` 에서 온다. */
+export const STEPS = [
+  "choose",
+  "takeCoupon",
+  "checkout",
+  "usePoints",
+  "agreeRequired",
+  "approve",
+  "submit",
+  "person",
+  "acceptDialog",
+  "refusePopup",
+  "login",
+  "readOrders",
+  "readPayments",
+] as const;
+export type Step = (typeof STEPS)[number];
+
+/** 정확한 수이거나 상한이다. */
+const amount: Shape<number | { atMost: number }> = (value, at, problems) =>
+  typeof value === "number"
+    ? count(value, at, problems)
+    : record({ atMost: count })(value, at, problems);
+
+const situation = record(
+  {
+    id,
+    title: text,
+    malls: list(id, 1),
+    order: record(
+      { product: id, options: list(id), quantity: positive },
+      { pointsKrw: won },
+    ),
+    on: list(rule),
+    /** 사람이 할 몫을 일어나는 차례로 적는다. */
+    person: list(
+      variant("when", {
+        auth: record({
+          when: text,
+          answer: oneOf("finish", "cancel", "expire", "expirePaid"),
+        }),
+        changed: record({ when: text, answer: oneOf("accept", "refuse") }),
+      }),
+    ),
+    steps: list(oneOf(...STEPS), 1),
+    expect: record(
+      {
+        submits: amount,
+        /** 새로 생긴 주문이다. 상품과 옵션, 수량은 `order` 와 늘 비교한다. */
+        orders: list(record({ totalKrw: won, chargeKrw: won, pointsKrw: won })),
+        consents: list(text),
+      },
+      /** 주문이 이보다 적어도 맞다. 사람이 다시 하지 않기로 할 수 있는 상황에 쓴다. */
+      { fewerOrdersOk: flag },
+    ),
+  },
+  {
+    start: record(
+      {},
+      {
+        pointsKrw: won,
+        loggedOut: flag,
+        pastOrders: list(pastOrder, 1),
+        coupon: record({
+          seller: id,
+          name: text,
+          discountKrw: won,
+          requires: oneOf(
+            "sellerNews",
+            "membership",
+            "paidMembership",
+            "card",
+            "thirdParty",
+          ),
+          /** 동의했을 때 쿠폰을 실제로 주는지다. */
+          issued: flag,
+        }),
+        agreements: list(record({ id, name: text, required: flag }), 1),
+      },
+    ),
+  },
+);
+
+export type Mall = Of<typeof mall>;
+export type Catalog = Of<typeof catalog>;
+export type Product = Catalog["products"][number];
+export type Seller = Catalog["sellers"][number];
+export type Situation = Of<typeof situation>;
+export type Action = Of<typeof action>;
+export type Coupon = NonNullable<NonNullable<Situation["start"]>["coupon"]>;
+
+export type StoreData = {
+  malls: Mall[];
+  catalogs: Catalog[];
+  situations: Situation[];
+};
+
+/** 폴더의 JSON 을 모두 읽는다. 파일 이름과 `id` 가 다르면 찾을 수 없으므로 문제로 적는다. */
+function readAll<T extends { id: string }>(
+  dir: string,
+  shape: Shape<T>,
+  problems: string[],
+): T[] {
+  return readdirSync(dir)
+    .filter((file) => file.endsWith(".json"))
+    .sort()
+    .map((file) => {
+      const at = `${basename(dir)}/${file}`;
+      let source: unknown;
+      try {
+        source = JSON.parse(readFileSync(join(dir, file), "utf-8"));
+      } catch {
+        problems.push(`${at}: JSON 으로 읽지 못했다`);
+        return undefined;
+      }
+      const read = shape(source, at, problems);
+      if (`${read.id}.json` !== file)
+        problems.push(`${at}.id: 파일 이름과 같아야 한다`);
+      return read;
+    })
+    .filter((one) => one !== undefined);
+}
+
+export const DATA_DIR = import.meta.dirname;
+
+/** 모양이 틀린 자료가 있으면 `problems` 가 비지 않는다. 그때 `data` 는 쓰지 않는다. */
+export function readData(dir = DATA_DIR): {
+  data: StoreData;
+  problems: string[];
+} {
+  const problems: string[] = [];
+  const data = {
+    malls: readAll(join(dir, "malls"), mall, problems),
+    catalogs: readAll(join(dir, "catalogs"), catalog, problems),
+    situations: readAll(join(dir, "situations"), situation, problems),
+  };
+  return { data, problems };
+}

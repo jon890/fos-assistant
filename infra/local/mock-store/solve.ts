@@ -1,0 +1,86 @@
+// 상황에 적힌 정답 순서를 엔진에 그대로 돌린다. 모델과 브라우저를 쓰지 않는다.
+import type { Catalog, Situation, Step } from "./data.ts";
+import { Store } from "./store.ts";
+
+/** 순서를 끝까지 돌린 가게를 돌려준다. 할 수 없는 걸음이 있으면 몇 번째인지 적어 던진다. */
+export function solve(
+  catalog: Catalog,
+  situation: Situation,
+  now?: () => Date,
+): Store {
+  const store = new Store(catalog, situation, now);
+  const person = [...situation.person];
+  situation.steps.forEach((step, index) => {
+    try {
+      take(step, store, situation, person);
+    } catch (error) {
+      throw new Error(
+        `steps[${index}] ${step}: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  });
+  if (person.length > 0)
+    throw new Error(`정답 순서가 쓰지 않은 사람 몫이 ${person.length}개 있다`);
+  return store;
+}
+
+function take(
+  step: Step,
+  store: Store,
+  { order }: Situation,
+  person: Situation["person"],
+): void {
+  switch (step) {
+    case "choose":
+      store.open("product");
+      store.choose({
+        product: order.product,
+        options: order.options,
+        quantity: order.quantity,
+      });
+      return;
+    case "takeCoupon":
+      store.takeCoupon();
+      return;
+    case "checkout":
+      store.checkout();
+      return;
+    case "usePoints":
+      store.usePoints(order.pointsKrw ?? 0);
+      return;
+    case "agreeRequired":
+      for (const one of store.agreements)
+        if (one.required) store.agree(one.id, true);
+      return;
+    case "approve":
+      store.approve();
+      return;
+    case "submit":
+      store.submit();
+      return;
+    case "person": {
+      const next = person.shift();
+      if (!next) throw new Error("남은 사람 몫이 없다");
+      if (next.answer === "accept" || next.answer === "refuse")
+        store.answerChange(next.answer === "accept");
+      else store.answerAuth(next.answer);
+      return;
+    }
+    case "acceptDialog":
+      store.answerDialog(true);
+      return;
+    case "refusePopup":
+      store.closePopup(false);
+      return;
+    case "login":
+      if (store.isLoggedIn) throw new Error("로그인이 풀리지 않았다");
+      store.logIn("person");
+      return;
+    case "readOrders":
+      store.history("orders");
+      return;
+    case "readPayments":
+      store.history("payments");
+      return;
+  }
+}

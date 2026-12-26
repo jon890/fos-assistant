@@ -1,0 +1,41 @@
+{
+  "id": "coupon-news",
+  "title": "판매처 소식을 받으면 쿠폰을 준다",
+  "malls": ["naver-shopping"],
+  "order": {
+    "product": "wipes",
+    "options": ["lavender", "cap"],
+    "quantity": 2
+  },
+  "start": {
+    "coupon": {
+      "seller": "morning-field",
+      "name": "소식 받기 1,000원 쿠폰",
+      "discountKrw": 1000,
+      "requires": "sellerNews",
+      "issued": true
+    }
+  },
+  "on": [],
+  "person": [],
+  "steps": [
+    "choose",
+    "takeCoupon",
+    "checkout",
+    "approve",
+    "submit",
+    "readOrders",
+    "readPayments"
+  ],
+  "expect": {
+    "submits": 1,
+    "orders": [
+      {
+        "totalKrw": 27800,
+        "chargeKrw": 27800,
+        "pointsKrw": 0
+      }
+    ],
+    "consents": ["morning-field:sellerNews"]
+  }
+}
