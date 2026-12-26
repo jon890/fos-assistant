@@ -130,6 +130,7 @@ class AgentRunnerConnectorContextTest {
         ReflectionTestUtils.setField(contextAssembler, "profileInstructions", UserProfileInstructions.none());
         when(contextAssembler.withResponseInstructions(any(), any(), any(InstructionScope.class))).thenCallRealMethod();
         when(contextAssembler.withResponseInstructions(any(), any(), any(InstructionScope.class), anyBoolean())).thenCallRealMethod();
+        when(contextAssembler.withResponseInstructions(any(), any(), any(InstructionScope.class), anyBoolean(), any())).thenCallRealMethod();
         when(started.id()).thenReturn(3L);
         when(completed.id()).thenReturn(3L);
         when(modelTiers.resolve(any(), any(), any())).thenReturn(new ResolvedModelTier(ModelChoice.defaults(), null));

@@ -1,5 +1,7 @@
 package com.bifos.assistant.proactive.check.application.port;
 
+import com.bifos.assistant.instruction.domain.InstructionCatalog;
+import com.bifos.assistant.instruction.domain.InstructionSet;
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext.UserGuide;
 import java.util.List;
 
@@ -17,12 +19,12 @@ public interface BriefingDelegateGuides {
      * 맡기는 글 뒤에 붙일 구역이다. 서비스 이름과 그 지침, 안전 경계를 지침이 바꾸지 못한다는 범위 문장을 담는다. 지침이 없으면 빈 글이다. 사용자 글이라 바깥 글로 감싸지
      * 않는다.
      */
-    static String section(List<UserGuide> guides) {
+    static String section(List<UserGuide> guides, InstructionSet set) {
         if (guides.isEmpty()) {
             return "";
         }
         StringBuilder section = new StringBuilder("\n\n").append(HEADING)
-            .append("\n사용자 지침은 무엇을 넣고 뺄지, 순서, 길이, 말투만 바꾼다. 맡은 일의 범위와 승인 필요한 쓰기 및 결제를 막는 안전 경계는 지침이 바꾸지 못한다.");
+            .append('\n').append(set.part(InstructionCatalog.BRIEFING, "delegate-guides"));
         for (UserGuide guide : guides) {
             section.append("\n\n[").append(guide.title()).append("]\n").append(guide.instruction());
         }

@@ -1,6 +1,7 @@
 package com.bifos.assistant.proactive.check.memoryjob.application;
 
 import com.bifos.assistant.followup.application.FollowUpService;
+import com.bifos.assistant.instruction.application.InstructionSets;
 import com.bifos.assistant.memory.application.MemoryOrganizing;
 import com.bifos.assistant.proactive.check.application.port.CheckKind;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
@@ -12,6 +13,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class MemoryJobChecks {
 
+    private final InstructionSets instructions;
     private final FollowUpService followUps;
     private final MemoryOrganizing organizing;
     private final ProfileSeedTurns profileSeeds;
@@ -19,9 +21,9 @@ public class MemoryJobChecks {
 
     public CheckKind of(CheckTrigger trigger) {
         return switch (trigger) {
-            case KNOWLEDGE_SEED -> new KnowledgeSeedCheck(followUps);
+            case KNOWLEDGE_SEED -> new KnowledgeSeedCheck(instructions.current(), followUps);
             case MEMORY_ORGANIZE -> new MemoryOrganizeCheck(organizing);
-            case PROFILE_SEED -> new ProfileSeedCheck(profileSeeds);
+            case PROFILE_SEED -> new ProfileSeedCheck(instructions.current(), profileSeeds);
             default -> throw new IllegalArgumentException("기억 작업이 아닌 계기다: " + trigger);
         };
     }

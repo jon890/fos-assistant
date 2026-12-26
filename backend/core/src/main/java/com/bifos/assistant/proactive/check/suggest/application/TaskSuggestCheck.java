@@ -1,5 +1,7 @@
 package com.bifos.assistant.proactive.check.suggest.application;
 
+import com.bifos.assistant.instruction.domain.InstructionCatalog;
+import com.bifos.assistant.instruction.domain.InstructionSet;
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext.Delegate;
 import com.bifos.assistant.proactive.check.application.dto.CheckKindAnswer;
 import com.bifos.assistant.proactive.check.application.dto.CheckNow;
@@ -16,6 +18,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 class TaskSuggestCheck implements CheckKind {
 
+    private final InstructionSet set;
     private final List<Delegate> delegates;
     private final SuggestContext context;
     private final TaskSuggestReceiver receiver;
@@ -42,14 +45,20 @@ class TaskSuggestCheck implements CheckKind {
 
 
     @Override
+    public InstructionSet instructionSet() {
+        return set;
+    }
+
+
+    @Override
     public String instructions(ProactiveCheck check) {
-        return TaskSuggestInstructions.taskSuggest(context);
+        return TaskSuggestInstructions.taskSuggest(set, context);
     }
 
 
     @Override
     public String input(ProactiveCheck check, CheckNow now) {
-        return TaskSuggestInput.of(context, now.instant(), now.zone(), now.zoneName());
+        return TaskSuggestInput.of(set.part(InstructionCatalog.TASK_SUGGESTIONS, "opening"), context, now.instant(), now.zone(), now.zoneName());
     }
 
 

@@ -5,7 +5,7 @@ import lombok.NoArgsConstructor;
 
 /**
  * 모든 실행의 공통 지시문에 넣는 「정리된 결과」 절이다. 가져온 기록을 세고 더하는 답이 결론 문장 뒤에 결과 블록을 두게 한다. 아침 브리핑이 이 블록
- * 하나에 답을 담으라는 규칙은 브리핑 실행의 지시({@code BriefingInstructions.BRIEFING_RULES})만 갖는다. 모든 실행에 브리핑을 적으면 같은
+ * 하나에 답을 담으라는 규칙은 브리핑 실행의 지시({@code briefing} 지시문)만 갖는다. 모든 실행에 브리핑을 적으면 같은
  * 기본 대화의 예약 작업 답이 브리핑 형식을 따라 한다.
  * 쓰는 자리와 모양의 기준은 {@code docs/features/chat/warm-companion/spec.md} 의 REQ7, REQ8, DECISION4, DECISION19 이고, 결정은 ADR-20261203 / result-block 이 갖는다.
  * 상품 후보와 항목 사진 칸(image)은 {@code docs/features/chat/result-photo/spec.md} 가 갖는다.

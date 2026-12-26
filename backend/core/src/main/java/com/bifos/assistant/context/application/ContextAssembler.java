@@ -12,6 +12,7 @@ import com.bifos.assistant.context.application.dto.ContextSource;
 import com.bifos.assistant.context.application.dto.InstructionScope;
 import com.bifos.assistant.context.application.dto.MemorySearchPlacement;
 import com.bifos.assistant.context.config.ContextProperties;
+import com.bifos.assistant.instruction.domain.InstructionSet;
 import com.bifos.assistant.memory.application.port.MemoryContextBudgets;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.application.dto.MemoryContextBudget;
@@ -154,8 +155,19 @@ public class ContextAssembler implements OmittedMemories {
      * @param personStartedAnswer 「딸린 기록 맞추기」 와 「이어서 할 일」 절을 넣는가. 사람이 시작한 일의 대화 답과 결과 답이면 범위와 상관없이 참이다
      */
     public AssembledContext withResponseInstructions(AssembledContext context, CurrentUser user, InstructionScope scope, boolean personStartedAnswer) {
+        return withResponseInstructions(context, user, scope, personStartedAnswer, null);
+    }
+
+
+    /**
+     * 실행의 다른 글을 이미 만든 지시문 한 벌로 공통 지침도 만드는 조립이다.
+     *
+     * @param set 이 실행이 고른 한 벌. null 이면 지금 판이다
+     */
+    public AssembledContext withResponseInstructions(
+        AssembledContext context, CurrentUser user, InstructionScope scope, boolean personStartedAnswer, InstructionSet set) {
         // 범위마다 다른 절과 기억 글을 뒤에 두어 실행마다 같은 앞부분을 길게 한다
-        ComposedInstructions shared = sharedInstructions.compose(user.groupId(), scope, personStartedAnswer);
+        ComposedInstructions shared = sharedInstructions.compose(user.groupId(), scope, personStartedAnswer, set);
         String instructions = shared.text() + profileInstructions.sectionFor(user.id(), scope);
         if (context.instructions() != null && !context.instructions().isBlank()) {
             instructions += ContextBudgetWriter.SEPARATOR + context.instructions();

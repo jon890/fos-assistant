@@ -2,6 +2,8 @@ package com.bifos.assistant.proactive.check.briefing.application;
 
 import com.bifos.assistant.chat.reply.domain.NoticeSummary;
 import com.bifos.assistant.chat.turn.application.dto.CheckAnswer;
+import com.bifos.assistant.instruction.domain.InstructionCatalog;
+import com.bifos.assistant.instruction.domain.InstructionSet;
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext;
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext.Delegate;
 import com.bifos.assistant.proactive.check.application.dto.CheckKindAnswer;
@@ -28,8 +30,7 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 class BriefingCheck implements CheckKind {
 
-    static final String OPENING = "아침 브리핑을 시작한다. Control Plane 지시대로 오늘 아침에 처리하면 좋을 것을 골라 알린다.";
-
+    private final InstructionSet set;
     private final List<Delegate> delegates;
     private final BriefingContext context;
     private final BriefingFinish finish;
@@ -63,15 +64,21 @@ class BriefingCheck implements CheckKind {
 
 
     @Override
+    public InstructionSet instructionSet() {
+        return set;
+    }
+
+
+    @Override
     public String instructions(ProactiveCheck check) {
-        return BriefingInstructions.briefing(context);
+        return BriefingInstructions.briefing(set, context);
     }
 
 
     /** 시각과 맡길 수 있는 에이전트 code, 그날의 재료를 넣는다. 기억 문맥은 지시문의 Memory 구역이 준다. */
     @Override
     public String input(ProactiveCheck check, CheckNow now) {
-        return OPENING + "\n\n지금 시각: " + now.text()
+        return set.part(InstructionCatalog.BRIEFING, "opening") + "\n\n지금 시각: " + now.text()
             + "\n\n이번에 맡길 수 있는 에이전트 code: "
             + (delegates.isEmpty() ? "없음" : delegates.stream().map(Delegate::code).collect(Collectors.joining(", ")))
             + BriefingInput.sections(context, now.localTime().toLocalDate().minusDays(1), now.zone(), now.zoneName());

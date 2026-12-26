@@ -3,6 +3,8 @@ package com.bifos.assistant.proactive.check.memoryjob.application;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
+import com.bifos.assistant.instruction.domain.InstructionCatalog;
+import com.bifos.assistant.instruction.domain.InstructionSet;
 import com.bifos.assistant.proactive.check.application.dto.CheckKindAnswer;
 import com.bifos.assistant.proactive.check.application.dto.CheckNow;
 import com.bifos.assistant.proactive.check.application.port.CheckKind;
@@ -17,10 +19,10 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 class KnowledgeSeedCheck implements CheckKind {
 
-    static final String OPENING = "개인 지식 처음 채우기를 시작한다. Control Plane 지시대로 지식 문서를 남긴다.";
     /** 입력에 넣는 열린 할 일 제목의 최대 수다. 만든 순서로 앞에서부터 넣는다. */
     static final int FOLLOW_UPS_MAX = 30;
 
+    private final InstructionSet set;
     private final FollowUpService followUps;
 
 
@@ -31,8 +33,14 @@ class KnowledgeSeedCheck implements CheckKind {
 
 
     @Override
+    public InstructionSet instructionSet() {
+        return set;
+    }
+
+
+    @Override
     public String instructions(ProactiveCheck check) {
-        return MemoryJobInstructions.KNOWLEDGE_SEED_RULES;
+        return set.part(InstructionCatalog.KNOWLEDGE_SEED, "rules");
     }
 
 
@@ -48,7 +56,7 @@ class KnowledgeSeedCheck implements CheckKind {
             .limit(FOLLOW_UPS_MAX)
             .map(title -> "- " + title)
             .toList();
-        return OPENING + "\n\n지금 시각: " + now.localTime().toLocalDateTime().withNano(0)
+        return set.part(InstructionCatalog.KNOWLEDGE_SEED, "opening") + "\n\n지금 시각: " + now.localTime().toLocalDateTime().withNano(0)
             + " (" + now.zoneName() + ")\n\n열린 할 일\n"
             + (titles.isEmpty() ? "없음" : ExternalData.wrap(String.join("\n", titles)));
     }
