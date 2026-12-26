@@ -17,6 +17,7 @@ import com.bifos.assistant.chat.conversation.domain.RoomResult;
 import com.bifos.assistant.chat.conversation.domain.RoomResults;
 import com.bifos.assistant.chat.conversation.domain.SentParts;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
+import com.bifos.assistant.chat.conversation.domain.type.SteerState;
 import com.bifos.assistant.chat.conversation.domain.type.TextSource;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.nextturn.application.dto.PendingResumeCancelled;
@@ -60,6 +61,7 @@ import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.LongProactiveCheckTimeouts;
 import com.bifos.assistant.testsupport.MysqlCase;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
+import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
@@ -146,6 +148,9 @@ class WatchTaskTest extends ProactiveTestSupport {
 
     @Autowired
     AgentExecutionRepository executions;
+
+    @Autowired
+    ExecutionQuestions questions;
 
     @Autowired
     WorkDelegations works;
@@ -649,6 +654,86 @@ class WatchTaskTest extends ProactiveTestSupport {
 
 
     @Test
+    @DisplayName("인용을 주지 않으면 이번 사용자 글을 서버가 붙여 만들고 고치며, 같은 글로 두 번 고쳐도 한 번만 저장한다. 단추가 넣은 글은 붙이지 않는다")
+    void attachesThisMessageWithoutQuotes() {
+        Long ask = say(ASK);
+        assertThat(requests.create(user, originOf(ask), watchInput()).body()).containsEntry("status", "created");
+        assertThat(onlyWatch().requestMessageIds()).containsExactly(ask);
+
+        Long change = say("두 자리 말고 세 자리로");
+        Long turn = originOf(change);
+        for (String instruction : List.of("세 자리를 본다", "토요일의 세 자리를 본다")) {
+            assertThat(requests.update(user, turn, TITLE, based(changed(instruction, List.of(), List.of()), TITLE), false).body())
+                .containsEntry("status", "updated");
+            assertThat(onlyWatch().instruction()).isEqualTo(instruction);
+        }
+        assertThat(onlyWatch().requestMessageIds()).containsExactly(ask, change);
+
+        Long pressed = messages.save(ChatMessage.fromUser(room(), user.id(), "네 자리로 바꿔 줘", clock.instant())
+            .withSentParts(SentParts.of(TextSource.BUTTON, "네 자리로 바꿔 줘", clock.instant()))).id();
+        assertThat(requests.update(user, originOf(pressed), TITLE, based(changed("네 자리를 본다", List.of(), List.of()), TITLE), false).body())
+            .containsEntry("status", "request_quotes");
+        assertThat(onlyWatch().requestMessageIds()).containsExactly(ask, change);
+    }
+
+
+    @Test
+    @DisplayName("답이 도는 중에 끼워 넣은 글도 이번 글로 함께 붙이고, 전달하지 못한 글은 붙이지 않는다")
+    void attachesSteeredMessagesOfTheTurn() {
+        Long ask = say(ASK);
+        Long turn = originOf(ask);
+        Long steered = steer(turn, "두 자리 말고 세 자리로", SteerState.DELIVERED);
+        steer(turn, "네 자리로", SteerState.NOT_DELIVERED);
+
+        assertThat(requests.create(user, turn, watchInput()).body()).containsEntry("status", "created");
+        assertThat(onlyWatch().requestMessageIds()).containsExactly(ask, steered);
+
+        Long later = steer(turn, "다섯 자리로", SteerState.DELIVERED);
+        assertThat(requests.update(user, turn, TITLE, based(changed("다섯 자리를 본다", List.of(), List.of()), TITLE), false).body())
+            .containsEntry("status", "updated");
+        assertThat(onlyWatch().requestMessageIds()).containsExactly(ask, steered, later);
+    }
+
+
+    @Test
+    @DisplayName("단추가 넣은 글로 열었거나 질문이 없는 turn 은 끼워 넣은 글만으로 만들지 않고 인용을 받는다. 고칠 때는 끼워 넣은 글을 더한다")
+    void asksForQuotesWhenOnlySteeredTextIsTyped() {
+        Long pressed = messages.save(ChatMessage.fromUser(room(), user.id(), "시작할게요", clock.instant())
+            .withSentParts(SentParts.of(TextSource.BUTTON, "시작할게요", clock.instant()))).id();
+        Long turn = originOf(pressed);
+        Long steered = steer(turn, "오전만", SteerState.DELIVERED);
+        Long unasked = origin();
+        steer(unasked, "오전만", SteerState.DELIVERED);
+
+        for (Long execution : List.of(turn, unasked)) {
+            assertThat(requests.create(user, execution, watchInput()).body()).containsEntry("status", "request_quotes");
+        }
+        assertThat(tasks.findByOwnerUserIdAndKindAndStateNotOrderByIdDesc(user.id(), TaskKind.WATCH, TaskState.ARCHIVED)).isEmpty();
+
+        Long ask = say(ASK);
+        assertThat(requests.create(user, originOf(ask), watchInput()).body()).containsEntry("status", "created");
+        assertThat(requests.update(user, turn, TITLE, based(changed("오전만 본다", List.of(), List.of()), TITLE), false).body())
+            .containsEntry("status", "updated");
+        assertThat(onlyWatch().requestMessageIds()).containsExactlyInAnyOrder(ask, steered);
+    }
+
+
+    @Test
+    @DisplayName("앞 turn 에서 넘어와 함께 연 말풍선과, 같은 질문을 이어 간 앞 실행에 끼운 글도 부탁으로 붙인다")
+    void attachesCarriedMessagesAndEarlierRunsOfTheQuestion() {
+        Long ask = say(ASK);
+        Long carried = say("토요일만");
+        Long first = originOf(ask);
+        questions.carry(first, List.of(carried));
+        Long steered = steer(first, "세 자리로", SteerState.DELIVERED);
+        Long continued = originOf(ask);
+
+        assertThat(requests.create(user, continued, watchInput()).body()).containsEntry("status", "created");
+        assertThat(onlyWatch().requestMessageIds()).containsExactly(ask, carried, steered);
+    }
+
+
+    @Test
     @DisplayName("다른 사용자의 대화나 다른 대화의 글은 인용으로 인정하지 않는다")
     void refusesQuotesFromElsewhere() {
         say("이 대화의 말");
@@ -897,6 +982,24 @@ class WatchTaskTest extends ProactiveTestSupport {
 
     private TaskToolResult create(String title, String cron, String... quotes) {
         return requests.create(user, origin(), new TaskToolInput(title, INSTRUCTION, cron, null, null, null, true, List.of(quotes), List.of(), null));
+    }
+
+
+    private static TaskToolInput watchInput() {
+        return new TaskToolInput(TITLE, INSTRUCTION, HOURLY, null, null, null, true, List.of(), List.of(), null);
+    }
+
+
+    private Long steer(Long execution, String text, SteerState state) {
+        return messages.save(ChatMessage.fromSteer(room(), user.id(), text, execution, state, null, clock.instant())).id();
+    }
+
+
+    /** 그 사용자 글로 시작한 실행이다. */
+    private Long originOf(Long messageId) {
+        Long execution = origin();
+        assertThat(questions.link(execution, messageId)).isTrue();
+        return execution;
     }
 
 
