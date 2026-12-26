@@ -634,6 +634,27 @@ test(
         ],
         ["이름 없는 키패드", field + keys(Array(12).fill(""), 3)],
         [
+          "줄마다 높이가 다른 이름 없는 키패드",
+          `${field}<div style="display:grid;grid-template-columns:repeat(3,40px)">${Array.from(
+            { length: 12 },
+            (_, index) =>
+              `<button style="height:${40 + Math.floor(index / 3) * 4}px"></button>`,
+          ).join("")}</div>`,
+        ],
+        [
+          "단추마다 같은 말의 그림만 있는 키패드",
+          field +
+            keys(Array(12).fill('<img alt="키" width="9" height="9">'), 3),
+        ],
+        [
+          "단추 사이가 넓은 이름 없는 키패드",
+          `${field}<div style="display:grid;grid-template-columns:repeat(3,130px);row-gap:60px">${'<button style="width:40px;height:40px"></button>'.repeat(12)}</div>`,
+        ],
+        [
+          "제출 단추의 글",
+          `<section><p>안내 글</p>${field}</section><input type="submit" value="인증번호를 입력해 주세요">`,
+        ],
+        [
           "0 만 두 칸이고 지움 단추에 이름이 있는 키패드",
           `${field}<div style="display:grid;grid-template-columns:repeat(3,40px)">${Array.from(
             "123456789",
@@ -675,6 +696,27 @@ test(
         [
           "인원 단추",
           `<label>이름${field}</label>${keys(Array.from("12345678"), 8)}`,
+        ],
+        [
+          "한 달의 날짜 단추",
+          `<label>이름${field}</label>${keys(
+            Array.from({ length: 31 }, (_, index) => String(index + 1)),
+            7,
+          )}`,
+        ],
+        [
+          "단위가 붙은 인원 단추",
+          `<label>이름${field}</label>${keys(
+            Array.from("0123456789", (digit) => `${digit}명`),
+            10,
+          )}`,
+        ],
+        [
+          "열두 쪽까지 이어진 쪽 번호",
+          `<label>이름${field}</label>${keys(
+            Array.from({ length: 12 }, (_, index) => String(index + 1)),
+            12,
+          )}`,
         ],
       ] as const) {
         const { elements } = await read(html + next);

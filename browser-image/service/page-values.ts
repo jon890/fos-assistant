@@ -9,6 +9,7 @@ export const pageValues = ({
   traits,
   secret,
   asks,
+  keypadShown,
   press,
   list,
 }) => {
@@ -40,6 +41,7 @@ export const pageValues = ({
       inner ||
       hasSecret ||
       asksScreen() ||
+      keypadShown() ||
       orderScreen() ||
       !submittableAddress(location.href) ||
       uninspected(document, 0);

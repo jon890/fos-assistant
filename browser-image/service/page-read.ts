@@ -6,6 +6,7 @@ import { pageCommand } from "./page-command.ts";
 import { pageAsks } from "./page-asks.ts";
 import { pageCover } from "./page-cover.ts";
 import { pageElement } from "./page-element.ts";
+import { pageKeypad } from "./page-keypad.ts";
 import { pageHeading } from "./page-heading.ts";
 import { pageList } from "./page-list.ts";
 import { pagePayment } from "./page-payment.ts";
@@ -35,6 +36,16 @@ const readPage = (command, functions) => {
   const secret = functions.pageSecret({ submittableAddress, parts, traits });
   const asks = functions.pageAsks({ parts, traits });
   const heading = functions.pageHeading({ parts, text, traits });
+  // 결제나 이체 화면이 아니면 상품 그림 목록과 쪽 번호를 키패드에서 뺀다. 값을 담는 읽기에서만 부른다
+  const keypadShown = () => {
+    const { keypad, exemptLineKeys } = functions.pageKeypad({
+      purchaseAssigned,
+      parts,
+      traits,
+    });
+    if (!heading.paymentArea && !heading.transferArea) exemptLineKeys();
+    return keypad.size > 0;
+  };
   const payment = functions.pagePayment({
     purchaseAssigned,
     parts,
@@ -98,6 +109,7 @@ const readPage = (command, functions) => {
     traits,
     secret,
     asks,
+    keypadShown,
     press,
     list,
   });
@@ -149,6 +161,7 @@ const pageFunctions = {
   pageElement,
   pageCover,
   pageAsks,
+  pageKeypad,
   pageSecret,
   pageHeading,
   pagePayment,

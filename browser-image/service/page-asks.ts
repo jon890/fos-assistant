@@ -16,7 +16,7 @@ export const pageAsks = ({ parts, traits }) => {
   const TITLE =
     "h1,h2,h3,h4,h5,h6,legend,[role=heading],[role=group][aria-label],fieldset[aria-label]";
   const DIALOG = "dialog,[role=dialog],[role=alertdialog],[aria-modal=true]";
-  // 화면의 제목과 뜬 창, 앱 승인을 말하는 칸의 이름이 있는가.
+  // 화면의 제목과 뜬 창, 제출 단추의 글, 앱 승인을 말하는 칸의 이름이 있는가.
   // 비밀번호나 인증번호 칸이 보이는 화면은 page-values.ts 가 따로 가린다
   const titled = () =>
     asks(document.title) ||
@@ -25,7 +25,11 @@ export const pageAsks = ({ parts, traits }) => {
         (asks(dom.attr(el, "aria-label")) || asks(dom.text(el))) && visible(el),
     ) ||
     Array.from(document.querySelectorAll("input,select,textarea")).some(
-      (el) => approves(parts.fieldName(el)) && visible(el),
+      (el) =>
+        (approves(parts.fieldName(el)) ||
+          (["submit", "button", "reset"].includes(el.type) &&
+            asks(el.value))) &&
+        visible(el),
     );
 
   // 단추의 이름이다. 그림과 안쪽 요소에만 붙은 이름도 모은다
@@ -45,11 +49,12 @@ export const pageAsks = ({ parts, traits }) => {
           inner.textContent,
       ),
     ].find((name) => name?.trim()) || "";
-  // 숫자 키패드가 떠 있는가. 한 자리 숫자 이름의 단추와, 높이가 같은 이름 없는 단추가 합쳐 열 개 이상이면 키패드로 본다.
-  // 0 만 두 칸 너비인 키패드도 있어 숫자 단추는 크기를 나누지 않는다.
-  // 모두 이름이 없으면 여러 줄로 붙어 있거나, 화면이 비밀번호나 인증번호를 말할 때만 키패드다
-  const keypad = () => {
-    let digits = 0;
+  // page-keypad.ts 가 보지 못하는 키패드다. 0 부터 9 까지가 "숫자 1" 처럼 다른 말과 함께 하나씩 이름에 들었거나,
+  // 높이가 같은 이름 없는 단추가 조상의 깊이와 상관없이 여러 줄로 붙어 있다.
+  // 이름이 숫자뿐이거나 "3명" 처럼 단위가 붙은 단추는 인원이나 달력, 쪽 번호, 좌석일 수 있어 page-keypad.ts 의 판단만 따른다
+  const COUNTED = /^\d\s*(?:명|인|장|매|개|시|분|일|월|년|회|층|쪽|페이지)$/;
+  const otherKeypad = () => {
+    const digits = new Set();
     const nameless = new Map();
     for (const el of document.querySelectorAll(
       "button,[role=button],a,input[type=button],input[type=image]",
@@ -57,17 +62,23 @@ export const pageAsks = ({ parts, traits }) => {
       if (!visible(el)) continue;
       const name = nameOf(el).normalize("NFKC").trim();
       const numbers = name.match(/\d+/g) || [];
-      if (numbers.length === 1 && numbers[0].length === 1 && name.length <= 12)
-        digits++;
+      if (
+        numbers.length === 1 &&
+        numbers[0].length === 1 &&
+        name.length > 1 &&
+        !COUNTED.test(name) &&
+        name.length <= 12
+      )
+        digits.add(numbers[0]);
       if (name) continue;
       const box = dom.box(el);
       const height = Math.round(box.height);
       nameless.set(height, [...(nameless.get(height) || []), box]);
     }
-    if (digits >= 10) return true;
+    if (digits.size === 10) return true;
     return Array.from(nameless.values()).some((boxes) => {
-      if (boxes.length + digits < 10) return false;
-      if (digits > 0 || told()) return true;
+      if (boxes.length < 10) return false;
+      if (told()) return true;
       const left = Math.min(...boxes.map((box) => box.left));
       const right = Math.max(...boxes.map((box) => box.right));
       const top = Math.min(...boxes.map((box) => box.top));
@@ -90,7 +101,7 @@ export const pageAsks = ({ parts, traits }) => {
     );
 
   /** 화면이 비밀번호나 인증번호를 묻는가. */
-  const asksScreen = () => titled() || keypad();
+  const asksScreen = () => titled() || otherKeypad();
 
   /** 이 칸의 이름이나 가장 가까운 글이 비밀번호나 인증번호를 묻는가. */
   const asksNear = (el) => {
