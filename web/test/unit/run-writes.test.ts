@@ -92,6 +92,19 @@ test("대상 이름의 줄바꿈과 낫표, 보이지 않는 문자는 되돌릴
   ]);
 });
 
+test("유니코드 분류로는 글자인 보이지 않는 문자도 대상 이름과 되돌릴 글에서 빠진다", () => {
+  const hidden = [
+    0x034f, 0x115f, 0x1160, 0x17b4, 0x17b5, 0x180b, 0x180f, 0x2800, 0x3164,
+    0xfe00, 0xfe0f, 0xffa0, 0x13441, 0x13442, 0x16fe4, 0x1d159, 0xe0100,
+    0xe01ef,
+  ];
+  for (const point of hidden) {
+    const item = `할인${String.fromCodePoint(point)}안내`;
+    assert.equal(writeItemName(item), "할인안내", point.toString(16));
+    assert.match(undoDraft(write({ items: [item] }))!, /- 「할인안내」$/);
+  }
+});
+
 test("직접 되돌릴 줄과 결과를 모르는 줄은 어디서 볼지 알리고, 하지 못한 줄은 알리지 않는다", () => {
   assert.match(
     writeHint(write({ undo: "MANUAL" }))!,

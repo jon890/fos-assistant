@@ -41,9 +41,13 @@ export function withRunWrites(
   return changed ? next : turns;
 }
 
+/** 화면에 보이지 않는 문자다. 서버의 `HiddenCharacters` 와 같은 문자를 든다. 이형 선택자와 한글 채움 문자는 `\p{C}` 에 들지 않아 따로 적는다 */
+const HIDDEN =
+  /\p{C}|[\u115f\u1160\u2800\u3164\uffa0]|\u034f|\u17b4|\u17b5|[\u180b-\u180f]|[\ufe00-\ufe0f]|[\u{13441}\u{13442}\u{16fe4}\u{1d159}]|[\u{e0100}-\u{e01ef}]/gu;
+
 /** 대상 이름은 메일 제목처럼 바깥에서 온 글이다. 줄을 하나로 잇고 보이지 않는 문자를 뺀다 */
 export function writeItemName(item: string): string {
-  return item.replace(/\s+/g, " ").replace(/\p{C}/gu, "").trim();
+  return item.replace(/\s+/g, " ").replace(HIDDEN, "").trim();
 }
 
 const RESULT_TEXTS: Record<RunWrite["result"], string> = {
