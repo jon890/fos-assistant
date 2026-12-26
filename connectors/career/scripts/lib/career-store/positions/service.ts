@@ -9,72 +9,72 @@ import {
 import { todaySeoulIsoDate } from "./seoul-date.ts";
 import {
   PositionsRepository,
-  type AnalysisRunItemRow,
-  type AnalysisRunItemUpdate,
-  type AnalysisRunRow,
+  type DbClient,
   type CollectionPositionRow,
-  type CompanyEvidenceRow,
+  type CompanyTierRunRow,
   type CompanyTierRunItemRow,
   type CompanyTierRunItemUpdate,
-  type CompanyTierRunRow,
-  type DbClient,
+  type AnalysisRunRow,
+  type AnalysisRunItemRow,
+  type AnalysisRunItemUpdate,
   type NewAnalysisRow,
-  type PositionAnalysisRow,
+  type RecommendationPositionRow,
   type RecommendationAnalysisRow,
   type RecommendationInputs,
   type RecommendationItemRow,
-  type RecommendationPositionRow,
   type StoredRecommendation,
+  type CompanyEvidenceRow,
   type UpsertedPosition,
 } from "./repository.ts";
 import {
-  analysisPolicySchema,
-  analysisQueueResponseSchema,
-  analysisResultsResponseSchema,
-  companyPreferenceSchema,
-  companyTierQueueResponseSchema,
-  companyTierResultsResponseSchema,
-  DEFAULT_ANALYSIS_POLICY,
-  companyTierEvidenceSchema,
-  companyTierSignalSchema,
-  positionPreparationResponseSchema,
   type AnalysisPolicy,
   type AnalysisQueueResponse,
   type AnalysisResultsRequest,
   type AnalysisResultsResponse,
   type CollectionRequest,
-  type StoredCompanyEvidence,
   type CompanyEvidenceRequest,
   type CompanyEvidenceSaveResponse,
   type CompanyPreference,
   type CompanyTierQueueResponse,
   type CompanyTierResultsRequest,
   type CompanyTierResultsResponse,
+  DEFAULT_ANALYSIS_POLICY,
   type ExclusionsRequest,
-  type PendingAnalysisStatus,
   type PendingReason,
   type PositionExclusion,
-  recommendationResponseSchema,
   type PositionPreparationResponse,
   type PublicCompanyAssessment,
   type RecommendationResponse,
+  type StoredCompanyEvidence,
+  analysisPolicySchema,
+  analysisQueueResponseSchema,
+  analysisResultsResponseSchema,
+  companyPreferenceSchema,
+  companyTierEvidenceSchema,
+  companyTierQueueResponseSchema,
+  companyTierResultsResponseSchema,
+  companyTierSignalSchema,
+  positionPreparationResponseSchema,
+  recommendationResponseSchema,
 } from "./schema.ts";
 import type {
   CompanyTierSource,
   StoredCompanyTierAssessment,
 } from "./stored.ts";
 import { companyTierProvenanceFields } from "./tier-provenance.ts";
-
-/** 회사 tier 평가 임차권의 길이. 이 시간이 지나면 처리 중 표시를 회수한다. */
-const COMPANY_TIER_LEASE_MS = 2 * 60 * 60 * 1000;
-
-/** 회사 tier 실행이 없는 옛 수집을 해석할 때 쓰는 계약 버전이다. 요청 schema 의 기본값과 같다. */
-const DEFAULT_ANALYSIS_CONTRACT_VERSION = 1;
+import {
+  COMPANY_TIER_LEASE_MS,
+  DEFAULT_ANALYSIS_CONTRACT_VERSION,
+  dateOnlyAfterDays,
+} from "./run-rules.ts";
+import {
+  analysisStatusOf,
+  groupAnalyses,
+  pendingAnalysisStatusOf,
+} from "./analysis-status.ts";
 
 /** 회사 tier 실행이 없는 옛 수집의 회사 tier 계약 버전. 요청 schema 의 기본값과 같다. */
 const DEFAULT_COMPANY_TIER_CONTRACT_VERSION = 1;
-
-type AnalysisStatus = "fresh" | "new" | "changed" | "stale";
 
 /** 추천 순위의 1차 기준. 낮을수록 앞이다. */
 const DECISION_ORDER = { recommend: 0, consider: 1, hold: 2 } as const;
@@ -100,12 +100,6 @@ type RecommendationEntry = {
   analysis: RecommendationAnalysisRow | undefined;
 } & ResolvedTier;
 
-function dateOnlyAfterDays(iso: string, days: number): string {
-  const date = new Date(iso);
-  date.setUTCDate(date.getUTCDate() + days);
-  return date.toISOString().slice(0, 10);
-}
-
 function publicDiagnostics(
   diagnostics: Array<{ source: string; status: string; failedCount: number }>,
 ) {
@@ -121,49 +115,6 @@ function publicDiagnostics(
       failedCount: diagnostic.failedCount,
       reason: "일부 공고를 확인하지 못해 후보가 누락됐을 수 있습니다.",
     }));
-}
-
-function analysisStatusOf(
-  contentHash: string,
-  analyses: PositionAnalysisRow[],
-  contextVersion: string,
-  contractVersion: number,
-  now: string,
-): AnalysisStatus {
-  const today = now.slice(0, 10);
-  const fresh = analyses.some(
-    (analysis) =>
-      analysis.contentHash === contentHash &&
-      analysis.candidateContextVersion === contextVersion &&
-      analysis.contractVersion === contractVersion &&
-      analysis.validUntil >= today,
-  );
-  if (fresh) return "fresh";
-  if (analyses.length === 0) return "new";
-  if (!analyses.some((analysis) => analysis.contentHash === contentHash))
-    return "changed";
-  return "stale";
-}
-
-/** 유효한 분석이 없는 공고의 상태를 정한다. 날짜 만료와 기준 버전이 다른 것을 나눈다. */
-function pendingAnalysisStatusOf(
-  contentHash: string,
-  analyses: PositionAnalysisRow[],
-  contextVersion: string,
-  contractVersion: number,
-): PendingAnalysisStatus {
-  if (analyses.length === 0) return "new";
-  const sameContent = analyses.filter(
-    (analysis) => analysis.contentHash === contentHash,
-  );
-  if (sameContent.length === 0) return "changed";
-  return sameContent.some(
-    (analysis) =>
-      analysis.candidateContextVersion === contextVersion &&
-      analysis.contractVersion === contractVersion,
-  )
-    ? "stale"
-    : "basis_changed";
 }
 
 /** 공고를 저장하지 않는 회사인지 본다. 사용자가 제외했거나 비교에만 쓰는 회사다. */
@@ -209,18 +160,6 @@ function tierSourceSummary(
     defaultCount: sources.filter((source) => source === "default").length,
     assessmentFailedCount,
   };
-}
-
-function groupAnalyses(
-  rows: PositionAnalysisRow[],
-): Map<string, PositionAnalysisRow[]> {
-  const grouped = new Map<string, PositionAnalysisRow[]>();
-  for (const row of rows) {
-    const values = grouped.get(row.positionId) ?? [];
-    values.push(row);
-    grouped.set(row.positionId, values);
-  }
-  return grouped;
 }
 
 /**

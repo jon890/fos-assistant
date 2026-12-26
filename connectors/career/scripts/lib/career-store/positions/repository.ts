@@ -13,17 +13,26 @@ import type {
   AnalysisFailureCode,
   AnalysisPolicy,
   AnalysisUpdate,
-  CompanyEvidence,
-  StoredCompanyEvidence,
   CompanyActivePosting,
+  CompanyEvidence,
   CompanyPreference,
   PositionExclusion,
+  StoredCompanyEvidence,
 } from "./schema.ts";
 import type {
   CompanyTierFailureCode,
   CompanyTierSource,
   StoredCompanyTierAssessment,
 } from "./stored.ts";
+import {
+  type RawRow,
+  iso,
+  dateOnly,
+  at,
+  number,
+  jsonValue,
+  optionalText,
+} from "./rows.ts";
 
 /** 질의를 실행하는 연결이다. transaction 안팎에서 같은 연결을 쓴다. */
 export type DbClient = CareerDatabase;
@@ -276,47 +285,6 @@ export type RunLookup =
 
 /** 저장할 회사 근거 한 건. 회사 식별자를 함께 담아 한 요청이 여러 회사를 다룬다. */
 export type CompanyEvidenceRow = CompanyEvidence & { companyKey: string };
-
-type RawRow = Record<string, unknown>;
-
-function iso(value: unknown): string {
-  if (value instanceof Date) return value.toISOString();
-  const text = String(value);
-  return /Z$|[+-]\d\d:\d\d$/.test(text)
-    ? new Date(text).toISOString()
-    : new Date(`${text}Z`).toISOString();
-}
-
-/**
- * `DATE` 열을 `YYYY-MM-DD` 로 읽는다.
- *
- * `toISOString()` 은 UTC 로 바꾸므로 프로세스 시간대가 UTC 가 아니면 하루가 밀린다.
- * 드라이버가 `DATE` 를 지역 시간 자정의 `Date` 로 주기 때문이다.
- * 진입점이 시간대를 고정하는 순서에 기대지 않도록 지역 시간 필드를 그대로 읽는다.
- */
-function dateOnly(value: unknown): string {
-  if (!(value instanceof Date)) return String(value).slice(0, 10);
-  const month = String(value.getMonth() + 1).padStart(2, "0");
-  const day = String(value.getDate()).padStart(2, "0");
-  return `${value.getFullYear()}-${month}-${day}`;
-}
-
-/** 시각은 UTC ISO 문자열로 저장한다. 폭이 같아 문자열 비교가 시간 순서와 같다. */
-function at(value: string): string {
-  return new Date(value).toISOString();
-}
-
-function number(value: unknown): number {
-  return Number(value);
-}
-
-function jsonValue<T>(value: unknown): T {
-  return (typeof value === "string" ? JSON.parse(value) : value) as T;
-}
-
-function optionalText(value: unknown): string | undefined {
-  return value === null || value === undefined ? undefined : String(value);
-}
 
 /** 제외 규칙 행을 계약 모양으로 되돌린다. `scope` 가 어느 칸을 읽을지 정한다. */
 function toExclusion(row: RawRow): PositionExclusion {
