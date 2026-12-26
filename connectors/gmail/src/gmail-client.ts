@@ -1,14 +1,17 @@
-import { fetchWithRetry, readFailure } from "../../retry.ts";
+import { fetchWithRetry, readFailure } from "../../core/runtime/retry.ts";
 import {
   TOKEN_URL,
   API_BASE,
   UPLOAD_BASE,
   RESPONSE_MAX_BYTES,
 } from "./constants.ts";
-import { errorClass } from "../../mcp-errors.ts";
+import { errorClass } from "../../core/runtime/mcp-errors.ts";
 import { GmailError } from "./errors.ts";
 import type { GmailResponse, Label } from "./resources.ts";
-import { clearProxyEnvironment, type Env } from "../../mcp-runtime.ts";
+import {
+  clearProxyEnvironment,
+  type Env,
+} from "../../core/runtime/mcp-runtime.ts";
 
 export interface GmailOptions {
   tokenUrl?: string;
