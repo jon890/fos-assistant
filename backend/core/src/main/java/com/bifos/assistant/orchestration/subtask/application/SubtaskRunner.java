@@ -195,9 +195,10 @@ public class SubtaskRunner {
     }
 
 
-    /** 이 줄에 적힌 고른 단계다. 없으면 null 이고 부모를 따른다. 부모 없이 도는 일은 처음 돈 실행의 범주에서 그 단계를 찾는다. */
-    private static PickedModel modelOf(DelegatedSubtask subtask) {
-        return subtask.modelTier() == null ? null : new PickedModel(subtask.modelTier(), subtask.categoryExecutionId());
+    /** 이 줄에 적힌 고른 단계다. 없으면 null 이고 부모를 따른다. 부모 없이 도는 일은 그 일을 맡긴 실행의 범주에서 그 단계를 찾는다. 맡길 때 확인한 범주와 같다. */
+    private PickedModel modelOf(DelegatedSubtask subtask) {
+        return subtask.modelTier() == null ? null
+            : new PickedModel(subtask.modelTier(), DelegatedSubtask.categoryExecutionIdOf(subtasks.findByWorkIdOrderBySeqAsc(subtask.workId())));
     }
 
 

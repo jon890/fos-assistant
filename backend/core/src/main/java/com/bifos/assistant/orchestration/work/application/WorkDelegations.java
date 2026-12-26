@@ -298,10 +298,9 @@ public class WorkDelegations {
                     pickedTier(user, origin, target, agent, step.modelTier())));
             } else {
                 String summary = WorkStep.nameOf(step.task(), WorkPlan.MAX_SUMMARY);
-                // 칸을 비우면 줄에 적힌 단계를 그대로 쓴다. 에이전트를 바꾸면 그 단계가 새 에이전트에게는 없을 수 있어 함께 확인한다
-                boolean given = !WorkStepOrder.blank(step.modelTier());
-                ModelTier tier = pickedTier(user, origin, target, agent, given ? step.modelTier() : storedTier(target, step.replaces()));
-                redoes.add(new SubtaskRedo(step.replaces(), step.name().strip(), agent.id(), task, summary, afterNew, afterExisting, given ? tier : null));
+                ModelTier tier = WorkStepOrder.blank(step.modelTier()) ? usableStoredTier(user, origin, target, agent, step.replaces())
+                    : pickedTier(user, origin, target, agent, step.modelTier());
+                redoes.add(new SubtaskRedo(step.replaces(), step.name().strip(), agent.id(), task, summary, afterNew, afterExisting, tier));
             }
         }
         return new Plan(news, redoes);
@@ -310,8 +309,7 @@ public class WorkDelegations {
 
     /** 비서가 고른 단계를 확인한다. 열린 일에 더하거나 고치는 줄은 이 turn 이 아니라 그 일을 맡긴 실행의 범주로 돈다. */
     private ModelTier pickedTier(CurrentUser user, AgentExecution origin, Target target, Agent agent, String name) {
-        Long from = target.workId() == null ? origin.id() : target.rows().getFirst().categoryExecutionId();
-        PickedTier picked = delegatedTiers.pick(user, origin.conversationId(), from, agent, name);
+        PickedTier picked = pick(user, origin, target, agent, name);
         if (!picked.accepted()) {
             throw refused(Refusal.MODEL_TIER_UNAVAILABLE, picked.problem());
         }
@@ -319,9 +317,21 @@ public class WorkDelegations {
     }
 
 
-    private static String storedTier(Target target, Long subtaskId) {
+    /**
+     * 칸을 비우고 다시 하는 줄이 쓸 단계다. 줄에 적힌 단계를 그대로 쓴다. 그 단계가 맡긴 뒤에 비었거나 바꾼 에이전트에게 없으면 null 이고 비서와 같은 단계로 돈다. 거절하면
+     * 실패 안내대로 칸을 비운 비서가 같은 거절을 되풀이해 받는다.
+     */
+    private ModelTier usableStoredTier(CurrentUser user, AgentExecution origin, Target target, Agent agent, Long subtaskId) {
         return target.rows().stream().filter(row -> row.id().equals(subtaskId)).findFirst()
-            .map(DelegatedSubtask::modelTier).map(ModelTier::name).orElse(null);
+            .map(DelegatedSubtask::modelTier)
+            .map(stored -> pick(user, origin, target, agent, stored.name()).tier())
+            .orElse(null);
+    }
+
+
+    private PickedTier pick(CurrentUser user, AgentExecution origin, Target target, Agent agent, String name) {
+        Long from = target.workId() == null ? origin.id() : DelegatedSubtask.categoryExecutionIdOf(target.rows());
+        return delegatedTiers.pick(user, origin.conversationId(), from, agent, name);
     }
 
 

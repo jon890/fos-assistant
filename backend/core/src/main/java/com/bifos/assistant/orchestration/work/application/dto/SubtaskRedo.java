@@ -9,7 +9,7 @@ import java.util.List;
  * @param summary 서버 안내를 붙이기 전 모델 지시의 첫 줄
  * @param afterNew 먼저 끝나야 하는, 같은 요청이 더하는 줄의 순번
  * @param afterExisting 먼저 끝나야 하는 같은 일의 하위 작업 번호
- * @param modelTier 새로 고른 모델 단계. null 이면 그 줄에 적힌 단계를 그대로 쓴다
+ * @param modelTier 다시 할 때 쓸 모델 단계. null 이면 고른 단계가 없어 비서와 같은 단계로 돈다
  */
 public record SubtaskRedo(Long subtaskId, String name, Long agentId, String task, String summary, List<Integer> afterNew, List<Long> afterExisting,
     ModelTier modelTier) {

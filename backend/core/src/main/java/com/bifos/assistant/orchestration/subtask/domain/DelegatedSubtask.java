@@ -292,6 +292,16 @@ public class DelegatedSubtask extends CreatedAtEntity {
     }
 
 
+    /**
+     * 그 일의 모델 범주를 정하는 실행이다. 첫 줄의 것을 모든 줄이 따른다. 질문으로 올라온 일에 나중에 더한 줄에는 질문을 올린 실행이 남지 않는다.
+     *
+     * @param rows 한 일의 줄. 순번 차례
+     */
+    public static Long categoryExecutionIdOf(List<DelegatedSubtask> rows) {
+        return rows.getFirst().categoryExecutionId();
+    }
+
+
     /** 품질 평가에서 나온 일인가. 이 줄의 실행과 결과 답은 하루 한도에서 빠진다. */
     public boolean evaluation() {
         return quotaScope == QuotaScope.EVALUATION;

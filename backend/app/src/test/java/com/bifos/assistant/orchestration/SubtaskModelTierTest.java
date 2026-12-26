@@ -1,10 +1,23 @@
 package com.bifos.assistant.orchestration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
+import com.bifos.assistant.chat.modelchoice.application.ModelOptionsService;
 import com.bifos.assistant.chat.modelchoice.application.EvaluationModelPins;
+import com.bifos.assistant.chat.conversation.domain.type.ModelSelectionMode;
 import com.bifos.assistant.chat.modelchoice.application.ModelSettingStore;
+import com.bifos.assistant.chat.modelchoice.application.dto.ModelSetting;
+import com.bifos.assistant.hermes.application.dto.HermesModelCatalog;
+import com.bifos.assistant.hermes.application.dto.ModelProviderDeclaration;
+import com.bifos.assistant.hermes.infra.HermesModelClient;
+import com.bifos.assistant.model.provider.application.ModelProviderDeclarations;
+import com.bifos.assistant.subscription.application.ProviderCredentialStore;
+import com.bifos.assistant.subscription.domain.ProviderCredential;
 import com.bifos.assistant.connector.handoff.application.HandoffButtons;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.model.domain.ModelChoice;
@@ -31,8 +44,11 @@ import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.DelegationKey;
 import com.bifos.assistant.user.infra.GroupSettingRepository;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -54,6 +70,12 @@ class SubtaskModelTierTest extends SubtaskTestSupport {
     private static final String FAST = "example-fast";
     private static final String DEEP = "example-deep";
     private static final String BEST = "example-best";
+    private static final String PERSONAL = "personal-sub";
+    private static final String PERSONAL_PROVIDER = "personal-sub-provider";
+    private static final String PERSONAL_MODEL = "personal-model";
+
+    @Autowired
+    ModelOptionsService modelOptions;
 
     @Autowired
     WorkDelegations works;
@@ -84,6 +106,15 @@ class SubtaskModelTierTest extends SubtaskTestSupport {
 
     @Autowired
     EvaluationModelPins pins;
+
+    @Autowired
+    ModelProviderDeclarations declarations;
+
+    @Autowired
+    HermesModelClient modelClient;
+
+    @Autowired
+    ProviderCredentialStore credentials;
 
     private AgentExecution origin;
 
@@ -200,6 +231,27 @@ class SubtaskModelTierTest extends SubtaskTestSupport {
 
 
     @Test
+    @DisplayName("전에 고른 단계가 비워진 뒤 단계를 비우고 다시 맡기면 거절하지 않고 비서와 같은 단계로 돈다")
+    void replacesWithoutTierWhenStoredTierIsGone() {
+        held("[붙잡음]");
+        Long work = accepted(create(List.of(picked("[처음]", "INSTANT"), picked("[붙잡음]", null)), null));
+        Long target = subtasks.findByWorkIdOrderBySeqAsc(work).stream().filter(row -> store.name(row).contains("[처음]")).findFirst().orElseThrow().id();
+        eventually(() -> done(target), "처음 지시가 끝난다");
+        ModelSetting current = settings.read(dad.groupId());
+        List<ModelSetting.Stop> tiers = new ArrayList<>(current.tiers());
+        tiers.set(ModelTier.INSTANT.ordinal(), ModelSetting.emptyTiers().get(ModelTier.INSTANT.ordinal()));
+        settings.saveTiers(dad.groupId(), tiers, current.defaultTier());
+
+        accepted(create(List.of(redo("[다시]", null, target)), work));
+        eventually(() -> submitted("[다시]") && done(target), "다시 하기가 끝난다");
+
+        assertThat(modelsOf("[다시]")).containsExactly(DEEP);
+        assertThat(subtasks.findById(target).orElseThrow().modelTier()).isNull();
+        release("[붙잡음]");
+    }
+
+
+    @Test
     @DisplayName("계획의 단계도 고른 단계를 남기고, 계획을 고치며 준 단계로 바뀐다")
     void planKeepsPickedTier() {
         WorkCreated saved = drafts.save(dad, origin, "plan-" + UUID.randomUUID(), plan(null, planStep("[계획]", "INSTANT")));
@@ -242,6 +294,32 @@ class SubtaskModelTierTest extends SubtaskTestSupport {
 
 
     @Test
+    @DisplayName("질문으로 올라온 일에 더한 단계는 대화가 개인 구독을 골랐어도 질문을 올린 실행의 공용 범주에서 고른 단계로 돈다")
+    void stepAddedToPromotedWorkFollowsItsCategory() {
+        jdbc.update("UPDATE agent_execution SET unattended = TRUE, from_unattended_work = TRUE WHERE id = ?", origin.id());
+        origin = executions.findById(origin.id()).orElseThrow();
+        CountDownLatch finish = new CountDownLatch(1);
+        stub().beforeAwait(() -> await(finish));
+        DelegationResult delegated = delegations.delegate(dad, origin, key(origin), WORKER, "[질문] 을 한다", "INSTANT");
+        assertThat(askOpening.ask(dad.id(), delegated.executionId(), AskContent.of(List.of(new AskContent.Question(
+            "색", "어느 색으로 할까요?", "고를 색이 둘이에요", false, List.of(), null))))).isEqualTo(AskOutcome.OPENED);
+        DelegatedSubtask promoted = subtasks.findAll().getFirst();
+        finish.countDown();
+        eventually(() -> row(promoted.workId(), 0).status() == SubtaskStatus.PAUSED, "답을 기다린다");
+        choosePersonalCategory();
+        // 예약 차례는 일을 나눠 더하지 못한다. 개인 구독으로 도는 사람의 차례가 더한다
+        origin = executions.findById(chat.send(dad, origin.conversationId(), "하나 더 맡긴다", CHIEF).executionId()).orElseThrow();
+
+        accepted(create(List.of(picked("[더함]", "INSTANT")), promoted.workId()));
+
+        eventually(() -> row(promoted.workId(), 1).status() == SubtaskStatus.SUCCEEDED, "더한 단계가 끝난다");
+        assertThat(modelsOf("[더함]")).containsExactly(FAST);
+        answers.answer(dad.id(), promoted.conversationId(), promoted.id(), delegated.executionId(), List.of(List.of("파랑")));
+        eventually(() -> row(promoted.workId(), 0).status() == SubtaskStatus.SUCCEEDED, "답을 받아 끝난다");
+    }
+
+
+    @Test
     @DisplayName("평가가 모델을 고정한 대화는 고른 단계 대신 고정한 모델로 돈다")
     void pinnedConversationIgnoresPickedTier() {
         pins.pin(origin.conversationId(), ModelChoice.of("example-provider", "pinned-model", null));
@@ -272,6 +350,28 @@ class SubtaskModelTierTest extends SubtaskTestSupport {
 
     private void define(ModelTier tier, String model) {
         ConversationTierChoice.define(settings, dad.groupId(), tier, ModelChoice.of("example-provider", model, null));
+    }
+
+
+    /** 이 대화가 INSTANT 에 다른 모델을 둔 개인 구독 범주를 고르게 한다. */
+    private void choosePersonalCategory() {
+        ModelProviderDeclaration declaration = new ModelProviderDeclaration(PERSONAL, "개인 구독", "개인 구독 이름", PERSONAL_PROVIDER,
+            List.of(new ModelProviderDeclaration.Model(PERSONAL_MODEL, "Personal", List.of())), List.of(), true,
+            new ModelProviderDeclaration.Credential("^x$", 365, 30, "만드는 방법", List.of("안내")));
+        doReturn(Optional.of(declaration)).when(declarations).find(PERSONAL);
+        doReturn(Optional.of(List.of(declaration))).when(declarations).current();
+        HermesModelCatalog catalog = new HermesModelCatalog("example-provider", DEEP,
+            List.of(new HermesModelCatalog.Provider(PERSONAL_PROVIDER, "개인 구독", List.of(PERSONAL_MODEL), Map.of())));
+        when(modelClient.readCatalog(anyString(), anyString())).thenReturn(catalog);
+        when(modelClient.readCatalog(anyString(), anyString(), anyBoolean())).thenReturn(catalog);
+        // 앞에서 읽은 목록이 캐시에 남아 있으면 맡은 에이전트가 개인 구독을 쓸 수 없다고 본다
+        modelOptions.invalidate(worker);
+        List<ModelSetting.Stop> tiers = new ArrayList<>(ModelSetting.emptyTiers());
+        tiers.set(ModelTier.INSTANT.ordinal(), new ModelSetting.Stop(ModelTier.INSTANT, null, PERSONAL_MODEL, null));
+        settings.update(dad.groupId(), current -> current.withPersonal(PERSONAL, new ModelSetting.PersonalCategory(true, tiers)));
+        credentials.put(dad.id(), ProviderCredential.saved(PERSONAL, 1L, "sealed", "sk-a", Instant.now(), "r1"));
+        assertThat(transactions.<Integer>execute(status -> conversations.chooseModelIfActive(
+            origin.conversationId(), dad.id(), ModelSelectionMode.TIER, ModelTier.INSTANT, PERSONAL))).isEqualTo(1);
     }
 
 
