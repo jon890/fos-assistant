@@ -262,7 +262,7 @@ Control Plane 과 웹 → fos-ctx 1.8.0 → 플러그인. 순서를 어겨도 �
 - 좁은 화면은 시트가 대화를 덮는다. 닫으면 「할 일 N건」 한 줄과 메시지 목록이 남는다
 - 상시 허락을 닫은 줄을 접지 않고 모두 펼치는 규칙, 카드 안 인자 칸의 스크롤은 그대로다
 
-묶음 승인([ADR-087](../../../../web/docs/adr/ADR-087-같은-도구의-승인-줄은-묶음으로-보이고-상시-허락을-줄-수-있는-줄만-한꺼번에-승인한다.md))은 조건과 순서가 그대로다. 바뀌는 것은 상태를 드는 자리다. 지금 `ApprovalList` 컴포넌트 안의 읽기, 펼친 묶음, 「모두 승인」 진행, 닫은 카드, 원고 저장 상태를 훅 `useApprovalList` 로 올려 대화 화면이 든다. 패널을 닫거나 탭을 옮겨도 「모두 승인」 은 끝까지 돌고 펼친 묶음이 남는다. 카드 부품(`ApprovalCard`, `ApprovalGroup`, `ContentDraftSaveCard`)과 승인·거절 요청(`approveConnectorAction`, `rejectConnectorAction`)은 그대로라 금융 주문 줄도 같은 서버 경로로만 간다.
+묶음 승인([정한 규칙](../../connectors/connector-policy/README.md#정한-규칙))은 조건과 순서가 그대로다. 바뀌는 것은 상태를 드는 자리다. 지금 `ApprovalList` 컴포넌트 안의 읽기, 펼친 묶음, 「모두 승인」 진행, 닫은 카드, 원고 저장 상태를 훅 `useApprovalList` 로 올려 대화 화면이 든다. 패널을 닫거나 탭을 옮겨도 「모두 승인」 은 끝까지 돌고 펼친 묶음이 남는다. 카드 부품(`ApprovalCard`, `ApprovalGroup`, `ContentDraftSaveCard`)과 승인·거절 요청(`approveConnectorAction`, `rejectConnectorAction`)은 그대로라 금융 주문 줄도 같은 서버 경로로만 간다.
 
 ### 묻는 카드
 

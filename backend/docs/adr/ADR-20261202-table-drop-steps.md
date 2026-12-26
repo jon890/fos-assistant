@@ -48,7 +48,7 @@
   DROP 전에 다시 옮길 때는 직전 이미지가 쓴 글을 이미 있는 JSON 뒤에 이어 붙인다. 이미 값이 있으면 멈추게 두면 되돌렸다 다시 올린 대화에서 기동이 멈춘다.
 - **플러그인 허락**: 상시 허락과 대화 허락을 따로 두던 테이블을 허락을 준 승인 줄(`connector_action`)의 `grant_scope`, `grant_expires_at`, `grant_revoked_at` 칸으로 옮긴다.
   두 허락은 `grant_scope` 로 나누고, 허락을 읽고 거두는 모든 조회가 범위를 건다.
-  대화 허락을 따로 둔 [ADR-20261012 / conversation-grant](../../../docs/adr/ADR-20261012-conversation-grant.md) 의 저장 결정을 이것으로 고쳤다. 판정 범위는 바뀌지 않는다.
+  대화 허락을 따로 둔 테이블에 저장하던 결정을 이것으로 고쳤다. 그 뒤 [허락 자체를 거뒀다](../../../docs/features/connectors/connector-policy/README.md#정한-규칙). 판정 범위는 바뀌지 않는다.
   사용자 정리의 약속([ADR-20261101 / user-purge](ADR-20261101-user-purge.md))은 그대로다.
 - **기억 벡터**: 벡터를 `memory` 의 `embedding_model`, `embedding_fingerprint`, `embedding_vector` 칸에 둔다.
   엔티티는 이 칸을 매핑하지 않고 채우는 작업과 캐시가 전용 쿼리로 다룬다.

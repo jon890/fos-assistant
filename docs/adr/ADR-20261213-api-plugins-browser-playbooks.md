@@ -6,7 +6,7 @@
 - **decision-type**: `architecture`
 - **areas**: `connector, browser, security`
 - **현재 규칙의 원본**: [코드 아키텍처](../code-architecture.md#모델-판단을-구조로-정하는-범위), 첫 적용과 전환은 [기본 비서의 쇼핑 주문 스펙](../features/connectors/shopping-order-by-model/spec.md)
-- [ADR-20261110 / naver-shopping-connector](ADR-20261110-naver-shopping-connector.md)의 네이버 전용 플러그인과 화면 읽기 방식을 대체한다. 공통 도구 선언 규칙과 사람이 있는 실행을 확인하는 경계는 계속 적용한다.
+- 네이버 전용 플러그인과 화면 읽기 방식을 대체한다. 공통 도구 선언 규칙과 사람이 있는 실행을 확인하는 경계는 계속 적용한다.
 
 ### 결정
 
