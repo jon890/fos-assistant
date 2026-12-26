@@ -4,7 +4,6 @@ import static com.bifos.assistant.testsupport.TestCardBrowserKeys.cardKeys;
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.browser.login.application.dto.LoginScreenCheck;
 import com.bifos.assistant.browser.login.domain.type.ScreenVerdict;
-import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.dto.ReloginTry;
 import com.bifos.assistant.browser.login.application.BrowserRelogin;
@@ -104,7 +103,7 @@ class BrowserLoginRequesterTest {
     private final ConnectorActionSignals signals = new ConnectorActionSignals(events, notifications, conversations);
     private final BrowserLoginRequester requester = new BrowserLoginRequester(actions, executions, conversations, events,
         Clock.fixed(Instant.parse("2026-12-02T00:00:00Z"), ZoneOffset.UTC), relogin, entrance, logins, alerts, transactions, bodies, connectTabs, pages,
-        new HandoffOpenings(actions, signals, notifications, conversations, mock(BrowserHumanHold.class)), siteChanges, cardKeys(), choices);
+        new HandoffOpenings(actions, signals, notifications, conversations), siteChanges, cardKeys(), choices);
     private final AtomicReference<ConnectorAction> saved = new AtomicReference<>();
 
     private final AgentExecution origin = mock(AgentExecution.class);

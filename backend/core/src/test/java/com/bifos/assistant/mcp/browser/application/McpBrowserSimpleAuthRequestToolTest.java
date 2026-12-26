@@ -79,6 +79,19 @@ class McpBrowserSimpleAuthRequestToolTest {
 
 
     @Test
+    @DisplayName("생년월일 칸은 화면이 여섯 자리를 묻는지 여덟 자리를 묻는지 함께 읽고, 자릿수를 적지 않은 옛 종류는 받지 않는다")
+    void readsAskedBirthDigits() {
+        String fields = """
+            {"apps": ["e3"], "fields": [{"ref": "e7", "kind": "%s"}], "submit": "e12"}
+            """;
+
+        assertThat(call(fields.formatted("birth6")).orElseThrow().request().fields()).containsExactly(new SimpleAuthRequest.Field("e7", "birth", 6));
+        assertThat(call(fields.formatted("birth8")).orElseThrow().request().fields()).containsExactly(new SimpleAuthRequest.Field("e7", "birth", 8));
+        assertThat(call(fields.formatted("birth"))).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("끼워진 화면의 요소 번호(f12e3)도 앱, 칸, 요청 단추, 여는 단추로 읽고, 도구 정의의 형식도 그 번호를 받는다")
     void readsFrameRefs() {
         McpBrowserSimpleAuthRequestTool tool = new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null, new ServiceTimeProperties("Asia/Seoul"));
@@ -189,7 +202,7 @@ class McpBrowserSimpleAuthRequestToolTest {
 
 
     @Test
-    @DisplayName("사람이 「직접 할게요」 로 브라우저를 쥐어 누르지 못했거나 누르는 사이 가져갔으면 원격 화면 카드를 띄우지 않고 그 까닭을 알린다")
+    @DisplayName("사람이 카드로 브라우저를 쓰고 있어 누르지 못했거나 누르는 사이 넘겨받았으면 원격 화면 카드를 띄우지 않고 그 까닭을 알린다")
     void tellsWhenPersonHoldsTheBrowser() {
         for (EntryPress pressed : List.of(EntryPress.TAKEN, EntryPress.TAKEN_AFTER)) {
             EntryCall call = new EntryCall();
@@ -199,7 +212,7 @@ class McpBrowserSimpleAuthRequestToolTest {
 
             assertThat(result.get("isError")).as(pressed.name()).isEqualTo(true);
             assertThat(String.valueOf(result.get("content"))).as(pressed.name()).contains("human_held", "카드를 띄우지 않았다");
-            // 누르는 사이 가져갔으면 눌렸을 수 있다고 알린다
+            // 누르는 사이 사람이 넘겨받았으면 눌렸을 수 있다고 알린다
             assertThat(String.valueOf(result.get("content")).contains(BrowserToolAccess.UNSURE)).as(pressed.name()).isEqualTo(pressed.mayHavePressed());
             verify(call.requests, never()).openEntry(any(), any(), any(), any(), any(), anyBoolean());
         }
@@ -421,6 +434,17 @@ class McpBrowserSimpleAuthRequestToolTest {
 
 
     @Test
+    @DisplayName("도구 설명은 회원 가입, 상담 신청, 이벤트 응모와 문자 번호를 받는 본인확인, 결제 화면에는 쓰지 말라고 알린다. 빠지면 본인 확인이 아닌 양식에 저장한 본인 정보가 들어간다")
+    void descriptionExcludesOtherForms() {
+        McpBrowserSimpleAuthRequestTool tool = new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null, new ServiceTimeProperties("Asia/Seoul"));
+
+        String description = JSON.valueToTree(tool.definitions().get(0)).path("description").asString();
+
+        assertThat(description).contains("회원 가입, 상담 신청, 이벤트 응모", "문자로 받은 번호를 넣는 휴대폰 본인확인", "결제 화면에는 부르지 않는다", "type identity", "type payment");
+    }
+
+
+    @Test
     @DisplayName("동의를 고르지 않은 부름에는 화면의 동의 칸을 사이트 글이라고 알리고 필수만 골라 다시 부르게 하며, 사이트가 받지 않은 요청은 까닭과 함께 요청했다고 말하지 않게 한다")
     void asksForAgreementAndTellsRefusal() {
         EntryCall call = new EntryCall();
@@ -447,5 +471,22 @@ class McpBrowserSimpleAuthRequestToolTest {
 
         assertThat(call(json.formatted(", \"agree\": []")).orElseThrow().request().agree()).as("켤 것이 없음").isEmpty();
         assertThat(call(json.formatted(", \"agree\": [\"e5\"]"))).as("요소 번호").isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("사이트가 요청을 보내지 못했다고 하면 화면을 새로 읽고 묻지 않고 한 번만 다시 요청하게 한다. 횟수 제한과 차단은 바로 멈추게 하고, 갔는지 모르는 요청에는 다시 요청하라고 하지 않는다")
+    void retriesOnceOnlyWhenSiteDidNotSend() {
+        EntryCall call = new EntryCall();
+        SimpleAuthCall request = call("{\"apps\": [\"e1\"], \"fields\": [{\"ref\": \"e2\", \"kind\": \"phone\"}], \"submit\": \"e4\", \"agree\": []}").orElseThrow();
+        when(call.requests.request(call.user, 99L, "T1", request.request(), null, false)).thenReturn(new SimpleAuthResult(SimpleAuthRequests.REFUSED, "인증 요청을 보내지 못했습니다. 다시 요청해 주세요."));
+
+        assertThat(call.tool.request(call.caller, request).toString()).contains("먼저 browser_page_read", "요청 횟수 제한, 차단, 비정상 접근을 알리는 글이면 다시 부르지 않고 바로 멈춰",
+            "넣은 값의 문제가 아니면, 사용자에게 묻지 말고 같은 값으로 이 도구를 한 번만 다시 부른다", "다시 부른 것도 받지 않으면 더 되풀이하지 않고");
+
+        for (String unsure : List.of(SimpleAuthRequests.UNCONFIRMED, SimpleAuthRequests.UNCONFIRMED_ENDED)) {
+            when(call.requests.request(call.user, 99L, "T1", request.request(), null, false)).thenReturn(new SimpleAuthResult(unsure));
+            assertThat(call.tool.request(call.caller, request).toString()).as(unsure).contains("인증을 다시 요청하지 않는다").doesNotContain("한 번만 다시 부른다");
+        }
     }
 }

@@ -29,6 +29,9 @@ public class SavedLoginWorkLogs {
     static final String LIST_TARGET = "저장한 로그인";
     static final String LIST_SUMMARY = "저장한 로그인 목록에서 아이디를 보였다";
 
+    static final String IDENTITY_TARGET = "본인 정보";
+    static final String IDENTITY_SUMMARY = "내 프로필에서 본인 정보를 보였다";
+
     private final WorkLogWriter writer;
     private final WorkLogResults results;
     private final LoginWorkLogContexts contexts;
@@ -49,6 +52,21 @@ public class SavedLoginWorkLogs {
     }
 
 
+    /**
+     * 본인 정보 꺼내기 한 번을 기록한다. 어느 칸을 넣었는지와 값은 적지 않는다.
+     *
+     * @param executionId 꺼내기를 부른 실행. 사람이 한 꺼내기는 null 이다
+     * @param site 값을 넣거나 받은 사이트. 프로필에서 고치려고 꺼내면 null 이다
+     * @throws RuntimeException 기록하지 못했을 때. 부르는 쪽은 값을 풀지 않는다
+     */
+    public Long openingIdentity(Long userId, Long executionId, String site) {
+        String summary = site == null ? "내 프로필에서 본인 정보를 고치려고 꺼냈다"
+            : LoginSites.withAddress(displays.name(userId, site), site) + " 의 본인 확인에 쓰려고 본인 정보를 꺼냈다";
+        return writer.record(new WorkLogEntry(contexts.of(userId, executionId), WorkLogKind.SECRET, site == null ? IDENTITY_TARGET : site, summary,
+            KEY_PREFIX + UUID.randomUUID(), null)).id();
+    }
+
+
     /** 꺼낸 다시 로그인의 끝을 채운다. 실패해도 로그인 탭을 넘기거나 닫는 일은 이어 가도록 던지지 않는다. */
     public void finished(Long workLogId, WorkLogResult result) {
         try {
@@ -61,13 +79,24 @@ public class SavedLoginWorkLogs {
 
     /** 소유자 목록에서 아이디를 보이기 전에 기록한다. 남기지 못하면 거짓이고 부르는 쪽은 아이디를 보이지 않는다. */
     public boolean listing(Long userId) {
+        return listing(userId, LIST_TARGET, LIST_SUMMARY);
+    }
+
+
+    /** 프로필에서 본인 정보를 보이기 전에 기록한다. 남기지 못하면 거짓이고 부르는 쪽은 값을 풀지 않는다. */
+    public boolean listingIdentity(Long userId) {
+        return listing(userId, IDENTITY_TARGET, IDENTITY_SUMMARY);
+    }
+
+
+    private boolean listing(Long userId, String target, String summary) {
         try {
-            Long id = writer.record(new WorkLogEntry(contexts.of(userId, null), WorkLogKind.SECRET, LIST_TARGET, LIST_SUMMARY,
+            Long id = writer.record(new WorkLogEntry(contexts.of(userId, null), WorkLogKind.SECRET, target, summary,
                 KEY_PREFIX + "list:" + UUID.randomUUID(), null)).id();
             results.settle(id, WorkLogResult.DONE);
             return true;
         } catch (RuntimeException ex) {
-            log.warn("저장한 로그인 목록의 작업 기록을 남기지 못해 아이디를 가렸다 cause={}", FailureCause.trace(ex));
+            log.warn("저장값을 보이는 작업 기록을 남기지 못해 값을 가렸다 cause={}", FailureCause.trace(ex));
             return false;
         }
     }
