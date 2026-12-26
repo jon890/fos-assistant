@@ -1166,7 +1166,8 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         plainReturned(HandoffNeed.DEVICE_CHECK);
         assertThat(pay()).isFalse();
 
-        assertThat(checked(false, List.of())).contains("앞선 승인을 거뒀다", "purchase_candidates");
+        assertThat(checked(false, List.of())).as("읽지 못했으면 물을 주문이 없다").contains("앞선 승인을 거뒀다", "purchase_candidates", "주문 내역을 직접 확인해 달라고 알리고")
+            .doesNotContain("ask_user");
 
         assertThat(pay()).as("거둔 승인").isFalse();
         assertThat(clicks).hasValue(0);
@@ -1207,17 +1208,41 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     @Test
-    @DisplayName("[애매함] 돌려받은 뒤 이번 주문인지 가릴 수 없는 줄이 있으면 없다고 보지 않고 앞선 승인을 거둔다")
-    void asksApprovalAgainWhenOrdersAmbiguous() {
+    @DisplayName("[애매함] 이번 주문인지 가릴 수 없는 줄이 있으면 판정 모델이 없다고 해도 승인을 거두고 새 카드보다 먼저 이번 주문이 맞는지 묻게 하며, 10분 넘게 지나 다른 주문이라고 답해도 새 카드로 승인받아야 한 번 결제한다")
+    void asksPersonFirstWhenOrdersAmbiguous() {
         approvedOnTab();
         plainReturned(HandoffNeed.UNEXPECTED_PAGE);
         assertThat(pay()).isFalse();
         // 판정 모델이 없다고 해도 넘긴 뒤의 같은 금액 줄은 이번 주문일 수 있다
         judgeRuns.answer("{\"verdict\": \"NONE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"테스트 판정\"}");
 
-        assertThat(checked(true, List.of(seen("다른 이름", 18900L)))).contains("앞선 승인을 거뒀다");
+        assertThat(checked(true, List.of(seen("다른 이름", 18900L)))).contains("앞선 승인을 거뒀다", "이번 주문이 맞는지 ask_user 로 한 번 묻는다",
+            "답을 받기 전에는 purchase_candidates 로 새 카드를 열지 않는다", "결제 승인이 아니다", "결제되지 않았다고 전하지 않는다");
 
+        clock.advance(Duration.ofMinutes(11));
+        limits.closeOverdue(clock.instant());
+        assertThat(pay()).as("거둔 승인").isFalse();
+        assertThat(clicks).hasValue(0);
+        approvesAgain();
+        assertThat(pay()).isTrue();
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("[애매함] 판정 모델이 가리지 못한 줄이 주문 내역의 것이면 이번 주문이 맞는지 먼저 묻게 하고, 결제 내역의 줄뿐이면 보일 주문이 없어 읽지 못했을 때와 같은 글을 준다")
+    void asksPersonOnlyAboutOrderLines() {
+        approvedOnTab();
+        plainReturned(HandoffNeed.UNEXPECTED_PAGE);
         assertThat(pay()).isFalse();
+        judgeRuns.answer("{\"verdict\": \"UNSURE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"수량이 보이지 않는다\"}");
+        assertThat(checked(true, List.of(seen("컵", 17000L)))).contains("ask_user 로 한 번 묻는다", "수량이 보이지 않는다").doesNotContain("직접 확인해 달라고");
+
+        approvesAgain();
+        plainReturned(HandoffNeed.UNEXPECTED_PAGE);
+        assertThat(pay()).isFalse();
+        var payment = new PaymentHandoffs.Line("컵", 18900L, 1, clock.instant(), null, "PAYMENTS", "결제완료", "one", List.of(), "CHARGE");
+        assertThat(checked(true, List.of(payment))).contains("주문 내역을 직접 확인해 달라고 알리고").doesNotContain("ask_user");
         assertThat(clicks).hasValue(0);
     }
 

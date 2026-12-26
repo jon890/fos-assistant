@@ -64,7 +64,10 @@ flowchart TD
   gate -- "마지막 승인 뒤 주문서를 돌려받음" --> anew[만료됐고 주문이 없으면 같은 주문서를 다시 넘기고, 아니면 내역 확인을 부탁한다. 다시 부탁받으면 앞 결제를 알린 새 카드로 승인받는다]:::web
   same -- "없음 {주문 줄, 읽었는지}: 앞선 승인 그대로" --> submit
   same -- "있음 {주문 줄, 읽었는지}" --> already
-  same -- "못 읽거나 애매함 {주문 줄, 읽었는지}" --> again --> list
+  same -- "못 읽음 {주문 줄, 읽었는지}" --> again --> list
+  same -- "애매함 {주문 줄, 읽었는지}" --> mine{이번 주문이 맞는지 사람에게 한 번 묻는다}:::human
+  mine -- "맞다" --> already
+  mine -- "다른 주문이다" --> again
   instant -- 예 --> confirm
   confirm -- 동의 --> gate
   confirm -- 거절 --> cancel[결제하지 않는다]:::future
