@@ -183,6 +183,15 @@ class EvalOverviewServiceTest {
 
 
     @Test
+    @DisplayName("대상 없이 이름만 남는 답변 품질 실패도 규칙 이름마다 따로 센다")
+    void countsRulesWithoutTargetByName() {
+        EvalOverview overview = overview(run(1, 1, failed("a", "RULES", null, "MISSING_DATE"), failed("b", "RULES", null, "MISSING_SOURCE")));
+
+        assertThat(overview.causes()).extracting(EvalCauseRow::rule).containsExactlyInAnyOrder("MISSING_DATE", "MISSING_SOURCE");
+    }
+
+
+    @Test
     @DisplayName("규칙 이름 없이 문장으로 남은 실패는 몇 번째 차례인지를 규칙 이름으로 삼지 않고, 비서의 답이 다른 것으로 센다")
     void sentenceFailureHasNoRule() {
         EvalOverview overview = overview(run(1, 1, failed("a", "RULES", null, "1번째 차례: 질문 카드가 없다")));

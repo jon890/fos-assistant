@@ -18,7 +18,7 @@ public record EndedItem(QualityRun run, EvalResult eval, ItemResult item) {
 
 
     private static final String RULES = "RULES";
-    private static final Pattern NAMED_RULE = Pattern.compile("([A-Z][A-Z0-9_]*):.*", Pattern.DOTALL);
+    private static final Pattern NAMED_RULE = Pattern.compile("([A-Z][A-Z0-9_]*)(?::.*)?", Pattern.DOTALL);
 
     /** 평가의 끝난 문항이다. 도는 문항은 뺀다. */
     public static Stream<EndedItem> of(QualityRun run) {
@@ -57,7 +57,7 @@ public record EndedItem(QualityRun run, EvalResult eval, ItemResult item) {
     }
 
 
-    /** 처음 어긴 규칙의 이름이다. 규칙 미달이 아니거나 처음 까닭이 {@code 이름:대상} 꼴이 아니라 문장이면 null 이다. */
+    /** 처음 어긴 규칙의 이름이다. 규칙 미달이 아니거나 처음 까닭이 {@code 이름} 이나 {@code 이름:대상} 꼴이 아니라 문장이면 null 이다. */
     public String rule() {
         if (!RULES.equals(item.reasonCode()) || item.failures().isEmpty()) {
             return null;
