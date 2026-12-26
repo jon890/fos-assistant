@@ -16,6 +16,7 @@ import {
   candidateShipping,
   hasSelectableOptions,
   needsOptionStep,
+  unpriced,
   won,
   type ChoiceCandidate,
   type ChoiceComparison,
@@ -24,10 +25,11 @@ import {
 } from "@/lib/last-choice";
 import { RewardLines, unitPrice } from "./purchase-choice-benefit";
 import { OfferImage } from "./product-offer-parts";
+import { ShowtimeGroups } from "./purchase-choice-showtimes";
 
 /** 마지막 선택 카드의 후보 목록과 고른 후보, 비교한 상품이다. `purchase-choice-card.tsx` 가 쓴다 */
 
-/** 후보 목록이다. 보이는 합계가 예산을 넘거나 바로 살 수 없는 후보는 가격과 링크만 보인다(스펙 REQ3) */
+/** 후보 목록이다. 보이는 합계가 예산을 넘거나 바로 살 수 없는 후보는 가격과 링크만 보인다(스펙 REQ3). 금액을 모르는 회차는 목록 아래에 시간 단추로 묶는다 */
 export function CandidateList({
   choice,
   configuration,
@@ -41,58 +43,62 @@ export function CandidateList({
   onPick: (candidate: ChoiceCandidate) => void;
 }) {
   const { quantity } = configuration;
+  const priced = choice.candidates.filter((row) => !unpriced(row));
   const folded = unlinkedComparisons(choice) ? [] : foldedComparisons(choice);
   return (
     <>
-      <ul
-        className="@container space-y-2"
-        data-testid="purchase-choice-candidates"
-      >
-        {choice.candidates.map((row) => {
-          const selected = row.id === choice.candidateId;
-          // 다시 고르면 옵션도 처음부터 고르므로 예산은 고른 옵션이 아니라 후보의 대표 구성으로 본다.
-          const before = candidateOffer(choice, row, {
-            optionIds: [],
-            quantity,
-          });
-          const recommended = choice.recommendation?.candidateId === row.id;
-          // 글자를 키우면 사진 옆자리가 단추 글자보다 좁아진다. 자리가 모자라면 내용을 사진 아래로 내린다.
-          return (
-            <li
-              key={row.id}
-              data-testid="purchase-choice-candidate"
-              data-selected={selected || undefined}
-              className={cn(
-                "flex min-w-0 flex-wrap gap-3 rounded-md border border-border p-2.5",
-                (selected || recommended) && "border-primary",
-              )}
-            >
-              <OfferImage key={row.imageUrl} url={row.imageUrl ?? null} />
-              <div className="min-w-0 flex-1 basis-40 space-y-1.5 @lg:flex @lg:items-start @lg:gap-4 @lg:space-y-0">
-                <div className="min-w-0 flex-1">
-                  <CandidateFacts
+      {priced.length > 0 ? (
+        <ul
+          className="@container space-y-2"
+          data-testid="purchase-choice-candidates"
+        >
+          {priced.map((row) => {
+            const selected = row.id === choice.candidateId;
+            // 다시 고르면 옵션도 처음부터 고르므로 예산은 고른 옵션이 아니라 후보의 대표 구성으로 본다.
+            const before = candidateOffer(choice, row, {
+              optionIds: [],
+              quantity,
+            });
+            const recommended = choice.recommendation?.candidateId === row.id;
+            // 글자를 키우면 사진 옆자리가 단추 글자보다 좁아진다. 자리가 모자라면 내용을 사진 아래로 내린다.
+            return (
+              <li
+                key={row.id}
+                data-testid="purchase-choice-candidate"
+                data-selected={selected || undefined}
+                className={cn(
+                  "flex min-w-0 flex-wrap gap-3 rounded-md border border-border p-2.5",
+                  (selected || recommended) && "border-primary",
+                )}
+              >
+                <OfferImage key={row.imageUrl} url={row.imageUrl ?? null} />
+                <div className="min-w-0 flex-1 basis-40 space-y-1.5 @lg:flex @lg:items-start @lg:gap-4 @lg:space-y-0">
+                  <div className="min-w-0 flex-1">
+                    <CandidateFacts
+                      choice={choice}
+                      candidate={row}
+                      configuration={
+                        selected
+                          ? configuration
+                          : { ...configuration, optionIds: [] }
+                      }
+                      benefit
+                    />
+                  </div>
+                  <PickAction
                     choice={choice}
                     candidate={row}
-                    configuration={
-                      selected
-                        ? configuration
-                        : { ...configuration, optionIds: [] }
-                    }
-                    benefit
+                    over={overBudget(choice, before.totalKrw)}
+                    disabled={disabled}
+                    onPick={() => onPick(row)}
                   />
                 </div>
-                <PickAction
-                  choice={choice}
-                  candidate={row}
-                  over={overBudget(choice, before.totalKrw)}
-                  disabled={disabled}
-                  onPick={() => onPick(row)}
-                />
-              </div>
-            </li>
-          );
-        })}
-      </ul>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+      <ShowtimeGroups choice={choice} disabled={disabled} onPick={onPick} />
       {folded.length > 0 ? (
         <FoldedComparisons
           rows={folded}
@@ -183,6 +189,7 @@ function CandidateFacts({
     discount > 0 ? `할인 ${won(discount)} 적용` : null,
     candidateShipping(candidate),
   ].filter((note) => note !== null);
+  const showtime = unpriced(candidate);
   const quantityText =
     configuration.quantity > 1 ? `${configuration.quantity}개 ` : "";
   const name = comparison && comparedName(candidate, comparison);
@@ -212,7 +219,12 @@ function CandidateFacts({
       {name && benefit ? (
         <p data-testid="purchase-choice-compared-name">{name} 기준</p>
       ) : null}
-      {benefit ? (
+      {showtime ? (
+        <p data-testid="purchase-choice-slot">
+          {candidate.slotGroup} {candidate.slotLabel}
+        </p>
+      ) : null}
+      {benefit && totalKrw !== undefined ? (
         <>
           <p className="flex flex-wrap items-baseline gap-x-2">
             <span className="sr-only">결제 예상액</span>
@@ -243,7 +255,7 @@ function CandidateFacts({
           </span>
         </p>
       ) : null}
-      {benefit && !unlinkedComparisons(choice) ? (
+      {benefit && !showtime && !unlinkedComparisons(choice) ? (
         <RewardLines
           totalKrw={comparison?.expectedTotalKrw}
           rewardKrw={comparison?.expectedRewardKrw}

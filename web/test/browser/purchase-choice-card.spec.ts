@@ -2179,3 +2179,106 @@ for (const way of Object.keys(LARGE_TEXT_WAYS) as LargeTextWay[])
       expect.soft(await largeTextProblems(page, way), name).toEqual([]);
     }
   });
+
+/** 금액을 모르는 회차다. 극장과 시각은 합성이다 */
+const showtime = (group: string, time: string, available = true) => ({
+  id: `${group}-${time}`,
+  title: `합성 영화 ${time}`,
+  store: group.split(",")[0],
+  url: "https://shop.example/movie",
+  noShipping: true,
+  available,
+  options: [],
+  slotGroup: group,
+  slotLabel: time,
+});
+
+test("금액을 모르는 회차는 묶음마다 시간 단추로 보이고, 골라도 결제 단추 없이 자리와 금액을 찾는다 @both", async ({
+  page,
+}) => {
+  const times = Array.from(
+    { length: 9 },
+    (_, index) => `${String(9 + index).padStart(2, "0")}:20`,
+  );
+  const candidates = [
+    { ...cup, id: "visible", title: "합성 영화 15:00", noShipping: true },
+    ...times.map((time) => showtime("극장 A, 화요일", time, time !== "11:20")),
+    showtime("극장 B, 화요일", "14:30"),
+  ];
+  const picked = { candidates, quantity: 2, candidateId: candidates[1].id };
+  let next = choice({
+    ...picked,
+    stage: "READING",
+    revision: 2,
+    loading: true,
+    canPreview: false,
+  });
+  await openWith(page, [offer(choice({ candidates, quantity: 2 }))]);
+  const card = page.getByTestId("purchase-choice-card");
+  const groups = card.getByTestId("purchase-choice-showtimes");
+  await expect(groups).toHaveCount(2);
+  await expect(
+    groups.nth(0).getByText("금액은 자리를 고르면 알려 드려요"),
+  ).toHaveCount(1);
+  await expect(card.getByTestId("purchase-choice-candidate")).toHaveCount(1);
+  const buttons = groups.nth(0).getByTestId("purchase-choice-showtime");
+  await expect(buttons).toHaveCount(times.length);
+  await expect(buttons.nth(2)).toBeDisabled();
+  await expect(card.getByTestId("purchase-choice-commit")).toHaveCount(0);
+  await expect(groups.nth(0)).not.toContainText("원");
+  const size = page.viewportSize()!;
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: size.height });
+    expect(
+      await card.evaluate(
+        (element) =>
+          element.scrollWidth > element.clientWidth ||
+          document.documentElement.scrollWidth > window.innerWidth,
+      ),
+    ).toBe(false);
+  }
+  await page.setViewportSize(size);
+  expect(
+    await touchProblems(page, '[data-testid="purchase-choice-card"]'),
+  ).toEqual([]);
+
+  const sent = await answer(page, "preview", () => offer(next));
+  await clickAndWaitForResponse(page, buttons.nth(0), "POST", /\/preview$/);
+  expect(sent[0]).toEqual({
+    revision: 1,
+    candidateId: candidates[1].id,
+    optionIds: [],
+    quantity: 2,
+    pointsKrw: 0,
+  });
+  await expect(card).toContainText("자리와 금액을 찾고 있어요");
+  await expect(card.getByTestId("purchase-choice-slot")).toHaveText(
+    "극장 A, 화요일 09:20",
+  );
+  await expect(card.getByTestId("purchase-choice-total")).toHaveCount(0);
+  await expect(card.getByTestId("purchase-choice-commit")).toHaveCount(0);
+
+  next = choice({
+    ...picked,
+    stage: "READY",
+    revision: 3,
+    conditions: {
+      cards: [],
+      ready: false,
+      failureReason: "좌석 화면을 읽지 못함",
+    },
+  });
+  await openWith(page, [offer(next)]);
+  await expect(card.getByTestId("purchase-choice-unread")).toHaveText(
+    "좌석 화면을 읽지 못함",
+  );
+  await expect(card.getByTestId("purchase-choice-commit")).toHaveCount(0);
+  await expect(card.getByTestId("purchase-choice-notice")).toHaveCount(0);
+  await clickAndWaitForResponse(
+    page,
+    card.getByRole("button", { name: "자리와 금액 다시 읽기" }),
+    "POST",
+    /\/preview$/,
+  );
+  expect(sent[1]).toMatchObject({ revision: 3, candidateId: candidates[1].id });
+});

@@ -20,6 +20,7 @@ import {
   prefilledOptions,
   selectableOption,
   shownTotal,
+  unpriced,
   unread,
   variantGroups,
   won,
@@ -41,6 +42,7 @@ import {
 } from "./purchase-choice-candidates";
 import { OfferImage, Quantity } from "./product-offer-parts";
 import { ConsentLines } from "./purchase-choice-benefit";
+import { UnreadShowtime } from "./purchase-choice-showtimes";
 import { PurchaseChoiceTerms } from "./purchase-choice-terms";
 import { useOfferNow } from "./use-offer-now";
 
@@ -77,6 +79,18 @@ const STAGE_TEXT: Record<LastChoice["stage"], string> = {
   EXPIRED: "시간이 지났어요",
   CLOSED: "끝난 선택이에요",
 };
+
+/** 금액을 모르는 회차를 고른 카드는 결제 조건이 아니라 자리와 금액을 찾는다 */
+function stageText(
+  stage: LastChoice["stage"],
+  candidate: ChoiceCandidate | undefined,
+): string {
+  if (candidate && unpriced(candidate)) {
+    if (stage === "READING") return "자리와 금액을 찾고 있어요";
+    if (stage === "READY") return "자리와 금액을 읽지 못했어요";
+  }
+  return STAGE_TEXT[stage];
+}
 
 /**
  * 맡긴 구매의 마지막 선택 카드다(docs/features/connectors/purchase-flow/design.md 의 「선택과 미리 읽기」). 후보 목록, 옵션 사진과
@@ -143,7 +157,7 @@ export function PurchaseChoiceCard({
   return (
     <ChatCardFrame
       title={candidate?.title ?? offer.snapshot.title}
-      status={STAGE_TEXT[stage]}
+      status={stageText(stage, candidate)}
       label="구매 선택"
       testId="purchase-choice-card"
       actions={
@@ -184,11 +198,19 @@ export function PurchaseChoiceCard({
       ) : null}
       {stage === "READING" ? (
         <p className="text-xs text-muted-foreground" role="status">
-          비서가 {candidate?.noShipping ? "" : "배송비, "}포인트와 카드를 읽고
-          있어요.
+          {candidate && unpriced(candidate)
+            ? "비서가 이 회차의 자리와 금액을 찾고 있어요. 찾으면 금액이 적힌 카드를 따로 보여 드려요."
+            : `비서가 ${candidate?.noShipping ? "" : "배송비, "}포인트와 카드를 읽고 있어요.`}
         </p>
       ) : null}
-      {stage === "READY" && candidate ? (
+      {stage === "READY" && candidate && unpriced(candidate) ? (
+        <UnreadShowtime
+          choice={choice}
+          live={live}
+          onRead={() => preview(candidate.id, [], choice.quantity)}
+        />
+      ) : null}
+      {stage === "READY" && candidate && !unpriced(candidate) ? (
         <ReadyStep
           choice={choice}
           pick={pick}
