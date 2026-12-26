@@ -3,7 +3,7 @@ import { expect, test } from "./fixtures.ts";
 import { clickAndWaitForResponse, openAdminScreen } from "./helpers.ts";
 
 /**
- * 관리자 「품질」 화면의 첫 칸(배포 뒤 확인 기록)이다. 확인 기록과 평가 사용자 상태는 대역으로 답한다.
+ * 품질의 「실행 기록」, 「배포 뒤 확인」, 「운영 지표」 탭이다. 확인 기록과 평가 사용자 상태는 대역으로 답한다.
  *
  * <p>실제 확인은 기능마다 수 분이 걸려 브라우저 검사에서 돌리지 않는다. 상태 전이와 판정은 backend 통합 테스트와 e2e 가 본다.
  */
@@ -165,7 +165,7 @@ const REASONS = [
   ["SOME_NEW_CODE", "SOME_NEW_CODE"],
 ];
 
-test("관리자 메뉴의 품질은 확인 기록을 최근 순으로 보이고 실패, 환경 오류, 건너뜀과 기능마다의 까닭, 실행 트리 링크를 보인다 @both", async ({
+test("품질의 「배포 뒤 확인」 탭은 확인 기록을 최근 순으로 보이고 실패, 환경 오류, 건너뜀과 기능마다의 까닭, 실행 트리 링크를 보인다 @both", async ({
   page,
 }, testInfo) => {
   const check = (index: number, results: unknown[], extra = {}) => ({
@@ -225,10 +225,12 @@ test("관리자 메뉴의 품질은 확인 기록을 최근 순으로 보이고 
   ]);
   await page.goto("/admin/people");
 
-  await openAdminScreen(page, testInfo, "품질");
-  await expect(page).toHaveURL(/\/admin\/quality$/);
+  await openAdminScreen(page, testInfo, "품질", "배포 뒤 확인");
+  await expect(page).toHaveURL(/\/admin\/quality\/deploy-checks$/);
   await expect(page).toHaveTitle(/품질/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("품질");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "배포 뒤 확인",
+  );
 
   const checks = page.getByTestId("quality-check");
   await expect(checks).toHaveCount(6);
@@ -240,7 +242,7 @@ test("관리자 메뉴의 품질은 확인 기록을 최근 순으로 보이고 
   await expect(features.nth(0)).toContainText("답에 출처 링크가 없어요");
   await expect(
     features.nth(0).getByRole("link", { name: "실행 #41" }),
-  ).toHaveAttribute("href", "/admin/quality/executions/41");
+  ).toHaveAttribute("href", "/admin/quality/deploy-checks/executions/41");
   await expect(features.nth(1)).toContainText("기억 읽기");
   await expect(features.nth(1).getByRole("link")).toHaveCount(0);
   // 30일이 지나 링크를 비운 실패 줄은 실행 링크를 그리지 않는다.
@@ -364,7 +366,7 @@ test("맡긴 일 칸과 공통 요령 칸은 주마다 일 수, 비율, 판정 �
       ],
     },
   );
-  await page.goto("/admin/quality");
+  await page.goto("/admin/quality/operations");
 
   await test.step("플러그인마다 주별 일 수, 한 번에 끝난 비율, 일당 token, 판정 대기 수를 보인다", async () => {
     const section = page.getByRole("region", {
@@ -409,23 +411,20 @@ test("맡긴 일 칸과 공통 요령 칸은 주마다 일 수, 비율, 판정 �
   });
 });
 
-test("맡긴 일과 공통 요령은 값이 없으면 빈 안내를 보이고, 확인 기록이나 공통 요령을 읽지 못해도 나머지 칸은 보이며 「다시 읽기」 로 다시 불러온다", async ({
+test("맡긴 일과 공통 요령은 값이 없으면 빈 안내를 보이고, 공통 요령을 읽지 못해도 나머지 칸은 보이며 「다시 읽기」 로 다시 불러온다", async ({
   page,
 }) => {
   const section = page.getByRole("region", {
     name: "브라우저 일에서 공통 요령을 먼저 읽은 비율",
   });
 
-  await test.step("확인 기록을 읽지 못해도 맡긴 일 칸은 빈 안내를, 공통 요령 칸은 Control Plane 의 주별 값을 보인다", async () => {
+  await test.step("맡긴 일 칸은 빈 안내를, 공통 요령 칸은 Control Plane 의 주별 값을 보인다", async () => {
     await fakeQuality(page, () => READY, [], undefined, null);
-    await page.route("**/api/admin/quality/checks", (route) =>
-      route.fulfill({ status: 500, json: {} }),
-    );
     const guide = page.waitForResponse(
       (response) =>
         new URL(response.url()).pathname === "/api/admin/quality/browser-guide",
     );
-    await page.goto("/admin/quality");
+    await page.goto("/admin/quality/operations");
 
     const response = await guide;
     expect(
@@ -442,9 +441,6 @@ test("맡긴 일과 공통 요령은 값이 없으면 빈 안내를 보이고, �
     await expect(
       section.getByText("공통 요령 읽은 비율을 불러오지 못했어요"),
     ).toHaveCount(0);
-    await expect(
-      page.getByText("불러오지 못했어요", { exact: true }),
-    ).toBeVisible();
     await expect(page.getByText("아직 판정한 일이 없어요")).toBeVisible();
   });
 
@@ -462,7 +458,7 @@ test("맡긴 일과 공통 요령은 값이 없으면 빈 안내를 보이고, �
       ],
     };
     await fakeQuality(page, () => READY, [], undefined, empty);
-    await page.goto("/admin/quality");
+    await page.goto("/admin/quality/operations");
     await expect(
       section.getByText("아직 화면 도구를 쓴 실행이 없어요"),
     ).toBeVisible();
@@ -516,7 +512,7 @@ test("서버가 막은 플러그인 도구를 이유별로 많은 것부터 보�
       (response) =>
         new URL(response.url()).pathname === "/api/admin/quality/tool-denials",
     );
-    await page.goto("/admin/quality");
+    await page.goto("/admin/quality/operations");
     const response = await read;
     expect(response.status()).toBe(200);
     expect(((await response.json()) as { days: number }).days).toBe(30);
@@ -636,7 +632,7 @@ test("도는 확인을 다시 읽다 한 번 실패해도 다음 차례에 다�
       json: { items: [FAILED_CHECK], nextCursor: null },
     });
   });
-  await page.goto("/admin/quality");
+  await page.goto("/admin/quality/deploy-checks");
 
   const row = page.getByTestId("quality-check");
   await expect(row.getByText("확인 중", { exact: true })).toBeVisible();
@@ -693,13 +689,21 @@ test("평가 사용자가 없으면 준비 칸만 보이다 준비하면 기록 
     prepared = true;
     return route.fulfill({ status: 200, json: READY });
   });
-  await page.goto("/admin/quality");
+  await page.goto("/admin/quality/runs");
 
   const panel = page.getByTestId("evaluation-user");
   await expect(panel).toContainText("먼저 평가 사용자를 준비해 주세요");
-  await expect(page.getByRole("heading", { name: "배포 뒤 확인" })).toHaveCount(
-    0,
-  );
+  await expect(page.getByRole("heading", { name: "평가 기록" })).toHaveCount(0);
+
+  await test.step("「배포 뒤 확인」 탭은 기록 대신 준비하는 탭으로 가는 길을 보인다", async () => {
+    await page.goto("/admin/quality/deploy-checks");
+    await expect(page.getByText("평가 사용자가 아직 없어요")).toBeVisible();
+    await expect(page.getByRole("button", { name: "확인 시작" })).toHaveCount(
+      0,
+    );
+    await page.getByRole("link", { name: "실행 기록에서 준비하기" }).click();
+    await expect(page).toHaveURL(/\/admin\/quality\/runs$/);
+  });
 
   await panel.getByLabel("Hermes profile").fill("evaluation");
   await clickAndWaitForResponse(
@@ -711,10 +715,7 @@ test("평가 사용자가 없으면 준비 칸만 보이다 준비하면 기록 
 
   expect(body).toEqual({ hermesProfile: "evaluation" });
   await expect(page.getByTestId("evaluation-user")).toHaveCount(0);
-  await expect(
-    page.getByRole("heading", { name: "배포 뒤 확인" }),
-  ).toBeVisible();
-  await expect(page.getByText("아직 확인 기록이 없어요")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "평가 기록" })).toBeVisible();
 
   await test.step("준비가 덜 끝났으면 실행 공간과 커리어 담당 안내를 보이고 기록 칸은 그대로 보인다", async () => {
     await fakeQuality(
@@ -726,7 +727,7 @@ test("평가 사용자가 없으면 준비 칸만 보이다 준비하면 기록 
       }),
       [],
     );
-    await page.goto("/admin/quality");
+    await page.goto("/admin/quality/runs");
 
     const panel = page.getByTestId("evaluation-user");
     await expect(panel).toContainText(
@@ -737,8 +738,12 @@ test("평가 사용자가 없으면 준비 칸만 보이다 준비하면 기록 
       panel.getByRole("button", { name: "다시 준비" }),
     ).toBeEnabled();
     await expect(
-      page.getByRole("heading", { name: "배포 뒤 확인" }),
+      page.getByRole("heading", { name: "평가 기록" }),
     ).toBeVisible();
+
+    await page.goto("/admin/quality/deploy-checks");
+    await expect(page.getByText("준비가 덜 끝났어요")).toBeVisible();
+    await expect(page.getByText("아직 확인 기록이 없어요")).toBeVisible();
   });
 });
 
@@ -888,7 +893,7 @@ test("「지금 돌리기」 는 고른 묶음과 단계로 평가를 시작하�
       json: { ...FINISHED_EVAL, status: "RUNNING" },
     });
   });
-  await page.goto("/admin/quality");
+  await page.goto("/admin/quality/runs");
   await expect(page.getByText("아직 평가 기록이 없어요")).toBeVisible();
 
   await test.step("묶음을 모두 고르고 단계를 고르지 않으면 전체를 기본 단계로 보낸다", async () => {
@@ -1060,7 +1065,7 @@ test("확인 모델 칸은 켠 구독의 단계만 보여 저장하고, 저장�
         json: { category: "claude", tier: "HIGH", unreadable: false },
       });
     });
-    await page.goto("/admin/quality");
+    await page.goto("/admin/quality/deploy-checks");
 
     await expect(select.locator("option")).toHaveText([
       "공용 모델로",
@@ -1109,7 +1114,7 @@ test("확인 모델 칸은 켠 구독의 단계만 보여 저장하고, 저장�
         json: { code: "VALIDATION_FAILED", message: "the tier is empty" },
       });
     });
-    await page.goto("/admin/quality");
+    await page.goto("/admin/quality/deploy-checks");
 
     await expect(select).toHaveValue("claude:MEDIUM");
     await select.selectOption("claude:HIGH");
@@ -1128,7 +1133,7 @@ test("확인 모델 칸은 켠 구독의 단계만 보여 저장하고, 저장�
     await page.route("**/api/admin/quality/check-model", (route) =>
       route.fulfill({ status: 200, json: saved }),
     );
-    await page.goto("/admin/quality");
+    await page.goto("/admin/quality/deploy-checks");
 
     await expect(box.getByRole("alert")).toContainText(
       "저장된 값을 읽지 못해 확인이 실패해요",
