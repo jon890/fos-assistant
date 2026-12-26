@@ -19,8 +19,8 @@ import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.shared.util.RandomTokens;
 import com.bifos.assistant.user.infra.AppUserRepository;
-import java.security.SecureRandom;
 import java.time.Clock;
 import java.util.List;
 import java.util.Objects;
@@ -57,8 +57,6 @@ public class AgentLifecycleService {
 
     /** 사용자가 만든 profile 의 머리. 운영에서 손으로 만든 profile 과 이름으로도 구분된다. */
     private static final String PROFILE_PREFIX = "ua-";
-
-    private static final SecureRandom RANDOM = new SecureRandom();
 
     private final AgentRepository agents;
     private final AgentService agentService;
@@ -445,10 +443,6 @@ public class AgentLifecycleService {
 
 
     private static String randomChars() {
-        StringBuilder chars = new StringBuilder(RANDOM_CHARS);
-        for (int i = 0; i < RANDOM_CHARS; i++) {
-            chars.append(RANDOM_ALPHABET.charAt(RANDOM.nextInt(RANDOM_ALPHABET.length())));
-        }
-        return chars.toString();
+        return RandomTokens.of(RANDOM_ALPHABET, RANDOM_CHARS);
     }
 }

@@ -7,13 +7,15 @@
 //   node scripts/dev/local-regress.ts --changed            # 바꾼 파일에 걸린 시나리오만(PR 열기 전)
 //   node scripts/dev/local-regress.ts --with-human         # 사람 계정 칸도 돈다. 사람 단계 앞에서 멈춰 기다린다
 //   node scripts/dev/local-regress.ts schedule install     # 맥에서 밤마다 사람 없이 도는 칸 전체를 돌린다(launchd)
+//   node scripts/dev/local-regress.ts compare <앞 결과> <뒤 결과>   # 두 결과에 모두 있는 문항만 견주고, 통과한 답을 문항마다 하나씩 싣는다
 //   node scripts/dev/local-regress.ts --slot a ...          # 슬롯 a 의 스택에 돈다. 없으면 기본 슬롯이고, 연결된 워크트리에서는 멈춘다
 //
 // 이 명령을 무거운 검사 대기열(orch slot heavy)로 감싸지 않는다. 스택을 다시 띄우는 구간만 스스로 대기열을 거치고,
-// 모델의 답을 기다리는 동안에는 자리를 쥐지 않는다. 대신 평가는 이 머신에서 한 번에 한 건만 돈다(EVAL_LOCK).
+// 모델의 답을 기다리는 동안에는 자리를 쥐지 않는다. 대신 평가는 같은 슬롯에서 한 건씩, 이 머신에서 세 건까지 함께 돈다(EVAL_SEATS).
 //
 // 결과는 저장소 밖 결과 자리에 실행마다 남기고, 직전 실행과 비교해 새로 실패한 칸을 맨 위에 보인다.
-// 답 본문, 토큰, 개인 정보는 남기지 않는다. 평가 API 가 주는 판정 코드, 실행 오류 코드, 도구 수, 토큰 수, 모델 이름만 남긴다.
+// `result.json` 과 `report.md` 에는 답 본문, 토큰, 개인 정보를 남기지 않는다. 평가 API 가 주는 판정 코드, 실행 오류 코드, 도구 수, 토큰 수, 모델 이름만 남긴다.
+// 통과한 답의 글은 같은 자리의 `answers.json` 과 비교 보고에만 둔다. 화면 출력과 알림에는 넣지 않는다.
 import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -31,8 +33,19 @@ import {
   evaluationToken,
   LocalApiError,
 } from "../../infra/local/shared/api.ts";
-import { SLOT, SOURCE_ROOT as ROOT } from "../../infra/local/shared/config.ts";
+import {
+  SLOT,
+  SOURCE_ROOT as ROOT,
+  withoutSlotArgument,
+} from "../../infra/local/shared/config.ts";
+import {
+  answerWatcher,
+  readConversation,
+  writeAnswers,
+  type PassedAnswer,
+} from "./regress/answers.ts";
 import { addEval, emptyCell, newStreak, type Cell } from "./regress/cells.ts";
+import { compareResults } from "./regress/compare.ts";
 import {
   attachConnectors,
   LeftoverError,
@@ -78,11 +91,18 @@ import { bundlesLoaded, resetStack, runStack } from "./regress/stack.ts";
 const USAGE = `사용법: node scripts/dev/local-regress.ts [--slot <이름>] [--scenario <이름>]... [--changed [--base <브랜치>]] [--with-human] [--reset-db] [--repeat <횟수>]
                                         [--provider <provider> --model <모델> | --tier <단계>] [--nightly]
        node scripts/dev/local-regress.ts schedule <install|remove>
+       node scripts/dev/local-regress.ts [--slot <이름>] compare <앞 결과> <뒤 결과>   결과는 결과 자리의 폴더 이름이나 경로다
 결과 자리: ${RESULT_ROOT}. 종료 코드: 0 모두 통과, 1 실패한 칸이 있다, 2 사용법이나 환경 오류`;
 
 async function main(argv: string[]): Promise<number> {
   if (argv[0] === "schedule") {
     schedule(argv[1]);
+    return 0;
+  }
+  // 연결된 워크트리에서는 어느 명령이든 --slot 을 적어야 한다. 결과 이름으로 읽지 않게 뺀다
+  const [command, ...names] = withoutSlotArgument(argv);
+  if (command === "compare") {
+    console.log(compareResults(names));
     return 0;
   }
   const { values } = parseArgs({
@@ -192,6 +212,7 @@ async function main(argv: string[]): Promise<number> {
   const rounds = new Map<string, number>();
   const dir = join(RESULT_ROOT, resultDirName(record.startedAt, SLOT.name));
   const unrun: string[] = [];
+  const answers: PassedAnswer[] = [];
   for (const scenario of chosen) {
     const repeat = repeatOverride ?? scenario.repeat;
     for (let round = 1; round <= repeat && !streak.stop; round++) {
@@ -224,6 +245,7 @@ async function main(argv: string[]): Promise<number> {
           continue;
         }
         if (scenario.freshProfile) await resetStack();
+        const watcher = answerWatcher(readConversation(adminToken));
         const view = await withEvalLock(
           `${scenario.name} ${round}/${repeat}`,
           async () => {
@@ -238,7 +260,7 @@ async function main(argv: string[]): Promise<number> {
             );
             try {
               return await withRequestBlock(scenario, round, record, () =>
-                runEval(adminToken(), scenario.bundleId!, pin),
+                runEval(adminToken(), scenario.bundleId!, pin, watcher.watch),
               );
             } finally {
               // 떼지 못해도 던지지 않는다. 다 돈 평가 결과나 원래 오류를 덮지 않게 한다
@@ -247,6 +269,7 @@ async function main(argv: string[]): Promise<number> {
           },
         );
         addEval(cells, scenario.name, view, streak);
+        answers.push(...(await watcher.passed(view, scenario.name, round)));
       } catch (error) {
         const key = `${scenario.name}/(실행)`;
         const cell = cells.get(key) ?? emptyCell(scenario.name, "(실행)");
@@ -261,6 +284,7 @@ async function main(argv: string[]): Promise<number> {
         streak.stop ??= leftoverText(left);
       }
       writeProgress(dir, { ...record, cells: [...cells.values()] });
+      writeAnswers(dir, answers);
     }
   }
   prompt?.close();
