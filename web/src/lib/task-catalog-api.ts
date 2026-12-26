@@ -46,11 +46,13 @@ export async function fetchSuggestions(): Promise<Suggestions> {
 }
 
 /**
- * 제안을 시작했다고 적고 보낼 목표 글과 단계를 받는다. 그날 카드에 없는 제안(제안 하루가 바뀐 뒤 등)이면 `gone`, 그 밖의 실패는 null 이다
+ * 제안을 시작했다고 적고 보낼 목표 글과 단계, 근거 한 줄(옛 제안이면 null)을 받는다. 그날 카드에 없는 제안(제안 하루가 바뀐 뒤 등)이면 `gone`, 그 밖의 실패는 null 이다
  */
 export async function startSuggestion(
   id: string,
-): Promise<{ goal: string; steps: string[] } | "gone" | null> {
+): Promise<
+  { goal: string; steps: string[]; evidence: string | null } | "gone" | null
+> {
   let payload: unknown;
   try {
     const response = await fetch(
@@ -63,7 +65,11 @@ export async function startSuggestion(
   } catch {
     return null;
   }
-  const row = payload as { goal?: unknown; steps?: unknown } | null;
+  const row = payload as {
+    goal?: unknown;
+    steps?: unknown;
+    evidence?: unknown;
+  } | null;
   if (typeof row?.goal !== "string" || row.goal.trim() === "") return null;
   const steps = Array.isArray(row.steps)
     ? row.steps.filter(
@@ -71,7 +77,8 @@ export async function startSuggestion(
           typeof step === "string" && step.trim() !== "",
       )
     : [];
-  return { goal: row.goal, steps };
+  const evidence = typeof row.evidence === "string" ? row.evidence : null;
+  return { goal: row.goal, steps, evidence };
 }
 
 async function sent(input: string, init: RequestInit): Promise<boolean> {

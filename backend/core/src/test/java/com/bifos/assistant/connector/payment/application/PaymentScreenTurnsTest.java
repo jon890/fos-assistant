@@ -225,6 +225,20 @@ class PaymentScreenTurnsTest {
     }
 
 
+    @Test
+    @DisplayName("비서에게 주문 시각을 되물은 뒤 사람이 결제를 마치면, 앞서 읽은 내역으로 끝내지 않고 내역을 새로 읽게 한다")
+    void readsAgainWhenFinishedAfterAskingTime() {
+        reading(null);
+        continuations.request(ROOT, ORDERS);
+        Instant askedAgain = NOW.plusSeconds(3);
+        when(card.paymentWaitSince()).thenReturn(NOW.plusSeconds(5));
+
+        continuations.finishedWhileReading(ROOT, askedAgain);
+
+        verify(conversations, times(2)).continueQuietly(any(), eq(CONVERSATION), any(), anyString());
+    }
+
+
     /** 사람이 카드를 마친 뒤의 상태다. 마침은 기다림 시각을 새로 적고 카드를 닫는다. */
     private void finish(Instant at) {
         when(card.paymentWaitSince()).thenReturn(at);

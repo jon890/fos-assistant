@@ -14,6 +14,8 @@ export type SuggestionCard = {
   id: string;
   title: string;
   description: string;
+  /** 근거 사실 한 줄이다. 근거 없이 저장한 옛 제안은 null 이다 */
+  evidence: string | null;
   goal: string;
   steps: string[];
   category: string;
@@ -58,6 +60,7 @@ function safeSuggestion(value: unknown): SuggestionCard | null {
     id,
     title,
     description: text(item.description) ?? "",
+    evidence: text(item.evidence),
     goal,
     steps: list(item.steps)
       .map(text)

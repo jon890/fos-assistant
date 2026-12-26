@@ -1,0 +1,12 @@
+/* 꼬마 유령 보들의 본래 색이다. 표정과 소품, 상태마다의 움직임은 공용 스타일(../../plush/plush.css)이 갖는다. */
+:root {
+  --bodle-light: #e8defd;
+  --bodle-fill: #b9a3f2;
+  --bodle-deep: #7356c4;
+}
+
+.dark {
+  --bodle-light: #e8defd;
+  --bodle-fill: #b9a3f2;
+  --bodle-deep: #7356c4;
+}
