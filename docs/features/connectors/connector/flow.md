@@ -765,19 +765,19 @@ manifest 가 선언한 주인 env 는 plugin 이 서버 정의에 직접 넣는�
 
 ## 커리어 플러그인 이전 설계
 
-커리어는 운영자가 연결 정보를 제공하고 노트북에서도 실행기를 쓰므로 범용 플러그인과 같은 `connectors/` 아래의 서비스 전용 모듈 `connectors/career/`에 둔다. `plugin/`은 설치 단위이고 `scripts/`는 로컬 실행기와 사용량 수집기의 소스를 갖는다. 현재 이 모듈에는 GitHub 프로필 MCP 서버와 도구, 도구 선언 `assistant.json`, 공통 오류 처리, 에이전트 스킬 `agent-skills/` 와 그 검사(`connectors/career/plugin/scripts/agent-skills.ts`), 설치본 선언 `.mcp.json` 과 `.claude-plugin/plugin.json`, 아이콘이 있다. 로컬 실행기의 소스와 테스트는 `scripts/` 에 있고, 실행기가 번들에 넣는 질문 소스 설정은 `config/`, 공개 질문 은행은 `public/question-bank/` 에 있다. 노트북 사용량 수집기와 월별 차트, 그 수집기를 매일 돌리는 launchd 관리 스크립트는 `connectors/career/scripts/agent-usage/` 에 있다. 수집기는 Claude Code 와 Codex 의 세션 기록을 세어 끝난 달마다 노트북의 JSON 파일 하나에 쓰고, 커리어 Backend 를 부르지 않는다.
+커리어는 운영자가 연결 정보를 제공하고 노트북에서도 실행기를 쓰므로 다른 플러그인과 같은 구조로 `connectors/career/`에 둔다. 로컬 실행기와 사용량 수집기의 소스는 그 안의 `runner/`가 갖는다. 현재 이 플러그인에는 GitHub 프로필 MCP 서버와 도구, 도구 선언 `assistant.json`, 공통 오류 처리, 에이전트 스킬 `agent-skills/` 와 그 검사(`connectors/career/scripts/agent-skills.ts`), 설치본 선언 `.mcp.json` 과 `.claude-plugin/plugin.json`, 아이콘이 있다. 로컬 실행기의 소스와 테스트는 `runner/` 에 있고, 실행기가 번들에 넣는 질문 소스 설정은 `runner/config/`, 공개 질문 은행은 `runner/public/question-bank/` 에 있다. 노트북 사용량 수집기와 월별 차트, 그 수집기를 매일 돌리는 launchd 관리 스크립트는 `connectors/career/runner/agent-usage/` 에 있다. 수집기는 Claude Code 와 Codex 의 세션 기록을 세어 끝난 달마다 노트북의 JSON 파일 하나에 쓰고, 커리어 Backend 를 부르지 않는다.
 측정값은 캐시 읽기를 포함한 처리 토큰과 에이전트 시간(세션마다 기록 간격 5분 이하 구간을 각각 더한 값), 실제로 일한 시각(같은 구간을 겹치지 않게 합친 값)이다. 계산 방법은 `agent_usage.py` 의 머리말이 갖는다.
 `profile_bundle.ts` 가 그 파일로 Tokens 배지, Agent hours 배지, 설명 줄, 월별 차트를 한 묶음(JSON)으로 만들고, 사용자가 묶음을 대화에 붙여 넣으면 비서가 `update_github_profile` 의 선택 인자 `chart` 로 README 와 `agent-usage.svg` 를 한 커밋에 올린다. 비서가 노트북 파일을 읽는 경로는 두지 않는다. 재지 못한 달은 지어내지 않고 "기록 없음" 으로 그린다.
 수집기를 인자 없이 실행하면 노트북 현지 날짜별 사용량을 `~/.fos-career/agent-usage/daily.json` 에 쌓는다. 같은 날짜를 다시 재어 Claude Code 또는 Codex 토큰이 줄면 저장해 둔 값을 쓴다. 끝난 달에 기록이 빠진 날은 남은 날의 하루 평균으로 채우고, 월별 스냅샷과 차트, 프로필 설명에 추정으로 표시한다. 보이는 날이 하나도 없는 달은 기록 없음으로 남긴다. 이미 월별로 쌓아 둔 값에는 다른 기기나 지워진 기록이 들어 있을 수 있어 자동 수집에서 보존한다. 기존 월이 일부 측정된 값임을 확인했고 남은 표본이 월말 등에 몰렸다면 `collect_usage.ts --estimate <YYYY-MM>` 으로 다시 추정한다. 추정 표시가 없는 인접 월이 있으면 그 달의 하루 평균에 대상 달의 일수를 곱한다.
 
-macOS 에서 날마다 모으려면 [launchd 템플릿](../../../../connectors/career/scripts/agent-usage/launchd/agent-usage.plist.template)을 쓴다. 템플릿은 아래처럼 매일 오전 10시에 수집 명령을 실행한다. 자리 표시에는 Bun 실행 파일, 저장소, 로그 폴더의 절대 경로를 넣는다.
+macOS 에서 날마다 모으려면 [launchd 템플릿](../../../../connectors/career/runner/agent-usage/launchd/agent-usage.plist.template)을 쓴다. 템플릿은 아래처럼 매일 오전 10시에 수집 명령을 실행한다. 자리 표시에는 Bun 실행 파일, 저장소, 로그 폴더의 절대 경로를 넣는다.
 
 ```xml
 <key>ProgramArguments</key>
 <array>
   <string>/Users/&lt;사용자&gt;/&lt;Bun 실행 파일&gt;</string>
   <string>--no-env-file</string>
-  <string>/Users/&lt;사용자&gt;/&lt;저장소&gt;/connectors/career/scripts/agent-usage/collect_usage.ts</string>
+  <string>/Users/&lt;사용자&gt;/&lt;저장소&gt;/connectors/career/runner/agent-usage/collect_usage.ts</string>
 </array>
 <key>StartCalendarInterval</key>
 <dict>
@@ -786,11 +786,11 @@ macOS 에서 날마다 모으려면 [launchd 템플릿](../../../../connectors/c
 </dict>
 ```
 
-`scripts/` 는 의존성과 잠금 파일을 따로 가진 패키지다. 빌드한 두 실행 파일과 설치본 선언은 옮기기 전 설치본과 바이트 단위로 같고, 스킬은 금지어에 걸린 한 낱말만 고쳤다.
+`runner/` 는 의존성과 잠금 파일을 따로 가진 패키지다. 빌드한 두 실행 파일과 설치본 선언은 옮기기 전 설치본과 바이트 단위로 같고, 스킬은 금지어에 걸린 한 낱말만 고쳤다.
 
-설치본은 `plugin/` 의 추적 파일과 빌드한 `dist/` 다. 기존 ID `fos-career`, 버전 `0.14.1`, MCP 서버, 에이전트 스킬, 로컬 실행기 번들 `dist/career-local.js` 가 들어 있다. 기존 `connector.json`은 같은 내용의 `assistant.json`으로 옮겼고, MCP 서버가 도구 설명을 이 파일에서 읽는다. `plugin/scripts/build.ts` 가 Bun과 패키지 전용 잠금 파일로 두 실행 파일을 빌드한다. 로컬 실행기 번들은 `scripts/` 패키지의 의존성으로 만들므로 그 패키지를 먼저 설치한다. CI는 변경 경로에 맞춰 두 패키지의 테스트와 타입 검사를 실행한다. MCP 실행 파일만으로 서버가 뜨는지, 로컬 실행기 번들이 저장소 밖에서 도는지, 스킬이 적은 실행기 명령이 번들 사용법에 있는지는 플러그인 테스트가 확인한다.
+설치본은 `docs/` 와 `runner/` 를 뺀 추적 파일과 빌드한 `dist/` 다. 기존 ID `fos-career`, 버전 `0.14.1`, MCP 서버, 에이전트 스킬, 로컬 실행기 번들 `dist/career-local.js` 가 들어 있다. 기존 `connector.json`은 같은 내용의 `assistant.json`으로 옮겼고, MCP 서버가 도구 설명을 이 파일에서 읽는다. `connectors/career/scripts/build.ts` 가 Bun과 패키지 전용 잠금 파일로 두 실행 파일을 빌드한다. 로컬 실행기 번들은 `runner/` 패키지의 의존성으로 만들므로 플러그인을 설치하면 `postinstall` 이 그 패키지도 설치한다. CI는 변경 경로에 맞춰 두 패키지의 테스트와 타입 검사를 실행한다. MCP 실행 파일만으로 서버가 뜨는지, 로컬 실행기 번들이 저장소 밖에서 도는지, 스킬이 적은 실행기 명령이 번들 사용법에 있는지는 플러그인 테스트가 확인한다.
 
-`dist/` 는 Git 에서 추적하지 않으므로 저장소 checkout 에는 실행 파일이 없다. 설치본은 다른 플러그인과 같은 커넥터 배포 묶음에 들어간다. 묶음 빌더 `connectors/core/build/package.ts` 가 `plugin/` 을 바깥 플러그인으로 받아 `connectors/career/plugin/scripts/build.ts` 의 `distBuilds` 로 두 실행 파일을 빌드하고, 묶음 안 자리는 다른 플러그인과 같은 `hermes/connectors/<id>/` 이고(저장소의 `connectors/` 로 옮기기 전 자리를 운영 배포가 그대로 읽는다), `<id>` 는 `assistant.json` 의 id 인 `fos-career` 다. 묶음 이미지는 `plugin/` 과 `scripts/` 의 의존성을 이 순서로 먼저 설치한다. 묶음과 그 Docker 빌드의 계약은 [플러그인 만들기의 배포 묶음](../../../../connectors/README.md#배포-묶음)이 갖는다. CI 의 묶음 검사(`scripts/ci/check-connector-package.ts`)는 묶음에 설치 선언, 스킬, 실행 파일이 들어갔는지와 묶음 안 MCP 실행 파일만으로 서버가 뜨고 선언한 도구를 내는지 본다. <!-- ref-ignore: 묶음 안 자리이고 저장소 경로가 아니다 -->
+`dist/` 는 Git 에서 추적하지 않으므로 저장소 checkout 에는 실행 파일이 없다. 설치본은 다른 플러그인과 같은 커넥터 배포 묶음에 들어간다. 묶음 빌더 `connectors/core/build/package.ts` 가 `connectors/career/scripts/build.ts` 의 `distBuilds` 로 두 실행 파일을 빌드하고, 묶음 안 자리는 다른 플러그인과 같은 `hermes/connectors/<id>/` 이고(저장소의 `connectors/` 로 옮기기 전 자리를 운영 배포가 그대로 읽는다), `<id>` 는 `assistant.json` 의 id 인 `fos-career` 다. 묶음과 그 Docker 빌드의 계약은 [플러그인 만들기의 배포 묶음](../../../../connectors/README.md#배포-묶음)이 갖는다. CI 의 묶음 검사(`scripts/ci/check-connector-package.ts`)는 묶음에 설치 선언, 스킬, 실행 파일이 들어갔는지와 묶음 안 MCP 실행 파일만으로 서버가 뜨고 선언한 도구를 내는지 본다. <!-- ref-ignore: 묶음 안 자리이고 저장소 경로가 아니다 -->
 
 경력 근거는 에이전트 스킬 `career-evidence` 가 그 사용자의 작업 폴더 `evidence/` 에 받아 두고, 실행기 `evidence extract` 가 PDF 와 DOCX 를 읽을 사본으로 바꾼다. 운영이 근거 폴더를 붙이거나 정하지 않는다. 커리어 스킬이 셸에 요구하는 env 는 `CLAUDE_PLUGIN_ROOT` 하나이고 작업 폴더는 기본 자리 `/workspace/career` 를 쓴다. 자세한 동작은 [커리어 근거 문서](../career-evidence/README.md)가 갖는다.
 
@@ -798,7 +798,7 @@ macOS 에서 날마다 모으려면 [launchd 템플릿](../../../../connectors/c
 
 ### 커리어 플러그인 오류 코드
 
-`assistant.json` 의 `errors` 가 오른쪽 칸의 공통 어휘로 잇는다. 비어 있는 코드는 `errors` 에 넣지 않으며 fos-assistant 가 `unavailable` 로 읽는다. `connectors/career/plugin/scripts/assistant-config.test.ts` 가 이 표와 `errors` 가 같은지 본다.
+`assistant.json` 의 `errors` 가 오른쪽 칸의 공통 어휘로 잇는다. 비어 있는 코드는 `errors` 에 넣지 않으며 fos-assistant 가 `unavailable` 로 읽는다. `connectors/career/tests/assistant-config.test.ts` 가 이 표와 `errors` 가 같은지 본다.
 
 | 오류 코드 | 조건 | 공통 어휘 |
 | --- | --- | --- |

@@ -79,7 +79,7 @@ Hermes 를 import 하는지는 자리를 정하지 않는다. 계약 테스트(`
 저장소 루트의 `connectors/<플러그인 이름>/` 은 이 저장소가 유지보수하는 플러그인이다([이 저장소에 두는 플러그인 규칙](../../docs/features/connectors/connector/README.md#정한-규칙), 자리는 [ADR-20261201 / connectors-root](../../connectors/docs/adr/ADR-20261201-connectors-root.md)).
 대시보드 plugin 이 읽는 plugin 디렉터리 모양 그대로이고, 배포한 묶음 루트에 그 디렉터리가 있으면 저절로 카탈로그에 나온다. 운영자 값이 필요한 플러그인만 환경 변수 목록에 적는다. 규칙은 [대시보드 plugin](../plugins/dashboard-profile-api/README.md) 의 「플러그인」 이 갖는다.
 설치 묶음에는 들어가지 않는다.
-커리어처럼 별도 실행기와 운영 설정을 쓰는 서비스 전용 모듈(`connectors/career/`)도 같은 자리에 있고 [커리어 플러그인 이전 설계](../../docs/features/connectors/connector/flow.md#커리어-플러그인-이전-설계)를 따른다.
+노트북 실행기를 함께 갖는 커리어(`connectors/career/`)도 같은 자리에 있고 [커리어 플러그인 이전 설계](../../docs/features/connectors/connector/flow.md#커리어-플러그인-이전-설계)를 따른다.
 
 만드는 방법과 공통 검사는 [플러그인 만들기](../../connectors/README.md) 가 갖는다.
 

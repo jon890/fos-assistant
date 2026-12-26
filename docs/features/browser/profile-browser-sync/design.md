@@ -8,7 +8,7 @@
 
 | PR | 이 문서의 절 | 고치는 곳 |
 | --- | --- | --- |
-| 첫 PR(머지함) | 이름에 PR 이 없는 절. 원티드의 커리어 플러그인 도구다 | `connectors/career/plugin/src/` |
+| 첫 PR(머지함) | 이름에 PR 이 없는 절. 원티드의 커리어 플러그인 도구다 | `connectors/career/src/` |
 | 두 번째 PR(#1027) | 「두 번째 PR」 로 시작하는 절 가운데 이어 가기 밖. 범용 「내 브라우저」 조작의 승인 경계, 읽기와 조작 넓히기다 | Control Plane 의 브라우저 도구, 웹의 도구 이름표 |
 | 이어 가기 PR | 「두 번째 PR 승인한 카드로 이어 가기」. 크기 때문에 두 번째 PR 에서 뗐다 | Control Plane 의 승인 결과 전달 |
 | 세 번째 PR | 「세 번째 PR」 로 시작하는 절. LinkedIn 반영 지침이다 | 커리어 플러그인의 에이전트 스킬과 플러그인 설명뿐이다 |
@@ -50,7 +50,7 @@ LinkedIn 은 커리어 플러그인 도구를 두지 않고 범용 「내 브라
 
 ## 책임과 경계
 
-경로는 `connectors/career/plugin/src/` 기준이다.
+경로는 `connectors/career/src/` 기준이다.
 
 | 위치 | 책임 |
 | --- | --- |
@@ -84,7 +84,7 @@ CDP client 는 네이버 블로그 플러그인의 것과 같은 계약(중계 �
 
 ### 세 번째 PR 의 책임
 
-코드를 고치지 않는다. 커리어 플러그인의 에이전트 스킬 `connectors/career/plugin/agent-skills/career-connector/SKILL.md` 와 `connectors/career/plugin/assistant.json` 의 `description` 만 고친다(스펙 DECISION35).
+코드를 고치지 않는다. 커리어 플러그인의 에이전트 스킬 `connectors/career/agent-skills/career-connector/SKILL.md` 와 `connectors/career/assistant.json` 의 `description` 만 고친다(스펙 DECISION35).
 LinkedIn 화면을 아는 것은 그 스킬의 글뿐이다. 편집 화면 주소, 소개 문단을 `\n\n` 으로 넣는 요령, 「저장」 과 인맥 알림 스위치의 처리가 모두 그 스킬에 있다.
 두 번째 PR 의 Control Plane 코드와 `browser-image/service/page-read.ts` 에는 사이트 이름과 사이트별 분기를 넣지 않는다. 판정은 요소의 성질(링크, `aria-expanded`, 체크 칸, 고르기 칸)로만 한다([ADR-20261213 / api-plugins-browser-playbooks](../../../../connectors/docs/adr/ADR-20261213-api-plugins-browser-playbooks.md), 사용자 방향 2026-12-01 `backend 는 에이전트를 쓰고 관리하는 추상 영역, 구체 기능은 플러그인`).
 로그인은 Control Plane 의 대화 안 로그인이 맡고, 스킬은 로그인 화면에서 멈추기만 한다(스펙 DECISION28).
@@ -470,7 +470,7 @@ fos-agents 이력의 `sync-profile/references/linkedin.md` 와 `linkedin_set_par
 | REQ26 | Control Plane 통합 테스트(가짜 Hermes). 사람이 친 메시지의 turn 이 띄운 화면 조작 카드를 승인하면 자동 turn 이 열리고 모델 입력에 결과 글이 든다. 화면이 달라 하지 않은 결과도 연다. 거절, 만료, 넘긴 카드, `human_held`, `taken_over` 는 열지 않는다. 위임 결과를 전하는 turn 의 카드는 이어 간다. 먼저 살펴보기와 예약 작업의 카드는 알림 줄만 남는다. 카드 열한 장을 사용자 메시지 없이 차례로 승인해도 열한 번째까지 열린다. 깨우기 설정을 끄면 알림 줄만 남는다 | backend 통합 테스트 |
 | REQ27 의 살펴보기 경계 | 먼저 살펴보기(매일 깨우기 포함)와 예약 작업 실행의 카드 없는 누르기와 탭 열기·닫기가 거절되지 않고, 같은 실행의 글자 넣기는 카드를 받는다 | backend 통합 테스트 |
 | 두 번째 PR 의 실제 브라우저 | LinkedIn 이 아닌 공개 페이지에서 접힌 글 펼치기, 링크로 옮기기, 탭 열기·닫기가 카드 없이 되고 스위치를 바꾸는 카드를 승인하면 자동 turn 이 이어지는지 본다. 실제 「내 브라우저」 에서만 보이는 동작이라 기능 묶음 문항으로 대신하지 않는다(AGENTS.md 「운영」) | 배포 뒤 사람 계정 한 번 왕복 |
-| REQ14 부터 REQ20, REQ22 부터 REQ25 | 커리어 플러그인의 스킬 검사(`connectors/career/plugin/scripts/agent-skills.test.ts`)가 절과 설명을 보고, 반영 흐름은 실제 계정 확인에서 본다. 사람이 연결한 계정이 필요해 기능 묶음 문항으로 대신하지 못한다(스펙 DECISION9) | `bun test`, 배포 뒤 실제 계정 확인(코디네이터와 사용자) |
+| REQ14 부터 REQ20, REQ22 부터 REQ25 | 커리어 플러그인의 스킬 검사(`connectors/career/tests/agent-skills.test.ts`)가 절과 설명을 보고, 반영 흐름은 실제 계정 확인에서 본다. 사람이 연결한 계정이 필요해 기능 묶음 문항으로 대신하지 못한다(스펙 DECISION9) | `bun test`, 배포 뒤 실제 계정 확인(코디네이터와 사용자) |
 
 ## 결정
 

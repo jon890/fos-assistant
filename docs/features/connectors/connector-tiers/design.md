@@ -35,7 +35,7 @@ Control Plane 과 웹은 플러그인 이름을 모른다(rule-65, `test/repo/co
 
 ### PR1 대표 설명
 
-대상은 `connectors/{gmail,naver-blog,naver-shopping,tossinvest}/assistant.json` 과 `connectors/career/plugin/assistant.json` 의 `description` 이다. 금융 워크벤치는 다른 저장소의 플러그인이고 스펙 REQ1 의 대상이 아니다.
+대상은 `connectors/{gmail,naver-blog,naver-shopping,tossinvest}/assistant.json` 과 `connectors/career/assistant.json` 의 `description` 이다. 금융 워크벤치는 다른 저장소의 플러그인이고 스펙 REQ1 의 대상이 아니다.
 
 쓰는 기준은 `connectors/README.md` 의 "assistant.json" 표에서 `title`, `description` 줄에 더한다.
 

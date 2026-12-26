@@ -5,8 +5,8 @@ Control Plane 과 Hermes plugin 은 서비스 이름을 모르고, 서비스별 
 
 | 자리 | 무엇 |
 | --- | --- |
-| `<id>/` | 범용 플러그인 하나. 디렉터리 이름이 `assistant.json` 의 `id` 다 |
-| `career/` | 서비스 전용 모듈. 설치 단위는 `plugin/` 이고 노트북 실행기 소스와 설정을 함께 둔다 |
+| `<id>/` | 플러그인 하나. 디렉터리 이름이 `assistant.json` 의 `id` 다. 커리어만 앞에 `fos-` 를 붙인 `fos-career` 다 |
+| `career/runner/` | 커리어의 노트북 실행기 소스와 설정. 묶음에는 이것으로 만든 실행 파일만 들어간다 |
 | `core/` | 플러그인이 함께 쓰는 코드. 실행 파일에 묶이면 `runtime/`, 빌드와 묶음 검사에만 쓰면 `build/` 에 둔다. 플러그인으로 세지 않는다 |
 | `core/runtime/retry.ts` | GitHub, Gmail, 구글 캘린더, 커리어가 GET의 일시 실패를 한 번 더 시도할 때 쓰는 공통 모듈 |
 | `core/runtime/mcp-runtime.ts`, `core/runtime/mcp-errors.ts` | 바로 아래 플러그인의 MCP 서버가 함께 쓰는 시작 코드와 도구 결과, 오류, 진단 줄 |
@@ -16,7 +16,7 @@ Control Plane 과 Hermes plugin 은 서비스 이름을 모르고, 서비스별 
 | 문서 | 언제 보는지 |
 | --- | --- |
 | [`connectors/README.md`](README.md) | 플러그인을 만들 때, `assistant.json` 의 형식과 배포 묶음 계약 |
-| [`docs/features/connectors/connector/flow.md`](../docs/features/connectors/connector/flow.md) | 연결과 붙이기 흐름, 커리어 모듈의 배치 |
+| [`docs/features/connectors/connector/flow.md`](../docs/features/connectors/connector/flow.md) | 연결과 붙이기 흐름, 커리어 플러그인의 배치 |
 | [`docs/features/connectors/`](../docs/features/connectors/README.md) 아래 | 플러그인 하나의 개발 내용 |
 | `<id>/docs/adr/INDEX.md`, [`career/docs/adr/INDEX.md`](career/docs/adr/INDEX.md) | 플러그인 하나에만 속한 결정. 둘 곳은 [`docs/adr/INDEX.md`](../docs/adr/INDEX.md) 의 「둘 곳」 이 갖는다 |
 | [ADR-20261201 / connectors-root](docs/adr/ADR-20261201-connectors-root.md) | 플러그인을 이 자리에 모은 까닭과 묶음 안 자리를 바꾸지 않는 까닭 |
