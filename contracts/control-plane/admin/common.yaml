@@ -12,6 +12,19 @@ components:
         reasoningEffort:
           type: string
           nullable: true
+    ServedModel:
+      type: object
+      required: [provider, model, reasoningEffort]
+      properties:
+        provider:
+          type: string
+          nullable: true
+        model:
+          type: string
+          nullable: true
+        reasoningEffort:
+          type: string
+          nullable: true
     QualityRunTrigger:
       type: string
       enum: [PIPELINE, ADMIN]

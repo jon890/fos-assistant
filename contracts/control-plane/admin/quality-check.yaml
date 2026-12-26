@@ -214,19 +214,6 @@ components:
           type: array
           items:
             type: string
-    ServedModel:
-      type: object
-      required: [provider, model, reasoningEffort]
-      properties:
-        provider:
-          type: string
-          nullable: true
-        model:
-          type: string
-          nullable: true
-        reasoningEffort:
-          type: string
-          nullable: true
     DeployCheckView:
       type: object
       required:
@@ -295,7 +282,7 @@ components:
           type: array
           description: 모델을 정한 확인에서 그 기능의 실행이 실제로 돈 모델. 정하지 않은 확인이면 비어 있다
           items:
-            $ref: '#/components/schemas/ServedModel'
+            $ref: './common.yaml#/components/schemas/ServedModel'
     CheckModelView:
       type: object
       required: [category, tier, unreadable]

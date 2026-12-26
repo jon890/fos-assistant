@@ -4,7 +4,7 @@
 
 평가가 어디서 막히는지, 어떤 모델이 답했는지, 시간과 토큰, 비용이 얼마나 들었는지를 화면에서 보고, 평가의 문항과 결과를 비서와 다른 DB 와 서버로 옮기는 기능이다. 마지막에는 어드민 화면과 평가가 비서와 따로 뜨는 한 서비스가 된다.
 
-covers: `web/src/app/admin/quality/page.tsx`, `web/packages/admin/src/components/admin/quality-checks.tsx`, `web/packages/admin/src/components/admin/quality-evals.tsx`, `web/packages/admin/src/lib/quality-api.ts`, `contracts/control-plane/admin/quality-check.yaml`, `contracts/control-plane/admin/quality-eval.yaml`
+covers: `web/src/app/admin/quality/page.tsx`, `web/packages/admin/src/components/admin/quality-checks.tsx`, `web/packages/admin/src/components/admin/quality-evals.tsx`, `web/packages/admin/src/lib/quality-api.ts`, `contracts/control-plane/admin/quality-check.yaml`, `contracts/control-plane/admin/quality-eval.yaml`, `contracts/control-plane/admin/quality-overview.yaml`
 
 아직 구현하지 않았다. 지금 평가를 돌리고 결과를 읽는 일은 [에이전트 품질](../agent-quality/README.md) 과 [시나리오 검증](../scenario-checks/README.md) 이 갖는다. 관리자 화면의 틀은 [관리자 영역](../admin-area/README.md) 이 갖는다.
 
