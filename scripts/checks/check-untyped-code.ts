@@ -1,16 +1,18 @@
 #!/usr/bin/env node
 // 코드 규칙: rule-45. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
-// 백엔드 main 코드에서 타입 없는 Map 과 글자 비교를 파일마다 세어, 기준보다 늘면 실패한다.
+// 백엔드 main 코드에서 타입 없는 Map 과 글자 비교를 파일마다 세어 기준과 견준다.
+// 타입 없는 Map 이 늘면 실패하고, 글자 비교가 늘면 알리기만 한다. 종류마다 어느 쪽인지는 KINDS 의 blocks 가 갖는다.
 //
-//   node scripts/checks/check-untyped-code.ts check  기준 파일과 견준다. 늘었으면 1 로 끝난다. 줄어든 것은 알리기만 한다.
-//   node scripts/checks/check-untyped-code.ts fix    줄어든 만큼 기준을 낮춘다. 전체 합을 올리지 못한다. 늘어난 것이 있으면 기준을 쓰지 않고 1 로 끝난다.
+//   node scripts/checks/check-untyped-code.ts check  기준 파일과 견준다. 막는 종류가 늘었으면 1 로 끝난다. 알리는 종류가 늘어난 것과 줄어든 것은 `알림:` 으로 보인다.
+//   node scripts/checks/check-untyped-code.ts fix    줄어든 만큼 기준을 낮춘다. 전체 합을 올리지 못한다. 막는 종류가 늘었으면 기준을 쓰지 않고 1 로 끝난다.
+//     알리는 종류의 전체 합이 늘었으면 그 종류는 줄어든 파일만 낮추고, 늘어난 파일의 기준은 그대로 둔다.
 //   node scripts/checks/check-untyped-code.ts rebuild  지금 코드의 수로 기준 전체를 새로 쓴다. 늘어난 수도 받아들이고, 늘어난 파일과 앞뒤 수를 보인다.
 //     이 검사를 처음 넣을 때와 여러 PR 을 한 묶음으로 합칠 때만 쓴다.
 //
 // 기준은 정리가 끝난 뒤 fix 로 한 번에 낮춘다. 정리 PR 마다 낮추면 기준 파일의 가까운 줄에서 서로 충돌한다.
 // 기준 파일은 backend/config/untyped-code/baseline.json 이다. counts 에 없는 파일의 상한은 0 이다.
 // 이름을 그대로 두고 다른 패키지나 Gradle 모듈로 옮긴 파일은 앞 경로의 수와 예외를 이어받는다. 기준을 고치지 않아도 된다.
-// 파일을 나누거나 합치거나 이름까지 바꿔 옮기면, 늘어난 파일이 다른 파일에서 줄어든 수를 이어받는다. 종류마다 전체 합이 늘지 않으면 통과한다.
+// 파일을 나누거나 합치거나 이름까지 바꿔 옮기면, 늘어난 파일이 다른 파일에서 줄어든 수를 이어받는다. 종류마다 전체 합이 늘지 않으면 늘어난 것으로 보지 않는다.
 // exceptions 에는 외부 JSON 을 우리 타입으로 바꾸는 경계 파일을 까닭과 함께 적는다. 사람이 직접 적고, 명령은 더하지 않는다.
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
@@ -19,33 +21,41 @@ import { fileURLToPath } from "node:url";
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 export const BASELINE = "backend/config/untyped-code/baseline.json";
 
-/** 세는 것과, 그것을 무엇으로 바꿀지 알리는 글이다. */
+/** 세는 것과, 늘면 막을지(blocks 가 false 면 알리기만 한다), 그것을 무엇으로 바꿀지 알리는 글이다. */
 export const KINDS = {
   mapReturn: {
     label: "Map<String, Object> 를 돌려주는 메서드",
+    blocks: true,
     advice:
       "칸마다 타입이 있는 record 를 만들어 돌려준다. JSON 으로는 응답을 쓰는 경계에서 한 번만 바꾼다",
   },
   stringObjectMap: {
     label: "Map<String, Object>",
+    blocks: true,
     advice: "담는 칸을 이름과 타입이 있는 record 로 바꾼다",
   },
   wildcardMap: {
     label: "Map<?, ?>",
+    blocks: true,
     advice:
       "instanceof 와 형 변환으로 꺼내지 말고 record 로 읽는다. 모양이 여럿이면 sealed interface 로 나눈다",
   },
   literalEquals: {
     label: '"글자".equals(...)',
+    blocks: false,
     advice:
       "정해진 값이면 enum 으로 바꾸고, 밖에서 받은 글은 경계에서 한 번만 enum 으로 읽어 enum 끼리 견준다",
   },
   literalStatus: {
     label: '"status" 에 직접 넣은 글자',
+    blocks: false,
     advice:
       "상태를 enum 으로 만들고 응답 record 의 status 칸에 그 enum 을 둔다",
   },
-} as const;
+} as const satisfies Record<
+  string,
+  { label: string; blocks: boolean; advice: string }
+>;
 
 export type Kind = keyof typeof KINDS;
 export type Counts = Partial<Record<Kind, number>>;
@@ -299,6 +309,9 @@ function relocated(
 /** 기준보다 늘어난 파일과 종류다. */
 type Growth = { file: string; kind: Kind; limit: number; now: number };
 
+/** added 와 freed 는 그 종류가 전체에서 늘어난 수와 줄어든 수다. */
+type Grown = Growth & { freed: number; added: number };
+
 /** 예외가 아닌 파일마다 기준보다 늘어난 것을 종류, 파일 순서로 모은다. baseline 의 경로는 이미 옮긴 것이어야 한다. */
 function growthOf(
   baseline: Baseline,
@@ -319,15 +332,16 @@ function growthOf(
 }
 
 /**
- * 기준과 지금 수를 견준다. grown 은 실패할 것이고, loose 는 fix 로 낮출 수 있는 파일이다.
- * inherited 는 늘었지만 다른 파일이 줄어든 만큼을 이어받아 통과한 파일이다.
- * 이어받는 것은 종류마다 따로 본다. 늘어난 수의 합이 줄어든 수의 합을 넘으면 그 종류로 늘어난 파일은 모두 실패다.
+ * 기준과 지금 수를 견준다. grown 은 막는 종류가 늘어 실패할 것이고, noticed 는 알리는 종류가 늘어난 것이다. loose 는 fix 로 낮출 수 있는 파일이다.
+ * inherited 는 늘었지만 다른 파일이 줄어든 만큼을 이어받은 파일이다.
+ * 이어받는 것은 종류마다 따로 본다. 늘어난 수의 합이 줄어든 수의 합을 넘으면 그 종류로 늘어난 파일을 모두 늘어난 것으로 본다.
  */
 export function compare(
   original: Baseline,
   current: Record<string, Counts>,
 ): {
-  grown: (Growth & { freed: number; added: number })[];
+  grown: Grown[];
+  noticed: Grown[];
   unexplained: string[];
   loose: string[];
   inherited: string[];
@@ -360,8 +374,10 @@ export function compare(
     if (!unused && (typeof reason !== "string" || reason.trim() === ""))
       unexplained.push(file);
   }
+  const over = totals.filter((item) => item.added > item.freed);
   return {
-    grown: totals.filter((item) => item.added > item.freed),
+    grown: over.filter(({ kind }) => KINDS[kind].blocks),
+    noticed: over.filter(({ kind }) => !KINDS[kind].blocks),
     unexplained,
     loose: [...loose],
     inherited: [
@@ -374,13 +390,18 @@ export function compare(
   };
 }
 
-/** 지금 코드의 수로 기준을 새로 만든다. 예외는 그대로 두고, 셀 것이 없어진 예외만 뺀다. */
+/**
+ * 지금 코드의 수로 기준을 새로 만든다. 예외는 그대로 두고, 셀 것이 없어진 예외만 뺀다.
+ * capped 에 든 종류는 파일마다 앞 기준을 넘지 않게 낮추기만 한다.
+ */
 export function rebuilt(
   original: Baseline,
   current: Record<string, Counts>,
+  capped: ReadonlySet<Kind> = new Set(),
 ): Baseline {
+  const baseline = relocated(original, current);
   const exceptions = Object.fromEntries(
-    Object.entries(relocated(original, current).exceptions).filter(
+    Object.entries(baseline.exceptions).filter(
       ([file]) => Object.keys(current[file] ?? {}).length > 0,
     ),
   );
@@ -388,7 +409,13 @@ export function rebuilt(
   for (const [file, now] of Object.entries(current)) {
     if (Object.hasOwn(exceptions, file)) continue;
     const kept: Counts = {};
-    for (const kind of KIND_NAMES) if (now[kind]) kept[kind] = now[kind];
+    for (const kind of KIND_NAMES) {
+      const count = Math.min(
+        now[kind] ?? 0,
+        capped.has(kind) ? (baseline.counts[file]?.[kind] ?? 0) : Infinity,
+      );
+      if (count > 0) kept[kind] = count;
+    }
     if (Object.keys(kept).length > 0) counts[file] = kept;
   }
   return { exceptions: sorted(exceptions), counts: sorted(counts) };
@@ -412,6 +439,30 @@ export function render(baseline: Baseline): string {
   return `{\n  "exceptions": ${block(baseline.exceptions)},\n  "counts": ${block(baseline.counts)}\n}\n`;
 }
 
+/** 늘어난 파일에서 그 종류가 있는 줄 번호다. 한 줄에 여럿이어도 한 번만 적는다. */
+function places(root: string, { file, kind }: Growth): string {
+  const lines = linesOf(readFileSync(join(root, file), "utf8"))[kind] ?? [];
+  return `지금 있는 줄: ${[...new Set(lines)].join(", ")}`;
+}
+
+/** 막지 않는 종류가 늘어난 것을 알린다. check-local.ts 가 보이도록 줄마다 `알림:` 으로 시작한다. */
+function printNoticed(root: string, noticed: Grown[]): void {
+  let shown: Kind | undefined;
+  for (const item of noticed) {
+    const { file, kind, limit, now, added, freed } = item;
+    if (kind !== shown) {
+      const less = freed > 0 ? `(줄어든 것은 ${freed})` : "";
+      console.log(
+        `알림: ${KINDS[kind].label} 가 기준보다 ${added} 늘었다${less}. 막지 않는다. ${KINDS[kind].advice}.`,
+      );
+      shown = kind;
+    }
+    console.log(
+      `알림:   ${file}: ${limit} -> ${now} (+${now - limit}). ${places(root, item)}`,
+    );
+  }
+}
+
 export function main(args: string[], root = ROOT): number {
   const [mode, ...rest] = args;
   if (!["check", "fix", "rebuild"].includes(mode) || rest.length > 0) {
@@ -424,12 +475,17 @@ export function main(args: string[], root = ROOT): number {
   let baseline = JSON.parse(readFileSync(path, "utf8")) as Baseline;
   const current = countBackend(root);
   const before = compare(baseline, current);
-  // 늘어난 것이 있으면 fix 는 기준을 쓰지 않는다. 늘지 않았을 때 지금 수로 쓰면 전체 합은 낮아지거나 그대로다.
+  // 막는 종류가 늘었으면 fix 는 기준을 쓰지 않는다. 늘지 않은 종류는 지금 수로 써도 전체 합이 낮아지거나 그대로다.
+  // 알리는 종류의 합이 늘었으면 그 종류는 낮추기만 한다. 지금 수로 쓰면 늘어난 것이 다음부터 보이지 않는다.
   if (
     mode === "rebuild" ||
     (mode === "fix" && before.grown.length + before.unexplained.length === 0)
   ) {
-    const next = rebuilt(baseline, current);
+    const next = rebuilt(
+      baseline,
+      current,
+      new Set(mode === "fix" ? before.noticed.map(({ kind }) => kind) : []),
+    );
     if (render(next) !== render(baseline)) {
       if (mode === "rebuild") {
         const growth = growthOf(relocated(baseline, current), current);
@@ -440,18 +496,25 @@ export function main(args: string[], root = ROOT): number {
           );
       }
       writeFileSync(path, render(next));
-      console.log(`${BASELINE} 를 지금 수로 썼다.`);
+      console.log(
+        mode === "fix"
+          ? `${BASELINE} 를 줄어든 수로 낮췄다.`
+          : `${BASELINE} 를 지금 수로 썼다.`,
+      );
     }
     baseline = next;
   }
-  const { grown, unexplained, loose, inherited } = compare(baseline, current);
+  const { grown, noticed, unexplained, loose, inherited } = compare(
+    baseline,
+    current,
+  );
   if (grown.length > 0) {
-    console.error("타입 없는 Map 이나 글자 비교가 기준보다 늘었다.");
-    for (const { file, kind, limit, now, freed, added } of grown) {
+    console.error("타입 없는 Map 이 기준보다 늘었다.");
+    for (const item of grown) {
+      const { file, kind, limit, now, freed, added } = item;
       const { label, advice } = KINDS[kind];
-      const lines = linesOf(readFileSync(join(root, file), "utf8"))[kind] ?? [];
       console.error(
-        `  ${file}\n    ${label}: ${limit} -> ${now}. ${advice}.\n    지금 있는 줄: ${[...new Set(lines)].join(", ")}`,
+        `  ${file}\n    ${label}: ${limit} -> ${now}. ${advice}.\n    ${places(root, item)}`,
       );
       if (freed > 0)
         console.error(
@@ -467,6 +530,7 @@ export function main(args: string[], root = ROOT): number {
       `${file}\n  예외의 까닭이 비어 있다. 바꾸는 외부 JSON 을 적는다.`,
     );
   // check-local.ts 가 통과한 단계에서도 `알림:` 으로 시작하는 줄은 보인다.
+  printNoticed(root, noticed);
   if (loose.length > 0)
     console.log(
       `알림: 기준보다 줄어든 파일이 ${loose.length}개다. 이 PR 에서 기준을 고치지 않아도 된다. 정리가 끝난 뒤 check-untyped-code.ts fix 로 한 번에 낮춘다.`,
@@ -476,7 +540,7 @@ export function main(args: string[], root = ROOT): number {
       `알림: 늘어난 파일 ${inherited.length}개가 다른 파일에서 줄어든 수를 이어받았다: ${inherited.map((file) => basename(file)).join(", ")}`,
     );
   if (grown.length + unexplained.length > 0) return 1;
-  console.log("타입 없는 Map 과 글자 비교가 기준보다 늘지 않았다.");
+  console.log("타입 없는 Map 이 기준보다 늘지 않았다.");
   return 0;
 }
 
