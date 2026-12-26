@@ -1,4 +1,4 @@
-package com.bifos.assistant.chat.attachment.infra;
+package com.bifos.assistant.chat.attachment.infra.repository;
 
 import com.bifos.assistant.chat.attachment.domain.ChatAttachment;
 import jakarta.persistence.LockModeType;

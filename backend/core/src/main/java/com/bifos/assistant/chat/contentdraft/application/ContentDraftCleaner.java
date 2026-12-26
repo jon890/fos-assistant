@@ -4,10 +4,10 @@ import com.bifos.assistant.chat.attachment.application.ChatContentMutationCoordi
 import com.bifos.assistant.chat.attachment.application.dto.ChatContentMutationTarget;
 import com.bifos.assistant.chat.attachment.application.port.AttachmentDraftInvalidation;
 import com.bifos.assistant.chat.contentdraft.domain.type.ContentDraftRevisionStatus;
-import com.bifos.assistant.chat.contentdraft.infra.ContentDraftRepository;
-import com.bifos.assistant.chat.contentdraft.infra.ContentDraftCreationRequestRepository;
+import com.bifos.assistant.chat.contentdraft.infra.repository.ContentDraftRepository;
+import com.bifos.assistant.chat.contentdraft.infra.repository.ContentDraftCreationRequestRepository;
 import com.bifos.assistant.chat.contentdraft.domain.entity.ContentDraftCreationRequest;
-import com.bifos.assistant.chat.contentdraft.infra.ContentDraftRevisionRepository;
+import com.bifos.assistant.chat.contentdraft.infra.repository.ContentDraftRevisionRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import java.time.Clock;
 import java.time.Instant;

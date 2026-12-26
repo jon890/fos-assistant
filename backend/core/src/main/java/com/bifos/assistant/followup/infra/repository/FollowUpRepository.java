@@ -1,4 +1,4 @@
-package com.bifos.assistant.followup.infra;
+package com.bifos.assistant.followup.infra.repository;
 
 import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.followup.domain.FollowUp;

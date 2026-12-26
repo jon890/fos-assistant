@@ -1,4 +1,4 @@
-package com.bifos.assistant.proactive.seed.infra;
+package com.bifos.assistant.proactive.seed.infra.repository;
 
 import com.bifos.assistant.proactive.seed.domain.entity.KnowledgeSeed;
 import com.bifos.assistant.proactive.seed.domain.type.KnowledgeSeedState;

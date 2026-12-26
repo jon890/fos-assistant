@@ -51,7 +51,7 @@ import com.bifos.assistant.subscription.application.ProviderCredentialStore;
 import com.bifos.assistant.subscription.config.SubscriptionProperties;
 import com.bifos.assistant.subscription.domain.ProviderCredential;
 import com.bifos.assistant.subscription.domain.type.CredentialState;
-import com.bifos.assistant.subscription.infra.ProviderCredentialRepository;
+import com.bifos.assistant.subscription.infra.repository.ProviderCredentialRepository;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.CapturedLogs;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;

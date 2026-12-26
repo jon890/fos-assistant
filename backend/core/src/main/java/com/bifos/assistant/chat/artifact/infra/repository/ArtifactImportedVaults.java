@@ -1,5 +1,6 @@
-package com.bifos.assistant.chat.artifact.infra;
+package com.bifos.assistant.chat.artifact.infra.repository;
 
+import com.bifos.assistant.chat.artifact.infra.projection.ArtifactVaultMetaRow;
 import com.bifos.assistant.chat.artifact.domain.entity.ChatArtifact;
 import java.util.List;
 import org.springframework.data.jpa.repository.Query;
