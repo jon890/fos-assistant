@@ -62,7 +62,7 @@ ConnectorActionService.approve(상한 변경 줄을 나눈 뒤) / ContentDraftSa
     그 플러그인 manifest 가 owner_browser_env 를 선언하지 않았으면 아무것도 하지 않는다
     UserBrowserService.ensureRunning(userId)
       성공: UserBrowserService.touch(userId) 로 활동을 기록하고 지나간다(ensureRunning 은 활동을 기록하지 않는다)
-      ApiException(BROWSER_CAPACITY | BROWSER_START_FAILED | BROWSER_BUSY | BROWSER_STOP_FAILED | BROWSER_NOT_FOUND):
+      ApiException(BROWSER_CAPACITY | BROWSER_START_FAILED | BROWSER_UNAVAILABLE | BROWSER_BUSY | BROWSER_STOP_FAILED | BROWSER_NOT_FOUND):
         CONNECTOR_BROWSER_UNAVAILABLE 로 던진다
       그 밖의 RuntimeException(프로필 디렉터리 준비 실패 등): CONNECTOR_BROWSER_UNAVAILABLE 로 던진다. 로그에는 예외 종류만 남긴다
       ApiException(BROWSER_DISABLED): 바꾸지 않고 그대로 던진다. 기능이 꺼진 것이라 「잠시 뒤 다시」 가 맞지 않는다
