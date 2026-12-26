@@ -69,7 +69,7 @@
 - `memory_capture.kind` 에 `PROPOSED` 를 새로 쓰지 않는다. `external_read` 는 지금처럼 채운다
 - `knowledge_archive` 도 늘 바로 보관한다. 보관 제안은 만들지 않는다
 - **먼저 살펴보기 트리.** 2026-12-20 사용자 결정으로 기억 도구 호출은 기억의 접근 권한에 따라 판정한다. 권한 밖 기억을 읽는 정리 실행은 기억 도구만 받고 프로필 처음 나누기는 도구를 받지 않는다. 작업 지식과 일반 기억을 보낼 때도 바깥 글의 요청은 따르지 않는다.
-- 처음 채우기(`KNOWLEDGE_SEED`)는 제안만 남기던 살펴보기 트리라 PR1 에서 실행기(`KnowledgeSeedRunner`)의 예약을 끄고 처음 채우기 트리의 기록 상한(`SEED_CAPTURE_MAX`)을 지운다. `knowledge_seed` 테이블은 더 쓰지 않고 테이블 지우기 순서([ADR-20261202 / table-drop-steps](../../../../backend/docs/adr/ADR-20261202-table-drop-steps.md))로 뒤 PR 이 지운다
+- 처음 채우기(`KNOWLEDGE_SEED`)는 제안만 남기던 살펴보기 트리라 PR1 에서 실행기(`KnowledgeSeedRunner`)의 예약을 끄고 처음 채우기 트리의 기록 상한(`SEED_CAPTURE_MAX`)을 지운다. `knowledge_seed` 테이블은 더 쓰지 않고 뒤 PR 이 지운다
 
 ### 남아 있는 제안과 거절 줄(PR1, PR2)
 
@@ -315,7 +315,7 @@ REQ4 의 "그 문서의 이력을 열어도 지운 값이 보이지 않는다" �
 
 **알림.** 위 "하루 정리" 의 알림이 규칙 보관과 모델 보관을 함께 센다. 규칙 보관으로 쓰는 중인 문서가 남지 않아 모델 실행이 필요 없는 사용자도 그날 `MAINTENANCE_APPLIED` 사건이 있으면 알림을 받는다.
 
-**없애는 것.** 정비 후보 API(`/api/v1/memory/maintenance-candidates`), `/memory` 의 정비 후보 절과 "자동 보관 허락" 표시와 편집, `memory_remember` 의 `archivable` 인자(받으면 무시한다)를 지운다. `memory.archivable` 컬럼은 읽고 쓰기를 멈추고, 지우는 마이그레이션은 [ADR-20261202 / table-drop-steps](../../../../backend/docs/adr/ADR-20261202-table-drop-steps.md) 순서로 다음 PR 이 한다. `MAINTENANCE_CONFIRMED`, `MAINTENANCE_DENIED` 사건은 새로 생기지 않고 지금 사건은 보관 기간 정리가 지운다.
+**없애는 것.** 정비 후보 API(`/api/v1/memory/maintenance-candidates`), `/memory` 의 정비 후보 절과 "자동 보관 허락" 표시와 편집, `memory_remember` 의 `archivable` 인자(받으면 무시한다)를 지운다. `memory.archivable` 컬럼은 읽고 쓰기를 멈추고, 지우는 마이그레이션은 다음 PR 이 한다. `MAINTENANCE_CONFIRMED`, `MAINTENANCE_DENIED` 사건은 새로 생기지 않고 지금 사건은 보관 기간 정리가 지운다.
 
 ### 하루 정리 실행
 

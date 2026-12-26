@@ -121,7 +121,7 @@
 
 **배포 마이그레이션이 대상을 고정하고, 백그라운드 작업이 사용자마다 한 번 돈다.**
 
-- 새 테이블 `knowledge_seed(user_id PK, state, attempts, proactive_check_id, updated_at)` 를 둔다. 사용자와 수명이 다른 일회성 작업 상태라 `app_user` 의 컬럼으로 두지 않는다. 모든 줄이 끝나면 [ADR-20261202 / table-drop-steps](../../../../backend/docs/adr/ADR-20261202-table-drop-steps.md) 순서로 지운다. 사용자를 지우면 FK `ON DELETE CASCADE` 로 지운다.
+- 새 테이블 `knowledge_seed(user_id PK, state, attempts, proactive_check_id, updated_at)` 를 둔다. 사용자와 수명이 다른 일회성 작업 상태라 `app_user` 의 컬럼으로 두지 않는다. 모든 줄이 끝나면 지운다. 사용자를 지우면 FK `ON DELETE CASCADE` 로 지운다.
 - 같은 마이그레이션이 그때 있는 사용자 가운데 평가 전용 사용자를 뺀 모두에게 `PENDING` 줄을 넣는다. 배포 뒤 가입한 사용자는 줄이 없어 돌지 않는다(스펙 REQ7). Flyway 이력이 한 번 넣었다는 표시다.
 - 작업 `KnowledgeSeedRunner` 가 짧은 주기로 `PENDING` 줄 하나를 골라 그 사용자의 기본 비서로 살펴보기 계기 `KNOWLEDGE_SEED` 를 연다. 한 번에 하나만 돌려 배포 직후 모델 비용과 사용자 자리가 몰리지 않게 한다. 주기는 구현 계획에서 정함.
 - 기본 비서가 없거나 허용 목록에서 꺼진 사용자는 돌리지 않고 `SKIPPED` 로 끝낸다. 그 사용자의 대화에 도는 turn 이 있으면 이번 차례를 건너뛴다(REQ13 과 같은 판정).

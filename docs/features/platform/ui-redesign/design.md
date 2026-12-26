@@ -216,7 +216,7 @@ flowchart LR
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 화면의 값을 팩 파일로 두고 생성한다(DECISION1, DECISION2, DECISION4) | architecture | [ADR-20261224 / theme-packs](../../../../web/docs/adr/ADR-20261224-theme-packs.md). [ADR-20261203 / warm-palette](../../../../web/docs/adr/ADR-20261203-warm-palette.md) 의 팔레트, 모서리, 그림자 표를 대체하고, 주색을 쓰는 곳의 규칙은 그대로 둔다 | [rule-56](../../../code-rules/rule-56.md), [웹 구조](../../../../web/docs/code-architecture.md) |
+| 화면의 값을 팩 파일로 두고 생성한다(DECISION1, DECISION2, DECISION4) | architecture | [ADR-20261224 / theme-packs](../../../../web/docs/adr/ADR-20261224-theme-packs.md). 주색을 쓰는 곳처럼 모든 팩이 지키는 규칙은 [이 기능의 "정한 규칙"](README.md#정한-규칙) 이 갖는다 | [rule-56](../../../code-rules/rule-56.md), [웹 구조](../../../../web/docs/code-architecture.md) |
 | 나머지 | 해당 없음 | 기존 관례를 따르는 내부 선택이다 | 이 설계 |
 
 | ID | 결정 | 답 | 누가 | 근거 |
