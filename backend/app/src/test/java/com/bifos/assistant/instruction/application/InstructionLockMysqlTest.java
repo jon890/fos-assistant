@@ -80,7 +80,7 @@ class InstructionLockMysqlTest {
 
 
     @Test
-    @DisplayName("다른 사용자의 기억 한 줄이 잠겨 있어도 지시문 저장과 되돌리기, 줄이 있는 DB 와 빈 DB 의 기동이 기다리지 않는다")
+    @DisplayName("다른 사용자의 기억 한 줄이 잠겨 있어도 지시문 저장과 되돌리기, 줄이 있는 DB 의 기동이 기다리지 않는다")
     void instructionsDoNotWaitForLockedMemory() {
         String body = documents.versions(InstructionCatalog.CONNECTED_FACTS).getFirst().body();
         transactions.executeWithoutResult(status -> {
@@ -89,10 +89,21 @@ class InstructionLockMysqlTest {
             withoutWaiting(() -> documents.save(InstructionCatalog.CONNECTED_FACTS, body + "\n더한 문장.", 1, userId));
             withoutWaiting(() -> documents.restore(InstructionCatalog.CONNECTED_FACTS, 1, 2, userId));
             withoutWaiting(startup::afterSingletonsInstantiated);
-            withoutWaiting(() -> {
-                InstructionTestSupport.clear(jdbc);
-                startup.afterSingletonsInstantiated();
-            });
+        });
+
+        assertThat(instructions.edition()).contains(3);
+    }
+
+
+    @Test
+    @DisplayName("다른 사용자의 기억 한 줄이 잠겨 있어도 빈 DB 의 첫 채우기가 기다리지 않는다")
+    void seedingDoesNotWaitForLockedMemory() {
+        // 이 지우기는 표를 훑어 잠근 줄을 기다리므로 기억을 잠그기 전에 한다
+        InstructionTestSupport.clear(jdbc);
+        transactions.executeWithoutResult(status -> {
+            jdbc.queryForObject("SELECT id FROM memory WHERE id = ? FOR UPDATE", Long.class, memoryId);
+
+            withoutWaiting(startup::afterSingletonsInstantiated);
         });
 
         assertThat(instructions.edition()).contains(1);
