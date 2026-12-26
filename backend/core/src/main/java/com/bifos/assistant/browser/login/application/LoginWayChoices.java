@@ -363,6 +363,10 @@ class LoginWayChoices {
                 return shown;
             }
         }
+        if (kind != null && stage.live != null && !entry.judges.limited() && !stage.live.fingerprint().equals(result.digest().fingerprint())) {
+            // 판단한 뒤 화면이 바뀌어 글의 자리가 달라졌다. 방법이 없는 것이 아니므로 고른 것을 버리지 않고 새 화면의 판단을 기다린다
+            return Optional.of(LoginJudging.judgingState(formState));
+        }
         if (kind != null && (stage.chosen == kind || visible(judgment, kind))) {
             // 고른 방법이 화면에 없거나 코드와 그림을 꺼내지 못했다. 한 번만 다시 판단하고, 그래도 없으면 목록에 안내를 단다
             if (!stage.retried) {

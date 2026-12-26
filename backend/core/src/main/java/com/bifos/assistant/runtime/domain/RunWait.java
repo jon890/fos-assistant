@@ -15,7 +15,7 @@ public enum RunWait {
     BACKGROUND,
 
     /**
-     * 로그인 화면 판단 실행이다. 설정이 아니라 23초로 정해 둔다. 넘으면 부르는 쪽이 중지를 보내고 판단 실패로 본다(docs/features/browser/in-chat-login/
+     * 로그인 화면 판단 실행이다. 설정이 아니라 30초로 정해 둔다. 넘으면 부르는 쪽이 중지를 보내고 판단 실패로 본다(docs/features/browser/in-chat-login/
      * design.md 의 「PR8 판단 호출」).
      */
     LOGIN_JUDGMENT

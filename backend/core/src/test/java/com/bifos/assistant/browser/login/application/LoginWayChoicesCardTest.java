@@ -27,6 +27,8 @@ import com.bifos.assistant.browser.login.domain.type.WayKind;
 import com.bifos.assistant.testsupport.TestClock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import com.bifos.assistant.browser.login.domain.JudgeSlot;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -251,6 +253,29 @@ class LoginWayChoicesCardTest {
         entry.ways.onPhone = WayKind.QR;
         assertThat(LoginWayChoices.narrow(entry)).isTrue();
         assertThat(entry.ways.opened).isEqualTo(WayKind.QR);
+    }
+
+
+    @Test
+    @DisplayName("승인 글이 떠 글의 자리가 바뀌었으면 새 판단을 기다린다. 코드를 찾지 못한다고 고른 방법을 버리면 로그인이 끝나도 카드가 닫히지 않는다")
+    void keepsWayWhileScreenChanges() {
+        entry.ways.choose(WayKind.CODE);
+        card(CONFIRM.formatted(false), lockedCode());
+        JudgeSlot.Result before = entry.shown;
+        LoginScreenDigest old = before.digest();
+        List<LoginScreenDigest.Text> moved = new ArrayList<>(List.of(new LoginScreenDigest.Text(0, "앱 인증이 완료되었습니다", -1, 0, true)));
+        old.texts().forEach(text -> moved.add(new LoginScreenDigest.Text(text.n() + 1, text.text(), text.within(), 0, true)));
+        entry.ways.live = new LoginScreenDigest(old.url(), "로그인", 5, moved, old.elements(), List.of());
+
+        for (int i = 0; i < 3; i++) {
+            LoginCardState shown = LoginWayChoices.card(entry, "T1", before,
+                new LoginCardState("example.com", "example.com", LoginStep.CREDENTIALS, List.of(), null, "T1"), elements, cards, clock.instant()).orElseThrow();
+
+            assertThat(shown.step()).isEqualTo(LoginStep.JUDGING);
+        }
+        assertThat(entry.ways.onPhone).isEqualTo(WayKind.CODE);
+        assertThat(entry.ways.chosen).isEqualTo(WayKind.CODE);
+        assertThat(entry.unpressed).isNull();
     }
 
 

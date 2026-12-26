@@ -12,7 +12,7 @@ public interface LoginJudgeRuns {
     /**
      * 판단 실행 하나를 돌려 모델의 답 글을 받는다. 답 글은 부르는 쪽이 확인하고, 구현은 그 글과 입력을 실행 사건, 로그, 알림에 남기지 않는다.
      *
-     * @return 답 글. 사용자 실행 한도, 23초 상한, 실행 실패, Hermes 가 아닌 에이전트, origin 실행을 찾지 못함은 빈 값이다
+     * @return 답 글. 사용자 실행 한도, 30초 상한, 실행 실패, Hermes 가 아닌 에이전트, origin 실행을 찾지 못함은 빈 값이다
      */
     Optional<String> run(LoginJudgeRun run);
 }
