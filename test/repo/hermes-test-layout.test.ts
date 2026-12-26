@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import test from "node:test";
-import { hermesTestDirs } from "../../scripts/checks/hermes-test-dirs.ts";
+import { hermesTestDirs } from "../../scripts/checks/hermes/hermes-test-dirs.ts";
 import { trackedWorktreeFiles } from "./worktree-files.ts";
 
 const ROOT = join(import.meta.dirname, "../..");
