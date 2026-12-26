@@ -966,14 +966,25 @@ test("근거가 있는 제안은 상세 창 제목 아래에 근거를 보이고
     const line = start.getByTestId("suggestion-start-evidence");
     await expect(line).toHaveText(EVIDENCE);
     // 긴 근거는 한 줄에서 말줄임하고 말풍선이 화면을 넘지 않는다.
-    const box = (await line.boundingBox())!;
-    expect(box.height).toBeLessThanOrEqual(24);
-    expect(box.x).toBeGreaterThanOrEqual(0);
-    expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+    // 저장된 행으로 바뀌며 다시 그려지는 사이에는 자리가 없어, 자리가 생길 때까지 다시 잰다.
+    await expect
+      .poll(async () => {
+        const box = await line.boundingBox();
+        return (
+          box && {
+            oneLine: box.height <= 24,
+            inside:
+              box.x >= 0 && box.x + box.width <= page.viewportSize()!.width,
+          }
+        );
+      })
+      .toEqual({ oneLine: true, inside: true });
     if (testInfo.project.name === "mobile")
-      expect(
-        await line.evaluate((item) => item.scrollWidth > item.clientWidth),
-      ).toBe(true);
+      await expect
+        .poll(() =>
+          line.evaluate((item) => item.scrollWidth > item.clientWidth),
+        )
+        .toBe(true);
   };
 
   await test.step("시작하면 머리, 근거, 목표 글, 단계의 말풍선이고 대화를 다시 읽어도 같다", async () => {

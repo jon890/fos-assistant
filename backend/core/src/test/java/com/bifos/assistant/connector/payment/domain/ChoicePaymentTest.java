@@ -3,6 +3,7 @@ package com.bifos.assistant.connector.payment.domain;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderReport.Line;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderReport.Source;
@@ -41,6 +42,26 @@ class ChoicePaymentTest {
 
 
     @Test
+    @DisplayName("제출 횟수는 두 번 이상일 때만 적고, 누르기 전에 멈춘 시도는 세지 않는다")
+    void submitCount() {
+        var once = submitted();
+        assertThat(once.submitCountFact()).isEmpty();
+        var next = once.choice().current();
+        var twice = once.withPhase(PaymentPhase.REOPENING).sendingAgain(next);
+        assertThat(twice.submitCountFact()).isEqualTo("결제를 2번 제출했다. ");
+        assertThat(twice.withPhase(PaymentPhase.UNKNOWN).submitCountFact()).isEqualTo("결제를 2번 제출했다. ");
+        assertThat(twice.notSent().submitCountFact()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("사람이 화면에서 결제하는 주문서처럼 제출을 기록하지 않는 결제는 횟수를 적지 않는다")
+    void submitCountUnrecorded() {
+        assertThat(PaymentFlow.orderSheet(new PaymentFlow.Scope(1L, 2L), NOW, null).submitCountFact()).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("주문 내역을 읽지 못했거나 읽기 표시가 없거나 readable 과 어긋나면 판정 없이 읽지 못함이다")
     void unreadableWithoutJudging() {
         var flow = submitted();
@@ -67,11 +88,11 @@ class ChoicePaymentTest {
     void noneNeedsBothHistories() {
         var flow = submitted();
         var ordersOnly = new PaymentOrderReport(false, List.of(order("A", 18900, "ORDER_TOTAL")), true, false);
-        assertThat(PaymentOrderMatch.accepted(flow, List.of(), ordersOnly, Result.NONE, null, null, NOW.plusSeconds(120))).isEqualTo(Result.UNREADABLE);
-        assertThat(PaymentOrderMatch.accepted(flow, List.of(), ordersOnly, Result.FOUND, 1, 1, NOW.plusSeconds(120))).isEqualTo(Result.FOUND);
-        assertThat(PaymentOrderMatch.accepted(flow, List.of(), ordersOnly, Result.AMBIGUOUS, null, null, NOW.plusSeconds(120))).isEqualTo(Result.AMBIGUOUS);
+        assertThat(PaymentOrderMatch.accepted(flow, List.of(), ordersOnly, Result.NONE, null, null, NOW.plusSeconds(120), ZoneId.of("Asia/Seoul"))).isEqualTo(Result.UNREADABLE);
+        assertThat(PaymentOrderMatch.accepted(flow, List.of(), ordersOnly, Result.FOUND, 1, 1, NOW.plusSeconds(120), ZoneId.of("Asia/Seoul"))).isEqualTo(Result.FOUND);
+        assertThat(PaymentOrderMatch.accepted(flow, List.of(), ordersOnly, Result.AMBIGUOUS, null, null, NOW.plusSeconds(120), ZoneId.of("Asia/Seoul"))).isEqualTo(Result.AMBIGUOUS);
         var both = new PaymentOrderReport(true, List.of(order("A", 5000, "ORDER_TOTAL")), true, true);
-        assertThat(PaymentOrderMatch.accepted(flow, List.of(), both, Result.NONE, null, null, NOW.plusSeconds(120))).isEqualTo(Result.NONE);
+        assertThat(PaymentOrderMatch.accepted(flow, List.of(), both, Result.NONE, null, null, NOW.plusSeconds(120), ZoneId.of("Asia/Seoul"))).isEqualTo(Result.NONE);
     }
 
 
@@ -79,7 +100,7 @@ class ChoicePaymentTest {
     @DisplayName("마지막 선택의 있음도 고른 줄의 금액이 사람이 맡긴 금액을 넘으면 완료가 아니라 애매다")
     void foundNeedsAmountWithinChoice() {
         var over = new PaymentOrderReport(true, List.of(order("A", 18901, "ORDER_TOTAL")), true, true);
-        assertThat(PaymentOrderMatch.accepted(submitted(), List.of(), over, Result.FOUND, 1, 1, NOW.plusSeconds(120))).isEqualTo(Result.AMBIGUOUS);
+        assertThat(PaymentOrderMatch.accepted(submitted(), List.of(), over, Result.FOUND, 1, 1, NOW.plusSeconds(120), ZoneId.of("Asia/Seoul"))).isEqualTo(Result.AMBIGUOUS);
     }
 
 
@@ -88,8 +109,8 @@ class ChoicePaymentTest {
     void foundNeedsOrdersLine() {
         var payment = new Line("가게", 16900L, null, NOW.plusSeconds(5), null, Source.PAYMENTS, "승인");
         var both = new PaymentOrderReport(true, List.of(payment, order("A", 18900, "ORDER_TOTAL")), true, true);
-        assertThat(PaymentOrderMatch.accepted(submitted(), List.of(), both, Result.FOUND, 1, 1, NOW.plusSeconds(120))).as("결제 내역 줄").isEqualTo(Result.AMBIGUOUS);
-        assertThat(PaymentOrderMatch.accepted(submitted(), List.of(), both, Result.FOUND, 2, 1, NOW.plusSeconds(120))).as("주문 내역 줄").isEqualTo(Result.FOUND);
+        assertThat(PaymentOrderMatch.accepted(submitted(), List.of(), both, Result.FOUND, 1, 1, NOW.plusSeconds(120), ZoneId.of("Asia/Seoul"))).as("결제 내역 줄").isEqualTo(Result.AMBIGUOUS);
+        assertThat(PaymentOrderMatch.accepted(submitted(), List.of(), both, Result.FOUND, 2, 1, NOW.plusSeconds(120), ZoneId.of("Asia/Seoul"))).as("주문 내역 줄").isEqualTo(Result.FOUND);
     }
 
 

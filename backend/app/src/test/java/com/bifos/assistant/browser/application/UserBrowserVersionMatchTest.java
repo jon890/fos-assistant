@@ -5,7 +5,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.lock.application.dto.HumanCard;
+import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
+import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.browser.domain.BrowserFailureCode;
 import com.bifos.assistant.browser.service.application.BrowserImageVersions;
 import com.bifos.assistant.browser.application.dto.ReachableBrowser;
@@ -74,7 +78,7 @@ class UserBrowserVersionMatchTest {
     private final Set<String> down = ConcurrentHashMap.newKeySet();
     private FakeBrowserService link;
     private BrowserLoginHold loginHold;
-    private BrowserHumanHold holds;
+    private BrowserHumanCharge charge;
     /** 넘기기 카드가 열려 있는가. */
     private final AtomicBoolean handoff = new AtomicBoolean();
     private UserBrowserService service;
@@ -109,9 +113,7 @@ class UserBrowserVersionMatchTest {
             return stale ? ServiceState.STALE : ServiceState.READY;
         });
         loginHold = new BrowserLoginHold();
-        holds = new BrowserHumanHold(
-            repository, userId -> false, new BrowserAgentTabs(), Clock.systemUTC(), transactions, loginHold, event -> {
-            });
+        charge = TestBrowserOwners.noCharge();
         service = service(Duration.ofSeconds(5));
         revival = revival(service);
     }
@@ -194,17 +196,16 @@ class UserBrowserVersionMatchTest {
 
 
     @Test
-    @DisplayName("사람이 쥔 브라우저는 버전이 맞지 않아도 자동이 끄지 않고 사람 잠금도 그대로다")
+    @DisplayName("사람이 쥔 브라우저는 버전이 맞지 않아도 자동이 끄지 않는다")
     void defersWhileHumanHolds() {
         start();
-        holds.takeOver(USER, null);
+        when(charge.cached(USER)).thenReturn(new HumanCharge(true, false, null, null, Set.of(new HumanCard("turn:1", 99L))));
         lacking.add("c1");
 
         ReachableBrowser reached = revival.ensureUsable(USER, BrowserUse.AUTOMATION);
 
         assertThat(reached.restarted()).isFalse();
         assertThat(runtime.containers()).containsOnlyKeys("c1");
-        assertThat(holds.held(USER)).isTrue();
     }
 
 
@@ -250,11 +251,11 @@ class UserBrowserVersionMatchTest {
 
 
     @Test
-    @DisplayName("사람의 화면 열기가 서비스 동작을 쓰게 되면 사람이 쥐었고 카드가 열려 있어도 껐다 켜고 사람 잠금을 유지한다")
-    void humanScreenRestartsAndKeepsHumanHold() {
+    @DisplayName("사람의 화면 열기가 서비스 동작을 쓰게 되면 카드가 열려 있어도 껐다 켠다")
+    void humanScreenRestartsWhileCardIsOpen() {
         link.using(BOTH);
         start();
-        holds.takeOver(USER, null);
+        when(charge.cached(USER)).thenReturn(new HumanCharge(true, false, null, null, Set.of(new HumanCard("turn:1", 99L))));
         handoff.set(true);
         lacking.add("c1");
 
@@ -262,21 +263,6 @@ class UserBrowserVersionMatchTest {
 
         assertThat(reached.restarted()).isTrue();
         assertThat(runtime.containers()).containsOnlyKeys("c2");
-        assertThat(row().heldByHuman()).as("껐다 켠 뒤에도 사람이 쥐고 있다").isTrue();
-        assertThat(holds.held(USER)).as("비서 도구의 시작이 보는 사람 잠금 판정").isTrue();
-    }
-
-
-    @Test
-    @DisplayName("사람이 쥐지 않은 브라우저를 화면 열기로 껐다 켜면 사람 잠금이 생기지 않는다")
-    void humanScreenRestartAddsNoHoldWhenNotHeld() {
-        link.using(BOTH);
-        start();
-        lacking.add("c1");
-
-        assertThat(revival.ensureUsable(USER, BrowserUse.HUMAN_SCREEN).restarted()).isTrue();
-
-        assertThat(holds.held(USER)).isFalse();
     }
 
 
@@ -414,11 +400,11 @@ class UserBrowserVersionMatchTest {
 
 
     @Test
-    @DisplayName("사람이 쥔 브라우저를 껐다 켜는 도중에 온 비서 도구 호출은 켜지기를 기다린 뒤 사람이 쥔 브라우저를 본다")
-    void toolCallDuringRestartSeesHumanHold() throws Exception {
+    @DisplayName("사람이 쥔 브라우저를 껐다 켜는 도중에 온 비서 도구 호출은 켜지기를 기다린 뒤 새 브라우저를 본다")
+    void toolCallDuringRestartWaitsForNewBrowser() throws Exception {
         link.using(BOTH);
         start();
-        holds.takeOver(USER, null);
+        when(charge.cached(USER)).thenReturn(new HumanCharge(true, false, null, null, Set.of(new HumanCard("turn:1", 99L))));
         lacking.add("c1");
         CountDownLatch starting = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
@@ -431,16 +417,13 @@ class UserBrowserVersionMatchTest {
         new Thread(screen).start();
         assertThat(starting.await(10, TimeUnit.SECONDS)).as("껐다 켜기가 새 컨테이너를 켜기 시작했다").isTrue();
         assertThat(row().status()).isEqualTo(UserBrowserStatus.STARTING);
-        FutureTask<Boolean> tool = new FutureTask<>(() -> {
-            revival.ensureReachable(USER);
-            return holds.held(USER);
-        });
+        FutureTask<ReachableBrowser> tool = new FutureTask<>(() -> revival.ensureReachable(USER));
         new Thread(tool).start();
 
         release.countDown();
 
         assertThat(screen.get(10, TimeUnit.SECONDS).restarted()).isTrue();
-        assertThat(tool.get(10, TimeUnit.SECONDS)).as("기다린 도구 호출이 본 사람 잠금").isTrue();
+        assertThat(tool.get(10, TimeUnit.SECONDS).endpoint().containerId()).as("기다린 도구 호출이 본 브라우저").isEqualTo("c2");
         assertThat(runtime.containers()).as("기다린 호출은 브라우저를 다시 끄지 않는다").containsOnlyKeys("c2");
     }
 
@@ -559,7 +542,7 @@ class UserBrowserVersionMatchTest {
             }
         };
         UserBrowserRevival built = new UserBrowserRevival(
-            browsers, repository, runtime, link, loginHold, TestBrowserOwners.noCharge(), Clock.fixed(Instant.parse("2026-12-08T00:00:00Z"), ZoneOffset.UTC), holds, waits,
+            browsers, repository, runtime, link, loginHold, charge, Clock.fixed(Instant.parse("2026-12-08T00:00:00Z"), ZoneOffset.UTC), waits,
             images);
         // 다시 확인하기 전에 쉬지 않는다
         built.pause = pause -> {
@@ -614,7 +597,6 @@ class UserBrowserVersionMatchTest {
             LiveProperties.fixed(BrowserProperties.class, properties),
             Clock.systemUTC(),
             mock(BrowserScreens.class),
-            holds,
             loginHold,
             (userId, endpoint) -> {
             },
