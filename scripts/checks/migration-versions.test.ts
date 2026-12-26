@@ -210,6 +210,7 @@ function checkAgainstAdvancedBase(
     fork?: string[];
     removedOnBase?: string[];
     removedHere?: string[];
+    sql?: (file: string) => string;
   } = {},
 ) {
   const root = mkdtempSync(join(tmpdir(), "migration-merge-"));
@@ -220,10 +221,13 @@ function checkAgainstAdvancedBase(
         ["-c", "user.name=Test", "-c", "user.email=test@example.com", ...args],
         { cwd: root, stdio: "pipe" },
       );
-    const write = (files: string[]) => {
+    const write = (
+      files: string[],
+      sql: (file: string) => string = () => "SELECT 1;\n",
+    ) => {
       for (const file of files) {
         mkdirSync(dirname(join(root, file)), { recursive: true });
-        writeFileSync(join(root, file), "SELECT 1;\n");
+        writeFileSync(join(root, file), sql(file));
       }
     };
     git("init", "--quiet");
@@ -239,7 +243,7 @@ function checkAgainstAdvancedBase(
     git("checkout", "--quiet", "work");
     mkdirSync(join(root, directory), { recursive: true });
     for (const file of options.removedHere ?? []) rmSync(join(root, file));
-    write(added);
+    write(added, options.sql);
     return spawnSync(process.execPath, [script, "advanced"], {
       cwd: root,
       encoding: "utf8",
@@ -451,4 +455,65 @@ test("기존 불변 검사도 시각 버전의 체크섬 변경을 잡는다", (
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+const evalDirectory = "backend/quality/src/main/resources/db/eval-migration";
+
+test("평가 DB 와 비서 DB 는 이력이 따로라 두 폴더의 버전이 같아도 허용하고, 평가 DB 폴더 안의 겹침은 거절한다", () => {
+  const apart = checkAgainstAdvancedBase(
+    [`${directory}/${stamp}__a.sql`],
+    [`${evalDirectory}/${stamp}__b.sql`],
+  );
+  assert.equal(apart.status, 0, apart.stderr);
+
+  const overlapping = checkAgainstAdvancedBase(
+    [`${evalDirectory}/${stamp}__a.sql`],
+    [`${evalDirectory}/${stamp}__b.sql`],
+  );
+  assert.equal(overlapping.status, 1);
+  assert.match(overlapping.stderr, /버전 중복/);
+});
+
+test("평가 DB 폴더의 새 SQL 도 UTC 시각 버전만 허용한다", () => {
+  const result = checkAgainstAdvancedBase([], [`${evalDirectory}/V1__a.sql`]);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /YYYYMMDDHHMMSS/);
+});
+
+test("평가 DB 의 SQL 에 DROP 권한이 필요한 문장이 있으면 거절하고 주석의 낱말은 허용한다", () => {
+  // 저장소를 만들고 검사를 돌리는 데 시간이 걸려, 문장마다 파일 하나로 두고 한 번에 검사한다
+  const cases = [
+    ["DROP TABLE eval_item;", 1],
+    ["ALTER TABLE eval_item DROP COLUMN rule;", 1],
+    ["TRUNCATE TABLE eval_item;", 1],
+    ["RENAME TABLE eval_item TO eval_answer;", 1],
+    ["ALTER TABLE eval_item RENAME TO eval_answer;", 1],
+    ["UPDATE eval_run SET kind = '--'; DROP TABLE eval_item;", 1],
+    ["INSERT INTO eval_item (note) VALUES ('it''s DROP');", 0],
+    ["/* it's */ DROP TABLE eval_item; SELECT 'a';", 1],
+    ["# it's\nDROP TABLE eval_item; SELECT 'a';", 1],
+    ["SELECT \"it's\"; DROP TABLE eval_item; SELECT 'a';", 1],
+    ["SELECT 'a\\\nb'; DROP TABLE eval_item; SELECT 'a';", 1],
+    ['SELECT "--"; DROP TABLE eval_item;', 1],
+    ["/*!80000 DROP TABLE eval_item */;", 1],
+    ["/* DROP 을 쓰지 않는다 */ SELECT 1;", 0],
+    ["ALTER TABLE eval_item RENAME COLUMN rule TO rule_text;", 0],
+    ["ALTER TABLE eval_item RENAME  COLUMN rule TO rule_text;", 0],
+    ["ALTER TABLE eval_item RENAME\n  INDEX idx_a TO idx_b;", 0],
+    ["UPDATE eval_item SET score = TRUNCATE(score, 1);", 0],
+    ["-- DROP 을 쓰지 않는다\nCREATE TABLE sample (id BIGINT);", 0],
+  ] as const;
+  const fileOf = (index: number) =>
+    `${evalDirectory}/V202612261200${String(index).padStart(2, "0")}__case.sql`;
+  const { status, stderr } = checkAgainstAdvancedBase(
+    [],
+    cases.map((_, index) => fileOf(index)),
+    {
+      sql: (file) =>
+        cases[cases.findIndex((_, index) => fileOf(index) === file)][0],
+    },
+  );
+  assert.equal(status, 1);
+  for (const [index, [sql, refused]] of cases.entries())
+    assert.equal(stderr.includes(fileOf(index)), refused === 1, sql);
 });
