@@ -124,8 +124,8 @@ flowchart TD
 
 ### 상태
 
-에이전트가 제안하면 `PROPOSED` 이고, 사람이 바로 진행하거나 받아들이면 `OPEN`, 필요 없다고 하거나 거절하면 `REJECTED` 다. 사람이 직접 더하면 바로 `OPEN` 이다.
-`OPEN` 은 끝냄으로 `DONE`, 그만둠으로 `DROPPED` 가 된다. 전이는 모두 사람이 하고, 상태의 뜻은 `FollowUpStatus` 가 갖는다.
+에이전트가 제안하면 `PROPOSED` 이고, 사람이 바로 진행하거나 받아들이거나 대화에서 같은 일을 부탁하면 `OPEN`, 필요 없다고 하거나 거절하면 `REJECTED` 다. 사람이 직접 더하면 바로 `OPEN` 이다.
+`OPEN` 은 끝냄으로 `DONE`, 그만둠으로 `DROPPED` 가 된다. 대화에서 시작했다고 잘못 내린 제안은 되돌리면 `PROPOSED` 로 돌아온다. 전이는 사람이 누르거나 시킨 때만 일어나고, 상태의 뜻은 `FollowUpStatus` 가 갖는다.
 끝냄과 그만둠으로 닫은 할 일은 "할 일" 화면의 완료한 일이 사용자와 닫은 시각(`closed_at`)으로 읽는다.
 `PROPOSED` 와 `OPEN` 은 제목, 기한, 기다리는 중을 고칠 수 있다. 끝난 세 상태는 고치지 못한다. 허용하지 않는 전이는 409 다.
 메인 내비게이션 "할 일" 보드([작업 트리](../../agent/work-tree/flow.md#보드))의 대기 열 머리에 있는 "할 일 더하기" 는 "고치기" 와 같은 창을 연다. 대화를 고르지 않고 더한다. 기한은 `Asia/Seoul` 의 날짜와 시각으로 넣고, 읽을 수 없으면 저장하지 않는다. "고치기" 에서 기한을 비우면 기한을 지운다.
@@ -134,7 +134,7 @@ flowchart TD
 
 Control Plane MCP 서버가 `follow_up_propose` 를 둔다. 먼저 살펴보기 트리에서도 이 도구를 받는다([매일 깨우기 규칙](../proactive/README.md#매일-깨우기-규칙)).
 **사용자가 직접 시킨 할 일만 바로 챙기는 `OPEN` 으로 만들고, 그 밖에는 `PROPOSED` 만 만든다**([서비스 개념의 정한 규칙](../../agent/service-concepts/README.md#정한-규칙)). 바로 만드는 것은 모델이 `requested` 를 주었고, 사람이 보낸 메시지의 실행(그 대화가 바깥 글을 읽지 않음)이거나 예약 작업의 실행일 때다. 스스로 판단한 할 일, 먼저 살펴보기와 맡긴 실행, 바깥 글을 읽은 대화의 할 일은 관리자의 쓰기 도구 허용 설정과 관계없이 제안이다.
-챙기는 할 일을 읽는 `follow_up_list` 와 끝내는 `follow_up_done` 도 같은 서버에 있다. 끝내기는 바로 만드는 조건과 같은 실행과, 아래의 직접 한 말이 확인된 실행에서만 상태를 바꾼다. 비서는 사용자가 끝냈다고 말한 때와 할 일의 "지금 하기" 나 제안의 "지금 바로 진행하기" 로 시작한 일을 마친 때 부른다. 바깥 글을 읽은 대화에서는 사용자가 이번 메시지에서 끝났다고 직접 말한 할 일만 바로 끝내고, 그 말을 확인하지 못하면 `follow_up_done` 이 할 일을 바꾸지 않고 답 아래에 확인 카드를 만든다([확인 카드 흐름](../follow-up-confirm-card/flow.md)).
+챙기는 할 일을 읽는 `follow_up_list` 와 끝내는 `follow_up_done` 도 같은 서버에 있다. 끝내기는 바로 만드는 조건과 같은 실행과, 아래의 직접 한 말이 확인된 실행에서만 상태를 바꾼다. 비서는 사용자가 끝냈다고 말한 때와 할 일의 "지금 하기" 나 제안의 "지금 바로 진행하기" 로 시작한 일을 마친 때, 그리고 열린 제안과 같은 일을 대화에서 부탁받아 시작할 때([대화에서 시작한 제안](#대화에서-시작한-제안)) 부른다. 바깥 글을 읽은 대화에서는 사용자가 이번 메시지에서 끝났다고 직접 말한 할 일만 바로 끝내고, 그 말을 확인하지 못하면 `follow_up_done` 이 할 일을 바꾸지 않고 답 아래에 확인 카드를 만든다([확인 카드 흐름](../follow-up-confirm-card/flow.md)).
 
 **시작한 일을 맡겼으면 자동으로 온 결과에서도 그 할 일을 끝낸다.** 결과를 전하는 실행에는 사람의 질문이 없으므로, 서버가 결과를 맡긴 실행에서 시작 글이 든 메시지까지 거슬러 찾는다(`DeliveredStarts`). 선택 카드에 답해 이어진 일, 로그인이나 결제 카드를 마치고 이어 간 일(`ContinuedRuns`), 앞 결과를 받은 비서가 다시 맡긴 일, 실패해 다시 전달한 첫 시도가 맡긴 일도 따라간다. 카드를 마치고 질문 없이 이어 간 실행 자신도 그 할 일을 끝낼 수 있다. 카드에서 그만둔 뒤의 마무리 답은 `STOPPED_FROM` 으로 따로 적어, 그 답과 그 답이 맡긴 일의 결과로는 할 일을 끝내지 못한다.
 
@@ -154,8 +154,52 @@ Control Plane MCP 서버가 `follow_up_propose` 를 둔다. 먼저 살펴보기 
 - 사람이 시작한 실행에서 `requested` 를 주었지만 바로 만들지 못한 할 일은 네 칸 없이 제안으로 남는다. 먼저 살펴보기와 예약 작업이 맡긴 실행에는 시킨 사람이 없으므로 `requested` 를 주어도 네 칸이 필요하다
 - **예약 작업에 저장한 시작 글은 서버가 붙인다.** 도는 예약 발화의 루트 실행이 처음 바로 만든(`OPEN`) 할 일에만 붙고 제안에는 붙지 않는다([카드 내역 설계](../../connectors/card-statement/design.md)의 "할 일에서 시작하기")
 - **fos-ctx 가 이 도구를 서명 필수로 안다.** `hermes/plugins/fos-ctx/hooks.py` 의 `REQUIRED_TOOLS` 에 넣는다
-- **실행 사건에 할 일 도구(제안, 목록, 끝내기)의 인자와 결과 원문을 남기지 않는다.** `HermesRunEventStream` 이 시작 사건과 끝 사건의 `detail` 을 비운다. 끝내기 도구가 성공하면 서버가 정한 완료 또는 확인 상태만 끝 사건에 남긴다. 제목과 결과 원문은 관리자가 읽을 수 없다
+- **실행 사건에 할 일 도구(제안, 목록, 끝내기)의 인자와 결과 원문을 남기지 않는다.** `HermesRunEventStream` 이 시작 사건과 끝 사건의 `detail` 을 비운다. 끝내기 도구가 성공하면 서버가 정한 완료, 확인, 대화에서 시작함 상태만 끝 사건에 남긴다. 제목과 결과 원문은 관리자가 읽을 수 없다
 - 값이 틀린 인자에는 `isError` 와 무엇이 틀렸는지 한 줄로 답한다. 모델이 고쳐 다시 부를 수 있게 하려는 것이다
+
+### 대화에서 시작한 제안
+
+사용자가 카드를 누르지 않고 같은 일을 대화에서 부탁하면 비서가 그 제안을 받아들인 할 일로 바꾸고 부탁한 일을 한다. 새 도구를 두지 않고 `follow_up_done` 의 `started` 인자를 쓴다. 실행을 여는 것은 사용자가 보낸 메시지이고, 이 도구는 일을 시작하지 않는다.
+
+```mermaid
+---
+config:
+  look: handDrawn
+---
+flowchart TD
+  ask[사용자가 카드를 누르지 않고 대화로 부탁한다]:::web
+  section[열린 제안이 있으면 제목과 key 를 실행 입력에 싣는다]:::cp
+  same{열린 제안과 같은 일인가}:::hermes
+  work[제안은 그대로 두고 부탁한 일만 한다]:::hermes
+  call[follow_up_done 을 key 와 started 로 부른다]:::hermes
+  check{요청자의 열린 제안이고 사람이 보낸 글로 시작한 실행인가}:::cp
+  refuse[바꾸지 않는다. not_found 나 not_directed]:::cp
+  open[받아들인 할 일로 바꾸고 내린 자리를 남긴다]:::cp
+  line[답 아래에 내린 제안 한 줄과 되돌리기]:::web
+  finish[일을 마치면 started 없이 같은 key 로 끝낸다]:::hermes
+  undo[되돌리면 제안이 다시 뜬다]:::web
+
+  ask --> section --> same
+  same -- 다르거나 확실하지 않음 --> work
+  same -- 같음 --> call --> check
+  check -- 아니요 --> refuse --> work
+  check -- 예 --> open --> line
+  open --> finish
+  line --> undo
+
+  classDef web fill:#dbeafe,stroke:#1d4ed8
+  classDef cp fill:#dcfce7,stroke:#15803d
+  classDef hermes fill:#fef3c7,stroke:#b45309
+```
+
+- **같은 일인지는 모델이 정한다.** 서버는 제목이나 말을 견주지 않는다. 받은 key 가 요청자의 만료되지 않은 제안인지와, 사람이 보낸 글로 시작한 실행인지(`FollowUpRights.fromPerson`)만 본다. 제목으로는 찾지 않는다. 바깥 글을 읽은 대화도 받는다. 되돌릴 수 있고 제안을 내릴 뿐 일을 시작하지 않아서다
+- **제안 목록은 있을 때만 싣는다.** `WorkTreeSection` 이 작업 보드 글 뒤에 최근 것부터 붙이고, 열린 제안이 없으면 지시도 붙이지 않는다. 늘 붙는 지시문은 늘지 않는다
+- **거절이 아니라 받아들임으로 적는다.** 할 일의 반응은 `ACCEPTED`(이유 `STARTED_IN_CHAT`)라 [제안 억제](#제안-억제)에 걸리지 않는다. 내린 자리는 `decision_feedback_event` 의 `FOLLOW_UP_STARTED` 사건이 갖고, 테이블은 늘지 않는다. 열쇠는 `follow_up_started:<답 루트 실행 번호>:<할 일 공개 식별자>` 이고 내림은 `SURFACED`, 되돌림은 `RESTORED` 다. `(user_id, event_key)` 유일로 한 답이 같은 제안을 한 번만 내리고 한 번만 되돌린다. 제목은 담지 않는다
+- **끝나는 길은 "지금 바로 진행하기" 로 시작한 일과 같다.** 같은 답이나 뒤의 답에서 끝내고, 일을 맡겼으면 자동으로 온 결과에서도 끝낸다(`DeliveredStarts`). 앞서 시작한 일의 선택 카드에 답하면서 다른 제안을 내렸으면 앞 할 일도 함께 끝낼 수 있고, 어느 결과가 어느 할 일의 것인지는 비서가 고른다
+- **되돌리면 `PROPOSED` 로 돌아간다.** 비서가 이미 끝낸 할 일도 되돌린다. 살펴보기 제안의 만료는 되돌린 때부터 다시 세고, 반응은 `RESTORED` 다. 이미 시작한 일은 멈추지 않는다. 같은 답은 되돌린 제안을 다시 내리지 못한다
+- 사용자가 그만둔 할 일, 이미 되돌린 줄, 같은 제목의 다른 할 일이 열려 있는 끝난 할 일은 되돌리지 못한다(409)
+- 줄은 그 답이 화면에 있을 때만 그린다. 다시 생성해 숨은 답의 줄은 보이지 않고, 그 제안은 받아들인 할 일로 남는다. 판단 피드백의 보관 기간이 지나면 줄도 없어진다
+- 경로는 `GET /api/v1/chat/conversations/{conversationId}/follow-up-chat-starts` 와 `POST /api/v1/follow-ups/{id}/chat-starts/{answerExecutionId}/undo` 다. 규칙은 `FollowUpChatStarts` 가, 화면은 `follow-up-chat-start-line.tsx` 가, 평가 문항은 품질 묶음 `suggestion-started-in-chat` 이 갖는다
 
 ### 제안 억제
 
@@ -193,7 +237,7 @@ Control Plane MCP 서버가 `follow_up_propose` 를 둔다. 먼저 살펴보기 
 - 기본 대화는 `GET /api/v1/chat/conversations/{id}/follow-ups` 로 그 사용자의 열린 할 일과 제안을 읽는다. 기본 대화의 답이 낸 줄에는 그 답의 루트 실행 번호를 붙인다. 기본 대화가 아닌 대화를 물으면 빈 목록이다. 경로는 `ConversationFollowUpController` 가, 화면의 자리는 [기본 대화 하나 설계](../../chat/single-chat-ui/design.md) 의 「할 일과 알림의 새 자리(PR1)」 가 갖는다
 
 **제목을 로그, 실행 사건, 알림 줄에 남기지 않는다.** 제목은 모델이 쓴 글일 수 있어 화면은 평문으로 그린다(ADR-009).
-할 일을 대화의 `instructions` 에 싣지 않고([`docs/features/memory/memory/README.md`](../../memory/memory/README.md)), 할 일이 스스로 Hermes 실행이나 플러그인 호출을 시작하지 않는다. 사람이 "지금 하기" 나 "지금 바로 진행하기" 를 눌러 보낸 메시지만 실행을 연다.
+챙기는 할 일과 열린 제안의 제목과 key 는 작업 보드 구역(`WorkTreeSection`)으로만 실행 입력에 싣고 대화의 `instructions` 에는 싣지 않으며([`docs/features/memory/memory/README.md`](../../memory/memory/README.md)), 할 일이 스스로 Hermes 실행이나 플러그인 호출을 시작하지 않는다. 사람이 "지금 하기" 나 "지금 바로 진행하기" 를 눌러 보낸 메시지와 대화에서 직접 보낸 메시지만 실행을 연다.
 
 ## 알림
 

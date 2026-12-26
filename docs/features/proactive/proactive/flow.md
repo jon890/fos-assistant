@@ -138,7 +138,7 @@ flowchart TD
 ### 제안 저장
 
 살펴보기가 답을 저장한 뒤 결과 블록의 `suggestions`(최대 5개, `id`, `title`, `reason`, `source`, `offer`, `startText`)를 `FollowUpService.proposeSuggestion` 으로 넘긴다. 항목마다 따로 저장해 한 항목의 실패가 나머지를 막지 않는다.
-칸과 상한은 "결과 계약" 과 같이 `ProactiveCheckInstructions.COMMON_RULES` 와 `CheckResultFields` 가 갖는다. 제안은 사용자가 카드의 "지금 바로 진행하기" 를 눌러야 시작한다([제안 카드](../attention/flow.md#제안-카드)). 살펴보기의 도구 실행 여부는 아래 "읽기 경계" 에서 따로 판단한다.
+칸과 상한은 "결과 계약" 과 같이 `ProactiveCheckInstructions.COMMON_RULES` 와 `CheckResultFields` 가 갖는다. 제안은 사용자가 카드의 "지금 바로 진행하기" 를 누르거나([제안 카드](../attention/flow.md#제안-카드)) 같은 일을 대화에서 부탁해야 시작한다([대화에서 시작한 제안](../attention/flow.md#대화에서-시작한-제안)). 대화에서 시작한 제안의 반응은 받아들임이고, 되돌리면 되돌림이다. 살펴보기의 도구 실행 여부는 아래 "읽기 경계" 에서 따로 판단한다.
 
 - 사용자는 넘긴 실행의 실행 줄에서 정한다. 요청 본문이 사용자를 정하지 못한다. 살펴보기 실행(점검 종류 대화의 실행)의 제안은 그 사용자의 기본 대화에 둔다. 점검 자리에 두면 자리를 지울 때 제안이 함께 지워져서다. 기본 대화를 만들 수 없으면 모든 항목이 `INVALID` 다(`ProposalHomes`)
 - 제목은 1자부터 200자까지다. `reason`, `source`, `offer`, `startText` 는 모두 있어야 하고 길이는 `ProposalText` 가 갖는다. 서버는 이 크기와 소유만 검사하고 근거의 가치를 보지 않는다. 긴 글을 자르지 않고, 어긋난 항목은 건너뛰고 나머지를 저장한다
