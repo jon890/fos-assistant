@@ -20,6 +20,7 @@ import { typedCodes } from "../service/typed-codes.ts";
 import { otherAccount, validateFill } from "../service/value-fill.ts";
 import fixture from "./fixtures/service/fill.json" with { type: "json" };
 import { desk, RULES } from "./dialog-desk.ts";
+import { everywhere, left, SHAPES } from "./filled-screens.ts";
 import { idleOpenings } from "./idle-openings.ts";
 import { until } from "./live-browser.ts";
 
@@ -186,7 +187,7 @@ test("넣기 요청은 비서의 로그인 요청만 받고 종류와 값, 요�
   assert.throws(() => validateFill("tool", request), /invalid_login_request/);
 });
 
-test("넣은 비밀번호는 한 시간 동안 화면 글의 칸에서만 가리고 요소 번호와 문서 번호는 그대로 둔다", () => {
+test("넣은 비밀번호는 한 시간 동안 가리고 요소 번호와 문서 번호는 그대로 둔다", () => {
   let now = 0;
   const filled = new FilledValues(() => now);
   const page = {
@@ -493,6 +494,22 @@ test(
     });
     t.after(() => browser.close());
 
+    await t.test(
+      "로그인 화면의 모든 자리에 넣은 비밀번호가 보여도 로그인 화면 읽기의 답에 조각이 남지 않는다",
+      async (t) => {
+        const s = await site(t, browser);
+        for (const [shape, value] of Object.entries(SHAPES)) {
+          filledValues.note(value);
+          for (const before of ["", "가".repeat(36)]) {
+            s.html.set("/", everywhere(value, before) + form);
+            await s.page.goto(at("/"));
+            const answer = await s.screen();
+            assert.ok(JSON.stringify(answer).includes("가린 값"), shape);
+            assert.deepEqual(left(answer, value), [], shape);
+          }
+        }
+      },
+    );
     await t.test(
       "처음에는 화면을 새로 연 뒤 넣고 제출하며, 고른 유지 선택도 켠다",
       async (t) => {

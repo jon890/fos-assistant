@@ -199,10 +199,10 @@ export const loginScreen = (command, parts) => {
         return "";
       const name = (src || "").split(/[?#]/)[0].split("/").pop() || "";
       try {
-        return decodeURIComponent(name);
+        return parts.altered(src, decodeURIComponent(name));
       } catch {
         // EUC-KR 로 적은 이름이나 "50%.png" 처럼 풀 수 없는 이름은 적힌 그대로 쓴다
-        return name;
+        return parts.altered(src, name);
       }
     };
     const labelOf = (el) => {
@@ -235,7 +235,10 @@ export const loginScreen = (command, parts) => {
     // 결제 창의 칸은 넣기 전에 autocomplete 를 끈다. 우리가 바꾼 것을 사이트가 바꾼 칸으로 보지 않게 원래 값으로 비교한다
     const autocompletes = (globalThis.__fosAutocompletes ??= new WeakMap());
     const attrs = (el) => ({
-      type: (dom.attr(el, "type") || "").toLowerCase(),
+      type: parts.altered(
+        dom.attr(el, "type") || "",
+        (dom.attr(el, "type") || "").toLowerCase(),
+      ),
       name: parts.shorten(dom.attr(el, "name") || "", 40),
       id: parts.shorten(dom.id(el) || "", 40),
       autocomplete: parts.shorten(

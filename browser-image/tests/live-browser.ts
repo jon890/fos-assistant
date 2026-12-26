@@ -487,10 +487,13 @@ export class LiveBrowser {
       generation: 0,
       dialog: undefined as { kind?: string; message?: string } | undefined,
     };
+    /** 그림을 뺀 모든 사건이다. */
+    const events: ScreenEvent[] = [];
     /** 입력의 순번마다 서비스가 준 결과다. */
     const results = new Map<number, string>();
     ws.on("message", (bytes: Buffer) => {
       const event = receiving.open(bytes) as ScreenEvent;
+      if (event.type !== "frame") events.push(event);
       if (event.type === "ack") results.set(event.seq, event.result);
       if (event.type === "attached") {
         seen.tabId = event.tabId;
@@ -508,6 +511,7 @@ export class LiveBrowser {
       `지금 보이는 탭 ${seen.tabId}, 창 ${JSON.stringify(seen.dialog)}`;
     return {
       seen,
+      events,
       /** 원격 화면이 그 탭을 보여 줄 때까지 기다린다. */
       shows: (tabId: string) =>
         until(

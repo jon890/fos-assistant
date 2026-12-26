@@ -88,7 +88,10 @@ export const pageValues = ({
           row.value_empty = true;
         } else {
           const masked = maskPrivate(value);
-          row.value = cut(masked, Math.min(limits.MAX_FIELD_VALUE, remaining));
+          row.value = parts.altered(
+            value,
+            cut(masked, Math.min(limits.MAX_FIELD_VALUE, remaining)),
+          );
           remaining -= row.value.length;
           if (masked !== value) row.value_redacted = true;
           if (row.value.length < masked.length) row.value_truncated = true;

@@ -188,6 +188,7 @@ async function run(
         options.login!.run(operation, options.key!, parts, controller.signal),
         deadline,
       ]);
+      // 봉인하기 전에 가렸다
       return { status: 200, body: { ok: true, result } };
     }
     if (operation.startsWith("file.")) {
@@ -199,7 +200,10 @@ async function run(
         ),
         deadline,
       ]);
-      return { status: 200, body: { ok: true, result } };
+      return {
+        status: 200,
+        body: { ok: true, result: filledValues.mask(result) },
+      };
     }
     if (OPENS_FILE.has(operation)) options.files?.acted();
     const screen = operation !== "ready" && operation !== "startup.trim";

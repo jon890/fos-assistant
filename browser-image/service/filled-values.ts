@@ -19,27 +19,31 @@ const URLS = new Set([
   "documentUrl",
   "afterUrl",
   "arrivedUrl",
+  "location",
+  "iconUrls",
 ]);
 /** 비서가 고른 요소와 화면을 가리키려고 요청에 되돌아오는 칸이다. */
-const RETURNED = new Set([...URLS, "label", "option", "options", "rows"]);
+const RETURNED = new Set([
+  ...URLS,
+  ...["label", "option", "options", "rows", "click_key", "key", "effect"],
+]);
 /** 되돌릴 글을 기억하는 수다. */
 const MAX_GIVEN = 5000;
 /** Control Plane 이 요소 이름을 자르는 길이다(targets.ts 의 MAX_LABEL). */
 const MAX_LABEL = 80;
-/** 화면의 글이 담기는 칸이다. 요소 번호와 문서 번호처럼 서비스가 만든 값은 바꾸지 않는다. */
-const TEXTS = new Set([
-  "text",
-  "label",
-  "value",
-  "selected",
-  "options",
-  "title",
-  "siteName",
-  "name",
-  "autocomplete",
-  "message",
-  ...URLS,
-]);
+/**
+ * 가리지 않고 내보내는 칸이다. 서비스가 만든 번호와 정해진 상태 값, 그림과 파일의 바이트만 적는다. 여기 없는 칸은 새로 생겨도 저절로 가린다.
+ * 사이트의 글이 담기는 칸과 이름이 겹치면 앞 칸의 이름을 붙여 적는다.
+ */
+const OURS = new Set(
+  `ref was text_next passwordField commit kept_radios changed_radios document documentId tabId currentTabId openerTabIds tabs.id documents.id file.id loader parent frameId identity formIdentity
+  signature timeOrigin subscription connectorId service operations kind reason click_kind blocked_by payment_rule authentication_rule
+  basic code status stopped state expanded host fields.host picture data dataBase64 iv ciphertext event.type event.reason event.result`.split(
+    /\s+/,
+  ),
+);
+/** 요소를 다시 찾는 데 쓰는 칸이다. JSON 배열 안에 화면의 글이 들어 있어 풀어서 가린다. */
+const PROOFS = new Set(["click_key", "effect"]);
 
 /** 그 값을 찾는 식이다. 주소에 담기며 글자마다 다르게 바뀐 꼴도 같은 값으로 본다. */
 function pattern(value: string) {
@@ -51,7 +55,9 @@ function pattern(value: string) {
           .join("")
           .replace(/[a-f]/g, (hex) => `[${hex}${hex.toUpperCase()}]`);
         const same = each.replace(/[\\^$.*+?()[\]{}|/]/, "\\$&");
-        return `(?:${same}|${bytes}${each === " " ? "|\\+" : ""})`;
+        // 빈칸은 양식이 + 로, 역슬래시는 주소가 / 로 바꾼다
+        const also = { " ": "|\\+", "\\": "|\\/" }[each] ?? "";
+        return `(?:${same}|${bytes}${also})`;
       })
       .join(""),
     "gu",
@@ -100,70 +106,114 @@ export class FilledValues {
     );
     return Math.ceil(longest / TAIL_STEP) * TAIL_STEP;
   }
-  /** 화면 식의 답에서 자른 글의 뒤(cuts)를 떼고, 자른 자리에 걸친 값을 나중에 가리게 기억한다. */
+  /**
+   * 화면 식의 답을 처음 받는 곳이다. 화면이 자르거나 바꾼 글은 원문과 함께 온다(cuts). 원문에 있던 값이 자르거나 바꾼 글에서 조각으로
+   * 남으면 그 글을 나중에 가리게 기억한다.
+   */
   whole<T>(answer: T): T {
     const page = answer as { cuts?: [string, string][] } | null | undefined;
     if (!page?.cuts) return answer;
-    for (const [long, short] of page.cuts) this.noteCut(long, short);
+    for (const [real, given] of page.cuts) this.noteCut(real, given);
     delete page.cuts;
     return answer;
   }
-  /** 화면에서 읽은 글을 가린 뒤 자른다. 서비스에서 화면의 글을 자르는 곳은 여기뿐이다(tests/cut-text.test.ts). */
+  /** 화면에서 읽은 글을 가린 뒤 자른다. */
   shorten(text: string, max: number) {
     return clip(this.mask({ text }).text, max);
   }
-  private noteCut(long: string, short: string) {
-    let from = short.length;
-    for (const found of this.kept())
-      for (const { 0: match, index } of long.matchAll(found))
-        if (index < from && index + match.length > short.length) from = index;
-    if (from === short.length) return;
-    this.cut.set(short, short.slice(0, from) + HIDDEN);
+  private noteCut(real: string, given: string) {
+    let hidden = this.cut.has(real) ? HIDDEN : undefined;
+    if (real.startsWith(given)) {
+      let from = given.length;
+      for (const found of this.kept())
+        for (const { 0: match, index } of real.matchAll(found))
+          if (index < from && index + match.length > given.length) from = index;
+      if (from < given.length) hidden ??= given.slice(0, from) + HIDDEN;
+    } else if (
+      this.kept().some(
+        (found) =>
+          [...real.matchAll(found)].length > [...given.matchAll(found)].length,
+      )
+    )
+      hidden = HIDDEN;
+    if (hidden === undefined) return;
+    this.cut.set(given, hidden);
     for (const oldest of this.cut.keys()) {
       if (this.cut.size <= MAX_GIVEN) break;
       this.cut.delete(oldest);
     }
   }
-  /** 화면 글의 칸에서 넣은 값과 같은 글을 가린 복사본이다. 기억한 값이 없으면 받은 것을 그대로 준다. */
+  /** 서비스 밖으로 나가는 답의 모든 글에서 넣은 값을 가린 복사본이다(OURS 만 뺀다). 기억한 값이 없으면 받은 것을 그대로 준다. */
   mask<T>(answer: T): T {
     const values = this.kept();
     if (!values.length) return answer;
     const hide = (text: string, mark: string) =>
       values.reduce((left, found) => left.replace(found, mark), text);
-    const visit = (each: unknown, key: string): unknown => {
+    const text = (each: string, address: boolean) => {
+      // 사이트의 이름은 비밀이 아니고, 가리면 어느 사이트인지 판정하지 못한다
+      const [, site, rest] =
+        (address && /^(https?:\/\/[^/?#@]*)([/?#].*)?$/is.exec(each)) || [];
+      return site !== undefined
+        ? site + hide(rest ?? "", HIDDEN_IN_URL)
+        : hide(this.cut.get(each) ?? each, address ? HIDDEN_IN_URL : HIDDEN);
+    };
+    const proof = (each: string): string => {
+      const [, kind, list] = /^([a-z]+:)?(\[.*\])$/s.exec(each) ?? [];
+      let parts: unknown;
+      try {
+        parts = JSON.parse(list ?? "");
+      } catch {
+        return text(each, false);
+      }
+      const inside = (part: unknown): unknown =>
+        Array.isArray(part)
+          ? part.map(inside)
+          : typeof part === "string"
+            ? /^[a-z]+:\[/.test(part)
+              ? proof(part)
+              : text(part, /^https?:/i.test(part))
+            : part;
+      return (kind ?? "") + JSON.stringify(inside(parts));
+    };
+    const visit = (each: unknown, key: string, above: string): unknown => {
       if (typeof each === "string") {
-        if (!TEXTS.has(key)) return each;
-        // 사이트의 이름은 비밀이 아니고, 가리면 어느 사이트인지 판정하지 못한다
-        const [, site, rest] =
-          (URLS.has(key) && /^(https?:\/\/[^/?#@]*)([/?#].*)?$/is.exec(each)) ||
-          [];
-        const masked =
-          site !== undefined
-            ? site + hide(rest ?? "", HIDDEN_IN_URL)
-            : hide(
-                this.cut.get(each) ?? each,
-                URLS.has(key) ? HIDDEN_IN_URL : HIDDEN,
-              );
+        if (OURS.has(key) || OURS.has(`${above}.${key}`)) return each;
+        if (key === "htmlBase64") return this.maskBytes(each);
+        const masked = PROOFS.has(key)
+          ? proof(each)
+          : text(each, URLS.has(key));
         if (masked !== each && RETURNED.has(key)) this.remember(masked, each);
         return masked;
       }
-      if (Array.isArray(each)) return each.map((item) => visit(item, key));
+      if (Array.isArray(each))
+        return each.map((item) => visit(item, key, above));
       if (!each || typeof each !== "object") return each;
       return Object.fromEntries(
-        Object.entries(each).map(([key, value]) => [
-          key,
-          // 요소의 id 는 사이트가 정한 글이고, 탭과 문서의 id 는 서비스가 쓰는 번호다
-          visit(value, key === "id" && "tag" in each ? "name" : key),
+        Object.entries(each).map(([name, value]) => [
+          name,
+          visit(value, name, key),
         ]),
       );
     };
-    return visit(answer, "") as T;
+    return visit(answer, "", "") as T;
+  }
+  /** 문서 원문은 문자 집합을 모르므로 바이트로 찾아 가린다. */
+  private maskBytes(base64: string) {
+    let bytes = Buffer.from(base64, "base64").toString("latin1");
+    for (const value of [...this.values.keys()].sort(
+      (one, other) => other.length - one.length,
+    ))
+      bytes = bytes.replace(
+        pattern(Buffer.from(value).toString("latin1")),
+        HIDDEN_IN_URL,
+      );
+    return Buffer.from(bytes, "latin1").toString("base64");
   }
   private remember(masked: string, real: string) {
-    for (const [from, to] of [
-      [masked, real],
-      [clip(masked, MAX_LABEL), clip(real, MAX_LABEL)],
-    ]) {
+    const given = [[masked, real]];
+    if (masked.length > MAX_LABEL)
+      given.push([clip(masked, MAX_LABEL), clip(real, MAX_LABEL)]);
+    for (const [from, to] of given) {
       this.given.delete(from);
       this.given.set(from, to);
     }

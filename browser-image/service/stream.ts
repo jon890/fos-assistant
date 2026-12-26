@@ -1,5 +1,6 @@
 import type { Server } from "node:http";
 import { WebSocketServer, type WebSocket } from "ws";
+import { filledValues } from "./filled-values.ts";
 import type { RequestVerifier } from "./auth.ts";
 import type { ServiceOptions, RejectLog } from "./server.ts";
 import {
@@ -134,7 +135,7 @@ export function installStream(
     }
     const output = new ScreenOutput((event, next) => {
       try {
-        ws.send(outbound.seal(event), (error) => {
+        ws.send(outbound.seal(filledValues.mask({ event }).event), (error) => {
           if (error) return abort();
           if (event.type === "closed") ws.close();
           else next();

@@ -57,7 +57,11 @@ export function loginWatch(
     if (ws.bufferedAmount > STREAM.payload) return stop();
     try {
       ws.send(
-        outgoing.seal({ tabId: tab, subscription, ...event }),
+        outgoing.seal({
+          tabId: tab,
+          subscription,
+          ...filledValues.mask({ event }).event,
+        }),
         (error) => {
           if (error) stop();
         },
