@@ -70,6 +70,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -272,11 +273,21 @@ class ScheduledWriteResultsTest {
     void refusesWhenTargetsAreUnreadable() {
         assertThat(ask(scheduled, TRASH, "{\"subjects\":\"가\"}").message()).contains("되살린 대상인지 확인하지 못해");
 
-        end(talk, allowed(talk, RESTORE, "{\"message\":\"번호 칸이 없다\"}"), "tool_error");
-        assertThat(ask(scheduled, TRASH, trash("m-1")).message()).as("까닭과 푸는 방법")
-            .contains("되살린 대상인지 확인하지 못해", "어느 대상을 되살렸는지 알 수 없는", "그 대화를 사용자가 지우면");
+        end(talk, allowed(talk, RESTORE, "{\"ids\":\"m-9,password: hunter2-secret\"}"), "tool_error");
+        assertThat(ask(scheduled, TRASH, trash("m-1")).message()).as("까닭과 사용자가 할 수 있는 길")
+            .contains("되살린 대상인지 확인하지 못해", "어느 대상을 되살렸는지 알 수 없는", "대화에서 직접 시키면").doesNotContain("지우면");
 
         eraseRaw();
+        assertThat(ask(scheduled, TRASH, trash("m-1")).allowed()).isTrue();
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{}", "{\"message\":\"번호 칸이 없다\"}", "{\"ids\":\"\"}", "{\"ids\":\" , \"}", "{\"ids\":[]}", "{\"ids\":null}"})
+    @DisplayName("번호 없이 부른 되살리기는 결과를 몰라도 아무것도 되살리지 못했으므로 예약 작업의 쓰기를 막지 않는다")
+    void restoreWithoutIdsDoesNotBlock(String args) {
+        end(talk, allowed(talk, RESTORE, args), "tool_error");
+
         assertThat(ask(scheduled, TRASH, trash("m-1")).allowed()).isTrue();
     }
 

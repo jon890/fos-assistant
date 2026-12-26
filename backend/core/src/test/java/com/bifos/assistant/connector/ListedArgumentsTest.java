@@ -82,6 +82,10 @@ class ListedArgumentsTest {
         for (String args : List.of("{}", "{\"ids\":\" , \"}", "{\"ids\":[]}", "{\"ids\":[\"a\",{\"id\":\"b\"}]}", "{\"ids\":{}}", "broken")) {
             assertThat(ListedArguments.ids(args, "ids")).as(args).isEmpty();
         }
+        for (String unread : List.of("{\"ids\":\"[가림]\"}", "{\"ids\":{}}", "[]", "broken")) {
+            assertThat(ListedArguments.namesNoTarget(unread, "ids")).as("비어 있는 것이 아니라 읽지 못했다: " + unread).isFalse();
+        }
+        assertThat(ListedArguments.namesNoTarget(null, "ids")).isFalse();
         assertThat(ListedArguments.ids("{\"ids\":[12,\"a\"]}", "ids")).contains(List.of("12", "a"));
     }
 }

@@ -122,10 +122,10 @@ public class ConnectorPolicyService {
         + "되살린 것은 그대로 두었다고 결과에 적는다";
     private static final ToolFailureText RESTORED_UNREADABLE_MESSAGE = ToolFailureText.alternative(
         "사용자가 되살린 대상인지 확인하지 못해 쓰지 않았다.", PROPOSE_NEXT);
-    /** 번호를 알 수 없는 되살린 기록 때문에 막은 답이다. 그 기록이 남아 있는 동안 계속 막히므로 푸는 방법을 함께 알린다. */
+    /** 번호를 알 수 없는 되살린 기록 때문에 막은 답이다. 그 기록이 남아 있는 동안 계속 막히므로 사용자가 할 수 있는 길을 함께 알린다. */
     private static final ToolFailureText RESTORED_RECORD_UNREADABLE_MESSAGE = ToolFailureText.alternative(
         "사용자가 되살린 대상인지 확인하지 못해 쓰지 않았다. 전에 되살리기를 부른 기록 가운데 어느 대상을 되살렸는지 알 수 없는 것이 있다.",
-        PROPOSE_NEXT + ". 되살리기를 부른 그 대화를 사용자가 지우면 다음 예약 실행부터 다시 쓸 수 있고, 그 전에는 대화에서 직접 시키면 된다고 결과에 까닭과 함께 적는다");
+        PROPOSE_NEXT + ". 대화에서 직접 시키면 된다고 결과에 까닭과 함께 적는다");
 
     private final PurchaseRequests purchaseRequests;
     private final ConnectorActionRepository actions;

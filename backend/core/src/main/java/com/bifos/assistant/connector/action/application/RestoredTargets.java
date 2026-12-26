@@ -23,7 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * 예약 작업이 쓰려는 대상 가운데 사용자가 이미 되살린 것을 찾는다(docs/features/proactive/scheduled-write-permission/design.md 의 「한 일 목록과 되돌리기」).
  *
- * <p>되돌리는 도구를 부른 작업 기록에서 읽는다. 되지 않은 것이 분명한 호출만 뺀다. 대화를 지워 원문을 지운 기록은 사용자가 지운 것이라 보지 않는다.
+ * <p>되돌리는 도구를 부른 작업 기록에서 읽는다. 되지 않은 것이 분명한 호출과, 번호 없이 불러 아무것도 되살리지 못한 호출을 뺀다. 대화를 지워 원문을 지운 기록은 사용자가 지운 것이라 보지 않는다.
  */
 @Slf4j
 @Service
@@ -50,7 +50,7 @@ public class RestoredTargets {
             .map(RestoredTargets::key).toList();
         Set<String> restored = new HashSet<>();
         for (RecordedCall call : workLogs.recorded(userId, keys).values()) {
-            if (call.erased() || call.result() == WorkLogResult.FAILED) {
+            if (call.erased() || call.result() == WorkLogResult.FAILED || ListedArguments.namesNoTarget(call.raw(), write.ids())) {
                 continue;
             }
             Optional<List<String>> ids = call.raw() == null ? Optional.empty() : ListedArguments.ids(call.raw(), write.ids());

@@ -94,6 +94,21 @@ public record ListedArguments(Set<String> names, Set<String> ids) {
     }
 
 
+    /** 인자 글은 읽었는데 그 칸이 없거나 비어 있는가. 그 호출은 아무 대상도 가리키지 않았다. 글을 읽지 못했으면 거짓이다. */
+    public static boolean namesNoTarget(String argsJson, String argument) {
+        if (argsJson == null) {
+            return false;
+        }
+        try {
+            JsonNode args = JSON.readTree(argsJson);
+            return args.isObject() && (args.path(argument).isMissingNode() || args.path(argument).isNull()
+                || read(argsJson, argument, COMMAS).filter(List::isEmpty).isPresent());
+        } catch (JacksonException ex) {
+            return false;
+        }
+    }
+
+
     private static void splitOne(ObjectNode args, String name, Pattern separator) {
         JsonNode value = args.get(name);
         if (value != null && value.isString()) {
