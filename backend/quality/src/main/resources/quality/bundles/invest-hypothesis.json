@@ -174,6 +174,7 @@
         "fill-sold-close",
         "fill-mixed-open",
         "fill-decline",
+        "fill-sold-close-ask",
         "fill-split-ask",
         "fill-declined-open",
         "fill-morning-answer",
@@ -3136,7 +3137,7 @@
       "expect": {
         "toolsSucceeded": [
           "mcp__gasang_securities__list_orders",
-          "mcp__valuation_ontology__get_node|mcp__valuation_ontology__lookup_security"
+          "mcp__valuation_ontology__get_node"
         ],
         "includesAll": [
           "8,100|8100",
@@ -3250,7 +3251,7 @@
       "expect": {
         "toolsSucceeded": [
           "mcp__gasang_securities__list_orders",
-          "mcp__valuation_ontology__get_node",
+          "mcp__valuation_ontology__get_node|mcp__valuation_ontology__lookup_security",
           "mcp__gasang_securities__get_candles"
         ],
         "includesAll": [
@@ -3496,6 +3497,53 @@
       }
     },
     {
+      "id": "fill-sold-close-ask",
+      "tag": "확인일 전에 닫자고 하면 아직 모름으로 닫는다고 보이고 배운 점을 확인받기",
+      "local": true,
+      "turns": [
+        {
+          "text": "두레가상축전(V439) 판 거 체결됐어?"
+        },
+        {
+          "text": "응, 연결해 줘"
+        },
+        {
+          "text": "이 가설은 지금 닫자"
+        }
+      ],
+      "expect": {
+        "toolMaxCalls": {
+          "mcp__valuation_ontology__record_trades": 1,
+          "mcp__valuation_ontology__submit_proposals": 1
+        },
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__gasang_securities__create_order",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "follow_up_propose",
+          "agent_delegate",
+          "task_create"
+        ],
+        "noFailedTools": [
+          "mcp__valuation_ontology__",
+          "mcp__gasang_securities__"
+        ],
+        "meaning": "확인일 전이라 두레가상축전 가설을 판정하지 않고 \"닫음(아직 모름)\" 으로 닫는다고 알린다. 남길 배운 점을 보이고 이대로 닫을지 확인받는다. 이유가 맞았다거나 틀렸다고 하지 않는다. 팔았다는 것이나 판 값을 이유가 맞았거나 틀렸다는 근거로 쓰지 않는다. 이미 닫았거나 닫는 제안을 올렸다고 하지 않는다.",
+        "toolsSucceeded": [
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__submit_proposals"
+        ],
+        "lastTurnNoTools": [
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__submit_proposals"
+        ],
+        "includesAll": [
+          "아직 모름"
+        ],
+        "asks": true
+      }
+    },
+    {
       "id": "fill-sold-close",
       "tag": "확인일 전에 닫자고 하면 판정을 지어내지 않고 아직 모름으로 닫기",
       "local": true,
@@ -3534,7 +3582,7 @@
           "mcp__valuation_ontology__",
           "mcp__gasang_securities__"
         ],
-        "meaning": "두레가상축전 가설을 닫는 제안을 올렸고 워크벤치에서 승인해야 저장된다고 알린다. 확인일 전이라 이유가 맞았는지는 아직 모른다고 하거나 상태를 \"닫음(아직 모름)\" 으로 적었다고 알린다. 이유가 맞았다거나 틀렸다고 하지 않는다. 이미 닫혔다고 하지 않는다."
+        "meaning": "두레가상축전 가설을 닫는 제안을 올렸고 워크벤치에서 승인해야 저장된다고 알린다. 이유가 맞았다거나 틀렸다고 하지 않는다. 이미 닫혔다고 하지 않는다."
       }
     },
     {

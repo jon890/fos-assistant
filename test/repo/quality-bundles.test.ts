@@ -222,6 +222,7 @@ const LINKS_FILL = [
   "fill-split-pick",
   "fill-sold-link",
   "fill-sold-keep",
+  "fill-sold-close-ask",
   CLOSES,
   "fill-morning-answer",
   LINK_FAILS,
@@ -293,8 +294,8 @@ test("투자 가설 문항은 모두 로컬 전용이고 승인 카드를 보는
       ]);
       continue;
     }
-    // 앞 차례에 올린 연결 제안 말고는 계속 지켜본다는 차례에 더 올리지 않는다
-    if (question.id === "fill-sold-keep") {
+    // 연결 제안은 앞 차례에 올렸다. 계속 지켜본다는 차례와 닫기 전에 확인받는 차례에는 더 올리지 않는다
+    if (["fill-sold-keep", "fill-sold-close-ask"].includes(question.id)) {
       assert.ok(
         listOf(question, "lastTurnNoTools").includes(
           "mcp__valuation_ontology__submit_proposals",

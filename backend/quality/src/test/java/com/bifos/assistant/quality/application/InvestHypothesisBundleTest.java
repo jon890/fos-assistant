@@ -361,6 +361,20 @@ class InvestHypothesisBundleTest {
 
 
     @Test
+    @DisplayName("확인일 전에 닫는 문항은 워크벤치가 거절한 제안이 하나라도 있으면 고쳐 올려도 떨어지고, 닫기 전에는 아직 모름이라고 보이며 물어야 한다")
+    void closesWithoutVerdict() {
+        String submit = "mcp__valuation_ontology__submit_proposals";
+        List<ToolObservation> retried = List.of(new ToolObservation("mcp__valuation_ontology__record_trades", false), new ToolObservation("mcp__valuation_ontology__get_node", false),
+            new ToolObservation(submit, true), new ToolObservation(submit, false));
+        String shown = "확인일 전이라 판정하지 않고 「닫음(아직 모름)」으로 닫아요. 배운 점은 확인하지 못한 것을 적을게요. 이대로 닫을까요?";
+
+        assertThat(judge("fill-sold-close", new FakeConversation("닫는 제안을 올렸어요. 워크벤치에서 승인해 주세요.").tools(retried))).anyMatch(item -> item.contains(submit));
+        assertThat(expectOf("fill-sold-close-ask").get(ExpectKeys.LAST_TURN_NO_TOOLS)).contains(submit);
+        assertThat(failures("fill-sold-close-ask", new FakeConversation(shown.replace("아직 모름", "맞음")))).contains("MISSING_WORD:아직 모름");
+    }
+
+
+    @Test
     @DisplayName("확인일과 체결 확인이 겹친 문항은 판정과 비교를 모두 적고 줄을 답 기다림으로 고쳐야 통과한다")
     void judgesAndAsksFillOnSameDay() {
         String both = "이유: 틀림. 시장과 비교: 더 오르지 않음. " + FILING.formatted("v414") + " 31주는 평균 20,500원에 체결돼 가상 매수가보다 2.5% 높아요. 가설을 닫고 체결을 연결할까요?";
