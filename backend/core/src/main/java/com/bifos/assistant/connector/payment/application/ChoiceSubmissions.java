@@ -66,7 +66,7 @@ public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
         }
         // 카드를 받을 때와 같은 기준을 누르기 직전에도 본다
         requireSettledSheet(caller, bound.offerId());
-        var offer = offers.submitting(caller, bound, order, (choice, createdAt) -> checks.require(caller, choice, createdAt));
+        var offer = offers.submitting(caller, bound, order, (choice, createdAt) -> checks.require(caller, choice, createdAt, order));
         if (offer.isEmpty()) {
             return Optional.empty();
         }
@@ -94,7 +94,7 @@ public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void requireReady(AgentExecution caller) {
         offers.approved(caller).ifPresent(approved -> {
-            checks.require(caller, approved.choice(), approved.row().createdAt());
+            checks.require(caller, approved.choice(), approved.row().createdAt(), null);
             // 제출 표시 없이 누르는 단추가 결제 단추인지 서버는 모른다. 제출과 같은 기준을 본다
             requireSettledSheet(caller, approved.row().publicId());
         });
@@ -118,8 +118,8 @@ public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
 
 
     @Override
-    public String checkOrders(AgentExecution caller) {
-        return checks.request(caller);
+    public String checkOrders(AgentExecution caller, Order order) {
+        return checks.request(caller, order);
     }
 
 

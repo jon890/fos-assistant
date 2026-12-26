@@ -1300,8 +1300,8 @@ class BrowserPurchaseGrantTest {
         gate.submit(caller, PageActScreen.seen(follows, List.of()), click, mock(PageActLog.class), order, next -> null);
         when(preparation.bind(any(), any(), any(), any(), anyBoolean())).thenReturn(Optional.empty());
         when(submissions.awaitingResult(execution)).thenReturn(true);
-        when(submissions.checkOrders(execution)).thenReturn("주문 내역을 먼저 확인한다");
-        doThrow(new PurchaseSubmissions.OrdersUnchecked()).when(submissions).requireReady(execution);
+        when(submissions.checkOrders(execution, null)).thenReturn("주문 내역을 먼저 확인한다");
+        doThrow(new PurchaseSubmissions.OrdersUnchecked(null)).when(submissions).requireReady(execution);
 
         assertThat(gate.confirm(caller, PageActScreen.seen(unsure, List.of()), unsure, click, mock(PageActLog.class)).body()).as("제출한 결제의 확인인지 확실하지 않다")
             .containsEntry("status", "purchase_orders_unchecked").containsEntry("message", "주문 내역을 먼저 확인한다");

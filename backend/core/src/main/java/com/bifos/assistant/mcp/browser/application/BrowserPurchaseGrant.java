@@ -1005,7 +1005,7 @@ public class BrowserPurchaseGrant {
             case PurchaseSubmissions.HandoffOpen ex -> Map.of("status", McpBrowserActPlan.PURCHASE_WAITING_RETURN, "message",
                 "승인한 뒤 사람에게 넘긴 화면을 아직 돌려받지 않아 누르지 않았다. 사람이 마칠 때까지 기다린다.");
             case PurchaseSubmissions.OrdersUnchecked ex -> Map.of("status", McpBrowserActPlan.PURCHASE_ORDERS_UNCHECKED, "message",
-                submissions.checkOrders(caller.originExecution()));
+                submissions.checkOrders(caller.originExecution(), ex.order()));
         });
     }
 

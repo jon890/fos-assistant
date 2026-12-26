@@ -16,6 +16,7 @@ import com.bifos.assistant.connector.payment.domain.PaymentRoot;
 import com.bifos.assistant.connector.payment.domain.PaymentSites;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.HandedAfterApproval;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.HandoffOpen;
+import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.Order;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.OrdersUnchecked;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.util.ExternalData;
@@ -82,8 +83,10 @@ class OrderChecks {
      *
      * <p>누가 넘겼든 주문서를 마지막 승인보다 나중에 돌려받았으면 그 승인으로는 보내지 않는다. 사용자가 그만둔 결제가 아니면 카드를 만든 뒤에 돌려받은 것도 보내지 않는다. 구매를 맡긴 뒤 돌려받은 화면이 있으면 그 뒤에 시작한 확인 기록이 있어야 한다. 오른 금액의
      * 수락은 금액에 대한 승인일 뿐이라 그 앞에 돌려받은 화면도 센다.
+     *
+     * @param order 제출하려는 주문. 내역을 확인한 금액과 다르면 그 금액으로 다시 확인해야 한다. 제출 표시 없는 조작이면 null 이다
      */
-    void require(AgentExecution caller, LastChoice choice, Instant cardCreatedAt) {
+    void require(AgentExecution caller, LastChoice choice, Instant cardCreatedAt, Order order) {
         var sheets = flows.sheets(caller.userId(), ChoiceSubmissions.scope(caller), choice);
         if (sheets.stream().anyMatch(sheet -> sheet.returnedAt() == null)) {
             throw new HandoffOpen();
@@ -95,20 +98,26 @@ class OrderChecks {
         if (handed.stream().anyMatch(screen -> screen.returnedAt() == null)) {
             throw new HandoffOpen();
         }
-        if (!handed.isEmpty() && (choice.orderCheck() == null || !choice.orderCheck().absentSince(lastReturn(handed)))) {
-            throw new OrdersUnchecked();
+        if (!handed.isEmpty() && (choice.orderCheck() == null || !choice.orderCheck().absentSince(lastReturn(handed)) || !choice.checkedAt(price(order)))) {
+            throw new OrdersUnchecked(order);
         }
     }
 
 
-    /** 비서에게 내역을 읽으라고 한다. 돌려받은 뒤 이미 시작한 확인이 있으면 같은 번호를 다시 준다. */
-    String request(AgentExecution caller) {
+    private static LastChoice.Price price(Order order) {
+        return order == null ? null : new LastChoice.Price(order.orderTotalKrw(), order.chargeKrw());
+    }
+
+
+    /** 비서에게 내역을 읽으라고 한다. 돌려받은 뒤 같은 금액으로 이미 시작한 확인이 있으면 같은 번호를 다시 준다. */
+    String request(AgentExecution caller, Order order) {
         return new TransactionTemplate(transactions).execute(status -> offers.approved(caller).map(approved -> {
             var handed = handedSince(caller, approved.choice());
             var check = approved.choice().orderCheck();
             Instant returned = lastReturn(handed);
-            if (check == null || check.absent() || returned != null && !check.startedAt().isAfter(returned)) {
-                check = OrderCheck.of(UUID.randomUUID(), clock.instant(), false);
+            var price = approved.choice().orderPrice(price(order));
+            if (check == null || check.absent() || !price.equals(check.price()) || returned != null && !check.startedAt().isAfter(returned)) {
+                check = OrderCheck.of(UUID.randomUUID(), clock.instant(), false, price);
                 offers.saveCheck(approved, check);
             }
             return "[결제 전 주문 확인] 승인한 뒤 화면을 사람에게 넘겼다가 돌려받았다. 사람이 거기서 이미 주문했을 수 있어 결제 단추를 누르지 않았다. "
@@ -149,7 +158,7 @@ class OrderChecks {
             return switch (result) {
                 case NONE -> {
                     // 확인을 시작한 때를 남긴다. 확인하는 사이나 그 뒤에 다시 넘겼으면 다음 제출이 새 확인을 요구한다
-                    offers.saveCheck(approved, OrderCheck.of(lookupId, approved.choice().orderCheck().startedAt(), true));
+                    offers.saveCheck(approved, OrderCheck.of(lookupId, approved.choice().orderCheck().startedAt(), true, approved.choice().orderCheck().price()));
                     yield NOT_ORDERED;
                 }
                 case FOUND -> {
@@ -193,13 +202,17 @@ class OrderChecks {
 
     /**
      * 대조에만 쓰고 저장하지 않는다. 처음 넘긴 때부터의 주문을 이번 주문일 수 있다고 본다. 앞서 보낸 결제가 만료돼 다시 준비하거나 다시 고른 구매면 그 결제의 주문이 뒤늦게
-     * 나타났을 수 있어, 앞선 시도와 그 묶음의 하한을 함께 본다.
+     * 나타났을 수 있어, 앞선 시도와 그 묶음의 하한을 함께 본다. 사람은 승인한 금액으로도, 내린 금액으로도 직접 냈을 수 있어 그 금액들을 모두 이번 주문으로 본다.
      */
     private PaymentFlow expected(AgentExecution caller, ApprovedPurchase approved, OrderCheck check) {
-        var attempt = ChoiceSubmissions.attempt(approved.order(), firstHanded(handedSince(caller, approved.choice()), check));
-        return offers.previousPayment(caller).flatMap(flows::peek).map(PaymentRoot::flow)
+        Instant since = firstHanded(handedSince(caller, approved.choice()), check);
+        var attempts = Stream.of(approved.choice().price(), approved.choice().current(), price(approved.order())).distinct()
+            .map(price -> ChoiceSubmissions.attempt(approved.order(), since).at(price.orderTotalKrw(), price.chargeKrw())).toList();
+        var attempt = attempts.getFirst();
+        var first = offers.previousPayment(caller).flatMap(flows::peek).map(PaymentRoot::flow)
             .filter(flow -> flow.kind() == PaymentKind.LAST_CHOICE && SENT_BEFORE.contains(flow.phase()))
             .map(flow -> flow.expecting(attempt)).orElseGet(() -> PaymentFlow.submitting(ChoiceSubmissions.scope(caller), attempt));
+        return attempts.stream().skip(1).reduce(first, PaymentFlow::expecting, (left, right) -> right);
     }
 
 

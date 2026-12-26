@@ -1931,7 +1931,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         nextRun();
 
         // 내역에 늦게 나타나는 주문일 수 있어 "없음" 을 확인해도 풀리지 않는다
-        refusal = submissions.checkOrders(caller);
+        refusal = submissions.checkOrders(caller, null);
         assertThat(checked(true, List.of())).contains("이 주문이 없다");
 
         assertThat(click(order("컵", 0, 19400, false), false)).as("제출").isFalse();
@@ -1991,6 +1991,66 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
+    @ParameterizedTest(name = "내역의 시각이 {0}시간 앞섬, 낸 금액 {1}")
+    @CsvSource({"0,17900", "9,17900", "0,18900", "9,18900"})
+    @DisplayName("내역에 승인한 금액이나 제출하려는 금액의 같은 주문이 있으면 결제하지 않는다")
+    void loweredPriceDoesNotPayHandPaidOrder(int hours, long paid) {
+        approvedOnTab();
+        plainReturned(HandoffNeed.DEVICE_CHECK);
+        assertThat(click(order("컵", 0, 17900, false), false)).as("내역을 확인하기 전").isFalse();
+        noneJudged();
+
+        assertThat(checked(true, List.of(seenEarlier(paid, hours)))).contains("앞선 승인을 거뒀다");
+        assertThat(click(order("컵", 0, 17900, false), false)).isFalse();
+        assertThat(clicks).hasValue(0);
+    }
+
+
+    @Test
+    @DisplayName("승인한 금액으로 주문이 없다고 확인한 뒤 내린 금액으로 제출하면, 사람에게 묻지 않고 내린 금액으로 내역을 한 번 더 확인한 뒤 한 번 결제한다")
+    void loweredPriceIsCheckedAgainThenPaidOnce() {
+        approvedOnTab();
+        plainReturned(HandoffNeed.DEVICE_CHECK);
+        assertThat(pay()).isFalse();
+        assertThat(checked(true, List.of())).contains("이 주문이 없다");
+
+        assertThat(click(order("컵", 0, 17900, false), false)).as("내린 금액으로 확인하기 전").isFalse();
+        assertThat(refusal).contains("lookupId");
+        assertThat(onlyCard().lastChoice().stage()).as("사람에게 묻지 않는다").isNotEqualTo(ChoiceStage.PRICE);
+        assertThat(checked(true, List.of())).contains("이 주문이 없다");
+        assertThat(click(order("컵", 0, 17900, false), false)).as(refusal).isTrue();
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("제출하려는 금액이 내역을 확인한 금액과 다르면 그 금액으로 다시 확인하고, 같은 주문이 보이면 결제하지 않는다")
+    void loweredPriceDiscardsOlderOrderCheck() {
+        approvedOnTab();
+        plainReturned(HandoffNeed.DEVICE_CHECK);
+        assertThat(pay()).isFalse();
+        noneJudged();
+        assertThat(checked(true, List.of(seenEarlier(17900, 0)))).contains("이 주문이 없다");
+
+        assertThat(click(order("컵", 0, 17900, false), false)).as("내린 금액으로 확인하기 전").isFalse();
+        assertThat(checked(true, List.of(seenEarlier(17900, 0)))).contains("앞선 승인을 거뒀다");
+        assertThat(click(order("컵", 0, 17900, false), false)).isFalse();
+        assertThat(clicks).hasValue(0);
+    }
+
+
+    /** 판정 모델이 이번 주문이 없다고 한다. */
+    private void noneJudged() {
+        judgeRuns.answer("{\"verdict\": \"NONE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"테스트 판정\"}");
+    }
+
+
+    /** 다른 나라 시각으로 적혀 그만큼 앞서 보이는 주문 줄이다. */
+    private PaymentHandoffs.Line seenEarlier(long amount, int hours) {
+        return new PaymentHandoffs.Line("컵", amount, 1, clock.instant().minus(Duration.ofHours(hours)), null, "ORDERS", "CONFIRMED", "one", List.of(), "ORDER_TOTAL");
+    }
+
+
     /** 오른 금액을 수락하고, 답을 받은 새 실행이 앞 화면 대신 새 탭에서 주문서를 연다. */
     private void acceptAndOpenNewTab() {
         offers.confirmPrice(user, id, onlyCard().lastChoice().revision(), true);
@@ -2030,7 +2090,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         offers.confirmPrice(user, id, onlyCard().lastChoice().revision(), true);
         nextScreenTurn();
         nextRun();
-        refusal = submissions.checkOrders(caller);
+        refusal = submissions.checkOrders(caller, null);
         assertThat(checked(true, List.of())).contains("이 주문이 없다");
 
         assertThat(click(order("컵", 0, 19400, false), false)).as(refusal).isEqualTo(paid == 1);
@@ -2831,7 +2891,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         tx().executeWithoutResult(status -> {
             var root = actions.findPaymentRoots(user.id(), conversationId()).getFirst();
             lastChoices.recover(user.id(), offerId, root.id(), clock.instant(), clock.instant().plus(Duration.ofMinutes(20)),
-                LastChoice.OrderCheck.of(UUID.randomUUID(), clock.instant(), true));
+                LastChoice.OrderCheck.of(UUID.randomUUID(), clock.instant(), true, new LastChoice.Price(18900, 18900)));
             codec.seal(root, codec.open(root).orElseThrow().withPhase(PaymentPhase.REOPENING), clock.instant());
         });
 
