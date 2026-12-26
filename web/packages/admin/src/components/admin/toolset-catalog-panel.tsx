@@ -114,7 +114,7 @@ export function ToolsetCatalogPanel() {
           <p className="mt-4 text-sm">도구 목록을 불러오고 있어요.</p>
         ) : null
       ) : (
-        <ul className="mt-4 divide-y divide-border rounded-md border border-border">
+        <ul className="mt-4 divide-y divide-border rounded-md border border-border bg-card">
           {catalog.map((tool) => {
             const text = toolsetText(tool.name, {
               label: tool.label ?? tool.name,

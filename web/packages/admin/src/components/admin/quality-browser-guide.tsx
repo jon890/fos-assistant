@@ -88,7 +88,7 @@ export function QualityBrowserGuide() {
           description="비서가 브라우저 화면 도구를 쓰면 주별로 여기에 보여요."
         />
       ) : (
-        <div className="min-w-0 rounded-md border border-border">
+        <div className="min-w-0 rounded-md border border-border bg-card">
           <Table aria-label="공통 요령 주별 읽은 비율">
             <TableHeader className="bg-muted">
               <TableRow className="hover:bg-transparent">

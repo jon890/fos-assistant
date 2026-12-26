@@ -175,7 +175,7 @@ export function QualityEvalRow({
     <li
       id={`eval-${evaluation.publicId}`}
       data-testid="quality-eval"
-      className="scroll-mt-4 rounded-md border border-border"
+      className="scroll-mt-4 rounded-md border border-border bg-card"
     >
       <details
         className="group"
