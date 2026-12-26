@@ -9,7 +9,7 @@ const REPO_ROOT = join(import.meta.dirname, "../../");
 const CONCEPTS =
   "backend/core/src/main/java/com/bifos/assistant/context/application/ServiceConceptsInstructions.java";
 const APP = "web/src/app";
-const MCP_TOOL_LIST = "backend/core/src/test/resources/mcp/tool-list.json";
+const MCP_TOOL_NAMES = "backend/core/src/test/resources/mcp/tool-names.txt";
 
 function read(relative: string): string {
   return readFileSync(join(REPO_ROOT, relative), "utf8");
@@ -51,8 +51,7 @@ export function routeExists(appRoot: string, path: string): boolean {
 
 /** 비서가 받는 Control Plane 도구 이름이다. 이 기준값이 실제 목록과 같은지는 backend 의 `McpToolListTest` 가 본다. */
 function mcpToolNames(): Set<string> {
-  const listed = JSON.parse(read(MCP_TOOL_LIST)) as { name: string }[];
-  return new Set(listed.map(({ name }) => name));
+  return new Set(read(MCP_TOOL_NAMES).trim().split("\n"));
 }
 
 test("개념 목록의 화면 주소는 모두 web/src/app 의 화면이다", () => {

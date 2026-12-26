@@ -2,7 +2,7 @@
  * 비서가 받을 수 있는 도구마다 작업 과정의 한국어 이름과 종류가 있는지 본다(docs/features/chat/app-shell/spec.md REQ14).
  *
  * <p>도구 이름은 도구를 등록하는 곳에서 읽는다.
- * - Control Plane MCP 도구: `McpToolListTest` 가 실제 목록과 견주는 기준값 `tool-list.json`
+ * - Control Plane MCP 도구: `McpToolListTest` 가 실제 목록과 견주는 기준값 `tool-names.txt`
  * - Hermes 내장 도구: 에이전트에 켤 수 있는 toolset(`AgentToolPolicy`)과 profile 틀의 `platform_toolsets.api_server`
  * - fos-ctx 가 등록하는 도구: `hermes/plugins/fos-ctx/__init__.py` 의 `register_tool`
  * - MCP 도구 찾기 중계: `hermes/tests/hermes_contract.py` 의 `TOOL_GUARD_BRIDGE`
@@ -23,7 +23,7 @@ const read = (relative: string) => readFileSync(join(ROOT, relative), "utf8");
 const quoted = (text: string) =>
   [...text.matchAll(/"([^"]+)"/g)].map((match) => match[1]!);
 
-const MCP_TOOL_LIST = "backend/core/src/test/resources/mcp/tool-list.json";
+const MCP_TOOL_NAMES = "backend/core/src/test/resources/mcp/tool-names.txt";
 const MCP_PREFIX = "mcp__fos_assistant__";
 
 /**
@@ -48,7 +48,7 @@ function hermesToolsets(): Record<string, string[]> {
 
 /**
  * 켤 수 있지만 내장 도구가 없는 toolset 이다. 도구 이름은 다른 곳이 갖는다.
- * - `fos-assistant`: Control Plane MCP 서버. 도구는 `tool-list.json` 에서 읽는다
+ * - `fos-assistant`: Control Plane MCP 서버. 도구는 `tool-names.txt` 에서 읽는다
  * - `fos-attachments`, `fos-product-page`: fos-ctx 가 등록하는 도구. `register_tool` 에서 읽는다
  * - `homeassistant`, `spotify`: 고정 버전 Hermes 의 `toolsets.py` 에 없고 따로 설치하는 plugin 이 도구를 가져온다
  */
@@ -90,8 +90,7 @@ function javaSet(source: string, name: string): string[] {
 
 /** 비서가 `tools/list` 로 받는 도구의 이름이다. 이 기준값이 실제 목록과 같은지는 backend 의 `McpToolListTest` 가 본다. */
 function controlPlaneTools(): string[] {
-  const listed = JSON.parse(read(MCP_TOOL_LIST)) as { name: string }[];
-  return listed.map(({ name }) => name);
+  return read(MCP_TOOL_NAMES).trim().split("\n");
 }
 
 function fosCtxTools(): string[] {

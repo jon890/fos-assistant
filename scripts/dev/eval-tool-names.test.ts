@@ -13,7 +13,7 @@ import { fakePluginDeclarations } from "../../infra/local/local-stack.ts";
 import { readQualityBundles } from "../../infra/local/shared/quality-bundles.ts";
 
 const ROOT = join(import.meta.dirname, "../..");
-const MCP_TOOL_LIST = "backend/core/src/test/resources/mcp/tool-list.json";
+const MCP_TOOL_NAMES = "backend/core/src/test/resources/mcp/tool-names.txt";
 const FOS_CTX = "hermes/plugins/fos-ctx";
 const FORBIDDEN_KEYS = ["noTools", "lastTurnNoTools"];
 
@@ -47,7 +47,7 @@ function constant(relative: string, name: string): string {
 
 /** Control Plane 도구다. 이 기준값이 비서가 받는 실제 목록과 같은지는 backend 의 `McpToolListTest` 가 본다. */
 function controlPlaneTools(): string[] {
-  return json<{ name: string }[]>(MCP_TOOL_LIST).map(({ name }) => name);
+  return read(MCP_TOOL_NAMES).trim().split("\n");
 }
 
 /** Hermes 내장 도구와 fos-ctx 가 등록하는 도구다. 내장 도구 표가 실제 Hermes 와 같은지는 Hermes 계약 테스트가 본다. */
