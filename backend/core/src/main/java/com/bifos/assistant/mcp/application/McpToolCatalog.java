@@ -9,15 +9,12 @@ import tools.jackson.databind.json.JsonMapper;
 import com.bifos.assistant.mcp.application.dto.McpToolDeclaration;
 import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
 import com.bifos.assistant.mcp.domain.McpToolRule;
-import com.bifos.assistant.mcp.plan.application.McpAskReplyTool;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.mcp.browser.application.McpBrowserLoginNeededTool;
 import com.bifos.assistant.mcp.browser.application.McpBrowserSimpleAuthRequestTool;
 import com.bifos.assistant.mcp.browser.application.McpBrowserTurnWaitTool;
 import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
 import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
-import com.bifos.assistant.orchestration.delegation.config.DelegationProperties;
-import com.bifos.assistant.shared.config.LiveProperties;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -54,7 +51,6 @@ public class McpToolCatalog {
         Map.entry(McpPaymentTools.HANDOFF, McpPaymentTools.HANDOFF_LEAD),
         Map.entry(McpPaymentTools.REPORT, McpPaymentTools.REPORT_LEAD));
 
-    private final LiveProperties<DelegationProperties> delegationProperties;
     private final McpApprovalResumeTool approvalResume;
     private final McpTaskTools taskTools;
     private final McpServiceConnectTool serviceConnect;
@@ -68,7 +64,7 @@ public class McpToolCatalog {
 
     public List<Map<String, Object>> tools() {
         Stream<Block> registered = registry.definitions().stream().map(tool -> new Block(tool.order(), List.of(registeredTool(tool))));
-        Stream<Block> kept = declarations(delegationProperties.current()).stream()
+        Stream<Block> kept = declarations().stream()
             .map(block -> new Block(block.order(), block.tools().stream()
                 .map(McpToolDeclaration::definition)
                 .map(tool -> submissionContract(tool, AgentExecution.LAST_CHOICE_INTAKE))
@@ -91,7 +87,7 @@ public class McpToolCatalog {
     }
 
 
-    /** 그 도구를 부를 수 있는 조건이다. 설정이 바뀌어도 조건은 같으므로 한 번만 모은다. 선언이 없는 이름이면 빈 묶음이다. */
+    /** 그 도구를 부를 수 있는 조건이다. 조건은 바뀌지 않으므로 한 번만 모은다. 선언이 없는 이름이면 빈 묶음이다. */
     public Set<McpToolRule> rulesOf(String name) {
         Optional<McpToolDefinition> registered = registry.find(name);
         if (registered.isPresent()) {
@@ -99,7 +95,7 @@ public class McpToolCatalog {
         }
         Map<String, Set<McpToolRule>> collected = rules;
         if (collected == null) {
-            collected = declarations(delegationProperties.current()).stream().flatMap(block -> block.tools().stream())
+            collected = declarations().stream().flatMap(block -> block.tools().stream())
                 .collect(Collectors.toUnmodifiableMap(McpToolDeclaration::name, McpToolDeclaration::rules));
             rules = collected;
         }
@@ -108,14 +104,10 @@ public class McpToolCatalog {
 
 
     /** 아직 등록부로 옮기지 않은 도구다. 등록부의 도구가 사이에 들어가는 곳에서 묶음을 나눈다. */
-    private List<KeptBlock> declarations(DelegationProperties delegation) {
-        return List.of(new KeptBlock(30, joined(
-            List.of(McpToolService.agentListDeclaration()),
-            McpWorkTools.declarations(delegation),
-            keptHere(AgentExecution.LAST_CHOICE_INTAKE ? purchaseTools() : List.of()))),
-            new KeptBlock(110, joined(
-                List.of(McpAskTool.declaration(), McpAskReplyTool.declaration()),
-                keptHere(List.of(McpPaymentTools.handoffDefinition(), McpPaymentTools.reportDefinition(AgentExecution.LAST_CHOICE_INTAKE))))),
+    private List<KeptBlock> declarations() {
+        return List.of(new KeptBlock(35, keptHere(AgentExecution.LAST_CHOICE_INTAKE ? purchaseTools() : List.of())),
+            new KeptBlock(110, List.of(McpAskTool.declaration())),
+            new KeptBlock(112, keptHere(List.of(McpPaymentTools.handoffDefinition(), McpPaymentTools.reportDefinition(AgentExecution.LAST_CHOICE_INTAKE)))),
             new KeptBlock(190, List.of(approvalResume.declaration())),
             new KeptBlock(310, taskTools.declarations()),
             new KeptBlock(450, joined(

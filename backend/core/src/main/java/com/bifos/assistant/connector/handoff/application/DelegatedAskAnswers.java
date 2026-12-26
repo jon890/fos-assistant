@@ -3,7 +3,7 @@ package com.bifos.assistant.connector.handoff.application;
 import com.bifos.assistant.usage.tree.application.dto.RunOrigin;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
-import com.bifos.assistant.mcp.application.port.WaitingAskReplies;
+import com.bifos.assistant.mcp.tool.delegate.application.port.WaitingAskReplies;
 import com.bifos.assistant.orchestration.subtask.application.DelegatedAskReplies;
 import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
 import com.bifos.assistant.orchestration.subtask.application.SubtaskScheduler;
