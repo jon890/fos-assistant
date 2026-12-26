@@ -415,12 +415,21 @@ node scripts/dev/local-regress.ts --changed               # origin/main 대비 �
 node scripts/dev/local-regress.ts --with-human            # 사람 단계가 있는 시나리오도 돈다. 사람 단계 앞에서 멈춘다
 node scripts/dev/local-regress.ts --reset-db --scenario fresh-profile-tools   # 반복마다 reset-db 로 비우고 새 profile 로 곧바로 돈다
 node scripts/dev/local-regress.ts --provider openai-codex --model <모델 id>   # 모델을 고정한다. 사람 계정 칸과 함께 주면 거절한다
+node scripts/dev/local-regress.ts compare <앞 결과> <뒤 결과>   # 결과 폴더 이름 둘을 주면 같은 문항끼리 견준다. 스택과 모델을 부르지 않는다
 node scripts/dev/local-regress.ts schedule install        # 매일 03:00 사람 없이 도는 시나리오 전체를 돌린다(launchd)
 ```
 
 시나리오는 품질 평가 API(`/api/v1/admin/quality/evals`)로 평가 전용 사용자에게 돌린다. 평가 사용자에게는 사람이 저장한 로그인이 없다. 회귀는 공용 모델 계정(Codex, 한도에 걸리거나 쉬게 하면 Grok), 그것도 막히면 나눠 받은 Claude 구독(위 "모델 계정")이나 `--provider`, `--model` 로 고정한 모델로 돈다.
 사람 계정 칸(`human` 이 참인 시나리오)은 `--with-human` 일 때 로그인한 관리자 본인 계정으로 돈다. 실행기가 문항의 차례 글을 그 계정의 기본 대화로 보내고, 사람 단계에서 멈춰 사람이 로컬 web 에서 카드와 로그인을 마치기를 기다린 뒤, 본인 대화 판정 API(`/api/v1/admin/quality/self-judge`, 로컬 스택만 켬)로 판정한다. 본인 계정의 대화와 데이터는 지우거나 되돌리지 않는다. 그래서 보낸 글은 기본 대화에 남고, 문항이나 반복마다 새 대화를 만들지 않아 앞의 답이 뒤 문항에도 보인다. 실행기는 시작하기 전에 이것을 알린다. 이 칸은 모델 사용량을 결과에 남기지 않는다. 판정 규칙은 [품질 묶음](../../docs/features/admin/agent-quality/design.md) 의 "묶음 파일" 과 "판정" 을 그대로 쓴다.
-결과는 `~/.local/share/fos-assistant/regress/<시각>/` 에 `result.json` 과 `report.md` 로 남는다. 도는 동안에는 반복이 끝날 때마다 `progress.json` 에 그때까지의 결과를 남긴다. 다음 실행의 비교에는 쓰지 않는다. 칸마다 가장 최근 결과와 비교해 새로 실패한 칸을 맨 위에 보이고, 칸마다 모델, 모델 호출 수, 도구 호출 수, 입력과 출력 토큰, 걸린 시간을 적는다. 답 본문과 토큰은 남기지 않는다.
+결과는 `~/.local/share/fos-assistant/regress/<시각>/` 에 `result.json` 과 `report.md` 로 남는다. 도는 동안에는 반복이 끝날 때마다 `progress.json` 에 그때까지의 결과를 남긴다. 다음 실행의 비교에는 쓰지 않는다. 칸마다 가장 최근 결과와 비교해 새로 실패한 칸을 맨 위에 보이고, 칸마다 모델, 모델 호출 수, 도구 호출 수, 입력과 출력 토큰, 걸린 시간을 적는다. 이 파일들에는 답 본문과 토큰을 남기지 않는다.
+
+통과한 답의 글은 같은 폴더의 `answers.json` 에 따로 남는다. 개인 정보가 있을 수 있으므로 저장소, PR, CI 산출물에 옮기지 않는다. 서버가 통과한 문항의 대화를 바로 지우므로, 실행기가 평가를 다시 읽을 때마다 도는 문항의 글을 읽어 둔다. 읽기 전에 지워진 답은 빠진다. 사람 계정 칸의 답은 모으지 않는다.
+
+`compare` 는 두 결과에 모두 있는 문항만 견줘 결과 자리의 `compare/` 에 보고를 쓰고, 화면에는 그 경로만 보인다.
+
+- 문항마다 통과 횟수와 실행 실패 횟수의 변화, 한 번 돈 평균의 도구 호출 수와 걸린 시간을 적는다.
+- 한쪽에만 있는 문항은 따로 적고 합계에 넣지 않는다.
+- 뒤 결과에서 통과한 답을 문항마다 하나 골라 전체를 싣는다. 자동 판정이 틀린 답을 통과시켰는지 사람이 읽는다. 같은 결과를 주면 늘 같은 답을 고른다.
 실행이 실패해 통과하지 못한 문항은 `실행 실패(오류 코드)` 로 적고 답이 틀린 횟수와 따로 센다. 통과로도 세지 않고, 새로 실패한 칸에도 넣지 않는다.
 서버가 답을 판정한 문항은 오류 코드가 `FAILED`, `PROVIDER_BLOCKED`, `MODEL_QUOTA_EXHAUSTED` 일 때만 실행 실패로 세고 판정 코드를 함께 남긴다. 그 밖의 코드면 틀린 답으로 세고 오류 코드를 덧붙인다.
 계정이 모두 막히거나(`PROVIDER_BLOCKED`) 고른 모델의 사용 한도가 차면(`MODEL_QUOTA_EXHAUSTED`) 한 번 만에, `FAILED` 는 연이어 3번 나오면 남은 반복과 시나리오를 돌지 않고, 멈춘 까닭을 보고서와 끝나는 글에 적는다. 한도인 것을 알리지 못하고 `FAILED` 로 오는 실패도 있으므로, 멈췄으면 모델 제공자의 한도와 상태를 먼저 확인한다.

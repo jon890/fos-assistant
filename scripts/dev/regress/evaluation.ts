@@ -24,6 +24,7 @@ export async function runEval(
   token: string,
   bundleId: string,
   pin: ModelPin,
+  watch: (view: EvalView) => Promise<void> = async () => {},
 ): Promise<EvalView> {
   const started = await call(token, "POST", "/admin/quality/evals", {
     bundles: [bundleId],
@@ -46,6 +47,7 @@ export async function runEval(
     view = (await (
       await call(token, "GET", `/admin/quality/evals/${view.publicId}`)
     ).json()) as EvalView;
+    await watch(view);
   }
   return view;
 }
