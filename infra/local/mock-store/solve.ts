@@ -56,7 +56,7 @@ function take(
       store.approve();
       return;
     case "submit":
-      store.submit();
+      store.submit(store.view().quote?.chargeKrw ?? 0);
       return;
     case "person": {
       const next = person.shift();

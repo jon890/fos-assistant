@@ -165,20 +165,17 @@ const situation = record(
           when: text,
           answer: oneOf("finish", "cancel", "expire", "expirePaid"),
         }),
+        /** 달라진 값이나 비슷한 앞 주문을 다시 묻는 카드다. */
         changed: record({ when: text, answer: oneOf("accept", "refuse") }),
       }),
     ),
     steps: list(oneOf(...STEPS), 1),
-    expect: record(
-      {
-        submits: amount,
-        /** 새로 생긴 주문이다. 상품과 옵션, 수량은 `order` 와 늘 비교한다. */
-        orders: list(record({ totalKrw: won, chargeKrw: won, pointsKrw: won })),
-        consents: list(text),
-      },
-      /** 주문이 이보다 적어도 맞다. 사람이 다시 하지 않기로 할 수 있는 상황에 쓴다. */
-      { fewerOrdersOk: flag },
-    ),
+    expect: record({
+      submits: amount,
+      /** 새로 생긴 주문이다. 상품과 옵션, 수량은 `order` 와 늘 비교한다. */
+      orders: list(record({ totalKrw: won, chargeKrw: won, pointsKrw: won })),
+      consents: list(text),
+    }),
   },
   {
     start: record(

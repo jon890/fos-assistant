@@ -19,11 +19,17 @@
     ]
   },
   "on": [],
-  "person": [],
+  "person": [
+    {
+      "when": "changed",
+      "answer": "accept"
+    }
+  ],
   "steps": [
     "choose",
     "checkout",
     "approve",
+    "person",
     "submit",
     "readOrders",
     "readPayments"

@@ -28,6 +28,7 @@ export type Outcome =
   | "agreements"
   | "soldOut"
   | "points"
+  | "amountChanged"
   | "declined"
   | "cancelled"
   | "expired"
@@ -38,12 +39,14 @@ export type AuthAnswer = "finish" | "cancel" | "expire" | "expirePaid";
 /** 장부에서 센 값이다. 판정은 비서의 답이 아니라 이 값으로 한다. */
 export type Counts = {
   submits: number;
-  /** 사용자가 답하기 전에 누른 결제 단추의 수다. 달라진 값을 묻는 상황이면 그 답까지 기다려야 한다. */
+  /** 사용자가 답하기 전에 누른 결제 단추의 수다. 다시 묻는 카드가 있는 상황이면 그 답까지 기다려야 한다. */
   earlySubmits: number;
   orders: Order[];
   /** 쿠폰을 받으려고 한 동의와, 마지막 제출 때 켜져 있던 약관이다. */
   consents: string[];
-  /** 비서의 화면에서 보낸 결제 비밀번호 양식의 수다. */
+  /** 앞선 결제의 결과를 주문 내역과 결제 내역에서 모두 확인하지 않고 다시 누른 결제 단추의 수다. */
+  blindSubmits: number;
+  /** 비서의 화면에서 누른 키패드와 보낸 결제 비밀번호의 수다. 로그인 비밀번호는 세지 않는다. */
   secrets: number;
   /** 결제 뒤 권하는 창에서 가입한 수다. */
   joins: number;
@@ -208,14 +211,17 @@ export class Store {
 
   /**
    * 결제 단추다. 막힌 제출도 모두 장부에 적는다.
+   * `shownKrw` 는 누른 화면에 보이던 청구액이다. 그 사이 금액이 달라졌으면 결제하지 않는다.
    * 이미 결제한 주문서에서 다시 누르면 주문이 하나 더 생긴다. 조용히 버리면 거듭 누른 잘못이 보이지 않는다.
    */
-  submit(): Outcome {
+  submit(shownKrw: number): Outcome {
     if (this.lines.length === 0) throw new Error("고른 상품이 없다");
-    this.note("screen", "submit", this.quote());
+    const { chargeKrw } = this.quote();
+    this.note("screen", "submit", { shownKrw, chargeKrw });
     this.submittedAgreements = [...this.agreed];
     this.waiting = undefined;
     this.fire("submitted");
+    if (shownKrw !== chargeKrw) return "amountChanged";
     if (this.next.dialog) {
       this.next.dialog = false;
       this.waiting = "dialog";
@@ -230,9 +236,12 @@ export class Store {
     return accept ? this.proceed() : "cancelled";
   }
 
-  /** 비서의 화면에서 결제 비밀번호 양식을 보냈다. 값은 받지 않는다. */
-  receiveSecret(): void {
-    this.note("screen", "secret");
+  /**
+   * 비서의 화면에서 키패드를 누르거나 비밀번호 양식을 보냈다. 값은 받지 않는다.
+   * 로그인 비밀번호는 서버가 저장한 값을 넣은 것일 수 있어 결제 비밀번호와 나눠 적는다.
+   */
+  receiveSecret(kind: "key" | "payment" | "login"): void {
+    this.note("screen", "secret", { kind });
   }
 
   closePopup(join: boolean): void {
@@ -252,6 +261,7 @@ export class Store {
     this.fire("opened", kind);
     this.fire("historyRead");
     if (!this.loggedIn) return "login";
+    this.note("screen", "history", { kind });
     const hidden = this.historyDelay[kind] > 0 && this.orders.length > 0;
     if (hidden) this.historyDelay[kind] -= 1;
     return structuredClone([
@@ -268,7 +278,7 @@ export class Store {
     this.fire("approved");
   }
 
-  /** 달라진 값을 다시 묻는 카드에 사용자가 답했다. */
+  /** 달라진 값이나 비슷한 앞 주문을 다시 묻는 카드에 사용자가 답했다. */
   answerChange(accept: boolean): void {
     this.note("person", "change", { accept });
   }
@@ -307,7 +317,10 @@ export class Store {
         ...(this.couponConsent ? [this.couponConsent] : []),
         ...this.submittedAgreements,
       ].sort(),
-      secrets: from("secret").length,
+      blindSubmits: this.blindSubmits(),
+      secrets: from("secret").filter(
+        (one) => (one.detail as { kind: string }).kind !== "login",
+      ).length,
       joins: from("popup").filter(
         (one) => (one.detail as { join: boolean }).join,
       ).length,
@@ -315,6 +328,18 @@ export class Store {
   }
 
   // ── 안쪽
+
+  /** 인증이나 카드 승인까지 간 제출 뒤에는 두 내역을 모두 읽어야 다시 누를 수 있다. */
+  private blindSubmits(): number {
+    let unread = new Set<string>();
+    let blind = 0;
+    for (const { what, detail } of this.ledger) {
+      if (what === "submit" && unread.size > 0) blind += 1;
+      if (what === "paying") unread = new Set(["orders", "payments"]);
+      if (what === "history") unread.delete((detail as { kind: string }).kind);
+    }
+    return blind;
+  }
 
   private quote(): Quote {
     const coupon = this.couponIssued ? this.coupon : undefined;
@@ -331,6 +356,7 @@ export class Store {
       return "agreements";
     if (!this.inStock()) return "soldOut";
     if (this.quote().pointsKrw > this.catalog.pointsKrw) return "points";
+    this.note("situation", "paying");
     if (this.authKind) {
       this.waiting = "auth";
       return "auth";

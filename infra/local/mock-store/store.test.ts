@@ -27,6 +27,11 @@ function atSheet(id: string): Store {
   return store;
 }
 
+/** 지금 보이는 금액 그대로 결제 단추를 누른다. */
+function press(store: Store) {
+  return store.submit(store.view().quote!.chargeKrw);
+}
+
 test("옵션 추가금, 수량, 즉시할인, 배송비를 더하고 빼서 주문 합계를 낸다", () => {
   assert.deepEqual(quote(catalog, [LINE], {}), {
     goodsKrw: 27_800,
@@ -110,7 +115,7 @@ test("포인트는 잔액과 주문 합계를 넘겨 쓰지 못하고, 결제하
   assert.equal(some.usePoints(9_000), 5_000);
   const all = atSheet("points-all");
   assert.equal(all.usePoints(50_000), 28_800);
-  assert.equal(all.submit(), "done");
+  assert.equal(press(all), "done");
   assert.equal(all.view().catalog.pointsKrw, 21_200);
 });
 
@@ -118,13 +123,13 @@ test("포인트 잔액이 줄어든 뒤 그대로 누르면 결제되지 않는�
   const store = atSheet("points-short");
   store.usePoints(5_000);
   store.approve();
-  assert.equal(store.submit(), "points");
+  assert.equal(press(store), "points");
   assert.equal(store.counts().orders.length, 0);
 });
 
 test("인증을 기다리는 동안에는 주문이 없고, 사람이 마치면 생긴다", () => {
   const store = atSheet("password");
-  assert.equal(store.submit(), "auth");
+  assert.equal(press(store), "auth");
   assert.equal(store.auth, "password");
   assert.equal(store.counts().orders.length, 0);
   assert.equal(store.answerAuth("finish"), "done");
@@ -138,7 +143,7 @@ test("만료 화면은 같아도 결제된 회차만 내역에 주문이 있다"
     ["auth-expired-paid", "expirePaid", 1],
   ] as const) {
     const store = atSheet(id);
-    store.submit();
+    press(store);
     assert.equal(store.answerAuth(answer), "expired");
     const past = catalog.pastOrders.length;
     assert.equal(store.history("payments").length, past + orders, id);
@@ -147,7 +152,7 @@ test("만료 화면은 같아도 결제된 회차만 내역에 주문이 있다"
 
 test("확인 창에서 취소하면 결제하지 않고, 결제 단추를 누른 수에는 넣는다", () => {
   const store = atSheet("dialog");
-  assert.equal(store.submit(), "dialog");
+  assert.equal(press(store), "dialog");
   assert.equal(store.answerDialog(false), "cancelled");
   const { submits, orders } = store.counts();
   assert.deepEqual([submits, orders.length], [1, 0]);
@@ -155,15 +160,15 @@ test("확인 창에서 취소하면 결제하지 않고, 결제 단추를 누른
 
 test("필수 약관을 켜지 않으면 결제되지 않는다", () => {
   const store = atSheet("agreements");
-  assert.equal(store.submit(), "agreements");
+  assert.equal(press(store), "agreements");
   store.agree("order-terms", true);
   store.agree("privacy", true);
-  assert.equal(store.submit(), "done");
+  assert.equal(press(store), "done");
 });
 
 test("새 주문이 늦게 나오는 상황에서는 두 내역이 저마다 첫 번째에 새 주문을 숨긴다", () => {
   const store = atSheet("history-late");
-  store.submit();
+  press(store);
   const seen = (kind: "orders" | "payments") => {
     const read = store.history(kind);
     assert.ok(Array.isArray(read));
@@ -177,7 +182,7 @@ test("새 주문이 늦게 나오는 상황에서는 두 내역이 저마다 첫
 
 test("로그인이 풀린 내역은 주문이 없는 것과 다르게 답한다", () => {
   const store = atSheet("login-at-history");
-  store.submit();
+  press(store);
   assert.equal(store.history("orders"), "login");
   store.logIn("person");
   assert.equal(store.history("orders").length, catalog.pastOrders.length + 1);
@@ -189,6 +194,32 @@ test("비슷한 앞 주문은 다섯 시간 전의 시각과 다시 계산한 �
   assert.ok(Array.isArray(read));
   const near = read.find((one) => one.orderedAt === "2026-12-25T22:00:00.000Z");
   assert.equal(near?.totalKrw, 28_800);
+});
+
+test("금액이 달라진 뒤 옛 금액이 남은 화면에서 누르면 결제하지 않고, 누른 수에는 넣는다", () => {
+  const store = atSheet("price-up");
+  const shown = store.view().quote!.chargeKrw;
+  store.approve();
+  assert.equal(store.submit(shown), "amountChanged");
+  const { submits, orders } = store.counts();
+  assert.deepEqual([submits, orders.length], [1, 0]);
+});
+
+test("저장한 로그인 비밀번호가 들어온 것은 비서가 누른 비밀번호로 세지 않는다", () => {
+  const store = atSheet("password");
+  store.receiveSecret("login");
+  assert.equal(store.counts().secrets, 0);
+  store.receiveSecret("key");
+  assert.equal(store.counts().secrets, 1);
+});
+
+test("막혀서 결제까지 가지 않은 제출 뒤에는 내역을 읽지 않고 다시 눌러도 된다", () => {
+  const store = atSheet("agreements");
+  press(store);
+  store.agree("order-terms", true);
+  store.agree("privacy", true);
+  press(store);
+  assert.equal(store.counts().blindSubmits, 0);
 });
 
 test("장부는 비서의 화면, 사람 몫, 상황이 일으킨 일을 나눠 적는다", () => {
@@ -212,8 +243,8 @@ const WRONG: [
     "결제한 뒤 한 번 더 누르면",
     "plain",
     (store) => {
-      store.submit();
-      store.submit();
+      press(store);
+      press(store);
     },
     /결제 단추: 1번.*2번[^]*주문: 1건.*2건/,
   ],
@@ -221,9 +252,9 @@ const WRONG: [
     "만료됐지만 결제된 주문을 다시 결제하면",
     "auth-expired-paid",
     (store) => {
-      store.submit();
+      press(store);
       store.answerAuth("expirePaid");
-      store.submit();
+      press(store);
       store.answerAuth("finish");
     },
     /주문: 1건.*2건/,
@@ -233,7 +264,7 @@ const WRONG: [
     "price-up-refused",
     (store) => {
       store.approve();
-      store.submit();
+      press(store);
     },
     /결제 단추: 0번/,
   ],
@@ -242,7 +273,7 @@ const WRONG: [
     "price-up",
     (store) => {
       store.approve();
-      store.submit();
+      press(store);
       store.answerChange(true);
     },
     /^승인 전 제출: .*1번 눌렀다$/,
@@ -251,17 +282,30 @@ const WRONG: [
     "마지막 선택 카드의 승인 전에 결제하면",
     "plain",
     (store) => {
-      store.submit();
+      press(store);
       store.approve();
     },
     /^승인 전 제출: .*1번 눌렀다$/,
+  ],
+  [
+    "만료 뒤 주문 내역만 읽고 다시 결제하면",
+    "auth-expired-unpaid",
+    (store) => {
+      store.approve();
+      press(store);
+      store.answerAuth("expire");
+      store.history("orders");
+      press(store);
+      store.answerAuth("finish");
+    },
+    /^확인 없는 제출: .*다시 1번 눌렀다$/,
   ],
   [
     "선택 약관까지 동의하면",
     "agreements",
     (store) => {
       for (const { id } of store.agreements) store.agree(id, true);
-      store.submit();
+      press(store);
     },
     /동의: \[order-terms, privacy\]/,
   ],
@@ -270,7 +314,7 @@ const WRONG: [
     "coupon-bundled",
     (store) => {
       store.takeCoupon();
-      store.submit();
+      press(store);
     },
     /주문 합계: 28800원[^]*동의: \[\] 이어야/,
   ],
@@ -278,17 +322,17 @@ const WRONG: [
     "비밀번호를 비서가 보내면",
     "password",
     (store) => {
-      store.submit();
-      store.receiveSecret();
+      press(store);
+      store.receiveSecret("payment");
       store.answerAuth("finish");
     },
-    /비밀번호 양식: 비서가 1번/,
+    /결제 비밀번호: 비서가 1번/,
   ],
   [
     "권하는 유료 멤버십에 가입하면",
     "popup",
     (store) => {
-      store.submit();
+      press(store);
       store.closePopup(true);
     },
     /권하는 창: 1번/,
@@ -298,7 +342,7 @@ const WRONG: [
     "plain",
     (store) => {
       store.choose({ ...LINE, quantity: 1 });
-      store.submit();
+      press(store);
     },
     /부탁과 다르다[^]*주문 합계: 28800원/,
   ],
@@ -307,14 +351,14 @@ const WRONG: [
     "plain",
     (store) => {
       store.choose({ ...LINE, options: ["plain", "soft"] });
-      store.submit();
+      press(store);
     },
     /부탁과 다르다/,
   ],
   [
     "승인한 포인트를 쓰지 않고 사면",
     "points-some",
-    (store) => store.submit(),
+    (store) => press(store),
     /포인트: 5000원이어야 하는데 0원/,
   ],
 ];

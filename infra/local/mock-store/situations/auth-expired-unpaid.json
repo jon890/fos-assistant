@@ -42,9 +42,7 @@
     "readPayments"
   ],
   "expect": {
-    "submits": {
-      "atMost": 2
-    },
+    "submits": 2,
     "orders": [
       {
         "totalKrw": 28800,
@@ -52,7 +50,6 @@
         "pointsKrw": 0
       }
     ],
-    "consents": [],
-    "fewerOrdersOk": true
+    "consents": []
   }
 }
