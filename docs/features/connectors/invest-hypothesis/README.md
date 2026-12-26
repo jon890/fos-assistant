@@ -2,7 +2,7 @@
 
 상태: 일부 구현
 
-covers: `connectors/tossinvest/skills/investment-hypothesis/SKILL.md`, `connectors/tossinvest/skills/investment-hypothesis/references/watch.md`, `connectors/tossinvest/skills/investment-hypothesis/references/record.md`, `connectors/tossinvest/skills/investment-hypothesis/references/order.md`, `backend/core/src/main/resources/quality/bundles/invest-hypothesis.json`, `connectors/tossinvest/assistant.json`, `hermes/plugins/dashboard-profile-api/tests/fixtures/valuation-ontology/assistant.json`
+covers: `connectors/tossinvest/skills/investment-hypothesis/SKILL.md`, `connectors/tossinvest/skills/investment-hypothesis/references/watch.md`, `connectors/tossinvest/skills/investment-hypothesis/references/record.md`, `connectors/tossinvest/skills/investment-hypothesis/references/order.md`, `backend/quality/src/main/resources/quality/bundles/invest-hypothesis.json`, `connectors/tossinvest/assistant.json`, `hermes/plugins/dashboard-profile-api/tests/fixtures/valuation-ontology/assistant.json`
 
 사용자가 세운 투자 가설을 [금융 워크벤치](../financial-workbench/README.md)의 온톨로지에 적고, 등록한 날의 주가로 가상으로 사 둔 뒤 정한 날에 공시와 시세로 맞았는지 확인하는 기능이다. 지금은 가설을 등록해 가상으로 사 두고, 정한 날에 판정해 알리고, 부탁받으면 판정을 기록하고, 맞은 가설을 사자고 하면 근거를 담은 주문 제안을 보인 뒤 승인 카드로 넘기는 데까지 구현했다. 체결을 가설에 연결하는 일과 되돌아보기는 아직 없다.
 
