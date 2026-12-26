@@ -93,6 +93,12 @@ public class TaskKnowledgeTrail {
     }
 
 
+    /** 하위 에이전트가 읽은 공용 참조다. {@link #read} 의 줄은 부모 실행에 남으므로, 부모 session 이 읽은 것과 가리려고 같은 참조와 호출 id 로 따로 남긴다. */
+    public void readBySubagent(Long executionId, String ref, String version, String callId) {
+        sources.append(executionId, new ContextSourceRef("TASK_KNOWLEDGE_SUBAGENT", ref + "@" + version, "NONE", "UNKNOWN"), callId);
+    }
+
+
     public void visitHost(Long executionId, String host) {
         playbooks.siteKey(host).ifPresent(site -> visit(executionId, site));
     }

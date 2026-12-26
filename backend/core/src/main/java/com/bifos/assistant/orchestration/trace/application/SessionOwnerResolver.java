@@ -108,6 +108,12 @@ public class SessionOwnerResolver {
     }
 
 
+    /** 그 session 이 origin 실행에서 시작한 하위 에이전트로 등록됐는가. 하위 에이전트가 받은 글은 부모 session 의 맥락에 들어가지 않는다. */
+    public boolean subagentSession(AgentExecution origin, String sessionId) {
+        return bindings.findByProfileNameAndSessionId(origin.profileName(), sessionId).isPresent();
+    }
+
+
     /**
      * 그 실행의 트리 루트가 사람이 없는 실행(예약 작업, 먼저 살펴보기)인가. 위임 자식은 루트로 판정한다. 루트 줄을 찾지 못하면
      * 사람이 없는 쪽으로 본다. 도구 판정이 닫히는 쪽으로 읽게 한다.

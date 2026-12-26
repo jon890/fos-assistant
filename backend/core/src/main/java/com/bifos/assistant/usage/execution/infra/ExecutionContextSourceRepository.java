@@ -53,11 +53,13 @@ public interface ExecutionContextSourceRepository
     List<String> taskKnowledgeRefs(@Param("executionIds") Collection<Long> executionIds);
 
 
-    /** 그 대화에서 그 루트 session 으로 돈 실행이 작업 지식을 읽은 참조다. 다른 session 으로 도는 하위 작업의 읽기는 들지 않는다. */
+    /** 그 대화에서 그 루트 session 으로 돈 실행이 작업 지식을 읽은 참조다. 다른 session 으로 도는 하위 작업과 하위 에이전트의 읽기는 들지 않는다. */
     @Query("select distinct new com.bifos.assistant.usage.execution.infra.projection.TaskKnowledgeReadRow(source.sourceRef, execution.status)"
         + " from ExecutionContextSource source, AgentExecution execution"
         + " where source.id.executionId = execution.id and execution.conversationId = :conversationId"
-        + " and execution.hermesSessionId = :sessionId and source.source = 'TASK_KNOWLEDGE_READ'")
+        + " and execution.hermesSessionId = :sessionId and source.source = 'TASK_KNOWLEDGE_READ'"
+        + " and not exists (select child.sourceRef from ExecutionContextSource child where child.id.executionId = source.id.executionId"
+        + " and child.source = 'TASK_KNOWLEDGE_SUBAGENT' and child.sourceRef = source.sourceRef and child.toolCallId = source.toolCallId)")
     List<TaskKnowledgeReadRow> taskKnowledgeReadsInSession(@Param("conversationId") Long conversationId, @Param("sessionId") String sessionId);
 
 

@@ -26,6 +26,7 @@ import com.bifos.assistant.memory.taskknowledge.domain.Playbook.Section;
 import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookFile;
 import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookSite;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
+import com.bifos.assistant.orchestration.trace.application.SessionOwnerResolver;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.usage.tree.application.PurchaseRequests;
@@ -51,6 +52,7 @@ public class McpTaskKnowledgeRead {
     private final PlaybookRoutes routes;
     private final PurchaseRequests purchases;
     private final PersonalLayers layers;
+    private final SessionOwnerResolver owners;
 
 
     @McpTool(name = NAME, order = 600, lead = "Read site or topic task knowledge before starting work on a website.", rules = McpToolRule.RETRYABLE)
@@ -258,6 +260,9 @@ public class McpTaskKnowledgeRead {
     private String record(McpCaller caller, PlaybookFile file, String section, String title, String mode) {
         String ref = file.ref(section);
         String callId = caller.context().toolCallId();
+        if (owners.subagentSession(caller.originExecution(), caller.context().sessionId())) {
+            trail.readBySubagent(caller.executionId(), ref, file.version(), callId);
+        }
         trail.read(caller.executionId(), ref, file.version(), mode, callId);
         details.record(caller.executionId(), callId, title);
         return ref + "@" + file.version();

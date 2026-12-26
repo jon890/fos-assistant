@@ -232,6 +232,20 @@ class ChangedPlaybookTurnTest {
 
 
     @Test
+    @DisplayName("비서가 옛 버전을 읽은 뒤 하위 에이전트만 새 버전을 읽으면 계속 알리고, 하위 에이전트만 읽은 요령은 바뀌어도 알리지 않는다")
+    void separatesSubagentReads() {
+        send("주문 내역 봐 줘");
+        read(SITE, FLOW, "screen-flow");
+        readBySubagent(PlaybookFormat.COMMON, PlaybookFormat.MAIN, PlaybookFormat.ALL);
+        edit(SITE, FLOW);
+        edit(PlaybookFormat.COMMON, PlaybookFormat.MAIN);
+        readBySubagent(SITE, FLOW, "screen-flow");
+
+        assertThat(send("다시 봐 줘").input()).contains("oliveyoung 작업 지식이 그 뒤 바뀌었다").doesNotContain("브라우저 공통 요령(browser)");
+    }
+
+
+    @Test
     @DisplayName("날이 바뀌어 새 session 으로 시작하면 앞 session 에서 읽은 요령을 알리지 않는다")
     void forgetsReadsWhenDayRollsSession() {
         send("주문 내역 봐 줘");
@@ -262,8 +276,22 @@ class ChangedPlaybookTurnTest {
 
     /** 마지막 실행이 지금 버전의 그 절을 읽은 것으로 남긴다. */
     private void read(String site, String path, String section) {
+        read(site, path, section, "call-" + UUID.randomUUID());
+    }
+
+
+    private void read(String site, String path, String section, String callId) {
         PlaybookFile file = file(site, path);
-        trail.read(lastRun().id(), file.ref(section), file.version(), "INLINE", "call-" + UUID.randomUUID());
+        trail.read(lastRun().id(), file.ref(section), file.version(), "INLINE", callId);
+    }
+
+
+    /** 하위 에이전트의 읽기는 부모 실행 줄에 남는다. */
+    private void readBySubagent(String site, String path, String section) {
+        PlaybookFile file = file(site, path);
+        String callId = "call-" + UUID.randomUUID();
+        trail.readBySubagent(lastRun().id(), file.ref(section), file.version(), callId);
+        read(site, path, section, callId);
     }
 
 
