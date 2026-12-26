@@ -4,7 +4,6 @@ import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.mcp.application.dto.SimpleAuthResult;
 import com.bifos.assistant.connector.action.domain.HandoffGuides;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthToggle;
-import com.bifos.assistant.browser.application.BrowserHumanHold;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -76,7 +75,7 @@ class BrowserSimpleAuthRequesterTest {
     private final UUID handoff = UUID.randomUUID();
     private final BrowserSimpleAuthRequester requester = new BrowserSimpleAuthRequester(actions, executions, conversations,
         Clock.systemUTC(), transactions, mock(ConnectorActionBodies.class), screens, auths, logins, owners,
-        new HandoffOpenings(actions, mock(ConnectorActionSignals.class), mock(NotificationService.class), conversations, mock(BrowserHumanHold.class)));
+        new HandoffOpenings(actions, mock(ConnectorActionSignals.class), mock(NotificationService.class), conversations));
 
 
     @BeforeEach
@@ -333,13 +332,13 @@ class BrowserSimpleAuthRequesterTest {
 
 
     private static SimpleAuthCardState waiting(String notice) {
-        return new SimpleAuthCardState("example.com", "예시", Step.APPROVAL, List.of(), List.of(), "가짜톡", true, notice, null);
+        return new SimpleAuthCardState("example.com", "예시", Step.APPROVAL, List.of(), List.of(), "가짜톡", true, false, notice, null);
     }
 
 
     private String statusAt(Step step, String notice) {
         when(auths.known(7L, handoff)).thenReturn(Optional.of(
-            new SimpleAuthCardState("example.com", "예시", step, List.of(), List.of(), null, false, notice, null)));
+            new SimpleAuthCardState("example.com", "예시", step, List.of(), List.of(), null, false, false, notice, null)));
         return requester.request(USER, 99L, TAB, REQUEST, null, false).status();
     }
 

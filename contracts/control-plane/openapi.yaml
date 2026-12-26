@@ -1,8 +1,9 @@
 openapi: 3.0.3
 info:
   title: Control Plane API
-  version: 53.0.0
+  version: 53.1.0
   description: |
+    53.1.0 은 예약 작업 응답(`TaskView`)에 비서가 적은 지시를 사용자가 아직 확인하지 않았는지 알리는 `instructionUnconfirmed` 를, 고치기 요청에 그 지시를 보고 확인했다는 선택 칸 `confirmInstruction` 을 더한다. 지시에 화면에 보이지 않는 문자가 있으면 `TASK_INSTRUCTION_HIDDEN_CHARACTERS`(400)로 거절한다.
     53.0.0 은 에이전트마다 읽을 기억 영역을 고르던 `GET`, `PUT /api/v1/admin/agents/{code}/memory-collections` 와 그 요청, 응답 스키마를 지운다. 어느 에이전트든 실행을 요청한 사람의 기억을 모든 영역에서 읽는다.
     52.9.0 은 고른 비서 아바타 팩의 이름을 저장하는 `PUT /api/v1/me/avatar-pack` 을 더하고, 내 정보(`MeView`)에 `avatarPack` 을 더한다. 고른 적이 없으면 null 이다.
     52.8.0 은 사용자가 대화에서 부탁해 답이 내린 제안을 읽는 `GET /api/v1/chat/conversations/{conversationId}/follow-up-chat-starts` 와 잘못 내린 제안을 다시 띄우는 `POST /api/v1/follow-ups/{id}/chat-starts/{answerExecutionId}/undo` 를 더한다.
@@ -279,8 +280,6 @@ paths:
     $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1handoffs~1{handoffId}~1close'
   /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/view:
     $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1handoffs~1{handoffId}~1view'
-  /api/v1/handoffs/{handoffId}/finish:
-    $ref: './chat.yaml#/paths/~1api~1v1~1handoffs~1{handoffId}~1finish'
   /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/connection:
     $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1handoffs~1{handoffId}~1connection'
   /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/connection/start:
@@ -475,8 +474,6 @@ paths:
     $ref: './browser.yaml#/paths/~1api~1v1~1browser'
   /api/v1/browser/agent-control:
     $ref: './browser.yaml#/paths/~1api~1v1~1browser~1agent-control'
-  /api/v1/browser/give-back:
-    $ref: './browser.yaml#/paths/~1api~1v1~1browser~1give-back'
   /api/v1/browser/saved-logins:
     $ref: './browser.yaml#/paths/~1api~1v1~1browser~1saved-logins'
   /api/v1/browser/saved-logins/{site}:
@@ -485,8 +482,6 @@ paths:
     $ref: './browser.yaml#/paths/~1api~1v1~1browser~1screen'
   /api/v1/browser/screen/input:
     $ref: './browser.yaml#/paths/~1api~1v1~1browser~1screen~1input'
-  /api/v1/browser/takeover:
-    $ref: './browser.yaml#/paths/~1api~1v1~1browser~1takeover'
   /api/v1/chat/conversations/{conversationId}/memory-uses:
     $ref: './memory.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1memory-uses'
   /api/v1/chat/conversations/{conversationId}/memory-uses/reactions:
@@ -751,6 +746,10 @@ paths:
     $ref: './admin.yaml#/paths/~1api~1v1~1usage~1skills'
   /api/v1/me:
     $ref: './platform.yaml#/paths/~1api~1v1~1me'
+  /api/v1/me/identity:
+    $ref: './platform.yaml#/paths/~1api~1v1~1me~1identity'
+  /api/v1/me/identity/enabled:
+    $ref: './platform.yaml#/paths/~1api~1v1~1me~1identity~1enabled'
   /api/v1/me/onboarding:
     $ref: './platform.yaml#/paths/~1api~1v1~1me~1onboarding'
   /api/v1/me/onboarding/steps/{step}:
@@ -869,5 +868,7 @@ components:
       $ref: './browser.yaml#/components/schemas/BrowserScreenView'
     BrowserScreenDialog:
       $ref: './browser.yaml#/components/schemas/BrowserScreenDialog'
+    BrowserScreenCard:
+      $ref: './browser.yaml#/components/schemas/BrowserScreenCard'
     BrowserScreenClosed:
       $ref: './browser.yaml#/components/schemas/BrowserScreenClosed'

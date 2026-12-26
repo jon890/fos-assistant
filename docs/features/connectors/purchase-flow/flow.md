@@ -27,6 +27,15 @@ flowchart TD
   notice[금액이 달라지면 맡긴 일 카드에 알린다]:::future
   instant{주문 합계나 청구액이 1원이라도 올랐는가}:::cp
   confirm[사람이 오른 금액을 확인한다]:::web
+  subgraph resume [승인한 뒤 화면을 넘겼다가 돌려받은 경우]
+    plain[비서가 로그인이나 본인 인증, 모르는 화면, 결제로 표시되지 않은 단추를 일반 카드로 넘긴다]:::hermes
+    back[사람이 화면을 마치고 돌려준다]:::human
+    orders[비서가 그 사이트의 주문 내역을 읽는다]:::hermes
+    same{이 주문이 내역에 있는가}:::llm
+    already[결제하지 않고 이미 주문됐다고 알리며 마무리한다]:::web
+    again[앞선 승인을 거두고 새 카드로 다시 승인받는다]:::web
+  end
+  gate{구매를 맡긴 뒤 돌려받은 화면이 있고 그 뒤 내역을 확인한 기록이 없는가}:::rule
   submit[비서가 최종 결제 단추를 누른다]:::future
   expired{인증 화면을 열 때 만료됐는가}:::future
   retry{결제와 주문 내역에 모두 없고 재시도 조건이 맞는가}:::future
@@ -48,9 +57,19 @@ flowchart TD
   fix --> fill
   match -- 아니오 --> stop --> list
   match -- 예 --> notice --> instant
-  instant -- 아니오 --> submit
+  instant -- 아니오 --> gate
+  fill -- 사람이 볼 화면이 나옴 --> plain --> back --> gate
+  gate -- "필요함" --> orders --> same
+  gate -- "필요 없거나 이미 확인함" --> submit
+  gate -- "마지막 승인 뒤 주문서를 돌려받음" --> anew[만료됐고 주문이 없으면 같은 주문서를 다시 넘기고, 아니면 내역 확인을 부탁한다. 다시 부탁받으면 앞 결제를 알린 새 카드로 승인받는다]:::web
+  same -- "없음 {주문 줄, 읽었는지}: 앞선 승인 그대로" --> submit
+  same -- "있음 {주문 줄, 읽었는지}" --> already
+  same -- "못 읽음 {주문 줄, 읽었는지}" --> again --> list
+  same -- "애매함 {주문 줄, 읽었는지}" --> mine{이번 주문이 맞는지 사람에게 한 번 묻는다}:::human
+  mine -- "맞다" --> already
+  mine -- "다른 주문이다" --> again
   instant -- 예 --> confirm
-  confirm -- 동의 --> submit
+  confirm -- 동의 --> gate
   confirm -- 거절 --> cancel[결제하지 않는다]:::future
   submit --> auth
   auth -- 예 --> expired
@@ -63,6 +82,9 @@ flowchart TD
   history -- 예 --> done
   history -- 없거나 불확실 --> unknown
 
+  classDef rule fill:#e0e7ff,stroke:#4338ca
+  classDef llm fill:#ffedd5,stroke:#c2410c
+  classDef human fill:#f5f5f4,stroke:#44403c
   classDef web fill:#dbeafe,stroke:#1d4ed8
   classDef cp fill:#dcfce7,stroke:#15803d
   classDef hermes fill:#fef3c7,stroke:#b45309
@@ -74,6 +96,7 @@ flowchart TD
 | 후보 찾기 | 기본 비서와 작업 지식 또는 이전 중인 네이버 플러그인 | [기본 비서의 쇼핑과 예매](../shopping-order-by-model/spec.md) |
 | 후보와 옵션 선택 | 화면, Control Plane | [마지막 선택](spec.md#마지막-선택). 옵션 카드가 없으면 후보 카드에서 마친다 |
 | 주문서 준비와 제출 | 비서, Control Plane | [조건과 금액 대조](spec.md#금액과-조건-대조) |
+| 돌려받은 뒤 결제 전 내역 확인 | 비서, 판정 모델, Control Plane | [화면을 돌려받은 뒤의 내역 확인](design.md#화면을-돌려받은-뒤의-내역-확인) |
 | 인증과 내역 확인 | 화면, Control Plane | [결제 넘기기](../payment-handoff/spec.md#구매와-예매에서-마지막-선택을-받은-경우), [결과 확인](spec.md#결과-확인) |
 
 ### 화면에서 그리는 것

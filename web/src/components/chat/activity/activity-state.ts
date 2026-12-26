@@ -36,7 +36,7 @@ export type ActivityItem = {
   /** 플러그인 도구의 서비스 이름과 도구 제목. 그 밖의 항목은 null */
   connector: ConnectorToolName | null;
   detail: string | null;
-  /** `browser_turn_wait` 줄의 기다리는 까닭. 사람이 쥐었으면 `browser_human` 이고 줄 아래 「돌려주기」 가, 다른 작업이 붙잡았으면 `browser_held` 이고 그 대화의 링크가 붙는다 */
+  /** `browser_turn_wait` 줄의 기다리는 까닭. 다른 작업이 붙잡았으면 `browser_held` 이고 그 대화의 링크가 붙는다 */
   detailKind?: string;
   /** `browser_held` 줄의 브라우저를 붙잡은 대화다. 열 수 없으면 null 이다 */
   detailConversationId?: string | null;

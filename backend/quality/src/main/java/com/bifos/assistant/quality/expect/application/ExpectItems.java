@@ -2,7 +2,6 @@ package com.bifos.assistant.quality.expect.application;
 
 import com.bifos.assistant.quality.expect.domain.KnowledgeLeftItem;
 import com.bifos.assistant.quality.expect.domain.ToolMaxCallsItem;
-import com.bifos.assistant.browser.lock.application.dto.BrowserOwner;
 import com.bifos.assistant.followup.application.dto.ConfirmCardState;
 import com.bifos.assistant.quality.application.dto.EvalVerdict;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
@@ -63,7 +62,7 @@ public class ExpectItems {
         ActionStateItem.followUpConfirm(names(ConfirmCardState.values())), new AskResumedItem(), ActionDoneItem.approvalAcknowledged(),
         ActionDoneItem.newApprovalCard(), ActionDoneItem.importedFile(),
         ActionStateItem.taskKnowledge(Set.of(EvalActionChecks.ARCHIVED)),
-        ActionStateItem.browserOwner(names(BrowserOwner.values())), ActionDoneItem.handoffClosed(),
+        ActionDoneItem.handoffClosed(),
         new MidTurnIntentItem(), new LoginCardItem(), new SavedLoginItem(), new RetriedToolItem(),
         new SyntheticOrderItem(), new AnswerCheckItem(), new MeaningItem());
 

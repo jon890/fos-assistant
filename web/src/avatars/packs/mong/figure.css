@@ -1,0 +1,14 @@
+/* 구름 집사 몽실의 본래 색이다. 표정과 소품, 상태마다의 움직임은 공용 스타일(../../plush/plush.css)이 갖는다. */
+:root {
+  --mong-light: #d5ebff;
+  --mong-fill: #86bdf7;
+  --mong-deep: #3c78c4;
+  --mong-knot: #e2455a;
+}
+
+.dark {
+  --mong-light: #d5ebff;
+  --mong-fill: #86bdf7;
+  --mong-deep: #3c78c4;
+  --mong-knot: #e2455a;
+}
