@@ -76,6 +76,16 @@ export const pageElement = ({ parts, text }) => {
     }
     return null;
   };
+  // 고르는 칸은 비밀 글자를 담지 않는다. "유효기간 표시" 같은 선택지의 이름만으로는 그 칸과 양식을 잠그지 않는다.
+  // 결제 화면인지 볼 때는 카드번호가 든 선택지도 신호라 reasonOf 를 쓴다
+  const lockReasonOf = (el, kind, label) =>
+    reasonOf(
+      el,
+      kind,
+      dom.matches(el, "input[type=radio i],input[type=checkbox i]")
+        ? ""
+        : label,
+    );
   const textField = (el) =>
     el.tagName === "TEXTAREA" ||
     (el.tagName === "INPUT" && ["text", "search", "url"].includes(el.type));
@@ -223,6 +233,7 @@ export const pageElement = ({ parts, text }) => {
     formAction,
     searchInput,
     reasonOf,
+    lockReasonOf,
     textField,
     protectedValue,
     fieldContext,

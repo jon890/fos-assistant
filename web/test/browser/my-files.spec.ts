@@ -1,6 +1,6 @@
 import type { Page } from "../../node_modules/@playwright/test/index.js";
 import { expect, test } from "./fixtures.ts";
-import { fixBrowserTime } from "./helpers.ts";
+import { expectJustAboveMenu, fixBrowserTime } from "./helpers.ts";
 import { touchProblems } from "./touch-targets.ts";
 
 // 「내 파일」 화면을 가짜 목록 응답으로 확인한다(스펙 workspace REQ9~REQ18). 목록 API 의 필터링과 쪽 나누기 자체는
@@ -1036,6 +1036,10 @@ test("사진과 파일을 지우거나 고를 때 실패와 상한, 고른 것�
     await expect(
       page.getByRole("button", { name: "97개 지우기" }),
     ).toBeVisible();
+
+    // 휴대폰에서 목록이 화면보다 길면 고르기 줄은 떠 있는 메뉴 바로 위에 붙는다.
+    await page.setViewportSize({ width: 360, height: 780 });
+    await expectJustAboveMenu(page, page.getByTestId("my-files-selection-bar"));
   });
 
   await test.step("고르는 중에 탭, 검색, 대화 필터, 종류를 바꾸면 고른 것이 비고 줄의 단추는 숨으며 뒤로 가기는 고르기만 끝낸다", async () => {

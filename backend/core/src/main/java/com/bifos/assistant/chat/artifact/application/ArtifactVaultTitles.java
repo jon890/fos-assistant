@@ -38,9 +38,9 @@ class ArtifactVaultTitles {
     Optional<SealedText> sealFor(
         Long ownerUserId, Long conversationId, VaultOrigin origin, String path, String title, String description) {
         Optional<VaultLabel> given = VaultLabel.of(title, description);
-        // 실행 공간의 경로는 대화 폴더의 경로가 아니라 결과물 행의 제목을 물려받지 않는다.
+        // 실행 공간의 경로와 브라우저가 받은 파일의 이름은 대화 폴더의 경로가 아니라 결과물 행의 제목을 물려받지 않는다.
         Optional<VaultLabel> meta = given.isPresent() || origin == VaultOrigin.PUT_WORKSPACE
-            || origin == VaultOrigin.IMPORT_WORKSPACE
+            || origin == VaultOrigin.IMPORT_WORKSPACE || origin == VaultOrigin.PUT_BROWSER
                 ? given
                 : writtenTitle(ownerUserId, conversationId, path);
         return meta

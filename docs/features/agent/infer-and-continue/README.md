@@ -2,7 +2,7 @@
 
 상태: 구현됨
 
-covers: `backend/core/src/main/java/com/bifos/assistant/context/application/ReportedProblemInstructions.java`, `backend/core/src/main/resources/quality/bundles/infer-and-continue.json`
+covers: `backend/core/src/main/java/com/bifos/assistant/context/application/ReportedProblemInstructions.java`, `backend/quality/src/main/resources/quality/bundles/infer-and-continue.json`
 
 사용자가 결과물의 문제를 말하면 비서가 원인 설명에서 멈추지 않고 고치는 도구를 부르거나, 그 일을 할 수 있는 에이전트에게 맡기는 기능이다. 요구와 결정은 [스펙](spec.md) 이 갖는다.
 
