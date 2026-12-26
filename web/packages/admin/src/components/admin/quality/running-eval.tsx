@@ -123,19 +123,27 @@ function EndedEval({ publicId }: { publicId: string }) {
 
 /**
  * 도는 중인 평가의 지금 자리다. 도는 동안 5초마다 바뀌고 끝나면 결과 줄이 된다(스펙 REQ6).
+ * 읽는 사이에 다른 평가가 이어 시작하면 앞 평가는 끝난 것으로 본다.
  *
  * @param onEnded 보고 있던 평가가 끝났을 때 부른다. 부르는 화면이 집계를 다시 읽는다
  */
 export function RunningEval({ onEnded }: { onEnded: () => void }) {
   const [read, retry] = useEvalRead<EvalOverview>(readRunning, isRunning);
   const [watched, setWatched] = useState<string | null>(null);
+  const [ended, setEnded] = useState<string | null>(null);
   const running = read.kind === "ready" ? read.value.running : null;
+  if (
+    read.kind === "ready" &&
+    watched !== null &&
+    watched !== running?.publicId &&
+    watched !== ended
+  )
+    setEnded(watched);
   if (running !== null && running.publicId !== watched)
     setWatched(running.publicId);
-  const ended = read.kind === "ready" && running === null && watched !== null;
 
   useEffect(() => {
-    if (ended) onEnded();
+    if (ended !== null) onEnded();
   }, [ended, onEnded]);
 
   if (read.kind === "failed" || read.kind === "missing")
@@ -149,7 +157,7 @@ export function RunningEval({ onEnded }: { onEnded: () => void }) {
     return (
       <RunningPlace running={running} readAt={read.readAt} stale={read.stale} />
     );
-  if (ended && watched !== null)
+  if (read.kind === "ready" && watched !== null)
     return <EndedEval key={watched} publicId={watched} />;
   return (
     <p className="text-sm text-muted-foreground">
