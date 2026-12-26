@@ -137,7 +137,7 @@ flowchart LR
 | `KnowledgeDocuments.write`, `MemoryCaptureService.remember` | 하루 정리는 묶음을 새로 쓰지도 고치지도 못한다. `LINKED_RECORD` 로 거절하고 결과의 첫 줄은 `saved=false status=linked_record` 다. 보관은 된다 |
 | `MemoryLinks.brokenIn`, `fixable` | 묶음을 뺀다. 하루 정리가 연결을 고치며 본문을 다시 쓰지 않는다 |
 | `MemoryMaintenanceJob` | 정비 규칙 둘의 대상에서 묶음을 뺀다. `RULE_VERSION` 을 올린다 |
-| `MemoryJobInstructions.MEMORY_ORGANIZE_RULES` | "제목이 「딸린 기록:」 으로 시작하는 문서는 예매나 구매마다 하나다. 서로 합치거나 고치지 않는다. 본문의 상태가 끝남이거나, 관람 시각이나 반품 기한이 지나 더 바뀔 수 없으면 보관하고, 아직 바뀔 수 있거나 확실하지 않으면 남긴다" 를 더한다 |
+| `MemoryJobInstructions.MEMORY_ORGANIZE_RULES` | "제목이 「딸린 기록:」 으로 시작하는 문서는 예매나 구매가 바뀔 때 다시 찾으려고 하나씩 남긴 것이다. 합치거나 고칠 수 없고, 그 예매나 구매가 더 바뀔 일이 없을 때만 보관한다" 를 더한다 |
 
 - **묶음끼리는 비교하는 까닭.** 다음 날 새 대화에서 같은 예매의 묶음을 하나 더 만드는 것을 줄인다. 걸리면 비슷한 묶음의 제목과 번호를 돌려주고, 모델이 다른 예매라고 보면 같은 호출을 다시 불러 만든다. 제목에 날짜와 시간이 있어 구분할 수 있다.
 - **같은 key.** 같은 key 의 쓰는 중 문서가 있으면 지금처럼 만들지 않고 번호를 알린다. 다른 예매면 다른 key 로 다시 부른다.
