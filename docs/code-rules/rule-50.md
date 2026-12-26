@@ -2,7 +2,7 @@
 
 엔티티와 Flyway를 같이 바꾸고 적용된 마이그레이션은 고치지 않으며, 이름은 lower_snake_case로 쓰고 쿼리는 JPA로 쓰며 실제 MySQL에서도 실행한다.
 
-검사: [MySQL 마이그레이션](../../backend/app/src/test/java/com/bifos/assistant/MysqlMigrationTest.java), [적용 파일 불변](../../test/repo/migration-immutable.test.ts), [마이그레이션 버전](../../scripts/checks/check-migration-versions.mjs), [MySQL 저장소 쿼리](../../backend/app/src/test/java/com/bifos/assistant/RepositoryQueryMysqlTest.java), [스키마 이름 검사](../../backend/core/src/test/java/com/bifos/assistant/SchemaIdentifiersMysqlTest.java), [네이티브 쿼리](../../test/repo/native-query.test.ts), [리뷰](../../docs/code-review.md)
+검사: [MySQL 마이그레이션](../../backend/app/src/test/java/com/bifos/assistant/MysqlMigrationTest.java), [적용 파일 불변](../../test/repo/migration-immutable.test.ts), [마이그레이션 버전](../../scripts/checks/migrations/check-migration-versions.mjs), [MySQL 저장소 쿼리](../../backend/app/src/test/java/com/bifos/assistant/RepositoryQueryMysqlTest.java), [스키마 이름 검사](../../backend/core/src/test/java/com/bifos/assistant/SchemaIdentifiersMysqlTest.java), [네이티브 쿼리](../../test/repo/native-query.test.ts), [리뷰](../../docs/code-review.md)
 
 ## 까닭
 

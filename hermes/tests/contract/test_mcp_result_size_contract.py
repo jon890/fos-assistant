@@ -8,7 +8,7 @@ Control Plane 의 `ToolResultSize` 가 상한 48,000자와 셈을 갖는다. `fi
 - 그 감싼 글의 길이(`len`)가 기준 이하이면 그대로 두고, 넘으면 미리보기와 저장 경로로 바꾼다
 
 Hermes 없이 도는 검사는 Control Plane 의 상한이 계약의 기준보다 작은지만 본다.
-Hermes 소스 검사는 `HERMES_SOURCE` 를 줄 때만 돈다. `node scripts/checks/check-hermes-contract.ts` 가 이 값을 준다.
+Hermes 소스 검사는 `HERMES_SOURCE` 를 줄 때만 돈다. `node scripts/checks/hermes/check-hermes-contract.ts` 가 이 값을 준다.
 """
 
 import ast

@@ -1,7 +1,7 @@
 name: 실제 모델 회귀
 
 # 사람이 시작할 때만 PR 하나의 로컬 스택을 띄우고, 지어낸 자료만 쓰는 시나리오 하나를 실제 모델로 돌린다.
-# 설계와 토큰을 쓰는 범위는 infra/local/README.md 의 "GitHub Actions 에서 한 번 돌리기", 단계의 내용은 scripts/ci/model-regress.ts 가 갖는다.
+# 설계와 토큰을 쓰는 범위는 infra/local/README.md 의 "GitHub Actions 에서 한 번 돌리기", 단계의 내용은 scripts/ci/run/model-regress.ts 가 갖는다.
 #
 # 공개 저장소다. 포크 코드와 비밀값이 만나는 pull_request_target 을 쓰지 않고, 이 저장소의 브랜치인 PR 만 커밋을 고정해 받는다.
 # 확인하고 결과를 고르는 도구는 기본 브랜치의 것이고 PR 의 것은 스택과 시나리오뿐이다. 필수 체크가 아니다.
@@ -63,7 +63,7 @@ jobs:
           PR_NUMBER: ${{ inputs.pr_number }}
           READ_COMMIT: ${{ inputs.commit }}
           GH_TOKEN: ${{ github.token }}
-        run: node tool/scripts/ci/model-regress.ts pull
+        run: node tool/scripts/ci/run/model-regress.ts pull
       - name: 고정한 커밋 받기
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -72,7 +72,7 @@ jobs:
           persist-credentials: false
       - name: 시나리오 확인
         id: scenario
-        run: node tool/scripts/ci/model-regress.ts scenario
+        run: node tool/scripts/ci/run/model-regress.ts scenario
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
@@ -83,17 +83,17 @@ jobs:
       # hermes/bundle.sh 가 쓴다.
       - run: python -m pip install 'PyYAML==6.0.4'
       - name: 스택 띄우기
-        run: node tool/scripts/ci/model-regress.ts up
+        run: node tool/scripts/ci/run/model-regress.ts up
       # 비밀값은 이 단계에만 준다. 스택에 요청 본문으로 넣고 인자, 이미지, 캐시, artifact 에 남기지 않는다.
       - name: 구독 토큰을 스택에 넣기
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-        run: node tool/scripts/ci/model-regress.ts token
+        run: node tool/scripts/ci/run/model-regress.ts token
       - name: 시나리오 돌리기
-        run: node tool/scripts/ci/model-regress.ts run
+        run: node tool/scripts/ci/run/model-regress.ts run
       # 앞 단계가 멈춰도 멈춘 자리를 적는다. PR 이나 시나리오를 거절했으면 적을 것이 없다.
       - name: 결과 남기기
         if: "!cancelled() && steps.scenario.outcome == 'success'"
         env:
           TARGET_SHA: ${{ steps.pull.outputs.sha }}
-        run: node tool/scripts/ci/model-regress.ts report
+        run: node tool/scripts/ci/run/model-regress.ts report

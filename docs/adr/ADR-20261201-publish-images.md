@@ -45,5 +45,5 @@
 - **status**: `accepted`
 - 정한 날: 2026-12-01. CI 와 함께 빌드하기는 2026-12-04, 버전 정보는 2026-12-12, 묶어 게시하기는 2026-12-24
 - 정한 사람: 버전 정보를 한 커밋에 맞추기와 묶어 게시하기는 사용자. 나머지는 원래 기록에 없다
-- 코드: [`publish-images.yml`](../../.github/workflows/publish-images.yml), [`wait-ci.ts`](../../scripts/ci/wait-ci.ts), [`release-bundle.ts`](../../scripts/ci/release-bundle.ts)
-- 계약을 지키는 테스트: [`publish-images.test.ts`](../../scripts/ci/publish-images.test.ts), [`release-bundle.test.ts`](../../scripts/ci/release-bundle.test.ts)
+- 코드: [`publish-images.yml`](../../.github/workflows/publish-images.yml), [`wait-ci.ts`](../../scripts/ci/release/wait-ci.ts), [`release-bundle.ts`](../../scripts/ci/release/release-bundle.ts)
+- 계약을 지키는 테스트: [`publish-images.test.ts`](../../scripts/ci/release/publish-images.test.ts), [`release-bundle.test.ts`](../../scripts/ci/release/release-bundle.test.ts)

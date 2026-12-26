@@ -141,7 +141,7 @@ jobs:
           BROWSER_REUSE_SHARD_BUILD: "1"
           BROWSER_STABILITY_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/browser-report-${{ env.BROWSER_PROJECT }}-${{ env.BROWSER_SHARD_NUMBER }}.json
-        run: node scripts/ci/browser-stability.mjs --project=${{ env.BROWSER_PROJECT }} --shard=${{ env.BROWSER_SHARD_NUMBER }}/${{ env.BROWSER_SHARD_COUNT }}
+        run: node scripts/ci/browser/browser-stability.mjs --project=${{ env.BROWSER_PROJECT }} --shard=${{ env.BROWSER_SHARD_NUMBER }}/${{ env.BROWSER_SHARD_COUNT }}
       - name: 브라우저 JSON 결과
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -238,4 +238,4 @@ jobs:
       - name: main 브라우저 실패 이슈 집계
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node scripts/ci/browser-ci.mjs issues "$RUNNER_TEMP/browser-reports"
+        run: node scripts/ci/browser/browser-ci.mjs issues "$RUNNER_TEMP/browser-reports"

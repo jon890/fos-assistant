@@ -8,7 +8,7 @@
 // 글의 뜻은 해석하지 않는다. 통과 횟수나 「해당 없음」 의 까닭이 있는지만 보고, 내용이 맞는지는 사람과 독립 verify 가 본다.
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { githubApi } from "../ci/browser-ci.mjs";
+import { githubApi } from "../ci/browser/browser-ci.mjs";
 
 export const SECTION = "로컬 실제 검증";
 export const RISK_LABELS = ["위험:금융", "위험:보안"];

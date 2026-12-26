@@ -40,7 +40,7 @@ private Long dailyQuotaMicros;
 
 ### 버전 표기
 
-런타임은 루트 `.tool-versions`, backend 라이브러리는 `backend/gradle/libs.versions.toml`, web 라이브러리는 `web/package.json`, 운영과 CI 의 MySQL 은 `scripts/checks/check-mysql-migration.ts` 가 갖는다.
+런타임은 루트 `.tool-versions`, backend 라이브러리는 `backend/gradle/libs.versions.toml`, web 라이브러리는 `web/package.json`, 운영과 CI 의 MySQL 은 `scripts/checks/migrations/check-mysql-migration.ts` 가 갖는다.
 버전에 따라 동작이 달라지는 규칙은 "운영과 CI 의 MySQL" 처럼 쓰고 버전은 그 파일을 가리킨다.
 ADR, archive, CHANGELOG, 이미 적용된 마이그레이션, 기능의 spec.md, design.md, tasks 는 그때의 근거라 보지 않는다.
 지금 문서 안의 실측 기록처럼 버전이 근거인 줄은 줄 끝에 `<!-- version-ok: 까닭 -->` 을 단다.

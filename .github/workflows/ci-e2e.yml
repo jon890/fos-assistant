@@ -96,4 +96,4 @@ jobs:
       - name: main E2E 실패 이슈 집계
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node scripts/ci/e2e-ci.mjs issues "$RUNNER_TEMP/e2e-failure"
+        run: node scripts/ci/browser/e2e-ci.mjs issues "$RUNNER_TEMP/e2e-failure"

@@ -1,7 +1,7 @@
 # 코드 규칙: rule-63. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
 """fos-ctx 가 플러그인 도구의 인자 이름을 읽는 Hermes 의 자리가 그대로인지 본다(fos-ctx README 의 인자 이름 안내).
 
-Hermes 소스 검사는 `HERMES_SOURCE` 를 줄 때만 돈다. `node scripts/checks/check-hermes-contract.ts` 가 이 값을 준다.
+Hermes 소스 검사는 `HERMES_SOURCE` 를 줄 때만 돈다. `node scripts/checks/hermes/check-hermes-contract.ts` 가 이 값을 준다.
 """
 
 import os

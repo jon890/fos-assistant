@@ -44,7 +44,14 @@ function runCheck(fail: boolean, failPublicSafe = false) {
   const dev = join(directory, "scripts/dev");
   const bin = join(directory, "bin");
   const logs = join(directory, "temporary logs");
-  for (const folder of [checks, dev, bin, logs])
+  for (const folder of [
+    join(checks, "repo"),
+    join(checks, "migrations"),
+    join(checks, "plugins"),
+    dev,
+    bin,
+    logs,
+  ])
     mkdirSync(folder, { recursive: true });
   // 저장소의 파일을 그대로 가리킨다. check-local.ts 는 링크를 풀지 않은 경로로 임시 폴더를 root 로 본다.
   symlinkSync(
@@ -63,16 +70,16 @@ function runCheck(fail: boolean, failPublicSafe = false) {
   const output = stdout + "stderr-output\n";
   // 검사 스크립트 대역은 check-local.ts 처럼 지금 Node 로 돈다.
   writeFileSync(
-    join(checks, "check-public-safe.ts"),
+    join(checks, "repo/check-public-safe.ts"),
     `console.log("synthetic-private-marker");\nprocess.exit(${failPublicSafe ? 1 : 0});\n`,
   );
   linkStub(
-    join(checks, "check-plugin-versions.ts"),
+    join(checks, "plugins/check-plugin-versions.ts"),
     "pass.ts",
     "process.exit(0);\n",
   );
   linkStub(
-    join(checks, "quality.ts"),
+    join(checks, "repo/quality.ts"),
     `quality-${fail ? "fail" : "pass"}.ts`,
     `process.stdout.write(${JSON.stringify(stdout)});\nconsole.error("stderr-output");\nprocess.exit(${fail ? 1 : 0});\n`,
   );
@@ -470,7 +477,10 @@ test("대기열에 넘기든, 이미 자리를 쥐었든, orch 가 없든 같은
     shapes.map(async ({ direct, forms }) => {
       const fixture = runCheck(false);
       try {
-        for (const name of ["check-mysql-migration", "check-connectors"])
+        for (const name of [
+          "migrations/check-mysql-migration",
+          "plugins/check-connectors",
+        ])
           linkStub(
             join(fixture.directory, `scripts/checks/${name}.ts`),
             "pass.ts",
@@ -560,7 +570,7 @@ test("대기하는 사이 파일이 바뀌면 끝에 공개 정보 검사를 다
     git("commit", "--quiet", "-m", "baseline");
     const target = join(
       fixture.directory,
-      "scripts/checks/check-public-safe.ts",
+      "scripts/checks/repo/check-public-safe.ts",
     );
     putOrch(fixture, `echo 'process.exit(1);' > '${target}'`);
     const result = await fixture.run();

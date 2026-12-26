@@ -60,7 +60,7 @@ MCP 서버의 시작 코드와 오류 처리도 복사하지 않고 아래 공�
 
 - 서비스마다 다른 것은 인자로 넘긴다. 공통 파일에 서비스 이름으로 나뉘는 조건을 넣지 않는다
 - `connectors/` 바로 아래에는 `node_modules` 가 없다. 공통 파일은 npm 패키지를 import 하지 않고, SDK 와 zod 의 타입을 쓰는 도구 등록(`tool-registration.ts`)은 플러그인이 갖는다
-- 공통 파일을 고치면 그것을 쓰는 플러그인이 모두 바뀐다. `node scripts/checks/check-connectors.ts` 로 바로 아래 플러그인을 모두 검사하고, `retry.ts` 는 커리어의 검사도 돌린다
+- 공통 파일을 고치면 그것을 쓰는 플러그인이 모두 바뀐다. `node scripts/checks/plugins/check-connectors.ts` 로 바로 아래 플러그인을 모두 검사하고, `retry.ts` 는 커리어의 검사도 돌린다
 
 `connectors/career/` 는 범용 플러그인이 아니라 서비스 전용 모듈이다. 설치 단위는 그 안의 `plugin/` 이고, 노트북 실행기 소스(`scripts/`)와 설정, 공개 자료를 함께 둔다. 까닭은 [플러그인 연결](../docs/features/connectors/connector/flow.md) 의 "커리어 플러그인 이전 설계" 가 갖는다. 아래 "공통 검사" 와 바로 아래 플러그인을 도는 검사는 이 모듈을 뺀다.
 
@@ -170,7 +170,7 @@ Gmail의 WRITE 도구가 이 항목을 선언한다.
 - TypeScript 로 쓰고 `@modelcontextprotocol/sdk` 와 `zod` 를 포함해 의존성을 한 JavaScript 파일로 묶는다. 생성 entry는 Git에 커밋하지 않는다. 실행할 때 패키지를 내려받지 않는다
 - `.mcp.json` 의 `command` 는 `bun`, 인자는 `${CLAUDE_PLUGIN_ROOT}/dist/<id>-mcp.js` 하나다. 실제 실행 파일은 운영 목록이 정한다. Python MCP 서버는 허용하지 않는다
 - 빌드는 저장소 root [`.tool-versions`](../.tool-versions) 의 Bun 과 lockfile 로 고정한다. 런타임은 플러그인마다 둔 실행 하한 `MINIMUM_BUN_VERSION` 이상을 허용한다. 공용 [`plugin-build.ts`](plugin-build.ts) 는 `target: "bun"` 을 쓰고 [`plugin-check-bundle.ts`](plugin-check-bundle.ts) 는 임시 디렉터리 두 곳에 빌드해 정확한 단일 출력 목록과 entry 선언, 전체 바이트 재현성을 검사하고 로컬 빌드 entry와 비교한 뒤 임시 파일을 지운다
-- 변경된 TypeScript 는 `node scripts/checks/quality.ts check` 와 `fix` 가 web 에 설치한 oxfmt 로 검사하고 고친다. 토스증권의 생성 구간은 [생성기](tossinvest/scripts/generate-contract.ts)의 `--check` 로 재현성을 검사한다. 원문 fixture 와 minify 한 묶음 파일은 소스 포맷 대상이 아니다
+- 변경된 TypeScript 는 `node scripts/checks/repo/quality.ts check` 와 `fix` 가 web 에 설치한 oxfmt 로 검사하고 고친다. 토스증권의 생성 구간은 [생성기](tossinvest/scripts/generate-contract.ts)의 `--check` 로 재현성을 검사한다. 원문 fixture 와 minify 한 묶음 파일은 소스 포맷 대상이 아니다
 - 사용자 컴퓨터에서 한 번 돌리는 자격 증명 발급 스크립트는 Python 표준 라이브러리를 써도 된다. 서버 실행 의존성에는 포함하지 않는다
 - 외부 호출에는 제한 시간을 둔다. 대시보드가 확인 도구를 기다리는 시간은 10초, 승인한 호출을 기다리는 시간은 60초다
 - 외부에서 온 글을 결과에 담을 때 길이를 자른다
@@ -315,7 +315,7 @@ root 빌드 정의를 플러그인 inventory에 넣거나 `*/dist/*`를 통째�
 
 ### CI에서 확인하는 범위
 
-`scripts/ci/check-connector-package.ts`는 정확한 생성 entry를 비운 checkout에서 실제 Docker 빌드를 실행한다.
+`scripts/ci/release/check-connector-package.ts`는 정확한 생성 entry를 비운 checkout에서 실제 Docker 빌드를 실행한다.
 이미지에서 실행 없이 꺼낸 묶음을 검증하고 entry를 작업 트리에 놓는다. 각 패키지의 `test`와 `check:bundle`은 먼저 소스로 entry를 빌드한다. 네이버의 macOS 합성 시험도 Docker 안에서 entry를 빌드한다. 기존 HTTP 대역과 실제 entry의 SDK stdio 검사, `check:bundle`을 실행한 뒤 Docker entry와 로컬 entry를 바이트로 대조한다.
 runner에서 별도로 만든 전체 묶음과 Docker 출력의 manifest 및 모든 파일을 대조해 빌드 환경 차이도 확인한다.
 검사가 성공하면 새 checkout에 빌드한 entry를 남겨 후속 Hermes 검사에서 실행한다. 원래 있던 entry는 보존하고, 실패하면 원래 파일 상태로 돌린다. Git index는 바꾸지 않는다.
@@ -326,7 +326,7 @@ CI에는 새 권한이나 secret, 묶음 artifact, Release를 추가하지 않�
 
 `hermes/tests/connectors/test_connectors_contract.py` 가 `connectors/` 바로 아래 디렉터리를 모두 찾아 아래를 본다. 안에 `plugin/assistant.json` 을 둔 서비스 전용 모듈은 뺀다.
 CI 의 `hermes` job 과 `scripts/dev/check-local.ts` 가 돌린다. 플러그인을 더하면 검사 대상이 된다.
-`node scripts/checks/check-connectors.ts` 는 플러그인마다 lockfile 설치, 타입 검사, 전용 테스트과 실제 entry의 stdio 계약, 묶음 파일 재현성을 확인한다. 빈 `dist`의 새 checkout에서도 같은 명령으로 빌드하고 검사한다.
+`node scripts/checks/plugins/check-connectors.ts` 는 플러그인마다 lockfile 설치, 타입 검사, 전용 테스트과 실제 entry의 stdio 계약, 묶음 파일 재현성을 확인한다. 빈 `dist`의 새 checkout에서도 같은 명령으로 빌드하고 검사한다.
 전용 시험은 각 플러그인의 `tests/` 에 모으고, 여러 플러그인에 걸친 계약 검사만 `hermes/tests/connectors/` 에 둔다. 플러그인의 `tests/` 에 둔 Python 은 실행되는 코드가 아니어서 표준 라이브러리만 쓰는 검사에서 뺀다.
 
 | 보는 것 | 어긋나면 |
@@ -376,7 +376,7 @@ CI 의 `hermes` job 과 `scripts/dev/check-local.ts` 가 돌린다. 플러그인
 
 **올리는 때**: PR 은 버전과 `CHANGELOG.md` 를 고치지 않는다. 설치되는 파일을 바꾸면 아래 "바뀐 점 조각" 하나를 더하고, 버전은 머지 뒤 버전 PR 이 올린다.
 PR 이 버전을 미리 정하면 같은 플러그인을 고친 PR 끼리 버전과 `CHANGELOG.md` 가 계속 충돌했다(사용자 결정 2026-12-09). 계약 변경 조각([`contracts/README.md`](../contracts/README.md))과 같은 방식이다.
-`scripts/checks/check-plugin-versions.ts` 가 PR 의 base 와 비교해 조각이 빠졌거나 버전, `CHANGELOG.md` 를 직접 고친 PR 을 막는다.
+`scripts/checks/plugins/check-plugin-versions.ts` 가 PR 의 base 와 비교해 조각이 빠졌거나 버전, `CHANGELOG.md` 를 직접 고친 PR 을 막는다.
 설치되는 파일은 플러그인 폴더의 파일 가운데 `tests/` 아래, `*.test.ts`, 폴더 root 의 `.md` 와 `.gitignore`, `docs/` 아래가 아닌 것 모두다. 스킬의 `.md` 와 의존성 파일도 든다.
 커리어는 `connectors/career/` 아래 `plugin/` 밖의 파일(`scripts/`, `config/`, `public/`)도 로컬 실행기 묶음에 들어가 같이 본다. 그쪽은 테스트 파일과 `.md` 만 뺀다.
 `package.ts` 같은 여러 플러그인이 함께 쓰는 묶음 도구는 대상이 아니다. base 에 그 플러그인의 버전이나 `CHANGELOG.md` 가 없으면 비교하지 않는다(새 플러그인과 첫 기록). 이때는 PR 이 첫 버전과 첫 항목을 직접 쓴다.
@@ -392,8 +392,8 @@ PR 이 버전을 미리 정하면 같은 플러그인을 고친 PR 끼리 버전
 한 PR 에 조각 하나를 기본으로 둔다. 의존성 갱신 PR(Dependabot)처럼 작성자가 조각을 쓰지 못하는 PR 은 머지 전에 코디네이터가 조각을 더한다. main 에 들어간 조각은 고치거나 지우지 않는다.
 
 **버전 PR**: main 에 조각이 들어오면 `.github/workflows/version-plugin.yml` 이 계약 버전 봇과 같은 App 으로 `plugin-version` 브랜치의 PR 하나를 연다. CI 를 통과하면 계약 버전 PR 처럼 `version-automerge.yml` 이 머지하고, 조건에 맞지 않으면 까닭을 PR 댓글로 남긴다. 조건은 [API 계약 설계](../docs/features/platform/api-contracts/design.md) 의 "버전과 변경 기록" 이 갖는다.
-그 PR 은 `node scripts/checks/plugin-changes.ts apply` 의 결과만 담는다. 조각이 main 에 들어온 순서대로 조각마다 등급만큼 버전을 한 칸 올리고, 그날 날짜로 `CHANGELOG.md` 맨 위에 그 조각의 줄을 항목으로 쓴 뒤 조각을 지운다. 커리어의 `package.json` 과 서버 버전처럼 정의 파일과 같은 값인 자리도 함께 올린다.
-버전과 바뀐 점을 담는 연결 카탈로그 계약 자료 `test/resources/connector-argument-catalog.json` 도 `scripts/checks/plugin-version-apply.ts` 가 함께 다시 만든다. 버전 검사는 이 파일을 apply 결과 밖이어도 받고, 내용은 hermes-python 의 producer 대조 테스트가 본다.
+그 PR 은 `node scripts/checks/plugins/plugin-changes.ts apply` 의 결과만 담는다. 조각이 main 에 들어온 순서대로 조각마다 등급만큼 버전을 한 칸 올리고, 그날 날짜로 `CHANGELOG.md` 맨 위에 그 조각의 줄을 항목으로 쓴 뒤 조각을 지운다. 커리어의 `package.json` 과 서버 버전처럼 정의 파일과 같은 값인 자리도 함께 올린다.
+버전과 바뀐 점을 담는 연결 카탈로그 계약 자료 `test/resources/connector-argument-catalog.json` 도 `scripts/checks/plugins/plugin-version-apply.ts` 가 함께 다시 만든다. 버전 검사는 이 파일을 apply 결과 밖이어도 받고, 내용은 hermes-python 의 producer 대조 테스트가 본다.
 버전 PR 이 머지되기 전에 배포하면 화면에는 그동안 옛 버전과 옛 바뀐 점이 보인다. 배포와 다시 설치는 버전을 비교하지 않으므로 동작은 같다.
 조각이 main 에 들어왔는데 버전 PR 이 열리지 않으면 Actions 의 "플러그인 버전" 실행 기록을 본다. 정의 파일의 버전이 깨졌거나 조각 꼴이 틀리면 apply 가 실패한다.
 

@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { fastPlan } from "./check-local-select.ts";
+import { fastPlan } from "./check-local/check-local-select.ts";
 
 const repo = fileURLToPath(new URL("../../", import.meta.url));
 const inputs = [
@@ -57,11 +57,11 @@ function fixture() {
   mkdirSync(join(root, "browser-image"));
   for (const name of inputs) put(name, "baseline");
   for (const name of [
-    "check-public-safe",
-    "quality",
-    "check-mysql-migration",
-    "check-connectors",
-    "check-plugin-versions",
+    "repo/check-public-safe",
+    "repo/quality",
+    "migrations/check-mysql-migration",
+    "plugins/check-connectors",
+    "plugins/check-plugin-versions",
   ])
     put(`scripts/checks/${name}.ts`, "process.exit(0);\n");
   function git(...args: string[]) {

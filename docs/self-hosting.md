@@ -7,7 +7,7 @@ Hermes 에 설치하는 묶음과 그때 받는 값은 [`hermes/README.md`](../h
 
 ## 기술 스택
 
-버전은 이 문서에 적지 않는다. 런타임은 루트 `.tool-versions`, backend 라이브러리는 `backend/gradle/libs.versions.toml`, web 라이브러리는 `web/package.json`, MySQL 은 `scripts/checks/check-mysql-migration.ts` 의 이미지가 갖는다.
+버전은 이 문서에 적지 않는다. 런타임은 루트 `.tool-versions`, backend 라이브러리는 `backend/gradle/libs.versions.toml`, web 라이브러리는 `web/package.json`, MySQL 은 `scripts/checks/migrations/check-mysql-migration.ts` 의 이미지가 갖는다.
 
 | 대상 | 선택 |
 | --- | --- |
