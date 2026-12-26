@@ -7,7 +7,7 @@
 | `backend/` | Control Plane. Gradle 모듈 `shared`, `user`, `core`, `quality`, `admin`, `app` 과 그 문서 | 서비스마다의 기능 |
 | `web/` | Next.js 화면과 서버 라우트, 공용과 관리자 패키지, 웹 테스트 | 서비스마다의 기능 |
 | `hermes/` | Hermes 에 설치하는 plugin 과 profile 틀, 모델 provider 선언 | 플러그인, Hermes core 의 수정 |
-| `connectors/` | 플러그인과 그 배포 묶음 | 공통 장치 |
+| `connectors/` | 플러그인과 그 배포 묶음. 여러 플러그인이 함께 쓰는 코드는 `core/` 에 둔다 | Control Plane 과 웹, Hermes plugin 의 공통 장치 |
 | `browser-image/` | 사용자마다 하나씩 띄우는 브라우저의 이미지와 그 안의 서비스 | |
 | `contracts/` | Control Plane API 의 OpenAPI 계약 | 구현 |
 | `docs/` | 여러 모듈에 걸친 문서와 기능 문서. 모듈 하나의 문서는 그 모듈의 `docs/` 에 둔다 | 운영 절차와 운영 값 |
@@ -21,7 +21,7 @@
 
 ## 새 파일을 둘 자리
 
-1. 서비스 하나에만 쓰는 도구, 스킬, 선언은 `connectors/` 의 그 플러그인에 둔다. 공통 장치는 `backend/`, `web/`, `hermes/plugins/` 에 둔다. 가르는 기준은 아래 「Control Plane 과 플러그인이 맡는 것」 이다.
+1. 서비스 하나에만 쓰는 도구, 스킬, 선언은 `connectors/` 의 그 플러그인에 둔다. 여러 플러그인이 함께 쓰는 코드는 `connectors/core/` 에 두고, 실행 파일에 묶이면 `runtime/`, 빌드와 검사에만 쓰면 `bundle/` 로 나눈다. 공통 장치는 `backend/`, `web/`, `hermes/plugins/` 에 둔다. 가르는 기준은 아래 「Control Plane 과 플러그인이 맡는 것」 이다.
 2. 한 모듈만 쓰는 파일은 그 모듈에 둔다. 모듈 안의 자리는 위 하위 문서가 정한다.
 3. 테스트는 확인하는 대상의 모듈에 두고, 여러 모듈의 파일을 읽으면 `test/repo/` 에 둔다. 아래 「화면을 검증하는 방법」 의 표를 본다.
 4. 문서는 아래 「문서를 둘 자리」 를 따른다.
