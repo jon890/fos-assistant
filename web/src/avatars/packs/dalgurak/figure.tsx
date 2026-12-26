@@ -46,20 +46,16 @@ function EyeDrawers({ pearl }: { pearl: string }) {
           strokeWidth="1.5"
         />
         <circle cx="41" cy="51" r="8.4" fill="var(--dalgurak-brass)" />
-        <circle
-          className="dalgurak-eye dalgurak-pupil"
-          cx="41"
-          cy="51"
-          r="4.6"
-          fill="var(--dalgurak-ink)"
-        />
-        <circle
-          className="dalgurak-pupil"
-          cx="42.8"
-          cy="49"
-          r="1.5"
-          fill="var(--dalgurak-paper)"
-        />
+        <g className="dalgurak-pupil">
+          <circle
+            className="dalgurak-eye"
+            cx="41"
+            cy="51"
+            r="4.6"
+            fill="var(--dalgurak-ink)"
+          />
+          <circle cx="42.8" cy="49" r="1.5" fill="var(--dalgurak-paper)" />
+        </g>
       </g>
       <g className="dalgurak-drawer-right">
         <rect
@@ -81,20 +77,16 @@ function EyeDrawers({ pearl }: { pearl: string }) {
           strokeWidth="1.5"
         />
         <circle cx="79" cy="51" r="8.4" fill="var(--dalgurak-brass)" />
-        <circle
-          className="dalgurak-eye dalgurak-pupil"
-          cx="79"
-          cy="51"
-          r="4.6"
-          fill="var(--dalgurak-ink)"
-        />
-        <circle
-          className="dalgurak-pupil"
-          cx="80.8"
-          cy="49"
-          r="1.5"
-          fill="var(--dalgurak-paper)"
-        />
+        <g className="dalgurak-pupil">
+          <circle
+            className="dalgurak-eye"
+            cx="79"
+            cy="51"
+            r="4.6"
+            fill="var(--dalgurak-ink)"
+          />
+          <circle cx="80.8" cy="49" r="1.5" fill="var(--dalgurak-paper)" />
+        </g>
       </g>
     </>
   );
