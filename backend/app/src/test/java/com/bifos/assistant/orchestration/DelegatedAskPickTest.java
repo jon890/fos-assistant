@@ -9,10 +9,12 @@ import com.bifos.assistant.connector.offer.application.ProductOffers;
 import com.bifos.assistant.connector.offer.domain.LastChoice;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
+import com.bifos.assistant.orchestration.delegation.application.DelegationRuns;
 import com.bifos.assistant.orchestration.subtask.application.DelegatedAskOpening;
 import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
 import com.bifos.assistant.orchestration.subtask.application.WorkViews;
 import com.bifos.assistant.orchestration.subtask.application.dto.AskState;
+import com.bifos.assistant.orchestration.subtask.application.dto.SubtaskStopResult;
 import com.bifos.assistant.orchestration.subtask.application.port.SubtaskWaits;
 import com.bifos.assistant.orchestration.subtask.domain.AskContent;
 import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
@@ -24,11 +26,14 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.DelegatedAskRepository;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -85,6 +90,9 @@ class DelegatedAskPickTest extends SubtaskTestSupport {
 
     @Autowired
     TransactionTemplate transactions;
+
+    @Autowired
+    DelegationRuns delegationRuns;
 
     private AgentExecution origin;
     private Long workId;
@@ -793,8 +801,22 @@ class DelegatedAskPickTest extends SubtaskTestSupport {
     }
 
 
+    /**
+     * 문에 붙잡혀 도는 실행과 함께 줄을 그만둔다. 그만두기는 도는 실행이 끝나기를 기다리는데 대역은 문이 열려야 답한다. 그래서 중지 표시가 켜진 것을 본 뒤 문을 열어
+     * 중지를 받은 Hermes 처럼 끝낸다. 표시보다 먼저 열면 그 실행이 그만두기 전에 끝나 버린다.
+     */
     private void stop(DelegatedSubtask line) {
-        scheduler.stopSubtask(dad.id(), origin.conversationId(), workId, line.id());
+        AgentExecution running = executions.findById(row(workId, 0).currentExecutionId()).orElseThrow();
+        CompletableFuture<Void> opened = CompletableFuture.runAsync(() -> {
+            eventually(() -> delegationRuns.stopping(running), "도는 실행에 중지 표시가 켜진다");
+            gates.values().forEach(CountDownLatch::countDown);
+        });
+
+        assertThat(scheduler.stopSubtask(dad.id(), origin.conversationId(), workId, line.id())).isEqualTo(SubtaskStopResult.STOPPED);
+
+        opened.join();
+        eventually(() -> executions.findById(running.id()).orElseThrow().status() == ExecutionStatus.CANCELLED, "그만둔 실행이 취소로 끝난다");
+        assertThat(status()).isEqualTo(SubtaskStatus.STOPPED);
     }
 
 

@@ -1943,11 +1943,9 @@ test(
       );
       assert.equal(
         (await perform([step(0, "type", { text: "바뀜" })])).done,
-        1,
+        0,
       );
-      const { elements } = (await driver.read()) as { elements: Element[] };
-      assert.ok(elements.some((each) => each.effect === "locked"));
-      assert.equal(await page.getByLabel("이름").inputValue(), "바뀜");
+      assert.equal(await page.getByLabel("이름").inputValue(), "홍길동");
     } finally {
       await browser.close();
     }
@@ -2131,7 +2129,7 @@ test(
           await article.perform(
             article.step("로그인", "click", { effect: "approved" }),
           ),
-          1,
+          0,
         );
       }
       const auth = await read();
@@ -2544,7 +2542,7 @@ test(
 );
 
 test(
-  "라디오와 체크 칸은 이름에 유효기간이 들어도 누를 수 있고, 같은 양식에 비밀번호나 유효기간을 적는 칸이 있거나 결제 화면이면 계속 잠근다",
+  "라디오와 체크 칸은 이름에 유효기간이 들거나 같은 양식에 비밀번호 칸이 있어도 고를 수 있고, 비밀번호 양식의 이름 칸과 제출 단추도 다룰 수 있다. 비밀 칸, 돈이나 본인 확인으로 이어지는 양식, 결제와 주문서 화면은 계속 잠근다",
   { skip: !process.env.TEST_CHROMIUM },
   async () => {
     const { chromium, selectors } = await import("playwright-core");
@@ -2578,9 +2576,9 @@ test(
       const choices = `<label><input type="radio" name="kind">선택 발급</label>
         <label><input type="radio" name="valid">유효기간 표시</label>
         <label><input type="checkbox" name="home">세대 구성 정보</label>`;
-      for (const [field, locked] of [
+      for (const [field, secret] of [
         ["", false],
-        ['<label>비밀번호<input type="password"></label>', false],
+        ['<label>비밀번호<input type="password"></label>', true],
         ["<label>카드 유효기간<input></label>", true],
       ] as const) {
         await page.setContent(
@@ -2596,7 +2594,9 @@ test(
         for (const [idx, row] of rows.entries())
           assert.equal(
             raw.elements[idx].effect === "locked",
-            locked || row.label === "비밀번호",
+            secret &&
+              !/발급|표시|정보/.test(row.label) &&
+              !(row.label === "신청하기" && field.includes("password")),
             field + " " + row.label,
           );
         for (const row of rows.filter((each) =>
@@ -2609,10 +2609,483 @@ test(
             documentUrl: raw.url,
             document: raw.document,
           });
-          assert.equal(result.done, locked ? 0 : 1, field + " " + row.label);
+          assert.equal(result.done, 1, field + " " + row.label);
         }
-        assert.equal(await page.locator(":checked").count(), locked ? 0 : 3);
+        assert.equal(await page.locator(":checked").count(), 3);
+        const submit = rows.find((each) => each.label === "신청하기")!;
+        const sent = await run(driver, {
+          ...request([
+            { action: "click", target: targetRow(submit), effect: "write" },
+          ]),
+          documentUrl: raw.url,
+          document: raw.document,
+        });
+        assert.equal(
+          sent.done,
+          field.includes("유효기간") ? 0 : 1,
+          "카드 칸이 든 양식의 제출 단추만 사람이 누른다: " + field,
+        );
       }
+      // 고르는 칸처럼 꾸민 제출 단추는 고르기가 아니라 제출이다. 결제로 보내는 양식의 칸도 열지 않는다
+      const password = '<label>비밀번호<input type="password"></label>';
+      const effects = async (body: string, purchaseAssigned = false) => {
+        await page.setContent("<!doctype html>" + body);
+        const seen = (await page.evaluate(
+          pageExpression({ op: "read", purchaseAssigned }),
+        )) as { elements: Element[] };
+        return seen.elements
+          .filter((el) => el.label !== "비밀번호")
+          .map((el) => el.effect === "locked");
+      };
+      const agree = '<label><input type="checkbox">안내 받기</label>';
+      assert.deepEqual(
+        await effects(
+          `<form>${password}<button role="checkbox" aria-checked="false">바로 신청</button>${agree}</form>`,
+        ),
+        [true, false],
+      );
+      assert.deepEqual(
+        await effects(
+          `<form action="https://apply.example.org/checkout">${password}${agree}</form>`,
+        ),
+        [true],
+      );
+      // role 로 만든 칸에는 form 이 없다. 제출 단추 안에 있거나 결제로 보내는 양식 안에 있으면 조상을 보고 잠근다
+      const role = '<div role="checkbox" aria-checked="false">안내 받기</div>';
+      assert.deepEqual(
+        await effects(
+          `<form>${password}<button><span role="checkbox" aria-checked="false">동의하고 신청</span></button></form>`,
+        ),
+        [false, true],
+      );
+      assert.deepEqual(
+        await effects(
+          `<form action="https://apply.example.org/checkout">${password}${role}</form>`,
+        ),
+        [true],
+      );
+      assert.deepEqual(await effects(`<form>${password}${role}</form>`), [
+        false,
+      ]);
+      // 비밀번호 칸과 한 양식인 단추는 제출 단추까지 연다. 돈이나 본인 확인으로 이어지는 양식과 키패드는 열지 않는다
+      const buttons =
+        '<button type="button">중복 확인</button><button>신청하기</button>';
+      const group = '<div role="radio" aria-checked="false">문자</div>';
+      const pay = 'action="https://apply.example.org/checkout"';
+      for (const [name, body, expected] of [
+        ["신청서", `<form>${password}${buttons}</form>`, [false, false]],
+        [
+          "form 없이 묶은 신청서",
+          `<fieldset>${password}${buttons}</fieldset>`,
+          [false, false],
+        ],
+        [
+          "양식 밖에서 form 속성으로 묶은 제출 단추",
+          `<form id="f">${password}</form><p>안내</p><button form="f">신청하기</button>`,
+          [false],
+        ],
+        [
+          "결제 주소로 보내는 양식",
+          `<form ${pay}>${password}${agree}${role}${group}${buttons}</form>`,
+          [true, true, true, true, true],
+        ],
+        [
+          "제출 단추만 결제 주소로 보내는 양식",
+          `<form>${password}<button form${pay}>신청하기</button></form>`,
+          [true],
+        ],
+        [
+          "보안 코드를 비밀번호 칸으로 만든 양식",
+          `<form><label>CVC<input type="password"></label>${buttons}</form>`,
+          [true, true, true],
+        ],
+        [
+          "카드번호 칸이 함께 있는 양식",
+          `<form>${password}<label>카드번호<input></label>${buttons}</form>`,
+          [true, true, true],
+        ],
+        // 로그인과 본인 확인의 인증 화면은 비서가 단추를 누르고, 번호 칸에는 넣지 않는다
+        [
+          "인증번호 화면",
+          `<form><label>인증번호<input></label>${buttons}</form>`,
+          [true, false, false],
+        ],
+        [
+          "form 없는 인증번호 칸 옆의 확인 단추",
+          `<label>인증번호<input></label><button>확인</button>`,
+          [true, false],
+        ],
+        [
+          "결제 인증번호 화면",
+          `<form><label>결제 인증번호<input></label>${buttons}</form>`,
+          [true, true, true],
+        ],
+        [
+          "계좌 비밀번호가 함께 있는 인증번호 화면",
+          `<form><label>인증번호<input></label><label>계좌 비밀번호<input type="password"></label>${buttons}</form>`,
+          [true, true, true, true],
+        ],
+        [
+          "키패드가 옆에 뜬 인증번호 화면",
+          `<form><label>인증번호<input></label>${buttons}</form><div><button>1</button><button>2</button></div>`,
+          [true, true, true, true, true],
+        ],
+        // 뜻이 분명하지 않은 비밀번호 칸이다. 이름을 늘어놓아 막지 않으므로 처음 보는 이름도 잠긴다
+        ...[
+          '<label>계좌 비밀번호<input type="password"></label>',
+          '<label>간편 비밀번호<input type="password"></label>',
+          '<label>승인 비밀번호<input type="password"></label>',
+          '<label>Transfer password<input type="password"></label>',
+          '<label>모임 비밀번호<input type="password"></label>',
+          '<label>비밀번호<input type="password" placeholder="숫자 4자리"></label>',
+          '<label>비밀번호<input type="password" name="accountPin"></label>',
+          '<label>비밀번호<input type="password" name="transferPw"></label>',
+          '<label>비밀번호<input type="password" name="user_card_pw"></label>',
+          '<input type="password" name="user[password]">',
+          '<input type="password">',
+          '<input type="password" name="password" autocomplete="current-password">',
+          '<p>핀 번호 입력</p><div><div><input type="password" name="pw"></div></div>',
+          '<h2>계좌 비밀번호 입력</h2><div><div><input type="password"></div></div>',
+          '<h2>이체 비밀번호 입력</h2><div><div><label>비밀번호<input type="password"></label></div></div>',
+          '<table><tr><th>카드 비밀번호</th><td><input type="password" name="password"></td></tr></table>',
+          '<label>비밀번호<input type="password"></label><label>승인 비밀번호<input type="password"></label>',
+        ].map(
+          (field) =>
+            [
+              field,
+              `<form>${field}<label>이름<input></label>${buttons}</form>`,
+              null,
+            ] as const,
+        ),
+        ...["a href='#'", "div onclick='1'"].map(
+          (key) =>
+            [
+              `${key} 로 만든 키패드`,
+              `<form>${password}<p>${[1, 2, 3].map((n) => `<${key}>${n}</${key.split(" ")[0]}>`).join("")}</p>${buttons}</form>`,
+              null,
+            ] as const,
+        ),
+        ...[
+          '<h1>글쓰기</h1><label>비밀번호<input type="password" name="password"></label>',
+          '<table><tr><th>비밀번호 *</th><td><input type="password" name="pwd"></td></tr></table>',
+          '<div>비밀번호</div><div><input type="password"></div>',
+          `<h1>회원 가입</h1><label>새 비밀번호 (필수)<input type="password" autocomplete="new-password"></label>
+            <label>비밀번호 확인<input type="password" name="password_confirm" placeholder="비밀번호를 다시 입력해 주세요"></label>`,
+          '<label>Password<input type="password" placeholder="Enter your password"></label>',
+          ...[
+            "user[password]",
+            "wr_password",
+            "member_pw2",
+            "signupPwdCheck",
+          ].map(
+            (key) =>
+              `<label>비밀번호<input type="password" name="${key}"></label>`,
+          ),
+        ].map(
+          (field) =>
+            [
+              field,
+              `<form>${field}<label>이름<input></label>${buttons}</form>`,
+              "open",
+            ] as const,
+        ),
+        [
+          "이름과 연락처, 남길 말이 있는 신청서",
+          `<form>${password}<label>이름<input></label><label>통신사<select><option>가</option></select></label>
+            <label>연락처<input type="tel"></label><label>남길 말<textarea></textarea></label>${buttons}</form>`,
+          [false, false, false, false, false, false],
+        ],
+        [
+          "결제 주소로 보내는 양식의 이름",
+          `<form ${pay}>${password}<label>이름<input></label></form>`,
+          [true],
+        ],
+        // 비밀번호 칸마다 이름 없는 보기 아이콘이 붙은 가입 양식이다. 아이콘이 한데 모이면 키패드일 수 있어 잠근다
+        ...["button type='button'", "a href='#'"].flatMap((tag) => {
+          const icon = `<${tag} style="display:inline-block;width:20px;height:20px"></${tag.split(" ")[0]}>`;
+          const field = (label: string, icons: string) =>
+            `<div><label>${label}<input type="password" autocomplete="new-password"></label>${icons}</div>`;
+          return [
+            [
+              `칸마다 보기 아이콘이 있는 양식 ${tag}`,
+              `<form>${field("비밀번호", icon)}${field("비밀번호 확인", icon)}<label>이름<input></label>${buttons}</form>`,
+              "open",
+            ],
+            [
+              `이름 없는 단추가 한 칸에 모인 양식 ${tag}`,
+              `<form>${field("비밀번호", icon.repeat(3))}${buttons}</form>`,
+              null,
+            ],
+            [
+              `이름 없는 단추가 칸 밖에 하나씩 나뉜 양식 ${tag}`,
+              `<form>${field("비밀번호", "")}<div>${`<span>${icon}</span>`.repeat(3)}</div>${buttons}</form>`,
+              null,
+            ],
+          ] as const;
+        }),
+        ...["1", "", null].flatMap((alt) => {
+          const keys = [1, 2, 3]
+            .map(
+              (n) =>
+                `<input type="image" style="width:20px;height:20px"${alt === null ? "" : ` alt="${alt && n}"`}>`,
+            )
+            .join("");
+          return [
+            [
+              `양식 안의 그림 입력 키패드 alt=${alt}`,
+              `<form>${password}<div>${keys}</div>${buttons}</form>`,
+              null,
+            ],
+            [
+              `양식 옆의 그림 입력 키패드 alt=${alt}`,
+              `<form>${password}</form><div>${keys}</div>`,
+              null,
+            ],
+            [
+              `따로 뜬 그림 입력 키패드 alt=${alt}`,
+              `<form>${password}</form><p>안내</p><div style="position:fixed;top:200px">${keys}</div>`,
+              null,
+            ],
+          ] as const;
+        }),
+        [
+          "그림 제출 단추 하나만 있는 신청서",
+          `<form>${password}<label>이름<input></label><input type="image" alt="신청하기" style="width:20px;height:20px"></form>`,
+          [false, false],
+        ],
+        // 키가 아홉 개를 넘게 모이면 이름과 만든 방법을 보지 않고 양식째 잠근다
+        ...(
+          [
+            ["숫자 1", (d: number) => `숫자 ${d}`],
+            ["1번", (d: number) => `${d}번`],
+            ["1 버튼", (d: number) => `${d} 버튼`],
+            ["키패드 1", (d: number) => `키패드 ${d}`],
+            ["일", (d: number) => "영일이삼사오육칠팔구"[d]],
+            ["one", (d: number) => `key ${"abcdefghij"[d]}`],
+            ["1", (d: number) => `${d}`],
+          ] as const
+        ).flatMap(([name, nameOf]) =>
+          (
+            [
+              ["button type=button", "글자"],
+              ["button type=button", "aria"],
+              ["button type=button", "그림"],
+              ["a href='#'", "글자"],
+              ["a href='#'", "aria"],
+              ["div role=button", "글자"],
+              ["div onclick=1", "글자"],
+              ["div tabindex=0", "글자"],
+              ["div class=pointer", "글자"],
+              ["div", "글자"],
+              ["input type=button", "value"],
+              ["input type=reset", "value"],
+              ["input type=image", "alt"],
+            ] as const
+          ).map(([tag, how]) => {
+            const keys = Array.from({ length: 10 }, (_, digit) => {
+              const label = nameOf(digit);
+              const style = `style="display:inline-block;width:36px;height:36px${tag.includes("pointer") ? ";cursor:pointer" : ""}"`;
+              if (how === "value" || how === "alt")
+                return `<${tag} ${how}="${label}" ${style}>`;
+              const inner = {
+                글자: label,
+                aria: "",
+                그림: `<img alt="${label}" width="20" height="20">`,
+              }[how];
+              return `<${tag} ${how === "aria" ? `aria-label="${label}"` : ""} ${style}>${inner}</${tag.split(" ")[0]}>`;
+            }).join("");
+            return [
+              `열 개짜리 키패드 ${name} ${tag} ${how}`,
+              `<form>${password}<div style="width:130px">${keys}</div>${buttons}</form>`,
+              null,
+            ] as const;
+          }),
+        ),
+        // 양식이나 키패드를 감싼 상자가 누르기를 받아도 안의 키를 센다
+        ...(
+          [
+            ['<div role="dialog" tabindex="-1">', "<div>"],
+            ['<div onclick="1">', "<div>"],
+            ["<div>", '<div tabindex="-1">'],
+            ["<div>", '<div onclick="1">'],
+          ] as const
+        ).flatMap(([outer, inner]) =>
+          ["", ";cursor:pointer"].map((cursor) => {
+            const keys = Array.from(
+              { length: 10 },
+              (_, digit) =>
+                `<div style="display:inline-block;width:36px;height:36px${cursor}">숫자 ${digit}</div>`,
+            ).join("");
+            return [
+              `상자로 감싼 키패드 ${outer} ${inner} ${cursor}`,
+              `${outer}<form>${password}${inner}${keys}</div>${buttons}</form></div>`,
+              null,
+            ] as const;
+          }),
+        ),
+        // 누를 수 있다고 표시된 요소는 크기와 감싼 것에 상관없이 센다
+        ...(
+          [
+            ["button type='button'", ""],
+            ["a href='#'", ""],
+            ["div role='button'", ""],
+            ["input readonly onclick='1' aria-label='키'", "입력"],
+          ] as const
+        ).flatMap(([tag, field]) => {
+          const pad = (width: (digit: number) => number) =>
+            Array.from({ length: 10 }, (_, digit) => {
+              const open = `<${tag} style="display:inline-block;width:${width(digit)}px;height:36px">`;
+              return field
+                ? open
+                : `${open}숫자 ${digit}</${tag.split(" ")[0]}>`;
+            }).join("");
+          const even = pad(() => 36);
+          return [
+            ["label 로 감싼", `${password}<label>${even}</label>`],
+            [
+              "비밀번호 칸과 한 label 에 든",
+              `<label>비밀번호<input type="password">${even}</label>`,
+            ],
+            ["메뉴 안의", `${password}<nav>${even}</nav>`],
+            ["둘만 넓은", password + pad((digit) => (digit % 5 ? 36 : 110))],
+            ["너비가 모두 다른", password + pad((digit) => 30 + digit * 25)],
+          ].map(
+            ([name, body]) =>
+              [
+                `${name} 키패드 ${tag}`,
+                `<form>${body}${buttons}</form>`,
+                null,
+              ] as const,
+          );
+        }),
+        [
+          "단추 하나하나에 숨은 요소가 든 키패드",
+          `<form>${password}${`<button type="button">키<i hidden tabindex="0"></i></button>`.repeat(10)}${buttons}</form>`,
+          null,
+        ],
+        // 키가 아닌 것이 여럿 있는 보통 양식은 그대로 열린다
+        ...(
+          [
+            [
+              "필수 표시가 많은 양식",
+              Array.from(
+                { length: 12 },
+                (_, i) => `<div><span>항목 ${i}</span><em>*</em><input></div>`,
+              ).join(""),
+            ],
+            [
+              "짧은 항목 이름을 세로로 늘어놓은 양식",
+              [..."가나다라마바사아자차"]
+                .map(
+                  (word) =>
+                    `<div><div style="display:inline-block;width:80px">${word}명</div><input></div>`,
+                )
+                .join(""),
+            ],
+            [
+              "시간표가 든 양식",
+              `<table><tr><th>요일</th><th>시각</th><th>강의실</th></tr>${[..."월화수목"].map((day, i) => `<tr><td>${day}요일</td><td>1${i}:00</td><td>30${i}호</td></tr>`).join("")}</table>`,
+            ],
+            [
+              "줄 번호가 있는 표가 든 양식",
+              `<table>${Array.from({ length: 12 }, (_, i) => `<tr><td>${i + 1}</td><td>과목 이름이 조금 긴 줄</td></tr>`).join("")}</table>`,
+            ],
+            [
+              "펼친 선택지가 있는 양식",
+              `<ul role="listbox">${Array.from({ length: 12 }, (_, i) => `<li role="option" style="cursor:pointer">${i + 10}</li>`).join("")}</ul>`,
+            ],
+            [
+              "단추가 여덟 개인 양식",
+              Array.from(
+                { length: 5 },
+                (_, i) =>
+                  `<button type="button" style="width:36px;height:36px">도구${i}</button>`,
+              ).join(""),
+            ],
+          ] as const
+        ).map(
+          ([name, body]) =>
+            [
+              name,
+              `<form>${password}${body}<label>이름<input></label>${buttons}</form>`,
+              "open",
+            ] as const,
+        ),
+        [
+          "양식 안의 숫자 키패드",
+          `<form>${password}<div>${[1, 2, 3].map((n) => `<button type="button">${n}</button>`).join("")}</div>${buttons}</form>`,
+          null,
+        ],
+      ] as const) {
+        const locks = await effects(body);
+        if (expected === "open")
+          // 이름과 단추 둘은 열리고, 이름표가 다른 비밀번호 칸만 잠긴다
+          assert.deepEqual(locks.slice(-3), [false, false, false], name);
+        else if (expected) assert.deepEqual(locks, expected, name);
+        else assert.ok(!locks.includes(false), name);
+      }
+      // 이름은 실제로 넣고, 비밀번호 칸에는 넣지 않는다. "비밀번호 보기" 로 글자가 보이게 된 칸도 같다
+      await page.setContent(
+        `<!doctype html><form>${password}<label>이름<input name="n"></label></form>`,
+      );
+      for (const [label, done] of [
+        ["이름", 1],
+        ["비밀번호", 0],
+      ] as const) {
+        const seen = (await driver.read()) as {
+          url: string;
+          document: string;
+          elements: Element[];
+        };
+        const row = screenRows(seen, publicUrl).find(
+          (each) => each.label === label,
+        )!;
+        const typed = await run(driver, {
+          ...request([
+            {
+              action: "type",
+              target: targetRow(row),
+              text: "홍길동",
+              effect: "write",
+            },
+          ]),
+          documentUrl: seen.url,
+          document: seen.document,
+        });
+        assert.equal(typed.done, done, label);
+      }
+      assert.equal(await page.locator("[name=n]").inputValue(), "홍길동");
+      assert.equal(await page.locator("[type=password]").inputValue(), "");
+      await page.evaluate(() => {
+        const field = document.querySelector("[type=password]")!;
+        field.setAttribute("type", "text");
+      });
+      const shown = (await driver.read()) as { elements: Element[] };
+      assert.equal(
+        shown.elements.find((el) => el.label === "비밀번호")?.effect,
+        "locked",
+        "보이게 바꾼 비밀번호",
+      );
+      // 읽기만 하는 범위의 누르기 종류를 주지 않는다. 이 양식의 단추는 늘 쓰기다
+      await page.setContent(
+        `<!doctype html><fieldset>${password}<button type="button" aria-expanded="false">더 보기</button>${buttons}</fieldset>`,
+      );
+      const plain = (await driver.read()) as { elements: Element[] };
+      assert.deepEqual(
+        plain.elements
+          .filter((el) => el.kind === "button")
+          .map((el) => el.effect),
+        ["blocked", "blocked", "blocked"],
+      );
+      for (const assigned of [false, true])
+        assert.deepEqual(
+          await effects(
+            `<h1>주문서</h1><form>${password}${agree}<button>결제하기</button></form>`,
+            assigned,
+          ),
+          [true, true],
+          "주문서는 구매를 맡긴 탭에서도 잠근다",
+        );
       // 카드번호가 든 선택지는 결제 제목이 있으면 결제 화면의 신호다
       await page.setContent(
         '<!doctype html><h1>결제 방법</h1><label><input type="checkbox">저장한 카드번호로 결제</label><button>다음</button>',

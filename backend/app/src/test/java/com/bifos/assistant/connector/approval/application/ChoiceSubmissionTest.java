@@ -1854,6 +1854,42 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
+    @ParameterizedTest(name = "대화의 비서가 주문서를 넘겼다 돌려받음={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("이미 승인한 카드가 있어 새 카드를 만들지 않았으면, 카드를 표시했다고 하지 않고 만들지 않은 까닭을 비서에게 준다")
+    void doesNotClaimNewCardWhenAlreadyApproved(boolean handed) {
+        approvedOnTab();
+        if (handed) {
+            assertThat(click(order("컵", 0, 19400, false), false)).as("오른 금액 확인").isFalse();
+            clock.advance(Duration.ofMinutes(1));
+            conversationSheetReturned();
+            offers.confirmPrice(user, id, onlyCard().lastChoice().revision(), true);
+            nextScreenTurn();
+            nextRun();
+        }
+
+        assertThat(candidates.receive(caller, cupListing())).contains("이미 승인한 카드", "새 카드를 만들지 않았다").doesNotContain("를 표시했다");
+
+        assertThat(onlyCard().lastChoice().stage()).as("승인한 카드는 그대로다").isEqualTo(ChoiceStage.CHOSEN);
+        assertThat(clicks).hasValue(0);
+    }
+
+
+    @Test
+    @DisplayName("승인한 카드의 기한이 지났어도 새 카드를 만들지 않았으면 카드를 표시했다고 하지 않고, 오른 금액의 확인을 기다리는 카드는 표시했다고 답한다")
+    void tellsWhetherApprovedCardStillNeedsPerson() {
+        approvedOnTab();
+        assertThat(click(order("컵", 0, 19400, false), false)).as("오른 금액 확인").isFalse();
+        assertThat(candidates.receive(caller, cupListing())).contains("를 표시했다");
+        offers.confirmPrice(user, id, onlyCard().lastChoice().revision(), true);
+
+        clock.advance(Duration.ofHours(2));
+
+        assertThat(candidates.receive(caller, cupListing())).contains("새 카드를 만들지 않았다").doesNotContain("를 표시했다");
+        assertThat(clicks).hasValue(0);
+    }
+
+
     @Test
     @DisplayName("금액 확인을 기다리는 사이 대화의 비서가 일반 카드로 넘긴 화면을 돌려받았으면, 오른 금액을 수락하고 새 탭에서 이어도 내역을 확인한 뒤에만 결제한다")
     void acceptingPriceThenNewTabChecksOrdersFirst() {
@@ -2689,6 +2725,28 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("결제를 두 번 제출하고 결과를 모르면 하위 작업과 비서가 받는 글에 두 번 제출했다고 적고, 한 번 제출했으면 횟수를 적지 않는다")
+    void tellsHowManyTimesSubmitted() {
+        choose(0);
+        click(order("컵", 0, 18900, true), true);
+        var first = expired();
+        assertThat(waits.failureResultReason(subtaskId, null).orElseThrow()).as("한 번 제출했을 때").contains("결제를 제출했고").doesNotContain("번 제출했다");
+        empty(first);
+        clock.advance(Duration.ofMinutes(1));
+        click(order("컵", 0, 18900, true), true);
+        var second = expired();
+
+        assertThat(flows.report(user.id(), conversationId(), caller.id(), second, new PaymentOrderReport(true, List.of(), true, true)))
+            .as("내역을 보고한 하위 작업이 받는 글").startsWith("결제를 2번 제출했다. ").contains("결제가 됐는지 확인하지 못했다");
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertThat(flows.report(user.id(), conversationId(), caller.id(), second, new PaymentOrderReport(true, List.of(), true, true)))
+            .as("닫힌 뒤 늦게 보고한 쪽이 받는 글").contains("결제를 2번 제출했다. 이 결제는 결과를 확인하지 못한 채 닫혔다");
+        assertThat(failedResult()).as("결과를 전하는 비서가 받는 글").contains("결제를 2번 제출했다. 이미 결제 제출을 시도했다");
+        assertThat(clicks).hasValue(2);
+    }
+
+
+    @Test
     @DisplayName("인증 만료 뒤 결제 내역을 읽지 못하면 다시 누르지 않고 결과 모름으로 둔다")
     void unreadableDoesNotRetry() {
         choose(0);
@@ -3351,8 +3409,8 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
     /** 구매 단계 기록에 남은 그 사이트의 단계다. 없으면 빈 글이다. */
     private String reached(String site) {
-        String json = jdbc.queryForObject("select purchase_reach from app_user where id = ?", String.class, user.id());
-        return json == null ? "" : JSON.readTree(json).path(site).path("stage").asString("");
+        return jdbc.queryForList("select stage from user_purchase_reach where user_id = ? and site = ?", String.class, user.id(), site).stream()
+            .findFirst().orElse("");
     }
 
 

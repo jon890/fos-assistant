@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.quality.domain.type.EvalCause;
 import com.bifos.assistant.quality.domain.type.EvalItemStatus;
+import com.bifos.assistant.quality.domain.type.EvalTurnState;
+import com.bifos.assistant.quality.domain.type.EvalTurnStep;
 import com.bifos.assistant.shared.contract.ReadOnlyContract;
 import io.swagger.v3.oas.models.media.Schema;
 import java.util.Arrays;
@@ -21,7 +23,9 @@ class EvalEnumContractTest {
     static Stream<Arguments> enums() {
         return Stream.of(
             Arguments.of("EvalCause", EvalCause.class),
-            Arguments.of("EvalItemStatus", EvalItemStatus.class));
+            Arguments.of("EvalItemStatus", EvalItemStatus.class),
+            Arguments.of("EvalTurnState", EvalTurnState.class),
+            Arguments.of("EvalTurnStep", EvalTurnStep.class));
     }
 
 

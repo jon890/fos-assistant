@@ -36,6 +36,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiFunction;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
@@ -124,11 +125,47 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
             return;
         }
         Instant since = first.paymentWaitSince();
-        if (since != null && !since.equals(resumedAfterView.put(rootId, since))) {
+        if (since != null && claim(rootId, since).filter(asked -> !asked.isBefore(since)).isEmpty()) {
             resume(rootId);
         } else {
             readOwnerAgain(first);
         }
+    }
+
+
+    /**
+     * 만료된 결제 화면의 내역을 읽을 차례에 사람이 카드를 마쳤다. 사람이 화면을 보느라 미룬 읽기가 있으면 지금 시킨다. 카드가 닫힌 뒤에 온 화면 닫힘은 아무 일도 시키지
+     * 않기 때문이다. 이미 시킨 읽기는 다시 시키지 않는다.
+     *
+     * @param before 마치기 전의 기다림 시각. 마침은 기다림 시각을 새로 적는다
+     */
+    public void finishedWhileReading(Long rootId, Instant before) {
+        ConnectorAction first = actions.findById(rootId).orElse(null);
+        Instant since = first == null ? null : first.paymentWaitSince();
+        if (since == null) {
+            return;
+        }
+        Optional<Instant> asked = claim(rootId, since);
+        if (asked.isEmpty() || asked.get().isBefore(since) && !asked.get().equals(before)) {
+            resume(rootId);
+        } else {
+            readOwnerAgain(first);
+        }
+    }
+
+
+    /**
+     * 그 기다림의 일을 시켰다고 적는다. 화면 닫힘과 마침이 함께 와도 앞선 기다림이 뒤의 것을 덮지 않는다.
+     *
+     * @return 그 전에 적어 둔 기다림 시각. 없으면 빈 값이다
+     */
+    private Optional<Instant> claim(Long rootId, Instant since) {
+        AtomicReference<Instant> asked = new AtomicReference<>();
+        resumedAfterView.compute(rootId, (id, before) -> {
+            asked.set(before);
+            return before == null || before.isBefore(since) ? since : before;
+        });
+        return Optional.ofNullable(asked.get());
     }
 
 
@@ -333,7 +370,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
             default -> null;
         };
         // 주문서 넘기기는 사람이 단추를 누른다. 나머지 종류는 비서가 제출한 뒤에만 묶음이 할 일로 내려간다
-        return fact == null ? null : (flow.kind() == PaymentKind.ORDER_SHEET ? "" : SUBMITTED) + fact + ENDED_RULE;
+        return fact == null ? null : (flow.kind() == PaymentKind.ORDER_SHEET ? "" : flow.submitCountFact() + SUBMITTED) + fact + ENDED_RULE;
     }
 
 
@@ -456,9 +493,9 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
         Instant at = flow.stoppedAt() == null ? flow.choice().current().sentAt() : flow.stoppedAt();
         return Reason.of(at, flow, switch (flow.phase()) {
             case DONE, PAYMENT_CONFIRMED -> confirmedText(flow);
-            case UNKNOWN -> SUBMITTED_UNKNOWN;
+            case UNKNOWN -> flow.submitCountFact() + SUBMITTED_UNKNOWN;
             case TODO_DONE, STOPPED -> endedText(flow);
-            case LOOKUP -> includeLookup ? "결제를 제출했고 결과를 확인하지 못했다. 다시 구매하지 않는다." : null;
+            case LOOKUP -> includeLookup ? flow.submitCountFact() + "결제를 제출했고 결과를 확인하지 못했다. 다시 구매하지 않는다." : null;
             default -> null;
         });
     }

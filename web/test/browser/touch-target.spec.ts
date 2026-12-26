@@ -1,5 +1,6 @@
 import type { Page } from "../../node_modules/@playwright/test/index.js";
 import { expect, test } from "./fixtures.ts";
+import { openStart } from "./helpers.ts";
 import { horizontalOverflow, openScreen, SCREENS } from "./screens.ts";
 import { touchProblems } from "./touch-targets.ts";
 
@@ -30,7 +31,7 @@ test("답을 받지 못한 질문 아래의 다시 시도와 복사, 답장 단�
 }, testInfo) => {
   if (testInfo.project.name === "mobile")
     await page.setViewportSize({ width: 360, height: 800 });
-  await page.goto("/");
+  await openStart(page);
   await page.getByRole("textbox", { name: "메시지" }).fill("빈 답 두 번 검사");
   await page.getByRole("button", { name: "보내기" }).click();
   const noAnswer = page.getByTestId("no-answer");

@@ -303,7 +303,7 @@ class NextStepHabitSubtaskTest extends SubtaskTestSupport {
 
     private AgentExecution delegate(AgentExecution origin, Agent target, String task) {
         DelegationKey key = DelegationKey.of(origin.profileName(), origin.hermesSessionId(), origin.hermesSessionId(), UUID.randomUUID().toString());
-        var delegated = delegations.delegate(dad, origin, key, target.code(), task);
+        var delegated = delegations.delegate(dad, origin, key, target.code(), task, null);
         assertThat(delegated.accepted()).as("위임 결과: %s", delegated).isTrue();
         return executions.findById(delegated.executionId()).orElseThrow();
     }

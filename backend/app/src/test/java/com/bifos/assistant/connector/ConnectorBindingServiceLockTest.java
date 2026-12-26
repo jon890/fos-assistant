@@ -45,6 +45,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
@@ -141,8 +142,6 @@ class ConnectorBindingServiceLockTest {
         actions.deleteAll();
         bindings.deleteAll();
         connections.deleteAll();
-        // 에이전트 생성 사건이 만든 기본 Memory 허락이 실제 MySQL 스키마의 FK 로 에이전트 삭제를 막는다.
-        jdbc.update("DELETE FROM agent_memory_collection");
         agents.deleteAll();
         users.deleteAll();
     }
@@ -252,6 +251,55 @@ class ConnectorBindingServiceLockTest {
                     ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.AGENT_BUSY));
             assertThat(onlyBinding().restartRequired()).as("재시작 대기가 풀리지 않았다").isTrue();
             verify(connector, never()).probe(anyString(), anyString());
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+        }
+    }
+
+
+    @MysqlCase(MysqlCase.Reason.ROW_LOCK)
+    @Test
+    @DisplayName("사건 감지 상태를 잠그고 읽으면 앞선 쓰기를 기다려 커밋된 상태를 읽고, 먼저 읽어 둔 바인딩을 고쳐 저장해도 그 상태가 남는다")
+    void lockedEventWatchReadWaitsAndEntitySaveKeepsState() throws Exception {
+        CurrentUser owner = user(UserRole.MEMBER, 1L);
+        connect(owner, DEMO, VALUES);
+        service.bind(owner, agent(owner, AgentVisibility.PRIVATE).code(), DEMO);
+        Long id = onlyBinding().id();
+        assertThat(transactions.<Optional<String>>execute(status -> bindings.lockEventWatchState(id))).as("꺼진 바인딩").isEmpty();
+        transactions.executeWithoutResult(status -> bindings.switchEventWatch(id, true, "처음"));
+        CountDownLatch loaded = new CountDownLatch(1);
+        CountDownLatch written = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> first = pool.submit(() -> transactions.executeWithoutResult(status -> {
+                await(loaded);
+                assertThat(bindings.lockEventWatchState(id)).contains("처음");
+                assertThat(bindings.writeEventWatchState(id, "다음")).isEqualTo(1);
+                written.countDown();
+                await(release);
+            }));
+            Future<Optional<String>> second = pool.submit(() -> transactions.execute(status -> {
+                ConnectorBinding binding = bindings.findById(id).orElseThrow();
+                loaded.countDown();
+                await(written);
+                Optional<String> state = bindings.lockEventWatchState(id);
+                binding.recordServer("renamed");
+                return state;
+            }));
+            await(written);
+            Thread.sleep(300);
+            assertThat(second.isDone()).as("앞 트랜잭션이 줄을 쥔 동안 끝나지 않는다").isFalse();
+
+            release.countDown();
+
+            first.get(10, TimeUnit.SECONDS);
+            assertThat(second.get(10, TimeUnit.SECONDS)).contains("다음");
+            ConnectorBinding saved = onlyBinding();
+            assertThat(saved.mcpServer()).isEqualTo("renamed");
+            assertThat(saved.eventWatchEnabled()).isTrue();
+            assertThat(saved.eventWatchState()).isEqualTo("다음");
         } finally {
             release.countDown();
             pool.shutdownNow();

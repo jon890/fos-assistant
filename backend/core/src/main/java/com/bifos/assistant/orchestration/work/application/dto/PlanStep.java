@@ -13,9 +13,10 @@ import java.util.List;
  * @param task 맡을 에이전트에게 줄 지시
  * @param afterKeys 먼저 끝나야 하는 같은 요청의 {@code key}
  * @param purchaseSites 사용자가 말한 구매 사이트의 도메인. 비서가 적은 그대로이고 결제가 확인되지 않은 사이트를 알리는 데만 쓴다
+ * @param modelTier 비서가 고른 모델 단계의 이름. 비서가 적은 그대로이고 저장하기 전에 확인한다. 고르지 않았으면 null
  */
 public record PlanStep(String key, String name, String summary, String agentCode, String task, List<String> afterKeys, PurchaseScope purchaseScope,
-    List<String> purchaseSites) {
+    List<String> purchaseSites, String modelTier) {
 
     public PlanStep(String key, String name, String summary, String agentCode, String task, List<String> afterKeys) {
         this(key, name, summary, agentCode, task, afterKeys, null);
@@ -23,7 +24,7 @@ public record PlanStep(String key, String name, String summary, String agentCode
 
 
     public PlanStep(String key, String name, String summary, String agentCode, String task, List<String> afterKeys, PurchaseScope purchaseScope) {
-        this(key, name, summary, agentCode, task, afterKeys, purchaseScope, List.of());
+        this(key, name, summary, agentCode, task, afterKeys, purchaseScope, List.of(), null);
     }
 
 

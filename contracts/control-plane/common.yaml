@@ -757,6 +757,25 @@ components:
       enum:
       - STARTED
       - ALREADY_STARTED
+    FollowUpChatStartView:
+      x-log-fields: [followUpId, answerExecutionId]
+      type: object
+      description: 사용자가 대화에서 부탁해 비서가 내린 제안 하나다. 그 답 아래 한 줄과 되돌리는 단추로 보인다
+      required:
+      - followUpId
+      - answerExecutionId
+      - title
+      properties:
+        followUpId:
+          type: string
+          format: uuid
+        answerExecutionId:
+          type: integer
+          format: int64
+          description: 제안을 내린 답의 루트 실행 번호
+        title:
+          type: string
+          description: 읽는 때의 할 일 제목이다. 모델이 쓴 글일 수 있어 평문으로 그린다
     FollowUpConfirmView:
       x-log-fields: [followUpId, answerExecutionId, state]
       type: object
@@ -1253,7 +1272,7 @@ components:
             type: string
     ItemView:
       type: object
-      required: [bundle, question, status, reasonCode, failures, elapsedMs, startedAt, conversationPublicId, executionIds, keep, answer, tag, usage]
+      required: [bundle, question, status, reasonCode, failures, elapsedMs, startedAt, conversationPublicId, executionIds, keep, answer, tag, usage, turns, usageByModel, cause]
       properties:
         bundle:
           type: string
@@ -1294,15 +1313,95 @@ components:
           nullable: true
         usage:
           $ref: '#/components/schemas/ItemUsage'
-    ServedModel:
+        turns:
+          type: array
+          description: 문항이 시작한 차례들. 보내지 않은 차례는 없다. 이 칸이 생기기 전의 기록과 차례를 시작하지 못한 문항은 빈 목록이다
+          items:
+            $ref: '#/components/schemas/TurnTrace'
+        usageByModel:
+          type: array
+          description: 문항이 쓴 실행을 모델마다 나눈 합. judge 가 거짓인 줄을 모두 더하면 usage 의 실행 수와 토큰, 금액이다. 이 칸이 생기기 전의 기록은 빈 목록이다
+          items:
+            $ref: '#/components/schemas/ModelUsage'
+        cause:
+          description: 통과했거나 건너뛰었거나 도는 중이면 null 이다
+          oneOf:
+          - $ref: '#/components/schemas/EvalCause'
+          - type: string
+            nullable: true
+            enum: [null]
+    EvalCause:
+      type: string
+      description: 통과하지 못한 까닭의 나눔이다. ANSWER 는 비서의 답, ENVIRONMENT 는 정한 조건으로 답을 재지 못한 평가 환경, TIMED_OUT 은 시간 초과, UNKNOWN 은 코드만으로 모르는 것이다
+      enum: [ANSWER, ENVIRONMENT, TIMED_OUT, UNKNOWN]
+    EvalTurnState:
+      type: string
+      description: RUNNING 은 도는 중, DONE 은 마친 차례, STOPPED 는 문항이 통과하지 못하고 멈춘 차례다. 한 문항에 STOPPED 는 하나뿐이다
+      enum: [RUNNING, DONE, STOPPED]
+    EvalTurnStep:
+      type: string
+      description: 차례에서 마지막으로 하던 일. PREPARE 는 준비, ACTION 은 화면 단추, ANSWER 는 답 기다림, DELEGATED 는 맡긴 일 기다림, CARD 는 승인이나 질문 카드, JUDGE 는 모든 차례를 마친 뒤의 판정이다
+      enum: [PREPARE, ACTION, ANSWER, DELEGATED, CARD, JUDGE]
+    TurnTrace:
       type: object
+      required: [index, startedAt, elapsedMs, state, step]
+      properties:
+        index:
+          type: integer
+          format: int32
+          description: 차례의 번호. 1 부터다
+        startedAt:
+          type: string
+          format: date-time
+        elapsedMs:
+          type: integer
+          nullable: true
+          format: int64
+          description: 차례에 걸린 시간. 판정한 시간은 넣지 않는다. 도는 중이거나 서버가 다시 떠 언제 멈췄는지 모르면 null 이다
+        state:
+          $ref: '#/components/schemas/EvalTurnState'
+        step:
+          $ref: '#/components/schemas/EvalTurnStep'
+    ModelUsage:
+      type: object
+      required: [provider, model, executions, inputTokens, outputTokens, costMicros, judge]
       properties:
         provider:
           type: string
+          nullable: true
         model:
           type: string
+          nullable: true
+        executions:
+          type: integer
+          format: int32
+        inputTokens:
+          type: integer
+          format: int64
+        outputTokens:
+          type: integer
+          format: int64
+        costMicros:
+          type: integer
+          nullable: true
+          format: int64
+          description: 실제 청구액이 있으면 그 값, 없으면 환산액의 합. 하나도 적히지 않았거나 확정되지 않은 실행이 있으면 null 이다
+        judge:
+          type: boolean
+          description: 답의 뜻을 채점한 모델인가. 참이면 usage 에 넣지 않은 실행이다
+    ServedModel:
+      type: object
+      required: [provider, model, reasoningEffort]
+      properties:
+        provider:
+          type: string
+          nullable: true
+        model:
+          type: string
+          nullable: true
         reasoningEffort:
           type: string
+          nullable: true
     History:
       type: object
       required:
@@ -1719,6 +1818,7 @@ components:
       - TASK_DAILY_LIMIT_REACHED
       - TASK_WATCH_BLOCKED
       - TASK_WATCH_INSTRUCTION_LOCKED
+      - TASK_INSTRUCTION_HIDDEN_CHARACTERS
       - TASK_SCHEDULE_INVALID
       - BRIEFING_ITEMS_UNREADABLE
       - BRIEFING_WEB_READ_REQUIRED

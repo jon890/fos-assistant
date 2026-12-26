@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -17,6 +18,7 @@ import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.handoff.application.HandoffLoginContinuation;
 import com.bifos.assistant.connector.offer.application.LastChoiceOffers;
@@ -173,6 +175,63 @@ class PaymentScreenTurnsTest {
 
         verify(flows).screenOpened(CARD);
         verify(subtasks, times(2)).requestResume(OWNER, SUBTASK);
+    }
+
+
+    @Test
+    @DisplayName("일반 대화의 만료된 화면을 보다가 마치면, 화면 닫힘이 마침보다 먼저 오든 늦게 오든 내역 읽기를 한 번만 시킨다")
+    void readsOnceWhenFinishedWhileViewing() {
+        for (boolean closedFirst : new boolean[] {true, false}) {
+            setUp();
+            clearInvocations(conversations);
+            reading(null);
+            when(screens.viewing(OWNER, CARD)).thenReturn(true);
+            continuations.request(ROOT, ORDERS);
+            when(screens.viewing(OWNER, CARD)).thenReturn(false);
+            if (closedFirst) {
+                turns.closed(OWNER, CARD);
+            }
+
+            finish(NOW.plusSeconds(5));
+            turns.closed(OWNER, CARD);
+
+            verify(conversations, times(1)).continueQuietly(any(), eq(CONVERSATION), any(), anyString());
+        }
+    }
+
+
+    @Test
+    @DisplayName("화면 닫힘이 마침 앞의 기다림을 읽은 채 늦게 끝나도 내역 읽기를 두 번 시키지 않는다")
+    void ignoresCloseThatReadOlderWait() {
+        reading(null);
+        finish(NOW.plusSeconds(5));
+        when(card.paymentWaitSince()).thenReturn(NOW);
+
+        continuations.screenClosed(ROOT);
+
+        verify(conversations, times(1)).continueQuietly(any(), eq(CONVERSATION), any(), anyString());
+    }
+
+
+    @Test
+    @DisplayName("비서가 이미 내역을 읽고 있을 때 화면을 보지 않던 사람이 마치면 내역 읽기를 다시 시키지 않는다")
+    void doesNotReadAgainWhenAlreadyReading() {
+        reading(null);
+        continuations.request(ROOT, ORDERS);
+
+        finish(NOW.plusSeconds(5));
+
+        verify(conversations, times(1)).continueQuietly(any(), eq(CONVERSATION), any(), anyString());
+    }
+
+
+    /** 사람이 카드를 마친 뒤의 상태다. 마침은 기다림 시각을 새로 적고 카드를 닫는다. */
+    private void finish(Instant at) {
+        when(card.paymentWaitSince()).thenReturn(at);
+        ActionHandoff closed = ActionHandoff.open(HandoffNeed.PAYMENT, "TAB7", NOW);
+        closed.close(at, HandoffOutcome.DONE);
+        when(card.handoff()).thenReturn(closed);
+        continuations.finishedWhileReading(ROOT, NOW);
     }
 
 

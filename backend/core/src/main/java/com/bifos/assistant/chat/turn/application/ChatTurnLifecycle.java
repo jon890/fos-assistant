@@ -284,7 +284,7 @@ class ChatTurnLifecycle {
             pending.onEvent().accept(ChatEvent.system(conversation.publicId(), message.id(), message.content()));
             return new ChatTurn(conversation.id(), conversation.publicId(), executionId, checked.text(), message.id(), false);
         }
-        // 답 줄로 남기면 처음 켠 사이트의 유지 안내를 붙이고 같은 트랜잭션에서 사용자 줄에 적는다. 알림 줄에는 붙이지 않는다(login-keep 설계 DECISION17)
+        // 답 줄로 남기면 처음 켠 사이트의 유지 안내를 붙이고 같은 트랜잭션에서 보인 사이트를 적는다. 알림 줄에는 붙이지 않는다(login-keep 설계 DECISION17)
         String[] text = new String[1];
         message = transactions.execute(status -> {
             text[0] = siteNotices.append(pending.user().id(), pending.intent(), executionId, checked.text());

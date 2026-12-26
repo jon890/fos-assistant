@@ -19,7 +19,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 실행들이 {@code memory_read} 로 본문을 읽은 Memory 항목을 실행 기록에서 모은다(ADR-20261008 / memory-facts).
+ * 실행들이 {@code memory_read} 로 본문을 읽은 Memory 항목을 실행 기록에서 모은다.
  *
  * <p>{@code execution_context_source} 가운데 {@code memory_read} 처리가 읽은 뒤에 덧붙인 {@code MEMORY_READ} 줄만 읽는다. 조립이 넣은
  * 줄(항상 층, 요약 구역, 질문과 관련된 기억 구역)은 넣지 않는다. 답마다 같은 기억이 길게 나열되기 때문이다(사용자 결정 2026-11-21).

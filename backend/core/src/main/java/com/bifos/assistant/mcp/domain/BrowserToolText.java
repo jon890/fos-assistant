@@ -140,6 +140,8 @@ public enum BrowserToolText {
     LOGIN_SCREEN_OAUTH_MESSAGE("login_screen.oauth.message"),
     LOGIN_SCREEN_OAUTH_NEXT("login_screen.oauth.next"),
     PLUGIN_SITE_UNAVAILABLE_MESSAGE("plugin_site.unavailable.message"),
+    OWN_SERVICE_MESSAGE("own_service.message"),
+    OWN_SERVICE_NEXT("own_service.next"),
     PLUGIN_SITE_CONNECTED_MESSAGE("plugin_site.connected.message", "title"),
     PLUGIN_SITE_CONNECTED_NEXT("plugin_site.connected.next", "title"),
     PLUGIN_SITE_CARD_SHOWN_MESSAGE("plugin_site.card_shown.message", "title"),

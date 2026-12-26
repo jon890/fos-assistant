@@ -71,7 +71,7 @@ flowchart TD
 
 ## 맡긴 일 기다리기
 
-**대화 turn 의 루트 실행이 `agent_delegate` 를 부르면 Control Plane 이 그 도구 호출 안에서 결과를 기다린다**([ADR-20261121 / delegate-wait](../../../../backend/docs/adr/ADR-20261121-delegate-wait.md)).
+**대화 turn 의 루트 실행이 `agent_delegate` 를 부르면 Control Plane 이 그 도구 호출 안에서 결과를 기다린다**([ADR-040](../../../../backend/docs/adr/ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md)).
 
 | 경우 | 도구 결과 |
 | --- | --- |
@@ -108,7 +108,7 @@ flowchart TD
 
 ## 연결은 비서가 직접 쓴다
 
-**연결한 서비스는 기본 비서에 저절로 붙고 비서가 그 도구로 직접 일한다.** 셸이 필요한 독립 기능 플러그인만 그 기능의 에이전트에 붙고, 비서는 그 일을 맡긴다([ADR-20261224 / primary-uses-connections](../../../adr/ADR-20261224-primary-uses-connections.md)).
+**연결한 서비스는 기본 비서에 저절로 붙고 비서가 그 도구로 직접 일한다.** 셸이 필요한 독립 기능 플러그인만 그 기능의 에이전트에 붙고, 비서는 그 일을 맡긴다([기본 비서가 직접 쓰는 규칙](../../connectors/primary-connections/README.md#정한-규칙)).
 
 | 자리 | 동작 |
 | --- | --- |

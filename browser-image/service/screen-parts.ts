@@ -138,14 +138,17 @@ export const screenParts = () => {
     (el.getAttribute("type") || "").toLowerCase() === "password" ||
     SECRET_AUTOCOMPLETE.test(el.getAttribute("autocomplete") || "") ||
     secretName(name);
-  /** 비밀 칸 가운데 로그인의 비밀번호나 인증번호 칸인가. 카드번호, 유효기간, 보안코드 칸은 아니다. */
-  const loginSecret = (el, name) =>
-    !/cc-/i.test(el.getAttribute("autocomplete") || "") &&
-    !/보안\s*코드|카드|유효\s*기간|\bcvc\b|\bcvv\b/i.test(name);
   /** 앱에 넣을 코드나 인증번호 칸의 이름인가. */
   const CODE_LABEL =
     /인증\s*번호|인증\s*코드|숫자\s*코드|\botp\b|verification code/i;
   const codeName = (name) => CODE_LABEL.test(name);
+  /** 로그인이나 본인 확인의 인증번호 칸인가. 결제와 송금, 카드의 번호를 묻는 칸은 아니다. */
+  const loginCode = (el, name) =>
+    (/one-time-code/i.test(el.getAttribute("autocomplete") || "") ||
+      codeName(name)) &&
+    !/결제|이체|송금|출금|계좌|카드|보안\s*코드|유효\s*기간|\bcvc\b|\bcvv\b/i.test(
+      name,
+    );
   // 코드가 아닌 값의 이름이다. "인증번호 받을 휴대폰" 처럼 받는 곳을 적은 이름과 보안문자의 답도 코드가 아니다
   const OTHER_LABEL =
     /비밀\s*번호|보안\s*(코드|문자)|자동\s*입력|카드\s*번호|유효\s*기간|주민|외국인|여권|면허|생년|생일|휴대|핸드폰|전화|연락처|아이디|이메일|계좌|(회원|고객|사업자|핀)\s*번호|받을|\b(cvc|cvv|id|pin|hp\d?|tel|birth|jumin|mobile|captcha)\b|password|passcode|card\s*number|account|resident|phone|e-?mail/i;
@@ -555,7 +558,7 @@ export const screenParts = () => {
     labelText,
     caption,
     secretName,
-    loginSecret,
+    loginCode,
     secretField,
     fieldName,
     identityFilled,

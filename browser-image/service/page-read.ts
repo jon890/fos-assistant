@@ -34,13 +34,7 @@ const readPage = (command, functions) => {
   const { keypad, exemptLineKeys } = keys;
   const cover = functions.pageCover({ parts });
 
-  const secret = functions.pageSecret({
-    purchaseAssigned,
-    submittableAddress,
-    parts,
-    traits,
-    keypad,
-  });
+  const secret = functions.pageSecret({ submittableAddress, parts, traits });
   const { hasSecret } = secret;
   const heading = functions.pageHeading({ parts, text, traits });
   const { transferArea, paymentArea } = heading;
@@ -65,6 +59,8 @@ const readPage = (command, functions) => {
   const authentication = authenticationRules.size > 0;
   const press = functions.pagePress({
     authentication,
+    purchaseAssigned,
+    keypad,
     locked,
     readableAddress,
     parts,

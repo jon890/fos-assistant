@@ -1,8 +1,15 @@
 openapi: 3.0.3
 info:
   title: Control Plane API
-  version: 52.5.0
+  version: 53.1.0
   description: |
+    53.1.0 은 예약 작업 응답(`TaskView`)에 비서가 적은 지시를 사용자가 아직 확인하지 않았는지 알리는 `instructionUnconfirmed` 를, 고치기 요청에 그 지시를 보고 확인했다는 선택 칸 `confirmInstruction` 을 더한다. 지시에 화면에 보이지 않는 문자가 있으면 `TASK_INSTRUCTION_HIDDEN_CHARACTERS`(400)로 거절한다.
+    53.0.0 은 에이전트마다 읽을 기억 영역을 고르던 `GET`, `PUT /api/v1/admin/agents/{code}/memory-collections` 와 그 요청, 응답 스키마를 지운다. 어느 에이전트든 실행을 요청한 사람의 기억을 모든 영역에서 읽는다.
+    52.9.0 은 고른 비서 아바타 팩의 이름을 저장하는 `PUT /api/v1/me/avatar-pack` 을 더하고, 내 정보(`MeView`)에 `avatarPack` 을 더한다. 고른 적이 없으면 null 이다.
+    52.8.0 은 사용자가 대화에서 부탁해 답이 내린 제안을 읽는 `GET /api/v1/chat/conversations/{conversationId}/follow-up-chat-starts` 와 잘못 내린 제안을 다시 띄우는 `POST /api/v1/follow-ups/{id}/chat-starts/{answerExecutionId}/undo` 를 더한다.
+    52.7.0 은 평가 문항 결과(`ItemView`)에 차례마다의 상태와 시간, 마지막으로 하던 일을 담는 `turns` 와 모델마다의 실행 수, 토큰, 금액을 담는 `usageByModel` 을 더한다. `judge` 가 참인 줄은 답의 뜻을 채점한 모델이고 `usage` 에는 넣지 않은 값이다. 이 칸이 생기기 전의 기록은 두 칸이 빈 목록이다. 통과하지 못한 까닭의 나눔 `cause` 도 더한다. 평가 모아 보기의 `lastStoppedTurn`, `stoppedTurn`, `turn` 은 이제 저장한 차례의 번호다. 문항 결과의 `usage.served` 는 실제 응답대로 provider, 모델, 강도가 null 일 수 있다고 적는다.
+    52.6.1 은 연결 응답의 `lastUsedAt` 이 계정을 바꾼 뒤 아직 쓰지 않았을 때도 null 임을 설명에 적는다.
+    52.6.0 은 완료한 일(`GET /api/v1/finished-work`)의 비서가 한 일 줄은 그 쓰기를 한 답의 첫 문장을 제목으로 주고, 한 답의 쓰기 여럿을 한 줄로 묶는다. 펼친 내용(`FinishedDetail`)에 부탁한 말 `ask` 를 더하고, 쓰기마다 `lines` 한 줄로 준다. 비서가 한 일의 `target` 은 비고 줄의 `target` 이 대신한다.
     52.5.0 은 관리자가 고른 기간의 평가를 모아 읽는 `GET /api/v1/admin/quality/evals/overview`(합계, 까닭, 계속 막히는 문항, 묶음, 모델, 도는 중인 평가), 앞 결과와 비교하는 `/evals/{publicId}/comparison`, 문항 목록과 문항 하나를 읽는 `/eval-bundles/{bundleId}/questions` 와 `/questions/{questionId}` 를 더한다. 멈춘 차례의 칸은 아직 늘 null 이다.
     52.4.1 은 후보 카드(`LastChoiceView`)의 설명을 새 규칙에 맞춘다. 주문 합계나 청구액이 승인한 금액보다 1원이라도 오르면 인증이 있는지와 상관없이 같은 카드에서 확인받는다.
     52.4.0 은 오류 코드 `BROWSER_UNAVAILABLE`(503)을 더한다. 브라우저를 관리하는 프록시에 닿지 못했거나 답을 받지 못해 브라우저를 잠시 쓸 수 없다는 뜻이고, 조금 뒤 다시 시도할 수 있다.
@@ -257,6 +264,8 @@ paths:
     $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1executions~1{executionId}~1browser-frame'
   /api/v1/chat/conversations/{conversationId}/files/{path}:
     $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1files~1{path}'
+  /api/v1/chat/conversations/{conversationId}/follow-up-chat-starts:
+    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1follow-up-chat-starts'
   /api/v1/chat/conversations/{conversationId}/follow-up-confirms:
     $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1follow-up-confirms'
   /api/v1/chat/conversations/{conversationId}/follow-ups:
@@ -543,6 +552,8 @@ paths:
     $ref: './proactive.yaml#/paths/~1api~1v1~1follow-ups~1{id}'
   /api/v1/follow-ups/{id}/accept:
     $ref: './proactive.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1accept'
+  /api/v1/follow-ups/{id}/chat-starts/{answerExecutionId}/undo:
+    $ref: './proactive.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1chat-starts~1{answerExecutionId}~1undo'
   /api/v1/follow-ups/{id}/confirms/{answerExecutionId}/keep:
     $ref: './proactive.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1confirms~1{answerExecutionId}~1keep'
   /api/v1/follow-ups/{id}/resume-payment:
@@ -577,8 +588,6 @@ paths:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1agents~1{code}'
   /api/v1/admin/agents/{code}/connections/{connectorId}/confirm:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1agents~1{code}~1connections~1{connectorId}~1confirm'
-  /api/v1/admin/agents/{code}/memory-collections:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1agents~1{code}~1memory-collections'
   /api/v1/admin/agents/{code}/skills:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1agents~1{code}~1skills'
   /api/v1/admin/agents/{code}/skills/{name}/enabled:
@@ -751,6 +760,8 @@ paths:
     $ref: './platform.yaml#/paths/~1api~1v1~1me~1profile'
   /api/v1/me/profile/{field}/confirm:
     $ref: './platform.yaml#/paths/~1api~1v1~1me~1profile~1{field}~1confirm'
+  /api/v1/me/avatar-pack:
+    $ref: './platform.yaml#/paths/~1api~1v1~1me~1avatar-pack'
   /api/v1/me/theme-pack:
     $ref: './platform.yaml#/paths/~1api~1v1~1me~1theme-pack'
   /api/v1/notifications:

@@ -42,7 +42,7 @@
 사용자 원칙(2026-12-01)은 「Control Plane 은 에이전트를 쓰고 관리하는 추상 영역, 구체 기능은 플러그인」 이다.
 그래서 Control Plane 과 범용 브라우저 코드에는 사이트 이름과 서비스 전용 지식을 두지 않는다.
 맡는 사이트와 결제 화면은 플러그인 선언이 갖고, 로그인 화면과 간편인증을 알아보는 기준은 비서 지침과 기존 폼 검사가 갖는다.
-브라우저 도구의 기본 차단 목록은 #1089 에서 없앴고, 민감한 화면 조작을 기존 카드로 보내는 지침도 들어갔다. PR7 은 결제와 증권 주문을 사람에게 넘기고 다른 화면 조작은 바로 실행하도록 지침을 바꾼다. PR6 이 없애는 것은 관리자와 로그인에 남은 목록이다. [브라우저 결정 기록](../../../adr/ADR-20261128-agent-browser.md#2026-12-02-개정)
+브라우저 도구의 기본 차단 목록은 #1089 에서 없앴고, 민감한 화면 조작을 기존 카드로 보내는 지침도 들어갔다. PR7 은 결제와 증권 주문을 사람에게 넘기고 다른 화면 조작은 바로 실행하도록 지침을 바꾼다. PR6 이 없애는 것은 관리자와 로그인에 남은 목록이다. [에이전트의 내 브라우저 조작의 정한 규칙](../../browser/agent-browser/README.md#정한-규칙)
 
 로그인 설계의 이름표(`LoginSites`)는 사이트 이름이 Control Plane 에 남는 하나뿐인 자리다. 스펙 DECISION40 이 이름을, DECISION64 가 "끊기" 의 쿠키 범위(서비스 도메인)를 이 표 한곳에 두기로 정했다. 막거나 허용하는 판정에는 쓰지 않는다. rule-65 의 예외 목록에 이 표가 들었는지 PR3 이 확인하고 없으면 더한다.
 
@@ -285,7 +285,7 @@ PR2 의 사이트 연결에서 첫 화면이 로그인이 아니면 모델이 �
 화면 조작 정책은 [서비스 연결 스펙의 화면 조작 기준](spec.md#화면-조작-기준)에서 인용한 에이전트 도구 개방 스펙의 REQ9 와 DECISION11 을 적용한다. 공통 작업 기록은 그 스펙의 REQ12 와 REQ13 을 쓴다. PR7 은 `McpBrowserTabTools`, `BrowserTabRequester`, `BrowserPageActs` 의 브라우저 실행을 연결한다. 대화와 사용자가 만든 예약 작업에서 일반 조작을 바로 실행한다. 바깥 사건이 깨운 실행은 제안만 하며, 다른 자동 실행은 에이전트 도구 개방의 범위를 따른다.
 
 - **2026-12-14 개정**(스펙까지 정함, 구현 전). 구매를 맡긴 탭은 [ADR-20261214 / purchase-last-choice](../../../adr/ADR-20261214-purchase-last-choice.md)를 따른다. 아래 일반 조작의 결제 제한과 기존 네이버 승인 절차는 이 탭에 적용하지 않는다.
-- **개정 전 동작**. 모델은 게시, 전송, 제출, 삭제, 계정 탈퇴와 해지 단추를 조작 요청으로 보낸다. 결제나 증권 주문에 해당하거나 그중 하나인지 판단하기 어려운 단추는 `browser_page_act` 의 단계 인자에 `handoff_required: true` 를 준다. 서버는 이 표시가 있거나 자체 판정에서 결제나 주문으로 본 단추면 직접 누르지 않고 기존 넘기기 카드를 띄운다. `false` 나 인자 생략으로 서버 판정을 무효로 할 수 없다. 서버의 사람 몫 단추 판정은 결제와 주문에만 남기고 게시, 전송, 제출, 삭제, 계정 탈퇴, 해지, 계정 설정 변경은 푼다. 사람이 [구매 승인 카드](../purchase-flow/design.md#pr4b-구매-승인-카드)에서 승인한 네이버 쇼핑 구매만 보호된 결제 실행기가 결제 단추를 한 번 누른다(최종 결제 승인은 2026-12-10 사용자 결정으로 끄는 설정 없이 늘 켜져 있다). 그 카드를 쓰지 않는 고르기는 결제 넘기기로 사람이 결제한다([ADR-20261208 / purchase-approval-boundary](../../../adr/archive/ADR-20261208-purchase-approval-boundary.md)).
+- **개정 전 동작**. 모델은 게시, 전송, 제출, 삭제, 계정 탈퇴와 해지 단추를 조작 요청으로 보낸다. 결제나 증권 주문에 해당하거나 그중 하나인지 판단하기 어려운 단추는 `browser_page_act` 의 단계 인자에 `handoff_required: true` 를 준다. 서버는 이 표시가 있거나 자체 판정에서 결제나 주문으로 본 단추면 직접 누르지 않고 기존 넘기기 카드를 띄운다. `false` 나 인자 생략으로 서버 판정을 무효로 할 수 없다. 서버의 사람 몫 단추 판정은 결제와 주문에만 남기고 게시, 전송, 제출, 삭제, 계정 탈퇴, 해지, 계정 설정 변경은 푼다. 사람이 [구매 승인 카드](../purchase-flow/design.md#pr4b-구매-승인-카드)에서 승인한 네이버 쇼핑 구매만 보호된 결제 실행기가 결제 단추를 한 번 누른다(최종 결제 승인은 2026-12-10 사용자 결정으로 끄는 설정 없이 늘 켜져 있다). 그 카드를 쓰지 않는 고르기는 결제 넘기기로 사람이 결제한다(당시 규칙. 지금은 [ADR-20261214 / purchase-last-choice](../../../adr/ADR-20261214-purchase-last-choice.md)).
 - 계정 탈퇴, 서비스와 구독 해지, 계정 설정 변경(`account`)은 게시, 전송, 제출, 삭제와 같이 바로 실행하고 작업 기록에 남긴다. 개정(사용자 2026-12-03): 밤사이 코디네이터가 탈퇴와 해지를 사람에게 넘기기로 정한 것을 바꿨다([에이전트 도구 기본 열기 스펙](../../agent/open-agent-tools/spec.md) DECISION29).
 - 서버는 실행 직전 주소와 화면 요소를 다시 확인하고 기존 비밀 칸 제한을 적용한다. 일반 조작으로 판단해도 플러그인이 선언한 결제 경계는 먼저 적용한다. 승인 없이 누르는 기존 도구에도 같다.
 - 각 쓰기 단계 직전과 결과를 공통 작업 기록에 남긴다. 어느 사이트에서 어떤 요소를 눌렀고 어느 칸에 무엇을 입력했는지 기록한다. 입력 원문은 공통 기록의 보호 및 조회 규칙으로 처리하며 비밀값은 기록하지 않는다. 기록에 실패하면 화면을 바꾸지 않는다. 통신이 끊겨 실행 결과를 확인할 수 없으면 그 단계부터 저절로 재실행하지 않는다.
@@ -360,8 +360,10 @@ PR2 의 사이트 연결에서 첫 화면이 로그인이 아니면 모델이 �
 | 판단 | 근거 | 다음 |
 | --- | --- | --- |
 | 나감 | 승인 안내나 남은 시간처럼 요청 뒤에만 나오는 것이 보인다 | 승인을 기다린다 |
-| 받지 않음 | 사이트가 까닭을 알리는 글이 보인다. 모델이 그 글을 짚지 못하면 모름으로 둔다. 응답을 잃은 요청은 이미 갔을 수 있어 거절로 보여도 모름으로 둔다 | 창을 그대로 두고 까닭을 비서에게 준다 |
+| 받지 않음 | 사이트가 까닭을 알리는 글이 보인다. 앱 선택지와 칸, 요청 단추가 그대로 남아 있어도 이 글이 앞선다. 모델이 그 글을 짚지 못하면 모름으로 둔다. 응답을 잃은 요청은 이미 갔을 수 있어 거절로 보여도 모름으로 둔다 | 창을 그대로 두고 까닭을 비서에게 준다 |
 | 모름 | 어느 쪽도 보이지 않는다 | 한 번 더 본다. 그래도 모르면 `unsure` 로 둔다 |
+
+모름으로 둔 까닭은 로그의 `unknown` 에 나눠 적는다. 모델이 모름으로 답했으면 `model`, 거절이라면서 글 번호를 적지 않았으면 `no-text`, 화면에 없는 번호를 적었으면 `text-not-shown`, 모양이 틀렸으면 `shape` 다. 화면의 글과 답의 원문은 적지 않는다.
 
 - 비서가 저장한 본인 정보로 바로 요청했으면 도구 결과가 `request_refused` 이고 `site_text` 에 사이트의 글을 담는다. 카드는 닫는다. 비서가 고쳐 같은 실행에서 다시 부를 수 있고, 한 탭에서 세 번 받지 않으면 더 요청하지 않는다
 - 사이트가 요청을 보내지 못했다고 분명히 말하고 넣은 값의 문제가 아니면, 비서는 화면을 새로 읽고 사용자에게 묻지 않은 채 같은 값으로 한 번만 다시 요청한다. 그것도 받지 않으면 되풀이하지 않고 알린다. 요청 횟수 제한, 차단, 비정상 접근을 알리는 글이면 바로 멈춘다. 갔는지 모르는 요청은 여기에 들지 않고 아래 "앞 요청이 갔는지 모를 때의 다시 부탁" 을 따른다. 어느 경우인지는 비서가 사이트의 글을 보고 정한다
@@ -669,7 +671,7 @@ PR2 전반은 `ServiceConceptsInstructions` 와 `service-concepts.json` 의 `con
 | DECISION7 | 본인 정보를 두는 곳 | `browser_saved_login` 에 `kind` 와 `identity_sealed` 를 더하고 사람마다 `SIMPLE_AUTH` 줄 하나(`site` 는 `*`). 유일 제약은 `(user_id, kind, site)` | 작성자 | 기록, 스위치, 꺼내기 전 작업 기록, 사용자 정리가 저장한 로그인과 같다. 같은 표에 두면 그 장치를 그대로 쓴다. 새 테이블은 만들지 않는다 |
 | DECISION8 | 맡는 사이트 판정의 자리 | `mcp` 의 브라우저 도구 앞, `connector` 가 구현하는 포트 | 작성자 | 연결 상태와 관리자 정책은 `connector` 가 갖는다. `browser` 에 두면 위 층을 불러야 한다 |
 | DECISION11 | 간편인증 값을 넣는 문서 | 새로 연 창에만 넣는다. 비서가 그 창에서 간편인증 화면을 다시 연다. 승인을 기다리는 동안 그 창을 비서의 도구와 그림에서 가린다. 화면이 바뀌면 창을 그대로 두고 비서가 이어서 보며, 넣은 값과 같은 글은 가린다. 그만두거나 시간이 지나면 칸을 비우고 닫는다 | 작성자. 이어 보기는 사용자 결정 2026-12-26 | 스펙 DECISION87 이 비밀번호와 같은 수준 이상의 보호를 요구한다. 끝났는지는 화면마다 달라 서버 규칙으로 가리지 못한다 |
-| DECISION14 | 간편인증 칸 앞의 화면을 넘는 방법 | 비서가 `browser_page_act` 로 직접 누른다. 서버가 대신 누르는 길은 두지 않는다 | [ADR-20261223](../../../adr/ADR-20261223-assistant-login-loop.md), 사용자 결정 2026-12-26 | 화면마다 다른 단계를 서버 규칙으로 더할수록 막히는 화면이 늘었다 |
+| DECISION14 | 간편인증 칸 앞의 화면을 넘는 방법 | 비서가 `browser_page_act` 로 직접 누른다. 서버가 대신 누르는 길은 두지 않는다 | [ADR-20261223](../../../../browser-image/docs/adr/ADR-20261223-assistant-login-loop.md), 사용자 결정 2026-12-26 | 화면마다 다른 단계를 서버 규칙으로 더할수록 막히는 화면이 늘었다 |
 | DECISION10 | 끼워진 화면의 사진 판정 | 모든 프레임에 붙어 비밀 칸을 보고, 붙지 못한 다른 출처 프레임이 있으면 찍지 않는다 | 작성자 | 스펙의 「다른 스펙의 결정 변경」 이 방법을 설계에 넘겼다. 칸을 볼 수 없는 프레임을 입력 칸이 있는 것으로 보면 목록 없이 닫히는 쪽으로 틀린다 |
 | DECISION13 | 사이트 연결을 먼저 배포 | PR2 전반이 사이트 연결과 연결 주소의 소유 판정을 먼저 내고 후반이 플러그인 연결 카드와 도구 거절을 낸다 | 작성자 | 로그인 카드와 저장값 재시도는 main 에 있어 연결 칸 카드 없이 TimeTree 같은 사이트를 열 수 있다. 플러그인이 맡는 주소는 처음부터 기존 플러그인 길로 보낸다 |
 | DECISION16 | 통신사와 성별을 고르는 방법 | 비서가 정해진 값과 화면의 선택지를 빠짐없이 연결해 적고, 서버가 저장한 값에 맞는 것 하나를 고른다. 빠진 것이 있으면 저장한 값과 상관없이 거절한다 | 작성자 | 사이트마다 선택지 글이 다르다. 일부만 적게 두면 성공과 실패로 값이 드러난다. 비서에게 값을 알려 주거나 서버가 글을 맞춰 보지 않고도 고를 수 있다 |
@@ -682,10 +684,10 @@ PR2 전반은 `ServiceConceptsInstructions` 와 `service-concepts.json` 의 `con
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 스펙 DECISION3, DECISION10, DECISION11, DECISION12, 설계 DECISION8 | architecture | PR2 에서 루트 `docs/adr/` 에 새 ADR 을 쓴다. 플러그인이 맡는 사이트로는 브라우저 도구가 가지 않고 Control Plane 이 플러그인으로 보낸다. [ADR-20261129 / plugin-safety-boundary](../../../adr/ADR-20261129-plugin-safety-boundary.md) 와 링크한다 | 플러그인 README 의 「assistant.json」, 이 문서의 「PR2 맡는 사이트」 |
-| 스펙 DECISION5, DECISION36, 설계 DECISION1 | security-policy | PR1 에서 [ADR-20261128 / agent-browser](../../../adr/ADR-20261128-agent-browser.md) 에 개정 줄을 단다. 두 스위치가 모두 켜진 동안만 쓰는 결정은 그대로이고 사용자 스위치의 처음 값과 자리만 바뀐다 | 이 문서의 「PR1 브라우저 준비」 |
-| 스펙 DECISION66, DECISION68, DECISION79, DECISION80, 설계 DECISION10 | security-policy | PR6 에서 [브라우저 결정 기록](../../../adr/ADR-20261128-agent-browser.md)과 [로그인 정보 보관 결정](../../../adr/ADR-20261201-saved-login.md)에 남은 목록을 걷는 개정 줄을 단다 | 이 문서의 PR6 절 |
-| 스펙 DECISION84, DECISION96 | security-policy | PR7 에서 [브라우저 결정 기록](../../../adr/ADR-20261128-agent-browser.md)과 [플러그인 안전 경계](../../../adr/ADR-20261129-plugin-safety-boundary.md)를 개정한다. 복호화 기록은 PR2 전반에서 [로그인 정보 보관 결정](../../../adr/ADR-20261201-saved-login.md)에 적는다 | 이 문서의 PR2 저장한 로그인 꺼내기 기록과 PR7 절 |
-| 스펙 DECISION86 부터 DECISION93, DECISION103, 설계 DECISION6, DECISION7, DECISION11, DECISION16 부터 DECISION20 | architecture | 비서가 판단하고 서버가 값을 넣는 구조는 [ADR-20261223 / assistant-login-loop](../../../adr/ADR-20261223-assistant-login-loop.md), 본인 정보를 사람마다 한 줄로 두는 결정은 [ADR-20261201 / saved-login](../../../adr/ADR-20261201-saved-login.md) 의 2026-12-23 개정 줄 | "PR9 본인 정보 한 벌과 인증 요청" 절 |
+| 스펙 DECISION3, DECISION10, DECISION11, DECISION12, 설계 DECISION8 | architecture | PR2 에서 루트 `docs/adr/` 에 새 ADR 을 쓴다. 플러그인이 맡는 사이트로는 브라우저 도구가 가지 않고 Control Plane 이 플러그인으로 보낸다. [ADR-20261213 / api-plugins-browser-playbooks](../../../../connectors/docs/adr/ADR-20261213-api-plugins-browser-playbooks.md) 와 링크한다 | 플러그인 README 의 「assistant.json」, 이 문서의 「PR2 맡는 사이트」 |
+| 스펙 DECISION5, DECISION36, 설계 DECISION1 | security-policy | PR1 에서 [ADR-20261128 / agent-browser](../../../../browser-image/docs/adr/ADR-20261128-agent-browser.md) 에 개정 줄을 단다. 두 스위치가 모두 켜진 동안만 쓰는 결정은 그대로이고 사용자 스위치의 처음 값과 자리만 바뀐다 | 이 문서의 「PR1 브라우저 준비」 |
+| 스펙 DECISION66, DECISION68, DECISION79, DECISION80, 설계 DECISION10 | security-policy | PR6 에서 [브라우저 결정 기록](../../../../browser-image/docs/adr/ADR-20261128-agent-browser.md)과 [로그인 정보 보관 결정](../../../adr/ADR-20261201-saved-login.md)에 남은 목록을 걷는 개정 줄을 단다 | 이 문서의 PR6 절 |
+| 스펙 DECISION84, DECISION96 | security-policy | PR7 에서 [브라우저 결정 기록](../../../../browser-image/docs/adr/ADR-20261128-agent-browser.md)과 [플러그인 안전 경계](../../../../connectors/docs/adr/ADR-20261213-api-plugins-browser-playbooks.md)를 개정한다. 복호화 기록은 PR2 전반에서 [로그인 정보 보관 결정](../../../adr/ADR-20261201-saved-login.md)에 적는다 | 이 문서의 PR2 저장한 로그인 꺼내기 기록과 PR7 절 |
+| 스펙 DECISION86 부터 DECISION93, DECISION103, 설계 DECISION6, DECISION7, DECISION11, DECISION16 부터 DECISION20 | architecture | 비서가 판단하고 서버가 값을 넣는 구조는 [ADR-20261223 / assistant-login-loop](../../../../browser-image/docs/adr/ADR-20261223-assistant-login-loop.md), 본인 정보를 사람마다 한 줄로 두는 결정은 [ADR-20261201 / saved-login](../../../adr/ADR-20261201-saved-login.md) 의 2026-12-23 개정 줄 | "PR9 본인 정보 한 벌과 인증 요청" 절 |
 | 설계 DECISION2, DECISION3, DECISION4, DECISION13 | architecture | 필요 없음. 지금 모듈과 넘기기 계약 안의 배치와 값이다 | 이 문서의 각 절 |
 | 스펙 DECISION9, DECISION27, DECISION44 | 필요 없음 | 화면 배치라 스펙과 바뀐 기능 문서가 갖는다 | 스펙 REQ9 부터 REQ11, REQ13 |
