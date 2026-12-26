@@ -231,11 +231,6 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
         }
 
 
-        private static String oneSpaced(String value) {
-            return value.strip().replaceAll("\\s+", " ");
-        }
-
-
         /** 카드가 후보 값에 수량을 곱하므로 후보 값은 한 개나 한 명의 금액이어야 한다. 새 보고만 확인하고 저장한 카드를 읽을 때는 보지 않는다. */
         public void requireUnitPrices() {
             for (Comparison row : comparisons) {
@@ -360,10 +355,23 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
         }
 
 
-        /** 사람이 이미 고른 후보를 금액 없이 또 고르게 하는가. 후보 번호는 보고마다 달라 이름과 판매처, 묶음과 단추 글로 본다. */
+        /**
+         * 사람이 이미 고른 후보를 금액 없이 또 고르게 하는가. 후보 번호는 보고마다 달라 이름과 판매처, 묶음과 단추 글로 본다. 상영관은 회차가 여럿일 때만 단추 글에 들어가므로, 한쪽
+         * 글의 낱말이 다른 쪽에 모두 있으면 같은 회차로 본다.
+         */
         public boolean asksAgain(Candidate picked) {
             return available && !priced() && title.equals(picked.title()) && store.equals(picked.store())
-                && slotGroup.equals(picked.slotGroup()) && slotLabel.equals(picked.slotLabel());
+                && oneSpaced(slotGroup).equals(oneSpaced(picked.slotGroup())) && sameSlot(words(slotLabel), words(picked.slotLabel()));
+        }
+
+
+        private static boolean sameSlot(Set<String> mine, Set<String> other) {
+            return mine.containsAll(other) || other.containsAll(mine);
+        }
+
+
+        private static Set<String> words(String value) {
+            return new HashSet<>(Arrays.asList(oneSpaced(value).split(" ")));
         }
 
 
@@ -1005,6 +1013,11 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
 
     static void text(String value, String name) {
         field(value != null && !value.isBlank() && value.length() <= 200 && value.chars().noneMatch(Character::isISOControl), name, TEXT_RANGE);
+    }
+
+
+    private static String oneSpaced(String value) {
+        return value.strip().replaceAll("\\s+", " ");
     }
 
 

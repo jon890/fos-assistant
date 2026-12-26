@@ -116,6 +116,21 @@ class LastChoiceTest {
     }
 
 
+    @Test
+    @DisplayName("고른 회차를 상영관을 빼거나 더해 금액 없이 다시 보고해도 같은 회차로 보고, 상영관이나 시각이 다르거나 금액을 읽었으면 다른 후보로 본다")
+    void recognizesPickedSlotWithoutHall() {
+        var picked = showtime("a", "14:30 2관", null, true, true, List.of(), "극장 A, 화요일");
+        for (String label : List.of("14:30 2관", "14:30", " 14:30  2관", "2관 14:30 IMAX")) {
+            assertThat(showtime("b", label, null, true, true, List.of(), "극장 A,  화요일").asksAgain(picked)).as(label).isTrue();
+        }
+        for (String label : List.of("14:30 3관", "16:00 2관", "16:00")) {
+            assertThat(showtime("b", label, null, true, true, List.of(), "극장 A, 화요일").asksAgain(picked)).as(label).isFalse();
+        }
+        assertThat(showtime("b", "14:30", 12000L, true, true, List.of(), "극장 A, 화요일").asksAgain(picked)).isFalse();
+        assertThat(showtime("b", "14:30", null, true, true, List.of(), "극장 B, 화요일").asksAgain(picked)).isFalse();
+    }
+
+
     private static Listing slots(Candidate... rows) {
         return new Listing(1L, 2L, 3L, null, null, null, "BUY", null, 2, List.of(rows), null, List.of());
     }
