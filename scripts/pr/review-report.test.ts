@@ -603,3 +603,23 @@ test("이름표 바로 뒤에 코드 블록이 오면 줄을 바꿔 블록으로
   assert.equal(labeled("**수정**:", "고친다"), "**수정**: 고친다");
   assert.equal(labeled("**수정**:", "```x``` 로"), "**수정**: ```x``` 로");
 });
+
+test("경계 후보가 많으면 폴더를 먼저 보이고 나머지는 개수와 보는 명령을 적는다", () => {
+  const size = sized(1601);
+  const [web] = size.split_candidates;
+  const phases = Array.from({ length: 9 }, (_, n) => ({
+    ...web,
+    kind: "phase",
+    name: `phase-${n}`,
+  }));
+  const { body } = review({}, [], {
+    size: { ...size, split_candidates: [...phases, web] },
+  });
+  const lines = body.split("\n").filter((line) => line.startsWith("- "));
+  assert.equal(lines.length, 9);
+  assert.match(lines[0], /^- web /);
+  assert.match(
+    lines[8],
+    /^- 그 밖의 후보 2개는 `node scripts\/pr\/pr-size\.mjs /,
+  );
+});

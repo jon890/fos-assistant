@@ -50,7 +50,8 @@ function fetchCommits(cwd: string, shas: string[], shallow: boolean): void {
     ],
     {
       cwd,
-      timeout: 60_000,
+      // CI 단계의 제한 1분보다 짧게 끝나야 찾지 못해도 등급과 라벨이 남는다.
+      timeout: 30_000,
       stdio: "ignore",
       env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
     },

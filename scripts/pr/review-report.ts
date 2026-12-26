@@ -451,15 +451,28 @@ function unfinishedSection(files: string[]): string {
 
 /** 크기는 결함이 아니라 지적으로 세지 않는다. D 일 때만 넘은 기준과 나눌 경계 후보를 보인다. */
 function sizeSection(size: PrSize): string {
+  // 계획서 후보가 많아도 폴더 후보가 잘리지 않게 폴더를 먼저 보인다.
+  const candidates = candidateLines({
+    split_candidates: size.split_candidates.toSorted(
+      (a, b) => Number(b.kind === "area") - Number(a.kind === "area"),
+    ),
+  });
+  const hidden = candidates.length - CANDIDATES_SHOWN;
   return [
     `PR 크기가 D 입니다. 넘은 기준: ${size.over.join(", ")}`,
     mergeFirstLine(size),
     folded(
       "나눌 경계 후보",
-      candidateLines(size)
-        .slice(0, CANDIDATES_SHOWN)
-        .map((text: string) => `- ${inline(text.replace(/^- /, ""))}`)
-        .join("\n"),
+      [
+        ...candidates
+          .slice(0, CANDIDATES_SHOWN)
+          .map((text: string) => `- ${inline(text.replace(/^- /, ""))}`),
+        ...(hidden > 0
+          ? [
+              `- 그 밖의 후보 ${hidden}개는 \`node scripts/pr/pr-size.mjs origin/main HEAD\` 가 보입니다.`,
+            ]
+          : []),
+      ].join("\n"),
     ),
   ]
     .filter(Boolean)
