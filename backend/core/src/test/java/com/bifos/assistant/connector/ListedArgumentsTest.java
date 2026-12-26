@@ -9,6 +9,7 @@ import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /** 대상 이름과 번호가 든 인자를 나누는 규칙을 본다. */
@@ -38,7 +39,7 @@ class ListedArgumentsTest {
 
         assertThat(kept).doesNotContain("hunter2-secret");
         assertThat(ListedArguments.names(kept, "subjects")).hasSize(2).first().isEqualTo("소식");
-        assertThat(ListedArguments.names(kept, "subjects").getLast()).matches(ToolDetailRedactor::hasHidden);
+        assertThat(ListedArguments.names(kept, "subjects").getLast()).contains("[가림]");
         assertThat(ListedArguments.ids(kept, "ids")).contains(List.of("18c2f0a9b7d6e5f4", "m-2"));
     }
 
@@ -59,6 +60,21 @@ class ListedArgumentsTest {
         if (args.contains("subjects")) {
             assertThat(ListedArguments.names(kept, "subjects")).first().isEqualTo("소식");
         }
+    }
+
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "소식/token: [만료 알림] 확인/할인 | 소식/token: [가림]/할인",
+        "소식/password:/[광고] 할인/안내 | 소식/password:/[가림]/안내",
+        "소식/password:/{/a: hunter2/}/안내 | 소식/password:/[가림]/안내",
+        "소식/token: [만료/[광고] 할인/안내 | 소식/token: [가림]/[광고] 할인/안내",
+        "token: [하나]/소식/password:/hunter2 | token: [가림]/소식/password:/[가림]"})
+    @DisplayName("비밀 이름 뒤에 괄호로 시작하는 값이 와도 그 값의 줄만 가리고 다른 이름은 남긴다")
+    void hidesOnlyLinesOfStructuredSecret(String lines, String expected) {
+        String kept = ToolDetailRedactor.redactArguments(MAIL.split("{\"subjects\":\"" + lines.replace("/", "\\n") + "\"}"), MAIL.ids(), Set.of());
+
+        assertThat(ListedArguments.names(kept, "subjects")).containsExactly(expected.split("/"));
     }
 
 

@@ -114,7 +114,9 @@ public record ListedArguments(Set<String> names, Set<String> ids) {
         if (value != null && value.isString()) {
             String text = value.stringValue();
             List<String> found = pieces(text, separator);
-            if (separator != COMMAS || !found.stream().allMatch(each -> PLAIN_ID.matcher(each).matches())) {
+            if (separator == LINES) {
+                found = pieces(ToolDetailRedactor.redactLines(text), separator);
+            } else if (!found.stream().allMatch(each -> PLAIN_ID.matcher(each).matches())) {
                 found = pieces(ToolDetailRedactor.redactPlain(text), separator);
             }
             ArrayNode parts = args.putArray(name);
