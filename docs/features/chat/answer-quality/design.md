@@ -153,7 +153,7 @@ Hermes 내장 위임(`delegate_task`)의 자식은 부모의 `instructions` 를 
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 평가를 운영 왕복으로 돌리고 규칙으로 판정 | architecture | 필요 없음. 근거는 기능 파일이 갖는다 | 기능 파일 [`answer-quality.md`](README.md) |
+| 평가를 운영 왕복으로 돌리고 규칙으로 판정 | architecture | 필요 없음. [사진 이해 평가](../attachment/flow.md#사진-이해-평가)와 같은 틀을 따른다 | 기능 파일 [`answer-quality.md`](README.md) |
 | 검색 서비스 선택 | operations | 평가 숫자가 나온 뒤 그 결과와 함께 ADR 로 남긴다. PR1 머지 때는 값이 정해지지 않았다 | 계약 문서와 기능 파일 |
 
 ## PR5 답 모양

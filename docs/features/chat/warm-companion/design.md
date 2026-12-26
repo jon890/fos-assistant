@@ -223,7 +223,7 @@ Control Plane 의 안내는 이렇게 둔다.
 | 답 말풍선 | `chat/markdown-plugins.ts` 에 `rehypeAnswerBubbles`, `chat/markdown.tsx` 에 `bubbles` 속성, `chat/answer-body.tsx` 가 켠다 | 아래 "말풍선으로 묶기" |
 | 작업 과정 한 줄 | `chat/activity/activity-block.tsx`, `chat/activity/activity-line.tsx`(도는 줄, 400줄 상한 때문에 나눴다), `globals.css` | 도는 동안에는 바깥 상자의 테두리와 바탕을 없애고 머리 줄을 `rounded-full bg-pill text-pill-foreground` 알약으로 그린다. 앞에 `signal` 색 회전 표시, 지금 하는 일 문장, 대상 글, 걸린 시간이고 알약 안 글자는 모두 `pill-foreground` 다(지금 `text-muted-foreground` 인 대상 글과 시간도 바꾼다). 글자가 반짝이는 효과는 알약 안에서 `pill-foreground` 와 `foreground` 사이를 오가는 `.activity-shimmer-pill` 을 쓴다. 두 색 모두 알약 위 4.5:1 을 넘어 어느 순간에도 기준 아래로 내려가지 않는다. 누르면 알약 아래에 지금의 펼친 목록을 `rounded-lg border bg-card` 상자로 보인다. 끝나면 접힌 상자 줄로 돌아간다. 사용자 요청(2026-12-10) 개정: 같은 일이 이어지면 알약에 그 줄의 차례를 붙이고, 펼친 목록은 바로 이은 같은 일을 한 줄로 센다. 답의 첫 글이 오면 한 번 접는다. 끝난 머리줄은 걸린 시간과 많이 한 일을 적고, 실행 트리는 펼칠 때 읽는다. |
 | 입력창 | `chat/composer.tsx` | `rounded-2xl border-input bg-card shadow-float`. 테두리는 3:1 을 지키려고 `input` 을 그대로 쓴다. 보내기 단추는 지금처럼 원형 주색 |
-| 탭 바와 옆 막대 | `shell/places.tsx` | 골라진 곳의 아이콘 뒤에 `rounded-full bg-primary-soft` 알약(탭 바는 44x28px, 옆 막대는 줄 전체), 글자는 본문 글자색과 `font-semibold`. 고르지 않은 곳은 `muted-foreground`. 탭 하나의 높이는 44px 이상이고 위아래 여백만 줄인다. 탭 바 바탕은 `bg-card` 와 위 테두리 |
+| 메뉴 | `shell/places.tsx` | 골라진 곳의 링크 전체가 `rounded-full bg-primary-soft` 알약, 글자는 본문 글자색과 `font-semibold`. 고르지 않은 곳은 `muted-foreground`. 곳 하나의 높이는 44px 이상이다. 바탕은 유리 클래스(`.glass`)다(2026-12-26 화면 개편, [화면 테마 설계](../../platform/ui-redesign/design.md)) |
 
 **말풍선으로 묶기.** `rehypeAnswerBubbles` 는 마크다운 트리의 맨 위 자식을 차례로 보며, 이어진 글 요소를 `<div data-answer-bubble>` 하나로 감싼다.
 

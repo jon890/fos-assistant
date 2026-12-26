@@ -134,7 +134,7 @@ export function ArtifactPanel({
         className={cn(
           "relative flex min-w-0 flex-col",
           "w-[min(48rem,50vw)] shrink-0",
-          "border-l border-border bg-card",
+          "border-l border-border bg-card pt-(--menu-top)",
         )}
       >
         {header(
@@ -165,7 +165,7 @@ export function ArtifactPanel({
           event.preventDefault();
           focusWithoutTooltip(closeRef.current);
         }}
-        className="min-w-0 gap-0 border-border bg-popover data-[side=right]:w-full data-[side=right]:sm:max-w-none"
+        className="min-w-0 gap-0 border-border data-[side=right]:w-full data-[side=right]:sm:max-w-none"
       >
         {header(
           <SheetTitle className={titleClass} title={path}>
