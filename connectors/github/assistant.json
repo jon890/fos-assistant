@@ -82,7 +82,7 @@
       "outbound": true,
       "title": "이슈 고치고 닫기",
       "summary": "이슈의 제목과 본문을 고치고, 이슈를 닫거나 다시 열어요.",
-      "description": "Update, close or reopen one GitHub issue. repo 는 소유자/이름 꼴, number 는 이슈 번호이고 바꿀 칸만 줍니다. 본문은 일부만 바꿉니다. old_text 에 get_github_issue 로 읽은 본문의 바꿀 부분을 그대로, new_text 에 새 글(빈 글이면 그 부분을 지움)을 주고, 끝에 덧붙일 때는 append_text 를 줍니다. old_text 가 지금 본문에 정확히 한 번 나오지 않으면 아무것도 바꾸지 않고 updated 가 거짓, reason 이 old_text_not_found 나 old_text_repeated 인 결과를 돌려줍니다. state 는 closed(닫기)나 open(다시 열기)이고, 닫을 때 state_reason 에 completed(끝냄)나 not_planned(하지 않음)를 줄 수 있습니다. 이미 그 상태면 reason 이 already, GitHub 이 받고도 바꾸지 않았으면 not_applied 입니다. PR 번호는 오류로 끝냅니다. 바꾼 뒤 다시 읽어 number, title, url, labels, state, state_reason, 바꾸기 전 상태 previous_state 와 요청대로 바뀌었는지 verified 를 돌려줍니다. 이슈를 지우지 않습니다.",
+      "description": "Update, close or reopen one GitHub issue. 사용자가 시킨 때만 부릅니다. repo 는 소유자/이름 꼴, number 는 이슈 번호이고 바꿀 칸만 줍니다. 본문은 일부만 바꿉니다. old_text 에 get_github_issue 로 읽은 본문의 바꿀 부분을 그대로, new_text 에 새 글(빈 글이면 그 부분을 지움)을 주고, 끝에 덧붙일 때는 append_text 를 줍니다. old_text 가 지금 본문에 정확히 한 번 나오지 않으면 아무것도 바꾸지 않고 updated 가 거짓, reason 이 old_text_not_found 나 old_text_repeated 인 결과를 돌려줍니다. state 는 closed(닫기)나 open(다시 열기)이고, 닫을 때 state_reason 에 completed(끝냄)나 not_planned(하지 않음)를 줄 수 있습니다. 이미 그 상태면 reason 이 already, GitHub 이 받고도 바꾸지 않았으면 not_applied 입니다. PR 번호는 오류로 끝냅니다. 바꾼 뒤 다시 읽어 number, title, url, labels, state, state_reason, 바꾸기 전 상태 previous_state 와 요청대로 바뀌었는지 verified 를 돌려줍니다. 이슈를 지우지 않습니다.",
       "arg_labels": {
         "repo": "저장소",
         "number": "이슈 번호",
@@ -171,7 +171,7 @@
       "outbound": true,
       "title": "리뷰 댓글에 답하기",
       "summary": "PR 의 리뷰 줄 댓글에 답글을 달아요.",
-      "description": "Reply to one review comment thread of a GitHub pull request. repo 는 소유자/이름 꼴, number 는 PR 번호, thread_id 는 list_github_pull_request_review_comments 가 준 값이고 body 는 65,536자까지의 답글입니다. 답글을 단 뒤 다시 읽어 url 과 verified 를 돌려줍니다. 스레드를 해결됨으로 바꾸지 않습니다. 결과를 확인할 수 없으면 바로 다시 달지 않고 줄 댓글을 조회해 확인합니다.",
+      "description": "Reply to one review comment thread of a GitHub pull request. 사용자가 시킨 때만 부릅니다. repo 는 소유자/이름 꼴, number 는 PR 번호, thread_id 는 list_github_pull_request_review_comments 가 준 값이고 body 는 65,536자까지의 답글입니다. 답글을 단 뒤 다시 읽어 url 과 verified 를 돌려줍니다. 스레드를 해결됨으로 바꾸지 않습니다. 결과를 확인할 수 없으면 바로 다시 달지 않고 줄 댓글을 조회해 확인합니다.",
       "arg_labels": {
         "repo": "저장소",
         "number": "PR 번호",

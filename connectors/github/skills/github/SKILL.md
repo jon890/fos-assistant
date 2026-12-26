@@ -68,7 +68,7 @@ description: GitHub 저장소의 이슈와 PR 을 찾고 읽고, 첨부를 바�
 - `list_github_pull_request_files`: 바뀐 파일과 `patch`(diff)를 한 쪽에 30개씩 읽는다. `has_more` 가 참이면 `page` 를 올린다
 - `list_github_pull_request_reviews`: 기존 리뷰의 총평, 작성자, 상태, 커밋과 링크를 오래된 순서로 읽는다. `has_more` 가 참이면 `page` 를 올려 필요한 쪽을 읽는다. `body_truncated` 가 참이면 총평의 일부만 읽은 것이다
 - `list_github_pull_request_review_comments`: 줄 댓글과 답글을 오래된 순서로 읽는다. `has_more` 가 참이면 `page` 를 올린다
-- `reply_github_pull_request_review_comment`: 줄 댓글에 답한다. 앞 도구가 준 `thread_id` 를 그대로 준다. 답에 답글의 링크를 적는다
+- `reply_github_pull_request_review_comment`: 사용자가 시킨 때만 줄 댓글에 답한다. 앞 도구가 준 `thread_id` 를 그대로 준다. 답에 답글의 링크를 적는다
 - `create_github_pull_request_review`: 총평 `body` 와 줄 댓글 `comments` 를 댓글 종류의 리뷰 하나로 올린다
 
 **리뷰는 이 순서로 한다.**
