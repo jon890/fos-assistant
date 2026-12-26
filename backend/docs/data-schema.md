@@ -4,7 +4,7 @@ Control Plane 의 표에서 칸 이름과 타입으로 알 수 없는 칸의 뜻
 MySQL 에 둔다. 운영과 CI 의 MySQL 버전은 `scripts/checks/check-mysql-migration.ts` 의 이미지가 갖는다. 표와 칸, 타입, 색인(index)은 마이그레이션 `backend/core/src/main/resources/db/migration/` 이 소유하고, 상태 값은 엔티티의 enum 이 갖는다.
 2026-12-15 까지의 칸은 그 폴더의 기준 스냅샷 스키마 파일에 있다. 이 문서가 그 전 버전 번호(`V20261102074312` 처럼)로 적은 옛 마이그레이션은 기준 스냅샷으로 합쳐 지운 파일이라 git 이력에만 있다. 찾는 커밋은 [ADR-20261216 / migration-baseline](adr/ADR-20261216-migration-baseline.md) 이 적는다.
 이 문서는 비었을 때의 뜻, 유일 제약과 FK 를 두거나 두지 않는 까닭, 지울 때 함께 지워지는 것처럼 코드만으로 알 수 없는 것만 적는다.
-표 절은 무엇을 담는지 한 줄과 엔티티 링크만 둔다. 한 칸의 뜻은 엔티티의 필드 주석이, 여러 표에 걸친 흐름은 `docs/features/<영역>/<기능>/design.md` 가 갖는다.
+표 절은 무엇을 담는지 한 줄과 엔티티 링크만 두고, 엔티티 주석과 뜻이 다른 칸만 맞출 때까지 설명을 남긴다. 한 칸의 뜻은 엔티티의 필드 주석이, 여러 표에 걸친 흐름은 `docs/features/<영역>/<기능>/design.md` 가 갖는다.
 
 비밀값은 어느 표에도 넣지 않는다. 어디에 두는지는 [`docs/code-architecture.md`](../../docs/code-architecture.md) 의 「비밀값을 두는 곳」 이 갖는다.
 
@@ -1291,21 +1291,32 @@ action을 지우면 실행 내용도 지운다.
 
 사용자에게 대화 밖에서 알리는 알림 하나가 한 줄이다. 엔티티는 [`Notification`](../core/src/main/java/com/bifos/assistant/notification/domain/Notification.java) 다.
 
+- `target_type` 과 `target_public_id` 는 함께 채우거나 함께 비운다. 목록 화면을 가리키는 `ADMIN_CONNECTIONS`, `CONNECTIONS`, `ADMIN_SECRETS`(관리자 "서버 비밀값"), `PUSH_SETTINGS`, `ADMIN_QUALITY`(관리자 "품질", 배포 뒤 확인 실패 알림), `SAVED_LOGINS`("내 브라우저" 의 "저장한 로그인", 막은 꺼내기 알림), `AI_SUBSCRIPTION`(설정 "AI 구독", 개인 구독 토큰의 거절과 만료 알림), `ADMIN_MODELS`(관리자 "모델", 개인 구독 provider 를 부르지 못한 알림)만 `target_type` 을 채우고 `target_public_id` 를 비운다.
+- `target_type` 이 `EXECUTION` 이면 `target_public_id` 대신 `target_execution_id` 에 실행 기록의 루트 실행 번호를 둔다. 실행 기록 화면이 요청자의 실행만 열어 번호가 남에게 새지 않는다. API 의 `targetId` 는 이 번호의 십진수 글이다. `RESULT_MESSAGE`(기본 대화의 지켜보기 결과 메시지)도 같은 칸에 그 결과를 낸 루트 실행 번호를 둔다.
+
 ## 예약 작업 표
 
 ### task
 
 예약 작업, 매일 깨우기, 아침 브리핑, 조건 지켜보기 하나와 그 일정이 한 줄이다. 엔티티는 [`Task`](../core/src/main/java/com/bifos/assistant/task/domain/Task.java) 다.
 
+- `loop_enabled` 와 `snoozed_until` 은 `CHECK` 줄만 쓰던 매일 루프의 동의와 쉬기 끝 시각(UTC)이다. 매일 루프를 지워 읽는 곳이 없고 값만 남는다. 동의는 일정의 켜짐(`state`)과 다른 동의라 따로 둔다. 기본은 동의 없음이고 쉬기는 비어 있으면 쉬지 않는다
+- `conversation_id` 는 `SINGLE` 일 때 결과를 쌓는 대화다. 첫 발화가 만들기 전에는 비어 있고, `NEW_PER_RUN` 은 늘 비어 있다
+
 ### task_run
 
 예약 작업의 발화 한 번이 한 줄이다. 엔티티는 [`TaskRun`](../core/src/main/java/com/bifos/assistant/task/domain/TaskRun.java) 다.
+
+- `execution_id` 는 대화 turn 이면 루트 실행 줄을 만들고 시작할 때(Hermes 로 보내기 전)에, 스킬 맡기기로 도는 발화면 끝난 모양을 받았을 때 찬다. 도는 동안의 도구 판정이 이 값으로 예약 작업의 실행을 알아보고, 할 일을 만든 실행의 예약 작업을 찾아 시작 글을 붙인다. 적용된 칸 주석은 끝난 뒤만 적는다
 
 ## 먼저 살펴보기 표
 
 ### proactive_check
 
 비서가 사용자의 질문 없이 연 살펴보기 한 번이 한 줄이다. 엔티티는 [`ProactiveCheck`](../core/src/main/java/com/bifos/assistant/proactive/check/domain/ProactiveCheck.java) 다.
+
+- `writes_allowed` 는 시작할 때 시작 종류로 정해 옮겨 적는다(`EVENT`, `KNOWLEDGE_SEED`, `MEMORY_ORGANIZE`, `PROFILE_SEED`, `TASK_SUGGEST`, `WATCH` 만 거짓). 에이전트 설정 컬럼 `agent.proactive_check_writes_allowed` 는 코드가 읽지 않는다. 이 이미지가 배포된 것을 확인한 뒤 다음 마이그레이션이 지운다([ADR-20261203](../../docs/adr/ADR-20261203-unattended-tools.md))
+- `delegate_agent_ids` 는 브리핑과 비서 제안(`TASK_SUGGEST`) 시작 때 고른 전문 에이전트의 번호 배열이다. 도중 서비스 설정이 바뀌어도 이 목록으로 맡기기를 판정한다. 맡길 곳이 없으면 빈 배열이고, 이 컬럼을 두기 전의 브리핑과 다른 계기의 살펴보기는 NULL이다
 
 ### knowledge_seed
 

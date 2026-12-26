@@ -33,7 +33,7 @@ import org.hibernate.annotations.UuidGenerator;
 import org.hibernate.type.SqlTypes;
 
 /**
- * 배포 뒤 확인이나 품질 평가 한 번이다. 칸의 뜻은 {@code docs/features/admin/agent-quality/design.md} 의 「저장: quality_run」 이 갖는다.
+ * 배포 뒤 확인이나 품질 평가 한 번이다. 테이블을 따로 둔 까닭은 {@code docs/features/admin/agent-quality/design.md} 의 DECISION1 이 갖는다.
  *
  * <p>질문과 답 본문은 담지 않는다. 기능 결과는 기능이 끝날 때마다 더해, 도중에 서버가 다시 떠도 실패한 기능의 대화 번호가 남는다.
  */
