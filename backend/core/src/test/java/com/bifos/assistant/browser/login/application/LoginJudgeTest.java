@@ -64,41 +64,13 @@ class LoginJudgeTest {
 
 
     @Test
-    @DisplayName("사용 가능한 자체 로그인 저장값이 있으면 모델에 그 사실만 알린다")
-    void savedSiteLoginInContext() {
-        LoginJudgeAsk ask = new LoginJudgeAsk(7L, 11L, false, JudgeQuestion.FIRST, "example.com", null, null, false, null, List.of());
-
-        judge(null).judge(ask.withSavedSiteLogin(true).withRememberedAccount(null), SCREEN);
-        judge(null).judge(ask, SCREEN);
-
-        assertThat(runs.getFirst().input()).contains("\"savedSiteLogin\":true");
-        assertThat(runs.getLast().input()).doesNotContain("savedSiteLogin");
-    }
-
-
-    @Test
-    @DisplayName("로그인 요청과 자체 로그인 저장값이 함께 있으면 자체 로그인 칸을 여는 단추 지침이 먼저라고 알린다")
-    void savedSiteLoginWinsOverHumanStep() {
-        LoginJudgeAsk ask = new LoginJudgeAsk(7L, 11L, false, JudgeQuestion.FIRST, "example.com", null, null, false, null, List.of())
-            .withLoginRequested().withSavedSiteLogin(true);
-
-        judge(null).judge(ask, SCREEN);
-
-        assertThat(runs.getFirst().input()).contains("\"loginRequested\":true", "\"savedSiteLogin\":true");
-        assertThat(runs.getFirst().instructions()).contains("분명하면 아래 `savedSiteLogin` 지침을 먼저 따른다");
-    }
-
-
-    @Test
-    @DisplayName("오류 페이지인지는 비서의 로그인 알림에서만 묻고 저장한 로그인으로 다시 로그인하는 물음에는 넣지 않으며, 로그인한 근거나 접근 제한 안내가 보이면 오류 페이지로 답하지 말라고 알린다")
+    @DisplayName("오류 페이지인지는 비서의 로그인 알림에서만 묻고, 로그인한 근거나 접근 제한 안내가 보이면 오류 페이지로 답하지 말라고 알린다")
     void asksPageErrorOnlyWhenAssistantReportsLogin() {
         LoginJudgeAsk submitted = new LoginJudgeAsk(7L, 11L, false, JudgeQuestion.AFTER_SUBMIT, "example.com", null, null, true, null, List.of())
             .withLoginRequested();
 
         assertThat(LoginJudge.instructions(first(null).withLoginRequested().withPageErrorAsked()))
             .contains("답에 `pageError` 칸도 쓴다", "위 `loginRequested` 지침이 먼저다", "글이 함께 있어도 사람이 풀어야 하는 화면이다").doesNotContain("{{");
-        assertThat(LoginJudge.instructions(first(null).withLoginRequested().withSavedSiteLogin(true))).as("다시 로그인")
-            .contains("`savedSiteLogin` 지침을 먼저 따른다").doesNotContain("`pageError`", "{{");
         assertThat(LoginJudge.instructions(submitted)).contains("`loginRequested` 가 true").doesNotContain("`pageError`", "{{");
         assertThat(LoginJudge.instructions(first(null))).doesNotContain("`pageError`");
     }
@@ -114,7 +86,7 @@ class LoginJudgeTest {
     void leavesOutRulesOfAbsentContext() {
         judge(null).judgeScreen(first(null), SCREEN);
 
-        assertThat(runs.getFirst().instructions()).doesNotContain("`loginRequested`", "`pageError`", "로그인 화면으로 들어가는 단추나 링크를 고른다", "`savedSiteLogin`",
+        assertThat(runs.getFirst().instructions()).doesNotContain("`loginRequested`", "`pageError`", "로그인 화면으로 들어가는 단추나 링크를 고른다",
             "`rememberedProvider`", "`rememberedAccount` 가 있으면", "`providerReturned`", "`blockedBefore", "`pressedProvider`", "{{")
             .contains("로그인으로 가는 링크나 단추만 있으면", "봇 확인", "`after_submit` 물음에서 로그인 칸");
     }
@@ -125,7 +97,6 @@ class LoginJudgeTest {
     void addsRulesOfGivenContext() {
         Map<LoginJudgeAsk, String> rules = Map.of(
             first(null).withLoginRequested(), "로그인 화면으로 들어가는 단추나 링크를 고른다",
-            first(null).withSavedSiteLogin(true), "`savedSiteLogin` 이 true",
             first("간편 로그인"), "`rememberedProvider` 가 있으면",
             first(null).withPressedProvider(new LoginMethod.Option("모모", "모모로 계속")), "`pressedProvider` 는 방금",
             first(null).withRememberedAccount(2), "`rememberedAccount` 가 있으면",
@@ -137,16 +108,6 @@ class LoginJudgeTest {
             assertThat(instructions).doesNotContain("{{");
             assertThat(rules.values()).filteredOn(instructions::contains).as(rule).containsExactly(rule);
         });
-    }
-
-
-    @Test
-    @DisplayName("저장한 자체 로그인이 있으면 로그인 단추만 있는 공개 화면에서도 그 단추를 고르라는 규칙이 첫 물음 기준보다 먼저라고 알린다")
-    void savedSiteLoginComesBeforeFirstQuestionRule() {
-        String rule = "`savedSiteLogin` 이 true 이면 이 지침이 위의 `first` 물음 기준보다 먼저다";
-
-        assertThat(LoginJudge.instructions(first(null).withSavedSiteLogin(true))).contains(rule);
-        assertThat(LoginJudge.instructions(first(null))).doesNotContain(rule);
     }
 
 
@@ -411,12 +372,12 @@ class LoginJudgeTest {
     void keepsExactFullInput() {
         var ask = new LoginJudgeAsk(7L, 11L, false, JudgeQuestion.AFTER_SUBMIT, "example.com", "id.example.net", LoginStep.CREDENTIALS, true, "모모로 계속",
             List.of()).withPressedProvider(new LoginMethod.Option("모모로", "모모로 계속", null)).withProviderReturned(true).withLoginRequested()
-                .withBlocked(Map.of("reason", "hidden")).withSavedSiteLogin(true).withRememberedAccount(3);
+                .withBlocked(Map.of("reason", "hidden")).withRememberedAccount(3);
 
         assertThat(LoginJudge.input(ask, SCREEN).lines().findFirst()).contains("{\"question\":\"after_submit\",\"site\":\"example.com\","
             + "\"providerSite\":\"id.example.net\",\"pressedProvider\":{\"label\":\"모모로 계속\",\"site\":null},\"siteDomains\":[\"example.com\"],"
             + "\"providerReturned\":true,\"loginRequested\":true,\"previousStep\":\"credentials\",\"submitted\":true,\"blockedBefore\":{\"reason\":\"hidden\"},"
-            + "\"savedSiteLogin\":true,\"rememberedProvider\":\"모모로 계속\",\"rememberedAccount\":3}");
+            + "\"rememberedProvider\":\"모모로 계속\",\"rememberedAccount\":3}");
     }
 
 

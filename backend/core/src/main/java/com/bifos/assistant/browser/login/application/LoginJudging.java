@@ -479,7 +479,7 @@ public class LoginJudging {
     }
 
 
-    /** 판단할 수 있는 기록인가. 판단을 부를 실행이 있어야 한다. 저장값을 넣은 흐름도 넣은 아이디를 가려 판단한다({@link LoginEntry#savedUsername}). */
+    /** 판단할 수 있는 기록인가. 판단을 부를 실행이 있어야 한다. */
     private static boolean judgeable(LoginEntry entry) {
         return entry.judgeOrigin != null;
     }
@@ -673,11 +673,58 @@ public class LoginJudging {
         // 계정 탭에 값을 내고 따라가는 동안은 진행 기록을 아직 바꾸지 않았다. 모델에는 냈다고 알린다
         boolean submitted = entry.progress.submitted().isPresent() || entry.following;
         String provider = entry.provider == null ? null : entry.provider.accountSite;
-        return new LoginJudgeAsk(entry.userId, entry.judgeOrigin, entry.child, question, entry.site, provider, entry.step, submitted, rememberedProvider(entry),
+        return new LoginJudgeAsk(entry.userId, entry.judgeOrigin, false, question, entry.site, provider, entry.step, submitted, rememberedProvider(entry),
             held).withProviderReturned(entry.provider != null && entry.provider.returned != null)
                 .withLoginRequested(entry.loginRequested)
-                .withSavedSiteLogin(entry.savedSiteLogin && entry.provider == null && !submitted)
                 .withPressedProvider(entry.provider == null ? null : entry.provider.pressed(entry.site, host));
+    }
+
+
+    /** 그 탭의 화면 요약을 판단한다. 카드가 이어받으면 그 판단을 보이도록 진행 기록에 둔다. 요약을 읽지 못하거나 판단이 없으면 빈 값이다. */
+    Optional<JudgeSlot.Result> judgeNow(LoginEntry entry, String tab) {
+        return elements.digest(entry.browserKey, tab).flatMap(digest -> now(entry, digest)).map(result -> {
+            entry.shown = result;
+            entry.shownTab = tab;
+            return result;
+        });
+    }
+
+
+    /**
+     * 마지막 화면의 판단을 카드 단계로 바꾼다(docs/features/browser/in-chat-login/flow.md 의 「로그인 고리」). 끝인지는 판단의 상태만 정하고 다시 확인하지
+     * 않는다. 판단 실패는 {@code UNKNOWN}, 사람이 할 일은 {@code HUMAN} 이다. 제출 전부터 로그인 화면이 아니었으면 {@code NOT_LOGIN} 이다. 누르지 못한
+     * 유지 질문은 로그인 뒤 화면이라 끝이다(login-keep 설계 DECISION13). 간편 로그인으로 원래 사이트에 돌아온 화면의 판단({@link ProviderSteps})도 이것으로
+     * 바꾼다.
+     */
+    static LoginStep stepOf(LoginEntry entry, Optional<JudgeSlot.Result> shown, boolean submitted) {
+        Optional<LoginJudgment> judgment = shown.map(JudgeSlot.Result::judgment);
+        if (judgment.isEmpty()) {
+            return LoginStep.UNKNOWN;
+        }
+        JudgeStatus status = LoginJudgment.statusOf(judgment.get(), submitted);
+        if (status == JudgeStatus.MOVING) {
+            // 넘어가는 중이라 아직 정하지 못했다. 고리가 다시 본다
+            return LoginStep.UNKNOWN;
+        }
+        if (status == JudgeStatus.DONE) {
+            return LoginStep.DONE;
+        }
+        if (status == JudgeStatus.NOT_LOGIN) {
+            return LoginStep.NOT_LOGIN;
+        }
+        return switch (judgment.get().stage()) {
+            case CREDENTIALS -> LoginStep.CREDENTIALS;
+            case WRONG -> LoginStep.WRONG;
+            case APPROVAL, HUMAN -> LoginStep.HUMAN;
+            case CODE -> LoginStep.CODE;
+            case QUESTION -> LoginStep.QUESTION;
+            case CAPTCHA -> LoginStep.CAPTCHA;
+            case CONSENT -> LoginStep.CONSENT;
+            case ACCOUNT -> LoginStep.ACCOUNT;
+            // 제출 전부터 보인 거부 화면은 이 값의 거부가 아니다(설계 「PR11 사이트 거부의 판단」)
+            case REJECTED -> submitted ? LoginStep.REJECTED : LoginStep.UNKNOWN;
+            default -> LoginStep.UNKNOWN;
+        };
     }
 
 
@@ -685,7 +732,6 @@ public class LoginJudging {
     static List<String> held(LoginEntry entry) {
         List<String> held = new ArrayList<>();
         List<byte[]> values = new ArrayList<>(entry.oneTime);
-        values.add(entry.savedUsername);
         values.addAll(entry.receivedToMask());
         for (byte[] value : values) {
             if (value != null && value.length > 0) {
@@ -798,7 +844,7 @@ public class LoginJudging {
         }
         // 로그인 비밀번호를 낸 뒤 다른 비밀번호를 묻는 화면이면 사이트가 낸 값을 받아들였다
         entry.secondPasswordSeen |= judgment.flow() != null && judgment.flow().secondPassword()
-            && (entry.hasPassword() || entry.savedValuesSite != null);
+            && entry.hasPassword();
         String message = siteMessage(entry, result, judgment.message());
         // 제목은 판단이 고른 화면 글을 넣은 값으로 가려 그대로 보인다. 서버와 웹은 단계 문구를 짓지 않는다(flow.md 「로그인 고리」)
         String title = result.masked().text(judgment.title()).map(LoginScreenDigest.Text::text)
@@ -1241,7 +1287,7 @@ public class LoginJudging {
         }
         // 넣은 칸이 다시 보여도 서버가 글 없이 돌아옴으로 판정하거나 다시 넣지 않는다. 판단이 고른 칸을 다시 물어 사람이 친다(flow.md 「로그인 고리」)
         boolean wrong = judgment.stage() == JudgeStage.WRONG;
-        if (!wrong && judgment.captcha() != null && entry.canJoin(fields, () -> cards.savedRefillable(entry)) && onWorkingTab(entry, entry.shownTab)) {
+        if (!wrong && judgment.captcha() != null && entry.canJoin(fields) && onWorkingTab(entry, entry.shownTab)) {
             // 앞서 넣은 아이디, 비밀번호 칸이 보안문자와 함께 다시 보인다. 쥔 값은 답을 넣을 때 같은 제출로 함께 넣으므로 카드는 답만 묻는다
             return captcha(entry, entry.shownTab, result, step(entry, formState, LoginStep.CAPTCHA, List.of("captcha"), null, null)
                 .withSite(siteMessage(entry, result, judgment.message()), entry.savedMark()), formState);

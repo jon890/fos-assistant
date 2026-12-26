@@ -59,7 +59,7 @@ public class McpBrowserValueFillTool {
             case NO_SAVED_VALUE -> refused(filled, "이 사이트에 저장한 로그인이 없다.", ASK_PERSON);
             case NOT_ALLOWED_PAGE -> refused(filled, "저장한 값을 넣을 수 없는 화면이다. 결제 화면이거나 https 가 아니거나 저장한 사이트의 화면이 아니다.", ASK_PERSON);
             case NEW_PASSWORD_PAGE -> refused(filled, "새 비밀번호를 정하는 화면이라 넣지 않았다.", "로그인 화면을 다시 찾는다. 비밀번호를 바꿔야만 하는 사이트면 사용자에게 알린다");
-            case OTHER_ACCOUNT -> refused(filled, "비밀번호만 묻는 화면인데 저장한 아이디가 화면에 보이지 않아 넣지 않았다.",
+            case OTHER_ACCOUNT -> refused(filled, "비밀번호만 묻는 화면인데 저장한 계정의 화면인지 확인하지 못해 넣지 않았다. 다른 계정이 보이거나, 바로 앞 화면에 저장한 아이디를 넣지 않았고 계정이 온전히 보이지 않는다.",
                 "화면에 다른 계정으로 로그인하는 길이 있으면 눌러 아이디 칸이 있는 화면으로 간다. 없으면 " + ASK_PERSON);
             case PAGE_CHANGED -> refused(filled, "고른 칸이 읽은 때와 달라 넣지 않았다.", "screen 의 새 번호로 칸을 다시 골라 부른다");
             case COVERED -> refused(filled, "고른 칸이나 단추가 다른 것에 가려져 넣지 않았다.", "가린 창을 닫거나 접힌 곳을 연 뒤 다시 부른다");

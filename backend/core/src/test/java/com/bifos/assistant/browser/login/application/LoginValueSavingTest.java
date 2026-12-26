@@ -30,7 +30,6 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
 import com.bifos.assistant.connector.handoff.application.HandoffLogins;
 import com.bifos.assistant.connector.handoff.application.HandoffLoginTurns;
-import com.bifos.assistant.connector.handoff.application.HandoffRelogins;
 import com.bifos.assistant.connector.handoff.application.HandoffButtons;
 import com.bifos.assistant.connector.action.application.HandoffLoginDisplays;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
@@ -43,7 +42,6 @@ import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
-import com.bifos.assistant.browser.login.application.dto.Relogin;
 import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
 import com.bifos.assistant.browser.login.application.port.LoginKeepRecords;
 import com.bifos.assistant.browser.login.application.port.LoginCardBlocks;
@@ -53,7 +51,6 @@ import com.bifos.assistant.browser.login.domain.LoginJudgmentReader;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
-import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -577,26 +574,6 @@ class LoginValueSavingTest {
     }
 
 
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    @DisplayName("저장값을 넣은 뒤 사람이 같은 아이디만 다시 내고 비밀번호 없이 끝나면 저장값을 확인됨으로 적지 않고, 아무것도 내지 않고 끝나면 적는다")
-    void savedValuesAreConfirmedOnlyWithoutNewInput(boolean usernameAgain) {
-        LoginEntry entry = new LoginEntry(BROWSER, NOW);
-        entry.site = SITE;
-        entry.tab = tab;
-        entry.savedUsername = bytes("test-user");
-        entry.savedValuesSite = SITE;
-        if (usernameAgain) {
-            entry.submitted(JudgeDoubles.sent(SITE, HOST, "test-user", null, NOW));
-        }
-
-        cards.save(entry);
-
-        verify(saved, times(usernameAgain ? 0 : 1)).recordValuesUsed(OWNER, SITE);
-        verifyNotSaved();
-    }
-
-
     /** 카드로 낸 값 뒤에 그 칸이 글 없이 다시 보이거나 틀렸다고 나온 화면을 판단한다. {@code reopened} 면 제출한 문서가 아니라 새로 연 문서다. */
     private LoginEntry judgedAfterSubmit(String stage, boolean reopened) {
         LoginEntry entry = entry();
@@ -712,7 +689,7 @@ class LoginValueSavingTest {
         when(action.handoff()).thenReturn(ActionHandoff.open(HandoffNeed.LOGIN, STUCK, NOW));
         ConnectorHandoffRepository actions = mock(ConnectorHandoffRepository.class);
         when(actions.findByPublicId(key)).thenReturn(Optional.of(action));
-        ReloginGate gate = mock(ReloginGate.class);
+        LoginCardGate gate = mock(LoginCardGate.class);
         when(gate.enterCard(OWNER)).thenReturn(true);
         HandoffLoginTurns turns = mock(HandoffLoginTurns.class);
         when(turns.touched(action)).thenReturn(true);
@@ -721,7 +698,7 @@ class LoginValueSavingTest {
             return null;
         }).when(turns).confirmed(action);
         HandoffLoginDisplays displays = displays();
-        HandoffLogins api = new HandoffLogins(actions, logins, gate, mock(HandoffRelogins.class), mock(LoginApprovals.class), mock(ProviderLogins.class), turns,
+        HandoffLogins api = new HandoffLogins(actions, logins, gate, mock(LoginApprovals.class), mock(ProviderLogins.class), turns,
             mock(SimpleAuths.class), mock(LoginCardFollow.class), mock(HandoffButtons.class), mock(HandoffOpenings.class), mock(ConversationNotices.class),
             mock(AppUserRepository.class), mock(TransactionTemplate.class), mock(BackgroundTasks.class), cardKeys(), displays);
 
@@ -881,11 +858,11 @@ class LoginValueSavingTest {
 
     @ParameterizedTest
     @CsvSource({"false, false", "false, true", "true, false", "true, true"})
-    @DisplayName("카드 제출로 만든 기록과 다시 로그인에서 이어받은 기록 모두, 글 없이 돌아온 값은 원격 화면의 입력 없이 끝나면 저장하고 입력이 있었으면 저장하지 않는다")
-    void cardRecordsKnowScreenInput(boolean adopted, boolean typed) {
+    @DisplayName("카드 제출로 만든 기록과 이미 로그인 탭을 연 기록 모두, 글 없이 돌아온 값은 원격 화면의 입력 없이 끝나면 저장하고 입력이 있었으면 저장하지 않는다")
+    void cardRecordsKnowScreenInput(boolean opened, boolean typed) {
         UUID key = UUID.randomUUID();
-        if (adopted) {
-            logins.adopt(key, BROWSER, new Relogin(ReloginOutcome.FAILED, null, false, SITE, LoginStep.CREDENTIALS, LoginForm.Progress.FRESH, tab));
+        if (opened) {
+            JudgeDoubles.inProgress(logins, key, BROWSER, SITE, LoginStep.CREDENTIALS, LoginForm.Progress.FRESH, tab);
         }
         LoginForm.Progress sent = new LoginForm.Progress(HOST, Optional.of(LoginStep.CREDENTIALS), 1, Set.of("username", "password"), false);
         Judged same = new Judged(LoginStep.CREDENTIALS, form(), sent, true);
@@ -960,13 +937,12 @@ class LoginValueSavingTest {
 
 
     @Test
-    @DisplayName("로그인을 처음부터 다시 시작하면 카드로 냈거나 원격 화면에서 받은 앞선 값도, 앞서 넣은 저장값도 이번 로그인을 끝낸 값이 아니다")
+    @DisplayName("로그인을 처음부터 다시 시작하면 카드로 냈거나 원격 화면에서 받은 앞선 값은 이번 로그인을 끝낸 값이 아니다")
     void startedOverLeavesNoFinishedValues() {
         LoginEntry entry = entry();
         entry.wipeCurrent();
         entry.capture(JudgeDoubles.onLoginPage(entry, new LoginValues(Map.of("username", bytes("test-user"), "password", bytes("screen-secret"))), NOW), NOW, SITE, HOST);
         assertThat(entry.captured.get()).isNotNull();
-        entry.savedValuesSite = SITE;
 
         entry.startedOver();
 

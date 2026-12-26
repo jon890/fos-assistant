@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyDouble;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -80,7 +79,6 @@ class LoginApprovalsTest {
     private final BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
     private final LoginScreens elements = JudgeDoubles.screens();
     private final JudgeDoubles judge = new JudgeDoubles();
-    private final SavedLoginFill fill = mock(SavedLoginFill.class);
     private final SavedLogins saved = mock(SavedLogins.class);
     private final AtomicInteger released = new AtomicInteger();
     private Instant now = Instant.parse("2026-12-03T00:00:00Z");
@@ -144,7 +142,7 @@ class LoginApprovalsTest {
         LoginJudging judging = judge.judging(elements, cards, clock);
         logins = new BrowserLogins(driver, judging, judge.fill(driver, judging), mock(LoginSubmitWatch.class), mock(LoginKeepRecords.class), cards,
             BrowserLoginsTest.passthroughSteps(), clock);
-        approvals = new LoginApprovals(logins, elements, judging, driver, fill, BrowserLoginsTest.passthroughSteps(), cards, JudgeDoubles.accountPicks(), clock);
+        approvals = new LoginApprovals(logins, elements, judging, driver, BrowserLoginsTest.passthroughSteps(), cards, JudgeDoubles.accountPicks(), clock);
         tab = new LoginTab("LOGIN1", "nid.naver.com", released::incrementAndGet, LOGIN);
         when(driver.inspect(browser(OWNER), STUCK)).thenReturn(Optional.of(form(LOGIN, 1, "username", "password")));
         when(driver.open(browser(OWNER), STUCK)).thenReturn(Optional.of(tab));
@@ -447,7 +445,6 @@ class LoginApprovalsTest {
         assertThat(approvals.retry(browser(OWNER), key, STUCK).step()).isEqualTo(LoginStep.HUMAN);
 
         verify(driver, never()).reopen(any(), any());
-        verify(fill, never()).card(any(), any(), any());
     }
 
 
@@ -559,7 +556,6 @@ class LoginApprovalsTest {
 
         verify(elements, times(1)).attempt(any(), any(), any(), any());
         verify(driver, never()).reopen(any(), any());
-        verify(fill, never()).card(any(), any(), any());
     }
 
 
@@ -583,7 +579,7 @@ class LoginApprovalsTest {
 
 
     @Test
-    @DisplayName("다시 보내는 단추가 없고 받은 값이 10분이 지나 지워졌으면 처음 주소로 다시 열어 처음 상태에서 저장값을 넣고, 저장값이 없으면 칸을 보인다")
+    @DisplayName("다시 보내는 단추가 없고 받은 값이 10분이 지나 지워졌으면 처음 주소로 다시 열어 저장한 값을 넣지 않고 빈 칸을 보인다")
     void retryRestartsLogin() {
         UUID key = UUID.randomUUID();
         settled(key, approvalDigest(5, OTHER), approvalAnswer(OTHER));
@@ -593,7 +589,6 @@ class LoginApprovalsTest {
             .thenReturn(new Judged(LoginStep.HUMAN, form("https://nid.naver.com/approve", 5), LoginForm.Progress.FRESH))
             .thenReturn(new Judged(LoginStep.CREDENTIALS, login, LoginForm.Progress.FRESH));
         when(driver.reopen(browser(OWNER), tab)).thenReturn(TabReopen.OPENED);
-        when(fill.card(any(), eq(login), eq(LoginStep.CREDENTIALS))).thenReturn(Optional.empty());
         screenShows(loginDigest(10), CREDENTIALS);
         logins.entry(browser(OWNER), key).orElseThrow().refusedReason = LoginCardState.RefusedReason.SITE_CHANGED;
 
@@ -603,8 +598,6 @@ class LoginApprovalsTest {
         assertThat(state.fields()).containsExactly("username", "password");
         assertThat(state.approval()).isNull();
         verify(driver).reopen(browser(OWNER), tab);
-        verify(fill).card(any(), eq(login), eq(LoginStep.CREDENTIALS));
-        verify(saved, never()).markAttempt(anyLong(), anyString());
         assertThat(logins.view(browser(OWNER), key, STUCK, ORIGIN).refusedReason()).as("사람이 다시 요청했으면 앞 거절의 까닭은 사라진다").isNull();
     }
 
@@ -619,7 +612,6 @@ class LoginApprovalsTest {
         LoginCardState state = approvals.retry(browser(OWNER), key, STUCK);
 
         assertThat(state.step()).isEqualTo(LoginStep.HUMAN);
-        verify(fill, never()).card(any(), any(), any());
     }
 
 

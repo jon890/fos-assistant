@@ -18,12 +18,9 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
-import com.bifos.assistant.browser.login.application.dto.Relogin;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
-import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
-import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.nio.charset.StandardCharsets;
@@ -209,7 +206,7 @@ class LoginCardRepeatTest {
         UUID key = UUID.randomUUID();
         LoginTab tab = new LoginTab("LOGIN1", "nid.naver.com", released::incrementAndGet, LOGIN, STUCK);
         LoginForm.Progress submitted = new LoginForm.Progress("nid.naver.com", Optional.of(LoginStep.CREDENTIALS), 1, Set.of("username", "password"), false);
-        logins.adopt(key, browser(OWNER), new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "naver.com", LoginStep.HUMAN, submitted, tab));
+        JudgeDoubles.inProgress(logins, key, browser(OWNER), "naver.com", LoginStep.HUMAN, submitted, tab);
         when(driver.judge(eq(browser(OWNER)), eq(tab), any()))
             .thenReturn(new Judged(LoginStep.HUMAN, form(APPROVE, 5), submitted));
         when(elements.digest(browser(OWNER), "LOGIN1")).thenReturn(Optional.of(approvalScreen(APPROVE, 170)));
@@ -358,7 +355,7 @@ class LoginCardRepeatTest {
         UUID key = UUID.randomUUID();
         LoginTab tab = new LoginTab("LOGIN1", "nid.naver.com", released::incrementAndGet, LOGIN, STUCK);
         LoginForm.Progress submitted = new LoginForm.Progress("nid.naver.com", Optional.of(LoginStep.CREDENTIALS), 1, Set.of("username", "password"), false);
-        logins.adopt(key, browser(OWNER), new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "naver.com", LoginStep.HUMAN, submitted, tab));
+        JudgeDoubles.inProgress(logins, key, browser(OWNER), "naver.com", LoginStep.HUMAN, submitted, tab);
 
         Thread holder = holdLock(key, 300);
         LoginCardState screen = logins.screen(browser(OWNER), key, STUCK);

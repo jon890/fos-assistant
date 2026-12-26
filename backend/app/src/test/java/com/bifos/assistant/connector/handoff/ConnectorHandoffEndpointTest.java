@@ -47,7 +47,6 @@ import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.browser.application.dto.LeftTabUrls;
 import com.bifos.assistant.browser.login.application.LoginScreens;
 import com.bifos.assistant.browser.login.application.SavedLogins;
-import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
@@ -327,13 +326,13 @@ class ConnectorHandoffEndpointTest {
 
 
     @Test
-    @DisplayName("닫힌 로그인 카드는 마침, 그만둠, 시간 지남을 사이트 이름과 함께 돌려주고, 카드 없이 이어 간 다시 로그인과 이어 가지 못한 닫기는 넣지 않는다")
+    @DisplayName("닫힌 로그인 카드는 마침, 그만둠, 시간 지남을 사이트 이름과 함께 돌려주고, 비서가 저장한 로그인으로 이어 간 것과 이어 가지 못한 닫기는 넣지 않는다")
     void listsClosedLoginResultsWithSiteName() {
         asOwner();
         closedLogin("done", "{\"site\":\"naver.com\",\"then\":true}", HandoffOutcome.DONE);
         closedLogin("stopped", "{\"site\":\"example.org\",\"then\":true}", HandoffOutcome.STOPPED);
         closedLogin("expired", null, HandoffOutcome.LOGIN_EXPIRED);
-        closedLogin("relogged", "{\"site\":\"naver.com\",\"then\":true}", HandoffOutcome.RELOGGED);
+        closedLogin("handed", "{\"site\":\"naver.com\",\"then\":true}", HandoffOutcome.SUPERSEDED);
         closedLogin("unavailable", "{\"site\":\"naver.com\",\"then\":true}", HandoffOutcome.UNAVAILABLE);
 
         assertThat(controller.open(conversation.publicId(), true, false))
@@ -413,35 +412,6 @@ class ConnectorHandoffEndpointTest {
     void tearDown() {
         SecurityContextHolder.clearContext();
         cleanup();
-    }
-
-
-    @Test
-    @DisplayName("저장한 로그인이 있으면 로그인 넘기기를 다시 로그인해 보고, 하지 못하면 relogged 대신 login_card 로 답한 뒤 카드와 알림을 낸다. 옛 fos-ctx 의 알림은 기다리지 않고 뒤에서 한다")
-    void triesReloginBeforeCard() throws Exception {
-        savedLogins.save(owner.id(), "naver.com", "nid.naver.com", new LoginCredentials(
-            "synthetic-id".getBytes(StandardCharsets.UTF_8), "synthetic-pw".getBytes(StandardCharsets.UTF_8)));
-        insertAction("root-30", "call-30", true, conversation.id());
-        insertAction("root-31", "call-31", true, other.id());
-        ObjectNode waiting = McpCallSigner.handoffBody(token, TOOL, "root-30", "root-30", "call-30", CODE, "login", "TAB1");
-        waiting.put("relogin", true);
-
-        HttpResponse<String> answer = post(waiting);
-
-        // 브라우저가 꺼져 있어 다시 로그인하지 못했다. relogin 칸은 서명 밖이라 거절하지 않는다
-        assertThat(answer.statusCode()).isEqualTo(200);
-        assertThat(answer.body()).isEqualTo("{\"login_card\":true}");
-        assertThat(handoffs.open(user(), conversation.id())).singleElement()
-            .satisfies(card -> assertThat(card.need()).isEqualTo(HandoffNeed.LOGIN));
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM notification WHERE kind = 'HANDOFF_REQUESTED'", Long.class)).isEqualTo(1);
-
-        HttpResponse<String> old = post(McpCallSigner.handoffBody(token, TOOL, "root-31", "root-31", "call-31", CODE, "login", "TAB1"));
-        // 옛 fos-ctx 는 모르는 칸을 무시하므로 같은 답이어도 된다(rule-66)
-        assertThat(old.body()).isEqualTo("{\"login_card\":true}");
-        backgroundTasks.awaitIdle(Duration.ofSeconds(10));
-        assertThat(handoffs.open(user(), other.id())).hasSize(1);
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM notification WHERE kind = 'HANDOFF_REQUESTED'", Long.class)).isEqualTo(2);
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM connector_action WHERE handoff_outcome IS NOT NULL", Long.class)).isZero();
     }
 
 

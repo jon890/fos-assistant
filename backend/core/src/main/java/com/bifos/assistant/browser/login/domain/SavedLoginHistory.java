@@ -32,6 +32,8 @@ public final class SavedLoginHistory {
 
     /** 시도 시각을 남기는 기간이다. */
     public static final Duration ATTEMPT_WINDOW = Duration.ofHours(1);
+    /** 카드의 간편인증이 {@link #ATTEMPT_WINDOW} 안에 시도할 수 있는 횟수다. */
+    public static final int HOURLY_ATTEMPTS = 3;
     /** 일마다의 비밀번호 시도를 남기는 기간이다. */
     private static final Duration WORK_WINDOW = Duration.ofHours(24);
     /** 한 일이 한 사이트에 저장한 비밀번호를 넣는 상한이다. */

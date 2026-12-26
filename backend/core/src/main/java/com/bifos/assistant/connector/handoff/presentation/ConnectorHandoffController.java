@@ -1,5 +1,8 @@
 package com.bifos.assistant.connector.handoff.presentation;
 
+import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
+import com.bifos.assistant.connector.action.application.AssistantLogins;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.connector.action.application.HandoffLoginDisplays;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
@@ -16,7 +19,6 @@ import com.bifos.assistant.connector.handoff.application.HandoffButtons;
 import com.bifos.assistant.connector.handoff.application.HandoffConnections;
 import com.bifos.assistant.connector.handoff.application.HandoffLoginTurns;
 import com.bifos.assistant.connector.handoff.application.HandoffLogins;
-import com.bifos.assistant.connector.handoff.application.HandoffRelogins;
 import com.bifos.assistant.connector.handoff.application.HandoffViewSites;
 import com.bifos.assistant.connector.handoff.application.dto.ConnectionCardView;
 import com.bifos.assistant.connector.handoff.application.dto.ConnectionStartView;
@@ -38,7 +40,6 @@ import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Clock;
-import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Stream;
@@ -78,7 +79,8 @@ public class ConnectorHandoffController {
     private final HandoffButtons buttons;
     private final HandoffLogins logins;
     private final HandoffConnections connections;
-    private final HandoffRelogins relogins;
+    private final AssistantLogins assistantLogins;
+    private final CardBrowserKeys browserKeys;
     private final DelegatedTaskCards tasks;
     private final DelegatedTaskStop stops;
     private final SubtaskScheduler subtasks;
@@ -96,21 +98,21 @@ public class ConnectorHandoffController {
         if (!(principal instanceof McpPrincipal mcp)) {
             throw ConnectorHandoffRequest.reject("MCP 토큰으로 인증한 요청이 아니다");
         }
-        Instant received = clock.instant();
         JsonNode node = read(body);
-        // relogin 칸은 서명하지 않는다. 바꿔 보내도 기다리는 시간만 달라진다(in-chat-login 설계 「PR3 같은 실행 안에서 이어 가기」)
-        boolean wait = node.path("relogin").asBoolean(false);
         Optional<ConnectorAction> login = handoffs.record(mcp.profileName(), ConnectorHandoffRequest.verify(node, mcp.tokenHash()));
         if (login.isEmpty()) {
             return HandoffRecordView.nothing();
         }
-        // 저장한 로그인을 해 보다 막혀도 어느 사이트인지 남도록 먼저 적는다
-        loginTurns.noteSite(login.get(), login.get().handoff().tab());
-        if (relogins.run(login.get(), wait, received)) {
-            return HandoffRecordView.reloggedIn();
+        ConnectorAction stopped = login.get();
+        if (assistantLogins.stopped(browserKeys.of(stopped), stopped.originExecutionId(), stopped.handoff().tab())
+            && handoffs.close(stopped, false, HandoffOutcome.SUPERSEDED)) {
+            // 비서가 저장한 로그인으로 해 볼 수 있다. 카드 없이 같은 실행이 로그인하고 같은 도구를 다시 부른다
+            return HandoffRecordView.loginRequired();
         }
-        // 대화에 로그인 카드가 떴으면 fos-ctx 가 결과를 그 카드를 가리키는 글로 바꾼다. 옛 fos-ctx 는 모르는 칸을 무시한다(rule-66)
-        return relogins.cardShown(login.get()) ? HandoffRecordView.cardShown() : HandoffRecordView.nothing();
+        loginTurns.noteSite(stopped, stopped.handoff().tab());
+        handoffs.announce(stopped);
+        // 대화에 로그인 카드가 떴다. fos-ctx 가 결과를 그 카드를 가리키는 글로 바꾼다
+        return HandoffRecordView.cardShown();
     }
 
 
@@ -130,10 +132,7 @@ public class ConnectorHandoffController {
 
     public List<HandoffView> open(UUID conversationId) {
         CurrentUser user = currentUser.require();
-        // 다시 로그인 결과를 기다리는 동안은 카드를 띄우지 않는다(스펙 REQ4 의 카드 없이)
-        List<HandoffView> open = handoffs.open(user, conversations.requireOwnId(user, conversationId)).stream()
-            .filter(view -> !relogins.hidden(view.handoffId()))
-            .toList();
+        List<HandoffView> open = handoffs.open(user, conversations.requireOwnId(user, conversationId));
         // 탭 주소가 필요한 사이트 이름은 읽기 트랜잭션이 끝난 뒤 채운다(handoff-screen 설계 「서버의 비서 글(3번)」 4)
         return viewSites.fill(user.id(), open);
     }

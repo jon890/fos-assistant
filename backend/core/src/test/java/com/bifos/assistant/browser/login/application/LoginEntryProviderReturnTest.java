@@ -82,38 +82,28 @@ class LoginEntryProviderReturnTest {
 
 
     @Test
-    @DisplayName("비밀번호 없이 다른 아이디만 새로 내면 첫 카드에서 받아 쥔 비밀번호를 지우고, 앞서 넣은 저장값이 확인됐다고 보지 않는다")
+    @DisplayName("비밀번호 없이 다른 아이디만 새로 내면 첫 카드에서 받아 쥔 비밀번호를 지우고")
     void otherUsernameAloneDropsFormerAccount() {
         entry.site = "example.com";
         entry.hold(credentials("first-user", "first-secret"), "example.com", AT);
-        entry.savedUsername = "first-user".getBytes(StandardCharsets.UTF_8);
-        entry.savedValuesSite = "example.com";
 
         entry.submitted(JudgeDoubles.sent("example.com", "www.shop.example.com", "other-user", null, AT));
         entry.useHeld("example.com");
 
         assertThat(new String(entry.current.username(), StandardCharsets.UTF_8)).isEqualTo("other-user");
         assertThat(entry.current.password()).isNull();
-        assertThat(entry.savedValuesSite).isNull();
     }
 
 
     @Test
-    @DisplayName("같은 아이디만 다시 내도 쥔 비밀번호는 그대로 두고 앞서 넣은 저장값이 확인됐다고 보지 않으며, 다른 사이트에 낸 아이디는 그 사이트 밖의 저장값 표시를 지우지 않는다")
+    @DisplayName("같은 아이디만 다시 내도 쥔 비밀번호는 그대로 둔다")
     void sameUsernameAloneKeepsHeldPasswordOnly() {
         entry.site = "example.com";
         entry.hold(credentials("first-user", "first-secret"), "example.com", AT);
-        entry.savedUsername = "first-user".getBytes(StandardCharsets.UTF_8);
-        entry.savedValuesSite = "example.com";
 
         entry.submitted(JudgeDoubles.sent("example.com", "www.shop.example.com", "first-user", null, AT));
 
         assertThat(entry.holds("example.com", "password")).isTrue();
-        assertThat(entry.savedValuesSite).isNull();
-
-        entry.savedValuesSite = "example.com";
-        entry.submitted(JudgeDoubles.sent("momo-id.net", "accounts.momo-id.net", "other-user", null, AT));
-        assertThat(entry.savedValuesSite).isEqualTo("example.com");
     }
 
 
@@ -215,18 +205,5 @@ class LoginEntryProviderReturnTest {
         entry.site = "wanted.jobs";
         assertThat(LoginJudging.ask(entry, JudgeQuestion.AFTER_SUBMIT, "www.wanted.co.kr").pressedProvider())
             .as("원래 사이트가 함께 쓰는 도메인은 원래 사이트다").isNull();
-    }
-
-
-    @Test
-    @DisplayName("간편 로그인을 진행하는 동안에는 이 사이트의 저장한 로그인이 있다고 판단에 알리지 않는다")
-    void savedSiteLoginIsNotToldDuringProviderLogin() {
-        entry.site = "example.com";
-        entry.tab = site;
-        entry.savedSiteLogin = true;
-        assertThat(LoginJudging.ask(entry, JudgeQuestion.FIRST, "www.shop.example.com").savedSiteLogin()).isTrue();
-
-        entry.provider = new ProviderStage(new LoginMethod.Option("모모", "모모로 계속", "momo-id.net"), List.of(), 1.0, true);
-        assertThat(LoginJudging.ask(entry, JudgeQuestion.AFTER_SUBMIT, "accounts.momo-id.net").savedSiteLogin()).isFalse();
     }
 }

@@ -459,6 +459,9 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
         if (agentStep(action)) {
             return rendered(action).map(text -> text + "\n" + APPROVAL_RESUME).orElse(APPROVAL_RESUME);
         }
+        if (action.handoff() != null && action.handoff().need() == HandoffNeed.LOGIN && action.handoff().outcome() == HandoffOutcome.SUPERSEDED) {
+            return CheckoutLogins.LOGIN_NEEDED;
+        }
         return APPROVAL_RESUME;
     }
 

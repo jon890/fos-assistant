@@ -272,8 +272,7 @@ public class McpBrowserSimpleAuthRequestTool {
                     body.put("reason", result.reason());
                 }
             }
-            case BrowserLoginRequests.RELOGGED, BrowserLoginRequests.REFRESHED -> body.put("message",
-                "화면을 새로 고쳤다. browser_page_read 로 지금 화면을 다시 읽고 이어 간다.");
+            case BrowserLoginRequests.SAVED_LOGIN -> body.put("message", "카드를 띄우지 않았다. " + BrowserLoginRequests.USE_SAVED);
             case SimpleAuthRequests.INVALID -> {
                 return McpToolService.jsonFailure(Map.of("status", status, "message", "적은 요소가 지금 화면에 없거나 종류가 맞지 않아 카드를 띄우지 않았다."),
                     ToolFailureText.alternative(status, "browser_page_read 로 지금 화면을 다시 읽고 앱 선택지, 본인 정보 칸, 인증 요청 단추의 요소 번호를 다시 적어 부른다"));

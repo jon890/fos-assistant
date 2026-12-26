@@ -31,7 +31,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
-import com.bifos.assistant.browser.login.application.ReloginGate;
+import com.bifos.assistant.browser.login.application.LoginCardGate;
 import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
@@ -72,7 +72,7 @@ class WorkLoopLoggedInTest {
     @Mock
     Subtasks work;
     @Mock
-    ReloginGate gate;
+    LoginCardGate gate;
     @Mock
     AppUserRepository users;
     @Mock
@@ -154,7 +154,7 @@ class WorkLoopLoggedInTest {
 
 
     @ParameterizedTest
-    @CsvSource({"not_login, , true", "relogged, , true", "refreshed, , true", "login_requested, , false", "not_login, 9, false"})
+    @CsvSource({"not_login, , true", "saved_login, , true", "saved_login, 9, false", "login_requested, , false", "not_login, 9, false"})
     @DisplayName("사이트 바꾸기를 고른 뒤 로그인 카드 없이 끝나면 대화의 비서가 이어 가고, 카드를 띄웠거나 하위 작업이면 깨우지 않는다")
     void resumeContinuesConversationWithoutCard(String status, Long subtaskId, boolean continues) {
         AgentExecution origin = mock(AgentExecution.class);
@@ -188,8 +188,8 @@ class WorkLoopLoggedInTest {
 
 
     @ParameterizedTest
-    @CsvSource({"relogged, true, 이미 로그인된 것으로", "relogged, false, ", "not_login_page, true, 맡은 일을 이어 간다", "not_login_page, false, then=false", "login_requested, true, "})
-    @DisplayName("서비스를 연결하려고 사이트를 바꾼 뒤 카드 없이 끝나면 비서가 이어 간다. 연결만 부탁했고 이미 연결됐으면 깨우지 않는다")
+    @CsvSource({"saved_login, true, browser_secret_fill", "saved_login, false, browser_secret_fill", "not_login_page, true, 맡은 일을 이어 간다", "not_login_page, false, then=false", "login_requested, true, "})
+    @DisplayName("서비스를 연결하려고 사이트를 바꾼 뒤 카드 없이 끝나면 비서가 이어 간다. 저장한 로그인이 있으면 그것으로 로그인하게 한다")
     void resumeContinuesConnectWithoutCard(String status, boolean then, String expected) {
         AgentExecution origin = mock(AgentExecution.class);
         when(origin.id()).thenReturn(5L);

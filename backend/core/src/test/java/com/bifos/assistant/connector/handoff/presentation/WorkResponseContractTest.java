@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.handoff.presentation;
 
+import com.bifos.assistant.connector.action.application.AssistantLogins;
 import static com.bifos.assistant.testsupport.TestCardBrowserKeys.cardKeys;
 import com.bifos.assistant.browser.login.application.LoginSiteDisplays;
 import com.bifos.assistant.browser.login.infra.BrowserLoginSiteDisplayRepository;
@@ -42,7 +43,6 @@ import com.bifos.assistant.connector.handoff.application.HandoffButtons;
 import com.bifos.assistant.connector.handoff.application.HandoffConnections;
 import com.bifos.assistant.connector.handoff.application.HandoffLoginTurns;
 import com.bifos.assistant.connector.handoff.application.HandoffLogins;
-import com.bifos.assistant.connector.handoff.application.HandoffRelogins;
 import com.bifos.assistant.connector.handoff.application.HandoffViewSites;
 import com.bifos.assistant.connector.handoff.application.WorkSubtaskReads;
 import com.bifos.assistant.connector.handoff.application.dto.ConnectionCardView;
@@ -117,7 +117,6 @@ class WorkResponseContractTest {
     private final HandoffButtons buttons = mock(HandoffButtons.class);
     private final HandoffLogins logins = mock(HandoffLogins.class);
     private final HandoffConnections connections = mock(HandoffConnections.class);
-    private final HandoffRelogins relogins = mock(HandoffRelogins.class);
     private final DelegatedTaskCards tasks = mock(DelegatedTaskCards.class);
     private final DelegatedTaskStop stops = mock(DelegatedTaskStop.class);
     private final SubtaskScheduler subtasks = mock(SubtaskScheduler.class);
@@ -140,7 +139,7 @@ class WorkResponseContractTest {
         mvc = MockMvcBuilders.standaloneSetup(
             new ConnectorHandoffController(handoffs, new HandoffViewSites(mock(BrowserLeftTabs.class), cardKeys(),
                 new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class), mock(BrowserSavedLoginRepository.class)), mock(HandoffLoginDisplays.class),
-                mock(ConnectorActionRepository.class), mock(SimpleAuths.class)), buttons, logins, connections, relogins, tasks, stops, subtasks, elsewhere, access,
+                mock(ConnectorActionRepository.class), mock(SimpleAuths.class)), buttons, logins, connections, mock(AssistantLogins.class), cardKeys(), tasks, stops, subtasks, elsewhere, access,
                 currentUser, Clock.systemUTC(), loginDisplays(), mock(HandoffLoginTurns.class)),
             new WorkSubtaskController(reads, access, currentUser),
             new DelegatedAskController(answers, access, currentUser),

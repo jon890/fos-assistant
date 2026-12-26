@@ -114,22 +114,49 @@ export function validateFill(caller: string, r: FillRequest) {
 
 const plain = (text: string) => text.replace(/\s+/g, " ").trim();
 
-/** 화면에 보이는 짧은 글 덩어리와 보통 칸의 값이다. 계정이 화면에 그대로 있는지 볼 때만 쓰고 응답에 담지 않는다. */
+/** 가린 글자다. 하나뿐이면 필수 표시일 수 있어, 둘 이상 잇거나 메일 주소 안에 있을 때만 가린 계정으로 본다. */
+const MASK = /[*＊•●…]/;
+const MASKED = /[*＊•●]{2}|[*＊•●…].*@|@.*[*＊•●…]/;
+const ACCOUNT_LIKE = /[A-Za-z0-9._%+\-@*＊•●…]+/g;
+const MAIL = /^[^@]+@[^@.]+(\.[^@.]+)+$/;
+const bare = (text: string) => plain(text).toLowerCase().replaceAll("-", "");
+
+/** 그 글에 저장한 아이디와 다른 계정이 보이는가. 일부만 보이는 계정은 보이는 앞 글자로 본다. */
+export function otherAccount(text: string, account: string) {
+  const mine = bare(account);
+  const same = (shown: string) =>
+    shown === mine || (!mine.includes("@") && shown.split("@")[0] === mine);
+  return (text.match(ACCOUNT_LIKE) ?? []).some((token) => {
+    const shown = bare(token).replace(/\.+$/, "");
+    if (!MASKED.test(shown)) return MAIL.test(shown) && !same(shown);
+    const front = shown.split(MASK)[0];
+    return !mine.startsWith(front) && !same(front);
+  });
+}
+
+/** 화면에 보이는 짧은 글 덩어리와 보통 칸의 값이다. 화면의 계정을 볼 때만 쓰고 응답에 담지 않는다. */
 function shownTexts() {
   const seen = (el: Element) =>
     el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
-  const found: string[] = [];
+  const found: { text: string; typed: boolean }[] = [];
   for (const el of document.querySelectorAll("body *")) {
     if (el instanceof HTMLInputElement) {
       if (["text", "email", "tel"].includes(el.type) && seen(el))
-        found.push(el.value);
+        found.push({ text: el.value, typed: true });
     } else if (
       el instanceof HTMLElement &&
       (el.textContent?.length ?? 0) <= 600 &&
       !["SCRIPT", "STYLE", "TEMPLATE"].includes(el.tagName) &&
       seen(el)
-    )
-      found.push(String(el.innerText));
+    ) {
+      // 문의 메일은 로그인하는 계정이 아니라 글에서 뺀다
+      let text = String(el.innerText);
+      const mails = "a[href^='mailto:']";
+      if (el.closest(mails)) continue;
+      for (const link of el.querySelectorAll<HTMLElement>(mails))
+        if (link.innerText) text = text.replaceAll(link.innerText, " ");
+      found.push({ text, typed: false });
+    }
   }
   return found;
 }
@@ -137,10 +164,17 @@ function shownTexts() {
 type Active = { page: Page; session: CDPSession; drop: () => Promise<void> };
 type Picks = { fields: Picked[]; submit?: Picked; keep?: Picked };
 type Navigate = (page: LoginPage, url: string) => Promise<unknown>;
+/** 저장한 아이디를 넣어 제출한 화면이다. 바로 다음 화면이 비밀번호만 물을 때 같은 계정으로 본다. */
+type Entered = { account: string; step: number };
+type Fresh = { tab: string; end: () => void; entered?: Entered };
+
+/** 탭의 방문 기록에서 지금 자리다. */
+const stepOf = async (session: CDPSession) =>
+  (await session.send("Page.getNavigationHistory")).currentIndex;
 
 export class ValueFills {
   /** 일, 탭, 등록 도메인마다 새로 연 뒤인가. 그동안 캐시와 서비스 워커를 끄고 있는 세션을 갖는다. */
-  private readonly fresh = new Map<string, { tab: string; end: () => void }>();
+  private readonly fresh = new Map<string, Fresh>();
 
   async run(
     active: Active,
@@ -203,7 +237,15 @@ export class ValueFills {
       now = found;
     }
     const { page, picks } = now;
-    await allowedScreen(page, r);
+    const fresh = this.fresh.get(key);
+    const step = await stepOf(session);
+    const before = fresh?.entered;
+    await allowedScreen(
+      page,
+      r,
+      before?.account === r.account &&
+        (step === before.step || step === before.step + 1),
+    );
     Object.assign(page.request, {
       documents: page.documents,
       mode: "judged",
@@ -224,6 +266,13 @@ export class ValueFills {
           throw error;
         });
     const result = await fill(page, values);
+    // 제출하면 바로 앞 화면이 바뀐다. 아이디를 넣어 제출한 화면만 기억한다
+    if (fresh && r.submit)
+      fresh.entered =
+        !("unknown" in result) &&
+        r.fields.some((field) => field.secret === "username")
+          ? { account: r.account, step }
+          : undefined;
     if ("unknown" in result) return { status: "submitted_unknown" };
     return {
       status: r.submit ? "submitted" : "filled",
@@ -315,18 +364,37 @@ async function again(
   }
 }
 
-async function allowedScreen(page: LoginPage, r: FillRequest) {
+async function allowedScreen(
+  page: LoginPage,
+  r: FillRequest,
+  justEntered: boolean,
+) {
   const forms = page.docs.map((doc) => doc.form);
   const passwords = forms.reduce((sum, form) => sum + form.passwords, 0);
   if (passwords > 1 || forms.some((form) => form.newPassword))
     throw new Refused("new_password_page");
   if (r.fields.some((field) => field.secret === "username")) return;
-  // 비밀번호만 묻는 화면은 화면의 계정이 저장한 아이디와 글자까지 같을 때만 넣는다(사용자 결정 2026-12-26)
+  // 비밀번호만 묻는 화면은 저장한 아이디가 글자까지 그대로 보이면 넣는다. 계정이 안 보이거나 일부만 보이면
+  // 바로 앞 화면에 그 아이디를 직접 넣어 제출했고 다른 계정이 보이지 않을 때만 넣는다(사용자 결정 2026-12-26)
   const account = plain(r.account);
+  let other = false;
   for (const doc of page.docs) {
-    const texts = await invoke(page.session, doc.context, shownTexts);
-    if (texts.some((text: string) => plain(text) === account)) return;
+    const shown: ReturnType<typeof shownTexts> = await invoke(
+      page.session,
+      doc.context,
+      shownTexts,
+    );
+    if (shown.some(({ text }) => plain(text) === account)) return;
+    other ||= shown.some(
+      ({ text, typed }) =>
+        otherAccount(text, account) ||
+        (typed &&
+          bare(text) !== "" &&
+          !MASKED.test(text) &&
+          bare(text) !== bare(account)),
+    );
   }
+  if (justEntered && !other) return;
   throw new Refused("other_account");
 }
 

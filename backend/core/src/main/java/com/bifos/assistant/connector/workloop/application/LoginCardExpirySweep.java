@@ -4,7 +4,7 @@ import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.login.application.CardLoginFinish;
-import com.bifos.assistant.browser.login.application.ReloginGate;
+import com.bifos.assistant.browser.login.application.LoginCardGate;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.LoginCardDispatch;
 import com.bifos.assistant.connector.workloop.application.dto.LoginExpiryResult;
@@ -49,7 +49,7 @@ public class LoginCardExpirySweep {
     private final CardLoginFinish loginFinish;
     private final BrowserTurns turns;
     private final BrowserHumanCharge humanCharge;
-    private final ReloginGate gate;
+    private final LoginCardGate gate;
     private final TransactionTemplate transactions;
     private final Clock clock;
     private final ConnectorHandoffs closer;

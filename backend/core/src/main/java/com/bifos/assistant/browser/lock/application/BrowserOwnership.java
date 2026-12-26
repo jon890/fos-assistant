@@ -5,7 +5,7 @@ import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerView;
 import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
 import com.bifos.assistant.browser.lock.application.port.BrowserOwnerLabels;
-import com.bifos.assistant.browser.login.application.ReloginGate;
+import com.bifos.assistant.browser.login.application.LoginCardGate;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
@@ -28,7 +28,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class BrowserOwnership {
 
-    private final ReloginGate gate;
+    private final LoginCardGate gate;
     private final BrowserHumanCharge charge;
 
 

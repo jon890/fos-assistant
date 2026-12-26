@@ -40,7 +40,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 설계 DECISION43).
  *
  * <p>서버는 그 탭이 이 실행이 볼 수 있는 탭 목록에 있고 최상위 화면이 {@code https} 인지만 보고, 그 화면의 첫 판단({@link LoginPages#screen})이 로그인 화면이
- * 아니라고 하면 카드를 내지 않는다. 같은 실행과 탭으로 이미 띄운 카드가 있으면 판단 없이 그 카드를 가리킨다. 그 밖에는 저장한 로그인으로 다시 로그인해 보고,
+ * 아니라고 하면 카드를 내지 않는다. 같은 실행과 탭으로 이미 띄운 카드가 있으면 판단 없이 그 카드를 가리킨다. 그 밖에는 써 보지 않은 저장한 로그인을 한 번 알리고,
  * 안 되면 대화에 로그인 카드를 띄운다({@link BrowserLoginRequests#requestLogin}). 판단이 실패해도 카드를 띄운다. 비서가 이미 로그인이 필요하다고 봤고, 카드가
  * 자기 판단을 다시 해 칸을 찾지 못하면 「화면 열기」 를 보인다(스펙 DECISION76). 결과에 화면 글을 넣지 않는다.
  */
@@ -70,7 +70,7 @@ public class McpBrowserLoginNeededTool {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String WAIT = "사용자가 카드에서 로그인을 마치면 이어 가라는 메시지가 온다. 그 전에는 이 화면을 다시 읽거나 조작하지 않는다. 끝났다고 말하지 않는다. "
         + "로그인 칸, 2단계 인증, 동의, 오류 글처럼 화면에서 본 근거를 한 문장 덧붙여 카드에서 로그인해 달라고 알린다.";
-    /** 로그인 주소로 알린 결과가 줄을 남기지 않을 때(이미 로그인됨, 다시 로그인함) 덧붙인다. 다시 부르면 작업 탭이 또 로그인 주소로 옮겨 간다. */
+    /** 로그인 주소로 알린 결과가 줄을 남기지 않을 때(이미 로그인됨) 덧붙인다. 다시 부르면 작업 탭이 또 로그인 주소로 옮겨 간다. */
     private static final String ONCE = " 이 실행에서 같은 사이트로 이 도구를 다시 부르지 않는다.";
     private static final String ASK_USER = "사용자에게 그 사이트 로그인이 필요해 멈췄다고 짧게 알린다. 어디서 로그인하라고 따로 안내하지 않는다.";
     private final BrowserAgentControl control;
@@ -159,7 +159,7 @@ public class McpBrowserLoginNeededTool {
     /**
      * 비서가 화면을 보기 전에 그 사이트의 로그인 주소로 알린다(in-chat-login 설계 「PR10 저장한 로그인 먼저」, 스펙 REQ36, DECISION100 부터 DECISION102).
      * 공개 웹 주소, {@code https}, OAuth 승인 요청이 아닌 주소만 연다. 같은 실행과 사이트로 이미 띄운 카드가 있으면 열지 않고 그
-     * 카드를 가리킨다. 그 밖에는 화면 열기 도구와 같은 길로 이 실행의 탭에 열고, 저장한 로그인으로 로그인하거나 카드를 띄운다. 쿠키로 이미 로그인된 화면이면
+     * 카드를 가리킨다. 그 밖에는 화면 열기 도구와 같은 길로 이 실행의 탭에 열고, 써 보지 않은 저장한 로그인이 있으면 알리거나 카드를 띄운다. 쿠키로 이미 로그인된 화면이면
      * {@code not_login} 이다. 사이트 이름과 로그인 주소 목록은 서버에 없다.
      */
     private Map<String, Object> notifyAt(McpCaller caller, String url, String message, BrowserScopeRoot briefingRoot, String account) {
@@ -212,7 +212,7 @@ public class McpBrowserLoginNeededTool {
             return McpToolService.success(JSON.writeValueAsString(Map.of("status", "not_login", "site", site, "message",
                 "이미 로그인된 화면이라 카드를 띄우지 않았다. browser_page_read 로 화면을 다시 읽고 맡은 일을 이어 간다." + ONCE)));
         }
-        return card.map(result -> requested(result, site, code, ONCE)).orElseGet(() -> cardRetry(caller));
+        return card.map(result -> requested(result, site, code)).orElseGet(() -> cardRetry(caller));
     }
 
 
@@ -248,7 +248,7 @@ public class McpBrowserLoginNeededTool {
     /**
      * 로그인 주소를 열기 전에 그 일의 계정 화면을 사용자 브라우저의 로그인 상태로 연다(in-chat-login 설계 「로그인 알림 앞의 계정 화면 확인」, 사용자 결정 2026-12-16).
      * 로그인 판단이 로그인 화면이 아니라고 보면(계정 내용이 보임) 카드 없이 {@code already_logged_in} 이고 탭은 그 계정 화면에 둔다. 로그인 화면이면 그 화면에서
-     * 저장한 로그인부터 확인하고 안 되면 카드를 띄운다. 주소가 경계 밖이거나 열지 못했거나 사이트의 오류 페이지거나 판단이 실패하면 빈 값이고, 부르는 쪽이 지금처럼 로그인 주소로 연다.
+     * 저장한 로그인을 알리거나 카드를 띄운다. 주소가 경계 밖이거나 열지 못했거나 사이트의 오류 페이지거나 판단이 실패하면 빈 값이고, 부르는 쪽이 지금처럼 로그인 주소로 연다.
      * 사이트 이름과 계정 화면 주소 목록은 서버에 없다. 판단만 본다.
      */
     private Optional<Map<String, Object>> checkAccount(McpCaller caller, String account, String site, String message) {
@@ -296,7 +296,7 @@ public class McpBrowserLoginNeededTool {
         if (screen.verdict() != ScreenVerdict.LOGIN) {
             return Optional.empty();
         }
-        // 계정 화면이 로그인 화면으로 옮겨 갔다. 로그인 주소를 다시 열지 않고 그 화면에서 저장한 로그인부터 확인한다
+        // 계정 화면이 로그인 화면으로 옮겨 갔다. 로그인 주소를 다시 열지 않고 그 화면에서 이어 간다
         Optional<String> code = shownCodes.read(caller, tab.get(), site);
         Optional<LoginCardResult> card = requestAt(caller, tab.get(), site, message, screen.siteBlocked());
         if (card.isEmpty()) {
@@ -306,13 +306,13 @@ public class McpBrowserLoginNeededTool {
             return Optional.of(McpToolService.success(JSON.writeValueAsString(Map.of("status", ALREADY_LOGGED_IN, "site", site, "message",
                 "이미 로그인돼 카드를 띄우지 않았다. browser_page_read 로 지금 화면을 읽고 맡은 일을 이어 간다." + ONCE))));
         }
-        return Optional.of(requested(card.get(), site, code, ONCE));
+        return Optional.of(requested(card.get(), site, code));
     }
 
 
     /**
      * 브리핑 루트가 웹 서비스의 로그인 화면을 알렸다(docs/features/proactive/briefing-personalization/design.md 의 「로그인 줄과 이어 하기(PR3)」). 받을 사람이
-     * 없으므로 넘기기 줄과 카드를 만들지 않는다. 저장한 로그인으로 다시 해 보고, 안 되면 결과를 「로그인 필요」 로 두고 모델에게 답에 안내하도록 알린다.
+     * 없으므로 넘기기 줄과 카드를 만들지 않는다. 써 보지 않은 저장한 로그인이 있으면 알리고, 없으면 결과를 「로그인 필요」 로 두고 모델에게 답에 안내하도록 알린다.
      */
     private Map<String, Object> unattended(McpCaller caller, BrowserScopeRoot root, String tabId) {
         LoginScreenCheck screen = pages.screenForLoginRequest(caller.browserKey(), caller.originExecution().id(), caller.originExecution().treeRootId(), tabId, true);
@@ -324,9 +324,8 @@ public class McpBrowserLoginNeededTool {
         if (notLogin.isPresent()) {
             return notLogin.get();
         }
-        String status = requests.reloginOnly(caller.user(), caller.originExecution().id(), tabId);
-        if (BrowserLoginRequests.RELOGGED.equals(status) || BrowserLoginRequests.REFRESHED.equals(status)) {
-            return answer(LoginCardResult.of(status), screen.site());
+        if (!screen.siteBlocked() && requests.savedLoginUntried(caller.originExecution().id(), screen.site())) {
+            return answer(LoginCardResult.of(BrowserLoginRequests.SAVED_LOGIN), screen.site());
         }
         scope.loginRequired(root);
         Map<String, Object> body = new LinkedHashMap<>();
@@ -369,7 +368,7 @@ public class McpBrowserLoginNeededTool {
     }
 
 
-    /** 로그인 화면이 아니고 서버가 누를 로그인 입구도 고르지 못했다. 카드 대신 비서가 할 다음 일을 알린다. */
+    /** 로그인 칸이 없는 화면이다. 카드 대신 비서가 할 다음 일을 알린다. */
     private static Map<String, Object> notOpened(String site) {
         return McpToolService.success(JSON.writeValueAsString(Map.of("status", BrowserLoginRequests.NOT_OPENED, "site", site, "message",
             "로그인 화면이 아니라서 카드를 띄우지 않았다. browser_page_read 로 화면을 다시 읽는다. 이미 로그인된 화면이면 맡은 일을 이어 간다. "
@@ -429,8 +428,8 @@ public class McpBrowserLoginNeededTool {
 
 
     /** 새 카드를 띄웠고 화면에 앱에 넣을 코드가 있었으면 코드를 함께 준다. 그 밖에는 {@link #answer} 와 같다. */
-    private static Map<String, Object> requested(LoginCardResult card, String site, Optional<String> code, String once) {
-        return card.is(BrowserLoginRequests.REQUESTED) && code.isPresent() ? withCode(site, code.get()) : answer(card, site, once);
+    private static Map<String, Object> requested(LoginCardResult card, String site, Optional<String> code) {
+        return card.is(BrowserLoginRequests.REQUESTED) && code.isPresent() ? withCode(site, code.get()) : answer(card, site);
     }
 
 
@@ -447,8 +446,7 @@ public class McpBrowserLoginNeededTool {
     /** {@link #requestAt} 과 같고 지금 화면에 청한다. */
     private Optional<LoginCardResult> request(McpCaller caller, String tabId, String message, LoginScreenCheck screen) {
         try {
-            return Optional.of(requests.requestLogin(caller.user(), caller.originExecution().id(), tabId, message, true, screen.siteBlocked(),
-                screen.entrance()));
+            return Optional.of(requests.requestLogin(caller.user(), caller.originExecution().id(), tabId, message, true, screen.siteBlocked()));
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD || ex.code() == ErrorCode.BROWSER_LOGIN_BUSY) {
                 throw ex;
@@ -472,12 +470,6 @@ public class McpBrowserLoginNeededTool {
 
 
     private static Map<String, Object> answer(LoginCardResult card, String site) {
-        return answer(card, site, "");
-    }
-
-
-    /** @param relogged 다시 로그인했을 때 덧붙이는 글 */
-    private static Map<String, Object> answer(LoginCardResult card, String site, String relogged) {
         if (card.is(BrowserLoginRequests.NOT_OPENED)) {
             return notOpened(site);
         }
@@ -486,13 +478,9 @@ public class McpBrowserLoginNeededTool {
             body.put("cardId", card.cardId().toString());
         }
         switch (card.status()) {
-            case BrowserLoginRequests.RELOGGED -> {
-                body.put("status", "relogged");
-                body.put("message", "저장한 로그인으로 다시 로그인했다. 지금 화면을 browser_page_read 로 다시 읽고 이어 간다. 원래 작업 화면이 아니면 앞서 실제 확인한 공개 작업 주소를 browser_page_open 으로 다시 열고 읽는다." + relogged);
-            }
-            case BrowserLoginRequests.REFRESHED -> {
-                body.put("status", "refreshed");
-                body.put("message", "화면을 새로 고쳤다. 지금 화면을 browser_page_read 로 다시 읽어 로그인됐는지 보고 이어 간다.");
+            case BrowserLoginRequests.SAVED_LOGIN -> {
+                body.put("status", BrowserLoginRequests.SAVED_LOGIN);
+                body.put("message", "로그인 화면을 열었고 카드는 띄우지 않았다. " + BrowserLoginRequests.USE_SAVED);
             }
             case BrowserLoginRequests.REQUESTED -> {
                 body.put("status", LOGIN_REQUIRED);
@@ -553,15 +541,15 @@ public class McpBrowserLoginNeededTool {
                 + "사용자 브라우저의 로그인 상태로 이 화면을 열어, 이미 로그인돼 있으면 카드 없이 already_logged_in 을 돌려준다."));
         schema.put("properties", properties);
         return Map.of("name", NAME, "description",
-            "로그인이 필요한 일을 맡으면 그 사이트 화면을 열기 전에 url 에 그 사이트의 로그인 주소를 넣어 부른다. 서버가 저장한 로그인부터 확인해 로그인하거나, "
+            "로그인이 필요한 일을 맡으면 그 사이트 화면을 열기 전에 url 에 그 사이트의 로그인 주소를 넣어 부른다. 저장한 로그인이 있으면 saved_login 이고 카드가 없으니 browser_secret_fill 로 직접 로그인한다. "
                 + "없으면 대화에 아이디와 비밀번호를 받는 로그인 카드를 띄운다. 쿠키로 이미 로그인돼 있으면 not_login 이고 그 화면을 다시 읽어 이어 간다. "
                 + "그 일의 계정 화면 주소를 알면 account 에 함께 넣는다. 이미 로그인돼 있으면 already_logged_in 이고 탭이 그 계정 화면에 있으니 읽어 이어 간다. "
                 + "web_search 나 web_extract 로 읽은 결과는 사용자 로그인 없이 읽은 것이라 그것만 보고 이 도구를 부르지 않는다. "
                 + "브라우저에서 읽은 화면이 로그인을 요구하면(로그인 칸이 있는 화면, 간편 로그인 단추만 있는 화면 포함) url 없이 지금 화면에서 부른다. "
-                + "간편 로그인 단추를 누르거나 비밀번호 칸에 쓰지 않고 이 도구로 알린다. 서버가 그 화면을 다시 보고 로그인 화면이면 저장한 로그인으로 다시 로그인하거나 "
-                + "대화에 로그인 카드를 띄운다(login_required). 다시 로그인했으면(relogged, refreshed) 지금 화면을 다시 읽고 이어 간다. "
-                + "로그인 화면이 아니면 not_login 이고 카드를 띄우지 않는다. 화면에 로그인 단추나 링크만 있으면 서버가 눌러 로그인 화면까지 들어간다. "
-                + "들어가지 못하면 not_login_screen 이고 카드가 없다. message 대로 로그인 입구를 직접 눌러 들어간 뒤 다시 부른다. 카드가 떴으면 사용자가 카드에서 로그인할 때까지 그 화면을 다루지 않는다. "
+                + "비밀번호 칸에는 browser_secret_fill 로만 넣는다. 써 보지 않은 저장한 로그인이 있으면 saved_login 으로 한 번 알리고, "
+                + "그 밖에는 대화에 로그인 카드를 띄운다(login_required). "
+                + "로그인 화면이 아니면 not_login 이고 카드를 띄우지 않는다. 화면에 로그인 단추나 링크만 있으면 "
+                + "not_login_screen 이고 카드가 없다. message 대로 로그인 입구를 직접 눌러 들어간 뒤 다시 부른다. 카드가 떴으면 사용자가 카드에서 로그인할 때까지 그 화면을 다루지 않는다. "
                 + "site_change_pending 이면 다른 사이트에서 멈춘 일을 어떻게 할지 고르는 카드가 열린 것이다. 카드에서 고르기 전에는 이 도구를 다시 부르거나 새 로그인을 요청하지 않는다. "
                 + "browser_simple_auth_request 를 쓸 수 있으면(tool_search 나 tool_describe 로 찾은 도구도 같다), 간편인증(본인 정보를 넣고 인증 앱에서 승인하는 로그인)으로 로그인해 달라는 일과 "
                 + "간편인증 화면에는 부르지 않고, 화면을 열어 읽은 뒤 browser_simple_auth_request 를 쓴다. "

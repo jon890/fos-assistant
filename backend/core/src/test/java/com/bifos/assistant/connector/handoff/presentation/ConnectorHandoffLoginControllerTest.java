@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.handoff.presentation;
 
+import com.bifos.assistant.connector.action.application.AssistantLogins;
+import static com.bifos.assistant.testsupport.TestCardBrowserKeys.cardKeys;
 import com.bifos.assistant.connector.action.application.HandoffLoginDisplays;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -21,7 +23,6 @@ import com.bifos.assistant.connector.handoff.application.HandoffButtons;
 import com.bifos.assistant.connector.handoff.application.HandoffConnections;
 import com.bifos.assistant.connector.handoff.application.HandoffLoginTurns;
 import com.bifos.assistant.connector.handoff.application.HandoffLogins;
-import com.bifos.assistant.connector.handoff.application.HandoffRelogins;
 import com.bifos.assistant.connector.handoff.application.HandoffViewSites;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.orchestration.subtask.application.SubtaskScheduler;
@@ -49,12 +50,15 @@ class ConnectorHandoffLoginControllerTest {
     }
 
 
+    private final ConnectorHandoffs handoffs = mock(ConnectorHandoffs.class);
+    private final AssistantLogins assistantLogins = mock(AssistantLogins.class);
+    private final HandoffLoginTurns loginTurns = mock(HandoffLoginTurns.class);
     private final HandoffLogins logins = mock(HandoffLogins.class);
     private final CurrentUserProvider currentUser = mock(CurrentUserProvider.class);
-    private final ConnectorHandoffController controller = new ConnectorHandoffController(mock(ConnectorHandoffs.class), mock(HandoffViewSites.class), mock(HandoffButtons.class),
-        logins, mock(HandoffConnections.class), mock(HandoffRelogins.class), mock(DelegatedTaskCards.class), mock(DelegatedTaskStop.class),
+    private final ConnectorHandoffController controller = new ConnectorHandoffController(handoffs, mock(HandoffViewSites.class), mock(HandoffButtons.class),
+        logins, mock(HandoffConnections.class), assistantLogins, cardKeys(), mock(DelegatedTaskCards.class), mock(DelegatedTaskStop.class),
         mock(SubtaskScheduler.class), mock(ElsewhereWaits.class), mock(ConversationAccess.class), currentUser, Clock.systemUTC(), loginDisplays(),
-        mock(HandoffLoginTurns.class));
+        loginTurns);
     /** 서비스가 돌려준 카드다. 서버 안에서는 로그인 탭 번호를 쥔다. */
     private static final LoginCardState CARD = new LoginCardState("naver.com", "네이버", LoginStep.UNKNOWN, List.of(), null, "LOGIN1", null, List.of(), null,
         null);

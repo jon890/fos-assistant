@@ -40,14 +40,13 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.time.Clock;
 import com.bifos.assistant.orchestration.subtask.application.Subtasks;
 import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
 import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
 import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
-import com.bifos.assistant.browser.login.application.ReloginGate;
+import com.bifos.assistant.browser.login.application.LoginCardGate;
 import com.bifos.assistant.mcp.application.dto.LoginCardResult;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.util.ArrayList;
@@ -68,13 +67,13 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
         + "service_connect 를 url=그 사이트의 로그인 주소, then=%s 로 다시 불러 연결을 마친다. 앞에서 읽은 화면과 요소 번호는 오래됐으니 쓰지 않는다. 연결을 확인하기 전에는 연결됐다고 말하지 않는다.";
     /** 연결한 뒤 할 일이 남았을 때만 {@link #CONNECT_AGAIN} 에 덧붙인다. */
     private static final String THEN_WORK = " 도구가 이미 로그인됐거나 연결됐다고 답해도 거기서 끝내지 않고 맡은 일을 이어 간다.";
-    /** 로그인 카드 없이 끝난 결과다. 사람이 마칠 카드가 없으므로 서버가 대화를 이어 준다. */
-    private static final Set<String> WITHOUT_CARD = Set.of(BrowserLoginRequests.NOT_LOGIN, BrowserLoginRequests.RELOGGED, BrowserLoginRequests.REFRESHED);
+    /** 바꾼 사이트에 써 보지 않은 저장한 로그인이 있을 때 비서에게만 보내는 글이다. */
+    private static final String SAVED_LOGIN = "사용자가 로그인할 사이트를 %s 로 바꾸기로 골랐다. 로그인 카드는 띄우지 않았다. " + BrowserLoginRequests.USE_SAVED + " 로그인한 뒤 맡은 일을 이어 간다.";
 
     private final Subtasks work;
     private final DelegatedAsks asks;
     private final SubtaskOfferWaits offers;
-    private final ReloginGate gate;
+    private final LoginCardGate gate;
     private final AppUserRepository users;
     private final ConnectorActionRepository actions;
     private final AgentExecutionRepository executions;
@@ -325,9 +324,10 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
         if (connect != null && result.is(ServiceConnectRequests.NOT_LOGIN_PAGE)) {
             return Optional.of(CONNECT_AGAIN.formatted(plan.site(), connect.then()) + (connect.then() ? THEN_WORK : ""));
         }
-        // 연결만 부탁했으면 연결됐다는 알림 줄이 이미 남아 더 할 일이 없다
-        boolean connected = connect != null && !connect.then() && result.is(BrowserLoginRequests.RELOGGED);
-        return connected || WITHOUT_CARD.stream().noneMatch(result::is) ? Optional.empty() : Optional.of(ALREADY_SIGNED_IN.formatted(plan.site()));
+        if (result.is(BrowserLoginRequests.SAVED_LOGIN)) {
+            return Optional.of(SAVED_LOGIN.formatted(plan.site()));
+        }
+        return result.is(BrowserLoginRequests.NOT_LOGIN) ? Optional.of(ALREADY_SIGNED_IN.formatted(plan.site())) : Optional.empty();
     }
 
 

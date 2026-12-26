@@ -17,7 +17,7 @@ import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
 import com.bifos.assistant.browser.login.application.CardLoginFinish;
-import com.bifos.assistant.browser.login.application.ReloginGate;
+import com.bifos.assistant.browser.login.application.LoginCardGate;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.workloop.application.dto.LoginExpiryResult;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
@@ -47,7 +47,7 @@ class LoginCardExpirySweepTest {
     private final CardLoginFinish finishes = mock(CardLoginFinish.class);
     private final BrowserTurns turns = mock(BrowserTurns.class);
     private final BrowserHumanCharge human = mock(BrowserHumanCharge.class);
-    private final ReloginGate gate = mock(ReloginGate.class);
+    private final LoginCardGate gate = mock(LoginCardGate.class);
     private final TransactionTemplate transactions = mock(TransactionTemplate.class);
     private final Subtasks subtasks = mock(Subtasks.class);
     private final ConnectorHandoffs closer = mock(ConnectorHandoffs.class);

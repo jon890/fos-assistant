@@ -69,7 +69,7 @@ import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
-import com.bifos.assistant.browser.login.application.ReloginGate;
+import com.bifos.assistant.browser.login.application.LoginCardGate;
 import com.bifos.assistant.browser.login.application.port.LoginCardBlocks;
 import com.bifos.assistant.mcp.application.port.BrowserLoginRequests;
 import com.bifos.assistant.mcp.application.port.ServiceConnectRequests;
@@ -190,7 +190,7 @@ class WorkTaskCardsTest {
     UserBrowserRepository browsers;
 
     @Autowired
-    ReloginGate gate;
+    LoginCardGate gate;
 
     @Autowired
     HandoffLoginTurns loginTurns;

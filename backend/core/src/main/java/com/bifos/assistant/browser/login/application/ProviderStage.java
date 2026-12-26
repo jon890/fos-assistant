@@ -82,8 +82,6 @@ final class ProviderStage {
     boolean screenUsed;
     /** 단추를 누르기 전에 사람이 원격 화면에 마지막으로 입력한 시각이다. 그 뒤로 달라졌으면 사람이 다른 화면에서 이 로그인을 직접 넣는 중일 수 있다. */
     Optional<Instant> inputBefore = Optional.empty();
-    /** 이 흐름에서 계정 로그인 칸에 값을 넣었다. 저장값을 다시 넣지 않는다. */
-    boolean filled;
     /** 계정 단계가 있었다. 다른 등록 도메인의 최상위 문서 요청을 봤거나 팝업이 1초 안에 닫혔다(설계 「계정 쪽이 이미 로그인돼 있을 때」). */
     boolean accountStep;
     /**
@@ -101,8 +99,6 @@ final class ProviderStage {
         /** 이 계정 사이트에 아이디나 비밀번호를 넣었다. */
         boolean typed;
         boolean saveable;
-        /** 이 계정 사이트 줄의 저장값을 넣었다. */
-        boolean savedUsed;
 
 
         private AccountRow(String site) {
@@ -110,7 +106,7 @@ final class ProviderStage {
         }
 
 
-        /** 이 사이트의 화면에서 받은 값을 앞서 받은 값에 이어 둔다({@link ReceivedLogin#after}). 이제 받은 값으로 하는 로그인이라, 앞서 넣은 저장값이 확인됐다고 보지 않는다. */
+        /** 이 사이트의 화면에서 받은 값을 앞서 받은 값에 이어 둔다({@link ReceivedLogin#after}). */
         void receive(ReceivedLogin received, boolean newPassword) {
             if (received.password() == null && login != null && login.passed() && Arrays.equals(received.username(), login.username())) {
                 // 앞서 그 계정으로 통과한 값이 있고, 다시 들른 계정 화면에는 같은 아이디만 냈다. 통과한 값을 그대로 둔다
@@ -122,7 +118,6 @@ final class ProviderStage {
             }
             ReceivedLogin joined = received.after(login);
             wipe();
-            savedUsed = false;
             login = joined;
             saveable = !newPassword && joined.whole();
         }
@@ -242,7 +237,7 @@ final class ProviderStage {
      * 사이트 줄에 기록할 방식이다. 고른 단추와 고를 때 화면에 있던 단추들, 이 흐름에서 고른 계정이다. 계정 고르기 없이 아이디와 비밀번호를 넣었으면 같은
      * 제공자의 지난 기억을 남기지 않게 표시한다(설계 「PR9 동의와 계정 고르기」).
      *
-     * @param typed 이 흐름에서 아이디와 비밀번호를 넣어 제출했는가(카드, 원격 화면, 저장값)
+     * @param typed 이 흐름에서 아이디와 비밀번호를 넣어 제출했는가(카드, 원격 화면)
      */
     LoginMethod method(boolean typed) {
         LoginMethod method = LoginMethod.provider(label, name, site, options).withAccount(chosenAccount);

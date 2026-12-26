@@ -1,9 +1,10 @@
 package com.bifos.assistant.connector.offer.application;
 
+import com.bifos.assistant.mcp.application.port.BrowserLoginRequests;
+import com.bifos.assistant.connector.action.application.AssistantLogins;
 import com.bifos.assistant.connector.financial.application.PurchaseOrigins;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.domain.WebHosts;
-import com.bifos.assistant.browser.login.application.dto.Relogin;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.lock.application.BrowserTurnSeats;
 import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
@@ -77,6 +78,8 @@ public class CheckoutDrafts {
         + "사용자에게 알려 주세요. 계속 사려면 상품을 다시 골라야 한다고 함께 알려 주세요.";
     private final PurchaseApprovalWaits waits;
     private final ProductOfferRepository offers;
+    private static final String LOGIN_NEEDED = "[로그인 필요] 상품 탭이 로그인 화면에서 멈췄다. " + BrowserLoginRequests.USE_SAVED + " 로그인한 뒤 같은 도구를 같은 인자로 다시 부른다.";
+
     private final ConnectorBindingRepository bindings;
     private final PurchaseOrigins origins;
     private final LastPurchaseCard lastCards;
@@ -95,7 +98,7 @@ public class CheckoutDrafts {
     private final Clock clock;
     private final BrowserTurns turns;
     private final BrowserTurnSeats seats;
-    private final PrepareRelogins relogins;
+    private final AssistantLogins assistantLogins;
     private final LoginCardReopenable reopens;
     private final ObjectProvider<PaymentFlowHooks> paymentFlows;
 
@@ -180,24 +183,15 @@ public class CheckoutDrafts {
             args.put("productTab", prep.draft().productTab());
         }
         var hermesTool = HermesToolName.of(prep.server(), tool.prepare());
-        var first = hermes.prepareOffer(prep.profile(), offer.connectorId(), hermesTool, args.toString());
-        var outcome = first;
-        // 상품 탭이 로그인 화면에서 멈췄으면 사람에게 넘기기 전에 저장한 로그인으로 해 본다(in-chat-login 설계 「로그인이 필요할 때의 순서」)
-        Relogin relogged = relogins.attempt(user, caller, prep.started(), first.ok() ? first.result() : null);
-        if (relogged.done()) {
-            // 로그인을 마쳤다. 같은 단계를 한 번만 다시 부른다. 또 로그인 화면이면 지금처럼 사람에게 넘긴다
-            outcome = hermes.prepareOffer(prep.profile(), offer.connectorId(), hermesTool, args.toString());
+        var read = hermes.prepareOffer(prep.profile(), offer.connectorId(), hermesTool, args.toString());
+        String stopped = prep.started() && read.ok() ? loginTab(read.result()) : null;
+        if (stopped != null && assistantLogins.stopped(BrowserTurnKeys.browser(caller), caller.id(), stopped)) {
+            // 비서가 저장한 로그인으로 해 볼 수 있다. 준비를 비워 로그인한 뒤 같은 도구가 처음부터 다시 열게 한다
+            tx.executeWithoutResult(status -> locked(user, offer.publicId()).sealCheckoutDraft(null, null));
+            return LOGIN_NEEDED;
         }
         Preparation prepared = prep;
-        var read = outcome;
-        String reply;
-        try {
-            reply = tx.execute(status -> saveRead(user, caller, offer.publicId(), prepared, read.ok() ? read.result() : null, tool.prepare(), relogged.site()));
-        } catch (RuntimeException ex) {
-            relogins.discard(BrowserTurnKeys.browser(caller), relogged);
-            throw ex;
-        }
-        relogins.handOver(BrowserTurnKeys.browser(caller), () -> loginCard(user, offer), relogged);
+        String reply = tx.execute(status -> saveRead(user, caller, offer.publicId(), prepared, read.ok() ? read.result() : null, tool.prepare()));
         if (offers.findByPublicIdAndUserId(offer.publicId(), user.id()).flatMap(this::read)
             .filter(draft -> draft.sheet() != null && !draft.ended()).isPresent()) {
             seats.release(user.id(), key);
@@ -207,10 +201,13 @@ public class CheckoutDrafts {
     }
 
 
-    /** 방금 준비가 적은 열린 로그인 카드다. 없으면 빈 값이다. */
-    private Optional<ConnectorAction> loginCard(CurrentUser user, ProductOffer offer) {
-        return offers.findByPublicIdAndUserId(offer.publicId(), user.id()).flatMap(this::read).map(CheckoutDraft::handoffId).flatMap(actions::findById)
-            .filter(action -> action.handoff() != null && action.handoff().need() == HandoffNeed.LOGIN && action.handoff().closedAt() == null);
+    /** 결과가 로그인 화면에서 멈춘 모양이면 그 탭이다. 아니면 null 이다. */
+    private static String loginTab(JsonNode result) {
+        if (!"login".equals(CheckoutSheetReader.text(result, "need"))) {
+            return null;
+        }
+        String tab = CheckoutSheetReader.text(result, "tab");
+        return PurchasePaymentEvidence.token(tab, 128) ? tab : null;
     }
 
 
@@ -320,9 +317,7 @@ public class CheckoutDrafts {
     }
 
 
-    /** @param loginSite 저장한 로그인을 해 보며 읽은 로그인 화면의 사이트. 읽지 못했으면 빈 글 */
-    private String saveRead(CurrentUser user, AgentExecution caller, UUID offerId, Preparation prep, JsonNode result, String prepareTool,
-        String loginSite) {
+    private String saveRead(CurrentUser user, AgentExecution caller, UUID offerId, Preparation prep, JsonNode result, String prepareTool) {
         var row = locked(user, offerId);
         var draft = read(row).filter(prep.draft()::equals).orElseThrow(CheckoutDrafts::unavailable);
         var binding = binding(row);
@@ -359,7 +354,7 @@ public class CheckoutDrafts {
         HandoffNeed need = prep.started() && result != null && "login".equals(CheckoutSheetReader.text(result, "need"))
             ? HandoffNeed.LOGIN : HandoffNeed.UNEXPECTED_PAGE;
         if (tab != null) {
-            String site = need != HandoffNeed.LOGIN ? null : loginSite == null || loginSite.isBlank() ? sellerSite(row) : loginSite;
+            String site = need != HandoffNeed.LOGIN ? null : sellerSite(row);
             var handoff = payments.preparationHandoff(binding, caller, prepareTool, need, tab, "열린 주문서의 조건을 확인해 주세요.", site);
             seal(row, draft.handoff(handoff.id()));
         } else {

@@ -222,7 +222,7 @@ browser_secret_fill
   status: submitted, filled, submitted_unknown, reopened, 또는 거절 까닭
   screen: 바뀐 화면의 읽기
 거절 까닭
-  no_saved_value, not_allowed_page, new_password_page, page_changed, covered,
+  no_saved_value, not_allowed_page, new_password_page, other_account, page_changed, covered,
   attempts_used, already_rejected, human_held
 
 browser_page_read, browser_page_act, browser_secret_fill 에 공통으로 더하는 칸
@@ -539,6 +539,8 @@ PR 5 와 PR 6 은 지우는 양이 많아, 부르는 곳을 옮기는 커밋과 
 | DECISION9 | 넣은 값을 가리는 곳 | 브라우저 서비스가 읽기 결과를 내보내기 전에 가린다 | 작성자 | Control Plane 메모리에 두면 다시 뜬 뒤 넣은 값이 그대로 나간다. 서비스는 이미 값을 받아 칸에 넣는다 |
 | DECISION10 | 사용자가 없을 때 하는 일 | 보기만 한다. 서버는 기준과 사실을 주고, 보는 일인지는 비서가 판단한다 | 사용자 2026-12-23 | 스펙 DECISION18, DECISION19 다. 전에 누른 단추의 목록과 로그인 화면을 가리는 기준은 서버가 비서의 판단을 대신하는 것이라 두지 않는다 |
 | DECISION11 | 누르기의 경계를 두는 곳 | 브라우저 서비스의 누르기 한 곳 | 작성자 | 비서가 누르는 길이 여럿이라 도구마다 두면 빠지는 길이 생긴다 |
+| DECISION12 | 비밀번호만 묻는 화면에 계정이 온전히 보일 때 | 저장한 아이디와 글자까지 같으면 넣고, 다른 계정이면 `other_account` 로 거절해 카드로 묻는다 | 사용자 2026-12-26 | 다른 계정의 화면에 저장한 비밀번호를 내지 않는다 |
+| DECISION13 | 비밀번호만 묻는 화면에 계정이 안 보이거나 일부만 보일 때 | 같은 일이 같은 탭, 같은 등록 도메인의 바로 앞 화면에 저장한 아이디를 직접 넣어 제출했으면 넣는다. 보이는 앞 글자가 저장한 아이디와 다르면 다른 계정으로 보고 거절한다. 아이디를 넣지 않았으면 카드로 묻는다 | 사용자 2026-12-26 | 방금 넣은 아이디의 다음 화면이면 같은 계정이다. 바로 앞 화면인지는 브라우저 서비스가 탭의 방문 기록으로 본다 |
 
 ## 지우기 전까지 로그인 코드를 나누는 설계
 

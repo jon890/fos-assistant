@@ -1,4 +1,4 @@
-package com.bifos.assistant.connector.handoff.application;
+package com.bifos.assistant.connector.action.application;
 
 import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
 import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
@@ -39,7 +39,7 @@ public class LoginWorks {
 
 
     /** 이어 가는 실행을 Hermes 로 보내기 전에, 앞 실행이 적혀 있는지 본다. 던지지 않는다. */
-    void continued(Long rootId) {
+    public void continued(Long rootId) {
         try {
             if (questions.continuedFrom(rootId).isPresent()) {
                 return;

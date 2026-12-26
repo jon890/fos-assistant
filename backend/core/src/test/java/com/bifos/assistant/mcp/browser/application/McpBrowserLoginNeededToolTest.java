@@ -132,10 +132,10 @@ class McpBrowserLoginNeededToolTest {
     void passesMessageToRequest() {
         BrowserKey browserKey = caller.browserKey();
         when(pages.screenForLoginRequest(browserKey, 31L, 30L, "T1", true)).thenReturn(check(ScreenVerdict.LOGIN));
-        when(requests.requestLogin(OWNER, 31L, "T1", "비밀번호를 넣어 주세요\n", true, false, false)).thenReturn(LoginCardResult.of(BrowserLoginRequests.REQUESTED));
+        when(requests.requestLogin(OWNER, 31L, "T1", "비밀번호를 넣어 주세요\n", true, false)).thenReturn(LoginCardResult.of(BrowserLoginRequests.REQUESTED));
 
         assertThat(text(tool.notify(caller, "비밀번호를 넣어 주세요\n", null))).contains("login_required");
-        verify(requests).requestLogin(OWNER, 31L, "T1", "비밀번호를 넣어 주세요\n", true, false, false);
+        verify(requests).requestLogin(OWNER, 31L, "T1", "비밀번호를 넣어 주세요\n", true, false);
     }
 
 
@@ -156,7 +156,7 @@ class McpBrowserLoginNeededToolTest {
         assertThat(body.path("message").asString()).contains("첫 줄에 code 를 굵게", "근거");
         InOrder order = inOrder(tabs, requests);
         order.verify(tabs, times(2)).readLeavingAlerts(eq(caller.browserKey()), any(), any());
-        order.verify(requests).requestLogin(OWNER, 31L, "T1", null, true, false, false);
+        order.verify(requests).requestLogin(OWNER, 31L, "T1", null, true, false);
     }
 
 
@@ -190,25 +190,25 @@ class McpBrowserLoginNeededToolTest {
         tool.notify(caller, null, null);
 
         verify(access).humanHeld(eq(caller), anyString());
-        verify(requests, never()).requestLogin(any(), anyLong(), anyString(), any(), anyBoolean(), anyBoolean(), anyBoolean());
+        verify(requests, never()).requestLogin(any(), anyLong(), anyString(), any(), anyBoolean(), anyBoolean());
     }
 
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    @DisplayName("비서가 주소나 계정 화면으로 로그인을 알려도 그 화면에 뜬 코드를 카드와 함께 받는다. 저장한 로그인으로 끝났으면 코드를 주지 않는다")
+    @DisplayName("비서가 주소나 계정 화면으로 로그인을 알려도 그 화면에 뜬 코드를 카드와 함께 받는다. 저장한 로그인을 써 보라고 알릴 때는 코드를 주지 않는다")
     void addressCallReturnsShownCode(boolean account) {
         String login = "https://www.linkedin.com/login";
         String mine = account ? "https://www.linkedin.com/me" : null;
         when(pages.screenForLoginRequest(caller.browserKey(), 31L, 30L, "T1", true)).thenReturn(check(ScreenVerdict.LOGIN));
         when(requests.requestLoginAt(OWNER, 31L, "T1", "linkedin.com", null, false)).thenReturn(LoginCardResult.of(BrowserLoginRequests.REQUESTED),
-            LoginCardResult.of(BrowserLoginRequests.RELOGGED));
+            LoginCardResult.of(BrowserLoginRequests.SAVED_LOGIN));
         when(ownedSites.sites(caller)).thenReturn(Optional.of(List.of()));
         when(tabs.readLeavingAlerts(eq(caller.browserKey()), any(), any()))
             .thenReturn(codeScreen("앱에 숫자코드를 넣어 주세요", "T1", Map.of("ref", "e9", "kind", "input", "label", "", "readonly", true, PageRead.SHOWN_CODE, "1364319")));
 
         assertThat(text(tool.notify(caller, null, login, mine))).contains("login_required", "1364319", "첫 줄에 code 를 굵게");
-        assertThat(text(tool.notify(caller, null, login, mine))).contains("relogged").doesNotContain("1364319");
+        assertThat(text(tool.notify(caller, null, login, mine))).contains("saved_login").doesNotContain("1364319");
         verify(pageTools, times(account ? 0 : 2)).open(caller, login);
     }
 
@@ -222,13 +222,13 @@ class McpBrowserLoginNeededToolTest {
 
         assertThat(result.get("isError")).isEqualTo(true);
         assertThat(text(result)).contains("browser_stopped", "browser_page_open", "켜 달라고 하지 않는다", "다시 부른다", "열지 못하면").doesNotContain("바로 알린다");
-        verify(requests, never()).requestLogin(any(), anyLong(), anyString(), any(), anyBoolean(), anyBoolean(), anyBoolean());
+        verify(requests, never()).requestLogin(any(), anyLong(), anyString(), any(), anyBoolean(), anyBoolean());
     }
 
 
     private void loginCard() {
         when(pages.screenForLoginRequest(caller.browserKey(), 31L, 30L, "T1", true)).thenReturn(check(ScreenVerdict.LOGIN));
-        when(requests.requestLogin(OWNER, 31L, "T1", null, true, false, false)).thenReturn(LoginCardResult.of(BrowserLoginRequests.REQUESTED));
+        when(requests.requestLogin(OWNER, 31L, "T1", null, true, false)).thenReturn(LoginCardResult.of(BrowserLoginRequests.REQUESTED));
     }
 
 
@@ -243,7 +243,7 @@ class McpBrowserLoginNeededToolTest {
     void loginScreenRequestsCard() {
         BrowserKey browserKey = caller.browserKey();
         when(pages.screenForLoginRequest(browserKey, 31L, 30L, "T1", true)).thenReturn(check(ScreenVerdict.LOGIN));
-        when(requests.requestLogin(OWNER, 31L, "T1", null, true, false, false)).thenReturn(LoginCardResult.of(BrowserLoginRequests.REQUESTED));
+        when(requests.requestLogin(OWNER, 31L, "T1", null, true, false)).thenReturn(LoginCardResult.of(BrowserLoginRequests.REQUESTED));
 
         Map<String, Object> result = tool.notify(caller, null, null);
 
@@ -259,10 +259,10 @@ class McpBrowserLoginNeededToolTest {
     void judgeFailureStillRequestsCard(ScreenVerdict verdict) {
         BrowserKey browserKey = caller.browserKey();
         when(pages.screenForLoginRequest(browserKey, 31L, 30L, "T1", true)).thenReturn(check(verdict));
-        when(requests.requestLogin(OWNER, 31L, "T1", null, true, false, false)).thenReturn(LoginCardResult.of(BrowserLoginRequests.REQUESTED));
+        when(requests.requestLogin(OWNER, 31L, "T1", null, true, false)).thenReturn(LoginCardResult.of(BrowserLoginRequests.REQUESTED));
 
         assertThat(text(tool.notify(caller, null, null))).contains("login_required");
-        verify(requests).requestLogin(OWNER, 31L, "T1", null, true, false, false);
+        verify(requests).requestLogin(OWNER, 31L, "T1", null, true, false);
     }
 
 
@@ -275,7 +275,7 @@ class McpBrowserLoginNeededToolTest {
 
         assertThat(result.get("isError")).isEqualTo(true);
         assertThat(text(result)).contains("page_error", "같은 주소를 한 번만 다시", "맞는 주소를 찾아").doesNotContain("login_required");
-        verify(requests, never()).requestLogin(any(), anyLong(), anyString(), any(), anyBoolean(), anyBoolean(), anyBoolean());
+        verify(requests, never()).requestLogin(any(), anyLong(), anyString(), any(), anyBoolean(), anyBoolean());
     }
 
 
@@ -310,28 +310,16 @@ class McpBrowserLoginNeededToolTest {
 
 
     @Test
-    @DisplayName("저장한 로그인으로 다시 로그인했거나 탭만 새로 고쳤으면 카드 없이 같은 탭을 다시 읽으라고 한다")
-    void reloggedAndRefreshed() {
-        BrowserKey browserKey = caller.browserKey();
-        when(pages.screenForLoginRequest(browserKey, 31L, 30L, "T1", true)).thenReturn(check(ScreenVerdict.LOGIN));
-        when(requests.requestLogin(OWNER, 31L, "T1", null, true, false, false)).thenReturn(LoginCardResult.of(BrowserLoginRequests.RELOGGED), LoginCardResult.of(BrowserLoginRequests.REFRESHED));
-
-        assertThat(text(tool.notify(caller, null, null))).contains("relogged", "다시 읽고").doesNotContain("다시 부르지 않는다");
-        assertThat(text(tool.notify(caller, null, null))).contains("refreshed", "다시 읽어");
-    }
-
-
-    @Test
     @DisplayName("카드 요청이 겹치면 모델의 다음 호출에서 카드를 다시 요청한다")
     void retriesOnceWhenRequestRaced() {
         BrowserKey browserKey = caller.browserKey();
         when(pages.screenForLoginRequest(browserKey, 31L, 30L, "T1", true)).thenReturn(check(ScreenVerdict.LOGIN));
-        when(requests.requestLogin(OWNER, 31L, "T1", null, true, false, false)).thenThrow(new IllegalStateException("duplicate")).thenReturn(LoginCardResult.of(BrowserLoginRequests.REQUESTED));
+        when(requests.requestLogin(OWNER, 31L, "T1", null, true, false)).thenThrow(new IllegalStateException("duplicate")).thenReturn(LoginCardResult.of(BrowserLoginRequests.REQUESTED));
 
         assertThat(text(tool.notify(caller, null, null))).contains("login_card", "remaining_attempts");
-        verify(requests).requestLogin(OWNER, 31L, "T1", null, true, false, false);
+        verify(requests).requestLogin(OWNER, 31L, "T1", null, true, false);
         assertThat(text(tool.notify(caller, null, null))).contains("카드를 띄웠다");
-        verify(requests, times(2)).requestLogin(OWNER, 31L, "T1", null, true, false, false);
+        verify(requests, times(2)).requestLogin(OWNER, 31L, "T1", null, true, false);
     }
 
 
@@ -389,7 +377,7 @@ class McpBrowserLoginNeededToolTest {
         UUID id = UUID.fromString("0190f5b4-0000-7000-8000-000000000001");
         BrowserKey browserKey = caller.browserKey();
         when(pages.screenForLoginRequest(browserKey, 31L, 30L, "T1", true)).thenReturn(check(ScreenVerdict.LOGIN));
-        when(requests.requestLogin(OWNER, 31L, "T1", null, true, false, false)).thenReturn(new LoginCardResult(BrowserLoginRequests.SITE_CHANGE_PENDING, id),
+        when(requests.requestLogin(OWNER, 31L, "T1", null, true, false)).thenReturn(new LoginCardResult(BrowserLoginRequests.SITE_CHANGE_PENDING, id),
             new LoginCardResult(BrowserLoginRequests.REQUESTED, id));
 
         assertThat(text(tool.notify(caller, null, null))).contains("site_change_pending").doesNotContain(id.toString(), "cardId");
@@ -423,16 +411,6 @@ class McpBrowserLoginNeededToolTest {
 
         assertThat(result.get("isError")).isEqualTo(false);
         assertThat(text(result)).contains("not_login", "browser_page_read", "같은 사이트로 이 도구를 다시 부르지 않는다").doesNotContain("login_required");
-    }
-
-
-    @Test
-    @DisplayName("PR10: url 로 저장한 로그인을 마치면 relogged 로 화면을 다시 읽고 이어 가며 같은 사이트로 다시 부르지 말라고 한다")
-    void urlReloggedResumes() {
-        when(requests.requestLoginAt(OWNER, 31L, "T1", "coupang.com", null, false)).thenReturn(LoginCardResult.of(BrowserLoginRequests.RELOGGED));
-
-        assertThat(text(tool.notify(caller, null, "https://login.coupang.com/login/login.pang"))).contains("relogged", "다시 읽고",
-            "같은 사이트로 이 도구를 다시 부르지 않는다");
     }
 
 
@@ -523,13 +501,13 @@ class McpBrowserLoginNeededToolTest {
     void passesSiteBlockToRequest() {
         when(pages.screenForLoginRequest(caller.browserKey(), 31L, 30L, "T1", true))
             .thenReturn(new LoginScreenCheck(ScreenVerdict.LOGIN, LOGIN_URL, true, "example-shop.com", true));
-        when(requests.requestLogin(OWNER, 31L, "T1", null, true, true, false)).thenReturn(LoginCardResult.of(BrowserLoginRequests.REQUESTED));
+        when(requests.requestLogin(OWNER, 31L, "T1", null, true, true)).thenReturn(LoginCardResult.of(BrowserLoginRequests.REQUESTED));
         when(requests.requestLoginAt(OWNER, 31L, "T1", "example-shop.com", null, true)).thenReturn(LoginCardResult.of(BrowserLoginRequests.REQUESTED));
 
         assertThat(text(tool.notify(caller, null, null))).contains("login_required");
         assertThat(text(tool.notify(caller, null, LOGIN_URL, ORDERS))).contains("login_required");
 
-        verify(requests).requestLogin(OWNER, 31L, "T1", null, true, true, false);
+        verify(requests).requestLogin(OWNER, 31L, "T1", null, true, true);
         verify(requests).requestLoginAt(OWNER, 31L, "T1", "example-shop.com", null, true);
     }
 
@@ -593,7 +571,7 @@ class McpBrowserLoginNeededToolTest {
 
         assertThat(text(briefing.notify(caller, null, LOGIN_URL))).contains("page_error");
 
-        verify(requests, never()).reloginOnly(any(), anyLong(), anyString());
+        verify(requests, never()).savedLoginUntried(anyLong(), anyString());
         verify(scope, never()).loginRequired(any());
     }
 
@@ -692,7 +670,7 @@ class McpBrowserLoginNeededToolTest {
     void retriesCardOnce() {
         BrowserKey browserKey = caller.browserKey();
         when(pages.screenForLoginRequest(browserKey, 31L, 30L, "T1", true)).thenReturn(check(ScreenVerdict.LOGIN));
-        when(requests.requestLogin(OWNER, 31L, "T1", null, true, false, false)).thenThrow(new IllegalStateException("private-data"));
+        when(requests.requestLogin(OWNER, 31L, "T1", null, true, false)).thenThrow(new IllegalStateException("private-data"));
 
         assertThat(text(tool.notify(caller, null, null))).contains("remaining_attempts").doesNotContain("private-data");
         assertThat(text(tool.notify(caller, null, null))).contains("retry_exhausted");
@@ -706,7 +684,7 @@ class McpBrowserLoginNeededToolTest {
 
         assertThat(text(tool.notify(caller, null, null))).contains("not_login_screen", "browser_page_click", "다시 부른다", "사용자에게 맡기지 않는다")
             .doesNotContain("login_required");
-        verify(requests, never()).requestLogin(any(), anyLong(), anyString(), any(), anyBoolean(), anyBoolean(), anyBoolean());
+        verify(requests, never()).requestLogin(any(), anyLong(), anyString(), any(), anyBoolean(), anyBoolean());
     }
 
 
@@ -714,21 +692,40 @@ class McpBrowserLoginNeededToolTest {
     @DisplayName("서버가 입구를 누르고도 로그인 화면에 들어가지 못했으면 login_required 가 아니라 not_login_screen 이다")
     void notEnteredIsNotLoginRequired() {
         when(pages.screenForLoginRequest(caller.browserKey(), 31L, 30L, "T1", true)).thenReturn(check(ScreenVerdict.LOGIN));
-        when(requests.requestLogin(OWNER, 31L, "T1", null, true, false, false)).thenReturn(LoginCardResult.of(BrowserLoginRequests.NOT_OPENED));
+        when(requests.requestLogin(OWNER, 31L, "T1", null, true, false)).thenReturn(LoginCardResult.of(BrowserLoginRequests.NOT_OPENED));
 
         assertThat(text(tool.notify(caller, null, null))).contains("not_login_screen").doesNotContain("login_required");
     }
 
 
     @Test
-    @DisplayName("첫 판단이 로그인 입구만 있는 화면이라고 보았으면 그 답을 카드 요청까지 넘겨, 그사이 광고가 바뀌어도 서버가 입구를 누르게 한다")
-    void entranceIsPassedToCardRequest() {
-        when(pages.screenForLoginRequest(caller.browserKey(), 31L, 30L, "T1", true))
-            .thenReturn(new LoginScreenCheck(ScreenVerdict.LOGIN, "https://www.linkedin.com/", true, "linkedin.com", false, true));
-        when(requests.requestLogin(OWNER, 31L, "T1", null, true, false, true)).thenReturn(LoginCardResult.of(BrowserLoginRequests.REQUESTED));
+    @DisplayName("저장한 로그인을 아직 써 보지 않은 사이트면 카드 없이 saved_login 으로 알려 비서가 값을 넣고, 화면으로 알릴 때와 주소로 알릴 때가 같다")
+    void savedLoginIsHandedToAssistant() {
+        when(pages.screenForLoginRequest(caller.browserKey(), 31L, 30L, "T1", true)).thenReturn(check(ScreenVerdict.LOGIN));
+        when(requests.requestLogin(OWNER, 31L, "T1", null, true, false)).thenReturn(LoginCardResult.of(BrowserLoginRequests.SAVED_LOGIN));
+        when(requests.requestLoginAt(OWNER, 31L, "T1", "coupang.com", null, false)).thenReturn(LoginCardResult.of(BrowserLoginRequests.SAVED_LOGIN));
 
-        assertThat(text(tool.notify(caller, null, null))).contains("login_required");
+        for (String url : new String[] {null, "https://login.coupang.com/login/login.pang"}) {
+            assertThat(text(tool.notify(caller, null, url))).contains("saved_login", "browser_secret_fill").doesNotContain("login_required");
+        }
+    }
 
-        verify(requests).requestLogin(OWNER, 31L, "T1", null, true, false, true);
+
+    @Test
+    @DisplayName("사용자가 없는 브리핑도 저장한 로그인을 아직 써 보지 않은 사이트면 로그인 필요로 끝내지 않고 비서에게 알린다")
+    void briefingTriesSavedLoginFirst() {
+        BrowserScopeRoot root = mock(BrowserScopeRoot.class);
+        when(root.briefing()).thenReturn(true);
+        BriefingBrowserScope scope = mock(BriefingBrowserScope.class);
+        when(scope.access(any())).thenReturn(new BrowserScopeAccess(null, root));
+        McpBrowserLoginNeededTool briefing = new McpBrowserLoginNeededTool(control, access, tabs, pages, requests, toolSites, pageTools, scope, RESOURCES, new BrowserWorkPages(), new BrowserShownCodes(tabs, ownedSites));
+        when(pages.screenForLoginRequest(caller.browserKey(), 31L, 30L, "T1", true)).thenReturn(check(ScreenVerdict.LOGIN));
+        when(requests.savedLoginUntried(eq(31L), anyString())).thenReturn(true, false);
+
+        assertThat(text(briefing.notify(caller, null, LOGIN_URL))).contains("saved_login", "browser_secret_fill");
+        verify(scope, never()).loginRequired(any());
+
+        briefing.notify(caller, null, LOGIN_URL);
+        verify(scope).loginRequired(root);
     }
 }

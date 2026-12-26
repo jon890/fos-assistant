@@ -18,7 +18,7 @@ import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.LoginApprovals;
 import com.bifos.assistant.browser.login.application.LoginCardFollow;
 import com.bifos.assistant.browser.login.application.ProviderLogins;
-import com.bifos.assistant.browser.login.application.ReloginGate;
+import com.bifos.assistant.browser.login.application.LoginCardGate;
 import com.bifos.assistant.browser.login.application.dto.LoginCardMarks;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
@@ -73,12 +73,12 @@ class HandoffLoginDoneTest {
 
     private final ConnectorHandoffRepository actions = mock(ConnectorHandoffRepository.class);
     private final BrowserLogins logins = mock(BrowserLogins.class);
-    private final ReloginGate gate = mock(ReloginGate.class);
+    private final LoginCardGate gate = mock(LoginCardGate.class);
     private final HandoffLoginTurns turns = mock(HandoffLoginTurns.class);
     private final HandoffOpenings openings = mock(HandoffOpenings.class);
     private final HandoffLoginDisplays displays = mock(HandoffLoginDisplays.class);
     private final TransactionTemplate transactions = mock(TransactionTemplate.class);
-    private final HandoffLogins api = new HandoffLogins(actions, logins, gate, mock(HandoffRelogins.class), mock(LoginApprovals.class),
+    private final HandoffLogins api = new HandoffLogins(actions, logins, gate, mock(LoginApprovals.class),
         mock(ProviderLogins.class), turns, mock(SimpleAuths.class), mock(LoginCardFollow.class), mock(HandoffButtons.class), openings, mock(ConversationNotices.class), mock(AppUserRepository.class),
         transactions, new TrackingBackgroundTasks(), cardKeys(), displays);
     private final ExecutorService pool = Executors.newSingleThreadExecutor();

@@ -12,7 +12,6 @@ import com.bifos.assistant.browser.domain.BrowserLoginLink;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.login.application.dto.Judged;
-import com.bifos.assistant.browser.login.application.dto.ProviderFill;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.OfferedProvider;
 import com.bifos.assistant.browser.login.domain.LoginForm;
@@ -22,7 +21,6 @@ import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.ProviderWatch;
-import com.bifos.assistant.browser.login.domain.ReloginOrder;
 import com.bifos.assistant.browser.login.domain.type.AutoPressResult;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.browser.login.domain.type.JudgeStatus;
@@ -56,7 +54,6 @@ public class ProviderSteps {
     private final BrowserUsage usage;
     private final BrowserLoginDriver driver;
     private final LoginScreens elements;
-    private final SavedLoginFill fill;
     private final BrowserLoginLink service;
     private final LoginJudging judging;
     private final BrowserOwnership owners;
@@ -84,14 +81,13 @@ public class ProviderSteps {
     /**
      * 로그인 탭에서 고른 글의 단추 모양 요소가 하나뿐일 때 누르고 계정 로그인 탭을 따라간다. 그 단추가 접혀 있으면 여는 탭을 먼저 누른다({@link #unfold}).
      * 같은 글의 단추가 없거나 둘 이상이거나 누르지 못하면 빈 값이고 간편 로그인을 시작하지 않는다.
-     * 누르면 {@link LoginEntry#provider} 를 두고 판정을 돌려준다. 계정 로그인 탭에 쓸 수 있는 계정 사이트 저장값이 있으면 넣는다.
+     * 누르면 {@link LoginEntry#provider} 를 두고 판정을 돌려준다.
      *
      * @param chosen 고른 단추의 제공자 이름표와 글
      * @param options 고를 때 화면에 있던 간편 로그인 단추들. 끝나면 방식과 함께 기록한다
-     * @param count 저장값을 넣을 때 계정 사이트 줄의 시도로 세는가. 사람이 「다시 요청」 으로 다시 누를 때는 세지 않는다(스펙 DECISION58)
      * @param userSelected 사용자가 이 흐름에서 카드의 제공자 선택지를 골랐는가
      */
-    Optional<Judged> press(LoginEntry entry, LoginMethod.Option chosen, List<LoginMethod.Option> options, boolean count, boolean userSelected) {
+    Optional<Judged> press(LoginEntry entry, LoginMethod.Option chosen, List<LoginMethod.Option> options, boolean userSelected) {
         BrowserKey browserKey = entry.browserKey;
         Optional<RunningBrowser> running = tabs.running(browserKey);
         if (running.isEmpty()) {
@@ -101,9 +97,9 @@ public class ProviderSteps {
             .flatMap(digest -> LoginScreens.button(digest, chosen.name(), chosen.label()));
         boolean folded = button.isPresent() ? !open(button.get()) : entry.remembered != null;
         if (folded) {
-            return unfold(entry, chosen).flatMap(found -> pressOpen(entry, running.get(), found.chosen(), found.options(), count, userSelected));
+            return unfold(entry, chosen).flatMap(found -> pressOpen(entry, running.get(), found.chosen(), found.options(), userSelected));
         }
-        return button.flatMap(ignored -> pressOpen(entry, running.get(), chosen, options, count, userSelected));
+        return button.flatMap(ignored -> pressOpen(entry, running.get(), chosen, options, userSelected));
     }
 
 
@@ -121,13 +117,13 @@ public class ProviderSteps {
         entry.remembered = chosen.label();
         LoginMethod wanted = LoginMethod.provider(chosen.label(), chosen.name(), chosen.site(), List.of()).confirmedByUser();
         for (int presses = 0;; presses++) {
-            Optional<JudgeSlot.Result> shown = fill.judgeNow(entry, tab).filter(result -> LoginSites.belongs(result.digest().host(), entry.site));
+            Optional<JudgeSlot.Result> shown = judging.judgeNow(entry, tab).filter(result -> LoginSites.belongs(result.digest().host(), entry.site));
             if (shown.isEmpty()) {
                 return Optional.empty();
             }
             LoginScreenDigest digest = shown.get().digest();
             List<LoginMethod.Option> options = LoginJudging.offered(entry, shown.get()).stream().map(OfferedProvider::option).toList();
-            Optional<LoginMethod.Option> found = options.stream().filter(option -> ReloginOrder.remembers(wanted, option)
+            Optional<LoginMethod.Option> found = options.stream().filter(option -> wanted.remembers(option)
                 && LoginScreens.button(digest, option.name(), option.label()).filter(ProviderSteps::open).isPresent()).findFirst();
             if (found.isPresent()) {
                 return Optional.of(new Unfolded(found.get(), options));
@@ -147,8 +143,7 @@ public class ProviderSteps {
 
 
     /** 지금 눌리는 간편 로그인 단추를 누르고 계정 로그인 탭을 따라간다. 뜻은 {@link #press} 와 같다. */
-    private Optional<Judged> pressOpen(LoginEntry entry, RunningBrowser browser, LoginMethod.Option chosen, List<LoginMethod.Option> options, boolean count,
-        boolean userSelected) {
+    private Optional<Judged> pressOpen(LoginEntry entry, RunningBrowser browser, LoginMethod.Option chosen, List<LoginMethod.Option> options, boolean userSelected) {
         BrowserKey browserKey = entry.browserKey;
         Optional<LoginForm> before = driver.inspect(browserKey, entry.tab.tab());
         if (before.isEmpty()) {
@@ -168,14 +163,14 @@ public class ProviderSteps {
             entry.choseProvider(new ProviderStage(chosen, options, before.get().timeOrigin(), userSelected));
             entry.provider.inputBefore = inputBefore;
             log.info("provider login pressed site={}", entry.site);
-            return Optional.of(follow(entry, browser, watch, count));
+            return Optional.of(follow(entry, browser, watch));
         }
     }
 
 
     /**
      * 카드나 승인 단추로 값을 넣거나 누른 뒤의 다음 칸을 고리로 정한다(docs/features/browser/in-chat-login/flow.md 의 「로그인 고리」). 간편 로그인이 아니면
-     * 받은 판정 그대로다. 저장값은 이미 넣은 흐름이라 다시 넣지 않는다. 받은 값을 넣고 제출했는지와 제출한 진행은 그대로 둔다.
+     * 받은 판정 그대로다. 받은 값을 넣고 제출했는지와 제출한 진행은 그대로 둔다.
      */
     Judged afterFill(LoginEntry entry, Judged given) {
         if (entry.provider == null) {
@@ -185,7 +180,6 @@ public class ProviderSteps {
         if (running.isEmpty()) {
             return notEnded(given);
         }
-        entry.provider.filled = true;
         // 낸 값이 바로 원래 사이트로 돌려보내면 따라가는 중에 진행 기록이 새로 잡힌다. 그 전에 냈다고 적어야 이 흐름의 제출로 센다
         // 진행 자체는 앞당겨 적지 않는다. 적으면 따라가는 동안 인증번호를 청해도 되는 화면으로 읽혀 한 번 더 요청한다
         if (given.submitted()) {
@@ -197,7 +191,7 @@ public class ProviderSteps {
         Judged after;
         boolean kept;
         try {
-            after = track(entry, running.get().browser().id(), deadline(timing.limit().multipliedBy(TRACK_LIMITS)), false);
+            after = track(entry, running.get().browser().id(), deadline(timing.limit().multipliedBy(TRACK_LIMITS)));
             // 탭을 새로 열었으면 account 가 거짓으로 바꾼다
             kept = entry.following;
         } finally {
@@ -443,8 +437,8 @@ public class ProviderSteps {
 
 
     /**
-     * 다시 요청이다. 팝업을 닫고 로그인 탭을 처음 주소로 다시 연 뒤, 입구를 눌러 들어온 카드면 로그인 화면까지 다시 들어가 같은 글의 단추를 다시 누른다(설계 「PR7 고른 단추와 새 탭, 팝업」 의 다시 요청). 다시 연
-     * 화면에 같은 글의 단추가 없으면 빈 값이고 간편 로그인 진행은 지운다. 저장값을 넣어도 시도로 세지 않는다.
+     * 다시 요청이다. 팝업을 닫고 로그인 탭을 처음 주소로 다시 연 뒤 같은 글의 단추를 다시 누른다(설계 「PR7 고른 단추와 새 탭, 팝업」 의 다시 요청). 다시 연
+     * 화면에 같은 글의 단추가 없으면 빈 값이고 간편 로그인 진행은 지운다.
      */
     Optional<Judged> again(LoginEntry entry) {
         ProviderStage stage = entry.provider;
@@ -464,8 +458,7 @@ public class ProviderSteps {
         }
         entry.provider = null;
         entry.progress = driver.progress(entry.browserKey, entry.tab.loginHost(), Optional.empty(), 0, Set.of());
-        LoginEntrance.reenter(entry, judging, driver);
-        return press(entry, new LoginMethod.Option(stage.name, stage.label, stage.site), stage.options, false, stage.userSelected);
+        return press(entry, new LoginMethod.Option(stage.name, stage.label, stage.site), stage.options, stage.userSelected);
     }
 
 
@@ -473,7 +466,7 @@ public class ProviderSteps {
      * 누른 뒤 화면이 바뀌기(로그인 탭이 연 팝업이나 새 탭, 로그인 탭의 새 문서, 다른 등록 도메인의 문서 요청)를 기다린 뒤 고리로 다음 칸을 정한다. 이 기다림은
      * 판단을 부를 때만 정하고 끝을 정하지 않는다. 상한 안에 바뀌지 않으면 알 수 없음이고 카드가 원격 화면을 연다.
      */
-    private Judged follow(LoginEntry entry, RunningBrowser browser, ProviderWatch watch, boolean count) {
+    private Judged follow(LoginEntry entry, RunningBrowser browser, ProviderWatch watch) {
         ProviderStage stage = entry.provider;
         long deadline = deadline(timing.limit());
         while (System.nanoTime() < deadline) {
@@ -487,7 +480,7 @@ public class ProviderSteps {
             stage.accountStep |= watch.accountStep();
             boolean newDocument = driver.inspect(entry.browserKey, entry.tab.tab()).map(form -> form.timeOrigin() != stage.pressOrigin).orElse(false);
             if (stage.accountStep || newDocument || stage.popups.keySet().stream().anyMatch(alive::contains)) {
-                return track(entry, browser.browser().id(), deadline(timing.limit().multipliedBy(TRACK_LIMITS)), count);
+                return track(entry, browser.browser().id(), deadline(timing.limit().multipliedBy(TRACK_LIMITS)));
             }
         }
         log.info("provider login screen did not change site={}", entry.site);
@@ -497,17 +490,17 @@ public class ProviderSteps {
 
     /**
      * 판단할 탭을 골라 판단하고, 판단 답으로 다음 칸을 고른다(docs/features/browser/in-chat-login/flow.md 의 「로그인 고리」 의 경로 표). 넘어가는 중이면
-     * 다시 보고, 제공자 화면이면 그 탭을 계정 로그인 탭으로 두고 넣을 수 있는 저장값을 한 번 넣으며, 원래 사이트로 처음 돌아왔으면 돌아온 화면 물음으로 다시
+     * 다시 보고, 제공자 화면이면 그 탭을 계정 로그인 탭으로 두며, 원래 사이트로 처음 돌아왔으면 돌아온 화면 물음으로 다시
      * 판단한다. 스스로 누를 단추가 있으면 누르고 다시 본다. 그 밖에는 판단의 단계를 돌려준다. 서버는 칸 수, 시간, 주소로 끝을 정하지 않는다.
      */
-    private Judged track(LoginEntry entry, Long browserId, long deadline, boolean count) {
+    private Judged track(LoginEntry entry, Long browserId, long deadline) {
         ProviderStage stage = entry.provider;
         long movingSince = 0;
         long pressedSince = 0;
         while (System.nanoTime() < deadline) {
             LoginTab tab = pick(entry);
             stage.current = tab;
-            Optional<JudgeSlot.Result> shown = fill.judgeNow(entry, tab.tab());
+            Optional<JudgeSlot.Result> shown = judging.judgeNow(entry, tab.tab());
             LoginJudgment judgment = shown.map(JudgeSlot.Result::judgment).orElse(null);
             if (shown.isPresent() && judgment == null) {
                 judged(entry, shown.get());
@@ -561,16 +554,7 @@ public class ProviderSteps {
             if (provider && judgment.login() && judgment.stage() == JudgeStage.APPROVAL) {
                 judging.keep(entry, tab.tab(), shown.get());
             }
-            LoginStep step = SavedLoginFill.stepOf(entry, shown, true);
-            // 원래 사이트로 돌아온 뒤에는 판단이 제공자라고 잘못 답해도 계정 로그인 탭이 아니다
-            boolean onAccountTab = stage.account != null && stage.returned == null;
-            if (provider && onAccountTab && !stage.filled && (step == LoginStep.CREDENTIALS || step == LoginStep.USERNAME)) {
-                stage.filled = true;
-                Optional<Judged> filled = fillAccount(entry, browserId, deadline, count);
-                if (filled.isPresent()) {
-                    return filled.get();
-                }
-            }
+            LoginStep step = LoginJudging.stepOf(entry, shown, true);
             if (judging.autoPress(entry, tab, shown.get()) != AutoPressResult.NONE) {
                 pressedSince = System.nanoTime();
                 sleep(timing.poll());
@@ -760,41 +744,6 @@ public class ProviderSteps {
         stage.accountSite = entry.site;
         stage.sameSite = true;
         entry.progress = driver.progress(entry.browserKey, popup.loginHost(), Optional.empty(), 0, Set.of());
-    }
-
-
-    /**
-     * 계정 로그인 칸에 넣을 수 있는 계정 사이트 저장값이 있으면 넣고 고리로 끝까지 본다. 넣지 않으면 빈 값이고 카드가 칸을 보인다. 작업 기록의 결과는 끝까지
-     * 본 판정으로 채운다.
-     */
-    private Optional<Judged> fillAccount(LoginEntry entry, Long browserId, long deadline, boolean count) {
-        LoginTab account = entry.provider.account;
-        String filledSite = entry.workingSite();
-        if (entry.refills(filledSite)) {
-            // 그 계정에서 받은 값을 진행 기록이 쥐고 있다. 옛 저장값 대신 부르는 쪽이 그 값을 넣는다(LoginCards.refillRejected)
-            return Optional.empty();
-        }
-        Judged form = driver.judge(entry.browserKey, account, entry.progress);
-        if (form.form() == null || (form.step() != LoginStep.CREDENTIALS && form.step() != LoginStep.USERNAME)) {
-            return Optional.empty();
-        }
-        Optional<ProviderFill> filled = fill.provider(entry, form.form(), form.step(), count);
-        if (filled.isEmpty()) {
-            return Optional.empty();
-        }
-        Judged last = null;
-        try {
-            Judged after = track(entry, browserId, deadline, count);
-            Judged given = filled.get().judged();
-            last = new Judged(after.step(), after.form(), moved(entry, account) ? entry.progress : given.progress(), given.submitted());
-            // 결과는 값을 넣은 사이트에 적는다. 다른 사이트로 옮겨 간 뒤의 틀림이나 거부는 넣은 값의 결과가 아니다
-            boolean elsewhere = last.step() != LoginStep.DONE && !filledSite.equals(entry.workingSite());
-            Judged outcome = elsewhere ? new Judged(LoginStep.UNKNOWN, last.form(), last.progress(), last.submitted()) : last;
-            SavedLoginFill.confirmed(entry, filledSite, fill.result(entry.userId, filledSite, outcome), outcome);
-            return Optional.of(last);
-        } finally {
-            fill.finishProvider(filled.get(), last);
-        }
     }
 
 

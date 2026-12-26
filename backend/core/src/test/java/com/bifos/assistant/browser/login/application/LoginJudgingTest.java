@@ -705,28 +705,6 @@ class LoginJudgingTest {
 
 
     @Test
-    @DisplayName("저장값을 넣은 흐름도 판단을 멈추지 않고 넣은 저장 아이디를 판단 입력에서 가린다")
-    void savedFlowIsJudgedAndMasked() {
-        LoginScreenDigest screen = new LoginScreenDigest("https://login.example.com/pw", "비밀번호", 5,
-            List.of(new LoginScreenDigest.Text(0, "fos-test-saved 계정의 비밀번호")), List.of(new LoginScreenDigest.Element(1, "input", "password", "", "비밀번호")),
-            List.of());
-        LoginScreens elements = JudgeDoubles.screens();
-        when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(screen));
-        List<String> inputs = new ArrayList<>();
-        LoginCards cards = mock(LoginCards.class);
-        LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> {
-            inputs.add(run.input());
-            return Optional.of("{\"login\": true, \"stage\": \"approval\"}");
-        }), cards, JudgeDoubles.NOW, JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class), Clock.fixed(Instant.parse("2026-12-06T00:00:00Z"), ZoneOffset.UTC));
-        LoginEntry entry = entry(true);
-        entry.savedUsername = "fos-test-saved".getBytes(StandardCharsets.UTF_8);
-
-        assertThat(judging.card(entry, "T1", form(), true).step()).isEqualTo(LoginStep.HUMAN);
-        assertThat(inputs).singleElement().satisfies(input -> assertThat(input).doesNotContain("fos-test-saved").contains(LoginScreenDigest.MASK));
-    }
-
-
-    @Test
     @DisplayName("한 번 쓰는 값을 넣은 요청이 끝난 뒤 끝난 판단이 사이트 거부여도, 그 값이 든 사이트 문구는 카드에 나가지 않는다")
     void lateRejectedJudgmentHidesOneTimeValue() {
         LoginScreenDigest screen = new LoginScreenDigest("https://login.example.com/q", "확인", 5,

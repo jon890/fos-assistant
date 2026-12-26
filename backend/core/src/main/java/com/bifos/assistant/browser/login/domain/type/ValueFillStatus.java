@@ -17,7 +17,7 @@ public enum ValueFillStatus {
     NO_SAVED_VALUE,
     NOT_ALLOWED_PAGE,
     NEW_PASSWORD_PAGE,
-    /** 비밀번호만 묻는 화면에 저장한 아이디가 보이지 않는다. */
+    /** 비밀번호만 묻는 화면이 저장한 계정의 것인지 확인하지 못했다. */
     OTHER_ACCOUNT,
     PAGE_CHANGED,
     COVERED,

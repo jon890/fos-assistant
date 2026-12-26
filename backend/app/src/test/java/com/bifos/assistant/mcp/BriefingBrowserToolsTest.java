@@ -31,9 +31,6 @@ import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.browser.application.BriefingBrowserScope;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeAccess;
 import com.bifos.assistant.browser.login.application.SavedLogins;
-import com.bifos.assistant.browser.login.domain.LoginMethod;
-import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
-import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
 import com.bifos.assistant.shared.error.ApiException;
 import java.util.ArrayList;
 import java.util.concurrent.CompletableFuture;
@@ -426,33 +423,6 @@ class BriefingBrowserToolsTest {
         Map<String, Outcome> ended = outcomes.finish(dad.id(), run.id(),
             List.of(new Web(id, "example.com", MAIL, "example.com", "오늘 일정")));
         assertThat(ended).as("답 고치기가 읽지 못했어요 줄을 붙인다").containsEntry(id, Outcome.NOT_READ);
-    }
-
-
-    @Test
-    @DisplayName("저장한 로그인의 최근 다시 로그인이 사람 단계에서 멈춘 사이트는 브리핑이 다시 해 보지 않고 로그인 필요로 둔다")
-    void siteStoppedAtHumanStepIsNotRetried() throws Exception {
-        savedLogins.rememberProvider(dad.id(), "example.com", "mail.example.com",
-            LoginMethod.provider("예시로 로그인", "예시", List.of(new LoginMethod.Option("예시", "예시로 로그인"))).confirmedByUser());
-        clock.advance(Duration.ofSeconds(1));
-        savedLogins.record(dad.id(), "example.com", SavedLoginEvent.FAILED, SavedLoginReason.NEEDS_HUMAN);
-        assertThat(savedLogins.lastNeededHuman(dad.id(), "example.com")).isTrue();
-        briefing(CheckTrigger.BRIEFING);
-        assertThat(isError(call("browser_page_open", url(MAIL)))).isFalse();
-        cdp.pageRead = "{\"result\":{\"value\":{\"url\":\"https://mail.example.com/login\",\"title\":\"로그인\",\"text\":\"로그인\",\"elements\":["
-            + "{\"ref\":\"e1\",\"kind\":\"input\",\"label\":\"비밀번호\",\"human_only\":true,\"reason\":\"secret\"}]}}}";
-        cdp.loginForm = "{\"result\":{\"value\":{\"url\":\"https://mail.example.com/login\",\"top\":true,\"timeOrigin\":1.5,\"newPassword\":false,"
-            + "\"fields\":[{\"n\":0,\"kind\":\"username\",\"empty\":true},{\"n\":1,\"kind\":\"password\",\"empty\":true}]}}}";
-        judgeRuns.answer(LOGIN);
-        int tabsBefore = cdp.created.size();
-
-        JsonNode needed = call("browser_login_needed", json.createObjectNode());
-
-        assertThat(text(needed)).contains("\"status\":\"login_required\"", "\"card\":false");
-        assertThat(cdp.created).as("로그인 탭을 열지 않는다").hasSize(tabsBefore);
-        assertThat(service.acts).isEmpty();
-        assertThat(savedLogins.rows(dad.id(), List.of("example.com")).get("example.com").recentAttempts()).as("시도를 세지 않는다").isZero();
-        assertThat(actions.findAll()).isEmpty();
     }
 
 

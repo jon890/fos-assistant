@@ -1,11 +1,7 @@
 package com.bifos.assistant.connector.handoff.application;
 
-import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
-import com.bifos.assistant.browser.login.application.BrowserRelogin;
-import com.bifos.assistant.browser.login.application.dto.Relogin;
-import com.bifos.assistant.connector.action.application.SavedLoginAlerts;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
@@ -59,9 +55,7 @@ public class HandoffConnections {
     private final ConnectorConnectionService connectionService;
     private final ConnectorHandoffs handoffs;
     private final ConnectionReadyFollowUps readyFollowUps;
-    private final BrowserRelogin relogin;
     private final BrowserLogins logins;
-    private final SavedLoginAlerts alerts;
     private final CardBrowserKeys keys;
     private final HandoffLoginTurns loginTurns;
     /** 사용자와 플러그인마다 마지막으로 값을 저장한 시각이다. 사용자 수와 플러그인 수의 곱을 넘지 않는다. */
@@ -92,10 +86,9 @@ public class HandoffConnections {
 
 
     /**
-     * 칸이 없는 플러그인의 "연결하기" 다. 빈 값으로 연결 등록의 확인 도구를 한 번 돌린다. 통과하면 연결을 저장하고, 확인 도구가 로그인 화면에서 멈추면 먼저
-     * 저장한 로그인으로 그 탭의 로그인을 해 본다(in-chat-login 설계 「로그인이 필요할 때의 순서」). 마쳤으면 확인을 한 번 더 돌고, 마치지 못했으면 카드 줄을 그
-     * 탭의 로그인 카드로 바꾸고 다시 로그인이 남긴 로그인 탭(인증번호 단계 등)을 그 카드가 이어받는다. 로그인을 마치면 닫기가 확인을 한 번 더 돈다
-     * (chat-service-connection 설계). 이 메서드는 트랜잭션 밖에서 돈다. 확인 호출과 다시 로그인이 트랜잭션 안으로 들어가면 안 된다. 연결되면 연결 화면의 등록과
+     * 칸이 없는 플러그인의 "연결하기" 다. 빈 값으로 연결 등록의 확인 도구를 한 번 돌린다. 통과하면 연결을 저장하고, 확인 도구가 로그인 화면에서 멈추면 카드
+     * 줄을 그 탭의 로그인 카드로 바꾼다. 로그인을 마치면 닫기가 확인을 한 번 더 돈다
+     * (chat-service-connection 설계). 이 메서드는 트랜잭션 밖에서 돈다. 확인 호출이 트랜잭션 안으로 들어가면 안 된다. 연결되면 연결 화면의 등록과
      * 같이 전문 에이전트를 붙이고 정기 작업을 켠다({@link ConnectionReadyFollowUps}).
      *
      * @throws ApiException 그 밖의 확인 실패는 연결 등록과 같은 오류다
@@ -109,35 +102,11 @@ public class HandoffConnections {
         } catch (ConnectorLoginRequired stopped) {
             login = stopped;
         }
-        // 사용자가 누른 단추라 실행 밖이다. 판단 실행은 그 카드를 낸 실행의 자식으로 세지 않는다
-        // 남은 로그인 탭을 정리할 때 DB 를 다시 읽지 않게 시작하기 전에 한 번만 구한다
-        BrowserKey browserKey = keys.of(action);
-        Relogin result = relogin.attempt(browserKey, login.tab(), action.originExecutionId(), false);
-        if (result.done()) {
-            try {
-                return register(user, connectorId);
-            } catch (ConnectorLoginRequired again) {
-                // 로그인했는데도 확인이 로그인 화면에서 멈췄다. 같은 탭으로 다시 해 보지 않고 사람에게 넘긴다
-                login = again;
-            }
-        }
-        // 막은 꺼내기는 카드와 상관없이 알린다
-        alerts.blocked(user.id(), result);
-        // 그사이 닫혔으면 바꾸지 못한다. 카드가 다시 읽고 닫힌 것을 안다
-        boolean switched;
-        try {
-            switched = handoffs.toLogin(action, login.tab());
-        } catch (RuntimeException ex) {
-            // 카드가 이어받지 못한 로그인 탭과 로그인 잠금을 남기지 않는다
-            relogin.discard(browserKey, result);
-            throw ex;
-        }
-        if (!switched) {
-            relogin.discard(browserKey, result);
+        // 사용자가 누른 단추라 이어 갈 비서 실행이 없다. 저장한 로그인을 대신 넣지 않고 카드를 띄운다. 그사이 닫혔으면 바꾸지 못하고 카드가 다시 읽는다
+        if (!handoffs.toLogin(action, login.tab())) {
             return new ConnectionStartView(ConnectionStartView.LOGIN);
         }
         loginTurns.noteSite(action, login.tab());
-        logins.adopt(action.publicId(), browserKey, result);
         return new ConnectionStartView(ConnectionStartView.LOGIN);
     }
 

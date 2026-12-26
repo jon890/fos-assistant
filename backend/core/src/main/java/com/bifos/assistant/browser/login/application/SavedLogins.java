@@ -15,7 +15,6 @@ import com.bifos.assistant.browser.login.application.dto.SavedLoginTarget;
 import com.bifos.assistant.browser.login.config.SavedLoginProperties;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginSites;
-import com.bifos.assistant.browser.login.domain.ReloginOrder;
 import com.bifos.assistant.browser.login.domain.SavedAccountMatcher;
 import com.bifos.assistant.browser.login.domain.SavedLoginHistory;
 import com.bifos.assistant.browser.login.domain.entity.BrowserSavedLogin;
@@ -35,15 +34,12 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Arrays;
-import java.util.Collection;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -86,7 +82,7 @@ public class SavedLogins implements BrowserStartupCookies {
     private final LoginSiteDisplays displays;
 
 
-    /** 저장과 다시 로그인을 할 수 있는가. 설정 값이 켜져 있고 KEK 를 쓸 수 있어야 한다(스펙 DECISION24). */
+    /** 로그인을 저장하고 쓸 수 있는가. 설정 값이 켜져 있고 KEK 를 쓸 수 있어야 한다(스펙 DECISION24). */
     public boolean available() {
         return properties.savedLoginEnabled() && cipher.enabled();
     }
@@ -142,7 +138,7 @@ public class SavedLogins implements BrowserStartupCookies {
     }
 
 
-    /** 값을 풀지 않고 다시 로그인에 쓸 호스트와 기록을 읽는다(설계 「PR3 꺼내기 전 확인」, 「PR7 기억한 방식으로 다시 로그인」). */
+    /** 값을 풀지 않고 로그인에 쓸 호스트와 기록을 읽는다. */
     public Optional<SavedLoginTarget> target(Long userId, String site) {
         return target(userId, site, false);
     }
@@ -200,17 +196,6 @@ public class SavedLogins implements BrowserStartupCookies {
     }
 
 
-    /** 바로 로그인의 방식 차례에 쓸 줄 요약이다. 값을 풀지 않고, 줄이 없는 사이트는 빠진다(설계 「PR9 저장한 방식으로 바로 로그인」). */
-    public Map<String, ReloginOrder.Row> rows(Long userId, Collection<String> sites) {
-        Instant now = clock.instant();
-        return sites.stream().map(LoginSites::key).distinct().flatMap(site -> repository.findByUserIdAndSite(userId, site).stream())
-            .collect(Collectors.toMap(BrowserSavedLogin::site, row -> new ReloginOrder.Row(row.enabled(),
-                ready(row) && row.hasValues() && row.readHistory().recentAttempts(now) < BrowserRelogin.MAX_ATTEMPTS,
-                LoginMethod.parse(row.loginMethod()).orElse(row.hasValues() ? LoginMethod.site() : null),
-                row.readHistory().recentAttempts(now))));
-    }
-
-
     /** 그 사이트의 값을 저장할 수 있는 상태인가. 저장을 쓸 수 없거나 사용자가 그 사이트의 스위치를 껐으면 거짓이다. */
     public boolean savesFor(Long userId, String site) {
         return available() && repository.findByUserIdAndSite(userId, LoginSites.key(site)).map(BrowserSavedLogin::enabled).orElse(true);
@@ -220,12 +205,6 @@ public class SavedLogins implements BrowserStartupCookies {
     /** 그 사이트 줄의 가장 최근 다시 로그인이 사람이 할 단계에서 멈췄는가({@link SavedLoginHistory#lastNeededHuman}). 줄이 없으면 거짓이다. */
     public boolean lastNeededHuman(Long userId, String site) {
         return repository.findByUserIdAndSite(userId, LoginSites.key(site)).filter(row -> row.readHistory().lastNeededHuman()).isPresent();
-    }
-
-
-    /** 다시 로그인에 쓸 수 있는 줄이 하나라도 있는가. 없으면 부르는 쪽이 기다리지 않고 바로 카드를 띄운다. */
-    public boolean anyReady(Long userId) {
-        return available() && repository.findByUserIdOrderBySiteAsc(userId).stream().anyMatch(SavedLogins::ready);
     }
 
 
@@ -333,13 +312,6 @@ public class SavedLogins implements BrowserStartupCookies {
             return Optional.empty();
         }
         return Optional.of(new LoginCredentials(username.get(), password.get()));
-    }
-
-
-    /** 실제로 운전기를 돌리기 전에 시도 시각을 더한다. 상한 판정이 이것만 센다(설계 DECISION12). 줄이 없으면 하지 않는다. */
-    public void markAttempt(Long userId, String site) {
-        Instant now = clock.instant();
-        edit(userId, site, row -> row.replaceHistory(row.readHistory().attempt(now)));
     }
 
 

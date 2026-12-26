@@ -212,10 +212,10 @@ public class McpServiceConnectTool {
                     + "그 전에는 이 화면을 다시 읽거나 조작하지 않는다. 카드에서 로그인해 달라고 알리고 " + NOT_DONE);
                 return McpToolService.success(JSON.writeValueAsString(shown));
             }
-            case ServiceConnectRequests.RELOGGED -> {
-                shown.put("message", Boolean.TRUE.equals(body.get("then"))
-                    ? "저장한 로그인으로 다시 로그인했다. 함께 부탁한 일을 그 화면에서 이어 간다."
-                    : "저장한 로그인으로 다시 로그인해 연결됐다. 대화에 연결 알림 줄을 남겼으니 짧게 맡길 일을 물어본다.");
+            case BrowserLoginRequests.SAVED_LOGIN -> {
+                shown.put("message", "로그인 화면을 열었고 카드는 띄우지 않았다. " + BrowserLoginRequests.USE_SAVED
+                    + " 로그인된 화면을 읽을 때 login_result 를 signed_in 으로 알리면 연결이 끝난다. 함께 부탁한 일이 있으면 그 화면에서 이어 가고, 없으면 짧게 맡길 일을 물어본다. "
+                    + NOT_DONE);
                 return McpToolService.success(JSON.writeValueAsString(shown));
             }
             case ServiceConnectRequests.NOT_LOGIN_PAGE -> {
@@ -300,7 +300,7 @@ public class McpServiceConnectTool {
                 + "주소를 플러그인이 맡는 사이트면 브라우저를 열지 않고 그 플러그인의 연결 카드를 띄운다(connection_requested). 아니면 「내 브라우저」 화면에서 열어 로그인 화면이면 "
                 + "대화에 로그인 카드를 띄운다(login_requested). site_change_pending 이면 사용자가 사이트를 고를 때까지 기다린다. not_login_page 면 지금 화면을 읽어 로그인 주소로 다시 부른다. "
                 + "screen_unjudged 면 지금 화면을 읽고 로그인 화면이면 browser_login_needed 를 바로 부르고, 이미 로그인된 화면이면 그 화면에서 일을 이어 간다. "
-                + "아이디와 비밀번호를 묻거나 인자로 넣지 않는다. 사용자가 카드에서 넣는다. 카드가 떴으면 연결했다고 말하지 않는다. "
+                + "saved_login 이면 카드 없이 저장한 로그인으로 직접 로그인한다. 아이디와 비밀번호를 묻거나 인자로 넣지 않는다. 카드가 떴으면 연결했다고 말하지 않는다. "
                 + "isError 면 message 의 까닭을 알리고 link 가 있으면 그대로 마크다운 링크로 붙인다.",
             "inputSchema", schema);
     }

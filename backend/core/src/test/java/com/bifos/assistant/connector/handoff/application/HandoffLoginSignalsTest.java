@@ -18,7 +18,7 @@ import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.LoginApprovals;
 import com.bifos.assistant.browser.login.application.LoginCardFollow;
 import com.bifos.assistant.browser.login.application.ProviderLogins;
-import com.bifos.assistant.browser.login.application.ReloginGate;
+import com.bifos.assistant.browser.login.application.LoginCardGate;
 import com.bifos.assistant.browser.login.application.dto.LoginCardMarks;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
@@ -60,7 +60,7 @@ class HandoffLoginSignalsTest {
 
     private final ConnectorHandoffRepository actions = mock(ConnectorHandoffRepository.class);
     private final BrowserLogins logins = mock(BrowserLogins.class);
-    private final ReloginGate gate = mock(ReloginGate.class);
+    private final LoginCardGate gate = mock(LoginCardGate.class);
     private final LoginCardFollow follow = mock(LoginCardFollow.class);
     private final HandoffButtons buttons = mock(HandoffButtons.class);
     private final HandoffOpenings openings = mock(HandoffOpenings.class);
@@ -69,7 +69,7 @@ class HandoffLoginSignalsTest {
     private final TransactionTemplate transactions = mock(TransactionTemplate.class);
     private final HandoffLoginTurns turns = mock(HandoffLoginTurns.class);
     private final HandoffLoginDisplays displays = mock(HandoffLoginDisplays.class);
-    private final HandoffLogins api = new HandoffLogins(actions, logins, gate, mock(HandoffRelogins.class), mock(LoginApprovals.class),
+    private final HandoffLogins api = new HandoffLogins(actions, logins, gate, mock(LoginApprovals.class),
         mock(ProviderLogins.class), turns, mock(SimpleAuths.class), follow, buttons, openings, notices, users, transactions, mock(BackgroundTasks.class), cardKeys(), displays);
     private ConnectorAction open;
 

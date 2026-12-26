@@ -23,15 +23,12 @@ import com.bifos.assistant.browser.domain.BrowserLoginLink;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
-import com.bifos.assistant.browser.login.application.dto.Relogin;
 import com.bifos.assistant.browser.login.application.port.LoginKeepRecords;
 import com.bifos.assistant.browser.login.domain.JudgeSlot;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
-import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
-import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Clock;
@@ -125,11 +122,10 @@ class BrowserLoginsLoopTest {
     }
 
 
-    /** 저장값 다시 로그인이 사람 할 일에서 멈춰 카드가 이어받은 진행 기록을 그 넘기기에 등록한다. */
+    /** 값을 넣고 제출한 뒤 사람 할 일에서 멈춘 진행 기록을 그 넘기기에 등록한다. */
     private LoginEntry adopted(UUID key) {
         LoginEntry entry = submittedEntry();
-        logins.adopt(key, browser(OWNER), new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "example.com", LoginStep.HUMAN,
-            entry.progress, entry.tab));
+        JudgeDoubles.inProgress(logins, key, browser(OWNER), "example.com", LoginStep.HUMAN, entry.progress, entry.tab);
         LoginEntry registered = logins.entry(browser(OWNER), key).orElseThrow();
         registered.judgeOrigin = 11L;
         registered.submits = 1;

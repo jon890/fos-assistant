@@ -12,7 +12,7 @@ import com.bifos.assistant.browser.login.domain.type.SimpleAuthWatch;
 
 import com.bifos.assistant.browser.login.application.BrowserLoginDriver;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
-import com.bifos.assistant.browser.login.application.BrowserRelogin;
+import com.bifos.assistant.browser.login.domain.SavedLoginHistory;
 import com.bifos.assistant.browser.login.application.SavedLoginWorkLogs;
 
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
@@ -585,7 +585,7 @@ public class SimpleAuths {
     /** 저장값을 쓸 시도 한 번을 잡는다. 잡는 쓰기가 실패해도 던지지 않고 못 잡은 것으로 보아, 부른 쪽이 연 인증 탭과 잠금을 정리하게 한다. */
     private boolean reserved(Entry entry) {
         try {
-            return identities.reserveAttempt(entry.userId, entry.site, BrowserRelogin.MAX_ATTEMPTS);
+            return identities.reserveAttempt(entry.userId, entry.site, SavedLoginHistory.HOURLY_ATTEMPTS);
         } catch (RuntimeException ex) {
             log.warn("saved identity attempt reserve failed kind={}", ex.getClass().getSimpleName());
             return false;
@@ -609,7 +609,7 @@ public class SimpleAuths {
         if (target.isEmpty()) {
             return Optional.empty();
         }
-        if (target.get().recentAttempts() >= BrowserRelogin.MAX_ATTEMPTS) {
+        if (target.get().recentAttempts() >= SavedLoginHistory.HOURLY_ATTEMPTS) {
             identities.record(entry.userId, SavedLoginEvent.BLOCKED, SavedLoginReason.RATE_LIMITED);
             return Optional.empty();
         }

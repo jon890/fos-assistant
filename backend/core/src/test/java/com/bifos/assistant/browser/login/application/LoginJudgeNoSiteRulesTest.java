@@ -32,19 +32,16 @@ class LoginJudgeNoSiteRulesTest {
         "core/src/main/java/com/bifos/assistant/browser/login/application/LoginFill.java",
         "core/src/main/java/com/bifos/assistant/browser/login/application/LoginApprovals.java",
         "core/src/main/java/com/bifos/assistant/browser/login/application/LoginEntry.java",
-        "core/src/main/java/com/bifos/assistant/browser/login/application/ProviderRelogin.java",
         "core/src/main/java/com/bifos/assistant/browser/login/application/LoginCards.java",
         "core/src/main/java/com/bifos/assistant/browser/login/application/ProviderLogins.java",
         "core/src/main/java/com/bifos/assistant/browser/login/application/ProviderSteps.java",
         "core/src/main/java/com/bifos/assistant/browser/login/application/ProviderStage.java",
         "core/src/main/java/com/bifos/assistant/browser/login/domain/ProviderWatch.java",
         "core/src/main/java/com/bifos/assistant/browser/login/application/LoginPages.java",
-        "core/src/main/java/com/bifos/assistant/browser/login/application/LoginEntrance.java",
         "core/src/main/java/com/bifos/assistant/browser/login/domain/OAuthRequests.java",
         "core/src/main/java/com/bifos/assistant/mcp/browser/application/LoginScreenGuard.java",
         "core/src/main/java/com/bifos/assistant/mcp/browser/application/McpBrowserLoginNeededTool.java",
         "core/src/main/java/com/bifos/assistant/browser/login/application/BrowserLogins.java",
-        "core/src/main/java/com/bifos/assistant/browser/login/application/BrowserRelogin.java",
         "core/src/main/java/com/bifos/assistant/connector/action/application/BrowserLoginRequester.java");
     /**
      * 간편 로그인을 내주는 흔한 서비스 이름과, 로그인 주소를 작업 지식에 적은 사이트 이름이다. 로그인 주소와 접근 제한 화면은 작업 지식과 모델 판단이 맡는다(설계

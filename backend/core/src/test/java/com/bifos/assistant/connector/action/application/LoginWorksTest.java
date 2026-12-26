@@ -1,4 +1,4 @@
-package com.bifos.assistant.connector.handoff.application;
+package com.bifos.assistant.connector.action.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;

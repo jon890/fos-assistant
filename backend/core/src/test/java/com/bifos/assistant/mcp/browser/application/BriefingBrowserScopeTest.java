@@ -225,24 +225,18 @@ class BriefingBrowserScopeTest {
 
 
     @Test
-    @DisplayName("[이어 하기] 읽기 turn 은 그 서비스의 로그인 화면이 아닌 화면을 읽었을 때만 로그인 필요 표시를 끄고, 같은 도메인의 로그인 화면이나 판단 실패에는 끄지 않는다")
-    void resumeTurnClearsLoginMarkOnRead() {
+    @DisplayName("[이어 하기] 읽기 turn 은 비서가 로그인된 화면이라고 알렸을 때만 로그인 필요 표시를 끄고, 두 번 알려도 한 번만 끈다")
+    void resumeTurnClearsLoginMarkWhenAssistantReportsSignedIn() {
         when(services.resumed(OWNER.id(), 71L)).thenReturn(Optional.of(new ResumeScope(List.of(NEWS))));
         McpCaller root = caller(execution(71L, null), null);
         BrowserScopeAccess access = scope.access(root);
         open(access, root, NEWS.url(), NEWS.url());
 
-        verdict(ScreenVerdict.LOGIN);
         scope.read(access.root(), root, "T1", "news.example.org");
         verify(services, never()).readAgain(anyLong(), anyString());
 
-        verdict(ScreenVerdict.FAILED);
-        scope.read(access.root(), root, "T1", "news.example.org");
-        verify(services, never()).readAgain(anyLong(), anyString());
-
-        verdict(ScreenVerdict.NOT_LOGIN);
-        scope.read(access.root(), root, "T1", "news.example.org");
-        scope.read(access.root(), root, "T1", "news.example.org");
+        scope.signedIn(root);
+        scope.signedIn(root);
 
         verify(services, times(1)).readAgain(OWNER.id(), "w2");
     }

@@ -8,7 +8,7 @@ import { FilledValues, filledValues } from "../service/filled-values.ts";
 import { openLogin, sealLogin } from "../service/login-codec.ts";
 import { LoginService } from "../service/login-service.ts";
 import { pageExpression } from "../service/page-read.ts";
-import { validateFill } from "../service/value-fill.ts";
+import { otherAccount, validateFill } from "../service/value-fill.ts";
 import { idleOpenings } from "./idle-openings.ts";
 
 const key = randomBytes(32);
@@ -19,6 +19,7 @@ const executablePath = process.env.TEST_CHROMIUM;
 const form = `<form method="post" action="/done"><label>아이디<input name="id" autocomplete="username"></label>
 <label>비밀번호<input name="pw" type="password"></label>
 <label><input type="checkbox" name="stay">로그인 유지에 동의</label><button>로그인</button></form>`;
+const firstStep = `<form method="post" action="/next"><label>아이디<input name="id"></label><button>다음</button></form>`;
 const secondStep = (shown: string) => `<div>${shown}</div>
 <form method="post" action="/done"><label>비밀번호<input name="pw" type="password"></label><button>다음</button></form>`;
 
@@ -181,6 +182,26 @@ test("넣은 비밀번호는 한 시간 동안 화면 글의 칸에서만 가리
   assert.equal(filled.shown("12345"), false);
 });
 
+test("화면에 보이는 계정이 저장한 아이디와 어긋나는지는 메일 주소 전체나 가린 계정의 보이는 앞 글자로 본다", () => {
+  for (const [text, mine, other] of [
+    ["tester@example.test 님", account, false],
+    ["other@example.test 님", account, true],
+    ["te****@example.test", account, false],
+    ["te**er@example.test", account, false],
+    ["ot****@example.test", account, true],
+    ["t…@example.test", account, false],
+    ["tester@ex***.test", account, false],
+    ["tester@example.test", "tester", false],
+    ["ot****", "tester", true],
+    ["******", account, false],
+    ["비밀번호* 필수", account, false],
+    ["Password*", account, false],
+    ["김** 님", account, false],
+    ["010-****-1234", "01055551234", false],
+  ] as [string, string, boolean][])
+    assert.equal(otherAccount(text, mine), other, text);
+});
+
 test(
   "비서가 고른 칸에 저장한 값을 넣는다",
   { skip: !executablePath, timeout: 120_000 },
@@ -271,7 +292,7 @@ test(
     );
 
     await t.test(
-      "비밀번호만 묻는 화면은 화면의 계정이 저장한 아이디와 글자까지 같을 때만 넣는다",
+      "아이디를 넣지 않은 비밀번호만 묻는 화면은 화면의 계정이 저장한 아이디와 글자까지 같을 때만 넣는다",
       async (t) => {
         for (const [shown, status] of [
           [`<b>${account}</b>`, "submitted"],
@@ -292,6 +313,72 @@ test(
           );
           if (status !== "submitted")
             assert.equal(await s.page.inputValue("[name=pw]"), "", shown);
+        }
+      },
+    );
+
+    await t.test(
+      "바로 앞 화면에 저장한 아이디를 넣어 제출했으면 계정이 안 보이거나 일부만 보여도 비밀번호를 넣고, 다른 계정이 보이면 넣지 않는다",
+      async (t) => {
+        for (const [shown, status] of [
+          ["", "submitted"],
+          ["te****@example.test", "submitted"],
+          [
+            '<a href="mailto:help@example.test">help@example.test</a>',
+            "submitted",
+          ],
+          ["other@example.test", "other_account"],
+          ["ot***@example.test", "other_account"],
+          ['<input value="other" readonly>', "other_account"],
+        ]) {
+          const s = await site(t, browser);
+          s.html.set("/", firstStep);
+          s.html.set("/next", secondStep(shown));
+          await s.page.goto(at("/"));
+          await s.fill({ username: "아이디", submit: "다음" });
+          await s.page.waitForURL(at("/next"));
+          assert.equal(
+            (await s.fill({ password: "비밀번호", submit: "다음" })).status,
+            status,
+            shown,
+          );
+          if (status !== "submitted")
+            assert.equal(await s.page.inputValue("[name=pw]"), "", shown);
+        }
+      },
+    );
+
+    await t.test(
+      "아이디를 넣기만 하고 제출하지 않았거나, 제출한 뒤 다른 화면을 거쳤거나, 다른 일이 넣은 아이디면 비밀번호를 넣지 않는다",
+      async (t) => {
+        for (const how of ["not_submitted", "other_screen", "other_work"]) {
+          const s = await site(t, browser);
+          s.html.set("/", firstStep);
+          s.html.set("/next", secondStep(""));
+          s.html.set("/later", secondStep(""));
+          await s.page.goto(at("/"));
+          const submits = how !== "not_submitted";
+          await s.fill({
+            username: "아이디",
+            ...(submits ? { submit: "다음" } : {}),
+          });
+          if (submits) await s.page.waitForURL(at("/next"));
+          else await s.page.goto(at("/later"));
+          if (how === "other_screen") {
+            await s.page.goto(at("/middle"));
+            await s.page.goto(at("/later"));
+          }
+          assert.equal(
+            (
+              await s.fill(
+                { password: "비밀번호", submit: "다음" },
+                how === "other_work" ? { work: "8" } : {},
+              )
+            ).status,
+            "other_account",
+            how,
+          );
+          assert.equal(await s.page.inputValue("[name=pw]"), "", how);
         }
       },
     );

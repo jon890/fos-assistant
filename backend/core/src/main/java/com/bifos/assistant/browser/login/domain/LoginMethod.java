@@ -195,4 +195,22 @@ public record LoginMethod(
         return options.isEmpty() ? json
             : new LoginMethod(kind, label, name, providerSite, options.subList(0, options.size() - 1), account, replacesAccount, userSelected).toJson();
     }
+
+
+    /**
+     * 그 단추가 사이트 줄에 기억한 간편 로그인과 같은 제공자인가. 둘 다 제공자 등록 도메인이 있으면 그것으로, 등록 도메인 없이 기억한 옛 방식은 글이 같거나
+     * 판단이 정한 등록 도메인의 이름표가 기억한 이름과 같은 단추다(설계 DECISION41).
+     */
+    public boolean remembers(Option button) {
+        if (kind != Kind.PROVIDER || !userSelected) {
+            return false;
+        }
+        if (providerSite() != null && button.site() != null) {
+            return LoginSites.key(providerSite()).equals(LoginSites.key(button.site()));
+        }
+        if (sameProvider(button.site(), button.label())) {
+            return true;
+        }
+        return providerSite() == null && button.site() != null && LoginSites.name(button.site()).equals(name());
+    }
 }

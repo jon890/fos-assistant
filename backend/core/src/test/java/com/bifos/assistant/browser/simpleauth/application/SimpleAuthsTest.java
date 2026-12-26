@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.simpleauth.application;
 
+import com.bifos.assistant.browser.login.domain.SavedLoginHistory;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
@@ -17,7 +18,6 @@ import com.bifos.assistant.browser.login.application.dto.SimpleAuthToggle;
 import com.bifos.assistant.browser.login.domain.type.SimpleAuthWatch;
 
 import com.bifos.assistant.browser.login.application.BrowserLoginDriver;
-import com.bifos.assistant.browser.login.application.BrowserRelogin;
 import com.bifos.assistant.browser.login.application.SavedLoginWorkLogs;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -134,7 +134,7 @@ class SimpleAuthsTest {
         judged(SimpleAuthJudged.Outcome.SENT, "");
         when(screens.clearAndClose(eq(browser(OWNER)), any())).thenReturn(true);
         when(identities.target(OWNER, SITE)).thenReturn(Optional.empty());
-        when(identities.reserveAttempt(OWNER, SITE, BrowserRelogin.MAX_ATTEMPTS)).thenReturn(true);
+        when(identities.reserveAttempt(OWNER, SITE, SavedLoginHistory.HOURLY_ATTEMPTS)).thenReturn(true);
         when(identities.save(eq(OWNER), eq(SITE), any(), any(), any())).thenReturn(SaveOutcome.SAVED);
         when(identities.saving(OWNER)).thenReturn(true);
     }
@@ -751,7 +751,7 @@ class SimpleAuthsTest {
         when(identities.target(OWNER, SITE)).thenReturn(Optional.of(new SavedIdentityTarget(2)));
         when(identities.open(OWNER, null, SITE)).thenReturn(Optional.of(new SavedIdentityOpened(
             values("app", "가짜톡", "name", "가짜이름", "rrn_back", SECRET_BACK, "carrier", "SKT"), 55L)));
-        when(identities.reserveAttempt(OWNER, SITE, BrowserRelogin.MAX_ATTEMPTS)).thenReturn(false);
+        when(identities.reserveAttempt(OWNER, SITE, SavedLoginHistory.HOURLY_ATTEMPTS)).thenReturn(false);
 
         SimpleAuthCardState state = submit(values());
 
@@ -773,7 +773,7 @@ class SimpleAuthsTest {
         when(identities.target(OWNER, SITE)).thenReturn(Optional.of(new SavedIdentityTarget(0)));
         when(identities.open(OWNER, null, SITE)).thenReturn(Optional.of(new SavedIdentityOpened(
             values("app", "가짜톡", "name", "가짜이름", "rrn_back", SECRET_BACK, "carrier", "SKT"), 55L)));
-        when(identities.reserveAttempt(OWNER, SITE, BrowserRelogin.MAX_ATTEMPTS)).thenThrow(new IllegalStateException("write failed"));
+        when(identities.reserveAttempt(OWNER, SITE, SavedLoginHistory.HOURLY_ATTEMPTS)).thenThrow(new IllegalStateException("write failed"));
 
         SimpleAuthCardState state = submit(values());
 
@@ -788,7 +788,7 @@ class SimpleAuthsTest {
     @Test
     @DisplayName("1시간 상한을 넘은 저장값은 꺼내지 않고 막은 기록을 남긴다")
     void blocksRateLimitedIdentity() {
-        when(identities.target(OWNER, SITE)).thenReturn(Optional.of(new SavedIdentityTarget(BrowserRelogin.MAX_ATTEMPTS)));
+        when(identities.target(OWNER, SITE)).thenReturn(Optional.of(new SavedIdentityTarget(SavedLoginHistory.HOURLY_ATTEMPTS)));
 
         SimpleAuthCardState state = submit(values());
 

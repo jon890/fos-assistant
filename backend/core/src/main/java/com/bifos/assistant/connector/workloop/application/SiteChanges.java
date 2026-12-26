@@ -2,7 +2,7 @@ package com.bifos.assistant.connector.workloop.application;
 
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
-import com.bifos.assistant.browser.login.application.ReloginGate;
+import com.bifos.assistant.browser.login.application.LoginCardGate;
 import com.bifos.assistant.chat.conversation.application.CardPlaceMessages;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.orchestration.subtask.application.Subtasks;
@@ -73,7 +73,7 @@ public class SiteChanges {
     private final TransactionTemplate transactions;
     private final Clock clock;
     private final UserBrowserRepository browsers;
-    private final ReloginGate gate;
+    private final LoginCardGate gate;
     private final Subtasks subtasks;
 
 

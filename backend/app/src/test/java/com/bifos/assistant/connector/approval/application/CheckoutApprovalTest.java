@@ -32,7 +32,6 @@ import com.bifos.assistant.connector.connection.application.dto.ConnectorPolicyA
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionClaims;
 import com.bifos.assistant.connector.financial.application.dto.ConnectorExecutionClaimInput;
-import com.bifos.assistant.connector.approval.application.dto.ReloggedResume;
 import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffView;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
@@ -386,14 +385,14 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
 
 
     @Test
-    @DisplayName("다시 로그인하는 사이 일정이 끝낸 기다림은 끝낸 결과를 다시 자동 turn 으로 전할 수 있다")
-    void endedDuringReloginIsRedelivered() {
+    @DisplayName("로그인을 기다리는 사이 일정이 끝낸 기다림은 끝낸 결과를 다시 자동 turn 으로 전할 수 있다")
+    void endedDuringLoginIsRedelivered() {
         browserRunning();
         var answer = prepare(UUID.randomUUID().toString());
         fill = execution -> CallResult.success(resumable("login"));
         publicApproval.approve(user, answer.actionId(), null, false);
         idle();
-        // 다시 로그인하는 동안 전한 것으로 둔 줄을 일정이 수명 끝으로 끝낸다
+        // 로그인을 기다리는 동안 전한 것으로 둔 줄을 일정이 수명 끝으로 끝낸다
         jdbc.update("update connector_action set result_delivered_at = ? where id = ?", Timestamp.from(clock.instant()), action(answer).id());
         clock.set(clock.instant().plus(ConnectorCheckoutOutcome.WAITING_LIFE));
         assertThat(resumes.endStale(clock.instant())).isEqualTo(1);
@@ -419,7 +418,7 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
         assertThat(handoffs.announceMissed(waiting)).as("이미 알렸으면 내지 않는다").isFalse();
         assertThat(handoffNotifications()).isEqualTo(1L);
 
-        // 다시 로그인하며 알림을 미룬 채 Control Plane 이 다시 뜬 경우다
+        // 알림을 내기 전에 Control Plane 이 다시 뜬 경우다
         jdbc.update("delete from notification where user_id = ?", user.id());
         assertThat(handoffRows.findOpenBefore(HandoffNeed.LOGIN, waiting.handoff().at()))
             .as("기동 뒤에 적힌 넘기기는 보지 않는다").noneMatch(found -> found.publicId().equals(answer.actionId()));
@@ -451,53 +450,22 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
 
 
     @Test
-    @DisplayName("다시 로그인을 마친 기다림은 로그인 넘기기를 RELOGGED 로 닫고 같은 승인으로 이어 가 결제를 넘기며 결과는 자동 turn 으로 간다")
-    void reloggedResumeFillsOnce() {
+    @DisplayName("비서가 저장한 로그인으로 이어 가려고 로그인 카드 없이 넘기기를 닫으면, 비서가 로그인한 뒤 같은 승인으로 주문서를 채운다")
+    void assistantLoginResumesSameApproval() {
         browserRunning();
         var answer = prepare(UUID.randomUUID().toString());
         fill = execution -> CallResult.success(resumable("login"));
         publicApproval.approve(user, answer.actionId(), null, false);
         idle();
-        String firstTicket = sent.ticket();
+        assertThat(handoffs.close(action(answer), false, HandoffOutcome.SUPERSEDED)).isTrue();
         fill = claimThen(sheet(expected));
 
-        assertThat(resumes.resumeRelogged(user.id(), answer.actionId())).isEqualTo(ReloggedResume.STARTED);
+        resumes.resume(user, action(answer).conversationId(), null, null, false);
 
         assertThat(fills.get()).isEqualTo(2);
         assertThat(sent.resume()).isEqualTo(new ConnectorApprovedExecution.Resume(TAB, "product"));
-        assertThat(sent.ticket()).isNotEqualTo(firstTicket);
-        var done = action(answer);
-        assertThat(done.status()).isEqualTo(ActionStatus.SUCCEEDED);
-        assertThat(done.handoff().need()).isEqualTo(HandoffNeed.PAYMENT);
-        assertThat(jdbc.queryForObject("select count(*) from notification where user_id = ? and kind = ? and read_at is null", Long.class,
-            user.id(), NotificationKind.HANDOFF_REQUESTED.name())).as("로그인 알림은 읽음이 되고 결제 알림만 남는다").isEqualTo(1L);
-        assertThat(results.undelivered(done.conversationId())).as("기다리는 도구가 없어 결과를 자동 turn 으로 전한다")
-            .singleElement().satisfies(result -> assertThat(result.input()).contains("상태: SUCCEEDED"));
+        assertThat(action(answer).status()).isEqualTo(ActionStatus.SUCCEEDED);
         assertThat(claims()).isEqualTo(1L);
-        assertThat(resumes.resumeRelogged(user.id(), answer.actionId())).as("멈출 때마다 한 번이다")
-            .isEqualTo(ReloggedResume.KEPT);
-    }
-
-
-    @Test
-    @DisplayName("그만둔 하위 작업의 기다림은 다시 로그인을 마쳐도 같은 승인으로 이어 가지 않는다")
-    void reloggedResumeSkipsStoppedSubtask() {
-        browserRunning();
-        var answer = prepare(UUID.randomUUID().toString());
-        fill = execution -> CallResult.success(resumable("login"));
-        publicApproval.approve(user, answer.actionId(), null, false);
-        idle();
-        inStoppedSubtask(action(answer));
-        fill = claimThen(sheet(expected));
-
-        try {
-            assertThat(resumes.resumeRelogged(user.id(), answer.actionId())).isEqualTo(ReloggedResume.KEPT);
-
-            assertThat(action(answer).status()).isEqualTo(ActionStatus.WAITING);
-            assertThat(fills.get()).as("주문서 채우기를 다시 보내지 않는다").isEqualTo(1);
-        } finally {
-            jdbc.update("delete from delegated_subtask");
-        }
     }
 
 
@@ -531,49 +499,6 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
             key, action.userId(), action.conversationId() == null ? 0L : action.conversationId(), now, now, now);
         Long subtaskId = jdbc.queryForObject("select id from delegated_subtask where create_key = ?", Long.class, key);
         assertThat(jdbc.update("update agent_execution set subtask_id = ? where id = ?", subtaskId, action.originExecutionId())).isEqualTo(1);
-    }
-
-
-    @Test
-    @DisplayName("다시 로그인을 마쳤어도 사람이 이미 넘기기를 닫았으면 이어 가지 않는다")
-    void reloggedResumeNeedsOpenLoginHandoff() {
-        browserRunning();
-        var answer = prepare(UUID.randomUUID().toString());
-        fill = execution -> CallResult.success(resumable("login"));
-        publicApproval.approve(user, answer.actionId(), null, false);
-        idle();
-        handoffs.close(action(answer), false, HandoffOutcome.DONE);
-        assertThat(resumes.resumeRelogged(user.id(), answer.actionId())).isEqualTo(ReloggedResume.KEPT);
-        assertThat(resumes.resumeRelogged(user.id() + 1_000_000, answer.actionId())).as("남의 줄은 이어 가지 않는다")
-            .isEqualTo(ReloggedResume.KEPT);
-        assertThat(fills.get()).isEqualTo(1);
-    }
-
-
-    @Test
-    @DisplayName("다시 로그인을 마쳤을 때 수명이 다했으면 이어 가지 않고 끝내며, 앞서 전한 기다림이어도 끝낸 결과를 자동 turn 으로 전한다")
-    void reloggedResumeEndsExpired() {
-        browserRunning();
-        var answer = prepare(UUID.randomUUID().toString());
-        fill = execution -> CallResult.success(resumable("login"));
-        publicApproval.approve(user, answer.actionId(), null, false);
-        idle();
-        assertThat(workLogResult(answer.actionId())).as("로그인에서 멈춘 기다림은 아직 결과를 채우지 않는다").isNull();
-        // 이어 가기 도구가 기다림을 결과로 이미 전한 줄이다
-        jdbc.update("update connector_action set result_delivered_at = ? where id = ?", Timestamp.from(clock.instant()), action(answer).id());
-        clock.set(clock.instant().plus(ConnectorCheckoutOutcome.WAITING_LIFE));
-
-        assertThat(resumes.resumeRelogged(user.id(), answer.actionId())).isEqualTo(ReloggedResume.ENDED);
-
-        var ended = action(answer);
-        assertThat(ended.status()).isEqualTo(ActionStatus.FAILED);
-        assertThat(ended.errorCode()).isEqualTo(ConnectorCheckoutOutcome.RESUME_ENDED);
-        assertThat(ended.resultDeliveredAt()).isNull();
-        assertThat(results.undelivered(ended.conversationId())).singleElement()
-            .satisfies(result -> assertThat(result.input()).contains(ConnectorCheckoutOutcome.RESUME_ENDED));
-        assertThat(fills.get()).isEqualTo(1);
-        assertThat(ended.handoff().outcome()).as("넘기기를 닫아 다음 기동 점검이 다시 고르지 않는다").isEqualTo(HandoffOutcome.UNAVAILABLE);
-        assertThat(workLogResult(answer.actionId())).as("끝낸 기다림의 작업 기록도 실패로 채운다").isEqualTo("FAILED");
     }
 
 

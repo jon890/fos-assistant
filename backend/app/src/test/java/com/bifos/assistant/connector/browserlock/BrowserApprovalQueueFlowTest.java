@@ -72,7 +72,6 @@ class BrowserApprovalQueueFlowTest {
         "connector/contentdraft/application/ContentDraftSaveStart.java",
         "connector/action/application/ControlPlaneApprovals.java",
         "connector/offer/application/ProductOffers.java",
-        "connector/handoff/application/CheckoutRelogins.java",
         "connector/approval/application/PurchasePaymentExecutions.java");
 
     @Autowired

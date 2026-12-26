@@ -1,5 +1,10 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.login.application.dto.LoginTab;
+import com.bifos.assistant.browser.domain.BrowserKey;
+import java.util.UUID;
+import com.bifos.assistant.browser.login.domain.LoginForm;
+import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -126,5 +131,20 @@ final class JudgeDoubles {
     /** 계정 고르기 기억을 실제 HMAC 대역으로 만드는 부품이다. */
     static AccountPicks accountPicks() {
         return new AccountPicks(userMacs(), mock(SavedLogins.class), mock(LoginScreens.class));
+    }
+
+
+    /** 카드의 로그인 탭에 값을 넣어 둔 진행 기록을 그 넘기기에 등록한다. */
+    static LoginEntry inProgress(BrowserLogins logins, UUID key, BrowserKey browser, String site, LoginStep step, LoginForm.Progress progress, LoginTab tab) {
+        LoginEntry entry = logins.lockedLoginEntry(browser, key);
+        try {
+            entry.tab = tab;
+            entry.site = site;
+            entry.progress = progress;
+            entry.step = step;
+            return entry;
+        } finally {
+            entry.lock.unlock();
+        }
     }
 }

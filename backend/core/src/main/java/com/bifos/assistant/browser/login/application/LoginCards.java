@@ -7,7 +7,6 @@ import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginApproval;
 import com.bifos.assistant.browser.login.application.dto.LoginCardMarks;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
-import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
 import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
@@ -28,7 +27,6 @@ import com.bifos.assistant.shared.error.FailureCause;
 import com.bifos.assistant.shared.util.Sha256;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -336,36 +334,6 @@ public class LoginCards {
     }
 
 
-    /**
-     * 저장한 값으로 넣은 진행에서 같은 칸이 다시 보였을 때 한 번 더 넣을 저장 값을 꺼낸다(스펙 DECISION122). 쓸 수 있는 줄의 최근 1시간 시도가 상한(3번)이면
-     * 꺼내지 않고, 꺼낼 때 시도로 센다. 받은 쪽이 넣은 뒤 바로 지운다.
-     */
-    Optional<LoginValues> savedRefill(LoginEntry entry, List<String> fields) {
-        if (fields.isEmpty() || !savedRefillable(entry)) {
-            return Optional.empty();
-        }
-        Optional<LoginCredentials> opened = savedLogins.open(entry.userId, entry.site, Set.copyOf(fields));
-        if (opened.isEmpty()) {
-            return Optional.empty();
-        }
-        savedLogins.markAttempt(entry.userId, entry.site);
-        try {
-            Map<String, byte[]> values = new HashMap<>();
-            fields.forEach(field -> values.put(field, ("username".equals(field) ? opened.get().username() : opened.get().password()).clone()));
-            return Optional.of(new LoginValues(values));
-        } finally {
-            opened.get().wipe();
-        }
-    }
-
-
-    /** 그 사이트의 저장 값을 지금 다시 꺼내 넣을 수 있는가. 저장 값이 있고 최근 1시간의 시도가 상한 아래일 때다. 시도를 세지 않는다. */
-    boolean savedRefillable(LoginEntry entry) {
-        return savedLogins.available() && savedLogins.target(entry.userId, entry.site)
-            .filter(target -> target.hasValues() && target.recentAttempts() < BrowserRelogin.MAX_ATTEMPTS).isPresent();
-    }
-
-
     /** 쥔 값 가운데 고른 칸을 넣고 제출한다. 넣은 값은 {@link BrowserLogins#fillAndApply} 가 저장 후보로 옮기고, 넘긴 복사본은 넣은 뒤 지운다. */
     private static LoginCardState fillHeld(BrowserLogins logins, LoginEntry entry, BrowserKey browserKey, String... kinds) {
         LoginValues values = entry.heldCopy(entry.workingSite(), kinds).orElseThrow();
@@ -478,14 +446,6 @@ public class LoginCards {
                 boolean confirmed = login.passed();
                 outcome = store(entry, login, confirmed);
                 entry.ownLoginStored |= confirmed && login.from(entry.site) && outcome.stored();
-            }
-            if (entry.provider != null) {
-                entry.provider.rows().stream().filter(row -> row.savedUsed && !row.storable())
-                    .forEach(row -> savedLogins.recordValuesUsed(entry.userId, row.site));
-            }
-            if (!received && !entry.hasPassword() && entry.savedValuesSite != null) {
-                // 다시 로그인이 넣은 저장값으로 시작한 로그인을 카드에서 추가 인증만 마쳐 끝냈다. 새로 받은 값이 없어 저장하지 않고, 넣은 저장값이 확인됐다
-                savedLogins.recordValuesUsed(entry.userId, entry.savedValuesSite);
             }
             return outcome;
         } catch (RuntimeException ex) {
@@ -740,7 +700,7 @@ public class LoginCards {
 
 
     /**
-     * 다시 로그인이 넘긴 기록처럼 다른 요청이 잠금을 쥐고 카드를 처음 만드는 사이의 읽기다. 아직 돌려준 카드가 없으면 판단 중으로 보여 웹이 곧 다시 읽게 한다.
+     * 다른 요청이 잠금을 쥐고 카드를 처음 만드는 사이의 읽기다. 아직 돌려준 카드가 없으면 판단 중으로 보여 웹이 곧 다시 읽게 한다.
      * 사이트를 아직 모르거나 닫힌 기록이면 빈 값이다.
      */
     static Optional<LoginCardState> preparing(LoginEntry entry) {
@@ -856,11 +816,6 @@ public class LoginCards {
         if (!login && entry.provider == null && entry.holdsCredentials(entry.valuesSite())) {
             // "판단 전" 기본 칸 카드로 받은 값이 있다. 원격 화면으로 마친 로그인은 그 값으로 저장한다(in-chat-login 설계 「PR10 저장한 로그인 먼저」)
             entry.useHeld(entry.valuesSite());
-            finish.accept(entry);
-            return state(entry, null);
-        }
-        if (!login && entry.savedValuesSite != null) {
-            // 서버가 넣은 저장값을 사이트가 받아들였고 나머지를 화면으로 마쳤다. 저장한 값을 그대로 두고 다시 묻지 않는다
             finish.accept(entry);
             return state(entry, null);
         }

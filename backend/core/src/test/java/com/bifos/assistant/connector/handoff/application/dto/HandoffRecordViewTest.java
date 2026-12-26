@@ -15,7 +15,7 @@ class HandoffRecordViewTest {
     @DisplayName("해당하는 칸 하나만 보내고 알릴 것이 없으면 null 칸 없이 빈 객체를 보낸다")
     void omitsAbsentFields() {
         assertThat(JSON.writeValueAsString(HandoffRecordView.nothing())).isEqualTo("{}");
-        assertThat(JSON.writeValueAsString(HandoffRecordView.reloggedIn())).isEqualTo("{\"relogged\":true}");
+        assertThat(JSON.writeValueAsString(HandoffRecordView.loginRequired())).isEqualTo("{\"login_needed\":true}");
         assertThat(JSON.writeValueAsString(HandoffRecordView.cardShown())).isEqualTo("{\"login_card\":true}");
     }
 }

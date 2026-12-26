@@ -31,7 +31,6 @@ import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
-import com.bifos.assistant.browser.login.application.dto.Relogin;
 import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
 import com.bifos.assistant.browser.login.domain.JudgeSlot;
 import com.bifos.assistant.browser.login.domain.LoginForm;
@@ -41,8 +40,6 @@ import com.bifos.assistant.browser.login.domain.type.PressOutcome;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
-import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
-import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.LogCapture;
@@ -73,7 +70,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.JsonNode;
@@ -1202,61 +1198,6 @@ class BrowserLoginsTest {
 
 
     @Test
-    @DisplayName("다시 로그인이 넘긴 로그인 탭은 칸을 비우고 닫힌 것을 확인했을 때만 잠금을 놓고, 확인하지 못하면 다음 점검에서 다시 닫는다")
-    void disposeReleasesOnlyWhenClosed() {
-        when(driver.close(any(), anyString(), anySet())).thenReturn(false, true);
-
-        logins.dispose(browser(OWNER), tab);
-        assertThat(released).hasValue(0);
-        verify(driver).close(eq(browser(OWNER)), eq("LOGIN1"), eq(Set.of("username", "password", "code")));
-
-        logins.expire();
-        assertThat(released).hasValue(1);
-    }
-
-
-    @Test
-    @DisplayName("이미 닫힌 카드에는 다시 로그인이 남긴 로그인 탭을 넘기지 않고 닫는다")
-    void adoptAfterCloseClosesTab() {
-        UUID key = UUID.randomUUID();
-        logins.end(key, false);
-
-        logins.adopt(key, browser(OWNER), new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "naver.com", LoginStep.HUMAN,
-            LoginForm.Progress.FRESH, tab));
-
-        verify(driver).close(eq(browser(OWNER)), eq("LOGIN1"), eq(Set.of("username", "password", "code")));
-        assertThat(released).hasValue(1);
-    }
-
-
-    @Test
-    @DisplayName("저장한 로그인을 해 보다 사이트가 막았으면 넘길 탭이 있든 없든 이어받는 카드에 막힘과 그 사이트를 남긴다")
-    void adoptMarksBlockedCard() {
-        UUID withoutTab = UUID.randomUUID();
-        logins.adopt(withoutTab, browser(OWNER), Relogin.skipped("naver.com").withSiteBlocked());
-        verify(blocks).blocked(withoutTab, OWNER, "naver.com");
-
-        UUID withTab = UUID.randomUUID();
-        logins.adopt(withTab, browser(OWNER), new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "naver.com", LoginStep.HUMAN,
-            LoginForm.Progress.FRESH, tab).withSiteBlocked());
-        verify(blocks).blocked(withTab, OWNER, "naver.com");
-        assertThat(logins.entry(browser(OWNER), withTab).orElseThrow().siteBlocked).as("만료 점검이 다시 볼 표시가 이어받은 기록에 남는다").isTrue();
-    }
-
-
-    @Test
-    @DisplayName("막히지 않은 다시 로그인을 이어받은 카드에는 막힘을 남기지 않는다")
-    void adoptLeavesOrdinaryCardOpen() {
-        UUID card = UUID.randomUUID();
-        logins.adopt(card, browser(OWNER), new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "naver.com", LoginStep.HUMAN,
-            LoginForm.Progress.FRESH, tab));
-
-        verify(blocks, never()).blocked(any(), anyLong(), any());
-        assertThat(logins.entry(browser(OWNER), card).orElseThrow().siteBlocked).isFalse();
-    }
-
-
-    @Test
     @DisplayName("카드 줄에 막힘을 적지 못해도 로그인은 계속하고 진행 기록의 표시는 남는다")
     void keepsBlockMarkWhenRecordFails() {
         doThrow(new IllegalStateException("db")).when(blocks).blocked(any(), anyLong(), any());
@@ -1264,57 +1205,6 @@ class BrowserLoginsTest {
         entry.card = UUID.randomUUID();
         new LoginCards(driver, JudgeDoubles.lateSaves(saved), Clock.systemUTC(), blocks).siteBlocked(entry);
         assertThat(entry.siteBlocked).as("적지 못하면 만료 점검이 볼 표시가 남는다").isTrue();
-    }
-
-
-    @Test
-    @DisplayName("다시 로그인이 저장 비밀번호를 넣고 인증번호나 휴대폰 승인에서 멈춰 카드가 이어받은 뒤 사람이 그 단계만 마치면, 새 값이 없어 저장하지 않고 넣은 저장값의 줄을 확인된 것으로 기록한다")
-    void adoptedSavedValuesAreConfirmedOnFinish() {
-        LoginEntry entry = new LoginEntry(browser(OWNER), Instant.parse("2026-12-12T00:00:00Z"));
-        entry.tab = tab;
-        entry.site = "naver.com";
-        entry.savedValuesSite = "naver.com";
-
-        SaveOutcome outcome = cards(driver, saved).save(entry);
-
-        assertThat(outcome).isEqualTo(SaveOutcome.SKIPPED);
-        verify(saved).recordValuesUsed(OWNER, "naver.com");
-        verify(saved, never()).save(anyLong(), anyString(), anyString(), any(), any());
-    }
-
-
-    @Test
-    @DisplayName("저장값을 넣은 흐름이라도 사람이 카드에 새 비밀번호를 넣어 끝났으면 그 새 값을 쓸 수 있음으로 저장하고, 넣었던 저장값을 확인된 것으로 기록하지 않는다")
-    void cardValuesWinOverAdoptedSavedValues() {
-        when(saved.save(eq(OWNER), anyString(), anyString(), any(), any())).thenReturn(SaveOutcome.REPLACED);
-        LoginEntry entry = new LoginEntry(browser(OWNER), Instant.parse("2026-12-12T00:00:00Z"));
-        entry.tab = tab;
-        entry.site = "naver.com";
-        entry.savedValuesSite = "naver.com";
-        entry.submitted(JudgeDoubles.sent("naver.com", tab.loginHost(), USER, "fixed-pw", Instant.EPOCH));
-
-        cards(driver, saved).save(entry);
-
-        verify(saved).save(eq(OWNER), eq("naver.com"), anyString(), any(), eq(SavedLoginStatus.READY));
-        verify(saved, never()).recordValuesUsed(anyLong(), anyString());
-    }
-
-
-    @Test
-    @DisplayName("저장값을 넣은 흐름에서 사람이 카드로 새 비밀번호를 제출했는데 추가 인증이 길어져 값의 수명 10분이 지나 지워진 뒤 끝나도, 넣었던 저장값을 확인된 것으로 기록하지 않는다")
-    void wipedCardValuesDoNotConfirmAdoptedSavedValues() {
-        LoginEntry entry = new LoginEntry(browser(OWNER), Instant.parse("2026-12-12T00:00:00Z"));
-        entry.tab = tab;
-        entry.site = "naver.com";
-        entry.savedValuesSite = "naver.com";
-        entry.submitted(JudgeDoubles.sent("naver.com", tab.loginHost(), USER, "fixed-pw", Instant.EPOCH));
-        entry.wipe();
-
-        SaveOutcome outcome = cards(driver, saved).save(entry);
-
-        assertThat(outcome).isEqualTo(SaveOutcome.SKIPPED);
-        verify(saved, never()).recordValuesUsed(anyLong(), anyString());
-        verify(saved, never()).save(anyLong(), anyString(), anyString(), any(), any());
     }
 
 
@@ -2229,81 +2119,6 @@ class BrowserLoginsTest {
 
 
     @ParameterizedTest
-    @CsvSource({"900101, account-field", "900101, ", ", pin-field"})
-    @DisplayName("서버가 저장한 값을 넣고 사이트가 받아들여 승인을 물은 뒤 원격 화면을 열었으면, 거기서 낸 비밀번호로 저장한 값을 덮지도 다시 묻지도 않는다")
-    void valuesAfterAcceptedSavedFillKeepStoredValues(String username, String field) {
-        UUID key = savedFilled(JudgeStage.APPROVAL);
-
-        screenWatch(key).accept(submittedEvent(username == null ? "" : username, "4829", field, null));
-
-        LoginCardState done = logins.done(browser(OWNER), key);
-        assertThat(done.step()).isEqualTo(LoginStep.DONE);
-        assertThat(done.notice()).isNotEqualTo("reenter").isNotEqualTo("saved");
-        assertThat(savedValues).as("저장한 값을 덮었다").isEmpty();
-        verify(saved).recordValuesUsed(OWNER, "naver.com");
-    }
-
-
-    @ParameterizedTest
-    @CsvSource({", 900101, account-field", ", 900101, ", ", , pin-field", "HUMAN, 900101, account-field"})
-    @DisplayName("서버가 저장한 값을 넣은 뒤 판단이 없거나 퍼즐 화면이라고만 답했으면, 원격 화면에서 다른 아이디와 함께 내거나 아이디 없이 낸 비밀번호를 저장하지 않고 다시 묻는다")
-    void unjudgedPairAfterSavedFillKeepsStoredValues(JudgeStage stage, String username, String field) {
-        UUID key = savedFilled(stage);
-
-        screenWatch(key).accept(submittedEvent(username == null ? "" : username, "4829", field, null));
-
-        assertThat(logins.done(browser(OWNER), key).notice()).isEqualTo("reenter");
-        assertThat(savedValues).as("저장한 값을 덮었다").isEmpty();
-        verify(saved, never()).recordValuesUsed(anyLong(), anyString());
-    }
-
-
-    @Test
-    @DisplayName("저장한 값을 받아들였는지 모르는 채 원격 화면을 열었으면, 그 뒤 승인 화면이라는 판단이 와도 넣은 저장값을 확인된 값으로 바꾸지 않고 다시 묻는다")
-    void stageAfterScreenDoesNotConfirmSavedFill() {
-        UUID key = savedFilled(null);
-        Consumer<JsonNode> screen = screenWatch(key);
-        logins.entry(browser(OWNER), key).orElseThrow().judgedPassword(judged(JudgeStage.APPROVAL), LOGIN_PAGE, now);
-
-        screen.accept(submittedEvent("900101", "4829", "account-field", null));
-
-        assertThat(logins.done(browser(OWNER), key).notice()).isEqualTo("reenter");
-        assertThat(savedValues).isEmpty();
-        verify(saved, never()).recordValuesUsed(anyLong(), anyString());
-    }
-
-
-    @Test
-    @DisplayName("원격 화면을 한 번 연 뒤라도 서버가 저장한 값을 새로 넣고 사이트가 승인을 물었으면, 다시 묻지 않고 넣은 저장값을 확인된 값으로 기록한다")
-    void savedFillAfterScreenIsConfirmed() {
-        UUID key = savedFilled(null);
-        screenWatch(key);
-        LoginEntry entry = logins.entry(browser(OWNER), key).orElseThrow();
-        entry.savedFilledOn("naver.com");
-        entry.judgedPassword(judged(JudgeStage.APPROVAL), LOGIN_PAGE, now);
-
-        assertThat(logins.done(browser(OWNER), key).notice()).isNotEqualTo("reenter");
-        assertThat(savedValues).isEmpty();
-        verify(saved).recordValuesUsed(OWNER, "naver.com");
-    }
-
-
-    /** 서버가 저장한 값을 넣은 카드다. {@code stage} 는 원격 화면을 열기 전 판단이고, 없으면 판단하지 못했다. */
-    private UUID savedFilled(JudgeStage stage) {
-        UUID key = UUID.randomUUID();
-        when(saved.available()).thenReturn(true);
-        logins.view(browser(OWNER), key, STUCK, ORIGIN);
-        LoginEntry entry = logins.entry(browser(OWNER), key).orElseThrow();
-        entry.savedUsername = USER.getBytes(StandardCharsets.UTF_8);
-        entry.savedFilledOn("naver.com");
-        if (stage != null) {
-            entry.judgedPassword(judged(stage), LOGIN_PAGE, now);
-        }
-        return key;
-    }
-
-
-    @ParameterizedTest
     @ValueSource(strings = {"screen", "card"})
     @DisplayName("원격 화면이나 카드로 로그인 비밀번호를 낸 뒤 PIN 칸에 같은 비밀번호를 잘못 넣고 이어서 맞는 PIN 을 내면, PIN 을 저장하지 않고 다시 묻는다")
     void pinAfterLoginPasswordInPinFieldAsksAgain(String way) {
@@ -2324,45 +2139,6 @@ class BrowserLoginsTest {
 
         assertThat(readUntilDone(key).notice()).isEqualTo("reenter");
         assertThat(savedValues).as("PIN 을 저장했다").isEmpty();
-    }
-
-
-    @ParameterizedTest
-    @CsvSource({"true, true", "false, false"})
-    @DisplayName("저장값을 넣고 사이트가 받아들였는지 모를 때 원격 화면에서 낸 새 비밀번호는, 넣었던 저장값과 같은 아이디로 냈으면 저장하고 아이디 없이 냈으면 다시 묻는다. 저장값은 확인된 값으로 바꾸지 않는다")
-    void valuesAfterUnknownSavedFill(boolean named, boolean taken) {
-        UUID key = UUID.randomUUID();
-        when(saved.available()).thenReturn(true);
-        Consumer<JsonNode> screen = screenWatch(key);
-        loginPageJudged(key);
-        LoginEntry entry = logins.entry(browser(OWNER), key).orElseThrow();
-        entry.savedUsername = USER.getBytes(StandardCharsets.UTF_8);
-        entry.savedFilledOn("naver.com");
-
-        screen.accept(submittedEvent(named ? USER : "", SECRET, "login-field", null));
-
-        assertThat(logins.done(browser(OWNER), key).notice()).isEqualTo(taken ? "saved" : "reenter");
-        assertThat(savedValues).isEqualTo(taken ? List.of(USER + "/" + SECRET) : List.of());
-        verify(saved, never()).recordValuesUsed(anyLong(), anyString());
-    }
-
-
-    @ParameterizedTest
-    @EnumSource(value = JudgeStage.class, names = {"WRONG", "REJECTED"})
-    @DisplayName("서버가 넣은 저장값을 사이트가 거절했으면 그 뒤 원격 화면에서 낸 값을 새로 저장한다")
-    void valuesAfterRejectedSavedFillAreSaved(JudgeStage stage) {
-        UUID key = UUID.randomUUID();
-        when(saved.available()).thenReturn(true);
-        Consumer<JsonNode> screen = screenWatch(key);
-        loginPageJudged(key);
-        LoginEntry entry = logins.entry(browser(OWNER), key).orElseThrow();
-        entry.savedValuesSite = "naver.com";
-        entry.judgedPassword(judged(stage), LOGIN_PAGE, now);
-
-        screen.accept(submittedEvent(USER, SECRET, "login-field", null));
-
-        assertThat(logins.done(browser(OWNER), key).notice()).isEqualTo("saved");
-        assertSaved("거절된 저장값 뒤에 낸 값을 저장하지 않았다");
     }
 
 

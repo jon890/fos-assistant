@@ -171,7 +171,7 @@ public class LoginJudge {
      * 그 물음에 보낼 지시문이다. 한 맥락 칸에만 맞는 규칙은 그 칸이 입력에 있을 때만 남긴다. 없는 칸의 규칙까지 보내면 모델이 조건을 놓치고 그 규칙을 가져다 쓸 수
      * 있다. 로그인 링크만 있는 공개 화면을 {@code loginRequested} 의 규칙대로 답해 비서의 조작을 막은 일이 있다.
      *
-     * <p>오류 페이지인지({@code pageError})는 비서의 로그인 알림에서만 묻는다. 카드와 다시 로그인의 판단에 넣으면 끝난 로그인을 오류 페이지로 답하거나, 저장한 로그인으로
+     * <p>오류 페이지인지({@code pageError})는 비서의 로그인 알림에서만 묻는다. 카드의 판단에 넣으면 끝난 로그인을 오류 페이지로 답하거나, 저장한 로그인으로
      * 이어 갈 로그인 링크를 고르지 않을 수 있다.
      */
     static String instructions(LoginJudgeAsk ask) {
@@ -284,11 +284,11 @@ public class LoginJudge {
      * @param siteDomains 원래 사이트가 함께 쓰는 도메인이다. 로그인 도메인과 서비스 도메인이 다른 사이트로 돌아온 화면을 엉뚱한 주소로 보지 않게 한다
      */
     @JsonPropertyOrder({"question", "site", "providerSite", "pressedProvider", "siteDomains", "providerReturned", "loginRequested", "previousStep", "submitted",
-        "blockedBefore", "savedSiteLogin", "rememberedProvider", "rememberedAccount"})
+        "blockedBefore", "rememberedProvider", "rememberedAccount"})
     private record Context(String question, String site, String providerSite, @JsonInclude(JsonInclude.Include.NON_NULL) Pressed pressedProvider,
         @JsonInclude(JsonInclude.Include.NON_NULL) List<String> siteDomains, @JsonInclude(JsonInclude.Include.NON_NULL) Boolean providerReturned,
         @JsonInclude(JsonInclude.Include.NON_NULL) Boolean loginRequested, String previousStep, boolean submitted,
-        @JsonInclude(JsonInclude.Include.NON_NULL) Map<String, Object> blockedBefore, @JsonInclude(JsonInclude.Include.NON_NULL) Boolean savedSiteLogin,
+        @JsonInclude(JsonInclude.Include.NON_NULL) Map<String, Object> blockedBefore,
         @JsonInclude(JsonInclude.Include.NON_NULL) String rememberedProvider, @JsonInclude(JsonInclude.Include.NON_NULL) Integer rememberedAccount) {
 
         static Context of(LoginJudgeAsk ask) {
@@ -296,7 +296,7 @@ public class LoginJudge {
             return new Context(ask.question().name().toLowerCase(Locale.ROOT), ask.site(), ask.providerSite(),
                 pressed == null ? null : new Pressed(pressed.label(), pressed.site()), pressed == null ? null : LoginSites.serviceDomains(ask.site()),
                 given(ask.providerReturned()), given(ask.loginRequested()), ask.previous() == null ? null : ask.previous().name().toLowerCase(Locale.ROOT),
-                ask.submitted(), ask.blocked(), given(ask.savedSiteLogin()), ask.remembered(), ask.rememberedAccount());
+                ask.submitted(), ask.blocked(), ask.remembered(), ask.rememberedAccount());
         }
 
 

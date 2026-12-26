@@ -85,7 +85,7 @@ public class ProviderLogins {
             Optional<LoginMethod.Option> chosen = picked.map(OfferedProvider::option);
             int before = entry.presses;
             Optional<Judged> pressed = chosen.or(() -> remembered(browserKey, entry, shown, choiceId))
-                .flatMap(option -> steps.press(entry, option, options, true, chosen.isPresent()));
+                .flatMap(option -> steps.press(entry, option, options, chosen.isPresent()));
             if (pressed.isPresent()) {
                 entry.recordHumanActivity(now);
                 log.info("card provider login step site={} step={}", entry.site, pressed.get().step());

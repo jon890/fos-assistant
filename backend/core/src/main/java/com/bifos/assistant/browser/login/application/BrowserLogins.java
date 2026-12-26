@@ -10,7 +10,6 @@ import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
-import com.bifos.assistant.browser.login.application.dto.Relogin;
 import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
 import com.bifos.assistant.browser.login.application.port.LoginKeepRecords;
 import com.bifos.assistant.browser.login.domain.JudgeSlot;
@@ -40,7 +39,6 @@ import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicReference;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -75,8 +73,6 @@ public class BrowserLogins {
     private final Map<UUID, Instant> closed = new ConcurrentHashMap<>();
     /** 비서가 로그인을 요청해 적은 넘기기와 그 주인이다. 카드를 닫을 때 뺀다. */
     private final Map<UUID, Long> requestedKeys = new ConcurrentHashMap<>();
-    /** 다시 로그인이 카드에 넘기려고 맡긴 진행 기록이다. 로그인 탭 번호가 열쇠이고 {@link #adopt} 나 {@link #dispose} 가 꺼낸다. */
-    private final Map<String, LoginEntry> parked = new ConcurrentHashMap<>();
     /** 닫기를 확인하지 못한 로그인 탭이다. 잠금을 쥔 채 다음 점검에서 다시 닫는다. */
     private final LoginTabCleanup cleanup = new LoginTabCleanup();
 
@@ -387,7 +383,7 @@ public class BrowserLogins {
 
     /**
      * 카드 읽기가 본 끝이다. 원격 화면을 열었고 저장할 값이 남지 않았으면 「다 했어요」 와 같은 규칙({@link LoginCards#screenDone})으로 값을 다시 묻거나 저장 없이
-     * 끝낸다. 사이트가 받아들인 저장값으로 이어 온 로그인은 이미 값이 있어 묻지 않는다.
+     * 끝낸다.
      */
     private LoginCardState readEnd(LoginEntry entry, LoginCardState state) {
         if (state.step() == LoginStep.DONE && !entry.finished && entry.watch != null) {
@@ -395,7 +391,7 @@ public class BrowserLogins {
         }
         if (state.step() == LoginStep.DONE && !entry.finished && entry.watch != null && entry.captured.get() == null) {
             entry.dropDoubted();
-            if (!entry.hasPassword() && entry.savedValuesSite == null) {
+            if (!entry.hasPassword()) {
                 return cards.screenDone(entry, new Judged(LoginStep.DONE, null, entry.progress, false), this::finish);
             }
         }
@@ -565,12 +561,7 @@ public class BrowserLogins {
             log.info("login joined held values with answer site={}", entry.site);
             return Optional.of(new Joined(held.get(), entry.current.at()));
         }
-        if (!entry.savedFilled) {
-            return Optional.empty();
-        }
-        Optional<LoginValues> saved = cards.savedRefill(entry, fields);
-        saved.ifPresent(found -> log.info("login joined saved values with answer site={}", entry.site));
-        return saved.map(found -> new Joined(found, null));
+        return Optional.empty();
     }
 
 
@@ -936,105 +927,11 @@ public class BrowserLogins {
 
 
     /**
-     * 다른 기록으로 바뀐 기록을 정리한다. 바뀐 기록은 {@link #expire} 와 {@link #end} 가 보지 않는다. 그 기록을 쓰던 요청이 있으면 끝난 뒤 받아 둔 값을
-     * 지우고, 그 요청이 연 로그인 탭이 있으면 닫고 로그인 잠금을 놓는다. 다른 진행 기록의 잠금을 쥔 채 부르지 않는다.
-     */
-    private void dropReplaced(LoginEntry entry) {
-        entry.lock.lock();
-        try {
-            if (entry.tab != null) {
-                // 이 기록을 찾아 둔 요청이 닫은 탭을 쓰지 않게 한다
-                entry.ended = true;
-                cleanup.close(entry, ALL_FIELDS, driver, steps);
-            }
-        } finally {
-            entry.wipe();
-            entry.lock.unlock();
-        }
-    }
-
-
-    /**
-     * 찾은 뒤 잠금을 잡는 사이 만료가 뺐거나 다시 로그인이 바꾼 기록인가. 참이면 잠금을 놓고 기록을 다시 찾는다. 카드가 닫힌 것은 아니다. {@link #end} 가
+     * 찾은 뒤 잠금을 잡는 사이 만료가 뺀 기록인가. 참이면 잠금을 놓고 기록을 다시 찾는다. 카드가 닫힌 것은 아니다. {@link #end} 가
      * 닫힌 표시를 먼저 두고 기록을 빼므로 기록을 먼저 본다.
      */
     private boolean replaced(UUID key, LoginEntry entry) {
         return entries.get(key) != entry && !closed.containsKey(key);
-    }
-
-
-    /** 다시 로그인이 남긴 로그인 탭을 카드가 이어받는다(설계 「PR3 꺼내기 전 확인」). 받은 값이 없어 저장하지 않고, 기록이 있거나 닫혔으면 탭을 닫는다. */
-    public void adopt(UUID key, BrowserKey browserKey, Relogin result) {
-        if (result.siteBlocked()) {
-            // 카드가 서기 전에 저장한 로그인을 해 보다 막혔다. 넘길 탭이 없어도 카드에 남긴다
-            cards.siteBlocked(key, browserKey.userId(), result.site());
-        }
-        if (result.tab() == null) {
-            return;
-        }
-        LoginEntry entry = taken(browserKey, result.tab());
-        entry.card = key;
-        if (result.siteBlocked()) {
-            entry.siteBlocked.set(true);
-        }
-        entry.tab = result.tab();
-        entry.site = result.site();
-        entry.progress = result.progress();
-        entry.step = result.step();
-        entry.notice = result.step() == LoginStep.WRONG ? "wrong" : null;
-        // 카드가 이어받은 뒤의 판단은 실행이 끝난 뒤라 사용자의 예비 자리에서 센다
-        entry.child = false;
-        if (closed.containsKey(key)) {
-            cleanup.close(entry, ALL_FIELDS, driver, steps);
-            return;
-        }
-        // 카드를 읽기만 했거나 로그인 탭을 열지 못한 기록은 다시 로그인이 남긴 탭의 기록으로 바꾼다. 빼고 넣는 사이에 카드 읽기가 빈 기록을 만들지 못하게
-        // 한 번에 바꾼다
-        AtomicReference<LoginEntry> before = new AtomicReference<>();
-        LoginEntry registered = entries.compute(key, (ignored, found) -> {
-            if (found != null && (found.tab != null || found.finished)) {
-                return found;
-            }
-            before.set(found);
-            return entry;
-        });
-        try {
-            // 등록하는 사이 카드가 닫혔을 수 있다. 닫기가 이 기록을 보지 못하고 지나갔으면 여기서 회수한다
-            if (registered != entry || closed.containsKey(key) && entries.remove(key, entry)) {
-                cleanup.close(entry, ALL_FIELDS, driver, steps);
-            }
-        } finally {
-            // 앞 기록을 쓰던 요청이 끝나기를 기다릴 수 있어 새 기록을 등록한 뒤에 정리한다
-            Optional.ofNullable(before.get()).ifPresent(this::dropReplaced);
-        }
-    }
-
-
-    /** 다시 로그인이 카드에 넘기지 않는 로그인 탭을 칸을 비운 뒤 닫는다. 닫힌 것을 확인하지 못하면 잠금을 쥔 채 다음 점검에서 다시 닫는다. */
-    public void dispose(BrowserKey browserKey, LoginTab tab) {
-        cleanup.close(taken(browserKey, tab), ALL_FIELDS, driver, steps);
-    }
-
-
-    /** 기억한 방식으로 다시 로그인하다 멈춘 진행 기록을 맡긴다. 간편 로그인의 팝업까지 {@link #adopt} 가 이어받고 {@link #dispose} 가 닫는다. */
-    void park(LoginEntry entry) {
-        parked.put(entry.tab.tab(), entry);
-    }
-
-
-    /** 다시 로그인이 카드에 넘기지 않는 진행 기록을 로그인 탭과 간편 로그인 팝업까지 칸을 비운 뒤 닫는다. */
-    void discard(LoginEntry entry) {
-        cleanup.close(entry, ALL_FIELDS, driver, steps);
-    }
-
-
-    /** 맡긴 진행 기록을 꺼낸다. 없으면 그 로그인 탭만 가진 새 기록이다. */
-    private LoginEntry taken(BrowserKey browserKey, LoginTab tab) {
-        LoginEntry entry = Optional.ofNullable(parked.remove(tab.tab())).filter(found -> Objects.equals(found.userId, browserKey.userId()))
-            .orElseGet(() -> new LoginEntry(browserKey, clock.instant()));
-        entry.tab = tab;
-        entry.screenInput = () -> steps.screenInput(entry.userId);
-        return entry;
     }
 
 

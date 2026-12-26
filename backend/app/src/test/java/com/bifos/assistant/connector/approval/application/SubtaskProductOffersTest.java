@@ -317,8 +317,6 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         assertThat(reached("example.org")).as("로그인됐는지 확인하지 못한 채 이어 간 사이트는 로그인 단계로 올리지 않는다").isEmpty();
         closeLogin(caller, "example.org", HandoffOutcome.DONE);
         assertThat(reached("example.org")).isEqualTo("LOGIN");
-        closeLogin(caller, "example.edu", HandoffOutcome.RELOGGED);
-        assertThat(reached("example.edu")).isEqualTo("LOGIN");
 
         jdbc.update("update agent_execution set subtask_id = null, delegation_key = null where id = ?", caller.id());
         closeLogin(caller, "example.net", HandoffOutcome.DONE);

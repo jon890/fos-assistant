@@ -24,7 +24,7 @@ import com.bifos.assistant.user.infra.AppUserRepository;
 import org.springframework.transaction.support.TransactionTemplate;
 import com.bifos.assistant.browser.login.application.LoginApprovals;
 import com.bifos.assistant.browser.login.application.ProviderLogins;
-import com.bifos.assistant.browser.login.application.ReloginGate;
+import com.bifos.assistant.browser.login.application.LoginCardGate;
 import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
 import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthAgreed;
 import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthUnconfirmed;
@@ -63,13 +63,12 @@ class HandoffLoginsTest {
 
     private final ConnectorHandoffRepository actions = mock(ConnectorHandoffRepository.class);
     private final BrowserLogins logins = mock(BrowserLogins.class);
-    private final ReloginGate gate = mock(ReloginGate.class);
-    private final HandoffRelogins relogins = mock(HandoffRelogins.class);
+    private final LoginCardGate gate = mock(LoginCardGate.class);
     private final LoginApprovals approvals = mock(LoginApprovals.class);
     private final SimpleAuths simpleAuths = mock(SimpleAuths.class);
     private final HandoffLoginTurns turns = mock(HandoffLoginTurns.class);
     private final ConversationNotices notices = mock(ConversationNotices.class);
-    private final HandoffLogins api = new HandoffLogins(actions, logins, gate, relogins, approvals, mock(ProviderLogins.class),
+    private final HandoffLogins api = new HandoffLogins(actions, logins, gate, approvals, mock(ProviderLogins.class),
         turns, simpleAuths, mock(LoginCardFollow.class), mock(HandoffButtons.class), mock(HandoffOpenings.class),
         notices, mock(AppUserRepository.class), mock(TransactionTemplate.class), mock(BackgroundTasks.class),
         cardKeys(), mock(HandoffLoginDisplays.class));
@@ -114,17 +113,10 @@ class HandoffLoginsTest {
 
 
     @Test
-    @DisplayName("그 넘기기의 다시 로그인이 도는 동안 카드는 칸 없이 relogging 이고, 그 브라우저의 다시 로그인 중 카드 제출과 원격 화면은 BROWSER_LOGIN_BUSY 다")
-    void reloggingAndBusy() {
+    @DisplayName("그 브라우저의 로그인 카드를 만료가 닫는 동안 카드의 요청은 BROWSER_LOGIN_BUSY 다")
+    void busyWhileExpiring() {
         ConnectorAction action = action(OWNER.id(), CONVERSATION, ActionHandoff.open(HandoffNeed.LOGIN, "TAB1", Instant.now()));
         when(actions.findByPublicId(HANDOFF)).thenReturn(Optional.of(action));
-        when(relogins.running(HANDOFF)).thenReturn(true);
-
-        LoginCardState state = api.view(OWNER, CONVERSATION, HANDOFF);
-        assertThat(state.notice()).isEqualTo("relogging");
-        assertThat(state.fields()).isEmpty();
-        verify(logins, never()).view(any(), any(), anyString(), any());
-
         when(gate.enterCard(OWNER.id())).thenReturn(false);
         LoginValues values = values();
         assertThatThrownBy(() -> api.submit(OWNER, CONVERSATION, HANDOFF, values))
@@ -133,9 +125,6 @@ class HandoffLoginsTest {
         assertThatThrownBy(() -> api.screen(OWNER, CONVERSATION, HANDOFF))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_BUSY));
         verify(logins, never()).submit(any(), any(), anyString(), any());
-        assertThat(api.action(OWNER, CONVERSATION, HANDOFF, "0123456789abcdef").notice()).isEqualTo("relogging");
-
-        when(relogins.running(HANDOFF)).thenReturn(false);
         assertThatThrownBy(() -> api.action(OWNER, CONVERSATION, HANDOFF, "0123456789abcdef"))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_BUSY));
         assertThatThrownBy(() -> api.retry(OWNER, CONVERSATION, HANDOFF))

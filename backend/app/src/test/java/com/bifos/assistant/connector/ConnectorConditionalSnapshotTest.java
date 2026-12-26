@@ -137,7 +137,7 @@ class ConnectorConditionalSnapshotTest {
         assertThat(actions.rememberLoginSiteDisplay(action.id(), action.userId(), HandoffNeed.LOGIN, NOW, null, late)).isZero();
         assertThat(actions.findById(action.id()).orElseThrow().loginSiteDisplay()).isEqualTo(first);
 
-        assertThat(actions.closeAndRedeliver(action.id(), NOW.plusSeconds(1), HandoffOutcome.DONE)).isEqualTo(1);
+        assertThat(handoffs.close(List.of(action.id()), NOW.plusSeconds(1), HandoffOutcome.DONE)).isEqualTo(1);
         assertThat(actions.rememberLoginSiteDisplay(action.id(), action.userId(), HandoffNeed.LOGIN, NOW, null, late)).isZero();
         assertThat(actions.findById(action.id()).orElseThrow().loginSiteDisplay()).isNull();
     }

@@ -13,7 +13,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
-import com.bifos.assistant.browser.login.application.ReloginGate;
+import com.bifos.assistant.browser.login.application.LoginCardGate;
 import com.bifos.assistant.chat.conversation.application.CardPlaceMessages;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.conversation.application.ConversationEntry;
@@ -74,7 +74,7 @@ class SiteChangesTest {
             new CardPlaceMessages(mock(ChatMessageRepository.class), runs, new ExecutionAgentQuery(runs)), mock(ConversationEntry.class),
             mock(ObjectProvider.class), mock(TransactionTemplate.class),
             Clock.systemUTC(), mock(UserBrowserRepository.class),
-            new ReloginGate(), mock(Subtasks.class));
+            new LoginCardGate(), mock(Subtasks.class));
         var user = mock(CurrentUser.class);
         when(user.id()).thenReturn(7L);
         var found = List.of(card(5L), card(6L), card(9L));
@@ -128,7 +128,7 @@ class SiteChangesTest {
         var service = new SiteChanges(mock(ConnectorActionRepository.class), cards, mock(ConnectorActionBodies.class),
             mock(ConnectorHandoffs.class), users, runs, mock(ConversationAccess.class), mock(CardPlaceMessages.class), mock(ConversationEntry.class),
             provider, transactions, Clock.systemUTC(), mock(UserBrowserRepository.class),
-            new ReloginGate(), mock(Subtasks.class));
+            new LoginCardGate(), mock(Subtasks.class));
         var card = mock(ConnectorAction.class);
         when(card.id()).thenReturn(12L);
         when(card.userId()).thenReturn(7L);
