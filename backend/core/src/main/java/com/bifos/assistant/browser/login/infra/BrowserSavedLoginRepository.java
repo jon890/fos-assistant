@@ -33,6 +33,14 @@ public interface BrowserSavedLoginRepository extends JpaRepository<BrowserSavedL
     boolean existsByUserIdAndCookieClearPendingTrue(Long userId);
 
 
-    /** 주기 정리가 훑는다. 사용자마다 사이트 몇 개라 가족 규모에서는 작다. */
-    List<BrowserSavedLogin> findAllByOrderByIdAsc();
+    List<BrowserSavedLogin> findByKindNotOrderByIdAsc(SavedLoginKind kind);
+
+
+    /**
+     * 주기 정리가 훑는다. 사용자마다 사이트 몇 개라 가족 규모에서는 작다. 저장한 계좌 줄({@link SavedLoginKind#BANK_ACCOUNT})은 뺀다. 정리가 그 줄의
+     * {@code history} 를 로그인 기록의 모양으로 다시 쓰면 계좌 요약을 잃는다.
+     */
+    default List<BrowserSavedLogin> findAllByOrderByIdAsc() {
+        return findByKindNotOrderByIdAsc(SavedLoginKind.BANK_ACCOUNT);
+    }
 }
