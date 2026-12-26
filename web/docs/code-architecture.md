@@ -17,6 +17,7 @@ Next.js가 두 패키지의 소스를 앱과 함께 컴파일하고 하나의 �
 | `src/components/` | 화면을 이루는 부품. 화면마다 폴더를 나눈다 | 관리자 화면의 부품 |
 | `src/lib/` | 화면과 라우트가 쓰는 함수와 API 호출 | 화면 부품 |
 | `src/themes/` | 테마 팩과 그 생성물 | |
+| `src/avatars/` | 비서 아바타 팩과 그 생성물([설계](../../docs/features/chat/assistant-avatars/design.md)) | |
 | `packages/shared/` | 양쪽 화면이 쓰는 UI 부품과 호출 도우미 | 한 화면만 쓰는 부품 |
 | `packages/admin/` | 관리자 화면과 관리자 전용 호출 | 라우트 |
 | `test/` | 웹 테스트. 폴더마다의 구분은 [테스트의 자리](../../docs/code-architecture.md#화면을-검증하는-방법)가 갖는다 | 여러 모듈의 파일을 읽는 테스트 |
@@ -58,7 +59,7 @@ Next.js가 두 패키지의 소스를 앱과 함께 컴파일하고 하나의 �
 | `/settings` | 「설정」. 묶음 목록과, 넓은 화면에서 처음 골라진 「에이전트」 화면. 아래 「설정 틀」 |
 | `/settings/notifications` | 설정의 "알림". 이 기기에서 웹 푸시를 받을지와 내 기기 목록, 조용한 시간([`docs/features/proactive/attention/flow.md`](../../docs/features/proactive/attention/flow.md) 의 "웹 푸시") |
 | `/settings/briefing` | 설정의 "아침 브리핑". 켜짐과 시각(한국 시간)을 바꾼다([`docs/features/proactive/proactive/flow.md`](../../docs/features/proactive/proactive/flow.md) 의 "아침 브리핑") |
-| `/settings/appearance` | 설정의 "화면 모양". 테마 팩, 화면 밝기, 투명도 줄이기를 고르고 저장 단추 없이 바로 바뀐다([`docs/features/platform/ui-redesign/spec.md`](../../docs/features/platform/ui-redesign/spec.md) 의 REQ3, REQ4) |
+| `/settings/appearance` | 설정의 "화면 모양". 테마 팩, 비서 모습(고를 팩이 둘 이상일 때), 화면 밝기, 투명도 줄이기를 고르고 저장 단추 없이 바로 바뀐다([`docs/features/platform/ui-redesign/spec.md`](../../docs/features/platform/ui-redesign/spec.md) 의 REQ3, REQ4) |
 | `/settings/profile` | 설정의 "내 프로필". 사용자 프로필의 다섯 칸을 칸마다 저장하고 비우며, 기억에서 가져온 확인 전 칸을 확인한다. `?confirm=<칸 키>` 는 기억 화면 표시에서 온 주소이고 그 칸으로 스크롤해 강조한다([`docs/features/memory/user-profile/design.md`](../../docs/features/memory/user-profile/design.md) 의 "화면(PR3)") |
 | `/n/{id}` | 푸시를 누르면 여는 주소. 알림을 읽음으로 바꾸고 그 알림이 가리키는 곳으로 넘긴다. 화면을 그리지 않는다 |
 | `/now` | 전의 "지금 볼 것" 주소. `/` 로 넘긴다([`docs/features/proactive/attention/flow.md`](../../docs/features/proactive/attention/flow.md) 의 "주소와 화면") |
@@ -297,7 +298,7 @@ Next.js가 두 패키지의 소스를 앱과 함께 컴파일하고 하나의 �
 | `primary` | 주 단추(한 화면에서 지금 누를 단추 하나)와 사람이 보낸 말풍선. 그 위 글자는 `primary-foreground` 다 |
 | `primary-strong` | 주 단추를 눌렀을 때와 마우스를 올렸을 때 |
 | `primary-soft`, `primary-soft-foreground` | 지금 고른 것의 바탕과 글자(본문 글자색). 메뉴에서 골라진 곳의 알약 |
-| `jelly-*` | 비서 젤리 캐릭터의 몸, 선, 볼 홍조, 땀방울. 캐릭터만 쓰므로 `@theme` 에 두지 않고 `globals.css` 의 젤리 절이 읽는다. 몸 바탕은 라이트에서 `primary-soft` 와 같은 살구빛이고, 다크에서는 어두운 바탕과 구분되게 그보다 밝은 살구 갈색이다. 전문 에이전트 캐릭터(`agent/agent-avatar.tsx`)는 `jelly-tint-*` class 가 이 토큰을 그 에이전트의 이름표 색(`agent-*`, `agent-*-soft`)으로 덮는다. 이름표 자리(맡김 줄, 답 옆, 머리 줄, 에이전트 목록, 설정)도 원 배지가 아니라 움직이지 않는 이 캐릭터다 |
+| `avatar-main`, `avatar-soft`, `avatar-deep` | 전문 에이전트 캐릭터의 주색, 옅은 색, 짙은 색. `avatar-tint-*` class 가 그 에이전트의 이름표 색(`agent-*`, `agent-*-soft`)에서 정하고 모든 아바타 팩이 함께 읽는다. 기본 비서에는 없어 팩이 본래 색을 쓴다. 팩의 본래 색은 `src/avatars/packs/<이름>/figure.css` 가 갖는다. 캐릭터만 쓰므로 `@theme` 에 두지 않는다([설계](../../docs/features/chat/assistant-avatars/design.md)) |
 | `ring` | 초점 테두리 |
 | `signal`, `pill` | 일하는 중을 알리는 청록 점과 작업 과정 알약 |
 | `success`, `warning`, `info`, `destructive` 와 각 `-soft` | 상태를 알리는 배지와 알림 상자. 안내(`info`)는 중립 갈색이다 |
@@ -306,7 +307,7 @@ Next.js가 두 패키지의 소스를 앱과 함께 컴파일하고 하나의 �
 | `muted` | 상태를 알리지 않는 낮은 표면. 라이트에서 바탕과 거의 같아 상태 표시에는 쓰지 않는다 |
 | `foreground-soft` | 옅은 바탕(옅은 주색, 알약, 고른 줄) 위의 설명과 시각. 보조 글자(`muted-foreground`)는 그 위에서 대비가 모자란다 |
 
-**상태는 색과 아이콘을 함께 쓴다.** 비서 젤리 캐릭터의 상태도 색이 아닌 모양과 소품으로 나눈다. 링크는 글자색에 늘 밑줄이다.
+**상태는 색과 아이콘을 함께 쓴다.** 비서 캐릭터의 상태도 어느 아바타 팩이든 색이 아닌 모양과 소품으로 나눈다. 링크는 글자색에 늘 밑줄이다.
 강조 색과 공통 부품, 움직임 토큰의 규칙은 [rule-56](../../docs/code-rules/rule-56.md)이 갖는다.
 
 글꼴은 Pretendard 다. 한국어 화면에서 인상의 절반을 글꼴이 정한다.
