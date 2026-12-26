@@ -1130,10 +1130,41 @@ class McpBrowserTabToolsTest {
     @Test
     @DisplayName("결제를 보낸 직후 사람이 카드로 화면을 써도 결제 단추를 다시 누르지 않고, 카드를 마치면 돌던 답이 이어 간다")
     void humanRightAfterSubmit() throws Exception {
+        String answer = text(call("browser_page_act", submissionBeforeCard(false)));
+
+        assertThat(answer).contains("checking_orders", "다시 누르지 않는다");
+        assertThat(service.acts).hasSize(1);
+        assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("not_your_turn");
+        closeHandoffs();
+        assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("\"status\":\"ok\"");
+        assertThat(service.acts).as("결제 단추를 다시 누르지 않는다").hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("결제를 보낸 직후 다른 답이 띄운 카드로 사람이 화면을 써도, 카드를 마친 뒤까지 결제 단추를 한 번만 누른다")
+    void othersCardRightAfterSubmit() throws Exception {
+        ObjectNode submit = submissionBeforeCard(true);
+        String answer = text(call("browser_page_act", submit));
+
+        assertThat(answer).contains("checking_orders", "다시 누르지 않는다");
+        assertThat(service.acts).hasSize(1);
+        closeHandoffs();
+        browserTurns.refresh(dad.id());
+        assertThat(text(call("browser_page_read", json.createObjectNode()))).as("카드를 띄운 답이 먼저다").contains("not_your_turn");
+        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", run.id());
+        browserTurns.refresh(dad.id());
+        assertThat(text(call("browser_page_read", json.createObjectNode()))).as("차례를 돌려받았다").contains("\"status\":\"ok\"");
+        call("browser_page_act", submit);
+        assertThat(service.acts).as("비서가 같은 결제를 다시 시켜도 누르지 않는다").hasSize(1);
+    }
+
+
+    /** 승인한 결제를 보낼 인자다. 보내면 누르기가 끝난 뒤의 읽기 도중에 사람이 쓸 카드가 열린다. {@code others} 면 결제를 보낸 일이 아니라 대화의 답이 띄운 카드다. */
+    private ObjectNode submissionBeforeCard(boolean others) throws Exception {
         startPurchasePlan();
         var caller = owners.resolve(PROFILE, root, root);
         choosePurchaseInCurrentTask(caller);
-        // 남의 카드면 카드를 마친 뒤 그 일이 먼저 차례를 받는다. 결제를 보낸 일이 띄운 카드로 본다
         cdp.pageRead = page("https://mail.example.com/inbox", """
             {"ref":"e1","kind":"button","label":"결제하기","human_only":true,"reason":"payment","effect":"blocked","delegatable":true}""");
         readBeforeAction();
@@ -1143,7 +1174,7 @@ class McpBrowserTabToolsTest {
             service.onRead = () -> {
                 service.onRead = () -> {
                 };
-                CompletableFuture.runAsync(() -> openHandoff(caller)).orTimeout(10, TimeUnit.SECONDS).join();
+                CompletableFuture.runAsync(() -> openHandoff(others ? run : caller)).orTimeout(10, TimeUnit.SECONDS).join();
             };
             return FakeBrowserScreens.allDone(act);
         };
@@ -1154,14 +1185,7 @@ class McpBrowserTabToolsTest {
         order.putArray("options");
         order.putArray("matchedOptions");
 
-        String answer = text(call("browser_page_act", submit));
-
-        assertThat(answer).contains("checking_orders", "다시 누르지 않는다");
-        assertThat(service.acts).hasSize(1);
-        assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("not_your_turn");
-        closeHandoffs();
-        assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("\"status\":\"ok\"");
-        assertThat(service.acts).as("결제 단추를 다시 누르지 않는다").hasSize(1);
+        return submit;
     }
 
 
