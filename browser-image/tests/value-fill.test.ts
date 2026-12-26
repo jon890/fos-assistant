@@ -4,7 +4,11 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import test, { type TestContext } from "node:test";
 import { chromium, type Browser, type Page } from "playwright-core";
-import { FilledValues, filledValues } from "../service/filled-values.ts";
+import {
+  FilledValues,
+  filledValues,
+  sameSite,
+} from "../service/filled-values.ts";
 import { openLogin, sealLogin } from "../service/login-codec.ts";
 import { LoginService } from "../service/login-service.ts";
 import { pageExpression } from "../service/page-read.ts";
@@ -12,6 +16,7 @@ import type { Operation } from "../service/protocol.ts";
 import { typedCodes } from "../service/typed-codes.ts";
 import { otherAccount, validateFill } from "../service/value-fill.ts";
 import fixture from "./fixtures/service/fill.json" with { type: "json" };
+import { desk, RULES } from "./dialog-desk.ts";
 import { idleOpenings } from "./idle-openings.ts";
 
 const key = randomBytes(32);
@@ -252,6 +257,124 @@ test("주소는 웹 주소의 꼴과 사이트 이름을 지켜 가리고, 되�
     "https://a:hidden-value@www.test/",
   );
 });
+
+test("자른 글의 끝에 비밀번호가 걸려도 앞부분을 남기지 않고, 되돌아온 이름은 자른 글로 바꾼다", () => {
+  const filled = new FilledValues();
+  assert.equal(filled.tail, 0);
+  filled.note(password);
+  const long = "가".repeat(72) + password + " 단추";
+  const short = long.slice(0, 80);
+  const row = { label: short, message: filled.shorten(long, 75) };
+  const page = { cuts: [[long, short]] as [string, string][], row };
+  const masked = filled.mask(filled.whole(page));
+  assert.deepEqual(masked, {
+    row: {
+      label: "가".repeat(72) + "[가린 값]",
+      message: "가".repeat(72) + "[가린 값]",
+    },
+  });
+  assert.equal(filled.restore({ label: masked.row.label }).label, short);
+  // 끝이 비밀번호의 앞부분과 같아도 뒤가 다르면 비밀번호가 아니다
+  const other = "나".repeat(74) + "synthetic 안내";
+  const kept = { label: other.slice(0, 80) };
+  filled.whole({ cuts: [[other, kept.label]] });
+  assert.deepEqual(filled.mask(kept), kept);
+});
+
+test("가린 주소를 되돌릴 사이트인지는 지금 화면의 등록 도메인으로 본다", () => {
+  const now = "https://id.example.co.kr/a";
+  const same = (url: string, site?: string) => sameSite(url, now, site);
+  assert.equal(same("https://id.example.co.kr/b"), true);
+  assert.equal(same("https://www.example.co.kr/b", "example.co.kr"), true);
+  assert.equal(same("https://www.example.co.kr/b"), false);
+  assert.equal(same("https://badexample.co.kr/b", "example.co.kr"), false);
+  assert.equal(same("https://other.co.kr/b", "example.co.kr"), false);
+  assert.equal(same("주소가 아님", "example.co.kr"), false);
+});
+
+test(
+  "긴 화면 글을 나눠 읽거나 이름이 잘려도 넣은 비밀번호의 조각이 남지 않고, 가린 주소는 같은 사이트로 갈 때만 되돌린다",
+  { skip: !executablePath, timeout: 60_000 },
+  async (t) => {
+    const { live, go, read, act, fresh } = await desk(t);
+    await fresh();
+    await live.remember(password);
+    const clean = (answer: unknown, where: string) => {
+      const { result } = structuredClone(answer) as {
+        result: {
+          page: {
+            text: string;
+            text_next?: string;
+            elements: { click_key?: string }[];
+          };
+        };
+      };
+      // Control Plane 이 비서에게 주기 전에 빼는 칸이다
+      for (const row of result.page.elements) delete row.click_key;
+      const found = JSON.stringify(result);
+      assert.ok(
+        !found.includes("synthetic"),
+        where + ": " + found.slice(0, 900),
+      );
+      return result.page;
+    };
+    const pages: Record<string, string> = {
+      단추: `<button>${"가".repeat(72)}${password}</button>`,
+      "입력 칸의 이름": `<label>${"가".repeat(74)}${password}<input></label>`,
+      선택지: `<select aria-label="고르기"><option>${"가".repeat(75)}${password}</option></select>`,
+      "탭 제목": `<title>${"가".repeat(290)}${password}</title><p>글</p>`,
+      "긴 글 칸": `<textarea aria-label="메모">${"가".repeat(7990)}${password}</textarea>`,
+      "주소에 담긴 꼴": `<button>${"가".repeat(74)}${password.replace("t", "%74")}</button>`,
+    };
+    for (const [name, html] of Object.entries(pages)) {
+      live.pages.set("/p", html);
+      await go("p");
+      clean((await read()).answer, name);
+    }
+    live.pages.set(
+      "/p",
+      `<p>앞</p><button onclick="document.querySelector('p').textContent='눌림'">${"가".repeat(72)}${password}</button>`,
+    );
+    await go("p");
+    const seen = (await read()).answer;
+    const pressed = await act(seen, ["가".repeat(72) + "[가린 값]"]);
+    assert.equal(pressed.answer.ok, true, JSON.stringify(pressed.answer));
+    assert.match((await read()).answer.result!.page.text, /눌림/);
+
+    live.pages.set(
+      "/long",
+      `<p id="p"></p><script>p.textContent="가".repeat(19992)+"${password}"+"나".repeat(20000)</script>`,
+    );
+    await go("long");
+    const first = clean((await read()).answer, "첫 읽기");
+    const next = clean(
+      (await read({ ...RULES, textFrom: first.text_next })).answer,
+      "이어 읽기",
+    );
+    assert.ok(!(first.text + next.text).includes(password.slice(-8)));
+
+    live.pages.set(
+      "/links",
+      `<a href="/near/${password}">가까운 곳</a><a href="http://ad.example.net/far/${password}">다른 곳</a>`,
+    );
+    for (const [index, sent] of [
+      `GET /near/${password}`,
+      "GET /far/hidden-value",
+    ].entries()) {
+      await go("links");
+      const row = (await read()).answer.result!.page.elements[index];
+      live.requests.length = 0;
+      const { href } = row as unknown as { href: string };
+      const moved = await live.call(
+        "screen.navigate",
+        { ...RULES, url: href },
+        { deadline: 8000 },
+      );
+      assert.equal(moved.ok, true, JSON.stringify(moved));
+      assert.ok(live.requests.includes(sent), live.requests.join());
+    }
+  },
+);
 
 test("화면에 보이는 계정이 저장한 아이디와 어긋나는지는 메일 주소 전체나 가린 계정의 보이는 앞 글자로 본다", () => {
   for (const [text, mine, other] of [

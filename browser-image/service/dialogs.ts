@@ -1,9 +1,9 @@
+import { filledValues } from "./filled-values.ts";
 import type { ChildProcess } from "node:child_process";
 import { setTimeout as pause } from "node:timers/promises";
 import { connectBrowser, ScreenCdp } from "./stream-cdp.ts";
 import { parseKey, STREAM } from "./protocol.ts";
 import { Submissions } from "./submissions.ts";
-import { clip } from "./targets.ts";
 import type { CdpHttp } from "./operations.ts";
 
 export type Dialog = { id: number; kind: string; message: string };
@@ -222,7 +222,10 @@ export class Dialogs {
           view: {
             id: ++this.serial,
             kind: String(params.type),
-            message: clip(String(params.message), STREAM.dialogChars),
+            message: filledValues.shorten(
+              String(params.message),
+              STREAM.dialogChars,
+            ),
           },
           // prompt 기본값은 사람의 확인에만 쓰고 화면 서비스에는 보내지 않는다.
           defaultPrompt:

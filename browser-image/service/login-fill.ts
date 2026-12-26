@@ -1,3 +1,4 @@
+import { filledValues } from "./filled-values.ts";
 import { setTimeout as pause } from "node:timers/promises";
 import { check, invoke, LoginPage, type ElementInfo } from "./login-page.ts";
 import { loginForm, passwordFieldHash } from "./login-form.ts";
@@ -404,7 +405,7 @@ async function pressForAlert(
   let message: string | undefined;
   const opened = (dialog: { type: string; message: string }) => {
     if (dialog.type !== "alert") return;
-    message = String(dialog.message).slice(0, alertChars);
+    message = filledValues.shorten(String(dialog.message), alertChars);
     void page.session
       .send("Page.handleJavaScriptDialog", { accept: true })
       .catch(() => {});

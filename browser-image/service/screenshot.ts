@@ -75,7 +75,7 @@ export async function readScreen(
     });
     if (result.exceptionDetails || !result.result.value)
       throw new ScreenFailure("page_changed");
-    return result.result.value;
+    return filledValues.whole(result.result.value);
   }
   const value = (await evaluate(
     photo

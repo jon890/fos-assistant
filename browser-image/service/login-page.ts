@@ -1,3 +1,4 @@
+import { filledValues } from "./filled-values.ts";
 import { setTimeout as pause } from "node:timers/promises";
 import type { CDPSession } from "playwright-core";
 import { loginForm } from "./login-form.ts";
@@ -177,7 +178,12 @@ function documentRead(input, form, screen) {
     if (el) el.basic = kind;
   }
   const selects = digest.elements.filter((el) => el.tag === "select");
-  const { options } = screen({ op: "options", ns: selects.map((el) => el.n) });
+  const { options, cuts } = screen({
+    op: "options",
+    ns: selects.map((el) => el.n),
+    tail: input.tail,
+  });
+  if (cuts) digest.cuts.push(...cuts);
   for (const el of selects) el.options = options[el.n];
   return { form: state, screen: digest };
 }
@@ -324,6 +330,7 @@ export class LoginPage {
         });
       const input = {
         op: "digest",
+        tail: filledValues.tail,
         url,
         top: !parent,
         pin: new URL(url).protocol === "https:",
@@ -340,7 +347,8 @@ export class LoginPage {
         returnByValue: true,
       });
       check(!reply.exceptionDetails && reply.result.value);
-      const { form, screen } = reply.result.value;
+      const { form } = reply.result.value;
+      const screen = filledValues.whole(reply.result.value.screen);
       // 판정만 읽을 때(formOnly)는 번호 대응이 없다
       screen.refs = screen.refs?.flatMap(({ ref, n }) =>
         [ref, `f${number}${ref}`]

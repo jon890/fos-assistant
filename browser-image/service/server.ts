@@ -216,7 +216,10 @@ async function run(
         : screen
           ? options.screen!.run(
               operation,
-              filledValues.restore(JSON.parse(body.toString("utf8"))),
+              // 주소로 여는 동작은 가린 주소를 그대로 받는다. 같은 사이트로 갈 때만 screen.navigate 가 되돌린다
+              operation === "screen.navigate" || operation === "document.read"
+                ? JSON.parse(body.toString("utf8"))
+                : filledValues.restore(JSON.parse(body.toString("utf8"))),
               caller,
               controller.signal,
               inspected,

@@ -9,7 +9,7 @@ import { BLANK, DeadlineExceeded } from "./operations.ts";
 import { allowSite, ScreenFailure, type SiteRules } from "./sites.ts";
 import { FRAME, readScreen } from "./screenshot.ts";
 import { MAX_WHOLE_TEXT } from "./read-values.ts";
-import { filledValues } from "./filled-values.ts";
+import { filledValues, sameSite } from "./filled-values.ts";
 import { isTextPlace, type TextPage, TextPages } from "./text-pages.ts";
 import { firstDocument, checkedDocument } from "./document.ts";
 import {
@@ -663,6 +663,19 @@ export class ScreenService {
           throw new ScreenFailure("tab_crashed", { tabId: tab.id });
         const selected = await dialogs.race(windows.session(tab.id, signal));
         if (!selected) throw new ScreenFailure("page_changed");
+        // 가린 주소는 지금 화면과 같은 사이트로 갈 때만 원래 주소로 바꾼다
+        const { url: real } = filledValues.restore({ url: body.url });
+        if (real !== body.url) {
+          const { frame } = (
+            await dialogs.race(selected.session.send("Page.getFrameTree"))
+          ).frameTree;
+          if (sameSite(real, frame.url, frame.domainAndRegistry)) {
+            allowSite(real, rules(body));
+            if (caller === "tool" && !readableAddress(real))
+              throw new ScreenFailure("blocked_site");
+            body.url = real;
+          }
+        }
         // 막힌 탭에서는 이동 감시를 켜고 끄는 명령도 답이 없다. 세션을 떼어 뒷정리가 줄을 막지 않게 한다
         const detach = () => void selected.drop();
         ended.addEventListener("abort", detach, { once: true });
@@ -1038,12 +1051,16 @@ export class ScreenService {
               op === "screen.read" ? MAX_WHOLE_TEXT : undefined,
             ),
           );
-          if ("page" in result)
+          if ("page" in result) {
+            // 나눈 자리에 넣은 값이 걸리지 않게 나누기 전에 가린다
+            const { text } = result.page as unknown as TextPage;
+            Object.assign(result.page!, filledValues.mask({ text }));
             this.texts.split(
               id,
               result.page as unknown as TextPage,
               place as string | undefined,
             );
+          }
           return { tabId: id, openerTabIds: ancestors, ...result };
         } catch (error) {
           if (signal.aborted) throw new DeadlineExceeded();

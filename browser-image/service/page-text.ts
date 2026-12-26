@@ -1,6 +1,6 @@
 // 화면에서 읽은 글을 자르고 개인 정보를 가린다.
 // 글자로 바뀌어 화면의 격리된 실행 공간에서 돈다. 바깥 모듈의 이름을 쓰지 않고 page-read.ts 가 넘긴 값만 쓴다.
-export const pageText = () => {
+export const pageText = ({ parts }) => {
   const MAX_LABEL = 80;
   // 글을 max 자(UTF-16 단위)까지 자른다. 이모지 같은 서로게이트 쌍이 상한에 걸리면 그 쌍 앞에서 자르고, 짝 없는 서로게이트는 U+FFFD 로
   // 바꾼다. 짝 없는 서로게이트가 도구 답 JSON 에 들어가면 Hermes 가 해석하지 못한다. 서버(PageReadScript.clip)도 같은 규칙으로 자른다
@@ -13,7 +13,10 @@ export const pageText = () => {
       .replace(LONE_SURROGATE, "\uFFFD");
     if (text.length <= max) return text;
     const code = text.charCodeAt(max - 1);
-    return text.slice(0, code >= 0xd800 && code <= 0xdbff ? max - 1 : max);
+    return parts.shorten(
+      String(value),
+      text.slice(0, code >= 0xd800 && code <= 0xdbff ? max - 1 : max),
+    );
   };
   const clip = (value) =>
     cut((value || "").replace(/\s+/g, " ").trim(), MAX_LABEL);

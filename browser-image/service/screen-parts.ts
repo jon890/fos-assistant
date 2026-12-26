@@ -2,6 +2,15 @@
 // 한 곳에서 정해 같은 화면을 두 식이 다르게 읽지 않게 한다(docs/features/browser/assistant-login/design.md 의 "화면 읽기").
 // 글자로 바뀌어 화면의 격리된 실행 공간에서 돈다. 바깥 모듈의 이름을 쓰지 않는다. 사이트 이름, 문구, 클래스 이름을 보지 않는다.
 export const screenParts = () => {
+  // 화면 안에서 자른 글과 그 뒤까지의 글이다. 서비스가 넣은 값을 기억할 때만 모으고, 자른 자리에 걸친 값을 가리는 데만 쓴다(filled-values.ts).
+  const cuts = { tail: 0, found: new Map() };
+  const shorten = (whole, short) => {
+    if (cuts.tail && short && whole.length > short.length) {
+      const long = whole.slice(0, short.length + cuts.tail);
+      cuts.found.set(JSON.stringify([long, short]), [long, short]);
+    }
+    return short;
+  };
   // 양식(form)은 안에 든 칸의 name 과 id 를 자기 속성으로 내놓는다. 칸 이름이 parentElement 면 form.parentElement 가 부모 대신 그 칸이라
   // 부모를 따라 오르는 반복이 끝나지 않고, id 나 closest 면 글자나 함수가 아닌 칸이 나와 읽기가 오류로 끝난다. 양식일 수 있는 요소(조상, 이웃,
   // 문서의 모든 요소)는 속성을 바로 읽지 않고 이 함수로 읽는다. 원형의 접근자를 직접 불러 이름에 가려지지 않는다
@@ -544,6 +553,8 @@ export const screenParts = () => {
   };
 
   return {
+    cuts,
+    shorten,
     dom,
     visible,
     selector,

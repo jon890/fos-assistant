@@ -8,6 +8,8 @@ const KEEP_MS = 60 * 60_000;
 /** 이보다 짧은 값은 여느 글에도 있어 가리면 화면을 읽지 못한다. */
 const SHORTEST = 4;
 const HIDDEN = "[가린 값]";
+/** 화면이 자른 글의 뒤를 받는 길이의 단위다. 비밀번호의 정확한 길이를 화면에 알리지 않으려고 올려 맞춘다. */
+const TAIL_STEP = 500;
 /** 주소 안에서 가린 자리다. 빈칸이나 괄호가 있으면 Control Plane 이 웹 주소로 보지 않는다. */
 const HIDDEN_IN_URL = "hidden-value";
 const URLS = new Set([
@@ -19,7 +21,7 @@ const URLS = new Set([
   "arrivedUrl",
 ]);
 /** 비서가 고른 요소와 화면을 가리키려고 요청에 되돌아오는 칸이다. */
-const RETURNED = new Set([...URLS, "label", "option", "rows"]);
+const RETURNED = new Set([...URLS, "label", "option", "options", "rows"]);
 /** 되돌릴 글을 기억하는 수다. */
 const MAX_GIVEN = 5000;
 /** Control Plane 이 요소 이름을 자르는 길이다(targets.ts 의 MAX_LABEL). */
@@ -59,6 +61,8 @@ export class FilledValues {
   private readonly values = new Map<string, { at: number; found: RegExp }>();
   /** 가려서 내보낸 글의 원래 글이다. */
   private readonly given = new Map<string, string>();
+  /** 자른 자리에 넣은 값이 걸린 글과, 그 값을 가린 글이다. */
+  private readonly cut = new Map<string, string>();
   private readonly now: () => number;
   constructor(now: () => number = Date.now) {
     this.now = now;
@@ -70,7 +74,10 @@ export class FilledValues {
   private kept() {
     for (const [value, { at }] of this.values)
       if (this.now() - at > KEEP_MS) this.values.delete(value);
-    if (!this.values.size) this.given.clear();
+    if (!this.values.size) {
+      this.given.clear();
+      this.cut.clear();
+    }
     // 긴 값부터 가린다. 짧은 값이 긴 값의 일부면 나머지 글자가 남는다
     return [...this.values]
       .sort(([one], [other]) => other.length - one.length)
@@ -82,6 +89,41 @@ export class FilledValues {
   /** 그 글에 넣은 값이 보이는가. */
   shown(text: string) {
     return this.kept().some((found) => text.search(found) >= 0);
+  }
+  /** 자른 자리에 걸친 값을 끝까지 보려면 그 뒤로 더 받을 글자 수다. 기억한 값이 없으면 0 이다. */
+  get tail() {
+    if (this.empty) return 0;
+    // 주소에 담긴 꼴(%XX)이 가장 길다
+    const longest = Math.max(
+      ...[...this.values.keys()].map((value) => Buffer.byteLength(value) * 3),
+    );
+    return Math.ceil(longest / TAIL_STEP) * TAIL_STEP;
+  }
+  /** 화면 식의 답에서 자른 글의 뒤(cuts)를 떼고, 자른 자리에 걸친 값을 나중에 가리게 기억한다. */
+  whole<T>(answer: T): T {
+    const page = answer as { cuts?: [string, string][] } | null | undefined;
+    if (!page?.cuts) return answer;
+    for (const [long, short] of page.cuts) this.noteCut(long, short);
+    delete page.cuts;
+    return answer;
+  }
+  /** 글을 자르면서, 자른 자리에 걸친 값을 나중에 가리게 기억한다. */
+  shorten(text: string, max: number) {
+    const short = clip(text, max);
+    if (short.length < text.length) this.noteCut(text, short);
+    return short;
+  }
+  private noteCut(long: string, short: string) {
+    let from = short.length;
+    for (const found of this.kept())
+      for (const { 0: match, index } of long.matchAll(found))
+        if (index < from && index + match.length > short.length) from = index;
+    if (from === short.length) return;
+    this.cut.set(short, short.slice(0, from) + HIDDEN);
+    for (const oldest of this.cut.keys()) {
+      if (this.cut.size <= MAX_GIVEN) break;
+      this.cut.delete(oldest);
+    }
   }
   /** 화면 글의 칸에서 넣은 값과 같은 글을 가린 복사본이다. 기억한 값이 없으면 받은 것을 그대로 준다. */
   mask<T>(answer: T): T {
@@ -99,8 +141,11 @@ export class FilledValues {
         const masked =
           site !== undefined
             ? site + hide(rest ?? "", HIDDEN_IN_URL)
-            : hide(each, URLS.has(key) ? HIDDEN_IN_URL : HIDDEN);
-        if (masked !== each) this.remember(masked, each);
+            : hide(
+                this.cut.get(each) ?? each,
+                URLS.has(key) ? HIDDEN_IN_URL : HIDDEN,
+              );
+        if (masked !== each && RETURNED.has(key)) this.remember(masked, each);
         return masked;
       }
       if (Array.isArray(each)) return each.map((item) => visit(item, key));
@@ -139,6 +184,15 @@ export class FilledValues {
     };
     return visit(request, "") as T;
   }
+}
+
+/** 두 주소가 같은 사이트인가. site 는 지금 화면의 등록 도메인이고, 없으면 호스트가 같아야 한다. */
+export function sameSite(url: string, now: string, site?: string) {
+  const [to, from] = [url, now].map((each) => URL.parse(each)?.hostname);
+  return (
+    !!to &&
+    (to === from || (!!site && (to === site || to.endsWith("." + site))))
+  );
 }
 
 /** 이 서비스가 여는 브라우저 하나의 기억이다. 다른 탭이 같은 값을 보이기도 해 탭으로 나누지 않는다. */
