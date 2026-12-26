@@ -259,7 +259,7 @@ profile 을 거두지 못하면 에이전트를 지우지 않고 그 오류를 �
 **MCP 쪽은 Hermes 를 부르지 않는다.** 실행을 시작하고 멈추는 것은 `orchestration` 이 기존 `AgentRunner` 와 실행 port(`AgentRuntimes` 로 고른 `AgentRuntime`)로 한다.
 검사: `ArchitectureRules.MCP_DOES_NOT_CALL_HERMES`
 
-인자와 결과 모양은 `McpToolService` 가, 거절 코드는 `DelegationResult.Failure` 가 갖는다. 코드만으로는 알 수 없는 것은 아래다.
+인자와 결과 모양은 `mcp.tool.delegate` 의 `dto` record 가, 거절 코드는 `DelegationResult.Failure` 가 갖는다. 코드만으로는 알 수 없는 것은 아래다.
 
 - `agent_delegate` 의 `wait: false` 는 실행 번호를 바로 돌려준다. 끝난 결과는 다음 답으로 전한다.
 - `agent_delegate` 의 선택 인자 `title`(30자까지)은 맡긴 일 카드에 보일 작업 이름이다. 맡긴 실행 줄의 `task_title` 에 한 번만 적고, 없으면 카드는 맡은 에이전트 이름을 보인다.
