@@ -1,4 +1,8 @@
-import type { Page } from "../../node_modules/@playwright/test/index.js";
+import type {
+  Frame,
+  Page,
+  Request,
+} from "../../node_modules/@playwright/test/index.js";
 import { expect, PERSONA_AGENT_CODE } from "./fixtures.ts";
 
 /** 모양을 훑는 검사가 함께 여는 화면이다. 누르는 자리와 큰 글자의 잘림을 본다. */
@@ -47,25 +51,61 @@ export const SCREENS = {
   ],
 };
 
-/** 화면을 열고 다 그려질 때까지 기다린다. 읽는 중의 뼈대만 재고 통과하지 않게, 뼈대가 없고 내용이 더 바뀌지 않을 때까지 기다린다. */
+/**
+ * 화면을 열고 다 그려질 때까지 기다린다. 읽는 중의 뼈대만 재고 통과하지 않게, 받는 중인 요청과 뼈대가 없고 그림을 두 번 그려도 내용이
+ * 그대로인 때까지 기다린다. 끝나지 않는 사건 스트림(`/events`)은 요청으로 세지 않는다.
+ */
 export async function openScreen(page: Page, url: string) {
-  await page.goto(url);
-  await expect(page.locator("main").first()).toBeAttached();
-  let before = -1;
-  await expect
-    .poll(
-      async () => {
-        const [skeletons, size] = await page.evaluate(() => [
-          document.querySelectorAll('[data-slot="skeleton"]').length,
-          document.body.innerHTML.length,
-        ]);
-        const settled = skeletons === 0 && size === before;
-        before = size;
-        return settled;
-      },
-      { intervals: [400], message: `${url} 가 다 그려지지 않았다` },
-    )
-    .toBe(true);
+  const loading = new Set<Request>();
+  let opening: Request | null = null;
+  const started = (request: Request) => {
+    if (request.isNavigationRequest() && request.frame() === page.mainFrame())
+      opening = request;
+    if (!new URL(request.url()).pathname.endsWith("/events"))
+      loading.add(request);
+  };
+  const ended = (request: Request) => void loading.delete(request);
+  // 새 문서로 바뀌면 앞 문서가 보내던 요청은 끝났다는 사건 없이 버려진다. 새 문서를 받는 요청만 남긴다
+  const moved = (frame: Frame) => {
+    if (frame !== page.mainFrame() || opening === null) return;
+    for (const request of loading)
+      if (request !== opening) loading.delete(request);
+    opening = null;
+  };
+  page.on("framenavigated", moved);
+  page.on("request", started);
+  page.on("requestfinished", ended);
+  page.on("requestfailed", ended);
+  try {
+    await page.goto(url);
+    await expect(page.locator("main").first()).toBeAttached();
+    let before = -1;
+    await expect
+      .poll(
+        async () => {
+          const [skeletons, size] = await page.evaluate(async () => {
+            for (let frame = 0; frame < 2; frame += 1)
+              await new Promise(requestAnimationFrame);
+            return [
+              document.querySelectorAll('[data-slot="skeleton"]').length,
+              document.body.innerHTML.length,
+            ];
+          });
+          const quiet = skeletons === 0 && loading.size === 0;
+          const settled = quiet && size === before;
+          // 받는 중에 잰 내용은 다음 번의 기준으로 쓰지 않는다
+          before = quiet ? size! : -1;
+          return settled;
+        },
+        { intervals: [50], message: `${url} 가 다 그려지지 않았다` },
+      )
+      .toBe(true);
+  } finally {
+    page.off("framenavigated", moved);
+    page.off("request", started);
+    page.off("requestfinished", ended);
+    page.off("requestfailed", ended);
+  }
 }
 
 /**
