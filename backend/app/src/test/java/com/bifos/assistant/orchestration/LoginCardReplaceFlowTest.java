@@ -13,6 +13,7 @@ import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.lock.application.dto.HeldLogin;
 import com.bifos.assistant.browser.lock.application.dto.HeldLogin.State;
+import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.lock.application.port.HeldLoginCards;
 import com.bifos.assistant.browser.login.application.ReloginGate;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
@@ -55,6 +56,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 
+import org.springframework.test.util.ReflectionTestUtils;
 /**
  * 로그인 카드를 둔 채 사람이 새 글을 보냈을 때 그 카드를 새 카드로 바꾸는 흐름을 실제 DB 와 차례 줄로 본다(docs/features/browser/browser-lock/design.md 의
  * "열린 로그인 카드의 교체").
@@ -94,6 +96,9 @@ class LoginCardReplaceFlowTest extends SubtaskTestSupport {
     HandoffButtons buttons;
 
     @Autowired
+    @Autowired
+    BrowserLogins browserLogins;
+
     LoginCardExpirySweep expiry;
 
     @Autowired
@@ -300,6 +305,23 @@ class LoginCardReplaceFlowTest extends SubtaskTestSupport {
     @Test
     @DisplayName("바꾸기 직전에 로그인이 확인됐으면 바꾸지 않는다")
     void keepsConfirmedLogin() {
+    @Test
+    @DisplayName("로그인은 끝났고 저장할 값을 카드에 다시 넣어 달라고 기다리면, 곧 끝난다고 하지 않고 카드에서 마쳐 달라고 답한다")
+    void keepsCardAwaitingReentry() {
+        AgentExecution earlier = earlierTurn();
+        UUID card = insertCard(earlier, "LOGIN", minutesAgo(3));
+        logins.screen(dad, earlier.conversationId(), card);
+        AgentExecution again = askAgain(earlier);
+        Object progress = ((Map<?, ?>)ReflectionTestUtils.getField(browserLogins, "entries")).get(card);
+        ReflectionTestUtils.setField(progress, "step", LoginStep.DONE);
+        assertThat(state(again)).as("값을 다시 받지 않으면 서버가 곧 끝낸다").isEqualTo(State.CHECKING);
+
+        ReflectionTestUtils.setField(progress, "reenter", true);
+        assertThat(state(again)).isEqualTo(State.HANDS_ON);
+        assertThat(outcomeOf(card)).isNull();
+    }
+
+
         AgentExecution earlier = earlierTurn();
         UUID card = insertCard(earlier, "LOGIN", minutesAgo(3));
         AgentExecution again = askAgain(earlier);

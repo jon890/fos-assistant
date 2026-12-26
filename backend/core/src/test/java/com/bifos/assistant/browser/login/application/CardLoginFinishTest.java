@@ -172,6 +172,24 @@ class CardLoginFinishTest {
 
 
     @Test
+    @DisplayName("저장할 값을 다시 넣어 달라는 카드만 사람을 기다리는 것으로 답하고, 값을 내 접혔거나 끝났으면 아니다")
+    void tellsCardAwaitingReentry() {
+        LoginEntry entry = entry(Screen.LOGIN_TAB, LoginStep.DONE);
+        assertThat(finish.awaitsReentry(browser(OWNER), KEY)).isFalse();
+
+        entry.reenter = true;
+        assertThat(finish.awaitsReentry(browser(OWNER), KEY)).isTrue();
+
+        entry.pressedKind = "credentials";
+        assertThat(finish.awaitsReentry(browser(OWNER), KEY)).isFalse();
+
+        entry.pressedKind = null;
+        entry.finished = true;
+        assertThat(finish.awaitsReentry(browser(OWNER), KEY)).isFalse();
+    }
+
+
+    @Test
     @DisplayName("로그인 탭이 있으면 마지막 화면의 주소가 아니라 그 탭을 열 때의 사이트에 로그인한 것으로 답한다")
     void loginTabKeepsItsOwnSite() {
         LoginEntry entry = entry(Screen.LOGIN_TAB, LoginStep.CREDENTIALS);

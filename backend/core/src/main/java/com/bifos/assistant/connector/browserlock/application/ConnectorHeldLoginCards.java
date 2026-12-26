@@ -161,11 +161,13 @@ public class ConnectorHeldLoginCards implements HeldLoginCards {
         var key = keys.of(card);
         String dispatch = card.loginDispatch();
         boolean blocked = LoginCardDispatch.BLOCKED.equals(dispatch);
-        if (dispatch != null && !blocked || finish.loggedIn(key, card.publicId()) || finish.inProgress(key, card.publicId())
+        // 로그인은 끝났어도 저장할 값을 사람에게 다시 받는 중이면 서버가 끝내지 못한다
+        boolean reentry = finish.awaitsReentry(key, card.publicId());
+        if (dispatch != null && !blocked || !reentry && finish.loggedIn(key, card.publicId()) || finish.inProgress(key, card.publicId())
             || logins.checking(card.publicId())) {
             return State.CHECKING;
         }
-        if (handsOn(held)) {
+        if (reentry || handsOn(held)) {
             return State.HANDS_ON;
         }
         return blocked || finish.siteBlocked(key, card.publicId()) || ServiceConnectArgs.loginSiteOf(card).isEmpty() ? State.FIXED : State.OPEN;

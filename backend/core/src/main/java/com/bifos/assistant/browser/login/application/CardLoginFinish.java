@@ -252,6 +252,12 @@ public class CardLoginFinish {
     }
 
 
+    /** 로그인은 끝났지만 저장할 아이디와 비밀번호를 카드에 다시 넣어 달라고 기다리는가. 사람이 넣거나 마칠 때까지 끝나지 않는다. */
+    public boolean awaitsReentry(BrowserKey browserKey, UUID key) {
+        return logins.entry(browserKey, key).filter(entry -> !entry.ended && !entry.finished && entry.reenter && entry.pressedKind == null).isPresent();
+    }
+
+
     /** 사람이 카드에서 값을 내 카드가 접혔고, 서버가 그 결과를 따라가는 중인가. 진행 기록이 없거나 다른 사용자면 거짓이다. */
     public boolean inProgress(BrowserKey browserKey, UUID key) {
         return logins.entry(browserKey, key).filter(entry -> !entry.ended && !entry.finished && entry.pressedKind != null).isPresent();
