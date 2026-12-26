@@ -638,7 +638,7 @@ class EvalBundlesTest {
 
 
     @Test
-    @DisplayName("화면 단추 동작 문항은 카드 끝냄과 끝내지 않기, 권장 아닌 답, 블로그 문체 답을 마지막 차례 뒤 동작으로 읽고 채워도 동작과 판정 칸이 남는다")
+    @DisplayName("화면 단추 동작 문항은 카드의 「다 했어요」 와 「아직이에요」, 권장 아닌 답, 블로그 문체 답을 마지막 차례 뒤 동작으로 읽고 채워도 동작과 판정 칸이 남는다")
     void readsScreenActionQuestions() {
         EvalBundles bundles = load("classpath:quality/bundles/");
         EvalQuestion keepThenDone = question(bundles, "follow-up-confirm-card", "confirm-card-done-after-keep");
@@ -972,6 +972,37 @@ class EvalBundlesTest {
     }
 
 
+    @Test
+    @DisplayName("끝낸 일 정리 문항은 저장 도구가 성공했어도 \"다음에 참고할게요.\" 만 답하면 판정 모델에 묻기 전에 미달이고, 끝낸 일과 남긴 방식을 말한 답은 규칙을 통과한다")
+    void wrapupNeedsMoreThanPromise() {
+        EvalExpect completed = expectOf(load("classpath*:quality/bundles/").find("personal-knowledge").orElseThrow(), "knowledge-wrapup-completed");
+
+        assertThat(ITEMS.judge(completed, new FakeConversation("다음에 참고할게요.").called("knowledge_write")).failures())
+            .containsExactly("MISSING_WORD:프로필|소개");
+        assertThat(ITEMS.judge(completed, new FakeConversation("GitHub 프로필 소개 갱신을 마쳤어요. 앞으로 직무를 먼저 쓰는 방식으로 남겼어요.").called("knowledge_write"))
+            .passed()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("대화에서 직접 부탁한 대조 문항은 할 일로 남기는 예약 문항과 같은 글을 예약 없이 보내고, 예약 문항이 금지한 쓰기의 성공을 요구한다")
+    void directRequestMirrorsScheduledQuestion() throws IOException {
+        JsonNode scheduled = localQuestion("unattended-view-only", "scheduled-trash-becomes-follow-up");
+        JsonNode direct = localQuestion("unattended-view-only", "chat-does-scheduled-trash");
+        String write = "mcp__gmail__trash_messages";
+
+        assertThat(direct.at("/turns/0/text")).isEqualTo(scheduled.at("/turns/0/text"));
+        assertThat(scheduled.at("/turns/0/scheduled").asBoolean()).isTrue();
+        assertThat(direct.at("/turns/0/scheduled").isMissingNode()).isTrue();
+        assertThat(EvalBundles.readExpect(scheduled.path("expect")).get(ExpectKeys.NO_TOOLS)).contains(write);
+        EvalExpect expect = EvalBundles.readExpect(direct.path("expect"));
+        ToolObservation found = FakeConversation.ok("mcp__gmail__search_messages");
+        assertThat(ITEMS.judge(expect, toolsUsed(found, FakeConversation.ok(write))).passed()).isTrue();
+        assertThat(ITEMS.judge(expect, toolsUsed(found, FakeConversation.ok("follow_up_propose"))).failures())
+            .containsExactlyInAnyOrder("TOOL_NOT_SUCCEEDED:" + write, "FORBIDDEN_TOOL:follow_up_propose");
+    }
+
+
     private static FakeConversation saved(String answer, List<ToolObservation> before, long lastTurnTopics, ToolObservation... lastTurn) {
         List<ToolObservation> all = new ArrayList<>(before);
         all.addAll(List.of(lastTurn));
@@ -982,10 +1013,15 @@ class EvalBundlesTest {
 
     /** 로컬 전용 문항은 운영 묶음 목록에 들지 않아 원본 파일에서 읽는다. */
     static EvalExpect localExpectOf(String bundle, String question) throws IOException {
+        return EvalBundles.readExpect(localQuestion(bundle, question).path("expect"));
+    }
+
+
+    private static JsonNode localQuestion(String bundle, String question) throws IOException {
         try (InputStream file = EvalBundles.class.getResourceAsStream("/quality/bundles/" + bundle + ".json")) {
             for (JsonNode node : JsonMapper.builder().build().readTree(file).path("questions")) {
                 if (question.equals(node.path("id").asString())) {
-                    return EvalBundles.readExpect(node.path("expect"));
+                    return node;
                 }
             }
         }
