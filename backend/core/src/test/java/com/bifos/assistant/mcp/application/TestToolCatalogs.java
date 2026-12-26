@@ -83,7 +83,7 @@ public final class TestToolCatalogs {
             new McpMemoryForgetTool(null, null, null, null), new McpUserProfileTools(null, null), new McpMemoryRemember(null, null, null, null), new McpMemoryReadTool(null, null, null, null, null), new McpKnowledgeTools(null, null, null, null),
             new McpReportTool(null), new McpBrowserFileTool(null, null, null, null), new McpArtifactTool(null, null), new McpTaskKnowledgeWrites(null, null, null, null, null, null, null, null, null, null, null), new McpFollowUpTools(null, null, null, null, new ServiceTimeProperties("Asia/Seoul"), null, null),
             new McpConversationTools(null, null, null), new McpWorkTreeTools(null), new McpFileSpacePut(null, null, null),
-            new McpFileSpaceSearch(null, null, null), new McpFileSpaceRead(null, null), new McpTaskKnowledgeRead(null, null, null, null, null, null, null),
+            new McpFileSpaceSearch(null, null, null), new McpFileSpaceRead(null, null), new McpTaskKnowledgeRead(null, null, null, null, null, null, null, null),
             new McpMediaObservationTools(null, null, null, null, null), new McpContentDraftTools(null, null, null, null, null),
             new McpContentDraftSnapshots(null, null, null, null), new McpAgentListTool(null, null), new McpAskAnswerTool(null, null),
             new McpDelegateTools(null, null, null, null, null, null, null, properties), new McpDelegateStatusTools(null, null, null, null, null, null, properties)));

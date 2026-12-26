@@ -2,6 +2,7 @@ package com.bifos.assistant.usage.execution.infra;
 
 import com.bifos.assistant.usage.execution.domain.ExecutionContextSource;
 import com.bifos.assistant.usage.execution.domain.ExecutionContextSourceId;
+import com.bifos.assistant.usage.execution.infra.projection.TaskKnowledgeReadRow;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -50,6 +51,16 @@ public interface ExecutionContextSourceRepository
         + " where source.id.executionId in :executionIds and source.source = 'TASK_KNOWLEDGE_READ'"
         + " order by source.createdAt, source.id.executionId, source.id.position")
     List<String> taskKnowledgeRefs(@Param("executionIds") Collection<Long> executionIds);
+
+
+    /** 그 대화에서 그 루트 session 으로 돈 실행이 작업 지식을 읽은 참조다. 다른 session 으로 도는 하위 작업과 하위 에이전트의 읽기는 들지 않는다. */
+    @Query("select distinct new com.bifos.assistant.usage.execution.infra.projection.TaskKnowledgeReadRow(source.sourceRef, execution.status)"
+        + " from ExecutionContextSource source, AgentExecution execution"
+        + " where source.id.executionId = execution.id and execution.conversationId = :conversationId"
+        + " and execution.hermesSessionId = :sessionId and source.source = 'TASK_KNOWLEDGE_READ'"
+        + " and not exists (select child.sourceRef from ExecutionContextSource child where child.id.executionId = source.id.executionId"
+        + " and child.source = 'TASK_KNOWLEDGE_SUBAGENT' and child.sourceRef = source.sourceRef and child.toolCallId = source.toolCallId)")
+    List<TaskKnowledgeReadRow> taskKnowledgeReadsInSession(@Param("conversationId") Long conversationId, @Param("sessionId") String sessionId);
 
 
     /** 그 대화에서 그 시각 뒤에 시작한 실행이 작업 지식 읽기마다 남긴 바깥 글 여부다. */
