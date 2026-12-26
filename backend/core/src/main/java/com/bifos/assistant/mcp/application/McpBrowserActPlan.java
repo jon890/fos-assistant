@@ -201,6 +201,15 @@ public class McpBrowserActPlan {
     }
 
 
+    /** 맡은 구매의 주문서에서 purchase 없이 단추를 누르려 했다. 화면이 바뀌었다고 답하면 비서가 같은 누르기를 되풀이한다. */
+    static Map<String, Object> purchaseRequired() {
+        return McpToolService.jsonFailure(Map.of("status", "purchase_required",
+            "message", "맡은 구매의 주문서라 purchase 가 빠진 단추 누르기는 하지 않는다. 화면이 바뀐 것이 아니다. 아무것도 하지 않았다."),
+            ToolFailureText.alternative("purchase_required", "결제나 주문을 확정하는 단추면 그 클릭 하나에 purchase=true 와 방금 읽은 submission 을 넣어 browser_page_act 로 제출한다. "
+                + "확정하지 않는 단추면 purchase=true 만 넣어 부른다. 체크 칸과 고르기, 글자 넣기는 그 단추와 나눠 보낸다"));
+    }
+
+
     public static Map<String, Object> verificationRequired(McpBrowserTabDefinitions resources) {
         return McpToolService.jsonFailure(Map.of("status", "payment_handoff_required", "message", "추가 인증은 사용자가 직접 한다."),
             ToolFailureText.alternative("payment_handoff_required", resources.text(BrowserToolText.PURCHASE_VERIFY_MESSAGE)));

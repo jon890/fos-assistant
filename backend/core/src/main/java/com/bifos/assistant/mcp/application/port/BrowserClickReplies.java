@@ -1,8 +1,12 @@
 package com.bifos.assistant.mcp.application.port;
 
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
+import com.bifos.assistant.browser.application.dto.PageStep;
+import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.browser.domain.OwnedSite;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -39,4 +43,16 @@ public interface BrowserClickReplies {
 
     /** 아직 아무 주소도 열지 않은 빈 화면이면 주소를 열라는 결과다. */
     Optional<Map<String, Object>> blankScreen(String url);
+
+
+    /** 맡은 구매 탭이면 비서가 읽을 때와 같은 구매용 읽기로 다시 읽은 화면이다. 그런 탭이 아니면 받은 화면 그대로다. */
+    ScreenRead observedView(McpCaller caller, ScreenRead screen, List<OwnedSite> sites);
+
+
+    /**
+     * 맡은 구매의 주문서를 purchase 없이 조작한 결과다. 결제를 확정할 수 없는 단계만 하고, 단추는 누르지 않고 까닭을 알린다.
+     *
+     * @param observed {@link #observedView} 로 읽은 화면
+     */
+    Map<String, Object> orderSheet(McpCaller caller, ScreenRead observed, List<PageStep> steps, boolean handoff);
 }

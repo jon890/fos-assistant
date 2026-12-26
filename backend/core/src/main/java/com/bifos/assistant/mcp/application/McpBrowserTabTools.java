@@ -618,7 +618,19 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             // 단계를 고른 비서는 방금 닫은 알림창의 글을 보지 못했다
             return actPlan.readFailure(PageReadStatus.PAGE_CHANGED, screen.dialogs());
         }
-        // 방금 읽은 결과를 조작에 넘겨 다시 읽지 않게 한다. 서비스에 가는 요청은 읽기 한 번과 조작 한 번이다
+        // 비서가 읽을 때와 같은 읽기로 비교한다. purchase 를 붙였는지에 따라 읽는 방식이 다르면 그대로인 화면을 바뀌었다고 답한다
+        ScreenRead observed = delegated || expectedTab != null ? screen : observedView(caller, screen, sites.get());
+        if (observed != screen) {
+            if (observed.read().status() != PageReadStatus.OK || !observed.dialogs().closed().isEmpty()
+                || !BrowserPurchaseGrant.sameTargets(observed.read(), screen.read(), McpBrowserActPlan.refs(requested))) {
+                return actPlan.readFailure(PageReadStatus.PAGE_CHANGED, observed.dialogs());
+            }
+            // 결제 단추 하나를 사람에게 넘기는 것은 누르지 않으므로 아래의 넘기기가 맡는다
+            if (screen.read().paymentScreen() && !(handoff && requested.size() == 1)) {
+                return orderSheet(caller, observed, requested, handoff);
+            }
+        }
+        // 방금 읽은 결과를 조작에 넘겨 다시 읽지 않게 한다. 서비스에 가는 요청은 읽기 한 번과 조작 한 번이고, 맡은 구매 탭만 읽기가 한 번 더 있다
         PageActScreen view = PageActScreen.seen(screen, sites.get());
         String tabId = screen.tabId();
         PageRead read = screen.read();
@@ -635,14 +647,14 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         if (!handoff && !paymentHandoff && (!delegated || choiceTab) && order == null && !read.paymentScreen() && !read.authenticationRequired()
             && requested.size() == 1 && requested.getFirst().action() == PageStep.Action.CLICK
             && (choiceTab || !purchase.restrictFreeClick(caller, tabId, screen.documentUrl()))) {
-            var click = purchase.clickRef(caller, screen, requested.getFirst().ref());
+            var click = purchase.clickRef(caller, observed, requested.getFirst().ref());
             if (click.isEmpty()) {
                 return actPlan.readFailure(PageReadStatus.PAGE_CHANGED);
             }
             steps = List.of(PageStep.click(click.get().ref()));
             rebound = click.get().rebound();
         } else {
-            if (purchase.stale(caller, screen, McpBrowserActPlan.refs(requested))) {
+            if (purchase.stale(caller, observed, McpBrowserActPlan.refs(requested))) {
                 return actPlan.readFailure(PageReadStatus.PAGE_CHANGED);
             }
             steps = requested;
@@ -722,6 +734,32 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             }
             return actUnavailable();
         }
+    }
+
+
+    @Override
+    public ScreenRead observedView(McpCaller caller, ScreenRead screen, List<OwnedSite> sites) {
+        return !screen.read().authenticationRequired() && purchase.usesChoice(caller) && purchase.available(caller, screen)
+            ? assignedRead(caller, screen, sites, null) : screen;
+    }
+
+
+    /**
+     * 맡은 구매의 주문서에서는 체크 칸과 고르기, 글자 넣기만 purchase 없이도 한다. 어느 단추가 결제를 확정하는지는 서버가 이름으로 정하지 못하므로 단추는 누르지 않고
+     * 제출하는 방법을 알린다. 하는 단계도 구매 조작과 같은 검사를 지난다.
+     */
+    @Override
+    public Map<String, Object> orderSheet(McpCaller caller, ScreenRead observed, List<PageStep> steps, boolean handoff) {
+        Optional<Map<String, Object>> readOnly = refuseWrite(caller);
+        if (readOnly.isPresent()) {
+            return readOnly.get();
+        }
+        if (purchase.stale(caller, observed, McpBrowserActPlan.refs(steps))) {
+            return actPlan.readFailure(PageReadStatus.PAGE_CHANGED);
+        }
+        boolean presses = handoff || steps.stream().anyMatch(step -> step.action() == PageStep.Action.CLICK
+            && observed.read().element(step.ref()).filter(row -> Boolean.TRUE.equals(row.get("toggle"))).isEmpty());
+        return presses ? McpBrowserActPlan.purchaseRequired() : actPage(caller, null, steps, false, false, true, null, null);
     }
 
 
