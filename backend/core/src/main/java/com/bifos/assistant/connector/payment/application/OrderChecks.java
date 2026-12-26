@@ -57,6 +57,10 @@ class OrderChecks {
     /** 그 구매에서 주문이 없다고 확인하지 못했을 때의 글이다. 앞 승인도 거두지 않아 새 카드가 열리지 않는다. */
     static final String HANDED_UNCLEAR = "넘겨받은 화면에서 주문이 들어갔는지 내역으로 확인하지 못했다. 결제하지 않고 새 카드를 열지 않는다. "
         + "사용자에게 주문 내역을 직접 확인해 달라고 하고, 이 구매를 이어 가려면 새로 부탁해야 한다고 알린다.";
+    /** 읽은 줄이 없어 아직 정하지 못했을 때의 글이다. 다시 읽어 주문이 없는 것을 확인하면 새 카드를 열 수 있다. */
+    static final String HANDED_UNREAD = "넘겨받은 화면에서 주문이 들어갔는지 아직 확인하지 못했다. 결제하지 않고 새 카드를 열지 않는다. "
+        + "주문 내역을 한 번 다시 열어 읽고 같은 lookupId 로 payment_orders_report 에 보고한다. 그래도 읽지 못하면 되풀이하지 않고 "
+        + "사용자에게 주문 내역을 직접 확인해 달라고 하고, 이 구매를 이어 가려면 새로 부탁해야 한다고 알린다.";
     /** 내역에는 없지만 돌려받은 뒤에 사용자가 답한 질문이 없을 때의 글이다. */
     static final String HANDED_NOT_ANSWERED = "새 카드를 만들지 않았다. 주문 내역에는 이 주문이 없지만, 넘겨받은 화면에서 결제했는지 사용자가 답한 기록이 없다. "
         + "ask_user 로 결제했는지 한 번 묻고, 결제하지 않았고 이어서 산다고 답했을 때만 purchase_candidates 를 다시 부른다. ask_user 의 답은 결제 승인이 아니다.";
@@ -136,6 +140,9 @@ class OrderChecks {
             return Optional.of(LastChoiceOffers.ALREADY_APPROVED);
         }
         var check = approved.choice().orderCheck();
+        if (check != null && check.maybeOrdered()) {
+            return Optional.of(HANDED_UNCLEAR);
+        }
         if (check == null || !check.absentSince(returned)) {
             return Optional.of("새 카드를 만들지 않았다. 먼저 주문 내역을 확인한다.\n" + request(caller, null));
         }
@@ -165,6 +172,10 @@ class OrderChecks {
         return new TransactionTemplate(transactions).execute(status -> offers.approved(caller).map(approved -> {
             var handed = handedSince(caller, approved.choice());
             var check = approved.choice().orderCheck();
+            // 가리지 못한 구매는 다시 읽어도 정해지지 않는다. 사용자가 직접 확인하고 새로 부탁한다
+            if (check != null && check.maybeOrdered()) {
+                return HANDED_UNCLEAR;
+            }
             Instant returned = lastReturn(handed);
             var price = approved.choice().orderPrice(price(order));
             if (check == null || check.absent() || !price.equals(check.price()) || returned != null && !check.startedAt().isAfter(returned)) {
@@ -219,7 +230,11 @@ class OrderChecks {
                 }
                 case PAYMENT_FOUND, AMBIGUOUS, UNREADABLE -> {
                     if (approved.row().actionId() == null && sheetReturned(caller, approved)) {
-                        yield HANDED_UNCLEAR;
+                        if (undecided(result, report)) {
+                            doubtful(approved);
+                            yield HANDED_UNCLEAR;
+                        }
+                        yield HANDED_UNREAD;
                     }
                     boolean maybeOrdered = result == PaymentOrderMatch.Result.AMBIGUOUS && seesOrders(report);
                     withdraw(caller, maybeOrdered ? doubtful(approved) : approved);
@@ -234,11 +249,21 @@ class OrderChecks {
     }
 
 
-    /** 새 카드를 열기 전에 먼저 물어야 한다는 사실을 거두는 카드에 남긴다. 그 뒤에 화면을 다시 읽어도 같은 글을 준다. */
+    /** 이번 주문인지 가리지 못했다는 사실을 카드에 남긴다. 그 뒤에 화면을 다시 읽거나 다시 보고해도 바뀌지 않는다. */
     private ApprovedPurchase doubtful(ApprovedPurchase approved) {
         var marked = new ApprovedPurchase(approved.row(), approved.choice().withOrderCheck(approved.choice().orderCheck().doubtful()), approved.order());
         offers.saveCheck(marked, marked.choice().orderCheck());
         return marked;
+    }
+
+
+    /**
+     * 이번 주문일 수 있는 줄을 보고도 정하지 못했는가. 줄이 주문 내역이든 결제 내역이든 같다. 줄이 없으면 근거가 모자랄 뿐이라 다시 읽어 정할 수 있다.
+     *
+     * @param result 주문이 있다거나 없다고 정하지 못한 결과
+     */
+    static boolean undecided(PaymentOrderMatch.Result result, PaymentOrderReport report) {
+        return result == PaymentOrderMatch.Result.PAYMENT_FOUND || !report.orders().isEmpty();
     }
 
 
@@ -250,7 +275,7 @@ class OrderChecks {
 
     private Optional<ApprovedPurchase> waiting(AgentExecution caller, UUID lookupId) {
         return offers.approved(caller).filter(approved -> approved.choice().orderCheck() != null && !approved.choice().orderCheck().absent()
-            && approved.choice().orderCheck().lookupId().equals(lookupId));
+            && !approved.choice().orderCheck().maybeOrdered() && approved.choice().orderCheck().lookupId().equals(lookupId));
     }
 
 

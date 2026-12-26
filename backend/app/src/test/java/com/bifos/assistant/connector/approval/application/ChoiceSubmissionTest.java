@@ -1977,6 +1977,74 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
+    @ParameterizedTest(name = "주문 줄={0}, 주문 내역을 읽음={1}")
+    @CsvSource({"true, true", "false, true", "false, false"})
+    @DisplayName("내역으로 이번 주문인지 가리지 못한 구매는 그 뒤에 무엇을 보고해도 새 카드를 열지 않는다")
+    void undecidedOrdersStayUndecided(boolean orderLine, boolean ordersReadable) {
+        acceptedAfterSheetReturned();
+        answered(clock.instant());
+        noneJudged();
+        refusal = submissions.checkOrders(caller, null);
+        var lookup = checkId();
+        var line = seen("컵", 19400L);
+        assertThat(report(lookup, ordersReadable, List.of(orderLine ? line : paymentOnly(19400L)))).contains("새 카드를 열지 않는다");
+
+        report(lookup, true, List.of());
+
+        assertThat(candidates.receive(caller, cupListing())).contains("새 카드를 열지 않는다").doesNotContain("를 표시했다", "lookupId=");
+        assertThat(submissions.checkOrders(caller, null)).contains("새 카드를 열지 않는다").doesNotContain("lookupId=");
+        clock.advance(Duration.ofMinutes(1));
+        conversationSheetReturned();
+        clock.advance(Duration.ofMinutes(1));
+        answered(clock.instant());
+        assertThat(candidates.receive(caller, cupListing())).as("다시 돌려받은 뒤").contains("새 카드를 열지 않는다").doesNotContain("를 표시했다", "lookupId=");
+        assertThat(click(order("컵", 0, 19400, false), false)).isFalse();
+        assertThat(clicks).hasValue(0);
+    }
+
+
+    @Test
+    @DisplayName("내역을 읽지 못했던 구매는 내역을 다시 읽어 주문이 없는 것을 확인하면 새 카드를 연다")
+    void readableAgainOpensNewCard() {
+        acceptedAfterSheetReturned();
+        answered(clock.instant());
+        refusal = submissions.checkOrders(caller, null);
+        assertThat(checked(false, List.of())).contains("새 카드를 열지 않는다", "다시 열어 읽고");
+        assertThat(candidates.receive(caller, cupListing())).as("읽지 못함").contains("lookupId=").doesNotContain("를 표시했다");
+
+        assertThat(checked(true, List.of())).contains("이 주문이 없다");
+
+        assertThat(candidates.receive(caller, cupListing())).contains("를 표시했다");
+        assertThat(clicks).hasValue(0);
+    }
+
+
+    @Test
+    @DisplayName("고를 수 있는 값이 없는 후보는 앞 승인을 거두기 전에 거절해, 후보를 고쳐 보내면 새 카드가 열린다")
+    void rejectedCandidatesKeepApproval() {
+        acceptedAfterSheetReturned();
+        refusal = submissions.checkOrders(caller, null);
+        checked(true, List.of());
+        answered(clock.instant());
+        var unselectable = JSON.readTree("""
+            {"candidates":[{"id":"cup","title":"컵","store":"가게","url":"https://example.com/cup","priceKrw":18900,"available":true,
+            "options":[{"id":"red","group":"색","label":"빨강","extraKrw":null,"soldOut":false}]}]}
+            """);
+
+        assertThat(candidates.receive(caller, unselectable)).contains("고를 수 있는 값이 없다");
+        assertThat(jdbc.queryForList("select status from product_offer order by id", String.class)).as("앞 승인은 그대로다").containsExactly("CHOSEN");
+
+        assertThat(candidates.receive(caller, cupListing())).contains("를 표시했다");
+        assertThat(clicks).hasValue(0);
+    }
+
+
+    /** 주문 내역에는 줄이 없고 결제 내역에만 있는 줄이다. */
+    private PaymentHandoffs.Line paymentOnly(long amount) {
+        return new PaymentHandoffs.Line("컵", amount, 1, clock.instant(), null, "PAYMENTS", "CONFIRMED", "one", List.of(), "CHARGE");
+    }
+
+
     /** 금액 확인을 기다리는 사이 대화의 비서가 넘긴 주문서를 돌려받고, 사람이 오른 금액을 수락했다. */
     private void acceptedAfterSheetReturned() {
         approvedOnTab();
