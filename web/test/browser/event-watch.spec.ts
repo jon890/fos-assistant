@@ -78,39 +78,42 @@ test("지원하는 연결이 없으면 안내 한 줄을 보이고, 붙지 않�
   expect(await malformed.json()).toMatchObject({ code: "VALIDATION_FAILED" });
 });
 
-test("조용한 시간이 끝난 뒤 한 번에 알린다고 안내하고, 꺼진 연결을 켜고 저장하면 사용 여부를 보내고 켜짐을 보인다", async ({
+test("밤 시각을 고정해 말하지 않고 조용한 시간이 끝난 뒤 한 번에 알린다고 안내한다", async ({
+  page,
+}) => {
+  await stubWatches(page, [watch()]);
+  await page.goto(`/agents/${AGENT_CODE}`);
+
+  await expect(subsection(page)).toContainText(
+    "조용한 시간에 생긴 것은 그 시간이 끝난 뒤 한 번에 알려요.",
+  );
+  await expect(subsection(page)).not.toContainText(/밤 10시|아침 7시/);
+});
+
+test("꺼진 연결을 켜고 저장하면 사용 여부를 보내고 켜짐을 보인다", async ({
   page,
 }) => {
   const saved = await stubWatches(page, [watch()]);
   await page.goto(`/agents/${AGENT_CODE}`);
 
-  await test.step("밤 시각을 고정해 말하지 않고 조용한 시간이 끝난 뒤 한 번에 알린다고 안내한다", async () => {
-    await expect(subsection(page)).toContainText(
-      "조용한 시간에 생긴 것은 그 시간이 끝난 뒤 한 번에 알려요.",
-    );
-    await expect(subsection(page)).not.toContainText(/밤 10시|아침 7시/);
+  const item = subsection(page).getByTestId("event-watch");
+  const toggle = item.getByRole("switch", {
+    name: "검사용 메일 새 메일 살펴보기",
   });
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
+  await expect(item.getByLabel("시간대", { exact: true })).toHaveCount(0);
 
-  await test.step("꺼진 연결을 켜고 저장하면 사용 여부를 보내고 켜짐을 보인다", async () => {
-    const item = subsection(page).getByTestId("event-watch");
-    const toggle = item.getByRole("switch", {
-      name: "검사용 메일 새 메일 살펴보기",
-    });
-    await expect(toggle).toHaveAttribute("aria-checked", "false");
-    await expect(item.getByLabel("시간대", { exact: true })).toHaveCount(0);
+  await toggle.click();
+  await clickAndWaitForResponse(
+    page,
+    item.getByRole("button", { name: "저장" }),
+    "PUT",
+    /\/api\/agents\/browser\/event-watches\/demo-mail$/,
+  );
 
-    await toggle.click();
-    await clickAndWaitForResponse(
-      page,
-      item.getByRole("button", { name: "저장" }),
-      "PUT",
-      /\/api\/agents\/browser\/event-watches\/demo-mail$/,
-    );
-
-    expect(saved).toEqual([{ enabled: true }]);
-    await expect(toggle).toHaveAttribute("aria-checked", "true");
-    await expect(item).toContainText("아직 확인하지 않았어요");
-  });
+  expect(saved).toEqual([{ enabled: true }]);
+  await expect(toggle).toHaveAttribute("aria-checked", "true");
+  await expect(item).toContainText("아직 확인하지 않았어요");
 });
 
 test("오늘 상한과 다시 연결 필요, 켜지 못하는 까닭을 보인다 @both", async ({
