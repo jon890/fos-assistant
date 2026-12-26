@@ -51,6 +51,7 @@ const DECISION_INDEXES = [
   { label: "backend", path: "backend/docs/adr/INDEX.md" },
   { label: "web", path: "web/docs/adr/INDEX.md" },
   { label: "hermes", path: "hermes/docs/adr/INDEX.md" },
+  { label: "browser-image", path: "browser-image/docs/adr/INDEX.md" },
 ];
 
 /**

@@ -4,7 +4,7 @@
 
 2026-12-17 사용자 결정으로 브라우저의 시간대와 언어 순서, 글자 입력 방식을 맞춘다. 네이버 로그인 거부 조사에서 평소 Chrome과 다른 점으로 시간대와 글자 입력 시의 키 사건이 확인됐다.
 
-스펙은 [spec.md](spec.md)(사용자 확인 2026-12-08)다. 결정의 이유와 기각한 대안은 [ADR-20261209 / browser-service](../../../adr/ADR-20261209-browser-service.md) 가 갖는다.
+스펙은 [spec.md](spec.md)(사용자 확인 2026-12-08)다. 결정의 이유와 기각한 대안은 [ADR-20261209 / browser-service](../../../../browser-image/docs/adr/ADR-20261209-browser-service.md) 가 갖는다.
 이 문서는 1단계(서비스 뼈대, Control Plane 과의 인증, 버전 맞추기, 서비스 기록)부터 6단계(로그인 값 넣기)까지 PR 단위로 정한다. 7단계 이후는 [브라우저 화면 하나 설계](../browser-single-screen/design.md) 와 맞물리는 경계와 순서를 정한다.
 후속 단계는 시작하기 전에 이 문서에 그 단계의 절을 더하고, 더한 부분만 다시 검토받는다.
 
@@ -856,7 +856,7 @@ tools/call   만든 파일의 도구는 안전 표에도 있을 때만 처리(ha
 - **배포 순서**: 이미지가 먼저다. 새 이미지와 앞 Control Plane 은 함께 돈다(REQ13). 새 Control Plane 과 옛 이미지는 함께 돌지 않고, 켜져 있던 브라우저는 껐다 켜지며 새로 켜는 브라우저는 `service_unready` 로 실패한다.
 - **되돌리기**: 1단계의 Control Plane PR 을 되돌리면 앞 Control Plane 이 새 이미지를 CDP 로 쓴다. 남은 열쇠 파일은 없다(시작 스크립트가 지웠다). 이미지 PR 을 되돌리려면 Control Plane PR 을 먼저 되돌린다.
 - **열쇠 파일을 쓴 뒤 켜기가 실패하면**: 켜기 실패의 정리(`removeQuietly`)가 파일도 지운다. 지우지 못해 남아도 다음 켜기가 새 번호의 열쇠로 덮어쓴다. 옛 번호의 열쇠는 그 컨테이너가 지워져 쓸 곳이 없다.
-- **열쇠 파일과 Chromium**: 파일은 Chromium 이 뜨기 전에 지워진다. 그 뒤 열쇠는 시작 스크립트와 서비스의 메모리에만 있다. 브라우저를 벗어난 페이지가 같은 사용자의 프로세스를 들여다보는 것은 [ADR-20261209 / browser-service](../../../adr/ADR-20261209-browser-service.md) 가 감당하기로 한 범위다.
+- **열쇠 파일과 Chromium**: 파일은 Chromium 이 뜨기 전에 지워진다. 그 뒤 열쇠는 시작 스크립트와 서비스의 메모리에만 있다. 브라우저를 벗어난 페이지가 같은 사용자의 프로세스를 들여다보는 것은 [ADR-20261209 / browser-service](../../../../browser-image/docs/adr/ADR-20261209-browser-service.md) 가 감당하기로 한 범위다.
 - **같은 요청의 되풀이**: 한 번만 쓰는 값은 그 요청의 시각에 60초를 더한 때까지 기억한다. 서비스가 다시 뜨면 기억이 사라지지만, 뜬 시각보다 앞선 시각의 요청을 거절하므로 앞 요청이 다시 통하지 않는다. 두 컨테이너의 시계는 같은 호스트의 시계다.
 - **Control Plane 을 배포한 직후 서비스가 다시 뜨는 중인 브라우저**: `service_container_id` 가 맞으므로 닿지 못해도 맞지 않는 것으로 보지 않는다. 그 호출만 닿지 못함으로 끝나고 브라우저는 꺼지지 않는다.
 - **되돌렸다가 다시 배포한 뒤**: 앞 Control Plane 이 켠 브라우저는 `container_id` 만 새 값이라 두 값이 다르다. 다시 배포한 Control Plane 이 처음 쓸 때 껐다 켠다.
@@ -963,7 +963,7 @@ tools/call   만든 파일의 도구는 안전 표에도 있을 때만 처리(ha
 | 이 기능의 [스펙](spec.md) | 1단계는 기록 위치와 사람의 화면 열기 조건을 머리의 고침 줄에 적었다. 2단계 설계는 현재 창을 다루는 동작과 동작 기록의 탭 번호 문구를 맞춘다. 3단계 설계는 묶음 조작의 요청 수와 비교하는 곳을 머리의 고침 줄에 적는다. 4단계 설계는 Control Plane 이 원본을 가져가는 방법과 서비스가 실행 중에 정의를 읽지 않는 것을 머리의 고침 줄에 적는다 | 1단계부터 4단계까지의 설계 |
 | [ADR-20261120 / server-secret](../../../adr/ADR-20261120-server-secret.md) | KEK 가 없는 설치의 예외를 가리키는 개정 줄 | 이 PR |
 | [브라우저 화면 하나 설계](../browser-single-screen/design.md) 의 REQ10 | 켠 직후 빈 화면 하나만 남기는 일이 서비스의 `startup.trim` 인 것 | 2 |
-| [ADR-20261207 / browser-image-headful](../../../adr/ADR-20261207-browser-image-headful.md) 의 "빌드 검사" | 이미지 검사가 더 보는 것 | 1 |
+| [ADR-20261207 / browser-image-headful](../../../../browser-image/docs/adr/ADR-20261207-browser-image-headful.md) 의 "빌드 검사" | 이미지 검사가 더 보는 것 | 1 |
 | 이 기능의 README 와 `flow.md` | 지금 동작과 서비스 계약(동작, 원인 code, 서명) | 1, 2, 3, 4 |
 | [에이전트의 내 브라우저 조작 흐름](../agent-browser/flow.md) | 주소로 가기, 누르기, 묶음 조작이 서비스 동작인 것과 누르기가 실제 마우스 사건인 것 | 4 |
 | 이 기능의 README 와 `flow.md` | 도구 정의의 원본과 만든 파일, 안전 표. 이미지 PR 은 동작 목록에서 `screen.ensure` 를 지우고 이 설계의 2단계 동작 표에 지운 것을 적는다 | 5 |
@@ -980,19 +980,19 @@ tools/call   만든 파일의 도구는 안전 표에도 있을 때만 처리(ha
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| DECISION1, DECISION2, DECISION3 | architecture | [ADR-20261209 / browser-service](../../../adr/ADR-20261209-browser-service.md) 의 "인증" 에 2026-12-09 개정 줄과 기각한 대안을 더한다. [ADR-20261207 / browser-image-headful](../../../adr/ADR-20261207-browser-image-headful.md) 의 "값을 넘기는 길" 에도 개정 줄을 더한다. DECISION1 의 KEK 가 없는 설치는 [ADR-20261120 / server-secret](../../../adr/ADR-20261120-server-secret.md) 에 개정 줄을 더한다 | 이 문서의 "열쇠", "인증", "주소" |
-| DECISION4 | architecture | [ADR-20261209 / browser-service](../../../adr/ADR-20261209-browser-service.md) 의 "기록" 에 2026-12-09 개정 줄을 더한다 | 이 문서의 "동작 기록" |
+| DECISION1, DECISION2, DECISION3 | architecture | [ADR-20261209 / browser-service](../../../../browser-image/docs/adr/ADR-20261209-browser-service.md) 의 "인증" 에 2026-12-09 개정 줄과 기각한 대안을 더한다. [ADR-20261207 / browser-image-headful](../../../../browser-image/docs/adr/ADR-20261207-browser-image-headful.md) 의 "값을 넘기는 길" 에도 개정 줄을 더한다. DECISION1 의 KEK 가 없는 설치는 [ADR-20261120 / server-secret](../../../adr/ADR-20261120-server-secret.md) 에 개정 줄을 더한다 | 이 문서의 "열쇠", "인증", "주소" |
+| DECISION4 | architecture | [ADR-20261209 / browser-service](../../../../browser-image/docs/adr/ADR-20261209-browser-service.md) 의 "기록" 에 2026-12-09 개정 줄을 더한다 | 이 문서의 "동작 기록" |
 | DECISION5, DECISION7, DECISION8, DECISION9, DECISION10, DECISION12, DECISION14 | architecture | 필요 없음. 위 ADR 의 "기록", "서비스 장애", "옮기는 방법" 을 구현하는 값과 자리의 선택이고 한 곳의 코드와 설정으로 되돌린다 | 이 문서 |
 | DECISION6, DECISION13 | domain-policy | 필요 없음. 스펙이 범위 절에서 기술 설계로 넘긴 질문의 답과 그 뒤의 잠금이다. 스펙 머리의 고침 줄이 REQ12 와 DECISION14 에서 바뀌는 곳을 가리킨다 | 이 문서의 "버전 맞추기" |
 | DECISION11 | architecture | 필요 없음. 2026-12-17 사용자 결정으로 플러그인 전용 동작을 이식하는 단계를 대체했다 | 이 문서의 "2단계 이후의 경계" |
 | DECISION15 | architecture | 필요 없음. Playwright 연결의 구현 방식이고 기존 인증 경계와 외부 계약을 유지한다 | [Playwright 연결과 이미지 실측](#playwright-연결과-이미지-실측) |
 | DECISION16 | architecture | 필요 없음. 창 관리 코드를 옮기는 순서와 원격 화면이 계속 연결되기 위한 임시 경로를 정한다 | [2단계 읽는 동작](#2단계-읽는-동작) |
-| DECISION17, DECISION21 | architecture | [ADR-20261209 / browser-service](../../../adr/ADR-20261209-browser-service.md) 의 "승인한 묶음 조작" 에 2026-12-10 개정 줄을 더한다. 스펙 머리의 고침 줄이 REQ3 과 REQ4 에서 바뀌는 곳을 가리킨다 | [3단계 바꾸는 동작](#3단계-바꾸는-동작) |
+| DECISION17, DECISION21 | architecture | [ADR-20261209 / browser-service](../../../../browser-image/docs/adr/ADR-20261209-browser-service.md) 의 "승인한 묶음 조작" 에 2026-12-10 개정 줄을 더한다. 스펙 머리의 고침 줄이 REQ3 과 REQ4 에서 바뀌는 곳을 가리킨다 | [3단계 바꾸는 동작](#3단계-바꾸는-동작) |
 | DECISION18, DECISION19, DECISION20, DECISION22, DECISION23, DECISION24, DECISION25 | architecture | 필요 없음. 위 ADR 의 "서비스의 바탕", "승인한 묶음 조작", "서비스 장애" 를 구현하는 동작의 모양과 값이고 한 곳의 코드로 되돌린다 | [3단계 바꾸는 동작](#3단계-바꾸는-동작) |
-| DECISION28, DECISION32 | architecture | [ADR-20261209 / browser-service](../../../adr/ADR-20261209-browser-service.md) 의 "도구 정의" 에 2026-12-12 개정 줄을 더한다. 스펙 머리의 고침 줄이 REQ5 와 DECISION7 에서 바뀌는 곳을 가리킨다 | [4단계 도구 정의](#4단계-도구-정의) |
+| DECISION28, DECISION32 | architecture | [ADR-20261209 / browser-service](../../../../browser-image/docs/adr/ADR-20261209-browser-service.md) 의 "도구 정의" 에 2026-12-12 개정 줄을 더한다. 스펙 머리의 고침 줄이 REQ5 와 DECISION7 에서 바뀌는 곳을 가리킨다 | [4단계 도구 정의](#4단계-도구-정의) |
 | DECISION26, DECISION27, DECISION29, DECISION30, DECISION31, DECISION33, DECISION34, DECISION35 | architecture | 필요 없음. 위 ADR 의 "도구 정의"(원본은 TypeScript 한 곳, Control Plane 은 안전 표를 갖고 표에 없는 도구를 거절한다)를 구현하는 파일의 자리와 표의 값이고 한 곳의 코드로 되돌린다 | [4단계 도구 정의](#4단계-도구-정의) |
-| DECISION36, DECISION37, DECISION38, DECISION39, DECISION40 | architecture | [ADR-20261209 / browser-service](../../../adr/ADR-20261209-browser-service.md) 의 2026-12-13 개정 줄에 원격 화면의 전송, 차지 전환, 버전 경계와 확인 창 구독을 연결한다 | [5단계 원격 화면](#5단계-원격-화면) |
-| DECISION41 | architecture | [ADR-20261209 / browser-service](../../../adr/ADR-20261209-browser-service.md)의 2026-12-13 개정 줄에 로그인 화면 읽기를 포함한 요청과 응답의 봉인 범위를 적었다 | [6단계 로그인 값 넣기](#6단계-로그인-값-넣기) |
+| DECISION36, DECISION37, DECISION38, DECISION39, DECISION40 | architecture | [ADR-20261209 / browser-service](../../../../browser-image/docs/adr/ADR-20261209-browser-service.md) 의 2026-12-13 개정 줄에 원격 화면의 전송, 차지 전환, 버전 경계와 확인 창 구독을 연결한다 | [5단계 원격 화면](#5단계-원격-화면) |
+| DECISION41 | architecture | [ADR-20261209 / browser-service](../../../../browser-image/docs/adr/ADR-20261209-browser-service.md)의 2026-12-13 개정 줄에 로그인 화면 읽기를 포함한 요청과 응답의 봉인 범위를 적었다 | [6단계 로그인 값 넣기](#6단계-로그인-값-넣기) |
 | DECISION43 | architecture | 필요 없음. 위 ADR 의 범위(Control Plane 이 Chromium 에 직접 연결하는 길을 남기지 않는다)를 구현하는 동작의 모양이고 한 곳의 코드로 되돌린다 | [8단계 옛 길 닫기](#8단계-옛-길-닫기) |
 | DECISION44 | architecture | 필요 없음. DECISION40 의 연결을 쓰는 동작의 모양이고 요청의 `closeAlerts` 칸 하나로 되돌린다 | [사이트가 띄운 창](#사이트가-띄운-창) |
 

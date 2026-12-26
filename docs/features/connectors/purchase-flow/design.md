@@ -313,7 +313,7 @@ PR 7의 동의 상황은 로컬 스택의 일반 대화에서 모의 판매처�
 
 **`approval_resume` 이 고르는 줄.** PR4a 에서 선택 인자 `offer`(카드 공개 번호)를 더한다. 맡김의 `task` 에 카드 번호가 들어 쇼핑 담당이 그 번호를 넣는다. `offer` 가 있으면 그 카드의 승인 줄(없으면 새로 연다)만 본다. 없으면 지금처럼 그 대화에서 가장 최근의 `WAITING` 줄을 먼저 보고, 없을 때 승인 줄이 없는 가장 최근의 `CHOSEN` 카드를 본다. 여러 카드가 동시에 `CHOSEN` 이어도 카드마다 승인 줄이 따로라 서로 섞이지 않는다.
 
-**깨우기.** 승인 카드로 시작한 `start` 가 `NAVIGATE` 로 끝나면 지금 범용 승인 카드의 자동 turn([ADR-20261201 / browser-approval-wake](../../../../backend/docs/adr/ADR-20261201-browser-approval-wake.md) 의 `BrowserApprovalWake`)과 같은 길로 그 대화의 turn 을 연다. 입력은 Control Plane 이 정한 글이고 탭 번호와 승인한 상품, 옵션, 수량을 담는다. 사람이 없는 트리에서는 열지 않는다(시작부터 사람이 연 대화뿐이다).
+**깨우기.** 승인 카드로 시작한 `start` 가 `NAVIGATE` 로 끝나면 범용 승인 카드의 자동 turn(`BrowserApprovalWake`)과 같은 길로 그 대화의 turn 을 연다. 입력은 Control Plane 이 정한 글이고 탭 번호와 승인한 상품, 옵션, 수량을 담는다. 사람이 없는 트리에서는 열지 않는다(시작부터 사람이 연 대화뿐이다).
 
 ### PR2 판매처 목록과 사진
 

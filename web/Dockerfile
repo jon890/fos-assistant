@@ -70,6 +70,7 @@ COPY --from=repo --chmod=755 docs /app/dev-docs/docs
 COPY --from=repo --chmod=755 backend/docs /app/dev-docs/backend/docs
 COPY --from=repo --chmod=755 web/docs /app/dev-docs/web/docs
 COPY --from=repo --chmod=755 hermes/docs /app/dev-docs/hermes/docs
+COPY --from=repo --chmod=755 browser-image/docs /app/dev-docs/browser-image/docs
 # 플러그인 하나에만 속한 ADR 이다. 플러그인 폴더의 다른 파일은 복사하지 않는다.
 COPY --from=repo --chmod=755 connectors/career/docs /app/dev-docs/connectors/career/docs
 COPY --from=repo --chmod=755 connectors/gmail/docs /app/dev-docs/connectors/gmail/docs

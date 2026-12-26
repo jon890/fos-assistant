@@ -433,7 +433,7 @@ stateDiagram-v2
 | Control Plane 브라우저 도구(`McpBrowserTabTools` 등) | 같다 |
 | 기다리는 도구 `browser_turn_wait`(새 MCP 도구) | 차례가 오거나 `assistant.browser-turn.wait-max` 가 지날 때까지 기다린다. 상한은 `agent_status` 의 기다림 상한처럼 짧게 둔다(20초 안팎). 그 답의 작업 과정에는 기다리는 동안 `브라우저 차례를 기다리고 있어요` 가, 상한이 지나 끝난 호출 줄마다 `브라우저 차례를 기다렸어요 · 앞에 N건` 이 보인다. 모델이 되풀이해 부르므로 건수는 20초마다 새로 보인다. 도구 줄의 덧붙임 글은 끝난 줄에만 붙어서, 기다리는 줄에는 건수가 없다. 차례가 오면 그 열쇠에 맡겨 두어 다음 호출이 받게 한다. 시간이 지나면 "아직 차례가 아니다. 다시 부른다" 를 답한다 |
 
-`browser_turn_wait` 이 기다리는 동안은 같은 profile 의 다른 Control Plane MCP 호출이 뒤에 선다(fos-ctx 의 "호출은 profile 마다 하나씩 나간다"). profile 을 여럿이 함께 쓰면 다른 사용자의 실행도 그만큼 늦는다. 상한을 짧게 두어 한 번에 막는 시간을 줄이고, 이 위험과 대안은 [ADR-20261205 / browser-turn](../../../../backend/docs/adr/ADR-20261205-browser-turn.md)이 갖는다(DECISION12).
+`browser_turn_wait` 이 기다리는 동안은 같은 profile 의 다른 Control Plane MCP 호출이 뒤에 선다(fos-ctx 의 "호출은 profile 마다 하나씩 나간다"). profile 을 여럿이 함께 쓰면 다른 사용자의 실행도 그만큼 늦는다. 상한을 짧게 두어 한 번에 막는 시간을 줄이고, 이 위험과 대안은 [ADR-20261205 / browser-turn](../../../../browser-image/docs/adr/ADR-20261205-browser-turn.md)이 갖는다(DECISION12).
 
 | 차례를 놓는 때 | |
 | --- | --- |
@@ -636,7 +636,7 @@ PR1-3 이 상한에 가까워 plan 이 도구 켜기와 문서를 뗐고, 구현
 | --- | --- | --- | --- |
 | Control Plane 이 비서가 정한 하위 작업 목록과 앞뒤를 저장해 차례대로 시작한다 | architecture | PR1-1 이 backend ADR 을 새로 쓰고 [ADR-20261204 / agent-boundary](../../../adr/ADR-20261204-agent-boundary.md) 의 "workflow engine 이 되지 않는다" 를 부분 대체로 적는다. 스펙 DECISION10 이 비서를 다시 부르지 않고 저절로 시작하기를 골라 생긴 결정이다 | 이 설계의 "차례 정하기", 코드 |
 | 맡긴 일의 결과는 일 하나가 모두 끝났을 때 결과 답 하나로 전한다 | architecture | PR1-3 이 [ADR-20261204 / work-result-answer](../../../../backend/docs/adr/ADR-20261204-work-result-answer.md) 를 쓰고 [ADR-040](../../../../backend/docs/adr/ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md) 과 ADR-075 를 부분 대체로 적었다. 맡긴 답의 기다림을 일 단위로 바꾼 PR1-6 이 [ADR-20261121 / delegate-wait](../../../../backend/docs/adr/ADR-20261121-delegate-wait.md) 에 부분 대체 개정 줄을 적었다 | 이 설계의 "일 하나의 결과 답" |
-| 브라우저를 쓰는 실행은 사용자마다 한 줄에 서서 한 건씩 쓴다 | architecture | [ADR-20261205 / browser-turn](../../../../backend/docs/adr/ADR-20261205-browser-turn.md). 판정 자리와 메모리 줄, 짧게 기다리는 도구를 고른 까닭과 같은 profile 호출이 뒤에 서는 위험, 차례(5분)와 로그인 탭(10분)이 따로인 까닭을 남긴다. [ADR-20261116 / browser-lock](../../../adr/ADR-20261116-browser-lock.md) 의 사람 잠금은 그대로이고 차례 줄 밖이다 | 이 설계의 "브라우저 차례(PR3)" |
+| 브라우저를 쓰는 실행은 사용자마다 한 줄에 서서 한 건씩 쓴다 | architecture | [ADR-20261205 / browser-turn](../../../../browser-image/docs/adr/ADR-20261205-browser-turn.md). 판정 자리와 메모리 줄, 짧게 기다리는 도구를 고른 까닭과 같은 profile 호출이 뒤에 서는 위험, 차례(5분)와 로그인 탭(10분)이 따로인 까닭을 남긴다. [ADR-20261116 / browser-lock](../../../adr/ADR-20261116-browser-lock.md) 의 사람 잠금은 그대로이고 차례 줄 밖이다 | 이 설계의 "브라우저 차례(PR3)" |
 | 비서 답의 로그인을 마치면 사용자 메시지 없이 같은 답이 이어진다 | architecture | 필요 없음. 지금 읽기 전용 대화가 쓰는 서버 이어 가기 길을 모든 대화로 넓히는 것이고 새 경계나 계약을 만들지 않는다 | [대화 안 로그인](../../browser/in-chat-login/README.md) |
 | 하위 작업을 새 테이블 한 줄로 둔다 | architecture | 필요 없음. 테이블을 더하는 기준과 DECISION1 의 근거로 충분하고 [`data-schema.md`](../../../../backend/docs/data-schema.md) 가 칸을 갖는다 | `data-schema.md` |
 

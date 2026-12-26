@@ -183,7 +183,7 @@ PR11 은 카드를 접은 뒤의 진행을 서버로 옮긴다. 경계는 그대
 
 계정 설정(`myaccount.google.com`, `account.apple.com`, `account.microsoft.com`)과 비밀번호 관리자에서는 저장과 자동 입력을 막는다. 같은 호스트에서 비밀번호 칸이 둘이거나 새 비밀번호 표시가 있으면 `UNKNOWN` 으로 판정한다. 비밀번호를 다시 확인하는 화면은 설계 DECISION4 에 따라 막는다.
 
-2026-12-02 에 브라우저 도구에서 기본 목록을 없앴다. 로그인 정보 저장과 자동 입력에 적용하는 사이트 판정은 이전과 같다. [브라우저 결정 기록](../../../adr/ADR-20261128-agent-browser.md)
+2026-12-02 에 브라우저 도구에서 기본 목록을 없앴다. 로그인 정보 저장과 자동 입력에 적용하는 사이트 판정은 이전과 같다. [브라우저 결정 기록](../../../../browser-image/docs/adr/ADR-20261128-agent-browser.md)
 
 ### PR1 로그인 탭과 잠금
 
@@ -256,7 +256,7 @@ PR11 은 카드를 접은 뒤의 진행을 서버로 옮긴다. 경계는 그대
 
 개정(사용자 2026-12-03): 이 자리의 옆 패널 서술은 바뀌었다. 묻는 카드, 맡긴 일 카드, 넘기기 카드, 승인 카드는 패널에 그리지 않고 늘 대화 흐름(그 답 아래, 답이 화면에 없으면 대화 맨 아래)에 그린다. 기본 대화의 "다른 대화에서 기다리는 것" 은 대화 맨 아래 한 줄이 그 대화로 데려가고, 그 대화에서 처리한다. 지금 동작은 [확인할 카드는 대화 흐름에 두기](../../chat/chat-flow-only/README.md) 가 갖는다.
 
-개정(todo-screen 스펙 2026-12-04): 옆 패널은 없어졌다. 로그인이 아닌 넘기기의 원격 화면도 로그인 카드처럼 그 카드 자리에 펼치고, 1024px 미만은 전체 화면으로 덮는다. 구조는 [할 일 화면 설계](../../chat/todo-screen/design.md) 의 "넘기기 원격 화면(PR2)" 이, 결정은 [ADR-20261210 / handoff-stage](../../../../web/docs/adr/ADR-20261210-handoff-stage.md) 가 갖는다.
+개정(todo-screen 스펙 2026-12-04): 옆 패널은 없어졌다. 로그인이 아닌 넘기기의 원격 화면도 로그인 카드처럼 그 카드 자리에 펼치고, 1024px 미만은 전체 화면으로 덮는다. 구조는 [할 일 화면 설계](../../chat/todo-screen/design.md) 의 "넘기기 원격 화면(PR2)" 이, 결정은 [넘겨받은 화면의 규칙](../handoff-screen/README.md#정한-규칙) 이 갖는다.
 
 #### 자리를 옮겨도 남는 카드
 
@@ -387,7 +387,7 @@ PR8a3 개정(2026-12-06): 플러그인의 넘기기 결과 글은 사람에게 "
 `relogin` 칸은 서명에 넣지 않는다. 바꿔 보내도 기다리는 시간만 달라지고 줄과 탭은 서명한 칸으로만 정한다.
 fos-ctx 가 먼저 끊어 응답을 쓰지 못한 것은 Control Plane 이 알아채지 못한다. 넘기기는 `RELOGGED` 로 닫혀 카드와 대기 메시지가 없다. 두 상한의 차이(5초)로 막는 알려진 한계다.
 닫은 까닭 `RELOGGED` 는 맡긴 일 카드의 끝 상태 판정에서 `PLUGIN_SUCCEEDED` 처럼 「사람 손이 필요 없었다」 로 읽는다.
-이 기다림은 [ADR-20261111 / connector-handoff](../../../adr/ADR-20261111-connector-handoff.md) 가 버린 「실행을 멈추고 사람을 기다린다」 와 다르다. 사람이 아니라 Control Plane 의 일을 상한(25초) 안에서만 기다리고, 넘으면 그 ADR 의 길(카드와 다음 turn)로 간다. 기다리는 동안 그 실행의 thread pool 자리를 쥐는 것은 감당한다.
+이 기다림은 [ADR-20261111 / connector-handoff](../../../../browser-image/docs/adr/ADR-20261111-connector-handoff.md) 가 버린 「실행을 멈추고 사람을 기다린다」 와 다르다. 사람이 아니라 Control Plane 의 일을 상한(25초) 안에서만 기다리고, 넘으면 그 ADR 의 길(카드와 다음 turn)로 간다. 기다리는 동안 그 실행의 thread pool 자리를 쥐는 것은 감당한다.
 
 **에이전트 도구.** 포트 `BrowserLoginRequests` 를 구현한 `connector.action` 이 줄을 적기 전에 `attempt` 를 부른다. 따로 상한을 두지 않고 운전기의 단계별 상한(15초) 안에서 기다린다. 결과가 `DONE` 이면 카드와 알림 줄 없이 멈춘 탭을 새로 고치고, `mcp` 가 같은 탭을 다시 읽어 지금처럼 화면 글을 돌려준다. 읽기, 화면 조작, 사진이 같은 읽기 단계를 지나므로 셋 다 같다. `NO_LOGIN_SCREEN` 이면 줄도 알림 줄도 없이 로그인 탭을 닫고 멈춘 탭을 새로 고친 뒤(`refreshed`) 같은 탭을 다시 읽는다. 로그인 칸이 사라졌으면 모델이 그 화면을 읽고 이어 가고, 다시 로그인 화면이면 같은 작업의 재로그인 기회가 남은 경우에만 다시 로그인하고 그 밖에는 카드와 화면 글을 준다. 사이트 연결의 탭이면 [대화로 하는 서비스 연결 설계](../../connectors/chat-service-connection/design.md) 의 "PR2 연결 도구" 에서 로그인 화면이 아닐 때처럼 `not_login_page` 로 답한다. 아니면(`SETTLED` 포함) PR1 처럼 줄을 적고 정해 둔 결과를 주며, 카드는 "PR3 꺼내기 전 확인" 의 결과 표대로 로그인 탭을 이어받는다. MCP 호출 상한(300초) 안이고, Control Plane 의 도구라 감싸기 문제가 없다(설계 DECISION11).
 
@@ -689,7 +689,7 @@ PR6, PR7 이 함께 고칠 다른 문서다. 그 기능의 PR 이 먼저 머지�
 
 ### 2026-12-04 개정: 판단은 모델, 경계는 코드
 
-스펙 DECISION63 부터 DECISION90 이다. **로그인 화면인지, 어떤 방법이 있는지, 지금 어느 단계인지, 끝났는지는 Control Plane 이 부르는 모델이 화면 요약을 읽고 정한다. 코드는 넣는 곳과 누르는 단추의 경계만 본다**. 비서가 로그인 화면을 직접 다루는 새 결정([ADR-20261223 / assistant-login-loop](../../../adr/ADR-20261223-assistant-login-loop.md))은 아직 구현하지 않았다.
+스펙 DECISION63 부터 DECISION90 이다. **로그인 화면인지, 어떤 방법이 있는지, 지금 어느 단계인지, 끝났는지는 Control Plane 이 부르는 모델이 화면 요약을 읽고 정한다. 코드는 넣는 곳과 누르는 단추의 경계만 본다**. 비서가 로그인 화면을 직접 다루는 새 결정([ADR-20261223 / assistant-login-loop](../../../../browser-image/docs/adr/ADR-20261223-assistant-login-loop.md))은 아직 구현하지 않았다.
 지금 코드에서 무엇을 바꾸고 무엇을 남기는지는 아래와 같다.
 
 | 지금 코드 | PR8, PR9 뒤 |
@@ -1761,7 +1761,7 @@ PR8 은 배포 뒤 사람 계정 확인에서 LinkedIn(칸과 "Apple로 로그�
 | DECISION16 | 운영 끄기 값 | `assistant.browser.saved-login-enabled`, 기본 켜짐 | 작성자 | 스펙 DECISION15 의 새 값이다. 문제가 날 때 끄는 값이라 평소에는 켜 둔다 |
 | DECISION17 | Chrome 비밀번호 저장 끄기 | 운영 이미지의 Chrome 정책으로 끄고, 프로필 저장소가 켜기 전에 프로필의 저장 비밀번호 파일을 지운다 | 작성자 | Chrome 이 고쳐 쓰는 설정 파일은 건드리지 않는다는 지금 규칙([사용자 브라우저](../user-browser/flow.md) "로그인 유지")을 지킨다. 이미지 설정은 운영 값이라 운영 저장소가 갖는다 |
 | DECISION18 | 계정 로그인 화면에서 멈춘 에이전트 도구 | 그 호스트에서도 판정 식을 돌려 로그인 단계면 로그인 신호를 낸다. 계정 관리 화면은 신호를 내지 않는다. 2026-12-02 에 도구의 기본 막는 목록이 없어져 계정 관리 화면은 그대로 읽히고, 그룹이 막은 사이트만 `blocked_site` 다. 2026-12-05 개정: 로그인 신호의 결과에도 읽은 화면 글을 함께 준다("PR1 에이전트 도구의 로그인 신호") | 작성자 | 네이버 로그인 화면은 막는 사이트라 지금은 에이전트 도구가 막힘으로 끝나 카드가 뜨지 않는다. 판정 식은 화면 글을 돌려주지 않아 막는 사이트의 기준(화면 글이 모델에 가지 않음)을 지킨다. 주소만 보면 같은 호스트의 계정 관리 화면에도 카드와 막음 알림이 뜬다 |
-| DECISION19 | 카드 문구의 자리 | 웹이 단계와 `notice` 코드로 정해 둔 문구를 그린다 | 작성자 | 모델이 쓴 글로 카드를 그리지 않는다는 넘기기 계약([ADR-20261111 / connector-handoff](../../../adr/ADR-20261111-connector-handoff.md))과 같다 |
+| DECISION19 | 카드 문구의 자리 | 웹이 단계와 `notice` 코드로 정해 둔 문구를 그린다 | 작성자 | 모델이 쓴 글로 카드를 그리지 않는다는 넘기기 계약([ADR-20261111 / connector-handoff](../../../../browser-image/docs/adr/ADR-20261111-connector-handoff.md))과 같다 |
 | DECISION20 | 저장값을 넣는 호스트 | 저장할 때의 로그인 호스트(`login_host`) 하나. 사이트 아래 다른 호스트에는 넣지 않는다 | 작성자 | 스펙 DECISION5 의 "사이트 아래 호스트" 보다 좁힌다. 같은 등록 도메인 아래 결제 호스트(`pay.naver.com`)나 사용자 글이 올라가는 호스트에 같은 모양의 양식이 있으면 값이 들어갈 수 있다. 2026-12-04 개정(PR9): 줄의 등록 도메인 아래로 넓히고 `login_host` 는 기록으로만 둔다(설계 DECISION45, 스펙 DECISION73) |
 | DECISION21 | 인증번호 단계의 칸 | `one-time-code` 와 인증번호 이름 규칙만. 로그인 호스트에서만, 막는 사이트에서는 없다 | 작성자 | `browser-image/service/page-read.ts` 의 비밀 칸 규칙은 카드 번호와 결제 비밀번호까지 잡는다. 결제 중 비밀번호는 스펙이 뒤로 미뤘다 |
 | DECISION22 | 연결 token 을 비서가 대신 만드는가 | 만들지 않는다. 대화 카드의 단추 연결이나 사람이 만든 값을 붙여 넣는 칸만 둔다 | 작성자 | token 을 만드는 화면은 계정 설정이라 스펙 DECISION29 가 막는 화면이고, GitHub 은 그 화면에서 비밀번호나 2단계 인증의 다시 확인을 요구한다. 대신 만들면 token 의 권한과 기한을 비서가 고르게 되어, 계정 전체를 다룰 수 있는 비밀번호를 비서가 쓰는 범위가 로그인에서 계정 관리로 넓어진다. 단추 연결은 권한이 앱 등록에서 정해지고 사람이 서비스 화면에서 승인한다 |
@@ -1839,8 +1839,8 @@ PR8 은 배포 뒤 사람 계정 확인에서 LinkedIn(칸과 "Apple로 로그�
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
 | 설계 DECISION5, DECISION8, DECISION9, DECISION20 과 스펙 DECISION1, DECISION4, DECISION6, DECISION29, DECISION34, DECISION37 | architecture | PR2 에서 루트 `docs/adr/` 에 새 ADR 을 쓴다. 사용자 비밀번호를 데이터베이스에 암호문으로 두고 Control Plane 만 새로 연 로그인 탭의 칸에 넣으며 꺼낼 때마다 기록하는 결정이다 | 이 문서의 「PR1 로그인 탭과 잠금」, 「PR2 저장 표」, 「PR2 사용 기록」 |
-| 설계 DECISION10 | architecture | PR3 에서 [ADR-20261111 / connector-handoff](../../../adr/ADR-20261111-connector-handoff.md) 의 알리는 곳 행에 대체된 부분을 적는다 | 이 문서의 "PR3 같은 실행 안에서 이어 가기" |
-| 스펙 DECISION45, DECISION46 | architecture | PR5 에서 [ADR-20261111 / connector-handoff](../../../adr/ADR-20261111-connector-handoff.md) 의 결과 모양 행에 탭 없는 `connection` 을 더한다 | 이 문서의 「PR5 연결 칸을 대화에서 받기」 |
+| 설계 DECISION10 | architecture | PR3 에서 [ADR-20261111 / connector-handoff](../../../../browser-image/docs/adr/ADR-20261111-connector-handoff.md) 의 알리는 곳 행에 대체된 부분을 적는다 | 이 문서의 "PR3 같은 실행 안에서 이어 가기" |
+| 스펙 DECISION45, DECISION46 | architecture | PR5 에서 [ADR-20261111 / connector-handoff](../../../../browser-image/docs/adr/ADR-20261111-connector-handoff.md) 의 결과 모양 행에 탭 없는 `connection` 을 더한다 | 이 문서의 「PR5 연결 칸을 대화에서 받기」 |
 | 설계 DECISION1~DECISION4, DECISION6, DECISION7, DECISION11~DECISION19, DECISION21, DECISION22 | architecture | 필요 없음. 지금 모듈과 넘기기 계약 안의 배치와 값이다 | 이 문서의 각 절 |
 | 설계 DECISION27 과 스펙 DECISION58 | architecture | PR7a 에서 [ADR-20261201 / saved-login](../../../adr/ADR-20261201-saved-login.md) 의 "넣는 곳" 에 개정 줄을 더한다. 사람이 고른 간편 로그인 단추로 로그인 탭이 연 팝업과 새 탭에도 넣는다는 것이다 | 이 문서의 "PR7 고른 단추와 새 탭, 팝업" |
 | 설계 DECISION23~DECISION26, DECISION28~DECISION30 과 스펙 DECISION50~DECISION57, DECISION59~DECISION62 | architecture | 필요 없음. 로그인 카드와 운전기, 저장 줄 안의 배치와 값이다. 화면 글을 읽는 범위는 설계 DECISION3 의 개정 줄과 DECISION23 이 갖는다 | 이 문서의 "PR6 승인 화면 읽기" 부터 "PR6, PR7 나눔과 순서" |

@@ -2,7 +2,7 @@
 
 확인: 2026-11-20
 
-2026-12-24 개정: 브라우저 중계 서명 비밀을 뺐다. [ADR-20261209 / browser-service](../../../adr/ADR-20261209-browser-service.md) 로 중계가 없어져 그 비밀을 쓰는 곳이 없다(이슈 [#2074](https://github.com/jon890/fos-assistant/issues/2074)). REQ18, DECISION20, DECISION25 와 REQ9 의 가져오기는 더 이상 쓰지 않고, 아래 결정 표의 중계 서명 비밀은 그때의 기록이다. 데이터베이스에 남은 `browser_gateway` 줄은 읽지 않는다.
+2026-12-24 개정: 브라우저 중계 서명 비밀을 뺐다. [ADR-20261209 / browser-service](../../../../browser-image/docs/adr/ADR-20261209-browser-service.md) 로 중계가 없어져 그 비밀을 쓰는 곳이 없다(이슈 [#2074](https://github.com/jon890/fos-assistant/issues/2074)). REQ18, DECISION20, DECISION25 와 REQ9 의 가져오기는 더 이상 쓰지 않고, 아래 결정 표의 중계 서명 비밀은 그때의 기록이다. 데이터베이스에 남은 `browser_gateway` 줄은 읽지 않는다.
 
 ## 목표
 

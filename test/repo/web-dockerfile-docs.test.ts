@@ -41,6 +41,7 @@ test("web Dockerfile 의 실행 단계는 repo 문맥에서 공개 문서만 같
       "backend/docs",
       "web/docs",
       "hermes/docs",
+      "browser-image/docs",
       "connectors/career/docs",
       "connectors/gmail/docs",
       "connectors/google-calendar/docs",
