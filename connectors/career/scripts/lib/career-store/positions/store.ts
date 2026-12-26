@@ -35,7 +35,13 @@ import {
   type RecommendationResponse,
   type StoredCompanyEvidence,
 } from "./schema.ts";
-import { PositionsService } from "./service.ts";
+import { AnalysisService } from "./analysis-service.ts";
+import { CollectionService } from "./collection-service.ts";
+import { CompanyTierService } from "./company-tier-service.ts";
+import { ExclusionService } from "./exclusion-service.ts";
+import { PolicyService } from "./policy-service.ts";
+import { PreferenceService } from "./preference-service.ts";
+import { RecommendationService } from "./recommendation-service.ts";
 
 /**
  * 공고 추천의 저장 모듈이다. 커리어 Backend 의 HTTP 경로 하나가 메서드 하나이고
@@ -44,10 +50,22 @@ import { PositionsService } from "./service.ts";
  * 쓰기 메서드는 본문을 계약 schema 로 검사하고, 같은 멱등 키의 재전송에는 처음 응답을 돌려준다.
  */
 export class PositionStore {
-  private readonly service: PositionsService;
+  private readonly analyses: AnalysisService;
+  private readonly collections: CollectionService;
+  private readonly companyTiers: CompanyTierService;
+  private readonly exclusions: ExclusionService;
+  private readonly policies: PolicyService;
+  private readonly preferences: PreferenceService;
+  private readonly recommendations: RecommendationService;
 
   constructor(private readonly db: CareerDatabase) {
-    this.service = new PositionsService(db);
+    this.analyses = new AnalysisService(db);
+    this.collections = new CollectionService(db);
+    this.companyTiers = new CompanyTierService(db);
+    this.exclusions = new ExclusionService(db);
+    this.policies = new PolicyService(db);
+    this.preferences = new PreferenceService(db);
+    this.recommendations = new RecommendationService(db);
   }
 
   /** 이번 기준으로 새로 분석할 수 있는 공고의 후보 id 다. 저장하지 않고 읽기만 한다. */
@@ -55,7 +73,7 @@ export class PositionStore {
     postings: PostingCandidate[],
     candidateContextVersion: string,
   ): Promise<string[]> {
-    return this.service.listAnalyzableCandidateIds(
+    return this.collections.listAnalyzableCandidateIds(
       postings,
       candidateContextVersion,
     );
@@ -68,7 +86,7 @@ export class PositionStore {
   ): Promise<PositionPreparationResponse> {
     return runWithReceipt(this.db, idempotencyKey, body, 201, async () =>
       positionPreparationResponseSchema.parse(
-        await this.service.saveCollection(
+        await this.collections.saveCollection(
           parseRequest(collectionRequestSchema, body),
         ),
       ),
@@ -84,7 +102,7 @@ export class PositionStore {
     const body = { schemaVersion: 1, candidateOrder };
     return runWithReceipt(this.db, idempotencyKey, body, 201, async () =>
       analysisQueueResponseSchema.parse(
-        await this.service.createPositionAnalysisRun(
+        await this.analyses.createPositionAnalysisRun(
           collectionRunId,
           parseRequest(analysisRunRequestSchema, body).candidateOrder,
         ),
@@ -100,7 +118,7 @@ export class PositionStore {
   ): Promise<CompanyTierResultsResponse> {
     return runWithReceipt(this.db, idempotencyKey, body, 200, async () =>
       companyTierResultsResponseSchema.parse(
-        await this.service.saveCompanyTierResults(
+        await this.companyTiers.saveCompanyTierResults(
           companyTierRunId,
           parseRequest(companyTierResultsRequestSchema, body),
         ),
@@ -116,7 +134,7 @@ export class PositionStore {
   ): Promise<AnalysisResultsResponse> {
     return runWithReceipt(this.db, idempotencyKey, body, 200, async () =>
       analysisResultsResponseSchema.parse(
-        await this.service.saveAnalysisResults(
+        await this.analyses.saveAnalysisResults(
           analysisRunId,
           parseRequest(analysisResultsRequestSchema, body),
         ),
@@ -139,7 +157,7 @@ export class PositionStore {
         );
       }
       return recommendationResponseSchema.parse(
-        await this.service.createRecommendation(analysisRunId),
+        await this.recommendations.createRecommendation(analysisRunId),
       );
     });
   }
@@ -150,7 +168,7 @@ export class PositionStore {
   ): Promise<AnalysisQueueResponse | RecommendationResponse> {
     return z
       .union([analysisQueueResponseSchema, recommendationResponseSchema])
-      .parse(await this.service.getRun(runId));
+      .parse(await this.recommendations.getRun(runId));
   }
 
   /** `PUT /analysis-policy` */
@@ -160,7 +178,7 @@ export class PositionStore {
   ): Promise<AnalysisPolicy> {
     return runWithReceipt(this.db, idempotencyKey, body, 200, async () =>
       analysisPolicySchema.parse(
-        await this.service.configurePolicy(
+        await this.policies.configurePolicy(
           parseRequest(analysisPolicySchema, body),
         ),
       ),
@@ -169,19 +187,19 @@ export class PositionStore {
 
   /** `GET /analysis-policy` */
   async getAnalysisPolicy(): Promise<AnalysisPolicy> {
-    return analysisPolicySchema.parse(await this.service.getPolicy());
+    return analysisPolicySchema.parse(await this.policies.getPolicy());
   }
 
   /** 사용자가 분석 정책을 정한 적이 있는지 알려 준다. 없으면 실행은 기본값을 쓴다. */
   hasAnalysisPolicy(): Promise<boolean> {
-    return this.service.hasPolicy();
+    return this.policies.hasPolicy();
   }
 
   /** `GET /company-preferences` */
   async listCompanyPreferences(): Promise<CompanyPreference[]> {
     return z
       .array(companyPreferenceSchema)
-      .parse(await this.service.listCompanyPreferences());
+      .parse(await this.preferences.listCompanyPreferences());
   }
 
   /** `PUT /company-preferences/{companyKey}` */
@@ -192,7 +210,7 @@ export class PositionStore {
   ): Promise<CompanyPreference> {
     return runWithReceipt(this.db, idempotencyKey, body, 200, async () =>
       companyPreferenceSchema.parse(
-        await this.service.updateCompanyPreference(
+        await this.preferences.updateCompanyPreference(
           companyKey,
           parseRequest(companyPreferenceUpdateSchema, body),
         ),
@@ -204,7 +222,7 @@ export class PositionStore {
   async getExclusions(): Promise<PositionExclusion[]> {
     return z
       .array(positionExclusionSchema)
-      .parse(await this.service.listExclusions());
+      .parse(await this.exclusions.listExclusions());
   }
 
   /** `PUT /exclusions`. 규칙 전체를 받은 목록으로 바꾸고 바뀐 뒤의 목록을 돌려준다. */
@@ -216,7 +234,7 @@ export class PositionStore {
       z
         .array(positionExclusionSchema)
         .parse(
-          await this.service.replaceExclusions(
+          await this.exclusions.replaceExclusions(
             parseRequest(exclusionsRequestSchema, body),
           ),
         ),
@@ -231,7 +249,7 @@ export class PositionStore {
   ): Promise<CompanyEvidenceSaveResponse> {
     return runWithReceipt(this.db, idempotencyKey, body, 200, async () =>
       companyEvidenceSaveResponseSchema.parse(
-        await this.service.saveCompanyEvidence(
+        await this.companyTiers.saveCompanyEvidence(
           companyTierRunId,
           parseRequest(companyEvidenceRequestSchema, body),
         ),
@@ -245,7 +263,7 @@ export class PositionStore {
   ): Promise<StoredCompanyEvidence[]> {
     return z
       .array(storedCompanyEvidenceSchema)
-      .parse(await this.service.listValidCompanyEvidence(companyKey));
+      .parse(await this.companyTiers.listValidCompanyEvidence(companyKey));
   }
 
   /** `GET /companies/{companyKey}/active-postings` */
@@ -254,6 +272,6 @@ export class PositionStore {
   ): Promise<CompanyActivePosting[]> {
     return z
       .array(companyActivePostingSchema)
-      .parse(await this.service.listActiveCompanyPostings(companyKey));
+      .parse(await this.companyTiers.listActiveCompanyPostings(companyKey));
   }
 }
