@@ -2,12 +2,14 @@
 
 상태: 일부 구현
 
-covers: `backend/core/src/main/java/com/bifos/assistant/browser/bankaccount/`, `backend/core/src/main/java/com/bifos/assistant/mcp/tool/account/`, `docs/features/memory/account-numbers/spec.md`, `docs/features/memory/account-numbers/design.md`, `docs/features/memory/account-numbers/flow.md`
+covers: `backend/core/src/main/java/com/bifos/assistant/browser/bankaccount/`, `backend/core/src/main/java/com/bifos/assistant/mcp/tool/account/`, `web/src/app/api/me/accounts/`, `web/src/components/profile/saved-accounts-card.tsx`, `web/src/components/profile/use-saved-accounts.ts`, `web/src/components/profile/account-form.tsx`, `web/src/components/profile/account-number.tsx`, `web/src/components/profile/account-failure.ts`, `web/src/components/profile/use-wipe-on-leave.ts`, `web/src/lib/saved-accounts.ts`, `web/src/lib/saved-accounts-route.ts`, `docs/features/memory/account-numbers/spec.md`, `docs/features/memory/account-numbers/design.md`, `docs/features/memory/account-numbers/flow.md`
 
 환불받을 계좌나 돈을 받을 계좌를 암호화해 저장해 두고, 비서가 물을 때마다 다시 말하지 않게 하는 기능이다.
 예를 들어 "생활비 계좌로 환불 신청해 줘" 라고 하면 비서는 저장한 계좌 가운데 「생활비」 를 고르고, 번호는 서버가 신청서의 칸에 넣는다. 비서에게는 은행과 별명, 뒤 네 자리만 보인다.
 
-서버의 저장과 `/api/v1/me/accounts` API, 비서 도구 `account_list` 와 `account_save` 의 바로 저장과 이름표 고치기를 구현했다. 도구는 카드의 화면이 들어올 때까지 비서에게 주지 않는다. 처음 볼 코드는 [`BankAccounts`](../../../../backend/core/src/main/java/com/bifos/assistant/browser/bankaccount/application/service/BankAccounts.java) 와 [`McpAccountSaveTool`](../../../../backend/core/src/main/java/com/bifos/assistant/mcp/tool/account/application/service/McpAccountSaveTool.java) 다. 카드와 설정 화면, 칸에 넣기는 아직 없어, 지금은 계좌번호를 기억해 달라고 해도 비서가 거절한다. 거르는 곳은 [기억 저장 기준](../memory-capture-rules/README.md) 의 `MemorySecrets` 다.
+서버의 저장과 `/api/v1/me/accounts` API, 설정의 「내 프로필」(`/settings/profile`)에서 보고 더하고 고치고 지우는 카드, 비서 도구 `account_list` 와 `account_save` 의 바로 저장과 이름표 고치기를 구현했다. 도구는 대화의 카드가 들어올 때까지 비서에게 주지 않는다.
+처음 볼 코드는 서버의 [`BankAccounts`](../../../../backend/core/src/main/java/com/bifos/assistant/browser/bankaccount/application/service/BankAccounts.java), 화면의 [`SavedAccountsCard`](../../../../web/src/components/profile/saved-accounts-card.tsx), 도구의 [`McpAccountSaveTool`](../../../../backend/core/src/main/java/com/bifos/assistant/mcp/tool/account/application/service/McpAccountSaveTool.java) 이다.
+대화의 카드와 칸에 넣기는 아직 없어, 지금은 대화에서 계좌번호를 기억해 달라고 하면 비서가 거절한다. 거르는 곳은 [기억 저장 기준](../memory-capture-rules/README.md) 의 `MemorySecrets` 다.
 
 요구와 결정은 [스펙](spec.md), 지금 흐름과 바꿀 흐름은 [흐름](flow.md), 저장하는 자리와 도구, PR 나눔과 검증할 칸은 [기술 설계](design.md) 가 갖는다.
 
