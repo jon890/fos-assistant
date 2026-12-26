@@ -25,6 +25,10 @@ assistant:
   skill:
     root: /data/skills
     agent-root: /data/skills
+  eval-db:
+    # 비서 DB 와 같은 MySQL 의 다른 DB 다. local-stack.ts 가 만들고 비밀번호를 환경 변수로 준다
+    url: jdbc:mysql://fos-local-mysql:3306/assistant_eval
+    username: assistant_eval
   quality:
     # 운영 묶음에 로컬 시나리오 묶음을 더한 자리다. local-stack.ts 가 기동 전에 채운다
     bundle-location: file:/data/quality-bundles/
