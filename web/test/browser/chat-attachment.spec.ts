@@ -432,7 +432,7 @@ test("31장을 고르면 30장만 올라가고 넘은 것을 알린다", async (
   await expect(page.getByText("사진을 올리지 못했어요.")).toHaveCount(0);
 });
 
-test("사진이 열한 장이 되면 앞 열 장을 먼저 본다고 알리고, 문서는 세지 않으며, 전송은 막지 않는다 @both", async ({
+test("사진이 열한 장이 되면 앞 열 장을 먼저 본다고 알리고, 문서는 세지 않으며, 전송은 막지 않는다", async ({
   page,
 }) => {
   await openNewConversation(page);
