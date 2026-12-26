@@ -137,7 +137,7 @@ export function readFollowUpConfirms(
   );
 }
 
-/** 확인 카드에서 끝내지 않기를 누른다. 할 일은 바뀌지 않는다. 성공하면 변경 사건을 내 카드를 다시 읽게 한다. */
+/** 확인 카드에서 「아직이에요」 를 누른다. 할 일은 바뀌지 않는다. 성공하면 변경 사건을 내 카드를 다시 읽게 한다. */
 export async function keepFollowUpConfirm(
   followUpId: string,
   answerExecutionId: number,
