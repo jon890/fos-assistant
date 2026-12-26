@@ -3052,6 +3052,11 @@ test(
           null,
         ],
         [
+          "초점을 받는 상자 안에서 키마다 체크 칸 하나의 이름표를 단 키패드",
+          `<form>${password}<div tabindex="-1">${[..."1234567890"].map((digit) => `<label for="one" style="display:inline-block;width:36px;height:36px">숫자 ${digit}</label>`).join("")}</div><input type="checkbox" id="one" hidden>${buttons}</form>`,
+          null,
+        ],
+        [
           "라디오 안의 상자 하나에 모은 키패드",
           `<form>${password}<div role="radio"><div onclick="1">${[..."1234567890"].map((digit) => `<div>숫자 ${digit}</div>`).join("")}</div></div>${buttons}</form>`,
           // 라디오 자체는 고를 수 있고 단추 둘은 잠긴다
@@ -3105,6 +3110,14 @@ test(
                   ],
                 ] as const,
             ),
+            [
+              "점수를 제목 줄에 적은 설문 표가 든 양식",
+              `<table><tr>${Array.from({ length: 11 }, (_, i) => `<th>${i}</th>`).join("")}</tr><tr>${'<td><input type="radio" name="score"></td>'.repeat(11)}</tr></table>`,
+            ],
+            [
+              "라디오마다 그림과 글의 이름표를 따로 단 양식",
+              `<div role="radiogroup" tabindex="-1">${[..."가나다라"].map((word, i) => `<input type="radio" name="kind" id="kind${i}"><label for="kind${i}"><img alt="" width="40" height="40"></label><label for="kind${i}">${word}형</label>`).join("")}</div>`,
+            ],
             [
               "단추가 여덟 개인 양식",
               Array.from(

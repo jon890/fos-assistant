@@ -178,17 +178,17 @@ export const pageSecret = ({ submittableAddress, parts, traits }) => {
     const keysIn = (el) => {
       const within = (found) =>
         !!found && found !== el && dom.contains(el, found);
-      // 상자 안의 선택지, 라디오와 체크 칸, 칸마다 하나씩 딸린 이름표는 밖에서 셀 때처럼 뺀다
+      // 상자 안의 선택지, 라디오와 체크 칸, 칸에 딸린 이름표는 밖에서 셀 때처럼 뺀다
       const count = (found) =>
         countIn(el, (each) => {
           if (!found(each)) return false;
           if (within(dom.closest(each, `${toggles},${choices}`))) return false;
           const label = dom.closest(each, "label");
-          return !(
-            within(label) &&
-            labels(each) &&
-            dom.get(label, "control").labels?.length === 1
-          );
+          if (!within(label) || !labels(each)) return true;
+          // 라디오와 체크 칸에는 그림과 글의 이름표를 따로 달기도 한다
+          const control = dom.get(label, "control");
+          const most = dom.matches(control, toggles) ? MIN_KEYS - 1 : 1;
+          return !(control.labels?.length <= most);
         });
       const inner = count(keyLike);
       return Math.max(
@@ -266,10 +266,10 @@ export const pageSecret = ({ submittableAddress, parts, traits }) => {
         continue;
       }
       const words = wordsOf(el);
+      if (words.length > 8 || dom.matches(el, "legend,th")) continue;
       // 0 부터 9 까지 모두 있는지는 제목 칸이 있는 표 안에서도 본다
       if (/^[0-9]$/.test(words)) digits.add(words);
-      if (words.length > 8 || dom.matches(el, "legend,th") || tableText(el))
-        continue;
+      if (tableText(el)) continue;
       if (keySized(el)) plain.push(dom.box(el));
     }
     const near = (a, b) => Math.abs(a - b) <= Math.max(8, a / 4);
