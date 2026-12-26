@@ -120,7 +120,7 @@ export function PlaybookEditor({
       {candidates.length > 0 ? (
         <section aria-label="정리 후보" className="space-y-2 lg:col-span-2">
           <h2 className="font-semibold">정리 후보</h2>
-          <ul className="space-y-1 rounded-md border border-border p-3">
+          <ul className="space-y-1 rounded-md border border-border bg-card p-3">
             {candidates.map((item) => (
               <li
                 key={`${item.site}/${item.path}`}

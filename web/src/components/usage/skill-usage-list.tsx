@@ -40,7 +40,7 @@ export function SkillUsageList({ rows }: { rows: readonly SkillUsageRow[] }) {
   }
 
   const rowClass =
-    "flex items-center justify-between gap-3 rounded-md border border-border px-4 py-3";
+    "flex items-center justify-between gap-3 rounded-md border border-border bg-card px-4 py-3";
   return (
     <section aria-label="스킬 호출">
       <ul className="grid gap-3" data-testid="skill-usage-list">

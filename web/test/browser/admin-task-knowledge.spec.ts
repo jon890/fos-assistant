@@ -2,7 +2,7 @@ import { SignJWT } from "../../node_modules/jose/dist/webapi/index.js";
 import { expect, setSession, test } from "./fixtures.ts";
 import {
   clickAndWaitForResponse,
-  openAdminMenu,
+  openAdminScreen,
   seedTaskProposal,
 } from "./helpers.ts";
 import { CONTROL_PLANE_BASE_URL, JWT_SECRET, TEST_EMAIL } from "./settings.ts";
@@ -16,11 +16,7 @@ test("관리자가 공용 파일의 충돌을 확인한 뒤 저장하고 이전 
   page,
 }, testInfo) => {
   await page.goto("/admin/quality");
-  await (
-    await openAdminMenu(page, testInfo)
-  )
-    .getByRole("link", { name: "작업 지식", exact: true })
-    .click();
+  await openAdminScreen(page, testInfo, "비서", "작업 지식");
   await expect(page).toHaveURL(/\/admin\/task-knowledge$/);
   const tree = page.getByRole("tree", { name: "공용 파일" });
   const site = tree.getByRole("treeitem", { name: /^네이버 쇼핑/ });

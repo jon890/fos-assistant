@@ -88,7 +88,7 @@ export function AdminWorkspaceList() {
           description="에이전트가 실행되면 공간이 생기고 여기에 나타나요."
         />
       ) : (
-        <div className="min-w-0 rounded-md border border-border">
+        <div className="min-w-0 rounded-md border border-border bg-card">
           <Table aria-label="실행 공간별 용량">
             <TableHeader className="bg-muted">
               <TableRow className="hover:bg-transparent">
