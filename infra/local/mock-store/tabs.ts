@@ -40,10 +40,10 @@ export class Page {
     this.send = send;
   }
 
-  /** 열지 못했으면 그 까닭을 돌려준다. */
-  async open(url: string): Promise<string | undefined> {
+  async open(url: string): Promise<void> {
     const { errorText } = await this.send("Page.navigate", { url });
-    return errorText as string | undefined;
+    if (errorText)
+      throw new Error(`${url} 을 열지 못했다: ${String(errorText)}`);
   }
 
   async evaluate<T>(expression: string): Promise<T> {

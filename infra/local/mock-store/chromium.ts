@@ -131,6 +131,9 @@ export class Chromium {
     params: Params = {},
     sessionId?: string,
   ): Promise<Params> {
+    // 꺼진 브라우저는 답하지 않으므로 기다리면 끝나지 않는다
+    if (this.process.exitCode !== null || this.process.signalCode)
+      throw new Error(`${method}: Chromium 이 꺼졌다`);
     const id = ++this.lastId;
     const answer = Promise.withResolvers<Message>();
     this.waiting.set(id, answer.resolve);

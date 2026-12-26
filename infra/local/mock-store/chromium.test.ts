@@ -49,6 +49,20 @@ test("막는 규칙이 없으면 브라우저를 시작하지 않는다", live, 
   );
 });
 
+test(
+  "브라우저가 도중에 꺼지면 그 뒤에 보낸 명령은 기다리지 않고 실패한다",
+  live,
+  async (t) => {
+    const { browser } = await openShop(t, "plain");
+    await browser.send("Browser.close");
+    await browser.closed;
+    await assert.rejects(
+      browser.send("Target.getTargets"),
+      /Chromium 이 꺼졌다/,
+    );
+  },
+);
+
 /** 빈 탭을 열고, 화면의 식이 참이 될 때까지 기다리는 함수를 함께 준다. */
 async function openTab(browser: Chromium, url: string) {
   const { targetId } = await browser.send("Target.createTarget", { url });
