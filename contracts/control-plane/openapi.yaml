@@ -571,8 +571,6 @@ paths:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1agents~1{code}'
   /api/v1/admin/agents/{code}/connections/{connectorId}/confirm:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1agents~1{code}~1connections~1{connectorId}~1confirm'
-  /api/v1/admin/agents/{code}/memory-collections:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1agents~1{code}~1memory-collections'
   /api/v1/admin/agents/{code}/skills:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1agents~1{code}~1skills'
   /api/v1/admin/agents/{code}/skills/{name}/enabled:

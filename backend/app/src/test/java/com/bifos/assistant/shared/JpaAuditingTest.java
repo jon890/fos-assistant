@@ -9,7 +9,6 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.shared.domain.AuditedEntity;
 import com.bifos.assistant.shared.domain.CreatedAtEntity;
-import com.bifos.assistant.agent.domain.AgentMemoryCollection;
 import com.bifos.assistant.user.domain.AllowedPerson;
 import com.bifos.assistant.user.infra.AllowedPersonRepository;
 import com.bifos.assistant.usage.execution.domain.ExecutionContextSource;
@@ -184,33 +183,6 @@ class JpaAuditingTest {
         AllowedPerson loggedIn = allowedPeople.findById(person.id()).orElseThrow();
         assertThat(loggedIn.lastLoginAt()).isEqualTo(loginAt);
         assertThat(loggedIn.updatedAt()).isEqualTo(before);
-    }
-
-
-    @Test
-    @DisplayName("복합 ID의 신규 merge 반환값과 기존 detached merge 및 권한 재부여의 생성 시각을 구분한다")
-    void preservesCompositeCreationAcrossMergeAndRegrant() {
-        clock.set(CREATED);
-        var fixture = JpaAuditingEntityFixtures.persistAll(entityManager);
-        AgentMemoryCollection original = AgentMemoryCollection.of(fixture.agent().id(), "career");
-        assertThat(original.createdAt()).isNull();
-        AgentMemoryCollection saved = entityManager.merge(original);
-        entityManager.flush();
-        assertThat(saved).isNotSameAs(original);
-        assertThat(saved.createdAt()).isEqualTo(micros(CREATED));
-        assertThat(original.createdAt()).isNull();
-        clock.set(LATER);
-        entityManager.flush();
-        entityManager.detach(saved);
-        AgentMemoryCollection merged = entityManager.merge(saved);
-        entityManager.flush();
-        assertThat(merged.createdAt()).isEqualTo(micros(CREATED));
-        entityManager.remove(merged);
-        entityManager.flush();
-        entityManager.clear();
-        AgentMemoryCollection granted = entityManager.merge(AgentMemoryCollection.of(fixture.agent().id(), "career"));
-        entityManager.flush();
-        assertThat(granted.createdAt()).isEqualTo(micros(LATER));
     }
 
 

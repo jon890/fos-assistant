@@ -3,8 +3,6 @@ package com.bifos.assistant.mcp;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.AgentMemoryCollection;
-import com.bifos.assistant.agent.infra.AgentMemoryCollectionRepository;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
@@ -80,9 +78,6 @@ class McpMemoryKindsToolTest {
     MemoryRepository memories;
 
     @Autowired
-    AgentMemoryCollectionRepository grants;
-
-    @Autowired
     MemoryCaptureRepository captures;
 
     @Autowired
@@ -120,7 +115,6 @@ class McpMemoryKindsToolTest {
 
     @AfterEach
     void tearDown() {
-        grants.deleteAll(grants.findByIdAgentId(agentId).stream().filter(row -> "health".equals(row.collection())).toList());
         jdbc.update("DELETE FROM decision_feedback_event WHERE user_id = ?", dad.id());
         jdbc.update("DELETE FROM memory_capture WHERE user_id = ?", dad.id());
         jdbc.update("DELETE FROM memory_revision WHERE owner_user_id = ?", dad.id());
@@ -332,7 +326,6 @@ class McpMemoryKindsToolTest {
     @ValueSource(strings = {"memory_remember", "knowledge_write"})
     @DisplayName("제목과 영역이 다른 문서로 합쳐도 준 종류와 대신한 옛 문서의 종류를 모두 갖고, 종류를 바꾼 뒤 되돌려도 옛 문서가 자기 종류로 돌아온다")
     void mergeInheritsKinds(String tool) throws Exception {
-        grants.save(AgentMemoryCollection.of(agentId, "health"));
         Long career = document("old-career", "경력", "결제 서버", "career");
         Long study = document("old-study", "공부 기록", "분산 시스템", "study");
         set(study, "study", "interview");
@@ -439,35 +432,17 @@ class McpMemoryKindsToolTest {
 
 
     @Test
-    @DisplayName("첫 쪽을 읽은 뒤 영역을 떼면 다음 쪽과 본문 읽기에서 그 영역의 문서가 나오지 않는다")
+    @DisplayName("첫 쪽을 읽은 뒤 작업 지식으로 옮긴 문서는 다음 쪽과 본문 읽기에서 나오지 않는다")
     void appliesAccessOfEachPage() throws Exception {
-        grants.save(AgentMemoryCollection.of(agentId, "health"));
         Long older = document("older", "옛 경력", "본문", "career");
-        jdbc.update("UPDATE memory SET collection = 'health' WHERE id = ?", older);
         Long newer = document("newer", "새 경력", "본문", "career");
         JsonNode page = find(1, null, "career");
         assertThat(ids(page)).containsExactly(newer);
 
-        grants.deleteAll(grants.findByIdAgentId(agentId).stream().filter(row -> "health".equals(row.collection())).toList());
+        jdbc.update("UPDATE memory SET collection = 'task-knowledge' WHERE id = ?", older);
 
         assertThat(ids(find(1, page.path("nextCursor").asString(), "career"))).isEmpty();
         assertThat(call("memory_read", json.createObjectNode().put("id", older)).path("isError").asBoolean()).isTrue();
-    }
-
-
-    @ParameterizedTest
-    @ValueSource(strings = {"memory_remember", "knowledge_write"})
-    @DisplayName("받지 않는 영역에 같은 글이 있으면 그 줄의 종류를 바꾸지 않고 번호와 종류를 알리지 않는다")
-    void hidesKindsOfUnreceivedSameText(String tool) throws Exception {
-        Long hidden = document("knee", "경력", "결제 서버", "career");
-        jdbc.update("UPDATE memory SET collection = 'health' WHERE id = ?", hidden);
-        newTurn();
-
-        String answer = text(call(tool, kinds(fresh(tool, "경력", "결제 서버"), "resume")));
-
-        assertThat(first(answer)).isEqualTo("saved=false status=not_allowed");
-        assertThat(answer).doesNotContain(hidden.toString(), "career", "resume");
-        assertThat(keys(hidden)).containsExactly("career");
     }
 
 

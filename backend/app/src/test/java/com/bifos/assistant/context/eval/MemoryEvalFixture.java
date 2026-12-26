@@ -1,11 +1,9 @@
 package com.bifos.assistant.context.eval;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.AgentMemoryCollection;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
-import com.bifos.assistant.agent.infra.AgentMemoryCollectionRepository;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.context.eval.MemoryEvalDataset.Case;
 import com.bifos.assistant.context.eval.MemoryEvalDataset.Filler;
@@ -50,7 +48,6 @@ final class MemoryEvalFixture {
     private final MemoryEvalDataset dataset;
     private final MemoryRepository memories;
     private final AgentRepository agents;
-    private final AgentMemoryCollectionRepository grants;
     private final JdbcTemplate jdbc;
     private final TestClock clock;
     private final List<Long> createdAgentIds = new ArrayList<>();
@@ -62,7 +59,6 @@ final class MemoryEvalFixture {
         MemoryEvalDataset dataset,
         MemoryRepository memories,
         AgentRepository agents,
-        AgentMemoryCollectionRepository grants,
         JdbcTemplate jdbc,
         TestClock clock,
         MemoryTexts texts,
@@ -72,7 +68,6 @@ final class MemoryEvalFixture {
         this.dataset = dataset;
         this.memories = memories;
         this.agents = agents;
-        this.grants = grants;
         this.jdbc = jdbc;
         this.clock = clock;
     }
@@ -82,7 +77,6 @@ final class MemoryEvalFixture {
     void tearDown() {
         memories.deleteAll();
         for (Long agentId : createdAgentIds) {
-            jdbc.update("DELETE FROM agent_memory_collection WHERE agent_id = ?", agentId);
             agents.deleteById(agentId);
         }
         createdAgentIds.clear();
@@ -195,7 +189,7 @@ final class MemoryEvalFixture {
     }
 
 
-    /** 에이전트를 저장하고 사례 묶음이 적은 collection 만 받게 한다. 저장하면 딸려 오는 core 줄은 지우고 다시 넣는다. */
+    /** 사례 묶음이 적은 에이전트를 저장한다. */
     Map<String, Long> createAgents() {
         Map<String, Long> agentIds = new LinkedHashMap<>();
         for (MemoryEvalDataset.Agent each : dataset.agents()) {
@@ -212,10 +206,6 @@ final class MemoryEvalFixture {
                     null)))
                 .id();
             createdAgentIds.add(agentId);
-            jdbc.update("DELETE FROM agent_memory_collection WHERE agent_id = ?", agentId);
-            each.collections()
-                .forEach(grant -> grants.save(
-                    AgentMemoryCollection.of(agentId, grant.collection())));
             agentIds.put(each.key(), agentId);
         }
         return agentIds;

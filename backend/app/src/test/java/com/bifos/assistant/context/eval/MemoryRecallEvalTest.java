@@ -4,7 +4,6 @@ import com.bifos.assistant.memory.application.dto.MemoryContextBudget;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.bifos.assistant.agent.infra.AgentMemoryCollectionRepository;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.context.application.dto.AssembledContext;
 import com.bifos.assistant.context.application.ContextAssembler;
@@ -85,9 +84,6 @@ class MemoryRecallEvalTest {
     AgentRepository agents;
 
     @Autowired
-    AgentMemoryCollectionRepository grants;
-
-    @Autowired
     JdbcTemplate jdbc;
 
     @Autowired
@@ -98,7 +94,7 @@ class MemoryRecallEvalTest {
 
     @BeforeEach
     void setUp() {
-        fixture = new MemoryEvalFixture(DATASET, memories, agents, grants, jdbc, clock, texts, transactionManager);
+        fixture = new MemoryEvalFixture(DATASET, memories, agents, jdbc, clock, texts, transactionManager);
     }
 
 
@@ -389,7 +385,7 @@ class MemoryRecallEvalTest {
      */
     private CaseVerdict fullInjectionVerdictOf(Case each, Map<String, Long> ids, Long agentId) {
         CurrentUser asker = fixture.userOf(each.asker());
-        MemoryAccess access = memoryService.accessOf(agentId);
+        MemoryAccess access = memoryService.accessOf(asker, agentId);
         List<Memory> visible = new ArrayList<>();
         memoryService.alwaysInjectedFor(asker, access).stream()
             .sorted(Comparator.comparing(Memory::id))
@@ -485,7 +481,7 @@ class MemoryRecallEvalTest {
               "version": 1,
               "note": "검사용",
               "users": [ { "key": "parentA", "role": "ADMIN", "group": "home" } ],
-              "agents": [ { "key": "general", "collections": [ { "collection": "core" } ] } ],
+              "agents": [ { "key": "general" } ],
               "cases": [
                 {
                   "id": "X-01",
@@ -513,7 +509,7 @@ class MemoryRecallEvalTest {
                 { "key": "parentA", "role": "ADMIN", "group": "home" },
                 { "key": "parentB", "role": "ADMIN", "group": "home" }
               ],
-              "agents": [ { "key": "general", "collections": [ { "collection": "core" } ] } ],
+              "agents": [ { "key": "general" } ],
               "cases": [
                 {
                   "id": "KU-X",

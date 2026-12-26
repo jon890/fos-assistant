@@ -7,8 +7,6 @@ import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.mcp.application.AgentTokenService;
-import com.bifos.assistant.agent.infra.AgentMemoryCollectionRepository;
-import com.bifos.assistant.agent.domain.AgentMemoryCollection;
 import com.bifos.assistant.memory.application.MemoryCaptureService;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.domain.entity.MemoryCapture;
@@ -75,9 +73,6 @@ class McpSaveResultTest {
     MemoryRepository memories;
 
     @Autowired
-    AgentMemoryCollectionRepository grants;
-
-    @Autowired
     MemoryCaptureRepository captures;
 
     @Autowired
@@ -112,7 +107,6 @@ class McpSaveResultTest {
 
     @AfterEach
     void tearDown() {
-        grants.deleteAll(grants.findByIdAgentId(agentId).stream().filter(row -> "health".equals(row.collection())).toList());
         jdbc.update("DELETE FROM decision_feedback_event WHERE user_id = ?", dad.id());
         jdbc.update("DELETE FROM memory_capture WHERE user_id = ?", dad.id());
         jdbc.update("DELETE FROM memory_revision WHERE owner_user_id = ?", dad.id());
@@ -264,7 +258,6 @@ class McpSaveResultTest {
     @ValueSource(strings = {"memory_remember", "knowledge_write"})
     @DisplayName("본문을 그대로 두고 replaces 와 다른 영역을 주면 새 영역으로 옮기고, 되돌리면 옛 영역으로 돌아온다. replaces 가 없으면 already_saved 다")
     void movesAreaWithoutChangingText(String tool) throws Exception {
-        grants.save(AgentMemoryCollection.of(agentId, "health"));
         call(tool, fresh(tool, "무릎 통증", "계단에서 아프다"));
         Long old = only().id();
         String from = only().collection();
