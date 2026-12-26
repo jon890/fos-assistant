@@ -8,13 +8,13 @@ permissions:
   contents: read
 
 jobs:
-  # 예전 hermes-tests 를 둘로 나눈 것이다. 두 job 이 서로 입력을 기다리지 않고 동시에 돈다.
-  # 나눈 까닭과 측정은 ADR-20261012 / ci-path-filter 가 갖는다.
-  # required job 이 두 결과를 합쳐 `hermes` 로 판정한다.
-  hermes-connectors:
-    name: hermes-connectors
+  # 커넥터 검사와 Python 검사는 준비가 같아 job 하나에서 차례로 돈다. 동시에 차지하는 runner 를 줄인다.
+  # 준비를 마쳤으면 앞 검사가 실패해도 나머지 검사를 끝까지 돌리고, 검사마다의 결과를 실행 요약에 낸다.
+  # 합친 까닭과 측정은 ADR-20261202 의 「준비가 같은 짧은 검사를 합친 까닭」 이 갖는다.
+  hermes-python:
+    name: hermes-python
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -25,45 +25,44 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version-file: .tool-versions
-      - run: python -m pip install 'mcp==2.3.0' 'PyYAML==6.0.4' 'Pillow==12.3.0'
+      - name: Python 의존성
+        id: ready
+        run: python -m pip install 'mcp==2.3.0' 'PyYAML==6.0.4' 'Pillow==12.3.0'
+      # Python 테스트가 connectors/ 에 __pycache__ 를 남기기 전에 배포 묶음을 비교하도록 커넥터 검사를 먼저 돌린다.
       - name: 합성 DOM 회귀용 Chrome 설치 확인
+        id: chrome
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: |
           test -x /usr/bin/google-chrome || { echo '합성 DOM 회귀에 실제 Chrome 설치가 필요합니다.' >&2; exit 1; }
           /usr/bin/google-chrome --version
       # 플러그인 빌드가 로컬 실행기 번들(career-local.js)을 scripts/ 소스로 만들므로 실행기 의존성을 먼저 설치한다.
       - name: 커리어 로컬 실행기 타입 검사와 테스트
+        id: career-local
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         working-directory: connectors/career/scripts
         run: |
           bun install --frozen-lockfile
           bun run typecheck
           bun run test
       - name: 커리어 플러그인 타입 검사와 대역 테스트
+        id: career-plugin
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         working-directory: connectors/career/plugin
         run: |
           bun install --frozen-lockfile
           bun run typecheck
           bun run test
       - name: 커넥터 배포 묶음과 기존 HTTP 대역 검사
+        id: package
+        # 멈춰도 뒤의 Python 검사가 돌게 이 단계만 끊는다.
+        timeout-minutes: 10
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: bun scripts/ci/check-connector-package.ts
-
-  hermes-python:
-    name: hermes-python
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7
-        with:
-          python-version-file: .tool-versions
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version-file: .tool-versions
-      - run: python -m pip install 'mcp==2.3.0' 'PyYAML==6.0.4' 'Pillow==12.3.0'
-      # Python 테스트가 커넥터의 생성 entry(dist)와 node_modules 를 읽는다. 예전에는 같은 job 의
-      # 커넥터 묶음 검사가 남긴 것을 썼지만, job 을 나눈 뒤에는 새 checkout 에서 직접 만든다.
+      # Python 테스트가 커넥터의 생성 entry(dist)와 node_modules 를 읽는다. 위의 배포 묶음 검사는 실패하면
+      # entry 를 되돌리므로 그것이 남긴 것에 기대지 않고 직접 만든다.
       - name: Python 테스트가 쓰는 커넥터 의존성과 entry 준비
+        id: entries
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: |
           for connector in connectors/*/; do
             [ -f "$connector/assistant.json" ] || continue
@@ -71,11 +70,19 @@ jobs:
             bun run --cwd "$connector" build
           done
       # 테스트 모듈마다 프로세스를 나눠 동시에 돌린다. 테스트 폴더 목록은 scripts/checks/hermes-test-dirs.ts 가 갖는다.
-      - run: bun scripts/checks/run-hermes-python-tests.ts -j 4
+      - name: Python 테스트
+        id: unittest
+        if: ${{ !cancelled() && steps.entries.outcome == 'success' }}
+        run: bun scripts/checks/run-hermes-python-tests.ts -j 4
       # dashboard-profile-api 가 기대는 Hermes 내부 지점을 계약의 버전 소스에서 확인한다(ADR-088).
-      - run: bun scripts/checks/check-hermes-contract.ts
+      - name: Hermes 계약 검사
+        id: contract
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: bun scripts/checks/check-hermes-contract.ts
       # 선언과 profile 틀도 hermes 경로 판정에 들어간다. 정기 실행에서는 경로와 상관없이 돈다.
       - name: Claude 구독과 이름만 있는 기본 제공자 gateway, Claude Code 모델 목록 실측
+        id: live
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: |
           set -euo pipefail
           source_root="$(mktemp -d)"
@@ -112,3 +119,19 @@ jobs:
             hermes/tests/live/claude_subscription/models.py | tee -a "$GITHUB_STEP_SUMMARY"
           # 기본 제공자의 한도가 찬 상태와 긴 대화의 요약을 실제 gateway 로 본다.
           offline "$source_root/hermes/.venv/bin/python" hermes/tests/live/unselected_provider/run.py
+      - name: 검사별 결과 요약
+        if: ${{ !cancelled() }}
+        run: |
+          {
+            printf '%s\n' '| 검사 | 결과 |' '| --- | --- |'
+            printf '| %s | %s |\n' \
+              '준비' '${{ steps.ready.outcome }}' \
+              'Chrome 설치 확인' '${{ steps.chrome.outcome }}' \
+              '커리어 로컬 실행기' '${{ steps.career-local.outcome }}' \
+              '커리어 플러그인' '${{ steps.career-plugin.outcome }}' \
+              '커넥터 배포 묶음과 HTTP 대역' '${{ steps.package.outcome }}' \
+              'Python 테스트용 커넥터 entry' '${{ steps.entries.outcome }}' \
+              'Python 테스트' '${{ steps.unittest.outcome }}' \
+              'Hermes 계약' '${{ steps.contract.outcome }}' \
+              'gateway 와 모델 목록 실측' '${{ steps.live.outcome }}'
+          } >> "$GITHUB_STEP_SUMMARY"
