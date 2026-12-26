@@ -3041,6 +3041,22 @@ test(
           `<form>${password}${`<button type="button">키<i hidden tabindex="0"></i></button>`.repeat(10)}${buttons}</form>`,
           null,
         ],
+        [
+          "비밀번호 이름을 제목 칸에 적은 표의 숫자 키패드",
+          `<form><table><tr><th>비밀번호</th><td>${password}</td></tr><tr>${[..."1234567890"].map((digit) => `<td>${digit}</td>`).join("")}</tr></table>${buttons}</form>`,
+          null,
+        ],
+        [
+          "초점을 받는 상자 안에서 키마다 비밀번호 칸의 이름표를 단 키패드",
+          `<form><input type="password" id="pw" aria-label="비밀번호"><div tabindex="-1">${[..."1234567890"].map((digit) => `<label for="pw" style="display:inline-block;width:36px;height:36px">숫자 ${digit}</label>`).join("")}</div>${buttons}</form>`,
+          null,
+        ],
+        [
+          "라디오 안의 상자 하나에 모은 키패드",
+          `<form>${password}<div role="radio"><div onclick="1">${[..."1234567890"].map((digit) => `<div>숫자 ${digit}</div>`).join("")}</div></div>${buttons}</form>`,
+          // 라디오 자체는 고를 수 있고 단추 둘은 잠긴다
+          [false, true, true],
+        ],
         // 키가 아닌 것이 여럿 있는 보통 양식은 그대로 열린다
         ...(
           [
@@ -3072,6 +3088,23 @@ test(
               "펼친 선택지가 있는 양식",
               `<ul role="listbox">${Array.from({ length: 12 }, (_, i) => `<li role="option" style="cursor:pointer">${i + 10}</li>`).join("")}</ul>`,
             ],
+            ...["tabindex='0'", "onclick='1'"].flatMap(
+              (attribute) =>
+                [
+                  [
+                    `${attribute} 를 단 선택 목록이 펼쳐진 양식`,
+                    `<ul role="listbox" ${attribute}>${Array.from({ length: 10 }, (_, i) => `<li role="option">${i}</li>`).join("")}</ul>`,
+                  ],
+                  [
+                    `${attribute} 를 단 상자로 라디오 다섯을 묶은 양식`,
+                    `<div role="radiogroup" ${attribute}>${[..."월화수목금"].map((day) => `<label><input type="radio" name="day"><span>${day}요일</span></label>`).join("")}</div>`,
+                  ],
+                  [
+                    `${attribute} 를 단 상자로 라디오와 떨어진 이름표를 묶은 양식`,
+                    `<div role="radiogroup" ${attribute}>${[..."월화수목금"].map((day, i) => `<input type="radio" name="day" id="day${i}"><label for="day${i}">${day}요일</label>`).join("")}</div>`,
+                  ],
+                ] as const,
+            ),
             [
               "단추가 여덟 개인 양식",
               Array.from(
@@ -3102,6 +3135,11 @@ test(
         else if (expected) assert.deepEqual(locks, expected, name);
         else assert.ok(!locks.includes(false), name);
       }
+      // 표 밖의 td 는 스크립트로만 만들 수 있다. 그런 화면도 오류 없이 읽고 양식을 연다
+      const loose = await effects(
+        `<form>${password}<div id="loose"></div><label>이름<input></label>${buttons}</form><script>document.querySelector("#loose").append(Object.assign(document.createElement("td"), { textContent: "안내" }))</script>`,
+      );
+      assert.deepEqual(loose.slice(-3), [false, false, false], "표 밖의 td");
       // 이름은 실제로 넣고, 비밀번호 칸에는 넣지 않는다. "비밀번호 보기" 로 글자가 보이게 된 칸도 같다
       await page.setContent(
         `<!doctype html><form>${password}<label>이름<input name="n"></label></form>`,
