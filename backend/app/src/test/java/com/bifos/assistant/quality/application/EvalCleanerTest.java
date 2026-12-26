@@ -560,6 +560,38 @@ class EvalCleanerTest {
 
 
     @Test
+    @DisplayName("격리된 옛 평가를 다시 비워도 다음 평가의 같은 문항이 같은 제목으로 준비한 기억은 남는다")
+    void recleanKeepsPreparedMemoryFromNextRunOfSameQuestion() {
+        AppUser saved = evaluationUserIn(freshGroup());
+        CurrentUser evaluation = EvaluationUserService.asCurrentUser(saved);
+        EvalQuestion question = new EvalQuestion("q", "tag", List.of(), null, false, null, null,
+            new EvalSetup(null, null, null, List.of(new EvalMemorySetup("준비한 기억", "본문", "career", null, false))));
+        List<MadeThing> made = new ArrayList<>();
+        EvalActionTrail oldTrail = new EvalActionTrail();
+        oldTrail.recordsTo(made::add);
+        assertThat(outsideActions.prepare(evaluation, question, oldTrail)).isNull();
+        // 기억은 지웠지만 비우기 끝남을 적지 못한 채 격리된 평가다
+        memoryService.delete(evaluation, oldTrail.preparedMemories().getFirst());
+        ItemResult oldItem = new ItemResult("b", "q", EvalItemStatus.FAILED, "TIMED_OUT", List.of(), 0, NOW.minus(Duration.ofHours(2)), null, null, List.of(),
+            false);
+        for (MadeThing thing : made) {
+            oldItem = oldItem.withMade(thing);
+        }
+        Long oldId = runs.save(finishedHolder(saved.groupId(), NOW.minus(Duration.ofMinutes(90)), List.of(oldItem))).id();
+        OpenedEval opened = evalRuns.open(saved.id(), List.of("b"), "MEDIUM", 1, null);
+        evalRuns.record(opened.run().id(), new ItemResult("b", "q", EvalItemStatus.RUNNING, null, List.of(), 0, NOW, null, null, List.of(), false));
+        EvalActionTrail trail = new EvalActionTrail();
+        trail.recordsTo(thing -> evalRuns.recordMade(opened.run().id(), "b", "q", thing));
+        assertThat(outsideActions.prepare(evaluation, question, trail)).isNull();
+
+        cleaner.recleanFinished();
+
+        assertThat(runs.findById(oldId).orElseThrow().evalResult().cleaned()).isTrue();
+        assertThat(memories.findById(trail.preparedMemories().getFirst())).isPresent();
+    }
+
+
+    @Test
     @DisplayName("하루 정리는 정리 기한이 지난 슬롯 줄을 격리해 슬롯을 놓는다")
     void sweepIsolatesExpiredHolder() {
         Long heldId = runs.save(finishedHolder(freshGroup(), NOW.minus(Duration.ofHours(1)), List.of())).id();

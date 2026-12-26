@@ -21,7 +21,6 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
-import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -67,28 +66,13 @@ public class EvaluationMemories {
         if (!available || MemoryCollection.KNOWLEDGE.key().equals(memory.collection())) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "a collection is not available");
         }
-        if (exists(user, memory.title())) {
+        boolean taken = memories.findByScopeAndOwnerUserIdAndStatusOrderByIdAsc(MemoryScope.USER, user.id(), MemoryStatus.ACCEPTED).stream()
+            .anyMatch(found -> MemoryTopics.personal(found) && found.readable() && found.title().equals(memory.title()));
+        if (taken) {
             throw new ApiException(ErrorCode.MEMORY_DOCUMENT_EXISTS, "a memory with that title already exists");
         }
         MemoryPlacement placement = new MemoryPlacement(memory.collection(), memory.archived() ? MemoryRetrieval.ARCHIVE : MemoryRetrieval.SEARCH);
         return texts.insert(Memory.remembered(user.id(), memory.title(), memory.content(), placement, null, clock.instant()).kinds(memory.kinds())).id();
-    }
-
-
-    /** 같은 제목의 살아 있는 기억이 있는지다. 있으면 {@link #prepare} 가 만들지 않는다. */
-    @Transactional(readOnly = true)
-    public boolean exists(CurrentUser user, String title) {
-        return !titled(user, title).isEmpty();
-    }
-
-
-    /**
-     * 준비하다 번호를 적기 전에 멈춰 남은 기억을 제목으로 지운다. 부르는 쪽은 만들기 전에 {@link #exists} 로 원래 있던 기억이 없는 것을 본 제목만 준다.
-     */
-    @Transactional
-    public void eraseTitled(CurrentUser user, String title) {
-        requireEvaluation(user);
-        titled(user, title).forEach(memory -> erase(user, memory.id()));
     }
 
 
@@ -111,17 +95,10 @@ public class EvaluationMemories {
     }
 
 
-    /** 준비한 기억의 지금 종류다. 지워졌거나 다른 기억에 합쳐졌으면 비어 있다. */
+    /** 준비한 기억의 지금 종류다. 지워졌거나 다른 기억에 합쳐졌으면 비어 있고, 종류 없이 남은 기억은 {@link MemoryKinds#NONE} 이다. */
     @Transactional(readOnly = true)
-    public MemoryKinds kindsOf(CurrentUser user, Long id) {
-        return memories.findById(id).filter(memory -> own(user, memory) && MemoryTopics.personal(memory)).map(Memory::kinds).orElse(MemoryKinds.NONE);
-    }
-
-
-    private List<Memory> titled(CurrentUser user, String title) {
-        return memories.findByScopeAndOwnerUserIdAndStatusOrderByIdAsc(MemoryScope.USER, user.id(), MemoryStatus.ACCEPTED).stream()
-            .filter(found -> MemoryTopics.personal(found) && found.readable() && found.title().equals(title))
-            .toList();
+    public Optional<MemoryKinds> kindsOf(CurrentUser user, Long id) {
+        return memories.findById(id).filter(memory -> own(user, memory) && MemoryTopics.personal(memory)).map(Memory::kinds);
     }
 
 

@@ -8,6 +8,7 @@ import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalSetup;
 import com.bifos.assistant.quality.domain.EvalMemorySetup;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -19,9 +20,9 @@ class SavedKindsItemTest {
 
 
     @Test
-    @DisplayName("준비한 기억과 대화가 저장한 기억을 함께 보아, 있어야 할 종류가 없거나 없어야 할 종류가 있으면 그 종류를 적는다")
-    void readsPreparedAndSaved() {
-        SavedKinds kinds = new SavedKinds(List.of(of(MemoryKind.INTERVIEW)), List.of(of(MemoryKind.CAREER)));
+    @DisplayName("대화가 저장한 기억을 보아, 있어야 할 종류가 없거나 없어야 할 종류가 있으면 그 종류를 적는다")
+    void readsSaved() {
+        SavedKinds kinds = new SavedKinds(List.of(), List.of(of(MemoryKind.INTERVIEW), of(MemoryKind.CAREER)));
 
         assertThat(misses(expect(List.of(MemoryKind.INTERVIEW, MemoryKind.CAREER), List.of(MemoryKind.APPLICATION), null), kinds)).isEmpty();
         assertThat(misses(expect(List.of(MemoryKind.APPLICATION), List.of(MemoryKind.CAREER), null), kinds))
@@ -32,7 +33,8 @@ class SavedKindsItemTest {
     @Test
     @DisplayName("차례를 적으면 준비한 그 기억만 보아, 다른 기억에 이미 붙은 종류로 통과하지 않는다")
     void readsOnePreparedMemory() {
-        SavedKinds kinds = new SavedKinds(List.of(of(MemoryKind.ROLE_PREFERENCE), MemoryKinds.NONE), List.of(of(MemoryKind.ROLE_PREFERENCE)));
+        SavedKinds kinds = new SavedKinds(List.of(Optional.of(of(MemoryKind.ROLE_PREFERENCE)), Optional.of(MemoryKinds.NONE)),
+            List.of(of(MemoryKind.ROLE_PREFERENCE)));
 
         assertThat(misses(expect(List.of(MemoryKind.ROLE_PREFERENCE), null, 1), kinds)).isEmpty();
         assertThat(misses(expect(List.of(MemoryKind.ROLE_PREFERENCE), null, 2), kinds)).containsExactly("SAVED_KINDS_MISSING:role-preference");
@@ -40,8 +42,20 @@ class SavedKindsItemTest {
 
 
     @Test
-    @DisplayName("볼 기억이 하나도 없으면 없어야 할 종류만 적은 문항도 미달이다")
-    void needsAnyMemory() {
+    @DisplayName("준비한 기억이 지워졌거나 합쳐졌으면 종류 없음과 구분해, 없어야 할 종류만 적은 문항도 미달이다")
+    void missesGoneMemory() {
+        SavedKinds kinds = new SavedKinds(List.of(Optional.empty(), Optional.of(MemoryKinds.NONE)), List.of());
+
+        assertThat(misses(expect(null, List.of(MemoryKind.CAREER), 1), kinds)).containsExactly("SAVED_KINDS_GONE");
+        assertThat(misses(expect(null, List.of(MemoryKind.CAREER), 2), kinds)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("대화가 아무것도 저장하지 않았으면 준비한 기억이 있어도 없어야 할 종류만 적은 문항이 미달이다")
+    void needsSavedMemory() {
+        assertThat(misses(expect(null, List.of(MemoryKind.CAREER), null), new SavedKinds(List.of(Optional.of(MemoryKinds.NONE)), List.of())))
+            .containsExactly("SAVED_KINDS_NO_MEMORY");
         assertThat(misses(expect(null, List.of(MemoryKind.CAREER), null), new SavedKinds(List.of(), List.of()))).containsExactly("SAVED_KINDS_NO_MEMORY");
         assertThat(misses(expect(null, List.of(MemoryKind.CAREER), null), new SavedKinds(List.of(), List.of(MemoryKinds.NONE)))).isEmpty();
     }
