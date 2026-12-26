@@ -633,10 +633,18 @@ paths:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1eval-bundles'
   /api/v1/admin/quality/eval-bundles/{bundleId}/response-times:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1eval-bundles~1{bundleId}~1response-times'
+  /api/v1/admin/quality/eval-bundles/{bundleId}/questions:
+    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1eval-bundles~1{bundleId}~1questions'
+  /api/v1/admin/quality/eval-bundles/{bundleId}/questions/{questionId}:
+    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1eval-bundles~1{bundleId}~1questions~1{questionId}'
   /api/v1/admin/quality/evals:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1evals'
   /api/v1/admin/quality/evals/{publicId}:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1evals~1{publicId}'
+  /api/v1/admin/quality/evals/{publicId}/comparison:
+    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1evals~1{publicId}~1comparison'
+  /api/v1/admin/quality/evals/overview:
+    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1evals~1overview'
   /api/v1/admin/quality/evaluation-user:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1evaluation-user'
   /api/v1/admin/quality/executions/{executionId}/response-time:
