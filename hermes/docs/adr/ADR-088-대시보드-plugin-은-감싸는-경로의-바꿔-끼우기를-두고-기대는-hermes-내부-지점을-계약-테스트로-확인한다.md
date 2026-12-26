@@ -16,7 +16,7 @@ v0.21.5 로 올릴 때 `PUT /api/config` 가 500 으로 실패했는데, 가짜 
 - **닫힌 채 실패하기**: 바꿔 끼우지 못하면 토큰 provider 도 등록하지 않는다.
 - **계약 선언**: plugin 이 쓰는 Hermes 내부 이름과 자리를 [`hermes_contract.py`](../../tests/hermes_contract.py) 한곳에 적는다.
 - **계약 테스트**: plugin 이 쓰는 이름이 모두 선언에 있는지, 선언한 자리가 기준 버전의 Hermes 소스에 그대로 있는지 본다. CI 에서도 돈다.
-- **올리기 전 확인**: 새 Hermes 버전으로 `scripts/checks/check-hermes-contract.ts` 를 먼저 돌린다.
+- **올리기 전 확인**: 새 Hermes 버전으로 `scripts/checks/hermes/check-hermes-contract.ts` 를 먼저 돌린다.
 - **모듈**: 기능마다 파일을 나누고, 요청 검사는 그 기능의 파일에 둔다. 의존은 공통 모듈에서 기능 모듈, 경로 표의 순서로 한 방향이다.
 
 ## 고르지 않은 방법
