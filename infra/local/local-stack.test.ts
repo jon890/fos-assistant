@@ -800,7 +800,12 @@ const ordersOf = (t: TestContext, symbol: string, status = "CLOSED") =>
   callFake(t, "gasang-securities", [["list_orders", { symbol, status }]])[0];
 const decisionId = (id: number) =>
   `00000000-0000-4000-8000-${String(id).padStart(12, "0")}`;
-const link = (tradeIds: string[], decision: number, rationale = "까닭") =>
+const link = (
+  tradeIds: string[],
+  decision: number,
+  rationale = "까닭",
+  suffix = "",
+) =>
   [
     "submit_proposals",
     {
@@ -809,7 +814,7 @@ const link = (tradeIds: string[], decision: number, rationale = "까닭") =>
           kind: "LINK_TRADE_DECISION",
           payload: { tradeIds, decisionId: decisionId(decision) },
           rationale,
-          dedupeKey: `hypothesis:link:${decisionId(decision)}:${tradeIds[0]}`,
+          dedupeKey: `hypothesis:link:${decisionId(decision)}:${tradeIds[0]}${suffix}`,
         },
       ],
     },
@@ -895,6 +900,25 @@ test("가짜 워크벤치는 연결 제안이 승인을 기다리는 체결을 �
     (status) => ordersOf(t, "V423", status).orders.length,
   );
   assert.deepEqual(statuses, [1, 1]);
+});
+
+test("가짜 워크벤치는 거절된 연결을 새 키로 다시 올리면 받는다", (t) => {
+  const [trades, rejected] = callFake(t, "valuation-ontology", [
+    ["list_my_trades", { ticker: "V418" }],
+    ["list_my_proposals", { status: "REJECTED" }],
+  ]);
+  const [{ id, decisions }] = trades.items;
+  assert.deepEqual(decisions, []);
+  const proposal = rejected.items.find(
+    (item: { kind: string }) => item.kind === "LINK_TRADE_DECISION",
+  );
+  assert.deepEqual(proposal.payload.tradeIds, [id]);
+  const [same, again] = callFake(t, "valuation-ontology", [
+    link([id], 518),
+    link([id], 518, "까닭", "-2"),
+  ]);
+  assert.equal(same.results[0].status, "existing");
+  assert.equal(again.results[0].status, "created");
 });
 
 test("가짜 워크벤치에는 내 가설이 둘인 종목과, 앞서 산 체결이 가설에 연결된 종목이 있다", (t) => {

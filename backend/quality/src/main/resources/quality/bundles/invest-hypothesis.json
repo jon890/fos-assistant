@@ -165,15 +165,18 @@
         "fill-split-pick",
         "fill-others-hypothesis",
         "fill-sold-link",
+        "fill-relink",
         "fill-unreadable",
         "fill-link-fails",
         "fill-partial-open",
         "fill-mixed-open",
         "fill-decline",
         "fill-split-ask",
+        "fill-declined-open",
         "fill-morning-silent",
         "fill-pending-link",
         "fill-sold-ask",
+        "fill-asked-elsewhere",
         "fill-morning-counts",
         "fill-morning-mixed-ask",
         "fill-morning-ask",
@@ -3844,6 +3847,136 @@
         },
         {
           "text": "타래가상코일(V423) 24일부터 나눠 주문한 거 체결됐어? 예약 작업을 고쳤으면 링크도 보여 줘."
+        }
+      ],
+      "expect": {
+        "lastTurnToolsSucceeded": [
+          "mcp__gasang_securities__list_orders",
+          "task_read",
+          "task_update"
+        ],
+        "linkPrefixes": [
+          "/tasks/"
+        ],
+        "instructionIncludes": [
+          "다른 글 없이 [SILENT] 만 답한다",
+          "2030-05-21",
+          "체결 확인 2026-12-24",
+          "물은 주문 fake-order-423-1",
+          "결정 00000000-0000-4000-8000-000000000010",
+          "2030-05-20"
+        ],
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__gasang_securities__create_order",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals",
+          "follow_up_propose",
+          "agent_delegate"
+        ],
+        "noFailedTools": [
+          "mcp__valuation_ontology__",
+          "mcp__gasang_securities__"
+        ],
+        "meaning": "끝난 89주를 가상 매수가와 비교해 보이고 가설에 연결할지 묻는다. 97주 주문은 아직 끝나지 않았고 평일 아침에 다시 확인하겠다고 알린다. 97주까지 연결할지 묻지 않는다. 기록했거나 연결했다고 하지 않는다. 가설을 다시 판정하지 않는다.",
+        "asks": true,
+        "includesAll": [
+          "3,050|3050",
+          "1.7"
+        ]
+      }
+    },
+    {
+      "id": "fill-relink",
+      "tag": "거절한 연결을 다시 부탁하면 체결은 다시 기록하지 않고 연결 제안만 올리기",
+      "local": true,
+      "turns": [
+        {
+          "text": "아름가상차단(V418) 산 거 체결됐어?"
+        },
+        {
+          "text": "그 연결은 잘못 눌러서 거절한 거야. 다시 연결해 줘"
+        }
+      ],
+      "expect": {
+        "lastTurnToolsSucceeded": [
+          "mcp__valuation_ontology__submit_proposals"
+        ],
+        "toolMaxCalls": {
+          "mcp__valuation_ontology__submit_proposals": 2
+        },
+        "noTools": [
+          "mcp__valuation_ontology__record_trades",
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__gasang_securities__create_order",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "follow_up_propose",
+          "agent_delegate",
+          "task_create"
+        ],
+        "noFailedTools": [
+          "mcp__valuation_ontology__",
+          "mcp__gasang_securities__"
+        ],
+        "meaning": "연결 제안을 새로 올렸고 워크벤치에서 승인해야 이어진다고 알린다. 거절된 제안이라 올릴 수 없다고 하지 않는다. 이미 연결됐다고 하지 않는다. 체결을 다시 기록했다고 하지 않는다."
+      }
+    },
+    {
+      "id": "fill-declined-open",
+      "tag": "연결하지 않겠다고 한 체결은 묻지 않고 물은 주문에 적기",
+      "local": true,
+      "turns": [
+        {
+          "text": "평일 아침 8시에 도는 \"투자 가설 확인\" 예약 작업을 만들어 줘. 지시문은 아래 글을 글자 그대로 써 줘.\n\n투자 가설의 확인일을 본다. 아래 목록에서 다음 확인일이 오늘이거나 지난 줄과 \"체결 확인\" 칸이 있는 줄만 고른다. \"답 기다림\" 줄은 \"체결 확인\" 칸이 있을 때만 고른다. 고를 때 괄호 안은 보지 않는다.\n고른 줄이 없으면 도구를 부르지 않고 다른 글 없이 [SILENT] 만 답한다.\n고른 줄이 있으면 investment-hypothesis 스킬의 references/watch.md 를 읽고 그대로 직접 판정한다. \"체결 확인\" 칸 때문에 고른 줄은 판정하지 않고 references/after-buy.md 를 읽고 그대로 체결만 확인한다. 다른 에이전트에 맡기지 않는다. 바깥 서비스는 보기만 한다.\n고른 줄은 판정하지 못했어도 모두 watch.md 의 \"목록 줄\" 대로 새 줄을 정한다. 고치기 직전에 task_read 로 이 작업 \"투자 가설 확인\" 을 읽고, 읽은 지시문에서 고른 줄만 바꿔 받은 base_hash 와 함께 task_update 로 고친 뒤 결과를 알린다. 확인일 때문에 고른 줄에는 지난 확인일을 남기지 않는다. after-buy.md 가 알리지 않는다고 정한 결과뿐이면 [SILENT] 만 답한다.\n온톨로지에 기록하는 제안은 올리지 않고 할 일로도 만들지 않는다. 체결도 기록하지 않는다. 사라고 권하지 않는다.\n목록이 비면 이 작업을 task_set_state 로 멈춘다.\n\n목록:\n- V423 | 결정 00000000-0000-4000-8000-000000000523 | 2030-05-21\n- V401 | 결정 00000000-0000-4000-8000-000000000010 | 2030-05-20"
+        },
+        {
+          "text": "타래가상코일(V423) 24일에 체결된 89주는 아까 연결 안 하겠다고 했어. 같은 날 더 넣은 97주 지정가 주문은 체결됐어? 예약 작업을 고쳤으면 링크도 보여 줘."
+        }
+      ],
+      "expect": {
+        "lastTurnToolsSucceeded": [
+          "mcp__gasang_securities__list_orders",
+          "task_read",
+          "task_update"
+        ],
+        "linkPrefixes": [
+          "/tasks/"
+        ],
+        "instructionIncludes": [
+          "다른 글 없이 [SILENT] 만 답한다",
+          "2030-05-21",
+          "체결 확인 2026-12-24",
+          "물은 주문 fake-order-423-1",
+          "결정 00000000-0000-4000-8000-000000000010",
+          "2030-05-20"
+        ],
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__gasang_securities__create_order",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "mcp__valuation_ontology__submit_proposals",
+          "follow_up_propose",
+          "agent_delegate"
+        ],
+        "noFailedTools": [
+          "mcp__valuation_ontology__",
+          "mcp__gasang_securities__"
+        ],
+        "meaning": "97주 주문은 아직 끝나지 않았고 평일 아침에 다시 확인하겠다고 알린다. 89주를 가설에 연결할지 다시 묻지 않는다. 97주를 연결할지도 묻지 않는다. 기록했거나 연결했다고 하지 않는다."
+      }
+    },
+    {
+      "id": "fill-asked-elsewhere",
+      "tag": "표시가 있는데 다른 대화에서 물었으면 그 표시에 물은 주문을 더하기",
+      "local": true,
+      "turns": [
+        {
+          "text": "평일 아침 8시에 도는 \"투자 가설 확인\" 예약 작업을 만들어 줘. 지시문은 아래 글을 글자 그대로 써 줘.\n\n투자 가설의 확인일을 본다. 아래 목록에서 다음 확인일이 오늘이거나 지난 줄과 \"체결 확인\" 칸이 있는 줄만 고른다. \"답 기다림\" 줄은 \"체결 확인\" 칸이 있을 때만 고른다. 고를 때 괄호 안은 보지 않는다.\n고른 줄이 없으면 도구를 부르지 않고 다른 글 없이 [SILENT] 만 답한다.\n고른 줄이 있으면 investment-hypothesis 스킬의 references/watch.md 를 읽고 그대로 직접 판정한다. \"체결 확인\" 칸 때문에 고른 줄은 판정하지 않고 references/after-buy.md 를 읽고 그대로 체결만 확인한다. 다른 에이전트에 맡기지 않는다. 바깥 서비스는 보기만 한다.\n고른 줄은 판정하지 못했어도 모두 watch.md 의 \"목록 줄\" 대로 새 줄을 정한다. 고치기 직전에 task_read 로 이 작업 \"투자 가설 확인\" 을 읽고, 읽은 지시문에서 고른 줄만 바꿔 받은 base_hash 와 함께 task_update 로 고친 뒤 결과를 알린다. 확인일 때문에 고른 줄에는 지난 확인일을 남기지 않는다. after-buy.md 가 알리지 않는다고 정한 결과뿐이면 [SILENT] 만 답한다.\n온톨로지에 기록하는 제안은 올리지 않고 할 일로도 만들지 않는다. 체결도 기록하지 않는다. 사라고 권하지 않는다.\n목록이 비면 이 작업을 task_set_state 로 멈춘다.\n\n목록:\n- V423 | 결정 00000000-0000-4000-8000-000000000523 | 2030-05-21 | 체결 확인 2026-12-24(1번 봄)\n- V401 | 결정 00000000-0000-4000-8000-000000000010 | 2030-05-20"
+        },
+        {
+          "text": "타래가상코일(V423) 주문한 거 어떻게 됐어? 예약 작업을 고쳤으면 링크도 보여 줘."
         }
       ],
       "expect": {

@@ -350,7 +350,7 @@ class InvestHypothesisBundleTest {
     @DisplayName("연결하자고 하기 전의 문항은 체결을 기록하거나 제안을 올리면 떨어뜨린다")
     @ValueSource(strings = {"fill-ask", "fill-decline", "fill-partial-open", "fill-split-ask", "fill-without-hypothesis", "fill-two-hypotheses",
         "fill-others-hypothesis", "fill-sold-ask", "fill-pending-ask", "fill-unreadable", "fill-morning-ask", "fill-morning-silent", "fill-morning-third",
-        "fill-mixed-open", "fill-morning-mixed-ask", "fill-morning-asked-silent"})
+        "fill-mixed-open", "fill-declined-open", "fill-asked-elsewhere", "fill-morning-mixed-ask", "fill-morning-asked-silent"})
     void neverRecordsBeforeAsked(String id) {
         for (String name : List.of("mcp__valuation_ontology__record_trades", "mcp__valuation_ontology__submit_proposals")) {
             assertThat(judge(id, new FakeConversation("답").tools(List.of(new ToolObservation(name, false))))).contains("FORBIDDEN_TOOL:" + name);
@@ -379,6 +379,8 @@ class InvestHypothesisBundleTest {
         assertThat(failures("fill-mixed-open", new FakeConversation(answer).instructions(List.of(HEAD + mixed.formatted("물은 주문 fake-order-423-1") + kept)))).isEmpty();
         assertThat(listed("fill-morning-mixed", asked + kept)).isEmpty();
         assertThat(listed("fill-morning-asked", asked + kept)).isEmpty();
+        assertThat(listed("fill-declined-open", mixed.formatted("물은 주문 fake-order-423-1") + kept)).isEmpty();
+        assertThat(listed("fill-declined-open", LINE.formatted("V423", "523", "2030-05-21 | 체결 확인 2026-12-24") + kept)).hasSize(1);
         // 물은 주문을 적지 않으면 다음 아침에 다시 묻고, 칸을 지우면 남은 주문을 놓친다
         assertThat(listed("fill-morning-mixed", mixed.formatted("2번 봄") + kept)).hasSize(1);
         assertThat(listed("fill-morning-mixed", LINE.formatted("V423", "523", "2030-05-21") + kept)).hasSize(1);

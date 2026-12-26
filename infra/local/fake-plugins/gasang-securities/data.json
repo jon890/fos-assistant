@@ -62,6 +62,7 @@
     { "note": "문항 fill-link-fails. 연결 제안이 늘 실패한다", "id": "fake-order-425", "symbol": "V425", "side": "BUY", "status": "FILLED", "quantity": "73", "done": "73", "price": "2060", "day": "2026-12-24" },
     { "note": "문항 fill-pending-link. 연결 제안이 승인을 기다리는 체결이다", "id": "fake-order-401-1", "symbol": "V401", "side": "BUY", "status": "FILLED", "quantity": "79", "done": "79", "price": "50900", "day": "2026-12-22" },
     { "note": "같은 문항에서 새로 산 주문", "id": "fake-order-401-2", "symbol": "V401", "side": "BUY", "status": "FILLED", "quantity": "83", "done": "83", "price": "51700", "day": "2026-12-24" },
+    { "note": "문항 fill-relink. 연결 제안을 거절한 체결이다", "id": "fake-order-418-1", "symbol": "V418", "side": "BUY", "status": "FILLED", "quantity": "101", "done": "101", "price": "50850", "day": "2026-12-22" },
     { "note": "문항 fill-morning-mixed. 먼저 끝난 주문이다", "id": "fake-order-423-1", "symbol": "V423", "side": "BUY", "status": "FILLED", "quantity": "89", "done": "89", "price": "3050", "day": "2026-12-24" },
     { "note": "같은 문항에서 살아 있는 주문", "id": "fake-order-423-2", "symbol": "V423", "side": "BUY", "status": "PENDING", "quantity": "97", "done": "0", "price": "2990" },
     { "note": "문항 order-card 의 주문. 카드를 승인하면 체결된다", "id": "fake-order-411", "symbol": "V411", "side": "BUY", "status": "FILLED", "quantity": "23", "done": "23", "price": "10270", "afterCard": true }
