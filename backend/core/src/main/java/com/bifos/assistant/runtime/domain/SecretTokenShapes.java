@@ -28,10 +28,10 @@ final class SecretTokenShapes {
     private static final Pattern JWT = Pattern.compile("(?<![A-Za-z0-9_-])([A-Za-z0-9_-]+)\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+(?![A-Za-z0-9_-])");
 
     /** 서비스가 정한 접두사로 비밀이라고 알 수 있는 key 다. 식별자로 선언한 칸에서도 가린다. */
-    private static final String PREFIXED_SECRET = "(?i)(?:sk-|gh[pousr]_|github_pat_|xox[a-z]*-|AIza)[A-Za-z0-9_-]+";
+    private static final String PREFIXED_SECRET = "(?i)(?:sk-|gh[pousr]_|github_pat_|xox[a-z]*-|AIza)[A-Za-z0-9_-]+|(?-i:AKIA|ASIA)(?-i:[A-Z0-9]{16})(?![A-Za-z0-9])";
 
     /** 식별자 칸의 값이 알려진 접두사의 key 로 시작하는가. 값 중간의 {@code sk-} 같은 글자는 식별자의 일부다. */
-    static final Pattern PREFIXED = Pattern.compile("^" + PREFIXED_SECRET);
+    static final Pattern PREFIXED = Pattern.compile("^(?:" + PREFIXED_SECRET + ")");
 
     private static final Pattern TOKEN = Pattern.compile("(?i)Bearer\\s+[^\\s\"'`,;<>}\\]]+"
         + "|" + PREFIXED_SECRET
