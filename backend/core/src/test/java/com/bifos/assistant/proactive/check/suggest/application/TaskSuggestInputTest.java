@@ -32,14 +32,14 @@ class TaskSuggestInputTest {
         SuggestContext withMail = new SuggestContext(null, SuggestContext.Entrusted.NONE, SuggestContext.Facts.none(), List.of(), true, List.of(),
             SuggestContext.Facts.none(), SuggestContext.Repeats.NONE, List.of("검사용 메일"));
 
-        assertThat(TaskSuggestInput.of(withMail, now, ZoneOffset.UTC, "UTC")).contains("직접 읽을 서비스\n- 검사용 메일");
-        assertThat(TaskSuggestInput.of(SuggestContext.EMPTY, now, ZoneOffset.UTC, "UTC")).doesNotContain("직접 읽을 서비스");
+        assertThat(TaskSuggestInput.of("시작", withMail, now, ZoneOffset.UTC, "UTC")).contains("직접 읽을 서비스\n- 검사용 메일");
+        assertThat(TaskSuggestInput.of("시작", SuggestContext.EMPTY, now, ZoneOffset.UTC, "UTC")).doesNotContain("직접 읽을 서비스");
     }
 
 
     private static String input(List<String> finished) {
         SuggestContext context = new SuggestContext(null, SuggestContext.Entrusted.NONE, SuggestContext.Facts.of(finished), List.of(), true,
             List.of(), SuggestContext.Facts.none(), SuggestContext.Repeats.NONE, List.of());
-        return TaskSuggestInput.of(context, Instant.parse("2026-11-02T00:00:00Z"), ZoneId.of("Asia/Seoul"), "Asia/Seoul");
+        return TaskSuggestInput.of("시작", context, Instant.parse("2026-11-02T00:00:00Z"), ZoneId.of("Asia/Seoul"), "Asia/Seoul");
     }
 }
