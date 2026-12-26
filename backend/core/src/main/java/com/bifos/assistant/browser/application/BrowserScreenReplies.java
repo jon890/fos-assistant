@@ -20,6 +20,7 @@ import java.util.Set;
 import java.util.function.Predicate;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
+import tools.jackson.databind.JsonNode;
 
 /**
  * 브라우저 서비스가 읽기와 사진에 준 답을 도구가 쓰는 읽기 결과로 옮긴다(docs/features/browser/browser-service/design.md 의 「사이트 판정 순서와 응답」).
@@ -71,6 +72,18 @@ final class BrowserScreenReplies {
             case "connect" -> new CdpFailure(CdpFailure.Kind.CONNECT, "");
             default -> new IllegalStateException("browser service failed code=" + refused.code());
         };
+    }
+
+
+    /** 서비스가 성공으로 답한 화면을 뒤따르는 조작까지 쓸 결과로 옮긴다. */
+    static ScreenRead read(BrowserScreenLink.Screen screen) {
+        PageRead read = page(screen);
+        JsonNode page = screen.page();
+        // 뒤따르는 조작이 같은 문서인지 서비스에 알릴 주소와 문서가 열린 시각이다. 읽기 식이 준 값 그대로다
+        return read.status() != PageReadStatus.OK ? new ScreenRead(screen.tabId(), read, null)
+            : page == null ? new ScreenRead(screen.tabId(), read, null).with(screen.dialogs())
+                : new ScreenRead(screen.tabId(), read, null, page.path("url").asString(""), page.path("document").asString(""), page.get("login_context"), screen.dialogs(),
+                    PageReadScript.rest(page));
     }
 
 

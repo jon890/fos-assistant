@@ -41,6 +41,7 @@ export const OPERATIONS = {
   "login.keep": "POST",
   "login.fill": "POST",
   "login.auth": "POST",
+  "secret.fill": "POST",
   "login.watch": "GET",
   "login.tabs": "POST",
   "login.resume": "POST",
@@ -92,6 +93,8 @@ export const RETRYABLE: Record<Operation, boolean> = {
   "login.keep": false,
   "login.fill": false,
   "login.auth": false,
+  // 이미 제출했을 수 있다. 다시 보내면 같은 비밀번호를 두 번 낸다
+  "secret.fill": false,
   "login.watch": false,
   "login.tabs": true,
   "login.resume": false,

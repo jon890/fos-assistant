@@ -23,6 +23,7 @@ import { ScreenFailure, siteHost } from "./sites.ts";
 import type { DialogGuard } from "./dialog-guard.ts";
 import { ActionLog } from "./action-log.ts";
 import { RequestVerifier } from "./auth.ts";
+import { filledValues } from "./filled-values.ts";
 import { LoginService } from "./login-service.ts";
 import { ReceivedFiles, SWEEP_MS } from "./files.ts";
 import { installStream } from "./stream.ts";
@@ -173,7 +174,7 @@ async function run(
     ),
   );
   try {
-    if (operation.startsWith("login.") || operation === "cookies.clear") {
+    if (/^(?:login|secret)\.|^cookies\.clear$/.test(operation)) {
       const parts = {
         method: request.method!,
         path: request.url!,
@@ -233,14 +234,14 @@ async function run(
     const result = await Promise.race([work, deadline]);
     return {
       status: 200,
-      body: { ok: true, result },
+      body: { ok: true, result: filledValues.mask(result) },
       // 누르다 창 때문에 멈춘 것도 성공 응답이다. 글 없이 종류만 기록한다
       kind: "dialog" in result ? "dialog" : undefined,
     };
   } catch (error) {
     if (error instanceof ScreenFailure) {
       const result = failure(error.code);
-      Object.assign(result.body, error.detail);
+      Object.assign(result.body, filledValues.mask(error.detail));
       return result;
     }
     if (error instanceof DeadlineExceeded || controller.signal.aborted) {
@@ -251,7 +252,7 @@ async function run(
           : "timeout",
       );
       await dialogs?.settle();
-      Object.assign(result.body, dialogs?.detail());
+      Object.assign(result.body, filledValues.mask(dialogs?.detail()));
       return result;
     }
     if (error instanceof ChromiumUnreachable)

@@ -55,6 +55,12 @@ public final class FakeLoginLink implements BrowserLoginLink {
 
 
     @Override
+    public JsonNode fillPicked(Target target, Map<String, ?> request) {
+        throw new Refused("page_changed");
+    }
+
+
+    @Override
     public Runnable watch(Target target, String tabId, String mode, String host, Consumer<JsonNode> receive, Runnable lost) {
         throw new IllegalStateException("login subscription failed");
     }
