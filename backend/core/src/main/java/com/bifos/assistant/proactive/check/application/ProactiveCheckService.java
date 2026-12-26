@@ -46,7 +46,6 @@ import java.util.Set;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -80,7 +79,7 @@ public class ProactiveCheckService {
     private final CheckAnswerRenderer renderer;
     private final CheckReportFactory reportFactory;
     private final CheckReports reports;
-    private final ApplicationEventPublisher events;
+    private final CheckAnnouncements announcements;
     private final FollowUpSuggestions suggestions;
     private final ReactionLedger reactions;
     private final WakeMemoryRead wakeMemory;
@@ -151,7 +150,7 @@ public class ProactiveCheckService {
         CurrentUser user, String agentCode, EventBatch batch, Consumer<ProactiveCheck> beforeRun) {
         Agent agent = agents.requireStartable(user, agentCode);
         requireReady(readiness.checkEvent());
-        open(user, agent, new EventCheck(user, agent.id(), batch, deps(), events), false, beforeRun);
+        open(user, agent, new EventCheck(user, agent.id(), batch, deps()), false, beforeRun);
     }
 
 
@@ -236,10 +235,15 @@ public class ProactiveCheckService {
             launch(user, agent, kind, evaluation, beforeRun, rooms.findOrCreate(user));
             return;
         }
+        if (kind.trigger().speaksFirst() && checkConversations.talking(turns.conversationsOf(user.id()))) {
+            // 사용자의 대화가 도는 동안에는 먼저 살펴보지 않는다. 매일 깨우기는 다음 tick 에, 사건 감지는 다음 확인에 다시 본다
+            throw new ApiException(ErrorCode.CONVERSATION_BUSY, "a conversation of this user is running");
+        }
         // 살펴보기마다 새 점검 자리에서 돈다. 겹친 시작 판정과 살펴보기 줄 저장은 같은 사용자, 에이전트 잠금 안에서 한다
         checkConversations.openSpot(user, agent, () -> kind.busy(user.id(), () -> runningCheck(user.id(), agent.id())), spot -> {
-            if (kind.trigger() == CheckTrigger.SCHEDULED && hasUnreadReport(user.id(), agent.id())) {
-                skipUnread(user, agent, spot, beforeRun);
+            CheckSkippedReason skipped = kind.trigger() == CheckTrigger.SCHEDULED ? skippedReason(user.id(), agent.id(), evaluation) : null;
+            if (skipped != null) {
+                skip(skipped, user, agent, spot, beforeRun);
             } else {
                 launch(user, agent, kind, evaluation, beforeRun, spot);
             }
@@ -248,8 +252,17 @@ public class ProactiveCheckService {
     }
 
 
-    /** 열지 않은 보고가 있어 매일 깨우기를 건너뛴다. 건너뛴 줄은 방금 만든 자리에 적고 그 자리는 바로 지운다. */
-    private void skipUnread(CurrentUser user, Agent agent, Conversation spot, Consumer<ProactiveCheck> beforeRun) {
+    /** 매일 깨우기를 모델 없이 건너뛸 까닭이다. 없으면 null 이다. 품질 평가는 하루에 알리는 횟수를 보지 않는다. */
+    private CheckSkippedReason skippedReason(Long userId, Long agentId, boolean evaluation) {
+        if (!evaluation && announcements.limitReached(userId)) {
+            return CheckSkippedReason.NOTICE_LIMIT;
+        }
+        return hasUnreadReport(userId, agentId) ? CheckSkippedReason.UNREAD_REPORT : null;
+    }
+
+
+    /** 매일 깨우기를 건너뛴다. 건너뛴 줄은 방금 만든 자리에 적고 그 자리는 바로 지운다. */
+    private void skip(CheckSkippedReason reason, CurrentUser user, Agent agent, Conversation spot, Consumer<ProactiveCheck> beforeRun) {
         try {
             ProactiveCheck skipped = ProactiveCheck.started(
                 user.id(),
@@ -258,7 +271,7 @@ public class ProactiveCheckService {
                 CheckTrigger.SCHEDULED,
                 true,
                 clock.instant());
-            skipped.skip(CheckSkippedReason.UNREAD_REPORT, clock.instant());
+            skipped.skip(reason, clock.instant());
             saveLinked(skipped, beforeRun);
         } finally {
             spots.closeUnused(spot.id());

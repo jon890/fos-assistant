@@ -11,6 +11,7 @@ import com.bifos.assistant.proactive.check.application.dto.CheckResultFacts;
 import com.bifos.assistant.proactive.check.application.dto.CheckResultFacts.Plugin;
 import com.bifos.assistant.proactive.check.application.dto.CheckResultMaterial;
 import com.bifos.assistant.proactive.check.application.dto.EventBatch;
+import com.bifos.assistant.proactive.check.application.dto.EventCheckEnded;
 import com.bifos.assistant.proactive.check.application.port.CheckReportApprovalSource;
 import com.bifos.assistant.usage.execution.application.ExecutionToolOutcomes;
 import com.bifos.assistant.usage.execution.application.dto.ConnectorToolName;
@@ -25,6 +26,7 @@ import java.util.UUID;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
 /**
@@ -49,9 +51,14 @@ public class CheckResultMessages {
     private final ConversationNotices notices;
     private final AgentService agents;
     private final RoomNotices roomNotices;
+    private final CheckAnnouncements announcements;
+    private final ApplicationEventPublisher events;
 
 
-    /** 재료가 있으면 결과 메시지를 만들어 적는다. 재료가 없거나 다섯 칸이 모두 비면 적지 않는다. */
+    /**
+     * 재료가 있으면 결과 메시지를 만들어 적고, 사건 실행이면 알릴 항목 수를 사건으로 낸다. 재료가 없거나 다섯 칸이 모두 비면 적지 않는다. 매일 깨우기와 사건 감지는
+     * {@link CheckAnnouncements} 가 지금 알리기로 한 것만 적고, 나머지는 아침 브리핑이 받는다.
+     */
     void write(ProactiveCheckRun run, Long conversationId) {
         Optional<CheckResultMaterial> material = run.material();
         if (material.isEmpty()) {
@@ -59,8 +66,15 @@ public class CheckResultMessages {
         }
         Long rootId = run.rootExecutionId();
         CheckResultFacts facts = facts(run.event(), conversationId, rootId, material.get());
-        result(run.check().agentId(), rootId, material.get(), facts)
-            .ifPresent(result -> roomNotices.result(run.check().userId(), result));
+        Optional<RoomResult> result = result(run.check().agentId(), rootId, material.get(), facts);
+        if (result.isEmpty() || !announcements.claim(run.check(), run.evaluation())) {
+            return;
+        }
+        roomNotices.result(run.check().userId(), result.get());
+        if (run.event() != null) {
+            events.publishEvent(new EventCheckEnded(run.check().userId(), conversationId, run.event(),
+                ProactiveCheckResults.notifiable(material.get().newFindings(), run.event())));
+        }
     }
 
 

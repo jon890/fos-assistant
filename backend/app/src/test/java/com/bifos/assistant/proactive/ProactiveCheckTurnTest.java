@@ -53,6 +53,7 @@ import com.bifos.assistant.chat.purge.application.CheckRunSpots;
 import com.bifos.assistant.chat.purge.application.ConversationPurger;
 import com.bifos.assistant.crypto.domain.TextCipher;
 import com.bifos.assistant.proactive.check.application.CheckReports;
+import com.bifos.assistant.proactive.check.domain.CheckNews;
 import com.bifos.assistant.proactive.check.domain.CheckReport;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.ReportedFinding;
@@ -737,7 +738,7 @@ class ProactiveCheckTurnTest {
             owner.id(), agent.id(), spot.id(), CheckTrigger.MANUAL, false, Instant.now().minusSeconds(60));
         reported.succeed(CheckOutcome.FINDINGS, 0, 0, Instant.now().minusSeconds(30));
         checks.save(reported);
-        reports.record(reported, new CheckReport(List.of(), List.of(), List.of(), List.of(), List.of(), announced, problemKeys));
+        reports.record(reported, new CheckReport(List.of(), List.of(), List.of(), List.of(), List.of(), announced, problemKeys, CheckNews.EMPTY));
 
         runCheck();
 
@@ -789,7 +790,7 @@ class ProactiveCheckTurnTest {
         reported.succeed(CheckOutcome.FINDINGS, 0, 0, Instant.now().minusSeconds(30));
         checks.save(reported);
         reports.record(reported, new CheckReport(List.of(), List.of(), List.of(), List.of(), List.of(),
-            List.of(new ReportedFinding(topicKey, "https://example.test/" + topicKey, "다른 보고", List.of(), false)), List.of()));
+            List.of(new ReportedFinding(topicKey, "https://example.test/" + topicKey, "다른 보고", List.of(), false)), List.of(), CheckNews.EMPTY));
     }
 
 

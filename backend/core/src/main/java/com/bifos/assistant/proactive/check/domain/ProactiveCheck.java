@@ -148,6 +148,14 @@ public class ProactiveCheck {
     @Column(name = "report_opened_at")
     private Instant reportOpenedAt;
 
+    /** 매일 깨우기나 사건 감지가 결과를 알리기로 한 시각이다. 하루에 알린 횟수를 이 칸으로 센다. 엔티티 저장이 덮지 않게 읽기만 하고 저장소의 전용 갱신으로 적는다(rule-68). */
+    @Column(name = "announced_at", insertable = false, updatable = false)
+    private Instant announcedAt;
+
+    /** 알리지 않고 아침 브리핑에 넘기려고 남겨 둔 결과인가. 브리핑이 받으면 거짓으로 되돌린다. 넣을 때는 거짓이고 저장소의 전용 갱신으로만 바꾼다(rule-68). */
+    @Column(name = "held_for_briefing", nullable = false, updatable = false)
+    private boolean heldForBriefing;
+
     @Column(name = "started_at", nullable = false, updatable = false)
     private Instant startedAt;
 

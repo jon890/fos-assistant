@@ -269,6 +269,6 @@ class EventWatchControllerTest extends EventWatchTestSupport {
 
     private EventWatchState withRuns(EventWatchState state, int runs, EventWatchResult result, Instant checkedAt) {
         return new EventWatchState(state.checkpoint(), state.seen(), checkedAt, result, 0, 0,
-            clock.instant().atZone(SEOUL).toLocalDate(), runs, state.enabledAt(), false, null);
+            clock.instant().atZone(SEOUL).toLocalDate(), runs, state.enabledAt(), false);
     }
 }

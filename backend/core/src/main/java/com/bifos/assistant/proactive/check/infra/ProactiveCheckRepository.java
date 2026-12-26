@@ -187,6 +187,32 @@ public interface ProactiveCheckRepository extends JpaRepository<ProactiveCheck, 
     int recordReport(@Param("id") Long id, @Param("text") String text, @Param("keyId") Long keyId);
 
 
+    /** 그 사용자에게 그 시각부터 먼저 알린 살펴보기 수. 하루에 알리는 횟수의 상한이 읽는다. */
+    long countByUserIdAndAnnouncedAtGreaterThanEqual(Long userId, Instant since);
+
+
+    /** 알리기로 했다고 적는다. 엔티티 저장이 이 칸을 덮지 않는다(rule-68). */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update ProactiveCheck c set c.announcedAt = :now where c.id = :id and c.announcedAt is null")
+    int recordAnnounced(@Param("id") Long id, @Param("now") Instant now);
+
+
+    /** 알리지 않고 아침 브리핑에 넘긴다고 적는다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update ProactiveCheck c set c.heldForBriefing = true where c.id = :id and c.announcedAt is null")
+    int holdForBriefing(@Param("id") Long id);
+
+
+    /** 그 사용자의 넘긴 결과 가운데 그 시각부터 끝난 것을 끝난 순서로 읽는다. */
+    List<ProactiveCheck> findByUserIdAndHeldForBriefingTrueAndFinishedAtGreaterThanEqualOrderByFinishedAtAscIdAsc(Long userId, Instant since);
+
+
+    /** 브리핑이 받은 결과를 다음 브리핑이 다시 받지 않게 한다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update ProactiveCheck c set c.heldForBriefing = false where c.id in :ids and c.heldForBriefing = true")
+    int releaseHeld(@Param("ids") Collection<Long> ids);
+
+
     /** 그 사용자의 그 대화를 가리키는 살펴보기의 보고와 key 참조를 비운다. 비운 줄 수를 돌려준다. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""

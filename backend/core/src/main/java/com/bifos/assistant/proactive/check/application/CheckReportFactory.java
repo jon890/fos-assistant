@@ -4,6 +4,7 @@ import com.bifos.assistant.proactive.check.application.port.CheckReportApprovalS
 import com.bifos.assistant.proactive.check.application.dto.CheckResultBlock;
 import com.bifos.assistant.proactive.check.application.dto.JudgedFinding;
 import com.bifos.assistant.proactive.check.application.dto.JudgedProblem;
+import com.bifos.assistant.proactive.check.domain.CheckNews;
 import com.bifos.assistant.proactive.check.domain.CheckReport;
 import com.bifos.assistant.proactive.check.domain.ReportedFinding;
 import com.bifos.assistant.proactive.check.domain.type.FindingKind;
@@ -81,6 +82,13 @@ public class CheckReportFactory {
             .filter(key -> !key.isEmpty())
             .distinct()
             .toList();
-        return new CheckReport(changed, done, evidence, pending, next, announced, acceptedProblemKeys);
+        List<String> titles = accepted.stream()
+            .map(JudgedFinding::finding)
+            .filter(Objects::nonNull)
+            .map(CheckResultBlock.Finding::title)
+            .filter(Objects::nonNull)
+            .toList();
+        CheckNews news = new CheckNews(titles, block.questions(), block.sourceFailures());
+        return new CheckReport(changed, done, evidence, pending, next, announced, acceptedProblemKeys, news);
     }
 }

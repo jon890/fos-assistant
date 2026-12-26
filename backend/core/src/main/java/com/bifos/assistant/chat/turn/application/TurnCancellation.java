@@ -74,6 +74,15 @@ public class TurnCancellation {
     }
 
 
+    /** 그 사용자의 turn 이 도는 대화 번호다. {@link #runIfIdle} 의 짧은 잠금은 사용자를 적지 않아 들지 않는다. */
+    public List<Long> conversationsOf(Long userId) {
+        return byConversation.values().stream()
+            .filter(handle -> userId.equals(handle.userId))
+            .map(handle -> handle.conversationId)
+            .toList();
+    }
+
+
     /** 대화 잠금과 사용자 자리를 얻지 않고 백그라운드 turn 을 열 수 있는지 본다. */
     public boolean canOpenBackground(Long userId, Long conversationId) {
         return (conversationId == null || !byConversation.containsKey(conversationId)) && limiter.hasBackgroundTurnRoom(userId);

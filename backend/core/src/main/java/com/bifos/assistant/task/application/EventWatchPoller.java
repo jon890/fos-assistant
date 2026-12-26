@@ -14,6 +14,7 @@ import com.bifos.assistant.hermes.domain.ConnectorEventWatch;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.hermes.application.port.HermesEventFeedClient;
+import com.bifos.assistant.proactive.check.application.CheckAnnouncements;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckService;
 import com.bifos.assistant.proactive.check.application.dto.EventBatch;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
@@ -69,6 +70,7 @@ public class EventWatchPoller {
     private final HermesConnectorClient installs;
     private final ProactiveCheckService proactiveChecks;
     private final ProactiveCheckRepository checks;
+    private final CheckAnnouncements announcements;
     private final TaskRunRepository runs;
     private final AgentService agents;
     private final AppUserRepository users;
@@ -133,9 +135,6 @@ public class EventWatchPoller {
             return;
         }
         Instant now = clock.instant();
-        if (state.deferred() != null) {
-            transactions.executeWithoutResult(status -> notices.flushDeferred(target.bindingId(), target.userId(), now));
-        }
         Optional<ConnectorManifest> manifest = declaration(target, state);
         Optional<CurrentUser> owner = owner(target, state);
         if (manifest.isEmpty() || owner.isEmpty() || !target.usable() || !ConnectorEventWatches.toolAllowed(manifest.get())) {
@@ -143,7 +142,8 @@ public class EventWatchPoller {
             return;
         }
         LocalDate today = now.atZone(serviceTime.zone()).toLocalDate();
-        if (state.runsOn(today) >= properties.maxRunsPerDay() || userDailyLimitReached(owner.get(), now)) {
+        if (state.runsOn(today) >= properties.maxRunsPerDay() || userDailyLimitReached(owner.get(), now)
+            || announcements.limitReached(owner.get().id())) {
             update(target.bindingId(), current -> current.checked(now, EventWatchResult.DAILY_LIMIT, 0));
             return;
         }

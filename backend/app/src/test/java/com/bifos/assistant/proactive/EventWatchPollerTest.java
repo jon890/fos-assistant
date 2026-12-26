@@ -192,7 +192,7 @@ class EventWatchPollerTest extends EventWatchTestSupport {
     @DisplayName("바인딩의 하루 실행 상한에 닿으면 조회하지 않고 지점을 두며, 다음 날 쌓인 항목을 함께 본다 (REQ7)")
     void dailyLimitStopsUntilTomorrow() throws InterruptedException {
         watches.update(binding.id(), state -> new EventWatchState(state.checkpoint(), state.seen(),
-            null, null, 0, 0, clock.instant().atZone(SEOUL).toLocalDate(), 12, state.enabledAt(), false, null));
+            null, null, 0, 0, clock.instant().atZone(SEOUL).toLocalDate(), 12, state.enabledAt(), false));
         listing("m1");
         clearInvocations(feed);
 
