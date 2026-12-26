@@ -1,5 +1,7 @@
 package com.bifos.assistant.browser.login.application;
 
+import java.util.concurrent.atomic.AtomicBoolean;
+import static org.mockito.Mockito.doAnswer;
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.browser.login.application.port.LoginKeepRecords;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -152,6 +154,16 @@ class SavedLoginFillTest {
 
 
     @Test
+    @DisplayName("비서의 다시 로그인 중 사람이 카드의 화면을 열면 자체 로그인 단추를 누르거나 다시 판단하지 않는다")
+    void stopsSiteLoginWhenTaken() {
+        siteButton();
+        entry.taken = () -> true;
+
+        verifySiteLoginStopped();
+    }
+
+
+    @Test
     @DisplayName("사람이 원격 화면을 열었으면 자체 로그인 단추를 누르거나 다시 판단하지 않는다")
     void stopsSiteLoginWhenScreenHeld() {
         siteButton();
@@ -283,6 +295,41 @@ class SavedLoginFillTest {
         assertThat(fill.fillAll(fresh, 11L).step()).isEqualTo(LoginStep.CREDENTIALS);
         assertThat(filled).isEmpty();
         verify(saved, times(2)).open(eq(OWNER), eq("naver.com"), anySet());
+    }
+
+
+    @Test
+    @DisplayName("비서의 다시 로그인이 아이디를 넣은 뒤 사람이 카드의 화면을 열면 비밀번호를 넣지 않고 멈춘다")
+    void stopsWhenTakenBetweenSteps() {
+        screens(screen(true, JudgeStage.CREDENTIALS, 3, null), screen(true, JudgeStage.CREDENTIALS, null, 5), screen(true, JudgeStage.CODE, null, null));
+        AtomicBoolean taken = new AtomicBoolean();
+        entry.taken = taken::get;
+        doAnswer(call -> {
+            LoginValues values = call.getArgument(1);
+            values.fields().stream().sorted().forEach(field -> filled.add(field));
+            // 아이디를 제출하고 다음 화면을 보는 동안 사람이 카드의 화면을 열었다
+            taken.set(true);
+            return Optional.of(new Judged(LoginStep.UNKNOWN, null, SUBMITTED, true));
+        }).when(loginFill).fill(any(), any());
+
+        fill.fillAll(entry, 11L);
+
+        assertThat(filled).containsExactly("username");
+    }
+
+
+    @Test
+    @DisplayName("비서의 다시 로그인이 끝났어도 그사이 사람이 카드의 화면을 열었으면 작업 탭을 되돌리지 않는다")
+    void takenAfterDoneSkipsResume() {
+        screens(screen(true, JudgeStage.CREDENTIALS, 3, 5), screen(true, JudgeStage.DONE, null, null));
+        doAnswer(call -> {
+            entry.taken = () -> true;
+            return Optional.of(new Judged(LoginStep.UNKNOWN, null, SUBMITTED, true));
+        }).when(loginFill).fill(any(), any());
+
+        assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.DONE);
+
+        verify(driver, never()).resumeWork(any(), any());
     }
 
 

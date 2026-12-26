@@ -1,21 +1,19 @@
 import { expect, PERSONA_AGENT_CODE, setSession, test } from "./fixtures.ts";
 import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
 
-// 탭과 설정에서 여는 화면이 같은 머리 틀과 같은 안내를 쓰는지 본다(docs/features/chat/app-shell/spec.md 의 REQ19, REQ20).
+// 메뉴에서 여는 화면이 같은 머리 틀과 같은 안내를 쓰는지 본다(docs/features/chat/app-shell/spec.md 의 REQ19, REQ20).
 
-/** 대상 화면이다. 「외부 서비스 연결」 은 「연결」 곳, 「할 일」 은 「할 일」 곳, 나머지는 설정 틀에서 보인다. */
+/** 메뉴의 할 일, 보관함, 연결에서 여는 화면이다. */
 const SCREENS = [
-  { url: "/agents", title: "에이전트", action: true, settings: true },
+  { url: "/agents", title: "에이전트", action: true },
   {
     url: "/connections",
     title: "외부 서비스 연결",
     action: false,
-    settings: false,
   },
-  { url: "/todo", title: "할 일", action: false, settings: false },
-  { url: "/files", title: "파일 공간", action: true, settings: true },
-  { url: "/tasks", title: "예약 작업", action: true, settings: true },
-  { url: "/memory", title: "기억", action: true, settings: true },
+  { url: "/todo", title: "할 일", action: false },
+  { url: "/files", title: "파일 공간", action: true },
+  { url: "/memory", title: "기억", action: true },
 ] as const;
 
 type Box = { x: number; y: number; width: number; height: number };
@@ -105,27 +103,25 @@ test("읽는 중, 실패, 빈 목록에도 제목과 안내가 같은 모양이�
           name: list.title,
           exact: true,
         });
+        const area =
+          "area" in list ? frame(page).getByTestId(list.area) : frame(page);
         // 읽는 중: 머리는 그대로이고 본문에 뼈대가 보인다.
         await expect(heading).toBeVisible();
         await expect(
-          frame(page)
-            .getByRole("status")
-            .filter({ hasText: "불러오는 중이에요" }),
+          area.getByRole("status").filter({ hasText: "불러오는 중이에요" }),
         ).toBeVisible();
         const body = await boxOf(page, '[data-slot="page-body"]');
 
         mode = "fail";
         release();
-        const failure = frame(page).locator('[data-slot="load-failure"]');
+        const failure = area.locator('[data-slot="load-failure"]');
         await expect(failure).toBeVisible();
         await expect(failure).toHaveAttribute("role", "alert");
         await expect(heading).toBeVisible();
         await expect(
-          frame(page)
-            .getByRole("status")
-            .filter({ hasText: "불러오는 중이에요" }),
+          area.getByRole("status").filter({ hasText: "불러오는 중이에요" }),
         ).toHaveCount(0);
-        const failureBox = await boxOf(page, '[data-slot="load-failure"]');
+        const failureBox = (await failure.boundingBox())!;
         expect(
           Math.abs(failureBox.x - body.x),
           "실패 안내의 왼쪽 끝",
@@ -137,7 +133,7 @@ test("읽는 중, 실패, 빈 목록에도 제목과 안내가 같은 모양이�
 
         mode = "ok";
         await failure.getByRole("button", { name: "다시 읽기" }).click();
-        await expect(frame(page).getByText(list.emptyText)).toBeVisible();
+        await expect(area.getByText(list.emptyText)).toBeVisible();
         await expect(failure).toHaveCount(0);
         await expect(heading).toBeVisible();
       } finally {
@@ -211,7 +207,9 @@ const GIB = 1024 ** 3;
 /** 브라우저가 목록을 읽는 화면이다. 요청을 가로채 읽는 중, 실패, 빈 목록을 차례로 만든다. */
 const CLIENT_LISTS = [
   {
-    title: "예약 작업",
+    // 할 일 화면의 예약 묶음이다. 보드의 안내와 섞이지 않게 묶음 안에서 본다.
+    title: "할 일",
+    area: "todo-tasks",
     url: "/tasks",
     api: "/api/tasks",
     empty: { tasks: [], dailyUsed: 0, dailyLimit: 48 },
@@ -246,13 +244,8 @@ test("목록과 상세 화면은 같은 틀을 쓰고 긴 에이전트 이름도
 }, testInfo) => {
   await test.step("같은 틀의 화면을 차례로 열면 제목의 왼쪽 끝과 본문의 폭이 모두 같고 주 단추가 같은 자리에 있다", async () => {
     test.slow();
-    // 설정 틀은 묶음 목록이 왼쪽에 더 있어 「연결」, 「할 일」 곳의 화면과는 왼쪽 끝이 다르다. 틀마다 첫 화면에 맞춘다.
-    const firsts = {
-      true: await measure(page, SCREENS[0]),
-      false: await measure(page, SCREENS[1]),
-    };
+    const first = await measure(page, SCREENS[0]);
     for (const screen of SCREENS) {
-      const first = firsts[`${screen.settings}`];
       const measured = await measure(page, screen);
       expect(
         Math.abs(measured.title.x - first.title.x),
@@ -293,11 +286,7 @@ test("목록과 상세 화면은 같은 틀을 쓰고 긴 에이전트 이름도
     expect(created.ok()).toBeTruthy();
     const taskId = ((await created.json()) as { id: string }).id;
     try {
-      // 설정 틀의 화면과 「연결」 곳의 화면은 왼쪽 끝이 달라 각자의 목록 화면에 맞춘다.
-      const lists = {
-        true: await measure(page, SCREENS[0]),
-        false: await measure(page, SCREENS[1]),
-      };
+      const list = await measure(page, SCREENS[0]);
       const details = [
         {
           url: `/agents/${PERSONA_AGENT_CODE}`,
@@ -311,7 +300,6 @@ test("목록과 상세 화면은 같은 틀을 쓰고 긴 에이전트 이름도
           url: "/connections/Bad_Id",
           back: "외부 서비스 연결",
           listUrl: /\/connections$/,
-          settings: false,
         },
         // 「내 파일」 은 탭을 정해 주소에 `view` 를 붙인다(스펙 workspace REQ22).
         {
@@ -321,8 +309,6 @@ test("목록과 상세 화면은 같은 틀을 쓰고 긴 에이전트 이름도
         },
       ];
       for (const detail of details) {
-        const list =
-          lists[`${!("settings" in detail && detail.settings === false)}`];
         await page.goto(detail.url);
         const back = frame(page).locator('[data-slot="page-back"]');
         await expect(back, `${detail.url} 의 뒤로 가기`).toHaveText(
