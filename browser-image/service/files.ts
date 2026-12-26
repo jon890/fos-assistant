@@ -121,15 +121,20 @@ interface Turn {
 export class ReceivedFiles {
   private readonly directory: string;
   private readonly clock: () => number;
-  /** 이 서비스가 뜬 때다. 그 전의 조작은 알 수 없다. */
-  private readonly born: number;
+  /** 이때보다 먼저 받기 시작한 파일은 주인을 모른다. Chromium 을 둔 채 서비스만 다시 떴으면 뜨기 전의 조작을 모르기 때문이다. */
+  private readonly knownFrom: number;
   private actedAt = 0;
   private readonly turns: Turn[] = [];
 
-  constructor(directory = filesDirectory(), clock: () => number = Date.now) {
+  /** @param restarted Chromium 을 둔 채 서비스만 다시 떴는가. 처음 켤 때는 폴더가 비고 Chromium 도 새로 떠 앞선 조작이 없다 */
+  constructor(
+    directory = filesDirectory(),
+    clock: () => number = Date.now,
+    restarted = false,
+  ) {
     this.directory = directory;
     this.clock = clock;
-    this.born = clock();
+    this.knownFrom = restarted ? clock() + FRESH_MS : 0;
   }
 
   /**
@@ -181,10 +186,10 @@ export class ReceivedFiles {
   /**
    * 그때 받기 시작한 파일이 어느 대화의 것인가. 그 직전까지 조작한 대화다.
    * 누른 뒤 늦게 시작하는 내려받기가 있어, FRESH_MS 안에 여러 대화가 조작했거나 조작하는 중이었으면 가릴 수 없어 null 이다.
-   * 서비스가 뜬 지 FRESH_MS 가 지나지 않았을 때도 뜨기 전에 누가 조작했는지 몰라 null 이다.
+   * 서비스만 다시 뜬 지 FRESH_MS 가 지나지 않았을 때도 뜨기 전에 누가 조작했는지 몰라 null 이다.
    */
   private ownerAt(started: number): string | null {
-    if (started < this.born + FRESH_MS) return null;
+    if (started < this.knownFrom) return null;
     let last: Turn | undefined;
     const near = new Set<string | null>();
     // 먼저 시작한 조작이 나중에 끝날 수 있어 시작한 순서가 아니라 끝난 때로 고른다

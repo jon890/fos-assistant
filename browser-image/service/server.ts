@@ -511,7 +511,7 @@ async function main(): Promise<void> {
   const windows = new BrowserWindows(cdp, connection, undefined, dialogs);
   const screen = new ScreenService(windows, undefined, dialogs);
   const evaluations = new SyntheticSessions();
-  const files = new ReceivedFiles();
+  const files = new ReceivedFiles(undefined, undefined, values.restarted);
   setInterval(() => files.sweep(), SWEEP_MS).unref();
   const server = createService({
     evaluations,

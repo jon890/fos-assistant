@@ -403,7 +403,6 @@ test("ready 는 서명한 응답으로 이름표와 동작 목록, Chromium 응�
 
 test("누르기 전의 로그인 화면 확인은 화면을 움직인 일로 적지 않아, 대화 둘이 이어 써도 뒤 대화가 받은 파일을 저장할 수 있다", async (t) => {
   const directory = tempDir(t);
-  // 뜬 직후의 30초가 지난 서비스로 본다
   let now = Date.now() - FRESH_MS - 5_000;
   const files = new ReceivedFiles(directory, () => now);
   const service = await startService(t, {
