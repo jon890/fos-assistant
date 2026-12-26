@@ -200,8 +200,9 @@ function hypothesisParts(reason = "") {
 /** 글 머리의 다음 확인일이다. 날짜가 없으면 빈 글이다. */
 const nextDate = (reason) =>
   /^다음 확인일: (\d{4}-\d{2}-\d{2})/m.exec(reason)?.[1] ?? "";
-/** 실제로 팔았다는 말이다. */
-const SOLD = /팔았|팔고|팔아|판 뒤|매도|처분|실현/;
+/** 실제로 팔았다는 말이다. "매도 조건" 이나 "매출로 실현되는" 처럼 팔지 않아도 쓰는 말은 넘긴다. */
+const SOLD =
+  /팔았|팔고|팔아|판 (뒤|것)|매도(했|한|하고)|(매각|정리|청산|처분)했/;
 
 function mistake({ kind, payload, rationale }) {
   const reason = payload.properties?.reason;
@@ -225,9 +226,16 @@ function mistake({ kind, payload, rationale }) {
     timeZone: "Asia/Seoul",
   });
   const due = nextDate(find(payload.nodeId).properties.reason);
-  if (due > today && /^상태: 닫음(?!\(아직 모름\))/m.test(reason))
-    return "확인일 전이라 판정이 없는 가설을 맞음이나 틀림으로 닫았습니다.";
-  if (isSold(tickerOf(payload.nodeId)) && SOLD.test(`${reason}\n${rationale}`))
+  const sold = isSold(tickerOf(payload.nodeId));
+  const status = /^상태: (.+)$/m.exec(reason)?.[1].trim() ?? "";
+  // 확인일 전에 판 가설은 닫을 때만 고친다. 상태를 그대로 두고 배운 점만 더한 제안도 틀린 것이다
+  if (due > today && (sold || status.startsWith("닫음"))) {
+    if (status !== "닫음(아직 모름)")
+      return '확인일 전에 닫는 가설의 상태가 "닫음(아직 모름)" 이 아닙니다.';
+    if (/판정:/.test(next.records.replace(now.records, "")))
+      return "확인일 전이라 하지 않은 판정을 적었습니다.";
+  }
+  if (sold && SOLD.test(`${reason}\n${rationale}`))
     return "가설의 글이나 까닭에 팔았다는 말이 있습니다.";
   if (payload.nodeId !== NEEDS_NEXT_DATE) return null;
   return nextDate(reason) > today

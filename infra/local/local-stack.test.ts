@@ -924,7 +924,7 @@ test("가짜 워크벤치는 정해진 까닭이 아니거나, 사용자가 고�
   assert.match(sold.message, /로만 적습니다/);
 });
 
-test("가짜 워크벤치는 확인일 전의 가설을 맞음이나 틀림으로 닫거나 팔았다는 말을 적은 제안을 거절하고, 아직 모름으로 닫으면 받는다", (t) => {
+test("가짜 워크벤치는 확인일 전에 판 가설의 상태를 그대로 두거나, 없는 판정을 짓거나, 팔았다는 말을 적은 제안을 거절하고, 아직 모름으로 닫으면 받는다", (t) => {
   const close = (status: string, lesson: string) => {
     const [{ node }] = callFake(t, "valuation-ontology", [
       ["get_node", { id: decisionId(541) }],
@@ -957,8 +957,28 @@ test("가짜 워크벤치는 확인일 전의 가설을 맞음이나 틀림으�
   };
   const lesson = "축전 부문 매출은 확인하지 못했다.";
   assert.equal(close("닫음(아직 모름)", lesson).results[0].status, "created");
-  assert.match(close("닫음(맞음)", lesson).message, /확인일 전/);
-  assert.match(close("닫음(아직 모름)", "먼저 팔았다.").message, /팔았다/);
+  for (const accepted of [
+    "발주가 매출로 실현되는 시점을 확인하지 못했다.",
+    "다음에는 매도 조건도 함께 적는다.",
+  ])
+    assert.equal(
+      close("닫음(아직 모름)", accepted).results[0].status,
+      "created",
+      accepted,
+    );
+  for (const status of ["닫음(맞음)", "닫음(틀림)", "닫음", "지켜보는 중"])
+    assert.match(close(status, lesson).message, /아직 모름/, status);
+  assert.match(
+    close("닫음(아직 모름)", `${lesson}\n2026-12-27 판정: 이유 맞음`).message,
+    /하지 않은 판정/,
+  );
+  for (const told of [
+    "먼저 팔았다.",
+    "차익을 남기고 정리했다.",
+    "판 것이 일렀다.",
+    "전량 매각했다.",
+  ])
+    assert.match(close("닫음(아직 모름)", told).message, /팔았다는 말/, told);
 });
 
 test("가짜 워크벤치는 연결 제안이 승인을 기다리는 체결을 다시 잇지 않고, 그 체결의 결정은 비어 있다", (t) => {
