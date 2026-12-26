@@ -50,6 +50,17 @@ test("기본 비서가 없으면 캐릭터 없이 관리자에게 알리라는 �
   assert.ok(!html.includes('data-testid="start-assistant"'));
 });
 
+test("에이전트 목록을 읽지 못하면 기본 비서가 있던 목록이어도 캐릭터 없이 다시 읽기만 보인다", () => {
+  const html = draw({
+    agents: [{ ...AGENT, primary: true }],
+    agentsError: true,
+  });
+  assert.ok(html.includes("에이전트 목록을 읽지 못했어요"));
+  assert.ok(html.includes("다시 읽기"));
+  assert.ok(!html.includes('data-testid="start-assistant"'));
+  assert.ok(!html.includes("primary-unavailable"));
+});
+
 test("기본 비서가 있으면 캐릭터가 있고 안내가 없으며, 목록을 읽는 동안은 캐릭터 자리만 잡는다", () => {
   const ready = draw({ agents: [{ ...AGENT, primary: true }] });
   assert.match(ready, /data-testid="start-assistant".*<svg/);
