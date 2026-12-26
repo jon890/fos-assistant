@@ -71,7 +71,7 @@ flowchart TD
 
 ## 맡긴 일 기다리기
 
-**대화 turn 의 루트 실행이 `agent_delegate` 를 부르면 Control Plane 이 그 도구 호출 안에서 결과를 기다린다**([ADR-20261121 / delegate-wait](../../../../backend/docs/adr/ADR-20261121-delegate-wait.md)).
+**대화 turn 의 루트 실행이 `agent_delegate` 를 부르면 Control Plane 이 그 도구 호출 안에서 결과를 기다린다**([ADR-040](../../../../backend/docs/adr/ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md)).
 
 | 경우 | 도구 결과 |
 | --- | --- |
@@ -103,12 +103,12 @@ flowchart TD
 | 지난 대화 | 기본 대화가 아닌 대화는 읽기 전용이다. 사람이 보내는 요청은 `VALIDATION_FAILED` 이고 자동 turn 은 막지 않는다. 화면은 입력창 대신 안내와 대화방 링크를 보인다([대화와 대기열](../chat/flow.md) 의 "이어 쓸 수 없는 대화") |
 | 예약 작업 | 화면과 `task_` 도구로 만들거나 고치면 에이전트가 기본 비서가 된다. 화면에 에이전트 칸이 없고 요청의 `agentCode` 는 읽지 않는다. 멈추기와 다시 켜기는 에이전트를 바꾸지 않는다([예약 작업](../../proactive/schedule/flow.md) 의 "작업") |
 | 지시문 | 「맡길 수 있는 에이전트」 구역이 이름을 말하며 맡기라는 부탁은 그 에이전트에게 맡기라고 한다(`DelegationTargetsInstructions`). 서비스 개념 목록은 에이전트를 바꿔 달라는 부탁에 바꿨다고 하지 않고 맡겨 처리한다고 답하고 링크를 붙이지 않게 한다(`ServiceConceptsInstructions`) |
-| 평가 세트 | 서비스 개념 묶음(`backend/core/src/main/resources/quality/bundles/service-concepts.json`)의 바꾸기 문항은 `/new?agent=` 링크를 실패로 세고, 이름으로 맡기는 문항은 `agent_delegate` 를 기대한다 |
+| 평가 세트 | 서비스 개념 묶음(`backend/quality/src/main/resources/quality/bundles/service-concepts.json`)의 바꾸기 문항은 `/new?agent=` 링크를 실패로 세고, 이름으로 맡기는 문항은 `agent_delegate` 를 기대한다 |
 
 
 ## 연결은 비서가 직접 쓴다
 
-**연결한 서비스는 기본 비서에 저절로 붙고 비서가 그 도구로 직접 일한다.** 셸이 필요한 독립 기능 플러그인만 그 기능의 에이전트에 붙고, 비서는 그 일을 맡긴다([ADR-20261224 / primary-uses-connections](../../../adr/ADR-20261224-primary-uses-connections.md)).
+**연결한 서비스는 기본 비서에 저절로 붙고 비서가 그 도구로 직접 일한다.** 셸이 필요한 독립 기능 플러그인만 그 기능의 에이전트에 붙고, 비서는 그 일을 맡긴다([기본 비서가 직접 쓰는 규칙](../../connectors/primary-connections/README.md#정한-규칙)).
 
 | 자리 | 동작 |
 | --- | --- |

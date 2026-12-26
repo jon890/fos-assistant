@@ -77,7 +77,7 @@ flowchart TD
 | `single_binding` | 참 | 토스증권은 client 마다 유효한 토큰이 하나다. 두 에이전트에 붙이면 서로의 토큰을 무효로 만든다 |
 | `sandbox_required` | 참 | 키에 권한 범위가 없어 조회용 키로도 주문할 수 있다. 셸이 `.env` 를 읽는 profile 에 붙이지 않는다 |
 
-규칙은 [ADR-20261008 / connector-binding-guards](../../../adr/ADR-20261008-connector-binding-guards.md) 가 갖는다.
+규칙은 [ADR-20261008 / connector-binding-guards](../../../../connectors/docs/adr/ADR-20261008-connector-binding-guards.md) 가 갖는다.
 
 ## 도구와 정책
 

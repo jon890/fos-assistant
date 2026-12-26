@@ -14,3 +14,14 @@ covers: `backend/core/src/main/java/com/bifos/assistant/followup/`, `backend/cor
 
 - 할 일: `backend/core/src/main/java/com/bifos/assistant/followup/application/FollowUpService.java`, 제안 도구는 `backend/core/src/main/java/com/bifos/assistant/mcp/tool/followup/application/McpFollowUpTools.java`
 - 알림: `backend/core/src/main/java/com/bifos/assistant/notification/application/NotificationService.java`, 웹 푸시는 `backend/core/src/main/java/com/bifos/assistant/notification/application/PushDispatcher.java`
+
+## 정한 규칙
+
+- **먼저 알리기의 기본값은 알리지 않음이다**(2026-10-04). 모든 변화를 보이면 사용자가 직접 걸러야 한다. 아침 브리핑은 예외로 기본이 켜짐이다([먼저 살펴보기](../proactive/README.md#정한-규칙)).
+- **알림과 할 일은 다르다**(사용자 결정 2026-10-04). 알림은 일어난 일의 목록이고, 할 일은 아직 남은 일이다. 할 일을 끝내도 알림의 읽음 상태는 바뀌지 않는다.
+- **비서가 스스로 떠올린 할 일은 제안으로만 만든다**(사용자 결정 2026-10-04). 잘못 뽑은 일이 바로 챙길 목록에 들어가지 않게 한다. 사용자가 직접 시킨 할 일은 바로 만든다(2026-11-20).
+- **제안은 사용자가 누를 때만 시작한다**(사용자 결정 2026-12-25). 누르면 카드에 보인 글을 사용자 메시지로 보낸다. 누르지 않은 제안은 비서가 시작하지 않는다([스펙](spec.md#비서의-제안을-바로-진행하기)).
+- **할 일의 주인은 요청자다**(2026-10-04). 도구를 부른 실행에서 서버가 정하고, 도구 인자로 사용자나 대화를 받지 않는다. 남의 목록에 넣는 길을 막기 위해서다.
+- **거절한 제안을 되풀이하지 않는다**(2026-10-04). 같은 제목은 한동안 다시 제안하지 못하고 한 대화에 열린 제안 수에도 상한이 있다. 사용자가 직접 시킨 할 일에는 쓰지 않는다(2026-12-25).
+- **할 일은 기억으로 두지 않는다**(2026-10-04). 할 일에는 상태와 기한이 있고, 기억에 넣으면 대화마다 지식처럼 실린다.
+- **할 일 제목은 로그와 실행 사건에 남기지 않는다**(2026-10-04). 제목에 개인 내용이 들어갈 수 있다. 화면은 평문으로만 그린다.

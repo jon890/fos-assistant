@@ -60,7 +60,7 @@ test("--all 이거나 비교 기준이 없거나 바뀐 파일이 없거나 판�
 
 test("특정 경로의 테스트는 자기 입력을 바꿨을 때만 돈다", () => {
   assert.deepEqual(
-    fastPlan(["backend/core/src/main/resources/quality/bundles/demo.json"])
+    fastPlan(["backend/quality/src/main/resources/quality/bundles/demo.json"])
       .tests,
     ["eval-bundles"],
   );
@@ -77,7 +77,7 @@ test("특정 경로의 테스트는 자기 입력을 바꿨을 때만 돈다", (
   );
   assert.deepEqual(
     fastPlan([
-      "backend/core/src/main/resources/quality/bundles-extra/demo.json",
+      "backend/quality/src/main/resources/quality/bundles-extra/demo.json",
       "hermes/plugins/fos-ctx-extra/a.py",
     ]).tests,
     [],

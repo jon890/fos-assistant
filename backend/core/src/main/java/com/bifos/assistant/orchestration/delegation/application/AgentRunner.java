@@ -67,7 +67,7 @@ import org.springframework.stereotype.Service;
  * 따른다. 채운 칸이 없으면 그 에이전트 profile 의 실제 기본 모델을 적어 보낸다.
  *
  * <p>Memory 는 실행마다 {@link ContextAssembler} 로 다시 조립한다. 부모에게 넣은 문자열을 복사하면
- * 그 사이에 바뀐 권한이 반영되지 않는다. 커넥터 에이전트의 실행에는 Memory 문맥을 주지 않는다(ADR-045).
+ * 그 사이에 바뀐 권한이 반영되지 않는다.
  *
  * <p>실패를 예외로 올리지 않는다. 실행 줄을 FAILED 로 갱신하고 {@link ChildResult} 로 돌려준다.
  * 부르는 쪽이 다른 실행을 중간에 끊지 않고 결과를 처리할 수 있게 한다.
@@ -319,6 +319,9 @@ public class AgentRunner {
      * 맡긴 실행의 범주와 단계를 정한다(Claude 구독 스펙 REQ18). 예약 작업이 연 실행은 사용자 기본 범주다. 부모가 있으면 부모 실행이 쓴
      * provider 로 부모의 범주를 찾아 따르고, 부모가 공용 범주였으면 범주가 생기기 전처럼 대화의 단계로 돈다. 부모가 없는 사람의 맡김은
      * 대화의 범주를 따른다. 맡은 에이전트에서 그 범주를 쓸 수 없으면 공용 범주다.
+     *
+     * <p>개인 구독 범주로 돈 실행에는 늘 단계가 있다. 부모에 단계가 없으면 공용 단계표가 비어 profile 의 기본 모델로 돈 것이므로
+     * provider 가 개인 구독이어도 공용 범주다.
      */
     private ResolvedModelTier resolveModel(
         CurrentUser user, Conversation conversation, Agent agent, Long parentExecutionId, ModelTier tier, boolean unattended) {
@@ -329,7 +332,7 @@ public class AgentRunner {
             return modelTiers.resolveDelegated(user, conversation, agent, null);
         }
         AgentExecution parent = executionRepository.findById(parentExecutionId).orElse(null);
-        String category = parent == null ? null : categories.categoryOfProvider(parent.provider()).orElse(null);
+        String category = parent == null || parent.modelTier() == null ? null : categories.categoryOfProvider(parent.provider()).orElse(null);
         if (category == null) {
             return modelTiers.resolveShared(user, conversation, agent, null);
         }

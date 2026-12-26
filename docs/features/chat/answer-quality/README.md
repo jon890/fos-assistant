@@ -4,7 +4,7 @@
 
 최신 정보를 검색해 확인하고 출처를 붙여 답하게 하는 지침과, 답변 품질을 운영에서 재는 평가를 다룬다.
 
-covers: `backend/core/src/main/java/com/bifos/assistant/context/application/ContextAssembler.java`, `backend/core/src/main/java/com/bifos/assistant/context/application/AnswerFormatInstructions.java`, `backend/core/src/main/java/com/bifos/assistant/context/application/ResultBlockInstructions.java`, `backend/core/src/main/java/com/bifos/assistant/context/application/VerifyBeforeAnswerInstructions.java`, `backend/core/src/main/java/com/bifos/assistant/context/application/TurnDate.java`, `backend/core/src/main/java/com/bifos/assistant/context/application/dto/InstructionScope.java`, `backend/core/src/main/java/com/bifos/assistant/quality/application/AnswerQualityJudge.java`, `backend/core/src/main/resources/quality/bundles/answer-quality.json`, `backend/core/src/main/java/com/bifos/assistant/chat/turn/application/ChatRunEvents.java`
+covers: `backend/core/src/main/java/com/bifos/assistant/context/application/ContextAssembler.java`, `backend/core/src/main/java/com/bifos/assistant/context/application/AnswerFormatInstructions.java`, `backend/core/src/main/java/com/bifos/assistant/context/application/ResultBlockInstructions.java`, `backend/core/src/main/java/com/bifos/assistant/context/application/VerifyBeforeAnswerInstructions.java`, `backend/core/src/main/java/com/bifos/assistant/context/application/TurnDate.java`, `backend/core/src/main/java/com/bifos/assistant/context/application/dto/InstructionScope.java`, `backend/quality/src/main/java/com/bifos/assistant/quality/application/AnswerQualityJudge.java`, `backend/quality/src/main/resources/quality/bundles/answer-quality.json`, `backend/core/src/main/java/com/bifos/assistant/chat/turn/application/ChatRunEvents.java`
 
 요구와 결정은 스펙 [`answer-quality/spec.md`](spec.md), 구조는 설계 [`answer-quality/design.md`](design.md)가 갖는다.
 지금은 지침과 평가까지 들어갔다. 검색 서비스는 값을 정하지 않고 Hermes 자동 선택을 유지하기로 했다. 출처 문항이 기준에 아직 모자라 PR1 은 끝나지 않았고, 「깊이 조사」 와 조사 진행 표시, 맥락과 기억은 뒤 PR 이 한다.
@@ -16,16 +16,24 @@ covers: `backend/core/src/main/java/com/bifos/assistant/context/application/Cont
 - 공통 답변 지침: `ContextAssembler`, `VerifyBeforeAnswerInstructions`, `TurnDate`
 - 답의 마크다운 그리기: `web/packages/shared/src/components/chat/markdown.tsx`
 
+## 정한 규칙
+
+- **검색 서비스를 정해 두지 않는다**: profile 의 `web.search_backend` 를 비워 Hermes 가 스스로 고르게 한다. 검색어와 횟수가 실행 기록에 남고, 측정에서 출처가 붙은 답이 가장 많았다(2026-11-18).
+- **OpenAI 내장 검색은 쓰지 않는다**: 같은 평가에서 답에 출처 링크가 하나도 없었고 검색한 기록도 남지 않았다. 까닭은 확인하지 못했으므로 Hermes 버전이 바뀌면 다시 잴 수 있다(2026-11-18).
+- **유료 검색 key 를 넣어도 값은 비워 둔다**: 무료 등급의 호출 한도를 넘으려고 key 를 넣을 수 있다. Hermes 가 key 있는 서비스를 스스로 고른다(2026-11-21).
+- **바꾸기 전에 잰다**: 지침이나 검색 서비스를 바꾸면 아래 평가를 다시 돌려 비교한다(2026-11-18).
+
+
 ## 답변 품질 평가
 
-정해진 질문을 운영 Control Plane, Hermes, 모델을 그대로 거쳐 돌리고 규칙으로 센다. 틀과 근거는 블로그 사진 평가와 같다([ADR-20261020 / blog-photo-eval](../../../adr/ADR-20261020-blog-photo-eval.md)).
+정해진 질문을 운영 Control Plane, Hermes, 모델을 그대로 거쳐 돌리고 규칙으로 센다. 모델을 직접 부르면 Hermes 의 지시와 도구 루프를 재현하지 못하고, 판정 모델은 실행마다 결과가 흔들리기 때문이다.
 CI 와 배포에서는 돌지 않는다. 지침이나 검색 서비스를 바꾸기 전과 바꾼 뒤에 돌린다.
 Control Plane 의 평가 실행기가 평가 전용 사용자로 돌리고 판정한다. 실행기와 묶음 형식은 [`agent-quality/design.md`](../../admin/agent-quality/design.md) 의 「PR2a: 평가 사용자로 묶음 문항 돌리기」 가 갖는다.
 
 | 묶음 | 갖는 것 |
 | --- | --- |
-| `backend/core/src/main/resources/quality/bundles/answer-quality.json` | "답변 품질" 묶음. 문항마다 범주(`tag`), 보낼 차례, 통과를 보는 방식(`expect.check`), 사람 비교 대상인지(`keepConversation`) |
-| `backend/core/src/main/resources/quality/bundles/answer-hard.json` | "어려운 답변" 묶음. 여러 단계 조사, 조건이 많은 계획, 변화 추적, 모호한 질문, 맡기기, 긴 답 구조를 묻고 모든 문항이 사람 비교다. 로컬 전용 문항 `bigger-theater` 는 물은 기준을 끝까지 조사하고 못 찾은 것을 늘어놓지 않는지 본다(스펙 DECISION52). 시나리오 이름은 `chat-research-first` 다 |
+| `backend/quality/src/main/resources/quality/bundles/answer-quality.json` | "답변 품질" 묶음. 문항마다 범주(`tag`), 보낼 차례, 통과를 보는 방식(`expect.check`), 사람 비교 대상인지(`keepConversation`) |
+| `backend/quality/src/main/resources/quality/bundles/answer-hard.json` | "어려운 답변" 묶음. 여러 단계 조사, 조건이 많은 계획, 변화 추적, 모호한 질문, 맡기기, 긴 답 구조를 묻고 모든 문항이 사람 비교다. 로컬 전용 문항 `bigger-theater` 는 물은 기준을 끝까지 조사하고 못 찾은 것을 늘어놓지 않는지 본다(스펙 DECISION52). 시나리오 이름은 `chat-research-first` 다 |
 
 판정 규칙은 `AnswerQualityJudge` 이고 네트워크를 쓰지 않는 순수 함수다. `AnswerQualityJudgeTest` 가 검사한다. 범주와 사람 비교 문항의 고른 배치는 `test/repo/quality-bundles.test.ts` 가 본다.
 문항은 개인 사정이 없는 일반 질문이다. 날짜에 따라 정답이 바뀌므로 정답 글자를 심지 않는다.

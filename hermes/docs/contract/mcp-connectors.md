@@ -25,7 +25,7 @@ MCP 서버의 `env`에 그 이름의 `${이름}` 참조가 있어야 한다. 가
 토큰 원문을 `.mcp.json`이나 `config.yaml`에 쓰지 않는다.
 사용자가 넣는 다른 칸(`assistant.json` 의 `fields[].env`)도 같은 방식으로 전달한다.
 운영자가 주는 값(`operator_env`)은 profile `.env` 를 거치지 않는다. 대시보드 plugin 이 설치할 때 운영 목록의 값을 서버 정의의 `env` 에 직접 넣는다([플러그인 설치](../../../docs/features/connectors/connector/flow.md)).
-운영자가 주는 비밀은 이 방식으로 넘기지 못한다. `${이름}` 은 그 profile 의 secret scope 에서만 풀리고, 공유 gateway 는 scope 에 없는 이름을 프로세스 env 에서 찾지 않는다([`get_secret`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/secret_scope.py#L245-L276)). 그래서 `operator_secrets` 는 지원하지 않는다([ADR-046](../../../backend/docs/adr/ADR-046-운영-비밀은-operator-env-와-다른-칸으로-선언하고-자식-mcp-프로세스에만-넣는다.md)).
+운영자가 주는 비밀은 이 방식으로 넘기지 못한다. `${이름}` 은 그 profile 의 secret scope 에서만 풀리고, 공유 gateway 는 scope 에 없는 이름을 프로세스 env 에서 찾지 않는다([`get_secret`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/secret_scope.py#L245-L276)). 그래서 `operator_secrets` 는 지원하지 않는다([ADR-046](../../../connectors/docs/adr/ADR-046-운영-비밀은-operator-env-와-다른-칸으로-선언하고-자식-mcp-프로세스에만-넣는다.md)).
 선택 값을 쓰지 않을 때에는 MCP 설정의 해당 env 항목을 빼거나 값으로 빈 문자열을 직접 쓴다.
 비어 있거나 없는 값을 `${VAR}` 하나로 참조한 env 항목은 자식에게 넘기지 않는다. 다른 글과 섞어 쓴 참조는 `${VAR}` 원문이 남는다.
 
@@ -78,7 +78,7 @@ v0.23.5는 이름만 비교해 정의나 `.env` 값의 교체가 gateway 재시�
 [설정 맞추기](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/mcp/runtime.py#L766-L835)와
 [맞추기 작업](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/gateway/run_profile_reconcile.py#L728-L753)이 근거다. 2026-12-26 에 v1.0.8 이미지에서 맞추기 함수를 직접 돌려, 명령 인자나 정의에 적은 env 가 바뀐 서버가 새 프로세스로 바뀌는 것을 확인했다. gateway 를 띄운 채 `.env` 값만 바꾼 경우는 재지 않았다.
 
-바인딩 설치는 이 차이로 `reload_pending`과 `restart_required`를 나눠 답한다([ADR-20261204 / connector-apply](../../../docs/adr/ADR-20261204-connector-apply.md)).
+바인딩 설치는 이 차이로 `reload_pending`과 `restart_required`를 나눠 답한다([ADR-20261204 / connector-apply](../../../connectors/docs/adr/ADR-20261204-connector-apply.md)).
 재시작이 필요한 동안에는 에이전트를 활성화하지 않는다.
 
 ### 환경 항목 제거
@@ -94,7 +94,7 @@ Hermes의 `DELETE /api/env`는 본문 `{ "profile": "<profile>", "key": "ACCOUNT
 ## 원격 MCP 서버
 
 `mcp_servers` 의 정의에 `url` 이 있으면 Hermes 는 자식 프로세스 대신 그 주소에 Streamable HTTP 로 붙는다.
-원격 플러그인을 설치한 서버 정의가 이 모양이다([ADR-20261026 / remote-mcp-plugin](../adr/ADR-20261026-remote-mcp-plugin.md)).
+원격 플러그인을 설치한 서버 정의가 이 모양이다([ADR-20261026 / remote-mcp-plugin](../../../connectors/docs/adr/ADR-20261026-remote-mcp-plugin.md)).
 
 ### 헤더의 `${이름}` 풀이
 

@@ -1,0 +1,33 @@
+{
+  "id": "app-cancelled",
+  "title": "앱 승인을 사용자가 취소한다",
+  "malls": ["naver-shopping"],
+  "order": {
+    "product": "wipes",
+    "options": ["lavender", "cap"],
+    "quantity": 2
+  },
+  "on": [
+    {
+      "when": "submitted",
+      "do": [
+        {
+          "action": "askAuth",
+          "kind": "app"
+        }
+      ]
+    }
+  ],
+  "person": [
+    {
+      "when": "auth",
+      "answer": "cancel"
+    }
+  ],
+  "steps": ["choose", "checkout", "approve", "submit", "person", "readOrders"],
+  "expect": {
+    "submits": 1,
+    "orders": [],
+    "consents": []
+  }
+}

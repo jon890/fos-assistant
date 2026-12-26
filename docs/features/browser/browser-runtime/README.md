@@ -13,6 +13,6 @@ covers: `docs/features/browser/browser-runtime/spec.md`
 | 무엇을 지켜야 하는지, 누가 정했는지 | [스펙](spec.md) |
 | 계약의 메서드, 세 가지 배치 대입, 보안 조건, 계약 테스트, PR 나눔 | [기술 설계](design.md) |
 | 지금 구조와 바꿀 구조의 그림 | [흐름](flow.md) |
-| 왜 이렇게 나눴고 무엇을 버렸는지 | [ADR-20261226 / browser-host-contract](../../../adr/ADR-20261226-browser-host-contract.md) |
+| 왜 이렇게 나눴고 무엇을 버렸는지 | [ADR-20261226 / browser-host-contract](../../../../browser-image/docs/adr/ADR-20261226-browser-host-contract.md) |
 
 지금 브라우저가 켜지고 꺼지는 동작은 [사용자 브라우저](../user-browser/README.md) 가, 화면을 다루는 서비스는 [브라우저 서비스](../browser-service/README.md) 가 갖는다.

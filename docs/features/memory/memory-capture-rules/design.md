@@ -1,6 +1,6 @@
 # 기억 저장 기준과 자동 정리 기술 설계
 
-네이버 블로그 스킬 변경은 [제거 전 기록](../../connectors/naver-blog-connector/README.md)이다.
+네이버 블로그 플러그인은 제거해 그 스킬 변경은 지금 쓰지 않는다.
 
 스펙은 [`spec.md`](spec.md)(확인 2026-12-04)다. 구현한 범위는 [기능 README](README.md) 가 갖는다.
 에이전트가 남기고 지우는 기억에 사람 승인을 두지 않는 결정은 [ADR-20261204 / memory-auto-save](../../../adr/ADR-20261204-memory-auto-save.md), 기억과 지식 문서를 주제 문서 한 꼴로 보는 결정은 [ADR-20261204 / memory-topic-document](../../../adr/ADR-20261204-memory-topic-document.md), 하루 정리 실행의 범위와 도구는 [ADR-20261204 / memory-job-runs](../../../adr/ADR-20261204-memory-job-runs.md) 가 갖는다.
@@ -36,7 +36,7 @@
 | `hermes` 의 fos-ctx | 권한 밖 기억을 읽는 정리 실행에서 바깥에 닿는 안전 목록 도구를 막는 판정 질의(PR2) |
 | `web` | 답 아래 기억 줄의 새 종류("지웠어요"), `/memory` 의 출처 표시(PR1), 한 목록과 이력, 보관과 되살리기, 합치기 되돌리기, 출처별 지우기(PR2), 정비 후보 절 없애기(PR3) |
 | `connectors/naver-blog` | 블로그 문체 스킬의 저장 방법(PR1) |
-| 품질 묶음 | `backend/core/src/main/resources/quality/bundles/memory-capture-rules.json` 새 묶음, `personal-knowledge.json` 의 문항 고치기 |
+| 품질 묶음 | `backend/quality/src/main/resources/quality/bundles/memory-capture-rules.json` 새 묶음, `personal-knowledge.json` 의 문항 고치기 |
 
 의존 방향은 지금과 같다. `mcp`, `context`, `proactive`, `chat` 이 `memory` 를 부르고 `memory` 는 위 층을 부르지 않는다.
 `memory` 가 위 층의 값이 필요한 곳은 `memory` 에 port 를 두고 위 층이 구현한다. 출처 표시의 대화 링크(`ConversationRefs`, `chat` 이 구현)가 여기 든다. 지금 `UnaskedRootRuns` 를 `task` 가 구현하는 것과 같은 모양이다.
@@ -69,7 +69,7 @@
 - `memory_capture.kind` 에 `PROPOSED` 를 새로 쓰지 않는다. `external_read` 는 지금처럼 채운다
 - `knowledge_archive` 도 늘 바로 보관한다. 보관 제안은 만들지 않는다
 - **먼저 살펴보기 트리.** 2026-12-20 사용자 결정으로 기억 도구 호출은 기억의 접근 권한에 따라 판정한다. 권한 밖 기억을 읽는 정리 실행은 기억 도구만 받고 프로필 처음 나누기는 도구를 받지 않는다. 작업 지식과 일반 기억을 보낼 때도 바깥 글의 요청은 따르지 않는다.
-- 처음 채우기(`KNOWLEDGE_SEED`)는 제안만 남기던 살펴보기 트리라 PR1 에서 실행기(`KnowledgeSeedRunner`)의 예약을 끄고 처음 채우기 트리의 기록 상한(`SEED_CAPTURE_MAX`)을 지운다. `knowledge_seed` 테이블은 더 쓰지 않고 테이블 지우기 순서([ADR-20261202 / table-drop-steps](../../../../backend/docs/adr/ADR-20261202-table-drop-steps.md))로 뒤 PR 이 지운다
+- 처음 채우기(`KNOWLEDGE_SEED`)는 제안만 남기던 살펴보기 트리라 PR1 에서 실행기(`KnowledgeSeedRunner`)의 예약을 끄고 처음 채우기 트리의 기록 상한(`SEED_CAPTURE_MAX`)을 지운다. `knowledge_seed` 테이블은 더 쓰지 않고 뒤 PR 이 지운다
 
 ### 남아 있는 제안과 거절 줄(PR1, PR2)
 
@@ -315,7 +315,7 @@ REQ4 의 "그 문서의 이력을 열어도 지운 값이 보이지 않는다" �
 
 **알림.** 위 "하루 정리" 의 알림이 규칙 보관과 모델 보관을 함께 센다. 규칙 보관으로 쓰는 중인 문서가 남지 않아 모델 실행이 필요 없는 사용자도 그날 `MAINTENANCE_APPLIED` 사건이 있으면 알림을 받는다.
 
-**없애는 것.** 정비 후보 API(`/api/v1/memory/maintenance-candidates`), `/memory` 의 정비 후보 절과 "자동 보관 허락" 표시와 편집, `memory_remember` 의 `archivable` 인자(받으면 무시한다)를 지운다. `memory.archivable` 컬럼은 읽고 쓰기를 멈추고, 지우는 마이그레이션은 [ADR-20261202 / table-drop-steps](../../../../backend/docs/adr/ADR-20261202-table-drop-steps.md) 순서로 다음 PR 이 한다. `MAINTENANCE_CONFIRMED`, `MAINTENANCE_DENIED` 사건은 새로 생기지 않고 지금 사건은 보관 기간 정리가 지운다.
+**없애는 것.** 정비 후보 API(`/api/v1/memory/maintenance-candidates`), `/memory` 의 정비 후보 절과 "자동 보관 허락" 표시와 편집, `memory_remember` 의 `archivable` 인자(받으면 무시한다)를 지운다. `memory.archivable` 컬럼은 읽고 쓰기를 멈추고, 지우는 마이그레이션은 다음 PR 이 한다. `MAINTENANCE_CONFIRMED`, `MAINTENANCE_DENIED` 사건은 새로 생기지 않고 지금 사건은 보관 기간 정리가 지운다.
 
 ### 하루 정리 실행
 
@@ -431,15 +431,13 @@ DDL 과 DML 은 다른 파일로 둔다([rule-50](../../../code-rules/rule-50.md
 
 | 바뀌는 규칙 | 고칠 곳 | 언제 |
 | --- | --- | --- |
-| 사람 승인만 남는다, 바로 저장 조건, `propose_only`, 짐작은 제안, 먼저 살펴보기가 승인 카드만 띄우는 도구를 받는다, 정비 제안 모드, 요약 구역의 대상, 에이전트는 허용된 collection 만 받는다(하루 정리 예외), 옛 기억은 대체 표시로 남긴다 | [ADR-012](../../../../backend/docs/adr/ADR-012-memory-는-사람이-승인한-것만-남는다.md), [ADR-20261204 / memory-direct-save](../../../adr/archive/ADR-20261204-memory-direct-save.md), [ADR-20261201 / memory-propose-only](../../../adr/ADR-20261201-memory-propose-only.md), [ADR-20261203 / personal-knowledge](../../../adr/ADR-20261203-personal-knowledge.md), [ADR-082](../../../adr/ADR-082-먼저-살펴보기의-쓰기-도구는-관리자가-에이전트마다-켜고-커넥터-쓰기는-승인-카드로-보낸다.md), [ADR-20261015 / memory-maintenance](../../../adr/ADR-20261015-memory-maintenance.md), [ADR-20261008 / memory-facts](../../../adr/ADR-20261008-memory-facts.md), [ADR-053](../../../../backend/docs/adr/ADR-053-에이전트는-허용된-collection-의-memory-만-받는다.md), [ADR-20261202 / memory-supersede](../../../adr/ADR-20261202-memory-supersede.md) 의 개정 줄과 목록 상태 칸 | 이 설계 PR |
-| memory-direct-save 전체 대체 | 그 ADR 의 status 를 `superseded` 로 바꾸고 `archive/` 로 옮기며 그 ADR 을 지금 근거로 가리키는 문서와 코드 주석을 [ADR-20261204 / memory-auto-save](../../../adr/ADR-20261204-memory-auto-save.md) 로 바꾼다 | PR1(코드가 바뀌는 때) |
+| 사람 승인만 남는다, 바로 저장 조건, `propose_only`, 짐작은 제안, 먼저 살펴보기가 승인 카드만 띄우는 도구를 받는다, 정비 제안 모드, 요약 구역의 대상, 에이전트는 허용된 collection 만 받는다(하루 정리 예외), 옛 기억은 대체 표시로 남긴다 | [ADR-012](../../../../backend/docs/adr/ADR-012-memory-는-사람이-승인한-것만-남는다.md), [ADR-20261201 / memory-propose-only](../../../adr/ADR-20261201-memory-propose-only.md), [ADR-20261203 / personal-knowledge](../../../adr/ADR-20261203-personal-knowledge.md), [ADR-20261015 / memory-maintenance](../../../adr/ADR-20261015-memory-maintenance.md), [ADR-20261008 / memory-facts](../../../adr/ADR-20261008-memory-facts.md), [ADR-053](../../../../backend/docs/adr/ADR-053-에이전트는-허용된-collection-의-memory-만-받는다.md), [ADR-20261202 / memory-supersede](../../../adr/ADR-20261202-memory-supersede.md) 의 개정 줄과 목록 상태 칸 | 이 설계 PR |
 | 기억의 "바로 저장 판정", "도구 계약(Memory)", "지식 문서", "대화에 보이는 것", "기억 화면" | [기억 README](../memory/flow.md) | PR1, PR2 |
 | 기억의 "요약 구역", "합치기", "기억의 대체" | [기억 README](../memory/flow.md) | PR2 |
 | 기억의 "정비 루프" | [기억 README](../memory/README.md) | PR3 |
 | 진행 중인 일의 자리와 요약 제안 | [기억 스펙](../memory/spec.md) 의 DECISION3, REQ11, REQ12, DECISION9 부터 DECISION12 에 바뀐 줄 | PR1 |
 | 처음 채우기, 짐작한 지식의 제안, 제목만 넣기, 작업 사실 지시, 고치기 제안의 대체 | [개인 지식 그래프 README](../../proactive/personal-knowledge/README.md) 와 스펙의 DECISION2, DECISION5, DECISION10, DECISION15, DECISION17, DECISION18, DECISION20, DECISION25, REQ2, REQ3, REQ6, REQ7, REQ9 에 바뀐 줄 | PR1, PR2 |
 | 기억 지우기 승인 카드, 무인 실행의 바로 저장 판정 | [서비스 개념 스펙](../../agent/service-concepts/spec.md) 의 DECISION10, DECISION32, REQ10, REQ13 과 [설계](../../agent/service-concepts/design.md) 의 "기억 지우기 승인 카드" | PR1 |
-| 블로그 문체의 `propose_only` | [블로그 문체 설계](../../connectors/naver-blog-connector/design.md) | PR1 |
 | fos-ctx 의 안전 목록 질의 | [fos-ctx README](../../../../hermes/plugins/fos-ctx/README.md) 의 "도구 판정" | PR2 |
 | `memory.provenance`, `memory_revision.erased_at`, `proactive_check.target_collection`, 새 상태와 기록 종류, 문맥 출처 `MEMORY_SIMILAR`, 버전의 바뀐 까닭 `organize:*`, `knowledge_seed`, `archivable`, 대체 칸 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) | 각 PR |
 

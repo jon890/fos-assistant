@@ -225,7 +225,7 @@ test("모듈 docs 의 정해진 이름과 예외는 통과하고 새 주제 파�
     "web/docs/code-architecture.md",
     "docs/privacy.md",
     "docs/adr/INDEX.md",
-    "backend/docs/adr/archive/ADR-006-x.md",
+    "backend/docs/adr/ADR-006-x.md",
     "hermes/docs/contract/INDEX.md",
     "hermes/docs/contract/runs-api.md",
     "connectors/x/skills/y/references/z.md",

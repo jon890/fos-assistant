@@ -35,7 +35,7 @@
 
 - 클라우드 브라우저 구현과 다른 서버에 띄우는 구현, 업체 고르기와 가입.
 - 구현을 고르는 설정, 화면, 데이터베이스 칸. 운영 구현이 둘이 될 때 정한다.
-- 승인 판정과 결제 단추 막기의 자리. [ADR-20261209 / browser-service](../../../adr/ADR-20261209-browser-service.md) 그대로 Control Plane 이 판정하고 우리 서비스가 실행한다.
+- 승인 판정과 결제 단추 막기의 자리. [ADR-20261209 / browser-service](../../../../browser-image/docs/adr/ADR-20261209-browser-service.md) 그대로 Control Plane 이 판정하고 우리 서비스가 실행한다.
 - 사용자에게 보이는 화면과 동작, 웹과 주고받는 API.
 
 ## 요구사항과 인수 조건

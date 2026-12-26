@@ -4,7 +4,7 @@
 플러그인을 연결하고 붙이는 흐름은 [`docs/features/connectors/connector/flow.md`](../docs/features/connectors/connector/flow.md), 승인은 [`docs/features/connectors/connector-policy/flow.md`](../docs/features/connectors/connector-policy/flow.md) 의 "플러그인 승인" 이 갖는다.
 
 이 저장소가 유지보수하는 범용 플러그인을 만들고 PR 로 올리는 방법이다.
-어떤 플러그인을 여기 두는지와 그 근거는 [ADR-20261203 / general-purpose-plugins](../hermes/docs/adr/ADR-20261203-general-purpose-plugins.md) 가, 이 디렉터리를 저장소 루트에 두는 까닭은 [ADR-20261201 / connectors-root](../docs/adr/ADR-20261201-connectors-root.md) 가 갖는다.
+어떤 플러그인을 여기 두는지와 그 근거는 [이 저장소에 두는 플러그인 규칙](../docs/features/connectors/connector/README.md#정한-규칙) 가, 이 디렉터리를 저장소 루트에 두는 까닭은 [ADR-20261201 / connectors-root](docs/adr/ADR-20261201-connectors-root.md) 가 갖는다.
 `assistant.json` 의 형식은 이 파일의 "assistant.json" 이, 위험도와 승인은 [플러그인 도구 정책](../docs/features/connectors/connector-policy/flow.md) 이 갖는다.
 따라 할 본보기는 [`connectors/gmail/`](gmail) 이고, 개발 문서는 [Gmail 플러그인](../docs/features/connectors/gmail-connector/README.md), 사용자 안내는 [Gmail README](gmail/README.md) 다.
 
@@ -18,7 +18,7 @@
 커리어 플러그인(`connectors/career/`)은 예외다. 이 서비스 전용이지만 이 저장소에 둔다. 까닭과 구조는 [플러그인 연결](../docs/features/connectors/connector/flow.md) 의 "커리어 플러그인 이전 설계" 가 갖고, 커리어의 결정은 [커리어 ADR 목록](career/docs/adr/INDEX.md) 에 있다.
 
 여기 두지 않는 플러그인도 같은 `assistant.json` 으로 붙는다. 그 서비스의 저장소에 두고 운영 목록에 올리면 된다.
-서비스가 MCP 를 직접 열면 그 저장소의 플러그인을 원격 MCP 플러그인으로 받는다. 주소는 운영 목록의 `url` 이 갖는다([ADR-20261026 / remote-mcp-plugin](../hermes/docs/adr/ADR-20261026-remote-mcp-plugin.md)). 금융 워크벤치가 그렇다.
+서비스가 MCP 를 직접 열면 그 저장소의 플러그인을 원격 MCP 플러그인으로 받는다. 주소는 운영 목록의 `url` 이 갖는다([ADR-20261026 / remote-mcp-plugin](docs/adr/ADR-20261026-remote-mcp-plugin.md)). 금융 워크벤치가 그렇다.
 
 ## 디렉터리
 
@@ -71,17 +71,17 @@ connectors/<id>/
 
 - **일반 쓰기와 보내기는 선언과 상관없이 승인 카드 없이 실행하고 작업 기록에 남긴다**([ADR-20261203 / money-only-approval](../docs/adr/ADR-20261203-money-only-approval.md)). 사람이 승인하는 것은 돈이 나가는 동작뿐이다. `approval` 선언은 살펴보기의 읽기 경계에 쓰인다. `none` 이 아닌 도구는 살펴보기에서 거절한다
 - **`READ` 가 아닌 도구는 `outbound` 를 참이나 거짓으로 적는다.** 밖으로 나가는지를 만든 사람이 도구마다 판단했다는 표시다. 참이면 `"grant": false` 여야 한다
-- **한 대화에서 계속 허용해도 되는 도구만 `"conversation_grant": true` 를 적는다.** 적지 않은 도구는 승인 카드에 「이 대화에서 계속 허용」 이 없고 매번 묻는다. `approval` 이 `required` 이고 `outbound` 가 거짓인 도구에만 적을 수 있다. 열 때는 대화 안에서 여러 번 불려도 그 위험을 감당할 수 있는 까닭을 플러그인 문서에 적는다([ADR-20261012 / conversation-grant](../docs/adr/ADR-20261012-conversation-grant.md))
-- **밖으로 나가는 도구는 `"grant": false` 를 기본으로 한다.** 외부의 글을 읽는 에이전트가 속았을 때 사람이 보지 않은 것이 나가지 않게 한다([ADR-065](../docs/adr/ADR-065-외부로-보내는-도구는-선언으로-상시-허락을-막을-수-있다.md)). 참으로 두려면 그 까닭을 PR 에 적는다
+- **한 대화에서 계속 허용해도 되는 도구만 `"conversation_grant": true` 를 적는다.** 대화 허락을 거둔 뒤로 Control Plane 이 이 값을 판정에 쓰지 않는다. `approval` 이 `required` 이고 `outbound` 가 거짓인 도구에만 적을 수 있다. 열 때는 대화 안에서 여러 번 불려도 그 위험을 감당할 수 있는 까닭을 플러그인 문서에 적는다([정한 규칙](../docs/features/connectors/connector-policy/README.md#정한-규칙))
+- **밖으로 나가는 도구는 `"grant": false` 를 기본으로 한다.** 외부의 글을 읽는 에이전트가 속았을 때 사람이 보지 않은 것이 나가지 않게 한다([밖으로 보내는 도구 규칙](../docs/features/connectors/connector-policy/README.md#정한-규칙)). 참으로 두려면 그 까닭을 PR 에 적는다
 - **`DESTRUCTIVE` 는 선언하지 않는다. `FINANCIAL` 과 `PURCHASE` 는 `execution_guard` 의 `operations` 에 든 도구만 선언한다.** Control Plane 은 `DESTRUCTIVE` 호출을 거절하지 않고 승인 카드 없이 실행하므로([ADR-20261203 / money-only-approval](../docs/adr/ADR-20261203-money-only-approval.md)), 되돌리기 어려운 도구는 만들지 않는 것으로 막는다. 서비스의 권한이 지우기까지 허용하면, 플러그인의 서버가 그 호출을 하지 않는다는 것을 검사로 보인다. `FINANCIAL` 도구는 모델 목록에 두지 않고 준비 도구가 승인 줄을 만들며 호출마다 승인을 받는다([ADR-20261013 / financial-order-opening](../docs/adr/ADR-20261013-financial-order-opening.md)). 구매 단계로 가는 `PURCHASE` 도구도 같다([ADR-20261113 / purchase-checkout](../docs/adr/ADR-20261113-purchase-checkout.md))
 - 쓰는 도구의 인자는 사람이 읽을 수 있는 글로 받는다. 승인 카드가 인자를 키와 값으로 그대로 보인다. 번호만 받아 서버가 나머지를 채우면 사람이 무엇을 승인하는지 읽지 못한다
 - 사람이나 주소를 받는 인자는 카드의 글과 실제 값이 다르게 읽히지 않는 모양만 받는다. 표시 이름, 인코딩된 낱말, 보이지 않는 문자를 거절한다
 - 승인한 인자 그대로 실행한다. 서버가 받는 사람이나 내용을 다른 곳에서 읽어 바꾸지 않는다
-- **32자 이상의 id 를 받는 쓰는 도구는 그 인자를 `identifiers` 에 적는다.** 승인 카드는 긴 영숫자 덩어리를 비밀값으로 보고 가리고, 상시 허락을 닫은 도구는 가려진 글이 있으면 승인할 수 없다. 사람이 읽고 고르는 대상(메일, 라벨, 필터)을 가리키는 맨 위 인자만 적는다. key 나 토큰, 본문을 받는 인자는 적지 않는다([ADR-089](../docs/adr/ADR-089-커넥터가-식별자로-선언한-인자는-승인-카드에서-길이와-모양으로-가리지-않고-값을-보인다.md))
+- **32자 이상의 id 를 받는 쓰는 도구는 그 인자를 `identifiers` 에 적는다.** 승인 카드는 긴 영숫자 덩어리를 비밀값으로 보고 가리고, 상시 허락을 닫은 도구는 가려진 글이 있으면 승인할 수 없다. 사람이 읽고 고르는 대상(메일, 라벨, 필터)을 가리키는 맨 위 인자만 적는다. key 나 토큰, 본문을 받는 인자는 적지 않는다([식별자 인자 규칙](../docs/features/connectors/connector-policy/README.md#정한-규칙))
 - **결제를 사람에게 넘긴 뒤 주문을 확인하는 조회 도구는 `"payment_context": true` 를 적는다.** 판정이 허용할 때 Control Plane 이 그 대화의 마지막 결제 넘기기 맥락(넘긴 시각, 최종 결제 금액, 승인한 예상 합계, 상품 주소)을 응답에 추가하고, fos-ctx 가 인자 `_fos_payment` 로 넣는다. 모델이 시각이나 금액을 정하지 못하게 하려는 것이다. 입력 스키마에 `_fos_payment` 를 선택 칸으로 두고 정확한 모양으로 읽는다. `READ` 도구에만 적는다([플러그인 도구 정책](../docs/features/connectors/connector-policy/flow.md)의 "도구 호출 판정")
 - **고쳐 다시 제안하는 값을 저장하는 도구는 `"pending": "replace"` 를 적는다.** 그 도구의 새 승인 카드가 생기면 Control Plane 이 같은 사용자의 같은 연결, 같은 도구에서 아직 답을 기다리는 앞 카드를 거절(`replaced`)로 닫는다. 늦게 누른 앞 카드가 고치기 전 값을 저장하지 않게 하려는 것이다. 이미 실행 중인 카드와 다른 사용자의 카드는 닫지 않으므로, 그 사이 값이 바뀌었는지는 서버가 버전으로 따로 확인한다. 같은 도구를 여러 번 부르는 것이 정상인 도구(지출 기록 같은 것)에는 적지 않는다. `approval` 이 `required` 인 도구에만 적는다. 이 칸을 모르는 옛 대시보드 plugin 은 플러그인 전체를 카탈로그에서 빼므로, 대시보드 plugin 을 먼저 배포한 뒤 선언한다([플러그인 도구 정책](../docs/features/connectors/connector-policy/flow.md)의 "승인이 필요한 호출")
-- **사람이 그 자리에서 보는 대화에서만 써야 하는 도구는 `"attended_only": true` 를 적는다.** 예약 작업과 먼저 살펴보기처럼 사람이 없는 실행이 부르면 Control Plane 이 거절한다. 위험도와 상관없이 적을 수 있고 확인 도구에도 적을 수 있다. 연결 확인은 판정 없이 돈다. 사용자 브라우저로 화면을 여는 도구처럼 사람이 없을 때 반복해 돌면 안 되는 도구가 쓴다([ADR-20261110 / naver-shopping-connector](../docs/adr/ADR-20261110-naver-shopping-connector.md))
-- **기록에 남기면 안 되는 값을 받는 인자는 `"secret_arguments": ["approvalNumber"]` 처럼 이름을 적는다.** Control Plane 이 그 도구의 작업 기록, 실행 기록에 남는 실패한 호출의 인자, 그 실패의 WARN 로그에 모든 값을 `[가림]` 으로 바꾸고 칸 이름과 배열의 모양만 남긴다. 모델이 칸 이름을 틀려도 값이 남지 않게 하려는 것이라, 선언하지 않은 다른 인자의 값도 함께 가려진다. 승인번호처럼 짧고 평범해 모양으로 알아볼 수 없는 값에 쓴다. 경로가 아니라 칸 이름만 적는다. 배열과 객체 안의 칸도 적을 수 있다. 같은 플러그인의 다른 도구도 그 이름을 받으면 그 도구에도 적는다. 위험도와 상관없이 적을 수 있고 `identifiers` 와 같은 이름은 적을 수 없다. 이름 형식은 `identifiers` 와 같다. 승인 카드와 Hermes session 의 인자는 가리지 않는다. 이 칸을 모르는 옛 대시보드 plugin 은 플러그인 전체를 카탈로그에서 빼므로, 대시보드 plugin 을 먼저 배포한 뒤 선언한다([ADR-20261225 / plugin-secret-arguments](../docs/adr/ADR-20261225-plugin-secret-arguments.md))
+- **사람이 그 자리에서 보는 대화에서만 써야 하는 도구는 `"attended_only": true` 를 적는다.** 예약 작업과 먼저 살펴보기처럼 사람이 없는 실행이 부르면 Control Plane 이 거절한다. 위험도와 상관없이 적을 수 있고 확인 도구에도 적을 수 있다. 연결 확인은 판정 없이 돈다. 사용자 브라우저로 화면을 여는 도구처럼 사람이 없을 때 반복해 돌면 안 되는 도구가 쓴다([정한 규칙](../docs/features/connectors/connector-policy/README.md#정한-규칙))
+- **기록에 남기면 안 되는 값을 받는 인자는 `"secret_arguments": ["approvalNumber"]` 처럼 이름을 적는다.** Control Plane 이 그 도구의 작업 기록, 실행 기록에 남는 실패한 호출의 인자, 그 실패의 WARN 로그에 모든 값을 `[가림]` 으로 바꾸고 칸 이름과 배열의 모양만 남긴다. 모델이 칸 이름을 틀려도 값이 남지 않게 하려는 것이라, 선언하지 않은 다른 인자의 값도 함께 가려진다. 승인번호처럼 짧고 평범해 모양으로 알아볼 수 없는 값에 쓴다. 경로가 아니라 칸 이름만 적는다. 배열과 객체 안의 칸도 적을 수 있다. 같은 플러그인의 다른 도구도 그 이름을 받으면 그 도구에도 적는다. 위험도와 상관없이 적을 수 있고 `identifiers` 와 같은 이름은 적을 수 없다. 이름 형식은 `identifiers` 와 같다. 승인 카드와 Hermes session 의 인자는 가리지 않는다. 이 칸을 모르는 옛 대시보드 plugin 은 플러그인 전체를 카탈로그에서 빼므로, 대시보드 plugin 을 먼저 배포한 뒤 선언한다([ADR-20261225 / plugin-secret-arguments](docs/adr/ADR-20261225-plugin-secret-arguments.md))
 - **도구 이름은 영어 낱말 둘 이상의 snake_case 로 짓고, `description` 은 도구 이름의 낱말을 담은 영어 요지 한 문장으로 시작한다.** Hermes 의 도구 검색이 한국어를 색인하지 않는다. 다른 플러그인과 같은 도구 이름을 쓰지 않는다. `hermes/tests/connectors/test_connectors_contract.py` 가 본다
 - 필터처럼 다시 만들 수 있는 설정을 지우는 도구는 `WRITE`, `"grant": false`, `"outbound": false` 로 선언하고 `conversation_grant` 는 적지 않는다. 지울 설정을 조회한 뒤 부른다. 승인 카드 없이 실행하고 작업 기록에 남긴다
 - **캘린더 일정 하나를 지우는 도구는 사용자 데이터 지우기 금지의 예외다**([일정 연동 스펙](../docs/features/connectors/calendar-link/spec.md)의 DECISION3). `WRITE`, `"grant": false`, `"outbound": false`, `"attended_only": true` 로 선언하고 아래를 지킨다. 되살릴 수 있는 범위는 그 스펙의 "되살릴 수 있는 범위" 가 갖는다
@@ -107,19 +107,19 @@ Gmail의 WRITE 도구가 이 항목을 선언한다.
 - 자격 증명은 `fields` 에 선언한 env 로만 받는다. 파일에서 읽거나 파일에 쓰지 않는다
 - **값 없이 떠서 도구 목록을 낸다.** 도구 등록은 칸 값을 읽지 않고, 칸 값은 도구를 부를 때 env 에서 읽는다. 실행기가 값 없이 프로세스를 띄워 도구 목록을 받고, 연결 주인의 실행 중 도구를 부를 때만 값을 받아 다시 띄운다([사용자 비밀값 보관 설계](../docs/features/platform/user-secret-store/design.md) 의 "값 없이 도구 목록을 내지 못하는 플러그인")
 - 토큰, secret, 비밀번호, key 를 받는 칸은 `"secret": true` 다
-- **단추로 연결하는 플러그인(`oauth` 선언)은 `token_env` 의 주소에서 도구를 부를 때마다 토큰을 받는다.** 받은 토큰을 파일이나 로그에 쓰지 않는다. 주소가 빈 값이면 붙여 넣은 칸 값을 쓴다([ADR-20261120 / connector-oauth](../docs/adr/ADR-20261120-connector-oauth.md))
+- **단추로 연결하는 플러그인(`oauth` 선언)은 `token_env` 의 주소에서 도구를 부를 때마다 토큰을 받는다.** 받은 토큰을 파일이나 로그에 쓰지 않는다. 주소가 빈 값이면 붙여 넣은 칸 값을 쓴다([ADR-20261120 / connector-oauth](docs/adr/ADR-20261120-connector-oauth.md))
 - 결과와 로그와 오류 글에 자격 증명과 서비스가 준 오류 원문을 넣지 않는다. 오류 코드는 `errors` 표로 공통 어휘에 연결한다
 - GitHub, Gmail, 구글 캘린더, 커리어는 GET 이 5xx나 429로 끝나면 기존 기한 안에서 한 번 더 읽는다. 429의 `Retry-After`가 남은 기한 이상이면 기다리지 않고 첫 응답을 돌려준다. 쓰기는 반복하지 않는다
   - 마지막 조회도 5xx나 429면 오류 코드와 함께 `reason: retry_exhausted`, `remaining_attempts: 0`, `retry_after_seconds`를 준다. fos-ctx는 선언된 오류에만 다른 조회 방법을 찾도록 안내한다
 - 그 일을 하는 가장 작은 OAuth scope 나 권한을 쓴다. 고른 것과 더 작은 것을 못 쓰는 까닭을 플러그인 문서에 적는다
 - `operator_secrets` 를 두지 않는다
 - `operator_env` 를 두지 않는다
-- **서비스가 권한 범위를 나누지 못해, 쓰는 도구가 없어도 키 하나로 돈이 움직이거나 되돌리기 어려운 일을 할 수 있으면 `"sandbox_required": true` 를 선언한다.** 실행 공간이 없는 profile 의 셸은 `.env` 를 읽기 때문이다([ADR-20261008 / connector-binding-guards](../docs/adr/ADR-20261008-connector-binding-guards.md))
+- **서비스가 권한 범위를 나누지 못해, 쓰는 도구가 없어도 키 하나로 돈이 움직이거나 되돌리기 어려운 일을 할 수 있으면 `"sandbox_required": true` 를 선언한다.** 실행 공간이 없는 profile 의 셸은 `.env` 를 읽기 때문이다([ADR-20261008 / connector-binding-guards](docs/adr/ADR-20261008-connector-binding-guards.md))
 - **서비스가 계정이나 클라이언트마다 유효한 토큰을 하나만 두면 `"single_binding": true` 를 선언한다.** 여러 에이전트의 MCP 프로세스가 번갈아 토큰을 받아 서로의 호출을 깨기 때문이다. 한 프로세스 안에서도 토큰을 다시 받는 일은 한 번에 하나만 한다
 
 ### 사용자 첨부를 읽는 플러그인
 
-대화에 올린 사진처럼 사용자의 첨부 파일을 읽는 플러그인은 `owner_attachments_env` 에 env 이름 하나를 선언하고, 그 env 가 가리키는 디렉터리 아래의 파일만 읽는다([ADR-20261007 / connector-owner-attachments](../docs/adr/ADR-20261007-connector-owner-attachments.md)).
+대화에 올린 사진처럼 사용자의 첨부 파일을 읽는 플러그인은 `owner_attachments_env` 에 env 이름 하나를 선언하고, 그 env 가 가리키는 디렉터리 아래의 파일만 읽는다([ADR-20261007 / connector-owner-attachments](docs/adr/ADR-20261007-connector-owner-attachments.md)).
 플러그인 MCP 서버는 실행 공간 밖에서 돌아 모든 사용자의 첨부를 읽을 수 있기 때문이다.
 
 - 값은 바인딩 설치가 그 에이전트 주인의 디렉터리로 넣는다. 모델이 준 경로를 그대로 믿지 않는다
@@ -130,7 +130,7 @@ Gmail의 WRITE 도구가 이 항목을 선언한다.
 
 ### 계산할 목록을 파일로 내는 플러그인
 
-합계와 통계는 집계 도구를 따로 만들지 않는다. 목록 도구가 기간 전체를 파일로 쓰고, 모델이 `execute_code` 스크립트로 그 파일을 읽어 계산한다([ADR-20261008 / connector-output-files](../hermes/docs/adr/ADR-20261008-connector-output-files.md)).
+합계와 통계는 집계 도구를 따로 만들지 않는다. 목록 도구가 기간 전체를 파일로 쓰고, 모델이 `execute_code` 스크립트로 그 파일을 읽어 계산한다([ADR-20261008 / connector-output-files](docs/adr/ADR-20261008-connector-output-files.md)).
 스크립트는 플러그인 도구를 부르지 못하고, 모델이 받은 목록을 코드에 옮겨 적으면 토큰이 늘고 옮기다 틀리기 때문이다.
 
 - `owner_output_env` 에 env 이름 하나를 선언한다. 값은 바인딩 설치가 넣는 디렉터리다. 그 디렉터리는 그 에이전트의 실행 공간에 같은 경로로 읽기 전용으로 붙는다
@@ -177,7 +177,7 @@ Hermes 는 스킬을 읽을 때 그 칸의 이름으로 profile 의 값과 파�
 
 #### 에이전트용 스킬
 
-Claude Code 에서는 보이지 않고 assistant 에이전트에만 설치할 스킬은 `assistant.json` 의 `agent_skills` 로 선언한다([ADR-20261120 / plugin-agent-skills](../hermes/docs/adr/ADR-20261120-plugin-agent-skills.md)). 요구와 결정은 [에이전트용 스킬 스펙](../docs/features/agent/agent-skill/spec.md) 이 갖는다.
+Claude Code 에서는 보이지 않고 assistant 에이전트에만 설치할 스킬은 `assistant.json` 의 `agent_skills` 로 선언한다([ADR-20261201 / plugin-sandbox-mount](docs/adr/ADR-20261201-plugin-sandbox-mount.md)). 요구와 결정은 [에이전트용 스킬 스펙](../docs/features/agent/agent-skill/spec.md) 이 갖는다.
 
 ```json
 "agent_skills": {
@@ -192,7 +192,7 @@ Claude Code 에서는 보이지 않고 assistant 에이전트에만 설치할 �
 - 조건이 바뀌면 설치 상태 판정이 어긋남으로 보고 Control Plane 의 정의 어긋남 점검이 다시 설치해 맞춘다
 - 처음 붙일 때 그 에이전트의 다른 스킬과 이름이 겹치면 붙이지 못한다. 붙인 뒤 생긴 겹침(올린 스킬, 모델이 만든 스킬)은 그 에이전트용 스킬만 뺀다
 - 빠진 스킬과 까닭(`terminal_off`, `sandbox_unregistered`, `sandbox_env_missing`, `name_taken`)은 붙이기 응답의 `skipped_skills` 로 나온다
-- `sandbox_env` 에 env 를 요구하는 스킬이 하나라도 있으면 셸이 필요한 플러그인이다. Control Plane 이 그 플러그인의 전문 에이전트를 만들 때 붙이기 전에 셸, 파일, 코드 실행 도구를 실행 공간 필수로 켜 보고, 정책이 받지 않으면 셸 없이 만든다([ADR-20261201 / specialist-sandbox](../docs/adr/ADR-20261201-specialist-sandbox.md))
+- `sandbox_env` 에 env 를 요구하는 스킬이 하나라도 있으면 셸이 필요한 플러그인이다. Control Plane 이 그 플러그인의 전문 에이전트를 만들 때 붙이기 전에 셸, 파일, 코드 실행 도구를 실행 공간 필수로 켜 보고, 정책이 받지 않으면 셸 없이 만든다([에이전트 도구 기본 열기의 정한 규칙](../docs/features/agent/open-agent-tools/README.md#정한-규칙))
 
 스킬 파일의 크기와 개수 상한은 `connector_schema.py`가 갖고, 카탈로그가 상한과 경로·앞머리 조건을 확인한다. 바인딩은 스킬 파일을 복사하고 에이전트의 성격은 바꾸지 않는다.
 도구를 언제 쓰는지와 함께 아래를 적는다.
@@ -414,7 +414,7 @@ PR 이 버전을 미리 정하면 같은 플러그인을 고친 PR 끼리 버전
 ## assistant.json
 
 대시보드 plugin 은 `assistant.json` 을 먼저 읽고, 없으면 옛 이름 `connector.json` 을 같은 규칙으로 읽는다. 둘 다 두면 카탈로그에서 빠진다.
-이 저장소의 플러그인은 모두 `assistant.json` 을 쓴다([ADR-20261026 / plugin-standard-format](../hermes/docs/adr/ADR-20261026-plugin-standard-format.md)).
+이 저장소의 플러그인은 모두 `assistant.json` 을 쓴다([ADR-20261026 / plugin-standard-format](docs/adr/ADR-20261026-plugin-standard-format.md)).
 플러그인 manifest 는 `.claude-plugin/plugin.json` 과 `.codex-plugin/plugin.json` 가운데 하나 이상이면 된다.
 원격 MCP(`type: http`) 서버를 둔 플러그인은 아래 칸에 더해 `headers` 를 선언할 수 있다. 규칙은 [`dashboard-profile-api/README.md`](../hermes/plugins/dashboard-profile-api/README.md) 의 「플러그인」 이 갖는다.
 
@@ -472,20 +472,20 @@ plugin 디렉터리 root 에 둔다. 소유는 그 plugin 의 저장소다. 같�
 | `fields[].options` | 선택지 칸. `tool` 을 불러 결과의 `items` 배열에서 `value`, `label` 칸을 꺼낸다. `auto_select_single` 이 참이면 하나뿐일 때 화면이 고른다 |
 | `verify.tool` | 등록 전에 후보 값으로 부르는 확인 도구. 성공하면 값이 유효하다고 본다 |
 | `operator_env` | 사용자가 넣지 않고 운영자가 주는 env 이름. 값은 운영 설정이 갖는다. **비밀이 아닌 운영 설정만 둔다.** 값이 profile 설정과 소유 기록에 그대로 복제된다 |
-| `owner_attachments_env` | 선택. 사용자 첨부를 읽는 플러그인이 받을 env 이름 하나. 바인딩 설치가 그 에이전트 주인의 첨부 디렉터리를 넣는다. 값은 운영 정책과 Control Plane 이 정한 주인에서만 온다([ADR-20261007 / connector-owner-attachments](../docs/adr/ADR-20261007-connector-owner-attachments.md)) |
-| `owner_output_env` | 선택. 목록 도구가 계산할 데이터를 파일로 쓸 디렉터리를 받을 env 이름 하나. 바인딩 설치가 그 에이전트 실행 공간에 읽기 전용으로 붙는 그 profile 의 플러그인 출력 디렉터리를 넣는다. 실행 공간 정책에 `connector_output_root` 가 없으면 빈 값이다([ADR-20261008 / connector-output-files](../hermes/docs/adr/ADR-20261008-connector-output-files.md)) |
+| `owner_attachments_env` | 선택. 사용자 첨부를 읽는 플러그인이 받을 env 이름 하나. 바인딩 설치가 그 에이전트 주인의 첨부 디렉터리를 넣는다. 값은 운영 정책과 Control Plane 이 정한 주인에서만 온다([ADR-20261007 / connector-owner-attachments](docs/adr/ADR-20261007-connector-owner-attachments.md)) |
+| `owner_output_env` | 선택. 목록 도구가 계산할 데이터를 파일로 쓸 디렉터리를 받을 env 이름 하나. 바인딩 설치가 그 에이전트 실행 공간에 읽기 전용으로 붙는 그 profile 의 플러그인 출력 디렉터리를 넣는다. 실행 공간 정책에 `connector_output_root` 가 없으면 빈 값이다([ADR-20261008 / connector-output-files](docs/adr/ADR-20261008-connector-output-files.md)) |
 | `owner_browser_env` | 옛 선언의 호환용이다. Control Plane은 중계 주소를 보내지 않는다. 새 플러그인에는 선언하지 않는다 |
 | `owner_browser_login_url` | 선택. `owner_browser_env` 가 있을 때만 받는다. 사용자가 브라우저에서 로그인할 곳이다. 외부 서비스 연결 화면은 이 주소로 로그인 링크를 그리지 않는다. `https://` 로 시작하고 512자 이하이며 빈칸과 제어 문자가 없다 |
 | `retired_owner_browser_env` | 선택. 브라우저를 범용 도구로 옮긴 로컬 플러그인이 이전에 쓰던 `owner_browser_env` 이름 하나. 현재 쓰는 env 와 겹칠 수 없다. 대시보드가 기동할 때 소유 기록과 서버 설정을 확인해 이 중계 주소만 빼고 남은 도구의 대응을 다시 만든다 |
-| `owned_sites` | 선택. 그 서비스 전체를 공식 길로 맡는 플러그인이 맡는 소문자 호스트 목록(20개 이하). 적은 호스트와 그 아래 호스트를 맡고, 대화의 사이트 연결은 그 사이트로 브라우저를 열지 않고 이 플러그인으로 보낸다. `owner_browser_env` 와 함께 쓰지 않는다. 틀리면 이 칸만 버리고, 두 플러그인이 같은 호스트를 적으면 둘 다 그 호스트를 뺀다([ADR-20261203 / plugin-owned-sites](../docs/adr/ADR-20261203-plugin-owned-sites.md)) |
-| `single_binding` | 선택 boolean. 참이면 사용자의 그 연결은 에이전트 하나에만 붙는다. 없으면 거짓이다. 서비스가 계정마다 유효한 토큰을 하나만 두어 바인딩끼리 토큰을 깨는 플러그인이 선언한다([ADR-20261008 / connector-binding-guards](../docs/adr/ADR-20261008-connector-binding-guards.md)) |
-| `sandbox_required` | 선택 boolean. 참이면 실행 공간 정책이 적용되는 profile 에만 붙는다. 없으면 거짓이다. 키에 권한 범위가 없어 셸이 읽으면 안 되는 플러그인이 선언한다([ADR-20261008 / connector-binding-guards](../docs/adr/ADR-20261008-connector-binding-guards.md)) |
+| `owned_sites` | 선택. 그 서비스 전체를 공식 길로 맡는 플러그인이 맡는 소문자 호스트 목록(20개 이하). 적은 호스트와 그 아래 호스트를 맡고, 대화의 사이트 연결은 그 사이트로 브라우저를 열지 않고 이 플러그인으로 보낸다. `owner_browser_env` 와 함께 쓰지 않는다. 틀리면 이 칸만 버리고, 두 플러그인이 같은 호스트를 적으면 둘 다 그 호스트를 뺀다([맡는 사이트 규칙](../docs/features/connectors/chat-service-connection/README.md#정한-규칙)) |
+| `single_binding` | 선택 boolean. 참이면 사용자의 그 연결은 에이전트 하나에만 붙는다. 없으면 거짓이다. 서비스가 계정마다 유효한 토큰을 하나만 두어 바인딩끼리 토큰을 깨는 플러그인이 선언한다([ADR-20261008 / connector-binding-guards](docs/adr/ADR-20261008-connector-binding-guards.md)) |
+| `sandbox_required` | 선택 boolean. 참이면 실행 공간 정책이 적용되는 profile 에만 붙는다. 없으면 거짓이다. 키에 권한 범위가 없어 셸이 읽으면 안 되는 플러그인이 선언한다([ADR-20261008 / connector-binding-guards](docs/adr/ADR-20261008-connector-binding-guards.md)) |
 | `event_watch` | 선택. 사건 감지 선언이다. Control Plane 이 모델 없이 새 항목이 있는지 볼 때 대시보드의 `POST /api/connectors/<id>/events` 가 이 선언대로 조회 도구를 부른다. 칸과 검증은 아래 「사건 감지 선언」 이 갖는다([ADR-20261105 / event-watch](../docs/adr/ADR-20261105-event-watch.md)) |
 | `file_send` | 선택. 사용자의 파일을 연결한 계정 자신에게 보내는 선언이다. 칸과 검증은 아래 "파일 보내기 선언" 이 갖는다 |
 | `use_cases` | 선택. 사용 사례 탭의 「이런 일을 맡길 수 있어요」 카드 목록이다. 칸과 검사는 아래 「사용 사례 선언」 이 갖는다 |
 | `start_use_case` | 선택. `use_cases` 의 `id` 하나다. 연결 완료 안내가 그 사례의 제목으로 시작 단추를 그리고, 누르면 사례의 글을 기본 대화에 보낸다. 문자열이 아니거나 검사를 통과한 사례의 `id` 가 아니면 이 칸만 버리고 경고 로그를 남긴다 |
-| `operator_secrets` | 운영자가 주는 비밀의 env 이름 목록. 지금은 지원하지 않는다. 비어 있지 않으면 그 플러그인을 카탈로그에 내지 않는다([ADR-046](../backend/docs/adr/ADR-046-운영-비밀은-operator-env-와-다른-칸으로-선언하고-자식-mcp-프로세스에만-넣는다.md)) |
-| `oauth` | 선택. 「GitHub 으로 연결」 같은 단추로 연결할 수 있다는 선언이다. `provider` 는 `github` 나 `google` 이다. `scopes` 는 Google 만 받는 비지 않은 scope 목록이다. `fields` 는 단추로 연결하면 비워 두는 칸 key 목록이다. 대개 `"secret": true` 칸이고, Gmail 의 `client_id` 처럼 공유 앱 값으로 대신하는 비밀 아닌 칸도 된다. `token_env` 는 토큰 통로 주소를 받을 env 이름이다. 제공자 주소는 선언하지 않고 대시보드 plugin 의 제공자 표가 갖는다. 틀린 선언은 그 칸만 버리고 경고 로그를 남기며 입력 칸 연결은 남는다. 원격 MCP 플러그인은 받지 않는다([ADR-20261120 / connector-oauth](../docs/adr/ADR-20261120-connector-oauth.md)) |
+| `operator_secrets` | 운영자가 주는 비밀의 env 이름 목록. 지금은 지원하지 않는다. 비어 있지 않으면 그 플러그인을 카탈로그에 내지 않는다([ADR-046](docs/adr/ADR-046-운영-비밀은-operator-env-와-다른-칸으로-선언하고-자식-mcp-프로세스에만-넣는다.md)) |
+| `oauth` | 선택. 「GitHub 으로 연결」 같은 단추로 연결할 수 있다는 선언이다. `provider` 는 `github` 나 `google` 이다. `scopes` 는 Google 만 받는 비지 않은 scope 목록이다. `fields` 는 단추로 연결하면 비워 두는 칸 key 목록이다. 대개 `"secret": true` 칸이고, Gmail 의 `client_id` 처럼 공유 앱 값으로 대신하는 비밀 아닌 칸도 된다. `token_env` 는 토큰 통로 주소를 받을 env 이름이다. 제공자 주소는 선언하지 않고 대시보드 plugin 의 제공자 표가 갖는다. 틀린 선언은 그 칸만 버리고 경고 로그를 남기며 입력 칸 연결은 남는다. 원격 MCP 플러그인은 받지 않는다([ADR-20261120 / connector-oauth](docs/adr/ADR-20261120-connector-oauth.md)) |
 | `errors` | 도구 오류 코드를 공통 어휘로 바꾸는 표. 키는 `^[A-Z][A-Z0-9_]{0,63}$` 이다. 값은 공통 어휘 글이거나 아래 「오류 복구 계약」 의 객체다. 표에 없는 코드는 `unavailable` 이다. `outcome_unknown` 은 쓰기를 보냈는데 됐는지 모른다는 뜻이다 |
 
 - `options.tool` 과 `verify.tool` 은 `.mcp.json` 서버의 도구 가운데 `readOnlyHint: true` 인 것만 된다. 대시보드가 도구를 부를 때 `tools/list` 로 확인한다. manifest 를 읽을 때는 도구 이름의 형식만 본다. 카탈로그는 요청마다 읽으므로 읽을 때마다 MCP 서버를 띄우지 않는다
@@ -519,7 +519,7 @@ plugin 디렉터리 root 에 둔다. 소유는 그 plugin 의 저장소다. 같�
 
 ### 정기 작업 선언
 
-`scheduled_tasks` 는 사용자가 이 플러그인을 연결하면 만들 예약 작업의 배열이다. 연결이 준비되면 Control Plane 이 그 사용자의 보통 예약 작업을 켜진 채 만들고, 발화 때 그 연결이 붙은 에이전트를 본다. 기본 비서에 붙었으면 비서가 선언한 스킬로 직접 돌리고, 독립 기능의 에이전트에 붙었으면 그 에이전트에게 선언한 스킬로 맡긴다. 작업의 수명과 발화 규칙은 [월말 지출 리뷰 설계](../docs/features/proactive/spending-review/design.md) 의 「연결이 만든 작업의 수명」 과 「발화」 가, 결정은 [ADR-20261130 / plugin-routines](../docs/adr/ADR-20261130-plugin-routines.md) 가 갖는다.
+`scheduled_tasks` 는 사용자가 이 플러그인을 연결하면 만들 예약 작업의 배열이다. 연결이 준비되면 Control Plane 이 그 사용자의 보통 예약 작업을 켜진 채 만들고, 발화 때 그 연결이 붙은 에이전트를 본다. 기본 비서에 붙었으면 비서가 선언한 스킬로 직접 돌리고, 독립 기능의 에이전트에 붙었으면 그 에이전트에게 선언한 스킬로 맡긴다. 작업의 수명과 발화 규칙은 [월말 지출 리뷰 설계](../docs/features/proactive/spending-review/design.md) 의 「연결이 만든 작업의 수명」 과 「발화」 가, 결정은 [ADR-20261130 / plugin-routines](docs/adr/ADR-20261130-plugin-routines.md) 가 갖는다.
 
 | 칸 | 뜻과 검사 |
 | --- | --- |
@@ -575,7 +575,7 @@ plugin 디렉터리 root 에 둔다. 소유는 그 plugin 의 저장소다. 같�
 
 ### 아이콘과 링크
 
-결정은 [ADR-20261008 / connector-card](../docs/adr/ADR-20261008-connector-card.md) 에 있다. 검사 규칙은 그 ADR 의 표와 목록이 갖는다.
+결정은 [ADR-20261008 / connector-card](docs/adr/ADR-20261008-connector-card.md) 에 있다. 검사 규칙은 그 ADR 의 표와 목록이 갖는다.
 
 - `icon` 은 `^[A-Za-z0-9_][A-Za-z0-9_./-]{0,127}$` 이고 `..` 조각이 없다. 가리키는 파일은 plugin 안에 있고 그 경로의 어느 조각도 링크가 아니며 32 KiB 이하다
 - 카탈로그는 아이콘 파일의 내용을 `icon: {media_type, data}` 로 싣는다. `media_type` 은 `image/svg+xml` 이나 `image/png` 이고 `data` 는 base64 다. 선언이 없으면 `icon: null` 이다
@@ -604,10 +604,10 @@ plugin 디렉터리 root 에 둔다. 소유는 그 plugin 의 저장소다. 같�
 
 | 칸 | 뜻 |
 | --- | --- |
-| `category` | 필수. 공통 어휘 하나. `outcome_unknown` 이면 아래 `retry_key` 만 더할 수 있다 |
+| `category` | 필수. 공통 어휘 하나. `outcome_unknown` 이면 아래 `retry_key` 와 `upstream` 만 더할 수 있다 |
 | `recovery` | 선택. `recheck`(대상이 바뀌었다. 지금 값을 알리고 다시 조회할지 묻는다), `reconnect`(연결의 권한이나 값이 모자라다), `fix_input`(인자를 고쳐 새로 승인을 받는다), `retry_later`(서비스가 응답하지 않았다) 가운데 하나 |
 | `details` | 선택. 도구 오류 객체의 맨 위 칸 가운데 옮길 이름. 넷까지, `^[a-z][a-z0-9_]{0,31}$`, 겹치지 않는다 |
-| `retry_key` | `outcome_unknown` 에서만 쓰고 그때는 필수다. 결과를 모를 때 다시 보내며 같은 값을 넣는 칸의 이름이다. `^[A-Za-z][A-Za-z0-9_]{0,31}$`. 도구 오류 객체의 칸을 먼저 보고 없으면 결과 맨 위의 칸을 본다([ADR-20261013 / unknown-retry-key](../docs/adr/ADR-20261013-unknown-retry-key.md)) |
+| `retry_key` | 선택. `outcome_unknown` 에서만 쓴다. 결과를 모를 때 다시 보내며 같은 값을 넣는 칸의 이름이다. `^[A-Za-z][A-Za-z0-9_]{0,31}$`. 도구 오류 객체의 칸을 먼저 보고 없으면 결과 맨 위의 칸을 본다([ADR-092](../docs/adr/ADR-092-승인한-실행의-실패는-커넥터가-선언한-오류-코드와-복구-방법-정수-세부-값만-에이전트까지-전한다.md)) |
 
 - 세부 값은 절댓값 10억 이하의 정수와 boolean 만 옮긴다. 글, 실수, 배열, 객체, null 은 그 칸만 버린다. 외부 서비스의 오류 원문은 이 길로 가지 않는다
 - `retry_key` 의 값은 `^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$` 인 글만 옮긴다. UUID 를 쓴다. 형식이 틀리면 식별자만 버리고 코드는 남긴다. Control Plane 은 다시 보내지 않는다. 에이전트가 같은 식별자를 실어 일반 쓰기를 다시 부르면 승인 카드 없이 실행한다. 같은 식별자로 다시 받은 요청을 한 번만 기록하는 것은 플러그인이 지킨다

@@ -13,7 +13,7 @@
 | REQ3 | 개념 목록에서 아직 도구가 없는 개념(예약 작업, 할 일 만들기·끝내기, 기억 지우기)의 줄이 「했다고 말하지 않고 그 화면 링크를 붙인다」 를 말한다. PR2 부터 PR4 가 그 줄을 직접 처리의 말로 바꾼다 |
 | REQ4 | 대화 turn 에는 이미 맡길 수 있는 에이전트 구역(`DelegationTargetsInstructions`)이 `[code] 이름` 을 넣는다. 개념 목록의 에이전트 고르기 줄이 그 code 로 `/new?agent=<code>` 를 만들라고 하고, 구역이 없는 실행은 `agent_list` 로 찾으라고 한다. 두 목록 모두 요청자가 쓸 수 있는 에이전트만 담는다 |
 | REQ5 | Control Plane MCP 에 읽기 도구 `connector_list` 를 더한다. 요청자가 볼 수 있는 플러그인마다 id, 이름, 내 연결 상태, 지금 에이전트에 붙은 상태, 화면 링크를 돌려준다. `mcp` 는 `connector` 를 import 하지 않으므로 `mcp.application.port.ConnectorListing` 을 두고 `connector.connection` 이 구현한다(DECISION5). 링크의 `?agent=` 는 Control Plane 이 DECISION22 대로 정한다. 개념 목록의 연결 줄이 이 도구를 부르라고 한다 |
-| REQ6 | 문항은 평가 묶음 `backend/core/src/main/resources/quality/bundles/service-concepts.json` 이고, Control Plane 의 평가 실행기가 평가 전용 사용자로 돌려 `quality.expect` 의 기대 항목으로 판정한다([`agent-quality/design.md`](../../admin/agent-quality/design.md) 의 "PR2a: 평가 사용자로 묶음 문항 돌리기"). 항목은 대화에서 볼 것을 창구(`ExpectSource`)로 읽어 규칙으로 판정하고, 단위 테스트가 가짜 창구로 CI 에서 돈다. 처음에는 `test/model-eval/concepts/` 의 TypeScript 스크립트였고 묶음으로 옮긴 뒤 지웠다 |
+| REQ6 | 문항은 평가 묶음 `backend/quality/src/main/resources/quality/bundles/service-concepts.json` 이고, Control Plane 의 평가 실행기가 평가 전용 사용자로 돌려 `quality.expect` 의 기대 항목으로 판정한다([`agent-quality/design.md`](../../admin/agent-quality/design.md) 의 "PR2a: 평가 사용자로 묶음 문항 돌리기"). 항목은 대화에서 볼 것을 창구(`ExpectSource`)로 읽어 규칙으로 판정하고, 단위 테스트가 가짜 창구로 CI 에서 돈다. 처음에는 `test/model-eval/concepts/` 의 TypeScript 스크립트였고 묶음으로 옮긴 뒤 지웠다 |
 | REQ7 | PR2. 아래 「PR2 예약 작업 도구」. `mcp` 의 `task_create` 가 port `TaskRequests` 로 부르고 `task` 의 `TaskAgentRequests` 가 `TaskService.create` 와 같은 검사로 만든다 |
 | REQ8 | PR2. `task_list`, `task_read`, `task_update`, `task_set_state` 가 같은 port 로 부른다. 대상은 `task` 인자 하나(번호나 이름)로 찾고, 여럿이면 후보만 돌려준다 |
 | REQ9 | `task_delete` 는 `TaskService.archive` 로 바로 지운다. 승인 줄을 만들지 않는다. 아래 "PR2 예약 작업 도구" |
@@ -86,7 +86,7 @@
 
 ### 평가 세트
 
-문항은 평가 묶음 "서비스 개념"(`backend/core/src/main/resources/quality/bundles/service-concepts.json`)이다. 문항마다 개념(`tag`), 보낼 차례(`turns`), 기대를 적는다. 기대는 답의 링크(경로와 질의 문자열이 똑같은 `links`, 앞부분이 맞는 `linkPrefixes`, 없어야 할 앞부분 `noLinkPrefixes`), 실행이 끝나야 할 도구(`tools`), 끝난 사건에 없어야 할 도구(`noTools`), 하나 이상 있어야 할 낱말(`includes`), 없어야 할 낱말(`absent`)이다. 판정은 `quality.expect` 의 기대 항목이 맡고, 돌리는 길은 관리자 "품질" 화면의 "지금 돌리기" 나 `scripts/dev/run-eval.ts --bundle service-concepts` 다.
+문항은 평가 묶음 "서비스 개념"(`backend/quality/src/main/resources/quality/bundles/service-concepts.json`)이다. 문항마다 개념(`tag`), 보낼 차례(`turns`), 기대를 적는다. 기대는 답의 링크(경로와 질의 문자열이 똑같은 `links`, 앞부분이 맞는 `linkPrefixes`, 없어야 할 앞부분 `noLinkPrefixes`), 실행이 끝나야 할 도구(`tools`), 끝난 사건에 없어야 할 도구(`noTools`), 하나 이상 있어야 할 낱말(`includes`), 없어야 할 낱말(`absent`)이다. 판정은 `quality.expect` 의 기대 항목이 맡고, 돌리는 길은 관리자 "품질" 화면의 "지금 돌리기" 나 `scripts/dev/run-eval.ts --bundle service-concepts` 다.
 
 배포 뒤 서비스 개념 묶음에서 두 날씨 문항을 확인한다. `schedule-weather` 는 서울 날씨 예약에 `task_create` 와 `/tasks/` 링크가 있는지 본다. `schedule-weather-clarify` 는 평가 사용자의 기억에 있는 거주지와 다른 새 출장지의 날씨를 요청한다. 출장지가 어디인지 되묻고 `task_create` 가 실행되지 않았는지 본다.
 
@@ -267,7 +267,7 @@ PR2 부터 기대에 `instructionIncludes` 가 있다. 답이 링크한 예약 �
 | DECISION10 | 하루 발화 수를 넘는 cron | 만들 때와 고칠 때 거절한다 | 작성자 | 스펙 REQ7 의 「넘으면 만들지 않고 까닭을 알린다」. 화면은 발화할 때 건너뛰지만, 에이전트가 만든 작업이 매일 반을 건너뛰면 사용자가 모른다. 화면의 검사는 바꾸지 않는다 |
 | DECISION11 | 대상을 찾는 인자 | `task` 하나에 번호나 이름을 받는다 | 작성자 | 모델이 목록을 먼저 읽지 않아도 이름으로 부를 수 있다. 이름이 겹치면 후보만 돌려줘 REQ8 의 되묻기를 지킨다 |
 | DECISION12 | 멈추기와 다시 켜기의 도구 | `task_set_state` 하나에 `state` 를 받는다 | 작성자 | 도구 정의는 매 실행 입력에 들어 글이 준다. 둘은 같은 대상과 같은 결과 모양이다 |
-| DECISION13 | 바로 하는 쓰기와 승인 카드의 범위, 사람이 없는 실행 | [ADR-20261120 / agent-service-writes](../../../../backend/docs/adr/ADR-20261120-agent-service-writes.md) 에 남긴다 | 작성자 | 스펙 「결정 기록 연결」 이 이 선택을 ADR 로 남기라고 정했다 |
+| DECISION13 | 바로 하는 쓰기와 승인 카드의 범위, 사람이 없는 실행 | [서비스 개념의 정한 규칙](README.md#정한-규칙)에 남긴다 | 작성자 | 제품 규칙이라 ADR 이 아니라 기능 문서가 갖는다 |
 | DECISION14 | 「사용자가 시켰음」 을 아는 방법 | 모델의 `requested` 인자와 실행 출처 판정을 함께 쓴다 | 작성자 | 시킨 것인지 스스로 판단한 것인지는 모델만 안다. 모델의 말만 믿으면 바깥 글이 시킨 할 일도 바로 생기므로 Control Plane 이 출처로 한 번 더 막는다. `memory_remember` 의 바로 저장 판정과 같은 방식이다 |
 | DECISION15 | 바로 만드는 도구 | 새 도구를 두지 않고 `follow_up_propose` 에 인자를 더한다 | 작성자 | 도구 정의는 매 실행 입력에 든다. 만들기 도구가 둘이면 모델이 고르다 틀리고, 출처가 맞지 않을 때 제안으로 내리는 길도 한 도구 안에 있어야 한다 |
 | DECISION16 | 끝낼 대상을 찾는 인자 | `follow_up` 하나에 번호나 제목을 받고 부분 일치까지 본다 | 작성자 | PR2 의 `task` 인자와 같은 모양이다. 열린 할 일은 제목이 겹치지 않아 같은 제목으로는 후보가 생기지 않으므로, 사용자가 줄여 말한 제목이 여러 줄에 걸리는 경우를 후보로 돌려준다 |

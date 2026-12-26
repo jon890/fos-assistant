@@ -38,7 +38,7 @@ hermes/
 테스트의 자리는 `test/repo/hermes-test-layout.test.ts` 가 본다.
 
 `connectors/` 루트의 `Dockerfile`, `Dockerfile.dockerignore`, `package.ts`, `package.test.ts`는 [플러그인 만들기의 배포 묶음 계약](../../connectors/README.md#배포-묶음)을 따른다. 묶음 안 자리는 옮기기 전 그대로 `hermes/connectors/<id>/` 다. <!-- ref-ignore: 묶음 안 자리이고 저장소 경로가 아니다 -->
-`backend/shared/src/main`, `backend/crypto/src/main`, `backend/user/src/main`, `backend/core/src/main`, `backend/admin/src/main`, `backend/app/src/main`, `web/src`, `web/packages`, `hermes/plugins` 는 어느 서비스도 모른다. `test/repo/connector-neutral.test.ts` 가 본다.
+`backend/shared/src/main`, `backend/user/src/main`, `backend/core/src/main`, `backend/quality/src/main`, `backend/admin/src/main`, `backend/app/src/main`, `web/src`, `web/packages`, `hermes/plugins` 는 어느 서비스도 모른다. `test/repo/connector-neutral.test.ts` 가 본다.
 
 **plugin 과 Control Plane 은 짝을 맞춰 배포한다.** 운영은 plugin 을 먼저 올리고 바로 Control Plane 을 올린다.
 경로나 요청 모양을 바꾸면 양쪽을 함께 바꾸고 옛 것은 남기지 않는다. 두 배포 사이의 짧은 끊김은 받아들인다([rule-66](../../docs/code-rules/rule-66.md)).
@@ -76,7 +76,7 @@ Hermes 를 import 하는지는 자리를 정하지 않는다. 계약 테스트(`
 
 ### 범용 플러그인
 
-저장소 루트의 `connectors/<플러그인 이름>/` 은 이 저장소가 유지보수하는 플러그인이다([ADR-20261203 / general-purpose-plugins](adr/ADR-20261203-general-purpose-plugins.md), 자리는 [ADR-20261201 / connectors-root](../../docs/adr/ADR-20261201-connectors-root.md)).
+저장소 루트의 `connectors/<플러그인 이름>/` 은 이 저장소가 유지보수하는 플러그인이다([이 저장소에 두는 플러그인 규칙](../../docs/features/connectors/connector/README.md#정한-규칙), 자리는 [ADR-20261201 / connectors-root](../../connectors/docs/adr/ADR-20261201-connectors-root.md)).
 대시보드 plugin 이 읽는 plugin 디렉터리 모양 그대로이고, 배포한 묶음 루트에 그 디렉터리가 있으면 저절로 카탈로그에 나온다. 운영자 값이 필요한 플러그인만 환경 변수 목록에 적는다. 규칙은 [대시보드 plugin](../plugins/dashboard-profile-api/README.md) 의 「플러그인」 이 갖는다.
 설치 묶음에는 들어가지 않는다.
 커리어처럼 별도 실행기와 운영 설정을 쓰는 서비스 전용 모듈(`connectors/career/`)도 같은 자리에 있고 [커리어 플러그인 이전 설계](../../docs/features/connectors/connector/flow.md#커리어-플러그인-이전-설계)를 따른다.

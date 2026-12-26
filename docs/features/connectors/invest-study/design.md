@@ -29,7 +29,7 @@
 
 ## 확인
 
-문항은 [투자 자료 품질 묶음](../../../../backend/core/src/main/resources/quality/bundles/invest-study.json)이 갖는다. 운영의 평가 사용자에게는 워크벤치 연결이 없어 모두 로컬에서만 도는 문항(`local: true`)이다.
+문항은 [투자 자료 품질 묶음](../../../../backend/quality/src/main/resources/quality/bundles/invest-study.json)이 갖는다. 운영의 평가 사용자에게는 워크벤치 연결이 없어 모두 로컬에서만 도는 문항(`local: true`)이다.
 
 - 워크벤치와 시세 자리에는 지어낸 자료만 답하는 [로컬 가짜 플러그인](../../../../infra/local/README.md#로컬-가짜-플러그인)을 시나리오 동안만 붙인다. 가짜 시세는 투자 공부 스킬의 원문을 함께 설치해 실제와 같은 지침으로 답한다.
 - 사이트 자리에는 [지어낸 공부방 글](../../../../infra/local/fake-study-site/README.md)을 커밋을 고정한 주소로 연다. 실제 투자 사이트에는 접속하지 않는다.

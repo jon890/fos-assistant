@@ -2,7 +2,7 @@
 
 상태: 구현됨
 
-covers: `docs/features/agent/file-space-read/spec.md`, `docs/features/agent/file-space-read/design.md`, `backend/core/src/main/java/com/bifos/assistant/mcp/tool/file/application/McpFileSpaceRead.java`, `backend/core/src/main/java/com/bifos/assistant/mcp/domain/ToolResultSize.java`, `backend/core/src/main/java/com/bifos/assistant/mcp/tool/file/application/dto/FileSpaceReadArguments.java`, `backend/core/src/main/java/com/bifos/assistant/chat/artifact/application/VaultFileTexts.java`, `backend/core/src/main/java/com/bifos/assistant/chat/artifact/domain/VaultTextDecoding.java`, `backend/core/src/main/java/com/bifos/assistant/chat/artifact/application/WorkFolderNotice.java`, `backend/core/src/main/java/com/bifos/assistant/agent/application/AgentToolService.java`, `backend/core/src/main/resources/quality/bundles/file-space-read.json`
+covers: `docs/features/agent/file-space-read/spec.md`, `docs/features/agent/file-space-read/design.md`, `backend/core/src/main/java/com/bifos/assistant/mcp/tool/file/application/McpFileSpaceRead.java`, `backend/core/src/main/java/com/bifos/assistant/mcp/domain/ToolResultSize.java`, `backend/core/src/main/java/com/bifos/assistant/mcp/tool/file/application/dto/FileSpaceReadArguments.java`, `backend/core/src/main/java/com/bifos/assistant/chat/artifact/application/VaultFileTexts.java`, `backend/core/src/main/java/com/bifos/assistant/chat/artifact/domain/VaultTextDecoding.java`, `backend/core/src/main/java/com/bifos/assistant/chat/artifact/application/WorkFolderNotice.java`, `backend/core/src/main/java/com/bifos/assistant/agent/application/AgentToolService.java`, `backend/quality/src/main/resources/quality/bundles/file-space-read.json`
 
 사용자와 대화하는 비서가 "내 파일" 에서 찾은 파일의 글을, 맡긴 일과 상관없이 읽고 답에 쓰는 기능이다. 에이전트 작업 폴더의 파일은 지금 있는 파일 도구로 읽고, 이 기능은 그 쓰임을 알려 주는 지침을 더한다. 요구와 결정은 [스펙](spec.md), 도구의 모양과 한 번에 읽는 양, 작업 폴더 단락은 [설계](design.md) 가 갖는다. 배포 뒤 확인은 품질 묶음 `file-space-read` 로 한다.
 
@@ -14,6 +14,16 @@ covers: `docs/features/agent/file-space-read/spec.md`, `docs/features/agent/file
 - 읽기 도구: `McpFileSpaceRead`(링크 해석, 쓸 수 있는 에이전트 판정, 크기 맞추기, 결과 글), 인자는 `FileSpaceReadArguments`
 - 본문 풀기: `VaultFileTexts`(주인 확인 조회, 읽기 자리), 인코딩은 `VaultTextDecoding`
 - 작업 폴더 단락: `WorkFolderNotice`, 파일 도구가 켜졌는지는 `AgentToolService.fileTools`
+
+## 정한 규칙
+
+- **읽을 수 있는 에이전트**: 요청자 혼자 쓰는 에이전트만 "내 파일" 을 읽는다. 여러 사람이 쓰는 에이전트의 작업 폴더로 내용이 옮겨지지 않게 한다. (사용자 2026-12-09)
+- **읽을 수 있는 실행**: 비서 본인, 비서가 일을 맡긴 에이전트, 예약 작업, 먼저 살펴보기에서 똑같이 읽는다. 찾기는 되는데 읽기만 막히면 "매일 아침 가계부 보고 알려 줘" 같은 일을 할 수 없다. (사용자 2026-12-09)
+- **읽지 못하는 실행**: 권한 밖 기억을 읽는 정리와 프로필 처음 나누기는 격리한다. 지금 범위는 [스펙](spec.md) 의 DECISION17 이 갖는다.
+- **글이 밖으로 나갈 위험은 감수한다**: 웹 글에 속은 에이전트가 읽은 글을 검색어나 주소, 셸 명령에 넣어 밖으로 보낼 수 있고, 이것을 막는 장치는 없다. 맡은 에이전트는 작업 폴더의 파일을 이미 읽을 수 있어 "내 파일" 만 막아도 위험이 크게 줄지 않는다. (사용자 2026-12-09)
+- **읽은 글은 바깥 글로 다룬다**: 읽은 글을 바깥 글로 감싸고, 읽기 도구를 부른 대화는 바깥 글을 읽은 대화로 친다. 파일 안의 글이 지시처럼 쓰이지 않게 한다. (2026-12-09)
+
+막지 않는 흐름은 [흐름 판정 표](../../connectors/connector-policy/flow.md#흐름-판정-표) 의 RF-23 에 적어 둔다. 밖으로 나가는 글을 판정하는 장치가 생기면 이 규칙도 그 장치로 옮긴다.
 
 ## 배포 뒤 확인
 
