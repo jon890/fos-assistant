@@ -109,6 +109,7 @@ class PaymentOrderJudgeTest {
     @DisplayName("지시문은 시각과 상태를 먼저 보고, 보이는 칸만 견주며, 이번 결제일 수 있는 같은 상품의 줄이 있으면 없음을 고르지 않게 한다")
     void instructionsKeepPrinciples() {
         assertThat(PaymentOrderJudge.INSTRUCTIONS).contains("아래 시각과 상태의 규칙을 먼저 적용한다",
+            "5분 넘게 앞선 같은 상품의 줄이 함께 보인다는 까닭으로 `UNSURE` 로 바꾸지 않는다", "두 건일 수 있어 `UNSURE` 다",
             "보이지 않는다는 까닭만으로 `UNSURE` 로 바꾸지 않는다",
             "`ORDER_SHEET` 는 승인한 금액이 없으므로 금액이 비었거나 할인 정도로 다르면 같은 주문이고, 절반처럼 크게 다르면",
             "`since` 뒤이거나 앞뒤를 정할 수 없는 같은 상품의 줄(취소, 대기, 같은 날 날짜만 보이는 줄 포함)",

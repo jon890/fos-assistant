@@ -922,6 +922,23 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("[모름] 결제 전 확인은 하루 앞선 줄부터 빼지 않고 적게 하고, 금액이 같은 주문이 9시간 앞선 시각으로 보이면 판정 모델이 없음으로 답해도 결제하지 않으며 주문되지 않았다는 이유를 전하지 않는다")
+    void sameAmountHoursEarlierDoesNotPay() {
+        approvedOnTab();
+        plainReturned(HandoffNeed.LOGIN);
+        assertThat(pay()).as("확인하기 전").isFalse();
+        assertThat(refusal).contains("+09:00 이고, 그보다 하루 앞선 줄부터 지금까지의 줄은 이번 주문이 아니라고 생각해도 빼지 않고 적는다", "하루 앞선 때부터 지금까지 줄이 없는 것을 본 때만");
+        judgeRuns.answer("{\"verdict\": \"NONE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"일치하는 주문이 없다\"}");
+        var earlier = new PaymentHandoffs.Line("컵", 18900L, 1, clock.instant().minus(Duration.ofHours(9)), null, "ORDERS", "CONFIRMED", "one", List.of(), "ORDER_TOTAL");
+
+        assertThat(checked(true, List.of(earlier))).contains("결제되지 않았다고 전하지 않는다").doesNotContain("일치하는 주문이 없다", "다시 승인받지 않는다");
+
+        assertThat(pay()).isFalse();
+        assertThat(clicks).hasValue(0);
+    }
+
+
+    @Test
     @DisplayName("[있음] 돌려받은 뒤 주문 내역에 이 주문이 있으면 결제하지 않고 이미 주문됐다고 알리며 완료로 마무리한다")
     void finishesWhenAlreadyOrdered() {
         approvedOnTab();
