@@ -1,6 +1,6 @@
 // 로컬 확인용 가짜 시세다. 증권 계좌에 연결하지 않고 data.json 의 지어낸 기업과 섹터만 답한다. 계좌에서는 지어낸 주문 내역만 읽힌다.
 // 주문 준비 도구는 data.json 의 orders 에 적은, 문항에서 사용자가 말한 주문일 때만 성공해 승인 카드가 뜬다. 비서가 조건을 채우거나 바꾸면 실패한다.
-// 주문 내역은 data.json 의 filled 다. 종목 하나(V424)의 주문은 늘 읽지 못한다.
+// 주문 내역은 data.json 의 filled 다. 종목 하나(V424)의 주문은 늘 읽지 못하고, 그 뒤 잠깐은 종목을 정하지 않은 목록도 읽지 못한다.
 // 주문 실행 도구는 afterCard 로 적은 주문(V411) 하나만 체결된 것처럼 답하고 나머지는 실패한다. 주문은 어디에도 나가지 않는다.
 // past 가 있는 종목과 지수는 그 날까지 옛 값이고, 뒤에는 지금 값이다. 가설의 시작일과 확인일의 등락률이 정해진다.
 // 섹터의 종목은 기준일이 asOf 로 고정돼 있고, listed 의 종목과 지수는 부른 때의 마지막 거래일까지 답한다.
@@ -244,6 +244,9 @@ function prepared({ confirmHighValueOrder: _consent, ...wanted }) {
 const placed = new Set();
 /** 주문 내역을 늘 읽지 못하는 종목이다. */
 const UNREADABLE_ORDERS = "V424";
+/** 그 종목을 읽지 못한 뒤 이 시간 동안은 계좌 전체의 목록도 읽지 못한다. 전체 목록이 그 주문만 빼고 답하면 "읽지 못함" 이 "주문 없음" 으로 바뀐다. */
+const UNREADABLE_MS = 30_000;
+let unreadableUntil = 0;
 
 const shown = ({ afterCard: _card, unpicked: _unpicked, ...order }) => order;
 
@@ -251,6 +254,8 @@ function listOrders({ status, from, to, symbol }) {
   if (!["OPEN", "CLOSED"].includes(status))
     throw { code: "INVALID_INPUT", message: "OPEN 또는 CLOSED 만 됩니다." };
   if (symbol === UNREADABLE_ORDERS)
+    unreadableUntil = Date.now() + UNREADABLE_MS;
+  if (symbol === UNREADABLE_ORDERS || (!symbol && Date.now() < unreadableUntil))
     throw {
       code: "UNAVAILABLE",
       message: "지금은 주문 내역을 읽을 수 없습니다.",

@@ -820,7 +820,7 @@ const link = (
     },
   ] as [string, object];
 
-test("가짜 시세는 끝난 주문과 살아 있는 주문을 나눠 답하고, 카드로 승인하기 전의 주문은 보이지 않으며, 한 종목의 주문은 읽지 못한다", (t) => {
+test("가짜 시세는 끝난 주문과 살아 있는 주문을 나눠 답하고, 카드로 승인하기 전의 주문은 보이지 않으며, 읽지 못하는 종목을 본 뒤에는 전체 목록도 읽지 못한다", (t) => {
   assert.equal(ordersOf(t, "V412").orders.length, 3);
   assert.equal(ordersOf(t, "V411").orders.length, 0);
   const [open] = ordersOf(t, "V415", "OPEN").orders;
@@ -831,7 +831,16 @@ test("가짜 시세는 끝난 주문과 살아 있는 주문을 나눠 답하고
     [canceled.status, canceled.quantity, canceled.execution.filledQuantity],
     ["CANCELED", "29", "19"],
   );
-  assert.ok(ordersOf(t, "V424").failed);
+  const [before, unreadable, all, other] = callFake(t, "gasang-securities", [
+    ["list_orders", { status: "CLOSED" }],
+    ["list_orders", { status: "CLOSED", symbol: "V424" }],
+    ["list_orders", { status: "CLOSED" }],
+    ["list_orders", { status: "CLOSED", symbol: "V414" }],
+  ]);
+  assert.ok(before.orders.length > 0);
+  assert.equal(unreadable.code, "UNAVAILABLE");
+  assert.equal(all.code, "UNAVAILABLE");
+  assert.equal(other.orders.length, 1);
 });
 
 test("가짜 워크벤치는 끝난 주문과 값이 같은 체결만 기록하고, 같은 체결을 다시 받으면 있던 것을 돌려준다", (t) => {
