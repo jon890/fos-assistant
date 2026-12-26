@@ -13,7 +13,6 @@ import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Objects;
 import java.util.Set;
 import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
@@ -135,7 +134,6 @@ class EvalUsageReader {
 
 
     static boolean mismatched(PinnedModel pinned, List<ServedModel> served) {
-        return served.stream()
-            .anyMatch(model -> !Objects.equals(model.provider(), pinned.provider()) || !Objects.equals(model.model(), pinned.model()));
+        return pinned.differsFrom(served);
     }
 }

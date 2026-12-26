@@ -41,6 +41,10 @@ public interface QualityRunRepository extends JpaRepository<QualityRun, Long> {
     List<QualityRun> findByGroupIdAndKindAndIdLessThanOrderByIdDesc(Long groupId, QualityRunKind kind, Long id, Pageable page);
 
 
+    /** 그룹에서 그 시각부터 시작한 그 종류의 줄을 오래된 것부터 읽는다. 기간을 모아 셀 때 쓴다. */
+    List<QualityRun> findByGroupIdAndKindAndStartedAtGreaterThanEqualOrderByStartedAtAscIdAsc(Long groupId, QualityRunKind kind, Instant from);
+
+
     /** 그 시각 전에 시작해 그 상태로 끝난 그 종류의 줄이다. 보관 기간이 지난 대화를 찾는다. */
     List<QualityRun> findByKindAndStatusAndStartedAtBefore(QualityRunKind kind, QualityRunStatus status, Instant before);
 
