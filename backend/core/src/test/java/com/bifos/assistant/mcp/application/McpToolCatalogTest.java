@@ -414,7 +414,7 @@ class McpToolCatalogTest {
         assertThat(description(planned, "agent_delegate")).contains("purchase_scope 로 맡긴다");
         assertThat(description(planned, "agent_delegate_steps"))
             .contains("후보 비교부터 결제 확인까지 하나의 BUY 단계로 맡긴다", "예산이나 옵션을 정하지 않았어도 후보 탐색부터 맡긴다",
-                "사람이 금액 구매 진행을 승인하면 비서가 결제 단추를 누르고")
+                "사람이 그 카드에서 결제를 맡기면 비서가 결제 단추를 누르고")
             .doesNotContain("결제 최종 단추는 사용자가 누른다");
     }
 
