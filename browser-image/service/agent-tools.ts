@@ -64,6 +64,7 @@ const PERSON_ACTION =
   VIEW_ONLY +
   "로그인은 browser_login_needed 로 저장한 로그인을 먼저 쓰고, 비밀번호·인증번호·카드번호를 직접 입력하지 않는다. " +
   "비밀번호나 인증번호를 누르는 숫자 단추와 앱 승인을 기다리는 화면도 누르지 않고 사람에게 넘긴다. 틀리면 계정이 잠길 수 있어 시험 삼아 누르거나 되풀이하지 않는다. " +
+  "비밀번호나 인증번호가 틀렸다고 나온 화면에서는 제출 단추를 다시 눌러 같은 값을 보내지 않고 사람에게 넘긴다. " +
   "인원, 좌석, 날짜, 수량의 숫자 단추와 약관 체크 칸은 직접 누른다. " +
   "결제를 보낸 뒤의 추가 인증은 browser_handoff 의 type payment 와 stage VERIFY 로, 그 밖의 본인 인증은 type identity 로 넘긴다. " +
   "사람 확인, 그림 글자, 본인 인증처럼 스스로 진행할 수 없는 화면이면 글로 안내하거나 다른 길을 권하지 말고 browser_handoff 로 지금 화면을 넘긴다. " +
@@ -527,7 +528,7 @@ export const texts: Readonly<Record<string, string>> = {
 
   // 화면은 그대로인데 서버가 보내지 않은 조작
   "act.blocked.message":
-    "화면이 바뀐 것이 아니라 서버가 이 조작을 허락하지 않아 아무것도 하지 않았다. 같은 조작을 다시 부르지 않는다. reason 은 까닭이다. protected_form 은 비밀번호 같은 비밀 칸과 한 양식이라 잠긴 것, payment_screen 과 checkout_page 는 결제 화면, purchase 는 구매로 이어지는 요소, human_only 는 사람만 할 요소, element_missing 은 화면에 없는 요소, link_address 와 page_address 는 열거나 읽을 수 없는 주소, too_large 는 너무 긴 요청, not_allowed 는 그 밖이다.",
+    "화면이 바뀐 것이 아니라 서버가 이 조작을 허락하지 않아 아무것도 하지 않았다. 같은 조작을 다시 부르지 않는다. reason 은 까닭이다. protected_form 은 결제로 보내는 양식이라 잠긴 것, payment_screen 과 checkout_page 는 결제 화면, purchase 는 구매로 이어지는 요소, human_only 는 사람만 할 요소, element_missing 은 화면에 없는 요소, link_address 와 page_address 는 열거나 읽을 수 없는 주소, too_large 는 너무 긴 요청, not_allowed 는 그 밖이다.",
   "act.blocked.next":
     "element_missing 이면 browser_page_read 로 다시 읽고, too_large 면 단계를 나눈다. 그 밖에는 browser_handoff 로 지금 화면을 넘겨 사용자가 직접 하게 하고 어느 칸을 골라야 하는지 알린다",
   "act.unchecked.message":

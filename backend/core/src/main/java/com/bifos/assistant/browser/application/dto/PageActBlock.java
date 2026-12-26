@@ -8,7 +8,7 @@ public enum PageActBlock {
     HUMAN_ONLY,
     /** 결제 화면이라 모든 요소를 잠갔다. */
     PAYMENT_SCREEN,
-    /** 비밀 칸과 한 양식이거나 비밀 칸이라 잠갔다. */
+    /** 결제 주소로 보내는 양식이라 잠갔다. */
     PROTECTED_FORM,
     /** 플러그인이 맡은 주문서 주소다. */
     CHECKOUT_PAGE,

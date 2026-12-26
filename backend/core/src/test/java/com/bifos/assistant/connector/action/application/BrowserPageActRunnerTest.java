@@ -103,13 +103,16 @@ class BrowserPageActRunnerTest {
     @Test
     @DisplayName("서버가 허락하지 않아 하지 않은 승인 조작이면 화면이 달라졌다고 하지 않고 직접 해 달라고 알린다")
     void reportsBlockedAct() {
-        when(acts.actApproved(any(), any(PageActScreen.class), anyString(), any(), anyBoolean(), any())).thenReturn(PageActResult.blocked(null, PageActBlock.PROTECTED_FORM));
+        when(acts.actApproved(any(), any(PageActScreen.class), anyString(), any(), anyBoolean(), any())).thenReturn(PageActResult.blocked(null, PageActBlock.HUMAN_ONLY));
 
         ControlPlaneActionOutcome blocked = runner.run(USER, ARGS);
 
         assertThat(blocked.succeeded()).isFalse();
         assertThat(blocked.errorCode()).isEqualTo("act_blocked");
         assertThat(blocked.message()).contains("비밀 칸", "직접 해 주세요").doesNotContain("달라져");
+
+        when(acts.actApproved(any(), any(PageActScreen.class), anyString(), any(), anyBoolean(), any())).thenReturn(PageActResult.blocked(null, PageActBlock.PROTECTED_FORM));
+        assertThat(runner.run(USER, ARGS).message()).contains("결제나 구매로 이어지는").doesNotContain("비밀 칸");
 
         when(acts.actApproved(any(), any(PageActScreen.class), anyString(), any(), anyBoolean(), any())).thenReturn(PageActResult.blocked(null, PageActBlock.PAGE_ADDRESS));
         assertThat(runner.run(USER, ARGS).message()).contains("주소를 읽지 못해").doesNotContain("비밀 칸", "결제");
