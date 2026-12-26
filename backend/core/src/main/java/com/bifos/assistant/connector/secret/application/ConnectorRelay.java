@@ -8,6 +8,7 @@ import com.bifos.assistant.connector.connection.infra.ConnectorRelayTokens;
 import com.bifos.assistant.connector.secret.application.dto.CredentialRedeemed;
 import com.bifos.assistant.connector.secret.application.dto.RelayAnswer;
 import com.bifos.assistant.connector.secret.application.dto.RelayRequest;
+import com.bifos.assistant.connector.secret.domain.RelayTools;
 import com.bifos.assistant.connector.secret.infra.RemoteMcpFailure;
 import com.bifos.assistant.connector.secret.infra.RemoteMcpProbe;
 import com.bifos.assistant.connector.secret.infra.RemoteMcpReply;
@@ -27,6 +28,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
@@ -36,6 +38,8 @@ import tools.jackson.databind.node.ObjectNode;
  * 없이 보내고, 원격 서버가 401 이나 403 으로 거절하면 마지막 목록({@code relay_tools})으로 답한다. 그때 원격 session 이 없으므로 중계가 만든
  * {@value #RELAY_SESSION} session 을 주고, 그 session 의 도구 호출은 원격 session 을 따로 열어 보낸다. 값, 표식, 주소, 본문은 로그에 남기지
  * 않는다.
+ *
+ * <p>도구 목록은 {@link RelayTools} 로 걸러 주고, 도구 호출도 저장한 마지막 목록을 같은 규칙으로 걸러 남는 도구만 보낸다.
  */
 @Slf4j
 @Component
@@ -53,11 +57,12 @@ public class ConnectorRelay {
     private final RemoteMcpTransport transport;
     private final TransactionTemplate transactions;
     private final RelayConnectSignals signals;
+    private final RelayToolRecorder recorder;
 
 
     public ConnectorRelay(ConnectorRelayTokens tokens, ConnectorBindingRepository bindings, ConnectorCatalogCache catalog,
         ConnectorCredentials credentials, RemoteMcpTransport transport, PlatformTransactionManager transactionManager,
-        RelayConnectSignals signals) {
+        RelayConnectSignals signals, RelayToolRecorder recorder) {
         this.tokens = tokens;
         this.bindings = bindings;
         this.catalog = catalog;
@@ -66,11 +71,15 @@ public class ConnectorRelay {
         this.transactions = new TransactionTemplate(transactionManager);
         this.transactions.setReadOnly(true);
         this.signals = signals;
+        this.recorder = recorder;
     }
 
 
     /** 중계 바인딩이 가리키는 것이다. */
-    private record Target(long bindingId, long connectionId, String connectorId, String profile, ConnectorRemote remote, JsonNode cached) {
+    private record Target(long bindingId, long connectionId, String connectorId, String profile, ConnectorManifest manifest, JsonNode cached) {
+        ConnectorRemote remote() {
+            return manifest.remoteServer();
+        }
     }
 
 
@@ -115,8 +124,9 @@ public class ConnectorRelay {
         String word = message.path("method").asString("");
         RpcMethod method = RpcMethod.of(word);
         JsonNode id = message.get("id");
-        if (method == RpcMethod.CALL_TOOL && id != null) {
-            return call(target, request, (ObjectNode)message, relaySession);
+        if (method == RpcMethod.CALL_TOOL) {
+            // id 없는 도구 호출은 답을 받을 수 없다. 확인을 거치지 않고 원격 서버에 닿지 않게 받지 않는다.
+            return id == null ? RelayAnswer.status(400) : call(target, request, (ObjectNode)message, relaySession);
         }
         if (relaySession) {
             if (method == RpcMethod.LIST_TOOLS && id != null && target.cached() != null) {
@@ -138,7 +148,7 @@ public class ConnectorRelay {
                 .orElseThrow();
         }
         if (method == RpcMethod.LIST_TOOLS && id != null && answer.status() / 100 == 2 && answer.stream() != null) {
-            return listed(target, answer, id);
+            return listed(target, request, (ObjectNode)message, answer);
         }
         if (method == RpcMethod.INITIALIZE && id != null && answer.status() / 100 == 2) {
             signals.opened(target.bindingId());
@@ -191,12 +201,22 @@ public class ConnectorRelay {
     }
 
 
-    /** 원격 서버의 {@code tools/list} 답에서 그 id 의 응답을 읽어 스키마를 열고 JSON 으로 답한다. */
-    private RelayAnswer listed(Target target, RelayAnswer answer, JsonNode id) throws IOException {
-        try (RemoteMcpReply reply = new RemoteMcpReply(answer.status(), answer.contentType(), answer.sessionId(), answer.stream())) {
-            JsonNode response = RemoteMcpTransport.message(reply, id.asString());
-            if (response.path("result").isObject()) {
-                openSchemas((ObjectNode)response.get("result"));
+    /**
+     * 원격 서버의 {@code tools/list} 답에서 그 id 의 응답을 읽어 마지막 목록을 새로 쓰고, 열린 도구만 JSON 으로 답한다. 목록을 거르는 플러그인이면
+     * 남은 쪽도 이어 받아 한 번에 답한다. 한 쪽만 저장하면 다른 쪽의 도구를 부를 수 없기 때문이다.
+     */
+    private RelayAnswer listed(Target target, RelayRequest request, ObjectNode message, RelayAnswer answer)
+        throws IOException, InterruptedException {
+        try {
+            JsonNode response = response(answer, message.get("id"));
+            if (response.path("result") instanceof ObjectNode result) {
+                if (RelayTools.filtered(target.manifest()) && !message.path("params").has("cursor")) {
+                    appendPages(target, request, message, result);
+                    if (target.cached() != null && result.path("tools").isArray()) {
+                        recorder.record(target.connectionId(), target.manifest(), target.cached(), result);
+                    }
+                }
+                show(target, result);
                 signalListed(target);
             }
             return json(response, answer.sessionId());
@@ -204,6 +224,49 @@ public class ConnectorRelay {
             log.warn("connector-relay failed binding={} reason={}", target.bindingId(), ex.getMessage());
             return RelayAnswer.status(502);
         }
+    }
+
+
+    private static JsonNode response(RelayAnswer answer, JsonNode id) throws IOException, RemoteMcpFailure {
+        try (RemoteMcpReply reply = new RemoteMcpReply(answer.status(), answer.contentType(), answer.sessionId(), answer.stream())) {
+            return RemoteMcpTransport.message(reply, id.asString());
+        }
+    }
+
+
+    /** 다음 쪽이 있으면 {@value RemoteMcpProbe#TOOL_PAGES} 쪽까지 이어 받아 첫 쪽에 붙인다. */
+    private void appendPages(Target target, RelayRequest request, ObjectNode message, ObjectNode result)
+        throws IOException, InterruptedException, RemoteMcpFailure {
+        JsonNode cursor = result.remove("nextCursor");
+        for (int page = 1; cursor != null && cursor.isString(); page++) {
+            if (page == RemoteMcpProbe.TOOL_PAGES) {
+                throw new RemoteMcpFailure("too_many_pages");
+            }
+            ObjectNode next = message.deepCopy();
+            ObjectNode params = next.path("params") instanceof ObjectNode given ? given : next.putObject("params");
+            params.set("cursor", cursor);
+            RelayAnswer answer = forward(target, request, "POST", Map.of(), JSON.writeValueAsBytes(next), RpcMethod.LIST_TOOLS.wire);
+            if (answer.status() / 100 != 2 || answer.stream() == null) {
+                closeQuietly(answer);
+                throw new RemoteMcpFailure("status_" + answer.status());
+            }
+            JsonNode more = response(answer, message.get("id")).path("result");
+            if (!(result.path("tools") instanceof ArrayNode tools) || !(more.path("tools") instanceof ArrayNode added)) {
+                throw new RemoteMcpFailure("malformed");
+            }
+            tools.addAll(added);
+            cursor = more.get("nextCursor");
+        }
+    }
+
+
+    /** 비서에게 줄 목록으로 고친다. 원격 서버의 답과 저장한 목록이 함께 쓴다. */
+    private static void show(Target target, ObjectNode result) {
+        for (String tool : RelayTools.lostReadMarks(target.manifest(), result)) {
+            log.warn("connector-relay hides connector={} tool={} reason=not_read_only", target.connectorId(), tool);
+        }
+        RelayTools.show(target.manifest(), result);
+        openSchemas(result);
     }
 
 
@@ -223,7 +286,7 @@ public class ConnectorRelay {
             }
             case LIST_TOOLS -> {
                 ObjectNode listed = (ObjectNode)target.cached().path("tools").deepCopy();
-                openSchemas(listed);
+                show(target, listed);
                 yield listed;
             }
             case PING -> JSON.createObjectNode();
@@ -239,12 +302,16 @@ public class ConnectorRelay {
 
 
     /**
-     * 도구 호출이다. 인자의 값 표식을 떼고 값 받기와 같이 확인한다. 통과하면 헤더 틀에 값을 넣어 보내고, 아니면 원격 서버에 보내지 않고 오류 결과를
+     * 도구 호출이다. 저장한 목록에서 열린 도구가 아니면 값을 꺼내지 않고 오류 결과를 답한다. 인자의 값 표식을 떼고 값 받기와 같이 확인한다. 통과하면 헤더 틀에 값을 넣어 보내고, 아니면 원격 서버에 보내지 않고 오류 결과를
      * 답한다. 원격 서버가 값을 거절하면 상태를 넘기지 않고 오류 결과로 답한다.
      */
     private RelayAnswer call(Target target, RelayRequest request, ObjectNode message, boolean relaySession)
         throws IOException, InterruptedException {
         JsonNode id = message.get("id");
+        JsonNode cached = target.cached() == null ? JSON.createObjectNode() : target.cached().path("tools");
+        if (!RelayTools.callable(target.manifest(), cached, message.path("params").path("name").asString(""))) {
+            return refused(target, id, "tool_not_open", request.sessionId());
+        }
         JsonNode arguments = message.path("params").get("arguments");
         JsonNode ticket = arguments instanceof ObjectNode args ? args.remove(CREDENTIAL_ARG) : null;
         if (ticket == null || !ticket.isString()) {
@@ -369,11 +436,19 @@ public class ConnectorRelay {
     /** 원격 서버에 보내지 않은 도구 호출의 오류 결과다. 실행기의 실패 글과 같은 글이다. */
     private RelayAnswer refused(Target target, JsonNode id, String reason, String session) {
         log.warn("connector-relay rejected binding={} reason={}", target.bindingId(), reason);
+        if ("tool_not_open".equals(reason)) {
+            return errorResult(id, "connector-relay: 이 플러그인이 열지 않은 도구다(" + reason + ").\n다음 방법: 도구 목록에 있는 다른 도구를 쓰고,"
+                + " 없으면 사용자에게 이 일은 할 수 없다고 알린다", session);
+        }
         String next = "reconnect_required".equals(reason) || "credential_rejected".equals(reason)
             ? "사용자에게 연결 화면에서 이 연결을 다시 연결해 달라고 알린다" : "사용자에게 연결 화면에서 연결을 확인해 달라고 알린다";
+        return errorResult(id, "connector-relay: 연결 값을 받지 못했다(" + reason + ").\n다음 방법: " + next, session);
+    }
+
+
+    private static RelayAnswer errorResult(JsonNode id, String text, String session) {
         ObjectNode result = JSON.createObjectNode().put("isError", true);
-        result.putArray("content").addObject().put("type", "text")
-            .put("text", "connector-relay: 연결 값을 받지 못했다(" + reason + ").\n다음 방법: " + next);
+        result.putArray("content").addObject().put("type", "text").put("text", text);
         ObjectNode response = base(id);
         response.set("result", result);
         return json(response, session);
@@ -397,7 +472,7 @@ public class ConnectorRelay {
         }
         return manifest.filter(ConnectorManifest::relayed).filter(found -> found.remoteServer() != null)
             .map(found -> new Target(bindingId, read.get().connectionId(), read.get().connectorId(), read.get().profile(),
-                found.remoteServer(), read.get().cached()));
+                found, read.get().cached()));
     }
 
 

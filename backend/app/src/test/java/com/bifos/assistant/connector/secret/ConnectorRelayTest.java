@@ -23,6 +23,7 @@ import com.bifos.assistant.connector.secret.application.dto.CredentialGrant;
 import com.bifos.assistant.hermes.domain.ConnectorField;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.hermes.domain.ConnectorRemote;
+import com.bifos.assistant.hermes.domain.ConnectorTool;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.mcp.McpCallSigner;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -86,6 +87,8 @@ class ConnectorRelayTest {
         + "\"resources\":{}},\"serverInfo\":{\"name\":\"remote\"}},\"tools\":{\"tools\":[{\"name\":\"search\",\"inputSchema\":"
         + "{\"type\":\"object\",\"properties\":{\"q\":{\"type\":\"string\"}},\"additionalProperties\":false}}]}}";
 
+    private static final ConnectorTool READ_SEARCH = new ConnectorTool("search", "READ", "none", null, null);
+
     @LocalServerPort
     int port;
 
@@ -138,6 +141,9 @@ class ConnectorRelayTest {
     private final JsonMapper json = JsonMapper.builder().build();
     private final List<Seen> seen = new CopyOnWriteArrayList<>();
     private HttpServer remote;
+    private ConnectorRemote server;
+    /** 대역 원격 서버가 쪽마다 주는 도구 목록이다. */
+    private volatile List<String> pages;
     /** 참이면 대역 원격 서버가 값 없는 요청을 401 로 거절한다. */
     private volatile boolean locked;
     /** 참이면 대역 원격 서버가 모든 요청에 302 로 답한다. */
@@ -162,12 +168,11 @@ class ConnectorRelayTest {
         remote = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         remote.createContext("/mcp", this::answer);
         remote.start();
+        pages = List.of("{\"name\":\"search\",\"inputSchema\":{\"type\":\"object\",\"additionalProperties\":false}}");
         ConnectorRemote declared = new ConnectorRemote("http://127.0.0.1:" + remote.getAddress().getPort() + "/mcp",
             List.of(new ConnectorRemote.Header("Authorization", "Bearer ", "api_key")));
-        when(connector.readCatalog()).thenReturn(List.of(new ConnectorManifest(
-            REMOTE, "원격 메모", "", List.of(new ConnectorField("api_key", "REMOTE_API_KEY", "키", "", true, true, null, null)),
-            "search", "remote", 1, List.of(), List.of(), null, false, false, null, null, null, null, null, null, null, null, List.of(),
-            List.of(), null, null, false, ConnectorTransport.REMOTE, declared)));
+        server = declared;
+        catalog(1);
         owner = users.save(AppUser.of("relay-owner@example.com", "주인", 1L, UserRole.MEMBER));
         agent = agents.save(Agent.of("relay-" + UUID.randomUUID(), "검사", PROFILE, "http://localhost", CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, owner.id()));
@@ -185,6 +190,15 @@ class ConnectorRelayTest {
         ConnectorBinding binding = ConnectorBinding.pending(agent, connection, "remote", NOW);
         binding.ready(NOW);
         bindingId = bindings.save(binding).id();
+    }
+
+
+    private void catalog(int schema, ConnectorTool... tools) {
+        when(connector.readCatalog()).thenReturn(List.of(new ConnectorManifest(
+            REMOTE, "원격 메모", "", List.of(new ConnectorField("api_key", "REMOTE_API_KEY", "키", "", true, true, null, null)),
+            "search", "remote", schema, List.of(tools), List.of(), null, false, false, null, null, null, null, null, null, null, null,
+            List.of(), List.of(), null, null, false, ConnectorTransport.REMOTE, server)));
+        ConnectorCatalogTimes.expire();
     }
 
 
@@ -386,6 +400,63 @@ class ConnectorRelayTest {
     }
 
 
+    @Test
+    @DisplayName("선언하지 않은 도구와 읽기 표시를 잃은 도구는 목록에 없고 불러도 원격에 닿지 않으며, 다음 쪽의 선언한 도구는 보이고 불린다")
+    void onlyDeclaredToolsAreShownAndCalled(CapturedOutput output) throws Exception {
+        catalog(2, READ_SEARCH, new ConnectorTool("read", "READ", "none", null, null), new ConnectorTool("write", "WRITE", "none", null, null));
+        jdbc.update("UPDATE connector_connection SET relay_tools = ? WHERE id = ?", SNAPSHOT, connection.id());
+        pages = List.of(tool("search", true) + "," + tool("added", true) + "," + tool("read", false), tool("write", false));
+
+        JsonNode listed = json.readTree(post(rpc("tools/list", "{}"), "s-1").body()).path("result");
+        seen.clear();
+        List<String> refused = List.of(errorText(post(call("added", ticket(PROFILE)), "s-1")), errorText(post(call("read", ticket(PROFILE)), "s-1")));
+        int withoutId = post("{\"jsonrpc\":\"2.0\",\"method\":\"tools/call\",\"params\":{\"name\":\"added\"}}", "s-1").statusCode();
+
+        assertThat(listed.path("tools").findValuesAsString("name")).containsExactly("search", "write");
+        assertThat(listed.has("nextCursor")).isFalse();
+        assertThat(listed.toString()).doesNotContain("outputSchema");
+        assertThat(refused).allSatisfy(text -> assertThat(text).contains("(tool_not_open)"));
+        assertThat(withoutId).isEqualTo(400);
+        assertThat(seen).isEmpty();
+        assertThat(output.getAll()).contains("hides connector=" + REMOTE + " tool=read reason=not_read_only");
+        assertThat(post(call("write", ticket(PROFILE)), "s-1").body()).contains("\"found\"");
+        JsonNode stored = json.readTree(connections.findById(connection.id()).orElseThrow().relayTools());
+        assertThat(stored.path("initialize")).isEqualTo(json.readTree(SNAPSHOT).path("initialize"));
+        assertThat(stored.path("tools").path("tools").findValuesAsString("name")).containsExactly("search", "added", "read", "write");
+        assertThat(stored.toString()).doesNotContain("outputSchema");
+    }
+
+
+    @Test
+    @DisplayName("목록 요청을 거절하는 서버면 저장한 목록을 거르고, 뒤에 더한 선언은 다시 확인하지 않아도 보이고 불린다")
+    void storedListFollowsTheCurrentDeclaration() throws Exception {
+        locked = true;
+        String stored = "{\"v\":1,\"initialize\":{\"protocolVersion\":\"2025-06-18\"},\"tools\":{\"tools\":[" + tool("search", true) + ","
+            + tool("later", true) + "]}}";
+        jdbc.update("UPDATE connector_connection SET relay_tools = ? WHERE id = ?", stored, connection.id());
+        catalog(2, READ_SEARCH);
+        String session = post(rpc("initialize", "{}"), null).headers().firstValue("Mcp-Session-Id").orElseThrow();
+
+        String before = post(rpc("tools/list", "{}"), session).body();
+        String refused = errorText(post(call("later", ticket(PROFILE)), session));
+        catalog(2, READ_SEARCH, new ConnectorTool("later", "READ", "none", null, null));
+        String after = post(rpc("tools/list", "{}"), session).body();
+        String called = post(call("later", ticket(PROFILE)), session).body();
+
+        assertThat(json.readTree(before).path("result").path("tools").findValuesAsString("name")).containsExactly("search");
+        assertThat(refused).contains("(tool_not_open)");
+        assertThat(json.readTree(after).path("result").path("tools").findValuesAsString("name")).containsExactly("search", "later");
+        assertThat(before + after).doesNotContain("outputSchema");
+        assertThat(called).contains("\"found\"");
+    }
+
+
+    private static String tool(String name, boolean readOnly) {
+        return "{\"name\":\"" + name + "\",\"inputSchema\":{\"type\":\"object\"},\"outputSchema\":{\"type\":\"object\"},"
+            + "\"annotations\":{\"readOnlyHint\":" + readOnly + "}}";
+    }
+
+
     @SuppressWarnings("unchecked")
     private Map<Long, Instant> openedBindings() {
         RelayConnectSignals target = AopTestUtils.getTargetObject(signals);
@@ -428,8 +499,11 @@ class ConnectorRelayTest {
         switch (rpc) {
             case "initialize" -> reply(exchange, 200, "application/json", "{\"jsonrpc\":\"2.0\",\"id\":" + id
                 + ",\"result\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{\"tools\":{}}}}");
-            case "tools/list" -> reply(exchange, 200, "application/json", "{\"jsonrpc\":\"2.0\",\"id\":" + id
-                + ",\"result\":{\"tools\":[{\"name\":\"search\",\"inputSchema\":{\"type\":\"object\",\"additionalProperties\":false}}]}}");
+            case "tools/list" -> {
+                int page = body.path("params").path("cursor").asInt(0);
+                reply(exchange, 200, "application/json", "{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"result\":{\"tools\":["
+                    + pages.get(page) + "]" + (page + 1 < pages.size() ? ",\"nextCursor\":\"" + (page + 1) + "\"" : "") + "}}");
+            }
             case "tools/call" -> {
                 String result = "{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"found\"}]}}";
                 if (locked) {
@@ -491,7 +565,12 @@ class ConnectorRelayTest {
 
 
     private static String call(String ticket) {
-        return rpc("tools/call", "{\"name\":\"search\",\"arguments\":{\"q\":\"a\",\"_fos_credential\":\"" + ticket + "\"}}");
+        return call("search", ticket);
+    }
+
+
+    private static String call(String tool, String ticket) {
+        return rpc("tools/call", "{\"name\":\"" + tool + "\",\"arguments\":{\"q\":\"a\",\"_fos_credential\":\"" + ticket + "\"}}");
     }
 
 
