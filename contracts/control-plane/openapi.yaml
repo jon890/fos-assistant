@@ -1,8 +1,9 @@
 openapi: 3.0.3
 info:
   title: Control Plane API
-  version: 52.9.0
+  version: 53.0.0
   description: |
+    53.0.0 은 에이전트마다 읽을 기억 영역을 고르던 `GET`, `PUT /api/v1/admin/agents/{code}/memory-collections` 와 그 요청, 응답 스키마를 지운다. 어느 에이전트든 실행을 요청한 사람의 기억을 모든 영역에서 읽는다.
     52.9.0 은 고른 비서 아바타 팩의 이름을 저장하는 `PUT /api/v1/me/avatar-pack` 을 더하고, 내 정보(`MeView`)에 `avatarPack` 을 더한다. 고른 적이 없으면 null 이다.
     52.8.0 은 사용자가 대화에서 부탁해 답이 내린 제안을 읽는 `GET /api/v1/chat/conversations/{conversationId}/follow-up-chat-starts` 와 잘못 내린 제안을 다시 띄우는 `POST /api/v1/follow-ups/{id}/chat-starts/{answerExecutionId}/undo` 를 더한다.
     52.7.0 은 평가 문항 결과(`ItemView`)에 차례마다의 상태와 시간, 마지막으로 하던 일을 담는 `turns` 와 모델마다의 실행 수, 토큰, 금액을 담는 `usageByModel` 을 더한다. `judge` 가 참인 줄은 답의 뜻을 채점한 모델이고 `usage` 에는 넣지 않은 값이다. 이 칸이 생기기 전의 기록은 두 칸이 빈 목록이다. 통과하지 못한 까닭의 나눔 `cause` 도 더한다. 평가 모아 보기의 `lastStoppedTurn`, `stoppedTurn`, `turn` 은 이제 저장한 차례의 번호다. 문항 결과의 `usage.served` 는 실제 응답대로 provider, 모델, 강도가 null 일 수 있다고 적는다.
