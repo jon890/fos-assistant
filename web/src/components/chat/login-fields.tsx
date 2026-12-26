@@ -17,7 +17,7 @@ const FIELD_INPUT: Record<
   LoginField,
   { autoComplete: string; inputMode?: "numeric"; placeholder?: string }
 > = {
-  username: { autoComplete: "username", placeholder: "아이디나 이메일" },
+  username: { autoComplete: "username", placeholder: "아이디, 이메일, 휴대폰 번호" },
   password: { autoComplete: "current-password", placeholder: "비밀번호" },
   code: { autoComplete: "one-time-code", inputMode: "numeric" },
   answer: { autoComplete: "off", placeholder: "답" },
