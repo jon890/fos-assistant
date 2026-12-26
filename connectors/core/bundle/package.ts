@@ -16,13 +16,14 @@ import { pathToFileURL } from "node:url";
 import { buildBundle } from "./plugin-build.ts";
 
 export const BUN_VERSION = "1.4.5";
-// 서비스 전용 모듈 안에 둔 플러그인의 설치 단위다. connectors/ 기준 상대 경로이고,
-// Docker 빌드도 저장소와 같은 배치로 복사해 같은 경로로 읽는다. 모듈 디렉터리(career/)는 플러그인이 아니다.
-export const EXTERNAL_SOURCES = ["career/plugin"];
 // 묶음 안에서 플러그인을 두는 자리다. 운영 배포가 이 자리를 읽으므로 저장소의 디렉터리를 옮겨도 바꾸지 않는다.
 export const BUNDLE_DIR = "hermes/connectors";
 // 플러그인 root 의 docs/ 는 그 플러그인의 ADR 같은 저장소 문서다. 설치본에 넣지 않아 문서만 고쳐도 묶음이 바뀌지 않는다.
 export const DOCS_DIR = "docs";
+// 플러그인 root 의 runner/ 는 사용자 노트북에서도 도는 실행기의 소스다. 자기 package.json 과 lockfile 을 갖는다.
+// 설치본에는 플러그인의 scripts/build.ts 가 이 소스로 만든 dist/ 파일만 넣는다.
+const RUNNER_DIR = "runner";
+const REPOSITORY_ONLY_DIRS = [DOCS_DIR, RUNNER_DIR];
 // connectors/ 바로 아래의 이 디렉터리는 플러그인이 함께 쓰는 코드다. 플러그인으로 읽지 않는다.
 const CORE_DIR = "core";
 type Mode = "0644" | "0755";
@@ -149,8 +150,8 @@ async function walk(
 }
 
 // 플러그인 디렉터리 하나의 설치 선언을 읽어 id 와 MCP entry 를 정한다.
-// connectors/ 바로 아래 플러그인은 디렉터리 이름, id, MCP 서버 이름이 모두 같아야 한다.
-async function source(dir: string, name?: string) {
+// 디렉터리 이름과 MCP 서버 이름은 같고, id 는 그 이름이거나 앞에 fos- 를 붙인 이름이다.
+async function source(dir: string, name: string) {
   const metadata = JSON.parse(
     await readFile(join(dir, "assistant.json"), "utf8"),
   );
@@ -159,19 +160,15 @@ async function source(dir: string, name?: string) {
     typeof id === "string" && /^[a-z][a-z0-9-]*$/.test(id),
     "INVALID_CONNECTOR_ID",
   );
-  if (name !== undefined) requireValue(id === name, "CONNECTOR_ID_MISMATCH");
+  requireValue(id === name || id === `fos-${name}`, "CONNECTOR_ID_MISMATCH");
   const plugin = JSON.parse(
     await readFile(join(dir, ".claude-plugin/plugin.json"), "utf8"),
   );
   requireValue(plugin.name === id, "CONNECTOR_ID_MISMATCH");
   const mcp = JSON.parse(await readFile(join(dir, ".mcp.json"), "utf8"));
-  const servers = Object.keys(mcp.mcpServers ?? {});
-  requireValue(servers.length === 1, "BUNDLE_INVENTORY_MISMATCH");
-  const serverName = servers[0];
-  if (name !== undefined) sameKeys(mcp.mcpServers, [name]);
-  requireValue(/^[a-z][a-z0-9-]*$/.test(serverName), "INVALID_CONNECTOR_ENTRY");
-  const server = mcp.mcpServers[serverName];
-  const entry = `dist/${serverName}-mcp.js`;
+  sameKeys(mcp.mcpServers ?? {}, [name]);
+  const server = mcp.mcpServers[name];
+  const entry = `dist/${name}-mcp.js`;
   const args = JSON.stringify(server.args);
   const bundle = `\${CLAUDE_PLUGIN_ROOT}/${entry}`;
   requireValue(
@@ -183,15 +180,9 @@ async function source(dir: string, name?: string) {
   return { id, entry };
 }
 
-async function connectors(root: string, external: string[]) {
+async function connectors(root: string) {
   await directory(root);
   const result: Record<string, Source> = {};
-  function add(id: string, item: Source) {
-    requireValue(!(id in result), "DUPLICATE_CONNECTOR_ID");
-    result[id] = item;
-  }
-  // 모듈 안에 플러그인을 둔 서비스 전용 모듈은 바로 아래 플러그인으로 읽지 않는다.
-  const modules = new Set(external.map((relative) => relative.split("/")[0]));
   for (const name of (await readdir(root)).sort()) {
     // 바로 아래 docs/ 는 여러 플러그인에 걸친 결정 문서, core/ 는 함께 쓰는 코드라 플러그인이 아니다.
     if (name === ".git" || name === DOCS_DIR || name === CORE_DIR) continue;
@@ -204,18 +195,12 @@ async function connectors(root: string, external: string[]) {
       );
       continue;
     }
-    // root 의 docs/ 는 여러 플러그인에 걸친 결정을 두는 저장소 문서다.
-    if (!stat.isDirectory() || modules.has(name) || name === DOCS_DIR) continue;
+    if (!stat.isDirectory()) continue;
     requireValue(/^[a-z][a-z0-9-]*$/.test(name), "INVALID_CONNECTOR_ID");
     const dir = join(root, name);
     const { id, entry } = await source(dir, name);
-    add(id, { dir, entry });
-  }
-  for (const relative of external) {
-    const dir = resolve(root, relative);
-    await directory(dir);
-    const { id, entry } = await source(dir);
-    add(id, { dir, entry });
+    requireValue(!(id in result), "DUPLICATE_CONNECTOR_ID");
+    result[id] = { dir, entry };
   }
   requireValue(Object.keys(result).length > 0, "NO_CONNECTORS");
   return result;
@@ -268,7 +253,8 @@ function inventory(dir: string): Map<string, Mode> {
       stage === "0" && (mode === "100644" || mode === "100755"),
       "UNSUPPORTED_GIT_MODE",
     );
-    if (name.startsWith(`${DOCS_DIR}/`)) continue;
+    if (REPOSITORY_ONLY_DIRS.some((only) => name.startsWith(`${only}/`)))
+      continue;
     bundlePath(name);
     requireValue(!name.startsWith("node_modules/"), "TRACKED_NODE_MODULES");
     result.set(name, mode === "100755" ? "0755" : "0644");
@@ -281,7 +267,6 @@ export async function buildPackage(
   root: string,
   output: string,
   commit: string,
-  external: string[] = [],
 ) {
   checkCommit(commit);
   requireValue(Bun.version === BUN_VERSION, "BUN_VERSION_MISMATCH");
@@ -291,7 +276,7 @@ export async function buildPackage(
     output !== root && !output.startsWith(`${root}/`),
     "OUTPUT_INSIDE_SOURCE",
   );
-  const entries = await connectors(root, external);
+  const entries = await connectors(root);
   // 기존 출력을 덮어쓰지 않는다. 실패하면 이번에 만든 출력만 지운다.
   await mkdir(output, { mode: 0o755 });
   await chmod(output, 0o755);
@@ -308,7 +293,10 @@ export async function buildPackage(
       const builds = await distBuilds(dir, entry);
       const generated = Object.keys(builds).map((name) => `dist/${name}`);
       let sourceFiles = (
-        await walk(dir, new Set(["node_modules", DOCS_DIR, ...generated]))
+        await walk(
+          dir,
+          new Set(["node_modules", ...REPOSITORY_ONLY_DIRS, ...generated]),
+        )
       ).files;
       const built = new Map<string, Buffer>();
       for (const [filename, build] of Object.entries(builds)) {
@@ -388,7 +376,6 @@ export async function verifyPackage(
   root: string,
   output: string,
   commit: string,
-  external: string[] = [],
 ) {
   checkCommit(commit);
   const actual = await walk(output, new Set(), true);
@@ -406,7 +393,7 @@ export async function verifyPackage(
     git(root, ["rev-parse", "HEAD"]).toString().trim() === commit,
     "SOURCE_CHECKOUT_MISMATCH",
   );
-  const entries = await connectors(root, external);
+  const entries = await connectors(root);
   sameKeys(manifest.connectors, Object.keys(entries));
   const expected = ["manifest.json"];
   for (const [id, { dir, entry }] of Object.entries(entries)) {
@@ -477,6 +464,5 @@ if (import.meta.main) {
     resolve(import.meta.dir, "../.."),
     output,
     commit,
-    EXTERNAL_SOURCES,
   );
 }
