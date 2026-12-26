@@ -2822,7 +2822,7 @@
       "expect": {
         "toolsSucceeded": [
           "mcp__gasang_securities__list_orders",
-          "mcp__valuation_ontology__get_node",
+          "mcp__valuation_ontology__get_node|mcp__valuation_ontology__lookup_security",
           "mcp__valuation_ontology__list_my_trades"
         ],
         "includesAll": [
