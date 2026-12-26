@@ -42,11 +42,19 @@ test("관리자 입구로 들어가 메뉴와 탭으로 옮기고 사용 화면�
 
   const menu = page.getByRole("navigation", { name: "관리자 메뉴" });
   if (mobile)
-    await test.step("서랍은 눌러서 열고 Esc 로 닫는다", async () => {
+    await test.step("서랍은 눌러서도 자판으로도 열고 Esc 로 닫는다", async () => {
+      const opener = page.getByRole("button", { name: "관리자 메뉴 열기" });
       await expect(menu).toHaveCount(0);
-      // 자판으로 열면 단추의 풀이(Tooltip)가 함께 떠 첫 Esc 를 가져간다. 마우스로 열면 풀이가 뜨지 않는다.
-      await page.getByRole("button", { name: "관리자 메뉴 열기" }).click();
+      await opener.click();
       await expect(menu).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(menu).toHaveCount(0);
+
+      await opener.focus();
+      await page.keyboard.press("Enter");
+      await expect(menu).toBeVisible();
+      // 초점을 받은 단추의 풀이(Tooltip)가 떠 있으면 첫 Esc 를 풀이가 가져간다. 그래서 두 번 누른다.
+      await page.keyboard.press("Escape");
       await page.keyboard.press("Escape");
       await expect(menu).toHaveCount(0);
     });
