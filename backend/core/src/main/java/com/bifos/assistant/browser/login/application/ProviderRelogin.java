@@ -131,7 +131,7 @@ public class ProviderRelogin {
         // 계정 사이트가 거부했으면 그 까닭을 남긴다. 글 없이 돌아옴은 사이트 줄의 값을 쓴 시도가 아니라 사이트 줄의 상태를 바꾸는 까닭으로 남기지 않는다
         if (judged.step() == LoginStep.REJECTED) {
             fill.record(userId, entry.site, SavedLoginEvent.FAILED, SavedLoginReason.SITE_REJECTED);
-        } else if (!entry.stoppedByOpenedScreen(judged)) {
+        } else if (!entry.stoppedByOpenedScreen(judged.step())) {
             fill.record(userId, entry.site, SavedLoginEvent.FAILED, SavedLoginReason.NEEDS_HUMAN);
         }
         logins.park(entry);
