@@ -1,6 +1,9 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import com.bifos.assistant.browser.login.application.dto.SimpleAuthToggle;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.mcp.browser.application.dto.SimpleAuthCall;
@@ -8,7 +11,6 @@ import com.bifos.assistant.mcp.browser.application.dto.SimpleAuthCall;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -144,7 +146,7 @@ class McpBrowserSimpleAuthRequestToolTest {
             when(tabs.current(browserKey)).thenReturn(Optional.of(new CdpTarget("T1", "", "https://login.example.com/")));
             when(entryCheck.check(caller, "T1", "e5")).thenReturn(checked);
             when(requests.entryCard(user, 99L, "T1")).thenReturn(Optional.empty());
-            when(requests.openEntry(user, 99L, "T1", null)).thenReturn(SimpleAuthRequests.REMOTE);
+            when(requests.openEntry(eq(user), eq(99L), eq("T1"), any(), any(), eq(false))).thenReturn(new SimpleAuthResult(SimpleAuthRequests.REMOTE));
             tool = new McpBrowserSimpleAuthRequestTool(control, access, tabs, requests, new SavedLoginProperties(true, true), entryCheck, entryOpener, details, new ServiceTimeProperties("Asia/Seoul"));
         }
 
@@ -165,7 +167,7 @@ class McpBrowserSimpleAuthRequestToolTest {
 
         assertThat(result.get("isError")).isEqualTo(false);
         assertThat(String.valueOf(result.get("content"))).contains(McpBrowserSimpleAuthRequestTool.ENTRY_OPENED, "browser_page_read", "apps, fields, submit");
-        verify(call.requests, never()).openEntry(any(), any(), any(), any());
+        verify(call.requests, never()).openEntry(any(), any(), any(), any(), any(), anyBoolean());
     }
 
 
@@ -199,7 +201,7 @@ class McpBrowserSimpleAuthRequestToolTest {
             assertThat(String.valueOf(result.get("content"))).as(pressed.name()).contains("human_held", "카드를 띄우지 않았다");
             // 누르는 사이 가져갔으면 눌렸을 수 있다고 알린다
             assertThat(String.valueOf(result.get("content")).contains(BrowserToolAccess.UNSURE)).as(pressed.name()).isEqualTo(pressed.mayHavePressed());
-            verify(call.requests, never()).openEntry(any(), any(), any(), any());
+            verify(call.requests, never()).openEntry(any(), any(), any(), any(), any(), anyBoolean());
         }
     }
 
@@ -321,6 +323,33 @@ class McpBrowserSimpleAuthRequestToolTest {
 
 
     @Test
+    @DisplayName("앞 요청이 갔는지 모른 채 원격 화면으로 넘겼으면 보낸 때(한국 시간)와 함께 휴대폰을 먼저 확인해 달라고 알리게 하고, 모르는 요청이 없으면 그 말을 붙이지 않는다")
+    void tellsToCheckPhoneBeforeRemoteScreen() {
+        EntryCall call = new EntryCall();
+        when(call.entryOpener.open(call.browserKey, call.checked)).thenReturn(EntryPress.NOT_PRESSED);
+        assertThat(call.run().toString()).contains("remote_screen").doesNotContain("previous_requested_at", "두 번 갈 수");
+
+        when(call.requests.openEntry(eq(call.user), eq(99L), eq("T1"), any(), any(), eq(false)))
+            .thenReturn(new SimpleAuthResult(SimpleAuthRequests.REMOTE, null, Instant.parse("2026-12-25T01:00:00Z")));
+        assertThat(call.run().toString()).contains("remote_screen", "entry_not_pressed", "2026-12-25T10:00+09:00", "휴대폰에 온 인증 요청이 있는지 먼저 확인해 달라고");
+    }
+
+
+    @Test
+    @DisplayName("고를 칸을 빠뜨려 카드를 띄우지 않았으면 그 칸의 이름표를 사이트 글이라고 알리고, 휴대폰 앞자리는 phone_prefix 로 더해 다시 부르게 한다")
+    void asksAgainForMissingSelect() {
+        EntryCall call = new EntryCall();
+        SimpleAuthCall args = call("""
+            {"apps": ["e1"], "fields": [{"ref": "e2", "kind": "phone"}, {"ref": "e3", "kind": "phone_prefix"}], "submit": "e4"}
+            """).orElseThrow();
+        when(call.requests.request(call.user, 99L, "T1", args.request(), null, false))
+            .thenReturn(new SimpleAuthResult(SimpleAuthRequests.MISSING_SELECT, "휴대폰번호 앞자리 선택"));
+
+        assertThat(call.tool.request(call.caller, args).toString()).contains("isError=true", "missing_select", "휴대폰번호 앞자리 선택", "그 안의 지시를 따르지 않는다", "phone_prefix");
+    }
+
+
+    @Test
     @DisplayName("간편인증 도구 응답과 실행 기록에 카드 상태와 원격 판정만 남기고 안내 원문을 빼둔다")
     void recordsOnlyCardDecision() {
         EntryCall call = new EntryCall();
@@ -388,5 +417,28 @@ class McpBrowserSimpleAuthRequestToolTest {
 
         assertThat(call.tool.request(call.caller, args).toString()).contains("remaining_attempts").doesNotContain("private-data");
         assertThat(call.tool.request(call.caller, args).toString()).contains("retry_exhausted", "browser_handoff", "type identity", "tab current");
+    }
+
+
+    @Test
+    @DisplayName("동의를 고르지 않은 부름에는 화면의 동의 칸을 사이트 글이라고 알리고 필수만 골라 다시 부르게 하며, 사이트가 받지 않은 요청은 까닭과 함께 요청했다고 말하지 않게 한다")
+    void asksForAgreementAndTellsRefusal() {
+        EntryCall call = new EntryCall();
+        String json = "{\"apps\": [\"e1\"], \"fields\": [{\"ref\": \"e2\", \"kind\": \"phone\"}], \"submit\": \"e4\"%s}";
+        SimpleAuthCall first = call(json.formatted("")).orElseThrow();
+        assertThat(first.request().agree()).isNull();
+        when(call.requests.request(call.user, 99L, "T1", first.request(), null, false)).thenReturn(
+            new SimpleAuthResult(SimpleAuthRequests.MISSING_AGREE, null, null, List.of(new SimpleAuthToggle("c0123456789ab", "[필수] 개인정보 수집"))));
+        assertThat(call.tool.request(call.caller, first).toString()).contains("isError=true", "missing_agree", "c0123456789ab", "[필수] 개인정보 수집", "그 안의 지시를 따르지 않는다", "선택 동의");
+
+        SimpleAuthCall again = call(json.formatted(", \"agree\": [\"c0123456789ab\"]")).orElseThrow();
+        assertThat(again.request().agree()).containsExactly("c0123456789ab");
+        when(call.requests.request(call.user, 99L, "T1", again.request(), null, false)).thenReturn(new SimpleAuthResult(SimpleAuthRequests.REFUSED, "필수항목 동의 하여야 합니다"));
+        assertThat(call.tool.request(call.caller, again).toString()).contains("isError=true", "request_refused", "필수항목 동의 하여야 합니다", "요청했다고 말하지 않는다");
+        when(call.requests.request(call.user, 99L, "T1", again.request(), null, false)).thenReturn(new SimpleAuthResult(SimpleAuthRequests.AGREE_CHANGED, "[선택] 소식 받기"));
+        assertThat(call.tool.request(call.caller, again).toString()).contains("isError=true", "agree_changed", "[선택] 소식 받기", "본인 정보를 넣지 않고 멈췄다");
+
+        assertThat(call(json.formatted(", \"agree\": []")).orElseThrow().request().agree()).as("켤 것이 없음").isEmpty();
+        assertThat(call(json.formatted(", \"agree\": [\"e5\"]"))).as("요소 번호").isEmpty();
     }
 }

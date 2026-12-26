@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.login.application;
 
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import com.bifos.assistant.browser.login.application.dto.SimpleAuthToggle;
 import com.bifos.assistant.browser.application.BrowserWorkPages;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequested;
 import com.bifos.assistant.browser.login.domain.type.SimpleAuthWatch;
@@ -36,7 +37,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.Objects;
+import java.util.function.BiFunction;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -73,6 +76,7 @@ class SimpleAuthScreensTest {
     private List<Integer> authFields;
     private String url = PAGE;
     private double origin = 1001;
+    private List<String> agreeChanged = List.of();
     /** 서버가 대신 누른 여는 항목이다. 열쇠는 누를 때의 문서 주소다. */
     private final Map<String, SimpleAuthPlan.Target> pressedEntries = new HashMap<>();
     private SimpleAuthScreens screens;
@@ -158,8 +162,9 @@ class SimpleAuthScreensTest {
             Map<String, Object> row = new LinkedHashMap<>(Map.of("n", element.n(), "tag", element.tag(), "type", element.type(),
                 "label", element.label(), "form", element.form(), "name", element.name(), "signature", signature(element),
                 "identity", String.format("00000000-0000-4000-8000-%012d", element.n())));
+            row.put("disabled", element.disabled());
             if (element.tag().equals("select")) {
-                row.put("options", List.of(CARRIER, "다른통신"));
+                row.put("options", element.label().contains("앞자리") ? List.of("010", "011") : List.of(CARRIER, "다른통신"));
             }
             rows.add(row);
         }
@@ -194,10 +199,13 @@ class SimpleAuthScreensTest {
         Map<?, ?> values = (Map<?, ?>)request.get("values");
         for (Object field : fields) {
             Map<?, ?> picked = (Map<?, ?>)field;
+            if ("phone_prefix".equals(picked.get("kind"))) {
+                continue;
+            }
             String value = new String((char[])values.get(picked.get("kind")));
             (picked.containsKey("options") ? chosen : typed).add(value);
         }
-        return Map.of("submitted", true, "timeOrigin", origin, "url", url);
+        return agreeChanged.isEmpty() ? Map.of("submitted", true, "timeOrigin", origin, "url", url) : Map.of("submitted", false, "agree_changed", agreeChanged);
     }
 
 
@@ -421,6 +429,108 @@ class SimpleAuthScreensTest {
     }
 
 
+    /** 이름, 생년월일, 휴대폰 앞자리 고르는 칸, 나머지 번호 칸이 있는 화면이다. */
+    private static List<LoginScreenDigest.Element> splitPhonePage() {
+        return List.of(button(0, "가짜톡"), input(1, "text", "이름", 0), input(2, "text", "생년월일", 0), select(3, "휴대폰번호 앞자리 선택", 0),
+            input(4, "text", "휴대폰 번호", 0), button(5, "인증 요청"));
+    }
+
+
+    private static SimpleAuthRequest splitPhoneRequest(boolean prefix) {
+        List<SimpleAuthRequest.Field> fields = new ArrayList<>(List.of(new SimpleAuthRequest.Field("e2", "name"), new SimpleAuthRequest.Field("e3", "birth"),
+            new SimpleAuthRequest.Field("e5", "phone")));
+        if (prefix) {
+            fields.add(new SimpleAuthRequest.Field("e4", "phone_prefix"));
+        }
+        return new SimpleAuthRequest(List.of("e1"), fields, "e6", null);
+    }
+
+
+    private static SimpleAuthValues splitPhoneValues(String phone) {
+        return new SimpleAuthValues(new LinkedHashMap<>(Map.of("name", NAME.getBytes(StandardCharsets.UTF_8), "birth", "19000101".getBytes(StandardCharsets.UTF_8),
+            "phone", phone.getBytes(StandardCharsets.UTF_8))));
+    }
+
+
+    @Test
+    @DisplayName("휴대폰 앞자리를 고르는 칸이 있으면 카드는 이름, 생년월일, 휴대폰 번호만 묻고 요청에는 앞자리 칸을 선택지와 함께 넣는다")
+    void splitsPhonePrefix() {
+        elements = splitPhonePage();
+        SimpleAuthVerdict verdict = screens.judge(browser(OWNER), TAB, splitPhoneRequest(true));
+
+        assertThat(verdict.kind()).isEqualTo(SimpleAuthVerdict.Kind.CARD);
+        assertThat(verdict.plan().fields()).extracting(SimpleAuthPlan.Field::kind).containsExactly("name", "birth", "phone");
+        assertThat(verdict.plan().kinds()).doesNotContain("phone_prefix");
+        SimpleAuthPlan sealed = SimpleAuthPlan.parse(verdict.plan().json()).orElseThrow();
+        assertThat(sealed).isEqualTo(verdict.plan());
+
+        assertThat(screens.request(browser(OWNER), tab(), sealed, "가짜톡", splitPhoneValues("010-0000-1234"))).isPresent();
+
+        Map<String, Object> sent = service.requests(BrowserLoginLink.Action.AUTH).getFirst();
+        assertThat((List<?>)sent.get("fields")).extracting(field -> String.valueOf(((Map<?, ?>)field).get("kind"))).containsExactly("name", "birth", "phone", "phone_prefix");
+        assertThat(((Map<?, ?>)((List<?>)sent.get("fields")).get(3)).get("options")).isEqualTo(List.of("010", "011"));
+        assertThat(((Map<?, ?>)sent.get("values")).keySet()).isEqualTo(Set.of("name", "birth", "phone"));
+        assertThat(typed).as("구분 기호를 뺀 번호 하나를 보낸다").contains(PHONE);
+    }
+
+
+    @Test
+    @DisplayName("휴대폰 앞자리 칸을 빠뜨리면 카드로 받지 않고 그 칸의 이름표를 짧게 알린다")
+    void tellsMissingSelect() {
+        elements = splitPhonePage();
+
+        SimpleAuthVerdict verdict = screens.judge(browser(OWNER), TAB, splitPhoneRequest(false));
+
+        assertThat(verdict.kind()).isEqualTo(SimpleAuthVerdict.Kind.MISSING_SELECT);
+        assertThat(verdict.plan()).isNull();
+        assertThat(verdict.reason()).isEqualTo("휴대폰번호 앞자리 선택");
+
+        List<LoginScreenDigest.Element> longLabel = new ArrayList<>(splitPhonePage());
+        longLabel.set(3, select(3, "앞자리\n<b>" + "가".repeat(70), 0));
+        elements = longLabel;
+        assertThat(screens.judge(browser(OWNER), TAB, splitPhoneRequest(false)).reason()).hasSize(40).doesNotContain("\n", "<");
+    }
+
+
+    @Test
+    @DisplayName("빠진 고를 칸이 꺼져 있으면 비서에게 더하라고 하지 않고 사람이 화면에서 하게 넘긴다")
+    void handsOffDisabledSelect() {
+        List<LoginScreenDigest.Element> disabled = new ArrayList<>(splitPhonePage());
+        disabled.set(3, new LoginScreenDigest.Element(3, "select", "", "", "휴대폰번호 앞자리 선택", "", "", "", 0, "", true));
+        elements = disabled;
+
+        SimpleAuthVerdict verdict = screens.judge(browser(OWNER), TAB, splitPhoneRequest(false));
+
+        assertThat(verdict.kind()).isEqualTo(SimpleAuthVerdict.Kind.REMOTE);
+        assertThat(verdict.reason()).isEqualTo("disabled_select");
+    }
+
+
+    @Test
+    @DisplayName("앞자리로 적은 요소가 고를 칸이 아니거나 나머지 번호 칸이 없으면 잘못된 요소로 거절한다")
+    void rejectsPrefixThatDoesNotFit() {
+        elements = splitPhonePage();
+        SimpleAuthRequest noPhone = new SimpleAuthRequest(List.of("e1"), List.of(new SimpleAuthRequest.Field("e4", "phone_prefix")), "e6", null);
+        SimpleAuthRequest textPrefix = new SimpleAuthRequest(List.of("e1"), List.of(new SimpleAuthRequest.Field("e5", "phone_prefix")), "e6", null);
+
+        assertThat(screens.judge(browser(OWNER), TAB, noPhone).kind()).isEqualTo(SimpleAuthVerdict.Kind.INVALID);
+        assertThat(screens.judge(browser(OWNER), TAB, textPrefix).kind()).isEqualTo(SimpleAuthVerdict.Kind.INVALID);
+    }
+
+
+    @Test
+    @DisplayName("휴대폰 번호가 11자리가 아니거나 앞자리가 선택지에 없으면 요청을 보내지 않는다")
+    void doesNotSendPhoneThatCannotBeSplit() {
+        elements = splitPhonePage();
+        SimpleAuthPlan plan = screens.judge(browser(OWNER), TAB, splitPhoneRequest(true)).plan();
+
+        for (String phone : List.of("0100001234", "01900001234")) {
+            assertThat(screens.request(browser(OWNER), tab(), plan, "가짜톡", splitPhoneValues(phone))).as(phone).isEmpty();
+        }
+        assertThat(service.requests(BrowserLoginLink.Action.AUTH)).isEmpty();
+    }
+
+
     @Test
     @DisplayName("본인 정보 칸 없이 앱만 고르고 요청하는 화면도 카드로 받아 앱과 요청 단추를 누른다")
     void requestsOnScreenWithoutFields() {
@@ -541,6 +651,46 @@ class SimpleAuthScreensTest {
 
 
     @Test
+    @DisplayName("끼워진 인증 화면에서 요청하다 응답을 잃으면 최상위가 아니라 그 프레임의 문서로 모름을 남기고, 그 프레임이 바뀔 때까지 승인을 기다린다")
+    void keepsUnsureOnRequestedFrame() {
+        elements = simpleAuthPage();
+        embedElements();
+        SimpleAuthPlan plan = screens.judge(browser(OWNER), TAB, request()).plan();
+        var embedded = service.handler;
+        service.handler = (action, request) -> {
+            if (action == BrowserLoginLink.Action.AUTH) {
+                throw new IllegalStateException("login operation failed");
+            }
+            return embedded.apply(action, request);
+        };
+
+        Optional<SimpleAuthRequested> requested = screens.request(browser(OWNER), tab(), plan, "가짜톡", values());
+
+        assertThat(requested).contains(new SimpleAuthRequested(origin, "https://auth.example.com/embedded", "F2", true));
+        assertThat(service.requests(BrowserLoginLink.Action.AUTH)).singleElement().satisfies(sent -> assertThat(sent).containsEntry("frameId", "F2"));
+        elements = List.of();
+        assertThat(watchWithFrame(embedded, plan, requested.orElseThrow(), "timeOrigin", origin)).as("칸은 없지만 그 프레임은 그대로").isEqualTo(SimpleAuthWatch.WAITING);
+        assertThat(watchWithFrame(embedded, plan, requested.orElseThrow(), "timeOrigin", origin + 1)).as("그 프레임만 새로 열림").isEqualTo(SimpleAuthWatch.DONE);
+        assertThat(watchWithFrame(embedded, plan, requested.orElseThrow(), "url", "https://auth.example.com/done")).as("그 프레임의 주소만 바뀜")
+            .isEqualTo(SimpleAuthWatch.DONE);
+    }
+
+
+    /** 최상위 문서는 그대로 두고 끼워진 화면(F2)의 문서 값 하나만 바꾼 화면에서 승인을 지켜본 결과다. */
+    private SimpleAuthWatch watchWithFrame(BiFunction<BrowserLoginLink.Action, Map<String, Object>, Object> embedded, SimpleAuthPlan plan,
+        SimpleAuthRequested requested, String key, Object value) {
+        service.handler = (action, request) -> {
+            ObjectNode response = (ObjectNode)embedded.apply(action, request);
+            var changed = JsonMapper.builder().build().valueToTree(value);
+            ((ObjectNode)response.path("documents").get(1)).set(key, changed);
+            ((ObjectNode)response.path("frames").get(1).path("screen")).set(key, changed);
+            return response;
+        };
+        return screens.watch(browser(OWNER), tab(), plan, requested);
+    }
+
+
+    @Test
     @DisplayName("서비스가 시간 초과로 답하면 이미 눌렀을 수 있으므로 보냈는지 모름으로 남기고 다시 보내지 않는다")
     void keepsUnsureWhenServiceTimesOut() {
         SimpleAuthPlan plan = plan();
@@ -620,6 +770,22 @@ class SimpleAuthScreensTest {
 
 
     @Test
+    @DisplayName("끝난 인증 탭은 서비스에 일반 탭으로 바꿔 달라고 하고, 값이 든 문서가 남아 거절해도 던지거나 닫지 않는다")
+    void returnsTabToWork() {
+        service.handler = (action, request) -> Map.of("released", true);
+        screens.backToWork(browser(OWNER), tab());
+        service.handler = (action, request) -> {
+            throw new BrowserLoginLink.Refused("page_changed");
+        };
+        screens.backToWork(browser(OWNER), tab());
+
+        assertThat(service.requests(BrowserLoginLink.Action.RELEASE)).hasSize(2)
+            .allSatisfy(request -> assertThat(request).containsOnly(Map.entry("tabId", TAB), Map.entry("purpose", "login")));
+        assertThat(cdp.closed).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("판정한 요소 글과 예외 글에 넣은 값이 없다")
     void keepsValuesOutOfPlanText() {
         SimpleAuthPlan plan = plan();
@@ -628,5 +794,37 @@ class SimpleAuthScreensTest {
         assertThat(plan.json()).doesNotContain(SECRET_BACK, NAME, PHONE);
         assertThat(plan.toString()).doesNotContain("가짜톡");
         assertThat(values().toString()).doesNotContain(SECRET_BACK);
+    }
+
+
+    @Test
+    @DisplayName("화면에 동의 칸이 있는데 비서가 고르지 않았으면 카드 대신 칸을 알리고, 고른 필수 동의만 계획과 요청에 담는다")
+    void asksWhichTogglesAreRequired() {
+        elements = new ArrayList<>(simpleAuthPage());
+        elements.add(input(20, "checkbox", "[필수] 개인정보 수집 이용", 0));
+        elements.add(input(21, "checkbox", "[선택] 소식 받기", 0));
+        SimpleAuthRequest first = request();
+
+        SimpleAuthVerdict asked = screens.judge(browser(OWNER), TAB, first);
+        assertThat(asked.kind()).isEqualTo(SimpleAuthVerdict.Kind.MISSING_AGREE);
+        assertThat(asked.toggles()).extracting(SimpleAuthToggle::label).containsExactly("[필수] 개인정보 수집 이용", "[선택] 소식 받기");
+
+        assertThat(judged(first, List.of()).plan().agree()).as("켤 것이 없음").isEmpty();
+        assertThat(judged(first, List.of("c000000000000")).kind()).as("화면에 없는 번호").isEqualTo(SimpleAuthVerdict.Kind.INVALID);
+        SimpleAuthPlan plan = judged(first, List.of(asked.toggles().getFirst().id())).plan();
+        assertThat(plan.agree()).extracting(SimpleAuthPlan.Target::label).containsExactly("[필수] 개인정보 수집 이용");
+        assertThat(SimpleAuthPlan.parse(plan.json())).contains(plan);
+
+        assertThat(screens.request(browser(OWNER), tab(), plan, plan.apps().getFirst().label(), values())).isPresent();
+        assertThat((List<?>)service.requests(BrowserLoginLink.Action.AUTH).getFirst().get("agree")).hasSize(1);
+
+        agreeChanged = List.of("[선택] 소식 받기");
+        assertThat(screens.request(browser(OWNER), tab(), plan, plan.apps().getFirst().label(), values()).orElseThrow())
+            .as("고르지 않은 동의가 켜져 멈춘 답은 갔는지 모르는 요청이 아니다").isEqualTo(SimpleAuthRequested.stopped(agreeChanged));
+    }
+
+
+    private SimpleAuthVerdict judged(SimpleAuthRequest first, List<String> agree) {
+        return screens.judge(browser(OWNER), TAB, new SimpleAuthRequest(first.apps(), first.fields(), first.submit(), first.entry(), agree));
     }
 }

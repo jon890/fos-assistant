@@ -2,60 +2,496 @@
   "설명": "서비스 응답 본문의 견본이다. 서비스 테스트가 실제 응답과 같은지 보고, Control Plane 의 서비스 대역이 이 모양으로 답한다",
   "ready": {
     "status": 200,
-    "body": { "ok": true, "result": { "service": "fos-browser-service", "operations": ["ready", "startup.trim", "evaluation.open", "evaluation.tool", "evaluation.close", "screen.tabs", "screen.read", "screen.screenshot", "document.read", "screen.trim", "screen.recover", "screen.windows", "screen.close", "screen.frame", "screen.blank", "screen.navigate", "screen.act", "screen.stop", "screen.dialog", "screen.entry", "screen.stream", "login.open", "login.reopen", "login.read", "login.site-display", "login.picture", "login.press", "login.keep", "login.fill", "login.auth", "login.watch", "login.tabs", "login.resume", "login.clear", "login.close", "login.marked", "cookies.clear"], "chromium": true, "attached": true, "commit": "0123456789abcdef0123456789abcdef01234567" } }
+    "body": {
+      "ok": true,
+      "result": {
+        "service": "fos-browser-service",
+        "operations": [
+          "ready",
+          "startup.trim",
+          "evaluation.open",
+          "evaluation.tool",
+          "evaluation.close",
+          "screen.tabs",
+          "screen.read",
+          "screen.screenshot",
+          "document.read",
+          "screen.trim",
+          "screen.recover",
+          "screen.windows",
+          "screen.close",
+          "screen.frame",
+          "screen.blank",
+          "screen.navigate",
+          "screen.act",
+          "screen.stop",
+          "screen.dialog",
+          "screen.entry",
+          "screen.stream",
+          "login.open",
+          "login.reopen",
+          "login.read",
+          "login.site-display",
+          "login.picture",
+          "login.press",
+          "login.keep",
+          "login.fill",
+          "login.auth",
+          "login.watch",
+          "login.tabs",
+          "login.resume",
+          "login.clear",
+          "login.close",
+          "login.release",
+          "login.marked",
+          "cookies.clear"
+        ],
+        "chromium": true,
+        "attached": true,
+        "commit": "0123456789abcdef0123456789abcdef01234567"
+      }
+    }
   },
   "ready_chromium_down": {
     "status": 200,
-    "body": { "ok": true, "result": { "service": "fos-browser-service", "operations": ["ready", "startup.trim", "evaluation.open", "evaluation.tool", "evaluation.close", "screen.tabs", "screen.read", "screen.screenshot", "document.read", "screen.trim", "screen.recover", "screen.windows", "screen.close", "screen.frame", "screen.blank", "screen.navigate", "screen.act", "screen.stop", "screen.dialog", "screen.entry", "screen.stream", "login.open", "login.reopen", "login.read", "login.site-display", "login.picture", "login.press", "login.keep", "login.fill", "login.auth", "login.watch", "login.tabs", "login.resume", "login.clear", "login.close", "login.marked", "cookies.clear"], "chromium": false, "attached": false, "commit": "0123456789abcdef0123456789abcdef01234567" } }
+    "body": {
+      "ok": true,
+      "result": {
+        "service": "fos-browser-service",
+        "operations": [
+          "ready",
+          "startup.trim",
+          "evaluation.open",
+          "evaluation.tool",
+          "evaluation.close",
+          "screen.tabs",
+          "screen.read",
+          "screen.screenshot",
+          "document.read",
+          "screen.trim",
+          "screen.recover",
+          "screen.windows",
+          "screen.close",
+          "screen.frame",
+          "screen.blank",
+          "screen.navigate",
+          "screen.act",
+          "screen.stop",
+          "screen.dialog",
+          "screen.entry",
+          "screen.stream",
+          "login.open",
+          "login.reopen",
+          "login.read",
+          "login.site-display",
+          "login.picture",
+          "login.press",
+          "login.keep",
+          "login.fill",
+          "login.auth",
+          "login.watch",
+          "login.tabs",
+          "login.resume",
+          "login.clear",
+          "login.close",
+          "login.release",
+          "login.marked",
+          "cookies.clear"
+        ],
+        "chromium": false,
+        "attached": false,
+        "commit": "0123456789abcdef0123456789abcdef01234567"
+      }
+    }
   },
   "startup.trim": {
     "status": 200,
     "body": { "ok": true, "result": { "closed": 2 } }
   },
-  "invalid_login_request": {"status": 400, "signed": true, "body": {"ok": false, "code": "invalid_login_request"}},
-  "no_key": { "status": 503, "signed": false, "body": { "ok": false, "code": "no_key" } },
-  "bad_auth": { "status": 401, "signed": false, "body": { "ok": false, "code": "bad_auth" } },
-  "stale_request": { "status": 401, "signed": true, "body": { "ok": false, "code": "stale_request" } },
-  "unknown_operation": { "status": 404, "signed": true, "body": { "ok": false, "code": "unknown_operation" } },
-  "chromium_unreachable": { "status": 502, "signed": true, "body": { "ok": false, "code": "chromium_unreachable", "kind": "ECONNREFUSED" } },
-  "timeout": { "status": 504, "signed": true, "body": { "ok": false, "code": "timeout" } },
-  "screen.tabs": {"status": 200, "body": {"ok": true, "result": {"currentTabId": "A", "tabs": [{"id": "A", "url": "https://screen.example/"}]}}},
-  "screen.read": {"status": 200, "body": {"ok": true, "result": {"tabId": "A", "openerTabIds": [], "beforeUrl": "https://screen.example/", "documentUrl": "https://screen.example/", "afterUrl": "https://screen.example/", "page": {"url": "https://screen.example/", "document": "1", "text": "합성 문서", "elements": []}}}},
-  "screen.screenshot": {"status": 200, "body": {"ok": true, "result": {"tabId": "A", "openerTabIds": [], "beforeUrl": "https://screen.example/", "documentUrl": "https://screen.example/", "afterUrl": "https://screen.example/", "mimeType": "image/jpeg", "imageBase64": "/9j/2Q=="}}},
-  "document.read": {"status": 200, "body": {"ok": true, "result": {"beforeUrl": "https://screen.example/", "afterUrl": "https://screen.example/", "status": 200, "contentType": "text/html", "htmlBase64": "PGh0bWw+"}}},
-  "screen.recover": {"status": 200, "body": {"ok": true, "result": {}}},
-  "screen.trim": {"status": 200, "body": {"ok": true, "result": {}}},
-  "screen.windows": {"status": 200, "body": {"ok": true, "result": {"tabs": [{"id": "A", "url": "https://screen.example/", "openerTabId": ""}, {"id": "B", "url": "https://screen.example/popup", "openerTabId": "A"}]}}},
-  "screen.close": {"status": 200, "body": {"ok": true, "result": {"closed": 1}}},
-  "screen.frame": {"status": 200, "body": {"ok": true, "result": {"tabId": "A", "mimeType": "image/jpeg", "imageBase64": "/9j/2Q=="}}},
-  "screen.blank": {"status": 200, "body": {"ok": true, "result": {"tabId": "A"}}},
-  "screen.navigate": {"status": 200, "body": {"ok": true, "result": {"tabId": "A", "beforeUrl": "about:blank", "arrivedUrl": "https://screen.example/"}}},
-  "screen.act": {"status": 200, "body": {"ok": true, "result": {"tabId": "A", "done": 2, "steps": [
-    {"beforeUrl": "https://screen.example/", "document": "1", "target": {"ref": "e1", "kind": "input", "label": "이름", "human": false, "state": ""}},
-    {"beforeUrl": "https://screen.example/", "document": "1", "target": {"ref": "e2", "kind": "button", "label": "저장", "human": false, "state": ""}}]}}},
-  "screen.act_stopped": {"status": 200, "body": {"ok": true, "result": {"tabId": "A", "done": 1, "stopped": "changed", "steps": [
-    {"beforeUrl": "https://screen.example/", "document": "1", "target": {"ref": "e1", "kind": "input", "label": "이름", "human": false, "state": ""}}]}}},
-  "screen.act_dialog": {"status": 200, "body": {"ok": true, "result": {"tabId": "A", "done": 0, "stopped": "failed", "steps": [
-    {"beforeUrl": "https://screen.example/", "document": "1", "target": {"ref": "e2", "kind": "button", "label": "저장", "human": false, "state": ""}}],
-    "dialog": {"kind": "confirm", "message": "저장할까요?"}}}},
-  "screen.act_covered": {"status": 200, "body": {"ok": true, "result": {"tabId": "A", "done": 0, "stopped": "failed", "steps": [
-    {"beforeUrl": "https://screen.example/", "document": "1", "target": {"ref": "e2", "kind": "button", "label": "저장", "human": false, "state": ""}}],
-    "cover": {"role": "dialog", "name": "오늘의 광고", "elements": [{"ref": "e7", "kind": "button", "label": "닫기"}]}}}},
-  "screen.read_alert": {"status": 200, "body": {"ok": true, "result": {"tabId": "A", "openerTabIds": [], "beforeUrl": "https://screen.example/", "documentUrl": "https://screen.example/", "afterUrl": "https://screen.example/", "page": {"url": "https://screen.example/", "document": "1", "title": "주문서", "text": "주문서", "elements": []}, "dialogs": [{"kind": "alert", "message": "주문 중 오류가 발생하였습니다."}]}}},
-  "screen.act_taken": {"status": 200, "body": {"ok": true, "result": {"tabId": "A", "done": 0, "stopped": "taken", "steps": []}}},
-  "screen.entry": {"status": 200, "body": {"ok": true, "result": {"tabId": "A", "clicked": true, "cut": 0, "closed": 0, "beforeUrl": "https://screen.example/", "document": "1",
-    "target": {"ref": "e2", "kind": "link", "label": "간편인증", "human": true, "state": ""}, "afterUrl": "https://screen.example/simple"}}},
-  "screen.entry_refused": {"status": 200, "body": {"ok": true, "result": {"tabId": "A", "clicked": false, "cut": 0, "closed": 0, "beforeUrl": "https://screen.example/", "document": "1",
-    "target": {"ref": "e2", "kind": "link", "label": "간편인증", "human": true, "state": ""}, "stopped": "refused", "afterUrl": "https://screen.example/"}}},
-  "screen.stop": {"status": 200, "body": {"ok": true, "result": {}}},
-  "screen.dialog": {"status": 200, "body": {"ok": true, "result": {"tabId": "A"}}},
-  "blocked_site": {"status": 403, "signed": true, "body": {"ok": false, "code": "blocked_site"}},
-  "owned_site": {"status": 403, "signed": true, "body": {"ok": false, "code": "owned_site", "connectorId": "probe"}},
-  "tab_in_use": {"status": 409, "signed": true, "body": {"ok": false, "code": "tab_in_use"}},
-  "page_changed": {"status": 409, "signed": true, "body": {"ok": false, "code": "page_changed"}},
-  "tab_crashed": {"status": 409, "signed": true, "body": {"ok": false, "code": "tab_crashed", "tabId": "A"}},
-  "dialog_open": {"status": 409, "signed": true, "body": {"ok": false, "code": "dialog_open", "tabId": "A", "dialog": {"kind": "confirm", "message": "주문을 취소할까요?"}}},
-  "secret_visible": {"status": 409, "signed": true, "body": {"ok": false, "code": "secret_visible"}},
-  "too_large": {"status": 413, "signed": true, "body": {"ok": false, "code": "too_large"}},
-  "page_unreachable": {"status": 502, "signed": true, "body": {"ok": false, "code": "page_unreachable"}}
+  "invalid_login_request": {
+    "status": 400,
+    "signed": true,
+    "body": { "ok": false, "code": "invalid_login_request" }
+  },
+  "no_key": {
+    "status": 503,
+    "signed": false,
+    "body": { "ok": false, "code": "no_key" }
+  },
+  "bad_auth": {
+    "status": 401,
+    "signed": false,
+    "body": { "ok": false, "code": "bad_auth" }
+  },
+  "stale_request": {
+    "status": 401,
+    "signed": true,
+    "body": { "ok": false, "code": "stale_request" }
+  },
+  "unknown_operation": {
+    "status": 404,
+    "signed": true,
+    "body": { "ok": false, "code": "unknown_operation" }
+  },
+  "chromium_unreachable": {
+    "status": 502,
+    "signed": true,
+    "body": {
+      "ok": false,
+      "code": "chromium_unreachable",
+      "kind": "ECONNREFUSED"
+    }
+  },
+  "timeout": {
+    "status": 504,
+    "signed": true,
+    "body": { "ok": false, "code": "timeout" }
+  },
+  "screen.tabs": {
+    "status": 200,
+    "body": {
+      "ok": true,
+      "result": {
+        "currentTabId": "A",
+        "tabs": [{ "id": "A", "url": "https://screen.example/" }]
+      }
+    }
+  },
+  "screen.read": {
+    "status": 200,
+    "body": {
+      "ok": true,
+      "result": {
+        "tabId": "A",
+        "openerTabIds": [],
+        "beforeUrl": "https://screen.example/",
+        "documentUrl": "https://screen.example/",
+        "afterUrl": "https://screen.example/",
+        "page": {
+          "url": "https://screen.example/",
+          "document": "1",
+          "text": "합성 문서",
+          "elements": []
+        }
+      }
+    }
+  },
+  "screen.screenshot": {
+    "status": 200,
+    "body": {
+      "ok": true,
+      "result": {
+        "tabId": "A",
+        "openerTabIds": [],
+        "beforeUrl": "https://screen.example/",
+        "documentUrl": "https://screen.example/",
+        "afterUrl": "https://screen.example/",
+        "mimeType": "image/jpeg",
+        "imageBase64": "/9j/2Q=="
+      }
+    }
+  },
+  "document.read": {
+    "status": 200,
+    "body": {
+      "ok": true,
+      "result": {
+        "beforeUrl": "https://screen.example/",
+        "afterUrl": "https://screen.example/",
+        "status": 200,
+        "contentType": "text/html",
+        "htmlBase64": "PGh0bWw+"
+      }
+    }
+  },
+  "screen.recover": { "status": 200, "body": { "ok": true, "result": {} } },
+  "screen.trim": { "status": 200, "body": { "ok": true, "result": {} } },
+  "screen.windows": {
+    "status": 200,
+    "body": {
+      "ok": true,
+      "result": {
+        "tabs": [
+          { "id": "A", "url": "https://screen.example/", "openerTabId": "" },
+          {
+            "id": "B",
+            "url": "https://screen.example/popup",
+            "openerTabId": "A"
+          }
+        ]
+      }
+    }
+  },
+  "screen.close": {
+    "status": 200,
+    "body": { "ok": true, "result": { "closed": 1 } }
+  },
+  "screen.frame": {
+    "status": 200,
+    "body": {
+      "ok": true,
+      "result": {
+        "tabId": "A",
+        "mimeType": "image/jpeg",
+        "imageBase64": "/9j/2Q=="
+      }
+    }
+  },
+  "screen.blank": {
+    "status": 200,
+    "body": { "ok": true, "result": { "tabId": "A" } }
+  },
+  "screen.navigate": {
+    "status": 200,
+    "body": {
+      "ok": true,
+      "result": {
+        "tabId": "A",
+        "beforeUrl": "about:blank",
+        "arrivedUrl": "https://screen.example/"
+      }
+    }
+  },
+  "screen.act": {
+    "status": 200,
+    "body": {
+      "ok": true,
+      "result": {
+        "tabId": "A",
+        "done": 2,
+        "steps": [
+          {
+            "beforeUrl": "https://screen.example/",
+            "document": "1",
+            "target": {
+              "ref": "e1",
+              "kind": "input",
+              "label": "이름",
+              "human": false,
+              "state": ""
+            }
+          },
+          {
+            "beforeUrl": "https://screen.example/",
+            "document": "1",
+            "target": {
+              "ref": "e2",
+              "kind": "button",
+              "label": "저장",
+              "human": false,
+              "state": ""
+            }
+          }
+        ]
+      }
+    }
+  },
+  "screen.act_stopped": {
+    "status": 200,
+    "body": {
+      "ok": true,
+      "result": {
+        "tabId": "A",
+        "done": 1,
+        "stopped": "changed",
+        "steps": [
+          {
+            "beforeUrl": "https://screen.example/",
+            "document": "1",
+            "target": {
+              "ref": "e1",
+              "kind": "input",
+              "label": "이름",
+              "human": false,
+              "state": ""
+            }
+          }
+        ]
+      }
+    }
+  },
+  "screen.act_dialog": {
+    "status": 200,
+    "body": {
+      "ok": true,
+      "result": {
+        "tabId": "A",
+        "done": 0,
+        "stopped": "failed",
+        "steps": [
+          {
+            "beforeUrl": "https://screen.example/",
+            "document": "1",
+            "target": {
+              "ref": "e2",
+              "kind": "button",
+              "label": "저장",
+              "human": false,
+              "state": ""
+            }
+          }
+        ],
+        "dialog": { "kind": "confirm", "message": "저장할까요?" }
+      }
+    }
+  },
+  "screen.act_covered": {
+    "status": 200,
+    "body": {
+      "ok": true,
+      "result": {
+        "tabId": "A",
+        "done": 0,
+        "stopped": "failed",
+        "steps": [
+          {
+            "beforeUrl": "https://screen.example/",
+            "document": "1",
+            "target": {
+              "ref": "e2",
+              "kind": "button",
+              "label": "저장",
+              "human": false,
+              "state": ""
+            }
+          }
+        ],
+        "cover": {
+          "role": "dialog",
+          "name": "오늘의 광고",
+          "elements": [{ "ref": "e7", "kind": "button", "label": "닫기" }]
+        }
+      }
+    }
+  },
+  "screen.read_alert": {
+    "status": 200,
+    "body": {
+      "ok": true,
+      "result": {
+        "tabId": "A",
+        "openerTabIds": [],
+        "beforeUrl": "https://screen.example/",
+        "documentUrl": "https://screen.example/",
+        "afterUrl": "https://screen.example/",
+        "page": {
+          "url": "https://screen.example/",
+          "document": "1",
+          "title": "주문서",
+          "text": "주문서",
+          "elements": []
+        },
+        "dialogs": [
+          { "kind": "alert", "message": "주문 중 오류가 발생하였습니다." }
+        ]
+      }
+    }
+  },
+  "screen.act_taken": {
+    "status": 200,
+    "body": {
+      "ok": true,
+      "result": { "tabId": "A", "done": 0, "stopped": "taken", "steps": [] }
+    }
+  },
+  "screen.entry": {
+    "status": 200,
+    "body": {
+      "ok": true,
+      "result": {
+        "tabId": "A",
+        "clicked": true,
+        "cut": 0,
+        "closed": 0,
+        "beforeUrl": "https://screen.example/",
+        "document": "1",
+        "target": {
+          "ref": "e2",
+          "kind": "link",
+          "label": "간편인증",
+          "human": true,
+          "state": ""
+        },
+        "afterUrl": "https://screen.example/simple"
+      }
+    }
+  },
+  "screen.entry_refused": {
+    "status": 200,
+    "body": {
+      "ok": true,
+      "result": {
+        "tabId": "A",
+        "clicked": false,
+        "cut": 0,
+        "closed": 0,
+        "beforeUrl": "https://screen.example/",
+        "document": "1",
+        "target": {
+          "ref": "e2",
+          "kind": "link",
+          "label": "간편인증",
+          "human": true,
+          "state": ""
+        },
+        "stopped": "refused",
+        "afterUrl": "https://screen.example/"
+      }
+    }
+  },
+  "screen.stop": { "status": 200, "body": { "ok": true, "result": {} } },
+  "screen.dialog": {
+    "status": 200,
+    "body": { "ok": true, "result": { "tabId": "A" } }
+  },
+  "blocked_site": {
+    "status": 403,
+    "signed": true,
+    "body": { "ok": false, "code": "blocked_site" }
+  },
+  "owned_site": {
+    "status": 403,
+    "signed": true,
+    "body": { "ok": false, "code": "owned_site", "connectorId": "probe" }
+  },
+  "tab_in_use": {
+    "status": 409,
+    "signed": true,
+    "body": { "ok": false, "code": "tab_in_use" }
+  },
+  "page_changed": {
+    "status": 409,
+    "signed": true,
+    "body": { "ok": false, "code": "page_changed" }
+  },
+  "tab_crashed": {
+    "status": 409,
+    "signed": true,
+    "body": { "ok": false, "code": "tab_crashed", "tabId": "A" }
+  },
+  "dialog_open": {
+    "status": 409,
+    "signed": true,
+    "body": {
+      "ok": false,
+      "code": "dialog_open",
+      "tabId": "A",
+      "dialog": { "kind": "confirm", "message": "주문을 취소할까요?" }
+    }
+  },
+  "secret_visible": {
+    "status": 409,
+    "signed": true,
+    "body": { "ok": false, "code": "secret_visible" }
+  },
+  "too_large": {
+    "status": 413,
+    "signed": true,
+    "body": { "ok": false, "code": "too_large" }
+  },
+  "page_unreachable": {
+    "status": 502,
+    "signed": true,
+    "body": { "ok": false, "code": "page_unreachable" }
+  }
 }
