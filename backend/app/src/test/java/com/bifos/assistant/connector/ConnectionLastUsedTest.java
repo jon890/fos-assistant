@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.nullable;
@@ -13,10 +14,12 @@ import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
 import com.bifos.assistant.connector.connection.application.dto.ConnectionUsed;
+import com.bifos.assistant.connector.connection.application.dto.ConnectorOperationFailure;
 import com.bifos.assistant.connector.connection.domain.ConnectionFields;
 import com.bifos.assistant.connector.connection.domain.ConnectionSecrets.OAuthGrant;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
+import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorSecretStore;
@@ -281,6 +284,34 @@ class ConnectionLastUsedTest {
         events.publishEvent(new ConnectionUsed(mine.connectionId(), revision(mine)));
         assertThat(lastUsed(mine)).as("B 의 브리핑").isEqualTo(clock.instant());
         assertThat(lastUsed(others)).isNull();
+    }
+
+
+    @Test
+    @DisplayName("새 계정의 값을 저장한 뒤 실패해 준비 중으로 남아도 새 계정으로 보고 앞 계정의 시각과 늦은 성공을 남기지 않는다")
+    void failureAfterSavingNewValuesStillStartsNewAccount() {
+        register(ACCOUNT_A);
+        clock.advance(Duration.ofMinutes(5));
+        Instant startedByA = clock.instant();
+        Instant revisionOfA = revision(mine);
+        receive(startedByA);
+        assertThat(lastUsed(mine)).isEqualTo(startedByA);
+
+        clock.advance(Duration.ofMinutes(5));
+        assertThatThrownBy(() -> service.store(mine.user(), MANIFEST, connection -> {
+            secrets.seal(connection, ACCOUNT_B);
+            throw new IllegalStateException("after seal");
+        }, new ConnectionFields(Map.of(), Map.of("token", "demo")), null, false)).isInstanceOf(ConnectorOperationFailure.class);
+
+        ConnectorConnection saved = connections.findById(mine.connectionId()).orElseThrow();
+        assertThat(saved.status()).isEqualTo(ConnectionStatus.PENDING);
+        assertThat(secrets.open(saved)).contains(ACCOUNT_B);
+        assertThat(saved.accountSince()).isEqualTo(saved.updatedAt());
+        assertThat(lastUsed(mine)).isNull();
+
+        clock.advance(Duration.ofMinutes(5));
+        lateSuccesses(startedByA, revisionOfA);
+        assertThat(lastUsed(mine)).isNull();
     }
 
 
