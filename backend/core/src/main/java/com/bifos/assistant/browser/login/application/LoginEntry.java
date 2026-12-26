@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.login.application.dto.CardFill;
 import com.bifos.assistant.browser.login.application.dto.ReceivedLogin;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.login.application.dto.LoginCardMarks;
@@ -41,6 +42,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
 import java.util.concurrent.locks.ReentrantLock;
@@ -127,6 +129,14 @@ final class LoginEntry {
     BooleanSupplier taken = () -> false;
     /** 사람이 원격 화면에 마지막으로 입력한 시각을 읽는다({@link ProviderSteps#screenInput}). 카드의 진행 기록에만 붙인다. 붙이지 않았으면 알 수 없는 것이라 null 이다. */
     Supplier<Optional<Instant>> screenInput;
+    /** 그때 뒤에 같은 브라우저의 다른 로그인이 끝났거나 아직 끝날 수 있는가. 카드의 진행 기록에만 붙인다. */
+    Predicate<Instant> otherLogin = since -> false;
+    /** 카드로 낸 {@link #current} 를 사이트에 넣은 기록이다. 값과 함께 바꾸고 지운다. 낸 값이 없거나 원격 화면에서 받은 값이면 null 이다. */
+    private CardFill cardFill;
+    /** 이 카드가 값이나 번호를 사이트에 마지막으로 넣기 시작한 때다. 다른 카드가 잠금 없이 읽는다. */
+    volatile Instant filledAt;
+    /** 값이나 번호를 넣기 시작한 뒤 바뀐 화면의 단계를 아직 판단하지 못했는가. 그동안 {@link #step} 은 넣기 전이나 판정 식의 단계다. {@link #filledAt} 보다 먼저 적는다. */
+    volatile boolean unsettled;
     /** 기억한 간편 로그인 단추의 글이다. 다시 로그인이나 접힌 단추를 펼칠 때 판단에 맥락으로 준다. 없으면 null 이다. */
     String remembered;
     /** 사람이 「다 했어요」 로 원격 화면을 돌려준 횟수다. 판단의 키에 들어가, 사람이 만진 화면에 앞 판단을 다시 쓰지 않게 한다. */
@@ -345,8 +355,8 @@ final class LoginEntry {
     private boolean valuesDoubted;
     /** 사이트가 아이디와 비밀번호를 받아들인 뒤에만 나오는 단계다. {@code HUMAN} 은 퍼즐처럼 값을 확인하기 전의 화면도 담아 {@link #accepted} 가 따로 본다. */
     /** 저장한 아이디와 비밀번호를 사이트가 받아들인 뒤에 나오는 판단의 단계다. */
-    private static final Set<JudgeStage> PASSED = Set.of(JudgeStage.CODE, JudgeStage.QUESTION, JudgeStage.CONSENT, JudgeStage.ACCOUNT, JudgeStage.APPROVAL);
-    private static final Set<LoginStep> ACCEPTED = Set.of(LoginStep.CODE, LoginStep.QUESTION, LoginStep.CONSENT, LoginStep.ACCOUNT);
+    private static final Set<JudgeStage> PASSED = Set.of(JudgeStage.CODE, JudgeStage.QUESTION, JudgeStage.CONSENT, JudgeStage.APPROVAL);
+    private static final Set<LoginStep> ACCEPTED = Set.of(LoginStep.CODE, LoginStep.QUESTION, LoginStep.CONSENT);
     /** 사람이 보낸 값을 받은 요청이 잠금을 쥐고 판단하거나 넣는 중이다. 그 사이의 카드 읽기는 바쁨 대신 판단 중을 받는다. */
     volatile boolean submitting;
     /** 낸 값을 넣지 않은 뒤 로그인 탭이 아직 가 있는 다른 사이트의 등록 도메인이다. 까닭을 지운 뒤에도 그 화면의 칸을 보이지 않게 하고, 탭이 원래 사이트로 돌아오면 비운다. */
@@ -668,7 +678,7 @@ final class LoginEntry {
      */
     private void passReturned() {
         if (awaitsAnswer()) {
-            answerReturned(typedSince(current.at()) ? ReceivedLogin.State.WRONG : ReceivedLogin.State.SUBMITTED);
+            answerReturned(typedSince(cardFill != null && cardFill.namedAt().isBefore(current.at()) ? cardFill.namedAt() : current.at()) ? ReceivedLogin.State.WRONG : ReceivedLogin.State.SUBMITTED);
         }
     }
 
@@ -677,6 +687,39 @@ final class LoginEntry {
     void passOnceAccepted() {
         if (accepted()) {
             passReturned();
+            if (cardFill != null && !cardFill.accepted() && !endedElsewhere()) {
+                cardFill = cardFill.acceptedBySite();
+            }
+        }
+    }
+
+
+    /** 카드로 값을 넣은 뒤 사람이 원격 화면에 입력했거나 다른 로그인이 움직였는가. 참이면 어느 값으로 끝난 로그인인지 알 수 없다. 이어받은 아이디는 그 뒤에 바뀌었을 수 있어 낸 때부터 본다. */
+    private boolean endedElsewhere() {
+        return typedSince(cardFill.namedAt()) || otherLogin.test(cardFill.at());
+    }
+
+
+    /** 로그인이나 계정 단계가 끝났다. 카드로 낸 값으로 끝났는지 알 수 없으면 틀린 값으로 확정해 저장하지 않는다. */
+    private void refuseUnsure() {
+        if (current != null && current.state() == ReceivedLogin.State.SUBMITTED && cardFill != null && !cardFill.accepted() && endedElsewhere()) {
+            answer(ReceivedLogin.State.WRONG);
+        }
+    }
+
+
+    /** 사람이 카드에서 인증번호나 다른 방법으로 로그인하기를 골랐다. 사이트가 앞서 낸 값을 받아들인 것을 보지 못했으면 그 값과 넣은 저장값은 이 로그인을 끝낸 값이 아니다. */
+    synchronized void choseOtherWay() {
+        if (accepted() || cardFill != null && cardFill.accepted()) {
+            return;
+        }
+        refuseReturned();
+        if (current != null && current.state() == ReceivedLogin.State.SUBMITTED) {
+            answer(ReceivedLogin.State.WRONG);
+        }
+        dropCaptured(captured.get());
+        if (!savedAccepted) {
+            savedValuesSite = null;
         }
     }
 
@@ -689,10 +732,15 @@ final class LoginEntry {
 
     private void answerReturned(ReceivedLogin.State answer) {
         if (awaitsAnswer()) {
-            ReceivedLogin last = current;
-            current = last.answered(answer);
-            last.wipe();
+            answer(answer);
         }
+    }
+
+
+    private void answer(ReceivedLogin.State answer) {
+        ReceivedLogin last = current;
+        current = last.answered(answer);
+        last.wipe();
     }
 
 
@@ -777,6 +825,7 @@ final class LoginEntry {
     List<ReceivedLogin> finishedWith() {
         List<ReceivedLogin> finished = new ArrayList<>();
         passReturned();
+        refuseUnsure();
         if (provider == null) {
             // 판단 전 카드로 받은 값은 빈 저장 후보에만 채운다. 사이트가 아이디를 기억해 비밀번호만 제출한 로그인도 받은 아이디로 저장한다
             useHeld(valuesSite());
@@ -930,9 +979,10 @@ final class LoginEntry {
 
     /**
      * 카드에 올린 단추 하나다. 판단한 문서({@code origin})의 요소이고, 다시 보내는 단추인지를 함께 둔다. {@code account} 는 계정 고르기 항목이면 그 안의 글
-     * 덩어리이고 아니면 빈 목록이다. 사람이 그 항목을 누르면 기억할 HMAC 을 만든다. 덩어리는 {@link #toString()} 에 내지 않는다.
+     * 덩어리이고 아니면 빈 목록이다. 사람이 그 항목을 누르면 기억할 HMAC 을 만든다. 덩어리는 {@link #toString()} 에 내지 않는다. {@code use} 는 판단이 고른
+     * 쓰임이고 없으면 null 이다.
      */
-    record Pick(LoginScreenDigest.Element element, LoginScreenDigest.Doc doc, boolean resend, List<String> account) {
+    record Pick(LoginScreenDigest.Element element, LoginScreenDigest.Doc doc, boolean resend, List<String> account, ButtonUse use) {
 
         Pick {
             account = List.copyOf(account);
@@ -941,7 +991,13 @@ final class LoginEntry {
 
         /** 계정 항목이 아닌 단추다. */
         Pick(LoginScreenDigest.Element element, LoginScreenDigest.Doc doc, boolean resend) {
-            this(element, doc, resend, List.of());
+            this(element, doc, resend, List.of(), null);
+        }
+
+
+        /** 판단이 쓰임을 고른 단추다. */
+        Pick(LoginScreenDigest.Element element, LoginScreenDigest.Doc doc, boolean resend, ButtonUse use) {
+            this(element, doc, resend, List.of(), use);
         }
 
 
@@ -991,7 +1047,7 @@ final class LoginEntry {
             }
             boolean resend = button.use() == ButtonUse.RESEND || Integer.valueOf(button.n()).equals(judgment.resend());
             String id = elementId("approval", tab, digest.timeOrigin(), button.n(), element.get().label());
-            actions.put(id, new Pick(element.get(), digest.docOf(element.get()).orElseThrow(), resend));
+            actions.put(id, new Pick(element.get(), digest.docOf(element.get()).orElseThrow(), resend, button.use()));
             shown.add(new LoginApproval.Action(id, label.get(), resend, button.use() == null ? null : button.use().name()));
         }
         return new LoginApproval(guide, remaining, judgment.expired(), shown);
@@ -1017,7 +1073,7 @@ final class LoginEntry {
             }
             boolean resend = button.use() == ButtonUse.RESEND;
             String id = elementId("choice", tab, digest.timeOrigin(), button.n(), element.get().label());
-            actions.put(id, new Pick(element.get(), digest.docOf(element.get()).orElseThrow(), resend));
+            actions.put(id, new Pick(element.get(), digest.docOf(element.get()).orElseThrow(), resend, button.use()));
             shown.add(new LoginApproval.Action(id, label.get(), resend, button.use() == null ? null : button.use().name()));
         }
         return shown;
@@ -1289,6 +1345,7 @@ final class LoginEntry {
     void dropCurrent() {
         Optional.ofNullable(current).ifPresent(ReceivedLogin::wipe);
         current = null;
+        cardFill = null;
     }
 
 
@@ -1322,6 +1379,7 @@ final class LoginEntry {
      */
     void submitted(ReceivedLogin login) {
         if (current != null && !current.from(login.site())) {
+            refuseUnsure();
             moveToAccountRow();
             dropCurrent();
             valuesRenewed();
@@ -1335,7 +1393,47 @@ final class LoginEntry {
         }
         ReceivedLogin before = current;
         current = login.after(before);
+        cardFill = null;
         Optional.ofNullable(before).ifPresent(ReceivedLogin::wipe);
+    }
+
+
+    /** 카드로 받은 값을 사이트에 넣고 제출했다. {@link #submitted} 와 같고, 넣은 때를 적어 뒤에 다른 곳에서 끝난 로그인인지 본다. */
+    void submittedByCard(ReceivedLogin login, Instant sent) {
+        CardFill fill = CardFill.of(sent, login.username() == null ? inheritedNameAt(login.site()) : null);
+        submitted(login);
+        cardFill = fill;
+    }
+
+
+    /** 비밀번호만 낸 값이 이어받을 아이디를 낸 때다. 이어받을 아이디가 없으면 null 이다. */
+    private Instant inheritedNameAt(String site) {
+        if (current != null && current.from(site) && current.username() != null) {
+            return cardFill != null ? cardFill.namedAt() : current.at();
+        }
+        return provider == null ? null
+            : provider.received().filter(row -> row.from(site) && row.username() != null).map(ReceivedLogin::at).findFirst().orElse(null);
+    }
+
+
+    /**
+     * 이 카드의 로그인이 그때 뒤에 끝났거나 앞으로 끝날 수 있는가. 다른 카드가 묻는다. 그때나 그 뒤에 값을 냈거나, 낸 값의 결과를 아직 모르거나, 승인이나 번호를 기다리면
+     * 참이다. 아이디와 비밀번호를 다시 묻거나 사이트가 거부한 화면에 머물면 사람이 다시 내야 끝나므로 거짓이다. 그런 화면에서 다시 낸 값은 새 단계를 판단할 때까지
+     * 결과를 모르는 것이다.
+     */
+    boolean mayFinish(Instant since) {
+        Instant filled = filledAt;
+        return !finished && (accepted() || filled != null && (!filled.isBefore(since) || unsettled || !asksValues(step) && step != LoginStep.REJECTED));
+    }
+
+
+    /**
+     * 값을 낸 뒤 따라가는 동안 계정 단계를 지나 원래 사이트로 돌아온 적이 있다. 지금 다시 계정 화면이어도 그 값은 통과한 값이라 계정 사이트의 자리로 옮긴다. 어느
+     * 값으로 돌아왔는지 알 수 없으면 틀린 값으로 옮긴다.
+     */
+    void passedAccount() {
+        refuseUnsure();
+        moveToAccountRow();
     }
 
 
@@ -1559,7 +1657,9 @@ final class LoginEntry {
         boolean mine = current == null || provider.isAccount(current.site());
         if (mine) {
             passReturned();
+            refuseUnsure();
         }
+        provider.returns++;
         String receivedSite = current != null ? current.site() : provider.accountSite;
         ReceivedLogin capturedValues = captured.get();
         // 돌아온 사이트 화면에 감지를 건 뒤 받은 값은 원래 사이트의 것이라 감지에 남긴다

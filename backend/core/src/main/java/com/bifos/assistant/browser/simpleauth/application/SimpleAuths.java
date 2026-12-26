@@ -7,6 +7,7 @@ import com.bifos.assistant.browser.login.application.SimpleAuthScreens;
 
 import com.bifos.assistant.browser.simpleauth.application.dto.SavedIdentityOpened;
 import com.bifos.assistant.browser.simpleauth.application.dto.SavedIdentityTarget;
+import com.bifos.assistant.browser.login.application.dto.SimpleAuthMoved;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequested;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthToggle;
 import com.bifos.assistant.browser.login.domain.type.SimpleAuthWatch;
@@ -373,6 +374,7 @@ public class SimpleAuths {
             entry.confirms = 0;
             // 단계를 마지막에 바꾼다. 잠금 없이 단계를 읽는 쪽이 보낸 때와 안내를 함께 본다
             entry.step = Step.APPROVAL;
+            moved(entry, true);
             remember(entry);
             settled = true;
             return state(entry);
@@ -461,6 +463,7 @@ public class SimpleAuths {
         entry.requested = null;
         entry.notice = REFUSED;
         entry.step = Step.DONE;
+        moved(entry, false);
         entry.wipe();
         if (entry.usedSaved) {
             try {
@@ -643,6 +646,7 @@ public class SimpleAuths {
      */
     private void finish(UUID key, Entry entry) {
         entry.step = Step.DONE;
+        moved(entry, false);
         tellAgreed(key, entry);
         if (entry.requested.unsure()) {
             entry.wipe();
@@ -694,6 +698,7 @@ public class SimpleAuths {
         // 단계보다 먼저 적는다. 닫는 동안 끝난 카드로 읽혀 브라우저 차례를 놓지 않게 한다
         entry.unclosed = entry.tab;
         entry.step = Step.EXPIRED;
+        moved(entry, false);
         entry.notice = entry.requested.unsure() ? UNSURE : "expired";
         entry.wipe();
         recordEnd(entry, entry.requested.unsure() ? WorkLogResult.UNKNOWN : WorkLogResult.FAILED);
@@ -843,6 +848,16 @@ public class SimpleAuths {
             events.publishEvent(new BrowserOwnerChanged(userId));
         } catch (RuntimeException ex) {
             log.warn("browser owner change after auth tab close failed kind={}", ex.getClass().getSimpleName());
+        }
+    }
+
+
+    /** 승인 기다림의 시작과 끝을 로그인 카드에 알린다. 알리기가 실패해도 간편인증은 이어지게 던지지 않는다. */
+    private void moved(Entry entry, boolean waiting) {
+        try {
+            events.publishEvent(new SimpleAuthMoved(entry.userId, entry.site, waiting));
+        } catch (RuntimeException ex) {
+            log.warn("simple auth move notice failed kind={}", ex.getClass().getSimpleName());
         }
     }
 

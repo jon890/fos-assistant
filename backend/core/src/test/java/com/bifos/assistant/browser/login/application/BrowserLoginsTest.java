@@ -2304,6 +2304,20 @@ class BrowserLoginsTest {
 
 
     @ParameterizedTest
+    @CsvSource({"APPROVAL, true", "ACCOUNT, false"})
+    @DisplayName("서버가 저장한 값을 넣은 뒤 계정 고르기 화면만 보고 원격 화면으로 로그인을 마치면 저장한 값을 확인된 값으로 적지 않고, 승인 화면을 보았으면 적는다")
+    void savedValuesAreConfirmedOnlyByAcceptedStage(JudgeStage stage, boolean confirmed) {
+        LoginEntry entry = logins.entry(browser(OWNER), savedFilled(stage)).orElseThrow();
+        entry.screenOpened();
+        entry.dropDoubted();
+
+        logins.finish(entry);
+
+        verify(saved, times(confirmed ? 1 : 0)).recordValuesUsed(OWNER, "naver.com");
+    }
+
+
+    @ParameterizedTest
     @ValueSource(strings = {"screen", "card"})
     @DisplayName("원격 화면이나 카드로 로그인 비밀번호를 낸 뒤 PIN 칸에 같은 비밀번호를 잘못 넣고 이어서 맞는 PIN 을 내면, PIN 을 저장하지 않고 다시 묻는다")
     void pinAfterLoginPasswordInPinFieldAsksAgain(String way) {
