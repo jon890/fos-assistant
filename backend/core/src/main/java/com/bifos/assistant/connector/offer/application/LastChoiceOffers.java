@@ -362,11 +362,11 @@ public class LastChoiceOffers implements PurchaseCandidates {
 
 
     /** 제출 직전 대조를 맡은 서버만 호출한다. 모델이나 화면이 인상 확인을 직접 만들 수 없다. */
-    public void compare(AgentExecution caller, UUID id, long revision, LastChoice.Price observed, boolean humanConfirms) {
+    public void compare(AgentExecution caller, UUID id, long revision, LastChoice.Price observed) {
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             var state = lock(caller.userId(), id, revision, OfferStatus.CHOSEN);
             require(current(caller, state.task()));
-            var compared = state.choice().compare(observed, humanConfirms);
+            var compared = state.choice().compare(observed);
             if (compared != state.choice()) {
                 cards.save(state.row(), compared);
             }
@@ -560,7 +560,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
         if (!choice.matchesConfiguration(state.listing(), order.quantity(), order.matchedOptions())) {
             throw new ConfigurationMismatch();
         }
-        var compared = choice.compare(new LastChoice.Price(order.orderTotalKrw(), order.chargeKrw()), order.humanConfirms());
+        var compared = choice.compare(new LastChoice.Price(order.orderTotalKrw(), order.chargeKrw()));
         if (compared != choice) {
             cards.save(state.row(), compared);
             if (compared.change().pending()) {

@@ -782,13 +782,13 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
     }
 
 
-    /** 수락한 값만 다음 비교의 기준으로 삼는다. 가격을 보고하는 쪽은 사람의 입력 API와 분리한다. */
-    public LastChoice compare(Price observed, Boolean humanConfirms) {
+    /** 주문 합계나 청구액이 1원이라도 오르면 늘 사람의 확인을 기다린다. 수락한 값만 다음 비교의 기준으로 삼는다. 가격을 보고하는 쪽은 사람의 입력 API와 분리한다. */
+    public LastChoice compare(Price observed) {
         require("BUY".equals(intent) && (change == null || !change.pending() && !change.declined()));
         if (price.equals(observed)) {
             return this;
         }
-        boolean pending = Boolean.FALSE.equals(humanConfirms) && (observed.orderTotalKrw() > price.orderTotalKrw() || observed.chargeKrw() > price.chargeKrw());
+        boolean pending = observed.orderTotalKrw() > price.orderTotalKrw() || observed.chargeKrw() > price.chargeKrw();
         return new LastChoice(revision + 1, expiresAt, optionsOpened, selection, null, terms, pending ? price : observed, intent, new Change(price, observed, pending, false), null, tab, reopening, consents, null, false, chosenAt);
     }
 

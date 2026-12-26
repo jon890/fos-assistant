@@ -93,6 +93,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import tools.jackson.databind.JsonNode;
@@ -506,29 +507,83 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     void recordsObservedOrder() {
         choose(2000);
         var observed = new Order(id, onlyCard().lastChoice().revision(), "컵 (화이트)", "가게 본점", List.of("흰색"), List.of(), 1,
-            1800, "가족카드 1234", "집 기본", 18900, 17100, true);
+            2000, "가족카드 1234", "집 기본", 18900, 16900, true);
         assertThat(click(observed, true)).isTrue();
         var attempt = flow().choice().current();
         assertThat(attempt.product()).isEqualTo("컵 (화이트)");
         assertThat(attempt.store()).isEqualTo("가게 본점");
         assertThat(attempt.options()).containsExactly("흰색");
         assertThat(attempt.quantity()).isEqualTo(1);
-        assertThat(attempt.pointsKrw()).isEqualTo(1800);
+        assertThat(attempt.pointsKrw()).isEqualTo(2000);
         assertThat(attempt.card()).isEqualTo("가족카드 1234");
         assertThat(attempt.destination()).isEqualTo("집 기본");
         assertThat(clicks).hasValue(1);
     }
 
 
-    @Test
-    @DisplayName("인증 여부를 모르면 금액이 올라가도 변경을 알리고 한 번 제출한다")
-    void increaseWithUnknownAuthentication() {
+    /** 결제를 사람이 확정하는지에 대한 비서의 답만 바꾼 주문이다. 모르면 비운다. */
+    private Order raised(long total, long charge, Boolean humanConfirms) {
+        return new Order(id, onlyCard().lastChoice().revision(), "컵", "가게", List.of(), List.of(), 1, total - charge, CARD, "집", total, charge, humanConfirms);
+    }
+
+
+    @ParameterizedTest(name = "사람이 확정하는 결제라는 비서의 답={0}")
+    @NullSource
+    @ValueSource(booleans = {true, false})
+    @DisplayName("첫 제출에서 1원이라도 오르면 누르지 않고 확인을 기다리며, 받으면 새 금액으로 한 번만 누른다")
+    void raisedFirstSubmissionWaits(Boolean humanConfirms) {
         choose(0);
-        var order = new Order(id, onlyCard().lastChoice().revision(), "컵", "가게", List.of(), List.of(), 1, 0, CARD, "집", 19400, 19400, null);
-        assertThat(click(order, false)).isTrue();
-        assertThat(onlyCard().lastChoice().change()).isNotNull();
-        assertThat(flow().choice().current().chargeKrw()).isEqualTo(19400);
+        assertThat(click(raised(18901, 18901, humanConfirms), true)).isFalse();
+        assertThat(onlyCard().lastChoice().stage()).isEqualTo(ChoiceStage.PRICE);
+        assertThat(click(raised(18901, 18901, humanConfirms), true)).as("확인을 기다리는 동안").isFalse();
+        assertThat(click(null, false)).as("일반 조작").isFalse();
+        assertThat(clicks).hasValue(0);
+        assertThat(actions.findPaymentRoots(user.id(), conversationId())).isEmpty();
+
+        offers.confirmPrice(user, id, onlyCard().lastChoice().revision(), true);
+
+        assertThat(click(raised(18901, 18901, humanConfirms), true)).isTrue();
+        assertThat(click(raised(18901, 18901, humanConfirms), true)).as("이미 제출한 뒤").isFalse();
+        assertThat(flow().choice().current().orderTotalKrw()).isEqualTo(18901);
         assertThat(clicks).hasValue(1);
+    }
+
+
+    @ParameterizedTest(name = "사람이 확정하는 결제라는 비서의 답={0}")
+    @NullSource
+    @ValueSource(booleans = {true, false})
+    @DisplayName("주문 합계는 그대로이고 청구액만 1원 올라도 확인을 기다리고, 거절하면 누르지 않는다")
+    void raisedChargeOnlyWaits(Boolean humanConfirms) {
+        choose(2000);
+        assertThat(click(raised(18900, 16901, humanConfirms), true)).isFalse();
+        assertThat(onlyCard().lastChoice().stage()).isEqualTo(ChoiceStage.PRICE);
+
+        offers.confirmPrice(user, id, onlyCard().lastChoice().revision(), false);
+
+        assertThat(click(raised(18900, 16901, humanConfirms), true)).isFalse();
+        assertThat(clicks).hasValue(0);
+    }
+
+
+    @ParameterizedTest(name = "사람이 확정하는 결제라는 비서의 답={0}")
+    @NullSource
+    @ValueSource(booleans = {true, false})
+    @DisplayName("인증이 만료돼 다시 누를 때도 1원이라도 오르면 확인을 기다리고, 받으면 한 번만 다시 누른다")
+    void raisedRetryWaits(Boolean humanConfirms) {
+        choose(0);
+        assertThat(click(order("컵", 0, 18900, true), true)).isTrue();
+        empty(expired());
+        assertThat(click(raised(18901, 18901, humanConfirms), true)).isFalse();
+        assertThat(onlyCard().lastChoice().stage()).isEqualTo(ChoiceStage.PRICE);
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.REOPENING);
+        assertThat(clicks).hasValue(1);
+
+        offers.confirmPrice(user, id, onlyCard().lastChoice().revision(), true);
+
+        assertThat(click(raised(18901, 18901, humanConfirms), true)).isTrue();
+        assertThat(click(raised(18901, 18901, humanConfirms), true)).as("이미 다시 제출한 뒤").isFalse();
+        assertThat(flow().choice().attempts()).extracting(a -> a.orderTotalKrw()).containsExactly(18900L, 18901L);
+        assertThat(clicks).hasValue(2);
     }
 
 
@@ -592,7 +647,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     @Test
-    @DisplayName("즉시 결제에서 인상 뒤 다시 오르면 또 확인받고 거절하면 제출하지 않는다")
+    @DisplayName("금액이 오른 뒤 다시 오르면 또 확인받고 거절하면 제출하지 않는다")
     void immediateIncrease() {
         choose(0);
         assertThat(click(order("컵", 0, 19400, false), false)).isFalse();
@@ -605,18 +660,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     @Test
-    @DisplayName("인증에서 확정할 수 있는 인상은 앞뒤 금액을 저장하고 한 번 누른다")
-    void increaseWithAuthentication() {
-        choose(0);
-        assertThat(click(order("컵", 0, 19400, true), true)).isTrue();
-        assertThat(onlyCard().lastChoice().change()).isNotNull();
-        assertThat(flow().choice().current().orderTotalKrw()).isEqualTo(19400);
-        assertThat(clicks).hasValue(1);
-    }
-
-
-    @Test
-    @DisplayName("즉시 결제에서 금액이 내려가면 안내를 저장한 뒤 한 번 누른다")
+    @DisplayName("금액이 내려가면 확인을 묻지 않고 안내를 저장한 뒤 한 번 누른다")
     void decrease() {
         choose(0);
         assertThat(click(order("컵", 0, 18400, false), false)).isTrue();

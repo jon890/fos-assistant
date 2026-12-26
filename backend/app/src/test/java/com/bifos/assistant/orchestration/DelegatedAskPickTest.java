@@ -369,7 +369,7 @@ class DelegatedAskPickTest extends SubtaskTestSupport {
         UUID offer = showCandidates(line);
         choosePurchase(line, offer);
         AgentExecution caller = executions.findById(line.currentExecutionId()).orElseThrow();
-        lastChoices.compare(caller, offer, 4, new LastChoice.Price(19900, 19900), false);
+        lastChoices.compare(caller, offer, 4, new LastChoice.Price(19900, 19900));
         offers.confirmPrice(dad, offer, 5, true);
         Long root = submitted(line, offer);
         transactions.executeWithoutResult(status -> {
@@ -422,7 +422,7 @@ class DelegatedAskPickTest extends SubtaskTestSupport {
         eventually(() -> runs(line).size() == 2 && !line.currentExecutionId().equals(row(workId, 0).currentExecutionId()), "마지막 선택으로 이어 간다");
         markPurchase();
         AgentExecution caller = executions.findById(row(workId, 0).currentExecutionId()).orElseThrow();
-        lastChoices.compare(caller, offer, 4, new LastChoice.Price(19900, 19900), false);
+        lastChoices.compare(caller, offer, 4, new LastChoice.Price(19900, 19900));
         Long askId = open(line, DESTINATION);
         release("2");
         eventually(() -> status() == SubtaskStatus.PAUSED, "금액과 배송지를 기다려 멈춘다");
