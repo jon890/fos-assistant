@@ -1,12 +1,4 @@
 export const MINIMUM_BUN_VERSION = [1, 4, 5] as const;
-export const PROXY_ENVIRONMENT_KEYS = [
-  "HTTP_PROXY",
-  "HTTPS_PROXY",
-  "ALL_PROXY",
-  "http_proxy",
-  "https_proxy",
-  "all_proxy",
-] as const;
 export const TOKEN_URL = "https://oauth2.googleapis.com/token";
 export const API_BASE = "https://gmail.googleapis.com/gmail/v1/users/me";
 /** 첨부가 든 메일은 JSON 본문이 아니라 올리기 주소로 보낸다. */
