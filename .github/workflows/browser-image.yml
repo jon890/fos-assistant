@@ -10,6 +10,8 @@ on:
   pull_request:
     paths:
       - 'browser-image/**'
+      # 문서는 이미지에 들어가지 않는다.
+      - '!browser-image/docs/**'
       - 'backend/core/src/main/java/com/bifos/assistant/browser/application/PageReadScript.java'
       - '.github/workflows/browser-image.yml'
   schedule:

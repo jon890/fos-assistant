@@ -202,7 +202,8 @@ async function connectors(root: string, external: string[]) {
       );
       continue;
     }
-    if (!stat.isDirectory() || modules.has(name)) continue;
+    // root 의 docs/ 는 여러 플러그인에 걸친 결정을 두는 저장소 문서다.
+    if (!stat.isDirectory() || modules.has(name) || name === DOCS_DIR) continue;
     requireValue(/^[a-z][a-z0-9-]*$/.test(name), "INVALID_CONNECTOR_ID");
     const dir = join(root, name);
     const { id, entry } = await source(dir, name);
