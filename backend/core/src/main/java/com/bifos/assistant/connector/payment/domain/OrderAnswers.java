@@ -6,6 +6,7 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.BiPredicate;
 import java.util.stream.Stream;
 
 /**
@@ -56,11 +57,23 @@ public record OrderAnswers(Long askedCard, Instant askedAt, List<Seen> asked, Li
     }
 
 
+    /** 줄마다 하나씩 짝짓고 남은 줄이다. 똑같은 줄부터 짝지어, 같은 날의 다른 주문이 덜 보이던 줄을 대신하지 않게 한다. */
     private List<Seen> notIn(List<Seen> lines, ZoneId zone) {
         List<Seen> left = new ArrayList<>(lines);
-        // 똑같은 줄부터 짝짓는다. 같은 날 같은 금액의 다른 주문이 날짜만 보이던 줄을 대신하지 않게 한다
-        List<Seen> changed = unasked.stream().filter(line -> !left.remove(line)).toList();
-        return changed.stream().filter(line -> left.stream().filter(seen -> seen.sameDay(line, zone)).findFirst().map(left::remove).isEmpty()).toList();
+        List<Seen> missing = unpaired(unasked, left, Seen::equals);
+        missing = unpaired(missing, left, (before, now) -> before.on() != null && Objects.equals(before.amountKrw(), now.amountKrw()) && before.sameDay(now, zone));
+        // 목록에 없던 금액을 상세에서 채워 왔을 수 있다
+        return unpaired(missing, left, (before, now) -> before.amountKrw() == null && before.sameDay(now, zone));
+    }
+
+
+    /** 짝지은 줄은 {@code left} 에서 뺀다. */
+    private static List<Seen> unpaired(List<Seen> lines, List<Seen> left, BiPredicate<Seen, Seen> same) {
+        List<Seen> missing = new ArrayList<>();
+        for (Seen line : lines) {
+            left.stream().filter(now -> same.test(line, now)).findFirst().ifPresentOrElse(left::remove, () -> missing.add(line));
+        }
+        return missing;
     }
 
 
@@ -108,9 +121,14 @@ public record OrderAnswers(Long askedCard, Instant askedAt, List<Seen> asked, Li
         }
 
 
-        /** 날짜만 보이던 줄이 시각까지 보이게 된 것일 수 있는가. 금액과 날짜가 같을 때만 그렇게 본다. */
-        private boolean sameDay(Seen dateOnly, ZoneId zone) {
-            return dateOnly.on != null && Objects.equals(amountKrw, dateOnly.amountKrw) && dateOnly.on.equals(at == null ? on : LocalDate.ofInstant(at, zone));
+        private boolean sameDay(Seen other, ZoneId zone) {
+            LocalDate day = day(zone);
+            return day != null && day.equals(other.day(zone));
+        }
+
+
+        private LocalDate day(ZoneId zone) {
+            return at == null ? on : LocalDate.ofInstant(at, zone);
         }
     }
 }
