@@ -28,7 +28,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -78,13 +77,6 @@ class FollowUpFirstOpenMysqlTest {
     @BeforeEach
     void setUp() {
         fixture = new FinishedWorkFixture(jdbc, users, agents, conversations, executions, messages);
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        jdbc.update("DELETE FROM decision_feedback_event WHERE user_id IN (SELECT user_id FROM follow_up WHERE title = ?)", TITLE);
-        fixture.cleanup();
     }
 
 
