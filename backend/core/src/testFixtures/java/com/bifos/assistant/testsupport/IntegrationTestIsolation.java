@@ -89,8 +89,10 @@ public class IntegrationTestIsolation implements BeforeEachCallback, AfterEachCa
 
 
     @Override
-    public void beforeEach(ExtensionContext context) {
+    public void beforeEach(ExtensionContext context) throws InterruptedException {
         ApplicationContext applicationContext = SpringExtension.getApplicationContext(context);
+        // 기동하며 띄운 평가 DB 접속이 끝난 뒤 검사를 시작한다
+        applicationContext.getBean(TrackingBackgroundTasks.class).awaitIdle(IDLE_LIMIT);
         reset(applicationContext);
         nameProfileDefault(applicationContext);
         apply(applicationContext, overridesOf(context.getRequiredTestClass()));

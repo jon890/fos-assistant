@@ -109,12 +109,12 @@ import com.bifos.assistant.quality.domain.EvalResult;
 import com.bifos.assistant.quality.domain.EvalResult.ItemResult;
 import com.bifos.assistant.quality.domain.QualityRun;
 import com.bifos.assistant.quality.domain.type.QualityRunKind;
-import com.bifos.assistant.quality.domain.type.QualityRunStatus;
 import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
 import com.bifos.assistant.quality.domain.type.CardAction;
 import com.bifos.assistant.quality.domain.type.EvalCleanupOutcome;
 import com.bifos.assistant.quality.domain.type.EvalItemStatus;
-import com.bifos.assistant.quality.infra.QualityRunRepository;
+import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
+import org.springframework.transaction.support.TransactionTemplate;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.config.LiveProperties;
@@ -162,7 +162,7 @@ class EvalRunnerTest {
 
     private final EvalRuns runs = mock(EvalRuns.class);
     private final ScenarioMeaningJudge meaningJudge = mock(ScenarioMeaningJudge.class);
-    private final QualityRunRepository rows = mock(QualityRunRepository.class);
+    private final EvalRunStore rows = mock(EvalRunStore.class);
     private final EvalCleaner cleaner = mock(EvalCleaner.class);
     private final DeployCheckCleaner conversations = mock(DeployCheckCleaner.class);
     private final DeployCheckObserver observer = mock(DeployCheckObserver.class);
@@ -223,6 +223,7 @@ class EvalRunnerTest {
         Conversation conversation = mock(Conversation.class);
         when(conversation.id()).thenReturn(CONVERSATION);
         when(conversation.publicId()).thenReturn(UUID.randomUUID());
+        when(runs.openConversation(any(), anyBoolean(), any())).thenAnswer(call -> call.<Supplier<Conversation>>getArgument(2).get());
         when(chat.startEmpty(any(), eq("eval-primary"))).thenReturn(conversation);
         when(driver.send(any(), eq(CONVERSATION), any(), anyList(), any(), any())).thenReturn(TurnOutcome.DONE);
         when(driver.waitUntil(any(), any())).thenReturn(true);
@@ -238,9 +239,9 @@ class EvalRunnerTest {
         when(card.publicId()).thenReturn(CARD);
         answer("지울게요", "mcp__fos_assistant__task_delete");
         // 줄을 끝낼 때 읽는 평가 줄이다. 적은 문항을 반영해 끝내기가 돌린 문항을 NOT_RUN 으로 덮지 않게 한다
-        QualityRun row = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, null, 1, EvalResult.started(null, List.of("b")), Instant.now());
+        QualityRun row = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, 1, EvalResult.started(null, List.of("b")), Instant.now());
         when(rows.findById(RUN)).thenReturn(Optional.of(row));
-        when(rows.findByKindAndStatus(QualityRunKind.EVAL, QualityRunStatus.RUNNING)).thenReturn(List.of(row));
+        when(rows.findRunning(QualityRunKind.EVAL)).thenReturn(List.of(row));
         doAnswer(invocation -> {
             row.recordEval(row.evalResult().withItem(invocation.getArgument(1)));
             return null;
@@ -370,7 +371,7 @@ class EvalRunnerTest {
         QualityRunSlot slot = mock(QualityRunSlot.class);
         when(slot.underLock(any())).thenAnswer(call -> call.<Supplier<?>>getArgument(0).get());
         EvalRuns restarted = new EvalRuns(rows, users, slot, Clock.systemUTC(), mock(QualityModelCalls.class), mock(ConversationWriter.class),
-            mock(EvalResponseTimes.class));
+            mock(EvalResponseTimes.class), mock(TransactionTemplate.class));
         QualityRun row = rows.findById(RUN).orElseThrow();
         List<String> whileWaiting = new ArrayList<>();
         when(observer.delegationSettled(CONVERSATION)).thenReturn(true, false);
@@ -783,7 +784,7 @@ class EvalRunnerTest {
     @DisplayName("실행기가 도중에 멈추면 돌지 못한 문항을 NOT_RUN 으로 적고 줄을 실패로 끝낸다")
     void stoppedRunRecordsUnrunQuestionsAndFails() {
         when(evaluationUsers.primaryAgent(any())).thenReturn(Optional.empty());
-        QualityRun row = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, null, 1, EvalResult.started(null, List.of("answer-quality")),
+        QualityRun row = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, 1, EvalResult.started(null, List.of("answer-quality")),
             Instant.now());
         when(rows.findById(RUN)).thenReturn(Optional.of(row));
         EvalQuestion question = new EvalQuestion("shop-vacuum", "쇼핑", List.of(new EvalTurn("청소기 추천해 줘", null, null)), EvalExpect.NONE, true);
@@ -1013,7 +1014,7 @@ class EvalRunnerTest {
         EvalQuestion second = question("task-delete");
         ItemResult firstResult = new ItemResult("b", "task-create", EvalItemStatus.FAILED, "ENVIRONMENT", List.of(), 0, Instant.now(),
             CONVERSATION, null, List.of(), false);
-        QualityRun row = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, null, 2,
+        QualityRun row = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, 2,
             EvalResult.started(null, List.of("b")).withItem(firstResult), Instant.now());
         when(rows.findById(RUN)).thenReturn(Optional.of(row));
 
@@ -1175,7 +1176,7 @@ class EvalRunnerTest {
     void judgesAnswerQualityQuestion() {
         answer("환율은 1,400원이에요.\n\n### 출처\n\n- [한국은행](https://example.org/a)", "web_search");
         when(linkOpener.open(List.of("https://example.org/a"))).thenReturn(Map.of("https://example.org/a", LinkState.OPEN));
-        QualityRun row = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, null, 1, EvalResult.started(null, List.of("answer-quality")),
+        QualityRun row = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, 1, EvalResult.started(null, List.of("answer-quality")),
             Instant.now());
         when(rows.findById(RUN)).thenReturn(Optional.of(row));
         doAnswer(invocation -> {

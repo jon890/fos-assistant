@@ -49,7 +49,6 @@ class EntityJsonColumnTest {
     private static final Map<String, String> CONVERTERS = Map.ofEntries(
         Map.entry("StoredActionBodyConverter", "JSON 이 아니다. 암호문이 들고 승인 본문을 해시로 대조해 한 글자도 바꾸지 않는다"),
         Map.entry("ServerSecretMetaConverter", "부가 값이 깨져도 비밀값은 읽어야 한다. JSON 매핑은 줄 전체를 읽지 못한다"),
-        Map.entry("QualityResultConverter", "JSON 을 읽지 않는다. 모양을 같은 줄의 kind 가 정해 칸의 타입만으로 읽을 수 없다"),
         Map.entry("SentPartsConverter", "아직 옮기지 않았다. 읽지 못한 값은 칸이 없는 것으로 읽어 대화 이력을 막지 않는다"),
         Map.entry("ConnectionFieldsConverter", "아직 옮기지 않았다. 열의 길이를 넘으면 에이전트 기록을 버리고 원문을 예외에 싣지 않는다"),
         Map.entry("ListedToolsConverter", "아직 옮기지 않았다. ConnectionFieldsConverter 와 같은 줄의 칸이다"),

@@ -5,11 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ConnectorActionExecution;
 import com.bifos.assistant.crypto.domain.entity.ServerSecret;
-import com.bifos.assistant.quality.domain.EvalResult;
-import com.bifos.assistant.quality.domain.QualityRun;
-import com.bifos.assistant.quality.domain.type.QualityRunKind;
-import com.bifos.assistant.quality.domain.type.QualityRunStatus;
-import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
@@ -63,7 +58,6 @@ class JsonColumnStorageTest {
     @DisplayName("저장된 글을 읽기만 하면 모르는 칸이 있거나 깨졌어도 UPDATE 가 없고 글이 그대로다")
     void readingDoesNotUpdate() {
         String secret = row(ServerSecret.class).name();
-        Long quality = row(QualityRun.class).id();
         Long action = row(ConnectorActionExecution.class).actionId();
         for (List<String> texts : List.of(
             List.of("{\"clientId\":\"demo\",\"later\":1}", ARGS),
@@ -77,7 +71,6 @@ class JsonColumnStorageTest {
                 entityManager.find(ServerSecret.class, secret);
                 entityManager.find(ConnectorAction.class, action);
                 entityManager.find(ConnectorActionExecution.class, action);
-                entityManager.find(QualityRun.class, quality);
             });
 
             assertThat(updates).isZero();
@@ -89,22 +82,18 @@ class JsonColumnStorageTest {
 
 
     @Test
-    @DisplayName("다른 칸을 고쳐 저장해도 승인 인자와 품질 결과의 저장된 글은 그대로다")
+    @DisplayName("다른 칸을 고쳐 저장해도 승인 인자의 저장된 글은 그대로다")
     void otherChangesKeepStoredText() {
         Long action = row(ConnectorActionExecution.class).actionId();
-        Long quality = row(QualityRun.class).id();
         jdbc.update("UPDATE connector_action SET args_json = ? WHERE id = ?", ARGS, action);
-        jdbc.update("UPDATE quality_run SET result_json = ? FORMAT JSON WHERE id = ?", "[{\"later\":1}]", quality);
         entityManager.clear();
 
         long updates = updatesWhile(() -> {
             entityManager.find(ConnectorAction.class, action).sealResult("changed", null);
-            entityManager.find(QualityRun.class, quality).finish(QualityRunStatus.PASSED, NOW);
         });
 
-        assertThat(updates).isEqualTo(2);
+        assertThat(updates).isEqualTo(1);
         assertThat(text("SELECT args_json FROM connector_action WHERE id = ?", action)).isEqualTo(ARGS);
-        assertThat(text("SELECT result_json FROM quality_run WHERE id = ?", quality)).isEqualTo("[{\"later\":1}]");
     }
 
 
@@ -113,38 +102,20 @@ class JsonColumnStorageTest {
     void equalValueDoesNotUpdate() {
         String secret = row(ServerSecret.class).name();
         Long action = row(ConnectorActionExecution.class).actionId();
-        QualityRun eval = QualityRun.startEval(fixture.user().groupId(), QualityRunTrigger.PIPELINE, fixture.user().id(), 1,
-            EvalResult.started("HIGH", List.of("demo")), NOW);
-        entityManager.persist(eval);
-        entityManager.flush();
         jdbc.update("UPDATE server_secret SET meta_json = ? WHERE name = ?", "{\"appSlug\":\"app\",\"clientId\":\"demo\"}", secret);
         jdbc.update("UPDATE connector_action SET args_json = ? WHERE id = ?", ARGS, action);
         entityManager.clear();
 
-        assertThat(updatesWhile(() -> write(secret, action, eval.id(), "demo", ARGS, "HIGH"))).isZero();
-        assertThat(updatesWhile(() -> write(secret, action, eval.id(), "other", ARGS + " ", "MEDIUM"))).isEqualTo(3);
+        assertThat(updatesWhile(() -> write(secret, action, "demo", ARGS))).isZero();
+        assertThat(updatesWhile(() -> write(secret, action, "other", ARGS + " "))).isEqualTo(2);
         assertThat(text("SELECT args_json FROM connector_action WHERE id = ?", action)).isEqualTo(ARGS + " ");
     }
 
 
-    @Test
-    @DisplayName("결과를 적지 않은 평가 줄은 빈 결과로 읽는다")
-    void readsMissingQualityResult() {
-        QualityRun run = QualityRun.start(fixture.user().groupId(), QualityRunKind.EVAL, QualityRunTrigger.PIPELINE, fixture.user().id(), NOW);
-        entityManager.persist(run);
-        entityManager.flush();
-        entityManager.clear();
-
-        assertThat(text("SELECT result_json FROM quality_run WHERE id = ?", run.id())).isNull();
-        assertThat(entityManager.find(QualityRun.class, run.id()).evalResult().items()).isEmpty();
-    }
-
-
-    private void write(String secret, Long action, Long eval, String clientId, String args, String tier) {
+    private void write(String secret, Long action, String clientId, String args) {
         ServerSecret row = entityManager.find(ServerSecret.class, secret);
         row.seal(row.kekId(), row.sealedValue(), row.prefix(), Map.of("clientId", clientId, "appSlug", "app"), row.updatedBy());
         entityManager.find(ConnectorAction.class, action).sealArgs(args, null);
-        entityManager.find(QualityRun.class, eval).recordEval(EvalResult.started(tier, List.of("demo")));
     }
 
 

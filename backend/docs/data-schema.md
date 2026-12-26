@@ -43,6 +43,7 @@ H2 로 도는 검사를 모두 통과해도 운영 MySQL 에서 실패할 수 �
 운영과 테스트는 `spring.flyway.out-of-order=true` 로 낮은 시각 버전이 나중에 머지되어도 적용한다. 이 설정을 끄면 늦게 머지된 낮은 버전이 적용되지 않는다.
 서로 의존하는 마이그레이션은 한 PR 에 두고, 의존하는 파일의 시각을 더 크게 정한다. 다른 PR 의 미적용 스키마에 기대는 SQL 은 만들지 않는다.
 적용된 파일을 고치지 않는 규칙은 [rule-50](../../docs/code-rules/rule-50.md) 이 갖는다.
+평가 DB 의 마이그레이션은 `backend/quality/src/main/resources/db/eval-migration/` 에 두고 같은 버전 규칙을 따른다. 그 DB 의 계정에는 표를 지우는 권한이 없어 `DROP` 을 쓰지 않는다. 적용은 Spring Boot 가 아니라 접속한 뒤 `EvalDatabase` 가 한다.
 검사는 `node scripts/checks/check-migration-versions.mjs [기준 ref]` 가 하고, 무엇을 어느 기준과 비교하는지는 그 스크립트와 CI 가 갖는다.
 
 #### 기준 스냅샷
@@ -303,7 +304,7 @@ Hermes는 대역을 쓰며 실제 파일 원본과 외부 서비스는 이 검�
 | 예약 작업 | [task](../core/src/main/java/com/bifos/assistant/task/domain/Task.java), [task_run](../core/src/main/java/com/bifos/assistant/task/domain/TaskRun.java) |
 | 먼저 살펴보기 | [proactive_check](../core/src/main/java/com/bifos/assistant/proactive/check/domain/ProactiveCheck.java), [knowledge_seed](../core/src/main/java/com/bifos/assistant/proactive/seed/domain/entity/KnowledgeSeed.java) |
 | 제안에 대한 반응 | [decision_feedback_event](../core/src/main/java/com/bifos/assistant/feedback/domain/entity/FeedbackEvent.java) |
-| 품질 확인 | [quality_run](../quality/src/main/java/com/bifos/assistant/quality/domain/QualityRun.java), [quality_model_call](../quality/src/main/java/com/bifos/assistant/quality/domain/QualityModelCall.java) |
+| 품질 확인의 호출 순번 | [quality_model_call](../quality/src/main/java/com/bifos/assistant/quality/domain/QualityModelCall.java) |
 | 배포 받지 않기 | [deploy_pause](../core/src/main/java/com/bifos/assistant/deploy/domain/entity/DeployPause.java) |
 | 암호화 key 와 서버 비밀값 | [user_data_key](../shared/src/main/java/com/bifos/assistant/crypto/domain/entity/UserDataKey.java), [server_secret](../shared/src/main/java/com/bifos/assistant/crypto/domain/entity/ServerSecret.java) |
 
@@ -1313,13 +1314,19 @@ action을 지우면 실행 내용도 지운다.
 
 ## 품질 확인 표
 
-### quality_run
+평가, 시나리오, 배포 뒤 확인의 기록은 비서 DB 가 아니라 평가 DB 에 있다. 이름과 계정이 다르고 두 DB 사이에 외래 키가 없다. 표와 칸은 `backend/quality/src/main/resources/db/eval-migration/` 이, 두 DB 에 쓰는 순서는 [평가 DB 설계](../../docs/features/admin/admin-eval-service/design.md#평가-db) 가 갖는다.
 
-배포 뒤 확인, 묶음 평가, 시나리오 확인 한 번이 한 줄이다. 엔티티는 [`QualityRun`](../quality/src/main/java/com/bifos/assistant/quality/domain/QualityRun.java) 다.
+### eval_run
+
+평가 DB 의 표다. 배포 뒤 확인, 묶음 평가, 시나리오 확인 한 번이 한 줄이다. JPA 엔티티가 아니라 [`EvalRunStore`](../quality/src/main/java/com/bifos/assistant/quality/store/infra/repository/EvalRunStore.java) 가 [`QualityRun`](../quality/src/main/java/com/bifos/assistant/quality/domain/QualityRun.java) 으로 읽고 쓴다.
+
+### eval_item
+
+평가 DB 의 표다. 묶음 평가의 문항 하나를 한 번 돌린 결과가 한 줄이다. `detail` 이 원본이고 나머지 칸은 거기서 뽑는다.
 
 ### quality_model_call
 
-도는 묶음 평가와 시나리오의 모델 호출 순번이나 턴 종료 하나가 한 줄이다. 엔티티는 [`QualityModelCall`](../quality/src/main/java/com/bifos/assistant/quality/domain/QualityModelCall.java) 다.
+도는 묶음 평가와 시나리오의 모델 호출 순번이나 턴 종료 하나가 한 줄이다. `run_public_id` 는 평가 DB 의 `eval_run.public_id` 이고 외래 키가 없다. 평가를 끝내며 비운다. 엔티티는 [`QualityModelCall`](../quality/src/main/java/com/bifos/assistant/quality/domain/QualityModelCall.java) 다.
 
 ## 배포 받지 않기 표
 

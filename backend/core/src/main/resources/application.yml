@@ -597,6 +597,15 @@ assistant:
       settle: 24h
       retry-window: 30m
       reorder-window: 24h
+  eval-db:
+    # 평가 결과를 두는 DB 다. 비서 DB 와 이름과 계정이 다르다(docs/features/admin/admin-eval-service/design.md 의 「평가 DB」).
+    # 비우거나 닿지 못해도 비서는 그대로 뜨고 평가 주소만 503 이다
+    url: ${EVAL_DB_URL:}
+    username: ${EVAL_DB_USERNAME:}
+    password: ${EVAL_DB_PASSWORD:}
+    # 닿지 못했을 때 다시 붙어 보는 간격과, 연결 하나를 기다리는 상한
+    retry-interval: 10s
+    connect-timeout: 5s
   pricing:
     # models.dev 가격표 파일의 경로. 백엔드가 이 파일을 받아 바꾸므로 그 디렉터리는 쓸 수 있어야 한다.
     # 비우면 받지도 않고 실행 비용을 비워 둔다. 파일이 없거나 읽히지 않아도 기동은 계속한다

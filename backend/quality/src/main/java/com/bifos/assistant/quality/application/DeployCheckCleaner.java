@@ -2,7 +2,12 @@ package com.bifos.assistant.quality.application;
 
 import com.bifos.assistant.chat.artifact.application.ArtifactVaultFinder;
 import com.bifos.assistant.chat.artifact.application.ArtifactVaultService;
+import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.domain.RunSession;
+import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
+import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.turn.application.ChatService;
+import com.bifos.assistant.quality.store.infra.EvalDatabase;
 import com.bifos.assistant.memory.application.MemoryCaptureService;
 import com.bifos.assistant.memory.application.MemoryForgetting;
 import com.bifos.assistant.memory.application.MemoryService;
@@ -16,7 +21,7 @@ import com.bifos.assistant.quality.domain.FeatureResult;
 import com.bifos.assistant.quality.domain.QualityRun;
 import com.bifos.assistant.quality.domain.type.QualityRunKind;
 import com.bifos.assistant.quality.domain.type.QualityRunStatus;
-import com.bifos.assistant.quality.infra.QualityRunRepository;
+import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
@@ -31,14 +36,12 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.boot.context.event.ApplicationReadyEvent;
-import org.springframework.context.event.EventListener;
-import org.springframework.core.annotation.Order;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -51,7 +54,7 @@ import org.springframework.stereotype.Component;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-class DeployCheckCleaner {
+public class DeployCheckCleaner {
 
     private final ChatService chat;
     private final ArtifactVaultService vault;
@@ -60,7 +63,9 @@ class DeployCheckCleaner {
     private final MemoryCaptureService captures;
     private final MemoryForgetting forgetting;
     private final EvaluationUserService evaluationUsers;
-    private final QualityRunRepository runs;
+    private final EvalRunStore runs;
+    private final EvalDatabase database;
+    private final ConversationRepository conversations;
     private final TaskService tasks;
     private final DeployCheckRuns runWrites;
     private final LiveProperties<QualityProperties> properties;
@@ -72,7 +77,7 @@ class DeployCheckCleaner {
      *
      * @return 지웠거나 이미 없으면 참. 실패하면 경고 로그만 남기고 거짓이다
      */
-    boolean dropConversation(CurrentUser evaluation, Long conversationId) {
+    public boolean dropConversation(CurrentUser evaluation, Long conversationId) {
         try {
             for (Long id : vaultFinder.putIdsOf(evaluation.id(), conversationId)) {
                 vault.delete(evaluation.id(), id);
@@ -178,30 +183,50 @@ class DeployCheckCleaner {
 
 
     /**
-     * 서버가 다시 떠 끊긴 확인이 남긴 예약 작업을 보관 처리한다. 두면 모델 고정 없이 한 번 발화한다. 끊긴 확인을 끝내는 {@link DeployCheckRuns#interruptRunning}
-     * 보다 먼저 돈다.
+     * 서버가 다시 떠 끊긴 확인이 남긴 예약 작업을 보관 처리하고, 기능 결과에 번호를 적기 전에 멈춘 대화를 지운다. 작업을 두면 모델 고정 없이 한 번 발화한다. 끊긴 확인을
+     * 끝내는 {@link DeployCheckRuns#interruptRunning} 보다 먼저, 도는 평가가 하나도 없을 때 돈다.
      */
-    @EventListener(ApplicationReadyEvent.class)
-    @Order(0)
-    void archiveLeftTasks() {
-        for (QualityRun run : runs.findByKindAndStatus(QualityRunKind.DEPLOY_CHECK, QualityRunStatus.RUNNING)) {
+    public void cleanInterrupted() {
+        for (QualityRun run : runs.findRunning(QualityRunKind.DEPLOY_CHECK)) {
             try {
-                evaluationUsers.find(run.groupId()).map(EvaluationUserService::asCurrentUser).ifPresent(evaluation -> tasks.list(evaluation).stream()
-                    .map(TaskDetail::task)
-                    .filter(task -> DeployCheckItems.TASK_TITLE.equals(task.title()))
-                    .forEach(task -> tasks.archive(evaluation, task.publicId())));
+                evaluationUsers.find(run.groupId()).map(EvaluationUserService::asCurrentUser).ifPresent(evaluation -> {
+                    tasks.list(evaluation).stream()
+                        .map(TaskDetail::task)
+                        .filter(task -> DeployCheckItems.TASK_TITLE.equals(task.title()))
+                        .forEach(task -> tasks.archive(evaluation, task.publicId()));
+                    dropUnrecorded(evaluation, run);
+                });
             } catch (RuntimeException ex) {
-                log.warn("끊긴 배포 뒤 확인의 예약 작업을 보관 처리하지 못했다 runId={}", run.id(), ex);
+                log.warn("끊긴 배포 뒤 확인이 남긴 것을 정리하지 못했다 runId={}", run.id(), ex);
             }
         }
+    }
+
+
+    /** 확인을 시작한 뒤 연 평가 사용자의 보통 대화 가운데 결과에도 없고 평가나 시나리오의 session 도 아닌 것이다. 그룹에 도는 확인은 하나라 이 확인의 것이다. */
+    private void dropUnrecorded(CurrentUser evaluation, QualityRun run) {
+        Set<UUID> recorded = new HashSet<>();
+        run.results().stream().map(FeatureResult::conversationPublicId).filter(Objects::nonNull).forEach(recorded::add);
+        conversations.findByUserIdAndPurposeAndDeletedAtIsNullAndCreatedAtGreaterThanEqual(evaluation.id(), ConversationPurpose.CHAT, run.startedAt())
+            .stream()
+            .filter(conversation -> !recorded.contains(conversation.publicId()))
+            .filter(conversation -> RunSession.qualityRunOf(conversation.hermesRootSessionId()) == null)
+            .map(Conversation::id)
+            .forEach(conversationId -> {
+                forgetCaptured(evaluation, conversationId);
+                dropConversation(evaluation, conversationId);
+            });
     }
 
 
     /** 보관 기간이 지난 실패 기능의 평가 대화를 지우고, 그 줄의 대화·실행 링크를 비운다. 줄과 숫자는 남는다. */
     @Scheduled(cron = "${assistant.quality.cleanup-cron}")
     void sweepExpired() {
+        if (!database.open()) {
+            return;
+        }
         Instant before = clock.instant().minus(properties.current().linkRetention());
-        for (QualityRun run : runs.findByKindAndStatusAndStartedAtBefore(QualityRunKind.DEPLOY_CHECK, QualityRunStatus.FAILED, before)) {
+        for (QualityRun run : runs.findStartedBefore(QualityRunKind.DEPLOY_CHECK, QualityRunStatus.FAILED, before)) {
             List<UUID> conversations = run.results().stream()
                 .map(FeatureResult::conversationPublicId)
                 .filter(publicId -> publicId != null)
