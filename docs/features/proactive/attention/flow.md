@@ -220,7 +220,7 @@ flowchart TD
 
 「한 실행」 은 호출의 origin 실행이다. 그 실행이 부른 하위 에이전트의 호출도 함께 센다.
 직접 시킨 할 일은 사용자 줄을 잠그고 세어 한 실행의 상한을 넘지 않는다. 비서가 스스로 낸 제안은 세는 것과 저장하는 것 사이에 잠금을 두지 않는다. 같은 대화에서 나란히 제안하면 상한을 한두 개 넘을 수 있다.
-같은 제안이 동시에 두 번 오면 `(user_id, title_key, open_marker)` 유일 제약이 하나만 남긴다([`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 「follow_up」).
+같은 제안이 동시에 두 번 오면 `(user_id, title_key, open_marker)` 유일 제약이 하나만 남긴다([`FollowUp`](../../../../backend/core/src/main/java/com/bifos/assistant/followup/domain/FollowUp.java)).
 먼저 살펴보기가 낸 제안 가운데 창을 넘긴 것은 상한에서만 빠지고 줄은 그대로 남아 「내 차례」 에서 받아들이거나 거절한다.
 
 ### API(할 일)
@@ -241,7 +241,7 @@ flowchart TD
 
 ## 알림
 
-사용자에게 대화 밖에서 알리는 일이다. 칸은 [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 가, 보관 기간과 SSE 간격은 `NotificationProperties` 가 갖는다.
+사용자에게 대화 밖에서 알리는 일이다. 칸은 [`Notification`](../../../../backend/core/src/main/java/com/bifos/assistant/notification/domain/Notification.java) 이, 보관 기간과 SSE 간격은 `NotificationProperties` 가 갖는다.
 
 ### 알림 종류
 
