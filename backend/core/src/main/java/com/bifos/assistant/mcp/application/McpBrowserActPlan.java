@@ -480,6 +480,23 @@ public class McpBrowserActPlan {
     }
 
 
+    /**
+     * 로그인 화면에서 받을 수 있는 조작인지 고른다. 코드가 보이는 화면이면 누르기만 하는 단계 모두, 그 밖에는 누르기 하나다. 누르면 화면이 바뀌므로 뒤 단계는 새로 읽은
+     * 화면에서 다시 본다.
+     *
+     * @param handedOver 사람에게 넘기거나 승인한 구매로 하는 조작인가
+     */
+    static LoginScreenGuard.Touch loginTouch(PageRead read, List<PageStep> steps, boolean handedOver) {
+        if (!steps.stream().allMatch(step -> step.action() == PageStep.Action.CLICK)) {
+            return LoginScreenGuard.Touch.CHANGE;
+        }
+        if (read.codeClickable(refs(steps))) {
+            return LoginScreenGuard.Touch.CODE_PRESS;
+        }
+        return steps.size() == 1 && !handedOver ? LoginScreenGuard.Touch.PRESS : LoginScreenGuard.Touch.CHANGE;
+    }
+
+
     /** 단계들이 누르거나 글자를 넣으려는 요소 번호다. 조작 앞 판단이 그 요소를 화면 요약에 꼭 담는다(in-chat-login 설계 「PR9 비서 도구 거절」). */
     static List<String> refs(List<PageStep> steps) {
         return steps.stream().map(PageStep::ref).filter(ref -> ref != null && !ref.isBlank()).distinct().toList();

@@ -124,12 +124,13 @@ public class McpBrowserClicks {
                 }
                 // 로그인 중 2단계 인증번호 화면은 로그인 판단이 로그인 화면으로 보고 대화의 로그인 카드로 받는다(로그인 값은 카드에서 받는다)
                 // 앱에 넣을 코드가 보이는 화면이면 승인 뒤의 확인을 비서가 누른다. 읽기만 하는 범위에서는 받지 않는다
-                boolean codeClick = root == null && seen.read().codeClickable(List.of(clickRef));
-                Optional<Map<String, Object>> login = loginGuard.refusal(caller, target, List.of(clickRef), codeClick);
-                if (login.isPresent()) {
-                    return login.get();
+                // 그 밖의 로그인 화면에서는 판단이 고른 방법 탭과 안내 창 닫기만 받는다
+                LoginScreenGuard.Decision login = loginGuard.check(caller, target, List.of(clickRef), root != null ? LoginScreenGuard.Touch.CHANGE
+                    : seen.read().codeClickable(List.of(clickRef)) ? LoginScreenGuard.Touch.CODE_PRESS : LoginScreenGuard.Touch.PRESS);
+                if (login.refused() != null) {
+                    return login.refused();
                 }
-                if (root == null && !codeClick && seen.read().authenticationRequired()) {
+                if (root == null && !login.login() && seen.read().authenticationRequired()) {
                     // 로그인도 결제도 아닌 본인 인증 화면은 일반 본인 인증 넘기기로 보낸다(화면 넘기기와 같은 판정)
                     toolSites.recordRule(caller.executionId(), caller.context().toolCallId(), McpBrowserActPlan.identityRule(caller, seen.read()));
                     return McpBrowserActPlan.identityRequired();

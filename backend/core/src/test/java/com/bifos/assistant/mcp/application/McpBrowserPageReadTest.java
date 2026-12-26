@@ -99,6 +99,7 @@ class McpBrowserPageReadTest {
 
     @BeforeEach
     void setUp() {
+        when(loginGuard.check(any(), any(), any(), any())).thenReturn(new LoginScreenGuard.Decision(null, false));
         when(control.status(user)).thenReturn(AgentControlStatus.ALLOWED);
         when(execution.id()).thenReturn(31L);
         when(execution.treeRootId()).thenReturn(30L);

@@ -60,6 +60,8 @@ public class LoginJudge {
     private static final String PHONE_ASKED = "phoneAsked";
     /** 고를 로그인 방법의 목록을 묻는 구간의 이름이다. */
     private static final String WAYS_ASKED = "waysAsked";
+    /** 비서가 로그인 화면에서 눌러도 되는 단추를 묻는 구간의 이름이다. */
+    private static final String PRESS_ASKED = "pressAsked";
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String OPEN = "<external-data>";
     private static final String CLOSE = "</external-data>";
@@ -191,6 +193,9 @@ public class LoginJudge {
         }
         if (ask.waysAsked()) {
             given.add(WAYS_ASKED);
+        }
+        if (ask.pressAsked()) {
+            given.add(PRESS_ASKED);
         }
         List<String> kept = new ArrayList<>();
         boolean keep = true;

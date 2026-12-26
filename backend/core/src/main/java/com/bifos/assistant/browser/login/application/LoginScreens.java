@@ -7,6 +7,7 @@ import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.browser.domain.BrowserLoginLink;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
+import com.bifos.assistant.browser.login.application.dto.AimedScreen;
 import com.bifos.assistant.browser.login.application.dto.LoginElementPick;
 import com.bifos.assistant.browser.login.application.dto.LoginServiceScreen;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
@@ -85,19 +86,24 @@ public class LoginScreens {
 
 
     /**
-     * 조작 도구가 노리는 요소({@code refs}, 읽기 식의 요소 번호)를 꼭 담은 화면 요약이다. 보이는 요소가 많아 고를 때 그 요소가 빠지지 않는다(설계 「PR9 비서
+     * 조작 도구가 노리는 요소({@code refs}, 읽기 식의 요소 번호)를 꼭 담은 화면 요약과, 그 요소들의 요약 번호다. 보이는 요소가 많아 고를 때 그 요소가 빠지지 않는다(설계 「PR9 비서
      * 도구 거절」). 비서 도구가 부르므로 {@link BrowserScreenLink#TOOL} 로 읽는다. 사람이 쥔 동안 비서 도구는 차례 줄이 먼저 막는다(browser-lock 설계 「주인 판정」).
      *
      * <p>공개 웹이 아닌 탭이거나 앞 이미지가 HTTP 읽기를 거절하면 글과 요소 없이 쿼리를 뗀 주소만 담은 요약을 돌려준다. 부르는 쪽이 판정 가능 여부를 정한다. 읽지 못하면 빈 값이다.
      */
-    public Optional<LoginScreenDigest> digest(BrowserKey browserKey, String tab, List<String> refs) {
-        Optional<LoginScreenDigest> read = read(browserKey, tab, refs, BrowserScreenLink.TOOL);
-        if (read.isPresent()) {
-            return read;
+    public Optional<AimedScreen> aimed(BrowserKey browserKey, String tab, List<String> refs) {
+        try {
+            Optional<LoginServiceScreen> read = reads.with(browserKey, target -> reads.read(target, tab,
+                reads.purpose(browserKey, tab, BrowserScreenLink.TOOL), refs, BrowserScreenLink.TOOL));
+            if (read.isPresent()) {
+                return read.map(screen -> new AimedScreen(screen.digest(), screen.refs()));
+            }
+        } catch (RuntimeException ex) {
+            log.debug("login screen read failed cause={}", FailureCause.trace(ex));
         }
         try {
             return reads.with(browserKey, target -> reads.tabUrl(target, tab).filter(url -> !BrowserLoginDriver.https(url) || BrowserTabControl.nonPublicAddress(url))
-                .map(url -> new LoginScreenDigest(LoginScreenDigest.pathOnly(url), "", 0, List.of(), List.of(), List.of())).orElse(null));
+                .map(url -> new AimedScreen(new LoginScreenDigest(LoginScreenDigest.pathOnly(url), "", 0, List.of(), List.of(), List.of()))).orElse(null));
         } catch (RuntimeException ex) {
             log.debug("login screen tab lookup failed cause={}", FailureCause.trace(ex));
             return Optional.empty();

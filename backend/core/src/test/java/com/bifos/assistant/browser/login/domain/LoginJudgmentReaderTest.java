@@ -14,6 +14,9 @@ import java.util.Optional;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import java.util.stream.Stream;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -715,5 +718,44 @@ class LoginJudgmentReaderTest {
         assertThat(requestable.stage()).isEqualTo(JudgeStage.CODE);
         assertThat(open.code()).isEqualTo(2);
         assertThat(open.stage()).isEqualTo(JudgeStage.CODE);
+    }
+
+
+    @ParameterizedTest(name = "[{index}] {0}")
+    @MethodSource("pressCases")
+    @DisplayName("비서가 눌러도 되는 것은 코드와 QR 을 여는 탭, 안내 창 닫기뿐이다. 간편 로그인, 제출, 동의, 계정 고르기, 결제 화면, 다른 사이트 링크가 섞이면 누르지 못한다")
+    void readsPresses(String name, String answer, List<Integer> expected) {
+        LoginScreenDigest digest = new LoginScreenDigest("https://login.example.com/", "로그인", 1, List.of(new LoginScreenDigest.Text(1, "안내")),
+            List.of(new LoginScreenDigest.Element(1, "button", "submit", "", "일회용 번호"), new LoginScreenDigest.Element(2, "button", "", "", "QR"),
+                new LoginScreenDigest.Element(3, "button", "", "", "닫기"), new LoginScreenDigest.Element(4, "button", "", "", "카카오로 로그인"),
+                new LoginScreenDigest.Element(5, "a", "", "", "앱 로그인", "", "", "", -1, "app.example.org", false),
+                new LoginScreenDigest.Element(6, "a", "", "", "앱 로그인", "", "", "", -1, "www.example.com", false)),
+            List.of());
+
+        assertThat(LoginJudgmentReader.read("{\"login\": true, \"stage\": \"credentials\", " + answer + "}", digest).orElseThrow().presses())
+            .containsExactlyElementsOf(expected);
+    }
+
+
+    private static Stream<Arguments> pressCases() {
+        String site = "\"paymentScreen\": false, ";
+        String code = "\"ways\": [{\"kind\": \"code\", \"n\": 1}, {\"kind\": \"id\", \"n\": null}]";
+        return Stream.of(
+            Arguments.of("코드 탭, QR 탭, 닫기", site + "\"ways\": [{\"kind\": \"code\", \"n\": 1}, {\"kind\": \"qr\", \"n\": 2}], \"dismiss\": [3]", List.of(1, 2, 3)),
+            Arguments.of("방법이 하나뿐인 화면의 닫기", site + "\"dismiss\": [3]", List.of(3)),
+            Arguments.of("아이디 탭과 간편 로그인은 받지 않는다", site + "\"providers\": [{\"n\": 4, \"site\": \"kakao.com\"}], \"ways\": [{\"kind\": \"id\", \"n\": 1}, "
+                + "{\"kind\": \"provider\", \"n\": 4}]", List.of()),
+            Arguments.of("간편 로그인 단추를 코드 탭으로도 적은 답", site + "\"providers\": [{\"n\": 1, \"site\": \"kakao.com\"}], " + code, List.of()),
+            Arguments.of("제출 단추를 코드 탭으로도 적은 답", site + "\"submit\": 1, " + code, List.of()),
+            Arguments.of("동의 단추를 닫기로 적은 답", site + "\"buttons\": [{\"n\": 3, \"use\": \"consent\"}], \"dismiss\": [3]", List.of()),
+            Arguments.of("동의를 묻는 화면", site + "\"consent\": {\"items\": [1], \"allow\": 2}, \"dismiss\": [3]", List.of()),
+            Arguments.of("계정을 고르는 화면", site + "\"accounts\": [2], \"dismiss\": [3]", List.of()),
+            Arguments.of("제공자의 화면", site + "\"service\": \"provider\", " + code, List.of()),
+            Arguments.of("로그인을 막은 화면", site + "\"blocked\": true, " + code, List.of()),
+            Arguments.of("결제 화면", "\"paymentScreen\": true, \"dismiss\": [3], " + code, List.of()),
+            Arguments.of("결제 화면인지 답하지 않음", "\"dismiss\": [3], " + code, List.of()),
+            Arguments.of("다른 사이트로 가는 링크", site + "\"ways\": [{\"kind\": \"code\", \"n\": 5}, {\"kind\": \"id\", \"n\": null}]", List.of()),
+            Arguments.of("같은 사이트로 가는 링크", site + "\"ways\": [{\"kind\": \"code\", \"n\": 6}, {\"kind\": \"id\", \"n\": null}]", List.of(6)),
+            Arguments.of("화면에 없는 번호", site + "\"dismiss\": [99, \"3\"]", List.of()));
     }
 }

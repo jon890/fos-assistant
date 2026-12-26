@@ -33,6 +33,7 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import com.bifos.assistant.mcp.browser.application.LoginScreenGuard.Touch;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -112,11 +113,39 @@ class LoginScreenGuardTest {
     @Test
     @DisplayName("앱에 넣을 코드가 보이는 화면의 누르기는 로그인 화면이어도 판단 없이 받아 승인 뒤의 확인을 비서가 누르고, 로그인 카드가 기다리는 탭은 그대로 거절한다")
     void codeScreenClickAllowed() {
-        assertThat(guard.refusal(caller, "T1", List.of("e5"), true)).isEmpty();
+        assertThat(guard.check(caller, "T1", List.of("e5"), Touch.CODE_PRESS).refusal()).isEmpty();
         verifyNoInteractions(pages);
 
         when(requests.waiting(7L, "T1")).thenReturn(true);
-        assertThat(text(guard.refusal(caller, "T1", List.of("e5"), true).orElseThrow())).contains("login_screen");
+        assertThat(text(guard.check(caller, "T1", List.of("e5"), Touch.CODE_PRESS).refusal().orElseThrow())).contains("login_screen");
+    }
+
+
+    @Test
+    @DisplayName("로그인 화면에서 판단이 고른 방법 탭 하나를 누르기만 하면 받고, 고르지 않은 단추나 글자 넣기, 로그인 카드가 기다리는 탭이면 거절하며 다음에 할 일을 알린다")
+    void judgedWayTabPressAllowed() {
+        BrowserKey browserKey = caller.browserKey();
+        when(pages.screen(browserKey, 31L, 30L, "T1", false, List.of("e5")))
+            .thenReturn(new LoginScreenCheck(ScreenVerdict.LOGIN, "https://login.example.com/", true, "example.com", false, false, false, true));
+        when(pages.screen(browserKey, 31L, 30L, "T1", false, List.of("e6"))).thenReturn(check(ScreenVerdict.LOGIN));
+
+        assertThat(guard.check(caller, "T1", List.of("e5"), Touch.PRESS)).isEqualTo(new LoginScreenGuard.Decision(null, true));
+        assertThat(text(guard.check(caller, "T1", List.of("e5"), Touch.CHANGE).refused())).as("글자 넣기").contains("login_screen");
+        assertThat(text(guard.check(caller, "T1", List.of("e6"), Touch.PRESS).refused())).as("고르지 않은 단추")
+            .contains("login_screen", "한 번에 하나씩", "browser_login_needed");
+
+        when(requests.waiting(7L, "T1")).thenReturn(true);
+        assertThat(text(guard.check(caller, "T1", List.of("e5"), Touch.PRESS).refused())).as("카드가 기다리는 탭").contains("login_screen");
+    }
+
+
+    @ParameterizedTest
+    @EnumSource(value = ScreenVerdict.class, names = {"FAILED", "UNREADABLE", "LIMIT"})
+    @DisplayName("화면을 판단하지 못하면 방법 탭 누르기도 거절한다")
+    void unjudgedPressRefused(ScreenVerdict verdict) {
+        when(pages.screen(caller.browserKey(), 31L, 30L, "T1", false, List.of("e5"))).thenReturn(check(verdict));
+
+        assertThat(text(guard.check(caller, "T1", List.of("e5"), Touch.PRESS).refused())).contains("login_check_");
     }
 
 

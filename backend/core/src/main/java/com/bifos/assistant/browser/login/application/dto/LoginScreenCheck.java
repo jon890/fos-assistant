@@ -12,12 +12,20 @@ import com.bifos.assistant.browser.login.domain.type.ScreenVerdict;
  * @param siteBlocked 판단한 모델이 사이트가 로그인을 막은 화면이라고 보았는가. 카드를 청하는 쪽이 카드까지 넘긴다
  * @param entrance 비서가 로그인을 요청한 화면에 로그인 입구만 있다고 보았는가. 카드를 청하는 쪽이 넘겨, 그사이 화면의 광고가 바뀌어도 서버가 입구를 누른다
  * @param signedIn 원래 사이트에 이미 로그인됐다고 보았는가. {@code NOT_LOGIN} 에는 넘어가는 중인 화면도 들어가 판정만으로는 알 수 없다
+ * @param wayPress 조작이 노린 요소가 모두 비서가 눌러도 되는 것인가. 다른 로그인 방법을 여는 탭이거나 화면을 가린 안내 창의 닫기다
  */
-public record LoginScreenCheck(ScreenVerdict verdict, String url, boolean https, String site, boolean siteBlocked, boolean entrance, boolean signedIn) {
+public record LoginScreenCheck(ScreenVerdict verdict, String url, boolean https, String site, boolean siteBlocked, boolean entrance, boolean signedIn,
+    boolean wayPress) {
 
 
     /** 화면 요약을 읽지 못했다. */
     public static final LoginScreenCheck UNREADABLE = new LoginScreenCheck(ScreenVerdict.UNREADABLE, "", false, "");
+
+    /** 비서가 누를 요소를 보지 않은 결과다. */
+    public LoginScreenCheck(ScreenVerdict verdict, String url, boolean https, String site, boolean siteBlocked, boolean entrance, boolean signedIn) {
+        this(verdict, url, https, site, siteBlocked, entrance, signedIn, false);
+    }
+
 
     /** 막히지 않은 화면의 결과다. */
     public LoginScreenCheck(ScreenVerdict verdict, String url, boolean https, String site) {

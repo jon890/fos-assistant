@@ -114,9 +114,9 @@ public final class LoginJudgmentReader {
                 screen.dropped.add(root.path("message").isString() ? "message.blank" : "message.type");
             }
             LoginJudgment shown = withoutCode(judgment, digest);
-            if (!noPayment(root) && !shown.ways().equals(JudgedWays.NONE)) {
+            if (!noPayment(root) && (!shown.ways().equals(JudgedWays.NONE) || !shown.presses().isEmpty())) {
                 screen.dropped.add("ways.payment");
-                shown = shown.withWays(JudgedWays.NONE);
+                shown = shown.withoutWays();
             }
             return new Reading(shown, null, List.copyOf(screen.dropped));
         } catch (Rejected ex) {
@@ -204,6 +204,7 @@ public final class LoginJudgmentReader {
             // 판단이 고른 칸은 사이트가 코드를 띄운 읽기 전용 칸이다. 사람이 여기에 넣을 번호가 없고 앱에서 이어 가는 화면이다
             stage = JudgeStage.APPROVAL;
         }
+        JudgedWays ways = ways(root, screen, cut(providers, MAX_PROVIDERS), username != null || password != null, secondPassword);
         return new LoginJudgment(true, stage, username, password, submit,
             cut(providers, MAX_PROVIDERS), code,
             codeRequests, screen.shownTexts(root.path("guide"), "guide", MAX_GUIDE),
@@ -212,8 +213,38 @@ public final class LoginJudgmentReader {
             shown, screen.pressables(root.path("accounts"), "accounts", MAX_ACCOUNTS), flag(root.path("blocked"), "blocked"),
             screen.optionalText(root.path("question"), "question"), screen.optionalElement(root.path("answer"), Use.CODE, "answer"), picture,
             screen.keep(root.path("keep"), stage), line(root.path("method")), line(root.path("message")), screen.shownText(root.path("title")),
-            flow(root, buttons, stage), ways(root, screen, cut(providers, MAX_PROVIDERS),
-                username != null || password != null, secondPassword));
+            flow(root, buttons, stage), ways, presses(root, screen, ways));
+    }
+
+
+    /**
+     * 비서가 눌러도 되는 요소다(스펙 REQ31 의 2026-12-26 개정). 코드나 QR 을 여는 방법 탭과, 화면을 가린 안내 창의 닫기다. 같은 번호를 제출, 간편 로그인, 동의,
+     * 계정 같은 다른 쓰임으로도 적은 답은 어느 쪽이 맞는지 알 수 없어 뺀다. 동의나 계정 고르기를 함께 묻는 화면, 간편 로그인 제공자의 화면, 로그인을 막은 화면이면
+     * 모두 뺀다. 다른 사이트로 가는 링크는 같은 로그인 화면의 탭이 아니라 뺀다.
+     */
+    private static List<Integer> presses(JsonNode root, Screen screen, JudgedWays ways) {
+        if (!empty(root.path("consent")) || !root.path("accounts").isEmpty() || root.path("blocked").asBoolean(false)
+            || service(root.path("service")) == LoginJudgment.Service.PROVIDER) {
+            return List.of();
+        }
+        Stream<Integer> tabs = ways.options().stream().filter(way -> way.kind().onPhone()).map(JudgedWays.Option::press).filter(Objects::nonNull);
+        Stream<Integer> closes = root.path("dismiss").valueStream().filter(n -> screen.opener(n, "dismiss")).map(JsonNode::asInt);
+        return Stream.concat(tabs, closes).distinct().filter(n -> {
+            boolean alone = screen.staysOnSite(n) && clear(root, n) && !provider(root, n) && !usedElsewhere(root, n);
+            if (!alone) {
+                screen.dropped.add("presses");
+            }
+            return alone;
+        }).toList();
+    }
+
+
+    /** 답이 {@code n} 을 입력 칸, 제출, 인증번호 요청, 유지, 승인 뒤의 확인으로도 적었는가. */
+    private static boolean usedElsewhere(JsonNode root, int n) {
+        return Stream.concat(
+            Stream.of(root.path("submit"), root.path("username"), root.path("passwordField"), root.path("code"), root.path("answer"), root.path("keep"),
+                root.path("confirm").path("n"), root.path("appCode").path("refresh"), root.path("captcha").path("refresh")),
+            root.path("codeRequests").valueStream()).anyMatch(value -> !empty(value) && !otherNumber(value, n));
     }
 
 
@@ -514,6 +545,7 @@ public final class LoginJudgmentReader {
     private static final class Screen {
         private final Set<Integer> texts;
         private final Map<Integer, LoginScreenDigest.Element> elements;
+        private final String host;
         /** 화면과 맞지 않는 번호를 뺀 후보 칸의 이름이다. 번호와 글은 담지 않는다. */
         private final Set<String> dropped = new LinkedHashSet<>();
 
@@ -521,6 +553,7 @@ public final class LoginJudgmentReader {
         Screen(LoginScreenDigest digest) {
             texts = digest.texts().stream().map(LoginScreenDigest.Text::n).collect(Collectors.toSet());
             elements = digest.elements().stream().collect(Collectors.toMap(LoginScreenDigest.Element::n, Function.identity(), (a, b) -> a));
+            host = digest.host();
         }
 
 
@@ -555,6 +588,13 @@ public final class LoginJudgmentReader {
                 dropped.add(field);
             }
             return fits;
+        }
+
+
+        /** 그 요소를 눌러도 이 사이트에 남는가. 링크가 아니거나 갈 곳이 같은 등록 도메인일 때다. */
+        boolean staysOnSite(int n) {
+            String href = elements.get(n).href();
+            return href.isEmpty() || LoginSites.site(href).equals(LoginSites.site(host));
         }
 
 

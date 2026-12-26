@@ -109,6 +109,7 @@ class McpBrowserActGrantTest {
 
     @BeforeEach
     void setUp() {
+        when(loginGuard.check(any(), any(), any(), any())).thenReturn(new LoginScreenGuard.Decision(null, false));
         when(control.status(user)).thenReturn(AgentControlStatus.ALLOWED);
         when(execution.id()).thenReturn(31L);
         when(execution.treeRootId()).thenReturn(30L);
@@ -540,7 +541,7 @@ class McpBrowserActGrantTest {
 
         assertThat(tools.click(caller, "T1", "e1").get("isError")).isEqualTo(false);
         var ordered = inOrder(loginGuard, acts);
-        ordered.verify(loginGuard).refusal(caller, "T1", List.of("e3"), false);
+        ordered.verify(loginGuard).check(caller, "T1", List.of("e3"), LoginScreenGuard.Touch.PRESS);
         ordered.verify(acts).click(eq(browserKey), any(PageActScreen.class), eq("e3"), any(), eq(false));
     }
 
@@ -554,9 +555,40 @@ class McpBrowserActGrantTest {
         BrowserKey browserKey = caller.browserKey();
         when(acts.click(eq(browserKey), any(PageActScreen.class), eq("e5"), any(), eq(false)))
             .thenReturn(new PageClick(PageClick.Status.CLICKED, "card.example.test"));
+        when(loginGuard.check(caller, "T1", List.of("e5"), LoginScreenGuard.Touch.CODE_PRESS)).thenReturn(new LoginScreenGuard.Decision(null, true));
 
         assertThat(tools.click(caller, "T1", "e5").get("isError")).isEqualTo(false);
-        verify(loginGuard).refusal(caller, "T1", List.of("e5"), true);
+        verify(loginGuard).check(caller, "T1", List.of("e5"), LoginScreenGuard.Touch.CODE_PRESS);
+    }
+
+
+    @Test
+    @DisplayName("로그인 화면의 방법 탭을 받았으면 본인 인증 화면으로 읽혀도 사람에게 넘기지 않고 누르고, 로그인 화면이 아닌 본인 인증 화면은 전처럼 넘긴다")
+    void pressesLoginWayTab() {
+        screenOn("T1", new PageRead(PageReadStatus.OK, "card.example.test", "", "", false,
+            List.of(Map.of("ref", "e5", "kind", "button", "label", "일회용 번호")), false, "S1", "", false, true));
+        BrowserKey browserKey = caller.browserKey();
+        when(acts.click(eq(browserKey), any(PageActScreen.class), eq("e5"), any(), eq(false)))
+            .thenReturn(new PageClick(PageClick.Status.CLICKED, "card.example.test"));
+
+        assertThat(tools.click(caller, "T1", "e5").toString()).as("로그인 화면이 아닌 본인 인증 화면").contains("identity");
+        verifyNoInteractions(acts);
+
+        when(loginGuard.check(caller, "T1", List.of("e5"), LoginScreenGuard.Touch.PRESS)).thenReturn(new LoginScreenGuard.Decision(null, true));
+        assertThat(tools.click(caller, "T1", "e5").get("isError")).as("방법 탭").isEqualTo(false);
+    }
+
+
+    @Test
+    @DisplayName("로그인 화면에서 누르기 하나만 방법 탭으로 볼 수 있고, 글자 넣기나 여러 단계, 사람에게 넘기는 조작은 볼 수 없다")
+    void onlySinglePressCanBeAWayTab() {
+        PageRead read = new PageRead(PageReadStatus.OK, "card.example.test", "", "", false,
+            List.of(Map.of("ref", "e5", "kind", "button", "label", "일회용 번호")), false, "S1");
+
+        assertThat(McpBrowserActPlan.loginTouch(read, List.of(PageStep.click("e5")), false)).isEqualTo(LoginScreenGuard.Touch.PRESS);
+        assertThat(McpBrowserActPlan.loginTouch(read, List.of(PageStep.click("e5")), true)).as("넘기기").isEqualTo(LoginScreenGuard.Touch.CHANGE);
+        assertThat(McpBrowserActPlan.loginTouch(read, List.of(PageStep.click("e5"), PageStep.click("e6")), false)).as("여러 단계").isEqualTo(LoginScreenGuard.Touch.CHANGE);
+        assertThat(McpBrowserActPlan.loginTouch(read, List.of(PageStep.type("e5", "값")), false)).as("글자 넣기").isEqualTo(LoginScreenGuard.Touch.CHANGE);
     }
 
 

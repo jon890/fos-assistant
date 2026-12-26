@@ -23,6 +23,9 @@
 {{#phoneAsked}}
  "paymentScreen": false, "ways": [], "whyEasy": null, "appCode": null, "qr": null, "confirm": null,
 {{/phoneAsked}}
+{{#pressAsked}}
+ "dismiss": [],
+{{/pressAsked}}
  "secondPasswordScreen": false}
 ```
 
@@ -85,6 +88,10 @@
   - 쉬운 차례는 사람이 할 일이 적은 차례이고 첫 방법만 중요하다. 화면에 다른 근거가 없으면 `code`, `qr`, `provider`, `id` 차례로 바로 적고 더 따지지 않는다. 휴대폰 앱에 짧은 코드만 넣는 방법이 비밀번호를 누르는 방법보다 쉽고, 휴대폰으로 보는 사용자는 자기 화면의 QR 을 찍지 못한다.
 - `whyEasy`: `ways` 의 첫 방법이 쉬운 까닭을 한국어 해요체로 짧게 한 줄 쓴다(예: "비밀번호 없이 앱에 숫자만 넣으면 돼요"). `ways` 가 비었으면 null.
 {{/waysAsked}}
+{{#pressAsked}}
+  - 휴대폰 앱으로 로그인하는 탭이나 단추("앱 로그인" 따위)의 이름만 보이고 누르면 코드가 나올지 QR 이 나올지 모르면 `code` 로 적는다.
+- `dismiss`: 광고, 이벤트, 공지, 앱 설치 안내처럼 로그인과 상관없는 안내 창이 로그인 화면을 가렸으면 그 창을 닫기만 하는 단추(닫기, X, 오늘 하루 보지 않기)의 `elements` 번호를 모두 적고, 없으면 빈 목록이다. 약관이나 정보 제공, 쿠키에 동의하거나 무엇을 고르는 창, 로그인 창 자체를 닫는 단추는 적지 않는다. 다른 칸의 규칙 때문에 `buttons` 와 `auto` 가 비어도 이 칸은 채운다.
+{{/pressAsked}}
 {{#chosenWay}}
 - `ways`: `chosenWay` 는 사용자가 이미 고른 로그인 방법이라 방법을 다시 묻지 않는다. 언제나 빈 목록이고 `whyEasy` 는 null 이다.
   - 화면이 그 방법의 코드나 QR 을 보이거나, 시간이 지나 새로 받으라는 자리면 `"stage": "approval"` 로 적는다. 아래도 `paymentScreen` 말고 다른 칸의 규칙보다 먼저다. 2차 비밀번호를 넣는 입력 칸이 `elements` 에 함께 있으면 `secondPasswordScreen` 만 true 로 두고 `passwordField` 는 null 이다. `auto`, `title`, `method`, `message`, `resend` 는 null 이고 `buttons` 와 `codeRequests` 는 빈 목록이다. `chosenWay` 가 `code` 면 `appCode`, `guide`, `remainingSeconds`, `expired` 를, `qr` 면 `qr` 과 `guide`, `expired` 를 채우고, 둘 다 `confirm` 을 채운다. 이 값들은 더 따지지 않는다.

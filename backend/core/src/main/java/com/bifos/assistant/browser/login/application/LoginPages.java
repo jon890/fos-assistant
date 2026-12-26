@@ -3,6 +3,7 @@ package com.bifos.assistant.browser.login.application;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
+import com.bifos.assistant.browser.login.application.dto.AimedScreen;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeAsk;
 import com.bifos.assistant.browser.login.application.dto.LoginPage;
 import com.bifos.assistant.browser.login.application.dto.LoginScreenCheck;
@@ -30,6 +31,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -72,11 +74,14 @@ public class LoginPages {
     private final Map<String, ReadableFields> fieldJudgments = new ConcurrentHashMap<>();
 
 
-    /** 판단 하나의 답이다. 막힘은 화면이 그 뒤 바뀌어도 도구가 카드 요청까지 넘길 수 있게 함께 돌려준다. */
-    private record Seen(ScreenVerdict verdict, boolean siteBlocked, boolean entrance, boolean signedIn) {
+    /**
+     * 판단 하나의 답이다. 막힘은 화면이 그 뒤 바뀌어도 도구가 카드 요청까지 넘길 수 있게 함께 돌려준다. {@code presses} 는 비서가 눌러도 되는 요소의 서명이다. 광고가
+     * 요소 번호를 밀어도 같은 화면으로 보고 이 답을 다시 쓰므로 번호로 기억하지 않는다.
+     */
+    private record Seen(ScreenVerdict verdict, boolean siteBlocked, boolean entrance, boolean signedIn, Set<String> presses) {
 
         private static Seen of(ScreenVerdict verdict) {
-            return new Seen(verdict, false, false, false);
+            return new Seen(verdict, false, false, false, Set.of());
         }
     }
 
@@ -121,9 +126,9 @@ public class LoginPages {
     /** 화면 조작 대상과 로그인 요청 맥락을 함께 요약에 넣는다. */
     public LoginScreenCheck screen(BrowserKey browserKey, Long originExecutionId, Long rootExecutionId, String tab, boolean httpsOnly, List<String> refs,
         boolean loginRequested) {
-        Optional<LoginScreenDigest> read;
+        Optional<AimedScreen> read;
         try {
-            read = elements.digest(browserKey, tab, refs);
+            read = elements.aimed(browserKey, tab, refs);
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD) {
                 throw ex;
@@ -136,7 +141,7 @@ public class LoginPages {
         if (read.isEmpty()) {
             return LoginScreenCheck.UNREADABLE;
         }
-        LoginScreenDigest digest = read.get();
+        LoginScreenDigest digest = read.get().digest();
         if (BrowserTabControl.nonPublicAddress(digest.url())) {
             // 공개 웹이 아닌 화면의 글은 판단 실행에 보내지 않는다. 주소도 돌려주지 않는다
             return new LoginScreenCheck(ScreenVerdict.BLOCKED, "", false, "");
@@ -151,7 +156,8 @@ public class LoginPages {
         }
         Seen seen = verdict(browserKey, originExecutionId, Objects.requireNonNullElse(rootExecutionId, originExecutionId), tab, digest, site,
             loginRequested);
-        return new LoginScreenCheck(seen.verdict(), digest.url(), digest.https(), site, seen.siteBlocked(), seen.entrance(), seen.signedIn());
+        return new LoginScreenCheck(seen.verdict(), digest.url(), digest.https(), site, seen.siteBlocked(), seen.entrance(), seen.signedIn(),
+            read.get().aimsOnly(refs, seen.presses()));
     }
 
 
@@ -218,7 +224,7 @@ public class LoginPages {
                 seen = Seen.of(ScreenVerdict.LIMIT);
             } else {
                 LoginJudgeAsk ask = new LoginJudgeAsk(browserKey.userId(), originExecutionId, true, JudgeQuestion.FIRST, site, null, null, false, null, List.of());
-                Optional<LoginJudgment> judgment = judge.judgeScreen(loginRequested ? ask.withLoginRequested().withPageErrorAsked() : ask, digest);
+                Optional<LoginJudgment> judgment = judge.judgeScreen(loginRequested ? ask.withLoginRequested().withPageErrorAsked() : ask.withPressAsked(), digest);
                 if (judgment.isPresent()) {
                     LoginJudgment read = judgment.get();
                     boolean siteBlocked = read.login() && read.blocked();
@@ -227,7 +233,7 @@ public class LoginPages {
                     ScreenVerdict verdict = pageError ? ScreenVerdict.PAGE_ERROR : read.login() ? ScreenVerdict.LOGIN
                         : loginRequested && read.unopened() ? ScreenVerdict.NOT_OPENED : ScreenVerdict.NOT_LOGIN;
                     boolean signedIn = !read.login() && read.flow().done() && !read.flow().moving();
-                    seen = new Seen(verdict, siteBlocked, loginRequested && read.entrance(), signedIn);
+                    seen = new Seen(verdict, siteBlocked, loginRequested && read.entrance(), signedIn, presses(read, digest));
                     judged.put(key, new Remembered(seen, clock.instant()));
                     // 카드가 그려지기 전에 그 판단이 본 문서의 공개 표시를 읽기 시작한다. 입력 칸 수로는 제외하지 않는다
                     if (seen.verdict() != ScreenVerdict.PAGE_ERROR && digest.https() && readable(read)) {
@@ -255,7 +261,7 @@ public class LoginPages {
      */
     public boolean siteBlocked(BrowserKey browserKey, String tab, String site) {
         try {
-            return elements.digest(browserKey, tab, List.of())
+            return elements.aimed(browserKey, tab, List.of()).map(AimedScreen::digest)
                 .filter(digest -> site == null || site.equals(LoginSites.site(digest.host()).orElse(digest.host())))
                 .filter(digest -> remembersBlocked(key(browserKey.userId(), tab, true, digest)) || remembersBlocked(key(browserKey.userId(), tab, false, digest)))
                 .isPresent();
@@ -263,6 +269,13 @@ public class LoginPages {
             log.debug("login screen read failed cause={}", FailureCause.trace(ex));
             return false;
         }
+    }
+
+
+    /** 판단이 비서가 눌러도 된다고 고른 요소의 서명이다. */
+    private static Set<String> presses(LoginJudgment read, LoginScreenDigest digest) {
+        Map<Integer, String> signatures = digest.signatures();
+        return read.presses().stream().map(signatures::get).filter(Objects::nonNull).collect(Collectors.toUnmodifiableSet());
     }
 
 

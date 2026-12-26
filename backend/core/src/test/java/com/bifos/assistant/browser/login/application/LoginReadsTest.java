@@ -14,6 +14,7 @@ import com.bifos.assistant.browser.application.dto.RunningBrowser;
 import com.bifos.assistant.browser.domain.BrowserLoginLink.Action;
 import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.browser.domain.UserBrowser;
+import com.bifos.assistant.browser.login.application.dto.AimedScreen;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
@@ -141,7 +142,7 @@ class LoginReadsTest {
         form.put("fields", fields);
         service.handler = (action, request) -> FakeLoginLink.read("TOP", URL, form, screen(true, URL, 1000.5, List.of(input(0)), 1));
 
-        Optional<LoginScreenDigest> digest = elements.digest(browser(OWNER), "T1", List.of("e3"));
+        Optional<LoginScreenDigest> digest = elements.aimed(browser(OWNER), "T1", List.of("e3")).map(AimedScreen::digest);
 
         assertThat(digest).hasValueSatisfying(read -> assertThat(read.elements()).hasSize(1));
         LoginForm read = LoginReads.formValue(JSON.valueToTree(form));
@@ -155,7 +156,7 @@ class LoginReadsTest {
     void readsTopThenSite() {
         service.handler = (action, request) -> FakeLoginLink.read("TOP", URL, form(URL), screen(true, URL, 1000.5, List.of(input(0)), 0));
 
-        Optional<LoginScreenDigest> digest = elements.digest(browser(OWNER), "T1", List.of("e3", "e3", "e9"));
+        Optional<LoginScreenDigest> digest = elements.aimed(browser(OWNER), "T1", List.of("e3", "e3", "e9")).map(AimedScreen::digest);
 
         assertThat(digest).isPresent();
         assertThat(service.requests(Action.READ)).containsExactly(Map.of("tabId", "T1", "purpose", "work"),
@@ -187,15 +188,15 @@ class LoginReadsTest {
             new BrowserScreenLink.Tab("T1", "http://login.shop.example.com/signin?next=secret"), new BrowserScreenLink.Tab("T2", "https://192.168.0.7/admin"),
             new BrowserScreenLink.Tab("T3", URL)))));
 
-        assertThat(elements.digest(browser(OWNER), "T1", List.of())).get().satisfies(digest -> {
+        assertThat(elements.aimed(browser(OWNER), "T1", List.of()).map(AimedScreen::digest)).get().satisfies(digest -> {
             assertThat(digest.url()).isEqualTo("http://login.shop.example.com/signin");
             assertThat(digest.https()).isFalse();
             assertThat(digest.elements()).isEmpty();
             assertThat(digest.texts()).isEmpty();
         });
-        assertThat(elements.digest(browser(OWNER), "T2", List.of())).get().satisfies(digest -> assertThat(BrowserTabControl.nonPublicAddress(digest.url())).isTrue());
-        assertThat(elements.digest(browser(OWNER), "T3", List.of())).as("https 공개 화면을 읽지 못했으면 판정하지 않는다").isEmpty();
-        assertThat(elements.digest(browser(OWNER), "GONE", List.of())).isEmpty();
+        assertThat(elements.aimed(browser(OWNER), "T2", List.of()).map(AimedScreen::digest)).get().satisfies(digest -> assertThat(BrowserTabControl.nonPublicAddress(digest.url())).isTrue());
+        assertThat(elements.aimed(browser(OWNER), "T3", List.of()).map(AimedScreen::digest)).as("https 공개 화면을 읽지 못했으면 판정하지 않는다").isEmpty();
+        assertThat(elements.aimed(browser(OWNER), "GONE", List.of()).map(AimedScreen::digest)).isEmpty();
         assertThat(elements.digest(browser(OWNER), "T1")).as("로그인 흐름의 읽기는 주소만으로 대신하지 않는다").isEmpty();
     }
 }
