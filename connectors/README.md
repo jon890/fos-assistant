@@ -50,16 +50,43 @@ connectors/<id>/
 "check:bundle": "bun run build && bun run ../core/build/plugin-check-bundle.ts"
 ```
 
-MCP 서버의 시작 코드와 오류 처리도 복사하지 않고 `connectors/core/runtime/` 의 아래 공통 파일을 상대 경로로 import 한다. 빌드가 플러그인마다의 묶음 파일에 넣으므로 설치본은 지금처럼 따로 돈다.
+### 가장 작은 플러그인에서 시작하기
+
+서비스의 HTTP API 를 부르는 새 플러그인은 [`core/connector/example/`](core/connector/example/) 을 본보기로 삼는다. 도구 하나짜리 플러그인이고, 테스트가 `connectors/example/` 자리에 펼쳐 타입 검사와 테스트, 묶음 검사, 아래 "공통 검사" 를 그대로 돌린다.
+
+1. 폴더를 `connectors/<id>/` 로 복사하고 `example` 과 `EXAMPLE` 을 `<id>` 와 그 대문자(`-` 는 `_`)로 바꾼다. 파일 이름(`tests/example.test.ts`, `skills/example/`)도 바꾼다. import 경로는 이미 그 자리에 맞춰 두었다
+2. `connectors/<id>/` 에서 `bun install` 로 `bun.lock` 을 만들고, 루트 `.gitignore` 에 `dist/<id>-mcp.js` 의 경로를, `.github/CODEOWNERS` 에 소유자를 더한다
+3. 버전 `0.1.0` 과 같은 첫 항목으로 `CHANGELOG.md` 를 쓴다
+4. 아래 표의 칸을 서비스에 맞게 채운다. 파일을 여러 개로 나누는 모양은 GitHub 와 구글 캘린더 플러그인을 본다
+
+| 채우는 것 | 자리 | 공통 구현이 맡는 것 |
+| --- | --- | --- |
+| 도구의 설명과 위험도, 연결 칸, 오류 코드 | `assistant.json` | 선언의 설명으로 도구를 등록하고 `READ` 도구에 읽기 표시를 붙인다. 선언에 없는 도구를 등록하면 서버가 뜨지 않는다 |
+| 도구의 이름과 입력 스키마, 할 일 | `defineConnector` 의 `tools` | 입력 타입을 스키마에서 얻고, 예외를 정해진 결과와 진단 줄로 바꾼다 |
+| 도구 호출마다 새로 만들 클라이언트 | `defineConnector` 의 `openClient` | 호출마다 한 번 부른다. 토큰과 전체 시간 상한이 다른 호출과 섞이지 않는다 |
+| 허용할 `메서드 경로`, 토큰 읽기, 시간과 크기의 상한 | `createServiceCall` | 목록 밖 요청을 막고, 토큰을 호출마다 한 번 읽고, 조회의 일시 실패만 한 번 더 보내고, 결과를 모르는 쓰기에 `outcomeUnknown` 을 붙인다 |
+| 오류 코드 목록과 연결이 필요할 때의 문장 | `createConnectorReport` | 연결을 다시 해야 풀리는 코드이면 연결 카드로 넘긴다 |
+| 상태 숫자를 오류 코드로 바꾸기 | 도구나 클라이언트 | 없음. 같은 403 도 서비스마다 뜻이 다르다 |
+
+쓰기 도구는 `outcomeUnknown` 이 참이면 다시 보내지 않고, 읽기로 결과를 확인하거나 결과를 모른다는 코드로 끝낸다. 어느 쪽으로 할지는 서비스마다 달라 도구가 정한다.
+
+GitHub 와 구글 캘린더 플러그인이 이 계약을 쓴다. Gmail 과 토스증권은 아래 `core/runtime/` 의 파일을 직접 쓰고, 옮기지 않은 까닭은 [기본 플러그인 설계](../docs/features/connectors/connector-base/design.md) 가 갖는다.
+
+### 공통 파일
+
+MCP 서버의 시작 코드와 오류 처리, HTTP 요청도 복사하지 않고 `connectors/core/` 의 아래 공통 파일을 상대 경로로 import 한다. 빌드가 플러그인마다의 묶음 파일에 넣으므로 설치본은 지금처럼 따로 돈다.
 
 | 공통 파일 | 맡는 것 | 플러그인이 넘기는 것 |
 | --- | --- | --- |
+| [`define.ts`](core/connector/define.ts) | 서버 만들기와 시작, 도구 등록 | 선언, 오류 처리, `MINIMUM_BUN_VERSION`, SDK 의 두 클래스, 클라이언트, 도구 |
+| [`errors.ts`](core/connector/errors.ts) | 예외 클래스, 오류 코드의 접두어, 도구 결과와 진단 줄의 연결 | 오류 코드 목록, 연결 넘기기의 코드와 문장 |
+| [`service-call.ts`](core/connector/service-call.ts) | 도구 호출 하나의 HTTP 요청 | 허용 목록, 토큰 읽기, 상한, 던질 오류 |
 | [`mcp-runtime.ts`](core/runtime/mcp-runtime.ts) | Bun 실행 하한 확인, 프록시 없이 다시 시작, 시작 실패의 종료 코드 | 오류 코드의 접두어, `MINIMUM_BUN_VERSION`, 서버를 여는 함수 |
 | [`mcp-errors.ts`](core/runtime/mcp-errors.ts) | 도구 결과와 오류의 모양, 진단 줄, 연결 칸 넘기기 결과 | 오류 코드의 접두어, 예외 클래스, 오류에 붙일 칸, 연결 넘기기의 코드와 문장 |
 | [`retry.ts`](core/runtime/retry.ts) | GET 의 일시 실패를 한 번 더 읽기 | 요청과 제한 시간 |
 
 - 서비스마다 다른 것은 인자로 넘긴다. 공통 파일에 서비스 이름으로 나뉘는 조건을 넣지 않는다
-- `connectors/core/` 에는 `node_modules` 가 없다. 공통 파일은 npm 패키지를 import 하지 않고, SDK 와 zod 의 타입을 쓰는 도구 등록(`tool-registration.ts`)은 플러그인이 갖는다
+- `connectors/core/` 에는 `node_modules` 가 없다. 공통 파일은 npm 패키지를 import 하지 않는다. MCP SDK 의 두 클래스는 플러그인이 `defineConnector` 에 넘기고, 입력 타입은 zod 스키마가 갖춘 표준 타입 자리에서 읽는다
 - 공통 파일을 고치면 그것을 쓰는 플러그인이 모두 바뀐다. `node scripts/checks/check-connectors.ts` 로 바로 아래 플러그인을 모두 검사하고, `retry.ts` 는 커리어의 검사도 돌린다
 
 `connectors/career/` 는 범용 플러그인이 아니라 서비스 전용 모듈이다. 설치 단위는 그 안의 `plugin/` 이고, 노트북 실행기 소스(`scripts/`)와 설정, 공개 자료를 함께 둔다. 까닭은 [플러그인 연결](../docs/features/connectors/connector/flow.md) 의 "커리어 플러그인 이전 설계" 가 갖는다. 아래 "공통 검사" 와 바로 아래 플러그인을 도는 검사는 이 모듈을 뺀다.
