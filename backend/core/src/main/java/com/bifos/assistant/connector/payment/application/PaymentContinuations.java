@@ -154,6 +154,12 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     }
 
 
+    /** 비서가 읽는 중인 내역의 기다림 시각만 새로 적었다. 이미 시킨 기록도 옮겨, 그 뒤의 마침이나 화면 닫힘이 같은 읽기를 다시 시키지 않게 한다. */
+    public void waitMoved(Long rootId, Instant before, Instant now) {
+        resumedAfterView.computeIfPresent(rootId, (id, asked) -> asked.equals(before) ? now : asked);
+    }
+
+
     /**
      * 그 기다림의 일을 시켰다고 적는다. 화면 닫힘과 마침이 함께 와도 앞선 기다림이 뒤의 것을 덮지 않는다.
      *

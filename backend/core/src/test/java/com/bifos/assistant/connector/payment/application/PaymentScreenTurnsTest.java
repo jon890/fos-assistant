@@ -225,6 +225,23 @@ class PaymentScreenTurnsTest {
     }
 
 
+    @Test
+    @DisplayName("비서에게 주문 시각을 되물어 다시 읽는 중에 사람이 마치거나 화면을 닫아도 내역 읽기를 다시 시키지 않는다")
+    void doesNotReadAgainAfterAskingTime() {
+        reading(null);
+        continuations.request(ROOT, ORDERS);
+        Instant askedAgain = NOW.plusSeconds(3);
+        when(card.paymentWaitSince()).thenReturn(askedAgain);
+        continuations.waitMoved(ROOT, NOW, askedAgain);
+
+        turns.closed(OWNER, CARD);
+        when(card.paymentWaitSince()).thenReturn(NOW.plusSeconds(5));
+        continuations.finishedWhileReading(ROOT, askedAgain);
+
+        verify(conversations, times(1)).continueQuietly(any(), eq(CONVERSATION), any(), anyString());
+    }
+
+
     /** 사람이 카드를 마친 뒤의 상태다. 마침은 기다림 시각을 새로 적고 카드를 닫는다. */
     private void finish(Instant at) {
         when(card.paymentWaitSince()).thenReturn(at);

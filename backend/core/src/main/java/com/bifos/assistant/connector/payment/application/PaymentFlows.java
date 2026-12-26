@@ -1092,7 +1092,9 @@ public class PaymentFlows implements PaymentFlowHooks {
             if (lookup != null && !locked.flow().timeAsked() && target.settled() == null && !limited && result == PaymentOrderMatch.Result.AMBIGUOUS
                 && report.dateOnlySince(LocalDate.ofInstant(locked.flow().orderSince(), serviceTime.zone()))) {
                 // 같은 번호로 계속 기다린다. 되묻기는 이 시도에서 한 번뿐이다
+                Instant waited = locked.first().paymentWaitSince();
                 seal(locked.first(), locked.flow().askedTime(), now);
+                continuations.waitMoved(target.rootId(), waited, now);
                 log.info("결제 내역의 시각을 되묻는다 userId={} rootId={}", userId, target.rootId());
                 return REPORT_ASK_TIME;
             }
