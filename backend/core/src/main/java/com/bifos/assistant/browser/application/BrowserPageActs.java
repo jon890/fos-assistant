@@ -501,7 +501,7 @@ public class BrowserPageActs {
      */
     private Sent exchange(BrowserKey browserKey, RunningBrowser browser, ScreenRead seen, BrowserScreenLink.Rules rules, List<ActStep> steps) {
         Long browserId = browser.browser().id();
-        BrowserScreenLink.Target target = new BrowserScreenLink.Target(browser.browser().containerId(), browser.cdp());
+        BrowserScreenLink.Target target = tabs.acting(browserKey, browser);
         String actId = UUID.randomUUID().toString();
         AtomicBoolean taken = new AtomicBoolean();
         try (BrowserUsageHandle held = agentTabs.hold(browserId, seen.tabId());

@@ -88,8 +88,36 @@ async function send(ticket: string): Promise<Step> {
   }
 }
 
-/** 파일 하나를 연결한 본인에게 보내는 단추다. 누르면 보낼 주소와 파일을 보이고, 한 번 더 눌러야 보낸다. */
-export function FileSendButton({
+/**
+ * 파일 하나를 연결한 본인에게 보내는 자리다. 그 연결의 상한을 넘는 파일은 눌러도 거절되므로 단추 대신 까닭과 내려받으라는 안내를 보인다.
+ * 상한은 서버가 연결마다 준 값이다.
+ */
+export function FileSend({
+  target,
+  fileId,
+  fileName,
+  byteSize,
+}: {
+  target: FileSendTarget;
+  fileId: number;
+  fileName: string;
+  byteSize: number;
+}) {
+  if (byteSize > target.maxBytes)
+    return (
+      <span
+        data-testid="file-send-too-large"
+        className="basis-full text-xs text-muted-foreground"
+      >
+        파일이 {formatSize(target.maxBytes)} 를 넘어 「{target.label}」 를 쓸 수
+        없어요. 내려받아 주세요.
+      </span>
+    );
+  return <FileSendButton target={target} fileId={fileId} fileName={fileName} />;
+}
+
+/** 누르면 보낼 주소와 파일을 보이고, 한 번 더 눌러야 보낸다. */
+function FileSendButton({
   target,
   fileId,
   fileName,

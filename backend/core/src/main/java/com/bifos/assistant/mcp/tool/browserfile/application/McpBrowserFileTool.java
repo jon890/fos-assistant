@@ -29,7 +29,8 @@ import lombok.extern.slf4j.Slf4j;
 /**
  * 브라우저가 방금 받은 파일을 요청자의 「내 파일」 에 넣고 답 아래 파일 줄로 보이게 하는 MCP 도구다(docs/features/browser/browser-files/design.md).
  *
- * <p>주인과 대화는 origin 실행에서만 정한다. 결과에는 파일의 이름, 형식, 크기만 있고 내용은 없다. 이름에 개인 정보가 들 수 있어 로그에 적지 않는다.
+ * <p>주인과 대화는 origin 실행에서만 정한다. 파일은 그것을 받은 대화에서만 저장하고, 어느 대화가 받았는지는 서버가 조작마다 적은 값으로 가린다.
+ * 결과에는 파일의 이름, 형식, 크기만 있고 내용은 없다. 이름에 개인 정보가 들 수 있어 로그에 적지 않는다.
  */
 @Slf4j
 @McpToolBean
@@ -53,6 +54,7 @@ public class McpBrowserFileTool {
     @RequiredArgsConstructor
     private enum Reason {
         NO_FILE("브라우저가 받은 파일이 없다"),
+        NOT_THIS_CONVERSATION("이 대화가 받은 파일이 없다. 브라우저에 남은 파일은 다른 대화가 받았거나 어느 대화가 받았는지 확인할 수 없다"),
         DOWNLOADING("브라우저가 아직 파일을 받고 있다"),
         UNSUPPORTED_TYPE("받지 않는 형식이거나 파일 내용이 형식과 맞지 않는다. 받는 형식은 그림, 문서(HTML, CSS, MD, TXT, PDF, DOCX, PPTX), 표(CSV, TSV, XLSX)다"),
         TOO_LARGE("파일이 25MB 상한을 넘는다"),
@@ -88,9 +90,11 @@ public class McpBrowserFileTool {
         BrowserKey browserKey = caller.browserKey();
         ReceivedFile file = null;
         try {
-            Latest latest = arguments.file() == null ? files.latest(browserKey) : files.named(browserKey, arguments.file());
+            Latest latest = arguments.file() == null ? files.latest(browserKey, conversationId)
+                : files.named(browserKey, conversationId, arguments.file());
             if (latest.file().isEmpty()) {
-                return failure(caller, latest.downloading() ? Reason.DOWNLOADING : Reason.NO_FILE);
+                boolean elsewhere = latest.remaining() == 0 && latest.others() > 0;
+                return failure(caller, latest.downloading() ? Reason.DOWNLOADING : elsewhere ? Reason.NOT_THIS_CONVERSATION : Reason.NO_FILE);
             }
             file = latest.file().get();
             if (file.earlier() && arguments.file() == null) {
@@ -100,17 +104,17 @@ public class McpBrowserFileTool {
             // 저장할 수 없는 파일은 브라우저에서 옮겨 오지 않는다
             Reason refused = !putFiles.accepts(file.name()) ? Reason.UNSUPPORTED_TYPE : file.size() > putFiles.maxFileBytes() ? Reason.TOO_LARGE : null;
             if (refused != null) {
-                files.remove(browserKey, file);
+                files.remove(browserKey, conversationId, file);
                 return failure(caller, refused);
             }
-            ArtifactKept kept = putFiles.putFromBrowser(userId, conversationId, file.name(), files.read(browserKey, file), arguments.title(), WAIT);
-            files.remove(browserKey, file);
+            ArtifactKept kept = putFiles.putFromBrowser(userId, conversationId, file.name(), files.read(browserKey, conversationId, file), arguments.title(), WAIT);
+            files.remove(browserKey, conversationId, file);
             return McpToolResult.json(saved(kept, file, latest.remaining()));
         } catch (ApiException ex) {
             Reason reason = reasonOf(ex);
             // 다시 해도 저장할 수 없는 파일만 지운다. 용량이 차거나 잠깐 막힌 파일은 다시 부를 수 있게 남긴다
             if (reason == Reason.UNSUPPORTED_TYPE) {
-                files.remove(browserKey, file);
+                files.remove(browserKey, conversationId, file);
             }
             return failure(caller, reason);
         } catch (RuntimeException ex) {
@@ -151,6 +155,9 @@ public class McpBrowserFileTool {
         String message = "파일을 저장하지 못했다. 까닭: " + reason.name() + ". " + reason.text + ". 사용자에게 저장했다고 말하지 않는다.";
         return McpToolResult.failed(switch (reason) {
             case NO_FILE -> ToolFailureText.alternative(message, "browser_page_read 로 화면을 읽고 내려받기나 인쇄 단추를 누른 뒤 다시 부른다. 이미 눌렀는데도 없으면 파일을 받지 못했다고 알린다");
+            case NOT_THIS_CONVERSATION -> ToolFailureText.alternative(message,
+                "browser_page_read 로 화면을 읽고 이 대화에서 내려받기나 인쇄 단추를 다시 누른 뒤 다시 부른다. 문서를 새로 신청하지는 않는다. "
+                    + "사용자가 다른 대화에서 받은 파일을 말한 것이면 그 대화에서 저장해 달라고 알린다. 다시 받아도 같은 까닭이면 저장하지 못했다고 알린다");
             case DOWNLOADING -> ToolFailureText.alternative(message, "내려받기를 다시 누르지 않고 이 도구를 다시 부른다");
             case UNSUPPORTED_TYPE -> ToolFailureText.alternative(message, "화면에 다른 형식으로 받는 단추가 있으면 그것으로 받고, 없으면 사용자에게 알린다");
             case TOO_LARGE, QUOTA_FULL -> ToolFailureText.askUser(message);

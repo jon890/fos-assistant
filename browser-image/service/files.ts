@@ -103,21 +103,82 @@ interface Found {
 }
 
 const FILE_ID = /^[0-9a-f]{32}$/;
+/** Control Plane 이 보내는 대화 번호다. */
+const CONVERSATION = /^[1-9][0-9]{0,18}$/;
+/** 조작한 대화가 바뀐 기록을 두는 수다. 넘으면 오래된 것부터 지우고, 그때 받은 파일은 누구의 것인지 모르는 파일이 된다. */
+const KEEP_TURNS = 200;
+
+/** 한 대화가 이어서 조작한 동안이다. 대화를 모르는 조작이면 conversation 이 null 이다. */
+interface Turn {
+  conversation: string | null;
+  from: number;
+  to: number;
+}
 
 /** 받은 파일을 찾고, 조각으로 넘기고, 지운다. */
 export class ReceivedFiles {
   private readonly directory: string;
   private readonly clock: () => number;
   private actedAt = 0;
+  private readonly turns: Turn[] = [];
 
   constructor(directory = filesDirectory(), clock: () => number = Date.now) {
     this.directory = directory;
     this.clock = clock;
   }
 
-  /** 비서가 화면을 조작하기 시작했다. 그 전에 받기 시작한 파일은 이번 조작이 받은 것이 아니다. */
-  acted(): void {
-    this.actedAt = this.clock();
+  /**
+   * 비서가 화면을 조작하기 시작했다. 그 전에 받기 시작한 파일은 이번 조작이 받은 것이 아니다.
+   *
+   * @param conversation 조작을 시킨 대화의 번호. Control Plane 이 서명한 요청에서만 받는다
+   * @returns 조작이 끝날 때 부른다. 오래 걸린 조작의 끝에서 시작한 내려받기를 그 뒤에 조작한 대화의 것으로 보지 않게 한다
+   */
+  acted(conversation: unknown): () => void {
+    const now = this.clock();
+    this.actedAt = now;
+    const known =
+      typeof conversation === "string" && CONVERSATION.test(conversation)
+        ? conversation
+        : null;
+    return this.turned(known, now);
+  }
+
+  /**
+   * 사람이나 로그인이 화면을 움직였다. 어느 대화의 일인지 이 요청으로는 알 수 없다.
+   * 남아 있을 수 있는 파일의 시간 안에 한 대화만 조작했으면 그 대화의 일로 보고, 여러 대화가 조작했으면 모르는 일로 적는다.
+   */
+  touched(): void {
+    const now = this.clock();
+    const recent = new Set(
+      this.turns
+        .filter((turn) => turn.to >= now - KEEP_MS)
+        .map((turn) => turn.conversation),
+    );
+    this.turned(recent.size === 1 ? [...recent][0] : null, now);
+  }
+
+  private turned(conversation: string | null, now: number): () => void {
+    let turn = this.turns.at(-1);
+    if (turn?.conversation === conversation) turn.to = now;
+    else {
+      turn = { conversation, from: now, to: now };
+      this.turns.push(turn);
+      if (this.turns.length > KEEP_TURNS) this.turns.shift();
+    }
+    const held = turn;
+    return () => void (held.to = this.clock());
+  }
+
+  /**
+   * 그때 받기 시작한 파일이 어느 대화의 것인가. 그 직전에 조작한 대화다.
+   * 누른 뒤 늦게 시작하는 내려받기가 있어, FRESH_MS 안에 다른 대화도 조작했으면 가릴 수 없어 null 이다.
+   */
+  private ownerAt(started: number): string | null {
+    let index = this.turns.findLastIndex((turn) => turn.from <= started);
+    const owner = this.turns[index]?.conversation ?? null;
+    while (--index >= 0 && this.turns[index].to >= started - FRESH_MS)
+      if (this.turns[index].conversation !== owner) return null;
+    return owner;
   }
 
   /** 새것부터 준다. started 는 아직 쓰는 중인 파일마다 받기 시작한 때다. */
@@ -192,9 +253,36 @@ export class ReceivedFiles {
     );
   }
 
-  private answer(file: Found | undefined, busy: boolean, count: number) {
-    if (!file) return { file: null, downloading: busy, remaining: count };
+  /** 그 대화가 받은 것만 고른다. others 는 다른 대화가 받았거나 누구의 것인지 모르는 파일의 수다. */
+  private listFor(conversation: string) {
+    const { files, started } = this.list();
+    const own = files.filter(
+      (file) => this.ownerAt(file.started) === conversation,
+    );
     return {
+      files: own,
+      started: started.filter((time) => this.ownerAt(time) === conversation),
+      others: files.length - own.length,
+    };
+  }
+
+  private answer(
+    conversation: string,
+    file: Found | undefined,
+    busy: boolean,
+    count: number,
+    others: number,
+  ) {
+    if (!file)
+      return {
+        conversation,
+        file: null,
+        downloading: busy,
+        remaining: count,
+        others,
+      };
+    return {
+      conversation,
       file: {
         id: file.id,
         name: this.nameOf(file),
@@ -207,45 +295,54 @@ export class ReceivedFiles {
       },
       downloading: false,
       remaining: count - 1,
+      others,
     };
   }
 
   /** 가장 새 파일이다. 쓰는 중이거나 앞서 받은 것뿐이면 새 파일을 잠시 기다린다. */
-  private async latest(signal: AbortSignal, waitMs: number) {
+  private async latest(
+    conversation: string,
+    signal: AbortSignal,
+    waitMs: number,
+  ) {
     const until = this.clock() + waitMs;
     for (;;) {
-      const { files, started } = this.list();
+      const { files, started, others } = this.listFor(conversation);
       const busy = started.length > 0;
       // 앞서 시작한 큰 파일이 나중에 끝나도 이번 조작 뒤에 시작한 파일을 먼저 고른다
       const mine = files.find((file) => file.started >= this.actedAt);
       const pending = started.some((time) => time >= this.actedAt);
       if (mine && !pending && !this.earlier(mine))
-        return this.answer(mine, false, files.length);
+        return this.answer(conversation, mine, false, files.length, others);
       if (this.clock() >= until)
         // 받는 중인 것이 있으면 앞서 받은 파일을 이번 것으로 넘기지 않는다
         return this.answer(
+          conversation,
           busy ? undefined : (mine ?? files[0]),
           busy,
           files.length,
+          others,
         );
       await pause(POLL_MS, undefined, { signal });
     }
   }
 
   /** 비서가 이름을 보고 고른 파일이다. 새 파일을 기다리지 않는다. */
-  private named(name: string) {
-    const { files, started } = this.list();
+  private named(conversation: string, name: string) {
+    const { files, started, others } = this.listFor(conversation);
     return this.answer(
+      conversation,
       files.find((file) => this.nameOf(file) === name),
       started.length > 0,
       files.length,
+      others,
     );
   }
 
-  private find(id: unknown): Found | undefined {
+  private find(conversation: string, id: unknown): Found | undefined {
     if (typeof id !== "string" || !FILE_ID.test(id))
       throw new ScreenFailure("internal");
-    return this.list().files.find((file) => file.id === id);
+    return this.listFor(conversation).files.find((file) => file.id === id);
   }
 
   async run(
@@ -254,11 +351,14 @@ export class ReceivedFiles {
     signal: AbortSignal,
     waitMs = WAIT_MS,
   ): Promise<Record<string, unknown>> {
+    const { conversation } = body;
+    if (typeof conversation !== "string" || !CONVERSATION.test(conversation))
+      throw new ScreenFailure("internal");
     if (operation === "file.latest")
       return typeof body.name === "string"
-        ? this.named(body.name)
-        : this.latest(signal, waitMs);
-    const file = this.find(body.id);
+        ? this.named(conversation, body.name)
+        : this.latest(conversation, signal, waitMs);
+    const file = this.find(conversation, body.id);
     if (operation === "file.remove") {
       if (file) rmSync(join(this.directory, file.entry), { force: true });
       return { removed: file !== undefined };

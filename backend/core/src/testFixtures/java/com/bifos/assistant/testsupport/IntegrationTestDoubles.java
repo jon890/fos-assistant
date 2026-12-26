@@ -235,11 +235,11 @@ public class IntegrationTestDoubles {
     }
 
 
-    /** 브라우저가 받은 파일의 대역이다. */
+    /** 브라우저가 받은 파일의 대역이다. 실제 서비스처럼 마지막으로 화면을 바꾼 대화가 받은 것으로 적는다. */
     @Bean
     @Primary
-    FakeBrowserFiles fakeBrowserFiles() {
-        return new FakeBrowserFiles();
+    FakeBrowserFiles fakeBrowserFiles(FakeBrowserScreens screens) {
+        return new FakeBrowserFiles(() -> screens.actedBy);
     }
 
 

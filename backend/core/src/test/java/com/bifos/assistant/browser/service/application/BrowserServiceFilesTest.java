@@ -6,6 +6,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.domain.BrowserFileLink.Latest;
@@ -16,18 +19,20 @@ import com.bifos.assistant.browser.service.domain.ServiceOperation;
 import java.net.URI;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import tools.jackson.databind.json.JsonMapper;
 
 /** 브라우저 서비스의 파일 응답 검증과 조각 모으기다. */
 class BrowserServiceFilesTest {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
-    private static final Target TARGET = new Target("container-a", URI.create("http://browser-host:9000"));
+    private static final Target TARGET = new Target("container-a", URI.create("http://browser-host:9000"), 7L);
 
     private final BrowserServiceClient client = mock(BrowserServiceClient.class);
     private final BrowserServiceFiles files = new BrowserServiceFiles(client);
@@ -36,12 +41,13 @@ class BrowserServiceFilesTest {
     @Test
     @DisplayName("받은 파일의 이름과 크기, 남은 수를 돌려주고 로그 글에는 이름이 나오지 않는다")
     void readsLatest() {
-        answer(ServiceOperation.FILE_LATEST, "{\"file\":{\"id\":\"a1\",\"name\":\"증명서.pdf\",\"size\":7,\"secondsAgo\":42,\"earlier\":true},\"downloading\":false,\"remaining\":2}");
+        answer(ServiceOperation.FILE_LATEST, "{\"file\":{\"id\":\"a1\",\"name\":\"증명서.pdf\",\"size\":7,\"secondsAgo\":42,\"earlier\":true},\"downloading\":false,\"remaining\":2,\"conversation\":\"7\",\"others\":1}");
 
         Latest latest = files.latest(TARGET);
 
         assertThat(latest.file()).contains(new ReceivedFile("a1", "증명서.pdf", 7, 42, true));
         assertThat(latest.remaining()).isEqualTo(2);
+        assertThat(latest.others()).isEqualTo(1);
         assertThat(latest.toString()).doesNotContain("증명서");
     }
 
@@ -49,21 +55,54 @@ class BrowserServiceFilesTest {
     @Test
     @DisplayName("받는 중이면 파일 없이 받는 중이라고 답한다")
     void readsDownloading() {
-        answer(ServiceOperation.FILE_LATEST, "{\"file\":null,\"downloading\":true,\"remaining\":0}");
+        answer(ServiceOperation.FILE_LATEST, "{\"conversation\":\"7\",\"file\":null,\"downloading\":true,\"remaining\":0,\"others\":3}");
 
-        assertThat(files.latest(TARGET)).isEqualTo(new Latest(Optional.empty(), true, 0));
+        assertThat(files.latest(TARGET)).isEqualTo(new Latest(Optional.empty(), true, 0, 3));
     }
 
 
     @ParameterizedTest
-    @ValueSource(strings = {"{}", "{\"downloading\":false,\"remaining\":0}", "{\"file\":{\"id\":\"\",\"name\":\"a.pdf\",\"size\":1},\"downloading\":false,\"remaining\":0}",
-        "{\"file\":{\"id\":\"a\",\"name\":\"a.pdf\",\"size\":0},\"downloading\":false,\"remaining\":0}",
-        "{\"file\":{\"id\":\"a\",\"name\":\"a.pdf\",\"size\":1},\"downloading\":false,\"remaining\":0}"})
+    @ValueSource(strings = {"{}", "{'conversation':'7','downloading':false,'remaining':0,'others':0}",
+        "{'conversation':'7','file':{'id':'','name':'a.pdf','size':1,'secondsAgo':1,'earlier':false},'downloading':false,'remaining':0,'others':0}",
+        "{'conversation':'7','file':{'id':'a','name':'a.pdf','size':0,'secondsAgo':1,'earlier':false},'downloading':false,'remaining':0,'others':0}",
+        "{'conversation':'7','file':{'id':'a','name':'a.pdf','size':1},'downloading':false,'remaining':0,'others':0}",
+        "{'conversation':'7','file':null,'downloading':false,'remaining':0}"})
     @DisplayName("모양이 틀린 답을 파일이 없는 것으로 보지 않고 실패로 끝낸다")
     void refusesMalformedLatest(String reply) {
-        answer(ServiceOperation.FILE_LATEST, reply);
+        answer(ServiceOperation.FILE_LATEST, reply.replace('\'', '"'));
 
         assertThatThrownBy(() -> files.latest(TARGET)).isInstanceOf(IllegalStateException.class);
+    }
+
+
+    @Test
+    @DisplayName("파일 동작마다 대화 번호를 보내고, 대화를 가리지 않는 앞 이미지나 다른 대화의 답이면 그 파일을 쓰지 않는다")
+    void bindsEveryCallToConversation() {
+        String file = "'file':{'id':'a1','name':'a.pdf','size':1,'secondsAgo':1,'earlier':false},'downloading':false,'remaining':0,'others':0}";
+        for (String reply : List.of("{" + file, "{'conversation':'8'," + file, "{'conversation':null," + file)) {
+            answer(ServiceOperation.FILE_LATEST, reply.replace('\'', '"'));
+            assertThatThrownBy(() -> files.latest(TARGET)).as(reply).isInstanceOf(IllegalStateException.class);
+            assertThatThrownBy(() -> files.named(TARGET, "a.pdf")).as(reply).isInstanceOf(IllegalStateException.class);
+        }
+        ReceivedFile received = new ReceivedFile("a1", "a.pdf", 1, 1, false);
+        when(call(ServiceOperation.FILE_READ)).thenReturn(part(1, new byte[] {1}));
+        when(call(ServiceOperation.FILE_REMOVE)).thenReturn(new ServiceReply.Ok(JSON.createObjectNode().put("removed", true)));
+        files.read(TARGET, received);
+        files.remove(TARGET, received);
+
+        ArgumentCaptor<byte[]> bodies = ArgumentCaptor.forClass(byte[].class);
+        verify(client, times(8)).call(any(), eq("container-a"), any(), any(), anyBoolean(), any(), bodies.capture());
+        assertThat(bodies.getAllValues()).allSatisfy(body -> assertThat(JSON.readTree(body).path("conversation").asString()).isEqualTo("7"));
+    }
+
+
+    @Test
+    @DisplayName("어느 대화의 일인지 모르면 브라우저에 묻지 않고 실패한다")
+    void refusesWithoutConversation() {
+        Target unknown = TARGET.of(null);
+
+        assertThatThrownBy(() -> files.latest(unknown)).isInstanceOf(IllegalStateException.class);
+        verifyNoInteractions(client);
     }
 
 

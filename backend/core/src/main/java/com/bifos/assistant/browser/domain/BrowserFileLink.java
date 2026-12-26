@@ -3,7 +3,11 @@ package com.bifos.assistant.browser.domain;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import java.util.Optional;
 
-/** 브라우저가 받은 파일을 넘겨받는 동작이다. 응답을 확인할 수 없으면 파일이 없는 것과 구분해 예외를 던진다. */
+/**
+ * 브라우저가 받은 파일을 넘겨받는 동작이다. 응답을 확인할 수 없으면 파일이 없는 것과 구분해 예외를 던진다.
+ *
+ * <p>모든 동작은 {@link Target#conversationId} 의 대화가 받은 파일만 다룬다. 대화 번호가 없으면 예외를 던진다.
+ */
 public interface BrowserFileLink {
 
     /** 가장 최근에 받은 파일이다. 받는 중이거나 앞서 받은 파일뿐이면 새 파일을 잠깐 기다린다. */
@@ -25,9 +29,15 @@ public interface BrowserFileLink {
     /**
      * @param file 다 받은 파일. 없으면 빈 값
      * @param downloading 아직 받는 중인 파일이 있는가
-     * @param remaining 이 파일 말고 남은 파일 수
+     * @param remaining 이 파일 말고 그 대화에 남은 파일 수
+     * @param others 다른 대화가 받았거나 어느 대화가 받았는지 모르는 파일 수. 이름은 알려 주지 않는다
      */
-    record Latest(Optional<ReceivedFile> file, boolean downloading, int remaining) {
+    record Latest(Optional<ReceivedFile> file, boolean downloading, int remaining, int others) {
+
+        /** 받은 파일이 없는 답이다. */
+        public static Latest none() {
+            return new Latest(Optional.empty(), false, 0, 0);
+        }
     }
 
     /**

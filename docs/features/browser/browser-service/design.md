@@ -368,12 +368,13 @@ Chromium 156.0.8078.129에서 자동 연결의 대기 옵션만 끄면 서비스
 
 | 서비스 동작 | 요청 본문 | 성공 응답의 `result` | 닿지 못하면 다시 보내기 |
 | --- | --- | --- | --- |
-| `screen.navigate` | `{ url, ownedSites }` | `{ tabId, beforeUrl, arrivedUrl }`. 살아 있는 창이 없으면 빈 화면을 만들어 간다 | 다시 보내지 않는다 |
-| `screen.act` | `{ actId, tabId, documentUrl, document, steps, ownedSites, excludedTabIds, busyRootTabIds }` | `{ tabId, done, stopped?, steps: [{ beforeUrl, document, target }] }` | 다시 보내지 않는다 |
+| `screen.navigate` | `{ url, ownedSites, conversation? }` | `{ tabId, beforeUrl, arrivedUrl }`. 살아 있는 창이 없으면 빈 화면을 만들어 간다 | 다시 보내지 않는다 |
+| `screen.act` | `{ actId, tabId, documentUrl, document, steps, ownedSites, excludedTabIds, busyRootTabIds, conversation? }` | `{ tabId, done, stopped?, steps: [{ beforeUrl, document, target }] }` | 다시 보내지 않는다 |
 | `screen.dialog` | `{ tabId, message, accept, closeAlerts, ownedSites, excludedTabIds }` | `{ tabId }`. 지금 화면을 막은 `confirm` 에 답한다. `closeAlerts` 가 참이어야 하고, [`alert` 를 닫는 조건](#사이트가-띄운-창)과 같은 탭과 사이트에서만 답한다. `busyRootTabIds` 는 와도 읽지 않으므로 지킬 창은 `excludedTabIds` 로 준다. 글은 창 글의 앞 500자까지 비교하고, 다르거나 창이 없으면 `page_changed` 로 거절한다. 답해도 되는 창인지는 Control Plane 이 [구매 흐름의 설계](../../connectors/purchase-flow/design.md#주문서-작성과-제출)로 정한다. 이 동작이 없는 이미지로도 브라우저는 켜진다 | 다시 보내지 않는다 |
 | `screen.stop` | `{ actId }` | `{}`. 그 번호의 조작이 돌고 있으면 남은 단계를 하지 않게 하고, 아직 오지 않았으면 와도 시작하지 않게 한다 | 한 번 |
-| `screen.entry` | `{ actId, tabId, documentUrl, document, target, site, ownedSites, excludedTabIds, busyRootTabIds }` | `{ tabId, clicked, stopped?, cut, closed, beforeUrl, document, target, afterUrl }`. 간편인증 여는 항목 하나를 이동과 새 창을 끊는 장치를 켠 채 누른다. 계약은 [서비스 연결 설계의 "PR8c 여는 항목 대신 누르기"](../../connectors/chat-service-connection/design.md#pr8c-여는-항목-대신-누르기)가 갖는다 | 다시 보내지 않는다 |
+| `screen.entry` | `{ actId, tabId, documentUrl, document, target, site, ownedSites, excludedTabIds, busyRootTabIds, conversation? }` | `{ tabId, clicked, stopped?, cut, closed, beforeUrl, document, target, afterUrl }`. 간편인증 여는 항목 하나를 이동과 새 창을 끊는 장치를 켠 채 누른다. 계약은 [서비스 연결 설계의 "PR8c 여는 항목 대신 누르기"](../../connectors/chat-service-connection/design.md#pr8c-여는-항목-대신-누르기)가 갖는다 | 다시 보내지 않는다 |
 
+- `conversation` 은 그 조작을 시킨 대화다. 서비스가 받은 파일의 주인을 가리는 데만 쓴다([받은 파일 설계](../browser-files/design.md#파일을-받은-대화)).
 - **누르기는 단계 하나짜리 `screen.act` 다**(DECISION18). 승인 없는 누르기(`browser_page_click`)와 승인한 묶음 조작, 구매를 이어 가는 조작(`BrowserPurchaseGrant`), 승인한 실행(`BrowserPageActRunner`)이 같은 동작을 쓴다. 무엇을 해도 되는지는 Control Plane 이 단계의 칸으로 정해 보낸다.
 - **단계 하나의 칸**: `{ action, target, text?, option?, href?, free?, allowHuman? }` 다.
   - `action` 은 `click`, `type`, `select`, `goto` 가운데 하나다. `goto` 는 링크를 누르지 않고 그 목적지로 가는 것이다. 승인 없는 누르기의 링크와 주문서 준비(`prepareCheckout`)의 링크가 지금 그렇게 한다.

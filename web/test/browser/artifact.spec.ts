@@ -38,6 +38,9 @@ async function createConversation(page: Page, text: string): Promise<string> {
   return ((await created.json()) as { conversationId: string }).conversationId;
 }
 
+/** 메일로 보낼 수 있는 크기의 상한이다. 서버가 연결마다 주는 값의 대역이다. */
+const MAIL_LIMIT = 17 * 1024 * 1024;
+
 /** 파일 줄에서 본인에게 보낸다. 확인 창을 거쳐야 보내고, 결과를 모르면 다시 보내라고 하지 않는다. */
 async function sendToSelf(page: Page, row: Locator) {
   const previews: unknown[] = [];
@@ -117,7 +120,7 @@ async function sendToSelf(page: Page, row: Locator) {
 test("결과물은 스크립트가 막힌 창에서 열리고 내 파일에 넣은 파일은 받거나 찾아갈 수 있다 @both", async ({
   page,
 }) => {
-  await test.step("비서가 내 파일에 넣은 파일은 답 아래에 제목과 내려받기, 내 파일에서 보기, 확인을 거치는 보내기로 보이고 지운 파일은 안내만 보인다", async () => {
+  await test.step("비서가 내 파일에 넣은 파일은 답 아래에 제목과 내려받기, 내 파일에서 보기, 확인을 거치는 보내기로 보이고, 보낼 수 있는 크기를 넘는 파일은 단추 대신 까닭과 내려받으라는 안내가 보이고, 지운 파일은 안내만 보인다", async () => {
     const conversationId = await createConversation(
       page,
       `파일 줄 검사 ${Date.now()}`,
@@ -149,6 +152,13 @@ test("결과물은 스크립트가 막힌 창에서 열리고 내 파일에 넣�
           answer.artifacts = [
             file({}),
             file({ path: "", vaultItemId: 32, deleted: true, title: null }),
+            file({ vaultItemId: 33, byteSize: MAIL_LIMIT, title: "딱 맞음" }),
+            file({
+              path: "발급/주민등록표-등본-전체-발급본.pdf",
+              vaultItemId: 34,
+              byteSize: MAIL_LIMIT + 1,
+              title: null,
+            }),
           ];
         await route.fulfill({ response, json: asPage(messages) });
       },
@@ -156,7 +166,11 @@ test("결과물은 스크립트가 막힌 창에서 열리고 내 파일에 넣�
     await page.route("**/api/file-sends/targets", (route) =>
       route.fulfill({
         json: [
-          { connectorId: "gmail", label: "내 Gmail 로 보내기", maxBytes: 100 },
+          {
+            connectorId: "gmail",
+            label: "내 Gmail 로 보내기",
+            maxBytes: MAIL_LIMIT,
+          },
         ],
       }),
     );
@@ -166,7 +180,7 @@ test("결과물은 스크립트가 막힌 창에서 열리고 내 파일에 넣�
       .getByTestId("assistant-message")
       .last()
       .getByTestId("message-put-file");
-    await expect(rows).toHaveCount(2);
+    await expect(rows).toHaveCount(4);
     await expect(rows.nth(0)).toContainText("11월 가계부");
     await expect(rows.nth(0)).toContainText("표");
     await expect(
@@ -178,6 +192,23 @@ test("결과물은 스크립트가 막힌 창에서 열리고 내 파일에 넣�
     await expect(rows.nth(1)).toHaveText(/내 파일에서 지운 파일이에요/);
     await expect(rows.nth(1).getByRole("link")).toHaveCount(0);
     await expect(rows.nth(1).getByRole("button")).toHaveCount(0);
+    // 상한과 같은 크기까지는 보낼 수 있다
+    await expect(rows.nth(2).getByRole("button")).toHaveText(
+      "내 Gmail 로 보내기",
+    );
+    const large = rows.nth(3);
+    await expect(large.getByTestId("file-send-too-large")).toHaveText(
+      "파일이 17.0 MB 를 넘어 「내 Gmail 로 보내기」 를 쓸 수 없어요. 내려받아 주세요.",
+    );
+    await expect(large.getByRole("button")).toHaveCount(0);
+    await expect(large.getByRole("link", { name: "내려받기" })).toHaveAttribute(
+      "href",
+      "/api/artifact-vault/34/content?download=1",
+    );
+    expect(
+      await large.evaluate((row) => row.scrollWidth <= row.clientWidth),
+      "안내가 줄 밖으로 넘친다",
+    ).toBe(true);
     await sendToSelf(page, rows.nth(0));
     // 넣은 파일은 결과물 패널로 여는 줄로 그리지 않는다.
     await expect(

@@ -44,7 +44,13 @@ interface Latest {
   } | null;
   downloading: boolean;
   remaining: number;
+  others: number;
 }
+
+/** 이 테스트가 조작을 시키는 대화다. */
+const CONVERSATION = "101";
+/** 같은 사람의 다른 대화다. */
+const OTHER = "102";
 
 function folder(t: TestContext) {
   const directory = mkdtempSync(join(tmpdir(), "fos-files-"));
@@ -53,15 +59,29 @@ function folder(t: TestContext) {
   let ahead = QUIET_MS + 100;
   const files = new ReceivedFiles(directory, () => Date.now() + ahead);
   const signal = new AbortController().signal;
+  // 앞세운 시계로 적으면 바로 뒤에 넣은 파일보다 늦은 조작이 되므로 조작한 때는 지금 시각으로 적는다
+  const act = (conversation?: string) => {
+    const before = ahead;
+    ahead = -20;
+    files.acted(conversation)();
+    ahead = before;
+  };
+  act(CONVERSATION);
   return {
     directory,
     files,
+    act,
     put: (name: string, body: string | Buffer) =>
       writeFileSync(join(directory, name), body),
     run: (operation: "file.latest" | "file.read" | "file.remove", body = {}) =>
-      files.run(operation, body, signal, 0),
-    latest: async () =>
-      (await files.run("file.latest", {}, signal, 0)) as unknown as Latest,
+      files.run(operation, { conversation: CONVERSATION, ...body }, signal, 0),
+    latest: async (conversation = CONVERSATION) =>
+      (await files.run(
+        "file.latest",
+        { conversation },
+        signal,
+        0,
+      )) as unknown as Latest,
     later: (ms: number) => (ahead = ms),
   };
 }
@@ -69,9 +89,11 @@ function folder(t: TestContext) {
 test("받은 파일이 없으면 파일 없음으로 답하고 기다리지 않은 파일을 지어내지 않는다", async (t) => {
   const { latest } = folder(t);
   assert.deepEqual(await latest(), {
+    conversation: CONVERSATION,
     file: null,
     downloading: false,
     remaining: 0,
+    others: 0,
   });
 });
 
@@ -80,9 +102,11 @@ test("받는 중인 파일이 있으면 앞서 받은 파일을 이번 파일로
   put("앞서 받은 문서.pdf", "%PDF-1.4 old");
   put("Unconfirmed 1.crdownload", "half");
   assert.deepEqual(await latest(), {
+    conversation: CONVERSATION,
     file: null,
     downloading: true,
     remaining: 1,
+    others: 0,
   });
 });
 
@@ -99,7 +123,7 @@ test("앞서 받은 파일이 남아 있으면 바로 주지 않고, 2초 뒤에
     put("앞 문서.pdf", "%PDF-1.4 old");
     later(age);
     // 받은 지 30초가 안 된 파일도 그 뒤에 비서가 다시 눌렀으면 이번 파일이 아니다
-    if (age < FRESH_MS) files.acted();
+    if (age < FRESH_MS) files.acted(CONVERSATION);
     setTimeout(() => {
       put("새 문서.pdf", "%PDF-1.4 new");
       // 앞세운 시계를 되돌려 새 파일이 방금 받은 것으로 보이게 한다
@@ -107,7 +131,7 @@ test("앞서 받은 파일이 남아 있으면 바로 주지 않고, 2초 뒤에
     }, 2_000);
     const { file, remaining } = (await files.run(
       "file.latest",
-      {},
+      { conversation: CONVERSATION },
       new AbortController().signal,
     )) as unknown as Latest;
     assert.equal(file?.name, "새 문서.pdf", `앞 파일의 나이 ${age}`);
@@ -119,7 +143,7 @@ test("앞서 받은 파일이 남아 있으면 바로 주지 않고, 2초 뒤에
 test("조작 전에 받기 시작해 조작 뒤에 끝난 파일은 앞서 받은 파일이고, 조작 뒤에 받은 파일을 먼저 준다", async (t) => {
   const { directory, files, latest, put } = folder(t);
   put("큰 문서.pdf.crdownload", "%PDF-1.4 old");
-  files.acted();
+  files.acted(CONVERSATION);
   // 조작한 때(앞세운 시계)보다 뒤에 끝나야 다 받은 때로는 이번 파일처럼 보인다
   await pause(QUIET_MS + 300);
   put("새 문서.pdf", "%PDF-1.4 new");
@@ -138,7 +162,7 @@ test("조작 전에 받기 시작해 조작 뒤에 끝난 파일은 앞서 받�
 test("앞서 시작한 내려받기가 아직 끝나지 않았어도 이번에 받은 파일을 기다리지 않고 주고, 오래되면 이번 조작의 파일부터 알린다", async (t) => {
   const { directory, files, latest, put, later } = folder(t);
   put("앞 문서.pdf.crdownload", "%PDF-1.4 old");
-  files.acted();
+  files.acted(CONVERSATION);
   await pause(QUIET_MS + 300);
   put("새 문서.pdf", "%PDF-1.4 new");
   const { file, downloading } = await latest();
@@ -166,12 +190,132 @@ test("앞서 받은 파일뿐이면 앞서 받았다는 표시와 지난 시간�
   const chosen = (name: string) =>
     files.run(
       "file.latest",
-      { name },
+      { conversation: CONVERSATION, name },
       signal,
     ) as Promise<unknown> as Promise<Latest>;
   assert.equal((await chosen("앞 문서.pdf")).file?.id, file?.id);
   assert.equal((await chosen("없는 문서.pdf")).file, null);
   assert.ok(Date.now() - started < 1_000);
+});
+
+test("같은 사람의 다른 대화는 받은 파일을 찾지도 읽지도 지우지도 못하고, 이름 없이 다른 파일이 있다는 것만 안다", async (t) => {
+  const { directory, act, latest, put, run } = folder(t);
+  put("명세서.pdf", "%PDF-1.4");
+  const mine = (await latest()).file!;
+  await pause(50);
+  act(OTHER);
+  const seen = await latest(OTHER);
+  assert.deepEqual(seen, {
+    conversation: OTHER,
+    file: null,
+    downloading: false,
+    remaining: 0,
+    others: 1,
+  });
+  const named = await run("file.latest", {
+    conversation: OTHER,
+    name: "명세서.pdf",
+  });
+  assert.equal(named.file, null);
+  await assert.rejects(
+    run("file.read", { conversation: OTHER, id: mine.id, offset: 0 }),
+    ScreenFailure,
+  );
+  assert.deepEqual(
+    await run("file.remove", { conversation: OTHER, id: mine.id }),
+    { removed: false },
+  );
+  assert.deepEqual(readdirSync(directory), ["명세서.pdf"]);
+  assert.equal((await latest()).file?.id, mine.id);
+});
+
+test("다른 대화가 받는 중인 파일을 이 대화가 받는 중이라고 알리지 않는다", async (t) => {
+  const { act, latest, put } = folder(t);
+  put("받는 중.pdf.crdownload", "half");
+  await pause(50);
+  act(OTHER);
+  assert.equal((await latest(OTHER)).downloading, false);
+  assert.equal((await latest()).downloading, true);
+});
+
+test("두 대화가 30초 안에 번갈아 조작한 뒤 받기 시작한 파일은 누구의 것인지 가릴 수 없어 어느 대화에도 주지 않는다", async (t) => {
+  const { act, latest, put } = folder(t);
+  act(OTHER);
+  await pause(50);
+  put("늦게 시작한 문서.pdf", "%PDF-1.4");
+  for (const conversation of [CONVERSATION, OTHER]) {
+    const { file, others } = await latest(conversation);
+    assert.equal(file, null);
+    assert.equal(others, 1);
+  }
+});
+
+test("앞 대화의 조작에서 30초가 지났으면 뒤에 조작한 대화가 받은 파일이다", async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "fos-files-turns-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  let now = Date.now() - FRESH_MS - 5_000;
+  const files = new ReceivedFiles(directory, () => now);
+  const signal = new AbortController().signal;
+  const latest = async (conversation: string) =>
+    (await files.run(
+      "file.latest",
+      { conversation },
+      signal,
+      0,
+    )) as unknown as Latest;
+  files.acted(CONVERSATION)();
+  now = Date.now() - 20;
+  const finished = files.acted(OTHER);
+  writeFileSync(join(directory, "문서.pdf"), "%PDF-1.4");
+  now = Date.now() + QUIET_MS + 100;
+  finished();
+  assert.equal((await latest(OTHER)).file?.name, "문서.pdf");
+  assert.equal((await latest(CONVERSATION)).file, null);
+});
+
+test("서비스만 다시 떠 조작 기록이 없거나 대화를 모르는 조작이 받은 파일은 어느 대화에도 주지 않는다", async (t) => {
+  const { directory, act, latest, put, later } = folder(t);
+  put("앞서 받은 문서.pdf", "%PDF-1.4");
+  const restarted = new ReceivedFiles(
+    directory,
+    () => Date.now() + QUIET_MS + 100,
+  );
+  const answer = (await restarted.run(
+    "file.latest",
+    { conversation: CONVERSATION },
+    new AbortController().signal,
+    0,
+  )) as unknown as Latest;
+  assert.equal(answer.file, null);
+  assert.equal(answer.others, 1);
+
+  later(QUIET_MS + 100);
+  await pause(50);
+  act(undefined);
+  put("모르는 일이 받은 문서.pdf", "%PDF-1.4");
+  const { file, others } = await latest();
+  assert.equal(file?.name, "앞서 받은 문서.pdf");
+  assert.equal(others, 1);
+});
+
+test("사람이나 로그인이 화면을 움직인 뒤 받은 파일은 한 대화만 조작했으면 그 대화의 것이고, 여러 대화가 조작했으면 모르는 파일이다", async (t) => {
+  for (const several of [false, true]) {
+    const { files, act, latest, put, later } = folder(t);
+    if (several) act(OTHER);
+    later(-20);
+    files.touched();
+    later(QUIET_MS + 100);
+    put("사람이 받은 문서.pdf", "%PDF-1.4");
+    const { file, others } = await latest();
+    assert.equal(file?.name, several ? undefined : "사람이 받은 문서.pdf");
+    assert.equal(others, several ? 1 : 0);
+  }
+});
+
+test("대화 번호가 없거나 모양이 틀린 파일 요청은 거절한다", async (t) => {
+  const { run } = folder(t);
+  for (const conversation of [undefined, "", "0", "모름", 101])
+    await assert.rejects(run("file.latest", { conversation }), ScreenFailure);
 });
 
 test("확장자 없이 내려온 PDF 는 이름에 확장자를 붙이고 다른 형식의 이름은 그대로 둔다", async (t) => {
@@ -302,6 +446,7 @@ test("실제 Chromium 에서 받은 파일", live, async (t) => {
       "screen.act",
       {
         ...RULES,
+        conversation: CONVERSATION,
         actId: crypto.randomUUID(),
         tabId,
         documentUrl: page.url,
@@ -327,16 +472,20 @@ test("실제 Chromium 에서 받은 파일", live, async (t) => {
   const take = async () => {
     const latest = (await browser.call(
       "file.latest",
-      {},
+      { conversation: CONVERSATION },
       { deadline: 10_000 },
     )) as unknown as { result: Latest };
     const { file } = latest.result;
     assert.ok(file, JSON.stringify(latest));
     const part = (await browser.call("file.read", {
+      conversation: CONVERSATION,
       id: file.id,
       offset: 0,
     })) as unknown as { result: { dataBase64: string } };
-    await browser.call("file.remove", { id: file.id });
+    await browser.call("file.remove", {
+      conversation: CONVERSATION,
+      id: file.id,
+    });
     return { file, body: Buffer.from(part.result.dataBase64, "base64") };
   };
 
@@ -347,6 +496,7 @@ test("실제 Chromium 에서 받은 파일", live, async (t) => {
       browser.attachments.set("/statement", { name: "명세서.pdf", body });
       await browser.call("screen.navigate", {
         ...RULES,
+        conversation: CONVERSATION,
         url: SHOP,
       });
       // 비서는 링크를 누르기도 하고 그 주소로 바로 가기도 한다
@@ -368,7 +518,7 @@ test("실제 Chromium 에서 받은 파일", live, async (t) => {
         (
           (await browser.call(
             "file.latest",
-            {},
+            { conversation: CONVERSATION },
             { deadline: 12_000 },
           )) as unknown as { result: Latest }
         ).result;
@@ -384,7 +534,10 @@ test("실제 Chromium 에서 받은 파일", live, async (t) => {
       assert.notEqual(second?.id, first?.id);
       assert.equal(second?.earlier, false);
       for (const file of [first, second])
-        await browser.call("file.remove", { id: file!.id });
+        await browser.call("file.remove", {
+          conversation: CONVERSATION,
+          id: file!.id,
+        });
     },
   );
 
@@ -415,7 +568,7 @@ test("실제 Chromium 에서 받은 파일", live, async (t) => {
       finish.resolve();
       const { result } = (await browser.call(
         "file.latest",
-        {},
+        { conversation: CONVERSATION },
         { deadline: 12_000 },
       )) as unknown as { result: Latest };
       const stat = statSync(join(browser.files, "큰 문서.pdf"));
@@ -423,7 +576,10 @@ test("실제 Chromium 에서 받은 파일", live, async (t) => {
       assert.ok(stat.birthtimeMs < pressed, "누르기 전에 받기 시작했다");
       assert.equal(result.file?.size, body.length);
       assert.equal(result.file?.earlier, true);
-      await browser.call("file.remove", { id: result.file!.id });
+      await browser.call("file.remove", {
+        conversation: CONVERSATION,
+        id: result.file!.id,
+      });
     },
   );
 
